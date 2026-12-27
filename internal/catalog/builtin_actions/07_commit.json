@@ -1,0 +1,131 @@
+{
+  "actions": [
+    {
+      "id": "ui.page.branches",
+      "noun": "ui",
+      "verb": "page_branches",
+      "title": "Open Branches",
+      "description": "Open the Branches page: the commits of a repo as lines of dots, one line for each branch. Walk along them, put a pin on two commits, or compare a branch, and see the commits and the files between. It only reads. Without parameters it shows the repo of what has the focus.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g G",
+      "shortLabel": "branches",
+      "params": [
+        {
+          "targetKind": "repo",
+          "name": "repoId",
+          "type": "ref",
+          "description": "The repo to show"
+        },
+        {
+          "name": "path",
+          "type": "dir",
+          "description": "A folder in the repo or in one of its worktrees: it starts at the last commit there"
+        }
+      ],
+      "surface": "window"
+    },
+    {
+      "id": "ui.branches.step_repo",
+      "noun": "ui",
+      "verb": "branches_step_repo",
+      "title": "Show the next repo on Branches",
+      "description": "Show the commits of the next repo on the Branches page, or of the one before with step -1.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "next repo",
+      "params": [
+        {
+          "name": "step",
+          "type": "int",
+          "description": "1 for the next, -1 for the one before",
+          "default": 1
+        }
+      ],
+      "surface": "window"
+    },
+    {
+      "id": "ui.branches.copy_command",
+      "noun": "ui",
+      "verb": "branches_copy_command",
+      "title": "Copy the range as a git command",
+      "description": "Copy the git command that lists the files of the commit or the range on the Branches page.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "y g",
+      "shortLabel": "copy git command",
+      "when": "page==branches",
+      "surface": "window"
+    },
+    {
+      "id": "ui.branches.copy_files",
+      "noun": "ui",
+      "verb": "branches_copy_files",
+      "title": "Copy the names of the files of the range",
+      "description": "Copy the names of the files of the commit or the range on the Branches page, one on each line.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "y f",
+      "shortLabel": "copy file names",
+      "when": "page==branches",
+      "surface": "window"
+    },
+    {
+      "id": "commit.list",
+      "noun": "commit",
+      "verb": "list",
+      "title": "List the commits of a range",
+      "description": "List the commits that one point has and another lacks, the newest first. Without parameters: all that this branch did since its fork point. The commit you start from is not in it, as in git. For the files of the same range, give the source of the answer to changed_file.list. It changes nothing.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "list commits",
+      "params": [
+        {
+          "name": "from",
+          "type": "string",
+          "description": "Where the range starts: fork point, main, origin/main, remote (this branch as its remote has it), or a branch, tag or commit",
+          "default": "fork point"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "description": "Where it ends: the same words, or HEAD",
+          "default": "HEAD"
+        },
+        {
+          "name": "path",
+          "type": "dir",
+          "description": "A folder in the repo (default: the folder you are in). It says whose HEAD is meant"
+        },
+        {
+          "name": "limit",
+          "type": "int",
+          "description": "How many commits to list; 0 lists all",
+          "default": 200
+        }
+      ]
+    },
+    {
+      "id": "commit.compare",
+      "noun": "commit",
+      "verb": "compare",
+      "title": "Compare a branch",
+      "description": "Count what a branch has since its fork point, and what it has more and less than main and origin/main. The setting branches.comparisons says what it is compared with. It changes nothing.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "compare branch",
+      "params": [
+        {
+          "name": "branch",
+          "type": "string",
+          "description": "The branch (default: the one of the folder)"
+        },
+        {
+          "name": "path",
+          "type": "dir",
+          "description": "A folder in the repo (default: the folder you are in). It says whose HEAD is meant"
+        }
+      ]
+    }
+  ]
+}

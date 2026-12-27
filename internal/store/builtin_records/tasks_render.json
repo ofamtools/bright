@@ -1,0 +1,57 @@
+{
+  "settings": {
+    "ui.tasks_comment_gutter": {
+      "category": "ui",
+      "description": "Show the comment noun's glyph in a task's gutter colored by aggregate unread status across direct and threaded comments.",
+      "title": "Tasks Comment Unread Gutter",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.tasks_gradient_speed": {
+      "category": "appearance",
+      "description": "How fast the running-agent gradient steps: frame (every render frame) or half_sec (once every 0.5 seconds; toggle with z g).",
+      "options": [
+        "frame",
+        "half_sec"
+      ],
+      "title": "Tasks Gradient Stepping Speed",
+      "value": "frame",
+      "valueType": "enum"
+    },
+    "ui.tasks_hub_notes": {
+      "category": "layout",
+      "description": "Display a task's notes in the right-hand Task Hub details/overview header and drawer.",
+      "title": "Show Task Notes in Hub Overview",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.tasks_inline_notes": {
+      "category": "layout",
+      "description": "Expand non-empty task notes inline below rows in the Tasks list by default (toggle per task with z n).",
+      "title": "Expand Task Notes Inline",
+      "value": false,
+      "valueType": "bool"
+    },
+    "ui.tasks_modal_height_pct": {
+      "category": "ui",
+      "description": "Height percentage of the Tasks modal (50-95).",
+      "title": "Tasks Modal Height (%)",
+      "value": 86,
+      "valueType": "int"
+    },
+    "ui.tasks_notes_gutter": {
+      "category": "ui",
+      "description": "Show a subtle note glyph on Tasks list rows when a task has non-empty notes.",
+      "title": "Tasks Notes Gutter Indicator",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.tasks_running_gradient": {
+      "category": "appearance",
+      "description": "Animate text of tasks with a running agent pane using a synchronized 40-color column-locked gradient.",
+      "title": "Tasks Running-Agent Gradient Animation",
+      "value": true,
+      "valueType": "bool"
+    }
+  }
+}

@@ -1,0 +1,126 @@
+{
+  "settings": {
+    "files.track_marks": {
+      "category": "files",
+      "description": "Save files and directories you mark on the Files page as persisted file/dir records in Bright. Off (default): browsed and marked files stay in-memory only until you take a real action (star, pin, tag, edit, relate, add to project, or track).",
+      "title": "Track Marked Files \u0026 Directories",
+      "value": false,
+      "valueType": "bool"
+    }
+  },
+  "nouns": [
+    {
+      "labelProp": "title",
+      "kind": "file",
+      "plural": "Files",
+      "icon": "▤",
+      "color": "cyan",
+      "description": "Tracked filesystem files with full path, dirname, basename, extension, size, marks, and links to projects, tasks, and directories.",
+      "minorMode": "minor.file",
+      "columns": [
+        "title",
+        "dirname",
+        "ext",
+        "size",
+        "marked",
+        "projectId"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "path",
+          "type": "file"
+        },
+        {
+          "name": "dirname",
+          "type": "dir"
+        },
+        {
+          "name": "basename",
+          "type": "string"
+        },
+        {
+          "name": "ext",
+          "type": "string"
+        },
+        {
+          "name": "size",
+          "type": "string"
+        },
+        {
+          "name": "sizeBytes",
+          "type": "int"
+        },
+        {
+          "name": "modifiedAt",
+          "type": "string"
+        },
+        {
+          "name": "mode",
+          "type": "string"
+        },
+        {
+          "name": "marked",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "description",
+          "type": "text"
+        },
+        {
+          "name": "content",
+          "type": "text",
+          "description": "The beginning of the file, read from the disk when its page is shown"
+        },
+        {
+          "name": "projectId",
+          "type": "ref",
+          "targetKind": "project"
+        },
+        {
+          "name": "dirId",
+          "type": "ref",
+          "targetKind": "dir"
+        }
+      ]
+    }
+  ],
+  "fields": {
+    "dir": [
+      {
+        "name": "dirname",
+        "type": "dir"
+      },
+      {
+        "name": "basename",
+        "type": "string"
+      },
+      {
+        "name": "modifiedAt",
+        "type": "string"
+      },
+      {
+        "name": "mode",
+        "type": "string"
+      },
+      {
+        "default": false,
+        "name": "marked",
+        "type": "bool"
+      }
+    ]
+  },
+  "modes": {
+    "minor.file": {
+      "description": "File actions: open in Bright, open in OS, reveal in OS, copy full path / dirname / basename, mark \u0026 track.",
+      "enabled": true,
+      "kind": "minor",
+      "targetKind": "file",
+      "title": "File Minor Mode"
+    }
+  }
+}

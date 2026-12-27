@@ -1,0 +1,119 @@
+{
+  "settings": {
+    "ui.config_cell_focus": {
+      "category": "config",
+      "description": "Default Config tables (Profiles, Settings, Modes, Bindings, etc.) to cell-level focus with expandable columns and direct cell editing (press m to cycle cell/row/column, \u003c / \u003e between cells).",
+      "title": "Cell-First Focus on Config Tables",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.data_query_bar": {
+      "category": "data",
+      "description": "Display the interactive JSON-property filter and sort bar on the Data Explorer page (q query menu with save and clear, F add filter, Q saved queries).",
+      "title": "Show Query Builder Bar on Data Explorer",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.table_auto_expand_col": {
+      "category": "ui",
+      "description": "Automatically expand the focused column in Data Explorer and Config tables to fit its content when values would otherwise truncate (E locks/unlocks expansion, +/- resizes).",
+      "title": "Auto-Expand Focused Table Column",
+      "value": true,
+      "valueType": "bool"
+    }
+  },
+  "nouns": [
+    {
+      "labelProp": "title",
+      "kind": "query",
+      "plural": "Queries",
+      "icon": "⌕",
+      "color": "cyan",
+      "description": "Saved reusable queries with JSON property filters, AND/OR matching, and sort order for DB Explorer, CLI, and MCP.",
+      "minorMode": "minor.query",
+      "columns": [
+        "title",
+        "targetKind",
+        "match",
+        "sortBy",
+        "sortDir"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "targetKind",
+          "label": "Noun",
+          "type": "ref",
+          "targetKind": "noun"
+        },
+        {
+          "name": "match",
+          "label": "Match",
+          "type": "enum",
+          "options": [
+            "and",
+            "or"
+          ],
+          "default": "and"
+        },
+        {
+          "name": "conditions",
+          "label": "Filters",
+          "type": "json"
+        },
+        {
+          "name": "sortBy",
+          "label": "Sort By",
+          "type": "string"
+        },
+        {
+          "name": "sortDir",
+          "label": "Sort Order",
+          "type": "enum",
+          "options": [
+            "asc",
+            "desc"
+          ],
+          "default": "asc"
+        },
+        {
+          "name": "search",
+          "label": "Search Text",
+          "type": "string"
+        },
+        {
+          "name": "tag",
+          "label": "Tag",
+          "type": "string"
+        },
+        {
+          "name": "includeArchived",
+          "label": "Include Archived",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "limit",
+          "label": "Limit",
+          "type": "int"
+        },
+        {
+          "name": "description",
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "modes": {
+    "minor.query": {
+      "description": "Saved query actions: open in Data Explorer, run query, inspect conditions.",
+      "enabled": true,
+      "kind": "minor",
+      "targetKind": "query",
+      "title": "Query Minor Mode"
+    }
+  }
+}

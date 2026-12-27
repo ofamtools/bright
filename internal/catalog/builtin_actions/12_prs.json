@@ -1,0 +1,76 @@
+{
+  "actions": [
+    {
+      "id": "ui.page.prs",
+      "noun": "ui",
+      "verb": "page_prs",
+      "title": "Open Pull requests",
+      "description": "Open the Pull requests page: your own pull requests, what needs you first. Reviews that others ask of you are on the Noise page.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g h",
+      "shortLabel": "pull requests",
+      "surface": "window"
+    },
+    {
+      "id": "ui.page.noise",
+      "noun": "ui",
+      "verb": "page_noise",
+      "title": "Open Noise (urusai, うるさい)",
+      "description": "Open the page for what other people want from you (noise, urusai, うるさい): reviews of pull requests that are asked of you, what needs you first, and every read that Bright made by itself.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g J",
+      "shortLabel": "noise",
+      "surface": "window"
+    },
+    {
+      "id": "ui.page.pull",
+      "noun": "ui",
+      "verb": "page_pull",
+      "title": "Open one pull request",
+      "description": "Open the page of one pull request: its head with links, files, commits, checks, comments and the changes of a file or commit, in one column. It reads from GitHub and sends nothing. esc goes back.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "pull request",
+      "params": [
+        {
+          "targetKind": "pr",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "The pull request record"
+        }
+      ],
+      "surface": "window"
+    },
+    {
+      "id": "prs.read_now",
+      "noun": "prs",
+      "verb": "read_now",
+      "title": "Read pull requests now",
+      "description": "Ask the reader in the Bright daemon to read your pull requests from GitHub now. It only reads.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "read PRs"
+    },
+    {
+      "id": "prs.open_link",
+      "noun": "prs",
+      "verb": "open_link",
+      "title": "Open a link of a pull request",
+      "description": "Open a web address in the browser, such as the page of a check. Only http and https addresses are opened.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "open link",
+      "params": [
+        {
+          "name": "url",
+          "type": "string",
+          "required": true,
+          "description": "The web address"
+        }
+      ]
+    }
+  ]
+}

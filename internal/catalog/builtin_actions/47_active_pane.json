@@ -1,0 +1,34 @@
+{
+  "actions": [
+    {
+      "id": "pane.toggle_active_scope",
+      "noun": "pane",
+      "verb": "toggle_active_scope",
+      "title": "Show only active panes",
+      "description": "Switch Agents, By pane and the Active Panes dock of Tasks between all panes and the active ones: those whose agent works or waits for you, or that got a prompt or worked in the last minutes. Looking at a pane or attaching to it does not make it active.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "F a",
+      "shortLabel": "active panes",
+      "params": [
+        {
+          "name": "on",
+          "type": "bool",
+          "description": "true shows only active panes, false shows all. Without it the choice is switched"
+        },
+        {
+          "name": "window",
+          "type": "string",
+          "description": "How long a pane stays active after its last prompt or work. Without it the setting stays as it is",
+          "enum": [
+            "5m",
+            "10m",
+            "30m",
+            "1h",
+            "today"
+          ]
+        }
+      ]
+    }
+  ]
+}

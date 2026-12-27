@@ -1,0 +1,39 @@
+{
+  "settings": {
+    "ui.pane_tail_clean": {
+      "category": "ui",
+      "description": "Where a card has no answer of the agent yet and shows the last lines of its terminal, the rules, status bars, key hints and the input box are left out. Off: the lines as they are on the screen.",
+      "title": "Last Lines of a Pane Without the Agent's Own Bars",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.panes_active_only": {
+      "category": "agents",
+      "description": "Show only active panes on Agents, By pane and in the Active Panes dock of Tasks (F a switches it). A pane is active while its agent works or waits for you, and for a while after your last prompt or its last work. Looking at a pane or attaching to it does not count. Off: show all panes.",
+      "title": "Only Active Panes",
+      "value": false,
+      "valueType": "bool"
+    },
+    "ui.panes_active_window": {
+      "category": "agents",
+      "description": "How long a pane still counts as active after its last prompt or its last work. today: until midnight.",
+      "options": [
+        "5m",
+        "10m",
+        "30m",
+        "1h",
+        "today"
+      ],
+      "title": "How Long a Pane Stays Active",
+      "value": "10m",
+      "valueType": "enum"
+    },
+    "ui.thread_card_summary": {
+      "category": "ui",
+      "description": "The card of a thread with several turns begins with its last 4 turns, each in one line: what you asked and how the agent's answer begins. The view turn.card says how. Off: the card shows only the newest prompt and answer.",
+      "title": "Tasks \u003e Threads: What Happened in the Thread First",
+      "value": true,
+      "valueType": "bool"
+    }
+  }
+}

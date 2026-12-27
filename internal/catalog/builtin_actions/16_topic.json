@@ -1,0 +1,359 @@
+{
+  "actions": [
+    {
+      "id": "ui.page.topics",
+      "noun": "ui",
+      "verb": "page_topics",
+      "title": "Open Topics",
+      "description": "Open the Topics page: every topic, all that was said about it in any pane one exchange at a time, and what is linked to it.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "topics",
+      "surface": "window"
+    },
+    {
+      "id": "topic.list",
+      "noun": "topic",
+      "verb": "list",
+      "title": "List topics",
+      "description": "List the topics, with how many exchanges are about each and when the last one was.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "topics",
+      "params": [
+        {
+          "name": "search",
+          "type": "string",
+          "description": "Only topics with this in a name or the description"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Only what was said in this pane"
+        }
+      ]
+    },
+    {
+      "id": "topic.turns",
+      "noun": "topic",
+      "verb": "turns",
+      "title": "List what was said about a topic",
+      "description": "List the exchanges about a topic in every pane, with the words that are about it, the oldest first.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "said about it",
+      "params": [
+        {
+          "targetKind": "topic",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Topic"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Only what was said in this pane"
+        },
+        {
+          "name": "below",
+          "type": "bool",
+          "description": "Also the topics that are part of it",
+          "default": true
+        },
+        {
+          "name": "limit",
+          "type": "int",
+          "description": "At most this many, the newest",
+          "default": 100
+        }
+      ]
+    },
+    {
+      "id": "topic.create",
+      "noun": "topic",
+      "verb": "create",
+      "title": "New topic",
+      "description": "Make a topic. If one with the same name exists, you get that one.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "new topic",
+      "params": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "Name of a specific thing, such as By pane page"
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "description": "One sentence on what it is; the model chooses by it"
+        },
+        {
+          "name": "otherNames",
+          "type": "string",
+          "description": "Names that mean the same, separated by commas"
+        },
+        {
+          "targetKind": "topic",
+          "name": "under",
+          "type": "ref",
+          "description": "The topic it is part of"
+        },
+        {
+          "targetKind": "project",
+          "name": "projectId",
+          "type": "ref"
+        }
+      ]
+    },
+    {
+      "id": "topic.rename",
+      "noun": "topic",
+      "verb": "rename",
+      "title": "Rename topic",
+      "description": "Give a topic another name. The old one stays as one of its other names.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "rename topic",
+      "params": [
+        {
+          "targetKind": "topic",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Topic"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "The new name"
+        }
+      ]
+    },
+    {
+      "id": "topic.merge",
+      "noun": "topic",
+      "verb": "merge",
+      "title": "Merge topic into another",
+      "description": "Move everything that is linked to a topic to another one and remove it. Its names become other names of the other topic.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "merge topic",
+      "params": [
+        {
+          "targetKind": "topic",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Topic"
+        },
+        {
+          "targetKind": "topic",
+          "name": "into",
+          "type": "ref",
+          "required": true,
+          "description": "The topic that stays"
+        }
+      ]
+    },
+    {
+      "id": "topic.move",
+      "noun": "topic",
+      "verb": "move",
+      "title": "Move topic below another",
+      "description": "Make a topic a part of another one, or a topic of its own.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "move topic",
+      "params": [
+        {
+          "targetKind": "topic",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Topic"
+        },
+        {
+          "targetKind": "topic",
+          "name": "under",
+          "type": "ref",
+          "description": "The topic it is part of; without one, it stands alone"
+        }
+      ]
+    },
+    {
+      "id": "topic.link",
+      "noun": "topic",
+      "verb": "link",
+      "title": "Link an exchange to a topic",
+      "description": "Say that an exchange, or a part of its text, is about a topic. A topic that does not exist is made.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "link topic",
+      "params": [
+        {
+          "targetKind": "turn",
+          "name": "turnId",
+          "type": "ref",
+          "required": true,
+          "description": "The exchange"
+        },
+        {
+          "name": "topic",
+          "type": "string",
+          "required": true,
+          "description": "Name of the topic"
+        },
+        {
+          "name": "words",
+          "type": "string",
+          "description": "Only the part of the text with these words; without them, all of it"
+        }
+      ]
+    },
+    {
+      "id": "topic.unlink",
+      "noun": "topic",
+      "verb": "unlink",
+      "title": "Take a topic off an exchange",
+      "description": "Say that an exchange, or a part of its text, is not about a topic. The model does not link it again.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "take topic off",
+      "params": [
+        {
+          "targetKind": "turn",
+          "name": "turnId",
+          "type": "ref",
+          "required": true,
+          "description": "The exchange"
+        },
+        {
+          "targetKind": "topic",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Topic"
+        },
+        {
+          "name": "words",
+          "type": "string",
+          "description": "Only the part of the text with these words; without them, all of it"
+        }
+      ]
+    },
+    {
+      "id": "topic.change",
+      "noun": "topic",
+      "verb": "change",
+      "title": "Change the topic of an exchange",
+      "description": "Move the link of an exchange, or of a part of its text, from a wrong topic to the right one. A topic that does not exist is made.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "change topic",
+      "params": [
+        {
+          "targetKind": "turn",
+          "name": "turnId",
+          "type": "ref",
+          "required": true,
+          "description": "The exchange"
+        },
+        {
+          "targetKind": "topic",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Topic"
+        },
+        {
+          "name": "topic",
+          "type": "string",
+          "required": true,
+          "description": "Name of the right topic"
+        },
+        {
+          "name": "words",
+          "type": "string",
+          "description": "Only the part of the text with these words; without them, all of it"
+        }
+      ]
+    },
+    {
+      "id": "topic.sort",
+      "noun": "topic",
+      "verb": "sort",
+      "title": "Sort an exchange by topic again",
+      "description": "Let the model find the topics of one exchange again, in the background. Links made by hand stay.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "sort again",
+      "params": [
+        {
+          "targetKind": "turn",
+          "name": "turnId",
+          "type": "ref",
+          "required": true,
+          "description": "The exchange"
+        }
+      ]
+    },
+    {
+      "id": "topic.sort_older",
+      "noun": "topic",
+      "verb": "sort_older",
+      "title": "Sort older conversations by topic",
+      "description": "Say how many older exchanges have no topics yet and how many model calls they take. With run, sort them in the background, several in one call and within the calls per hour.",
+      "tier": "high",
+      "mode": "normal",
+      "shortLabel": "sort older",
+      "params": [
+        {
+          "name": "run",
+          "type": "bool",
+          "description": "Do it; without this nothing is sent and nothing changes",
+          "default": false
+        },
+        {
+          "name": "stop",
+          "type": "bool",
+          "description": "Forget what still waits from an earlier run",
+          "default": false
+        },
+        {
+          "name": "days",
+          "type": "int",
+          "description": "Only the last days; 0 is all",
+          "default": 0
+        },
+        {
+          "name": "limit",
+          "type": "int",
+          "description": "At most this many exchanges, the newest",
+          "default": 1000
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Only this pane"
+        }
+      ]
+    },
+    {
+      "id": "topic.status",
+      "noun": "topic",
+      "verb": "status",
+      "title": "How the sorting by topic goes",
+      "description": "Show how many exchanges wait for their topics, the model calls of the last hour and day with their price, and the last problem.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "topic sorting"
+    }
+  ]
+}

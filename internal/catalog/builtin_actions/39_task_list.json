@@ -1,0 +1,37 @@
+{
+  "actions": [
+    {
+      "id": "task.open_list",
+      "noun": "task",
+      "verb": "open_list",
+      "title": "Open a task's own list",
+      "description": "Show one root task with all of its tasks in the place of the root tasks (setting ui.tasks_list = roots). A deeper task opens its root task, with the cursor on it.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "open its tasks",
+      "when": "page==tasks",
+      "params": [
+        {
+          "targetKind": "task",
+          "name": "id",
+          "type": "ref",
+          "description": "The task to open; the focused one without it"
+        }
+      ],
+      "single": true,
+      "surface": "window"
+    },
+    {
+      "id": "task.leave_list",
+      "noun": "task",
+      "verb": "leave_list",
+      "title": "Back to all root tasks",
+      "description": "Leave the opened task and show the root tasks again, where they were left (setting ui.tasks_list = roots).",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "all tasks",
+      "when": "page==tasks",
+      "surface": "window"
+    }
+  ]
+}

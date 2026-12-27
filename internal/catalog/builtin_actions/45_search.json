@@ -1,0 +1,51 @@
+{
+  "actions": [
+    {
+      "id": "ui.search_style.toggle",
+      "noun": "ui",
+      "verb": "toggle_search_style",
+      "title": "Search or filter",
+      "description": "Change what a typed text does in every list, page and dialog: filter hides the rows that do not match, search keeps all rows, marks the matches and lets n and N go through them.",
+      "tier": "atomic",
+      "mode": "insert",
+      "shortLabel": "search or filter",
+      "when": "filterByMode",
+      "params": [
+        {
+          "name": "style",
+          "type": "string",
+          "description": "The style to use (default: the other one)",
+          "enum": [
+            "filter",
+            "search"
+          ]
+        }
+      ],
+      "surface": "window"
+    },
+    {
+      "id": "ui.search.step",
+      "noun": "ui",
+      "verb": "step_match",
+      "title": "Go to the next match",
+      "description": "Move the cursor to the next or previous row that matches the typed text, and round at the ends.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "next match",
+      "when": "finding",
+      "params": [
+        {
+          "name": "delta",
+          "type": "int",
+          "description": "How many matches to go: 1 is the next, -1 the previous (default 1)"
+        },
+        {
+          "name": "count",
+          "type": "int",
+          "description": "Go this many times as far (default 1)"
+        }
+      ],
+      "surface": "window"
+    }
+  ]
+}

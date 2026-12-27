@@ -1,0 +1,313 @@
+{
+  "actions": [
+    {
+      "id": "branch.check_clash",
+      "noun": "branch",
+      "verb": "check_clash",
+      "title": "Check branches for clashes",
+      "description": "Say which branches clash with the base or with each other. In memory only.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "check clashes",
+      "params": [
+        {
+          "name": "path",
+          "type": "dir",
+          "description": "A folder in the repo (default: the folder you are in)"
+        },
+        {
+          "name": "base",
+          "type": "string",
+          "description": "The branch they go on (default: the main branch of the repo)"
+        },
+        {
+          "name": "branches",
+          "type": "string",
+          "required": true,
+          "description": "Branches, separated by commas"
+        },
+        {
+          "name": "commits",
+          "type": "string",
+          "description": "The exact commit of each branch, in the same order. Without it the newest ones; given and empty is refused",
+          "keepEmpty": true
+        }
+      ]
+    },
+    {
+      "id": "branch.merge_set",
+      "noun": "branch",
+      "verb": "merge_set",
+      "title": "Merge branches together",
+      "description": "Merge branches one after the other in a folder of its own, and say which one clashed. One that is given with its commit, and is gone or was made anew since, is left out the same way, with the reason. The answer is merged, nothing_new when the base has all of it already, or none.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "merge together",
+      "params": [
+        {
+          "name": "path",
+          "type": "dir",
+          "description": "A folder in the repo (default: the folder you are in)"
+        },
+        {
+          "name": "base",
+          "type": "string",
+          "description": "The branch they go on (default: the main branch of the repo)"
+        },
+        {
+          "name": "branches",
+          "type": "string",
+          "required": true,
+          "description": "Branches, separated by commas"
+        },
+        {
+          "name": "commits",
+          "type": "string",
+          "description": "The exact commit of each branch, in the same order. Without it the newest ones; given and empty is refused",
+          "keepEmpty": true
+        },
+        {
+          "name": "into",
+          "type": "string",
+          "description": "The folder (default: a new one). One that this action made earlier is made again, but not while the run that has it goes on"
+        },
+        {
+          "targetKind": "run",
+          "name": "runId",
+          "type": "ref",
+          "description": "The run that the folder is for (default: the one that calls)"
+        }
+      ]
+    },
+    {
+      "id": "branch.bring_in",
+      "noun": "branch",
+      "verb": "bring_in",
+      "title": "Bring one branch into another",
+      "description": "Merge a branch into the one of a folder and mark the places that clash. With finish: make the commit, refused while a mark is left.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "bring in",
+      "params": [
+        {
+          "name": "path",
+          "type": "dir",
+          "description": "A folder in the repo (default: the folder you are in)"
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "description": "Default: the main branch of the repo"
+        },
+        {
+          "name": "finish",
+          "type": "bool",
+          "default": false
+        }
+      ]
+    },
+    {
+      "id": "branch.touches",
+      "noun": "branch",
+      "verb": "touches",
+      "title": "Which of these files a branch changes",
+      "description": "Say which files of a list a branch changes.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "touches",
+      "params": [
+        {
+          "name": "path",
+          "type": "dir",
+          "description": "A folder in the repo (default: the folder you are in)"
+        },
+        {
+          "name": "base",
+          "type": "string",
+          "description": "The branch they go on (default: the main branch of the repo)"
+        },
+        {
+          "name": "branch",
+          "type": "string",
+          "description": "The branch, or branch:commit for an exact commit (default: what the folder is at)"
+        },
+        {
+          "name": "files",
+          "type": "string",
+          "required": true,
+          "description": "Files, folders and patterns such as docs/*.json, separated by commas"
+        }
+      ]
+    },
+    {
+      "id": "branch.next_tag",
+      "noun": "branch",
+      "verb": "next_tag",
+      "title": "The next number",
+      "description": "Say the version after the newest tag.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "next number",
+      "params": [
+        {
+          "name": "path",
+          "type": "dir",
+          "description": "A folder in the repo (default: the folder you are in)"
+        },
+        {
+          "name": "part",
+          "type": "string",
+          "enum": [
+            "patch",
+            "minor",
+            "major"
+          ],
+          "default": "patch"
+        },
+        {
+          "name": "prefix",
+          "type": "string",
+          "default": "v"
+        }
+      ]
+    },
+    {
+      "id": "branch.push",
+      "noun": "branch",
+      "verb": "push",
+      "title": "Push branches and tags",
+      "description": "Push branches and tags, all of them or none. Refused when a file in the folder was changed since the commit, or when an entry that the run took from a queue and that would go along was given back. From then on none of them can be given back. A git command that takes longer than 5 minutes is stopped.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "push",
+      "params": [
+        {
+          "name": "path",
+          "type": "dir",
+          "description": "A folder in the repo (default: the folder you are in)"
+        },
+        {
+          "name": "branches",
+          "type": "string",
+          "description": "Branches, separated by commas; from:to pushes to another name"
+        },
+        {
+          "name": "commit",
+          "type": "string",
+          "required": true,
+          "description": "The commit that is to go out, as branch.merge_set gave it. Nothing goes when the folder or a branch stands at another one"
+        },
+        {
+          "name": "tag",
+          "type": "string",
+          "description": "A new tag at that commit. One that is there already at this commit is fine"
+        },
+        {
+          "name": "message",
+          "type": "string",
+          "description": "The text of the tag"
+        },
+        {
+          "targetKind": "run",
+          "name": "runId",
+          "type": "ref",
+          "description": "The run that took what goes out from a queue (default: the one that calls)"
+        }
+      ],
+      "sends": true
+    },
+    {
+      "id": "branch.find_breaking",
+      "noun": "branch",
+      "verb": "find_breaking",
+      "title": "Which branch breaks it",
+      "description": "Run a command with each branch alone, and say with which one it fails. The answer is found, none, or on_top when it fails only with the commit onTop.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "find breaking",
+      "params": [
+        {
+          "name": "path",
+          "type": "dir",
+          "description": "A folder in the repo (default: the folder you are in)"
+        },
+        {
+          "name": "base",
+          "type": "string",
+          "description": "The branch they go on (default: the main branch of the repo)"
+        },
+        {
+          "name": "branches",
+          "type": "string",
+          "required": true,
+          "description": "Branches, separated by commas"
+        },
+        {
+          "name": "commits",
+          "type": "string",
+          "description": "The exact commit of each branch, in the same order. Without it the newest ones; given and empty is refused",
+          "keepEmpty": true
+        },
+        {
+          "name": "onTop",
+          "type": "string",
+          "description": "A commit that was made on all of them together and belongs to no branch. It is tried last, when all pass without it"
+        },
+        {
+          "name": "command",
+          "type": "string",
+          "required": true,
+          "description": "It runs in a folder with the branches, also named in MERGED_FOLDER. BASE_FOLDER has the base alone: take a script that judges the branches from there"
+        },
+        {
+          "name": "minutes",
+          "type": "int",
+          "description": "How long one try may take. One that takes longer is stopped, and no branch is blamed for it",
+          "default": 30
+        }
+      ]
+    },
+    {
+      "id": "worktree.cleanup_merged",
+      "noun": "worktree",
+      "verb": "cleanup_merged",
+      "title": "Clean up after branches that went out",
+      "description": "Remove branches that are in the main branch: the folder, the branch here and the one on the remote. Only the named ones. One stays, and the answer says why, when something in its folder is not committed, somebody works there, a pane is open in it, or it has a commit that did not go out. Files that git ignores are copied first, for 7 days, and the notes say where; what a program can make again is not. Calling it again does the rest.",
+      "tier": "high",
+      "mode": "normal",
+      "shortLabel": "clean up merged",
+      "params": [
+        {
+          "name": "path",
+          "type": "dir",
+          "description": "A folder in the repo (default: the folder you are in)"
+        },
+        {
+          "name": "branches",
+          "type": "string",
+          "required": true,
+          "description": "The branches that went out, separated by commas"
+        },
+        {
+          "name": "commits",
+          "type": "string",
+          "description": "The commit of each that went out, in the same order: a branch that stands anywhere else stays. Without them a branch with no commit of its own stays too",
+          "keepEmpty": true
+        },
+        {
+          "name": "folder",
+          "type": "dir",
+          "description": "The folder that branch.merge_set made for them, when it is to go too"
+        },
+        {
+          "targetKind": "run",
+          "name": "runId",
+          "type": "ref",
+          "description": "The run that has that folder (default: the one that calls)"
+        }
+      ],
+      "destructive": true,
+      "sends": true
+    }
+  ]
+}

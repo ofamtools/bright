@@ -1,62 +1,100 @@
 package store
 
 import (
-	"bytes"
 	"context"
 	"embed"
 	"encoding/json"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"time"
 
+	"bright/internal/defs"
 	"bright/internal/domain"
 )
 
-// Nouns, settings and later fields of other nouns that come with Bright, as data. A new file in the
-// folder is enough: they go the same way into the store as all others.
+// Exported built-in setting and theme identifiers backed by builtin_records/*.json.
+const (
+	FilesTrackMarksSetting        = "files.track_marks"
+	SettingChecklistsSplit        = "ui.checklists_split"
+	SettingPromptLaunchPicker     = "ui.prompt_launch_picker"
+	ActionsShowRelatedSetting     = "ui.actions_show_related"
+	GitTrackSetting               = "git.track_repos"
+	GitIgnoreSetting              = "git.ignore_paths"
+	GitProjectSetting             = "git.create_projects"
+	QueueTheme                    = "waiting-messages"
+	SettingPaneNoiseFreeDefault   = "ui.pane_noise_free_default"
+	SettingPaneNoiseFreePrompts   = "ui.pane_noise_free_prompts"
+	SettingPaneNoiseFreeResponses = "ui.pane_noise_free_responses"
+	SettingPaneNoiseFreeArtifacts = "ui.pane_noise_free_artifacts"
+	SettingPaneNoiseFreeTools     = "ui.pane_noise_free_tools"
+	SettingPaneNoiseFreeThinking  = "ui.pane_noise_free_thinking"
+	SettingPaneNoiseFreeInputRows = "ui.pane_noise_free_input_rows"
+	DataQueryBarSetting           = "ui.data_query_bar"
+	TableAutoExpandColSetting     = "ui.table_auto_expand_col"
+	ConfigCellFocusSetting        = "ui.config_cell_focus"
+)
+
+// Nouns, settings, modes, themes, and extra fields that come with Bright, as data.
+// Every embedded JSON file is decoded strictly via defs.DecodeStrict (DisallowUnknownFields).
 //
 //go:embed builtin_records/*.json
 var builtinRecordFiles embed.FS
 
 type builtinRecords struct {
-	Settings map[string]map[string]any `json:"settings"`
-	Nouns    []domain.NounSchema       `json:"nouns"`
-	// Fields are added to nouns that are there already, by their kind.
-	Fields map[string][]map[string]any `json:"fields"`
-	// Records are of any noun, by their kind and ID. Each is made once: one that the owner deletes
-	// does not come back. {{in 5m}} as a value is the time 5 minutes after the record is made.
-	Records map[string]map[string]map[string]any `json:"records"`
-	// Types say what properties of other nouns hold, by kind and property.
-	Types map[string]map[string]domain.PropertyType `json:"types"`
+	Settings      map[string]map[string]any                 `json:"settings"`
+	Nouns         []domain.NounSchema                       `json:"nouns"`
+	Fields        map[string][]map[string]any               `json:"fields"`
+	Modes         map[string]map[string]any                 `json:"modes"`
+	Themes        map[string]map[string]any                 `json:"themes"`
+	EnsureRecords map[string]map[string]map[string]any      `json:"ensureRecords"`
+	Records       map[string]map[string]map[string]any      `json:"records"`
+	Types         map[string]map[string]domain.PropertyType `json:"types"`
 }
 
-// readBuiltinRecords gives new values each time, so that a caller may change them. A mistake in
-// a file is one of the build, and the tests find it.
+func newBuiltinRecords() builtinRecords {
+	return builtinRecords{
+		Settings:      map[string]map[string]any{},
+		Fields:        map[string][]map[string]any{},
+		Modes:         map[string]map[string]any{},
+		Themes:        map[string]map[string]any{},
+		EnsureRecords: map[string]map[string]map[string]any{},
+		Records:       map[string]map[string]map[string]any{},
+		Types:         map[string]map[string]domain.PropertyType{},
+	}
+}
+
+func readBuiltinFile(name string) builtinRecords {
+	raw, err := builtinRecordFiles.ReadFile("builtin_records/" + name)
+	if err != nil {
+		panic(err)
+	}
+	one, probs := defs.DecodeStrict[builtinRecords](name, raw)
+	if len(probs) > 0 {
+		panic(fmt.Sprintf("%s: %s", name, probs[0].Message))
+	}
+	return one
+}
+
+// readBuiltinRecords returns fresh decoded values from every builtin_records/*.json file.
 func readBuiltinRecords() builtinRecords {
-	all := builtinRecords{Settings: map[string]map[string]any{}, Fields: map[string][]map[string]any{},
-		Records: map[string]map[string]map[string]any{}, Types: map[string]map[string]domain.PropertyType{}}
+	all := newBuiltinRecords()
 	const folder = "builtin_records"
 	entries, err := builtinRecordFiles.ReadDir(folder)
 	if err != nil {
 		panic(err)
 	}
 	for _, e := range entries {
-		raw, err := builtinRecordFiles.ReadFile(folder + "/" + e.Name())
-		if err != nil {
-			panic(err)
-		}
-		var one builtinRecords
-		dec := json.NewDecoder(bytes.NewReader(raw))
-		dec.DisallowUnknownFields()
-		if err := dec.Decode(&one); err != nil {
-			panic(fmt.Sprintf("%s: %v", e.Name(), err))
-		}
+		one := readBuiltinFile(e.Name())
 		maps.Copy(all.Settings, one.Settings)
 		all.Nouns = append(all.Nouns, one.Nouns...)
 		for kind, fields := range one.Fields {
 			all.Fields[kind] = append(all.Fields[kind], fields...)
 		}
+		maps.Copy(all.Modes, one.Modes)
+		maps.Copy(all.Themes, one.Themes)
+		mergeInto(all.EnsureRecords, one.EnsureRecords)
 		mergeInto(all.Records, one.Records)
 		mergeInto(all.Types, one.Types)
 	}
@@ -72,13 +110,61 @@ func mergeInto[V any](all, more map[string]map[string]V) {
 	}
 }
 
-func nounsInFiles() []domain.NounSchema { return readBuiltinRecords().Nouns }
-
+func nounsInFiles() []domain.NounSchema          { return readBuiltinRecords().Nouns }
 func settingsInFiles() map[string]map[string]any { return readBuiltinRecords().Settings }
-
 func fieldsInFiles() map[string][]map[string]any { return readBuiltinRecords().Fields }
+func modesInFiles() map[string]map[string]any    { return readBuiltinRecords().Modes }
+func themesInFiles() map[string]map[string]any   { return readBuiltinRecords().Themes }
 
-// seedRecordsInFiles makes the records of the files, each one once in the life of a database.
+func mergedMap(base, extra map[string]map[string]any) map[string]map[string]any {
+	maps.Copy(base, extra)
+	return base
+}
+
+func nounInFiles(kind string) domain.NounSchema {
+	for _, n := range nounsInFiles() {
+		if n.Kind == kind {
+			return n
+		}
+	}
+	panic("missing builtin noun " + kind)
+}
+
+func propSpecsFromFields(fields map[string][]map[string]any) map[string][]domain.PropertySpec {
+	out := make(map[string][]domain.PropertySpec, len(fields))
+	for kind, items := range fields {
+		raw, err := json.Marshal(items)
+		if err != nil {
+			panic(err)
+		}
+		var specs []domain.PropertySpec
+		if err := json.Unmarshal(raw, &specs); err != nil {
+			panic(err)
+		}
+		out[kind] = specs
+	}
+	return out
+}
+
+// BuiltinSystemSource is a source as Bright brings it, whatever the record says now.
+func BuiltinSystemSource(id string) (domain.SystemSource, bool) {
+	props, ok := readBuiltinFile("system.json").EnsureRecords[domain.SystemSourceKind][id]
+	return domain.ParseSystemSource(domain.Record{Kind: domain.SystemSourceKind, ID: id, Props: props}), ok
+}
+
+// ensureRecordsInFiles ensures declarative default records that ship with Bright exist.
+func ensureRecordsInFiles(ctx context.Context, s *Store) error {
+	for kind, recs := range readBuiltinRecords().EnsureRecords {
+		for id, props := range recs {
+			if err := ensure(ctx, s, kind, id, props); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// seedRecordsInFiles makes the one-time records of the files, each once in the life of a database.
 func seedRecordsInFiles(ctx context.Context, s *Store) error {
 	for kind, recs := range readBuiltinRecords().Records {
 		for id, props := range recs {
@@ -100,7 +186,6 @@ func seedRecordsInFiles(ctx context.Context, s *Store) error {
 	return nil
 }
 
-// fillTimes puts a time where a value of a file says {{in 5m}}, as a file cannot know when it is read.
 func fillTimes(props map[string]any, now time.Time) error {
 	for name, value := range props {
 		text, _ := value.(string)
@@ -115,4 +200,28 @@ func fillTimes(props map[string]any, now time.Time) error {
 		props[name] = now.UTC().Add(d).Format(time.RFC3339)
 	}
 	return nil
+}
+
+// validateBuiltinNounsWithDefs loads all builtin nouns (files + Go defaults) into defs.Registry
+// to validate strict schema & property consistency through the 8-method Definitions facade.
+func validateBuiltinNounsWithDefs(ctx context.Context) (*defs.Registry, []defs.Problem) {
+	reg := defs.New()
+	allNouns := slices.Concat(nounsInFiles(), defaultNouns(), []domain.NounSchema{checkInNoun(), dataVersionNoun()})
+	layer := defs.Layer{Origin: defs.OriginBuiltin, File: "builtin_records"}
+	for _, n := range allNouns {
+		nd := defs.NounDef{Kind: n.Kind, Title: n.Plural, Icon: n.Icon, Tone: n.Color}
+		for _, p := range n.Properties {
+			dp := defs.Property{Name: p.Name, Title: p.Label, Help: p.Description, Type: string(p.Type)}
+			if p.TargetKind != "" {
+				dp.RefKinds = []string{p.TargetKind}
+			}
+			for _, opt := range p.Options {
+				dp.Options = append(dp.Options, defs.Option{ID: opt})
+			}
+			nd.Properties = append(nd.Properties, dp)
+		}
+		layer.Nouns = append(layer.Nouns, nd)
+	}
+	_, probs := reg.Load(ctx, layer)
+	return reg, probs
 }

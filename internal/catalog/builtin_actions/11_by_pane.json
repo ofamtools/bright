@@ -1,0 +1,15 @@
+{
+  "actions": [
+    {
+      "id": "ui.page.by_pane",
+      "noun": "ui",
+      "verb": "page_by_pane",
+      "title": "Open By pane",
+      "description": "Open the By pane page: what each pane works on, the conversation with it one exchange at a time, and badges for what waits there.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "by pane",
+      "surface": "window"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "actions": [
+    {
+      "id": "pipeline.read_file",
+      "noun": "pipeline",
+      "verb": "read_file",
+      "title": "Read pipelines from a file",
+      "description": "Add the pipelines, steps, queues, nouns and tags of a file that are not there. What is there stays as it is, and a pipeline that is there gets no steps. What you deleted comes back, because you ask for it here. Bright never reads a file again by itself.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "read from a file",
+      "params": [
+        {
+          "name": "path",
+          "type": "file",
+          "required": true,
+          "description": "A JSON file with the parts pipelines, steps, queues, nouns and tags. Each field has the name that it has on the record, and a pipeline has its steps in order"
+        }
+      ]
+    }
+  ]
+}

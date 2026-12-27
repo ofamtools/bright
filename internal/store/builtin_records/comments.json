@@ -1,0 +1,96 @@
+{
+  "nouns": [
+    {
+      "labelProp": "title",
+      "kind": "comment",
+      "plural": "Comments",
+      "icon": "❞",
+      "color": "cyan",
+      "description": "Universal comments and threaded replies attachable to any record; replies and comments on task-related items propagate unread indicators to the task.",
+      "minorMode": "minor.comment",
+      "columns": [
+        "title",
+        "targetKind",
+        "targetId",
+        "relationScope",
+        "unread",
+        "author"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "body",
+          "type": "text"
+        },
+        {
+          "name": "author",
+          "type": "string"
+        },
+        {
+          "name": "authorPaneId",
+          "label": "Author Pane",
+          "type": "ref",
+          "targetKind": "pane"
+        },
+        {
+          "name": "targetKind",
+          "label": "Target Noun",
+          "type": "ref",
+          "targetKind": "noun"
+        },
+        {
+          "name": "targetId",
+          "label": "Target Record",
+          "type": "string"
+        },
+        {
+          "name": "parentCommentId",
+          "label": "Reply To",
+          "type": "ref",
+          "targetKind": "comment"
+        },
+        {
+          "name": "taskId",
+          "label": "Task",
+          "type": "ref",
+          "targetKind": "task"
+        },
+        {
+          "name": "projectId",
+          "label": "Project",
+          "type": "ref",
+          "targetKind": "project"
+        },
+        {
+          "name": "relationScope",
+          "label": "Task Relation",
+          "type": "enum",
+          "options": [
+            "direct",
+            "threaded"
+          ],
+          "default": "direct",
+          "description": "direct: attached directly to a task. threaded: reply to a comment or attached to a record related to a task."
+        },
+        {
+          "name": "unread",
+          "label": "Unread",
+          "type": "bool",
+          "default": true
+        }
+      ]
+    }
+  ],
+  "modes": {
+    "minor.comment": {
+      "description": "Comment actions: reply in thread, toggle read/unread status.",
+      "enabled": true,
+      "priority": 70,
+      "targetKind": "comment",
+      "title": "Comment Mode"
+    }
+  }
+}

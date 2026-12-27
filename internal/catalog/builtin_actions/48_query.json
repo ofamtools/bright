@@ -1,0 +1,245 @@
+{
+  "actions": [
+    {
+      "id": "query.run",
+      "noun": "query",
+      "verb": "run",
+      "title": "Run JSON property query",
+      "description": "Query Bright records by any core column or SQLite JSON property using operators (=, !=, contains, \u003e, \u003c, exists, empty, in), AND/OR matching, and sorting. Accepts either a saved query or ad-hoc parameters.",
+      "tier": "mid",
+      "mode": "minor.query",
+      "defaultKey": "r",
+      "shortLabel": "run query",
+      "params": [
+        {
+          "targetKind": "query",
+          "name": "id",
+          "type": "ref",
+          "description": "Saved query record"
+        },
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "description": "Noun kind to query"
+        },
+        {
+          "name": "field",
+          "type": "string",
+          "description": "Single condition property name (shorthand for one condition)"
+        },
+        {
+          "name": "op",
+          "type": "string",
+          "description": "Single condition operator",
+          "enum": [
+            "=",
+            "!=",
+            "contains",
+            "\u003e",
+            "\u003c",
+            "exists",
+            "empty",
+            "in"
+          ],
+          "default": "="
+        },
+        {
+          "name": "value",
+          "type": "string",
+          "description": "Single condition comparison value (comma-separated for 'in')"
+        },
+        {
+          "name": "conditions",
+          "type": "json",
+          "description": "List of filter conditions [{field, op, value}]"
+        },
+        {
+          "name": "match",
+          "type": "string",
+          "description": "Combine multiple conditions with AND (all) or OR (any)",
+          "enum": [
+            "and",
+            "or"
+          ],
+          "default": "and"
+        },
+        {
+          "name": "sortBy",
+          "type": "string",
+          "description": "Property name to sort results by"
+        },
+        {
+          "name": "desc",
+          "type": "bool",
+          "description": "Sort descending when true",
+          "default": false
+        },
+        {
+          "name": "search",
+          "type": "string",
+          "description": "Optional text search narrowed after JSON filters"
+        },
+        {
+          "name": "tag",
+          "type": "string",
+          "description": "Optional tag filter"
+        },
+        {
+          "name": "limit",
+          "type": "int",
+          "description": "Maximum records to return"
+        },
+        {
+          "name": "includeArchived",
+          "type": "bool",
+          "description": "Include archived records",
+          "default": false
+        }
+      ]
+    },
+    {
+      "id": "query.save",
+      "noun": "query",
+      "verb": "save",
+      "title": "Save reusable query",
+      "description": "Save a named query record with JSON property filter conditions, match combinator, and sort order so it can be re-run in Data Explorer, CLI, or MCP.",
+      "tier": "atomic",
+      "mode": "normal",
+      "params": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "Human-readable name for the saved query"
+        },
+        {
+          "targetKind": "noun",
+          "name": "targetKind",
+          "type": "ref",
+          "required": true,
+          "description": "Noun kind the saved query targets"
+        },
+        {
+          "name": "field",
+          "type": "string",
+          "description": "Optional single condition property name"
+        },
+        {
+          "name": "op",
+          "type": "string",
+          "description": "Optional single condition operator",
+          "enum": [
+            "=",
+            "!=",
+            "contains",
+            "\u003e",
+            "\u003c",
+            "exists",
+            "empty",
+            "in"
+          ],
+          "default": "="
+        },
+        {
+          "name": "value",
+          "type": "string",
+          "description": "Optional single condition value"
+        },
+        {
+          "name": "conditions",
+          "type": "json",
+          "description": "List of filter conditions [{field, op, value}]"
+        },
+        {
+          "name": "match",
+          "type": "string",
+          "description": "Combine conditions with AND or OR",
+          "enum": [
+            "and",
+            "or"
+          ],
+          "default": "and"
+        },
+        {
+          "name": "sortBy",
+          "type": "string",
+          "description": "Property name to sort by"
+        },
+        {
+          "name": "sortDir",
+          "type": "string",
+          "description": "Sort direction",
+          "enum": [
+            "asc",
+            "desc"
+          ],
+          "default": "asc"
+        },
+        {
+          "name": "search",
+          "type": "string",
+          "description": "Optional search text"
+        },
+        {
+          "name": "tag",
+          "type": "string",
+          "description": "Optional tag filter"
+        },
+        {
+          "name": "limit",
+          "type": "int",
+          "description": "Optional result limit"
+        },
+        {
+          "name": "includeArchived",
+          "type": "bool",
+          "description": "Include archived records",
+          "default": false
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "description": "Optional description of what this query answers"
+        }
+      ]
+    },
+    {
+      "id": "query.list",
+      "noun": "query",
+      "verb": "list",
+      "title": "List saved queries",
+      "description": "List saved reusable JSON property queries, optionally filtered by target noun.",
+      "tier": "atomic",
+      "mode": "normal",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "targetKind",
+          "type": "ref",
+          "description": "Optional noun kind filter"
+        }
+      ]
+    },
+    {
+      "id": "query.open",
+      "noun": "query",
+      "verb": "open",
+      "title": "Open query in Data Explorer",
+      "description": "Load a saved query into the Data Explorer with its target noun, filters, and sort order applied.",
+      "tier": "atomic",
+      "mode": "minor.query",
+      "defaultKey": "o",
+      "shortLabel": "open in explorer",
+      "params": [
+        {
+          "targetKind": "query",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Saved query record to open"
+        }
+      ]
+    }
+  ]
+}
