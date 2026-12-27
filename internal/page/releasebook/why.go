@@ -109,7 +109,7 @@ func (f findings) cause() Cause {
 }
 
 // readCauses asks the runs of the tries that ended without bringing out what they had.
-func (b *Book) readCauses(s page.Snapshot) {
+func (b *Book) readCauses(s Source) {
 	for _, r := range b.releases {
 		if domain.ReleaseOpen(r.Record()) && r.State() != domain.ReleaseAtWork {
 			b.readCause(s, r.prop("runId"))
@@ -122,7 +122,7 @@ func (b *Book) readCauses(s page.Snapshot) {
 	}
 }
 
-func (b *Book) readCause(s page.Snapshot, runID string) {
+func (b *Book) readCause(s Source, runID string) {
 	run, ok := b.runs[b.Last(runID)]
 	if _, done := b.causes[run.ID]; !ok || done || !domain.RunEnded(run) {
 		return
