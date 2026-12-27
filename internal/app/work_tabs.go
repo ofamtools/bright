@@ -158,6 +158,8 @@ func (a *App) workEntry(aux auxPageMeta) (auxPageMeta, bool) {
 		return aux, a.tagsInNavigation()
 	case pageSystem:
 		return aux, a.systemInNavigation()
+	case pageAudio:
+		return aux, a.audioInNavigation()
 	case pageHelpers:
 		return aux, a.helpersInNavigation()
 	case pageReleases:

@@ -122,7 +122,7 @@ func cellTextSingleLine(s page.Snapshot, rec domain.Record, prop string) string 
 			return strconv.Itoa(len(v)) + " items"
 		}
 	}
-	return grid.OneLine(s.Text(rec, prop))
+	return grid.OneLine(domain.InLine(rec, prop, s.Text(rec, prop)))
 }
 
 // cellRawText returns the raw stored string value for prop on rec.

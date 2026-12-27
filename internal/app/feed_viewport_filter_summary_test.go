@@ -395,7 +395,7 @@ func TestFeedShowsPaneLogicalStatusAndSummarizesOnlyRealAnswers(t *testing.T) {
 	a.refreshCacheIfNeeded()
 	a.HandleKeyForTest(keymap.Key{Name: "S", Rune: 'S'})
 	cur, _ = st.Get(ctx, tr1.Ref())
-	if got := cur.StringProp("summary"); got != "Fix build\nBuild is green" {
+	if got := cur.StringProp("summary"); got != "Fix build\n\nBuild is green" {
 		t.Fatalf("S wrote %q", got)
 	}
 }

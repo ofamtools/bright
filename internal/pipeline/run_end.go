@@ -18,6 +18,7 @@ type runEnd struct {
 	Status  string       `json:"status"`
 	Summary string       `json:"summary"`
 	Logs    []StepResult `json:"logs,omitempty"`
+	Newer   string       `json:"replacedById,omitempty"` // the run that took its place
 }
 
 const runEndFile = "ended.json"
@@ -26,6 +27,9 @@ func (r runEnd) props() map[string]any {
 	props := map[string]any{"status": r.Status, "currentStep": "", "summary": r.Summary}
 	if len(r.Logs) > 0 {
 		props["stepLogs"] = r.Logs
+	}
+	if r.Newer != "" {
+		props["replacedById"] = r.Newer
 	}
 	return props
 }

@@ -189,6 +189,7 @@ var alwaysSays = map[string]string{
 	"dirty":   "how many files of its worktrees are in no commit, where that is known",
 	"release": "the release that its work went out in, or how that goes on; nothing when no branch was handed in for it",
 	"answer":  "the last part of its response: of an answer in several parts, the outcome",
+	"summary": "its summary; of a turn without the question in front, for a place that shows the prompt too",
 	"tail":    "the last lines on the screen of its pane, where the place offers them (cards of turns do)",
 	"note":    "of a turn whose text could not be read from the agent's file: why, and what is shown in its place",
 	"more":    "of a turn with several replies whose answer is one short line: '+2 earlier', for a closed card",

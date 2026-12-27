@@ -55,7 +55,7 @@ type Server struct {
 	queues      *queue.Keeper
 	listener    net.Listener
 	subs        map[chan pushEvent]struct{}
-	appSubs     map[chan []keymap.Key]struct{}
+	appSubs     map[chan pushEvent]struct{} // the open windows
 	stopCh      chan struct{}
 	stopOnce    sync.Once
 	stopping    atomic.Bool
@@ -105,7 +105,7 @@ func newServer(st *store.Store, sockPath string, m *mux.Multiplexer) *Server {
 		settler:     signals.NewSettler(sigs),
 		dispatcher:  disp,
 		subs:        make(map[chan pushEvent]struct{}),
-		appSubs:     make(map[chan []keymap.Key]struct{}),
+		appSubs:     make(map[chan pushEvent]struct{}),
 		stopCh:      make(chan struct{}),
 		stopped:     make(chan struct{}),
 		upgradeDone: make(chan error, 1),
@@ -370,7 +370,7 @@ func (s *Server) serveSubscriber(conn net.Conn, enc *json.Encoder) {
 }
 
 func (s *Server) serveAppKeySubscriber(conn net.Conn, enc *json.Encoder) {
-	ch := make(chan []keymap.Key, 64)
+	ch := make(chan pushEvent, 64)
 	s.mu.Lock()
 	if s.stopping.Load() {
 		s.mu.Unlock()
@@ -385,27 +385,27 @@ func (s *Server) serveAppKeySubscriber(conn net.Conn, enc *json.Encoder) {
 		s.mu.Unlock()
 	}()
 
-	// Acknowledge registration immediately so callers know this TUI can receive app.send keys.
+	// Acknowledge registration immediately so callers know this TUI can receive what is sent to it.
 	if err := enc.Encode(pushEvent{Event: "app_subscribed"}); err != nil {
 		return
 	}
 
-	for keys := range ch {
+	for ev := range ch {
 		_ = conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
-		if err := enc.Encode(pushEvent{Event: "app_keys", Keys: keys}); err != nil {
+		if err := enc.Encode(ev); err != nil {
 			return
 		}
 	}
 }
 
-func (s *Server) deliverAppKeys(keys []keymap.Key) int {
-	cp := append([]keymap.Key(nil), keys...)
+// tellWindows sends an event to every open window, and returns how many got it.
+func (s *Server) tellWindows(ev pushEvent) int {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	delivered := 0
 	for ch := range s.appSubs {
 		select {
-		case ch <- cp:
+		case ch <- ev:
 			delivered++
 		default:
 		}
@@ -725,11 +725,20 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 		if len(p.Keys) == 0 {
 			return errResp(errors.New("keys are required"))
 		}
-		delivered := s.deliverAppKeys(p.Keys)
+		delivered := s.tellWindows(pushEvent{Event: "app_keys", Keys: p.Keys})
 		if delivered == 0 {
 			return errResp(errors.New("no running bright TUI connected to daemon"))
 		}
 		return okResp(map[string]any{"delivered": delivered, "count": len(p.Keys)})
+
+	case "app.page":
+		var p struct {
+			Page string `json:"page"`
+		}
+		if err := json.Unmarshal(req.Params, &p); err != nil {
+			return errResp(err)
+		}
+		return okResp(map[string]int{"delivered": s.tellWindows(pushEvent{Event: "app_page", Text: p.Page})})
 
 	case "app.notice":
 		var p struct {

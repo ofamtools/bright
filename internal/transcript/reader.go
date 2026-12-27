@@ -149,6 +149,24 @@ func (r *Reader) Stopped(at []time.Time) { r.talk.stoppedAt(at) }
 // Changed is when the file was written to the last time, as of the last Read.
 func (r *Reader) Changed() time.Time { return r.changed }
 
+// LastWrite is when a tool wrote to a conversation the last time. It reads nothing of it, and is zero
+// when there is no such file.
+func LastWrite(tool, path string) time.Time {
+	r, err := Open(tool, path)
+	if err != nil {
+		return time.Time{}
+	}
+	return r.lastWrite()
+}
+
+func (r *Reader) lastWrite() time.Time {
+	info, err := os.Stat(r.path)
+	if err != nil {
+		return time.Time{}
+	}
+	return info.ModTime()
+}
+
 // finishedText is the newest answer.
 func (r *Reader) finishedText() string {
 	r.AtRest()

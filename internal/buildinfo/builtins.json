@@ -1,4 +1,4 @@
-{"version":"v0.3.162",
+{"version":"v0.3.163",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -177,6 +177,7 @@
 ,{"id":"spec.context.attach","title":"attach context","action":"context.attach","key":"g c","mode":"normal"}
 ,{"id":"spec.decision.answer","title":"answer","action":"decision.answer","key":"a","mode":"minor.decision","when":"focusedKind==decision"}
 ,{"id":"spec.decision.dismiss","title":"dismiss","action":"decision.dismiss","key":"x","mode":"minor.decision","when":"focusedKind==decision"}
+,{"id":"spec.dictation.open","title":"dictate","action":"dictation.open","key":"g '","mode":"normal"}
 ,{"id":"spec.dir.copy_basename","title":"copy basename","action":"dir.copy_basename","key":"B","mode":"minor.dir","when":"focusedKind==dir"}
 ,{"id":"spec.dir.copy_dirname","title":"copy dirname","action":"dir.copy_dirname","key":"D","mode":"minor.dir","when":"focusedKind==dir"}
 ,{"id":"spec.dir.copy_path","title":"copy full path","action":"dir.copy_path","key":"Y","mode":"minor.dir","when":"focusedKind==dir"}
@@ -345,6 +346,7 @@
 ,{"id":"spec.ui.nav.back","title":"nav back","action":"ui.nav.back","key":"g <","mode":"normal"}
 ,{"id":"spec.ui.nav.forward","title":"nav fwd","action":"ui.nav.forward","key":"g >","mode":"normal"}
 ,{"id":"spec.ui.page.activity","title":"activity","action":"ui.page.activity","key":"g x","mode":"normal"}
+,{"id":"spec.ui.page.audio","title":"audio","action":"ui.page.audio","key":"g &","mode":"normal"}
 ,{"id":"spec.ui.page.branches","title":"branches","action":"ui.page.branches","key":"g G","mode":"normal"}
 ,{"id":"spec.ui.page.coordination","title":"work","action":"ui.page.coordination","key":"g u","mode":"normal"}
 ,{"id":"spec.ui.page.dirty","title":"dirty files","action":"ui.page.dirty","key":"g ~","mode":"normal"}
@@ -401,6 +403,14 @@
 ,{"id":"agent.message_checker_model","title":"Model That Checks Messages","value":"haiku"}
 ,{"id":"agent.off_limits","title":"Off Limits","value":""}
 ,{"id":"agent.trust_worktrees","title":"Trust the Worktrees of Trusted Repos","value":true}
+,{"id":"audio.dictation_backend","title":"Dictation: Speech-to-Text Backend","value":"auto"}
+,{"id":"audio.dictation_default_route","title":"Dictation: Default Destination","value":"focused"}
+,{"id":"audio.dictation_language","title":"Dictation: Language Code","value":"en"}
+,{"id":"audio.dictation_max_seconds","title":"Dictation: Max Recording Seconds","value":120}
+,{"id":"audio.dictation_model","title":"Dictation: STT Model","value":"base.en"}
+,{"id":"audio.dictation_prompt","title":"Dictation: Vocabulary Hint","value":""}
+,{"id":"audio.poll_seconds","title":"Audio: Refresh Every Seconds","value":2}
+,{"id":"audio.volume_step","title":"Audio: Volume Step (%)","value":5}
 ,{"id":"branches.comparisons","title":"Branches: Comparisons","value":"fork point, main, main has more, origin/main, origin/main has more"}
 ,{"id":"branches.direction","title":"Branches: Direction","value":"oldest left"}
 ,{"id":"branches.lines","title":"Branches: Lines","value":8}
@@ -463,6 +473,7 @@
 ,{"id":"summary.ignored_types","title":"Summary Don't-Care Types","value":""}
 ,{"id":"summary.mode","title":"Summarization Mode","value":"agent"}
 ,{"id":"summary.model","title":"Summarization Model Override","value":""}
+,{"id":"summary.question_first","title":"Question First in Summaries of Turns","value":true}
 ,{"id":"summary.timeout_sec","title":"Summarization Timeout (sec)","value":45}
 ,{"id":"summary.write_mode","title":"Summarization Write Mode","value":"json"}
 ,{"id":"system.keep_paths","title":"System: Folders to Keep","value":"/Volumes/yaba"}
@@ -491,6 +502,7 @@
 ,{"id":"ui.agents_side_dock","title":"Agents Side-Pane Dock","value":true}
 ,{"id":"ui.artifacts_by_kind","title":"Separate Artifact Sections by Type","value":true}
 ,{"id":"ui.attachment_pills","title":"Compact Attachment Pills","value":true}
+,{"id":"ui.audio_page","title":"Audio & Media Control Center Page","value":true}
 ,{"id":"ui.branches_page","title":"Branches Page","value":true}
 ,{"id":"ui.bulk_marks_enabled","title":"Enable Universal Bulk Marks","value":true}
 ,{"id":"ui.by_pane_all_lanes","title":"All Lanes in By Pane","value":true}
@@ -687,6 +699,12 @@
 ,{"id":"attachment.link_task","title":"Link attachment to task","key":"A"}
 ,{"id":"attachment.paste","title":"Paste clipboard attachment"}
 ,{"id":"attachment.verify","title":"Verify attachment on disk","key":"S"}
+,{"id":"audio.devices","title":"List audio devices"}
+,{"id":"audio.mute","title":"Toggle or set audio mute"}
+,{"id":"audio.set_input","title":"Switch active input audio device"}
+,{"id":"audio.set_output","title":"Switch active output audio device"}
+,{"id":"audio.status","title":"Show audio, media and dictation status"}
+,{"id":"audio.volume","title":"Set or adjust audio volume"}
 ,{"id":"binding.gaps","title":"Show open binding gaps"}
 ,{"id":"branch.bring_in","title":"Bring one branch into another"}
 ,{"id":"branch.check_clash","title":"Check branches for clashes"}
@@ -731,6 +749,12 @@
 ,{"id":"decision.ask","title":"Ask the owner to decide"}
 ,{"id":"decision.dismiss","title":"Dismiss a decision","key":"x"}
 ,{"id":"decision.reopen","title":"Open a decision again"}
+,{"id":"dictation.list","title":"List saved dictations"}
+,{"id":"dictation.open","title":"Open dictation modal","key":"g '"}
+,{"id":"dictation.route","title":"Route dictation to target"}
+,{"id":"dictation.save","title":"Save dictation to bank"}
+,{"id":"dictation.status","title":"Show dictation backend readiness"}
+,{"id":"dictation.transcribe","title":"Transcribe audio file"}
 ,{"id":"dir.copy_basename","title":"Copy directory basename","key":"B"}
 ,{"id":"dir.copy_dirname","title":"Copy directory dirname","key":"D"}
 ,{"id":"dir.copy_path","title":"Copy directory full path","key":"Y"}
@@ -795,6 +819,8 @@
 ,{"id":"link.attach_task","title":"Attach link to task","key":"t"}
 ,{"id":"link.open","title":"Open link","key":"o"}
 ,{"id":"link.summarize","title":"Summarize link with agent","key":"s"}
+,{"id":"media.control","title":"Control media playback"}
+,{"id":"media.list","title":"List active media apps"}
 ,{"id":"message.approve","title":"Give the okay for a message","key":"S"}
 ,{"id":"message.drop","title":"Drop message","key":"x"}
 ,{"id":"message.edit","title":"Edit message"}
@@ -1078,6 +1104,7 @@
 ,{"id":"ui.nav.back","title":"Navigate history back","key":"g <"}
 ,{"id":"ui.nav.forward","title":"Navigate history forward","key":"g >"}
 ,{"id":"ui.page.activity","title":"Open Activity & Background History","key":"g x"}
+,{"id":"ui.page.audio","title":"Open Audio & Media Control Center","key":"g &"}
 ,{"id":"ui.page.branches","title":"Open Branches","key":"g G"}
 ,{"id":"ui.page.by_pane","title":"Open By pane"}
 ,{"id":"ui.page.checklists","title":"Open Checklists page"}
@@ -1189,6 +1216,7 @@
 ,{"id":"nouns","title":"Nouns"}
 ,{"id":"tags","title":"Tags"}
 ,{"id":"system","title":"System"}
+,{"id":"audio","title":"Audio"}
 ,{"id":"helpers","title":"Helpers"}
 ,{"id":"releases","title":"Releases"}
 ,{"id":"topics","title":"Topics"}
@@ -1217,6 +1245,7 @@
 ,{"id":"context","title":"Context Items"}
 ,{"id":"data_version","title":"Data Versions"}
 ,{"id":"decision","title":"Decisions"}
+,{"id":"dictation","title":"Dictations"}
 ,{"id":"dir","title":"Directories"}
 ,{"id":"document","title":"Documents & Artifacts"}
 ,{"id":"extension","title":"Extensions"}

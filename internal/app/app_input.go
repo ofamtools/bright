@@ -94,6 +94,9 @@ func (a *App) handleKey(k keymap.Key) {
 	if !a.dialogOpen() && a.modalKey(k.Name, "normal") {
 		return
 	}
+	if a.dialogKeyFirst(k.Name) {
+		return
+	}
 	switch a.ui.overlay {
 	case overlayCopyMode:
 		a.handleCopyModeKey(k)
