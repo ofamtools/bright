@@ -394,6 +394,9 @@ func (a *App) runPageAction(p page.Page, e page.Run) {
 		return
 	}
 	err := a.runAction(e.Action, e.Args)
+	if strings.HasPrefix(e.Action, "audio.") || strings.HasPrefix(e.Action, "media.") {
+		a.triggerAudioRefreshNow()
+	}
 	a.refreshCacheIfNeeded()
 	a.do(p, page.Finished{Action: e.Action, Err: err})
 }

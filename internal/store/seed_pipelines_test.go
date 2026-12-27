@@ -141,6 +141,10 @@ func TestAnOldDatabaseKeepsWhatIsInIt(t *testing.T) {
 					continue
 				}
 			}
+			// What the model is told about a turn is new too, where nobody wrote another text.
+			if ref.ID == "prompt-summary-turn" && old.StringProp("body") == turnPromptTextOld && now.StringProp("body") == turnPromptText {
+				continue
+			}
 			if !there || !reflect.DeepEqual(old.Props, now.Props) || !old.UpdatedAt.Equal(now.UpdatedAt) {
 				t.Errorf("start %d: %s was changed or is gone", start, ref)
 			}

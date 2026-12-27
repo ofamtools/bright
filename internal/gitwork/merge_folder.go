@@ -33,6 +33,10 @@ func ClaimFor(run string, goesOn func(ctx context.Context, run string) (bool, er
 
 func (c Claim) owner() string { return c.run }
 
+// overBefore reports whether a folder is from another run. After mayTake that run has ended, so
+// nobody goes on with what it left there. This run itself, and nobody, can still be at work.
+func (c Claim) overBefore(owner string) bool { return owner != "" && owner != c.run }
+
 // mayTake refuses a folder of another run that goes on, or of which nobody knows.
 func (c Claim) mayTake(ctx context.Context, folder, owner string) error {
 	if owner == "" || owner == c.run {
@@ -274,8 +278,9 @@ func (m *mergeFolder) forget(ctx context.Context, c checkout, own ownFolder) (ke
 	return kept, err
 }
 
-// makeRoom takes away what MergeSet made earlier. Any other folder stays, and so does one with
-// something in it that is not committed, and one of a run that goes on.
+// makeRoom takes away what MergeSet made earlier. Any other folder stays, and so does one of a run
+// that goes on. What is not committed stops it too, unless the run that left it is over: then that
+// is saved first, and the notes say where.
 func (m *mergeFolder) makeRoom(ctx context.Context, next intent, claim Claim) (kept saved, err error) {
 	if kept, err = m.settle(ctx, claim); err != nil {
 		return kept, err
@@ -301,12 +306,15 @@ func (m *mergeFolder) makeRoom(ctx context.Context, next intent, claim Claim) (k
 	if c.on() != "" {
 		return kept, fmt.Errorf("somebody made a branch in %s: it stays as it is", m.path)
 	}
+	var left []string // by a run that is over
 	if own.finished() {
 		files, err := m.repo.at(m.path).open(ctx)
 		if err != nil {
 			return kept, err
 		}
-		if len(files) > 0 {
+		if claim.overBefore(own.owner()) {
+			left = files
+		} else if len(files) > 0 {
 			return kept, fmt.Errorf("%s stays as it is, because this is not committed there: %s", m.path, some(files))
 		}
 	}
@@ -314,6 +322,9 @@ func (m *mergeFolder) makeRoom(ctx context.Context, next intent, claim Claim) (k
 	gone, err := gittrack.Remove(ctx, gittrack.Removal{
 		Worktree: m.path, Base: next.note().commit(), Name: filepath.Base(m.path), Force: true, IgnoredTo: m.repo.keeps(),
 		Save: func(u gittrack.Unfinished) error {
+			if ref := u.Kept.Ref + "/files"; len(left) > 0 && u.Kept.Refs[ref] != "" {
+				kept = kept.and(saved{notes: []string{fmt.Sprintf("the run %s is over and left files in %s that were not committed: %s. They are saved in %s", own.owner(), m.path, some(left), ref)}})
+			}
 			next.Removing = &u
 			return m.intend(next.after(kept))
 		},

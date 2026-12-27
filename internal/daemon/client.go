@@ -49,6 +49,7 @@ type Client struct {
 	snaps   map[string]vt.Snapshot
 	onDirty func(paneID string)
 	notices func(text string)
+	pages   func(page string) // under appSubMu, like onAppKeys
 	closed  atomic.Bool
 }
 
@@ -321,6 +322,23 @@ func (c *Client) SendAppKeys(keys []keymap.Key) (int, error) {
 	return res.Delivered, nil
 }
 
+// SendPage asks every open window to go to a page, and returns how many windows that are.
+func (c *Client) SendPage(page string) (int, error) {
+	var res struct {
+		Delivered int `json:"delivered"`
+	}
+	err := c.call("app.page", map[string]string{"page": page}, &res)
+	return res.Delivered, err
+}
+
+// SetPageCallback is for the pages that others send with SendPage. They come the same way as the
+// keys, so only a window that has SetAppKeyCallback too hears of them.
+func (c *Client) SetPageCallback(fn func(page string)) {
+	c.appSubMu.Lock()
+	defer c.appSubMu.Unlock()
+	c.pages = fn
+}
+
 // ReportHook delivers a structured agent hook event directly to the daemon for
 // high-signal turn/pane capture and artifact extraction.
 func (c *Client) ReportHook(ev signals.HookEvent) (signals.HookIngestResult, error) {
@@ -428,14 +446,14 @@ func (c *Client) runAppKeySubscriber(conn net.Conn, rdr *bufio.Reader) {
 			if err := json.Unmarshal(line, &ev); err != nil {
 				continue
 			}
-			if ev.Event != "app_keys" || len(ev.Keys) == 0 {
-				continue
-			}
 			c.appSubMu.Lock()
-			cb := c.onAppKeys
+			keys, pages := c.onAppKeys, c.pages
 			c.appSubMu.Unlock()
-			if cb != nil {
-				cb(ev.Keys)
+			switch {
+			case ev.Event == "app_keys" && len(ev.Keys) > 0 && keys != nil:
+				keys(ev.Keys)
+			case ev.Event == "app_page" && pages != nil:
+				pages(ev.Text)
 			}
 		}
 		_ = conn.Close()

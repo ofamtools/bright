@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -18,6 +19,72 @@ func (a *App) EnqueueKeys(keys []keymap.Key) {
 	case a.remoteKeyCh <- cp:
 	default:
 	}
+}
+
+// hearPages lets this window go to a page that somebody asks for from outside, such as an agent.
+func (a *App) hearPages() {
+	type pageSubscriber interface{ SetPageCallback(func(page string)) }
+	if sub, ok := a.mux.(pageSubscriber); ok {
+		sub.SetPageCallback(func(page string) {
+			a.calls.leave(func() { a.goFromOutside(page) }, a.markDirty)
+		})
+	}
+}
+
+// goFromOutside goes to a page, unless the owner types or has something open over the page. Then the
+// window stays as it is, and only says which page it is about. The page may be younger than the last
+// frame, so the window first reads what others wrote.
+func (a *App) goFromOutside(name string) {
+	_, _ = a.store.CheckOutside(context.Background())
+	a.refreshCacheIfNeeded()
+	if !a.takesPage() {
+		if title, ok := a.pageTitle(name); ok {
+			a.setStatus("An agent asks you to look at "+title, false)
+		} else {
+			a.setStatus("An agent asks for a page that is not there: "+name, true)
+		}
+		return
+	}
+	a.queue.asRemote(func() {
+		_ = a.runAction("ui.page.goto", map[string]any{"page": name}) // the status line has the error
+		a.saveMove()
+	})
+}
+
+// pageTitle is the title of the page that ui.page.goto opens for a name.
+func (a *App) pageTitle(name string) (string, bool) {
+	name = strings.TrimSpace(name)
+	id := a.shownPage(pageID(strings.ToLower(name)))
+	for _, p := range pageOrder {
+		if p.id == id || p.num == string(id) {
+			return a.mainLabel(p.id, p.label), true
+		}
+	}
+	if title := pageName(id); title != string(id) && id != pageRelease { // one release has no page name
+		return title, true
+	}
+	if custom, ok := strings.CutPrefix(name, "page:"); ok {
+		if rec, ok := a.pageByID(custom); ok {
+			return rec.Title(), true
+		}
+	}
+	l := a.pageOrderView().Layout(a.listedPages())
+	if found := l.Find(name); len(found) == 1 {
+		if row, ok := l.Row(found[0]); ok {
+			return row.Title, true
+		}
+	}
+	for _, aux := range pinnableAuxPages {
+		if strings.EqualFold(aux.label, name) {
+			return aux.label, true
+		}
+	}
+	for _, rec := range a.customPagesList() {
+		if strings.EqualFold(rec.Title(), name) {
+			return rec.Title(), true
+		}
+	}
+	return "", false
 }
 
 func hasAppSendInput(args map[string]any) bool {

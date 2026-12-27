@@ -39,6 +39,9 @@ func (r run) standing() string {
 	if r.wentOn() != "" {
 		return fmt.Sprintf("a restart cut it off at step %d of %d", r.on+1, n)
 	}
+	if r.replaced() {
+		return "a newer run took its place"
+	}
 	return fmt.Sprintf("you stopped it at step %d of %d", r.on+1, n)
 }
 

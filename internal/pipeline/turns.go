@@ -242,6 +242,8 @@ func (t tookItsPlace) Error() string {
 	return "It never began: the newer run " + t.runID + " waits in its place"
 }
 
+func (t tookItsPlace) newer() string { return t.runID }
+
 // waitForTurn returns when the run may begin, or with why it never will.
 func (e *Engine) waitForTurn(ctx context.Context, p *preparedRun) error {
 	say := func(props map[string]any) {
@@ -266,13 +268,13 @@ func (e *Engine) neverBegan(ctx context.Context, p *preparedRun, why error) (dom
 	if left(p.runContext) {
 		return p.run, ErrStopped
 	}
-	summary := "Cancelled before it began"
+	end := runEnd{Status: "cancelled", Summary: "Cancelled before it began"}
 	if newer, ok := why.(tookItsPlace); ok {
-		summary = newer.Error()
+		end.Summary, end.Newer = newer.Error(), newer.newer()
 	}
 	ctx = store.Automatic(context.WithoutCancel(ctx))
 	if pipe, err := e.store.Get(ctx, p.pipe.Ref()); err == nil && pipe.StringProp("lastRunId") == p.run.ID {
 		_, _ = e.store.Patch(ctx, pipe.Ref(), map[string]any{"status": "cancelled"})
 	}
-	return e.saveEnd(ctx, p.run.Ref(), runEnd{Status: "cancelled", Summary: summary})
+	return e.saveEnd(ctx, p.run.Ref(), end)
 }

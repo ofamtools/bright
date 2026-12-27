@@ -167,3 +167,30 @@ func (l *branchLab) tryGit(dir string, args ...string) error {
 	_, err := runGit(dir, args...)
 	return err
 }
+
+// TestARunGoesOnWithTheFolderOfTheOneThatWasCutOff has the earlier run still at work by its status: the
+// database was busy when the restart wanted to write down that it ended.
+func TestARunGoesOnWithTheFolderOfTheOneThatWasCutOff(t *testing.T) {
+	l := newBranchLab(t)
+	l.commit(l.branch("a"), "a")
+	for id, props := range map[string]map[string]any{
+		"one": {"title": "one", "status": "running", "goesOnAs": "two"}, "two": {"title": "two", "status": "running", "goesOnFrom": "one"},
+		"three": {"title": "three", "status": "running"},
+	} {
+		if _, err := l.st.Create(t.Context(), "run", id, props); err != nil {
+			t.Fatal(err)
+		}
+	}
+	into := filepath.Join(l.dir, "together")
+	merge := func(run string) map[string]any {
+		return map[string]any{"branches": "a", "into": into, "runId": run}
+	}
+	l.do("branch.merge_set", merge("one"))
+	l.put(filepath.Join(into, "news"), "new\n")
+	l.refused("branch.merge_set", merge("three"), "belongs to the run one")
+	done, message := l.do("branch.merge_set", merge("two"))
+	kept, _ := done["kept"].(string)
+	if kept == "" || !strings.Contains(message, kept) || l.git(l.repo, "show", kept+"/files:news") != "new" {
+		t.Errorf("%s: %+v", message, done)
+	}
+}

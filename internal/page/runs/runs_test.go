@@ -197,6 +197,28 @@ func TestARunThatARestartCutOffSaysSo(t *testing.T) {
 	}
 }
 
+// Nor one that waited for its turn until a newer run took its place.
+func TestARunThatANewerOneReplacedSaysSo(t *testing.T) {
+	d := newStore()
+	at := page.StepResult{Name: "Test", Kind: "shell", Status: "pending"}
+	d.run("fresh", "queued", time.Minute, "", at)
+	d.recs["run"][0].Props["title"] = "Build and check · Work fresh"
+	for _, id := range []string{"old", "orphan"} {
+		d.run(id, "cancelled", time.Hour, "Whatever it says", at)
+	}
+	d.recs["run"][1].Props["replacedById"] = "fresh"
+	d.recs["run"][2].Props["replacedById"] = "deleted"
+	p, _ := newPage(t, d)
+	for id, want := range map[string]string{
+		"old":    "A newer run took its place: Build and check · Work fresh",
+		"orphan": "A newer run took its place",
+	} {
+		if r, ok := p.data.runByID(id); !ok || r.sentence() != want || r.standing() != "a newer run took its place" {
+			t.Errorf("%s: %q, %q", id, r.sentence(), r.standing())
+		}
+	}
+}
+
 func TestWhyARunStopped(t *testing.T) {
 	step := page.StepResult{Name: "Test", Kind: "shell", Status: "failed"}
 	for _, c := range []struct{ summary, output, brief string }{

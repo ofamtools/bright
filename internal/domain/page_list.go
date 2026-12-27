@@ -77,6 +77,7 @@ func MorePages() []BuiltinPage {
 		{Token: "nouns", ID: "nouns", Title: "Nouns", Icon: "◈", Color: "cyan", Hint: "Every noun on the left; icon, color, opens-on, pages, actions, bindings, mode and missing actions on the right", Setting: NounsPageSetting},
 		{Token: "tags", ID: "tags", Title: "Tags", Icon: "#", Color: "pink", Hint: "What each tag does: the values it fills in, the agent it starts, what it makes, and if it leaves the text", Setting: TagsPageSetting},
 		{Token: "system", ID: "system", Title: "System", Icon: "▤", Color: "sky", Hint: "What uses the processor, the memory and the disk, and what is safe to stop or free", Setting: SystemPageSetting},
+		{Token: "audio", ID: "audio", Title: "Audio", Icon: "♪", Color: "emerald", Hint: "Now Playing media controls, output/input audio devices, volume/mute, and Dictation Bank (g &)", Setting: AudioPageSetting},
 		{Token: "helpers", ID: "helpers", Title: "Helpers", Icon: "●", Color: "violet", Hint: "Every AI call that Bright makes by itself: what it was asked, what it answered, how many tokens it used", Setting: HelpersPageSetting},
 		{Token: "releases", ID: "releases", Title: "Releases", Icon: "⬢", Color: "sky", Hint: "Each version with what it brought, how far the next one is, and what is not out yet and why (g Z)", Setting: ReleasesPageSetting},
 		{Token: "topics", ID: "topics", Title: "Topics", Icon: "◈", Color: "teal", Hint: "What you said about each thing, across all panes", Setting: TopicsPageSetting},

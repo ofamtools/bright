@@ -57,9 +57,10 @@ func (r *summaryRig) after(wait time.Duration) {
 	}
 }
 
+// summary is the answer in the summary of a turn.
 func (r *summaryRig) summary(id string) string {
 	rec, _ := r.st.Get(r.t.Context(), domain.Ref{Kind: "turn", ID: id})
-	return rec.StringProp("summary")
+	return domain.SummaryAnswer(rec)
 }
 
 func TestEachTurnGetsOneSummaryOfItsPromptAndAnswer(t *testing.T) {
@@ -143,7 +144,7 @@ func TestSummariesRestAndHaveALimit(t *testing.T) {
 	// Without a model there is no limit, and no call.
 	r.set("setting", "summary.mode", "value", "heuristic")
 	r.turn("four", nil)
-	if r.after(time.Minute); len(r.asked) != 5 || r.summary("four") != "Please do the export\nIt makes a zip." || r.summary("three") != "" {
+	if r.after(time.Minute); len(r.asked) != 5 || r.summary("four") != "It makes a zip." || r.summary("three") != "" {
 		t.Errorf("%d calls, four: %q, three: %q", len(r.asked), r.summary("four"), r.summary("three"))
 	}
 	r.set("setting", "summary.auto_summarize", "value", false)
