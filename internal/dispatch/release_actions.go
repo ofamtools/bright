@@ -47,7 +47,7 @@ func (d *Dispatcher) dispatchRelease(ctx context.Context, actionID string, args 
 	case "release.give_up":
 		rel, err := d.book.GiveUp(ctx, id, strArg(args, "reason"))
 		return did(rel, "given up", err)
-	case "release.find":
+	case "record.find_release":
 		found, err := d.book.Which(ctx, domain.Ref{Kind: strArg(args, "kind"), ID: id})
 		if err != nil {
 			return Result{}, err

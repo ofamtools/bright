@@ -106,7 +106,7 @@ func TestAReleaseByHand(t *testing.T) {
 		t.Errorf("%v", part.Props)
 	}
 	do("release.set_outcome", map[string]any{"id": part.ID, "outcome": "left_out", "reason": "Later"})
-	if got := do("release.find", map[string]any{"kind": "task", "id": "wish"}); got.Message != "Last in v2.0.0: Big" {
+	if got := do("record.find_release", map[string]any{"kind": "task", "id": "wish"}); got.Message != "Last in v2.0.0: Big" {
 		t.Error(got.Message)
 	}
 	do("release.give_up", map[string]any{"id": rel.ID, "reason": "No need"})
