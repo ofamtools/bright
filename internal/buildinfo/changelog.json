@@ -1,5 +1,29 @@
 [
 {
+  "version": "v0.3.151",
+  "date": "2026-12-27",
+  "summary": "[[Queues]] wait for reviews that still run so branches go out together, and retry branches held back by a broken main",
+  "changes": [
+    {
+      "text": "A [[Release Queue]] waits for reviews that still run (at most its longest wait) so ready branches go out together",
+      "where": "Queues ({page:queues}), or Data ({page:data}) on the queue record for Wait for the Others",
+      "open": "queues",
+      "look": "When one branch is ready and another is still getting ready on Queues ({page:queues}), read the status line at the top (press `r` to start right away without waiting).",
+      "expect": "The header shows `Starts when 1 more is ready, at the latest HH:MM` (or `N more are ready`), and the Next note adds `when the others are ready too`. Paused or waiting reviews do not hold it up; turning off `Wait for the Others` (`waitForOthers`) on the queue record waits only for the pause.",
+      "feature": "Queues"
+    },
+    {
+      "text": "Branches in [[Queues]] stopped because `origin/main` failed too become ready again by themselves once main has a new commit",
+      "where": "Queues ({page:queues}) under Waits for you",
+      "open": "queues",
+      "look": "Look at an entry under Waits for you on Queues ({page:queues}) after a release run failed on `origin/main` alone.",
+      "expect": "Its reason notes `It is ready again by itself when origin/main has another commit`. Once `origin/main` moves to a new commit, the entry returns to Ready (`Tried again: origin/main has another commit`) without a new review.",
+      "feature": "Queues"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.150",
   "date": "2026-12-27",
   "summary": "[[Line Motions]] (`^`, `0`, `$`) stay on the current row, and the [[New Pane]] modal pins focus on `+` across refreshes",

@@ -174,7 +174,7 @@ func TestAFailedStartWaitsForAPerson(t *testing.T) {
 
 func TestANewerCommitIsMadeReadyAgain(t *testing.T) {
 	ctx := context.Background()
-	l := newLaundry(t, nil)
+	l := newLaundry(t, map[string]any{"waitForOthers": false})
 	other, sock := l.ready("other", "o1"), l.add("sock", "s1")
 	l.look(time.Second)
 	wash := l.began("Wash")
