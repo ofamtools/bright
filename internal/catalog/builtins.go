@@ -249,12 +249,7 @@ func BuiltinActions() []ActionSpec {
 			ID: "record.paste", Noun: "record", Verb: "paste", Single: true,
 			Title: "Paste copied record or text", Description: "Paste the last yanked record below the cursor (or paste text into the Feed composer).",
 			Tier: "atomic", Mode: "normal", DefaultKey: "p", ShortLabel: "paste",
-			Params: []ParamSpec{
-				{Name: "kind", Type: "ref", TargetKind: "noun"},
-				{Name: "id", Type: "ref", TargetKindFrom: "kind"},
-				{Name: "afterId", Type: "ref", TargetKind: "task", Description: "Optional task ID to insert the pasted task directly after"},
-				{Name: "text", Type: "string", Description: "Optional text to paste as a new task"},
-			},
+			Params: pasteParams(),
 		},
 		{
 			ID: "record.undo", Noun: "record", Verb: "undo",

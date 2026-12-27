@@ -1,5 +1,68 @@
 [
 {
+  "version": "v0.3.159",
+  "date": "2026-12-27",
+  "summary": "[[Root Tasks List]] (`ui.tasks_list`), [[Noun Dots & Nav Template]] with record container focus, and [[Closed Pane]] hand-in fixes",
+  "changes": [
+    {
+      "text": "[[Root Tasks List]] shows only open root tasks on Tasks and opens one task's tree in place (`ui.tasks_list`)",
+      "where": "Tasks ({page:tasks}), with `ui.tasks_list` set to `roots` on Config ({page:config})",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "l",
+          "does": "opens the selected root task with all of its subtasks in the same pane (`right` or `space` also opens it)"
+        },
+        {
+          "key": "l",
+          "does": "unfolds a subtask inside the opened task (`h` or `left` folds it, or goes back when nothing is unfolded)"
+        },
+        {
+          "key": "backspace",
+          "does": "goes back to all root tasks at once"
+        }
+      ],
+      "expect": "Only open root tasks appear on the main screen with done-ratio counts; opening one shows its full tree in place, and `ctrl+w l` moves to the hub. Set `ui.tasks_list` back to `tree` on Config ({page:config}) for the full tree.",
+      "setting": "ui.tasks_list",
+      "feature": "Tasks"
+    },
+    {
+      "text": "[[Noun Dots, Container Focus & Nav Template]] let each noun set `showInDotBar` and `showPage`, let `k` reach record dots (`ui.dot_container_focus`), and add left-nav layouts (`record.nav`, `page.cycle_template`)",
+      "where": "Nouns ({page:nouns}) for `showInDotBar`/`showPage`, any record page (`g o`) for dots and `g V` (`record.nav`), or `bright page cycle_template` on custom pages",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "g o",
+          "does": "opens the selected record on its record page"
+        },
+        {
+          "key": "k",
+          "does": "at the top spot, moves focus up to the header dots (`up` also works; `enter` steps in with `h`/`l`, `esc` or `j` leaves)"
+        },
+        {
+          "key": "g V",
+          "does": "opens the view picker to switch to `record.nav`, putting sections in a left-hand list (`j`/`k` pick, `enter`/`l` enter, `esc`/`h` return)"
+        },
+        {
+          "does": "open Nouns ({page:nouns}) and press `e` to set `showInDotBar` (`always`, `live`, `never`) or `showPage`, or run `bright page cycle_template` on a custom page"
+        }
+      ],
+      "expect": "Built-in dot bars follow each noun's `showInDotBar` (`pane` defaults to `live`, internal nouns to `never`), links follow `showPage`/`showPages`, `k` reaches record dots cleanly (turn off via `ui.dot_container_focus`), and `record.nav` or `page.cycle_template` show a left `SECTIONS` rail.",
+      "setting": "ui.dot_container_focus",
+      "feature": "Record Pages"
+    },
+    {
+      "text": "Missing record IDs are simply not found (never matched to a similar record), and a [[Closed Pane]] no longer stops a hand-in or release",
+      "where": "Queues ({page:queues}), or CLI `bright queue add`",
+      "open": "queues",
+      "look": "Hand in a branch with `bright queue add` from a closed pane or with a gone pane, lane, or task, or check Queues ({page:queues}).",
+      "expect": "A missing ID returns not found instead of matching another record, `queue.add` goes on without a pane, lane, or task that is gone and says which ones were left out, archived panes still resolve by ID for hand-in, and messages still refuse archived panes.",
+      "feature": "Queues"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.158",
   "date": "2026-12-27",
   "summary": "[[Reference Pills]] & `/ref` picker, `ctrl+x !` command output, stricter [[Sigil Input]], and [[Task Reorder & Tree Move]] with archive cascade",

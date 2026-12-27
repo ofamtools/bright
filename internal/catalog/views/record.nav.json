@@ -1,0 +1,13 @@
+{
+  "id": "record.nav",
+  "title": "Record page with side nav",
+  "shape": "show",
+  "description": "The generic record page with its sections in a list on the left and the content beside it. For any noun.",
+  "template": "nav",
+  "layout": { "show": "stack", "parts": [
+    { "name": "hero", "use": "record.hero" },
+    { "name": "release", "use": "record.release" },
+    { "name": "dirty", "use": "dirty.files" },
+    { "name": "details", "use": "record.details" }
+  ]}
+}

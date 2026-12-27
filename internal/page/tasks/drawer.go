@@ -154,7 +154,7 @@ func (p *Page) focusedTask(tasks []domain.Record) domain.Record {
 	if len(tasks) == 0 {
 		return domain.Record{}
 	}
-	return tasks[p.b.at(len(tasks))]
+	return tasks[p.at(len(tasks))]
 }
 
 // drawerBodyLines is the whole text of a task for the drawer, wrapped to w cells. A short

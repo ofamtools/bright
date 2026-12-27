@@ -460,7 +460,11 @@ func (a *App) beginDraftOn(rec domain.Record, startIdx int, fields []form.Field,
 }
 
 func (a *App) createForm(kind string) {
-	a.createFormWith(kind, "", nil, nil)
+	var preset map[string]any
+	if parent, ok := a.openedTask(); kind == "task" && ok {
+		preset = map[string]any{"parentId": parent.ID, "level": max(1, parent.IntProp("level")) + 1}
+	}
+	a.createFormWith(kind, "", preset, nil)
 }
 
 // createFormWith asks for every property of a noun. The property lead comes first and has to be

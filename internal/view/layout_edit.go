@@ -452,7 +452,7 @@ func (l Layout) Restore(address string, from Layout) error {
 // The order in which a view and its nodes write their keys.
 var (
 	nodeKeys = []string{"name", "show", "value", "use", "text", "when", "each", "style", "on", "parts"}
-	viewKeys = []string{"id", "title", "noun", "shape", "description", "mark", "layout"}
+	viewKeys = []string{"id", "title", "noun", "shape", "description", "template", "mark", "layout"}
 )
 
 // Format writes a view as people read it: one slot on each line.

@@ -15,7 +15,7 @@ func queueActions() []ActionSpec {
 		{
 			ID: "queue.add", Noun: "queue", Verb: "add", Tier: "atomic", Mode: "normal",
 			Title: "Hand in to a queue", ShortLabel: "hand in",
-			Description: "Hand in one thing, such as a branch. The queue makes it ready and takes it when it is its turn. A branch that waits there already gets the new text, and with a newer commit it is made ready again.",
+			Description: "Hand in one thing, such as a branch. The queue makes it ready and takes it when it is its turn. A branch that waits there already gets the new text, and with a newer commit it is made ready again. A pane, lane or task that is not there any more is left out, and the message says so.",
 			Params: []ParamSpec{
 				{Name: "queueId", Type: "ref", TargetKind: "queue", Description: "Default: the queue of the repo that the folder is in"},
 				{Name: "title", Type: "string"},
@@ -25,9 +25,9 @@ func queueActions() []ActionSpec {
 				{Name: "handoff", Type: "string", Stdin: true, Description: "What was done, what is open or not tested, and what to look at: a text, or the name of a file with it"},
 				{Name: "values", Type: "json", Description: "Values that the pipelines can read"},
 				{Name: "path", Type: "dir", Description: "A folder in the repo (default: the folder you are in)"},
-				{Name: "laneId", Type: "ref", TargetKind: "lane"},
-				{Name: "paneId", Type: "ref", TargetKind: "pane", Description: "Default: $BRIGHT_PANE_ID"},
-				{Name: "taskId", Type: "ref", TargetKind: "task"},
+				{Name: "laneId", Type: "ref", TargetKind: "lane", MayBeGone: true},
+				{Name: "paneId", Type: "ref", TargetKind: "pane", MayBeGone: true, Description: "Default: $BRIGHT_PANE_ID"},
+				{Name: "taskId", Type: "ref", TargetKind: "task", MayBeGone: true},
 			},
 		},
 		{

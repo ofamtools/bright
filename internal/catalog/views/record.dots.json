@@ -2,11 +2,11 @@
   "id": "record.dots",
   "title": "Record dots",
   "shape": "dots",
-  "description": "Direct relationships shown as dots: keeps documents, custom pages, links, PRs, context, asks, tasks, lanes, runs, repos, worktrees and live panes; leaves out files, fine-grained items, ended panes and internal metadata.",
+  "description": "Direct relationships shown as dots. The noun of each linked record says in showInDotBar if it is one: always, live (only while it runs) or never.",
   "layout": {
     "name": "dots",
     "show": "dots",
     "each": { "of": "links" },
-    "when": "kind!=file && kind!=code_file && kind!=dir && kind!=snippet && kind!=attachment && kind!=image && kind!=clipboard && kind!=turn && kind!=answer && kind!=step && kind!=checklist_item && kind!=check_in && kind!=message && kind!=change && kind!=harness && kind!=profile && kind!=tag && kind!=setting && kind!=binding && kind!=mode && kind!=theme && kind!=view && kind!=noun && kind!=rule && kind!=scope && kind!=verb && kind!=filter_mode && kind!=seed && kind!=data_version && kind!=provider_usage && kind!=trusted_folder && kind!=form_field && kind!=cli_action && kind!=extension && kind!=integration && kind!=system_source && {@live|kind}!=pane"
+    "when": "{@dotbar}"
   }
 }

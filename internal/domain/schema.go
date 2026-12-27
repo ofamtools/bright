@@ -90,6 +90,8 @@ type NounSchema struct {
 	ShowView string `json:"showView,omitempty"`
 	// Views names the view record that draws this noun in each shape, such as "show" or "show:<origin>".
 	Views map[string]string `json:"views,omitempty"`
+	// ShowInDotBar says whether records of this noun are dots: always, live or never. See DotBar.
+	ShowInDotBar string `json:"showInDotBar,omitempty"`
 }
 
 // Query specifies filter/sort options for listing records.
@@ -170,6 +172,7 @@ func (rec Record) NounSchema() NounSchema {
 		b, _ := json.Marshal(views)
 		_ = json.Unmarshal(b, &ns.Views)
 	}
+	ns.ShowInDotBar = strings.TrimSpace(rec.StringProp(ShowInDotBarProp))
 	ns.ShowView = strings.TrimSpace(rec.StringProp("showView"))
 	if ns.Views != nil && strings.TrimSpace(ns.Views["show"]) != "" {
 		if ns.ShowView == "" {

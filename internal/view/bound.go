@@ -16,6 +16,7 @@ import (
 // which scroll. It holds everything Draw needs, so drawing reads no data.
 type Bound struct {
 	view     string
+	template string
 	root     domain.Record
 	head     []row
 	rows     []row
@@ -39,6 +40,7 @@ type Frame struct {
 	Inset      page.Inset
 	Dots       []domain.DotSpec
 	DotOptions render.DotRenderOptions
+	DotBar     bool // the strip as a whole has the focus
 	FocusedDot *domain.DotSpec
 }
 
@@ -283,6 +285,8 @@ type row struct {
 func (r row) in() int     { return r.section }
 func (r row) empty() bool { return r.kind == "line" && len(r.cells) == 0 }
 
+func (r row) isDots() bool { return r.kind == "dots" }
+
 func (r row) record() domain.Record { return r.rec }
 
 // showsRecord is false for a dot strip and a rule, which say nothing of the row's record.
@@ -337,7 +341,16 @@ func (r row) draw(f Frame, x, y, right, bottom int, bg vt.Color) int {
 		if rows > 0 {
 			opts := f.DotOptions
 			opts.RowBG, opts.EmptyHint = bg, ""
-			render.DrawDotStrip(scr, x, y, right-x, f.Dots, pal, opts)
+			onBar := f.DotBar && f.FocusedDot == nil
+			if onBar {
+				opts.RowBG = pal.FocusBg
+				scr.FillRect(render.Rect{X: x - 1, Y: y, W: right - x + 1, H: 1}, ' ', pal.Text, pal.FocusBg, 0)
+				scr.SetCell(x-1, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: pal.FocusBg, Width: 1})
+			}
+			end := render.DrawDotStrip(scr, x, y, right-x, f.Dots, pal, opts)
+			if onBar && end+2 < right {
+				scr.DrawTruncated(end+2, y, right-end-2, "enter browse · esc leave", pal.Focus, pal.FocusBg, vt.AttrBold)
+			}
 		}
 		if rows == 2 && f.FocusedDot != nil {
 			render.DrawDotDetail(scr, x, y+1, right-x, *f.FocusedDot, pal, bg)

@@ -378,6 +378,7 @@ func (p *Page) dockJumpToTaskAndThread(row activePaneRow, s page.Snapshot) []pag
 		p.todayView = ""
 		p.view = 0
 		p.expandAncestors(taskID, all)
+		p.bringHome(taskID, s)
 	}
 	p.b.selectByID(p.visible(s), taskID)
 

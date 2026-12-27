@@ -10,6 +10,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/list"
+	"bright/internal/page/navstage"
 	"bright/internal/render"
 )
 
@@ -23,9 +24,10 @@ type Page struct {
 	id     string
 	found  domain.Ref // the record that enter went to, when a line of the page names it
 	scroll list.List
-	width  int    // of the text, from the last Settle
-	height int    // of the text, from the last Settle
-	on     string // what the cursor is on, so that it stays there when the page changes
+	width  int           // of the text, from the last Settle
+	height int           // of the text, from the last Settle
+	on     string        // what the cursor is on, so that it stays there when the page changes
+	rail   navstage.Rail // the list of parts, with the template nav
 	folded map[string]bool
 	tab    map[string]int
 }
@@ -59,12 +61,14 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	if !ok {
 		return page.Facts{}
 	}
-	n := max(1, len(p.lines(rec, p.width, render.Palette{}, s)))
+	lines := p.lines(rec, p.width, render.Palette{}, s)
+	n := max(1, len(lines))
 	f := page.Facts{Focused: rec, HasFocused: true, Cursor: page.Cursor{At: p.scroll.At(n), Size: n, Chrome: 4, RowHeight: 1}, Extra: map[string]string{}}
 	if takesKeys(s) {
 		f.Extra["takesKeys"] = "true"
 		f.Cursor.InHistory, f.Cursor.HasViewport = true, true
 		f.Cursor.ViewTop, f.Cursor.ViewBottom = p.scroll.ViewRange(n)
+		p.navFacts(&f, lines)
 	}
 	if p.found.ID != "" {
 		f.Extra[p.found.Kind] = p.found.ID
@@ -95,6 +99,7 @@ func (p *Page) reveal(rec domain.Record, s page.Snapshot) {
 	}
 	lines := p.lines(open, p.width, render.Palette{}, s)
 	if at := slices.IndexFunc(lines, names); at >= 0 {
+		p.rail.Enter()
 		p.moveTo(at, lines)
 		p.found = rec.Ref()
 	}
@@ -137,24 +142,35 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Show:
 		p.id, p.found, p.on = in.Record.ID, domain.Ref{}, ""
 		p.scroll.Reset()
+		p.rail.Reset()
 		keys := "j/k scroll · e edit · g v switch · ctrl+o back"
 		if takesKeys(s) {
 			keys = "J/K next place · enter opens · space ticks · g v switch · ctrl+o back"
 		}
 		return []page.Effect{page.Status{Text: "Custom Page · " + in.Record.Title() + " (" + keys + ")"}}
+	case page.Click:
+		if in.Kind == "nav" {
+			p.rail.Reset()
+			p.toPart(in.Index, s)
+		}
 	case page.Select:
 		p.found = domain.Ref{}
+		if p.rail.Focused() {
+			p.toPart(in.Index, s)
+			return nil
+		}
 		if rec, ok := p.open(s); ok && takesKeys(s) {
 			p.moveTo(in.Index, p.lines(rec, p.width, render.Palette{}, s))
 		} else {
 			p.scroll.Select(in.Index, in.Index+1)
 		}
 	case page.Settle:
-		p.width, p.height = textWidth(in.W), textHeight(in.H)
 		rec, ok := p.open(s)
 		if !ok {
+			p.width, p.height = textWidth(in.W), textHeight(in.H)
 			return nil
 		}
+		p.fit(render.Rect{W: in.W, H: in.H}, rec, s)
 		lines := p.lines(rec, p.width, render.Palette{}, s)
 		if takesKeys(s) {
 			p.follow(lines)
@@ -163,8 +179,18 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			p.scroll.Move(0, scrollStops(len(lines), p.height))
 		}
 	case page.Column:
+		if in.Step > 0 && p.rail.Enter() || p.rail.Focused() {
+			return nil
+		}
 		return p.act(s, func(rec domain.Record, lines []line, at int) []page.Effect { return p.column(lines, at, in.Step) })
 	case page.Command:
+		if in.Name == "esc" {
+			p.rail.Leave()
+			return nil
+		}
+		if in.Name == "open" && p.rail.Enter() {
+			return nil
+		}
 		return p.act(s, func(rec domain.Record, lines []line, at int) []page.Effect {
 			switch in.Name {
 			case "open":
@@ -229,13 +255,17 @@ func (p *Page) press(rec domain.Record, l line, space bool, s page.Snapshot) []p
 }
 
 // column is h and l: they go to the tab on that side, and stop at the last one. On a section, h
-// folds it and l opens it.
+// folds it and l opens it. On any other line, h goes to the list of parts.
 func (p *Page) column(lines []line, at, step int) []page.Effect {
 	switch a := lines[at].act; a.kind {
 	case actTabs:
 		p.setTab(a, max(0, min(a.tab+step, a.tabs-1)))
 	case actSection:
 		p.fold(a, step < 0)
+	default:
+		if step < 0 {
+			p.rail.Leave()
+		}
 	}
 	return nil
 }
