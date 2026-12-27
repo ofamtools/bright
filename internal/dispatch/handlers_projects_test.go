@@ -544,3 +544,82 @@ func mustProjectItems(t *testing.T, disp *Dispatcher, projID string) []domain.Re
 	}
 	return res.Data.([]domain.Record)
 }
+
+func TestContextAttachSyncPreservesLaneTracksTaskLinks(t *testing.T) {
+	ctx := context.Background()
+	disp, st := newProjectTestDispatcher(t)
+
+	taskRec, err := st.Create(ctx, "task", "task-lane-guard", map[string]any{"title": "Guarded Task"})
+	if err != nil {
+		t.Fatalf("create task: %v", err)
+	}
+	laneRec, err := st.Create(ctx, "lane", "lane-guard-1", map[string]any{"title": "Active Lane", "laneStatus": "running"})
+	if err != nil {
+		t.Fatalf("create lane: %v", err)
+	}
+	linkRec, err := st.Create(ctx, "link", "lnk-guard-1", map[string]any{"title": "Spec Link", "url": "https://example.com/spec"})
+	if err != nil {
+		t.Fatalf("create link: %v", err)
+	}
+	docRec, err := st.Create(ctx, "document", "doc-guard-1", map[string]any{"title": "Spec Doc", "path": "docs/spec.md"})
+	if err != nil {
+		t.Fatalf("create doc: %v", err)
+	}
+
+	// Wire lane -[tracks]-> task and attach two context items to the task.
+	if _, err := st.Relate(ctx, laneRec.Ref(), "tracks", taskRec.Ref(), nil); err != nil {
+		t.Fatalf("relate lane tracks task: %v", err)
+	}
+	if _, err := disp.Execute(ctx, "context.attach", map[string]any{
+		"targetKind": "task",
+		"targetId":   taskRec.ID,
+		"items":      []string{linkRec.Ref().String(), docRec.Ref().String()},
+	}); err != nil {
+		t.Fatalf("initial context.attach: %v", err)
+	}
+
+	hasLaneTracksTask := func() bool {
+		rels, err := st.Related(ctx, taskRec.Ref(), "tracks")
+		if err != nil {
+			t.Fatalf("related tracks: %v", err)
+		}
+		for _, r := range rels {
+			if r.From == laneRec.Ref() && r.Edge == "tracks" && r.To == taskRec.Ref() {
+				return true
+			}
+		}
+		return false
+	}
+
+	// Narrowing context items unlinks omitted context kinds (link) while preserving lane -[tracks]-> task.
+	if _, err := disp.Execute(ctx, "context.attach", map[string]any{
+		"targetKind": "task",
+		"targetId":   taskRec.ID,
+		"items":      []string{docRec.Ref().String()},
+	}); err != nil {
+		t.Fatalf("narrow context.attach: %v", err)
+	}
+	if !hasLaneTracksTask() {
+		t.Fatal("narrowing context.attach unlinked lane -[tracks]-> task (isContextAttachableKind guard broken)")
+	}
+	artifacts, _ := st.Related(ctx, taskRec.Ref(), EdgeHasArtifact)
+	if len(artifacts) != 1 || artifacts[0].To != docRec.Ref() {
+		t.Fatalf("task artifacts after narrow sync = %+v, want only %s", artifacts, docRec.Ref())
+	}
+
+	// Clearing all context items still preserves lane -[tracks]-> task.
+	if _, err := disp.Execute(ctx, "context.attach", map[string]any{
+		"targetKind": "task",
+		"targetId":   taskRec.ID,
+		"items":      []string{},
+	}); err != nil {
+		t.Fatalf("clear context.attach: %v", err)
+	}
+	if !hasLaneTracksTask() {
+		t.Fatal("clearing context.attach unlinked lane -[tracks]-> task (isContextAttachableKind guard broken)")
+	}
+	artifacts, _ = st.Related(ctx, taskRec.Ref(), EdgeHasArtifact)
+	if len(artifacts) != 0 {
+		t.Fatalf("task artifacts after clear sync = %+v, want none", artifacts)
+	}
+}

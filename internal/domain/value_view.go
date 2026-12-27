@@ -47,7 +47,7 @@ func ValueSpec(rec Record, base PropertySpec) PropertySpec {
 	if err != nil || json.Unmarshal(raw, &meta) != nil {
 		meta = valueMeta{ValueType: PropertyType(rec.StringProp("valueType")), TargetKind: rec.StringProp("targetKind"), Options: Strings(rec.Props["options"])}
 	}
-	if vt := strings.TrimSpace(string(meta.ValueType)); vt != "" {
+	if vt := strings.ToLower(strings.TrimSpace(string(meta.ValueType))); vt != "" {
 		base.Type = PropertyType(vt)
 	}
 	if tk := strings.TrimSpace(meta.TargetKind); tk != "" {
@@ -58,6 +58,11 @@ func ValueSpec(rec Record, base PropertySpec) PropertySpec {
 	}
 	base.ListOf, base.ValueOf, base.Suggestions = meta.ListOf, meta.ValueOf, meta.Suggestions
 	base.Unit, base.Min, base.Max = meta.Unit, meta.Min, meta.Max
+	if base.Type == "" && len(base.Options) == 0 && base.ListOf == "" && base.TargetKind == "" {
+		if _, isBool := rec.Props["value"].(bool); isBool {
+			base.Type = PropBool
+		}
+	}
 	return base
 }
 
@@ -81,6 +86,52 @@ type ValueView struct {
 	Choices      []string
 	Picked       []string
 	Word         string
+}
+
+// ValueControl is the canonical interactive control for editing a property value.
+type ValueControl string
+
+const (
+	ControlToggle ValueControl = "toggle" // inline boolean on/off switch
+	ControlChoice ValueControl = "choice" // pick one of ValueView.Choices
+	ControlForm   ValueControl = "form"   // universal record/property form
+)
+
+// SettingValueView resolves a setting record's PropertySpec and ValueView through one shared path.
+func SettingValueView(rec Record, def any) (PropertySpec, ValueView) {
+	spec := ValueSpec(rec, PropertySpec{Name: "value"})
+	return spec, ViewValue(spec, rec.Props["value"], def)
+}
+
+// ResolveControl returns the interactive control for a property spec and its resolved view.
+func ResolveControl(spec PropertySpec, view ValueView) ValueControl {
+	switch {
+	case spec.Type == PropBool:
+		return ControlToggle
+	case view.Kind == ValueChoice && len(view.Choices) > 0:
+		return ControlChoice
+	default:
+		return ControlForm
+	}
+}
+
+// Badge formats a compact display label and semantic color token for a ValueView.
+func (v ValueView) Badge(spec PropertySpec) (label, color string) {
+	if spec.Type == PropBool {
+		if v.Now == "on" {
+			return "ON", "emerald"
+		}
+		return "OFF", "muted"
+	}
+	val := strings.TrimSpace(v.Now)
+	if val == "" {
+		val = "(unset)"
+	}
+	runes := []rune(val)
+	if len(runes) > 14 {
+		val = string(runes[:13]) + "…"
+	}
+	return val, "cyan"
 }
 
 // Changed is true when the value is not the one that Bright comes with.

@@ -163,25 +163,17 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 
 	case "video.transcribe":
 		ref := domain.Ref{Kind: "video", ID: strArg(args, "id")}
-		rec, err := d.store.Patch(ctx, ref, map[string]any{
-			"status":     "transcribed",
-			"transcript": "Queued transcription job via agent pipeline.",
-		})
-		if err != nil {
+		if _, err := d.store.Get(ctx, ref); err != nil {
 			return Result{}, true, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Transcribed %s", rec.ID), Done: rec}, true, nil
+		return Result{}, true, fmt.Errorf("video.transcribe is not implemented yet; %s was not modified", ref)
 
 	case "video.extract_frames":
 		ref := domain.Ref{Kind: "video", ID: strArg(args, "id")}
-		rec, err := d.store.Patch(ctx, ref, map[string]any{
-			"status":        "clipped",
-			"keyframesNote": "Deterministic keyframe extraction scheduled (1fps).",
-		})
-		if err != nil {
+		if _, err := d.store.Get(ctx, ref); err != nil {
 			return Result{}, true, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Extracted keyframes for %s", rec.ID), Done: rec}, true, nil
+		return Result{}, true, fmt.Errorf("video.extract_frames is not implemented yet; %s was not modified", ref)
 
 	case "link.open":
 		rec, err := d.store.Get(ctx, domain.Ref{Kind: "link", ID: strArg(args, "id")})

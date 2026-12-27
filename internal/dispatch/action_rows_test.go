@@ -41,8 +41,6 @@ func actionRows() []actionRow {
 		{action: "message.wait", args: props{"id": "m1"}, want: map[string]props{"message:m1": {"state": "waiting", "approvedAt": "", "note": ""}}},
 		{action: "slack.resolve", args: props{"id": "s1"}, want: map[string]props{"slack_message:s1": {"status": "resolved", "unread": false}}},
 		{action: "slack.reply", args: props{"id": "s1", "text": "On it"}, want: map[string]props{"slack_message:s1": {"status": "replied", "unread": false, "lastReply": "On it"}}},
-		{action: "video.extract_frames", args: props{"id": "v1"}, want: map[string]props{"video:v1": {"status": "clipped", "keyframesNote": anyValue}}},
-		{action: "video.transcribe", args: props{"id": "v1"}, want: map[string]props{"video:v1": {"status": "transcribed", "transcript": anyValue}}},
 		{action: "link.attach_task", args: props{"id": "l1", "taskId": "t2"}, want: map[string]props{"link:l1": {"taskId": "t2"}}, links: []string{"+task:t2 references link:l1"}},
 
 		{action: "relation.remove", args: props{"fromKind": "task", "fromId": "t1", "edge": "blocks", "toKind": "task", "toId": "t3"}, links: []string{"-task:t1 blocks task:t3"}},
