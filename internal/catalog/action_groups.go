@@ -25,6 +25,7 @@ func groupedActions() []ActionSpec {
 		pageOrderActions(),
 		systemActions(),
 		helperActions(),
+		releasesPageActions(),
 		offLimitsActions(),
 		finderActions(),
 		queueActions(),

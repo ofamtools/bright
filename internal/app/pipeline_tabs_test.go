@@ -35,8 +35,8 @@ func TestPipelineTabs(t *testing.T) {
 	if err := u.a.runAction("ui.page.goto", map[string]any{"page": "pipelines"}); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []pageID{pageLanes, pageHelpers, pagePipelines} {
-		if got := row(); !strings.Contains(got, "Lanes   Helpers   Pipelines") {
+	for _, want := range []pageID{pageReleases, pageLanes, pageHelpers, pagePipelines} {
+		if got := row(); !strings.Contains(got, "Lanes   Helpers   Pipelines   Releases") {
 			t.Fatalf("the tabs: %q", got)
 		}
 		u.press(")")
@@ -51,6 +51,16 @@ func TestPipelineTabs(t *testing.T) {
 	u.a.refreshCacheIfNeeded()
 	if got := row(); strings.Contains(got, "Helpers") || !strings.Contains(got, "Lanes") {
 		t.Errorf("without Helpers: %q", got)
+	}
+	u.press("g", "Z")
+	if !u.a.ui.onPage(pageReleases) {
+		t.Errorf("g Z opens %s", u.a.ui.page)
+	}
+	u.set("setting", domain.ReleasesPageSetting, "value", false)
+	u.a.refreshCacheIfNeeded()
+	u.press("g", "6")
+	if got := row(); strings.Contains(got, "Releases") || !strings.Contains(got, "Pipelines") {
+		t.Errorf("without Releases: %q", got)
 	}
 	u.set("setting", domain.PipelinesPageSetting, "value", false)
 	u.a.refreshCacheIfNeeded()
@@ -95,9 +105,9 @@ func TestTheOrderOfThePipelineTabs(t *testing.T) {
 	on("a link to a run", pagePipelines)
 
 	for value, want := range map[string]string{
-		"pipelines, helpers, lanes":        "pipelines helpers lanes",
-		"Helpers, nothing, helpers, lanes": "helpers lanes pipelines",
-		"pipelines":                        "pipelines helpers lanes",
+		"pipelines, helpers, lanes":        "pipelines helpers lanes releases",
+		"Helpers, nothing, helpers, lanes": "helpers lanes pipelines releases",
+		"pipelines":                        "pipelines helpers lanes releases",
 	} {
 		u.set("setting", domain.PipelinesTabsSetting, "value", value)
 		u.a.refreshCacheIfNeeded()
