@@ -43,11 +43,13 @@ type HandoffPane struct {
 	LastTermStatus string    `json:"lastTermStatus,omitempty"`
 	LastScanEp     uint64    `json:"lastScanEp,omitempty"`
 	AgentHooked    bool      `json:"agentHooked,omitempty"`
+	ReportsPrompts bool      `json:"reportsPrompts,omitempty"`
 	AgentStatus    string    `json:"agentStatus,omitempty"`
 	AgentStatusAt  time.Time `json:"agentStatusAt,omitempty"`
 	InTurn         bool      `json:"inTurn,omitempty"`
 	TurnOver       bool      `json:"turnOver,omitempty"`
 	EverSubmitted  bool      `json:"everSubmitted,omitempty"`
+	SubmittedAt    time.Time `json:"submittedAt,omitempty"`
 	HasOverrideCmd bool      `json:"hasOverrideCmd,omitempty"`
 	HasInitialTask bool      `json:"hasInitialTask,omitempty"`
 	Box            BoxState  `json:"box,omitempty"`
@@ -162,6 +164,7 @@ func (s *paneSession) exportForUpgrade() (HandoffPane, *os.File, error) {
 		LastTermStatus: s.lastTermStatus,
 		LastScanEp:     s.lastScanEp,
 		AgentHooked:    s.agentHooked,
+		ReportsPrompts: s.reportsPrompts,
 		AgentStatus:    s.agentStatus,
 		AgentStatusAt:  s.agentStatusAt,
 		HasOverrideCmd: s.hasOverrideCmd,
@@ -176,7 +179,7 @@ func (s *paneSession) exportForUpgrade() (HandoffPane, *os.File, error) {
 	hp.KeysFor = s.keys.askedBy()
 	hp.Box, hp.Unsent = s.input.export()
 	hp.Typed = s.input.everTyped()
-	hp.InTurn, hp.TurnOver, hp.EverSubmitted = s.input.exportTurn()
+	hp.InTurn, hp.TurnOver, hp.EverSubmitted, hp.SubmittedAt = s.input.exportTurn()
 	if text, exact := s.input.exact(); exact {
 		hp.Unsent, hp.Exact = text, true
 	}
@@ -310,6 +313,7 @@ func newAdoptedPaneSession(hp HandoffPane, ptmx *os.File) *paneSession {
 		lastTermStatus: hp.LastTermStatus,
 		lastScanEp:     hp.LastScanEp,
 		agentHooked:    hp.AgentHooked,
+		reportsPrompts: hp.ReportsPrompts,
 		agentStatus:    hp.AgentStatus,
 		agentStatusAt:  hp.AgentStatusAt,
 		hasOverrideCmd: hp.HasOverrideCmd,
@@ -319,7 +323,7 @@ func newAdoptedPaneSession(hp HandoffPane, ptmx *os.File) *paneSession {
 		input:          newInputBox(hp.Box, hp.Unsent, hp.Exact),
 	}
 	sess.input.noteTyped(hp.Typed)
-	sess.input.restoreTurn(hp.InTurn, hp.TurnOver, hp.EverSubmitted)
+	sess.input.restoreTurn(hp.InTurn, hp.TurnOver, hp.EverSubmitted, hp.SubmittedAt)
 	sess.keys.adopt(hp.KeysFor)
 	sess.term.SetReplyHandler(sess.replyToPTY)
 	return sess

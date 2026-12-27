@@ -131,7 +131,8 @@ func TestInteractiveShellTypingStaysIdleAndCommandRuns(t *testing.T) {
 	}
 	eventually(t, "shell at prompt", func() bool {
 		p, _ := m.Get(info.ID)
-		return p.Shell == ShellPrompt
+		text, _ := m.SnapshotText(info.ID) // before the prompt is drawn, ctrl+c would end the shell
+		return p.Shell == ShellPrompt && strings.Contains(text, "$")
 	})
 
 	// Typing at the shell prompt makes termStatus active but keeps runStatus idle.
@@ -180,5 +181,179 @@ func TestHandoffPreservesHookedAgentState(t *testing.T) {
 
 	if info := adopted.info(); info.Status != "idle" || info.TermStatus != "active" {
 		t.Fatalf("adopted idle hooked pane after repaint = status:%q termStatus:%q, want idle/active", info.Status, info.TermStatus)
+	}
+}
+
+var noDialog = scene{dialog: func() bool { return false }}
+
+// ago moves all that a pane remembers into the past, as if the time had gone by.
+func (s *paneSession) ago(d time.Duration) {
+	s.mu.Lock()
+	for _, at := range []*time.Time{&s.lastOutput, &s.workOutput, &s.agentStatusAt} {
+		*at = at.Add(-d)
+	}
+	s.mu.Unlock()
+	s.input.ago(d)
+}
+
+func (b *inputBox) ago(d time.Duration) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, at := range []*time.Time{&b.lastKey, &b.submittedAt, &b.answeredAt, &b.passiveAt, &b.own, &b.interruptedAt} {
+		if !at.IsZero() {
+			*at = at.Add(-d)
+		}
+	}
+}
+
+func wantStatus(t *testing.T, s *paneSession, when, want string) {
+	t.Helper()
+	if got := s.info().Status; got != want {
+		t.Fatalf("%s: status = %q, want %q", when, got, want)
+	}
+}
+
+// Codex with only its notify program, or `bright agent event`, says when a turn ends and never
+// when one begins.
+func TestToolThatOnlyReportsTheEndRunsAgainAfterAPrompt(t *testing.T) {
+	sess := newPaneSession(SpawnOptions{ID: "p", Harness: "codex"}, "codex", nil, nil, "")
+	sess.setAgentStatus("done")
+	sess.ago(5 * time.Second)
+	sess.noteOutput([]byte("12:00:01"))
+	wantStatus(t, sess, "clock", "idle")
+	sess.input.feed([]byte("\r"), time.Now(), noDialog)
+	sess.noteOutput([]byte("12:00:02"))
+	wantStatus(t, sess, "enter in an empty box", "idle")
+	sess.input.feed([]byte("next"), time.Now(), noDialog)
+	sess.ago(3 * time.Second)
+	wantStatus(t, sess, "typed, not sent", "idle")
+
+	sess.input.feed([]byte("\r"), time.Now(), noDialog)
+	sess.noteOutput([]byte("Working"))
+	wantStatus(t, sess, "sent", "running")
+	if sess.ready() {
+		t.Fatal("a message would go to an agent that works")
+	}
+	sess.ago(10 * time.Second) // a long silent thought, then more
+	wantStatus(t, sess, "silent", "idle")
+	sess.noteOutput([]byte("more"))
+	wantStatus(t, sess, "goes on", "running")
+
+	hp, _, err := sess.exportForUpgrade()
+	if err != nil {
+		t.Fatal(err)
+	}
+	adopted := newAdoptedPaneSession(hp, nil)
+	adopted.mu.Lock()
+	adopted.alive = true
+	adopted.mu.Unlock()
+	wantStatus(t, adopted, "after an upgrade", "running")
+
+	sess.setAgentStatus("done")
+	sess.noteOutput([]byte("12:00:20"))
+	wantStatus(t, sess, "done again", "idle")
+}
+
+func TestCommandOfAToolThatReportsPromptsRunsUntilItsOutputEnds(t *testing.T) {
+	sess := newPaneSession(SpawnOptions{ID: "p", Harness: "claude"}, "claude", nil, nil, "")
+	sess.promptTaken()
+	sess.turnEnded()
+	sess.ago(time.Minute)
+	sess.input.feed([]byte("/compact"), time.Now(), noDialog)
+	sess.input.feed([]byte("\r"), time.Now(), noDialog)
+	sess.noteOutput([]byte("Compacting"))
+	wantStatus(t, sess, "command sent", "running")
+	sess.ago(5 * time.Second)
+	sess.noteOutput([]byte("Compacting"))
+	wantStatus(t, sess, "command goes on", "running")
+	sess.ago(900 * time.Millisecond)
+	wantStatus(t, sess, "command over", "idle")
+	sess.noteOutput([]byte("12:00:01"))
+	wantStatus(t, sess, "clock after the command", "idle")
+}
+
+func TestTypingAndScrollingDoNotHideThatAHooklessAgentWorks(t *testing.T) {
+	const scroll, focus = "\x1b[<64;10;5M", "\x1b[I"
+	for _, keys := range []string{"next prompt", scroll, focus} {
+		sess := newPaneSession(SpawnOptions{ID: "p", Harness: "omp"}, "omp", nil, nil, "")
+		sess.ago(10 * time.Second)
+		sess.noteOutput([]byte("streams"))
+		for range 10 {
+			sess.ago(300 * time.Millisecond)
+			sess.input.feed([]byte(keys), time.Now(), noDialog)
+			sess.noteOutput([]byte("streams"))
+		}
+		wantStatus(t, sess, "at work", "running")
+
+		sess.ago(10 * time.Second)
+		sess.input.feed([]byte(keys), time.Now(), noDialog)
+		sess.noteOutput([]byte("redraw"))
+		wantStatus(t, sess, "at rest", "idle")
+	}
+}
+
+func TestOnlyAnAnswerEndsNeedsInput(t *testing.T) {
+	sess := newPaneSession(SpawnOptions{ID: "p", Harness: "claude"}, "claude", nil, nil, "")
+	sess.promptTaken()
+	sess.setAgentStatus("needs_input")
+	for _, keys := range []string{"\x1b[I", "\x1b[O", "\x1b[<64;10;5M", "\x1b[<0;10;5m", "\x1b[B"} {
+		sess.ago(time.Second)
+		sess.input.feed([]byte(keys), time.Now(), noDialog)
+		sess.noteOutput([]byte("12:00:01"))
+		wantStatus(t, sess, "no answer", "needs_input")
+	}
+	sess.ago(time.Second)
+	sess.input.feed([]byte("y"), time.Now(), noDialog)
+	sess.noteOutput([]byte("Running tool"))
+	wantStatus(t, sess, "answered", "running")
+
+	// ctrl+c is an answer too, but it ends the turn.
+	sess.setAgentStatus("needs_input")
+	sess.ago(time.Second)
+	sess.input.feed([]byte{0x03}, time.Now(), noDialog)
+	_, _ = sess.term.Write([]byte("› \r\n"))
+	sess.noteOutput([]byte("› "))
+	wantStatus(t, sess, "just interrupted", "running")
+	sess.ago(5 * time.Second)
+	wantStatus(t, sess, "interrupted", "idle")
+}
+
+func TestInterruptDoesNotEndTheTurnThatBeganMeanwhile(t *testing.T) {
+	sess := newPaneSession(SpawnOptions{ID: "p", Harness: "claude"}, "claude", nil, nil, "")
+	sess.promptTaken()
+	sess.ago(10 * time.Second)
+	seen := sess.agentStatusAt
+	sess.input.feed([]byte{0x03}, time.Now(), noDialog)
+	intr := sess.input.lastInterrupt()
+	sess.promptTaken()
+	if sess.advanceAgentStatus("running", seen, "idle", time.Now()) {
+		t.Fatal("the interrupt of the turn before replaced the status of the new one")
+	}
+	sess.input.endInterrupted(intr)
+	if !sess.input.inActiveTurn() {
+		t.Fatal("the interrupt of the turn before ended the new one")
+	}
+}
+
+func TestNextCommandOfAShellIsNotIdleAfterItsAgentEnded(t *testing.T) {
+	m := newMux(t)
+	spec := HarnessSpec{ID: "shell", Title: "Shell", Binary: "sh"}
+	info, err := m.Spawn(SpawnOptions{ID: "p", Harness: "shell", HarnessSpec: &spec, Env: []string{"PS1=$ "}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "prompt", func() bool { p, _ := m.Get(info.ID); return p.Shell == ShellPrompt })
+	if err := m.Write(info.ID, []byte("sleep 5\r")); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "program", func() bool { p, _ := m.Get(info.ID); return p.Shell == ShellProgram })
+	m.PromptTaken(info.ID)
+	m.TurnEnded(info.ID)
+	if p, _ := m.Get(info.ID); p.Status != "idle" {
+		t.Fatalf("agent in a shell after its turn: %s", p.Status)
+	}
+	m.SessionEnded(info.ID)
+	if p, _ := m.Get(info.ID); p.Status != "running" {
+		t.Fatalf("command after the agent: %s", p.Status)
 	}
 }

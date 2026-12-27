@@ -1,6 +1,7 @@
 package mux
 
 import (
+	"cmp"
 	"strings"
 	"time"
 )
@@ -10,6 +11,9 @@ const (
 	workActiveWindow = 1200 * time.Millisecond
 	workSettleWindow = 2500 * time.Millisecond
 	interruptSettle  = 2500 * time.Millisecond
+	// steadyGap is shorter than the second between two ticks of a clock, and longer than what
+	// lies between two pictures of a spinner.
+	steadyGap = 700 * time.Millisecond
 )
 
 // SetAgentStatus records a lifecycle status reported by the pane's agent hook
@@ -24,6 +28,7 @@ func (s *paneSession) promptTaken() {
 	now := time.Now().UTC()
 	s.mu.Lock()
 	s.agentHooked = true
+	s.reportsPrompts = true
 	s.agentStatus = "running"
 	s.agentStatusAt = now
 	s.needsInput = false
@@ -64,18 +69,39 @@ func (s *paneSession) setAgentStatus(raw string) {
 	}
 }
 
-func (s *paneSession) advanceAgentStatus(expectedAt time.Time, next string) {
+// advanceAgentStatus replaces the status that a caller saw, and reports false if a hook was faster.
+func (s *paneSession) advanceAgentStatus(from string, fromAt time.Time, next string, nextAt time.Time) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.agentStatusAt.Equal(expectedAt) {
-		s.agentStatus = next
-		s.agentStatusAt = time.Now().UTC()
+	if !s.agentHooked || s.agentStatus != from || !s.agentStatusAt.Equal(fromAt) {
+		return false
+	}
+	s.agentStatus, s.agentStatusAt = next, nextAt
+	return true
+}
+
+// reportedStatus is what the hooks said last.
+func (s *paneSession) reportedStatus() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return cmp.Or(s.agentStatus, "idle")
+}
+
+// SessionEnded notes that the pane's tool is gone. In a shell another command can follow it, and
+// what the tool said last does not hold for that one.
+func (m *Multiplexer) SessionEnded(paneID string) {
+	if sess, err := m.session(paneID); err == nil {
+		sess.turnEnded()
+		if sess.isShell() {
+			sess.clearAgentHook()
+		}
 	}
 }
 
 func (s *paneSession) clearAgentHook() {
 	s.mu.Lock()
 	s.agentHooked = false
+	s.reportsPrompts = false
 	s.agentStatus = ""
 	s.agentStatusAt = time.Time{}
 	s.mu.Unlock()
@@ -128,6 +154,7 @@ func (s *paneSession) info() PaneInfo {
 	id := s.id
 	pid := s.pid
 	agentHooked := s.agentHooked
+	reportsPrompts := s.reportsPrompts
 	agentStatus := s.agentStatus
 	agentStatusAt := s.agentStatusAt
 	hasOverrideCmd := s.hasOverrideCmd
@@ -143,7 +170,7 @@ func (s *paneSession) info() PaneInfo {
 	}
 
 	shell := s.shellState()
-	status := s.computeRunStatus(now, alive, needsInput, repainting, lastOut, workOut, harness, command, shell, agentHooked, agentStatus, agentStatusAt, hasOverrideCmd, hasInitialTask)
+	status := s.computeRunStatus(now, alive, needsInput, repainting, lastOut, workOut, harness, command, shell, agentHooked, reportsPrompts, agentStatus, agentStatusAt, hasOverrideCmd, hasInitialTask)
 
 	box, unsent := s.input.export()
 	return PaneInfo{
@@ -179,7 +206,7 @@ func (s *paneSession) computeRunStatus(
 	lastOut, workOut time.Time,
 	harness, command string,
 	shell ShellState,
-	agentHooked bool,
+	agentHooked, reportsPrompts bool,
 	agentStatus string,
 	agentStatusAt time.Time,
 	hasOverrideCmd, hasInitialTask bool,
@@ -202,7 +229,7 @@ func (s *paneSession) computeRunStatus(
 			if shell == ShellProgram {
 				// A foreground command (or child agent) is running in this interactive shell.
 				if agentHooked {
-					return s.hookRunStatus(now, needsInput, lastOut, workOut, agentStatus, agentStatusAt)
+					return s.hookRunStatus(now, needsInput, repainting, reportsPrompts, lastOut, workOut, agentStatus, agentStatusAt)
 				}
 				if needsInput {
 					return "needs_input"
@@ -223,7 +250,7 @@ func (s *paneSession) computeRunStatus(
 
 	// 2. Agent panes that have reported lifecycle state via hooks.
 	if agentHooked {
-		return s.hookRunStatus(now, needsInput, lastOut, workOut, agentStatus, agentStatusAt)
+		return s.hookRunStatus(now, needsInput, repainting, reportsPrompts, lastOut, workOut, agentStatus, agentStatusAt)
 	}
 
 	// 3. Hook-capable interactive agent spawned without an initial prompt and before any
@@ -246,19 +273,29 @@ func (s *paneSession) computeRunStatus(
 	return s.outputRunStatus(now, workOut, repainting, true)
 }
 
-func (s *paneSession) hookRunStatus(now time.Time, needsInput bool, lastOut, workOut time.Time, agentStatus string, agentStatusAt time.Time) string {
+func (s *paneSession) hookRunStatus(now time.Time, needsInput, repainting, reportsPrompts bool, lastOut, workOut time.Time, agentStatus string, agentStatusAt time.Time) string {
 	switch agentStatus {
 	case "needs_input":
 		// If the user already answered the permission/question dialog and the dialog
 		// is no longer on screen, resume running (if mid-turn) or idle.
-		if lastKey := s.input.lastKeyAt(); !lastKey.IsZero() && lastKey.After(agentStatusAt) &&
-			lastOut.After(lastKey) && !needsInput && !s.waitsAtQuestion() {
+		if answer := s.input.lastAnswer(); answer.After(agentStatusAt) &&
+			lastOut.After(answer) && !needsInput && !s.waitsAtQuestion() {
 			next := "idle"
 			if s.input.inActiveTurn() {
 				next = "running"
+			} else if !workOut.After(answer) && now.Sub(answer) < workActiveWindow {
+				return "needs_input" // so far only the echo of the answer came
 			}
-			s.advanceAgentStatus(agentStatusAt, next)
-			return next
+			// The time stays, so that a ctrl+c that was the answer still counts as an interrupt.
+			if !s.advanceAgentStatus(agentStatus, agentStatusAt, next, agentStatusAt) {
+				return s.reportedStatus()
+			}
+			if next == "running" {
+				return next
+			}
+			// Nobody said that a turn is on, so only the output tells how long the work goes on.
+			s.input.resumeFrom(answer)
+			return s.outputRunStatus(now, workOut, repainting, true)
 		}
 		return "needs_input"
 
@@ -273,8 +310,10 @@ func (s *paneSession) hookRunStatus(now time.Time, needsInput bool, lastOut, wor
 		if intr := s.input.lastInterrupt(); !intr.IsZero() && intr.After(agentStatusAt) &&
 			now.Sub(intr) >= interruptSettle && now.Sub(workOut) >= interruptSettle &&
 			(s.hasShownBox() || detectIdlePrompt(s.term.RecentLines(3))) {
-			s.advanceAgentStatus(agentStatusAt, "idle")
-			s.input.turnEnded()
+			if !s.advanceAgentStatus(agentStatus, agentStatusAt, "idle", now) {
+				return s.reportedStatus()
+			}
+			s.input.endInterrupted(intr)
 			return "idle"
 		}
 		return "running"
@@ -285,8 +324,30 @@ func (s *paneSession) hookRunStatus(now time.Time, needsInput bool, lastOut, wor
 		if s.waitsAtQuestion() {
 			return "needs_input"
 		}
+		return s.statusSinceSubmission(now, needsInput, repainting, reportsPrompts, workOut, agentStatusAt)
+	}
+}
+
+// statusSinceSubmission is for a pane whose tool last said that it is idle. Not every tool says
+// when a turn begins, and none says it for a command such as /compact. So after a prompt went in,
+// the output tells whether it works, until the tool speaks again.
+func (s *paneSession) statusSinceSubmission(now time.Time, needsInput, repainting, reportsPrompts bool, workOut, idleAt time.Time) string {
+	sent := s.input.lastSubmission()
+	if !sent.After(idleAt) || !workOut.After(sent) {
 		return "idle"
 	}
+	if needsInput {
+		return "needs_input"
+	}
+	// This tool reports its prompts and did not report this one: it was a command of the tool.
+	// Once the steady output of that ends, what follows is only the clock in the status line.
+	if reportsPrompts && now.Sub(sent) >= workSettleWindow && now.Sub(workOut) >= steadyGap {
+		if !s.advanceAgentStatus("idle", idleAt, "idle", sent) {
+			return s.reportedStatus()
+		}
+		return "idle"
+	}
+	return s.outputRunStatus(now, workOut, repainting, true)
 }
 
 func (s *paneSession) outputRunStatus(now, workOut time.Time, repainting, checkQuestion bool) string {

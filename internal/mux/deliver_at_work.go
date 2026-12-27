@@ -36,10 +36,11 @@ func (s *paneSession) deliverAtWork(text string) (bool, error) {
 			s.input.doubt()
 			return false, errQuestionCame
 		}
+		pressed := time.Now()
 		if err := s.typeKeysLocked([]byte{'\r'}); err != nil {
 			return false, err
 		}
-		s.input.settle()
+		s.input.sent(pressed)
 		if s.boxTaken() {
 			return true, nil
 		}

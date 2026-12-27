@@ -47,11 +47,15 @@ type inputBox struct {
 	pasting       bool
 	rest          []byte // a sequence that is not complete yet
 	lastEsc       bool
-	entered       bool // the last key was enter
-	submitted     bool // the last key submitted input (enter or dialog choice, not paste/continuation)
-	everSubmitted bool // at least one submission happened since the pane started
-	typed         bool // there was a key that is no click, scroll or arrow
-	lastKey       time.Time
+	entered       bool      // the last key was enter
+	submitted     bool      // the last key submitted input (enter or dialog choice, not paste/continuation)
+	everSubmitted bool      // at least one submission happened since the pane started
+	typed         bool      // there was a key that is no click, scroll or arrow
+	lastKey       time.Time // the last key; clicks, scrolls and focus are not keys
+	submittedAt   time.Time // last time a prompt was sent
+	answeredAt    time.Time // last key that can answer a question
+	passiveAt     time.Time // last click, scroll or focus
+	passiveBusy   bool      // the program worked when this spell of scrolling began
 	busy          bool      // the program worked when this spell of typing began
 	own           time.Time // last output that was no echo
 	inTurn        bool      // the tool said that it began a turn, and not yet that it ended it
@@ -117,15 +121,17 @@ func (b *inputBox) turnOver() bool {
 
 // noteOutput remembers output that is no echo of a key: the program works by itself.
 // Output right after Enter or a dialog choice counts as a response to the submission,
-// not a typing echo.
+// not a typing echo. A program that worked already when the keys began goes on working.
 func (b *inputBox) noteOutput(now time.Time) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if now.Sub(b.lastKey) > echoTime || b.submitted {
-		b.own = now
-		return true
+	echo := now.Sub(b.lastKey) <= echoTime && !b.submitted && !b.busy
+	redraw := now.Sub(b.passiveAt) <= echoTime && !b.passiveBusy
+	if echo || redraw {
+		return false
 	}
-	return false
+	b.own = now
+	return true
 }
 
 func (b *inputBox) quietFor(now time.Time) time.Duration {
@@ -139,6 +145,15 @@ func (b *inputBox) settle() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.empty()
+}
+
+// sent records that Bright pressed enter after a whole message. Nothing of it is the user's text,
+// also if it ends in a way that keeps a typed prompt open, such as with a file name.
+func (b *inputBox) sent(now time.Time) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.empty()
+	b.submittedAt = now
 }
 
 // promptTaken is the tool's own word that it took in a prompt. Keys after the enter belong to
@@ -180,10 +195,35 @@ func (b *inputBox) hasSubmitted() bool {
 	return b.everSubmitted
 }
 
-func (b *inputBox) lastKeyAt() time.Time {
+// endInterrupted ends the turn that was interrupted at a time, unless a new one began since.
+func (b *inputBox) endInterrupted(at time.Time) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.lastKey
+	if b.interruptedAt.Equal(at) {
+		b.inTurn, b.over = false, true
+		b.interruptedAt = time.Time{}
+	}
+}
+
+func (b *inputBox) lastSubmission() time.Time {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.submittedAt
+}
+
+// resumeFrom counts an answer that set the program to work again as a submission.
+func (b *inputBox) resumeFrom(at time.Time) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if at.After(b.submittedAt) {
+		b.submittedAt = at
+	}
+}
+
+func (b *inputBox) lastAnswer() time.Time {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.answeredAt
 }
 
 func (b *inputBox) lastInterrupt() time.Time {
@@ -192,16 +232,16 @@ func (b *inputBox) lastInterrupt() time.Time {
 	return b.interruptedAt
 }
 
-func (b *inputBox) exportTurn() (inTurn, over, everSubmitted bool) {
+func (b *inputBox) exportTurn() (inTurn, over, everSubmitted bool, submittedAt time.Time) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.inTurn, b.over, b.everSubmitted
+	return b.inTurn, b.over, b.everSubmitted, b.submittedAt
 }
 
-func (b *inputBox) restoreTurn(inTurn, over, everSubmitted bool) {
+func (b *inputBox) restoreTurn(inTurn, over, everSubmitted bool, submittedAt time.Time) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.inTurn, b.over, b.everSubmitted = inTurn, over, everSubmitted
+	b.inTurn, b.over, b.everSubmitted, b.submittedAt = inTurn, over, everSubmitted, submittedAt
 }
 
 // midTurn believes the tool while it is silent, but not forever: an interrupted turn has no end.
@@ -222,18 +262,33 @@ func (b *inputBox) feed(data []byte, now time.Time, sc scene) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	working := now.Sub(b.own) < burstGap
-	if now.Sub(b.lastKey) > burstGap {
-		b.busy = working
-	}
-	b.lastKey = now
 	data = append(b.rest, data...)
 	b.rest = nil
 	for len(data) > 0 {
+		if n := passiveLen(data); n > 0 && !b.pasting {
+			b.notePassive(now, working)
+			data = data[n:]
+			continue
+		}
+		if now.Sub(b.lastKey) > burstGap {
+			b.busy = working
+		}
+		submitted := b.submitted
 		b.submitted = false
+		answers := !b.pasting && canAnswer(data)
+		filled := b.state != BoxEmpty // enter in an empty box sends nothing
 		n := b.next(data, b.busy || working, sc)
 		if n == 0 {
+			b.submitted = submitted
 			b.rest = append([]byte(nil), data...)
 			return
+		}
+		b.lastKey = now
+		if answers {
+			b.answeredAt = now
+		}
+		if filled && b.submitted && b.state == BoxEmpty {
+			b.submittedAt = now
 		}
 		if data[0] == 0x03 && (b.busy || working || b.inTurn) {
 			b.interruptedAt = now
@@ -242,6 +297,42 @@ func (b *inputBox) feed(data []byte, now time.Time, sc scene) {
 		b.entered = data[0] == '\r' && !b.pasting
 		data = data[n:]
 	}
+}
+
+// passiveLen is the length of a click, scroll or focus report at the start of data, or 0. The
+// terminal sends those without any key, so they neither type nor answer anything.
+func passiveLen(data []byte) int {
+	if !bytes.HasPrefix(data, []byte("\x1b[")) {
+		return 0
+	}
+	end := 2
+	for end < len(data) && (data[end] < 0x40 || data[end] > 0x7e) {
+		end++
+	}
+	if end == len(data) {
+		return 0
+	}
+	focus := end == 2 && (data[end] == 'I' || data[end] == 'O')
+	mouse := end > 2 && (data[end] == 'M' || data[end] == 'm')
+	if focus || mouse {
+		return end + 1
+	}
+	return 0
+}
+
+func (b *inputBox) notePassive(now time.Time, working bool) {
+	b.lastEsc = false
+	if now.Sub(b.passiveAt) > burstGap {
+		b.passiveBusy = working || now.Sub(b.submittedAt) < burstGap
+	}
+	b.passiveAt = now
+}
+
+// canAnswer reports whether the key at the start of data can answer a question: enter, a digit,
+// y, n, esc or ctrl+c. Arrows only move the choice.
+func canAnswer(data []byte) bool {
+	c := data[0]
+	return c == '\r' || c == 0x03 || c >= '0' && c <= '9' || strings.IndexByte("yYnN", c) >= 0 || c == 0x1b && len(data) == 1
 }
 
 // next reads one key and returns its length, or 0 if it is not complete.

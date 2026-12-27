@@ -748,6 +748,8 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 		res := s.signals.IngestHook(context.Background(), ev)
 		if res.TookPrompt {
 			s.mux.PromptTaken(res.PaneID)
+		} else if res.EndedSession {
+			s.mux.SessionEnded(res.PaneID)
 		} else if res.EndedTurn {
 			s.mux.TurnEnded(res.PaneID)
 		} else if res.State != "" {

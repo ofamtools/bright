@@ -124,7 +124,7 @@ func (p hookPane) typed(id, prompt string) {
 	time.Sleep(3 * time.Millisecond)
 }
 
-func (p hookPane) event(fields map[string]any) {
+func (p hookPane) event(fields map[string]any) HookIngestResult {
 	p.t.Helper()
 	all := map[string]any{"harness": "claude", "paneId": "p", "session_id": "s1"}
 	for k, v := range fields {
@@ -135,8 +135,9 @@ func (p hookPane) event(fields map[string]any) {
 	if err != nil {
 		p.t.Fatal(err)
 	}
-	p.ex.IngestHook(context.Background(), ev)
+	res := p.ex.IngestHook(context.Background(), ev)
 	time.Sleep(3 * time.Millisecond)
+	return res
 }
 
 func (p hookPane) prompt(id, text string) {
@@ -289,5 +290,18 @@ func TestTypingAPathFurtherKeepsWhatIsThere(t *testing.T) {
 	p.ex.Scan(ctx, "p", "", "https://github.com/acme/shop/pull/12")
 	if found, _ := p.st.List(ctx, domain.Query{Kind: "pr"}); len(found) != 2 {
 		t.Fatalf("pull requests: %+v", found)
+	}
+}
+
+// After /clear the tool is still there. After an exit, a shell goes on with its next command.
+func TestOnlyAnExitEndsTheSessionOfAPane(t *testing.T) {
+	for reason, want := range map[string]bool{"clear": false, "resume": false, "prompt_input_exit": true, "": true} {
+		p := newHookPane(t)
+		p.typed("t1", "first")
+		p.prompt("a", "first")
+		res := p.event(map[string]any{"hook_event_name": "SessionEnd", "reason": reason})
+		if !res.EndedTurn || res.EndedSession != want {
+			t.Errorf("reason %q: turn over %v, session over %v, want true and %v", reason, res.EndedTurn, res.EndedSession, want)
+		}
 	}
 }

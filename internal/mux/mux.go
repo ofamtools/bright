@@ -102,6 +102,7 @@ type paneSession struct {
 	lastTermStatus string
 	lastScanEp     uint64
 	agentHooked    bool
+	reportsPrompts bool // the tool's hooks say when a turn begins, not only when it ends
 	agentStatus    string
 	agentStatusAt  time.Time
 	hasOverrideCmd bool
