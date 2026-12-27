@@ -244,20 +244,33 @@ func drawHubLine(c page.Canvas, ln hubLine, cols hubColumns, x, y, maxX int, bg 
 	if textCol.IsDefault() {
 		textCol = pal.Text
 	}
+	// styledText draws the text of ln.md, with its pills, and marks what the search found in it.
+	styledText := func(from, width int, spans []domain.Span) int {
+		var end int
+		if runewidth.StringWidth(ln.text) > width {
+			end = ln.md.Draw(c.Screen, from, y, width-1, bg, pal)
+			end = c.Screen.DrawText(end, y, 1, "…", ln.md.FG, bg, 0)
+		} else {
+			end = ln.md.Draw(c.Screen, from, y, width, bg, pal)
+		}
+		searchbox.MarkMatches(c.Screen, from, y, width, ln.text, spans, pal)
+		return end
+	}
 	drawText := func(from, width int, text string, col vt.Color, attr vt.Attr) int {
 		if width <= 0 {
 			return from
 		}
+		var spans []domain.Span
 		if highlight && ln.owner >= 0 && !matcher.IsEmpty() {
-			if spans := matcher.Spans(text); len(spans) > 0 {
-				return searchbox.DrawHighlighted(c.Screen, from, y, width, text, col, bg, attr, spans, pal, true)
-			}
+			spans = matcher.Spans(text)
+		}
+		if ln.md != nil && text == ln.text {
+			return styledText(from, width, spans)
+		}
+		if len(spans) > 0 {
+			return searchbox.DrawHighlighted(c.Screen, from, y, width, text, col, bg, attr, spans, pal, true)
 		}
 		return c.Screen.DrawTruncated(from, y, width, text, col, bg, attr)
-	}
-	if ln.md != nil && ln.tag == "" && (matcher.IsEmpty() || len(matcher.Spans(ln.text)) == 0) {
-		ln.md.Draw(c.Screen, x, y, maxX-x, bg, pal)
-		return
 	}
 	const gap = 2
 	if ln.columns {

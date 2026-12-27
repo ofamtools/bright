@@ -448,7 +448,7 @@ func (lay layout) blocks(blocks []any, path []blockStep, width int, in string, i
 			}
 			for _, l := range lay.blocks(blocksOf(blk["blocks"]), at, max(16, width-2), id, append(inside[:len(inside):len(inside)], container{id, -1})) {
 				if !l.rule && l.text != "" {
-					l.text = "  " + l.text
+					l.text, l.lead = "  "+l.text, "  "+l.lead // lead is used only with rich
 				}
 				out = append(out, l)
 			}

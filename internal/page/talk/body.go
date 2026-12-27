@@ -44,6 +44,7 @@ type Look struct {
 	Where  string
 	Now    time.Time
 	Pills  refpill.Set // shows the references and files in the answer
+	Plain  bool        // the answer is shown as it was written, not as Markdown
 }
 
 // Body lays out one exchange: who said it, its topics, the text, and the answer as Markdown.
@@ -78,7 +79,7 @@ func Body(ex Exchange, look Look, w int, pal render.Palette) []Line {
 		out = append(out, Line{text: earlier, fg: pal.Muted})
 	}
 	if answer != "" {
-		out = append(out, answered(answer, about, parts, look.Pills, w, pal)...)
+		out = append(out, look.answered(answer, about, parts, w, pal)...)
 	}
 	if note := ex.Turn().StringProp(domain.TextNoteProp); note != "" {
 		out = append(out, Line{})
@@ -175,10 +176,10 @@ func said(text string, about bool, parts []domain.TopicPart, w int, pal render.P
 
 // answered is the answer. Its paragraphs about the chosen topic are bright. When it is not
 // known which ones are, all of them stay bright, without a mark.
-func answered(text string, about bool, parts []domain.TopicPart, pills refpill.Set, w int, pal render.Palette) []Line {
+func (look Look) answered(text string, about bool, parts []domain.TopicPart, w int, pal render.Palette) []Line {
 	draw := func(text string, dim, marked bool) []Line {
 		var out []Line
-		for _, line := range view.Markdown(pills.Show(text), w, pal, pal.Text) {
+		for _, line := range view.Written(!look.Plain, look.Pills, text, w, pal, pal.Text) {
 			out = append(out, Line{text: line.Text, md: &line, dim: dim, marked: marked && strings.TrimSpace(line.Text) != ""})
 		}
 		return out

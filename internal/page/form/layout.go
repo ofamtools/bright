@@ -126,6 +126,7 @@ func (p *Page) prose(idx int, pl plan, s page.Snapshot) []view.RichLine {
 	return view.Rich(s, refpill.For(s).Names(), text, max(8, pl.w-3))
 }
 
+// fieldHeight is the height of a field with the empty line below it, if it has one (see spaceBelow).
 func (p *Page) fieldHeight(idx int, pl plan, s page.Snapshot) int {
 	if p.fields[idx].IsAddRow {
 		return 1
@@ -144,6 +145,17 @@ func (p *Page) fieldHeight(idx int, pl plan, s page.Snapshot) int {
 		return 1
 	}
 	return 1 + p.inputRows(idx, pl, s) + pl.gap
+}
+
+// spaceBelow is how many empty lines fieldHeight has at the end of a field.
+func (p *Page) spaceBelow(idx int, pl plan, s page.Snapshot) int {
+	switch {
+	case p.fields[idx].IsAddRow:
+		return 0
+	case pl.layout == LayoutEditorial && (p.editingAt(idx) || len(p.prose(idx, pl, s)) > 0):
+		return 1
+	}
+	return pl.gap
 }
 
 // firstField is the field at the top: the focused one is always in view, and no room stays
@@ -176,10 +188,11 @@ func (p *Page) firstField(pl plan, s page.Snapshot) int {
 func (p *Page) lastField(top int, pl plan, s page.Snapshot) int {
 	last, used := top, 0
 	for i := top; i < len(p.fields); i++ {
-		if used += p.fieldHeight(i, pl, s) - pl.gap; used > pl.rows {
+		space := p.spaceBelow(i, pl, s)
+		if used += p.fieldHeight(i, pl, s) - space; used > pl.rows {
 			break
 		}
-		used += pl.gap
+		used += space
 		last = i
 	}
 	return last
@@ -193,14 +206,10 @@ func (p *Page) settle(s page.Snapshot) {
 	}
 }
 
-// drawField draws one field into h rows.
-func (p *Page) drawField(sc *render.Screen, s page.Snapshot, pl plan, i, y, h int, pal render.Palette) {
+// drawField draws one field into rows lines, without the empty line below it.
+func (p *Page) drawField(sc *render.Screen, s page.Snapshot, pl plan, i, y, rows int, pal render.Palette) {
 	fld, focused := p.displayField(p.fields[i], s), i == clamp(p.fieldIdx, len(p.fields))
 	prose := p.prose(i, pl, s)
-	rows := h
-	if i < len(p.fields)-1 && !fld.IsAddRow && (pl.gap > 0 || pl.layout == LayoutEditorial && (len(prose) > 0 || p.editingAt(i))) {
-		rows = max(1, h-1) // without the empty line
-	}
 	area := render.Rect{X: pl.x - 1, Y: y, W: pl.w + 2, H: rows}
 	sc.AddHit(render.HitZone{Rect: area, Scope: "modal", Kind: "field", ID: fld.Name, Index: i})
 

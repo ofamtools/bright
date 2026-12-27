@@ -630,3 +630,33 @@ func TestAFlippedFieldStaysOpenUntilItIsSaved(t *testing.T) {
 		t.Errorf("esc gave %+v", got)
 	}
 }
+
+func TestEveryFieldInViewHasItsInputAndNoSpareLine(t *testing.T) {
+	for _, layout := range layouts {
+		for h := roomyHeight; h < roomyHeight+6; h++ {
+			s := flagSnap{layout: layout}
+			var fields []Field
+			for i := range 20 {
+				fields = append(fields, Field{Name: fmt.Sprint("f", i), Label: fmt.Sprintf("Label%02d", i), Type: domain.PropString, Value: fmt.Sprintf("value%02d", i)})
+			}
+			for _, start := range []int{0, len(fields) - 1} {
+				p, _ := openForm(Ask{Record: domain.Record{Kind: "task", ID: "t"}, Fields: fields, StartIdx: start, Draft: true})
+				got, sc := screenText60(p, s, h)
+				for i := range fields {
+					if strings.Contains(got, fmt.Sprintf("Label%02d", i)) && !strings.Contains(got, fmt.Sprintf("value%02d", i)) {
+						t.Errorf("%s, height %d: field %d has a label and no input:\n%s", layout, h, i, got)
+					}
+				}
+				bar := 0
+				for y := range h {
+					if sc.CellAt(1, y).Rune == '▌' {
+						bar++
+					}
+				}
+				if want := RowsFor(1, s); bar != want {
+					t.Errorf("%s, height %d: field %d is %d lines high, want %d:\n%s", layout, h, start, bar, want, got)
+				}
+			}
+		}
+	}
+}

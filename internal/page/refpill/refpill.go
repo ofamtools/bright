@@ -184,6 +184,16 @@ type Look struct {
 // Has reports whether a line that came out of Show has a pill.
 func Has(line string) bool { return strings.ContainsRune(line, opens) }
 
+// Unmarked is a line that came out of Show without the marks of its pills.
+func Unmarked(line string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= bitZero && r <= fileMark {
+			return -1
+		}
+		return r
+	}, line)
+}
+
 // Draw paints a line that came out of Show in w columns, and returns the column after it.
 func (t Set) Draw(scr *render.Screen, x, y, w int, line string, look Look, pal render.Palette) int {
 	if look.Cut && runewidth.StringWidth(line) > w {

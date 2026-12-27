@@ -343,7 +343,7 @@ func (l turnViewLine) draw(scr *render.Screen, x, y, w int, bg vt.Color, pal ren
 
 func buildConversationLines(turns []domain.Record, width int, pal render.Palette, s page.Snapshot) []turnViewLine {
 	w := max(width, 12)
-	pills := refpill.For(s)
+	pills, asMarkdown := refpill.For(s), view.MarkdownOn(s)
 	var out []turnViewLine
 	for ti, t := range turns {
 		if ti > 0 {
@@ -364,12 +364,13 @@ func buildConversationLines(turns []domain.Record, width int, pal render.Palette
 		out = append(out, turnViewLine{text: hdr, fg: pal.SemanticColor(t.StringProp("status")), attrs: vt.AttrBold})
 
 		prompt := cmp.Or(strings.TrimSpace(t.StringProp("prompt")), "(empty prompt)")
-		promptLines := view.Markdown(pills.Show(prompt), max(w-6, 10), pal, pal.Text)
+		promptLines := view.Written(asMarkdown, pills, prompt, max(w-6, 10), pal, pal.Text)
 		for pi, pl := range promptLines {
 			pref := "      "
 			if pi == 0 {
 				pref = "[You] "
 			}
+			pl.Bold = pl.Bold || !asMarkdown
 			out = append(out, turnViewLine{prefix: pref, text: pl.Text, fg: pal.Text, attrs: vt.AttrBold, md: &pl})
 		}
 
@@ -383,15 +384,16 @@ func buildConversationLines(turns []domain.Record, width int, pal render.Palette
 		}
 		if resp != "" {
 			out = append(out, turnViewLine{isSep: true})
-			for ri, rl := range view.Markdown(pills.Show(resp), max(w-4, 10), pal, pal.TextDim) {
-				ln := turnViewLine{prefix: "    ", text: rl.Text, fg: rl.FG, md: &rl}
+			for ri, rl := range view.Written(asMarkdown, pills, resp, max(w-4, 10), pal, pal.TextDim) {
+				pref := "    "
 				if ri == 0 {
-					ln.prefix = "  └ "
+					pref = "  └ "
 				}
+				var attrs vt.Attr
 				if rl.Bold {
-					ln.attrs = vt.AttrBold
+					attrs = vt.AttrBold
 				}
-				out = append(out, ln)
+				out = append(out, turnViewLine{prefix: pref, text: rl.Text, fg: rl.FG, attrs: attrs, md: &rl})
 			}
 		}
 	}

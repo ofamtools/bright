@@ -508,7 +508,7 @@ func TestLaneNounAndHubSettingsAreSeeded(t *testing.T) {
 	}
 	for name, want := range map[string]string{
 		"title": "string:", "laneStatus": "enum:", "taskId": "ref:task", "parentId": "ref:lane",
-		"paneId": "ref:pane", "worktreeId": "ref:worktree", "branch": "string:", "summary": "text:",
+		"paneId": "ref:pane", "worktreeId": "ref:worktree", "branch": "string:", "summary": "markdown:",
 	} {
 		p, ok := ns.PropertySpec(name)
 		if got := string(p.Type) + ":" + p.TargetKind; !ok || got != want {

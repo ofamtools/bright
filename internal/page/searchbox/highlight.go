@@ -100,3 +100,27 @@ func DrawHighlighted(
 	}
 	return cx
 }
+
+// MarkMatches gives the cells of a text that is already drawn at x the highlight where spans
+// cover it. It is for a text with looks of its own, such as pills. text is what the cells say.
+func MarkMatches(sc *render.Screen, x, y, maxWidth int, text string, spans []domain.Span, pal render.Palette) {
+	if len(spans) == 0 {
+		return
+	}
+	at, limit, i := x, x+maxWidth, 0
+	for _, r := range text {
+		w := runewidth.RuneWidth(r)
+		if at+w > limit {
+			return
+		}
+		if domain.SpanContains(spans, i) {
+			for col := at; col < at+w; col++ {
+				cell := sc.CellAt(col, y)
+				cell.FG, cell.BG, cell.Attrs = HighlightStyle(cell.FG, cell.BG, cell.Attrs, pal)
+				sc.SetCell(col, y, cell)
+			}
+		}
+		at += w
+		i++
+	}
+}

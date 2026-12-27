@@ -11,6 +11,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/refpill"
 	"bright/internal/page/talk"
+	"bright/internal/view"
 	"bright/internal/vt"
 )
 
@@ -75,6 +76,7 @@ type records struct {
 	topics    talk.Topics
 	topicRows bool
 	pills     refpill.Set
+	plain     bool // Markdown is switched off
 }
 
 func byPane(recs func(yield func(domain.Record) bool), keep func(domain.Record) bool) map[string][]domain.Record {
@@ -99,6 +101,7 @@ func load(s page.Snapshot) records {
 			return cmp.Or(rec.StringProp("status"), "running") == "running"
 		}),
 		pills:     refpill.For(s).Names(),
+		plain:     !view.MarkdownOn(s),
 		senders:   talk.LoadSenders(s),
 		topicRows: s.Flag(domain.ByPaneTopicRowsSetting, true),
 	}
@@ -124,6 +127,9 @@ func load(s page.Snapshot) records {
 
 // names shows the references and files in what was said.
 func (r records) names() refpill.Set { return r.pills }
+
+// asWritten is true while Markdown is switched off.
+func (r records) asWritten() bool { return r.plain }
 
 // panes gives the rows of the left side, in the order they are shown.
 func (r records) panes() []paneRow { return r.rows }

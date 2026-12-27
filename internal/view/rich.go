@@ -9,6 +9,11 @@ import (
 // MarkdownSetting shows what people and agents write as Markdown. Off: the text as it is.
 const MarkdownSetting = "ui.markdown_text"
 
+// MarkdownOn reports whether the setting MarkdownSetting is on.
+func MarkdownOn(s interface{ Flag(string, bool) bool }) bool {
+	return s == nil || s.Flag(MarkdownSetting, true)
+}
+
 // RichLine is one line of a text that somebody wrote, laid out for the screen.
 type RichLine struct{ line textLine }
 
@@ -17,7 +22,7 @@ type RichLine struct{ line textLine }
 func Rich(s interface{ Flag(string, bool) bool }, pills refpill.Set, text string, w int) []RichLine {
 	text = pills.Show(text)
 	var out []RichLine
-	if s.Flag(MarkdownSetting, true) {
+	if MarkdownOn(s) {
 		for _, line := range markdown(text, w) {
 			out = append(out, RichLine{line})
 		}

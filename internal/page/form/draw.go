@@ -129,11 +129,11 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	y = pl.y
 	for i, end := top, pl.y+pl.rows; i < len(p.fields) && y < end; i++ {
 		h := p.fieldHeight(i, pl, s)
-		if y+h-pl.gap > end && i > top && i != clamp(p.fieldIdx, len(p.fields)) {
+		rows := h - p.spaceBelow(i, pl, s)
+		if y+rows > end && i > top && i != clamp(p.fieldIdx, len(p.fields)) {
 			break
 		}
-		h = min(h, end-y)
-		p.drawField(sc, s, pl, i, y, h, pal)
+		p.drawField(sc, s, pl, i, y, min(rows, end-y), pal)
 		y += h
 		rendered++
 	}

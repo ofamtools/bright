@@ -73,7 +73,7 @@ func (p *Page) look(now time.Time) talk.Look {
 	if chosen == noTopic {
 		chosen = ""
 	}
-	return talk.Look{Topics: p.det.about(), Chosen: chosen, Within: p.stacked(), Now: now, Pills: p.data.names()}
+	return talk.Look{Topics: p.det.about(), Chosen: chosen, Within: p.stacked(), Now: now, Pills: p.data.names(), Plain: p.data.asWritten()}
 }
 
 func (p *Page) chipAt(chips []topicChip) int {

@@ -50,6 +50,9 @@ func (f *firstBytes) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// wasCut reports whether more was written than is kept.
+func (f *firstBytes) wasCut() bool { return f.cut }
+
 func (f *firstBytes) text() string { return strings.ToValidUTF8(f.kept.String(), "") }
 
 // dispatchShellOutput runs a command and gives back what it wrote. It keeps nothing: no pane
@@ -95,7 +98,7 @@ func runForOutput(ctx context.Context, cwd, command string) (ShellOutput, error)
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = time.Second
 	err := cmd.Run()
-	out.Stdout, out.Stderr, out.Cut = stdout.text(), stderr.text(), stdout.cut
+	out.Stdout, out.Stderr, out.Cut = stdout.text(), stderr.text(), stdout.wasCut()
 	if cmd.ProcessState != nil {
 		out.ExitCode = cmd.ProcessState.ExitCode()
 	}
