@@ -84,6 +84,7 @@ func NewDefault() *Catalog {
 	for _, spec := range BuiltinActions() {
 		_ = c.Register(spec)
 	}
+	addPromptLaunchParams(c)
 	for _, b := range BuiltinBindings() {
 		if err := c.RegisterBinding(b); err != nil {
 			panic(err)

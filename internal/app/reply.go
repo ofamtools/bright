@@ -9,6 +9,7 @@ import (
 	"bright/internal/keymap"
 	"bright/internal/page"
 	"bright/internal/page/feed"
+	"bright/internal/page/form"
 	"bright/internal/page/reply"
 	"bright/internal/render"
 )
@@ -77,14 +78,33 @@ func (a *App) openPanePrompt(rec domain.Record, alive bool) {
 		}
 		if alive {
 			a.runAction("pane.send", map[string]any{"id": rec.ID, "text": text})
+			a.reloadCache()
+		} else if a.promptLaunchPickerEnabled() {
+			projID := a.resolveLaunchProjectID("", rec.Ref(), domain.Ref{Kind: "task", ID: rec.StringProp("taskId")})
+			a.openPromptLaunchDialog(form.LaunchAsk{
+				Title:     "Reply (New Agent Pane)",
+				Subtitle:  truncateTitle(text, 60),
+				ProfileID: a.defaultLaunchProfileID("", cmp.Or(rec.StringProp("harness"), a.defaultHarness())),
+				ProjectID: projID,
+				Cwd:       rec.StringProp("cwd"),
+			}, func(chosen form.LaunchConfirmed) {
+				spawnArgs := map[string]any{
+					"harness": cmp.Or(rec.StringProp("harness"), a.defaultHarness()),
+					"taskId":  rec.StringProp("taskId"),
+					"prompt":  text,
+				}
+				a.applyChosenLaunchArgs(spawnArgs, chosen)
+				a.runAction("pane.spawn", spawnArgs)
+				a.reloadCache()
+			})
 		} else {
 			a.runAction("pane.spawn", map[string]any{
 				"harness": cmp.Or(rec.StringProp("harness"), a.defaultHarness()),
 				"taskId":  rec.StringProp("taskId"),
 				"prompt":  text,
 			})
+			a.reloadCache()
 		}
-		a.reloadCache()
 	})
 }
 
@@ -244,6 +264,35 @@ func (a *App) sendReply() {
 	t, _ := a.reply.Target()
 	a.recordPromptHistory(text)
 	a.saveComposerDraft()
+	if rec, ok := a.storedRecord(t.Thread); ok && !a.paneAlive(rec.StringProp("paneId")) && a.promptLaunchPickerEnabled() {
+		a.closeReply()
+		projID := a.resolveLaunchProjectID("", rec.Ref(), domain.Ref{Kind: "task", ID: rec.StringProp("taskId")})
+		var cwd string
+		if origPane, pok := a.storedRecord(domain.Ref{Kind: "pane", ID: rec.StringProp("paneId")}); pok {
+			cwd = origPane.StringProp("cwd")
+		}
+		a.openPromptLaunchDialog(form.LaunchAsk{
+			Title:     "Reply (New Agent Pane)",
+			Subtitle:  truncateTitle(text, 60),
+			ProfileID: a.defaultLaunchProfileID("", cmp.Or(rec.StringProp("harness"), a.defaultHarness())),
+			ProjectID: projID,
+			Cwd:       cwd,
+		}, func(chosen form.LaunchConfirmed) {
+			replyArgs := map[string]any{"id": t.Thread.ID, "text": text}
+			a.applyChosenLaunchArgs(replyArgs, chosen)
+			if a.runAction("turn.reply", replyArgs) != nil {
+				return
+			}
+			a.reply.Clear()
+			a.reloadCache()
+			if updated, ok := a.storedRecord(t.Thread); ok {
+				a.tell(pageFeed, feed.ResetPaneTurn(updated.StringProp("paneId")))
+			}
+			t.Host = a.replyHost()
+			a.selectThread(t)
+		})
+		return
+	}
 	if a.runAction("turn.reply", map[string]any{"id": t.Thread.ID, "text": text}) != nil {
 		return // the text stays in the box
 	}

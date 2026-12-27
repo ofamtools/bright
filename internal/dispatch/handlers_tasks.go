@@ -517,13 +517,7 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 			return Result{}, true, err
 		}
 		taskRec := tree[0]
-		harness := strArg(args, "harness")
-		if harness == "" {
-			harness = taskRec.StringProp("harness")
-		}
-		if harness == "" {
-			harness = d.store.DefaultHarness(ctx)
-		}
+		harness := d.launchHarness(ctx, args, taskRec.StringProp("harness"))
 		prompt := strArg(args, "prompt")
 		treeBlock := store.FormatTaskTreePrompt(tree)
 		if prompt == "" {
@@ -535,13 +529,17 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		if cwd == "" {
 			cwd = taskRec.StringProp("cwd")
 		}
-		projIDs := d.resolveInheritedProjects(ctx, parseStringListArg(args["projectId"]), taskRec.Ref())
+		var projIDs []string
+		if !boolArg(args, withoutProject, false) {
+			projIDs = d.resolveInheritedProjects(ctx, parseStringListArg(args["projectId"]), taskRec.Ref())
+		}
 		spawnArgs := map[string]any{
 			"harness": harness,
 			"title":   fmt.Sprintf("%s · %s", taskRec.Title(), harness),
 			"cwd":     cwd,
 			"taskId":  taskRec.ID,
 		}
+		passLaunchChoice(spawnArgs, args)
 		if len(projIDs) > 0 {
 			spawnArgs["projectId"] = projIDs[0]
 			if projRec, perr := d.store.Get(ctx, domain.Ref{Kind: "project", ID: projIDs[0]}); perr == nil {

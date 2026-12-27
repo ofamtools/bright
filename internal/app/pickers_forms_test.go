@@ -51,6 +51,7 @@ func newUI(t *testing.T) *uiHarness {
 	if err := store.SeedDemo(ctx, st); err != nil {
 		t.Fatal(err)
 	}
+	_, _ = st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: store.SettingPromptLaunchPicker}, "value", false)
 	cat := catalog.NewDefault()
 	m := mux.New(nil)
 	t.Cleanup(m.StopAll)

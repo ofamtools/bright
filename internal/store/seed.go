@@ -32,7 +32,7 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 		}
 	}
 
-	if err := errors.Join(seedSystemSources(ctx, s), seedMissingLabels(ctx, s), seedFolderLists(ctx, s), seedRunProperties(ctx, s), seedStepCheckIns(ctx, s), seedTypingAtWork(ctx, s)); err != nil {
+	if err := errors.Join(seedSystemSources(ctx, s), seedMissingLabels(ctx, s), seedFolderLists(ctx, s), seedRunProperties(ctx, s), seedStepCheckIns(ctx, s), seedTypingAtWork(ctx, s), seedPromptLaunchSchemas(ctx, s)); err != nil {
 		return err
 	}
 	if err := seedTaskBodies(ctx, s); err != nil {
@@ -536,6 +536,8 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "path", Type: domain.PropPath},
 				{Name: "description", Type: domain.PropText},
 				{Name: "projectId", Type: domain.PropRef, TargetKind: "project"},
+				{Name: "useCount", Type: domain.PropInt, Default: 0},
+				{Name: "lastUsedAt", Type: domain.PropDateTime},
 			},
 		},
 		{
@@ -629,6 +631,7 @@ func defaultNouns() []domain.NounSchema {
 			Properties: []domain.PropertySpec{
 				{Name: "title", Type: domain.PropString},
 				{Name: "harness", Type: domain.PropRef, TargetKind: "harness"},
+				{Name: "profileId", Type: domain.PropRef, TargetKind: "profile"},
 				{Name: "model", Type: domain.PropString},
 				{Name: "runStatus", Type: domain.PropEnum, Options: []string{"running", "idle", "needs_input", "exited"}, Default: "idle"},
 				{Name: "command", Type: domain.PropString},
@@ -1395,6 +1398,8 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "permissionMode", Type: domain.PropEnum, Options: []string{"default", "auto", "plan", "bypass"}, Default: "default"},
 				{Name: "extraArgs", Type: domain.PropString},
 				{Name: "cwd", Type: domain.PropPath},
+				{Name: "icon", Type: domain.PropString},
+				{Name: "color", Type: domain.PropEnum, Options: domain.ProjectColorOptions()},
 			},
 		},
 		{

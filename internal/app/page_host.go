@@ -373,9 +373,7 @@ func (a *App) do(p page.Page, in page.Intent) {
 	for _, effect := range p.Do(in, newPageSnapshot(a)) {
 		switch e := effect.(type) {
 		case page.Run:
-			err := a.runAction(e.Action, e.Args)
-			a.refreshCacheIfNeeded()
-			a.do(p, page.Finished{Action: e.Action, Err: err})
+			a.runPageAction(p, e)
 		case page.Undo:
 			a.do(p, a.undoChange(e))
 		case page.Reapply:
@@ -445,7 +443,7 @@ func (a *App) do(p page.Page, in page.Intent) {
 		case page.Prompt:
 			a.openPagePrompt(p, e)
 		case page.Ask:
-			a.actionForm(e.Action, e.Args)
+			a.askPageAction(e)
 		case page.UseProfile:
 			a.useProfile(e.ID)
 		case page.SaveDraft:
@@ -877,6 +875,8 @@ func (a *App) cachedRecords(kind string) iter.Seq[domain.Record] {
 		return slices.Values(c.pomodoros)
 	case "pr":
 		return slices.Values(c.prs)
+	case "project":
+		return slices.Values(c.projectList())
 	case "question":
 		return slices.Values(c.questions)
 	case "decision":

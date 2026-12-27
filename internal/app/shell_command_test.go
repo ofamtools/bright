@@ -137,12 +137,14 @@ func TestBangBindingOpensShellModalFromAnyPageAndRunsCommand(t *testing.T) {
 	_, _ = st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: "ui.tasks_stay_on_spawn"}, "value", true)
 	a.reloadCache()
 	a.executeActionForTarget("task.dispatch_agent", nil, tk, true)
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
 	if a.ui.page != pageTasks {
 		t.Fatalf("expected task.dispatch_agent from Tasks to stay on Tasks when ui.tasks_stay_on_spawn=true, got %q", a.ui.page)
 	}
 	_, _ = st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: "ui.tasks_stay_on_spawn"}, "value", false)
 	a.reloadCache()
 	a.executeActionForTarget("task.dispatch_agent", nil, tk, true)
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
 	if a.ui.page != pageAgents {
 		t.Fatalf("expected task.dispatch_agent to jump to Agents when ui.tasks_stay_on_spawn=false, got %q", a.ui.page)
 	}
@@ -207,6 +209,7 @@ func TestFeedInteractiveShellProfileSubmitsPromptCommand(t *testing.T) {
 
 	a.composer.Set("echo FEED_SHELL_SUBMITTED_77")
 	a.submitFeedPrompt()
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
 
 	panes := m.List()
 	if len(panes) != 1 {

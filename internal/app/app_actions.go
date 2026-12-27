@@ -496,6 +496,26 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 	case "pane.spawn":
 		a.openSpawnDialog()
 		return
+	case "task.dispatch_agent":
+		if ok && rec.Kind == "task" && a.promptLaunchPickerEnabled() && strings.TrimSpace(domain.FormatValue(args["profileId"])) == "" {
+			a.launchDialogForTaskDispatch(rec, args)
+			return
+		}
+	case "task.send_prompt":
+		if a.promptLaunchPickerEnabled() && strings.TrimSpace(domain.FormatValue(args["text"])) != "" && a.taskSendPromptWillSpawn(args) {
+			a.launchDialogForTaskSendPrompt(args, nil)
+			return
+		}
+	case "pr.review":
+		if ok && rec.Kind == "pr" && a.promptLaunchPickerEnabled() && strings.TrimSpace(domain.FormatValue(args["profileId"])) == "" {
+			a.launchDialogForPRReview(rec, args)
+			return
+		}
+	case "link.summarize":
+		if ok && rec.Kind == "link" && a.promptLaunchPickerEnabled() && strings.TrimSpace(domain.FormatValue(args["profileId"])) == "" {
+			a.launchDialogForLinkSummarize(rec, args)
+			return
+		}
 
 	case "pane.run_shell":
 		if strings.TrimSpace(domain.FormatValue(args["command"])) == "" {

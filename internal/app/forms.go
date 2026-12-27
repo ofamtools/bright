@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"sort"
 	"strconv"
@@ -449,19 +450,30 @@ func (a *App) beginDraftOn(rec domain.Record, startIdx int, fields []form.Field,
 }
 
 func (a *App) createForm(kind string) {
+	a.createFormWith(kind, "", nil, nil)
+}
+
+// createFormWith asks for every property of a noun. The property lead comes first and has to be
+// filled in: without one, that is the label.
+func (a *App) createFormWith(kind, lead string, preset map[string]any, onCreated func(domain.Record)) {
 	sc := a.schemaFor(kind)
-	label := sc.EffectiveLabelProp()
+	label := cmp.Or(lead, sc.EffectiveLabelProp())
 	fields := []form.Field{{Name: label, Label: label, Type: domain.PropString}}
 	todayAuto := ""
 	if kind == "task" {
 		todayAuto = a.activeTodayFilterDate()
 	}
 	projAuto := ""
-	if kind != "project" {
+	if _, given := preset["projectId"]; kind != "project" && !given {
 		projAuto = a.activeProjectID()
 	}
 	for _, p := range sc.Properties {
 		defVal := p.Default
+		if preset != nil {
+			if pv, has := preset[p.Name]; has {
+				defVal = pv
+			}
+		}
 		if p.Name == "harness" && p.TargetKind == "harness" && domain.FormatValue(defVal) == "claude" {
 			defVal = nil
 		}
@@ -493,7 +505,19 @@ func (a *App) createForm(kind string) {
 		if projAuto != "" && strings.TrimSpace(domain.FormatValue(values["projectId"])) == "" {
 			callArgs["projectId"] = projAuto
 		}
-		a.runAction("record.create", callArgs)
+		if onCreated == nil {
+			a.runAction("record.create", callArgs)
+			return
+		}
+		res, err := a.dispatcher.Execute(context.Background(), "record.create", callArgs)
+		if err != nil {
+			a.setStatus(err.Error(), true)
+			return
+		}
+		a.setStatus(res.Message, false)
+		if rec, ok := res.Data.(domain.Record); ok && rec.ID != "" {
+			onCreated(rec)
+		}
 	})
 }
 

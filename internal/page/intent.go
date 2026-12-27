@@ -85,9 +85,11 @@ type Settle struct {
 	Scrolloff int
 }
 
-// Finished reports the result of a Run effect.
+// Finished reports the result of a Run effect. Text is the text that was sent, when the owner
+// could still change it after the page asked.
 type Finished struct {
 	Action string
+	Text   string
 	Err    error
 }
 
