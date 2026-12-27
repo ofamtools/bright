@@ -2,6 +2,7 @@ package feed
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -235,6 +236,15 @@ func TestFeedSideFocusAttachVsPrimaryExpandAndDrawFocusChrome(t *testing.T) {
 			t.Fatalf("%s: could not locate primary card box", label)
 		}
 		cols := ComputeRowCols(padX, rowY, contentW, 6)
+		slots := scr.RecordSlots()
+		if len(slots) < 2 {
+			t.Fatalf("%s: %d records are marked, want the card and its shell", label, len(slots))
+		}
+		for _, sl := range slots { // what is painted at its right edge leaves the frame whole
+			if r := scr.CellAt(sl.Rect.X+sl.Rect.W-1, sl.Rect.Y).Rune; strings.ContainsRune("╮│╯─", r) {
+				t.Errorf("%s: the mark of %s ends on the frame %q", label, sl.Record.ID, r)
+			}
+		}
 		gotCard := rectHasFocusColor(scr, cols.Card, pal.Focus)
 		gotShell := rectHasFocusColor(scr, cols.Shell, pal.Focus)
 		gotExtra := rectHasFocusColor(scr, cols.Extra, pal.Focus)

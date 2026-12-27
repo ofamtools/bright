@@ -22,6 +22,26 @@ func (s *Screen) MarkRecord(rec domain.Record, rect Rect) {
 	s.recordSlots = append(s.recordSlots, RecordSlot{Record: rec, Rect: rect})
 }
 
+// CoverRecords takes away what area hides of the containers marked so far. Call it before
+// drawing something over them, so that they end where it begins.
+func (s *Screen) CoverRecords(area Rect) {
+	if s == nil || s.recordingPaused || area.W <= 0 || area.H <= 0 {
+		return
+	}
+	kept := s.recordSlots[:0]
+	for _, sl := range s.recordSlots {
+		r := sl.Rect
+		sameLines := r.Y < area.Y+area.H && area.Y < r.Y+r.H
+		if right := r.X + r.W; sameLines && right > area.X && right <= area.X+area.W {
+			sl.Rect.W = area.X - r.X
+		}
+		if sl.Rect.W > 0 {
+			kept = append(kept, sl)
+		}
+	}
+	s.recordSlots = kept
+}
+
 // RecordSlots returns the record containers marked during the current frame.
 func (s *Screen) RecordSlots() []RecordSlot {
 	if s == nil {

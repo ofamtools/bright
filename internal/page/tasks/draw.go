@@ -170,6 +170,7 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 		}
 	}
 	if fr.hasHub && fr.overlay {
+		c.Screen.CoverRecords(fr.hub)
 		drawHub()
 	}
 	if fr.dock.H > 0 {

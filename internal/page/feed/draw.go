@@ -578,13 +578,13 @@ func (p *Page) drawColumnRow(c page.Canvas, rowIdx, x, y, totalW, cardH, dotRows
 
 	primaryFocused := selected && effCol == colPrimary
 	mainBox := p.drawPrimaryCard(c, cols.Card, tr, primaryFocused, viewMode, s)
-	c.Screen.MarkRecord(tr, render.Rect{X: mainBox.X, Y: mainBox.Y, W: mainBox.W, H: 1})
+	c.Screen.MarkRecord(tr, render.Rect{X: mainBox.X + 1, Y: mainBox.Y + 1, W: mainBox.W - 2, H: 1})
 
 	primaryShell, extraPanes := p.childPanes(tr.StringProp("paneId"), s)
 	if primaryShell != nil && cols.Shell.W >= 18 {
 		shellFocused := selected && effCol == colShell
 		drawSideShellCard(c, cols.Shell, *primaryShell, shellFocused, 1+len(extraPanes))
-		c.Screen.MarkRecord(*primaryShell, render.Rect{X: cols.Shell.X, Y: cols.Shell.Y, W: cols.Shell.W, H: 1})
+		c.Screen.MarkRecord(*primaryShell, render.Rect{X: cols.Shell.X + 1, Y: cols.Shell.Y + 1, W: cols.Shell.W - 2, H: 1})
 		c.Screen.AddHit(render.HitZone{
 			Rect:  cols.Shell,
 			Scope: "page",

@@ -128,17 +128,14 @@ func (b Bound) Empty() bool {
 }
 
 // DrawInline paints the first head row at (x, y) within w columns on bg, without a page
-// error banner. Use it for compact single-line views such as task row strips.
+// error banner. Use it for compact single-line views such as task row strips. It does not
+// mark the record on the screen: it is part of a row that its caller has marked.
 func (b Bound) DrawInline(scr *render.Screen, x, y, w int, pal render.Palette, bg vt.Color) int {
 	if w <= 0 || len(b.head) == 0 {
 		return 0
 	}
 	f := Frame{Screen: scr, Area: render.Rect{X: x, Y: y, W: w, H: 1}, Palette: pal}
-	n := b.head[0].draw(f, x, y, x+w, y+1, bg)
-	if n > 0 && b.head[0].kind != "dots" && b.head[0].kind != "rule" {
-		scr.MarkRecord(b.root, render.Rect{X: x, Y: y, W: w, H: n})
-	}
-	return n
+	return b.head[0].draw(f, x, y, x+w, y+1, bg)
 }
 
 // DotRows is the number of lines a dot strip takes: none, the strip, or the strip and the
@@ -199,7 +196,7 @@ func (b Bound) Draw(f Frame) int {
 		}
 		rowY := y
 		h := r.draw(f, a.X, y, right, bottom, pal.Bg)
-		if !headMarked && h > 0 && r.kind != "dots" && r.kind != "rule" {
+		if !headMarked && h > 0 && r.showsRecord() {
 			scr.MarkRecord(b.root, render.Rect{X: a.X, Y: rowY, W: a.W, H: h})
 			headMarked = true
 		}
@@ -235,8 +232,8 @@ func (b Bound) Draw(f Frame) int {
 		}
 		rowY := y
 		h := r.draw(f, a.X+1, y, right, bottom, bg)
-		if h > 0 && r.kind != "dots" && r.kind != "rule" && !r.rec.Ref().IsZero() && r.rec.Ref() != b.root.Ref() {
-			scr.MarkRecord(r.rec, render.Rect{X: a.X + 1, Y: rowY, W: right - (a.X + 1), H: h})
+		if h > 0 && r.showsRecord() && !r.below(b.root.Ref()).IsZero() {
+			scr.MarkRecord(r.record(), render.Rect{X: a.X + 1, Y: rowY, W: right - (a.X + 1), H: h})
 		}
 		y += h
 		if i == f.Cursor {
@@ -278,6 +275,11 @@ type row struct {
 
 func (r row) in() int     { return r.section }
 func (r row) empty() bool { return r.kind == "line" && len(r.cells) == 0 }
+
+func (r row) record() domain.Record { return r.rec }
+
+// showsRecord is false for a dot strip and a rule, which say nothing of the row's record.
+func (r row) showsRecord() bool { return r.kind != "dots" && r.kind != "rule" }
 
 func (r row) shows(match func(string) bool) bool {
 	return r.text != "" && match(r.text) || slices.ContainsFunc(r.cells, func(c cell) bool { return c.said() != "" && match(c.said()) })

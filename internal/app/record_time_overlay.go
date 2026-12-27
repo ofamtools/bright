@@ -155,11 +155,12 @@ func (a *App) openRecordTimeOverlayPicker(rec domain.Record, hasRec bool) {
 			nextFmt := strings.TrimPrefix(it.ID, "format:")
 			a.runAction("ui.time_overlay.pick", map[string]any{"format": nextFmt})
 			if curProp == "" {
+				a.refreshCacheIfNeeded() // the picker reads the new format from it
 				a.openRecordTimeOverlayPicker(rec, hasRec)
 			}
 		case strings.HasPrefix(it.ID, "prop:"):
 			nextProp := strings.TrimPrefix(it.ID, "prop:")
-			a.runAction("ui.time_overlay.pick", map[string]any{"prop": nextProp, "format": curFmt})
+			a.runAction("ui.time_overlay.pick", map[string]any{"prop": nextProp})
 		}
 	})
 }
