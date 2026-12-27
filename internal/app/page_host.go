@@ -460,6 +460,10 @@ func (a *App) do(p page.Page, in page.Intent) {
 			if e.Action != "" {
 				a.do(p, page.Finished{Action: e.Action, Err: err})
 			}
+		case page.Change:
+			a.changeForPage(e)
+		case page.AskFirst:
+			a.askFirst(e)
 		case page.Delete:
 			_ = a.store.Delete(context.Background(), e.Ref)
 			a.refreshCacheIfNeeded()

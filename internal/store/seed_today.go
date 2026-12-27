@@ -60,6 +60,7 @@ func allSettings() map[string]map[string]any {
 	maps.Copy(all, checklistSettings())
 	maps.Copy(all, coordinationSettings())
 	maps.Copy(all, queuesPageSettings())
+	maps.Copy(all, customPageSettings())
 	maps.Copy(all, changeSettings())
 	maps.Copy(all, decisionSettings())
 	maps.Copy(all, byPaneSettings())

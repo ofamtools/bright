@@ -942,6 +942,9 @@ async function renderBlocksHTML(blocks) {
     else if (type === 'checklist') parts.push(`${b.title?`<h4>${esc(b.title)}</h4>`:''}${(b.items||[]).map(i=>`<div style="color:${i.done?'var(--emerald)':'var(--text)'}">${i.done?'✓':'○'} ${esc(i.label||i.text)}</div>`).join('')}`);
     else if (type === 'table') parts.push(`${b.title?`<h4>${esc(b.title)}</h4>`:''}<table class="data"><thead><tr>${(b.columns||[]).map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${(b.rows||[]).map(r=>`<tr>${(r||[]).map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
     else if (type === 'code') parts.push(`${b.title?`<div class="muted mono" style="font-size:12px">${esc(b.title)}</div>`:''}<pre class="code">${esc(b.code||'')}</pre>`);
+    else if (type === 'section') parts.push(`<details ${b.collapsed?'':'open'} style="margin:10px 0"><summary style="color:var(--accent);font-weight:600;cursor:pointer">${esc(b.title||'Section')} <span class="muted">${esc(b.summary||'')}</span></summary>${await renderBlocksHTML(b.blocks||[])}</details>`);
+    else if (type === 'tabs') for (const t of (b.tabs||[])) parts.push(`<h4 style="color:var(--accent)">${esc(t.label||t.title||'Tab')}</h4>${await renderBlocksHTML(t.blocks||[])}`);
+    else if (type === 'actions') parts.push(`${b.title?`<h4>${esc(b.title)}</h4>`:''}${(b.items||[]).map(i=>`<div>▶ ${esc(i.label||i.action)} <span class="muted">${esc(i.desc||'')} · run it in the terminal window</span></div>`).join('')}`);
     else if (type === 'divider') parts.push('<hr style="border:0;border-top:1px solid var(--border);margin:12px 0">');
     else if (type === 'records' && b.kind) {
       const res = await api(`/api/records?kind=${encodeURIComponent(b.kind)}&limit=${b.limit||15}`);

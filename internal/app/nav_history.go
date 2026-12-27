@@ -65,6 +65,7 @@ func (a *App) applyNavEntry(e navEntry) {
 		if e.customPageID != "" {
 			if rec, ok := a.storedRecord(domain.Ref{Kind: "page", ID: e.customPageID}); ok {
 				a.tell(pageCustom, page.Show{Record: rec})
+				a.tell(pageCustom, page.Select{Index: e.idx})
 			}
 		}
 	default:
