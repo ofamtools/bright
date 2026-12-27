@@ -46,9 +46,13 @@ func (t *tagUses) get(now time.Time, count func() map[string]int) map[string]int
 	return t.counts
 }
 
+func (a *App) tagsInUse(now time.Time) map[string]int {
+	return a.tagUses.get(now, a.activeTagCounts)
+}
+
 // TagsInUse is how many records have each tag, by its name in lower case.
 func (d pageSnapshot) TagsInUse() map[string]int {
-	return d.app.tagUses.get(d.Now(), d.app.activeTagCounts)
+	return d.app.tagsInUse(d.Now())
 }
 
 // tagForm asks for the values of one part of a tag, with the fields of the noun that the part is
@@ -66,7 +70,7 @@ func (a *App) tagForm(args map[string]any) bool {
 		noun = domain.TagEveryNoun
 	}
 	var tag domain.Record
-	for _, rec := range a.ui.cache.tags {
+	for _, rec := range a.ui.cachedTags() {
 		if strings.EqualFold(domain.NormalizeTagName(rec.StringProp("name")), name) {
 			tag = rec
 		}
@@ -74,7 +78,7 @@ func (a *App) tagForm(args map[string]any) bool {
 	if part == domain.TagMade {
 		noun = tag.StringProp(domain.TagMakes)
 	}
-	schema, ok := domain.TagPartSchema(a.ui.cache.schemas, part, noun)
+	schema, ok := domain.TagPartSchema(a.ui.cachedSchemas(), part, noun)
 	if !ok {
 		return false
 	}

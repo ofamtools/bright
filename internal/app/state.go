@@ -354,11 +354,20 @@ func (u *uiState) isSearchEditing() bool             { return u.searchEditing }
 func (c *dataCache) laneRecords() []domain.Record    { return c.lanes }
 func (c *dataCache) pullRecords() []domain.Record    { return c.prs }
 func (c *dataCache) profileRecords() []domain.Record { return c.profiles }
+func (c *dataCache) tagRecords() []domain.Record     { return c.tags }
+func (c *dataCache) invalidateEpoch()                { c.epoch = -1 }
 func (u *uiState) isWinPrefixPending() bool          { return u.winPrefixPending }
 func (u *uiState) cachedLanes() []domain.Record      { return u.cache.laneRecords() }
 func (u *uiState) cachedPulls() []domain.Record      { return u.cache.pullRecords() }
 func (u *uiState) cachedProfiles() []domain.Record   { return u.cache.profileRecords() }
-func (u *uiState) resetOverlayScroll()               { u.overlayScroll = 0 }
+func (u *uiState) cachedTags() []domain.Record       { return u.cache.tagRecords() }
+func (u *uiState) setActiveTagFilter(tag string, invalidate bool) {
+	u.activeTagFilter = tag
+	if invalidate {
+		u.cache.invalidateEpoch()
+	}
+}
+func (u *uiState) resetOverlayScroll() { u.overlayScroll = 0 }
 
 func (u *uiState) settleOverlayScroll(cur, n, visible, scrolloff int) (top, bottom int) {
 	if u.overlay != u.overlayScrollKind {

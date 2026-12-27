@@ -537,7 +537,7 @@ func (a *App) commandPrefixCandidates(query string) []prefixItem {
 	builtins := []struct{ name, desc string }{
 		{"plan", "Create a step-by-step plan before making changes"},
 		{"review", "Review current changes for bugs, risks, and style"},
-		{"test", "Run targeted tests and verify passing"},
+		{"test", "Execute verification checks for current changes"},
 		{"diff", "Inspect git diff and summarize changes"},
 		{"fix", "Diagnose and fix the reported issue"},
 		{"explain", "Explain how this code or subsystem works"},

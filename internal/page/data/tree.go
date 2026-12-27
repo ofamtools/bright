@@ -20,6 +20,11 @@ type treeRow struct {
 	collapsed   bool
 }
 
+func (r treeRow) record() domain.Record { return r.rec }
+func (r treeRow) level() int            { return r.depth }
+func (r treeRow) branch() string        { return r.prefix }
+func (r treeRow) foldable() bool        { return r.hasChildren }
+
 // mark puts the lines and the fold sign of the tree before the first cell.
 func (r treeRow) mark(v *grid.Value, pal render.Palette) {
 	v.Before, v.Mark, v.MarkFG = r.prefix, "· ", pal.Muted

@@ -35,7 +35,28 @@ func (w *taggedWrite) makers() []domain.TagProgram {
 	return out
 }
 
-func (w *taggedWrite) noun() domain.NounSchema { return w.schema }
+func (w *taggedWrite) noun() domain.NounSchema       { return w.schema }
+func (w *taggedWrite) setSchema(s domain.NounSchema) { w.schema = s }
+func (w *taggedWrite) hasFresh() bool                { return len(w.fresh) > 0 }
+func (w *taggedWrite) clearFresh()                   { w.fresh = nil }
+
+func (w *taggedWrite) applyBook(book domain.TagBook, props map[string]any, inlineAuto, programs bool, picked []string) {
+	w.book = book
+	if inlineAuto {
+		read := w.book.ReadTags(w.schema, props, programs)
+		w.props, w.inline, w.fresh = read.Props(), read.Names(), read.Acting()
+	}
+	for _, tag := range picked {
+		if !slices.ContainsFunc(w.fresh, func(have string) bool { return strings.EqualFold(have, tag) }) {
+			w.fresh = append(w.fresh, tag)
+		}
+	}
+}
+
+func (w *taggedWrite) cloneAndFillPatch(before domain.Record) {
+	w.props = maps.Clone(w.props)
+	w.fillPatch(before)
+}
 
 // fillNew puts the tags of the texts and the values of all tags on a new record.
 func (w *taggedWrite) fillNew(props map[string]any) {
@@ -76,24 +97,15 @@ func (s *Store) readTags(ctx context.Context, kind string, props map[string]any)
 	if !domain.SupportsInlineAutoTags(kind) || len(picked) == 0 && !mentionsTag(props, slices.Sorted(maps.Keys(props))) {
 		return w
 	}
-	w.schema.Kind = kind
+	schema := domain.NounSchema{Kind: kind}
 	if noun, err := s.Get(ctx, domain.Ref{Kind: "noun", ID: kind}); err == nil {
-		w.schema = noun.NounSchema()
+		schema = noun.NounSchema()
 	}
-	if len(picked) == 0 && !mentionsTag(props, domain.InlineTagFields(w.schema, props)) {
+	w.setSchema(schema)
+	if len(picked) == 0 && !mentionsTag(props, domain.InlineTagFields(schema, props)) {
 		return w // only in what a program wrote, which is saved again and again
 	}
-	w.book = s.TagBook(ctx)
-	programs := s.settingOn(ctx, domain.TagProgramsSetting)
-	if s.settingOn(ctx, "ui.inline_autotag") {
-		read := w.book.ReadTags(w.schema, props, programs)
-		w.props, w.inline, w.fresh = read.Props(), read.Names(), read.Acting()
-	}
-	for _, tag := range picked {
-		if !slices.ContainsFunc(w.fresh, func(have string) bool { return strings.EqualFold(have, tag) }) {
-			w.fresh = append(w.fresh, tag)
-		}
-	}
+	w.applyBook(s.TagBook(ctx), props, s.settingOn(ctx, "ui.inline_autotag"), s.settingOn(ctx, domain.TagProgramsSetting), picked)
 	return w
 }
 
@@ -103,16 +115,15 @@ func (s *Store) readTagsOfPatch(ctx context.Context, ref domain.Ref, patch map[s
 		kind = strings.TrimSpace(to)
 	}
 	w := s.readTags(ctx, kind, patch)
-	if len(w.fresh) == 0 {
+	if !w.hasFresh() {
 		return w
 	}
 	before, err := s.Get(ctx, ref)
 	if err != nil {
-		w.fresh = nil // the write itself says what is wrong
+		w.clearFresh() // the write itself says what is wrong
 		return w
 	}
-	w.props = maps.Clone(w.props)
-	w.fillPatch(before)
+	w.cloneAndFillPatch(before)
 	return w
 }
 

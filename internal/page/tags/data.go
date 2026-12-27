@@ -28,6 +28,11 @@ func (r tagRow) count() int            { return r.uses }
 // color is the name of the tag's colour.
 func (r tagRow) color() string { return cmp.Or(r.rec.StringProp("color"), "pink") }
 
+func (r tagRow) withMeta(uses int, what string) tagRow {
+	r.uses, r.what = uses, what
+	return r
+}
+
 func (r tagRow) does() string { return r.what }
 
 // describe says in a few words what the tag does beyond being one.
@@ -77,12 +82,13 @@ func loadTags(s page.Snapshot, match domain.FilterMatcher, searching bool) []tag
 	var out []tagRow
 	seen := map[string]bool{}
 	add := func(r tagRow) {
-		key := strings.ToLower(r.name)
+		key := strings.ToLower(r.title())
 		if seen[key] {
 			return
 		}
-		seen[key], r.uses, r.what = true, uses[key], r.describe(s)
-		if !searching || matches(match, r.name+" "+r.rec.StringProp("description")) {
+		seen[key] = true
+		r = r.withMeta(uses[key], r.describe(s))
+		if !searching || matches(match, r.title()+" "+r.record().StringProp("description")) {
 			out = append(out, r)
 		}
 	}
@@ -99,7 +105,7 @@ func loadTags(s page.Snapshot, match domain.FilterMatcher, searching bool) []tag
 		return 0
 	}
 	slices.SortStableFunc(out, func(a, b tagRow) int {
-		return cmp.Or(cmp.Compare(idle(a), idle(b)), strings.Compare(strings.ToLower(a.name), strings.ToLower(b.name)))
+		return cmp.Or(cmp.Compare(idle(a), idle(b)), strings.Compare(strings.ToLower(a.title()), strings.ToLower(b.title())))
 	})
 	return out
 }
@@ -117,6 +123,8 @@ func itself() part                    { return part{kind: domain.TagItself, labe
 func fillsIn(noun, label string) part { return part{kind: domain.TagFills, noun: noun, label: label} }
 
 func (p part) key() string         { return strings.TrimSuffix(p.kind+":"+p.noun, ":") }
+func (p part) kindName() string    { return p.kind }
+func (p part) nounName() string    { return p.noun }
 func (p part) of(kind string) bool { return p.kind == kind }
 func (p part) title() string       { return p.label }
 
@@ -151,11 +159,11 @@ func partsOf(s page.Snapshot, row tagRow, more string) []part {
 			}
 		}
 	}
-	add(strings.Split(row.rec.StringProp(domain.TagWorksOn), ",")...)
-	add(slices.Sorted(maps.Keys(fillsInObject(row.rec)))...)
+	add(strings.Split(row.record().StringProp(domain.TagWorksOn), ",")...)
+	add(slices.Sorted(maps.Keys(fillsInObject(row.record())))...)
 	add("task", more)
 	out := []part{itself()}
-	if kind := row.rec.StringProp(domain.TagMakes); kind != "" {
+	if kind := row.record().StringProp(domain.TagMakes); kind != "" {
 		out = append(out, part{kind: domain.TagMade, noun: kind, label: "Makes " + nounTitle(s, kind)})
 	}
 	for _, noun := range nouns {
@@ -205,8 +213,8 @@ func countOf(n int, one, many string) string {
 
 // fieldsOf are the properties of a part, those with a value first unless it is the tag itself.
 func fieldsOf(s page.Snapshot, row tagRow, at part) []field {
-	schema, _ := domain.TagPartSchema(s.Schemas(), at.kind, at.noun)
-	values := row.rec.TagPart(at.kind, at.noun)
+	schema, _ := domain.TagPartSchema(s.Schemas(), at.kindName(), at.nounName())
+	values := row.record().TagPart(at.kindName(), at.nounName())
 	var out []field
 	add := func(spec domain.PropertySpec) {
 		now, has := values[spec.Name]
@@ -215,7 +223,7 @@ func fieldsOf(s page.Snapshot, row tagRow, at part) []field {
 	}
 	for _, spec := range schema.Properties {
 		if spec.Name == "name" && at == itself() && !row.saved() {
-			values = map[string]any{"name": row.name}
+			values = map[string]any{"name": row.title()}
 		}
 		add(spec)
 	}
@@ -226,9 +234,9 @@ func fieldsOf(s page.Snapshot, row tagRow, at part) []field {
 	}
 	if at != itself() {
 		slices.SortStableFunc(out, func(a, b field) int {
-			if a.has == b.has {
+			if a.filled() == b.filled() {
 				return 0
-			} else if a.has {
+			} else if a.filled() {
 				return -1
 			}
 			return 1

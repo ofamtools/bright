@@ -34,6 +34,8 @@ func (b *board) show(date string) {
 	b.modal.Reset()
 }
 
+func (b *board) currentView() string { return b.view }
+
 // setView switches both the full page and modal between Assigned and Created & Modified.
 func (b *board) setView(view string) {
 	b.view = domain.NormalizeTodayView(view)
@@ -98,7 +100,7 @@ func (p *Page) activeView(s page.Snapshot) string {
 	if !todayViewsEnabled(s) {
 		return domain.TodayViewAssigned
 	}
-	return domain.NormalizeTodayView(p.board.view)
+	return domain.NormalizeTodayView(p.board.currentView())
 }
 
 func readlineWrap(s page.Snapshot) bool {

@@ -74,16 +74,13 @@ type TagProgram struct {
 	makesWith            map[string]any
 }
 
-// TagProgram reads what a tag record does.
-func (r Record) TagProgram() TagProgram {
-	p := TagProgram{
-		name:      strings.ToLower(NormalizeTagName(r.StringProp("name"))),
-		profile:   strings.TrimSpace(r.StringProp(TagProfile)),
-		makes:     strings.TrimSpace(r.StringProp(TagMakes)),
-		strip:     r.BoolProp(TagStrip),
-		fillsIn:   map[string]map[string]any{},
-		makesWith: maps.Clone(asObject(r.Props[TagMakesWith])),
-	}
+func (p *TagProgram) loadRecord(r Record) {
+	p.name = strings.ToLower(NormalizeTagName(r.StringProp("name")))
+	p.profile = strings.TrimSpace(r.StringProp(TagProfile))
+	p.makes = strings.TrimSpace(r.StringProp(TagMakes))
+	p.strip = r.BoolProp(TagStrip)
+	p.fillsIn = map[string]map[string]any{}
+	p.makesWith = maps.Clone(asObject(r.Props[TagMakesWith]))
 	for _, kind := range strings.Split(r.StringProp(TagWorksOn), ",") {
 		if kind = strings.TrimSpace(kind); kind != "" {
 			p.worksOn = append(p.worksOn, kind)
@@ -92,6 +89,12 @@ func (r Record) TagProgram() TagProgram {
 	for kind, values := range asObject(r.Props[TagFillsIn]) {
 		p.fillsIn[kind] = maps.Clone(asObject(values))
 	}
+}
+
+// TagProgram reads what a tag record does.
+func (r Record) TagProgram() TagProgram {
+	var p TagProgram
+	p.loadRecord(r)
 	return p
 }
 
@@ -135,8 +138,8 @@ type TagBook struct{ byName map[string]TagProgram }
 func NewTagBook(tags []Record) TagBook {
 	b := TagBook{byName: map[string]TagProgram{}}
 	for _, rec := range tags {
-		if p := rec.TagProgram(); p.name != "" && !rec.BoolProp("archived") {
-			b.byName[p.name] = p
+		if p := rec.TagProgram(); p.Name() != "" && !rec.BoolProp("archived") {
+			b.byName[p.Name()] = p
 		}
 	}
 	return b
@@ -151,8 +154,8 @@ func (b TagBook) For(tag, kind string) (TagProgram, bool) {
 // Profile is the model profile that the first of these tags brings along.
 func (b TagBook) Profile(kind string, tags []string) string {
 	for _, tag := range tags {
-		if p, ok := b.For(tag, kind); ok && p.profile != "" {
-			return p.profile
+		if p, ok := b.For(tag, kind); ok && p.Profile() != "" {
+			return p.Profile()
 		}
 	}
 	return ""
@@ -208,24 +211,30 @@ func (r TagReading) Props() map[string]any { return r.props }
 func (r TagReading) Names() []string  { return r.names }
 func (r TagReading) Acting() []string { return r.acting }
 
+func (r *TagReading) recordTag(tag InlineTag) {
+	if !slices.Contains(r.names, tag.Name) {
+		r.names = append(r.names, tag.Name)
+	}
+	if !tag.Quoted && !slices.Contains(r.acting, tag.Name) {
+		r.acting = append(r.acting, tag.Name)
+	}
+}
+
+func (r *TagReading) setProp(key string, val any) { r.props[key] = val }
+
 // ReadTags finds the tags in the texts of a write, and takes out those that are not to stay.
 func (b TagBook) ReadTags(schema NounSchema, props map[string]any, strips bool) TagReading {
 	r := TagReading{props: maps.Clone(props)}
 	for _, key := range InlineTagFields(schema, props) {
 		text := props[key].(string)
 		for _, tag := range InlineTags(text) {
-			if !slices.Contains(r.names, tag.Name) {
-				r.names = append(r.names, tag.Name)
-			}
-			if !tag.Quoted && !slices.Contains(r.acting, tag.Name) {
-				r.acting = append(r.acting, tag.Name)
-			}
+			r.recordTag(tag)
 		}
 		if strips && !keepsWords(schema.Kind) {
-			r.props[key] = StripInlineTags(text, func(tag InlineTag) bool {
+			r.setProp(key, StripInlineTags(text, func(tag InlineTag) bool {
 				p, ok := b.For(tag.Name, schema.Kind)
-				return !tag.Quoted && (tag.Drop || ok && p.strip)
-			})
+				return !tag.Quoted && (tag.Drop || ok && p.Strips())
+			}))
 		}
 	}
 	r.keepTaskTitle(schema.Kind, props)

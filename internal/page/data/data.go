@@ -134,7 +134,7 @@ func (p *Page) displayRows(s page.Snapshot) ([]domain.Record, []treeRow, string,
 		tr := buildTreeRows(raw, pp, p.collapsed)
 		recs := make([]domain.Record, len(tr))
 		for i, r := range tr {
-			recs[i] = r.rec
+			recs[i] = r.record()
 		}
 		return recs, tr, mode, hasTree
 	}
@@ -279,7 +279,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			if mode == "tree" && len(tr) > 0 {
 				cur := p.rows.At(len(tr))
 				next := list.JumpRootIndex(cur, len(tr), in.Delta, func(i int) bool {
-					return tr[i].depth == 0
+					return tr[i].level() == 0
 				})
 				p.rows.Select(next, len(tr))
 			}
@@ -538,13 +538,13 @@ func (p *Page) toggleFold(s page.Snapshot) []page.Effect {
 		return nil
 	}
 	cur := tr[p.rows.At(len(tr))]
-	if !cur.hasChildren {
+	if !cur.foldable() {
 		return nil
 	}
 	if p.collapsed == nil {
 		p.collapsed = map[string]bool{}
 	}
-	key := cur.rec.Ref().String()
+	key := cur.record().Ref().String()
 	p.collapsed[key] = !p.collapsed[key]
 	return nil
 }
