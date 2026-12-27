@@ -169,43 +169,67 @@ type Tracker interface {
 type links struct {
 	src   Source
 	lanes map[string]domain.Record
-	trees map[string]string // by folder and branch
+	trees map[string]string   // by folder and branch
+	has   map[string]string   // the branch of a worktree
+	in    map[string][]string // the lanes that work in a worktree
 }
 
 func readLinks(s Source) links {
-	l := links{src: s, lanes: map[string]domain.Record{}, trees: map[string]string{}}
+	l := links{src: s, lanes: map[string]domain.Record{}, trees: map[string]string{}, has: map[string]string{}, in: map[string][]string{}}
 	for lane := range s.Records("lane") {
 		l.lanes[lane.ID] = lane
+		if wt := lane.StringProp("worktreeId"); wt != "" {
+			l.in[wt] = append(l.in[wt], lane.ID)
+		}
 	}
 	for wt := range s.Records("worktree") {
 		l.trees[wt.StringProp("path")+"\x00"+wt.StringProp("branch")] = wt.ID
+		l.has[wt.ID] = wt.StringProp("branch")
 	}
 	return l
 }
 
-// from are the records that an entry or a part is for: itself, what it names, the lanes above its lane,
-// and the tasks of that lane.
+// from are the records that an entry or a part is for: itself, what it names, its lanes with those above
+// them, and the tasks of these. Its lanes are the one it names, which can be that of the agent who handed
+// it in for another, and those that work in its worktree.
 func (l links) from(rec domain.Record) []domain.Ref {
 	refs := []domain.Ref{rec.Ref()}
-	add := func(kind, id string) {
-		if id != "" {
-			refs = append(refs, domain.Ref{Kind: kind, ID: id})
+	add := func(kind string, ids ...string) {
+		for _, id := range ids {
+			if id != "" {
+				refs = append(refs, domain.Ref{Kind: kind, ID: id})
+			}
 		}
 	}
+	trees := l.treesOf(rec)
 	add("task", rec.StringProp("taskId"))
 	add("pane", rec.StringProp("paneId"))
-	add("worktree", rec.StringProp("worktreeId"))
-	if path := rec.StringProp("path"); path != "" {
-		add("worktree", l.trees[path+"\x00"+rec.StringProp("branch")])
-	}
-	lanes, tasks := l.above(rec.StringProp("laneId"))
-	for _, id := range lanes {
-		add("lane", id)
-	}
-	for _, id := range tasks {
-		add("task", id)
+	add("worktree", trees...)
+	for _, lane := range l.lanesOf(rec, trees) {
+		lanes, tasks := l.above(lane)
+		add("lane", lanes...)
+		add("task", tasks...)
 	}
 	return refs
+}
+
+func (l links) treesOf(rec domain.Record) []string {
+	trees := []string{rec.StringProp("worktreeId")}
+	if path := rec.StringProp("path"); path != "" {
+		trees = append(trees, l.trees[path+"\x00"+rec.StringProp("branch")])
+	}
+	return trees
+}
+
+// lanesOf leaves out the lanes of a worktree that has another branch now.
+func (l links) lanesOf(rec domain.Record, trees []string) []string {
+	lanes := []string{rec.StringProp("laneId")}
+	for _, wt := range trees {
+		if branch := rec.StringProp("branch"); branch != "" && l.has[wt] == branch {
+			lanes = append(lanes, l.in[wt]...)
+		}
+	}
+	return lanes
 }
 
 // above are a lane and those that it is under, and the tasks that the nearest of them is for.

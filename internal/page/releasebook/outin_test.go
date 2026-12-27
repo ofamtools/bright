@@ -160,6 +160,29 @@ func TestLanesCountForTheirTask(t *testing.T) {
 	}
 }
 
+// An agent hands in for another: the entry has its own lane, and the lane of the work has the worktree.
+func TestTheLaneOfTheWorktreeCounts(t *testing.T) {
+	s := newShelf()
+	s.add("worktree", "tree", 0, map[string]any{"path": "/tree", "branch": "work"})
+	s.add("worktree", "reused", 0, map[string]any{"path": "/reused", "branch": "newer"})
+	s.add("lane", "hands-in", 0, nil)
+	s.add("lane", "above", 0, map[string]any{"taskId": "wish"})
+	s.add("lane", "works", 0, map[string]any{"parentId": "above", "worktreeId": "tree"})
+	s.add("lane", "helps", 0, map[string]any{"worktreeId": "tree"})
+	s.add("lane", "later", 0, map[string]any{"worktreeId": "reused"})
+	s.entry("work", domain.EntryDone, "laneId", "hands-in", map[string]any{"path": "/tree"})
+	s.part("work", "v2", domain.PartWentOut, 1, nil)
+	s.entry("old", domain.EntryDone, "laneId", "hands-in", map[string]any{"path": "/reused"})
+	s.part("old", "v1", domain.PartWentOut, 1, map[string]any{"worktreeId": "reused"})
+	for _, lane := range []string{"hands-in", "works", "helps", "above"} {
+		s.wants(t, "lane", lane, "✓ Out in v2")
+	}
+	s.wants(t, "task", "wish", "✓ Out in v2")
+	if got := s.said("lane", "later"); got != "" {
+		t.Errorf("the folder has another branch now, and its lane says\n%s", got)
+	}
+}
+
 // A branch that was handed in again speaks through its last entry, and keeps the tries of the one before.
 // After it went out, more work on it is another one.
 func TestWorkHandedInAgain(t *testing.T) {
