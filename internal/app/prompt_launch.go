@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"errors"
 	"maps"
 	"strings"
 
@@ -328,15 +329,20 @@ func (a *App) launchTaskPrompt(task domain.Record, chosen form.LaunchConfirmed) 
 	if err := a.runAction("pane.spawn", args); err != nil {
 		return err
 	}
-	if task.StringProp("status") != "todo" {
+	_, err := a.store.PatchIf(context.Background(), task.Ref(), map[string]any{"status": "in_progress"}, func(now domain.Record) error {
+		if now.StringProp("status") != "todo" {
+			return errNotTodo
+		}
 		return nil
-	}
-	_, err := a.dispatcher.Execute(context.Background(), "record.set", map[string]any{"kind": "task", "id": task.ID, "key": "status", "value": "in_progress"})
-	if err != nil {
-		a.setStatus("Prompt sent, but the task stays in todo: "+err.Error(), true)
+	})
+	if err != nil && !errors.Is(err, errNotTodo) {
+		a.setStatus("Prompt sent, but the status of the task did not change: "+err.Error(), true)
 	}
 	return nil
 }
+
+// errNotTodo means that the task got another status while the picker was open. It keeps that one.
+var errNotTodo = errors.New("the task is not in todo any more")
 
 func (a *App) launchDialogForPRReview(rec domain.Record, args map[string]any) {
 	base := maps.Clone(args)

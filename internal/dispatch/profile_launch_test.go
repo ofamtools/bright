@@ -2,6 +2,8 @@ package dispatch
 
 import (
 	"context"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -161,7 +163,7 @@ func TestReplyInNewPaneTakesTheChosenProfile(t *testing.T) {
 	}
 }
 
-// A folder that is known already is not filed twice, and keeps what the form left empty.
+// Creating a folder that is known already gives that folder back and changes nothing on it.
 func TestCreatingAKnownFolderKeepsItsUse(t *testing.T) {
 	ctx := context.Background()
 	st, err := store.Open(":memory:")
@@ -172,21 +174,60 @@ func TestCreatingAKnownFolderKeepsItsUse(t *testing.T) {
 	if err := store.SeedDefaults(ctx, st); err != nil {
 		t.Fatal(err)
 	}
+	for _, id := range []string{"proj-a", "proj-b"} {
+		if _, err := st.Create(ctx, "project", id, map[string]any{"title": id}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	disp := New(st, catalog.NewDefault(), &profileSpyMux{}, nil)
+	create := func(props map[string]any) domain.Record {
+		t.Helper()
+		res, err := disp.Execute(ctx, "record.create", map[string]any{"kind": "dir", "props": props})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.Data.(domain.Record)
+	}
+
+	made := create(map[string]any{"path": "/tmp/known", "title": "Mine", "description": "First", "owner": "me", "projectId": "proj-a"})
+	if made.ID != domain.DirRecordID("/tmp/known") || made.Title() != "Mine" || made.StringProp("description") != "First" ||
+		made.StringProp("owner") != "me" || made.StringProp("projectId") != "proj-a" {
+		t.Fatalf("new folder = %s %v", made.ID, made.Props)
+	}
 	if _, err := disp.Execute(ctx, "pane.spawn", map[string]any{"harness": "claude", "cwd": "/tmp/known"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := disp.Execute(ctx, "record.create", map[string]any{"kind": "dir", "props": map[string]any{
-		"path": "/tmp/known/", "title": "", "description": "Mine", "useCount": 0, "lastUsedAt": "",
-	}}); err != nil {
+	// One that was filed under another ID, and is in no project.
+	if _, err := st.Create(ctx, "dir", "dir-older", map[string]any{"path": "/tmp/older", "title": "Older"}); err != nil {
 		t.Fatal(err)
 	}
-	dirs, err := st.List(ctx, domain.Query{Kind: "dir"})
-	if err != nil || len(dirs) != 1 {
-		t.Fatalf("%d folders, want 1 (%v)", len(dirs), err)
+
+	for _, id := range []string{made.ID, "dir-older"} {
+		ref := domain.Ref{Kind: "dir", ID: id}
+		before, err := st.Get(ctx, ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := before.StringProp("path")
+		got := create(map[string]any{
+			"path": path + "/", "title": "Other", "description": "Second", "owner": "you",
+			"projectId": "proj-b", "useCount": 0, "lastUsedAt": "",
+		})
+		after, err := st.Get(ctx, ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.ID != id || !reflect.DeepEqual(after.Props, before.Props) {
+			t.Errorf("%s: got %s, before %v, after %v", id, got.ID, before.Props, after.Props)
+		}
+		if proj, _ := st.Get(ctx, domain.Ref{Kind: "project", ID: "proj-b"}); !slices.Contains(domain.Strings(proj.Props["dirs"]), path) {
+			t.Errorf("the project that was named does not list %s: %v", path, proj.Props["dirs"])
+		}
 	}
-	d := dirs[0]
-	if d.IntProp("useCount") != 1 || d.StringProp("lastUsedAt") == "" || d.Title() != "known" || d.StringProp("description") != "Mine" {
-		t.Errorf("folder = %v", d.Props)
+	if known, _ := st.Get(ctx, made.Ref()); known.IntProp("useCount") != 1 || known.StringProp("lastUsedAt") == "" {
+		t.Errorf("use = %v", known.Props)
+	}
+	if dirs, err := st.List(ctx, domain.Query{Kind: "dir"}); err != nil || len(dirs) != 2 {
+		t.Errorf("%d folders, want 2 (%v)", len(dirs), err)
 	}
 }

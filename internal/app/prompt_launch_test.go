@@ -297,6 +297,33 @@ func TestPromptLaunchEditsReachTheTaskDraft(t *testing.T) {
 	}
 }
 
+// A task that was finished while the picker was open stays finished, and the prompt is sent once.
+func TestPromptLaunchKeepsANewerTaskStatus(t *testing.T) {
+	u := newHub(t, 140, 42)
+	u.set("setting", store.SettingPromptLaunchPicker, "value", true)
+	u.task("solo", "Solo task", "todo")
+	u.compose("last words")
+	u.press("enter")
+	if _, ok := u.a.activeLaunchPage(); !ok {
+		t.Fatal("the picker is not open")
+	}
+	u.set("task", "solo", "status", "done")
+	u.press("ctrl+s")
+	if len(u.mux.spawned) != 1 || u.mux.spawned[0].InitialPrompt != "last words" {
+		t.Fatalf("spawned %+v", u.mux.spawned)
+	}
+	if got := u.get("task", "solo").StringProp("status"); got != "done" {
+		t.Errorf("task status = %q, want done", got)
+	}
+	if u.a.ui.statusIsErr {
+		t.Errorf("status = %q", u.a.ui.statusMsg)
+	}
+	u.press("m")
+	if got := u.draft(); got != "" {
+		t.Errorf("draft = %q, want none", got)
+	}
+}
+
 func TestPromptLaunchHonorsClearedProjectAndPrompt(t *testing.T) {
 	ctx := context.Background()
 	a, st, m := newFeedTestRig(t)

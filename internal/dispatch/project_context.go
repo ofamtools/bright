@@ -289,8 +289,16 @@ func (d *Dispatcher) assignDirToProject(ctx context.Context, projRef domain.Ref,
 	if err != nil {
 		return domain.Record{}, err
 	}
-	if _, err := d.store.Relate(ctx, dirRec.Ref(), EdgeInProject, proj.Ref(), nil); err != nil {
+	if err := d.listFolderInProject(ctx, proj, dirRec.Ref(), cleanPath, forceCwd); err != nil {
 		return domain.Record{}, err
+	}
+	return dirRec, nil
+}
+
+// listFolderInProject links a folder to a project and adds its path to the project's folders.
+func (d *Dispatcher) listFolderInProject(ctx context.Context, proj domain.Record, dir domain.Ref, cleanPath string, forceCwd bool) error {
+	if _, err := d.store.Relate(ctx, dir, EdgeInProject, proj.Ref(), nil); err != nil {
+		return err
 	}
 
 	dirs := domain.Strings(proj.Props["dirs"])
@@ -311,7 +319,7 @@ func (d *Dispatcher) assignDirToProject(ctx context.Context, projRef domain.Ref,
 	if len(patch) > 0 {
 		_, _ = d.store.Patch(ctx, proj.Ref(), patch)
 	}
-	return dirRec, nil
+	return nil
 }
 
 func (d *Dispatcher) onAttachedToProject(ctx context.Context, itemRef, projRef domain.Ref) {

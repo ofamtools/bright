@@ -3,12 +3,10 @@ package dispatch
 import (
 	"cmp"
 	"context"
-	"errors"
-	"path/filepath"
+	"slices"
 	"strings"
 
 	"bright/internal/domain"
-	"bright/internal/store"
 )
 
 // withoutProject starts a pane in no project. Without it, a pane without a projectId takes the
@@ -41,37 +39,57 @@ func passLaunchChoice(spawn, args map[string]any) {
 	}
 }
 
-// createRecord files a folder under the ID of its path, where projects and launches look for
-// it. A folder that is known already gets what was filled in and keeps the rest.
-func (d *Dispatcher) createRecord(ctx context.Context, kind, id string, props map[string]any) (domain.Record, error) {
-	path := strings.TrimSpace(domain.FormatValue(props["path"]))
+// createRecord files a new folder under the ID of its path, where projects and launches look for
+// it. A folder that is known already comes back as it is, and known says so.
+func (d *Dispatcher) createRecord(ctx context.Context, kind, id string, props map[string]any) (rec domain.Record, known bool, err error) {
+	path := domain.CleanFSPath(domain.FormatValue(props["path"]))
 	if kind != "dir" || id != "" || path == "" {
-		return d.store.Create(ctx, kind, id, props)
+		rec, err = d.store.Create(ctx, kind, id, props)
+		return rec, false, err
 	}
-	path = filepath.Clean(domain.ResolveCwd(path))
-	id = "dir-" + shortIDHash(path)
+	id = domain.DirRecordID(path)
+	dirs, err := d.store.List(ctx, domain.Query{Kind: kind, IncludeArchived: true})
+	if err != nil {
+		return domain.Record{}, false, err
+	}
+	for _, dir := range dirs {
+		if domain.CleanFSPath(dir.StringProp("path")) == path && (!known || dir.ID == id) {
+			rec, known = dir, true
+		}
+	}
+	if known {
+		return rec, true, nil
+	}
+	if slices.ContainsFunc(dirs, func(dir domain.Record) bool { return dir.ID == id }) {
+		id = "" // that folder has another path by now
+	}
 	_, dirName, baseName, _ := domain.FSPathParts(path, true)
 	props["path"], props["dirname"], props["basename"] = path, dirName, baseName
-	_, err := d.store.Get(ctx, domain.Ref{Kind: kind, ID: id})
-	if errors.Is(err, store.ErrNotFound) {
-		if strings.TrimSpace(domain.FormatValue(props["title"])) == "" {
-			props["title"] = cmp.Or(baseName, path)
+	if strings.TrimSpace(domain.FormatValue(props["title"])) == "" {
+		props["title"] = cmp.Or(baseName, path)
+	}
+	rec, err = d.store.Create(ctx, kind, id, props)
+	return rec, false, err
+}
+
+// reuseFolder puts a known folder in the projects that were named and changes nothing on it.
+func (d *Dispatcher) reuseFolder(ctx context.Context, dir domain.Record, projects []string) (Result, error) {
+	path := domain.CleanFSPath(dir.StringProp("path"))
+	for _, name := range projects {
+		if strings.TrimSpace(name) == "" {
+			continue
 		}
-		return d.store.Create(ctx, kind, id, props)
-	}
-	if err != nil {
-		return domain.Record{}, err
-	}
-	var schema domain.NounSchema
-	if noun, err := d.store.Get(ctx, domain.Ref{Kind: "noun", ID: kind}); err == nil {
-		schema = noun.NounSchema()
-	}
-	for name, v := range props {
-		text := strings.TrimSpace(domain.FormatValue(v))
-		spec, known := schema.PropertySpec(name)
-		if text == "" || known && spec.Default != nil && text == domain.FormatValue(spec.Default) {
-			delete(props, name)
+		proj, err := d.ensureProjectRecord(ctx, name)
+		if err != nil {
+			return Result{}, err
+		}
+		if err := d.listFolderInProject(ctx, proj, dir.Ref(), path, false); err != nil {
+			return Result{}, err
 		}
 	}
-	return d.store.Patch(ctx, domain.Ref{Kind: kind, ID: id}, props)
+	return Result{
+		ActionID: "record.create",
+		Message:  "This folder is there already and keeps its details: " + path,
+		Done:     dir,
+	}, nil
 }
