@@ -451,7 +451,11 @@ func (a *App) beginDraftOn(rec domain.Record, startIdx int, fields []form.Field,
 }
 
 func (a *App) createForm(kind string) {
-	a.createFormWith(kind, "", nil, nil)
+	var preset map[string]any
+	if parent, ok := a.openedTask(); kind == "task" && ok {
+		preset = map[string]any{"parentId": parent.ID, "level": max(1, parent.IntProp("level")) + 1}
+	}
+	a.createFormWith(kind, "", preset, nil)
 }
 
 // createFormWith asks for every property of a noun. The property lead comes first and has to be
@@ -467,6 +471,11 @@ func (a *App) createFormWith(kind, lead string, preset map[string]any, onCreated
 	projAuto := ""
 	if _, given := preset["projectId"]; kind != "project" && !given {
 		projAuto = a.activeProjectID()
+		if projAuto == "" && kind == "task" {
+			if sc, ok := a.activeScopeSpec(); ok && len(sc.ProjectIDs) > 0 {
+				projAuto = sc.ProjectIDs[0]
+			}
+		}
 	}
 	for _, p := range sc.Properties {
 		defVal := p.Default
@@ -517,6 +526,9 @@ func (a *App) createFormWith(kind, lead string, preset map[string]any, onCreated
 		}
 		a.setStatus(res.Message, false)
 		if rec, ok := res.Data.(domain.Record); ok && rec.ID != "" {
+			if rec.Kind == "task" {
+				a.applyActiveScopeToTaskRecord(context.Background(), rec)
+			}
 			onCreated(rec)
 		}
 	})

@@ -121,6 +121,8 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 		}
 	}
 	ensureNounProp("task", map[string]any{"name": "projectId", "type": string(domain.PropRef), "targetKind": "project"})
+	ensureNounProp("task", map[string]any{"name": "order", "type": string(domain.PropInt), "default": 0})
+	ensureNounProp("task", map[string]any{"name": "spacer", "type": string(domain.PropBool), "default": false})
 	ensureNounProp("pane", map[string]any{"name": "projectId", "type": string(domain.PropRef), "targetKind": "project"})
 	ensureNounProp("pane", map[string]any{"name": "laneId", "type": string(domain.PropRef), "targetKind": "lane"})
 	ensureNounProp("turn", map[string]any{"name": "laneId", "type": string(domain.PropRef), "targetKind": "lane"})
@@ -607,6 +609,8 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "status", Type: domain.PropEnum, Options: []string{"todo", "in_progress", "review", "blocked", "done"}, Default: "todo"},
 				{Name: "priority", Type: domain.PropEnum, Options: []string{"p0", "p1", "p2", "p3"}, Default: "p2"},
 				{Name: "level", Type: domain.PropInt, Default: 1},
+				{Name: "order", Type: domain.PropInt, Default: 0},
+				{Name: "spacer", Type: domain.PropBool, Default: false},
 				{Name: "parentId", Type: domain.PropRef, TargetKind: "task"},
 				{Name: "harness", Type: domain.PropRef, TargetKind: "harness"},
 				{Name: "cwd", Type: domain.PropDir},
@@ -2257,6 +2261,20 @@ func defaultSettings() map[string]map[string]any {
 			"category":    "tasks",
 			"description": "When a parent task is marked done, automatically mark all of its descendant subtasks done too.",
 		},
+		"task.cascade_archive": {
+			"title":       "Cascade Archive to Subtasks",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "tasks",
+			"description": "When a parent task is archived, automatically archive all of its descendant subtasks bottom-up as one undoable batch.",
+		},
+		"ui.scope_includes_subtasks": {
+			"title":       "Scope Includes Subtasks",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "tasks",
+			"description": "Subtasks of a task matching the active workspace scope automatically stay visible in that scope, matching Today mode.",
+		},
 		"pipeline.worktree_cleanup_delay_sec": {
 			"title":       "Worktree Auto-Cleanup Delay (sec)",
 			"value":       300,
@@ -2420,6 +2438,14 @@ func defaultSettings() map[string]map[string]any {
 			"options":     []string{"classic", "outline"},
 			"category":    "layout",
 			"description": "Tasks tree style: classic (indented tree) or outline (low-indent Markdown H1/H2 headings with bulleted leaves).",
+		},
+		"ui.tasks_list": {
+			"title":       "Tasks List",
+			"value":       "tree",
+			"valueType":   "enum",
+			"options":     []string{"tree", "roots"},
+			"category":    "layout",
+			"description": "What the Tasks page lists: tree (all tasks with their subtasks) or roots (only the root tasks that are not done; l or space opens one with all of its tasks in the same place; there l unfolds, h folds or goes back, and backspace goes back at once; ctrl+w l goes to the hub).",
 		},
 		"ui.tasks_root_spacing": {
 			"title":       "Tasks Root Whitespace",

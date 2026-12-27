@@ -6,6 +6,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/refpill"
 	"bright/internal/render"
 	"bright/internal/vt"
 	"github.com/mattn/go-runewidth"
@@ -80,9 +81,6 @@ func (s Spot) Action() (string, map[string]any) { return s.enter.id, s.enter.arg
 
 // View is the ID of the view that was drawn.
 func (b Bound) View() string { return b.view }
-
-// Template is the page template that the drawn view asks for.
-func (b Bound) Template() string { return b.template }
 
 // Problem says which node of the chosen view was wrong, when another view was drawn for it.
 func (b Bound) Problem() string { return b.problem }
@@ -269,6 +267,7 @@ type row struct {
 	tight   bool
 	cells   []cell
 	text    string
+	shown   string // text, with its references as pills
 	color   string
 	lines   int
 	attrs   vt.Attr
@@ -309,7 +308,7 @@ func (r row) below(root domain.Ref) domain.Ref {
 }
 
 func (r row) wrapped(w int) []textLine {
-	lines := markdownTop(r.text, w, r.lines, r.tight)
+	lines := markdownTop(r.shown, w, r.lines, r.tight)
 	if r.lines > 0 && len(lines) > r.lines && r.tight {
 		lines = lines[:r.lines] // a tight text ends its last line with the mark
 		last := &lines[r.lines-1]
@@ -534,9 +533,11 @@ func markdownTop(text string, w, limit int, tight bool) []textLine {
 			marked := inlineSpans(raw)
 			wrapped = render.Wrap(plainText(marked), w-indent)
 			if len(marked) > 1 || (len(marked) == 1 && marked[0].look != "") {
-				spans = spreadSpans(marked, wrapped)
+				spans = carryPills(spreadSpans(marked, wrapped))
 			}
 		}
+		// After the spans have got their letters: this adds marks that the spans do not know.
+		wrapped = refpill.Carry(wrapped)
 		if len(wrapped) == 0 {
 			wrapped = []string{""}
 		}

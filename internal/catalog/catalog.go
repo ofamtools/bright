@@ -28,6 +28,9 @@ type ParamSpec struct {
 	// KeepEmpty means that an empty text is an answer too, and goes to the action. For all others
 	// it is the same as not given.
 	KeepEmpty bool `json:"keepEmpty,omitempty"`
+	// MayBeGone is for a link that the action can do without. When there is no such record, the
+	// action gets an empty text, so that it takes no other one instead, and its message says so.
+	MayBeGone bool `json:"mayBeGone,omitempty"`
 }
 
 // CompositionStep lets mid/high-level actions be defined purely as data compositions

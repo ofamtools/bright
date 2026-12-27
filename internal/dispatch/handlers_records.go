@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -229,12 +230,35 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 				if err != nil {
 					return Result{}, true, err
 				}
-				rootRec := archived[len(archived)-1]
-				return Result{
-					ActionID: actionID,
-					Message:  fmt.Sprintf("Archived %s + %d sublane(s) bottom-up (u to undo all %d)", ref, len(archived)-1, len(archived)),
-					Done:     rootRec,
-				}, true, nil
+				if len(archived) > 0 {
+					rootRec := archived[len(archived)-1]
+					return Result{
+						ActionID: actionID,
+						Message:  fmt.Sprintf("Archived %s + %d sublane(s) bottom-up (u to undo all %d)", ref, len(archived)-1, len(archived)),
+						Done:     rootRec,
+					}, true, nil
+				}
+			}
+		}
+		if ref.Kind == "task" && d.taskCascadeArchiveEnabled(ctx) {
+			postOrder := d.collectTaskArchivePostOrder(ctx, ref.ID)
+			if len(postOrder) > 1 {
+				refs := make([]domain.Ref, len(postOrder))
+				for i, t := range postOrder {
+					refs[i] = t.Ref()
+				}
+				archived, err := d.store.ArchiveBatch(ctx, refs)
+				if err != nil {
+					return Result{}, true, err
+				}
+				if len(archived) > 0 {
+					rootRec := archived[len(archived)-1]
+					return Result{
+						ActionID: actionID,
+						Message:  fmt.Sprintf("Archived %s + %d subtask(s) bottom-up (u to undo all %d)", ref, len(archived)-1, len(archived)),
+						Done:     rootRec,
+					}, true, nil
+				}
 			}
 		}
 		rec, err := d.store.Archive(ctx, ref)
@@ -330,6 +354,7 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 		id := strings.TrimSpace(strArg(args, "id"))
 		afterID := strings.TrimSpace(strArg(args, "afterId"))
 		text := strings.TrimSpace(strArg(args, "text"))
+		intoID := strings.TrimSpace(strArg(args, "parentId"))
 
 		var cpProps map[string]any
 		if kind != "" && id != "" {
@@ -351,14 +376,17 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 			return Result{}, true, errors.New("nothing to paste (provide kind+id or text)")
 		}
 
-		if kind == "task" && afterID != "" {
-			if anchor, err := d.store.Get(ctx, domain.Ref{Kind: "task", ID: afterID}); err == nil {
+		if kind == "task" && cmp.Or(intoID, afterID) != "" {
+			if anchor, err := d.store.Get(ctx, domain.Ref{Kind: "task", ID: cmp.Or(intoID, afterID)}); err == nil {
 				parentID := anchor.StringProp("parentId")
 				level := max(1, anchor.IntProp("level"))
 				order := anchor.IntProp("order") + 1
+				if intoID != "" {
+					parentID, level, order = anchor.ID, level+1, 1
+				}
 				if siblings, lerr := d.store.List(ctx, domain.Query{Kind: "task", Limit: 2000}); lerr == nil {
 					for _, sib := range siblings {
-						if sib.StringProp("parentId") == parentID && sib.IntProp("order") >= order {
+						if sib.StringProp("parentId") == parentID && (intoID != "" || sib.IntProp("order") >= order) {
 							_, _ = d.store.Patch(ctx, sib.Ref(), map[string]any{"order": sib.IntProp("order") + 10})
 						}
 					}
@@ -377,8 +405,8 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 		if kind != "" && id != "" {
 			pasteParents = append(pasteParents, domain.Ref{Kind: kind, ID: id})
 		}
-		if afterID != "" {
-			pasteParents = append(pasteParents, domain.Ref{Kind: "task", ID: afterID})
+		if near := cmp.Or(intoID, afterID); near != "" {
+			pasteParents = append(pasteParents, domain.Ref{Kind: "task", ID: near})
 		}
 		d.applyInheritedProjects(ctx, pasted, parseStringListArg(args["projectId"]), pasteParents...)
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Pasted %s: %s", pasted.Kind, pasted.Title()), Done: pasted}, true, nil

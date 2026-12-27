@@ -252,7 +252,7 @@ func (p *Launch) drawPromptRow(sc *render.Screen, s page.Snapshot, x, y, iw, lab
 	}
 	sc.DrawTruncated(x+1, y, labelW-1, "Prompt", lblFG, rowBG, vt.AttrBold)
 
-	pills := composer.AttachmentPillsEnabled(s)
+	pills := composer.PillsFor(s)
 	if p.editingPrompt {
 		edW := promptWidth(valW)
 		sc.FillRect(render.Rect{X: valX, Y: y, W: valW, H: 1}, ' ', pal.Text, pal.Bg, 0)

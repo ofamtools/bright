@@ -72,6 +72,28 @@ func MatchRecord(rec Record, labelProp, query string) (int, bool) {
 	return 0, false
 }
 
+// IDMatches are the records that an ID means: the one that has it, else those whose label is
+// exactly this text, else those whose ID begins with it. Nothing that is only similar counts.
+func IDMatches(records []Record, labelProp, query string) []Record {
+	var labelled, begun []Record
+	for _, rec := range records {
+		score, _ := MatchRecord(rec, labelProp, query)
+		id := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(query)), strings.ToLower(rec.Kind)+":")
+		switch {
+		case score == ScoreExactID:
+			return []Record{rec}
+		case score == ScoreExactLabel:
+			labelled = append(labelled, rec)
+		case strings.HasPrefix(strings.ToLower(rec.ID), id):
+			begun = append(begun, rec)
+		}
+	}
+	if len(labelled) > 0 {
+		return labelled
+	}
+	return begun
+}
+
 // ReferenceMatches returns the winning record or the competing candidates
 // when a reference cannot be uniquely resolved.
 func ReferenceMatches(records []Record, labelProp, query string) []Record {

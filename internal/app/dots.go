@@ -311,6 +311,7 @@ func (a *App) rawLinks(rec domain.Record) []view.Link {
 			}
 		}
 	}
+	rels = append(rels, a.mentions(rec)...)
 	specs := domain.BuildDotSpecs(rec, a.dotProps(), rels, a.lookupDot, func(kind string) (domain.NounSchema, bool) {
 		for _, sc := range a.ui.cache.schemas {
 			if sc.Kind == kind {
