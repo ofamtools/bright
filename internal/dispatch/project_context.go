@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"bright/internal/domain"
 )
@@ -340,6 +341,51 @@ func (d *Dispatcher) inheritPaneCwdToProject(ctx context.Context, paneRec domain
 		return
 	}
 	_, _ = d.assignDirToProject(ctx, projRef, cwd, "", "", false)
+}
+
+// recordCwdUsage records a pane launch in rawPath by bumping useCount and lastUsedAt on
+// the corresponding dir record so future CWD pickers rank most-recently-used and most-often-used
+// directories accurately.
+func (d *Dispatcher) recordCwdUsage(ctx context.Context, rawPath, projID string) {
+	cleanPath := strings.TrimSpace(domain.ResolveCwd(rawPath))
+	if cleanPath == "" {
+		return
+	}
+	cleanPath = filepath.Clean(cleanPath)
+	dirID := "dir-" + shortIDHash(cleanPath)
+	now := time.Now().UTC().Format(time.RFC3339)
+	existing, err := d.store.Get(ctx, domain.Ref{Kind: "dir", ID: dirID})
+	if err == nil {
+		patch := map[string]any{
+			"useCount":   existing.IntProp("useCount") + 1,
+			"lastUsedAt": now,
+		}
+		if projID != "" && strings.TrimSpace(existing.StringProp("projectId")) == "" {
+			patch["projectId"] = projID
+		}
+		_, _ = d.store.Patch(ctx, existing.Ref(), patch)
+		return
+	}
+	title := filepath.Base(cleanPath)
+	if title == "" || title == "." || title == string(filepath.Separator) {
+		title = cleanPath
+	}
+	_, dirName, baseName, _ := domain.FSPathParts(cleanPath, true)
+	props := map[string]any{
+		"title":      title,
+		"path":       cleanPath,
+		"dirname":    dirName,
+		"basename":   baseName,
+		"useCount":   1,
+		"lastUsedAt": now,
+	}
+	if projID != "" {
+		props["projectId"] = projID
+	}
+	rec, err := d.store.Upsert(ctx, "dir", dirID, props)
+	if err == nil && projID != "" {
+		_, _ = d.store.Relate(ctx, rec.Ref(), EdgeInProject, domain.Ref{Kind: "project", ID: projID}, nil)
+	}
 }
 
 func (d *Dispatcher) dispatchProjectAddDir(ctx context.Context, actionID string, args map[string]any) (Result, error) {

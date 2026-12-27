@@ -517,7 +517,13 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 			return Result{}, true, err
 		}
 		taskRec := tree[0]
+		profileID := strings.TrimSpace(strArg(args, "profileId"))
 		harness := strArg(args, "harness")
+		if harness == "" && profileID != "" {
+			if prof, perr := d.store.Get(ctx, domain.Ref{Kind: "profile", ID: profileID}); perr == nil {
+				harness = prof.StringProp("harness")
+			}
+		}
 		if harness == "" {
 			harness = taskRec.StringProp("harness")
 		}
@@ -541,6 +547,12 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 			"title":   fmt.Sprintf("%s · %s", taskRec.Title(), harness),
 			"cwd":     cwd,
 			"taskId":  taskRec.ID,
+		}
+		if profileID != "" {
+			spawnArgs["profileId"] = profileID
+		}
+		if mod := strings.TrimSpace(strArg(args, "model")); mod != "" {
+			spawnArgs["model"] = mod
 		}
 		if len(projIDs) > 0 {
 			spawnArgs["projectId"] = projIDs[0]
@@ -795,11 +807,28 @@ func (d *Dispatcher) sendTaskPrompt(ctx context.Context, args map[string]any) (R
 	data := map[string]any{"taskId": id, "spawned": paneID == ""}
 	var message string
 	if paneID == "" {
-		harness := cmp.Or(strArg(args, "harness"), task.StringProp("harness"), d.store.DefaultHarness(ctx))
-		res, err := d.Execute(ctx, "pane.spawn", map[string]any{
+		profileID := strings.TrimSpace(strArg(args, "profileId"))
+		profHarness := ""
+		if profileID != "" {
+			if prof, perr := d.store.Get(ctx, domain.Ref{Kind: "profile", ID: profileID}); perr == nil {
+				profHarness = prof.StringProp("harness")
+			}
+		}
+		harness := cmp.Or(strArg(args, "harness"), profHarness, task.StringProp("harness"), d.store.DefaultHarness(ctx))
+		spawnArgs := map[string]any{
 			"harness": harness, "title": fmt.Sprintf("%s · %s", task.Title(), harness),
-			"cwd": task.StringProp("cwd"), "taskId": id, "prompt": text,
-		})
+			"cwd": cmp.Or(strArg(args, "cwd"), task.StringProp("cwd")), "taskId": id, "prompt": text,
+		}
+		if profileID != "" {
+			spawnArgs["profileId"] = profileID
+		}
+		if mod := strings.TrimSpace(strArg(args, "model")); mod != "" {
+			spawnArgs["model"] = mod
+		}
+		if projID := strings.TrimSpace(strArg(args, "projectId")); projID != "" {
+			spawnArgs["projectId"] = projID
+		}
+		res, err := d.Execute(ctx, "pane.spawn", spawnArgs)
 		if err != nil {
 			return Result{}, err
 		}

@@ -449,6 +449,10 @@ func (a *App) beginDraftOn(rec domain.Record, startIdx int, fields []form.Field,
 }
 
 func (a *App) createForm(kind string) {
+	a.createFormWithCallback(kind, nil, nil)
+}
+
+func (a *App) createFormWithCallback(kind string, preset map[string]any, onCreated func(domain.Record)) {
 	sc := a.schemaFor(kind)
 	label := sc.EffectiveLabelProp()
 	fields := []form.Field{{Name: label, Label: label, Type: domain.PropString}}
@@ -462,6 +466,11 @@ func (a *App) createForm(kind string) {
 	}
 	for _, p := range sc.Properties {
 		defVal := p.Default
+		if preset != nil {
+			if pv, has := preset[p.Name]; has {
+				defVal = pv
+			}
+		}
 		if p.Name == "harness" && p.TargetKind == "harness" && domain.FormatValue(defVal) == "claude" {
 			defVal = nil
 		}
@@ -493,7 +502,19 @@ func (a *App) createForm(kind string) {
 		if projAuto != "" && strings.TrimSpace(domain.FormatValue(values["projectId"])) == "" {
 			callArgs["projectId"] = projAuto
 		}
-		a.runAction("record.create", callArgs)
+		if onCreated == nil {
+			a.runAction("record.create", callArgs)
+			return
+		}
+		res, err := a.dispatcher.Execute(context.Background(), "record.create", callArgs)
+		if err != nil {
+			a.setStatus(err.Error(), true)
+			return
+		}
+		a.setStatus(res.Message, false)
+		if rec, ok := res.Data.(domain.Record); ok && rec.ID != "" {
+			onCreated(rec)
+		}
 	})
 }
 

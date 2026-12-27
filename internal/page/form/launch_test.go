@@ -1,0 +1,244 @@
+package form
+
+import (
+	"iter"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"bright/internal/domain"
+	"bright/internal/page"
+	"bright/internal/render"
+)
+
+type launchSnap struct {
+	page.Snapshot
+	records map[string][]domain.Record
+	rels    []domain.Relation
+	now     time.Time
+	ver     int64
+}
+
+func (s *launchSnap) Records(kind string) iter.Seq[domain.Record] {
+	return slices.Values(s.records[kind])
+}
+
+func (s *launchSnap) LivePanes() iter.Seq[domain.Record] {
+	return slices.Values([]domain.Record(nil))
+}
+
+func (s *launchSnap) Relations(string) []domain.Relation { return s.rels }
+
+func (s *launchSnap) Record(ref domain.Ref) (domain.Record, bool) {
+	for _, rec := range s.records[ref.Kind] {
+		if rec.ID == ref.ID {
+			return rec, true
+		}
+	}
+	return domain.Record{}, false
+}
+
+func (s *launchSnap) Style(kind string) (string, string) {
+	switch kind {
+	case "profile":
+		return "◈", "cyan"
+	case "project":
+		return "◈", "cyan"
+	case "dir":
+		return "⊞", "amber"
+	default:
+		return "◆", "cyan"
+	}
+}
+
+func (s *launchSnap) Schemas() []domain.NounSchema { return nil }
+func (s *launchSnap) Flag(string, bool) bool       { return true }
+func (s *launchSnap) Now() time.Time               { return s.now }
+func (s *launchSnap) Version() int64               { return s.ver }
+
+func screenText(sc *render.Screen) string {
+	w, h := sc.Size()
+	var b strings.Builder
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			r := sc.CellAt(x, y).Rune
+			if r == 0 {
+				r = ' '
+			}
+			b.WriteRune(r)
+		}
+		b.WriteByte('\n')
+	}
+	return b.String()
+}
+
+func newLaunchTestSnap() *launchSnap {
+	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
+	return &launchSnap{
+		now: now,
+		ver: 1,
+		records: map[string][]domain.Record{
+			"harness": {
+				{ID: "claude", Kind: "harness", Props: map[string]any{"title": "Claude Code"}},
+				{ID: "codex", Kind: "harness", Props: map[string]any{"title": "OpenAI Codex"}},
+				{ID: "antigravity", Kind: "harness", Props: map[string]any{"title": "Antigravity (agy)"}},
+			},
+			"profile": {
+				{ID: "claude-opus", Kind: "profile", Props: map[string]any{
+					"title": "Claude · Opus (high)", "harness": "claude", "model": "opus", "effort": "high", "permissionMode": "default",
+				}},
+				{ID: "codex-high", Kind: "profile", Props: map[string]any{
+					"title": "Codex · Default (high)", "harness": "codex", "model": "default", "effort": "high", "permissionMode": "auto",
+				}},
+				{ID: "agy-neon", Kind: "profile", Props: map[string]any{
+					"title": "Antigravity · Neon", "harness": "antigravity", "model": "neon", "effort": "max", "permissionMode": "auto", "extraArgs": "--effort max",
+				}},
+			},
+			"project": {
+				{ID: "proj-bright", Kind: "project", Props: map[string]any{
+					"title": "bright", "icon": "◈", "color": "cyan", "status": "active",
+					"cwd":  "/work/bright/main",
+					"dirs": []string{"/work/bright/main", "/work/bright/recent-wt", "/work/bright/frequent-wt"},
+				}},
+				{ID: "proj-video", Kind: "project", Props: map[string]any{
+					"title": "video ideas", "icon": "▶", "color": "amber", "status": "active",
+					"cwd":  "/work/video",
+					"dirs": []string{"/work/video"},
+				}},
+			},
+			"dir": {
+				{ID: "d1", Kind: "dir", Props: map[string]any{
+					"title": "recent-wt", "path": "/work/bright/recent-wt", "projectId": "proj-bright",
+					"useCount": 2, "lastUsedAt": now.Add(-5 * time.Minute).Format(time.RFC3339),
+				}},
+				{ID: "d2", Kind: "dir", Props: map[string]any{
+					"title": "frequent-wt", "path": "/work/bright/frequent-wt", "projectId": "proj-bright",
+					"useCount": 25, "lastUsedAt": now.Add(-3 * time.Hour).Format(time.RFC3339),
+				}},
+				{ID: "d3", Kind: "dir", Props: map[string]any{
+					"title": "main", "path": "/work/bright/main", "projectId": "proj-bright",
+					"useCount": 10, "lastUsedAt": now.Add(-24 * time.Hour).Format(time.RFC3339),
+				}},
+				{ID: "d4", Kind: "dir", Props: map[string]any{
+					"title": "video", "path": "/work/video", "projectId": "proj-video",
+					"useCount": 50, "lastUsedAt": now.Add(-1 * time.Minute).Format(time.RFC3339),
+				}},
+			},
+		},
+	}
+}
+
+func TestLaunchStripsHaveZeroSpacesAndTrailingPlus(t *testing.T) {
+	snap := newLaunchTestSnap()
+	spec := LaunchSpec(LaunchAsk{
+		Title:     "Dispatch Agent",
+		ProfileID: "claude-opus",
+		ProjectID: "proj-bright",
+	})
+	lp := spec.New().(*Launch)
+	sc := render.NewScreen(96, 22)
+	pal := render.DefaultPalette()
+
+	lp.Draw(page.Canvas{Screen: sc, Area: render.Rect{X: 0, Y: 0, W: 96, H: 22}, Palette: pal}, snap)
+	out := screenText(sc)
+
+	// 3 profiles with zero spaces + trailing `+` -> "◈◈◈+"
+	if !strings.Contains(out, "◈◈◈+") {
+		t.Fatalf("expected zero-gap profile icon strip '◈◈◈+', got:\n%s", out)
+	}
+	// 2 projects with zero spaces + trailing `+` -> "◈▶+"
+	if !strings.Contains(out, "◈▶+") {
+		t.Fatalf("expected zero-gap project icon strip '◈▶+', got:\n%s", out)
+	}
+	// 4 dirs with zero spaces + trailing `+` -> "⊞⊞⊞⊞+"
+	if !strings.Contains(out, "⊞⊞⊞⊞+") {
+		t.Fatalf("expected zero-gap cwd icon strip '⊞⊞⊞⊞+', got:\n%s", out)
+	}
+	// Details area displays focused profile's details below the strips.
+	if !strings.Contains(out, "Claude Code") || !strings.Contains(out, "opus") {
+		t.Fatalf("expected focused profile details below strips, got:\n%s", out)
+	}
+}
+
+func TestLaunchCursorMovesDetailsAndPlusTriggersCreate(t *testing.T) {
+	snap := newLaunchTestSnap()
+	lp := LaunchSpec(LaunchAsk{
+		Title:     "Launch Prompt",
+		ProfileID: "claude-opus",
+		ProjectID: "proj-bright",
+	}).New().(*Launch)
+	sc := render.NewScreen(96, 22)
+	pal := render.DefaultPalette()
+
+	// Move right twice onto agy-neon -> details update live!
+	lp.Do(page.Column{Step: 1}, snap)
+	lp.Do(page.Column{Step: 1}, snap)
+	if lp.ProfileID() != "agy-neon" {
+		t.Fatalf("ProfileID = %q, want agy-neon", lp.ProfileID())
+	}
+	sc.Clear(pal.Bg)
+	lp.Draw(page.Canvas{Screen: sc, Area: render.Rect{X: 0, Y: 0, W: 96, H: 22}, Palette: pal}, snap)
+	out := screenText(sc)
+	if !strings.Contains(out, "Antigravity · Neon") || !strings.Contains(out, "--effort max") {
+		t.Fatalf("expected details for focused agy-neon profile, got:\n%s", out)
+	}
+
+	// Move right once more onto `+` -> details show new profile prompt & Enter emits LaunchCreate.
+	lp.Do(page.Column{Step: 1}, snap)
+	sc.Clear(pal.Bg)
+	lp.Draw(page.Canvas{Screen: sc, Area: render.Rect{X: 0, Y: 0, W: 96, H: 22}, Palette: pal}, snap)
+	if out := screenText(sc); !strings.Contains(out, "+ New Agent Profile") {
+		t.Fatalf("expected + New Agent Profile details when cursor is on +, got:\n%s", out)
+	}
+	effs := lp.Do(page.Command{Name: "activate"}, snap)
+	if len(effs) != 1 {
+		t.Fatalf("expected 1 effect on + activate, got %+v", effs)
+	}
+	res, ok := effs[0].(page.Result)
+	if !ok {
+		t.Fatalf("expected page.Result, got %T", effs[0])
+	}
+	create, ok := res.Value.(LaunchCreate)
+	if !ok || create.Kind != "profile" {
+		t.Fatalf("expected LaunchCreate{Kind: profile}, got %+v", res.Value)
+	}
+}
+
+func TestLaunchProjectSwitchReranksCwdStrip(t *testing.T) {
+	snap := newLaunchTestSnap()
+	lp := LaunchSpec(LaunchAsk{
+		Title:     "Launch Prompt",
+		ProfileID: "claude-opus",
+		ProjectID: "proj-bright",
+	}).New().(*Launch)
+
+	// Initial cwd must be proj-bright's most recently used dir (/work/bright/recent-wt),
+	// followed by most often used (/work/bright/frequent-wt), then /work/bright/main, then /work/video.
+	lp.Do(page.Select{Index: launchRowCwd}, snap)
+	if lp.Cwd() != "/work/bright/recent-wt" {
+		t.Fatalf("initial cwd = %q, want /work/bright/recent-wt (MRU in proj-bright)", lp.Cwd())
+	}
+	lp.Do(page.Column{Step: 1}, snap)
+	if lp.Cwd() != "/work/bright/frequent-wt" {
+		t.Fatalf("second cwd = %q, want /work/bright/frequent-wt (MFU after 1st in proj-bright)", lp.Cwd())
+	}
+	lp.Do(page.Column{Step: 1}, snap)
+	if lp.Cwd() != "/work/bright/main" {
+		t.Fatalf("third cwd = %q, want /work/bright/main", lp.Cwd())
+	}
+	lp.Do(page.Column{Step: 1}, snap)
+	if lp.Cwd() != "/work/video" {
+		t.Fatalf("fourth cwd = %q, want /work/video (non-project dir after project dirs)", lp.Cwd())
+	}
+
+	// Switch to Project row and move right onto proj-video -> Cwd immediately switches to /work/video!
+	lp.Do(page.Select{Index: launchRowProject}, snap)
+	lp.Do(page.Column{Step: 1}, snap)
+	if lp.ProjectID() != "proj-video" {
+		t.Fatalf("ProjectID = %q, want proj-video", lp.ProjectID())
+	}
+	if lp.Cwd() != "/work/video" {
+		t.Fatalf("cwd after switching to proj-video = %q, want /work/video", lp.Cwd())
+	}
+}

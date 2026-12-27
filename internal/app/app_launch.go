@@ -10,8 +10,8 @@ import (
 	"bright/internal/page/agents"
 	"bright/internal/page/data"
 	"bright/internal/page/feed"
+	"bright/internal/page/form"
 	"bright/internal/page/picker"
-	"bright/internal/store"
 	"bright/internal/web"
 )
 
@@ -50,6 +50,10 @@ func (a *App) openSpawnDialog() {
 		if activeProj := a.activeProjectID(); activeProj != "" {
 			setPreset("projectId", activeProj)
 		}
+	}
+	if a.promptLaunchPickerEnabled() {
+		a.launchDialogForSpawn(preset)
+		return
 	}
 	a.actionForm("pane.spawn", preset)
 }
@@ -461,54 +465,31 @@ func (a *App) submitFeedPrompt() {
 		a.setStatus(res.Message, false)
 		return
 	}
-	prof := a.activeProfile()
-	if err := a.offLimits().CheckRecord(prof); err != nil {
-		a.saveComposerDraft()
-		a.setStatus(err.Error()+" The prompt is kept", true)
-		return
-	}
-	harness := prof.StringProp("harness")
-	if harness == "" {
-		harness = a.defaultHarness()
-	}
-	taskID := a.composer.Task()
-	// If composer is empty, spawn a clean interactive session with an empty prompt ("") —
-	// never inject filler text or unasked-for task context into an empty launch.
-	fullPrompt := text
-	if text != "" && taskID != "" && !strings.EqualFold(harness, "shell") {
-		if tree, err := a.store.TaskTree(context.Background(), taskID); err == nil && len(tree) > 0 {
-			fullPrompt = text + "\n\n" + store.FormatTaskTreePrompt(tree)
+	if a.promptLaunchPickerEnabled() {
+		taskID := a.composer.Task()
+		var taskRef domain.Ref
+		var cwd string
+		if taskID != "" {
+			taskRef = domain.Ref{Kind: "task", ID: taskID}
+			if rec, ok := a.storedRecord(taskRef); ok {
+				cwd = rec.StringProp("cwd")
+			}
 		}
-	}
-	paneTitle := prof.Title()
-	if taskID != "" {
-		paneTitle = truncateTitle(a.taskTitleByID(taskID), 24)
-	} else if text != "" {
-		paneTitle = truncateTitle(text, 24)
-	}
-	spawnArgs := map[string]any{
-		"harness": harness,
-		"title":   paneTitle,
-		"taskId":  taskID,
-		"prompt":  fullPrompt,
-	}
-	if model := prof.StringProp("model"); domain.NamesModel(model) && !strings.EqualFold(harness, "shell") {
-		spawnArgs["model"] = model
-	}
-	if activeProj := a.activeProjectID(); activeProj != "" && taskID == "" {
-		spawnArgs["projectId"] = activeProj
-	}
-	res, err := a.dispatcher.Execute(context.Background(), "pane.spawn", spawnArgs)
-	if err != nil {
-		// NEVER clear composer when spawn fails!
-		a.saveComposerDraft()
-		a.setStatus("Agent spawn failed ("+err.Error()+") — prompt kept in composer", true)
+		projID := a.resolveLaunchProjectID("", taskRef)
+		subtitle := "New interactive agent session"
+		if text != "" {
+			subtitle = truncateTitle(text, 60)
+		}
+		a.openPromptLaunchDialog(form.LaunchAsk{
+			Title:     "Launch Prompt",
+			Subtitle:  subtitle,
+			ProfileID: a.defaultLaunchProfileID(a.composer.Profile(), ""),
+			ProjectID: projID,
+			Cwd:       cwd,
+		}, func(chosen form.LaunchConfirmed) {
+			a.submitFeedPromptWith(chosen.ProfileID, chosen.ProjectID, chosen.Cwd)
+		})
 		return
 	}
-	a.composer.ResetAfterSubmit(text != "")
-	if text != "" {
-		a.saveComposerDraft()
-	}
-	a.tell(pageFeed, feed.ResetAfterSubmit())
-	a.setStatus(res.Message, false)
+	a.submitFeedPromptWith(a.composer.Profile(), "", "")
 }

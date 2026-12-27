@@ -97,6 +97,7 @@ func TestFeedSubmitResetsTargetAndTaskAndReplyIsOneTurnOnly(t *testing.T) {
 	a.HandleKeyForTest(keymap.Key{Name: "i", Rune: 'i'})
 	typeText(a, "first prompt")
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	a.HandleKeyForTest(keymap.Key{Name: "enter"}) // confirm Launch modal
 
 	if len(m.spawned) != 1 || m.spawned[0].TaskID != "task-alpha" {
 		t.Fatalf("expected 1 spawned pane anchored to task-alpha, got %+v", m.spawned)
@@ -112,6 +113,7 @@ func TestFeedSubmitResetsTargetAndTaskAndReplyIsOneTurnOnly(t *testing.T) {
 	a.HandleKeyForTest(keymap.Key{Name: "i", Rune: 'i'})
 	typeText(a, "second prompt")
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	a.HandleKeyForTest(keymap.Key{Name: "enter"}) // confirm Launch modal
 	if len(m.spawned) != 2 || len(m.sent) != 0 {
 		t.Fatalf("expected second prompt to spawn fresh pane, spawned=%d sent=%v", len(m.spawned), m.sent)
 	}
@@ -146,6 +148,7 @@ func TestFeedSubmitResetsTargetAndTaskAndReplyIsOneTurnOnly(t *testing.T) {
 	a.HandleKeyForTest(keymap.Key{Name: "i", Rune: 'i'})
 	typeText(a, "fresh after reply")
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	a.HandleKeyForTest(keymap.Key{Name: "enter"}) // confirm Launch modal
 	if len(m.spawned) != 3 {
 		t.Fatalf("expected prompt after reply to spawn new pane (#3), got %d spawned", len(m.spawned))
 	}
@@ -180,6 +183,7 @@ func TestFeedSubmitResetsTargetAndTaskAndReplyIsOneTurnOnly(t *testing.T) {
 	}
 	typeText(a, "carry on")
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	a.HandleKeyForTest(keymap.Key{Name: "enter"}) // confirm Launch modal for exited-pane reply
 	if len(m.spawned) != 4 {
 		t.Fatalf("reply to exited pane must spawn a new one (#4), got %d spawned", len(m.spawned))
 	}
@@ -284,6 +288,10 @@ func TestTaskDispatchHonorsGlobalDefaultHarness(t *testing.T) {
 		t.Fatalf("expected outliner task harness unset so it inherits global default, got %q", h)
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "a", Rune: 'a'})
+	if _, ok := a.activeLaunchPage(); !ok {
+		t.Fatalf("expected `a` on task to open prompt launch modal")
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
 	if len(m.spawned) != 1 || m.spawned[0].Harness != "omp" {
 		t.Fatalf("expected task.dispatch_agent to spawn global harness omp, got %+v", m.spawned)
 	}
@@ -308,6 +316,7 @@ func TestTaskDispatchHonorsGlobalDefaultHarness(t *testing.T) {
 	}
 	a.refreshCacheIfNeeded()
 	a.HandleKeyForTest(keymap.Key{Name: "a", Rune: 'a'})
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
 	if len(m.spawned) != 2 || m.spawned[1].Harness != "codex" {
 		t.Fatalf("expected updated global harness codex on dispatch, got %+v", m.spawned)
 	}
@@ -319,6 +328,7 @@ func TestTaskDispatchHonorsGlobalDefaultHarness(t *testing.T) {
 	a.ui.page = pageTasks
 	a.refreshCacheIfNeeded()
 	a.HandleKeyForTest(keymap.Key{Name: "a", Rune: 'a'})
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
 	if len(m.spawned) != 3 || m.spawned[2].Harness != "antigravity" {
 		t.Fatalf("expected explicit task harness override antigravity, got %+v", m.spawned)
 	}
