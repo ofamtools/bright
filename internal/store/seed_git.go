@@ -152,5 +152,8 @@ func seedLateDefaults(ctx context.Context, s *Store) error {
 	if err := seedFileDefaults(ctx, s); err != nil {
 		return err
 	}
+	if err := seedCodeFileDefaults(ctx, s); err != nil {
+		return err
+	}
 	return seedChanges(ctx, s)
 }

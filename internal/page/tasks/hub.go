@@ -477,6 +477,7 @@ func buildHubIndex(s page.Snapshot) (map[string]hubGroups, map[string][]domain.R
 		}
 		add(1, panes[id], paneTasks[id]...)
 	}
+	showCodeFiles := s.Flag(domain.CodeFileInArtifactsSetting, false)
 	for _, kind := range []string{"decision", "question", "document", "pr", "snippet", "link", "video", "turn"} {
 		records := slices.Collect(s.Records(kind))
 		if kind == "turn" { // the order of the conversation
@@ -485,6 +486,9 @@ func buildHubIndex(s page.Snapshot) (map[string]hubGroups, map[string][]domain.R
 			})
 		}
 		for _, r := range records {
+			if r.Kind == "document" && !showCodeFiles && domain.ShouldFileAsCodeFile(r) {
+				continue
+			}
 			ids := append([]string{r.StringProp("taskId")}, paneTasks[r.StringProp("paneId")]...)
 			ids = append(ids, s.LinkedTasks(r.Ref())...)
 			if r.Kind == "turn" {
@@ -527,7 +531,8 @@ func buildHubIndex(s page.Snapshot) (map[string]hubGroups, map[string][]domain.R
 	skipKind := map[string]bool{
 		"task": true, "lane": true, "run": true, "pane": true, "turn": true,
 		"decision": true, "question": true, "document": true, "pr": true, "snippet": true, "link": true, "video": true,
-		"project": true, "tag": true, "noun": true, "setting": true, "theme": true, "binding": true,
+		domain.CodeFileKind: !showCodeFiles,
+		"project":           true, "tag": true, "noun": true, "setting": true, "theme": true, "binding": true,
 		"mode": true, "harness": true, "profile": true, "step": true, "step_signal": true, "summary_report": true,
 	}
 	for _, sc := range s.Schemas() {

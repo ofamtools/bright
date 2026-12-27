@@ -286,8 +286,16 @@ func (a *App) replyingThread() (domain.Ref, bool) {
 
 func (a *App) feedSignalFallback() []domain.Record {
 	var out []domain.Record
-	for _, kind := range []string{"decision", "question", "pr", "document", "snippet", "link", "service"} {
+	showCodeFiles := a.settingBool(domain.CodeFileInArtifactsSetting, false)
+	kinds := []string{"decision", "question", "pr", "document", "snippet", "link", "service"}
+	if showCodeFiles {
+		kinds = append(kinds, domain.CodeFileKind)
+	}
+	for _, kind := range kinds {
 		for rec := range a.cachedRecords(kind) {
+			if rec.Kind == "document" && !showCodeFiles && domain.ShouldFileAsCodeFile(rec) {
+				continue
+			}
 			out = append(out, rec)
 		}
 	}

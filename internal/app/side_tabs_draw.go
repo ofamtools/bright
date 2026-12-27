@@ -325,7 +325,7 @@ func (a *App) drawQuietBar(x, sw int, pal render.Palette, facts domain.Facts) {
 // openPageBadge is the name of the open page, also of a main one.
 func (a *App) openPageBadge(pal render.Palette) topBadge {
 	name := a.untabbedPage(pal)
-	for _, p := range pageOrder {
+	for _, p := range a.standardMainPages() {
 		if a.ui.onPage(p.id) {
 			name.label = a.mainLabel(p.id, p.label)
 		}

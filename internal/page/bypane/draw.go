@@ -32,6 +32,9 @@ type layout struct {
 	most            caps
 	topicY          int // the topics
 	talkY, talkRows int // heading of the conversation, and the lines for one exchange
+	termOpen        bool
+	termFull        bool
+	termY, termH    int
 	footY           int
 }
 
@@ -65,6 +68,10 @@ func (p *Page) layout() layout {
 	lay := columns(w)
 	lay.ok, lay.listTop, lay.listRows, lay.footY = true, 3, h-5, h-1
 	lay.workY = 3
+	p.placeDrawer(&lay)
+	if lay.termFull {
+		return lay
+	}
 	lay.most, lay.talkRows = p.share(lay)
 	y := lay.workY + p.workHeight(lay.most)
 	if places := placeBadges(p.det.chips(), lay.w); len(places) > 0 {
@@ -118,9 +125,20 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 }
 
 func (p *Page) hint() string {
-	rest := " · a go to pane · t task · L lane · f only my texts"
+	if p.side == sideTerminal {
+		return "enter/i attach · [ copy mode · j/k scroll · z zoom · v close · esc panes"
+	}
+	drawer := ""
+	if p.drawerAllowed {
+		if p.drawerOpen {
+			drawer = " · v close terminal"
+		} else {
+			drawer = " · v terminal"
+		}
+	}
+	rest := drawer + " · a go to pane · t task · L lane · f only my texts"
 	if p.mine {
-		rest = " · a go to pane · t task · L lane · f every text"
+		rest = drawer + " · a go to pane · t task · L lane · f every text"
 	}
 	if len(p.chips()) > 0 {
 		rest = " · o topics" + rest
@@ -270,36 +288,69 @@ func (p *Page) drawContent(c page.Canvas, s page.Snapshot, lay layout) {
 	stateX := right - runewidth.StringWidth(state)
 	end := c.Screen.DrawTruncated(x, r.Y+1, stateX-x-2, d.pane().title, pal.Text, pal.Bg, vt.AttrBold)
 	c.Screen.DrawText(stateX, r.Y+1, w, state, stateCol, pal.Bg, vt.AttrBold)
+	if p.drawerAllowed && w >= 52 {
+		toggleLabel := "▸ terminal"
+		if p.drawerOpen {
+			toggleLabel = "▾ terminal"
+		}
+		tw := runewidth.StringWidth(toggleLabel) + 2
+		tx := stateX - tw - 2
+		if tx > end+4 {
+			c.Screen.DrawBadge(tx, r.Y+1, stateX-1, toggleLabel, pal.Cyan, pal.SurfaceHi, false)
+			c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: tx, Y: r.Y + 1, W: tw, H: 1}, Scope: "page", Kind: "drawer_toggle", ID: p.paneID})
+			stateX = tx
+		}
+	}
 	if room := stateX - 2 - (end + 3); room >= 8 {
 		c.Screen.DrawTruncated(end+3, r.Y+1, room, "◆ "+d.pane().project, d.pane().color, pal.Bg, 0)
+	}
+
+	if lay.termFull {
+		p.drawDrawer(c, lay)
+		return
+	}
+
+	contentLimit := lay.footY - 1
+	if lay.termOpen {
+		contentLimit = lay.termY - 1
 	}
 
 	p.drawWork(c, s, lay)
 
 	// Badges.
-	_, focused := p.focusedBadge()
-	onBadges := p.side == sideContent && p.stop == stopBadges && c.Live
-	for i, at := range placeBadges(d.chips(), w) {
-		b := d.chips()[i]
-		fg, bg, bold := pal.Text, pal.SurfaceHi, false
-		if b.urgent {
-			fg, bg, bold = pal.Bg, pal.Orange, true
+	if lay.badgeY > 0 && lay.badgeY < contentLimit {
+		_, focused := p.focusedBadge()
+		onBadges := p.side == sideContent && p.stop == stopBadges && c.Live
+		for i, at := range placeBadges(d.chips(), w) {
+			if lay.badgeY+at.line >= contentLimit {
+				break
+			}
+			b := d.chips()[i]
+			fg, bg, bold := pal.Text, pal.SurfaceHi, false
+			if b.urgent {
+				fg, bg, bold = pal.Bg, pal.Orange, true
+			}
+			if onBadges && i == focused {
+				fg, bg, bold = pal.Bg, pal.Focus, true
+			}
+			by := r.Y + lay.badgeY + at.line
+			c.Screen.DrawBadge(x+at.x, by, right+1, b.label, fg, bg, bold)
+			c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: x + at.x, Y: by, W: at.w, H: 1}, Scope: "page", Kind: "badge", ID: b.kind, Index: i})
 		}
-		if onBadges && i == focused {
-			fg, bg, bold = pal.Bg, pal.Focus, true
-		}
-		by := r.Y + lay.badgeY + at.line
-		c.Screen.DrawBadge(x+at.x, by, right+1, b.label, fg, bg, bold)
-		c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: x + at.x, Y: by, W: at.w, H: 1}, Scope: "page", Kind: "badge", ID: b.kind, Index: i})
 	}
 
-	if p.asRows() {
-		p.drawTopicRows(c, s, lay)
-	} else {
-		p.drawTopics(c, lay)
+	if lay.topicY < contentLimit {
+		if p.asRows() {
+			p.drawTopicRows(c, s, lay)
+		} else {
+			p.drawTopics(c, lay)
+		}
 	}
-	if !p.stacked() {
+	if !p.stacked() && lay.talkY < contentLimit && lay.talkRows > 0 {
 		p.drawTalk(c, s, lay)
+	}
+	if lay.termOpen {
+		p.drawDrawer(c, lay)
 	}
 }
 

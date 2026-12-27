@@ -114,6 +114,7 @@ type dataCache struct {
 	videos         []domain.Record
 	links          []domain.Record
 	documents      []domain.Record
+	codeFiles      []domain.Record
 	contexts       []domain.Record
 	dirs           []domain.Record
 	files          []domain.Record
@@ -223,6 +224,7 @@ func (c *dataCache) projectList() []domain.Record       { return c.projects }
 func (c *dataCache) contextList() []domain.Record       { return c.contexts }
 func (c *dataCache) dirList() []domain.Record           { return c.dirs }
 func (c *dataCache) fileList() []domain.Record          { return c.files }
+func (c *dataCache) codeFileList() []domain.Record      { return c.codeFiles }
 func (c *dataCache) viewList() []domain.Record          { return c.views }
 func (c *dataCache) promptList() []domain.Record        { return c.prompts }
 func (c *dataCache) scopeList() []domain.Record         { return c.scopes }

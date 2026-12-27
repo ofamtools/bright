@@ -47,7 +47,7 @@ func (e *Extractor) findExistingArtifact(ctx context.Context, kind, value string
 	switch kind {
 	case "pr", "link", "service":
 		keyProp = "url"
-	case "document":
+	case "document", domain.CodeFileKind:
 		keyProp = "path"
 	case "snippet":
 		keyProp = "code"

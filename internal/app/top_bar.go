@@ -63,7 +63,8 @@ func badgesWidth(badges ...topBadge) (w int) {
 func (a *App) planTopBar(sw int, open string, badges []topBadge, pal render.Palette) topBar {
 	lasting := a.lastingTabs()
 	current := a.currentTab(lasting, open)
-	core, pins := lasting[:len(pageOrder)], lasting[len(pageOrder):]
+	coreLen := min(len(a.standardMainPages()), len(lasting))
+	core, pins := lasting[:coreLen], lasting[coreLen:]
 	// An open tab is a badge, which is one wider. The widest main tab counts as open, so that
 	// going to another page moves nothing.
 	fixed, active, widest := 1+badgesWidth(topBadge{label: brandLabel}), 1, 1

@@ -83,8 +83,8 @@ func TestTheOrderOfThePipelineTabs(t *testing.T) {
 		}
 		t.Errorf("no tab %s to click", tab)
 	}
-	u.press("g", "5")
-	on("g 5", pageLanes)
+	u.press("g", "6")
+	on("g 6", pageLanes)
 	u.press("g", "1")
 	u.a.openSideTab(string(pagePipelines))
 	on("the row in the list of pages", pageLanes)
@@ -108,7 +108,7 @@ func TestTheOrderOfThePipelineTabs(t *testing.T) {
 		if strings.Join(got, " ") != want {
 			t.Errorf("order %q: %v, want %s", value, got, want)
 		}
-		u.press("g", "1", "g", "5")
-		on("g 5 with "+value, pageID(got[0]))
+		u.press("g", "1", "g", "6")
+		on("g 6 with "+value, pageID(got[0]))
 	}
 }

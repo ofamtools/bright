@@ -116,7 +116,7 @@ func TestAppSubmittedPromptAutoStarsPinsAndAttachesToProject(t *testing.T) {
 		t.Fatalf("second runAction task.send_prompt: %v", err)
 	}
 	assertPromptArtifactPromoted(t, st, findRecordByProp(t, st, "link", "url", "https://docs.example.com/ui-prompt"), proj, subTask)
-	assertPromptArtifactPromoted(t, st, findRecordByProp(t, st, "document", "path", "internal/signals/prompt_artifacts.go"), proj, subTask)
+	assertPromptArtifactPromoted(t, st, findRecordByProp(t, st, domain.CodeFileKind, "path", "internal/signals/prompt_artifacts.go"), proj, subTask)
 
 	// 2. pane.send via runAction.
 	if err := a.runAction("pane.send", map[string]any{
