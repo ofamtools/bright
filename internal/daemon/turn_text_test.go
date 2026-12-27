@@ -51,3 +51,30 @@ func TestARunningScreenWritesTheTurnOnlyAtItsEnds(t *testing.T) {
 		t.Errorf("%d writes for what was there", writes)
 	}
 }
+
+func TestSupersededShellOpenTurnClosesToScreen(t *testing.T) {
+	ctx := context.Background()
+	srv, _, st := startTestDaemon(t)
+	if _, err := st.Create(ctx, "pane", "sh1", map[string]any{"harness": "shell"}); err != nil {
+		t.Fatal(err)
+	}
+	first, err := st.Create(ctx, "turn", "t-open-1", map[string]any{
+		"paneId": "sh1", "harness": "shell", "prompt": "echo 1", "status": "working", "textState": domain.TextOpen,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Create(ctx, "turn", "t-open-2", map[string]any{
+		"paneId": "sh1", "harness": "shell", "prompt": "echo 2", "status": "working",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	srv.onPaneStateChange(mux.PaneInfo{ID: "sh1", Harness: "shell", Status: "running", Alive: true}, "$ echo 2")
+	got, err := st.Get(ctx, first.Ref())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.StringProp("status") != "answered" || got.StringProp("textState") != domain.TextScreen {
+		t.Fatalf("superseded shell turn = status:%q textState:%q, want answered/screen", got.StringProp("status"), got.StringProp("textState"))
+	}
+}

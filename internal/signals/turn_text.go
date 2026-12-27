@@ -190,10 +190,44 @@ func waitedLongEnough(turn domain.Record, by string) map[string]any {
 	return map[string]any{domain.HookOpenProp: false, domain.OverByProp: by, "updatedAt": turn.UpdatedAt.UTC().Format(time.RFC3339Nano)}
 }
 
-// PaneEnded closes a turn that waits for helpers of its agent, because the pane is gone.
+// PaneEnded closes a turn that waits for helpers of its agent, or an open screen-only turn,
+// because the pane is gone.
 func (e *Extractor) PaneEnded(ctx context.Context, turn domain.Record) {
 	if domain.TurnIsWhole(turn) && turn.BoolProp(domain.HookOpenProp) {
 		_, _ = e.patchTurn(ctx, turn, waitedLongEnough(turn, domain.OverByPane))
+		return
+	}
+	if turn.StringProp(domain.TextStateProp) == domain.TextOpen && !transcript.Saves(turn.StringProp("harness")) && !domain.PromptFromAgent(turn) {
+		_ = e.store.CorrectStatus(ctx, turn, domain.TextStateProp, domain.TextScreen)
+	}
+}
+
+// CloseSupersededOpenScreenTurns transitions older textState="open" turns on panes whose
+// harness does not save transcripts (e.g. shell) to textState="screen" so they never stay
+// permanently open after a newer turn supersedes them.
+func (e *Extractor) CloseSupersededOpenScreenTurns(ctx context.Context, paneID, tool string, newest map[string]domain.Record) {
+	if tool != "" && transcript.Saves(tool) {
+		return
+	}
+	q := domain.Query{Kind: "turn", IncludeArchived: true}
+	if paneID != "" {
+		q.Filters = map[string]string{"paneId": paneID}
+	}
+	turns, err := e.store.List(ctx, q)
+	if err != nil {
+		return
+	}
+	for _, tr := range turns {
+		if tr.StringProp(domain.TextStateProp) != domain.TextOpen || domain.PromptFromAgent(tr) {
+			continue
+		}
+		if last, ok := newest[tr.StringProp("paneId")]; ok && last.ID == tr.ID {
+			continue
+		}
+		if transcript.Saves(cmp.Or(tool, tr.StringProp("harness"))) {
+			continue
+		}
+		_ = e.store.CorrectStatus(ctx, tr, domain.TextStateProp, domain.TextScreen)
 	}
 }
 

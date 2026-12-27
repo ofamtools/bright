@@ -235,3 +235,32 @@ func TestOlderTurnsAreSortedOnlyWhenAsked(t *testing.T) {
 		t.Error(status.Message)
 	}
 }
+
+func TestStuckOpenTurnsDoNotStarveOtherPanes(t *testing.T) {
+	r := newTopicRig(t)
+	// Fill more than the TurnsToSort query window (10 * sortBundle = 60) with older stuck
+	// open shell turns and follow-up turns on those same panes.
+	for i := range 5 {
+		pane := fmt.Sprintf("shell-%d", i)
+		r.turn(fmt.Sprintf("open cmd %d", i), map[string]any{
+			"paneId": pane, "harness": "shell", "status": "answered", "textState": "open",
+		})
+		for j := range 13 {
+			r.turn(fmt.Sprintf("later shell %d-%d", i, j), map[string]any{
+				"paneId": pane, "harness": "shell", "status": "answered", "textState": "screen",
+			})
+		}
+	}
+	laterOnBlockedPane := r.turn("still behind open on shell-0", map[string]any{
+		"paneId": "shell-0", "harness": "shell", "status": "answered", "textState": "whole",
+	})
+	finished := r.turn("ship the topic sorter fix", map[string]any{
+		"paneId": "agent-1", "harness": "claude", "status": "done", "textState": "whole", "overBy": "agent",
+	})
+
+	if n := r.round(newTopicAnswer("Topic Sorter")); n != 1 {
+		t.Fatalf("took %d turns, want 1 (other pane's finished turn must not be starved)", n)
+	}
+	r.expect(finished, "Topic Sorter by model")
+	r.expect(laterOnBlockedPane, "")
+}
