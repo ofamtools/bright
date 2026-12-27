@@ -31,6 +31,8 @@ func TestQueueStartsAt(t *testing.T) {
 		"own times":                       {queue: map[string]any{"pauseSec": 5, "longestSec": 7}, entries: []Record{entry(EntryReady, 0, time.Second)}, at: 5 * time.Second},
 		"what left the queue counts not":  {entries: []Record{entry(EntryReady, 0, min), entry(EntryClosed, 5*min, 0), entry(EntryTaken, 5*min, 0)}, at: 2 * min},
 		"nothing ready":                   {entries: []Record{entry(EntryGettingReady, 0, 0), entry(EntryWaitsForYou, 0, 0)}, never: true},
+		"nothing ready at once":           {queue: map[string]any{"starts": QueueAtOnce}, entries: []Record{entry(EntryGettingReady, 0, 0)}, never: true},
+		"asked, but nothing is ready":     {queue: map[string]any{"startNow": true, "startNowAt": noon.Format(time.RFC3339Nano)}, entries: []Record{entry(EntryGettingReady, 0, 0)}, never: true},
 		"at once":                         {queue: map[string]any{"starts": QueueAtOnce}, entries: []Record{entry(EntryReady, 0, min)}, at: min},
 		"by key":                          {queue: map[string]any{"starts": QueueByKey}, entries: []Record{entry(EntryReady, 0, min)}, never: true},
 		"by key, asked":                   {queue: map[string]any{"starts": QueueByKey, "startNow": true, "startNowAt": noon.Add(3 * min).Format(time.RFC3339Nano)}, entries: []Record{entry(EntryReady, 0, min, "goesAlong")}, at: 3 * min},
@@ -49,7 +51,7 @@ func TestQueueStartsAt(t *testing.T) {
 			props[k] = v
 		}
 		at, ok := QueueStartsAt(Record{Props: props}, c.entries, func(e Record) bool { return !e.BoolProp("standsStill") })
-		if ok == c.never || ok && !at.Equal(noon.Add(c.at)) {
+		if ok == c.never || ok && !at.Equal(noon.Add(c.at)) || !ok && !at.IsZero() {
 			t.Errorf("%s: %v %v, want noon + %v", name, at, ok, c.at)
 		}
 	}

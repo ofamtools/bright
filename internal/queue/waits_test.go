@@ -25,6 +25,19 @@ func TestTheQueueWaitsForWhatIsGettingReady(t *testing.T) {
 	l.take(l.began("Dry"), sock, shirt)
 }
 
+// TestWaitingWithoutALimitNamesNoTime, or the keeper would look again and again without a rest.
+func TestWaitingWithoutALimitNamesNoTime(t *testing.T) {
+	l := newLaundry(t, map[string]any{"longestSec": 0})
+	l.ready("sock", "s1")
+	l.add("shirt", "h1")
+	l.look(time.Second)
+	l.began("Wash")
+	if next := l.look(time.Hour); !next.IsZero() {
+		t.Fatalf("it looks again at %v, though nobody knows when it starts", next)
+	}
+	l.starts("Wash", "Wash")
+}
+
 // TestWhatStandsStillHoldsUpNobody, also not those who stand in line behind it.
 func TestWhatStandsStillHoldsUpNobody(t *testing.T) {
 	l := newLaundry(t, nil)
@@ -55,7 +68,9 @@ func TestWhatFailsOnMainTooIsTriedOnceForEachCommitOfIt(t *testing.T) {
 			"output": `{"answer":"none","breaking":[],"failsOn":{"name":"origin/main","commit":"` + main + `"},"output":"cut of`}}})
 		l.end(dry, "failed", "It fails on origin/main too")
 		for range 3 {
-			l.look(time.Hour)
+			if next := l.look(time.Hour); !next.IsZero() {
+				t.Fatalf("it looks again at %v, though nothing is due", next)
+			}
 		}
 		l.is(sock, domain.EntryWaitsForYou, "when origin/main has another commit")
 		if main == "m1" {

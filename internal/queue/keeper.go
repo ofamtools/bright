@@ -229,7 +229,10 @@ func (k *Keeper) lookAt(ctx context.Context, q domain.Record, runs *runBook, sta
 		return time.Time{}, nil
 	}
 	at, due := domain.QueueStartsAt(q, entries, runs.goesOnIn(q))
-	if !due || at.After(now) && !q.BoolProp("startNow") {
+	if !due {
+		return time.Time{}, nil
+	}
+	if at.After(now) && !q.BoolProp("startNow") {
 		return at, nil
 	}
 	if runs.hasNoTurn(q.StringProp("runPipelineId"), starting) {

@@ -42,7 +42,7 @@ func EntryWaits(state string) bool {
 
 // QueueStartsAt is when a queue starts with these entries, if nothing else comes and nothing
 // of it is at work. It is false when it does not start by itself, or when nobody can say it yet because
-// it waits for others without a limit. entries are those of the queue, and goesOn is as for
+// it waits for others without a limit. The time is zero then. entries are those of the queue, and goesOn is as for
 // QueueWaitsFor.
 func QueueStartsAt(queue Record, entries []Record, goesOn func(entry Record) bool) (time.Time, bool) {
 	if queue.BoolProp("held") || queue.StringProp("runPipelineId") == "" {
@@ -63,16 +63,22 @@ func QueueStartsAt(queue Record, entries []Record, goesOn func(entry Record) boo
 			first, starts = at, true
 		}
 	}
-	if queue.BoolProp("startNow") {
-		return EntryTime(queue, "startNowAt"), ready
+	if queue.BoolProp("startNow") && ready {
+		return EntryTime(queue, "startNowAt"), true
+	}
+	if queue.BoolProp("startNow") || !starts {
+		return time.Time{}, false
 	}
 	switch queue.StringProp("starts") {
 	case QueueAtOnce:
-		return first, starts
+		return first, true
 	case QueueAfterPause:
 		at, longest := last.Add(QueuePause(queue)), secondsOf(queue, "longestSec", QueueLongestSec)
 		if len(QueueWaitsFor(queue, entries, goesOn)) > 0 {
-			return first.Add(longest), longest > 0
+			if longest <= 0 {
+				return time.Time{}, false
+			}
+			return first.Add(longest), true
 		}
 		if longest > 0 && first.Add(longest).Before(at) {
 			at = first.Add(longest)
@@ -80,7 +86,7 @@ func QueueStartsAt(queue Record, entries []Record, goesOn func(entry Record) boo
 		if at.Before(first) {
 			at = first
 		}
-		return at, starts
+		return at, true
 	}
 	return time.Time{}, false
 }
