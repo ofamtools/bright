@@ -1,5 +1,27 @@
 [
 {
+  "version": "v0.3.169",
+  "date": "2026-12-27",
+  "summary": "[[Document Index Folder Picker]] in Bright Web (`Browse folders…`) and [[Agent Markdown Link Guidance]] for clickable file and web links",
+  "changes": [
+    {
+      "text": "[[Document Index Folder Picker]] adds `Browse folders…` on the Bright Web Document Index so you can walk folders, mark folders or files across directories, and add them at once",
+      "where": "The Document Index page in Bright Web (`/md/index`, opened with `bright web`)",
+      "look": "Click `Browse folders…` on the Document Index page, walk folders by clicking or with `↑`/`↓`, `enter`, `space`, and `backspace` (or type a `/` or `~/` path and press `enter`), mark folders or documents, check or uncheck `With all folders inside`, and click `Add` (or press `⌘/ctrl+enter`).",
+      "expect": "Marked folders are scanned and marked documents are added to the index in one go, already-indexed items show `in the index`, your last folder is remembered, and single-folder servers keep the picker and symlinks inside the served root.",
+      "feature": "Bright Web"
+    },
+    {
+      "text": "[[Agent Markdown Link Guidance]] tells agents via `bright skill`, `bright prime`, global setup, and MCP to link files and URLs as clickable Markdown links instead of bare filenames",
+      "where": "`bright skill`, `bright prime`, MCP `initialize` instructions, and new Markdown pages, documents, decisions, Q&A answers, project context, and comments written by agents",
+      "look": "Run `bright prime` or `bright skill`, or ask an agent to write a page, decision, Q&A answer, project context item, or comment that references local files or URLs.",
+      "expect": "Agents use `[label](URL)` with the URL from `bright web url <path>` (or `https://...`) inside Bright records, relative paths inside `.md` files on disk, and plain `/ref:page:slug` or record IDs for clickable TUI pills—avoiding `file://` and bare absolute paths that Bright Web cannot open.",
+      "feature": "Agent Guidance"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.168",
   "date": "2026-12-27",
   "summary": "[[Markdown Path Links]] in Bright Web: paths to Markdown and Mermaid files become clickable links",
