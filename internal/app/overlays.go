@@ -510,14 +510,19 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 				return
 			}
 			// Step 2: Escape in NORMAL mode closes the modal.
-			a.ui.overlay = overlayNone
+			a.ui.overlay = a.ui.takeOverlayUnder()
 			return
 		}
 		if k.Name == "enter" {
 			if len(items) > 0 {
 				chosen := items[clampIdx(a.ui.overlayIdx, len(items))]
 				useDot := a.ui.overlay == overlayActions && a.ui.dots.HasFocus()
-				a.ui.overlay = overlayNone
+				under := a.ui.takeOverlayUnder()
+				nextOverlay := under
+				if strings.HasPrefix(chosen.ID, "ui.page.") || strings.HasPrefix(chosen.ID, "ui.nav.") || chosen.ID == "ui.tasks.modal" || chosen.ID == "ui.today.modal" {
+					nextOverlay = overlayNone
+				}
+				a.ui.overlay = nextOverlay
 				if useDot {
 					target, ok := a.dotActionTarget()
 					if !ok {
@@ -538,7 +543,7 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 		case "i", "a", "A", "/":
 			a.ui.overlayInsert = true
 		case "q":
-			a.ui.overlay = overlayNone
+			a.ui.overlay = a.ui.takeOverlayUnder()
 		}
 	}
 }

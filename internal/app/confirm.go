@@ -46,17 +46,19 @@ func (a *App) confirmOrRunAction(actionID string, args map[string]any) {
 		a.openConfirmForAction(sp, args)
 		return
 	}
+	returnModal := a.ui.currentOverlay()
 	a.runAction(actionID, args)
-	if ok && sp.Destructive && a.tasksModalOpen() {
+	if ok && sp.Destructive && (returnModal == overlayTasks || returnModal == overlayToday) && a.ui.currentOverlay() == returnModal {
 		a.refreshCacheIfNeeded()
-		if f, ok := a.modalFacts(overlayTasks); ok && !f.Editing {
-			a.tellModal(overlayTasks, page.Select{Index: f.Cursor.At})
+		if f, has := a.modalFacts(returnModal); has && !f.Editing {
+			a.tellModal(returnModal, page.Select{Index: f.Cursor.At})
 		}
 	}
 }
 
 func (a *App) openConfirmForAction(sp catalog.ActionSpec, args map[string]any) {
-	returnToTasksModal := a.tasksModalOpen()
+	returnModal := a.ui.currentOverlay()
+	keepTaskModal := returnModal == overlayTasks || returnModal == overlayToday
 	targetKind, targetID := a.confirmTargetRef(sp, args)
 	opts := a.confirmOptions(sp, args, targetKind, targetID)
 	argsCopy := map[string]any{}
@@ -71,11 +73,13 @@ func (a *App) openConfirmForAction(sp catalog.ActionSpec, args map[string]any) {
 		case confirm.Cancelled:
 			a.setStatus("Cancelled", false)
 		}
-		if returnToTasksModal && !a.dialogOpen() {
+		if keepTaskModal && !a.dialogOpen() {
 			a.refreshCacheIfNeeded()
-			a.openTasksModal()
-			if f, ok := a.modalFacts(overlayTasks); ok && !f.Editing {
-				a.tellModal(overlayTasks, page.Select{Index: f.Cursor.At})
+			if a.ui.currentOverlay() != returnModal {
+				a.openModal(returnModal, page.Show{})
+			}
+			if f, ok := a.modalFacts(returnModal); ok && !f.Editing {
+				a.tellModal(returnModal, page.Select{Index: f.Cursor.At})
 			}
 		}
 	})
@@ -118,6 +122,18 @@ func (a *App) confirmOptions(sp catalog.ActionSpec, args map[string]any, targetK
 				}
 				if subCount := len(domain.BuildLaneForest(active).PostOrder(targetID)) - 1; subCount > 0 {
 					body = fmt.Sprintf("Archive this lane and its %d sublane(s) bottom-up (leaves first)? All %d lanes stay preserved in the archive — press u to undo the whole tree.", subCount, subCount+1)
+				} else {
+					body = "Archive this record? It will be hidden from active views while preserving all properties and relations. Press u to undo or restore it anytime."
+				}
+			} else if targetKind == "task" && targetID != "" && a.settingBool("task.cascade_archive", true) {
+				var active []domain.Record
+				for _, tk := range a.allCachedTasks() {
+					if !tk.BoolProp("archived") {
+						active = append(active, tk)
+					}
+				}
+				if subCount := len(domain.TaskSubtreePostOrder(active, targetID, nil)) - 1; subCount > 0 {
+					body = fmt.Sprintf("Archive this task and its %d subtask(s) bottom-up (leaves first)? All %d tasks stay preserved in the archive — press u to undo the whole tree.", subCount, subCount+1)
 				} else {
 					body = "Archive this record? It will be hidden from active views while preserving all properties and relations. Press u to undo or restore it anytime."
 				}

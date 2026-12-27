@@ -281,12 +281,18 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		a.navForward()
 		return dispatch.Result{Message: "History forward"}, true, nil
 	case "ui.palette.open":
+		if cur := a.ui.currentOverlay(); isPreservedModal(cur) {
+			a.ui.setOverlayUnder(cur)
+		}
 		a.ui.overlay = overlayPalette
 		a.ui.overlayBuf.Clear()
 		a.ui.overlayIdx = 0
 		a.ui.overlayInsert = true
 		return dispatch.Result{Message: "Opened command palette"}, true, nil
 	case "ui.actions.open":
+		if cur := a.ui.currentOverlay(); isPreservedModal(cur) {
+			a.ui.setOverlayUnder(cur)
+		}
 		a.ui.overlay = overlayActions
 		a.ui.overlayBuf.Clear()
 		a.ui.overlayIdx = 0
