@@ -88,6 +88,9 @@ type Launch struct {
 	profileCur      int
 	projectCur      int
 	cwdCur          int
+	profileOnAdd    bool
+	projectOnAdd    bool
+	cwdOnAdd        bool
 	editingPrompt   bool
 	promptBuf       *textedit.Buffer
 	givenPrompt     string // as it was when the dialog opened
@@ -231,9 +234,11 @@ func (p *Launch) handleClick(in page.Click, s page.Snapshot) []page.Effect {
 		profs := p.profiles(s)
 		if in.Index >= len(profs) {
 			p.profileCur = len(profs)
+			p.profileOnAdd = true
 			return []page.Effect{page.Result{Value: LaunchCreate{Kind: "profile", ProjectID: p.projectID}}}
 		}
 		p.profileCur = clamp(in.Index, len(profs))
+		p.profileOnAdd = false
 		p.profileID = profs[p.profileCur].ID
 		p.errMsg = ""
 	case "launch_project":
@@ -242,9 +247,11 @@ func (p *Launch) handleClick(in page.Click, s page.Snapshot) []page.Effect {
 		projs := p.projects(s)
 		if in.Index >= len(projs) {
 			p.projectCur = len(projs)
+			p.projectOnAdd = true
 			return []page.Effect{page.Result{Value: LaunchCreate{Kind: "project", ProjectID: p.projectID}}}
 		}
 		p.projectCur = clamp(in.Index, len(projs))
+		p.projectOnAdd = false
 		p.selectProject(projs[p.projectCur].ID, s)
 	case "launch_cwd":
 		p.editingPrompt = false
@@ -252,9 +259,11 @@ func (p *Launch) handleClick(in page.Click, s page.Snapshot) []page.Effect {
 		cwds := p.cwds(s)
 		if in.Index >= len(cwds) {
 			p.cwdCur = len(cwds)
+			p.cwdOnAdd = true
 			return []page.Effect{page.Result{Value: LaunchCreate{Kind: "dir", ProjectID: p.projectID}}}
 		}
 		p.cwdCur = clamp(in.Index, len(cwds))
+		p.cwdOnAdd = false
 		p.cwd = cwds[p.cwdCur].Path
 		p.cwdUserPicked = true
 		p.errMsg = ""
@@ -381,12 +390,15 @@ func (p *Launch) triggerCreateForCurrentRow(s page.Snapshot) []page.Effect {
 	switch p.rowIdx {
 	case launchRowProfile:
 		p.profileCur = len(p.profiles(s))
+		p.profileOnAdd = true
 		return []page.Effect{page.Result{Value: LaunchCreate{Kind: "profile", ProjectID: p.projectID}}}
 	case launchRowProject:
 		p.projectCur = len(p.projects(s))
+		p.projectOnAdd = true
 		return []page.Effect{page.Result{Value: LaunchCreate{Kind: "project", ProjectID: p.projectID}}}
 	case launchRowCwd:
 		p.cwdCur = len(p.cwds(s))
+		p.cwdOnAdd = true
 		return []page.Effect{page.Result{Value: LaunchCreate{Kind: "dir", ProjectID: p.projectID}}}
 	}
 	return nil
@@ -435,6 +447,7 @@ func (p *Launch) stepStrip(delta int, s page.Snapshot) {
 		profs := p.profiles(s)
 		total := len(profs) + 1 // trailing `+`
 		p.profileCur = max(0, min(total-1, p.profileCur+delta))
+		p.profileOnAdd = p.profileCur >= len(profs)
 		if p.profileCur < len(profs) {
 			p.profileID = profs[p.profileCur].ID
 		}
@@ -442,6 +455,7 @@ func (p *Launch) stepStrip(delta int, s page.Snapshot) {
 		projs := p.projects(s)
 		total := len(projs) + 1 // trailing `+`
 		p.projectCur = max(0, min(total-1, p.projectCur+delta))
+		p.projectOnAdd = p.projectCur >= len(projs)
 		if p.projectCur < len(projs) {
 			p.selectProject(projs[p.projectCur].ID, s)
 		}
@@ -449,6 +463,7 @@ func (p *Launch) stepStrip(delta int, s page.Snapshot) {
 		cwds := p.cwds(s)
 		total := len(cwds) + 1 // trailing `+`
 		p.cwdCur = max(0, min(total-1, p.cwdCur+delta))
+		p.cwdOnAdd = p.cwdCur >= len(cwds)
 		if p.cwdCur < len(cwds) {
 			p.cwd = cwds[p.cwdCur].Path
 			p.cwdUserPicked = true
@@ -463,32 +478,38 @@ func (p *Launch) jumpStrip(first bool, s page.Snapshot) {
 		profs := p.profiles(s)
 		if first {
 			p.profileCur = 0
+			p.profileOnAdd = false
 			if len(profs) > 0 {
 				p.profileID = profs[0].ID
 			}
 		} else {
 			p.profileCur = len(profs) // `+`
+			p.profileOnAdd = true
 		}
 	case launchRowProject:
 		projs := p.projects(s)
 		if first {
 			p.projectCur = 0
+			p.projectOnAdd = false
 			if len(projs) > 0 {
 				p.selectProject(projs[0].ID, s)
 			}
 		} else {
 			p.projectCur = len(projs) // `+`
+			p.projectOnAdd = true
 		}
 	case launchRowCwd:
 		cwds := p.cwds(s)
 		if first {
 			p.cwdCur = 0
+			p.cwdOnAdd = false
 			if len(cwds) > 0 {
 				p.cwd = cwds[0].Path
 				p.cwdUserPicked = true
 			}
 		} else {
 			p.cwdCur = len(cwds) // `+`
+			p.cwdOnAdd = true
 		}
 	}
 }
@@ -499,6 +520,7 @@ func (p *Launch) selectProject(projectID string, s page.Snapshot) {
 	p.projectCleared = false
 	if changed {
 		p.cwdUserPicked = false
+		p.cwdOnAdd = false
 		cwds := p.cwds(s)
 		if len(cwds) > 0 {
 			p.cwd = cwds[0].Path
@@ -530,6 +552,7 @@ func (p *Launch) ensureSynced(s page.Snapshot) {
 }
 
 func (p *Launch) syncProfileCursor(s page.Snapshot) {
+	p.profileOnAdd = false
 	profs := p.profiles(s)
 	if len(profs) == 0 {
 		p.profileCur = 0
@@ -546,6 +569,7 @@ func (p *Launch) syncProfileCursor(s page.Snapshot) {
 }
 
 func (p *Launch) syncProjectCursor(s page.Snapshot) {
+	p.projectOnAdd = false
 	projs := p.projects(s)
 	if len(projs) == 0 {
 		p.projectCur = 0
@@ -563,6 +587,7 @@ func (p *Launch) syncProjectCursor(s page.Snapshot) {
 }
 
 func (p *Launch) syncCwdCursor(s page.Snapshot) {
+	p.cwdOnAdd = false
 	cwds := p.cwds(s)
 	if len(cwds) == 0 {
 		p.cwdCur = 0
@@ -582,14 +607,26 @@ func (p *Launch) syncCwdCursor(s page.Snapshot) {
 
 func (p *Launch) clampCursors(s page.Snapshot) {
 	profs := p.profiles(s)
-	p.profileCur = max(0, min(len(profs), p.profileCur))
+	if p.profileOnAdd {
+		p.profileCur = len(profs)
+	} else {
+		p.profileCur = max(0, min(len(profs), p.profileCur))
+	}
 	projs := p.projects(s)
-	p.projectCur = max(0, min(len(projs), p.projectCur))
+	if p.projectOnAdd {
+		p.projectCur = len(projs)
+	} else {
+		p.projectCur = max(0, min(len(projs), p.projectCur))
+	}
 	cwds := p.cwds(s)
-	p.cwdCur = max(0, min(len(cwds), p.cwdCur))
-	if p.cwd == "" && len(cwds) > 0 {
-		p.cwd = cwds[0].Path
-		p.cwdCur = 0
+	if p.cwdOnAdd {
+		p.cwdCur = len(cwds)
+	} else {
+		p.cwdCur = max(0, min(len(cwds), p.cwdCur))
+		if p.cwd == "" && len(cwds) > 0 {
+			p.cwd = cwds[0].Path
+			p.cwdCur = 0
+		}
 	}
 }
 

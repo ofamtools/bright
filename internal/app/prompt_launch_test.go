@@ -373,3 +373,69 @@ func TestPromptLaunchHonorsClearedProjectAndPrompt(t *testing.T) {
 		t.Errorf("feed = %+v, want no project", got)
 	}
 }
+
+func TestPromptLaunchCaretAndDollarStayOnLineAndPlus(t *testing.T) {
+	ctx := context.Background()
+	a, st, _ := newFeedTestRig(t)
+
+	proj, _ := st.Create(ctx, "project", "proj-strip", map[string]any{
+		"title": "Strip", "status": "active",
+		"cwd":  "/tmp/strip-a",
+		"dirs": []string{"/tmp/strip-a", "/tmp/strip-b", "/tmp/strip-c"},
+	})
+	for _, id := range []string{"tk-1", "tk-2", "tk-3"} {
+		_, _ = st.Create(ctx, "task", id, map[string]any{"title": id, "status": "todo"})
+	}
+	a.ui.page = pageTasks
+	a.reloadCache()
+
+	// On a 1-column list (Tasks), ^ and $ must not cross lines.
+	a.HandleKeyForTest(keymap.Key{Name: "j", Rune: 'j'})
+	before, _ := a.focusedRecord()
+	a.HandleKeyForTest(keymap.Key{Name: "$", Rune: '$'})
+	afterDollar, _ := a.focusedRecord()
+	a.HandleKeyForTest(keymap.Key{Name: "^", Rune: '^'})
+	afterCaret, _ := a.focusedRecord()
+	if afterDollar.ID != before.ID || afterCaret.ID != before.ID {
+		t.Fatalf("^/$ crossed lines on 1-col list: before=%q after$=%q after^=%q", before.ID, afterDollar.ID, afterCaret.ID)
+	}
+
+	// Open the Launch modal and move to line 3 (Directory, row index 2).
+	a.launchDialogForSpawn(map[string]any{"projectId": proj.ID})
+	lp, ok := a.activeLaunchPage()
+	if !ok {
+		t.Fatalf("expected Launch modal open")
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "j", Rune: 'j'})
+	a.HandleKeyForTest(keymap.Key{Name: "j", Rune: 'j'})
+	if lp.RowIndex() != 2 {
+		t.Fatalf("row = %d, want 2 (Directory)", lp.RowIndex())
+	}
+
+	// $ stays on Directory and lands on `+`, and pressing $ again stays on `+`.
+	a.HandleKeyForTest(keymap.Key{Name: "$", Rune: '$'})
+	if lp.RowIndex() != 2 {
+		t.Fatalf("$ crossed lines on Launch: row = %d, want 2", lp.RowIndex())
+	}
+	plusPos := lp.CwdCursor()
+	if plusPos < 3 {
+		t.Fatalf("$ did not land on +: CwdCursor = %d, want >= 3", plusPos)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "$", Rune: '$'})
+	if lp.RowIndex() != 2 || lp.CwdCursor() != plusPos {
+		t.Fatalf("second $ moved off +: row=%d cur=%d want row=2 cur=%d", lp.RowIndex(), lp.CwdCursor(), plusPos)
+	}
+
+	// ^ stays on Directory and jumps to the first directory (index 0), not Profile.
+	a.HandleKeyForTest(keymap.Key{Name: "^", Rune: '^'})
+	if lp.RowIndex() != 2 || lp.CwdCursor() != 0 {
+		t.Fatalf("^ crossed lines or failed to jump to first dir: row=%d cur=%d", lp.RowIndex(), lp.CwdCursor())
+	}
+
+	// 0 also stays on Directory and jumps to index 0 after moving right.
+	a.HandleKeyForTest(keymap.Key{Name: "l", Rune: 'l'})
+	a.HandleKeyForTest(keymap.Key{Name: "0", Rune: '0'})
+	if lp.RowIndex() != 2 || lp.CwdCursor() != 0 {
+		t.Fatalf("0 crossed lines or failed to jump to first dir: row=%d cur=%d", lp.RowIndex(), lp.CwdCursor())
+	}
+}
