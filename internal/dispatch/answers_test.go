@@ -115,3 +115,30 @@ func TestMovedMessageNeverReachesTheOldPane(t *testing.T) {
 		})
 	}
 }
+
+// An archived pane is found by its ID, but it can never get a message.
+func TestMessageDoesNotWaitForAnArchivedPane(t *testing.T) {
+	r := newAnswerRig(t)
+	r.set("setting", domain.MessageQueueSetting, "value", domain.QueueAsk)
+	id := r.must(false, "pane.send", map[string]any{"id": "codex", "text": "hello"}).Data.(domain.Record).ID
+	archive := func(pane string) {
+		t.Helper()
+		r.must(true, "record.delete", map[string]any{"kind": "pane", "id": pane})
+	}
+
+	archive("claude")
+	if _, err := r.run(t.Context(), true, "message.move", map[string]any{"id": id, "paneId": "claude"}); err == nil || !strings.Contains(err.Error(), "has ended") {
+		t.Fatalf("the move to an archived pane gives %v", err)
+	}
+	if got := r.state(id); got != domain.MessageWaiting {
+		t.Fatalf("after the refused move it is %s", got)
+	}
+
+	r.must(true, "message.approve", map[string]any{"id": id})
+	archive("codex") // after the okay
+	r.rounds()
+	rec, _ := r.st.Get(t.Context(), domain.Ref{Kind: "message", ID: id})
+	if rec.StringProp("state") != domain.MessageWaiting || rec.StringProp("note") != domain.NotePaneEnded {
+		t.Fatalf("it is %s: %q", rec.StringProp("state"), rec.StringProp("note"))
+	}
+}

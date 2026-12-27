@@ -13,12 +13,18 @@ import (
 )
 
 type Page struct {
-	tab    int
-	rows   list.List
-	lastW  int
-	lastH  int
-	search *searchbox.Box
-	shown  domain.Ref // the record that enter went to: listed whatever the search
+	tab           int
+	rows          list.List
+	lastW         int
+	lastH         int
+	search        *searchbox.Box
+	shown         domain.Ref // the record that enter went to: listed whatever the search
+	scopeOverride string
+	colIdx        int
+	expandedCols  map[string]map[int]bool
+	customWidths  map[string]map[int]int
+	pendingRef    domain.Ref
+	pendingProp   string
 }
 
 type tab struct {
@@ -43,10 +49,25 @@ func tabs() []tab {
 // Spec registers the page.
 func Spec() page.Spec {
 	return page.Spec{
-		New: func() page.Page { return &Page{search: searchbox.New()} },
+		New: func() page.Page {
+			return &Page{
+				search:       searchbox.New(),
+				expandedCols: map[string]map[int]bool{},
+				customWidths: map[string]map[int]int{},
+			}
+		},
 		Keys: []page.Key{
 			{Name: "tab", Mode: "normal", EndsCount: true, Intent: page.Column{Step: 1}},
 			{Name: "enter", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "activate"}},
+			{Name: "m", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "cycle_scope"}},
+			{Name: "<", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "cell_left"}},
+			{Name: ">", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "cell_right"}},
+			{Name: "O", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "edit_cell"}},
+			{Name: "ctrl+e", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "edit_cell"}},
+			{Name: "E", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "toggle_expand_col"}},
+			{Name: "+", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "widen_col"}},
+			{Name: "-", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "narrow_col"}},
+			{Name: "=", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "reset_col"}},
 		},
 	}
 }
@@ -64,6 +85,11 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		"filterTargetKind": t.kind,
 		"filterMode":       mode.ID,
 		"filterModeLabel":  mode.Name,
+		"scope":            p.activeScope(s),
+		"column":           p.colName(t, p.colIdx),
+	}
+	if p.expandedCols[t.kind][p.colIdx] {
+		extra["colExpanded"] = "true"
 	}
 	if strings.TrimSpace(p.search.Text()) != "" {
 		extra["filtering"] = "true"
@@ -93,6 +119,24 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			if rows := p.records(s); len(rows) > 0 {
 				return activate(rows[p.rows.At(len(rows))])
 			}
+		case "cycle_scope":
+			return p.cycleScope(s)
+		case "cell_left":
+			return p.moveCell(-1, s)
+		case "cell_right":
+			return p.moveCell(1, s)
+		case "edit_cell":
+			return p.editCell(s)
+		case "apply_cell_pick":
+			return p.applyCellPick(in.Arg)
+		case "toggle_expand_col":
+			return p.toggleExpandCol(s)
+		case "widen_col":
+			return p.adjustColWidth(s, 8)
+		case "narrow_col":
+			return p.adjustColWidth(s, -8)
+		case "reset_col":
+			return p.resetColWidth(s)
 		}
 	case page.Reveal:
 		p.reveal(in.Record, s)
@@ -115,6 +159,9 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		case "row":
 			rows := p.records(s)
 			p.rows.Select(in.Index, len(rows))
+			if in.Sub >= 0 && in.Sub < numCols {
+				p.colIdx = in.Sub
+			}
 			if fits(p.lastW, p.lastH) {
 				p.rows.Settle(len(rows), max(1, p.lastH-rowsTop-1))
 			}

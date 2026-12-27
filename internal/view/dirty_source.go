@@ -64,6 +64,11 @@ func (r row) drawFile(f Frame, x, y, right int, bg vt.Color) {
 
 func (h header) empty() bool { return h.text == "" }
 
+// section is what a page gets to know of it. first is its first spot.
+func (h header) section(first int) Section {
+	return Section{title: h.text, color: h.color, first: first}
+}
+
 // draw draws the title of a section and the line below it: the names of the columns when it
 // lists files.
 func (h header) draw(f Frame, y int) {

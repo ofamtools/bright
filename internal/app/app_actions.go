@@ -10,6 +10,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/agents"
+	"bright/internal/page/data"
 	"bright/internal/page/picker"
 	"bright/internal/page/pipelines"
 	"bright/internal/page/sandbox"
@@ -51,8 +52,27 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 				}
 			} else if isFSRecord {
 				switch actionID {
-				case "record.show", "record.set", "record.toggle_star", "record.toggle_pin",
-					"record.toggle_mark", "record.copy", "record.delete",
+				case "record.show":
+					a.rememberVirtualFS(rec)
+				case "record.copy":
+					// In-memory only: copy full path without persisting a SQLite record.
+				case "record.delete":
+					if a.store != nil {
+						if _, err := a.store.Get(context.Background(), rec.Ref()); err != nil {
+							a.setStatus("Not tracked in Bright (in-memory only)", false)
+							return
+						}
+					}
+				case "record.set":
+					// Only materialize on direct key/value writes; opening the edit form stays
+					// in-memory until the user actually commits a field change.
+					if strings.TrimSpace(domain.FormatValue(args["key"])) != "" {
+						rec = a.ensureFocusedFSRecord(rec)
+					} else {
+						a.rememberVirtualFS(rec)
+					}
+				case "record.toggle_star", "record.toggle_pin",
+					"record.toggle_mark",
 					"relation.add", "tag.set", "project.assign", "project.capture", "task.assign":
 					rec = a.ensureFocusedFSRecord(rec)
 				}
@@ -772,8 +792,15 @@ func (a *App) showOutcome(actionID string, args map[string]any, res dispatch.Res
 		}
 	} else if res.UIEffect == "record.show" {
 		if rec, ok := res.Data.(domain.Record); ok && !rec.Ref().IsZero() {
+			a.rememberVirtualFS(rec)
 			a.reloadCache()
 			a.openRecordShow(rec.Ref())
+		}
+	} else if res.UIEffect == "data.apply_query" {
+		if rec, ok := res.Data.(domain.Record); ok && rec.Kind == "query" && rec.ID != "" {
+			a.reloadCache()
+			a.pushNavHistory()
+			a.openHostedPage(pageData, data.LoadQuery(rec.ID))
 		}
 	} else if res.UIEffect == readFile {
 		a.openReader(domain.FormatValue(res.Meta["path"]))

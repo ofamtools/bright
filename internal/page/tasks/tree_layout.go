@@ -45,6 +45,12 @@ func tasksStickyAncestors(s page.Snapshot) bool {
 
 // taskDepth returns the 0-based tree depth of t (0 = root, 1 = direct child, ...).
 func taskDepth(t domain.Record, fv taskFoldView) int {
+	if fv.onlyRoots() {
+		return 0
+	}
+	if fv.isOpened() {
+		return len(fv.ancestors(t.ID))
+	}
 	if lvl := t.IntProp("level"); lvl >= 1 {
 		return lvl - 1
 	}
@@ -62,6 +68,15 @@ func nodeKindFor(depth int, hasChildren, outline bool) outlineNodeKind {
 		return nodeH2
 	}
 	return nodeBullet
+}
+
+// shownDepth is the depth that a row is indented by. The tasks of an opened task start at the
+// left edge, under its heading.
+func (fv taskFoldView) shownDepth(depth int, kind outlineNodeKind) int {
+	if fv.heading != "" && kind == nodeClassic {
+		return max(0, depth-1)
+	}
+	return depth
 }
 
 // outlineIndent returns the horizontal indentation in cells for a row in classic or outline mode.
@@ -261,17 +276,16 @@ func drawStickyRow(scr *render.Screen, railX, gutterX, ry, rowW, maxIndent int, 
 
 	depth := taskDepth(anc, fv)
 	kind := nodeKindFor(depth, fv.hasChildren(anc.ID), outline)
-	indent := outlineIndent(depth, kind, modal, maxIndent)
-	foldW := 0
-	if folding && fv.hasTree() {
-		foldW = 2
-	}
+	indent := outlineIndent(fv.shownDepth(depth, kind), kind, modal, maxIndent)
+	foldW := fv.foldWidth(folding)
 	foldX := gx + indent
 	glyphX := foldX + foldW
 	markerW := outlineMarkerWidth(kind)
 	textX := glyphX + markerW
 
-	if folding && fv.hasTree() && fv.hasChildren(anc.ID) {
+	if fv.isHeading(anc.ID) {
+		scr.DrawText(foldX, ry, 2, "‹", pal.Muted, bg, 0)
+	} else if folding && fv.hasTree() && fv.hasChildren(anc.ID) {
 		scr.DrawText(foldX, ry, 2, "▾", pal.Muted, bg, 0)
 	}
 

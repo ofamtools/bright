@@ -363,7 +363,7 @@ func builtinView(id string) (catalog.BuiltinView, bool) {
 }
 
 // viewContent is what a view says, besides what any record has.
-var viewContent = []string{"title", "noun", "shape", "description", "layout"}
+var viewContent = []string{"title", "noun", "shape", "description", "template", "layout"}
 
 func (d *Dispatcher) resetView(ctx context.Context, actionID string, rec domain.Record, slot string) (Result, error) {
 	builtin, ok := builtinView(rec.ID)

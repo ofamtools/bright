@@ -18,9 +18,16 @@ type taskFoldView struct {
 	today          domain.DayTasks // for the ☀ markers
 	doneSplitIdx   int             // index in visible where bottom Done section starts, or -1
 	doneRootCount  int             // number of fully-done root trees in Done section
+	flat           bool            // the rows are the root tasks alone
+	heading        string          // the opened task: its row is the heading of the list
+	found          map[string]int  // by root task, what the search finds under it; nil without one
 }
 
 func buildTaskFoldView(base []domain.Record, isCollapsed func(string) bool, enabled bool) taskFoldView {
+	return foldViewWith(base, func(t domain.Record) string { return t.StringProp("parentId") }, isCollapsed, enabled)
+}
+
+func foldViewWith(base []domain.Record, parentOf func(domain.Record) string, isCollapsed func(string) bool, enabled bool) taskFoldView {
 	fv := taskFoldView{
 		parentOf:     make(map[string]string, len(base)),
 		childrenOf:   map[string][]string{},
@@ -36,7 +43,7 @@ func buildTaskFoldView(base []domain.Record, isCollapsed func(string) bool, enab
 		present[t.ID] = true
 	}
 	for _, t := range base {
-		pid := t.StringProp("parentId")
+		pid := parentOf(t)
 		if pid == "" || pid == t.ID || !present[pid] {
 			continue
 		}
@@ -183,8 +190,44 @@ func (fv taskFoldView) isDoneDividerBefore(i int) bool {
 // todayByParent reports whether the task is on Today only because a parent is.
 func (fv taskFoldView) todayByParent(id string) bool { return fv.today.Inherited(id) }
 
+// asRoots marks the rows as the root tasks alone, with what a search found under each.
+func (fv taskFoldView) asRoots(found map[string]int) taskFoldView {
+	fv.flat, fv.found = true, found
+	return fv
+}
+
+// headedBy marks the row of id as the heading of the list.
+func (fv taskFoldView) headedBy(id string) taskFoldView {
+	fv.heading = id
+	return fv
+}
+
+func (fv taskFoldView) onlyRoots() bool       { return fv.flat }
+func (fv taskFoldView) isOpened() bool        { return fv.heading != "" }
+func (fv taskFoldView) openedID() string      { return fv.heading }
+func (fv taskFoldView) isSearched() bool      { return fv.found != nil }
+func (fv taskFoldView) foundIn(id string) int { return fv.found[id] }
+
+// isHeading is true for the row that names the opened task.
+func (fv taskFoldView) isHeading(id string) bool { return id != "" && fv.heading == id }
+
+// atTop is true for a task that stands at the top level of the list on screen.
+func (fv taskFoldView) atTop(id string) bool {
+	pid := fv.parentOf[id]
+	return pid == "" || pid == fv.heading
+}
+
 func (fv taskFoldView) hasTree() bool {
 	return fv.hasAnyChildren
+}
+
+// foldWidth is the room before the status glyphs for the fold arrows, or for the arrow back that
+// the heading of an opened task has even when nothing folds.
+func (fv taskFoldView) foldWidth(folding bool) int {
+	if folding && fv.hasTree() || fv.isOpened() {
+		return 2
+	}
+	return 0
 }
 
 func (fv taskFoldView) rows() []domain.Record {
@@ -243,7 +286,7 @@ func (fv taskFoldView) visibleAncestor(id string, isCollapsed func(string) bool)
 func (fv taskFoldView) parentIDs(base []domain.Record) []string {
 	var out []string
 	for _, t := range base {
-		if fv.hasChildren(t.ID) {
+		if fv.hasChildren(t.ID) && !fv.isHeading(t.ID) {
 			out = append(out, t.ID)
 		}
 	}
@@ -265,6 +308,13 @@ func (p *Page) shouldGroupDoneBottom(modalOpen bool, s page.Snapshot) bool {
 }
 
 func (p *Page) foldViewFor(base []domain.Record, modalOpen bool, s page.Snapshot) taskFoldView {
+	if p.twoScreens(s) {
+		fv := p.screenView(base, s)
+		if fv.onlyRoots() && p.shouldGroupDoneBottom(false, s) {
+			fv = fv.withDoneBottom(fv.rows(), s.TaskTree())
+		}
+		return fv
+	}
 	fv := buildTaskFoldView(base, p.b.isCollapsed, p.foldingEnabled(s)).withToday(p.days.of(s, todayISO(s)))
 	if p.shouldGroupDoneBottom(modalOpen, s) {
 		full := s.TaskTree()
@@ -309,12 +359,17 @@ func subtaskWord(n int) string {
 }
 
 func (p *Page) foldAction(state, taskID string, s page.Snapshot) []page.Effect {
+	if effects, done := p.foldOnScreen(state, taskID, s); done {
+		return effects
+	}
 	if !s.Flag("ui.tasks_tree_folding", true) {
 		return []page.Effect{page.Status{Text: "Task tree folding is disabled (ui.tasks_tree_folding)"}}
 	}
 	base := p.baseTasks(s)
 	fv := buildTaskFoldView(base, p.b.isCollapsed, true)
-	if p.shouldGroupDoneBottom(false, s) {
+	if p.twoScreens(s) {
+		fv = p.foldView(s)
+	} else if p.shouldGroupDoneBottom(false, s) {
 		full := s.TaskTree()
 		if len(full) == 0 {
 			full = allTasks(s)
@@ -326,7 +381,7 @@ func (p *Page) foldAction(state, taskID string, s page.Snapshot) []page.Effect {
 		cur, _ = taskByID(base, taskID)
 	}
 	if cur.ID == "" && len(fv.rows()) > 0 {
-		cur = fv.rows()[p.b.at(len(fv.rows()))]
+		cur = fv.rows()[p.at(len(fv.rows()))]
 	}
 
 	switch state {

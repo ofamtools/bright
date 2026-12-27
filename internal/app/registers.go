@@ -425,7 +425,8 @@ func (a *App) performPaste(explicitReg string, rec domain.Record, hasFocus bool)
 			"id":   entry.Record.ID,
 		}
 		if entry.Record.Kind == "task" && hasFocus && rec.Kind == "task" {
-			callArgs["afterId"] = rec.ID
+			param, id := a.pasteBeside(rec)
+			callArgs[param] = id
 		}
 		res, err := a.dispatcher.Execute(context.Background(), "record.paste", callArgs)
 		if err != nil {
@@ -445,7 +446,8 @@ func (a *App) performPaste(explicitReg string, rec domain.Record, hasFocus bool)
 	if txt != "" && (a.ui.currentPage() == pageTasks || a.tasksModalOpen()) {
 		callArgs := map[string]any{"kind": "task", "text": txt}
 		if hasFocus && rec.Kind == "task" {
-			callArgs["afterId"] = rec.ID
+			param, id := a.pasteBeside(rec)
+			callArgs[param] = id
 		}
 		if activeProj := a.activeProjectID(); activeProj != "" {
 			callArgs["projectId"] = activeProj

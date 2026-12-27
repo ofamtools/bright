@@ -75,6 +75,8 @@ type kept struct {
 	Active    keptActive `json:"active"`
 	Hub       keptHub    `json:"hub"`
 	Dock      keptDock   `json:"dock"`
+
+	Screens keptScreens `json:"screens"`
 }
 
 func (b *board) keep(visible []domain.Record) keptBoard {
@@ -127,6 +129,7 @@ func (p *Page) Keep(s page.Snapshot) any {
 	views := allTaskViews(allTasks(s), p.index.of(s), s, p.active.picker(s))
 	k.View = views[p.activeViewIndex(views)].id
 	k.TodayOnly, k.TodayDate, k.TodayView, k.Revealed, k.Active = p.todayOnly, p.todayDate, p.todayView, p.revealedID, p.active.keep()
+	k.Screens = p.screens.keep()
 	k.Hub = keptHub{
 		Focus: p.hubFocus, Drawer: p.drawerOpen, Tab: taskTabs[p.hubTab], At: p.hubIdx, Row: p.hubAt,
 		Search: p.hubSearch.Text(), Sections: p.hubExpandedSec[:], Kinds: p.hubExpandedKind, Scrolls: p.hubScrolls,
@@ -159,6 +162,10 @@ func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 		p.dockFocus, p.dockCollapsed, p.dockIdx, p.dockScroll = k.Dock.Focus, k.Dock.Collapsed, max(0, k.Dock.At), max(0, k.Dock.Top)
 		views := allTaskViews(allTasks(s), p.index.of(s), s, p.active.picker(s))
 		p.view = max(0, slices.IndexFunc(views, func(v taskViewEntry) bool { return v.id == k.View }))
+	}
+	if p.twoScreens(s) {
+		p.screens.resume(k.Screens)
+		p.bringOn(k.Board.Task, s)
 	}
 	p.b.resume(k.Board, p.visible(s), allTasks(s))
 	p.oScroll.resume(k.Top)

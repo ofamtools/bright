@@ -318,6 +318,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		if !ok {
 			return dispatch.Result{Message: "Nothing focused to pin in Inspector"}, true, nil
 		}
+		a.rememberVirtualFS(rec)
 		a.ui.inspectorOpen = true
 		a.ui.inspectorPinned = true
 		a.ui.inspectorPinRef = rec.Ref()
@@ -540,6 +541,15 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		} else {
 			a.tell(pageTasks, tasks.Fold(state, taskID))
 		}
+		return dispatch.Result{}, true, nil
+	case "task.open_list":
+		if a.tasksModalOpen() {
+			a.closeTasksModal()
+		}
+		a.openHostedPage(pageTasks, tasks.OpenList(strings.TrimSpace(domain.FormatValue(args["id"]))))
+		return dispatch.Result{}, true, nil
+	case "task.leave_list":
+		a.tell(pageTasks, tasks.LeaveList())
 		return dispatch.Result{}, true, nil
 	case "checklist_item.fold":
 		state := strings.TrimSpace(domain.FormatValue(args["state"]))

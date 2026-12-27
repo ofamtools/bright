@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -419,6 +420,9 @@ func (s *Store) Delete(ctx context.Context, ref domain.Ref) error {
 
 // List queries records matching optional kind, search text, property filters, and sort order.
 func (s *Store) List(ctx context.Context, q domain.Query) ([]domain.Record, error) {
+	if len(q.Conditions) > 0 || len(q.Sorts) > 0 {
+		return s.QueryRecords(ctx, q)
+	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -1004,15 +1008,24 @@ func (e *AmbiguousRefError) Error() string {
 	return fmt.Sprintf("ambiguous %s %q: matches %d records — %s; refine query or specify ID", e.Kind, e.Query, len(e.Candidates), strings.Join(items, ", "))
 }
 
-// ResolveCandidates applies the same resolution rules to live and persisted records.
+// ResolveCandidates applies the same resolution rules to live and persisted records. An ID that
+// is not there is not found, however similar other records are.
 func ResolveCandidates(kind, labelProp, query string, recs []domain.Record) (domain.Record, error) {
 	query = strings.TrimSpace(query)
 	if query == "" || kind == "" {
 		return domain.Record{}, ErrNotFound
 	}
-	matches := domain.ReferenceMatches(recs, labelProp, query)
+	named := domain.NamesID(kind, query, recs)
+	find := domain.ReferenceMatches
+	if named {
+		find = domain.IDMatches
+	}
+	matches := find(recs, labelProp, query)
 	switch len(matches) {
 	case 0:
+		if named {
+			return domain.Record{}, fmt.Errorf("%w: there is no %s with the ID %s", ErrNotFound, kind, strings.TrimPrefix(query, kind+":"))
+		}
 		return domain.Record{}, fmt.Errorf("%w: no %s matching %q", ErrNotFound, kind, query)
 	case 1:
 		return matches[0], nil
@@ -1030,24 +1043,29 @@ func (s *Store) ResolveRef(ctx context.Context, kind, query string) (domain.Reco
 	if !errors.Is(err, ErrNotFound) {
 		return rec, err
 	}
-	records, err := s.List(ctx, domain.Query{Kind: kind})
+	records, err := s.List(ctx, domain.Query{Kind: kind, IncludeArchived: true})
 	if err != nil {
 		return domain.Record{}, err
 	}
 	labelProp := s.LabelPropForKind(ctx, kind)
+	named := domain.NamesID(kind, query, records)
+	if !named { // words mean an archived record only when no other has them
+		open := slices.DeleteFunc(slices.Clone(records), func(r domain.Record) bool { return r.BoolProp("archived") })
+		if rec, err = ResolveCandidates(kind, labelProp, query, open); !errors.Is(err, ErrNotFound) {
+			return rec, err
+		}
+	}
 	rec, err = ResolveCandidates(kind, labelProp, query, records)
-	if !errors.Is(err, ErrNotFound) {
+	if kind != "question" || !errors.Is(err, ErrNotFound) {
 		return rec, err
 	}
-	allRecords, err := s.List(ctx, domain.Query{Kind: kind, IncludeArchived: true})
-	if err != nil {
-		return domain.Record{}, err
+	if named { // the decision has to have this ID as well, and not only a similar one
+		query = "decision:" + strings.TrimPrefix(query, "question:")
 	}
-	rec, err = ResolveCandidates(kind, labelProp, query, allRecords)
-	if kind == "question" && errors.Is(err, ErrNotFound) {
-		return s.ResolveRef(ctx, "decision", query)
+	if decision, derr := s.ResolveRef(ctx, "decision", query); !errors.Is(derr, ErrNotFound) {
+		return decision, derr
 	}
-	return rec, err
+	return domain.Record{}, err
 }
 
 func (s *Store) appendEventTx(ctx context.Context, tx *sql.Tx, kind string, ref domain.Ref, payload map[string]any) (domain.Event, error) {

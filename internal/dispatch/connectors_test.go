@@ -134,3 +134,16 @@ func TestAKeyLeavesThisMachineOnlyEncrypted(t *testing.T) {
 		t.Fatalf("a key over plain http: %v", err)
 	}
 }
+
+func TestARunlayerWithoutAnEndpointIsTheOneOnThisMachine(t *testing.T) {
+	for _, c := range []struct{ provider, endpoint, want string }{
+		{"runlayer", "", domain.RunlayerEndpoint},
+		{"runlayer", "https://proxy.example/mcp", "https://proxy.example/mcp"},
+		{"slack", "", ""},
+	} {
+		rec := domain.Record{Props: map[string]any{"provider": c.provider, "endpoint": c.endpoint}}
+		if got := proxyAddress(rec); got != c.want {
+			t.Errorf("%s with endpoint %q: %q, want %q", c.provider, c.endpoint, got, c.want)
+		}
+	}
+}

@@ -72,6 +72,16 @@ func (d *Dispatcher) integrationFor(ctx context.Context, id string) (domain.Reco
 	return found, nil
 }
 
+// proxyAddress is the endpoint of an integration. A Runlayer one without an endpoint, as older
+// databases have it, means the proxy on this machine.
+func proxyAddress(rec domain.Record) string {
+	at := strings.TrimSpace(rec.StringProp("endpoint"))
+	if at == "" && strings.EqualFold(rec.StringProp("provider"), "runlayer") {
+		return domain.RunlayerEndpoint
+	}
+	return at
+}
+
 // openRunlayer begins a session with the proxy of an integration that is on.
 func (d *Dispatcher) openRunlayer(ctx context.Context, integrationID string) (*runlayer.Client, error) {
 	rec, err := d.integrationFor(ctx, integrationID)
@@ -81,7 +91,7 @@ func (d *Dispatcher) openRunlayer(ctx context.Context, integrationID string) (*r
 	if !rec.BoolProp("enabled") {
 		return nil, fmt.Errorf("the integration %s is off: set enabled on integration:%s", rec.Title(), rec.ID)
 	}
-	at := runlayer.Endpoint{URL: strings.TrimSpace(rec.StringProp("endpoint")), Header: strings.TrimSpace(rec.StringProp("authHeader"))}
+	at := runlayer.Endpoint{URL: proxyAddress(rec), Header: strings.TrimSpace(rec.StringProp("authHeader"))}
 	if at.URL == "" {
 		return nil, fmt.Errorf("the integration %s has no endpoint: set endpoint on integration:%s, such as %s", rec.Title(), rec.ID, domain.RunlayerEndpoint)
 	}

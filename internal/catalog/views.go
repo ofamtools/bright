@@ -32,7 +32,7 @@ func (v BuiltinView) Mark() string { return ViewMark(v.props) }
 // ViewMark is the mark of a view's content, read from its record.
 func ViewMark(props map[string]any) string {
 	content := map[string]any{}
-	for _, k := range []string{"title", "noun", "shape", "description", "layout"} {
+	for _, k := range []string{"title", "noun", "shape", "description", "template", "layout"} {
 		if v := props[k]; v != nil && v != "" {
 			content[k] = v
 		}

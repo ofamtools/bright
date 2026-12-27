@@ -49,8 +49,9 @@ type LaneSource interface {
 
 // View is a parsed view record.
 type View struct {
-	id   string
-	root node
+	id       string
+	template string
+	root     node
 }
 
 // Parse reads a view record. An error names the node that is wrong.
@@ -59,7 +60,7 @@ func Parse(rec domain.Record) (View, error) {
 	if err != nil {
 		return View{}, fmt.Errorf("view %s: %w", rec.ID, err)
 	}
-	return View{id: rec.ID, root: root}, nil
+	return View{id: rec.ID, template: rec.Template(), root: root}, nil
 }
 
 // ID is the ID of the view's record.
@@ -80,7 +81,7 @@ func (v View) bind(b *binder) (Bound, error) {
 	if err := b.failure(); err != nil {
 		return Bound{}, err
 	}
-	return Bound{view: v.id, root: b.whole().rec, head: out.head, rows: out.rows, sections: out.sections, dots: out.dots, hasDots: out.hasDots}, nil
+	return Bound{view: v.id, template: v.template, root: b.whole().rec, head: out.head, rows: out.rows, sections: out.sections, dots: out.dots, hasDots: out.hasDots}, nil
 }
 
 // Fallback is the generic view for one shape: `record.<shape>` when that view exists, or
