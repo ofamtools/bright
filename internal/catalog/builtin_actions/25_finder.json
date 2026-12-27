@@ -1,0 +1,40 @@
+{
+  "actions": [
+    {
+      "id": "record.show_in_finder",
+      "noun": "record",
+      "verb": "show_in_finder",
+      "title": "Show in Finder",
+      "description": "Open the Finder with the place of a record selected: a file, a folder, a repo, a worktree, the folder of a pane or a run. It opens a window on the owner's screen. On Linux it opens the folder.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g F",
+      "shortLabel": "show in Finder",
+      "when": "hasPlace",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "description": "Noun of the record"
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "description": "The record"
+        },
+        {
+          "name": "path",
+          "type": "path",
+          "description": "A path instead of the record's own. With a record it can be relative to its folder"
+        },
+        {
+          "name": "property",
+          "type": "string",
+          "description": "Which property holds the path, when the record has several, such as artifactsDir of a run"
+        }
+      ]
+    }
+  ]
+}

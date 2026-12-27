@@ -1,0 +1,31 @@
+{
+  "actions": [
+    {
+      "id": "lane.archive_finished",
+      "noun": "lane",
+      "verb": "archive_finished",
+      "title": "Archive merged lane trees",
+      "description": "Archive every lane tree whose root and all sublanes are merged into main (never archives done-only or partially merged trees). Pass id to target one tree.",
+      "tier": "mid",
+      "mode": "minor.lane",
+      "defaultKey": "A",
+      "shortLabel": "archive merged",
+      "when": "page==pipelines",
+      "params": [
+        {
+          "targetKind": "lane",
+          "name": "id",
+          "type": "ref",
+          "description": "Optional root lane ID to archive only that merged tree (omit to archive all merged trees)"
+        },
+        {
+          "name": "includeCancelled",
+          "type": "bool",
+          "description": "Allow cancelled sublanes inside an otherwise-merged tree",
+          "default": false
+        }
+      ],
+      "destructive": true
+    }
+  ]
+}

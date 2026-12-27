@@ -1,0 +1,118 @@
+{
+  "actions": [
+    {
+      "id": "change.check",
+      "noun": "change",
+      "verb": "check",
+      "title": "Check the changes of a release",
+      "description": "Name the changes of the newest version in the changelog that say neither which keys to press nor what to look at. Run it before a release; it fails when it finds one. It changes nothing.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "check changes",
+      "params": [
+        {
+          "name": "version",
+          "type": "string",
+          "description": "Version to check (default: the newest in the changelog)"
+        }
+      ]
+    },
+    {
+      "id": "change.mark",
+      "noun": "change",
+      "verb": "mark",
+      "title": "Mark a change",
+      "description": "Say that a change is seen, works or is broken, or make it new again. Broken needs a note and makes a linked task from it.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "mark change",
+      "params": [
+        {
+          "targetKind": "change",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "The change, such as v0.3.86-2 (version and place in the changelog)"
+        },
+        {
+          "name": "state",
+          "type": "string",
+          "required": true,
+          "description": "The mark",
+          "enum": [
+            "new",
+            "seen",
+            "works",
+            "broken"
+          ]
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "description": "One line: what is broken (needed for broken), or anything to remember"
+        }
+      ]
+    },
+    {
+      "id": "ui.page.whatsnew",
+      "noun": "ui",
+      "verb": "page_whatsnew",
+      "title": "Open What's new",
+      "description": "Open the What's new page: what each release changed, how to get there and which keys to try.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "what's new",
+      "surface": "window"
+    },
+    {
+      "id": "ui.page.release",
+      "noun": "ui",
+      "verb": "page_release",
+      "title": "Open a release",
+      "description": "Open the page of one release: its changes, and the keys, settings, actions, pages and nouns that are new or different, each usable there.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "release",
+      "params": [
+        {
+          "name": "version",
+          "type": "string",
+          "description": "Version such as v0.3.86 (default: the one you are running)"
+        }
+      ],
+      "surface": "window"
+    },
+    {
+      "id": "ui.change.try",
+      "noun": "change",
+      "verb": "try",
+      "title": "Take me there",
+      "description": "Open the page a change is on and keep its steps on the screen in a small strip that ticks off the keys you press.",
+      "tier": "high",
+      "mode": "normal",
+      "shortLabel": "take me there",
+      "params": [
+        {
+          "targetKind": "change",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "The change, such as v0.3.86-2 (version and place in the changelog)"
+        }
+      ],
+      "surface": "window"
+    },
+    {
+      "id": "ui.change.steps_close",
+      "noun": "change",
+      "verb": "steps_close",
+      "title": "Close the steps strip",
+      "description": "Close the strip with the steps of a What's new entry.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "_",
+      "shortLabel": "close steps",
+      "surface": "window"
+    }
+  ]
+}

@@ -1,0 +1,135 @@
+{
+  "actions": [
+    {
+      "id": "check_in.answer",
+      "noun": "check_in",
+      "verb": "answer",
+      "title": "Say how a step goes",
+      "description": "For the agent of a step that is not done yet: what it does now, what holds it up, how much is left, and whether it is stuck. It does not end the step. It can be said at any time, not only when Bright asks.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "say how it goes",
+      "params": [
+        {
+          "name": "doing",
+          "type": "string",
+          "required": true,
+          "description": "What you do now"
+        },
+        {
+          "name": "holdup",
+          "type": "string",
+          "description": "What holds it up. Needed with stuck: the owner reads it"
+        },
+        {
+          "name": "left",
+          "type": "string",
+          "description": "What is still to do"
+        },
+        {
+          "name": "stuck",
+          "type": "bool",
+          "description": "You cannot go on, or need something from the owner. The owner hears of it"
+        },
+        {
+          "targetKind": "run",
+          "name": "runId",
+          "type": "ref",
+          "description": "Pipeline run ID (defaults to $BRIGHT_RUN_ID)"
+        },
+        {
+          "name": "stepId",
+          "type": "string",
+          "description": "Pipeline step ID (defaults to $BRIGHT_STEP_ID)"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Agent pane ID (defaults to $BRIGHT_PANE_ID)"
+        },
+        {
+          "name": "token",
+          "type": "string",
+          "description": "Per-step verification token (defaults to $BRIGHT_STEP_TOKEN)"
+        }
+      ]
+    },
+    {
+      "id": "check_in.list",
+      "noun": "check_in",
+      "verb": "list",
+      "title": "List the check-ins of a run",
+      "description": "When Bright asked the agents of a run how it goes, what they said, and when it asks next. The newest is last.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "list check-ins",
+      "params": [
+        {
+          "targetKind": "run",
+          "name": "runId",
+          "type": "ref",
+          "description": "Without it: of all runs"
+        },
+        {
+          "name": "stuck",
+          "type": "bool",
+          "description": "Only those whose agent is stuck, while the owner has not decided"
+        }
+      ]
+    },
+    {
+      "id": "check_in.go_on",
+      "noun": "check_in",
+      "verb": "go_on",
+      "title": "Let a step go on",
+      "description": "The agent of a step goes on, and Bright asks it nothing for as long as the step says, 40 minutes if it says nothing. It closes the decision about that agent.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "let it go on",
+      "params": [
+        {
+          "targetKind": "run",
+          "name": "runId",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "stepId",
+          "type": "string",
+          "required": true,
+          "description": "Pipeline step ID"
+        }
+      ]
+    },
+    {
+      "id": "check_in.fresh_agent",
+      "noun": "check_in",
+      "verb": "fresh_agent",
+      "title": "Give a step to a fresh agent",
+      "description": "Stops the agent that has a step and starts the step again with a new one. The new one gets the prompt of the step, what the old one said last when Bright asked, and your note. A pane that was open before the run stays open, and its agent is told to leave the step alone.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "fresh agent",
+      "params": [
+        {
+          "targetKind": "run",
+          "name": "runId",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "stepId",
+          "type": "string",
+          "required": true,
+          "description": "Pipeline step ID"
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "description": "What the new agent has to know besides"
+        }
+      ]
+    }
+  ]
+}

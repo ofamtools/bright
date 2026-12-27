@@ -9,70 +9,7 @@ import (
 	"bright/internal/domain"
 )
 
-func decisionSettings() map[string]map[string]any {
-	return map[string]map[string]any{
-		domain.DecisionsPageSetting: {
-			"title": "Decisions and My Questions Pages", "value": true, "valueType": "bool", "category": "display",
-			"description": "What agents ask you is on the Decisions page (8), what you asked is on the My questions page (g Q). Off: both are on the one Questions page (8), as before.",
-		},
-		domain.ScreenQuestionsSetting: {
-			"title": "Collect Questions From the Screen", "value": false, "valueType": "bool", "category": "signals",
-			"description": "Off: only real questions are saved, those an agent asks with a tool or a hook. On: lines on a terminal that look like questions are saved too, under Read off the screen on the Decisions page. What was collected before stays there.",
-		},
-	}
-}
-
-func decisionNoun() domain.NounSchema {
-	return domain.NounSchema{
-		Kind:        "decision",
-		LabelProp:   "title",
-		Plural:      "Decisions",
-		Icon:        "?",
-		Color:       "amber",
-		Description: "What an agent wants you to decide: a short explanation, the options, and the one it suggests.",
-		MinorMode:   "minor.decision",
-		Columns:     []string{"title", "status", "answer", "taskId", "paneId"},
-		Properties: []domain.PropertySpec{
-			{Name: "title", Type: domain.PropString},
-			{Name: "details", Label: "Explanation", Type: domain.PropText},
-			{Name: "choices", Label: "Options", Type: domain.PropJSON},
-			{Name: "recommended", Label: "Suggested", Type: domain.PropString},
-			{Name: domain.SeveralProp, Label: "More Than One May Be Picked", Type: domain.PropBool, Default: false},
-			{Name: "status", Type: domain.PropEnum, Options: []string{"open", "answered", "dismissed"}, Default: "open"},
-			{Name: "answer", Type: domain.PropText},
-			{Name: domain.PickedProp, Label: "Picked Options", Type: domain.PropJSON},
-			{Name: "notes", Label: "Your Notes", Type: domain.PropText},
-			{Name: "paneId", Type: domain.PropRef, TargetKind: "pane"},
-			{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
-			{Name: "laneId", Type: domain.PropRef, TargetKind: "lane"},
-			{Name: "projectId", Type: domain.PropRef, TargetKind: "project"},
-			{Name: "runId", Type: domain.PropRef, TargetKind: "run"},
-			queueEntryOfDecision(),
-			{Name: "worktreeId", Type: domain.PropRef, TargetKind: "worktree"},
-			{Name: "groupId", Type: domain.PropString},
-			{Name: "groupTitle", Type: domain.PropString},
-			{Name: "groupOrder", Type: domain.PropInt},
-			{Name: "batchId", Type: domain.PropString},
-			{Name: "batchTitle", Type: domain.PropString},
-			{Name: "batchIndex", Type: domain.PropInt},
-			{Name: "batchTotal", Type: domain.PropInt},
-			{Name: "prompt", Type: domain.PropText},
-			{Name: "default", Type: domain.PropString},
-			{Name: "required", Type: domain.PropBool, Default: false},
-			{Name: "unread", Type: domain.PropBool, Default: false},
-			{Name: "batchSubmittedAt", Type: domain.PropDateTime},
-			{Name: "deliveredAt", Type: domain.PropDateTime},
-			{Name: "source", Type: domain.PropString},
-			{Name: "wants", Label: "Wants To", Type: domain.PropString, Description: "What an agent wants to do with a program or a place on the disk: stop, kill, free or trim, or allow or revoke the commands of a tool"},
-			{Name: "programId", Label: "Program Number", Type: domain.PropInt},
-			{Name: "programStarted", Label: "Program Started", Type: domain.PropDateTime},
-			{Name: "placeId", Label: "Place on the Disk", Type: domain.PropString},
-			{Name: "starred", Type: domain.PropBool, Default: false},
-			{Name: "pinned", Type: domain.PropBool, Default: false},
-			{Name: "tags", Type: domain.PropTags},
-		},
-	}
-}
+func decisionNoun() domain.NounSchema { return nounInFiles("decision") }
 
 func queueEntryOfDecision() domain.PropertySpec {
 	return domain.PropertySpec{Name: "queueEntryId", Label: "Waits in the Queue", Type: domain.PropRef, TargetKind: "queue_entry", Description: "What waits in a queue until this is decided"}

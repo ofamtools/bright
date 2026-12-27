@@ -1,0 +1,224 @@
+{
+  "settings": {
+    "signals.coalesce_seconds": {
+      "category": "signals",
+      "description": "How long after Bright captured a link, a path or a PR a longer or corrected form of it from the same pane still updates that record. What stood in the input box of a pane has at least 3 minutes. Coalesce Rapid Signal Continuations switches all of it off.",
+      "title": "Seconds in Which an Edit Updates a Capture",
+      "value": 15,
+      "valueType": "int"
+    },
+    "signals.pin_prompt_artifacts": {
+      "category": "signals",
+      "description": "Automatically star, pin, and attach artifacts (PRs, links, documents, snippets, services) captured from user-submitted prompts to active projects.",
+      "title": "Auto-Star \u0026 Pin Prompt Artifacts",
+      "value": true,
+      "valueType": "bool"
+    }
+  },
+  "fields": {
+    "code_file": [
+      {
+        "default": false,
+        "name": "starred",
+        "type": "bool"
+      },
+      {
+        "default": false,
+        "name": "pinned",
+        "type": "bool"
+      },
+      {
+        "name": "projectId",
+        "targetKind": "project",
+        "type": "ref"
+      },
+      {
+        "default": false,
+        "name": "fromUserPrompt",
+        "type": "bool"
+      },
+      {
+        "name": "captureSource",
+        "type": "string"
+      }
+    ],
+    "context": [
+      {
+        "default": false,
+        "name": "starred",
+        "type": "bool"
+      }
+    ],
+    "document": [
+      {
+        "default": false,
+        "name": "starred",
+        "type": "bool"
+      },
+      {
+        "default": false,
+        "name": "pinned",
+        "type": "bool"
+      },
+      {
+        "name": "projectId",
+        "targetKind": "project",
+        "type": "ref"
+      },
+      {
+        "default": false,
+        "name": "fromUserPrompt",
+        "type": "bool"
+      },
+      {
+        "name": "captureSource",
+        "type": "string"
+      }
+    ],
+    "link": [
+      {
+        "default": false,
+        "name": "starred",
+        "type": "bool"
+      },
+      {
+        "default": false,
+        "name": "pinned",
+        "type": "bool"
+      },
+      {
+        "name": "projectId",
+        "targetKind": "project",
+        "type": "ref"
+      },
+      {
+        "default": false,
+        "name": "fromUserPrompt",
+        "type": "bool"
+      },
+      {
+        "name": "captureSource",
+        "type": "string"
+      },
+      {
+        "name": "taskId",
+        "targetKind": "task",
+        "type": "ref"
+      },
+      {
+        "name": "paneId",
+        "targetKind": "pane",
+        "type": "ref"
+      }
+    ],
+    "pr": [
+      {
+        "default": false,
+        "name": "starred",
+        "type": "bool"
+      },
+      {
+        "default": false,
+        "name": "pinned",
+        "type": "bool"
+      },
+      {
+        "name": "projectId",
+        "targetKind": "project",
+        "type": "ref"
+      },
+      {
+        "default": false,
+        "name": "fromUserPrompt",
+        "type": "bool"
+      },
+      {
+        "name": "captureSource",
+        "type": "string"
+      },
+      {
+        "name": "paneId",
+        "targetKind": "pane",
+        "type": "ref"
+      }
+    ],
+    "question": [
+      {
+        "default": false,
+        "name": "starred",
+        "type": "bool"
+      },
+      {
+        "default": false,
+        "name": "pinned",
+        "type": "bool"
+      },
+      {
+        "name": "projectId",
+        "targetKind": "project",
+        "type": "ref"
+      },
+      {
+        "default": false,
+        "name": "fromUserPrompt",
+        "type": "bool"
+      },
+      {
+        "name": "captureSource",
+        "type": "string"
+      }
+    ],
+    "service": [
+      {
+        "default": false,
+        "name": "starred",
+        "type": "bool"
+      },
+      {
+        "default": false,
+        "name": "pinned",
+        "type": "bool"
+      },
+      {
+        "name": "projectId",
+        "targetKind": "project",
+        "type": "ref"
+      },
+      {
+        "default": false,
+        "name": "fromUserPrompt",
+        "type": "bool"
+      },
+      {
+        "name": "captureSource",
+        "type": "string"
+      }
+    ],
+    "snippet": [
+      {
+        "default": false,
+        "name": "starred",
+        "type": "bool"
+      },
+      {
+        "default": false,
+        "name": "pinned",
+        "type": "bool"
+      },
+      {
+        "name": "projectId",
+        "targetKind": "project",
+        "type": "ref"
+      },
+      {
+        "default": false,
+        "name": "fromUserPrompt",
+        "type": "bool"
+      },
+      {
+        "name": "captureSource",
+        "type": "string"
+      }
+    ]
+  }
+}

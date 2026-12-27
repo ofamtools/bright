@@ -11,60 +11,10 @@ import (
 	"bright/internal/domain"
 )
 
-func codeFileNoun() domain.NounSchema {
-	return domain.NounSchema{
-		Kind:        domain.CodeFileKind,
-		LabelProp:   "title",
-		Plural:      "Code Files",
-		Icon:        "⌗",
-		Color:       "sky",
-		Description: "Source code and build files referenced by agents, panes, or tasks, kept separate from documents and artifacts.",
-		Columns:     []string{"title", "language", "path", "location", "taskId", "paneId"},
-		Properties: []domain.PropertySpec{
-			{Name: "title", Type: domain.PropString},
-			{Name: "path", Type: domain.PropPath},
-			{Name: "language", Type: domain.PropString},
-			{Name: "format", Type: domain.PropString},
-			{Name: "location", Type: domain.PropString},
-			{Name: "status", Type: domain.PropEnum, Options: []string{"captured", "draft", "final"}, Default: "captured"},
-			{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
-			{Name: "paneId", Type: domain.PropRef, TargetKind: "pane"},
-			{Name: "runId", Type: domain.PropRef, TargetKind: "run"},
-			{Name: "worktreeId", Type: domain.PropRef, TargetKind: "worktree"},
-			{Name: "repoId", Type: domain.PropRef, TargetKind: "repo"},
-			{Name: "projectId", Type: domain.PropRef, TargetKind: "project"},
-			{Name: "starred", Type: domain.PropBool, Default: false},
-			{Name: "pinned", Type: domain.PropBool, Default: false},
-			{Name: "fromUserPrompt", Type: domain.PropBool, Default: false},
-			{Name: "captureSource", Type: domain.PropString},
-			{Name: "tags", Type: domain.PropTags},
-		},
-	}
-}
-
-func codeFileSettings() map[string]map[string]any {
-	return map[string]map[string]any{
-		domain.CodeFileSeparateNounSetting: {
-			"title":       "Separate Code Files Noun",
-			"value":       true,
-			"valueType":   "bool",
-			"category":    "signals",
-			"description": "Classify captured source code and build files under the code_file noun instead of document. Off: capture code files as documents.",
-		},
-		domain.CodeFileInArtifactsSetting: {
-			"title":       "Show Code Files in Artifact/Document Lists",
-			"value":       false,
-			"valueType":   "bool",
-			"category":    "display",
-			"description": "Include code_file records (and unmigrated code-file documents) in Artifact/Document lists on Tasks, By pane, Feed, and project context. Off: keep code files separate from artifacts and documents (browse them under Code Files in Data).",
-		},
-	}
-}
-
 // seedCodeFileDefaults ensures the code_file noun exists and migrates legacy captured
 // code-file document records into code_file when signals.separate_code_files is enabled.
 func seedCodeFileDefaults(ctx context.Context, s *Store) error {
-	n := codeFileNoun()
+	n := nounInFiles(domain.CodeFileKind)
 	if err := ensure(ctx, s, "noun", n.Kind, map[string]any{
 		"title":       n.Plural,
 		"labelProp":   n.EffectiveLabelProp(),

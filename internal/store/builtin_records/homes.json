@@ -1,0 +1,61 @@
+{
+  "settings": {
+    "ui.enter_opens_home": {
+      "category": "display",
+      "description": "Enter on a record goes to the page its noun names in opensOn (a task to Tasks, a setting to Config, a worktree to Worktrees) and puts the focus on it there. g o still opens the record as itself. Off: only panes, turns, questions and tasks have a page, as before.",
+      "title": "Enter Opens a Record Where You Work on It",
+      "value": true,
+      "valueType": "bool"
+    }
+  },
+  "fields": {
+    "noun": [
+      {
+        "name": "opensOn",
+        "type": "string"
+      },
+      {
+        "description": "The page that shows a record of this noun when a link to it is followed, such as a dot: show (its record page), self (the custom page itself), custom:ID, or the name of a page. Several names with spaces: the first that lists the record.",
+        "name": "showPage",
+        "type": "string"
+      },
+      {
+        "description": "Another page for links on one page, such as {\"tasks\": \"show\", \"page:my-page\": \"custom:other\"}.",
+        "name": "showPages",
+        "type": "json"
+      },
+      {
+        "description": "If records of this noun are dots on the records they are linked to. live: only while it runs. dot.list and the record page have them in any case.",
+        "name": "showInDotBar",
+        "options": [
+          "always",
+          "live",
+          "never"
+        ],
+        "type": "enum"
+      }
+    ],
+    "page": [
+      {
+        "description": "How the page is laid out. nav: its headings and sections in a list on the left, the text beside it.",
+        "name": "template",
+        "options": [
+          "stack",
+          "nav"
+        ],
+        "type": "enum"
+      }
+    ],
+    "view": [
+      {
+        "description": "How a view of shape show is laid out. nav: its sections in a list on the left, the content beside it.",
+        "name": "template",
+        "options": [
+          "stack",
+          "nav"
+        ],
+        "type": "enum"
+      }
+    ]
+  }
+}

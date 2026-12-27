@@ -1,0 +1,78 @@
+{
+  "actions": [
+    {
+      "id": "offlimits.list",
+      "noun": "offlimits",
+      "verb": "list",
+      "title": "List what is off limits",
+      "description": "Show which brands, agent programs and models Bright never starts on this machine, what each entry blocks, and what else could be put on the list.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "off limits"
+    },
+    {
+      "id": "offlimits.add",
+      "noun": "offlimits",
+      "verb": "add",
+      "title": "Put something off limits",
+      "description": "Never start this on this machine: a brand (brand:Anthropic), an agent program (program:codex), a model (model:opus holds for every opus, a full name only for that one) or everything online. Agents that run already finish.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "off limits",
+      "params": [
+        {
+          "name": "entry",
+          "type": "string",
+          "required": true,
+          "description": "What to block: brand:NAME, program:NAME, model:NAME, online, or a bare name that means any of the first three"
+        }
+      ]
+    },
+    {
+      "id": "offlimits.remove",
+      "noun": "offlimits",
+      "verb": "remove",
+      "title": "Allow something again",
+      "description": "Take an entry off the list of what is off limits on this machine.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "allow",
+      "params": [
+        {
+          "name": "entry",
+          "type": "string",
+          "required": true,
+          "description": "The entry, as offlimits.list says it: brand:NAME, program:NAME, model:NAME, online, or a bare name that means any of the first three"
+        }
+      ]
+    },
+    {
+      "id": "record.toggle_off_limits",
+      "noun": "record",
+      "verb": "toggle_off_limits",
+      "title": "Switch off limits",
+      "description": "Put an agent program or the model of a model profile off limits, or allow it again. When a wider entry blocks it, such as its brand, it says which.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "x",
+      "shortLabel": "off limits",
+      "when": "page==config \u0026\u0026 focusedKind==harness || page==config \u0026\u0026 focusedKind==profile",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true,
+          "description": "harness (an agent program) or profile (a model profile)"
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Which one"
+        }
+      ]
+    }
+  ]
+}

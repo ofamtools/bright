@@ -1,0 +1,27 @@
+{
+  "actions": [
+    {
+      "id": "task.hub_cycle_today_view",
+      "noun": "task",
+      "verb": "hub_cycle_today_view",
+      "title": "Switch the Tasks Today filter view",
+      "description": "Switch the Tasks page Today filter between Assigned and Created \u0026 Modified.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "alt+y",
+      "shortLabel": "today view",
+      "when": "page==tasks",
+      "params": [
+        {
+          "name": "view",
+          "type": "string",
+          "description": "Today filter view: assigned or created_modified",
+          "enum": [
+            "assigned",
+            "created_modified"
+          ]
+        }
+      ]
+    }
+  ]
+}

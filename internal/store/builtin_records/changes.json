@@ -1,0 +1,171 @@
+{
+  "settings": {
+    "ui.whatsnew_count": {
+      "category": "display",
+      "description": "Show the number of new What's new entries in the top bar.",
+      "title": "What's New Count",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.whatsnew_here": {
+      "category": "display",
+      "description": "On What's new, mark the release that you are running and draw a line below the releases that it gets only with its next update. Off: every release looks the same.",
+      "title": "What's New: Where You Are",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.whatsnew_incoming": {
+      "category": "display",
+      "description": "On What's new and in About, releases that are not in the app you are running yet have a badge (NEW IN and the version, pending update), a bar and a colour of their own, which a theme sets with incoming. Off: they are grey. Needs What's New: Where You Are.",
+      "title": "What's New: Highlight What an Update Brings",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.whatsnew_own_page": {
+      "category": "display",
+      "description": "What's new stands once in the list of pages: where you pinned it, or below the last page of Bright. Off: it is the last tab of the Work page, as before.",
+      "title": "What's New as a Page of Its Own",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.whatsnew_page": {
+      "category": "display",
+      "description": "Show the What's new page in the page picker and the page pins. Off: only the palette opens it.",
+      "title": "What's New Page",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.whatsnew_release": {
+      "category": "display",
+      "description": "On What's new, l opens a release: its changes, and the keys, settings, actions, pages and nouns that are new or different, each usable there. A release on Releases and Pipelines opens as a page with its branches, tries and news. Off: only the list of changes, and a release opens in the list and as its record.",
+      "title": "What's New: A Page for Each Release",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.whatsnew_strip": {
+      "category": "display",
+      "description": "After \"take me there\", keep the steps on the screen in a small strip that ticks off the keys you press. Off: only the page opens.",
+      "title": "What's New Steps Strip",
+      "value": true,
+      "valueType": "bool"
+    },
+    "whatsnew.new_versions": {
+      "category": "display",
+      "description": "When Bright makes the What's new entries, those of this many of the last versions start as new; older ones start as seen.",
+      "title": "What's New: Versions That Start As New",
+      "value": 3,
+      "valueType": "int"
+    }
+  },
+  "nouns": [
+    {
+      "labelProp": "title",
+      "kind": "change",
+      "plural": "Changes",
+      "icon": "✦",
+      "color": "sky",
+      "description": "What each release changed: how to get there, the keys to press and what should happen. Made from the changelog when a new version starts.",
+      "columns": [
+        "title",
+        "version",
+        "state",
+        "feature",
+        "setting"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "version",
+          "type": "string"
+        },
+        {
+          "name": "releasedAt",
+          "label": "Released",
+          "type": "string"
+        },
+        {
+          "name": "release",
+          "label": "Release Summary",
+          "type": "text"
+        },
+        {
+          "name": "changed",
+          "label": "What Changed",
+          "type": "text"
+        },
+        {
+          "name": "where",
+          "label": "How To Get There",
+          "type": "text"
+        },
+        {
+          "name": "open",
+          "label": "Take Me There Opens",
+          "type": "string"
+        },
+        {
+          "name": "steps",
+          "label": "Steps (key =\u003e what happens)",
+          "type": "text"
+        },
+        {
+          "name": "look",
+          "label": "What To Look For",
+          "type": "text"
+        },
+        {
+          "name": "expect",
+          "label": "Expected Result",
+          "type": "text"
+        },
+        {
+          "name": "setting",
+          "label": "Setting That Turns It Off",
+          "type": "ref",
+          "targetKind": "setting"
+        },
+        {
+          "name": "state",
+          "type": "enum",
+          "options": [
+            "new",
+            "seen",
+            "works",
+            "broken"
+          ],
+          "default": "new"
+        },
+        {
+          "name": "note",
+          "type": "text"
+        },
+        {
+          "name": "taskId",
+          "type": "ref",
+          "targetKind": "task"
+        },
+        {
+          "name": "laneId",
+          "type": "ref",
+          "targetKind": "lane"
+        },
+        {
+          "name": "worktreeId",
+          "type": "ref",
+          "targetKind": "worktree"
+        },
+        {
+          "name": "commit",
+          "type": "string"
+        },
+        {
+          "name": "feature",
+          "type": "string"
+        }
+      ]
+    }
+  ]
+}

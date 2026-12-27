@@ -1,0 +1,66 @@
+{
+  "actions": [
+    {
+      "id": "turn.toggle_replies",
+      "noun": "turn",
+      "verb": "toggle_replies",
+      "title": "Show or hide earlier replies",
+      "description": "A turn whose agent answered more than once shows its last reply as the answer. This opens the earlier replies in place, and closes them again.",
+      "tier": "atomic",
+      "mode": "minor.turn",
+      "defaultKey": "Z",
+      "shortLabel": "earlier replies",
+      "when": "focusedKind==turn",
+      "params": [
+        {
+          "targetKind": "turn",
+          "name": "id",
+          "type": "ref"
+        }
+      ],
+      "single": true,
+      "surface": "window"
+    },
+    {
+      "id": "summary.toggle_replies",
+      "noun": "summary_report",
+      "verb": "toggle_replies",
+      "title": "Show or hide earlier replies",
+      "description": "Opens the earlier replies of the turn that this report is about, and closes them again.",
+      "tier": "atomic",
+      "mode": "minor.summary_report",
+      "defaultKey": "Z",
+      "shortLabel": "earlier replies",
+      "when": "focusedKind==summary_report",
+      "params": [
+        {
+          "targetKind": "summary_report",
+          "name": "id",
+          "type": "ref"
+        }
+      ],
+      "single": true,
+      "surface": "window"
+    },
+    {
+      "id": "turn.answer",
+      "noun": "turn",
+      "verb": "answer",
+      "title": "Answer of a turn",
+      "description": "The answer of a turn: its last reply, with the earlier replies beside it. The record keeps the whole response.",
+      "tier": "atomic",
+      "mode": "minor.turn",
+      "shortLabel": "answer",
+      "when": "focusedKind==turn",
+      "params": [
+        {
+          "targetKind": "turn",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ],
+      "single": true
+    }
+  ]
+}

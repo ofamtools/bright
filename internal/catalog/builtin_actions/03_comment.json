@@ -1,0 +1,172 @@
+{
+  "actions": [
+    {
+      "id": "comment.add",
+      "noun": "comment",
+      "verb": "add",
+      "title": "Add comment to any record",
+      "description": "Attach a comment to a task or any other record. Comments on items related to a task automatically propagate a threaded comment link and unread status to that task.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "add comment",
+      "params": [
+        {
+          "name": "body",
+          "type": "string",
+          "required": true,
+          "description": "Comment text (Markdown supported; write files and URLs as [label](URL); for a local path take the URL that bright web url \u003cpath\u003e prints)"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Optional short title (defaults to first line of body)"
+        },
+        {
+          "targetKind": "noun",
+          "name": "targetKind",
+          "type": "ref",
+          "description": "Target noun kind (defaults to task when taskId is set)"
+        },
+        {
+          "targetKindFrom": "targetKind",
+          "name": "targetId",
+          "type": "ref",
+          "description": "Target record ID to comment on"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref",
+          "description": "Optional task ID when commenting directly on a task"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Authoring pane ID (auto-filled from $BRIGHT_PANE_ID)"
+        },
+        {
+          "targetKind": "project",
+          "name": "projectId",
+          "type": "ref",
+          "description": "Optional project ID"
+        },
+        {
+          "name": "author",
+          "type": "string",
+          "description": "Author label (e.g. agent name or owner)"
+        },
+        {
+          "name": "unread",
+          "type": "bool",
+          "description": "Whether the comment starts unread (default true)",
+          "default": true
+        }
+      ]
+    },
+    {
+      "id": "comment.reply",
+      "noun": "comment",
+      "verb": "reply",
+      "title": "Reply to a comment",
+      "description": "Post a threaded reply to an existing comment and propagate unread threaded comment links to any tasks related to the thread.",
+      "tier": "mid",
+      "mode": "minor.comment",
+      "defaultKey": "r",
+      "shortLabel": "reply comment",
+      "when": "focusedKind==comment",
+      "params": [
+        {
+          "targetKind": "comment",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "body",
+          "type": "string",
+          "required": true,
+          "description": "Reply text (Markdown supported; write files and URLs as [label](URL); for a local path take the URL that bright web url \u003cpath\u003e prints)"
+        },
+        {
+          "name": "author",
+          "type": "string",
+          "description": "Author label"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Authoring pane ID"
+        },
+        {
+          "name": "unread",
+          "type": "bool",
+          "description": "Whether the reply starts unread (default true)",
+          "default": true
+        }
+      ]
+    },
+    {
+      "id": "comment.mark_read",
+      "noun": "comment",
+      "verb": "mark_read",
+      "title": "Mark comment read or unread",
+      "description": "Update a comment's unread status (default marks read; pass --unread true to mark unread again).",
+      "tier": "atomic",
+      "mode": "minor.comment",
+      "defaultKey": "R",
+      "shortLabel": "mark read",
+      "when": "focusedKind==comment",
+      "params": [
+        {
+          "targetKind": "comment",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "unread",
+          "type": "bool",
+          "description": "Set true to mark unread, false (default) to mark read",
+          "default": false
+        }
+      ]
+    },
+    {
+      "id": "comment.list",
+      "noun": "comment",
+      "verb": "list",
+      "title": "List comments for a record or task",
+      "description": "List direct and threaded comments attached to a task or any target record.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "list comments",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "targetKind",
+          "type": "ref",
+          "description": "Filter by target noun kind"
+        },
+        {
+          "targetKindFrom": "targetKind",
+          "name": "targetId",
+          "type": "ref",
+          "description": "Filter by target record ID"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref",
+          "description": "Filter by direct and threaded comments on a task"
+        },
+        {
+          "name": "unreadOnly",
+          "type": "bool",
+          "description": "Return only unread comments"
+        }
+      ]
+    }
+  ]
+}

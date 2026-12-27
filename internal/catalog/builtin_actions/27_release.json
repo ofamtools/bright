@@ -1,0 +1,277 @@
+{
+  "actions": [
+    {
+      "id": "release.open",
+      "noun": "release",
+      "verb": "open",
+      "title": "Open a release",
+      "description": "Make a release that nobody works on yet. The next run of its queue goes on with it.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "open release",
+      "params": [
+        {
+          "targetKind": "queue",
+          "name": "queueId",
+          "type": "ref",
+          "description": "The queue that is to make it"
+        },
+        {
+          "targetKind": "repo",
+          "name": "repoId",
+          "type": "ref",
+          "description": "Default: the repo of the queue"
+        },
+        {
+          "name": "version",
+          "type": "string",
+          "description": "It can change until the release is out"
+        },
+        {
+          "name": "summary",
+          "type": "string",
+          "description": "What it is about, in one line"
+        }
+      ]
+    },
+    {
+      "id": "release.add_part",
+      "noun": "release",
+      "verb": "add_part",
+      "title": "Add a branch to a release",
+      "description": "Write down that a branch, or an entry of a queue, is in a release. It changes no branch and no queue.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "add branch",
+      "params": [
+        {
+          "targetKind": "release",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKind": "queue_entry",
+          "name": "entryId",
+          "type": "ref"
+        },
+        {
+          "name": "branch",
+          "type": "string"
+        },
+        {
+          "name": "commit",
+          "type": "string"
+        },
+        {
+          "name": "try",
+          "type": "int",
+          "description": "Default: the last one"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref"
+        },
+        {
+          "targetKind": "lane",
+          "name": "laneId",
+          "type": "ref"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref"
+        },
+        {
+          "targetKind": "worktree",
+          "name": "worktreeId",
+          "type": "ref"
+        }
+      ]
+    },
+    {
+      "id": "release.drop_part",
+      "noun": "release",
+      "verb": "drop_part",
+      "title": "Take a branch out of the record of a release",
+      "description": "Remove what is written down about a branch in one try of a release. The branch itself stays.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "drop branch",
+      "params": [
+        {
+          "targetKind": "release_part",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ],
+      "destructive": true
+    },
+    {
+      "id": "release.set_outcome",
+      "noun": "release",
+      "verb": "set_outcome",
+      "title": "Say what became of a branch in a release",
+      "description": "Say what became of a branch in one try of a release, and why.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "set outcome",
+      "params": [
+        {
+          "targetKind": "release_part",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "outcome",
+          "type": "string",
+          "required": true,
+          "enum": [
+            "taken",
+            "went_out",
+            "left_out",
+            "went_back",
+            "stopped"
+          ]
+        },
+        {
+          "name": "reason",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "id": "release.take_tag",
+      "noun": "release",
+      "verb": "take_tag",
+      "title": "Make the release of a tag",
+      "description": "Write down the release of a tag that is there already, such as one that was made by hand. When it has one, nothing changes.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "take tag",
+      "params": [
+        {
+          "targetKind": "repo",
+          "name": "repoId",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "tag",
+          "type": "string",
+          "required": true,
+          "description": "Such as v1.2.3"
+        }
+      ]
+    },
+    {
+      "id": "release.give_up",
+      "noun": "release",
+      "verb": "give_up",
+      "title": "Give a release up",
+      "description": "Close a release that does not come out. Its number is free again. One that is out, or that a run is making, is refused.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "give up",
+      "params": [
+        {
+          "targetKind": "release",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "reason",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "id": "record.find_release",
+      "noun": "record",
+      "verb": "find_release",
+      "title": "Which release has this",
+      "description": "Name the releases that a task, lane, pane, worktree, run, queue entry, change, setting, key or noun was in, the newest first, with what became of it there.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "which release",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true,
+          "description": "Such as task"
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "record.why_not_out",
+      "noun": "record",
+      "verb": "why_not_out",
+      "title": "Why is this not out",
+      "description": "Say in which release the work for a task, lane, pane, worktree or queue entry went out, or why it is not out yet: at which step it is, what it waits for, why it went back, and the tries before.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "why not out",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true,
+          "description": "Such as task"
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "release.start",
+      "noun": "release",
+      "verb": "start",
+      "title": "Release what is ready",
+      "description": "Start the queue that makes the releases now, with what is ready in it.",
+      "tier": "high",
+      "mode": "normal",
+      "shortLabel": "release now",
+      "params": [
+        {
+          "targetKind": "release",
+          "name": "id",
+          "type": "ref",
+          "description": "The release that waits. Default: the next one of the only queue that makes releases"
+        },
+        {
+          "targetKind": "queue",
+          "name": "queueId",
+          "type": "ref"
+        }
+      ],
+      "sends": true
+    },
+    {
+      "id": "release.take_over_old",
+      "noun": "release",
+      "verb": "take_over_old",
+      "title": "Take over old releases",
+      "description": "Write down the releases that were made before, from the tags, the runs, the queue and the program. What is not known stays empty, and what is there already stays as it is. The daemon does it once by itself.",
+      "tier": "high",
+      "mode": "normal",
+      "shortLabel": "take over old"
+    }
+  ]
+}

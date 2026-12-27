@@ -1,0 +1,11 @@
+{
+  "settings": {
+    "ui.queues_page": {
+      "category": "display",
+      "description": "Show Queues (what is in each queue, what its pipeline does with it now, and the runs before) as a tab of the Work page.",
+      "title": "Queues Page",
+      "value": true,
+      "valueType": "bool"
+    }
+  }
+}

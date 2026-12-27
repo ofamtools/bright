@@ -6,46 +6,10 @@ import (
 	"bright/internal/domain"
 )
 
-func coordinationSettings() map[string]map[string]any {
-	return map[string]map[string]any{
-		domain.CoordinationPageSetting: {
-			"title": "Coordination Page", "value": true, "valueType": "bool", "category": "display",
-			"description": "Show Coordination (who works on what in a repo) as a tab of the Work page. While the Work page is off: in the page picker and the page pins.",
-		},
-		domain.DirtyPageSetting: {
-			"title": "Dirty Page", "value": true, "valueType": "bool", "category": "display",
-			"description": "Show Dirty (unsaved work: files that are not saved in a commit, in all worktrees) as a tab of the Work page, and beside Work in the list of pages how many of them nobody is working on.",
-		},
-		domain.DirtyOnRecordsSetting: {
-			"title": "Dirty Files on Record Pages", "value": true, "valueType": "bool", "category": "display",
-			"description": "Show the dirty files (not saved in a commit) on the pages of worktrees, repos, lanes and panes.",
-		},
-		domain.WorkPageSetting: {
-			"title": "Work Page", "value": true, "valueType": "bool", "category": "display",
-			"description": "One Work page (g u) with tabs for Coordination, Dirty, Worktrees and Repos. Off: g u opens Coordination alone, without tabs.",
-		},
-	}
-}
-
-// coordinationNounProps are the facts that Coordination needs and lanes and repos did not have.
-func coordinationNounProps() map[string][]map[string]any {
-	return map[string][]map[string]any{
-		"lane": {
-			{"name": "files", "type": string(domain.PropText)},
-			{"name": "waitingFor", "type": string(domain.PropString)},
-		},
-		"repo": {
-			{"name": domain.ReleasePaneProp, "type": string(domain.PropRef), "targetKind": "pane"},
-			{"name": domain.ReleaseSinceProp, "type": string(domain.PropDateTime)},
-			{"name": domain.ReleaseVersionProp, "type": string(domain.PropString)},
-		},
-	}
-}
-
 // lateNounProps are all properties that newer versions add to nouns of an older database.
 func lateNounProps() map[string][]map[string]any {
-	all := gitNounProps()
-	for _, more := range []map[string][]map[string]any{coordinationNounProps(), homeNounProps(), pageNewsProps(), offLimitsNounProps(), helperProgramProps(), tagNounProps(), fieldsInFiles()} {
+	all := map[string][]map[string]any{}
+	for _, more := range []map[string][]map[string]any{pageNewsProps(), offLimitsNounProps(), fieldsInFiles()} {
 		for noun, specs := range more {
 			all[noun] = append(all[noun], specs...)
 		}

@@ -1,0 +1,16 @@
+{
+  "actions": [
+    {
+      "id": "ui.page.releases",
+      "noun": "ui",
+      "verb": "page_releases",
+      "title": "Open Releases",
+      "description": "Open the tab Releases beside Pipelines: each version with what it brought, how far the next one is, and what was handed in and is not out yet, with the reason.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g Z",
+      "shortLabel": "releases",
+      "surface": "window"
+    }
+  ]
+}

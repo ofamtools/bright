@@ -1,0 +1,116 @@
+{
+  "actions": [
+    {
+      "id": "file.edit",
+      "noun": "file",
+      "verb": "edit",
+      "title": "Edit file in Bright",
+      "description": "Open a file in Bright's editor: JSON as a tree, CSV as a table, Markdown as text with an outline, and all of them as text with Vim keys. A file that is not there is made when you save.",
+      "tier": "mid",
+      "mode": "minor.file",
+      "defaultKey": "i",
+      "shortLabel": "edit file",
+      "params": [
+        {
+          "targetKind": "file",
+          "allowNew": true,
+          "name": "id",
+          "type": "ref",
+          "description": "Tracked file ID"
+        },
+        {
+          "name": "path",
+          "type": "string",
+          "description": "Filesystem path (supports ~)"
+        }
+      ]
+    },
+    {
+      "id": "file.write",
+      "noun": "file",
+      "verb": "write",
+      "title": "Write a text file",
+      "description": "Give a file a new text in one move, so that who reads it sees the old one or the new one. With expect it is refused when the file was changed in between.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "write file",
+      "params": [
+        {
+          "name": "path",
+          "type": "string",
+          "required": true,
+          "description": "A whole path, from / or ~/"
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "required": true,
+          "description": "The whole text",
+          "keepEmpty": true
+        },
+        {
+          "name": "expect",
+          "type": "string",
+          "description": "The SHA-256 of the text that you read, or none if there must be no file yet. Without it nothing is checked"
+        }
+      ],
+      "destructive": true
+    },
+    {
+      "id": "file.query",
+      "noun": "file",
+      "verb": "query",
+      "title": "Find values in a JSON file",
+      "description": "The values at a path of a JSON or JSON Lines file, each with its own path: orders[0].id, orders[].id, orders[-1], ..id for any level, or orders[state=open].",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "query file",
+      "params": [
+        {
+          "name": "path",
+          "type": "string",
+          "required": true,
+          "description": "A whole path, from / or ~/"
+        },
+        {
+          "name": "at",
+          "type": "string",
+          "description": "The path; $ is the whole file",
+          "default": "$"
+        }
+      ]
+    },
+    {
+      "id": "file.set_value",
+      "noun": "file",
+      "verb": "set_value",
+      "title": "Change a value in a JSON file",
+      "description": "Give the one value at a path of a JSON or JSON Lines file a new one. All else in the file stays as it was typed.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "set value",
+      "params": [
+        {
+          "name": "path",
+          "type": "string",
+          "required": true,
+          "description": "A whole path, from / or ~/"
+        },
+        {
+          "name": "at",
+          "type": "string",
+          "required": true,
+          "description": "The path of one value, such as orders[0].state"
+        },
+        {
+          "name": "value",
+          "type": "string",
+          "required": true,
+          "description": "JSON, or a plain text for a string",
+          "keepEmpty": true
+        }
+      ],
+      "destructive": true
+    }
+  ]
+}

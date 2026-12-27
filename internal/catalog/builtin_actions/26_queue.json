@@ -1,0 +1,284 @@
+{
+  "actions": [
+    {
+      "id": "queue.add",
+      "noun": "queue",
+      "verb": "add",
+      "title": "Hand in to a queue",
+      "description": "Hand in one thing, such as a branch. The queue makes it ready and takes it when it is its turn. A branch that waits there already gets the new text, and with a newer commit it is made ready again. A pane, lane or task that is not there any more is left out, and the message says so.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "hand in",
+      "params": [
+        {
+          "targetKind": "queue",
+          "name": "queueId",
+          "type": "ref",
+          "description": "Default: the queue of the repo that the folder is in"
+        },
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "branch",
+          "type": "string",
+          "description": "Default: the branch you are on"
+        },
+        {
+          "name": "commit",
+          "type": "string",
+          "description": "Default: the last commit of the branch"
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "description": "What is new in it, in your words"
+        },
+        {
+          "name": "handoff",
+          "type": "string",
+          "description": "What was done, what is open or not tested, and what to look at: a text, or the name of a file with it",
+          "stdin": true
+        },
+        {
+          "name": "values",
+          "type": "json",
+          "description": "Values that the pipelines can read"
+        },
+        {
+          "name": "path",
+          "type": "dir",
+          "description": "A folder in the repo (default: the folder you are in)"
+        },
+        {
+          "targetKind": "lane",
+          "name": "laneId",
+          "type": "ref",
+          "mayBeGone": true
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Default: $BRIGHT_PANE_ID",
+          "mayBeGone": true
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref",
+          "mayBeGone": true
+        }
+      ]
+    },
+    {
+      "id": "queue.take",
+      "noun": "queue",
+      "verb": "take",
+      "title": "Take what is ready",
+      "description": "Take the entries that are ready, the oldest first, for a run. One whose branch has a newer commit is made ready again instead, and one that git cannot look at just now stays for the next run. The run says with queue.done what is in, and with queue.put_back what it did not use.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "take",
+      "params": [
+        {
+          "targetKind": "queue",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKind": "run",
+          "name": "runId",
+          "type": "ref",
+          "description": "Default: $BRIGHT_RUN_ID"
+        }
+      ]
+    },
+    {
+      "id": "queue.give_back",
+      "noun": "queue",
+      "verb": "give_back",
+      "title": "Give an entry back",
+      "description": "Give an entry back to the one who handed it in, with the reason. Also while a run has it: branch.push of that run then refuses, so that it begins again without it. Refused from the moment the push begins.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "give back",
+      "params": [
+        {
+          "targetKind": "queue_entry",
+          "name": "id",
+          "type": "ref"
+        },
+        {
+          "name": "branches",
+          "type": "json",
+          "description": "Instead of id: a list of branches, or of their commits, that the run took. An empty list does nothing"
+        },
+        {
+          "targetKind": "run",
+          "name": "runId",
+          "type": "ref",
+          "description": "The run that took them. Default: $BRIGHT_RUN_ID"
+        },
+        {
+          "name": "reason",
+          "type": "string",
+          "required": true,
+          "description": "Its first line is the short reason"
+        },
+        {
+          "name": "tries",
+          "type": "json",
+          "description": "How it was found out: [{\"what\": text, \"ok\": true or false, \"result\": text, \"seconds\": number}]"
+        }
+      ],
+      "sends": true
+    },
+    {
+      "id": "queue.done",
+      "noun": "queue",
+      "verb": "done",
+      "title": "Say that an entry is in",
+      "description": "Say that the work with an entry is over and it is in. A run says it of each entry that it used. What it says nothing about stays in the queue. One that was given back too late, and is in all the same, says so.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "is in",
+      "params": [
+        {
+          "targetKind": "queue_entry",
+          "name": "id",
+          "type": "ref"
+        },
+        {
+          "name": "branches",
+          "type": "json",
+          "description": "Instead of id: a list of branches, or of their commits, that the run took. An empty list does nothing"
+        },
+        {
+          "targetKind": "run",
+          "name": "runId",
+          "type": "ref",
+          "description": "The run that took them. Default: $BRIGHT_RUN_ID"
+        }
+      ]
+    },
+    {
+      "id": "queue.put_back",
+      "noun": "queue",
+      "verb": "put_back",
+      "title": "Put an entry back for the next run",
+      "description": "Say that this run does not use an entry that it took. It is made ready again and goes into the next one. After 3 times it waits for you. One that was given back meanwhile stays so.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "put back",
+      "params": [
+        {
+          "targetKind": "queue_entry",
+          "name": "id",
+          "type": "ref"
+        },
+        {
+          "name": "branches",
+          "type": "json",
+          "description": "Instead of id: a list of branches, or of their commits, that the run took. An empty list does nothing"
+        },
+        {
+          "targetKind": "run",
+          "name": "runId",
+          "type": "ref",
+          "description": "The run that took them. Default: $BRIGHT_RUN_ID"
+        },
+        {
+          "name": "reason",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "id": "queue.use_commit",
+      "noun": "queue",
+      "verb": "use_commit",
+      "title": "Say for which commit an entry is ready",
+      "description": "Say for which commit an entry becomes ready, such as the one that was accepted. The pipeline that makes it ready says it. Without it that is the one which was handed in. When the branch has another one by the end, it is made ready again.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "use commit",
+      "params": [
+        {
+          "targetKind": "queue_entry",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "commit",
+          "type": "string",
+          "required": true,
+          "description": "On the branch of the entry, and the one that was handed in or a later one"
+        }
+      ]
+    },
+    {
+      "id": "queue.close",
+      "noun": "queue",
+      "verb": "close",
+      "title": "Close an entry",
+      "description": "Take an entry out of the queue. Its branch stays.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "close",
+      "params": [
+        {
+          "targetKind": "queue_entry",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "queue.hold",
+      "noun": "queue",
+      "verb": "hold",
+      "title": "Hold a queue",
+      "description": "Start nothing more from this queue, or go on.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "hold",
+      "params": [
+        {
+          "targetKind": "queue",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "on",
+          "type": "bool",
+          "default": true
+        }
+      ]
+    },
+    {
+      "id": "queue.start",
+      "noun": "queue",
+      "verb": "start",
+      "title": "Start a queue now",
+      "description": "Start with what is ready, without waiting for the pause.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "start now",
+      "params": [
+        {
+          "targetKind": "queue",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ],
+      "sends": true
+    }
+  ]
+}

@@ -1,0 +1,251 @@
+{
+  "actions": [
+    {
+      "id": "message.send",
+      "noun": "message",
+      "verb": "send",
+      "title": "Send message to pane",
+      "description": "Send a text to a pane. From an agent it waits for the user's okay; check its state with message.list and do not send it again.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "send message",
+      "params": [
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "required": true,
+          "description": "The pane that gets it"
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "required": true
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref",
+          "description": "The task it is about"
+        },
+        {
+          "targetKind": "lane",
+          "name": "laneId",
+          "type": "ref",
+          "description": "The lane it is about"
+        },
+        {
+          "targetKind": "message",
+          "name": "answerTo",
+          "type": "ref",
+          "description": "The message it answers"
+        },
+        {
+          "name": "submit",
+          "type": "bool",
+          "description": "Press enter after the text",
+          "default": true
+        }
+      ]
+    },
+    {
+      "id": "message.list",
+      "noun": "message",
+      "verb": "list",
+      "title": "List messages",
+      "description": "List the messages to panes with their state: waiting, approved, sent or dropped. The note says what a message waits for.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "messages",
+      "params": [
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Only messages to this pane"
+        },
+        {
+          "name": "state",
+          "type": "string",
+          "enum": [
+            "waiting",
+            "approved",
+            "sent",
+            "dropped"
+          ]
+        },
+        {
+          "name": "limit",
+          "type": "int",
+          "default": 50
+        }
+      ]
+    },
+    {
+      "id": "message.approve",
+      "noun": "message",
+      "verb": "approve",
+      "title": "Give the okay for a message",
+      "description": "Send a waiting message. It goes when the input box is empty and the agent has finished its turn. Only the user can do this, in Bright itself.",
+      "tier": "atomic",
+      "mode": "minor.message",
+      "defaultKey": "S",
+      "shortLabel": "send",
+      "when": "focusedKind==message",
+      "params": [
+        {
+          "targetKind": "message",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Message"
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "description": "The text you read; it is refused if the message changed since"
+        },
+        {
+          "name": "now",
+          "type": "bool",
+          "description": "The input box is empty: send it now, whatever Bright thinks",
+          "default": false
+        }
+      ]
+    },
+    {
+      "id": "message.wait",
+      "noun": "message",
+      "verb": "wait",
+      "title": "Let a message wait",
+      "description": "Take back the okay for a message, or bring back a dropped one.",
+      "tier": "atomic",
+      "mode": "minor.message",
+      "defaultKey": "w",
+      "shortLabel": "wait",
+      "when": "focusedKind==message",
+      "params": [
+        {
+          "targetKind": "message",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Message"
+        }
+      ]
+    },
+    {
+      "id": "message.drop",
+      "noun": "message",
+      "verb": "drop",
+      "title": "Drop message",
+      "description": "Do not send a message. Its record stays, and message.wait brings it back.",
+      "tier": "atomic",
+      "mode": "minor.message",
+      "defaultKey": "x",
+      "shortLabel": "drop",
+      "when": "focusedKind==message",
+      "params": [
+        {
+          "targetKind": "message",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Message"
+        }
+      ]
+    },
+    {
+      "id": "message.edit",
+      "noun": "message",
+      "verb": "edit",
+      "title": "Edit message",
+      "description": "Change the text of a message that is not sent yet.",
+      "tier": "atomic",
+      "mode": "minor.message",
+      "shortLabel": "edit text",
+      "params": [
+        {
+          "targetKind": "message",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Message"
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "message.move",
+      "noun": "message",
+      "verb": "move",
+      "title": "Send message to another pane",
+      "description": "Change which pane gets a message, and give the okay for it. Only the user can do this, in Bright itself.",
+      "tier": "atomic",
+      "mode": "minor.message",
+      "shortLabel": "other pane",
+      "when": "focusedKind==message",
+      "params": [
+        {
+          "targetKind": "message",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Message"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "required": true,
+          "description": "The pane that gets it"
+        }
+      ]
+    },
+    {
+      "id": "message.let_through",
+      "noun": "message",
+      "verb": "let_through",
+      "title": "Let messages through until I am back",
+      "description": "Turn sending without your okay on or off. It turns itself off when you come back. Only the user can do this, in Bright itself.",
+      "tier": "high",
+      "mode": "normal",
+      "defaultKey": "g z",
+      "shortLabel": "let messages through",
+      "params": [
+        {
+          "name": "on",
+          "type": "string",
+          "description": "Without it, switch to the other",
+          "enum": [
+            "true",
+            "false"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ui.message.review",
+      "noun": "message",
+      "verb": "review",
+      "title": "Review waiting messages",
+      "description": "Open the messages that wait for the pane you are on, or else for the next pane that has some.",
+      "tier": "high",
+      "mode": "normal",
+      "defaultKey": "g n",
+      "shortLabel": "waiting messages",
+      "params": [
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref"
+        }
+      ],
+      "surface": "window"
+    }
+  ]
+}

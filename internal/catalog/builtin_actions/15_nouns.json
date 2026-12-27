@@ -1,0 +1,63 @@
+{
+  "actions": [
+    {
+      "id": "ui.page.nouns",
+      "noun": "ui",
+      "verb": "page_nouns",
+      "title": "Open Nouns",
+      "description": "Open the Nouns page: nouns on the left, and look, opens-on home, pages, actions, bindings, minor mode, and missing actions on the right.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "nouns",
+      "surface": "window"
+    },
+    {
+      "id": "noun.missing_action",
+      "noun": "noun",
+      "verb": "missing_action",
+      "title": "Add missing action for noun",
+      "description": "Write down an action you wish a noun had. Creates a task under that noun's Tailor task, even when the noun is already marked done.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "missing action",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true,
+          "description": "Noun kind this wished-for action belongs to"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "Short description of the action you wish the noun had"
+        },
+        {
+          "name": "details",
+          "type": "string",
+          "description": "Optional notes, context, or desired behavior"
+        }
+      ]
+    },
+    {
+      "id": "noun.sync_tailors",
+      "noun": "noun",
+      "verb": "sync_tailors",
+      "title": "Sync tailor tasks and lanes for every noun",
+      "description": "Ensure every noun has its own task and lane under Tailor every noun.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "sync tailors",
+      "params": [
+        {
+          "targetKind": "project",
+          "name": "projectId",
+          "type": "ref",
+          "description": "Optional project ID for the Tailor every noun root task"
+        }
+      ]
+    }
+  ]
+}

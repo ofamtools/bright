@@ -1,9 +1,10 @@
 package catalog
 
 import (
-	"encoding/json"
 	"fmt"
 	"maps"
+
+	"bright/internal/defs"
 )
 
 // DefaultBinding describes a binding shared by the catalog, resolver and store.
@@ -50,9 +51,9 @@ func (c *Catalog) DefaultBindings() []DefaultBinding {
 
 // BuiltinBindings decodes the default binding records shared with SQLite.
 func BuiltinBindings() []DefaultBinding {
-	var rows []DefaultBinding
-	if err := json.Unmarshal([]byte(bindingJSON), &rows); err != nil {
-		panic(err)
+	rows, probs := defs.DecodeStrict[[]DefaultBinding]("bindings.go", []byte(bindingJSON))
+	if len(probs) > 0 {
+		panic(probs[0].Message)
 	}
 	return rows
 }

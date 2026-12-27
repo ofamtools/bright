@@ -1,0 +1,266 @@
+{
+  "settings": {
+    "agent.message_checker": {
+      "category": "agents",
+      "description": "off: nobody checks. flag only: plain rules mark strange messages for you, every message goes, and it costs nothing. on: messages with a secret, with an okay of yours that you never gave, or that ask to destroy something or to pay or publish in your name are held for you; a small model reads only those that a rule found. At most five are held in an hour, secrets not counted. Press g n to see them. Agents are not told about it.",
+      "options": [
+        "off",
+        "flag only",
+        "on"
+      ],
+      "title": "Check Messages Between Agents",
+      "value": "off",
+      "valueType": "enum"
+    },
+    "agent.message_checker_harness": {
+      "category": "agents",
+      "description": "The program that reads a message when a rule suspects something. auto: the first that may do it, in the order of the setting Helpers: Order of Programs. Its record on Config › Programs says how it is asked.",
+      "title": "Program That Checks Messages",
+      "value": "auto",
+      "valueType": "string"
+    },
+    "agent.message_checker_model": {
+      "category": "agents",
+      "description": "The model that reads a message when a rule suspects something, with your own login and without any tools. A program that does not have it, or an empty value: the small model of the program. When no program may be asked, only secrets are held.",
+      "title": "Model That Checks Messages",
+      "value": "haiku",
+      "valueType": "string"
+    },
+    "pane.let_messages_through": {
+      "category": "agents",
+      "description": "Send messages without asking while you are away. It turns itself off when you come back. Your unsent text still stops them.",
+      "title": "Let Messages Through Until I Am Back",
+      "value": false,
+      "valueType": "bool"
+    },
+    "pane.message_queue": {
+      "category": "agents",
+      "description": "What happens to a text that an agent or a schedule sends to a pane. ask: it waits for your okay. when away: it goes by itself once the agent is done, its input box is empty and you are not typing or clicking in that pane. off: it is typed in at once, also into your unsent text. messageQueue on a pane overrides this.",
+      "options": [
+        "ask",
+        "when away",
+        "off"
+      ],
+      "title": "Messages to Panes",
+      "value": "when away",
+      "valueType": "enum"
+    },
+    "pane.set_draft_aside": {
+      "category": "agents",
+      "description": "After ten minutes without you, a half-typed prompt no longer stops the messages for that agent. Bright saves your text, sends the messages, and puts your text back. Only if it knows the text exactly. Off: the messages wait for you.",
+      "title": "Set Your Draft Aside While You Are Away",
+      "value": true,
+      "valueType": "bool"
+    },
+    "pane.shell_message_minutes": {
+      "category": "agents",
+      "description": "A message that waited this long for a pane where only a shell runs needs your okay again, so that an old text is not typed in when something else runs there. 0: never ask again.",
+      "title": "Ask Again for a Plain Shell After (minutes)",
+      "value": 60,
+      "valueType": "int"
+    },
+    "ui.pane_queue_theme": {
+      "category": "appearance",
+      "description": "The accent of this theme is the border and its background is the background of a pane with messages. Empty changes neither; the count stays.",
+      "targetKind": "theme",
+      "title": "Theme for a Pane With Messages",
+      "value": "waiting-messages",
+      "valueType": "ref"
+    }
+  },
+  "nouns": [
+    {
+      "labelProp": "title",
+      "kind": "message",
+      "plural": "Messages",
+      "icon": "✉",
+      "color": "gold",
+      "description": "Texts for a pane that wait for your okay, for an empty input box, or for the end of the agent's turn.",
+      "minorMode": "minor.message",
+      "columns": [
+        "title",
+        "from",
+        "paneId",
+        "state",
+        "arrivedAt",
+        "taskId"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "from",
+          "type": "string"
+        },
+        {
+          "name": "fromPaneId",
+          "type": "ref",
+          "targetKind": "pane"
+        },
+        {
+          "name": "paneId",
+          "type": "ref",
+          "targetKind": "pane"
+        },
+        {
+          "name": "text",
+          "type": "text"
+        },
+        {
+          "name": "submit",
+          "type": "bool",
+          "default": true
+        },
+        {
+          "name": "state",
+          "type": "enum",
+          "options": [
+            "waiting",
+            "approved",
+            "sent",
+            "dropped"
+          ],
+          "default": "waiting"
+        },
+        {
+          "name": "taskId",
+          "type": "ref",
+          "targetKind": "task"
+        },
+        {
+          "name": "laneId",
+          "type": "ref",
+          "targetKind": "lane"
+        },
+        {
+          "name": "answerTo",
+          "type": "ref",
+          "targetKind": "message"
+        },
+        {
+          "name": "replyToTurnId",
+          "type": "ref",
+          "targetKind": "turn"
+        },
+        {
+          "name": "turnId",
+          "type": "ref",
+          "targetKind": "turn"
+        },
+        {
+          "name": "arrivedAt",
+          "type": "datetime"
+        },
+        {
+          "name": "approvedAt",
+          "type": "datetime"
+        },
+        {
+          "name": "sentAt",
+          "type": "datetime"
+        },
+        {
+          "name": "note",
+          "type": "string"
+        },
+        {
+          "name": "feed",
+          "label": "Goes Into Feed",
+          "type": "bool",
+          "default": true
+        },
+        {
+          "name": "batchId",
+          "label": "Questionnaire",
+          "type": "string"
+        },
+        {
+          "name": "questionPaneId",
+          "label": "Question Seen In",
+          "type": "ref",
+          "targetKind": "pane"
+        },
+        {
+          "name": "toShell",
+          "label": "For a Plain Shell",
+          "type": "bool"
+        },
+        {
+          "name": "alsoAtWork",
+          "label": "Also While It Works",
+          "type": "bool",
+          "description": "Does not wait until the agent is free, if its program keeps what is typed while it works"
+        },
+        {
+          "name": "sentAtWork",
+          "label": "Went Out While It Worked",
+          "type": "bool"
+        }
+      ]
+    }
+  ],
+  "fields": {
+    "message": [
+      {
+        "label": "Question Seen In",
+        "name": "questionPaneId",
+        "targetKind": "pane",
+        "type": "ref"
+      },
+      {
+        "label": "For a Plain Shell",
+        "name": "toShell",
+        "type": "bool"
+      },
+      {
+        "description": "Does not wait until the agent is free, if its program keeps what is typed while it works",
+        "label": "Also While It Works",
+        "name": "alsoAtWork",
+        "type": "bool"
+      },
+      {
+        "label": "Went Out While It Worked",
+        "name": "sentAtWork",
+        "type": "bool"
+      }
+    ],
+    "pane": [
+      {
+        "name": "messageQueue",
+        "options": [
+          "ask",
+          "when away",
+          "off"
+        ],
+        "type": "enum"
+      },
+      {
+        "name": "savedDraft",
+        "type": "text"
+      }
+    ]
+  },
+  "modes": {
+    "minor.message": {
+      "description": "Message actions: give the okay, let it wait, edit it, drop it.",
+      "enabled": true,
+      "priority": 75,
+      "targetKind": "message",
+      "title": "Message Mode"
+    }
+  },
+  "themes": {
+    "waiting-messages": {
+      "accent": "#FACC15",
+      "bg": "#1D1A0C",
+      "focus": "#FF2E97",
+      "focusBg": "#341433",
+      "muted": "#8A8468",
+      "surface": "#2B2610",
+      "text": "#F5F1DC",
+      "title": "Waiting Messages"
+    }
+  }
+}

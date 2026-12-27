@@ -1,0 +1,53 @@
+{
+  "settings": {
+    "ui.pane_noise_free_artifacts": {
+      "category": "agents",
+      "description": "Show captured artifacts boxes in Noise-Free pane view.",
+      "title": "Noise-Free: Show Artifacts",
+      "value": false,
+      "valueType": "bool"
+    },
+    "ui.pane_noise_free_default": {
+      "category": "agents",
+      "description": "Open agent panes in Noise-Free chat view by default (toggle any pane with N).",
+      "title": "Noise-Free Pane View Default",
+      "value": false,
+      "valueType": "bool"
+    },
+    "ui.pane_noise_free_input_rows": {
+      "category": "agents",
+      "description": "How many rows of the terminal stay visible below the chat while you type in a pane in Noise-Free view, at most half of the pane. 0: none, only the chat.",
+      "title": "Noise-Free: Terminal Rows While Attached",
+      "value": 8,
+      "valueType": "int"
+    },
+    "ui.pane_noise_free_prompts": {
+      "category": "agents",
+      "description": "Show user prompt blocks in Noise-Free pane view.",
+      "title": "Noise-Free: Show Prompts",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.pane_noise_free_responses": {
+      "category": "agents",
+      "description": "Show agent response blocks in Noise-Free pane view.",
+      "title": "Noise-Free: Show Responses",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.pane_noise_free_thinking": {
+      "category": "agents",
+      "description": "Show model thinking blocks in Noise-Free pane view.",
+      "title": "Noise-Free: Show Thinking",
+      "value": false,
+      "valueType": "bool"
+    },
+    "ui.pane_noise_free_tools": {
+      "category": "agents",
+      "description": "Show tool calls, command results, and touched files in Noise-Free pane view.",
+      "title": "Noise-Free: Show Tools \u0026 Commands",
+      "value": false,
+      "valueType": "bool"
+    }
+  }
+}

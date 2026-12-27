@@ -1,0 +1,11 @@
+{
+  "settings": {
+    "ui.custom_page_keys": {
+      "category": "display",
+      "description": "A cursor on custom pages: J/K go to the next checkbox, tab, section, record, link or command; space ticks, enter opens, and a command is shown and asked for before it runs. Off: the page only scrolls, with all its tabs and sections below each other.",
+      "title": "Custom Pages Take Keys",
+      "value": true,
+      "valueType": "bool"
+    }
+  }
+}

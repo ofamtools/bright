@@ -1,0 +1,70 @@
+{
+  "actions": [
+    {
+      "id": "ui.page.tags",
+      "noun": "ui",
+      "verb": "page_tags",
+      "title": "Open Tags",
+      "description": "Open the Tags page: tags on the left, and on the right what the chosen one does, with the fields of the nouns that it works on.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "tags page",
+      "surface": "window"
+    },
+    {
+      "id": "tag.customize",
+      "noun": "tag",
+      "verb": "customize",
+      "title": "Say what a tag does",
+      "description": "Fill in the tag itself (leaves the text, agent profile, works on, makes), the values that it gives a record, or those of the record that it makes. The fields are those of the noun. A new tag is created.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "customize tag",
+      "params": [
+        {
+          "name": "tag",
+          "type": "string",
+          "required": true,
+          "description": "Name of the tag, with or without #"
+        },
+        {
+          "name": "part",
+          "type": "string",
+          "description": "itself: the tag. fills_in: values for the records it is put on. makes_with: values of the record that it makes",
+          "enum": [
+            "itself",
+            "fills_in",
+            "makes_with"
+          ],
+          "default": "itself"
+        },
+        {
+          "name": "noun",
+          "type": "string",
+          "description": "For fills_in: the noun, such as task, or * for each noun that has the property",
+          "default": "*"
+        },
+        {
+          "name": "prop",
+          "type": "string",
+          "description": "Property to fill in, such as strip, profileId or priority"
+        },
+        {
+          "name": "value",
+          "type": "string",
+          "description": "Its value"
+        },
+        {
+          "name": "clear",
+          "type": "bool",
+          "description": "Take the value of prop away"
+        },
+        {
+          "name": "values",
+          "type": "json",
+          "description": "Several values at once, by property. null takes one away"
+        }
+      ]
+    }
+  ]
+}

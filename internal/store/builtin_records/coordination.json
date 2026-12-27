@@ -1,0 +1,59 @@
+{
+  "settings": {
+    "ui.coordination_page": {
+      "category": "display",
+      "description": "Show Coordination (who works on what in a repo) as a tab of the Work page. While the Work page is off: in the page picker and the page pins.",
+      "title": "Coordination Page",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.dirty_on_records": {
+      "category": "display",
+      "description": "Show the dirty files (not saved in a commit) on the pages of worktrees, repos, lanes and panes.",
+      "title": "Dirty Files on Record Pages",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.dirty_page": {
+      "category": "display",
+      "description": "Show Dirty (unsaved work: files that are not saved in a commit, in all worktrees) as a tab of the Work page, and beside Work in the list of pages how many of them nobody is working on.",
+      "title": "Dirty Page",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.work_page": {
+      "category": "display",
+      "description": "One Work page (g u) with tabs for Coordination, Dirty, Worktrees and Repos. Off: g u opens Coordination alone, without tabs.",
+      "title": "Work Page",
+      "value": true,
+      "valueType": "bool"
+    }
+  },
+  "fields": {
+    "lane": [
+      {
+        "name": "files",
+        "type": "text"
+      },
+      {
+        "name": "waitingFor",
+        "type": "string"
+      }
+    ],
+    "repo": [
+      {
+        "name": "releasePaneId",
+        "targetKind": "pane",
+        "type": "ref"
+      },
+      {
+        "name": "releaseSince",
+        "type": "datetime"
+      },
+      {
+        "name": "releaseVersion",
+        "type": "string"
+      }
+    ]
+  }
+}

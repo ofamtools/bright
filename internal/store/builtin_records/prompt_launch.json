@@ -1,0 +1,60 @@
+{
+  "settings": {
+    "ui.prompt_launch_picker": {
+      "category": "ui",
+      "description": "Show the horizontal noun-icon picker for profile, project, and working directory before any user-invoked action kicks off a prompt.",
+      "title": "Prompt Launch Profile/Project/Cwd Picker",
+      "value": true,
+      "valueType": "bool"
+    }
+  },
+  "fields": {
+    "dir": [
+      {
+        "default": 0,
+        "name": "useCount",
+        "type": "int"
+      },
+      {
+        "name": "lastUsedAt",
+        "type": "datetime"
+      }
+    ],
+    "pane": [
+      {
+        "name": "profileId",
+        "targetKind": "profile",
+        "type": "ref"
+      }
+    ],
+    "profile": [
+      {
+        "name": "icon",
+        "type": "string"
+      },
+      {
+        "name": "color",
+        "options": [
+          "cyan",
+          "violet",
+          "emerald",
+          "amber",
+          "rose",
+          "blue",
+          "teal",
+          "indigo",
+          "magenta",
+          "crimson",
+          "lime",
+          "gold",
+          "jade",
+          "plum",
+          "sky",
+          "orchid",
+          "pink"
+        ],
+        "type": "enum"
+      }
+    ]
+  }
+}

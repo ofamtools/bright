@@ -1,0 +1,89 @@
+{
+  "actions": [
+    {
+      "id": "task.toggle_notes",
+      "noun": "task",
+      "verb": "toggle_notes",
+      "title": "Toggle inline task notes",
+      "description": "Expand or collapse a task's notes inline on the Tasks list (or toggle the global ui.tasks_inline_notes default with --global).",
+      "tier": "atomic",
+      "mode": "minor.task",
+      "defaultKey": "z n",
+      "shortLabel": "toggle notes",
+      "when": "focusedKind==task",
+      "params": [
+        {
+          "targetKind": "task",
+          "name": "id",
+          "type": "ref",
+          "description": "Task ID to toggle inline notes for"
+        },
+        {
+          "name": "global",
+          "type": "bool",
+          "description": "Toggle the global ui.tasks_inline_notes default setting instead of one task"
+        }
+      ],
+      "surface": "window_or_backend"
+    },
+    {
+      "id": "task.toggle_gradient_speed",
+      "noun": "task",
+      "verb": "toggle_gradient_speed",
+      "title": "Toggle running-agent gradient speed",
+      "description": "Switch the Tasks running-agent 40-color gradient between every-frame autoincrement (frame) and 0.5-second tick steps (half_sec).",
+      "tier": "atomic",
+      "mode": "minor.task",
+      "defaultKey": "z g",
+      "shortLabel": "gradient speed",
+      "when": "focusedKind==task",
+      "params": [
+        {
+          "name": "speed",
+          "type": "string",
+          "description": "Explicit speed mode (omit to toggle)",
+          "enum": [
+            "frame",
+            "half_sec"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "task.toggle_gradient",
+      "noun": "task",
+      "verb": "toggle_gradient",
+      "title": "Toggle running-agent gradient animation",
+      "description": "Enable or disable the synchronized 40-color running-agent gradient animation on Tasks (ui.tasks_running_gradient).",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "toggle gradient",
+      "when": "page==tasks",
+      "params": [
+        {
+          "name": "enabled",
+          "type": "bool",
+          "description": "Explicit boolean state (omit to toggle)"
+        }
+      ]
+    },
+    {
+      "id": "task.toggle_detail_right",
+      "noun": "task",
+      "verb": "toggle_detail_right",
+      "title": "Toggle right-pane full body mode",
+      "description": "Keep the left Tasks tree compact and render full title and body in the right pane (ui.tasks_detail_right).",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "right-pane body",
+      "when": "page==tasks",
+      "params": [
+        {
+          "name": "enabled",
+          "type": "bool",
+          "description": "Explicit boolean state (omit to toggle)"
+        }
+      ]
+    }
+  ]
+}

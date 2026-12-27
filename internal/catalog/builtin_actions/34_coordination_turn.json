@@ -1,0 +1,89 @@
+{
+  "actions": [
+    {
+      "id": "coordination.take_turn",
+      "noun": "coordination",
+      "verb": "take_turn",
+      "title": "Not built yet: Take a turn",
+      "description": "Not built yet. Take a turn that only one can have at a time. Without it says who has it, in the words of that one.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "take a turn",
+      "params": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "Whose turn: any name, such as test phone"
+        },
+        {
+          "name": "words",
+          "type": "string",
+          "description": "What the others are told"
+        },
+        {
+          "name": "path",
+          "type": "dir",
+          "description": "A folder in the repo (default: the folder you are in)"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref"
+        },
+        {
+          "targetKind": "run",
+          "name": "runId",
+          "type": "ref"
+        }
+      ],
+      "notBuilt": true
+    },
+    {
+      "id": "coordination.end_turn",
+      "noun": "coordination",
+      "verb": "end_turn",
+      "title": "Not built yet: End your turn",
+      "description": "Not built yet. Give the turn to whoever wants it next.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "end turn",
+      "params": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "path",
+          "type": "dir",
+          "description": "A folder in the repo (default: the folder you are in)"
+        }
+      ],
+      "notBuilt": true
+    },
+    {
+      "id": "coordination.free_turn",
+      "noun": "coordination",
+      "verb": "free_turn",
+      "title": "Not built yet: Free a turn",
+      "description": "Not built yet. Take the turn from one who is gone.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "free turn",
+      "params": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "path",
+          "type": "dir",
+          "description": "A folder in the repo (default: the folder you are in)"
+        }
+      ],
+      "notBuilt": true
+    }
+  ]
+}

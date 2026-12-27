@@ -1,0 +1,193 @@
+{
+  "actions": [
+    {
+      "id": "task.move_up",
+      "noun": "task",
+      "verb": "move_up",
+      "title": "Move task up",
+      "description": "Shove a task up one position among its siblings (within its active or done section).",
+      "tier": "atomic",
+      "mode": "minor.task",
+      "defaultKey": "K",
+      "shortLabel": "move up",
+      "when": "focusedKind==task",
+      "params": [
+        {
+          "targetKind": "task",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKind": "task",
+          "name": "beforeId",
+          "type": "ref",
+          "description": "Optional visible sibling to move before."
+        },
+        {
+          "name": "count",
+          "type": "int",
+          "description": "Positions to move up.",
+          "default": 1
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "task.move_down",
+      "noun": "task",
+      "verb": "move_down",
+      "title": "Move task down",
+      "description": "Shove a task down one position among its siblings (within its active or done section).",
+      "tier": "atomic",
+      "mode": "minor.task",
+      "defaultKey": "J",
+      "shortLabel": "move down",
+      "when": "focusedKind==task",
+      "params": [
+        {
+          "targetKind": "task",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKind": "task",
+          "name": "afterId",
+          "type": "ref",
+          "description": "Optional visible sibling to move after."
+        },
+        {
+          "name": "count",
+          "type": "int",
+          "description": "Positions to move down.",
+          "default": 1
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "task.move_top",
+      "noun": "task",
+      "verb": "move_top",
+      "title": "Move task to top",
+      "description": "Move a task to the very top of its sibling list.",
+      "tier": "atomic",
+      "mode": "minor.task",
+      "shortLabel": "move to top",
+      "when": "focusedKind==task",
+      "params": [
+        {
+          "targetKind": "task",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "task.move_bottom",
+      "noun": "task",
+      "verb": "move_bottom",
+      "title": "Move task to bottom (before done)",
+      "description": "Move a task to the bottom of active siblings, right before the Done list.",
+      "tier": "atomic",
+      "mode": "minor.task",
+      "shortLabel": "move to bottom",
+      "when": "focusedKind==task",
+      "params": [
+        {
+          "targetKind": "task",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "task.move_done",
+      "noun": "task",
+      "verb": "move_done",
+      "title": "Move task to done list",
+      "description": "Mark a task and all of its descendant subtasks done and place it in the Done list.",
+      "tier": "mid",
+      "mode": "minor.task",
+      "defaultKey": "D",
+      "shortLabel": "move to done",
+      "when": "focusedKind==task",
+      "params": [
+        {
+          "targetKind": "task",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "cascadeSubtasks",
+          "type": "bool",
+          "description": "Also mark all recursive subtasks done.",
+          "default": true
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "task.move",
+      "noun": "task",
+      "verb": "move",
+      "title": "Move task in tree",
+      "description": "Move or reparent a task in the tree (to another parent, top level, before/after a task, or up/down/top/bottom/done). Opens a picker when no destination is supplied.",
+      "tier": "mid",
+      "mode": "minor.task",
+      "defaultKey": "alt+m",
+      "shortLabel": "move in tree",
+      "when": "focusedKind==task",
+      "params": [
+        {
+          "targetKind": "task",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKind": "task",
+          "name": "parentId",
+          "type": "ref",
+          "description": "Target parent task to nest under."
+        },
+        {
+          "name": "toRoot",
+          "type": "bool",
+          "description": "Move task to top level with no parent."
+        },
+        {
+          "name": "position",
+          "type": "enum",
+          "description": "Shortcut position: up, down, top, bottom, or done.",
+          "enum": [
+            "up",
+            "down",
+            "top",
+            "bottom",
+            "done"
+          ]
+        },
+        {
+          "targetKind": "task",
+          "name": "beforeId",
+          "type": "ref",
+          "description": "Place immediately before this task (adopts its parent)."
+        },
+        {
+          "targetKind": "task",
+          "name": "afterId",
+          "type": "ref",
+          "description": "Place immediately after this task (adopts its parent)."
+        }
+      ],
+      "single": true
+    }
+  ]
+}

@@ -1,0 +1,258 @@
+{
+  "actions": [
+    {
+      "id": "register.list",
+      "noun": "register",
+      "verb": "list",
+      "title": "List registers",
+      "description": "List all populated Vim-style registers (unnamed, yank, attachment @, named a-z, history 1-9).",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "list registers"
+    },
+    {
+      "id": "register.show",
+      "noun": "register",
+      "verb": "show",
+      "title": "Show register",
+      "description": "Inspect the content stored in a single register (e.g. @, 0, 1, a, +).",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "show register",
+      "params": [
+        {
+          "name": "register",
+          "type": "string",
+          "description": "Register name (\", 0-9, a-z, @, +)",
+          "default": "\""
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "register.set",
+      "noun": "register",
+      "verb": "set",
+      "title": "Set register",
+      "description": "Write text or an attachment path into a Vim-style register.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "set register",
+      "params": [
+        {
+          "name": "register",
+          "type": "string",
+          "description": "Target register (\", 0-9, a-z, A-Z append, @)",
+          "default": "\""
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "required": true,
+          "description": "Text or attachment path to store"
+        },
+        {
+          "name": "kind",
+          "type": "string",
+          "description": "Register entry kind",
+          "enum": [
+            "text",
+            "attachment",
+            "file",
+            "record"
+          ],
+          "default": "text"
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "description": "Optional human-readable label"
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "register.clear",
+      "noun": "register",
+      "verb": "clear",
+      "title": "Clear registers",
+      "description": "Clear one register or all registers when omitted.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "clear registers",
+      "params": [
+        {
+          "name": "register",
+          "type": "string",
+          "description": "Optional register name to clear (empty clears all)"
+        }
+      ]
+    },
+    {
+      "id": "register.pick",
+      "noun": "register",
+      "verb": "pick",
+      "title": "Pick register",
+      "description": "Open fuzzy register picker (or quick insert-mode register paste) to paste yanked items, history, or attachments.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g \"",
+      "shortLabel": "registers",
+      "params": [
+        {
+          "name": "register",
+          "type": "string",
+          "description": "Optional explicit register to paste directly"
+        },
+        {
+          "name": "quick",
+          "type": "bool",
+          "description": "Enter single-key register insert prompt before opening picker",
+          "default": false
+        }
+      ],
+      "surface": "window"
+    },
+    {
+      "id": "input.submode",
+      "noun": "input",
+      "verb": "submode",
+      "title": "Insert / modal actions sub-mode",
+      "description": "Trigger the insert/modal action sub-mode (ctrl+x) for file picker, context insertion, registers, command output, references, and sigils.",
+      "tier": "atomic",
+      "mode": "insert",
+      "shortLabel": "insert actions",
+      "surface": "window"
+    },
+    {
+      "id": "input.pick_file",
+      "noun": "input",
+      "verb": "pick_file",
+      "title": "Pick file into input",
+      "description": "Call up the File Picker modal from insert mode or any modal/textbox and insert selected @path mentions.",
+      "tier": "atomic",
+      "mode": "insert",
+      "shortLabel": "pick file",
+      "surface": "window"
+    },
+    {
+      "id": "input.insert_context",
+      "noun": "input",
+      "verb": "insert_context",
+      "title": "Insert from context",
+      "description": "Open a fuzzy context picker from insert mode or any modal/textbox to insert a document, link, snippet, attachment, or context item.",
+      "tier": "atomic",
+      "mode": "insert",
+      "shortLabel": "insert context",
+      "surface": "window"
+    },
+    {
+      "id": "input.insert_output",
+      "noun": "input",
+      "verb": "insert_output",
+      "title": "Insert the output of a command",
+      "description": "Run a shell command and put what it writes at the cursor of the active textbox. Asks for the command when none is given (ctrl+x !).",
+      "tier": "mid",
+      "mode": "insert",
+      "shortLabel": "insert output",
+      "params": [
+        {
+          "name": "command",
+          "type": "string",
+          "description": "Shell command to run; empty asks for it"
+        }
+      ],
+      "surface": "window"
+    },
+    {
+      "id": "input.pick_ref",
+      "noun": "input",
+      "verb": "pick_ref",
+      "title": "Insert a reference",
+      "description": "Choose a noun and one of its records, and put a reference to it (/ref:task:task-1234abcd) into the active textbox. It shows as a pill that opens the record.",
+      "tier": "mid",
+      "mode": "insert",
+      "shortLabel": "insert reference",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "description": "Noun to choose a record of; empty asks for it"
+        }
+      ],
+      "surface": "window"
+    },
+    {
+      "id": "shell.output",
+      "noun": "shell",
+      "verb": "output",
+      "title": "Run a command and get its output",
+      "description": "Run a shell command and return what it wrote and its exit code. Keeps no pane and no record; for those use shell run.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "shell output",
+      "params": [
+        {
+          "name": "command",
+          "type": "string",
+          "required": true,
+          "description": "Shell command to run"
+        },
+        {
+          "name": "cwd",
+          "type": "dir",
+          "description": "Working directory (the one of the pane, task or project if omitted)"
+        },
+        {
+          "name": "timeoutSeconds",
+          "type": "int",
+          "description": "Stop the command after so many seconds",
+          "default": 20
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Pane whose folder to run in"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref",
+          "description": "Task whose folder to run in"
+        },
+        {
+          "targetKind": "project",
+          "name": "projectId",
+          "type": "ref",
+          "description": "Project whose folder to run in"
+        }
+      ]
+    },
+    {
+      "id": "input.complete_prefix",
+      "noun": "input",
+      "verb": "complete_prefix",
+      "title": "Open the list of a sigil",
+      "description": "Type a sigil and open its list (@ paths, / commands, $ skills, # tags) in the active textbox.",
+      "tier": "atomic",
+      "mode": "insert",
+      "shortLabel": "sigil list",
+      "params": [
+        {
+          "name": "prefix",
+          "type": "string",
+          "description": "Sigil to type (@, /, $, #)",
+          "enum": [
+            "@",
+            "/",
+            "$",
+            "#"
+          ]
+        }
+      ],
+      "surface": "window"
+    }
+  ]
+}

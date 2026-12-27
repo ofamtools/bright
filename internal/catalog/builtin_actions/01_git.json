@@ -1,0 +1,126 @@
+{
+  "actions": [
+    {
+      "id": "repo.sync",
+      "noun": "repo",
+      "verb": "sync",
+      "title": "Sync git repo",
+      "description": "Read a repo's worktrees and merge state from git now and list them. Without a repo or path, sync every tracked repo.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "sync repo",
+      "params": [
+        {
+          "targetKind": "repo",
+          "name": "id",
+          "type": "ref",
+          "description": "Tracked repo"
+        },
+        {
+          "name": "path",
+          "type": "dir",
+          "description": "A folder in the repo; starts tracking it if it is new"
+        }
+      ]
+    },
+    {
+      "id": "repo.move_on",
+      "noun": "repo",
+      "verb": "move_on",
+      "title": "Move the main folder on",
+      "description": "Take the main folder of a repo to the main branch of origin, as it was last fetched. What is not saved there stays; when it is in the way, nothing changes, and the answer says why.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "move on",
+      "params": [
+        {
+          "targetKind": "repo",
+          "name": "id",
+          "type": "ref",
+          "description": "Tracked repo"
+        },
+        {
+          "name": "path",
+          "type": "dir",
+          "description": "A folder in the repo (default: the folder you are in)"
+        }
+      ]
+    },
+    {
+      "id": "worktree.link",
+      "noun": "worktree",
+      "verb": "link",
+      "title": "Link worktree",
+      "description": "Link a worktree to a task, a lane or a pane. A worktree can have many of each.",
+      "tier": "atomic",
+      "mode": "minor.worktree",
+      "shortLabel": "link worktree",
+      "when": "focusedKind==worktree",
+      "params": [
+        {
+          "targetKind": "worktree",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Worktree"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref",
+          "description": "Task"
+        },
+        {
+          "targetKind": "lane",
+          "name": "laneId",
+          "type": "ref",
+          "description": "Lane"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Pane"
+        }
+      ]
+    },
+    {
+      "id": "worktree.unlink",
+      "noun": "worktree",
+      "verb": "unlink",
+      "title": "Unlink worktree",
+      "description": "Remove the link between a worktree and a task, a lane or a pane. Automatic tracking does not add it again.",
+      "tier": "atomic",
+      "mode": "minor.worktree",
+      "shortLabel": "unlink worktree",
+      "when": "focusedKind==worktree",
+      "params": [
+        {
+          "targetKind": "worktree",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Worktree"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref",
+          "description": "Task"
+        },
+        {
+          "targetKind": "lane",
+          "name": "laneId",
+          "type": "ref",
+          "description": "Lane"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Pane"
+        }
+      ]
+    }
+  ]
+}

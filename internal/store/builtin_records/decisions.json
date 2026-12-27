@@ -1,0 +1,217 @@
+{
+  "settings": {
+    "signals.screen_questions": {
+      "category": "signals",
+      "description": "Off: only real questions are saved, those an agent asks with a tool or a hook. On: lines on a terminal that look like questions are saved too, under Read off the screen on the Decisions page. What was collected before stays there.",
+      "title": "Collect Questions From the Screen",
+      "value": false,
+      "valueType": "bool"
+    },
+    "ui.decisions_page": {
+      "category": "display",
+      "description": "What agents ask you is on the Decisions page (8), what you asked is on the My questions page (g Q). Off: both are on the one Questions page (8), as before.",
+      "title": "Decisions and My Questions Pages",
+      "value": true,
+      "valueType": "bool"
+    }
+  },
+  "nouns": [
+    {
+      "labelProp": "title",
+      "kind": "decision",
+      "plural": "Decisions",
+      "icon": "?",
+      "color": "amber",
+      "description": "What an agent wants you to decide: a short explanation, the options, and the one it suggests.",
+      "minorMode": "minor.decision",
+      "columns": [
+        "title",
+        "status",
+        "answer",
+        "taskId",
+        "paneId"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "details",
+          "label": "Explanation",
+          "type": "text"
+        },
+        {
+          "name": "choices",
+          "label": "Options",
+          "type": "json"
+        },
+        {
+          "name": "recommended",
+          "label": "Suggested",
+          "type": "string"
+        },
+        {
+          "name": "several",
+          "label": "More Than One May Be Picked",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "options": [
+            "open",
+            "answered",
+            "dismissed"
+          ],
+          "default": "open"
+        },
+        {
+          "name": "answer",
+          "type": "text"
+        },
+        {
+          "name": "picked",
+          "label": "Picked Options",
+          "type": "json"
+        },
+        {
+          "name": "notes",
+          "label": "Your Notes",
+          "type": "text"
+        },
+        {
+          "name": "paneId",
+          "type": "ref",
+          "targetKind": "pane"
+        },
+        {
+          "name": "taskId",
+          "type": "ref",
+          "targetKind": "task"
+        },
+        {
+          "name": "laneId",
+          "type": "ref",
+          "targetKind": "lane"
+        },
+        {
+          "name": "projectId",
+          "type": "ref",
+          "targetKind": "project"
+        },
+        {
+          "name": "runId",
+          "type": "ref",
+          "targetKind": "run"
+        },
+        {
+          "name": "queueEntryId",
+          "label": "Waits in the Queue",
+          "type": "ref",
+          "targetKind": "queue_entry",
+          "description": "What waits in a queue until this is decided"
+        },
+        {
+          "name": "worktreeId",
+          "type": "ref",
+          "targetKind": "worktree"
+        },
+        {
+          "name": "groupId",
+          "type": "string"
+        },
+        {
+          "name": "groupTitle",
+          "type": "string"
+        },
+        {
+          "name": "groupOrder",
+          "type": "int"
+        },
+        {
+          "name": "batchId",
+          "type": "string"
+        },
+        {
+          "name": "batchTitle",
+          "type": "string"
+        },
+        {
+          "name": "batchIndex",
+          "type": "int"
+        },
+        {
+          "name": "batchTotal",
+          "type": "int"
+        },
+        {
+          "name": "prompt",
+          "type": "text"
+        },
+        {
+          "name": "default",
+          "type": "string"
+        },
+        {
+          "name": "required",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "unread",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "batchSubmittedAt",
+          "type": "datetime"
+        },
+        {
+          "name": "deliveredAt",
+          "type": "datetime"
+        },
+        {
+          "name": "source",
+          "type": "string"
+        },
+        {
+          "name": "wants",
+          "label": "Wants To",
+          "type": "string",
+          "description": "What an agent wants to do with a program or a place on the disk: stop, kill, free or trim, or allow or revoke the commands of a tool"
+        },
+        {
+          "name": "programId",
+          "label": "Program Number",
+          "type": "int"
+        },
+        {
+          "name": "programStarted",
+          "label": "Program Started",
+          "type": "datetime"
+        },
+        {
+          "name": "placeId",
+          "label": "Place on the Disk",
+          "type": "string"
+        },
+        {
+          "name": "starred",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "pinned",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "tags",
+          "type": "tags"
+        }
+      ]
+    }
+  ]
+}
