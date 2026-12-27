@@ -1,4 +1,8 @@
 [
+{"version":"v0.3.138","since":"v0.3.137",
+"settings":[
+{"what":"new","now":{"id":"ui.prompt_launch_picker","title":"Prompt Launch Profile/Project/Cwd Picker","value":true}}
+]},
 {"version":"v0.3.137","since":"v0.3.136",
 "keys":[
 {"what":"new","now":{"id":"spec.task.hub_cycle_today_view","title":"today view","action":"task.hub_cycle_today_view","key":"alt+y","mode":"normal","when":"page==tasks"}}

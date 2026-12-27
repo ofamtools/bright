@@ -1,4 +1,4 @@
-{"version":"v0.3.137",
+{"version":"v0.3.138",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -529,6 +529,7 @@
 ,{"id":"ui.pipelines_tabs","title":"Order of the Pipelines Tabs","value":"lanes, helpers, pipelines"}
 ,{"id":"ui.project_colors","title":"Project Colors on Panes & Tasks","value":true}
 ,{"id":"ui.project_theme","title":"Apply Active Project Theme","value":true}
+,{"id":"ui.prompt_launch_picker","title":"Prompt Launch Profile/Project/Cwd Picker","value":true}
 ,{"id":"ui.prompts_page","title":"Saved Prompts Nested Navigation","value":true}
 ,{"id":"ui.prototypes_rich_theme","title":"Prototypes Rich Theme","value":true}
 ,{"id":"ui.prototypes_work_pages_first","title":"Work Pages First on Prototypes","value":true}

@@ -1,5 +1,99 @@
 [
 {
+  "version": "v0.3.138",
+  "date": "2026-12-27",
+  "summary": "Prompt actions open an icon-strip [[Launch Picker]] for [[Profile]], [[Project]], and [[Directory]]",
+  "changes": [
+    {
+      "text": "Starting a new agent prompt now opens a [[Launch Picker]] with icon strips for [[Profile]], [[Project]], and [[Directory]] (`ui.prompt_launch_picker`)",
+      "where": "Tasks ({page:tasks}), Agents ({page:agents}), or Feed ({page:feed})",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "a",
+          "does": "opens the Launch Picker for the selected task (or press `s` on Agents)"
+        },
+        {
+          "key": "h or l",
+          "does": "moves across icons in the active row and updates the details below (or click an icon)"
+        },
+        {
+          "key": "j or k",
+          "does": "switches between Profile, Project, Directory, and Prompt (`tab`/`backtab` also work)"
+        },
+        {
+          "key": "x",
+          "does": "clears the project or directory so the pane starts without it"
+        },
+        {
+          "key": "enter or esc",
+          "does": "launches the pane with your choices (`i` edits the prompt first, `ctrl+s` launches from anywhere) or cancels"
+        }
+      ],
+      "expect": "Also opens when sending a task prompt with no live pane, submitting from Feed, reviewing a PR (`r`), summarizing a link (`s`), or replying to a closed pane. Confirming launches with the chosen profile's harness and model, project (or none if cleared), folder, and edited prompt.",
+      "setting": "ui.prompt_launch_picker",
+      "feature": "Launch Picker"
+    },
+    {
+      "text": "Press `+` in the [[Launch Picker]] to add a [[Profile]], [[Project]], or [[Directory]] on the spot",
+      "where": "Inside the Launch Picker (for example, `a` on Tasks ({page:tasks}) or `s` on Agents ({page:agents}))",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "a",
+          "does": "opens the Launch Picker on a task"
+        },
+        {
+          "key": "j or k",
+          "does": "moves to Profile, Project, or Directory"
+        },
+        {
+          "key": "+",
+          "does": "opens that noun's create form (or move to `+` at the end of the strip and press `enter`)"
+        },
+        {
+          "key": "ctrl+s or esc",
+          "does": "saves the new record and returns with it selected, or cancels"
+        }
+      ],
+      "expect": "Each `+` button uses the noun's full create form and selects the new item right away. Adding a folder path Bright already knows keeps its existing details and links it to the chosen project.",
+      "setting": "ui.prompt_launch_picker",
+      "feature": "Launch Picker"
+    },
+    {
+      "text": "[[Directory]] icons rank by project, most recently used first, then most often used",
+      "where": "Directory row in the Launch Picker (for example, `s` on Agents ({page:agents}))",
+      "open": "agents",
+      "steps": [
+        {
+          "key": "s",
+          "does": "opens the Launch Picker"
+        },
+        {
+          "key": "j",
+          "does": "moves to Project (`h`/`l` switches projects and re-ranks folders)"
+        },
+        {
+          "key": "j",
+          "does": "moves to Directory"
+        },
+        {
+          "key": "h or l",
+          "does": "steps through folders to see each path, project, run count, and last-used time"
+        },
+        {
+          "key": "esc",
+          "does": "closes the Launch Picker"
+        }
+      ],
+      "expect": "Folders belonging to the selected project appear first: the most recently used sits in slot one, followed by the rest ordered by run count. Every launch updates that folder's run count and last-used time.",
+      "setting": "ui.prompt_launch_picker",
+      "feature": "Directory"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.137",
   "date": "2026-12-27",
   "summary": "The [[Tasks]] Today filter splits into Assigned and Created & Modified views",
