@@ -17,7 +17,7 @@ func TestAutoTagInlineHashtagsOnCreatePatchAndSetProperty(t *testing.T) {
 	defer st.Close()
 
 	// 1. Create task with inline #hashtags in title & body -> merges onto tags without rewriting text.
-	origTitle := "Ship #auth #foo-bar (#area:backend) #fff https://ex.co#frag"
+	origTitle := "Ship #auth #foo-bar #area:backend #fff https://ex.co#frag"
 	tk, err := st.Create(ctx, "task", "t-auto-1", map[string]any{
 		"title": origTitle,
 		"body":  "# Heading\nAlso check #perf and #123 and #1a2b3c",

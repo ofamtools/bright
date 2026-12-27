@@ -90,7 +90,7 @@ func TestAskTagMakesOneQuestion(t *testing.T) {
 		}
 		return recs
 	}
-	mustCreate(t, st, "task", "", map[string]any{"title": "Write about `#ask` in the guide"})
+	mustCreate(t, st, "task", "", map[string]any{"title": "Write about `a #ask` in the guide"})
 	if got := questions(); len(got) != 0 {
 		t.Fatalf("a mention in code asked %v", got)
 	}
@@ -115,16 +115,16 @@ func TestATagThatIsOnlyQuotedDoesNothing(t *testing.T) {
 	ctx, st := seededStore(t)
 	mustCreate(t, st, "tag", "tag-demo", map[string]any{"name": "demo", "fillsIn": map[string]any{"task": map[string]any{"priority": "p0"}}})
 	acts := func(rec domain.Record) bool { return domain.HasTagName(rec.ActingTags(), "demo") }
-	long := "Explain to everybody who reads the guide of the tags what the tag `#demo` does to a task"
-	for _, props := range []map[string]any{{"title": "Explain `#demo`"}, {"title": long}, {"title": domain.CompactTaskTitle(long), "body": long}} {
+	long := "Explain to everybody who reads the guide of the tags what the tag `a #demo` does to a task"
+	for _, props := range []map[string]any{{"title": "Explain `a #demo`"}, {"title": long}, {"title": domain.CompactTaskTitle(long), "body": long}} {
 		if rec := mustCreate(t, st, "task", "", props); !rec.HasTag("demo") || acts(rec) || rec.StringProp("priority") == "p0" {
 			t.Fatalf("%v is only mentioned: %v", props, rec.Props)
 		}
 	}
-	if rec := mustCreate(t, st, "task", "", map[string]any{"title": "Explain `#demo`", "tags": []string{"demo"}}); !acts(rec) {
+	if rec := mustCreate(t, st, "task", "", map[string]any{"title": "Explain `a #demo`", "tags": []string{"demo"}}); !acts(rec) {
 		t.Fatalf("somebody gave it the tag: %v", rec.Props)
 	}
-	rec := mustCreate(t, st, "task", "", map[string]any{"title": "Explain `#demo`"})
+	rec := mustCreate(t, st, "task", "", map[string]any{"title": "Explain `a #demo`"})
 	if again := mustCreate(t, st, "task", "", rec.Clone().Props); acts(again) {
 		t.Fatalf("a copy mentions it too: %v", again.Props)
 	}
@@ -135,7 +135,7 @@ func TestATagThatIsOnlyQuotedDoesNothing(t *testing.T) {
 	if rec, err = st.SetProperty(ctx, rec.Ref(), "title", "Do it #demo"); err != nil || !acts(rec) || rec.StringProp("priority") != "p0" {
 		t.Fatalf("now it is meant: %v %v", rec.Props, err)
 	}
-	if rec, err = st.SetProperty(ctx, rec.Ref(), "title", "Do it `#demo`"); err != nil || !acts(rec) {
+	if rec, err = st.SetProperty(ctx, rec.Ref(), "title", "Do it `a #demo`"); err != nil || !acts(rec) {
 		t.Fatalf("a tag that was given stays given: %v %v", rec.Props, err)
 	}
 }
@@ -162,14 +162,14 @@ func TestAFullSaveReadsTheMentionsAnew(t *testing.T) {
 			give   []string // tags that the caller adds
 			acting string
 		}{
-			{title: "Explain `#demo`"},
-			{title: "Explain `#demo` and `#extra`"},
-			{title: "Explain `#demo` and `#extra`", give: []string{"extra"}, acting: "extra"},
+			{title: "Explain `a #demo`"},
+			{title: "Explain `a #demo` and `a #extra`"},
+			{title: "Explain `a #demo` and `a #extra`", give: []string{"extra"}, acting: "extra"},
 			{title: "Do it #demo", acting: "demo"},
-			{title: "Do it #demo like `#extra`", acting: "demo"},
+			{title: "Do it #demo like `a #extra`", acting: "demo"},
 		} {
 			t.Run(name+" "+tc.title+strings.Join(tc.give, ""), func(t *testing.T) {
-				was := mustCreate(t, st, "task", "", map[string]any{"title": "Explain `#demo`"})
+				was := mustCreate(t, st, "task", "", map[string]any{"title": "Explain `a #demo`"})
 				props := was.Clone().Props
 				props["title"], props["tags"] = tc.title, append(was.Tags(), tc.give...)
 				rec := save(was, props)

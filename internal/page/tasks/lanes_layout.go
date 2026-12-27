@@ -7,6 +7,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/refpill"
 	"bright/internal/render"
 	"bright/internal/vt"
 
@@ -83,7 +84,7 @@ func lanesGapBefore(tasks []domain.Record, fv taskFoldView, i int) bool {
 
 // layoutLanesRow lays out one row: always one line with the title cut, except while its
 // title is edited, when it wraps in the part of the list that is in view.
-func (p *Page) layoutLanesRow(r render.Rect, cols lanesColumns, t domain.Record, fv taskFoldView, folding, editing, visualLines bool) outlineLayout {
+func (p *Page) layoutLanesRow(r render.Rect, cols lanesColumns, t domain.Record, fv taskFoldView, folding, editing, visualLines bool, pills refpill.Set) outlineLayout {
 	depth := taskDepth(t, fv)
 	foldW := 0
 	if folding && fv.hasTree() {
@@ -106,7 +107,7 @@ func (p *Page) layoutLanesRow(r render.Rect, cols lanesColumns, t domain.Record,
 	}
 	lay.right = cols.textEnd
 	lay.textW = max(1, lay.right-lay.textX)
-	lay.lines = []string{cmp.Or(firstLine(t.StringProp("title")), "(empty task)")}
+	lay.lines = []string{pills.Show(cmp.Or(firstLine(t.StringProp("title")), "(empty task)"))}
 	lay.truncate = true
 	return lay
 }

@@ -9,6 +9,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/list"
+	"bright/internal/page/refpill"
 	"bright/internal/render"
 )
 
@@ -66,8 +67,8 @@ func capExpandedLines(lines []string, maxLines int) ([]string, bool) {
 }
 
 // itemDisplayLines computes the display lines for a non-editing checklist item row,
-// matching Tasks outliner wrapping & focused full-body expansion.
-func itemDisplayLines(it domain.Record, textW int, selected, wrap, keepSpacers bool, maxLines int) (lines []string, truncate, overflowLine bool) {
+// matching Tasks outliner wrapping & focused full-body expansion. References become pills.
+func itemDisplayLines(it domain.Record, pills refpill.Set, textW int, selected, wrap, keepSpacers bool, maxLines int) (lines []string, truncate, overflowLine bool) {
 	if keepSpacers && isBlankSpacerItem(it) {
 		return []string{""}, false, false
 	}
@@ -80,17 +81,19 @@ func itemDisplayLines(it domain.Record, textW int, selected, wrap, keepSpacers b
 		if hasDistinctItemTitle(it) {
 			full = strings.TrimSpace(it.StringProp("title")) + "\n" + strings.TrimSpace(it.StringProp("body"))
 		}
-		wrapped, _, _ := render.WrapCells(full, 0, textW)
+		wrapped, _, _ := render.WrapCells(pills.Show(full), 0, textW)
+		wrapped = refpill.Carry(wrapped)
 		capped, ov := capExpandedLines(wrapped, maxLines)
 		return capped, false, ov
 	}
 
+	title = pills.Show(title)
 	if !bodyPresent && wrap {
 		if !strings.ContainsRune(title, '\n') && len(title) <= textW {
 			return []string{title}, false, false
 		}
 		wrapped, _, _ := render.WrapCells(title, 0, textW)
-		return wrapped, false, false
+		return refpill.Carry(wrapped), false, false
 	}
 	return []string{title}, true, false
 }
