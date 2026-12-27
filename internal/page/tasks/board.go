@@ -20,6 +20,8 @@ type board struct {
 	pendingFocusID string
 	pendingAbove   bool
 	collapsed      map[string]bool
+	pageTask       string // the task that the page stands on, when its rows differ from the modal's
+	lent           bool   // the modal has moved the cursor since the page last had it
 	scopeHeldFor   string
 	scopeHeld      map[string]bool
 }
@@ -32,10 +34,21 @@ func newBoard() *board {
 	}
 }
 
-func (b *board) at(n int) int                          { return clamp(b.taskIdx, n) }
-func (b *board) rawIdx() int                           { return b.taskIdx }
-func (b *board) selectAt(i, n int)                     { b.taskIdx = clamp(i, n) }
-func (b *board) setRawIdx(i int)                       { b.taskIdx = i }
+func (b *board) at(n int) int      { return clamp(b.taskIdx, n) }
+func (b *board) rawIdx() int       { return b.taskIdx }
+func (b *board) selectAt(i, n int) { b.taskIdx = clamp(i, n) }
+func (b *board) setRawIdx(i int)   { b.taskIdx = i }
+func (b *board) standOn(id string) { b.pageTask = id }
+
+// lend notes that the modal uses the cursor; takeBack says whether it did, and ends that.
+func (b *board) lend() { b.lent = true }
+func (b *board) takeBack() bool {
+	was := b.lent
+	b.lent = false
+	return was
+}
+
+func (b *board) stoodOn() string                       { return b.pageTask }
 func (b *board) isEditing() bool                       { return b.editing }
 func (b *board) editingID() string                     { return b.editID }
 func (b *board) editingTask(id string) bool            { return b.editing && b.editID == id }
