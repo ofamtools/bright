@@ -406,9 +406,9 @@ func (p *Page) jumpRoot(delta int, s page.Snapshot) {
 	if len(rows) == 0 {
 		return
 	}
-	cur := p.b.at(len(rows))
+	cur := p.at(len(rows))
 	next := list.JumpRootIndex(cur, len(rows), delta, func(i int) bool {
-		return fv.parent(rows[i].ID) == ""
+		return fv.atTop(rows[i].ID)
 	})
 	p.b.selectAt(next, len(rows))
 }

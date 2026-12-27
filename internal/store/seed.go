@@ -2421,6 +2421,14 @@ func defaultSettings() map[string]map[string]any {
 			"category":    "layout",
 			"description": "Tasks tree style: classic (indented tree) or outline (low-indent Markdown H1/H2 headings with bulleted leaves).",
 		},
+		"ui.tasks_list": {
+			"title":       "Tasks List",
+			"value":       "tree",
+			"valueType":   "enum",
+			"options":     []string{"tree", "roots"},
+			"category":    "layout",
+			"description": "What the Tasks page lists: tree (all tasks with their subtasks) or roots (only the root tasks that are not done; space opens one with all of its tasks in the same place, h goes back).",
+		},
 		"ui.tasks_root_spacing": {
 			"title":       "Tasks Root Whitespace",
 			"value":       true,

@@ -181,7 +181,7 @@ func (p *Page) followActive(covered bool, s page.Snapshot) {
 	watching := p.view == activeViewIndex
 	var focus domain.Record
 	if vis := p.visible(s); len(vis) > 0 {
-		focus = vis[p.b.at(len(vis))]
+		focus = vis[p.at(len(vis))]
 	}
 	p.active.look(focus, watching, allTasks(s), s)
 	if watching && focus.ID != "" {

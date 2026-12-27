@@ -54,7 +54,7 @@ func (a *App) applyNavEntry(e navEntry) {
 	a.ui.page = e.page
 	switch e.page {
 	case pageTasks:
-		a.tell(pageTasks, tasks.SelectTask(e.idx))
+		a.tell(pageTasks, tasks.ReturnTo(e.ref, e.idx))
 	case pageAgents:
 		a.tell(pageAgents, agents.Pane(e.idx))
 	case pageShow:

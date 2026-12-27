@@ -90,10 +90,11 @@ func (p *Page) layoutLanesRow(r render.Rect, cols lanesColumns, t domain.Record,
 		foldW = 2
 	}
 	lay := outlineLayout{kind: nodeClassic, markerW: 2}
-	lay.foldX = cols.gutterX + render.StarGutterWidth + min(2*depth, max(0, r.W-42))
+	lay.foldX = cols.gutterX + render.StarGutterWidth + min(2*fv.shownDepth(depth, nodeClassic), max(0, r.W-42))
 	lay.glyphX = lay.foldX + foldW
 	lay.textX = lay.glyphX + lay.markerW
-	if p.hasTodayMark(t, fv) {
+	lay.markAfter = p.markFollows(t, fv)
+	if !lay.markAfter && p.hasTodayMark(t, fv) {
 		lay.textX += 2
 	}
 	if editing {
@@ -106,6 +107,9 @@ func (p *Page) layoutLanesRow(r render.Rect, cols lanesColumns, t domain.Record,
 	}
 	lay.right = cols.textEnd
 	lay.textW = max(1, lay.right-lay.textX)
+	if lay.markAfter {
+		lay.textW = max(1, lay.textW-2)
+	}
 	lay.lines = []string{cmp.Or(firstLine(t.StringProp("title")), "(empty task)")}
 	lay.truncate = true
 	return lay
@@ -131,7 +135,11 @@ func (p *Page) drawLanesHeader(c page.Canvas, list render.Rect, fv taskFoldView,
 		c.Screen.DrawTruncated(cols.barX, y, cols.barW, "SUBTASKS", pal.Muted, pal.Bg, 0)
 	}
 	if cols.doneW > 0 {
-		c.Screen.DrawText(cols.doneX+cols.doneW-4, y, 4, "DONE", pal.Muted, pal.Bg, 0)
+		label := "DONE"
+		if fv.isSearched() {
+			label = "FOUND"
+		}
+		c.Screen.DrawText(cols.doneX+cols.doneW-len(label), y, len(label), label, pal.Muted, pal.Bg, 0)
 	}
 }
 
@@ -144,22 +152,26 @@ func drawProjectStrip(scr *render.Screen, x, y int, mark page.ProjectMark, bg vt
 func (p *Page) drawLanesCells(c page.Canvas, cols lanesColumns, y int, t domain.Record, mark page.ProjectMark, fv taskFoldView, bg vt.Color, s page.Snapshot) {
 	pal := c.Palette
 	if cols.projW > 0 && p.showsProject(t, mark, fv, s) {
-		if mark.Assigned {
+		if mark.Assigned || fv.onlyRoots() || fv.isOpened() { // the lists of ui.tasks_list = roots stay calm
 			c.Screen.DrawTruncated(cols.projX, y, cols.projW, mark.Title, mark.Color, bg, 0)
 		} else {
 			c.Screen.DrawBadge(cols.projX, y, cols.projX+cols.projW, mark.Title, pal.Bg, mark.Color, true)
 		}
 	}
 	subs := p.index.subtasksOf(t.ID)
-	if len(subs) == 0 {
+	if cols.doneW > 0 {
+		count, col := doneRatio(subs, pal)
+		if fv.onlyRoots() {
+			count, col = p.rootCount(t, fv, pal)
+		}
+		w := min(cols.doneW, runewidth.StringWidth(count))
+		c.Screen.DrawText(cols.doneX+cols.doneW-w, y, w, count, col, bg, 0)
+	}
+	if len(subs) == 0 || fv.isSearched() {
 		return
 	}
-	done := 0
 	segs := make([]render.Segment, len(subs))
 	for i, st := range subs {
-		if st == "done" {
-			done++
-		}
 		segs[i] = subtaskSegment(st, pal)
 	}
 	if cols.barW > 0 {
@@ -174,15 +186,24 @@ func (p *Page) drawLanesCells(c page.Canvas, cols lanesColumns, y int, t domain.
 			c.Screen.DrawSegmentBar(x, y, w, lanesUnitW, true, segs, bg)
 		}
 	}
-	if cols.doneW > 0 {
-		ratio := fmt.Sprintf("%d/%d", done, len(subs))
-		col := pal.TextDim
-		if done == len(subs) {
-			col = pal.Emerald
-		}
-		rw := min(cols.doneW, runewidth.StringWidth(ratio))
-		c.Screen.DrawText(cols.doneX+cols.doneW-rw, y, rw, ratio, col, bg, 0)
+}
+
+// doneRatio is how many of the subtasks are done, such as 3/8, or nothing without any.
+func doneRatio(subs []string, pal render.Palette) (string, vt.Color) {
+	if len(subs) == 0 {
+		return "", pal.TextDim
 	}
+	done := 0
+	for _, st := range subs {
+		if st == "done" {
+			done++
+		}
+	}
+	col := pal.TextDim
+	if done == len(subs) {
+		col = pal.Emerald
+	}
+	return fmt.Sprintf("%d/%d", done, len(subs)), col
 }
 
 // showsProject is true for a top-level row and for a subtask in another project than its parent.
