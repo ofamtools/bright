@@ -125,13 +125,14 @@ func TestProtoPackageHasZeroDisallowedImportsOrGoroutines(t *testing.T) {
 	allowedBright := []string{"render", "vt", "keymap", "textedit", "domain", "proto"}
 	banned := []string{"os", "os/exec", "net", "net/http", "syscall", "io/fs", "database/sql"}
 	fset := token.NewFileSet()
+	seen := 0
 
 	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
 		if d.IsDir() {
-			if d.Name() == "gallery" || d.Name() == "prototest" || strings.HasPrefix(d.Name(), ".") {
+			if path != "." && (d.Name() == "gallery" || d.Name() == "prototest" || strings.HasPrefix(d.Name(), ".")) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -139,6 +140,7 @@ func TestProtoPackageHasZeroDisallowedImportsOrGoroutines(t *testing.T) {
 		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return nil
 		}
+		seen++
 		file, err := parser.ParseFile(fset, path, nil, 0)
 		if err != nil {
 			return err
@@ -160,7 +162,7 @@ func TestProtoPackageHasZeroDisallowedImportsOrGoroutines(t *testing.T) {
 		})
 		return nil
 	})
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || seen == 0 {
+		t.Fatalf("checked %d files: %v", seen, err)
 	}
 }

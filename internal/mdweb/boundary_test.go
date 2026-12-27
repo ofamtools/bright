@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -26,7 +27,7 @@ func TestZeroBrightInternalImports(t *testing.T) {
 			return walkErr
 		}
 		if d.IsDir() {
-			if d.Name() == "assets" || strings.HasPrefix(d.Name(), ".") {
+			if path != "." && (d.Name() == "assets" || strings.HasPrefix(d.Name(), ".")) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -245,5 +246,111 @@ func TestFacadeServeRenderAndWatchLifecycle(t *testing.T) {
 	}
 	if _, err := svc.Serve(context.Background(), "127.0.0.1:0"); err == nil {
 		t.Fatal("Serve after Close must return an error")
+	}
+}
+
+// openEventStream connects an SSE client and returns once the stream is live.
+func openEventStream(t *testing.T, baseURL string) {
+	t.Helper()
+	client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}
+	resp, err := client.Get(baseURL + "/api/events?file=demo.md")
+	if err != nil {
+		t.Fatalf("GET /api/events: %v", err)
+	}
+	t.Cleanup(func() { _ = resp.Body.Close() })
+	if _, err := resp.Body.Read(make([]byte, 1)); err != nil {
+		t.Fatalf("read first event: %v", err)
+	}
+}
+
+func newDemoService(t *testing.T) Service {
+	t.Helper()
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "demo.md"), []byte("# Hello\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	svc := New(Config{RootDir: root, IndexPath: "memory"})
+	t.Cleanup(func() { _ = svc.Close() })
+	return svc
+}
+
+func TestFacadeCloseEndsEventStreamsWithoutWaiting(t *testing.T) {
+	svc := newDemoService(t)
+	baseURL, err := svc.Serve(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	openEventStream(t, baseURL)
+	start := time.Now()
+	if err := svc.Close(); err != nil {
+		t.Fatalf("Close with an open event stream: %v", err)
+	}
+	if took := time.Since(start); took > 1500*time.Millisecond {
+		t.Fatalf("Close took %s with an open event stream", took)
+	}
+}
+
+func TestFacadeServesAgainAfterContextCancel(t *testing.T) {
+	svc := newDemoService(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	first, err := svc.Serve(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	openEventStream(t, first)
+	cancel()
+	if _, err := svc.Serve(ctx, ""); err != context.Canceled {
+		t.Fatalf("Serve with a cancelled context: err = %v, want %v", err, context.Canceled)
+	}
+
+	// The old server stops in the background; after that Serve binds anew.
+	second := first
+	for deadline := time.Now().Add(5 * time.Second); second == first && time.Now().Before(deadline); {
+		if second, err = svc.Serve(context.Background(), ""); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if second == first {
+		t.Fatal("Serve still returns the URL of the stopped server")
+	}
+	resp, err := http.Get(second + "/view?file=demo.md")
+	if err != nil {
+		t.Fatalf("GET from the second server: %v", err)
+	}
+	_ = resp.Body.Close()
+}
+
+func TestFacadeWatchDuringCloseLeavesNothingRunning(t *testing.T) {
+	for range 50 {
+		svc := newDemoService(t)
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		for range 8 {
+			wg.Go(func() {
+				<-start
+				events, err := svc.Watch(context.Background(), "demo.md")
+				if err != nil {
+					if err != ErrServiceClosed {
+						t.Errorf("Watch during Close: %v", err)
+					}
+					return
+				}
+				for range events {
+				}
+			})
+		}
+		close(start)
+		if err := svc.Close(); err != nil {
+			t.Fatalf("Close: %v", err)
+		}
+		h := svc.(*service).handler
+		h.mu.Lock()
+		left := len(h.pollers)
+		h.mu.Unlock()
+		if left != 0 {
+			t.Fatalf("%d file pollers left after Close", left)
+		}
+		wg.Wait()
 	}
 }

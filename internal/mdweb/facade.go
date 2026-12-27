@@ -69,7 +69,8 @@ type service struct {
 	closed   bool
 	stopCh   chan struct{}
 	stopOnce sync.Once
-	wg       sync.WaitGroup
+	watchWg  sync.WaitGroup
+	serveWg  sync.WaitGroup
 }
 
 // New constructs a standalone o-mdweb Service configured by cfg.
@@ -90,6 +91,9 @@ func (s *service) Handler() http.Handler {
 func (s *service) Serve(ctx context.Context, addr string) (string, error) {
 	if ctx == nil {
 		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
 	}
 	s.mu.Lock()
 	if s.closed {
@@ -133,26 +137,49 @@ func (s *service) Serve(ctx context.Context, addr string) (string, error) {
 	s.httpSrv = httpSrv
 	s.url = u
 	serveDone := make(chan struct{})
-	s.wg.Add(2)
+	s.serveWg.Add(2)
 	s.mu.Unlock()
 
 	go func() {
-		defer s.wg.Done()
+		defer s.serveWg.Done()
 		defer close(serveDone)
+		defer s.forgetServer(httpSrv)
 		_ = httpSrv.Serve(ln)
 	}()
 	go func() {
-		defer s.wg.Done()
+		defer s.serveWg.Done()
 		select {
 		case <-ctx.Done():
-			shutdownCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-			_ = httpSrv.Shutdown(shutdownCtx)
-			cancel()
+			_ = stopServer(httpSrv)
 		case <-s.stopCh:
 		case <-serveDone:
 		}
 	}()
 	return u, nil
+}
+
+// forgetServer clears the bound address of a stopped server, so that a later
+// Serve binds anew. A server that was started since then is left alone.
+func (s *service) forgetServer(httpSrv *http.Server) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.httpSrv != httpSrv {
+		return
+	}
+	s.httpSrv = nil
+	s.listener = nil
+	s.url = ""
+}
+
+// stopServer shuts httpSrv down gracefully and cuts the connections that are
+// still open after two seconds.
+func stopServer(httpSrv *http.Server) error {
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := httpSrv.Shutdown(shutdownCtx); err != nil {
+		return httpSrv.Close()
+	}
+	return nil
 }
 
 // Open reads and parses a document inside the configured root boundary.
@@ -176,25 +203,29 @@ func (s *service) Watch(ctx context.Context, path string) (<-chan WatchEvent, er
 		s.mu.Unlock()
 		return nil, ErrServiceClosed
 	}
+	// Counted before subscribing, so that Close waits for this call before it
+	// closes the handler.
+	s.watchWg.Add(1)
 	s.mu.Unlock()
 
 	displayFile, rawCh, unsub, handlerDone, err := s.handler.subscribeWatch(path)
 	if err != nil {
+		s.watchWg.Done()
 		return nil, err
 	}
 
 	s.mu.Lock()
-	if s.closed {
-		s.mu.Unlock()
+	closed := s.closed
+	s.mu.Unlock()
+	if closed {
 		unsub()
+		s.watchWg.Done()
 		return nil, ErrServiceClosed
 	}
-	s.wg.Add(1)
-	s.mu.Unlock()
 
 	out := make(chan WatchEvent, 16)
 	go func() {
-		defer s.wg.Done()
+		defer s.watchWg.Done()
 		defer unsub()
 		defer close(out)
 		for {
@@ -238,21 +269,18 @@ func (s *service) Close() error {
 		s.mu.Lock()
 		s.closed = true
 		srv := s.httpSrv
-		ln := s.listener
 		s.httpSrv = nil
 		s.listener = nil
 		s.url = ""
 		s.mu.Unlock()
 
-		if srv != nil {
-			shutdownCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-			shutdownErr = srv.Shutdown(shutdownCtx)
-			cancel()
-		} else if ln != nil {
-			shutdownErr = ln.Close()
-		}
-		s.wg.Wait()
+		s.watchWg.Wait()
+		// The handler ends its SSE streams, which Shutdown would wait for.
 		s.handler.Close()
+		if srv != nil {
+			shutdownErr = stopServer(srv)
+		}
+		s.serveWg.Wait()
 	})
 	return shutdownErr
 }
