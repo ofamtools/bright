@@ -5,7 +5,7 @@ package catalog
 func tasksRenderActions() []ActionSpec {
 	return []ActionSpec{
 		{
-			ID: "task.toggle_notes", Noun: "task", Verb: "toggle_notes", Tier: "atomic", Mode: "minor.task",
+			ID: "task.toggle_notes", Surface: WindowWithBackendFallback, Noun: "task", Verb: "toggle_notes", Tier: "atomic", Mode: "minor.task",
 			DefaultKey: "z n", ShortLabel: "toggle notes", When: "focusedKind==task",
 			Title:       "Toggle inline task notes",
 			Description: "Expand or collapse a task's notes inline on the Tasks list (or toggle the global ui.tasks_inline_notes default with --global).",

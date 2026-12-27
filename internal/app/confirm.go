@@ -298,7 +298,7 @@ func (a *App) describeConfirmTarget(kind, id string) (label, meta, icon, color s
 	icon = "◆"
 	color = "amber"
 	if kind != "" {
-		for _, sc := range a.ui.cache.schemas {
+		for _, sc := range a.ui.cachedSchemas() {
 			if sc.Kind == kind {
 				if sc.Icon != "" {
 					icon = sc.Icon
@@ -370,7 +370,7 @@ func (a *App) openRestorePicker() {
 		if detail != "" {
 			detail = "archived " + detail
 		}
-		_, _, col := a.nounStyle(rec.Kind, a.ui.cache.palette)
+		_, _, col := a.nounStyle(rec.Kind, a.ui.currentPalette())
 		items = append(items, picker.Item{
 			ID:     rec.Kind + "\x00" + rec.ID,
 			Label:  recordLabel(rec, prop),

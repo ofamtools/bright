@@ -33,7 +33,7 @@ func (a *App) isTaskStarred(id string) bool {
 	if id == "" {
 		return false
 	}
-	for _, t := range a.ui.cache.tasks {
+	for _, t := range a.ui.cachedTasks() {
 		if t.ID == id {
 			return t.BoolProp("starred")
 		}
@@ -46,7 +46,7 @@ func (a *App) isRecordStarred(rec domain.Record) bool {
 		return true
 	}
 	if rec.Kind == "pane" {
-		if stored, ok := a.ui.cache.dotRecords[rec.Ref()]; ok && stored.BoolProp("starred") {
+		if stored, ok := a.ui.loaded(rec.Ref()); ok && stored.BoolProp("starred") {
 			return true
 		}
 	}

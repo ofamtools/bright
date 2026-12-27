@@ -123,7 +123,7 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 			a.screen.DrawTruncated(x, y, w, aPart+" · "+cPart, pal.Text, pal.Surface, 0)
 			y++
 			if onToday && y < r.Y+r.H-8 {
-				all := a.ui.cache.tasks
+				all := a.ui.cachedTasks()
 				aCnt := len(assigned.Rows(all, all))
 				cCnt := len(page.TodayActivityTasks(snap, date).Rows(all, all))
 				aTxt := fmt.Sprintf("Assigned %d", aCnt)

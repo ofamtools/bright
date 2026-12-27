@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"bright/internal/cache"
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/page"
@@ -84,6 +85,7 @@ type navEntry struct {
 }
 
 type dataCache struct {
+	lists          *cache.EpochCache // every list of records that pages show: see cachedLists
 	stored         *store.Mirror
 	from           listInputs       // what the lists were made with, besides the records
 	listed         map[string]int64 // the load that last made the list of a noun, "" for all
@@ -95,53 +97,17 @@ type dataCache struct {
 	labels         map[domain.Ref]string
 	schemas        []domain.NounSchema
 	counts         map[string]int
-	lanes          []domain.Record
-	projects       []domain.Record
 	projectSet     map[string]map[domain.Ref]bool
 	itemProjs      map[domain.Ref][]domain.Record
-	worktrees      []domain.Record
-	savedPanes     []domain.Record
-	taskTree       []domain.Record
 	tracks         map[domain.Ref][]string
-	tasks          []domain.Record
-	turns          []domain.Record // copies for the pages that show a conversation
-	storedTurns    []domain.Record // the same turns as they are stored
-	pipelines      []domain.Record
-	steps          []domain.Record
 	pipeSteps      pipeStepCache
-	runs           []domain.Record
-	prs            []domain.Record
-	slackMsgs      []domain.Record
-	videos         []domain.Record
-	links          []domain.Record
-	documents      []domain.Record
-	codeFiles      []domain.Record
-	contexts       []domain.Record
-	dirs           []domain.Record
-	files          []domain.Record
-	snippets       []domain.Record
-	questions      []domain.Record
-	decisions      []domain.Record
-	profiles       []domain.Record
-	schedules      []domain.Record
-	pomodoros      []domain.Record
-	services       []domain.Record
-	summaryReports []domain.Record
-	modes          []domain.Record
-	bindings       []domain.Record
-	themes         []domain.Record
-	settings       []domain.Record
-	harnesses      []domain.Record
-	tags           []domain.Record
-	views          []domain.Record
-	prompts        []domain.Record
-	scopes         []domain.Record
-	checklists     []domain.Record
-	checklistItems []domain.Record
 	mainSearch     listSearch
 	projectFilter  string
 	themeProjectID string
 	palette        render.Palette
+
+	// The lists of the same nouns. Only the locked tests read them here: everything else asks list.
+	tasks, pipelines []domain.Record
 }
 
 // uiState holds all private mutable UI state owned exclusively by App's event loop.
@@ -215,6 +181,7 @@ func newUIState() *uiState {
 		overlayDrafts: map[string]string{},
 		muxLayout:     "grid",
 		cache: dataCache{
+			lists:   newWindowLists(),
 			epoch:   -1,
 			palette: render.DefaultPalette(),
 			counts:  map[string]int{},
@@ -222,27 +189,15 @@ func newUIState() *uiState {
 	}
 }
 
-func (c *dataCache) projectList() []domain.Record       { return c.projects }
-func (c *dataCache) contextList() []domain.Record       { return c.contexts }
-func (c *dataCache) dirList() []domain.Record           { return c.dirs }
-func (c *dataCache) fileList() []domain.Record          { return c.files }
-func (c *dataCache) codeFileList() []domain.Record      { return c.codeFiles }
-func (c *dataCache) viewList() []domain.Record          { return c.views }
-func (c *dataCache) promptList() []domain.Record        { return c.prompts }
-func (c *dataCache) scopeList() []domain.Record         { return c.scopes }
-func (c *dataCache) checklistList() []domain.Record     { return c.checklists }
-func (c *dataCache) checklistItemList() []domain.Record { return c.checklistItems }
-func (c *dataCache) taskList() []domain.Record          { return c.tasks }
-func (c *dataCache) taskTreeList() []domain.Record      { return c.taskTree }
-func (c *dataCache) schemaList() []domain.NounSchema    { return c.schemas }
-func (c *dataCache) currentPalette() render.Palette     { return c.palette }
+func (c *dataCache) schemaList() []domain.NounSchema { return c.schemas }
+func (c *dataCache) currentPalette() render.Palette  { return c.palette }
 func (c *dataCache) projectMembers(id string) map[domain.Ref]bool {
 	return c.projectSet[id]
 }
 
 // settingValue is like settingString, but an empty value is a choice of the user.
 func (c *dataCache) settingValue(id, missing string) string {
-	for _, s := range c.settings {
+	for _, s := range c.list(settingsKey) {
 		if s.ID == id {
 			return strings.TrimSpace(s.StringProp("value"))
 		}
@@ -250,21 +205,16 @@ func (c *dataCache) settingValue(id, missing string) string {
 	return missing
 }
 
-func (c *dataCache) setting(id string) (domain.Record, bool) {
-	i := slices.IndexFunc(c.settings, func(rec domain.Record) bool { return rec.ID == id })
-	if i < 0 {
-		return domain.Record{}, false
+func (c *dataCache) find(key cache.CacheKey, id string) (domain.Record, bool) {
+	list := c.list(key)
+	if i := slices.IndexFunc(list, func(rec domain.Record) bool { return rec.ID == id }); i >= 0 {
+		return list[i], true
 	}
-	return c.settings[i], true
+	return domain.Record{}, false
 }
 
-func (c *dataCache) theme(id string) (domain.Record, bool) {
-	i := slices.IndexFunc(c.themes, func(rec domain.Record) bool { return rec.ID == id })
-	if i < 0 {
-		return domain.Record{}, false
-	}
-	return c.themes[i], true
-}
+func (c *dataCache) setting(id string) (domain.Record, bool) { return c.find(settingsKey, id) }
+func (c *dataCache) theme(id string) (domain.Record, bool)   { return c.find("theme", id) }
 
 func (c *dataCache) loadedEpoch() int64 { return c.epoch }
 
@@ -287,7 +237,7 @@ func (c *dataCache) storedList(kind string) []domain.Record {
 }
 
 func (c *dataCache) settingString(id, fallback string) string {
-	for _, s := range c.settings {
+	for _, s := range c.list(settingsKey) {
 		if s.ID == id {
 			if v := strings.TrimSpace(s.StringProp("value")); v != "" {
 				return v
@@ -296,13 +246,46 @@ func (c *dataCache) settingString(id, fallback string) string {
 	}
 	return fallback
 }
+
+// label is the name of a record that was looked up since the last load.
+func (c *dataCache) label(ref domain.Ref) (string, bool) {
+	label, ok := c.labels[ref]
+	return label, ok
+}
+
+func (c *dataCache) setLabel(ref domain.Ref, label string) {
+	if c.labels == nil {
+		c.labels = map[domain.Ref]string{}
+	}
+	c.labels[ref] = label
+}
+
+// loaded is a record from memory, whatever the filters of the lists.
+func (c *dataCache) loaded(ref domain.Ref) (domain.Record, bool) {
+	rec, ok := c.dotRecords[ref]
+	return rec, ok
+}
+
+func (c *dataCache) loadError() string                         { return c.dotLoadErr }
+func (c *dataCache) countOf(kind string) int                   { return c.counts[kind] }
+func (c *dataCache) recordCounts() map[string]int              { return c.counts }
+func (c *dataCache) tracksOf(ref domain.Ref) []string          { return c.tracks[ref] }
+func (u *uiState) label(ref domain.Ref) (string, bool)         { return u.cache.label(ref) }
+func (u *uiState) setLabel(ref domain.Ref, label string)       { u.cache.setLabel(ref, label) }
+func (u *uiState) loaded(ref domain.Ref) (domain.Record, bool) { return u.cache.loaded(ref) }
+func (u *uiState) loadError() string                           { return u.cache.loadError() }
+func (u *uiState) countOf(kind string) int                     { return u.cache.countOf(kind) }
+func (u *uiState) recordCounts() map[string]int                { return u.cache.recordCounts() }
+func (u *uiState) tracksOf(ref domain.Ref) []string            { return u.cache.tracksOf(ref) }
+func (u *uiState) forgetLoaded()                               { u.cache.invalidateEpoch() }
+
 func (u *uiState) activeProject() string           { return u.activeProjectFilter }
 func (u *uiState) onPage(id pageID) bool           { return u.page == id }
 func (u *uiState) currentPage() pageID             { return u.page }
 func (u *uiState) typing() bool                    { return u.majorMode == "insert" }
-func (u *uiState) cachedProjects() []domain.Record { return u.cache.projectList() }
-func (u *uiState) cachedTasks() []domain.Record    { return u.cache.taskList() }
-func (u *uiState) cachedTaskTree() []domain.Record { return u.cache.taskTreeList() }
+func (u *uiState) cachedProjects() []domain.Record { return u.listOf(projectsKey) }
+func (u *uiState) cachedTasks() []domain.Record    { return u.listOf("task") }
+func (u *uiState) cachedTaskTree() []domain.Record { return u.listOf(taskTreeKey) }
 func (u *uiState) currentVimCount() int            { return u.vimCount }
 
 // openCommandList shows the palette or the actions list. A hosted modal it was opened from
@@ -333,8 +316,8 @@ func (u *uiState) takeOverlayUnder() overlayKind {
 	u.overlayUnder = overlayNone
 	return k
 }
-func (u *uiState) cachedContexts() []domain.Record    { return u.cache.contextList() }
-func (u *uiState) cachedDirs() []domain.Record        { return u.cache.dirList() }
+func (u *uiState) cachedContexts() []domain.Record    { return u.listOf("context") }
+func (u *uiState) cachedDirs() []domain.Record        { return u.listOf("dir") }
 func (u *uiState) cachedSchemas() []domain.NounSchema { return u.cache.schemaList() }
 func (u *uiState) currentPalette() render.Palette     { return u.cache.currentPalette() }
 func (u *uiState) projectMembers(id string) map[domain.Ref]bool {
@@ -387,17 +370,13 @@ func (u *uiState) exitTransientModes() {
 		u.majorMode = "normal"
 	}
 }
-func (u *uiState) isSearchEditing() bool             { return u.searchEditing }
-func (c *dataCache) laneRecords() []domain.Record    { return c.lanes }
-func (c *dataCache) pullRecords() []domain.Record    { return c.prs }
-func (c *dataCache) profileRecords() []domain.Record { return c.profiles }
-func (c *dataCache) tagRecords() []domain.Record     { return c.tags }
-func (c *dataCache) invalidateEpoch()                { c.epoch = -1 }
-func (u *uiState) isWinPrefixPending() bool          { return u.winPrefixPending }
-func (u *uiState) cachedLanes() []domain.Record      { return u.cache.laneRecords() }
-func (u *uiState) cachedPulls() []domain.Record      { return u.cache.pullRecords() }
-func (u *uiState) cachedProfiles() []domain.Record   { return u.cache.profileRecords() }
-func (u *uiState) cachedTags() []domain.Record       { return u.cache.tagRecords() }
+func (u *uiState) isSearchEditing() bool           { return u.searchEditing }
+func (c *dataCache) invalidateEpoch()              { c.epoch = -1 }
+func (u *uiState) isWinPrefixPending() bool        { return u.winPrefixPending }
+func (u *uiState) cachedLanes() []domain.Record    { return u.listOf("lane") }
+func (u *uiState) cachedPulls() []domain.Record    { return u.listOf("pr") }
+func (u *uiState) cachedProfiles() []domain.Record { return u.listOf("profile") }
+func (u *uiState) cachedTags() []domain.Record     { return u.listOf("tag") }
 func (u *uiState) setActiveTagFilter(tag string, invalidate bool) {
 	u.activeTagFilter = tag
 	if invalidate {
@@ -643,7 +622,7 @@ func (a *App) nounComposes(recKind, targetKind string) bool {
 }
 
 func (a *App) minorModesForFacts(f domain.Facts) []string {
-	modes := a.ui.cache.modes
+	modes := a.ui.listOf("mode")
 	var minors []string
 	seen := map[string]bool{}
 	add := func(id string) {

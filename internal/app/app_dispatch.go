@@ -351,7 +351,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			a.ui.activeProjectFilter = strings.TrimSpace(projArg)
 			a.reloadCache()
 			if proj, found := a.projectByID(a.ui.activeProjectFilter); found {
-				icon, _, _ := a.projectVisual(proj, a.ui.cache.palette)
+				icon, _, _ := a.projectVisual(proj, a.ui.currentPalette())
 				return dispatch.Result{Message: "Scoped to " + icon + " " + proj.Title()}, true, nil
 			}
 			return dispatch.Result{Message: "Scoped to project " + a.ui.activeProjectFilter}, true, nil

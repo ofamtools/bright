@@ -117,7 +117,7 @@ func (a *App) paneAlive(id string) bool {
 }
 
 func (a *App) reloadCache() {
-	a.ui.cache.epoch = -1
+	a.ui.forgetLoaded()
 	a.refreshCacheIfNeeded()
 }
 

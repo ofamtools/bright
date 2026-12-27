@@ -64,19 +64,6 @@ func (a *App) storedFacts(f page.Facts) page.Facts {
 	return f
 }
 
-// setTurns takes the turns as they are stored and the copies of them for the pages that show a
-// conversation: with their whole texts as far as they were read, and the last reply as the
-// answer.
-func (c *dataCache) setTurns(stored, shown []domain.Record) { c.storedTurns, c.turns = stored, shown }
-
-// turnList is the turns as they are stored, or the copies for reading.
-func (c *dataCache) turnList(stored bool) []domain.Record {
-	if stored {
-		return c.storedTurns
-	}
-	return c.turns
-}
-
 // showsProperties reports whether the page in front lists the properties of records: such a
 // page gets turns as they are stored.
 func (a *App) showsProperties() bool { return a.ui.onPage(pageData) || a.ui.onPage(pageShow) }

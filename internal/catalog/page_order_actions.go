@@ -62,13 +62,13 @@ func pageOrderActions() []ActionSpec {
 			Description: "Take back the last change of the list of pages that the owner made with keys or the mouse. What agents changed since then stays.",
 		},
 		{
-			ID: "ui.page.place", Noun: "ui", Verb: "page_place", Tier: "atomic", Mode: "normal",
+			ID: "ui.page.place", Surface: WindowOnly, Noun: "ui", Verb: "page_place", Tier: "atomic", Mode: "normal",
 			Title: "Open the page with a number", ShortLabel: "page by number",
 			Description: "Open the page that shows this number in the list of pages now, as g 1 to g 9 do. The owner can move pages, so an agent opens a page by its name with ui.page.goto.",
 			Params:      []ParamSpec{{Name: "place", Type: "string", Required: true, Enum: []string{"1", "2", "3", "4", "5", "6", "7", "8", "9"}}},
 		},
 		{
-			ID: "ui.tabs.move", Noun: "ui", Verb: "tabs_move", Tier: "atomic", Mode: "minor.side_tabs",
+			ID: "ui.tabs.move", Surface: WindowOnly, Noun: "ui", Verb: "tabs_move", Tier: "atomic", Mode: "minor.side_tabs",
 			Title: "Move a page of the list up or down", ShortLabel: "move",
 			Description: "Move the row that has the keys by one line of the list, or a group past the next one.",
 			Params: []ParamSpec{tab,
@@ -76,27 +76,27 @@ func pageOrderActions() []ActionSpec {
 				{Name: "count", Type: "int", Description: "How many times."}},
 		},
 		{
-			ID: "ui.tabs.new_group", Noun: "ui", Verb: "tabs_new_group", Tier: "atomic", Mode: "minor.side_tabs", DefaultKey: "N", When: "ownOrder",
+			ID: "ui.tabs.new_group", Surface: WindowOnly, Noun: "ui", Verb: "tabs_new_group", Tier: "atomic", Mode: "minor.side_tabs", DefaultKey: "N", When: "ownOrder",
 			Title: "Start a group of pages", ShortLabel: "group", Params: []ParamSpec{tab},
 			Description: "Start a group above the row that has the keys and ask for its name. The rows below, up to the next group, are in it. Without a name it is a line.",
 		},
 		{
-			ID: "ui.tabs.rename", Noun: "ui", Verb: "tabs_rename", Tier: "atomic", Mode: "minor.side_tabs", DefaultKey: "e", When: "tabsRow==head && ownOrder",
+			ID: "ui.tabs.rename", Surface: WindowOnly, Noun: "ui", Verb: "tabs_rename", Tier: "atomic", Mode: "minor.side_tabs", DefaultKey: "e", When: "tabsRow==head && ownOrder",
 			Title: "Give a group of pages another name", ShortLabel: "name", Params: []ParamSpec{tab},
 			Description: "Ask for another name of the group that has the keys.",
 		},
 		{
-			ID: "ui.tabs.hide", Noun: "ui", Verb: "tabs_hide", Tier: "atomic", Mode: "minor.side_tabs", DefaultKey: "-", When: "ownOrder",
+			ID: "ui.tabs.hide", Surface: WindowOnly, Noun: "ui", Verb: "tabs_hide", Tier: "atomic", Mode: "minor.side_tabs", DefaultKey: "-", When: "ownOrder",
 			Title: "Hide a page of the list", ShortLabel: "hide", Params: []ParamSpec{tab},
 			Description: "Take the row that has the keys out of the list. A pinned page loses its pin, a new page its tab, a group of yours its head.",
 		},
 		{
-			ID: "ui.tabs.hidden", Noun: "ui", Verb: "tabs_hidden", Tier: "atomic", Mode: "minor.side_tabs", DefaultKey: "+", When: "ownOrder",
+			ID: "ui.tabs.hidden", Surface: WindowOnly, Noun: "ui", Verb: "tabs_hidden", Tier: "atomic", Mode: "minor.side_tabs", DefaultKey: "+", When: "ownOrder",
 			Title: "Show hidden pages", ShortLabel: "hidden",
 			Description: "The pages and groups that are not in the list, to bring one back, and the way back to Bright's own order.",
 		},
 		{
-			ID: "ui.tabs.take_back", Noun: "ui", Verb: "tabs_take_back", Tier: "atomic", Mode: "minor.side_tabs", DefaultKey: "u", When: "ownOrder",
+			ID: "ui.tabs.take_back", Surface: WindowOnly, Noun: "ui", Verb: "tabs_take_back", Tier: "atomic", Mode: "minor.side_tabs", DefaultKey: "u", When: "ownOrder",
 			Title: "Take back in the list of pages", ShortLabel: "take back",
 			Description: "Take back your own last change of the list, also when an agent saved something after it. When there is none, u takes back the last change of anything, as everywhere.",
 		},

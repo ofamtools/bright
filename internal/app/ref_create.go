@@ -262,7 +262,7 @@ func (a *App) triggerDropdownCreate(req form.DropdownCreate) {
 		if req.Multi {
 			it := a.createdPickerItem(rec, req.RefFormat)
 			if rec.Kind == "project" {
-				icon, _, col := a.projectVisual(rec, a.ui.cache.palette)
+				icon, _, col := a.projectVisual(rec, a.ui.currentPalette())
 				it.Label = icon + " " + rec.Title()
 				it.Badge = "PROJECT"
 				it.Color = col

@@ -19,7 +19,7 @@ func taskOnDate(tk domain.Record, date string) bool {
 }
 
 func (a *App) todayTasksForDate(date string) []domain.Record {
-	tasks := a.ui.cache.tasks
+	tasks := a.ui.cachedTasks()
 	return a.dayTasks(cmp.Or(date, todayISO())).Rows(tasks, tasks)
 }
 

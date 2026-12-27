@@ -63,12 +63,12 @@ func coordinationActions() []ActionSpec {
 			Params:      []ParamSpec{path},
 		},
 		{
-			ID: "ui.page.coordination", Noun: "ui", Verb: "page_coordination", Tier: "atomic", Mode: "normal", DefaultKey: "g u",
+			ID: "ui.page.coordination", Surface: WindowOnly, Noun: "ui", Verb: "page_coordination", Tier: "atomic", Mode: "normal", DefaultKey: "g u",
 			Title: "Open Work", ShortLabel: "work",
 			Description: "Open the Work page on its first tab, Coordination: who works on what in each repo, overlapping files and the release turn. Further tabs: Worktrees and Repos.",
 		},
 		{
-			ID: "ui.page.dirty", Noun: "ui", Verb: "page_dirty", Tier: "atomic", Mode: "normal", DefaultKey: "g ~",
+			ID: "ui.page.dirty", Surface: WindowOnly, Noun: "ui", Verb: "page_dirty", Tier: "atomic", Mode: "normal", DefaultKey: "g ~",
 			Title: "Open dirty files", ShortLabel: "dirty files",
 			Description: "Open the Dirty page: unsaved work, the files of all worktrees that are not saved in a commit, who changed them as far as that is known, and what is lost if the folder goes. It only reads.",
 			Params: []ParamSpec{
@@ -77,22 +77,22 @@ func coordinationActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "ui.page.worktrees", Noun: "ui", Verb: "page_worktrees", Tier: "atomic", Mode: "normal",
+			ID: "ui.page.worktrees", Surface: WindowOnly, Noun: "ui", Verb: "page_worktrees", Tier: "atomic", Mode: "normal",
 			Title: "Open Worktrees", ShortLabel: "worktrees",
 			Description: "Open the Worktrees page: every branch and folder, who works in it, and what is not committed, not merged or not finished.",
 		},
 		{
-			ID: "ui.page.repos", Noun: "ui", Verb: "page_repos", Tier: "atomic", Mode: "normal",
+			ID: "ui.page.repos", Surface: WindowOnly, Noun: "ui", Verb: "page_repos", Tier: "atomic", Mode: "normal",
 			Title: "Open Repos", ShortLabel: "repos",
 			Description: "Open the Repos page: every repo with its worktrees, agents, open lanes and release turn.",
 		},
 		{
-			ID: "ui.work.prev_tab", Noun: "ui", Verb: "work_prev_tab", Tier: "atomic", Mode: "normal", DefaultKey: "(", When: "workTab==true",
+			ID: "ui.work.prev_tab", Surface: WindowOnly, Noun: "ui", Verb: "work_prev_tab", Tier: "atomic", Mode: "normal", DefaultKey: "(", When: "workTab==true",
 			Title: "Previous Work tab", ShortLabel: "prev tab",
 			Description: "Go to the previous tab of the Work page.",
 		},
 		{
-			ID: "ui.work.next_tab", Noun: "ui", Verb: "work_next_tab", Tier: "atomic", Mode: "normal", DefaultKey: ")", When: "workTab==true",
+			ID: "ui.work.next_tab", Surface: WindowOnly, Noun: "ui", Verb: "work_next_tab", Tier: "atomic", Mode: "normal", DefaultKey: ")", When: "workTab==true",
 			Title: "Next Work tab", ShortLabel: "next tab",
 			Description: "Go to the next tab of the Work page.",
 		},

@@ -10,8 +10,6 @@ import (
 
 func (a *App) offLimits() domain.OffLimits { return page.OffLimits(newPageSnapshot(a)) }
 
-func (c *dataCache) harnessList() []domain.Record { return c.harnesses }
-
 // markOffLimits shows in a picker which programs and profiles must not start, and why. They
 // stay in it.
 func (a *App) markOffLimits(kind string, items []picker.Item) []picker.Item {

@@ -5,7 +5,7 @@ package catalog
 func audioActions() []ActionSpec {
 	return []ActionSpec{
 		{
-			ID: "ui.page.audio", Noun: "ui", Verb: "page_audio", Tier: "atomic", Mode: "normal", DefaultKey: "g &",
+			ID: "ui.page.audio", Surface: WindowOnly, Noun: "ui", Verb: "page_audio", Tier: "atomic", Mode: "normal", DefaultKey: "g &",
 			Title: "Open Audio & Media Control Center", ShortLabel: "audio",
 			Description: "Open the Audio & Media Control Center page: Now Playing apps, output/input devices, volume/mute controls, and the Dictation History Bank.",
 			Params: []ParamSpec{
@@ -75,7 +75,7 @@ func audioActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "dictation.open", Noun: "dictation", Verb: "open", Tier: "atomic", Mode: "normal", DefaultKey: "g '",
+			ID: "dictation.open", Surface: WindowWithBackendFallback, Noun: "dictation", Verb: "open", Tier: "atomic", Mode: "normal", DefaultKey: "g '",
 			Title: "Open dictation modal", ShortLabel: "dictate",
 			Description: "Invoke Phase-1 built-in dictation from anywhere in Bright, with routing to the focused element, active/target agent pane, or the Dictation History Bank.",
 			Params: []ParamSpec{

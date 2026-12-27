@@ -23,7 +23,7 @@ func effectiveFieldType(ps domain.PropertySpec, val any) domain.PropertyType {
 }
 
 func (a *App) schemaFor(kind string) domain.NounSchema {
-	for _, sc := range a.ui.cache.schemas {
+	for _, sc := range a.ui.cachedSchemas() {
 		if sc.Kind == kind {
 			return sc
 		}
@@ -36,14 +36,14 @@ func (a *App) referenceLabel(kind, id string) string {
 		return ""
 	}
 	ref := domain.Ref{Kind: kind, ID: id}
-	if label, ok := a.ui.cache.labels[ref]; ok {
+	if label, ok := a.ui.label(ref); ok {
 		return label
 	}
 	label := id
 	if target, err := a.store.Get(context.Background(), ref); err == nil {
 		label = recordLabel(target, a.schemaFor(kind).EffectiveLabelProp())
 	}
-	a.ui.cache.labels[ref] = label
+	a.ui.setLabel(ref, label)
 	return label
 }
 
@@ -114,7 +114,7 @@ func (a *App) formRefPickerItems(targetKind string) []picker.Item {
 func (a *App) recordFields(rec domain.Record) []form.Field {
 	var schema domain.NounSchema
 	hasSchema := false
-	for _, sc := range a.ui.cache.schemas {
+	for _, sc := range a.ui.cachedSchemas() {
 		if sc.Kind == rec.Kind {
 			schema = sc
 			hasSchema = true
@@ -441,10 +441,10 @@ func (a *App) labelChoices(kind string, items []picker.Item) {
 		return
 	}
 	for _, r := range records {
-		a.ui.cache.labels[r.Ref()] = recordLabel(r, prop)
+		a.ui.setLabel(r.Ref(), recordLabel(r, prop))
 	}
 	for i, it := range items {
-		if label := a.ui.cache.labels[domain.Ref{Kind: kind, ID: it.ID}]; label != "" {
+		if label, _ := a.ui.label(domain.Ref{Kind: kind, ID: it.ID}); label != "" {
 			items[i].Label = label
 		}
 	}

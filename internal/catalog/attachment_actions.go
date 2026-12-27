@@ -38,7 +38,7 @@ func attachmentActions() []ActionSpec {
 			Params: []ParamSpec{recKindOpt, recIDOpt, pathOpt},
 		},
 		{
-			ID: "clipboard.capture", Noun: "clipboard", Verb: "capture", Tier: "atomic", Mode: "minor.clipboard",
+			ID: "clipboard.capture", Surface: WindowOnly, Noun: "clipboard", Verb: "capture", Tier: "atomic", Mode: "minor.clipboard",
 			DefaultKey: "v", ShortLabel: "capture clipboard",
 			Title: "Capture OS clipboard", Description: "Capture the current system clipboard (image, file, or text) into Bright as an attachment record.",
 		},

@@ -35,7 +35,7 @@ func registerActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "register.pick", Noun: "register", Verb: "pick",
+			ID: "register.pick", Surface: WindowOnly, Noun: "register", Verb: "pick",
 			Title: "Pick register", Description: "Open fuzzy register picker (or quick insert-mode register paste) to paste yanked items, history, or attachments.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g \"", ShortLabel: "registers",
 			Params: []ParamSpec{
@@ -44,22 +44,22 @@ func registerActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "input.submode", Noun: "input", Verb: "submode",
+			ID: "input.submode", Surface: WindowOnly, Noun: "input", Verb: "submode",
 			Title: "Insert / modal actions sub-mode", Description: "Trigger the insert/modal action sub-mode (ctrl+x) for file picker, context insertion, registers, command output, references, and sigils.",
 			Tier: "atomic", Mode: "insert", ShortLabel: "insert actions",
 		},
 		{
-			ID: "input.pick_file", Noun: "input", Verb: "pick_file",
+			ID: "input.pick_file", Surface: WindowOnly, Noun: "input", Verb: "pick_file",
 			Title: "Pick file into input", Description: "Call up the File Picker modal from insert mode or any modal/textbox and insert selected @path mentions.",
 			Tier: "atomic", Mode: "insert", ShortLabel: "pick file",
 		},
 		{
-			ID: "input.insert_context", Noun: "input", Verb: "insert_context",
+			ID: "input.insert_context", Surface: WindowOnly, Noun: "input", Verb: "insert_context",
 			Title: "Insert from context", Description: "Open a fuzzy context picker from insert mode or any modal/textbox to insert a document, link, snippet, attachment, or context item.",
 			Tier: "atomic", Mode: "insert", ShortLabel: "insert context",
 		},
 		{
-			ID: "input.insert_output", Noun: "input", Verb: "insert_output",
+			ID: "input.insert_output", Surface: WindowOnly, Noun: "input", Verb: "insert_output",
 			Title: "Insert the output of a command", Description: "Run a shell command and put what it writes at the cursor of the active textbox. Asks for the command when none is given (ctrl+x !).",
 			Tier: "mid", Mode: "insert", ShortLabel: "insert output",
 			Params: []ParamSpec{
@@ -67,7 +67,7 @@ func registerActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "input.pick_ref", Noun: "input", Verb: "pick_ref",
+			ID: "input.pick_ref", Surface: WindowOnly, Noun: "input", Verb: "pick_ref",
 			Title: "Insert a reference", Description: "Choose a noun and one of its records, and put a reference to it (/ref:task:task-1234abcd) into the active textbox. It shows as a pill that opens the record.",
 			Tier: "mid", Mode: "insert", ShortLabel: "insert reference",
 			Params: []ParamSpec{
@@ -88,7 +88,7 @@ func registerActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "input.complete_prefix", Noun: "input", Verb: "complete_prefix",
+			ID: "input.complete_prefix", Surface: WindowOnly, Noun: "input", Verb: "complete_prefix",
 			Title: "Open the list of a sigil", Description: "Type a sigil and open its list (@ paths, / commands, $ skills, # tags) in the active textbox.",
 			Tier: "atomic", Mode: "insert", ShortLabel: "sigil list",
 			Params: []ParamSpec{

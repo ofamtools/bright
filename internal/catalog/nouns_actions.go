@@ -5,7 +5,7 @@ package catalog
 func nounsActions() []ActionSpec {
 	return []ActionSpec{
 		{
-			ID: "ui.page.nouns", Noun: "ui", Verb: "page_nouns", Tier: "atomic", Mode: "normal",
+			ID: "ui.page.nouns", Surface: WindowOnly, Noun: "ui", Verb: "page_nouns", Tier: "atomic", Mode: "normal",
 			Title: "Open Nouns", ShortLabel: "nouns",
 			Description: "Open the Nouns page: nouns on the left, and look, opens-on home, pages, actions, bindings, minor mode, and missing actions on the right.",
 		},

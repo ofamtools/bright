@@ -182,7 +182,7 @@ func (d *DotStrip) Summary() string {
 }
 
 func (a *App) dotSetting(id string) string {
-	for _, s := range a.ui.cache.settings {
+	for _, s := range a.ui.listOf(settingsKey) {
 		if s.ID == id {
 			return s.StringProp("value")
 		}
@@ -283,7 +283,7 @@ func (a *App) lookupDot(ref domain.Ref) (domain.Record, bool) {
 			return a.livePaneRecord(p), true
 		}
 	}
-	rec, ok := a.ui.cache.dotRecords[ref]
+	rec, ok := a.ui.loaded(ref)
 	return rec, ok
 }
 
@@ -302,7 +302,7 @@ func (a *App) livePanesSig() string {
 }
 
 func (a *App) rawLinks(rec domain.Record) []view.Link {
-	rels := slices.Clip(a.ui.cache.dotRels)
+	rels := slices.Clip(a.ui.relations(""))
 	// A newly spawned pane may not have been persisted yet.
 	if a.mux != nil && rec.Kind == "task" {
 		for _, p := range a.mux.List() {
@@ -313,7 +313,7 @@ func (a *App) rawLinks(rec domain.Record) []view.Link {
 	}
 	rels = append(rels, a.mentions(rec)...)
 	specs := domain.BuildDotSpecs(rec, a.dotProps(), rels, a.lookupDot, func(kind string) (domain.NounSchema, bool) {
-		for _, sc := range a.ui.cache.schemas {
+		for _, sc := range a.ui.cachedSchemas() {
 			if sc.Kind == kind {
 				return sc, true
 			}
@@ -350,8 +350,8 @@ func (a *App) dotsForRecord(rec domain.Record) []domain.DotSpec {
 func (a *App) syncFocusedDots() {
 	rec, ok := a.focusedRecord()
 	switch {
-	case a.ui.cache.dotLoadErr != "":
-		a.ui.dots.SetError(rec.Ref(), a.ui.cache.dotLoadErr)
+	case a.ui.loadError() != "":
+		a.ui.dots.SetError(rec.Ref(), a.ui.loadError())
 	case ok:
 		a.ui.dots.Sync(rec.Ref(), a.dotsForRecord(rec))
 	default:
@@ -400,10 +400,10 @@ func (a *App) dotStrip(rec domain.Record, isSelected bool) ([]domain.DotSpec, re
 }
 
 func (a *App) dotStripWithContainer(rec domain.Record, isSelected bool) ([]domain.DotSpec, render.DotRenderOptions, bool) {
-	opts := render.DotRenderOptions{Style: a.dotStyle(), PillBlocks: a.dotPillBlocksEnabled(), MaxDots: a.dotMax(), FocusIdx: -1, ErrMsg: a.ui.cache.dotLoadErr}
+	opts := render.DotRenderOptions{Style: a.dotStyle(), PillBlocks: a.dotPillBlocksEnabled(), MaxDots: a.dotMax(), FocusIdx: -1, ErrMsg: a.ui.loadError()}
 	strip := a.ui.dots
 	if !isSelected || strip.Owner() != rec.Ref() {
-		opts.ErrMsg = a.ui.cache.dotLoadErr
+		opts.ErrMsg = a.ui.loadError()
 		return a.dotsForRecord(rec), opts, false
 	}
 	opts.FocusIdx = strip.FocusIndex()
@@ -451,7 +451,7 @@ func (a *App) stepDots(delta int) {
 // inlineDotRows reserves space only for visible neighborhoods. The focused
 // record already has a synchronized strip, shared with the inspector.
 func (a *App) inlineDotRows(rec domain.Record) int {
-	if a.dotStyle() == domain.DotStyleOff || a.ui.cache.dotLoadErr != "" {
+	if a.dotStyle() == domain.DotStyleOff || a.ui.loadError() != "" {
 		return 0
 	}
 	if rec.Ref() == a.ui.dots.Owner() {

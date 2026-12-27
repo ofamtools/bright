@@ -170,11 +170,11 @@ func (a *App) aboutFacts(st buildinfo.VersionStatus, pal render.Palette) aboutFa
 	if a.catalog != nil {
 		actions = len(a.catalog.All())
 	}
-	for _, n := range a.ui.cache.counts {
+	for _, n := range a.ui.recordCounts() {
 		records += n
 	}
 	f.store = aboutFact{label: "SQLite DB", value: db, col: pal.TextDim}
-	f.inventory = aboutFact{label: "Inventory", value: fmt.Sprintf("%d actions · %d nouns · %d records", actions, len(a.ui.cache.counts), records), col: pal.Text}
+	f.inventory = aboutFact{label: "Inventory", value: fmt.Sprintf("%d actions · %d nouns · %d records", actions, len(a.ui.recordCounts()), records), col: pal.Text}
 	return f
 }
 
@@ -422,8 +422,8 @@ func (a *App) drawAboutHarnesses(x, y, maxX int, harnesses []mux.HarnessSpec, pa
 			}
 			hx = a.screen.DrawBadge(hx, y, maxX, lbl, fg, bg, h.Installed) + 1
 		}
-	} else if len(a.ui.cache.harnesses) > 0 {
-		for _, h := range a.ui.cache.harnesses {
+	} else if len(a.ui.listOf("harness")) > 0 {
+		for _, h := range a.ui.listOf("harness") {
 			if hx >= maxX-4 {
 				break
 			}

@@ -195,8 +195,8 @@ func TestProjectFilterAndThemeSwitching(t *testing.T) {
 	if a.ui.cache.palette.Name != "obsidian" {
 		t.Fatalf("initial palette = %q, want obsidian", a.ui.cache.palette.Name)
 	}
-	if len(a.ui.cache.tasks) != 2 || len(a.ui.cache.links) != 2 {
-		t.Fatalf("expected 2 tasks & 2 links unfiltered, got %d/%d", len(a.ui.cache.tasks), len(a.ui.cache.links))
+	if len(a.ui.cache.tasks) != 2 || len(a.ui.listOf("link")) != 2 {
+		t.Fatalf("expected 2 tasks & 2 links unfiltered, got %d/%d", len(a.ui.cache.tasks), len(a.ui.listOf("link")))
 	}
 
 	// Scope views to `proj-em` via `ui.filter_project`: filters tasks/links AND applies project's emerald theme!
@@ -205,8 +205,8 @@ func TestProjectFilterAndThemeSwitching(t *testing.T) {
 	if len(a.ui.cache.tasks) != 1 || a.ui.cache.tasks[0].ID != tIn.ID {
 		t.Fatalf("filtered tasks = %+v, want only %s", a.ui.cache.tasks, tIn.ID)
 	}
-	if len(a.ui.cache.links) != 1 || a.ui.cache.links[0].ID != lIn.ID {
-		t.Fatalf("filtered links = %+v, want only %s", a.ui.cache.links, lIn.ID)
+	if len(a.ui.listOf("link")) != 1 || a.ui.listOf("link")[0].ID != lIn.ID {
+		t.Fatalf("filtered links = %+v, want only %s", a.ui.listOf("link"), lIn.ID)
 	}
 	if a.ui.cache.palette.Name != "emerald" {
 		t.Fatalf("palette under emerald project filter = %q, want emerald", a.ui.cache.palette.Name)

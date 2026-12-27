@@ -228,7 +228,7 @@ func (a *App) childPanesFor(parentPaneID string) []domain.Record {
 	}
 	seen := map[string]bool{}
 	var kids []domain.Record
-	for _, p := range a.ui.cache.savedPanes {
+	for _, p := range a.ui.listOf("pane") {
 		if p.StringProp("parentId") != parentPaneID || p.BoolProp("archived") {
 			continue
 		}
@@ -240,14 +240,14 @@ func (a *App) childPanesFor(parentPaneID string) []domain.Record {
 		seen[rec.ID] = true
 		kids = append(kids, rec)
 	}
-	for _, rel := range a.ui.cache.dotRels {
+	for _, rel := range a.ui.relations("") {
 		if rel.Edge != "parentId" || rel.To.Kind != "pane" || rel.To.ID != parentPaneID || rel.From.Kind != "pane" {
 			continue
 		}
 		if seen[rel.From.ID] {
 			continue
 		}
-		if rec, ok := a.ui.cache.dotRecords[rel.From]; ok && !rec.BoolProp("archived") {
+		if rec, ok := a.ui.loaded(rel.From); ok && !rec.BoolProp("archived") {
 			seen[rec.ID] = true
 			kids = append(kids, rec)
 		}
@@ -297,12 +297,10 @@ func (a *App) paneLatestTurn(paneID string) time.Time {
 			latest[pid] = tr.CreatedAt
 		}
 	}
-	for _, rec := range a.ui.cache.dotRecords {
-		if rec.Kind == "turn" && (showArchived || !rec.BoolProp("archived")) {
-			recordTurn(rec)
-		}
+	for _, rec := range a.ui.cachedRecords("turn", func(rec domain.Record) bool { return showArchived || !rec.BoolProp("archived") }) {
+		recordTurn(rec)
 	}
-	for _, tr := range a.ui.cache.turns {
+	for _, tr := range a.ui.listOf("turn") {
 		recordTurn(tr)
 	}
 	a.reads.setPaneLatest(latest)

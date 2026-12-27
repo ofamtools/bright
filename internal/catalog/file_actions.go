@@ -27,7 +27,7 @@ func fileActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "file.pick", Noun: "file", Verb: "pick", Tier: "atomic", Mode: "normal",
+			ID: "file.pick", Surface: WindowOnly, Noun: "file", Verb: "pick", Tier: "atomic", Mode: "normal",
 			DefaultKey: "g /", ShortLabel: "find a file",
 			Title: "File picker", Description: "Open the file picker in the window. With kind, id and key, the picked file or folder goes into that property of the record. Without key, the page of the picked file opens.",
 			Params: []ParamSpec{

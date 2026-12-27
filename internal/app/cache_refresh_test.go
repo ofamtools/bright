@@ -22,10 +22,13 @@ func shownOf(a *App) map[string]any {
 		"task links": a.taskIndex.links, "projects": a.projectIdx.projects, "in project": a.projectIdx.inProject,
 		"keys": a.keymap.AllBindings(),
 	}
+	for _, key := range listKeys() {
+		out["list "+string(key)] = a.ui.listOf(key)
+	}
 	c := reflect.ValueOf(&a.ui.cache).Elem()
 	for i := range c.NumField() {
 		switch name := c.Type().Field(i).Name; name {
-		case "stored", "listed", "epoch", "pipeSteps":
+		case "lists", "stored", "listed", "epoch", "pipeSteps":
 		default:
 			out[name] = reflect.NewAt(c.Field(i).Type(), c.Field(i).Addr().UnsafePointer()).Elem().Interface()
 		}

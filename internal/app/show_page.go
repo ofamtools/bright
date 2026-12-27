@@ -228,14 +228,12 @@ func toPageNeighbors(nodes []store.ConnectedNode) []page.Neighbor {
 }
 
 func (a *App) labelForRef(ref domain.Ref) string {
-	if lbl, ok := a.ui.cache.labels[ref]; ok && lbl != "" {
+	if lbl, ok := a.ui.label(ref); ok && lbl != "" {
 		return lbl
 	}
 	if rec, err := a.store.Get(context.Background(), ref); err == nil {
 		lbl := rec.Title()
-		if a.ui.cache.labels != nil {
-			a.ui.cache.labels[ref] = lbl
-		}
+		a.ui.setLabel(ref, lbl)
 		return lbl
 	}
 	if vrec, ok := a.virtualFSRecord(ref); ok {
@@ -255,7 +253,7 @@ func showRecordSummary(rec domain.Record) string {
 
 func (a *App) relateTopNouns() []string {
 	raw := "task,project,pane,lane,document,pr,question,command"
-	for _, s := range a.ui.cache.settings {
+	for _, s := range a.ui.listOf(settingsKey) {
 		if s.ID == "ui.relate_top_nouns" {
 			if v := strings.TrimSpace(s.StringProp("value")); v != "" {
 				raw = v
@@ -309,8 +307,8 @@ func (a *App) openRelatePicker(from domain.Record) {
 		topRank[k] = i
 	}
 
-	schemaByKind := make(map[string]domain.NounSchema, len(a.ui.cache.schemas))
-	for _, sc := range a.ui.cache.schemas {
+	schemaByKind := make(map[string]domain.NounSchema, len(a.ui.cachedSchemas()))
+	for _, sc := range a.ui.cachedSchemas() {
 		schemaByKind[sc.Kind] = sc
 	}
 
@@ -318,7 +316,7 @@ func (a *App) openRelatePicker(from domain.Record) {
 		if kind == "pane" && a.mux != nil {
 			return len(a.relateRecordsForKind("pane", from.Ref()))
 		}
-		return a.ui.cache.counts[kind]
+		return a.ui.countOf(kind)
 	}
 
 	makeNounItem := func(sc domain.NounSchema, isTop bool) picker.Item {
@@ -355,7 +353,7 @@ func (a *App) openRelatePicker(from domain.Record) {
 	}
 	// 2. Remaining nouns sorted by record count descending, then alphabetically.
 	var rest []domain.NounSchema
-	for _, sc := range a.ui.cache.schemas {
+	for _, sc := range a.ui.cachedSchemas() {
 		if emitted[sc.Kind] {
 			continue
 		}
@@ -440,7 +438,7 @@ func (a *App) openRelatePicker(from domain.Record) {
 }
 
 func (a *App) nounColorName(kind string) string {
-	for _, sc := range a.ui.cache.schemas {
+	for _, sc := range a.ui.cachedSchemas() {
 		if sc.Kind == kind && sc.Color != "" {
 			return sc.Color
 		}

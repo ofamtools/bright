@@ -22,10 +22,10 @@ func (a *App) mainSize() (w, h, fullW int) {
 }
 
 func (a *App) trackedTasks(ref domain.Ref) []string {
-	return a.ui.cache.tracks[ref]
+	return a.ui.tracksOf(ref)
 }
 
-func (a *App) taskTreeRecords() []domain.Record { return a.ui.cache.taskTree }
+func (a *App) taskTreeRecords() []domain.Record { return a.ui.cachedTaskTree() }
 
 func (a *App) tasksFacts() page.Facts {
 	f, _ := a.factsOf(pageTasks)
@@ -166,7 +166,7 @@ func (a *App) insertTaskForPage(p page.Page, e page.InsertTask) {
 	}
 	allSibs := a.taskTreeRecords()
 	if len(allSibs) == 0 {
-		allSibs = a.ui.cache.tasks
+		allSibs = a.ui.cachedTasks()
 	}
 	var siblings []domain.Record
 	inserted := false

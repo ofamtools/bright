@@ -5,17 +5,17 @@ package catalog
 func pullActions() []ActionSpec {
 	return []ActionSpec{
 		{
-			ID: "ui.page.prs", Noun: "ui", Verb: "page_prs", Tier: "atomic", Mode: "normal", DefaultKey: "g h",
+			ID: "ui.page.prs", Surface: WindowOnly, Noun: "ui", Verb: "page_prs", Tier: "atomic", Mode: "normal", DefaultKey: "g h",
 			Title: "Open Pull requests", ShortLabel: "pull requests",
 			Description: "Open the Pull requests page: your own pull requests, what needs you first. Reviews that others ask of you are on the Noise page.",
 		},
 		{
-			ID: "ui.page.noise", Noun: "ui", Verb: "page_noise", Tier: "atomic", Mode: "normal", DefaultKey: "g J",
+			ID: "ui.page.noise", Surface: WindowOnly, Noun: "ui", Verb: "page_noise", Tier: "atomic", Mode: "normal", DefaultKey: "g J",
 			Title: "Open Noise (urusai, うるさい)", ShortLabel: "noise",
 			Description: "Open the page for what other people want from you (noise, urusai, うるさい): reviews of pull requests that are asked of you, what needs you first, and every read that Bright made by itself.",
 		},
 		{
-			ID: "ui.page.pull", Noun: "ui", Verb: "page_pull", Tier: "atomic", Mode: "normal",
+			ID: "ui.page.pull", Surface: WindowOnly, Noun: "ui", Verb: "page_pull", Tier: "atomic", Mode: "normal",
 			Title: "Open one pull request", ShortLabel: "pull request",
 			Description: "Open the page of one pull request: its head with links, files, commits, checks, comments and the changes of a file or commit, in one column. It reads from GitHub and sends nothing. esc goes back.",
 			Params:      []ParamSpec{{Name: "id", Type: "ref", TargetKind: "pr", Required: true, Description: "The pull request record"}},
