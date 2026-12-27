@@ -1,4 +1,12 @@
 [
+{"version":"v0.3.143","since":"v0.3.142",
+"settings":[
+{"what":"new","now":{"id":"ui.record_time_format","title":"Record Time Overlay: Format","value":"relative"}}
+,{"what":"new","now":{"id":"ui.record_time_prop","title":"Record Time Overlay: Property","value":""}}
+],
+"actions":[
+{"what":"new","now":{"id":"ui.time_overlay.pick","title":"Record time overlay"}}
+]},
 {"version":"v0.3.142","since":"v0.3.141"},
 {"version":"v0.3.141","since":"v0.3.140",
 "keys":[

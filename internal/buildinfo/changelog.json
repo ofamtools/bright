@@ -1,5 +1,56 @@
 [
 {
+  "version": "v0.3.143",
+  "date": "2026-12-27",
+  "summary": "Page-wide [[Record Time Overlay]] with a [[DateTime]] property picker and local-time toggle",
+  "changes": [
+    {
+      "text": "Overlay `updatedAt`, `createdAt`, or any [[DateTime]] property from the focused record along the right edge of every record on the page (`ui.record_time_prop`)",
+      "where": "Any record page, such as Tasks ({page:tasks}) or Feed ({page:feed}), via the command palette (`:`)",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": ":",
+          "does": "opens the command palette"
+        },
+        {
+          "does": "type `Record time overlay` and press enter to open the datetime property picker (`ui.time_overlay.pick`)"
+        },
+        {
+          "does": "pick Updated At, Created At, or a DateTime property from the focused record (such as Completed At on a task)"
+        },
+        {
+          "does": "open the picker again and pick Off to hide the overlay"
+        }
+      ],
+      "expect": "Every record row with that property shows its timestamp right-aligned along its right edge across pages, while dot strips, open drawers, card borders, and records missing the property stay clean.",
+      "setting": "ui.record_time_prop",
+      "feature": "Record Time Overlay"
+    },
+    {
+      "text": "Switch [[Record Time Overlay]] between relative age and local timezone (`ui.record_time_format`) and reopen the picker from the top-bar `◷` badge",
+      "where": "Tasks ({page:tasks}), top bar and Record Time Overlay picker",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": ":",
+          "does": "opens the command palette"
+        },
+        {
+          "does": "run `Record time overlay` and choose `Switch format -> Local time` (even while Off, the picker reopens with the new format)"
+        },
+        {
+          "does": "pick a property, then click the `◷` sky badge in the top bar to switch property, toggle back to relative age, or turn it off"
+        }
+      ],
+      "expect": "Active overlays show a clickable `◷ <Property> · rel` or `◷ <Property> · <TZ>` badge in the top bar and format timestamps either as compact ages (such as `5m ago`) or local times shortened to fit.",
+      "setting": "ui.record_time_format",
+      "feature": "Record Time Overlay"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.142",
   "date": "2026-12-27",
   "summary": "[[Pipelines]] now start new [[Worktree]] folders from the newest remote main",
