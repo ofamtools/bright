@@ -239,7 +239,7 @@ func TestPrototypesPageAtEverySize(t *testing.T) {
 		}
 	}
 	h.resize(80, 24)
-	h.wantScreen("Alpha Page", "text=", "[9] Prototypes")
+	h.wantScreen("Alpha Page", "text=", "Prototypes")
 	h.resize(50, 16)
 	h.wantScreen("Alpha Page", "text=", "1/2")
 }

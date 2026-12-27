@@ -18,7 +18,7 @@ func TestDecisionsAndMyQuestionsAreTwoPages(t *testing.T) {
 
 	u.press("g", "q")
 	got := u.screen()
-	if u.a.ui.page != pageQuestions || !strings.Contains(got, "[8] Decisions") || !strings.Contains(got, "2  New  suggested") || strings.Contains(got, "Why two taxes?") {
+	if u.a.ui.page != pageQuestions || !strings.Contains(got, "[9] Decisions") || !strings.Contains(got, "2  New  suggested") || strings.Contains(got, "Why two taxes?") {
 		t.Fatalf("g q shows the decisions, on %q:\n%s", u.a.ui.page, got)
 	}
 	u.press("enter", "2", "a")

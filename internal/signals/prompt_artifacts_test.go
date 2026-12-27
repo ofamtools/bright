@@ -297,7 +297,7 @@ func TestAgentResponseScanDoesNotAutoStarOrPin(t *testing.T) {
 		t.Fatalf("expected 2 response artifacts, got %+v", res)
 	}
 
-	for _, kind := range []string{"link", "document", "pr"} {
+	for _, kind := range []string{"link", "code_file", "pr"} {
 		recs, _ := st.List(ctx, domain.Query{Kind: kind})
 		if len(recs) == 0 {
 			t.Fatalf("missing %s records", kind)
@@ -340,7 +340,7 @@ func TestOptOutSettingDisablesAutoStarAndPinWhileStillScanning(t *testing.T) {
 	if rep.Created != 3 {
 		t.Fatalf("expected 3 captured artifacts with opt-out disabled, got %+v", rep)
 	}
-	for _, kind := range []string{"link", "document", "pr"} {
+	for _, kind := range []string{"link", "code_file", "pr"} {
 		recs, _ := st.List(ctx, domain.Query{Kind: kind})
 		if len(recs) != 1 {
 			t.Fatalf("expected 1 %s, got %d", kind, len(recs))
@@ -409,7 +409,7 @@ func TestProjectIDWrittenOnCapturedArtifactRecords(t *testing.T) {
 		t.Fatalf("expected 5 created artifacts (pr, link, doc, snippet, service), got %+v", rep)
 	}
 
-	for _, kind := range []string{"document", "link", "pr", "snippet", "service"} {
+	for _, kind := range []string{"code_file", "link", "pr", "snippet", "service"} {
 		recs, err := st.List(ctx, domain.Query{Kind: kind})
 		if err != nil || len(recs) != 1 {
 			t.Fatalf("expected 1 %s record, got len=%d err=%v", kind, len(recs), err)

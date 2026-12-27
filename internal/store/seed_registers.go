@@ -1,11 +1,7 @@
 package store
 
-import (
-	"context"
-)
-
-func seedRegisterAndPrefixSettings(ctx context.Context, s *Store) error {
-	settings := map[string]map[string]any{
+func registerSettings() map[string]map[string]any {
+	return map[string]map[string]any{
 		"ui.registers_enabled": {
 			"title":       "Vim Registers & Multi-Register Yank/Paste",
 			"value":       true,
@@ -21,10 +17,4 @@ func seedRegisterAndPrefixSettings(ctx context.Context, s *Store) error {
 			"description": "Show live autocomplete popups across all textboxes for @ paths/attachments, / commands, $ skills, and # tags. Off: characters type literally without popups.",
 		},
 	}
-	for id, props := range settings {
-		if _, err := ensureCounted(ctx, s, "setting", id, props); err != nil {
-			return err
-		}
-	}
-	return nil
 }

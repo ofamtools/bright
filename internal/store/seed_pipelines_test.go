@@ -89,7 +89,11 @@ func TestAnOldDatabaseKeepsWhatIsInIt(t *testing.T) {
 	for start := 1; start <= 2; start++ {
 		s = startBright(t, path)
 		after := allRecords(t, s)
-		expected := map[domain.Ref]bool{}
+		expected := map[domain.Ref]bool{
+			{Kind: "tag", ID: "tag-agy"}:  true,
+			{Kind: "tag", ID: "tag-neon"}: true,
+			{Kind: "tag", ID: "tag-ask"}:  true,
+		}
 		for id, want := range additions {
 			pipe := domain.Ref{Kind: "pipeline", ID: id}
 			if got := linkedSteps(t, s, pipe); !slices.Equal(got, want) {

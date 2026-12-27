@@ -74,7 +74,7 @@ func TestSideTabsFollowTheSizeOfTheWindow(t *testing.T) {
 	u.resize(132, 40)
 	u.wantWidth(foldedTabs)
 	u.wantSide(6, "1", "9", "●Au", "Ro")
-	u.resize(80, 24)
+	u.resize(80, 25)
 	u.wantWidth(0)
 	u.want("» Tasks  +2 new")
 

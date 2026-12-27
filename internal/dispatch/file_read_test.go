@@ -27,9 +27,9 @@ func TestReadFileFindsTheFileOfARecord(t *testing.T) {
 		path string
 		says string
 	}{
-		"a file before a folder":  {map[string]any{"kind": "run", "id": run.ID}, manifest, "JSON"},
+		"a file before a folder":  {map[string]any{"kind": "run", "id": run.ID}, manifest, "json"},
 		"the property that I say": {map[string]any{"kind": "run", "id": run.ID, "property": "worktreePath"}, dir, "folder"},
-		"a path of its own":       {map[string]any{"path": manifest}, manifest, "JSON"},
+		"a path of its own":       {map[string]any{"path": manifest}, manifest, "json"},
 	} {
 		res, err := d.Execute(ctx, "record.read_file", c.args)
 		if err != nil {

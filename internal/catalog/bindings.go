@@ -210,5 +210,5 @@ const bindingJSON = `[
   {"id":"bind.input.submode.picker","key":"ctrl+x","mode":"picker","action":"input.submode","label":"modal actions","priority":20},
   {"id":"bind.register.pick.picker","key":"g \"","mode":"picker","action":"register.pick","label":"registers","priority":15},
   {"id":"bind.modal.copy.picker","key":"y y","mode":"picker","action":"record.copy","label":"copy","when":"overlayKind==input || overlayKind==form","priority":15},
-  {"id":"bind.modal.paste.picker","key":"p","mode":"picker","action":"record.paste","label":"paste","when":"overlayKind==input || overlayKind==form || overlayKind==picker || overlayKind==palette || overlayKind==actions","priority":15}
+  {"id":"bind.modal.paste.picker","key":"p","mode":"picker","action":"record.paste","label":"paste","when":"overlayKind==input || overlayKind==form || overlayKind==palette || overlayKind==actions","priority":15}
 ]`

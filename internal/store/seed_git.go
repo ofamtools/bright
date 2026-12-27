@@ -143,9 +143,6 @@ func seedLateDefaults(ctx context.Context, s *Store) error {
 	if err := seedMessagesWhenAway(ctx, s); err != nil {
 		return err
 	}
-	if err := seedRegisterAndPrefixSettings(ctx, s); err != nil {
-		return err
-	}
 	if err := seedSummaryHelp(ctx, s); err != nil {
 		return err
 	}

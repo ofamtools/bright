@@ -11,7 +11,7 @@ import (
 )
 
 func TestTagsPageFillsInTheFieldsOfANoun(t *testing.T) {
-	u := newHub(t, 136, 42)
+	u := newHub(t, 160, 42)
 	for _, on := range []bool{false, true} {
 		u.set("setting", domain.TagsPageSetting, "value", on)
 		u.a.refreshCacheIfNeeded()

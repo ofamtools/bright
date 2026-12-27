@@ -181,6 +181,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 }
 
 func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
+	if !p.loaded && s != nil {
+		p.refresh(s)
+	}
 	var out []page.Effect
 	switch in := in.(type) {
 	case page.Settle:

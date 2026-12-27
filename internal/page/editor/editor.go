@@ -250,10 +250,18 @@ func (p *Page) command(c page.Command) []page.Effect {
 		if !f.editor().Undo() {
 			return status("Nothing to undo")
 		}
+		if f.lens().view() == viewOutline {
+			f.parse()
+			f.lens().open(f.editor().Offset(f.editor().Cursor()))
+		}
 		return nil
 	case "redo":
 		if !f.editor().Redo() {
 			return status("Nothing to redo")
+		}
+		if f.lens().view() == viewOutline {
+			f.parse()
+			f.lens().open(f.editor().Offset(f.editor().Cursor()))
 		}
 		return nil
 	case "command_line":
