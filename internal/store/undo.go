@@ -182,7 +182,7 @@ func (s *Store) applyUndoRestoreRecord(ctx context.Context, undoneSeq int64, rec
 	rec.Epoch = s.moveEpochLocked(touches...)
 	var schema domain.NounSchema
 	if nRec, err := s.getLocked(ctx, domain.Ref{Kind: "noun", ID: rec.Kind}); err == nil {
-		schema = nRec.NounSchema()
+		schema = s.nounSchemaLocked(ctx, nRec)
 	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {

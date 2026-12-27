@@ -7,6 +7,6 @@
     "name": "dots",
     "show": "dots",
     "each": { "of": "links" },
-    "when": "kind!=file && kind!=code_file && kind!=dir && kind!=snippet && kind!=attachment && kind!=image && kind!=clipboard && kind!=turn && kind!=answer && kind!=step && kind!=checklist_item && kind!=check_in && kind!=message && kind!=change && kind!=harness && kind!=profile && kind!=tag && kind!=setting && kind!=binding && kind!=mode && kind!=theme && kind!=view && kind!=noun && kind!=rule && kind!=scope && kind!=verb && kind!=filter_mode && kind!=seed && kind!=data_version && kind!=provider_usage && kind!=trusted_folder && kind!=cli_action && kind!=extension && kind!=integration && kind!=system_source && {@live|kind}!=pane"
+    "when": "kind!=file && kind!=code_file && kind!=dir && kind!=snippet && kind!=attachment && kind!=image && kind!=clipboard && kind!=turn && kind!=answer && kind!=step && kind!=checklist_item && kind!=check_in && kind!=message && kind!=change && kind!=harness && kind!=profile && kind!=tag && kind!=setting && kind!=binding && kind!=mode && kind!=theme && kind!=view && kind!=noun && kind!=rule && kind!=scope && kind!=verb && kind!=filter_mode && kind!=seed && kind!=data_version && kind!=provider_usage && kind!=trusted_folder && kind!=form_field && kind!=cli_action && kind!=extension && kind!=integration && kind!=system_source && {@live|kind}!=pane"
   }
 }

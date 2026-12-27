@@ -142,7 +142,7 @@ func columnWidths(
 				return 11
 			case domain.PropEnum, domain.PropColor:
 				return 14
-			case domain.PropPath, domain.PropFile, domain.PropDir, domain.PropURL, domain.PropText:
+			case domain.PropPath, domain.PropFile, domain.PropDir, domain.PropURL, domain.PropText, domain.PropMarkdown, domain.PropQuery, domain.PropCommand:
 				return 24
 			}
 		}

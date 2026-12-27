@@ -105,11 +105,8 @@ func (a *App) formRefPickerItems(targetKind string) []picker.Item {
 	return a.markOffLimits(targetKind, items)
 }
 
-func (a *App) openRecordForm(rec domain.Record) {
-	if fresh, err := a.store.Get(context.Background(), rec.Ref()); err == nil {
-		rec = fresh
-	}
-
+// recordFields are all properties of a record as fields, and the row that adds one.
+func (a *App) recordFields(rec domain.Record) []form.Field {
 	var schema domain.NounSchema
 	hasSchema := false
 	for _, sc := range a.ui.cache.schemas {
@@ -180,11 +177,18 @@ func (a *App) openRecordForm(rec domain.Record) {
 		}
 	}
 
-	fields = append(fields, form.Field{
+	return append(fields, form.Field{
 		Name:     "+add",
 		Label:    "+ Add custom property",
 		IsAddRow: true,
 	})
+}
+
+func (a *App) openRecordForm(rec domain.Record) {
+	if fresh, err := a.store.Get(context.Background(), rec.Ref()); err == nil {
+		rec = fresh
+	}
+	fields := a.recordFields(rec)
 
 	startIdx := 0
 	if rec.Kind == "setting" {
@@ -275,9 +279,14 @@ func (a *App) commitFormFieldValue(idx int, name string, newVal any) {
 	})
 	if err != nil {
 		a.setStatus(err.Error(), true)
+		if fp.Flipped() {
+			a.tellOpenModal(form.SetError(err.Error()))
+		}
 		return
 	}
-	if updated, ok := res.Data.(domain.Record); ok {
+	if fp.Flipped() {
+		a.closeModal()
+	} else if updated, ok := res.Data.(domain.Record); ok {
 		a.tellOpenModal(form.SyncRecord(updated))
 	}
 	a.setStatus(res.Message, false)

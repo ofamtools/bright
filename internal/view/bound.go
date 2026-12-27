@@ -521,6 +521,7 @@ func markdownTop(text string, w, limit int, tight bool) []textLine {
 			wrapped = render.Wrap(plainText(marked), w-indent)
 			if len(marked) > 1 || (len(marked) == 1 && marked[0].look != "") {
 				spans = spreadSpans(marked, wrapped)
+				carryPills(spans)
 			} else {
 				wrapped = refpill.Carry(wrapped)
 			}

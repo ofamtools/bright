@@ -12,8 +12,6 @@ import (
 	"bright/internal/vt"
 )
 
-const maxInlineFieldRows = 6
-
 func compactFieldsEnabled(s page.Snapshot) bool {
 	if s == nil {
 		return true
@@ -62,29 +60,27 @@ func (p *Page) fieldExpanded(idx int, s page.Snapshot) bool {
 	}
 }
 
-func (p *Page) fieldRowHeight(idx, valW, maxH int, s page.Snapshot) int {
+// valueRows is how many rows the value of a field takes in a column of valW, most at the most.
+func (p *Page) valueRows(idx, valW, most int, s page.Snapshot) int {
 	if idx < 0 || idx >= len(p.fields) || !p.fieldExpanded(idx, s) {
 		return 1
 	}
-	focused := idx == clamp(p.fieldIdx, len(p.fields))
-	var text string
-	cur := 0
-	if focused && p.editingText {
-		text = p.editBuf.String()
-		cur = p.editBuf.Cursor()
-	} else {
-		text = domain.FormatValue(p.displayField(p.fields[idx], s).Value)
+	text, cur := domain.FormatValue(p.displayField(p.fields[idx], s).Value), 0
+	if p.editingAt(idx) {
+		text, cur = p.editBuf.String(), p.editBuf.Cursor()
 	}
 	if text == "" {
 		return 1
 	}
-	edW := max(valW-2, 4)
-	wrapped, _, _ := composer.WrapRichInput(text, cur, edW, composer.PillsFor(s))
-	h := min(maxInlineFieldRows, max(1, len(wrapped)))
-	if maxH > 0 {
-		h = min(h, maxH)
-	}
-	return max(1, h)
+	wrapped, _, _ := composer.WrapRichInput(text, cur, max(valW-2, 4), composer.PillsFor(s))
+	return max(1, min(most, len(wrapped)))
+}
+
+// wrapEditor makes the keys for lines go by the lines on the screen.
+func (p *Page) wrapEditor(w int, s page.Snapshot) {
+	p.editBuf.SetWrapWidth(w)
+	p.editBuf.SetWrapMode(textedit.WrapInput)
+	p.editBuf.SetVisualLines(visualLinesEnabled(s))
 }
 
 func compactPreview(text string) (first string, extra int) {
@@ -97,6 +93,10 @@ func compactPreview(text string) (first string, extra int) {
 }
 
 func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
+	if p.flip {
+		p.drawFlip(c, s)
+		return
+	}
 	sc, pal, box := c.Screen, c.Palette, c.Area
 	sc.DrawBox(box, pal.Focus, pal.Surface, true)
 	x, iw, y := box.X+2, box.W-4, box.Y+1
@@ -111,195 +111,35 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	sc.DrawBadge(hx, y, x+iw, hIcon+" "+p.rec.Kind, pal.Bg, hCol, true)
 	y++
 
-	enumStyle := enumWidgetMode(s)
 	modeLabel, modeBG := "FORM NAV", pal.Cyan
+	subHint := "alt+v layout: " + Layout(s) + " · e edit · j/k/tab field · space/h/l adjust · esc close"
 	if p.editingText {
 		modeLabel, modeBG = "INSERT", pal.Emerald
-	}
-	mx := sc.DrawBadge(x, y, x+iw, modeLabel, pal.Bg, modeBG, true) + 1
-	subHint := fmt.Sprintf("enum:%s · j/k/tab field · space/h/l adjust · enter edit/pick · esc close", enumStyle)
-	if p.editingText {
 		subHint = "enter save field · shift+enter newline · esc done editing · Readline (ctrl+a/e/w/u/k/y, ctrl+_ undo)"
 	}
+	mx := sc.DrawBadge(x, y, x+iw, modeLabel, pal.Bg, modeBG, true) + 1
 	sc.DrawTruncated(mx, y, x+iw-mx, subHint, pal.Muted, pal.Surface, 0)
 	y++
 	sc.DrawHLine(x, y, iw, pal.Border, pal.Surface)
-	y++
 
-	compact := compactFieldsEnabled(s)
-	pills := composer.PillsFor(s)
 	footerY := box.Y + box.H - 2
-	previewH := 0
-	if box.H >= 15 && len(p.fields) > 0 {
-		previewH = 5
-	}
-	avail := max(1, footerY-y-previewH)
-	cur := clamp(p.fieldIdx, len(p.fields))
-
-	labelW := min(22, iw/3)
-	typeW := 8
-	valX := x + labelW + typeW + 1
-	valW := max(10, x+iw-valX)
-
-	scroll := p.scroll
-	if cur < scroll {
-		scroll = cur
-	}
-	for scroll < cur {
-		used := 0
-		for i := scroll; i <= cur; i++ {
-			used += p.fieldRowHeight(i, valW, avail, s)
-		}
-		if used <= avail {
+	pl := p.plan(box, s)
+	top := p.firstField(pl, s)
+	rendered := 0
+	y = pl.y
+	for i, end := top, pl.y+pl.rows; i < len(p.fields) && y < end; i++ {
+		h := p.fieldHeight(i, pl, s)
+		if y+h-pl.gap > end && i > top && i != clamp(p.fieldIdx, len(p.fields)) {
 			break
 		}
-		scroll++
-	}
-
-	rendered := 0
-	usedRows := 0
-	for i := scroll; i < len(p.fields) && usedRows < avail; i++ {
-		fld := p.displayField(p.fields[i], s)
-		focused := i == cur
-		rem := avail - usedRows
-		rowH := p.fieldRowHeight(i, valW, rem, s)
-		if usedRows > 0 && rowH > rem {
-			if focused {
-				rowH = rem
-			} else {
-				break
-			}
-		}
+		h = min(h, end-y)
+		p.drawField(sc, s, pl, i, y, h, pal)
+		y += h
 		rendered++
-		rowBG := pal.Surface
-		if focused {
-			rowBG = pal.FocusBg
-		}
-		sc.FillRect(render.Rect{X: x - 1, Y: y, W: iw + 2, H: rowH}, ' ', pal.Text, rowBG, 0)
-		sc.AddHit(render.HitZone{
-			Rect:  render.Rect{X: x - 1, Y: y, W: iw + 2, H: rowH},
-			Scope: "modal",
-			Kind:  "field",
-			ID:    fld.Name,
-			Index: i,
-		})
-		if focused {
-			for ry := y; ry < y+rowH; ry++ {
-				sc.SetCell(x-1, ry, vt.Cell{Rune: '▌', FG: pal.Focus, BG: rowBG, Width: 1})
-			}
-		}
-		if fld.IsAddRow {
-			col := pal.Emerald
-			if focused {
-				col = pal.Focus
-			}
-			sc.DrawTruncated(x+1, y, iw-2, fld.Label+"  (press Enter)", col, rowBG, vt.AttrBold)
-			y += rowH
-			usedRows += rowH
-			continue
-		}
-
-		lblFG := pal.TextDim
-		if focused {
-			lblFG = pal.Text
-		}
-		sc.DrawTruncated(x+1, y, labelW-1, fld.Label, lblFG, rowBG, vt.AttrBold)
-		sc.DrawTruncated(x+labelW, y, typeW, string(fld.Type), pal.Muted, rowBG, 0)
-
-		if focused && p.editingText {
-			edW := max(valW-2, 4)
-			if compact || previewH == 0 {
-				p.editBuf.SetWrapWidth(edW)
-				p.editBuf.SetWrapMode(textedit.WrapInput)
-				p.editBuf.SetVisualLines(visualLinesEnabled(s))
-			}
-			sc.FillRect(render.Rect{X: valX, Y: y, W: valW, H: rowH}, ' ', pal.Text, pal.Bg, 0)
-			wrapped, curRow, curCol := composer.WrapRichInput(p.editBuf.String(), p.editBuf.Cursor(), edW, pills)
-			scrollRow := 0
-			if curRow >= rowH {
-				scrollRow = curRow - rowH + 1
-			}
-			for row := 0; row < rowH; row++ {
-				idx := scrollRow + row
-				if idx >= len(wrapped) {
-					break
-				}
-				composer.DrawRichLine(sc, valX+1, y+row, edW, wrapped[idx], pal.Amber, pal.Bg, vt.AttrBold, pal)
-			}
-			if compact || previewH == 0 {
-				sc.SetCursor(valX+1+min(curCol, max(edW-1, 0)), y+(curRow-scrollRow), true)
-			}
-			y += rowH
-			usedRows += rowH
-			continue
-		}
-
-		if rowH > 1 && isTextField(fld) {
-			drawExpandedTextField(sc, valX, y, valW, rowH, domain.FormatValue(fld.Value), rowBG, pal, pills)
-		} else {
-			drawFieldWidget(sc, s, valX, y, valW, fld, enumStyle, focused, rowBG, pal, pills)
-		}
-		y += rowH
-		usedRows += rowH
 	}
-	sc.DrawScrollBadge(x+iw, box.Y+1, scroll, rendered, len(p.fields), pal, pal.Surface)
-
-	if previewH > 0 {
-		fld := p.displayField(p.fields[cur], s)
-		py := footerY - previewH
-		if p.editingText && !fld.IsAddRow {
-			sc.DrawHLine(x, py, iw, pal.Focus, pal.Surface)
-			head := fmt.Sprintf(" EDIT %s (%s) · shift+enter newline ", fld.Label, fld.Type)
-			sc.DrawTruncated(x+1, py, max(iw-2, 8), head, pal.Emerald, pal.Surface, vt.AttrBold)
-			edH := previewH - 1
-			edW := max(iw-2, 10)
-			if !compact {
-				p.editBuf.SetWrapWidth(edW)
-				p.editBuf.SetWrapMode(textedit.WrapInput)
-				p.editBuf.SetVisualLines(visualLinesEnabled(s))
-			}
-			sc.FillRect(render.Rect{X: x, Y: py + 1, W: iw, H: edH}, ' ', pal.Text, pal.Bg, 0)
-			wrapped, curRow, curCol := composer.WrapRichInput(p.editBuf.String(), p.editBuf.Cursor(), edW, pills)
-			scrollRow := 0
-			if curRow >= edH {
-				scrollRow = curRow - edH + 1
-			}
-			for row := 0; row < edH; row++ {
-				idx := scrollRow + row
-				if idx >= len(wrapped) {
-					break
-				}
-				composer.DrawRichLine(sc, x+1, py+1+row, edW, wrapped[idx], pal.Amber, pal.Bg, vt.AttrBold, pal)
-			}
-			if !compact {
-				sc.SetCursor(x+1+min(curCol, edW-1), py+1+(curRow-scrollRow), true)
-			}
-		} else if !fld.IsAddRow {
-			valText := domain.FormatValue(fld.Value)
-			if fld.Type == domain.PropRef && fld.TargetKind != "" {
-				valText = refLabel(s, fld.TargetKind, valText)
-			} else if isTextField(fld) {
-				valText = pills.Plain(valText)
-			}
-			head := fmt.Sprintf("%s (%s)", fld.Label, fld.Type)
-			var previewLines []string
-			if valText == "" {
-				previewLines = render.Wrap("(empty — press enter/i to edit)", iw)
-			} else if compact && isTextField(fld) && !p.fieldExpanded(cur, s) {
-				first, extra := compactPreview(valText)
-				if extra > 0 {
-					previewLines = []string{
-						fmt.Sprintf("%s… (+%dL)", first, extra),
-						"(press i or enter to expand & edit multi-line)",
-					}
-				} else {
-					previewLines = render.Wrap(valText, iw)
-				}
-			} else {
-				previewLines = render.Wrap(valText, iw)
-			}
-			sc.DrawModalPreview(x, py, iw, previewH, head, previewLines, pal)
-		}
+	sc.DrawScrollBadge(x+iw, box.Y+1, top, rendered, len(p.fields), pal, pal.Surface)
+	if pl.bar > 0 {
+		p.drawBar(sc, s, pl, footerY-pl.bar, pal)
 	}
 
 	if p.draft {

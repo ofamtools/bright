@@ -9,6 +9,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/refpill"
 	"bright/internal/page/talk"
 )
 
@@ -35,10 +36,14 @@ type records struct {
 	said   map[string][]talk.Exchange // by topic with its parts, oldest first
 	linked map[string][]badge
 	panes  map[string]string // titles
+	pills  refpill.Set
 }
 
+// names shows the references and files in what was said.
+func (r records) names() refpill.Set { return r.pills }
+
 func load(s page.Snapshot, match domain.FilterMatcher) records {
-	r := records{about: talk.LoadTopics(s), said: map[string][]talk.Exchange{}, linked: map[string][]badge{}, panes: map[string]string{}}
+	r := records{about: talk.LoadTopics(s), said: map[string][]talk.Exchange{}, linked: map[string][]badge{}, panes: map[string]string{}, pills: refpill.For(s).Names()}
 	topics := r.about.All()
 	if len(topics) == 0 {
 		return r

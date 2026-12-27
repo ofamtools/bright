@@ -8,6 +8,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/refpill"
 	"bright/internal/render"
 	"bright/internal/view"
 	"bright/internal/vt"
@@ -124,7 +125,7 @@ func (v rowView) chatLines(r domain.Record) []hubLine {
 			if v.classic {
 				w = labelW
 			}
-			styled = view.Markdown(sp.text, max(10, v.w-w), pal, sp.textCol)
+			styled = view.Markdown(refpill.For(v.s).Show(sp.text), max(10, v.w-w), pal, sp.textCol)
 			for _, ml := range styled {
 				wrapped = append(wrapped, ml.Text)
 			}
@@ -420,7 +421,7 @@ func (v rowView) artifactDetail(r domain.Record, room int) []detailLine {
 				lines = append(lines, plainLines(wrapText(part, room))...)
 				continue
 			}
-			for _, ml := range view.Markdown(part, room, v.pal, v.pal.TextDim) {
+			for _, ml := range view.Markdown(refpill.For(v.s).Show(part), room, v.pal, v.pal.TextDim) {
 				lines = append(lines, detailLine{text: ml.Text, md: &ml})
 			}
 		}

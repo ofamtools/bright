@@ -11,6 +11,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/refpill"
 	"bright/internal/render"
 	"bright/internal/view"
 	"bright/internal/vt"
@@ -202,6 +203,7 @@ type nfLine struct {
 	rule       bool
 	ruleTitle  string
 	ruleMeta   string
+	md         *view.MarkdownLine
 }
 
 type nfToolEntry struct {
@@ -762,11 +764,11 @@ func buildNoiseFreeLines(pane page.Pane, width int, pal render.Palette, s page.S
 					prefixFG:   pal.Emerald,
 					prefixAttr: vt.AttrBold,
 				})
-				for _, ml := range view.Markdown(resp, contentW, pal, pal.Text) {
-					fg := ml.FG
-					if fg == pal.Focus || fg == pal.FocusBg {
-						fg = pal.Text
+				for _, ml := range view.Markdown(refpill.For(s).Show(resp), contentW, pal, pal.Text) {
+					if ml.FG == pal.Focus || ml.FG == pal.FocusBg {
+						ml.FG = pal.Text
 					}
+					fg := ml.FG
 					var attr vt.Attr
 					if ml.Bold {
 						attr = vt.AttrBold
@@ -776,6 +778,7 @@ func buildNoiseFreeLines(pane page.Pane, width int, pal render.Palette, s page.S
 						gutter:   "│ ",
 						gutterFG: pal.Emerald,
 						text:     ml.Text,
+						md:       &ml,
 						textFG:   fg,
 						textAttr: attr,
 					})
@@ -869,7 +872,9 @@ func (p *Page) drawNoiseFreePane(c page.Canvas, inner render.Rect, pane page.Pan
 		if ln.prefix != "" && x < maxX {
 			x = c.Screen.DrawText(x, y, maxX-x, ln.prefix, ln.prefixFG, rowBG, ln.prefixAttr)
 		}
-		if ln.text != "" && x < maxX {
+		if ln.md != nil && x < maxX {
+			ln.md.Draw(c.Screen, x, y, maxX-x, rowBG, pal)
+		} else if ln.text != "" && x < maxX {
 			c.Screen.DrawTruncated(x, y, maxX-x, ln.text, ln.textFG, rowBG, ln.textAttr)
 		}
 	}

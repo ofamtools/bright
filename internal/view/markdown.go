@@ -130,16 +130,38 @@ func spreadSpans(spans []inlineSpan, lines []string) [][]inlineSpan {
 	return out
 }
 
+// carryPills opens a pill again on the line on which it goes on.
+func carryPills(lines [][]inlineSpan) {
+	var texts []string
+	for _, spans := range lines {
+		for _, sp := range spans {
+			texts = append(texts, sp.text)
+		}
+	}
+	texts = refpill.Carry(texts)
+	at := 0
+	for _, spans := range lines {
+		for i := range spans {
+			spans[i].text = texts[at]
+			at++
+		}
+	}
+}
+
 // drawLine paints the line: bold parts bold, code parts in the colour of code blocks.
 func drawLine(l textLine, scr *render.Screen, x, y, w int, fg, bg vt.Color, attrs vt.Attr, pal render.Palette) {
+	drawPilled(l, scr, x, y, w, refpill.Set{}, refpill.Look{FG: fg, BG: bg, Attrs: attrs}, pal)
+}
+
+func drawPilled(l textLine, scr *render.Screen, x, y, w int, pills refpill.Set, look refpill.Look, pal render.Palette) int {
+	fg, attrs := look.FG, look.Attrs
 	if len(l.spans) == 0 {
-		refpill.Set{}.Draw(scr, x, y, w, l.text, refpill.Look{FG: fg, BG: bg, Attrs: attrs}, pal)
-		return
+		return pills.Draw(scr, x, y, w, l.text, look, pal)
 	}
 	right := x + w
 	for _, sp := range l.spans {
 		if x >= right {
-			return
+			break
 		}
 		spFG, spAttrs := fg, attrs
 		switch sp.look {
@@ -153,8 +175,11 @@ func drawLine(l textLine, scr *render.Screen, x, y, w int, fg, bg vt.Color, attr
 		default: // the parts of a file have the name of their colour
 			spFG = paint(pal, sp.look)
 		}
-		x = refpill.Set{}.Draw(scr, x, y, right-x, sp.text, refpill.Look{FG: spFG, BG: bg, Attrs: spAttrs}, pal)
+		part := look
+		part.FG, part.Attrs, part.Cut = spFG, spAttrs, false
+		x = pills.Draw(scr, x, y, right-x, sp.text, part, pal)
 	}
+	return x
 }
 
 // tableRow and tableHead mark a line that tables has laid out. They have the same length.

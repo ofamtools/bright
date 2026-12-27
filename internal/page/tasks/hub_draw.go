@@ -9,6 +9,7 @@ import (
 	"bright/internal/page/refpill"
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
+	"bright/internal/view"
 	"bright/internal/vt"
 
 	"github.com/mattn/go-runewidth"
@@ -38,7 +39,7 @@ type hubLayout struct {
 	composer    composerBox
 	// The drawer of the lanes layout shows the whole body and scrolls it.
 	drawer  bool
-	body    []string
+	body    []view.RichLine
 	bodyTop int // first body line shown
 	bodyMax int // the most bodyTop can be
 	bodyGap int // blank rows around the body
@@ -51,7 +52,7 @@ func (p *Page) hubMetrics(r render.Rect, t domain.Record, pages int, s page.Snap
 	}
 	lay := hubLayout{x: r.X + 3, w: r.W - 4, classic: classicHub(s), composer: p.composer(r, t, s), pills: refpill.For(s)}
 	if p.lanesLayout(s) {
-		lay = drawerHead(lay, r.Y, t, p.drawerSkip(t.ID))
+		lay = drawerHead(s, lay, r.Y, t, p.drawerSkip(t.ID))
 	} else {
 		pills := runewidth.StringWidth(t.StringProp("status")) + runewidth.StringWidth(t.StringProp("priority"))
 		if lay.classic {
@@ -64,7 +65,7 @@ func (p *Page) hubMetrics(r render.Rect, t domain.Record, pages int, s page.Snap
 		if lay.classic {
 			bodyW = max(1, lay.w-2)
 		}
-		lay.hdrLines = hubDetailLines(t, lay.pills, lay.firstW, bodyW)
+		lay.hdrLines = hubDetailLines(s, t, lay.pills, lay.firstW, bodyW)
 		aboveComp := max(1, lay.composer.above()-r.Y)
 		maxAllowed := max(1, aboveComp-2)
 		if aboveComp >= 10 {
@@ -348,7 +349,7 @@ func (p *Page) drawHubHeader(c page.Canvas, lay hubLayout, y int, t domain.Recor
 					line = fmt.Sprintf("… (+%d more lines)", rem)
 					c.Screen.DrawTruncated(x+2, rowY, max(0, w-3), line, pal.Cyan, pal.Surface, vt.AttrItalic)
 				} else {
-					lay.pills.Draw(c.Screen, x+2, rowY, max(0, w-3), line, refpill.Look{FG: pal.Text, BG: pal.Surface, Live: true, Cut: true, Scope: "page"}, pal)
+					dl.rich.Draw(c.Screen, x+2, rowY, max(0, w-3), lay.pills, refpill.Look{FG: pal.Text, BG: pal.Surface, Live: true, Cut: true, Scope: "page"}, pal)
 				}
 				rowY++
 				continue
@@ -366,7 +367,12 @@ func (p *Page) drawHubHeader(c page.Canvas, lay hubLayout, y int, t domain.Recor
 				rowY++
 				continue
 			}
-			lay.pills.Draw(c.Screen, x+2, rowY, max(0, w-2), line, refpill.Look{FG: fg, BG: pal.Bg, Attrs: attr, Live: true, Scope: "page"}, pal)
+			look := refpill.Look{FG: fg, BG: pal.Bg, Attrs: attr, Live: true, Scope: "page"}
+			if dl.isBody {
+				dl.rich.Draw(c.Screen, x+2, rowY, max(0, w-2), lay.pills, look, pal)
+			} else {
+				lay.pills.Draw(c.Screen, x+2, rowY, max(0, w-2), line, look, pal)
+			}
 			rowY++
 			continue
 		}

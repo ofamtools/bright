@@ -156,7 +156,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			a.pickRecord()
 			return
 		}
-		a.openTailoredRecordEditor(rec)
+		a.editRecord(rec)
 		return
 
 	case "tag.set":

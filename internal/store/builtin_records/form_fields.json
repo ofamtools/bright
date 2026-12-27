@@ -1,0 +1,84 @@
+{
+  "settings": {
+    "ui.form_layout": {"title": "Form Layout", "value": "scaffold", "valueType": "enum", "options": ["scaffold", "bottom", "editorial"], "category": "ui", "description": "How a form looks. scaffold: each label with its input below it, which grows while you write. bottom: one line for each field, and you write in a bar at the bottom. editorial: like a page to read, and e turns one property into its input where it stands. alt+v in a form goes to the next one."},
+    "ui.markdown_text": {"title": "Show Texts as Markdown", "value": true, "valueType": "bool", "category": "ui", "description": "Show details, notes and prompts with their headings, lists and bold words, on pages, cards and in dialogs. Off: the text as it was written. Files and records are pills either way."}
+  },
+  "nouns": [
+    {
+      "kind": "form_field",
+      "labelProp": "title",
+      "plural": "Form Fields",
+      "icon": "▤",
+      "color": "cyan",
+      "description": "What a property can hold and how it is written, such as a date, a file or a search. The type of a property of a noun is the ID of one of these. A new one is based on another and adds its own options, noun or unit.",
+      "columns": ["title", "base", "mode", "targetKind", "example"],
+      "properties": [
+        {"name": "title", "type": "string"},
+        {"name": "base", "label": "Based On", "type": "ref", "targetKind": "form_field", "description": "The field that says how it is drawn and written. Empty for a field that stands for itself"},
+        {"name": "mode", "label": "Picks", "type": "enum", "options": ["any", "file", "dir"], "description": "For a place on the disk: what the file picker offers"},
+        {"name": "options", "type": "json", "listOf": "option", "description": "For choices: the ones that a property has unless it names its own"},
+        {"name": "suggestions", "type": "json", "listOf": "value", "description": "Known values where others are possible too"},
+        {"name": "targetKind", "label": "Noun", "type": "ref", "targetKind": "noun", "description": "For a record: the noun it is of"},
+        {"name": "unit", "type": "string", "description": "For a number, such as minutes"},
+        {"name": "example", "type": "string"},
+        {"name": "description", "type": "text"},
+        {"name": "builtin", "label": "Comes With Bright", "type": "bool"}
+      ]
+    }
+  ],
+  "records": {
+    "form_field": {
+      "string": {"title": "Short Text", "description": "A name or a few words. It can have several lines, but it is meant to be short", "example": "Fix the login page", "builtin": true},
+      "text": {"title": "Long Text", "description": "Text of any length, exactly as it was written", "example": "First line, second line", "builtin": true, "base": "string"},
+      "markdown": {"title": "Markdown", "description": "Text of any length that is shown with its headings, lists and links, and with files and records as pills", "example": "**Done:** see @/path/to/shot.png", "builtin": true, "base": "string"},
+      "bool": {"title": "On or Off", "description": "A switch", "example": "true", "builtin": true},
+      "int": {"title": "Number", "description": "A whole number. A property can name its unit and its limits", "example": "3", "builtin": true},
+      "enum": {"title": "One Choice", "description": "One of the options of the property", "example": "todo", "builtin": true},
+      "multi_enum": {"title": "Several Choices", "description": "Any number of the options of the property", "example": "normal, insert", "builtin": true},
+      "ref": {"title": "Record", "description": "Another record. The property says of which noun", "example": "The project a task is in", "builtin": true},
+      "tags": {"title": "Tags", "description": "Any number of tags", "example": "ui, urgent", "builtin": true},
+      "json": {"title": "List or Group", "description": "Several values, or values with names. Each entry has its own form", "builtin": true},
+      "datetime": {"title": "Date and Time", "description": "A moment", "example": "2026-12-27T14:30:00Z", "builtin": true, "base": "string"},
+      "date": {"title": "Date", "description": "A day without a time", "example": "2026-12-27", "builtin": true, "base": "string"},
+      "color": {"title": "Color", "description": "A color, shown as a sample", "example": "#7dd3fc", "builtin": true, "base": "string"},
+      "path": {"title": "File or Folder", "description": "A place on the disk, file or folder. The file picker offers both", "example": "~/notes", "mode": "any", "builtin": true, "base": "string"},
+      "file": {"title": "File", "description": "A file on the disk. The file picker offers files", "example": "~/notes/today.md", "base": "path", "mode": "file", "builtin": true},
+      "dir": {"title": "Folder", "description": "A folder on the disk. The file picker offers folders", "example": "~/proj", "base": "path", "mode": "dir", "builtin": true},
+      "url": {"title": "Link", "description": "An address on the web", "example": "https://example.com", "builtin": true, "base": "string"},
+      "query": {"title": "Search", "description": "A filter, written as in a search field", "example": "status:open login", "builtin": true, "base": "string"},
+      "command": {"title": "Command", "description": "A line for the shell", "example": "git status", "builtin": true, "base": "string"}
+    }
+  },
+  "types": {
+    "task": {"body": "markdown", "notes": "markdown", "todayDate": "date"},
+    "page": {"body": "markdown", "newsAt": "datetime", "seenAt": "datetime", "tabClosedAt": "datetime"},
+    "document": {"body": "markdown"},
+    "decision": {"details": "markdown", "answer": "markdown", "notes": "markdown"},
+    "question": {"details": "markdown", "answer": "markdown"},
+    "turn": {"response": "markdown", "summary": "markdown", "sweptDate": "date", "wholeAt": "datetime", "stoppedAt": "datetime", "hookAt": "datetime"},
+    "summary_report": {"outline": "markdown", "body": "markdown", "summary": "markdown"},
+    "context": {"body": "markdown"},
+    "link": {"summary": "markdown"},
+    "lane": {"summary": "markdown"},
+    "run": {"summary": "markdown"},
+    "checklist": {"description": "markdown"},
+    "checklist_item": {"body": "markdown"},
+    "project": {"description": "markdown"},
+    "topic": {"description": "markdown"},
+    "prompt": {"body": "markdown"},
+    "pane": {"command": "command", "sweptDate": "date", "lastHookAt": "datetime"},
+    "command": {"command": "command"},
+    "cli_action": {"command": "command"},
+    "service": {"command": "command"},
+    "step": {"command": "command"},
+    "scope": {"filterQuery": "query"},
+    "change": {"releasedAt": "date"},
+    "file": {"modifiedAt": "datetime"},
+    "dir": {"modifiedAt": "datetime"},
+    "pr": {"createdOn": "datetime", "askedAt": "datetime", "pushedAt": "datetime", "myReviewAt": "datetime", "changedAt": "datetime", "seenAt": "datetime", "snoozedUntil": "datetime"},
+    "queue": {"startNowAt": "datetime"},
+    "queue_entry": {"stateSince": "datetime", "tellAgainAt": "datetime", "handedInAt": "datetime", "askedAt": "datetime", "readyAt": "datetime", "sendingAt": "datetime"},
+    "repo": {"trackedAt": "datetime"},
+    "worktree": {"deleteAfter": "datetime", "mergedAt": "datetime"}
+  }
+}

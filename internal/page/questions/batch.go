@@ -86,7 +86,7 @@ func BuildBatchFormAsk(batch domain.QuestionBatchGroup, drafts map[string]string
 			Label:      label,
 			Type:       domain.PropText,
 			Value:      initial,
-			ExpandMode: form.ExpandFocus,
+			ExpandMode: form.ExpandInsert,
 		}
 		switch {
 		case len(opts) > 0:
@@ -117,7 +117,7 @@ func BuildBatchFormAsk(batch domain.QuestionBatchGroup, drafts map[string]string
 		Fields:     fields,
 		Draft:      true,
 		Required:   required,
-		ExpandMode: form.ExpandFocus,
+		ExpandMode: form.ExpandInsert,
 	}
 }
 

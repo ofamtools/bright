@@ -9,6 +9,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/refpill"
 	"bright/internal/page/talk"
 	"bright/internal/vt"
 )
@@ -73,6 +74,7 @@ type records struct {
 	senders   talk.Senders
 	topics    talk.Topics
 	topicRows bool
+	pills     refpill.Set
 }
 
 func byPane(recs func(yield func(domain.Record) bool), keep func(domain.Record) bool) map[string][]domain.Record {
@@ -96,6 +98,7 @@ func load(s page.Snapshot) records {
 		services: byPane(s.Records("service"), func(rec domain.Record) bool {
 			return cmp.Or(rec.StringProp("status"), "running") == "running"
 		}),
+		pills:     refpill.For(s).Names(),
 		senders:   talk.LoadSenders(s),
 		topicRows: s.Flag(domain.ByPaneTopicRowsSetting, true),
 	}
@@ -118,6 +121,9 @@ func load(s page.Snapshot) records {
 	r.rows = r.paneRows(s)
 	return r
 }
+
+// names shows the references and files in what was said.
+func (r records) names() refpill.Set { return r.pills }
 
 // panes gives the rows of the left side, in the order they are shown.
 func (r records) panes() []paneRow { return r.rows }

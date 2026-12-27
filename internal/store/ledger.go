@@ -93,7 +93,7 @@ type historyRule struct {
 func (s *Store) historyRuleLocked(ctx context.Context, kind string) historyRule {
 	var schema domain.NounSchema
 	if rec, err := s.getLocked(ctx, domain.Ref{Kind: "noun", ID: kind}); err == nil {
-		schema = rec.NounSchema()
+		schema = s.nounSchemaLocked(ctx, rec)
 	}
 	setting, err := s.getLocked(ctx, domain.Ref{Kind: "setting", ID: KeepAllHistorySetting})
 	return historyRule{schema: schema, all: err == nil && setting.BoolProp("value")}

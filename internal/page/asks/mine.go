@@ -8,6 +8,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/refpill"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
@@ -171,11 +172,11 @@ func (p *Mine) text(rec domain.Record, s page.Snapshot, w int, pal render.Palett
 	out = append(out, source(rec, s, w, pal)...)
 	if more := strings.TrimSpace(rec.StringProp("details")); more != "" {
 		out = append(out, line{}, line{text: "CONTEXT", fg: pal.Cyan, attr: vt.AttrBold})
-		out = append(out, markdown(more, w, pal)...)
+		out = append(out, markdown(refpill.For(s).Show(more), w, pal)...)
 	}
 	out = append(out, line{}, line{text: "ANSWER", fg: pal.Emerald, attr: vt.AttrBold})
 	if answer := strings.TrimSpace(rec.StringProp("answer")); answer != "" {
-		return append(out, markdown(answer, w, pal)...)
+		return append(out, markdown(refpill.For(s).Show(answer), w, pal)...)
 	}
 	return append(out, wrapped("No answer is saved. Enter opens the place where you asked.", w, pal.Muted, 0)...)
 }

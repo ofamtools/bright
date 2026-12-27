@@ -7,8 +7,10 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/refpill"
 	"bright/internal/render"
 	"bright/internal/textedit"
+	"bright/internal/view"
 	"bright/internal/vt"
 )
 
@@ -78,7 +80,7 @@ func (p *Page) cardHeight(grp group, row, w int) int {
 	if row == len(grp.questions) {
 		return 3 // submit row
 	}
-	return p.measureCard(row+1, grp.questions[row], cardInnerW(w))
+	return p.measureCard(grp.from, row+1, grp.questions[row], cardInnerW(w))
 }
 
 // cardInnerW is the text width of a card of width w.
@@ -402,9 +404,9 @@ func (p *Page) drawSheet(c page.Canvas, mainRect render.Rect, groups []group, s 
 		if i == len(grp.questions) {
 			drawSubmitCard(c, cardRect, drafted, len(grp.questions), focused)
 		} else if h < full {
-			p.drawCutCard(c, cardRect, full, p.offset(grp, i), i+1, grp.questions[i], focused)
+			p.drawCutCard(c, s, cardRect, full, p.offset(grp, i), i+1, grp.questions[i], focused)
 		} else {
-			p.drawCard(c, cardRect, i+1, grp.questions[i], focused)
+			p.drawCard(c, s, cardRect, i+1, grp.questions[i], focused)
 		}
 		py += h + 1
 	}
@@ -421,9 +423,18 @@ func (p *Page) drawSheet(c page.Canvas, mainRect render.Rect, groups []group, s 
 	c.Screen.DrawTruncated(px, bottomY, pw, foot, pal.Muted, pal.Bg, 0)
 }
 
-func (p *Page) measureCard(num int, q domain.Record, innerW int) int {
+// detailsOf lays out the explanation of a question.
+func detailsOf(s page.Snapshot, pills refpill.Set, q domain.Record, w int) []view.RichLine {
+	details := q.StringProp("details")
+	if strings.TrimSpace(details) == "" {
+		return nil
+	}
+	return view.Rich(s, pills, details, w)
+}
+
+func (p *Page) measureCard(s page.Snapshot, num int, q domain.Record, innerW int) int {
 	titleLines := render.Wrap(FullText(q), p.titleWidth(num, q, innerW))
-	detailLines := render.Wrap(q.StringProp("details"), innerW)
+	detailLines := detailsOf(s, refpill.For(s), q, innerW)
 	opts := choices(q)
 
 	h := 2 // top+bottom border
@@ -456,7 +467,7 @@ func (p *Page) answerHeight(q domain.Record, innerW int) int {
 	return max(1, min(len(ansLines), 6))
 }
 
-func (p *Page) drawCard(c page.Canvas, box render.Rect, num int, q domain.Record, focused bool) {
+func (p *Page) drawCard(c page.Canvas, s page.Snapshot, box render.Rect, num int, q domain.Record, focused bool) {
 	pal := c.Palette
 	editing := p.editing && p.editID == q.ID
 	draft := p.drafts[q.ID]
@@ -519,14 +530,13 @@ func (p *Page) drawCard(c page.Canvas, box render.Rect, num int, q domain.Record
 	}
 
 	// Wrapped details / context
-	if details := q.StringProp("details"); details != "" && y < maxY {
-		for _, dl := range render.Wrap(details, iw) {
-			if y >= maxY {
-				break
-			}
-			c.Screen.DrawText(x, y, iw, dl, pal.Muted, bg, vt.AttrItalic)
-			y++
+	pills := refpill.For(s)
+	for _, line := range detailsOf(s, pills, q, iw) {
+		if y >= maxY {
+			break
 		}
+		line.Draw(c.Screen, x, y, iw, pills, refpill.Look{FG: pal.TextDim, BG: bg}, pal)
+		y++
 	}
 
 	// Inline numbered choices (1..9 quick pick!)

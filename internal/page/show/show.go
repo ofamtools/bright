@@ -226,6 +226,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	if b.Len() > 0 {
 		spot := b.Spots()[at]
 		f.Focused, f.HasFocused = spot.Record(), true
+		f.Extra["property"] = spot.Property()
 		if file, from, ok := spot.File(); ok {
 			f.Extra["file"] = file.Path
 			f.Places = []string{filelist.OnDisk(from, file)}

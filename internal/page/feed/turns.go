@@ -9,6 +9,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/questions"
+	"bright/internal/page/refpill"
 	"bright/internal/render"
 	"bright/internal/view"
 	"bright/internal/vt"
@@ -325,10 +326,24 @@ type turnViewLine struct {
 	fg     vt.Color
 	attrs  vt.Attr
 	isSep  bool
+	md     *view.MarkdownLine
+}
+
+func (l turnViewLine) draw(scr *render.Screen, x, y, w int, bg vt.Color, pal render.Palette) {
+	if l.isSep && l.text == "" {
+		return
+	}
+	if l.md == nil {
+		scr.DrawTruncated(x, y, w, l.prefix+l.text, l.fg, bg, l.attrs)
+		return
+	}
+	at := scr.DrawTruncated(x, y, w, l.prefix, l.fg, bg, l.attrs)
+	l.md.Draw(scr, at, y, x+w-at, bg, pal)
 }
 
 func buildConversationLines(turns []domain.Record, width int, pal render.Palette, s page.Snapshot) []turnViewLine {
 	w := max(width, 12)
+	pills := refpill.For(s)
 	var out []turnViewLine
 	for ti, t := range turns {
 		if ti > 0 {
@@ -348,16 +363,14 @@ func buildConversationLines(turns []domain.Record, width int, pal render.Palette
 		hdr := fmt.Sprintf("● %s  %s", st, ts)
 		out = append(out, turnViewLine{text: hdr, fg: pal.SemanticColor(t.StringProp("status")), attrs: vt.AttrBold})
 
-		promptLines := render.Wrap(strings.TrimSpace(t.StringProp("prompt")), max(w-6, 10))
-		if len(promptLines) == 0 {
-			promptLines = []string{"(empty prompt)"}
-		}
+		prompt := cmp.Or(strings.TrimSpace(t.StringProp("prompt")), "(empty prompt)")
+		promptLines := view.Markdown(pills.Show(prompt), max(w-6, 10), pal, pal.Text)
 		for pi, pl := range promptLines {
 			pref := "      "
 			if pi == 0 {
 				pref = "[You] "
 			}
-			out = append(out, turnViewLine{prefix: pref, text: pl, fg: pal.Text, attrs: vt.AttrBold})
+			out = append(out, turnViewLine{prefix: pref, text: pl.Text, fg: pal.Text, attrs: vt.AttrBold, md: &pl})
 		}
 
 		resp := strings.TrimSpace(domain.AnswerWithNote(t))
@@ -370,8 +383,8 @@ func buildConversationLines(turns []domain.Record, width int, pal render.Palette
 		}
 		if resp != "" {
 			out = append(out, turnViewLine{isSep: true})
-			for ri, rl := range view.Markdown(resp, max(w-4, 10), pal, pal.TextDim) {
-				ln := turnViewLine{prefix: "    ", text: rl.Text, fg: rl.FG}
+			for ri, rl := range view.Markdown(pills.Show(resp), max(w-4, 10), pal, pal.TextDim) {
+				ln := turnViewLine{prefix: "    ", text: rl.Text, fg: rl.FG, md: &rl}
 				if ri == 0 {
 					ln.prefix = "  └ "
 				}
