@@ -7,6 +7,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/refpill"
 	"bright/internal/render"
 	"bright/internal/vt"
 
@@ -82,8 +83,9 @@ func lanesGapBefore(tasks []domain.Record, fv taskFoldView, i int) bool {
 }
 
 // layoutLanesRow lays out one row: always one line with the title cut, except while its
-// title is edited (when it wraps) or when inline notes are explicitly expanded.
-func (p *Page) layoutLanesRow(r render.Rect, pal render.Palette, cols lanesColumns, t domain.Record, fv taskFoldView, folding, selected, editing, visualLines bool, s page.Snapshot) outlineLayout {
+// title is edited, when it wraps in the part of the list that is in view, or while its
+// notes are shown inline.
+func (p *Page) layoutLanesRow(r render.Rect, pal render.Palette, cols lanesColumns, t domain.Record, fv taskFoldView, folding, selected, editing, visualLines bool, pills refpill.Set, s page.Snapshot) outlineLayout {
 	depth := taskDepth(t, fv)
 	foldW := 0
 	if folding && fv.hasTree() {
@@ -112,7 +114,7 @@ func (p *Page) layoutLanesRow(r render.Rect, pal render.Palette, cols lanesColum
 		lay.right -= badgeW
 	}
 	lay.textW = max(1, lay.right-lay.textX)
-	lay.lines = []string{cmp.Or(firstLine(t.StringProp("title")), "(empty task)")}
+	lay.lines = []string{pills.Show(cmp.Or(firstLine(t.StringProp("title")), "(empty task)"))}
 	lay.truncate = true
 	if hasTaskNotes(t) && p.notesInlineExpanded(t.ID, s) {
 		lay.noteLines, lay.noteOverflow = inlineNoteLines(t, lay.textW, defaultInlineNotesLines)

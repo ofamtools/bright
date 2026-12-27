@@ -7,6 +7,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/refpill"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
@@ -270,5 +271,43 @@ func TestCommentIndexCountsRepliesAsThreaded(t *testing.T) {
 	want := taskCommentSummary{directCount: 2, threadedCount: 2, totalCount: 4, unreadCount: 1, hasUnread: true}
 	if got := sums["t1"]; got != want {
 		t.Fatalf("comments of t1 = %+v, want %+v", got, want)
+	}
+}
+
+type pillTestSnap struct{ *fakeSnap }
+
+func (pillTestSnap) FindRef(_, id string) (refpill.Target, bool) {
+	return refpill.Target{Ref: domain.Ref{Kind: "task", ID: id}, Label: "Linked"}, id == "task-1234abcd"
+}
+
+// A title with a pill still runs in the gradient. Only the pill keeps the look of a link.
+func TestRunningTaskWithAPillKeepsTheGradient(t *testing.T) {
+	fullSpec, _ := Specs()
+	p := fullSpec.New().(*Page)
+	s := pillTestSnap{newFakeSnap()}
+	s.flags["ui.tasks_hub_split"] = false
+	s.records["task"] = []domain.Record{
+		rec("task", "t1", map[string]any{"title": "Before /ref:task-1234abcd after", "status": "in_progress", "level": 1}),
+	}
+	s.panes = []page.Pane{{Record: rec("pane", "p1", map[string]any{"alive": true, "runStatus": "running", "taskId": "t1"}), Task: "t1"}}
+	s.w, s.h, s.fw = 100, 16, 100
+	p.Do(page.Settle{W: 100, H: 16}, s)
+	pal := render.DefaultPalette()
+	scr := render.NewScreen(100, 16)
+	scr.BeginFrame(pal.Bg)
+	p.Draw(page.Canvas{Screen: scr, Area: render.Rect{W: 100, H: 16}, Palette: pal, Live: true}, s)
+
+	y, row := findRowContaining(scr, "Before Linked after")
+	if y < 0 {
+		t.Fatalf("no pill in the title:\n%s", screenPlain(scr))
+	}
+	for _, word := range []string{"Before", "after"} {
+		x := colOf(row, word)
+		if got, want := scr.CellAt(x, y).FG, gradientColorAt(p.gradient.frameIndex(), x, pal); got != want {
+			t.Errorf("%q has color %v, want the gradient %v", word, got, want)
+		}
+	}
+	if got := scr.CellAt(colOf(row, "Linked"), y).FG; got != pal.Cyan {
+		t.Errorf("the pill has color %v, want %v", got, pal.Cyan)
 	}
 }

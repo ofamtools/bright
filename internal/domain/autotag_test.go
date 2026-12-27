@@ -27,9 +27,14 @@ func TestExtractInlineHashtags(t *testing.T) {
 			want: []string{"ui"},
 		},
 		{
-			name: "wrapped in punctuation and trailing colon",
-			in:   "(#urgent) [#perf, #dx] Fix #bug: right now! See #v2.",
-			want: []string{"urgent", "perf", "dx", "bug", "v2"},
+			name: "trailing punctuation",
+			in:   "Fix #bug: right now! See #v2, or #dx] and #perf.",
+			want: []string{"bug", "v2", "dx", "perf"},
+		},
+		{
+			name: "only after a space or at the start of a line",
+			in:   "(#urgent) [#perf] {#a1} \"#neon\" '#quote' `#code` x,#comma y;#semi\n#line\t#tab",
+			want: []string{"line", "tab"},
 		},
 		{
 			name: "ignores markdown headings",
@@ -48,7 +53,7 @@ func TestExtractInlineHashtags(t *testing.T) {
 		},
 		{
 			name: "ignores URL fragments and mid-word hashes",
-			in:   "See https://example.com#section and https://example.com/a/#frag and http://a.b?x=1#top and foo#bar and C# and &#123; (#ok)",
+			in:   "See https://example.com#section and https://example.com/a/#frag and http://a.b?x=1#top and foo#bar and C# and &#123; #ok",
 			want: []string{"ok"},
 		},
 		{

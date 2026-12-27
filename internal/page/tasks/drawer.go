@@ -7,6 +7,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/refpill"
 	"bright/internal/render"
 	"bright/internal/vt"
 
@@ -157,16 +158,16 @@ func (p *Page) focusedTask(tasks []domain.Record) domain.Record {
 
 // drawerBodyLines is the whole text of a task for the drawer, wrapped to w cells. A short
 // task that its title row shows in full has none.
-func drawerBodyLines(t domain.Record, w int) []string {
+func drawerBodyLines(t domain.Record, pills refpill.Set, w int) []string {
 	title := strings.TrimSpace(t.StringProp("title"))
 	text := strings.TrimSpace(t.StringProp("body"))
 	if text == "" {
-		if runewidth.StringWidth(title) <= w && !strings.Contains(title, "\n") {
+		if runewidth.StringWidth(pills.Show(title)) <= w && !strings.Contains(title, "\n") {
 			return nil
 		}
 		text = title
 	}
-	wrapped := wrapText(text, w)
+	wrapped := refpill.Carry(wrapText(pills.Show(text), w))
 	for i, ln := range wrapped {
 		wrapped[i] = strings.TrimRight(ln, " ")
 	}
@@ -175,8 +176,8 @@ func drawerBodyLines(t domain.Record, w int) []string {
 
 // drawerBodyLinesWithNotes returns the whole text of a task (and optionally its notes)
 // for the drawer, wrapped to w cells.
-func drawerBodyLinesWithNotes(t domain.Record, w int, includeNotes bool) []string {
-	wrapped := drawerBodyLines(t, w)
+func drawerBodyLinesWithNotes(t domain.Record, pills refpill.Set, w int, includeNotes bool) []string {
+	wrapped := drawerBodyLines(t, pills, w)
 	if !includeNotes {
 		return wrapped
 	}
@@ -203,7 +204,7 @@ func drawerBodyLinesWithNotes(t domain.Record, w int, includeNotes bool) []strin
 // long body is scrolled, never cut short.
 func drawerHead(lay hubLayout, top int, t domain.Record, skip int, includeNotes bool) hubLayout {
 	lay.drawer = true
-	lay.body = drawerBodyLinesWithNotes(t, lay.w, includeNotes)
+	lay.body = drawerBodyLinesWithNotes(t, lay.pills, lay.w, includeNotes)
 	above := max(1, lay.composer.above()-top)
 	head, gap := 2, 1
 	room := above - head - 2*gap - 2 - 3
@@ -269,7 +270,8 @@ func projectMarkOf(t domain.Record, s page.Snapshot) page.ProjectMark { return s
 // drawDrawerHead draws what drawerHead laid out.
 func (p *Page) drawDrawerHead(c page.Canvas, lay hubLayout, y int, t domain.Record, s page.Snapshot) {
 	pal, x, w, maxX := c.Palette, lay.x, lay.w, lay.x+lay.w
-	c.Screen.DrawTruncated(x, y, w, cmp.Or(firstLine(t.StringProp("title")), "(empty task)"), pal.Text, pal.Bg, vt.AttrBold)
+	title := lay.pills.Show(cmp.Or(firstLine(t.StringProp("title")), "(empty task)"))
+	lay.pills.Draw(c.Screen, x, y, w, title, refpill.Look{FG: pal.Text, BG: pal.Bg, Attrs: vt.AttrBold, Live: true, Cut: true, Scope: "page"}, pal)
 
 	cx := x
 	if status := t.StringProp("status"); status != "" {
@@ -318,7 +320,7 @@ func (p *Page) drawDrawerHead(c page.Canvas, lay hubLayout, y int, t domain.Reco
 		c.Screen.DrawTruncated(x, by-1, w, fmt.Sprintf("↑ %d lines above", lay.bodyTop), pal.Muted, pal.Bg, vt.AttrItalic)
 	}
 	for i := range lay.bodyShown {
-		c.Screen.DrawTruncated(x, by+i, w, lay.body[lay.bodyTop+i], pal.Text, pal.Bg, 0)
+		lay.pills.Draw(c.Screen, x, by+i, w, lay.body[lay.bodyTop+i], refpill.Look{FG: pal.Text, BG: pal.Bg, Live: true, Cut: true, Scope: "page"}, pal)
 	}
 	if more := len(lay.body) - lay.bodyTop - lay.bodyShown; more > 0 && lay.bodyGap > 0 {
 		c.Screen.DrawTruncated(x, by+lay.bodyShown, w, fmt.Sprintf("↓ %d more lines · j scrolls", more), pal.Muted, pal.Bg, vt.AttrItalic)

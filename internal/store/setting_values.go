@@ -27,6 +27,7 @@ const settingValues = `{
   "usage.providers_enabled":       {"listOf": "provider"},
   "ui.dot_excluded_kinds":         {"listOf": "noun"},
   "ui.relate_top_nouns":           {"listOf": "noun"},
+  "ui.ref_link_kinds":             {"listOf": "noun"},
   "summary.ignored_types":         {"listOf": "noun"},
   "ui.dot_props":                  {"listOf": "reference"},
   "git.ignore_paths":              {"listOf": "folder"},
@@ -41,6 +42,7 @@ const settingValues = `{
 
   "feed.summary_debounce_sec":     {"unit": "seconds"},
   "input.chord_timeout_ms":        {"unit": "ms"},
+  "ui.input_command_timeout_sec":  {"min": 1, "unit": "seconds"},
   "pane.shell_message_minutes":    {"unit": "minutes"},
   "pipeline.worktree_cleanup_delay_sec": {"unit": "seconds"},
   "summary.timeout_sec":           {"unit": "seconds"},

@@ -6,6 +6,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/refpill"
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
 	"bright/internal/vt"
@@ -32,6 +33,7 @@ type hubLayout struct {
 	hasDivider  bool
 	filterBar   bool
 	pager       bool
+	pills       refpill.Set
 	avail       int
 	composer    composerBox
 	// The drawer of the lanes layout shows the whole body and scrolls it.
@@ -47,7 +49,7 @@ func (p *Page) hubMetrics(r render.Rect, t domain.Record, pages int, s page.Snap
 	if r.W < 6 || r.H < 3 {
 		return hubLayout{}, false
 	}
-	lay := hubLayout{x: r.X + 3, w: r.W - 4, classic: classicHub(s), composer: p.composer(r, t, s)}
+	lay := hubLayout{x: r.X + 3, w: r.W - 4, classic: classicHub(s), composer: p.composer(r, t, s), pills: refpill.For(s)}
 	if p.lanesLayout(s) {
 		lay = drawerHead(lay, r.Y, t, p.drawerSkip(t.ID), tasksHubNotesEnabled(s))
 	} else {
@@ -62,7 +64,7 @@ func (p *Page) hubMetrics(r render.Rect, t domain.Record, pages int, s page.Snap
 		if lay.classic {
 			bodyW = max(1, lay.w-2)
 		}
-		lay.hdrLines = hubDetailLinesWithNotes(t, lay.firstW, bodyW, tasksHubNotesEnabled(s))
+		lay.hdrLines = hubDetailLinesWithNotes(t, lay.pills, lay.firstW, bodyW, tasksHubNotesEnabled(s))
 		aboveComp := max(1, lay.composer.above()-r.Y)
 		maxAllowed := max(1, aboveComp-2)
 		if aboveComp >= 10 {
@@ -368,7 +370,7 @@ func (p *Page) drawHubHeader(c page.Canvas, lay hubLayout, y int, t domain.Recor
 					line = fmt.Sprintf("… (+%d more lines)", rem)
 					c.Screen.DrawTruncated(x+2, rowY, max(0, w-3), line, pal.Cyan, pal.Surface, vt.AttrItalic)
 				} else {
-					c.Screen.DrawTruncated(x+2, rowY, max(0, w-3), line, pal.Text, pal.Surface, 0)
+					lay.pills.Draw(c.Screen, x+2, rowY, max(0, w-3), line, refpill.Look{FG: pal.Text, BG: pal.Surface, Live: true, Cut: true, Scope: "page"}, pal)
 				}
 				rowY++
 				continue
@@ -393,13 +395,13 @@ func (p *Page) drawHubHeader(c page.Canvas, lay hubLayout, y int, t domain.Recor
 				rowY++
 				continue
 			}
-			c.Screen.DrawText(x+2, rowY, max(0, w-2), line, fg, pal.Bg, attr)
+			lay.pills.Draw(c.Screen, x+2, rowY, max(0, w-2), line, refpill.Look{FG: fg, BG: pal.Bg, Attrs: attr, Live: true, Scope: "page"}, pal)
 			rowY++
 			continue
 		}
 
 		hx := c.Screen.DrawText(x, rowY, 2, glyph+" ", col, pal.Bg, vt.AttrBold)
-		hx = c.Screen.DrawText(hx, rowY, min(lay.firstW, maxX-hx), dl.text, pal.Text, pal.Bg, vt.AttrBold) + 2
+		hx = lay.pills.Draw(c.Screen, hx, rowY, min(lay.firstW, maxX-hx), dl.text, refpill.Look{FG: pal.Text, BG: pal.Bg, Attrs: vt.AttrBold, Live: true, Scope: "page"}, pal) + 2
 		if lay.classic {
 			if status != "" && hx < maxX-4 {
 				hx = c.Screen.DrawBadge(hx, rowY, maxX, "["+status+"]", pal.Bg, pal.SemanticColor(status), true) + 1

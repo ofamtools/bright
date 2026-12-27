@@ -145,6 +145,13 @@ func (g *gradientAnim) frameIndex() int {
 	return g.frame
 }
 
+// painter draws the text between the pills of a title in the gradient.
+func (g *gradientAnim) painter(scr *render.Screen, bg vt.Color, attrs vt.Attr, pal render.Palette) func(x, y, w int, text string) int {
+	return func(x, y, w int, text string) int {
+		return drawGradientText(scr, x, y, w, text, bg, attrs, g.frame, false, pal)
+	}
+}
+
 func (g *gradientAnim) wakeAt() time.Time {
 	if !g.active {
 		return time.Time{}
