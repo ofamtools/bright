@@ -20,26 +20,11 @@ type format struct {
 	steps func(w *workLog, line []byte) // nil: Bright cannot tell where it works
 }
 
-var formats = loadFormats()
-
-func loadFormats() map[string]format {
-	parsers := map[string]format{
-		"claude":      {read: readClaude, steps: stepsClaude},
-		"codex":       {read: readCodex, steps: stepsCodex},
-		"antigravity": {read: readAntigravity, steps: stepsAntigravity},
-		"omp":         {read: readOmp},
-	}
-	out := make(map[string]format, len(parsers))
-	for _, h := range harnesses.All() {
-		if h.TranscriptFormat == nil {
-			continue
-		}
-		if p, ok := parsers[h.ID]; ok {
-			p.files = h.TranscriptFormat.Files
-			out[h.ID] = p
-		}
-	}
-	return out
+var formats = map[string]format{
+	"claude":      {files: harnesses.TranscriptFiles("claude"), read: readClaude, steps: stepsClaude},
+	"codex":       {files: harnesses.TranscriptFiles("codex"), read: readCodex, steps: stepsCodex},
+	"antigravity": {files: harnesses.TranscriptFiles("antigravity"), read: readAntigravity, steps: stepsAntigravity},
+	"omp":         {files: harnesses.TranscriptFiles("omp"), read: readOmp},
 }
 
 // Tool is the plain name of an agent tool, or "" for anything else.
@@ -79,13 +64,11 @@ func Find(home, tool string, since time.Time) []string {
 // SessionOf is the ID that a tool gives to the conversation in a file.
 func SessionOf(tool, path string) string {
 	name := strings.TrimSuffix(filepath.Base(path), ".jsonl")
-	if def, ok := harnesses.Lookup(tool); ok && def.TranscriptFormat != nil {
-		switch def.TranscriptFormat.SessionStrategy {
-		case "parent_3":
-			return filepath.Base(filepath.Dir(filepath.Dir(filepath.Dir(path))))
-		case "uuid_suffix": // the time comes first
-			return reSession.FindString(name)
-		}
+	switch harnesses.SessionStrategy(tool) {
+	case "parent_3":
+		return filepath.Base(filepath.Dir(filepath.Dir(filepath.Dir(path))))
+	case "uuid_suffix": // the time comes first
+		return reSession.FindString(name)
 	}
 	return name
 }

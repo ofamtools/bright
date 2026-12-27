@@ -73,17 +73,10 @@ func ContentHash() string {
 
 func skillTargets(home string) []string {
 	out := []string{filepath.Join(home, ".agents", "skills", "bright", "SKILL.md")}
-	seen := map[string]bool{}
-	for _, h := range harnesses.All() {
-		for _, rel := range h.SkillDirs {
-			if seen[rel] {
-				continue
-			}
-			seen[rel] = true
-			top, _, _ := strings.Cut(rel, "/")
-			if st, err := os.Stat(filepath.Join(home, top)); err == nil && st.IsDir() {
-				out = append(out, filepath.Join(home, filepath.FromSlash(rel), "SKILL.md"))
-			}
+	for _, rel := range harnesses.SkillDirs() {
+		top, _, _ := strings.Cut(rel, "/")
+		if st, err := os.Stat(filepath.Join(home, top)); err == nil && st.IsDir() {
+			out = append(out, filepath.Join(home, filepath.FromSlash(rel), "SKILL.md"))
 		}
 	}
 	return out
@@ -91,17 +84,10 @@ func skillTargets(home string) []string {
 
 func instructionTargets(home string) []string {
 	var out []string
-	seen := map[string]bool{}
-	for _, h := range harnesses.All() {
-		for _, rel := range h.InstructionFiles {
-			if seen[rel] {
-				continue
-			}
-			seen[rel] = true
-			p := filepath.Join(home, filepath.FromSlash(rel))
-			if _, err := os.Lstat(p); err == nil {
-				out = append(out, p)
-			}
+	for _, rel := range harnesses.InstructionFiles() {
+		p := filepath.Join(home, filepath.FromSlash(rel))
+		if _, err := os.Lstat(p); err == nil {
+			out = append(out, p)
 		}
 	}
 	return out

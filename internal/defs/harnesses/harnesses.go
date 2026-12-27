@@ -139,6 +139,48 @@ func ToolCategory(harnessID, category, toolName string) bool {
 	return false
 }
 
+// SkillDirs returns deduplicated harness skill directories in canonical order.
+func SkillDirs() []string {
+	var out []string
+	for _, d := range loaded() {
+		for _, dir := range d.SkillDirs {
+			if !slices.Contains(out, dir) {
+				out = append(out, dir)
+			}
+		}
+	}
+	return out
+}
+
+// InstructionFiles returns deduplicated harness instruction files in canonical order.
+func InstructionFiles() []string {
+	var out []string
+	for _, d := range loaded() {
+		for _, file := range d.InstructionFiles {
+			if !slices.Contains(out, file) {
+				out = append(out, file)
+			}
+		}
+	}
+	return out
+}
+
+// TranscriptFiles returns the transcript glob pattern for a harness ID or alias.
+func TranscriptFiles(name string) string {
+	if d, ok := Lookup(name); ok && d.TranscriptFormat != nil {
+		return d.TranscriptFormat.Files
+	}
+	return ""
+}
+
+// SessionStrategy returns the session ID extraction strategy for a harness ID or alias.
+func SessionStrategy(name string) string {
+	if d, ok := Lookup(name); ok && d.TranscriptFormat != nil {
+		return d.TranscriptFormat.SessionStrategy
+	}
+	return ""
+}
+
 // HookProps returns a JSON-friendly map representation of Hooks, or nil.
 func (d Definition) HookProps() map[string]any {
 	if d.Hooks == nil {

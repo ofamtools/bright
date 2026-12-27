@@ -52,25 +52,15 @@ type hookTool struct {
 	named   bool // Antigravity: one object per owner, not groups in a shared "hooks"
 }
 
-var hookTools = loadHookTools()
-
-func loadHookTools() []hookTool {
+var hookTools = func() []hookTool {
 	var out []hookTool
 	for _, h := range harnesses.All() {
-		if h.Hooks == nil {
-			continue
+		if h.Hooks != nil {
+			out = append(out, hookTool{name: h.ID, cli: h.Binary, file: h.Hooks.File, timeout: h.Hooks.Timeout, events: h.Hooks.Events, named: h.Hooks.Named})
 		}
-		out = append(out, hookTool{
-			name:    h.ID,
-			cli:     h.Binary,
-			file:    h.Hooks.File,
-			timeout: h.Hooks.Timeout,
-			events:  h.Hooks.Events,
-			named:   h.Hooks.Named,
-		})
 	}
 	return out
-}
+}()
 
 // hookOwner is Bright's own key in the hooks file of Antigravity.
 const hookOwner = "bright"
