@@ -65,7 +65,7 @@ func releaseActions() []ActionSpec {
 			Params:      []ParamSpec{id, {Name: "reason", Type: "string"}},
 		},
 		{
-			ID: "release.find", Noun: "release", Verb: "find", Tier: "mid", Mode: "normal",
+			ID: "record.find_release", Noun: "record", Verb: "find_release", Tier: "mid", Mode: "normal",
 			Title: "Which release has this", ShortLabel: "which release",
 			Description: "Name the releases that a task, lane, pane, worktree, run, queue entry, change, setting, key or noun was in, the newest first, with what became of it there.",
 			Params: []ParamSpec{
