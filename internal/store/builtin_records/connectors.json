@@ -134,6 +134,7 @@
         "enabled": true,
         "runCount": 0,
         "maxRuns": 0,
+        "nextRunAt": "{{in 5m}}",
         "lastStatus": "ready",
         "description": "Reads what is new through every connector that is on. While none is on, it does nothing."
       }

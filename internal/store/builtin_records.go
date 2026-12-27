@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"strings"
+	"time"
 
 	"bright/internal/domain"
 )
@@ -23,7 +25,7 @@ type builtinRecords struct {
 	// Fields are added to nouns that are there already, by their kind.
 	Fields map[string][]map[string]any `json:"fields"`
 	// Records are of any noun, by their kind and ID. Each is made once: one that the owner deletes
-	// does not come back.
+	// does not come back. {{in 5m}} as a value is the time 5 minutes after the record is made.
 	Records map[string]map[string]map[string]any `json:"records"`
 	// Types say what properties of other nouns hold, by kind and property.
 	Types map[string]map[string]domain.PropertyType `json:"types"`
@@ -80,6 +82,9 @@ func fieldsInFiles() map[string][]map[string]any { return readBuiltinRecords().F
 func seedRecordsInFiles(ctx context.Context, s *Store) error {
 	for kind, recs := range readBuiltinRecords().Records {
 		for id, props := range recs {
+			if err := fillTimes(props, time.Now()); err != nil {
+				return fmt.Errorf("%s:%s: %w", kind, id, err)
+			}
 			_, err := ApplySeedBatchOnce(ctx, s, kind+"-"+id, fmt.Sprint(props["title"]), "1", func() (int, error) {
 				added, err := ensureCounted(ctx, s, kind, id, props)
 				if added {
@@ -91,6 +96,23 @@ func seedRecordsInFiles(ctx context.Context, s *Store) error {
 				return err
 			}
 		}
+	}
+	return nil
+}
+
+// fillTimes puts a time where a value of a file says {{in 5m}}, as a file cannot know when it is read.
+func fillTimes(props map[string]any, now time.Time) error {
+	for name, value := range props {
+		text, _ := value.(string)
+		wait, found := strings.CutPrefix(text, "{{in ")
+		if !found {
+			continue
+		}
+		d, err := time.ParseDuration(strings.TrimSuffix(wait, "}}"))
+		if err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		props[name] = now.UTC().Add(d).Format(time.RFC3339)
 	}
 	return nil
 }
