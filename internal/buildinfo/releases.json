@@ -1,4 +1,8 @@
 [
+{"version":"v0.3.156","since":"v0.3.155",
+"actions":[
+{"what":"new","now":{"id":"turn.summarize_again","title":"Make this summary again"}}
+]},
 {"version":"v0.3.155","since":"v0.3.154",
 "keys":[
 {"what":"new","now":{"id":"spec.ui.page.releases","title":"releases","action":"ui.page.releases","key":"g Z","mode":"normal"}}

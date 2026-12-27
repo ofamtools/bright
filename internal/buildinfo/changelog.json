@@ -1,5 +1,29 @@
 [
 {
+  "version": "v0.3.156",
+  "date": "2026-12-27",
+  "summary": "Ask Bright to make a turn's [[Summary]] again from the command palette (`turn.summarize_again`)",
+  "changes": [
+    {
+      "text": "Run [[Make this summary again]] (`turn.summarize_again`) on any finished turn to queue a new model summary from its whole answer",
+      "where": "A finished turn on Feed ({page:feed}) via `:`, with `summary.mode` set to `agent` on Config ({page:config})",
+      "open": "feed",
+      "steps": [
+        {
+          "key": ":",
+          "does": "opens the command palette for the selected turn"
+        },
+        {
+          "does": "type `Make this summary again` and press `enter`"
+        }
+      ],
+      "expect": "The status line says at once that the turn is in line (and when it runs if `summary.calls_per_hour` is used) or why it was refused. The old summary stays until the new one is ready and in the turn's history after, removed tags stay off, hand-edited summaries stay untouched until cleared, and Helpers ({page:helpers}) shows who asked.",
+      "feature": "Summaries"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.155",
   "date": "2026-12-27",
   "summary": "[[Pipelines]] folds runs by release, [[Releases]] gets its own tab (`g Z`), and each release opens as a full page",
