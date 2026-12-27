@@ -74,6 +74,15 @@ func releaseActions() []ActionSpec {
 			},
 		},
 		{
+			ID: "record.why_not_out", Noun: "record", Verb: "why_not_out", Tier: "mid", Mode: "normal",
+			Title: "Why is this not out", ShortLabel: "why not out",
+			Description: "Say in which release the work for a task, lane, pane, worktree or queue entry went out, or why it is not out yet: at which step it is, what it waits for, why it went back, and the tries before.",
+			Params: []ParamSpec{
+				{Name: "kind", Type: "ref", TargetKind: "noun", Required: true, Description: "Such as task"},
+				{Name: "id", Type: "ref", TargetKindFrom: "kind", Required: true},
+			},
+		},
+		{
 			ID: "release.start", Noun: "release", Verb: "start", Tier: "high", Mode: "normal", Sends: true,
 			Title: "Release what is ready", ShortLabel: "release now",
 			Description: "Start the queue that makes the releases now, with what is ready in it.",

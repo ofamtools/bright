@@ -14,6 +14,13 @@
       "category": "pipelines",
       "description": "Show the tab Releases (each version with what it brought, how far the next one is, and what is not out yet and why) beside Pipelines, in the page picker and in the page pins. Off: only the palette and its key open it."
     },
+    "ui.release_on_records": {
+      "title": "Records: Say Which Release",
+      "value": true,
+      "valueType": "bool",
+      "category": "ui",
+      "description": "The page of a task, lane, pane, worktree or entry of a queue says in which release its work went out, or why it is not out yet, with the tries before. Enter goes to that release. Lists of lanes and subtasks say it in a few words. Records for which no branch was handed in say nothing. Off: none of them says it."
+    },
     "ui.pipelines_group_releases": {
       "title": "Pipelines: One Row for Each Release",
       "value": true,

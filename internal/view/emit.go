@@ -210,7 +210,7 @@ func (n node) row(b *binder, it item, sec int) row {
 	return row{
 		name: n.name, tight: n.tight,
 		kind: kind, cells: cells, text: text, color: color, lines: n.lines, attrs: n.attrs(), section: sec,
-		rec: it.rec, prop: cmp.Or(it.prop, n.prop()), open: it.open, change: it.change, file: it.file, source: it.source, enter: n.enter(b, it),
+		rec: it.rec, prop: cmp.Or(it.prop, n.prop()), open: it.open, home: it.home, change: it.change, file: it.file, source: it.source, enter: n.enter(b, it),
 	}
 }
 
