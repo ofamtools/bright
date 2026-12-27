@@ -21,10 +21,11 @@ import (
 	"bright/internal/catalog"
 	"bright/internal/daemon"
 	"bright/internal/dispatch"
-	"bright/internal/mdweb"
 	"bright/internal/mux"
 	"bright/internal/pipeline"
 	"bright/internal/web"
+
+	mdweb "github.com/ofamtools/o-mdweb"
 )
 
 const (
@@ -377,6 +378,7 @@ func runWebServePath(ctx context.Context, spec webCmdSpec, stdout io.Writer) err
 		IndexPath:            spec.indexPath,
 		DirSort:              dirSort,
 		IndexRefreshInterval: mdweb.DefaultIndexRefreshInterval,
+		CLIOpenHint:          "bright web open <file>",
 	}
 	if !isDir {
 		cfg.RootDir = filepath.Dir(absTarget)

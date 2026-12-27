@@ -14,11 +14,12 @@ import (
 
 	"bright/internal/catalog"
 	"bright/internal/dispatch"
-	"bright/internal/mdweb"
 	"bright/internal/mux"
 	"bright/internal/pipeline"
 	"bright/internal/store"
 	"bright/internal/web"
+
+	mdweb "github.com/ofamtools/o-mdweb"
 )
 
 func TestParseWebArgs(t *testing.T) {

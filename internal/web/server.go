@@ -25,9 +25,10 @@ import (
 	"bright/internal/catalog"
 	"bright/internal/dispatch"
 	"bright/internal/domain"
-	"bright/internal/mdweb"
 	"bright/internal/mux"
 	"bright/internal/store"
+
+	mdweb "github.com/ofamtools/o-mdweb"
 )
 
 //go:embed ui.html
@@ -69,6 +70,7 @@ func NewServer(st *store.Store, cat *catalog.Catalog, m mux.Backend, disp *dispa
 		AllowAnyLocalFile:    true,
 		IndexPath:            indexPath,
 		IndexRefreshInterval: mdweb.DefaultIndexRefreshInterval,
+		CLIOpenHint:          "bright web open <file>",
 	})
 	s := &Server{
 		store:      st,

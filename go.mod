@@ -5,9 +5,11 @@ go 1.27
 require (
 	github.com/creack/pty v1.1.24
 	github.com/mattn/go-runewidth v0.0.30
+	github.com/ofamtools/o-mdweb v0.1.0
 	golang.org/x/sys v0.49.0
 	golang.org/x/term v0.47.0
 	modernc.org/sqlite v1.60.1
+	pgregory.net/rapid v1.3.0
 )
 
 require (
@@ -20,5 +22,4 @@ require (
 	modernc.org/libc v1.77.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
-	pgregory.net/rapid v1.3.0 // indirect
 )

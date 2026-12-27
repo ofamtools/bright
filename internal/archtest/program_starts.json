@@ -29,7 +29,6 @@
     "internal/dispatch/views_editor.go editInTerminal": "the person's own editor, in the person's terminal",
     "internal/domain/provider_usage.go runLocalCLI": "asks agy how much of the plan is used; no model",
     "internal/ghcli/ghcli.go Command": "gh, from gh.bin or PATH",
-    "internal/mdweb/proxy_headless.go startProxyChrome": "Chrome without a window, for a preview",
     "internal/sysmon/machine.go run": "commands of system tools such as docker, which the person allowed one by one on the System page"
   }
 }

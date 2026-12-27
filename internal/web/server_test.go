@@ -14,10 +14,11 @@ import (
 
 	"bright/internal/catalog"
 	"bright/internal/dispatch"
-	"bright/internal/mdweb"
 	"bright/internal/mux"
 	"bright/internal/pipeline"
 	"bright/internal/store"
+
+	mdweb "github.com/ofamtools/o-mdweb"
 )
 
 func TestWebServerEndpointsAndActions(t *testing.T) {
