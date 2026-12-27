@@ -125,6 +125,10 @@ func (e *Extractor) settle(ctx context.Context, paneID string, end *ending) {
 			patch = waitedLongEnough(tr, domain.OverByNext)
 		case waits && quiet:
 			patch = waitedLongEnough(tr, domain.OverByQuiet)
+		case open && over && err != nil && domain.PromptFromAgent(tr) && hasOwnAnswer(tr):
+			// The conversation is longer than what is read of it here, but a hook gave both texts.
+			e.markWhole(patch)
+			patch[domain.HookOpenProp], patch[domain.OverByProp] = false, domain.OverByPane
 		case open && (over || err != nil && !tr.BoolProp(domain.HookOpenProp) && !domain.UnfinishedStatus(tr.StringProp("status"))):
 			patch[domain.TextStateProp], patch[domain.HookOpenProp] = domain.TextScreen, false
 		default:

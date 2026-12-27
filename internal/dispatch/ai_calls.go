@@ -179,6 +179,11 @@ type (
 // forSender remembers who ran an action, for the AI calls that it leads to.
 func (d *Dispatcher) forSender(ctx context.Context) context.Context {
 	name, pane := d.sender(ctx)
+	return withAsker(ctx, name, pane)
+}
+
+// withAsker names who wants the AI calls that are made with this context.
+func withAsker(ctx context.Context, name, pane string) context.Context {
 	return context.WithValue(ctx, askerKey{}, asker{name, pane})
 }
 
