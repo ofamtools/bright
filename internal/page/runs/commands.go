@@ -63,6 +63,12 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		if r, ok := p.steered(); ok {
 			return p.steer(c.Name, r)
 		}
+		if g, ok := p.onBundle(); ok {
+			if g.busy() {
+				return say("This works on one run: space shows those in it")
+			}
+			return say("Nothing runs here any more")
+		}
 		return sorry("Nothing of this pipeline is running")
 	}
 	return nil
@@ -104,10 +110,13 @@ func (p *Page) showOutput(step int) {
 }
 
 // steered is the run that a key works on: the one in focus, or the one of the pipeline in
-// focus that is busy.
+// focus that is busy. A row for several runs never means a run of something else.
 func (p *Page) steered() (run, bool) {
 	if r, ok := p.onRun(); ok {
 		return r, true
+	}
+	if _, ok := p.onBundle(); ok {
+		return run{}, false
 	}
 	target, _ := p.onPipe()
 	for _, r := range p.data.all() {

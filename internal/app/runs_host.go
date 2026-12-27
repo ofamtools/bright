@@ -151,19 +151,24 @@ func (a *App) runsThatNeedYou() int {
 		there[rec.ID] = true
 		add(rec.ID, rec.UpdatedAt.UnixNano())
 	}
+	grouped := a.settingBool(domain.PipelinesGroupSetting, true)
 	if len(there) == 0 {
-		return 0
-	}
-	ids, known := a.followedRuns()
-	for _, id := range ids {
-		add(id, 0)
-	}
-	if known {
-		add("known", 0)
+		a.runs.forget(there)
+		if !grouped { // else a branch can need you before anything ran
+			return 0
+		}
+	} else {
+		ids, known := a.followedRuns()
+		for _, id := range ids {
+			add(id, 0)
+		}
+		if known {
+			add("known", 0)
+		}
 	}
 	add("", time.Now().Unix()/int64(followedEvery/time.Second))
 	add("releases", a.ui.releasesChanged())
-	if a.settingBool(domain.PipelinesGroupSetting, true) {
+	if grouped {
 		add("grouped", 0)
 	}
 	print := sum.Sum64()

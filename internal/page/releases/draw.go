@@ -104,7 +104,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 			break
 		}
 		c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: x, Y: y, W: w, H: at.lines()}, Scope: "page", Kind: "row", Index: i})
-		d.row(at, y, i == cur, p.rows, p.open[earlier])
+		d.row(at, y, i == cur, p.rows, p.open[earlier] || s.Search() != "")
 		y += at.lines()
 		last = i
 	}

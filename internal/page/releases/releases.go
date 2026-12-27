@@ -4,6 +4,7 @@ package releases
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"bright/internal/domain"
@@ -170,10 +171,8 @@ func (p *Page) refresh(s page.Snapshot) {
 	if from := fmt.Sprint(s.Epoch(), s.Version()); p.book == nil || from != p.from {
 		p.book, p.from, p.made = releasebook.Read(s), from, ""
 	}
-	if p.repo == "" {
-		if all := p.book.Releases(); len(all) > 0 {
-			p.repo = all[0].RepoID()
-		}
+	if all := p.book.Releases(); len(all) > 0 && !slices.Contains(p.book.Repos(), p.repo) {
+		p.repo = all[0].RepoID() // none was picked, or the one that was has no releases any more
 	}
 	made := fmt.Sprintf("%q %s %v %d %s", s.Search(), s.FilterMode("*").ID, p.open, now.Unix()/5, p.repo)
 	if made != p.made {

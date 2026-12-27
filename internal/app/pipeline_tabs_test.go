@@ -29,6 +29,25 @@ func TestTheListOfPagesCountsTheRunsThatNeedYou(t *testing.T) {
 	}
 }
 
+func TestABranchThatNeedsYouCountsBeforeAnythingRan(t *testing.T) {
+	u := newHub(t, 132, 40)
+	for rec := range u.a.cachedRecords("run") {
+		t.Fatalf("there is a run already: %s", rec.ID)
+	}
+	u.add("queue", "q-count", map[string]any{"title": "Out", "repoId": "repo-count"})
+	u.add("release", "rel-count", map[string]any{"title": "v1.0.0", "version": "v1.0.0", "state": "out", "repoId": "repo-count"})
+	u.add("queue_entry", "entry-count", map[string]any{"title": "Needs a word", "queueId": "q-count", "state": "waits_for_you"})
+	u.a.refreshCacheIfNeeded()
+	if n := u.a.runsThatNeedYou(); n != 1 {
+		t.Errorf("%d need you, want 1", n)
+	}
+	u.set("setting", domain.PipelinesGroupSetting, "value", false)
+	u.a.refreshCacheIfNeeded()
+	if n := u.a.runsThatNeedYou(); n != 0 {
+		t.Errorf("without grouping %d need you, want 0", n)
+	}
+}
+
 func TestPipelineTabs(t *testing.T) {
 	u := newHub(t, 132, 40)
 	row := func() string { return strings.Split(u.screen(), "\n")[1] }

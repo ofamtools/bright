@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -220,7 +221,7 @@ func (p *Page) listHint(l line) string {
 		if l.isSet() {
 			out = ""
 		}
-		if out += fold; g.state() == working {
+		if out += fold; !l.isSet() && g.state() == working {
 			out += " · v its agent · P pause · x stop"
 		}
 		return out + " · / find"
@@ -478,10 +479,13 @@ func (p *Page) drawUnfolded(c page.Canvas, s page.Snapshot, l line, x, y, w, bot
 	return y
 }
 
+// isList is how a list of data begins, also one that was cut. "[main 1a2b3c] Fix it" is text.
+var isList = regexp.MustCompile(`^\[\s*[\[{"\]]`)
+
 // ofData is a word for output that is meant for the next step and not for people.
 func ofData(output string) (string, bool) {
 	output = strings.TrimSpace(output)
-	if !strings.HasPrefix(output, "{") && !strings.HasPrefix(output, "[") && !strings.HasSuffix(output, "\n}") {
+	if !strings.HasPrefix(output, "{") && !isList.MatchString(output) && !strings.HasSuffix(output, "\n}") {
 		return "", false
 	}
 	var data struct{ Answer, Tag, Branch string }

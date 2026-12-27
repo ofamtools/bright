@@ -12,7 +12,7 @@
       "value": true,
       "valueType": "bool",
       "category": "pipelines",
-      "description": "Show the tab Releases (each version with what it brought, how far the next one is, and what is not out yet and why) beside Pipelines, in the page picker and in the page pins. Off: only the palette opens it."
+      "description": "Show the tab Releases (each version with what it brought, how far the next one is, and what is not out yet and why) beside Pipelines, in the page picker and in the page pins. Off: only the palette and its key open it."
     },
     "ui.pipelines_group_releases": {
       "title": "Pipelines: One Row for Each Release",

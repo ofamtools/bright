@@ -40,6 +40,9 @@ func (g *bundle) has(runID string) bool {
 	return slices.ContainsFunc(g.all(), func(r run) bool { return r.id() == runID })
 }
 
+// busy is true while one of its runs is not over.
+func (g *bundle) busy() bool { return slices.ContainsFunc(g.all(), run.live) }
+
 // main is the run that says how it stands: the one that is not over, or else the last try.
 func (g *bundle) main() (run, bool) {
 	all := g.all()
@@ -95,7 +98,7 @@ func (g *bundle) section(now time.Time) section {
 	case working:
 		return atWork
 	case queued:
-		if g.of.Stand() == releasebook.Moves {
+		if g.busy() || g.of.Stand() == releasebook.Moves {
 			return atWork
 		}
 	}
