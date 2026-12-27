@@ -15,11 +15,18 @@ import (
 // containerWorld is a world with dots, and with record.nav as a view of the template nav.
 type containerWorld struct {
 	*world
-	dot int
+	dot    int
+	noDots bool
 }
 
 func (w *containerWorld) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	if w.noDots {
+		return nil, render.DotRenderOptions{FocusIdx: -1, MaxDots: 8}
+	}
 	return []domain.DotSpec{{Kind: "document", Label: "Spec", Glyph: "▤", Color: "cyan"}}, render.DotRenderOptions{FocusIdx: w.dot, MaxDots: 8}
+}
+func (w *containerWorld) FilterMode(string) domain.FilterModeSpec {
+	return domain.ResolveFilterMode(nil, "")
 }
 func (w *containerWorld) FocusedDot() (domain.DotSpec, bool) { return domain.DotSpec{}, w.dot >= 0 }
 func (w *containerWorld) Records(kind string) iter.Seq[domain.Record] {
@@ -100,5 +107,36 @@ func TestTheNavTemplateListsTheSections(t *testing.T) {
 	p.Do(page.Settle{W: 60, H: 40}, w)
 	if extra := p.Facts(w).Extra; extra["inNav"]+extra["hubFocus"] != "" {
 		t.Errorf("a narrow page is one column: %s", strings.Join(slices.Sorted(maps.Keys(extra)), " "))
+	}
+}
+
+func TestDotsThatAreGoneGiveTheKeysBack(t *testing.T) {
+	for name, key := range map[string]page.Intent{
+		"enter": page.Command{Name: "activate"}, "h": page.Column{Step: -1}, "restore": page.OpenRecord{Restore: true},
+	} {
+		p, w := containerPage(t, "")
+		p.Do(page.Command{Name: "reach_dots"}, w)
+		w.noDots = true
+		got := p.Do(key, w)
+		if slices.Contains(got, page.Effect(page.StepDots{Delta: 1})) || name == "enter" && len(got) == 0 {
+			t.Errorf("%s must not go to the dots that are gone, and enter must work on the spot: %v", name, got)
+		}
+		w.noDots = false
+		if p.Facts(w).Extra["inDotBar"] != "" {
+			t.Errorf("after %s, dots that come back must not have the focus", name)
+		}
+	}
+}
+
+func TestTheNavTemplateWithoutSpotsIsOneColumn(t *testing.T) {
+	p, w := containerPage(t, "record.nav")
+	p.Do(page.Search{Paste: "zzzqqqxx"}, w)
+	p.Do(page.Settle{W: 120, H: 40}, w)
+	f := p.Facts(w)
+	if f.Cursor.Size != 0 {
+		t.Fatalf("the filter must leave no spots, got %d", f.Cursor.Size)
+	}
+	if f.Extra["inNav"]+f.Extra["hubFocus"] != "" || p.rail.Shown() {
+		t.Errorf("a list without sections must be gone: %v", f.Extra)
 	}
 }

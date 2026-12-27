@@ -29,8 +29,9 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		return
 	}
 	g, b, crumb := p.current(s)
+	onBar := p.dotBar && hasDotBar(s, g.Root, b)
 	if sections := b.Sections(); p.rail.Shown() && len(sections) > 0 {
-		p.rail.Draw(c.Screen, rail, navItems(sections, pal), sectionAt(sections, p.cursor.At(b.Len())), c.Live && !p.dotBar, pal)
+		p.rail.Draw(c.Screen, rail, navItems(sections, pal), sectionAt(sections, p.cursor.At(b.Len())), c.Live && !onBar, pal)
 	}
 	padX, contentW := column(r.X, r.W)
 	c.Screen.AddHit(render.HitZone{Rect: r, Scope: "page", Kind: "region", ID: "body"})
@@ -41,7 +42,6 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	})
 
 	dots, opts := s.Dots(g.Root)
-	onBar := p.dotBar && hasDotBar(s, g.Root, b)
 	f := view.Frame{
 		Screen: c.Screen, Area: render.Rect{X: padX, Y: r.Y + 2, W: contentW, H: r.H - 3}, Palette: pal,
 		Cursor: p.cursor.At(b.Len()), Live: c.Live && !onBar && !p.rail.Focused(), DotBar: c.Live && onBar, Inset: c.Inset, Dots: dots, DotOptions: opts,

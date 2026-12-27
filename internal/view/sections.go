@@ -34,7 +34,7 @@ func (b Bound) Sections() []Section {
 	for i, r := range b.rows {
 		if sec := r.in(); sec != last {
 			last = sec
-			out = append(out, Section{title: b.sections[sec].text, color: b.sections[sec].color, first: i})
+			out = append(out, b.sections[sec].section(i))
 		}
 	}
 	return out
@@ -43,7 +43,7 @@ func (b Bound) Sections() []Section {
 // HeadHasDots is true when the head has the strip of dots.
 func (b Bound) HeadHasDots() bool {
 	for _, r := range b.head {
-		if r.kind == "dots" {
+		if r.isDots() {
 			return true
 		}
 	}

@@ -310,6 +310,7 @@ func (p *Page) open(in page.OpenRecord, s page.Snapshot) []page.Effect {
 		if !in.Ref.IsZero() {
 			p.ref = in.Ref
 		}
+		p.dotBar = false
 		p.loaded = false
 		p.refresh(s)
 		return nil
@@ -518,11 +519,11 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 		return
 	}
 	p.refresh(s)
+	p.rail.Fit(in.W, p.navView, len(p.bound.Sections()))
 	n := p.bound.Len()
 	if n == 0 {
 		return
 	}
-	p.rail.Fit(in.W, p.navView, len(p.bound.Sections()))
 	_, stage := p.rail.Split(render.Rect{W: in.W, H: in.H})
 	_, w := column(0, stage.W)
 	avail := max(1, in.H-5-p.bound.HeadHeight(w, view.DotRows(s.Dots(p.graph.Root))))

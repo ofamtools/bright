@@ -71,6 +71,16 @@ func (p *Page) containerFacts(f *page.Facts, root domain.Record, b view.Bound, s
 	}
 }
 
+// onDots is true while the dots have the focus. They lose it when they are gone since, or when
+// the setting is off, so that no key goes to a strip that is not there.
+func (p *Page) onDots(s page.Snapshot) bool {
+	if p.dotBar {
+		p.refresh(s)
+		p.dotBar = hasDotBar(s, p.graph.Root, p.bound)
+	}
+	return p.dotBar
+}
+
 // container does what a key does in a container. It is false for a key that is not for one.
 func (p *Page) container(in page.Command, s page.Snapshot) ([]page.Effect, bool) {
 	switch in.Name {
@@ -82,13 +92,13 @@ func (p *Page) container(in page.Command, s page.Snapshot) ([]page.Effect, bool)
 	case "leave_dots":
 		return p.leaveDots(), true
 	case "esc":
-		if p.dotBar {
+		if p.onDots(s) {
 			return p.leaveDots(), true
 		}
 		p.rail.Leave()
 		return nil, true
 	case "activate":
-		if p.dotBar {
+		if p.onDots(s) {
 			if _, inside := s.FocusedDot(); inside {
 				return nil, true
 			}
@@ -109,7 +119,7 @@ func (p *Page) leaveDots() []page.Effect {
 
 // column is h and l.
 func (p *Page) column(step int, s page.Snapshot) []page.Effect {
-	if p.dotBar {
+	if p.onDots(s) {
 		if _, inside := s.FocusedDot(); inside {
 			return []page.Effect{page.StepDots{Delta: step}}
 		}
@@ -126,7 +136,7 @@ func (p *Page) column(step int, s page.Snapshot) []page.Effect {
 // selectRow is a motion: over the sections while their list has the focus, else over the spots.
 func (p *Page) selectRow(i int, s page.Snapshot) []page.Effect {
 	p.refresh(s)
-	if p.rail.Focused() && !p.dotBar {
+	if p.rail.Focused() && !p.onDots(s) {
 		p.toSection(i)
 		return nil
 	}

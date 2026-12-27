@@ -282,6 +282,8 @@ type row struct {
 func (r row) in() int     { return r.section }
 func (r row) empty() bool { return r.kind == "line" && len(r.cells) == 0 }
 
+func (r row) isDots() bool { return r.kind == "dots" }
+
 func (r row) record() domain.Record { return r.rec }
 
 // showsRecord is false for a dot strip and a rule, which say nothing of the row's record.
