@@ -750,6 +750,8 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 			s.mux.PromptTaken(res.PaneID)
 		} else if res.EndedTurn {
 			s.mux.TurnEnded(res.PaneID)
+		} else if res.State != "" {
+			s.mux.SetAgentStatus(res.PaneID, res.State)
 		}
 		s.broadcast(pushEvent{Event: "store"})
 		s.broadcast(pushEvent{Event: "panes", PaneID: res.PaneID, Panes: s.mux.List()})
@@ -760,13 +762,16 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 	}
 }
 
-func (s *Server) paneRuntimeProps(ctx context.Context, info mux.PaneInfo) map[string]any {
-	props := map[string]any{
+func (s *Server) paneRuntimeProps(ctx context.Context, info mux.PaneInfo) (props map[string]any, statusOrMetaChanged, termChanged bool) {
+	props = map[string]any{
 		"harness":   info.Harness,
 		"model":     info.Model,
 		"runStatus": info.Status,
 		"command":   info.Command,
 		"cwd":       info.Cwd,
+	}
+	if info.TermStatus != "" {
+		props["termStatus"] = info.TermStatus
 	}
 	existing, err := s.store.Get(ctx, domain.Ref{Kind: "pane", ID: info.ID})
 	if err != nil {
@@ -779,7 +784,7 @@ func (s *Server) paneRuntimeProps(ctx context.Context, info mux.PaneInfo) map[st
 		if info.ProjectID != "" {
 			props["projectId"] = info.ProjectID
 		}
-		return props
+		return props, true, info.TermStatus != ""
 	}
 	// Preserve user-edited title and reassigned taskId/laneId/projectId on existing pane records.
 	if strings.TrimSpace(existing.StringProp("title")) == "" && info.Title != "" {
@@ -794,7 +799,18 @@ func (s *Server) paneRuntimeProps(ctx context.Context, info mux.PaneInfo) map[st
 	if _, hasProj := existing.Props["projectId"]; !hasProj && info.ProjectID != "" {
 		props["projectId"] = info.ProjectID
 	}
-	return props
+	statusOrMetaChanged = existing.StringProp("runStatus") != info.Status ||
+		existing.StringProp("harness") != info.Harness ||
+		existing.StringProp("model") != info.Model ||
+		existing.StringProp("command") != info.Command ||
+		existing.StringProp("cwd") != info.Cwd
+	termChanged = info.TermStatus != "" && existing.StringProp("termStatus") != info.TermStatus
+	// Idle PTY repaints or typing echoes may toggle termStatus without running work;
+	// keep pane.updatedAt intact unless runStatus/metadata changed or the pane is running.
+	if !statusOrMetaChanged && info.Status != "running" {
+		props["updatedAt"] = existing.UpdatedAt
+	}
+	return props, statusOrMetaChanged, termChanged
 }
 
 func (s *Server) flushPanesToStore() {
@@ -804,7 +820,7 @@ func (s *Server) flushPanesToStore() {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	for _, info := range s.mux.List() {
-		props := s.paneRuntimeProps(ctx, info)
+		props, _, _ := s.paneRuntimeProps(ctx, info)
 		if plainText, err := s.mux.SnapshotText(info.ID); err == nil {
 			if tail := signals.CleanTerminalCapture(plainText, 24); tail != "" {
 				// Preserve structured hook lastOutput if already captured by a hook.
@@ -819,8 +835,8 @@ func (s *Server) flushPanesToStore() {
 	}
 }
 
-// activeEvery is how often steady output moves the "last changed" time of a pane. Open windows
-// have the exact time of the last output from the daemon.
+// activeEvery is how often steady output from a running pane moves its "last changed" time.
+// Open windows have the exact time of the last output from the daemon while running.
 const activeEvery = 5 * time.Second
 
 func (s *Server) onPaneStateChange(info mux.PaneInfo, plainText string) {
@@ -829,9 +845,10 @@ func (s *Server) onPaneStateChange(info mux.PaneInfo, plainText string) {
 	}
 	defer s.work.end()
 	ctx := context.Background()
-	paneRec, _ := s.store.Upsert(ctx, "pane", info.ID, s.paneRuntimeProps(ctx, info))
-	if time.Since(paneRec.UpdatedAt) >= activeEvery {
-		// Only output: nothing in the record changes, but it shows when the pane last did something.
+	props, statusOrMetaChanged, termChanged := s.paneRuntimeProps(ctx, info)
+	paneRec, _ := s.store.Upsert(ctx, "pane", info.ID, props)
+	if info.Status == "running" && time.Since(paneRec.UpdatedAt) >= activeEvery {
+		// Only active running output advances updatedAt; idle PTY repaints never do.
 		_, _ = s.store.SetProperty(ctx, paneRec.Ref(), "updatedAt", time.Now().UTC().Format(time.RFC3339Nano))
 	}
 	taskID := strings.TrimSpace(info.TaskID)
@@ -844,5 +861,7 @@ func (s *Server) onPaneStateChange(info mux.PaneInfo, plainText string) {
 	if s.signals != nil && plainText != "" {
 		s.signals.Scan(ctx, info.ID, taskID, plainText)
 	}
-	s.broadcast(pushEvent{Event: "panes", PaneID: info.ID, Panes: s.mux.List()})
+	if statusOrMetaChanged || termChanged || info.Status == "running" {
+		s.broadcast(pushEvent{Event: "panes", PaneID: info.ID, Panes: s.mux.List()})
+	}
 }

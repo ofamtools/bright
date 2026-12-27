@@ -94,6 +94,9 @@ func (s *Server) takePane(pane mux.HandoffPane) (note string) {
 		ID: pane.ID, Title: pane.Title, Harness: pane.Harness, Model: pane.Model, Command: pane.Command, Cwd: pane.Cwd,
 		TaskID: pane.TaskID, LaneID: pane.LaneID, ProjectID: pane.ProjectID, FD: pane.FD, PID: pane.PID, Alive: pane.Alive,
 		ExitCode: pane.ExitCode, Cols: pane.Cols, Rows: pane.Rows, StartedAt: pane.StartedAt, LastOutput: pane.LastOutput,
+		WorkOutput: pane.WorkOutput, AgentHooked: pane.AgentHooked, AgentStatus: pane.AgentStatus, AgentStatusAt: pane.AgentStatusAt,
+		InTurn: pane.InTurn, TurnOver: pane.TurnOver, EverSubmitted: pane.EverSubmitted,
+		HasOverrideCmd: pane.HasOverrideCmd, HasInitialTask: pane.HasInitialTask,
 		TermState: vt.State{},
 	}
 	if again := s.adopt(bare); again != nil {

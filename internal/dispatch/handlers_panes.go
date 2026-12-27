@@ -249,6 +249,9 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		if paneID == "" || state == "" {
 			return Result{}, true, errors.New("pane and state are required")
 		}
+		if setter, ok := d.mux.(interface{ SetAgentStatus(paneID, status string) }); ok {
+			setter.SetAgentStatus(paneID, state)
+		}
 		_, _ = d.store.Upsert(ctx, "pane", paneID, map[string]any{"runStatus": state})
 		newest, _ := d.store.SettleTurns(ctx, paneID)
 		if tr, ok := newest[paneID]; ok {

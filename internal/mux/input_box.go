@@ -38,22 +38,25 @@ type inputBox struct {
 	// turn is held by whoever writes to the program, so that no key lands inside a message.
 	turn sync.Mutex
 
-	mu      sync.Mutex
-	state   BoxState
-	text    []rune
-	moved   bool // the caret may not be at the end
-	rough   bool // text is close to what is in the box, but maybe not the same
-	pasted  bool // a tool can show a paste as one sign and erase it with one key
-	pasting bool
-	rest    []byte // a sequence that is not complete yet
-	lastEsc bool
-	entered bool // the last key was enter
-	typed   bool // there was a key that is no click, scroll or arrow
-	lastKey time.Time
-	busy    bool      // the program worked when this spell of typing began
-	own     time.Time // last output that was no echo
-	inTurn  bool      // the tool said that it began a turn, and not yet that it ended it
-	over    bool      // the tool said that its turn ended, and nothing was sent since
+	mu            sync.Mutex
+	state         BoxState
+	text          []rune
+	moved         bool // the caret may not be at the end
+	rough         bool // text is close to what is in the box, but maybe not the same
+	pasted        bool // a tool can show a paste as one sign and erase it with one key
+	pasting       bool
+	rest          []byte // a sequence that is not complete yet
+	lastEsc       bool
+	entered       bool // the last key was enter
+	submitted     bool // the last key submitted input (enter or dialog choice, not paste/continuation)
+	everSubmitted bool // at least one submission happened since the pane started
+	typed         bool // there was a key that is no click, scroll or arrow
+	lastKey       time.Time
+	busy          bool      // the program worked when this spell of typing began
+	own           time.Time // last output that was no echo
+	inTurn        bool      // the tool said that it began a turn, and not yet that it ended it
+	over          bool      // the tool said that its turn ended, and nothing was sent since
+	interruptedAt time.Time // last ctrl+c pressed while busy or mid-turn
 }
 
 // newInputBox starts from a saved state. A state that nobody saved is unsure.
@@ -113,12 +116,16 @@ func (b *inputBox) turnOver() bool {
 }
 
 // noteOutput remembers output that is no echo of a key: the program works by itself.
-func (b *inputBox) noteOutput(now time.Time) {
+// Output right after Enter or a dialog choice counts as a response to the submission,
+// not a typing echo.
+func (b *inputBox) noteOutput(now time.Time) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if now.Sub(b.lastKey) > echoTime {
+	if now.Sub(b.lastKey) > echoTime || b.submitted {
 		b.own = now
+		return true
 	}
+	return false
 }
 
 func (b *inputBox) quietFor(now time.Time) time.Duration {
@@ -140,6 +147,8 @@ func (b *inputBox) promptTaken() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.inTurn, b.over = true, false
+	b.everSubmitted = true
+	b.interruptedAt = time.Time{}
 	if b.entered {
 		b.empty()
 	}
@@ -149,6 +158,50 @@ func (b *inputBox) turnEnded() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.inTurn, b.over = false, true
+	b.interruptedAt = time.Time{}
+}
+
+func (b *inputBox) noteRunning() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.inTurn, b.over = true, false
+	b.interruptedAt = time.Time{}
+}
+
+func (b *inputBox) inActiveTurn() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.inTurn
+}
+
+func (b *inputBox) hasSubmitted() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.everSubmitted
+}
+
+func (b *inputBox) lastKeyAt() time.Time {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.lastKey
+}
+
+func (b *inputBox) lastInterrupt() time.Time {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.interruptedAt
+}
+
+func (b *inputBox) exportTurn() (inTurn, over, everSubmitted bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.inTurn, b.over, b.everSubmitted
+}
+
+func (b *inputBox) restoreTurn(inTurn, over, everSubmitted bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.inTurn, b.over, b.everSubmitted = inTurn, over, everSubmitted
 }
 
 // midTurn believes the tool while it is silent, but not forever: an interrupted turn has no end.
@@ -176,10 +229,14 @@ func (b *inputBox) feed(data []byte, now time.Time, sc scene) {
 	data = append(b.rest, data...)
 	b.rest = nil
 	for len(data) > 0 {
+		b.submitted = false
 		n := b.next(data, b.busy || working, sc)
 		if n == 0 {
 			b.rest = append([]byte(nil), data...)
 			return
+		}
+		if data[0] == 0x03 && (b.busy || working || b.inTurn) {
+			b.interruptedAt = now
 		}
 		b.typed = b.typed || data[0] != 0x1b || n == 1
 		b.entered = data[0] == '\r' && !b.pasting
@@ -212,6 +269,7 @@ func (b *inputBox) next(data []byte, working bool, sc scene) int {
 		}
 		r, n := utf8.DecodeRune(data)
 		if unicode.IsDigit(r) && b.state == BoxEmpty && !b.pasting && sc.dialog() {
+			b.submitted = true
 			return n // it picks an answer
 		}
 		b.add(r)
@@ -284,6 +342,7 @@ func (b *inputBox) erase(cut func([]rune) []rune) {
 
 func (b *inputBox) enter(sc scene) {
 	if sc.dialog() {
+		b.submitted = true
 		return // it answers a question; the text in the box stays
 	}
 	text := string(b.text)
@@ -303,6 +362,7 @@ func (b *inputBox) enter(sc scene) {
 	}
 	b.empty()
 	b.busy, b.over = true, false
+	b.submitted, b.everSubmitted = true, true
 }
 
 func (b *inputBox) escape(data []byte, working bool, sc scene) int {

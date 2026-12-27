@@ -139,9 +139,6 @@ func (s *paneSession) ready() bool {
 	return !s.input.midTurn(time.Now()) && !s.asking()
 }
 
-func (s *paneSession) promptTaken() { s.input.promptTaken() }
-func (s *paneSession) turnEnded()   { s.input.turnEnded() }
-
 // PromptTaken notes that the pane's tool took in a prompt, which emptied its box.
 func (m *Multiplexer) PromptTaken(paneID string) {
 	if sess, err := m.session(paneID); err == nil {
