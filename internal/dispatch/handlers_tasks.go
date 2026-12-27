@@ -521,7 +521,7 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		prompt := strArg(args, "prompt")
 		treeBlock := store.FormatTaskTreePrompt(tree)
 		if prompt == "" {
-			prompt = "Work through the current task and all of its subtasks and mark each subtask done via bright/MCP as you finish it:\n\n" + treeBlock
+			prompt = "Work through the current task and all of its subtasks and mark each subtask done via bright/MCP as you finish it. If this repo has a Bright release queue, do not run test suites or release yourself — commit when code is done and hand off via `bright queue add --handoff <file>` so Bright handles final code review, combined testing, and releasing:\n\n" + treeBlock
 		} else {
 			prompt = prompt + "\n\n" + treeBlock
 		}
