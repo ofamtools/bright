@@ -479,7 +479,7 @@ func TestHubKeysResolveForEveryFocusedKind(t *testing.T) {
 		}
 		return m.Binding.Action
 	}
-	keys := map[string]string{"m": "task.hub_compose", "W": "task.hub_pick_target", "alt+v": "task.hub_cycle_view", "alt+t": "task.hub_cycle_tab", "g H": "task.hub_toggle_split"}
+	keys := map[string]string{"m": "task.hub_compose", "W": "task.hub_pick_target", "alt+v": "task.hub_cycle_view", "alt+y": "task.hub_cycle_today_view", "alt+t": "task.hub_cycle_tab", "g H": "task.hub_toggle_split"}
 	for key, want := range keys {
 		for _, kind := range []string{"", "task", "lane", "run", "pane", "turn", "question", "document", "pr", "snippet", "link", "video"} {
 			if got := feed("tasks", kind, key); got != want {

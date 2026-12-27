@@ -55,3 +55,46 @@ func TestTodayKeysOnASubtaskNameTheParent(t *testing.T) {
 		t.Errorf("added %+v, %v", added, err)
 	}
 }
+
+func TestTasksTodayFilterSwitchesAssignedAndCreatedModifiedEndToEnd(t *testing.T) {
+	ctx := context.Background()
+	a, st, _ := newFeedTestRig(t)
+	today := todayISO()
+
+	// Create one assigned task and one newly created (unassigned) task.
+	_, _ = st.Create(ctx, "task", "tk-assigned", map[string]any{
+		"title": "Assigned Today", "level": 1, "order": 10,
+		"todayDate": today, "todayHistory": []string{today},
+	})
+	_, _ = st.Create(ctx, "task", "tk-created", map[string]any{
+		"title": "Created Today Unassigned", "level": 1, "order": 20,
+	})
+	a.ui.page = pageTasks
+	a.reloadCache()
+
+	// Y turns Today filter on in Assigned view: only tk-assigned shows.
+	a.HandleKeyForTest(keymap.Key{Name: "Y", Rune: 'Y'})
+	if f := a.tasksFacts(); f.Extra["todayView"] != domain.TodayViewAssigned || f.Cursor.Size != 1 || f.Focused.ID != "tk-assigned" {
+		t.Fatalf("after Y: facts=%+v size=%d focused=%s", f.Extra, f.Cursor.Size, f.Focused.ID)
+	}
+
+	// alt+y switches to Created & Modified: both tasks created today show.
+	a.HandleKeyForTest(keymap.Key{Name: "alt+y"})
+	if f := a.tasksFacts(); f.Extra["todayView"] != domain.TodayViewCreatedModified || f.Cursor.Size != 2 {
+		t.Fatalf("after alt+y: facts=%+v size=%d", f.Extra, f.Cursor.Size)
+	}
+
+	// Creating a task with `o` in Created & Modified stays visible without stamping todayDate.
+	a.HandleKeyForTest(keymap.Key{Name: "o", Rune: 'o'})
+	newID := a.tasksFacts().Extra["editID"]
+	if newID == "" {
+		t.Fatal("expected inline create to start editing a new task")
+	}
+	created, err := st.Get(ctx, domain.Ref{Kind: "task", ID: newID})
+	if err != nil {
+		t.Fatalf("get created task: %v", err)
+	}
+	if created.StringProp("todayDate") != "" {
+		t.Fatalf("task created in Created & Modified must not auto-stamp todayDate, got %q", created.StringProp("todayDate"))
+	}
+}

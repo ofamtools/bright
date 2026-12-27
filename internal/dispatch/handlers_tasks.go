@@ -470,7 +470,7 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		d.applyInheritedProjects(ctx, promoted, nil, orig.Ref())
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Rolled over %s -> %s for %s (history preserved)", orig.ID, promoted.ID, today), Done: promoted}, true, nil
 
-	case "task.fold", "checklist_item.fold", "task.hub_compose", "task.hub_pick_target", "task.hub_cycle_view", "task.hub_cycle_tab", "task.hub_toggle_split", "task.hub_toggle_dock",
+	case "task.fold", "checklist_item.fold", "task.hub_compose", "task.hub_pick_target", "task.hub_cycle_view", "task.hub_cycle_today_view", "task.hub_cycle_tab", "task.hub_toggle_split", "task.hub_toggle_dock",
 		"task.hub_cycle_lane_scope", "task.hub_cycle_tag", "task.hub_custom_view", "task.hub_filter_threads", "task.hub_filter_artifacts", "task.hub_page":
 		spec, _ := d.catalog.Get(actionID)
 		return Result{ActionID: actionID, Message: spec.Title, UIEffect: actionID, Meta: args}, true, nil

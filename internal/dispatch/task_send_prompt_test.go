@@ -409,12 +409,13 @@ func TestSendPromptHeadless(t *testing.T) {
 func TestHubActionsAreHeadlessEffects(t *testing.T) {
 	f := newPromptFixture(t, true)
 	for id, args := range map[string]map[string]any{
-		"task.hub_compose":      {},
-		"task.hub_pick_target":  {},
-		"task.hub_cycle_view":   {"view": "done"},
-		"task.hub_cycle_tab":    {"tab": "thread"},
-		"task.hub_toggle_split": {},
-		"task.hub_toggle_dock":  {},
+		"task.hub_compose":          {},
+		"task.hub_pick_target":      {},
+		"task.hub_cycle_view":       {"view": "done"},
+		"task.hub_cycle_today_view": {"view": "created_modified"},
+		"task.hub_cycle_tab":        {"tab": "thread"},
+		"task.hub_toggle_split":     {},
+		"task.hub_toggle_dock":      {},
 	} {
 		before := f.st.Epoch()
 		res, err := f.disp.Execute(context.Background(), id, args)

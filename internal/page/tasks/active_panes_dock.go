@@ -375,6 +375,7 @@ func (p *Page) dockJumpToTaskAndThread(row activePaneRow, s page.Snapshot) []pag
 	}
 	if !slices.ContainsFunc(p.visible(s), func(t domain.Record) bool { return t.ID == taskID }) {
 		p.todayOnly = false
+		p.todayView = ""
 		p.view = 0
 		p.expandAncestors(taskID, all)
 	}

@@ -95,7 +95,11 @@ type frame struct {
 // frameOf lays out area, which begins with the row of the views. focused is the task whose
 // dots go under the list when no hub shows them.
 func (p *Page) frameOf(area render.Rect, focused domain.Record, s page.Snapshot) frame {
-	body := render.Rect{X: area.X, Y: area.Y + 1, W: area.W, H: max(1, area.H-1)}
+	headerRows := 1
+	if p.showTodayTabs(area.H, s) {
+		headerRows = 2
+	}
+	body := render.Rect{X: area.X, Y: area.Y + headerRows, W: area.W, H: max(1, area.H-headerRows)}
 	dockH := p.activePanesDockHeight(body.H, s)
 	bodyH := max(1, body.H-dockH)
 	f := frame{

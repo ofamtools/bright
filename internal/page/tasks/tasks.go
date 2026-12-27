@@ -23,6 +23,7 @@ type Page struct {
 	view            int
 	todayOnly       bool
 	todayDate       string
+	todayView       string
 	index           hubMemo
 	days            dayMemo
 	hubFocus        bool
@@ -294,6 +295,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	if p.todayOnly {
 		extra["todayDate"] = cmp.Or(p.todayDate, todayISO(s))
+		extra["todayView"] = p.activeTodayView(s)
 	}
 
 	f := page.Facts{
@@ -553,6 +555,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		return append(effects, page.Close{})
 	case "open_task":
 		p.todayOnly = false
+		p.todayView = ""
 		p.view = 0
 		p.expandAncestors(c.Arg, allTasks(s))
 		p.b.selectByID(p.visible(s), c.Arg)
@@ -576,13 +579,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	case "hub_expand":
 		return p.expandHubRow(s)
 	case "toggle_today":
-		p.todayOnly = !p.todayOnly
-		p.b.setRawIdx(0)
-		p.oScroll.reset()
-		if p.todayOnly {
-			return []page.Effect{page.Status{Text: "Tasks filtered to Today (" + cmp.Or(p.todayDate, todayISO(s)) + ")"}}
-		}
-		return []page.Effect{page.Status{Text: "Tasks Today filter cleared"}}
+		return p.toggleToday(s)
 	case "toggle_expand":
 		if tk, ok := p.hubTask(s); ok {
 			return p.toggleHubSectionExpand(tk, s)
@@ -710,7 +707,7 @@ func (p *Page) indentInPlace(outdent bool, s page.Snapshot) []page.Effect {
 	runArgs := map[string]any{"id": targetID}
 	if outdent {
 		act = "task.outdent"
-		if !p.modal && p.todayOnly {
+		if !p.modal && p.todayOnly && p.activeTodayView(s) == domain.TodayViewAssigned {
 			runArgs["todayDate"] = cmp.Or(p.todayDate, todayISO(s))
 		}
 	}
@@ -730,7 +727,7 @@ func (p *Page) insertRelative(above bool, s page.Snapshot) []page.Effect {
 		level = max(1, cur.IntProp("level"))
 	}
 	td := ""
-	if !p.modal && p.todayOnly {
+	if !p.modal && p.todayOnly && p.activeTodayView(s) == domain.TodayViewAssigned {
 		td = cmp.Or(p.todayDate, todayISO(s))
 	}
 	p.b.setPendingAbove(above)

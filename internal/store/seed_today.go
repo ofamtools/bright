@@ -17,6 +17,13 @@ func allSettings() map[string]map[string]any {
 			"category":    "tasks",
 			"description": "Count every subtask of a task marked for Today as on Today too, at any depth.",
 		},
+		domain.TodayViewsSetting: {
+			"title":       "Tasks Today Filter Views",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "tasks",
+			"description": "Show switchable Assigned and Created & Modified tabs when the Tasks Today filter (Y) is active.",
+		},
 		"ui.prototypes_work_pages_first": {
 			"title":       "Work Pages First on Prototypes",
 			"value":       true,
