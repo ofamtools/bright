@@ -25,7 +25,7 @@ func (m *Multiplexer) SetAgentStatus(paneID, status string) {
 }
 
 func (s *paneSession) promptTaken() {
-	now := time.Now().UTC()
+	now := time.Now()
 	s.mu.Lock()
 	s.agentHooked = true
 	s.reportsPrompts = true
@@ -37,7 +37,7 @@ func (s *paneSession) promptTaken() {
 }
 
 func (s *paneSession) turnEnded() {
-	now := time.Now().UTC()
+	now := time.Now()
 	s.mu.Lock()
 	s.agentHooked = true
 	s.agentStatus = "idle"
@@ -52,7 +52,7 @@ func (s *paneSession) setAgentStatus(raw string) {
 	if status == "" {
 		return
 	}
-	now := time.Now().UTC()
+	now := time.Now()
 	s.mu.Lock()
 	s.agentHooked = true
 	s.agentStatus = status

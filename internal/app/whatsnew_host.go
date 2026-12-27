@@ -138,7 +138,7 @@ func (a *App) tryChange(id string) (dispatch.Result, error) {
 		return dispatch.Result{}, fmt.Errorf("no change %q", id)
 	}
 	if a.settingBool(domain.WhatsNewHereSetting, true) && buildinfo.NewerThanRunning(rec.StringProp("version")) {
-		return dispatch.Result{}, fmt.Errorf("%s is not in this window yet: it runs %s (%s updates it)", rec.StringProp("version"), buildinfo.Version, a.normalKeyOf("app.upgrade"))
+		return dispatch.Result{}, fmt.Errorf("%s is not in the app you're running yet: that is %s (%s updates Bright)", rec.StringProp("version"), buildinfo.Version, a.normalKeyOf("app.upgrade"))
 	}
 	target := strings.TrimSpace(rec.StringProp("open"))
 	if target != "" {

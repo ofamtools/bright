@@ -374,7 +374,7 @@ func (s *paneSession) endRepaint() {
 // noteOutput records raw PTY activity in lastOutput, and records non-echo work output
 // in workOutput unless the pane is only redrawing after resize or upgrade.
 func (s *paneSession) noteOutput(chunk []byte) {
-	now := time.Now().UTC()
+	now := time.Now()
 	work := s.input.noteOutput(now)
 	needs := detectNeedsInput(chunk)
 	s.mu.Lock()

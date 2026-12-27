@@ -21,7 +21,8 @@ type Page struct {
 	repoID       string
 	problem      string
 	loaded       bool
-	allDone      bool // also the finished work that a board leaves out at first
+	allDone      bool      // also the finished work that a board leaves out at first
+	back         list.Kept // where the cursor was before an update, until the boards are read
 	wake         time.Time
 	lastW, lastH int
 }
@@ -143,6 +144,10 @@ func (p *Page) show(in page.ShowBoards, now time.Time) {
 	p.repoID = b.RepoID
 	if had {
 		p.stayOn(old, b)
+	}
+	if p.back != (list.Kept{}) {
+		p.cursor.Return(p.back, len(b.Items), itemID(b))
+		p.back = list.Kept{}
 	}
 }
 

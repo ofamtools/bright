@@ -83,6 +83,14 @@ A page's own keys are a small table with the same `when` guards as the bindings,
 
 An effect is added when the first page needs it.
 
+### Keeper: back to the same place after an update
+
+A page that implements `page.Keeper` comes back after `g U` as it was. `Keep` returns what to
+keep as a struct with JSON names, and `Resume` reads it with `page.ReadKept`. The other side may
+be another version, so every field is optional. Keep a row by the identity of its record
+(`list.Kept`), never by its number alone. Do not keep what a setting or a record holds already.
+The app keeps each part apart from the others: one that cannot be read costs only itself.
+
 ### Search boxes
 
 Most pages share the shell's `/` text and read it with `Snapshot.Search()`. A page that keeps its own holds a `searchbox.Box` and puts it in `Facts.Search`. The shell then draws that box, and sends each edit back as a `Search` intent. Data and Config do this.

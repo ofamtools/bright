@@ -1,5 +1,120 @@
 [
 {
+  "version": "v0.3.147",
+  "date": "2026-12-27",
+  "summary": "[[Pane Status]] keeps monotonic clocks across agent updates, and tests no longer touch your [[Clipboard]]",
+  "changes": [
+    {
+      "text": "[[Pane Status]] keeps monotonic timestamps so answering an agent prompt reliably clears `needs_input`",
+      "where": "Agents ({page:agents})",
+      "open": "agents",
+      "look": "Answer a permission or question prompt in a running agent pane on Agents ({page:agents}), then watch its status badge.",
+      "expect": "Status moves from `needs_input` back to `running` (or `idle` after `ctrl+c`) as soon as new output arrives, without wall-clock comparison glitches.",
+      "feature": "Pane Status"
+    },
+    {
+      "text": "[[Clipboard]] helpers stay out of your real OS clipboard during `go test` runs",
+      "look": "Copy any text to your system clipboard, run `go test ./internal/app`, and paste.",
+      "expect": "Your real clipboard stays untouched during tests unless `BRIGHT_NO_EXEC=0` is set, while yanking in the live app still copies normally.",
+      "feature": "Clipboard"
+    }
+  ]
+}
+,
+{
+  "version": "v0.3.146",
+  "date": "2026-12-27",
+  "summary": "[[Resume After Update]] brings you back to the same page after `g U`, and the [[Update Badge]] flags waiting updates",
+  "changes": [
+    {
+      "text": "[[Resume After Update]] brings Bright back to your page, filters, selected row, back history, and drafts after `g U` (`ui.resume_after_update`)",
+      "where": "Any page, such as Tasks ({page:tasks}), before pressing g U",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "j or k",
+          "does": "moves to a task row (or open a filter, detail view, or draft)"
+        },
+        {
+          "key": "g U",
+          "does": "reloads Bright into the installed version"
+        }
+      ],
+      "expect": "Bright reopens on the same page, selected row, filters, search, back history, and unsaved drafts instead of Focus; turning `ui.resume_after_update` off or starting Bright fresh opens on Focus.",
+      "setting": "ui.resume_after_update",
+      "feature": "Resume After Update"
+    },
+    {
+      "text": "The `bright` [[Update Badge]] shows moving colors while a newer version waits, and opens About when clicked (`ui.update_badge`)",
+      "where": "Top bar or side tabs, and Config ({page:config}) for `ui.update_badge`",
+      "open": "config",
+      "steps": [
+        {
+          "does": "click the `bright` badge in the top bar (or unfolded side tabs) to open About"
+        },
+        {
+          "key": "esc",
+          "does": "closes About"
+        },
+        {
+          "does": "set `ui.update_badge` in Config to `animated`, `gradient`, `plain`, or `off`"
+        }
+      ],
+      "expect": "Clicking the `bright` badge opens About; while a newer Bright is installed than the running app or daemon, the badge (and folded `br`) shifts through colors without redrawing the window and returns to normal once updated.",
+      "setting": "ui.update_badge",
+      "feature": "Update Badge"
+    }
+  ]
+}
+,
+{
+  "version": "v0.3.145",
+  "date": "2026-12-27",
+  "summary": "Collision-safe [[Code Files]] upgrades, no duplicate hook files, and a [[Release]] data-ready check",
+  "changes": [
+    {
+      "text": "Upgrading [[Code Files]] (`signals.separate_code_files`) merges duplicate records and relocates ID collisions instead of blocking startup",
+      "where": "Data ({page:data}), under Code Files",
+      "open": "data",
+      "steps": [
+        {
+          "key": "j or k",
+          "does": "picks Code Files in the left noun list"
+        },
+        {
+          "key": "enter",
+          "does": "moves into the Code Files table"
+        },
+        {
+          "key": "enter",
+          "does": "opens a migrated file to check its stars, pins, tags, and relations"
+        }
+      ],
+      "expect": "Duplicate code-file documents (active or archived) merge their stars, pins, tags, and relations into the existing `code_file` record, colliding files with different paths move to a free ID, and startup upgrades finish cleanly so What's new and other pages load.",
+      "setting": "signals.separate_code_files",
+      "feature": "Code Files"
+    },
+    {
+      "text": "Agent hooks that report a source file update its migrated [[Code Files]] record instead of creating a duplicate document or second code file",
+      "where": "Data ({page:data}), under Code Files and Documents",
+      "open": "data",
+      "look": "Let an agent edit or read a previously captured source file (even from another pane), then check Code Files and Documents in Data ({page:data}).",
+      "expect": "The existing `code_file` record is updated in place and no duplicate `document` or second `code_file` record appears.",
+      "setting": "signals.separate_code_files",
+      "feature": "Code Files"
+    },
+    {
+      "text": "[[Release]] verification waits for the upgraded daemon's store and fails loudly if `dataNotReady` stays set",
+      "where": "Queues ({page:queues}) and System ({page:system})",
+      "open": "queues",
+      "look": "After a release upgrades the daemon, check the release check step on Queues ({page:queues}) or run `bright daemon status --json` to confirm `dataNotReady` is empty.",
+      "expect": "Release checks wait up to 8 seconds for the daemon to finish opening its data and fail with the `dataNotReady` error instead of passing when a DB upgrade fails.",
+      "feature": "Release Check"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.144",
   "date": "2026-12-27",
   "summary": "[[Pane Status]] tracks real agent turns and shell commands instead of raw terminal output",

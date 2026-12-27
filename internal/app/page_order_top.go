@@ -146,7 +146,7 @@ func (a *App) drawOwnTopBar(sw int, pal render.Palette, facts domain.Facts) {
 	bar := squeeze(topBar{badges: a.topBadges(pal, facts), loose: loose}, least, sw)
 	x, end := 1, sw-badgesWidth(bar.badges...)
 	if !bar.noBrand {
-		x = a.screen.DrawBadge(x, 0, end, brandLabel, pal.Bg, pal.Accent, true) + 1
+		x = a.drawBrand(x, 0, end, pal) + 1
 	}
 	fit := fitOwnBar(tabs, keys, end-x-badgesWidth(bar.loose))
 	_, ends := a.pagesForTabs()

@@ -1,4 +1,4 @@
-{"version":"v0.3.144",
+{"version":"v0.3.147",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -574,6 +574,7 @@
 ,{"id":"ui.registers_enabled","title":"Vim Registers & Multi-Register Yank/Paste","value":true}
 ,{"id":"ui.relate_top_nouns","title":"Relate Picker Top Nouns","value":"task,project,pane,lane,document,pr,question,command"}
 ,{"id":"ui.reply_slide","title":"Slide the Reply Box Out","value":true}
+,{"id":"ui.resume_after_update","title":"Update: Come Back to the Same Place","value":true}
 ,{"id":"ui.scope_enabled","title":"Enable Workspace Scopes","value":true}
 ,{"id":"ui.scrolloff","title":"Scrolloff Margin","value":3}
 ,{"id":"ui.show_2hop","title":"Show 2-Hop Connected Graph","value":true}
@@ -621,6 +622,7 @@
 ,{"id":"ui.theme","title":"Active Theme","value":"obsidian"}
 ,{"id":"ui.today_includes_subtasks","title":"Today Includes Subtasks","value":true}
 ,{"id":"ui.topics_page","title":"Topics Page","value":true}
+,{"id":"ui.update_badge","title":"Update: Sign in the Top Row","value":"animated"}
 ,{"id":"ui.whatsnew_count","title":"What's New Count","value":true}
 ,{"id":"ui.whatsnew_here","title":"What's New: Where You Are","value":true}
 ,{"id":"ui.whatsnew_own_page","title":"What's New as a Page of Its Own","value":true}

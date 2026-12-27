@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"strings"
 
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
@@ -19,4 +20,19 @@ func Passes(err error) bool {
 		return true
 	}
 	return false
+}
+
+// isUniqueConstraint reports whether err is a SQLite primary-key or unique constraint failure.
+func isUniqueConstraint(err error) bool {
+	if err == nil {
+		return false
+	}
+	var e *sqlite.Error
+	if errors.As(err, &e) {
+		switch e.Code() {
+		case sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY, sqlite3.SQLITE_CONSTRAINT_UNIQUE:
+			return true
+		}
+	}
+	return strings.Contains(err.Error(), "UNIQUE constraint failed")
 }

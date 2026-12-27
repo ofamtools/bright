@@ -69,6 +69,7 @@ func (r *source) reread(now time.Time)   { r.wake = now }
 func (r *source) reading()               { r.wake = time.Time{} }
 func (r *source) wakeAt() time.Time      { return r.wake }
 func (r *source) all() []domain.WorkRepo { return r.repos }
+func (r *source) read() bool             { return r.loaded && r.problem == "" }
 func (r *source) extra() map[string]string {
 	if r.loaded {
 		return map[string]string{"loaded": "true"}

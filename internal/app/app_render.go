@@ -28,6 +28,7 @@ func (a *App) renderAndFlush(w io.Writer) {
 	pal := a.ui.cache.palette
 	a.screen.BeginFrame(pal.Bg)
 	a.terms.reset()
+	a.brand.begin()
 	a.ui.overlayRect = render.Rect{}
 
 	a.decisions.visit(a.ui.currentPage(), start)
@@ -115,7 +116,7 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 	bar := a.planTopBar(sw, open, a.topBadges(pal, facts), pal)
 	x, end := 1, sw-badgesWidth(bar.badges...)
 	if !bar.noBrand {
-		x = a.screen.DrawBadge(x, 0, end, brandLabel, pal.Bg, pal.Accent, true) + 1
+		x = a.drawBrand(x, 0, end, pal) + 1
 	}
 	current := a.currentTab(bar.tabs, open)
 	for i, tab := range bar.tabs {

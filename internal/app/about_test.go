@@ -62,10 +62,10 @@ func TestAboutShowsWhatAnUpdateBringsOverTheWhatsNewList(t *testing.T) {
 		t.Fatalf("g: cursor at %d", cursor())
 	}
 	key("enter")
-	if screen := drawnAbout(u.a, 180, 50); !strings.Contains(screen, "CHANGED") || !strings.Contains(screen, "enter or t updates it") {
+	if screen := drawnAbout(u.a, 180, 50); !strings.Contains(screen, "CHANGED") || !strings.Contains(screen, "enter or t updates Bright") {
 		t.Fatalf("enter opens the entry:\n%s", screen)
 	}
-	key("enter") // it is not in this window yet: a question, and About is there again after it
+	key("enter") // it is not in the running app yet: a question, and About is there again after it
 	if u.a.ui.overlay != overlayPicker {
 		t.Fatalf("the update is offered, got overlay %q", u.a.ui.overlay)
 	}
