@@ -102,14 +102,30 @@ type indexedPane struct {
 	seq int
 }
 
+// PipelineRunOf is the run that a pane belongs to: its own, or that of the pane it was opened
+// from, so that a terminal which a stage opens stays in the slot of its run.
+func PipelineRunOf(pane Record, byID map[string]Record) string {
+	for range 8 { // a loop of parents ends too
+		if run := strings.TrimSpace(pane.StringProp("runId")); run != "" {
+			return run
+		}
+		parent, ok := byID[strings.TrimSpace(pane.StringProp("parentId"))]
+		if !ok {
+			return ""
+		}
+		pane = parent
+	}
+	return ""
+}
+
 // GroupPipelinePaneSlots groups panes sharing the same non-empty runId into a single
 // PipelineSlotGroup while keeping non-pipeline panes as individual slots.
 // Slot order follows the first occurrence of each runId or standalone pane.
 // Within a pipeline slot, panes are ordered chronologically (oldest stage first) and
 // ActiveIndex selects:
 //  1. pinnedStageByRun[runId] if that pane is in the group,
-//  2. otherwise the newest active pane (runStatus running or needs_input),
-//  3. otherwise the newest stage pane.
+//  2. otherwise the newest active stage (runStatus running or needs_input),
+//  3. otherwise the newest stage. A terminal that a stage opened is shown only when pinned.
 func GroupPipelinePaneSlots(panes []Record, pinnedStageByRun map[string]string) []PipelineSlotGroup {
 	if len(panes) == 0 {
 		return nil
@@ -120,9 +136,13 @@ func GroupPipelinePaneSlots(panes []Record, pinnedStageByRun map[string]string) 
 	}
 	runBuckets := make(map[string]*bucket)
 	groups := make([]PipelineSlotGroup, 0, len(panes))
+	byID := make(map[string]Record, len(panes))
+	for _, pane := range panes {
+		byID[pane.ID] = pane
+	}
 
 	for seq, pane := range panes {
-		runID := strings.TrimSpace(pane.StringProp("runId"))
+		runID := PipelineRunOf(pane, byID)
 		if runID == "" {
 			groups = append(groups, PipelineSlotGroup{
 				Key:         pane.ID,
@@ -178,11 +198,19 @@ func pickActivePipelineStage(panes []Record, pinnedPaneID string) int {
 			}
 		}
 	}
+	newest := -1
 	for i := len(panes) - 1; i >= 0; i-- {
+		if strings.TrimSpace(panes[i].StringProp("runId")) == "" {
+			continue
+		}
+		newest = max(newest, i)
 		st := strings.ToLower(strings.TrimSpace(panes[i].StringProp("runStatus")))
 		if st == "running" || st == "needs_input" {
 			return i
 		}
+	}
+	if newest >= 0 {
+		return newest
 	}
 	return len(panes) - 1
 }
