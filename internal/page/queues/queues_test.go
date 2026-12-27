@@ -25,6 +25,11 @@ type data struct {
 	reads int
 }
 
+func (data) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	return nil, render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}
+}
+func (data) FocusedDot() (domain.DotSpec, bool) { return domain.DotSpec{}, false }
+
 func (d *data) QueueRecords() (Found, bool)                { return d.found, true }
 func (d *data) Now() time.Time                             { return now }
 func (d *data) Search() string                             { return "" }

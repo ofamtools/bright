@@ -16,13 +16,18 @@ func DotRows(rec domain.Record, s Snapshot) int {
 	if opts.Style == domain.DotStyleOff || opts.ErrMsg != "" {
 		return 0
 	}
-	if opts.FocusIdx >= 0 {
+	if dotFocused(dots, opts) {
 		return 2
 	}
 	if len(dots) == 0 && !opts.Loading {
 		return 0
 	}
 	return 1
+}
+
+// dotFocused reports whether one of these dots has the focus.
+func dotFocused(dots []domain.DotSpec, opts render.DotRenderOptions) bool {
+	return opts.FocusIdx >= 0 && opts.FocusIdx < len(dots)
 }
 
 // DrawInlineDots paints rec's dot strip on row y, and when rows >= 2 and a dot on rec
@@ -34,7 +39,7 @@ func DrawInlineDots(scr *render.Screen, x, y, w, rows int, rec domain.Record, bg
 	dots, opts := s.Dots(rec)
 	opts.RowBG = bg
 	render.DrawDotStrip(scr, x, y, w, dots, pal, opts)
-	if rows >= 2 && opts.FocusIdx >= 0 {
+	if rows >= 2 && dotFocused(dots, opts) {
 		if dot, ok := s.FocusedDot(); ok {
 			render.DrawDotDetail(scr, x, y+1, w, dot, pal, bg)
 		}

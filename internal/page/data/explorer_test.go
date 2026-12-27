@@ -21,6 +21,11 @@ type explorerWorld struct {
 	labels  map[string]string
 }
 
+func (explorerWorld) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	return nil, render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}
+}
+func (explorerWorld) FocusedDot() (domain.DotSpec, bool) { return domain.DotSpec{}, false }
+
 func (w explorerWorld) Schemas() []domain.NounSchema        { return w.schemas }
 func (w explorerWorld) Find(kind, _ string) []domain.Record { return w.recs[kind] }
 func (w explorerWorld) Count(kind string) int               { return len(w.recs[kind]) }

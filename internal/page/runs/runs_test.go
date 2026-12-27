@@ -25,6 +25,11 @@ type store struct {
 	mode    string
 }
 
+func (store) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	return nil, render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}
+}
+func (store) FocusedDot() (domain.DotSpec, bool) { return domain.DotSpec{}, false }
+
 func (d *store) Now() time.Time { return now }
 func (d *store) Epoch() int64   { return 1 }
 func (d *store) Version() int64 { return 1 }

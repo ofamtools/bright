@@ -186,8 +186,10 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 				if li == 0 {
 					c.Screen.DrawText(gx, ly, 2, hGlyph, hCol, bg, vt.AttrBold)
 					c.Screen.DrawText(body.X+leftW-12, ly, 12, strings.ToUpper(prog.Health), hCol, bg, 0)
-					dotsLeft := page.DrawRightDots(c.Screen, gx+10, body.X+leftW-13, ly, tk, bg, pal, s)
-					lineW = min(lineW, max(6, dotsLeft-(gx+2)))
+					if !sel { // the selected text is wrapped to titleW; its dots stand in the detail panel
+						dotsLeft := page.DrawRightDots(c.Screen, gx+10, body.X+leftW-13, ly, tk, bg, pal, s)
+						lineW = min(lineW, max(6, dotsLeft-(gx+2)))
+					}
 				}
 				if sel {
 					c.Screen.DrawText(gx+2, ly, lineW, ln, titleFG, bg, titleAttr)
@@ -373,8 +375,10 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 				if li == 0 {
 					c.Screen.DrawText(gx, y, 2, g, col, bg, vt.AttrBold)
 					c.Screen.DrawTruncated(x+max(10, iw-33), y, 33, prog.StatusLine, col, bg, 0)
-					dotsLeft := page.DrawRightDots(c.Screen, gx+10, x+max(10, iw-34), y, tk, bg, pal, s)
-					lineW = min(lineW, max(6, dotsLeft-(gx+2)))
+					if !sel { // the selected text is wrapped to titleW; its dots stand in the preview below
+						dotsLeft := page.DrawRightDots(c.Screen, gx+10, x+max(10, iw-34), y, tk, bg, pal, s)
+						lineW = min(lineW, max(6, dotsLeft-(gx+2)))
+					}
 				}
 				if sel {
 					c.Screen.DrawText(gx+2, y, lineW, ln, titleFG, bg, titleAttr)
@@ -399,7 +403,8 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 			y++
 			c.Screen.DrawHLine(x, y, iw, pal.Border, pal.Surface)
 			y++
-			c.Screen.DrawTruncated(x, y, iw, "Next for you: "+cmp.Or(firstOrEmpty(prog.UserActions), "All clear")+"  (enter: detailed checklist)", pal.Amber, pal.Surface, 0)
+			nextEnd := page.DrawRightDots(c.Screen, x+24, x+iw, y, sel, pal.Surface, pal, s)
+			c.Screen.DrawTruncated(x, y, nextEnd-x, "Next for you: "+cmp.Or(firstOrEmpty(prog.UserActions), "All clear")+"  (enter: detailed checklist)", pal.Amber, pal.Surface, 0)
 		}
 	}
 	footer := "j/k move · h/l past days · a add · t toggle · R rollover · S sweep · enter checklist · o full page · esc close"

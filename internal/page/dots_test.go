@@ -46,6 +46,11 @@ func TestDotRowsAndDrawRightDots(t *testing.T) {
 		t.Fatalf("DotRows(focused) = %d, want 2", got)
 	}
 
+	// Options that nobody filled in have no focused dot.
+	if got := DotRows(rec, dotStubSnapshot{opts: render.DotRenderOptions{Style: domain.DotStyleBlocks}}); got != 0 {
+		t.Fatalf("DotRows(no dots, zero focus) = %d, want 0", got)
+	}
+
 	scr := render.NewScreen(40, 2)
 	scr.BeginFrame(pal.Bg)
 	newRight := DrawRightDots(scr, 10, 36, 0, rec, pal.Bg, pal, unfocusedSnap)

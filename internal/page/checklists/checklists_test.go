@@ -21,6 +21,11 @@ type stubSnap struct {
 	flags    map[string]bool
 }
 
+func (stubSnap) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	return nil, render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}
+}
+func (stubSnap) FocusedDot() (domain.DotSpec, bool) { return domain.DotSpec{}, false }
+
 func (s stubSnap) Record(ref domain.Ref) (domain.Record, bool) {
 	if ref.Kind == "setting" && s.settings != nil {
 		if v, ok := s.settings[ref.ID]; ok {
