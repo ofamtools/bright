@@ -376,7 +376,8 @@ func atCommits(args map[string]any) ([]string, error) {
 	return branches, nil
 }
 
-// claimOf is the run that asks. Another one owns its folder for as long as it goes on.
+// claimOf is the run that asks. Another one owns its folder for as long as it goes on. The one that
+// this run goes on from after a restart does not, also when nobody could write down that it ended.
 func (d *Dispatcher) claimOf(args map[string]any) gitwork.Claim {
 	run := cmp.Or(strArg(args, "runId"), strings.TrimSpace(os.Getenv("BRIGHT_RUN_ID")))
 	return gitwork.ClaimFor(run, func(ctx context.Context, id string) (bool, error) {
@@ -384,6 +385,7 @@ func (d *Dispatcher) claimOf(args map[string]any) gitwork.Claim {
 		if errors.Is(err, store.ErrNotFound) {
 			return false, nil
 		}
-		return err == nil && !slices.Contains([]string{"passed", "failed", "cancelled"}, rec.StringProp("status")), err
+		cutOff := run != "" && rec.StringProp("goesOnAs") == run
+		return err == nil && !cutOff && !domain.RunEnded(rec), err
 	})
 }
