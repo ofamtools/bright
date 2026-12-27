@@ -66,3 +66,9 @@ func (b *Box) HighlightEnabled(s page.Snapshot) bool {
 func (b *Box) Facts() *page.SearchBox {
 	return &page.SearchBox{Text: b.buf.String(), Caret: b.buf.Cursor()}
 }
+
+// Return puts a kept text in the box, with the caret behind it.
+func (b *Box) Return(text string) {
+	b.buf.Clear()
+	b.buf.InsertText(text)
+}

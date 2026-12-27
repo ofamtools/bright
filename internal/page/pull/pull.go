@@ -77,6 +77,7 @@ type Page struct {
 	jump    bool   // go to the changes as soon as they are there
 	onlyNew bool
 	fresh   int
+	held    *kept // where it was before an update, until everything is read
 }
 
 // row is one line of the page. A line with pick is one that the cursor stands on.
@@ -350,15 +351,19 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		if strings.Contains(in.Key, "#") {
 			p.commit.take(in)
 			p.toDiff(s)
+			p.goBack(s)
 			return nil
 		}
 		p.one.take(in)
+		p.goBack(s)
 	case page.Settle:
 		p.height, p.width = in.H, in.W
 		p.at = max(0, min(p.at, len(picks(p.rows(s)))-1))
 	case page.Select:
+		p.held = nil
 		p.at = max(0, min(in.Index, len(picks(p.rows(s)))-1))
 	case page.Command:
+		p.held = nil
 		return p.command(in, s)
 	}
 	return nil

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"bright/internal/domain"
 	"bright/internal/render"
@@ -28,10 +29,11 @@ func (a *App) drawSideTabs(w, sh int, pal render.Palette) {
 	a.screen.FillRect(render.Rect{X: w - 1, W: 1, H: h}, edge, edgeFG, pal.Surface, 0)
 	if folded {
 		a.screen.DrawText(1, 0, 2, "br", pal.Accent, pal.Surface, vt.AttrBold)
+		a.dressBrand(render.Rect{X: 1, W: 2, H: 1}, pal, time.Now())
 		a.screen.DrawText(w-3, 0, 1, "»", pal.TextDim, pal.Surface, 0)
 	} else {
 		a.sideHit(render.Rect{X: w - 1, W: 1, H: h}, "edge")
-		a.screen.DrawBadge(1, 0, w-3, brandLabel, pal.Bg, pal.Accent, true)
+		a.drawBrand(1, 0, w-3, pal)
 		a.screen.DrawText(w-3, 0, 1, "«", pal.TextDim, pal.Surface, 0)
 	}
 	a.sideHit(render.Rect{X: w - 4, W: 3, H: 1}, "fold")

@@ -82,6 +82,7 @@ type Dirty struct {
 
 	search    string        // the one that the cursors belong to
 	want      page.OpenFile // asked for before the first read
+	back      *keptDirty    // where it was before an update, until the first read
 	w, h      int
 	scrolloff int
 }
@@ -418,7 +419,10 @@ func (p *Dirty) show(in page.ShowDirty, old []filelist.Row, s page.Snapshot) {
 	}
 	p.board = in.Board
 	if p.want.Source.ID != "" {
+		p.back = nil
 		p.seek(s)
+	} else if p.back != nil {
+		p.goBack(s)
 	} else if p.alone() {
 		p.inOne.StayOn(old, p.rows(s))
 	} else {

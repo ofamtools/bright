@@ -40,6 +40,7 @@ type Repos struct {
 	folded map[string]bool
 	all    bool       // also the worktrees that were removed longer ago
 	want   domain.Ref // the repo or worktree that enter went to, until its line is read
+	back   list.Kept  // where the cursor was before an update, until the lines are read
 	w, h   int
 }
 
@@ -92,6 +93,7 @@ func (p *Repos) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.ShowRepos:
 		p.src.show(in, s.Now())
 		p.stayOn(rows, s)
+		p.goBack(s)
 		lost := p.seek(s)
 		p.settle(p.rows(s))
 		return afterRead(lost)
@@ -99,7 +101,7 @@ func (p *Repos) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		p.want = in.Record.Ref()
 		p.seek(s)
 	case page.Select:
-		p.want = domain.Ref{}
+		p.want, p.back = domain.Ref{}, list.Kept{}
 		p.cursor.Select(in.Index, n)
 	case page.Column:
 		p.fold(rows, in.Step > 0, s)

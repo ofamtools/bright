@@ -32,7 +32,7 @@ func changeActions() []ActionSpec {
 			Title: "Open a release", ShortLabel: "release",
 			Description: "Open the page of one release: its changes, and the keys, settings, actions, pages and nouns that are new or different, each usable there.",
 			Params: []ParamSpec{
-				{Name: "version", Type: "string", Description: "Version such as v0.3.86 (default: the one this window runs)"},
+				{Name: "version", Type: "string", Description: "Version such as v0.3.86 (default: the one you are running)"},
 			},
 		},
 		{
