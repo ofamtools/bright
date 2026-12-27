@@ -238,6 +238,7 @@ func (p *Page) drawTable(c page.Canvas, r render.Rect, sc domain.NounSchema, s p
 			}
 			return v
 		})
+		c.Screen.MarkRecord(rec, render.Rect{X: tblX, Y: y, W: tblW, H: 1})
 		y++
 		if ri == cur {
 			y += c.Inset.Draw(rec.Ref(), render.Rect{X: tblX, Y: y, W: tblW, H: max(1, avail-1)})

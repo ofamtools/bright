@@ -164,6 +164,7 @@ func (p *Page) drawList(c page.Canvas, s page.Snapshot, r render.Rect, rows []ro
 			(&readlog.Pen{Screen: c.Screen, X: r.X + 2, Y: y, End: r.X + r.W, Bg: bg}).Text(sign+row.head, tone, true).Text("  "+strconv.Itoa(row.count), pal.Muted, false).Text("   "+row.note, pal.Muted, false)
 			continue
 		}
+		c.Screen.MarkRecord(row.rec, render.Rect{X: r.X, Y: y, W: r.W, H: 1})
 		c.Screen.DrawStarGutter(r.X+1, y, s.Starred(row.rec), bg, pal)
 		w := &readlog.Pen{Screen: c.Screen, X: r.X + 3, Y: y, End: r.X + r.W, Bg: bg}
 		tone := pal.SemanticColor(row.need.Tone)

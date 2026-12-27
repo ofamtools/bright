@@ -269,6 +269,7 @@ func (p *Page) drawRunsAt(c page.Canvas, startY, maxRows int, runs []domain.Reco
 			glyph, fg := stageCellStyle(sst, pal)
 			c.Screen.DrawTruncated(stageX+si*stageColW, y, stageColW-1, glyph, fg, bg, vt.AttrBold)
 		}
+		c.Screen.MarkRecord(run, render.Rect{X: padX, Y: y, W: contentW, H: 1})
 		c.Screen.AddHit(render.HitZone{
 			Rect:  render.Rect{X: padX, Y: y, W: contentW, H: 1},
 			Scope: "page", Kind: "row", ID: "run", Index: ri,

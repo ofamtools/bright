@@ -41,6 +41,7 @@ func main() {
 }
 
 func run(args []string) error {
+	resume := app.TakeResume() // before anything starts a process that would inherit it
 	ctx := context.Background()
 	demo := false
 	local := false
@@ -204,13 +205,16 @@ func run(args []string) error {
 			Scheduler:  sched,
 			Dispatcher: disp,
 			Demo:       demo,
+			Resume:     resume,
 			Notice:     notice,
 		})
 		err = ui.Run(ctx)
 		var re *app.ErrReloadExec
 		if errors.As(err, &re) && re.ExePath != "" {
 			_ = st.Close()
-			if execErr := syscall.Exec(re.ExePath, os.Args, os.Environ()); execErr != nil {
+			env, drop := re.Environ(os.Environ())
+			if execErr := syscall.Exec(re.ExePath, os.Args, env); execErr != nil {
+				drop()
 				return fmt.Errorf("reload exec %s: %w", re.ExePath, execErr)
 			}
 			return nil

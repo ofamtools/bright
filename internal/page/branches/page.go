@@ -1,6 +1,7 @@
 package branches
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 	"time"
@@ -93,6 +94,9 @@ type Page struct {
 	diff     filelist.DiffView
 	open     wanted
 
+	kept      map[string]json.RawMessage // by repo: where it was before an update, until its commits are read
+	keptFile  string                     // the same for the file with the cursor, and whether its diff was open
+	keptDiff  bool
 	waiting   bool // for the letter of a dot
 	search    *searchbox.Box
 	note      string
@@ -167,6 +171,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.ShowGraph:
 		p.show(in)
 		p.refresh()
+		p.goBack()
 		return nil
 	case page.Settle:
 		p.w, p.h, p.scrolloff = in.W, in.H, in.Scrolloff
@@ -179,6 +184,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		if in.Files.Source.Name() == p.source {
 			p.fileRows.StayOn(p.rows(), filelist.Files(in.Files))
 			p.files, p.problem = in.Files, in.Problem
+			p.backToFile()
 		}
 		return nil
 	case page.ShowDiff:

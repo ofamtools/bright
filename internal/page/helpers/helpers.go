@@ -62,6 +62,7 @@ type Page struct {
 	whole  bool // all of its texts
 	scroll int
 	w, h   int
+	back   *kept // where it was before an update, until the calls are read
 }
 
 func Spec() page.Spec {
@@ -145,6 +146,7 @@ func (p *Page) take(in page.ShowHelpers) {
 	if in.Open.ID == p.open {
 		p.call = in.Open
 	}
+	p.goBack()
 }
 
 func (p *Page) choose(i int) {

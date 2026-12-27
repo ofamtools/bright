@@ -1,14 +1,15 @@
 package pipeline
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 
 	"bright/internal/domain"
+	"bright/internal/gitwork"
 	"bright/internal/store"
 )
 
@@ -202,15 +203,15 @@ func AutoWorktreePath(repoRoot, runID, branch string) string {
 	return filepath.Join(parent, ".bright-worktrees", repoName+"-"+leaf)
 }
 
-func defaultGitWorktreeCreator(ctx context.Context, repoRoot, wtPath, branch string) error {
+// makeWorktree begins at the newest main branch of the remote, as far as that can be had. repo is
+// what Bright knows of the repo, and can be empty.
+func makeWorktree(ctx context.Context, repo domain.Record, repoRoot, wtPath, branch string) (gitwork.Begin, error) {
 	if err := os.MkdirAll(filepath.Dir(wtPath), 0o755); err != nil {
-		return err
+		return gitwork.Begin{}, err
 	}
-	cmd := exec.CommandContext(ctx, "git", "-C", repoRoot, "worktree", "add", "-b", branch, wtPath, "HEAD")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("git worktree add failed: %s (%w)", strings.TrimSpace(string(out)), err)
-	}
-	return nil
+	git := gitwork.In(repoRoot, domain.ResolveCwd(repo.StringProp("pushKey")))
+	git.MainIs(repo.StringProp("defaultBranch"))
+	return git.NewFolder(ctx, wtPath, branch)
 }
 
 // AutoWorktreeOutcome records the result of auto-worktree preparation for a pipeline run.
@@ -220,6 +221,7 @@ type AutoWorktreeOutcome struct {
 	RepoID       string
 	Branch       string
 	Created      bool
+	Began        gitwork.Begin // empty when Bright did not make the worktree itself
 	AlreadyInWT  bool
 }
 
@@ -251,11 +253,20 @@ func prepareAutoWorktree(ctx context.Context, st *store.Store, pipeRec, runRec d
 			AlreadyInWT:  true,
 		}
 	}
+	repoID := "repo-" + shortHash(info.RepoRoot)
+	var began gitwork.Begin
 	if creator == nil {
 		if os.Getenv("BRIGHT_NO_EXEC") == "1" {
 			return AutoWorktreeOutcome{}
 		}
-		creator = defaultGitWorktreeCreator
+		creator = func(ctx context.Context, repoRoot, wtPath, branch string) (err error) {
+			var repo domain.Record
+			if st != nil {
+				repo, _ = st.Get(ctx, domain.Ref{Kind: "repo", ID: repoID}) // a new one has no record yet
+			}
+			began, err = makeWorktree(ctx, repo, repoRoot, wtPath, branch)
+			return err
+		}
 	}
 
 	branch := AutoWorktreeBranch(runRec.ID, taskID, taskTitle)
@@ -267,7 +278,6 @@ func prepareAutoWorktree(ctx context.Context, st *store.Store, pipeRec, runRec d
 		wtPath = abs
 	}
 
-	repoID := "repo-" + shortHash(info.RepoRoot)
 	wtID := "wt-" + shortHash(wtPath)
 	if st != nil {
 		repoTitle := filepath.Base(info.RepoRoot)
@@ -282,11 +292,14 @@ func prepareAutoWorktree(ctx context.Context, st *store.Store, pipeRec, runRec d
 			"repoId":     repoID,
 			"path":       wtPath,
 			"branch":     branch,
-			"baseBranch": "main",
+			"baseBranch": cmp.Or(began.Main, "main"),
 			"status":     "active",
 			"autoDelete": true,
 			"runId":      runRec.ID,
 			"madeForRun": runRec.ID,
+		}
+		if began.Commit != "" {
+			wtProps["baseCommit"] = began.Commit
 		}
 		if taskID != "" {
 			wtProps["taskId"] = taskID
@@ -307,5 +320,6 @@ func prepareAutoWorktree(ctx context.Context, st *store.Store, pipeRec, runRec d
 		RepoID:       repoID,
 		Branch:       branch,
 		Created:      true,
+		Began:        began,
 	}
 }

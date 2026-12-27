@@ -54,7 +54,7 @@ func (w window) border(recs []domain.Record) int {
 func (w window) updateFirst(version string, recs []domain.Record, see bool) []page.Effect {
 	newer := w.coming(recs)
 	choices := []page.Choice{
-		{ID: "update", Label: "Update this window now", Badge: cmp.Or(w.key, "update"), Detail: "You get " + newer.Count(), Color: "emerald"},
+		{ID: "update", Label: "Update Bright now", Badge: cmp.Or(w.key, "update"), Detail: "Restarts this app, and the daemon if needed. Panes keep running.", Color: "emerald"},
 		{ID: "see", Label: "See what you get", Badge: "list", Detail: "All that is new, in About", Color: "sky"},
 		{ID: "stay", Label: "Stay on " + w.version, Badge: "later", Detail: "Nothing changes", Color: "slate"},
 	}
@@ -62,26 +62,26 @@ func (w window) updateFirst(version string, recs []domain.Record, see bool) []pa
 		choices = slices.Delete(choices, 1, 2)
 	}
 	return []page.Effect{page.Pick{
-		Title:   version + " is not in this window yet",
-		Hint:    "This window runs " + w.version + ". Updating gives you " + newer.Gives() + ". Your panes keep running.",
+		Title:   version + " is not in the app you're running yet",
+		Hint:    "You're running " + w.version + ". Updating gives you " + newer.Gives() + ".",
 		Choices: choices,
 		Arg:     "update",
 	}}
 }
 
 func (w window) updateHint() string {
-	return "This window runs " + w.version + ": enter or t updates it"
+	return "You're running " + w.version + ": enter or t updates Bright"
 }
 
 // sign is the version for the top line of the page.
 func (w window) sign(newer Coming, long bool) string {
 	switch {
 	case len(newer.Versions) == 0:
-		return "this window: " + w.version
+		return "you're running " + w.version
 	case long:
-		return fmt.Sprintf("this window: %s · %d newer, %s", w.version, len(newer.Versions), counted(newer.Changes, "change"))
+		return fmt.Sprintf("you're running %s · %d newer, %s", w.version, len(newer.Versions), counted(newer.Changes, "change"))
 	}
-	return fmt.Sprintf("this window: %s · %d newer", w.version, len(newer.Versions))
+	return fmt.Sprintf("you're running %s · %d newer", w.version, len(newer.Versions))
 }
 
 // drawBorder is the line between what this window has and what comes with its next update.

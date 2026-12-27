@@ -33,8 +33,9 @@ type Trees struct {
 	src    source
 	cursor list.List
 	view   int
-	all    bool   // also the worktrees that were removed longer ago
-	want   string // the worktree that enter went to, until its line is read
+	all    bool      // also the worktrees that were removed longer ago
+	want   string    // the worktree that enter went to, until its line is read
+	back   list.Kept // where the cursor was before an update, until the lines are read
 	w, h   int
 }
 
@@ -76,6 +77,7 @@ func (p *Trees) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.ShowRepos:
 		p.src.show(in, s.Now())
 		p.stayOn(rows, s)
+		p.goBack(s)
 		lost := p.seek(s)
 		if lay, ok := layoutFor(p.w, p.h); ok {
 			p.cursor.SettleWithScrolloff(len(p.rows(s)), lay.rows, p.cursor.Scrolloff())
@@ -85,7 +87,7 @@ func (p *Trees) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		p.want = in.Record.ID
 		p.seek(s)
 	case page.Select:
-		p.want = ""
+		p.want, p.back = "", list.Kept{}
 		p.cursor.Select(in.Index, n)
 	case page.Column:
 		p.choose(p.view + in.Step)

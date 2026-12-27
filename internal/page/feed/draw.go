@@ -578,11 +578,13 @@ func (p *Page) drawColumnRow(c page.Canvas, rowIdx, x, y, totalW, cardH, dotRows
 
 	primaryFocused := selected && effCol == colPrimary
 	mainBox := p.drawPrimaryCard(c, cols.Card, tr, primaryFocused, viewMode, s)
+	c.Screen.MarkRecord(tr, render.Rect{X: mainBox.X + 1, Y: mainBox.Y + 1, W: mainBox.W - 2, H: 1})
 
 	primaryShell, extraPanes := p.childPanes(tr.StringProp("paneId"), s)
 	if primaryShell != nil && cols.Shell.W >= 18 {
 		shellFocused := selected && effCol == colShell
 		drawSideShellCard(c, cols.Shell, *primaryShell, shellFocused, 1+len(extraPanes))
+		c.Screen.MarkRecord(*primaryShell, render.Rect{X: cols.Shell.X + 1, Y: cols.Shell.Y + 1, W: cols.Shell.W - 2, H: 1})
 		c.Screen.AddHit(render.HitZone{
 			Rect:  cols.Shell,
 			Scope: "page",
@@ -919,6 +921,7 @@ func (p *Page) drawSignals(c page.Canvas, r render.Rect, s page.Snapshot) {
 		titleFG, titleAttr := render.StarredText(starred, pal.Text, vt.AttrBold, pal)
 		x = c.Screen.DrawTruncated(x, y, max(8, r.X+r.W-x-12), rec.Title(), titleFG, bg, titleAttr)
 		c.Screen.DrawText(r.X+r.W-11, y, 11, rec.StringProp("status"), pal.SemanticColor(rec.StringProp("status")), bg, 0)
+		c.Screen.MarkRecord(rec, render.Rect{X: r.X, Y: y, W: r.W, H: 1})
 		c.Screen.AddHit(render.HitZone{
 			Rect:  render.Rect{X: r.X, Y: y, W: r.W, H: 1},
 			Scope: "page",

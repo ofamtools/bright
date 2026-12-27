@@ -20,11 +20,18 @@ func (s *Server) repairSavedStatuses(ctx context.Context) error {
 		return err
 	}
 	for _, pane := range panes {
-		if known[pane.ID].Alive || !domain.UnfinishedStatus(pane.StringProp("runStatus")) {
+		if known[pane.ID].Alive {
 			continue
 		}
-		if err := s.store.CorrectStatus(ctx, pane, "runStatus", "exited"); err != nil {
-			return err
+		if domain.UnfinishedStatus(pane.StringProp("runStatus")) {
+			if err := s.store.CorrectStatus(ctx, pane, "runStatus", "exited"); err != nil {
+				return err
+			}
+		}
+		if pane.StringProp("termStatus") == "active" {
+			if err := s.store.CorrectStatus(ctx, pane, "termStatus", "exited"); err != nil {
+				return err
+			}
 		}
 	}
 

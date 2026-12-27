@@ -64,6 +64,7 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 	if pinned {
 		inspFacts.FocusedKind = rec.Kind
 		inspFacts.FocusedID = rec.ID
+		inspFacts.FocusedProps = nonEmptyProps(rec, true)
 		inspFacts.HasFocus = true
 		inspFacts.MinorModes = a.minorModesForFacts(inspFacts)
 	}

@@ -35,6 +35,14 @@ func (e *Engine) execute(ctx context.Context, p *preparedRun) (domain.Record, er
 		}
 	}
 
+	allDone := fmt.Sprintf("Completed all %d steps.", len(steps))
+	if began := wtOutcome.Began; began.Says != "" && len(logs) > 0 {
+		logs[0].AttemptLog = append(logs[0].AttemptLog, began.Says)
+		if began.Doubt {
+			allDone += " " + began.Says
+		}
+	}
+
 	artifactsDir := RunArtifactsDir(e.store, runRec.ID)
 	manifest := RunManifest{
 		RunID:        runRec.ID,
@@ -72,7 +80,7 @@ func (e *Engine) execute(ctx context.Context, p *preparedRun) (domain.Record, er
 
 	prevOutputPath := ""
 	finalStatus := "passed"
-	finalSummary := fmt.Sprintf("Completed all %d steps.", len(steps))
+	finalSummary := allDone
 
 	guard, preflightErr := newContractGuard(ctx, e.store, asLocked(pipeRec, runRec), runRec, cwd, steps, gitRunner)
 	seqScope := Scope{
@@ -292,7 +300,7 @@ func (e *Engine) execute(ctx context.Context, p *preparedRun) (domain.Record, er
 				}
 				startIdx = loopNextIdx
 				finalStatus = "passed"
-				finalSummary = fmt.Sprintf("Completed all %d steps.", len(steps))
+				finalSummary = allDone
 				seqErr = nil
 				continue
 			}

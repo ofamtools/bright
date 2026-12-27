@@ -207,11 +207,17 @@ func TestSideTabsKeysActOnTheirRow(t *testing.T) {
 }
 
 // With the tabs at the top, [ and ] go through them as they stand there: pinned before new.
+// The window is wide enough for a tab of a page that was not looked at: in a narrower one it is
+// only counted in +N new, and ] has no tab to go to.
 func TestStepPageFollowsThePlaceOfTheTabs(t *testing.T) {
-	u := newSideTabsUI(t, 180, 40)
+	u := newSideTabsUI(t, 220, 40)
 	u.make("Audit", "Roadmap")
 	u.set("page", "roadmap", "pinned", true)
-	for place, want := range map[string]string{domain.TabsAtSide: "audit roadmap", domain.TabsAtTop: "roadmap audit"} {
+	for _, tc := range []struct{ place, want string }{ // at the top first, while Audit is still new
+		{domain.TabsAtTop, "roadmap audit"},
+		{domain.TabsAtSide, "audit roadmap"},
+	} {
+		place, want := tc.place, tc.want
 		u.set("setting", domain.TabsPlaceSetting, "value", place)
 		u.screen()
 		u.press("g", "9", "]")

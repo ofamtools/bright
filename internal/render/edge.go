@@ -12,27 +12,39 @@ import (
 // that share one need no new colour code.
 const edgeSteps = 24
 
-// Edge colours the lines of a box: from one colour at the top left to another at the bottom
-// right, on both ways around. The zero Edge changes nothing.
+// Edge is a loop of colours: each goes over into the next, and the last into the first. Around
+// a box it starts at the top left. The zero Edge changes nothing.
 type Edge struct {
-	from, to vt.Color
-	turn     float64
-	shown    bool
+	colors []vt.Color
+	turn   float64
+	part   float64 // how much of the loop is in sight at a time
+	vivid  bool    // what is between two colours is as strong as they are
 }
 
 // NewEdge makes the colours readable on bg. turn moves them along the border: 1 is once around.
 func NewEdge(from, to, bg vt.Color, turn float64) Edge {
-	return Edge{from: Readable(from, bg), to: Readable(to, bg), turn: turn, shown: true}
+	return Edge{colors: []vt.Color{Readable(from, bg), Readable(to, bg)}, turn: turn, part: 1}
 }
 
-func (e Edge) Shown() bool { return e.shown }
+// NewLoop goes through all of the colours and shows part of them at a time, 1 for the whole
+// loop. turn moves them on: 1 is once through.
+func NewLoop(colors []vt.Color, part, turn float64) Edge {
+	return Edge{colors: colors, turn: turn, part: part, vivid: true}
+}
+
+func (e Edge) Shown() bool { return len(e.colors) > 0 }
 
 // at is the colour at a place along the border, from 0 at the top left to 1 there again.
 func (e Edge) at(place float64) vt.Color {
-	place -= e.turn
-	place -= math.Floor(place)
-	step := int(math.Round((1 - math.Abs(2*place-1)) * edgeSteps))
-	return BlendColor(e.from, e.to, step*100/edgeSteps, e.from)
+	place = place*e.part - e.turn
+	place = (place - math.Floor(place)) * float64(len(e.colors))
+	i := int(place) % len(e.colors)
+	from, to := e.colors[i], e.colors[(i+1)%len(e.colors)]
+	way := place - math.Floor(place)
+	if e.vivid {
+		return blendVivid(from, to, way)
+	}
+	return BlendColor(from, to, int(math.Round(way*edgeSteps))*100/edgeSteps, from)
 }
 
 // DrawEdge gives the border cells of r the colours of e. Their signs and background stay.
@@ -58,7 +70,7 @@ func (s *Screen) DrawEdge(r Rect, e Edge) {
 	}
 }
 
-// FillEdge runs the colours of e once over the row r, behind its text. Each letter gets the
+// FillEdge runs the colours of e over the row r, behind its text. Each letter gets the
 // one of the inks that is easiest to read there. Without inks the letters get the colours.
 func (s *Screen) FillEdge(r Rect, e Edge, inks ...vt.Color) {
 	for i := range r.W {

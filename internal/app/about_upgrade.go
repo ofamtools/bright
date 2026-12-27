@@ -19,6 +19,7 @@ import (
 // an in-place binary re-exec via syscall.Exec.
 type ErrReloadExec struct {
 	ExePath string
+	kept    []byte // where the owner is, for the new program
 }
 
 // Error implements error.
@@ -86,6 +87,19 @@ func (s *aboutState) setCache(st buildinfo.VersionStatus, harnesses []mux.Harnes
 		s.harnesses = append([]mux.HarnessSpec(nil), harnesses...)
 	}
 	s.mu.Unlock()
+}
+
+// outdated is true while a newer Bright is installed than the app or the daemon that runs.
+func (s *aboutState) outdated() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.status.ClientOutdated || s.status.DaemonOutdated
+}
+
+func (s *aboutState) probeFailed() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return !s.probing && s.status.CheckErr != ""
 }
 
 func (s *aboutState) claimFirstProbe() bool {
@@ -161,9 +175,10 @@ func (a *App) ensureVersionProbeStarted() {
 	}
 }
 
-func (a *App) refreshVersionStatusAsync() {
+// refreshVersionStatusAsync is false when the versions are being asked for already.
+func (a *App) refreshVersionStatusAsync() bool {
 	if !a.about.beginProbe() {
-		return
+		return false
 	}
 
 	go func() {
@@ -175,6 +190,7 @@ func (a *App) refreshVersionStatusAsync() {
 		a.markDirty()
 		a.readComing(st)
 	}()
+	return true
 }
 
 func (a *App) probeVersionStatus(ctx context.Context) (buildinfo.VersionStatus, []mux.HarnessSpec) {
@@ -196,7 +212,7 @@ func (a *App) probeVersionStatus(ctx context.Context) (buildinfo.VersionStatus, 
 		st.Installed = installed
 	}
 
-	if dc, ok := a.mux.(*daemon.Client); ok && dc != nil {
+	if dc, ok := a.askableDaemon(); ok {
 		if dst, serr := dc.Status(); serr == nil {
 			st.DaemonRunning = true
 			st.DaemonVersion = dst.Version

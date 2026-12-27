@@ -169,13 +169,17 @@ func (d *Dispatcher) dispatchFileAction(ctx context.Context, actionID string, ar
 
 func (d *Dispatcher) resolveFSPath(ctx context.Context, kind string, args map[string]any) (string, domain.Record, error) {
 	if id := strArg(args, "id"); id != "" {
-		if rec, err := d.store.Get(ctx, domain.Ref{Kind: kind, ID: id}); err == nil {
+		lookupKind := kind
+		if k := strArg(args, "kind"); k != "" {
+			lookupKind = k
+		}
+		if rec, err := d.store.Get(ctx, domain.Ref{Kind: lookupKind, ID: id}); err == nil {
 			p := domain.CleanFSPath(rec.StringProp("path"))
 			if p == "" {
 				p = domain.CleanFSPath(strArg(args, "path"))
 			}
 			if p == "" {
-				return "", rec, fmt.Errorf("%s:%s has no path", kind, id)
+				return "", rec, fmt.Errorf("%s:%s has no path", lookupKind, id)
 			}
 			return p, rec, nil
 		}

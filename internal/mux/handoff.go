@@ -19,34 +19,46 @@ import (
 // in-place daemon exec upgrade. For live panes, FD is a dup'd PTY master file
 // descriptor that stays open across the exec, so child processes never receive SIGHUP.
 type HandoffPane struct {
-	ID         string    `json:"id"`
-	Title      string    `json:"title"`
-	Harness    string    `json:"harness"`
-	Model      string    `json:"model"`
-	Command    string    `json:"command"`
-	Cwd        string    `json:"cwd"`
-	TaskID     string    `json:"taskId"`
-	LaneID     string    `json:"laneId,omitempty"`
-	ProjectID  string    `json:"projectId,omitempty"`
-	FD         int       `json:"fd"`
-	PID        int       `json:"pid"`
-	Alive      bool      `json:"alive"`
-	Leaving    bool      `json:"leaving,omitempty"` // it was stopped, and a program of it is not gone yet
-	ExitCode   int       `json:"exitCode"`
-	Cols       int       `json:"cols"`
-	Rows       int       `json:"rows"`
-	StartedAt  time.Time `json:"startedAt"`
-	LastOutput time.Time `json:"lastOutput"`
-	NeedsInput bool      `json:"needsInput,omitempty"`
-	LastStatus string    `json:"lastStatus,omitempty"`
-	LastScanEp uint64    `json:"lastScanEp,omitempty"`
-	Box        BoxState  `json:"box,omitempty"`
-	Unsent     string    `json:"unsent,omitempty"`
-	Exact      bool      `json:"exact,omitempty"`   // Unsent is the whole text, to the last letter
-	Typed      bool      `json:"typed,omitempty"`   // somebody typed into it since it started
-	Told       string    `json:"told,omitempty"`    // the list of what is off limits that its agent knows
-	KeysFor    int       `json:"keysFor,omitempty"` // the process group that chose the keyboard mode
-	TermState  vt.State  `json:"termState"`
+	ID             string    `json:"id"`
+	Title          string    `json:"title"`
+	Harness        string    `json:"harness"`
+	Model          string    `json:"model"`
+	Command        string    `json:"command"`
+	Cwd            string    `json:"cwd"`
+	TaskID         string    `json:"taskId"`
+	LaneID         string    `json:"laneId,omitempty"`
+	ProjectID      string    `json:"projectId,omitempty"`
+	FD             int       `json:"fd"`
+	PID            int       `json:"pid"`
+	Alive          bool      `json:"alive"`
+	Leaving        bool      `json:"leaving,omitempty"` // it was stopped, and a program of it is not gone yet
+	ExitCode       int       `json:"exitCode"`
+	Cols           int       `json:"cols"`
+	Rows           int       `json:"rows"`
+	StartedAt      time.Time `json:"startedAt"`
+	LastOutput     time.Time `json:"lastOutput"`
+	WorkOutput     time.Time `json:"workOutput,omitempty"`
+	NeedsInput     bool      `json:"needsInput,omitempty"`
+	LastStatus     string    `json:"lastStatus,omitempty"`
+	LastTermStatus string    `json:"lastTermStatus,omitempty"`
+	LastScanEp     uint64    `json:"lastScanEp,omitempty"`
+	AgentHooked    bool      `json:"agentHooked,omitempty"`
+	ReportsPrompts bool      `json:"reportsPrompts,omitempty"`
+	AgentStatus    string    `json:"agentStatus,omitempty"`
+	AgentStatusAt  time.Time `json:"agentStatusAt,omitempty"`
+	InTurn         bool      `json:"inTurn,omitempty"`
+	TurnOver       bool      `json:"turnOver,omitempty"`
+	EverSubmitted  bool      `json:"everSubmitted,omitempty"`
+	SubmittedAt    time.Time `json:"submittedAt,omitempty"`
+	HasOverrideCmd bool      `json:"hasOverrideCmd,omitempty"`
+	HasInitialTask bool      `json:"hasInitialTask,omitempty"`
+	Box            BoxState  `json:"box,omitempty"`
+	Unsent         string    `json:"unsent,omitempty"`
+	Exact          bool      `json:"exact,omitempty"`   // Unsent is the whole text, to the last letter
+	Typed          bool      `json:"typed,omitempty"`   // somebody typed into it since it started
+	Told           string    `json:"told,omitempty"`    // the list of what is off limits that its agent knows
+	KeysFor        int       `json:"keysFor,omitempty"` // the process group that chose the keyboard mode
+	TermState      vt.State  `json:"termState"`
 }
 
 // ClearCloseOnExec clears FD_CLOEXEC on fd so it remains open across syscall.Exec.
@@ -128,28 +140,36 @@ func (m *Multiplexer) ExportForUpgrade() ([]HandoffPane, []*os.File, error) {
 func (s *paneSession) exportForUpgrade() (HandoffPane, *os.File, error) {
 	s.mu.RLock()
 	hp := HandoffPane{
-		ID:         s.id,
-		Title:      s.title,
-		Harness:    s.harness,
-		Model:      s.model,
-		Command:    s.command,
-		Cwd:        s.cwd,
-		TaskID:     s.taskID,
-		LaneID:     s.laneID,
-		ProjectID:  s.projectID,
-		FD:         -1,
-		PID:        s.pid,
-		Alive:      s.alive,
-		Leaving:    !s.alive && !s.leaving.done(),
-		ExitCode:   s.exitCode,
-		Cols:       s.cols,
-		Rows:       s.rows,
-		StartedAt:  s.startedAt,
-		LastOutput: s.lastOutput,
-		NeedsInput: s.needsInput,
-		LastStatus: s.lastStatus,
-		LastScanEp: s.lastScanEp,
-		Told:       s.told,
+		ID:             s.id,
+		Title:          s.title,
+		Harness:        s.harness,
+		Model:          s.model,
+		Command:        s.command,
+		Cwd:            s.cwd,
+		TaskID:         s.taskID,
+		LaneID:         s.laneID,
+		ProjectID:      s.projectID,
+		FD:             -1,
+		PID:            s.pid,
+		Alive:          s.alive,
+		Leaving:        !s.alive && !s.leaving.done(),
+		ExitCode:       s.exitCode,
+		Cols:           s.cols,
+		Rows:           s.rows,
+		StartedAt:      s.startedAt,
+		LastOutput:     s.lastOutput,
+		WorkOutput:     s.workOutput,
+		NeedsInput:     s.needsInput,
+		LastStatus:     s.lastStatus,
+		LastTermStatus: s.lastTermStatus,
+		LastScanEp:     s.lastScanEp,
+		AgentHooked:    s.agentHooked,
+		ReportsPrompts: s.reportsPrompts,
+		AgentStatus:    s.agentStatus,
+		AgentStatusAt:  s.agentStatusAt,
+		HasOverrideCmd: s.hasOverrideCmd,
+		HasInitialTask: s.hasInitialTask,
+		Told:           s.told,
 	}
 	ptmx := s.ptmx
 	alive := s.alive
@@ -159,6 +179,7 @@ func (s *paneSession) exportForUpgrade() (HandoffPane, *os.File, error) {
 	hp.KeysFor = s.keys.askedBy()
 	hp.Box, hp.Unsent = s.input.export()
 	hp.Typed = s.input.everTyped()
+	hp.InTurn, hp.TurnOver, hp.EverSubmitted, hp.SubmittedAt = s.input.exportTurn()
 	if text, exact := s.input.exact(); exact {
 		hp.Unsent, hp.Exact = text, true
 	}
@@ -263,33 +284,46 @@ func newAdoptedPaneSession(hp HandoffPane, ptmx *os.File) *paneSession {
 	term := vt.Restore(st)
 
 	alive := hp.Alive && ptmx != nil
+	workOut := hp.WorkOutput
+	if workOut.IsZero() {
+		workOut = hp.LastOutput
+	}
 	sess := &paneSession{
-		id:         hp.ID,
-		title:      hp.Title,
-		harness:    hp.Harness,
-		model:      hp.Model,
-		command:    hp.Command,
-		cwd:        hp.Cwd,
-		taskID:     hp.TaskID,
-		laneID:     hp.LaneID,
-		projectID:  hp.ProjectID,
-		pid:        hp.PID,
-		ptmx:       ptmx,
-		term:       term,
-		alive:      alive,
-		exitCode:   hp.ExitCode,
-		cols:       cols,
-		rows:       rows,
-		startedAt:  hp.StartedAt,
-		lastOutput: hp.LastOutput,
-		needsInput: hp.NeedsInput,
-		lastStatus: hp.LastStatus,
-		lastScanEp: hp.LastScanEp,
-		told:       hp.Told,
-		reading:    newReading(),
-		input:      newInputBox(hp.Box, hp.Unsent, hp.Exact),
+		id:             hp.ID,
+		title:          hp.Title,
+		harness:        hp.Harness,
+		model:          hp.Model,
+		command:        hp.Command,
+		cwd:            hp.Cwd,
+		taskID:         hp.TaskID,
+		laneID:         hp.LaneID,
+		projectID:      hp.ProjectID,
+		pid:            hp.PID,
+		ptmx:           ptmx,
+		term:           term,
+		alive:          alive,
+		exitCode:       hp.ExitCode,
+		cols:           cols,
+		rows:           rows,
+		startedAt:      hp.StartedAt,
+		lastOutput:     hp.LastOutput,
+		workOutput:     workOut,
+		needsInput:     hp.NeedsInput,
+		lastStatus:     hp.LastStatus,
+		lastTermStatus: hp.LastTermStatus,
+		lastScanEp:     hp.LastScanEp,
+		agentHooked:    hp.AgentHooked,
+		reportsPrompts: hp.ReportsPrompts,
+		agentStatus:    hp.AgentStatus,
+		agentStatusAt:  hp.AgentStatusAt,
+		hasOverrideCmd: hp.HasOverrideCmd,
+		hasInitialTask: hp.HasInitialTask,
+		told:           hp.Told,
+		reading:        newReading(),
+		input:          newInputBox(hp.Box, hp.Unsent, hp.Exact),
 	}
 	sess.input.noteTyped(hp.Typed)
+	sess.input.restoreTurn(hp.InTurn, hp.TurnOver, hp.EverSubmitted, hp.SubmittedAt)
 	sess.keys.adopt(hp.KeysFor)
 	sess.term.SetReplyHandler(sess.replyToPTY)
 	return sess

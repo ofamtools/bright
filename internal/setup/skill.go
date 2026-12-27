@@ -156,6 +156,7 @@ bright mcp call question.ask '{"title":"<owner question>","questionKind":"my_que
 bright records every repo and worktree by itself: it hears the git commands run in its panes, reads the rest from git, and links each worktree to its repo, project, panes, tasks and lanes. Do not create these records. ` + "`merged`" + ` comes from git (merge, rebase or squash); ` + "`workDone`" + ` turns true when the work is merged or all its lanes are done.
 
 What is still yours to do:
+- **Start new work at the newest code:** ` + "`git fetch origin; git worktree add --no-track -b <branch> <path> origin/<main branch>`" + `. The main checkout can be far behind, so start at its HEAD only when it has commits that the work needs, or when there is no origin. Pipeline runs do this by themselves.
 - **One lane per worktree:** claim it (` + "`lane.paneId`" + `), or set ` + "`lane.branch`" + ` to the worktree's branch. A pane with several open lanes gets no lane linked, because that would be a guess.
 - **Spawn worker panes with ` + "`--lane-id`" + ` and ` + "`--task-id`" + `,** so their git work is linked to both.
 - **Say when the work is finished** and not merged yet: ` + "`bright record set --kind worktree --id <worktree-id> --key workDone --value true`" + `.

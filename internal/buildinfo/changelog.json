@@ -1,5 +1,320 @@
 [
 {
+  "version": "v0.3.147",
+  "date": "2026-12-27",
+  "summary": "[[Pane Status]] keeps monotonic clocks across agent updates, and tests no longer touch your [[Clipboard]]",
+  "changes": [
+    {
+      "text": "[[Pane Status]] keeps monotonic timestamps so answering an agent prompt reliably clears `needs_input`",
+      "where": "Agents ({page:agents})",
+      "open": "agents",
+      "look": "Answer a permission or question prompt in a running agent pane on Agents ({page:agents}), then watch its status badge.",
+      "expect": "Status moves from `needs_input` back to `running` (or `idle` after `ctrl+c`) as soon as new output arrives, without wall-clock comparison glitches.",
+      "feature": "Pane Status"
+    },
+    {
+      "text": "[[Clipboard]] helpers stay out of your real OS clipboard during `go test` runs",
+      "look": "Copy any text to your system clipboard, run `go test ./internal/app`, and paste.",
+      "expect": "Your real clipboard stays untouched during tests unless `BRIGHT_NO_EXEC=0` is set, while yanking in the live app still copies normally.",
+      "feature": "Clipboard"
+    }
+  ]
+}
+,
+{
+  "version": "v0.3.146",
+  "date": "2026-12-27",
+  "summary": "[[Resume After Update]] brings you back to the same page after `g U`, and the [[Update Badge]] flags waiting updates",
+  "changes": [
+    {
+      "text": "[[Resume After Update]] brings Bright back to your page, filters, selected row, back history, and drafts after `g U` (`ui.resume_after_update`)",
+      "where": "Any page, such as Tasks ({page:tasks}), before pressing g U",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "j or k",
+          "does": "moves to a task row (or open a filter, detail view, or draft)"
+        },
+        {
+          "key": "g U",
+          "does": "reloads Bright into the installed version"
+        }
+      ],
+      "expect": "Bright reopens on the same page, selected row, filters, search, back history, and unsaved drafts instead of Focus; turning `ui.resume_after_update` off or starting Bright fresh opens on Focus.",
+      "setting": "ui.resume_after_update",
+      "feature": "Resume After Update"
+    },
+    {
+      "text": "The `bright` [[Update Badge]] shows moving colors while a newer version waits, and opens About when clicked (`ui.update_badge`)",
+      "where": "Top bar or side tabs, and Config ({page:config}) for `ui.update_badge`",
+      "open": "config",
+      "steps": [
+        {
+          "does": "click the `bright` badge in the top bar (or unfolded side tabs) to open About"
+        },
+        {
+          "key": "esc",
+          "does": "closes About"
+        },
+        {
+          "does": "set `ui.update_badge` in Config to `animated`, `gradient`, `plain`, or `off`"
+        }
+      ],
+      "expect": "Clicking the `bright` badge opens About; while a newer Bright is installed than the running app or daemon, the badge (and folded `br`) shifts through colors without redrawing the window and returns to normal once updated.",
+      "setting": "ui.update_badge",
+      "feature": "Update Badge"
+    }
+  ]
+}
+,
+{
+  "version": "v0.3.145",
+  "date": "2026-12-27",
+  "summary": "Collision-safe [[Code Files]] upgrades, no duplicate hook files, and a [[Release]] data-ready check",
+  "changes": [
+    {
+      "text": "Upgrading [[Code Files]] (`signals.separate_code_files`) merges duplicate records and relocates ID collisions instead of blocking startup",
+      "where": "Data ({page:data}), under Code Files",
+      "open": "data",
+      "steps": [
+        {
+          "key": "j or k",
+          "does": "picks Code Files in the left noun list"
+        },
+        {
+          "key": "enter",
+          "does": "moves into the Code Files table"
+        },
+        {
+          "key": "enter",
+          "does": "opens a migrated file to check its stars, pins, tags, and relations"
+        }
+      ],
+      "expect": "Duplicate code-file documents (active or archived) merge their stars, pins, tags, and relations into the existing `code_file` record, colliding files with different paths move to a free ID, and startup upgrades finish cleanly so What's new and other pages load.",
+      "setting": "signals.separate_code_files",
+      "feature": "Code Files"
+    },
+    {
+      "text": "Agent hooks that report a source file update its migrated [[Code Files]] record instead of creating a duplicate document or second code file",
+      "where": "Data ({page:data}), under Code Files and Documents",
+      "open": "data",
+      "look": "Let an agent edit or read a previously captured source file (even from another pane), then check Code Files and Documents in Data ({page:data}).",
+      "expect": "The existing `code_file` record is updated in place and no duplicate `document` or second `code_file` record appears.",
+      "setting": "signals.separate_code_files",
+      "feature": "Code Files"
+    },
+    {
+      "text": "[[Release]] verification waits for the upgraded daemon's store and fails loudly if `dataNotReady` stays set",
+      "where": "Queues ({page:queues}) and System ({page:system})",
+      "open": "queues",
+      "look": "After a release upgrades the daemon, check the release check step on Queues ({page:queues}) or run `bright daemon status --json` to confirm `dataNotReady` is empty.",
+      "expect": "Release checks wait up to 8 seconds for the daemon to finish opening its data and fail with the `dataNotReady` error instead of passing when a DB upgrade fails.",
+      "feature": "Release Check"
+    }
+  ]
+}
+,
+{
+  "version": "v0.3.144",
+  "date": "2026-12-27",
+  "summary": "[[Pane Status]] tracks real agent turns and shell commands instead of raw terminal output",
+  "changes": [
+    {
+      "text": "Idle [[Pane]] repaints, status-line clocks, and typing no longer flash `runStatus` to `running` or bump `updatedAt`",
+      "where": "Agents ({page:agents}) or By pane ({page:by_pane})",
+      "open": "agents",
+      "look": "Leave an idle agent or shell pane open, or type into its input box without pressing enter, while watching its status badge and `updatedAt` timestamp.",
+      "expect": "Status stays `idle` and `updatedAt` stays still instead of flickering to `running` on clock ticks, redraws, or typing echoes; foreground shell commands still show `running` and return to `idle` at the prompt.",
+      "feature": "Pane Status"
+    },
+    {
+      "text": "[[Agent]] panes flip back to `running` after a prompt or command like `/compact`, and settle cleanly after answers, `ctrl+c`, or exiting a child agent",
+      "where": "Agents ({page:agents}) or By pane ({page:by_pane})",
+      "open": "by_pane",
+      "look": "Send a prompt or `/compact` in an agent pane (including tools that only report turn end), answer a permission prompt, press `ctrl+c`, or exit an agent running inside a shell.",
+      "expect": "Status switches to `running` once output begins, stays `running` while you type or scroll, leaves `needs_input` only on an answering key, settles to `idle` after `ctrl+c` without ending a newer turn, and clears stale hook state when a child agent exits back to a shell.",
+      "feature": "Agent Turns"
+    },
+    {
+      "text": "Raw PTY output is now tracked in its own [[Terminal Activity]] property (`termStatus`: `active`, `quiet`, `exited`) without cluttering history",
+      "where": "Data ({page:data}), under Panes",
+      "open": "data",
+      "steps": [
+        {
+          "key": "j or k",
+          "does": "picks Panes in the left noun list"
+        },
+        {
+          "key": "enter",
+          "does": "moves into the Panes table"
+        },
+        {
+          "key": "enter",
+          "does": "opens a pane record to inspect `runStatus` (Status) and `termStatus` (Terminal Activity) side by side"
+        }
+      ],
+      "expect": "Each pane shows `termStatus` (`active`, `quiet`, or `exited`) separately from `runStatus` (`running`, `idle`, `needs_input`, or `exited`), and keeps only the latest `termStatus` out of record history.",
+      "feature": "Terminal Activity"
+    }
+  ]
+}
+,
+{
+  "version": "v0.3.143",
+  "date": "2026-12-27",
+  "summary": "Page-wide [[Record Time Overlay]] with a [[DateTime]] property picker and local-time toggle",
+  "changes": [
+    {
+      "text": "Overlay `updatedAt`, `createdAt`, or any [[DateTime]] property from the focused record along the right edge of every record on the page (`ui.record_time_prop`)",
+      "where": "Any record page, such as Tasks ({page:tasks}) or Feed ({page:feed}), via the command palette (`:`)",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": ":",
+          "does": "opens the command palette"
+        },
+        {
+          "does": "type `Record time overlay` and press enter to open the datetime property picker (`ui.time_overlay.pick`)"
+        },
+        {
+          "does": "pick Updated At, Created At, or a DateTime property from the focused record (such as Completed At on a task)"
+        },
+        {
+          "does": "open the picker again and pick Off to hide the overlay"
+        }
+      ],
+      "expect": "Every record row with that property shows its timestamp right-aligned along its right edge across pages, while dot strips, open drawers, card borders, and records missing the property stay clean.",
+      "setting": "ui.record_time_prop",
+      "feature": "Record Time Overlay"
+    },
+    {
+      "text": "Switch [[Record Time Overlay]] between relative age and local timezone (`ui.record_time_format`) and reopen the picker from the top-bar `◷` badge",
+      "where": "Tasks ({page:tasks}), top bar and Record Time Overlay picker",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": ":",
+          "does": "opens the command palette"
+        },
+        {
+          "does": "run `Record time overlay` and choose `Switch format -> Local time` (even while Off, the picker reopens with the new format)"
+        },
+        {
+          "does": "pick a property, then click the `◷` sky badge in the top bar to switch property, toggle back to relative age, or turn it off"
+        }
+      ],
+      "expect": "Active overlays show a clickable `◷ <Property> · rel` or `◷ <Property> · <TZ>` badge in the top bar and format timestamps either as compact ages (such as `5m ago`) or local times shortened to fit.",
+      "setting": "ui.record_time_format",
+      "feature": "Record Time Overlay"
+    }
+  ]
+}
+,
+{
+  "version": "v0.3.142",
+  "date": "2026-12-27",
+  "summary": "[[Pipelines]] now start new [[Worktree]] folders from the newest remote main",
+  "changes": [
+    {
+      "text": "[[Pipelines]] fetch the newest remote main before creating a [[Worktree]], while keeping unpushed local commits",
+      "where": "Pipelines ({page:pipelines})",
+      "open": "pipelines",
+      "look": "Run a pipeline that makes its own branch folder; nothing to press—it fetches origin's main first (up to 10 seconds) and starts there without tracking main, or keeps your local HEAD if it has commits not on origin.",
+      "expect": "New pipeline branches start from the newest remote main instead of a stale local checkout, keep local unpushed work when present, and fall back without failing if origin is missing or offline.",
+      "feature": "Pipelines"
+    },
+    {
+      "text": "Pipeline runs now log where their [[Worktree]] began and record `baseBranch` and `baseCommit` on the worktree",
+      "where": "Pipelines ({page:pipelines}) and Data ({page:data}), under Worktrees",
+      "open": "pipelines",
+      "look": "Check the first step's log on a pipeline run for the starting commit line, or open the Worktree record to see `baseBranch` and `baseCommit`.",
+      "expect": "Step 1 records where the branch started; when origin could not be fetched or local unpushed commits were kept, the run summary includes that note too.",
+      "feature": "Worktrees"
+    }
+  ]
+}
+,
+{
+  "version": "v0.3.141",
+  "date": "2026-12-27",
+  "summary": "Composable [[Nouns]] with [[Image]] and [[Clipboard]], richer [[Attachment]] actions, and a separate RELATED section in `;`",
+  "changes": [
+    {
+      "text": "[[Attachment]] records now compose file (`o`/`O`/`r`/`Y`/`D`/`B`/`i`), image (`C`/`N`/`P`), clipboard (`c`/`v`), and attachment (`a`/`S`/`A`/`R`) actions under THIS NOUN",
+      "where": "Data ({page:data}), under Attachments, or any Attachment page",
+      "open": "data",
+      "steps": [
+        {
+          "key": "j or k",
+          "does": "picks Attachments in the left noun list"
+        },
+        {
+          "key": "enter",
+          "does": "moves into the table (press enter again on a row to open it)"
+        },
+        {
+          "key": ";",
+          "does": "opens contextual actions with attachment, file, image, and clipboard actions together under THIS NOUN"
+        },
+        {
+          "key": "esc",
+          "does": "closes the list so you can run those keys directly on the focused attachment"
+        }
+      ],
+      "expect": "Focusing an attachment activates all four minor modes at once: file (`o` open in Bright, `O` open in OS, `r` reveal, `Y`/`D`/`B` copy path/dirname/basename, `i` edit), image (`C` copy image, `N` inspect, `P` copy Markdown), clipboard (`c` copy content, `v` capture), and attachment (`a` copy `@mention`, `S` verify on disk, `A` link task, `R` link pane).",
+      "feature": "Attachments"
+    },
+    {
+      "text": "Related parent actions now sit in their own RELATED section after THIS NOUN in `;` contextual actions (`ui.actions_show_related`)",
+      "where": "Tasks ({page:tasks}), Data ({page:data}), or any record linked to a parent",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "j or k",
+          "does": "focuses a task linked to a project or lane"
+        },
+        {
+          "key": ";",
+          "does": "opens contextual actions with THIS NOUN first and parent actions under RELATED"
+        },
+        {
+          "key": "esc",
+          "does": "closes the actions list"
+        }
+      ],
+      "expect": "Actions for the focused record (and its composed nouns) stay cleanly in THIS NOUN while parent actions (such as project, lane, worktree, task, or pane) appear under RELATED. Turning off `ui.actions_show_related` hides RELATED completely.",
+      "setting": "ui.actions_show_related",
+      "feature": "Contextual Actions"
+    },
+    {
+      "text": "[[Nouns]] can now compose other nouns through `also`, modes can match properties with `hasProp:`, and [[Image]] and [[Clipboard]] are first-class nouns",
+      "where": "Nouns ({page:nouns})",
+      "open": "nouns",
+      "steps": [
+        {
+          "key": "j or k",
+          "does": "moves to Attachments, Images, or Clipboard in the left list"
+        },
+        {
+          "key": "l",
+          "does": "steps into the right-hand details to browse inherited actions and bindings"
+        },
+        {
+          "key": "m",
+          "does": "cycles the mode filter across own and composed bindings"
+        },
+        {
+          "key": "esc",
+          "does": "returns to the noun list"
+        }
+      ],
+      "expect": "Each composed noun header shows `also: ...` (such as `also: file, image, clipboard` on Attachments and `also: file` on Images), its Actions & Bindings include composed actions, and modes with a `hasProp:<name>` guard activate whenever the focused record or dot has that property set.",
+      "feature": "Composable Nouns"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.140",
   "date": "2026-12-27",
   "summary": "Backfill v0.3.139 comparison in [[What's new]] and fix its [[By pane]] shortcut hint",

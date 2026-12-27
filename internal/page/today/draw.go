@@ -194,6 +194,7 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 				ly++
 			}
 			if ly > rowStartY {
+				c.Screen.MarkRecord(tk, render.Rect{X: body.X, Y: rowStartY, W: leftW, H: ly - rowStartY})
 				c.Screen.AddHit(render.HitZone{
 					Rect:  render.Rect{X: body.X, Y: rowStartY, W: leftW, H: ly - rowStartY},
 					Scope: "page", Kind: "row", ID: tk.ID, Index: i,
@@ -372,6 +373,7 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 				y++
 			}
 			if y > rowStartY {
+				c.Screen.MarkRecord(tk, render.Rect{X: x - 1, Y: rowStartY, W: iw + 1, H: y - rowStartY})
 				c.Screen.AddHit(render.HitZone{
 					Rect:  render.Rect{X: x - 1, Y: rowStartY, W: iw + 1, H: y - rowStartY},
 					Scope: "modal", Kind: "row", ID: tk.ID, Index: i,

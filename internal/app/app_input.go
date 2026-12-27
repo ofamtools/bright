@@ -318,8 +318,9 @@ func (a *App) tryFocusedDotMinorKey(keyName string) bool {
 	facts.FocusedKind = dotRec.Kind
 	facts.FocusedID = dotRec.ID
 	facts.HasFocus = true
-	facts.MinorModes = a.minorModes(dotRec.Kind, true)
+	facts.FocusedProps = nonEmptyProps(dotRec, true)
 	facts.Extra = a.withPlace(maps.Clone(facts.Extra), dotRec, nil)
+	facts.MinorModes = a.minorModesForFacts(facts)
 	for _, b := range a.keymap.ActiveBindings(facts) {
 		if !strings.HasPrefix(b.Mode, "minor.") || b.Mode == "minor.pane.live" {
 			continue

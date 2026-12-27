@@ -71,10 +71,11 @@ func (s *paneSession) deliver(text string, submit, force bool) (bool, error) {
 func (s *paneSession) submitLocked() error {
 	for range submitTries {
 		time.Sleep(submitPause)
+		pressed := time.Now()
 		if err := s.typeKeysLocked([]byte{'\r'}); err != nil {
 			return fmt.Errorf("the text is in the pane, but enter failed: %w", err)
 		}
-		s.input.settle() // a quote or an @ in the message is not the user's text
+		s.input.sent(pressed) // a quote or an @ in the message is not the user's text
 		if s.boxTaken() {
 			return nil
 		}
@@ -138,9 +139,6 @@ func (s *paneSession) ready() bool {
 	}
 	return !s.input.midTurn(time.Now()) && !s.asking()
 }
-
-func (s *paneSession) promptTaken() { s.input.promptTaken() }
-func (s *paneSession) turnEnded()   { s.input.turnEnded() }
 
 // PromptTaken notes that the pane's tool took in a prompt, which emptied its box.
 func (m *Multiplexer) PromptTaken(paneID string) {

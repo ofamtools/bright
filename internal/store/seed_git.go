@@ -107,6 +107,7 @@ func seedLateDefaults(ctx context.Context, s *Store) error {
 		offerFilterModeWhereItWorks,
 		respectFocusedDotOnPaneAttach,
 		seedMissingNounMinorModes,
+		seedNounComposition,
 		numbersNameThePlace,
 	} {
 		if err := update(ctx, s); err != nil {

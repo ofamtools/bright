@@ -3,14 +3,15 @@ package keymap
 import "strings"
 
 // Scope is one ring of the ContextChain, ordered from most specific outward:
-// this noun -> this page -> global -> other.
+// this noun -> related -> this page -> global -> other.
 type Scope int
 
 const (
-	ScopeNoun   Scope = 0
-	ScopePage   Scope = 1
-	ScopeGlobal Scope = 2
-	ScopeOther  Scope = 3
+	ScopeNoun    Scope = 0
+	ScopeRelated Scope = 1
+	ScopePage    Scope = 2
+	ScopeGlobal  Scope = 3
+	ScopeOther   Scope = 4
 )
 
 // ScopeLabel returns the human-readable name for a ContextChain ring.
@@ -18,6 +19,8 @@ func ScopeLabel(s Scope) string {
 	switch s {
 	case ScopeNoun:
 		return "this noun"
+	case ScopeRelated:
+		return "related"
 	case ScopePage:
 		return "this page"
 	case ScopeGlobal:

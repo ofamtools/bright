@@ -256,6 +256,7 @@ func (p *Page) drawPanes(c page.Canvas, s page.Snapshot, lay layout) {
 		}
 		age := domain.AgeSince(row.at, s.Now())
 		c.Screen.DrawText(x+w-ageW, y, ageW, fmt.Sprintf("%*s", ageW, age), dim, bg, 0)
+		c.Screen.MarkRecord(row.rec, render.Rect{X: x, Y: y, W: w, H: 1})
 		c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: x, Y: y, W: w, H: 1}, Scope: "page", Kind: "pane", ID: row.rec.ID, Index: i})
 		y++
 		drawn++
