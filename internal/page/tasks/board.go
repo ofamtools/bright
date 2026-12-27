@@ -29,18 +29,19 @@ func newBoard() *board {
 	}
 }
 
-func (b *board) at(n int) int               { return clamp(b.taskIdx, n) }
-func (b *board) rawIdx() int                { return b.taskIdx }
-func (b *board) selectAt(i, n int)          { b.taskIdx = clamp(i, n) }
-func (b *board) setRawIdx(i int)            { b.taskIdx = i }
-func (b *board) isEditing() bool            { return b.editing }
-func (b *board) editingID() string          { return b.editID }
-func (b *board) editingTask(id string) bool { return b.editing && b.editID == id }
-func (b *board) editText() string           { return b.editBuf.String() }
-func (b *board) editCaret() (int, int)      { return b.editBuf.Cursor(), b.editBuf.Len() }
-func (b *board) typeRune(r rune)            { b.editBuf.TypeRune(r) }
-func (b *board) insertSpace()               { b.editBuf.InsertText(" ") }
-func (b *board) applyReadline(op string)    { b.editBuf.ApplyReadline(op) }
+func (b *board) at(n int) int                          { return clamp(b.taskIdx, n) }
+func (b *board) rawIdx() int                           { return b.taskIdx }
+func (b *board) selectAt(i, n int)                     { b.taskIdx = clamp(i, n) }
+func (b *board) setRawIdx(i int)                       { b.taskIdx = i }
+func (b *board) isEditing() bool                       { return b.editing }
+func (b *board) editingID() string                     { return b.editID }
+func (b *board) editingTask(id string) bool            { return b.editing && b.editID == id }
+func (b *board) editText() string                      { return b.editBuf.String() }
+func (b *board) editCaret() (int, int)                 { return b.editBuf.Cursor(), b.editBuf.Len() }
+func (b *board) typeRune(r rune)                       { b.editBuf.TypeRune(r) }
+func (b *board) insertSpace()                          { b.editBuf.InsertText(" ") }
+func (b *board) replaceBeforeCaret(back int, s string) { b.editBuf.ReplaceBeforeCaret(back, s) }
+func (b *board) applyReadline(op string)               { b.editBuf.ApplyReadline(op) }
 func (b *board) setEditWrap(w int, visualLines bool) {
 	b.editBuf.SetWrapMode(textedit.WrapCells)
 	b.editBuf.SetWrapWidth(w)

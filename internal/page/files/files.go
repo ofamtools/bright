@@ -255,9 +255,10 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 			HasViewport: true,
 			InHistory:   true,
 		},
-		Badge:  page.Badge{Text: fmt.Sprintf("▤ Files · %s %s", meta.num, meta.name), Color: "cyan"},
-		Search: sb,
-		Extra:  extra,
+		Badge:   page.Badge{Text: fmt.Sprintf("▤ Files · %s %s", meta.num, meta.name), Color: "cyan"},
+		Search:  sb,
+		ModeFor: "*",
+		Extra:   extra,
 	}
 	if at := cmp.Or(p.st.focused(), p.st.currentDir()); at != "" {
 		f.Places = []string{at}
@@ -381,6 +382,9 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			}
 		}
 	case page.Search:
+		if s != nil {
+			p.st.setFilterMode(s.FilterMode("*"))
+		}
 		if p.st.searchDo(in) {
 			p.st.syncSelectionForProto(p.protoIdx, p.st.searchText())
 			p.syncCursor()
@@ -398,6 +402,7 @@ func (p *Page) syncFromSnapshot(s page.Snapshot) {
 	if s == nil {
 		return
 	}
+	p.st.setFilterMode(s.FilterMode("*"))
 	if !p.protoChosen && p.defaultSetting != "" {
 		raw := settingText(s, p.defaultSetting)
 		if raw != "" && raw != p.appliedDefault {
@@ -810,6 +815,13 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 			p.searching = false
 			return []page.Effect{page.Close{}, page.GoTo{Page: "files"}}
 		}
+	case "reset":
+		if s != nil {
+			p.st.setFilterMode(s.FilterMode("*"))
+		}
+		p.st.syncSelectionForProto(p.protoIdx, p.st.searchText())
+		p.syncCursor()
+		p.settleCursor(p.lastH)
 	case "escape":
 		if p.modal {
 			if p.searching {

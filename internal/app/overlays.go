@@ -399,10 +399,18 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 	a.drawPrefix(box, pal)
 }
 
-// drawPrefix shows a count or a chord that is being typed, over the footer of a modal.
+// drawPrefix shows a count, chord, register prefix, or ctrl+x insert sub-mode over the footer of a modal.
 func (a *App) drawPrefix(box render.Rect, pal render.Palette) {
 	pending := a.keymap.Pending()
-	if a.ui.vimCount == 0 && pending == "" {
+	regBadge := ""
+	if a.regs != nil {
+		regBadge = a.regs.badgeText()
+	}
+	trigBadge := ""
+	if a.triggers != nil {
+		trigBadge = a.triggers.badgeText()
+	}
+	if a.ui.vimCount == 0 && pending == "" && regBadge == "" && trigBadge == "" {
 		return
 	}
 	x, y, maxX := box.X+2, box.Y+box.H-2, box.X+box.W-1
@@ -411,7 +419,13 @@ func (a *App) drawPrefix(box render.Rect, pal render.Palette) {
 		x = a.screen.DrawBadge(x, y, maxX, fmt.Sprintf("COUNT: %d", a.ui.vimCount), pal.Bg, pal.Cyan, true) + 1
 	}
 	if pending != "" {
-		a.screen.DrawBadge(x, y, maxX, "CHORD: "+pending+" …", pal.Bg, pal.Amber, true)
+		x = a.screen.DrawBadge(x, y, maxX, "CHORD: "+pending+" …", pal.Bg, pal.Amber, true) + 1
+	}
+	if trigBadge != "" {
+		x = a.screen.DrawBadge(x, y, maxX, trigBadge, pal.Bg, pal.Violet, true) + 1
+	}
+	if regBadge != "" {
+		a.screen.DrawBadge(x, y, maxX, regBadge, pal.Bg, pal.Emerald, true)
 	}
 }
 

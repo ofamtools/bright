@@ -225,13 +225,17 @@ func (a *App) handleCopyModeKey(k keymap.Key) {
 }
 
 func (a *App) yankCopyModeText(txt string) {
-	a.ui.yankText = txt
+	a.storeRegister(domain.RegUnnamed, domain.RegisterEntry{
+		Kind:  domain.RegisterText,
+		Text:  txt,
+		Label: "Terminal copy",
+	})
 	dispatch.CopyClipboard(txt)
 	lineCount := strings.Count(txt, "\n") + 1
 	if txt == "" {
 		lineCount = 0
 	}
-	a.setStatus(fmt.Sprintf("Copied %d chars (%d line(s)) from terminal to clipboard", len([]rune(txt)), lineCount), false)
+	a.setStatus(fmt.Sprintf("Copied %d chars (%d line(s)) from terminal to clipboard & register \"\"", len([]rune(txt)), lineCount), false)
 }
 
 func (a *App) copyCardModalBox(r render.Rect) render.Rect {

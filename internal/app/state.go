@@ -317,6 +317,24 @@ func (u *uiState) detachTerminal() {
 func (u *uiState) hasOverlay() bool                { return u.overlay != overlayNone }
 func (u *uiState) currentOverlay() overlayKind     { return u.overlay }
 func (u *uiState) currentOverlayRect() render.Rect { return u.overlayRect }
+func (u *uiState) setOverlayInsert(on bool)        { u.overlayInsert = on }
+func (u *uiState) isPasting() bool                 { return u.pasting }
+func (u *uiState) setYank(rec *domain.Record, text string) {
+	if rec != nil {
+		cp := rec.Clone()
+		u.yankRec = &cp
+	} else {
+		u.yankRec = nil
+	}
+	u.yankText = text
+}
+func (u *uiState) yankSnapshot() (*domain.Record, string) {
+	if u.yankRec != nil {
+		cp := u.yankRec.Clone()
+		return &cp, u.yankText
+	}
+	return nil, u.yankText
+}
 func (u *uiState) clearOverlay() {
 	u.overlay = overlayNone
 	u.overlayInsert = false

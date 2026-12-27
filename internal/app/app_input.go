@@ -56,6 +56,7 @@ func (a *App) handleKey(k keymap.Key) {
 	// Track bracketed paste boundaries so pasted newlines never accidentally submit!
 	if k.Name == "paste_start" {
 		a.ui.pasting = true
+		a.closeInputPrefixPopup()
 		return
 	}
 	if k.Name == "paste_end" {
@@ -68,6 +69,18 @@ func (a *App) handleKey(k keymap.Key) {
 
 	if a.prototypeLive() {
 		a.handlePrototypeKey(k)
+		return
+	}
+
+	// Universal ctrl+x insert/modal trigger sub-mode, Vim register prefix (`"` / insert `ctrl+r`),
+	// and live `@ / $ #` prefix autocomplete popup controls.
+	if a.handleInputSubmodeKey(k) {
+		return
+	}
+	if a.handleRegisterPrefixKey(k) {
+		return
+	}
+	if a.handleInputPrefixKey(k) {
 		return
 	}
 
@@ -96,6 +109,9 @@ func (a *App) handleKey(k keymap.Key) {
 		}
 		if a.replyFocused() {
 			a.replyKey(k)
+			if !a.ui.pasting && k.Rune != 0 {
+				a.syncInputPrefixPopup()
+			}
 			return
 		}
 		if mode == "insert" && k.Rune != 0 {
@@ -105,6 +121,9 @@ func (a *App) handleKey(k keymap.Key) {
 				a.afterInput(buf)
 			} else {
 				a.pageType(k.Rune)
+			}
+			if !a.ui.pasting {
+				a.syncInputPrefixPopup()
 			}
 			return
 		}

@@ -132,11 +132,13 @@ func (b *Box) Under(thread domain.Ref) bool { return b.open && b.target.Thread =
 // Editing is true while the box takes the typed text.
 func (b *Box) Editing() bool { return b.editing }
 
-func (b *Box) Text() string             { return b.text.String() }
-func (b *Box) Clear()                   { b.text.Clear() }
-func (b *Box) Type(r rune)              { b.text.TypeRune(r) }
-func (b *Box) Edit(op string)           { b.text.ApplyReadline(op) }
-func (b *Box) Caret() (at, textLen int) { return b.text.Cursor(), b.text.Len() }
+func (b *Box) Text() string                          { return b.text.String() }
+func (b *Box) Clear()                                { b.text.Clear() }
+func (b *Box) Type(r rune)                           { b.text.TypeRune(r) }
+func (b *Box) Insert(s string)                       { b.text.InsertText(s) }
+func (b *Box) ReplaceBeforeCaret(back int, s string) { b.text.ReplaceBeforeCaret(back, s) }
+func (b *Box) Edit(op string)                        { b.text.ApplyReadline(op) }
+func (b *Box) Caret() (at, textLen int)              { return b.text.Cursor(), b.text.Len() }
 
 // SetVisualLines enables or disables visual-line scoping for Readline line operations.
 func (b *Box) SetVisualLines(enabled bool) {

@@ -187,10 +187,11 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	vt, vb := p.rows.ViewRange(len(items))
 	return page.Facts{
-		Editing: p.insert,
-		ModeFor: "*",
-		Caret:   p.buf.Cursor(),
-		TextLen: p.buf.Len(),
+		Editing:  p.insert,
+		ModeFor:  "*",
+		Caret:    p.buf.Cursor(),
+		TextLen:  p.buf.Len(),
+		EditText: p.buf.String(),
 		Cursor: page.Cursor{
 			At:          p.rows.At(len(items)),
 			Size:        len(items),
@@ -208,6 +209,10 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	switch in := in.(type) {
 	case page.Type:
 		p.buf.TypeRune(in.Rune)
+		p.rows.Reset()
+		p.settleViewport(len(p.filtered(s)))
+	case page.ReplaceText:
+		p.buf.ReplaceBeforeCaret(in.Back, in.Text)
 		p.rows.Reset()
 		p.settleViewport(len(p.filtered(s)))
 	case page.Edit:

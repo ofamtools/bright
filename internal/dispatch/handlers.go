@@ -37,6 +37,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	if res, handled, err := d.dispatchFileAction(ctx, actionID, args); handled {
 		return res, err
 	}
+	if res, handled, err := d.dispatchRegisterAction(ctx, actionID, args); handled {
+		return res, err
+	}
 	switch actionID {
 	case "dot.list", "dot.next", "dot.prev", "dot.open", "dot.clear", "dot.cycle_style":
 		return d.dispatchDotAction(ctx, actionID, args)
@@ -375,7 +378,7 @@ func RecordCopyText(rec domain.Record) string {
 		return cmp.Or(rec.StringProp("code"), rec.Title())
 	case "link", "pr", "service":
 		return cmp.Or(rec.StringProp("url"), rec.Title())
-	case "document", "video", "file", "dir":
+	case "attachment", "document", "video", "file", "dir":
 		return cmp.Or(rec.StringProp("path"), rec.StringProp("body"), rec.Title())
 	case "question", "decision":
 		return cmp.Or(rec.StringProp("answer"), rec.StringProp("details"), rec.Title())

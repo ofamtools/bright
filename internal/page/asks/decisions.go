@@ -171,7 +171,7 @@ func optionAt(stop string) int {
 func (p *Decisions) Facts(s page.Snapshot) page.Facts {
 	rows := p.load(s)
 	f := p.side.facts(rows)
-	f.Editing, f.Caret, f.TextLen = p.editing, p.editor.Cursor(), p.editor.Len()
+	f.Editing, f.Caret, f.TextLen, f.EditText = p.editing, p.editor.Cursor(), p.editor.Len(), p.editor.String()
 	if e, ok := p.side.current(rows); ok {
 		f.Extra["stop"] = p.stop
 		for i := range options(e.rec) {
@@ -209,6 +209,8 @@ func (p *Decisions) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		p.editor.TypeRune(in.Rune)
 	case page.Edit:
 		p.editor.ApplyReadline(in.Op)
+	case page.ReplaceText:
+		p.editor.ReplaceBeforeCaret(in.Back, in.Text)
 	case page.Finished:
 		p.finish(in)
 	case page.Command:
@@ -220,7 +222,7 @@ func (p *Decisions) Do(in page.Intent, s page.Snapshot) []page.Effect {
 
 func typed(in page.Intent) bool {
 	switch in.(type) {
-	case page.Type, page.Edit:
+	case page.Type, page.Edit, page.ReplaceText:
 		return true
 	}
 	return false

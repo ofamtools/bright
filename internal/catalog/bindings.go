@@ -204,5 +204,11 @@ const bindingJSON = `[
   {"id":"bind.modal.filter_mode.insert","key":"ctrl+r","mode":"insert","action":"ui.filter_mode.cycle","label":"filter mode","when":"filterByMode","priority":15},
   {"id":"bind.filter.mode.normal","key":"ctrl+r","mode":"normal","action":"ui.filter_mode.cycle","label":"filter mode","when":"filterByMode","priority":15},
   {"id":"bind.modal.filter_mode.picker","key":"ctrl+r","mode":"picker","action":"ui.filter_mode.cycle","label":"filter mode","when":"filterByMode","priority":15},
-  {"id":"bind.modal.filter_mode.picker_m","key":"m","mode":"picker","action":"ui.filter_mode.cycle","label":"filter mode","when":"filterByMode","priority":15}
+  {"id":"bind.modal.filter_mode.picker_m","key":"m","mode":"picker","action":"ui.filter_mode.cycle","label":"filter mode","when":"filterByMode","priority":15},
+  {"id":"bind.register.insert","key":"ctrl+r","mode":"insert","action":"register.pick","label":"insert register","when":"!filterByMode","args":{"quick":true},"priority":14},
+  {"id":"bind.input.submode.insert","key":"ctrl+x","mode":"insert","action":"input.submode","label":"insert actions","priority":20},
+  {"id":"bind.input.submode.picker","key":"ctrl+x","mode":"picker","action":"input.submode","label":"modal actions","priority":20},
+  {"id":"bind.register.pick.picker","key":"g \"","mode":"picker","action":"register.pick","label":"registers","priority":15},
+  {"id":"bind.modal.copy.picker","key":"y y","mode":"picker","action":"record.copy","label":"copy","when":"overlayKind==input || overlayKind==form","priority":15},
+  {"id":"bind.modal.paste.picker","key":"p","mode":"picker","action":"record.paste","label":"paste","when":"overlayKind==input || overlayKind==form || overlayKind==picker || overlayKind==palette || overlayKind==actions","priority":15}
 ]`
