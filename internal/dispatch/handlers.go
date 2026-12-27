@@ -43,6 +43,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	if res, handled, err := d.dispatchRegisterAction(ctx, actionID, args); handled {
 		return res, err
 	}
+	if res, handled, err := d.dispatchQueryAction(ctx, actionID, args); handled {
+		return res, err
+	}
 	switch actionID {
 	case "dot.list", "dot.next", "dot.prev", "dot.open", "dot.clear", "dot.cycle_style":
 		return d.dispatchDotAction(ctx, actionID, args)

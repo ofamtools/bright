@@ -95,8 +95,33 @@ func propertyTypeLabel(sc domain.NounSchema, rec domain.Record, prop string) str
 }
 
 // cellTextSingleLine returns a single-line representation of rec's prop value for grid cells
-// and the bottom peek bar, preserving visibility of line breaks with "↵".
+// and the bottom peek bar, preserving visibility of line breaks with "↵" and avoiding raw JSON dumps.
 func cellTextSingleLine(s page.Snapshot, rec domain.Record, prop string) string {
+	if rec.Kind == "query" && prop == "conditions" {
+		if sum := domain.QueryConditionSummary(rec.Props["conditions"]); sum != "" {
+			return grid.OneLine(sum)
+		}
+	}
+	if raw, ok := rec.Prop(prop); ok {
+		switch v := raw.(type) {
+		case map[string]any:
+			if len(v) == 0 {
+				return ""
+			}
+			if len(v) == 1 {
+				return "1 entry"
+			}
+			return strconv.Itoa(len(v)) + " entries"
+		case []any:
+			if len(v) == 0 {
+				return ""
+			}
+			if len(v) == 1 {
+				return "1 item"
+			}
+			return strconv.Itoa(len(v)) + " items"
+		}
+	}
 	return grid.OneLine(s.Text(rec, prop))
 }
 
@@ -127,6 +152,9 @@ func columnWidths(
 	expanded map[string]bool,
 	custom map[string]int,
 	allCols bool,
+	autoExpand bool,
+	focusCol int,
+	hasFocus bool,
 ) []int {
 	// Default per-column width heuristic for scrollable or customized tables.
 	baseWidth := func(ci int, col string) int {
@@ -151,6 +179,7 @@ func columnWidths(
 
 	return grid.Fit{
 		Body: bodyW, Even: !allCols,
+		AutoExpand: autoExpand, FocusCol: focusCol, HasFocus: hasFocus,
 		Plain:  func(ci int) int { return baseWidth(ci, cols[ci]) },
 		Chosen: func(ci int) int { return custom[cols[ci]] },
 		Wide:   func(ci int) bool { return expanded[cols[ci]] },

@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -105,32 +106,24 @@ func TestFilesPageInspectsAndTracksMarkedFilesAndDirs(t *testing.T) {
 		t.Errorf("Inspector missing minor.dir on focused directory")
 	}
 
-	// Press space on docs/ -> tracks `dir` in SQLite with marked=true and advances to notes.md.
+	// Press space on docs/ -> marks locally in memory (default files.track_marks=false) and advances to notes.md.
 	a.HandleKeyForTest(keymap.Key{Name: "space", Rune: ' '})
 	ctx := a.ctxBG()
-	storedDir, err := st.Get(ctx, rec.Ref())
-	if err != nil {
-		t.Fatalf("expected marked dir persisted in store: %v", err)
-	}
-	if !storedDir.BoolProp("marked") || storedDir.StringProp("dirname") != filepath.Clean(root) || storedDir.StringProp("basename") != "docs" {
-		t.Fatalf("stored dir props = %+v", storedDir.Props)
+	if _, err := st.Get(ctx, rec.Ref()); err == nil {
+		t.Fatalf("browsing/marking docs/ must stay in-memory by default (not persisted in SQLite)")
 	}
 
-	// Now focused on notes.md -> press space to mark & track `file` record.
+	// Now focused on notes.md -> press space to mark in memory without creating a SQLite record.
 	fileRec, ok := a.focusedRecord()
 	if !ok || fileRec.Kind != "file" || fileRec.StringProp("path") != filepath.Clean(notesPath) {
 		t.Fatalf("expected focus on notes.md file record, got %+v (ok=%v)", fileRec, ok)
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "space", Rune: ' '})
-	storedFile, err := st.Get(ctx, fileRec.Ref())
-	if err != nil {
-		t.Fatalf("expected marked file persisted in store: %v", err)
-	}
-	if !storedFile.BoolProp("marked") || storedFile.StringProp("dirname") != filepath.Clean(root) || storedFile.StringProp("basename") != "notes.md" || storedFile.StringProp("ext") != ".md" {
-		t.Fatalf("stored file props = %+v", storedFile.Props)
+	if _, err := st.Get(ctx, fileRec.Ref()); err == nil {
+		t.Fatalf("marking notes.md must stay in-memory by default (not persisted in SQLite)")
 	}
 
-	// Copy dirname (`D`) and basename (`B`) and full path (`Y`) work via minor.file bindings.
+	// Copy dirname (`D`) and basename (`B`) and full path (`Y`) work via minor.file bindings in memory.
 	a.HandleKeyForTest(keymap.Key{Name: "D", Rune: 'D'})
 	if !strings.Contains(a.ui.statusMsg, filepath.Clean(root)) {
 		t.Errorf("D copy dirname status = %q, want dirname %q", a.ui.statusMsg, filepath.Clean(root))
@@ -140,15 +133,28 @@ func TestFilesPageInspectsAndTracksMarkedFilesAndDirs(t *testing.T) {
 		t.Errorf("B copy basename status = %q, want notes.md", a.ui.statusMsg)
 	}
 
-	// `o` opens the focused file in Bright's Show page with live content preview.
+	// `o` opens the focused file in Bright's Show page with live content preview, still in memory.
 	a.HandleKeyForTest(keymap.Key{Name: "o", Rune: 'o'})
 	if a.ui.page != pageShow {
 		t.Fatalf("expected `o` on file to open Show page, got %s", a.ui.page)
+	}
+	if _, err := st.Get(ctx, fileRec.Ref()); err == nil {
+		t.Fatalf("opening file Show page must keep untracked file in-memory only")
 	}
 	frame.Reset()
 	a.RenderFrame(&frame)
 	if !strings.Contains(frame.String(), "hello bright") {
 		t.Errorf("Show page for file missing live content preview:\n%s", frame.String())
+	}
+
+	// Taking a real user action (`*` star) seamlessly materializes the file record into SQLite!
+	a.HandleKeyForTest(keymap.Key{Name: "*", Rune: '*'})
+	storedFile, err := st.Get(ctx, fileRec.Ref())
+	if err != nil {
+		t.Fatalf("starring file must materialize it in SQLite: %v", err)
+	}
+	if !storedFile.BoolProp("starred") || storedFile.StringProp("dirname") != filepath.Clean(root) || storedFile.StringProp("basename") != "notes.md" || storedFile.StringProp("ext") != ".md" {
+		t.Fatalf("materialized file props = %+v", storedFile.Props)
 	}
 
 	// `O` (open in OS) and `r` (reveal) run cleanly from Show page too (NO_EXEC guarded).
@@ -159,5 +165,30 @@ func TestFilesPageInspectsAndTracksMarkedFilesAndDirs(t *testing.T) {
 	a.HandleKeyForTest(keymap.Key{Name: "r", Rune: 'r'})
 	if !strings.Contains(a.ui.statusMsg, "Revealed in OS:") {
 		t.Errorf("r status = %q, want 'Revealed in OS:'", a.ui.statusMsg)
+	}
+}
+
+// An untracked file is only in memory. Its first new property saves it.
+func TestAddCustomPropertyToUntrackedFileSavesIt(t *testing.T) {
+	h := newUI(t)
+	path := filepath.Join(t.TempDir(), "notes.md")
+	if err := os.WriteFile(path, []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h.press("g", "f")
+	h.a.hosted.pages[pageFiles].(*files.Page).SetDir(filepath.Dir(path))
+	rec, ok := h.a.focusedRecord()
+	if !ok || rec.Kind != "file" {
+		t.Fatalf("focused record = %+v, want the file", rec)
+	}
+	h.press("e", "G", "enter")
+	h.fill("sprint", "Property Name")
+	h.fill("Winter", "Value")
+	if _, err := h.st.Get(context.Background(), rec.Ref()); err == nil {
+		t.Fatal("the file was saved before the property was submitted")
+	}
+	h.press("ctrl+s")
+	if got := h.get("file", rec.ID).StringProp("sprint"); got != "Winter" {
+		t.Errorf("sprint = %q, want Winter (status %q)", got, h.a.ui.statusMsg)
 	}
 }

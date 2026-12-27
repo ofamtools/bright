@@ -97,8 +97,11 @@ type Query struct {
 	Mode            FilterModeSpec    `json:"mode,omitzero"` // how Search matches, fuzzy without one
 	Tag             string            `json:"tag,omitempty"`
 	Filters         map[string]string `json:"filters,omitempty"`
+	Conditions      []QueryCondition  `json:"conditions,omitempty"`
+	Match           string            `json:"match,omitempty"` // "and" (default) or "or"
 	SortBy          string            `json:"sortBy,omitempty"`
 	Desc            bool              `json:"desc,omitempty"`
+	Sorts           []QuerySort       `json:"sorts,omitempty"`
 	Limit           int               `json:"limit,omitempty"`
 	IncludeArchived bool              `json:"includeArchived,omitempty"`
 }
@@ -228,9 +231,9 @@ func (n NounSchema) HasLabelProp() bool {
 	return ok && (p.Type == PropString || p.Type == PropText)
 }
 
-// MatchesFilters checks equality constraints, archive visibility, and optional tag filter without interpreting search text.
+// MatchesFilters checks equality constraints, JSON query conditions, archive visibility, and optional tag filter without interpreting search text.
 func (q Query) MatchesFilters(rec Record) bool {
-	if !q.IncludeArchived && q.Filters["archived"] == "" && rec.BoolProp("archived") {
+	if !q.IncludeArchived && q.Filters["archived"] == "" && !ConditionsMentionField(q.Conditions, "archived") && rec.BoolProp("archived") {
 		return false
 	}
 	if q.Tag != "" && !rec.HasTag(q.Tag) {
@@ -245,7 +248,7 @@ func (q Query) MatchesFilters(rec Record) bool {
 			return false
 		}
 	}
-	return true
+	return q.MatchesConditions(rec)
 }
 
 // LabelSchemaDefaults preserves raw property objects, including custom metadata
