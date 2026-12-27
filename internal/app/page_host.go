@@ -27,6 +27,7 @@ import (
 	"bright/internal/page/custom"
 	"bright/internal/page/data"
 	"bright/internal/page/diff"
+	"bright/internal/page/editor"
 	"bright/internal/page/feed"
 	"bright/internal/page/files"
 	"bright/internal/page/focus"
@@ -94,6 +95,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageSchedules:  schedules.Spec(),
 		pageCustom:     custom.Spec(),
 		pageDiff:       diff.Spec(),
+		pageEditor:     editor.Spec(),
 		pageFiles:      filesPage,
 		pageReplay:     replay.Spec(),
 		pageSandbox:    sandbox.Spec(),
@@ -328,19 +330,6 @@ func (d pageSnapshot) Links(rec domain.Record) []view.Link { return d.app.rawLin
 
 func (a *App) dataVersion() int64 { return a.taskIndex.version() }
 
-func (a *App) showRef() domain.Ref {
-	f, ok := a.factsOf(pageShow)
-	if !ok {
-		return domain.Ref{}
-	}
-	return domain.Ref{Kind: f.Extra["refKind"], ID: f.Extra["refId"]}
-}
-
-func (a *App) showHasStack() bool {
-	f, ok := a.factsOf(pageShow)
-	return ok && f.Extra["stack"] != "" && f.Extra["stack"] != "0"
-}
-
 func (a *App) storedRecord(ref domain.Ref) (domain.Record, bool) { return a.reads.record(ref) }
 
 func (a *App) latestRecords(kind string, limit int) []domain.Record {
@@ -497,6 +486,8 @@ func (a *App) do(p page.Page, in page.Intent) {
 			a.handleReplayCapture(e)
 		case page.QuickTerminal:
 			a.quickSpawnAndAttachTerminal(e.TaskID)
+		default:
+			a.doForEditor(p, e)
 		}
 	}
 }

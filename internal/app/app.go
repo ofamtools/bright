@@ -71,6 +71,7 @@ type App struct {
 	dirty       *dirtyHost
 	system      *systemHost
 	paste       panePaste
+	keysOf      pageKeys
 	steps       *stepsStrip
 	pageTabs    *pageTabs
 	decisions   *decisionNews
@@ -354,6 +355,7 @@ func (a *App) Run(ctx context.Context) error {
 	frameTick := time.NewTicker(16 * time.Millisecond)
 	defer frameTick.Stop()
 	defer a.saveMove()
+	defer a.keepTypedText()
 
 	needsRender := true
 	a.renderAndFlush(os.Stdout)

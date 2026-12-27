@@ -279,6 +279,8 @@ type Facts struct {
 	// its text.
 	Editing        bool
 	Caret, TextLen int
+	// TakesKeys means that each key in normal mode goes to the page first, as a Press.
+	TakesKeys bool
 	// CaretMotions means that column motions move the caret when the page is not Editing.
 	CaretMotions bool
 	// Places are the full paths on the disk that Show in Finder offers here, the first one

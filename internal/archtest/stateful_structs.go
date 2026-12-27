@@ -178,6 +178,21 @@ func StatefulStructs() map[string][]string {
 		"internal/app/system_host.go":                {"systemHost"},
 		"internal/sysmon/monitor.go":                 {"Monitor"},
 		"internal/dispatch/system.go":                {"systemDesk"},
+		"internal/app/editor_host.go":                {"pageKeys"},
+		"internal/modal/editor.go":                   {"Editor"},
+		"internal/modal/text.go":                     {"document"},
+		"internal/modal/clipboard.go":                {"clipboard"},
+		"internal/modal/bindings.go":                 {"keyTable"},
+		"internal/structdoc/json.go":                 {"JSON", "Node"},
+		"internal/structdoc/table.go":                {"Table"},
+		"internal/structdoc/markdown.go":             {"Outline"},
+		"internal/page/editor/editor.go":             {"Page"},
+		"internal/page/editor/file.go":               {"file"},
+		"internal/page/editor/tree.go":               {"treeLens"},
+		"internal/page/editor/sheet.go":              {"sheetLens"},
+		"internal/page/editor/outline.go":            {"headLens"},
+		"internal/page/editor/text.go":               {"textLens"},
+		"internal/page/editor/preview.go":            {"previewLens"},
 	}
 }
 

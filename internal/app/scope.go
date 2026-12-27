@@ -453,6 +453,8 @@ func resolveScopePageID(name string) (pageID, bool) {
 		return pageBranches, true
 	case pageFiles:
 		return pageFiles, true
+	case pageEditor:
+		return pageEditor, true
 	case pageReplay:
 		return pageReplay, true
 	case pageActivity:
