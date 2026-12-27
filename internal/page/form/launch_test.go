@@ -287,3 +287,39 @@ func TestLaunchConfirmCarriesClearedProjectAndRequiresPrompt(t *testing.T) {
 		t.Errorf("a blank required prompt was confirmed, row %d", lp.RowIndex())
 	}
 }
+
+func TestLaunchStaysOnAddAcrossSnapshotUpdates(t *testing.T) {
+	snap := newLaunchTestSnap()
+	lp := LaunchSpec(LaunchAsk{
+		Title:           "Spawn Agent Pane",
+		ProfileID:       "claude-opus",
+		ProjectID:       "proj-bright",
+		AllowPromptEdit: true,
+	}).New().(*Launch)
+
+	lp.Do(page.Select{Index: launchRowCwd}, snap)
+	lp.Do(page.Command{Name: "strip_last"}, snap)
+	if lp.CwdCursor() != 4 {
+		t.Fatalf("CwdCursor on + = %d, want 4", lp.CwdCursor())
+	}
+
+	// A new dir arrives in the background while the modal is open -> cursor stays on `+`.
+	snap.records["dir"] = append(snap.records["dir"], domain.Record{
+		ID: "d5", Kind: "dir", Props: map[string]any{"title": "extra", "path": "/work/bright/extra", "projectId": "proj-bright"},
+	})
+	snap.ver++
+	lp.Do(page.Column{Step: 0}, snap)
+	if lp.CwdCursor() != 5 {
+		t.Fatalf("CwdCursor after background dir add = %d, want 5 (+)", lp.CwdCursor())
+	}
+
+	// Stepping left leaves `+` onto the last dir; jumping to start returns to 0.
+	lp.Do(page.Column{Step: -1}, snap)
+	if lp.CwdCursor() != 4 {
+		t.Fatalf("CwdCursor after step left = %d, want 4", lp.CwdCursor())
+	}
+	lp.Do(page.Command{Name: "strip_first"}, snap)
+	if lp.CwdCursor() != 0 {
+		t.Fatalf("CwdCursor after strip_first = %d, want 0", lp.CwdCursor())
+	}
+}
