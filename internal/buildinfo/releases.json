@@ -1,4 +1,60 @@
 [
+{"version":"v0.3.139","since":"v0.3.138",
+"keys":[
+{"what":"new","now":{"id":"bind.input.submode.insert","title":"insert actions","action":"input.submode","key":"ctrl+x","mode":"insert"}}
+,{"what":"new","now":{"id":"bind.input.submode.picker","title":"modal actions","action":"input.submode","key":"ctrl+x","mode":"picker"}}
+,{"what":"new","now":{"id":"bind.modal.copy.picker","title":"copy","action":"record.copy","key":"y y","mode":"picker","when":"overlayKind==input || overlayKind==form"}}
+,{"what":"new","now":{"id":"bind.modal.paste.picker","title":"paste","action":"record.paste","key":"p","mode":"picker","when":"overlayKind==input || overlayKind==form || overlayKind==palette || overlayKind==actions"}}
+,{"what":"new","now":{"id":"bind.register.insert","title":"insert register","action":"register.pick","key":"ctrl+r","mode":"insert","when":"!filterByMode"}}
+,{"what":"new","now":{"id":"bind.register.pick.picker","title":"registers","action":"register.pick","key":"g \"","mode":"picker"}}
+,{"what":"new","now":{"id":"spec.file.edit","title":"edit file","action":"file.edit","key":"i","mode":"minor.file","when":"focusedKind==file"}}
+,{"what":"new","now":{"id":"spec.file.pick","title":"find a file","action":"file.pick","key":"g /","mode":"normal"}}
+,{"what":"new","now":{"id":"spec.record.read_file","title":"read file","action":"record.read_file","key":"g .","mode":"normal","when":"hasPlace"}}
+,{"what":"new","now":{"id":"spec.register.pick","title":"registers","action":"register.pick","key":"g \"","mode":"normal"}}
+],
+"settings":[
+{"what":"new","now":{"id":"editor.line_numbers","title":"Line Numbers in the Editor","value":true}}
+,{"what":"new","now":{"id":"editor.structure_first","title":"Open Files by Their Structure","value":true}}
+,{"what":"new","now":{"id":"editor.vim_keys","title":"Vim's : ; and , in the Editor","value":false}}
+,{"what":"new","now":{"id":"editor.wrap","title":"Wrap Long Lines in the Editor","value":true}}
+,{"what":"new","now":{"id":"signals.separate_code_files","title":"Separate Code Files Noun","value":true}}
+,{"what":"new","now":{"id":"ui.by_pane_standard_page","title":"By Pane at Position 2 in Navigation","value":true}}
+,{"what":"new","now":{"id":"ui.by_pane_terminal_drawer","title":"Live Terminal Drawer in By Pane","value":true}}
+,{"what":"new","now":{"id":"ui.code_files_in_artifacts","title":"Show Code Files in Artifact/Document Lists","value":false}}
+,{"what":"new","now":{"id":"ui.file_reader","title":"How Files Are Read","value":"rich"}}
+,{"what":"new","now":{"id":"ui.input_prefixes","title":"Universal Input Prefixes (@ / $ #)","value":true}}
+,{"what":"new","now":{"id":"ui.path_picker","title":"File Picker on Path Fields","value":"key"}}
+,{"what":"new","now":{"id":"ui.registers_enabled","title":"Vim Registers & Multi-Register Yank/Paste","value":true}}
+,{"what":"new","now":{"id":"ui.tag_programs","title":"Tags Do Something","value":true}}
+,{"what":"new","now":{"id":"ui.tags_page","title":"Tags Page","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"binding.gaps","title":"Show open binding gaps"}}
+,{"what":"new","now":{"id":"file.edit","title":"Edit file in Bright","key":"i"}}
+,{"what":"new","now":{"id":"file.pick","title":"File picker","key":"g /"}}
+,{"what":"new","now":{"id":"file.query","title":"Find values in a JSON file"}}
+,{"what":"new","now":{"id":"file.set_value","title":"Change a value in a JSON file"}}
+,{"what":"new","now":{"id":"file.write","title":"Write a text file"}}
+,{"what":"new","now":{"id":"input.complete_prefix","title":"Trigger input prefix autocomplete"}}
+,{"what":"new","now":{"id":"input.insert_context","title":"Insert from context"}}
+,{"what":"new","now":{"id":"input.pick_file","title":"Pick file into input"}}
+,{"what":"new","now":{"id":"input.submode","title":"Insert / modal actions sub-mode"}}
+,{"what":"new","now":{"id":"record.read_file","title":"Read file","key":"g ."}}
+,{"what":"new","now":{"id":"register.clear","title":"Clear registers"}}
+,{"what":"new","now":{"id":"register.list","title":"List registers"}}
+,{"what":"new","now":{"id":"register.pick","title":"Pick register","key":"g \""}}
+,{"what":"new","now":{"id":"register.set","title":"Set register"}}
+,{"what":"new","now":{"id":"register.show","title":"Show register"}}
+,{"what":"new","now":{"id":"tag.customize","title":"Say what a tag does"}}
+,{"what":"new","now":{"id":"ui.page.tags","title":"Open Tags"}}
+],
+"pages":[
+{"what":"new","now":{"id":"editor","title":"Editor"}}
+,{"what":"new","now":{"id":"tags","title":"Tags"}}
+],
+"nouns":[
+{"what":"new","now":{"id":"code_file","title":"Code Files"}}
+]},
 {"version":"v0.3.138","since":"v0.3.137",
 "settings":[
 {"what":"new","now":{"id":"ui.prompt_launch_picker","title":"Prompt Launch Profile/Project/Cwd Picker","value":true}}

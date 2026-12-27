@@ -15,7 +15,7 @@
       "text": "[[By pane]] is now standard page #2 (`g 2`) with a toggleable live terminal drawer (`v` toggle, `enter`/`i` attach, `z` zoom), and [[Code Files]] (`code_file`) are separated from [[Documents & Artifacts]]",
       "where": "By pane ({page:by_pane}) and Data ({page:data})",
       "open": "by_pane",
-      "look": "Press `g 2` to open By pane and `v` to toggle the live terminal drawer",
+      "look": "Press {page:by_pane} to open By pane and `v` to toggle the live terminal drawer",
       "setting": "ui.by_pane_standard_page",
       "feature": "By Pane & Code Files"
     },
