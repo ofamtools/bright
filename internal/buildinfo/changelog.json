@@ -1,5 +1,28 @@
 [
 {
+  "version": "v0.3.172",
+  "date": "2026-12-27",
+  "summary": "[[Shared Markdown Web Viewer]] on `o-mdweb` with unified `bright web serve` index, and [[Serialized Turn Updates & Lane Trees]]",
+  "changes": [
+    {
+      "text": "[[Shared Markdown Web Viewer]] runs Bright Web on the shared `o-mdweb` library and keeps `bright web serve <path>` on Bright's document index",
+      "where": "Bright Web (`bright web` or `bright web serve <path>`) and its Document Index (`/md/index`)",
+      "look": "Run `bright web serve <path>` without `--index` and open the Document Index, or open a Markdown file with `bright web open <file>`.",
+      "expect": "Markdown files, Mermaid diagrams, and the Document Index render the same as before, and `bright web serve <path>` now shares `mdweb-index.json` beside Bright's database with the dashboard and daemon unless `--index` is passed.",
+      "feature": "Bright Web"
+    },
+    {
+      "text": "[[Serialized Turn Updates & Lane Trees]] route per-pane turn writes through one owner and unify lane hierarchies and summaries",
+      "where": "Feed ({page:feed}), Tasks ({page:tasks}), and Agents ({page:agents})",
+      "open": "feed",
+      "look": "Send prompts to an active agent pane, watch turns settle on Feed ({page:feed}), and browse nested lanes and summaries on Tasks ({page:tasks}) and Agents ({page:agents}).",
+      "expect": "Turn updates from hooks, screen settling, and pane sends serialize cleanly per pane without clobbering status or text, while lane trees and task or turn summaries stay consistent.",
+      "feature": "Turns & Lanes"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.171",
   "date": "2026-12-27",
   "summary": "[[Unified Git Runner]] across repos and pipelines, [[Event-Driven Scheduler]] without 1-second polling, and [[Embedded JSON Definitions]] for built-in actions and records",
