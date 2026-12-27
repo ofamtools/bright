@@ -1,5 +1,62 @@
 [
 {
+  "version": "v0.3.164",
+  "date": "2026-12-27",
+  "summary": "[[Task Notes, Gutters & Running-Agent Gradient]] (`z n`, `z g`) and [[Universal Comments]] (`❞`, `r`, `R`)",
+  "changes": [
+    {
+      "text": "[[Task Notes Gutter, Inline Toggle & Hub Display]] show `✎` on tasks with notes, expand notes inline with `z n`, and display notes in the Task Hub overview and drawer (`ui.tasks_notes_gutter`, `ui.tasks_inline_notes`, `ui.tasks_hub_notes`)",
+      "where": "Tasks ({page:tasks}) list, lanes, Task Hub overview, drawer, and Tasks modal; Config ({page:config}) for `ui.tasks_notes_gutter`, `ui.tasks_inline_notes`, `ui.tasks_hub_notes`, and `ui.tasks_modal_height_pct`",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "z n",
+          "does": "expands or collapses the focused task's notes inline below its row (tasks with notes show `✎` in their gutter)"
+        }
+      ],
+      "expect": "Tasks with notes show a `✎` gutter mark, expand inline per task with `z n` (or everywhere via `ui.tasks_inline_notes`), and render notes in the Task Hub overview and drawer. Priority and status gutter bars also appear across lanes and the Tasks modal (`ui.tasks_modal_height_pct`, default `86`).",
+      "setting": "ui.tasks_notes_gutter",
+      "feature": "Task Notes"
+    },
+    {
+      "text": "[[Synced 40-Color Running-Agent Gradient]] (`ui.tasks_running_gradient`) animates tasks with a running agent pane in unison across Tasks and the Tasks modal, with `z g` toggling speed (`ui.tasks_gradient_speed`)",
+      "where": "Tasks ({page:tasks}) and the Tasks modal when a task has a live running agent pane; Config ({page:config}) for `ui.tasks_running_gradient` and `ui.tasks_gradient_speed`",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "z g",
+          "does": "switches the running-agent gradient between every render frame (`frame`) and every 0.5 seconds (`half_sec`)"
+        }
+      ],
+      "expect": "Tasks with a live running agent pane animate in unison across screen columns on Tasks and in the Tasks modal, while plain shells stay static. Turn it off via `ui.tasks_running_gradient` on Config ({page:config}) or `task.toggle_gradient`.",
+      "setting": "ui.tasks_running_gradient",
+      "feature": "Running Gradient"
+    },
+    {
+      "text": "[[Universal Comments & Unread Gutter]] add a `comment` noun (`❞`) attachable to any record (`comment.add`, `comment.reply`, `comment.mark_read`, `comment.list`) and color a task's `❞` gutter amber while any direct or threaded comment is unread (`ui.tasks_comment_gutter`)",
+      "where": "Data ({page:data}) under `Comments` (`comment`), and Tasks ({page:tasks}) row gutters and Task Hub; Config ({page:config}) for `ui.tasks_comment_gutter`",
+      "open": "data",
+      "steps": [
+        {
+          "does": "select `Comments` on Data ({page:data}) to browse comments attached to tasks or other records"
+        },
+        {
+          "key": "r",
+          "does": "posts a threaded reply to the focused comment and propagates unread status to related tasks"
+        },
+        {
+          "key": "R",
+          "does": "marks the focused comment read"
+        }
+      ],
+      "expect": "Tasks with direct or threaded comments show `❞` (plus a count when more than one) in their row gutter—bold amber while any comment is unread and muted once all are read—and list them in the Task Hub. Turn off `ui.tasks_comment_gutter` on Config ({page:config}) to hide the badge.",
+      "setting": "ui.tasks_comment_gutter",
+      "feature": "Comments"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.163",
   "date": "2026-12-27",
   "summary": "[[Audio & Media Control Center]] (`g &`), [[Phase-1 Dictation]] (`g '`, `ctrl+x d`), [[Question-First Turn Summaries]] (`summary.question_first`), four small repairs, and automatic recovery for interrupted releases",

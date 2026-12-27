@@ -1,4 +1,33 @@
 [
+{"version":"v0.3.164","since":"v0.3.163",
+"keys":[
+{"what":"new","now":{"id":"spec.comment.mark_read","title":"mark read","action":"comment.mark_read","key":"R","mode":"minor.comment","when":"focusedKind==comment"}}
+,{"what":"new","now":{"id":"spec.comment.reply","title":"reply comment","action":"comment.reply","key":"r","mode":"minor.comment","when":"focusedKind==comment"}}
+,{"what":"new","now":{"id":"spec.task.toggle_gradient_speed","title":"gradient speed","action":"task.toggle_gradient_speed","key":"z g","mode":"minor.task","when":"focusedKind==task"}}
+,{"what":"new","now":{"id":"spec.task.toggle_notes","title":"toggle notes","action":"task.toggle_notes","key":"z n","mode":"minor.task","when":"focusedKind==task"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.tasks_comment_gutter","title":"Tasks Comment Unread Gutter","value":true}}
+,{"what":"new","now":{"id":"ui.tasks_gradient_speed","title":"Tasks Gradient Stepping Speed","value":"frame"}}
+,{"what":"new","now":{"id":"ui.tasks_hub_notes","title":"Show Task Notes in Hub Overview","value":true}}
+,{"what":"new","now":{"id":"ui.tasks_inline_notes","title":"Expand Task Notes Inline","value":false}}
+,{"what":"new","now":{"id":"ui.tasks_modal_height_pct","title":"Tasks Modal Height (%)","value":86}}
+,{"what":"new","now":{"id":"ui.tasks_notes_gutter","title":"Tasks Notes Gutter Indicator","value":true}}
+,{"what":"new","now":{"id":"ui.tasks_running_gradient","title":"Tasks Running-Agent Gradient Animation","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"comment.add","title":"Add comment to any record"}}
+,{"what":"new","now":{"id":"comment.list","title":"List comments for a record or task"}}
+,{"what":"new","now":{"id":"comment.mark_read","title":"Mark comment read or unread","key":"R"}}
+,{"what":"new","now":{"id":"comment.reply","title":"Reply to a comment","key":"r"}}
+,{"what":"new","now":{"id":"task.toggle_detail_right","title":"Toggle right-pane full body mode"}}
+,{"what":"new","now":{"id":"task.toggle_gradient","title":"Toggle running-agent gradient animation"}}
+,{"what":"new","now":{"id":"task.toggle_gradient_speed","title":"Toggle running-agent gradient speed","key":"z g"}}
+,{"what":"new","now":{"id":"task.toggle_notes","title":"Toggle inline task notes","key":"z n"}}
+],
+"nouns":[
+{"what":"new","now":{"id":"comment","title":"Comments"}}
+]},
 {"version":"v0.3.163","since":"v0.3.162",
 "keys":[
 {"what":"new","now":{"id":"spec.dictation.open","title":"dictate","action":"dictation.open","key":"g '","mode":"normal"}}
