@@ -85,6 +85,19 @@ func (p *Page) layout() layout {
 	case hasMissing:
 		lay.wishRows = max(2, avail-1)
 	}
+	if p.packed {
+		// Each list takes only the rows it fills, so that the next section follows right below.
+		// What a short action list leaves goes to the missing actions.
+		if hasActions {
+			lay.actRows = min(lay.actRows, max(1, len(p.shownActions())))
+			if hasMissing {
+				lay.wishRows = max(1, avail-lay.actRows-3)
+			}
+		}
+		if hasMissing {
+			lay.wishRows = min(lay.wishRows, len(p.det.missingList())+1)
+		}
+	}
 
 	y := 3
 	for _, sec := range sections {
