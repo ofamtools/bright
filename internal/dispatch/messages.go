@@ -226,10 +226,13 @@ func (d *Dispatcher) queueText(ctx context.Context, t PaneText, state string) (d
 	return rec, nil
 }
 
+// ownerName is the person who uses Bright, where the name of a sender stands.
+const ownerName = "You"
+
 // sender names who sends, in the user's words. It never comes from the arguments.
 func (d *Dispatcher) sender(ctx context.Context) (name, paneID string) {
 	if d.byOwner(ctx) {
-		return "You", ""
+		return ownerName, ""
 	}
 	if origin := domain.Origin(ctx); origin != "" {
 		return origin, ""
