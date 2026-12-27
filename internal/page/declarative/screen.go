@@ -1,0 +1,131 @@
+package declarative
+
+import (
+	"slices"
+
+	"bright/internal/domain"
+	"bright/internal/page"
+	"bright/internal/render"
+	"bright/internal/tui/presenter"
+	"bright/internal/tui/renderer"
+	"bright/internal/tui/value"
+	"bright/internal/tui/views"
+	"bright/internal/vt"
+)
+
+// Painter draws what Go still draws by itself, such as the things of What's new, where the view has a canvas
+// with its name.
+type Painter func(Place)
+
+// Place is the canvas of a Painter. Line is -1 outside the list, and Back is the color behind it.
+type Place struct {
+	Canvas   page.Canvas
+	Snapshot page.Snapshot
+	Rect     render.Rect
+	Line     int
+	Focused  bool
+	Back     vt.Color
+}
+
+// starGlyph is what the template star draws.
+const starGlyph = render.StarGlyph
+
+// tellScreen notes what the shell reads from a picture: where one can click, where records stand, and which
+// signs of a status are in sight. Then the painters draw.
+func (h *Host) tellScreen(c page.Canvas, s page.Snapshot, tree renderer.LayoutTree, height int) {
+	for t := range tree.Texts() {
+		tellSign(c.Screen, t)
+	}
+	win, items := h.rows.Window(height)
+	row := func(ref value.Ref) int {
+		return win.First + max(0, slices.IndexFunc(items, func(it presenter.ItemPresenter) bool { return it.Ref() == ref }))
+	}
+	for b := range tree.Boxes() {
+		at := render.Rect{X: b.Rect.X, Y: b.Rect.Y, W: b.Rect.W, H: b.Rect.H}
+		ref := b.Scope.Ref
+		switch b.Scope.Trait {
+		case "":
+		case "row":
+			c.Screen.AddHit(render.HitZone{Rect: at, Scope: "page", Kind: "row", ID: h.idOf(ref), Index: row(ref)})
+		case "section":
+			i, _ := h.data.index(ref.ID)
+			c.Screen.AddHit(render.HitZone{Rect: at, Scope: "page", Kind: "section", ID: h.data.section(i), Index: row(ref)})
+		default:
+			c.Screen.AddHit(render.HitZone{Rect: at, Scope: "page", Kind: string(b.Scope.Trait), ID: ref.ID})
+		}
+		if slices.Contains(b.Traits, "record") {
+			if rec, ok := h.recordOf(ref); ok {
+				c.Screen.MarkRecord(rec, at)
+			}
+		}
+	}
+	for b := range tree.Boxes() {
+		if b.Kind != views.Canvas {
+			continue
+		}
+		at := render.Rect{X: b.Rect.X, Y: b.Rect.Y, W: b.Rect.W, H: b.Rect.H}
+		if b.Canvas == "scroll" {
+			c.Screen.DrawScrollBadge(at.X+at.W, at.Y, win.First, win.Total-win.After-win.First, win.Total, c.Palette, c.Palette.Bg)
+			continue
+		}
+		paint, ok := h.spec.Painters[b.Canvas]
+		if !ok {
+			continue
+		}
+		p := Place{Canvas: c, Snapshot: s, Rect: at, Line: -1, Back: c.Screen.CellAt(at.X, at.Y).BG}
+		if i, ok := h.data.index(b.Scope.Ref.ID); ok {
+			p.Line, p.Focused = i, value.NodeID(b.Scope.Ref.ID) == h.state.Cursor
+		}
+		paint(p)
+	}
+}
+
+// idOf is what the shell knows a line by: the ID of its record.
+func (h *Host) idOf(ref value.Ref) string {
+	rec, _ := h.recordOf(ref)
+	return rec.ID
+}
+
+func (l lines) section(i int) string { return l.all[i].Section }
+
+// tellSign notes a text that is a sign of its own, such as a status word or the star.
+func tellSign(screen *render.Screen, t renderer.PlacedText) {
+	spec, ok := domain.IndicatorSpec{}, false
+	if t.Text == starGlyph {
+		spec, ok = domain.LookupIndicatorByKey("badge:star")
+	} else if len(t.Text) <= 20 {
+		spec, ok = domain.LookupExactStatusText(t.Text)
+	}
+	if ok {
+		screen.RecordIndicator(render.RenderedIndicator{
+			Key: spec.Key, Label: spec.Label, Glyph: spec.Glyph, ColorToken: spec.ColorToken, Category: spec.Category, Meaning: spec.Meaning,
+			BadgeRect: render.Rect{X: t.Rect.X, Y: t.Rect.Y, W: t.Rect.W, H: 1},
+		})
+	}
+}
+
+// themeOf names the colors of a palette that say what a part is.
+func themeOf(pal render.Palette) value.Theme {
+	t := value.Theme{ID: "palette " + pal.Name}
+	for _, c := range []struct {
+		name string
+		is   vt.Color
+	}{
+		{"text", pal.Text}, {"dim", pal.TextDim}, {"bg", pal.Bg}, {"surface", pal.Surface}, {"surfaceHi", pal.SurfaceHi},
+		{"border", pal.Border}, {"focus", pal.Focus}, {"focusBg", pal.FocusBg},
+	} {
+		t.Tokens = append(t.Tokens, value.Token{Name: c.name, Color: value.FormatColor(value.Color(c.is))})
+	}
+	return t
+}
+
+// colorsFor adds the colors that say what something means. They go through SemanticColor, so that nothing but
+// the focus ever has the color of the focus.
+func (h *Host) colorsFor(tones []string) {
+	for _, name := range tones {
+		if !slices.ContainsFunc(h.theme.Tokens, func(t value.Token) bool { return t.Name == name }) {
+			color := value.FormatColor(value.Color(h.palette.SemanticColor(name)))
+			h.theme.Tokens = append(h.theme.Tokens, value.Token{Name: name, Color: color})
+		}
+	}
+}

@@ -24,8 +24,8 @@ func (r reading) hides(x row) bool {
 	if !r.searching() {
 		return false
 	}
-	at := x.look()
-	name := cmp.Or(at.Title, x.ofThing().Name())
+	at := x.looks
+	name := cmp.Or(at.Title, x.thing.Name())
 	_, ok := r.search.MatchFields(name, "", strings.Join([]string{name, at.Label, at.Value, at.Detail}, " "))
 	return !ok
 }
@@ -44,26 +44,25 @@ func (r reading) steps(far releasebook.Progress) (heading, bool, []row) {
 	var out []row
 	waits := true // the first one that has not begun says so
 	for i, st := range far.Steps() {
-		x := look{Sign: "✓", SignIn: good, Title: releasebook.StepName(st.Name), ValueIn: dim, EndIn: muted, End: releasebook.Took(ran(st))}
+		x := look{Sign: "✓", SignIn: "emerald", Title: releasebook.StepName(st.Name), ValueIn: "dim", EndIn: "muted", End: releasebook.Took(ran(st))}
 		about := ""
 		switch st.Status {
 		case "passed":
 			x.Value = releasebook.Came(st, st.Kind == "shell")
 			about = x.Value
 		case "pending":
-			x.Sign, x.SignIn, x.TitleIn = "○", muted, dim
+			x.Sign, x.SignIn, x.TitleIn = "○", "muted", "dim"
 			if waits {
 				x.End, waits = "next", false
 			}
 		case "running":
-			x.Sign, x.SignIn, x.Value, x.ValueIn = "●", busy, "at work", busy
+			x.Sign, x.SignIn, x.Value, x.ValueIn = "●", "amber", "at work", "amber"
 		case "needs_input":
-			x.Sign, x.SignIn, x.Value, x.ValueIn = "?", yours, "waits for you", yours
+			x.Sign, x.SignIn, x.Value, x.ValueIn = "?", "orange", "waits for you", "orange"
 		default:
-			x.Sign, x.SignIn, x.Value, x.ValueIn = "✗", bad, strings.ReplaceAll(st.Status, "_", " "), bad
+			x.Sign, x.SignIn, x.Value, x.ValueIn = "✗", "crimson", strings.ReplaceAll(st.Status, "_", " "), "crimson"
 		}
-		out = append(out, row{is: onStep, in: title, name: fmt.Sprint(i, st.ID), looks: x}.
-			opens(run, run.ID != "", "").saying(about))
+		out = append(out, saying(opens(row{is: onStep, in: title, name: fmt.Sprint(i, st.ID), looks: x}, run, run.ID != "", ""), about))
 	}
 	h := head(title, len(out), "")
 	h.Value, h.End = "WHAT CAME OUT", "TOOK"
@@ -74,7 +73,7 @@ func (r reading) steps(far releasebook.Progress) (heading, bool, []row) {
 func (r reading) goes(title string, parts []releasebook.Part) (heading, bool, []row) {
 	var out []row
 	for _, p := range parts {
-		x := look{Sign: "✓", SignIn: good, Title: p.Title(), Value: "went out", ValueIn: good}
+		x := look{Sign: "✓", SignIn: "emerald", Title: p.Title(), Value: "went out", ValueIn: "emerald"}
 		if title == "WENT OUT" {
 			x.Value = ""
 		}
@@ -82,14 +81,14 @@ func (r reading) goes(title string, parts []releasebook.Part) (heading, bool, []
 			x.Value = strings.TrimSpace(x.Value + " with the " + releasebook.Nth(p.Try()) + " try")
 		}
 		if p.Outcome() == domain.PartTaken {
-			x.Sign, x.SignIn, x.Value = "●", busy, ""
+			x.Sign, x.SignIn, x.Value = "●", "amber", ""
 		}
 		about := upper(x.Value)
 		if before, of, ok := r.book.Earlier(p); ok {
 			was := "was in the " + releasebook.Nth(before.Try()) + " try of " + of.Version()
 			about = join(about, "it "+was+" before")
 			if x.Value == "" {
-				x.Value, x.ValueIn = was, dim
+				x.Value, x.ValueIn = was, "dim"
 			} else {
 				x.Detail = was
 			}
@@ -105,7 +104,7 @@ func (r reading) goes(title string, parts []releasebook.Part) (heading, bool, []
 			if r.rel.Record().StringProp("madeBy") == "by_hand" {
 				text = "not known: it was made by hand"
 			}
-			out = append(out, row{is: onText, in: title, name: "none", looks: look{Title: text, TitleIn: muted}})
+			out = append(out, row{is: onText, in: title, name: "none", looks: look{Title: text, TitleIn: "muted"}})
 			return heading{Title: title}, false, out
 		}
 	}
@@ -118,7 +117,7 @@ func (r reading) branch(section string, p releasebook.Part, x look, about string
 	if !ok {
 		rec, ok = p.Record(), true
 	}
-	return row{is: onBranch, in: section, name: p.Record().ID, looks: x, part: p}.opens(rec, ok, "").saying(p.Title() + "\n" + about)
+	return saying(opens(row{is: onBranch, in: section, name: p.Record().ID, looks: x, part: p}, rec, ok, ""), p.Title()+"\n"+about)
 }
 
 // leftOut are the branches that a try had, and that did not go along: where each is now, and why.
@@ -140,9 +139,9 @@ func (r reading) leftOut(parts []releasebook.Part) (heading, bool, []row) {
 	for _, p := range parts {
 		now, nth := r.book.Now(p), releasebook.Nth(p.Try())+" try"
 		why := r.book.Why(p)
-		x := look{Sign: "✗", SignIn: bad, Title: p.Title(), Value: now.Text(), ValueIn: toneOf(now), Detail: nth}
+		x := look{Sign: "✗", SignIn: "crimson", Title: p.Title(), Value: now.Text(), ValueIn: now.Tone(), Detail: nth}
 		if x.Value == "" {
-			x.Value, x.ValueIn = "nothing is known of it since", muted
+			x.Value, x.ValueIn = "nothing is known of it since", "muted"
 		}
 		if !blameless && why != "" {
 			x.Detail = releasebook.TryWith(p.Try(), why)
@@ -189,11 +188,11 @@ func (r reading) staysOut() (heading, bool, []row) {
 		if left || r.book.RepoOf(rec) != r.rel.RepoID() {
 			continue
 		}
-		x := look{Sign: "◷", SignIn: toneOf(h.Where()), Title: h.Title(), Value: h.Where().Text(), ValueIn: toneOf(h.Where()), Detail: h.Why()}
+		x := look{Sign: "◷", SignIn: h.Where().Tone(), Title: h.Title(), Value: h.Where().Text(), ValueIn: h.Where().Tone(), Detail: h.Why()}
 		if h.Where().Way() == releasebook.WaitsForYou {
 			x.Sign = "?"
 		}
-		out = append(out, row{is: onBranch, in: title, name: rec.ID, looks: x}.opens(rec, true, "").saying(h.Title()+"\n"+upper(join(x.Value, x.Detail))))
+		out = append(out, saying(opens(row{is: onBranch, in: title, name: rec.ID, looks: x}, rec, true, ""), h.Title()+"\n"+upper(join(x.Value, x.Detail))))
 	}
 	return head(title, len(out), ""), false, out
 }
@@ -211,15 +210,14 @@ func (r reading) sources() (heading, bool, []row) {
 	} {
 		for _, p := range parts {
 			rec, ok := r.s.Record(domain.Ref{Kind: sort.kind, ID: p.Record().StringProp(sort.prop)})
-			if !ok || slices.ContainsFunc(out, func(x row) bool { return x.called(rec.ID) }) {
+			if !ok || slices.ContainsFunc(out, func(x row) bool { return x.name == rec.ID }) {
 				continue
 			}
-			x := look{Label: sort.label, Title: releasebook.FirstLine(rec.Title()), TitleIn: link, Value: r.state(rec), ValueIn: dim}
+			x := look{Label: sort.label, Title: releasebook.FirstLine(rec.Title()), TitleIn: "cyan", Value: r.state(rec), ValueIn: "dim"}
 			if len(parts) > 1 {
 				x.Detail = p.Title()
 			}
-			out = append(out, row{is: onSource, in: title, name: rec.ID, looks: x}.opens(rec, true, "").
-				saying(x.Title+"\n"+sort.label+" of "+p.Title()))
+			out = append(out, saying(opens(row{is: onSource, in: title, name: rec.ID, looks: x}, rec, true, ""), x.Title+"\n"+sort.label+" of "+p.Title()))
 		}
 	}
 	return head(title, len(out), ""), false, out
@@ -253,12 +251,12 @@ func (r reading) tries() (heading, bool, []row) {
 	}
 	var out []row
 	for i, a := range all {
-		x := look{Label: releasebook.Nth(a.N()), Title: a.Began().Local().Format("15:04") + "  " + releasebook.Took(a.Took()), TitleIn: dim, EndIn: muted}
+		x := look{Label: releasebook.Nth(a.N()), Title: a.Began().Local().Format("15:04") + "  " + releasebook.Took(a.Took()), TitleIn: "dim", EndIn: "muted"}
 		went, back, n := a.With(domain.PartWentOut), a.With(domain.PartWentBack), len(a.Parts())
 		many := plural(n, "branch", "branches")
 		switch {
 		case len(went) > 0:
-			x.Sign, x.SignIn, x.Value, x.ValueIn, x.End = "✓", good, many+" went out", good, "out"
+			x.Sign, x.SignIn, x.Value, x.ValueIn, x.End = "✓", "emerald", many+" went out", "emerald", "out"
 			if n == 1 {
 				x.Value = "1 branch went out"
 			}
@@ -266,11 +264,11 @@ func (r reading) tries() (heading, bool, []row) {
 				x.Value = fmt.Sprintf("%d of %d went out", len(went), n)
 			}
 		case r.rel.Out() && i == len(all)-1:
-			x.Sign, x.SignIn, x.End = "✓", good, "out"
+			x.Sign, x.SignIn, x.End = "✓", "emerald", "out"
 		case r.rel.State() == domain.ReleaseAtWork && i == len(all)-1:
-			x.Sign, x.SignIn, x.Value, x.ValueIn, x.End = "●", busy, many, busy, "at work"
+			x.Sign, x.SignIn, x.Value, x.ValueIn, x.End = "●", "amber", many, "amber", "at work"
 		default:
-			x.Sign, x.SignIn, x.Value, x.ValueIn, x.End = "✗", bad, many, bad, "stopped"
+			x.Sign, x.SignIn, x.Value, x.ValueIn, x.End = "✗", "crimson", many, "crimson", "stopped"
 			about := a.Parts()
 			if len(back) > 0 {
 				about, x.End = back, "went back"
@@ -282,9 +280,7 @@ func (r reading) tries() (heading, bool, []row) {
 			}
 		}
 		run, ok := a.Run()
-		out = append(out, row{is: onTry, in: title, name: fmt.Sprint(a.N()), looks: x}.
-			opens(run, ok, "The run of this try is not kept any more").
-			saying(upper(join(releasebook.Nth(a.N())+" try, "+a.Began().Local().Format("2 January 15:04"), x.Value))))
+		out = append(out, saying(opens(row{is: onTry, in: title, name: fmt.Sprint(a.N()), looks: x}, run, ok, "The run of this try is not kept any more"), upper(join(releasebook.Nth(a.N())+" try, "+a.Began().Local().Format("2 January 15:04"), x.Value))))
 	}
 	return head(title, len(all), "enter opens the run"), false, out
 }
@@ -294,14 +290,14 @@ func (r reading) changes(title string) (heading, bool, []row) {
 	var out []row
 	for _, rec := range whatsnew.ChangesFrom(r.s, r.rel.ID()) {
 		about, _ := whatsnew.AboutChange(r.s, rec)
-		out = append(out, row{is: onChange, in: title, name: rec.ID, looks: look{Title: releasebook.FirstLine(rec.Title())}}.opens(rec, true, "").saying(about))
+		out = append(out, saying(opens(row{is: onChange, in: title, name: rec.ID, looks: look{Title: releasebook.FirstLine(rec.Title())}}, rec, true, ""), about))
 	}
 	if len(out) > 0 {
 		return head(title, len(out), ""), false, out
 	}
 	for i, line := range strings.Split(r.rel.Record().StringProp("news"), "\n") {
 		if line = releasebook.FirstLine(strings.TrimLeft(line, "-* ")); line != "" {
-			out = append(out, row{is: onText, in: title, name: fmt.Sprint(i), looks: look{Sign: "·", SignIn: muted, Title: line, TitleIn: dim}, absent: "It is not on What's new"}.saying(line))
+			out = append(out, saying(row{is: onText, in: title, name: fmt.Sprint(i), looks: look{Sign: "·", SignIn: "muted", Title: line, TitleIn: "dim"}, absent: "It is not on What's new"}, line))
 		}
 	}
 	note := ""
@@ -332,7 +328,7 @@ func (r reading) things() ([]section, string) {
 	for _, t := range whatsnew.Things(r.s, diff) {
 		rec, ok := t.Record()
 		title := strings.ToUpper(t.Section())
-		of[title] = append(of[title], row{is: onThing, in: title, name: t.ID(), thing: t}.opens(rec, ok, ""))
+		of[title] = append(of[title], opens(row{is: onThing, in: title, name: t.ID(), thing: t}, rec, ok, ""))
 	}
 	var out []section
 	var none []string
@@ -343,7 +339,7 @@ func (r reading) things() ([]section, string) {
 		}
 		counts := map[string]int{}
 		for _, x := range of[title] {
-			counts[x.ofThing().What()]++
+			counts[x.thing.What()]++
 		}
 		var parts []string
 		for _, what := range [][2]string{{domain.ReleaseNew, "new"}, {domain.ReleaseChanged, "changed"}, {domain.ReleaseRemoved, "gone"}} {

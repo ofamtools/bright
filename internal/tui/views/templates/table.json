@@ -1,0 +1,4 @@
+{"id": "table", "params": [{"name": "of"}],
+ "root": {"use": "rows", "args": {"tracks": [1, "*"], "traits": ["sort"]}, "children": [
+   {"use": "slot", "id": "names"},
+   {"use": "list", "id": "body", "args": {"of": "$of"}, "children": [{"use": "slot", "id": "row"}, {"use": "slot", "id": "after"}]}]}}

@@ -1,0 +1,4 @@
+{"id": "row",
+ "root": {"use": "grid", "args": {"tracks": [1, "*"], "minH": 1}, "children": [
+   {"use": "text", "args": {"text": {"focused && live": "▌"}, "tone": "focus", "repeat": true, "wrap": true}},
+   {"use": "box", "args": {"fill": {"focused && live": "focusBg", "focused": "surface"}, "hit": "row", "traits": {"marked": ["record"]}}, "children": [{"use": "slot"}]}]}}

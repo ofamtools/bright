@@ -1,0 +1,58 @@
+{"ID": "releases", "Shape": "page", "Sources": [{"Name": "rows", "From": "rows"}],
+ "Root": {"use": "rows", "args": {"tracks": ["0/1@24", "*"]}, "children": [{"use": "box"}, {"use": "box", "children": [
+   {"use": "text", "when": "small", "args": {"text": "Releases needs more room", "tone": "muted"}},
+   {"use": "rows", "when": "!small", "args": {"tracks": [1, 1, 1, "*", 1, 1], "pad": [0, 2, 0, 1]}, "children": [
+     {"use": "box", "args": {"pad": [0, 0, 0, 1]}, "children": [{"use": "grid", "args": {"tracks": ["*", 2, "auto"]}, "children": [
+       {"use": "text", "args": {"prop": "head"}}, {"use": "box"}, {"use": "text", "args": {"prop": "repo", "tone": "dim"}}]}]},
+     {"use": "canvas", "args": {"name": "scroll"}},
+     {"use": "box", "args": {"pad": [0, 0, 0, 1]}, "children": [
+       {"use": "text", "when": "rows.empty", "args": {"prop": "nothing", "tone": "muted"}},
+       {"use": "grid", "when": "!rows.empty", "args": {"tracks": [2, 1, 1, 9, 1, "*8", "0/2@48", "0/16@48", "0/2@90", "0/5@90", "0/2@118", "0/18@118", "0/2@90", "0/13@90", 2, 6]}, "children": [
+       {"use": "box"},
+       {"use": "box"},
+       {"use": "box"},
+       {"use": "text", "args": {"text": "VERSION", "tone": "muted"}},
+       {"use": "box"},
+       {"use": "text", "args": {"text": "WHAT IT BROUGHT", "tone": "muted"}},
+       {"use": "box"},
+       {"use": "text", "args": {"text": "BRANCHES", "tone": "muted"}},
+       {"use": "box"},
+       {"use": "text", "args": {"text": "TRIES", "tone": "muted"}},
+       {"use": "box"},
+       {"use": "text", "args": {"text": "NEW IN IT", "tone": "muted"}},
+       {"use": "box"},
+       {"use": "text", "args": {"text": "THIS MAC", "tone": "muted"}},
+       {"use": "box"},
+       {"use": "text", "args": {"text": "   OUT", "tone": "muted"}}]}]},
+     {"use": "outline", "args": {"of": "rows"}, "children": [{"use": "stack", "each": "rows", "children": [
+       {"use": "box", "when": "begins && !first", "args": {"minH": 1}},
+       {"use": "box", "when": "begins && heading", "args": {"pad": [0, 0, 0, 1]}, "children": [{"use": "line", "args": {"gap": 2}, "children": [
+         {"use": "text", "args": {"prop": "section", "tone": "cyan", "weight": "bold", "cut": true}}, {"use": "text", "args": {"prop": "count", "tone": "muted"}}]}]},
+       {"use": "row", "when": "!partial && !earlier", "children": [{"use": "stack", "children": [
+       {"use": "grid", "args": {"tracks": [2, 1, 1, 9, 1, "*8", "0/2@48", "0/16@48", "0/2@90", "0/5@90", "0/2@118", "0/18@118", "0/2@90", "0/13@90", 2, 6]}, "children": [
+       {"use": "box", "children": [{"use": "star", "when": "marked"}]},
+       {"use": "text", "args": {"prop": "sign", "weight": "bold", "cut": true}},
+       {"use": "box"},
+       {"use": "text", "args": {"prop": "version", "tone": {"starred": "amber"}, "weight": "bold"}},
+       {"use": "box"},
+       {"use": "box", "children": [{"use": "text", "when": "!part", "args": {"prop": "title", "tone": {"starred": "amber"}, "weight": {"starred": "bold"}}}, {"use": "grid", "when": "part", "args": {"tracks": [2, 1, 1, 1, "*"]}, "children": [{"use": "text", "args": {"prop": "arm", "tone": "border"}}, {"use": "box"}, {"use": "text", "args": {"prop": "mark", "weight": "bold"}}, {"use": "box"}, {"use": "text", "args": {"prop": "title", "tone": "dim"}}]}]},
+       {"use": "box"},
+       {"use": "text", "when": "!note", "args": {"prop": "branches"}},
+       {"use": "box", "when": "!note"},
+       {"use": "text", "when": "!note", "args": {"prop": "tries"}},
+       {"use": "box", "when": "!note"},
+       {"use": "text", "when": "!note", "args": {"prop": "news", "tone": "dim"}},
+       {"use": "text", "when": "note", "args": {"span": 5, "prop": {"width>=94": "note", "": "noteNarrow"}, "tone": {"part": "muted", "": "dim"}}},
+       {"use": "box"},
+       {"use": "text", "when": "!part", "args": {"prop": "mac"}},
+       {"use": "text", "when": "part && width>=94", "args": {"prop": "mac", "span": 3}},
+       {"use": "box", "when": "!part"},
+       {"use": "text", "when": "!part", "args": {"prop": "out", "tone": "dim", "cut": true}}]},
+       {"use": "grid", "when": "far", "args": {"tracks": [2, 1, 1, 9, 1, "*8", "0/2@48", "0/16@48", "0/2@90", "0/5@90", "0/2@118", "0/18@118", "0/2@90", "0/13@90", 2, 6]}, "children": [
+         {"use": "box", "args": {"span": 5}}, {"use": "box", "children": [{"use": "text", "args": {"text": "└─", "tone": "border"}}, {"use": "canvas", "args": {"name": "far"}}]}]}]}]},
+       {"use": "row", "when": "!partial && earlier", "children": [{"use": "grid", "args": {"tracks": [2, 1, 1, "*"]}, "children": [
+         {"use": "box"}, {"use": "text", "args": {"text": {"folded && !searching": "▸", "": "▾"}, "tone": "muted"}}, {"use": "box"},
+         {"use": "line", "args": {"gap": 2}, "children": [
+           {"use": "text", "args": {"prop": "section", "tone": "cyan", "weight": "bold", "cut": true}}, {"use": "text", "args": {"prop": "count", "tone": "muted"}}]}]}]}]}]},
+     {"use": "box"},
+     {"use": "box", "args": {"pad": [0, 0, 0, 1]}, "children": [{"use": "text", "args": {"prop": "hint", "tone": "muted"}}]}]}]}]}}

@@ -1,0 +1,2 @@
+{"id": "list", "params": [{"name": "of"}],
+ "root": {"use": "scroll", "args": {"of": "$of", "traits": ["scroll", "select"]}, "children": [{"use": "slot"}]}}
