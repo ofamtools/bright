@@ -42,9 +42,14 @@ func readAnswer(result map[string]any) Answer {
 	return out
 }
 
-// isWrapped is true for the answer of an MCP tool: a list of parts that each have a type.
+// isWrapped is true for the answer of an MCP tool: a list of parts that each have a type. An empty
+// list alone can be data of a service, so then something else has to show that it is one.
 func isWrapped(v map[string]any) bool {
 	parts, ok := v["content"].([]any)
+	if ok && len(parts) == 0 {
+		_, failed := v["isError"].(bool)
+		return failed || v["structuredContent"] != nil
+	}
 	return ok && !slices.ContainsFunc(parts, func(p any) bool {
 		part, _ := p.(map[string]any)
 		kind, _ := part["type"].(string)

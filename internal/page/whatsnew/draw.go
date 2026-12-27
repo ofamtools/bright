@@ -267,10 +267,8 @@ func (p *Page) drawRow(c page.Canvas, s page.Snapshot, r render.Rect, cols colum
 	// New entries stand out; what has been seen steps back.
 	fg, attr := pal.TextDim, vt.Attr(0)
 	switch {
-	case win.afterUpdate(rec) && win.highlight:
-		fg = pal.Text
 	case win.afterUpdate(rec):
-		fg = pal.Muted
+		fg = win.textColor(pal)
 	case state == domain.ChangeNew:
 		fg, attr = pal.Text, vt.AttrBold
 	}

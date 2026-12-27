@@ -145,6 +145,14 @@ func (w window) afterUpdate(rec domain.Record) bool {
 	return w.newer(rec.StringProp("version")) && (st == domain.ChangeNew || st == domain.ChangeSeen)
 }
 
+// textColor is the colour for the text of an entry that comes with the next update.
+func (w window) textColor(pal render.Palette) vt.Color {
+	if w.highlight {
+		return pal.Text
+	}
+	return pal.Muted
+}
+
 func (w window) look(rec domain.Record, pal render.Palette) (rune, string, vt.Color) {
 	if w.afterUpdate(rec) {
 		if w.highlight {

@@ -796,8 +796,8 @@ func TestGateRegistryCoversEveryStatefulStruct(t *testing.T) {
 		}
 		files[name] = src
 	}
-	if total != 20 || len(statefulStructs) != 18 {
-		t.Fatalf("contract lists %d structs in %d files, want 20 in 18", total, len(statefulStructs))
+	if total != 19 || len(statefulStructs) != 17 {
+		t.Fatalf("contract lists %d structs in %d files, want 19 in 17", total, len(statefulStructs))
 	}
 
 	root := t.TempDir()

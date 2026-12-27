@@ -302,6 +302,9 @@ func (d *Dispatcher) readConnector(ctx context.Context, conn domain.Record, out 
 	}
 	answer, err := c.Run(ctx, out.Tool, runlayer.Fill(input, func(name string) any {
 		if name == "channels" {
+			if len(channels) == 0 {
+				return nil // a nil []string in an any is not nil, and would be sent as null
+			}
 			return channels
 		}
 		return conn.Props[name]
