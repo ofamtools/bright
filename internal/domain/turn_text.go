@@ -76,6 +76,18 @@ func AnswerWithNote(turn Record) string {
 // goes on later makes the turn whole again.
 func TurnIsWhole(turn Record) bool { return turn.StringProp(TextStateProp) == TextWhole }
 
+// KnownWhole corrects the copy of a turn that is marked as read off the screen although the agent
+// itself gave prompt and answer. An earlier Bright did that when a pane ended and the place of the
+// turn in a long conversation was not found.
+func KnownWhole(turn Record) Record {
+	if turn.StringProp(TextStateProp) != TextScreen || !PromptFromAgent(turn) || !AnswerFromAgent(turn) || strings.TrimSpace(turn.StringProp("response")) == "" {
+		return turn
+	}
+	turn = turn.Clone()
+	turn.Props[TextStateProp] = TextWhole
+	return turn
+}
+
 // TurnIsOver reports whether nothing more is to come in a turn, so that it can be summarized and
 // sorted. It is the only place that decides this. quiet counts for agents that do not say
 // whether helpers of theirs still run, and for texts off the screen.

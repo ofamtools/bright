@@ -65,6 +65,7 @@ func (t *turnSummarizer) remakeFirst(ctx context.Context, cfg SummaryConfig, lin
 // remake prepares a turn that somebody asked for. An answer that has a summary already is no
 // reason against it, as it is when Bright does it by itself. refused says why it cannot be made.
 func (t *turnSummarizer) remake(ctx context.Context, turn domain.Record, now time.Time) (j summaryJob, refused, err error) {
+	turn = domain.KnownWhole(turn)
 	switch {
 	case turn.StringProp(domain.AnsweredWithProp) != "":
 		return j, errors.New("the agent answered this message together with another one. Its answer and its summary are there"), nil

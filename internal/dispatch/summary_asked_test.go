@@ -152,3 +152,20 @@ func TestAnOldSummaryComesBackFromTheHistory(t *testing.T) {
 		t.Errorf("after it was asked for once more: %q", r.summary("t"))
 	}
 }
+
+func TestATurnMarkedAsReadOffTheScreenIsWholeWhenAHookGaveItsTexts(t *testing.T) {
+	r := newSummaryRig(t)
+	r.asInOldTimes("hook")
+	r.asInOldTimes("screen")
+	r.patch("hook", map[string]any{"textState": "screen", "status": "answered"})
+	r.patch("screen", map[string]any{"textState": "screen", "status": "answered", "captureSource": "vt"})
+	r.set("setting", "feed.summary_debounce_sec", "value", 0)
+	if said := r.again("screen"); !strings.Contains(said, "no finished answer") {
+		t.Errorf("a text off the screen: %q", said)
+	}
+	r.again("hook")
+	r.says("New")
+	if r.after(0); r.summary("hook") != "New" || r.summary("screen") != "Old" {
+		t.Errorf("hook %q, screen %q", r.summary("hook"), r.summary("screen"))
+	}
+}
