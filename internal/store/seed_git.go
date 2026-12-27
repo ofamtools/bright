@@ -18,7 +18,6 @@ func seedLateDefaults(ctx context.Context, s *Store) error {
 		hideCleanupOnWorkTabs,
 		offerFilterModeWhereItWorks,
 		respectFocusedDotOnPaneAttach,
-		seedMissingNounMinorModes,
 		seedNounComposition,
 		numbersNameThePlace,
 	} {

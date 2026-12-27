@@ -1,0 +1,3476 @@
+{
+  "nouns": [
+    {
+      "labelProp": "title",
+      "kind": "project",
+      "plural": "Projects",
+      "icon": "◈",
+      "color": "cyan",
+      "description": "First-class projects with custom icon, color, and theme, linked many-to-many with tasks, links, docs, and any artifact.",
+      "minorMode": "minor.project",
+      "columns": [
+        "title",
+        "icon",
+        "color",
+        "themeId",
+        "status"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "icon",
+          "type": "string",
+          "default": "◈"
+        },
+        {
+          "name": "color",
+          "type": "enum",
+          "options": [
+            "cyan",
+            "violet",
+            "emerald",
+            "amber",
+            "rose",
+            "blue",
+            "teal",
+            "indigo",
+            "magenta",
+            "crimson",
+            "lime",
+            "gold",
+            "jade",
+            "plum",
+            "sky",
+            "orchid",
+            "pink"
+          ]
+        },
+        {
+          "name": "themeId",
+          "type": "ref",
+          "targetKind": "theme"
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "options": [
+            "active",
+            "paused",
+            "done"
+          ],
+          "default": "active"
+        },
+        {
+          "name": "description",
+          "type": "text"
+        },
+        {
+          "name": "cwd",
+          "type": "dir"
+        },
+        {
+          "name": "dirs",
+          "type": "json",
+          "listOf": "folder"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "dir",
+      "plural": "Directories",
+      "icon": "⊞",
+      "color": "amber",
+      "description": "Working directories and filesystem folders assigned to projects (including inherited pane working directories).",
+      "minorMode": "minor.dir",
+      "columns": [
+        "title",
+        "path",
+        "projectId"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "path",
+          "type": "dir"
+        },
+        {
+          "name": "description",
+          "type": "text"
+        },
+        {
+          "name": "projectId",
+          "type": "ref",
+          "targetKind": "project"
+        },
+        {
+          "name": "useCount",
+          "type": "int",
+          "default": 0
+        },
+        {
+          "name": "lastUsedAt",
+          "type": "datetime"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "context",
+      "plural": "Context Items",
+      "icon": "❖",
+      "color": "cyan",
+      "description": "Saved project and task context items (notes, instructions, files, URLs, snippets, commands, references) fetched by agents.",
+      "minorMode": "minor.context",
+      "columns": [
+        "title",
+        "contextKind",
+        "projectId",
+        "pinned"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "contextKind",
+          "type": "enum",
+          "options": [
+            "note",
+            "instruction",
+            "file",
+            "url",
+            "snippet",
+            "command",
+            "reference"
+          ],
+          "default": "note"
+        },
+        {
+          "name": "body",
+          "type": "text"
+        },
+        {
+          "name": "path",
+          "type": "path"
+        },
+        {
+          "name": "url",
+          "type": "url"
+        },
+        {
+          "name": "pinned",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "options": [
+            "active",
+            "archived"
+          ],
+          "default": "active"
+        },
+        {
+          "name": "projectId",
+          "type": "ref",
+          "targetKind": "project"
+        },
+        {
+          "name": "taskId",
+          "type": "ref",
+          "targetKind": "task"
+        },
+        {
+          "name": "sourceRef",
+          "type": "string"
+        },
+        {
+          "name": "sourceProp",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "lane",
+      "plural": "Lanes",
+      "icon": "∥",
+      "color": "cyan",
+      "description": "Tracked agent workstreams/lanes linked to tasks, panes, worktrees, and PRs.",
+      "minorMode": "minor.lane",
+      "parentProp": "parentId",
+      "columns": [
+        "title",
+        "laneStatus",
+        "taskId",
+        "paneId",
+        "branch"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "laneStatus",
+          "type": "enum",
+          "options": [
+            "planned",
+            "running",
+            "review",
+            "done",
+            "merged",
+            "parked",
+            "cancelled"
+          ],
+          "default": "planned"
+        },
+        {
+          "name": "taskId",
+          "type": "ref",
+          "targetKind": "task"
+        },
+        {
+          "name": "parentId",
+          "type": "ref",
+          "targetKind": "lane"
+        },
+        {
+          "name": "paneId",
+          "type": "ref",
+          "targetKind": "pane"
+        },
+        {
+          "name": "orchestratorPaneId",
+          "type": "ref",
+          "targetKind": "pane"
+        },
+        {
+          "name": "worktreeId",
+          "type": "ref",
+          "targetKind": "worktree"
+        },
+        {
+          "name": "branch",
+          "type": "string"
+        },
+        {
+          "name": "wave",
+          "type": "string"
+        },
+        {
+          "name": "feature",
+          "type": "string"
+        },
+        {
+          "name": "summary",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "task",
+      "plural": "Tasks",
+      "icon": "◆",
+      "color": "amber",
+      "description": "Hierarchical work items linked to agent panes, turns, pipelines, and context.",
+      "minorMode": "minor.task",
+      "parentProp": "parentId",
+      "columns": [
+        "title",
+        "status",
+        "priority",
+        "harness",
+        "level"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "body",
+          "type": "text"
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "options": [
+            "todo",
+            "in_progress",
+            "review",
+            "blocked",
+            "done"
+          ],
+          "default": "todo"
+        },
+        {
+          "name": "priority",
+          "type": "enum",
+          "options": [
+            "p0",
+            "p1",
+            "p2",
+            "p3"
+          ],
+          "default": "p2"
+        },
+        {
+          "name": "level",
+          "type": "int",
+          "default": 1
+        },
+        {
+          "name": "order",
+          "type": "int",
+          "default": 0
+        },
+        {
+          "name": "spacer",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "parentId",
+          "type": "ref",
+          "targetKind": "task"
+        },
+        {
+          "name": "harness",
+          "type": "ref",
+          "targetKind": "harness"
+        },
+        {
+          "name": "cwd",
+          "type": "dir"
+        },
+        {
+          "name": "projectId",
+          "type": "ref",
+          "targetKind": "project"
+        },
+        {
+          "name": "notes",
+          "type": "text"
+        },
+        {
+          "name": "starred",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "todayDate",
+          "type": "string"
+        },
+        {
+          "name": "todayHistory",
+          "type": "json"
+        },
+        {
+          "name": "todayHealth",
+          "type": "string"
+        },
+        {
+          "name": "todayProgress",
+          "type": "string"
+        },
+        {
+          "name": "todayChecklistDocId",
+          "type": "ref",
+          "targetKind": "document"
+        },
+        {
+          "name": "todayCheckedAt",
+          "type": "datetime"
+        },
+        {
+          "name": "completedAt",
+          "type": "datetime"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "pane",
+      "plural": "Agent Panes",
+      "icon": "▸",
+      "color": "violet",
+      "description": "Live multiplexed PTY sessions running CLI AI agents or shells.",
+      "minorMode": "minor.pane",
+      "parentProp": "parentId",
+      "columns": [
+        "title",
+        "harness",
+        "model",
+        "runStatus",
+        "cwd"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "harness",
+          "type": "ref",
+          "targetKind": "harness"
+        },
+        {
+          "name": "profileId",
+          "type": "ref",
+          "targetKind": "profile"
+        },
+        {
+          "name": "model",
+          "type": "string"
+        },
+        {
+          "name": "runStatus",
+          "label": "Status",
+          "type": "enum",
+          "options": [
+            "running",
+            "idle",
+            "needs_input",
+            "exited"
+          ],
+          "default": "idle",
+          "description": "Agent turn or shell command status (running, idle, needs_input, exited)."
+        },
+        {
+          "name": "termStatus",
+          "label": "Terminal Activity",
+          "type": "enum",
+          "options": [
+            "active",
+            "quiet",
+            "exited"
+          ],
+          "default": "quiet",
+          "description": "Raw pseudo-terminal output activity (active, quiet, exited), separate from agent or shell command status.",
+          "history": "latest"
+        },
+        {
+          "name": "command",
+          "type": "string"
+        },
+        {
+          "name": "cwd",
+          "type": "dir"
+        },
+        {
+          "name": "taskId",
+          "type": "ref",
+          "targetKind": "task"
+        },
+        {
+          "name": "laneId",
+          "type": "ref",
+          "targetKind": "lane"
+        },
+        {
+          "name": "projectId",
+          "type": "ref",
+          "targetKind": "project"
+        },
+        {
+          "name": "parentId",
+          "type": "ref",
+          "targetKind": "pane"
+        },
+        {
+          "name": "unread",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "pinned",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "starred",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "summary",
+          "type": "text"
+        },
+        {
+          "name": "sweptDate",
+          "type": "string"
+        },
+        {
+          "name": "source",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "turn",
+      "plural": "Feed Turns",
+      "icon": "●",
+      "color": "cyan",
+      "description": "Prompt and response turns streamed across all active agent sessions.",
+      "minorMode": "minor.turn",
+      "columns": [
+        "title",
+        "status",
+        "harness",
+        "taskId"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "role",
+          "type": "enum",
+          "options": [
+            "user",
+            "agent",
+            "system"
+          ],
+          "default": "user"
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "options": [
+            "working",
+            "queued",
+            "answered",
+            "done",
+            "failed"
+          ],
+          "default": "queued"
+        },
+        {
+          "name": "harness",
+          "type": "string"
+        },
+        {
+          "name": "prompt",
+          "type": "text"
+        },
+        {
+          "name": "response",
+          "type": "text"
+        },
+        {
+          "name": "paneId",
+          "type": "ref",
+          "targetKind": "pane"
+        },
+        {
+          "name": "taskId",
+          "type": "ref",
+          "targetKind": "task"
+        },
+        {
+          "name": "laneId",
+          "type": "ref",
+          "targetKind": "lane"
+        },
+        {
+          "name": "unread",
+          "type": "bool",
+          "default": true
+        },
+        {
+          "name": "pinned",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "starred",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "summary",
+          "type": "text"
+        },
+        {
+          "name": "sweptDate",
+          "type": "string"
+        },
+        {
+          "name": "source",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "pipeline",
+      "plural": "Pipelines",
+      "icon": "⚡",
+      "color": "emerald",
+      "description": "Deterministic + AI task automation workflows mixing shell, gate, record, and agent steps.",
+      "minorMode": "minor.pipeline",
+      "columns": [
+        "title",
+        "status",
+        "taskId",
+        "lastRunId"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "description",
+          "type": "text"
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "options": [
+            "ready",
+            "running",
+            "passed",
+            "failed"
+          ],
+          "default": "ready"
+        },
+        {
+          "name": "taskId",
+          "type": "ref",
+          "targetKind": "task"
+        },
+        {
+          "name": "cwd",
+          "type": "dir"
+        },
+        {
+          "name": "useWorktree",
+          "type": "bool"
+        },
+        {
+          "name": "steps",
+          "type": "json"
+        },
+        {
+          "name": "lastRunId",
+          "type": "ref",
+          "targetKind": "run"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "run",
+      "plural": "Pipeline Runs",
+      "icon": "⟳",
+      "color": "blue",
+      "description": "Execution records for deterministic and agent-assisted pipeline runs.",
+      "columns": [
+        "title",
+        "status",
+        "currentStep",
+        "summary"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "taskTitle",
+          "type": "string"
+        },
+        {
+          "name": "pipelineId",
+          "type": "ref",
+          "targetKind": "pipeline"
+        },
+        {
+          "name": "taskId",
+          "type": "ref",
+          "targetKind": "task"
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "options": [
+            "queued",
+            "running",
+            "paused",
+            "needs_input",
+            "passed",
+            "failed",
+            "cancelled"
+          ]
+        },
+        {
+          "name": "currentStep",
+          "type": "string"
+        },
+        {
+          "name": "summary",
+          "type": "text"
+        },
+        {
+          "name": "useWorktree",
+          "type": "bool"
+        },
+        {
+          "name": "worktreeId",
+          "type": "ref",
+          "targetKind": "worktree"
+        },
+        {
+          "name": "worktreePath",
+          "type": "dir"
+        },
+        {
+          "name": "branch",
+          "type": "string"
+        },
+        {
+          "name": "stepLogs",
+          "type": "json"
+        },
+        {
+          "name": "artifactsDir",
+          "type": "dir"
+        },
+        {
+          "name": "manifestPath",
+          "type": "file"
+        }
+      ]
+    },
+    {
+      "labelProp": "name",
+      "kind": "step",
+      "plural": "Pipeline Steps",
+      "icon": "→",
+      "color": "cyan",
+      "description": "Standalone reusable pipeline steps (shell, gate, record, or agent) attached many-to-many via has_step relations.",
+      "minorMode": "minor.step",
+      "columns": [
+        "name",
+        "stepKind",
+        "harness",
+        "command"
+      ],
+      "properties": [
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "stepKind",
+          "type": "enum",
+          "options": [
+            "agent",
+            "shell",
+            "gate",
+            "record"
+          ],
+          "default": "agent"
+        },
+        {
+          "name": "harness",
+          "type": "ref",
+          "targetKind": "harness"
+        },
+        {
+          "name": "prompt",
+          "type": "text"
+        },
+        {
+          "name": "command",
+          "type": "string"
+        },
+        {
+          "name": "expect",
+          "type": "string"
+        },
+        {
+          "name": "action",
+          "type": "string"
+        },
+        {
+          "name": "loopBackTo",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "document",
+      "plural": "Documents & Artifacts",
+      "icon": "▤",
+      "color": "emerald",
+      "description": "Markdown docs, specs, reports, and files created or referenced by agents and tasks.",
+      "minorMode": "minor.document",
+      "columns": [
+        "title",
+        "format",
+        "path",
+        "taskId",
+        "paneId"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "path",
+          "type": "file"
+        },
+        {
+          "name": "format",
+          "type": "string",
+          "default": "md"
+        },
+        {
+          "name": "body",
+          "type": "text"
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "options": [
+            "captured",
+            "draft",
+            "final"
+          ],
+          "default": "captured"
+        },
+        {
+          "name": "taskId",
+          "type": "ref",
+          "targetKind": "task"
+        },
+        {
+          "name": "paneId",
+          "type": "ref",
+          "targetKind": "pane"
+        },
+        {
+          "name": "runId",
+          "type": "ref",
+          "targetKind": "run"
+        },
+        {
+          "name": "worktreeId",
+          "type": "ref",
+          "targetKind": "worktree"
+        },
+        {
+          "name": "repoId",
+          "type": "ref",
+          "targetKind": "repo"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "prompt",
+      "plural": "Saved Prompts",
+      "icon": "✦",
+      "color": "violet",
+      "description": "Reusable prompt templates and summarization prompts organized by category, noun kind, and project.",
+      "columns": [
+        "title",
+        "category",
+        "scopeKind",
+        "targetKind",
+        "model"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "category",
+          "type": "enum",
+          "options": [
+            "summarize",
+            "review",
+            "general"
+          ],
+          "default": "general"
+        },
+        {
+          "name": "scopeKind",
+          "type": "enum",
+          "options": [
+            "general",
+            "kind",
+            "project",
+            "category"
+          ],
+          "default": "general"
+        },
+        {
+          "name": "group",
+          "type": "string"
+        },
+        {
+          "name": "targetKind",
+          "type": "ref",
+          "targetKind": "noun"
+        },
+        {
+          "name": "projectId",
+          "type": "ref",
+          "targetKind": "project"
+        },
+        {
+          "name": "model",
+          "type": "string"
+        },
+        {
+          "name": "harness",
+          "type": "ref",
+          "targetKind": "harness"
+        },
+        {
+          "name": "body",
+          "type": "text"
+        },
+        {
+          "name": "tags",
+          "type": "tags"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "verb",
+      "plural": "Composed Verbs",
+      "icon": "λ",
+      "color": "magenta",
+      "description": "User-defined composed verbs stored as live data records, executed through the unified step runner and exposed live to MCP, CLI, and Command Palette.",
+      "minorMode": "minor.verb",
+      "columns": [
+        "title",
+        "actionId",
+        "enabled",
+        "mode"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "actionId",
+          "type": "string"
+        },
+        {
+          "name": "noun",
+          "type": "string"
+        },
+        {
+          "name": "verb",
+          "type": "string"
+        },
+        {
+          "name": "description",
+          "type": "text"
+        },
+        {
+          "name": "tier",
+          "type": "enum",
+          "options": [
+            "atomic",
+            "mid",
+            "high"
+          ],
+          "default": "high"
+        },
+        {
+          "name": "mode",
+          "type": "string",
+          "default": "normal"
+        },
+        {
+          "name": "when",
+          "type": "string"
+        },
+        {
+          "name": "shortLabel",
+          "type": "string"
+        },
+        {
+          "name": "defaultKey",
+          "type": "string"
+        },
+        {
+          "name": "enabled",
+          "type": "bool",
+          "default": true
+        },
+        {
+          "name": "destructive",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "single",
+          "type": "bool",
+          "default": false,
+          "description": "It runs on one record at a time, not on a selection."
+        },
+        {
+          "name": "sends",
+          "type": "bool",
+          "default": false,
+          "description": "It gives work or words to somebody: for several records Bright asks first."
+        },
+        {
+          "name": "params",
+          "type": "json"
+        },
+        {
+          "name": "steps",
+          "type": "json"
+        },
+        {
+          "name": "tags",
+          "type": "tags"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "rule",
+      "plural": "Rules",
+      "icon": "⚡",
+      "color": "amber",
+      "description": "Opt-in property-transition automation rules that run catalog actions before or after record property changes.",
+      "minorMode": "minor.rule",
+      "columns": [
+        "title",
+        "enabled",
+        "targetKind",
+        "property",
+        "toValue",
+        "action"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "description",
+          "type": "text"
+        },
+        {
+          "name": "enabled",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "targetKind",
+          "type": "string",
+          "default": "task"
+        },
+        {
+          "name": "property",
+          "type": "string",
+          "default": "status"
+        },
+        {
+          "name": "fromValue",
+          "type": "string"
+        },
+        {
+          "name": "toValue",
+          "type": "string"
+        },
+        {
+          "name": "phase",
+          "type": "enum",
+          "options": [
+            "after",
+            "before"
+          ],
+          "default": "after"
+        },
+        {
+          "name": "action",
+          "type": "string"
+        },
+        {
+          "name": "actionArgs",
+          "type": "json"
+        },
+        {
+          "name": "priority",
+          "type": "int",
+          "default": 50
+        },
+        {
+          "name": "stopOnError",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "lastTriggeredAt",
+          "type": "datetime"
+        },
+        {
+          "name": "triggerCount",
+          "type": "int",
+          "default": 0
+        },
+        {
+          "name": "lastError",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "labelProp": "name",
+      "kind": "filter_mode",
+      "plural": "Filter Modes",
+      "icon": "⌕",
+      "color": "violet",
+      "description": "First-class filter modes controlling match semantics and target fields across modals and pages.",
+      "columns": [
+        "name",
+        "targetKind",
+        "matchType",
+        "fields",
+        "enabled"
+      ],
+      "properties": [
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "targetKind",
+          "type": "string",
+          "default": "*"
+        },
+        {
+          "name": "matchType",
+          "type": "enum",
+          "options": [
+            "fuzzy",
+            "substring",
+            "regex",
+            "exact"
+          ],
+          "default": "fuzzy"
+        },
+        {
+          "name": "fields",
+          "type": "json"
+        },
+        {
+          "name": "badge",
+          "type": "string"
+        },
+        {
+          "name": "color",
+          "type": "enum",
+          "options": [
+            "violet",
+            "cyan",
+            "amber",
+            "emerald",
+            "blue",
+            "rose",
+            "magenta"
+          ],
+          "default": "violet"
+        },
+        {
+          "name": "order",
+          "type": "int",
+          "default": 50
+        },
+        {
+          "name": "enabled",
+          "type": "bool",
+          "default": true
+        },
+        {
+          "name": "description",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "attachment",
+      "plural": "Attachments",
+      "icon": "📎",
+      "color": "cyan",
+      "description": "Clipboard images, files, and pasted attachments saved under the XDG attachments folder.",
+      "minorMode": "minor.attachment",
+      "also": [
+        "file",
+        "image",
+        "clipboard"
+      ],
+      "columns": [
+        "title",
+        "mimeType",
+        "sizeBytes",
+        "source",
+        "path",
+        "taskId",
+        "paneId"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "filename",
+          "type": "string"
+        },
+        {
+          "name": "path",
+          "type": "file"
+        },
+        {
+          "name": "mimeType",
+          "type": "string"
+        },
+        {
+          "name": "sizeBytes",
+          "type": "int"
+        },
+        {
+          "name": "source",
+          "type": "enum",
+          "options": [
+            "clipboard_image",
+            "clipboard_file",
+            "clipboard_path",
+            "clipboard_text"
+          ],
+          "default": "clipboard_image"
+        },
+        {
+          "name": "sha256",
+          "type": "string"
+        },
+        {
+          "name": "taskId",
+          "type": "ref",
+          "targetKind": "task"
+        },
+        {
+          "name": "paneId",
+          "type": "ref",
+          "targetKind": "pane"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "scope",
+      "plural": "Scopes",
+      "icon": "◎",
+      "color": "violet",
+      "description": "First-class workspace scopes binding projects, tasks, panes, side panes, tags, layout, filter query, and active page.",
+      "minorMode": "minor.scope",
+      "columns": [
+        "title",
+        "active",
+        "pinned",
+        "layout",
+        "defaultPage"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "description",
+          "type": "text"
+        },
+        {
+          "name": "icon",
+          "type": "string",
+          "default": "◎"
+        },
+        {
+          "name": "color",
+          "type": "enum",
+          "options": [
+            "violet",
+            "cyan",
+            "emerald",
+            "amber",
+            "blue",
+            "rose",
+            "magenta",
+            "pink"
+          ],
+          "default": "violet"
+        },
+        {
+          "name": "projectIds",
+          "type": "json"
+        },
+        {
+          "name": "taskIds",
+          "type": "json"
+        },
+        {
+          "name": "paneIds",
+          "type": "json"
+        },
+        {
+          "name": "sidePaneIds",
+          "type": "json"
+        },
+        {
+          "name": "tags",
+          "type": "json"
+        },
+        {
+          "name": "tagMatch",
+          "type": "enum",
+          "options": [
+            "any",
+            "all"
+          ],
+          "default": "any"
+        },
+        {
+          "name": "layout",
+          "type": "enum",
+          "options": [
+            "",
+            "grid",
+            "columns",
+            "stack",
+            "focus"
+          ]
+        },
+        {
+          "name": "filterQuery",
+          "type": "string"
+        },
+        {
+          "name": "defaultPage",
+          "type": "string"
+        },
+        {
+          "name": "active",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "pinned",
+          "type": "bool",
+          "default": false
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "repo",
+      "plural": "Git Repos",
+      "icon": "⎇",
+      "color": "cyan",
+      "description": "First-class Git repositories associated with worktrees, pipeline runs, and artifacts.",
+      "columns": [
+        "title",
+        "defaultBranch",
+        "path",
+        "remote"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "path",
+          "type": "dir"
+        },
+        {
+          "name": "remote",
+          "type": "string"
+        },
+        {
+          "name": "defaultBranch",
+          "type": "string",
+          "default": "main"
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "options": [
+            "active",
+            "archived"
+          ],
+          "default": "active"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "worktree",
+      "plural": "Git Worktrees",
+      "icon": "⌥",
+      "color": "emerald",
+      "description": "Isolated Git worktrees registered by pipeline runs, linked to repo, task, run, and artifacts with safe delayed auto-cleanup.",
+      "minorMode": "minor.worktree",
+      "columns": [
+        "title",
+        "branch",
+        "status",
+        "repoId",
+        "path"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "repoId",
+          "type": "ref",
+          "targetKind": "repo"
+        },
+        {
+          "name": "path",
+          "type": "dir"
+        },
+        {
+          "name": "branch",
+          "type": "string"
+        },
+        {
+          "name": "baseBranch",
+          "type": "string",
+          "default": "main"
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "options": [
+            "active",
+            "merged",
+            "cleanup_scheduled",
+            "removed"
+          ],
+          "default": "active"
+        },
+        {
+          "name": "runId",
+          "type": "ref",
+          "targetKind": "run"
+        },
+        {
+          "name": "taskId",
+          "type": "ref",
+          "targetKind": "task"
+        },
+        {
+          "name": "autoDelete",
+          "type": "bool",
+          "default": true
+        },
+        {
+          "name": "deleteAfter",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "snippet",
+      "plural": "Code Snippets",
+      "icon": "⌘",
+      "color": "violet",
+      "description": "Code snippets captured from agent sessions or saved for reuse.",
+      "minorMode": "minor.snippet",
+      "columns": [
+        "title",
+        "language",
+        "taskId",
+        "paneId"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "language",
+          "type": "string",
+          "default": "go"
+        },
+        {
+          "name": "code",
+          "type": "text"
+        },
+        {
+          "name": "taskId",
+          "type": "ref",
+          "targetKind": "task"
+        },
+        {
+          "name": "paneId",
+          "type": "ref",
+          "targetKind": "pane"
+        },
+        {
+          "name": "runId",
+          "type": "ref",
+          "targetKind": "run"
+        },
+        {
+          "name": "worktreeId",
+          "type": "ref",
+          "targetKind": "worktree"
+        },
+        {
+          "name": "repoId",
+          "type": "ref",
+          "targetKind": "repo"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "command",
+      "plural": "CLI Commands",
+      "icon": "$",
+      "color": "emerald",
+      "description": "Saved CLI commands with titles; star any command (*) to launch it from the universal g ! modal in a new interactive zsh shell.",
+      "minorMode": "minor.command",
+      "columns": [
+        "title",
+        "command",
+        "cwd",
+        "starred"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "command",
+          "type": "string"
+        },
+        {
+          "name": "cwd",
+          "type": "dir"
+        },
+        {
+          "name": "description",
+          "type": "text"
+        },
+        {
+          "name": "starred",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "taskId",
+          "type": "ref",
+          "targetKind": "task"
+        },
+        {
+          "name": "projectId",
+          "type": "ref",
+          "targetKind": "project"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "question",
+      "plural": "My Questions",
+      "icon": "?",
+      "color": "amber",
+      "description": "What you asked, in your own words, with the answer. What agents ask you is a decision.",
+      "minorMode": "minor.question",
+      "columns": [
+        "title",
+        "answer",
+        "status",
+        "taskId",
+        "paneId"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "details",
+          "type": "text"
+        },
+        {
+          "name": "questionKind",
+          "type": "enum",
+          "options": [
+            "for_me",
+            "my_question"
+          ],
+          "default": "my_question"
+        },
+        {
+          "name": "direction",
+          "type": "enum",
+          "options": [
+            "from_agent",
+            "from_user"
+          ],
+          "default": "from_user"
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "options": [
+            "open",
+            "answered",
+            "dismissed"
+          ],
+          "default": "open"
+        },
+        {
+          "name": "answer",
+          "type": "text"
+        },
+        {
+          "name": "choices",
+          "type": "json"
+        },
+        {
+          "name": "recommended",
+          "type": "string"
+        },
+        {
+          "name": "groupId",
+          "type": "string"
+        },
+        {
+          "name": "groupTitle",
+          "type": "string"
+        },
+        {
+          "name": "batchId",
+          "type": "string"
+        },
+        {
+          "name": "batchTitle",
+          "type": "string"
+        },
+        {
+          "name": "batchIndex",
+          "type": "int"
+        },
+        {
+          "name": "batchTotal",
+          "type": "int"
+        },
+        {
+          "name": "prompt",
+          "type": "text"
+        },
+        {
+          "name": "default",
+          "type": "string"
+        },
+        {
+          "name": "required",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "unread",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "batchSubmittedAt",
+          "type": "datetime"
+        },
+        {
+          "name": "deliveredAt",
+          "type": "datetime"
+        },
+        {
+          "name": "taskId",
+          "type": "ref",
+          "targetKind": "task"
+        },
+        {
+          "name": "paneId",
+          "type": "ref",
+          "targetKind": "pane"
+        },
+        {
+          "name": "laneId",
+          "type": "ref",
+          "targetKind": "lane"
+        },
+        {
+          "name": "runId",
+          "type": "ref",
+          "targetKind": "run"
+        },
+        {
+          "name": "worktreeId",
+          "type": "ref",
+          "targetKind": "worktree"
+        },
+        {
+          "name": "repoId",
+          "type": "ref",
+          "targetKind": "repo"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "profile",
+      "plural": "Model Profiles",
+      "icon": "◈",
+      "color": "cyan",
+      "description": "Configurable agent+model+effort+permission presets selectable from Feed & Agents.",
+      "columns": [
+        "title",
+        "harness",
+        "model",
+        "effort",
+        "permissionMode"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "harness",
+          "type": "ref",
+          "targetKind": "harness"
+        },
+        {
+          "name": "model",
+          "type": "string"
+        },
+        {
+          "name": "effort",
+          "type": "enum",
+          "options": [
+            "low",
+            "medium",
+            "high",
+            "max"
+          ],
+          "default": "high"
+        },
+        {
+          "name": "permissionMode",
+          "type": "enum",
+          "options": [
+            "default",
+            "auto",
+            "plan",
+            "bypass"
+          ],
+          "default": "default"
+        },
+        {
+          "name": "extraArgs",
+          "type": "string"
+        },
+        {
+          "name": "cwd",
+          "type": "dir"
+        },
+        {
+          "name": "icon",
+          "type": "string"
+        },
+        {
+          "name": "color",
+          "type": "enum",
+          "options": [
+            "cyan",
+            "violet",
+            "emerald",
+            "amber",
+            "rose",
+            "blue",
+            "teal",
+            "indigo",
+            "magenta",
+            "crimson",
+            "lime",
+            "gold",
+            "jade",
+            "plum",
+            "sky",
+            "orchid",
+            "pink"
+          ]
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "schedule",
+      "plural": "Schedules & Loops",
+      "icon": "⏱",
+      "color": "cyan",
+      "description": "Customizable recurring timers, reminders, and agent prompt loops invoking any catalog action.",
+      "minorMode": "minor.schedule",
+      "columns": [
+        "title",
+        "enabled",
+        "everySeconds",
+        "action",
+        "runCount"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "enabled",
+          "type": "bool",
+          "default": true
+        },
+        {
+          "name": "everySeconds",
+          "type": "int",
+          "default": 300
+        },
+        {
+          "name": "maxRuns",
+          "type": "int",
+          "default": 0
+        },
+        {
+          "name": "runCount",
+          "type": "int",
+          "default": 0
+        },
+        {
+          "name": "action",
+          "type": "string",
+          "default": "pane.spawn"
+        },
+        {
+          "name": "harness",
+          "type": "ref",
+          "targetKind": "harness"
+        },
+        {
+          "name": "prompt",
+          "type": "text"
+        },
+        {
+          "name": "taskId",
+          "type": "ref",
+          "targetKind": "task"
+        },
+        {
+          "name": "paneId",
+          "type": "ref",
+          "targetKind": "pane"
+        },
+        {
+          "name": "args",
+          "type": "json"
+        },
+        {
+          "name": "nextRunAt",
+          "type": "datetime"
+        },
+        {
+          "name": "lastStatus",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "pomodoro",
+      "plural": "Pomodoros",
+      "icon": "◉",
+      "color": "rose",
+      "description": "First-class focus/break timers that dynamically tint UI background & accent colors while running.",
+      "minorMode": "minor.pomodoro",
+      "columns": [
+        "title",
+        "state",
+        "remainingSec",
+        "cyclesCompleted",
+        "taskId"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "state",
+          "type": "enum",
+          "options": [
+            "stopped",
+            "focus",
+            "break",
+            "paused"
+          ],
+          "default": "stopped"
+        },
+        {
+          "name": "focusMinutes",
+          "type": "int",
+          "default": 25
+        },
+        {
+          "name": "breakMinutes",
+          "type": "int",
+          "default": 5
+        },
+        {
+          "name": "remainingSec",
+          "type": "int",
+          "default": 1500
+        },
+        {
+          "name": "cyclesCompleted",
+          "type": "int",
+          "default": 0
+        },
+        {
+          "name": "taskId",
+          "type": "ref",
+          "targetKind": "task"
+        },
+        {
+          "name": "focusBg",
+          "type": "color",
+          "default": "#0F1B17"
+        },
+        {
+          "name": "focusAccent",
+          "type": "color",
+          "default": "#34D399"
+        },
+        {
+          "name": "breakBg",
+          "type": "color",
+          "default": "#1D1610"
+        },
+        {
+          "name": "breakAccent",
+          "type": "color",
+          "default": "#F59E0B"
+        },
+        {
+          "name": "pausedBg",
+          "type": "color",
+          "default": "#191523"
+        },
+        {
+          "name": "onCompleteAction",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "pr",
+      "plural": "Pull Requests",
+      "icon": "⎇",
+      "color": "magenta",
+      "description": "GitHub pull requests with custom PR minor-mode actions (diff, review, checkout, merge).",
+      "minorMode": "minor.pr",
+      "columns": [
+        "title",
+        "repo",
+        "number",
+        "status",
+        "checks"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "repo",
+          "type": "string"
+        },
+        {
+          "name": "number",
+          "type": "int"
+        },
+        {
+          "name": "branch",
+          "type": "string"
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "options": [
+            "draft",
+            "open",
+            "approved",
+            "merged",
+            "closed"
+          ],
+          "default": "open"
+        },
+        {
+          "name": "checks",
+          "type": "enum",
+          "options": [
+            "pending",
+            "passing",
+            "failing"
+          ],
+          "default": "pending"
+        },
+        {
+          "name": "url",
+          "type": "url"
+        },
+        {
+          "name": "taskId",
+          "type": "ref",
+          "targetKind": "task"
+        },
+        {
+          "name": "account",
+          "type": "string"
+        },
+        {
+          "name": "author",
+          "type": "string"
+        },
+        {
+          "name": "base",
+          "type": "string"
+        },
+        {
+          "name": "reviewAsked",
+          "type": "string"
+        },
+        {
+          "name": "reviewTeam",
+          "type": "string"
+        },
+        {
+          "name": "reviewers",
+          "type": "string"
+        },
+        {
+          "name": "commenters",
+          "type": "string"
+        },
+        {
+          "name": "reviewDecision",
+          "type": "string"
+        },
+        {
+          "name": "myReview",
+          "type": "string"
+        },
+        {
+          "name": "mergeable",
+          "type": "string"
+        },
+        {
+          "name": "headCommit",
+          "type": "string"
+        },
+        {
+          "name": "checksFailed",
+          "type": "int"
+        },
+        {
+          "name": "checksPending",
+          "type": "int"
+        },
+        {
+          "name": "checksTotal",
+          "type": "int"
+        },
+        {
+          "name": "openComments",
+          "type": "int"
+        },
+        {
+          "name": "added",
+          "type": "int"
+        },
+        {
+          "name": "removed",
+          "type": "int"
+        },
+        {
+          "name": "files",
+          "type": "int"
+        },
+        {
+          "name": "mine",
+          "type": "bool"
+        },
+        {
+          "name": "draft",
+          "type": "bool"
+        },
+        {
+          "name": "createdOn",
+          "type": "string"
+        },
+        {
+          "name": "askedAt",
+          "type": "string"
+        },
+        {
+          "name": "pushedAt",
+          "type": "string"
+        },
+        {
+          "name": "myReviewAt",
+          "type": "string"
+        },
+        {
+          "name": "changedAt",
+          "type": "string"
+        },
+        {
+          "name": "seenAt",
+          "type": "string"
+        },
+        {
+          "name": "snoozedUntil",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "slack_message",
+      "plural": "Slack Messages",
+      "icon": "#",
+      "color": "blue",
+      "description": "Slack threads and alerts with dedicated minor-mode actions (reply, promote to task, summarize).",
+      "minorMode": "minor.slack_message",
+      "columns": [
+        "title",
+        "channel",
+        "author",
+        "status",
+        "unread"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "channel",
+          "type": "string"
+        },
+        {
+          "name": "author",
+          "type": "string"
+        },
+        {
+          "name": "body",
+          "type": "text"
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "options": [
+            "open",
+            "replied",
+            "resolved"
+          ],
+          "default": "open"
+        },
+        {
+          "name": "unread",
+          "type": "bool",
+          "default": true
+        },
+        {
+          "name": "url",
+          "type": "url"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "video",
+      "plural": "Videos",
+      "icon": "▶",
+      "color": "rose",
+      "description": "Video files and recordings with media minor-mode actions (play, extract frames, transcribe, clip).",
+      "minorMode": "minor.video",
+      "columns": [
+        "title",
+        "duration",
+        "resolution",
+        "path",
+        "status"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "path",
+          "type": "file"
+        },
+        {
+          "name": "duration",
+          "type": "string"
+        },
+        {
+          "name": "resolution",
+          "type": "string"
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "options": [
+            "raw",
+            "transcribed",
+            "clipped",
+            "published"
+          ],
+          "default": "raw"
+        },
+        {
+          "name": "transcript",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "link",
+      "plural": "Links",
+      "icon": "↗",
+      "color": "cyan",
+      "description": "Web links, docs, and references with link minor-mode actions (open, fetch, summarize, attach).",
+      "minorMode": "minor.link",
+      "columns": [
+        "title",
+        "url",
+        "topic",
+        "status"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "url",
+          "type": "url"
+        },
+        {
+          "name": "topic",
+          "type": "string"
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "options": [
+            "saved",
+            "fetched",
+            "summarized"
+          ],
+          "default": "saved"
+        },
+        {
+          "name": "summary",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "page",
+      "plural": "Custom Pages",
+      "icon": "▤",
+      "color": "violet",
+      "description": "Agent-authored and user-authored custom TUI pages (Markdown or declarative JSON blocks with live record queries).",
+      "minorMode": "minor.page",
+      "columns": [
+        "title",
+        "pageKind",
+        "summary",
+        "pinned",
+        "taskId"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "slug",
+          "type": "string"
+        },
+        {
+          "name": "pageKind",
+          "type": "enum",
+          "options": [
+            "markdown",
+            "blocks"
+          ],
+          "default": "markdown"
+        },
+        {
+          "name": "summary",
+          "type": "string"
+        },
+        {
+          "name": "body",
+          "type": "text"
+        },
+        {
+          "name": "blocks",
+          "type": "json"
+        },
+        {
+          "name": "pinned",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "unread",
+          "type": "bool",
+          "default": true
+        },
+        {
+          "name": "taskId",
+          "type": "ref",
+          "targetKind": "task"
+        },
+        {
+          "name": "projectId",
+          "type": "ref",
+          "targetKind": "project"
+        },
+        {
+          "name": "paneId",
+          "type": "ref",
+          "targetKind": "pane"
+        },
+        {
+          "name": "showView",
+          "type": "ref",
+          "targetKind": "view",
+          "description": "Optional Show view override for records opened from this page."
+        },
+        {
+          "name": "showViews",
+          "type": "json",
+          "description": "Optional per-noun Show view overrides from this page, e.g. {\"task\": \"record.show\"}."
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "service",
+      "plural": "Running Services",
+      "icon": "⚡",
+      "color": "emerald",
+      "description": "Local dev servers and background services started by agent panes, tracked across turns with URL, port, PID, and stop controls.",
+      "minorMode": "minor.service",
+      "columns": [
+        "title",
+        "status",
+        "url",
+        "port",
+        "paneId"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "url",
+          "type": "url"
+        },
+        {
+          "name": "port",
+          "type": "int"
+        },
+        {
+          "name": "pid",
+          "type": "int"
+        },
+        {
+          "name": "command",
+          "type": "string"
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "options": [
+            "running",
+            "stopped",
+            "failed"
+          ],
+          "default": "running"
+        },
+        {
+          "name": "paneId",
+          "type": "ref",
+          "targetKind": "pane"
+        },
+        {
+          "name": "taskId",
+          "type": "ref",
+          "targetKind": "task"
+        },
+        {
+          "name": "projectId",
+          "type": "ref",
+          "targetKind": "project"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "summary_report",
+      "plural": "Summary Reports",
+      "icon": "◈",
+      "color": "cyan",
+      "description": "Low-cognitive-load status update reports grouped by Project -> Task -> Pane/PR, with unread update-in-place and freeze-on-read lifecycle.",
+      "minorMode": "minor.summary_report",
+      "columns": [
+        "title",
+        "sourceKind",
+        "read",
+        "turnCount",
+        "serviceCount"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "sourceKind",
+          "type": "enum",
+          "options": [
+            "pane",
+            "pr",
+            "task",
+            "project",
+            "decision",
+            "question",
+            "document",
+            "link",
+            "service",
+            "other"
+          ],
+          "default": "pane"
+        },
+        {
+          "name": "sourceId",
+          "type": "string"
+        },
+        {
+          "name": "projectId",
+          "type": "ref",
+          "targetKind": "project"
+        },
+        {
+          "name": "taskId",
+          "type": "ref",
+          "targetKind": "task"
+        },
+        {
+          "name": "paneId",
+          "type": "ref",
+          "targetKind": "pane"
+        },
+        {
+          "name": "read",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "readAt",
+          "type": "datetime"
+        },
+        {
+          "name": "outline",
+          "type": "text"
+        },
+        {
+          "name": "body",
+          "type": "text"
+        },
+        {
+          "name": "turnIds",
+          "type": "json"
+        },
+        {
+          "name": "turnCount",
+          "type": "int"
+        },
+        {
+          "name": "docCount",
+          "type": "int"
+        },
+        {
+          "name": "linkCount",
+          "type": "int"
+        },
+        {
+          "name": "serviceCount",
+          "type": "int"
+        },
+        {
+          "name": "links",
+          "type": "json"
+        },
+        {
+          "name": "updatedCount",
+          "type": "int",
+          "default": 1
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "options": [
+            "queued",
+            "running",
+            "done",
+            "failed"
+          ],
+          "default": "done"
+        },
+        {
+          "name": "scope",
+          "type": "enum",
+          "options": [
+            "turn",
+            "pane",
+            "task",
+            "project"
+          ],
+          "default": "pane"
+        },
+        {
+          "name": "targetKind",
+          "type": "string"
+        },
+        {
+          "name": "targetId",
+          "type": "string"
+        },
+        {
+          "name": "targetRef",
+          "type": "string"
+        },
+        {
+          "name": "mode",
+          "type": "enum",
+          "options": [
+            "agent",
+            "heuristic"
+          ]
+        },
+        {
+          "name": "harness",
+          "type": "string"
+        },
+        {
+          "name": "model",
+          "type": "string"
+        },
+        {
+          "name": "writeMode",
+          "type": "enum",
+          "options": [
+            "json",
+            "mcp"
+          ],
+          "default": "json"
+        },
+        {
+          "name": "durationMs",
+          "type": "int"
+        },
+        {
+          "name": "promptId",
+          "type": "ref",
+          "targetKind": "prompt"
+        },
+        {
+          "name": "headline",
+          "type": "string"
+        },
+        {
+          "name": "summary",
+          "type": "text"
+        },
+        {
+          "name": "bullets",
+          "type": "json"
+        },
+        {
+          "name": "nextStep",
+          "type": "string"
+        },
+        {
+          "name": "highlights",
+          "type": "json"
+        },
+        {
+          "name": "fallback",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "error",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "labelProp": "name",
+      "kind": "tag",
+      "plural": "Tags",
+      "icon": "#",
+      "color": "pink",
+      "description": "Universal first-class tags attachable to any record for filtering, queues, and tag-driven batch actions.",
+      "minorMode": "minor.tag",
+      "columns": [
+        "name",
+        "color",
+        "defaultPipelineId",
+        "description"
+      ],
+      "properties": [
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "color",
+          "type": "enum",
+          "options": [
+            "pink",
+            "cyan",
+            "emerald",
+            "amber",
+            "violet",
+            "blue",
+            "rose",
+            "muted"
+          ],
+          "default": "pink"
+        },
+        {
+          "name": "defaultPipelineId",
+          "type": "ref",
+          "targetKind": "pipeline"
+        },
+        {
+          "name": "defaultAction",
+          "type": "string"
+        },
+        {
+          "name": "description",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "harness",
+      "plural": "Agent Harnesses",
+      "icon": "⚙",
+      "color": "violet",
+      "description": "Configured CLI AI agent runners (claude, codex, antigravity, omp, shell).",
+      "columns": [
+        "title",
+        "binary",
+        "model",
+        "effort",
+        "mode"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "binary",
+          "type": "string"
+        },
+        {
+          "name": "model",
+          "type": "string"
+        },
+        {
+          "name": "effort",
+          "type": "string"
+        },
+        {
+          "name": "mode",
+          "type": "string"
+        },
+        {
+          "name": "interactiveArgs",
+          "type": "string"
+        },
+        {
+          "name": "batchArgs",
+          "type": "string"
+        },
+        {
+          "name": "keepsTypingAtWork",
+          "label": "Keeps Messages Typed While It Works",
+          "type": "bool",
+          "description": "On: a message that is typed in and sent while this program works is kept, and the agent reads it at its next pause or when its turn ends. Bright then asks an agent that works for long without a break. Off: Bright does not type then, and tells you instead."
+        },
+        {
+          "name": "hooks",
+          "type": "json",
+          "description": "Hook configuration file, timeout, and supported lifecycle events."
+        },
+        {
+          "name": "transcriptFormat",
+          "type": "json",
+          "description": "Transcript file glob pattern and session ID extraction strategy."
+        },
+        {
+          "name": "skillDirs",
+          "type": "json",
+          "description": "Skill directories synced by bright setup for this harness."
+        },
+        {
+          "name": "toolCategories",
+          "type": "json",
+          "description": "Map of tool categories (edit, shell, call, output) to harness tool names."
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "mode",
+      "plural": "Minor Modes",
+      "icon": "λ",
+      "color": "emerald",
+      "description": "Emacs-like stackable minor modes attaching contextual keybindings to focused element kinds.",
+      "columns": [
+        "title",
+        "targetKind",
+        "enabled",
+        "priority"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "targetKind",
+          "type": "string"
+        },
+        {
+          "name": "when",
+          "type": "string"
+        },
+        {
+          "name": "enabled",
+          "type": "bool",
+          "default": true
+        },
+        {
+          "name": "priority",
+          "type": "int",
+          "default": 50
+        },
+        {
+          "name": "description",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "labelProp": "label",
+      "kind": "binding",
+      "plural": "Keybindings",
+      "icon": "⌘",
+      "color": "amber",
+      "description": "Data-driven keybinding rows overriding or extending major and minor modes.",
+      "columns": [
+        "label",
+        "key",
+        "mode",
+        "action",
+        "when",
+        "enabled"
+      ],
+      "properties": [
+        {
+          "name": "key",
+          "type": "string"
+        },
+        {
+          "name": "mode",
+          "type": "string"
+        },
+        {
+          "name": "action",
+          "type": "string"
+        },
+        {
+          "name": "when",
+          "type": "string"
+        },
+        {
+          "name": "label",
+          "type": "string"
+        },
+        {
+          "name": "enabled",
+          "type": "bool",
+          "default": true
+        },
+        {
+          "name": "priority",
+          "type": "int",
+          "default": 0
+        },
+        {
+          "name": "builtin",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "args",
+          "type": "json"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "theme",
+      "plural": "Themes",
+      "icon": "◐",
+      "color": "magenta",
+      "description": "Live-editable UI color token themes; editing repaints immediately.",
+      "columns": [
+        "title",
+        "bg",
+        "surface",
+        "accent",
+        "focus"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "bg",
+          "type": "color"
+        },
+        {
+          "name": "surface",
+          "type": "color"
+        },
+        {
+          "name": "accent",
+          "type": "color"
+        },
+        {
+          "name": "focus",
+          "type": "color"
+        },
+        {
+          "name": "text",
+          "type": "color"
+        },
+        {
+          "name": "muted",
+          "type": "color"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "setting",
+      "plural": "Settings",
+      "icon": "≡",
+      "color": "blue",
+      "description": "App configuration settings stored as ordinary inspectable records.",
+      "columns": [
+        "title",
+        "value",
+        "category",
+        "description"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "value",
+          "type": "string"
+        },
+        {
+          "name": "category",
+          "type": "string"
+        },
+        {
+          "name": "description",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "noun",
+      "plural": "Noun Schemas",
+      "icon": "◈",
+      "color": "violet",
+      "description": "First-class metadata defining every entity type in bright — create new nouns on the fly.",
+      "columns": [
+        "title",
+        "plural",
+        "icon",
+        "color",
+        "minorMode"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "labelProp",
+          "type": "string"
+        },
+        {
+          "name": "plural",
+          "type": "string"
+        },
+        {
+          "name": "icon",
+          "type": "string"
+        },
+        {
+          "name": "color",
+          "type": "string"
+        },
+        {
+          "name": "minorMode",
+          "type": "string"
+        },
+        {
+          "name": "also",
+          "type": "json",
+          "description": "Other nouns this noun composes actions, modes, and capabilities from (e.g. [\"file\", \"image\", \"clipboard\"]).",
+          "listOf": "noun"
+        },
+        {
+          "name": "parentProp",
+          "type": "string"
+        },
+        {
+          "name": "description",
+          "type": "text"
+        },
+        {
+          "name": "columns",
+          "type": "json"
+        },
+        {
+          "name": "properties",
+          "type": "json"
+        },
+        {
+          "name": "showView",
+          "type": "ref",
+          "targetKind": "view",
+          "description": "Default Show view record for this noun (e.g. task.show). Overridable per active view."
+        },
+        {
+          "name": "views",
+          "type": "json",
+          "description": "Per-shape and per-view overrides for this noun, e.g. {\"show\": \"task.show\", \"show:data\": \"record.show\"}."
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "view",
+      "plural": "Views",
+      "icon": "▦",
+      "color": "violet",
+      "description": "Layouts as data: which value goes in which spot. One renderer draws every view, and any view can draw any record.",
+      "columns": [
+        "title",
+        "noun",
+        "shape",
+        "builtin"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "noun",
+          "type": "ref",
+          "targetKind": "noun",
+          "description": "The noun it was made for. A label for sorting pickers, never a limit."
+        },
+        {
+          "name": "shape",
+          "type": "string",
+          "description": "Where it is meant to go: show, row, card, part, or a word of your own."
+        },
+        {
+          "name": "layout",
+          "type": "json",
+          "description": "One node. See docs/spec-view-record.md."
+        },
+        {
+          "name": "description",
+          "type": "text"
+        },
+        {
+          "name": "builtin",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "nounDefault",
+          "type": "bool",
+          "default": false,
+          "description": "A built-in that became its noun's view for its shape when it was first installed."
+        },
+        {
+          "name": "seeded",
+          "type": "string",
+          "description": "The mark of the built-in content this record was last seeded with."
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "provider_usage",
+      "plural": "Provider Usage",
+      "icon": "◔",
+      "color": "cyan",
+      "description": "Live local AI provider quota, token, cost, and session usage tracking across Google, Anthropic, and OpenAI.",
+      "minorMode": "minor.provider_usage",
+      "columns": [
+        "title",
+        "provider",
+        "status",
+        "dailyUsedPct",
+        "weeklyUsedPct",
+        "sessionUsedPct",
+        "tokensUsed"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "provider",
+          "type": "enum",
+          "options": [
+            "google",
+            "anthropic",
+            "openai"
+          ],
+          "default": "google"
+        },
+        {
+          "name": "accountLabel",
+          "type": "string"
+        },
+        {
+          "name": "plan",
+          "type": "string"
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "options": [
+            "ok",
+            "warning",
+            "exhausted",
+            "unknown"
+          ],
+          "default": "unknown"
+        },
+        {
+          "name": "dailyUsedPct",
+          "type": "int",
+          "default": 0
+        },
+        {
+          "name": "weeklyUsedPct",
+          "type": "int",
+          "default": 0
+        },
+        {
+          "name": "sessionUsedPct",
+          "type": "int",
+          "default": 0
+        },
+        {
+          "name": "tokensUsed",
+          "type": "int",
+          "default": 0
+        },
+        {
+          "name": "costUsd",
+          "type": "string"
+        },
+        {
+          "name": "resetAt",
+          "type": "datetime"
+        },
+        {
+          "name": "source",
+          "type": "string"
+        },
+        {
+          "name": "checkedAt",
+          "type": "datetime"
+        },
+        {
+          "name": "notes",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "integration",
+      "plural": "Integrations",
+      "icon": "⇄",
+      "color": "violet",
+      "description": "Opt-in external service integrations (Runlayer, Slack, GitHub, Webhooks) referencing env vars with zero raw secrets stored.",
+      "minorMode": "minor.integration",
+      "columns": [
+        "title",
+        "provider",
+        "enabled",
+        "status",
+        "authKind",
+        "envVar"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "provider",
+          "type": "enum",
+          "options": [
+            "runlayer",
+            "slack",
+            "github",
+            "webhook",
+            "custom"
+          ],
+          "default": "custom"
+        },
+        {
+          "name": "enabled",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "endpoint",
+          "type": "url"
+        },
+        {
+          "name": "authKind",
+          "type": "enum",
+          "options": [
+            "env",
+            "oauth",
+            "mcp",
+            "token"
+          ],
+          "default": "env"
+        },
+        {
+          "name": "envVar",
+          "type": "string"
+        },
+        {
+          "name": "channelOrScope",
+          "type": "string"
+        },
+        {
+          "name": "syncIntervalSec",
+          "type": "int",
+          "default": 300
+        },
+        {
+          "name": "lastSyncAt",
+          "type": "datetime"
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "options": [
+            "configured",
+            "disconnected",
+            "error",
+            "disabled"
+          ],
+          "default": "disabled"
+        },
+        {
+          "name": "notes",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "seed",
+      "plural": "Seed Batches",
+      "icon": "✦",
+      "color": "emerald",
+      "description": "One-time idempotent seed batch markers tracking applied default data batches so user edits and deletions are never overwritten.",
+      "columns": [
+        "title",
+        "version",
+        "appliedAt",
+        "appliedCount",
+        "id"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "version",
+          "type": "string"
+        },
+        {
+          "name": "appliedAt",
+          "type": "datetime"
+        },
+        {
+          "name": "appliedCount",
+          "type": "int",
+          "default": 0
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "extension",
+      "plural": "Extensions",
+      "icon": "⊕",
+      "color": "cyan",
+      "description": "Discovered bright-* CLI extensions on PATH exposing catalog actions across CLI, MCP, and Command Palette.",
+      "minorMode": "minor.extension",
+      "columns": [
+        "title",
+        "binary",
+        "enabled",
+        "actionCount",
+        "status"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "binary",
+          "type": "string"
+        },
+        {
+          "name": "path",
+          "type": "file"
+        },
+        {
+          "name": "version",
+          "type": "string"
+        },
+        {
+          "name": "description",
+          "type": "text"
+        },
+        {
+          "name": "enabled",
+          "type": "bool",
+          "default": true
+        },
+        {
+          "name": "actionCount",
+          "type": "int",
+          "default": 0
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "options": [
+            "ready",
+            "disabled",
+            "error",
+            "missing"
+          ],
+          "default": "ready"
+        },
+        {
+          "name": "actions",
+          "type": "json"
+        },
+        {
+          "name": "lastDiscoveredAt",
+          "type": "datetime"
+        },
+        {
+          "name": "lastError",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "cli_action",
+      "plural": "CLI Actions",
+      "icon": "⌘",
+      "color": "amber",
+      "description": "User-defined and extension-synced CLI actions with typed params, $arg command templates, and configurable output modes.",
+      "minorMode": "minor.cli_action",
+      "columns": [
+        "title",
+        "actionId",
+        "command",
+        "enabled",
+        "outputMode"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "actionId",
+          "type": "string"
+        },
+        {
+          "name": "command",
+          "type": "string"
+        },
+        {
+          "name": "description",
+          "type": "text"
+        },
+        {
+          "name": "enabled",
+          "type": "bool",
+          "default": true
+        },
+        {
+          "name": "outputMode",
+          "type": "enum",
+          "options": [
+            "capture",
+            "interactive",
+            "snippet"
+          ],
+          "default": "capture"
+        },
+        {
+          "name": "cwd",
+          "type": "dir"
+        },
+        {
+          "name": "timeoutSeconds",
+          "type": "int",
+          "default": 30
+        },
+        {
+          "name": "single",
+          "type": "bool",
+          "default": false,
+          "description": "It runs on one record at a time, not on a selection."
+        },
+        {
+          "name": "sends",
+          "type": "bool",
+          "default": false,
+          "description": "It gives work or words to somebody: for several records Bright asks first."
+        },
+        {
+          "name": "extensionId",
+          "type": "ref",
+          "targetKind": "extension"
+        },
+        {
+          "name": "extensionAction",
+          "type": "string"
+        },
+        {
+          "name": "params",
+          "type": "json",
+          "description": "JSON array of typed parameter specs for CLI, MCP, and the typed form builder."
+        },
+        {
+          "name": "tags",
+          "type": "tags"
+        }
+      ]
+    }
+  ]
+}

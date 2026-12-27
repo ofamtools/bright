@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 
+	"bright/internal/defs/harnesses"
 	"bright/internal/domain"
 )
 
@@ -35,16 +36,16 @@ func offLimitsNounProps() map[string][]map[string]any {
 
 // harnessFacts are who makes the programs that Bright comes with, and where their models run.
 func harnessFacts() map[string]map[string]any {
-	facts := func(brand, online, names string) map[string]any {
-		return map[string]any{"brand": brand, "online": online, "modelNames": names}
+	list := harnesses.Runnable()
+	out := make(map[string]map[string]any, len(list))
+	for _, h := range list {
+		out[h.ID] = map[string]any{
+			"brand":      h.Brand,
+			"online":     h.Online,
+			"modelNames": h.ModelNames,
+		}
 	}
-	return map[string]map[string]any{
-		"claude":      facts("Anthropic", domain.OnlineYes, "claude,opus,sonnet,haiku,fable"),
-		"codex":       facts("OpenAI", domain.OnlineYes, "gpt,codex,o3,o4"),
-		"antigravity": facts("Google", domain.OnlineYes, "gemini"),
-		"omp":         facts("", domain.OnlineByModel, ""),
-		"shell":       facts("", domain.OnlineNo, ""),
-	}
+	return out
 }
 
 // seedOffLimits adds the facts to the program records, and how they are asked. What a record

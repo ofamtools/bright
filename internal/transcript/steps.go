@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"bright/internal/defs/harnesses"
 )
 
 // Step is one tool call that works in a folder or writes a file. Calls that only read are left
@@ -171,10 +173,10 @@ func stepsClaude(w *workLog, line []byte) {
 			continue
 		}
 		s := Step{Start: l.At}
-		switch b.Name {
-		case "Edit", "Write", "MultiEdit", "NotebookEdit":
+		switch {
+		case harnesses.ToolCategory("claude", "edit", b.Name):
 			s.Files = paths(firstOf(b.Input.File, b.Input.Notebook))
-		case "Bash":
+		case harnesses.ToolCategory("claude", "shell", b.Name):
 			s.Dirs = shellDirs(b.Input.Command, w.here(l.Cwd, b.Input.Command))
 		}
 		w.begin(b.ID, s)
@@ -201,10 +203,10 @@ func stepsAntigravity(w *workLog, line []byte) {
 	}
 	for i, c := range l.Calls {
 		s := Step{Start: l.At}
-		switch c.Name {
-		case "write_file", "edit_file":
+		switch {
+		case harnesses.ToolCategory("antigravity", "edit", c.Name):
 			s.Files = paths(c.Args.Path)
-		case "run_command":
+		case harnesses.ToolCategory("antigravity", "shell", c.Name):
 			s.Dirs = shellDirs(c.Args.Command, c.Args.Cwd)
 		}
 		w.begin(strconv.Itoa(i), s)
@@ -232,10 +234,10 @@ func stepsCodex(w *workLog, line []byte) {
 	if json.Unmarshal(line, &l) != nil {
 		return
 	}
-	switch p := l.Payload; p.Type {
-	case "function_call_output", "custom_tool_call_output":
+	switch p := l.Payload; {
+	case harnesses.ToolCategory("codex", "output", p.Type):
 		w.end(p.Call, l.At)
-	case "function_call", "custom_tool_call":
+	case harnesses.ToolCategory("codex", "call", p.Type):
 		text, s := p.Input+"\n"+p.Arguments, Step{Start: l.At}
 		s.Dirs = shellDirs(text, "")
 		for _, m := range reWorkdir.FindAllStringSubmatch(text, -1) {

@@ -1,0 +1,765 @@
+{
+  "actions": [
+    {
+      "id": "task.list",
+      "noun": "task",
+      "verb": "list",
+      "title": "List tasks",
+      "description": "List hierarchical tasks with optional status filter.",
+      "tier": "atomic",
+      "mode": "minor.task",
+      "params": [
+        {
+          "name": "status",
+          "type": "string",
+          "enum": [
+            "todo",
+            "in_progress",
+            "review",
+            "blocked",
+            "done"
+          ]
+        },
+        {
+          "name": "tag",
+          "type": "string",
+          "description": "Filter to tasks carrying this tag"
+        },
+        {
+          "name": "includeArchived",
+          "type": "bool",
+          "description": "Include archived tasks",
+          "default": false
+        }
+      ]
+    },
+    {
+      "id": "task.create",
+      "noun": "task",
+      "verb": "create",
+      "title": "Create task",
+      "description": "Create a new root or child task.",
+      "tier": "atomic",
+      "mode": "minor.task",
+      "params": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "body",
+          "type": "string",
+          "description": "Full original words. When title is short or a summary, put the owner's exact words here"
+        },
+        {
+          "targetKind": "task",
+          "name": "parentId",
+          "type": "ref"
+        },
+        {
+          "name": "priority",
+          "type": "string",
+          "enum": [
+            "p0",
+            "p1",
+            "p2",
+            "p3"
+          ],
+          "default": "p2"
+        },
+        {
+          "targetKind": "harness",
+          "name": "harness",
+          "type": "ref"
+        },
+        {
+          "name": "cwd",
+          "type": "dir"
+        },
+        {
+          "targetKind": "project",
+          "name": "projectId",
+          "type": "ref"
+        }
+      ]
+    },
+    {
+      "id": "task.tree",
+      "noun": "task",
+      "verb": "tree",
+      "title": "Inspect task & subtasks",
+      "description": "Return a task and all its recursive subtasks in tree order.",
+      "tier": "atomic",
+      "mode": "minor.task",
+      "params": [
+        {
+          "targetKind": "task",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "task.add_subtask",
+      "noun": "task",
+      "verb": "add_subtask",
+      "title": "Add child subtask",
+      "description": "Create a child subtask under the focused task.",
+      "tier": "atomic",
+      "mode": "minor.task",
+      "defaultKey": "c",
+      "shortLabel": "subtask",
+      "when": "focusedKind==task",
+      "params": [
+        {
+          "targetKind": "task",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "body",
+          "type": "string",
+          "description": "Full original words. When title is short or a summary, put the owner's exact words here"
+        }
+      ]
+    },
+    {
+      "id": "task.indent",
+      "noun": "task",
+      "verb": "indent",
+      "title": "Indent into subtask",
+      "description": "Nest focused task as a subtask of the task above it.",
+      "tier": "atomic",
+      "mode": "minor.task",
+      "defaultKey": ">",
+      "shortLabel": "indent",
+      "when": "focusedKind==task",
+      "params": [
+        {
+          "targetKind": "task",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKind": "task",
+          "name": "parentId",
+          "type": "ref",
+          "description": "Optional target parent task to indent under."
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "task.outdent",
+      "noun": "task",
+      "verb": "outdent",
+      "title": "Outdent subtask",
+      "description": "Promote a subtask up one hierarchy level.",
+      "tier": "atomic",
+      "mode": "minor.task",
+      "defaultKey": "<",
+      "shortLabel": "outdent",
+      "when": "focusedKind==task",
+      "params": [
+        {
+          "targetKind": "task",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKind": "scope",
+          "name": "scopeId",
+          "type": "ref",
+          "description": "Optional active scope to preserve membership in."
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "task.fold",
+      "noun": "task",
+      "verb": "fold",
+      "title": "Fold or unfold task tree",
+      "description": "Collapse or expand a task's subtask tree (toggle, collapse, expand, collapse_all, expand_all).",
+      "tier": "atomic",
+      "mode": "minor.task",
+      "defaultKey": "space",
+      "shortLabel": "fold/unfold",
+      "when": "focusedKind==task",
+      "params": [
+        {
+          "targetKind": "task",
+          "name": "id",
+          "type": "ref"
+        },
+        {
+          "name": "state",
+          "type": "string",
+          "enum": [
+            "toggle",
+            "collapse",
+            "expand",
+            "collapse_all",
+            "expand_all"
+          ],
+          "default": "toggle"
+        }
+      ],
+      "single": true,
+      "surface": "window"
+    },
+    {
+      "id": "task.mark_today",
+      "noun": "task",
+      "verb": "mark_today",
+      "title": "Toggle task for Today",
+      "description": "Toggle today's date on the task (adds or removes today from todayHistory while preserving past days).",
+      "tier": "atomic",
+      "mode": "minor.task",
+      "defaultKey": "t",
+      "shortLabel": "today",
+      "when": "focusedKind==task",
+      "params": [
+        {
+          "targetKind": "task",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "temporary",
+          "type": "bool",
+          "default": false
+        }
+      ]
+    },
+    {
+      "id": "task.rollover_today",
+      "noun": "task",
+      "verb": "rollover_today",
+      "title": "Roll over past Today task",
+      "description": "Promote a copy (or link) of an unfinished task from a past day into Today while preserving history.",
+      "tier": "mid",
+      "mode": "minor.task",
+      "defaultKey": "R",
+      "shortLabel": "rollover",
+      "when": "focusedKind==task",
+      "params": [
+        {
+          "targetKind": "task",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "task.cycle_status",
+      "noun": "task",
+      "verb": "cycle_status",
+      "title": "Cycle task status",
+      "description": "Advance task status (todo -> in_progress -> review -> done).",
+      "tier": "atomic",
+      "mode": "minor.task",
+      "defaultKey": "s",
+      "shortLabel": "cycle status",
+      "when": "focusedKind==task",
+      "params": [
+        {
+          "targetKind": "task",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "task.pick_status",
+      "noun": "task",
+      "verb": "pick_status",
+      "title": "Pick task status",
+      "description": "Open fuzzy picker to set task status directly (todo, in_progress, review, blocked, done).",
+      "tier": "atomic",
+      "mode": "minor.task",
+      "defaultKey": "S",
+      "shortLabel": "pick status",
+      "when": "focusedKind==task",
+      "params": [
+        {
+          "targetKind": "task",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "enum": [
+            "todo",
+            "in_progress",
+            "review",
+            "blocked",
+            "done"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "task.pick_priority",
+      "noun": "task",
+      "verb": "pick_priority",
+      "title": "Pick task priority",
+      "description": "Open fuzzy picker to set task priority directly (p0, p1, p2, p3).",
+      "tier": "atomic",
+      "mode": "minor.task",
+      "defaultKey": "P",
+      "shortLabel": "pick priority",
+      "when": "focusedKind==task",
+      "params": [
+        {
+          "targetKind": "task",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "priority",
+          "type": "string",
+          "enum": [
+            "p0",
+            "p1",
+            "p2",
+            "p3"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "task.complete",
+      "noun": "task",
+      "verb": "complete",
+      "title": "Complete task tree",
+      "description": "Mark a task (and by default its entire descendant subtask tree) done.",
+      "tier": "mid",
+      "mode": "minor.task",
+      "when": "focusedKind==task",
+      "params": [
+        {
+          "targetKind": "task",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "cascadeSubtasks",
+          "type": "bool",
+          "default": true
+        }
+      ]
+    },
+    {
+      "id": "task.send_prompt",
+      "noun": "task",
+      "verb": "send_prompt",
+      "title": "Send task prompt",
+      "description": "Send text to a chosen pane, a live agent in the task tree, or a new agent.",
+      "tier": "atomic",
+      "mode": "minor.task",
+      "shortLabel": "send prompt",
+      "when": "focusedKind==task",
+      "params": [
+        {
+          "targetKind": "task",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "required": true
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref"
+        },
+        {
+          "targetKind": "harness",
+          "name": "harness",
+          "type": "ref"
+        },
+        {
+          "name": "spawnNew",
+          "type": "bool",
+          "default": false
+        }
+      ],
+      "sends": true
+    },
+    {
+      "id": "task.hub_compose",
+      "noun": "task",
+      "verb": "hub_compose",
+      "title": "Compose a prompt for the selected task",
+      "description": "Compose a prompt for the selected task.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "m",
+      "shortLabel": "message agent",
+      "when": "page==tasks"
+    },
+    {
+      "id": "task.hub_pick_target",
+      "noun": "task",
+      "verb": "hub_pick_target",
+      "title": "Choose a target pane for task prompts",
+      "description": "Choose a target pane for task prompts.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "W",
+      "shortLabel": "target pane",
+      "when": "page==tasks",
+      "params": [
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref"
+        }
+      ]
+    },
+    {
+      "id": "task.hub_cycle_view",
+      "noun": "task",
+      "verb": "hub_cycle_view",
+      "title": "Switch the task work view",
+      "description": "Switch the task work view (built-in views plus any custom tag-based scope views).",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "alt+v",
+      "shortLabel": "work view",
+      "when": "page==tasks",
+      "params": [
+        {
+          "name": "view",
+          "type": "string",
+          "description": "Built-in view (all, active, needs_you, done) or custom tag view scope ID/title"
+        }
+      ]
+    },
+    {
+      "id": "task.hub_cycle_lane_scope",
+      "noun": "task",
+      "verb": "hub_cycle_lane_scope",
+      "title": "Cycle lane parent grouping view",
+      "description": "Toggle or set Tasks > Lanes dual-parent grouping between wave, feature, both, and tree (v on Lanes tab).",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "lane grouping",
+      "when": "page==tasks",
+      "params": [
+        {
+          "name": "mode",
+          "type": "string",
+          "enum": [
+            "auto",
+            "wave",
+            "feature",
+            "both",
+            "tree"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "task.hub_cycle_tag",
+      "noun": "task",
+      "verb": "hub_cycle_tag",
+      "title": "Cycle lane tag filter",
+      "description": "Cycle or set the active feature/wave tag filter on Tasks > Lanes (t on Lanes tab).",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "lane tag filter",
+      "when": "page==tasks",
+      "params": [
+        {
+          "name": "tag",
+          "type": "string",
+          "description": "Tag name, wave:<slug>, all, next, or prev"
+        }
+      ]
+    },
+    {
+      "id": "task.hub_custom_view",
+      "noun": "task",
+      "verb": "hub_custom_view",
+      "title": "Pick or manage custom tag views",
+      "description": "Open a fuzzy picker of custom tag-based scope views on Tasks or switch directly to one.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "custom tag view",
+      "when": "page==tasks",
+      "params": [
+        {
+          "name": "view",
+          "type": "string",
+          "description": "Optional scope ID or title to select directly"
+        }
+      ]
+    },
+    {
+      "id": "task.hub_create_tag_view",
+      "noun": "task",
+      "verb": "hub_create_tag_view",
+      "title": "Create custom multi-tag view",
+      "description": "Create a custom multi-tag scope view on Tasks (ANY-match by default, optional tagMatch=all) via multi-select tag picker or explicit tags.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "new tag view",
+      "when": "page==tasks",
+      "params": [
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Optional view title (defaults to #tag1 + #tag2)"
+        },
+        {
+          "name": "tags",
+          "type": "string",
+          "description": "Comma-separated tag names (omit in TUI to open multi-select tag picker)"
+        },
+        {
+          "name": "tagMatch",
+          "type": "string",
+          "description": "Tag matching semantics: any (OR, default) or all (AND)",
+          "enum": [
+            "any",
+            "all"
+          ],
+          "default": "any"
+        }
+      ]
+    },
+    {
+      "id": "task.hub_cycle_tab",
+      "noun": "task",
+      "verb": "hub_cycle_tab",
+      "title": "Switch the task hub tab",
+      "description": "Switch the task hub tab.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "alt+t",
+      "shortLabel": "hub tab",
+      "when": "page==tasks",
+      "params": [
+        {
+          "name": "tab",
+          "type": "string",
+          "enum": [
+            "overview",
+            "lanes",
+            "panes",
+            "artifacts",
+            "thread"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "task.hub_filter_threads",
+      "noun": "task",
+      "verb": "hub_filter_threads",
+      "title": "Filter a task's threads by pane",
+      "description": "Choose which panes the task's Thread tab lists threads from, or all of them (f on the Thread tab).",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "thread panes",
+      "when": "page==tasks",
+      "params": [
+        {
+          "name": "panes",
+          "type": "string",
+          "description": "Comma-separated pane IDs, or all"
+        }
+      ]
+    },
+    {
+      "id": "task.hub_filter_artifacts",
+      "noun": "task",
+      "verb": "hub_filter_artifacts",
+      "title": "Show one type of a task's artifacts",
+      "description": "Narrow the task's Artifacts tab to questions, documents or another type (f and F on the Artifacts tab).",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "artifact type",
+      "when": "page==tasks",
+      "params": [
+        {
+          "name": "type",
+          "type": "string",
+          "description": "A noun such as question, or all, next or prev"
+        }
+      ]
+    },
+    {
+      "id": "task.hub_page",
+      "noun": "task",
+      "verb": "hub_page",
+      "title": "Go to a page of artifacts or threads",
+      "description": "Turn the page of the task's Artifacts or Thread tab (< and >, or = to type a page number).",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "go to page",
+      "when": "page==tasks",
+      "params": [
+        {
+          "name": "to",
+          "type": "string",
+          "description": "next, prev or a page number"
+        }
+      ]
+    },
+    {
+      "id": "task.hub_toggle_split",
+      "noun": "task",
+      "verb": "hub_toggle_split",
+      "title": "Toggle the task hub split",
+      "description": "Toggle the task hub split.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g H",
+      "shortLabel": "toggle hub",
+      "when": "page==tasks"
+    },
+    {
+      "id": "task.hub_toggle_dock",
+      "noun": "task",
+      "verb": "hub_toggle_dock",
+      "title": "Toggle the Active Panes dock",
+      "description": "Show or hide the Active Panes dock at the bottom of the Tasks page.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g h d",
+      "shortLabel": "toggle dock",
+      "when": "page==tasks"
+    },
+    {
+      "id": "task.assign",
+      "noun": "task",
+      "verb": "assign",
+      "title": "Assign to task",
+      "description": "Assign any record (pane, doc, link, PR, page, command, service, snippet, context, custom noun, etc.) to one or more tasks (many-to-many).",
+      "tier": "mid",
+      "mode": "normal",
+      "defaultKey": "g K",
+      "shortLabel": "assign task",
+      "when": "hasFocus",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "tasks",
+          "type": "string",
+          "description": "Comma-separated task titles or IDs (or array in MCP) to sync"
+        },
+        {
+          "name": "items",
+          "type": "string",
+          "description": "When kind=task, comma-separated kind:id refs (or array in MCP) to sync onto this task"
+        },
+        {
+          "targetKind": "task",
+          "name": "add",
+          "type": "ref",
+          "description": "Optional single task to attach without removing existing tasks"
+        },
+        {
+          "targetKind": "task",
+          "name": "remove",
+          "type": "ref",
+          "description": "Optional single task to detach"
+        }
+      ]
+    },
+    {
+      "id": "task.dispatch_agent",
+      "noun": "task",
+      "verb": "dispatch_agent",
+      "title": "Dispatch agent to task",
+      "description": "Spawn a live CLI agent pane (claude/codex/antigravity/omp), link it to the task, and send the prompt.",
+      "tier": "high",
+      "mode": "minor.task",
+      "defaultKey": "a",
+      "shortLabel": "dispatch agent",
+      "when": "focusedKind==task",
+      "params": [
+        {
+          "targetKind": "task",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKind": "harness",
+          "name": "harness",
+          "type": "ref"
+        },
+        {
+          "name": "prompt",
+          "type": "string"
+        },
+        {
+          "name": "cwd",
+          "type": "dir"
+        }
+      ],
+      "sends": true
+    },
+    {
+      "id": "task.run_pipeline",
+      "noun": "task",
+      "verb": "run_pipeline",
+      "title": "Run pipeline on task",
+      "description": "Pick and run any reusable deterministic + AI pipeline against this task.",
+      "tier": "high",
+      "mode": "minor.task",
+      "defaultKey": "r",
+      "shortLabel": "run pipeline",
+      "when": "focusedKind==task",
+      "params": [
+        {
+          "targetKind": "task",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKind": "pipeline",
+          "name": "pipelineId",
+          "type": "ref"
+        }
+      ],
+      "sends": true
+    }
+  ]
+}

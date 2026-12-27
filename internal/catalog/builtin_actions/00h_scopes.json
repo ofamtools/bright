@@ -1,0 +1,333 @@
+{
+  "actions": [
+    {
+      "id": "scope.list",
+      "noun": "scope",
+      "verb": "list",
+      "title": "List scopes",
+      "description": "List all first-class workspace scopes (highlighting the active scope).",
+      "tier": "atomic",
+      "mode": "normal",
+      "params": [
+        {
+          "name": "search",
+          "type": "string",
+          "description": "Optional substring filter"
+        },
+        {
+          "name": "includeArchived",
+          "type": "bool",
+          "default": false
+        }
+      ]
+    },
+    {
+      "id": "scope.create",
+      "noun": "scope",
+      "verb": "create",
+      "title": "Create scope",
+      "description": "Create a first-class workspace scope binding projects, tasks, panes, tags, layout, and filter query.",
+      "tier": "atomic",
+      "mode": "normal",
+      "params": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "description",
+          "type": "string"
+        },
+        {
+          "name": "icon",
+          "type": "string",
+          "default": "◎"
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "enum": [
+            "violet",
+            "cyan",
+            "emerald",
+            "amber",
+            "blue",
+            "rose",
+            "magenta",
+            "pink"
+          ],
+          "default": "violet"
+        },
+        {
+          "name": "projects",
+          "type": "string",
+          "description": "Comma-separated project IDs (or array in MCP)"
+        },
+        {
+          "name": "tasks",
+          "type": "string",
+          "description": "Comma-separated task IDs (or array in MCP)"
+        },
+        {
+          "name": "panes",
+          "type": "string",
+          "description": "Comma-separated pane IDs (or array in MCP)"
+        },
+        {
+          "name": "sidePanes",
+          "type": "string",
+          "description": "Comma-separated side-pane IDs (or array in MCP)"
+        },
+        {
+          "name": "tags",
+          "type": "string",
+          "description": "Comma-separated tag names (or array in MCP)"
+        },
+        {
+          "name": "tagMatch",
+          "type": "string",
+          "description": "Tag matching mode: any (OR, default) or all (AND)",
+          "enum": [
+            "any",
+            "all"
+          ],
+          "default": "any"
+        },
+        {
+          "name": "layout",
+          "type": "string",
+          "enum": [
+            "grid",
+            "columns",
+            "stack",
+            "focus"
+          ]
+        },
+        {
+          "name": "filterQuery",
+          "type": "string"
+        },
+        {
+          "name": "defaultPage",
+          "type": "string"
+        },
+        {
+          "name": "pinned",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "activate",
+          "type": "bool",
+          "description": "Activate this scope immediately after creation",
+          "default": false
+        }
+      ]
+    },
+    {
+      "id": "scope.use",
+      "noun": "scope",
+      "verb": "use",
+      "title": "Use scope",
+      "description": "Activate a workspace scope by ID or title, preserving the previous scope's workspace state.",
+      "tier": "atomic",
+      "mode": "normal",
+      "params": [
+        {
+          "targetKind": "scope",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Scope ID or title to activate"
+        },
+        {
+          "name": "prevPage",
+          "type": "string",
+          "description": "Optional page snapshot to save on outgoing scope"
+        },
+        {
+          "name": "prevLayout",
+          "type": "string",
+          "description": "Optional mux layout snapshot to save on outgoing scope"
+        },
+        {
+          "name": "prevFilterQuery",
+          "type": "string",
+          "description": "Optional filter query snapshot to save on outgoing scope"
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "scope.clear",
+      "noun": "scope",
+      "verb": "clear",
+      "title": "Clear scope",
+      "description": "Clear the active workspace scope and return to the unscoped global view.",
+      "tier": "atomic",
+      "mode": "normal",
+      "params": [
+        {
+          "name": "prevPage",
+          "type": "string",
+          "description": "Optional page snapshot to save on outgoing scope"
+        },
+        {
+          "name": "prevLayout",
+          "type": "string",
+          "description": "Optional mux layout snapshot to save on outgoing scope"
+        },
+        {
+          "name": "prevFilterQuery",
+          "type": "string",
+          "description": "Optional filter query snapshot to save on outgoing scope"
+        }
+      ]
+    },
+    {
+      "id": "scope.bind",
+      "noun": "scope",
+      "verb": "bind",
+      "title": "Bind to scope",
+      "description": "Bind a project, task, pane, side pane, or tag to a workspace scope and record an includes edge.",
+      "tier": "mid",
+      "mode": "normal",
+      "params": [
+        {
+          "targetKind": "scope",
+          "name": "scopeId",
+          "type": "ref",
+          "description": "Target scope (defaults to active scope)"
+        },
+        {
+          "name": "ref",
+          "type": "string",
+          "description": "Target ref in kind:id form (project:..., task:..., pane:..., sidePane:...)"
+        },
+        {
+          "targetKind": "project",
+          "name": "projectId",
+          "type": "ref",
+          "description": "Optional project to bind"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref",
+          "description": "Optional task to bind"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Optional pane to bind"
+        },
+        {
+          "targetKind": "pane",
+          "name": "sidePaneId",
+          "type": "ref",
+          "description": "Optional side pane to bind"
+        },
+        {
+          "name": "sidePane",
+          "type": "bool",
+          "description": "Bind paneId as a side pane",
+          "default": false
+        },
+        {
+          "name": "tag",
+          "type": "string",
+          "description": "Optional tag name to bind"
+        }
+      ]
+    },
+    {
+      "id": "scope.unbind",
+      "noun": "scope",
+      "verb": "unbind",
+      "title": "Unbind from scope",
+      "description": "Unbind a project, task, pane, side pane, or tag from a workspace scope and remove its includes edge.",
+      "tier": "mid",
+      "mode": "normal",
+      "params": [
+        {
+          "targetKind": "scope",
+          "name": "scopeId",
+          "type": "ref",
+          "description": "Target scope (defaults to active scope)"
+        },
+        {
+          "name": "ref",
+          "type": "string",
+          "description": "Target ref in kind:id form (project:..., task:..., pane:..., sidePane:...)"
+        },
+        {
+          "targetKind": "project",
+          "name": "projectId",
+          "type": "ref",
+          "description": "Optional project to unbind"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref",
+          "description": "Optional task to unbind"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Optional pane to unbind"
+        },
+        {
+          "targetKind": "pane",
+          "name": "sidePaneId",
+          "type": "ref",
+          "description": "Optional side pane to unbind"
+        },
+        {
+          "name": "sidePane",
+          "type": "bool",
+          "description": "Unbind paneId from side panes",
+          "default": false
+        },
+        {
+          "name": "tag",
+          "type": "string",
+          "description": "Optional tag name to unbind"
+        }
+      ]
+    },
+    {
+      "id": "scope.active",
+      "noun": "scope",
+      "verb": "active",
+      "title": "Active scope",
+      "description": "Show the currently active workspace scope and its bound item counts.",
+      "tier": "atomic",
+      "mode": "normal"
+    },
+    {
+      "id": "scope.pick",
+      "noun": "scope",
+      "verb": "pick",
+      "title": "Pick scope",
+      "description": "Open the fuzzy workspace scope switcher (or switch directly when id is given).",
+      "tier": "mid",
+      "mode": "normal",
+      "defaultKey": "g w",
+      "shortLabel": "switch scope",
+      "params": [
+        {
+          "targetKind": "scope",
+          "name": "id",
+          "type": "ref",
+          "description": "Optional scope to activate directly"
+        }
+      ],
+      "single": true,
+      "surface": "window_or_backend"
+    }
+  ]
+}

@@ -1,0 +1,585 @@
+{
+  "actions": [
+    {
+      "id": "ui.page.prev",
+      "noun": "ui",
+      "verb": "page_prev",
+      "title": "Previous page",
+      "description": "Switch to the previous workspace page.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "[",
+      "shortLabel": "prev page",
+      "surface": "window"
+    },
+    {
+      "id": "ui.page.next",
+      "noun": "ui",
+      "verb": "page_next",
+      "title": "Next page",
+      "description": "Switch to the next workspace page.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "]",
+      "shortLabel": "next page",
+      "surface": "window"
+    },
+    {
+      "id": "ui.page.goto",
+      "noun": "ui",
+      "verb": "page_goto",
+      "title": "Jump to page",
+      "description": "Open a page by its name: tasks, a title such as Work, or page:roadmap. An old number such as 4 still means Tasks, wherever it stands now.",
+      "tier": "atomic",
+      "mode": "normal",
+      "params": [
+        {
+          "name": "page",
+          "type": "string",
+          "required": true,
+          "enum": [
+            "focus",
+            "feed",
+            "agents",
+            "tasks",
+            "pipelines",
+            "data",
+            "config",
+            "questions",
+            "decisions",
+            "my_questions",
+            "prototypes",
+            "files",
+            "editor",
+            "replay",
+            "today",
+            "schedules",
+            "coordination",
+            "dirty",
+            "worktrees",
+            "repos",
+            "branches",
+            "whatsnew",
+            "by_pane",
+            "topics",
+            "system",
+            "helpers",
+            "lanes",
+            "releases",
+            "queues",
+            "audio"
+          ]
+        }
+      ],
+      "surface": "window"
+    },
+    {
+      "id": "ui.page.pick",
+      "noun": "ui",
+      "verb": "page_pick",
+      "title": "Pick page / tab / noun",
+      "description": "Open fuzzy picker to jump directly to any workspace page, custom page, Config tab, or Data noun table.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g j",
+      "shortLabel": "pick page",
+      "params": [
+        {
+          "name": "page",
+          "type": "string"
+        }
+      ],
+      "surface": "window"
+    },
+    {
+      "id": "page.create",
+      "noun": "page",
+      "verb": "create",
+      "title": "Create custom page",
+      "description": "Create an agent- or user-authored custom TUI page (Markdown body or declarative JSON blocks) linked to a task, project, or pane.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "new page",
+      "params": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "Page title"
+        },
+        {
+          "name": "kind",
+          "type": "enum",
+          "description": "Page renderer: markdown (default) or blocks (declarative JSON blocks)",
+          "enum": [
+            "markdown",
+            "blocks"
+          ]
+        },
+        {
+          "name": "body",
+          "type": "string",
+          "description": "Markdown content (when kind=markdown; write files and URLs as [label](URL); for a local path take the URL that bright web url <path> prints. Relative, absolute and file:// paths do not open here)"
+        },
+        {
+          "name": "blocks",
+          "type": "json",
+          "description": "JSON array of declarative UI blocks (heading, text, callout, kv, table, checklist, code, records, divider, section, tabs, actions, progress, metrics, run, pipeline)"
+        },
+        {
+          "name": "summary",
+          "type": "string",
+          "description": "Short one-line summary shown in pickers and lists"
+        },
+        {
+          "name": "slug",
+          "type": "string",
+          "description": "Optional stable ID/slug (e.g. architecture-audit) for idempotent updates"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref",
+          "description": "Optional task to attach this page to"
+        },
+        {
+          "targetKind": "project",
+          "name": "projectId",
+          "type": "ref",
+          "description": "Optional project to attach this page to"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Optional producing pane ID (defaults to $BRIGHT_PANE_ID if set)"
+        },
+        {
+          "name": "pinned",
+          "type": "bool",
+          "description": "Pin this page to the top of page pickers"
+        }
+      ]
+    },
+    {
+      "id": "page.update",
+      "noun": "page",
+      "verb": "update",
+      "title": "Update custom page",
+      "description": "Update title, summary, Markdown body, JSON blocks, or pinned/unread flags on an existing custom page.",
+      "tier": "mid",
+      "mode": "minor.page",
+      "shortLabel": "update page",
+      "params": [
+        {
+          "targetKind": "page",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Page ID or slug"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Updated title"
+        },
+        {
+          "name": "kind",
+          "type": "enum",
+          "description": "Renderer kind",
+          "enum": [
+            "markdown",
+            "blocks"
+          ]
+        },
+        {
+          "name": "body",
+          "type": "string",
+          "description": "Updated Markdown body (write files and URLs as [label](URL); for a local path take the URL that bright web url <path> prints. Relative, absolute and file:// paths do not open here)"
+        },
+        {
+          "name": "blocks",
+          "type": "json",
+          "description": "Updated declarative JSON blocks array"
+        },
+        {
+          "name": "summary",
+          "type": "string",
+          "description": "Updated summary"
+        },
+        {
+          "name": "pinned",
+          "type": "bool",
+          "description": "Pinned state"
+        },
+        {
+          "name": "unread",
+          "type": "bool",
+          "description": "Unread state"
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "page.list",
+      "noun": "page",
+      "verb": "list",
+      "title": "List custom pages",
+      "description": "List all agent- and user-authored custom TUI pages (optionally filtered by task, project, or pinned).",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "list pages",
+      "params": [
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref",
+          "description": "Filter by task"
+        },
+        {
+          "targetKind": "project",
+          "name": "projectId",
+          "type": "ref",
+          "description": "Filter by project"
+        },
+        {
+          "name": "pinnedOnly",
+          "type": "bool",
+          "description": "Show only pinned pages"
+        }
+      ]
+    },
+    {
+      "id": "page.open",
+      "noun": "page",
+      "verb": "open",
+      "title": "Open custom page",
+      "description": "Open a custom TUI page directly or pick from all custom pages (g v).",
+      "tier": "mid",
+      "mode": "normal",
+      "defaultKey": "g v",
+      "shortLabel": "custom pages",
+      "params": [
+        {
+          "targetKind": "page",
+          "name": "id",
+          "type": "ref",
+          "description": "Page ID or slug (omit to open picker)"
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "web.open",
+      "noun": "web",
+      "verb": "open",
+      "title": "Open Web UI in browser",
+      "description": "Open the live local bright Web UI dashboard in your browser (g W or `bright web open`).",
+      "tier": "mid",
+      "mode": "normal",
+      "defaultKey": "g W",
+      "shortLabel": "web UI"
+    },
+    {
+      "id": "ui.prototype.show",
+      "noun": "ui",
+      "verb": "prototype_show",
+      "title": "Show prototype",
+      "description": "Open the Prototypes page on a model tab, a design skill tab and a component kind. Omitted choices stay as they are.",
+      "tier": "mid",
+      "mode": "normal",
+      "params": [
+        {
+          "name": "model",
+          "type": "string",
+          "enum": [
+            "neon",
+            "astra",
+            "opus",
+            "fable"
+          ]
+        },
+        {
+          "name": "skill",
+          "type": "string",
+          "enum": [
+            "create-agent-tui",
+            "tui-design-gfargo",
+            "tui-design-hyperskills",
+            "tui-design-pageton",
+            "tui-experiences-ofam"
+          ]
+        },
+        {
+          "name": "component",
+          "type": "string",
+          "enum": [
+            "page",
+            "list",
+            "record",
+            "form",
+            "overlay",
+            "feedback"
+          ]
+        }
+      ],
+      "surface": "window"
+    },
+    {
+      "id": "ui.prototype.live",
+      "noun": "ui",
+      "verb": "prototype_live",
+      "title": "Play with prototype",
+      "description": "Give the keyboard to the prototype on stage, or take it back with live=false.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "enter",
+      "shortLabel": "play",
+      "when": "page==prototypes && !hasFocus",
+      "params": [
+        {
+          "name": "live",
+          "type": "bool",
+          "default": true
+        }
+      ],
+      "surface": "window"
+    },
+    {
+      "id": "ui.prototype.reset",
+      "noun": "ui",
+      "verb": "prototype_reset",
+      "title": "Reset prototype",
+      "description": "Rebuild the prototype on stage with fresh state.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "r",
+      "shortLabel": "reset",
+      "when": "page==prototypes && !hasFocus",
+      "surface": "window"
+    },
+    {
+      "id": "ui.prototype.full",
+      "noun": "ui",
+      "verb": "prototype_full",
+      "title": "Toggle full stage",
+      "description": "Hide or show the component list and Inspector beside the prototype stage.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "f",
+      "shortLabel": "full stage",
+      "when": "page==prototypes && !hasFocus",
+      "surface": "window"
+    },
+    {
+      "id": "ui.palette.open",
+      "noun": "ui",
+      "verb": "palette",
+      "title": "Command palette",
+      "description": "Open fuzzy-searchable command palette over all catalog actions.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": ":",
+      "shortLabel": "commands",
+      "surface": "window"
+    },
+    {
+      "id": "ui.actions.open",
+      "noun": "ui",
+      "verb": "actions",
+      "title": "Contextual actions",
+      "description": "Open action picker filtered to active minor modes.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": ";",
+      "shortLabel": "actions",
+      "surface": "window"
+    },
+    {
+      "id": "ui.help.open",
+      "noun": "ui",
+      "verb": "help",
+      "title": "Contextual help",
+      "description": "Show active major mode, active Emacs minor modes, and live keybindings.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "?",
+      "shortLabel": "help",
+      "surface": "window"
+    },
+    {
+      "id": "ui.inspector.toggle",
+      "noun": "ui",
+      "verb": "toggle_inspector",
+      "title": "Toggle inspector",
+      "description": "Show or hide the right-hand Inspector drawer.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "I",
+      "shortLabel": "inspector",
+      "surface": "window"
+    },
+    {
+      "id": "ui.inspector.pin",
+      "noun": "ui",
+      "verb": "pin_inspector",
+      "title": "Pin / freeze inspector",
+      "description": "Pin or unpin the Inspector on the focused record (or a specified record) while navigating elsewhere.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g i",
+      "shortLabel": "pin inspector",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "description": "Optional noun kind to pin"
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "description": "Optional record ID to pin"
+        },
+        {
+          "name": "unpin",
+          "type": "bool",
+          "description": "Unpin back to live-follow focus"
+        }
+      ],
+      "single": true,
+      "surface": "window"
+    },
+    {
+      "id": "ui.tasks_drawer.toggle",
+      "noun": "ui",
+      "verb": "toggle_tasks_drawer",
+      "title": "Toggle tasks modal",
+      "description": "Open or close the quick Tasks modal over any page.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "T",
+      "shortLabel": "tasks modal",
+      "surface": "window"
+    },
+    {
+      "id": "ui.search.open",
+      "noun": "ui",
+      "verb": "search",
+      "title": "Search / filter",
+      "description": "Filter items on the current page.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "/",
+      "shortLabel": "search",
+      "surface": "window"
+    },
+    {
+      "id": "ui.filter_tag",
+      "noun": "ui",
+      "verb": "filter_tag",
+      "title": "Filter by tag",
+      "description": "Open fuzzy tag picker to filter views globally by tag (or clear tag filter).",
+      "tier": "mid",
+      "mode": "normal",
+      "defaultKey": "g #",
+      "shortLabel": "tag filter",
+      "params": [
+        {
+          "name": "tag",
+          "type": "string",
+          "description": "Optional tag name (empty clears filter)"
+        }
+      ],
+      "surface": "window"
+    },
+    {
+      "id": "ui.filter_project",
+      "noun": "ui",
+      "verb": "filter_project",
+      "title": "Filter by project",
+      "description": "Open fuzzy project picker to filter views globally by project and apply its theme (or clear filter).",
+      "tier": "mid",
+      "mode": "normal",
+      "defaultKey": "g @",
+      "shortLabel": "project filter",
+      "params": [
+        {
+          "targetKind": "project",
+          "name": "project",
+          "type": "ref",
+          "description": "Optional project to scope views to (empty clears filter)"
+        }
+      ],
+      "surface": "window"
+    },
+    {
+      "id": "ui.filter_mode.cycle",
+      "noun": "ui",
+      "verb": "cycle_filter_mode",
+      "title": "Cycle filter mode",
+      "description": "Cycle active filter mode across applicable filter_mode records (fuzzy, substring, regex, exact, and noun-specific modes).",
+      "tier": "atomic",
+      "mode": "insert",
+      "shortLabel": "filter mode",
+      "when": "filterByMode",
+      "params": [
+        {
+          "name": "mode",
+          "type": "string",
+          "description": "Optional explicit filter_mode ID or match type (fuzzy, substring, regex, exact, binding.key, binding.action)"
+        }
+      ],
+      "surface": "window"
+    },
+    {
+      "id": "ui.contextual_settings",
+      "noun": "ui",
+      "verb": "contextual_settings",
+      "title": "Contextual settings",
+      "description": "Open settings relevant to the current page/view with inline toggles and universal record-form editing.",
+      "tier": "mid",
+      "mode": "normal",
+      "defaultKey": "g ,",
+      "shortLabel": "page settings",
+      "params": [
+        {
+          "name": "page",
+          "type": "string",
+          "description": "Optional page ID to scope settings to (defaults to current page)"
+        },
+        {
+          "name": "all",
+          "type": "bool",
+          "description": "Show all settings instead of scoping to the active page",
+          "default": false
+        }
+      ],
+      "surface": "window"
+    },
+    {
+      "id": "ui.indicators.help",
+      "noun": "ui",
+      "verb": "indicators_help",
+      "title": "Rendered indicators help",
+      "description": "List every status, badge, priority, and dot rendered on the current screen (including covered items) with live counts, meanings, and owner highlighting.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g ?",
+      "shortLabel": "indicators",
+      "surface": "window"
+    },
+    {
+      "id": "attachment.paste",
+      "noun": "attachment",
+      "verb": "paste",
+      "title": "Paste clipboard attachment",
+      "description": "Capture the clipboard (image, file, or text) to XDG attachments, record an attachment noun, and insert @path when editing.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "attach",
+      "surface": "window"
+    }
+  ]
+}

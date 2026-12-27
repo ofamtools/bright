@@ -1,0 +1,986 @@
+{
+  "actions": [
+    {
+      "id": "ui.motion",
+      "noun": "ui",
+      "verb": "motion",
+      "title": "Move selection",
+      "description": "Move by a relative distance or jump to a position.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "move",
+      "params": [
+        {
+          "name": "unit",
+          "type": "string",
+          "required": true,
+          "enum": [
+            "row",
+            "item",
+            "column",
+            "first",
+            "last",
+            "start",
+            "end",
+            "half",
+            "screen",
+            "viewport_top",
+            "viewport_mid",
+            "viewport_bottom",
+            "group",
+            "root"
+          ]
+        },
+        {
+          "name": "delta",
+          "type": "int",
+          "default": 1
+        },
+        {
+          "name": "count",
+          "type": "int",
+          "default": 1
+        },
+        {
+          "name": "hasCount",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "firstNonBlank",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "name": "wrap",
+          "type": "bool",
+          "default": false
+        }
+      ],
+      "surface": "window"
+    },
+    {
+      "id": "ui.readline",
+      "noun": "ui",
+      "verb": "readline",
+      "title": "Readline text edit",
+      "description": "Apply an editing operation to the active input.",
+      "tier": "atomic",
+      "mode": "insert",
+      "shortLabel": "readline",
+      "params": [
+        {
+          "name": "operation",
+          "type": "string",
+          "required": true,
+          "enum": [
+            "start",
+            "end",
+            "left",
+            "right",
+            "word-left",
+            "word-right",
+            "backspace",
+            "delete",
+            "kill-word",
+            "kill-next",
+            "kill-start",
+            "kill-end",
+            "yank",
+            "transpose",
+            "undo",
+            "previous",
+            "next",
+            "newline"
+          ]
+        }
+      ],
+      "surface": "window"
+    },
+    {
+      "id": "record.list",
+      "noun": "record",
+      "verb": "list",
+      "title": "List records",
+      "description": "Query records of any noun kind with optional search and filters.",
+      "tier": "atomic",
+      "mode": "normal",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "description": "Noun kind (task, pane, pr, slack_message, video, link, or custom)"
+        },
+        {
+          "name": "search",
+          "type": "string",
+          "description": "Case-insensitive substring filter"
+        },
+        {
+          "name": "tag",
+          "type": "string",
+          "description": "Filter to records carrying this tag name"
+        },
+        {
+          "name": "includeArchived",
+          "type": "bool",
+          "description": "Include archived records",
+          "default": false
+        },
+        {
+          "name": "limit",
+          "type": "int",
+          "description": "Maximum rows to return"
+        }
+      ]
+    },
+    {
+      "id": "dot.list",
+      "noun": "dot",
+      "verb": "list",
+      "title": "List linked dots",
+      "description": "Resolve linked records in display order.",
+      "tier": "atomic",
+      "mode": "normal",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "dot.next",
+      "noun": "dot",
+      "verb": "next",
+      "title": "Focus next dot",
+      "description": "Move forward through linked records.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": ".",
+      "shortLabel": "focus next dot"
+    },
+    {
+      "id": "dot.prev",
+      "noun": "dot",
+      "verb": "prev",
+      "title": "Focus previous dot",
+      "description": "Move backward through linked records.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": ",",
+      "shortLabel": "focus previous dot"
+    },
+    {
+      "id": "dot.open",
+      "noun": "dot",
+      "verb": "open",
+      "title": "Open dot",
+      "description": "Open the focused dot or a specified record.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g d",
+      "shortLabel": "open dot",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref"
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref"
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "dot.clear",
+      "noun": "dot",
+      "verb": "clear",
+      "title": "Clear dot focus",
+      "description": "Return focus to the parent record.",
+      "tier": "atomic",
+      "mode": "normal",
+      "when": "dotFocused"
+    },
+    {
+      "id": "dot.cycle_style",
+      "noun": "dot",
+      "verb": "cycle_style",
+      "title": "Cycle dot style",
+      "description": "Switch between blocks, labels and off.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g D",
+      "shortLabel": "cycle dot style",
+      "params": [
+        {
+          "name": "style",
+          "type": "string",
+          "enum": [
+            "blocks",
+            "labels",
+            "off"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "record.show",
+      "noun": "record",
+      "verb": "show",
+      "title": "Open record Show page",
+      "description": "Open a Focus-style page for any record with live editable properties and dynamic relation sections.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g o",
+      "shortLabel": "show page",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "record.graph",
+      "noun": "record",
+      "verb": "graph",
+      "title": "Inspect connected record graph",
+      "description": "Return 1-hop direct and 2-hop indirect connected records across all relations for any record.",
+      "tier": "atomic",
+      "mode": "normal",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "depth",
+          "type": "int",
+          "default": 2
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "record.create",
+      "noun": "record",
+      "verb": "create",
+      "title": "Create record",
+      "description": "Create a record of any noun kind (even brand new kinds without migrations).",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "n",
+      "shortLabel": "new",
+      "params": [
+        {
+          "targetKind": "noun",
+          "allowNew": true,
+          "name": "kind",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "id",
+          "type": "string",
+          "description": "Optional explicit ID"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Primary title"
+        },
+        {
+          "name": "props",
+          "type": "json",
+          "description": "Additional arbitrary JSON properties"
+        }
+      ]
+    },
+    {
+      "id": "record.set",
+      "noun": "record",
+      "verb": "set",
+      "title": "Set property",
+      "description": "Edit or add any property on any record on the fly.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "e",
+      "shortLabel": "edit",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "key",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "value",
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "record.toggle_star",
+      "noun": "record",
+      "verb": "toggle_star",
+      "title": "Toggle star",
+      "description": "Star or unstar any focused record consistently across all pages and nouns.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "*",
+      "shortLabel": "star",
+      "when": "hasFocus",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "record.toggle_pin",
+      "noun": "record",
+      "verb": "toggle_pin",
+      "title": "Toggle pin",
+      "description": "Pin or unpin any focused record. Pinned artifacts and threads stay above the pages of a task's hub.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g *",
+      "shortLabel": "pin",
+      "when": "hasFocus",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "record.toggle_mark",
+      "noun": "record",
+      "verb": "toggle_mark",
+      "title": "Toggle mark",
+      "description": "Mark or unmark any focused record across all pages and nouns for bulk actions.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g M",
+      "shortLabel": "mark",
+      "when": "hasFocus",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "marked",
+          "type": "bool",
+          "description": "Optional explicit marked state (omit to toggle)"
+        }
+      ]
+    },
+    {
+      "id": "record.clear_marks",
+      "noun": "record",
+      "verb": "clear_marks",
+      "title": "Clear all marks",
+      "description": "Clear marked=false across all currently marked records (optionally filtered by noun kind).",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g X",
+      "shortLabel": "clear marks",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "description": "Optional noun kind filter (empty clears marks across all nouns)"
+        }
+      ]
+    },
+    {
+      "id": "bulk.apply",
+      "noun": "bulk",
+      "verb": "apply",
+      "title": "Bulk actions on marked set",
+      "description": "Run a batch operation (add_tag, remove_tag, set_prop, assign_task, archive, star, pin, unmark) across all marked records or explicit refs.",
+      "tier": "mid",
+      "mode": "normal",
+      "defaultKey": "g B",
+      "shortLabel": "bulk actions",
+      "params": [
+        {
+          "name": "operation",
+          "type": "string",
+          "description": "Batch operation to execute (omit in TUI to open Bulk Actions picker)",
+          "enum": [
+            "add_tag",
+            "remove_tag",
+            "set_prop",
+            "assign_task",
+            "archive",
+            "star",
+            "pin",
+            "unmark"
+          ]
+        },
+        {
+          "name": "refs",
+          "type": "string",
+          "description": "Optional comma-separated kind:id refs (or array in MCP); defaults to all marked records"
+        },
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "description": "Optional noun kind filter when operating on marked records"
+        },
+        {
+          "name": "tag",
+          "type": "string",
+          "description": "Tag name for add_tag or remove_tag"
+        },
+        {
+          "name": "tags",
+          "type": "string",
+          "description": "Comma-separated tag names (or array in MCP) for add_tag or remove_tag"
+        },
+        {
+          "name": "key",
+          "type": "string",
+          "description": "Property name for set_prop"
+        },
+        {
+          "name": "value",
+          "type": "string",
+          "description": "Property value for set_prop"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref",
+          "description": "Target task ID for assign_task"
+        },
+        {
+          "name": "clearMarks",
+          "type": "bool",
+          "description": "Clear marked=false on updated records after execution (default true)",
+          "default": true
+        }
+      ]
+    },
+    {
+      "id": "bulk.tag",
+      "noun": "bulk",
+      "verb": "tag",
+      "title": "Bulk tag marked records",
+      "description": "Add or remove one or more tags across all currently marked records (or explicit refs).",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "bulk tag",
+      "params": [
+        {
+          "name": "tags",
+          "type": "string",
+          "required": true,
+          "description": "Comma-separated tag names (or array in MCP)"
+        },
+        {
+          "name": "mode",
+          "type": "string",
+          "description": "Whether to add (default) or remove the specified tags",
+          "enum": [
+            "add",
+            "remove"
+          ],
+          "default": "add"
+        },
+        {
+          "name": "refs",
+          "type": "string",
+          "description": "Optional comma-separated kind:id refs (or array in MCP); defaults to all marked records"
+        },
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "description": "Optional noun kind filter when operating on marked records"
+        },
+        {
+          "name": "clearMarks",
+          "type": "bool",
+          "description": "Clear marked=false on updated records after execution (default true)",
+          "default": true
+        }
+      ]
+    },
+    {
+      "id": "bulk.archive",
+      "noun": "bulk",
+      "verb": "archive",
+      "title": "Bulk archive marked records",
+      "description": "Safely archive all currently marked records (or explicit refs) and clear their marks (undoable with u).",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "bulk archive",
+      "params": [
+        {
+          "name": "refs",
+          "type": "string",
+          "description": "Optional comma-separated kind:id refs (or array in MCP); defaults to all marked records"
+        },
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "description": "Optional noun kind filter when operating on marked records"
+        },
+        {
+          "name": "clearMarks",
+          "type": "bool",
+          "description": "Clear marked=false on archived records (default true)",
+          "default": true
+        }
+      ],
+      "destructive": true
+    },
+    {
+      "id": "record.delete",
+      "noun": "record",
+      "verb": "delete",
+      "title": "Archive / delete record",
+      "description": "Archive a record (preserving all properties and relations; undoable with u). Pass permanent=true to permanently delete.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "d",
+      "shortLabel": "archive",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "permanent",
+          "type": "bool",
+          "description": "Permanently delete instead of archiving",
+          "default": false
+        }
+      ],
+      "destructive": true
+    },
+    {
+      "id": "record.restore",
+      "noun": "record",
+      "verb": "restore",
+      "title": "Restore archived record",
+      "description": "Unarchive an archived record so it reappears in active views.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "restore",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "record.duplicate",
+      "noun": "record",
+      "verb": "duplicate",
+      "title": "Duplicate record",
+      "description": "Clone a record with all its properties under a new ID.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "duplicate",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "record.rename",
+      "noun": "record",
+      "verb": "rename",
+      "title": "Rename / relink record",
+      "description": "Atomically rename a record's ID or change its noun kind and cascade all relations and reference properties.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "rename",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true,
+          "description": "Current noun kind"
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Current record ID"
+        },
+        {
+          "name": "newId",
+          "type": "string",
+          "required": true,
+          "description": "New record ID"
+        },
+        {
+          "targetKind": "noun",
+          "allowNew": true,
+          "name": "newKind",
+          "type": "ref",
+          "description": "Optional new noun kind (defaults to current kind)"
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "record.copy",
+      "noun": "record",
+      "verb": "copy",
+      "title": "Copy (yank) record",
+      "description": "Copy the focused record to the yank register and system clipboard.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "y y",
+      "shortLabel": "copy",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "record.paste",
+      "noun": "record",
+      "verb": "paste",
+      "title": "Paste copied record or text",
+      "description": "Paste the last yanked record below the cursor (or paste text into the Feed composer).",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "p",
+      "shortLabel": "paste",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref"
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref"
+        },
+        {
+          "targetKind": "task",
+          "name": "afterId",
+          "type": "ref",
+          "description": "Optional task ID to insert the pasted task directly after"
+        },
+        {
+          "targetKind": "task",
+          "name": "parentId",
+          "type": "ref",
+          "description": "Optional task ID to insert the pasted task into, as its first subtask"
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "description": "Optional text to paste as a new task"
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "record.undo",
+      "noun": "record",
+      "verb": "undo",
+      "title": "Undo last change",
+      "description": "Revert the most recent record mutation using the event ledger.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "u",
+      "shortLabel": "undo"
+    },
+    {
+      "id": "relation.add",
+      "noun": "relation",
+      "verb": "add",
+      "title": "Relate records",
+      "description": "Create a directed typed edge connecting any two records.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g r",
+      "shortLabel": "relate",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "fromKind",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKindFrom": "fromKind",
+          "name": "fromId",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "edge",
+          "type": "string",
+          "required": true
+        },
+        {
+          "targetKind": "noun",
+          "name": "toKind",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKindFrom": "toKind",
+          "name": "toId",
+          "type": "ref",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "relation.remove",
+      "noun": "relation",
+      "verb": "remove",
+      "title": "Unrelate records",
+      "description": "Remove a directed typed edge between two records.",
+      "tier": "atomic",
+      "mode": "normal",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "fromKind",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKindFrom": "fromKind",
+          "name": "fromId",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "edge",
+          "type": "string",
+          "required": true
+        },
+        {
+          "targetKind": "noun",
+          "name": "toKind",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKindFrom": "toKind",
+          "name": "toId",
+          "type": "ref",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "relation.list",
+      "noun": "relation",
+      "verb": "list",
+      "title": "List relations",
+      "description": "List all incoming and outgoing edges for a record.",
+      "tier": "atomic",
+      "mode": "normal",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "edge",
+          "type": "string"
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "noun.define",
+      "noun": "noun",
+      "verb": "define",
+      "title": "Define new noun",
+      "description": "Register a brand new entity type on the fly with zero migrations.",
+      "tier": "mid",
+      "mode": "normal",
+      "defaultKey": "g N",
+      "shortLabel": "new noun",
+      "params": [
+        {
+          "name": "kind",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "plural",
+          "type": "string"
+        },
+        {
+          "name": "labelProp",
+          "type": "string",
+          "default": "title"
+        },
+        {
+          "name": "icon",
+          "type": "string",
+          "default": "◆"
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "enum": [
+            "amber",
+            "blue",
+            "cyan",
+            "emerald",
+            "magenta",
+            "pink",
+            "rose",
+            "violet"
+          ],
+          "default": "cyan"
+        },
+        {
+          "name": "minorMode",
+          "type": "string"
+        },
+        {
+          "name": "description",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "id": "noun.list",
+      "noun": "noun",
+      "verb": "list",
+      "title": "List noun schemas",
+      "description": "List all built-in and user-defined noun schemas.",
+      "tier": "atomic",
+      "mode": "normal"
+    }
+  ]
+}

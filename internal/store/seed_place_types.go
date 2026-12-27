@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"errors"
-	"slices"
 
 	"bright/internal/domain"
 )
@@ -21,7 +20,7 @@ func placeTypes() map[string]map[string]domain.PropertyType {
 		}
 		out[noun][prop] = typ
 	}
-	for _, n := range slices.Concat(nounsInFiles(), defaultNouns()) {
+	for _, n := range nounsInFiles() {
 		for _, p := range n.Properties {
 			add(n.Kind, p.Name, p.Type)
 		}

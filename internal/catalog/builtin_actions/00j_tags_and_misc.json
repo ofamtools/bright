@@ -1,0 +1,1056 @@
+{
+  "actions": [
+    {
+      "id": "tag.list",
+      "noun": "tag",
+      "verb": "list",
+      "title": "List tags",
+      "description": "List all first-class tags with usage counts and queue defaults.",
+      "tier": "atomic",
+      "mode": "normal"
+    },
+    {
+      "id": "tag.create",
+      "noun": "tag",
+      "verb": "create",
+      "title": "Create tag",
+      "description": "Create a new universal tag (optionally bound to a default pipeline or action).",
+      "tier": "atomic",
+      "mode": "normal",
+      "params": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "enum": [
+            "pink",
+            "cyan",
+            "emerald",
+            "amber",
+            "violet",
+            "blue",
+            "rose",
+            "muted"
+          ],
+          "default": "pink"
+        },
+        {
+          "name": "description",
+          "type": "string"
+        },
+        {
+          "targetKind": "pipeline",
+          "name": "defaultPipelineId",
+          "type": "ref"
+        },
+        {
+          "name": "defaultAction",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "id": "tag.add",
+      "noun": "tag",
+      "verb": "add",
+      "title": "Add tag to record",
+      "description": "Attach a tag to any record (auto-creating the tag if new).",
+      "tier": "atomic",
+      "mode": "normal",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "tag",
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "tag.remove",
+      "noun": "tag",
+      "verb": "remove",
+      "title": "Remove tag from record",
+      "description": "Detach a tag from any record.",
+      "tier": "atomic",
+      "mode": "normal",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "tag",
+          "type": "string",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "tag.set",
+      "noun": "tag",
+      "verb": "set",
+      "title": "Edit record tags",
+      "description": "Open multi-select tag picker or set the full tag list on any record.",
+      "tier": "mid",
+      "mode": "normal",
+      "defaultKey": "#",
+      "shortLabel": "tags",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "tags",
+          "type": "string",
+          "description": "Comma-separated tag names (or array in MCP)"
+        }
+      ]
+    },
+    {
+      "id": "tag.records",
+      "noun": "tag",
+      "verb": "records",
+      "title": "List records with tag",
+      "description": "List every record across all nouns carrying the given tag.",
+      "tier": "atomic",
+      "mode": "minor.tag",
+      "defaultKey": "v",
+      "shortLabel": "tagged items",
+      "when": "focusedKind==tag",
+      "params": [
+        {
+          "name": "tag",
+          "type": "string",
+          "required": true
+        },
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref"
+        }
+      ]
+    },
+    {
+      "id": "tag.run_action",
+      "noun": "tag",
+      "verb": "run_action",
+      "title": "Run action on tagged records",
+      "description": "Execute a catalog action (or the tag's default pipeline/action) across records carrying this tag; supports limit and removeTagAfter for queue unloading.",
+      "tier": "high",
+      "mode": "minor.tag",
+      "defaultKey": "r",
+      "shortLabel": "run on tag",
+      "when": "focusedKind==tag",
+      "params": [
+        {
+          "name": "tag",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "action",
+          "type": "string",
+          "description": "Catalog action name (defaults to tag's defaultPipelineId or defaultAction)"
+        },
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "description": "Optional noun kind filter (e.g. task)"
+        },
+        {
+          "name": "limit",
+          "type": "int",
+          "description": "Max items to process (0 = all; 1 = pop next queued item)"
+        },
+        {
+          "name": "removeTagAfter",
+          "type": "bool",
+          "description": "Remove the tag from each processed record after running"
+        },
+        {
+          "name": "args",
+          "type": "json",
+          "description": "Extra arguments merged into each action invocation"
+        }
+      ]
+    },
+    {
+      "id": "view.use",
+      "noun": "view",
+      "verb": "use",
+      "title": "Use view",
+      "description": "Choose the view that draws a noun's records in one shape (show is the record page). On a record page it opens a picker of every view; record.show is the plain page for any noun.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g V",
+      "shortLabel": "view",
+      "when": "page==show",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true,
+          "description": "The noun whose records the view draws"
+        },
+        {
+          "name": "shape",
+          "type": "string",
+          "description": "Where the view goes: show is the record page",
+          "default": "show"
+        },
+        {
+          "targetKind": "view",
+          "name": "view",
+          "type": "ref",
+          "required": true,
+          "description": "The view to use. record.show is the plain page for any noun"
+        }
+      ]
+    },
+    {
+      "id": "ui.theme.cycle",
+      "noun": "ui",
+      "verb": "cycle_theme",
+      "title": "Cycle theme",
+      "description": "Cycle active color theme and repaint immediately.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g t",
+      "shortLabel": "theme",
+      "surface": "window"
+    },
+    {
+      "id": "ui.theme.pick",
+      "noun": "ui",
+      "verb": "pick_theme",
+      "title": "Pick theme",
+      "description": "Open fuzzy picker to select any color theme directly and repaint immediately.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g T",
+      "shortLabel": "pick theme",
+      "params": [
+        {
+          "targetKind": "theme",
+          "name": "theme",
+          "type": "ref"
+        }
+      ],
+      "surface": "window"
+    },
+    {
+      "id": "ui.minor_mode.toggle",
+      "noun": "ui",
+      "verb": "toggle_minor_mode",
+      "title": "Toggle minor mode",
+      "description": "Enable or disable an Emacs-style minor mode by name.",
+      "tier": "atomic",
+      "mode": "normal",
+      "params": [
+        {
+          "targetKind": "mode",
+          "name": "mode",
+          "type": "ref",
+          "required": true
+        }
+      ],
+      "surface": "window"
+    },
+    {
+      "id": "ui.quit",
+      "noun": "ui",
+      "verb": "quit",
+      "title": "Quit bright",
+      "description": "Cleanly stop live PTYs and exit the TUI.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "ctrl+q",
+      "shortLabel": "quit",
+      "surface": "window"
+    },
+    {
+      "id": "catalog.list",
+      "noun": "catalog",
+      "verb": "list",
+      "title": "Inspect action catalog",
+      "description": "Dump every registered action with its params, mode, and default key.",
+      "tier": "atomic",
+      "mode": "normal"
+    },
+    {
+      "id": "service.create",
+      "noun": "service",
+      "verb": "create",
+      "title": "Register running service",
+      "description": "Record a running local server or background service started by a pane with URL, port, and PID.",
+      "tier": "atomic",
+      "mode": "minor.service",
+      "params": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "url",
+          "type": "string"
+        },
+        {
+          "name": "port",
+          "type": "int"
+        },
+        {
+          "name": "pid",
+          "type": "int"
+        },
+        {
+          "name": "command",
+          "type": "string"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref"
+        },
+        {
+          "targetKind": "project",
+          "name": "projectId",
+          "type": "ref"
+        }
+      ]
+    },
+    {
+      "id": "service.list",
+      "noun": "service",
+      "verb": "list",
+      "title": "List services",
+      "description": "List all tracked local services started across panes.",
+      "tier": "atomic",
+      "mode": "normal"
+    },
+    {
+      "id": "service.stop",
+      "noun": "service",
+      "verb": "stop",
+      "title": "Stop service",
+      "description": "Terminate a tracked local service by PID and mark it stopped.",
+      "tier": "atomic",
+      "mode": "minor.service",
+      "defaultKey": "x",
+      "shortLabel": "stop svc",
+      "when": "focusedKind==service",
+      "params": [
+        {
+          "targetKind": "service",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "service.ask_stop",
+      "noun": "service",
+      "verb": "ask_stop",
+      "title": "Ask agent to stop service",
+      "description": "Send a message to the owning agent pane asking it to stop this running service.",
+      "tier": "mid",
+      "mode": "minor.service",
+      "defaultKey": "X",
+      "shortLabel": "ask stop",
+      "when": "focusedKind==service",
+      "params": [
+        {
+          "targetKind": "service",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "service.open",
+      "noun": "service",
+      "verb": "open",
+      "title": "Open service URL",
+      "description": "Open the running service URL in the system browser.",
+      "tier": "atomic",
+      "mode": "minor.service",
+      "defaultKey": "o",
+      "shortLabel": "open url",
+      "when": "focusedKind==service",
+      "params": [
+        {
+          "targetKind": "service",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "summary.refresh",
+      "noun": "summary_report",
+      "verb": "refresh",
+      "title": "Refresh summary reports",
+      "description": "Rebuild unread low-cognitive-load summary reports for panes and active items.",
+      "tier": "mid",
+      "mode": "normal",
+      "params": [
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref"
+        }
+      ]
+    },
+    {
+      "id": "summary.toggle_read",
+      "noun": "summary_report",
+      "verb": "toggle_read",
+      "title": "Toggle summary read status",
+      "description": "Mark summary report read (freezing it and marking included turns read) or unread.",
+      "tier": "atomic",
+      "mode": "minor.summary_report",
+      "defaultKey": "U",
+      "shortLabel": "toggle read",
+      "when": "focusedKind==summary_report",
+      "params": [
+        {
+          "targetKind": "summary_report",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "summary.mark_read",
+      "noun": "summary_report",
+      "verb": "mark_read",
+      "title": "Mark summary read",
+      "description": "Freeze this summary report as read and mark all included turns as read.",
+      "tier": "atomic",
+      "mode": "minor.summary_report",
+      "shortLabel": "mark read",
+      "when": "focusedKind==summary_report",
+      "params": [
+        {
+          "targetKind": "summary_report",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "summary.dont_care",
+      "noun": "summary_report",
+      "verb": "dont_care",
+      "title": "Mark summary type don't care",
+      "description": "Exclude this item type (or specific source) from future status summary reports.",
+      "tier": "atomic",
+      "mode": "minor.summary_report",
+      "defaultKey": "D",
+      "shortLabel": "don't care",
+      "when": "focusedKind==summary_report",
+      "params": [
+        {
+          "targetKind": "summary_report",
+          "name": "id",
+          "type": "ref"
+        },
+        {
+          "name": "sourceKind",
+          "type": "string"
+        },
+        {
+          "name": "sourceId",
+          "type": "string"
+        },
+        {
+          "name": "scope",
+          "type": "string",
+          "enum": [
+            "type",
+            "source"
+          ],
+          "default": "type"
+        }
+      ]
+    },
+    {
+      "id": "summary.care",
+      "noun": "summary_report",
+      "verb": "care",
+      "title": "Re-enable summary type",
+      "description": "Remove a type or source from the don't-care exclusion list.",
+      "tier": "atomic",
+      "mode": "normal",
+      "params": [
+        {
+          "name": "sourceKind",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "sourceId",
+          "type": "string"
+        },
+        {
+          "name": "scope",
+          "type": "string",
+          "enum": [
+            "type",
+            "source"
+          ],
+          "default": "type"
+        }
+      ]
+    },
+    {
+      "id": "today.sweep",
+      "noun": "today",
+      "verb": "sweep",
+      "title": "Run Today progress sweep",
+      "description": "Sweep unswept turns created/updated today once each and refresh Today task progress & checklists.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "today sweep"
+    },
+    {
+      "id": "today.open_page",
+      "noun": "today",
+      "verb": "page",
+      "title": "Open Today page",
+      "description": "Open the dedicated Today Mode page with daily task progress, checklists, and past-day history.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g y",
+      "shortLabel": "today",
+      "surface": "window"
+    },
+    {
+      "id": "today.open_modal",
+      "noun": "today",
+      "verb": "modal",
+      "title": "Open Today modal",
+      "description": "Open the reusable Today management modal to inspect Today items, browse past days, and roll over tasks.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g Y",
+      "shortLabel": "today modal",
+      "surface": "window"
+    },
+    {
+      "id": "ui.page.schedules",
+      "noun": "ui",
+      "verb": "schedules_page",
+      "title": "Open Schedules & Monitor",
+      "description": "Open the Schedules & Background Monitor page to manage recurring schedules and active background jobs.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g s",
+      "shortLabel": "schedules",
+      "surface": "window"
+    },
+    {
+      "id": "ui.page.files",
+      "noun": "ui",
+      "verb": "files_page",
+      "title": "Open File Picker Prototypes",
+      "description": "Open the Files page with five live-switchable file picker prototypes (Miller, Telescope, Tree, Commander, Grid) that carry directory, selection, marks, and filter state across switches.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g f",
+      "shortLabel": "files",
+      "surface": "window"
+    },
+    {
+      "id": "ui.page.replay",
+      "noun": "ui",
+      "verb": "replay_page",
+      "title": "Open Replay Player & Editor",
+      "description": "Open the Replay page with the dot-stepper prompt player, checklist editor, live terminal/agent target, auto-play on idle, and full output capture.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g R",
+      "shortLabel": "replay",
+      "surface": "window"
+    },
+    {
+      "id": "ui.page.activity",
+      "noun": "ui",
+      "verb": "activity_page",
+      "title": "Open Activity & Background History",
+      "description": "Open the unified reverse-chronological Activity timeline aggregating summary reports, pipeline runs, agent turns, and captured signals.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g x",
+      "shortLabel": "activity",
+      "surface": "window"
+    },
+    {
+      "id": "ui.page.prompts",
+      "noun": "ui",
+      "verb": "prompts_page",
+      "title": "Open Saved Prompts page",
+      "description": "Browse, edit, and run saved prompts and summarization templates.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g S",
+      "shortLabel": "prompts",
+      "surface": "window"
+    },
+    {
+      "id": "ui.sandbox.open",
+      "noun": "ui",
+      "verb": "open_sandbox",
+      "title": "Open Binding Sandbox",
+      "description": "Open the interactive Binding Sandbox page to test keystrokes, when-clauses, and conflict resolution live.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g ;",
+      "shortLabel": "binding sandbox",
+      "surface": "window"
+    },
+    {
+      "id": "verb.list",
+      "noun": "verb",
+      "verb": "list",
+      "title": "List Composed Verbs",
+      "description": "List dynamic composed verb records",
+      "tier": "atomic",
+      "mode": "normal",
+      "params": [
+        {
+          "name": "includeDisabled",
+          "type": "bool",
+          "description": "Include disabled verbs"
+        }
+      ]
+    },
+    {
+      "id": "verb.create",
+      "noun": "verb",
+      "verb": "create",
+      "title": "Create Composed Verb",
+      "description": "Create or update a live composed verb record with validated steps",
+      "tier": "mid",
+      "mode": "normal",
+      "params": [
+        {
+          "name": "actionId",
+          "type": "string",
+          "required": true,
+          "description": "Canonical noun.verb action ID"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Human title"
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "description": "Verb description"
+        },
+        {
+          "name": "params",
+          "type": "json",
+          "description": "JSON array of ParamSpec definitions"
+        },
+        {
+          "name": "steps",
+          "type": "json",
+          "required": true,
+          "description": "JSON array of pipeline.StepSpec definitions"
+        },
+        {
+          "name": "enabled",
+          "type": "bool",
+          "description": "Expose live in MCP/CLI/Palette",
+          "default": true
+        }
+      ]
+    },
+    {
+      "id": "verb.run",
+      "noun": "verb",
+      "verb": "run",
+      "title": "Run Composed Verb",
+      "description": "Execute a dynamic composed verb record through the unified step runner",
+      "tier": "mid",
+      "mode": "normal",
+      "params": [
+        {
+          "targetKind": "verb",
+          "name": "id",
+          "type": "ref",
+          "description": "Verb record ID or label"
+        },
+        {
+          "name": "actionId",
+          "type": "string",
+          "description": "Verb actionId"
+        },
+        {
+          "name": "args",
+          "type": "json",
+          "description": "JSON object of $args parameters"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref",
+          "description": "Optional bound $task record"
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "verb.validate",
+      "noun": "verb",
+      "verb": "validate",
+      "title": "Validate Composed Verb",
+      "description": "Validate steps and detect direct recursion cycles before running",
+      "tier": "atomic",
+      "mode": "normal",
+      "params": [
+        {
+          "targetKind": "verb",
+          "name": "id",
+          "type": "ref",
+          "description": "Verb record ID"
+        },
+        {
+          "name": "actionId",
+          "type": "string",
+          "description": "Verb actionId"
+        },
+        {
+          "name": "steps",
+          "type": "json",
+          "description": "Optional inline JSON steps array to validate"
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "rule.create_guided",
+      "noun": "rule",
+      "verb": "create_guided",
+      "title": "Create transition rule (guided)",
+      "description": "Open the guided picker flow (Noun -> Property -> Target Value -> Action) to create an opt-in property-transition rule, or pass fields directly.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "new rule",
+      "params": [
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Rule display title"
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "description": "Human-readable description"
+        },
+        {
+          "name": "targetKind",
+          "type": "string",
+          "description": "Target noun kind (e.g. task, lane, pr, question, or *)"
+        },
+        {
+          "name": "property",
+          "type": "string",
+          "description": "Property name to watch (e.g. status, laneStatus, priority, or *)"
+        },
+        {
+          "name": "fromValue",
+          "type": "string",
+          "description": "Optional previous value filter (empty or * matches any)"
+        },
+        {
+          "name": "toValue",
+          "type": "string",
+          "description": "Target value (e.g. done, review, blocked, or *)"
+        },
+        {
+          "name": "phase",
+          "type": "string",
+          "description": "Run before or after the property mutation",
+          "enum": [
+            "after",
+            "before"
+          ],
+          "default": "after"
+        },
+        {
+          "name": "action",
+          "type": "string",
+          "description": "Catalog action ID to execute when matched"
+        },
+        {
+          "name": "actionArgs",
+          "type": "json",
+          "description": "JSON object of action arguments supporting $id, $kind, $property, $from, $to, $title"
+        },
+        {
+          "name": "enabled",
+          "type": "bool",
+          "description": "Whether the created rule is enabled",
+          "default": true
+        },
+        {
+          "name": "priority",
+          "type": "int",
+          "description": "Execution priority (higher runs first)",
+          "default": 50
+        },
+        {
+          "name": "stopOnError",
+          "type": "bool",
+          "description": "Stop subsequent rules (or abort before-phase transition) on error",
+          "default": false
+        }
+      ]
+    },
+    {
+      "id": "rule.toggle",
+      "noun": "rule",
+      "verb": "toggle",
+      "title": "Toggle transition rule",
+      "description": "Enable or disable an opt-in property-transition rule record.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "toggle rule",
+      "params": [
+        {
+          "targetKind": "rule",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Rule record ID"
+        },
+        {
+          "name": "enabled",
+          "type": "bool",
+          "description": "Optional explicit enabled state (omit to toggle)"
+        }
+      ]
+    },
+    {
+      "id": "rule.test",
+      "noun": "rule",
+      "verb": "test",
+      "title": "Dry-run transition rule",
+      "description": "Dry-run a property-transition rule against a sample transition without side effects and report match + expanded action args.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "test rule",
+      "params": [
+        {
+          "targetKind": "rule",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Rule record ID"
+        },
+        {
+          "name": "kind",
+          "type": "string",
+          "description": "Sample record kind (defaults to rule targetKind)"
+        },
+        {
+          "name": "recordId",
+          "type": "string",
+          "description": "Sample record ID (defaults to sample-1)"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Sample record title"
+        },
+        {
+          "name": "property",
+          "type": "string",
+          "description": "Sample property name (defaults to rule property)"
+        },
+        {
+          "name": "fromValue",
+          "type": "string",
+          "description": "Sample previous value"
+        },
+        {
+          "name": "toValue",
+          "type": "string",
+          "description": "Sample target value (defaults to rule toValue)"
+        },
+        {
+          "name": "phase",
+          "type": "string",
+          "description": "Sample transition phase (defaults to rule phase)",
+          "enum": [
+            "after",
+            "before"
+          ]
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "ui.page.pin",
+      "noun": "ui",
+      "verb": "pin_page",
+      "title": "Pin or unpin page to top bar",
+      "description": "Pin or unpin the active page (or specified page token) permanently in the top navigation bar so it never disappears.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g b",
+      "shortLabel": "pin page",
+      "params": [
+        {
+          "name": "page",
+          "type": "string",
+          "description": "Optional page token (replay, files, today, schedules, or page:<id>; defaults to active page)"
+        }
+      ],
+      "surface": "window"
+    },
+    {
+      "id": "ui.page.pins",
+      "noun": "ui",
+      "verb": "pin_editor",
+      "title": "Open Page Pin & Tailored Editors",
+      "description": "List the pages that can be pinned to the top bar: enter opens a page, p pins or unpins it, e edits a custom page. Also creates a page or edits any record by noun without going through Data or Show.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g e",
+      "shortLabel": "page editor",
+      "surface": "window"
+    },
+    {
+      "id": "ui.nav.back",
+      "noun": "ui",
+      "verb": "nav_back",
+      "title": "Navigate history back",
+      "description": "Jump back to the previous page and record in navigation history.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g <",
+      "shortLabel": "nav back",
+      "surface": "window"
+    },
+    {
+      "id": "ui.nav.forward",
+      "noun": "ui",
+      "verb": "nav_forward",
+      "title": "Navigate history forward",
+      "description": "Jump forward in navigation history.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g >",
+      "shortLabel": "nav fwd",
+      "surface": "window"
+    },
+    {
+      "id": "app.version",
+      "noun": "app",
+      "verb": "version",
+      "title": "Show version",
+      "description": "Display bright version, commit SHA, build date, and target platform.",
+      "tier": "atomic",
+      "mode": "normal"
+    },
+    {
+      "id": "app.about",
+      "noun": "app",
+      "verb": "about",
+      "title": "About bright",
+      "description": "Show which version runs and which is installed, what an update brings, the What's new list, the daemon, the database and the installed agent CLIs.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g A",
+      "shortLabel": "about",
+      "surface": "window_or_backend"
+    },
+    {
+      "id": "app.upgrade",
+      "noun": "app",
+      "verb": "upgrade",
+      "title": "Upgrade local bright instance",
+      "description": "Restart outdated bright daemon without losing data, then close and relaunch the client on the installed version. While a release runs, the client goes first and the daemon follows right after the release.",
+      "tier": "high",
+      "mode": "normal",
+      "defaultKey": "g U",
+      "shortLabel": "upgrade",
+      "surface": "window"
+    },
+    {
+      "id": "app.send",
+      "noun": "app",
+      "verb": "send",
+      "title": "Send keystrokes to app",
+      "description": "Send keystrokes (named keys like enter, esc, tab, ctrl+k, g d or literal text) to the running bright TUI. When both text and keys are supplied, text is typed first then keys.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "send keys",
+      "params": [
+        {
+          "multiple": true,
+          "name": "keys",
+          "type": "string",
+          "description": "Named key tokens or space-separated chord sequence (e.g. 'j j enter', 'g j', 'ctrl+k', 'esc')"
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "description": "Literal text characters to type verbatim into the running bright TUI"
+        }
+      ],
+      "surface": "window_or_backend"
+    }
+  ]
+}

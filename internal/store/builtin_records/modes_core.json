@@ -1,0 +1,268 @@
+{
+  "modes": {
+    "minor.attachment": {
+      "description": "Contextual actions for clipboard and file attachments linked to turns and tasks.",
+      "enabled": true,
+      "priority": 68,
+      "targetKind": "attachment",
+      "title": "Attachment Mode"
+    },
+    "minor.card.collapsed": {
+      "description": "Collapsed inline Feed card mode: 2 views only (Summary / Turns, zero PTY pane preview), h/l turn paging, space expand.",
+      "enabled": true,
+      "priority": 62,
+      "targetKind": "turn",
+      "title": "Collapsed Card Mode",
+      "when": "page==feed && !overlayOpen"
+    },
+    "minor.card.expanded": {
+      "description": "Expanded 70%x70% card modal mode: 3 views (Summary / Turns / Liveable PTY), scroll, linked dots, z zoom, space collapse.",
+      "enabled": true,
+      "priority": 72,
+      "targetKind": "",
+      "title": "Expanded Card Mode",
+      "when": "overlayKind==card"
+    },
+    "minor.cli_action": {
+      "description": "Contextual actions for registered local CLI actions and external command wrappers.",
+      "enabled": true,
+      "priority": 68,
+      "targetKind": "cli_action",
+      "title": "CLI Action Mode"
+    },
+    "minor.command": {
+      "description": "Saved CLI command actions: run in a new interactive zsh shell (r), star (*) for universal g ! modal.",
+      "enabled": true,
+      "priority": 55,
+      "targetKind": "command",
+      "title": "CLI Command Mode"
+    },
+    "minor.context": {
+      "description": "Saved project and task context items fetched by agents.",
+      "enabled": true,
+      "priority": 68,
+      "targetKind": "context",
+      "title": "Context Item Mode"
+    },
+    "minor.dir": {
+      "description": "Working directory records assigned to projects.",
+      "enabled": true,
+      "priority": 68,
+      "targetKind": "dir",
+      "title": "Directory Mode"
+    },
+    "minor.document": {
+      "description": "Artifact actions: open in MTM Web / default app, attach to task, inspect.",
+      "enabled": true,
+      "priority": 70,
+      "targetKind": "document",
+      "title": "Document & Artifact Mode"
+    },
+    "minor.extension": {
+      "description": "Contextual actions for discovered Bright extensions and plugin integrations.",
+      "enabled": true,
+      "priority": 68,
+      "targetKind": "extension",
+      "title": "Extension Mode"
+    },
+    "minor.integration": {
+      "description": "Verify and manage opt-in external service integrations (Runlayer, Slack, GitHub, Webhooks).",
+      "enabled": true,
+      "priority": 68,
+      "targetKind": "integration",
+      "title": "Integration Mode"
+    },
+    "minor.lane": {
+      "description": "Contextual actions for tracked workstream lanes linked to tasks, panes, and worktrees.",
+      "enabled": true,
+      "priority": 65,
+      "targetKind": "lane",
+      "title": "Lane Mode"
+    },
+    "minor.link": {
+      "description": "Custom link actions: open in browser, fetch metadata, summarize with agent, attach to task.",
+      "enabled": true,
+      "priority": 70,
+      "targetKind": "link",
+      "title": "Link Reference Mode"
+    },
+    "minor.page": {
+      "description": "Open, scroll, edit, or pin agent-authored and user-authored custom TUI pages.",
+      "enabled": true,
+      "priority": 72,
+      "targetKind": "page",
+      "title": "Custom Page Mode"
+    },
+    "minor.pane": {
+      "description": "Regular (non-live) multiplexer pane controls: attach live PTY, zoom (z), prompt pane, assign task, stop/restart, change layout.",
+      "enabled": true,
+      "priority": 60,
+      "targetKind": "pane",
+      "title": "Agent Pane Mode",
+      "when": "!liveAttach"
+    },
+    "minor.pane.live": {
+      "description": "Live PTY passthrough mode controls via ctrl+a prefix: ctrl+a z zoom/unzoom toggle, ctrl+a d detach, ctrl+a ctrl+a send literal.",
+      "enabled": true,
+      "priority": 75,
+      "targetKind": "",
+      "title": "Live Pane Mode",
+      "when": "liveAttach"
+    },
+    "minor.pipeline": {
+      "description": "Automation controls: run deterministic+AI pipeline, inspect last run, add step.",
+      "enabled": true,
+      "priority": 60,
+      "targetKind": "pipeline",
+      "title": "Pipeline Mode"
+    },
+    "minor.pomodoro": {
+      "description": "Start/pause/stop/reset focus timers that dynamically tint UI theme colors.",
+      "enabled": true,
+      "priority": 75,
+      "targetKind": "pomodoro",
+      "title": "Pomodoro Timer Mode"
+    },
+    "minor.pr": {
+      "description": "Custom PR actions: diff, review with AI agent, checkout branch, mark approved, open URL.",
+      "enabled": true,
+      "priority": 70,
+      "targetKind": "pr",
+      "title": "Pull Request Mode"
+    },
+    "minor.project": {
+      "description": "Project controls: filter views by project, attach tasks/links/docs/artifacts many-to-many, apply project theme.",
+      "enabled": true,
+      "priority": 65,
+      "targetKind": "project",
+      "title": "Project Mode"
+    },
+    "minor.provider_usage": {
+      "description": "Refresh and inspect local quota and token usage across Google, Anthropic, and OpenAI.",
+      "enabled": true,
+      "priority": 68,
+      "targetKind": "provider_usage",
+      "title": "Provider Usage Mode"
+    },
+    "minor.question": {
+      "description": "Question actions: answer (forwards reply to waiting agent PTY), dismiss, promote to task.",
+      "enabled": true,
+      "priority": 75,
+      "targetKind": "question",
+      "title": "Question & Q&A Mode"
+    },
+    "minor.rule": {
+      "description": "Opt-in property-transition rules that execute catalog actions on property changes.",
+      "enabled": true,
+      "priority": 68,
+      "targetKind": "rule",
+      "title": "Rule Mode"
+    },
+    "minor.schedule": {
+      "description": "Toggle recurring agent loops/reminders on/off, trigger immediately, customize interval & action.",
+      "enabled": true,
+      "priority": 70,
+      "targetKind": "schedule",
+      "title": "Schedule & Loop Mode"
+    },
+    "minor.scope": {
+      "description": "Workspace scope controls: switch active scope, bind/unbind projects, tasks, and panes, or clear back to global view.",
+      "enabled": true,
+      "priority": 65,
+      "targetKind": "scope",
+      "title": "Scope Mode"
+    },
+    "minor.service": {
+      "description": "Manage agent-started local services: open URL (o), stop directly (x), or ask owning agent to stop (X).",
+      "enabled": true,
+      "priority": 72,
+      "targetKind": "service",
+      "title": "Running Service Mode"
+    },
+    "minor.side_tabs": {
+      "description": "The keys are in the list of pages: enter opens, J and K move a page, N starts a group and e names it, - hides, + shows what is hidden, u takes your last change back, p pins, x closes the tab, space opens or closes a group, esc goes back. In the line at the top h and l go and H and L move.",
+      "enabled": true,
+      "priority": 90,
+      "title": "Side Tabs Mode",
+      "when": "sideTabs==keys && !dotFocused"
+    },
+    "minor.slack_message": {
+      "description": "Custom Slack actions: reply, promote message to task, summarize with agent, mark resolved.",
+      "enabled": true,
+      "priority": 70,
+      "targetKind": "slack_message",
+      "title": "Slack Message Mode"
+    },
+    "minor.snippet": {
+      "description": "Snippet actions: copy to clipboard, send to agent pane, attach to task.",
+      "enabled": true,
+      "priority": 70,
+      "targetKind": "snippet",
+      "title": "Code Snippet Mode"
+    },
+    "minor.step": {
+      "description": "Edit pipeline step fields inline, add step above/below, reorder, delete.",
+      "enabled": true,
+      "priority": 70,
+      "targetKind": "step",
+      "title": "Pipeline Step Mode"
+    },
+    "minor.summary_report": {
+      "description": "Status report controls: space preview modal, enter deep-link to Feed/target, U mark read/unread, D mark type don't care.",
+      "enabled": true,
+      "priority": 72,
+      "targetKind": "summary_report",
+      "title": "Summary Report Mode"
+    },
+    "minor.tag": {
+      "description": "Tag & queue controls: list tagged records, run tag-driven actions or unload queue pipeline.",
+      "enabled": true,
+      "priority": 65,
+      "targetKind": "tag",
+      "title": "Tag Mode"
+    },
+    "minor.task": {
+      "description": "Contextual actions for task trees: dispatch agent, run pipeline, cycle status, add child task.",
+      "enabled": true,
+      "priority": 60,
+      "targetKind": "task",
+      "title": "Task Mode"
+    },
+    "minor.today": {
+      "description": "Today mode controls: browse today & past days (h/l), rollover tasks (R), open detailed action checklist (enter), run sweep (S).",
+      "enabled": true,
+      "priority": 70,
+      "targetKind": "",
+      "title": "Today Mode",
+      "when": "page==today"
+    },
+    "minor.turn": {
+      "description": "Feed card controls: reply to turn, toggle read/star/pin, assign to task, summarize.",
+      "enabled": true,
+      "priority": 60,
+      "targetKind": "turn",
+      "title": "Feed Turn Mode"
+    },
+    "minor.verb": {
+      "description": "Contextual actions for user-defined composed verbs.",
+      "enabled": true,
+      "priority": 68,
+      "targetKind": "verb",
+      "title": "Composed Verb Mode"
+    },
+    "minor.video": {
+      "description": "Custom video actions: play, extract keyframes, transcribe, create clip task.",
+      "enabled": true,
+      "priority": 70,
+      "targetKind": "video",
+      "title": "Video Media Mode"
+    },
+    "minor.worktree": {
+      "description": "Register or safely clean up isolated git worktrees linked to pipeline runs and repos.",
+      "enabled": true,
+      "priority": 70,
+      "targetKind": "worktree",
+      "title": "Git Worktree Mode"
+    }
+  }
+}

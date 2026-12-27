@@ -1,0 +1,244 @@
+{
+  "actions": [
+    {
+      "id": "lane.create",
+      "noun": "lane",
+      "verb": "create",
+      "title": "Create lane",
+      "description": "Create a tracked agent workstream lane linked to task, parent lane, wave/feature, and panes.",
+      "tier": "atomic",
+      "mode": "minor.lane",
+      "shortLabel": "create lane",
+      "params": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "Lane title"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref",
+          "description": "Optional owner task ID"
+        },
+        {
+          "targetKind": "lane",
+          "name": "parentId",
+          "type": "ref",
+          "description": "Optional parent lane ID"
+        },
+        {
+          "name": "wave",
+          "type": "string",
+          "description": "Optional wave grouping label"
+        },
+        {
+          "name": "feature",
+          "type": "string",
+          "description": "Optional feature grouping label"
+        },
+        {
+          "name": "laneStatus",
+          "type": "string",
+          "description": "Initial lane status",
+          "enum": [
+            "planned",
+            "running",
+            "review",
+            "done",
+            "merged",
+            "parked",
+            "cancelled",
+            "blocked",
+            "failed"
+          ],
+          "default": "planned"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Optional worker pane ID"
+        },
+        {
+          "targetKind": "pane",
+          "name": "orchestratorPaneId",
+          "type": "ref",
+          "description": "Optional orchestrator pane ID"
+        },
+        {
+          "name": "summary",
+          "type": "string",
+          "description": "Optional concise lane summary"
+        }
+      ]
+    },
+    {
+      "id": "lane.sublane",
+      "noun": "lane",
+      "verb": "sublane",
+      "title": "Create child sublane",
+      "description": "Create a child sublane under an existing parent lane, inheriting task and wave/feature context.",
+      "tier": "atomic",
+      "mode": "minor.lane",
+      "shortLabel": "add sublane",
+      "params": [
+        {
+          "targetKind": "lane",
+          "name": "parentId",
+          "type": "ref",
+          "required": true,
+          "description": "Parent lane ID"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "Sublane title"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref",
+          "description": "Optional task ID (inherits from parent lane if omitted)"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Optional worker pane ID"
+        },
+        {
+          "targetKind": "pane",
+          "name": "orchestratorPaneId",
+          "type": "ref",
+          "description": "Optional orchestrator pane ID"
+        },
+        {
+          "name": "wave",
+          "type": "string",
+          "description": "Optional wave grouping label"
+        },
+        {
+          "name": "feature",
+          "type": "string",
+          "description": "Optional feature grouping label"
+        },
+        {
+          "name": "summary",
+          "type": "string",
+          "description": "Optional concise sublane summary"
+        }
+      ]
+    },
+    {
+      "id": "lane.claim",
+      "noun": "lane",
+      "verb": "claim",
+      "title": "Claim lane on pane",
+      "description": "Attach worker and/or orchestrator pane IDs to a lane and synchronize the bidirectional pane-lane graph.",
+      "tier": "atomic",
+      "mode": "minor.lane",
+      "shortLabel": "claim lane",
+      "params": [
+        {
+          "targetKind": "lane",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Lane ID"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Worker pane ID claiming the lane"
+        },
+        {
+          "targetKind": "pane",
+          "name": "orchestratorPaneId",
+          "type": "ref",
+          "description": "Orchestrator pane ID coordinating the lane"
+        }
+      ]
+    },
+    {
+      "id": "lane.status",
+      "noun": "lane",
+      "verb": "status",
+      "title": "Update lane status",
+      "description": "Update a lane's laneStatus and optional summary.",
+      "tier": "atomic",
+      "mode": "minor.lane",
+      "shortLabel": "lane status",
+      "params": [
+        {
+          "targetKind": "lane",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Lane ID"
+        },
+        {
+          "name": "laneStatus",
+          "type": "string",
+          "required": true,
+          "description": "New lane status",
+          "enum": [
+            "planned",
+            "running",
+            "review",
+            "done",
+            "merged",
+            "parked",
+            "cancelled",
+            "blocked",
+            "failed"
+          ]
+        },
+        {
+          "name": "summary",
+          "type": "string",
+          "description": "Optional updated lane summary"
+        }
+      ]
+    },
+    {
+      "id": "lane.attach",
+      "noun": "lane",
+      "verb": "attach",
+      "title": "Attach artifact to lane",
+      "description": "Attach a document or any kind:id record reference to a lane with a typed relation edge (default 'plan').",
+      "tier": "atomic",
+      "mode": "minor.lane",
+      "shortLabel": "attach to lane",
+      "params": [
+        {
+          "targetKind": "lane",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Lane ID"
+        },
+        {
+          "targetKind": "document",
+          "name": "docId",
+          "type": "ref",
+          "description": "Optional document ID to attach"
+        },
+        {
+          "name": "ref",
+          "type": "string",
+          "description": "Optional record reference in kind:id format"
+        },
+        {
+          "name": "edge",
+          "type": "string",
+          "description": "Relation edge label (default 'plan')",
+          "default": "plan"
+        }
+      ]
+    }
+  ]
+}

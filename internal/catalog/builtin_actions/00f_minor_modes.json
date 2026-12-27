@@ -1,0 +1,1252 @@
+{
+  "actions": [
+    {
+      "id": "pr.create",
+      "noun": "pr",
+      "verb": "create",
+      "title": "Create GitHub PR (optional draft)",
+      "description": "Push active worktree branch, open a GitHub PR (draft by default), record a linked pr noun, and attach it to the pipeline run.",
+      "tier": "high",
+      "mode": "minor.pr",
+      "params": [
+        {
+          "name": "title",
+          "type": "string",
+          "description": "PR title (defaults to linked task title)"
+        },
+        {
+          "name": "body",
+          "type": "string",
+          "description": "PR description body"
+        },
+        {
+          "name": "base",
+          "type": "string",
+          "default": "main"
+        },
+        {
+          "name": "draft",
+          "type": "bool",
+          "default": true
+        },
+        {
+          "name": "cwd",
+          "type": "dir",
+          "description": "Optional checkout/worktree directory (defaults to active run worktree)"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref"
+        },
+        {
+          "targetKind": "run",
+          "name": "runId",
+          "type": "ref"
+        }
+      ]
+    },
+    {
+      "id": "pr.babysit",
+      "noun": "pr",
+      "verb": "babysit",
+      "title": "Babysit PR CI -> ready & reviewers",
+      "description": "Deterministically wait for GitHub CI checks on a PR; when all green, promote draft PR to ready and request reviewers.",
+      "tier": "high",
+      "mode": "minor.pr",
+      "params": [
+        {
+          "targetKind": "pr",
+          "name": "id",
+          "type": "ref",
+          "description": "PR record (defaults to active run's prId)"
+        },
+        {
+          "targetKind": "run",
+          "name": "runId",
+          "type": "ref"
+        },
+        {
+          "name": "readyOnGreen",
+          "type": "bool",
+          "description": "Run gh pr ready when CI passes on a draft PR",
+          "default": true
+        },
+        {
+          "name": "reviewers",
+          "type": "string",
+          "description": "Comma-separated GitHub reviewers to request once green"
+        },
+        {
+          "name": "pollSeconds",
+          "type": "int",
+          "default": 15
+        },
+        {
+          "name": "timeoutSeconds",
+          "type": "int",
+          "default": 900
+        }
+      ],
+      "sends": true
+    },
+    {
+      "id": "pr.diff",
+      "noun": "pr",
+      "verb": "diff",
+      "title": "Inspect PR diff",
+      "description": "Open or log a diff summary for the focused pull request.",
+      "tier": "mid",
+      "mode": "minor.pr",
+      "defaultKey": "D",
+      "shortLabel": "PR diff",
+      "when": "focusedKind==pr",
+      "params": [
+        {
+          "targetKind": "pr",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "pr.review",
+      "noun": "pr",
+      "verb": "review",
+      "title": "Review PR with agent",
+      "description": "Dispatch an AI agent pane to review this pull request and link the turn.",
+      "tier": "high",
+      "mode": "minor.pr",
+      "defaultKey": "r",
+      "shortLabel": "PR review",
+      "when": "focusedKind==pr",
+      "params": [
+        {
+          "targetKind": "pr",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKind": "harness",
+          "name": "harness",
+          "type": "ref"
+        }
+      ],
+      "sends": true
+    },
+    {
+      "id": "pr.approve",
+      "noun": "pr",
+      "verb": "approve",
+      "title": "Approve PR",
+      "description": "Ask the owner, then send the approval to GitHub. Others see it. Only the owner's key sends it.",
+      "tier": "atomic",
+      "mode": "minor.pr",
+      "defaultKey": "a",
+      "shortLabel": "approve PR",
+      "when": "focusedKind==pr",
+      "params": [
+        {
+          "targetKind": "pr",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ],
+      "single": true,
+      "sends": true,
+      "alwaysAsks": true
+    },
+    {
+      "id": "pr.open",
+      "noun": "pr",
+      "verb": "open",
+      "title": "Open PR URL",
+      "description": "Record/open the pull request URL in browser.",
+      "tier": "atomic",
+      "mode": "minor.pr",
+      "defaultKey": "o",
+      "shortLabel": "open PR",
+      "when": "focusedKind==pr",
+      "params": [
+        {
+          "targetKind": "pr",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "slack.reply",
+      "noun": "slack",
+      "verb": "reply",
+      "title": "Reply to Slack message",
+      "description": "Log a reply and mark the Slack message replied.",
+      "tier": "mid",
+      "mode": "minor.slack_message",
+      "defaultKey": "r",
+      "shortLabel": "reply Slack",
+      "when": "focusedKind==slack_message",
+      "params": [
+        {
+          "targetKind": "slack_message",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "default": "Acknowledged — tracked in bright."
+        }
+      ],
+      "sends": true
+    },
+    {
+      "id": "slack.promote_task",
+      "noun": "slack",
+      "verb": "promote_task",
+      "title": "Promote Slack message to task",
+      "description": "Create a linked task from this Slack message and relate them.",
+      "tier": "high",
+      "mode": "minor.slack_message",
+      "defaultKey": "t",
+      "shortLabel": "-> task",
+      "when": "focusedKind==slack_message",
+      "params": [
+        {
+          "targetKind": "slack_message",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "slack.resolve",
+      "noun": "slack",
+      "verb": "resolve",
+      "title": "Resolve Slack thread",
+      "description": "Mark the Slack message resolved and read.",
+      "tier": "atomic",
+      "mode": "minor.slack_message",
+      "defaultKey": "x",
+      "shortLabel": "resolve",
+      "when": "focusedKind==slack_message",
+      "params": [
+        {
+          "targetKind": "slack_message",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "video.play",
+      "noun": "video",
+      "verb": "play",
+      "title": "Play video",
+      "description": "Launch or log playback for the focused video file.",
+      "tier": "atomic",
+      "mode": "minor.video",
+      "defaultKey": "o",
+      "shortLabel": "play video",
+      "when": "focusedKind==video",
+      "params": [
+        {
+          "targetKind": "video",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "video.transcribe",
+      "noun": "video",
+      "verb": "transcribe",
+      "title": "Transcribe video",
+      "description": "Dispatch an agent/pipeline job to transcribe the video and store transcript.",
+      "tier": "high",
+      "mode": "minor.video",
+      "defaultKey": "x",
+      "shortLabel": "transcribe",
+      "when": "focusedKind==video",
+      "params": [
+        {
+          "targetKind": "video",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "video.extract_frames",
+      "noun": "video",
+      "verb": "extract_frames",
+      "title": "Extract video keyframes",
+      "description": "Create a deterministic frame-extraction step for this video.",
+      "tier": "mid",
+      "mode": "minor.video",
+      "defaultKey": "f",
+      "shortLabel": "keyframes",
+      "when": "focusedKind==video",
+      "params": [
+        {
+          "targetKind": "video",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "link.open",
+      "noun": "link",
+      "verb": "open",
+      "title": "Open link",
+      "description": "Open the focused URL.",
+      "tier": "atomic",
+      "mode": "minor.link",
+      "defaultKey": "o",
+      "shortLabel": "open link",
+      "when": "focusedKind==link",
+      "params": [
+        {
+          "targetKind": "link",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "link.summarize",
+      "noun": "link",
+      "verb": "summarize",
+      "title": "Summarize link with agent",
+      "description": "Send this link to an agent pane to summarize and save onto the record.",
+      "tier": "high",
+      "mode": "minor.link",
+      "defaultKey": "s",
+      "shortLabel": "summarize link",
+      "when": "focusedKind==link",
+      "params": [
+        {
+          "targetKind": "link",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKind": "harness",
+          "name": "harness",
+          "type": "ref"
+        }
+      ]
+    },
+    {
+      "id": "link.attach_task",
+      "noun": "link",
+      "verb": "attach_task",
+      "title": "Attach link to task",
+      "description": "Relate the focused link to a task.",
+      "tier": "mid",
+      "mode": "minor.link",
+      "defaultKey": "t",
+      "shortLabel": "attach task",
+      "when": "focusedKind==link",
+      "params": [
+        {
+          "targetKind": "link",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref"
+        }
+      ]
+    },
+    {
+      "id": "document.open",
+      "noun": "document",
+      "verb": "open",
+      "title": "Open document",
+      "description": "Open the focused document/artifact in MTM Web or default system viewer.",
+      "tier": "atomic",
+      "mode": "minor.document",
+      "defaultKey": "o",
+      "shortLabel": "open doc",
+      "when": "focusedKind==document",
+      "params": [
+        {
+          "targetKind": "document",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "snippet.copy",
+      "noun": "snippet",
+      "verb": "copy",
+      "title": "Copy code snippet",
+      "description": "Copy the focused code snippet to the system clipboard.",
+      "tier": "atomic",
+      "mode": "minor.snippet",
+      "defaultKey": "c",
+      "shortLabel": "copy code",
+      "when": "focusedKind==snippet",
+      "params": [
+        {
+          "targetKind": "snippet",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "command.create",
+      "noun": "command",
+      "verb": "create",
+      "title": "Save CLI command",
+      "description": "Save a reusable CLI command with a title; star it (*) to show in the universal g ! modal.",
+      "tier": "atomic",
+      "mode": "normal",
+      "params": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "command",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "cwd",
+          "type": "dir"
+        },
+        {
+          "name": "description",
+          "type": "string"
+        },
+        {
+          "name": "starred",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref"
+        },
+        {
+          "targetKind": "project",
+          "name": "projectId",
+          "type": "ref"
+        }
+      ]
+    },
+    {
+      "id": "command.list",
+      "noun": "command",
+      "verb": "list",
+      "title": "List saved CLI commands",
+      "description": "List saved CLI commands (optionally starred only).",
+      "tier": "atomic",
+      "mode": "normal",
+      "params": [
+        {
+          "name": "starredOnly",
+          "type": "bool",
+          "description": "Only return starred saved CLI commands"
+        }
+      ]
+    },
+    {
+      "id": "command.run",
+      "noun": "command",
+      "verb": "run",
+      "title": "Run saved CLI command",
+      "description": "Open a new interactive zsh shell pane and run the saved CLI command.",
+      "tier": "mid",
+      "mode": "minor.command",
+      "defaultKey": "r",
+      "shortLabel": "run cmd",
+      "when": "focusedKind==command",
+      "params": [
+        {
+          "targetKind": "command",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "cwd",
+          "type": "dir"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref"
+        },
+        {
+          "targetKind": "pane",
+          "name": "parentId",
+          "type": "ref"
+        }
+      ],
+      "sends": true
+    },
+    {
+      "id": "command.pick",
+      "noun": "command",
+      "verb": "pick",
+      "title": "Starred CLI commands",
+      "description": "Open universal modal of starred saved CLI commands; choose one to launch a new zsh shell and run it.",
+      "tier": "mid",
+      "mode": "normal",
+      "defaultKey": "g !",
+      "shortLabel": "starred cmds"
+    },
+    {
+      "id": "question.ask",
+      "noun": "question",
+      "verb": "ask",
+      "title": "Record question or Q&A",
+      "description": "Log a question of the owner with its answer (direction from_user, title: the owner's exact words). With direction from_agent or choices it makes a decision, like decision.ask.",
+      "tier": "atomic",
+      "mode": "normal",
+      "params": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "details",
+          "type": "string",
+          "description": "Markdown details (write files and URLs as [label](URL); for a local path take the URL that bright web url <path> prints)"
+        },
+        {
+          "name": "questionKind",
+          "type": "string",
+          "description": "for_me (agent decision awaiting owner input) or my_question / qa (owner-asked informational Q&A log). Without it, direction decides; without both it is for_me",
+          "enum": [
+            "for_me",
+            "my_question",
+            "qa"
+          ]
+        },
+        {
+          "name": "direction",
+          "type": "string",
+          "enum": [
+            "from_agent",
+            "from_user"
+          ]
+        },
+        {
+          "name": "answer",
+          "type": "string",
+          "description": "Structured Markdown answer (write files and URLs as [label](URL); for a local path take the URL that bright web url <path> prints)"
+        },
+        {
+          "name": "groupId",
+          "type": "string",
+          "description": "Optional group identifier for related questions"
+        },
+        {
+          "name": "groupTitle",
+          "type": "string",
+          "description": "Human-readable heading for the question group"
+        },
+        {
+          "name": "recommended",
+          "type": "string",
+          "description": "Recommended choice option"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref"
+        },
+        {
+          "multiple": true,
+          "name": "choices",
+          "type": "json"
+        },
+        {
+          "name": "questions",
+          "type": "json",
+          "description": "Optional batch array of question objects ({title, details, choices, recommended})"
+        }
+      ]
+    },
+    {
+      "id": "question.answer",
+      "noun": "question",
+      "verb": "answer",
+      "title": "Answer question",
+      "description": "Save your answer and forward it directly to the waiting agent PTY if linked.",
+      "tier": "high",
+      "mode": "minor.question",
+      "defaultKey": "a",
+      "shortLabel": "answer",
+      "when": "focusedKind==question",
+      "params": [
+        {
+          "targetKind": "question",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "answer",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "question.answer_batch",
+      "noun": "question",
+      "verb": "answer_batch",
+      "title": "Submit grouped question answers",
+      "description": "Save answers for multiple questions at once and send one consolidated reply per waiting agent PTY.",
+      "tier": "high",
+      "mode": "normal",
+      "params": [
+        {
+          "name": "answers",
+          "type": "json",
+          "required": true,
+          "description": "Array of {id, answer} objects (or id->answer map)"
+        }
+      ]
+    },
+    {
+      "id": "question.ask_batch",
+      "noun": "question",
+      "verb": "ask_batch",
+      "title": "Ask batch questionnaire",
+      "description": "Create a linked batch of open agent questions sharing a batchId so the owner can answer them together in one form.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "ask batch",
+      "params": [
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Questionnaire title"
+        },
+        {
+          "name": "questions",
+          "type": "json",
+          "required": true,
+          "description": "Array of question objects ({title, prompt, choices, default, required, kind})"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Waiting agent pane ID (defaults to $BRIGHT_PANE_ID)"
+        },
+        {
+          "targetKind": "lane",
+          "name": "laneId",
+          "type": "ref"
+        },
+        {
+          "name": "batchId",
+          "type": "string",
+          "description": "Optional explicit batch identifier (auto-generated qbatch-... if omitted)"
+        },
+        {
+          "targetKind": "project",
+          "name": "projectId",
+          "type": "ref"
+        }
+      ]
+    },
+    {
+      "id": "question.submit_batch",
+      "noun": "question",
+      "verb": "submit_batch",
+      "title": "Submit batch questionnaire answers",
+      "description": "Save answers for a batch questionnaire, mark questions answered/read, and deliver one formatted Markdown answer bundle to the waiting agent pane.",
+      "tier": "high",
+      "mode": "normal",
+      "shortLabel": "submit batch",
+      "params": [
+        {
+          "name": "batchId",
+          "type": "string",
+          "required": true,
+          "description": "Batch identifier (qbatch-...)"
+        },
+        {
+          "name": "answers",
+          "type": "json",
+          "required": true,
+          "description": "Map of questionId->answer or array of {id, answer} objects"
+        },
+        {
+          "name": "deliver",
+          "type": "bool",
+          "description": "Deliver formatted Markdown answer bundle to the waiting live agent pane (default true)",
+          "default": true
+        }
+      ]
+    },
+    {
+      "id": "question.dismiss",
+      "noun": "question",
+      "verb": "dismiss",
+      "title": "Dismiss question",
+      "description": "Mark an open question dismissed.",
+      "tier": "atomic",
+      "mode": "minor.question",
+      "defaultKey": "x",
+      "shortLabel": "dismiss",
+      "when": "focusedKind==question",
+      "params": [
+        {
+          "targetKind": "question",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "step.create",
+      "noun": "step",
+      "verb": "create",
+      "title": "Create reusable pipeline step",
+      "description": "Create a standalone reusable step and optionally attach it to a pipeline via a has_step relation.",
+      "tier": "atomic",
+      "mode": "minor.step",
+      "params": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "stepKind",
+          "type": "string",
+          "enum": [
+            "agent",
+            "shell",
+            "gate",
+            "record"
+          ],
+          "default": "agent"
+        },
+        {
+          "targetKind": "harness",
+          "name": "harness",
+          "type": "ref"
+        },
+        {
+          "name": "prompt",
+          "type": "string"
+        },
+        {
+          "name": "command",
+          "type": "string"
+        },
+        {
+          "name": "expect",
+          "type": "string"
+        },
+        {
+          "name": "action",
+          "type": "string"
+        },
+        {
+          "targetKind": "pipeline",
+          "name": "pipelineId",
+          "type": "ref",
+          "description": "Optional pipeline to attach this step to via has_step"
+        },
+        {
+          "name": "order",
+          "type": "int",
+          "description": "Optional position order on the has_step relation"
+        }
+      ]
+    },
+    {
+      "id": "step.move",
+      "noun": "step",
+      "verb": "move",
+      "title": "Reorder pipeline step",
+      "description": "Move a step up or down in a specific pipeline's has_step order without affecting other pipelines.",
+      "tier": "atomic",
+      "mode": "minor.step",
+      "params": [
+        {
+          "targetKind": "step",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "direction",
+          "type": "string",
+          "required": true,
+          "enum": [
+            "up",
+            "down"
+          ]
+        },
+        {
+          "targetKind": "pipeline",
+          "name": "pipelineId",
+          "type": "ref",
+          "description": "Pipeline whose has_step order to update"
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "pipeline.attach_step",
+      "noun": "pipeline",
+      "verb": "attach_step",
+      "title": "Attach reusable step to pipeline",
+      "description": "Attach any existing standalone step to a pipeline via an ordered has_step relation (many-to-many).",
+      "tier": "atomic",
+      "mode": "minor.step",
+      "defaultKey": "A",
+      "shortLabel": "attach step",
+      "when": "focusedKind==step",
+      "params": [
+        {
+          "targetKind": "pipeline",
+          "name": "pipelineId",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKind": "step",
+          "name": "stepId",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "order",
+          "type": "int",
+          "description": "Optional position order in this pipeline"
+        }
+      ]
+    },
+    {
+      "id": "pipeline.detach_step",
+      "noun": "pipeline",
+      "verb": "detach_step",
+      "title": "Detach step from pipeline",
+      "description": "Remove a step from this pipeline's has_step relations without deleting the reusable step record.",
+      "tier": "atomic",
+      "mode": "minor.step",
+      "defaultKey": "x",
+      "shortLabel": "detach step",
+      "when": "focusedKind==step",
+      "params": [
+        {
+          "targetKind": "pipeline",
+          "name": "pipelineId",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKind": "step",
+          "name": "stepId",
+          "type": "ref",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "pipeline.add_step",
+      "noun": "pipeline",
+      "verb": "add_step",
+      "title": "Add pipeline step",
+      "description": "Add a new human-friendly step (agent, shell, gate, or record) to a pipeline without editing JSON.",
+      "tier": "atomic",
+      "mode": "minor.pipeline",
+      "shortLabel": "add step",
+      "params": [
+        {
+          "targetKind": "pipeline",
+          "name": "pipelineId",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "stepKind",
+          "type": "string",
+          "enum": [
+            "agent",
+            "shell",
+            "gate",
+            "record"
+          ],
+          "default": "agent"
+        },
+        {
+          "targetKind": "harness",
+          "name": "harness",
+          "type": "ref"
+        },
+        {
+          "name": "prompt",
+          "type": "string"
+        },
+        {
+          "name": "command",
+          "type": "string"
+        },
+        {
+          "name": "expect",
+          "type": "string"
+        },
+        {
+          "name": "action",
+          "type": "string"
+        },
+        {
+          "name": "args",
+          "type": "json",
+          "description": "What the action of a record step needs"
+        },
+        {
+          "name": "order",
+          "type": "int",
+          "description": "Optional position order in this pipeline"
+        }
+      ]
+    },
+    {
+      "id": "pipeline.move_step",
+      "noun": "pipeline",
+      "verb": "move_step",
+      "title": "Reorder pipeline step",
+      "description": "Move a step up or down in a pipeline's step list.",
+      "tier": "atomic",
+      "mode": "minor.pipeline",
+      "shortLabel": "move step",
+      "params": [
+        {
+          "targetKind": "pipeline",
+          "name": "pipelineId",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKind": "step",
+          "name": "stepId",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "direction",
+          "type": "string",
+          "required": true,
+          "enum": [
+            "up",
+            "down"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pipeline.remove_step",
+      "noun": "pipeline",
+      "verb": "remove_step",
+      "title": "Remove step from pipeline",
+      "description": "Remove a step from a pipeline's step list (optionally archiving the step record).",
+      "tier": "atomic",
+      "mode": "minor.pipeline",
+      "shortLabel": "remove step",
+      "params": [
+        {
+          "targetKind": "pipeline",
+          "name": "pipelineId",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKind": "step",
+          "name": "stepId",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "delete",
+          "type": "bool",
+          "description": "Also archive the step record itself",
+          "default": false
+        }
+      ]
+    },
+    {
+      "id": "schedule.create",
+      "noun": "schedule",
+      "verb": "create",
+      "title": "Create recurring schedule / loop",
+      "description": "Create a customizable recurring timer or agent prompt loop that runs any catalog action.",
+      "tier": "atomic",
+      "mode": "minor.schedule",
+      "params": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "everySeconds",
+          "type": "int",
+          "default": 300
+        },
+        {
+          "name": "action",
+          "type": "string",
+          "default": "pane.spawn"
+        },
+        {
+          "targetKind": "harness",
+          "name": "harness",
+          "type": "ref"
+        },
+        {
+          "name": "prompt",
+          "type": "string"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref"
+        },
+        {
+          "name": "maxRuns",
+          "type": "int",
+          "default": 0
+        },
+        {
+          "name": "enabled",
+          "type": "bool",
+          "default": true
+        }
+      ]
+    },
+    {
+      "id": "schedule.toggle",
+      "noun": "schedule",
+      "verb": "toggle",
+      "title": "Enable / disable schedule",
+      "description": "Toggle a recurring schedule or agent loop active/paused.",
+      "tier": "atomic",
+      "mode": "minor.schedule",
+      "defaultKey": "space",
+      "shortLabel": "toggle",
+      "when": "focusedKind==schedule",
+      "params": [
+        {
+          "targetKind": "schedule",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "schedule.run_now",
+      "noun": "schedule",
+      "verb": "run_now",
+      "title": "Run schedule now",
+      "description": "Immediately trigger the scheduled action or agent loop once.",
+      "tier": "high",
+      "mode": "minor.schedule",
+      "defaultKey": "r",
+      "shortLabel": "run now",
+      "when": "focusedKind==schedule",
+      "params": [
+        {
+          "targetKind": "schedule",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ],
+      "sends": true
+    },
+    {
+      "id": "pomodoro.start",
+      "noun": "pomodoro",
+      "verb": "start",
+      "title": "Start Pomodoro focus",
+      "description": "Start or resume Pomodoro focus timer (tints UI background/accent to focus colors).",
+      "tier": "atomic",
+      "mode": "minor.pomodoro",
+      "defaultKey": "s",
+      "shortLabel": "start pomo",
+      "when": "focusedKind==pomodoro",
+      "params": [
+        {
+          "targetKind": "pomodoro",
+          "name": "id",
+          "type": "ref",
+          "default": "pomo-default"
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "pomodoro.pause",
+      "noun": "pomodoro",
+      "verb": "pause",
+      "title": "Pause Pomodoro",
+      "description": "Pause the running Pomodoro timer (tints UI to paused color).",
+      "tier": "atomic",
+      "mode": "minor.pomodoro",
+      "defaultKey": "P",
+      "shortLabel": "pause pomo",
+      "when": "focusedKind==pomodoro",
+      "params": [
+        {
+          "targetKind": "pomodoro",
+          "name": "id",
+          "type": "ref",
+          "default": "pomo-default"
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "pomodoro.stop",
+      "noun": "pomodoro",
+      "verb": "stop",
+      "title": "Stop Pomodoro",
+      "description": "Stop Pomodoro and restore normal theme colors.",
+      "tier": "atomic",
+      "mode": "minor.pomodoro",
+      "defaultKey": "x",
+      "shortLabel": "stop pomo",
+      "when": "focusedKind==pomodoro",
+      "params": [
+        {
+          "targetKind": "pomodoro",
+          "name": "id",
+          "type": "ref",
+          "default": "pomo-default"
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "pomodoro.toggle",
+      "noun": "pomodoro",
+      "verb": "toggle",
+      "title": "Toggle Pomodoro focus/pause",
+      "description": "Quickly start, pause, or resume the active Pomodoro timer from anywhere.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g p",
+      "shortLabel": "pomodoro",
+      "params": [
+        {
+          "targetKind": "pomodoro",
+          "name": "id",
+          "type": "ref",
+          "default": "pomo-default"
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "pomodoro.pick",
+      "noun": "pomodoro",
+      "verb": "pick",
+      "title": "Pick Pomodoro mode / timer",
+      "description": "Open fuzzy picker to choose a Pomodoro timer or set its exact state (focus, break, paused, stopped).",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g P",
+      "shortLabel": "pick pomo",
+      "params": [
+        {
+          "targetKind": "pomodoro",
+          "name": "id",
+          "type": "ref"
+        },
+        {
+          "name": "state",
+          "type": "string",
+          "enum": [
+            "focus",
+            "break",
+            "paused",
+            "stopped"
+          ]
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "pomodoro.reset",
+      "noun": "pomodoro",
+      "verb": "reset",
+      "title": "Reset Pomodoro",
+      "description": "Reset Pomodoro countdown to full focusMinutes.",
+      "tier": "atomic",
+      "mode": "minor.pomodoro",
+      "defaultKey": "R",
+      "shortLabel": "reset pomo",
+      "when": "focusedKind==pomodoro",
+      "params": [
+        {
+          "targetKind": "pomodoro",
+          "name": "id",
+          "type": "ref",
+          "default": "pomo-default"
+        }
+      ],
+      "single": true
+    }
+  ]
+}

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"bright/internal/buildinfo"
+	"bright/internal/defs/harnesses"
 	"bright/internal/domain"
 	"bright/internal/store"
 )
@@ -71,40 +72,36 @@ func ContentHash() string {
 }
 
 func skillTargets(home string) []string {
-	candidates := []struct {
-		parent   string
-		skillDir string
-		always   bool
-	}{
-		{filepath.Join(home, ".agents"), filepath.Join(home, ".agents", "skills", "bright"), true},
-		{filepath.Join(home, ".claude"), filepath.Join(home, ".claude", "skills", "bright"), false},
-		{filepath.Join(home, ".codex"), filepath.Join(home, ".codex", "skills", "bright"), false},
-		{filepath.Join(home, ".gemini"), filepath.Join(home, ".gemini", "skills", "bright"), false},
-	}
-	var out []string
-	for _, c := range candidates {
-		if c.always {
-			out = append(out, filepath.Join(c.skillDir, "SKILL.md"))
-			continue
-		}
-		if st, err := os.Stat(c.parent); err == nil && st.IsDir() {
-			out = append(out, filepath.Join(c.skillDir, "SKILL.md"))
+	out := []string{filepath.Join(home, ".agents", "skills", "bright", "SKILL.md")}
+	seen := map[string]bool{}
+	for _, h := range harnesses.All() {
+		for _, rel := range h.SkillDirs {
+			if seen[rel] {
+				continue
+			}
+			seen[rel] = true
+			top, _, _ := strings.Cut(rel, "/")
+			if st, err := os.Stat(filepath.Join(home, top)); err == nil && st.IsDir() {
+				out = append(out, filepath.Join(home, filepath.FromSlash(rel), "SKILL.md"))
+			}
 		}
 	}
 	return out
 }
 
 func instructionTargets(home string) []string {
-	candidates := []string{
-		filepath.Join(home, ".claude", "CLAUDE.md"),
-		filepath.Join(home, ".codex", "AGENTS.md"),
-		filepath.Join(home, ".gemini", "GEMINI.md"),
-		filepath.Join(home, ".gemini", "AGENTS.md"),
-	}
 	var out []string
-	for _, p := range candidates {
-		if _, err := os.Lstat(p); err == nil {
-			out = append(out, p)
+	seen := map[string]bool{}
+	for _, h := range harnesses.All() {
+		for _, rel := range h.InstructionFiles {
+			if seen[rel] {
+				continue
+			}
+			seen[rel] = true
+			p := filepath.Join(home, filepath.FromSlash(rel))
+			if _, err := os.Lstat(p); err == nil {
+				out = append(out, p)
+			}
 		}
 	}
 	return out

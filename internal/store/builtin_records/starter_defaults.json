@@ -1,0 +1,165 @@
+{
+  "starterRecords": {
+    "rule": {
+      "rule-done-summarize": {
+        "action": "summary.refresh",
+        "actionArgs": {
+          "taskId": "$id"
+        },
+        "description": "Opt-in starter rule: refresh summary report when task.status transitions to done.",
+        "enabled": false,
+        "fromValue": "",
+        "phase": "after",
+        "priority": 50,
+        "property": "status",
+        "stopOnError": false,
+        "targetKind": "task",
+        "title": "Summarize task when done",
+        "toValue": "done",
+        "triggerCount": 0
+      },
+      "rule-lane-review-tag": {
+        "action": "summary.refresh",
+        "actionArgs": {
+          "laneId": "$id"
+        },
+        "description": "Opt-in starter rule: refresh lane summary report when lane.laneStatus transitions to review.",
+        "enabled": false,
+        "fromValue": "",
+        "phase": "after",
+        "priority": 50,
+        "property": "laneStatus",
+        "stopOnError": false,
+        "targetKind": "lane",
+        "title": "Summarize lane when entering review",
+        "toValue": "review",
+        "triggerCount": 0
+      },
+      "rule-blocked-priority": {
+        "action": "record.set",
+        "actionArgs": {
+          "id": "$id",
+          "key": "priority",
+          "kind": "$kind",
+          "value": "p0"
+        },
+        "description": "Opt-in starter rule: set task.priority to p0 when task.status transitions to blocked.",
+        "enabled": false,
+        "fromValue": "",
+        "phase": "after",
+        "priority": 60,
+        "property": "status",
+        "stopOnError": false,
+        "targetKind": "task",
+        "title": "Escalate blocked task to P0",
+        "toValue": "blocked",
+        "triggerCount": 0
+      }
+    },
+    "provider_usage": {
+      "usage-google": {
+        "accountLabel": "",
+        "checkedAt": "",
+        "costUsd": 0,
+        "dailyUsedPct": 0,
+        "notes": "Run usage.refresh to inspect local Antigravity / Gemini quota & Bright activity.",
+        "plan": "",
+        "provider": "google",
+        "resetAt": "",
+        "sessionUsedPct": 0,
+        "source": "uninitialized",
+        "status": "unknown",
+        "title": "Google · Gemini / Antigravity",
+        "tokensUsed": 0,
+        "weeklyUsedPct": 0
+      },
+      "usage-anthropic": {
+        "accountLabel": "",
+        "checkedAt": "",
+        "costUsd": 0,
+        "dailyUsedPct": 0,
+        "notes": "Run usage.refresh to inspect local ~/.claude stats & Bright activity.",
+        "plan": "",
+        "provider": "anthropic",
+        "resetAt": "",
+        "sessionUsedPct": 0,
+        "source": "uninitialized",
+        "status": "unknown",
+        "title": "Anthropic · Claude",
+        "tokensUsed": 0,
+        "weeklyUsedPct": 0
+      },
+      "usage-openai": {
+        "accountLabel": "",
+        "checkedAt": "",
+        "costUsd": 0,
+        "dailyUsedPct": 0,
+        "notes": "Run usage.refresh to inspect local ~/.codex session rate limits & Bright activity.",
+        "plan": "",
+        "provider": "openai",
+        "resetAt": "",
+        "sessionUsedPct": 0,
+        "source": "uninitialized",
+        "status": "unknown",
+        "title": "OpenAI · Codex",
+        "tokensUsed": 0,
+        "weeklyUsedPct": 0
+      }
+    },
+    "integration": {
+      "int-runlayer": {
+        "authKind": "mcp",
+        "channelOrScope": "",
+        "enabled": false,
+        "endpoint": "http://localhost:15245/mcp/4",
+        "envVar": "RUNLAYER_API_KEY",
+        "lastSyncAt": "",
+        "notes": "The Runlayer proxy on this machine. It keeps the logins of Slack, Linear and the others; Bright keeps none. Turn it on, then turn on a connector. When the proxy wants a key: put the name of its header into authHeader and the key into the environment variable.",
+        "provider": "runlayer",
+        "status": "disabled",
+        "syncIntervalSec": 300,
+        "title": "Runlayer"
+      },
+      "int-slack": {
+        "authKind": "env",
+        "channelOrScope": "",
+        "enabled": false,
+        "endpoint": "",
+        "envVar": "SLACK_BOT_TOKEN",
+        "lastSyncAt": "",
+        "notes": "Slack messages come in through Runlayer: turn on the integration Runlayer and the connector Slack. Nothing uses this one yet.",
+        "provider": "slack",
+        "status": "disabled",
+        "syncIntervalSec": 300,
+        "title": "Slack"
+      }
+    },
+    "tag": {
+      "tag-ai": {
+        "color": "cyan",
+        "description": "Auto-applied to AI agent panes, turns, and prompts",
+        "name": "ai"
+      },
+      "tag-urgent": {
+        "color": "rose",
+        "description": "High-priority item requiring immediate attention",
+        "name": "urgent"
+      },
+      "tag-today": {
+        "color": "amber",
+        "description": "Committed for today's focus queue",
+        "name": "today"
+      },
+      "tag-review": {
+        "color": "emerald",
+        "description": "Ready for human review or QA sign-off",
+        "name": "review"
+      },
+      "tag-blocked": {
+        "color": "rose",
+        "description": "Blocked on external input or dependency",
+        "name": "blocked"
+      }
+    }
+  }
+}

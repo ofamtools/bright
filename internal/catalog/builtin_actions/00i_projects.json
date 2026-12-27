@@ -1,0 +1,396 @@
+{
+  "actions": [
+    {
+      "id": "project.list",
+      "noun": "project",
+      "verb": "list",
+      "title": "List projects",
+      "description": "List all first-class projects with their icon, color, theme, and status.",
+      "tier": "atomic",
+      "mode": "minor.project",
+      "params": [
+        {
+          "name": "status",
+          "type": "string",
+          "enum": [
+            "active",
+            "paused",
+            "done"
+          ]
+        },
+        {
+          "name": "includeArchived",
+          "type": "bool",
+          "default": false
+        }
+      ]
+    },
+    {
+      "id": "project.create",
+      "noun": "project",
+      "verb": "create",
+      "title": "Create project",
+      "description": "Create a new first-class project with custom icon, color, and optional theme.",
+      "tier": "atomic",
+      "mode": "minor.project",
+      "params": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "icon",
+          "type": "string",
+          "default": "◈"
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "enum": [
+            "cyan",
+            "violet",
+            "emerald",
+            "amber",
+            "rose",
+            "blue",
+            "teal",
+            "indigo",
+            "magenta",
+            "crimson",
+            "lime",
+            "gold",
+            "jade",
+            "plum",
+            "sky",
+            "orchid",
+            "pink"
+          ]
+        },
+        {
+          "targetKind": "theme",
+          "name": "themeId",
+          "type": "ref"
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "enum": [
+            "active",
+            "paused",
+            "done"
+          ],
+          "default": "active"
+        },
+        {
+          "name": "description",
+          "type": "string"
+        },
+        {
+          "name": "cwd",
+          "type": "dir"
+        }
+      ]
+    },
+    {
+      "id": "project.assign",
+      "noun": "project",
+      "verb": "assign",
+      "title": "Assign to projects",
+      "description": "Assign any record (task, link, doc, PR, snippet, etc.) to one or more projects (many-to-many).",
+      "tier": "mid",
+      "mode": "normal",
+      "defaultKey": "@",
+      "shortLabel": "projects",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "projects",
+          "type": "string",
+          "description": "Comma-separated project titles or IDs (or array in MCP) to sync"
+        },
+        {
+          "targetKind": "project",
+          "name": "add",
+          "type": "ref",
+          "description": "Optional single project to attach without removing existing projects"
+        },
+        {
+          "targetKind": "project",
+          "name": "remove",
+          "type": "ref",
+          "description": "Optional single project to detach"
+        }
+      ]
+    },
+    {
+      "id": "project.items",
+      "noun": "project",
+      "verb": "items",
+      "title": "List project items",
+      "description": "List every task, dir, context item, link, document, PR, snippet, or other record linked to a project.",
+      "tier": "atomic",
+      "mode": "minor.project",
+      "defaultKey": "v",
+      "shortLabel": "project items",
+      "when": "focusedKind==project",
+      "params": [
+        {
+          "targetKind": "project",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "description": "Optional noun kind filter"
+        },
+        {
+          "name": "search",
+          "type": "string",
+          "description": "Optional substring filter"
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "project.add_dir",
+      "noun": "project",
+      "verb": "add_dir",
+      "title": "Assign directory to project",
+      "description": "Assign a working directory (expanding ~) to a project as a dir record and update project dirs/cwd.",
+      "tier": "atomic",
+      "mode": "minor.project",
+      "shortLabel": "add dir",
+      "params": [
+        {
+          "targetKind": "project",
+          "name": "id",
+          "type": "ref",
+          "description": "Project ID (defaults to $BRIGHT_PROJECT_ID or current task/pane project)"
+        },
+        {
+          "name": "path",
+          "type": "dir",
+          "required": true,
+          "description": "Filesystem directory path (supports ~)"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Optional human label (defaults to folder basename)"
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "description": "Optional description of this directory"
+        },
+        {
+          "name": "setCwd",
+          "type": "bool",
+          "description": "Also set as the project's primary cwd even if one is already set",
+          "default": false
+        }
+      ]
+    },
+    {
+      "id": "project.context",
+      "noun": "project",
+      "verb": "context",
+      "title": "Fetch project context",
+      "description": "Return the project's metadata, assigned directories, saved context items, attached docs/links/pages/commands, and active tasks.",
+      "tier": "atomic",
+      "mode": "minor.project",
+      "defaultKey": "C",
+      "shortLabel": "project context",
+      "when": "focusedKind==project",
+      "params": [
+        {
+          "targetKind": "project",
+          "name": "id",
+          "type": "ref",
+          "description": "Project ID (defaults to $BRIGHT_PROJECT_ID, current task/pane project, or active project)"
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "project.add_context",
+      "noun": "project",
+      "verb": "add_context",
+      "title": "Save context item to project",
+      "description": "Save a new context item (note, instruction, file, URL, snippet, command, or reference) directly onto a project, or attach an existing record as project context.",
+      "tier": "atomic",
+      "mode": "minor.project",
+      "defaultKey": "c",
+      "shortLabel": "add context",
+      "when": "focusedKind==project",
+      "params": [
+        {
+          "targetKind": "project",
+          "name": "id",
+          "type": "ref",
+          "description": "Project ID (defaults to $BRIGHT_PROJECT_ID or current task/pane project)"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Short title for the saved context item"
+        },
+        {
+          "name": "contextKind",
+          "type": "string",
+          "enum": [
+            "note",
+            "instruction",
+            "file",
+            "url",
+            "snippet",
+            "command",
+            "reference"
+          ],
+          "default": "note"
+        },
+        {
+          "name": "body",
+          "type": "string",
+          "description": "Context text, instructions, notes, or snippet body (write files and URLs as [label](URL); for a local path take the URL that bright web url <path> prints)"
+        },
+        {
+          "name": "path",
+          "type": "path",
+          "description": "Optional file or directory path"
+        },
+        {
+          "name": "url",
+          "type": "string",
+          "description": "Optional URL"
+        },
+        {
+          "name": "pinned",
+          "type": "bool",
+          "description": "Pin this context item to the top of project context",
+          "default": false
+        },
+        {
+          "targetKind": "noun",
+          "name": "refKind",
+          "type": "ref",
+          "description": "Optional existing record kind to attach as context"
+        },
+        {
+          "targetKindFrom": "refKind",
+          "name": "refId",
+          "type": "ref",
+          "description": "Optional existing record to attach as context"
+        }
+      ]
+    },
+    {
+      "id": "project.capture",
+      "noun": "project",
+      "verb": "capture",
+      "title": "Add to project",
+      "description": "Open tree-walking multiselect over the focused record's properties and relations to save refs, dirs, and context items to a project.",
+      "tier": "mid",
+      "mode": "normal",
+      "defaultKey": "g C",
+      "shortLabel": "add to project",
+      "when": "hasFocus",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKind": "project",
+          "name": "projectId",
+          "type": "ref",
+          "description": "Target project (defaults to active project or $BRIGHT_PROJECT_ID)"
+        },
+        {
+          "name": "selections",
+          "type": "string",
+          "description": "Comma-separated selections (ref:kind:id or prop:kind:id:propName, or array in MCP)"
+        }
+      ]
+    },
+    {
+      "id": "context.attach",
+      "noun": "context",
+      "verb": "attach",
+      "title": "Search & attach context",
+      "description": "Search/filter links, docs, PRs, snippets, and other dot items and attach them many-to-many to projects and/or tasks.",
+      "tier": "mid",
+      "mode": "normal",
+      "defaultKey": "g c",
+      "shortLabel": "attach context",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "targetKind",
+          "type": "ref",
+          "required": true,
+          "description": "Target record kind (project, task, or context item)"
+        },
+        {
+          "targetKindFrom": "targetKind",
+          "name": "targetId",
+          "type": "ref",
+          "required": true,
+          "description": "Target project, task, or context item"
+        },
+        {
+          "name": "items",
+          "type": "string",
+          "description": "Comma-separated kind:id refs (or array in MCP) to sync many-to-many"
+        },
+        {
+          "targetKind": "noun",
+          "name": "addKind",
+          "type": "ref",
+          "description": "Optional single item kind to attach"
+        },
+        {
+          "targetKindFrom": "addKind",
+          "name": "addId",
+          "type": "ref",
+          "description": "Optional single item to attach"
+        },
+        {
+          "targetKind": "noun",
+          "name": "removeKind",
+          "type": "ref",
+          "description": "Optional single item kind to detach"
+        },
+        {
+          "targetKindFrom": "removeKind",
+          "name": "removeId",
+          "type": "ref",
+          "description": "Optional single item to detach"
+        }
+      ]
+    }
+  ]
+}
