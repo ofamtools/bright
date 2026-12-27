@@ -11,7 +11,7 @@ import (
 )
 
 func TestWriteChecksTheTextThatWasRead(t *testing.T) {
-	d, _ := fileDesk(t)
+	d := filesDispatcher(t)
 	ctx, path := context.Background(), filepath.Join(t.TempDir(), "a.txt")
 	write := func(text, expect string) error {
 		args := map[string]any{"path": path, "text": text}
@@ -42,7 +42,7 @@ func TestWriteChecksTheTextThatWasRead(t *testing.T) {
 }
 
 func TestWriteKeepsLinkAndMode(t *testing.T) {
-	d, _ := fileDesk(t)
+	d := filesDispatcher(t)
 	dir := t.TempDir()
 	path, link := filepath.Join(dir, "a.sh"), filepath.Join(dir, "link")
 	if err := errors.Join(os.WriteFile(path, []byte("one"), 0o750), os.Symlink(path, link)); err != nil {
@@ -62,7 +62,7 @@ func TestWriteKeepsLinkAndMode(t *testing.T) {
 }
 
 func TestJSONValuesAreFoundAndChanged(t *testing.T) {
-	d, _ := fileDesk(t)
+	d := filesDispatcher(t)
 	ctx, path := context.Background(), filepath.Join(t.TempDir(), "a.json")
 	if err := os.WriteFile(path, []byte(`{ "orders": [ {"id": 1}, {"id": 2} ] }`), 0o644); err != nil {
 		t.Fatal(err)

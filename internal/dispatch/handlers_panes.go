@@ -32,6 +32,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 
 	case "pane.spawn":
 		profile := d.launchProfile(ctx, args)
+		profileID := cmp.Or(profile.ID, strings.TrimSpace(strArg(args, "profileId")))
 		harness := cmp.Or(strArg(args, "harness"), profile.StringProp("harness"))
 		if harness == "" {
 			harness = d.store.DefaultHarness(ctx)
