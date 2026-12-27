@@ -106,3 +106,23 @@ func TestUnsavedWorkGoesOnABranch(t *testing.T) {
 	l.git(l.repo, "checkout", "-q", "saved-2")
 	l.is(l.repo, map[string]string{"list": "unsaved\n", "new": "unsaved\n", "half": "later\n", "own": "only here\n", "gone": "", "sub/näme with *": "unsaved\n"})
 }
+
+// A file that left the index and is ignored now is in no commit, although the last one has its name.
+func TestAnIgnoredFileThatWasTrackedIsNotWrittenOver(t *testing.T) {
+	l := newLab(t)
+	l.commit(l.repo, "config", "1\n")
+	l.git(l.repo, "push", "-q", "origin", "main")
+	head := l.git(l.repo, "rev-parse", "HEAD")
+	l.release(map[string]string{"list": "newer\n"})
+	l.git(l.repo, "rm", "-q", "config")
+	l.file(l.repo, ".git/info/exclude", "config\n")
+	l.file(l.repo, "config", "only here\n")
+	before := l.git(l.repo, "status", "--porcelain")
+
+	_, err := In(l.repo, "").SaveAndMoveOn(t.Context(), "saved", 0)
+	l.is(l.repo, map[string]string{"config": "only here\n", "list": "1\n2\n3\n"})
+	l.refused(err, "config")
+	if now := l.git(l.repo, "status", "--porcelain"); now != before || l.git(l.repo, "rev-parse", "HEAD") != head || l.git(l.repo, "branch", "--list", "saved*") != "" {
+		t.Errorf("it was\n%s\nand is\n%s", before, now)
+	}
+}

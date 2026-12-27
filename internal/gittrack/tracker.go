@@ -305,7 +305,9 @@ func (w *worker) checkKnown(ctx context.Context, all bool) {
 	stuck := map[string]bool{}
 	if trees, err := w.store.List(ctx, domain.Query{Kind: "worktree", Filters: map[string]string{"mainCheckout": "true"}}); err == nil {
 		for _, wt := range trees {
-			stuck[wt.StringProp("repoId")] = wt.StringProp("notMovedOn") != ""
+			if wt.StringProp("status") != "removed" && wt.StringProp("notMovedOn") != "" {
+				stuck[wt.StringProp("repoId")] = true
+			}
 		}
 	}
 	clear(w.common) // folders can have become other repos

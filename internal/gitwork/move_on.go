@@ -123,7 +123,8 @@ func (r *Repo) SaveAndMoveOn(ctx context.Context, name string, quiet time.Durati
 	if err != nil {
 		return "", err
 	}
-	if err := r.nothingInTheWay(ctx, m.folder(), m.at(), m.next()); err != nil {
+	// What was saved counts here, not the last commit: a file can have left the index and be ignored now.
+	if err := r.nothingInTheWay(ctx, m.folder(), tree, m.next()); err != nil {
 		return "", err
 	}
 	if !r.contains(ctx, commit, m.next()) {

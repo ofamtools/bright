@@ -30,6 +30,11 @@ func TestWhatKeepsTheMainFolderBackIsLookedAtAgain(t *testing.T) {
 	}
 	stands(1, "1 unsaved file")
 
+	// The record of an earlier main folder stays, and says nothing about this one. It is the older one.
+	now := l.get("worktree", WorktreeID(canonical(l.repo)))
+	l.create("worktree", "wt-earlier", map[string]any{"repoId": now.StringProp("repoId"), "path": filepath.Join(l.dir, "earlier"), "mainCheckout": true, "status": "removed"})
+	l.set("worktree", now.ID, "title", now.Title()+" now")
+
 	common, err := commonDir(t.Context(), l.repo)
 	if err != nil {
 		t.Fatal(err)
