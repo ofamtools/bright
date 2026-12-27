@@ -155,17 +155,25 @@ func TestAnOldSummaryComesBackFromTheHistory(t *testing.T) {
 
 func TestATurnMarkedAsReadOffTheScreenIsWholeWhenAHookGaveItsTexts(t *testing.T) {
 	r := newSummaryRig(t)
-	r.asInOldTimes("hook")
+	r.set("setting", "feed.summary_debounce_sec", "value", 3600) // what a hook gave does not wait for it
+	for _, status := range []string{"answered", "working"} {
+		r.asInOldTimes(status)
+		r.patch(status, map[string]any{"textState": "screen", "status": status})
+		if said := r.again(status); !strings.Contains(said, "makes this summary again") {
+			t.Errorf("%s: %q", status, said)
+		}
+		r.says("New")
+		if r.after(0); r.summary(status) != "New" {
+			t.Errorf("%s: it was accepted, and the summary is %q", status, r.summary(status))
+		}
+	}
 	r.asInOldTimes("screen")
-	r.patch("hook", map[string]any{"textState": "screen", "status": "answered"})
 	r.patch("screen", map[string]any{"textState": "screen", "status": "answered", "captureSource": "vt"})
 	r.set("setting", "feed.summary_debounce_sec", "value", 0)
 	if said := r.again("screen"); !strings.Contains(said, "no finished answer") {
 		t.Errorf("a text off the screen: %q", said)
 	}
-	r.again("hook")
-	r.says("New")
-	if r.after(0); r.summary("hook") != "New" || r.summary("screen") != "Old" {
-		t.Errorf("hook %q, screen %q", r.summary("hook"), r.summary("screen"))
+	if r.after(0); r.summary("screen") != "Old" {
+		t.Errorf("a text off the screen has the summary %q", r.summary("screen"))
 	}
 }

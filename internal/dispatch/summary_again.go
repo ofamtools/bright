@@ -32,7 +32,7 @@ func (t *turnSummarizer) asked(ctx context.Context, cfg SummaryConfig, now time.
 		if err != nil {
 			return nil, err
 		}
-		if domain.TurnIsOver(turn, now, quiet) {
+		if domain.TurnIsOver(domain.KnownWhole(turn), now, quiet) { // as in remake, or it waits forever
 			out = append(out, askedTurn{turn, ask})
 		}
 	}
