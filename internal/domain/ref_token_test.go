@@ -13,7 +13,13 @@ func TestRefTokensNeedASpaceOrALineStart(t *testing.T) {
 		"one\n/ref:setting:ui.mouse\ttwo":                                            {"setting|ui.mouse"},
 		"after pane-1234abcd. And lane-99aabbcc":                                     {"|pane-1234abcd", "|lane-99aabbcc"},
 		"(task-12345678) `task-12345678` \"/ref:task-12345678\" a/ref:task-12345678": nil,
-		"/ref: /ref /ref:task: x-y a well - known":                                   nil,
+		"/ref: /ref x-y a well - known":                                              nil,
+		"`bright task show task-12345678 now` then pane-1234abcd":                    {"|pane-1234abcd"},
+		"```sh\nshow task-12345678\n```\nthen pane-1234abcd":                         {"|pane-1234abcd"},
+		"````md read=0\n```\ntask-12345678\n```\nlane-99aabbcc\n````\npane-1234abcd": {"|pane-1234abcd"},
+		"```\nnever closed task-12345678":                                            nil,
+		"one ` alone, task-12345678":                                                 {"|task-12345678"},
+		"/ref:task: only a lookup can tell":                                          {"|task"},
 		"https://example.com/task-12345678":                                          nil,
 	} {
 		var got []string

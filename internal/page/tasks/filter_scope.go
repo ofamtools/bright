@@ -148,14 +148,28 @@ func tasksLeftMatcher(s page.Snapshot) domain.FilterMatcher {
 	return domain.CompileFilterMode(s.FilterMode("*"), q)
 }
 
-func filterTasksByScope(tasks []domain.Record, s page.Snapshot, immuneID string) []domain.Record {
-	sc, ok := page.ActiveScope(s)
-	if !ok || sc.IsEmpty() || len(tasks) == 0 {
+func scopeIncludesSubtasks(s page.Snapshot) bool {
+	if s == nil {
+		return true
+	}
+	return s.Flag(domain.ScopeIncludesSubtasksSetting, s.Flag(domain.IncludeSubtasksSetting, true))
+}
+
+func filterTasksByMatcher(tasks []domain.Record, includeSubtasks bool, immuneID string, extraImmune map[string]bool, matches func(domain.Record) bool) []domain.Record {
+	if len(tasks) == 0 {
 		return tasks
 	}
 	byID := make(map[string]domain.Record, len(tasks))
+	children := make(map[string][]string, len(tasks))
 	for _, t := range tasks {
 		byID[t.ID] = t
+	}
+	for _, t := range tasks {
+		if pid := strings.TrimSpace(t.StringProp("parentId")); pid != "" && pid != t.ID {
+			if _, ok := byID[pid]; ok {
+				children[pid] = append(children[pid], t.ID)
+			}
+		}
 	}
 	keep := make(map[string]bool, len(tasks))
 	markAncestors := func(id string) {
@@ -168,12 +182,32 @@ func filterTasksByScope(tasks []domain.Record, s page.Snapshot, immuneID string)
 			cur = strings.TrimSpace(rec.StringProp("parentId"))
 		}
 	}
+	descVisited := make(map[string]bool, len(tasks))
+	var markDescendants func(id string)
+	markDescendants = func(id string) {
+		if descVisited[id] {
+			return
+		}
+		descVisited[id] = true
+		keep[id] = true
+		for _, cid := range children[id] {
+			markDescendants(cid)
+		}
+	}
 	if immuneID != "" {
 		markAncestors(immuneID)
 	}
+	for id := range extraImmune {
+		if id != "" {
+			markAncestors(id)
+		}
+	}
 	for _, t := range tasks {
-		if page.ScopeMatches(s, t) {
+		if matches(t) {
 			markAncestors(t.ID)
+			if includeSubtasks {
+				markDescendants(t.ID)
+			}
 		}
 	}
 	out := make([]domain.Record, 0, len(keep))
@@ -183,4 +217,14 @@ func filterTasksByScope(tasks []domain.Record, s page.Snapshot, immuneID string)
 		}
 	}
 	return out
+}
+
+func filterTasksByScope(tasks []domain.Record, s page.Snapshot, immuneID string, extraImmune map[string]bool) []domain.Record {
+	sc, ok := page.ActiveScope(s)
+	if !ok || sc.IsEmpty() || len(tasks) == 0 {
+		return tasks
+	}
+	return filterTasksByMatcher(tasks, scopeIncludesSubtasks(s), immuneID, extraImmune, func(t domain.Record) bool {
+		return page.ScopeMatches(s, t)
+	})
 }

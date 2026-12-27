@@ -1,4 +1,29 @@
 [
+{"version":"v0.3.158","since":"v0.3.157",
+"keys":[
+{"what":"new","now":{"id":"spec.task.move","title":"move in tree","action":"task.move","key":"alt+m","mode":"minor.task","when":"focusedKind==task"}}
+,{"what":"new","now":{"id":"spec.task.move_done","title":"move to done","action":"task.move_done","key":"D","mode":"minor.task","when":"focusedKind==task"}}
+,{"what":"new","now":{"id":"spec.task.move_down","title":"move down","action":"task.move_down","key":"J","mode":"minor.task","when":"focusedKind==task"}}
+,{"what":"new","now":{"id":"spec.task.move_up","title":"move up","action":"task.move_up","key":"K","mode":"minor.task","when":"focusedKind==task"}}
+],
+"settings":[
+{"what":"new","now":{"id":"task.cascade_archive","title":"Cascade Archive to Subtasks","value":true}}
+,{"what":"new","now":{"id":"ui.input_command_timeout_sec","title":"Time for a Command in a Textbox","value":20}}
+,{"what":"new","now":{"id":"ui.ref_link_kinds","title":"Nouns Whose Text Makes Links","value":"task, checklist_item, document"}}
+,{"what":"new","now":{"id":"ui.ref_pills","title":"References as Pills","value":true}}
+,{"what":"new","now":{"id":"ui.scope_includes_subtasks","title":"Scope Includes Subtasks","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"input.insert_output","title":"Insert the output of a command"}}
+,{"what":"new","now":{"id":"input.pick_ref","title":"Insert a reference"}}
+,{"what":"new","now":{"id":"shell.output","title":"Run a command and get its output"}}
+,{"what":"new","now":{"id":"task.move","title":"Move task in tree","key":"alt+m"}}
+,{"what":"new","now":{"id":"task.move_bottom","title":"Move task to bottom (before done)"}}
+,{"what":"new","now":{"id":"task.move_done","title":"Move task to done list","key":"D"}}
+,{"what":"new","now":{"id":"task.move_down","title":"Move task down","key":"J"}}
+,{"what":"new","now":{"id":"task.move_top","title":"Move task to top"}}
+,{"what":"new","now":{"id":"task.move_up","title":"Move task up","key":"K"}}
+]},
 {"version":"v0.3.157","since":"v0.3.156",
 "settings":[
 {"what":"new","now":{"id":"ui.release_on_records","title":"Records: Say Which Release","value":true}}

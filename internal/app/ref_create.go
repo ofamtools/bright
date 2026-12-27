@@ -82,6 +82,9 @@ func (a *App) quickCreateRefRecord(kind, title string) (domain.Record, error) {
 			args["todayDate"] = td
 		}
 		resRecord, err = execCreate("task.create", args)
+		if err == nil && resRecord.ID != "" {
+			a.applyActiveScopeToTaskRecord(ctx, resRecord)
+		}
 
 	case "project":
 		resRecord, err = execCreate("project.create", map[string]any{"title": title})

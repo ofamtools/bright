@@ -520,12 +520,11 @@ func markdownTop(text string, w, limit int, tight bool) []textLine {
 			marked := inlineSpans(raw)
 			wrapped = render.Wrap(plainText(marked), w-indent)
 			if len(marked) > 1 || (len(marked) == 1 && marked[0].look != "") {
-				spans = spreadSpans(marked, wrapped)
-				carryPills(spans)
-			} else {
-				wrapped = refpill.Carry(wrapped)
+				spans = carryPills(spreadSpans(marked, wrapped))
 			}
 		}
+		// After the spans have got their letters: this adds marks that the spans do not know.
+		wrapped = refpill.Carry(wrapped)
 		if len(wrapped) == 0 {
 			wrapped = []string{""}
 		}

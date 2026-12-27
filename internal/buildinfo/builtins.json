@@ -1,4 +1,4 @@
-{"version":"v0.3.157",
+{"version":"v0.3.158",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -298,6 +298,10 @@
 ,{"id":"spec.task.hub_toggle_split","title":"toggle hub","action":"task.hub_toggle_split","key":"g H","mode":"normal","when":"page==tasks"}
 ,{"id":"spec.task.indent","title":"indent","action":"task.indent","key":">","mode":"minor.task","when":"focusedKind==task"}
 ,{"id":"spec.task.mark_today","title":"today","action":"task.mark_today","key":"t","mode":"minor.task","when":"focusedKind==task"}
+,{"id":"spec.task.move","title":"move in tree","action":"task.move","key":"alt+m","mode":"minor.task","when":"focusedKind==task"}
+,{"id":"spec.task.move_done","title":"move to done","action":"task.move_done","key":"D","mode":"minor.task","when":"focusedKind==task"}
+,{"id":"spec.task.move_down","title":"move down","action":"task.move_down","key":"J","mode":"minor.task","when":"focusedKind==task"}
+,{"id":"spec.task.move_up","title":"move up","action":"task.move_up","key":"K","mode":"minor.task","when":"focusedKind==task"}
 ,{"id":"spec.task.outdent","title":"outdent","action":"task.outdent","key":"<","mode":"minor.task","when":"focusedKind==task"}
 ,{"id":"spec.task.pick_priority","title":"pick priority","action":"task.pick_priority","key":"P","mode":"minor.task","when":"focusedKind==task"}
 ,{"id":"spec.task.pick_status","title":"pick status","action":"task.pick_status","key":"S","mode":"minor.task","when":"focusedKind==task"}
@@ -456,6 +460,7 @@
 ,{"id":"system.stop_wait_seconds","title":"System: Wait Seconds for a Stop","value":8}
 ,{"id":"system.system_paths","title":"System: Folders of the System","value":"/System/Library,/usr/libexec,/usr/sbin,/sbin,/Library/Apple,/usr/lib/systemd,/lib/systemd"}
 ,{"id":"system.waiting_programs","title":"System: Programs That Wait on Purpose","value":"sh,bash,zsh,dash,ksh,fish,csh,tcsh,sleep,tail,caffeinate,watch,node,bun,deno,python,ruby,perl,osascript,screen,tmux,ssh,nc"}
+,{"id":"task.cascade_archive","title":"Cascade Archive to Subtasks","value":true}
 ,{"id":"task.cascade_done","title":"Cascade Done to Subtasks","value":true}
 ,{"id":"topics.calls_per_hour","title":"Topic Calls per Hour","value":60}
 ,{"id":"topics.harness","title":"Program That Sorts by Topic","value":"auto"}
@@ -529,7 +534,8 @@
 ,{"id":"ui.helpers_page","title":"Helpers Page","value":true}
 ,{"id":"ui.indicators_help","title":"Rendered Indicators Help Modal","value":true}
 ,{"id":"ui.inline_autotag","title":"Inline #tag Auto-Extraction","value":true}
-,{"id":"ui.input_prefixes","title":"Universal Input Prefixes (@ / $ #)","value":true}
+,{"id":"ui.input_command_timeout_sec","title":"Time for a Command in a Textbox","value":20}
+,{"id":"ui.input_prefixes","title":"Sigils (@ / $ #)","value":true}
 ,{"id":"ui.inspector","title":"Show Inspector Drawer","value":true}
 ,{"id":"ui.modal_filter_mode","title":"Modal Filter Mode","value":"fuzzy"}
 ,{"id":"ui.modal_height_pct","title":"Modal Height (%)","value":60}
@@ -577,6 +583,8 @@
 ,{"id":"ui.readline_wrap","title":"Wrap Readline List Navigation","value":true}
 ,{"id":"ui.record_time_format","title":"Record Time Overlay: Format","value":"relative"}
 ,{"id":"ui.record_time_prop","title":"Record Time Overlay: Property","value":""}
+,{"id":"ui.ref_link_kinds","title":"Nouns Whose Text Makes Links","value":"task, checklist_item, document"}
+,{"id":"ui.ref_pills","title":"References as Pills","value":true}
 ,{"id":"ui.registers_enabled","title":"Vim Registers & Multi-Register Yank/Paste","value":true}
 ,{"id":"ui.relate_top_nouns","title":"Relate Picker Top Nouns","value":"task,project,pane,lane,document,pr,question,command"}
 ,{"id":"ui.release_on_records","title":"Records: Say Which Release","value":true}
@@ -584,6 +592,7 @@
 ,{"id":"ui.reply_slide","title":"Slide the Reply Box Out","value":true}
 ,{"id":"ui.resume_after_update","title":"Update: Come Back to the Same Place","value":true}
 ,{"id":"ui.scope_enabled","title":"Enable Workspace Scopes","value":true}
+,{"id":"ui.scope_includes_subtasks","title":"Scope Includes Subtasks","value":true}
 ,{"id":"ui.scrolloff","title":"Scrolloff Margin","value":3}
 ,{"id":"ui.show_2hop","title":"Show 2-Hop Connected Graph","value":true}
 ,{"id":"ui.show_archived","title":"Show Archived Records","value":false}
@@ -746,9 +755,11 @@
 ,{"id":"image.copy","title":"Copy image to clipboard","key":"C"}
 ,{"id":"image.copy_markdown","title":"Copy Markdown image embed","key":"P"}
 ,{"id":"image.inspect","title":"Inspect image metadata","key":"N"}
-,{"id":"input.complete_prefix","title":"Trigger input prefix autocomplete"}
+,{"id":"input.complete_prefix","title":"Open the list of a sigil"}
 ,{"id":"input.insert_context","title":"Insert from context"}
+,{"id":"input.insert_output","title":"Insert the output of a command"}
 ,{"id":"input.pick_file","title":"Pick file into input"}
+,{"id":"input.pick_ref","title":"Insert a reference"}
 ,{"id":"input.submode","title":"Insert / modal actions sub-mode"}
 ,{"id":"integration.check","title":"Check integrations"}
 ,{"id":"lane.archive_finished","title":"Archive merged lane trees","key":"A"}
@@ -919,6 +930,7 @@
 ,{"id":"service.list","title":"List services"}
 ,{"id":"service.open","title":"Open service URL","key":"o"}
 ,{"id":"service.stop","title":"Stop service","key":"x"}
+,{"id":"shell.output","title":"Run a command and get its output"}
 ,{"id":"shell.run","title":"Run shell command (mode-aware)"}
 ,{"id":"slack.promote_task","title":"Promote Slack message to task","key":"t"}
 ,{"id":"slack.reply","title":"Reply to Slack message","key":"r"}
@@ -972,6 +984,12 @@
 ,{"id":"task.indent","title":"Indent into subtask","key":">"}
 ,{"id":"task.list","title":"List tasks"}
 ,{"id":"task.mark_today","title":"Toggle task for Today","key":"t"}
+,{"id":"task.move","title":"Move task in tree","key":"alt+m"}
+,{"id":"task.move_bottom","title":"Move task to bottom (before done)"}
+,{"id":"task.move_done","title":"Move task to done list","key":"D"}
+,{"id":"task.move_down","title":"Move task down","key":"J"}
+,{"id":"task.move_top","title":"Move task to top"}
+,{"id":"task.move_up","title":"Move task up","key":"K"}
 ,{"id":"task.outdent","title":"Outdent subtask","key":"<"}
 ,{"id":"task.pick_priority","title":"Pick task priority","key":"P"}
 ,{"id":"task.pick_status","title":"Pick task status","key":"S"}

@@ -6,7 +6,7 @@ What each property of each noun of Bright holds, what was plain text without a r
 
 - **65 nouns** with **974 properties**.
 - **36 properties** were short text and now say what they hold: a date, a command, a search.
-- **23 long texts** are Markdown now, with files and records as pills.
+- **22 long texts** are Markdown now, with files and records as pills.
 - **275 are still short text.** For 140 that is right or depends on the record. The other 135 could say more.
 - **The next types that are worth it:** `model`, `branch`, `commit`, `action`, `glyph`.
 
@@ -21,10 +21,10 @@ Each type is a record of the noun **Form Fields**. The type of a property is the
 | `bool` | On or Off | 100 | 101 | A switch |
 | `enum` | One Choice | 81 | 82 | One of the options of the property |
 | `int` | Number | 70 | 70 | A whole number. A property can name its unit and its limits |
-| `text` | Long Text | 88 | 66 | Text of any length, exactly as it was written |
+| `text` | Long Text | 88 | 67 | Text of any length, exactly as it was written |
 | `datetime` | Date and Time | 36 | 62 | A moment |
 | `json` | List or Group | 55 | 57 | Several values, or values with names. Each entry has its own form |
-| `markdown` | Markdown | 0 | 23 | Text of any length that is shown with its headings, lists and links, and with files and records as pills |
+| `markdown` | Markdown | 0 | 22 | Text of any length that is shown with its headings, lists and links, and with files and records as pills |
 | `dir` | Folder | 19 | 19 | A folder on the disk. The file picker offers folders |
 | `color` | Color | 13 | 13 | A color, shown as a sample |
 | `file` | File | 12 | 12 | A file on the disk. The file picker offers files |
@@ -89,7 +89,6 @@ Each type is a record of the noun **Form Fields**. The type of a property is the
 | dir | modifiedAt | string | **datetime** |
 | document | body | text | **markdown** |
 | file | modifiedAt | string | **datetime** |
-| lane | summary | text | **markdown** |
 | link | summary | text | **markdown** |
 | page | body | text | **markdown** |
 | page | newsAt | string | **datetime** |
