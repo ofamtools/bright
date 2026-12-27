@@ -152,9 +152,10 @@ func (g *gradientAnim) wakeAt() time.Time {
 	return g.wake
 }
 
-// isRunningGradientPane reports whether pane represents an active/running agent pane.
+// isRunningGradientPane reports whether pane is an agent at work. A shell is not an agent,
+// whatever command runs in it.
 func isRunningGradientPane(pane domain.Record) bool {
-	if !isLiveCmdPane(pane) {
+	if !isLiveCmdPane(pane) || domain.IsShellHarness(pane.StringProp("harness")) {
 		return false
 	}
 	st := strings.ToLower(strings.TrimSpace(pane.StringProp("runStatus")))

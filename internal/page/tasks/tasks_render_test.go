@@ -62,8 +62,13 @@ func TestTaskNotesGutterInlineExpandAndHubOverview(t *testing.T) {
 	leftW := tasksSplitWidth(140, s)
 	left := sliceColumns(plain, 0, leftW)
 	right := sliceColumns(plain, leftW, 140)
-	if !strings.Contains(left, notesGutterGlyph) {
-		t.Fatalf("expected notes gutter glyph %q in left list:\n%s", notesGutterGlyph, left)
+	// The strip under a task counts its notes with the same glyph, so look at the row itself.
+	titleRow := func(scr *render.Screen) string {
+		_, row := findRowContaining(scr, "Ship notes UI")
+		return sliceColumns(row, 0, leftW)
+	}
+	if row := titleRow(scr); !strings.Contains(row, notesGutterGlyph) {
+		t.Fatalf("expected notes gutter glyph %q on the task row, got %q:\n%s", notesGutterGlyph, row, left)
 	}
 	if strings.Contains(left, "Check gutter icon") {
 		t.Fatalf("inline notes should start collapsed by default:\n%s", left)
@@ -86,7 +91,7 @@ func TestTaskNotesGutterInlineExpandAndHubOverview(t *testing.T) {
 	s.flags["ui.tasks_hub_notes"] = false
 	scrOff := renderScreen(p, s, 140, 26)
 	plainOff := screenPlain(scrOff)
-	if strings.Contains(sliceColumns(plainOff, 0, leftW), notesGutterGlyph) {
+	if strings.Contains(titleRow(scrOff), notesGutterGlyph) {
 		t.Fatalf("ui.tasks_notes_gutter=false should suppress gutter icon:\n%s", plainOff)
 	}
 	if strings.Contains(sliceColumns(plainOff, leftW, 140), "Check gutter icon") {
@@ -152,8 +157,10 @@ func TestUniversalCommentsDirectAndThreadedUnreadGutter(t *testing.T) {
 	// Opt-out hides comment gutter indicator cleanly.
 	s.flags["ui.tasks_comment_gutter"] = false
 	scrOff := renderCommentScreen(p, s, 100, 16)
-	if strings.Contains(screenPlain(scrOff), "❞") {
-		t.Fatalf("ui.tasks_comment_gutter=false should hide comment gutter indicator:\n%s", screenPlain(scrOff))
+	for _, title := range []string{"Direct read plus threaded unread", "All comments read"} {
+		if y, row := findRowContaining(scrOff, title); y < 0 || strings.Contains(row, "❞") {
+			t.Fatalf("ui.tasks_comment_gutter=false should hide the comment indicator of %q:\n%s", title, screenPlain(scrOff))
+		}
 	}
 }
 
@@ -231,5 +238,37 @@ func TestSynced40ColorRunningAgentGradientAndSpeedModes(t *testing.T) {
 	renderScreen(p, s, 100, 16)
 	if !p.WakeAt().IsZero() {
 		t.Fatalf("ui.tasks_running_gradient=false must clear WakeAt, got %v", p.WakeAt())
+	}
+}
+
+// A reply keeps its links to the task (comment_on, and the taskId that the store turns into a
+// relation), but it counts as threaded. The same goes for a comment on a linked record.
+func TestCommentIndexCountsRepliesAsThreaded(t *testing.T) {
+	s := newCommentTestSnap()
+	s.records["comment"] = []domain.Record{
+		rec("comment", "first", map[string]any{"targetKind": "task", "targetId": "t1", "taskId": "t1", "relationScope": "direct"}),
+		rec("comment", "reply", map[string]any{"targetKind": "task", "targetId": "t1", "taskId": "t1", "relationScope": "threaded", "parentCommentId": "first", "unread": true}),
+		rec("comment", "on-doc", map[string]any{"targetKind": "document", "targetId": "d1", "taskId": "t1", "relationScope": "threaded"}),
+		rec("comment", "by-hand", nil),
+	}
+	task := domain.Ref{Kind: "task", ID: "t1"}
+	link := func(id, edge string, to domain.Ref) {
+		s.relations = append(s.relations, domain.Relation{From: domain.Ref{Kind: "comment", ID: id}, Edge: edge, To: to})
+	}
+	for _, id := range []string{"first", "reply", "on-doc"} {
+		link(id, "taskId", task)
+	}
+	link("first", edgeCommentOn, task)
+	link("first", edgeDirectComment, task)
+	link("reply", edgeCommentOn, task)
+	link("reply", edgeThreadedComment, task)
+	link("reply", edgeReplyTo, domain.Ref{Kind: "comment", ID: "first"})
+	link("on-doc", edgeThreadedComment, task)
+	link("by-hand", edgeCommentOn, task)
+
+	sums, _ := buildCommentIndex(s, nil)
+	want := taskCommentSummary{directCount: 2, threadedCount: 2, totalCount: 4, unreadCount: 1, hasUnread: true}
+	if got := sums["t1"]; got != want {
+		t.Fatalf("comments of t1 = %+v, want %+v", got, want)
 	}
 }

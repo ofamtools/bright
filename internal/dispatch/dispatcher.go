@@ -227,11 +227,11 @@ func (d *Dispatcher) execute(ctx context.Context, actionID string, args map[stri
 	}
 
 	// UI actions route through the active TUI hook when attached.
-	if strings.HasPrefix(actionID, "ui.") || strings.HasPrefix(actionID, "feed.") || strings.HasPrefix(actionID, "input.") || actionID == "register.pick" || actionID == "artifacts.browse" || actionID == "attachment.paste" || actionID == "clipboard.capture" || actionID == "file.pick" || actionID == "scope.pick" || actionID == "pane.attach" || actionID == "pane.detach" || actionID == "pane.cycle_layout" || actionID == "pane.zoom" || actionID == "pane.switch_workspace" || actionID == "pane.cycle_view" || actionID == "pane.toggle_expand" || actionID == "turn.toggle_expand" || actionID == "turn.cycle_view" || actionID == "turn.toggle_replies" || actionID == "summary.toggle_replies" || actionID == "turn.open_pane" || actionID == "app.about" || actionID == "app.upgrade" || actionID == "app.send" || actionID == "today.open_page" || actionID == "today.open_modal" || actionID == "task.fold" || actionID == "checklist_item.fold" || actionID == "view.edit" || actionID == "view.open" {
+	if strings.HasPrefix(actionID, "ui.") || strings.HasPrefix(actionID, "feed.") || strings.HasPrefix(actionID, "input.") || actionID == "register.pick" || actionID == "artifacts.browse" || actionID == "attachment.paste" || actionID == "clipboard.capture" || actionID == "file.pick" || actionID == "scope.pick" || actionID == "pane.attach" || actionID == "pane.detach" || actionID == "pane.cycle_layout" || actionID == "pane.zoom" || actionID == "pane.switch_workspace" || actionID == "pane.cycle_view" || actionID == "pane.toggle_expand" || actionID == "turn.toggle_expand" || actionID == "turn.cycle_view" || actionID == "turn.toggle_replies" || actionID == "summary.toggle_replies" || actionID == "turn.open_pane" || actionID == "app.about" || actionID == "app.upgrade" || actionID == "app.send" || actionID == "today.open_page" || actionID == "today.open_modal" || actionID == "task.fold" || actionID == "task.toggle_notes" || actionID == "checklist_item.fold" || actionID == "view.edit" || actionID == "view.open" {
 		if res, handled, err := d.askWindow(ctx, actionID, merged); handled || err != nil {
 			return res, err
 		}
-		if actionID == "app.about" || actionID == "app.send" || actionID == "scope.pick" || actionID == "view.edit" || actionID == "view.open" {
+		if actionID == "app.about" || actionID == "app.send" || actionID == "scope.pick" || actionID == "view.edit" || actionID == "view.open" || actionID == "task.toggle_notes" {
 			return d.dispatchBuiltin(ctx, actionID, merged)
 		}
 		return d.handleUIHeadless(ctx, actionID, merged)

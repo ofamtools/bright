@@ -72,6 +72,7 @@ func buildCommentIndex(s page.Snapshot, groups map[string]hubGroups) (map[string
 
 	// Scan relations for comment edges and parent comment edges.
 	directEdges := map[string]map[string]bool{}
+	linkEdges := map[string]map[string]bool{} // links that do not say whether they are direct
 	threadedEdges := map[string]map[string]bool{}
 	commentTargets := map[string][]domain.Ref{}
 	parentComments := map[string][]string{}
@@ -113,16 +114,16 @@ func buildCommentIndex(s page.Snapshot, groups map[string]hubGroups) (map[string
 		case edgeCommentOn:
 			if from.Kind == "comment" {
 				if to.Kind == "task" {
-					addMapSet(directEdges, from.ID, to.ID)
+					addMapSet(linkEdges, from.ID, to.ID)
 				} else {
 					commentTargets[from.ID] = append(commentTargets[from.ID], to)
 				}
 			}
 		default:
 			if from.Kind == "comment" && to.Kind == "task" {
-				addMapSet(directEdges, from.ID, to.ID)
+				addMapSet(linkEdges, from.ID, to.ID)
 			} else if to.Kind == "comment" && from.Kind == "task" {
-				addMapSet(directEdges, to.ID, from.ID)
+				addMapSet(linkEdges, to.ID, from.ID)
 			}
 		}
 	}
@@ -158,25 +159,26 @@ func buildCommentIndex(s page.Snapshot, groups map[string]hubGroups) (map[string
 		taskProp := strings.TrimSpace(c.StringProp("taskId"))
 		parentID := strings.TrimSpace(c.StringProp("parentCommentId"))
 
+		// A reply, or a comment on something else than a task, reaches its tasks as threaded.
+		reply := scope == "threaded" || parentID != "" || len(parentComments[cid]) > 0
+		linked := r.direct
+		if reply || (tk != "" && tk != "task") {
+			linked = r.threaded
+		}
 		for t := range directEdges[cid] {
 			r.direct[t] = true
+		}
+		for t := range linkEdges[cid] {
+			linked[t] = true
 		}
 		for t := range threadedEdges[cid] {
 			r.threaded[t] = true
 		}
 		if tk == "task" && tid != "" {
-			if scope == "threaded" || parentID != "" {
-				r.threaded[tid] = true
-			} else {
-				r.direct[tid] = true
-			}
+			linked[tid] = true
 		}
 		if taskProp != "" {
-			if scope == "threaded" || parentID != "" || (tk != "" && tk != "task") {
-				r.threaded[taskProp] = true
-			} else {
-				r.direct[taskProp] = true
-			}
+			linked[taskProp] = true
 		}
 		// Resolve comments targeting any non-task record (document, pr, lane, pane, etc.).
 		targets := append([]domain.Ref(nil), commentTargets[cid]...)

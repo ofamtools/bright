@@ -534,7 +534,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		}
 		return dispatch.Result{}, true, nil
 	case "task.toggle_notes":
-		if global, _ := args["global"].(bool); !global && (a.tasksModalOpen() || a.ui.page == pageTasks) {
+		if domain.FormatValue(args["global"]) != "true" && (a.tasksModalOpen() || a.ui.onPage(pageTasks)) {
 			taskID := strings.TrimSpace(domain.FormatValue(args["id"]))
 			if a.tasksModalOpen() {
 				a.tellModal(overlayTasks, tasks.ToggleNotes(taskID))
