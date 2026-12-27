@@ -22,6 +22,12 @@ type LinkContext struct {
 	insideLink bool
 }
 
+// inLink is lc for the text of a link.
+func (lc LinkContext) inLink() LinkContext {
+	lc.insideLink = true
+	return lc
+}
+
 var (
 	linkSchemeRe = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.-]*:`)
 	imageExts    = map[string]bool{

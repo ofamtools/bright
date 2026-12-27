@@ -345,9 +345,7 @@ func renderInlines(sb *strings.Builder, nodes []InlineNode, lc LinkContext) {
 				ext = ` target="_blank" rel="noopener noreferrer"`
 			}
 			fmt.Fprintf(sb, `<a href="%s"%s>`, escapeHTML(href), ext)
-			label := lc
-			label.insideLink = true
-			renderInlines(sb, n.Children, label)
+			renderInlines(sb, n.Children, lc.inLink())
 			sb.WriteString("</a>")
 		case "image":
 			fmt.Fprintf(sb, `<img class="md-img" src="%s" alt="%s" loading="lazy">`,
