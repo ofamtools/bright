@@ -124,12 +124,17 @@ func (d *Dispatcher) dispatchAttachmentAction(ctx context.Context, actionID stri
 					Done:     fullPath,
 				}, true, nil
 			}
-			raw, rerr := readRegular(fullPath)
-			if rerr != nil {
-				return Result{}, true, rerr
+			// The size is checked before reading, so that a huge file never lands in memory.
+			info, err := os.Stat(fullPath)
+			if err != nil {
+				return Result{}, true, err
 			}
-			if len(raw) > maxClipboardTextBytes {
+			if info.Mode().IsRegular() && info.Size() > maxClipboardTextBytes {
 				return Result{}, true, fmt.Errorf("%s exceeds %d byte clipboard copy limit", filepath.Base(fullPath), maxClipboardTextBytes)
+			}
+			raw, err := readRegular(fullPath)
+			if err != nil {
+				return Result{}, true, err
 			}
 			text := string(raw)
 			copyClipboardAsync(text)

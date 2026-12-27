@@ -113,15 +113,17 @@ func (a *App) overlayActionItems(facts domain.Facts) []overlayActionItem {
 	ownModes := slices.Clone(facts.MinorModes)
 	var parentModes [][]string
 	if dot, ok := a.ui.dots.Focused(); ok {
-		ownModes = a.minorModes(dot.Kind, true)
+		target, targetOK := a.dotActionTarget()
 		evalFacts.FocusedKind = dot.Kind
+		evalFacts.FocusedID = dot.Ref.ID
+		evalFacts.FocusedProps = nonEmptyProps(target, targetOK)
 		evalFacts.HasFocus = true
-		evalFacts.MinorModes = ownModes
-		target, _ := a.dotActionTarget()
 		evalFacts.Extra = a.withPlace(evalFacts.Extra, target, nil)
+		ownModes = a.minorModesForFacts(evalFacts)
+		evalFacts.MinorModes = ownModes
 	} else if rec, ok := a.focusedRecord(); ok {
 		for _, parent := range a.parentsOf(rec) {
-			if pm := a.minorModes(parent.Kind, true); len(pm) > 0 {
+			if pm := a.minorModesOf(parent); len(pm) > 0 {
 				parentModes = append(parentModes, pm)
 			}
 		}

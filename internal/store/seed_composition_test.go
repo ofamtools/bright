@@ -55,8 +55,8 @@ func TestSeedNounCompositionFreshAndUpgrade(t *testing.T) {
 	}
 
 	// Simulate an older DB where attachment had no `also` and spec.file.open_os still had `focusedKind==file`.
-	if _, err := st.SetProperty(ctx, attRec.Ref(), "also", []string{}); err != nil {
-		t.Fatalf("clear also: %v", err)
+	if _, err := st.SetProperty(ctx, attRec.Ref(), "also", nil); err != nil {
+		t.Fatalf("unset also: %v", err)
 	}
 	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "binding", ID: "spec.file.open_os"}, "when", "focusedKind==file"); err != nil {
 		t.Fatalf("set legacy when: %v", err)
@@ -77,5 +77,20 @@ func TestSeedNounCompositionFreshAndUpgrade(t *testing.T) {
 	}
 	if got := upgradedBind.StringProp("when"); got != "" {
 		t.Fatalf("upgraded spec.file.open_os when = %q, want empty", got)
+	}
+
+	// An emptied `also` is the owner's choice and stays empty at the next start.
+	if _, err := st.SetProperty(ctx, attRec.Ref(), "also", []string{}); err != nil {
+		t.Fatalf("empty also: %v", err)
+	}
+	if err := SeedDefaults(ctx, st); err != nil {
+		t.Fatalf("SeedDefaults after emptying also: %v", err)
+	}
+	emptied, err := st.Get(ctx, attRec.Ref())
+	if err != nil {
+		t.Fatalf("re-read noun:attachment: %v", err)
+	}
+	if got := emptied.NounSchema().Also; len(got) != 0 {
+		t.Fatalf("emptied attachment also = %v, want it to stay empty", got)
 	}
 }

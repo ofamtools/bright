@@ -481,6 +481,7 @@ func (a *App) baseFacts() domain.Facts {
 		f.Page, f.Extra = sideTabsPage, a.sideTabsFacts()
 		list := f
 		list.HasFocus, list.FocusedKind, list.FocusedID = false, "", ""
+		list.FocusedProps = nil
 		f.MinorModes = a.minorModesForFacts(list)
 		return f
 	}
@@ -509,15 +510,18 @@ func clampIdx(idx, n int) int {
 	return idx
 }
 
-func (a *App) minorModes(kind string, hasFocus bool) []string {
+// minorModesOf returns the minor modes rec would have if it had the focus.
+func (a *App) minorModesOf(rec domain.Record) []string {
 	return a.minorModesForFacts(domain.Facts{
-		Page:        string(a.ui.page),
-		MajorMode:   a.inputMode(),
-		FocusedKind: kind,
-		HasFocus:    hasFocus,
-		OverlayOpen: a.ui.overlay != overlayNone,
-		OverlayKind: string(a.ui.overlay),
-		LiveAttach:  a.ui.majorMode == "terminal",
+		Page:         string(a.ui.page),
+		MajorMode:    a.inputMode(),
+		FocusedKind:  rec.Kind,
+		FocusedID:    rec.ID,
+		FocusedProps: nonEmptyProps(rec, true),
+		HasFocus:     true,
+		OverlayOpen:  a.ui.overlay != overlayNone,
+		OverlayKind:  string(a.ui.overlay),
+		LiveAttach:   a.ui.majorMode == "terminal",
 	})
 }
 

@@ -119,6 +119,18 @@ func TestAttachmentImageClipboardAndComposedFileActions(t *testing.T) {
 		t.Fatalf("clipboard.copy_content image: %v", err)
 	}
 
+	// clipboard.copy_content refuses a file over the limit (sparse, so nothing is written).
+	bigPath := filepath.Join(dir, "big.txt")
+	if err := os.WriteFile(bigPath, nil, 0o644); err != nil {
+		t.Fatalf("write big: %v", err)
+	}
+	if err := os.Truncate(bigPath, maxClipboardTextBytes+1); err != nil {
+		t.Fatalf("grow big: %v", err)
+	}
+	if _, err := d.Execute(ctx, "clipboard.copy_content", map[string]any{"path": bigPath}); err == nil || !strings.Contains(err.Error(), "limit") {
+		t.Fatalf("clipboard.copy_content over the limit = %v, want the limit error", err)
+	}
+
 	// attachment.copy_mention copies @path and populates "@ register.
 	mentRes, err := d.Execute(ctx, "attachment.copy_mention", map[string]any{"id": att.ID})
 	if err != nil {

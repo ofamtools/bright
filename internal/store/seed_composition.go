@@ -124,12 +124,13 @@ func seedNounComposition(ctx context.Context, s *Store) error {
 	}
 
 	// Non-destructively attach default compositions on existing databases when `also` is unset.
+	// An empty list is a choice of the owner: that noun composes nothing.
 	for kind, also := range map[string][]string{
 		"attachment": {"file", "image", "clipboard"},
 		"image":      {"file"},
 	} {
 		if rec, err := s.Get(ctx, domain.Ref{Kind: "noun", ID: kind}); err == nil {
-			if len(rec.NounSchema().Also) == 0 {
+			if rec.Props["also"] == nil {
 				if _, err := s.SetProperty(ctx, rec.Ref(), "also", also); lockedOut(err) != nil {
 					return err
 				}
