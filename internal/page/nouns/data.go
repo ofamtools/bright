@@ -413,40 +413,83 @@ func customPageShowsKind(cp domain.Record, kind string) bool {
 	return false
 }
 
-func (d snapshotData) entriesFor(row nounRow) []actionEntry {
-	kind := row.kind
-	ownMode := row.minorMode
-	ownPrefix := "minor." + kind
+func (d snapshotData) composedKindsFor(row nounRow) []nounRow {
+	seen := map[string]bool{row.kind: true}
+	out := []nounRow{row}
+	for i := 0; i < len(out); i++ {
+		for _, also := range out[i].schema.Also {
+			also = strings.TrimSpace(also)
+			if also == "" || seen[also] {
+				continue
+			}
+			seen[also] = true
+			if sub, ok := d.byKind[also]; ok {
+				out = append(out, sub)
+			} else {
+				out = append(out, nounRow{kind: also, minorMode: "minor." + also})
+			}
+		}
+	}
+	return out
+}
 
+func (d snapshotData) entriesFor(row nounRow) []actionEntry {
+	composed := d.composedKindsFor(row)
 	nounActionIDs := map[string]bool{}
 	var nounActions []page.Action
 	for _, a := range d.actions {
-		if actionBelongsToNoun(a, kind, ownMode, ownPrefix) {
-			nounActionIDs[a.ID] = true
-			nounActions = append(nounActions, a)
+		for _, cr := range composed {
+			if actionBelongsToNoun(a, cr.kind, cr.minorMode, "minor."+cr.kind) {
+				if !nounActionIDs[a.ID] {
+					nounActionIDs[a.ID] = true
+					nounActions = append(nounActions, a)
+				}
+				break
+			}
 		}
 	}
 
 	boundActions := map[string]bool{}
+	seenBindings := map[string]bool{}
 	var out []actionEntry
 	for _, b := range d.bindings {
+		if seenBindings[b.ID] {
+			continue
+		}
 		actID := strings.TrimSpace(b.StringProp("action"))
 		m := strings.TrimSpace(b.StringProp("mode"))
 		when := strings.TrimSpace(b.StringProp("when"))
-		if !bindingBelongsToNoun(actID, m, when, kind, ownMode, ownPrefix, nounActionIDs) {
+		matched := false
+		bucket := ""
+		for _, cr := range composed {
+			if bindingBelongsToNoun(actID, m, when, cr.kind, cr.minorMode, "minor."+cr.kind, nounActionIDs) {
+				matched = true
+				bucket = classifyModeBucket(m, cr.kind, cr.minorMode, "minor."+cr.kind)
+				if bucket == modeOwn {
+					break
+				}
+			}
+		}
+		if !matched {
 			continue
 		}
+		seenBindings[b.ID] = true
 		boundActions[actID] = true
-		bucket := classifyModeBucket(m, kind, ownMode, ownPrefix)
 		out = append(out, d.bindingToEntry(b, bucket, false))
 	}
 
-	// Include every catalog action for this noun that has no binding record yet.
+	// Include every catalog action for this noun (and its composed nouns) that has no binding record yet.
 	for _, a := range nounActions {
 		if boundActions[a.ID] {
 			continue
 		}
-		bucket := classifyModeBucket(a.Mode, kind, ownMode, ownPrefix)
+		bucket := classifyModeBucket(a.Mode, row.kind, row.minorMode, "minor."+row.kind)
+		for _, cr := range composed[1:] {
+			if classifyModeBucket(a.Mode, cr.kind, cr.minorMode, "minor."+cr.kind) == modeOwn {
+				bucket = modeOwn
+				break
+			}
+		}
 		out = append(out, actionEntry{
 			actionID:    a.ID,
 			title:       cmp.Or(a.Title, a.ID),

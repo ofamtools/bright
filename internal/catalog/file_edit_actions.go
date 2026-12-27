@@ -6,7 +6,7 @@ func fileEditActions() []ActionSpec {
 	return []ActionSpec{
 		{
 			ID: "file.edit", Noun: "file", Verb: "edit", Tier: "mid", Mode: "minor.file",
-			DefaultKey: "i", ShortLabel: "edit file", When: "focusedKind==file",
+			DefaultKey: "i", ShortLabel: "edit file",
 			Title:       "Edit file in Bright",
 			Description: "Open a file in Bright's editor: JSON as a tree, CSV as a table, Markdown as text with an outline, and all of them as text with Vim keys. A file that is not there is made when you save.",
 			Params: []ParamSpec{

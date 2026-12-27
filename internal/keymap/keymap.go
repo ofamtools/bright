@@ -268,20 +268,54 @@ func (r *Resolver) AllBindings() []Binding {
 }
 
 func (r *Resolver) activeLocked(facts domain.Facts) []Binding {
-	seenKey := map[string]struct{}{}
-	var out []Binding
-	for _, b := range r.bindings {
+	type matched struct {
+		binding Binding
+		custom  bool
+		idx     int
+	}
+	var hits []matched
+	for i, b := range r.bindings {
 		if !modeMatches(b.Mode, facts) {
 			continue
 		}
 		if !EvalWhen(b.When, facts) {
 			continue
 		}
-		if _, dup := seenKey[b.Key]; dup {
+		hits = append(hits, matched{binding: b, custom: r.custom[i], idx: i})
+	}
+	if len(facts.MinorModes) > 1 {
+		minorRank := make(map[string]int, len(facts.MinorModes))
+		for i, m := range facts.MinorModes {
+			if _, exists := minorRank[m]; !exists {
+				minorRank[m] = i
+			}
+		}
+		sort.SliceStable(hits, func(i, j int) bool {
+			hi, hj := hits[i], hits[j]
+			ri, rj := contextChainRank(hi.binding, hi.custom), contextChainRank(hj.binding, hj.custom)
+			if ri != rj {
+				return ri < rj
+			}
+			// Within stacked minor modes (own noun -> composed nouns -> duck-typed modes),
+			// earlier MinorModes entries are more specific and win deterministically.
+			if ri == 2 && !hi.custom && !hj.custom {
+				mi, oki := minorRank[hi.binding.Mode]
+				mj, okj := minorRank[hj.binding.Mode]
+				if oki && okj && mi != mj {
+					return mi < mj
+				}
+			}
+			return hi.idx < hj.idx
+		})
+	}
+	seenKey := map[string]struct{}{}
+	var out []Binding
+	for _, h := range hits {
+		if _, dup := seenKey[h.binding.Key]; dup {
 			continue
 		}
-		seenKey[b.Key] = struct{}{}
-		out = append(out, b)
+		seenKey[h.binding.Key] = struct{}{}
+		out = append(out, h.binding)
 	}
 	return out
 }
@@ -379,6 +413,9 @@ func factField(name string, f domain.Facts) string {
 func factBool(name string, f domain.Facts) bool {
 	if strings.HasPrefix(name, "minor:") {
 		return f.HasMinorMode(strings.TrimPrefix(name, "minor:"))
+	}
+	if strings.HasPrefix(name, "hasProp:") {
+		return f.HasProp(strings.TrimPrefix(name, "hasProp:"))
 	}
 	switch name {
 	case "dotFocused":
