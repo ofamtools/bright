@@ -1,0 +1,130 @@
+{
+  "ensureRecords": {
+    "profile": {
+      "agy-neon": {
+        "effort": "high",
+        "extraArgs": "--effort high",
+        "harness": "antigravity",
+        "model": "default",
+        "permissionMode": "auto",
+        "title": "Antigravity · Neon (high)"
+      },
+      "claude-opus": {
+        "effort": "high",
+        "extraArgs": "",
+        "harness": "claude",
+        "model": "opus",
+        "permissionMode": "default",
+        "title": "Claude · Opus (high)"
+      },
+      "claude-sonnet": {
+        "effort": "medium",
+        "extraArgs": "",
+        "harness": "claude",
+        "model": "sonnet",
+        "permissionMode": "auto",
+        "title": "Claude · Sonnet (med)"
+      },
+      "codex-high": {
+        "effort": "high",
+        "extraArgs": "",
+        "harness": "codex",
+        "model": "default",
+        "permissionMode": "auto",
+        "title": "Codex · Default (high)"
+      },
+      "omp-auto": {
+        "effort": "high",
+        "extraArgs": "",
+        "harness": "omp",
+        "model": "auto",
+        "permissionMode": "default",
+        "title": "OMP · Auto (high)"
+      },
+      "shell-local": {
+        "effort": "low",
+        "extraArgs": "",
+        "harness": "shell",
+        "model": "local",
+        "permissionMode": "default",
+        "title": "Local Shell (zsh)"
+      }
+    },
+    "pomodoro": {
+      "pomo-default": {
+        "breakAccent": "#F59E0B",
+        "breakBg": "#1D160F",
+        "breakMinutes": 5,
+        "cyclesCompleted": 0,
+        "focusAccent": "#34D399",
+        "focusBg": "#0D1B17",
+        "focusMinutes": 25,
+        "pausedBg": "#1B1526",
+        "remainingSec": 1500,
+        "state": "stopped",
+        "title": "Deep Work Session"
+      }
+    },
+    "schedule": {
+      "sched-today-sweep": {
+        "action": "today.sweep",
+        "description": "Sweeps unswept turns created/updated today once each and refreshes Today task progress updates & detailed checklists.",
+        "enabled": true,
+        "everySeconds": 300,
+        "kind": "loop",
+        "lastStatus": "ready",
+        "maxRuns": 0,
+        "nextRunAt": "{{in 5m}}",
+        "runCount": 0,
+        "title": "Today Progress & Turn Sweep"
+      }
+    },
+    "prompt": {
+      "prompt-summary-task": {
+        "body": "Summarize the current task state, completed work, blockers, and concrete next step in 3 concise bullets.",
+        "category": "summarize",
+        "group": "daily",
+        "scopeKind": "kind",
+        "tags": [
+          "summarize",
+          "daily"
+        ],
+        "targetKind": "task",
+        "title": "Task Progress Summary"
+      },
+      "prompt-summary-pane": {
+        "body": "Summarize what the agent pane changed, tests run, and any open questions or failures.",
+        "category": "summarize",
+        "group": "digest",
+        "scopeKind": "kind",
+        "tags": [
+          "summarize",
+          "digest"
+        ],
+        "targetKind": "pane",
+        "title": "Agent Pane Turn Digest"
+      },
+      "prompt-summary-turn": {
+        "body": "Answer directly what the person asked, in short plain sentences. If the agent went on after that, say in one more sentence how it ended.",
+        "category": "summarize",
+        "group": "digest",
+        "scopeKind": "kind",
+        "tags": [
+          "summarize",
+          "digest"
+        ],
+        "targetKind": "turn",
+        "title": "Single Turn One-Line Summary"
+      },
+      "prompt-general-review": {
+        "body": "Review the diff for correctness bugs, race conditions, security issues, and encapsulation leaks.",
+        "category": "review",
+        "scopeKind": "general",
+        "tags": [
+          "review"
+        ],
+        "title": "Code Diff Review"
+      }
+    }
+  }
+}

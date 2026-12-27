@@ -95,8 +95,24 @@ func TestDefinitionsParity(t *testing.T) {
 		}
 	}
 	for _, harness := range []string{"claude", "codex", "antigravity", "omp"} {
-		if _, err := st.Get(ctx, domain.Ref{Kind: "harness", ID: harness}); err != nil {
+		rec, err := st.Get(ctx, domain.Ref{Kind: "harness", ID: harness})
+		if err != nil {
 			t.Errorf("seeded store missing harness %q: %v", harness, err)
+			continue
+		}
+		if rec.Props["transcriptFormat"] == nil {
+			t.Errorf("harness %q missing transcriptFormat metadata", harness)
+		}
+		if harness != "omp" {
+			if rec.Props["hooks"] == nil {
+				t.Errorf("harness %q missing hooks metadata", harness)
+			}
+			if rec.Props["skillDirs"] == nil {
+				t.Errorf("harness %q missing skillDirs metadata", harness)
+			}
+			if rec.Props["toolCategories"] == nil {
+				t.Errorf("harness %q missing toolCategories metadata", harness)
+			}
 		}
 	}
 	for _, v := range catalog.BuiltinViews() {

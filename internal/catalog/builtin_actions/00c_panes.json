@@ -1,0 +1,590 @@
+{
+  "actions": [
+    {
+      "id": "pane.list",
+      "noun": "pane",
+      "verb": "list",
+      "title": "List agent panes",
+      "description": "List all active and historical multiplexed agent panes.",
+      "tier": "atomic",
+      "mode": "minor.pane"
+    },
+    {
+      "id": "pane.spawn",
+      "noun": "pane",
+      "verb": "spawn",
+      "title": "Spawn agent pane",
+      "description": "Launch a real PTY session for claude, codex, antigravity, omp, or shell.",
+      "tier": "atomic",
+      "mode": "minor.pane",
+      "defaultKey": "s",
+      "shortLabel": "spawn pane",
+      "params": [
+        {
+          "targetKind": "harness",
+          "name": "harness",
+          "type": "ref"
+        },
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "command",
+          "type": "string",
+          "description": "Optional explicit command override"
+        },
+        {
+          "name": "model",
+          "type": "string",
+          "description": "Optional model that the program starts with, such as opus. Empty: its own choice"
+        },
+        {
+          "name": "cwd",
+          "type": "dir"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref"
+        },
+        {
+          "targetKind": "lane",
+          "name": "laneId",
+          "type": "ref",
+          "description": "Optional lane ID this pane is working on (also injected as $BRIGHT_LANE_ID)"
+        },
+        {
+          "targetKind": "project",
+          "name": "projectId",
+          "type": "ref"
+        },
+        {
+          "targetKind": "pane",
+          "name": "parentId",
+          "type": "ref"
+        },
+        {
+          "targetKind": "pane",
+          "name": "orchestratorPaneId",
+          "type": "ref",
+          "description": "Optional orchestrator pane coordinating this pane and its lane"
+        },
+        {
+          "name": "prompt",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "id": "pane.run_shell",
+      "noun": "pane",
+      "verb": "run_shell",
+      "title": "Run shell command",
+      "description": "Prompt for a CLI command (or run directly) in a new interactive shell pane.",
+      "tier": "mid",
+      "mode": "normal",
+      "defaultKey": "!",
+      "shortLabel": "run shell cmd",
+      "params": [
+        {
+          "name": "command",
+          "type": "string",
+          "description": "CLI command to run in a new interactive shell pane"
+        },
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "cwd",
+          "type": "dir"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref"
+        },
+        {
+          "targetKind": "lane",
+          "name": "laneId",
+          "type": "ref"
+        },
+        {
+          "targetKind": "project",
+          "name": "projectId",
+          "type": "ref"
+        },
+        {
+          "targetKind": "pane",
+          "name": "parentId",
+          "type": "ref"
+        }
+      ]
+    },
+    {
+      "id": "shell.run",
+      "noun": "shell",
+      "verb": "run",
+      "title": "Run shell command (mode-aware)",
+      "description": "Execute a shell command in interactive, temp_artifact, or prompt_save output mode.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "shell run",
+      "params": [
+        {
+          "name": "command",
+          "type": "string",
+          "required": true,
+          "description": "Shell command to execute"
+        },
+        {
+          "name": "outputMode",
+          "type": "string",
+          "description": "Output handling mode (interactive, temp_artifact, or prompt_save; defaults to shell.default_output_mode or interactive)",
+          "enum": [
+            "interactive",
+            "temp_artifact",
+            "prompt_save"
+          ]
+        },
+        {
+          "name": "cwd",
+          "type": "dir",
+          "description": "Working directory"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Optional pane to link or reuse"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref",
+          "description": "Optional task to link output artifact"
+        },
+        {
+          "targetKind": "project",
+          "name": "projectId",
+          "type": "ref",
+          "description": "Optional project to link output artifact"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Optional title for pane or captured artifact"
+        }
+      ]
+    },
+    {
+      "id": "pane.spawn_shell",
+      "noun": "pane",
+      "verb": "spawn_shell",
+      "title": "Spawn companion shell pane",
+      "description": "Spawn an interactive companion shell pane docked beside an agent pane (inheriting cwd, task, lane, and project).",
+      "tier": "mid",
+      "mode": "minor.pane",
+      "shortLabel": "side shell",
+      "when": "focusedKind==pane",
+      "params": [
+        {
+          "targetKind": "pane",
+          "name": "parentId",
+          "type": "ref",
+          "description": "Parent agent pane ID to attach the companion shell to"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Optional pane title"
+        },
+        {
+          "name": "command",
+          "type": "string",
+          "description": "Optional initial shell command"
+        },
+        {
+          "name": "cwd",
+          "type": "dir",
+          "description": "Working directory (inherits from parent pane if omitted)"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref"
+        },
+        {
+          "targetKind": "lane",
+          "name": "laneId",
+          "type": "ref"
+        },
+        {
+          "targetKind": "project",
+          "name": "projectId",
+          "type": "ref"
+        }
+      ]
+    },
+    {
+      "id": "pane.spawn_editor",
+      "noun": "pane",
+      "verb": "spawn_editor",
+      "title": "Spawn companion editor pane",
+      "description": "Spawn a companion terminal editor pane ($VISUAL/$EDITOR) docked beside an agent pane (inheriting cwd, task, lane, and project).",
+      "tier": "mid",
+      "mode": "minor.pane",
+      "shortLabel": "side editor",
+      "when": "focusedKind==pane",
+      "params": [
+        {
+          "targetKind": "pane",
+          "name": "parentId",
+          "type": "ref",
+          "description": "Parent agent pane ID to attach the companion editor to"
+        },
+        {
+          "name": "path",
+          "type": "path",
+          "description": "File or directory path to open in the editor (defaults to cwd)"
+        },
+        {
+          "name": "editor",
+          "type": "string",
+          "description": "Optional editor binary override (defaults to $VISUAL, $EDITOR, or vi)"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Optional pane title"
+        },
+        {
+          "name": "cwd",
+          "type": "dir",
+          "description": "Working directory (inherits from parent pane if omitted)"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref"
+        },
+        {
+          "targetKind": "lane",
+          "name": "laneId",
+          "type": "ref"
+        },
+        {
+          "targetKind": "project",
+          "name": "projectId",
+          "type": "ref"
+        }
+      ]
+    },
+    {
+      "id": "pane.send",
+      "noun": "pane",
+      "verb": "send",
+      "title": "Send prompt to pane",
+      "description": "Write text + enter to a running multiplexed PTY session and record a Feed turn.",
+      "tier": "mid",
+      "mode": "minor.pane",
+      "defaultKey": "r",
+      "shortLabel": "prompt pane",
+      "when": "focusedKind==pane",
+      "params": [
+        {
+          "targetKind": "pane",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "submit",
+          "type": "bool",
+          "default": true
+        }
+      ],
+      "sends": true
+    },
+    {
+      "id": "pane.snapshot",
+      "noun": "pane",
+      "verb": "snapshot",
+      "title": "Snapshot pane screen",
+      "description": "Capture current visible VT100 terminal text from a live pane.",
+      "tier": "atomic",
+      "mode": "minor.pane",
+      "params": [
+        {
+          "targetKind": "pane",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "pane.attach",
+      "noun": "pane",
+      "verb": "attach",
+      "title": "Attach live terminal",
+      "description": "Enter live PTY keyboard passthrough mode (ctrl+a d to detach).",
+      "tier": "atomic",
+      "mode": "minor.pane",
+      "defaultKey": "enter",
+      "shortLabel": "attach",
+      "when": "focusedKind==pane && !dotFocused",
+      "params": [
+        {
+          "targetKind": "pane",
+          "name": "id",
+          "type": "ref"
+        }
+      ],
+      "single": true,
+      "surface": "window"
+    },
+    {
+      "id": "pane.stop",
+      "noun": "pane",
+      "verb": "stop",
+      "title": "Stop pane",
+      "description": "Gracefully terminate a running PTY process.",
+      "tier": "atomic",
+      "mode": "minor.pane",
+      "defaultKey": "x",
+      "shortLabel": "stop pane",
+      "when": "focusedKind==pane",
+      "params": [
+        {
+          "targetKind": "pane",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ],
+      "destructive": true
+    },
+    {
+      "id": "pane.assign_task",
+      "noun": "pane",
+      "verb": "assign_task",
+      "title": "Assign pane to task",
+      "description": "Link an agent pane to a task record.",
+      "tier": "mid",
+      "mode": "minor.pane",
+      "defaultKey": "A",
+      "shortLabel": "assign task",
+      "when": "focusedKind==pane",
+      "params": [
+        {
+          "targetKind": "pane",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "pane.cycle_layout",
+      "noun": "pane",
+      "verb": "cycle_layout",
+      "title": "Cycle mux layout",
+      "description": "Switch simultaneous multi-agent screen layout (grid / columns / stack / focus).",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g L",
+      "shortLabel": "layout",
+      "surface": "window"
+    },
+    {
+      "id": "pane.pick_layout",
+      "noun": "pane",
+      "verb": "pick_layout",
+      "title": "Pick mux layout",
+      "description": "Open fuzzy picker to select a multi-agent screen layout directly (grid, columns, stack, focus).",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g l",
+      "shortLabel": "pick layout",
+      "params": [
+        {
+          "name": "layout",
+          "type": "string",
+          "enum": [
+            "grid",
+            "columns",
+            "stack",
+            "focus"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pane.pick",
+      "noun": "pane",
+      "verb": "pick",
+      "title": "Pick live agent pane",
+      "description": "Open fuzzy picker to jump directly to any live multiplexed agent pane.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g a",
+      "shortLabel": "pick pane",
+      "params": [
+        {
+          "targetKind": "pane",
+          "name": "id",
+          "type": "ref"
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "pane.zoom",
+      "noun": "pane",
+      "verb": "zoom",
+      "title": "Toggle pane zoom",
+      "description": "Show only the focused live terminal pane, and go back to the tiled view (z in minor.pane, ctrl+a z in minor.pane.live). The setting ui.zoom_covers says whether it also takes the room of the list of pages.",
+      "tier": "atomic",
+      "mode": "minor.pane",
+      "defaultKey": "z",
+      "shortLabel": "zoom",
+      "when": "focusedKind==pane",
+      "surface": "window"
+    },
+    {
+      "id": "pane.detach",
+      "noun": "pane",
+      "verb": "detach",
+      "title": "Detach live PTY pane",
+      "description": "Exit live PTY passthrough mode back to normal navigation without stopping the pane.",
+      "tier": "atomic",
+      "mode": "minor.pane.live",
+      "shortLabel": "detach",
+      "when": "liveAttach",
+      "surface": "window"
+    },
+    {
+      "id": "pane.copy_mode",
+      "noun": "pane",
+      "verb": "copy_mode",
+      "title": "Enter terminal copy mode",
+      "description": "Open tmux/Vim copy mode on the live or focused terminal pane (ctrl+a [) to scroll, search, select, and yank to clipboard.",
+      "tier": "mid",
+      "mode": "normal",
+      "defaultKey": "ctrl+a [",
+      "shortLabel": "copy mode",
+      "params": [
+        {
+          "targetKind": "pane",
+          "name": "id",
+          "type": "ref",
+          "description": "Pane ID (defaults to live or focused pane)"
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "pane.cycle_view",
+      "noun": "pane",
+      "verb": "cycle_view",
+      "title": "Cycle pane card view",
+      "description": "Cycle collapsed card between Summary (1/2) and Turns (2/2), or expanded modal across Summary/Turns/PTY (3 views).",
+      "tier": "atomic",
+      "mode": "minor.pane",
+      "defaultKey": "f",
+      "shortLabel": "cycle view",
+      "when": "focusedKind==pane",
+      "params": [
+        {
+          "targetKind": "pane",
+          "name": "id",
+          "type": "ref"
+        }
+      ],
+      "single": true,
+      "surface": "window"
+    },
+    {
+      "id": "pane.toggle_expand",
+      "noun": "pane",
+      "verb": "toggle_expand",
+      "title": "Expand / collapse pane modal",
+      "description": "Expand the focused pane into a 70%x70% modal with Summary, Turns, and Liveable PTY views.",
+      "tier": "atomic",
+      "mode": "minor.pane",
+      "defaultKey": "space",
+      "shortLabel": "expand",
+      "when": "focusedKind==pane",
+      "params": [
+        {
+          "targetKind": "pane",
+          "name": "id",
+          "type": "ref"
+        }
+      ],
+      "single": true,
+      "surface": "window"
+    },
+    {
+      "id": "pane.switch_workspace",
+      "noun": "pane",
+      "verb": "switch_workspace",
+      "title": "Show panes of a task",
+      "description": "Choose a task: the Agents page then shows only its panes, or all panes again.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "W",
+      "shortLabel": "task panes",
+      "when": "page==agents",
+      "surface": "window"
+    },
+    {
+      "id": "agent.event",
+      "noun": "agent",
+      "verb": "event",
+      "title": "Report agent lifecycle event",
+      "description": "Hook endpoint for CLI agents (claude/codex/agy/omp) to report exact done/needs_input/running transitions.",
+      "tier": "atomic",
+      "mode": "normal",
+      "params": [
+        {
+          "targetKind": "pane",
+          "allowNew": true,
+          "name": "pane",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "state",
+          "type": "string",
+          "required": true,
+          "enum": [
+            "running",
+            "idle",
+            "needs_input",
+            "done",
+            "failed"
+          ]
+        },
+        {
+          "name": "summary",
+          "type": "string"
+        }
+      ]
+    }
+  ]
+}

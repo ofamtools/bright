@@ -4,7 +4,7 @@ import "maps"
 
 // allSettings is every seeded setting.
 func allSettings() map[string]map[string]any {
-	all := defaultSettings()
+	all := settingsInFiles()
 	maps.Copy(all, historySettings())
 	maps.Copy(all, projectColorSettings())
 	maps.Copy(all, pageTabSettings())
@@ -13,7 +13,6 @@ func allSettings() map[string]map[string]any {
 	maps.Copy(all, updateSettings())
 	maps.Copy(all, recordTimeSettings())
 	maps.Copy(all, offLimitsSettings())
-	maps.Copy(all, settingsInFiles())
 	describeSettingValues(all)
 	return all
 }

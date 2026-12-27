@@ -1,0 +1,90 @@
+{
+  "actions": [
+    {
+      "id": "usage.refresh",
+      "noun": "usage",
+      "verb": "refresh",
+      "title": "Refresh provider usage",
+      "description": "Collect local read-only session/quota metrics and Bright activity for Google, Anthropic, and OpenAI and update provider_usage records.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "refresh usage",
+      "params": [
+        {
+          "name": "provider",
+          "type": "string",
+          "description": "Optional single provider to refresh (defaults to all enabled providers)",
+          "enum": [
+            "google",
+            "anthropic",
+            "openai"
+          ]
+        },
+        {
+          "name": "homeDir",
+          "type": "string",
+          "description": "Optional override for local home directory when reading CLI session logs"
+        }
+      ]
+    },
+    {
+      "id": "usage.summary",
+      "noun": "usage",
+      "verb": "summary",
+      "title": "Provider usage summary",
+      "description": "Return the current usage breakdown across Google, Anthropic, and OpenAI with warning and exhausted highlights.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "usage summary",
+      "params": [
+        {
+          "name": "provider",
+          "type": "string",
+          "description": "Optional filter for a single provider",
+          "enum": [
+            "google",
+            "anthropic",
+            "openai"
+          ]
+        },
+        {
+          "name": "refresh",
+          "type": "bool",
+          "description": "Refresh local usage collectors before building the summary",
+          "default": false
+        }
+      ]
+    },
+    {
+      "id": "integration.check",
+      "noun": "integration",
+      "verb": "check",
+      "title": "Check integrations",
+      "description": "Verify configured external integrations (env var presence without printing values, endpoint/MCP readiness) and update status and lastSyncAt.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "check integrations",
+      "params": [
+        {
+          "targetKind": "integration",
+          "name": "id",
+          "type": "ref",
+          "description": "Optional single integration record ID to check (omit to check all)"
+        },
+        {
+          "name": "provider",
+          "type": "string",
+          "description": "Optional filter by integration provider",
+          "enum": [
+            "runlayer",
+            "slack",
+            "github",
+            "webhook",
+            "custom"
+          ]
+        }
+      ],
+      "single": true
+    }
+  ]
+}

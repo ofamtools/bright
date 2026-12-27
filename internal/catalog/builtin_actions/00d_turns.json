@@ -1,0 +1,347 @@
+{
+  "actions": [
+    {
+      "id": "turn.create",
+      "noun": "turn",
+      "verb": "create",
+      "title": "Create feed turn",
+      "description": "Record a prompt/response turn in the multi-agent feed.",
+      "tier": "atomic",
+      "mode": "minor.turn",
+      "params": [
+        {
+          "name": "prompt",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "harness",
+          "type": "string"
+        },
+        {
+          "name": "role",
+          "type": "string",
+          "default": "user"
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "default": "queued"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref"
+        }
+      ]
+    },
+    {
+      "id": "turn.reply",
+      "noun": "turn",
+      "verb": "reply",
+      "title": "Reply to turn",
+      "description": "Send a follow-up prompt to the turn's linked agent pane (spawning one if needed). Without text it opens the reply box below the thread.",
+      "tier": "high",
+      "mode": "minor.turn",
+      "defaultKey": "r",
+      "shortLabel": "reply",
+      "when": "focusedKind==turn",
+      "params": [
+        {
+          "targetKind": "turn",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "sends": true
+    },
+    {
+      "id": "turn.toggle_read",
+      "noun": "turn",
+      "verb": "toggle_read",
+      "title": "Toggle read state",
+      "description": "Mark a feed turn read or unread.",
+      "tier": "atomic",
+      "mode": "minor.turn",
+      "defaultKey": "U",
+      "shortLabel": "toggle read",
+      "when": "focusedKind==turn",
+      "params": [
+        {
+          "targetKind": "turn",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "turn.toggle_star",
+      "noun": "turn",
+      "verb": "toggle_star",
+      "title": "Toggle star",
+      "description": "Star or unstar a feed turn (universal binding is `*` via record.toggle_star).",
+      "tier": "atomic",
+      "mode": "minor.turn",
+      "shortLabel": "star",
+      "when": "focusedKind==turn",
+      "params": [
+        {
+          "targetKind": "turn",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "turn.cycle_view",
+      "noun": "turn",
+      "verb": "cycle_view",
+      "title": "Cycle card view",
+      "description": "Cycle collapsed card between Summary (1/2) and Conversation Turns (2/2) — expand (space) for 3-view modal with Liveable PTY.",
+      "tier": "atomic",
+      "mode": "minor.turn",
+      "defaultKey": "f",
+      "shortLabel": "cycle view",
+      "when": "focusedKind==turn",
+      "params": [
+        {
+          "targetKind": "turn",
+          "name": "id",
+          "type": "ref"
+        }
+      ],
+      "single": true,
+      "surface": "window"
+    },
+    {
+      "id": "turn.summarize",
+      "noun": "turn",
+      "verb": "summarize",
+      "title": "Summarize turn",
+      "description": "Generate a concise deterministic summary of a feed turn.",
+      "tier": "mid",
+      "mode": "minor.turn",
+      "defaultKey": "S",
+      "shortLabel": "summarize",
+      "when": "focusedKind==turn",
+      "params": [
+        {
+          "targetKind": "turn",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "turn.toggle_expand",
+      "noun": "turn",
+      "verb": "toggle_expand",
+      "title": "Expand / collapse turn card",
+      "description": "Expand the focused Feed card to show full live agent output and response.",
+      "tier": "atomic",
+      "mode": "minor.turn",
+      "defaultKey": "space",
+      "shortLabel": "expand",
+      "when": "focusedKind==turn",
+      "params": [
+        {
+          "targetKind": "turn",
+          "name": "id",
+          "type": "ref"
+        }
+      ],
+      "single": true,
+      "surface": "window"
+    },
+    {
+      "id": "turn.open_pane",
+      "noun": "turn",
+      "verb": "open_pane",
+      "title": "Open turn live pane",
+      "description": "Jump to the Agents multiplexer focused on this turn's live PTY session.",
+      "tier": "atomic",
+      "mode": "minor.turn",
+      "defaultKey": "v",
+      "shortLabel": "open pane",
+      "when": "focusedKind==turn",
+      "params": [
+        {
+          "targetKind": "turn",
+          "name": "id",
+          "type": "ref"
+        }
+      ],
+      "single": true,
+      "surface": "window"
+    },
+    {
+      "id": "artifacts.browse",
+      "noun": "artifacts",
+      "verb": "browse",
+      "title": "Browse & act on artifacts",
+      "description": "Open fuzzy picker for all questions, PRs, docs, links, and code snippets linked to the focused task, turn, or pane.",
+      "tier": "mid",
+      "mode": "normal",
+      "defaultKey": "V",
+      "shortLabel": "artifacts",
+      "surface": "window"
+    },
+    {
+      "id": "feed.pick_task",
+      "noun": "feed",
+      "verb": "pick_task",
+      "title": "Pick task for prompt",
+      "description": "Open fuzzy autocomplete task picker for the Feed composer.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "K",
+      "shortLabel": "pick task",
+      "when": "page==feed && focusedKind==turn",
+      "surface": "window"
+    },
+    {
+      "id": "feed.pick_target",
+      "noun": "feed",
+      "verb": "pick_target",
+      "title": "Pick target pane",
+      "description": "Open fuzzy autocomplete target pane picker for the Feed composer.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "t",
+      "shortLabel": "pick target",
+      "when": "page==feed && focusedKind==turn",
+      "surface": "window"
+    },
+    {
+      "id": "feed.pick_profile",
+      "noun": "feed",
+      "verb": "pick_profile",
+      "title": "Pick model profile",
+      "description": "Open fuzzy autocomplete model profile picker for the Feed composer.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "m",
+      "shortLabel": "pick profile",
+      "when": "page==feed && focusedKind==turn",
+      "surface": "window"
+    },
+    {
+      "id": "feed.expand_all",
+      "noun": "feed",
+      "verb": "expand_all",
+      "title": "Expand / collapse all cards",
+      "description": "Toggle expanding or collapsing all visible Feed cards.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "E",
+      "shortLabel": "expand all",
+      "when": "page==feed",
+      "surface": "window"
+    },
+    {
+      "id": "feed.toggle_signals",
+      "noun": "feed",
+      "verb": "toggle_signals",
+      "title": "Toggle Signals & Q&A view",
+      "description": "Switch Feed between Turn cards and captured Signals/Questions/Artifacts.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "Q",
+      "shortLabel": "signals/Q&A",
+      "when": "page==feed",
+      "surface": "window"
+    },
+    {
+      "id": "feed.filter_unread",
+      "noun": "feed",
+      "verb": "filter_unread",
+      "title": "Filter Feed: Unread only",
+      "description": "Toggle Unread-only filter chip on Feed.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "F u",
+      "shortLabel": "filter unread",
+      "when": "page==feed",
+      "surface": "window"
+    },
+    {
+      "id": "feed.filter_starred",
+      "noun": "feed",
+      "verb": "filter_starred",
+      "title": "Filter Feed: Starred only",
+      "description": "Toggle Starred-only filter chip on Feed.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "F s",
+      "shortLabel": "filter starred",
+      "when": "page==feed",
+      "surface": "window"
+    },
+    {
+      "id": "feed.filter_active",
+      "noun": "feed",
+      "verb": "filter_active",
+      "title": "Filter Feed: Active/Working",
+      "description": "Toggle Active/Working filter chip on Feed.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "F w",
+      "shortLabel": "filter active",
+      "when": "page==feed",
+      "surface": "window"
+    },
+    {
+      "id": "feed.filter_live",
+      "noun": "feed",
+      "verb": "filter_live",
+      "title": "Filter Feed: Live panes only",
+      "description": "Toggle Live-only filter chip on Feed to hide panes whose process exited or died.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "F l",
+      "shortLabel": "filter live",
+      "when": "page==feed",
+      "surface": "window"
+    },
+    {
+      "id": "feed.filter_task",
+      "noun": "feed",
+      "verb": "filter_task",
+      "title": "Filter Feed: This Task",
+      "description": "Toggle filter scoping Feed to the selected composer task.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "F k",
+      "shortLabel": "filter task",
+      "when": "page==feed",
+      "surface": "window"
+    },
+    {
+      "id": "feed.filter_reset",
+      "noun": "feed",
+      "verb": "filter_reset",
+      "title": "Reset Feed filters",
+      "description": "Clear all active Feed filter toggles.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "F 0",
+      "shortLabel": "clear filters",
+      "when": "page==feed",
+      "surface": "window"
+    }
+  ]
+}

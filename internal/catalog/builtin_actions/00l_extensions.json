@@ -1,0 +1,160 @@
+{
+  "actions": [
+    {
+      "id": "extension.discover",
+      "noun": "extension",
+      "verb": "discover",
+      "title": "Discover PATH extensions",
+      "description": "Scan PATH directories for executable bright-* binaries, invoke '<bin> catalog', and sync extension and cli_action records.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "discover extensions",
+      "params": [
+        {
+          "name": "pathDirs",
+          "type": "string",
+          "description": "Optional PATH directory list override (colon-separated on Unix; defaults to $PATH)"
+        },
+        {
+          "name": "timeoutMs",
+          "type": "int",
+          "description": "Per-extension catalog timeout in milliseconds (default 2000)",
+          "default": 2000
+        },
+        {
+          "name": "syncActions",
+          "type": "bool",
+          "description": "Upsert cli_action records for every discovered extension action",
+          "default": true
+        }
+      ]
+    },
+    {
+      "id": "extension.run",
+      "noun": "extension",
+      "verb": "run",
+      "title": "Run extension action",
+      "description": "Execute an action exposed by a bright-* CLI extension, passing JSON arguments and returning stdout or parsed JSON output.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "run extension",
+      "params": [
+        {
+          "targetKind": "extension",
+          "allowNew": true,
+          "name": "extension",
+          "type": "ref",
+          "required": true,
+          "description": "Extension record ID, name, or binary (e.g. ext-git, git, or bright-git)"
+        },
+        {
+          "name": "action",
+          "type": "string",
+          "required": true,
+          "description": "Action name or canonical ID exposed by the extension"
+        },
+        {
+          "name": "args",
+          "type": "json",
+          "description": "Optional JSON object of arguments passed to the extension action"
+        },
+        {
+          "name": "cwd",
+          "type": "dir",
+          "description": "Optional working directory override"
+        },
+        {
+          "name": "outputMode",
+          "type": "string",
+          "description": "Output handling mode (capture, interactive, or snippet)",
+          "enum": [
+            "capture",
+            "interactive",
+            "snippet"
+          ]
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref",
+          "description": "Optional task to link interactive panes or captured snippets"
+        },
+        {
+          "targetKind": "project",
+          "name": "projectId",
+          "type": "ref",
+          "description": "Optional project to link interactive panes or captured snippets"
+        },
+        {
+          "name": "timeoutSeconds",
+          "type": "int",
+          "description": "Optional execution timeout in seconds"
+        }
+      ]
+    },
+    {
+      "id": "cli_action.run",
+      "noun": "cli_action",
+      "verb": "run",
+      "title": "Run CLI action",
+      "description": "Run a user-defined or extension-synced cli_action record with $arg command expansion and capture, interactive, or snippet output.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "run cli action",
+      "params": [
+        {
+          "targetKind": "cli_action",
+          "allowNew": true,
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "CLI action record ID, title, or canonical actionId"
+        },
+        {
+          "name": "args",
+          "type": "json",
+          "description": "Optional JSON object of $arg template parameters"
+        },
+        {
+          "name": "cwd",
+          "type": "dir",
+          "description": "Optional working directory override"
+        },
+        {
+          "name": "outputMode",
+          "type": "string",
+          "description": "Output handling mode (capture, interactive, or snippet)",
+          "enum": [
+            "capture",
+            "interactive",
+            "snippet"
+          ]
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Optional pane context for CWD resolution or linking"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref",
+          "description": "Optional task context for CWD resolution or linking"
+        },
+        {
+          "targetKind": "project",
+          "name": "projectId",
+          "type": "ref",
+          "description": "Optional project context for CWD resolution or linking"
+        },
+        {
+          "name": "timeoutSeconds",
+          "type": "int",
+          "description": "Optional execution timeout in seconds"
+        }
+      ],
+      "single": true
+    }
+  ]
+}

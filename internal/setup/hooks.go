@@ -16,6 +16,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"bright/internal/defs/harnesses"
 )
 
 // SettingHooks turns the installation of agent hooks by setup on or off.
@@ -50,16 +52,15 @@ type hookTool struct {
 	named   bool // Antigravity: one object per owner, not groups in a shared "hooks"
 }
 
-var hookTools = []hookTool{
-	{name: "claude", cli: "claude", file: ".claude/settings.json", timeout: 2,
-		events: []string{"UserPromptSubmit", "Stop", "StopFailure", "Interrupt", "Notification", "PermissionRequest", "SessionEnd"}},
-	{name: "codex", cli: "codex", file: ".codex/hooks.json", timeout: 2,
-		events: []string{"UserPromptSubmit", "Stop", "Interrupt", "PermissionRequest", "SessionEnd"}},
-	{name: "gemini", cli: "gemini", file: ".gemini/settings.json", timeout: 2000,
-		events: []string{"BeforeAgent", "AfterAgent", "Notification", "SessionEnd"}},
-	{name: "antigravity", cli: "agy", file: ".gemini/config/hooks.json", timeout: 2,
-		events: []string{"PreInvocation", "Stop"}, named: true},
-}
+var hookTools = func() []hookTool {
+	var out []hookTool
+	for _, h := range harnesses.All() {
+		if h.Hooks != nil {
+			out = append(out, hookTool{name: h.ID, cli: h.Binary, file: h.Hooks.File, timeout: h.Hooks.Timeout, events: h.Hooks.Events, named: h.Hooks.Named})
+		}
+	}
+	return out
+}()
 
 // hookOwner is Bright's own key in the hooks file of Antigravity.
 const hookOwner = "bright"

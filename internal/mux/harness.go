@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"bright/internal/defs/harnesses"
 	"bright/internal/domain"
 )
 
@@ -22,44 +23,33 @@ type HarnessSpec struct {
 	Installed       bool   `json:"installed"`
 }
 
-// BuiltinHarness returns the default HarnessSpec for claude, codex, antigravity, omp, or shell.
+// BuiltinHarness returns the default HarnessSpec for claude, codex, antigravity, omp, or shell,
+// loaded from the single embedded JSON harness catalog.
 func BuiltinHarness(id string) HarnessSpec {
-	var spec HarnessSpec
-	switch strings.ToLower(strings.TrimSpace(id)) {
-	case "claude":
-		spec = HarnessSpec{
-			ID: "claude", Title: "Claude Code", Binary: "claude", Model: "default", Effort: "high",
-			InteractiveArgs: "", BatchArgs: "-p --output-format text", TakesModel: "--model {model}",
-		}
-	case "codex":
-		spec = HarnessSpec{
-			ID: "codex", Title: "OpenAI Codex", Binary: "codex", Model: "default", Effort: "high",
-			InteractiveArgs: "", BatchArgs: "exec", TakesModel: "--model {model}",
-		}
-	case "antigravity", "agy":
-		spec = HarnessSpec{
-			ID: "antigravity", Title: "Antigravity (agy)", Binary: "agy", Model: "default", Effort: "high",
-			InteractiveArgs: "", BatchArgs: "-p --output-format text", TakesModel: "--model {model}",
-		}
-	case "omp":
-		spec = HarnessSpec{
-			ID: "omp", Title: "Oh My Pi (omp)", Binary: "omp", Model: "default", Effort: "high",
-			InteractiveArgs: "", BatchArgs: "-p", TakesModel: "--model {model}",
-		}
-	default:
-		bin := "zsh"
+	def, ok := harnesses.Lookup(id)
+	if !ok || !def.Runnable {
+		def, _ = harnesses.Lookup("shell")
+	}
+	bin := def.Binary
+	if len(def.FallbackBinaries) > 0 {
 		if _, err := exec.LookPath(bin); err != nil {
-			for _, fallback := range []string{"bash", "sh"} {
+			for _, fallback := range def.FallbackBinaries {
 				if _, ferr := exec.LookPath(fallback); ferr == nil {
 					bin = fallback
 					break
 				}
 			}
 		}
-		spec = HarnessSpec{
-			ID: "shell", Title: "Interactive Shell", Binary: bin, Model: "local", Effort: "none",
-			InteractiveArgs: "-l", BatchArgs: "-lc",
-		}
+	}
+	spec := HarnessSpec{
+		ID:              def.ID,
+		Title:           def.Title,
+		Binary:          bin,
+		Model:           def.Model,
+		Effort:          def.Effort,
+		InteractiveArgs: def.InteractiveArgs,
+		BatchArgs:       def.BatchArgs,
+		TakesModel:      def.ModelArgs,
 	}
 	_, err := exec.LookPath(spec.Binary)
 	spec.Installed = err == nil
@@ -100,10 +90,10 @@ func HarnessFromRecord(rec domain.Record) HarnessSpec {
 
 // SupportedHarnesses returns the four required CLI AI agents plus interactive shell.
 func SupportedHarnesses() []HarnessSpec {
-	ids := []string{"claude", "codex", "antigravity", "omp", "shell"}
-	out := make([]HarnessSpec, len(ids))
-	for i, id := range ids {
-		out[i] = BuiltinHarness(id)
+	defs := harnesses.Runnable()
+	out := make([]HarnessSpec, len(defs))
+	for i, d := range defs {
+		out[i] = BuiltinHarness(d.ID)
 	}
 	return out
 }
@@ -151,12 +141,9 @@ func (h HarnessSpec) BuildCommand(overrideCmd string, initialPrompt string) (str
 	}
 	prompt := strings.TrimSpace(initialPrompt)
 	if prompt != "" && h.ID != "shell" {
-		switch h.ID {
-		case "antigravity":
-			// agy uses -i / --prompt-interactive to run an initial prompt and keep the session open.
-			args = append(args, "-i", prompt)
-		default:
-			// claude, codex, and omp accept the initial prompt as a positional argument.
+		if def, ok := harnesses.Lookup(h.ID); ok && def.PromptFlag != "" {
+			args = append(args, def.PromptFlag, prompt)
+		} else {
 			args = append(args, prompt)
 		}
 	}

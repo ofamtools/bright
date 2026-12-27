@@ -1,0 +1,383 @@
+{
+  "actions": [
+    {
+      "id": "pipeline.list",
+      "noun": "pipeline",
+      "verb": "list",
+      "title": "List pipelines",
+      "description": "List all configured deterministic and AI pipelines.",
+      "tier": "atomic",
+      "mode": "minor.pipeline"
+    },
+    {
+      "id": "pipeline.pick",
+      "noun": "pipeline",
+      "verb": "pick",
+      "title": "Pick pipeline",
+      "description": "Open fuzzy picker to jump directly to any configured pipeline.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g k",
+      "shortLabel": "pick pipeline",
+      "params": [
+        {
+          "targetKind": "pipeline",
+          "name": "id",
+          "type": "ref"
+        }
+      ],
+      "single": true
+    },
+    {
+      "id": "pipeline.run",
+      "noun": "pipeline",
+      "verb": "run",
+      "title": "Run pipeline",
+      "description": "Execute a reusable pipeline's deterministic shell/gate/record steps and AI agent steps (optionally bound to a task).",
+      "tier": "high",
+      "mode": "minor.pipeline",
+      "defaultKey": "r",
+      "shortLabel": "run pipeline",
+      "when": "focusedKind==pipeline",
+      "params": [
+        {
+          "targetKind": "pipeline",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref"
+        },
+        {
+          "name": "values",
+          "type": "json",
+          "description": "Values that the steps can read as {{name}}, as a JSON object"
+        },
+        {
+          "name": "wait",
+          "type": "bool",
+          "description": "Answer when the run has ended. With false: as soon as it is there",
+          "default": "true"
+        },
+        {
+          "name": "after",
+          "type": "json",
+          "description": "A JSON list of the IDs of pipelines. The run waits only until none of these is at work, whatever else runs, and they wait for it. Without it: as the pipeline says"
+        }
+      ],
+      "sends": true
+    },
+    {
+      "id": "pipeline.status",
+      "noun": "pipeline",
+      "verb": "status",
+      "title": "Inspect pipeline run",
+      "description": "Show step-by-step execution status and logs for a pipeline run.",
+      "tier": "atomic",
+      "mode": "minor.pipeline",
+      "params": [
+        {
+          "targetKind": "run",
+          "name": "runId",
+          "type": "ref",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "pipeline.advance",
+      "noun": "pipeline",
+      "verb": "advance",
+      "title": "Approve / advance pipeline step",
+      "description": "Approve the waiting QA gate or mark the active serial agent step done to advance to the next stage.",
+      "tier": "mid",
+      "mode": "minor.pipeline",
+      "defaultKey": "a",
+      "shortLabel": "approve step",
+      "when": "focusedKind==pipeline",
+      "params": [
+        {
+          "targetKind": "run",
+          "name": "runId",
+          "type": "ref"
+        },
+        {
+          "name": "note",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "id": "pipeline.cancel",
+      "noun": "pipeline",
+      "verb": "cancel",
+      "title": "Cancel active pipeline run",
+      "description": "Stop the active stage's agent pane and cancel the running pipeline.",
+      "tier": "mid",
+      "mode": "minor.pipeline",
+      "defaultKey": "x",
+      "shortLabel": "cancel run",
+      "when": "focusedKind==pipeline",
+      "params": [
+        {
+          "targetKind": "run",
+          "name": "runId",
+          "type": "ref"
+        }
+      ],
+      "destructive": true
+    },
+    {
+      "id": "pipeline.pause",
+      "noun": "pipeline",
+      "verb": "pause",
+      "title": "Pause pipeline run",
+      "description": "Pause an active pipeline run cleanly between steps until resumed or cancelled.",
+      "tier": "mid",
+      "mode": "minor.pipeline",
+      "defaultKey": "P",
+      "shortLabel": "pause run",
+      "when": "focusedKind==pipeline",
+      "params": [
+        {
+          "targetKind": "run",
+          "name": "runId",
+          "type": "ref"
+        }
+      ]
+    },
+    {
+      "id": "pipeline.resume",
+      "noun": "pipeline",
+      "verb": "resume",
+      "title": "Resume pipeline run",
+      "description": "Resume a paused pipeline run right where it left off.",
+      "tier": "mid",
+      "mode": "minor.pipeline",
+      "defaultKey": "R",
+      "shortLabel": "resume run",
+      "when": "focusedKind==pipeline",
+      "params": [
+        {
+          "targetKind": "run",
+          "name": "runId",
+          "type": "ref"
+        }
+      ]
+    },
+    {
+      "id": "pipeline.open_pane",
+      "noun": "pipeline",
+      "verb": "open_pane",
+      "title": "Open active stage pane",
+      "description": "Jump directly to the live terminal pane of the running pipeline stage.",
+      "tier": "mid",
+      "mode": "minor.pipeline",
+      "defaultKey": "v",
+      "shortLabel": "view pane",
+      "when": "focusedKind==pipeline",
+      "params": [
+        {
+          "targetKind": "run",
+          "name": "runId",
+          "type": "ref"
+        }
+      ]
+    },
+    {
+      "id": "pipeline.complete_step",
+      "noun": "pipeline",
+      "verb": "complete_step",
+      "title": "Report pipeline step completion",
+      "description": "Signal completion of a pipeline stage via MCP or CLI using BRIGHT_RUN_ID, BRIGHT_STEP_ID, BRIGHT_PANE_ID, and BRIGHT_STEP_TOKEN, with optional artifact file paths.",
+      "tier": "atomic",
+      "mode": "minor.pipeline",
+      "params": [
+        {
+          "targetKind": "run",
+          "name": "runId",
+          "type": "ref",
+          "description": "Pipeline run ID (defaults to $BRIGHT_RUN_ID)"
+        },
+        {
+          "name": "stepId",
+          "type": "string",
+          "description": "Pipeline step ID (defaults to $BRIGHT_STEP_ID)"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Agent pane ID (defaults to $BRIGHT_PANE_ID)"
+        },
+        {
+          "name": "token",
+          "type": "string",
+          "description": "Per-step verification token (defaults to $BRIGHT_STEP_TOKEN)"
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "enum": [
+            "passed",
+            "failed"
+          ],
+          "default": "passed"
+        },
+        {
+          "name": "summary",
+          "type": "string",
+          "description": "Concise stage outcome passed as {{lastOutput}} to the next step"
+        },
+        {
+          "name": "artifacts",
+          "type": "string",
+          "description": "Comma- or newline-separated file paths created by this stage (registered as linked documents & handed off to next stages)"
+        },
+        {
+          "name": "answer",
+          "type": "string",
+          "description": "One of the answers of the step. A step that has answers ends only with one of them"
+        },
+        {
+          "name": "reason",
+          "type": "string",
+          "description": "Why, for the step that gets the work next: a file, or the text itself. On the command line, - reads it from standard input",
+          "stdin": true
+        },
+        {
+          "name": "handoff",
+          "type": "string",
+          "description": "For the agent that goes on with the work: what was done, what is open and what to look at. A file, or the text itself. Some steps end only with it"
+        }
+      ]
+    },
+    {
+      "id": "pipeline.report_artifact",
+      "noun": "pipeline",
+      "verb": "report_artifact",
+      "title": "Report stage artifact file",
+      "description": "Register a file path created by a pipeline stage as a linked document associated with the run, task, pane, worktree, and repo.",
+      "tier": "atomic",
+      "mode": "minor.pipeline",
+      "params": [
+        {
+          "name": "path",
+          "type": "file",
+          "required": true,
+          "description": "Path to the created artifact file on disk"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Optional human title (defaults to filename)"
+        },
+        {
+          "targetKind": "run",
+          "name": "runId",
+          "type": "ref",
+          "description": "Pipeline run ID (defaults to $BRIGHT_RUN_ID)"
+        },
+        {
+          "name": "stepId",
+          "type": "string",
+          "description": "Pipeline step ID (defaults to $BRIGHT_STEP_ID)"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Agent pane ID (defaults to $BRIGHT_PANE_ID)"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref",
+          "description": "Task ID (defaults to $BRIGHT_TASK_ID)"
+        }
+      ]
+    },
+    {
+      "id": "worktree.register",
+      "noun": "worktree",
+      "verb": "register",
+      "title": "Register git worktree for run",
+      "description": "Register a git worktree and its parent repo, attach them to the active pipeline run and task, and associate all run artifacts with them. If it is clean and no other run has it, it is there for that run: a step that commits takes everything in it.",
+      "tier": "atomic",
+      "mode": "minor.worktree",
+      "params": [
+        {
+          "name": "path",
+          "type": "dir",
+          "required": true,
+          "description": "Absolute path to the created git worktree directory"
+        },
+        {
+          "name": "branch",
+          "type": "string",
+          "required": true,
+          "description": "Git branch checked out in the worktree"
+        },
+        {
+          "name": "repoPath",
+          "type": "string",
+          "description": "Not needed any more: git tells which repo the worktree belongs to"
+        },
+        {
+          "name": "baseBranch",
+          "type": "string",
+          "description": "Base branch used for merge-safety checks before cleanup (defaults to the repo's default branch)"
+        },
+        {
+          "targetKind": "run",
+          "name": "runId",
+          "type": "ref",
+          "description": "Pipeline run ID (defaults to $BRIGHT_RUN_ID)"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref",
+          "description": "Task ID (defaults to $BRIGHT_TASK_ID)"
+        },
+        {
+          "name": "autoDelete",
+          "type": "bool",
+          "description": "Allow delayed automatic cleanup once the pipeline run passes and branch is merged",
+          "default": true
+        }
+      ]
+    },
+    {
+      "id": "worktree.cleanup",
+      "noun": "worktree",
+      "verb": "cleanup",
+      "title": "Clean up git worktree",
+      "description": "Safely remove a clean, merged git worktree and its branch (refuses dirty/unmerged unless force=true). It always refuses while somebody works in it, and says who.",
+      "tier": "atomic",
+      "mode": "minor.worktree",
+      "defaultKey": "x",
+      "shortLabel": "cleanup worktree",
+      "when": "focusedKind==worktree && page!=worktrees && page!=repos && page!=dirty",
+      "params": [
+        {
+          "targetKind": "worktree",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "force",
+          "type": "bool",
+          "description": "Remove it with unsaved files or an unmerged branch. A copy of them is made first, under refs/bright/kept in the repo; without a copy nothing is removed. Ignored files are not kept",
+          "default": false
+        }
+      ],
+      "destructive": true,
+      "single": true
+    }
+  ]
+}

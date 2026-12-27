@@ -14,8 +14,8 @@ func TestDefinitionsParity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("readdir builtin_actions: %v", err)
 	}
-	if len(entries) != 48 {
-		t.Fatalf("expected 48 builtin_actions/*.json files, got %d", len(entries))
+	if len(entries) != 61 {
+		t.Fatalf("expected 61 builtin_actions/*.json files, got %d", len(entries))
 	}
 	seenFiles := map[string]bool{}
 	for _, e := range entries {

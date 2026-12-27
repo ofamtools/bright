@@ -175,8 +175,6 @@ const maxGodFileLines = 1000
 // files may never grow past their ceiling, and once a file drops below 1,000
 // lines it must be removed from this map.
 var godFileCeilings = map[string]int{
-	"internal/store/seed.go":            3447,
-	"internal/catalog/builtins.go":      2377,
 	"internal/store/store.go":           1449,
 	"internal/domain/provider_usage.go": 1403,
 	"internal/vt/terminal.go":           1272,

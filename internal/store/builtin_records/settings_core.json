@@ -1,0 +1,904 @@
+{
+  "settings": {
+    "agent.default_harness": {
+      "category": "agents",
+      "description": "Default harness when composing new prompts (claude, codex, antigravity, omp).",
+      "targetKind": "harness",
+      "title": "Default Agent Harness",
+      "value": "claude",
+      "valueType": "ref"
+    },
+    "agent.lane_soft_warnings": {
+      "category": "agents",
+      "description": "Emit non-blocking soft warnings when lanes or spawned panes omit paneId, orchestratorPaneId, or laneId.",
+      "title": "Lane Tracking Soft Warnings",
+      "value": true,
+      "valueType": "bool"
+    },
+    "extensions.enabled": {
+      "category": "automation",
+      "description": "Enable bright-* PATH extension discovery and execution of extension and cli_action commands.",
+      "title": "Enable CLI Extensions & Actions",
+      "value": true,
+      "valueType": "bool"
+    },
+    "feed.hide_exited_panes": {
+      "category": "layout",
+      "description": "Default the Feed Live-only filter (F l) on startup so panes whose process exited are hidden.",
+      "title": "Hide Exited Panes in Feed",
+      "value": false,
+      "valueType": "bool"
+    },
+    "feed.summary_debounce_sec": {
+      "category": "performance",
+      "description": "Seconds a finished turn must stay unchanged before it is summarized and sorted into topics, when the agent does not say whether helpers of its own still run (Codex, Gemini, omp, and turns without hooks). Claude and Antigravity say it, so their turns do not wait for this.",
+      "title": "Feed Summary Debounce (sec)",
+      "value": 30,
+      "valueType": "int"
+    },
+    "input.chord_timeout_ms": {
+      "category": "input",
+      "description": "Milliseconds before an in-progress key chord cancels (0 = no timer; press Esc to cancel).",
+      "title": "Chord Sequence Timeout (ms)",
+      "value": 0,
+      "valueType": "int"
+    },
+    "mux.layout": {
+      "category": "multiplexer",
+      "description": "Default multi-agent terminal layout (grid, columns, stack, focus).",
+      "options": [
+        "grid",
+        "columns",
+        "stack",
+        "focus"
+      ],
+      "title": "Multiplexer Layout",
+      "value": "grid",
+      "valueType": "enum"
+    },
+    "mux.leader": {
+      "category": "multiplexer",
+      "description": "Leader prefix inside live PTY passthrough mode that mirrors outside keys.",
+      "options": [
+        "ctrl+a",
+        "ctrl+b",
+        "ctrl+g",
+        "ctrl+space"
+      ],
+      "title": "Terminal Leader Key",
+      "value": "ctrl+a",
+      "valueType": "enum"
+    },
+    "pipeline.auto_worktree": {
+      "category": "pipelines",
+      "description": "Automatically isolate pipeline runs into a git worktree when not already running inside one.",
+      "title": "Auto-Isolate Pipeline Runs in Git Worktree",
+      "value": true,
+      "valueType": "bool"
+    },
+    "pipeline.worktree_cleanup_delay_sec": {
+      "category": "pipelines",
+      "description": "Seconds to wait after a pipeline run passes before auto-removing its clean, merged worktree (0 disables auto-delete).",
+      "title": "Worktree Auto-Cleanup Delay (sec)",
+      "value": 300,
+      "valueType": "int"
+    },
+    "project.active": {
+      "category": "projects",
+      "description": "Optional default project inherited by newly created tasks, panes, documents, context items, and other records.",
+      "targetKind": "project",
+      "title": "Active Default Project",
+      "value": "",
+      "valueType": "ref"
+    },
+    "project.inherit_pane_cwd": {
+      "category": "projects",
+      "description": "Automatically assign a pane's working directory (cwd) to its project when spawning or assigning panes.",
+      "title": "Inherit Pane Working Directories Into Project",
+      "value": true,
+      "valueType": "bool"
+    },
+    "rules.enabled": {
+      "category": "automation",
+      "description": "Globally enable or disable execution of enabled opt-in property-transition rules.",
+      "title": "Enable Property-Transition Rules",
+      "value": true,
+      "valueType": "bool"
+    },
+    "scope.active": {
+      "category": "workspace",
+      "description": "Currently active workspace scope record ID (empty for global unscoped view).",
+      "targetKind": "scope",
+      "title": "Active Workspace Scope",
+      "value": "",
+      "valueType": "ref"
+    },
+    "shell.default_output_mode": {
+      "category": "agents",
+      "description": "Default output mode for shell.run (interactive pane, temporary snippet artifact, or saved command).",
+      "options": [
+        "interactive",
+        "temp_artifact",
+        "prompt_save"
+      ],
+      "title": "Default Shell Output Mode",
+      "value": "interactive",
+      "valueType": "enum"
+    },
+    "signals.coalesce_continuations": {
+      "category": "signals",
+      "description": "Update recent artifacts from the same pane in place during typing or streaming instead of creating duplicate records, and capture nothing that is still being typed.",
+      "title": "Coalesce Rapid Signal Continuations",
+      "value": true,
+      "valueType": "bool"
+    },
+    "summary.ignored_sources": {
+      "category": "summary",
+      "description": "Comma-separated specific kind:id sources marked don't-care and excluded from Status Update summary reports.",
+      "title": "Summary Don't-Care Sources",
+      "value": "",
+      "valueType": "string"
+    },
+    "summary.ignored_types": {
+      "category": "summary",
+      "description": "Comma-separated record kinds marked don't-care and excluded from Status Update summary reports (e.g. link,document).",
+      "title": "Summary Don't-Care Types",
+      "value": "",
+      "valueType": "string"
+    },
+    "task.cascade_archive": {
+      "category": "tasks",
+      "description": "When a parent task is archived, automatically archive all of its descendant subtasks bottom-up as one undoable batch.",
+      "title": "Cascade Archive to Subtasks",
+      "value": true,
+      "valueType": "bool"
+    },
+    "task.cascade_done": {
+      "category": "tasks",
+      "description": "When a parent task is marked done, automatically mark all of its descendant subtasks done too.",
+      "title": "Cascade Done to Subtasks",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.about_changelog": {
+      "category": "ui",
+      "description": "Show the What's new list in About, with what an update brings on top. Off: only the versions, in sections.",
+      "title": "What's New in About",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.actions_group_by_scope": {
+      "category": "layout",
+      "description": "In the ; contextual actions list, order and label actions as this noun, then this page, then global. Turn it off for plain catalog order.",
+      "title": "Contextual Actions Ordered by Scope",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.actions_show_global": {
+      "category": "layout",
+      "description": "Include global actions after this noun and this page in the ; contextual actions list. Turn it off to show only actions for this noun and this page.",
+      "title": "Contextual Actions Include Global",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.activity_page": {
+      "category": "ui",
+      "description": "Enable the unified chronological Activity timeline (g x) aggregating summary reports, pipeline runs, agent turns, and captured signals.",
+      "title": "Enable Activity & Background History Page",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.agents_focus_strip": {
+      "category": "agents",
+      "description": "Show a compact pane list or dot strip on Agents in focus/zoom mode.",
+      "options": [
+        "dots",
+        "list",
+        "off"
+      ],
+      "title": "Agents Focus Strip",
+      "value": "dots",
+      "valueType": "enum"
+    },
+    "ui.agents_pipeline_single_slot": {
+      "category": "agents",
+      "description": "Collapse all panes belonging to the same pipeline run into a single tile slot on Agents with a stage switcher.",
+      "title": "Collapse Pipeline Panes to Single Slot",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.agents_side_dock": {
+      "category": "agents",
+      "description": "Show the toggleable companion side-pane dock on Agents when a pane has child shells or editors.",
+      "title": "Agents Side-Pane Dock",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.artifacts_by_kind": {
+      "category": "ui",
+      "description": "Break artifacts and questions into separate per-type sections with independent pagers (hides empty types). Disable to use one combined Artifacts section.",
+      "title": "Separate Artifact Sections by Type",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.attachment_pills": {
+      "category": "ui",
+      "description": "Display @<abs_path> attachment mentions in Composer, Input, and Form text fields as compact [📎 filename] pills while keeping exact paths in the buffer. Disable to render raw paths.",
+      "title": "Compact Attachment Pills",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.bulk_marks_enabled": {
+      "category": "ui",
+      "description": "Enable universal record marking and bulk actions on marked sets.",
+      "title": "Enable Universal Bulk Marks",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.changelog_rich_terms": {
+      "category": "appearance",
+      "description": "Highlight key concepts (Cyan underline), setting IDs (Violet), and keybindings (Amber) distinctly in What's new and About.",
+      "title": "Style Key Terms in Changelog",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.command_keys_first": {
+      "category": "layout",
+      "description": "In the command and action lists, show the key, then the name, then the ID. Turn it off to show the ID first and the key last.",
+      "title": "Command List Shows Keys First",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.command_target": {
+      "category": "layout",
+      "description": "In the command and action lists, name the record the selected command will act on (the selected one or its nearest parent that fits), or what it will ask for.",
+      "title": "Command List Shows Its Target",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.confirm_destructive": {
+      "category": "safety",
+      "description": "Show a confirmation dialog before archiving/deleting records, stopping panes, cancelling runs, or cleaning up worktrees.",
+      "title": "Confirm Destructive Actions",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.contextual_settings": {
+      "category": "layout",
+      "description": "Scope the g , settings modal to settings relevant to the active page plus global ui.* settings (disable to show all settings by default).",
+      "title": "Scope Contextual Settings Modal (g ,)",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.copy_mode_inline": {
+      "category": "ui",
+      "description": "Render terminal copy mode inline inside the pane viewport while preserving ANSI/VT colors.",
+      "title": "Inline Terminal Copy Mode",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.custom_tag_views": {
+      "category": "ui",
+      "description": "Show saved tag-based scope records as custom ANY-match views in the Tasks view bar and view cycler.",
+      "title": "Tasks Custom Multi-Tag Views",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.data_cell_focus": {
+      "category": "ui",
+      "description": "Default the Data Explorer table to cell-level focus instead of row-level focus (press m to cycle cell/row/column).",
+      "title": "Cell-First Focus on Data Tables",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.data_tree_default": {
+      "category": "ui",
+      "description": "Default any noun with a parent property (such as lane or task) to Tree view on the Data page instead of Table view (press f to cycle Table/Tree).",
+      "title": "Default Hierarchical Nouns to Tree View",
+      "value": false,
+      "valueType": "bool"
+    },
+    "ui.dot_container_focus": {
+      "category": "layout",
+      "description": "Allow directional motion into containers such as dot bars and filter bars, using enter to browse inside and esc to leave.",
+      "title": "Directional Container Focus",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.dot_excluded_kinds": {
+      "category": "appearance",
+      "description": "Comma-separated noun kinds left out of dot strips and dot.list everywhere, on top of what each noun says in its own showInDotBar (always, live, never). Leave empty to follow the nouns.",
+      "title": "Excluded Dot Noun Kinds",
+      "value": "",
+      "valueType": "string"
+    },
+    "ui.dot_max": {
+      "category": "appearance",
+      "description": "Maximum visible dots per row (1 to 24).",
+      "title": "Max Dots Per Row",
+      "value": 8,
+      "valueType": "int"
+    },
+    "ui.dot_noun_glyphs": {
+      "category": "appearance",
+      "description": "Use each noun's schema glyph and color for plain dot links; override color only when a record conveys active, alert, unread, or task completion state.",
+      "title": "Dot Noun Glyphs & Colors",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.dot_props": {
+      "category": "appearance",
+      "description": "Reference properties to show first, separated by commas or spaces.",
+      "title": "Dot Reference Properties",
+      "value": "paneId,taskId,runId,pipelineId,worktreeId,repoId,prId,documentId,questionId,parentId",
+      "valueType": "string"
+    },
+    "ui.dot_scroll_margin": {
+      "category": "ui",
+      "description": "Visible dots remaining toward the edge before the stepper viewport shifts (default 3)",
+      "title": "Dot Stepper Scroll Margin",
+      "value": 3,
+      "valueType": "int"
+    },
+    "ui.dot_style": {
+      "category": "appearance",
+      "description": "Display links as status blocks or labels, or turn off the strip.",
+      "options": [
+        "blocks",
+        "labels",
+        "off"
+      ],
+      "title": "Dot Strip Style",
+      "value": "blocks",
+      "valueType": "enum"
+    },
+    "ui.dynamic_verbs": {
+      "category": "automation",
+      "description": "Dynamically project enabled kind=verb records into MCP tools/list, CLI commands, and the Command Palette without restarting.",
+      "title": "Expose Live Composed Verbs",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.enum_widget": {
+      "category": "appearance",
+      "description": "How enum fields render in forms: radio (inline multiple choice), dropdown (fuzzy autocomplete), or multiselect.",
+      "options": [
+        "radio",
+        "dropdown",
+        "multiselect"
+      ],
+      "title": "Enum Field Style",
+      "value": "radio",
+      "valueType": "enum"
+    },
+    "ui.expand_modal_height_pct": {
+      "category": "layout",
+      "description": "Percentage of terminal height used when expanding a Feed card or pane modal (40–95).",
+      "title": "Expanded Card Modal Height (%)",
+      "value": 70,
+      "valueType": "int"
+    },
+    "ui.expand_modal_width_pct": {
+      "category": "layout",
+      "description": "Percentage of terminal width used when expanding a Feed card or pane modal (40–95).",
+      "title": "Expanded Card Modal Width (%)",
+      "value": 70,
+      "valueType": "int"
+    },
+    "ui.feed_layout": {
+      "category": "layout",
+      "description": "Feed row layout: columns (gutter + 40% card + side-shell + extra-pane dots) or stacked.",
+      "options": [
+        "columns",
+        "stacked"
+      ],
+      "title": "Feed Card Layout",
+      "value": "columns",
+      "valueType": "enum"
+    },
+    "ui.feed_side_focus": {
+      "category": "layout",
+      "description": "Enable column focus, promotion, and direct terminal attach on Feed side-shell cards and extra side-pane dots.",
+      "title": "Feed Interactive Side Terminals",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.files_modal_default_view": {
+      "category": "ui",
+      "description": "Default view layout when opening the File Picker modal.",
+      "options": [
+        "commander",
+        "telescope",
+        "miller",
+        "tree",
+        "grid"
+      ],
+      "title": "File Picker Modal Default View",
+      "value": "commander",
+      "valueType": "enum"
+    },
+    "ui.files_page_default_view": {
+      "category": "ui",
+      "description": "Default view layout when opening the Files page (g f).",
+      "options": [
+        "tree",
+        "miller",
+        "telescope",
+        "commander",
+        "grid"
+      ],
+      "title": "Files Page Default View",
+      "value": "tree",
+      "valueType": "enum"
+    },
+    "ui.filter_highlight": {
+      "category": "appearance",
+      "description": "Highlight matching query spans in filtered lists, tables, and config views using a semantic non-Focus color.",
+      "title": "Highlight Filter Matches",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.fps_cap": {
+      "category": "performance",
+      "description": "Maximum coalesced PTY redraw frequency to guarantee zero terminal lag.",
+      "title": "Frame Rate Cap (Hz)",
+      "value": 60,
+      "valueType": "int"
+    },
+    "ui.indicators_help": {
+      "category": "layout",
+      "description": "Enable the Rendered Indicators Help modal (g ?) showing live on-screen indicator counts, meanings, and owner highlighting.",
+      "title": "Rendered Indicators Help Modal",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.inline_autotag": {
+      "category": "ui",
+      "description": "Automatically extract inline #tag tokens from titles and bodies onto record tags.",
+      "title": "Inline #tag Auto-Extraction",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.inspector": {
+      "category": "layout",
+      "description": "Display live right-hand Inspector showing Top Actions and editable Properties.",
+      "title": "Show Inspector Drawer",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.modal_filter_mode": {
+      "category": "appearance",
+      "description": "How searches and dialogs match until you change it with ctrl+r: fuzzy, substring, or regex.",
+      "options": [
+        "fuzzy",
+        "substring",
+        "regex"
+      ],
+      "title": "Modal Filter Mode",
+      "value": "fuzzy",
+      "valueType": "enum"
+    },
+    "ui.modal_height_pct": {
+      "category": "layout",
+      "description": "Percentage of terminal height used by modal dialogs, pickers, and forms (30–95).",
+      "title": "Modal Height (%)",
+      "value": 60,
+      "valueType": "int"
+    },
+    "ui.modal_width_pct": {
+      "category": "layout",
+      "description": "Percentage of terminal width used by modal dialogs, pickers, and forms (30–95).",
+      "title": "Modal Width (%)",
+      "value": 60,
+      "valueType": "int"
+    },
+    "ui.mouse": {
+      "category": "input",
+      "description": "Enable SGR mouse clicking to move focus across top-bar pages, navs, lists, and terminals, plus mouse-wheel scrolling.",
+      "title": "Mouse Support (Click & Scroll)",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.multiline_compact_fields": {
+      "category": "ui",
+      "description": "Start text fields as 1 compact line and expand on insert/configured mode, showing a (+NL) line-count indicator when collapsed. Disable to keep multi-line fields always expanded.",
+      "title": "Compact Multi-Line Text Fields",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.noun_default_show_view": {
+      "category": "layout",
+      "description": "Use each noun schema's default Show view (showView / views.show) and per-view overrides when opening records. Turn off to always use the generic record.show page.",
+      "title": "Use Per-Noun Default Show View",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.pane_on_exit": {
+      "category": "agents",
+      "description": "When a terminal or agent process exits: remove (auto-detach, close/hide pane, focus next) or detach (auto-detach and keep visible).",
+      "options": [
+        "remove",
+        "detach"
+      ],
+      "title": "Pane Exit Behavior",
+      "value": "remove",
+      "valueType": "enum"
+    },
+    "ui.pane_safe_archive_sec": {
+      "category": "agents",
+      "description": "Seconds to delay killing a live pane after archiving on Agents so u can undo (0 kills immediately).",
+      "title": "Pane Safe Archive Delay (sec)",
+      "value": 10,
+      "valueType": "int"
+    },
+    "ui.pinned_pages": {
+      "category": "ui",
+      "description": "Comma-separated page IDs or page:<id> refs pinned permanently to the top bar",
+      "title": "Pinned Top-Bar Pages",
+      "value": "",
+      "valueType": "string"
+    },
+    "ui.pipelines_lanes_first": {
+      "category": "ui",
+      "description": "Show the expandable Lanes accordion tree with segmented status progress bars as the main section of the Pipelines page.",
+      "title": "Pipelines Page Lanes-First Accordion",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.project_theme": {
+      "category": "appearance",
+      "description": "When scoping to or viewing a project with a themeId, apply that project's color theme.",
+      "title": "Apply Active Project Theme",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.prompts_page": {
+      "category": "layout",
+      "description": "Use hierarchical folder drill-down and right-hand preview pane on the Saved Prompts page (false = flat list).",
+      "title": "Saved Prompts Nested Navigation",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.prototypes_rich_theme": {
+      "category": "ui",
+      "description": "Enable tasteful color accents, breathing whitespace, and switchable template navigation on the Prototypes showcase.",
+      "title": "Prototypes Rich Theme",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.questions_grouped": {
+      "category": "layout",
+      "description": "Organize questions into batch groups on Questions so you can answer a whole set together.",
+      "title": "Group Questions on Questions Page",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.questions_split_sections": {
+      "category": "layout",
+      "description": "Separate Questions into two sections: Questions for Me (agent decisions) and My Questions (owner Q&A log). Disable for one combined list.",
+      "title": "Split Questions into For Me & My Questions",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.readline_wrap": {
+      "category": "ui",
+      "description": "Wrap ctrl+n/ctrl+p around top/bottom of lists, pickers, and panes",
+      "title": "Wrap Readline List Navigation",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.relate_top_nouns": {
+      "category": "layout",
+      "description": "Comma-separated list of top nouns pinned first in the Relate To (g r) modal.",
+      "title": "Relate Picker Top Nouns",
+      "value": "task,project,pane,lane,document,pr,question,command",
+      "valueType": "string"
+    },
+    "ui.reply_slide": {
+      "category": "layout",
+      "description": "Animate the reply box that opens below a thread. Turn it off to open it at once.",
+      "title": "Slide the Reply Box Out",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.scope_enabled": {
+      "category": "workspace",
+      "description": "Enable first-class workspace scopes (g w) across Feed, Agents, Tasks, and Data.",
+      "title": "Enable Workspace Scopes",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.scope_includes_subtasks": {
+      "category": "tasks",
+      "description": "Subtasks of a task matching the active workspace scope automatically stay visible in that scope, matching Today mode.",
+      "title": "Scope Includes Subtasks",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.scrolloff": {
+      "category": "ui",
+      "description": "Minimum rows kept ahead of the cursor before scrolling lists (Vim scrolloff; 0 disables).",
+      "title": "Scrolloff Margin",
+      "value": 3,
+      "valueType": "int"
+    },
+    "ui.search_style": {
+      "category": "appearance",
+      "description": "What a text typed after / or in a dialog does until you change it with alt+/: filter hides the rows that do not match, search keeps all rows and lets n and N go through the matches.",
+      "options": [
+        "filter",
+        "search"
+      ],
+      "title": "Search or Filter",
+      "value": "filter",
+      "valueType": "enum"
+    },
+    "ui.show_2hop": {
+      "category": "layout",
+      "description": "Include 2-hop indirect neighbor records on every Record Show page.",
+      "title": "Show 2-Hop Connected Graph",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.show_archived": {
+      "category": "layout",
+      "description": "Include archived records across lists and Data Explorer so you can inspect or restore them.",
+      "title": "Show Archived Records",
+      "value": false,
+      "valueType": "bool"
+    },
+    "ui.sys_stats": {
+      "category": "ui",
+      "description": "Show non-blocking CPU, RAM, and Disk usage (Bright vs System / Total) in the bottom-left status bar.",
+      "title": "Status Bar System Stats",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.sys_stats_error_pct": {
+      "category": "ui",
+      "description": "System resource percentage at which bottom-left stats highlight Rose.",
+      "title": "System Stats Error Threshold (%)",
+      "value": 92,
+      "valueType": "int"
+    },
+    "ui.sys_stats_warn_pct": {
+      "category": "ui",
+      "description": "System resource percentage at which bottom-left stats highlight Amber.",
+      "title": "System Stats Warning Threshold (%)",
+      "value": 80,
+      "valueType": "int"
+    },
+    "ui.tag_filter_active_only": {
+      "category": "ui",
+      "description": "Only show tags that currently have at least one active record in tag filter pickers.",
+      "title": "Filter Tag Pickers to Active Tags",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.tasks_active_done_minutes": {
+      "category": "layout",
+      "description": "How long a done task stays in the Active view after it was finished or last focused (0 = it leaves at once, unless focused).",
+      "title": "Active View: Keep Done Tasks (minutes)",
+      "value": 30,
+      "valueType": "int"
+    },
+    "ui.tasks_active_in_progress_only": {
+      "category": "layout",
+      "description": "The Active view of Tasks shows tasks in progress, tasks just done, and the focused task. Off: every task that is not done.",
+      "title": "Active View: In Progress Only",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.tasks_active_panes_dock": {
+      "category": "ui",
+      "description": "Show the collapsible Active Panes dock at the bottom of the Tasks page (one line per live pane with last prompt summary and running time; ctrl+w j/k to focus, g h d to hide).",
+      "title": "Tasks Active Panes Dock",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.tasks_cmd_strip": {
+      "category": "ui",
+      "description": "Show project-styled running pane icons, lane progress squares, and focused noun-count icons under Tasks rows.",
+      "options": [
+        "focused",
+        "always",
+        "off"
+      ],
+      "title": "Tasks Command Strip",
+      "value": "focused",
+      "valueType": "enum"
+    },
+    "ui.tasks_detail_right": {
+      "category": "layout",
+      "description": "Keep left-tree task rows compact when focused and show the full title and body in the right detail column.",
+      "title": "Show Full Task Body in Right Column",
+      "value": false,
+      "valueType": "bool"
+    },
+    "ui.tasks_dock_gutter": {
+      "category": "ui",
+      "description": "Show the aligned left gutter of status rails and conversation/attention indicators (open questions, unread replies, turn count) in the Tasks Active Panes dock.",
+      "title": "Tasks Dock Status & Conversation Gutter",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.tasks_drawer_width_pct": {
+      "category": "ui",
+      "description": "Share of the Tasks page left to the task list beside the hub or its drawer (25-70; resize with - / +).",
+      "title": "Tasks Drawer Width (%)",
+      "value": 42,
+      "valueType": "int"
+    },
+    "ui.tasks_expand_max_lines": {
+      "category": "layout",
+      "description": "Maximum lines an inline-focused task expands to in the Tasks outliner and modal. 0 removes the cap.",
+      "title": "Focused Task Max Lines",
+      "value": 8,
+      "valueType": "int"
+    },
+    "ui.tasks_gutter_styling": {
+      "category": "ui",
+      "description": "Style task rows and left gutter distinctly by priority and status.",
+      "title": "Tasks Gutter & Priority Styling",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.tasks_hub_filter_bar": {
+      "category": "layout",
+      "description": "Show the pane filter above a task's threads and the types above its artifacts.",
+      "title": "Show Task Hub Filters",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.tasks_hub_page_size": {
+      "category": "layout",
+      "description": "How many artifacts or threads a page of the task hub shows, below the pinned ones. 0 shows them all.",
+      "title": "Task Hub Page Size",
+      "value": 10,
+      "valueType": "int"
+    },
+    "ui.tasks_hub_split": {
+      "category": "layout",
+      "description": "Show the task hub beside the outliner when there is room.",
+      "title": "Show Tasks Hub",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.tasks_hub_style": {
+      "category": "layout",
+      "description": "How the task hub looks: modern (aligned columns, NEEDS YOU first, chat threads, one-line composer) or classic.",
+      "options": [
+        "modern",
+        "classic"
+      ],
+      "title": "Task Hub Style",
+      "value": "modern",
+      "valueType": "enum"
+    },
+    "ui.tasks_keep_spacers": {
+      "category": "ui",
+      "description": "Keep blank spacer lines created in the Tasks tree editor while trimming a trailing blank line on Escape.",
+      "title": "Keep Tasks Blank Spacers",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.tasks_lane_grouping": {
+      "category": "ui",
+      "description": "Default parent grouping on Tasks > Lanes: auto picks wave whenever any lane is running, else tree (cycle live with v).",
+      "options": [
+        "auto",
+        "wave",
+        "feature",
+        "both",
+        "tree"
+      ],
+      "title": "Tasks > Lanes Grouping Mode",
+      "value": "auto",
+      "valueType": "enum"
+    },
+    "ui.tasks_lane_strip": {
+      "category": "layout",
+      "description": "Show a lane progress strip under each task with linked work.",
+      "title": "Show task lane progress",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.tasks_layout": {
+      "category": "layout",
+      "description": "Tasks page: lanes (one-line rows in columns over the whole page; enter opens the task drawer) or split (tree and hub side by side).",
+      "options": [
+        "lanes",
+        "split"
+      ],
+      "title": "Tasks Page Layout",
+      "value": "lanes",
+      "valueType": "enum"
+    },
+    "ui.tasks_list": {
+      "category": "layout",
+      "description": "What the Tasks page lists: tree (all tasks with their subtasks) or roots (only the root tasks that are not done; l or space opens one with all of its tasks in the same place; there l unfolds, h folds or goes back, and backspace goes back at once; ctrl+w l goes to the hub).",
+      "options": [
+        "tree",
+        "roots"
+      ],
+      "title": "Tasks List",
+      "value": "tree",
+      "valueType": "enum"
+    },
+    "ui.tasks_modal_width_pct": {
+      "category": "ui",
+      "description": "Width percentage of the Tasks modal (50-95).",
+      "title": "Tasks Modal Width (%)",
+      "value": 86,
+      "valueType": "int"
+    },
+    "ui.tasks_root_spacing": {
+      "category": "layout",
+      "description": "Keep at least 1 blank line above non-first root-level tasks in the Tasks outliner and modal.",
+      "title": "Tasks Root Whitespace",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.tasks_stay_on_spawn": {
+      "category": "layout",
+      "description": "Keep focus on the Tasks page/thread instead of jumping to Agents or Pipelines when dispatching an agent, running a shell command, or starting a pipeline from Tasks.",
+      "title": "Stay on Tasks When Spawning Panes",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.tasks_sticky_ancestors": {
+      "category": "layout",
+      "description": "Pin scrolled-off ancestor tasks (up to 3 levels) at the top of the Tasks viewport while scrolling deep trees.",
+      "title": "Sticky Task Ancestor Headers",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.tasks_thread_cards": {
+      "category": "ui",
+      "description": "Render Tasks > Threads as 1 boxed thread card per pane with horizontal turn edges, taller prompt/response preview, and dots (disable for per-turn pages).",
+      "title": "Tasks > Threads Boxed Cards",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.tasks_tree_folding": {
+      "category": "layout",
+      "description": "Allow collapsing and expanding task subtrees in the Tasks outliner and modal.",
+      "title": "Fold task trees",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.tasks_tree_layout": {
+      "category": "layout",
+      "description": "Tasks tree style: classic (indented tree) or outline (low-indent Markdown H1/H2 headings with bulleted leaves).",
+      "options": [
+        "classic",
+        "outline"
+      ],
+      "title": "Tasks Tree Layout",
+      "value": "classic",
+      "valueType": "enum"
+    },
+    "ui.tasks_wrap": {
+      "category": "layout",
+      "description": "Wrap task titles without ellipsis overflow whenever a task has no body property.",
+      "title": "Wrap Tasks Without Ellipsis",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.theme": {
+      "category": "appearance",
+      "description": "Name of active theme record (obsidian, midnight, emerald).",
+      "targetKind": "theme",
+      "title": "Active Theme",
+      "value": "obsidian",
+      "valueType": "ref"
+    },
+    "usage.providers_enabled": {
+      "category": "agents",
+      "description": "Comma-separated AI providers tracked by usage.refresh.",
+      "title": "Tracked Usage Providers",
+      "value": "google,anthropic,openai",
+      "valueType": "string"
+    }
+  }
+}

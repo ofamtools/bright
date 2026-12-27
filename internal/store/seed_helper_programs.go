@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"bright/internal/defs/harnesses"
 	"bright/internal/domain"
 )
 
@@ -11,15 +12,18 @@ import (
 // answers one question for a helper: without its tools, settings and memory, or with as little
 // of them as it allows. A program without answerArgs only makes summaries that somebody asks for.
 func helperProgramFacts() map[string]map[string]any {
-	facts := func(small, answer string) map[string]any {
-		return map[string]any{domain.ModelArgsProp: "--model {model}", domain.HelperModelProp: small, domain.AnswerArgsProp: answer}
+	out := map[string]map[string]any{}
+	for _, h := range harnesses.Runnable() {
+		if h.ModelArgs == "" && h.HelperModel == "" && h.AnswerArgs == "" {
+			continue
+		}
+		out[h.ID] = map[string]any{
+			domain.ModelArgsProp:   h.ModelArgs,
+			domain.HelperModelProp: h.HelperModel,
+			domain.AnswerArgsProp:  h.AnswerArgs,
+		}
 	}
-	return map[string]map[string]any{
-		"claude":      facts("haiku", `-p {prompt} --output-format json {model} --system-prompt {system} --tools "" --strict-mcp-config --setting-sources "" --disable-slash-commands --no-session-persistence --effort low`),
-		"codex":       facts("", `exec --json --ephemeral --skip-git-repo-check --ignore-user-config --ignore-rules --sandbox read-only --disable shell_tool --disable unified_exec --disable apps --disable hooks -c web_search=disabled -c model_reasoning_effort=low {model} {prompt}`),
-		"antigravity": facts("", `-p {prompt} --output-format json --mode plan --sandbox --effort low {model}`),
-		"omp":         facts("", `-p --no-tools --no-session --no-skills --no-rules --no-context-files --no-extensions --no-title --thinking low --system-prompt {system} {model} {prompt}`),
-	}
+	return out
 }
 
 func olderHelp() map[string][]string {

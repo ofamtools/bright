@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"bright/internal/defs/harnesses"
 )
 
 // format is where a tool saves its conversations and how it writes a line of them.
@@ -19,25 +21,16 @@ type format struct {
 }
 
 var formats = map[string]format{
-	"claude":      {files: ".claude/projects/*/*.jsonl", read: readClaude, steps: stepsClaude},
-	"codex":       {files: ".codex/sessions/*/*/*/*.jsonl", read: readCodex, steps: stepsCodex},
-	"antigravity": {files: ".gemini/antigravity-cli/brain/*/.system_generated/logs/transcript_full.jsonl", read: readAntigravity, steps: stepsAntigravity},
-	"omp":         {files: ".omp/agent/sessions/*/*.jsonl", read: readOmp},
+	"claude":      {files: harnesses.TranscriptFiles("claude"), read: readClaude, steps: stepsClaude},
+	"codex":       {files: harnesses.TranscriptFiles("codex"), read: readCodex, steps: stepsCodex},
+	"antigravity": {files: harnesses.TranscriptFiles("antigravity"), read: readAntigravity, steps: stepsAntigravity},
+	"omp":         {files: harnesses.TranscriptFiles("omp"), read: readOmp},
 }
 
 // Tool is the plain name of an agent tool, or "" for anything else.
 func Tool(name string) string {
-	switch strings.ToLower(strings.TrimSpace(name)) {
-	case "claude", "claude-code":
-		return "claude"
-	case "codex":
-		return "codex"
-	case "gemini", "gemini-cli":
-		return "gemini"
-	case "antigravity", "agy":
-		return "antigravity"
-	case "omp":
-		return "omp"
+	if def, ok := harnesses.Lookup(name); ok && def.ID != "shell" {
+		return def.ID
 	}
 	return ""
 }
@@ -71,10 +64,10 @@ func Find(home, tool string, since time.Time) []string {
 // SessionOf is the ID that a tool gives to the conversation in a file.
 func SessionOf(tool, path string) string {
 	name := strings.TrimSuffix(filepath.Base(path), ".jsonl")
-	switch Tool(tool) {
-	case "antigravity":
+	switch harnesses.SessionStrategy(tool) {
+	case "parent_3":
 		return filepath.Base(filepath.Dir(filepath.Dir(filepath.Dir(path))))
-	case "codex", "omp": // the time comes first
+	case "uuid_suffix": // the time comes first
 		return reSession.FindString(name)
 	}
 	return name

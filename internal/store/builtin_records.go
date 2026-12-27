@@ -43,25 +43,27 @@ const (
 var builtinRecordFiles embed.FS
 
 type builtinRecords struct {
-	Settings      map[string]map[string]any                 `json:"settings"`
-	Nouns         []domain.NounSchema                       `json:"nouns"`
-	Fields        map[string][]map[string]any               `json:"fields"`
-	Modes         map[string]map[string]any                 `json:"modes"`
-	Themes        map[string]map[string]any                 `json:"themes"`
-	EnsureRecords map[string]map[string]map[string]any      `json:"ensureRecords"`
-	Records       map[string]map[string]map[string]any      `json:"records"`
-	Types         map[string]map[string]domain.PropertyType `json:"types"`
+	Settings       map[string]map[string]any                 `json:"settings"`
+	Nouns          []domain.NounSchema                       `json:"nouns"`
+	Fields         map[string][]map[string]any               `json:"fields"`
+	Modes          map[string]map[string]any                 `json:"modes"`
+	Themes         map[string]map[string]any                 `json:"themes"`
+	EnsureRecords  map[string]map[string]map[string]any      `json:"ensureRecords"`
+	Records        map[string]map[string]map[string]any      `json:"records"`
+	StarterRecords map[string]map[string]map[string]any      `json:"starterRecords"`
+	Types          map[string]map[string]domain.PropertyType `json:"types"`
 }
 
 func newBuiltinRecords() builtinRecords {
 	return builtinRecords{
-		Settings:      map[string]map[string]any{},
-		Fields:        map[string][]map[string]any{},
-		Modes:         map[string]map[string]any{},
-		Themes:        map[string]map[string]any{},
-		EnsureRecords: map[string]map[string]map[string]any{},
-		Records:       map[string]map[string]map[string]any{},
-		Types:         map[string]map[string]domain.PropertyType{},
+		Settings:       map[string]map[string]any{},
+		Fields:         map[string][]map[string]any{},
+		Modes:          map[string]map[string]any{},
+		Themes:         map[string]map[string]any{},
+		EnsureRecords:  map[string]map[string]map[string]any{},
+		Records:        map[string]map[string]map[string]any{},
+		StarterRecords: map[string]map[string]map[string]any{},
+		Types:          map[string]map[string]domain.PropertyType{},
 	}
 }
 
@@ -96,6 +98,7 @@ func readBuiltinRecords() builtinRecords {
 		maps.Copy(all.Themes, one.Themes)
 		mergeInto(all.EnsureRecords, one.EnsureRecords)
 		mergeInto(all.Records, one.Records)
+		mergeInto(all.StarterRecords, one.StarterRecords)
 		mergeInto(all.Types, one.Types)
 	}
 	return all
@@ -115,11 +118,6 @@ func settingsInFiles() map[string]map[string]any { return readBuiltinRecords().S
 func fieldsInFiles() map[string][]map[string]any { return readBuiltinRecords().Fields }
 func modesInFiles() map[string]map[string]any    { return readBuiltinRecords().Modes }
 func themesInFiles() map[string]map[string]any   { return readBuiltinRecords().Themes }
-
-func mergedMap(base, extra map[string]map[string]any) map[string]map[string]any {
-	maps.Copy(base, extra)
-	return base
-}
 
 func nounInFiles(kind string) domain.NounSchema {
 	for _, n := range nounsInFiles() {
@@ -154,14 +152,35 @@ func BuiltinSystemSource(id string) (domain.SystemSource, bool) {
 
 // ensureRecordsInFiles ensures declarative default records that ship with Bright exist.
 func ensureRecordsInFiles(ctx context.Context, s *Store) error {
+	now := time.Now()
 	for kind, recs := range readBuiltinRecords().EnsureRecords {
 		for id, props := range recs {
+			if err := fillTimes(props, now); err != nil {
+				return fmt.Errorf("%s:%s: %w", kind, id, err)
+			}
 			if err := ensure(ctx, s, kind, id, props); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+// seedStarterRecordsInFiles creates one-time starter records tracked under starter-defaults-v1.
+func seedStarterRecordsInFiles(ctx context.Context, s *Store) (int, error) {
+	created := 0
+	for kind, recs := range readBuiltinRecords().StarterRecords {
+		for id, props := range recs {
+			added, err := ensureCounted(ctx, s, kind, id, props)
+			if err != nil {
+				return created, err
+			}
+			if added {
+				created++
+			}
+		}
+	}
+	return created, nil
 }
 
 // seedRecordsInFiles makes the one-time records of the files, each once in the life of a database.
@@ -202,11 +221,11 @@ func fillTimes(props map[string]any, now time.Time) error {
 	return nil
 }
 
-// validateBuiltinNounsWithDefs loads all builtin nouns (files + Go defaults) into defs.Registry
+// validateBuiltinNounsWithDefs loads all builtin nouns into defs.Registry
 // to validate strict schema & property consistency through the 8-method Definitions facade.
 func validateBuiltinNounsWithDefs(ctx context.Context) (*defs.Registry, []defs.Problem) {
 	reg := defs.New()
-	allNouns := slices.Concat(nounsInFiles(), defaultNouns(), []domain.NounSchema{checkInNoun(), dataVersionNoun()})
+	allNouns := slices.Concat(nounsInFiles(), []domain.NounSchema{checkInNoun(), dataVersionNoun()})
 	layer := defs.Layer{Origin: defs.OriginBuiltin, File: "builtin_records"}
 	for _, n := range allNouns {
 		nd := defs.NounDef{Kind: n.Kind, Title: n.Plural, Icon: n.Icon, Tone: n.Color}

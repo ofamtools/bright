@@ -1,0 +1,34 @@
+{
+  "themes": {
+    "emerald": {
+      "accent": "#34D399",
+      "bg": "#0B1312",
+      "focus": "#FF2E97",
+      "focusBg": "#341430",
+      "muted": "#6B7280",
+      "surface": "#121E1C",
+      "text": "#ECFDF5",
+      "title": "Emerald Terminal"
+    },
+    "midnight": {
+      "accent": "#38BDF8",
+      "bg": "#0B1120",
+      "focus": "#FF2E97",
+      "focusBg": "#341433",
+      "muted": "#64748B",
+      "surface": "#131C31",
+      "text": "#F1F5F9",
+      "title": "Midnight Cyan"
+    },
+    "obsidian": {
+      "accent": "#A78BFA",
+      "bg": "#11111B",
+      "focus": "#FF2E97",
+      "focusBg": "#361433",
+      "muted": "#64748B",
+      "surface": "#181825",
+      "text": "#E2E8F0",
+      "title": "Obsidian Violet"
+    }
+  }
+}
