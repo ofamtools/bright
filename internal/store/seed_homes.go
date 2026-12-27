@@ -57,9 +57,9 @@ func nounShowPages() map[string]string {
 // nounDotBars are the nouns that are not always dots: too many of them, or parts and settings
 // of Bright itself.
 func nounDotBars() map[string]string {
-	out := map[string]string{"pane": domain.DotBarLive}
+	out := make(map[string]string)
 	for _, kind := range []string{
-		"harness", "turn", "file", "code_file", "dir", "snippet", "attachment", "image", "clipboard", "answer", "step",
+		"pane", "harness", "turn", "file", "code_file", "dir", "snippet", "attachment", "image", "clipboard", "answer", "step",
 		"checklist_item", "check_in", "message", "change", "profile", "tag", "setting", "binding", "mode", "theme", "view",
 		"noun", "rule", "scope", "verb", "filter_mode", "seed", "data_version", "provider_usage", "trusted_folder",
 		"cli_action", "extension", "integration", "system_source",
@@ -85,5 +85,18 @@ func seedNounHomes(ctx context.Context, s *Store) error {
 			}
 		}
 	}
-	return nil
+	// Decision deci-027f941e: move existing stores that stamped pane=live onto never once,
+	// leaving explicit "always" or later owner edits untouched.
+	_, err := ApplySeedBatchOnce(ctx, s, "pane-dotbar-never-v1", "Default pane showInDotBar to never", "v1", func() (int, error) {
+		ref := domain.Ref{Kind: "noun", ID: "pane"}
+		rec, err := s.Get(ctx, ref)
+		if err != nil || rec.StringProp(domain.ShowInDotBarProp) != domain.DotBarLive {
+			return 0, nil
+		}
+		if _, err := s.SetProperty(ctx, ref, domain.ShowInDotBarProp, domain.DotBarNever); err != nil {
+			return 0, err
+		}
+		return 1, nil
+	})
+	return err
 }

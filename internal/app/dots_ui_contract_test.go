@@ -532,8 +532,17 @@ func TestDotsOpenALivePane(t *testing.T) {
 		}
 	}
 	h.on(pageTasks, dotsOwner)
+	// Owner decision deci-027f941e: panes default to showInDotBar=never, so running panes are not dots.
+	if f := h.dotFacts(); f.Count != 4 {
+		t.Fatalf("facts = %+v, want only the four non-pane links by default", f)
+	}
+	// Opting noun:pane into showInDotBar=live brings the live pane dot back and opens it on Agents.
+	if _, err := h.st.SetProperty(context.Background(), domain.Ref{Kind: "noun", ID: "pane"}, domain.ShowInDotBarProp, domain.DotBarLive); err != nil {
+		t.Fatal(err)
+	}
+	h.screen()
 	if f := h.dotFacts(); f.Count != 5 {
-		t.Fatalf("facts = %+v, want the four links and one live pane", f)
+		t.Fatalf("facts = %+v, want the four links and one live pane when pane showInDotBar=live", f)
 	}
 	h.a.tell(pageAgents, agents.Workspace("task-01")) // hides the pane until the Dot opens it
 	h.focusDot(domain.Ref{Kind: "pane", ID: "dots-live"})
