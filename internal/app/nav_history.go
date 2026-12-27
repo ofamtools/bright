@@ -29,6 +29,8 @@ func (a *App) currentNavEntry() navEntry {
 	var sr domain.Ref
 	if a.ui.onPage(pageShow) {
 		sr = a.showRef()
+	} else if a.ui.onPage(pageRelease) {
+		sr = a.shownRelease()
 	}
 	cid := a.activeCustomPageID()
 	return navEntry{page: a.ui.currentPage(), ref: rec.Ref(), idx: idx, showRef: sr, customPageID: cid}
@@ -39,7 +41,7 @@ func (a *App) pushNavHistory() {
 	if a.ui.navHistPos < len(a.ui.navHistory) {
 		a.ui.navHistory = a.ui.navHistory[:a.ui.navHistPos]
 	}
-	if n := len(a.ui.navHistory); n > 0 && a.ui.navHistory[n-1].page == cur.page && a.ui.navHistory[n-1].ref == cur.ref && a.ui.navHistory[n-1].idx == cur.idx && a.ui.navHistory[n-1].customPageID == cur.customPageID {
+	if n := len(a.ui.navHistory); n > 0 && a.ui.navHistory[n-1].page == cur.page && a.ui.navHistory[n-1].ref == cur.ref && a.ui.navHistory[n-1].idx == cur.idx && a.ui.navHistory[n-1].showRef == cur.showRef && a.ui.navHistory[n-1].customPageID == cur.customPageID {
 		return
 	}
 	a.ui.navHistory = append(a.ui.navHistory, cur)
@@ -61,6 +63,9 @@ func (a *App) applyNavEntry(e navEntry) {
 		if !e.showRef.IsZero() {
 			a.tell(pageShow, page.OpenRecord{Ref: e.showRef, Restore: true})
 		}
+	case pageRelease:
+		a.tell(pageRelease, page.OpenRecord{Ref: e.showRef, Restore: true})
+		a.tell(pageRelease, page.Select{Index: e.idx})
 	case pageCustom:
 		if e.customPageID != "" {
 			if rec, ok := a.storedRecord(domain.Ref{Kind: "page", ID: e.customPageID}); ok {
