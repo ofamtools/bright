@@ -24,7 +24,7 @@
           "id": "step-tdd-s3-impl",
           "name": "Hill-Climb Impl",
           "stepKind": "agent",
-          "harness": "codex",
+          "harness": "antigravity",
           "prompt": "Implement the current task and all of its subtasks for {{taskTitle}} ({{taskId}}) strictly inside ownedGlobs until all locked contract tests turn green. Mark each subtask done via bright/MCP as you finish it. Never modify lockedFiles[]."
         },
         {
