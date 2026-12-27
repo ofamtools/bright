@@ -73,6 +73,7 @@ func (d pageSnapshot) PageTargets() []page.PageTarget {
 		{ID: string(pageMyQuestions), Label: "My questions", Icon: "?", Color: "cyan", Kinds: []string{"question"}},
 		{ID: string(pageChecklists), Label: "Checklists", Icon: "☑", Color: "emerald", Kinds: []string{"checklist", "checklist_item"}},
 		{ID: string(pagePipelines), Label: "Pipelines", Icon: "⚙", Color: "violet", Kinds: []string{"pipeline", "step", "run"}},
+		{ID: string(pageReleases), Label: "Releases", Icon: "⬢", Color: "sky", Kinds: []string{"release", "release_part", "queue_entry"}},
 		{ID: string(pageSchedules), Label: "Schedules", Icon: "⏱", Color: "cyan", Kinds: []string{"schedule"}},
 		{ID: string(pagePrompts), Label: "Prompts", Icon: "✦", Color: "violet", Kinds: []string{"prompt"}},
 		{ID: string(pageCoordination), Label: "Coordination", Icon: "⇄", Color: "cyan", Kinds: []string{"lane", "pane", "worktree", "repo"}},

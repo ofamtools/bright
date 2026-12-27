@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"bright/internal/domain"
 	"bright/internal/page/runs"
 	"bright/internal/pipeline"
 )
@@ -25,6 +26,45 @@ type runsHost struct {
 
 	print uint64 // of the runs that count is for
 	count int
+
+	read map[string]readRun
+}
+
+// readRun is what the steps of a run gave, as it was at that time.
+type readRun struct {
+	at   time.Time
+	logs []pipeline.StepResult
+}
+
+func (r readRun) of(run domain.Record) ([]pipeline.StepResult, bool) {
+	return r.logs, r.logs != nil && r.at.Equal(run.UpdatedAt)
+}
+
+// steps are what the steps of a run gave. A list has thousands of runs and few that changed, so each
+// is read only once.
+func (h *runsHost) steps(run domain.Record) []pipeline.StepResult {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if logs, ok := h.read[run.ID].of(run); ok {
+		return logs
+	}
+	logs := pipeline.ParseStepLogs(run)
+	if h.read == nil {
+		h.read = map[string]readRun{}
+	}
+	h.read[run.ID] = readRun{at: run.UpdatedAt, logs: logs}
+	return logs
+}
+
+// forget drops the runs that are no longer there.
+func (h *runsHost) forget(there map[string]bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for id := range h.read {
+		if !there[id] {
+			delete(h.read, id)
+		}
+	}
 }
 
 // start reports whether to ask now. The first time somebody waits for the answer.
@@ -106,26 +146,36 @@ func (a *App) runsThatNeedYou() int {
 	add := func(text string, n int64) {
 		_, _ = sum.Write(binary.LittleEndian.AppendUint64([]byte(text), uint64(n)))
 	}
-	some := false
+	there := map[string]bool{}
 	for rec := range a.cachedRecords("run") {
-		some = true
+		there[rec.ID] = true
 		add(rec.ID, rec.UpdatedAt.UnixNano())
 	}
-	if !some {
-		return 0
-	}
-	ids, known := a.followedRuns()
-	for _, id := range ids {
-		add(id, 0)
-	}
-	if known {
-		add("known", 0)
+	grouped := a.settingBool(domain.PipelinesGroupSetting, true)
+	if len(there) == 0 {
+		a.runs.forget(there)
+		if !grouped { // else a branch can need you before anything ran
+			return 0
+		}
+	} else {
+		ids, known := a.followedRuns()
+		for _, id := range ids {
+			add(id, 0)
+		}
+		if known {
+			add("known", 0)
+		}
 	}
 	add("", time.Now().Unix()/int64(followedEvery/time.Second))
+	add("releases", a.ui.releasesChanged())
+	if grouped {
+		add("grouped", 0)
+	}
 	print := sum.Sum64()
 	if n, ok := a.runs.counted(print); ok {
 		return n
 	}
+	a.runs.forget(there)
 	n := runs.NeedYou(newPageSnapshot(a))
 	a.runs.keep(print, n)
 	return n

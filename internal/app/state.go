@@ -275,6 +275,14 @@ func (c *dataCache) records(kind string, keep func(domain.Record) bool) []domain
 	return out
 }
 
+// storedList is every record of a noun that is not archived, whatever the search and the project are.
+func (c *dataCache) storedList(kind string) []domain.Record {
+	if c.stored == nil {
+		return nil
+	}
+	return c.stored.List(domain.Query{Kind: kind})
+}
+
 func (c *dataCache) settingString(id, fallback string) string {
 	for _, s := range c.settings {
 		if s.ID == id {

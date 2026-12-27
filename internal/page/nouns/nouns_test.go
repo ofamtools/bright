@@ -1,6 +1,7 @@
 package nouns
 
 import (
+	"fmt"
 	"iter"
 	"slices"
 	"strings"
@@ -21,6 +22,7 @@ type fakeSnap struct {
 	actions []page.Action
 	pages   []page.PageTarget
 	epoch   int64
+	flags   map[string]bool
 }
 
 func newFakeSnap() *fakeSnap {
@@ -61,8 +63,14 @@ func (f *fakeSnap) Latest(kind string, _ int) []domain.Record   { return f.byKin
 func (f *fakeSnap) Actions() []page.Action                      { return f.actions }
 func (f *fakeSnap) PageTargets() []page.PageTarget              { return f.pages }
 func (f *fakeSnap) Now() time.Time                              { return time.Date(2026, 12, 25, 21, 0, 0, 0, time.UTC) }
-func (f *fakeSnap) Epoch() int64                                { return f.epoch }
-func (f *fakeSnap) Version() int64                              { return f.epoch }
+func (f *fakeSnap) Flag(id string, fallback bool) bool {
+	if v, ok := f.flags[id]; ok {
+		return v
+	}
+	return fallback
+}
+func (f *fakeSnap) Epoch() int64   { return f.epoch }
+func (f *fakeSnap) Version() int64 { return f.epoch }
 
 func renderPage(p page.Page, s page.Snapshot, w, h int) string {
 	p.Do(page.Settle{W: w, H: h}, s)
@@ -204,6 +212,39 @@ func TestNounsPageLayoutSortModesAndInPlaceEdits(t *testing.T) {
 	}
 	if acts := cp.shownActions(); len(acts) != 1 || acts[0].actionID != "ui.change.try" {
 		t.Fatalf("expected ui.change.try to match noun change, got %+v", acts)
+	}
+}
+
+// Missing actions follow the last action with one empty row between. With the setting off they
+// stay at the bottom, and a long action list still leaves them room.
+func TestMissingActionsFollowTheLastAction(t *testing.T) {
+	heading := func(s *fakeSnap) (gap, fromBottom int) {
+		lines := strings.Split(renderPage(Spec().New(), s, 120, 60), "\n")
+		at := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "MISSING ACTIONS") })
+		if at < 0 {
+			t.Fatalf("no missing actions:\n%s", strings.Join(lines, "\n"))
+		}
+		last := at - 1
+		for strings.TrimSpace(string([]rune(lines[last] + strings.Repeat(" ", 120))[40:])) == "" {
+			last--
+		}
+		return at - last - 1, len(lines) - at
+	}
+	s := sampleSnap()
+	if gap, _ := heading(s); gap != 1 {
+		t.Errorf("%d empty rows above the missing actions, want 1", gap)
+	}
+	s.flags = map[string]bool{packedSetting: false}
+	if gap, fromBottom := heading(s); gap < 10 || fromBottom > 8 {
+		t.Errorf("setting off: %d empty rows above, %d rows from the bottom, want the bottom", gap, fromBottom)
+	}
+	s = sampleSnap()
+	for i := range 80 {
+		id := fmt.Sprintf("repo.extra%d", i)
+		s.actions = append(s.actions, page.Action{ID: id, Noun: "repo", Title: id, Mode: "normal"})
+	}
+	if gap, fromBottom := heading(s); gap != 1 || fromBottom < 4 {
+		t.Errorf("long list: %d empty rows above, %d rows from the bottom", gap, fromBottom)
 	}
 }
 

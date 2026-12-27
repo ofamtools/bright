@@ -275,6 +275,11 @@ func (c *dataCache) listedAt(kind string) int64 { return max(c.listed[""], c.lis
 
 func (u *uiState) listedAt(kind string) int64 { return u.cache.listedAt(kind) }
 
+// releasesChanged is the load at which a release or an entry of a queue changed last.
+func (u *uiState) releasesChanged() int64 {
+	return max(u.listedAt("release"), u.listedAt("release_part"), u.listedAt("queue"), u.listedAt("queue_entry"))
+}
+
 func (c *dataCache) shows(epoch int64, search listSearch, project, themed string) bool {
 	return c.epoch == epoch && c.mainSearch == search && c.projectFilter == project && c.themeProjectID == themed
 }

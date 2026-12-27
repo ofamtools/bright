@@ -188,6 +188,7 @@ func (s *Server) Start(ctx context.Context) error {
 	s.sources = s.startSourceWatch()
 	s.mu.Unlock()
 
+	s.dispatcher.Releases().Start(s.pipeline.Active) // before a run goes on that makes one
 	s.pipeline.FinishCommits()
 	s.pipeline.AgainAfterRestart()
 	s.scheduler.Start()

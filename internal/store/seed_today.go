@@ -31,6 +31,13 @@ func allSettings() map[string]map[string]any {
 			"category":    "ui",
 			"description": "Show the Work pages tab first on the Prototypes page and open the page on it.",
 		},
+		"ui.nouns_packed_sections": {
+			"title":       "Missing Actions Right Below Actions",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "ui",
+			"description": "On the Nouns page, show Missing actions right below the last action. Off: keep them at the bottom of the page.",
+		},
 		"agent.hooks": {
 			"title":       "Agent Hooks",
 			"value":       true,

@@ -63,6 +63,12 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		if r, ok := p.steered(); ok {
 			return p.steer(c.Name, r)
 		}
+		if g, ok := p.onBundle(); ok {
+			if g.busy() {
+				return say("This works on one run: space shows those in it")
+			}
+			return say("Nothing runs here any more")
+		}
 		return sorry("Nothing of this pipeline is running")
 	}
 	return nil
@@ -72,6 +78,9 @@ func (p *Page) enter(s page.Snapshot) []page.Effect {
 	switch p.view {
 	case viewList:
 		l, _ := p.current()
+		if g, ok := l.ofBundle(); ok {
+			return []page.Effect{page.Open{Ref: g.about().Record().Ref()}}
+		}
 		if r, ok := l.ofRun(); ok {
 			p.openRun(r.id())
 		} else if target, ok := l.ofPipe(); ok {
@@ -101,10 +110,13 @@ func (p *Page) showOutput(step int) {
 }
 
 // steered is the run that a key works on: the one in focus, or the one of the pipeline in
-// focus that is busy.
+// focus that is busy. A row for several runs never means a run of something else.
 func (p *Page) steered() (run, bool) {
 	if r, ok := p.onRun(); ok {
 		return r, true
+	}
+	if _, ok := p.onBundle(); ok {
+		return run{}, false
 	}
 	target, _ := p.onPipe()
 	for _, r := range p.data.all() {
@@ -171,6 +183,9 @@ func start(pipelineID, taskID string) []page.Effect {
 // again starts the pipeline of the run in focus on the same task, or the pipeline in focus on
 // a task to pick, unless it always works on the same one.
 func (p *Page) again(s page.Snapshot) []page.Effect {
+	if _, ok := p.onBundle(); ok {
+		return say("r works on one run: space shows those in it")
+	}
 	if r, ok := p.onRun(); ok {
 		if r.live() {
 			return say("It is not done yet. x stops it")

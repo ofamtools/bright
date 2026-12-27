@@ -29,6 +29,9 @@ func (d *Dispatcher) dispatchQueue(ctx context.Context, actionID string, args ma
 			return Result{}, errors.New("say for which run with runId")
 		}
 		got, err := queue.Take(ctx, d.store, id, runID, d.BranchHead)
+		if err == nil {
+			d.book.Took(ctx, id, runID, got.EntryIDs)
+		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Took %d", len(got.EntryIDs)), Done: got}, err
 	case "queue.use_commit":
 		return d.queueUseCommit(ctx, actionID, id, strArg(args, "commit"))
@@ -74,6 +77,7 @@ func (d *Dispatcher) queueLeave(ctx context.Context, actionID string, args map[s
 		}
 	}
 	var failed []error
+	var left []string
 	word := map[string]string{"queue.give_back": "Given back", "queue.done": "In", "queue.put_back": "Put back for the next run"}[actionID]
 	for _, id := range ids {
 		switch actionID {
@@ -87,7 +91,18 @@ func (d *Dispatcher) queueLeave(ctx context.Context, actionID string, args map[s
 		default:
 			err = queue.PutBack(ctx, d.store, id, reason)
 		}
+		if err == nil {
+			left = append(left, id)
+		}
 		failed = append(failed, err) // one must not keep the others from it
+	}
+	switch actionID {
+	case "queue.give_back":
+		d.book.Left(ctx, runID, left, domain.PartWentBack, reason)
+	case "queue.put_back":
+		d.book.Left(ctx, runID, left, domain.PartLeftOut, reason)
+	default:
+		d.book.Done(ctx, runID, left)
 	}
 	if err := errors.Join(failed...); err != nil {
 		return Result{}, err

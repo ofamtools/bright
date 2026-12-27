@@ -324,6 +324,12 @@ func (e *Engine) prepare(ctx context.Context, req RunRequest, old *domain.Record
 	return p, nil
 }
 
+// RunOf is the run whose step calls an action, or empty when none does.
+func RunOf(ctx context.Context) string {
+	id, _ := ctx.Value(runKey{}).(string)
+	return id
+}
+
 // waiter is the run that has a step which waits for the end of the one that it starts.
 func (e *Engine) waiter(ctx context.Context, req RunRequest) string {
 	if req.NoWait {

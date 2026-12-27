@@ -78,6 +78,8 @@ var pageRenderedNouns = map[string][]string{
 	"questions":  {"decision", "question"},
 	"pipelines":  {"pipeline", "run", "step"},
 	"lanes":      {"lane"},
+	"releases":   {"release", "release_part"},
+	"release":    {"release", "release_part", "change"},
 	"feed":       {"turn", "pane", "summary_report"},
 	"focus":      {"task", "pane", "decision", "summary_report"},
 	"today":      {"task", "document", "pomodoro"},

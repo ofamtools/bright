@@ -157,6 +157,9 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		if target == string(pageHelpers) {
 			return a.openHelpers(), true, nil
 		}
+		if target == string(pageReleases) {
+			return a.openReleases(), true, nil
+		}
 		if target == string(pageBranches) {
 			return a.openBranches(nil), true, nil
 		}
@@ -215,6 +218,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return dispatch.Result{}, true, a.askPullApproval(domain.FormatValue(args["id"]))
 	case "ui.page.helpers":
 		return a.openHelpers(), true, nil
+	case "ui.page.releases":
+		return a.openReleases(), true, nil
 	case "ui.page.branches":
 		return a.openBranches(args), true, nil
 	case branches.StepRepo:

@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Release noun: design</title>
+<style>
+  body { font: 15px/1.5 -apple-system, "Segoe UI", sans-serif; background: #12131c; color: #d9dcef; max-width: 1040px; margin: 0 auto; padding: 28px 22px 80px; }
+  h1 { font-size: 26px; margin: 0 0 4px; } h2 { font-size: 18px; margin: 34px 0 8px; color: #8be9fd; }
+  p { margin: 6px 0; } .dim { color: #8a8fa8; }
+  code, kbd { font: 13px Menlo, monospace; background: #1f2130; padding: 1px 5px; border-radius: 4px; }
+  kbd { color: #ffcb6b; } code { color: #c3e88d; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0; }
+  th, td { text-align: left; padding: 5px 10px 5px 0; border-bottom: 1px solid #262838; vertical-align: top; }
+  th { color: #8a8fa8; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .b { display: inline-block; font: 11px Menlo, monospace; padding: 0 6px; border-radius: 3px; margin-left: 6px; background: #2a2d40; color: #8be9fd; }
+  .card { background: #181a26; border-left: 3px solid #8be9fd; padding: 10px 14px; margin: 10px 0; }
+  .card b { color: #fff; }
+  pre { background: #181a26; padding: 12px 14px; overflow-x: auto; font: 13px/1.45 Menlo, monospace; }
+  a { color: #8be9fd; }
+</style>
+</head>
+<body>
+<h1>Release noun</h1>
+<p class="dim">One record for each version, and one for each branch in it. Written by the steps that make the release. Nothing of this is built yet. State of the code: v0.3.147.</p>
+<div class="card"><b>In short.</b> A <code>release</code> opens when the queue is taken and stays the same record through every try. The steps that run today write on it. The store is the truth; git and the program carry a copy of its public part, written before the full test. A link is made only when the record it points to exists.</div>
+<h2>Index</h2>
+<table>
+<tr><th>Section</th><th>Answers</th></tr>
+<tr><td><a href="#look">1. Pictures</a></td><td>8 PNG files, and what is example data in them</td></tr>
+<tr><td><a href="#shape">2. The two nouns</a></td><td>fields, identity, states, tries</td></tr>
+<tr><td><a href="#truth">3. Store, git, program</a></td><td>which file stays, shrinks or goes, and why two sources cannot disagree</td></tr>
+<tr><td><a href="#steps">4. What each step writes</a></td><td>the pipelines of today, step by step</td></tr>
+<tr><td><a href="#refs">5. No broken links</a></td><td>before the install, after it, and for what was removed</td></tr>
+<tr><td><a href="#back">6. The way back</a></td><td>which release a task, key or setting came out in, or why not yet</td></tr>
+<tr><td><a href="#repos">7. Other repos</a></td><td>by queue, by tag, or off</td></tr>
+<tr><td><a href="#branch">8. A Branch noun</a></td><td>no, and what that costs</td></tr>
+<tr><td><a href="#old">9. Old releases</a></td><td>what can be known, what stays empty</td></tr>
+<tr><td><a href="#actions">10. Actions, pages, settings, keys</a></td><td>three tiers, all composable</td></tr>
+<tr><td><a href="#build">11. Steps to build</a></td><td>size, risk, locked files</td></tr>
+<tr><td><a href="#wrong">12. What the direction had wrong</a></td><td>six points</td></tr>
+<tr><td><a href="#decide">13. Your decisions</a></td><td>eight, each with a recommendation</td></tr>
+</table>
+<h2 id="look">1. Pictures</h2>
+<p>In <code>/Users/unixsuperhero/proj/bright/handoff/designs/release-noun/</code>, 132 columns, drawn with the real screen, palette and frame of Bright.</p>
+<table>
+<tr><th>File</th><th>Shows</th></tr>
+<tr><td><code>0-today-132.png</code></td><td>the Pipelines page as it is: 48 rows for one day</td></tr>
+<tr><td><code>1-releases-132.png</code></td><td>the new tab: a row for each version, what did not go out, why, and where it is now</td></tr>
+<tr><td><code>2-pipelines-132.png</code></td><td>the Pipelines page with one row for each version, one of them unfolded into its runs</td></tr>
+<tr><td><code>3-release-132.png</code></td><td>v0.3.141 opened: branch, task, lane, agent, tries, settings, keys, actions, nouns</td></tr>
+<tr><td><code>4-did-not-go-out-132.png</code></td><td>v0.3.146 opened: 1 branch went out, 3 did not</td></tr>
+<tr><td><code>5-at-work-132.png</code></td><td>v0.3.148 at work, and what each step writes on it</td></tr>
+<tr><td><code>6-task-out-132.png</code></td><td>a task that says which release it came out in</td></tr>
+<tr><td><code>7-task-not-out-132.png</code></td><td>a task that says why it is not out yet</td></tr>
+</table>
+<p class="dim">Versions, times, tries, branches and settings are from the real history. Both task titles, the second branch in picture 7 and some of the shortened texts are made up. Picture 2 leaves out a few releases of the day. Pictures 1 to 7 are drawn by hand on the real frame, so they show the goal, not working pages.</p>
+<h2 id="shape">2. The two nouns</h2>
+<table>
+<tr><th>Noun</th><th>One record is</th><th>Holds</th></tr>
+<tr><td><code>release</code></td><td>one version of one repo, however many tries it takes</td><td>version, title, repo, queue, state, base, tag, commit, date, news, what it brings, the program file, how it was made (queue, by hand, tag); for this Mac: installed at, runs since</td></tr>
+<tr><td><code>release_part</code></td><td>one branch in one try of a release</td><td>links to release, queue entry, run, task, lane, pane, worktree; branch, commit, number of the try, outcome, reason</td></tr>
+</table>
+<p>Runs, queue entries and changes get a <code>releaseId</code>. Tries are no noun: a try is all parts with the same number, and its run.</p>
+<p><b>Why a second noun.</b> A queue entry knows only its last run, and its reason is overwritten when it is taken again. "Tried in v0.3.143, tried in v0.3.146, goes next" can be said only when each try is kept.</p>
+<table>
+<tr><th>State</th><th>Means</th><th>Next</th></tr>
+<tr><td>planned</td><td>made by hand, nothing runs</td><td>at work, given up</td></tr>
+<tr><td>at work</td><td>a run is making it</td><td>out, waits</td></tr>
+<tr><td>waits</td><td>the last try failed; it keeps its number</td><td>at work, given up</td></tr>
+<tr><td>out</td><td>main and the tag are pushed</td><td>stays</td></tr>
+<tr><td>given up</td><td>you closed it; its number is free</td><td>stays</td></tr>
+</table>
+<div class="card"><b>Identity.</b> The ID says nothing. The version is a field and can change until the release is out. Each repo and queue has at most one open release, and the next run goes on with it. So v0.3.146 is one release with two tries. If somebody tags that number by hand in between, the open release takes the next one.</div>
+<p><b>Installed and running are dates, not states.</b> As states, every install would have to change the older releases too. Another Mac has its own dates.</p>
+<p><b>A run that is "passed" can have released nothing.</b> The first try of v0.3.141 is. So the state comes from the push, never from the status of a run.</p>
+<table>
+<tr><th>Outcome of a branch</th><th>Set when</th><th>It says</th></tr>
+<tr><td>taken</td><td>the queue is taken</td><td>in v0.3.148, at the full test</td></tr>
+<tr><td>went out</td><td>the push worked</td><td>out in v0.3.141</td></tr>
+<tr><td>left out</td><td>it clashes, or waits for another one</td><td>why, and with which branch</td></tr>
+<tr><td>went back</td><td>the test fails because of it</td><td>an agent repairs it</td></tr>
+<tr><td>stopped</td><td>the try failed, and it is not to blame</td><td>goes next, or waits for you</td></tr>
+</table>
+<h2 id="truth">3. Store, git, program</h2>
+<p>The record in the store is the truth. The copy goes into git <b>before</b> the commit, the full test and the tag. At build time would be too late: the tag, the test on GitHub and a fresh clone need it too.</p>
+<table>
+<tr><th>Today</th><th>In the program</th><th>Then</th></tr>
+<tr><td><code>changelog.json</code> 141 KB</td><td>yes</td><td>goes: its news move into the one file below</td></tr>
+<tr><td><code>releases.json</code> 59 KB</td><td>yes</td><td>stays, as the one copy: version, date, title, news, what it brings</td></tr>
+<tr><td><code>builtins.json</code> 98 KB</td><td>no</td><td>stays for now, only to compare the next release with; later the last program can be asked instead</td></tr>
+<tr><td>news kept in <code>~/.cache</code></td><td>no</td><td>goes: they are on the open release</td></tr>
+<tr><td><code>change</code> records</td><td>made from the changelog</td><td>stay, with your seen and works marks; made from the release</td></tr>
+<tr><td>page "newest version"</td><td>no</td><td>stays as the signal, and links to the release</td></tr>
+</table>
+<p><b>Two sources, no contradiction.</b></p>
+<table>
+<tr><th>Rule</th><th>Effect</th></tr>
+<tr><td>File to store: only what is missing is made</td><td>your edits stay</td></tr>
+<tr><td>A record that still equals its copy is refreshed by a newer copy</td><td>corrections arrive; edited records are left alone (the checksum of the copy is kept)</td></tr>
+<tr><td>Store to file: only in the news step, after taking in what the file has and the store lacks</td><td>a new store never shortens the history</td></tr>
+<tr><td>Pages read records only</td><td>one source on the screen</td></tr>
+<tr><td>Which version runs, and what it can do, only the program says</td><td>a record never claims a key that is not there</td></tr>
+</table>
+<p><b>What the copy cannot hold:</b> its own commit, the time of the tag, the checksum of the program, the install. The first two come from git, the last two from the Mac.</p>
+<p><b>What never goes into the copy:</b> tasks, lanes, panes, handoffs, folders, reasons. The repo is not the place for them.</p>
+<p><b>Another Mac or an empty store</b> gets its releases from the copy through the same code that takes over old ones. It has versions, news and what they brought, but no tasks or lanes.</p>
+<h2 id="steps">4. What each step writes</h2>
+<p>The extra steps do not go away: they are what makes the records and links. No new step is needed. The actions that run today write on the release, found by the run they run in. So the pipelines you have saved keep working as they are.</p>
+<table>
+<tr><th>Step</th><th>Writes or links</th><th>The step itself</th></tr>
+<tr><td><b>Release</b></td><td></td><td></td></tr>
+<tr><td>Folder, scripts of the last release</td><td>nothing; a failure here touches no release</td><td>stays</td></tr>
+<tr><td>Take what is ready</td><td>opens or goes on with the release; new try; a part for each branch with entry, task, lane, pane, worktree</td><td>stays</td></tr>
+<tr><td>Merge them</td><td>base; left out, with the branch it clashes with</td><td>stays</td></tr>
+<tr><td>Put back (three steps)</td><td>outcome and reason of those parts</td><td>stay</td></tr>
+<tr><td>Which number</td><td>version, or keeps the one it has</td><td>stays</td></tr>
+<tr><td>News that were kept</td><td></td><td>goes<span class="b">LATER</span></td></tr>
+<tr><td>Write the news (agent)</td><td>draft of the news, title</td><td>stays; reads the parts and not the git log alone</td></tr>
+<tr><td>News without an agent</td><td></td><td>goes: the titles of the parts are the fallback<span class="b">LATER</span></td></tr>
+<tr><td>Compare and commit</td><td>what it brings; writes the copy</td><td>shrinks: the script only commits</td></tr>
+<tr><td>The full test</td><td>why it failed</td><td>stays</td></tr>
+<tr><td>Build, sign</td><td>program file, checksum</td><td>stay</td></tr>
+<tr><td>Push main and the tag</td><td>out, commit, tag, date</td><td>stays</td></tr>
+<tr><td>They are in</td><td>parts went out; the news become change records</td><td>stays</td></tr>
+<tr><td>Left over, newest</td><td></td><td>go: a question to the records<span class="b">LATER</span></td></tr>
+<tr><td>Which branch breaks it, send back</td><td>went back or stopped, with the reason</td><td>stay</td></tr>
+<tr><td>Tidy up</td><td>worktree removed</td><td>stays</td></tr>
+<tr><td><b>Install</b></td><td></td><td></td></tr>
+<tr><td>Check the program, put it in place</td><td>installed at</td><td>stay</td></tr>
+<tr><td><b>Update what runs</b></td><td></td><td></td></tr>
+<tr><td>Hand over the panes, check</td><td>nothing: the old Bright is on its way out</td><td>stay</td></tr>
+<tr><td>The new Bright starts</td><td>runs since; its new settings and keys exist now, so their links are made</td><td>no step, it is the normal start</td></tr>
+<tr><td>Tell</td><td>the page links to the release</td><td>stays</td></tr>
+</table>
+<p class="dim">A release by hand writes the same through the same actions. Skipped that way too, it is found by its tag (section 7), as v0.3.139 would have been.</p>
+<h2 id="refs">5. No broken links</h2>
+<p>Your worry is right, and it happens already: one change of v0.3.87 points to a setting that does not exist. A link to a missing record is stored today without a word.</p>
+<div class="card"><b>The rule.</b> What a release brings is kept on it as text: sort, name, title, new, changed or gone, before and after. A link is made beside it only when the record exists.</div>
+<table>
+<tr><th>When</th><th>Shown</th><th>Link</th></tr>
+<tr><td>before the install</td><td>Custom Pages Take Keys · comes with v0.3.148</td><td>no</td></tr>
+<tr><td>after the new Bright has started</td><td>the setting with its value, to change right there</td><td>yes</td></tr>
+<tr><td>removed later</td><td>title as it was · taken out in v0.3.160</td><td>no; the record is gone, the text stays</td></tr>
+<tr><td>actions and built-in pages</td><td>looked up in the catalog of the running Bright</td><td>never: they are no records</td></tr>
+<tr><td>another Mac on an older version</td><td>comes with v0.3.148</td><td>no</td></tr>
+</table>
+<p>A test guards it: no release or change may have a link whose target is missing. The one broken link of today is repaired in step 1.</p>
+<h2 id="back">6. The way back</h2>
+<table>
+<tr><th>On</th><th>Says</th><th>From</th></tr>
+<tr><td>task, lane, pane, worktree, PR, queue entry</td><td>Out in v0.3.141, with the 2nd try</td><td>its parts</td></tr>
+<tr><td>setting, key, action, noun, page</td><td>New in v0.3.141, changed in v0.3.146</td><td>what the releases bring</td></tr>
+<tr><td>run</td><td>1st try of v0.3.146</td><td>its release</td></tr>
+<tr><td>change</td><td>v0.3.141</td><td>its release</td></tr>
+</table>
+<p><b>Why not yet</b>, first line that fits:</p>
+<table>
+<tr><th>It is</th><th>It says</th></tr>
+<tr><td>taken</td><td>in v0.3.148, at the full test</td></tr>
+<tr><td>ready</td><td>goes with the version after v0.3.148</td></tr>
+<tr><td>being made ready</td><td>being reviewed, 3 minutes</td></tr>
+<tr><td>given back</td><td>went back from v0.3.146: a test fails with it</td></tr>
+<tr><td>waiting for you</td><td>what is asked, and the key that answers it</td></tr>
+<tr><td>on main, after the last tag</td><td>on main, comes with the next version</td></tr>
+<tr><td>not handed in</td><td>2 commits that main does not have</td></tr>
+<tr><td>without a branch</td><td>nothing was handed in for it</td></tr>
+</table>
+<p>A task with several branches is out when all are, and says "1 of 2" until then. A lane counts for its task. Bright does not set a task to done by itself.</p>
+<h2 id="repos">7. Other repos</h2>
+<table>
+<tr><th>How a repo says it</th><th>Release is made by</th><th>Contents</th></tr>
+<tr><td>queue</td><td>the first step of its queue</td><td>everything in section 4</td></tr>
+<tr><td>tags</td><td>a new tag that looks like a version, seen by the watcher that follows git already</td><td>commits and merges between two tags, with the PRs and worktrees Bright knows</td></tr>
+<tr><td>off</td><td>nobody</td><td>nothing</td></tr>
+</table>
+<p>A repo with several products can name a prefix for each, such as <code>cli-v</code>. Only the newest 20 tags are taken over. Tags alone tell nothing about tries, tests or what did not go out. What's new keeps to Bright's own releases.</p>
+<h2 id="branch">8. A Branch noun</h2>
+<table>
+<tr><th></th><th>With the noun</th><th>Without it</th></tr>
+<tr><td>identity</td><td>repo and name; names are used again, renamed, deleted</td><td>name and commit on the part, entry, worktree and PR</td></tr>
+<tr><td>work</td><td>follow every change of every branch in every repo</td><td>none</td></tr>
+<tr><td>gain</td><td>star, tag and link a branch</td><td>the page of a release says all of it anyway</td></tr>
+<tr><td>lost</td><td></td><td>a branch without worktree, entry or PR cannot be linked or starred</td></tr>
+</table>
+<p><b>No, not now.</b> Rows of a branch open its part, entry or worktree. If you miss it later, make it only for branches that Bright has touched; the parts already have what fills it.</p>
+<h2 id="old">9. Old releases</h2>
+<table>
+<tr><th>Releases</th><th>Known</th><th>How many</th></tr>
+<tr><td>every tag</td><td>version, date, commit, title</td><td>167, v0.1.0 to v0.3.147</td></tr>
+<tr><td>with news</td><td>what changed</td><td>111, from v0.3.26</td></tr>
+<tr><td>with comparison</td><td>settings, keys, actions, pages, nouns</td><td>69, from v0.3.71; six cover two or three versions at once</td></tr>
+<tr><td>from the queue</td><td>branches, entries, runs, tasks, lanes, tries</td><td>18, from v0.3.129, without v0.3.139</td></tr>
+<tr><td>merge commit with a name</td><td>the branch</td><td>31</td></tr>
+</table>
+<p>What is not known stays empty, and the page says "not known: made before the queue". Nothing is guessed from similar titles. Running it twice changes nothing.</p>
+<h2 id="actions">10. Actions, pages, settings, keys</h2>
+<table>
+<tr><th>Tier</th><th>Actions</th></tr>
+<tr><td>atomic</td><td>open a release · set a field · add or remove a part · set an outcome · link or unlink any record · take in a tag · give up</td></tr>
+<tr><td>middle</td><td>compare with the last one · write the news · write the copy · why is this not out · which release has this</td></tr>
+<tr><td>high</td><td>release what is ready · plan the next version with these tasks · take over old releases</td></tr>
+</table>
+<p>Each is an ordinary action: usable by key, command line, agent and pipeline step. <code>bright release compare</code> and <code>bright release changes</code> exist already, wired by hand. They keep their names and meaning, and everything else goes to the catalog.</p>
+<table>
+<tr><th>Page</th><th>Change</th><th>Way out (setting, on by default)</th></tr>
+<tr><td>Pipelines</td><td>one row for each release, <kbd>space</kbd> shows its runs</td><td>Pipelines: One Row for Each Release</td></tr>
+<tr><td>Releases</td><td>new tab beside Pipelines</td><td>Releases: Tab</td></tr>
+<tr><td>one release</td><td>the page of today, read from the record, with branches, sources and tries</td><td>What's New: A Page for Each Release (exists)</td></tr>
+<tr><td>task, lane, worktree, PR and others</td><td>the section RELEASE</td><td>Records: Say Which Release</td></tr>
+<tr><td>other repos</td><td></td><td>a field on the repo, off by default</td></tr>
+</table>
+<p><b>Keys, only proposed:</b> <kbd>g Z</kbd> for Releases; it is free in the catalog and in your store. On the pages, the keys that What's new and Pipelines have already. No existing key changes. A page can only claim more keys after they were checked against yours.</p>
+<h2 id="build">11. Steps to build</h2>
+<p>S is one small branch, M a normal one, L the biggest that still goes out alone. Each is useful without the next.</p>
+<table>
+<tr><th>Step</th><th>You get</th><th>Size</th><th>Risk</th></tr>
+<tr><td>0</td><td>A run cut by Bright's own restart no longer says "You stopped it", but where it goes on</td><td>S</td><td>low</td></tr>
+<tr><td>1</td><td>The two nouns, written by the steps of today; old releases taken over; the broken link repaired</td><td>L</td><td>middle: sits in the way of every release. A failed write is logged and never stops a release</td></tr>
+<tr><td>2</td><td>Pipelines with one row for each release, and the Releases tab. <b>Ends the noise</b></td><td>M</td><td>low</td></tr>
+<tr><td>3</td><td>An opened release with branches, tasks, tries and what did not go out</td><td>M</td><td>low</td></tr>
+<tr><td>4</td><td>"Out in" and "why not yet" on tasks, lanes and all others</td><td>M</td><td>middle: must stay fast with 700 tasks, so one index and no search for each row</td></tr>
+<tr><td>5</td><td>One file in the program; three small scripts go</td><td>M</td><td>higher: changes the release itself, and your saved pipelines once. Old and new file are both written for one release</td></tr>
+<tr><td>6</td><td>Releases of other repos by tag</td><td>M</td><td>low, off by default</td></tr>
+<tr><td>7</td><td>Planning a version ahead; the baseline file goes</td><td>M</td><td>low, can wait</td></tr>
+</table>
+<p>Steps 1 and 5 take effect one release later, because a release runs with the scripts and the Bright of the one before.</p>
+<p><b>Files under guard.</b> Step 5 changes <code>scripts/release/*</code>, which needs your okay. Locked tests that sit next to the work:</p>
+<table>
+<tr><th>Locked file</th><th>Step</th><th>Expected</th></tr>
+<tr><td><code>internal/catalog/catalog_test.go</code>, <code>internal/mcp/server_test.go</code>, <code>internal/archtest/architecture_test.go</code></td><td>1</td><td>no change: they count against the catalog itself</td></tr>
+<tr><td><code>internal/archtest/dots_contract_test.go</code>, <code>human_labels_test.go</code>, <code>encapsulation_contract_test.go</code></td><td>1, 2, 4</td><td>no change; the new nouns must pass them</td></tr>
+<tr><td><code>internal/store/store_test.go</code>, <code>internal/pipeline/engine_test.go</code>, <code>internal/cli/cli_test.go</code></td><td>1</td><td>no change</td></tr>
+<tr><td><code>internal/app/tasks_hub_contract_test.go</code>, <code>dots_ui_contract_test.go</code>, <code>app_test.go</code></td><td>2, 4</td><td>perhaps one line to keep the old look, if the RELEASE section moves rows</td></tr>
+</table>
+<p class="dim">Read, not run: whether they stay green is known only when step 1 is built.</p>
+<h2 id="wrong">12. What the direction had wrong</h2>
+<table>
+<tr><th>It said</th><th>It is</th></tr>
+<tr><td>the program holds the baseline too</td><td><code>builtins.json</code> is only in git</td></tr>
+<tr><td>the copy is made at build time</td><td>it must be in the commit that is tested and tagged</td></tr>
+<tr><td>installed is a state</td><td>it is a date of one Mac</td></tr>
+<tr><td>settings, keys and actions can all be linked</td><td>actions and built-in pages are no records</td></tr>
+<tr><td>the pipelines get new steps</td><td>yours are saved in Bright and would not get them; so the actions write</td></tr>
+<tr><td>the extra steps become unnecessary</td><td>only about four small ones do; the rest makes the records</td></tr>
+</table>
+<h2 id="decide">13. Your decisions</h2>
+<table>
+<tr><th>Question</th><th>Recommended</th><th>Because</th></tr>
+<tr><td>Does a failed release keep its number?</td><td>yes, until it is out or you give it up</td><td>no holes, and one row for each version</td></tr>
+<tr><td>Where is the list?</td><td>a Releases tab, and grouped rows on Pipelines</td><td>you look on Pipelines today</td></tr>
+<tr><td>Which repos?</td><td>those with a queue; others when you turn them on</td><td>tags of others would fill the list</td></tr>
+<tr><td>How far back?</td><td>all 167 tags of Bright, folded under Earlier</td><td>small records, and every old task finds its version</td></tr>
+<tr><td>A Branch noun?</td><td>not now</td><td>see section 8</td></tr>
+<tr><td>May news you edit go into the next program?</td><td>yes</td><td>the store is the truth; other Macs get the correction</td></tr>
+<tr><td>May step 5 change the release scripts and your saved pipelines?</td><td>yes, when steps 1 to 4 have run for some releases</td><td>the records are proven by then</td></tr>
+<tr><td>Is <kbd>g Z</kbd> the key?</td><td>yes</td><td>nearly every other <kbd>g</kbd> key is taken</td></tr>
+</table>
+</body>
+</html>

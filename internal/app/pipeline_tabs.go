@@ -20,6 +20,7 @@ var pipelineTabs = []workTab{
 	{id: pagePipelines, label: "Pipelines"},
 	{id: pageHelpers, label: "Helpers", setting: domain.HelpersPageSetting},
 	{id: pageLanes, label: "Lanes"},
+	{id: pageReleases, label: "Releases", setting: domain.ReleasesPageSetting},
 }
 
 func (a *App) pipelinesPageOn() bool {
@@ -70,10 +71,13 @@ func (a *App) tabRow() (name string, tabs []workTab, at int) {
 }
 
 // homeTab is the page that a noun names as the home of its records. Lanes were on the page of
-// the pipelines, and have a tab of their own now.
+// the pipelines, and have a tab of their own now. A release has a page of its own beside the list of them.
 func (a *App) homeTab(place string, rec domain.Record) pageID {
 	if rec.Kind == "lane" && pageID(place) == pagePipelines {
 		return a.shownPage(pageLanes)
+	}
+	if rec.Kind == "release" && pageID(place) == pageReleases {
+		return a.releaseTab()
 	}
 	return a.shownPage(pageID(place))
 }

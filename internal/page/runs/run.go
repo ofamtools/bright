@@ -10,6 +10,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/releasebook"
 )
 
 type state string
@@ -23,7 +24,7 @@ const (
 	working state = "working"
 	queued  state = "queued"
 	done    state = "done"
-	stopped state = "stopped" // the owner stopped it
+	stopped state = "stopped" // the owner stopped it, or a restart of Bright cut it off
 )
 
 const (
@@ -135,8 +136,7 @@ func (r run) took() time.Duration {
 	return all
 }
 
-// storedOutput is how much of the output of a step stands in the run itself.
-const storedOutput = 2000
+const storedOutput = releasebook.StoredOutput
 
 // outputOf is what step i printed: all of it when the run has kept it in a file.
 func outputOf(rec domain.Record, steps []page.StepResult, i int, s page.Snapshot) string {
@@ -316,12 +316,26 @@ func (r run) sentence() string {
 	case done:
 		return "All steps are done" + with(", in ", took(r.took()))
 	case stopped:
+		if how := r.wentOn(); how != "" {
+			return "Bright restarted at " + step + ". " + how
+		}
 		return "You stopped it at " + step
 	}
 	if n := r.step().Attempts; n > 1 {
 		return fmt.Sprintf("%s: %s, try %d", step, r.doing(), n)
 	}
 	return step + ": " + r.doing()
+}
+
+// wentOn says how the work of a run goes on that a restart of Bright cut off, and is empty for any other.
+func (r run) wentOn() string {
+	switch {
+	case r.rec.StringProp("goesOnAs") != "":
+		return "It goes on in a new run"
+	case strings.HasPrefix(r.rec.StringProp("summary"), "A restart cut it off"):
+		return "The run that started it starts it anew"
+	}
+	return ""
 }
 
 func (r run) doing() string {

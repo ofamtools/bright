@@ -8,6 +8,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/releasebook"
 )
 
 // The kinds of a step as they are stored. A gate asks the owner, or looks for a text.
@@ -63,14 +64,7 @@ func agentName(name string) string {
 	return upper(name)
 }
 
-// stepName leaves out the number that some steps have in front of their name.
-func stepName(name string) string {
-	name = strings.TrimSpace(name)
-	if num, rest, ok := strings.Cut(name, ". "); ok && num != "" && strings.Trim(num, "0123456789") == "" {
-		return strings.TrimSpace(rest)
-	}
-	return name
-}
+func stepName(name string) string { return releasebook.StepName(name) }
 
 // blanks are the places in an instruction that Bright fills in, and how people see them.
 var blanks = [][2]string{
@@ -142,23 +136,9 @@ func brightDoes(action string, args map[string]any, s page.Snapshot) string {
 	return "does this: " + strings.NewReplacer(".", " ", "_", " ").Replace(action)
 }
 
-// took is a duration as a clock has it, and long the same in one full word.
-func took(d time.Duration) string {
-	switch {
-	case d <= 0:
-		return ""
-	case d < time.Second:
-		return "under 1s"
-	case d < time.Minute:
-		return fmt.Sprintf("%ds", int(d.Seconds()))
-	case d < time.Hour:
-		return fmt.Sprintf("%dm %02ds", int(d.Minutes()), int(d.Seconds())%60)
-	case d < 48*time.Hour:
-		return fmt.Sprintf("%dh %02dm", int(d.Hours()), int(d.Minutes())%60)
-	}
-	return fmt.Sprintf("%d days", int(d.Hours()/24))
-}
+func took(d time.Duration) string { return releasebook.Took(d) }
 
+// long is a duration in one full word.
 func long(d time.Duration) string {
 	switch {
 	case d < 2*time.Minute:

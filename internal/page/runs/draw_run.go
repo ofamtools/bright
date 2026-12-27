@@ -36,6 +36,9 @@ func (r run) standing() string {
 	case done:
 		return "done"
 	}
+	if r.wentOn() != "" {
+		return fmt.Sprintf("a restart cut it off at step %d of %d", r.on+1, n)
+	}
 	return fmt.Sprintf("you stopped it at step %d of %d", r.on+1, n)
 }
 

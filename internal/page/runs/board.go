@@ -8,6 +8,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/releasebook"
 )
 
 type section string
@@ -22,11 +23,17 @@ const (
 
 var sections = []section{needsYou, atWork, today, canStart, earlier}
 
-// line is one row of the list: a run, a pipeline to start, or the row that opens the earlier runs.
+// line is one row of the list: a run, a pipeline to start, what several runs worked for, or
+// the row that opens the earlier ones.
 type line struct {
-	in   section
-	run  *run
-	pipe *pipe
+	in     section
+	run    *run
+	pipe   *pipe
+	bundle *bundle
+	set    bool // it stands for all runs that made something ready for the bundle
+	deep   int  // 0, or how far it is inside the bundle
+	ends   bool // the last one so deep
+	over   bool // something less deep comes below it
 }
 
 func (l line) section() section { return l.in }
@@ -43,8 +50,46 @@ func (l line) ofPipe() (pipe, bool) {
 	return *l.pipe, true
 }
 
+// ofBundle is the bundle that the row itself is, and not what is in it.
+func (l line) ofBundle() (*bundle, bool) { return l.bundle, l.bundle != nil && l.deep == 0 }
+
+// within is the bundle that the row is or belongs to, or nil.
+func (l line) within() *bundle { return l.bundle }
+func (l line) depth() int      { return l.deep }
+func (l line) isSet() bool     { return l.set }
+
+// arms are the lines of the tree in front of the row.
+func (l line) arms() string {
+	arm := "├─"
+	if l.ends {
+		arm = "└─"
+	}
+	switch {
+	case l.deep < 2:
+		return arm
+	case l.over:
+		return "│  " + arm
+	}
+	return "   " + arm
+}
+
+// parent is the row that this one is folded into, or "".
+func (l line) parent() string {
+	switch {
+	case l.deep == 0:
+		return ""
+	case l.deep == 1:
+		return l.bundle.ID()
+	}
+	return l.bundle.setID()
+}
+
 func (l line) id() string {
 	switch {
+	case l.set:
+		return l.bundle.setID()
+	case l.bundle != nil && l.deep == 0:
+		return l.bundle.ID()
 	case l.run != nil:
 		return "run:" + l.run.id()
 	case l.pipe != nil:
@@ -74,7 +119,22 @@ type board struct {
 	list    []line
 	counts  map[section]int
 	longest int // the most steps that a run in the list has
+
+	// Only while the runs for the same thing are one row.
+	book    *releasebook.Book
+	bundles []*bundle
+	loose   []run // the runs that are in no bundle
+	usual   map[string]releasebook.Usual
+	folded  [2]int // the bundles that are whole, and the others, among the earlier ones
 }
+
+func (b board) grouped() bool { return b.book != nil }
+
+// lastOf is the run that has the work of another one now.
+func (b board) lastOf(runID string) string { return b.book.Last(runID) }
+
+// away says what is among the earlier ones.
+func (b board) away() string { return releasebook.Count(b.folded[0], b.folded[1]) }
 
 func (b board) rows() []line        { return b.list }
 func (b board) all() []run          { return b.runs }
@@ -133,23 +193,45 @@ func (r *run) behind(newer bool) { r.hidden = newer }
 func NeedYou(s page.Snapshot) int {
 	var b board
 	b.readRuns(s, nil)
+	if s.Flag(domain.PipelinesGroupSetting, true) {
+		b.readBundles(s)
+	}
 	n := 0
-	for _, r := range b.all() {
-		if r.section(s.Now()) == needsYou {
+	for _, l := range b.top(s.Now()) {
+		if l.section() == needsYou {
 			n++
 		}
 	}
 	return n
 }
 
-func readBoard(s page.Snapshot, known reasons, openEarlier bool) board {
+// top is a row for each bundle and for each run that is in none, unsorted.
+func (b *board) top(now time.Time) []line {
+	runs := b.runs
+	if b.grouped() {
+		runs = b.loose
+	}
+	out := make([]line, 0, len(b.bundles)+len(runs))
+	for _, g := range b.bundles {
+		out = append(out, line{in: g.section(now), bundle: g})
+	}
+	for i := range runs {
+		out = append(out, line{in: runs[i].section(now), run: &runs[i]})
+	}
+	return out
+}
+
+func readBoard(s page.Snapshot, known reasons, open map[string]bool) board {
 	b := board{counts: map[section]int{}}
 	for rec := range s.Records("pipeline") {
 		b.pipes = append(b.pipes, newPipe(rec, s))
 	}
 	b.found = len(b.pipes)
 	b.readRuns(s, known)
-	b.sort(s, openEarlier)
+	if s.Flag(domain.PipelinesGroupSetting, true) {
+		b.readBundles(s)
+	}
+	b.sort(s, open)
 	return b
 }
 
@@ -179,24 +261,25 @@ func (b *board) readRuns(s page.Snapshot, known reasons) {
 	}
 }
 
-func (b *board) sort(s page.Snapshot, openEarlier bool) {
+func (b *board) sort(s page.Snapshot, open map[string]bool) {
 	in := map[section][]line{}
 	search := domain.CompileFilterMode(s.FilterMode("*"), s.Search())
-	hit := func(name string, more ...string) bool {
-		_, ok := search.MatchFields(name, "", name+" "+strings.Join(more, " "))
+	hit := func(name, all string) bool {
+		_, ok := search.MatchFields(name, "", all)
 		return search.IsEmpty() || ok
 	}
-	for i := range b.runs {
-		if r := &b.runs[i]; hit(r.name(), r.pipeline(), r.sentence()) {
-			where := r.section(s.Now())
-			in[where] = append(in[where], line{in: where, run: r})
+	for _, l := range b.top(s.Now()) {
+		if hit(l.finds()) {
+			in[l.section()] = append(in[l.section()], l)
 		}
 	}
-	slices.SortStableFunc(in[today], func(x, y line) int {
-		a, _ := x.ofRun()
-		b, _ := y.ofRun()
-		return b.last().Compare(a.last())
-	})
+	sorted := []section{today}
+	if b.grouped() {
+		sorted = sections
+	}
+	for _, where := range sorted {
+		slices.SortStableFunc(in[where], func(x, y line) int { return y.last().Compare(x.last()) })
+	}
 	for i := range b.found {
 		in[canStart] = append(in[canStart], line{in: canStart, pipe: &b.pipes[i]})
 	}
@@ -204,11 +287,24 @@ func (b *board) sort(s page.Snapshot, openEarlier bool) {
 		b.counts[where] = len(in[where])
 		if where == earlier && len(in[where]) > 0 {
 			b.list = append(b.list, line{in: earlier})
-			if !openEarlier && search.IsEmpty() {
+			for _, l := range in[where] {
+				if g, ok := l.ofBundle(); ok && g.about().Whole() {
+					b.folded[0]++
+				} else {
+					b.folded[1]++
+				}
+			}
+			if !open[string(earlier)] && search.IsEmpty() {
 				continue
 			}
 		}
-		b.list = append(b.list, in[where]...)
+		for _, l := range in[where] {
+			if g, ok := l.ofBundle(); ok {
+				b.list = append(append(b.list, l), g.innerLines(where, open)...)
+			} else {
+				b.list = append(b.list, l)
+			}
+		}
 	}
 	for _, l := range b.list {
 		if r, ok := l.ofRun(); ok {
@@ -229,7 +325,31 @@ func (r run) section(now time.Time) section {
 	case working, queued:
 		return atWork
 	}
-	y, m, d := r.last().Local().Date()
+	return doneSection(r.last(), now)
+}
+
+// finds is the name of a row, and everything that a search looks through.
+func (l line) finds() (name, all string) {
+	if l.bundle != nil {
+		x := l.bundle.about()
+		return x.Name(), strings.Join([]string{x.Name(), x.Label(), x.Kind(), x.Finds()}, " ")
+	}
+	r := *l.run
+	return r.name(), strings.Join([]string{r.name(), r.pipeline(), r.sentence()}, " ")
+}
+
+func (l line) last() time.Time {
+	switch {
+	case l.bundle != nil:
+		return l.bundle.last()
+	case l.run != nil:
+		return l.run.last()
+	}
+	return time.Time{}
+}
+
+func doneSection(at, now time.Time) section {
+	y, m, d := at.Local().Date()
 	if ny, nm, nd := now.Local().Date(); y == ny && m == nm && d == nd {
 		return today
 	}

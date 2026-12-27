@@ -1,4 +1,42 @@
 [
+{"version":"v0.3.155","since":"v0.3.154",
+"keys":[
+{"what":"new","now":{"id":"spec.ui.page.releases","title":"releases","action":"ui.page.releases","key":"g Z","mode":"normal"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.pipelines_group_releases","title":"Pipelines: One Row for Each Release","value":true}}
+,{"what":"new","now":{"id":"ui.releases_page","title":"Releases: Tab beside Pipelines","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"ui.page.releases","title":"Open Releases","key":"g Z"}}
+],
+"pages":[
+{"what":"new","now":{"id":"releases","title":"Releases"}}
+]},
+{"version":"v0.3.154","since":"v0.3.153",
+"settings":[
+{"what":"new","now":{"id":"ui.nouns_packed_sections","title":"Missing Actions Right Below Actions","value":true}}
+]},
+{"version":"v0.3.153","since":"v0.3.152",
+"settings":[
+{"what":"new","now":{"id":"releases.record","title":"Releases: Keep a Record of Each","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"record.find_release","title":"Which release has this"}}
+,{"what":"new","now":{"id":"release.add_part","title":"Add a branch to a release"}}
+,{"what":"new","now":{"id":"release.drop_part","title":"Take a branch out of the record of a release"}}
+,{"what":"new","now":{"id":"release.give_up","title":"Give a release up"}}
+,{"what":"new","now":{"id":"release.open","title":"Open a release"}}
+,{"what":"new","now":{"id":"release.set_outcome","title":"Say what became of a branch in a release"}}
+,{"what":"new","now":{"id":"release.start","title":"Release what is ready"}}
+,{"what":"new","now":{"id":"release.take_over_old","title":"Take over old releases"}}
+,{"what":"new","now":{"id":"release.take_tag","title":"Make the release of a tag"}}
+],
+"nouns":[
+{"what":"new","now":{"id":"release","title":"Releases"}}
+,{"what":"new","now":{"id":"release_part","title":"Release Parts"}}
+]},
+{"version":"v0.3.152","since":"v0.3.151"},
 {"version":"v0.3.151","since":"v0.3.150"},
 {"version":"v0.3.150","since":"v0.3.149"},
 {"version":"v0.3.149","since":"v0.3.148",
