@@ -2,13 +2,12 @@ package runs
 
 import (
 	"cmp"
-	"encoding/json"
 	"fmt"
-	"strings"
 	"time"
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/releasebook"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
@@ -478,34 +477,12 @@ func (p *Page) drawUnfolded(c page.Canvas, s page.Snapshot, l line, x, y, w, bot
 	return y
 }
 
-// ofData is a word for output that is meant for the next step and not for people.
-func ofData(output string) (string, bool) {
-	output = strings.TrimSpace(output)
-	if !strings.HasPrefix(output, "{") && !strings.HasPrefix(output, "[") && !strings.HasSuffix(output, "\n}") {
-		return "", false
-	}
-	var data struct{ Answer, Tag, Branch string }
-	_ = json.Unmarshal([]byte(output), &data)
-	return cmp.Or(oneLine(data.Answer), data.Tag, data.Branch, "done"), true
-}
-
 // came is what a step gave, in a few words.
 func (r run) came(i int) string {
 	p := r.steps[i]
 	switch p.Status {
 	case "passed":
-		if text, ok := ofData(p.Output); ok {
-			return text
-		}
-		lines := strings.Split(clean(p.Output), "\n")
-		if kindOf(p.Kind) == kindCommand && len(p.Output) < storedOutput {
-			return lastLine(lines)
-		}
-		for _, line := range lines {
-			if line = oneLine(strings.TrimLeft(line, "#*- ")); line != "" {
-				return line
-			}
-		}
+		return releasebook.Came(p, kindOf(p.Kind) == kindCommand)
 	case "failed":
 		if i == r.on {
 			return r.reason.brief()

@@ -10,6 +10,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/releasebook"
 )
 
 type state string
@@ -135,8 +136,7 @@ func (r run) took() time.Duration {
 	return all
 }
 
-// storedOutput is how much of the output of a step stands in the run itself.
-const storedOutput = 2000
+const storedOutput = releasebook.StoredOutput
 
 // outputOf is what step i printed: all of it when the run has kept it in a file.
 func outputOf(rec domain.Record, steps []page.StepResult, i int, s page.Snapshot) string {

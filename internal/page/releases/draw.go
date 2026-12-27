@@ -262,7 +262,7 @@ func (d drawing) release(r row, y int, bg, fg vt.Color, attr vt.Attr) {
 		why := "it is planned"
 		if rel.State() == domain.ReleaseWaits {
 			why = "tried " + plural(max(1, rel.Tries()), "time", "times")
-			if reason := rel.Reason(); reason != "" {
+			if reason := d.book.WhyWaits(rel); reason != "" {
 				why += ": " + reason
 			}
 		}
@@ -310,23 +310,11 @@ func (d drawing) release(r row, y int, bg, fg vt.Color, attr vt.Attr) {
 func (d drawing) far(far releasebook.Progress, y int, bg vt.Color) {
 	pal, x := d.on.Palette, d.cols.brought
 	d.on.Screen.DrawText(x, y, 2, "└─", pal.Border, bg, 0)
-	steps := far.Steps()
-	segs := make([]render.Segment, len(steps))
-	for i, st := range steps {
-		segs[i] = render.Segment{Rune: '━', FG: pal.Emerald, Attr: vt.AttrBold}
-		switch st.Status {
-		case "pending":
-			segs[i] = render.Segment{Rune: '─', FG: pal.Muted}
-		case "failed":
-			segs[i].FG = pal.Crimson
-		case "running", "needs_input":
-			segs[i].FG = pal.Amber
-		}
-	}
+	segs := releasebook.Segments(far, pal)
 	at := x + 3
 	barW := min(2*len(segs), d.cols.broughtW-3)
 	d.on.Screen.DrawSegmentBar(at, y, barW, 1, barW == 2*len(segs), segs, bg)
-	text, col := fmt.Sprintf("%d of %d · %s", far.Done(), len(steps), far.Now()), pal.Amber
+	text, col := fmt.Sprintf("%d of %d · %s", far.Done(), len(segs), far.Now()), pal.Amber
 	if far.Waits() {
 		text, col = text+": waits for you", pal.Orange
 	}
@@ -334,19 +322,7 @@ func (d drawing) far(far releasebook.Progress, y int, bg vt.Color) {
 	d.on.Screen.DrawTruncated(at, y, d.x+d.w-at, text, col, bg, 0)
 }
 
-func (d drawing) wayColor(w releasebook.Where) vt.Color {
-	switch w.Way() {
-	case releasebook.WaitsForYou:
-		return d.on.Palette.Orange
-	case releasebook.GoesNext, releasebook.BeingReady:
-		return d.on.Palette.Blue
-	case releasebook.IsInWork, releasebook.InRepair:
-		return d.on.Palette.Amber
-	case releasebook.IsOut:
-		return d.on.Palette.Cyan
-	}
-	return d.on.Palette.Muted
-}
+func (d drawing) wayColor(w releasebook.Where) vt.Color { return w.Color(d.on.Palette) }
 
 func (d drawing) branch(h releasebook.Branch, y int, bg, fg vt.Color, attr vt.Attr) {
 	c := d.cols
@@ -379,12 +355,10 @@ func (d drawing) part(r row, y int, bg vt.Color) {
 	case domain.PartTaken:
 		sign, col, note = "●", pal.Amber, "goes out"
 	default:
-		if why := part.Reason(); why != "" {
-			if rest, ok := strings.CutPrefix(why, "The try "); ok {
-				note += " " + rest
-			} else {
-				note += ": " + why
-			}
+		if why := d.book.Why(part); strings.HasPrefix(why, "failed at ") {
+			note += " " + why
+		} else if why != "" {
+			note += ": " + why
 		}
 		if c.macW > 0 {
 			d.on.Screen.DrawTruncated(c.mac, y, d.x+d.w-c.mac, now.Text(), d.wayColor(now), bg, 0)

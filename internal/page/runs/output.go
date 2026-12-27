@@ -1,19 +1,13 @@
 package runs
 
 import (
-	"regexp"
 	"strings"
 
+	"bright/internal/page/releasebook"
 	"bright/internal/render"
 )
 
-// Colours and cursor moves of a terminal, which mean nothing in a text.
-var escapes = regexp.MustCompile("\x1b(?:\\[[0-9;?]*[ -/]*[@-~]|\\][^\x07\x1b]*(?:\x07|\x1b\\\\)|[@-_])")
-
-func clean(text string) string {
-	text = escapes.ReplaceAllString(strings.ReplaceAll(text, "\r\n", "\n"), "")
-	return strings.ReplaceAll(text, "\t", "    ")
-}
+func clean(text string) string { return releasebook.Clean(text) }
 
 // wrap breaks the lines to the width of the page, and keeps the last page in sight.
 func (o *output) wrap(width, rows int) {

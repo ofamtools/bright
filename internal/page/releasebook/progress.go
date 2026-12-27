@@ -8,6 +8,8 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/render"
+	"bright/internal/vt"
 )
 
 // Usual is how long each step took the last time that a pipeline went through. A step that was not
@@ -62,6 +64,23 @@ func ProgressOf(steps []page.StepResult, ended bool, usual Usual) Progress {
 
 // Steps are those that count.
 func (p Progress) Steps() []page.StepResult { return p.steps }
+
+// Segments is the bar for a release at work: one piece for each step.
+func Segments(p Progress, pal render.Palette) []render.Segment {
+	segs := make([]render.Segment, len(p.steps))
+	for i, st := range p.steps {
+		segs[i] = render.Segment{Rune: '━', FG: pal.Emerald, Attr: vt.AttrBold}
+		switch st.Status {
+		case "pending":
+			segs[i] = render.Segment{Rune: '─', FG: pal.Muted}
+		case "failed":
+			segs[i].FG = pal.Crimson
+		case "running", "needs_input":
+			segs[i].FG = pal.Amber
+		}
+	}
+	return segs
+}
 
 // Done is how many of them are done.
 func (p Progress) Done() int {
