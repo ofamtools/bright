@@ -140,16 +140,16 @@ func TestDotsViewFiltersAndFallback(t *testing.T) {
 	u.selectTask("focus-task")
 	u.screen()
 
-	// Kept dots: parent task, Feature PR, Alive pane (3 total).
-	// Excluded: harness:claude, turn:turn-1, ended pane:pane-ended, own subtask task:child-task.
-	if f := u.dotFacts(); f.Count != 3 {
-		t.Fatalf("dotCount = %d, want 3 (kept=%v)", f.Count, u.a.dotsForRecord(u.get("task", "focus-task")))
+	// Kept dots: parent task, Feature PR (2 total).
+	// Excluded: harness:claude, turn:turn-1, ended pane:pane-ended, alive pane:pane-alive (pane defaults to never), own subtask task:child-task.
+	if f := u.dotFacts(); f.Count != 2 {
+		t.Fatalf("dotCount = %d, want 2 (kept=%v)", f.Count, u.a.dotsForRecord(u.get("task", "focus-task")))
 	}
-	if _, insp := u.regions(); !strings.Contains(insp.text(), "DOTS (3)") {
-		t.Fatalf("Inspector must show DOTS (3):\n%s", insp.text())
+	if _, insp := u.regions(); !strings.Contains(insp.text(), "DOTS (2)") {
+		t.Fatalf("Inspector must show DOTS (2):\n%s", insp.text())
 	}
 	var stepped []string
-	for range 3 {
+	for range 2 {
 		u.press(".")
 		f := u.dotFacts()
 		if !f.Focused {
@@ -159,12 +159,12 @@ func TestDotsViewFiltersAndFallback(t *testing.T) {
 	}
 	u.press(".")
 	u.wantNoDot()
-	for _, hidden := range []string{"harness:claude", "turn:turn-1", "pane:pane-ended", "task:child-task"} {
+	for _, hidden := range []string{"harness:claude", "turn:turn-1", "pane:pane-ended", "pane:pane-alive", "task:child-task"} {
 		if slices.Contains(stepped, hidden) {
 			t.Errorf("stepped dots %v must not include hidden %s", stepped, hidden)
 		}
 	}
-	for _, kept := range []string{"task:parent", "pr:pr-1", "pane:pane-alive"} {
+	for _, kept := range []string{"task:parent", "pr:pr-1"} {
 		if !slices.Contains(stepped, kept) {
 			t.Errorf("stepped dots %v missing %s", stepped, kept)
 		}
@@ -189,8 +189,8 @@ func TestDotsViewFiltersAndFallback(t *testing.T) {
 		t.Fatal(err)
 	}
 	u.screen()
-	if f := u.dotFacts(); f.Count != 4 {
-		t.Fatalf("broken task.dots fallback count = %d, want 4 (record.dots keeps child-task too)", f.Count)
+	if f := u.dotFacts(); f.Count != 3 {
+		t.Fatalf("broken task.dots fallback count = %d, want 3 (record.dots keeps child-task too)", f.Count)
 	}
 
 	// A missing noun dots view also falls back to record.dots.
@@ -200,8 +200,8 @@ func TestDotsViewFiltersAndFallback(t *testing.T) {
 		t.Fatal(err)
 	}
 	u.screen()
-	if f := u.dotFacts(); f.Count != 4 {
-		t.Fatalf("missing dots view fallback count = %d, want 4", f.Count)
+	if f := u.dotFacts(); f.Count != 3 {
+		t.Fatalf("missing dots view fallback count = %d, want 3", f.Count)
 	}
 
 	// A valid view that lists no links at all (e.g. record.show, whose dots node has no each)
@@ -212,8 +212,8 @@ func TestDotsViewFiltersAndFallback(t *testing.T) {
 		t.Fatal(err)
 	}
 	u.screen()
-	if f := u.dotFacts(); f.Count != 4 {
-		t.Fatalf("record.show as dots view gave count = %d, want fallback 4", f.Count)
+	if f := u.dotFacts(); f.Count != 3 {
+		t.Fatalf("record.show as dots view gave count = %d, want fallback 3", f.Count)
 	}
 
 	// A dots view whose each rule simply matches nothing must still give zero dots.

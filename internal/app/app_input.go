@@ -179,14 +179,7 @@ func (a *App) handleTerminalKey(k keymap.Key) {
 		}
 	}
 	if !found && a.mux != nil {
-		panes := a.visibleWorkspacePanes()
-		if len(panes) == 0 {
-			panes = a.mux.List()
-		}
-		if len(panes) > 0 {
-			pane = a.enrichPaneInfo(panes[clampIdx(a.agentPane(), len(panes))])
-			found = true
-		}
+		pane, found = a.selectedAgentPane()
 	}
 	if !found || pane.Status == "exited" {
 		a.ui.detachTerminal()

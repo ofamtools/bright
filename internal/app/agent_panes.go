@@ -38,6 +38,23 @@ func (a *App) visibleWorkspacePanes() []mux.PaneInfo {
 	return a.workspacePanes(a.agentsFacts().Extra["workspace"])
 }
 
+// selectedAgentPane is the pane that is selected on the Agents page. The page can show fewer
+// panes than the workspace has, and in another order, so its row says nothing about ours.
+func (a *App) selectedAgentPane() (mux.PaneInfo, bool) {
+	panes := a.visibleWorkspacePanes()
+	id := a.agentsFacts().Extra["pane"]
+	if i := slices.IndexFunc(panes, func(p mux.PaneInfo) bool { return p.ID == id }); i >= 0 {
+		return panes[i], true
+	}
+	if len(panes) == 0 && a.mux != nil {
+		panes = a.mux.List()
+	}
+	if len(panes) == 0 {
+		return mux.PaneInfo{}, false
+	}
+	return a.enrichPaneInfo(panes[clampIdx(a.agentPane(), len(panes))]), true
+}
+
 // workspacePanes are the live panes of a task (and active project filter, if any), or all of them without one.
 func (a *App) workspacePanes(taskID string) []mux.PaneInfo {
 	if a.mux == nil {
@@ -73,9 +90,10 @@ func (a *App) workspacePanes(taskID string) []mux.PaneInfo {
 
 func (a *App) workspace(taskID string) []page.Pane {
 	var out []page.Pane
+	keysTo, attached := a.ui.attachedTerminal()
 	for _, p := range a.workspacePanes(taskID) {
 		off, history := a.paneScroll(p.ID)
-		out = append(out, page.Pane{Record: a.livePaneRecord(p), Task: p.TaskID, Scrolled: off, History: history, Waiting: a.paneWaiting(p.ID), Edge: a.decisionEdge(p.ID, time.Now())})
+		out = append(out, page.Pane{Record: a.livePaneRecord(p), Task: p.TaskID, Scrolled: off, History: history, Waiting: a.paneWaiting(p.ID), Edge: a.decisionEdge(p.ID, time.Now()), Attached: attached && keysTo == p.ID})
 	}
 	return out
 }
@@ -187,6 +205,7 @@ func (a *App) drawPageTerminal(t page.Terminal, pal render.Palette) {
 	a.registerTermViewport(termViewport{
 		paneID:     t.Pane,
 		rect:       t.Area,
+		window:     t.Window,
 		headerRect: t.Header,
 		bg:         a.queueBg(t.Pane, pal),
 		headerBG:   hdrBG,
