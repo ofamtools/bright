@@ -502,7 +502,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			return
 		}
 	case "task.send_prompt":
-		if a.promptLaunchPickerEnabled() && strings.TrimSpace(domain.FormatValue(args["text"])) != "" && strings.TrimSpace(domain.FormatValue(args["profileId"])) == "" && a.taskSendPromptWillSpawn(args) {
+		if a.promptLaunchPickerEnabled() && strings.TrimSpace(domain.FormatValue(args["text"])) != "" && a.taskSendPromptWillSpawn(args) {
 			a.launchDialogForTaskSendPrompt(args, nil)
 			return
 		}

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"sort"
 	"strconv"
@@ -449,19 +450,21 @@ func (a *App) beginDraftOn(rec domain.Record, startIdx int, fields []form.Field,
 }
 
 func (a *App) createForm(kind string) {
-	a.createFormWithCallback(kind, nil, nil)
+	a.createFormWith(kind, "", nil, nil)
 }
 
-func (a *App) createFormWithCallback(kind string, preset map[string]any, onCreated func(domain.Record)) {
+// createFormWith asks for every property of a noun. The property lead comes first and has to be
+// filled in: without one, that is the label.
+func (a *App) createFormWith(kind, lead string, preset map[string]any, onCreated func(domain.Record)) {
 	sc := a.schemaFor(kind)
-	label := sc.EffectiveLabelProp()
+	label := cmp.Or(lead, sc.EffectiveLabelProp())
 	fields := []form.Field{{Name: label, Label: label, Type: domain.PropString}}
 	todayAuto := ""
 	if kind == "task" {
 		todayAuto = a.activeTodayFilterDate()
 	}
 	projAuto := ""
-	if kind != "project" {
+	if _, given := preset["projectId"]; kind != "project" && !given {
 		projAuto = a.activeProjectID()
 	}
 	for _, p := range sc.Properties {

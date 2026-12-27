@@ -82,7 +82,11 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		if parentID != "" {
 			parentRefs = append(parentRefs, domain.Ref{Kind: "pane", ID: parentID})
 		}
-		projIDs := d.resolveInheritedProjects(ctx, parseStringListArg(args["projectId"]), parentRefs...)
+		noProject := boolArg(args, withoutProject, false)
+		var projIDs []string
+		if !noProject {
+			projIDs = d.resolveInheritedProjects(ctx, parseStringListArg(args["projectId"]), parentRefs...)
+		}
 		primaryProj := ""
 		if len(projIDs) > 0 {
 			primaryProj = projIDs[0]
@@ -193,7 +197,9 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		if taskID != "" {
 			_, _ = d.store.Relate(ctx, paneRec.Ref(), EdgeWorksOn, domain.Ref{Kind: "task", ID: taskID}, nil)
 		}
-		d.applyInheritedProjects(ctx, paneRec, projIDs)
+		if !noProject {
+			d.applyInheritedProjects(ctx, paneRec, projIDs)
+		}
 		d.recordCwdUsage(ctx, paneRec.StringProp("cwd"), primaryProj)
 		paneRec = d.syncPaneLaneGraph(ctx, paneRec, laneID, orchestratorPaneID)
 		if prompt != "" {
@@ -213,7 +219,9 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 			if err != nil {
 				return Result{}, true, fmt.Errorf("record feed turn for %s: %w", paneRec.ID, err)
 			}
-			d.applyInheritedProjects(ctx, turnRec, projIDs, paneRec.Ref())
+			if !noProject {
+				d.applyInheritedProjects(ctx, turnRec, projIDs, paneRec.Ref())
+			}
 			d.scanUserPrompt(ctx, paneRec.ID, taskID, prompt)
 		}
 		warnings := append(d.paneSoftWarnings(ctx, paneRec, skipLaneWarn), d.modelNotKnown(ctx, harness, model, cmdOverride)...)
@@ -432,22 +440,11 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 			}
 			if paneID == "" {
 				replySpawnArgs := map[string]any{
-					"harness": harness,
+					"harness": d.launchHarness(ctx, args, harness),
 					"taskId":  orig.StringProp("taskId"),
 					"prompt":  text,
 				}
-				if pid := strings.TrimSpace(strArg(args, "profileId")); pid != "" {
-					replySpawnArgs["profileId"] = pid
-				}
-				if mod := strings.TrimSpace(strArg(args, "model")); mod != "" {
-					replySpawnArgs["model"] = mod
-				}
-				if projID := strings.TrimSpace(strArg(args, "projectId")); projID != "" {
-					replySpawnArgs["projectId"] = projID
-				}
-				if cwdArg := strings.TrimSpace(strArg(args, "cwd")); cwdArg != "" {
-					replySpawnArgs["cwd"] = cwdArg
-				}
+				passLaunchChoice(replySpawnArgs, args)
 				spRes, err := d.Execute(ctx, "pane.spawn", replySpawnArgs)
 				if err != nil {
 					return Result{}, true, err
@@ -480,7 +477,9 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 			}
 		}
 		_, _ = d.store.Relate(ctx, replyRec.Ref(), "replies_to", orig.Ref(), nil)
-		d.applyInheritedProjects(ctx, replyRec, nil, orig.Ref(), domain.Ref{Kind: "pane", ID: paneID}, domain.Ref{Kind: "task", ID: orig.StringProp("taskId")})
+		if !spawnedNew || !boolArg(args, withoutProject, false) {
+			d.applyInheritedProjects(ctx, replyRec, nil, orig.Ref(), domain.Ref{Kind: "pane", ID: paneID}, domain.Ref{Kind: "task", ID: orig.StringProp("taskId")})
+		}
 		if !spawnedNew {
 			d.scanUserPrompt(ctx, paneID, orig.StringProp("taskId"), text)
 		}

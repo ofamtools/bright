@@ -118,3 +118,75 @@ func TestPaneSpawnAppliesProfileAndTracksCwdUsage(t *testing.T) {
 		t.Fatalf("expected dir record for /tmp/p1-dir in %+v", dirs)
 	}
 }
+
+// A reply in a new pane runs the program of the chosen profile, not that of the old turn.
+func TestReplyInNewPaneTakesTheChosenProfile(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := store.SeedDefaults(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	prof, err := st.Create(ctx, "profile", "prof-codex", map[string]any{"title": "Codex", "harness": "codex", "model": "gpt-x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	turn, err := st.Create(ctx, "turn", "turn-old", map[string]any{"prompt": "hi", "harness": "claude", "paneId": "pane-gone"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := &profileSpyMux{}
+	disp := New(st, catalog.NewDefault(), m, nil)
+	for i, tc := range []struct {
+		args           map[string]any
+		harness, model string
+	}{
+		{map[string]any{"profileId": prof.ID}, "codex", "gpt-x"},
+		{map[string]any{"harness": "codex"}, "codex", ""},
+		{nil, "claude", ""},
+	} {
+		args := map[string]any{"id": turn.ID, "text": "go on"}
+		for k, v := range tc.args {
+			args[k] = v
+		}
+		if _, err := disp.Execute(ctx, "turn.reply", args); err != nil {
+			t.Fatal(err)
+		}
+		if got := m.spawned[i]; got.Harness != tc.harness || got.Model != tc.model {
+			t.Errorf("%v spawned %s with %q, want %s with %q", tc.args, got.Harness, got.Model, tc.harness, tc.model)
+		}
+	}
+}
+
+// A folder that is known already is not filed twice, and keeps what the form left empty.
+func TestCreatingAKnownFolderKeepsItsUse(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := store.SeedDefaults(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	disp := New(st, catalog.NewDefault(), &profileSpyMux{}, nil)
+	if _, err := disp.Execute(ctx, "pane.spawn", map[string]any{"harness": "claude", "cwd": "/tmp/known"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := disp.Execute(ctx, "record.create", map[string]any{"kind": "dir", "props": map[string]any{
+		"path": "/tmp/known/", "title": "", "description": "Mine", "useCount": 0, "lastUsedAt": "",
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	dirs, err := st.List(ctx, domain.Query{Kind: "dir"})
+	if err != nil || len(dirs) != 1 {
+		t.Fatalf("%d folders, want 1 (%v)", len(dirs), err)
+	}
+	d := dirs[0]
+	if d.IntProp("useCount") != 1 || d.StringProp("lastUsedAt") == "" || d.Title() != "known" || d.StringProp("description") != "Mine" {
+		t.Errorf("folder = %v", d.Props)
+	}
+}

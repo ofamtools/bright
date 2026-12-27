@@ -3,12 +3,16 @@ package app
 import (
 	"bytes"
 	"context"
+	"errors"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/mux"
+	"bright/internal/store"
 )
 
 func TestPromptLaunchDispatchSelectsProfileProjectAndCwd(t *testing.T) {
@@ -151,12 +155,21 @@ func TestPromptLaunchPlusCreatesProfileProjectAndDir(t *testing.T) {
 	}
 
 	// 3. Move down to Directory row and press `+` -> creates new dir attached to Rocket and selects it!
+	noun, err := st.Get(ctx, domain.Ref{Kind: "noun", ID: "dir"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	props := slices.Clone(noun.Props["properties"].([]any))
+	if _, err := st.SetProperty(ctx, noun.Ref(), "properties", append(props, map[string]any{"name": "owner", "type": "string", "default": "platform"})); err != nil {
+		t.Fatal(err)
+	}
+	a.reloadCache()
 	a.HandleKeyForTest(keymap.Key{Name: "j", Rune: 'j'})
 	a.HandleKeyForTest(keymap.Key{Name: "+", Rune: '+'})
 	if fp, ok = formPage(a); !ok || !fp.IsDraft() {
 		t.Fatalf("expected nested create form for dir")
 	}
-	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	a.HandleKeyForTest(keymap.Key{Name: "enter"}) // the path comes first
 	typeText(a, "/tmp/rocket-workspace")
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+s"})
 	lp, ok = a.activeLaunchPage()
@@ -165,6 +178,13 @@ func TestPromptLaunchPlusCreatesProfileProjectAndDir(t *testing.T) {
 	}
 	if lp.Cwd() != "/tmp/rocket-workspace" {
 		t.Fatalf("expected newly added dir selected, got %q", lp.Cwd())
+	}
+	dir := findRecordByProp(t, st, "dir", "path", "/tmp/rocket-workspace")
+	if dir.StringProp("owner") != "platform" || dir.StringProp("projectId") != createdProj.ID {
+		t.Fatalf("the form must save every property of the noun, got %v", dir.Props)
+	}
+	if proj, _ := st.Get(ctx, createdProj.Ref()); !slices.Contains(domain.Strings(proj.Props["dirs"]), "/tmp/rocket-workspace") {
+		t.Fatalf("project folders = %v", proj.Props["dirs"])
 	}
 
 	// 4. Confirm launch -> spawns with new profile, new project, and new cwd!
@@ -227,5 +247,102 @@ func TestPromptLaunchCoversPRReviewLinkSummarizeAndTaskSendPrompt(t *testing.T) 
 	a.executeActionForTarget("task.send_prompt", map[string]any{"id": tk.ID, "text": "Follow up"}, tk, true)
 	if _, ok := a.activeLaunchPage(); ok {
 		t.Fatalf("expected task.send_prompt targeting live pane %s to send directly without Launch modal", livePane.ID)
+	}
+}
+
+// What is confirmed in the picker is what is sent, kept after a failure and put in the history.
+func TestPromptLaunchEditsReachTheTaskDraft(t *testing.T) {
+	u := newHub(t, 140, 42)
+	u.set("setting", store.SettingPromptLaunchPicker, "value", true)
+	u.task("solo", "Solo task", "todo")
+	edit := func(keys ...string) {
+		t.Helper()
+		if _, ok := u.a.activeLaunchPage(); !ok {
+			t.Fatal("the picker is not open")
+		}
+		u.press("i")
+		u.press(keys...)
+	}
+	u.compose("first words")
+	u.press("enter")
+	edit("ctrl+u", "ctrl+s")
+	if _, open := u.a.activeLaunchPage(); !open || len(u.mux.spawned) != 0 {
+		t.Fatalf("a blank prompt was sent: open=%v spawned=%+v", open, u.mux.spawned)
+	}
+	u.mux.spawnErr = errors.New("pty went away")
+	u.press("i")
+	u.text("second words")
+	u.press("ctrl+s")
+	if !u.a.ui.statusIsErr || !strings.Contains(u.a.ui.statusMsg, "pty went away") {
+		t.Fatalf("status = %q", u.a.ui.statusMsg)
+	}
+	u.mux.spawnErr = nil
+	u.press("m")
+	if got := u.draft(); got != "second words" {
+		t.Fatalf("draft after a failure = %q", got)
+	}
+	u.press("enter")
+	edit("ctrl+u")
+	u.text("third words")
+	u.press("ctrl+s")
+	if len(u.mux.spawned) != 1 || u.mux.spawned[0].InitialPrompt != "third words" || u.mux.spawned[0].TaskID != "solo" {
+		t.Fatalf("spawned %+v", u.mux.spawned)
+	}
+	if got := u.get("task", "solo").StringProp("status"); got != "in_progress" {
+		t.Errorf("task status = %q", got)
+	}
+	u.press("m", "up")
+	if got := u.draft(); got != "third words" {
+		t.Errorf("history = %q", got)
+	}
+}
+
+func TestPromptLaunchHonorsClearedProjectAndPrompt(t *testing.T) {
+	ctx := context.Background()
+	a, st, m := newFeedTestRig(t)
+	proj, _ := st.Create(ctx, "project", "proj-active", map[string]any{"title": "Active", "status": "active"})
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: "project.active"}, "value", proj.ID); err != nil {
+		t.Fatal(err)
+	}
+	a.reloadCache()
+	if a.activeProjectID() != proj.ID {
+		t.Fatalf("active project = %q", a.activeProjectID())
+	}
+	clearAndLaunch := func() mux.SpawnOptions {
+		t.Helper()
+		lp, ok := a.activeLaunchPage()
+		if !ok || lp.ProjectID() != proj.ID {
+			t.Fatalf("the picker must open with the project")
+		}
+		before := len(m.spawned)
+		for _, k := range []keymap.Key{{Name: "j", Rune: 'j'}, {Name: "x", Rune: 'x'}, {Name: "ctrl+s"}} {
+			a.HandleKeyForTest(k)
+		}
+		if len(m.spawned) != before+1 {
+			t.Fatalf("spawned %+v (status %q)", m.spawned, a.ui.statusMsg)
+		}
+		panes, err := st.List(ctx, domain.Query{Kind: "pane"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range panes {
+			if p.StringProp("projectId") != "" {
+				t.Errorf("pane %s is in project %q", p.ID, p.StringProp("projectId"))
+			}
+		}
+		return m.spawned[before]
+	}
+
+	a.launchDialogForSpawn(map[string]any{"projectId": proj.ID, "prompt": "old prompt"})
+	for _, k := range []keymap.Key{{Name: "i", Rune: 'i'}, {Name: "ctrl+u"}, {Name: "esc"}, {Name: "k", Rune: 'k'}, {Name: "k", Rune: 'k'}, {Name: "k", Rune: 'k'}} {
+		a.HandleKeyForTest(k)
+	}
+	if got := clearAndLaunch(); got.ProjectID != "" || got.InitialPrompt != "" {
+		t.Errorf("spawn = %+v, want no project and no prompt", got)
+	}
+	a.composer.Set("from the feed")
+	a.submitFeedPrompt()
+	if got := clearAndLaunch(); got.ProjectID != "" || got.InitialPrompt != "from the feed" {
+		t.Errorf("feed = %+v, want no project", got)
 	}
 }

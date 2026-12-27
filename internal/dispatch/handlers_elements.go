@@ -51,16 +51,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		if err != nil {
 			return Result{}, true, err
 		}
-		profileID := strings.TrimSpace(strArg(args, "profileId"))
-		harness := strArg(args, "harness")
-		if harness == "" && profileID != "" {
-			if prof, perr := d.store.Get(ctx, domain.Ref{Kind: "profile", ID: profileID}); perr == nil {
-				harness = prof.StringProp("harness")
-			}
-		}
-		if harness == "" {
-			harness = d.store.DefaultHarness(ctx)
-		}
+		harness := d.launchHarness(ctx, args, "")
 		prompt := fmt.Sprintf("Review PR #%s (%s): %s [%s]", rec.StringProp("number"), rec.StringProp("repo"), rec.Title(), rec.StringProp("url"))
 		if d.mux != nil {
 			spawnArgs := map[string]any{
@@ -69,18 +60,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 				"taskId":  rec.StringProp("taskId"),
 				"prompt":  prompt,
 			}
-			if profileID != "" {
-				spawnArgs["profileId"] = profileID
-			}
-			if mod := strings.TrimSpace(strArg(args, "model")); mod != "" {
-				spawnArgs["model"] = mod
-			}
-			if projID := strings.TrimSpace(strArg(args, "projectId")); projID != "" {
-				spawnArgs["projectId"] = projID
-			}
-			if cwdArg := strings.TrimSpace(strArg(args, "cwd")); cwdArg != "" {
-				spawnArgs["cwd"] = cwdArg
-			}
+			passLaunchChoice(spawnArgs, args)
 			spRes, err := d.Execute(ctx, "pane.spawn", spawnArgs)
 			if err != nil {
 				return Result{}, true, err
@@ -218,16 +198,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		if err != nil {
 			return Result{}, true, err
 		}
-		profileID := strings.TrimSpace(strArg(args, "profileId"))
-		harness := strArg(args, "harness")
-		if harness == "" && profileID != "" {
-			if prof, perr := d.store.Get(ctx, domain.Ref{Kind: "profile", ID: profileID}); perr == nil {
-				harness = prof.StringProp("harness")
-			}
-		}
-		if harness == "" {
-			harness = d.store.DefaultHarness(ctx)
-		}
+		harness := d.launchHarness(ctx, args, "")
 		if d.mux != nil {
 			prompt := domain.WrapSummaryPrompt(fmt.Sprintf("Summarize this link concisely: %s (%s)", rec.StringProp("url"), rec.Title()))
 			spawnArgs := map[string]any{
@@ -236,18 +207,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 				"taskId":  rec.StringProp("taskId"),
 				"prompt":  prompt,
 			}
-			if profileID != "" {
-				spawnArgs["profileId"] = profileID
-			}
-			if mod := strings.TrimSpace(strArg(args, "model")); mod != "" {
-				spawnArgs["model"] = mod
-			}
-			if projID := strings.TrimSpace(strArg(args, "projectId")); projID != "" {
-				spawnArgs["projectId"] = projID
-			}
-			if cwdArg := strings.TrimSpace(strArg(args, "cwd")); cwdArg != "" {
-				spawnArgs["cwd"] = cwdArg
-			}
+			passLaunchChoice(spawnArgs, args)
 			_, _ = d.Execute(ctx, "pane.spawn", spawnArgs)
 		}
 		updated, err := d.store.Patch(ctx, ref, map[string]any{

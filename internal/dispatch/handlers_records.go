@@ -55,7 +55,7 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 		if title := strArg(args, "title"); title != "" {
 			props["title"] = title
 		}
-		rec, err := d.store.Create(ctx, domain.FiledAs(kind, strArg(args, "id"), props), strArg(args, "id"), props)
+		rec, err := d.createRecord(ctx, domain.FiledAs(kind, strArg(args, "id"), props), strArg(args, "id"), props)
 		if err != nil {
 			return Result{}, true, err
 		}
@@ -88,7 +88,11 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 		if pid := strings.TrimSpace(strArg(args, "projectId")); pid != "" {
 			explicitProjs = append(explicitProjs, pid)
 		}
-		d.applyInheritedProjects(ctx, rec, explicitProjs, parentRefs...)
+		for _, pid := range d.applyInheritedProjects(ctx, rec, explicitProjs, parentRefs...) {
+			if rec.Kind == "dir" { // the project lists its folders too
+				d.onAttachedToProject(ctx, rec.Ref(), domain.Ref{Kind: "project", ID: pid})
+			}
+		}
 		if fresh, ferr := d.store.Get(ctx, rec.Ref()); ferr == nil {
 			rec = fresh
 		}

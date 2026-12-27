@@ -140,6 +140,7 @@ func TestLaunchStripsHaveZeroSpacesAndTrailingPlus(t *testing.T) {
 	sc := render.NewScreen(96, 22)
 	pal := render.DefaultPalette()
 
+	lp.Do(page.Settle{W: 96, H: 22}, snap)
 	lp.Draw(page.Canvas{Screen: sc, Area: render.Rect{X: 0, Y: 0, W: 96, H: 22}, Palette: pal}, snap)
 	out := screenText(sc)
 
@@ -240,5 +241,49 @@ func TestLaunchProjectSwitchReranksCwdStrip(t *testing.T) {
 	}
 	if lp.Cwd() != "/work/video" {
 		t.Fatalf("cwd after switching to proj-video = %q, want /work/video", lp.Cwd())
+	}
+}
+
+func TestLaunchDrawChangesNothing(t *testing.T) {
+	snap := newLaunchTestSnap()
+	lp := LaunchSpec(LaunchAsk{ProfileID: "codex-high", ProjectID: "proj-video", Prompt: "hello", AllowPromptEdit: true}).New().(*Launch)
+	canvas := page.Canvas{Screen: render.NewScreen(96, 22), Area: render.Rect{W: 96, H: 22}, Palette: render.DefaultPalette()}
+	before := *lp
+	lp.Draw(canvas, snap)
+	if lp.synced != before.synced || lp.lastVersion != before.lastVersion || lp.cwd != before.cwd || lp.profileCur != before.profileCur || lp.projectCur != before.projectCur {
+		t.Fatalf("Draw changed the page: %+v, before %+v", *lp, before)
+	}
+	lp.Do(page.Settle{W: 96, H: 22}, snap)
+	if lp.ProfileCursor() != 1 || lp.ProjectCursor() != 1 || lp.Cwd() != "/work/video" {
+		t.Fatalf("Settle must bring the cursors to what is chosen: %+v", *lp)
+	}
+}
+
+func TestLaunchConfirmCarriesClearedProjectAndRequiresPrompt(t *testing.T) {
+	snap := newLaunchTestSnap()
+	confirmed := func(effects []page.Effect) (LaunchConfirmed, bool) {
+		for _, e := range effects {
+			if r, ok := e.(page.Result); ok {
+				c, ok := r.Value.(LaunchConfirmed)
+				return c, ok
+			}
+		}
+		return LaunchConfirmed{}, false
+	}
+	for _, key := range []string{"confirm", "activate"} {
+		lp := LaunchSpec(LaunchAsk{ProjectID: "proj-bright"}).New().(*Launch)
+		lp.Do(page.Select{Index: launchRowProject}, snap)
+		lp.Do(page.Command{Name: "clear_row"}, snap)
+		if got, ok := confirmed(lp.Do(page.Command{Name: key}, snap)); !ok || got.ProjectID != "" || !got.ProjectCleared {
+			t.Errorf("%s after clearing the project = %+v %v", key, got, ok)
+		}
+		lp.Do(page.Column{Step: 1}, snap)
+		if got, _ := confirmed(lp.Do(page.Command{Name: key}, snap)); got.ProjectID != "proj-video" || got.ProjectCleared {
+			t.Errorf("%s after choosing a project again = %+v", key, got)
+		}
+	}
+	lp := LaunchSpec(LaunchAsk{Prompt: "  ", AllowPromptEdit: true, PromptRequired: true}).New().(*Launch)
+	if _, ok := confirmed(lp.Do(page.Command{Name: "confirm"}, snap)); ok || lp.RowIndex() != launchRowPrompt {
+		t.Errorf("a blank required prompt was confirmed, row %d", lp.RowIndex())
 	}
 }

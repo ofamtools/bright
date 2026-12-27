@@ -486,10 +486,8 @@ func (a *App) submitFeedPrompt() {
 			ProfileID: a.defaultLaunchProfileID(a.composer.Profile(), ""),
 			ProjectID: projID,
 			Cwd:       cwd,
-		}, func(chosen form.LaunchConfirmed) {
-			a.submitFeedPromptWith(chosen.ProfileID, chosen.ProjectID, chosen.Cwd)
-		})
+		}, a.submitFeedPromptWith)
 		return
 	}
-	a.submitFeedPromptWith(a.composer.Profile(), "", "")
+	a.submitFeedPromptWith(form.LaunchConfirmed{ProfileID: a.composer.Profile()})
 }

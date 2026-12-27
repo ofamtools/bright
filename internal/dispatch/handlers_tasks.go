@@ -517,19 +517,7 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 			return Result{}, true, err
 		}
 		taskRec := tree[0]
-		profileID := strings.TrimSpace(strArg(args, "profileId"))
-		harness := strArg(args, "harness")
-		if harness == "" && profileID != "" {
-			if prof, perr := d.store.Get(ctx, domain.Ref{Kind: "profile", ID: profileID}); perr == nil {
-				harness = prof.StringProp("harness")
-			}
-		}
-		if harness == "" {
-			harness = taskRec.StringProp("harness")
-		}
-		if harness == "" {
-			harness = d.store.DefaultHarness(ctx)
-		}
+		harness := d.launchHarness(ctx, args, taskRec.StringProp("harness"))
 		prompt := strArg(args, "prompt")
 		treeBlock := store.FormatTaskTreePrompt(tree)
 		if prompt == "" {
@@ -541,19 +529,17 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		if cwd == "" {
 			cwd = taskRec.StringProp("cwd")
 		}
-		projIDs := d.resolveInheritedProjects(ctx, parseStringListArg(args["projectId"]), taskRec.Ref())
+		var projIDs []string
+		if !boolArg(args, withoutProject, false) {
+			projIDs = d.resolveInheritedProjects(ctx, parseStringListArg(args["projectId"]), taskRec.Ref())
+		}
 		spawnArgs := map[string]any{
 			"harness": harness,
 			"title":   fmt.Sprintf("%s · %s", taskRec.Title(), harness),
 			"cwd":     cwd,
 			"taskId":  taskRec.ID,
 		}
-		if profileID != "" {
-			spawnArgs["profileId"] = profileID
-		}
-		if mod := strings.TrimSpace(strArg(args, "model")); mod != "" {
-			spawnArgs["model"] = mod
-		}
+		passLaunchChoice(spawnArgs, args)
 		if len(projIDs) > 0 {
 			spawnArgs["projectId"] = projIDs[0]
 			if projRec, perr := d.store.Get(ctx, domain.Ref{Kind: "project", ID: projIDs[0]}); perr == nil {
@@ -807,28 +793,11 @@ func (d *Dispatcher) sendTaskPrompt(ctx context.Context, args map[string]any) (R
 	data := map[string]any{"taskId": id, "spawned": paneID == ""}
 	var message string
 	if paneID == "" {
-		profileID := strings.TrimSpace(strArg(args, "profileId"))
-		profHarness := ""
-		if profileID != "" {
-			if prof, perr := d.store.Get(ctx, domain.Ref{Kind: "profile", ID: profileID}); perr == nil {
-				profHarness = prof.StringProp("harness")
-			}
-		}
-		harness := cmp.Or(strArg(args, "harness"), profHarness, task.StringProp("harness"), d.store.DefaultHarness(ctx))
-		spawnArgs := map[string]any{
+		harness := cmp.Or(strArg(args, "harness"), task.StringProp("harness"), d.store.DefaultHarness(ctx))
+		res, err := d.Execute(ctx, "pane.spawn", map[string]any{
 			"harness": harness, "title": fmt.Sprintf("%s · %s", task.Title(), harness),
-			"cwd": cmp.Or(strArg(args, "cwd"), task.StringProp("cwd")), "taskId": id, "prompt": text,
-		}
-		if profileID != "" {
-			spawnArgs["profileId"] = profileID
-		}
-		if mod := strings.TrimSpace(strArg(args, "model")); mod != "" {
-			spawnArgs["model"] = mod
-		}
-		if projID := strings.TrimSpace(strArg(args, "projectId")); projID != "" {
-			spawnArgs["projectId"] = projID
-		}
-		res, err := d.Execute(ctx, "pane.spawn", spawnArgs)
+			"cwd": task.StringProp("cwd"), "taskId": id, "prompt": text,
+		})
 		if err != nil {
 			return Result{}, err
 		}

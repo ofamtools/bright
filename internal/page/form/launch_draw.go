@@ -12,7 +12,6 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/composer"
 	"bright/internal/render"
-	"bright/internal/textedit"
 	"bright/internal/vt"
 )
 
@@ -33,7 +32,6 @@ type detailKV struct {
 // with trailing `+` for Profile, Project, and Directory (plus optional Prompt row),
 // live details area below for the focused icon, and footer hints.
 func (p *Launch) Draw(c page.Canvas, s page.Snapshot) {
-	p.ensureSynced(s)
 	sc, pal, box := c.Screen, c.Palette, c.Area
 	sc.DrawBox(box, pal.Focus, pal.Surface, true)
 	x, iw, y := box.X+2, box.W-4, box.Y+1
@@ -59,9 +57,8 @@ func (p *Launch) Draw(c page.Canvas, s page.Snapshot) {
 	projs := p.projects(s)
 	cwds := p.cwds(s)
 
-	labelW := min(13, max(10, iw/5))
+	labelW, stripAvail := launchColumns(box.W)
 	stripX := x + labelW + 1
-	stripAvail := max(8, x+iw-stripX)
 
 	// Row 0: Profile horizontal noun icons (no spaces) + `+`
 	pGlyphs, pSummary := buildProfileStrip(profs, p.profileID, p.offLimits, profIcon, profColName, pal)
@@ -109,6 +106,22 @@ func (p *Launch) Draw(c page.Canvas, s page.Snapshot) {
 	}
 	sc.FillRect(render.Rect{X: x, Y: footerY, W: iw, H: 1}, ' ', fg, pal.Surface, 0)
 	sc.DrawTruncated(x, footerY, iw, foot, fg, pal.Surface, 0)
+}
+
+// launchColumns is how wide the labels are in a box, and what stands next to them.
+func launchColumns(boxW int) (label, value int) {
+	iw := boxW - 4
+	label = min(13, max(10, iw/5))
+	return label, max(8, iw-label-1)
+}
+
+func promptWidth(valueW int) int { return max(valueW-2, 4) }
+
+func (p *Launch) promptNeed() string {
+	if p.promptRequired {
+		return "required"
+	}
+	return "optional"
 }
 
 func (p *Launch) onAddSlot(profs, projs []domain.Record, cwds []domain.CwdCandidate) bool {
@@ -241,10 +254,7 @@ func (p *Launch) drawPromptRow(sc *render.Screen, s page.Snapshot, x, y, iw, lab
 
 	pills := composer.AttachmentPillsEnabled(s)
 	if p.editingPrompt {
-		edW := max(valW-2, 4)
-		p.promptBuf.SetWrapWidth(edW)
-		p.promptBuf.SetWrapMode(textedit.WrapInput)
-		p.promptBuf.SetVisualLines(visualLinesEnabled(s))
+		edW := promptWidth(valW)
 		sc.FillRect(render.Rect{X: valX, Y: y, W: valW, H: 1}, ' ', pal.Text, pal.Bg, 0)
 		wrapped, curRow, curCol := composer.WrapRichInput(p.promptBuf.String(), p.promptBuf.Cursor(), edW, pills)
 		if curRow >= 0 && curRow < len(wrapped) {
@@ -255,7 +265,7 @@ func (p *Launch) drawPromptRow(sc *render.Screen, s page.Snapshot, x, y, iw, lab
 	}
 	txt := strings.TrimSpace(p.promptBuf.String())
 	if txt == "" {
-		sc.DrawTruncated(valX, y, valW, "— (optional — enter/i to type)", pal.Muted, rowBG, vt.AttrItalic)
+		sc.DrawTruncated(valX, y, valW, "— ("+p.promptNeed()+" — enter/i to type)", pal.Muted, rowBG, vt.AttrItalic)
 		return
 	}
 	composer.DrawCompactRichLine(sc, valX, y, valW, txt, pal.Text, pal.Muted, rowBG, 0, pal, pills)
@@ -332,7 +342,11 @@ func (p *Launch) drawDetailsArea(
 	case launchRowPrompt:
 		txt := strings.TrimSpace(p.promptBuf.String())
 		if txt == "" {
-			drawAddDetails(sc, x, y, w, h, "Initial Prompt (optional)", "Press Enter or i to type an initial prompt, or press ctrl+s to launch an interactive session.", pal)
+			desc := "Press Enter or i to type an initial prompt, or press ctrl+s to launch an interactive session."
+			if p.promptRequired {
+				desc = "Press Enter or i to type what to send."
+			}
+			drawAddDetails(sc, x, y, w, h, "Initial Prompt ("+p.promptNeed()+")", desc, pal)
 			return
 		}
 		lines := render.Wrap(txt, w)

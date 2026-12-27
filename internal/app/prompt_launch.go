@@ -153,70 +153,19 @@ func (a *App) openPromptLaunchDialog(ask form.LaunchAsk, onConfirm func(form.Lau
 	})
 }
 
+// openLaunchCreateForm asks for a new profile, project or folder with the form that its noun has
+// everywhere, and chooses what was saved.
 func (a *App) openLaunchCreateForm(kind, projectID string) {
-	switch kind {
-	case "profile":
-		a.createFormWithCallback("profile", nil, func(rec domain.Record) {
-			a.reloadCache()
-			a.tellOpenModal(form.SelectLaunchItem("profile", rec.ID))
-		})
-	case "project":
-		a.createFormWithCallback("project", nil, func(rec domain.Record) {
-			a.reloadCache()
-			a.tellOpenModal(form.SelectLaunchItem("project", rec.ID))
-		})
-	case "dir":
-		fields := []form.Field{
-			{Name: "path", Label: "Path", Type: domain.PropPath},
-			{Name: "title", Label: "Title", Type: domain.PropString},
-			{Name: "description", Label: "Description", Type: domain.PropText},
-			{Name: "projectId", Label: "Project", Type: domain.PropRef, TargetKind: "project", Value: projectID},
-		}
-		a.beginDraft("New Directory (cwd)", fields, map[string]bool{"path": true}, nil, func(values map[string]any) {
-			rawPath := strings.TrimSpace(domain.FormatValue(values["path"]))
-			if rawPath == "" {
-				a.setStatus("Directory path is required", true)
-				return
-			}
-			pid := strings.TrimSpace(domain.FormatValue(values["projectId"]))
-			if pid != "" {
-				callArgs := map[string]any{"id": pid, "path": rawPath}
-				if t := strings.TrimSpace(domain.FormatValue(values["title"])); t != "" {
-					callArgs["title"] = t
-				}
-				if d := strings.TrimSpace(domain.FormatValue(values["description"])); d != "" {
-					callArgs["description"] = d
-				}
-				res, err := a.dispatcher.Execute(context.Background(), "project.add_dir", callArgs)
-				if err != nil {
-					a.setStatus(err.Error(), true)
-					return
-				}
-				a.reloadCache()
-				if dirRec, ok := res.Data.(domain.Record); ok && dirRec.StringProp("path") != "" {
-					rawPath = dirRec.StringProp("path")
-				}
-				a.setStatus(res.Message, false)
-				a.tellOpenModal(form.SelectLaunchItem("dir", rawPath))
-				return
-			}
-			props := map[string]any{"path": rawPath}
-			if t := strings.TrimSpace(domain.FormatValue(values["title"])); t != "" {
-				props["title"] = t
-			}
-			if d := strings.TrimSpace(domain.FormatValue(values["description"])); d != "" {
-				props["description"] = d
-			}
-			res, err := a.dispatcher.Execute(context.Background(), "record.create", map[string]any{"kind": "dir", "props": props})
-			if err != nil {
-				a.setStatus(err.Error(), true)
-				return
-			}
-			a.reloadCache()
-			a.setStatus(res.Message, false)
-			a.tellOpenModal(form.SelectLaunchItem("dir", rawPath))
-		})
+	lead, value := "", func(rec domain.Record) string { return rec.ID }
+	var preset map[string]any
+	if kind == "dir" {
+		lead, value = "path", func(rec domain.Record) string { return rec.StringProp("path") }
+		preset = map[string]any{"projectId": projectID}
 	}
+	a.createFormWith(kind, lead, preset, func(rec domain.Record) {
+		a.reloadCache()
+		a.tellOpenModal(form.SelectLaunchItem(kind, value(rec)))
+	})
 }
 
 func (a *App) applyChosenLaunchArgs(dst map[string]any, chosen form.LaunchConfirmed) {
@@ -233,7 +182,10 @@ func (a *App) applyChosenLaunchArgs(dst map[string]any, chosen form.LaunchConfir
 			}
 		}
 	}
-	if chosen.ProjectID != "" {
+	if chosen.ProjectCleared {
+		delete(dst, "projectId")
+		dst["withoutProject"] = true
+	} else if chosen.ProjectID != "" {
 		dst["projectId"] = chosen.ProjectID
 	}
 	if chosen.Cwd != "" {
@@ -270,9 +222,7 @@ func (a *App) launchDialogForSpawn(preset map[string]any) {
 	}, func(chosen form.LaunchConfirmed) {
 		callArgs := maps.Clone(base)
 		a.applyChosenLaunchArgs(callArgs, chosen)
-		if strings.TrimSpace(chosen.Prompt) != "" {
-			callArgs["prompt"] = chosen.Prompt
-		}
+		callArgs["prompt"] = chosen.Prompt
 		a.confirmOrRunAction("pane.spawn", callArgs)
 	})
 }
@@ -299,9 +249,7 @@ func (a *App) launchDialogForTaskDispatch(rec domain.Record, args map[string]any
 	}, func(chosen form.LaunchConfirmed) {
 		callArgs := maps.Clone(base)
 		a.applyChosenLaunchArgs(callArgs, chosen)
-		if strings.TrimSpace(chosen.Prompt) != "" {
-			callArgs["prompt"] = chosen.Prompt
-		}
+		callArgs["prompt"] = chosen.Prompt
 		a.confirmOrRunAction("task.dispatch_agent", callArgs)
 	})
 }
@@ -358,21 +306,36 @@ func (a *App) launchDialogForTaskSendPrompt(args map[string]any, origin page.Pag
 		Subtitle:        truncateTitle(strings.TrimSpace(text), 60),
 		Prompt:          text,
 		AllowPromptEdit: true,
+		PromptRequired:  true,
 		ProfileID:       profID,
 		ProjectID:       projID,
 		Cwd:             cwd,
 	}, func(chosen form.LaunchConfirmed) {
-		callArgs := maps.Clone(base)
-		a.applyChosenLaunchArgs(callArgs, chosen)
-		if strings.TrimSpace(chosen.Prompt) != "" {
-			callArgs["text"] = chosen.Prompt
-		}
-		err := a.runAction("task.send_prompt", callArgs)
+		err := a.launchTaskPrompt(taskRec, chosen)
 		a.refreshCacheIfNeeded()
 		if origin != nil {
-			a.do(origin, page.Finished{Action: "task.send_prompt", Err: err})
+			a.do(origin, page.Finished{Action: "task.send_prompt", Text: chosen.Prompt, Err: err})
 		}
 	})
+}
+
+// launchTaskPrompt starts a pane for a task with what was chosen. Like task.send_prompt, it
+// takes the task out of todo.
+func (a *App) launchTaskPrompt(task domain.Record, chosen form.LaunchConfirmed) error {
+	args := map[string]any{"taskId": task.ID, "prompt": chosen.Prompt}
+	a.applyChosenLaunchArgs(args, chosen)
+	args["title"] = task.Title() + " · " + cmp.Or(domain.FormatValue(args["harness"]), a.defaultHarness())
+	if err := a.runAction("pane.spawn", args); err != nil {
+		return err
+	}
+	if task.StringProp("status") != "todo" {
+		return nil
+	}
+	_, err := a.dispatcher.Execute(context.Background(), "record.set", map[string]any{"kind": "task", "id": task.ID, "key": "status", "value": "in_progress"})
+	if err != nil {
+		a.setStatus("Prompt sent, but the task stays in todo: "+err.Error(), true)
+	}
+	return nil
 }
 
 func (a *App) launchDialogForPRReview(rec domain.Record, args map[string]any) {
@@ -420,7 +383,7 @@ func (a *App) launchDialogForLinkSummarize(rec domain.Record, args map[string]an
 }
 
 func (a *App) runPageAction(p page.Page, e page.Run) {
-	if e.Action == "task.send_prompt" && a.promptLaunchPickerEnabled() && strings.TrimSpace(domain.FormatValue(e.Args["profileId"])) == "" && a.taskSendPromptWillSpawn(e.Args) {
+	if e.Action == "task.send_prompt" && a.promptLaunchPickerEnabled() && a.taskSendPromptWillSpawn(e.Args) {
 		a.launchDialogForTaskSendPrompt(e.Args, p)
 		return
 	}
@@ -437,16 +400,14 @@ func (a *App) askPageAction(e page.Ask) {
 	a.actionForm(e.Action, e.Args)
 }
 
-func (a *App) submitFeedPromptWith(profileID, projectID, cwd string) {
+func (a *App) submitFeedPromptWith(chosen form.LaunchConfirmed) {
 	text := strings.TrimSpace(a.composer.Text())
 	if text != "" {
 		a.composer.RecordHistory(text)
 	}
 	prof := a.activeProfile()
-	if profileID != "" {
-		if chosen, ok := a.profileByID(profileID); ok {
-			prof = chosen
-		}
+	if rec, ok := a.profileByID(chosen.ProfileID); ok {
+		prof = rec
 	}
 	if err := a.offLimits().CheckRecord(prof); err != nil {
 		a.saveComposerDraft()
@@ -482,13 +443,15 @@ func (a *App) submitFeedPromptWith(profileID, projectID, cwd string) {
 	if model := prof.StringProp("model"); domain.NamesModel(model) && !strings.EqualFold(harness, "shell") {
 		spawnArgs["model"] = model
 	}
-	if projectID != "" {
-		spawnArgs["projectId"] = projectID
+	if chosen.ProjectCleared {
+		spawnArgs["withoutProject"] = true
+	} else if chosen.ProjectID != "" {
+		spawnArgs["projectId"] = chosen.ProjectID
 	} else if activeProj := a.activeProjectID(); activeProj != "" && taskID == "" {
 		spawnArgs["projectId"] = activeProj
 	}
-	if cwd != "" {
-		spawnArgs["cwd"] = cwd
+	if chosen.Cwd != "" {
+		spawnArgs["cwd"] = chosen.Cwd
 	}
 	res, err := a.dispatcher.Execute(context.Background(), "pane.spawn", spawnArgs)
 	if err != nil {

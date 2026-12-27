@@ -26,6 +26,7 @@ type LaunchAsk struct {
 	Subtitle        string
 	Prompt          string
 	AllowPromptEdit bool
+	PromptRequired  bool // a blank prompt is not confirmed
 	ProfileID       string
 	ProjectID       string
 	Cwd             string
@@ -33,11 +34,14 @@ type LaunchAsk struct {
 }
 
 // LaunchConfirmed is emitted via page.Result when the user confirms the launch dialog.
+// ProjectCleared says that the user took the project away, so none is to be filled in. Prompt
+// is the whole text as confirmed, also when nothing is left of it.
 type LaunchConfirmed struct {
-	ProfileID string
-	ProjectID string
-	Cwd       string
-	Prompt    string
+	ProfileID      string
+	ProjectID      string
+	ProjectCleared bool
+	Cwd            string
+	Prompt         string
 }
 
 // LaunchCreate is emitted via page.Result when the user activates `+` on a strip
@@ -72,8 +76,10 @@ type Launch struct {
 	title           string
 	subtitle        string
 	allowPromptEdit bool
+	promptRequired  bool
 	profileID       string
 	projectID       string
+	projectCleared  bool
 	cwd             string
 	presetCwd       string
 	cwdUserPicked   bool
@@ -98,6 +104,7 @@ func LaunchSpec(ask LaunchAsk) page.Spec {
 				title:           cmp.Or(strings.TrimSpace(ask.Title), "Launch Prompt"),
 				subtitle:        strings.TrimSpace(ask.Subtitle),
 				allowPromptEdit: ask.AllowPromptEdit,
+				promptRequired:  ask.PromptRequired,
 				profileID:       strings.TrimSpace(ask.ProfileID),
 				projectID:       strings.TrimSpace(ask.ProjectID),
 				cwd:             presetCwd,
@@ -182,6 +189,11 @@ func (p *Launch) Facts(s page.Snapshot) page.Facts {
 func (p *Launch) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	p.ensureSynced(s)
 	switch in := in.(type) {
+	case page.Settle:
+		_, valW := launchColumns(in.W)
+		p.promptBuf.SetWrapWidth(promptWidth(valW))
+		p.promptBuf.SetWrapMode(textedit.WrapInput)
+		p.promptBuf.SetVisualLines(visualLinesEnabled(s))
 	case page.Type:
 		if p.editingPrompt {
 			p.promptBuf.TypeRune(in.Rune)
@@ -312,6 +324,7 @@ func (p *Launch) command(name string, s page.Snapshot) []page.Effect {
 	case "clear_row":
 		if p.rowIdx == launchRowProject {
 			p.selectProject("", s)
+			p.projectCleared = true
 		} else if p.rowIdx == launchRowCwd {
 			p.cwd = ""
 			p.cwdUserPicked = false
@@ -341,7 +354,7 @@ func (p *Launch) activate(s page.Snapshot) []page.Effect {
 		if p.projectCur >= len(projs) {
 			return []page.Effect{page.Result{Value: LaunchCreate{Kind: "project", ProjectID: p.projectID}}}
 		}
-		if p.projectCur >= 0 && p.projectCur < len(projs) && p.projectID != projs[p.projectCur].ID {
+		if !p.projectCleared && p.projectCur >= 0 && p.projectCur < len(projs) && p.projectID != projs[p.projectCur].ID {
 			p.selectProject(projs[p.projectCur].ID, s)
 		}
 	case launchRowCwd:
@@ -382,6 +395,11 @@ func (p *Launch) confirm(s page.Snapshot) []page.Effect {
 		p.errMsg = reason
 		return []page.Effect{page.Status{Text: reason, IsErr: true}}
 	}
+	if p.promptRequired && strings.TrimSpace(p.promptBuf.String()) == "" {
+		p.rowIdx = launchRowPrompt
+		p.errMsg = "Type a prompt before sending (i to type, esc to cancel)"
+		return []page.Effect{page.Status{Text: p.errMsg, IsErr: true}}
+	}
 	if p.profileID == "" {
 		if profs := p.profiles(s); len(profs) > 0 {
 			p.profileID = profs[0].ID
@@ -396,10 +414,11 @@ func (p *Launch) confirm(s page.Snapshot) []page.Effect {
 	return []page.Effect{
 		page.Status{Text: "", IsErr: false},
 		page.Result{Value: LaunchConfirmed{
-			ProfileID: p.profileID,
-			ProjectID: p.projectID,
-			Cwd:       p.cwd,
-			Prompt:    p.promptBuf.String(),
+			ProfileID:      p.profileID,
+			ProjectID:      p.projectID,
+			ProjectCleared: p.projectCleared,
+			Cwd:            p.cwd,
+			Prompt:         p.promptBuf.String(),
 		}},
 	}
 }
@@ -475,6 +494,7 @@ func (p *Launch) jumpStrip(first bool, s page.Snapshot) {
 func (p *Launch) selectProject(projectID string, s page.Snapshot) {
 	changed := p.projectID != projectID
 	p.projectID = projectID
+	p.projectCleared = false
 	if changed {
 		p.cwdUserPicked = false
 		cwds := p.cwds(s)

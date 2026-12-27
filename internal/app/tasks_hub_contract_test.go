@@ -127,6 +127,7 @@ func newHub(t *testing.T, w, h int) *hubUI {
 	u := &hubUI{uiHarness: &uiHarness{t: t, st: st, a: a}, mux: m}
 	u.set("setting", "ui.tasks_layout", "value", "split")
 	u.set("setting", domain.TabsPlaceSetting, "value", domain.TabsAtTop)
+	u.set("setting", store.SettingPromptLaunchPicker, "value", false)
 	u.resize(w, h)
 	u.press("g", "4")
 	if a.ui.page != pageTasks {
@@ -427,7 +428,7 @@ func TestHubActionsOnEverySurface(t *testing.T) {
 		tools[tool.Name] = tool
 	}
 	for _, tc := range []struct{ verb, mode, key, when, params string }{
-		{"send_prompt", "minor.task", "", "focusedKind==task", "id:ref:task! text:string:! paneId:ref:pane harness:ref:harness spawnNew:bool: profileId:ref:profile model:string: projectId:ref:project cwd:string:"},
+		{"send_prompt", "minor.task", "", "focusedKind==task", "id:ref:task! text:string:! paneId:ref:pane harness:ref:harness spawnNew:bool:"},
 		{"hub_compose", "normal", "m", "page==tasks", ""},
 		{"hub_pick_target", "normal", "W", "page==tasks", "paneId:ref:pane"},
 		{"hub_cycle_view", "normal", "alt+v", "page==tasks", "view:string:=all,active,needs_you,done"},
@@ -1032,7 +1033,6 @@ func TestComposerSpawnsWithoutLivePane(t *testing.T) {
 	u.wantText("target", u.hub(), "New codex pane")
 	u.compose("begin")
 	u.press("ctrl+s") // the other way to send
-	u.press("enter")  // confirm Launch modal
 	u.wantInsert(false)
 	u.wantSent()
 	if len(u.mux.spawned) != 1 || u.mux.spawned[0].TaskID != "solo" || u.mux.spawned[0].Harness != "codex" || u.mux.spawned[0].InitialPrompt != "begin" {
@@ -1160,9 +1160,6 @@ func TestComposerKeepsTextWhenSendingFails(t *testing.T) {
 			tc.fail(u.mux, errors.New("pty went away"))
 			u.compose("precious words")
 			u.press("enter")
-			if tc.name == "new pane" {
-				u.press("enter") // confirm Launch modal
-			}
 			u.wantInsert(false)
 			if !u.a.ui.statusIsErr || !strings.Contains(u.a.ui.statusMsg, "pty went away") {
 				t.Errorf("status = %q err=%v", u.a.ui.statusMsg, u.a.ui.statusIsErr)
@@ -1176,9 +1173,6 @@ func TestComposerKeepsTextWhenSendingFails(t *testing.T) {
 				t.Fatalf("draft = %q", got)
 			}
 			u.press("enter")
-			if tc.name == "new pane" {
-				u.press("enter") // confirm Launch modal
-			}
 			if !tc.retried(u.mux) {
 				t.Errorf("retry: sent=%q spawned=%+v", u.mux.sent, u.mux.spawned)
 			}
@@ -1255,7 +1249,6 @@ func TestTargetPickerRoutesPrompts(t *testing.T) {
 	u.choose("new ", "New ")
 	u.wantText("new target", target(), "New ")
 	send("third")
-	u.press("enter") // confirm Launch modal
 	if len(u.mux.spawned) != 1 || u.mux.spawned[0].InitialPrompt != "third" || u.mux.spawned[0].TaskID != "main" {
 		t.Errorf("spawned %+v", u.mux.spawned)
 	}

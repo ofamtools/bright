@@ -768,6 +768,10 @@ func (p *Page) finished(in page.Finished, s page.Snapshot) []page.Effect {
 			p.pendingTagView = ""
 		}
 	case "task.send_prompt":
+		p.sentText = cmp.Or(in.Text, p.sentText)
+		if in.Err != nil && p.sentTaskID != "" {
+			p.hubDrafts[p.sentTaskID] = p.sentText
+		}
 		if in.Err == nil && p.sentTaskID != "" {
 			delete(p.hubDrafts, p.sentTaskID)
 			p.hubBuf.Clear()

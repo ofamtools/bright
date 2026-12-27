@@ -51,6 +51,7 @@ func newUI(t *testing.T) *uiHarness {
 	if err := store.SeedDemo(ctx, st); err != nil {
 		t.Fatal(err)
 	}
+	_, _ = st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: store.SettingPromptLaunchPicker}, "value", false)
 	cat := catalog.NewDefault()
 	m := mux.New(nil)
 	t.Cleanup(m.StopAll)
@@ -401,8 +402,6 @@ func TestAddCustomPropertyForm(t *testing.T) {
 
 func TestSpawnPaneForm(t *testing.T) {
 	h := newUI(t)
-	_, _ = h.st.SetProperty(context.Background(), domain.Ref{Kind: "setting", ID: "ui.prompt_launch_picker"}, "value", false)
-	h.a.reloadCache()
 	h.a.ui.page = pageAgents
 	h.press("n")
 	h.wantForm()
@@ -648,8 +647,6 @@ func TestInvalidIntegerKeepsFormOpen(t *testing.T) {
 
 func TestEscUnwindsChildPickerThenForm(t *testing.T) {
 	h := newUI(t)
-	_, _ = h.st.SetProperty(context.Background(), domain.Ref{Kind: "setting", ID: "ui.prompt_launch_picker"}, "value", false)
-	h.a.reloadCache()
 	h.a.ui.page = pageAgents
 	h.press("n")
 	h.fill("Keep me", "title")
@@ -689,8 +686,6 @@ func TestEscUnwindsChildPickerThenForm(t *testing.T) {
 
 func TestBracketsNeverSwitchPageInsideForm(t *testing.T) {
 	h := newUI(t)
-	_, _ = h.st.SetProperty(context.Background(), domain.Ref{Kind: "setting", ID: "ui.prompt_launch_picker"}, "value", false)
-	h.a.reloadCache()
 	h.a.ui.page = pageAgents
 	h.press("n")
 	h.wantForm()
