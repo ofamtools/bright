@@ -87,7 +87,6 @@ func (r row) section() string               { return r.in }
 func (r row) called(name string) bool       { return r.name == name }
 func (r row) id() string                    { return r.in + " " + r.name }
 func (r row) look() look                    { return r.looks }
-func (r row) ofPart() releasebook.Part      { return r.part }
 func (r row) ofThing() whatsnew.Thing       { return r.thing }
 func (r row) says() string                  { return r.about }
 func (r row) record() (domain.Record, bool) { return r.rec, r.has }
@@ -99,12 +98,20 @@ func (r row) nothing() string {
 	return "There is nothing to open here"
 }
 
+// entry is the branch of a row as it stands in the queue. A branch that stays out has no part in the release.
+func (r row) entry(book *releasebook.Book) (domain.Record, bool) {
+	if r.has && r.rec.Kind == "queue_entry" {
+		return book.Entry(r.rec.ID)
+	}
+	return book.EntryOf(r.part)
+}
+
 // goesBack is true for a branch that can still be given back to its agent.
 func (r row) goesBack(book *releasebook.Book) bool {
 	if r.is != onBranch {
 		return false
 	}
-	e, ok := book.EntryOf(r.part)
+	e, ok := r.entry(book)
 	return ok && slices.Contains([]string{domain.EntryReady, domain.EntryTaken, domain.EntryGettingReady, domain.EntryWaitsForYou}, e.StringProp("state"))
 }
 
