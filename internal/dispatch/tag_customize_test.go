@@ -52,6 +52,14 @@ func TestTagChoosesTheAgentAndIsFilledInByTheNoun(t *testing.T) {
 	if pane := run("pane.spawn", map[string]any{"taskId": quoted.ID}); !quoted.HasTag("agy") || pane.StringProp("harness") != "claude" {
 		t.Errorf("a quoted tag of the task started %q", pane.StringProp("harness"))
 	}
+	saved := quoted.Clone().Props
+	saved["title"] = "Explain `#agy` and `#neon`"
+	if rec, err := st.Patch(ctx, quoted.Ref(), saved); err != nil || !rec.HasTag("neon") {
+		t.Fatalf("saved %v: %v", rec.Props, err)
+	}
+	if pane := run("pane.spawn", map[string]any{"taskId": quoted.ID}); pane.StringProp("harness") != "claude" {
+		t.Errorf("a tag that a full save quotes started %q", pane.StringProp("harness"))
+	}
 	run("tag.add", map[string]any{"kind": "task", "id": quoted.ID, "tag": "agy"})
 	if pane := run("pane.spawn", map[string]any{"taskId": quoted.ID}); pane.StringProp("harness") != "antigravity" {
 		t.Errorf("a tag that was given started %q", pane.StringProp("harness"))

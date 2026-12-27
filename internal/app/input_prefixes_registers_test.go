@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"bright/internal/dispatch"
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/page"
@@ -390,9 +391,35 @@ func TestRegistersSwitchedOffLeaveOneSlot(t *testing.T) {
 	if e, ok := a.resolveRegisterEntry("a"); !ok || e.Text != "Two" {
 		t.Fatalf("each name means the one slot: %+v", e)
 	}
+	copiedElsewhere(t, "Three")
+	if clip := dispatch.ReadClipboard(); clip != "Three" {
+		t.Fatalf("the clipboard has %q", clip)
+	}
+	res, err := a.dispatcher.Execute(ctx, "register.list", nil)
+	if all, _ := res.Data.([]domain.RegisterEntry); err != nil || len(all) != 1 || all[0].Name != domain.RegUnnamed || all[0].Text != "Two" {
+		t.Fatalf("the list has more than the one slot: %+v %v", res.Data, err)
+	}
+	res, err = a.dispatcher.Execute(ctx, "register.show", map[string]any{"register": "+"})
+	if e, _ := res.Data.(domain.RegisterEntry); err != nil || e.Text != "Two" {
+		t.Fatalf("+ is the one slot too: %+v %v", res.Data, err)
+	}
+	if e, ok := a.resolveRegisterEntry("+"); !ok || e.Text != "Two" {
+		t.Fatalf("+ in the app: %+v", e)
+	}
 	a.openInput(input.Prompt{Title: "Note", Text: ""}, false, nil, nil)
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+r"})
 	if ip, ok := a.activeInputPage(); !ok || strings.TrimSpace(ip.Text()) != "Two" {
 		t.Fatalf("ctrl+r puts the one slot in, overlay %q", a.ui.currentOverlay())
 	}
+}
+
+// copiedElsewhere puts a text on the clipboard that these tests read. The real one is not touched.
+func copiedElsewhere(t *testing.T, text string) {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "pbpaste"), []byte("#!/bin/sh\nprintf %s '"+text+"'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	t.Setenv("BRIGHT_NO_EXEC", "")
 }

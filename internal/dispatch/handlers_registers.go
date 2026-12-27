@@ -34,13 +34,15 @@ func (d *Dispatcher) dispatchRegisterAction(ctx context.Context, actionID string
 	switch actionID {
 	case "register.list":
 		entries := d.registerEntries(ctx)
-		if clip := strings.TrimSpace(ReadClipboard()); clip != "" {
-			entries = append(entries, domain.RegisterEntry{
-				Name:  domain.RegClipboard,
-				Kind:  domain.RegisterText,
-				Text:  clip,
-				Label: "System clipboard",
-			})
+		if d.registersOn(ctx) {
+			if clip := strings.TrimSpace(ReadClipboard()); clip != "" {
+				entries = append(entries, domain.RegisterEntry{
+					Name:  domain.RegClipboard,
+					Kind:  domain.RegisterText,
+					Text:  clip,
+					Label: "System clipboard",
+				})
+			}
 		}
 		return Result{
 			ActionID: actionID,
@@ -57,13 +59,13 @@ func (d *Dispatcher) dispatchRegisterAction(ctx context.Context, actionID string
 		if !ok {
 			return Result{}, true, fmt.Errorf("invalid register %q", reg)
 		}
+		if slot != domain.RegBlackHole && !d.registersOn(ctx) {
+			slot = domain.RegUnnamed // the one slot that is left
+		}
 		if slot == domain.RegClipboard {
 			clip := ReadClipboard()
 			entry := domain.RegisterEntry{Name: domain.RegClipboard, Kind: domain.RegisterText, Text: clip, Label: "System clipboard"}
 			return Result{ActionID: actionID, Message: fmt.Sprintf("Register %s: %s", domain.FormatRegisterName(slot), entry.Preview()), Data: entry}, true, nil
-		}
-		if !d.registersOn(ctx) {
-			slot = domain.RegUnnamed
 		}
 		entry, found := d.registers.Get(slot)
 		if !found {

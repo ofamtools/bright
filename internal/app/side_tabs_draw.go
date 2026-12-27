@@ -40,7 +40,7 @@ func (a *App) drawSideTabs(w, sh int, pal render.Palette) {
 		hints := []string{"enter open   p pin", "x close    esc back"}
 		if a.ownPageOrder() {
 			hints = append([]string{"J K move   N group", "- hide     + hidden"}, hints...)
-			if h < 24 {
+			if h < 15+len(a.standardMainPages()) { // the first new page stays in sight
 				hints = hints[:2]
 			}
 		}

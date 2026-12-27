@@ -38,7 +38,22 @@ func TestTagsPageFillsInTheFieldsOfANoun(t *testing.T) {
 			t.Fatalf("no %q on the page:\n%s", want, screen)
 		}
 	}
-	if strings.Contains(screen, "{") || strings.Contains(screen, "tag-ask") {
+	// The inspector next to the page lists every property, also the id.
+	lines, inspector := strings.Split(screen, "\n"), 0
+	for _, line := range lines {
+		if before, _, ok := strings.Cut(line, "INSPECTOR"); ok {
+			inspector = len([]rune(before))
+		}
+	}
+	if inspector == 0 {
+		t.Fatalf("no inspector:\n%s", screen)
+	}
+	var own strings.Builder
+	for _, line := range lines {
+		cells := []rune(line)
+		own.WriteString(string(cells[:min(inspector, len(cells))]) + "\n")
+	}
+	if strings.Contains(own.String(), "{") || strings.Contains(own.String(), "tag-ask") {
 		t.Errorf("raw data on the page:\n%s", screen)
 	}
 
@@ -73,14 +88,19 @@ func TestTagsPageFillsInTheFieldsOfANoun(t *testing.T) {
 	}
 	at("fills_in:task", "priority")
 	u.press("enter")
-	if form := u.screen(); !strings.Contains(form, "Submit") {
-		t.Fatalf("no form:\n%s", form)
+	if form := u.screen(); !strings.Contains(form, "▌ Priority") || !strings.Contains(form, "ctrl+s submit") {
+		t.Fatalf("no form at the priority:\n%s", form)
+	}
+	u.press("G") // the last row, below what fits
+	if form := u.screen(); !strings.Contains(form, "✓ Submit") {
+		t.Fatalf("no way to submit the form:\n%s", form)
 	}
 	u.press("esc")
 	if err := u.a.runAction("tag.customize", map[string]any{"tag": "ask", "part": "fills_in", "noun": "task", "values": map[string]any{"priority": "p1"}}); err != nil {
 		t.Fatal(err)
 	}
 	u.a.refreshCacheIfNeeded()
+	u.screen() // what is filled in moves to the top, and the cursor stays on its field
 	u.a.tell(pageTags, page.Select{Index: 0})
 	if got := tag().TagPart(domain.TagFills, "task")["priority"]; got != "p1" {
 		t.Fatalf("priority %v", got)

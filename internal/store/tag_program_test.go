@@ -140,6 +140,71 @@ func TestATagThatIsOnlyQuotedDoesNothing(t *testing.T) {
 	}
 }
 
+// A program that saves a whole record sends the old list of mentions along with the new text.
+func TestAFullSaveReadsTheMentionsAnew(t *testing.T) {
+	ctx, st := seededStore(t)
+	for _, name := range []string{"demo", "extra"} {
+		mustCreate(t, st, "tag", "tag-"+name, map[string]any{"name": name, "fillsIn": map[string]any{"task": map[string]any{"priority": "p0"}}})
+	}
+	saves := map[string]func(was domain.Record, props map[string]any) domain.Record{
+		"create": func(_ domain.Record, props map[string]any) domain.Record { return mustCreate(t, st, "task", "", props) },
+		"patch": func(was domain.Record, props map[string]any) domain.Record {
+			rec, err := st.Patch(ctx, was.Ref(), props)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return rec
+		},
+	}
+	for name, save := range saves {
+		for _, tc := range []struct {
+			title  string
+			give   []string // tags that the caller adds
+			acting string
+		}{
+			{title: "Explain `#demo`"},
+			{title: "Explain `#demo` and `#extra`"},
+			{title: "Explain `#demo` and `#extra`", give: []string{"extra"}, acting: "extra"},
+			{title: "Do it #demo", acting: "demo"},
+			{title: "Do it #demo like `#extra`", acting: "demo"},
+		} {
+			t.Run(name+" "+tc.title+strings.Join(tc.give, ""), func(t *testing.T) {
+				was := mustCreate(t, st, "task", "", map[string]any{"title": "Explain `#demo`"})
+				props := was.Clone().Props
+				props["title"], props["tags"] = tc.title, append(was.Tags(), tc.give...)
+				rec := save(was, props)
+				var acting []string
+				for _, tag := range []string{"demo", "extra"} {
+					if strings.Contains(tc.title, "#"+tag) && !rec.HasTag(tag) {
+						t.Errorf("#%s cannot be found: %v", tag, rec.Tags())
+					}
+					if domain.HasTagName(rec.ActingTags(), tag) {
+						acting = append(acting, tag)
+					}
+				}
+				if got := strings.Join(acting, " "); got != tc.acting {
+					t.Errorf("%q acts, want %q: %v", got, tc.acting, rec.Props)
+				}
+				if filled := rec.StringProp("priority") == "p0"; filled != (tc.acting != "") {
+					t.Errorf("priority %q", rec.StringProp("priority"))
+				}
+				if v, has := rec.Props[domain.MentionedTags]; has && v == nil {
+					t.Error("an empty list of mentions was saved")
+				}
+			})
+		}
+	}
+	// A tag that was taken off and is given again is meant, whatever the old list says.
+	rec := mustCreate(t, st, "task", "", map[string]any{"title": "Explain", "tags": []string{"demo"}, domain.MentionedTags: []string{"demo"}})
+	if _, err := st.Patch(ctx, rec.Ref(), map[string]any{"tags": []string{}}); err != nil {
+		t.Fatal(err)
+	}
+	rec, err := st.Patch(ctx, rec.Ref(), map[string]any{"title": "Explain", "tags": []string{"demo"}, domain.MentionedTags: []string{"demo"}})
+	if err != nil || !domain.HasTagName(rec.ActingTags(), "demo") {
+		t.Fatalf("given again: %v %v", rec.Props, err)
+	}
+}
+
 func TestATagFillsInWhatEveryRecordHas(t *testing.T) {
 	ctx, st := seededStore(t)
 	const day = "2026-01-31T09:00:00Z"

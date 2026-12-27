@@ -122,7 +122,7 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 			x = a.drawBarSign(x, end, pinSign(bar.pins), "pins", pal.TextDim, 0, pal)
 		}
 		label, active := tab.label, i == current
-		if tab.num != "" {
+		if !tab.pinned { // as planTopBar counted it, also for a main page without a number
 			label = a.topTabLabel(tab.num, tab.label, active, sw)
 		}
 		startX := x

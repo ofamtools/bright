@@ -52,33 +52,36 @@ func (w *taggedWrite) applyBook(book domain.TagBook, props map[string]any, inlin
 		w.spoken = slices.Clone(w.fresh)
 	}
 	w.picked = picked
-	quoted := domain.Record{Props: w.given}.MentionedTags()
 	for _, tag := range picked {
-		if !domain.HasTagName(w.fresh, tag) && !domain.HasTagName(quoted, tag) {
+		if !domain.HasTagName(w.fresh, tag) {
 			w.fresh = append(w.fresh, tag)
 		}
 	}
 }
 
 // keepMentions writes down which tags are only quoted. A tag that is written without quotes, or
-// that somebody gives the record, is no mere mention any more.
+// that somebody gives the record, is no mere mention any more. A write of the whole record brings
+// its old list along, so that list only counts as far as the texts and tags of the write agree.
 func (w *taggedWrite) keepMentions(before domain.Record) {
-	if _, said := w.given[domain.MentionedTags]; said {
-		return
-	}
-	_, retagged := w.given["tags"]
 	was := before.MentionedTags()
-	now := slices.DeleteFunc(slices.Clone(was), func(tag string) bool {
-		return domain.HasTagName(w.spoken, tag) || domain.HasTagName(w.picked, tag) && !before.HasTag(tag)
+	base := was
+	if _, said := w.given[domain.MentionedTags]; said {
+		base = domain.Record{Props: w.given}.MentionedTags()
+	}
+	now := slices.DeleteFunc(slices.Clone(base), func(tag string) bool {
+		givenAnew := domain.HasTagName(w.picked, tag) && domain.HasTagName(was, tag) && !before.HasTag(tag)
+		return domain.HasTagName(w.spoken, tag) || givenAnew
 	})
+	_, retagged := w.given["tags"]
 	for _, tag := range w.inline {
 		held := before.HasTag(tag) && !retagged
 		if !held && !domain.HasTagName(w.spoken, tag) && !domain.HasTagName(w.picked, tag) && !domain.HasTagName(now, tag) {
 			now = append(now, tag)
 		}
 	}
+	w.fresh = slices.DeleteFunc(w.fresh, func(tag string) bool { return domain.HasTagName(now, tag) })
 	switch {
-	case slices.Equal(was, now):
+	case slices.Equal(base, now):
 	case len(now) == 0:
 		w.props[domain.MentionedTags] = nil
 	default:
@@ -89,15 +92,7 @@ func (w *taggedWrite) keepMentions(before domain.Record) {
 // actsAlready is true for a tag that did its work when it came. One that was only quoted until
 // now did nothing yet.
 func (w *taggedWrite) actsAlready(before domain.Record, tag string) bool {
-	if !before.HasTag(tag) {
-		return false
-	}
-	if !domain.HasTagName(before.MentionedTags(), tag) {
-		return true
-	}
-	quoted, said := w.given[domain.MentionedTags]
-	given := domain.Record{Props: map[string]any{domain.MentionedTags: quoted}}.MentionedTags()
-	return !domain.HasTagName(w.spoken, tag) && (!said || domain.HasTagName(given, tag))
+	return before.HasTag(tag) && !domain.HasTagName(before.MentionedTags(), tag)
 }
 
 func (w *taggedWrite) cloneAndFillPatch(before domain.Record) {
@@ -109,6 +104,9 @@ func (w *taggedWrite) cloneAndFillPatch(before domain.Record) {
 func (w *taggedWrite) fillNew(props map[string]any) {
 	w.props = props
 	w.keepMentions(domain.Record{})
+	if props[domain.MentionedTags] == nil {
+		delete(props, domain.MentionedTags)
+	}
 	applyInlineAutoTagsToProps(props, slices.Concat(w.inline, w.book.MoreTags(w.schema, w.fresh)))
 	filled := map[string]any{}
 	w.book.Fill(w.schema, w.fresh, w.given, filled)

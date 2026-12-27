@@ -1,5 +1,53 @@
 [
 {
+  "version": "v0.3.139",
+  "date": "2026-12-27",
+  "summary": "Programmable [[Tags]], [[By pane]] at #2 with live terminal drawer, [[Code Files]] noun, file pickers & modal editors, universal `@/$#` prefixes & [[Vim Registers]], Rex key fixes, and 6 new [[Pipelines]]",
+  "changes": [
+    {
+      "text": "Programmable `#tags` (`ui.tag_programs`) with `strip` / `#!tag` override, `#agy`/`#neon` agent profile routing, `#ask` → [[My Questions]], and a schema-driven [[Tags]] page (`ui.tags_page`)",
+      "where": "Tags page or any input field",
+      "look": "Open the Tags page or include `#ask`, `#agy`, `#neon`, or `#!tag` in a task or prompt",
+      "setting": "ui.tag_programs",
+      "feature": "Programmable Tags"
+    },
+    {
+      "text": "[[By pane]] is now standard page #2 (`g 2`) with a toggleable live terminal drawer (`v` toggle, `enter`/`i` attach, `z` zoom), and [[Code Files]] (`code_file`) are separated from [[Documents & Artifacts]]",
+      "where": "By pane ({page:by_pane}) and Data ({page:data})",
+      "open": "by_pane",
+      "look": "Press `g 2` to open By pane and `v` to toggle the live terminal drawer",
+      "setting": "ui.by_pane_standard_page",
+      "feature": "By Pane & Code Files"
+    },
+    {
+      "text": "Interactive shell panes no longer create bogus [[Decisions]], and [[Today]] shows the Assigned vs Created & Modified split in Today page, modal, and Inspector",
+      "where": "Today ({page:today}) and Decisions ({page:questions})",
+      "look": "Inspect a Today task to see its Assigned vs Created & Modified breakdown",
+      "setting": "ui.tasks_today_views",
+      "feature": "Shell Hooks & Today"
+    },
+    {
+      "text": "Typed `path`/`file`/`dir` schema properties, reusable file picker modal, first-class file readers, and a modal [[Editor]] (`file.write`/`file.query`/`file.set_value`) for JSON, CSV, and Markdown",
+      "where": "Files ({page:files}) and any form with path/file/dir fields",
+      "look": "Open any JSON, CSV, or Markdown file to read or edit with Vim motions, table, tree, or outline views",
+      "feature": "Files & Modal Editor"
+    },
+    {
+      "text": "Universal `@`/`/`/`$`/`#` input prefixes (`ui.input_prefixes`), `ctrl+x` insert/modal triggers, `ctrl+r` filter cycling, and multi-register Vim yank/paste (`ui.registers_enabled`)",
+      "where": "Any textbox, composer, or modal",
+      "look": "Type `@`, `/`, `$`, or `#` in any input, or use `\"a`..`\"z` / `\"@` / `\"+` registers",
+      "setting": "ui.input_prefixes",
+      "feature": "Prefixes & Registers"
+    },
+    {
+      "text": "Rex `ctrl+[` (Esc) & `ctrl+r` decoding, wired `mux.leader` setting, global binding gap fixes, and 6 new built-in [[Pipelines]]",
+      "where": "Pipelines ({page:pipelines}) and live PTY sessions",
+      "look": "Open Pipelines to see the 6 new workflows (Bug Fix, PR Review, Feature Spec, Hygiene, Arena, Docs)",
+      "feature": "Rex Keys & Pipelines"
+    }
+  ]
+},
+{
   "version": "v0.3.138",
   "date": "2026-12-27",
   "summary": "Prompt actions open an icon-strip [[Launch Picker]] for [[Profile]], [[Project]], and [[Directory]]",
