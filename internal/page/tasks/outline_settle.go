@@ -7,17 +7,20 @@ import (
 
 func (p *Page) settleFull(w, h int, modalOpen bool, s page.Snapshot) []page.Effect {
 	idx := p.index.of(s)
+	p.settleScreens(modalOpen, s)
 	p.followActive(modalOpen, s)
 	base := p.baseTasks(s)
-	if modalOpen {
+	if modalOpen && !p.twoScreens(s) {
 		base = filterTasksByScope(allTasks(s), s, "", nil)
 	}
 	fv := p.foldViewFor(base, modalOpen, s)
 	folding := p.foldingEnabled(s)
 	tasks := fv.rows()
 	p.gradient.step(s.Now(), tasksRunningGradientEnabled(s) && !modalOpen, tasksGradientSpeed(s), p.index.anyRunningPane(tasks))
-	curIdx := p.b.at(len(tasks))
-	p.b.selectAt(curIdx, len(tasks))
+	curIdx := p.at(len(tasks))
+	if !p.screens.isCovered() {
+		p.b.selectAt(curIdx, len(tasks))
+	}
 	split := p.canSplit(s)
 	if !split {
 		p.hubFocus = false

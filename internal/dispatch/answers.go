@@ -216,7 +216,7 @@ func (d *Dispatcher) canTake(ctx context.Context, paneID string) error {
 	if d.mux == nil {
 		return nil
 	}
-	if p, ok := d.mux.Get(paneID); ok && !p.Alive || !ok && d.paneRecord(ctx, paneID).StringProp("runStatus") == "exited" {
+	if p, ok := d.mux.Get(paneID); ok && !p.Alive || !ok && d.paneClosed(ctx, paneID) {
 		return errors.New("that pane has ended; send the message to another pane")
 	}
 	return nil

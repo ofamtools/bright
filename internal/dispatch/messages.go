@@ -120,6 +120,13 @@ func (d *Dispatcher) paneRecord(ctx context.Context, paneID string) domain.Recor
 	return rec
 }
 
+// paneClosed reports whether the record of a pane that is not here says that it ended or was archived.
+func (d *Dispatcher) paneClosed(ctx context.Context, paneID string) bool {
+	rec := d.paneRecord(ctx, paneID)
+	status := rec.StringProp("runStatus")
+	return rec.BoolProp("archived") || status == "exited" || status == "archived"
+}
+
 // SendToPane is the one way for a text to get into a running pane. The user's own text goes at
 // once, unless it would mix with unsent text. Every other text
 // waits until the agent is free, and in the mode ask also for the okay.

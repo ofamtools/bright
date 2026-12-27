@@ -142,7 +142,12 @@ func branchNames(raw any) []string {
 func (d *Dispatcher) queueAdd(ctx context.Context, actionID string, args map[string]any) (Result, error) {
 	e := queue.Entry{
 		QueueID: strArg(args, "queueId"), Title: strArg(args, "title"), Branch: strArg(args, "branch"), Text: strArg(args, "text"),
-		PaneID: cmp.Or(strArg(args, "paneId"), d.currentStorePaneID(ctx)), LaneID: strArg(args, "laneId"), TaskID: strArg(args, "taskId"),
+		PaneID: strArg(args, "paneId"), LaneID: strArg(args, "laneId"), TaskID: strArg(args, "taskId"),
+	}
+	// One that is given and empty is gone. Then no other takes its place.
+	missing := func(name string) bool { _, given := args[name]; return !given }
+	if missing("paneId") {
+		e.PaneID = d.currentStorePaneID(ctx)
 	}
 	if raw := args["values"]; raw != nil {
 		if e.Values = jsonMapArg(args, "values"); len(e.Values) == 0 && strArg(args, "values") != "{}" {
@@ -159,7 +164,12 @@ func (d *Dispatcher) queueAdd(ctx context.Context, actionID string, args map[str
 		}
 	}
 	pane := d.paneRecord(ctx, e.PaneID)
-	e.LaneID, e.TaskID = cmp.Or(e.LaneID, pane.StringProp("laneId")), cmp.Or(e.TaskID, pane.StringProp("taskId"))
+	if missing("laneId") {
+		e.LaneID = pane.StringProp("laneId")
+	}
+	if missing("taskId") {
+		e.TaskID = pane.StringProp("taskId")
+	}
 	q, err := d.store.Get(ctx, domain.Ref{Kind: "queue", ID: e.QueueID})
 	if e.QueueID != "" && err != nil {
 		return Result{}, err

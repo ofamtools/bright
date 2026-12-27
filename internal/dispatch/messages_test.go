@@ -3,6 +3,7 @@ package dispatch
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -40,6 +41,10 @@ func (f *fakeDesk) List() []mux.PaneInfo {
 		return f.panes
 	}
 	return []mux.PaneInfo{{ID: "p1", Title: "Worker", Alive: true}}
+}
+func (f *fakeDesk) Close(id string) error {
+	f.panes = slices.DeleteFunc(f.List(), func(p mux.PaneInfo) bool { return p.ID == id })
+	return nil
 }
 func (f *fakeDesk) Attended(string) bool { return f.at }
 func (f *fakeDesk) Ready(string) bool    { return !f.busy && !f.asks }

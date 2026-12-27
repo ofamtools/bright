@@ -617,7 +617,7 @@ func (p *Page) hubTask(s page.Snapshot) (domain.Record, bool) {
 	if len(tasks) == 0 {
 		return domain.Record{}, false
 	}
-	return tasks[p.b.at(len(tasks))], true
+	return tasks[p.at(len(tasks))], true
 }
 
 func (p *Page) activateHubRow(s page.Snapshot) []page.Effect {

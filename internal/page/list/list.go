@@ -21,6 +21,13 @@ func (l List) Scrolloff() int { return l.scrolloff }
 // Select moves the cursor to row i of n, or the nearest one.
 func (l *List) Select(i, n int) { l.cursor = clamp(i, n) }
 
+// SelectTop is Select with the row at the top of the space, as far as the end of the list and
+// the scrolloff allow it.
+func (l *List) SelectTop(i, n int) {
+	l.Select(i, n)
+	l.top = l.cursor
+}
+
 // Move moves the cursor by delta rows.
 func (l *List) Move(delta, n int) { l.Select(l.cursor+delta, n) }
 

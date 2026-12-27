@@ -15,6 +15,7 @@ Design: `docs/designs/view-record-design.html`.
 | `title` | Its name in pickers. |
 | `noun` | The noun it was made for. It sorts pickers; it is never a limit. Any view draws any record. |
 | `shape` | Where it is meant to go: `show` (a record page), `dots` (which linked records become dots), `lanes` (lane squares under a row), `part` (a piece for `use`), `card` (a closed card of Tasks > Turns), `open` (the same record in an open card), `feed`, `line`, `answer` and `title` (see Where a turn is shown), or your own word. |
+| `template` | For the shape `show`: `stack` (one column, the default) or `nav` (its sections in a list on the left, the content beside it, as on the Prototypes page). |
 | `layout` | One node. Everything else is nodes inside it. |
 | `builtin`, `seeded`, `nounDefault` | Set on built-ins. A built-in you have not edited is refreshed when bright changes it; one you have edited is never overwritten. |
 
@@ -24,7 +25,7 @@ Set a noun's view with `bright view use --kind task --view record.show` (add `--
 or `--shape lanes` for other shapes; MCP `view.use`), or `g V` on a record page. Choosing
 `record.show` is the way back to the plain page.
 
-Built-ins: `record.show` (= `record.hero` + `record.details`), `task.show`, `record.dots`,
+Built-ins: `record.show` (= `record.hero` + `record.details`), `record.nav` (the same with the template `nav`), `task.show`, `record.dots`,
 `task.dots`, `task.lanes`, `repo.show`, `worktree.show`, `turn.card`, `turn.open`, `turn.feed`, `turn.line`, `turn.answer`, `turn.title`, and `view.show` (the page of a view).
 
 ## Change one slot
@@ -94,7 +95,7 @@ Every key is optional.
 - any record: `@answer` (the last part of its `response`: of an answer in several parts, the outcome), `@label` (its name in lists), `@icon` and `@color` (its noun's), `@linked` and `@nearby` (counts), `@dirty` (how many files of its worktrees are in no commit, or nothing), `@release` (the release that its work went out in, or how that goes on, in a few words; nothing when no branch was handed in for it)
 - `properties`: `@name`, `@text`, `@link`
 - `linked`: `@edge`; in the section title `@plural`, `@icon`, `@color`
-- `links`: `@edge`, `@live` (`"true"` for a pane alive in the mux), `@owner` (the owning record's ID)
+- `links`: `@edge`, `@live` (`"true"` for a pane alive in the mux), `@owner` (the owning record's ID), `@dotbar` (`"true"` when the linked record's noun says in `showInDotBar` that it is a dot: `always`, `live` or `never`)
 - `lanes`: `@own` (`"true"` when the lane belongs to the record), `@root` (root lane or run ID), `@depth` (`"0"`, `"1"`, …)
 - `nearby`: `@via` · `history`: `@seq`, `@time`, `@event`, `@fields`, `@undone` · `tags`: `@name`, `@color`
 - `slots`: `@slot` (its address), `@row` (indented), `@show`, `@now`, `@when`, `@style`, `@says` (for a real record), `@view`, `@used`

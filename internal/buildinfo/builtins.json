@@ -1,4 +1,4 @@
-{"version":"v0.3.158",
+{"version":"v0.3.159",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -153,6 +153,15 @@
 ,{"id":"bind.tasks.hub_overview","title":"hub overview","action":"task.hub_cycle_tab","key":"g h o","mode":"normal","when":"page==tasks"}
 ,{"id":"bind.tasks.hub_panes","title":"hub panes","action":"task.hub_cycle_tab","key":"g h p","mode":"normal","when":"page==tasks"}
 ,{"id":"bind.tasks.hub_thread","title":"hub thread","action":"task.hub_cycle_tab","key":"g h t","mode":"normal","when":"page==tasks"}
+,{"id":"bind.tasks.list_back","title":"all tasks","action":"task.leave_list","key":"h","mode":"normal","when":"page==tasks && tasksList==one && taskUnfolded!=true && !dotFocused"}
+,{"id":"bind.tasks.list_back_arrow","title":"all tasks","action":"task.leave_list","key":"left","mode":"normal","when":"page==tasks && tasksList==one && taskUnfolded!=true && !dotFocused"}
+,{"id":"bind.tasks.list_back_now","title":"all tasks","action":"task.leave_list","key":"backspace","mode":"normal","when":"page==tasks && tasksList==one"}
+,{"id":"bind.tasks.list_fold","title":"fold","action":"task.fold","key":"h","mode":"normal","when":"page==tasks && tasksList==one && taskUnfolded==true && !dotFocused"}
+,{"id":"bind.tasks.list_fold_arrow","title":"fold","action":"task.fold","key":"left","mode":"normal","when":"page==tasks && tasksList==one && taskUnfolded==true && !dotFocused"}
+,{"id":"bind.tasks.list_open","title":"open task","action":"task.fold","key":"l","mode":"normal","when":"page==tasks && tasksList==roots && !dotFocused"}
+,{"id":"bind.tasks.list_open_arrow","title":"open task","action":"task.fold","key":"right","mode":"normal","when":"page==tasks && tasksList==roots && !dotFocused"}
+,{"id":"bind.tasks.list_unfold","title":"unfold","action":"task.fold","key":"l","mode":"normal","when":"page==tasks && tasksList==one && !dotFocused"}
+,{"id":"bind.tasks.list_unfold_arrow","title":"unfold","action":"task.fold","key":"right","mode":"normal","when":"page==tasks && tasksList==one && !dotFocused"}
 ,{"id":"spec.app.about","title":"about","action":"app.about","key":"g A","mode":"normal"}
 ,{"id":"spec.app.upgrade","title":"upgrade","action":"app.upgrade","key":"g U","mode":"normal"}
 ,{"id":"spec.artifacts.browse","title":"artifacts","action":"artifacts.browse","key":"V","mode":"normal"}
@@ -627,6 +636,7 @@
 ,{"id":"ui.tasks_lane_grouping","title":"Tasks > Lanes Grouping Mode","value":"auto"}
 ,{"id":"ui.tasks_lane_strip","title":"Show task lane progress","value":true}
 ,{"id":"ui.tasks_layout","title":"Tasks Page Layout","value":"lanes"}
+,{"id":"ui.tasks_list","title":"Tasks List","value":"tree"}
 ,{"id":"ui.tasks_modal_width_pct","title":"Tasks Modal Width (%)","value":86}
 ,{"id":"ui.tasks_root_spacing","title":"Tasks Root Whitespace","value":true}
 ,{"id":"ui.tasks_stay_on_spawn","title":"Stay on Tasks When Spawning Panes","value":true}
@@ -788,6 +798,7 @@
 ,{"id":"offlimits.remove","title":"Allow something again"}
 ,{"id":"page.close_tab","title":"Close page tab"}
 ,{"id":"page.create","title":"Create custom page"}
+,{"id":"page.cycle_template","title":"Cycle page template"}
 ,{"id":"page.group","title":"Make or name a group of pages"}
 ,{"id":"page.hide","title":"Hide a page of the list"}
 ,{"id":"page.list","title":"List custom pages"}
@@ -982,6 +993,7 @@
 ,{"id":"task.hub_toggle_dock","title":"Toggle the Active Panes dock","key":"g h d"}
 ,{"id":"task.hub_toggle_split","title":"Toggle the task hub split","key":"g H"}
 ,{"id":"task.indent","title":"Indent into subtask","key":">"}
+,{"id":"task.leave_list","title":"Back to all root tasks"}
 ,{"id":"task.list","title":"List tasks"}
 ,{"id":"task.mark_today","title":"Toggle task for Today","key":"t"}
 ,{"id":"task.move","title":"Move task in tree","key":"alt+m"}
@@ -990,6 +1002,7 @@
 ,{"id":"task.move_down","title":"Move task down","key":"J"}
 ,{"id":"task.move_top","title":"Move task to top"}
 ,{"id":"task.move_up","title":"Move task up","key":"K"}
+,{"id":"task.open_list","title":"Open a task's own list"}
 ,{"id":"task.outdent","title":"Outdent subtask","key":"<"}
 ,{"id":"task.pick_priority","title":"Pick task priority","key":"P"}
 ,{"id":"task.pick_status","title":"Pick task status","key":"S"}
