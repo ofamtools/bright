@@ -23,6 +23,7 @@ type store struct {
 	busy    []string
 	search  string
 	mode    string
+	off     string // a setting that is off
 }
 
 func (d *store) Now() time.Time { return now }
@@ -41,7 +42,7 @@ func (d *store) FilterMode(kind string) domain.FilterModeSpec {
 }
 func (d *store) PaneAlive(string) bool              { return false }
 func (d *store) TaskTitle(id string) string         { return "Task " + id }
-func (d *store) Flag(_ string, usual bool) bool     { return usual }
+func (d *store) Flag(id string, usual bool) bool    { return usual && id != d.off }
 func (d *store) Relations(string) []domain.Relation { return nil }
 func (d *store) FollowedRuns() ([]string, bool)     { return d.busy, true }
 func (d *store) Records(kind string) iter.Seq[domain.Record] {
@@ -272,5 +273,62 @@ func TestChangeAPipeline(t *testing.T) {
 	}
 	if text := "Do {{taskTitle}} in {{own}}"; stored(shown(text)) != text || strings.Contains(shown(text), "{") {
 		t.Errorf("the blanks do not come back: %q", shown(text))
+	}
+}
+
+func TestAVersionIsOneRow(t *testing.T) {
+	d := newStore()
+	passed := page.StepResult{ID: "test", Name: "Test", Kind: "shell", Status: "passed", Output: `{"id":"run-1"}`, Started: now.Add(-time.Hour)}
+	run := func(id, status string, props map[string]any) {
+		d.run(id, status, time.Hour, "", passed)
+		r := d.recs["run"][len(d.recs["run"])-1]
+		delete(r.Props, "taskTitle")
+		for name, v := range props {
+			r.Props[name] = v
+		}
+	}
+	d.add("queue", "q", time.Hour, map[string]any{"repoId": "bright"})
+	d.add("queue_entry", "e1", 2*time.Hour, map[string]any{"title": "Night mode", "queueId": "q", "state": "done"})
+	d.add("queue_entry", "e2", 2*time.Hour, map[string]any{"title": "Needs a word", "queueId": "q", "state": "waits_for_you", "reason": "it changes a locked file"})
+	d.add("queue_entry", "e3", 2*time.Hour, map[string]any{"title": "Is repaired", "queueId": "q", "state": "given_back", "reason": "a test failed"})
+	d.add("release", "r1", time.Hour, map[string]any{"version": "v1.2.0", "tag": "v1.2.0", "summary": "Night comes", "state": "out", "tries": 2, "repoId": "bright", "madeBy": "queue", "releasedAt": now.Add(-time.Hour).Format(time.RFC3339)})
+	d.add("release_part", "p1", time.Hour, map[string]any{"title": "Night mode", "releaseId": "r1", "entryId": "e1", "runId": "try", "try": 2, "outcome": "went_out"})
+	run("ready", "passed", map[string]any{"values": map[string]any{"entryId": "e1"}})
+	run("cut", "interrupted", map[string]any{"releaseId": "r1", "goesOnAs": "try"})
+	run("try", "passed", map[string]any{"releaseId": "r1", "goesOnFrom": "cut"})
+	run("install", "passed", map[string]any{"values": map[string]any{"tag": "v1.2.0"}})
+	run("other", "passed", nil)
+	d.recs["release_part"][0].CreatedAt = now
+
+	p, do := newPage(t, d)
+	got := screen(p, d)
+	if n := strings.Count(got, "Build and check"); n != 2 { // the other run, and the pipeline to start
+		t.Errorf("%d rows for runs, want only the one that belongs to nothing:\n%s", n, got)
+	}
+	for _, want := range []string{"NEEDS YOU  1", "Waits for you: it changes", "v1.2.0", "Night comes", "Out at the 2nd try"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %q in:\n%s", want, got)
+		}
+	}
+	if n := NeedYou(d); n != 1 {
+		t.Errorf("%d need you beside the name of the page, want 1", n)
+	}
+
+	do(page.Show{Record: d.recs["release"][0]})
+	do(page.Command{Name: "space"})
+	got = screen(p, d)
+	for _, want := range []string{"Make ready", "2nd try", "went on", "Night mode"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %q inside the version:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "stopped") || strings.Contains(got, "run-1") {
+		t.Errorf("the run that was cut has a row, or data is shown:\n%s", got)
+	}
+
+	d.off = domain.PipelinesGroupSetting
+	p, _ = newPage(t, d)
+	if got = screen(p, d); strings.Contains(got, "v1.2.0") || strings.Contains(got, "Night comes") || strings.Count(got, "Build and check") != 6 {
+		t.Errorf("grouping is off, and it is not a row for each run:\n%s", got)
 	}
 }

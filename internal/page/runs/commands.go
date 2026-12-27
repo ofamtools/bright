@@ -72,6 +72,9 @@ func (p *Page) enter(s page.Snapshot) []page.Effect {
 	switch p.view {
 	case viewList:
 		l, _ := p.current()
+		if g, ok := l.ofBundle(); ok {
+			return []page.Effect{page.Open{Ref: g.about().Record().Ref()}}
+		}
 		if r, ok := l.ofRun(); ok {
 			p.openRun(r.id())
 		} else if target, ok := l.ofPipe(); ok {
@@ -171,6 +174,9 @@ func start(pipelineID, taskID string) []page.Effect {
 // again starts the pipeline of the run in focus on the same task, or the pipeline in focus on
 // a task to pick, unless it always works on the same one.
 func (p *Page) again(s page.Snapshot) []page.Effect {
+	if _, ok := p.onBundle(); ok {
+		return say("r works on one run: space shows those in it")
+	}
 	if r, ok := p.onRun(); ok {
 		if r.live() {
 			return say("It is not done yet. x stops it")

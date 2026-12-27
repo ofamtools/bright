@@ -8,6 +8,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/releasebook"
 )
 
 // The kinds of a step as they are stored. A gate asks the owner, or looks for a text.
@@ -63,14 +64,7 @@ func agentName(name string) string {
 	return upper(name)
 }
 
-// stepName leaves out the number that some steps have in front of their name.
-func stepName(name string) string {
-	name = strings.TrimSpace(name)
-	if num, rest, ok := strings.Cut(name, ". "); ok && num != "" && strings.Trim(num, "0123456789") == "" {
-		return strings.TrimSpace(rest)
-	}
-	return name
-}
+func stepName(name string) string { return releasebook.StepName(name) }
 
 // blanks are the places in an instruction that Bright fills in, and how people see them.
 var blanks = [][2]string{

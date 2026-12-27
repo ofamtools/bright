@@ -109,6 +109,7 @@ type dataCache struct {
 	pipelines      []domain.Record
 	steps          []domain.Record
 	pipeSteps      pipeStepCache
+	releasesAt     int64 // the epoch at which a release or an entry of a queue changed last
 	runs           []domain.Record
 	prs            []domain.Record
 	slackMsgs      []domain.Record
@@ -273,6 +274,14 @@ func (c *dataCache) records(kind string, keep func(domain.Record) bool) []domain
 		}
 	}
 	return out
+}
+
+// storedList is every record of a noun that is not archived, whatever the search and the project are.
+func (c *dataCache) storedList(kind string) []domain.Record {
+	if c.stored == nil {
+		return nil
+	}
+	return c.stored.List(domain.Query{Kind: kind})
 }
 
 func (c *dataCache) settingString(id, fallback string) string {

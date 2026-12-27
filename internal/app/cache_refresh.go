@@ -38,6 +38,7 @@ func (a *App) refreshCacheIfNeeded() {
 	}
 	c.showing(a.listSearch(), project, themed) // the setting for the mode may be another one now
 	stale := c.staleLists(in, changed, texts, a.dataVersion())
+	c.noteReleases(stale)
 	c.loadProjects(stale)
 	c.indexProjects(&a.projectIdx, stale, a.dataVersion(), &a.taskIndex)
 	a.turnTexts.joinAll(replies)
@@ -282,6 +283,16 @@ func (c *dataCache) shows(epoch int64, search listSearch, project, themed string
 func (c *dataCache) showing(search listSearch, project, themed string) {
 	c.mainSearch, c.projectFilter, c.themeProjectID = search, project, themed
 }
+
+// noteReleases keeps when a release or an entry of a queue changed last.
+func (c *dataCache) noteReleases(stale staleLists) {
+	if stale.of("release", "release_part", "queue", "queue_entry") {
+		c.releasesAt = c.epoch
+	}
+}
+
+func (u *uiState) releasesChanged() int64 { return u.cache.lastRelease() }
+func (c *dataCache) lastRelease() int64   { return c.releasesAt }
 
 // readStore takes in what was written, and the records and relations that dots are made of.
 // Those can be of any noun, whatever the filters of the page.
