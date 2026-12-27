@@ -7,7 +7,9 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/refpill"
 	"bright/internal/render"
+	"bright/internal/view"
 	"bright/internal/vt"
 )
 
@@ -314,7 +316,8 @@ func (p *Page) drawPromptPreview(c page.Canvas, s page.Snapshot, padX, y, conten
 
 	// Body heading + scroll indicator
 	body := promptBody(rec)
-	lines := render.Wrap(body, max(12, contentW))
+	pills := refpill.For(s)
+	lines := view.Rich(s, pills, body, max(12, contentW))
 	scroll := min(p.previewScroll, max(0, len(lines)-1))
 	heading := "PROMPT TEMPLATE"
 	if scroll > 0 {
@@ -332,7 +335,7 @@ func (p *Page) drawPromptPreview(c page.Canvas, s page.Snapshot, padX, y, conten
 		c.Screen.DrawTruncated(padX, y, contentW, "(empty prompt body — press e to edit)", pal.Muted, pal.Bg, vt.AttrItalic)
 	} else {
 		for i := scroll; i < len(lines) && y < bodyBottom; i++ {
-			c.Screen.DrawTruncated(padX, y, contentW, lines[i], pal.Text, pal.Bg, 0)
+			lines[i].Draw(c.Screen, padX, y, contentW, pills, refpill.Look{FG: pal.Text, BG: pal.Bg}, pal)
 			y++
 		}
 	}

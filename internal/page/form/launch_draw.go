@@ -79,8 +79,8 @@ func (p *Launch) Draw(c page.Canvas, s page.Snapshot) {
 
 	// Optional Row 3: Prompt text
 	if p.allowPromptEdit {
-		p.drawPromptRow(sc, s, x, y, iw, labelW, stripX, stripAvail, pal)
-		y++
+		most := max(1, min(maxInlineRows, box.Y+box.H-2-y-3)) // some of the details stay in view
+		y += p.drawPromptRow(sc, s, x, y, iw, labelW, stripX, stripAvail, most, pal)
 	}
 
 	// Details area below the strips — displays live details for whichever icon has cursor focus!
@@ -229,22 +229,34 @@ func (p *Launch) drawStripRow(
 	}
 }
 
-func (p *Launch) drawPromptRow(sc *render.Screen, s page.Snapshot, x, y, iw, labelW, valX, valW int, pal render.Palette) {
+// drawPromptRow draws the prompt on one line, and on more while it is written, most at the most.
+// It returns how many.
+func (p *Launch) drawPromptRow(sc *render.Screen, s page.Snapshot, x, y, iw, labelW, valX, valW, most int, pal render.Palette) int {
+	pills := composer.PillsFor(s)
+	edW, rows := promptWidth(valW), 1
+	var wrapped []composer.RichLine
+	var curRow, curCol int
+	if p.editingPrompt {
+		wrapped, curRow, curCol = composer.WrapRichInput(p.promptBuf.String(), p.promptBuf.Cursor(), edW, pills)
+		rows = max(1, min(most, len(wrapped)))
+	}
 	activeRow := p.rowIdx == launchRowPrompt
 	rowBG := pal.Surface
 	if activeRow {
 		rowBG = pal.FocusBg
 	}
-	sc.FillRect(render.Rect{X: x - 1, Y: y, W: iw + 2, H: 1}, ' ', pal.Text, rowBG, 0)
+	sc.FillRect(render.Rect{X: x - 1, Y: y, W: iw + 2, H: rows}, ' ', pal.Text, rowBG, 0)
 	sc.AddHit(render.HitZone{
-		Rect:  render.Rect{X: x - 1, Y: y, W: iw + 2, H: 1},
+		Rect:  render.Rect{X: x - 1, Y: y, W: iw + 2, H: rows},
 		Scope: "modal",
 		Kind:  "launch_prompt",
 		ID:    "prompt",
 		Index: launchRowPrompt,
 	})
 	if activeRow {
-		sc.SetCell(x-1, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: rowBG, Width: 1})
+		for row := range rows {
+			sc.SetCell(x-1, y+row, vt.Cell{Rune: '▌', FG: pal.Focus, BG: rowBG, Width: 1})
+		}
 	}
 	lblFG := pal.TextDim
 	if activeRow {
@@ -252,23 +264,22 @@ func (p *Launch) drawPromptRow(sc *render.Screen, s page.Snapshot, x, y, iw, lab
 	}
 	sc.DrawTruncated(x+1, y, labelW-1, "Prompt", lblFG, rowBG, vt.AttrBold)
 
-	pills := composer.PillsFor(s)
 	if p.editingPrompt {
-		edW := promptWidth(valW)
-		sc.FillRect(render.Rect{X: valX, Y: y, W: valW, H: 1}, ' ', pal.Text, pal.Bg, 0)
-		wrapped, curRow, curCol := composer.WrapRichInput(p.promptBuf.String(), p.promptBuf.Cursor(), edW, pills)
-		if curRow >= 0 && curRow < len(wrapped) {
-			composer.DrawRichLine(sc, valX+1, y, edW, wrapped[curRow], pal.Amber, pal.Bg, vt.AttrBold, pal)
+		sc.FillRect(render.Rect{X: valX, Y: y, W: valW, H: rows}, ' ', pal.Text, pal.Bg, 0)
+		top := max(0, curRow-rows+1)
+		for row := 0; row < rows && top+row < len(wrapped); row++ {
+			composer.DrawRichLine(sc, valX+1, y+row, edW, wrapped[top+row], pal.Amber, pal.Bg, vt.AttrBold, pal)
 		}
-		sc.SetCursor(valX+1+min(curCol, max(edW-1, 0)), y, true)
-		return
+		sc.SetCursor(valX+1+min(curCol, max(edW-1, 0)), y+curRow-top, true)
+		return rows
 	}
 	txt := strings.TrimSpace(p.promptBuf.String())
 	if txt == "" {
 		sc.DrawTruncated(valX, y, valW, "— ("+p.promptNeed()+" — enter/i to type)", pal.Muted, rowBG, vt.AttrItalic)
-		return
+		return rows
 	}
 	composer.DrawCompactRichLine(sc, valX, y, valW, txt, pal.Text, pal.Muted, rowBG, 0, pal, pills)
+	return rows
 }
 
 func (p *Launch) drawDetailsArea(

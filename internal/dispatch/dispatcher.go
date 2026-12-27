@@ -349,7 +349,7 @@ func (d *Dispatcher) resolveProperties(ctx context.Context, kind string, props m
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return err
 	}
-	schema := store.RecordToNounSchema(noun)
+	schema := d.store.NounSchema(ctx, noun)
 	for name, value := range props {
 		query, ok := value.(string)
 		if !ok || query == "" {

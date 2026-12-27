@@ -62,7 +62,7 @@ func nounDotBars() map[string]string {
 	for _, kind := range []string{
 		"pane", "harness", "turn", "file", "code_file", "dir", "snippet", "attachment", "image", "clipboard", "answer", "step",
 		"checklist_item", "check_in", "message", "change", "profile", "tag", "setting", "binding", "mode", "theme", "view",
-		"noun", "rule", "scope", "verb", "filter_mode", "seed", "data_version", "provider_usage", "trusted_folder",
+		"noun", "rule", "scope", "verb", "filter_mode", "seed", "data_version", "provider_usage", "trusted_folder", "form_field",
 		"cli_action", "extension", "integration", "system_source",
 	} {
 		out[kind] = domain.DotBarNever

@@ -8,7 +8,9 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/list"
+	"bright/internal/page/refpill"
 	"bright/internal/render"
+	"bright/internal/view"
 	"bright/internal/vt"
 )
 
@@ -122,12 +124,12 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 	body := render.Rect{X: r.X + 2, Y: r.Y + 2, W: r.W - 4, H: r.H - 3}
 	tasks := p.tasks(s)
 	tabsOn := todayViewsEnabled(s)
-	view := *p.board.cursor(false)
+	looked := *p.board.cursor(false)
 	if p.lastH == 0 {
-		p.settleList(&view, tasks, r.W, r.H, tabsOn)
+		p.settleList(&looked, tasks, r.W, r.H, tabsOn)
 	}
-	cur := view.At(len(tasks))
-	start := view.Top()
+	cur := looked.At(len(tasks))
+	start := looked.Top()
 
 	leftW := max(28, body.W*42/100)
 	rightX := body.X + leftW + 2
@@ -219,7 +221,8 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 	selTask := tasks[cur]
 	prog := progress(selTask, s)
 	ry := body.Y
-	hdrLines, _, _ := render.WrapCells(cmp.Or(selTask.TaskBody(), selTask.Title()), 0, max(8, rightW-2))
+	pills := refpill.For(s)
+	hdrLines := view.Rich(s, pills, cmp.Or(selTask.TaskBody(), selTask.Title()), max(8, rightW-2))
 	for hi, hl := range hdrLines {
 		if ry >= body.Y+body.H-2 {
 			break
@@ -227,7 +230,11 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 		if hi == 0 {
 			c.Screen.DrawText(rightX, ry, 2, "◆ ", pal.Text, pal.Bg, vt.AttrBold)
 		}
-		c.Screen.DrawText(rightX+2, ry, max(8, rightW-2), hl, pal.Text, pal.Bg, vt.AttrBold)
+		look := refpill.Look{FG: pal.Text, BG: pal.Bg}
+		if hi == 0 {
+			look.Attrs = vt.AttrBold
+		}
+		hl.Draw(c.Screen, rightX+2, ry, max(8, rightW-2), pills, look, pal)
 		ry++
 	}
 	_, hCol := healthGlyph(prog.Health, pal)
@@ -327,12 +334,12 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 		Rect:  render.Rect{X: x - 1, Y: y, W: iw + 1, H: max(1, footerY-y)},
 		Scope: "modal", Kind: "region", ID: "list",
 	})
-	view := *p.board.cursor(true)
+	looked := *p.board.cursor(true)
 	if p.lastH == 0 {
-		p.settleList(&view, tasks, box.W, box.H, tabsOn)
+		p.settleList(&looked, tasks, box.W, box.H, tabsOn)
 	}
-	cur := view.At(len(tasks))
-	start := view.Top()
+	cur := looked.At(len(tasks))
+	start := looked.Top()
 	if len(tasks) == 0 {
 		emptyMsg := "No tasks on " + date + ". Press a to add a task to Today, or h/l to view past days."
 		if tabsOn {

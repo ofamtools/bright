@@ -170,7 +170,7 @@ func (s *Store) readTags(ctx context.Context, kind string, props map[string]any)
 	}
 	schema := domain.NounSchema{Kind: kind}
 	if noun, err := s.Get(ctx, domain.Ref{Kind: "noun", ID: kind}); err == nil {
-		schema = noun.NounSchema()
+		schema = s.NounSchema(ctx, noun)
 	}
 	w.setSchema(schema)
 	if len(picked) == 0 && !mentionsTag(props, domain.InlineTagFields(schema, props)) {
@@ -231,7 +231,7 @@ func (s *Store) makeByTags(ctx context.Context, w *taggedWrite, from domain.Reco
 		if err != nil {
 			continue
 		}
-		props, ok := p.MadeByTag(from, w.noun(), noun.NounSchema())
+		props, ok := p.MadeByTag(from, w.noun(), s.NounSchema(ctx, noun))
 		if !ok {
 			continue
 		}

@@ -581,6 +581,9 @@ func (a *App) drawHostedModal(r render.Rect, pal render.Palette) bool {
 		box = tasks.ModalBox(r, newPageSnapshot(a))
 	} else if a.dialogOpen() {
 		box = a.formBox(r, a.dialogBox(r))
+		if fp, ok := p.(*form.Page); ok && fp.Flipped() {
+			box = a.flipBox(r, box, fp)
+		}
 		if d, ok := p.(*confirm.Dialog); ok { // what somebody says yes to has to be readable
 			box = a.confirmBox(r, d)
 			d.Shown(time.Now())

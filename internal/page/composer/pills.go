@@ -3,10 +3,8 @@ package composer
 import (
 	"cmp"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"bright/internal/page"
@@ -16,8 +14,6 @@ import (
 
 	"github.com/mattn/go-runewidth"
 )
-
-const maxPillNameRunes = 24
 
 // AttachmentToken describes one pill inside a text buffer: an @<abs_path> attachment mention, or
 // a reference to a record, which has no Path.
@@ -79,115 +75,15 @@ func (p Pills) tokens(text string) []AttachmentToken {
 
 // FindAttachmentTokens locates all whitespace-delimited @/<abs_path> (or @~/<path>) tokens in text.
 func FindAttachmentTokens(text string) []AttachmentToken {
-	if !strings.Contains(text, "@/") && !strings.Contains(text, "@~/") {
-		return nil
-	}
-	runes := []rune(text)
-	n := len(runes)
 	var out []AttachmentToken
-	for i := 0; i < n; i++ {
-		if runes[i] != '@' {
-			continue
-		}
-		if i > 0 && !unicode.IsSpace(runes[i-1]) {
-			continue
-		}
-		isAbs := i+2 < n && runes[i+1] == '/'
-		isHome := i+3 < n && runes[i+1] == '~' && runes[i+2] == '/'
-		if !isAbs && !isHome {
-			continue
-		}
-		j := i + 1
-		for j < n && !unicode.IsSpace(runes[j]) {
-			j++
-		}
-		raw := string(runes[i:j])
-		path := raw[1:]
-		if !isValidAttachmentTokenPath(path) {
-			i = j - 1
-			continue
-		}
+	for _, file := range refpill.Files(text) {
+		start := utf8.RuneCountInString(text[:file.Start])
+		raw := text[file.Start:file.End]
 		out = append(out, AttachmentToken{
-			Start: i,
-			End:   j,
-			Raw:   raw,
-			Path:  path,
-			Label: formatAttachmentPillLabel(path),
+			Start: start, End: start + utf8.RuneCountInString(raw), Raw: raw, Path: file.Path, Label: "[" + file.Label + "]",
 		})
-		i = j - 1
 	}
 	return out
-}
-
-func isValidAttachmentTokenPath(path string) bool {
-	if len(path) < 2 || strings.HasSuffix(path, "/") {
-		return false
-	}
-	base := filepath.Base(path)
-	return base != "" && base != "." && base != "/" && base != "~"
-}
-
-func formatAttachmentPillLabel(path string) string {
-	return "[📎 " + shortAttachmentName(filepath.Base(path)) + "]"
-}
-
-func shortAttachmentName(base string) string {
-	name := stripGeneratedAttachmentPrefix(base)
-	runes := []rune(name)
-	if len(runes) <= maxPillNameRunes {
-		return name
-	}
-	ext := filepath.Ext(name)
-	extRunes := []rune(ext)
-	if len(extRunes) > 0 && len(extRunes) < maxPillNameRunes-4 {
-		keep := maxPillNameRunes - len(extRunes) - 1
-		return string(runes[:keep]) + "…" + ext
-	}
-	return string(runes[:maxPillNameRunes-1]) + "…"
-}
-
-// stripGeneratedAttachmentPrefix turns "20261224-165439-a1b2c3d4-diagram.png" into "diagram.png"
-// and "clipboard-20261224-165439-a1b2c3d4.png" into "clipboard-a1b2c3d4.png" for compact pills.
-func stripGeneratedAttachmentPrefix(base string) string {
-	// Format 1: YYYYMMDD-HHMMSS-<8hex>-<origName>
-	if len(base) > 25 && isDigits(base[0:8]) && base[8] == '-' && isDigits(base[9:15]) && base[15] == '-' && isHex(base[16:24]) && base[24] == '-' {
-		if rest := base[25:]; rest != "" {
-			return rest
-		}
-	}
-	// Format 2: clipboard-YYYYMMDD-HHMMSS-<8hex>.<ext>
-	if strings.HasPrefix(base, "clipboard-") {
-		rest := strings.TrimPrefix(base, "clipboard-")
-		if len(rest) >= 24 && isDigits(rest[0:8]) && rest[8] == '-' && isDigits(rest[9:15]) && rest[15] == '-' && isHex(rest[16:24]) {
-			return "clipboard-" + rest[16:]
-		}
-	}
-	return base
-}
-
-func isDigits(s string) bool {
-	if s == "" {
-		return false
-	}
-	for i := 0; i < len(s); i++ {
-		if s[i] < '0' || s[i] > '9' {
-			return false
-		}
-	}
-	return true
-}
-
-func isHex(s string) bool {
-	if s == "" {
-		return false
-	}
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
-			return false
-		}
-	}
-	return true
 }
 
 // Plain replaces what is shown as pills with their labels, for plain-text previews.
@@ -309,16 +205,6 @@ func WrapRichInput(text string, cursor, width int, pills Pills) ([]RichLine, int
 	return lines, curRow, curCol
 }
 
-func attachmentPillColors(pal render.Palette) (fg, bg vt.Color) {
-	// Never use pal.Focus or pal.FocusBg for attachment pills.
-	bg = pal.Cyan
-	if bg == pal.Focus || bg == pal.FocusBg || bg.IsDefault() {
-		bg = pal.Emerald
-	}
-	fg = pal.Bg
-	return fg, bg
-}
-
 // DrawRichLine renders a single RichLine, styling attachment pills with a semantic non-Focus badge.
 func DrawRichLine(sc *render.Screen, x, y, w int, line RichLine, fg, bg vt.Color, attrs vt.Attr, pal render.Palette) int {
 	if w <= 0 {
@@ -326,7 +212,7 @@ func DrawRichLine(sc *render.Screen, x, y, w int, line RichLine, fg, bg vt.Color
 	}
 	cx := x
 	limit := x + w
-	pillFG, pillBG := attachmentPillColors(pal)
+	pillFG, pillBG := refpill.FileColors(pal)
 	for _, seg := range line.Segments {
 		rem := limit - cx
 		if rem <= 0 {
@@ -386,7 +272,7 @@ func drawRichLineTruncated(sc *render.Screen, x, y, w int, line RichLine, fg, bg
 	}
 	cx := x
 	limit := x + w - 1 // reserve 1 cell for trailing ellipsis
-	pillFG, pillBG := attachmentPillColors(pal)
+	pillFG, pillBG := refpill.FileColors(pal)
 	for _, seg := range line.Segments {
 		rem := limit - cx
 		if rem <= 0 {

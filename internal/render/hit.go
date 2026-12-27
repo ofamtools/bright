@@ -51,3 +51,16 @@ func (s *Screen) HitsAt(x, y int) []HitZone {
 	}
 	return out
 }
+
+// FindHit returns the topmost hit zone of the frame for one target.
+func (s *Screen) FindHit(scope, kind, id string, index int) (HitZone, bool) {
+	if s == nil {
+		return HitZone{}, false
+	}
+	for i := len(s.hits) - 1; i >= 0; i-- {
+		if z := s.hits[i]; z.Scope == scope && z.Kind == kind && z.ID == id && z.Index == index {
+			return z, true
+		}
+	}
+	return HitZone{}, false
+}

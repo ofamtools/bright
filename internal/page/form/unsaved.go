@@ -23,7 +23,7 @@ func (p *Page) Unsaved() string {
 			}
 		}
 		if text = strings.TrimSpace(text); text != "" {
-			typed = typed || f.Type == domain.PropString || f.Type == domain.PropText || i == at && p.editingText
+			typed = typed || f.Type.IsText() || i == at && p.editingText
 			lines = append(lines, f.Label+": "+text)
 		}
 	}

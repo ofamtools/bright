@@ -12,6 +12,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/list"
+	"bright/internal/page/refpill"
 	"bright/internal/render"
 	"bright/internal/textedit"
 	"bright/internal/view"
@@ -334,9 +335,10 @@ func wrapped(text string, w int, fg vt.Color, attr vt.Attr) []line {
 	return out
 }
 
-func markdown(text string, w int, pal render.Palette) []line {
+// written lays out a text that somebody wrote.
+func written(s page.Snapshot, text string, w int, pal render.Palette) []line {
 	var out []line
-	for _, md := range view.Markdown(text, max(1, w), pal, pal.Text) {
+	for _, md := range view.Written(view.MarkdownOn(s), refpill.For(s), text, max(1, w), pal, pal.Text) {
 		out = append(out, line{text: md.Text, md: &md})
 	}
 	return out

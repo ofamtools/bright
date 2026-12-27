@@ -23,32 +23,52 @@ func Wrap(text string, width int) []string {
 			out = append(out, "")
 			continue
 		}
-		var cur []rune
-		flush := func() {
-			out = append(out, string(cur))
-			cur = cur[:0]
-		}
+		cur, used := "", 0 // the line so far and its cells
 		for _, word := range strings.Fields(para) {
-			wr := []rune(word)
-			if len(cur) > 0 && len(cur)+1+len(wr) <= width {
-				cur = append(cur, ' ')
-				cur = append(cur, wr...)
+			w := wordCells(word)
+			if cur != "" && used+1+w <= width {
+				cur, used = cur+" "+word, used+1+w
 				continue
 			}
-			if len(cur) > 0 {
-				flush()
+			if cur != "" {
+				out = append(out, cur)
 			}
-			for len(wr) > width {
-				out = append(out, string(wr[:width]))
-				wr = wr[width:]
+			for w > width {
+				head := headCells(word, width)
+				out = append(out, head)
+				word = word[len(head):]
+				w = wordCells(word)
 			}
-			cur = append(cur, wr...)
+			cur, used = word, w
 		}
-		if len(cur) > 0 {
-			flush()
+		if cur != "" {
+			out = append(out, cur)
 		}
 	}
 	return out
+}
+
+// wordCells is the width of a word. Most words are plain letters, which need no table.
+func wordCells(word string) int {
+	for i := range len(word) {
+		if word[i] >= 0x7f || word[i] < ' ' {
+			return StringWidth(word)
+		}
+	}
+	return len(word)
+}
+
+// headCells is the start of a word that fits into width cells, and at least one rune of it.
+func headCells(word string, width int) string {
+	used := 0
+	for i, r := range word {
+		w := runewidth.RuneWidth(r)
+		if i > 0 && used+w > width {
+			return word[:i]
+		}
+		used += w
+	}
+	return word
 }
 
 // WrapInput breaks editable text at exactly width runes, keeping every space, and
