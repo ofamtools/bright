@@ -1,5 +1,64 @@
 [
 {
+  "version": "v0.3.140",
+  "date": "2026-12-27",
+  "summary": "Backfill v0.3.139 comparison in [[What's new]] and fix its [[By pane]] shortcut hint",
+  "changes": [
+    {
+      "text": "The v0.3.139 [[Release Page]] now lists its 10 new keys, 14 settings, 18 actions, 2 pages, and 1 noun (`ui.whatsnew_release`)",
+      "where": "What's new ({page:whatsnew})",
+      "open": "whatsnew",
+      "steps": [
+        {
+          "key": "l",
+          "does": "opens the release page for the selected entry"
+        },
+        {
+          "key": "J",
+          "does": "steps to the previous release (v0.3.139)"
+        },
+        {
+          "key": "j",
+          "does": "moves through Keys, Settings, Actions, Pages, and Nouns"
+        },
+        {
+          "key": "space",
+          "does": "toggles a setting or key in place"
+        },
+        {
+          "key": "esc",
+          "does": "goes back to all releases"
+        }
+      ],
+      "expect": "v0.3.139 shows all five sections (10 keys, 14 settings, 18 actions, 2 pages, and 1 noun) ready to inspect or toggle.",
+      "setting": "ui.whatsnew_release",
+      "feature": "What's new"
+    },
+    {
+      "text": "The v0.3.139 [[By pane]] note in [[What's new]] now shows the live shortcut instead of a fixed page number",
+      "where": "What's new ({page:whatsnew}), under v0.3.139",
+      "open": "whatsnew",
+      "steps": [
+        {
+          "key": "j",
+          "does": "moves down to the By pane entry under v0.3.139"
+        },
+        {
+          "key": "enter",
+          "does": "opens the entry details"
+        },
+        {
+          "key": "esc",
+          "does": "closes the entry"
+        }
+      ],
+      "expect": "The look hint prints {page:by_pane} using your current page shortcut and follows it if you move pages.",
+      "feature": "What's new"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.139",
   "date": "2026-12-27",
   "summary": "Programmable [[Tags]], [[By pane]] at #2 with live terminal drawer, [[Code Files]] noun, file pickers & modal editors, universal `@/$#` prefixes & [[Vim Registers]], Rex key fixes, and 6 new [[Pipelines]]",

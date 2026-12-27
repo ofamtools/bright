@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.140","since":"v0.3.139"},
 {"version":"v0.3.139","since":"v0.3.138",
 "keys":[
 {"what":"new","now":{"id":"bind.input.submode.insert","title":"insert actions","action":"input.submode","key":"ctrl+x","mode":"insert"}}
