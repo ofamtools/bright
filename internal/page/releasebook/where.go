@@ -32,19 +32,36 @@ type Where struct {
 
 func (w Where) Way() Way { return w.way }
 
-// Color is the colour of that way on every page.
+// Release is the one that it is in, if that is known.
+func (w Where) Release() Release { return w.in }
+
+// Color is the colour of that way on every page, and Tone its name.
 func (w Where) Color(pal render.Palette) vt.Color {
-	switch w.way {
-	case WaitsForYou:
+	switch w.Tone() {
+	case "orange":
 		return pal.Orange
-	case GoesNext, BeingReady:
+	case "blue":
 		return pal.Blue
-	case IsInWork, InRepair:
+	case "amber":
 		return pal.Amber
-	case IsOut:
+	case "cyan":
 		return pal.Cyan
 	}
 	return pal.Muted
+}
+
+func (w Where) Tone() string {
+	switch w.way {
+	case WaitsForYou:
+		return "orange"
+	case GoesNext, BeingReady:
+		return "blue"
+	case IsInWork, InRepair:
+		return "amber"
+	case IsOut:
+		return "cyan"
+	}
+	return "muted"
 }
 
 // Moves is true while it is on its way without you.
@@ -101,6 +118,11 @@ func (b *Book) WhereIs(entryID string) Where {
 	if !ok {
 		return Where{}
 	}
+	return b.stands(e)
+}
+
+// stands is where one entry is, whatever was handed in after it.
+func (b *Book) stands(e domain.Record) Where {
 	if w, ok := b.ofParts(b.parts[e.ID], time.Time{}); ok {
 		return w
 	}

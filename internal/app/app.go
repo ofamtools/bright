@@ -69,6 +69,7 @@ type App struct {
 	pulls       pullsHost
 	pull        pullHost
 	dirty       *dirtyHost
+	outIn       *outInHost
 	system      *systemHost
 	paste       panePaste
 	keysOf      pageKeys
@@ -153,6 +154,7 @@ func New(opts Options) *App {
 		boards:      &backgroundRead[page.ShowBoards]{},
 		checkouts:   &backgroundRead[page.ShowRepos]{},
 		dirty:       &dirtyHost{},
+		outIn:       &outInHost{},
 		system:      &systemHost{},
 		steps:       &stepsStrip{},
 		pageTabs:    &pageTabs{},

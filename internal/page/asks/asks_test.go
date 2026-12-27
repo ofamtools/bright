@@ -18,7 +18,13 @@ type data struct {
 	page.Snapshot // the methods that these pages do not use
 	records       []domain.Record
 	search        string
+	dots          []domain.DotSpec
 }
+
+func (d data) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	return d.dots, render.DotRenderOptions{Style: domain.DotStyleBlocks, MaxDots: 8, FocusIdx: -1}
+}
+func (d data) FocusedDot() (domain.DotSpec, bool) { return domain.DotSpec{}, false }
 
 func (d data) Records(kind string) iter.Seq[domain.Record] {
 	return slices.Values(slices.DeleteFunc(slices.Clone(d.records), func(r domain.Record) bool { return r.Kind != kind }))
@@ -212,5 +218,30 @@ func TestMyQuestionsShowTheWholeAnswer(t *testing.T) {
 	settled(p, s, 140, 40)
 	if got := frame(p, s, 140, 40); strings.Contains(got, "Why two rules?") {
 		t.Fatalf("the search must look in answers and leave out the rest:\n%s", got)
+	}
+}
+
+func TestHeaderDotsLeaveTheViewsReadable(t *testing.T) {
+	s := decisions()
+	s.dots = []domain.DotSpec{{Kind: "page", Glyph: "▤"}, {Kind: "pr", Glyph: "⌥"}}
+	decisionsPage, minePage := Specs()
+	for _, w := range []int{70, 90, 120, 160} {
+		for name, tc := range map[string]struct {
+			p    page.Page
+			want []string
+		}{
+			"decisions": {settled(decisionsPage.New(), s, w, 30), []string{"Read off the screen"}},
+			"mine":      {settled(minePage.New(), s, w, 30), []string{"By day", "By pane", "1 question"}},
+		} {
+			head := strings.Split(frame(tc.p, s, w, 30), "\n")[1]
+			for _, want := range tc.want {
+				if !strings.Contains(head, want) {
+					t.Errorf("%s at %d: %q is not in the header %q", name, w, want, head)
+				}
+			}
+			if w >= 120 && !strings.Contains(head, "▤⌥") {
+				t.Errorf("%s at %d: no dots in the header %q", name, w, head)
+			}
+		}
 	}
 }

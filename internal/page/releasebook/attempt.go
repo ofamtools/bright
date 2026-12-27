@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"bright/internal/domain"
-	"bright/internal/page"
 )
 
 // Attempt is one try of a release: its run, how long that took, and the branches that it had.
@@ -29,7 +28,7 @@ func (a Attempt) With(outcome string) []Part {
 }
 
 // Attempts are the tries of a release, the first one first.
-func (b *Book) Attempts(s page.Snapshot, r Release) []Attempt {
+func (b *Book) Attempts(s Source, r Release) []Attempt {
 	last := r.Tries()
 	for _, p := range r.all() {
 		last = max(last, p.Try())

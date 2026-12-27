@@ -378,3 +378,53 @@ func TestEditedAndBrokenTaskLanesView(t *testing.T) {
 		t.Fatalf("broken task.lanes fallback colors = %v, want [Border Emerald]", cols)
 	}
 }
+
+// TestRecordDotsKeepsArtifactsAndLeavesOutFineGrainedKinds verifies that record.dots and
+// task.dots show documents, custom pages, links, PRs, context, asks and work records while
+// leaving out files, code files, directories, snippets, steps, checklist items and metadata.
+func TestRecordDotsKeepsArtifactsAndLeavesOutFineGrainedKinds(t *testing.T) {
+	u := newHub(t, uiW, uiH)
+	ctx := context.Background()
+	u.task("t-direct", "Direct dots task", "in_progress")
+	u.add("page", "pg-plan", map[string]any{"title": "Plan page", "pageKind": "markdown", "body": "# Plan", "taskId": "t-direct"})
+	u.add("document", "doc-guide", map[string]any{"title": "Design doc", "taskId": "t-direct"})
+	u.add("link", "lnk-spec", map[string]any{"title": "Spec link", "url": "https://example.com", "taskId": "t-direct"})
+	u.add("pr", "pr-direct", map[string]any{"title": "Direct PR", "status": "open", "taskId": "t-direct"})
+	u.add("context", "ctx-notes", map[string]any{"title": "Project context", "taskId": "t-direct"})
+	u.add("file", "file-noisy", map[string]any{"title": "main.go", "path": "main.go", "taskId": "t-direct"})
+	u.add("code_file", "cf-noisy", map[string]any{"title": "dots.go", "path": "internal/app/dots.go", "taskId": "t-direct"})
+	u.add("dir", "dir-noisy", map[string]any{"title": "internal", "path": "internal", "taskId": "t-direct"})
+	u.add("snippet", "snip-noisy", map[string]any{"title": "Snippet", "code": "x := 1", "taskId": "t-direct"})
+	u.add("message", "msg-noisy", map[string]any{"title": "Ping", "taskId": "t-direct"})
+	u.add("profile", "prof-noisy", map[string]any{"title": "Profile"})
+	if _, err := u.st.Relate(ctx, domain.Ref{Kind: "task", ID: "t-direct"}, "uses", domain.Ref{Kind: "profile", ID: "prof-noisy"}, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	u.selectTask("t-direct")
+	u.screen()
+
+	dots := u.a.dotsForRecord(u.get("task", "t-direct"))
+	refs := make([]string, 0, len(dots))
+	for _, d := range dots {
+		refs = append(refs, d.Ref.String())
+	}
+	for _, want := range []string{"page:pg-plan", "document:doc-guide", "link:lnk-spec", "pr:pr-direct", "context:ctx-notes"} {
+		if !slices.Contains(refs, want) {
+			t.Errorf("dots %v missing wanted artifact %s", refs, want)
+		}
+	}
+	for _, noisy := range []string{"file:file-noisy", "code_file:cf-noisy", "dir:dir-noisy", "snippet:snip-noisy", "message:msg-noisy", "profile:prof-noisy"} {
+		if slices.Contains(refs, noisy) {
+			t.Errorf("dots %v must leave out fine-grained/noisy %s", refs, noisy)
+		}
+	}
+
+	// Opening a custom page dot jumps directly to the Custom Page view.
+	if err := u.a.openDotTarget(domain.Ref{Kind: "page", ID: "pg-plan"}); err != nil {
+		t.Fatalf("openDotTarget(page): %v", err)
+	}
+	if u.a.ui.page != pageCustom {
+		t.Fatalf("opening page dot landed on %s, want %s", u.a.ui.page, pageCustom)
+	}
+}

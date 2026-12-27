@@ -1,4 +1,4 @@
-{"version":"v0.3.156",
+{"version":"v0.3.157",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -579,6 +579,7 @@
 ,{"id":"ui.record_time_prop","title":"Record Time Overlay: Property","value":""}
 ,{"id":"ui.registers_enabled","title":"Vim Registers & Multi-Register Yank/Paste","value":true}
 ,{"id":"ui.relate_top_nouns","title":"Relate Picker Top Nouns","value":"task,project,pane,lane,document,pr,question,command"}
+,{"id":"ui.release_on_records","title":"Records: Say Which Release","value":true}
 ,{"id":"ui.releases_page","title":"Releases: Tab beside Pipelines","value":true}
 ,{"id":"ui.reply_slide","title":"Slide the Reply Box Out","value":true}
 ,{"id":"ui.resume_after_update","title":"Update: Come Back to the Same Place","value":true}
@@ -880,6 +881,7 @@
 ,{"id":"record.toggle_pin","title":"Toggle pin","key":"g *"}
 ,{"id":"record.toggle_star","title":"Toggle star","key":"*"}
 ,{"id":"record.undo","title":"Undo last change","key":"u"}
+,{"id":"record.why_not_out","title":"Why is this not out"}
 ,{"id":"register.clear","title":"Clear registers"}
 ,{"id":"register.list","title":"List registers"}
 ,{"id":"register.pick","title":"Pick register","key":"g \""}

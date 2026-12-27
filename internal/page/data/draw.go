@@ -170,8 +170,18 @@ func (p *Page) drawTable(c page.Canvas, r render.Rect, sc domain.NounSchema, s p
 		c.Screen.DrawTruncated(hx, y, tblX+tblW-hx, hdr+"  (l / enter focus · / filter"+viewHint+")", pal.Text, pal.Bg, vt.AttrBold)
 	}
 	y++
+	descY := y
+	var focusedRec domain.Record
+	hasFocusedRec := len(rows) > 0
+	if hasFocusedRec {
+		focusedRec = rows[p.rows.At(len(rows))]
+	}
+	descEnd := tblX + tblW
+	if hasFocusedRec {
+		descEnd = page.DrawRightDots(c.Screen, tblX+16, tblX+tblW, descY, focusedRec, pal.Bg, pal, s)
+	}
 	if sc.Description != "" {
-		c.Screen.DrawTruncated(tblX, y, tblW, sc.Description, pal.Muted, pal.Bg, vt.AttrItalic)
+		c.Screen.DrawTruncated(tblX, descY, max(8, descEnd-tblX), sc.Description, pal.Muted, pal.Bg, vt.AttrItalic)
 	}
 
 	cols := p.activeColumns(s, rows)
@@ -185,11 +195,6 @@ func (p *Page) drawTable(c page.Canvas, r render.Rect, sc domain.NounSchema, s p
 
 	// Line r.Y+3: column metadata & horizontal scroll strip (separate from column headers).
 	metaY := r.Y + 3
-	var focusedRec domain.Record
-	hasFocusedRec := len(rows) > 0
-	if hasFocusedRec {
-		focusedRec = rows[p.rows.At(len(rows))]
-	}
 	p.drawColumnMetaStrip(c, tblX, bodyX, metaY, tblW, bodyW, sc, cols, activeCol, widths, view, focusedRec, hasFocusedRec)
 
 	// Line r.Y+4: table column header row.

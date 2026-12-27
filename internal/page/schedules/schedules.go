@@ -245,7 +245,8 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 			rem := rec.IntProp("remainingSec")
 			detail = fmt.Sprintf("[%s] %02d:%02d remaining", strings.ToUpper(rec.StringProp("state")), rem/60, rem%60)
 		}
-		c.Screen.DrawTruncated(padX+33, y, max(10, contentW-34), detail, pal.TextDim, bg, 0)
+		rowEnd := page.DrawRightDots(c.Screen, padX+42, padX+contentW, y, rec, bg, pal, s)
+		c.Screen.DrawTruncated(padX+33, y, max(10, rowEnd-(padX+33)), detail, pal.TextDim, bg, 0)
 		c.Screen.MarkRecord(rec, render.Rect{X: padX, Y: y, W: contentW, H: 1})
 		c.Screen.AddHit(render.HitZone{
 			Rect:  render.Rect{X: padX - 1, Y: y, W: contentW + 2, H: 1},

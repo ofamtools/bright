@@ -56,6 +56,8 @@ func (d *Dispatcher) dispatchRelease(ctx context.Context, actionID string, args 
 			return Result{ActionID: actionID, Message: "No release has it", Data: []release.Has{}}, nil
 		}
 		return Result{ActionID: actionID, Message: "Last in " + found[0].Release, Data: found}, nil
+	case "record.why_not_out":
+		return d.whyNotOut(ctx, domain.Ref{Kind: strArg(args, "kind"), ID: id})
 	case "release.start":
 		queueID := strArg(args, "queueId")
 		if queueID == "" {

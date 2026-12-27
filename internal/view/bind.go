@@ -19,6 +19,7 @@ type item struct {
 	vars   map[string]string
 	prop   string
 	open   domain.Ref
+	home   domain.Ref // enter goes there instead, where that record is worked on
 	change *domain.ChangeSet
 	dot    *domain.DotSpec
 	file   *domain.ChangedFile
@@ -174,6 +175,8 @@ func (b *binder) path(p string, it item) string {
 			return strconv.Itoa(len(b.graphOf(it.rec).Direct))
 		case "dirty":
 			return b.dirtyCount(it.rec)
+		case "release":
+			return b.releaseShort(it.rec)
 		case "nearby":
 			return strconv.Itoa(len(b.graphOf(it.rec).Indirect))
 		}

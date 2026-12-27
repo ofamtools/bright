@@ -294,7 +294,8 @@ func (p *Page) drawLine(c page.Canvas, s page.Snapshot, l line, i, x, y, w, h in
 			fold = "▾"
 		}
 		c.Screen.DrawText(nameX-2, y, 1, fold, pal.Muted, bg, 0)
-		c.Screen.DrawTruncated(nameX, y, nameW, target.name(), fg, bg, attr)
+		nameEnd := page.DrawRightDots(c.Screen, nameX+10, nameX+nameW, y, rec, bg, pal, s)
+		c.Screen.DrawTruncated(nameX, y, max(6, nameEnd-nameX), target.name(), fg, bg, attr)
 		on := "works on a task"
 		if target.worksOn() != "" {
 			on = "works on " + target.worksOn()
@@ -323,7 +324,8 @@ func (p *Page) drawLine(c page.Canvas, s page.Snapshot, l line, i, x, y, w, h in
 		at = max(at+1, nameX+labelledW+1)
 		attr &^= vt.AttrBold
 	}
-	c.Screen.DrawTruncated(at, y, nameX+nameW-at, v.name, fg, bg, attr)
+	nameEnd := page.DrawRightDots(c.Screen, at+10, nameX+nameW, y, rec, bg, pal, s)
+	c.Screen.DrawTruncated(at, y, nameEnd-at, v.name, fg, bg, attr)
 	at, lineY := nameX+nameW+2, y
 	c.Screen.DrawTruncated(at, y, min(pipeW, right-1-at), v.kind, pal.Muted, bg, 0)
 	at += pipeW + 2

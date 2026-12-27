@@ -332,6 +332,11 @@ func (v rowView) laneLines(r domain.Record) []hubLine {
 	if pane != "" {
 		places = append(places, []hubSpan{{text: runewidth.Truncate("▸ "+pane, room, "…"), col: pal.Cyan}})
 	}
+	if src, ok := v.s.(page.Releases); ok {
+		if out := src.OutInShort(r.Ref()); out != "" {
+			places = append(places, []hubSpan{{text: runewidth.Truncate("⬢ "+out, room, "…"), col: pal.Muted}})
+		}
+	}
 	for _, tree := range v.places(r) {
 		places = append(places, []hubSpan{{text: runewidth.Truncate(tree, room, "…"), col: pal.Muted}})
 	}

@@ -380,9 +380,12 @@ func (a *App) openDotTarget(ref domain.Ref) error {
 	if err != nil {
 		return fmt.Errorf("target %s no longer exists: %w", ref, err)
 	}
-	if ref.Kind == "question" || ref.Kind == "decision" {
+	switch ref.Kind {
+	case "question", "decision":
 		a.openQuestionsPageFor(rec)
-	} else {
+	case "page":
+		a.openCustomPage(ref.ID)
+	default:
 		a.openRecordShow(ref)
 	}
 	return nil

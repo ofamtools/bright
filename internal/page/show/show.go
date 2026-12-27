@@ -423,6 +423,9 @@ func (p *Page) activate(s page.Snapshot) []page.Effect {
 	if id, args := sp.Action(); id != "" {
 		return []page.Effect{page.Run{Action: id, Args: args}}
 	}
+	if to := sp.Home(); !to.IsZero() {
+		return []page.Effect{page.Open{Ref: to}}
+	}
 	if cs, ok := sp.Change(); ok {
 		return []page.Effect{page.ShowChange{Change: cs}}
 	}

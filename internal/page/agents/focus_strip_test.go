@@ -23,6 +23,11 @@ type stripWorld struct {
 	tasks    map[string]string
 }
 
+func (stripWorld) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	return nil, render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}
+}
+func (stripWorld) FocusedDot() (domain.DotSpec, bool) { return domain.DotSpec{}, false }
+
 func (w stripWorld) Workspace(taskID string) []page.Pane {
 	if taskID == "" {
 		return w.panes

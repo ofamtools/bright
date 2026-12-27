@@ -145,10 +145,7 @@ func (r reading) leftOut(parts []releasebook.Part) (heading, bool, []row) {
 			x.Value, x.ValueIn = "nothing is known of it since", muted
 		}
 		if !blameless && why != "" {
-			x.Detail = nth + ": " + why
-			if strings.HasPrefix(why, "failed at ") {
-				x.Detail = nth + " " + why
-			}
+			x.Detail = releasebook.TryWith(p.Try(), why)
 		}
 		about := "It was in the " + nth
 		if why != "" {

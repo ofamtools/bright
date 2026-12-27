@@ -23,6 +23,11 @@ type fakePipeSnap struct {
 	flags      map[string]bool
 }
 
+func (fakePipeSnap) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	return nil, render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}
+}
+func (fakePipeSnap) FocusedDot() (domain.DotSpec, bool) { return domain.DotSpec{}, false }
+
 func (f *fakePipeSnap) Records(kind string) iter.Seq[domain.Record] {
 	switch kind {
 	case "pipeline":

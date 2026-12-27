@@ -26,6 +26,11 @@ type store struct {
 	off     string // a setting that is off
 }
 
+func (store) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	return nil, render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}
+}
+func (store) FocusedDot() (domain.DotSpec, bool) { return domain.DotSpec{}, false }
+
 func (d *store) Now() time.Time { return now }
 func (d *store) Epoch() int64   { return 1 }
 func (d *store) Version() int64 { return 1 }
@@ -331,6 +336,28 @@ func TestAVersionIsOneRow(t *testing.T) {
 	if got = screen(p, d); strings.Contains(got, "v1.2.0") || strings.Contains(got, "Night comes") || strings.Count(got, "Build and check") != 6 {
 		t.Errorf("grouping is off, and it is not a row for each run:\n%s", got)
 	}
+}
+
+// dotted is a store in which every record has one dot.
+type dotted struct{ *store }
+
+func (dotted) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	return []domain.DotSpec{{Kind: "pr", Glyph: "⌥", Color: "pink"}}, render.DotRenderOptions{Style: domain.DotStyleBlocks, MaxDots: 8, FocusIdx: -1}
+}
+
+func TestAVersionKeepsItsLabelAndNameBesideItsDots(t *testing.T) {
+	d := newStore()
+	d.add("release", "r1", time.Hour, map[string]any{"version": "v1.2.0", "tag": "v1.2.0", "summary": strings.Repeat("Night comes ", 9), "state": "out", "repoId": "bright", "madeBy": "queue", "releasedAt": now.Add(-time.Hour).Format(time.RFC3339)})
+	d.run("try", "passed", time.Hour, "", page.StepResult{ID: "test", Name: "Test", Status: "passed"})
+	d.recs["run"][0].Props["releaseId"] = "r1"
+	p, _ := newPage(t, d)
+	got := screenOf(p, dotted{d})
+	for row := range strings.Lines(got) {
+		if label, name, dot := strings.Index(row, "v1.2.0"), strings.Index(row, "Night comes"), strings.Index(row, "⌥"); label >= 0 && label < name && name < dot {
+			return
+		}
+	}
+	t.Errorf("no row with the label, the name and the dot:\n%s", got)
 }
 
 func TestAKeyOnAVersionNeverMeansAnotherOne(t *testing.T) {

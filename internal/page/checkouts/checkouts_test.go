@@ -17,6 +17,11 @@ type data struct {
 	search string
 }
 
+func (data) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	return nil, render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}
+}
+func (data) FocusedDot() (domain.DotSpec, bool) { return domain.DotSpec{}, false }
+
 func (d data) Now() time.Time                             { return d.now }
 func (d data) Search() string                             { return d.search }
 func (d data) Starred(domain.Record) bool                 { return false }

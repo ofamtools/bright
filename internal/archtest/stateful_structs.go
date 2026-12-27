@@ -143,6 +143,8 @@ func StatefulStructs() map[string][]string {
 		"internal/page/checkouts/dirty.go":           {"Dirty"},
 		"internal/page/filelist/filelist.go":         {"List"},
 		"internal/page/filelist/diff.go":             {"DiffView"},
+		"internal/app/out_in_host.go":                {"outInHost"},
+		"internal/page/releasebook/places.go":        {"Places"},
 		"internal/app/dirty_host.go":                 {"dirtyHost"},
 		"internal/app/queues_host.go":                {"queuesHost"},
 		"internal/page/queues/queues.go":             {"Page"},

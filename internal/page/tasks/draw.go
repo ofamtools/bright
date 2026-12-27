@@ -705,29 +705,9 @@ func drawTagChips(scr *render.Screen, x, y, maxX int, tags []string, pal render.
 }
 
 func inlineDotRows(rec domain.Record, s page.Snapshot) int {
-	dots, opts := s.Dots(rec)
-	if opts.Style == domain.DotStyleOff || opts.ErrMsg != "" {
-		return 0
-	}
-	if opts.FocusIdx >= 0 {
-		return 2
-	}
-	if len(dots) == 0 && !opts.Loading {
-		return 0
-	}
-	return 1
+	return page.DotRows(rec, s)
 }
 
 func drawInlineDots(scr *render.Screen, x, y, w, rows int, rec domain.Record, bg vt.Color, pal render.Palette, s page.Snapshot) {
-	if rows == 0 {
-		return
-	}
-	dots, opts := s.Dots(rec)
-	opts.RowBG = bg
-	render.DrawDotStrip(scr, x, y, w, dots, pal, opts)
-	if rows == 2 {
-		if dot, ok := s.FocusedDot(); ok {
-			render.DrawDotDetail(scr, x, y+1, w, dot, pal, bg)
-		}
-	}
+	page.DrawInlineDots(scr, x, y, w, rows, rec, bg, pal, s)
 }

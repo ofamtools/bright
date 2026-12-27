@@ -47,6 +47,7 @@ type Spot struct {
 	rec    domain.Record
 	prop   string
 	open   domain.Ref
+	home   domain.Ref
 	change *domain.ChangeSet
 	file   *domain.ChangedFile
 	source domain.FileSource
@@ -61,6 +62,9 @@ func (s Spot) Property() string { return s.prop }
 
 // Opens is the record that enter goes to, if any.
 func (s Spot) Opens() domain.Ref { return s.open }
+
+// Home is the record that enter goes to at the page where it is worked on, if any.
+func (s Spot) Home() domain.Ref { return s.home }
 
 // Change is the change set the spot shows, if it shows one.
 func (s Spot) Change() (domain.ChangeSet, bool) {
@@ -269,6 +273,7 @@ type row struct {
 	rec     domain.Record
 	prop    string
 	open    domain.Ref
+	home    domain.Ref
 	change  *domain.ChangeSet
 	file    *domain.ChangedFile
 	source  domain.FileSource
@@ -288,7 +293,7 @@ func (r row) shows(match func(string) bool) bool {
 }
 
 func (r row) spot() Spot {
-	return Spot{rec: r.rec, prop: r.prop, open: r.open, change: r.change, file: r.file, source: r.source, enter: r.enter}
+	return Spot{rec: r.rec, prop: r.prop, open: r.open, home: r.home, change: r.change, file: r.file, source: r.source, enter: r.enter}
 }
 
 func (r row) below(root domain.Ref) domain.Ref {

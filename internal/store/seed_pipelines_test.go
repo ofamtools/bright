@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"bright/internal/catalog"
 	"bright/internal/domain"
 )
 
@@ -86,6 +87,10 @@ func TestAnOldDatabaseKeepsWhatIsInIt(t *testing.T) {
 		"pipe-arena":        {"step-arena-reviewers", "step-arena-synthesis"},
 		"pipe-docs":         {"step-docs-changes", "step-docs-edits", "step-docs-verification"},
 	}
+	builtin := map[string]string{}
+	for _, v := range catalog.BuiltinViews() {
+		builtin[v.ID] = v.Mark()
+	}
 	for start := 1; start <= 2; start++ {
 		s = startBright(t, path)
 		after := allRecords(t, s)
@@ -114,6 +119,10 @@ func TestAnOldDatabaseKeepsWhatIsInIt(t *testing.T) {
 			if ref.Kind == "noun" { // a new version adds fields to nouns
 				continue
 			}
+			// A view that nobody edited gets the parts that a new version adds to it.
+			if ref.Kind == "view" && there && catalog.ViewMark(old.Props) == old.StringProp("seeded") {
+				continue
+			}
 			// A new version says more about a program, and explains a setting in other words. What stood there stays.
 			if ref.Kind == "harness" || ref.Kind == "setting" {
 				for name, was := range old.Props {
@@ -122,6 +131,15 @@ func TestAnOldDatabaseKeepsWhatIsInIt(t *testing.T) {
 					}
 				}
 				continue
+			}
+			// A view that came with Bright and that nobody edited follows the new version (see seedViews).
+			if ref.Kind == "view" && old.BoolProp("builtin") && catalog.ViewMark(old.Props) == old.StringProp("seeded") {
+				if want := builtin[ref.ID]; want != "" && want != old.StringProp("seeded") {
+					if now.StringProp("seeded") != want || catalog.ViewMark(now.Props) != want {
+						t.Errorf("start %d: %s is not the one of this version", start, ref)
+					}
+					continue
+				}
 			}
 			if !there || !reflect.DeepEqual(old.Props, now.Props) || !old.UpdatedAt.Equal(now.UpdatedAt) {
 				t.Errorf("start %d: %s was changed or is gone", start, ref)

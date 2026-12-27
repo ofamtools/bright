@@ -19,6 +19,11 @@ type stubSnap struct {
 	flags    map[string]bool
 }
 
+func (stubSnap) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	return nil, render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}
+}
+func (stubSnap) FocusedDot() (domain.DotSpec, bool) { return domain.DotSpec{}, false }
+
 func (s stubSnap) Latest(kind string, limit int) []domain.Record {
 	var src []domain.Record
 	switch kind {

@@ -16,6 +16,11 @@ type data struct {
 	now time.Time
 }
 
+func (data) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	return nil, render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}
+}
+func (data) FocusedDot() (domain.DotSpec, bool) { return domain.DotSpec{}, false }
+
 func (d data) Now() time.Time             { return d.now }
 func (d data) Starred(domain.Record) bool { return false }
 func (d data) TaskTitle(id string) string { return id }

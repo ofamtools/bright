@@ -10,6 +10,10 @@ const PipelinesGroupSetting = "ui.pipelines_group_releases"
 // ReleasesPageSetting shows the tab Releases beside Pipelines.
 const ReleasesPageSetting = "ui.releases_page"
 
+// ReleaseOnRecordsSetting has a task, a lane and other records say in which release their work went
+// out, or why it is not out yet.
+const ReleaseOnRecordsSetting = "ui.release_on_records"
+
 // The states of a release.
 const (
 	ReleasePlanned = "planned"
