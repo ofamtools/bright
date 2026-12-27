@@ -20,6 +20,7 @@ type snapshot struct {
 
 // Registry is the strictly encapsulated, thread-safe implementation of Definitions.
 type Registry struct {
+	loadMu     sync.Mutex // orders whole Loads; taken before mu, never held by readers
 	mu         sync.RWMutex
 	version    Version
 	snap       snapshot
@@ -44,6 +45,8 @@ func emptySnapshot() snapshot {
 // Load validates and atomically activates layers. If any problem has Refused=true,
 // the previously active snapshot stays live and Version does not advance.
 func (r *Registry) Load(ctx context.Context, layers ...Layer) (Version, []Problem) {
+	r.loadMu.Lock()
+	defer r.loadMu.Unlock()
 	if err := ctx.Err(); err != nil {
 		prob := []Problem{{Message: err.Error(), Refused: true}}
 		r.mu.Lock()

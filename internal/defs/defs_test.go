@@ -3,8 +3,10 @@ package defs
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -247,5 +249,56 @@ func TestDecodeFSAndFieldValueRoundTrip(t *testing.T) {
 	}
 	if fields[3].Value.Kind() != Empty || fields[4].Value.Kind() != Null {
 		t.Fatalf("Empty vs Null not preserved on round-trip: %+v", fields)
+	}
+}
+
+func TestConcurrentLoadsKeepEveryTombstone(t *testing.T) {
+	const loads = 64
+	ctx := context.Background()
+	reg := New()
+	builtin := Layer{Origin: OriginBuiltin, File: "builtin.json"}
+	for i := range loads {
+		builtin.Actions = append(builtin.Actions, ActionSpec{ID: ActionID(fmt.Sprintf("a%d", i))})
+	}
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for _, a := range builtin.Actions {
+		wg.Go(func() {
+			<-start
+			reg.Load(ctx, builtin, Layer{Origin: OriginOwner, Removed: []Ref{{Kind: "action", ID: string(a.ID)}}})
+		})
+	}
+	close(start)
+	wg.Wait()
+
+	if v, probs := reg.Load(ctx, builtin); v != loads+1 || len(probs) != 0 {
+		t.Fatalf("final load: v=%d probs=%+v", v, probs)
+	}
+	for _, a := range builtin.Actions {
+		if _, ok := reg.Action(a.ID); ok {
+			t.Errorf("a concurrent load dropped the tombstone of %s", a.ID)
+		}
+	}
+}
+
+func TestPropertyDefaultKeepsItsKindOnRoundTrip(t *testing.T) {
+	for _, tc := range []struct {
+		def  FieldValue
+		want string
+	}{
+		{AbsentValue(), `{"name":"p","type":"string"}`},
+		{NullValue(), `{"name":"p","type":"string","default":null}`},
+		{EmptyValue(), `{"name":"p","type":"string","default":""}`},
+		{ListValue(nil), `{"name":"p","type":"string","default":[]}`},
+	} {
+		raw, err := json.Marshal(Property{Name: "p", Type: "string", Default: tc.def})
+		if err != nil || string(raw) != tc.want {
+			t.Errorf("marshal = %s, %v; want %s", raw, err, tc.want)
+			continue
+		}
+		var back Property
+		if err := json.Unmarshal(raw, &back); err != nil || back.Default.Kind() != tc.def.Kind() {
+			t.Errorf("%s came back as kind %d, %v; want kind %d", raw, back.Default.Kind(), err, tc.def.Kind())
+		}
 	}
 }

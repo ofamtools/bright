@@ -88,7 +88,7 @@ type Property struct {
 	Required bool       `json:"required,omitempty"`
 	Options  []Option   `json:"options,omitempty"`
 	RefKinds []string   `json:"refKinds,omitempty"`
-	Default  FieldValue `json:"default,omitempty"`
+	Default  FieldValue `json:"default,omitzero"`
 }
 
 type EdgeDef struct {

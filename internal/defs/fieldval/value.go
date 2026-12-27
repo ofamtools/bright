@@ -89,6 +89,9 @@ func (v FieldValue) Ref() (Ref, bool)           { return v.ref, v.kind == RefTo 
 func (v FieldValue) List() ([]FieldValue, bool) { return slices.Clone(v.list), v.kind == List }
 func (v FieldValue) Fields() ([]Field, bool)    { return slices.Clone(v.fields), v.kind == Object }
 
+// IsZero reports an Absent value, so `omitzero` fields leave it out of the JSON.
+func (v FieldValue) IsZero() bool { return v.kind == Absent }
+
 func (v FieldValue) MarshalJSON() ([]byte, error) {
 	switch v.kind {
 	case Absent, Null:
@@ -108,6 +111,9 @@ func (v FieldValue) MarshalJSON() ([]byte, error) {
 	case RefTo:
 		return json.Marshal(v.ref)
 	case List:
+		if len(v.list) == 0 {
+			return []byte("[]"), nil
+		}
 		return json.Marshal(v.list)
 	case Object:
 		var buf bytes.Buffer
