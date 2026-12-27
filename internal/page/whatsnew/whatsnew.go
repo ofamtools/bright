@@ -196,7 +196,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		case in.Name == "release":
 			p.openRelease(cmp.Or(in.Arg, ownRelease(s)), s)
 		case in.Name == "update":
-			out = update(in.Arg)
+			out = Update(in.Arg)
 		default:
 			out = p.command(in.Name, recs, s)
 		}
@@ -260,6 +260,22 @@ func (p *Page) command(name string, recs []domain.Record, s page.Snapshot) []pag
 
 // entryCommand does something with one change, in the list and on the page of a release.
 func (p *Page) entryCommand(name string, rec domain.Record, s page.Snapshot) []page.Effect {
+	switch name {
+	case "open":
+		if p.open {
+			return p.entryCommand("try", rec, s)
+		}
+		p.open = true
+		return p.seeEntry(rec, s)
+	case "new":
+		p.open = false // an open entry would become seen again at once
+	}
+	return ChangeCommand(name, rec, s, !p.inside)
+}
+
+// ChangeCommand does something with one change on any page: try, works, broken, new or setting. With see,
+// the dialog of an update offers to show all that it brings. Its choice comes back as update, for Update.
+func ChangeCommand(name string, rec domain.Record, s page.Snapshot, see bool) []page.Effect {
 	mark := func(state string) []page.Effect {
 		if windowOf(s).newer(rec.StringProp("version")) {
 			if _, stored := s.Record(rec.Ref()); !stored {
@@ -269,15 +285,9 @@ func (p *Page) entryCommand(name string, rec domain.Record, s page.Snapshot) []p
 		return []page.Effect{page.Run{Action: "change.mark", Args: map[string]any{"id": rec.ID, "state": state}}}
 	}
 	switch name {
-	case "open":
-		if p.open {
-			return p.entryCommand("try", rec, s)
-		}
-		p.open = true
-		return p.seeEntry(rec, s)
 	case "try":
 		if w := windowOf(s); w.newer(rec.StringProp("version")) {
-			return w.updateFirst(rec.StringProp("version"), changesIn(s, ""), !p.inside)
+			return w.updateFirst(rec.StringProp("version"), changesIn(s, ""), see)
 		}
 		if rec.StringProp("open") == "" {
 			return []page.Effect{page.Status{Text: "This change has no page of its own: see what to look for", IsErr: true}}
@@ -286,7 +296,6 @@ func (p *Page) entryCommand(name string, rec domain.Record, s page.Snapshot) []p
 	case "works":
 		return mark(domain.ChangeWorks)
 	case "new":
-		p.open = false // an open entry would become seen again at once
 		return mark(domain.ChangeNew)
 	case "broken":
 		return []page.Effect{page.Ask{Action: "change.mark", Args: map[string]any{"id": rec.ID, "state": domain.ChangeBroken}}}

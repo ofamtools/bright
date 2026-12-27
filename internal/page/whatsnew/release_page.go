@@ -20,7 +20,8 @@ func ownRelease(s page.Snapshot) string {
 	return all[0]
 }
 
-func update(answer string) []page.Effect {
+// Update does what was chosen in the dialog that says that a version is not in this window yet.
+func Update(answer string) []page.Effect {
 	switch answer {
 	case "update":
 		return []page.Effect{page.Run{Action: updateAction}}
@@ -62,7 +63,7 @@ func (p *Page) doRelease(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Command:
 		switch {
 		case in.Name == "update":
-			return update(in.Arg)
+			return Update(in.Arg)
 		case in.Name == "release":
 			p.openRelease(in.Arg, s)
 			return nil
