@@ -78,14 +78,15 @@ func (t *turn) longName() string {
 
 func (t *turn) alone() bool { return t.runs == domain.RunsAlone }
 
-// staysOut is a paused run that would hold up all others if it took its turn.
-func (t *turn) staysOut() bool { return t.paused && t.alone() }
+// staysOut is a paused run that would hold up others if it took its turn: all of them, or those of the
+// pipelines that it comes after.
+func (t *turn) staysOut() bool { return t.paused && (t.alone() || len(t.after) > 0) }
 
 func (t *turn) pause(on bool) { t.paused = on }
 
 // goesWith reports whether both runs can be at work at the same time.
 func (t *turn) goesWith(other *turn) bool {
-	if other.alone() || t.oneWaits() && other.pipelineID == t.pipelineID {
+	if other.alone() || slices.Contains(other.after, t.pipelineID) || t.oneWaits() && other.pipelineID == t.pipelineID {
 		return false
 	}
 	if len(t.after) > 0 {
