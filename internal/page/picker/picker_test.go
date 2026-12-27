@@ -57,7 +57,10 @@ func TestFilterAndConfirm(t *testing.T) {
 	if got := p.Filtered(s); len(got) != 1 || got[0].ID != "t2" {
 		t.Fatalf("fuzzy filter got %+v", got)
 	}
-	if got := press("insert", s, "enter"); !reflect.DeepEqual(got, []page.Effect{page.Result{Value: Picked{items[1]}}}) {
+	if got := press("insert", s, "enter"); len(got) != 0 || p.Facts(s).Editing || p.Facts(s).EditText != "bb" {
+		t.Fatalf("enter while the filter is typed must only leave it, gave %+v", got)
+	}
+	if got := press("normal", s, "enter"); !reflect.DeepEqual(got, []page.Effect{page.Result{Value: Picked{items[1]}}}) {
 		t.Fatalf("confirm gave %+v", got)
 	}
 }
@@ -83,9 +86,11 @@ func TestCreateAndEmptyConfirm(t *testing.T) {
 	for _, r := range "new item" {
 		p.Do(page.Type{Rune: r}, nil)
 	}
-	if got := press("insert", nil, "enter"); got != nil {
+	press("insert", nil, "enter")
+	if got := press("normal", nil, "enter"); got != nil {
 		t.Fatalf("empty confirm should do nothing, got %+v", got)
 	}
+	press("normal", nil, "i")
 	want := []page.Effect{page.Result{Value: Create{Query: "new item", Kinds: []string{"task"}, Insert: true}}}
 	if got := press("insert", nil, "ctrl+s"); !reflect.DeepEqual(got, want) {
 		t.Fatalf("ctrl+s gave %+v", got)

@@ -168,6 +168,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f := page.Facts{
 		Badge:   page.Badge{Text: "✦ Prompts", Color: "violet"},
 		Search:  p.search.Facts(),
+		ModeFor: "prompt",
 		NewKind: "prompt",
 		Cursor: page.Cursor{
 			At:          at,

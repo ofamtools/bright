@@ -9,6 +9,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/filelist"
+	"bright/internal/page/searchbox"
 )
 
 // DirtySpec registers the Dirty page: the files of all worktrees that are in no commit, and
@@ -105,8 +106,7 @@ func (p *Dirty) rows(s page.Snapshot) []filelist.Row {
 
 // searched is what the search leaves of the files of a worktree.
 func (p *Dirty) searched(s page.Snapshot, t domain.DirtyTree) domain.FileList {
-	search := s.Search()
-	if strings.TrimSpace(search) == "" {
+	if strings.TrimSpace(s.Search()) == "" {
 		return t.List
 	}
 	about := []string{t.Branch, t.Repo, t.Path, s.TaskTitle(t.TaskID)}
@@ -114,7 +114,7 @@ func (p *Dirty) searched(s page.Snapshot, t domain.DirtyTree) domain.FileList {
 		about = append(about, pane.Name)
 	}
 	return t.List.Only(func(f domain.ChangedFile) bool {
-		return matches(search, append(slices.Clone(about), f.Path, f.Word(), f.By.Text())...)
+		return searchbox.Shared(s, f.Path, append(slices.Clone(about), f.Word(), f.By.Text())...)
 	})
 }
 
@@ -143,7 +143,7 @@ func (p *Dirty) all(s page.Snapshot, view int) []filelist.Row {
 		if v.file != nil {
 			list = list.Only(v.file)
 		}
-		broken := t.Problem != "" && v.file == nil && matches(s.Search(), t.Branch, t.Repo, t.Path)
+		broken := t.Problem != "" && v.file == nil && searchbox.Shared(s, t.Branch, t.Repo, t.Path)
 		if len(list.Files) == 0 && !broken {
 			continue
 		}
@@ -159,7 +159,7 @@ func (p *Dirty) all(s page.Snapshot, view int) []filelist.Row {
 		return out
 	}
 	for _, t := range p.board.Trees {
-		if !matches(s.Search(), t.Branch, t.Repo, t.Path) {
+		if !searchbox.Shared(s, t.Branch, t.Repo, t.Path) {
 			continue
 		}
 		if t.CommitsN > 0 {
@@ -226,7 +226,7 @@ func (p *Dirty) Facts(s page.Snapshot) page.Facts {
 	if p.alone() {
 		l = &p.inOne
 	}
-	f := page.Facts{Cursor: l.Cursor(rows, chrome), Badge: page.Badge{Text: "~ Dirty", Color: "orange"}, Extra: map[string]string{}}
+	f := page.Facts{Cursor: l.Cursor(rows, chrome), ModeFor: "*", Badge: page.Badge{Text: "~ Dirty", Color: "orange"}, Extra: map[string]string{}}
 	if p.loaded {
 		f.Extra["loaded"] = "true"
 	}
@@ -247,6 +247,23 @@ func (p *Dirty) Facts(s page.Snapshot) page.Facts {
 		f.Extra["oneTree"], f.Extra["fileSource"] = "true", p.one.Name()
 	}
 	return f
+}
+
+// Found are the files, and the worktrees by their own names.
+func (p *Dirty) Found(s page.Snapshot, match domain.FilterMatcher) ([]int, bool) {
+	var found []int
+	for i, r := range p.rows(s) {
+		ok := false
+		if file, is := r.File(); is {
+			ok = searchbox.Matches(match, s.Search(), file.Path, file.Word(), file.By.Text())
+		} else if line, own := r.Line().(treeLine); own {
+			ok = searchbox.Matches(match, s.Search(), line.tree.Branch, line.tree.Repo, line.tree.Path)
+		}
+		if ok {
+			found = append(found, i)
+		}
+	}
+	return found, true
 }
 
 func (p *Dirty) Do(in page.Intent, s page.Snapshot) []page.Effect {

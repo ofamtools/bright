@@ -117,12 +117,12 @@ func TestRecordTimeOverlayPickerKeepsAFormatChosenWhileOff(t *testing.T) {
 	h.a.openRecordTimeOverlayPicker(domain.Record{}, false)
 	h.screen()
 	h.text("Local time")
-	h.press("enter")
+	pickFocused(h.a)
 	if scr := h.screen(); !strings.Contains(scr, "Relative time") {
 		t.Fatalf("the picker opens again with the new format:\n%s", scr)
 	}
 	h.text("Created At")
-	h.press("enter")
+	pickFocused(h.a)
 	if got := h.get("setting", domain.RecordTimePropSetting).StringProp("value"); got != "createdAt" {
 		t.Fatalf("prop = %q, want createdAt", got)
 	}

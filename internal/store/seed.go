@@ -2535,6 +2535,14 @@ func defaultSettings() map[string]map[string]any {
 			"category":    "appearance",
 			"description": "Highlight matching query spans in filtered lists, tables, and config views using a semantic non-Focus color.",
 		},
+		"ui.search_style": {
+			"title":       "Search or Filter",
+			"value":       "filter",
+			"valueType":   "enum",
+			"options":     []string{"filter", "search"},
+			"category":    "appearance",
+			"description": "What a text typed after / or in a dialog does until you change it with alt+/: filter hides the rows that do not match, search keeps all rows and lets n and N go through the matches.",
+		},
 		"ui.contextual_settings": {
 			"title":       "Scope Contextual Settings Modal (g ,)",
 			"value":       true,

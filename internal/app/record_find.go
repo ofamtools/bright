@@ -22,6 +22,9 @@ type recordFinder struct {
 
 // find lists a noun's records. Nouns that set bright up come in ID order.
 func (f *recordFinder) find(st *store.Store, kind, search string, mode domain.FilterModeSpec, archived bool) []domain.Record {
+	if mode.KeepsRows() {
+		search = ""
+	}
 	key := findKey{kind: kind, search: search, mode: mode.ID, archived: archived}
 	if rows, ok := f.cache[key]; ok {
 		return rows

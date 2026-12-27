@@ -193,7 +193,8 @@ func TestScopePickerAndMatches(t *testing.T) {
 	}
 
 	// Select Alpha Desk in picker via down + enter.
-	sendKeys(a, "down", "enter")
+	sendKeys(a, "down")
+	pickFocused(a)
 	spec, ok := a.activeScopeSpec()
 	if !ok || spec.ID != sc.ID {
 		t.Fatalf("expected active scope %s after picker selection, got (%+v, %v)", sc.ID, spec, ok)
@@ -224,7 +225,7 @@ func TestScopePickerAndMatches(t *testing.T) {
 		t.Errorf("expected Alpha Desk badge=\"active\", got %q", alphaItem.Badge)
 	}
 	// Press enter on first item (All / No Scope) to clear active scope.
-	sendKeys(a, "enter")
+	pickFocused(a)
 	if _, ok := a.activeScopeSpec(); ok {
 		t.Errorf("expected scope cleared after selecting (All / No Scope)")
 	}

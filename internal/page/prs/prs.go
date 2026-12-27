@@ -12,6 +12,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/readlog"
+	"bright/internal/page/searchbox"
 )
 
 // OpenOne is the action that shows one pull request on its page. That page notes that the owner
@@ -85,7 +86,7 @@ func (p *Page) pulls(s page.Snapshot) (out []row) {
 		if need.Group == "" || !need.Mine {
 			return
 		}
-		if q := strings.TrimSpace(s.Search()); q != "" && !matches(q, rec) {
+		if !searchbox.Shared(s, rec.Title(), rec.StringProp("repo"), rec.StringProp("number"), rec.StringProp("author"), rec.StringProp("branch")) {
 			return
 		}
 		r := row{rec: rec, need: need}
@@ -195,9 +196,10 @@ func (p *Page) focused(s page.Snapshot) (row, bool) {
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f := page.Facts{
-		Cursor: page.Cursor{At: p.at, Size: len(picks(p.rows(s))), Chrome: headLines + 2, RowHeight: 1},
-		Badge:  page.Badge{Text: "⑂ Pull requests", Color: "pink"},
-		Extra:  map[string]string{},
+		ModeFor: "*",
+		Cursor:  page.Cursor{At: p.at, Size: len(picks(p.rows(s))), Chrome: headLines + 2, RowHeight: 1},
+		Badge:   page.Badge{Text: "⑂ Pull requests", Color: "pink"},
+		Extra:   map[string]string{},
 	}
 	if p.log.Loaded() {
 		f.Extra["loaded"] = "true"
@@ -296,14 +298,4 @@ func (p *Page) toOpened(s page.Snapshot) {
 			return
 		}
 	}
-}
-
-func matches(search string, rec domain.Record) bool {
-	all := strings.ToLower(strings.Join([]string{rec.Title(), rec.StringProp("repo"), rec.StringProp("number"), rec.StringProp("author"), rec.StringProp("branch")}, "\n"))
-	for _, word := range strings.Fields(strings.ToLower(search)) {
-		if !strings.Contains(all, word) {
-			return false
-		}
-	}
-	return true
 }

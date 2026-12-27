@@ -1,7 +1,10 @@
 package searchbox
 
 import (
+	"strings"
+
 	"bright/internal/domain"
+	"bright/internal/page"
 	"bright/internal/render"
 	"bright/internal/vt"
 
@@ -99,4 +102,85 @@ func DrawHighlighted(
 		cx++
 	}
 	return cx
+}
+
+// MarkArea marks what spans finds in each line of an area that is drawn already. It leaves out
+// the rectangles in without, such as terminals. A match does not go on over the edge of a box.
+func MarkArea(sc *render.Screen, area render.Rect, without []render.Rect, spans func(string) []domain.Span, pal render.Palette) {
+	skip := func(x, y int) bool {
+		for _, r := range without {
+			if x >= r.X && x < r.X+r.W && y >= r.Y && y < r.Y+r.H {
+				return true
+			}
+		}
+		return false
+	}
+	w, h := sc.Size()
+	for y := max(0, area.Y); y < min(h, area.Y+area.H); y++ {
+		var line []rune
+		var at []int // the column of each rune
+		for x := max(0, area.X); x < min(w, area.X+area.W); x++ {
+			cell := sc.CellAt(x, y)
+			switch {
+			case skip(x, y):
+				line, at = append(line, '\n'), append(at, x)
+			case cell.Rune != 0:
+				line, at = append(line, cell.Rune), append(at, x)
+			case cell.Width != 0:
+				line, at = append(line, ' '), append(at, x)
+			}
+		}
+		for _, sp := range spans(string(line)) {
+			for i := sp.Start; i < min(sp.End, len(at)); i++ {
+				if skip(at[i], y) {
+					continue
+				}
+				for x := at[i]; x < at[i]+max(1, int(sc.CellAt(at[i], y).Width)); x++ {
+					cell := sc.CellAt(x, y)
+					cell.FG, cell.BG, cell.Attrs = HighlightStyle(cell.FG, cell.BG, cell.Attrs, pal)
+					sc.SetCell(x, y, cell)
+				}
+			}
+		}
+	}
+}
+
+// Matches is how a page finds a text in things that are no records, or in a part of one, by the
+// app's filter mode. A fuzzy text has to fit the title; in the rest its words have to stand as
+// they were typed, because a long text has every letter in some order.
+func Matches(m domain.FilterMatcher, text, title string, more ...string) bool {
+	if m.IsEmpty() {
+		return true
+	}
+	if _, ok := m.MatchText(title); ok {
+		return true
+	}
+	all := title + "\n" + strings.Join(more, "\n")
+	if !m.Fuzzy() {
+		_, ok := m.MatchText(all)
+		return ok
+	}
+	all = strings.ToLower(all)
+	for _, word := range strings.Fields(strings.ToLower(text)) {
+		if !strings.Contains(all, word) {
+			return false
+		}
+	}
+	return true
+}
+
+// Shared matches with the text of the search box that pages without their own share.
+func Shared(s page.Snapshot, title string, more ...string) bool {
+	return Matches(domain.CompileFilterMode(Mode(s, "*"), s.Search()), s.Search(), title, more...)
+}
+
+// FoundRecords are the records that match, as the rows of a page.Finder.
+func FoundRecords(recs []domain.Record, match domain.FilterMatcher) []int {
+	var rows []int
+	for i, rec := range recs {
+		if _, ok := match.MatchRecord(rec, "title"); ok {
+			rows = append(rows, i)
+		}
+	}
+	return rows
 }

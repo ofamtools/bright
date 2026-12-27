@@ -88,7 +88,7 @@ func loadTags(s page.Snapshot, match domain.FilterMatcher, searching bool) []tag
 		}
 		seen[key] = true
 		r = r.withMeta(uses[key], r.describe(s))
-		if !searching || matches(match, r.title()+" "+r.record().StringProp("description")) {
+		if !searching || r.matches(match) {
 			out = append(out, r)
 		}
 	}
@@ -110,8 +110,8 @@ func loadTags(s page.Snapshot, match domain.FilterMatcher, searching bool) []tag
 	return out
 }
 
-func matches(m domain.FilterMatcher, text string) bool {
-	_, ok := m.MatchText(text)
+func (r tagRow) matches(m domain.FilterMatcher) bool {
+	_, ok := m.MatchText(r.title() + " " + r.record().StringProp("description"))
 	return ok
 }
 

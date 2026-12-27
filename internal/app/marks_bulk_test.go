@@ -78,7 +78,8 @@ func TestMarksBulkToggleAndPickerFlow(t *testing.T) {
 	}
 
 	// Filter to "Star All" and press Enter -> stars both records and clears marks.
-	h.press("S", "t", "a", "r", " ", "A", "l", "l", "enter")
+	h.text("Star All")
+	pickFocused(h.a)
 	h.screen()
 
 	if got := h.a.markedCount(); got != 0 {

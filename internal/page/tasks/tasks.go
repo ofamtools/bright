@@ -52,6 +52,7 @@ type Page struct {
 	hubDrafts       map[string]string
 	hubTargets      map[string]string
 	threadPanes     map[string][]string // the panes a task's threads are narrowed to
+	turnsBefore     map[string]int      // paneTurnIdx from before the hub was searched
 	paneTurnIdx     map[string]int      // per-pane horizontal turn page offset (0 = newest)
 	artifactNoun    map[string]string   // the noun a task's artifacts are narrowed to
 	laneGrouping    string              // session override for Tasks > Lanes grouping (wave|feature|both|tree)
@@ -241,7 +242,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		at := p.b.at(len(vis))
 		extra["taskIdx"] = strconv.Itoa(at)
 		extra["scroll"] = strconv.Itoa(p.oScroll.topLine())
-		f := page.Facts{Editing: editing, ModeFor: "*", Extra: extra}
+		f := page.Facts{Editing: editing, ModeFor: "*", MarksMatches: true, Extra: extra}
 		if editing {
 			f.Caret, f.TextLen = p.b.editCaret()
 			f.EditText = p.b.editText()
@@ -302,9 +303,10 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 
 	f := page.Facts{
-		Editing: p.composing != "" || p.jumping != "" || editing,
-		ModeFor: "*", // the shared search, over the outline
-		Extra:   extra,
+		Editing:      p.composing != "" || p.jumping != "" || editing,
+		ModeFor:      "*", // the shared search, over the outline
+		MarksMatches: true,
+		Extra:        extra,
 	}
 	if p.jumping != "" {
 		extra["jumping"] = "true"
@@ -827,10 +829,10 @@ func stickyCallbacks(tasks []domain.Record, spans []outlineSpan, fv taskFoldView
 
 func (p *Page) baseTasks(s page.Snapshot) []domain.Record {
 	if !p.modal && p.todayOnly {
-		return p.todayRows(s, cmp.Or(p.todayDate, todayISO(s)))
+		return p.withEdited(p.todayRows(s, cmp.Or(p.todayDate, todayISO(s))), s)
 	}
 	_, base := p.viewTasks(s)
-	return base
+	return p.withEdited(base, s)
 }
 
 // viewTasks is every task in scope, and those of the current view, without the Today filter.

@@ -27,7 +27,7 @@ func (p *Mine) load(s page.Snapshot) []entry {
 	var out []entry
 	newest := map[string]time.Time{}
 	for rec := range page.Asks(s) {
-		if domain.AskKind(rec) != domain.AskQuestion || !matches(rec, s.Search()) {
+		if domain.AskKind(rec) != domain.AskQuestion || !matches(rec, s) {
 			continue
 		}
 		at := rec.CreatedAt.In(s.Now().Location())

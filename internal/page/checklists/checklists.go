@@ -10,6 +10,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/list"
+	"bright/internal/page/searchbox"
 	"bright/internal/render"
 	"bright/internal/textedit"
 )
@@ -143,6 +144,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		Editing: p.editing != editNone,
 		Badge:   page.Badge{Text: "☑ Checklists", Color: "emerald"},
 		NewKind: "checklist",
+		ModeFor: "*",
 		Extra:   extra,
 	}
 	if p.editing != editNone {
@@ -633,49 +635,32 @@ func (p *Page) visibleLists(s page.Snapshot) []domain.Record {
 		return nil
 	}
 	all := orderChecklists(slices.Collect(s.Records("checklist")))
-	q := strings.ToLower(strings.TrimSpace(s.Search()))
-	if q == "" {
+	if strings.TrimSpace(s.Search()) == "" {
 		return all
 	}
 	allItems := slices.Collect(s.Records("checklist_item"))
 	listMatchesItem := make(map[string]bool)
 	for _, it := range allItems {
-		if itemMatchesSearch(it, q) {
+		if itemMatchesSearch(it, s) {
 			listMatchesItem[strings.TrimSpace(it.StringProp("checklistId"))] = true
 		}
 	}
 	out := make([]domain.Record, 0, len(all))
 	for _, cl := range all {
-		if listMatchesSearch(cl, q) || listMatchesItem[cl.ID] {
+		// What is being typed or made stays, whatever it says so far.
+		if listMatchesSearch(cl, s) || listMatchesItem[cl.ID] || p.editing != editNone && cl.ID == p.selectedListID {
 			out = append(out, cl)
 		}
 	}
 	return out
 }
 
-func listMatchesSearch(cl domain.Record, q string) bool {
-	if strings.Contains(strings.ToLower(ChecklistTitle(cl)), q) {
-		return true
-	}
-	if strings.Contains(strings.ToLower(cl.StringProp("description")), q) {
-		return true
-	}
-	for _, st := range ParseStates(cl) {
-		if strings.Contains(strings.ToLower(st), q) {
-			return true
-		}
-	}
-	return false
+func listMatchesSearch(cl domain.Record, s page.Snapshot) bool {
+	return searchbox.Shared(s, ChecklistTitle(cl), append([]string{cl.StringProp("description")}, ParseStates(cl)...)...)
 }
 
-func itemMatchesSearch(it domain.Record, q string) bool {
-	if strings.Contains(strings.ToLower(ItemTitle(it)), q) {
-		return true
-	}
-	if strings.Contains(strings.ToLower(it.StringProp("state")), q) {
-		return true
-	}
-	return false
+func itemMatchesSearch(it domain.Record, s page.Snapshot) bool {
+	return searchbox.Shared(s, ItemTitle(it), it.StringProp("state"))
 }
 
 func (p *Page) activeList(lists []domain.Record) (domain.Record, bool) {
@@ -721,8 +706,8 @@ func (p *Page) baseItemsFor(active domain.Record, s page.Snapshot) []domain.Reco
 		return nil
 	}
 	ordered := p.allItemsFor(active, s)
-	q := strings.ToLower(strings.TrimSpace(s.Search()))
-	if q == "" || listMatchesSearch(active, q) {
+	q := strings.TrimSpace(s.Search())
+	if q == "" || listMatchesSearch(active, s) {
 		return ordered
 	}
 	if p.editing == editItemText && p.editID != "" {
@@ -737,7 +722,7 @@ func (p *Page) baseItemsFor(active domain.Record, s page.Snapshot) []domain.Reco
 	}
 	filtered := make([]domain.Record, 0, len(ordered))
 	for _, it := range ordered {
-		if itemMatchesSearch(it, q) {
+		if itemMatchesSearch(it, s) {
 			filtered = append(filtered, it)
 		}
 	}

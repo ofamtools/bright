@@ -9,6 +9,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/list"
 	"bright/internal/page/picker"
+	"bright/internal/page/searchbox"
 	"bright/internal/render"
 	"bright/internal/textedit"
 	"bright/internal/vt"
@@ -163,6 +164,8 @@ func dropdownKeys() []page.Key {
 	cmd := func(name string) page.Command { return page.Command{Name: name} }
 	rows := []page.Key{
 		{Name: "esc", Mode: "insert", Intent: cmd("normal")},
+		{Name: "enter", Mode: "insert", Intent: cmd("normal")}, // it never saves while the filter is typed
+		{Name: "enter", Mode: "normal", Intent: cmd("confirm")},
 		{Name: "esc", Mode: "normal", Intent: cmd("cancel")},
 		{Name: "q", Mode: "normal", Intent: cmd("cancel")},
 		{Name: "n", Mode: "normal", When: "canCreate", Intent: cmd("create")},
@@ -177,7 +180,6 @@ func dropdownKeys() []page.Key {
 		rows = append(rows,
 			page.Key{Name: "ctrl+s", Mode: mode, When: "canCreate", Intent: cmd("create")},
 			page.Key{Name: "alt+n", Mode: mode, When: "canCreate", Intent: cmd("create")},
-			page.Key{Name: "enter", Mode: mode, Intent: cmd("confirm")},
 			page.Key{Name: "tab", Mode: mode, When: "multi", Intent: cmd("toggle")},
 		)
 	}
@@ -197,6 +199,11 @@ func (d *Dropdown) filterMode(s page.Snapshot) domain.FilterModeSpec {
 		return domain.ResolveFilterMode(nil, "")
 	}
 	return s.FilterMode("*")
+}
+
+// Found are the rows that match, for n and N.
+func (d *Dropdown) Found(s page.Snapshot, match domain.FilterMatcher) ([]int, bool) {
+	return picker.Found(d.filtered(s), match), true
 }
 
 func (d *Dropdown) visibleRows(boxH, n int) int {
@@ -603,6 +610,7 @@ func (d *Dropdown) Draw(c page.Canvas, s page.Snapshot) {
 	cur := view.At(len(items))
 	start := view.Top()
 
+	match, marked := domain.CompileFilterMode(d.filterMode(s), d.buf.String()), searchbox.Highlights(s)
 	rendered := 0
 	if len(items) == 0 {
 		msg := "No matching options."
@@ -644,9 +652,9 @@ func (d *Dropdown) Draw(c page.Canvas, s page.Snapshot) {
 				cx = sc.DrawText(cx, y, 3, "○ ", pal.Muted, bg, 0)
 			}
 			lblW := min(44, max(24, iw/2))
-			cx = sc.DrawTruncated(cx, y, lblW, it.Label, pal.Text, bg, vt.AttrBold) + 1
+			cx = searchbox.DrawHighlighted(sc, cx, y, lblW, it.Label, pal.Text, bg, vt.AttrBold, match.Spans(it.Label), pal, marked) + 1
 			if it.Detail != "" && cx < x+iw-4 {
-				sc.DrawTruncated(cx, y, x+iw-cx, it.Detail, pal.Muted, bg, 0)
+				searchbox.DrawHighlighted(sc, cx, y, x+iw-cx, it.Detail, pal.Muted, bg, 0, match.LiteralSpans(it.Detail), pal, marked)
 			}
 			y++
 		}
@@ -662,14 +670,14 @@ func (d *Dropdown) Draw(c page.Canvas, s page.Snapshot) {
 		sc.DrawModalPreview(x, footerY-previewH, iw, previewH, "OPTION", plines, pal)
 	}
 
-	foot := "type filter · ctrl+r mode · ↑/↓ move · enter select · esc normal"
+	foot := "type filter · ctrl+r mode · ↑/↓ move · enter/esc normal, then enter select"
 	if d.canDrill {
-		foot = "type filter · tab toggle/walk rel · enter add · esc normal"
+		foot = "type filter · tab toggle/walk rel · enter/esc normal, then enter add"
 		if !d.insertMode {
 			foot = "NORMAL · j/k move · space toggle/walk · l/→ rel · h/← back · enter add · esc cancel"
 		}
 	} else if d.multiSelect {
-		foot = "type filter · ctrl+r mode · space/tab toggle · enter save · esc normal"
+		foot = "type filter · ctrl+r mode · tab toggle · enter/esc normal, then enter save"
 		if !d.insertMode {
 			foot = "NORMAL · j/k move · m/ctrl+r mode · space toggle · enter confirm · i filter · esc back"
 		}

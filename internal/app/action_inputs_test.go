@@ -51,14 +51,16 @@ func TestActionInputsAutoPromptChaining(t *testing.T) {
 	}
 
 	// Pick noun "task" in Step 1.
-	h.press("t", "a", "s", "k", "enter")
+	h.text("task")
+	pickFocused(h.a)
 	scr2 := h.screen()
 	if !strings.Contains(scr2, "Rename / relink record (2/3)") || !strings.Contains(scr2, "Alpha AutoPrompt Target") {
 		t.Fatalf("expected step 2/3 task ref picker with Alpha AutoPrompt Target, got:\n%s", scr2)
 	}
 
 	// Pick "Alpha AutoPrompt Target" in Step 2.
-	h.press("A", "l", "p", "h", "a", " ", "A", "u", "t", "o", "P", "r", "o", "m", "p", "t", "enter")
+	h.text("Alpha AutoPrompt")
+	pickFocused(h.a)
 	scr3 := h.screen()
 	if !strings.Contains(scr3, "Rename / relink record (3/3)") {
 		t.Fatalf("expected step 3/3 text input title, got:\n%s", scr3)
@@ -135,13 +137,13 @@ func TestActionInputsEnumAndBoolPickersChain(t *testing.T) {
 	for _, ch := range "review" {
 		h.press(string(ch))
 	}
-	h.press("enter")
+	pickFocused(h.a)
 
 	scr2 := h.screen()
 	if !strings.Contains(scr2, "(2/2)") || !strings.Contains(scr2, "true") || !strings.Contains(scr2, "false") {
 		t.Fatalf("expected 2/2 bool picker with true/false options, got:\n%s", scr2)
 	}
-	h.press("enter")
+	pickFocused(h.a)
 	h.screen()
 
 	updated, err := h.st.Get(ctx, tk.Ref())
@@ -171,7 +173,8 @@ func TestActionInputsEnumAndBoolPickersChain(t *testing.T) {
 	if !strings.Contains(scrEnum, "in_progress") || !strings.Contains(scrEnum, "blocked") {
 		t.Fatalf("expected enum picker choices in_progress/blocked, got:\n%s", scrEnum)
 	}
-	h.press("b", "l", "o", "c", "k", "e", "d", "enter")
+	h.text("blocked")
+	pickFocused(h.a)
 	h.screen()
 
 	updated2, err := h.st.Get(ctx, tk.Ref())

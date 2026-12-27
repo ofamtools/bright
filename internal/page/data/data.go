@@ -893,3 +893,11 @@ func kinds(s page.Snapshot) []string {
 	}
 	return out
 }
+
+// Found are the records that match, or none beside them in the list of nouns.
+func (p *Page) Found(s page.Snapshot, match domain.FilterMatcher) ([]int, bool) {
+	if p.nounsFocus {
+		return nil, true
+	}
+	return searchbox.FoundRecords(p.records(s), match), true
+}

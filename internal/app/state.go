@@ -500,6 +500,9 @@ func (a *App) baseFacts() domain.Facts {
 			f.Extra = map[string]string{}
 		}
 		f.Extra["filterByMode"] = "true"
+		if a.finding() {
+			f.Extra["finding"] = "true"
+		}
 	}
 	f.MinorModes = a.minorModesForFacts(f)
 	return f

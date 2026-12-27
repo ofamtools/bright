@@ -69,7 +69,7 @@ var pageSettingExtras = map[string][]string{
 	"questions": {"ui.artifacts_by_kind"},
 	"focus":     {"ui.dot_style", "ui.dot_props", "ui.dot_max", "ui.dot_scroll_margin"},
 	"show":      {"ui.dot_style", "ui.dot_props", "ui.dot_max", "ui.project_theme", "ui.artifacts_by_kind", "ui.show_archived"},
-	"config":    {"ui.theme", "ui.enum_widget", "ui.modal_filter_mode", "ui.filter_highlight", "ui.contextual_settings"},
+	"config":    {"ui.theme", "ui.enum_widget", "ui.modal_filter_mode", "ui.search_style", "ui.filter_highlight", "ui.contextual_settings"},
 }
 
 var pageRenderedNouns = map[string][]string{

@@ -92,7 +92,7 @@ func TestTopicsPage(t *testing.T) {
 	for _, r := range "export" {
 		u.press(string(r))
 	}
-	u.press("enter")
+	pickFocused(u.a)
 	if _, err := u.st.Get(t.Context(), domain.Ref{Kind: "topic", ID: "topi-footer"}); err == nil {
 		t.Fatalf("the merged topic is still there:\n%s", u.screen())
 	}
@@ -114,7 +114,7 @@ func TestByPaneShowsOneTopic(t *testing.T) {
 	for _, r := range "foot" {
 		u.press(string(r))
 	}
-	u.press("enter")
+	pickFocused(u.a)
 	if got := u.screen(); !strings.Contains(got, "▾ ◈ Footer") || !strings.Contains(got, "▸ CONVERSATION") {
 		t.Fatalf("the footer is open in place:\n%s", got)
 	}

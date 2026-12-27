@@ -216,7 +216,7 @@ func TestCtrlXSubModeFilePickerAndContextInsertFromModal(t *testing.T) {
 		t.Fatalf("expected ctrl+x c to open context picker overlay, got %q", a.ui.currentOverlay())
 	}
 	typeString(a, "Deployment Runbook")
-	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	pickFocused(a)
 	if a.ui.currentOverlay() != overlayInput {
 		t.Fatalf("expected closing context picker to return to Input modal, got %q", a.ui.currentOverlay())
 	}

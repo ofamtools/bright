@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/searchbox"
 	"bright/internal/view"
@@ -52,4 +53,11 @@ func (p *Page) find(in page.Search, s page.Snapshot) {
 		at = 0
 	}
 	p.cursor.Select(at, p.bound.Len())
+}
+
+// Found are the spots that show what is searched.
+func (p *Page) Found(s page.Snapshot, match domain.FilterMatcher) ([]int, bool) {
+	_, b, _ := p.current(s)
+	_, at := b.Only(func(text string) bool { _, ok := match.MatchText(text); return ok })
+	return at, true
 }

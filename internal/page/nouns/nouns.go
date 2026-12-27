@@ -113,7 +113,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	rows := p.data.nouns()
 	f := page.Facts{
 		Badge:  page.Badge{Text: "◈ Nouns", Color: "cyan"},
-		Search: p.search.Facts(),
+		Search: p.search.Facts(), ModeFor: "*",
 		Extra: map[string]string{
 			"side":       p.side,
 			"stop":       p.stop,
@@ -251,12 +251,12 @@ func (p *Page) refresh(s page.Snapshot) {
 	if s == nil {
 		return
 	}
-	stamp := fmt.Sprintf("%d %d %q", s.Epoch(), s.Version(), p.search.Text())
+	stamp := fmt.Sprintf("%d %d %q %s", s.Epoch(), s.Version(), p.search.Text(), searchbox.Mode(s, "*").ID)
 	if stamp == p.stamp {
 		return
 	}
 	was, had := p.selectedAction()
-	p.data, p.stamp = load(s, p.search.Text()), stamp
+	p.data, p.stamp = load(s, p.search.Text(), p.search.Matcher(s, "*")), stamp
 	defer func() {
 		// Stay on the same action when the change sorted it elsewhere, as turning a binding off does.
 		acts := p.shownActions()
@@ -667,4 +667,18 @@ func rowHeight(rows []nounRow, row int, first bool) int {
 		return 3
 	}
 	return 1
+}
+
+// Found are the nouns that match. The search does not look at what is beside them.
+func (p *Page) Found(_ page.Snapshot, match domain.FilterMatcher) ([]int, bool) {
+	var found []int
+	if p.side != sideNouns {
+		return nil, true
+	}
+	for i, r := range p.data.nouns() {
+		if matchesNounSearch(r, p.search.Text(), match) {
+			found = append(found, i)
+		}
+	}
+	return found, true
 }

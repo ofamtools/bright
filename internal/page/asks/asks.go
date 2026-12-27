@@ -12,6 +12,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/list"
+	"bright/internal/page/searchbox"
 	"bright/internal/render"
 	"bright/internal/textedit"
 	"bright/internal/view"
@@ -70,17 +71,16 @@ type entry struct {
 
 func entryID(e entry) string { return e.rec.Ref().String() }
 
-// matches is true when a text of the record has the words that were typed in the search.
-func matches(rec domain.Record, search string) bool {
-	search = strings.ToLower(strings.TrimSpace(search))
-	if search == "" {
+// matches is true when what was typed in the search is in a text of the record.
+func matches(rec domain.Record, s page.Snapshot) bool {
+	if strings.TrimSpace(s.Search()) == "" {
 		return true
 	}
-	hay := title(rec)
+	var more []string
 	for _, prop := range []string{"details", "prompt", "answer", "notes", "groupTitle", "batchTitle"} {
-		hay += "\n" + rec.StringProp(prop)
+		more = append(more, rec.StringProp(prop))
 	}
-	return strings.Contains(strings.ToLower(hay), search)
+	return searchbox.Shared(s, title(rec), more...)
 }
 
 // title is the whole question. Record.Title cuts it to one line.
@@ -229,7 +229,7 @@ func (d *side) reveal(first, last int) {
 }
 
 func (d *side) facts(rows []entry) page.Facts {
-	f := page.Facts{Extra: map[string]string{"side": "list"}}
+	f := page.Facts{ModeFor: "*", Extra: map[string]string{"side": "list"}}
 	if e, ok := d.current(rows); ok {
 		f.Focused, f.HasFocused = e.rec, true
 	}

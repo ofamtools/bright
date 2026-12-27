@@ -94,9 +94,9 @@ func TestDropdownWithoutMatchesIsInert(t *testing.T) {
 	if !strings.Contains(h.screen(), "No matching options.") {
 		t.Error("an empty dropdown must say so")
 	}
-	h.press("enter", "tab", "down", "up", "ctrl+n", "ctrl+p")
+	h.press("tab", "down", "up", "ctrl+n", "ctrl+p")
 	h.wantDropdown(true)
-	h.press("esc")
+	h.press("enter") // leaves the filter, as esc does
 	h.wantDropdown(false)
 	h.wantFacts(true, true, true)
 	for _, keys := range [][]string{{"j"}, {"k"}, {"3", "j"}, {"G"}, {"g", "g"}, {"ctrl+d"}, {"ctrl+u"}, {"M"}, {"space"}, {"tab"}, {"enter"}} {
@@ -146,11 +146,11 @@ func TestDropdownOpensReady(t *testing.T) {
 	if len(h.choices()) != len(h.list("task"))+1 { // every task and "(none)"
 		t.Errorf("%d choices for %d tasks", len(h.choices()), len(h.list("task")))
 	}
-	// The cursor starts on the current value, so an immediate enter keeps it.
+	// The cursor starts on the current value, so picking at once keeps it.
 	if !strings.Contains(h.line("● "+h.get("task", "task-08").Title()[:20]), "▌") {
 		t.Error("the current value must be marked and focused")
 	}
-	h.press("enter")
+	pickFocused(h.a)
 	if got := h.get("task", "task-01").StringProp("parentId"); got != "task-08" {
 		t.Errorf("parentId = %q after confirming the current value", got)
 	}
@@ -246,7 +246,7 @@ func TestDropdownCursorKeys(t *testing.T) {
 			if l := h.focusedOption(); !strings.Contains(l, items[tc.want].Label[:min(20, len(items[tc.want].Label))]) {
 				t.Errorf("focused row %q, want %q", l, items[tc.want].Label)
 			}
-			h.press("enter")
+			pickFocused(h.a)
 			if !h.closed() {
 				t.Fatal("enter must close a single-select dropdown")
 			}
@@ -322,12 +322,18 @@ func TestTagDropdownTogglesAndCreates(t *testing.T) {
 	h.line("[ ] #blocked")
 	h.press("tab", "ctrl+u")
 
-	// tab and enter both turn the create row into a checked option and clear the filter.
+	// tab, and enter in normal mode, turn the create row into a checked option and clear the filter.
 	for _, key := range []string{"tab", "enter"} {
 		name := "made-by-" + key
 		h.text(name)
 		h.press("ctrl+n", "ctrl+n", "ctrl+n") // the create row is always last
-		h.press(key)
+		if key == "enter" {
+			pickFocused(h.a)
+			h.wantDropdown(false)
+			h.press("i")
+		} else {
+			h.press(key)
+		}
 		h.wantDropdown(true)
 		if strings.Contains(h.screen(), "> "+name) {
 			t.Errorf("%s left the filter text behind", key)
@@ -389,7 +395,8 @@ func TestDraftMultiSelectCommitsToTheForm(t *testing.T) {
 	h.text("spring")
 	h.press("tab", "ctrl+u")
 	h.text("wheel")
-	h.press("tab", "enter")
+	h.press("tab")
+	pickFocused(h.a)
 	h.wantForm()
 	if !h.closed() || h.a.ui.overlayInsert {
 		t.Fatal("enter must return to the creation form")
@@ -420,7 +427,8 @@ func TestDropdownReportsAFailedCommit(t *testing.T) {
 func TestConfirmingNoTagsClearsThem(t *testing.T) {
 	h := openTags(t, "urgent")
 	h.text("urgent")
-	h.press("tab", "enter")
+	h.press("tab")
+	pickFocused(h.a)
 	if h.a.ui.statusIsErr || len(h.tags()) != 0 {
 		t.Errorf("tags = %q, status = %q", h.tags(), h.a.ui.statusMsg)
 	}

@@ -88,7 +88,8 @@ func TestShowInFinderOnWorkOffersTheChangedFiles(t *testing.T) {
 	if got := u.choices(); len(got) != 2 || got[0].ID != dir || got[1].ID != file || got[1].Label != "shop/cart.go" {
 		t.Fatalf("offers %+v", got)
 	}
-	u.press("down", "enter")
+	u.press("down")
+	pickFocused(u.a)
 	if u.a.ui.statusMsg != shownFile(file) {
 		t.Fatalf("says %q", u.a.ui.statusMsg)
 	}

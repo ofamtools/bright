@@ -58,9 +58,10 @@ func (p *Trees) Facts(s page.Snapshot) page.Facts {
 	n := len(rows)
 	top, bottom := p.cursor.ViewRange(n)
 	f := page.Facts{
-		Cursor: page.Cursor{At: p.cursor.At(n), Size: n, Chrome: 8, RowHeight: 1, ViewTop: top, ViewBottom: bottom, HasViewport: true, InHistory: true},
-		Badge:  page.Badge{Text: "⑂ Worktrees", Color: "cyan"},
-		Extra:  wanted(p.src.extra(), domain.Ref{Kind: "worktree", ID: p.want}),
+		ModeFor: "*",
+		Cursor:  page.Cursor{At: p.cursor.At(n), Size: n, Chrome: 8, RowHeight: 1, ViewTop: top, ViewBottom: bottom, HasViewport: true, InHistory: true},
+		Badge:   page.Badge{Text: "⑂ Worktrees", Color: "cyan"},
+		Extra:   wanted(p.src.extra(), domain.Ref{Kind: "worktree", ID: p.want}),
 	}
 	if n > 0 {
 		f.Focused, f.HasFocused = s.Record(domain.Ref{Kind: "worktree", ID: rows[p.cursor.At(n)].ID})

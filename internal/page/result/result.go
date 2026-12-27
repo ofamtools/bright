@@ -90,7 +90,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		Badge: page.Badge{Text: "≡ Result", Color: "cyan"},
 		Extra: map[string]string{"reading": fmt.Sprint(p.reading()), "acting": fmt.Sprint(p.acting())},
 	}
-	f.Search, f.ModeFor = p.search.Facts(), "*"
+	f.Search, f.ModeFor, f.MarksMatches = p.search.Facts(), "*", true
 	if p.body.size() > 0 {
 		f.ModeFor = cmp.Or(p.body.kind(), "*")
 	}

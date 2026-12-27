@@ -7,6 +7,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/searchbox"
 )
 
 // filterOffScreen shows the texts that were only read off a terminal.
@@ -29,7 +30,6 @@ type group struct {
 // enabled (the default), agent decisions ("for_me") and owner Q&As ("my_question") are
 // kept in separate groups and ordered into two sections.
 func groupQuestions(filter string, s page.Snapshot) []group {
-	needle := strings.ToLower(strings.TrimSpace(s.Search()))
 	splitSections := s.Flag("ui.questions_split_sections", true)
 
 	var matching []domain.Record
@@ -55,11 +55,8 @@ func groupQuestions(filter string, s page.Snapshot) []group {
 				continue
 			}
 		}
-		if needle != "" {
-			hay := strings.ToLower(q.Title() + " " + q.StringProp("details") + " " + q.StringProp("prompt") + " " + q.StringProp("batchTitle") + " " + q.StringProp("groupTitle") + " " + q.StringProp("answer") + " " + kind + " " + KindTag(kind))
-			if !strings.Contains(hay, needle) {
-				continue
-			}
+		if !searchbox.Shared(s, q.Title(), q.StringProp("details"), q.StringProp("prompt"), q.StringProp("batchTitle"), q.StringProp("groupTitle"), q.StringProp("answer"), kind, KindTag(kind)) {
+			continue
 		}
 		matching = append(matching, q)
 	}

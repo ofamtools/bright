@@ -70,7 +70,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	f := page.Facts{
 		Search:  p.search.Facts(),
-		ModeFor: t.kind,
+		ModeFor: t.kind, MarksMatches: true,
 		Cursor: page.Cursor{
 			At: at, Size: len(rows), Chrome: 5, RowHeight: 1,
 			ViewTop: vt, ViewBottom: vb, HasViewport: true,
@@ -235,4 +235,9 @@ func (p *Page) records(s page.Snapshot) []domain.Record {
 		out[i] = h.rec
 	}
 	return out
+}
+
+// Found are the rows of the open tab that match.
+func (p *Page) Found(s page.Snapshot, match domain.FilterMatcher) ([]int, bool) {
+	return searchbox.FoundRecords(p.records(s), match), true
 }

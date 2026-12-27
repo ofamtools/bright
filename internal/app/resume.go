@@ -18,6 +18,7 @@ const (
 	keptSidePart     = "side"
 	keptTabsPart     = "tabs"
 	keptModePart     = "filterMode"
+	keptStylePart    = "searchStyle"
 	keptComposerPart = "composer"
 	keptReplyPart    = "reply"
 	keptOverlayPart  = "overlay"
@@ -209,6 +210,7 @@ func (a *App) keepPlace(now time.Time) *Resume {
 		keptSidePart:     func() any { return a.keepSide() },
 		keptTabsPart:     func() any { return a.pageTabs.keep() },
 		keptModePart:     func() any { return a.chosenMode.keep() },
+		keptStylePart:    func() any { return a.chosenStyle.keep() },
 		keptComposerPart: func() any { return a.composer.Keep() },
 		keptReplyPart:    func() any { return a.reply.Keep() },
 		keptOverlayPart:  func() any { return a.hosted.keepOverlay(a.ui.currentOverlay(), s) },
@@ -243,6 +245,7 @@ func (a *App) comeBack(now time.Time) {
 	restore(r, keptSidePart, a.sideTabs.resume)
 	restore(r, keptTabsPart, a.pageTabs.resume)
 	restore(r, keptModePart, a.chosenMode.resume)
+	restore(r, keptStylePart, a.chosenStyle.resume)
 	restore(r, keptComposerPart, a.composer.Return)
 	restore(r, keptBranchesPart, func(repo string) {
 		if repo != "" {

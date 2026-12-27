@@ -322,6 +322,15 @@ func TestInsertModeFilterImmunityPreservesEditedTaskAndAncestors(t *testing.T) {
 		t.Fatalf("insert-mode immunity leaked unrelated non-matching task:\n%s", scrEdit)
 	}
 
+	// The same holds in a list that a view, a day or a tag narrows.
+	var kept []string
+	for _, r := range p.(*Page).withEdited(fullTree[:1], s) {
+		kept = append(kept, r.ID)
+	}
+	if got := strings.Join(kept, " "); got != "root-a root-b child-b new-b" {
+		t.Fatalf("a narrowed list keeps %q while new-b is typed", got)
+	}
+
 	// Exiting insert mode via commit removes immunity immediately.
 	p.Do(page.Command{Name: "commit"}, s)
 	fAfter := p.Facts(s)

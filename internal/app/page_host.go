@@ -598,14 +598,18 @@ func (a *App) drawHostedModal(r render.Rect, pal render.Palette) bool {
 		return true // it closed itself
 	}
 	a.ui.overlayRect = box
+	var terminals []render.Rect
 	p.Draw(page.Canvas{
 		Screen:   a.screen,
 		Area:     box,
 		Palette:  pal,
 		Live:     true,
-		Terminal: func(t page.Terminal) { a.drawModalTerminal(t, pal) },
+		Terminal: leftOut(&terminals, func(t page.Terminal) { a.drawModalTerminal(t, pal) }),
 		Inset:    a.replyInset(replyInCard, pal),
 	}, newPageSnapshot(a))
+	if f, ok := a.modalFacts(kind); ok && f.Search != nil {
+		a.markMatches(box, f, terminals, pal)
+	}
 	if a.dialogOpen() && kind != overlayForm && kind != overlayConfirm {
 		a.drawPrefix(box, pal)
 	}
@@ -784,11 +788,15 @@ func (a *App) drawHostedPage(r render.Rect, pal render.Palette) {
 	r, tabbed := a.drawWorkTabs(r, pal)
 	if p, ok := a.hosted.page(a.ui.page); ok {
 		a.tellShown(page.Settle{W: r.W, H: r.H, Covered: a.tasksModalOpen(), Scrolloff: a.scrolloff()})
+		var terminals []render.Rect
 		p.Draw(page.Canvas{
 			Screen: a.screen, Area: r, Palette: pal, Live: !a.tasksModalOpen(), Tabbed: tabbed,
-			Terminal: func(t page.Terminal) { a.drawPageTerminal(t, pal) },
+			Terminal: leftOut(&terminals, func(t page.Terminal) { a.drawPageTerminal(t, pal) }),
 			Inset:    a.replyInset(string(a.ui.page), pal),
 		}, newPageSnapshot(a))
+		if f, ok := a.hostedFacts(); ok {
+			a.markMatches(r, f, terminals, pal)
+		}
 	}
 }
 

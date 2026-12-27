@@ -58,6 +58,7 @@ type App struct {
 	turnTexts   *turnTexts
 	revealed    *revealState
 	chosenMode  filterChoice
+	chosenStyle filterChoice // search or filter, as chosen with alt+/
 	about       *aboutState
 	mouse       *mouseState
 	copyMode    *copyModeState

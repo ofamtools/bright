@@ -367,6 +367,10 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		}
 		a.cycleModalFilterMode()
 		return dispatch.Result{Message: a.filterModeMessage()}, true, nil
+	case "ui.search_style.toggle":
+		return a.runSearchStyle(args), true, nil
+	case stepAction:
+		return a.stepMatch(args), true, nil
 	case "ui.contextual_settings":
 		res, err := a.execContextualSettings(args)
 		return res, true, err

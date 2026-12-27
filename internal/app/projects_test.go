@@ -66,7 +66,7 @@ func TestProjectAssignMultiSelectAndCreateFlow(t *testing.T) {
 	// then type a brand-new project name and press enter to create it, then enter to confirm.
 	sendKeys(a, "tab", "down", "tab")
 	typeKeys(a, "Gamma")
-	sendKeys(a, "enter") // creates + selects Gamma
+	pickFocused(a)       // creates + selects Gamma
 	sendKeys(a, "enter") // confirms all 3 projects
 
 	a.refreshCacheIfNeeded()
@@ -108,7 +108,8 @@ func TestContextAttachPickerAndManyToManyTasksHub(t *testing.T) {
 	if got := len(dd.Filtered(newPageSnapshot(a))); got != 1 {
 		t.Fatalf("expected filter 'Protocol' to narrow to 1 item, got %d", got)
 	}
-	sendKeys(a, "tab", "enter")
+	sendKeys(a, "tab")
+	pickFocused(a)
 
 	// Also attach BOTH lnk and doc to Task Beta and Project Context Hub via dispatcher.
 	a.runAction("context.attach", map[string]any{
@@ -263,7 +264,8 @@ func TestTaskAssignAnythingKeystrokeAndHub(t *testing.T) {
 	if _, ok := dropdownPage(a); a.ui.overlay != overlayForm || !ok {
 		t.Fatalf("expected task assign dropdown after 'g K', got overlay=%q", a.ui.overlay)
 	}
-	sendKeys(a, "tab", "enter")
+	sendKeys(a, "tab")
+	pickFocused(a)
 	a.refreshCacheIfNeeded()
 
 	linked := a.linkedTaskIDs(bm.Ref())

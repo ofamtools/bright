@@ -48,7 +48,7 @@ func (a *App) resolveKey(k keymap.Key) bool {
 	count := a.takeVimCount(0)
 	if res.Matched {
 		args := res.Binding.Args
-		if (res.Binding.Action == "ui.motion" || res.Binding.Action == "ui.tabs.move") && count > 0 {
+		if (res.Binding.Action == "ui.motion" || res.Binding.Action == "ui.tabs.move" || res.Binding.Action == stepAction) && count > 0 {
 			args = map[string]any{}
 			for key, v := range res.Binding.Args {
 				args[key] = v

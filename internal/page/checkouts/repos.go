@@ -8,6 +8,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/list"
+	"bright/internal/page/searchbox"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
@@ -57,7 +58,7 @@ func (p *Repos) rows(s page.Snapshot) []line {
 				kids = append(kids, line{repo: repo, tree: &t})
 			}
 		}
-		if len(kids) == 0 && !matches(s.Search(), repo.Name, repo.Path) {
+		if len(kids) == 0 && !searchbox.Shared(s, repo.Name, repo.Path) {
 			continue
 		}
 		out = append(out, line{repo: repo})
@@ -74,9 +75,10 @@ func (p *Repos) Facts(s page.Snapshot) page.Facts {
 	n := len(rows)
 	top, bottom := p.cursor.ViewRange(n)
 	f := page.Facts{
-		Cursor: page.Cursor{At: p.cursor.At(n), Size: n, Chrome: 8, RowHeight: 1, ViewTop: top, ViewBottom: bottom, HasViewport: true, InHistory: true},
-		Badge:  page.Badge{Text: "⑂ Repos", Color: "cyan"},
-		Extra:  wanted(p.src.extra(), p.want),
+		ModeFor: "*",
+		Cursor:  page.Cursor{At: p.cursor.At(n), Size: n, Chrome: 8, RowHeight: 1, ViewTop: top, ViewBottom: bottom, HasViewport: true, InHistory: true},
+		Badge:   page.Badge{Text: "⑂ Repos", Color: "cyan"},
+		Extra:   wanted(p.src.extra(), p.want),
 	}
 	if n > 0 {
 		f.Focused, f.HasFocused = s.Record(refOf(rows[p.cursor.At(n)]))

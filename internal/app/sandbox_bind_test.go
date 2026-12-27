@@ -25,7 +25,7 @@ func TestSandboxBindTwoStepPickerUpsertsAndReloadsKeymap(t *testing.T) {
 
 	// Step 1: filter & pick "minor.pane.live".
 	h.text("minor.pane.live")
-	h.press("enter")
+	pickFocused(h.a)
 
 	// Step 2: Action picker from live Catalog.
 	scr2 := h.screen()
@@ -33,7 +33,7 @@ func TestSandboxBindTwoStepPickerUpsertsAndReloadsKeymap(t *testing.T) {
 		t.Fatalf("expected Step 2 Action picker for minor.pane.live with pane.detach:\n%s", scr2)
 	}
 	h.text("pane.detach")
-	h.press("enter")
+	pickFocused(h.a)
 
 	// Verify first-class binding record persisted in SQLite.
 	rec, err := h.st.Get(context.Background(), domain.Ref{Kind: "binding", ID: sandboxBindingID("minor.pane.live", "f14")})
@@ -67,16 +67,16 @@ func TestSandboxBindRebindingSameModeAndKeyUpsertsInPlace(t *testing.T) {
 	// First bind ctrl+shift+o in normal -> task.complete.
 	h.a.openSandboxBindFlow("ctrl+shift+o")
 	h.text("normal")
-	h.press("enter")
+	pickFocused(h.a)
 	h.text("task.complete")
-	h.press("enter")
+	pickFocused(h.a)
 
 	// Rebind same (mode, key) to ui.help.open.
 	h.a.openSandboxBindFlow("ctrl+shift+o")
 	h.text("normal")
-	h.press("enter")
+	pickFocused(h.a)
 	h.text("ui.help.open")
-	h.press("enter")
+	pickFocused(h.a)
 
 	// Should upsert in place (single binding record for this sandbox ID).
 	id := sandboxBindingID("normal", "ctrl+shift+o")

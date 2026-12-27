@@ -90,6 +90,9 @@ func (a *App) handleKey(k keymap.Key) {
 	if a.handleInputPrefixKey(k) {
 		return
 	}
+	if a.leaveFilter(k) || a.stepKey(k) {
+		return
+	}
 
 	if !a.dialogOpen() && a.modalKey(k.Name, "normal") {
 		return
@@ -147,11 +150,9 @@ func (a *App) handleKey(k keymap.Key) {
 		case "esc":
 			a.ui.searchEditing = false
 			a.clearSearch()
-		case "enter":
+		case "enter": // typed, it has left the search already
 			if a.ui.pasting {
 				a.pasteSearch(" ")
-			} else {
-				a.ui.searchEditing = false
 			}
 		}
 		return
