@@ -62,7 +62,7 @@ func (b *Book) took(ctx context.Context, queueID, runID string, entryIDs []strin
 		if err != nil {
 			return rel, false, err
 		}
-		if err := b.takePart(ctx, rel, first, e, map[string]any{"outcome": domain.PartTaken, "runId": runs[0].ID}); err != nil {
+		if err := b.takePart(ctx, rel, first, e, map[string]any{"outcome": domain.PartTaken, "reason": nil, "runId": runs[0].ID}); err != nil {
 			return rel, false, err
 		}
 	}
@@ -136,6 +136,9 @@ func (b *Book) takePart(ctx context.Context, rel domain.Record, firstRun string,
 		return err
 	}
 	if at.IsZero() { // it can be there from before a restart
+		if rel.StringProp("state") == domain.ReleaseOut || part.StringProp("outcome") == domain.PartWentOut {
+			more = map[string]any{"runId": more["runId"]} // what became of it is known already
+		}
 		if _, err = b.patch(ctx, part, more); err != nil {
 			return err
 		}

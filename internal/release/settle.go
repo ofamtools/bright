@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"slices"
-	"strings"
 	"time"
 
 	"bright/internal/domain"
@@ -166,7 +165,7 @@ func (b *Book) askGit(ctx context.Context, rel domain.Record) (domain.Record, er
 		return rel, nil
 	}
 	git, err := b.gitOf(ctx, rel.StringProp("repoId"))
-	if err != nil || git == nil || len(commit) < 7 || !strings.HasPrefix(git.TagAt(ctx, tag), commit) {
+	if err != nil || git == nil || !wasToPush(rel, git.TagAt(ctx, tag)) {
 		return rel, err
 	}
 	if err := b.isOut(ctx, rel, tag, commit, "", time.Now()); err != nil {
