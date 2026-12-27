@@ -301,6 +301,7 @@ func (h *Host) listHeight(size value.Size) int {
 			h.room.lines = max(1, b.Rect.H)
 		}
 	}
+	h.forget()
 	return h.room.lines
 }
 
@@ -327,6 +328,13 @@ func (h *Host) Draw(c page.Canvas, s page.Snapshot) {
 		screen.BlitLayer(layer, at, grid)
 	}
 	h.tellScreen(c, s, tree, height)
+	h.forget()
+}
+
+// forget gives the memory of the last tree back for the next one.
+func (h *Host) forget() {
+	views.Reuse(h.views)
+	renderer.Reuse(h.draw)
 }
 
 // Keep is for page.Keeper, with what the page itself wants to find again.

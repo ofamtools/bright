@@ -27,10 +27,29 @@ type Hit struct {
 	X, Y  int // inside the node
 }
 
-type cells struct{}
+// cells keeps only memory between two calls: that of the last tree and the last grid, once Reuse gave it back.
+type cells struct {
+	boxes  []placed
+	grid   []value.Cell
+	lent   []placed
+	lentTo []value.Cell
+}
 
 // New is a renderer. All of them are the same.
-func New() Renderer { return cells{} }
+func New() Renderer { return &cells{} }
+
+// Reuse says that nobody looks at the last tree and the last grid of r any more, so that the next ones are
+// made in their memory. Without it, each of them has memory of its own.
+func Reuse(r Renderer) {
+	if c, ok := r.(*cells); ok {
+		if c.lent != nil {
+			c.boxes, c.lent = c.lent, nil
+		}
+		if c.lentTo != nil {
+			c.grid, c.lentTo = c.lentTo, nil
+		}
+	}
+}
 
 // placed is a node with its place. What it may paint on is clip.
 type placed struct {
@@ -48,14 +67,17 @@ type LayoutTree struct {
 
 // Placed is a node as others see it: where it is and what it stands for.
 type Placed struct {
-	Node   value.NodeID
 	Kind   views.NodeKind
 	Rect   value.Rect
+	Clip   value.Rect // the part of it that shows
 	Layer  int
 	Scope  value.ScopeRef
-	Traits []value.TraitID
 	Canvas string // the name of a Canvas
+	node   *views.ViewNode
 }
+
+func (p Placed) Name() value.NodeID           { return p.node.Name() }
+func (p Placed) Has(trait value.TraitID) bool { return slices.Contains(p.node.Traits, trait) }
 
 // Layers is how many layers there are, the page itself included.
 func (t LayoutTree) Layers() int {
@@ -88,7 +110,7 @@ func (t LayoutTree) Boxes() iter.Seq[Placed] {
 			if b.clip.Empty() {
 				continue
 			}
-			p := Placed{Node: b.node.ID, Kind: b.node.Kind, Rect: b.rect, Layer: b.z, Scope: b.node.Scope, Traits: slices.Clone(b.node.Traits)}
+			p := Placed{node: b.node, Kind: b.node.Kind, Rect: b.rect, Clip: b.clip, Layer: b.z, Scope: b.node.Scope}
 			if ops, ok := b.node.Content.(views.CanvasOps); ok {
 				p.Canvas = ops.Name
 			}
@@ -108,12 +130,13 @@ type PlacedText struct {
 // Texts are the texts that Paint draws, piece by piece.
 func (t LayoutTree) Texts() iter.Seq[PlacedText] {
 	return func(yield func(PlacedText) bool) {
-		for _, b := range t.boxes {
-			runs, ok := b.node.Content.(views.TextRuns)
+		for i := range t.boxes {
+			b := &t.boxes[i]
+			runs, ok := views.RunsOf(b.node.Content)
 			if !ok || b.clip.Empty() {
 				continue
 			}
-			for _, p := range flow(runs.Runs, b.rect) {
+			for p := range flow(runs, b.rect) {
 				if p.rect.Clip(b.clip) == p.rect && !p.repeat && !yield(PlacedText{p.rect, p.text}) {
 					return
 				}
@@ -133,12 +156,11 @@ func (t LayoutTree) Tones() []string {
 	for _, b := range t.boxes {
 		add(b.node.Style.Tone)
 		add(b.node.Style.Fill)
-		switch c := b.node.Content.(type) {
-		case views.TextRuns:
-			for _, r := range c.Runs {
-				add(r.Style.Tone)
-			}
-		case views.CanvasOps:
+		runs, _ := views.RunsOf(b.node.Content)
+		for i := range runs {
+			add(runs[i].Style.Tone)
+		}
+		if c, ok := b.node.Content.(views.CanvasOps); ok {
 			for _, l := range c.Lines {
 				add(l.Style.Tone)
 			}
@@ -150,9 +172,9 @@ func (t LayoutTree) Tones() []string {
 	return out
 }
 
-func (cells) HitTest(tree LayoutTree, x, y int) (Hit, bool) { return tree.hit(x, y) }
+func (*cells) HitTest(tree LayoutTree, x, y int) (Hit, bool) { return tree.hit(x, y) }
 
-func (cells) Cursor(tree LayoutTree, focus value.NodeID) (value.CursorSpec, bool) {
+func (*cells) Cursor(tree LayoutTree, focus value.NodeID) (value.CursorSpec, bool) {
 	return tree.cursor(focus)
 }
 
@@ -167,12 +189,12 @@ func (t LayoutTree) hit(x, y int) (Hit, bool) {
 		return Hit{}, false
 	}
 	b := t.boxes[best]
-	return Hit{Node: b.node.ID, Scope: b.node.Scope, X: x - b.rect.X, Y: y - b.rect.Y}, true
+	return Hit{Node: b.node.Name(), Scope: b.node.Scope, X: x - b.rect.X, Y: y - b.rect.Y}, true
 }
 
 func (t LayoutTree) cursor(focus value.NodeID) (value.CursorSpec, bool) {
 	for _, b := range t.boxes {
-		if in, ok := b.node.Content.(views.InputModel); ok && b.node.ID == focus && !b.clip.Empty() {
+		if in, ok := b.node.Content.(views.InputModel); ok && b.node.Is(focus) && !b.clip.Empty() {
 			_, at := inputLine(in, b.rect.W)
 			return value.CursorSpec{X: b.rect.X + at, Y: b.rect.Y, Shape: "bar"}, true
 		}

@@ -13,6 +13,28 @@ type guard []term
 type term struct {
 	name, op, want string
 	not            bool
+	at             int // the number of the name among those of the view
+}
+
+// number gives each name that a guard below p asks for a number, so that a row looks it up only once.
+func (p *part) number(names map[string]int) {
+	ask := func(g guard) {
+		for i := range g {
+			if _, ok := names[g[i].name]; !ok {
+				names[g[i].name] = len(names)
+			}
+			g[i].at = names[g[i].name]
+		}
+	}
+	ask(p.when)
+	for _, c := range p.args {
+		for i := range c {
+			ask(c[i].when)
+		}
+	}
+	for i := range p.children {
+		p.children[i].number(names)
+	}
 }
 
 func readGuard(text string) guard {
@@ -36,16 +58,16 @@ func readGuard(text string) guard {
 	return out
 }
 
-func (g guard) holds(find func(name string) value.FieldValue) bool {
-	for _, t := range g {
-		if fits(t, find(t.name)) == t.not {
+func (g guard) holds(b *binder, s *scope) bool {
+	for i := range g {
+		if t := &g[i]; fits(t, b.known(s, t)) == t.not {
 			return false
 		}
 	}
 	return true
 }
 
-func fits(t term, v value.FieldValue) bool {
+func fits(t *term, v *value.FieldValue) bool {
 	switch t.op {
 	case "==":
 		return v.String() == t.want
@@ -64,27 +86,40 @@ func fits(t term, v value.FieldValue) bool {
 type choice []option
 
 type option struct {
-	when guard
-	v    value.FieldValue
+	when   guard
+	v      value.FieldValue
+	traits []value.TraitID // when it is a list
+}
+
+func readOption(when string, v value.FieldValue) option {
+	out := option{when: readGuard(when), v: v}
+	list, _ := v.List()
+	for _, t := range list {
+		out.traits = append(out.traits, value.TraitID(t.String()))
+	}
+	return out
 }
 
 func readChoice(v value.FieldValue) choice {
 	fields, ok := v.Fields()
 	if !ok {
-		return choice{{v: v}}
+		return choice{readOption("", v)}
 	}
 	out := make(choice, len(fields))
 	for i, f := range fields {
-		out[i] = option{readGuard(f.Name), f.Value}
+		out[i] = readOption(f.Name, f.Value)
 	}
 	return out
 }
 
-func (c choice) pick(find func(name string) value.FieldValue) value.FieldValue {
-	for _, o := range c {
-		if o.when.holds(find) {
-			return o.v
+// none is what a choice gives when nothing holds.
+var none option
+
+func (c choice) pick(b *binder, s *scope) *option {
+	for i := range c {
+		if c[i].when.holds(b, s) {
+			return &c[i]
 		}
 	}
-	return value.FieldValue{}
+	return &none
 }

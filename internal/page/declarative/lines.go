@@ -1,6 +1,8 @@
 package declarative
 
 import (
+	"slices"
+
 	"bright/internal/domain"
 	"bright/internal/tui/presenter"
 	"bright/internal/tui/value"
@@ -14,6 +16,8 @@ type Line struct {
 	Height  int  // lines that it takes; 0 is one
 	Under   int  // the number of the line that it belongs to, counted from 1; 0 is none
 	Pinned  bool // it shows although that line is closed
+	Above   int  // empty lines that it wants above it, and Below those that it wants below
+	Below   int
 	Record  domain.Record
 	Values  func() []value.Field // asked only while it is in sight
 }
@@ -54,7 +58,7 @@ func (l lines) Ref(i int) value.Ref      { return refOf(l.all[i].Key) }
 func (l lines) Parent(i int) (int, bool) { return l.all[i].Under - 1, l.all[i].Under > 0 }
 
 func (l lines) Value(i int, property string) value.FieldValue {
-	switch line := l.all[i]; property {
+	switch line := &l.all[i]; property {
 	case "section":
 		return value.TextOf(line.Section)
 	case "heading":
@@ -63,23 +67,25 @@ func (l lines) Value(i int, property string) value.FieldValue {
 		return value.IntOf(max(1, line.Height))
 	case "pinned":
 		return value.BoolOf(line.Pinned)
+	case "above":
+		return value.IntOf(line.Above)
+	case "below":
+		return value.IntOf(line.Below)
 	}
 	return value.Find(l.fields(i), property)
 }
 
 func (l lines) fields(i int) []value.Field {
-	line := l.all[i]
-	out := []value.Field{
-		{Name: "section", Value: value.TextOf(line.Section)}, {Name: "heading", Value: value.BoolOf(line.Heading)},
-		{Name: "lines", Value: value.IntOf(max(1, line.Height))},
+	if l.all[i].Values == nil {
+		return nil
 	}
-	if line.Values != nil {
-		out = append(out, line.Values()...)
-	}
-	return out
+	return l.all[i].Values()
 }
 
 func (l lines) Item(i int) presenter.ItemPresenter { return &item{of: l, at: i} }
+
+// ofLine are the values that each line has.
+var ofLine = []string{"section", "heading", "lines"}
 
 // item is a line in sight. It asks for its values when a view needs the first of them, and only once.
 type item struct {
@@ -95,13 +101,28 @@ func (x *item) get() presenter.ItemPresenter {
 	return x.made
 }
 
-func (x *item) Ref() value.Ref                                  { return x.of.Ref(x.at) }
-func (x *item) Title() string                                   { return x.get().Title() }
-func (x *item) Prop(name string) (presenter.PropertyView, bool) { return x.get().Prop(name) }
-func (x *item) AllProperties() []presenter.PropertyView         { return x.get().AllProperties() }
-func (x *item) Badges() []presenter.Badge                       { return x.get().Badges() }
-func (x *item) Facts() value.Facts                              { return nil }
-func (x *item) Capabilities() []value.ActionID                  { return nil }
+func (x *item) Ref() value.Ref { return x.of.Ref(x.at) }
+func (x *item) Title() string  { return x.get().Title() }
+func (x *item) Prop(name string) (presenter.PropertyView, bool) {
+	if slices.Contains(ofLine, name) {
+		v := x.of.Value(x.at, name)
+		return presenter.PropertyView{Value: v, Display: v.String()}, true
+	}
+	return x.get().Prop(name)
+}
+
+func (x *item) AllProperties() []presenter.PropertyView {
+	var out []presenter.PropertyView
+	for _, name := range ofLine {
+		v, _ := x.Prop(name)
+		out = append(out, v)
+	}
+	return append(out, x.get().AllProperties()...)
+}
+
+func (x *item) Badges() []presenter.Badge      { return x.get().Badges() }
+func (x *item) Facts() value.Facts             { return nil }
+func (x *item) Capabilities() []value.ActionID { return nil }
 
 // Text, Toned and Flag are the values that pages use most.
 func Text(name, text string) value.Field { return value.Field{Name: name, Value: value.TextOf(text)} }

@@ -1,6 +1,7 @@
 package renderer
 
 import (
+	"iter"
 	"strings"
 
 	"github.com/mattn/go-runewidth"
@@ -9,7 +10,21 @@ import (
 	"bright/internal/tui/views"
 )
 
-func width(text string) int { return runewidth.StringWidth(text) }
+func width(text string) int {
+	for i := range len(text) {
+		if text[i] < ' ' || text[i] > '~' {
+			return runewidth.StringWidth(text)
+		}
+	}
+	return len(text)
+}
+
+func runeWidth(r rune) int {
+	if r >= ' ' && r <= '~' {
+		return 1
+	}
+	return runewidth.RuneWidth(r)
+}
 
 func firstLine(text string) string {
 	if at := strings.IndexAny(text, "\r\n"); at >= 0 {
@@ -27,42 +42,52 @@ type piece struct {
 }
 
 // flow puts runs one behind the other. A run that wraps begins a line of its own.
-func flow(runs []views.TextRun, r value.Rect) []piece {
-	var out []piece
-	x, y := r.X, r.Y
-	put := func(text string, run views.TextRun) {
-		if w := width(text); w > 0 && y < r.Y+r.H {
-			out = append(out, piece{value.Rect{X: x, Y: y, W: w, H: 1}, text, run.Style, run.Repeat})
-			x += w
-		}
-	}
-	for _, run := range runs {
-		left := r.X + r.W - x
-		switch {
-		case left <= 0:
-			return out
-		case run.Repeat:
-			lines := 1
-			if run.Wrap {
-				lines = r.H
+func flow(runs []views.TextRun, r value.Rect) iter.Seq[piece] {
+	return func(yield func(piece) bool) {
+		x, y := r.X, r.Y
+		put := func(text string, run *views.TextRun) bool {
+			w := width(text)
+			if w == 0 || y >= r.Y+r.H {
+				return true
 			}
-			for range lines {
-				put(repeated(run.Text, left), run)
+			x += w
+			return yield(piece{value.Rect{X: x - w, Y: y, W: w, H: 1}, text, run.Style, run.Repeat})
+		}
+		for i := range runs {
+			run := &runs[i]
+			left := r.X + r.W - x
+			switch {
+			case left <= 0:
+				return
+			case run.Repeat:
+				lines := 1
 				if run.Wrap {
-					x, y = r.X, y+1
+					lines = r.H
+				}
+				text := repeated(run.Text, left)
+				for range lines {
+					if !put(text, run) {
+						return
+					}
+					if run.Wrap {
+						x, y = r.X, y+1
+					}
+				}
+			case run.Wrap:
+				for _, line := range wrap(run.Text, r.W) {
+					x = r.X
+					if !put(line, run) {
+						return
+					}
+					y++
+				}
+			default:
+				if !put(fitted(firstLine(run.Text), left, run.Cut), run) {
+					return
 				}
 			}
-		case run.Wrap:
-			for _, line := range wrap(run.Text, r.W) {
-				x = r.X
-				put(line, run)
-				y++
-			}
-		default:
-			put(fitted(firstLine(run.Text), left, run.Cut), run)
 		}
 	}
-	return out
 }
 
 func repeated(text string, w int) string {
@@ -112,7 +137,8 @@ func wrap(text string, w int) []string {
 
 func textSize(runs []views.TextRun, room int) value.Size {
 	s := value.Size{H: 1}
-	for _, run := range runs {
+	for i := range runs {
+		run := &runs[i]
 		switch {
 		case run.Repeat: // it takes what it gets
 		case run.Wrap:

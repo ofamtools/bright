@@ -157,13 +157,17 @@ func (c collection) height(n int, first bool) int {
 	return h
 }
 
-func (c collection) wrap(n, top int, partial bool) ItemPresenter {
+func (c *collection) wrap(n, top int, partial bool) ItemPresenter {
+	return row{c.data.Item(c.visible[n]), c, n, top, partial}
+}
+
+// facts are what only the collection knows about a row.
+func (c collection) facts(n, top int, partial bool) value.Facts {
 	i := c.visible[n]
-	ref := c.data.Ref(i)
-	facts := value.Facts{
-		flag("focused", n == c.at), flag("selected", slices.Contains(c.state.Selected, ref)),
+	facts := append(make(value.Facts, 0, 8),
+		flag("focused", n == c.at), flag("selected", len(c.state.Selected) > 0 && slices.Contains(c.state.Selected, c.data.Ref(i))),
 		flag("begins", c.begins(n) || n == top && c.shape.Sticky), flag("first", n == top), flag("partial", partial),
-	}
+	)
 	if c.tree {
 		child := false
 		if i+1 < c.data.Len() {
@@ -172,7 +176,7 @@ func (c collection) wrap(n, top int, partial bool) ItemPresenter {
 		}
 		facts = append(facts, value.Field{Name: "depth", Value: value.IntOf(c.depth(i))}, flag("hasChildren", child), flag("folded", !c.open(i)))
 	}
-	return row{c.data.Item(i), facts}
+	return facts
 }
 
 func (c collection) LoadState() value.LoadState { return c.load }

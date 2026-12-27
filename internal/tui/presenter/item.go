@@ -99,8 +99,10 @@ func controlOf(k value.ValueKind) string {
 
 // row adds what only the collection knows. Its own facts come first.
 type row struct {
-	inner ItemPresenter
-	extra value.Facts
+	inner   ItemPresenter
+	of      *collection // never changed
+	at, top int
+	partial bool
 }
 
 func (r row) Ref() value.Ref                        { return r.inner.Ref() }
@@ -108,5 +110,7 @@ func (r row) Title() string                         { return r.inner.Title() }
 func (r row) Prop(name string) (PropertyView, bool) { return r.inner.Prop(name) }
 func (r row) AllProperties() []PropertyView         { return r.inner.AllProperties() }
 func (r row) Badges() []Badge                       { return r.inner.Badges() }
-func (r row) Facts() value.Facts                    { return append(slices.Clone(r.extra), r.inner.Facts()...) }
-func (r row) Capabilities() []value.ActionID        { return r.inner.Capabilities() }
+func (r row) Facts() value.Facts {
+	return append(r.of.facts(r.at, r.top, r.partial), r.inner.Facts()...)
+}
+func (r row) Capabilities() []value.ActionID { return r.inner.Capabilities() }

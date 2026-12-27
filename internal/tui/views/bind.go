@@ -14,6 +14,7 @@ type binder struct {
 	reg     *registry
 	in      BindInput
 	windows map[string]window
+	names   int
 }
 
 type window struct {
@@ -26,15 +27,22 @@ type scope struct {
 	item  presenter.ItemPresenter
 	facts value.Facts
 	key   string
+	known []answer // to what guards asked, by the number of the name
+}
+
+type answer struct {
+	known bool
+	is    value.FieldValue
 }
 
 func (r *registry) Bind(t Template, in BindInput) ViewNode {
-	b := binder{reg: r, in: in, windows: map[string]window{}}
-	nodes := b.bind(nil, &t.root, scope{item: in.Item})
-	if len(nodes) == 1 {
+	b := binder{reg: r, in: in, windows: map[string]window{}, names: t.names}
+	b.bind(&t.root, &scope{item: in.Item, known: r.memory.blank(t.names)})
+	if nodes := r.memory.children(0); len(nodes) != 1 {
+		return ViewNode{ID: value.NodeID(t.root.id), Kind: Box, Children: nodes}
+	} else {
 		return nodes[0]
 	}
-	return ViewNode{ID: value.NodeID(t.root.id), Kind: Box, Children: nodes}
 }
 
 // splitID takes the place in the view and the key of the row apart.
@@ -43,9 +51,16 @@ func splitID(id value.NodeID) (path, key string) {
 	return path, key
 }
 
-func rowScope(s scope, item presenter.ItemPresenter) scope {
+func (b *binder) row(s *scope, item presenter.ItemPresenter) scope {
 	ref := item.Ref()
-	return scope{item: item, facts: item.Facts(), key: strings.Trim(s.key+"#"+strings.Trim(ref.Kind+":"+ref.ID, ":"), "#")}
+	key := ref.ID
+	if ref.Kind != "" {
+		key = ref.Kind + ":" + key
+	}
+	if s.key != "" {
+		key = s.key + "#" + key
+	}
+	return scope{item: item, facts: item.Facts(), key: key, known: b.reg.memory.blank(b.names)}
 }
 
 func (b *binder) window(name string) window {
@@ -112,38 +127,47 @@ func fieldItems(f presenter.FormPresenter) []presenter.ItemPresenter {
 }
 
 // bind adds the nodes of a part to those before it: none, one, or one for each row.
-func (b *binder) bind(to []ViewNode, p *part, s scope) []ViewNode {
+func (b *binder) bind(p *part, s *scope) {
 	if p.each == "" {
-		if p.when.holds(b.finder(s)) {
-			to = append(to, b.node(p, s))
+		if p.when.holds(b, s) {
+			b.node(p, s)
 		}
-		return to
+		return
 	}
-	items := b.each(p.each)
-	to = slices.Grow(to, len(items))
-	for _, item := range items {
-		if row := rowScope(s, item); p.when.holds(b.finder(row)) {
-			to = append(to, b.node(p, row))
+	for _, item := range b.each(p.each) {
+		if row := b.row(s, item); p.when.holds(b, &row) {
+			b.node(p, &row)
 		}
 	}
-	return to
 }
 
-func (b *binder) finder(s scope) func(string) value.FieldValue {
-	return func(name string) value.FieldValue { return b.find(s, name).Value }
+func (b *binder) known(s *scope, t *term) *value.FieldValue {
+	a := &s.known[t.at]
+	if !a.known {
+		a.known, a.is = true, b.look(s, t.name)
+	}
+	return &a.is
+}
+
+func (b *binder) look(s *scope, name string) value.FieldValue {
+	v, _ := b.find(s, name)
+	return v
 }
 
 // find looks a name up: in the row, then in the page, then "rows.empty" in a collection. "width" and
-// "height" are those of the page.
-func (b *binder) find(s scope, name string) presenter.PropertyView {
+// "height" are those of the page. The other answer is there when a presenter has one.
+func (b *binder) find(s *scope, name string) (value.FieldValue, presenter.PropertyView) {
 	if v := value.Find(s.facts, name); v.Kind() != value.Absent {
-		return presenter.PropertyView{Value: v, Display: v.String()}
+		return v, presenter.PropertyView{}
 	}
-	for _, item := range []presenter.ItemPresenter{s.item, b.in.Item} {
-		if item != nil {
-			if v, ok := item.Prop(name); ok {
-				return v
-			}
+	if s.item != nil {
+		if v, ok := s.item.Prop(name); ok {
+			return v.Value, v
+		}
+	}
+	if b.in.Item != nil {
+		if v, ok := b.in.Item.Prop(name); ok {
+			return v.Value, v
 		}
 	}
 	var v value.FieldValue
@@ -161,57 +185,71 @@ func (b *binder) find(s scope, name string) presenter.PropertyView {
 	case dotted && b.in.Forms[from] != nil:
 		v = value.Find(b.in.Forms[from].Facts(), fact)
 	}
-	return presenter.PropertyView{Value: v, Display: v.String()}
+	return v, presenter.PropertyView{}
 }
 
-func (b *binder) node(p *part, s scope) ViewNode {
-	find := b.finder(s)
-	arg := func(name string) value.FieldValue { return p.args[name].pick(find) }
-	word := func(name string) string { return arg(name).String() }
-	n := ViewNode{ID: value.NodeID(p.id), Kind: p.kind, Layout: p.layout}
-	if s.key != "" {
-		n.ID += value.NodeID("#" + s.key)
+// shown is a value as people read it, with its tone.
+func (b *binder) shown(s *scope, name string) (v value.FieldValue, text, tone string) {
+	v, view := b.find(s, name)
+	if view.Value.Kind() == value.Absent {
+		return v, v.String(), ""
 	}
-	n.Style = value.Style{Tone: word("tone"), Border: word("border"), Weight: word("weight"), Fill: word("fill")}
-	if prop, ok := arg("minW").Text(); ok {
-		w, _ := find(prop).Int()
-		n.Layout.MinW = int(w)
+	return v, view.Display, view.Tone
+}
+
+func (b *binder) arg(p *part, s *scope, name arg) value.FieldValue {
+	if p.args[name] == nil {
+		return value.FieldValue{}
 	}
+	return p.args[name].pick(b, s).v
+}
+
+func (b *binder) word(p *part, s *scope, name arg) string { return b.arg(p, s, name).String() }
+
+// size is a length that a property gives, or else the one that the view has.
+func (b *binder) size(p *part, s *scope, name arg, fixed int) int {
+	prop, ok := b.arg(p, s, name).Text()
+	if !ok {
+		return fixed
+	}
+	n, _ := b.look(s, prop).Int()
+	return int(n)
+}
+
+func (b *binder) node(p *part, s *scope) {
+	n := ViewNode{ID: value.NodeID(p.id), Key: s.key, Kind: p.kind, Layout: p.layout}
+	n.Style = value.Style{Tone: b.word(p, s, argTone), Border: b.word(p, s, argBorder), Weight: b.word(p, s, argWeight), Fill: b.word(p, s, argFill)}
+	n.Layout.MinW, n.Layout.MinH = b.size(p, s, argMinW, n.Layout.MinW), b.size(p, s, argMinH, n.Layout.MinH)
 	if s.item != nil {
 		n.Scope.Ref = s.item.Ref()
 	}
-	if hit := word("hit"); hit != "" {
+	if hit := b.word(p, s, argHit); hit != "" {
 		n.Scope.Trait = value.TraitID(hit)
-		if id := word("hitID"); id != "" {
-			n.Scope.Ref = value.Ref{Kind: hit, ID: cmp.Or(find(id).String(), id)}
+		if id := b.word(p, s, argHitID); id != "" {
+			n.Scope.Ref = value.Ref{Kind: hit, ID: cmp.Or(b.look(s, id).String(), id)}
 		}
 	}
-	if traits, ok := arg("traits").List(); ok {
-		for _, t := range traits {
-			n.Traits = append(n.Traits, value.TraitID(t.String()))
-		}
-	}
+	n.Traits = p.args[argTraits].pick(b, s).traits
 	switch p.kind {
 	case Runs:
-		n.Content = b.runs(p, s, n.Style, arg)
+		n.Content = b.runs(p, s, n.Style)
 	case Scroll:
-		n.Content = Window{b.window(word("of")).at}
+		n.Content = Window{b.window(b.word(p, s, argOf)).at}
 	case Input:
-		text := b.find(s, word("prop"))
-		at, _ := find(cmp.Or(word("cursor"), "cursor")).Int()
-		n.Content = InputModel{Text: text.Display, Cursor: int(at), Placeholder: word("placeholder"), Secret: arg("secret").Holds()}
+		_, text, _ := b.shown(s, b.word(p, s, argProp))
+		at, _ := b.look(s, cmp.Or(b.word(p, s, argCursor), "cursor")).Int()
+		n.Content = InputModel{Text: text, Cursor: int(at), Placeholder: b.word(p, s, argPlaceholder), Secret: b.arg(p, s, argSecret).Holds()}
 	case Canvas:
-		n.Content = b.canvas(word("name"), word("of"))
+		n.Content = b.canvas(b.word(p, s, argName), b.word(p, s, argOf))
 	case Terminal:
 		n.Content = TerminalCells{}
 	}
-	if len(p.children) > 0 {
-		n.Children = make([]ViewNode, 0, len(p.children))
-	}
+	first := b.reg.memory.waiting()
 	for i := range p.children {
-		n.Children = b.bind(n.Children, &p.children[i], s)
+		b.bind(&p.children[i], s)
 	}
-	return n
+	n.Children = b.reg.memory.children(first)
+	b.reg.memory.push(n)
 }
 
 func (b *binder) canvas(name, of string) CanvasOps {
@@ -226,28 +264,32 @@ func (b *binder) canvas(name, of string) CanvasOps {
 
 // runs is the text of a leaf: words of the view, or a property. A list of toned texts is a run for
 // each, which may be bold or cut on its own.
-func (b *binder) runs(p *part, s scope, style value.Style, arg func(string) value.FieldValue) TextRuns {
-	run := func(text, tone string) TextRun {
-		st := value.Style{Tone: cmp.Or(style.Tone, tone, "text"), Weight: style.Weight}
-		return TextRun{Text: text, Style: st, Cut: arg("cut").Holds(), Wrap: arg("wrap").Holds(), Repeat: arg("repeat").Holds()}
+func (b *binder) runs(p *part, s *scope, style value.Style) *TextRuns {
+	run := TextRun{
+		Style: value.Style{Tone: cmp.Or(style.Tone, "text"), Weight: style.Weight},
+		Cut:   b.arg(p, s, argCut).Holds(), Wrap: b.arg(p, s, argWrap).Holds(), Repeat: b.arg(p, s, argRepeat).Holds(),
 	}
-	prop, ok := arg("prop").Text()
+	prop, ok := b.arg(p, s, argProp).Text()
 	if !ok {
-		return TextRuns{[]TextRun{run(arg("text").String(), "")}}
+		run.Text = b.word(p, s, argText)
+		return b.reg.memory.text(run)
 	}
-	v := b.find(s, prop)
-	list, ok := v.Value.List()
+	v, text, tone := b.shown(s, prop)
+	list, ok := v.List()
 	if !ok || !slices.ContainsFunc(list, func(x value.FieldValue) bool { return x.Kind() == value.Object }) {
-		return TextRuns{[]TextRun{run(v.Display, v.Tone)}}
+		run.Text, run.Style.Tone = text, cmp.Or(style.Tone, tone, "text")
+		return b.reg.memory.text(run)
 	}
 	out := make([]TextRun, len(list))
 	for i, x := range list {
-		out[i] = run(x.AsToned())
+		out[i] = run
+		out[i].Text, tone = x.AsToned()
+		out[i].Style.Tone = cmp.Or(style.Tone, tone, "text")
 		fields, _ := x.Fields()
 		if value.Find(fields, "bold").Holds() {
 			out[i].Style.Weight = "bold"
 		}
-		out[i].Cut = out[i].Cut || value.Find(fields, "cut").Holds()
+		out[i].Cut = run.Cut || value.Find(fields, "cut").Holds()
 	}
-	return TextRuns{out}
+	return b.reg.memory.text(out...)
 }

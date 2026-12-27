@@ -90,7 +90,7 @@ func (b *buffer) put(layer int, at value.Rect, grid value.CellGrid) {
 	}
 	for y := range min(at.H, grid.H) {
 		for x := range min(at.W, grid.W) {
-			if !slices.ContainsFunc(above, func(r value.Rect) bool { return r.Contains(at.X+x, at.Y+y) }) {
+			if len(above) == 0 || !slices.ContainsFunc(above, func(r value.Rect) bool { return r.Contains(at.X+x, at.Y+y) }) {
 				b.screen.SetCell(at.X+x, at.Y+y, cellOf(grid.At(x, y)))
 			}
 		}
@@ -100,7 +100,9 @@ func (b *buffer) put(layer int, at value.Rect, grid value.CellGrid) {
 
 func cellOf(c value.Cell) vt.Cell {
 	w := 0
-	if c.Rune != 0 {
+	if c.Rune >= ' ' && c.Rune <= '~' {
+		w = 1
+	} else if c.Rune != 0 {
 		w = max(1, runewidth.RuneWidth(c.Rune))
 	}
 	return vt.Cell{Rune: c.Rune, FG: vt.Color(c.Fg), BG: vt.Color(c.Bg), Attrs: vt.Attr(c.Attrs), Width: uint8(w)}

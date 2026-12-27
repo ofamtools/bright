@@ -88,8 +88,9 @@ func (p Problem) String() string { return p.View + " " + p.Path + ": " + p.Messa
 
 // Template is a view that is ready to be bound.
 type Template struct {
-	id   string
-	root part
+	id    string
+	root  part
+	names int // that its guards ask for
 }
 
 type registry struct {
@@ -97,6 +98,14 @@ type registry struct {
 	sources   map[string]SourceSpec
 	reader    map[string]SourceFunc
 	canvases  map[string]CanvasFunc
+	memory    memory
+}
+
+// Reuse says that nobody looks at the trees of v any more, so that the next one is made in their memory.
+func Reuse(v Views) {
+	if r, ok := v.(*registry); ok {
+		r.memory.free()
+	}
 }
 
 // New knows the built-in templates, and no source or canvas.
@@ -170,7 +179,7 @@ func (r *registry) Explain(t Template, node value.NodeID) Explanation {
 		}
 		out.Part, out.Source = p.use+" "+p.id, p.each
 		if out.Source == "" {
-			out.Source = fixed(p, "of")
+			out.Source = fixed(p, argOf)
 		}
 		return false
 	})

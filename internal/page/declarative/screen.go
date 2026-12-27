@@ -6,7 +6,6 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/render"
-	"bright/internal/tui/presenter"
 	"bright/internal/tui/renderer"
 	"bright/internal/tui/value"
 	"bright/internal/tui/views"
@@ -37,8 +36,15 @@ func (h *Host) tellScreen(c page.Canvas, s page.Snapshot, tree renderer.LayoutTr
 		tellSign(c.Screen, t)
 	}
 	win, items := h.rows.Window(height)
+	last := 0 // boxes come in the order of the rows
 	row := func(ref value.Ref) int {
-		return win.First + max(0, slices.IndexFunc(items, func(it presenter.ItemPresenter) bool { return it.Ref() == ref }))
+		for i := range items {
+			if at := (last + i) % len(items); items[at].Ref() == ref {
+				last = at
+				return win.First + at
+			}
+		}
+		return win.First
 	}
 	for b := range tree.Boxes() {
 		at := render.Rect{X: b.Rect.X, Y: b.Rect.Y, W: b.Rect.W, H: b.Rect.H}
@@ -53,7 +59,7 @@ func (h *Host) tellScreen(c page.Canvas, s page.Snapshot, tree renderer.LayoutTr
 		default:
 			c.Screen.AddHit(render.HitZone{Rect: at, Scope: "page", Kind: string(b.Scope.Trait), ID: ref.ID})
 		}
-		if slices.Contains(b.Traits, "record") {
+		if b.Has("record") {
 			if rec, ok := h.recordOf(ref); ok {
 				c.Screen.MarkRecord(rec, at)
 			}
