@@ -102,7 +102,7 @@ func (l hubList) viewRange(start, avail int) (int, int) {
 
 // draw paints the lines from start on in area, with the inset below the focused row, and
 // returns how many it painted. active shows the focus.
-func (l hubList) draw(c page.Canvas, area render.Rect, start, insetH int, active bool, matcher domain.FilterMatcher, highlight bool) int {
+func (l hubList) draw(c page.Canvas, area render.Rect, start, insetH int, active bool, matcher domain.FilterMatcher, highlight bool, s page.Snapshot) int {
 	pal, maxX := c.Palette, area.X+area.W
 	n := max(0, min(area.H, len(l.lines)-start))
 	focused, _ := l.focused()
@@ -117,13 +117,15 @@ func (l hubList) draw(c page.Canvas, area render.Rect, start, insetH int, active
 			c.Screen.FillRect(render.Rect{X: area.X - 1, Y: y, W: area.W + 1, H: 1}, ' ', pal.Text, bg, 0)
 			c.Screen.DrawText(area.X-1, y, 1, "▌", pal.Focus, bg, vt.AttrBold)
 		}
+		var rowRec domain.Record
 		if ln.owner >= 0 {
 			recID := ""
 			if ln.owner < len(l.rows) {
 				recID = l.rows[ln.owner].ID
 				if !marked[ln.owner] {
 					marked[ln.owner] = true
-					c.Screen.MarkRecord(l.rows[ln.owner], render.Rect{X: area.X, Y: y, W: area.W, H: 1})
+					rowRec = l.rows[ln.owner]
+					c.Screen.MarkRecord(rowRec, render.Rect{X: area.X, Y: y, W: area.W, H: 1})
 				}
 			}
 			c.Screen.AddHit(render.HitZone{
@@ -134,7 +136,11 @@ func (l hubList) draw(c page.Canvas, area render.Rect, start, insetH int, active
 				Index: ln.owner,
 			})
 		}
-		drawHubLine(c, ln, l.columns, area.X, y, maxX, bg, matcher, highlight)
+		lineMaxX := maxX
+		if rowRec.ID != "" {
+			lineMaxX = page.DrawRightDots(c.Screen, area.X+22, maxX, y, rowRec, bg, pal, s)
+		}
+		drawHubLine(c, ln, l.columns, area.X, y, lineMaxX, bg, matcher, highlight)
 	}
 	return n
 }

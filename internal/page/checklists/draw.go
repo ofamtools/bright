@@ -45,6 +45,9 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 			hints = "o item · tab indent · space cycle · za fold · S states · h lists"
 		}
 	}
+	if hasList {
+		maxX = page.DrawRightDots(c.Screen, hx+12, maxX, r.Y, active, pal.Surface, pal, s)
+	}
 	if hx < maxX {
 		c.Screen.DrawTruncated(hx, r.Y, max(0, maxX-hx), hints, pal.Muted, pal.Surface, 0)
 	}
@@ -186,7 +189,8 @@ func (p *Page) drawListsSidebar(c page.Canvas, r render.Rect, lists []domain.Rec
 			} else if isActive {
 				titleAttr |= vt.AttrBold
 			}
-			c.Screen.DrawTruncated(titleX, y, titleW, label, titleFG, bg, titleAttr)
+			titleEnd := page.DrawRightDots(c.Screen, titleX+8, titleX+titleW, y, cl, bg, pal, s)
+			c.Screen.DrawTruncated(titleX, y, max(4, titleEnd-titleX), label, titleFG, bg, titleAttr)
 		}
 
 		c.Screen.AddHit(render.HitZone{

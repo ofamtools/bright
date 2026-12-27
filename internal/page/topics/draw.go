@@ -198,7 +198,11 @@ func (p *Page) drawContent(c page.Canvas, s page.Snapshot, lay layout) {
 	x, w := r.X+lay.x, lay.w
 	count := plural(len(p.data.saidAbout(p.topicID)), "exchange")
 	countX := x + w - runewidth.StringWidth(count)
-	c.Screen.DrawTruncated(x, r.Y+1, countX-x-2, about.Mark(p.topicID)+" "+about.Title(p.topicID), about.Color(p.topicID, pal), pal.Bg, vt.AttrBold)
+	titleEnd := countX - 2
+	if topicRec, ok := about.Get(p.topicID); ok {
+		titleEnd = page.DrawRightDots(c.Screen, x+16, countX-2, r.Y+1, topicRec, pal.Bg, pal, s)
+	}
+	c.Screen.DrawTruncated(x, r.Y+1, max(6, titleEnd-x), about.Mark(p.topicID)+" "+about.Title(p.topicID), about.Color(p.topicID, pal), pal.Bg, vt.AttrBold)
 	c.Screen.DrawText(countX, r.Y+1, w, count, pal.TextDim, pal.Bg, 0)
 
 	lines, y := p.data.aboutLines(p.topicID), r.Y+lay.aboutY

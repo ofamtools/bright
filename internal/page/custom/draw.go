@@ -45,7 +45,8 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	if sum := strings.TrimSpace(rec.StringProp("summary")); sum != "" {
 		meta = append(meta, sum)
 	}
-	screen.DrawTruncated(x, r.Y+1, w, strings.Join(meta, " · "), pal.Muted, pal.Surface, 0)
+	metaEnd := page.DrawRightDots(screen, x+12, x+w, r.Y+1, rec, pal.Surface, pal, s)
+	screen.DrawTruncated(x, r.Y+1, max(6, metaEnd-x), strings.Join(meta, " · "), pal.Muted, pal.Surface, 0)
 
 	bodyY := r.Y + 3
 	footerY := r.Y + r.H - 1

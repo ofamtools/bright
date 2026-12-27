@@ -97,6 +97,58 @@ func dotWindow(dots []domain.DotSpec, width int, opts DotRenderOptions) (int, in
 	return 0, 0, ""
 }
 
+// DotStripWidth returns the exact cell width DrawDotStrip will occupy within maxW.
+func DotStripWidth(dots []domain.DotSpec, maxW int, opts DotRenderOptions) int {
+	minW := 1
+	if opts.Style == domain.DotStyleLabels || opts.PillBlocks {
+		minW = 3
+	}
+	if opts.Style == domain.DotStyleOff || maxW < minW || opts.ErrMsg != "" || opts.Loading || len(dots) == 0 {
+		return 0
+	}
+	start, end, suffix := dotWindow(dots, maxW, opts)
+	if end <= start {
+		return 0
+	}
+	w := 0
+	if start > 0 {
+		if opts.Style == domain.DotStyleLabels || opts.PillBlocks {
+			if maxW >= 5 {
+				w += 2
+			}
+		} else if maxW >= 2 {
+			w++
+		}
+	}
+	focus := opts.FocusIdx
+	switch {
+	case opts.Style == domain.DotStyleLabels:
+		for i := start; i < end; i++ {
+			lw := runewidth.StringWidth(runewidth.Truncate(dots[i].Label, 20, "…"))
+			if i == focus {
+				w += 4 + lw
+				if i+1 < end {
+					w++
+				}
+			} else {
+				w += 2 + lw
+				if i+1 < end {
+					w += 2
+				}
+			}
+		}
+	case opts.PillBlocks:
+		n := end - start
+		w += 4*n - 1
+	default:
+		w += end - start
+	}
+	if len(suffix) <= maxW-w {
+		w += len(suffix)
+	}
+	return min(maxW, w)
+}
+
 func DrawDotStrip(s *Screen, x, y, maxW int, dots []domain.DotSpec, pal Palette, opts DotRenderOptions) int {
 	minW := 1
 	if opts.Style == domain.DotStyleLabels || opts.PillBlocks {

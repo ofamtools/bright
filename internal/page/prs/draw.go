@@ -180,7 +180,10 @@ func (p *Page) drawList(c page.Canvas, s page.Snapshot, r render.Rect, rows []ro
 		rec := row.rec
 		w.Cell(shortRepo(rec.StringProp("repo")), cols.repo, pal.Text, focus)
 		w.Cell("#"+rec.StringProp("number"), cols.num, pal.Cyan, false)
-		w.Cell(domain.OthersText(rec.Title()), cols.title, pal.Text, focus || row.need.New)
+		titleX := w.X
+		titleEnd := page.DrawRightDots(c.Screen, titleX+10, titleX+cols.title-1, y, rec, bg, pal, s)
+		w.Cell(domain.OthersText(rec.Title()), max(4, titleEnd-titleX), pal.Text, focus || row.need.New)
+		w.X = titleX + cols.title
 		w.Cell(row.need.Why, cols.why, tone, false)
 		if cols.detail > 0 {
 			w.Cell(domain.OthersText(row.need.Detail), cols.detail, pal.TextDim, false)
@@ -229,6 +232,9 @@ func (p *Page) drawDetail(c page.Canvas, s page.Snapshot, r render.Rect, row row
 	}
 	line().Text(domain.OthersText(rec.StringProp("repo"))+" #"+rec.StringProp("number"), pal.Cyan, true)
 	line().Text(domain.OthersText(rec.Title()), pal.Text, true)
+	if n := page.DrawDetailDots(c.Screen, r.X, y, r.W, rec, pal.Bg, pal, s); n > 0 {
+		y += n
+	}
 	y++
 	head := "WHY IT NEEDS YOU"
 	if row.need.Group == domain.PullWaiting || row.need.Group == domain.PullDraft || row.need.Group == domain.PullAskedTeam {

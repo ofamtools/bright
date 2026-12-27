@@ -201,7 +201,7 @@ func (p *Mine) Draw(c page.Canvas, s page.Snapshot) {
 		return
 	}
 	if !lay.Single || !p.side.reading() {
-		p.side.drawList(c, rows, s.Now(), func(e entry) look {
+		p.side.drawList(c, s, rows, s.Now(), func(e entry) look {
 			l := look{mark: "✓", color: pal.Emerald}
 			if strings.TrimSpace(e.rec.StringProp("answer")) == "" {
 				l.mark, l.color = "·", pal.Muted
@@ -213,6 +213,9 @@ func (p *Mine) Draw(c page.Canvas, s page.Snapshot) {
 		})
 	}
 	if !lay.Single || p.side.reading() {
+		if !lay.Single {
+			page.DrawInlineDots(c.Screen, r.X+lay.X, r.Y+lay.HeadY, lay.W, 1, e.rec, pal.Bg, pal, s)
+		}
 		p.side.drawText(c, p.text(e.rec, s, lay.W, pal), "")
 	}
 	hint := "j/k question · l read"

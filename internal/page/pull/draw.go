@@ -69,6 +69,17 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		}
 		switch r.kind {
 		case "head", "text":
+			if i == 0 && r.kind == "head" {
+				if rec, ok := p.record(s); ok {
+					endX := page.DrawRightDots(c.Screen, a.X+22, a.X+a.W-2, y, rec, bg, pal, s)
+					attr := vt.Attr(0)
+					if r.bold {
+						attr = vt.AttrBold
+					}
+					c.Screen.DrawTruncated(a.X+2, y, max(6, endX-(a.X+2)), r.text, tone(pal, r.tone), bg, attr)
+					break
+				}
+			}
 			text(a.X+2, r.text, tone(pal, r.tone), r.bold)
 		case "title":
 			name, hint, _ := strings.Cut(r.text, "   ")

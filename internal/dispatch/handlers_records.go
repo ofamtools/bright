@@ -76,6 +76,10 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 		}
 		if paneID := strings.TrimSpace(rec.StringProp("paneId")); paneID != "" {
 			parentRefs = append(parentRefs, domain.Ref{Kind: "pane", ID: paneID})
+			switch rec.Kind {
+			case "document", "page", "link", "pr", "context", "decision", "question", "service", "summary_report", "checklist":
+				d.relatePaneArtifact(ctx, paneID, rec.Ref())
+			}
 		}
 		if orchID := strings.TrimSpace(rec.StringProp("orchestratorPaneId")); orchID != "" {
 			parentRefs = append(parentRefs, domain.Ref{Kind: "pane", ID: orchID})

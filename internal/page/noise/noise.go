@@ -333,7 +333,10 @@ func (p *Page) drawWants(c page.Canvas, s page.Snapshot, r render.Rect, lines []
 		cell(w, map[string]string{domain.PullsSource: "GitHub"}[want.Source], from, pal.TextDim, false)
 		cell(w, want.Who, who, pal.Text, false)
 		cell(w, want.Where, where, pal.Cyan, false)
-		cell(w, want.What, what, pal.Text, focus || want.New)
+		whatX := w.X
+		whatEnd := page.DrawRightDots(c.Screen, whatX+10, whatX+what-1, y, rec, bg, pal, s)
+		cell(w, want.What, max(4, whatEnd-whatX), pal.Text, focus || want.New)
+		w.X = whatX + what
 		cell(w, want.Wants, wants, tone, false)
 		cell(w, want.Account, as, pal.Violet, false)
 		if want.Away == domain.PullSnoozed {

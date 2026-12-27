@@ -182,14 +182,17 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 					c.Screen.SetCell(body.X, ly, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 				}
 				gx := c.Screen.DrawStarGutter(body.X+1, ly, starred && li == 0, bg, pal)
+				lineW := titleW
 				if li == 0 {
 					c.Screen.DrawText(gx, ly, 2, hGlyph, hCol, bg, vt.AttrBold)
 					c.Screen.DrawText(body.X+leftW-12, ly, 12, strings.ToUpper(prog.Health), hCol, bg, 0)
+					dotsLeft := page.DrawRightDots(c.Screen, gx+10, body.X+leftW-13, ly, tk, bg, pal, s)
+					lineW = min(lineW, max(6, dotsLeft-(gx+2)))
 				}
 				if sel {
-					c.Screen.DrawText(gx+2, ly, titleW, ln, titleFG, bg, titleAttr)
+					c.Screen.DrawText(gx+2, ly, lineW, ln, titleFG, bg, titleAttr)
 				} else {
-					c.Screen.DrawTruncated(gx+2, ly, titleW, ln, titleFG, bg, titleAttr)
+					c.Screen.DrawTruncated(gx+2, ly, lineW, ln, titleFG, bg, titleAttr)
 				}
 				ly++
 			}
@@ -239,6 +242,11 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 			c.Screen.DrawBadge(bx, ry, rightX+rightW, "✎ "+lbl, pal.Bg, pal.Cyan, true)
 		}
 		ry++
+	}
+	if ry < body.Y+body.H-2 {
+		if n := page.DrawDetailDots(c.Screen, rightX, ry, rightW, selTask, pal.Bg, pal, s); n > 0 {
+			ry += n
+		}
 	}
 	ry++
 
@@ -361,14 +369,17 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 					c.Screen.SetCell(x-1, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 				}
 				gx := c.Screen.DrawStarGutter(x, y, starred && li == 0, bg, pal)
+				lineW := titleW
 				if li == 0 {
 					c.Screen.DrawText(gx, y, 2, g, col, bg, vt.AttrBold)
 					c.Screen.DrawTruncated(x+max(10, iw-33), y, 33, prog.StatusLine, col, bg, 0)
+					dotsLeft := page.DrawRightDots(c.Screen, gx+10, x+max(10, iw-34), y, tk, bg, pal, s)
+					lineW = min(lineW, max(6, dotsLeft-(gx+2)))
 				}
 				if sel {
-					c.Screen.DrawText(gx+2, y, titleW, ln, titleFG, bg, titleAttr)
+					c.Screen.DrawText(gx+2, y, lineW, ln, titleFG, bg, titleAttr)
 				} else {
-					c.Screen.DrawTruncated(gx+2, y, titleW, ln, titleFG, bg, titleAttr)
+					c.Screen.DrawTruncated(gx+2, y, lineW, ln, titleFG, bg, titleAttr)
 				}
 				y++
 			}

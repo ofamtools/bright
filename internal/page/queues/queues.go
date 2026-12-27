@@ -381,12 +381,17 @@ func (p *Page) rows() int {
 	return max(1, rows)
 }
 
-func (p *Page) Draw(c page.Canvas, _ page.Snapshot) {
+func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	a, pal := c.Area, c.Palette
 	c.Screen.FillRect(a, ' ', pal.Text, pal.Bg, 0)
 	if a.W < 30 || a.H < 6 {
 		c.Screen.DrawTruncated(a.X, a.Y, a.W, "Queues needs more room", pal.Muted, pal.Bg, 0)
 		return
+	}
+	if s != nil {
+		if rec := p.Facts(s).Focused; rec.ID != "" {
+			page.DrawInlineDots(c.Screen, a.X+margin, a.Y, a.W-2*margin, 1, rec, pal.Bg, pal, s)
+		}
 	}
 	rows := p.rows()
 	c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: a.X, Y: a.Y + 1, W: a.W, H: rows}, Scope: "page", Kind: "region", ID: "list"})

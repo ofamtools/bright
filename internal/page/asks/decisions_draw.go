@@ -167,9 +167,12 @@ func (p *Decisions) Draw(c page.Canvas, s page.Snapshot) {
 		return
 	}
 	if !lay.Single || !p.side.reading() {
-		p.side.drawList(c, rows, s.Now(), func(e entry) look { return p.lookOf(e, s, pal) })
+		p.side.drawList(c, s, rows, s.Now(), func(e entry) look { return p.lookOf(e, s, pal) })
 	}
 	if !lay.Single || p.side.reading() {
+		if !lay.Single {
+			page.DrawInlineDots(c.Screen, r.X+lay.X, r.Y+lay.HeadY, lay.W, 1, e.rec, pal.Bg, pal, s)
+		}
 		p.side.drawText(c, p.text(e.rec, s, lay.W, pal, p.draftsIn(e.group, rows)), p.stop)
 	}
 	foot := p.hint(e.rec)
