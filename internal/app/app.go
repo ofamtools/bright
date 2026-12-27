@@ -90,6 +90,7 @@ type App struct {
 	regs        *registerState
 	prefixes    *inputPrefixState
 	triggers    *inputTriggerState
+	virtualFS   map[domain.Ref]string // in-memory paths for browsed/viewed file & dir records not yet persisted
 	localWebSrv *web.Server
 	demo        bool
 

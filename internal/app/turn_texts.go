@@ -84,7 +84,13 @@ func (a *App) showsProperties() bool { return a.ui.onPage(pageData) || a.ui.onPa
 // shownRecord is a record for the pages. Forms and actions use storedRecord.
 func (a *App) shownRecord(ref domain.Ref) (domain.Record, bool) {
 	rec, ok := a.storedRecord(ref)
-	return a.shownCopy(rec), ok
+	if !ok {
+		if vrec, vok := a.virtualFSRecord(ref); vok {
+			return vrec, true
+		}
+		return domain.Record{}, false
+	}
+	return a.shownCopy(rec), true
 }
 
 func (a *App) shownCopy(rec domain.Record) domain.Record {
