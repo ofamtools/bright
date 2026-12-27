@@ -5,6 +5,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"bright/internal/domain"
 )
 
 const (
@@ -32,7 +34,7 @@ func (s *paneSession) typeKeysLocked(data []byte) error {
 func (s *paneSession) isShell() bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.harness == "" || strings.EqualFold(s.harness, "shell")
+	return strings.TrimSpace(s.harness) == "" || domain.IsShellHarness(s.harness)
 }
 
 // Deliver types a whole message into a pane, unless its input box may hold unsent text: then

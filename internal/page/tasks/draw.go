@@ -75,6 +75,8 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 	today := todayISO(s)
 	todayCnt := len(p.todayRowsFor(s, today, domain.TodayViewAssigned))
 	if tx < maxX {
+		startX := tx
+		var endX int
 		tLbl := fmt.Sprintf("☀ Today (%d)", todayCnt)
 		if p.todayOnly {
 			d := cmp.Or(p.todayDate, today)
@@ -84,9 +86,19 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 			} else {
 				tLbl = fmt.Sprintf("☀ Today (%d)", activeCnt)
 			}
-			tx = c.Screen.DrawBadge(tx, r.Y, maxX, "["+tLbl+"]", pal.Bg, pal.Amber, true) + 1
+			endX = c.Screen.DrawBadge(tx, r.Y, maxX, "["+tLbl+"]", pal.Bg, pal.Amber, true)
+			tx = endX + 1
 		} else {
-			tx = c.Screen.DrawTruncated(tx, r.Y, max(0, maxX-tx), tLbl, pal.Amber, pal.Surface, 0) + 2
+			endX = c.Screen.DrawTruncated(tx, r.Y, max(0, maxX-tx), tLbl, pal.Amber, pal.Surface, 0)
+			tx = endX + 2
+		}
+		if endX > startX {
+			c.Screen.AddHit(render.HitZone{
+				Rect:  render.Rect{X: startX, Y: r.Y, W: endX - startX, H: 1},
+				Scope: "page",
+				Kind:  "today_toggle",
+				ID:    "today",
+			})
 		}
 	}
 	if sc, hasScope := page.ActiveScope(s); hasScope && !sc.IsEmpty() && tx+4 < maxX {

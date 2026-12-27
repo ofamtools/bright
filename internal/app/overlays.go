@@ -3,9 +3,11 @@ package app
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"bright/internal/domain"
 	"bright/internal/keymap"
+	"bright/internal/page"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
@@ -91,6 +93,51 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 		y++
 	}
 	y++
+
+	// TODAY BREAKDOWN (Assigned vs Created & Modified) when inspecting a task on Today
+	// or any task that has Today assignment/activity. Opt-out via ui.tasks_today_views.
+	if rec.Kind == "task" && a.settingBool(domain.TodayViewsSetting, true) && y < r.Y+r.H-10 {
+		date, onToday, activeView := a.inspectorTodayContext()
+		snap := newPageSnapshot(a)
+		assigned := page.TodayTasks(snap, date)
+		mem := domain.TaskTodayMembership(rec, date, assigned, time.Local)
+		if onToday || mem.Any() {
+			a.screen.DrawTruncated(x, y, w, "TODAY · "+date, pal.Amber, pal.Surface, vt.AttrBold)
+			y++
+			aPart := "Not assigned"
+			if mem.AssignedOwn {
+				aPart = "☀ Assigned"
+			} else if mem.Inherited {
+				aPart = "☀ Via parent"
+			}
+			cPart := "No activity"
+			switch {
+			case mem.Created && mem.Modified:
+				cPart = "✎ Created & Mod"
+			case mem.Created:
+				cPart = "✎ Created"
+			case mem.Modified:
+				cPart = "✎ Modified"
+			}
+			a.screen.DrawTruncated(x, y, w, aPart+" · "+cPart, pal.Text, pal.Surface, 0)
+			y++
+			if onToday && y < r.Y+r.H-8 {
+				all := a.ui.cache.tasks
+				aCnt := len(assigned.Rows(all, all))
+				cCnt := len(page.TodayActivityTasks(snap, date).Rows(all, all))
+				aTxt := fmt.Sprintf("Assigned %d", aCnt)
+				cTxt := fmt.Sprintf("Created/Mod %d", cCnt)
+				if activeView == domain.TodayViewCreatedModified {
+					cTxt = "[" + cTxt + "]"
+				} else {
+					aTxt = "[" + aTxt + "]"
+				}
+				a.screen.DrawTruncated(x, y, w, aTxt+" · "+cTxt, pal.TextDim, pal.Surface, 0)
+				y++
+			}
+			y++
+		}
+	}
 
 	// Active Emacs Minor Modes for this inspected element
 	if len(inspFacts.MinorModes) > 0 {

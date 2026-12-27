@@ -493,8 +493,9 @@ func buildHubIndex(s page.Snapshot) (map[string]hubGroups, map[string][]domain.R
 					st := paneConvByID[pid]
 					st.turns++
 					// A prompt that was just sent is unread too; only an answer is a reply to read.
+					// Interactive shell commands typed by the owner never count as unread agent replies.
 					st.hasResponse = strings.TrimSpace(domain.TurnAnswer(r)) != ""
-					if st.hasResponse && r.BoolProp("unread") {
+					if st.hasResponse && r.BoolProp("unread") && !domain.IsShellHarness(r.StringProp("harness")) {
 						st.unread++
 					}
 					if strings.TrimSpace(r.StringProp("prompt")) != "" {

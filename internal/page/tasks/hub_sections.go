@@ -58,6 +58,7 @@ func artifactKind(rec domain.Record) string {
 }
 
 // needsOwner reports whether a record waits for the owner to answer, look or decide.
+// Interactive shell panes and shell command turns never count as waiting for the owner.
 func needsOwner(r domain.Record) bool {
 	switch r.Kind {
 	case "question", "decision":
@@ -65,9 +66,9 @@ func needsOwner(r domain.Record) bool {
 	case "lane", "run":
 		return domain.LaneStateOf(r).Attention()
 	case "pane":
-		return r.BoolProp("alive") && r.StringProp("runStatus") == "needs_input"
+		return !domain.IsShellHarness(r.StringProp("harness")) && r.BoolProp("alive") && r.StringProp("runStatus") == "needs_input"
 	case "turn":
-		return r.BoolProp("unread")
+		return !domain.IsShellHarness(r.StringProp("harness")) && r.BoolProp("unread")
 	}
 	return false
 }

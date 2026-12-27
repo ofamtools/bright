@@ -49,9 +49,15 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 	res.TaskID = taskID
 
 	// An event in a tool's own format is about a known turn, or it is not for this pane.
+	// Subagent events are never about the parent pane's main conversation and must not
+	// overwrite parent pane state or attach subagent records to the parent pane.
 	if ev.tool {
+		if ev.subagent {
+			res.State = ""
+			return res
+		}
 		turnID, ours := "", hasExistingPane
-		if ours && !ev.subagent {
+		if ours {
 			turnID, ours = e.recordToolTurn(ctx, existingPane, &ev)
 		}
 		if !ours {
@@ -59,10 +65,8 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 			return res
 		}
 		res.TurnID = turnID
-		if !ev.subagent {
-			res.TookPrompt = ev.step == stepPrompt
-			res.EndedTurn = slices.Contains([]string{stepAnswer, stepInterrupt, stepFailure, stepEnd}, ev.step)
-		}
+		res.TookPrompt = ev.step == stepPrompt
+		res.EndedTurn = slices.Contains([]string{stepAnswer, stepInterrupt, stepFailure, stepEnd}, ev.step)
 	}
 
 	// 1. Update pane record with structured hook status & summary (preserving user title/taskId).
@@ -72,7 +76,11 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 			"lastHookAt":    now.UTC().Format(time.RFC3339),
 		}
 		if ev.State != "" {
-			paneProps["runStatus"] = ev.State
+			paneStatus := ev.State
+			if paneStatus == "done" || paneStatus == "failed" {
+				paneStatus = "idle"
+			}
+			paneProps["runStatus"] = paneStatus
 		}
 		if ev.Harness != "" && (!hasExistingPane || strings.TrimSpace(existingPane.StringProp("harness")) == "") {
 			paneProps["harness"] = ev.Harness
@@ -420,7 +428,7 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 		if strings.TrimSpace(textBlock) == "" {
 			continue
 		}
-		sub := e.ScanDetailed(ctx, paneID, taskID, textBlock)
+		sub := e.scan(ctx, paneID, taskID, textBlock, scanOptions{fromHook: true})
 		for _, it := range sub.Items {
 			recordItem(it)
 		}

@@ -29,6 +29,7 @@ const (
 
 type scanOptions struct {
 	fromUserPrompt bool
+	fromHook       bool
 	promote        bool
 }
 
@@ -188,6 +189,7 @@ func (e *Extractor) scan(ctx context.Context, paneID, taskID, text string, opts 
 	if opts.fromUserPrompt && taskID == "" && paneID != "" {
 		taskID = e.resolvePaneTaskID(ctx, paneID)
 	}
+	shellPane := e.isShellPane(ctx, paneID)
 	coalesce := e.coalesceEnabled(ctx) && !opts.fromUserPrompt
 
 	applyPromptProps := func(props map[string]any) {
@@ -212,6 +214,36 @@ func (e *Extractor) scan(ctx context.Context, paneID, taskID, text string, opts 
 		} else {
 			report.Created++
 		}
+	}
+
+	// Interactive shell screen scans only discover running local dev services:
+	// arbitrary terminal output (ls, git status, logs, diffs) must never spawn
+	// bogus documents, links, snippets, or questions.
+	if !opts.fromUserPrompt && !opts.fromHook && shellPane {
+		services := ExtractServices(text)
+		svcSet := make(map[string]bool, len(services))
+		for _, svc := range services {
+			svcSet[svc.URL] = true
+		}
+		for _, svc := range services {
+			props := map[string]any{
+				"title":  fmt.Sprintf("Service :%d", svc.Port),
+				"url":    svc.URL,
+				"port":   svc.Port,
+				"status": "running",
+				"paneId": paneID,
+				"taskId": taskID,
+			}
+			seenKey := "svc:" + paneID + ":" + svc.URL
+			item, ok := e.persistSignalOpts(ctx, paneID, taskID, "service", shortID("svc", paneID+":"+svc.URL), svc.URL, seenKey, props, svcSet, coalesce, opts)
+			if ok {
+				if paneID != "" {
+					_, _ = e.store.Relate(ctx, domain.Ref{Kind: "pane", ID: paneID}, "runs_service", item.Ref, nil)
+				}
+				record(item, true)
+			}
+		}
+		return report
 	}
 
 	// 1. GitHub PR URLs
@@ -300,9 +332,9 @@ func (e *Extractor) scan(ctx context.Context, paneID, taskID, text string, opts 
 	}
 
 	// 5. Questions (agent-asked and owner-asked; grouped when multiple agent questions arrive together)
-	// Skip when scanning user-submitted prompts so user questions like "Which approach should I use
-	// for docs/foo.md?" never create starred/pinned open from_agent decision questions.
-	if !opts.fromUserPrompt && e.boolSetting(ctx, domain.ScreenQuestionsSetting, false) {
+	// Skip when scanning user-submitted prompts or interactive shell panes so user questions and
+	// shell command output never create open from_agent decision/question records.
+	if !opts.fromUserPrompt && !shellPane && e.boolSetting(ctx, domain.ScreenQuestionsSetting, false) {
 		questions := ExtractQuestions(text)
 		qSet := make(map[string]bool, len(questions))
 		agentNewCount := 0
@@ -744,6 +776,17 @@ func commonPrefixLen(a, b string) int {
 		i++
 	}
 	return i
+}
+
+func (e *Extractor) isShellPane(ctx context.Context, paneID string) bool {
+	if e.store == nil || paneID == "" {
+		return false
+	}
+	rec, err := e.store.Get(ctx, domain.Ref{Kind: "pane", ID: paneID})
+	if err != nil {
+		return false
+	}
+	return domain.IsShellHarness(rec.StringProp("harness"))
 }
 
 func (e *Extractor) isSeen(key string) bool {
