@@ -437,6 +437,38 @@ func (d *Dispatcher) handleUIHeadless(ctx context.Context, actionID string, args
 		}
 		return Result{ActionID: actionID, Message: "Theme -> " + theme, Done: theme}, nil
 
+	case "ui.time_overlay.pick":
+		prop, hasProp := args["prop"]
+		format := strings.TrimSpace(strArg(args, "format"))
+		if !hasProp && format == "" {
+			return Result{ActionID: actionID, Message: "Open record time overlay picker", UIEffect: actionID, Meta: args}, nil
+		}
+		var parts []string
+		if hasProp {
+			val := strings.TrimSpace(domain.FormatValue(prop))
+			if strings.EqualFold(val, "off") || strings.EqualFold(val, "none") {
+				val = ""
+			}
+			if _, err := d.store.SetProperty(ctx, domain.Ref{Kind: "setting", ID: domain.RecordTimePropSetting}, "value", val); err != nil {
+				return Result{}, err
+			}
+			if val == "" {
+				parts = append(parts, "off")
+			} else {
+				parts = append(parts, val)
+			}
+		}
+		if format != "" {
+			if format != domain.RecordTimeFormatRelative && format != domain.RecordTimeFormatAbsolute {
+				return Result{}, fmt.Errorf("invalid format %q: want %q or %q", format, domain.RecordTimeFormatRelative, domain.RecordTimeFormatAbsolute)
+			}
+			if _, err := d.store.SetProperty(ctx, domain.Ref{Kind: "setting", ID: domain.RecordTimeFormatSetting}, "value", format); err != nil {
+				return Result{}, err
+			}
+			parts = append(parts, format)
+		}
+		return Result{ActionID: actionID, Message: "Time overlay -> " + strings.Join(parts, " · "), Done: args}, nil
+
 	case "ui.theme.cycle":
 		themes, _ := d.store.List(ctx, domain.Query{Kind: "theme", SortBy: "id"})
 		curRec, _ := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: "ui.theme"})

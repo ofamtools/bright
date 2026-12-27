@@ -302,6 +302,7 @@ func (d *side) drawList(c page.Canvas, rows []entry, now time.Time, lookOf func(
 		}
 		c.Screen.DrawTruncated(x+4, y, w-4-ageW-1, render.Truncate(oneLine(title(e.rec)), w-4-ageW-1), fg, bg, attr)
 		c.Screen.DrawText(x+w-ageW, y, ageW, fmt.Sprintf("%*s", ageW, note), pal.TextDim, bg, 0)
+		c.Screen.MarkRecord(e.rec, render.Rect{X: x, Y: y, W: w, H: 1})
 		c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: x, Y: y, W: w, H: 1}, Scope: "page", Kind: "row", ID: entryID(e), Index: i})
 		y++
 		drawn++

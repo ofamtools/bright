@@ -235,6 +235,7 @@ func (p *Page) drawLine(c page.Canvas, s page.Snapshot, l line, i, x, y, w, h in
 		rec = r.record()
 	}
 	starred := rec.BoolProp("starred")
+	c.Screen.MarkRecord(rec, render.Rect{X: x, Y: y, W: w, H: h})
 	c.Screen.DrawStarGutter(x, y, starred, bg, pal)
 	nameX := x + render.StarGutterWidth + 2
 	right := x + w - ageW

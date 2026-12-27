@@ -251,6 +251,9 @@ func (p *Page) drawGroups(c page.Canvas, sideRect render.Rect, groups []group, s
 				break
 			}
 		}
+		if len(g.questions) > 0 {
+			c.Screen.MarkRecord(g.questions[0], render.Rect{X: sideRect.X, Y: sy, W: sideRect.W - 1, H: 1})
+		}
 		gx := c.Screen.DrawStarGutter(sx, sy, groupStarred, bg, pal)
 		c.Screen.DrawStarGutter(sx, sy+1, false, bg, pal)
 

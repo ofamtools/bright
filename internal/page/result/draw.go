@@ -347,6 +347,9 @@ func (p *Page) drawRows(c page.Canvas, s page.Snapshot, lay layout) {
 				c.Screen.SetCell(x, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 			}
 		}
+		if row.isRecord() {
+			c.Screen.MarkRecord(row.record(), render.Rect{X: x, Y: y, W: lay.w, H: 1})
+		}
 		c.Screen.DrawStarGutter(x+1, y, row.isRecord() && s.Starred(row.record()), bg, pal)
 		if row.isRecord() && p.choice.has(row.ref()) {
 			c.Screen.DrawText(titleX-markWidth, y, markWidth, "●", pal.Cyan, bg, vt.AttrBold)

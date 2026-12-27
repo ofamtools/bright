@@ -238,6 +238,7 @@ func (p *Page) drawLanesAccordion(c page.Canvas, startY, maxRows int, rows []lan
 		}
 
 		starred := s.Starred(lr.lane)
+		c.Screen.MarkRecord(lr.lane, render.Rect{X: padX, Y: y, W: contentW, H: 1})
 		gx := c.Screen.DrawStarGutter(padX+1, y, starred, bg, pal)
 
 		if lr.depth == 0 {

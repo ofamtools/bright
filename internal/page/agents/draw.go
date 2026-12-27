@@ -330,6 +330,7 @@ func (p *Page) drawPane(c page.Canvas, r render.Rect, pane page.Pane, paneIdx in
 		if pane.Task != "" && x < leftMaxX-8 {
 			c.Screen.DrawTruncated(x, y, leftMaxX-x, "◆ "+s.TaskTitle(pane.Task), taskFG, headerBG, 0)
 		}
+		c.Screen.MarkRecord(pane.Record, render.Rect{X: r.X + 1, Y: y, W: r.W - 2, H: 1})
 	}
 	if inner := (render.Rect{X: r.X + 1, Y: r.Y + 2, W: r.W - 2, H: r.H - 3}); inner.W >= 4 && inner.H >= 2 {
 		if p.isNoiseFree(pane.Record.ID, s) {
@@ -515,6 +516,7 @@ func (p *Page) drawArtifacts(c page.Canvas, r render.Rect, pane page.Pane, task 
 		c.Screen.DrawText(gx, y, 2, icon, pal.SemanticColor(color), bg, vt.AttrBold)
 		fg, attr := render.StarredText(starred, pal.Text, 0, pal)
 		c.Screen.DrawTruncated(gx+2, y, w-render.StarGutterWidth-2, rec.Title(), fg, bg, attr)
+		c.Screen.MarkRecord(rec, render.Rect{X: r.X + 1, Y: y, W: r.W - 1, H: 1})
 		c.Screen.AddHit(render.HitZone{
 			Rect:  render.Rect{X: r.X + 1, Y: y, W: r.W - 1, H: 1},
 			Scope: "page",

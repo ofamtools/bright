@@ -32,6 +32,7 @@ func groupedActions() []ActionSpec {
 		fileActions(),
 		attachmentActions(),
 		pipelineFileActions(),
+		recordTimeActions(),
 		checkInActions(),
 		coordinationTurnActions(),
 		laneArchiveActions(),

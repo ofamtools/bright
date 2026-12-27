@@ -122,6 +122,7 @@ func (p *Page) drawListsSidebar(c page.Canvas, r render.Rect, lists []domain.Rec
 		}
 
 		gx := c.Screen.DrawStarGutter(r.X+1, y, starred, bg, pal)
+		c.Screen.MarkRecord(cl, render.Rect{X: r.X, Y: y, W: r.W, H: 1})
 		c.Screen.DrawText(gx, y, 2, "☑ ", pal.Emerald, bg, vt.AttrBold)
 		titleX := gx + 2
 
@@ -471,6 +472,7 @@ func (p *Page) drawItemsPanel(c page.Canvas, r render.Rect, active domain.Record
 			}
 
 			if li == 0 {
+				c.Screen.MarkRecord(it, render.Rect{X: listRect.X, Y: ry, W: listRect.W, H: 1})
 				if folding && fv.hasTree() && fv.hasChildren(it.ID) {
 					if p.isCollapsed(it.ID) {
 						c.Screen.DrawText(lay.foldX, ry, 2, "▸", pal.Cyan, bg, vt.AttrBold)
