@@ -211,7 +211,7 @@ type outlineLayout struct {
 
 func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Record, g hubGroups, fv taskFoldView, outline, folding, selected, editing, detailRight, wrap bool, maxLines int, cols *lanesColumns, visualLines bool, pills refpill.Set) outlineLayout {
 	if cols != nil {
-		return p.layoutLanesRow(r, *cols, t, fv, folding, editing, visualLines)
+		return p.layoutLanesRow(r, *cols, t, fv, folding, editing, visualLines, pills)
 	}
 	depth := taskDepth(t, fv)
 	kind := nodeKindFor(depth, fv.hasChildren(t.ID), outline)

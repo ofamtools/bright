@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"bright/internal/domain"
-	"bright/internal/page/refpill"
 	"bright/internal/vt"
 )
 
@@ -200,7 +199,7 @@ func (n node) row(b *binder, it item, sec int) row {
 	switch n.show {
 	case "markdown":
 		kind, text = n.show, n.label(b, it)
-		shown = refpill.For(b.src).Show(text)
+		shown = b.withPills(text)
 		color = b.colour(n.color, "", text, it)
 	case "rule", "dots":
 		kind = n.show

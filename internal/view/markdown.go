@@ -130,6 +130,24 @@ func spreadSpans(spans []inlineSpan, lines []string) [][]inlineSpan {
 	return out
 }
 
+// carryPills goes on with a pill on the next line when it is wrapped, as refpill.Carry does for
+// lines without spans.
+func carryPills(lines [][]inlineSpan) [][]inlineSpan {
+	var texts []string
+	for _, spans := range lines {
+		for _, sp := range spans {
+			texts = append(texts, sp.text)
+		}
+	}
+	texts = refpill.Carry(texts)
+	for _, spans := range lines {
+		for i := range spans {
+			spans[i].text, texts = texts[0], texts[1:]
+		}
+	}
+	return lines
+}
+
 // drawLine paints the line: bold parts bold, code parts in the colour of code blocks.
 func drawLine(l textLine, scr *render.Screen, x, y, w int, fg, bg vt.Color, attrs vt.Attr, pal render.Palette) {
 	if len(l.spans) == 0 {

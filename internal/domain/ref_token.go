@@ -21,13 +21,15 @@ type RefToken struct {
 func (r Ref) Written() string { return RefTokenPrefix + r.Kind + ":" + r.ID }
 
 // RefTokens finds what may be references in a text: /ref:… and plain IDs such as task-1234abcd.
-// Like every sigil they stand at the start of a line or after a space, so quotes, code
-// and brackets around one keep it plain text. A full stop or comma after it does not belong to it.
+// Like every sigil they stand at the start of a line or after a space, so quotes and
+// brackets around one keep it plain text, and so does Markdown code. A full stop or comma after
+// it does not belong to it.
 func RefTokens(text string) []RefToken {
 	if !strings.Contains(text, "-") && !strings.Contains(text, RefTokenPrefix) {
 		return nil
 	}
 	var out []RefToken
+	code := codeRanges(text)
 	for at := 0; at < len(text); {
 		r, size := utf8.DecodeRuneInString(text[at:])
 		if unicode.IsSpace(r) {
@@ -38,6 +40,13 @@ func RefTokens(text string) []RefToken {
 		if n := strings.IndexFunc(text[at:], unicode.IsSpace); n >= 0 {
 			end = at + n
 		}
+		for len(code) > 0 && code[0].end <= at {
+			code = code[1:]
+		}
+		if len(code) > 0 && code[0].start <= at {
+			at = end
+			continue
+		}
 		word := strings.TrimRight(text[at:end], ".,;:!?")
 		if kind, id, ok := parseRefWord(word); ok {
 			out = append(out, RefToken{Kind: kind, ID: id, Start: at, End: at + len(word)})
@@ -46,6 +55,66 @@ func RefTokens(text string) []RefToken {
 	}
 	return out
 }
+
+// textRange is a part of a text, in bytes.
+type textRange struct{ start, end int }
+
+// codeRanges are the fenced blocks and the `code` parts of a Markdown text, in order. A fence
+// closes at one that is at least as long, so a block can hold a shorter one. One that never
+// closes goes on to the end of the text, but a single backtick without a partner is no code.
+func codeRanges(text string) []textRange {
+	if !strings.Contains(text, "`") {
+		return nil
+	}
+	var out []textRange
+	fence, from, at := 0, 0, 0
+	for line := range strings.SplitAfterSeq(text, "\n") {
+		start := at
+		at += len(line)
+		ticks := leadingTicks(strings.TrimLeft(line, " \t"))
+		switch {
+		case fence > 0:
+			if ticks >= fence {
+				out, fence = append(out, textRange{from, at}), 0
+			}
+		case ticks >= 3:
+			fence, from = ticks, start
+		default:
+			out = append(out, inlineCode(line, start)...)
+		}
+	}
+	if fence > 0 {
+		out = append(out, textRange{from, len(text)})
+	}
+	return out
+}
+
+// inlineCode are the parts of a line between two equally long runs of backticks. offset is the
+// place of the line in the text.
+func inlineCode(line string, offset int) []textRange {
+	var out []textRange
+	for i := 0; i < len(line); {
+		ticks := leadingTicks(line[i:])
+		if ticks == 0 {
+			i++
+			continue
+		}
+		start := i
+		i += ticks
+		for j := i; j < len(line); j++ {
+			n := leadingTicks(line[j:])
+			if n == ticks {
+				i = j + n
+				out = append(out, textRange{offset + start, offset + i})
+				break
+			}
+			j += n
+		}
+	}
+	return out
+}
+
+func leadingTicks(s string) int { return len(s) - len(strings.TrimLeft(s, "`")) }
 
 func parseRefWord(word string) (kind, id string, ok bool) {
 	if rest, written := strings.CutPrefix(word, RefTokenPrefix); written {
