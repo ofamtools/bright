@@ -228,7 +228,7 @@ func (a *App) taskPickerItems(includeAll bool) []picker.Item {
 			Color:  "cyan",
 		})
 	}
-	for _, t := range a.ui.cache.tasks {
+	for _, t := range a.ui.cachedTasks() {
 		lvl := t.IntProp("level")
 		if lvl < 1 {
 			lvl = 1
@@ -298,7 +298,7 @@ func (a *App) openTargetPickerForFeed() {
 
 func (a *App) openProfilePickerForFeed() {
 	var items []picker.Item
-	for _, p := range a.ui.cache.profiles {
+	for _, p := range a.ui.listOf("profile") {
 		items = append(items, picker.Item{
 			ID:     p.ID,
 			Label:  p.Title(),
@@ -363,7 +363,7 @@ func (a *App) openArtifactsPickerForFocused() {
 		} else if lang := art.StringProp("language"); lang != "" {
 			detail = lang
 		}
-		icon, _, colName := a.nounStyle(art.Kind, a.ui.cache.palette)
+		icon, _, colName := a.nounStyle(art.Kind, a.ui.currentPalette())
 		items = append(items, picker.Item{
 			ID:     key,
 			Label:  pickerLabelForRecord(art),

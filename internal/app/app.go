@@ -35,6 +35,7 @@ import (
 // It runs zero blocking I/O on the UI loop, coalesces streaming PTY updates at 60Hz,
 // and flushes minimal Mode-2026 cell diffs in a single write syscall per frame.
 type App struct {
+	frame       frameClock
 	taskIndex   taskIndex
 	projectIdx  projectIndex
 	dotCache    dotViewCache

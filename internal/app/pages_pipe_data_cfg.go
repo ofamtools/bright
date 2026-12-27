@@ -68,6 +68,10 @@ func (c *dataCache) stepsOf(st *store.Store, pipe domain.Record) []pipeline.Step
 	return c.pipeSteps.steps(c.epoch, pipe.ID, func() []pipeline.StepSpec { return c.readSteps(st, pipe) })
 }
 
+func (u *uiState) stepsOf(st *store.Store, pipe domain.Record) []pipeline.StepSpec {
+	return u.cache.stepsOf(st, pipe)
+}
+
 func (c *dataCache) readSteps(st *store.Store, pipe domain.Record) []pipeline.StepSpec {
 	return pipeline.StepsOf(pipe, pipeline.StepSource{
 		Links: c.dotRels,
@@ -79,7 +83,7 @@ func (c *dataCache) readSteps(st *store.Store, pipe domain.Record) []pipeline.St
 			return rec, err == nil
 		},
 		Named: func() (named []domain.Record) {
-			for _, rec := range c.steps {
+			for _, rec := range c.list("step") {
 				if rec.StringProp("pipelineId") == pipe.ID {
 					named = append(named, rec)
 				}
@@ -95,11 +99,10 @@ func (c *dataCache) readSteps(st *store.Store, pipe domain.Record) []pipeline.St
 
 // pipelineSteps is what a pipeline runs, as the page shows it.
 func (a *App) pipelineSteps(pipe domain.Record) []page.Step {
-	c := &a.ui.cache
-	specs := c.stepsOf(a.store, pipe)
+	specs := a.ui.stepsOf(a.store, pipe)
 	out := make([]page.Step, len(specs))
 	for i, spec := range specs {
-		rec := c.dotRecords[domain.Ref{Kind: "step", ID: spec.ID}]
+		rec, _ := a.ui.loaded(domain.Ref{Kind: "step", ID: spec.ID})
 		out[i] = page.Step{
 			ID: spec.ID, Name: spec.Name, Kind: spec.Kind, Harness: spec.Harness, Starred: rec.BoolProp("starred"),
 			Detail: cmp.Or(spec.Prompt, spec.Command, spec.Expect, spec.Action),
@@ -110,7 +113,7 @@ func (a *App) pipelineSteps(pipe domain.Record) []page.Step {
 }
 
 func (a *App) runInfo(run domain.Record) page.RunInfo {
-	tasks := a.ui.cache.tasks
+	tasks := a.ui.cachedTasks()
 	task, _ := runTaskLabel(run, tasks)
 	info := page.RunInfo{Task: task, Header: formatSelectedRunHeader(run, tasks)}
 	info.Results, info.Ticking = dispatch.StepResults(a.runs.steps(run), time.Now())

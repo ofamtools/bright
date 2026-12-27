@@ -5,7 +5,7 @@ package catalog
 func tagsActions() []ActionSpec {
 	return []ActionSpec{
 		{
-			ID: "ui.page.tags", Noun: "ui", Verb: "page_tags", Tier: "atomic", Mode: "normal",
+			ID: "ui.page.tags", Surface: WindowOnly, Noun: "ui", Verb: "page_tags", Tier: "atomic", Mode: "normal",
 			Title: "Open Tags", ShortLabel: "tags page",
 			Description: "Open the Tags page: tags on the left, and on the right what the chosen one does, with the fields of the nouns that it works on.",
 		},

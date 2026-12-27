@@ -29,14 +29,14 @@ func sortBindings(rows []domain.Record) {
 }
 
 func (a *App) activePomodoro() (domain.Record, bool) {
-	for _, p := range a.ui.cache.pomodoros {
+	for _, p := range a.ui.listOf("pomodoro") {
 		st := p.StringProp("state")
 		if st == "focus" || st == "break" || st == "paused" {
 			return p, true
 		}
 	}
-	if len(a.ui.cache.pomodoros) > 0 {
-		return a.ui.cache.pomodoros[0], true
+	if len(a.ui.listOf("pomodoro")) > 0 {
+		return a.ui.listOf("pomodoro")[0], true
 	}
 	return domain.Record{}, false
 }
@@ -54,7 +54,7 @@ func (a *App) openAgentQuestionCount() int {
 }
 
 func (a *App) settingInt(id string, fallback int) int {
-	for _, s := range a.ui.cache.settings {
+	for _, s := range a.ui.listOf(settingsKey) {
 		if s.ID == id {
 			if v, ok := s.Prop("value"); ok && v != nil {
 				n := formFieldInt(v)
@@ -68,7 +68,7 @@ func (a *App) settingInt(id string, fallback int) int {
 }
 
 func (a *App) settingBool(id string, fallback bool) bool {
-	for _, s := range a.ui.cache.settings {
+	for _, s := range a.ui.listOf(settingsKey) {
 		if s.ID == id {
 			if v, ok := s.Prop("value"); ok && v != nil {
 				return domain.Truthy(v)
@@ -95,7 +95,7 @@ func muxLeaderLiteralBytes(leader string) []byte {
 // nounStyle resolves a noun's declarative icon, color, and color token name from its
 // live NounSchema record so editing a noun's icon/color updates every surface at once.
 func (a *App) nounStyle(kind string, pal render.Palette) (string, vt.Color, string) {
-	for _, sc := range a.ui.cache.schemas {
+	for _, sc := range a.ui.cachedSchemas() {
 		if sc.Kind == kind {
 			icon := sc.Icon
 			if icon == "" {
@@ -112,7 +112,7 @@ func (a *App) nounStyle(kind string, pal render.Palette) (string, vt.Color, stri
 }
 
 func (a *App) defaultHarness() string {
-	for _, s := range a.ui.cache.settings {
+	for _, s := range a.ui.listOf(settingsKey) {
 		if s.ID == "agent.default_harness" {
 			if v := strings.TrimSpace(s.StringProp("value")); v != "" {
 				return v
@@ -124,20 +124,20 @@ func (a *App) defaultHarness() string {
 
 func (a *App) activeProfile() domain.Record {
 	if profID := a.composer.Profile(); profID != "" {
-		for _, p := range a.ui.cache.profiles {
+		for _, p := range a.ui.listOf("profile") {
 			if p.ID == profID {
 				return p
 			}
 		}
 	}
 	defH := a.defaultHarness()
-	for _, p := range a.ui.cache.profiles {
+	for _, p := range a.ui.listOf("profile") {
 		if p.StringProp("harness") == defH {
 			return p
 		}
 	}
-	if len(a.ui.cache.profiles) > 0 {
-		return a.ui.cache.profiles[0]
+	if len(a.ui.listOf("profile")) > 0 {
+		return a.ui.listOf("profile")[0]
 	}
 	return domain.Record{
 		ID:   defH + "-default",
@@ -155,7 +155,7 @@ func (a *App) taskTitleByID(id string) string {
 	if id == "" {
 		return ""
 	}
-	for _, t := range a.ui.cache.tasks {
+	for _, t := range a.ui.cachedTasks() {
 		if t.ID == id {
 			if title := t.StringProp("title"); title != "" {
 				return title
@@ -170,7 +170,7 @@ func (a *App) taskBodyByID(id string) string {
 	if id == "" {
 		return ""
 	}
-	for _, t := range a.ui.cache.tasks {
+	for _, t := range a.ui.cachedTasks() {
 		if t.ID == id {
 			if body := t.TaskBody(); body != "" {
 				return body
@@ -185,12 +185,12 @@ func (a *App) savedPaneByID(id string) (domain.Record, bool) {
 	if id == "" {
 		return domain.Record{}, false
 	}
-	for _, p := range a.ui.cache.savedPanes {
+	for _, p := range a.ui.listOf("pane") {
 		if p.ID == id {
 			return p, true
 		}
 	}
-	if rec, ok := a.ui.cache.dotRecords[domain.Ref{Kind: "pane", ID: id}]; ok {
+	if rec, ok := a.ui.loaded(domain.Ref{Kind: "pane", ID: id}); ok {
 		return rec, true
 	}
 	return domain.Record{}, false
@@ -332,7 +332,7 @@ func (a *App) alivePanes() []string {
 // its own. A page's list of panes says more than the other loaded records.
 func (u *uiState) savedAlivePanes() []string {
 	alive := map[string]bool{}
-	for _, list := range [][]domain.Record{u.recordsOf("pane"), u.cache.savedPanes} {
+	for _, list := range [][]domain.Record{u.recordsOf("pane"), u.listOf("pane")} {
 		for _, p := range list {
 			on, known := p.Props["alive"].(bool)
 			st := p.StringProp("runStatus")
@@ -363,13 +363,13 @@ func (a *App) artifactsForPaneOrTask(paneID, taskID string) []domain.Record {
 			}
 		}
 	}
-	for _, pr := range a.ui.cache.prs {
+	for _, pr := range a.ui.cachedPulls() {
 		if match(pr) {
 			out = append(out, pr)
 		}
 	}
 	showCodeFiles := a.settingBool(domain.CodeFileInArtifactsSetting, false)
-	for _, d := range a.ui.cache.documents {
+	for _, d := range a.ui.listOf("document") {
 		if !showCodeFiles && domain.ShouldFileAsCodeFile(d) {
 			continue
 		}
@@ -389,12 +389,12 @@ func (a *App) artifactsForPaneOrTask(paneID, taskID string) []domain.Record {
 			out = append(out, cx)
 		}
 	}
-	for _, l := range a.ui.cache.links {
+	for _, l := range a.ui.listOf("link") {
 		if match(l) {
 			out = append(out, l)
 		}
 	}
-	for _, sn := range a.ui.cache.snippets {
+	for _, sn := range a.ui.listOf("snippet") {
 		if match(sn) {
 			out = append(out, sn)
 		}
@@ -404,7 +404,7 @@ func (a *App) artifactsForPaneOrTask(paneID, taskID string) []domain.Record {
 			out = append(out, sv)
 		}
 	}
-	for _, v := range a.ui.cache.videos {
+	for _, v := range a.ui.listOf("video") {
 		if match(v) {
 			out = append(out, v)
 		}

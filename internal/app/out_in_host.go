@@ -3,7 +3,6 @@ package app
 import (
 	"iter"
 	"slices"
-	"time"
 
 	"bright/internal/domain"
 	"bright/internal/page"
@@ -58,7 +57,7 @@ func (d pageSnapshot) OutIn(ref domain.Ref) page.OutIn {
 	if !on {
 		return page.OutIn{}
 	}
-	return places.OutIn(d, ref, time.Now())
+	return places.OutIn(d, ref, d.now)
 }
 
 func (d pageSnapshot) OutInShort(ref domain.Ref) string {

@@ -60,14 +60,14 @@ func (a *App) openLayoutPicker() {
 
 func (a *App) openThemePicker() {
 	cur := "obsidian"
-	for _, s := range a.ui.cache.settings {
+	for _, s := range a.ui.listOf(settingsKey) {
 		if s.ID == "ui.theme" && s.StringProp("value") != "" {
 			cur = s.StringProp("value")
 			break
 		}
 	}
-	items := make([]picker.Item, 0, len(a.ui.cache.themes))
-	for _, th := range a.ui.cache.themes {
+	items := make([]picker.Item, 0, len(a.ui.listOf("theme")))
+	for _, th := range a.ui.listOf("theme") {
 		badge := "theme"
 		col := "magenta"
 		if th.ID == cur {
@@ -296,8 +296,8 @@ func (a *App) openPageJumpPicker() {
 			Color:  "blue",
 		})
 	}
-	for i, sc := range a.ui.cache.schemas {
-		cnt := a.ui.cache.counts[sc.Kind]
+	for i, sc := range a.ui.cachedSchemas() {
+		cnt := a.ui.countOf(sc.Kind)
 		items = append(items, picker.Item{
 			ID:     fmt.Sprintf("data:%d", i),
 			Label:  fmt.Sprintf("Data · %s %s", sc.Icon, sc.Kind),
@@ -390,7 +390,7 @@ func (a *App) openPomodoroPicker() {
 		{"paused", "Pause Timer", "Hold countdown in paused tint", "violet"},
 		{"stopped", "Stop & Restore Theme", "Stop timer and restore normal theme colors", "muted"},
 	}
-	items := make([]picker.Item, 0, len(states)+len(a.ui.cache.pomodoros))
+	items := make([]picker.Item, 0, len(states)+len(a.ui.listOf("pomodoro")))
 	for _, st := range states {
 		badge := st.id
 		if st.id == curState {
@@ -404,7 +404,7 @@ func (a *App) openPomodoroPicker() {
 			Color:  st.color,
 		})
 	}
-	for _, p := range a.ui.cache.pomodoros {
+	for _, p := range a.ui.listOf("pomodoro") {
 		if p.ID == pomoID {
 			continue
 		}
@@ -426,13 +426,13 @@ func (a *App) openPomodoroPicker() {
 }
 
 func (a *App) openPipelineJumpPicker() {
-	if len(a.ui.cache.pipelines) == 0 {
+	if len(a.ui.listOf("pipeline")) == 0 {
 		a.setStatus("No pipelines defined yet — press n on Pipelines to create one", true)
 		return
 	}
-	items := make([]picker.Item, 0, len(a.ui.cache.pipelines))
+	items := make([]picker.Item, 0, len(a.ui.listOf("pipeline")))
 	active := a.pipelineChoice("pipeline")
-	for _, pl := range a.ui.cache.pipelines {
+	for _, pl := range a.ui.listOf("pipeline") {
 		badge := pl.StringProp("status")
 		col := "violet"
 		if a.ui.page == pagePipelines && pl.ID == active {
@@ -448,7 +448,7 @@ func (a *App) openPipelineJumpPicker() {
 		})
 	}
 	a.openPicker("Pick Pipeline", "Jump directly to any pipeline (h/l cycles)", items, func(it picker.Item) {
-		for _, pl := range a.ui.cache.pipelines {
+		for _, pl := range a.ui.listOf("pipeline") {
 			if pl.ID == it.ID {
 				a.openHostedPage(pagePipelines, page.Show{Record: pl})
 				a.setStatus("Pipeline -> "+pl.Title(), false)
@@ -459,8 +459,8 @@ func (a *App) openPipelineJumpPicker() {
 }
 
 func (a *App) openAttachStepPicker(pipe domain.Record) {
-	items := make([]picker.Item, 0, len(a.ui.cache.steps))
-	for _, stp := range a.ui.cache.steps {
+	items := make([]picker.Item, 0, len(a.ui.listOf("step")))
+	for _, stp := range a.ui.listOf("step") {
 		kind := stp.StringProp("stepKind")
 		if kind == "" {
 			kind = "agent"

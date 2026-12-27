@@ -94,7 +94,7 @@ func (a *App) openEditFormFromChange(current domain.Record, oldValues map[string
 
 	var schema domain.NounSchema
 	hasSchema := false
-	for _, sc := range a.ui.cache.schemas {
+	for _, sc := range a.ui.cachedSchemas() {
 		if sc.Kind == preview.Kind {
 			schema = sc
 			hasSchema = true

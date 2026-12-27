@@ -44,17 +44,14 @@ func (a *App) refreshCacheIfNeeded() {
 	c.loadProjects(stale)
 	c.indexProjects(&a.projectIdx, stale, a.dataVersion(), &a.taskIndex)
 	a.turnTexts.joinAll(replies)
-	c.loadLists(stale, a.turnTexts.shown)
-	if project != "" {
-		c.filterByProject(project, func(r domain.Record) bool { return a.projectIdx.belongsTo(r, project) })
-	}
+	belongs := c.belongTo(project, func(r domain.Record) bool { return a.projectIdx.belongsTo(r, project) })
+	c.loadLists(stale, belongs, a.turnTexts.shown)
 	c.loadTracks(stale)
-	c.orderTasks(stale)
 	a.found.forget()
 
 	pomo, _ := a.activePomodoro()
 	c.loadPalette(themed, a.settingBool("ui.project_theme", true), pomo)
-	if keys, news := c.newKeys(changed, a.applyMuxLeaderBindings(a.keysForThisVersion(ctx, c.bindingList()))); news {
+	if keys, news := c.newKeys(changed, a.applyMuxLeaderBindings(a.keysForThisVersion(ctx, c.list("binding")))); news {
 		a.keymap.Reload(a.catalog, keys)
 	}
 }
@@ -175,68 +172,6 @@ func (in listInputs) query(l cachedList) domain.Query {
 	return l.query(in.search, in.mode, in.tag, in.archived)
 }
 
-// cachedList is one of the lists of the cache, and which filters it follows.
-type cachedList struct {
-	kind             string
-	into             *[]domain.Record
-	sortBy           string
-	searched, tagged bool
-}
-
-func (l cachedList) noun() string                { return l.kind }
-func (l cachedList) put(records []domain.Record) { *l.into = records }
-
-func (l cachedList) query(search string, mode domain.FilterModeSpec, tag string, archived bool) domain.Query {
-	q := domain.Query{Kind: l.kind, SortBy: l.sortBy, IncludeArchived: archived}
-	if l.searched {
-		q.Search, q.Mode = search, mode
-	}
-	if l.tagged {
-		q.Tag = tag
-	}
-	return q
-}
-
-// lists are those that need nothing but a query. Turns have copies, and settings show always.
-func (c *dataCache) lists() []cachedList {
-	return []cachedList{
-		{kind: "task", into: &c.tasks, searched: true, tagged: true},
-		{kind: "pipeline", into: &c.pipelines, searched: true},
-		{kind: "step", into: &c.steps},
-		{kind: "run", into: &c.runs},
-		{kind: "pr", into: &c.prs, tagged: true},
-		{kind: "slack_message", into: &c.slackMsgs, tagged: true},
-		{kind: "video", into: &c.videos, tagged: true},
-		{kind: "link", into: &c.links, tagged: true},
-		{kind: "document", into: &c.documents, tagged: true},
-		{kind: domain.CodeFileKind, into: &c.codeFiles, tagged: true},
-		{kind: "context", into: &c.contexts, tagged: true},
-		{kind: "dir", into: &c.dirs, tagged: true},
-		{kind: "file", into: &c.files, tagged: true},
-		{kind: "snippet", into: &c.snippets, tagged: true},
-		{kind: "question", into: &c.questions, tagged: true},
-		{kind: "decision", into: &c.decisions, tagged: true},
-		{kind: "profile", into: &c.profiles, sortBy: "id"},
-		{kind: "schedule", into: &c.schedules, sortBy: "id"},
-		{kind: "pomodoro", into: &c.pomodoros, sortBy: "id"},
-		{kind: "service", into: &c.services},
-		{kind: "summary_report", into: &c.summaryReports},
-		{kind: "mode", into: &c.modes, sortBy: "id"},
-		{kind: "binding", into: &c.bindings, sortBy: "id"},
-		{kind: "theme", into: &c.themes, sortBy: "id"},
-		{kind: "harness", into: &c.harnesses, sortBy: "id"},
-		{kind: "tag", into: &c.tags, sortBy: "id"},
-		{kind: "view", into: &c.views, sortBy: "id"},
-		{kind: "prompt", into: &c.prompts, tagged: true},
-		{kind: "scope", into: &c.scopes},
-		{kind: "checklist", into: &c.checklists, tagged: true},
-		{kind: "checklist_item", into: &c.checklistItems, tagged: true},
-		{kind: "lane", into: &c.lanes},
-		{kind: "worktree", into: &c.worktrees},
-		{kind: "pane", into: &c.savedPanes},
-	}
-}
-
 // staleLists says what has to be made again.
 type staleLists struct {
 	all     bool
@@ -334,8 +269,9 @@ func (c *dataCache) readStore(ctx context.Context, st *store.Store) store.Change
 
 func (c *dataCache) takeSettings(changed store.Changes) {
 	if changed.Kind("setting") {
-		c.settings = c.stored.List(domain.Query{Kind: "setting", SortBy: "id"})
+		c.expire("setting")
 	}
+	c.load(settingsKey, "setting", func() []domain.Record { return c.stored.List(domain.Query{Kind: "setting", SortBy: "id"}) })
 	if changed.Kind("noun") || changed.Kind(domain.FormFieldKind) {
 		c.schemas = []domain.NounSchema{}
 		for _, rec := range c.stored.List(domain.Query{Kind: "noun", SortBy: "id"}) {
@@ -350,13 +286,16 @@ func (c *dataCache) loadProjects(stale staleLists) {
 		c.counts = c.stored.Counts(c.from.withArchived())
 	}
 	if stale.of("project") {
-		c.projects = c.stored.List(domain.Query{Kind: "project", SortBy: "title", IncludeArchived: c.from.withArchived()})
+		c.expire("project")
 	}
+	projects := c.load(projectsKey, "project", func() []domain.Record {
+		return c.stored.List(domain.Query{Kind: "project", SortBy: "title", IncludeArchived: c.from.withArchived()})
+	})
 	if !stale.projectLinks() {
 		return
 	}
-	projByID := make(map[string]domain.Record, len(c.projects))
-	for _, p := range c.projects {
+	projByID := make(map[string]domain.Record, len(projects))
+	for _, p := range projects {
 		projByID[p.ID] = p
 	}
 	c.projectSet = map[string]map[domain.Ref]bool{}
@@ -400,22 +339,7 @@ func (s staleLists) records() []domain.Ref { return s.changed.Records() }
 func (s staleLists) projectLinks() bool { return s.of("project") || s.linkedBy(projectEdges...) }
 
 func (c *dataCache) indexProjects(idx *projectIndex, stale staleLists, version int64, tasks *taskIndex) {
-	idx.load(version, stale.projectLinks(), c.projects, c.dotRecords, c.dotRels, tasks)
-}
-
-func (c *dataCache) loadLists(stale staleLists, shown func([]domain.Record) []domain.Record) {
-	for _, l := range c.lists() {
-		if stale.of(l.noun()) {
-			l.put(c.stored.List(c.from.query(l)))
-		}
-	}
-	if stale.of("binding") {
-		sortBindings(c.bindings)
-	}
-	if stale.turnCopies() {
-		turns := c.stored.List(c.from.query(cachedList{kind: "turn", searched: true, tagged: true}))
-		c.setTurns(turns, shown(turns))
-	}
+	idx.load(version, stale.projectLinks(), c.list(projectsKey), c.dotRecords, c.dotRels, tasks)
 }
 
 // loadTracks lists the tasks that lanes and runs track, the newest link first.
@@ -423,8 +347,9 @@ func (c *dataCache) loadTracks(stale staleLists) {
 	if !stale.of("lane", "run") && !stale.linkedBy("tracks") {
 		return
 	}
-	shown := make(map[domain.Ref]bool, len(c.lanes)+len(c.runs))
-	for _, group := range [][]domain.Record{c.lanes, c.runs} {
+	lanes, runs := c.list("lane"), c.list("run")
+	shown := make(map[domain.Ref]bool, len(lanes)+len(runs))
+	for _, group := range [][]domain.Record{lanes, runs} {
 		for _, rec := range group {
 			shown[rec.Ref()] = true
 		}
@@ -432,24 +357,13 @@ func (c *dataCache) loadTracks(stale staleLists) {
 	c.tracks = domain.TracksOf(c.dotRels, func(ref domain.Ref) bool { return shown[ref] })
 }
 
-func (c *dataCache) orderTasks(stale staleLists) {
-	if !stale.of("task") {
-		return
-	}
-	c.tasks = orderTaskTree(c.tasks)
-	c.taskTree = c.tasks
-	if c.from.filtered() {
-		c.taskTree = orderTaskTree(c.stored.List(domain.Query{Kind: "task"}))
-	}
-}
-
 // loadPalette takes the colors of the theme, or of the theme of a project, with the tint of a
 // timer that runs.
 func (c *dataCache) loadPalette(project string, ofProject bool, pomo domain.Record) {
 	themeName := c.settingString("ui.theme", "obsidian")
 	if project != "" && ofProject {
-		if i := slices.IndexFunc(c.projects, func(p domain.Record) bool { return p.ID == project }); i >= 0 {
-			if theme := strings.TrimSpace(c.projects[i].StringProp("themeId")); theme != "" {
+		if rec, ok := c.find(projectsKey, project); ok {
+			if theme := strings.TrimSpace(rec.StringProp("themeId")); theme != "" {
 				themeName = theme
 			}
 		}
@@ -476,8 +390,6 @@ func (c *dataCache) loadPalette(project string, ofProject bool, pomo domain.Reco
 	c.palette = pal
 }
 
-func (c *dataCache) bindingList() []domain.Record { return c.bindings }
-
 // newKeys gives the keys back when they are others than the keymap has.
 func (c *dataCache) newKeys(changed store.Changes, keys []domain.Record) ([]domain.Record, bool) {
 	if !changed.Whole() && slices.EqualFunc(c.keys, keys, sameRecord) {
@@ -487,52 +399,11 @@ func (c *dataCache) newKeys(changed store.Changes, keys []domain.Record) ([]doma
 	return keys, true
 }
 
-func (c *dataCache) filterByProject(projFilter string, match func(domain.Record) bool) {
-	if projFilter == "" {
-		return
+// belongTo is whether a record shows with this project chosen, and nil without one.
+func (c *dataCache) belongTo(project string, match func(domain.Record) bool) func(domain.Record) bool {
+	if project == "" {
+		return nil
 	}
-	members := c.projectSet[projFilter]
-	keep := func(list []domain.Record) []domain.Record {
-		if len(members) == 0 && match == nil {
-			return nil
-		}
-		out := make([]domain.Record, 0, len(list))
-		for _, r := range list {
-			if members[r.Ref()] || (match != nil && match(r)) {
-				out = append(out, r)
-			}
-		}
-		return out
-	}
-	c.tasks = keep(c.tasks)
-	c.turns, c.storedTurns = keep(c.turns), keep(c.storedTurns)
-	c.prs = keep(c.prs)
-	c.slackMsgs = keep(c.slackMsgs)
-	c.videos = keep(c.videos)
-	c.links = keep(c.links)
-	c.documents = keep(c.documents)
-	c.contexts = keep(c.contexts)
-	c.dirs = keep(c.dirs)
-	c.files = keep(c.files)
-	c.snippets = keep(c.snippets)
-	c.questions = keep(c.questions)
-	c.decisions = keep(c.decisions)
-	c.lanes = keep(c.lanes)
-	c.services = keep(c.services)
-	c.summaryReports = keep(c.summaryReports)
-	c.savedPanes = keep(c.savedPanes)
-	c.runs = keep(c.runs)
-	c.worktrees = keep(c.worktrees)
-	c.checklists = keep(c.checklists)
-	keptLists := make(map[string]bool, len(c.checklists))
-	for _, cl := range c.checklists {
-		keptLists[cl.ID] = true
-	}
-	filteredItems := make([]domain.Record, 0, len(c.checklistItems))
-	for _, it := range c.checklistItems {
-		if keptLists[it.StringProp("checklistId")] || members[it.Ref()] || (match != nil && match(it)) {
-			filteredItems = append(filteredItems, it)
-		}
-	}
-	c.checklistItems = filteredItems
+	members := c.projectSet[project]
+	return func(rec domain.Record) bool { return members[rec.Ref()] || match(rec) }
 }

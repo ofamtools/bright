@@ -1,0 +1,219 @@
+package app
+
+import (
+	"context"
+	"slices"
+
+	"bright/internal/cache"
+	"bright/internal/domain"
+)
+
+// cachedList is one of the lists of the cache, which filters it follows, and how it is sorted.
+// A page that needs another noun needs a row in cachedLists and no code.
+type cachedList struct {
+	kind                 string
+	sortBy               string
+	searched, tagged     bool
+	projected            bool   // with a project chosen it shows only what belongs to it
+	parentKind, parentID string // it also shows what is in a list of this noun, by this property
+	order                func([]domain.Record) []domain.Record
+}
+
+var cachedLists = []cachedList{
+	{kind: "task", searched: true, tagged: true, projected: true, order: orderTaskTree},
+	{kind: "pipeline", searched: true},
+	{kind: "step"},
+	{kind: "run", projected: true},
+	{kind: "pr", tagged: true, projected: true},
+	{kind: "slack_message", tagged: true, projected: true},
+	{kind: "video", tagged: true, projected: true},
+	{kind: "link", tagged: true, projected: true},
+	{kind: "document", tagged: true, projected: true},
+	{kind: domain.CodeFileKind, tagged: true},
+	{kind: "context", tagged: true, projected: true},
+	{kind: "dir", tagged: true, projected: true},
+	{kind: "file", tagged: true, projected: true},
+	{kind: "snippet", tagged: true, projected: true},
+	{kind: "question", tagged: true, projected: true},
+	{kind: "decision", tagged: true, projected: true},
+	{kind: "profile", sortBy: "id"},
+	{kind: "schedule", sortBy: "id"},
+	{kind: "pomodoro", sortBy: "id"},
+	{kind: "service", projected: true},
+	{kind: "summary_report", projected: true},
+	{kind: "mode", sortBy: "id"},
+	{kind: "binding", sortBy: "id", order: inKeyOrder},
+	{kind: "theme", sortBy: "id"},
+	{kind: "harness", sortBy: "id"},
+	{kind: "tag", sortBy: "id"},
+	{kind: "view", sortBy: "id"},
+	{kind: "prompt", tagged: true},
+	{kind: "scope"},
+	{kind: "checklist", tagged: true, projected: true},
+	{kind: "checklist_item", tagged: true, projected: true, parentKind: "checklist", parentID: "checklistId"},
+	{kind: "lane", projected: true},
+	{kind: "worktree", projected: true},
+	{kind: "pane", projected: true},
+}
+
+// turnQuery is for both lists of turns.
+var turnQuery = cachedList{kind: "turn", searched: true, tagged: true}
+
+// Lists that follow rules of their own. A turn is there as it is stored, and as a copy for the
+// pages that show a conversation; the tree has every task, whatever the filters.
+const (
+	settingsKey    cache.CacheKey = "setting"
+	projectsKey    cache.CacheKey = "project"
+	turnsKey       cache.CacheKey = "turn"
+	storedTurnsKey cache.CacheKey = "turn/stored"
+	taskTreeKey    cache.CacheKey = "task/tree"
+)
+
+// unfilteredKinds are nouns that pages get as they are stored, whatever the filters.
+var unfilteredKinds = []string{"release", "release_part", "queue", "queue_entry", "repo", "dictation", "query"}
+
+// listKeys are all lists that a window holds.
+func listKeys() []cache.CacheKey {
+	out := []cache.CacheKey{settingsKey, projectsKey, turnsKey, storedTurnsKey, taskTreeKey}
+	for _, l := range cachedLists {
+		out = append(out, l.key())
+	}
+	return out
+}
+
+var windowKeys = listKeys()
+
+// newWindowLists pins every list of a window: a page draws from memory, and a list that was
+// dropped would look like an empty one.
+func newWindowLists() *cache.EpochCache {
+	lists := cache.NewEpochCache(0)
+	for _, key := range windowKeys {
+		lists.Pin(key)
+	}
+	return lists
+}
+
+func (l cachedList) noun() string        { return l.kind }
+func (l cachedList) key() cache.CacheKey { return cache.CacheKey(l.kind) }
+
+func (l cachedList) query(search string, mode domain.FilterModeSpec, tag string, archived bool) domain.Query {
+	q := domain.Query{Kind: l.kind, SortBy: l.sortBy, IncludeArchived: archived}
+	if l.searched {
+		q.Search, q.Mode = search, mode
+	}
+	if l.tagged {
+		q.Tag = tag
+	}
+	return q
+}
+
+// arranged is what the list shows of the records: those that belong, in its own order. belongs is
+// nil without a project, and parents are those that the list of parentKind shows.
+func (l cachedList) arranged(records []domain.Record, belongs func(domain.Record) bool, parents func(kind string) []domain.Record) []domain.Record {
+	if l.projected && belongs != nil {
+		in := map[string]bool{}
+		if l.parentKind != "" {
+			for _, rec := range parents(l.parentKind) {
+				in[rec.ID] = true
+			}
+		}
+		records = keepRecords(records, func(rec domain.Record) bool {
+			return l.parentKind != "" && in[rec.StringProp(l.parentID)] || belongs(rec)
+		})
+	}
+	if l.order != nil {
+		records = l.order(records)
+	}
+	return records
+}
+
+func keepRecords(records []domain.Record, keep func(domain.Record) bool) []domain.Record {
+	if keep == nil {
+		return records
+	}
+	out := make([]domain.Record, 0, len(records))
+	for _, rec := range records {
+		if keep(rec) {
+			out = append(out, rec)
+		}
+	}
+	return out
+}
+
+func inKeyOrder(rows []domain.Record) []domain.Record {
+	sortBindings(rows)
+	return rows
+}
+
+// list is a loaded list. Nobody changes it: pages and the cache share the records.
+func (c *dataCache) list(key cache.CacheKey) []domain.Record {
+	got, _ := c.lists.Get(key, nil)
+	return got.Records
+}
+
+// expire has the lists of these nouns be made again when they are loaded next.
+func (c *dataCache) expire(kinds ...string) {
+	for _, kind := range kinds {
+		c.lists.Invalidate(cache.Scope(kind))
+	}
+}
+
+// load is the list that is there, or the one that read makes when the noun has expired.
+func (c *dataCache) load(key cache.CacheKey, kind string, read func() []domain.Record) []domain.Record {
+	scope := cache.Scope(kind)
+	got := c.lists.GetOrLoad(context.Background(), key, []cache.Scope{scope}, func(context.Context) (cache.RecordList, error) {
+		return cache.RecordList{Records: read(), Epoch: cache.Epoch{Scope: scope, Number: c.epoch}}, nil
+	})
+	return got.Value.Records
+}
+
+// loadLists makes the lists again that are stale. shown makes the copies of turns for reading.
+func (c *dataCache) loadLists(stale staleLists, belongs func(domain.Record) bool, shown func([]domain.Record) []domain.Record) {
+	for _, l := range cachedLists {
+		if stale.of(l.noun()) {
+			c.expire(l.noun())
+		}
+	}
+	if stale.turnCopies() {
+		c.expire("turn")
+	}
+	for _, l := range cachedLists {
+		c.load(l.key(), l.noun(), func() []domain.Record {
+			return l.arranged(c.stored.List(c.from.query(l)), belongs, func(kind string) []domain.Record { return c.list(cache.CacheKey(kind)) })
+		})
+	}
+	c.load(taskTreeKey, "task", func() []domain.Record {
+		if c.from.filtered() {
+			return orderTaskTree(c.stored.List(domain.Query{Kind: "task"}))
+		}
+		return c.list("task")
+	})
+	if stale.turnCopies() {
+		turns := c.stored.List(c.from.query(turnQuery))
+		c.load(storedTurnsKey, "turn", func() []domain.Record { return keepRecords(turns, belongs) })
+		c.load(turnsKey, "turn", func() []domain.Record { return keepRecords(shown(turns), belongs) })
+	}
+	c.tasks, c.pipelines = c.list("task"), c.list("pipeline")
+}
+
+// pageList is the list of a noun for a page, and false for a noun without one. Turns come as they
+// are stored to a page that shows properties.
+func (c *dataCache) pageList(kind string, storedTurns bool) ([]domain.Record, bool) {
+	key := cache.CacheKey(kind)
+	switch {
+	case slices.Contains(unfilteredKinds, kind):
+		return c.storedList(kind), true
+	case key == turnsKey && storedTurns:
+		key = storedTurnsKey
+	case !slices.Contains(windowKeys, key):
+		return nil, false
+	}
+	return c.list(key), true
+}
+
+func (u *uiState) pageList(kind string, storedTurns bool) ([]domain.Record, bool) {
+	return u.cache.pageList(kind, storedTurns)
+}
+
+// listOf is the loaded list of a noun, with the filters that it follows.
+func (u *uiState) listOf(key cache.CacheKey) []domain.Record { return u.cache.list(key) }

@@ -10,7 +10,7 @@ package catalog
 func BuiltinActions() []ActionSpec {
 	return append([]ActionSpec{
 		{
-			ID: "ui.motion", Noun: "ui", Verb: "motion", Tier: "atomic", Mode: "normal",
+			ID: "ui.motion", Surface: WindowOnly, Noun: "ui", Verb: "motion", Tier: "atomic", Mode: "normal",
 			Title: "Move selection", ShortLabel: "move", Description: "Move by a relative distance or jump to a position.",
 			Params: []ParamSpec{
 				{Name: "unit", Type: "string", Required: true, Enum: []string{"row", "item", "column", "first", "last", "start", "end", "half", "screen", "viewport_top", "viewport_mid", "viewport_bottom", "group", "root"}},
@@ -22,7 +22,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "ui.readline", Noun: "ui", Verb: "readline", Tier: "atomic", Mode: "insert",
+			ID: "ui.readline", Surface: WindowOnly, Noun: "ui", Verb: "readline", Tier: "atomic", Mode: "insert",
 			Title: "Readline text edit", ShortLabel: "readline", Description: "Apply an editing operation to the active input.",
 			Params: []ParamSpec{
 				{Name: "operation", Type: "string", Required: true, Enum: []string{"start", "end", "left", "right", "word-left", "word-right", "backspace", "delete", "kill-word", "kill-next", "kill-start", "kill-end", "yank", "transpose", "undo", "previous", "next", "newline"}},
@@ -367,7 +367,7 @@ func BuiltinActions() []ActionSpec {
 			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "task", Required: true}, {Name: "scopeId", Type: "ref", TargetKind: "scope", Description: "Optional active scope to preserve membership in."}},
 		},
 		{
-			ID: "task.fold", Noun: "task", Verb: "fold", Single: true,
+			ID: "task.fold", Surface: WindowOnly, Noun: "task", Verb: "fold", Single: true,
 			Title: "Fold or unfold task tree", Description: "Collapse or expand a task's subtask tree (toggle, collapse, expand, collapse_all, expand_all).",
 			Tier: "atomic", Mode: "minor.task", DefaultKey: "space", ShortLabel: "fold/unfold",
 			When: "focusedKind==task",
@@ -662,7 +662,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "pane.attach", Noun: "pane", Verb: "attach", Single: true,
+			ID: "pane.attach", Surface: WindowOnly, Noun: "pane", Verb: "attach", Single: true,
 			Title: "Attach live terminal", Description: "Enter live PTY keyboard passthrough mode (ctrl+a d to detach).",
 			Tier: "atomic", Mode: "minor.pane", DefaultKey: "enter", ShortLabel: "attach",
 			When: "focusedKind==pane && !dotFocused",
@@ -690,7 +690,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "pane.cycle_layout", Noun: "pane", Verb: "cycle_layout",
+			ID: "pane.cycle_layout", Surface: WindowOnly, Noun: "pane", Verb: "cycle_layout",
 			Title: "Cycle mux layout", Description: "Switch simultaneous multi-agent screen layout (grid / columns / stack / focus).",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g L", ShortLabel: "layout",
 		},
@@ -711,13 +711,13 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "pane.zoom", Noun: "pane", Verb: "zoom",
+			ID: "pane.zoom", Surface: WindowOnly, Noun: "pane", Verb: "zoom",
 			Title: "Toggle pane zoom", Description: "Show only the focused live terminal pane, and go back to the tiled view (z in minor.pane, ctrl+a z in minor.pane.live). The setting ui.zoom_covers says whether it also takes the room of the list of pages.",
 			Tier: "atomic", Mode: "minor.pane", DefaultKey: "z", ShortLabel: "zoom",
 			When: "focusedKind==pane",
 		},
 		{
-			ID: "pane.detach", Noun: "pane", Verb: "detach",
+			ID: "pane.detach", Surface: WindowOnly, Noun: "pane", Verb: "detach",
 			Title: "Detach live PTY pane", Description: "Exit live PTY passthrough mode back to normal navigation without stopping the pane.",
 			Tier: "atomic", Mode: "minor.pane.live", ShortLabel: "detach",
 			When: "liveAttach",
@@ -731,21 +731,21 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "pane.cycle_view", Noun: "pane", Verb: "cycle_view", Single: true,
+			ID: "pane.cycle_view", Surface: WindowOnly, Noun: "pane", Verb: "cycle_view", Single: true,
 			Title: "Cycle pane card view", Description: "Cycle collapsed card between Summary (1/2) and Turns (2/2), or expanded modal across Summary/Turns/PTY (3 views).",
 			Tier: "atomic", Mode: "minor.pane", DefaultKey: "f", ShortLabel: "cycle view",
 			When:   "focusedKind==pane",
 			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "pane"}},
 		},
 		{
-			ID: "pane.toggle_expand", Noun: "pane", Verb: "toggle_expand", Single: true,
+			ID: "pane.toggle_expand", Surface: WindowOnly, Noun: "pane", Verb: "toggle_expand", Single: true,
 			Title: "Expand / collapse pane modal", Description: "Expand the focused pane into a 70%x70% modal with Summary, Turns, and Liveable PTY views.",
 			Tier: "atomic", Mode: "minor.pane", DefaultKey: "space", ShortLabel: "expand",
 			When:   "focusedKind==pane",
 			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "pane"}},
 		},
 		{
-			ID: "pane.switch_workspace", Noun: "pane", Verb: "switch_workspace",
+			ID: "pane.switch_workspace", Surface: WindowOnly, Noun: "pane", Verb: "switch_workspace",
 			Title: "Show panes of a task", Description: "Choose a task: the Agents page then shows only its panes, or all panes again.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "W", ShortLabel: "task panes",
 			When: "page==agents",
@@ -800,7 +800,7 @@ func BuiltinActions() []ActionSpec {
 			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "turn", Required: true}},
 		},
 		{
-			ID: "turn.cycle_view", Noun: "turn", Verb: "cycle_view", Single: true,
+			ID: "turn.cycle_view", Surface: WindowOnly, Noun: "turn", Verb: "cycle_view", Single: true,
 			Title: "Cycle card view", Description: "Cycle collapsed card between Summary (1/2) and Conversation Turns (2/2) — expand (space) for 3-view modal with Liveable PTY.",
 			Tier: "atomic", Mode: "minor.turn", DefaultKey: "f", ShortLabel: "cycle view",
 			When:   "focusedKind==turn",
@@ -814,87 +814,87 @@ func BuiltinActions() []ActionSpec {
 			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "turn", Required: true}},
 		},
 		{
-			ID: "turn.toggle_expand", Noun: "turn", Verb: "toggle_expand", Single: true,
+			ID: "turn.toggle_expand", Surface: WindowOnly, Noun: "turn", Verb: "toggle_expand", Single: true,
 			Title: "Expand / collapse turn card", Description: "Expand the focused Feed card to show full live agent output and response.",
 			Tier: "atomic", Mode: "minor.turn", DefaultKey: "space", ShortLabel: "expand",
 			When:   "focusedKind==turn",
 			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "turn"}},
 		},
 		{
-			ID: "turn.open_pane", Noun: "turn", Verb: "open_pane", Single: true,
+			ID: "turn.open_pane", Surface: WindowOnly, Noun: "turn", Verb: "open_pane", Single: true,
 			Title: "Open turn live pane", Description: "Jump to the Agents multiplexer focused on this turn's live PTY session.",
 			Tier: "atomic", Mode: "minor.turn", DefaultKey: "v", ShortLabel: "open pane",
 			When:   "focusedKind==turn",
 			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "turn"}},
 		},
 		{
-			ID: "artifacts.browse", Noun: "artifacts", Verb: "browse",
+			ID: "artifacts.browse", Surface: WindowOnly, Noun: "artifacts", Verb: "browse",
 			Title: "Browse & act on artifacts", Description: "Open fuzzy picker for all questions, PRs, docs, links, and code snippets linked to the focused task, turn, or pane.",
 			Tier: "mid", Mode: "normal", DefaultKey: "V", ShortLabel: "artifacts",
 		},
 		// Feed composer pickers & multi-facet filter chords (all data-driven, zero clash with minor.turn!)
 		{
-			ID: "feed.pick_task", Noun: "feed", Verb: "pick_task",
+			ID: "feed.pick_task", Surface: WindowOnly, Noun: "feed", Verb: "pick_task",
 			Title: "Pick task for prompt", Description: "Open fuzzy autocomplete task picker for the Feed composer.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "K", ShortLabel: "pick task",
 			When: "page==feed && focusedKind==turn",
 		},
 		{
-			ID: "feed.pick_target", Noun: "feed", Verb: "pick_target",
+			ID: "feed.pick_target", Surface: WindowOnly, Noun: "feed", Verb: "pick_target",
 			Title: "Pick target pane", Description: "Open fuzzy autocomplete target pane picker for the Feed composer.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "t", ShortLabel: "pick target",
 			When: "page==feed && focusedKind==turn",
 		},
 		{
-			ID: "feed.pick_profile", Noun: "feed", Verb: "pick_profile",
+			ID: "feed.pick_profile", Surface: WindowOnly, Noun: "feed", Verb: "pick_profile",
 			Title: "Pick model profile", Description: "Open fuzzy autocomplete model profile picker for the Feed composer.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "m", ShortLabel: "pick profile",
 			When: "page==feed && focusedKind==turn",
 		},
 		{
-			ID: "feed.expand_all", Noun: "feed", Verb: "expand_all",
+			ID: "feed.expand_all", Surface: WindowOnly, Noun: "feed", Verb: "expand_all",
 			Title: "Expand / collapse all cards", Description: "Toggle expanding or collapsing all visible Feed cards.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "E", ShortLabel: "expand all",
 			When: "page==feed",
 		},
 		{
-			ID: "feed.toggle_signals", Noun: "feed", Verb: "toggle_signals",
+			ID: "feed.toggle_signals", Surface: WindowOnly, Noun: "feed", Verb: "toggle_signals",
 			Title: "Toggle Signals & Q&A view", Description: "Switch Feed between Turn cards and captured Signals/Questions/Artifacts.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "Q", ShortLabel: "signals/Q&A",
 			When: "page==feed",
 		},
 		{
-			ID: "feed.filter_unread", Noun: "feed", Verb: "filter_unread",
+			ID: "feed.filter_unread", Surface: WindowOnly, Noun: "feed", Verb: "filter_unread",
 			Title: "Filter Feed: Unread only", Description: "Toggle Unread-only filter chip on Feed.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "F u", ShortLabel: "filter unread",
 			When: "page==feed",
 		},
 		{
-			ID: "feed.filter_starred", Noun: "feed", Verb: "filter_starred",
+			ID: "feed.filter_starred", Surface: WindowOnly, Noun: "feed", Verb: "filter_starred",
 			Title: "Filter Feed: Starred only", Description: "Toggle Starred-only filter chip on Feed.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "F s", ShortLabel: "filter starred",
 			When: "page==feed",
 		},
 		{
-			ID: "feed.filter_active", Noun: "feed", Verb: "filter_active",
+			ID: "feed.filter_active", Surface: WindowOnly, Noun: "feed", Verb: "filter_active",
 			Title: "Filter Feed: Active/Working", Description: "Toggle Active/Working filter chip on Feed.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "F w", ShortLabel: "filter active",
 			When: "page==feed",
 		},
 		{
-			ID: "feed.filter_live", Noun: "feed", Verb: "filter_live",
+			ID: "feed.filter_live", Surface: WindowOnly, Noun: "feed", Verb: "filter_live",
 			Title: "Filter Feed: Live panes only", Description: "Toggle Live-only filter chip on Feed to hide panes whose process exited or died.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "F l", ShortLabel: "filter live",
 			When: "page==feed",
 		},
 		{
-			ID: "feed.filter_task", Noun: "feed", Verb: "filter_task",
+			ID: "feed.filter_task", Surface: WindowOnly, Noun: "feed", Verb: "filter_task",
 			Title: "Filter Feed: This Task", Description: "Toggle filter scoping Feed to the selected composer task.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "F k", ShortLabel: "filter task",
 			When: "page==feed",
 		},
 		{
-			ID: "feed.filter_reset", Noun: "feed", Verb: "filter_reset",
+			ID: "feed.filter_reset", Surface: WindowOnly, Noun: "feed", Verb: "filter_reset",
 			Title: "Reset Feed filters", Description: "Clear all active Feed filter toggles.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "F 0", ShortLabel: "clear filters",
 			When: "page==feed",
@@ -1461,23 +1461,23 @@ func BuiltinActions() []ActionSpec {
 
 		// --- Navigation, UI, Modes & Config Actions ---
 		{
-			ID: "ui.page.prev", Noun: "ui", Verb: "page_prev",
+			ID: "ui.page.prev", Surface: WindowOnly, Noun: "ui", Verb: "page_prev",
 			Title: "Previous page", Description: "Switch to the previous workspace page.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "[", ShortLabel: "prev page",
 		},
 		{
-			ID: "ui.page.next", Noun: "ui", Verb: "page_next",
+			ID: "ui.page.next", Surface: WindowOnly, Noun: "ui", Verb: "page_next",
 			Title: "Next page", Description: "Switch to the next workspace page.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "]", ShortLabel: "next page",
 		},
 		{
-			ID: "ui.page.goto", Noun: "ui", Verb: "page_goto",
+			ID: "ui.page.goto", Surface: WindowOnly, Noun: "ui", Verb: "page_goto",
 			Title: "Jump to page", Description: "Open a page by its name: tasks, a title such as Work, or page:roadmap. An old number such as 4 still means Tasks, wherever it stands now.",
 			Tier: "atomic", Mode: "normal",
 			Params: []ParamSpec{{Name: "page", Type: "string", Required: true, Enum: []string{"focus", "feed", "agents", "tasks", "pipelines", "data", "config", "questions", "decisions", "my_questions", "prototypes", "files", "editor", "replay", "today", "schedules", "coordination", "dirty", "worktrees", "repos", "branches", "whatsnew", "by_pane", "topics", "system", "helpers", "lanes", "releases", "queues", "audio"}}},
 		},
 		{
-			ID: "ui.page.pick", Noun: "ui", Verb: "page_pick",
+			ID: "ui.page.pick", Surface: WindowOnly, Noun: "ui", Verb: "page_pick",
 			Title: "Pick page / tab / noun", Description: "Open fuzzy picker to jump directly to any workspace page, custom page, Config tab, or Data noun table.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g j", ShortLabel: "pick page",
 			Params: []ParamSpec{{Name: "page", Type: "string"}},
@@ -1538,7 +1538,7 @@ func BuiltinActions() []ActionSpec {
 			Tier: "mid", Mode: "normal", DefaultKey: "g W", ShortLabel: "web UI",
 		},
 		{
-			ID: "ui.prototype.show", Noun: "ui", Verb: "prototype_show",
+			ID: "ui.prototype.show", Surface: WindowOnly, Noun: "ui", Verb: "prototype_show",
 			Title: "Show prototype", Description: "Open the Prototypes page on a model tab, a design skill tab and a component kind. Omitted choices stay as they are.",
 			Tier: "mid", Mode: "normal",
 			Params: []ParamSpec{
@@ -1548,43 +1548,43 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "ui.prototype.live", Noun: "ui", Verb: "prototype_live",
+			ID: "ui.prototype.live", Surface: WindowOnly, Noun: "ui", Verb: "prototype_live",
 			Title: "Play with prototype", Description: "Give the keyboard to the prototype on stage, or take it back with live=false.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "enter", ShortLabel: "play", When: "page==prototypes && !hasFocus",
 			Params: []ParamSpec{{Name: "live", Type: "bool", Default: true}},
 		},
 		{
-			ID: "ui.prototype.reset", Noun: "ui", Verb: "prototype_reset",
+			ID: "ui.prototype.reset", Surface: WindowOnly, Noun: "ui", Verb: "prototype_reset",
 			Title: "Reset prototype", Description: "Rebuild the prototype on stage with fresh state.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "r", ShortLabel: "reset", When: "page==prototypes && !hasFocus",
 		},
 		{
-			ID: "ui.prototype.full", Noun: "ui", Verb: "prototype_full",
+			ID: "ui.prototype.full", Surface: WindowOnly, Noun: "ui", Verb: "prototype_full",
 			Title: "Toggle full stage", Description: "Hide or show the component list and Inspector beside the prototype stage.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "f", ShortLabel: "full stage", When: "page==prototypes && !hasFocus",
 		},
 		{
-			ID: "ui.palette.open", Noun: "ui", Verb: "palette",
+			ID: "ui.palette.open", Surface: WindowOnly, Noun: "ui", Verb: "palette",
 			Title: "Command palette", Description: "Open fuzzy-searchable command palette over all catalog actions.",
 			Tier: "atomic", Mode: "normal", DefaultKey: ":", ShortLabel: "commands",
 		},
 		{
-			ID: "ui.actions.open", Noun: "ui", Verb: "actions",
+			ID: "ui.actions.open", Surface: WindowOnly, Noun: "ui", Verb: "actions",
 			Title: "Contextual actions", Description: "Open action picker filtered to active minor modes.",
 			Tier: "atomic", Mode: "normal", DefaultKey: ";", ShortLabel: "actions",
 		},
 		{
-			ID: "ui.help.open", Noun: "ui", Verb: "help",
+			ID: "ui.help.open", Surface: WindowOnly, Noun: "ui", Verb: "help",
 			Title: "Contextual help", Description: "Show active major mode, active Emacs minor modes, and live keybindings.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "?", ShortLabel: "help",
 		},
 		{
-			ID: "ui.inspector.toggle", Noun: "ui", Verb: "toggle_inspector",
+			ID: "ui.inspector.toggle", Surface: WindowOnly, Noun: "ui", Verb: "toggle_inspector",
 			Title: "Toggle inspector", Description: "Show or hide the right-hand Inspector drawer.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "I", ShortLabel: "inspector",
 		},
 		{
-			ID: "ui.inspector.pin", Noun: "ui", Verb: "pin_inspector", Single: true,
+			ID: "ui.inspector.pin", Surface: WindowOnly, Noun: "ui", Verb: "pin_inspector", Single: true,
 			Title: "Pin / freeze inspector", Description: "Pin or unpin the Inspector on the focused record (or a specified record) while navigating elsewhere.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g i", ShortLabel: "pin inspector",
 			Params: []ParamSpec{
@@ -1594,17 +1594,17 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "ui.tasks_drawer.toggle", Noun: "ui", Verb: "toggle_tasks_drawer",
+			ID: "ui.tasks_drawer.toggle", Surface: WindowOnly, Noun: "ui", Verb: "toggle_tasks_drawer",
 			Title: "Toggle tasks modal", Description: "Open or close the quick Tasks modal over any page.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "T", ShortLabel: "tasks modal",
 		},
 		{
-			ID: "ui.search.open", Noun: "ui", Verb: "search",
+			ID: "ui.search.open", Surface: WindowOnly, Noun: "ui", Verb: "search",
 			Title: "Search / filter", Description: "Filter items on the current page.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "/", ShortLabel: "search",
 		},
 		{
-			ID: "ui.filter_tag", Noun: "ui", Verb: "filter_tag",
+			ID: "ui.filter_tag", Surface: WindowOnly, Noun: "ui", Verb: "filter_tag",
 			Title: "Filter by tag", Description: "Open fuzzy tag picker to filter views globally by tag (or clear tag filter).",
 			Tier: "mid", Mode: "normal", DefaultKey: "g #", ShortLabel: "tag filter",
 			Params: []ParamSpec{
@@ -1612,7 +1612,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "ui.filter_project", Noun: "ui", Verb: "filter_project",
+			ID: "ui.filter_project", Surface: WindowOnly, Noun: "ui", Verb: "filter_project",
 			Title: "Filter by project", Description: "Open fuzzy project picker to filter views globally by project and apply its theme (or clear filter).",
 			Tier: "mid", Mode: "normal", DefaultKey: "g @", ShortLabel: "project filter",
 			Params: []ParamSpec{
@@ -1620,7 +1620,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "ui.filter_mode.cycle", Noun: "ui", Verb: "cycle_filter_mode",
+			ID: "ui.filter_mode.cycle", Surface: WindowOnly, Noun: "ui", Verb: "cycle_filter_mode",
 			Title: "Cycle filter mode", Description: "Cycle active filter mode across applicable filter_mode records (fuzzy, substring, regex, exact, and noun-specific modes).",
 			Tier: "atomic", Mode: "insert", When: "filterByMode", ShortLabel: "filter mode",
 			Params: []ParamSpec{
@@ -1628,7 +1628,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "ui.contextual_settings", Noun: "ui", Verb: "contextual_settings",
+			ID: "ui.contextual_settings", Surface: WindowOnly, Noun: "ui", Verb: "contextual_settings",
 			Title: "Contextual settings", Description: "Open settings relevant to the current page/view with inline toggles and universal record-form editing.",
 			Tier: "mid", Mode: "normal", DefaultKey: "g ,", ShortLabel: "page settings",
 			Params: []ParamSpec{
@@ -1637,12 +1637,12 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "ui.indicators.help", Noun: "ui", Verb: "indicators_help",
+			ID: "ui.indicators.help", Surface: WindowOnly, Noun: "ui", Verb: "indicators_help",
 			Title: "Rendered indicators help", Description: "List every status, badge, priority, and dot rendered on the current screen (including covered items) with live counts, meanings, and owner highlighting.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g ?", ShortLabel: "indicators",
 		},
 		{
-			ID: "attachment.paste", Noun: "attachment", Verb: "paste",
+			ID: "attachment.paste", Surface: WindowOnly, Noun: "attachment", Verb: "paste",
 			Title: "Paste clipboard attachment", Description: "Capture the clipboard (image, file, or text) to XDG attachments, record an attachment noun, and insert @path when editing.",
 			Tier: "atomic", Mode: "normal", ShortLabel: "attach",
 		},
@@ -1736,7 +1736,7 @@ func BuiltinActions() []ActionSpec {
 			Tier: "atomic", Mode: "normal",
 		},
 		{
-			ID: "scope.pick", Noun: "scope", Verb: "pick", Single: true,
+			ID: "scope.pick", Surface: WindowWithBackendFallback, Noun: "scope", Verb: "pick", Single: true,
 			Title: "Pick scope", Description: "Open the fuzzy workspace scope switcher (or switch directly when id is given).",
 			Tier: "mid", Mode: "normal", DefaultKey: "g w", ShortLabel: "switch scope",
 			Params: []ParamSpec{
@@ -1939,24 +1939,24 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "ui.theme.cycle", Noun: "ui", Verb: "cycle_theme",
+			ID: "ui.theme.cycle", Surface: WindowOnly, Noun: "ui", Verb: "cycle_theme",
 			Title: "Cycle theme", Description: "Cycle active color theme and repaint immediately.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g t", ShortLabel: "theme",
 		},
 		{
-			ID: "ui.theme.pick", Noun: "ui", Verb: "pick_theme",
+			ID: "ui.theme.pick", Surface: WindowOnly, Noun: "ui", Verb: "pick_theme",
 			Title: "Pick theme", Description: "Open fuzzy picker to select any color theme directly and repaint immediately.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g T", ShortLabel: "pick theme",
 			Params: []ParamSpec{{Name: "theme", Type: "ref", TargetKind: "theme"}},
 		},
 		{
-			ID: "ui.minor_mode.toggle", Noun: "ui", Verb: "toggle_minor_mode",
+			ID: "ui.minor_mode.toggle", Surface: WindowOnly, Noun: "ui", Verb: "toggle_minor_mode",
 			Title: "Toggle minor mode", Description: "Enable or disable an Emacs-style minor mode by name.",
 			Tier: "atomic", Mode: "normal",
 			Params: []ParamSpec{{Name: "mode", Type: "ref", TargetKind: "mode", Required: true}},
 		},
 		{
-			ID: "ui.quit", Noun: "ui", Verb: "quit",
+			ID: "ui.quit", Surface: WindowOnly, Noun: "ui", Verb: "quit",
 			Title: "Quit bright", Description: "Cleanly stop live PTYs and exit the TUI.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "ctrl+q", ShortLabel: "quit",
 		},
@@ -2054,42 +2054,42 @@ func BuiltinActions() []ActionSpec {
 			Tier: "mid", Mode: "normal", ShortLabel: "today sweep",
 		},
 		{
-			ID: "today.open_page", Noun: "today", Verb: "page",
+			ID: "today.open_page", Surface: WindowOnly, Noun: "today", Verb: "page",
 			Title: "Open Today page", Description: "Open the dedicated Today Mode page with daily task progress, checklists, and past-day history.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g y", ShortLabel: "today",
 		},
 		{
-			ID: "today.open_modal", Noun: "today", Verb: "modal",
+			ID: "today.open_modal", Surface: WindowOnly, Noun: "today", Verb: "modal",
 			Title: "Open Today modal", Description: "Open the reusable Today management modal to inspect Today items, browse past days, and roll over tasks.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g Y", ShortLabel: "today modal",
 		},
 		{
-			ID: "ui.page.schedules", Noun: "ui", Verb: "schedules_page",
+			ID: "ui.page.schedules", Surface: WindowOnly, Noun: "ui", Verb: "schedules_page",
 			Title: "Open Schedules & Monitor", Description: "Open the Schedules & Background Monitor page to manage recurring schedules and active background jobs.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g s", ShortLabel: "schedules",
 		},
 		{
-			ID: "ui.page.files", Noun: "ui", Verb: "files_page",
+			ID: "ui.page.files", Surface: WindowOnly, Noun: "ui", Verb: "files_page",
 			Title: "Open File Picker Prototypes", Description: "Open the Files page with five live-switchable file picker prototypes (Miller, Telescope, Tree, Commander, Grid) that carry directory, selection, marks, and filter state across switches.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g f", ShortLabel: "files",
 		},
 		{
-			ID: "ui.page.replay", Noun: "ui", Verb: "replay_page",
+			ID: "ui.page.replay", Surface: WindowOnly, Noun: "ui", Verb: "replay_page",
 			Title: "Open Replay Player & Editor", Description: "Open the Replay page with the dot-stepper prompt player, checklist editor, live terminal/agent target, auto-play on idle, and full output capture.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g R", ShortLabel: "replay",
 		},
 		{
-			ID: "ui.page.activity", Noun: "ui", Verb: "activity_page",
+			ID: "ui.page.activity", Surface: WindowOnly, Noun: "ui", Verb: "activity_page",
 			Title: "Open Activity & Background History", Description: "Open the unified reverse-chronological Activity timeline aggregating summary reports, pipeline runs, agent turns, and captured signals.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g x", ShortLabel: "activity",
 		},
 		{
-			ID: "ui.page.prompts", Noun: "ui", Verb: "prompts_page",
+			ID: "ui.page.prompts", Surface: WindowOnly, Noun: "ui", Verb: "prompts_page",
 			Title: "Open Saved Prompts page", Description: "Browse, edit, and run saved prompts and summarization templates.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g S", ShortLabel: "prompts",
 		},
 		{
-			ID: "ui.sandbox.open", Noun: "ui", Verb: "open_sandbox",
+			ID: "ui.sandbox.open", Surface: WindowOnly, Noun: "ui", Verb: "open_sandbox",
 			Title: "Open Binding Sandbox", Description: "Open the interactive Binding Sandbox page to test keystrokes, when-clauses, and conflict resolution live.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g ;", ShortLabel: "binding sandbox",
 		},
@@ -2178,23 +2178,23 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "ui.page.pin", Noun: "ui", Verb: "pin_page",
+			ID: "ui.page.pin", Surface: WindowOnly, Noun: "ui", Verb: "pin_page",
 			Title: "Pin or unpin page to top bar", Description: "Pin or unpin the active page (or specified page token) permanently in the top navigation bar so it never disappears.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g b", ShortLabel: "pin page",
 			Params: []ParamSpec{{Name: "page", Type: "string", Description: "Optional page token (replay, files, today, schedules, or page:<id>; defaults to active page)"}},
 		},
 		{
-			ID: "ui.page.pins", Noun: "ui", Verb: "pin_editor",
+			ID: "ui.page.pins", Surface: WindowOnly, Noun: "ui", Verb: "pin_editor",
 			Title: "Open Page Pin & Tailored Editors", Description: "List the pages that can be pinned to the top bar: enter opens a page, p pins or unpins it, e edits a custom page. Also creates a page or edits any record by noun without going through Data or Show.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g e", ShortLabel: "page editor",
 		},
 		{
-			ID: "ui.nav.back", Noun: "ui", Verb: "nav_back",
+			ID: "ui.nav.back", Surface: WindowOnly, Noun: "ui", Verb: "nav_back",
 			Title: "Navigate history back", Description: "Jump back to the previous page and record in navigation history.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g <", ShortLabel: "nav back",
 		},
 		{
-			ID: "ui.nav.forward", Noun: "ui", Verb: "nav_forward",
+			ID: "ui.nav.forward", Surface: WindowOnly, Noun: "ui", Verb: "nav_forward",
 			Title: "Navigate history forward", Description: "Jump forward in navigation history.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g >", ShortLabel: "nav fwd",
 		},
@@ -2204,17 +2204,17 @@ func BuiltinActions() []ActionSpec {
 			Tier: "atomic", Mode: "normal",
 		},
 		{
-			ID: "app.about", Noun: "app", Verb: "about",
+			ID: "app.about", Surface: WindowWithBackendFallback, Noun: "app", Verb: "about",
 			Title: "About bright", Description: "Show which version runs and which is installed, what an update brings, the What's new list, the daemon, the database and the installed agent CLIs.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g A", ShortLabel: "about",
 		},
 		{
-			ID: "app.upgrade", Noun: "app", Verb: "upgrade",
+			ID: "app.upgrade", Surface: WindowOnly, Noun: "app", Verb: "upgrade",
 			Title: "Upgrade local bright instance", Description: "Restart outdated bright daemon without losing data, then close and relaunch the client on the installed version. While a release runs, the client goes first and the daemon follows right after the release.",
 			Tier: "high", Mode: "normal", DefaultKey: "g U", ShortLabel: "upgrade",
 		},
 		{
-			ID: "app.send", Noun: "app", Verb: "send",
+			ID: "app.send", Surface: WindowWithBackendFallback, Noun: "app", Verb: "send",
 			Title: "Send keystrokes to app", Description: "Send keystrokes (named keys like enter, esc, tab, ctrl+k, g d or literal text) to the running bright TUI. When both text and keys are supplied, text is typed first then keys.",
 			Tier: "atomic", Mode: "normal", ShortLabel: "send keys",
 			Params: []ParamSpec{

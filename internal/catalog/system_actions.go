@@ -7,12 +7,12 @@ func systemActions() []ActionSpec {
 	row := ParamSpec{Name: "row", Type: "string", Required: true, Description: "The ID of the row, as system.list says"}
 	return []ActionSpec{
 		{
-			ID: "ui.page.system", Noun: "ui", Verb: "page_system", Tier: "atomic", Mode: "normal", DefaultKey: "g %",
+			ID: "ui.page.system", Surface: WindowOnly, Noun: "ui", Verb: "page_system", Tier: "atomic", Mode: "normal", DefaultKey: "g %",
 			Title: "Open System", ShortLabel: "system",
 			Description: "Open the System page: what uses the processor, the memory and the disk, and what is safe to stop or to free.",
 		},
 		{
-			ID: "ui.system.measure", Noun: "ui", Verb: "system_measure", Tier: "atomic", Mode: "normal",
+			ID: "ui.system.measure", Surface: WindowOnly, Noun: "ui", Verb: "system_measure", Tier: "atomic", Mode: "normal",
 			Title: "Measure the computer again", ShortLabel: "measure again",
 			Description: "Measure everything on the System page again now, also the sizes on the disk.",
 		},

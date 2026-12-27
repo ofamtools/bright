@@ -23,12 +23,12 @@ func changeActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "ui.page.whatsnew", Noun: "ui", Verb: "page_whatsnew", Tier: "atomic", Mode: "normal",
+			ID: "ui.page.whatsnew", Surface: WindowOnly, Noun: "ui", Verb: "page_whatsnew", Tier: "atomic", Mode: "normal",
 			Title: "Open What's new", ShortLabel: "what's new",
 			Description: "Open the What's new page: what each release changed, how to get there and which keys to try.",
 		},
 		{
-			ID: "ui.page.release", Noun: "ui", Verb: "page_release", Tier: "atomic", Mode: "normal",
+			ID: "ui.page.release", Surface: WindowOnly, Noun: "ui", Verb: "page_release", Tier: "atomic", Mode: "normal",
 			Title: "Open a release", ShortLabel: "release",
 			Description: "Open the page of one release: its changes, and the keys, settings, actions, pages and nouns that are new or different, each usable there.",
 			Params: []ParamSpec{
@@ -36,13 +36,13 @@ func changeActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "ui.change.try", Noun: "change", Verb: "try", Tier: "high", Mode: "normal",
+			ID: "ui.change.try", Surface: WindowOnly, Noun: "change", Verb: "try", Tier: "high", Mode: "normal",
 			Title: "Take me there", ShortLabel: "take me there",
 			Description: "Open the page a change is on and keep its steps on the screen in a small strip that ticks off the keys you press.",
 			Params:      []ParamSpec{id},
 		},
 		{
-			ID: "ui.change.steps_close", Noun: "change", Verb: "steps_close", Tier: "atomic", Mode: "normal", DefaultKey: "_",
+			ID: "ui.change.steps_close", Surface: WindowOnly, Noun: "change", Verb: "steps_close", Tier: "atomic", Mode: "normal", DefaultKey: "_",
 			Title: "Close the steps strip", ShortLabel: "close steps",
 			Description: "Close the strip with the steps of a What's new entry.",
 		},

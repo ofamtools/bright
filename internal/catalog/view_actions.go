@@ -30,6 +30,9 @@ func viewActions() []ActionSpec {
 		}
 	}
 	only := func(p ...ParamSpec) []ParamSpec { return p }
+	edit := action("edit", "Edit a view in your editor", "edit view", "high",
+		"Open a view as JSON in $VISUAL or $EDITOR. It is checked and saved when you close the editor; after an error your text stays and opens again.", only(view))
+	edit.Surface = WindowWithBackendFallback
 	return []ActionSpec{
 		action("list", "List views", "views", "atomic",
 			"Every view with its noun and shape, where it is used, and whether it was changed from the built-in one."),
@@ -59,10 +62,9 @@ func viewActions() []ActionSpec {
 				ParamSpec{Name: "content", Type: "json", Stdin: true, Description: "The JSON itself. On the command line, - reads it from standard input"},
 				ParamSpec{Name: "view", Type: "string", Description: "The ID to save it as (default: the one in the JSON)"},
 			)),
-		action("edit", "Edit a view in your editor", "edit view", "high",
-			"Open a view as JSON in $VISUAL or $EDITOR. It is checked and saved when you close the editor; after an error your text stays and opens again.", only(view)),
+		edit,
 		{
-			ID: "view.open", Noun: "view", Verb: "open", Tier: "high", Mode: "normal", DefaultKey: "g E",
+			ID: "view.open", Surface: WindowWithBackendFallback, Noun: "view", Verb: "open", Tier: "high", Mode: "normal", DefaultKey: "g E",
 			Title: "Open the view of what is in front", ShortLabel: "its view",
 			Description: "Open the page of the view that draws the record page or the card in front of you, to change what it shows. With a kind (and a shape): the view of that noun. Outside a window it lists the slots.",
 			Params: []ParamSpec{
@@ -72,13 +74,13 @@ func viewActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "ui.view.change_slot", Noun: "view", Verb: "change_slot", Tier: "high", Mode: "normal",
+			ID: "ui.view.change_slot", Surface: WindowOnly, Noun: "view", Verb: "change_slot", Tier: "high", Mode: "normal",
 			Title: "Change a slot", ShortLabel: "change slot",
 			Description: "Open the list of what you can do with one slot of a view: another property, a text, a style, move, remove, reset.",
 			Params:      []ParamSpec{view, slot},
 		},
 		{
-			ID: "ui.view.try_on", Noun: "view", Verb: "try_on", Tier: "atomic", Mode: "normal",
+			ID: "ui.view.try_on", Surface: WindowOnly, Noun: "view", Verb: "try_on", Tier: "atomic", Mode: "normal",
 			Title: "Show a record with a view", ShortLabel: "try view",
 			Description: "Open a record's page drawn with this view, without choosing it for the noun.",
 			Params: []ParamSpec{view,

@@ -7,6 +7,7 @@ func checklistActions() []ActionSpec {
 	return []ActionSpec{
 		{
 			ID:          "ui.page.checklists",
+			Surface:     WindowOnly,
 			Noun:        "ui",
 			Verb:        "checklists_page",
 			Title:       "Open Checklists page",
@@ -17,6 +18,7 @@ func checklistActions() []ActionSpec {
 		},
 		{
 			ID:          "checklist_item.fold",
+			Surface:     WindowOnly,
 			Noun:        "checklist_item",
 			Verb:        "fold",
 			Single:      true,

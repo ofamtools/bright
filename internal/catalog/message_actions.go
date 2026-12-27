@@ -69,7 +69,7 @@ func messageActions() []ActionSpec {
 			Params:      []ParamSpec{{Name: "on", Type: "string", Enum: []string{"true", "false"}, Description: "Without it, switch to the other"}},
 		},
 		{
-			ID: "ui.message.review", Noun: "message", Verb: "review", Tier: "high", Mode: "normal", DefaultKey: "g n",
+			ID: "ui.message.review", Surface: WindowOnly, Noun: "message", Verb: "review", Tier: "high", Mode: "normal", DefaultKey: "g n",
 			Title: "Review waiting messages", ShortLabel: "waiting messages",
 			Description: "Open the messages that wait for the pane you are on, or else for the next pane that has some.",
 			Params:      []ParamSpec{{Name: "paneId", Type: "ref", TargetKind: "pane"}},

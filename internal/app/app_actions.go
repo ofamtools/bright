@@ -254,7 +254,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		a.ui.activeProjectFilter = rec.ID
 		a.reloadCache()
 		a.ui.page = pageTasks
-		icon, _, _ := a.projectVisual(rec, a.ui.cache.palette)
+		icon, _, _ := a.projectVisual(rec, a.ui.currentPalette())
 		a.setStatus("Scoped to "+icon+" "+rec.Title()+" (g @ to clear)", false)
 		return
 
@@ -462,7 +462,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		return
 	case "pipeline.pick":
 		if id := domain.FormatValue(args["id"]); id != "" {
-			for i, pl := range a.ui.cache.pipelines {
+			for i, pl := range a.ui.listOf("pipeline") {
 				if pl.ID == id {
 					a.openHostedPage(pagePipelines, pipelines.Switch(i))
 					a.setStatus("Pipeline -> "+pl.Title(), false)
@@ -604,7 +604,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		if !ok || rec.Kind != "task" {
 			return
 		}
-		pipes := a.ui.cache.pipelines
+		pipes := a.ui.listOf("pipeline")
 		items := make([]picker.Item, 0, len(pipes))
 		for _, p := range pipes {
 			steps := pipeline.LoadSteps(context.Background(), a.store, p)

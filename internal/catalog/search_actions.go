@@ -4,7 +4,7 @@ package catalog
 func searchActions() []ActionSpec {
 	return []ActionSpec{
 		{
-			ID: "ui.search_style.toggle", Noun: "ui", Verb: "toggle_search_style",
+			ID: "ui.search_style.toggle", Surface: WindowOnly, Noun: "ui", Verb: "toggle_search_style",
 			Title: "Search or filter", ShortLabel: "search or filter", Tier: "atomic", Mode: "insert", When: "filterByMode",
 			Description: "Change what a typed text does in every list, page and dialog: filter hides the rows that do not match, search keeps all rows, marks the matches and lets n and N go through them.",
 			Params: []ParamSpec{
@@ -12,7 +12,7 @@ func searchActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "ui.search.step", Noun: "ui", Verb: "step_match",
+			ID: "ui.search.step", Surface: WindowOnly, Noun: "ui", Verb: "step_match",
 			Title: "Go to the next match", ShortLabel: "next match", Tier: "atomic", Mode: "normal", When: "finding",
 			Description: "Move the cursor to the next or previous row that matches the typed text, and round at the ends.",
 			Params: []ParamSpec{

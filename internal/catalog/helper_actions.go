@@ -5,7 +5,7 @@ func helperActions() []ActionSpec {
 	number := ParamSpec{Name: "number", Type: "int", Required: true, Description: "The number of the call, as helper.list says"}
 	return []ActionSpec{
 		{
-			ID: "ui.page.helpers", Noun: "ui", Verb: "page_helpers", Tier: "atomic", Mode: "normal",
+			ID: "ui.page.helpers", Surface: WindowOnly, Noun: "ui", Verb: "page_helpers", Tier: "atomic", Mode: "normal",
 			Title: "Open Helpers", ShortLabel: "helpers",
 			Description: "Open the Helpers page: every AI call that Bright makes by itself, what it was asked, what it answered and how many tokens it used.",
 		},

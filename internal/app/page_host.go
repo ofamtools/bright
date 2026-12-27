@@ -209,12 +209,16 @@ func matchKey(keys []page.Key, name, mode string, guards map[string]string) (pag
 	return page.Key{}, false
 }
 
-// pageSnapshot is the page.Snapshot over the app's cache.
-type pageSnapshot struct{ app *App }
+// pageSnapshot is the page.Snapshot over the app's cache. Its time stands still: all that one
+// frame draws, and all that one key does, happens at one moment.
+type pageSnapshot struct {
+	app *App
+	now time.Time
+}
 
-func newPageSnapshot(a *App) pageSnapshot { return pageSnapshot{app: a} }
+func newPageSnapshot(a *App) pageSnapshot { return pageSnapshot{app: a, now: a.frameTime()} }
 
-func (d pageSnapshot) Now() time.Time                 { return time.Now() }
+func (d pageSnapshot) Now() time.Time                 { return d.now }
 func (d pageSnapshot) Starred(rec domain.Record) bool { return d.app.isRecordStarred(rec) }
 func (d pageSnapshot) TaskTitle(id string) string     { return d.app.taskTitleByID(id) }
 func (d pageSnapshot) PaneTitle(id string) string     { return d.app.paneTitleByID(id) }
@@ -782,12 +786,13 @@ func cursorTarget(c page.Cursor, body int, set func(int)) motionTarget {
 }
 
 func (a *App) drawHostedPage(r render.Rect, pal render.Palette) {
-	a.feedWork(time.Now())
-	a.feedSystem(time.Now())
-	a.feedAudio(time.Now())
+	now := a.frameTime()
+	a.feedWork(now)
+	a.feedSystem(now)
+	a.feedAudio(now)
 	a.feedPulls()
 	a.feedPull()
-	a.feedHelpers(time.Now())
+	a.feedHelpers(now)
 	r, tabbed := a.drawWorkTabs(r, pal)
 	if p, ok := a.hosted.page(a.ui.page); ok {
 		a.tellShown(page.Settle{W: r.W, H: r.H, Covered: a.tasksModalOpen(), Scrolloff: a.scrolloff()})
@@ -838,86 +843,14 @@ func (a *App) openHostedPage(id pageID, in page.Intent) {
 // The rest reads uiState directly, which the encapsulation gate counts as debt, until the
 // shell's own state is split out of it.
 
-// cachedRecords is the loaded list of one noun. Add a noun here when a page needs it.
+// cachedRecords is the loaded list of one noun. When a page needs another one, add a row to
+// cachedLists.
 func (a *App) cachedRecords(kind string) iter.Seq[domain.Record] {
-	c := a.ui.cache
-	switch kind {
-	case "context":
-		return slices.Values(c.contextList())
-	case "dir":
-		return slices.Values(c.dirList())
-	case "file":
-		return slices.Values(c.fileList())
-	case "document":
-		return slices.Values(c.documents)
-	case domain.CodeFileKind:
-		return slices.Values(c.codeFileList())
-	case "lane":
-		return slices.Values(c.lanes)
-	case "link":
-		return slices.Values(c.links)
-	case "pane":
-		return slices.Values(c.savedPanes)
-	case "pipeline":
-		return slices.Values(c.pipelines)
-	case "pomodoro":
-		return slices.Values(c.pomodoros)
-	case "pr":
-		return slices.Values(c.prs)
-	case "project":
-		return slices.Values(c.projectList())
-	case "question":
-		return slices.Values(c.questions)
-	case "decision":
-		return slices.Values(c.decisions)
-	case "run":
-		return slices.Values(c.runs)
-	case "schedule":
-		return slices.Values(c.schedules)
-	case "service":
-		return slices.Values(c.services)
-	case "setting":
-		return slices.Values(c.settings)
-	case "slack_message":
-		return slices.Values(c.slackMsgs)
-	case "snippet":
-		return slices.Values(c.snippets)
-	case "summary_report":
-		return slices.Values(c.summaryReports)
-	case "tag":
-		return slices.Values(c.tags)
-	case "task":
-		return slices.Values(c.tasks)
-	case "turn":
-		return slices.Values(c.turnList(a.showsProperties()))
-	case "mode":
-		return slices.Values(c.modes)
-	case "binding":
-		return slices.Values(c.bindings)
-	case "theme":
-		return slices.Values(c.themes)
-	case "profile":
-		return slices.Values(c.profiles)
-	case "harness":
-		return slices.Values(c.harnessList())
-	case "video":
-		return slices.Values(c.videos)
-	case "worktree":
-		return slices.Values(c.worktrees)
-	case "view":
-		return slices.Values(c.viewList())
-	case "prompt":
-		return slices.Values(c.promptList())
-	case "scope":
-		return slices.Values(c.scopeList())
-	case "checklist":
-		return slices.Values(c.checklistList())
-	case "checklist_item":
-		return slices.Values(c.checklistItemList())
-	case "release", "release_part", "queue", "queue_entry", "repo", "dictation", "query":
-		return slices.Values(c.storedList(kind))
+	list, ok := a.ui.pageList(kind, a.showsProperties())
+	if !ok {
+		panic("page snapshot: no cached list for noun " + kind)
 	}
-	panic("page snapshot: no cached list for noun " + kind)
+	return slices.Values(list)
 }
 
 // recordFor finds one record, in memory first.
@@ -927,7 +860,7 @@ func (a *App) recordFor(ref domain.Ref) (domain.Record, bool) {
 			return a.livePaneRecord(p), true
 		}
 	}
-	if rec, ok := a.ui.cache.dotRecords[ref]; ok {
+	if rec, ok := a.ui.loaded(ref); ok {
 		return rec, true
 	}
 	if rec, err := a.store.Get(a.ctxBG(), ref); err == nil {
@@ -949,9 +882,9 @@ func (a *App) livePanes() iter.Seq[domain.Record] {
 	}
 }
 
-func (a *App) nounSchemas() []domain.NounSchema { return a.ui.cache.schemas }
+func (a *App) nounSchemas() []domain.NounSchema { return a.ui.cachedSchemas() }
 
-func (a *App) countRecords(kind string) int { return a.ui.cache.counts[kind] }
+func (a *App) countRecords(kind string) int { return a.ui.countOf(kind) }
 
 func (a *App) pageSearch() string { return a.ui.searchBuf.String() }
 

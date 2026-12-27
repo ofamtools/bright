@@ -66,6 +66,8 @@ type ActionSpec struct {
 	Slow bool `json:"slow,omitempty"`
 	// NotBuilt means that it has its name and its place, and only answers that it is not built yet.
 	NotBuilt bool `json:"notBuilt,omitempty"`
+	// Surface says where it runs: in the backend, unless it says otherwise.
+	Surface Surface `json:"surface,omitempty"`
 }
 
 // Catalog holds the live registry of all ActionSpecs. Strictly encapsulated.
@@ -102,6 +104,9 @@ func NewDefault() *Catalog {
 func (c *Catalog) Register(spec ActionSpec) error {
 	if strings.TrimSpace(spec.ID) == "" {
 		return fmt.Errorf("action id is required")
+	}
+	if !spec.Surface.valid() {
+		return fmt.Errorf("action %s: unknown surface %d", spec.ID, uint8(spec.Surface))
 	}
 	if spec.Noun == "" || spec.Verb == "" {
 		parts := strings.SplitN(spec.ID, ".", 2)

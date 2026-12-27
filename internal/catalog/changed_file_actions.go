@@ -30,7 +30,7 @@ func changedFileActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "ui.files.diff", Noun: "ui", Verb: "files_diff", Tier: "atomic", Mode: "normal",
+			ID: "ui.files.diff", Surface: WindowOnly, Noun: "ui", Verb: "files_diff", Tier: "atomic", Mode: "normal",
 			Title: "Open the diff of a file", ShortLabel: "open diff",
 			Description: "Open a file of a list of changed files with its diff, beside the other files of the list.",
 			Params: []ParamSpec{
@@ -39,12 +39,12 @@ func changedFileActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "ui.files.copy_path", Noun: "ui", Verb: "files_copy_path", Tier: "atomic", Mode: "normal", DefaultKey: "y p", When: "changedFile==true",
+			ID: "ui.files.copy_path", Surface: WindowOnly, Noun: "ui", Verb: "files_copy_path", Tier: "atomic", Mode: "normal", DefaultKey: "y p", When: "changedFile==true",
 			Title: "Copy the path of the file", ShortLabel: "copy path",
 			Description: "Copy the full path of the changed file with the cursor.",
 		},
 		{
-			ID: "ui.files.copy_paths", Noun: "ui", Verb: "files_copy_paths", Tier: "atomic", Mode: "normal", DefaultKey: "y P", When: "changedFile==true",
+			ID: "ui.files.copy_paths", Surface: WindowOnly, Noun: "ui", Verb: "files_copy_paths", Tier: "atomic", Mode: "normal", DefaultKey: "y P", When: "changedFile==true",
 			Title: "Copy the paths of all files here", ShortLabel: "copy all paths",
 			Description: "Copy the full paths of all changed files that are listed, one on each line.",
 		},

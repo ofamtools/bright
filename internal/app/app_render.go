@@ -16,6 +16,8 @@ import (
 
 func (a *App) renderAndFlush(w io.Writer) {
 	start := time.Now()
+	a.frame.begin(start)
+	defer a.frame.end()
 	a.followRun()
 	a.refreshCacheIfNeeded()
 	a.reads.forget()
@@ -25,7 +27,7 @@ func (a *App) renderAndFlush(w io.Writer) {
 	a.syncFocusedDots()
 
 	sw, sh := a.screen.Size()
-	pal := a.ui.cache.palette
+	pal := a.ui.currentPalette()
 	a.screen.BeginFrame(pal.Bg)
 	a.terms.reset()
 	a.brand.begin()
