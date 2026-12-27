@@ -69,6 +69,8 @@ func needsOwner(r domain.Record) bool {
 		return !domain.IsShellHarness(r.StringProp("harness")) && r.BoolProp("alive") && r.StringProp("runStatus") == "needs_input"
 	case "turn":
 		return !domain.IsShellHarness(r.StringProp("harness")) && r.BoolProp("unread")
+	case "comment":
+		return r.BoolProp("unread")
 	}
 	return false
 }

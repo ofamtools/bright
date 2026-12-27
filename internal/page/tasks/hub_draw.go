@@ -49,7 +49,7 @@ func (p *Page) hubMetrics(r render.Rect, t domain.Record, pages int, s page.Snap
 	}
 	lay := hubLayout{x: r.X + 3, w: r.W - 4, classic: classicHub(s), composer: p.composer(r, t, s)}
 	if p.lanesLayout(s) {
-		lay = drawerHead(lay, r.Y, t, p.drawerSkip(t.ID))
+		lay = drawerHead(lay, r.Y, t, p.drawerSkip(t.ID), tasksHubNotesEnabled(s))
 	} else {
 		pills := runewidth.StringWidth(t.StringProp("status")) + runewidth.StringWidth(t.StringProp("priority"))
 		if lay.classic {
@@ -62,7 +62,7 @@ func (p *Page) hubMetrics(r render.Rect, t domain.Record, pages int, s page.Snap
 		if lay.classic {
 			bodyW = max(1, lay.w-2)
 		}
-		lay.hdrLines = hubDetailLines(t, lay.firstW, bodyW)
+		lay.hdrLines = hubDetailLinesWithNotes(t, lay.firstW, bodyW, tasksHubNotesEnabled(s))
 		aboveComp := max(1, lay.composer.above()-r.Y)
 		maxAllowed := max(1, aboveComp-2)
 		if aboveComp >= 10 {
@@ -329,6 +329,7 @@ func (p *Page) drawHubHeader(c page.Canvas, lay hubLayout, y int, t domain.Recor
 
 	rowY := y
 	bodyStarted := false
+	noteStarted := false
 	for i := range lay.maxHdrLines {
 		dl := lay.hdrLines[i]
 		if dl.isBody && !bodyStarted {
@@ -336,6 +337,27 @@ func (p *Page) drawHubHeader(c page.Canvas, lay hubLayout, y int, t domain.Recor
 			rowY += lay.titleGap
 		}
 		if i > 0 {
+			if !lay.classic && dl.isNote {
+				railCol := nonFocusGutterColor(pal.Amber, pal)
+				c.Screen.FillRect(render.Rect{X: x, Y: rowY, W: w, H: 1}, ' ', pal.Text, pal.Surface, 0)
+				c.Screen.DrawText(x, rowY, 2, "▎ ", railCol, pal.Surface, vt.AttrBold)
+				prefix := "  "
+				if !noteStarted {
+					noteStarted = true
+					prefix = notesGutterGlyph + " "
+				}
+				c.Screen.DrawText(x+2, rowY, 2, prefix, railCol, pal.Surface, vt.AttrBold)
+				line := dl.text
+				if i == lay.maxHdrLines-1 && lay.maxHdrLines < len(lay.hdrLines) {
+					rem := len(lay.hdrLines) - lay.maxHdrLines + 1
+					line = fmt.Sprintf("… (+%d more lines)", rem)
+					c.Screen.DrawTruncated(x+4, rowY, max(0, w-5), line, pal.Amber, pal.Surface, vt.AttrItalic)
+				} else {
+					c.Screen.DrawTruncated(x+4, rowY, max(0, w-5), line, pal.TextDim, pal.Surface, 0)
+				}
+				rowY++
+				continue
+			}
 			if !lay.classic && dl.isBody {
 				// Editorial details callout: subtle elevated surface with left semantic rail and crisp full-contrast text.
 				c.Screen.FillRect(render.Rect{X: x, Y: rowY, W: w, H: 1}, ' ', pal.Text, pal.Surface, 0)
@@ -353,10 +375,17 @@ func (p *Page) drawHubHeader(c page.Canvas, lay hubLayout, y int, t domain.Recor
 			}
 			attr := vt.AttrBold
 			fg := pal.Text
-			if dl.isBody {
+			if dl.isNote {
+				attr = 0
+				fg = pal.TextDim
+			} else if dl.isBody {
 				attr = 0
 			}
 			line := dl.text
+			if dl.isNote && !noteStarted {
+				noteStarted = true
+				line = notesGutterGlyph + " " + line
+			}
 			if i == lay.maxHdrLines-1 && lay.maxHdrLines < len(lay.hdrLines) {
 				rem := len(lay.hdrLines) - lay.maxHdrLines + 1
 				line = fmt.Sprintf("… (+%d more lines)", rem)

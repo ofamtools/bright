@@ -76,6 +76,8 @@ func modalExpandMaxLines(s page.Snapshot, listAvail int) int {
 type modalRowLayout struct {
 	kind         outlineNodeKind
 	lines        []string
+	noteLines    []string
+	noteOverflow bool
 	curRow       int
 	curCol       int
 	indent       int
@@ -85,14 +87,18 @@ type modalRowLayout struct {
 	showPrio     bool
 	showStatus   bool
 	foldBadge    string
+	badges       []outlineBadge
+	badgeW       int
 	truncate     bool
 	overflowLine bool
 }
 
 func (p *Page) settleModal(w, h int, s page.Snapshot) {
+	p.index.of(s)
 	fv := p.foldView(s)
 	folding := p.foldingEnabled(s)
 	tasks := fv.rows()
+	p.gradient.step(s.Now(), tasksRunningGradientEnabled(s), tasksGradientSpeed(s), p.index.anyRunningPane(tasks))
 	if len(tasks) == 0 {
 		p.b.selectAt(0, 0)
 		p.oScroll.reset()
@@ -137,11 +143,11 @@ func (p *Page) measureModal(iw, listAvail int, tasks []domain.Record, curIdx int
 				hidden = fv.descendantCount(tk.ID)
 			}
 			editing := p.b.editingTask(tk.ID)
-			lay := p.layoutModalRow(2, iw, tk, fv, outline, foldW, hidden, i == curIdx, editing, wrap, maxLines, visualLines)
+			lay := p.layoutModalRow(2, iw, render.Palette{}, tk, fv, outline, foldW, hidden, i == curIdx, editing, wrap, maxLines, visualLines, s)
 			if editing {
 				caretRow = lay.curRow
 			}
-			return max(1, len(lay.lines))
+			return max(1, len(lay.lines)) + len(lay.noteLines)
 		},
 	)
 	return spans, total, caretRow
@@ -178,7 +184,7 @@ func taskModalLayout(x, iw int, tk domain.Record, fv taskFoldView, outline bool,
 	return kind, indent, markerW, textX, textW, showPrio, showStatus, foldBadge
 }
 
-func (p *Page) layoutModalRow(x, iw int, tk domain.Record, fv taskFoldView, outline bool, foldW, hiddenKids int, selected, editing, wrap bool, maxLines int, visualLines bool) modalRowLayout {
+func (p *Page) layoutModalRow(x, iw int, pal render.Palette, tk domain.Record, fv taskFoldView, outline bool, foldW, hiddenKids int, selected, editing, wrap bool, maxLines int, visualLines bool, s page.Snapshot) modalRowLayout {
 	kind, indent, markerW, textX, textW, showPrio, showStatus, foldBadge := taskModalLayout(x, iw, tk, fv, outline, foldW, hiddenKids, editing)
 	if editing {
 		p.b.setEditWrap(textW, visualLines)
@@ -197,10 +203,23 @@ func (p *Page) layoutModalRow(x, iw int, tk domain.Record, fv taskFoldView, outl
 			showStatus: showStatus,
 		}
 	}
+	var badges []outlineBadge
+	badgeW := 0
+	if gb, gw := p.rowGutterBadges(tk, selected, pal, s); gw > 0 && textW-gw >= 8 {
+		badges, badgeW = gb, gw
+		textW -= gw
+	}
 	lines, truncate, overflowLine := outlineDisplayLines(tk, textW, selected, false, wrap, maxLines)
+	var noteLines []string
+	var noteOverflow bool
+	if hasTaskNotes(tk) && p.notesInlineExpanded(tk.ID, s) {
+		noteLines, noteOverflow = inlineNoteLines(tk, textW, defaultInlineNotesLines)
+	}
 	return modalRowLayout{
 		kind:         kind,
 		lines:        lines,
+		noteLines:    noteLines,
+		noteOverflow: noteOverflow,
 		indent:       indent,
 		markerW:      markerW,
 		textX:        textX,
@@ -208,6 +227,8 @@ func (p *Page) layoutModalRow(x, iw int, tk domain.Record, fv taskFoldView, outl
 		showPrio:     showPrio,
 		showStatus:   showStatus,
 		foldBadge:    foldBadge,
+		badges:       badges,
+		badgeW:       badgeW,
 		truncate:     truncate,
 		overflowLine: overflowLine,
 	}
@@ -221,6 +242,7 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 	y := box.Y + 1
 	footerY := box.Y + box.H - 2
 
+	p.index.of(s)
 	fv := p.foldView(s)
 	folding := p.foldingEnabled(s)
 	tasks := fv.rows()
@@ -278,6 +300,7 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 		firstRow := -1
 		rendered := 0
 		taskIcon, taskColName := s.Style("task")
+		gutterStyled := tasksGutterStylingEnabled(s)
 		doneStrike := tasksDoneStrikethroughEnabled(s)
 		focusPlainTitle := tasksFocusPlainTitleEnabled(s)
 		visualLines := readlineVisualLines(s)
@@ -318,7 +341,8 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 			if folding && p.b.isCollapsed(tk.ID) {
 				hidden = fv.descendantCount(tk.ID)
 			}
-			lay := p.layoutModalRow(x, iw, tk, fv, outline, foldW, hidden, selected, editing, wrap, maxLines, visualLines)
+			lay := p.layoutModalRow(x, iw, pal, tk, fv, outline, foldW, hidden, selected, editing, wrap, maxLines, visualLines, s)
+			runningGrad := !editing && tk.TaskBody() != "" && tasksRunningGradientEnabled(s) && p.index.hasRunningPane(tk.ID)
 
 			bg := pal.Surface
 			if selected || editing {
@@ -326,12 +350,28 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 			}
 
 			st := tk.StringProp("status")
+			prio := tk.StringProp("priority")
 			starred := tk.BoolProp("starred")
 			unstyled := isTaskUnstyled(tk)
+			var gStyle taskGutterStyle
 			var tIcon string
 			var tCol, fg vt.Color
 			var markerAttr, attrs vt.Attr
-			if outline {
+			if gutterStyled {
+				gStyle = resolveTaskGutterStyle(lay.kind, st, prio, starred, selected, taskIcon, taskColName, pal)
+				tIcon, tCol, markerAttr, fg, attrs = gStyle.marker, gStyle.markerFG, gStyle.markerAttr, gStyle.titleFG, gStyle.titleAttr
+				if tk.TaskBody() == "" {
+					fg = pal.Muted
+					attrs = vt.AttrItalic
+				} else if isTaskStatusDone(tk) {
+					if doneStrike {
+						fg, attrs = applyDoneTaskStyle(st, doneStrike, fg, attrs, pal)
+						tCol = nonFocusGutterColor(tCol, pal)
+					} else {
+						attrs = vt.AttrDim
+					}
+				}
+			} else if outline {
 				tIcon, tCol, markerAttr, fg, attrs = outlineNodeColors(lay.kind, st, starred, selected, taskIcon, taskColName, pal)
 				if tk.TaskBody() == "" {
 					fg = pal.Muted
@@ -383,6 +423,12 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 				if selected || editing {
 					c.Screen.FillRect(render.Rect{X: x - 1, Y: ry, W: iw + 1, H: 1}, ' ', pal.Text, bg, 0)
 					c.Screen.SetCell(x-1, ry, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
+				} else if gutterStyled && gStyle.barRune != 0 {
+					if li == 0 {
+						c.Screen.DrawText(x-1, ry, 1, string(gStyle.barRune), gStyle.barFG, bg, gStyle.barAttr)
+					} else {
+						c.Screen.DrawText(x-1, ry, 1, "▏", gStyle.barFG, bg, vt.AttrDim)
+					}
 				}
 				gx := c.Screen.DrawStarGutter(x, ry, starred && li == 0, bg, pal)
 				if li == 0 {
@@ -418,6 +464,10 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 							rx -= len(lay.foldBadge) + 1
 							c.Screen.DrawText(rx+1, ry, len(lay.foldBadge), lay.foldBadge, pal.Cyan, bg, vt.AttrBold)
 						}
+						if lay.badgeW > 0 {
+							rx -= lay.badgeW
+							drawOutlineBadges(c.Screen, rx+1, ry, render.Rect{X: x - 1, Y: ry, W: iw + 1, H: 1}, tk, lay.badges, bg)
+						}
 					}
 				}
 				if editing {
@@ -431,15 +481,30 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 					spans := leftMatcher.Spans(lay.lines[li])
 					if len(spans) > 0 {
 						searchbox.DrawHighlighted(c.Screen, lay.textX, ry, lay.textW, lay.lines[li], fg, bg, attrs, spans, pal, true)
+					} else if runningGrad {
+						drawGradientText(c.Screen, lay.textX, ry, lay.textW, lay.lines[li], bg, attrs, p.gradient.frameIndex(), lay.truncate, pal)
 					} else if lay.truncate {
 						c.Screen.DrawTruncated(lay.textX, ry, lay.textW, lay.lines[li], fg, bg, attrs)
 					} else {
 						c.Screen.DrawText(lay.textX, ry, lay.textW, lay.lines[li], fg, bg, attrs)
 					}
+				} else if runningGrad {
+					drawGradientText(c.Screen, lay.textX, ry, lay.textW, lay.lines[li], bg, attrs, p.gradient.frameIndex(), lay.truncate, pal)
 				} else if lay.truncate {
 					c.Screen.DrawTruncated(lay.textX, ry, lay.textW, lay.lines[li], fg, bg, attrs)
 				} else {
 					c.Screen.DrawText(lay.textX, ry, lay.textW, lay.lines[li], fg, bg, attrs)
+				}
+			}
+			for ni, nl := range lay.noteLines {
+				vy := sp.start + len(lay.lines) + ni
+				if vy >= contentTop && vy < winEnd {
+					ry := y + (vy - winTop)
+					if selected || editing {
+						c.Screen.FillRect(render.Rect{X: x - 1, Y: ry, W: iw + 1, H: 1}, ' ', pal.Text, bg, 0)
+						c.Screen.SetCell(x-1, ry, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
+					}
+					drawInlineNoteLine(c.Screen, lay.textX, ry, max(0, x+iw-lay.textX), nl, ni == 0, lay.noteOverflow && ni == len(lay.noteLines)-1, bg, pal)
 				}
 			}
 			if visStart, visEnd := max(sp.start, contentTop), min(sp.end, winEnd); visStart < visEnd {

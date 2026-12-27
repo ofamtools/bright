@@ -102,6 +102,7 @@ func firstLine(text string) string {
 type hubDetailLine struct {
 	text   string
 	isBody bool
+	isNote bool
 }
 
 // wrapFirstThenRest wraps the first line at firstW (leaving room for right-aligned status
@@ -176,6 +177,24 @@ func hubDetailLines(t domain.Record, firstW, bodyW int) []hubDetailLine {
 		for _, ln := range bodyLines {
 			out = append(out, hubDetailLine{text: strings.TrimRight(ln, " "), isBody: true})
 		}
+	}
+	return out
+}
+
+// hubDetailLinesWithNotes appends the task's non-empty `notes` property as distinct note
+// callout lines right below the task's title/body in the right-hand Task Hub overview.
+func hubDetailLinesWithNotes(t domain.Record, firstW, bodyW int, includeNotes bool) []hubDetailLine {
+	out := hubDetailLines(t, firstW, bodyW)
+	if !includeNotes {
+		return out
+	}
+	notes := strings.TrimSpace(t.StringProp("notes"))
+	if notes == "" {
+		return out
+	}
+	noteLines := wrapText(notes, max(1, bodyW-2))
+	for _, ln := range noteLines {
+		out = append(out, hubDetailLine{text: strings.TrimRight(ln, " "), isBody: true, isNote: true})
 	}
 	return out
 }

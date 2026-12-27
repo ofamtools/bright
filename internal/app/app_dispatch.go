@@ -533,6 +533,16 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			a.tell(pageTasks, tasks.Fold(state, taskID))
 		}
 		return dispatch.Result{}, true, nil
+	case "task.toggle_notes":
+		if global, _ := args["global"].(bool); !global && (a.tasksModalOpen() || a.ui.page == pageTasks) {
+			taskID := strings.TrimSpace(domain.FormatValue(args["id"]))
+			if a.tasksModalOpen() {
+				a.tellModal(overlayTasks, tasks.ToggleNotes(taskID))
+			} else {
+				a.tell(pageTasks, tasks.ToggleNotes(taskID))
+			}
+			return dispatch.Result{}, true, nil
+		}
 	case "checklist_item.fold":
 		state := strings.TrimSpace(domain.FormatValue(args["state"]))
 		itemID := strings.TrimSpace(domain.FormatValue(args["id"]))

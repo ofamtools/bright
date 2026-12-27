@@ -66,6 +66,8 @@ type Page struct {
 	sentTaskID      string
 	sentText        string
 	active          activeView // what the Active view shows
+	notesExpanded   map[string]bool
+	gradient        gradientAnim
 }
 
 // Specs returns the full Tasks page and the Tasks modal, sharing one outliner board.
@@ -88,12 +90,13 @@ func Specs() (full, modal page.Spec) {
 				laneTagFilter:   map[string]string{},
 				pages:           map[string]int{},
 				jumpBuf:         textedit.New(""),
+				notesExpanded:   map[string]bool{},
 			}
 		},
 		Keys: pageKeys(),
 	}
 	modal = page.Spec{
-		New:  func() page.Page { return &Page{b: b, modal: true} },
+		New:  func() page.Page { return &Page{b: b, modal: true, notesExpanded: map[string]bool{}} },
 		Keys: modalKeys(),
 	}
 	return full, modal
@@ -586,6 +589,8 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		return p.expandHubRow(s)
 	case "toggle_today":
 		return p.toggleToday(s)
+	case "toggle_notes":
+		return p.toggleTaskNotes(c.Arg, s)
 	case "toggle_expand":
 		if tk, ok := p.hubTask(s); ok {
 			return p.toggleHubSectionExpand(tk, s)

@@ -96,6 +96,8 @@ type hubMemo struct {
 	latestPromptTurnByPane map[string]domain.Record
 	paneConvByID           map[string]paneConvStats
 	paneTaskByID           map[string]string
+	comments               map[string]taskCommentSummary
+	runningPanes           map[string]bool
 }
 
 // paneConvStats is a pure methodless DTO of conversation & attention counts for one pane.
@@ -127,6 +129,23 @@ func (m *hubMemo) of(s page.Snapshot) map[string]hubGroups {
 		m.ownLanes = ownLanes
 		m.laneIdx = laneIdx
 		m.strips = map[string]view.Bound{}
+		comments, taskComments := buildCommentIndex(s, groups)
+		for tid, recs := range taskComments {
+			g := groups[tid]
+			seen := make(map[domain.Ref]bool, len(g[2]))
+			for _, existing := range g[2] {
+				seen[existing.Ref()] = true
+			}
+			for _, c := range recs {
+				if !seen[c.Ref()] {
+					seen[c.Ref()] = true
+					g[2] = append(g[2], c)
+				}
+			}
+			groups[tid] = g
+		}
+		m.comments = comments
+		m.runningPanes = buildRunningPaneTasks(groups)
 		m.cmdStrips = buildCmdStripIndex(s, groups)
 		m.subtasks = subtaskStatuses(s)
 		m.summaryByTurn = sumTurn
@@ -307,6 +326,23 @@ func (m *hubMemo) subtasksOf(taskID string) []string { return m.subtasks[taskID]
 
 func (m *hubMemo) cmdStrip(taskID string) cmdStripData {
 	return m.cmdStrips[taskID]
+}
+
+func (m *hubMemo) commentSummary(taskID string) taskCommentSummary {
+	return m.comments[taskID]
+}
+
+func (m *hubMemo) hasRunningPane(taskID string) bool {
+	return m.runningPanes[taskID]
+}
+
+func (m *hubMemo) anyRunningPane(tasks []domain.Record) bool {
+	for _, t := range tasks {
+		if m.runningPanes[t.ID] {
+			return true
+		}
+	}
+	return false
 }
 
 // laneTrees is every worktree that a lane or run names, that its run made or that belongs to

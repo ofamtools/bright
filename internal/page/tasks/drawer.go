@@ -173,12 +173,37 @@ func drawerBodyLines(t domain.Record, w int) []string {
 	return wrapped
 }
 
+// drawerBodyLinesWithNotes returns the whole text of a task (and optionally its notes)
+// for the drawer, wrapped to w cells.
+func drawerBodyLinesWithNotes(t domain.Record, w int, includeNotes bool) []string {
+	wrapped := drawerBodyLines(t, w)
+	if !includeNotes {
+		return wrapped
+	}
+	notes := strings.TrimSpace(t.StringProp("notes"))
+	if notes == "" {
+		return wrapped
+	}
+	noteLines := wrapText(notes, max(1, w))
+	if len(noteLines) == 0 {
+		return wrapped
+	}
+	if len(wrapped) > 0 {
+		wrapped = append(wrapped, "")
+	}
+	wrapped = append(wrapped, notesGutterGlyph+" Notes:")
+	for _, ln := range noteLines {
+		wrapped = append(wrapped, strings.TrimRight(ln, " "))
+	}
+	return wrapped
+}
+
 // drawerHead puts the head of the drawer into lay: a title row, a row of chips and the
 // body from line skip on. The tabs and at least three rows of the list stay below it, so a
 // long body is scrolled, never cut short.
-func drawerHead(lay hubLayout, top int, t domain.Record, skip int) hubLayout {
+func drawerHead(lay hubLayout, top int, t domain.Record, skip int, includeNotes bool) hubLayout {
 	lay.drawer = true
-	lay.body = drawerBodyLines(t, lay.w)
+	lay.body = drawerBodyLinesWithNotes(t, lay.w, includeNotes)
 	above := max(1, lay.composer.above()-top)
 	head, gap := 2, 1
 	room := above - head - 2*gap - 2 - 3
