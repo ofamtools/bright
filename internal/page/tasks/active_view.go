@@ -198,4 +198,16 @@ func (p *Page) holdCreated(rec domain.Record) {
 }
 
 // WakeAt is when the page changes with no key pressed: the shell redraws it then.
-func (p *Page) WakeAt() time.Time { return p.active.wakeAt() }
+func (p *Page) WakeAt() time.Time {
+	a, g := p.active.wakeAt(), p.gradient.wakeAt()
+	switch {
+	case a.IsZero():
+		return g
+	case g.IsZero():
+		return a
+	case g.Before(a):
+		return g
+	default:
+		return a
+	}
+}

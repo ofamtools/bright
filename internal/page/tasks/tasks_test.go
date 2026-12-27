@@ -23,6 +23,7 @@ type fakeSnap struct {
 	tails      map[string][]string
 	links      map[domain.Ref][]string
 	tracks     map[domain.Ref][]string
+	relations  []domain.Relation
 	projects   map[domain.Ref][]domain.Record
 	taskTree   []domain.Record
 	filterMode string
@@ -115,7 +116,19 @@ func (f *fakeSnap) Flag(k string, fallback bool) bool {
 	}
 	return fallback
 }
-func (f *fakeSnap) LinkedTasks(ref domain.Ref) []string  { return f.links[ref] }
+func (f *fakeSnap) LinkedTasks(ref domain.Ref) []string { return f.links[ref] }
+func (f *fakeSnap) Relations(edge string) []domain.Relation {
+	if edge == "" {
+		return f.relations
+	}
+	var out []domain.Relation
+	for _, r := range f.relations {
+		if r.Edge == edge {
+			out = append(out, r)
+		}
+	}
+	return out
+}
 func (f *fakeSnap) Version() int64                       { return f.version }
 func (f *fakeSnap) Epoch() int64                         { return f.version }
 func (f *fakeSnap) TrackedTasks(ref domain.Ref) []string { return f.tracks[ref] }

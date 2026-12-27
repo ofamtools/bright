@@ -205,9 +205,14 @@ func (p *Page) markFollows(t domain.Record, fv taskFoldView) bool {
 }
 
 type outlineBadge struct {
-	text string
-	col  vt.Color
-	bold bool
+	text           string
+	col            vt.Color
+	bold           bool
+	indicatorKey   string
+	indicatorLabel string
+	glyph          string
+	colorTok       string
+	meaning        string
 }
 
 type outlineLayout struct {
@@ -223,15 +228,58 @@ type outlineLayout struct {
 	badges       []outlineBadge
 	badgeW       int
 	lines        []string
+	noteLines    []string
+	noteOverflow bool
 	truncate     bool
 	overflowLine bool
 	curRow       int
 	curCol       int
 }
 
-func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Record, g hubGroups, fv taskFoldView, outline, folding, selected, editing, detailRight, wrap bool, maxLines int, cols *lanesColumns, visualLines bool, pills refpill.Set) outlineLayout {
+func (p *Page) rowGutterBadges(t domain.Record, selected bool, pal render.Palette, s page.Snapshot) ([]outlineBadge, int) {
+	var badges []outlineBadge
+	badgeW := 0
+	if tasksCommentGutterEnabled(s) {
+		cs := p.index.commentSummary(t.ID)
+		if txt, glyph, tok, fg, attr, ok := commentGutterBadge(cs, s, pal); ok {
+			key := "tasks.gutter.comments.read"
+			if cs.hasUnread {
+				key = "tasks.gutter.comments.unread"
+			}
+			badges = append(badges, outlineBadge{
+				text:           txt,
+				col:            fg,
+				bold:           attr&vt.AttrBold != 0,
+				indicatorKey:   key,
+				indicatorLabel: "Task comments",
+				glyph:          glyph,
+				colorTok:       tok,
+				meaning:        commentSummaryMeaning(cs),
+			})
+			badgeW += len([]rune(txt)) + 1
+		}
+	}
+	if tasksNotesGutterEnabled(s) && hasTaskNotes(t) {
+		exp := p.notesInlineExpanded(t.ID, s)
+		fg, tok, attr := notesGutterStyle(exp, selected, pal)
+		badges = append(badges, outlineBadge{
+			text:           notesGutterGlyph,
+			col:            fg,
+			bold:           attr&vt.AttrBold != 0,
+			indicatorKey:   "tasks.gutter.notes",
+			indicatorLabel: "Task notes",
+			glyph:          notesGutterGlyph,
+			colorTok:       tok,
+			meaning:        "Task has notes (z n toggle inline; shown in Task Hub overview)",
+		})
+		badgeW += len([]rune(notesGutterGlyph)) + 1
+	}
+	return badges, badgeW
+}
+
+func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Record, g hubGroups, fv taskFoldView, outline, folding, selected, editing, detailRight, wrap bool, maxLines int, cols *lanesColumns, visualLines bool, pills refpill.Set, s page.Snapshot) outlineLayout {
 	if cols != nil {
-		return p.layoutLanesRow(r, *cols, t, fv, folding, editing, visualLines, pills)
+		return p.layoutLanesRow(r, pal, *cols, t, fv, folding, selected, editing, visualLines, pills, s)
 	}
 	depth := taskDepth(t, fv)
 	kind := nodeKindFor(depth, fv.hasChildren(t.ID), outline)
@@ -273,15 +321,19 @@ func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Reco
 	if fv.onlyRoots() {
 		lbl, col := p.rootCount(t, fv, pal)
 		lbl = fmt.Sprintf("%*s", lanesDoneW, lbl) // the same width on every row
-		badges = append(badges, outlineBadge{lbl, col, false})
+		badges = append(badges, outlineBadge{text: lbl, col: col})
 		badgeW += lanesDoneW + 1
 	}
 	if folding && p.b.isCollapsed(t.ID) {
 		if hidden := fv.descendantCount(t.ID); hidden > 0 {
 			lbl := fmt.Sprintf("(+%d)", hidden)
-			badges = append(badges, outlineBadge{lbl, pal.Cyan, true})
+			badges = append(badges, outlineBadge{text: lbl, col: pal.Cyan, bold: true})
 			badgeW += len([]rune(lbl)) + 1
 		}
+	}
+	if gb, gw := p.rowGutterBadges(t, selected, pal, s); gw > 0 {
+		badges = append(badges, gb...)
+		badgeW += gw
 	}
 	if r.W >= 43 {
 		open := 0
@@ -305,7 +357,7 @@ func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Reco
 		for _, sp := range specs {
 			if sp.n > 0 {
 				lbl := fmt.Sprintf("%s%d", sp.sym, sp.n)
-				badges = append(badges, outlineBadge{lbl, sp.col, sp.bold})
+				badges = append(badges, outlineBadge{text: lbl, col: sp.col, bold: sp.bold})
 				badgeW += len([]rune(lbl)) + 1
 			}
 		}
@@ -329,6 +381,11 @@ func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Reco
 		wrap, selected, detailRight = false, false, true
 	}
 	lines, truncate, overflowLine := outlineDisplayLines(t, pills, textW, selected, detailRight, wrap, maxLines)
+	var noteLines []string
+	var noteOverflow bool
+	if hasTaskNotes(t) && p.notesInlineExpanded(t.ID, s) {
+		noteLines, noteOverflow = inlineNoteLines(t, textW, defaultInlineNotesLines)
+	}
 	return outlineLayout{
 		kind:         kind,
 		foldX:        foldX,
@@ -342,6 +399,8 @@ func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Reco
 		badges:       badges,
 		badgeW:       badgeW,
 		lines:        lines,
+		noteLines:    noteLines,
+		noteOverflow: noteOverflow,
 		truncate:     truncate,
 		overflowLine: overflowLine,
 	}
@@ -386,12 +445,12 @@ func (p *Page) measureOutline(r render.Rect, tasks []domain.Record, curIdx int, 
 			t := tasks[i]
 			selected := i == curIdx && !modalOpen
 			editing := p.b.editingTask(t.ID) && !modalOpen
-			lay := p.layoutOutlineRow(r, render.Palette{}, t, idx[t.ID], fv, outline, folding, selected, editing, detailRight, wrap, maxLines, cols, visualLines, pills)
+			lay := p.layoutOutlineRow(r, render.Palette{}, t, idx[t.ID], fv, outline, folding, selected, editing, detailRight, wrap, maxLines, cols, visualLines, pills, s)
 			if editing {
 				caretRow = lay.curRow
 			}
-			rh := max(1, len(lay.lines))
-			if cols != nil || fv.onlyRoots() { // one line per task: nothing goes under a row
+			rh := max(1, len(lay.lines)) + len(lay.noteLines)
+			if cols != nil || fv.onlyRoots() { // one line per task, plus its notes when they are open
 				return rh
 			}
 			hasSubLine := false
@@ -496,7 +555,7 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 				bg = pal.FocusBg
 			}
 		}
-		lay := p.layoutOutlineRow(r, pal, t, idx[t.ID], fv, outline, folding, selected, editing, detailRight, wrap, maxLines, cols, visualLines, pills)
+		lay := p.layoutOutlineRow(r, pal, t, idx[t.ID], fv, outline, folding, selected, editing, detailRight, wrap, maxLines, cols, visualLines, pills, s)
 		var mark page.ProjectMark
 		if cols != nil {
 			mark = projectMarkOf(t, s)
@@ -507,6 +566,7 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 		starred := t.BoolProp("starred")
 		unstyled := isTaskUnstyled(t)
 		blankSpacer := !editing && keepSpacers && isBlankSpacerTask(t)
+		runningGrad := !editing && !blankSpacer && tasksRunningGradientEnabled(s) && p.index.hasRunningPane(t.ID)
 		var gStyle taskGutterStyle
 		var glyph string
 		var col, titleFG vt.Color
@@ -544,6 +604,9 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 				c.Screen.FillRect(render.Rect{X: r.X + 1, Y: ry, W: r.W - 2, H: 1}, ' ', pal.Text, bg, 0)
 			}
 			if cols != nil {
+				if !focusedInOutliner && gutterStyled && !blankSpacer && gStyle.barRune != 0 {
+					c.Screen.DrawText(r.X, ry, 1, string(gStyle.barRune), gStyle.barFG, bg, gStyle.barAttr)
+				}
 				drawProjectStrip(c.Screen, r.X+1, ry, mark, bg)
 			} else if !focusedInOutliner && gutterStyled && !blankSpacer && gStyle.barRune != 0 {
 				if li == 0 {
@@ -593,6 +656,10 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 					c.Screen.DrawText(markX, ry, 2, "◌", pal.Muted, bg, 0)
 				}
 				if !editing && cols != nil {
+					if lay.badgeW > 0 {
+						bx := cols.textEnd - lay.badgeW + 1
+						drawOutlineBadges(c.Screen, bx, ry, render.Rect{X: r.X, Y: ry, W: r.W, H: 1}, t, lay.badges, bg)
+					}
 					p.drawLanesCells(c, *cols, ry, t, mark, fv, bg, s)
 				} else if !editing {
 					rx := end
@@ -602,14 +669,7 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 					}
 					if lay.badgeW > 0 {
 						rx -= lay.badgeW
-						bx := rx + 1
-						for _, b := range lay.badges {
-							var attr vt.Attr
-							if b.bold {
-								attr = vt.AttrBold
-							}
-							bx = c.Screen.DrawText(bx, ry, len([]rune(b.text)), b.text, b.col, bg, attr) + 1
-						}
+						drawOutlineBadges(c.Screen, rx+1, ry, render.Rect{X: r.X, Y: ry, W: r.W, H: 1}, t, lay.badges, bg)
 					}
 					rx -= 4
 					c.Screen.DrawText(rx+1, ry, 3, t.StringProp("priority"), pal.SemanticColor(t.StringProp("priority")), bg, vt.AttrBold)
@@ -627,16 +687,23 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 				c.Screen.DrawTruncated(lay.textX, ry, lay.textW, lay.lines[li], pal.Muted, bg, vt.AttrItalic)
 			} else if refpill.Has(lay.lines[li]) {
 				look := refpill.Look{FG: titleFG, BG: bg, Attrs: titleAttr, Live: selected, Cut: lay.truncate, Scope: "page"}
+				if runningGrad {
+					look.Plain = p.gradient.painter(c.Screen, bg, titleAttr, pal)
+				}
 				pills.Draw(c.Screen, lay.textX, ry, lay.textW, lay.lines[li], look, pal)
 			} else if leftHighlight {
 				spans := leftMatcher.Spans(lay.lines[li])
 				if len(spans) > 0 {
 					searchbox.DrawHighlighted(c.Screen, lay.textX, ry, lay.textW, lay.lines[li], titleFG, bg, titleAttr, spans, pal, true)
+				} else if runningGrad {
+					drawGradientText(c.Screen, lay.textX, ry, lay.textW, lay.lines[li], bg, titleAttr, p.gradient.frameIndex(), lay.truncate, pal)
 				} else if lay.truncate {
 					c.Screen.DrawTruncated(lay.textX, ry, lay.textW, lay.lines[li], titleFG, bg, titleAttr)
 				} else {
 					c.Screen.DrawText(lay.textX, ry, lay.textW, lay.lines[li], titleFG, bg, titleAttr)
 				}
+			} else if runningGrad {
+				drawGradientText(c.Screen, lay.textX, ry, lay.textW, lay.lines[li], bg, titleAttr, p.gradient.frameIndex(), lay.truncate, pal)
 			} else if lay.truncate {
 				c.Screen.DrawTruncated(lay.textX, ry, lay.textW, lay.lines[li], titleFG, bg, titleAttr)
 			} else {
@@ -644,6 +711,23 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 			}
 		}
 		nextVY := sp.start + len(lay.lines)
+		for ni, nl := range lay.noteLines {
+			vy := nextVY + ni
+			if vy >= contentTop && vy < winEnd {
+				ry := r.Y + (vy - winTop)
+				if selected {
+					if !p.hubFocus && !p.dockFocus {
+						c.Screen.DrawText(r.X, ry, 1, "▌", pal.Focus, bg, vt.AttrBold)
+					}
+					c.Screen.FillRect(render.Rect{X: r.X + 1, Y: ry, W: r.W - 2, H: 1}, ' ', pal.Text, bg, 0)
+				}
+				if cols != nil {
+					drawProjectStrip(c.Screen, r.X+1, ry, mark, bg)
+				}
+				drawInlineNoteLine(c.Screen, lay.textX, ry, max(0, end-lay.textX), nl, ni == 0, lay.noteOverflow && ni == len(lay.noteLines)-1, bg, pal)
+			}
+		}
+		nextVY += len(lay.noteLines)
 		hasLane := false
 		var strip view.Bound
 		if laneStripOn {
@@ -757,6 +841,33 @@ func drawTagChips(scr *render.Screen, x, y, maxX int, tags []string, pal render.
 			break
 		}
 		x = scr.DrawBadge(x, y, maxX, "#"+tg, pal.Bg, tagColor(tg, pal, s), true) + 1
+	}
+}
+
+func drawOutlineBadges(scr *render.Screen, bx, ry int, ownerRect render.Rect, t domain.Record, badges []outlineBadge, bg vt.Color) {
+	for _, b := range badges {
+		var attr vt.Attr
+		if b.bold {
+			attr = vt.AttrBold
+		}
+		startX := bx
+		w := len([]rune(b.text))
+		endX := scr.DrawText(bx, ry, w, b.text, b.col, bg, attr)
+		if b.indicatorKey != "" && endX > startX {
+			scr.RecordIndicator(render.RenderedIndicator{
+				Key:        b.indicatorKey,
+				Label:      b.indicatorLabel,
+				Glyph:      b.glyph,
+				ColorToken: b.colorTok,
+				Category:   "gutter",
+				Meaning:    b.meaning,
+				BadgeRect:  render.Rect{X: startX, Y: ry, W: endX - startX, H: 1},
+				OwnerRect:  ownerRect,
+				OwnerRef:   t.Ref(),
+				OwnerLabel: t.Title(),
+			})
+		}
+		bx = endX + 1
 	}
 }
 

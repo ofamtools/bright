@@ -798,9 +798,20 @@ func (a *App) drawHostedPage(r render.Rect, pal render.Palette) {
 // hostedWakeDue reports whether the page on screen asked to be redrawn by now.
 func (a *App) hostedWakeDue(now time.Time) bool {
 	p, ok := a.hosted.page(a.ui.currentPage())
-	if !ok {
+	return ok && wakeDue(p, now)
+}
+
+// modalWakeDue reports whether the modal over the page asked to be redrawn by now. It is apart
+// from hostedWakeDue because some pages also read git again when their own time has come.
+func (a *App) modalWakeDue(now time.Time) bool {
+	if !a.ui.hasOverlay() {
 		return false
 	}
+	p, ok := a.hosted.modal(a.ui.currentOverlay())
+	return ok && wakeDue(p, now)
+}
+
+func wakeDue(p page.Page, now time.Time) bool {
 	w, ok := p.(page.Waker)
 	if !ok {
 		return false

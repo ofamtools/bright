@@ -171,12 +171,27 @@ func drawerBodyLines(s page.Snapshot, t domain.Record, pills refpill.Set, w int)
 	return view.Rich(s, pills, text, w)
 }
 
+// drawerBodyLinesWithNotes is the whole text of a task and, unless ui.tasks_hub_notes is
+// off, its notes below it, wrapped to w cells.
+func drawerBodyLinesWithNotes(s page.Snapshot, t domain.Record, pills refpill.Set, w int) []view.RichLine {
+	lines := drawerBodyLines(s, t, pills, w)
+	notes := strings.TrimSpace(t.StringProp("notes"))
+	if notes == "" || !tasksHubNotesEnabled(s) {
+		return lines
+	}
+	if len(lines) > 0 {
+		lines = append(lines, view.RichLine{})
+	}
+	lines = append(lines, view.Rich(s, pills, notesGutterGlyph+" Notes:", w)...)
+	return append(lines, view.Rich(s, pills, notes, w)...)
+}
+
 // drawerHead puts the head of the drawer into lay: a title row, a row of chips and the
 // body from line skip on. The tabs and at least three rows of the list stay below it, so a
 // long body is scrolled, never cut short.
 func drawerHead(s page.Snapshot, lay hubLayout, top int, t domain.Record, skip int) hubLayout {
 	lay.drawer = true
-	lay.body = drawerBodyLines(s, t, lay.pills, lay.w)
+	lay.body = drawerBodyLinesWithNotes(s, t, lay.pills, lay.w)
 	above := max(1, lay.composer.above()-top)
 	head, gap := 2, 1
 	room := above - head - 2*gap - 2 - 3

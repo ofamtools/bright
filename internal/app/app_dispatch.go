@@ -543,6 +543,16 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			a.tell(pageTasks, tasks.Fold(state, taskID))
 		}
 		return dispatch.Result{}, true, nil
+	case "task.toggle_notes":
+		if domain.FormatValue(args["global"]) != "true" && (a.tasksModalOpen() || a.ui.onPage(pageTasks)) {
+			taskID := strings.TrimSpace(domain.FormatValue(args["id"]))
+			if a.tasksModalOpen() {
+				a.tellModal(overlayTasks, tasks.ToggleNotes(taskID))
+			} else {
+				a.tell(pageTasks, tasks.ToggleNotes(taskID))
+			}
+			return dispatch.Result{}, true, nil
+		}
 	case "task.open_list":
 		if a.tasksModalOpen() {
 			a.closeTasksModal()

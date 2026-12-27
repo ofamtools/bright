@@ -65,7 +65,7 @@ func (p *Page) hubMetrics(r render.Rect, t domain.Record, pages int, s page.Snap
 		if lay.classic {
 			bodyW = max(1, lay.w-2)
 		}
-		lay.hdrLines = hubDetailLines(s, t, lay.pills, lay.firstW, bodyW)
+		lay.hdrLines = hubDetailLinesWithNotes(s, t, lay.pills, lay.firstW, bodyW)
 		aboveComp := max(1, lay.composer.above()-r.Y)
 		maxAllowed := max(1, aboveComp-2)
 		if aboveComp >= 10 {
@@ -345,6 +345,7 @@ func (p *Page) drawHubHeader(c page.Canvas, lay hubLayout, y int, t domain.Recor
 
 	rowY := y
 	bodyStarted := false
+	noteStarted := false
 	for i := range lay.maxHdrLines {
 		dl := lay.hdrLines[i]
 		if dl.isBody && !bodyStarted {
@@ -352,6 +353,27 @@ func (p *Page) drawHubHeader(c page.Canvas, lay hubLayout, y int, t domain.Recor
 			rowY += lay.titleGap
 		}
 		if i > 0 {
+			if !lay.classic && dl.isNote {
+				railCol := nonFocusGutterColor(pal.Amber, pal)
+				c.Screen.FillRect(render.Rect{X: x, Y: rowY, W: w, H: 1}, ' ', pal.Text, pal.Surface, 0)
+				c.Screen.DrawText(x, rowY, 2, "▎ ", railCol, pal.Surface, vt.AttrBold)
+				prefix := "  "
+				if !noteStarted {
+					noteStarted = true
+					prefix = notesGutterGlyph + " "
+				}
+				c.Screen.DrawText(x+2, rowY, 2, prefix, railCol, pal.Surface, vt.AttrBold)
+				line := dl.text
+				if i == lay.maxHdrLines-1 && lay.maxHdrLines < len(lay.hdrLines) {
+					rem := len(lay.hdrLines) - lay.maxHdrLines + 1
+					line = fmt.Sprintf("… (+%d more lines)", rem)
+					c.Screen.DrawTruncated(x+4, rowY, max(0, w-5), line, pal.Amber, pal.Surface, vt.AttrItalic)
+				} else {
+					dl.rich.Draw(c.Screen, x+4, rowY, max(0, w-5), lay.pills, refpill.Look{FG: pal.TextDim, BG: pal.Surface, Live: true, Cut: true, Scope: "page"}, pal)
+				}
+				rowY++
+				continue
+			}
 			if !lay.classic && dl.isBody {
 				// Editorial details callout: subtle elevated surface with left semantic rail and crisp full-contrast text.
 				c.Screen.FillRect(render.Rect{X: x, Y: rowY, W: w, H: 1}, ' ', pal.Text, pal.Surface, 0)
@@ -369,7 +391,10 @@ func (p *Page) drawHubHeader(c page.Canvas, lay hubLayout, y int, t domain.Recor
 			}
 			attr := vt.AttrBold
 			fg := pal.Text
-			if dl.isBody {
+			if dl.isNote {
+				attr = 0
+				fg = pal.TextDim
+			} else if dl.isBody {
 				attr = 0
 			}
 			line := dl.text
@@ -382,7 +407,12 @@ func (p *Page) drawHubHeader(c page.Canvas, lay hubLayout, y int, t domain.Recor
 			}
 			look := refpill.Look{FG: fg, BG: pal.Bg, Attrs: attr, Live: true, Scope: "page"}
 			if dl.isBody {
-				dl.rich.Draw(c.Screen, x+2, rowY, max(0, w-2), lay.pills, look, pal)
+				tx := x + 2
+				if dl.isNote && !noteStarted {
+					noteStarted = true
+					tx = c.Screen.DrawText(tx, rowY, 2, notesGutterGlyph+" ", fg, pal.Bg, attr)
+				}
+				dl.rich.Draw(c.Screen, tx, rowY, max(0, maxX-tx), lay.pills, look, pal)
 			} else {
 				lay.pills.Draw(c.Screen, x+2, rowY, max(0, w-2), line, look, pal)
 			}

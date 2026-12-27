@@ -16,6 +16,7 @@ func (p *Page) settleFull(w, h int, modalOpen bool, s page.Snapshot) []page.Effe
 	fv := p.foldViewFor(base, modalOpen, s)
 	folding := p.foldingEnabled(s)
 	tasks := fv.rows()
+	p.gradient.step(s.Now(), tasksRunningGradientEnabled(s) && !modalOpen, tasksGradientSpeed(s), p.index.anyRunningPane(tasks))
 	curIdx := p.at(len(tasks))
 	if !p.screens.isCovered() {
 		p.b.selectAt(curIdx, len(tasks))
