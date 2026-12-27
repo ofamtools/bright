@@ -1,4 +1,4 @@
-{"version":"v0.3.152",
+{"version":"v0.3.153",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -426,6 +426,7 @@
 ,{"id":"prs.repos","title":"Repos for Pull Requests","value":"all"}
 ,{"id":"prs.sizes","title":"Pull Request Sizes","value":"50,300,1000"}
 ,{"id":"prs.sort","title":"Sort Pull Requests By","value":"need"}
+,{"id":"releases.record","title":"Releases: Keep a Record of Each","value":true}
 ,{"id":"rules.enabled","title":"Enable Property-Transition Rules","value":true}
 ,{"id":"scope.active","title":"Active Workspace Scope","value":""}
 ,{"id":"shell.default_output_mode","title":"Default Shell Output Mode","value":"interactive"}
@@ -860,6 +861,7 @@
 ,{"id":"record.create","title":"Create record","key":"n"}
 ,{"id":"record.delete","title":"Archive / delete record","key":"d"}
 ,{"id":"record.duplicate","title":"Duplicate record"}
+,{"id":"record.find_release","title":"Which release has this"}
 ,{"id":"record.graph","title":"Inspect connected record graph"}
 ,{"id":"record.list","title":"List records"}
 ,{"id":"record.paste","title":"Paste copied record or text","key":"p"}
@@ -882,6 +884,14 @@
 ,{"id":"relation.add","title":"Relate records","key":"g r"}
 ,{"id":"relation.list","title":"List relations"}
 ,{"id":"relation.remove","title":"Unrelate records"}
+,{"id":"release.add_part","title":"Add a branch to a release"}
+,{"id":"release.drop_part","title":"Take a branch out of the record of a release"}
+,{"id":"release.give_up","title":"Give a release up"}
+,{"id":"release.open","title":"Open a release"}
+,{"id":"release.set_outcome","title":"Say what became of a branch in a release"}
+,{"id":"release.start","title":"Release what is ready"}
+,{"id":"release.take_over_old","title":"Take over old releases"}
+,{"id":"release.take_tag","title":"Make the release of a tag"}
 ,{"id":"repo.move_on","title":"Move the main folder on"}
 ,{"id":"repo.sync","title":"Sync git repo"}
 ,{"id":"rule.create_guided","title":"Create transition rule (guided)"}
@@ -1173,6 +1183,8 @@
 ,{"id":"question","title":"My Questions"}
 ,{"id":"queue","title":"Queues"}
 ,{"id":"queue_entry","title":"Queue Entries"}
+,{"id":"release","title":"Releases"}
+,{"id":"release_part","title":"Release Parts"}
 ,{"id":"repo","title":"Git Repos"}
 ,{"id":"rule","title":"Rules"}
 ,{"id":"run","title":"Pipeline Runs"}

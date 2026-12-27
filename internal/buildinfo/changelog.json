@@ -1,5 +1,46 @@
 [
 {
+  "version": "v0.3.153",
+  "date": "2026-12-27",
+  "summary": "[[Release Records]] track each version, its tries, and its branches, with `record.find_release` to find which release holds any record",
+  "changes": [
+    {
+      "text": "[[Release Records]] (`release` and `release_part`) track each version, its tries, and every branch's outcome, filled in from git and the queue (`releases.record`)",
+      "where": "Data ({page:data}) under Releases and Release Parts, or Config ({page:config}) for `releases.record`",
+      "open": "data",
+      "look": "Open Data ({page:data}) and browse Releases and Release Parts (or run `bright release list`).",
+      "expect": "Each release shows its state (`planned`, `at_work`, `waits`, `out`, `given_up`), tries, summary, and dates, and each release part links a branch in a try to its task, lane, pane, worktree, and run with its outcome and reason. Turn off `releases.record` on Config ({page:config}) to stop recording new releases.",
+      "setting": "releases.record",
+      "feature": "Release Records"
+    },
+    {
+      "text": "[[Which Release]] (`record.find_release`) tells you which releases a record was in and what became of it",
+      "where": "Any selected record on Tasks ({page:tasks}) or Data ({page:data}) via `:`, or CLI `bright record find_release`",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": ":",
+          "does": "opens the command palette for the selected record"
+        },
+        {
+          "does": "type `record.find_release` and press `enter`"
+        }
+      ],
+      "expect": "The status line names the latest release containing that task, lane, pane, worktree, run, queue entry, change, setting, key, or noun (or `No release has it`), and `bright record find_release` returns all matching releases newest first.",
+      "feature": "Release Records"
+    },
+    {
+      "text": "[[Pipelines]] runs cut off by a Bright restart say `Bright restarted` instead of `You stopped it`",
+      "where": "Pipelines ({page:pipelines})",
+      "open": "pipelines",
+      "look": "Inspect a stopped run on Pipelines ({page:pipelines}) that was interrupted when Bright restarted.",
+      "expect": "The run summary reads `Bright restarted at <step>. It goes on in a new run` (or `The run that started it starts it anew`) and its standing shows `a restart cut it off at step N of M` instead of saying you stopped it.",
+      "feature": "Pipelines"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.152",
   "date": "2026-12-27",
   "summary": "A failed [[Release Pipeline]] checks its news commit before blaming a branch, rewrites the news once, and asks you if they still fail",
