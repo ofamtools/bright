@@ -1,0 +1,2 @@
+{"id": "outline", "params": [{"name": "of"}],
+ "root": {"use": "scroll", "args": {"of": "$of", "traits": ["scroll", "select", "fold"]}, "children": [{"use": "slot"}]}}

@@ -1,0 +1,2 @@
+{"id": "form", "params": [{"name": "of"}],
+ "root": {"use": "stack", "args": {"traits": ["form"]}, "children": [{"use": "property", "each": "$of"}, {"use": "slot"}]}}

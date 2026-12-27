@@ -1,12 +1,13 @@
 package releases
 
 import (
-	"slices"
 	"time"
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/declarative"
 	"bright/internal/page/releasebook"
+	"bright/internal/tui/value"
 )
 
 const (
@@ -18,69 +19,23 @@ const (
 
 var sections = []string{atWork, notOut, outToday, earlier}
 
-// row is a release, a branch of one, a branch that is not out, or the one that opens the earlier ones.
+// row is plain data: a release, a branch of one, a branch that is not out, or the one that opens the earlier ones.
 type row struct {
 	in     string
+	under  int // the row that it belongs to, counted from 1
 	rel    *releasebook.Release
 	part   *releasebook.Part
 	branch *releasebook.Branch
-	where  releasebook.Where    // the part, now
+	pinned bool                 // it shows although that row is closed
 	last   bool                 // of the parts
 	far    releasebook.Progress // of a release at work
 	isFar  bool
 }
 
-func (r row) release() (releasebook.Release, bool) {
-	if r.rel == nil {
-		return releasebook.Release{}, false
-	}
-	return *r.rel, true
-}
+func inside(r row) bool      { return r.part != nil }
+func releaseID(r row) string { return r.rel.ID() }
 
-func (r row) ofPart() (p releasebook.Part, now releasebook.Where, last bool) {
-	return *r.part, r.where, r.last
-}
-
-func (r row) ofBranch() (releasebook.Branch, bool) {
-	if r.branch == nil {
-		return releasebook.Branch{}, false
-	}
-	return *r.branch, true
-}
-
-// progress is only there while the release is at work.
-func (r row) progress() (releasebook.Progress, bool) { return r.far, r.isFar }
-
-// withProgress is the row of a release at work.
-func (r row) withProgress(s page.Snapshot, book *releasebook.Book) row {
-	r.far, r.isFar = book.ProgressOf(s, *r.rel)
-	return r
-}
-
-// parts are the rows below a release: what did not go along, and all of it while it is open.
-func (r row) parts(book *releasebook.Book, open bool) []row {
-	if r.rel == nil {
-		return nil
-	}
-	var parts []releasebook.Part
-	if r.in != notOut { // what waits with it has a row of its own there
-		parts = r.rel.LeftOut()
-	}
-	if open {
-		parts = append(r.rel.In(), r.rel.LeftOut()...)
-	}
-	out := make([]row, len(parts))
-	for i := range parts {
-		out[i] = row{in: r.in, rel: r.rel, part: &parts[i], where: book.Now(parts[i]), last: i == len(parts)-1}
-	}
-	return out
-}
-
-func (r row) section() string   { return r.in }
-func (r row) inside() bool      { return r.part != nil }
-func (r row) releaseID() string { return r.rel.ID() }
-
-func (r row) record() (domain.Record, bool) {
+func recordOf(r row) (domain.Record, bool) {
 	switch {
 	case r.part != nil:
 		return r.part.Record(), true
@@ -92,72 +47,61 @@ func (r row) record() (domain.Record, bool) {
 	return domain.Record{}, false
 }
 
-func (r row) id() string {
-	if rec, ok := r.record(); ok {
+func idOf(r row) string {
+	if rec, ok := recordOf(r); ok {
 		return rec.ID
 	}
 	return r.in
 }
 
-func (r row) lines() int {
+func lineOf(r row, values func() []value.Field) declarative.Line {
+	rec, _ := recordOf(r)
+	out := declarative.Line{Key: idOf(r), Section: r.in, Heading: r.in != earlier, Under: r.under, Pinned: r.pinned, Record: rec, Values: values}
 	if r.isFar {
-		return 2
+		out.Height = 2
 	}
-	return 1
+	return out
 }
 
 // rows is what the page lists, with how many there are of each.
 type rows struct {
-	all    []row
-	counts map[string]int
-	since  time.Time // the oldest release
+	all      []row
+	counts   map[string]int
+	branches int       // not out
+	since    time.Time // the oldest release
+	search   bool
 }
 
-func (l rows) size() int           { return len(l.all) }
-func (l rows) count(in string) int { return l.counts[in] }
-func (l rows) oldest() time.Time   { return l.since }
-func (l rows) begins(i int) bool   { return i == 0 || l.all[i].section() != l.all[i-1].section() }
-func (l rows) index(id string) int {
-	return slices.IndexFunc(l.all, func(r row) bool { return r.id() == id })
-}
-func (l rows) at(i int) (row, bool) {
-	if i < 0 || i >= len(l.all) {
-		return row{}, false
+// addRelease puts a release and its branches in the list. What did not go along shows while it is closed.
+func addRelease(l *rows, r row) {
+	l.all = append(l.all, r)
+	under, in := len(l.all), r.rel.In()
+	all := append(in, r.rel.LeftOut()...)
+	for i, part := range all {
+		isLeft := i >= len(in)
+		l.all = append(l.all, row{
+			in: r.in, under: under, rel: r.rel, part: &part, last: i == len(all)-1,
+			pinned: isLeft && r.in != notOut, // what waits with it has a row of its own there
+		})
 	}
-	return l.all[i], true
 }
 
-// height is the lines of a row with the heading above it.
-func (l rows) height(i int, first bool) int {
-	h := l.all[i].lines()
-	if l.begins(i) {
-		if !first {
-			h++
-		}
-		if l.all[i].section() != earlier {
-			h++
-		}
-	}
-	return h
-}
-
-func (l *rows) add(r ...row) { l.all = append(l.all, r...) }
-
-func readRows(s page.Snapshot, book *releasebook.Book, repo string, open map[string]bool) rows {
-	l := rows{counts: map[string]int{}}
+func (p *Page) sort(s page.Snapshot) rows {
 	search := domain.CompileFilterMode(s.FilterMode("*"), s.Search())
+	l := rows{counts: map[string]int{}, search: !search.IsEmpty()}
 	hit := func(name, more string) bool {
 		_, ok := search.MatchFields(name, "", more)
-		return search.IsEmpty() || ok
+		return !l.search || ok
 	}
 	in := map[string][]row{}
-	for _, h := range book.NotOut() {
-		if book.RepoOf(h.Record()) == repo && hit(h.Title(), h.Title()+" "+h.Record().StringProp("branch")) {
+	for _, h := range p.book.NotOut() {
+		if p.book.RepoOf(h.Record()) == p.repo && hit(h.Title(), h.Title()+" "+h.Record().StringProp("branch")) {
 			in[notOut] = append(in[notOut], row{in: notOut, branch: &h})
+			l.branches++
 		}
 	}
-	for _, rel := range book.Releases() {
-		if rel.RepoID() != repo || !hit(rel.Brought(), rel.Finds()) {
+	for _, rel := range p.book.Releases() {
+		if rel.RepoID() != p.repo || !hit(rel.Brought(), rel.Finds()) {
 			continue
 		}
 		where := sectionOf(rel, s.Now())
@@ -168,16 +112,21 @@ func readRows(s page.Snapshot, book *releasebook.Book, repo string, open map[str
 	}
 	for _, where := range sections {
 		l.counts[where] = len(in[where])
+		under := 0
 		if where == earlier && len(in[where]) > 0 {
-			if l.add(row{in: earlier}); !open[earlier] && search.IsEmpty() {
-				continue
-			}
+			l.all = append(l.all, row{in: earlier})
+			under = len(l.all)
 		}
 		for _, r := range in[where] {
+			r.under, r.pinned = under, l.search
 			if where == atWork {
-				r = r.withProgress(s, book)
+				r.far, r.isFar = p.book.ProgressOf(s, *r.rel)
 			}
-			l.add(append([]row{r}, r.parts(book, open[r.id()])...)...)
+			if r.rel != nil {
+				addRelease(&l, r)
+			} else {
+				l.all = append(l.all, r)
+			}
 		}
 	}
 	return l
