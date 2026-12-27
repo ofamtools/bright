@@ -1,5 +1,27 @@
 [
 {
+  "version": "v0.3.168",
+  "date": "2026-12-27",
+  "summary": "[[Markdown Path Links]] in Bright Web: paths to Markdown and Mermaid files become clickable links",
+  "changes": [
+    {
+      "text": "[[Markdown Path Links]] turn paths to existing Markdown or Mermaid files (absolute, `~/`, `file://`, or relative) into links in text, inline code, and code blocks",
+      "where": "A Markdown file opened with `bright web <file.md>` (or `bright web open <file.md>`)",
+      "look": "Open a Markdown file with `bright web <file.md>` that mentions another `.md`, `.markdown`, `.mermaid`, or `.mmd` file in text, inline code, or a code block, and click the path.",
+      "expect": "Clicking opens that file in the Bright Web viewer (keeping `#fragment` and leaving trailing `:line` numbers as text). Relative paths resolve from the file's folder up to the repo root; missing files, web URLs, and paths already inside a link stay plain text, and code blocks stay clean without checkboxes.",
+      "feature": "Bright Web"
+    },
+    {
+      "text": "[[Absolute Markdown Links]] open written links like `[doc](/path/file.md)`, `[doc](~/file.md)`, or `[doc](file:///path/file.md)` in the Bright Web viewer",
+      "where": "A Markdown file opened with `bright web <file.md>`",
+      "look": "Click a written Markdown link whose target is an absolute, `~/`, or `file://` path to a Markdown or Mermaid file.",
+      "expect": "The link opens in the Bright Web viewer instead of staying a broken local path, and keeps its `#fragment`.",
+      "feature": "Bright Web"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.167",
   "date": "2026-12-27",
   "summary": "[[Update Waits for a Running Release]] (`g U`, `daemon.wait_for_release`): your window reloads at once and the background program follows right after the release",
