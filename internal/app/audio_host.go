@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -34,9 +35,15 @@ type audioHost struct {
 	mu          sync.Mutex
 	next        time.Time
 	ready       []func(*App)
-	session     domain.DictationSession
 	lastTick    time.Time
 	savedTarget *textTarget
+
+	// One run is a recording and its transcription. An answer of an earlier run is dropped.
+	run    int
+	cancel context.CancelFunc
+	state  string    // of the run: recording, transcribing, or idle
+	stopAt time.Time // when the recording stops by itself
+	runCtx context.Context
 }
 
 func newAudioHost() *audioHost { return &audioHost{} }
@@ -75,16 +82,76 @@ func (h *audioHost) read(show page.ShowAudio) { h.views.finish(show) }
 
 func (h *audioHost) found() (page.ShowAudio, bool) { return h.views.take() }
 
-func (h *audioHost) setSession(sess domain.DictationSession) {
+// beginRun starts a new recording run and ends the one before it.
+func (h *audioHost) beginRun() context.Context {
+	h.endRun()
 	h.mu.Lock()
-	h.session = sess
+	defer h.mu.Unlock()
+	h.runCtx, h.cancel = context.WithCancel(context.Background())
+	return h.runCtx
+}
+
+// recording says that the microphone of this run is on, and when it goes off by itself.
+func (h *audioHost) recording(stopAt time.Time) {
+	h.mu.Lock()
+	h.state, h.stopAt = domain.DictationRecording, stopAt
 	h.mu.Unlock()
 }
 
-func (h *audioHost) getSession() domain.DictationSession {
+// transcribing moves a recording on to its transcription. It is false when nothing records.
+func (h *audioHost) transcribing() (ctx context.Context, run int, ok bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return h.session
+	if h.state != domain.DictationRecording {
+		return nil, 0, false
+	}
+	h.state = domain.DictationTranscribing
+	return h.runCtx, h.run, true
+}
+
+// finishRun ends a run whose answer is in. It is false when that run was ended before.
+func (h *audioHost) finishRun(run int) bool {
+	h.mu.Lock()
+	current := h.run == run
+	h.mu.Unlock()
+	if current {
+		h.endRun()
+	}
+	return current
+}
+
+// endRun stops what the run still does. Its answer is dropped when it comes.
+func (h *audioHost) endRun() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.cancel != nil {
+		h.cancel()
+	}
+	h.run++
+	h.runCtx, h.cancel = nil, nil
+	h.state, h.stopAt = domain.DictationIdle, time.Time{}
+}
+
+func (h *audioHost) runningLocked() bool {
+	return h.state == domain.DictationRecording || h.state == domain.DictationTranscribing
+}
+
+func (h *audioHost) running() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.runningLocked()
+}
+
+func (h *audioHost) isTranscribing() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.state == domain.DictationTranscribing
+}
+
+func (h *audioHost) recordedEnough(now time.Time) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.state == domain.DictationRecording && !now.Before(h.stopAt)
 }
 
 func (h *audioHost) setTarget(tgt *textTarget) {
@@ -105,8 +172,7 @@ func (h *audioHost) getTarget() (textTarget, bool) {
 func (h *audioHost) ticking(now time.Time) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	st := h.session.State
-	if st != domain.DictationRecording && st != domain.DictationTranscribing {
+	if !h.runningLocked() {
 		return false
 	}
 	if now.Sub(h.lastTick) < dictationTickSpacing {
@@ -190,6 +256,7 @@ func (a *App) drainAudioEvents() {
 	for _, fn := range a.audio.take() {
 		fn(a)
 	}
+	a.watchDictation(time.Now())
 }
 
 // feedAudio runs before each frame on hosted pages to refresh Audio page snapshots when open.
@@ -235,6 +302,7 @@ func (a *App) openDictationModal(args map[string]any) dispatch.Result {
 	if a.audio == nil {
 		a.audio = newAudioHost()
 	}
+	a.endDictation() // one recording at a time: an open one gives way
 	var captured *textTarget
 	hasFocused := false
 	targetLabel := ""
@@ -299,7 +367,6 @@ func (a *App) openDictationModal(args map[string]any) dispatch.Result {
 		TargetPane:   paneTitle,
 		Capability:   cap,
 	}
-	a.audio.setSession(sess)
 
 	nest := a.ui.hasOverlay()
 	open := a.openDialog
@@ -331,110 +398,137 @@ func (a *App) handleDictationDialogAnswer(answer any) {
 	case audio.DictationSubmit:
 		a.completeDictationSubmit(ans)
 	case audio.DictationCancel:
-		if a.dispatcher != nil {
-			a.dispatcher.AudioService().CancelRecording()
-		}
-		sess := a.audio.getSession()
-		sess.State = domain.DictationIdle
-		a.audio.setSession(sess)
+		a.endDictation()
 		a.audio.setTarget(nil)
 	}
 }
 
-func (a *App) pushDictationSession(sess domain.DictationSession) {
-	a.audio.setSession(sess)
+// dictationOpen is true while the Dictation modal shows, also below a picker that it opened.
+func (a *App) dictationOpen() bool {
+	return a.dialogOpen() && a.hosted.dialogHolds(overlayDictation)
+}
+
+// tellDictation reaches the Dictation modal also while a picker is on top of it.
+func (a *App) tellDictation(in page.Intent) {
 	if a.ui.currentOverlay() == overlayDictation {
-		a.tellOpenModal(page.ShowDictation{Session: sess})
+		a.tellOpenModal(in)
+		return
+	}
+	if !a.dictationOpen() {
+		return
+	}
+	if p, ok := a.hosted.dialogOf(overlayDictation); ok {
+		a.do(p, in)
+	}
+}
+
+func (a *App) dictationFailed(what string, err error) {
+	a.tellDictation(page.DictationProgress{State: domain.DictationFailed, Error: err.Error()})
+	a.setStatus(what+": "+err.Error(), true)
+}
+
+// endDictation drops the recording or transcription that still runs, and closes the microphone.
+func (a *App) endDictation() {
+	if a.audio == nil || !a.audio.running() {
+		return
+	}
+	if a.dispatcher != nil {
+		a.dispatcher.AudioService().CancelRecording()
+	}
+	a.audio.endRun()
+	a.tellDictation(page.DictationProgress{State: domain.DictationIdle})
+}
+
+// watchDictation stops a recording that is as long as the settings allow, and one whose modal
+// is gone: another overlay can take its place without closing it.
+func (a *App) watchDictation(now time.Time) {
+	switch {
+	case !a.audio.running():
+	case !a.dictationOpen():
+		a.endDictation()
+		a.setStatus("Dictation stopped: its modal was closed", false)
+		a.markDirty()
+	case a.audio.recordedEnough(now):
+		a.transcribeDictation("Reached the longest recording; transcribing dictation…")
+		a.markDirty()
 	}
 }
 
 func (a *App) toggleDictationRecording(device string) {
-	if a.dispatcher == nil {
+	switch {
+	case a.dispatcher == nil:
+	case a.audio.isTranscribing():
+		a.setStatus("Still transcribing… press esc to cancel", false)
+	case a.audio.running():
+		a.transcribeDictation("Transcribing dictation…")
+	default:
+		a.recordDictation(device)
+	}
+}
+
+func (a *App) recordDictation(device string) {
+	cfg := a.dispatcher.DictationConfig(a.ctxBG())
+	svc := a.dispatcher.AudioService()
+	if ready := svc.DetectDictation(cfg); !ready.Available {
+		a.dictationFailed("Could not start recording", errors.New(cmp.Or(ready.SetupHint, "no local recorder/STT backend detected")))
 		return
 	}
-	svc := a.dispatcher.AudioService()
-	sess := a.audio.getSession()
-	if device != "" {
-		sess.Device = device
+	wavPath, startedAt, err := svc.StartRecording(a.audio.beginRun(), device)
+	if err != nil {
+		a.audio.endRun()
+		a.dictationFailed("Could not start recording", err)
+		return
 	}
+	a.audio.recording(startedAt.Add(time.Duration(cfg.MaxSeconds) * time.Second))
+	a.tellDictation(page.DictationProgress{State: domain.DictationRecording, StartedAt: startedAt, Device: device, AudioPath: wavPath})
+	a.setStatus("Recording audio… press space or r to stop", false)
+}
 
-	if recording, _, _ := svc.IsRecording(); recording {
-		// Stop recording and transcribe asynchronously.
-		sess.State = domain.DictationTranscribing
-		sess.Error = ""
-		a.pushDictationSession(sess)
-		a.setStatus("Transcribing dictation…", false)
-
-		go func() {
-			wavPath, durSec, devUsed, err := svc.StopRecording()
-			if err != nil {
-				a.audio.later(func(a *App) {
-					cur := a.audio.getSession()
-					cur.State = domain.DictationFailed
-					cur.Error = err.Error()
-					a.pushDictationSession(cur)
-					a.setStatus("Dictation failed: "+err.Error(), true)
-				})
-				a.markDirty()
-				return
-			}
-			ctx, cancel := context.WithTimeout(context.Background(), dictationMaxLimit)
-			defer cancel()
-			cfg := a.dispatcher.DictationConfig(ctx)
-			transcript, backend, err := svc.Transcribe(ctx, cfg, wavPath)
+// transcribeDictation stops the recording and transcribes it in the background.
+func (a *App) transcribeDictation(status string) {
+	ctx, run, ok := a.audio.transcribing()
+	if !ok {
+		return
+	}
+	a.tellDictation(page.DictationProgress{State: domain.DictationTranscribing})
+	a.setStatus(status, false)
+	svc := a.dispatcher.AudioService()
+	rec := svc.TakeRecording()
+	if rec == nil {
+		a.audio.endRun()
+		a.dictationFailed("Dictation failed", errors.New("no active dictation recording"))
+		return
+	}
+	go func() {
+		defer a.markDirty()
+		wavPath, durSec, err := rec.Stop()
+		if err != nil {
 			a.audio.later(func(a *App) {
-				cur := a.audio.getSession()
-				cur.AudioPath = wavPath
-				cur.DurationSec = durSec
-				if devUsed != "" {
-					cur.Device = devUsed
-				}
-				if err != nil {
-					cur.State = domain.DictationFailed
-					cur.Error = err.Error()
-					a.pushDictationSession(cur)
-					a.setStatus("Transcription failed: "+err.Error(), true)
-					return
-				}
-				cur.Backend = backend
-				cur.Transcript = transcript
-				cur.State = domain.DictationReady
-				cur.Error = ""
-				a.pushDictationSession(cur)
-				if transcript == "" {
-					a.setStatus("Transcription returned no speech — try again or press i to type", false)
-				} else {
-					a.setStatus(fmt.Sprintf("Transcribed via %s (%ds) — press enter to route", backend, durSec), false)
+				if a.audio.finishRun(run) {
+					a.dictationFailed("Dictation failed", err)
 				}
 			})
-			a.markDirty()
-		}()
-		return
-	}
-
-	// Start recording asynchronously.
-	if !sess.Capability.Available {
-		sess.State = domain.DictationFailed
-		sess.Error = cmp.Or(sess.Capability.SetupHint, "no local recorder/STT backend detected")
-		a.pushDictationSession(sess)
-		a.setStatus(sess.Error, true)
-		return
-	}
-
-	wavPath, startedAt, err := svc.StartRecording(context.Background(), sess.Device)
-	if err != nil {
-		sess.State = domain.DictationFailed
-		sess.Error = err.Error()
-		a.pushDictationSession(sess)
-		a.setStatus("Could not start recording: "+err.Error(), true)
-		return
-	}
-	sess.State = domain.DictationRecording
-	sess.StartedAt = startedAt
-	sess.AudioPath = wavPath
-	sess.Error = ""
-	a.pushDictationSession(sess)
-	a.setStatus("Recording audio… press space or r to stop", false)
+			return
+		}
+		limited, cancel := context.WithTimeout(ctx, dictationMaxLimit)
+		defer cancel()
+		transcript, backend, err := svc.Transcribe(limited, a.dispatcher.DictationConfig(limited), wavPath)
+		a.audio.later(func(a *App) {
+			if !a.audio.finishRun(run) {
+				return
+			}
+			if err != nil {
+				a.dictationFailed("Transcription failed", err)
+				return
+			}
+			a.tellDictation(page.DictationTranscribed{Transcript: transcript, Backend: backend, Device: rec.Device(), AudioPath: wavPath, DurationSec: durSec})
+			if transcript == "" {
+				a.setStatus("Transcription returned no speech — try again or press i to type", false)
+			} else {
+				a.setStatus(fmt.Sprintf("Transcribed via %s (%ds) — press enter to route", backend, durSec), false)
+			}
+		})
+	}()
 }
 
 func (a *App) pickDictationTargetPane() {
@@ -464,16 +558,16 @@ func (a *App) pickDictationTargetPane() {
 		Items:  items,
 		Insert: true,
 	}, true, true, func(chosen picker.Item) {
-		sess := a.audio.getSession()
-		sess.TargetPaneID = chosen.ID
-		sess.TargetPane = chosen.Label
-		sess.Route = domain.DictationRoutePane
-		a.pushDictationSession(sess)
+		a.tellDictation(page.DictationPaneChosen{PaneID: chosen.ID, Title: chosen.Label})
 		a.setStatus("Dictation target pane -> "+chosen.Label, false)
 	})
 }
 
 func (a *App) pickDictationFromBank() {
+	if a.audio.running() {
+		a.setStatus("Finish the recording first, then pull from the Dictation Bank", true)
+		return
+	}
 	recs := a.latestRecords(domain.DictationKind, 40)
 	if len(recs) == 0 {
 		a.setStatus("Dictation History Bank is empty", false)
@@ -502,12 +596,7 @@ func (a *App) pickDictationFromBank() {
 			return
 		}
 		txt := cmp.Or(strings.TrimSpace(rec.StringProp("transcript")), rec.Title())
-		sess := a.audio.getSession()
-		sess.RecordID = rec.ID
-		sess.Transcript = txt
-		sess.State = domain.DictationReady
-		a.audio.setSession(sess)
-		a.tellOpenModal(page.DictationLoaded{RecordID: rec.ID, Title: rec.Title(), Transcript: txt})
+		a.tellDictation(page.DictationLoaded{RecordID: rec.ID, Title: rec.Title(), Transcript: txt})
 		a.setStatus("Loaded from Dictation Bank: "+rec.Title(), false)
 	})
 }
@@ -517,6 +606,7 @@ func (a *App) completeDictationSubmit(ans audio.DictationSubmit) {
 	if txt == "" {
 		return
 	}
+	a.endDictation() // a transcription that still runs has nowhere to go now
 	route := domain.NormalizeDictationRoute(ans.Route)
 	tgt, hasTarget := a.audio.getTarget()
 	a.audio.setTarget(nil)

@@ -43,7 +43,8 @@ type DictationPage struct {
 	w, h    int
 }
 
-// DictationSpec builds a page.Spec for the global Dictation dialog.
+// DictationSpec builds a page.Spec for the global Dictation dialog. KeysFirst lets 1, 2 and 3
+// choose the route instead of starting a count.
 func DictationSpec(initial domain.DictationSession) page.Spec {
 	key := func(name, mode, cmd string) page.Key {
 		return page.Key{Name: name, Mode: mode, Intent: page.Command{Name: cmd}}
@@ -55,6 +56,7 @@ func DictationSpec(initial domain.DictationSession) page.Spec {
 				buf:     textedit.New(initial.Transcript),
 			}
 		},
+		KeysFirst: true,
 		Keys: []page.Key{
 			// Normal mode controls
 			key("space", "normal", "toggle_record"),
@@ -116,12 +118,31 @@ func (d *DictationPage) Do(in page.Intent, _ page.Snapshot) []page.Effect {
 	switch in := in.(type) {
 	case page.Settle:
 		d.w, d.h = in.W, in.H
-	case page.ShowDictation:
-		prevTranscript := d.session.Transcript
-		d.session = in.Session
-		if in.Session.Transcript != "" && in.Session.Transcript != prevTranscript {
-			d.buf.Set(in.Session.Transcript)
+	case page.Column:
+		d.stepRoute(in.Step)
+	case page.DictationProgress:
+		d.session.State = in.State
+		d.session.Error = in.Error
+		d.session.Device = cmp.Or(in.Device, d.session.Device)
+		d.session.AudioPath = cmp.Or(in.AudioPath, d.session.AudioPath)
+		if !in.StartedAt.IsZero() {
+			d.session.StartedAt = in.StartedAt
 		}
+	case page.DictationTranscribed:
+		d.session.State = domain.DictationReady
+		d.session.Error = ""
+		d.session.Backend = in.Backend
+		d.session.Device = cmp.Or(in.Device, d.session.Device)
+		d.session.AudioPath = in.AudioPath
+		d.session.DurationSec = in.DurationSec
+		if in.Transcript != "" {
+			d.buf.Set(in.Transcript)
+			d.session.Transcript = in.Transcript
+		}
+	case page.DictationPaneChosen:
+		d.session.TargetPaneID = in.PaneID
+		d.session.TargetPane = in.Title
+		d.setRoute(domain.DictationRoutePane)
 	case page.DictationLoaded:
 		d.session.RecordID = in.RecordID
 		d.session.Transcript = in.Transcript
@@ -202,10 +223,8 @@ func (d *DictationPage) command(name string) []page.Effect {
 	case "edit":
 		d.editing = true
 		d.buf.SetCursor(d.buf.Len())
-		return []page.Effect{page.Mode{Insert: true}}
 	case "normal":
 		d.editing = false
-		return []page.Effect{page.Mode{Insert: false}}
 	case "copy":
 		txt := strings.TrimSpace(d.buf.String())
 		if txt == "" {

@@ -636,47 +636,63 @@ end tell`
 	}, true
 }
 
+// nowPlayingTools control whatever plays now, browsers too. The first one that works is used.
+var nowPlayingTools = []struct {
+	name  string
+	verbs map[string]string
+}{
+	{"media-control", map[string]string{
+		domain.MediaOpPlayPause: "toggle-play-pause",
+		domain.MediaOpPlay:      "play",
+		domain.MediaOpPause:     "pause",
+		domain.MediaOpNext:      "next-track",
+		domain.MediaOpPrev:      "previous-track",
+		domain.MediaOpStop:      "stop",
+	}},
+	{"nowplaying-cli", map[string]string{
+		domain.MediaOpPlayPause: "togglePlayPause",
+		domain.MediaOpPlay:      "play",
+		domain.MediaOpPause:     "pause",
+		domain.MediaOpNext:      "next",
+		domain.MediaOpPrev:      "previous",
+		domain.MediaOpStop:      "pause",
+	}},
+}
+
+// scriptablePlayer is true for the players that appleScriptForMediaOp knows.
+func scriptablePlayer(app string) bool {
+	switch strings.ToLower(strings.TrimSpace(app)) {
+	case "music", "spotify", "tv", "vlc", "quicktime player":
+		return true
+	}
+	return false
+}
+
 func (b *darwinBackend) MediaControl(ctx context.Context, app, op string) (string, error) {
 	op = strings.ToLower(strings.TrimSpace(op))
 	app = strings.TrimSpace(app)
 
-	// Priority 1: media-control CLI when no specific scriptable app overrides it.
-	if path, err := exec.LookPath("media-control"); err == nil && path != "" && (app == "" || strings.EqualFold(app, "Now Playing")) {
-		cmdMap := map[string]string{
-			domain.MediaOpPlayPause: "toggle-play-pause",
-			domain.MediaOpPlay:      "play",
-			domain.MediaOpPause:     "pause",
-			domain.MediaOpNext:      "next-track",
-			domain.MediaOpPrev:      "previous-track",
-			domain.MediaOpStop:      "stop",
-		}
-		if mcCmd := cmdMap[op]; mcCmd != "" {
-			if out, err := runCommand(ctx, path, mcCmd); err == nil {
-				return fmt.Sprintf("Media %s via media-control", op), nil
-			} else if strings.TrimSpace(string(out)) != "" {
-				return "", fmt.Errorf("media-control %s: %s", mcCmd, strings.TrimSpace(string(out)))
+	// Every app but the scriptable players is reached through what macOS calls Now Playing.
+	var toolErr error
+	if app == "" || !scriptablePlayer(app) {
+		for _, tool := range nowPlayingTools {
+			path, err := exec.LookPath(tool.name)
+			if err != nil || path == "" {
+				continue
 			}
+			verb := tool.verbs[op]
+			if verb == "" {
+				return "", fmt.Errorf("unsupported media action %q", op)
+			}
+			out, err := runCommand(ctx, path, verb)
+			if err == nil {
+				return fmt.Sprintf("Media %s via %s", op, tool.name), nil
+			}
+			toolErr = fmt.Errorf("%s %s: %s (%w)", tool.name, verb, strings.TrimSpace(string(out)), err)
 		}
 	}
 
-	// Priority 2: nowplaying-cli.
-	if path, err := exec.LookPath("nowplaying-cli"); err == nil && path != "" && (app == "" || strings.EqualFold(app, "Now Playing")) {
-		cmdMap := map[string]string{
-			domain.MediaOpPlayPause: "togglePlayPause",
-			domain.MediaOpPlay:      "play",
-			domain.MediaOpPause:     "pause",
-			domain.MediaOpNext:      "next",
-			domain.MediaOpPrev:      "previous",
-			domain.MediaOpStop:      "pause",
-		}
-		if npCmd := cmdMap[op]; npCmd != "" {
-			if _, err := runCommand(ctx, path, npCmd); err == nil {
-				return fmt.Sprintf("Media %s via nowplaying-cli", op), nil
-			}
-		}
-	}
-
-	// Priority 3: Direct AppleScript control of running player.
+	// Direct AppleScript control of a running player.
 	target := app
 	if target == "" {
 		apps, _ := b.listMedia(ctx)
@@ -686,6 +702,9 @@ func (b *darwinBackend) MediaControl(ctx context.Context, app, op string) (strin
 				break
 			}
 		}
+	}
+	if toolErr != nil && !scriptablePlayer(target) {
+		return "", toolErr
 	}
 	if target == "" {
 		return "", errors.New("no controllable media player running (start Music, Spotify, VLC, QuickTime, or install media-control)")

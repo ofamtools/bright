@@ -157,6 +157,7 @@ func (h *pageHost) dialogTop(shown overlayKind) (dialog, bool) {
 }
 func (h *pageHost) dialogAnswer(p page.Page) func(any)           { return h.dialogs.answerOf(p) }
 func (h *pageHost) dialogHolds(kind overlayKind) bool            { return h.dialogs.holds(kind) }
+func (h *pageHost) dialogOf(kind overlayKind) (page.Page, bool)  { return h.dialogs.find(kind) }
 func (h *pageHost) topForm(shown overlayKind) (*form.Page, bool) { return h.dialogs.topForm(shown) }
 
 func (h *pageHost) modal(kind overlayKind) (page.Page, bool) {

@@ -183,6 +183,7 @@ type Service struct {
 	mu       sync.Mutex
 	backend  Backend
 	rec      *Recorder
+	starting bool // a recorder is being started, outside the lock
 	audioDir string
 }
 
@@ -263,7 +264,7 @@ func (s *Service) IsRecording() (bool, time.Time, string) {
 // StartRecording begins capturing audio into a timestamped WAV file under audioDir.
 func (s *Service) StartRecording(ctx context.Context, device string) (wavPath string, startedAt time.Time, err error) {
 	s.mu.Lock()
-	if s.rec != nil {
+	if s.rec != nil || s.starting {
 		s.mu.Unlock()
 		return "", time.Time{}, errors.New("dictation recording is already in progress")
 	}
@@ -273,7 +274,14 @@ func (s *Service) StartRecording(ctx context.Context, device string) (wavPath st
 		b = newPlatformBackend()
 		s.backend = b
 	}
+	s.starting = true
 	s.mu.Unlock()
+	var rec *Recorder
+	defer func() {
+		s.mu.Lock()
+		s.rec, s.starting = rec, false
+		s.mu.Unlock()
+	}()
 
 	if dir == "" {
 		dir = filepath.Join(os.TempDir(), "bright-dictations")
@@ -282,36 +290,26 @@ func (s *Service) StartRecording(ctx context.Context, device string) (wavPath st
 		return "", time.Time{}, err
 	}
 	wavPath = filepath.Join(dir, fmt.Sprintf("dictation-%s.wav", time.Now().Format("20060102-150405.000")))
-	rec, err := b.StartRecording(ctx, device, wavPath)
+	rec, err = b.StartRecording(ctx, device, wavPath)
 	if err != nil {
 		return "", time.Time{}, err
 	}
-	s.mu.Lock()
-	s.rec = rec
-	s.mu.Unlock()
 	return wavPath, rec.StartedAt(), nil
 }
 
-// StopRecording finalizes the active recording and returns its WAV path and duration.
-func (s *Service) StopRecording() (wavPath string, durationSec int, device string, err error) {
+// TakeRecording hands over the active recording, to be stopped by the caller: finalizing takes
+// a moment, and a new recording can start meanwhile. It is nil when nothing records.
+func (s *Service) TakeRecording() *Recorder {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	rec := s.rec
 	s.rec = nil
-	s.mu.Unlock()
-	if rec == nil {
-		return "", 0, "", errors.New("no active dictation recording")
-	}
-	wav, dur, err := rec.Stop()
-	return wav, dur, rec.Device(), err
+	return rec
 }
 
 // CancelRecording aborts any active recording cleanly.
 func (s *Service) CancelRecording() {
-	s.mu.Lock()
-	rec := s.rec
-	s.rec = nil
-	s.mu.Unlock()
-	if rec != nil {
+	if rec := s.TakeRecording(); rec != nil {
 		rec.Cancel()
 	}
 }

@@ -336,16 +336,20 @@ func (d *Dispatcher) dispatchDictationRoute(ctx context.Context, actionID string
 		if err != nil {
 			return Result{}, err
 		}
+		label := paneID
+		if pane, err := d.store.Get(ctx, domain.Ref{Kind: "pane", ID: paneID}); err == nil {
+			label = cmp.Or(pane.Title(), paneID)
+		}
 		if !rec.Ref().IsZero() {
 			_, _ = d.store.Patch(ctx, rec.Ref(), map[string]any{
 				"status":       domain.DictationRouted,
 				"route":        domain.DictationRoutePane,
 				"targetPaneId": paneID,
-				"targetLabel":  paneID,
+				"targetLabel":  label,
 			})
 			_, _ = d.store.Relate(ctx, rec.Ref(), "routed_to", domain.Ref{Kind: "pane", ID: paneID}, nil)
 		}
-		return Result{ActionID: actionID, Message: "Routed dictation to pane " + paneID, Done: res.Data}, nil
+		return Result{ActionID: actionID, Message: "Routed dictation to pane " + label, Done: res.Data}, nil
 
 	case domain.DictationRouteFocused:
 		// If TUI is attached, forward to TUI focused target insertion; otherwise store in register + bank.

@@ -389,6 +389,7 @@ func (a *App) Run(ctx context.Context) error {
 	defer frameTick.Stop()
 	defer a.saveMove()
 	defer a.keepTypedText()
+	defer a.endDictation()
 
 	needsRender := true
 	a.renderAndFlush(os.Stdout)
