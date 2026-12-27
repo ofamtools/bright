@@ -23,6 +23,9 @@ var SideBySideJS []byte
 //go:embed assets/index.js
 var IndexJS []byte
 
+//go:embed assets/index_picker.js
+var IndexPickerJS []byte
+
 //go:embed assets/beautiful-mermaid.js
 var BeautifulMermaidJS []byte
 
@@ -65,6 +68,13 @@ func init() {
 			data:         IndexJS,
 			contentType:  "application/javascript; charset=utf-8",
 			etag:         computeETag(IndexJS),
+			cacheControl: "public, max-age=300, must-revalidate",
+			diskOverride: true,
+		},
+		"index_picker.js": {
+			data:         IndexPickerJS,
+			contentType:  "application/javascript; charset=utf-8",
+			etag:         computeETag(IndexPickerJS),
 			cacheControl: "public, max-age=300, must-revalidate",
 			diskOverride: true,
 		},

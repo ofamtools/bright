@@ -51,6 +51,7 @@ func TestAssetOverridesReadFreshBytes(t *testing.T) {
 		{"app.js", AppJS},
 		{"side_by_side.js", SideBySideJS},
 		{"index.js", IndexJS},
+		{"index_picker.js", IndexPickerJS},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			route := "/md/static/" + tt.name
