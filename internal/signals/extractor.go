@@ -527,6 +527,7 @@ func (e *Extractor) persistSignalOpts(
 			}
 		}
 		e.mu.Unlock()
+		targetID = e.migratedCodeFileID(ctx, kind, targetID, value)
 		rec, err := e.store.Upsert(ctx, kind, targetID, props)
 		if err != nil {
 			return CapturedItem{}, false
@@ -690,12 +691,10 @@ func (e *Extractor) persistSignalOpts(
 		}
 	}
 
-	if kind == domain.CodeFileKind && !e.has(ctx, domain.Ref{Kind: kind, ID: defaultID}) {
-		if legacy, lerr := e.store.Get(ctx, domain.Ref{Kind: kind, ID: shortID("doc", value)}); lerr == nil && legacy.StringProp("path") == value {
-			defaultID = legacy.ID
-			if paneID != "" {
-				e.updateRecentID(rk, value, legacy.ID)
-			}
+	if id := e.migratedCodeFileID(ctx, kind, defaultID, value); id != defaultID {
+		defaultID = id
+		if paneID != "" {
+			e.updateRecentID(rk, value, id)
 		}
 	}
 	if paneID != "" && e.has(ctx, domain.Ref{Kind: kind, ID: defaultID}) {
@@ -849,6 +848,19 @@ func (e *Extractor) isSeen(key string) bool {
 func (e *Extractor) has(ctx context.Context, ref domain.Ref) bool {
 	_, err := e.store.Get(ctx, ref)
 	return err == nil
+}
+
+// migratedCodeFileID gives the id under which a code file is saved. A file that was a document
+// before kept its document id, so that one is used as long as nothing is saved under id.
+func (e *Extractor) migratedCodeFileID(ctx context.Context, kind, id, path string) string {
+	if kind != domain.CodeFileKind || e.has(ctx, domain.Ref{Kind: kind, ID: id}) {
+		return id
+	}
+	legacy, err := e.store.Get(ctx, domain.Ref{Kind: kind, ID: shortID("doc", path)})
+	if err != nil || legacy.StringProp("path") != path {
+		return id
+	}
+	return legacy.ID
 }
 
 // moveCapture gives a record that was typed further its new noun and id, with all that it has and

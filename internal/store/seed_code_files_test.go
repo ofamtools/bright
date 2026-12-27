@@ -351,3 +351,47 @@ func TestSeedCodeFilesRelocatesDifferentPathHashCollision(t *testing.T) {
 		t.Fatalf("relocated relations = %+v, err=%v", rels, err)
 	}
 }
+
+func TestSeedCodeFilesRelocatesArchivedDifferentPathCollision(t *testing.T) {
+	ctx := t.Context()
+	st, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	existing, err := st.Create(ctx, domain.CodeFileKind, "doc-collide", map[string]any{
+		"title": "alpha.go",
+		"path":  "internal/a/alpha.go",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := st.Create(ctx, "document", "doc-collide", map[string]any{
+		"title":   "beta.go",
+		"path":    "internal/b/beta.go",
+		"format":  "go",
+		"starred": true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Archive(ctx, doc.Ref()); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := SeedDefaults(ctx, st); err != nil {
+		t.Fatalf("SeedDefaults failed on archived hash collision: %v", err)
+	}
+
+	if kept, err := st.Get(ctx, existing.Ref()); err != nil || kept.BoolProp("starred") || kept.StringProp("path") != "internal/a/alpha.go" {
+		t.Fatalf("existing code_file altered by an unrelated archived file: rec=%+v err=%v", kept, err)
+	}
+	moved, err := st.Get(ctx, domain.Ref{Kind: domain.CodeFileKind, ID: "doc-collide-2"})
+	if err != nil {
+		t.Fatalf("archived file was not kept as code_file:doc-collide-2: %v", err)
+	}
+	if moved.StringProp("path") != "internal/b/beta.go" || !moved.BoolProp("starred") || !moved.BoolProp("archived") {
+		t.Fatalf("relocated archived code_file props = %+v", moved.Props)
+	}
+}

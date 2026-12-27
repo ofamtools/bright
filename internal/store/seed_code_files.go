@@ -138,7 +138,7 @@ func fileOneCodeFile(ctx context.Context, s *Store, doc domain.Record) error {
 
 	docPath := normalizeCodeFilePath(doc.StringProp("path"))
 	existingPath := normalizeCodeFilePath(existing.StringProp("path"))
-	differentPath := !doc.BoolProp("archived") && docPath != "" && existingPath != "" && docPath != existingPath
+	differentPath := docPath != "" && existingPath != "" && docPath != existingPath
 	if differentPath {
 		return relocateCollidingCodeFile(ctx, s, doc)
 	}
@@ -272,7 +272,7 @@ func relocateCollidingCodeFile(ctx context.Context, s *Store, doc domain.Record)
 			return fmt.Errorf("relocate %s to %s:%s: %w", doc.Ref(), domain.CodeFileKind, newID, err)
 		}
 	}
-	return nil
+	return fmt.Errorf("relocate %s: %w", doc.Ref(), ErrAlreadyExists)
 }
 
 func nextCodeFileID(ctx context.Context, s *Store, baseID string) (string, error) {
