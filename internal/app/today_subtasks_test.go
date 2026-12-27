@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"bright/internal/catalog"
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/page/tasks"
@@ -96,5 +97,25 @@ func TestTasksTodayFilterSwitchesAssignedAndCreatedModifiedEndToEnd(t *testing.T
 	}
 	if created.StringProp("todayDate") != "" {
 		t.Fatalf("task created in Created & Modified must not auto-stamp todayDate, got %q", created.StringProp("todayDate"))
+	}
+}
+
+// The key keeps its meaning whatever row is focused on Tasks, and does nothing elsewhere.
+func TestTodayViewKeyResolvesForEveryFocusedKind(t *testing.T) {
+	res := keymap.NewResolver(catalog.NewDefault(), nil)
+	feed := func(page, kind string) string {
+		res.Reset()
+		return res.Feed("alt+y", domain.Facts{
+			Page: page, MajorMode: "normal", MinorModes: []string{"minor." + kind}, FocusedKind: kind, HasFocus: kind != "",
+		}).Binding.Action
+	}
+	const want = "task.hub_cycle_today_view"
+	for _, kind := range []string{"", "task", "lane", "run", "pane", "turn", "question", "document", "pr", "snippet", "link", "video"} {
+		if got := feed("tasks", kind); got != want {
+			t.Errorf("alt+y on a %q row runs %q, want %q", kind, got, want)
+		}
+	}
+	if got := feed("agents", "pane"); got == want {
+		t.Errorf("alt+y on Agents runs %q", got)
 	}
 }

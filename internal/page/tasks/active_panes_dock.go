@@ -261,7 +261,7 @@ func (p *Page) activePaneRows(s page.Snapshot) []activePaneRow {
 	return rows
 }
 
-// activePanesDockHeight returns how many terminal rows the dock uses out of bodyAvail (h - 1).
+// activePanesDockHeight returns how many terminal rows the dock uses out of bodyAvail (the height of bodyOf).
 func (p *Page) activePanesDockHeight(bodyAvail int, s page.Snapshot) int {
 	if p.modal || bodyAvail < 7 || !activePanesDockEnabled(s) {
 		return 0

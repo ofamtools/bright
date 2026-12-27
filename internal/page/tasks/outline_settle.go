@@ -32,8 +32,9 @@ func (p *Page) settleFull(w, h int, modalOpen bool, s page.Snapshot) []page.Effe
 	if p.jumping != "" && (!split || len(tasks) == 0 || p.pageKey(tasks[curIdx].ID) != p.jumping) {
 		effects = append(effects, p.stopJump()...)
 	}
-	p.settleDock(max(1, h-1), s)
-	fr := p.frameOf(render.Rect{W: w, H: h}, p.focusedTask(tasks), s)
+	p.area = render.Rect{W: w, H: h}
+	p.settleDock(p.mainBody(s).H, s)
+	fr := p.frameOf(p.area, p.focusedTask(tasks), s)
 	bodyH, outlineW := fr.list.H, fr.list.W
 	if fr.hasHub {
 		p.hubRect = fr.hub

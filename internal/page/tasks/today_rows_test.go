@@ -173,3 +173,59 @@ func TestTodayFilterSwitchesAssignedAndCreatedModified(t *testing.T) {
 		t.Fatalf("opt-out must hide Today views sub-bar:\n%s", outOff)
 	}
 }
+
+// The Today tabs take a row of the body, so the dock goes one row of height earlier. Its
+// focus must go with it, and its cursor must know how many rows are drawn.
+func TestTodayTabsAndDockAgreeOnTheBodyHeight(t *testing.T) {
+	s := newFakeSnap()
+	s.w, s.h, s.fw = 140, 40, 140
+	s.flags["ui.tasks_active_panes_dock"] = true
+	s.records["task"] = []domain.Record{
+		rec("task", "t1", map[string]any{"title": "Only Task", "status": "todo", "level": 1, "todayDate": todayISO(s)}),
+	}
+	for _, id := range []string{"p1", "p2", "p3", "p4"} {
+		s.panes = append(s.panes, page.Pane{Record: rec("pane", id, map[string]any{
+			"title": "Worker " + id, "harness": "claude", "runStatus": "running", "alive": true,
+		})})
+	}
+	full, _ := Specs()
+	p := full.New().(*Page)
+	// The page is lower than MainSize says, as in the app, where that counts the rows around it.
+	layout := func(h int) string {
+		p.Do(page.Settle{W: 140, H: h}, s)
+		scr := render.NewScreen(140, h)
+		p.Draw(page.Canvas{Screen: scr, Area: render.Rect{W: 140, H: h}, Palette: render.DefaultPalette(), Live: true}, s)
+		return screenPlain(scr)
+	}
+	p.Do(page.Command{Name: "toggle_today"}, s)
+	layout(30)
+	p.Do(page.Window{Step: 1, Vertical: true}, s)
+
+	// 17 rows give 15 of body and 3 panes. Counting one header row, or MainSize, gives 4.
+	for _, h := range []int{17, 12, 10} {
+		out := layout(h)
+		f := p.Facts(s)
+		if f.Extra["dockFocus"] != "true" {
+			t.Fatalf("height %d: the visible dock lost its focus:\n%s", h, out)
+		}
+		drawn := strings.Count(out, "Worker p")
+		if got := f.Cursor.ViewBottom - f.Cursor.ViewTop + 1; drawn > 0 && got != drawn {
+			t.Errorf("height %d: the cursor sees %d dock rows, %d are drawn:\n%s", h, got, drawn, out)
+		}
+	}
+
+	out := layout(8)
+	if strings.Contains(out, "Active Panes") || !strings.Contains(out, "Only Task") {
+		t.Fatalf("8 rows with Today tabs must show the task and no dock:\n%s", out)
+	}
+	if f := p.Facts(s); f.Extra["dockFocus"] == "true" || f.Focused.ID != "t1" {
+		t.Errorf("focus is on %s, extra %+v, want the visible task t1", f.Focused.Ref(), f.Extra)
+	}
+
+	// Without the tabs the same 8 rows have room for the dock.
+	s.flags[domain.TodayViewsSetting] = false
+	p.Do(page.Window{Step: 1, Vertical: true}, s)
+	if out := layout(8); !strings.Contains(out, "Active Panes") || p.Facts(s).Extra["dockFocus"] != "true" {
+		t.Errorf("8 rows without Today tabs must keep the focused dock:\n%s", out)
+	}
+}

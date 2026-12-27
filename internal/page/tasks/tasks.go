@@ -24,6 +24,7 @@ type Page struct {
 	todayOnly       bool
 	todayDate       string
 	todayView       string
+	area            render.Rect // the size of the last layout
 	index           hubMemo
 	days            dayMemo
 	hubFocus        bool
@@ -315,8 +316,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	if dockFocused {
 		rows := p.activePaneRows(s)
 		at := clamp(p.dockIdx, len(rows))
-		_, mh, _ := s.MainSize()
-		visH := max(1, p.activePanesDockHeight(max(1, mh-1), s)-1)
+		visH := max(1, p.activePanesDockHeight(p.mainBody(s).H, s)-1)
 		vt := clamp(p.dockScroll, max(1, len(rows)))
 		vb := min(max(0, len(rows)-1), vt+visH-1)
 		f.Cursor = page.Cursor{
@@ -412,8 +412,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		if !p.modal && p.dockFocused(s) {
 			rows := p.activePaneRows(s)
 			p.dockIdx = clamp(in.Index, len(rows))
-			_, mh, _ := s.MainSize()
-			p.settleDock(max(1, mh-1), s)
+			p.settleDock(p.mainBody(s).H, s)
 		} else if !p.modal && p.hubFocused(s) {
 			p.paneFilterFocus = false
 			tk, _ := p.hubTask(s)
