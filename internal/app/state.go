@@ -109,7 +109,6 @@ type dataCache struct {
 	pipelines      []domain.Record
 	steps          []domain.Record
 	pipeSteps      pipeStepCache
-	releasesAt     int64 // the epoch at which a release or an entry of a queue changed last
 	runs           []domain.Record
 	prs            []domain.Record
 	slackMsgs      []domain.Record
