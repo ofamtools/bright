@@ -29,13 +29,14 @@ type Source struct {
 	config    func(context.Context) ghcli.Config
 	token     func(ctx context.Context, login string) (string, error)
 	logins    func(ctx context.Context) ([]string, error)
-	allowExec func() bool
+	allowExec bool // off until AllowExec, so that no test reaches the owner's gh by accident
 }
 
-// New is GitHub with the logins and tokens of gh.
+// New is GitHub with the logins and tokens of gh. It reads nothing before AllowExec.
 func New() *Source { return NewWithConfig(nil) }
 
-// NewWithConfig is GitHub using gh settings read dynamically before each call.
+// NewWithConfig is GitHub using gh settings read dynamically before each call. It reads nothing
+// before AllowExec.
 func NewWithConfig(cfg func(context.Context) ghcli.Config) *Source {
 	s := &Source{client: &http.Client{Timeout: 40 * time.Second}, config: cfg}
 	s.token, s.logins = s.ghToken, s.ghLogins
@@ -48,11 +49,11 @@ func NewWith(url string, logins func() ([]string, error), token func(context.Con
 	if logins != nil {
 		fn = func(context.Context) ([]string, error) { return logins() }
 	}
-	return &Source{url: url, client: &http.Client{Timeout: 10 * time.Second}, token: token, logins: fn, allowExec: func() bool { return false }}
+	return &Source{url: url, client: &http.Client{Timeout: 10 * time.Second}, token: token, logins: fn}
 }
 
-// SetAllowExec injects a guard controlling whether this Source may run gh.
-func (s *Source) SetAllowExec(fn func() bool) { s.allowExec = fn }
+// AllowExec lets this Source run gh and reach GitHub. Call it before the first read.
+func (s *Source) AllowExec() { s.allowExec = true }
 
 func (s *Source) Name() string                                   { return domain.PullsSource }
 func (s *Source) Accounts(ctx context.Context) ([]string, error) { return s.logins(ctx) }
@@ -85,7 +86,8 @@ func (s *Source) restBaseURL(ctx context.Context) string {
 	return "https://" + host + "/api/v3"
 }
 
-// mayRun reports whether this Source may start gh or reach GitHub.
+// mayRun reports whether this Source may start gh or reach GitHub. BRIGHT_NO_EXEC=1 or 0 decides
+// it before AllowExec does.
 func (s *Source) mayRun() bool {
 	switch strings.TrimSpace(os.Getenv("BRIGHT_NO_EXEC")) {
 	case "1":
@@ -93,7 +95,7 @@ func (s *Source) mayRun() bool {
 	case "0":
 		return true
 	}
-	return s.allowExec == nil || s.allowExec()
+	return s.allowExec
 }
 
 // ghLogins reads the logins from gh's own file, without a call to GitHub.

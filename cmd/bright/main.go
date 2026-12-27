@@ -279,7 +279,7 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 		if abs, err := filepath.Abs(sockPath); err == nil {
 			_ = os.Setenv(agenthook.SocketEnv, abs) // for the hooks of agents in its panes
 		}
-		return daemon.Serve(sigCtx, daemonData{path: dbPath}, sockPath)
+		return daemon.Serve(sigCtx, daemonData{path: dbPath}, sockPath, (*daemon.Server).AllowGitHub)
 
 	case "start":
 		dc, err := daemon.EnsureRunning(dbPath, sockPath)
