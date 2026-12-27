@@ -106,7 +106,7 @@ func (e *Engine) execute(ctx context.Context, p *preparedRun) (domain.Record, er
 	e.saveMemory(ctx, p, memory)
 	reasonFor, reason, sent := first.to, first.reason, first.back
 	ends := func(status, summary string) { // noted at once, the record can take its time
-		e.noteEnd(runRec.ID, runEnd{status, summary, logs})
+		e.noteEnd(runRec.ID, runEnd{Status: status, Summary: summary, Logs: logs})
 	}
 	var seqErr error
 	if preflightErr != nil {
@@ -320,7 +320,7 @@ func (e *Engine) execute(ctx context.Context, p *preparedRun) (domain.Record, er
 		}
 	}
 
-	updatedRun, err := e.saveEnd(ctx, runRec.Ref(), runEnd{finalStatus, finalSummary, logs})
+	updatedRun, err := e.saveEnd(ctx, runRec.Ref(), runEnd{Status: finalStatus, Summary: finalSummary, Logs: logs})
 	if err != nil {
 		return runRec, err
 	}

@@ -374,6 +374,9 @@ func (a *App) do(p page.Page, in page.Intent) {
 		case page.Back:
 			if e.Page != "" {
 				a.ui.page = pageID(e.Page)
+				if rec, ok := a.storedRecord(e.At); ok {
+					a.tellShown(page.Reveal{Record: rec})
+				}
 				break
 			}
 			a.goBack(e.Else)

@@ -147,13 +147,13 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	rel, ok := p.shown()
 	if !ok {
 		if c.Name == "leave" {
-			return []page.Effect{page.Back{Page: "releases"}}
+			return []page.Effect{page.Back{Page: "releases", At: domain.Ref{Kind: "release", ID: p.id}}}
 		}
 		return nil
 	}
 	switch c.Name {
 	case "leave":
-		return []page.Effect{page.Back{Page: "releases"}}
+		return []page.Effect{page.Back{Page: "releases", At: domain.Ref{Kind: "release", ID: p.id}}}
 	case "older", "newer":
 		step, none := 1, "This is the oldest release that is known"
 		if c.Name == "newer" {

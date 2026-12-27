@@ -205,6 +205,7 @@ func New(opts Options) *App {
 		if !a.mux.IsRemote() {
 			a.mux.SetStateChangeCallback(a.onPaneStateChange)
 		}
+		a.hearPages()
 		type appKeySubscriber interface {
 			SetAppKeyCallback(fn func(keys []keymap.Key))
 		}

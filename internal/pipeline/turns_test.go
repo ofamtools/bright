@@ -110,6 +110,8 @@ func TestRunsWaitForTheirTurn(t *testing.T) {
 	w.start(e, "Wash", "wash3", false)
 	if old := w.start(e, "Wash", "wash2", true); old.StringProp("status") != "cancelled" || !strings.Contains(old.StringProp("summary"), "wash3") {
 		t.Errorf("the older one is %s: %s", old.StringProp("status"), old.StringProp("summary"))
+	} else if old.StringProp("replacedById") != "wash3" {
+		t.Errorf("the older one does not name the newer one: %v", old.Props["replacedById"])
 	}
 
 	w.start(e, "Dry", "dry1", false)
