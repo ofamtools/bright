@@ -1,4 +1,69 @@
 [
+{"version":"v0.3.160","since":"v0.3.159",
+"keys":[
+{"what":"new","now":{"id":"spec.query.open","title":"open in explorer","action":"query.open","key":"o","mode":"minor.query"}}
+,{"what":"new","now":{"id":"spec.query.run","title":"run query","action":"query.run","key":"r","mode":"minor.query"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.config_cell_focus","title":"Cell-First Focus on Config Tables","value":true}}
+,{"what":"new","now":{"id":"ui.data_query_bar","title":"Show Query Builder Bar on Data Explorer","value":true}}
+,{"what":"new","now":{"id":"ui.table_auto_expand_col","title":"Auto-Expand Focused Table Column","value":true}}
+,{"what":"changed","now":{"id":"files.track_marks","title":"Track Marked Files & Directories","value":false},"was":{"id":"files.track_marks","title":"Track Marked Files & Directories","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"query.list","title":"List saved queries"}}
+,{"what":"new","now":{"id":"query.open","title":"Open query in Data Explorer","key":"o"}}
+,{"what":"new","now":{"id":"query.run","title":"Run JSON property query","key":"r"}}
+,{"what":"new","now":{"id":"query.save","title":"Save reusable query"}}
+],
+"nouns":[
+{"what":"new","now":{"id":"query","title":"Queries"}}
+]},
+{"version":"v0.3.159","since":"v0.3.158",
+"keys":[
+{"what":"new","now":{"id":"bind.tasks.list_back","title":"all tasks","action":"task.leave_list","key":"h","mode":"normal","when":"page==tasks && tasksList==one && taskUnfolded!=true && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.tasks.list_back_arrow","title":"all tasks","action":"task.leave_list","key":"left","mode":"normal","when":"page==tasks && tasksList==one && taskUnfolded!=true && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.tasks.list_back_now","title":"all tasks","action":"task.leave_list","key":"backspace","mode":"normal","when":"page==tasks && tasksList==one"}}
+,{"what":"new","now":{"id":"bind.tasks.list_fold","title":"fold","action":"task.fold","key":"h","mode":"normal","when":"page==tasks && tasksList==one && taskUnfolded==true && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.tasks.list_fold_arrow","title":"fold","action":"task.fold","key":"left","mode":"normal","when":"page==tasks && tasksList==one && taskUnfolded==true && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.tasks.list_open","title":"open task","action":"task.fold","key":"l","mode":"normal","when":"page==tasks && tasksList==roots && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.tasks.list_open_arrow","title":"open task","action":"task.fold","key":"right","mode":"normal","when":"page==tasks && tasksList==roots && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.tasks.list_unfold","title":"unfold","action":"task.fold","key":"l","mode":"normal","when":"page==tasks && tasksList==one && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.tasks.list_unfold_arrow","title":"unfold","action":"task.fold","key":"right","mode":"normal","when":"page==tasks && tasksList==one && !dotFocused"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.tasks_list","title":"Tasks List","value":"tree"}}
+],
+"actions":[
+{"what":"new","now":{"id":"page.cycle_template","title":"Cycle page template"}}
+,{"what":"new","now":{"id":"task.leave_list","title":"Back to all root tasks"}}
+,{"what":"new","now":{"id":"task.open_list","title":"Open a task's own list"}}
+]},
+{"version":"v0.3.158","since":"v0.3.157",
+"keys":[
+{"what":"new","now":{"id":"spec.task.move","title":"move in tree","action":"task.move","key":"alt+m","mode":"minor.task","when":"focusedKind==task"}}
+,{"what":"new","now":{"id":"spec.task.move_done","title":"move to done","action":"task.move_done","key":"D","mode":"minor.task","when":"focusedKind==task"}}
+,{"what":"new","now":{"id":"spec.task.move_down","title":"move down","action":"task.move_down","key":"J","mode":"minor.task","when":"focusedKind==task"}}
+,{"what":"new","now":{"id":"spec.task.move_up","title":"move up","action":"task.move_up","key":"K","mode":"minor.task","when":"focusedKind==task"}}
+],
+"settings":[
+{"what":"new","now":{"id":"task.cascade_archive","title":"Cascade Archive to Subtasks","value":true}}
+,{"what":"new","now":{"id":"ui.input_command_timeout_sec","title":"Time for a Command in a Textbox","value":20}}
+,{"what":"new","now":{"id":"ui.ref_link_kinds","title":"Nouns Whose Text Makes Links","value":"task, checklist_item, document"}}
+,{"what":"new","now":{"id":"ui.ref_pills","title":"References as Pills","value":true}}
+,{"what":"new","now":{"id":"ui.scope_includes_subtasks","title":"Scope Includes Subtasks","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"input.insert_output","title":"Insert the output of a command"}}
+,{"what":"new","now":{"id":"input.pick_ref","title":"Insert a reference"}}
+,{"what":"new","now":{"id":"shell.output","title":"Run a command and get its output"}}
+,{"what":"new","now":{"id":"task.move","title":"Move task in tree","key":"alt+m"}}
+,{"what":"new","now":{"id":"task.move_bottom","title":"Move task to bottom (before done)"}}
+,{"what":"new","now":{"id":"task.move_done","title":"Move task to done list","key":"D"}}
+,{"what":"new","now":{"id":"task.move_down","title":"Move task down","key":"J"}}
+,{"what":"new","now":{"id":"task.move_top","title":"Move task to top"}}
+,{"what":"new","now":{"id":"task.move_up","title":"Move task up","key":"K"}}
+]},
 {"version":"v0.3.157","since":"v0.3.156",
 "settings":[
 {"what":"new","now":{"id":"ui.release_on_records","title":"Records: Say Which Release","value":true}}

@@ -249,12 +249,7 @@ func BuiltinActions() []ActionSpec {
 			ID: "record.paste", Noun: "record", Verb: "paste", Single: true,
 			Title: "Paste copied record or text", Description: "Paste the last yanked record below the cursor (or paste text into the Feed composer).",
 			Tier: "atomic", Mode: "normal", DefaultKey: "p", ShortLabel: "paste",
-			Params: []ParamSpec{
-				{Name: "kind", Type: "ref", TargetKind: "noun"},
-				{Name: "id", Type: "ref", TargetKindFrom: "kind"},
-				{Name: "afterId", Type: "ref", TargetKind: "task", Description: "Optional task ID to insert the pasted task directly after"},
-				{Name: "text", Type: "string", Description: "Optional text to paste as a new task"},
-			},
+			Params: pasteParams(),
 		},
 		{
 			ID: "record.undo", Noun: "record", Verb: "undo",
@@ -362,14 +357,14 @@ func BuiltinActions() []ActionSpec {
 			Title: "Indent into subtask", Description: "Nest focused task as a subtask of the task above it.",
 			Tier: "atomic", Mode: "minor.task", DefaultKey: ">", ShortLabel: "indent",
 			When:   "focusedKind==task",
-			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "task", Required: true}},
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "task", Required: true}, {Name: "parentId", Type: "ref", TargetKind: "task", Description: "Optional target parent task to indent under."}},
 		},
 		{
 			ID: "task.outdent", Noun: "task", Verb: "outdent", Single: true,
 			Title: "Outdent subtask", Description: "Promote a subtask up one hierarchy level.",
 			Tier: "atomic", Mode: "minor.task", DefaultKey: "<", ShortLabel: "outdent",
 			When:   "focusedKind==task",
-			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "task", Required: true}},
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "task", Required: true}, {Name: "scopeId", Type: "ref", TargetKind: "scope", Description: "Optional active scope to preserve membership in."}},
 		},
 		{
 			ID: "task.fold", Noun: "task", Verb: "fold", Single: true,

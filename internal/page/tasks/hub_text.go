@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"bright/internal/domain"
+	"bright/internal/page/refpill"
 	"bright/internal/render"
 	"bright/internal/vt"
 
@@ -127,16 +128,18 @@ func wrapFirstThenRest(text string, firstW, restW int) []string {
 			out = append(out, strings.TrimRight(ln, " "))
 		}
 	}
-	return out
+	return refpill.Carry(out)
 }
 
 // hubDetailLines builds the full, unwrapped-into-lines Title + Body display for the right
 // column of the Tasks page. When a task has a distinct custom title and body, both are
 // rendered in full; when title is an auto-compacted prefix of body, the full body is shown
 // without duplicating the abbreviated title.
-func hubDetailLines(t domain.Record, firstW, bodyW int) []hubDetailLine {
-	rawTitle := strings.TrimSpace(t.StringProp("title"))
-	rawBody := strings.TrimSpace(t.StringProp("body"))
+//
+// References in the text become pills.
+func hubDetailLines(t domain.Record, pills refpill.Set, firstW, bodyW int) []hubDetailLine {
+	rawTitle := pills.Show(strings.TrimSpace(t.StringProp("title")))
+	rawBody := pills.Show(strings.TrimSpace(t.StringProp("body")))
 	firstW = max(1, firstW)
 	bodyW = max(1, bodyW)
 
@@ -153,6 +156,7 @@ func hubDetailLines(t domain.Record, firstW, bodyW int) []hubDetailLine {
 	if hasDistinctTitle(t) {
 		titleLines := wrapFirstThenRest(rawTitle, firstW, bodyW)
 		bodyLines, _, _ := render.WrapCells(rawBody, 0, bodyW)
+		refpill.Carry(bodyLines)
 		out := make([]hubDetailLine, 0, len(titleLines)+len(bodyLines))
 		for _, ln := range titleLines {
 			out = append(out, hubDetailLine{text: ln, isBody: false})
@@ -173,6 +177,7 @@ func hubDetailLines(t domain.Record, firstW, bodyW int) []hubDetailLine {
 	}
 	if hasNL && strings.TrimSpace(restParas) != "" {
 		bodyLines, _, _ := render.WrapCells(restParas, 0, bodyW)
+		refpill.Carry(bodyLines)
 		for _, ln := range bodyLines {
 			out = append(out, hubDetailLine{text: strings.TrimRight(ln, " "), isBody: true})
 		}

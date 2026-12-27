@@ -1,6 +1,6 @@
-# Directional Focus Containers & Dot Semantics
+# Container Focus & Dot Semantics
 
-> Design contract for `task-a1cfdb29`, `task-f97f1276`, `task-ff4c97e3`, and `task-e81c2001`.
+> Design contract for `task-a1cfdb29`, `task-f97f1276`, `task-ff4c97e3`, `task-e81c2001` and `task-a8338544`.
 
 ## Core Idea
 
@@ -57,15 +57,26 @@ stateDiagram-v2
 - Passive/resting statuses (`captured`, `draft`, `final`, `fetched`, `saved`, `summarized`, `answered`, `dismissed`, `ready`, `idle`, `stopped`, `todo`, `merged`, `closed`, `passed`, `approved`) do not repaint the noun's color.
 - Setting `ui.dot_noun_glyphs` to `false` opts out and restores raw status-precedence coloring.
 
-### 2. Declarative Kind Exclusion (`ui.dot_excluded_kinds`, default `""`)
+### 2. How a dot is decided
 
-- `ui.dot_excluded_kinds` accepts a comma- or space-separated list of noun kinds (case-insensitive), e.g. `"pane,harness,turn"`.
-- Both the TUI dot pipeline (`internal/app/dots.go`) and headless `dot.list` (`internal/dispatch/handlers_dots.go`) filter out configured kinds.
-- The default value is `""` so view definitions (`record.dots`, `task.dots`) remain the baseline until the user excludes additional kinds.
-- Configure via CLI or Settings:
-  ```bash
-  bright record set --kind setting --id ui.dot_excluded_kinds --key value --value "pane,harness,turn"
-  ```
+1. **Links:** the record's reference properties in the order of `ui.dot_props`, then its relations, then live panes of a task.
+2. **`ui.dot_excluded_kinds`** (default empty) takes nouns out everywhere, also from `dot.list`.
+3. **The view** of shape `dots` (`record.dots`, `task.dots`, or the one in `noun.views.dots`) keeps the links for which its `when` holds. The built-in ones ask `{@dotbar}`: what the noun of the linked record says in **`showInDotBar`**.
+4. **Look:** the glyph and colour of the noun, and the colour of a state only when the state says more than "linked" (section 1).
+
+| `showInDotBar` | Dot | Nouns that come with it |
+| --- | --- | --- |
+| `always` (or not set) | yes | tasks, documents, pages, links, PRs, lanes, runs, repos, ... |
+| `live` | while it runs | `pane` |
+| `never` | no | `harness`, `turn`, files, settings and other parts of Bright |
+
+Nothing is hidden: the record page and `dot.list` have every link, and `dot.list` names the nouns that are not always dots.
+
+```bash
+bright record set --kind noun --id pane --key showInDotBar --value never
+```
+
+Bright sets these values once. A value that you set stays. A view that you edited keeps its own `when`.
 
 ### 3. Opt-Out Settings Summary
 
@@ -73,10 +84,18 @@ stateDiagram-v2
 | --- | --- | --- | --- |
 | `ui.dot_container_focus` | `bool` | `true` | Enable directional focus into containers (`enter` to enter, `esc` to leave). |
 | `ui.dot_noun_glyphs` | `bool` | `true` | Render plain dot links with noun schema glyph + color; override only on active/alert state. |
-| `ui.dot_excluded_kinds` | `string` | `""` | Comma-separated noun kinds excluded from dot bars and `dot.list` (e.g. `pane,harness,turn`). |
+| `ui.dot_excluded_kinds` | `string` | `""` | Comma-separated noun kinds excluded from dot bars and `dot.list`, on top of `showInDotBar` of each noun. |
 
 ## Reference Implementations
 
 - **`DotStrip` (`internal/app/dots.go`):** Owns `FocusContainer()`, `ContainerFocused()`, `HasBarFocus()`, `Enter()`, `Leave()`, `ClearFocus()`, `Summary()`, and `drawRecordDotStrip()` outer `pal.Focus` chrome.
 - **`focus.Page` (`internal/page/focus/focus.go`, `draw.go`):** Filter chip bar container reachable via `k`/`up` at row 0 (or empty list), with `enter` to browse chips (`h`/`l`), `enter` to apply, and `esc` to unwind.
 - **`focus.Preview` (`internal/page/focus/preview.go`):** Linked Items dot bar container reachable via `j`/`down` at the bottom of the preview body, with `enter` to enter child dots (`h`/`l`), `enter` to open, and `esc` to unwind inside -> container -> modal body -> close.
+- **Panes filter of Tasks > Threads (`internal/page/tasks/filter_scope.go`):** `k`/`up` at the top row reaches the "Panes" dropdown.
+- **`show.Page` (`internal/page/show/containers.go`):** `k`/`up` at the first spot reaches the dots in the head. `enter` goes in, `h`/`l` step, `enter` opens, `esc` goes one level back, `j` leaves.
+- **`navstage.Rail` (`internal/page/navstage`):** the list of sections of the template `nav`, on record pages and custom pages. `j`/`k` choose a section, `enter` or `l` goes into the content, `esc` or `h` comes back.
+
+## Where a link goes, and the templates
+
+- **`noun.showPage`** is the page that shows a record when a dot is opened: `show`, `self`, `custom:ID`, or names of pages (the first that lists the record). **`noun.showPages`** overrides it for links on one page: `{"tasks": "show"}`. `opensOn` stays what enter does on the record itself, and `showView` which layout the record page has.
+- **`template`** on a custom page or a view is `stack` or `nav`. `bright page cycle_template --id PAGE` goes to the next one. For the record pages of a noun choose `record.nav` with `g V`, or `bright view use --kind task --view record.nav`.

@@ -33,7 +33,19 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 			p.paneFilterFocus = false
 		}
 		p.selectTaskRowByClick(in.Index, s)
+		if in.Double && p.twoScreens(s) {
+			state := "expand"
+			if in.ID == p.openedTask(s) {
+				state = "collapse"
+			}
+			if more, done := p.foldOnScreen(state, in.ID, s); done {
+				effects = append(effects, more...)
+			}
+		}
 		return effects
+
+	case "all_tasks":
+		return append(p.leaveInputsForClick(), p.leaveList(s)...)
 
 	case "today_toggle":
 		if p.modal {

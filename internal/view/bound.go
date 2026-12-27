@@ -6,6 +6,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/refpill"
 	"bright/internal/render"
 	"bright/internal/vt"
 	"github.com/mattn/go-runewidth"
@@ -15,6 +16,7 @@ import (
 // which scroll. It holds everything Draw needs, so drawing reads no data.
 type Bound struct {
 	view     string
+	template string
 	root     domain.Record
 	head     []row
 	rows     []row
@@ -38,6 +40,7 @@ type Frame struct {
 	Inset      page.Inset
 	Dots       []domain.DotSpec
 	DotOptions render.DotRenderOptions
+	DotBar     bool // the strip as a whole has the focus
 	FocusedDot *domain.DotSpec
 }
 
@@ -264,6 +267,7 @@ type row struct {
 	tight   bool
 	cells   []cell
 	text    string
+	shown   string // text, with its references as pills
 	color   string
 	lines   int
 	attrs   vt.Attr
@@ -280,6 +284,8 @@ type row struct {
 
 func (r row) in() int     { return r.section }
 func (r row) empty() bool { return r.kind == "line" && len(r.cells) == 0 }
+
+func (r row) isDots() bool { return r.kind == "dots" }
 
 func (r row) record() domain.Record { return r.rec }
 
@@ -302,7 +308,7 @@ func (r row) below(root domain.Ref) domain.Ref {
 }
 
 func (r row) wrapped(w int) []textLine {
-	lines := markdownTop(r.text, w, r.lines, r.tight)
+	lines := markdownTop(r.shown, w, r.lines, r.tight)
 	if r.lines > 0 && len(lines) > r.lines && r.tight {
 		lines = lines[:r.lines] // a tight text ends its last line with the mark
 		last := &lines[r.lines-1]
@@ -335,7 +341,16 @@ func (r row) draw(f Frame, x, y, right, bottom int, bg vt.Color) int {
 		if rows > 0 {
 			opts := f.DotOptions
 			opts.RowBG, opts.EmptyHint = bg, ""
-			render.DrawDotStrip(scr, x, y, right-x, f.Dots, pal, opts)
+			onBar := f.DotBar && f.FocusedDot == nil
+			if onBar {
+				opts.RowBG = pal.FocusBg
+				scr.FillRect(render.Rect{X: x - 1, Y: y, W: right - x + 1, H: 1}, ' ', pal.Text, pal.FocusBg, 0)
+				scr.SetCell(x-1, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: pal.FocusBg, Width: 1})
+			}
+			end := render.DrawDotStrip(scr, x, y, right-x, f.Dots, pal, opts)
+			if onBar && end+2 < right {
+				scr.DrawTruncated(end+2, y, right-end-2, "enter browse · esc leave", pal.Focus, pal.FocusBg, vt.AttrBold)
+			}
 		}
 		if rows == 2 && f.FocusedDot != nil {
 			render.DrawDotDetail(scr, x, y+1, right-x, *f.FocusedDot, pal, bg)
@@ -518,9 +533,11 @@ func markdownTop(text string, w, limit int, tight bool) []textLine {
 			marked := inlineSpans(raw)
 			wrapped = render.Wrap(plainText(marked), w-indent)
 			if len(marked) > 1 || (len(marked) == 1 && marked[0].look != "") {
-				spans = spreadSpans(marked, wrapped)
+				spans = carryPills(spreadSpans(marked, wrapped))
 			}
 		}
+		// After the spans have got their letters: this adds marks that the spans do not know.
+		wrapped = refpill.Carry(wrapped)
 		if len(wrapped) == 0 {
 			wrapped = []string{""}
 		}

@@ -67,6 +67,8 @@ type Page struct {
 	sentTaskID      string
 	sentText        string
 	active          activeView // what the Active view shows
+	screens         screens    // the root tasks, or one of them with its tree
+	forest          taskForest
 }
 
 // Specs returns the full Tasks page and the Tasks modal, sharing one outliner board.
@@ -105,6 +107,17 @@ func Open(taskID string) page.Intent { return page.Command{Name: "open_task", Ar
 
 // SelectTask moves the outliner cursor to idx regardless of hub focus.
 func SelectTask(idx int) page.Intent { return page.Command{Name: "select_task", N: idx} }
+
+// ReturnTo puts the cursor back on the task of ref. Row idx counts when the list is one tree.
+func ReturnTo(ref domain.Ref, idx int) page.Intent {
+	return page.Command{Name: "return_to", N: idx, Arg: ref.Kind + ":" + ref.ID}
+}
+
+// OpenList shows a root task with its tree under it, in the place of the root tasks.
+func OpenList(taskID string) page.Intent { return page.Command{Name: "open_list", Arg: taskID} }
+
+// LeaveList goes back to the root tasks.
+func LeaveList() page.Intent { return page.Command{Name: "leave_list"} }
 
 // Indent indents or outdents the focused or currently edited task in place.
 func Indent(outdent bool) page.Intent {
@@ -260,7 +273,12 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 
 	vis := p.visible(s)
-	taskAt := p.b.at(len(vis))
+	taskAt := p.at(len(vis))
+	if opened := p.openedTask(s); opened != "" {
+		extra["taskList"], extra["openTask"] = "one", opened
+	} else if p.twoScreens(s) {
+		extra["taskList"] = "roots"
+	}
 	split := p.canSplit(s)
 	dockFocused := p.dockFocused(s)
 	hubFocused := p.hubFocus && !dockFocused && split
@@ -407,10 +425,24 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		extra["task"] = vis[taskAt].ID
 		f.View = p.viewOf(vis[taskAt], s)
 	}
+	f.Guards = p.listGuards(f.Focused, s)
 	return f
 }
 
 func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
+	switch in.(type) {
+	case page.Show, page.Reveal, page.Command, page.Select, page.Click:
+		p.uncover(s)
+	}
+	if p.modal {
+		p.b.lend()
+	}
+	effects := p.react(in, s)
+	p.noteFocus(s)
+	return effects
+}
+
+func (p *Page) react(in page.Intent, s page.Snapshot) []page.Effect {
 	switch in := in.(type) {
 	case page.Command:
 		return p.command(in, s)
@@ -428,6 +460,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			p.followHubRow(rows, s)
 		} else {
 			p.selectOutline(in.Index, s)
+			p.moveOffDone(s)
 		}
 	case page.JumpRoot:
 		p.paneFilterFocus = false
@@ -480,10 +513,15 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 
 func (p *Page) show(rec domain.Record, s page.Snapshot) {
 	if rec.Ref().IsZero() {
+		if id := p.b.stoodOn(); p.modal && id != "" { // the page lists other rows: start on its task
+			p.expandAncestors(id, p.baseTasks(s))
+			p.b.selectByID(p.visible(s), id)
+		}
 		return
 	}
 	if rec.Kind == "task" {
 		p.expandAncestors(rec.ID, p.baseTasks(s))
+		p.bringHome(rec.ID, s)
 		p.b.selectByID(p.visible(s), rec.ID)
 		return
 	}
@@ -566,9 +604,16 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		p.todayView = ""
 		p.view = 0
 		p.expandAncestors(c.Arg, allTasks(s))
+		p.bringHome(c.Arg, s)
 		p.b.selectByID(p.visible(s), c.Arg)
 	case "select_task":
 		p.b.setRawIdx(c.N)
+	case "return_to":
+		p.returnTo(c.Arg, c.N, s)
+	case "open_list":
+		return p.openList(c.Arg, s)
+	case "leave_list":
+		return p.leaveList(s)
 	case "focus_hub":
 		p.openDrawer(s)
 		p.hubFocus = true
@@ -605,8 +650,13 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	case "edit_space":
 		p.b.insertSpace()
 	case "commit_and_new":
-		if !tasksKeepSpacersEnabled(s) && p.b.isEmptyCreated() {
-			return p.b.commitEditWithTrim(p.visible(s), true)
+		if p.b.isEmptyCreated() {
+			if !tasksKeepSpacersEnabled(s) {
+				return p.b.commitEditWithTrim(p.visible(s), true)
+			}
+			// Before the edit ends: a search shows the blank line only while it is edited.
+			insert := p.insertRelative(false, s)
+			return append(p.b.commitSpacer(), insert...)
 		}
 		effects := p.b.commitEdit()
 		for i, ef := range effects {
@@ -621,6 +671,8 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		return p.indentInPlace(false, s)
 	case "outdent":
 		return p.indentInPlace(true, s)
+	case "task.move_up", "task.move_down", "task.move_top", "task.move_bottom", "task.move_done":
+		return p.moveTaskAction(c.Name, c.N, s)
 	case "hub_stop":
 		return p.stopHubInput()
 	case "jump_stop":
@@ -708,31 +760,7 @@ func (p *Page) startEdit(trigger string, s page.Snapshot) []page.Effect {
 	if len(visible) == 0 {
 		return p.insertRelative(false, s)
 	}
-	return p.b.startEdit(visible[p.b.at(len(visible))], trigger)
-}
-
-func (p *Page) indentInPlace(outdent bool, s page.Snapshot) []page.Effect {
-	var effects []page.Effect
-	targetID := ""
-	if p.b.isEditing() && p.b.editingID() != "" {
-		targetID = p.b.editingID()
-		effects = p.b.saveText()
-	} else if f := p.Facts(s); f.HasFocused && f.Focused.Kind == "task" {
-		targetID = f.Focused.ID
-	}
-	if targetID == "" {
-		return nil
-	}
-	act := "task.indent"
-	runArgs := map[string]any{"id": targetID}
-	if outdent {
-		act = "task.outdent"
-		if !p.modal && p.todayOnly && p.activeTodayView(s) == domain.TodayViewAssigned {
-			runArgs["todayDate"] = cmp.Or(p.todayDate, todayISO(s))
-		}
-	}
-	p.b.setPendingFocus(targetID)
-	return append(effects, page.Run{Action: act, Args: runArgs})
+	return p.b.startEdit(visible[p.at(len(visible))], trigger)
 }
 
 func (p *Page) insertRelative(above bool, s page.Snapshot) []page.Effect {
@@ -740,8 +768,14 @@ func (p *Page) insertRelative(above bool, s page.Snapshot) []page.Effect {
 	parentID := ""
 	level := 1
 	anchorID := ""
-	if len(visible) > 0 {
-		cur := visible[p.b.at(len(visible))]
+	if opened := p.openedTask(s); opened != "" && len(visible) > 0 && visible[p.at(len(visible))].ID == opened {
+		// From the heading a new task goes in as the first one of the opened task.
+		parentID, level, above = opened, max(1, visible[0].IntProp("level"))+1, true
+		if len(visible) > 1 {
+			anchorID = visible[1].ID
+		}
+	} else if len(visible) > 0 {
+		cur := visible[p.at(len(visible))]
 		anchorID = cur.ID
 		parentID = cur.StringProp("parentId")
 		level = max(1, cur.IntProp("level"))
@@ -766,7 +800,11 @@ func (p *Page) created(rec domain.Record, s page.Snapshot) []page.Effect {
 	}
 	p.b.startCreated(rec)
 	p.holdCreated(rec)
+	if sc, ok := page.ActiveScope(s); ok && !sc.IsEmpty() {
+		p.b.holdForScope(sc.ID, rec.ID)
+	}
 	p.expandAncestors(rec.ID, p.baseTasks(s))
+	p.bringOn(rec.ID, s)
 	p.b.selectCreated(p.visible(s), rec.ID)
 	return []page.Effect{page.Mode{Insert: true}}
 }
@@ -775,8 +813,9 @@ func (p *Page) finished(in page.Finished, s page.Snapshot) []page.Effect {
 	switch in.Action {
 	case "commit_and_new":
 		return p.insertRelative(false, s)
-	case "task.indent", "task.outdent":
+	case "task.indent", "task.outdent", "task.move_up", "task.move_down", "task.move_top", "task.move_bottom", "task.move":
 		p.expandAncestors(p.b.pendingFocus(), p.baseTasks(s))
+		p.bringOn(p.b.pendingFocus(), s)
 		p.b.applyPendingFocus(p.visible(s))
 	case "scope.create":
 		if in.Err == nil && p.pendingTagView != "" {
@@ -857,7 +896,11 @@ func (p *Page) viewTasks(s page.Snapshot) (all, base []domain.Record) {
 			domain.FilterImmunity{Editing: true, ActiveID: immuneID},
 		)
 	}
-	all = filterTasksByScope(all, s, immuneID)
+	var scopeHeld map[string]bool
+	if sc, ok := page.ActiveScope(s); ok && !sc.IsEmpty() {
+		scopeHeld = p.b.scopeHeldSet(sc.ID)
+	}
+	all = filterTasksByScope(all, s, immuneID, scopeHeld)
 	base = all
 	if p.modal {
 		return all, base

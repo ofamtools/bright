@@ -43,6 +43,13 @@ type Page struct {
 	pendingRef        domain.Ref
 	pendingProp       string
 	pendingClearToken string
+
+	conditions        map[string][]domain.QueryCondition // kind -> active JSON query conditions
+	matchMode         map[string]string                  // kind -> "and" or "or"
+	savedQuery        map[string]string                  // kind -> active saved query title
+	schemaOpen        bool                               // inline schema inspector drawer open
+	pendingQueryField string
+	pendingQueryOp    string
 }
 
 // Spec registers the page.
@@ -59,6 +66,9 @@ func Spec() page.Spec {
 				allCols:      map[string]bool{},
 				sortCol:      map[string]string{},
 				sortDir:      map[string]int{},
+				conditions:   map[string][]domain.QueryCondition{},
+				matchMode:    map[string]string{},
+				savedQuery:   map[string]string{},
 			}
 		},
 		Keys: []page.Key{
@@ -79,6 +89,9 @@ func Spec() page.Spec {
 			{Name: "=", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "reset_col"}},
 			{Name: "~", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "cycle_sort"}},
 			{Name: "alt+s", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "cycle_sort"}},
+			{Name: "q", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "query_menu"}},
+			{Name: "F", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "query_add_filter"}},
+			{Name: "Q", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "query_load_saved"}},
 		},
 	}
 }
@@ -190,7 +203,7 @@ func (p *Page) activeColIndex(cols []string) int {
 }
 
 func (p *Page) peekExtraLines(h int) int {
-	if p.peekExpanded && h >= 15 {
+	if (p.peekExpanded || p.schemaOpen) && h >= 15 {
 		return peekExtraH
 	}
 	return 0
@@ -231,6 +244,13 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	if p.peekExpanded {
 		extra["peek"] = "true"
+	}
+	if p.schemaOpen {
+		extra["schemaOpen"] = "true"
+	}
+	if conds := p.activeConditions(kind); len(conds) > 0 {
+		extra["queryFilters"] = fmt.Sprintf("%d", len(conds))
+		extra["queryMatch"] = p.activeMatchMode(kind)
 	}
 	if scCol := p.sortCol[kind]; scCol != "" && p.sortDir[kind] != 0 {
 		extra["sortCol"] = scCol
@@ -446,7 +466,9 @@ func (p *Page) effectiveBodyW() int {
 
 func (p *Page) computeWidths(s page.Snapshot, cols []string, rows []domain.Record, bodyW int) []int {
 	kind := p.kind(s)
-	return columnWidths(cols, p.schema(s), rows, s, bodyW, p.expandedCols[kind], p.customWidths[kind], p.allCols[kind])
+	autoExpand := s.Flag("ui.table_auto_expand_col", true)
+	hasFocus := !p.nounsFocus && p.activeScope(s) != grid.Row
+	return columnWidths(cols, p.schema(s), rows, s, bodyW, p.expandedCols[kind], p.customWidths[kind], p.allCols[kind], autoExpand, p.activeColIndex(cols), hasFocus)
 }
 
 func (p *Page) settleColumns(s page.Snapshot, rows []domain.Record) {
@@ -489,9 +511,38 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	case "toggle_peek":
 		p.peekExpanded = !p.peekExpanded
 		if p.peekExpanded {
+			p.schemaOpen = false
 			return []page.Effect{page.Status{Text: "Cell inspector open (K to close · O edit)"}}
 		}
 		return []page.Effect{page.Status{Text: "Cell inspector closed"}}
+	case "toggle_schema":
+		return p.toggleSchema(s)
+	case "query_menu":
+		return p.openQueryMenu(s)
+	case "query_menu_pick":
+		return p.applyQueryMenuPick(c.Arg, s)
+	case "query_add_filter":
+		return p.openFilterFieldPicker(s)
+	case "query_pick_field":
+		return p.applyFilterFieldPick(c.Arg, s)
+	case "query_pick_op":
+		return p.applyFilterOpPick(c.Arg, s)
+	case "query_pick_value":
+		return p.applyFilterValue(c.Arg, s)
+	case "query_remove_pick":
+		return p.applyRemoveFilterPick(c.Arg, s)
+	case "query_clear_filters":
+		return p.clearQueryFilters(s)
+	case "query_sort_pick":
+		return p.applySortFieldPick(c.Arg, s)
+	case "query_save":
+		return p.promptSaveQuery(s)
+	case "query_save_submit":
+		return p.saveQueryWithTitle(c.Arg, s)
+	case "query_load_saved":
+		return p.openSavedQueryPicker(s)
+	case "load_query":
+		return p.loadSavedQuery(c.Arg, s)
 	case "toggle_all_cols":
 		return p.toggleAllCols(s)
 	case "widen_col":
@@ -847,31 +898,30 @@ func (p *Page) kind(s page.Snapshot) string {
 // and system definitions in Data Explorer.
 func isScopeExemptNoun(kind string) bool {
 	switch kind {
-	case "scope", "setting", "noun", "view", "mode", "binding", "theme", "harness", "profile", "filter_mode", "prompt", "verb":
+	case "scope", "setting", "noun", "view", "mode", "binding", "theme", "harness", "profile", "filter_mode", "prompt", "verb", "query":
 		return true
 	default:
 		return false
 	}
 }
 
-// rawRecords are the underlying records of the selected noun narrowed by search
-// and active workspace scope (config/meta nouns stay unfiltered).
+// rawRecords are the underlying records of the selected noun narrowed by search,
+// active workspace scope, and Query Builder conditions (config/meta nouns stay unfiltered by scope).
 func (p *Page) rawRecords(s page.Snapshot) []domain.Record {
 	kind := p.kind(s)
 	rows := s.Find(kind, p.search.Text())
-	if isScopeExemptNoun(kind) {
-		return rows
-	}
-	if _, ok := page.ActiveScope(s); !ok {
-		return rows
-	}
-	out := make([]domain.Record, 0, len(rows))
-	for _, rec := range rows {
-		if page.ScopeMatches(s, rec) {
-			out = append(out, rec)
+	if !isScopeExemptNoun(kind) {
+		if _, ok := page.ActiveScope(s); ok {
+			out := make([]domain.Record, 0, len(rows))
+			for _, rec := range rows {
+				if page.ScopeMatches(s, rec) {
+					out = append(out, rec)
+				}
+			}
+			rows = out
 		}
 	}
-	return out
+	return p.filterByQuery(kind, rows)
 }
 
 // records are the displayed rows in the active view (Tree or Table).

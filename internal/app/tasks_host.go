@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -36,6 +37,27 @@ func (a *App) tasksEditing() bool { return a.tasksFacts().Extra["taskEditing"] =
 func (a *App) taskCursorIdx() int {
 	n, _ := strconv.Atoi(a.tasksFacts().Extra["taskIdx"])
 	return n
+}
+
+// openedTask is the task whose own list the Tasks page shows, while it does.
+func (a *App) openedTask() (domain.Record, bool) {
+	if !a.ui.onPage(pageTasks) || a.tasksModalOpen() {
+		return domain.Record{}, false
+	}
+	id := a.tasksFacts().Extra["openTask"]
+	if id == "" {
+		return domain.Record{}, false
+	}
+	return a.storedRecord(domain.Ref{Kind: "task", ID: id})
+}
+
+// pasteBeside says where a task pasted at rec goes: after it, or into the opened task from its
+// heading.
+func (a *App) pasteBeside(rec domain.Record) (param, id string) {
+	if opened, ok := a.openedTask(); ok && opened.ID == rec.ID {
+		return "parentId", rec.ID
+	}
+	return "afterId", rec.ID
 }
 
 func (a *App) tasksModalOpen() bool { return a.ui.overlay == overlayTasks }
@@ -122,6 +144,12 @@ func (a *App) insertTaskForPage(p page.Page, e page.InsertTask) {
 	if len(inheritProjs) > 0 {
 		props["projectId"] = inheritProjs[0]
 	}
+	scopeProjs, bindScopeID := a.applyActiveScopeToNewTaskProps(props, e.ParentID)
+	for _, sp := range scopeProjs {
+		if !slices.Contains(inheritProjs, sp) {
+			inheritProjs = append(inheritProjs, sp)
+		}
+	}
 	newRec, err := a.store.Create(ctx, "task", "", props)
 	if err != nil {
 		a.setStatus("Create task failed: "+err.Error(), true)
@@ -133,9 +161,16 @@ func (a *App) insertTaskForPage(p page.Page, e page.InsertTask) {
 	for _, pid := range inheritProjs {
 		_, _ = a.store.Relate(ctx, newRec.Ref(), "in_project", domain.Ref{Kind: "project", ID: pid}, nil)
 	}
+	if bindScopeID != "" {
+		a.bindTaskToScopeRecord(ctx, bindScopeID, newRec.Ref())
+	}
+	allSibs := a.taskTreeRecords()
+	if len(allSibs) == 0 {
+		allSibs = a.ui.cache.tasks
+	}
 	var siblings []domain.Record
 	inserted := false
-	for _, t := range a.ui.cache.tasks {
+	for _, t := range allSibs {
 		if t.StringProp("parentId") != e.ParentID {
 			continue
 		}

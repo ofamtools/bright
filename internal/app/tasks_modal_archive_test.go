@@ -3,9 +3,11 @@ package app
 import (
 	"bytes"
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
+	"bright/internal/catalog"
 	"bright/internal/domain"
 	"bright/internal/keymap"
 )
@@ -119,5 +121,86 @@ func TestTasksModalArchiveOptOutKeepsModalOpen(t *testing.T) {
 	f, ok := a.modalFacts(overlayTasks)
 	if !ok || !f.HasFocused || f.Focused.StringProp("title") != "Alpha" || f.Cursor.At != 0 {
 		t.Fatalf("expected cursor clamped to Alpha (idx 0), got idx=%d title=%q", f.Cursor.At, f.Focused.StringProp("title"))
+	}
+}
+
+// A command list opened from the Tasks modal acts on the modal's task, not on the page behind it.
+func TestCommandListsOverTasksModalKeepItsTask(t *testing.T) {
+	a := newTasksModalTestApp(t, 120, 32, "First task", "Second task")
+	key := func(name string) {
+		k := keymap.Key{Name: name}
+		if len(name) == 1 {
+			k.Rune = rune(name[0])
+		}
+		a.HandleKeyForTest(k)
+	}
+	a.switchPage(pageFeed)
+	key("T")
+	key("j")
+	for name, list := range map[string]overlayKind{";": overlayActions, ":": overlayPalette} {
+		key(name)
+		if a.ui.currentOverlay() != list {
+			t.Fatalf("%s: overlay = %q, want %q", name, a.ui.currentOverlay(), list)
+		}
+		if rec, ok := a.focusedRecord(); !ok || rec.Title() != "Second task" {
+			t.Fatalf("%s: focused = %q, want the modal's task", name, rec.Title())
+		}
+		found := false
+		for _, sp := range a.overlayActionsList(a.currentFacts()) {
+			found = found || sp.ID == "task.move_up"
+		}
+		if !found {
+			t.Fatalf("%s: the task's own actions are missing", name)
+		}
+		key("esc")
+		key("esc")
+		if !a.tasksModalOpen() {
+			t.Fatalf("%s: esc left overlay = %q, want the Tasks modal", name, a.ui.currentOverlay())
+		}
+	}
+
+	// A command that opens another page takes the modal away.
+	key(":")
+	for _, r := range "today.open_page" {
+		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
+	}
+	a.ui.overlayIdx = slices.IndexFunc(a.overlayActionsList(a.currentFacts()), func(sp catalog.ActionSpec) bool { return sp.ID == "today.open_page" })
+	if a.ui.overlayIdx < 0 {
+		t.Fatal("today.open_page is not in the palette")
+	}
+	pickFocused(a)
+	if a.ui.currentPage() != pageToday || a.ui.hasOverlay() {
+		t.Fatalf("page = %q, overlay = %q, want Today with no modal", a.ui.currentPage(), a.ui.currentOverlay())
+	}
+
+	// A list opened from a page afterwards does not bring the modal back.
+	key(";")
+	key("esc")
+	key("esc")
+	if a.ui.hasOverlay() {
+		t.Fatalf("overlay = %q after esc, want none", a.ui.currentOverlay())
+	}
+}
+
+func TestCountBeforeTaskMoveKey(t *testing.T) {
+	for _, modal := range []bool{true, false} {
+		a := newTasksModalTestApp(t, 120, 32, "First task", "Second task", "Third task", "Fourth task")
+		facts := func() string { f, _ := a.hostedFacts(); return f.Focused.Title() }
+		if modal {
+			a.HandleKeyForTest(keymap.Key{Name: "T", Rune: 'T'})
+			facts = func() string { f, _ := a.modalFacts(overlayTasks); return f.Focused.Title() }
+		} else {
+			a.switchPage(pageTasks)
+		}
+		if facts() != "First task" {
+			t.Fatalf("modal=%v: focused = %q", modal, facts())
+		}
+		id, _ := a.focusedRecord()
+		a.HandleKeyForTest(keymap.Key{Name: "2", Rune: '2'})
+		a.HandleKeyForTest(keymap.Key{Name: "J", Rune: 'J'})
+		rec, err := a.store.Get(context.Background(), id.Ref())
+		if err != nil || rec.IntProp("order") != 30 {
+			t.Fatalf("modal=%v: 2J gave order %d (%v), want 30", modal, rec.IntProp("order"), err)
+		}
 	}
 }

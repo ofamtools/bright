@@ -4,11 +4,13 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"bright/internal/dispatch"
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/agents"
+	"bright/internal/page/data"
 	"bright/internal/page/picker"
 	"bright/internal/page/pipelines"
 	"bright/internal/page/sandbox"
@@ -50,8 +52,27 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 				}
 			} else if isFSRecord {
 				switch actionID {
-				case "record.show", "record.set", "record.toggle_star", "record.toggle_pin",
-					"record.toggle_mark", "record.copy", "record.delete",
+				case "record.show":
+					a.rememberVirtualFS(rec)
+				case "record.copy":
+					// In-memory only: copy full path without persisting a SQLite record.
+				case "record.delete":
+					if a.store != nil {
+						if _, err := a.store.Get(context.Background(), rec.Ref()); err != nil {
+							a.setStatus("Not tracked in Bright (in-memory only)", false)
+							return
+						}
+					}
+				case "record.set":
+					// Only materialize on direct key/value writes; opening the edit form stays
+					// in-memory until the user actually commits a field change.
+					if strings.TrimSpace(domain.FormatValue(args["key"])) != "" {
+						rec = a.ensureFocusedFSRecord(rec)
+					} else {
+						a.rememberVirtualFS(rec)
+					}
+				case "record.toggle_star", "record.toggle_pin",
+					"record.toggle_mark",
 					"relation.add", "tag.set", "project.assign", "project.capture", "task.assign":
 					rec = a.ensureFocusedFSRecord(rec)
 				}
@@ -395,6 +416,37 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		}
 		return
 
+	case "task.move_up", "task.move_down", "task.move_top", "task.move_bottom", "task.move_done":
+		if !ok || rec.Kind != "task" {
+			a.setStatus("Focus a task to move it", true)
+			return
+		}
+		a.dispatchTaskMoveFromUI(actionID, args, rec)
+		return
+
+	case "task.move":
+		if !ok || rec.Kind != "task" {
+			a.setStatus("Focus a task to move it in the tree", true)
+			return
+		}
+		hasDest := strings.TrimSpace(domain.FormatValue(args["position"])) != "" ||
+			strings.TrimSpace(domain.FormatValue(args["parentId"])) != "" ||
+			strings.TrimSpace(domain.FormatValue(args["beforeId"])) != "" ||
+			strings.TrimSpace(domain.FormatValue(args["afterId"])) != "" ||
+			domain.Truthy(args["toRoot"])
+		if hasDest {
+			callArgs := map[string]any{"id": rec.ID}
+			for k, v := range args {
+				callArgs[k] = v
+			}
+			_ = a.runAction("task.move", callArgs)
+			a.refreshCacheIfNeeded()
+			a.refocusMovedTask(rec.ID)
+			return
+		}
+		a.openTaskMovePicker(rec)
+		return
+
 	case "pipeline.attach_step":
 		selPipe, found := a.selectedPipeline()
 		if !found {
@@ -664,7 +716,19 @@ func (a *App) runAction(actionID string, args map[string]any) error {
 	if a.systemAway(actionID, args) {
 		return nil
 	}
+	if actionID == "shell.output" { // it can take long, and stops by itself
+		a.setStatus("Running…", false)
+		a.runAway(actionID, args, time.Hour)
+		return nil
+	}
 	res, err := a.dispatcher.Execute(context.Background(), actionID, args)
+	if err == nil && (actionID == "task.create" || actionID == "task.add_subtask" || actionID == "record.create") {
+		if created, ok := res.Done.(domain.Record); ok && created.Kind == "task" {
+			a.applyActiveScopeToTaskRecord(context.Background(), created)
+		} else if created, ok := res.Data.(domain.Record); ok && created.Kind == "task" {
+			a.applyActiveScopeToTaskRecord(context.Background(), created)
+		}
+	}
 	return a.finished(actionID, args, res, err)
 }
 
@@ -723,8 +787,15 @@ func (a *App) showOutcome(actionID string, args map[string]any, res dispatch.Res
 		}
 	} else if res.UIEffect == "record.show" {
 		if rec, ok := res.Data.(domain.Record); ok && !rec.Ref().IsZero() {
+			a.rememberVirtualFS(rec)
 			a.reloadCache()
 			a.openRecordShow(rec.Ref())
+		}
+	} else if res.UIEffect == "data.apply_query" {
+		if rec, ok := res.Data.(domain.Record); ok && rec.Kind == "query" && rec.ID != "" {
+			a.reloadCache()
+			a.pushNavHistory()
+			a.openHostedPage(pageData, data.LoadQuery(rec.ID))
 		}
 	} else if res.UIEffect == readFile {
 		a.openReader(domain.FormatValue(res.Meta["path"]))

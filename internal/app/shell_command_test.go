@@ -110,6 +110,10 @@ func TestBangBindingOpensShellModalFromAnyPageAndRunsCommand(t *testing.T) {
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+	if !a.tasksModalOpen() { // the dialog closes, the Tasks modal under it stays
+		t.Fatalf("expected esc esc to go back to the Tasks modal, got overlay=%q", a.ui.overlay)
+	}
+	a.closeTasksModal()
 
 	// From Tasks page focused on tk, press `!`, type a CLI command, press Enter!
 	a.ui.page = pageTasks

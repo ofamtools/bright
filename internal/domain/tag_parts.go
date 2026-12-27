@@ -36,8 +36,9 @@ func TagPartSchema(schemas []NounSchema, part, noun string) (NounSchema, bool) {
 	return schemas[i], true
 }
 
-// sharedSchema has the properties of two nouns or more, those of the most nouns first. Where the
-// nouns differ in what a property can be, it is free and their choices are suggestions.
+// sharedSchema has the properties of two nouns or more, sorted alphabetically by display
+// name. Where nouns differ in type, target, or choices, the field becomes free text with
+// combined suggestions; where nouns differ in label/description, canonical names are used.
 func sharedSchema(schemas []NounSchema) NounSchema {
 	count, specs := map[string]int{}, map[string]PropertySpec{}
 	for _, sc := range schemas {
@@ -45,9 +46,22 @@ func sharedSchema(schemas []NounSchema) NounSchema {
 			count[spec.Name]++
 			spec.Default = nil
 			had, seen := specs[spec.Name]
-			if seen && (had.Type != spec.Type || had.TargetKind != spec.TargetKind || !slices.Equal(had.Options, spec.Options)) {
-				known := MergeList(slices.Concat(had.Options, had.Suggestions), slices.Concat(had.Options, had.Suggestions, spec.Options))
-				spec = PropertySpec{Name: spec.Name, Label: cmp.Or(had.Label, spec.Label), Type: PropString, Suggestions: known}
+			if seen {
+				if had.Type != spec.Type || had.TargetKind != spec.TargetKind || !slices.Equal(had.Options, spec.Options) {
+					known := MergeList(slices.Concat(had.Options, had.Suggestions), slices.Concat(had.Options, had.Suggestions, spec.Options))
+					label := ""
+					if had.Label == spec.Label {
+						label = had.Label
+					}
+					spec = PropertySpec{Name: spec.Name, Label: label, Type: PropString, Suggestions: known}
+				} else {
+					if had.Label != spec.Label {
+						spec.Label = ""
+					}
+					if had.Description != spec.Description {
+						spec.Description = ""
+					}
+				}
 			}
 			specs[spec.Name] = spec
 		}
@@ -58,7 +72,11 @@ func sharedSchema(schemas []NounSchema) NounSchema {
 			out.Properties = append(out.Properties, specs[name])
 		}
 	}
-	slices.SortStableFunc(out.Properties, func(a, b PropertySpec) int { return cmp.Compare(count[b.Name], count[a.Name]) })
+	slices.SortStableFunc(out.Properties, func(a, b PropertySpec) int {
+		la := strings.ToLower(cmp.Or(a.Label, HumanName(a.Name)))
+		lb := strings.ToLower(cmp.Or(b.Label, HumanName(b.Name)))
+		return cmp.Or(strings.Compare(la, lb), strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)))
+	})
 	return out
 }
 
