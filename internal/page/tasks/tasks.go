@@ -423,6 +423,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		extra["task"] = vis[taskAt].ID
 		f.View = p.viewOf(vis[taskAt], s)
 	}
+	f.Guards = p.listGuards(f.Focused, s)
 	return f
 }
 

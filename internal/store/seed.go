@@ -2445,7 +2445,7 @@ func defaultSettings() map[string]map[string]any {
 			"valueType":   "enum",
 			"options":     []string{"tree", "roots"},
 			"category":    "layout",
-			"description": "What the Tasks page lists: tree (all tasks with their subtasks) or roots (only the root tasks that are not done; space opens one with all of its tasks in the same place, h goes back).",
+			"description": "What the Tasks page lists: tree (all tasks with their subtasks) or roots (only the root tasks that are not done; l or space opens one with all of its tasks in the same place; there l unfolds, h folds or goes back, and backspace goes back at once; ctrl+w l goes to the hub).",
 		},
 		"ui.tasks_root_spacing": {
 			"title":       "Tasks Root Whitespace",

@@ -66,15 +66,45 @@ func TestRootTasksOpenInTheSamePlace(t *testing.T) {
 	if strings.Contains(got, "Garden") {
 		t.Fatalf("other root tasks do not show in an opened one\n%s", got)
 	}
-	u.press("space") // folds in place, as in the tree
-	if strings.Contains(u.screen(), "Banner") {
-		t.Fatal("space folds a subtask of the opened task")
+	hasBanner := func(want bool) {
+		t.Helper()
+		if strings.Contains(u.screen(), "Banner") != want {
+			t.Fatalf("Banner listed: %v, want %v\n%s", !want, want, u.screen())
+		}
+		if u.a.tasksFacts().Extra["hubFocus"] == "true" {
+			t.Fatal("the keys of the list went to the hub")
+		}
 	}
+	u.press("space") // folds in place, as in the tree
+	hasBanner(false)
+	u.press("l")
+	hasBanner(true)
+	u.press("l") // unfolded already
+	u.wantOn("web1")
+	u.press("j", "l") // nothing below it
+	u.wantOn("web11")
+	u.press("k", "h")
+	hasBanner(false)
+	u.wantOn("web1")
 	u.press("h")
 	u.wantOn("web")
 	u.wantTasks("Website", "Closed too early", "Garden", "Trip")
-	u.press("G", "space", "h")
+	u.press("G", "l", "left")
 	u.wantOn("trip")
+	u.press("g", "g", "right", "backspace") // at once, whatever is unfolded
+	u.wantOn("web")
+	u.press("ctrl+w", "l")
+	u.screen()
+	if u.a.tasksFacts().Extra["hubFocus"] != "true" {
+		t.Fatal("ctrl+w l goes to the hub")
+	}
+	u.press("ctrl+w", "h")
+	u.set("setting", "ui.tasks_list", "value", "tree")
+	u.screen()
+	u.press("l") // one tree: as ever
+	if u.screen(); u.a.tasksFacts().Extra["hubFocus"] != "true" {
+		t.Fatal("l goes to the hub in the tree")
+	}
 }
 
 func TestDoneRootTaskLeavesAndComesBack(t *testing.T) {
@@ -129,7 +159,7 @@ func TestSearchFromTheRootTasksFindsWhatIsInside(t *testing.T) {
 	u.wantTasks("Website")
 	u.press("space")
 	u.wantOn("web11")
-	u.press("h", "esc", "/")
+	u.press("backspace", "esc", "/")
 	u.text("finished thing")
 	u.press("enter")
 	u.wantTasks("Finished thing") // a search finds what is done too

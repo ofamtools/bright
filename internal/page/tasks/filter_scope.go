@@ -19,9 +19,6 @@ func (p *Page) canFocusPaneFilter(s page.Snapshot) bool {
 }
 
 func (p *Page) stepHubColumn(step int, s page.Snapshot) []page.Effect {
-	if step < 0 && !p.hubFocused(s) && p.openedTask(s) != "" {
-		return p.leaveList(s)
-	}
 	if !p.modal && step != 0 && p.hubFocused(s) && !p.paneFilterFocus && p.hubTab == threadTab && threadCardsEnabled(s) {
 		if eff, paged := p.pageFocusedThreadCard(step, s); paged {
 			return eff

@@ -287,6 +287,8 @@ type Facts struct {
 	// Places are the full paths on the disk that Show in Finder offers here, the first one
 	// first. Without any it is the place of the Focused record.
 	Places []string
+	// Guards are what the when of a binding can read about this page, such as tasksList==roots.
+	Guards map[string]string
 	// Badge names the page in the top bar, if it has no tab there.
 	Badge Badge
 	// Search is the page's own search box, or nil if it uses the shared one.

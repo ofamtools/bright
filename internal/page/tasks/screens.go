@@ -209,6 +209,23 @@ func (p *Page) openedTask(s page.Snapshot) string {
 // onRootScreen is true while the page lists the root tasks alone.
 func (p *Page) onRootScreen(s page.Snapshot) bool { return p.twoScreens(s) && p.openedTask(s) == "" }
 
+// listGuards say to the bindings which screen has the keys, and whether the task under the
+// cursor is unfolded in it. There are none while the hub or the dock has the keys.
+func (p *Page) listGuards(focused domain.Record, s page.Snapshot) map[string]string {
+	if !p.twoScreens(s) || p.b.isEditing() || p.hubFocused(s) || p.dockFocused(s) {
+		return nil
+	}
+	if p.onRootScreen(s) {
+		return map[string]string{"tasksList": "roots"}
+	}
+	guards := map[string]string{"tasksList": "one"}
+	fv := p.foldView(s)
+	if p.foldingEnabled(s) && fv.hasChildren(focused.ID) && !fv.isHeading(focused.ID) && !p.b.isCollapsed(focused.ID) {
+		guards["taskUnfolded"] = "true"
+	}
+	return guards
+}
+
 // at is the row of the cursor among n. Under the Tasks modal the shared cursor is the modal's,
 // so the page stays where it was.
 func (p *Page) at(n int) int {
@@ -336,7 +353,7 @@ func (p *Page) openList(taskID string, s page.Snapshot) []page.Effect {
 		}
 	}
 	p.b.selectAt(at, len(rows))
-	return []page.Effect{page.Status{Text: foldLabel(f.task(root)) + " · h goes back to all tasks"}}
+	return []page.Effect{page.Status{Text: foldLabel(f.task(root)) + " · backspace goes back to all tasks"}}
 }
 
 // leaveList goes back to the root tasks: to the task that was open, or to the row where it was
