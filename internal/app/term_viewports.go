@@ -206,7 +206,7 @@ func (a *App) renderTermViewports(pal render.Palette) {
 		if !vp.inOverlay && occluder.W > 0 && occluder.H > 0 {
 			occ = occluder
 		}
-		clipped := intersectRect(vp.shown(), screenRect)
+		clipped := intersectRect(viewportShown(vp), screenRect)
 		vis := subtractRect(clipped, occ)
 		area := 0
 		for _, r := range vis {
@@ -366,7 +366,7 @@ func (a *App) renderTermViewports(pal render.Palette) {
 				})
 			}
 
-			full := rv.vp.placed(snap, lastRow)
+			full := viewportPlaced(rv.vp, snap, lastRow)
 			if isOwner {
 				for _, vr := range rv.visRects {
 					a.screen.BlitVTClipped(full, vr, snap, pal.Text, rv.vp.bg, rv.vp.live)

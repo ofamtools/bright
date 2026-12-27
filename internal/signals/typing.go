@@ -84,6 +84,21 @@ func (rc recentCapture) continues(kind, value string, fromPrompt bool) bool {
 	return isContinuation(kind, rc.Value, value) || rc.Typed && isEdit(kind, rc.Value, value)
 }
 
+// endTyping says that the input box of a pane was sent and is empty now: what is typed next is
+// no edit of what stood in it.
+func (e *Extractor) endTyping(paneID string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for key, entries := range e.recent {
+		if pane, _, _ := strings.Cut(key, "\x00"); pane != paneID {
+			continue
+		}
+		for i := range entries {
+			entries[i].Typed = false
+		}
+	}
+}
+
 // isEdit reports whether two values are the same but for one place, which is a small part of them.
 func isEdit(kind, prev, next string) bool {
 	switch kind {

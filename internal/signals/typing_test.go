@@ -59,6 +59,35 @@ func TestWhatIsTypedIsCapturedOnce(t *testing.T) {
 	}
 }
 
+// What stood in the box and was sent as it was, or was taken out again, is not overwritten by
+// the next prompt, however alike the two are.
+func TestTheNextPromptKeepsWhatWasSent(t *testing.T) {
+	ctx := context.Background()
+	for name, sent := range map[string]string{
+		"sent as it was":    "read internal/page/agents/draw.go",
+		"sent without path": "read the drawing code",
+	} {
+		t.Run(name, func(t *testing.T) {
+			st := openTestStore(t)
+			now := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+			ext := NewExtractor(st)
+			ext.SetNowFunc(func() time.Time { return now })
+			ext.ScanScreen(ctx, "pane-1", "", "❯ read internal/page/agents/draw.go", NewTyping("", true))
+			ext.ScanUserPrompt(ctx, "pane-1", "", sent)
+			now = now.Add(time.Minute)
+			ext.ScanScreen(ctx, "pane-1", "", "❯ read internal/page/agents/keys.go", NewTyping("", true))
+			ext.ScanUserPrompt(ctx, "pane-1", "", "read internal/page/agents/keys.go")
+			recs, err := st.List(ctx, domain.Query{Kind: domain.CodeFileKind})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(recs) != 2 {
+				t.Fatalf("want both files, got %d: %+v", len(recs), recs)
+			}
+		})
+	}
+}
+
 func TestPathAndURLForms(t *testing.T) {
 	for text, want := range map[string]ExtractedDoc{
 		"[plan](<docs/my plan.md>)":                  {Path: "docs/my plan.md"},

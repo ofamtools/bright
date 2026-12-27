@@ -5,17 +5,17 @@ import (
 	"bright/internal/vt"
 )
 
-// shown is where a viewport is on the screen.
-func (vp termViewport) shown() render.Rect {
+// viewportShown is where a viewport is on the screen.
+func viewportShown(vp termViewport) render.Rect {
 	if vp.window.W > 0 && vp.window.H > 0 {
 		return vp.window
 	}
 	return vp.rect
 }
 
-// placed is where the whole terminal lies, so that its window shows the row with the last text
+// viewportPlaced is where the whole terminal lies, so that its window shows the row with the last text
 // at the bottom, and always the cursor.
-func (vp termViewport) placed(snap vt.Snapshot, lastRow int) render.Rect {
+func viewportPlaced(vp termViewport, snap vt.Snapshot, lastRow int) render.Rect {
 	if vp.window.W <= 0 || vp.window.H <= 0 {
 		return vp.rect
 	}
