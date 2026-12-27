@@ -93,7 +93,7 @@ var offers = map[string]offer{
 	"history":    {same: true, vars: []string{"seq", "time", "event", "fields", "undone"}},
 	"tags":       {kinds: []string{"tag"}, vars: []string{"name", "color"}},
 	"projects":   {kinds: []string{"project"}},
-	"links":      {vars: []string{"edge", "live", "owner"}},
+	"links":      {vars: []string{"edge", "live", "owner", "dotbar"}},
 	"lanes":      {kinds: []string{"lane", "run"}, vars: []string{"own", "root", "depth"}, title: []string{"root"}},
 	"slots":      {same: true, vars: []string{"slot", "row", "show", "now", "when", "style", "says", "view", "used"}},
 	"samples":    {vars: []string{"view"}},

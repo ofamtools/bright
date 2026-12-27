@@ -283,7 +283,7 @@ func (c *Courier) explain(ctx context.Context, rec domain.Record, why string) {
 
 // ended is careful about a pane that is not here: another process can run it.
 func (c *Courier) ended(ctx context.Context, paneID string, here bool) bool {
-	return here || c.d.paneRecord(ctx, paneID).StringProp("runStatus") == "exited"
+	return here || c.d.paneClosed(ctx, paneID)
 }
 
 func (c *Courier) hold(ctx context.Context, rec domain.Record, why string) {

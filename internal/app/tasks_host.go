@@ -39,6 +39,27 @@ func (a *App) taskCursorIdx() int {
 	return n
 }
 
+// openedTask is the task whose own list the Tasks page shows, while it does.
+func (a *App) openedTask() (domain.Record, bool) {
+	if !a.ui.onPage(pageTasks) || a.tasksModalOpen() {
+		return domain.Record{}, false
+	}
+	id := a.tasksFacts().Extra["openTask"]
+	if id == "" {
+		return domain.Record{}, false
+	}
+	return a.storedRecord(domain.Ref{Kind: "task", ID: id})
+}
+
+// pasteBeside says where a task pasted at rec goes: after it, or into the opened task from its
+// heading.
+func (a *App) pasteBeside(rec domain.Record) (param, id string) {
+	if opened, ok := a.openedTask(); ok && opened.ID == rec.ID {
+		return "parentId", rec.ID
+	}
+	return "afterId", rec.ID
+}
+
 func (a *App) tasksModalOpen() bool { return a.ui.overlay == overlayTasks }
 
 func (a *App) openTasksModal() {
