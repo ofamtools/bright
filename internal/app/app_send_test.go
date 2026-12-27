@@ -2,10 +2,12 @@ package app
 
 import (
 	"context"
+	"io"
 	"strings"
 	"testing"
 
 	"bright/internal/keymap"
+	"bright/internal/mux"
 )
 
 func TestAppSendActionExecutesKeystrokes(t *testing.T) {
@@ -71,5 +73,33 @@ func TestAppSendCommandTargetAndPalettePrompt(t *testing.T) {
 	a.HandleKeyForTest(keymap.Key{Name: "enter", Raw: []byte{'\r'}})
 	if a.ui.page != pageAgents {
 		t.Fatalf("page = %q after submitting 'g 4' in Send Keystrokes dialog, want %q", a.ui.page, pageAgents)
+	}
+}
+
+// pageMux is a daemon that hands over the pages that others ask for.
+type pageMux struct {
+	mux.Backend
+	ask func(page string)
+}
+
+func (m *pageMux) SetPageCallback(fn func(page string)) { m.ask = fn }
+
+// A page that an agent asks for comes up at the next frame, and no key goes on into what the owner
+// typed in before.
+func TestAPageFromOutsideOpensInThisWindow(t *testing.T) {
+	a, _, _ := newReplyRig(t, 140, 42)
+	outside := &pageMux{Backend: a.mux}
+	a.mux = outside
+	a.hearPages()
+	a.ui.majorMode = "insert"
+	outside.ask("tasks")
+	a.RenderFrame(io.Discard)
+	if a.ui.page != pageTasks || a.ui.typing() {
+		t.Fatalf("on %q, still typing %v", a.ui.page, a.ui.typing())
+	}
+	outside.ask("nowhere")
+	a.RenderFrame(io.Discard)
+	if a.ui.page != pageTasks || !strings.Contains(a.ui.statusMsg, "nowhere") {
+		t.Fatalf("a wrong name leads to %q and says %q", a.ui.page, a.ui.statusMsg)
 	}
 }

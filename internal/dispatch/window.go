@@ -1,6 +1,10 @@
 package dispatch
 
-import "context"
+import (
+	"context"
+	"errors"
+	"fmt"
+)
 
 // offWindow is for an action that runs on another thread than the window's: the record that
 // it is for, and the way to do something on the window's thread.
@@ -50,4 +54,25 @@ func (d *Dispatcher) focusSnapshot(ctx context.Context) any {
 		return nil
 	}
 	return fn()
+}
+
+// sendToPage has the open windows go to a page, for a caller outside of them. Which pages there are
+// only a window knows, so it is the one that tells of a wrong name.
+func (d *Dispatcher) sendToPage(page string) (Result, error) {
+	windows, ok := d.mux.(interface{ SendPage(string) (int, error) })
+	if !ok {
+		return Result{}, errors.New("nothing was opened: no window of Bright can be reached from here")
+	}
+	told, err := windows.SendPage(page)
+	if err != nil {
+		return Result{}, fmt.Errorf("nothing was opened: %w", err)
+	}
+	if told == 0 {
+		return Result{}, errors.New("nothing was opened: no window of Bright is open")
+	}
+	text := "Asked the open window to go to " + page
+	if told > 1 {
+		text = fmt.Sprintf("Asked %d open windows to go to %s", told, page)
+	}
+	return Result{ActionID: "ui.page.goto", Message: text, Done: map[string]any{"page": page, "delivered": told}}, nil
 }

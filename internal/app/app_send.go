@@ -20,6 +20,28 @@ func (a *App) EnqueueKeys(keys []keymap.Key) {
 	}
 }
 
+// hearPages lets this window go to a page that somebody asks for from outside, such as an agent.
+func (a *App) hearPages() {
+	type pageSubscriber interface{ SetPageCallback(func(page string)) }
+	if sub, ok := a.mux.(pageSubscriber); ok {
+		sub.SetPageCallback(func(page string) {
+			a.calls.leave(func() { a.goFromOutside(page) }, a.markDirty)
+		})
+	}
+}
+
+// goFromOutside goes to a page like a click on its tab: what the owner typed into stays behind, and
+// gets no more keys. A modal stays open over the page.
+func (a *App) goFromOutside(page string) {
+	a.queue.asRemote(func() {
+		if !a.ui.hasOverlay() {
+			a.ui.exitTransientModes()
+		}
+		_ = a.runAction("ui.page.goto", map[string]any{"page": page}) // the status line has the error
+		a.saveMove()
+	})
+}
+
 func hasAppSendInput(args map[string]any) bool {
 	if args == nil {
 		return false

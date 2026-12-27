@@ -507,6 +507,9 @@ func (d *Dispatcher) handleUIHeadless(ctx context.Context, actionID string, args
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Minor mode %s enabled=%v", modeID, next), Done: updated}, nil
 
+	case "ui.page.goto":
+		return d.sendToPage(strArg(args, "page"))
+
 	case "ui.sandbox.open":
 		return Result{
 			ActionID: actionID,
