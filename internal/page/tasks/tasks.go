@@ -23,6 +23,8 @@ type Page struct {
 	view            int
 	todayOnly       bool
 	todayDate       string
+	todayView       string
+	area            render.Rect // the size of the last layout
 	index           hubMemo
 	days            dayMemo
 	hubFocus        bool
@@ -294,6 +296,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	if p.todayOnly {
 		extra["todayDate"] = cmp.Or(p.todayDate, todayISO(s))
+		extra["todayView"] = p.activeTodayView(s)
 	}
 
 	f := page.Facts{
@@ -313,8 +316,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	if dockFocused {
 		rows := p.activePaneRows(s)
 		at := clamp(p.dockIdx, len(rows))
-		_, mh, _ := s.MainSize()
-		visH := max(1, p.activePanesDockHeight(max(1, mh-1), s)-1)
+		visH := max(1, p.activePanesDockHeight(p.mainBody(s).H, s)-1)
 		vt := clamp(p.dockScroll, max(1, len(rows)))
 		vb := min(max(0, len(rows)-1), vt+visH-1)
 		f.Cursor = page.Cursor{
@@ -410,8 +412,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		if !p.modal && p.dockFocused(s) {
 			rows := p.activePaneRows(s)
 			p.dockIdx = clamp(in.Index, len(rows))
-			_, mh, _ := s.MainSize()
-			p.settleDock(max(1, mh-1), s)
+			p.settleDock(p.mainBody(s).H, s)
 		} else if !p.modal && p.hubFocused(s) {
 			p.paneFilterFocus = false
 			tk, _ := p.hubTask(s)
@@ -553,6 +554,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		return append(effects, page.Close{})
 	case "open_task":
 		p.todayOnly = false
+		p.todayView = ""
 		p.view = 0
 		p.expandAncestors(c.Arg, allTasks(s))
 		p.b.selectByID(p.visible(s), c.Arg)
@@ -576,13 +578,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	case "hub_expand":
 		return p.expandHubRow(s)
 	case "toggle_today":
-		p.todayOnly = !p.todayOnly
-		p.b.setRawIdx(0)
-		p.oScroll.reset()
-		if p.todayOnly {
-			return []page.Effect{page.Status{Text: "Tasks filtered to Today (" + cmp.Or(p.todayDate, todayISO(s)) + ")"}}
-		}
-		return []page.Effect{page.Status{Text: "Tasks Today filter cleared"}}
+		return p.toggleToday(s)
 	case "toggle_expand":
 		if tk, ok := p.hubTask(s); ok {
 			return p.toggleHubSectionExpand(tk, s)
@@ -710,7 +706,7 @@ func (p *Page) indentInPlace(outdent bool, s page.Snapshot) []page.Effect {
 	runArgs := map[string]any{"id": targetID}
 	if outdent {
 		act = "task.outdent"
-		if !p.modal && p.todayOnly {
+		if !p.modal && p.todayOnly && p.activeTodayView(s) == domain.TodayViewAssigned {
 			runArgs["todayDate"] = cmp.Or(p.todayDate, todayISO(s))
 		}
 	}
@@ -730,7 +726,7 @@ func (p *Page) insertRelative(above bool, s page.Snapshot) []page.Effect {
 		level = max(1, cur.IntProp("level"))
 	}
 	td := ""
-	if !p.modal && p.todayOnly {
+	if !p.modal && p.todayOnly && p.activeTodayView(s) == domain.TodayViewAssigned {
 		td = cmp.Or(p.todayDate, todayISO(s))
 	}
 	p.b.setPendingAbove(above)

@@ -73,13 +73,16 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 		}
 	}
 	today := todayISO(s)
-	todayCnt := len(p.todayRows(s, today))
+	todayCnt := len(p.todayRowsFor(s, today, domain.TodayViewAssigned))
 	if tx < maxX {
 		tLbl := fmt.Sprintf("☀ Today (%d)", todayCnt)
 		if p.todayOnly {
 			d := cmp.Or(p.todayDate, today)
+			activeCnt := len(p.todayRows(s, d))
 			if d != today {
-				tLbl = fmt.Sprintf("☀ %s (%d)", d, len(p.todayRows(s, d)))
+				tLbl = fmt.Sprintf("☀ %s (%d)", d, activeCnt)
+			} else {
+				tLbl = fmt.Sprintf("☀ Today (%d)", activeCnt)
 			}
 			tx = c.Screen.DrawBadge(tx, r.Y, maxX, "["+tLbl+"]", pal.Bg, pal.Amber, true) + 1
 		} else {
@@ -100,6 +103,9 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 			hints = "· enter drawer · space fold · zM/zR all · alt+v view · Y today · m msg"
 		}
 		c.Screen.DrawTruncated(tx, r.Y, maxX-tx, hints, pal.Muted, pal.Surface, 0)
+	}
+	if p.showTodayTabs(r.H, s) {
+		p.drawTodayTabsBar(c, r, s)
 	}
 	focused := p.focusedTask(tasks)
 	fr := p.frameOf(r, focused, s)
@@ -132,7 +138,13 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 	})
 	if len(tasks) == 0 {
 		msg := "No tasks yet. Press o or n to create your first task."
-		if activeView != 0 || s.Search() != "" || len(all) > 0 {
+		if p.todayOnly {
+			if todayViewsEnabled(s) {
+				msg = "No tasks in Today · " + todayViewLabel(p.activeTodayView(s)) + " — alt+y switch · Y exit today"
+			} else {
+				msg = "No tasks in Today — Y exit today"
+			}
+		} else if activeView != 0 || s.Search() != "" || len(all) > 0 {
 			msg = "No tasks in " + views[activeView].label + " view — alt+v switch · esc clear"
 		}
 		c.Screen.DrawTruncated(r.X+1, r.Y, r.W-2, msg, pal.Muted, pal.Bg, vt.AttrItalic)

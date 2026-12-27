@@ -4,10 +4,52 @@ import (
 	"iter"
 	"slices"
 	"strings"
+	"time"
 )
 
 // DateISO is the layout of todayDate, todayHistory and every Today list.
 const DateISO = "2006-01-02"
+
+// Today filter views on the Tasks page (Y) and their opt-out setting.
+const (
+	TodayViewsSetting        = "ui.tasks_today_views"
+	TodayViewAssigned        = "assigned"
+	TodayViewCreatedModified = "created_modified"
+)
+
+// TodayViews returns the ordered Today filter views on the Tasks page.
+func TodayViews() []string {
+	return []string{TodayViewAssigned, TodayViewCreatedModified}
+}
+
+// NormalizeTodayView normalizes a Today filter view name to a canonical ID.
+func NormalizeTodayView(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case TodayViewCreatedModified, "created", "modified", "created, modified", "created & modified", "activity":
+		return TodayViewCreatedModified
+	default:
+		return TodayViewAssigned
+	}
+}
+
+// TaskTouchedOnDate reports whether task was created or modified on date (YYYY-MM-DD)
+// in loc (defaulting to time.Local when loc is nil). Zero timestamps never match.
+func TaskTouchedOnDate(task Record, date string, loc *time.Location) bool {
+	date = strings.TrimSpace(date)
+	if date == "" {
+		return false
+	}
+	if loc == nil {
+		loc = time.Local
+	}
+	if !task.CreatedAt.IsZero() && task.CreatedAt.In(loc).Format(DateISO) == date {
+		return true
+	}
+	if !task.UpdatedAt.IsZero() && task.UpdatedAt.In(loc).Format(DateISO) == date {
+		return true
+	}
+	return false
+}
 
 // TaskDates returns the days a task was on a Today list, the current one first.
 func TaskDates(task Record) []string {
@@ -45,6 +87,13 @@ func NewDayTasks(tree []Record, date string, subtasks bool) DayTasks {
 // NewAnyDayTasks is like NewDayTasks for the tasks marked for any day.
 func NewAnyDayTasks(tree []Record, subtasks bool) DayTasks {
 	return newDayTasks(tree, subtasks, func(t Record) bool { return len(TaskDates(t)) > 0 })
+}
+
+// NewActivityDayTasks works out the tasks created or modified on date (in loc).
+// Subtasks do not inherit their parent's timestamps, while Rows still keeps ancestor
+// rows so matched subtasks stay nested in tree order.
+func NewActivityDayTasks(tree []Record, date string, loc *time.Location) DayTasks {
+	return newDayTasks(tree, false, func(t Record) bool { return TaskTouchedOnDate(t, date, loc) })
 }
 
 func newDayTasks(tree []Record, subtasks bool, isMarked func(Record) bool) DayTasks {

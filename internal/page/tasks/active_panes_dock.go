@@ -261,7 +261,7 @@ func (p *Page) activePaneRows(s page.Snapshot) []activePaneRow {
 	return rows
 }
 
-// activePanesDockHeight returns how many terminal rows the dock uses out of bodyAvail (h - 1).
+// activePanesDockHeight returns how many terminal rows the dock uses out of bodyAvail (the height of bodyOf).
 func (p *Page) activePanesDockHeight(bodyAvail int, s page.Snapshot) int {
 	if p.modal || bodyAvail < 7 || !activePanesDockEnabled(s) {
 		return 0
@@ -375,6 +375,7 @@ func (p *Page) dockJumpToTaskAndThread(row activePaneRow, s page.Snapshot) []pag
 	}
 	if !slices.ContainsFunc(p.visible(s), func(t domain.Record) bool { return t.ID == taskID }) {
 		p.todayOnly = false
+		p.todayView = ""
 		p.view = 0
 		p.expandAncestors(taskID, all)
 	}

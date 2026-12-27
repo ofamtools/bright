@@ -660,6 +660,8 @@ func (p *Page) hubAction(id, arg string, s page.Snapshot) []page.Effect {
 	switch id {
 	case "task.hub_cycle_view":
 		return p.cycleTaskView(arg, s)
+	case "task.hub_cycle_today_view":
+		return p.cycleTodayView(arg, s)
 	case "task.hub_cycle_tab":
 		p.openDrawer(s)
 		p.hubTab = advance(taskTabs, p.hubTab)

@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestTasksOnDateKeepsAncestorsInTreeOrder(t *testing.T) {
@@ -88,5 +89,74 @@ func TestSubtasksAreOnTheDaysOfTheirParents(t *testing.T) {
 	}
 	if d := NewDayTasks(tree, today, true); d.Inherited("own") || !d.Inherited("leaf") || d.Inherited("top") {
 		t.Error("only a task without its own mark is on the day through a parent")
+	}
+}
+
+func TestNormalizeTodayView(t *testing.T) {
+	for raw, want := range map[string]string{
+		"":                   TodayViewAssigned,
+		"assigned":           TodayViewAssigned,
+		"ASSIGNED":           TodayViewAssigned,
+		"unknown":            TodayViewAssigned,
+		"created_modified":   TodayViewCreatedModified,
+		"created":            TodayViewCreatedModified,
+		"modified":           TodayViewCreatedModified,
+		"created, modified":  TodayViewCreatedModified,
+		"Created & Modified": TodayViewCreatedModified,
+		"activity":           TodayViewCreatedModified,
+	} {
+		if got := NormalizeTodayView(raw); got != want {
+			t.Errorf("NormalizeTodayView(%q) = %q, want %q", raw, got, want)
+		}
+	}
+}
+
+func TestActivityDayTasksMatchesCreatedOrModifiedAndKeepsAncestors(t *testing.T) {
+	loc := time.FixedZone("EST", -5*3600)
+	day := "2026-12-27"
+	todayMorning := time.Date(2026, 12, 27, 9, 0, 0, 0, loc)
+	// 2026-12-28 02:00 UTC is still 2026-12-27 21:00 EST.
+	todayLateUTC := time.Date(2026, 12, 28, 2, 0, 0, 0, time.UTC)
+	yesterday := time.Date(2026, 12, 26, 15, 0, 0, 0, loc)
+
+	mk := func(id, parent string, created, updated time.Time, todayDate string) Record {
+		props := map[string]any{"title": id, "parentId": parent}
+		if todayDate != "" {
+			props["todayDate"] = todayDate
+		}
+		return Record{Kind: "task", ID: id, Props: props, CreatedAt: created, UpdatedAt: updated}
+	}
+	tree := []Record{
+		mk("assigned-old", "", yesterday, yesterday, day),
+		mk("created-today", "", todayMorning, todayMorning, ""),
+		mk("modified-parent", "", yesterday, todayMorning, ""),
+		mk("untouched-child", "modified-parent", yesterday, yesterday, ""),
+		mk("old-parent", "", yesterday, yesterday, ""),
+		mk("modified-child-utc", "old-parent", yesterday, todayLateUTC, ""),
+		mk("untouched-sibling", "old-parent", yesterday, yesterday, ""),
+		mk("zero-ts", "", time.Time{}, time.Time{}, ""),
+	}
+
+	act := NewActivityDayTasks(tree, day, loc)
+	if act.Has("assigned-old") {
+		t.Fatal("assigned-old must not match activity view")
+	}
+	if act.Has("untouched-child") {
+		t.Fatal("untouched-child must not inherit parent modified timestamp")
+	}
+	if !act.Has("created-today") || !act.Has("modified-parent") || !act.Has("modified-child-utc") {
+		t.Fatal("expected created-today, modified-parent, and modified-child-utc to match")
+	}
+	if act.Has("zero-ts") {
+		t.Fatal("zero timestamps must not match")
+	}
+
+	var ids []string
+	for _, r := range act.Rows(tree, tree) {
+		ids = append(ids, r.ID)
+	}
+	want := []string{"created-today", "modified-parent", "old-parent", "modified-child-utc"}
+	if !slices.Equal(ids, want) {
+		t.Fatalf("activity rows = %v, want %v", ids, want)
 	}
 }
