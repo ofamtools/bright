@@ -54,6 +54,11 @@ func recordLabel(rec domain.Record, prop string) string {
 
 func (a *App) propertyText(r domain.Record, key string, inspect bool) string {
 	v, _ := r.Prop(key)
+	if r.Kind == "query" && key == "conditions" {
+		if sum := domain.QueryConditionSummary(v); sum != "" {
+			return sum
+		}
+	}
 	val := form.Summary(v)
 	p, ok := a.schemaFor(r.Kind).PropertySpec(key)
 	if !ok || p.TargetKind == "" || val == "" {
@@ -267,6 +272,9 @@ func (a *App) commitFormFieldValue(idx int, name string, newVal any) {
 		return
 	}
 	rec := fp.Record()
+	if rec.Kind == "file" || rec.Kind == "dir" {
+		rec = a.ensureFocusedFSRecord(rec)
+	}
 	res, err := a.dispatcher.Execute(context.Background(), "record.set", map[string]any{
 		"kind":  rec.Kind,
 		"id":    rec.ID,
@@ -451,7 +459,11 @@ func (a *App) beginDraftOn(rec domain.Record, startIdx int, fields []form.Field,
 }
 
 func (a *App) createForm(kind string) {
-	a.createFormWith(kind, "", nil, nil)
+	var preset map[string]any
+	if parent, ok := a.openedTask(); kind == "task" && ok {
+		preset = map[string]any{"parentId": parent.ID, "level": max(1, parent.IntProp("level")) + 1}
+	}
+	a.createFormWith(kind, "", preset, nil)
 }
 
 // createFormWith asks for every property of a noun. The property lead comes first and has to be
@@ -467,6 +479,11 @@ func (a *App) createFormWith(kind, lead string, preset map[string]any, onCreated
 	projAuto := ""
 	if _, given := preset["projectId"]; kind != "project" && !given {
 		projAuto = a.activeProjectID()
+		if projAuto == "" && kind == "task" {
+			if sc, ok := a.activeScopeSpec(); ok && len(sc.ProjectIDs) > 0 {
+				projAuto = sc.ProjectIDs[0]
+			}
+		}
 	}
 	for _, p := range sc.Properties {
 		defVal := p.Default
@@ -517,6 +534,9 @@ func (a *App) createFormWith(kind, lead string, preset map[string]any, onCreated
 		}
 		a.setStatus(res.Message, false)
 		if rec, ok := res.Data.(domain.Record); ok && rec.ID != "" {
+			if rec.Kind == "task" {
+				a.applyActiveScopeToTaskRecord(context.Background(), rec)
+			}
 			onCreated(rec)
 		}
 	})
@@ -625,6 +645,7 @@ func (a *App) customProperty() {
 	}
 	rec := fp.Record()
 	a.beginDraft("New property", []form.Field{textField("key", "Property Name", ""), textField("value", "Value", "")}, map[string]bool{"key": true}, nil, func(v map[string]any) {
+		rec := a.ensureFocusedFSRecord(rec)
 		a.runAction("record.set", map[string]any{"kind": rec.Kind, "id": rec.ID, "key": v["key"], "value": v["value"]})
 		if !a.ui.statusIsErr {
 			a.openRecordForm(rec)

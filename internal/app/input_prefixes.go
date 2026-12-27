@@ -15,7 +15,7 @@ import (
 	"bright/internal/vt"
 )
 
-// prefixItem is one completion candidate shown in the floating universal prefix popup.
+// prefixItem is one completion candidate shown in the floating sigil popup.
 type prefixItem struct {
 	label        string
 	insert       string
@@ -23,11 +23,12 @@ type prefixItem struct {
 	detail       string
 	color        string
 	asAttachment bool
-	isDir        bool
+	next         string // tab writes this and the popup stays open, for a folder or a noun
+	picksRef     bool   // opens the picker for references
 }
 
-// inputPrefixState holds strictly encapsulated state for universal @ / $ # prefix
-// autocomplete across all Bright textboxes. Zero exported fields.
+// inputPrefixState holds strictly encapsulated state for the popup of the sigils @ / $ #
+// in all Bright textboxes. Zero exported fields.
 type inputPrefixState struct {
 	active         bool
 	dismissedToken string
@@ -105,7 +106,10 @@ func (s *inputPrefixState) openWith(m domain.InputPrefixMatch, items []prefixIte
 		return
 	}
 	prevLabel := ""
-	if s.active && len(s.items) > 0 {
+	if m != s.match {
+		prevLabel = string(m.Kind) + m.Query // typed in full, so it is meant
+	}
+	if !slices.ContainsFunc(items, func(it prefixItem) bool { return it.label == prevLabel }) && s.active && len(s.items) > 0 {
 		prevLabel = s.items[clampIdx(s.idx, len(s.items))].label
 	}
 	s.active = true
@@ -191,10 +195,10 @@ func (a *App) handleInputPrefixKey(k keymap.Key) bool {
 	case "esc":
 		a.prefixes.dismiss()
 		return true
-	case "tab":
+	case "tab", "ctrl+i":
 		a.acceptInputPrefixItem(tgt, true)
 		return true
-	case "enter":
+	case "enter", "ctrl+m":
 		if a.ui.isPasting() {
 			a.prefixes.close()
 			return false
@@ -205,6 +209,8 @@ func (a *App) handleInputPrefixKey(k keymap.Key) bool {
 	return false
 }
 
+// acceptInputPrefixItem puts the selected item in place of the token. drillDir goes on into a
+// folder instead.
 func (a *App) acceptInputPrefixItem(tgt textTarget, drillDir bool) {
 	item, ok := a.prefixes.selected()
 	if !ok {
@@ -212,9 +218,13 @@ func (a *App) acceptInputPrefixItem(tgt textTarget, drillDir bool) {
 		return
 	}
 	m := a.prefixes.currentMatch()
-	if item.isDir && drillDir && m.Kind == domain.PrefixPath {
-		dirToken := "@" + strings.TrimRight(item.insert, string(filepath.Separator)) + string(filepath.Separator)
-		tgt.replaceToken(m.TokenLen, dirToken, false)
+	if item.picksRef {
+		a.prefixes.close()
+		a.openRefPicker(m.TokenLen, "")
+		return
+	}
+	if item.next != "" && (drillDir || item.insert == "") {
+		tgt.replaceToken(m.TokenLen, item.next, false)
 		a.prefixes.clearDismissed()
 		a.syncInputPrefixPopup()
 		return
@@ -238,7 +248,10 @@ func (a *App) prefixCandidates(m domain.InputPrefixMatch) []prefixItem {
 	case domain.PrefixPath:
 		return a.pathPrefixCandidates(m.Query)
 	case domain.PrefixCommand:
-		return a.commandPrefixCandidates(m.Query)
+		if query, ok := strings.CutPrefix("/"+m.Query, domain.RefTokenPrefix); ok {
+			return a.refPrefixCandidates(query)
+		}
+		return withRefPicker(m.Query, a.commandPrefixCandidates(m.Query))
 	case domain.PrefixSkill:
 		return a.skillPrefixCandidates(m.Query)
 	case domain.PrefixTag:
@@ -303,6 +316,10 @@ func (a *App) pathPrefixCandidates(query string) []prefixItem {
 			sc += ms
 		}
 		seen[clean] = true
+		next := ""
+		if isDir {
+			next = "@" + strings.TrimRight(clean, "/") + "/"
+		}
 		hits = append(hits, scored{
 			item: prefixItem{
 				label:        label,
@@ -311,57 +328,15 @@ func (a *App) pathPrefixCandidates(query string) []prefixItem {
 				detail:       detail,
 				color:        color,
 				asAttachment: true,
-				isDir:        isDir,
+				next:         next,
 			},
 			score: sc,
 		})
 	}
 
-	// 1. Direct path browsing when query starts with "/", "~/", "./", or "../"
-	if strings.HasPrefix(q, "/") || strings.HasPrefix(q, "~/") || strings.HasPrefix(q, "./") || strings.HasPrefix(q, "../") {
-		expanded := expandHomePrefix(q)
-		dirPath := expanded
-		baseFilter := ""
-		if !strings.HasSuffix(expanded, string(filepath.Separator)) {
-			dirPath = filepath.Dir(expanded)
-			baseFilter = strings.ToLower(filepath.Base(expanded))
-		}
-		if entries, err := os.ReadDir(dirPath); err == nil {
-			for _, ent := range entries {
-				name := ent.Name()
-				if strings.HasPrefix(name, ".") && !strings.HasPrefix(baseFilter, ".") {
-					continue
-				}
-				if baseFilter != "" && !strings.Contains(strings.ToLower(name), baseFilter) {
-					if _, ok := domain.FuzzySubseq(strings.ToLower(name), baseFilter); !ok {
-						continue
-					}
-				}
-				full := filepath.Join(dirPath, name)
-				badge, col := "file", "cyan"
-				lbl := name
-				if ent.IsDir() {
-					badge, col = "dir", "blue"
-					lbl = name + "/"
-				}
-				seen[full] = true
-				hits = append(hits, scored{
-					item: prefixItem{
-						label:        lbl,
-						insert:       full,
-						badge:        badge,
-						detail:       full,
-						color:        col,
-						asAttachment: true,
-						isDir:        ent.IsDir(),
-					},
-					score: 500,
-				})
-				if len(hits) >= 40 {
-					break
-				}
-			}
-		}
+	// 1. A query with a slash names a folder: show what is in it.
+	if items := a.folderCandidates(q); len(items) > 0 {
+		return items
 	}
 
 	// 2. Recent captured attachments from Bright store (highest priority for @!)
@@ -458,18 +433,76 @@ func (a *App) pathPrefixCandidates(query string) []prefixItem {
 	return out
 }
 
-func expandHomePrefix(p string) string {
-	if strings.HasPrefix(p, "~/") {
-		if home, err := os.UserHomeDir(); err == nil && home != "" {
-			return filepath.Join(home, p[2:])
+// maxFolderItems is how many entries of a folder the popup lists.
+const maxFolderItems = 200
+
+// folderCandidates lists the folder that a query names up to its last slash, filtered by what
+// comes after it. It is empty when there is no such folder.
+func (a *App) folderCandidates(query string) []prefixItem {
+	slash := strings.LastIndexByte(query, '/')
+	if slash < 0 {
+		return nil
+	}
+	typed, filter := query[:slash+1], strings.ToLower(query[slash+1:])
+	folder, entries := a.readTypedFolder(typed)
+	var starts, others []prefixItem
+	for _, ent := range entries {
+		name := ent.Name()
+		low := strings.ToLower(name)
+		if strings.HasPrefix(name, ".") && !strings.HasPrefix(filter, ".") {
+			continue
+		}
+		into := &starts
+		if !strings.HasPrefix(low, filter) {
+			if _, ok := domain.FuzzySubseq(low, filter); !ok {
+				continue
+			}
+			into = &others
+		}
+		full := filepath.Join(folder, name)
+		item := prefixItem{label: name, insert: full, badge: "file", detail: domain.ShortCwd(full), color: "cyan", asAttachment: true}
+		if isFolder(full, ent) {
+			item.label, item.badge, item.color = name+"/", "dir", "blue"
+			item.next = "@" + typed + name + "/"
+		}
+		*into = append(*into, item)
+	}
+	items := append(starts, others...)
+	return items[:min(len(items), maxFolderItems)]
+}
+
+// readTypedFolder reads a folder as it was typed: from the root, from ~, or inside one of the
+// folders of the workspace.
+func (a *App) readTypedFolder(typed string) (string, []os.DirEntry) {
+	var places []string
+	if rest, home := strings.CutPrefix(typed, "~/"); home {
+		dir, err := os.UserHomeDir()
+		if err != nil {
+			return "", nil
+		}
+		places = []string{filepath.Join(dir, rest)}
+	} else if filepath.IsAbs(typed) {
+		places = []string{filepath.Clean(typed)}
+	} else {
+		for _, dir := range a.workspaceSearchDirs() {
+			places = append(places, filepath.Join(dir, typed))
 		}
 	}
-	if strings.HasPrefix(p, "./") || strings.HasPrefix(p, "../") {
-		if wd, err := os.Getwd(); err == nil && wd != "" {
-			return filepath.Join(wd, p)
+	for _, place := range places {
+		if entries, err := os.ReadDir(place); err == nil {
+			return place, entries
 		}
 	}
-	return p
+	return "", nil
+}
+
+// isFolder follows links.
+func isFolder(path string, ent os.DirEntry) bool {
+	if ent.Type()&fs.ModeSymlink == 0 {
+		return ent.IsDir()
+	}
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
 }
 
 func (a *App) commandPrefixCandidates(query string) []prefixItem {
@@ -729,6 +762,9 @@ func (a *App) drawInputPrefixPopup(sw, sh int, pal render.Palette) {
 		title, badgeColor = "@ PATHS & ATTACHMENTS", "cyan"
 	case domain.PrefixCommand:
 		title, badgeColor = "/ COMMANDS & PROMPTS", "amber"
+		if strings.HasPrefix("/"+m.Query, domain.RefTokenPrefix) {
+			title = "/ref REFERENCES"
+		}
 	case domain.PrefixSkill:
 		title, badgeColor = "$ SKILLS", "violet"
 	case domain.PrefixTag:
@@ -770,6 +806,6 @@ func (a *App) drawInputPrefixPopup(sw, sh int, pal render.Palette) {
 		}
 	}
 
-	foot := "↑↓/ctrl+n/p move · tab/enter insert · esc dismiss"
+	foot := "↑↓/ctrl+n/p move · enter insert · tab insert or open · esc dismiss"
 	a.screen.DrawTruncated(ix, box.Y+box.H-2, iw, foot, pal.Muted, pal.Surface, 0)
 }

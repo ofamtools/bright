@@ -8,6 +8,7 @@ import (
 
 	"bright/internal/keymap"
 	"bright/internal/page"
+	"bright/internal/page/refpill"
 	"bright/internal/render"
 )
 
@@ -192,6 +193,10 @@ func (a *App) handleLeftClick(x, y int) {
 		return
 	}
 
+	if a.clickRefPill(hits) {
+		return
+	}
+
 	// 4. Active hosted page hit zones (navs, lists, trees, cards, hubs, docks, tabs, cells).
 	for _, z := range hits {
 		if z.Scope != "page" {
@@ -339,7 +344,7 @@ func (a *App) handleMouseWheel(x, y, delta int) {
 
 	var hitKind, hitID string
 	for _, z := range hits {
-		if z.Scope == "page" {
+		if z.Scope == "page" && z.Kind != refpill.HitKind {
 			hitKind, hitID = z.Kind, z.ID
 			break
 		}

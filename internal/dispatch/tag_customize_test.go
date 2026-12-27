@@ -41,19 +41,19 @@ func TestTagChoosesTheAgentAndIsFilledInByTheNoun(t *testing.T) {
 		{"task.dispatch_agent", map[string]any{"id": task.ID, "harness": "codex"}, "codex"},
 		{"pane.spawn", map[string]any{"taskId": task.ID}, "antigravity"},
 		{"pane.spawn", map[string]any{"prompt": "look at this #neon"}, "antigravity"},
-		{"pane.spawn", map[string]any{"prompt": "what does `#neon` do"}, "claude"},
+		{"pane.spawn", map[string]any{"prompt": "what does `a #neon` do"}, "claude"},
 	} {
 		if pane := run(c.action, c.args); pane.StringProp("harness") != c.want {
 			t.Errorf("%s %v started %q, want %q", c.action, c.args, pane.StringProp("harness"), c.want)
 		}
 	}
 
-	quoted := run("task.create", map[string]any{"title": "Explain `#agy`"})
+	quoted := run("task.create", map[string]any{"title": "Explain `a #agy`"})
 	if pane := run("pane.spawn", map[string]any{"taskId": quoted.ID}); !quoted.HasTag("agy") || pane.StringProp("harness") != "claude" {
 		t.Errorf("a quoted tag of the task started %q", pane.StringProp("harness"))
 	}
 	saved := quoted.Clone().Props
-	saved["title"] = "Explain `#agy` and `#neon`"
+	saved["title"] = "Explain `a #agy` and `a #neon`"
 	if rec, err := st.Patch(ctx, quoted.Ref(), saved); err != nil || !rec.HasTag("neon") {
 		t.Fatalf("saved %v: %v", rec.Props, err)
 	}

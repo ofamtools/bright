@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // InlineAutoTagFields are the text properties scanned for inline `#tag` tokens on every noun,
@@ -30,15 +31,16 @@ type InlineTag struct {
 	Start, End int
 	// Drop is set for `#!tag`: the tag counts, and its text goes away whatever the tag says.
 	Drop bool
-	// Quoted is set for a tag in quotes or code. It is only mentioned there, so the text stays
-	// and the tag does nothing beyond being attached.
+	// Quoted is set for a tag in code. It is only mentioned there, so the text stays and the
+	// tag does nothing beyond being attached.
 	Quoted bool
 }
 
 // InlineTags parses inline `#word`, `#foo-bar`, `#foo_bar`, `#foo:bar` and `#!word` tokens in the
 // order of the text, with lowercase names.
 //
-// It intentionally ignores:
+// A tag stands at the start of the text or of a line, or after a space. It intentionally ignores:
+//   - A tag right after a bracket, a quote or a backtick (`(#ask)`, `"#neon"`)
 //   - Markdown headings (`# Heading`, `## Subheading`, `##tag`)
 //   - Hex colors (`#fff`, `#000`, `#1a2b3c`, `#FF2E97`, `#1a2b3c80`, `#1a2b`)
 //   - Pure numbers (`#123`, `#42`)
@@ -67,7 +69,7 @@ func InlineTags(text string) []InlineTag {
 		default:
 			continue
 		}
-		if i > 0 && !isInlineTagBoundary(rune(text[i-1])) {
+		if before, _ := utf8.DecodeLastRuneInString(text[:i]); i > 0 && !unicode.IsSpace(before) {
 			continue
 		}
 		from := i + 1
@@ -86,8 +88,7 @@ func InlineTags(text string) []InlineTag {
 		if !isValidInlineHashtag(raw) || strings.HasPrefix(text[end:], "…") {
 			continue
 		}
-		quoted := fence || code || start > 0 && strings.ContainsRune("\"'", rune(text[start-1]))
-		out = append(out, InlineTag{Name: strings.ToLower(raw), Start: start, End: end, Drop: drop, Quoted: quoted})
+		out = append(out, InlineTag{Name: strings.ToLower(raw), Start: start, End: end, Drop: drop, Quoted: fence || code})
 	}
 	return out
 }
@@ -104,7 +105,7 @@ func ExtractInlineHashtags(text string) []string {
 	return out
 }
 
-// ActingTags are the names of the inline tags that are not only mentioned in quotes or code.
+// ActingTags are the names of the inline tags that are not only mentioned in code.
 func ActingTags(text string) []string {
 	var out []string
 	for _, tag := range InlineTags(text) {
@@ -146,18 +147,6 @@ func StripInlineTags(text string, drop func(InlineTag) bool) string {
 		return strings.ReplaceAll(text, "#!", "#")
 	}
 	return out.String()
-}
-
-func isInlineTagBoundary(r rune) bool {
-	if unicode.IsSpace(r) {
-		return true
-	}
-	switch r {
-	case '(', '[', '{', '"', '\'', '`', ',', ';':
-		return true
-	default:
-		return false
-	}
 }
 
 func isInlineTagChar(ch byte) bool {

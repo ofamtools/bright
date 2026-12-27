@@ -48,7 +48,7 @@ func (a *App) resolveKey(k keymap.Key) bool {
 	count := a.takeVimCount(0)
 	if res.Matched {
 		args := res.Binding.Args
-		if (res.Binding.Action == "ui.motion" || res.Binding.Action == "ui.tabs.move") && count > 0 {
+		if takesCount(res.Binding.Action) && count > 0 {
 			args = map[string]any{}
 			for key, v := range res.Binding.Args {
 				args[key] = v
@@ -59,6 +59,15 @@ func (a *App) resolveKey(k keymap.Key) bool {
 		a.executeBoundAction(res.Binding.Action, args)
 	}
 	return res.Matched
+}
+
+// takesCount says whether a number typed before the key belongs to the action.
+func takesCount(actionID string) bool {
+	switch actionID {
+	case "ui.motion", "ui.tabs.move", "task.move_up", "task.move_down":
+		return true
+	}
+	return false
 }
 
 func (a *App) inputMode() string {

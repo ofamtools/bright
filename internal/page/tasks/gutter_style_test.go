@@ -214,3 +214,30 @@ func TestTreeEditorKeepBlankSpacersAndTrimEndingEmpty(t *testing.T) {
 		t.Fatalf("ui.tasks_keep_spacers=false Enter on blank = %#v, want [Mode{false}, Delete{b-opt}]", optEnter)
 	}
 }
+
+type searchSnap struct{ *fakeSnap }
+
+func (searchSnap) Search() string { return "Alpha" }
+
+// Under a search the blank line is only visible while it is edited. The next one still goes below it.
+func TestEnterOnSpacerUnderSearchInsertsBelowIt(t *testing.T) {
+	fullSpec, _ := Specs()
+	p := fullSpec.New()
+	s := searchSnap{newFakeSnap()}
+	s.flags["ui.tasks_hub_split"] = false
+	t1 := rec("task", "t1", map[string]any{"title": "Alpha", "status": "todo", "level": 1})
+	t2 := rec("task", "t2", map[string]any{"title": "Alpha child", "status": "todo", "level": 2, "parentId": "t1"})
+	b1 := rec("task", "b1", map[string]any{"title": "", "status": "todo", "level": 2, "parentId": "t1"})
+	s.records["task"] = []domain.Record{t1, t2} // what the search finds
+	s.taskTree = []domain.Record{t1, t2, b1}
+	p.Do(page.Created{Record: b1}, s)
+	for _, ef := range p.Do(page.Command{Name: "commit_and_new"}, s) {
+		if ins, ok := ef.(page.InsertTask); ok {
+			if ins.AnchorID != "b1" || ins.ParentID != "t1" {
+				t.Fatalf("next line goes below %q under %q, want b1 under t1", ins.AnchorID, ins.ParentID)
+			}
+			return
+		}
+	}
+	t.Fatal("no next line")
+}

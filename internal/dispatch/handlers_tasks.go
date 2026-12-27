@@ -16,6 +16,9 @@ import (
 )
 
 func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, args map[string]any) (Result, bool, error) {
+	if res, handled, err := d.dispatchTaskMoveAction(ctx, actionID, args); handled {
+		return res, true, err
+	}
 	switch actionID {
 	case "task.list":
 		filters := map[string]string{}
@@ -208,37 +211,40 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 
 	case "task.indent":
 		id := strArg(args, "id")
-		all, err := d.store.List(ctx, domain.Query{Kind: "task"})
+		all, byID, err := d.loadActiveTasks(ctx)
 		if err != nil {
 			return Result{}, true, err
-		}
-		byID := make(map[string]domain.Record, len(all))
-		for _, t := range all {
-			byID[t.ID] = t
 		}
 		cur, ok := byID[id]
 		if !ok {
 			return Result{}, true, store.ErrNotFound
 		}
-		curParent := cur.StringProp("parentId")
-		if curParent != "" {
-			if _, exists := byID[curParent]; !exists {
-				curParent = ""
+		curParent := normalizedParentID(cur, byID)
+		var prevSib domain.Record
+		if explicitParent := strings.TrimSpace(strArg(args, "parentId")); explicitParent != "" {
+			if explicitParent == cur.ID || domain.TaskDescendantSet(all, cur.ID)[explicitParent] {
+				return Result{}, true, errors.New("cannot indent a task under itself or one of its own subtasks")
 			}
-		}
-		// Find cur's immediately preceding sibling under the same parent in true visual order.
-		sibs := orderedTaskChildren(all, byID, curParent)
-		curPos := -1
-		for i, s := range sibs {
-			if s.ID == cur.ID {
-				curPos = i
-				break
+			target, exists := byID[explicitParent]
+			if !exists {
+				return Result{}, true, store.ErrNotFound
 			}
+			prevSib = target
+		} else {
+			// Fallback when invoked without UI visible context (CLI/MCP): pick immediately preceding sibling.
+			sibs := orderedTaskChildren(all, byID, curParent)
+			curPos := -1
+			for i, s := range sibs {
+				if s.ID == cur.ID {
+					curPos = i
+					break
+				}
+			}
+			if curPos <= 0 {
+				return Result{ActionID: actionID, Message: "Cannot indent: no previous sibling"}, true, nil
+			}
+			prevSib = sibs[curPos-1]
 		}
-		if curPos <= 0 {
-			return Result{ActionID: actionID, Message: "Cannot indent: no previous sibling"}, true, nil
-		}
-		prevSib := sibs[curPos-1]
 		newParentLevel := prevSib.IntProp("level")
 		if newParentLevel < 1 {
 			newParentLevel = 1
@@ -250,14 +256,19 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		}
 		deltaLevel := newLevel - oldLevel
 
-		// Append cur as the LAST child of prevSib so cur stays on the EXACT same visual row!
+		// Normalize prevSib's existing children orders (fixing order==0 sorting after order>0)
+		// and append cur as the LAST child of prevSib so cur stays on the same visual row.
 		prevKids := orderedTaskChildren(all, byID, prevSib.ID)
-		newOrder := 10
+		existing := make([]domain.Record, 0, len(prevKids))
 		for _, k := range prevKids {
-			if o := k.IntProp("order"); o >= newOrder {
-				newOrder = o + 10
+			if k.ID != cur.ID {
+				existing = append(existing, k)
 			}
 		}
+		if err := d.reindexTaskSiblings(ctx, existing); err != nil {
+			return Result{}, true, err
+		}
+		newOrder := (len(existing) + 1) * 10
 		updated, err := d.store.Patch(ctx, cur.Ref(), map[string]any{
 			"parentId": prevSib.ID,
 			"level":    newLevel,
@@ -266,6 +277,7 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		if err != nil {
 			return Result{}, true, err
 		}
+		d.syncTaskChildOf(ctx, cur.Ref(), prevSib.ID)
 		if deltaLevel != 0 {
 			shiftDescendantLevels(ctx, d.store, cur.ID, deltaLevel)
 		}
@@ -273,29 +285,20 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 
 	case "task.outdent":
 		id := strArg(args, "id")
-		all, err := d.store.List(ctx, domain.Query{Kind: "task"})
+		all, byID, err := d.loadActiveTasks(ctx)
 		if err != nil {
 			return Result{}, true, err
-		}
-		byID := make(map[string]domain.Record, len(all))
-		for _, t := range all {
-			byID[t.ID] = t
 		}
 		cur, ok := byID[id]
 		if !ok {
 			return Result{}, true, store.ErrNotFound
 		}
-		pid := cur.StringProp("parentId")
+		pid := normalizedParentID(cur, byID)
 		parent, hasParent := byID[pid]
 		if pid == "" || !hasParent {
 			return Result{ActionID: actionID, Message: "Already a top-level task"}, true, nil
 		}
-		grandparentID := parent.StringProp("parentId")
-		if grandparentID != "" {
-			if _, exists := byID[grandparentID]; !exists {
-				grandparentID = ""
-			}
-		}
+		grandparentID := normalizedParentID(parent, byID)
 		newLevel := parent.IntProp("level")
 		if newLevel < 1 {
 			newLevel = 1
@@ -307,18 +310,26 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		deltaLevel := newLevel - oldLevel
 
 		// Capture siblings that currently sit visually AFTER cur under parent.
-		// Adopting them as trailing children of cur keeps BOTH cur AND every following
-		// sibling on their EXACT same visual row & indentation level (Workflowy/Logseq invariant)!
-		parentKids := orderedTaskChildren(all, byID, parent.ID)
+		// When the UI supplies explicit visible following siblings, adopt ONLY those so
+		// filtered/Today/scoped views never silently reparent hidden siblings.
 		var afterSibs []domain.Record
-		seenCur := false
-		for _, k := range parentKids {
-			if k.ID == cur.ID {
-				seenCur = true
-				continue
+		if rawAfter, hasExplicit := args["afterSiblingIds"]; hasExplicit {
+			for _, sid := range parseStringListArg(rawAfter) {
+				if sib, ok := byID[sid]; ok && sib.ID != cur.ID && normalizedParentID(sib, byID) == parent.ID {
+					afterSibs = append(afterSibs, sib)
+				}
 			}
-			if seenCur {
-				afterSibs = append(afterSibs, k)
+		} else {
+			parentKids := orderedTaskChildren(all, byID, parent.ID)
+			seenCur := false
+			for _, k := range parentKids {
+				if k.ID == cur.ID {
+					seenCur = true
+					continue
+				}
+				if seenCur {
+					afterSibs = append(afterSibs, k)
+				}
 			}
 		}
 
@@ -361,22 +372,20 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 				_, _ = d.store.SetProperty(ctx, k.Ref(), "order", ord)
 			}
 		}
+		d.syncTaskChildOf(ctx, cur.Ref(), grandparentID)
 
 		// Attach any following siblings as trailing children of cur (same row, same level!).
 		if len(afterSibs) > 0 {
 			curKids := orderedTaskChildren(all, byID, cur.ID)
-			nextOrd := 10
-			for _, k := range curKids {
-				if o := k.IntProp("order"); o >= nextOrd {
-					nextOrd = o + 10
-				}
-			}
+			_ = d.reindexTaskSiblings(ctx, curKids)
+			nextOrd := (len(curKids) + 1) * 10
 			for _, sib := range afterSibs {
 				_, _ = d.store.Patch(ctx, sib.Ref(), map[string]any{
 					"parentId": cur.ID,
 					"level":    newLevel + 1,
 					"order":    nextOrd,
 				})
+				d.syncTaskChildOf(ctx, sib.Ref(), cur.ID)
 				nextOrd += 10
 			}
 		}
@@ -392,6 +401,10 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 					updated = stamped
 				}
 			}
+		}
+		// Mirror Today retention for active workspace scopes.
+		if scopeID := strArg(args, "scopeId"); scopeID != "" {
+			updated = d.ensureTaskInScope(ctx, updated, scopeID)
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Outdented %s to level %d", cur.Title(), newLevel), Done: updated}, true, nil
 
@@ -470,7 +483,7 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		d.applyInheritedProjects(ctx, promoted, nil, orig.Ref())
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Rolled over %s -> %s for %s (history preserved)", orig.ID, promoted.ID, today), Done: promoted}, true, nil
 
-	case "task.fold", "checklist_item.fold", "task.hub_compose", "task.hub_pick_target", "task.hub_cycle_view", "task.hub_cycle_today_view", "task.hub_cycle_tab", "task.hub_toggle_split", "task.hub_toggle_dock",
+	case "task.fold", "task.open_list", "task.leave_list", "checklist_item.fold", "task.hub_compose", "task.hub_pick_target", "task.hub_cycle_view", "task.hub_cycle_today_view", "task.hub_cycle_tab", "task.hub_toggle_split", "task.hub_toggle_dock",
 		"task.hub_cycle_lane_scope", "task.hub_cycle_tag", "task.hub_custom_view", "task.hub_filter_threads", "task.hub_filter_artifacts", "task.hub_page":
 		spec, _ := d.catalog.Get(actionID)
 		return Result{ActionID: actionID, Message: spec.Title, UIEffect: actionID, Meta: args}, true, nil

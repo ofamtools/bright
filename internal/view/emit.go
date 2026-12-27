@@ -194,11 +194,12 @@ func (n node) attrs() vt.Attr {
 
 // row makes one row of a stack or a section for one item.
 func (n node) row(b *binder, it item, sec int) row {
-	kind, text, color := "line", "", ""
+	kind, text, shown, color := "line", "", "", ""
 	var cells []cell
 	switch n.show {
 	case "markdown":
 		kind, text = n.show, n.label(b, it)
+		shown = b.withPills(text)
 		color = b.colour(n.color, "", text, it)
 	case "rule", "dots":
 		kind = n.show
@@ -209,7 +210,7 @@ func (n node) row(b *binder, it item, sec int) row {
 	}
 	return row{
 		name: n.name, tight: n.tight,
-		kind: kind, cells: cells, text: text, color: color, lines: n.lines, attrs: n.attrs(), section: sec,
+		kind: kind, cells: cells, text: text, shown: shown, color: color, lines: n.lines, attrs: n.attrs(), section: sec,
 		rec: it.rec, prop: cmp.Or(it.prop, n.prop()), open: it.open, home: it.home, change: it.change, file: it.file, source: it.source, enter: n.enter(b, it),
 	}
 }

@@ -43,6 +43,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	if res, handled, err := d.dispatchRegisterAction(ctx, actionID, args); handled {
 		return res, err
 	}
+	if res, handled, err := d.dispatchQueryAction(ctx, actionID, args); handled {
+		return res, err
+	}
 	switch actionID {
 	case "dot.list", "dot.next", "dot.prev", "dot.open", "dot.clear", "dot.cycle_style":
 		return d.dispatchDotAction(ctx, actionID, args)
@@ -112,6 +115,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 
 	case "shell.run":
 		return d.DispatchShellRun(ctx, args)
+
+	case "shell.output":
+		return d.dispatchShellOutput(ctx, args)
 
 	case "pipeline.report_artifact", "worktree.register", "worktree.cleanup", "worktree.cleanup_merged", "worktree.link", "worktree.unlink", "repo.sync", "repo.move_on", "pr.create", "pr.babysit":
 		return d.dispatchWorktreeAction(ctx, actionID, args)

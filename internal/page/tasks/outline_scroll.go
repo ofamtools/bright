@@ -9,6 +9,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/list"
+	"bright/internal/page/refpill"
 	"bright/internal/render"
 )
 
@@ -75,7 +76,8 @@ func capExpandedLines(lines []string, maxLines int) ([]string, bool) {
 // outlineDisplayLines computes the display lines for a non-editing task row.
 // A task without a `body` property is never truncated with an ellipsis when wrap is on;
 // title abbreviation is only allowed when full content lives in `body`.
-func outlineDisplayLines(t domain.Record, textW int, selected, detailRight, wrap bool, maxLines int) (lines []string, truncate, overflowLine bool) {
+// References in the text become pills.
+func outlineDisplayLines(t domain.Record, pills refpill.Set, textW int, selected, detailRight, wrap bool, maxLines int) (lines []string, truncate, overflowLine bool) {
 	title := cmp.Or(t.StringProp("title"), "(empty task)")
 	bodyPresent := hasTaskBody(t)
 	textW = max(1, textW)
@@ -84,12 +86,13 @@ func outlineDisplayLines(t domain.Record, textW int, selected, detailRight, wrap
 		if detailRight {
 			if bodyPresent {
 				// Full title + body live in the right detail column; keep the tree compact.
-				return []string{title}, true, false
+				return []string{pills.Show(title)}, true, false
 			}
 			if !wrap {
-				return []string{title}, true, false
+				return []string{pills.Show(title)}, true, false
 			}
-			wrapped, _, _ := render.WrapCells(title, 0, textW)
+			wrapped, _, _ := render.WrapCells(pills.Show(title), 0, textW)
+			wrapped = refpill.Carry(wrapped)
 			capped, ov := capExpandedLines(wrapped, maxLines)
 			return capped, false, ov
 		}
@@ -97,19 +100,21 @@ func outlineDisplayLines(t domain.Record, textW int, selected, detailRight, wrap
 		if hasDistinctTitle(t) {
 			full = strings.TrimSpace(t.StringProp("title")) + "\n" + strings.TrimSpace(t.StringProp("body"))
 		}
-		wrapped, _, _ := render.WrapCells(full, 0, textW)
+		wrapped, _, _ := render.WrapCells(pills.Show(full), 0, textW)
+		wrapped = refpill.Carry(wrapped)
 		capped, ov := capExpandedLines(wrapped, maxLines)
 		return capped, false, ov
 	}
 
 	// Unfocused row: only abbreviate/ellipsize when a body prop preserves the full text
 	// (or when the user explicitly disables ui.tasks_wrap).
+	title = pills.Show(title)
 	if !bodyPresent && wrap {
 		if !strings.ContainsRune(title, '\n') && len(title) <= textW {
 			return []string{title}, false, false
 		}
 		wrapped, _, _ := render.WrapCells(title, 0, textW)
-		return wrapped, false, false
+		return refpill.Carry(wrapped), false, false
 	}
 	return []string{title}, true, false
 }

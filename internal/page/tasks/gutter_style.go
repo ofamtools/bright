@@ -23,7 +23,7 @@ func tasksKeepSpacersEnabled(s page.Snapshot) bool {
 
 // isBlankSpacerTask reports whether t is an intentionally empty blank spacer row.
 func isBlankSpacerTask(t domain.Record) bool {
-	return strings.TrimSpace(t.StringProp("title")) == "" && strings.TrimSpace(t.StringProp("body")) == ""
+	return t.BoolProp("spacer") || (strings.TrimSpace(t.StringProp("title")) == "" && strings.TrimSpace(t.StringProp("body")) == "")
 }
 
 // taskGutterStyle holds the pure resolved presentation for one task row's left

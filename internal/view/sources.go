@@ -266,6 +266,7 @@ func (b *binder) links(rec domain.Record) []item {
 			if l.Live {
 				vars["live"] = "true"
 			}
+			b.markDotBar(vars, l.Record.Kind, l.Live)
 			out = append(out, item{rec: l.Record, open: spec.Ref, dot: &spec, vars: vars})
 		}
 		return out
@@ -273,9 +274,18 @@ func (b *binder) links(rec domain.Record) []item {
 	var out []item
 	for _, n := range b.graphOf(rec).Direct {
 		vars := map[string]string{"edge": n.Edge, "owner": rec.ID}
+		b.markDotBar(vars, n.Record.Kind, false)
 		out = append(out, item{rec: n.Record, open: n.Record.Ref(), vars: vars})
 	}
 	return out
+}
+
+// markDotBar sets @dotbar when the noun of a linked record says that it is a dot. A noun
+// without a schema is one.
+func (b *binder) markDotBar(vars map[string]string, kind string, live bool) {
+	if b.schemas[kind].InDotBar(live) {
+		vars["dotbar"] = "true"
+	}
 }
 
 type recordLinks interface {

@@ -77,7 +77,7 @@ func (b *Box) layout(contentW int, compact bool) (wrapped []RichLine, curRow, cu
 	b.buf.SetWrapWidth(textW)
 	b.buf.SetWrapMode(textedit.WrapInput)
 	b.buf.SetVisualLines(true)
-	wrapped, curRow, curCol = WrapRichInput(b.buf.String(), b.buf.Cursor(), textW, true)
+	wrapped, curRow, curCol = WrapRichInput(b.buf.String(), b.buf.Cursor(), textW, PillsFor(nil))
 	visLines = min(6, max(1, len(wrapped)))
 	if compact {
 		visLines = 1
@@ -90,7 +90,7 @@ func (b *Box) layoutFor(contentW int, info Info) (wrapped []RichLine, curRow, cu
 	b.buf.SetWrapWidth(textW)
 	b.buf.SetWrapMode(textedit.WrapInput)
 	b.buf.SetVisualLines(visualLinesEnabled(info.Snapshot))
-	wrapped, curRow, curCol = WrapRichInput(b.buf.String(), b.buf.Cursor(), textW, AttachmentPillsEnabled(info.Snapshot))
+	wrapped, curRow, curCol = WrapRichInput(b.buf.String(), b.buf.Cursor(), textW, PillsFor(info.Snapshot))
 	expanded = shouldExpand(info)
 	if !expanded {
 		return wrapped, curRow, curCol, 1, false
@@ -163,7 +163,7 @@ func (b *Box) Draw(c page.Canvas, info Info) int {
 	}
 	c.Screen.DrawTruncated(hx, r.Y+1, r.X+r.W-2-hx, hintText, pal.Muted, pal.Surface, 0)
 
-	pills := AttachmentPillsEnabled(info.Snapshot)
+	pills := PillsFor(info.Snapshot)
 	scrollRow := 0
 	if curRow >= visLines {
 		scrollRow = curRow - visLines + 1

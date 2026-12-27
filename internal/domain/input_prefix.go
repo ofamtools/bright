@@ -34,7 +34,8 @@ type InputPrefixMatch struct {
 // the cursor sits inside an active universal prefix token (@, /, $, #).
 //
 // Rules:
-//   - The sigil must start at index 0 or immediately after whitespace or opening delimiter ('(', '[').
+//   - The sigil must start at index 0 or immediately after whitespace, so at the start of
+//     a line too. After a bracket, a quote or a backtick it is plain text.
 //   - The query cannot contain whitespace (so typing space finishes or dismisses the token).
 //   - allowSlash disables `/` detection inside `/` search bars where `/` is literal filter text.
 //   - `$` followed solely by digits (e.g. `$50`) is treated as currency, not a skill trigger.
@@ -47,7 +48,7 @@ func DetectInputPrefix(before string, allowSlash bool) (InputPrefixMatch, bool) 
 	}
 	// Walk backward to the start of the current whitespace-delimited token.
 	start := n
-	for start > 0 && !isPrefixBoundary(runes[start-1]) {
+	for start > 0 && !unicode.IsSpace(runes[start-1]) {
 		start--
 	}
 	if start >= n {
@@ -89,10 +90,6 @@ func DetectInputPrefix(before string, allowSlash bool) (InputPrefixMatch, bool) 
 		TokenLen:  n - start,
 		StartRune: start,
 	}, true
-}
-
-func isPrefixBoundary(r rune) bool {
-	return unicode.IsSpace(r) || r == '(' || r == '[' || r == '{' || r == '"' || r == '\''
 }
 
 func isCurrencyLiteral(s string) bool {

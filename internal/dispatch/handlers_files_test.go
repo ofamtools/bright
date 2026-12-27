@@ -108,7 +108,8 @@ func TestFileAndDirTrackOpenRevealAndCopyActions(t *testing.T) {
 		}
 	}
 
-	// file.open_bright auto-tracks an untracked file and asks TUI to show it.
+	// file.open_bright opens an untracked file in Bright in-memory (without persisting to SQLite)
+	// and asks TUI to show it.
 	openBright, err := d.Execute(ctx, "file.open_bright", map[string]any{"path": untrackedPath})
 	if err != nil {
 		t.Fatalf("file.open_bright: %v", err)
@@ -117,8 +118,14 @@ func TestFileAndDirTrackOpenRevealAndCopyActions(t *testing.T) {
 		t.Fatalf("file.open_bright UIEffect = %q, want record.show", openBright.UIEffect)
 	}
 	openedRec := openBright.Data.(domain.Record)
-	if _, err := st.Get(ctx, openedRec.Ref()); err != nil {
-		t.Fatalf("file.open_bright did not persist record: %v", err)
+	if openedRec.Kind != "file" || openedRec.StringProp("path") != filepath.Clean(untrackedPath) {
+		t.Fatalf("file.open_bright returned unexpected record: %+v", openedRec)
+	}
+	if openedRec.BoolProp("tracked") {
+		t.Fatalf("file.open_bright on untracked file must stay in-memory (tracked=false)")
+	}
+	if _, err := st.Get(ctx, openedRec.Ref()); err == nil {
+		t.Fatalf("file.open_bright must NOT persist untracked file to SQLite before a real user action")
 	}
 
 	// dir.open_files asks TUI to open the directory in Files page.

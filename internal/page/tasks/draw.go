@@ -7,10 +7,13 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/refpill"
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
 	"bright/internal/view"
 	"bright/internal/vt"
+
+	"github.com/mattn/go-runewidth"
 )
 
 func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
@@ -29,13 +32,13 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 	activeView := p.activeViewIndex(views)
 	modalOpen := !c.Live
 	base := p.baseTasks(s)
-	if modalOpen {
+	if modalOpen && !p.twoScreens(s) {
 		base = all
 	}
 	fv := p.foldViewFor(base, modalOpen, s)
 	folding := p.foldingEnabled(s)
 	tasks := fv.rows()
-	curIdx := p.b.at(len(tasks))
+	curIdx := p.at(len(tasks))
 	split := p.canSplit(s)
 
 	c.Screen.FillRect(render.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, ' ', pal.Text, pal.Surface, 0)
@@ -45,7 +48,7 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 		if tx >= maxX {
 			break
 		}
-		label := fmt.Sprintf("%s (%d)", v.label, len(v.tasks))
+		label := fmt.Sprintf("%s (%d)", v.label, p.countOnScreen(v.tasks, i, s))
 		if i == activeView {
 			badgeCol := pal.Accent
 			if v.custom {
@@ -73,14 +76,14 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 		}
 	}
 	today := todayISO(s)
-	todayCnt := len(p.todayRowsFor(s, today, domain.TodayViewAssigned))
+	todayCnt := p.countOnScreen(p.todayRowsFor(s, today, domain.TodayViewAssigned), activeView, s)
 	if tx < maxX {
 		startX := tx
 		var endX int
 		tLbl := fmt.Sprintf("☀ Today (%d)", todayCnt)
 		if p.todayOnly {
 			d := cmp.Or(p.todayDate, today)
-			activeCnt := len(p.todayRows(s, d))
+			activeCnt := p.countOnScreen(p.todayRows(s, d), activeView, s)
 			if d != today {
 				tLbl = fmt.Sprintf("☀ %s (%d)", d, activeCnt)
 			} else {
@@ -113,6 +116,11 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 		hints := "· alt+v view · Y today · space fold · zM/zR all · E expand · m msg"
 		if p.lanesLayout(s) {
 			hints = "· enter drawer · space fold · zM/zR all · alt+v view · Y today · m msg"
+		}
+		if fv.onlyRoots() {
+			hints = "· l open · ctrl+w l hub · alt+v view · Y today · m msg"
+		} else if fv.isOpened() {
+			hints = "· l unfold · h fold or back · backspace all tasks · ctrl+w l hub · alt+v view"
 		}
 		c.Screen.DrawTruncated(tx, r.Y, maxX-tx, hints, pal.Muted, pal.Surface, 0)
 	}
@@ -150,7 +158,9 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 	})
 	if len(tasks) == 0 {
 		msg := "No tasks yet. Press o or n to create your first task."
-		if p.todayOnly {
+		if fv.onlyRoots() && !p.todayOnly && s.Search() == "" && p.countOnScreen(views[doneViewIndex].tasks, doneViewIndex, s) > 0 && activeView == 0 {
+			msg = "No open tasks — alt+v shows the done ones · o adds one"
+		} else if p.todayOnly {
 			if todayViewsEnabled(s) {
 				msg = "No tasks in Today · " + todayViewLabel(p.activeTodayView(s)) + " — alt+y switch · Y exit today"
 			} else {
@@ -165,6 +175,10 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 			p.drawLanesHeader(c, r, fv, folding, s)
 		}
 		p.drawTaskOutline(c, r, tasks, curIdx, idx, fv, folding, split, modalOpen, s)
+		if fv.isOpened() && len(p.forest.of(s).under(fv.openedID(), base)) == 0 && len(tasks) == 1 {
+			_, total, _ := p.measureOutline(r, tasks, curIdx, idx, fv, folding, split, modalOpen, s)
+			p.drawEmptyList(c, r, r.Y+total+1, views[activeView].label, s)
+		}
 		if fr.dots.H > 0 {
 			drawInlineDots(c.Screen, fr.dots.X+2, fr.dots.Y, fr.dots.W-3, fr.dots.H, focused, pal.Bg, pal, s)
 		}
@@ -184,6 +198,12 @@ func (p *Page) hasTodayMark(t domain.Record, fv taskFoldView) bool {
 	return t.StringProp("todayDate") != "" || p.todayOnly || fv.todayByParent(t.ID)
 }
 
+// markFollows says whether the Today marker of t goes behind its title, so that the titles of
+// the root tasks and of an opened task all start at one edge.
+func (p *Page) markFollows(t domain.Record, fv taskFoldView) bool {
+	return (fv.onlyRoots() || fv.isOpened()) && !p.todayOnly && p.hasTodayMark(t, fv)
+}
+
 type outlineBadge struct {
 	text string
 	col  vt.Color
@@ -199,6 +219,7 @@ type outlineLayout struct {
 	textW        int
 	right        int
 	hasTags      bool
+	markAfter    bool // the Today marker stands behind the title
 	badges       []outlineBadge
 	badgeW       int
 	lines        []string
@@ -208,22 +229,20 @@ type outlineLayout struct {
 	curCol       int
 }
 
-func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Record, g hubGroups, fv taskFoldView, outline, folding, selected, editing, detailRight, wrap bool, maxLines int, cols *lanesColumns, visualLines bool) outlineLayout {
+func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Record, g hubGroups, fv taskFoldView, outline, folding, selected, editing, detailRight, wrap bool, maxLines int, cols *lanesColumns, visualLines bool, pills refpill.Set) outlineLayout {
 	if cols != nil {
-		return p.layoutLanesRow(r, *cols, t, fv, folding, editing, visualLines)
+		return p.layoutLanesRow(r, *cols, t, fv, folding, editing, visualLines, pills)
 	}
 	depth := taskDepth(t, fv)
 	kind := nodeKindFor(depth, fv.hasChildren(t.ID), outline)
-	indent := outlineIndent(depth, kind, false, max(0, r.W-42))
-	foldW := 0
-	if folding && fv.hasTree() {
-		foldW = 2
-	}
+	indent := outlineIndent(fv.shownDepth(depth, kind), kind, false, max(0, r.W-42))
+	foldW := fv.foldWidth(folding)
 	foldX := r.X + 1 + render.StarGutterWidth + indent
 	glyphX := foldX + foldW
 	markerW := outlineMarkerWidth(kind)
 	textX := glyphX + markerW
-	if p.hasTodayMark(t, fv) {
+	markAfter := p.markFollows(t, fv)
+	if !markAfter && p.hasTodayMark(t, fv) {
 		textX += 2
 	}
 	end := r.X + r.W - 1
@@ -251,6 +270,12 @@ func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Reco
 	}
 	var badges []outlineBadge
 	badgeW := 0
+	if fv.onlyRoots() {
+		lbl, col := p.rootCount(t, fv, pal)
+		lbl = fmt.Sprintf("%*s", lanesDoneW, lbl) // the same width on every row
+		badges = append(badges, outlineBadge{lbl, col, false})
+		badgeW += lanesDoneW + 1
+	}
 	if folding && p.b.isCollapsed(t.ID) {
 		if hidden := fv.descendantCount(t.ID); hidden > 0 {
 			lbl := fmt.Sprintf("(+%d)", hidden)
@@ -297,7 +322,13 @@ func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Reco
 	if hasTags {
 		textW -= 16
 	}
-	lines, truncate, overflowLine := outlineDisplayLines(t, textW, selected, detailRight, wrap, maxLines)
+	if markAfter {
+		textW = max(1, textW-2)
+	}
+	if fv.onlyRoots() { // one quiet line for each root task: its whole text is in the hub
+		wrap, selected, detailRight = false, false, true
+	}
+	lines, truncate, overflowLine := outlineDisplayLines(t, pills, textW, selected, detailRight, wrap, maxLines)
 	return outlineLayout{
 		kind:         kind,
 		foldX:        foldX,
@@ -307,6 +338,7 @@ func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Reco
 		textW:        textW,
 		right:        right,
 		hasTags:      hasTags,
+		markAfter:    markAfter,
 		badges:       badges,
 		badgeW:       badgeW,
 		lines:        lines,
@@ -316,7 +348,7 @@ func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Reco
 }
 
 func (p *Page) measureOutline(r render.Rect, tasks []domain.Record, curIdx int, idx map[string]hubGroups, fv taskFoldView, folding, split, modalOpen bool, s page.Snapshot) ([]outlineSpan, int, int) {
-	outline := isOutlineLayout(s)
+	outline := isOutlineLayout(s) && !fv.onlyRoots()
 	rootSpacing := tasksRootSpacing(s, false, outline)
 	detailRight := tasksDetailRight(s, split)
 	wrap := tasksWrapEnabled(s)
@@ -325,12 +357,19 @@ func (p *Page) measureOutline(r render.Rect, tasks []domain.Record, curIdx int, 
 	cmdMode := tasksCmdStripMode(s)
 	visualLines := readlineVisualLines(s)
 	cols := p.lanesColumnsOrNil(r, s)
+	pills := refpill.For(s)
 	caretRow := 0
 	spans, total := computeOutlineSpans(
 		len(tasks),
 		func(i int) int {
 			if fv.isDoneDividerBefore(i) {
 				return doneDividerLines
+			}
+			if fv.onlyRoots() || fv.isOpened() && (cols != nil || !outline) {
+				if screenGapBefore(tasks, fv, i) {
+					return 1
+				}
+				return 0
 			}
 			if cols != nil {
 				if lanesGapBefore(tasks, fv, i) {
@@ -347,12 +386,12 @@ func (p *Page) measureOutline(r render.Rect, tasks []domain.Record, curIdx int, 
 			t := tasks[i]
 			selected := i == curIdx && !modalOpen
 			editing := p.b.editingTask(t.ID) && !modalOpen
-			lay := p.layoutOutlineRow(r, render.Palette{}, t, idx[t.ID], fv, outline, folding, selected, editing, detailRight, wrap, maxLines, cols, visualLines)
+			lay := p.layoutOutlineRow(r, render.Palette{}, t, idx[t.ID], fv, outline, folding, selected, editing, detailRight, wrap, maxLines, cols, visualLines, pills)
 			if editing {
 				caretRow = lay.curRow
 			}
 			rh := max(1, len(lay.lines))
-			if cols != nil { // one line per task: nothing goes under a row
+			if cols != nil || fv.onlyRoots() { // one line per task: nothing goes under a row
 				return rh
 			}
 			hasSubLine := false
@@ -379,7 +418,7 @@ func (p *Page) measureOutline(r render.Rect, tasks []domain.Record, curIdx int, 
 func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Record, curIdx int, idx map[string]hubGroups, fv taskFoldView, folding, split, modalOpen bool, s page.Snapshot) {
 	pal := c.Palette
 	today := todayISO(s)
-	outline := isOutlineLayout(s)
+	outline := isOutlineLayout(s) && !fv.onlyRoots()
 	detailRight := tasksDetailRight(s, split)
 	wrap := tasksWrapEnabled(s)
 	maxLines := tasksExpandMaxLines(s)
@@ -408,7 +447,7 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 	if cols != nil {
 		outline, gutterX = false, cols.gutterX
 	}
-	laneStripOn := cols == nil && s.Flag("ui.tasks_lane_strip", true)
+	laneStripOn := cols == nil && !fv.onlyRoots() && s.Flag("ui.tasks_lane_strip", true)
 	cmdMode := tasksCmdStripMode(s)
 	taskIcon, taskColorName := s.Style("task")
 	gutterStyled := tasksGutterStylingEnabled(s)
@@ -416,6 +455,7 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 	focusPlainTitle := tasksFocusPlainTitleEnabled(s)
 	keepSpacers := tasksKeepSpacersEnabled(s)
 	visualLines := readlineVisualLines(s)
+	pills := refpill.For(s)
 	leftMatcher := tasksLeftMatcher(s)
 	leftHighlight := !leftMatcher.IsEmpty() && s.Flag("ui.filter_highlight", true)
 	for si, ancIdx := range sticky {
@@ -456,7 +496,7 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 				bg = pal.FocusBg
 			}
 		}
-		lay := p.layoutOutlineRow(r, pal, t, idx[t.ID], fv, outline, folding, selected, editing, detailRight, wrap, maxLines, cols, visualLines)
+		lay := p.layoutOutlineRow(r, pal, t, idx[t.ID], fv, outline, folding, selected, editing, detailRight, wrap, maxLines, cols, visualLines, pills)
 		var mark page.ProjectMark
 		if cols != nil {
 			mark = projectMarkOf(t, s)
@@ -486,6 +526,9 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 			glyphAttr &^= vt.AttrDim
 		}
 		titleFG, titleAttr = resolveTaskTitleStyle(unstyled, selected, editing, focusPlainTitle, titleFG, titleAttr, pal)
+		if fv.isHeading(t.ID) {
+			titleAttr |= vt.AttrBold
+		}
 
 		for li := range lay.lines {
 			vy := sp.start + li
@@ -522,7 +565,9 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 			}
 			if li == 0 {
 				c.Screen.MarkRecord(t, render.Rect{X: r.X + 1, Y: ry, W: r.W - 2, H: 1})
-				if folding && fv.hasTree() && fv.hasChildren(t.ID) {
+				if fv.isHeading(t.ID) {
+					c.Screen.DrawText(lay.foldX, ry, 2, "‹", pal.Cyan, bg, vt.AttrBold)
+				} else if folding && fv.hasTree() && fv.hasChildren(t.ID) {
 					if p.b.isCollapsed(t.ID) {
 						c.Screen.DrawText(lay.foldX, ry, 2, "▸", pal.Cyan, bg, vt.AttrBold)
 					} else {
@@ -530,16 +575,22 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 					}
 				}
 				c.Screen.DrawText(lay.glyphX, ry, lay.markerW, glyph, col, bg, glyphAttr)
-				if td := t.StringProp("todayDate"); fv.todayByParent(t.ID) {
-					c.Screen.DrawText(lay.glyphX+lay.markerW, ry, 2, "☀", pal.Muted, bg, 0)
+				markX := lay.glyphX + lay.markerW
+				if lay.markAfter {
+					markX = lay.textX + min(lay.textW, runewidth.StringWidth(lay.lines[0])) + 1
+				}
+				if td := t.StringProp("todayDate"); editing && p.markFollows(t, fv) {
+					// nothing: the caret is at the end of the title
+				} else if fv.todayByParent(t.ID) {
+					c.Screen.DrawText(markX, ry, 2, "☀", pal.Muted, bg, 0)
 				} else if td != "" {
 					if td == today {
-						c.Screen.DrawText(lay.glyphX+lay.markerW, ry, 2, "☀", pal.Amber, bg, vt.AttrBold)
+						c.Screen.DrawText(markX, ry, 2, "☀", pal.Amber, bg, vt.AttrBold)
 					} else {
-						c.Screen.DrawText(lay.glyphX+lay.markerW, ry, 2, "◌", pal.Muted, bg, 0)
+						c.Screen.DrawText(markX, ry, 2, "◌", pal.Muted, bg, 0)
 					}
 				} else if p.todayOnly {
-					c.Screen.DrawText(lay.glyphX+lay.markerW, ry, 2, "◌", pal.Muted, bg, 0)
+					c.Screen.DrawText(markX, ry, 2, "◌", pal.Muted, bg, 0)
 				}
 				if !editing && cols != nil {
 					p.drawLanesCells(c, *cols, ry, t, mark, fv, bg, s)
@@ -574,6 +625,9 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 				}
 			} else if lay.overflowLine && li == len(lay.lines)-1 {
 				c.Screen.DrawTruncated(lay.textX, ry, lay.textW, lay.lines[li], pal.Muted, bg, vt.AttrItalic)
+			} else if refpill.Has(lay.lines[li]) {
+				look := refpill.Look{FG: titleFG, BG: bg, Attrs: titleAttr, Live: selected, Cut: lay.truncate, Scope: "page"}
+				pills.Draw(c.Screen, lay.textX, ry, lay.textW, lay.lines[li], look, pal)
 			} else if leftHighlight {
 				spans := leftMatcher.Spans(lay.lines[li])
 				if len(spans) > 0 {
@@ -596,7 +650,7 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 			strip, hasLane = p.index.laneStripPreloaded(t, s)
 		}
 		cmdData := p.index.cmdStrip(t.ID)
-		hasCmd := cols == nil && hasCmdStripSubLine(cmdData, cmdMode, selected)
+		hasCmd := cols == nil && !fv.onlyRoots() && hasCmdStripSubLine(cmdData, cmdMode, selected)
 		if hasLane || hasCmd {
 			if nextVY >= contentTop && nextVY < winEnd {
 				subY := r.Y + (nextVY - winTop)
@@ -615,7 +669,7 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 			}
 			nextVY++
 		}
-		if !split && selected && cols == nil {
+		if !split && selected && cols == nil && !fv.onlyRoots() {
 			if dotRows := inlineDotRows(t, s); dotRows > 0 && nextVY >= contentTop && nextVY+dotRows <= winEnd {
 				drawInlineDots(c.Screen, r.X+2, r.Y+(nextVY-winTop), r.W-3, dotRows, t, pal.Bg, pal, s)
 			}
@@ -628,6 +682,14 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 				ID:    t.ID,
 				Index: i,
 			})
+			if fv.isHeading(t.ID) {
+				c.Screen.AddHit(render.HitZone{
+					Rect:  render.Rect{X: r.X, Y: r.Y + (visStart - winTop), W: max(0, lay.glyphX-r.X), H: 1},
+					Scope: "page",
+					Kind:  "all_tasks",
+					ID:    t.ID,
+				})
+			}
 		}
 	}
 	badgeY := r.Y - 1

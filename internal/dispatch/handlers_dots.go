@@ -3,6 +3,8 @@ package dispatch
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -67,8 +69,12 @@ func (d *Dispatcher) dispatchDotAction(ctx context.Context, actionID string, arg
 		if excl, err := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: "ui.dot_excluded_kinds"}); err == nil {
 			dots = filterExcludedDots(dots, excl.StringProp("value"))
 		}
-		res.Data = map[string]any{"owner": ref, "style": style, "dots": dots, "count": len(dots)}
+		notAlways := d.nounsNotAlwaysDots(ctx, dots)
+		res.Data = map[string]any{"owner": ref, "style": style, "dots": dots, "count": len(dots), "showInDotBar": notAlways}
 		res.Message = fmt.Sprintf("%d linked dots", len(dots))
+		for _, kind := range slices.Sorted(maps.Keys(notAlways)) {
+			res.Message += fmt.Sprintf(" · %s: %s on screen", kind, notAlways[kind])
+		}
 		return res, nil
 	}
 	if r, handled, err := d.askWindow(ctx, actionID, args); handled || err != nil {
@@ -88,6 +94,27 @@ func (d *Dispatcher) dispatchDotAction(ctx context.Context, actionID string, arg
 		res.Message = actionID + " is an interactive TUI focus action"
 	}
 	return res, nil
+}
+
+// nounsNotAlwaysDots are the nouns among dots that the strip on screen shows only while they
+// run, or never. The list itself has them all.
+func (d *Dispatcher) nounsNotAlwaysDots(ctx context.Context, dots []domain.DotSpec) map[string]string {
+	out := map[string]string{}
+	asked := map[string]bool{}
+	for _, dot := range dots {
+		if asked[dot.Kind] {
+			continue
+		}
+		asked[dot.Kind] = true
+		noun, err := d.store.Get(ctx, domain.Ref{Kind: "noun", ID: dot.Kind})
+		if err != nil {
+			continue
+		}
+		if mode := noun.NounSchema().DotBar(); mode != domain.DotBarAlways {
+			out[dot.Kind] = mode
+		}
+	}
+	return out
 }
 
 // relatePaneArtifact connects a newly created artifact (custom page, context, PR, etc.)
