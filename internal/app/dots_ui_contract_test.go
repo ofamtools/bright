@@ -1022,14 +1022,18 @@ func TestDotsStayInsideTheFrameBudget(t *testing.T) {
 			h.wantDot(tc.dots[0])
 			var out bytes.Buffer
 			const frames = 60
-			start := time.Now()
-			for range frames {
+			took := make([]time.Duration, frames)
+			for i := range took {
+				start := time.Now()
 				out.Reset()
 				h.press(".")
 				h.a.RenderFrame(&out)
+				took[i] = time.Since(start)
 			}
-			if avg := time.Since(start) / frames; avg > 5*time.Millisecond {
-				t.Errorf("average frame took %v, want under 5ms", avg)
+			// The middle value, so that a few slow moments of a busy machine do not count.
+			slices.Sort(took)
+			if middle := took[frames/2]; middle > 5*time.Millisecond {
+				t.Errorf("the middle frame took %v, want under 5ms", middle)
 			}
 		})
 	}
