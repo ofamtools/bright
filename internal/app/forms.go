@@ -526,6 +526,9 @@ func (a *App) actionForm(id string, args map[string]any) {
 		a.actionFormFrom(id, args)
 		return
 	}
+	if id == "tag.customize" && a.tagForm(args) {
+		return
+	}
 	sp, _ := a.catalog.Get(id)
 	a.actionFormFor(sp, args, nil, func(values map[string]any) { a.confirmOrRunAction(id, values) })
 }

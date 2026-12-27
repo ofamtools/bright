@@ -75,6 +75,7 @@ type App struct {
 	pageTabs    *pageTabs
 	decisions   *decisionNews
 	sideTabs    *sideTabs
+	tagUses     tagUses
 	moves       *pageMoves
 	runs        *runsHost
 	helpers     *helpersHost

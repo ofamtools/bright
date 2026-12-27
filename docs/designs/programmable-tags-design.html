@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Programmable tags: design</title>
+<style>
+  body { font: 15px/1.5 -apple-system, "Segoe UI", sans-serif; background: #12131c; color: #d9dcef; max-width: 1040px; margin: 0 auto; padding: 28px 22px 80px; }
+  h1 { font-size: 26px; margin: 0 0 4px; } h2 { font-size: 18px; margin: 34px 0 8px; color: #8be9fd; }
+  p { margin: 6px 0; } .dim { color: #8a8fa8; }
+  code, kbd { font: 13px Menlo, monospace; background: #1f2130; padding: 1px 5px; border-radius: 4px; }
+  kbd { color: #ffcb6b; } code { color: #c3e88d; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0; }
+  th, td { text-align: left; padding: 5px 10px 5px 0; border-bottom: 1px solid #262838; vertical-align: top; }
+  th { color: #8a8fa8; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .b { display: inline-block; font: 11px Menlo, monospace; padding: 0 6px; border-radius: 3px; margin-left: 6px; background: #2a2d40; color: #8be9fd; }
+  .card { background: #181a26; border-left: 3px solid #8be9fd; padding: 10px 14px; margin: 10px 0; }
+  .card b { color: #fff; }
+  pre { background: #181a26; padding: 12px 14px; overflow-x: auto; font: 13px/1.45 Menlo, monospace; }
+  a { color: #8be9fd; }
+</style>
+</head>
+<body>
+<h1>Programmable tags</h1>
+<p class="dim">A tag can do something: fill in values, leave the text, choose the agent, make another record. What it does is data on the tag record. Page: Tags. Action: <code>tag.customize</code>.</p>
+
+<h2>Index</h2>
+<table>
+<tr><th>Where</th><th>What</th><th>Tags</th></tr>
+<tr><td><a href="#text"><code>internal/domain/autotag.go</code></a></td><td><code>InlineTags</code>, <code>ActingTags</code>, <code>StripInlineTags</code></td><td><span class="b">PURE</span></td></tr>
+<tr><td><a href="#props"><code>internal/domain/tag_program.go</code></a></td><td><code>TagProgram</code>, <code>TagBook</code> (<code>ReadTags</code>, <code>Fill</code>, <code>Profile</code>, <code>MoreTags</code>)</td><td><span class="b">PURE</span> <span class="b">ZERO EXPORTED FIELDS</span></td></tr>
+<tr><td><a href="#page"><code>internal/domain/tag_parts.go</code></a></td><td><code>TagPartSchema</code>, <code>TagPart</code>, <code>TagPartPatch</code></td><td><span class="b">PURE</span></td></tr>
+<tr><td><a href="#save"><code>internal/store/tag_program.go</code></a></td><td><code>readTags</code>, <code>readTagsOfPatch</code>, <code>makeByTags</code>, <code>TagBook</code></td><td><span class="b">CROSS-SUBSYSTEM</span> domain</td></tr>
+<tr><td><a href="#agent"><code>internal/dispatch/tag_profile.go</code></a></td><td><code>tagProfile</code>, <code>launchProfile</code>, <code>taskProgram</code></td><td><span class="b">CROSS-SUBSYSTEM</span> store, mux</td></tr>
+<tr><td><a href="#page"><code>internal/dispatch/tag_customize.go</code></a></td><td><code>customizeTag</code></td><td><span class="b">CROSS-SUBSYSTEM</span> store</td></tr>
+<tr><td><a href="#page"><code>internal/page/tags</code></a></td><td>the Tags page</td><td><span class="b">CROSS-SUBSYSTEM</span> snapshot and effects only</td></tr>
+</table>
+
+<h2 id="props">What a tag can do</h2>
+<table>
+<tr><th>Property</th><th>Effect</th></tr>
+<tr><td><code>strip</code></td><td>The tag is taken out of the text when it is saved. It stays among the tags.</td></tr>
+<tr><td><code>profileId</code></td><td>An agent for a record or prompt with the tag starts with this profile.</td></tr>
+<tr><td><code>worksOn</code></td><td>Nouns on which the tag does something. Empty: all.</td></tr>
+<tr><td><code>fillsIn</code></td><td><code>{"*": {…}, "task": {"priority": "p0"}}</code>. Values under <code>*</code> go to each noun that has the property. Those of the noun win.</td></tr>
+<tr><td><code>makes</code>, <code>makesWith</code></td><td>Makes a record of that noun from the text, once for each record, with these values.</td></tr>
+</table>
+<p>They are ordinary properties of the noun <code>tag</code>, so forms, CLI, MCP and history have them too.</p>
+
+<h2 id="text">In the text</h2>
+<table>
+<tr><th>Typed</th><th>Attached</th><th>Text</th><th>Acts</th></tr>
+<tr><td><code>#tag</code></td><td>yes</td><td>stays, unless the tag has <code>strip</code></td><td>yes</td></tr>
+<tr><td><code>#!tag</code></td><td>yes</td><td>always goes</td><td>yes</td></tr>
+<tr><td><code>`#tag`</code> or <code>"#tag"</code></td><td>yes</td><td>stays</td><td>no, it is only mentioned</td></tr>
+</table>
+<p>One space goes along with a tag that stood between two. A text of nothing but tags stays. Turns, messages and answers record what was said, so their text is never changed.</p>
+<p>Read are the label, <code>title</code>, <code>body</code>, <code>prompt</code>, <code>description</code> and each long text of the noun, but not what a program wrote, such as <code>output</code>. <code>inlineTags</code> on a property says otherwise.</p>
+
+<h2 id="save">When it is saved</h2>
+<div class="card"><b>All writes go through the store</b>, so the TUI, the CLI, MCP and the daemon behave the same. A tag acts when it is new on the record. What is changed by hand later stays, and so does a value that was written along with the tag.</div>
+<p>The record is saved first and then the one that the tag makes, linked with <code>made</code>. What a tag made makes nothing more, so tags cannot run in a circle.</p>
+
+<h2 id="agent">Which agent starts</h2>
+<p>The harness or profile that was asked for, then a tag in the prompt, then a tag of the task, then the harness of the task, then the default. The tag comes before the harness of the task because every task gets the default harness when it is made. What is off limits is still checked where a program starts.</p>
+
+<h2 id="page">The Tags page</h2>
+<p>Tags on the left, on the right the parts of the chosen one: the tag itself, every noun, single nouns, what it makes. The fields are those of the noun, so a new property of a noun is there at once. <kbd>enter</kbd> changes, <kbd>space</kbd> switches, <kbd>x</kbd> clears, <kbd>tab</kbd> next part, <kbd>s</kbd> another noun.</p>
+
+<h2>Off</h2>
+<table>
+<tr><th>Setting</th><th>Off</th></tr>
+<tr><td><code>ui.tag_programs</code></td><td>A tag is only a tag.</td></tr>
+<tr><td><code>ui.inline_autotag</code></td><td>Texts are not read for tags.</td></tr>
+<tr><td><code>ui.tags_page</code></td><td>The page is not in the picker and the pins.</td></tr>
+</table>
+</body>
+</html>

@@ -52,12 +52,17 @@ func (s *Store) SetProperty(ctx context.Context, ref domain.Ref, key string, val
 // PatchIf changes a record only when check accepts it as it is at that moment. Reading, checking
 // and writing count as one step, also when several processes do it at the same time.
 func (s *Store) PatchIf(ctx context.Context, ref domain.Ref, patch map[string]any, check func(domain.Record) error) (domain.Record, error) {
+	tagged := s.readTagsOfPatch(ctx, ref, patch)
+	patch = tagged.write()
 	if err := s.guardChange(ctx, ref, patch); err != nil {
 		return domain.Record{}, err
 	}
 	for range 50 {
-		after, err := s.tryPatch(ctx, ref, patch, check)
+		after, err := s.tryPatch(ctx, ref, patch, tagged.names(), check)
 		if !errors.Is(err, errChanged) {
+			if err == nil {
+				s.makeByTags(ctx, tagged, after)
+			}
 			return after, err
 		}
 	}
@@ -67,7 +72,7 @@ func (s *Store) PatchIf(ctx context.Context, ref domain.Ref, patch map[string]an
 // errChanged means that another process changed the record after it was read.
 var errChanged = errors.New("the record keeps changing, try again")
 
-func (s *Store) tryPatch(ctx context.Context, ref domain.Ref, patch map[string]any, check func(domain.Record) error) (domain.Record, error) {
+func (s *Store) tryPatch(ctx context.Context, ref domain.Ref, patch map[string]any, inlineTags []string, check func(domain.Record) error) (domain.Record, error) {
 	s.mu.Lock()
 	before, stored, err := s.readLocked(ctx, ref)
 	if err == nil && check != nil {
@@ -123,11 +128,7 @@ func (s *Store) tryPatch(ctx context.Context, ref domain.Ref, patch map[string]a
 	stampSetBy(after.Kind, before.Props, patch, after.Props)
 	stampPageNews(ctx, after.Kind, before.Props, patch, after.Props, now)
 	keepOldTopicName(before, after)
-	if domain.SupportsInlineAutoTags(after.Kind) {
-		if inlineTags := domain.ExtractInlineHashtagsFromProps(patch); len(inlineTags) > 0 && s.inlineAutoTagEnabledLocked(ctx) {
-			applyInlineAutoTagsToProps(after.Props, inlineTags)
-		}
-	}
+	applyInlineAutoTagsToProps(after.Props, inlineTags)
 
 	raw, err := json.Marshal(after.Props)
 	if err != nil {

@@ -170,6 +170,8 @@ func StatefulStructs() map[string][]string {
 		"internal/page/asks/mine.go":                 {"Mine"},
 		"internal/app/record_home.go":                {"revealState"},
 		"internal/page/nouns/nouns.go":               {"Page"},
+		"internal/page/tags/tags.go":                 {"Page"},
+		"internal/app/tags_host.go":                  {"tagUses"},
 		"internal/page/result/result.go":             {"Page"},
 		"internal/page/result/body.go":               {"body"},
 		"internal/page/result/choice.go":             {"choice"},

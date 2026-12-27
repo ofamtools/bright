@@ -154,6 +154,8 @@ func (a *App) workEntry(aux auxPageMeta) (auxPageMeta, bool) {
 		return aux, a.noiseInNavigation()
 	case pageNouns:
 		return aux, a.nounsInNavigation()
+	case pageTags:
+		return aux, a.tagsInNavigation()
 	case pageSystem:
 		return aux, a.systemInNavigation()
 	case pageHelpers:

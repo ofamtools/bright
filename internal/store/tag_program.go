@@ -1,0 +1,164 @@
+package store
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"maps"
+	"slices"
+	"strings"
+
+	"bright/internal/domain"
+)
+
+// taggedWrite is a write to one record together with what its tags do to it.
+type taggedWrite struct {
+	schema domain.NounSchema
+	book   domain.TagBook
+	given  map[string]any // as the caller wrote it
+	props  map[string]any // as it is saved
+	inline []string       // tags of the texts
+	fresh  []string       // tags that the record did not have and that act on it now
+}
+
+func (w *taggedWrite) write() map[string]any { return w.props }
+func (w *taggedWrite) names() []string       { return w.inline }
+
+// makers are the programs of the fresh tags that make a record of another noun.
+func (w *taggedWrite) makers() []domain.TagProgram {
+	var out []domain.TagProgram
+	for _, tag := range w.fresh {
+		if p, ok := w.book.For(tag, w.schema.Kind); ok && p.Makes() != "" && p.Makes() != w.schema.Kind {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func (w *taggedWrite) noun() domain.NounSchema { return w.schema }
+
+// fillNew puts the tags of the texts and the values of all tags on a new record.
+func (w *taggedWrite) fillNew(props map[string]any) {
+	applyInlineAutoTagsToProps(props, slices.Concat(w.inline, w.book.MoreTags(w.schema, w.fresh)))
+	w.book.Fill(w.schema, w.fresh, w.given, props)
+}
+
+// fillPatch adds the values of the fresh tags. What the patch itself sets stays.
+func (w *taggedWrite) fillPatch(before domain.Record) {
+	w.fresh = slices.DeleteFunc(w.fresh, before.HasTag)
+	w.inline = slices.Concat(w.inline, w.book.MoreTags(w.schema, w.fresh))
+	filled := map[string]any{}
+	w.book.Fill(w.schema, w.fresh, nil, filled)
+	for key, value := range filled {
+		if _, set := w.props[key]; !set {
+			w.props[key] = value
+		}
+	}
+}
+
+// TagBook says what the tags do. It is empty while they are switched off.
+func (s *Store) TagBook(ctx context.Context) domain.TagBook {
+	if !s.settingOn(ctx, domain.TagProgramsSetting) {
+		return domain.TagBook{}
+	}
+	tags, err := s.List(ctx, domain.Query{Kind: "tag"})
+	if err != nil {
+		return domain.TagBook{}
+	}
+	return domain.NewTagBook(tags)
+}
+
+// readTags finds the tags of a write to a record of a noun, in its texts and among its tags.
+// With no tag in it this reads nothing.
+func (s *Store) readTags(ctx context.Context, kind string, props map[string]any) *taggedWrite {
+	w := &taggedWrite{given: props, props: props}
+	picked := domain.Record{Props: props}.Tags()
+	if !domain.SupportsInlineAutoTags(kind) || len(picked) == 0 && !mentionsTag(props, slices.Sorted(maps.Keys(props))) {
+		return w
+	}
+	w.schema.Kind = kind
+	if noun, err := s.Get(ctx, domain.Ref{Kind: "noun", ID: kind}); err == nil {
+		w.schema = noun.NounSchema()
+	}
+	if len(picked) == 0 && !mentionsTag(props, domain.InlineTagFields(w.schema, props)) {
+		return w // only in what a program wrote, which is saved again and again
+	}
+	w.book = s.TagBook(ctx)
+	programs := s.settingOn(ctx, domain.TagProgramsSetting)
+	if s.settingOn(ctx, "ui.inline_autotag") {
+		read := w.book.ReadTags(w.schema, props, programs)
+		w.props, w.inline, w.fresh = read.Props(), read.Names(), read.Acting()
+	}
+	for _, tag := range picked {
+		if !slices.ContainsFunc(w.fresh, func(have string) bool { return strings.EqualFold(have, tag) }) {
+			w.fresh = append(w.fresh, tag)
+		}
+	}
+	return w
+}
+
+func (s *Store) readTagsOfPatch(ctx context.Context, ref domain.Ref, patch map[string]any) *taggedWrite {
+	kind := ref.Kind
+	if to, ok := patch["kind"].(string); ok && strings.TrimSpace(to) != "" {
+		kind = strings.TrimSpace(to)
+	}
+	w := s.readTags(ctx, kind, patch)
+	if len(w.fresh) == 0 {
+		return w
+	}
+	before, err := s.Get(ctx, ref)
+	if err != nil {
+		w.fresh = nil // the write itself says what is wrong
+		return w
+	}
+	w.props = maps.Clone(w.props)
+	w.fillPatch(before)
+	return w
+}
+
+func mentionsTag(props map[string]any, keys []string) bool {
+	for _, key := range keys {
+		if text, ok := props[key].(string); ok && strings.Contains(text, "#") {
+			return true
+		}
+	}
+	return false
+}
+
+// settingOn is true for a switch that is on or was never saved.
+func (s *Store) settingOn(ctx context.Context, id string) bool {
+	rec, err := s.Get(ctx, domain.Ref{Kind: "setting", ID: id})
+	if err != nil {
+		return true
+	}
+	v, ok := rec.Prop("value")
+	return !ok || v == nil || domain.Truthy(v)
+}
+
+type madeByTagKey struct{}
+
+// makeByTags makes the records that the fresh tags of a saved record ask for, such as a question
+// for #ask. Each tag does so once for a record, and what a tag made makes nothing more. The
+// record itself is saved by now, so a failure here does not take it back.
+func (s *Store) makeByTags(ctx context.Context, w *taggedWrite, from domain.Record) {
+	if ctx.Value(madeByTagKey{}) != nil {
+		return
+	}
+	for _, p := range w.makers() {
+		noun, err := s.Get(ctx, domain.Ref{Kind: "noun", ID: p.Makes()})
+		if err != nil {
+			continue
+		}
+		props, ok := p.MadeByTag(from, w.noun(), noun.NounSchema())
+		if !ok {
+			continue
+		}
+		sum := sha256.Sum256([]byte(p.Name() + "\n" + from.Ref().String()))
+		id := noun.ID[:min(len(noun.ID), 4)] + "-tag-" + hex.EncodeToString(sum[:6])
+		made, err := s.Create(context.WithValue(Automatic(ctx), madeByTagKey{}, true), noun.ID, id, props)
+		if err != nil {
+			continue // most often it is there already
+		}
+		_, _ = s.Relate(Automatic(ctx), from.Ref(), domain.MadeByTagEdge, made.Ref(), map[string]any{"tag": p.Name()})
+	}
+}

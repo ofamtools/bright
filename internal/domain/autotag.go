@@ -1,12 +1,13 @@
 package domain
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 )
 
-// InlineAutoTagFields are the text properties scanned for inline `#tag` tokens
-// when creating or updating a record.
+// InlineAutoTagFields are the text properties scanned for inline `#tag` tokens on every noun,
+// also on one that does not declare them. InlineTagFields adds those of the schema.
 var InlineAutoTagFields = []string{"title", "body", "prompt", "description"}
 
 // SupportsInlineAutoTags reports whether records of kind should automatically
@@ -15,91 +16,136 @@ var InlineAutoTagFields = []string{"title", "body", "prompt", "description"}
 func SupportsInlineAutoTags(kind string) bool {
 	k := strings.ToLower(strings.TrimSpace(kind))
 	switch k {
-	case "", "noun", "binding", "mode", "theme", "setting", "harness", "profile", "tag", "draft", "step_signal", "view", "scope":
+	case "", "noun", "binding", "mode", "theme", "setting", "harness", "profile", "tag", "draft", "step_signal", "view", "scope",
+		"change", "seed", "data_version", "system_source":
 		return false
 	default:
 		return true
 	}
 }
 
-// ExtractInlineHashtags parses inline `#word`, `#foo-bar`, `#foo_bar`, and
-// `#foo:bar` hashtag tokens from text, returning unique normalized lowercase
-// tag names (without the leading `#`) in first-seen order.
+// InlineTag is one `#tag` in a text. Start and End are its place in bytes.
+type InlineTag struct {
+	Name       string
+	Start, End int
+	// Drop is set for `#!tag`: the tag counts, and its text goes away whatever the tag says.
+	Drop bool
+	// Quoted is set for a tag in quotes or code. It is only mentioned there, so the text stays
+	// and the tag does nothing beyond being attached.
+	Quoted bool
+}
+
+// InlineTags parses inline `#word`, `#foo-bar`, `#foo_bar`, `#foo:bar` and `#!word` tokens in the
+// order of the text, with lowercase names.
 //
 // It intentionally ignores:
 //   - Markdown headings (`# Heading`, `## Subheading`, `##tag`)
 //   - Hex colors (`#fff`, `#000`, `#1a2b3c`, `#FF2E97`, `#1a2b3c80`, `#1a2b`)
 //   - Pure numbers (`#123`, `#42`)
 //   - URL fragments and mid-word hashes (`https://example.com#section`, `foo#bar`, `C#`, `&#123;`)
-func ExtractInlineHashtags(text string) []string {
+//   - A tag that a shortened title cuts off (`#urg…`)
+func InlineTags(text string) []InlineTag {
 	if !strings.ContainsRune(text, '#') {
 		return nil
 	}
-	seen := map[string]bool{}
-	var out []string
-	n := len(text)
-	for i := 0; i < n; i++ {
-		if text[i] != '#' {
+	var out []InlineTag
+	fence, code := false, false
+	for i := 0; i < len(text); i++ {
+		switch text[i] {
+		case '\n':
+			code = false
+			continue
+		case '`':
+			if strings.HasPrefix(text[i:], "```") {
+				fence, code = !fence, false
+				i += 2
+			} else if !fence {
+				code = !code
+			}
+			continue
+		case '#':
+		default:
 			continue
 		}
 		if i > 0 && !isInlineTagBoundary(rune(text[i-1])) {
 			continue
 		}
-		j := i + 1
-		for j < n && isInlineTagChar(text[j]) {
-			j++
+		from := i + 1
+		drop := from < len(text) && text[from] == '!'
+		if drop {
+			from++
 		}
-		if j <= i+1 {
+		end := from
+		for end < len(text) && isInlineTagChar(text[end]) {
+			end++
+		}
+		start, raw := i, strings.TrimRight(text[from:end], "-_:")
+		if end > from {
+			i = end - 1
+		}
+		if !isValidInlineHashtag(raw) || strings.HasPrefix(text[end:], "…") {
 			continue
 		}
-		raw := strings.TrimRight(text[i+1:j], "-_:")
-		if raw == "" {
-			i = j - 1
-			continue
-		}
-		if !isValidInlineHashtag(raw) {
-			i = j - 1
-			continue
-		}
-		norm := strings.ToLower(raw)
-		if !seen[norm] {
-			seen[norm] = true
-			out = append(out, norm)
-		}
-		i = j - 1
+		quoted := fence || code || start > 0 && strings.ContainsRune("\"'", rune(text[start-1]))
+		out = append(out, InlineTag{Name: strings.ToLower(raw), Start: start, End: end, Drop: drop, Quoted: quoted})
 	}
 	return out
 }
 
-// ExtractInlineHashtagsFromProps scans the given string properties (defaulting to
-// InlineAutoTagFields when keys is empty) and returns unique normalized inline
-// hashtag names in first-seen order.
-func ExtractInlineHashtagsFromProps(props map[string]any, keys ...string) []string {
-	if len(props) == 0 {
-		return nil
-	}
-	if len(keys) == 0 {
-		keys = InlineAutoTagFields
-	}
-	seen := map[string]bool{}
+// ExtractInlineHashtags returns the unique lowercase names of the inline tags of a text, without
+// the leading `#`, in first-seen order.
+func ExtractInlineHashtags(text string) []string {
 	var out []string
-	for _, k := range keys {
-		raw, ok := props[k]
-		if !ok {
-			continue
-		}
-		text, ok := raw.(string)
-		if !ok || text == "" {
-			continue
-		}
-		for _, tag := range ExtractInlineHashtags(text) {
-			if !seen[tag] {
-				seen[tag] = true
-				out = append(out, tag)
-			}
+	for _, tag := range InlineTags(text) {
+		if !slices.Contains(out, tag.Name) {
+			out = append(out, tag.Name)
 		}
 	}
 	return out
+}
+
+// ActingTags are the names of the inline tags that are not only mentioned in quotes or code.
+func ActingTags(text string) []string {
+	var out []string
+	for _, tag := range InlineTags(text) {
+		if !tag.Quoted && !slices.Contains(out, tag.Name) {
+			out = append(out, tag.Name)
+		}
+	}
+	return out
+}
+
+// StripInlineTags takes the tags that drop accepts out of a text. A tag between two spaces takes
+// one of them along, and so does a tag at the start or the end of a line. A text that is nothing
+// but such tags stays, because a record without any text says nothing.
+func StripInlineTags(text string, drop func(InlineTag) bool) string {
+	var out strings.Builder
+	at := 0
+	for _, tag := range InlineTags(text) {
+		if !drop(tag) {
+			continue
+		}
+		out.WriteString(text[at:tag.Start])
+		at = tag.End
+		left := out.String()
+		open := left == "" || strings.HasSuffix(left, " ") || strings.HasSuffix(left, "\n")
+		closed := at == len(text) || text[at] == '\n'
+		switch {
+		case open && !closed && text[at] == ' ':
+			at++
+		case closed && strings.HasSuffix(left, " "):
+			out.Reset()
+			out.WriteString(left[:len(left)-1])
+		}
+	}
+	if at == 0 {
+		return text
+	}
+	out.WriteString(text[at:])
+	if strings.TrimSpace(out.String()) == "" {
+		return strings.ReplaceAll(text, "#!", "#")
+	}
+	return out.String()
 }
 
 func isInlineTagBoundary(r rune) bool {

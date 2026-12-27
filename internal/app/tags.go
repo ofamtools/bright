@@ -329,3 +329,17 @@ func (a *App) openTagRunActionPicker(tagRec domain.Record) {
 		}
 	})
 }
+
+// promptProfile is the profile for a new agent: the one of a tag in the prompt, the one chosen in
+// the composer, the one of a tag on the task, or the usual one.
+func (a *App) promptProfile(prompt string) domain.Record {
+	book := a.store.TagBook(a.ctxBG())
+	id := book.Profile("turn", domain.ActingTags(prompt))
+	if task, ok := a.storedRecord(domain.Ref{Kind: "task", ID: a.composer.Task()}); ok && id == "" && a.composer.Profile() == "" {
+		id = book.Profile("task", task.Tags())
+	}
+	if prof, ok := a.storedRecord(domain.Ref{Kind: "profile", ID: id}); ok && id != "" {
+		return prof
+	}
+	return a.activeProfile()
+}

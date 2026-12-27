@@ -517,7 +517,7 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 			return Result{}, true, err
 		}
 		taskRec := tree[0]
-		harness := d.launchHarness(ctx, args, taskRec.StringProp("harness"))
+		harness, profileID := d.taskProgram(ctx, taskRec, args, strArg(args, "prompt"))
 		prompt := strArg(args, "prompt")
 		treeBlock := store.FormatTaskTreePrompt(tree)
 		if prompt == "" {
@@ -537,7 +537,7 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 			"harness": harness,
 			"title":   fmt.Sprintf("%s · %s", taskRec.Title(), harness),
 			"cwd":     cwd,
-			"taskId":  taskRec.ID,
+			"taskId":  taskRec.ID, "profileId": profileID,
 		}
 		passLaunchChoice(spawnArgs, args)
 		if len(projIDs) > 0 {
@@ -793,10 +793,10 @@ func (d *Dispatcher) sendTaskPrompt(ctx context.Context, args map[string]any) (R
 	data := map[string]any{"taskId": id, "spawned": paneID == ""}
 	var message string
 	if paneID == "" {
-		harness := cmp.Or(strArg(args, "harness"), task.StringProp("harness"), d.store.DefaultHarness(ctx))
+		harness, profileID := d.taskProgram(ctx, task, args, text)
 		res, err := d.Execute(ctx, "pane.spawn", map[string]any{
 			"harness": harness, "title": fmt.Sprintf("%s · %s", task.Title(), harness),
-			"cwd": task.StringProp("cwd"), "taskId": id, "prompt": text,
+			"cwd": task.StringProp("cwd"), "taskId": id, "prompt": text, "profileId": profileID,
 		})
 		if err != nil {
 			return Result{}, err

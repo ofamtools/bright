@@ -37,5 +37,6 @@ func groupedActions() []ActionSpec {
 		fileChangeActions(),
 		todayViewActions(),
 		bindingGapActions(),
+		tagsActions(),
 	)
 }
