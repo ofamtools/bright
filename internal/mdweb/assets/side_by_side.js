@@ -197,7 +197,8 @@
     const seen = new Map();
     for (const a of navLinks(docBody)) {
       // A header link's column already has its column checkbox.
-      if (a.closest('thead')) continue;
+      // A path in a code block is text to copy, so no checkbox goes in there.
+      if (a.closest('thead, pre')) continue;
       const href = a.getAttribute('href');
       const nth = seen.get(href) || 0;
       seen.set(href, nth + 1);

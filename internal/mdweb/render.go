@@ -219,8 +219,10 @@ func renderBlocks(sb *strings.Builder, blocks []BlockNode, lc LinkContext) {
 			if lang == "" {
 				lang = "text"
 			}
-			fmt.Fprintf(sb, `<div class="code-card" data-line="%d"><div class="code-bar"><span class="code-lang">%s</span><button type="button" class="mini-btn copy-code-btn">Copy</button></div><pre><code>%s</code></pre></div>`,
-				b.Span.Line, escapeHTML(lang), escapeHTML(b.Code))
+			fmt.Fprintf(sb, `<div class="code-card" data-line="%d"><div class="code-bar"><span class="code-lang">%s</span><button type="button" class="mini-btn copy-code-btn">Copy</button></div><pre><code>`,
+				b.Span.Line, escapeHTML(lang))
+			lc.renderMentions(sb, b.Code)
+			sb.WriteString(`</code></pre></div>`)
 
 		case "mermaid":
 			renderMermaidBlock(sb, b)
@@ -325,9 +327,11 @@ func renderInlines(sb *strings.Builder, nodes []InlineNode, lc LinkContext) {
 	for _, n := range nodes {
 		switch n.Type {
 		case "text":
-			sb.WriteString(escapeHTML(n.Value))
+			lc.renderMentions(sb, n.Value)
 		case "code":
-			sb.WriteString("<code>" + escapeHTML(n.Value) + "</code>")
+			sb.WriteString("<code>")
+			lc.renderMentions(sb, n.Value)
+			sb.WriteString("</code>")
 		case "strong", "em", "del":
 			sb.WriteString("<" + n.Type + ">")
 			renderInlines(sb, n.Children, lc)
@@ -341,7 +345,7 @@ func renderInlines(sb *strings.Builder, nodes []InlineNode, lc LinkContext) {
 				ext = ` target="_blank" rel="noopener noreferrer"`
 			}
 			fmt.Fprintf(sb, `<a href="%s"%s>`, escapeHTML(href), ext)
-			renderInlines(sb, n.Children, lc)
+			renderInlines(sb, n.Children, lc.inLink())
 			sb.WriteString("</a>")
 		case "image":
 			fmt.Fprintf(sb, `<img class="md-img" src="%s" alt="%s" loading="lazy">`,
