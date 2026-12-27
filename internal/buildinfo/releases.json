@@ -1,4 +1,11 @@
 [
+{"version":"v0.3.157","since":"v0.3.156",
+"settings":[
+{"what":"new","now":{"id":"ui.release_on_records","title":"Records: Say Which Release","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"record.why_not_out","title":"Why is this not out"}}
+]},
 {"version":"v0.3.156","since":"v0.3.155",
 "actions":[
 {"what":"new","now":{"id":"turn.summarize_again","title":"Make this summary again"}}

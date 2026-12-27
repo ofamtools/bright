@@ -235,6 +235,10 @@ func (p *Page) drawRow(c page.Canvas, s page.Snapshot, r render.Rect, cols colum
 	} else {
 		fg, attr := render.StarredText(starred, text, 0, pal)
 		at, width := indented(it.Depth, cols.what, cols.whatW)
+		if found {
+			endX := page.DrawRightDots(c.Screen, at+10, at+width, y, rec, bg, pal, s)
+			width = max(6, endX-at)
+		}
 		cell(at, width, it.Name(), fg, attr)
 		used := runewidth.StringWidth(it.Name()) + 2
 		if room := width - used; it.Parent != "" && room >= 10 {
@@ -300,6 +304,11 @@ func (p *Page) drawDetail(c page.Canvas, s page.Snapshot, r render.Rect, it doma
 		title += "  ·  task: " + s.TaskTitle(it.TaskID)
 	}
 	line("Work", title, pal.Text)
+	if rec, ok := s.Record(it.Ref()); ok && y < end {
+		if n := page.DrawDetailDots(c.Screen, r.X, y, r.W, rec, pal.Bg, pal, s); n > 0 {
+			y += n
+		}
+	}
 	line("Waits for", it.WaitingFor, pal.Amber)
 	label := "Overlap"
 	for i, o := range it.Overlaps {

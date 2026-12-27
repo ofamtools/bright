@@ -27,6 +27,11 @@ type data struct {
 	reads *int
 }
 
+func (data) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	return nil, render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}
+}
+func (data) FocusedDot() (domain.DotSpec, bool) { return domain.DotSpec{}, false }
+
 func (d *data) add(kind, id string, at time.Duration, props map[string]any) {
 	rec := domain.Record{Kind: kind, ID: id, Props: props, CreatedAt: noon.Add(at), UpdatedAt: noon.Add(at)}
 	d.recs[kind] = append(d.recs[kind], rec)

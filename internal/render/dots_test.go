@@ -98,3 +98,33 @@ func TestDrawDotStripPillBlocksOptOut(t *testing.T) {
 		t.Fatalf("legacy pill gap cell unexpected: %+v", s.CellAt(4, 0))
 	}
 }
+
+func TestDotStripWidthMatchesDrawnWidth(t *testing.T) {
+	pal := DefaultPalette()
+	dots := []domain.DotSpec{
+		{Ref: domain.Ref{Kind: "page", ID: "p1"}, Kind: "page", Glyph: "▤", Color: "violet", Label: "Plan Page"},
+		{Ref: domain.Ref{Kind: "pr", ID: "pr1"}, Kind: "pr", Glyph: "⌥", Color: "pink", Status: "open", Label: "Feature PR"},
+		{Ref: domain.Ref{Kind: "link", ID: "l1"}, Kind: "link", Glyph: "↗", Color: "cyan", Label: "Spec URL"},
+	}
+	for _, tc := range []struct {
+		name string
+		opts DotRenderOptions
+		maxW int
+	}{
+		{"compact", DotRenderOptions{Style: domain.DotStyleBlocks, MaxDots: 8, FocusIdx: -1, RowBG: pal.Bg}, 20},
+		{"compact-overflow", DotRenderOptions{Style: domain.DotStyleBlocks, MaxDots: 2, FocusIdx: -1, RowBG: pal.Bg}, 10},
+		{"pill-blocks", DotRenderOptions{Style: domain.DotStyleBlocks, PillBlocks: true, MaxDots: 8, FocusIdx: 1, RowBG: pal.Bg}, 20},
+		{"labels", DotRenderOptions{Style: domain.DotStyleLabels, MaxDots: 8, FocusIdx: 0, RowBG: pal.Bg}, 40},
+		{"off", DotRenderOptions{Style: domain.DotStyleOff, MaxDots: 8, FocusIdx: -1, RowBG: pal.Bg}, 20},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := NewScreen(tc.maxW+4, 1)
+			s.BeginFrame(pal.Bg)
+			want := DotStripWidth(dots, tc.maxW, tc.opts)
+			endX := DrawDotStrip(s, 0, 0, tc.maxW, dots, pal, tc.opts)
+			if endX != want {
+				t.Fatalf("DotStripWidth = %d, DrawDotStrip endX = %d", want, endX)
+			}
+		})
+	}
+}

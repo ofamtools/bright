@@ -89,3 +89,27 @@ func (d *Dispatcher) dispatchDotAction(ctx context.Context, actionID string, arg
 	}
 	return res, nil
 }
+
+// relatePaneArtifact connects a newly created artifact (custom page, context, PR, etc.)
+// to the producing pane's active lane and newest turn so direct relationship dots reflect it.
+func (d *Dispatcher) relatePaneArtifact(ctx context.Context, paneID string, target domain.Ref) {
+	paneID = strings.TrimSpace(paneID)
+	if d.store == nil || paneID == "" || target.IsZero() {
+		return
+	}
+	if paneRec, err := d.store.Get(ctx, domain.Ref{Kind: "pane", ID: paneID}); err == nil {
+		if laneID := strings.TrimSpace(paneRec.StringProp("laneId")); laneID != "" {
+			_, _ = d.store.Relate(ctx, domain.Ref{Kind: "lane", ID: laneID}, EdgeHasArtifact, target, nil)
+		}
+	}
+	turns, err := d.store.List(ctx, domain.Query{
+		Kind:    "turn",
+		Filters: map[string]string{"paneId": paneID},
+		SortBy:  "createdAt",
+		Desc:    true,
+		Limit:   1,
+	})
+	if err == nil && len(turns) > 0 && target.Kind != "turn" {
+		_, _ = d.store.Relate(ctx, turns[0].Ref(), EdgeHasArtifact, target, nil)
+	}
+}

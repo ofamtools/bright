@@ -5,6 +5,7 @@ import (
 	"iter"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,7 +19,13 @@ type data struct {
 	records       []domain.Record
 	live          []domain.Record
 	flags         map[string]bool
+	dots          []domain.DotSpec
 }
+
+func (d data) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	return d.dots, render.DotRenderOptions{Style: domain.DotStyleBlocks, MaxDots: 8, FocusIdx: -1}
+}
+func (d data) FocusedDot() (domain.DotSpec, bool) { return domain.DotSpec{}, false }
 
 func (d data) Flag(setting string, fallback bool) bool {
 	if v, ok := d.flags[setting]; ok {
@@ -217,6 +224,38 @@ func TestClickRowInFullAndModalViews(t *testing.T) {
 		tc.p.Do(page.Click{Kind: hit.Kind, ID: hit.ID, Index: hit.Index}, s)
 		if f := tc.p.Facts(s); f.Cursor.At != 2 || f.Focused.ID != "c" {
 			t.Fatalf("%s: after clicking row 2 got at=%d id=%q, want 2/c", tc.name, f.Cursor.At, f.Focused.ID)
+		}
+	}
+}
+
+func TestDotsLeaveTheSelectedTextWhole(t *testing.T) {
+	s := sample()
+	s.records[0].Props["title"] = strings.Repeat("abcdefghi ", 14) + "end"
+	s.dots = []domain.DotSpec{{Kind: "page", Glyph: "▤"}, {Kind: "pr", Glyph: "⌥"}}
+	full, modal := views()
+	for name, p := range map[string]page.Page{"page": full, "modal": modal} {
+		screen := render.NewScreen(100, 40)
+		p.Do(page.Settle{W: 100, H: 40}, s)
+		p.Draw(page.Canvas{Screen: screen, Area: render.Rect{W: 100, H: 40}, Palette: render.DefaultPalette(), Live: true}, s)
+		listW := 100
+		if name == "page" {
+			listW = 42 // the list, without the detail panel
+		}
+		var list, all strings.Builder
+		for y := range 40 {
+			for x := range 100 {
+				r := screen.CellAt(x, y).Rune
+				all.WriteRune(r)
+				if x < listW {
+					list.WriteRune(r)
+				}
+			}
+		}
+		if got := strings.Count(list.String(), "abcdefghi"); got != 14 {
+			t.Errorf("%s: %d of 14 words of the selected task are shown", name, got)
+		}
+		if got := strings.Count(all.String(), "▤"); got != 3 {
+			t.Errorf("%s: dots of %d of the 3 tasks are shown", name, got)
 		}
 	}
 }

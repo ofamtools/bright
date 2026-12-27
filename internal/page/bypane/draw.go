@@ -250,7 +250,8 @@ func (p *Page) drawPanes(c page.Canvas, s page.Snapshot, lay layout) {
 		}
 		c.Screen.SetCell(x+1, y, vt.Cell{Rune: '▎', FG: row.color, BG: bg, Width: 1})
 		c.Screen.DrawText(x+3, y, 1, mark, markCol, bg, vt.AttrBold)
-		c.Screen.DrawTruncated(titleX, y, titleW, row.title, titleCol, bg, attr)
+		titleEnd := page.DrawRightDots(c.Screen, titleX+10, titleX+titleW, y, row.rec, bg, pal, s)
+		c.Screen.DrawTruncated(titleX, y, max(4, titleEnd-titleX), row.title, titleCol, bg, attr)
 		if needW > 0 {
 			c.Screen.DrawTruncated(titleX+titleW+1, y, needW, row.need, pal.Orange, bg, 0)
 		}
@@ -303,7 +304,10 @@ func (p *Page) drawContent(c page.Canvas, s page.Snapshot, lay layout) {
 		}
 	}
 	if room := stateX - 2 - (end + 3); room >= 8 {
-		c.Screen.DrawTruncated(end+3, r.Y+1, room, "◆ "+d.pane().project, d.pane().color, pal.Bg, 0)
+		projEnd := page.DrawRightDots(c.Screen, end+11, stateX-2, r.Y+1, d.pane().rec, pal.Bg, pal, s)
+		c.Screen.DrawTruncated(end+3, r.Y+1, max(4, projEnd-(end+3)), "◆ "+d.pane().project, d.pane().color, pal.Bg, 0)
+	} else {
+		page.DrawRightDots(c.Screen, end+3, stateX-2, r.Y+1, d.pane().rec, pal.Bg, pal, s)
 	}
 
 	if lay.termFull {

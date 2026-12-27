@@ -121,7 +121,7 @@ func StepName(name string) string {
 func (p Progress) Waits() bool { return p.at >= 0 && p.steps[p.at].Status == "needs_input" }
 
 // ProgressOf is how far the last run of a release is.
-func (b *Book) ProgressOf(s page.Snapshot, r Release) (Progress, bool) {
+func (b *Book) ProgressOf(s Source, r Release) (Progress, bool) {
 	run, ok := b.runs[b.Last(r.prop("runId"))]
 	if !ok {
 		return Progress{}, false

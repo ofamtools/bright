@@ -26,6 +26,11 @@ type fakeSnap struct {
 	runs     map[string]page.RunInfo
 }
 
+func (fakeSnap) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	return nil, render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}
+}
+func (fakeSnap) FocusedDot() (domain.DotSpec, bool) { return domain.DotSpec{}, false }
+
 func (f fakeSnap) Now() time.Time {
 	if f.now.IsZero() {
 		return time.Date(2026, 12, 24, 15, 0, 0, 0, time.UTC)

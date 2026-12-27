@@ -233,7 +233,7 @@ func (l row) draw(section string, s page.Snapshot) {
 	case section == prompts:
 		l.prompt(s)
 	case section == tasks:
-		l.task()
+		l.task(s)
 	case section == panes:
 		l.pane(s)
 	case strings.HasPrefix(section, reports):
@@ -283,7 +283,8 @@ func (l row) report(s page.Snapshot) {
 	}
 	meta := strings.Join(badges, " ")
 	reserve := len(meta) + len(tag) + 4
-	l.title(x+1-l.x, max(12, l.right-(x+1)-reserve), cmp.Or(l.said, l.rec.Title()), fg, attr)
+	dotsRight := page.DrawRightDots(l.screen, x+11, l.right-reserve, l.y, l.rec, l.bg, pal, s)
+	l.title(x+1-l.x, max(10, dotsRight-(x+1)), cmp.Or(l.said, l.rec.Title()), fg, attr)
 	if meta != "" {
 		l.screen.DrawText(l.right-reserve+1, l.y, len(meta), meta, pal.Cyan, l.bg, 0)
 	}
@@ -294,7 +295,8 @@ func (l row) service(s page.Snapshot) {
 	pal, pane := l.pal, l.rec.StringProp("paneId")
 	l.screen.DrawText(l.x, l.y, 2, "⚡", pal.Emerald, l.bg, vt.AttrBold)
 	l.screen.DrawTruncated(l.x+2, l.y, 20, cmp.Or(s.PaneTitle(pane), pane, "service"), pal.Cyan, l.bg, vt.AttrBold)
-	l.title(23, max(12, l.w-47), cmp.Or(l.rec.StringProp("url"), l.rec.StringProp("command"), l.rec.Title()), pal.Text, 0)
+	dotsRight := page.DrawRightDots(l.screen, l.x+33, l.right-24, l.y, l.rec, l.bg, pal, s)
+	l.title(23, max(10, dotsRight-(l.x+23)), cmp.Or(l.rec.StringProp("url"), l.rec.StringProp("command"), l.rec.Title()), pal.Text, 0)
 	l.screen.DrawText(l.right-23, l.y, 23, "o open · x stop · X ask", pal.Emerald, l.bg, 0)
 }
 
@@ -303,7 +305,8 @@ func (l row) question(s page.Snapshot) {
 	l.drawIcon()
 	owner := cmp.Or(s.TaskTitle(l.rec.StringProp("taskId")), l.rec.StringProp("paneId"))
 	l.screen.DrawTruncated(l.x+2, l.y, 22, owner, pal.Cyan, l.bg, vt.AttrBold)
-	l.title(25, max(10, l.w-44), l.rec.Title(), pal.Text, 0)
+	dotsRight := page.DrawRightDots(l.screen, l.x+35, l.right-19, l.y, l.rec, l.bg, pal, s)
+	l.title(25, max(10, dotsRight-(l.x+25)), l.rec.Title(), pal.Text, 0)
 	l.screen.DrawText(l.right-18, l.y, 18, "enter group · a Q", pal.Amber, l.bg, vt.AttrBold)
 }
 
@@ -311,14 +314,16 @@ func (l row) prompt(s page.Snapshot) {
 	l.drawIcon()
 	owner := cmp.Or(s.TaskTitle(l.rec.StringProp("taskId")), s.PaneTitle(l.rec.StringProp("paneId")), "Unassigned")
 	l.screen.DrawTruncated(l.x+2, l.y, 24, owner, l.pal.Accent, l.bg, vt.AttrBold)
-	l.title(27, max(10, l.w-41), l.rec.StringProp("prompt"), l.pal.Text, 0)
+	dotsRight := page.DrawRightDots(l.screen, l.x+37, l.right-14, l.y, l.rec, l.bg, l.pal, s)
+	l.title(27, max(10, dotsRight-(l.x+27)), l.rec.StringProp("prompt"), l.pal.Text, 0)
 	l.status(12, l.rec.StringProp("status"), vt.AttrBold)
 }
 
-func (l row) task() {
+func (l row) task(s page.Snapshot) {
 	status := l.rec.StringProp("status")
 	l.drawIcon()
-	if width := max(10, l.w-19); status == "done" {
+	dotsRight := page.DrawRightDots(l.screen, l.x+13, l.right-16, l.y, l.rec, l.bg, l.pal, s)
+	if width := max(10, dotsRight-(l.x+3)); status == "done" {
 		l.screen.DrawTruncated(l.x+3, l.y, width, l.rec.Title(), l.pal.Muted, l.bg, 0)
 	} else {
 		l.title(3, width, l.rec.Title(), l.pal.Text, 0)
@@ -334,13 +339,15 @@ func (l row) pane(s page.Snapshot) {
 		icon, _ := s.Style("task")
 		about = icon + " " + task
 	}
-	l.screen.DrawTruncated(l.x+29, l.y, max(8, l.w-45), about, l.pal.Muted, l.bg, 0)
+	dotsRight := page.DrawRightDots(l.screen, l.x+37, l.right-16, l.y, l.rec, l.bg, l.pal, s)
+	l.screen.DrawTruncated(l.x+29, l.y, max(8, dotsRight-(l.x+29)), about, l.pal.Muted, l.bg, 0)
 	l.status(14, l.rec.StringProp("runStatus"), vt.AttrBold)
 }
 
 func (l row) artifact(s page.Snapshot) {
 	l.drawIcon()
 	l.screen.DrawText(l.x+2, l.y, 12, l.rec.Kind, l.color, l.bg, vt.AttrBold)
-	l.title(15, max(10, l.w-36), l.rec.Title(), l.pal.Text, 0)
+	dotsRight := page.DrawRightDots(l.screen, l.x+25, l.right-21, l.y, l.rec, l.bg, l.pal, s)
+	l.title(15, max(10, dotsRight-(l.x+15)), l.rec.Title(), l.pal.Text, 0)
 	l.screen.DrawTruncated(l.right-20, l.y, 20, s.TaskTitle(l.rec.StringProp("taskId")), l.pal.Muted, l.bg, 0)
 }

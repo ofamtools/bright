@@ -273,7 +273,8 @@ func (r row) tree(cols columns, t domain.WorkTree, s page.Snapshot) {
 		r.text(col.X+col.W-9, 9, "· removed", pal.Muted, 0)
 	} else {
 		fg, attr := render.StarredText(r.starred, r.name(name), r.attr(), pal)
-		r.text(col.X, col.W, t.Branch, fg, attr)
+		endX := page.DrawRightDots(r.screen, col.X+10, col.X+col.W, r.y, r.rec, r.bg, pal, s)
+		r.text(col.X, max(4, endX-col.X), t.Branch, fg, attr)
 	}
 	r.cell(cols.Of("repo"), t.Repo, dim)
 	switch col := cols.Of("task"); {

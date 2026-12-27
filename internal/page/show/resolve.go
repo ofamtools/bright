@@ -190,6 +190,8 @@ func (s schemaSource) Projects(ref domain.Ref) []domain.Record     { return s.sn
 func (s schemaSource) Graph(ref domain.Ref, depth int) page.Graph  { return s.snap.Graph(ref, depth) }
 func (s schemaSource) Flag(setting string, fallback bool) bool     { return s.snap.Flag(setting, fallback) }
 func (s schemaSource) Dirty(ref domain.Ref) page.Dirty             { return dirtyIn(s.snap, ref) }
+func (s schemaSource) OutIn(ref domain.Ref) page.OutIn             { return outIn(s.snap, ref) }
+func (s schemaSource) OutInShort(ref domain.Ref) string            { return outInShort(s.snap, ref) }
 func (s schemaSource) TrackedTasks(ref domain.Ref) []string        { return s.snap.TrackedTasks(ref) }
 func (s schemaSource) LinkedTasks(ref domain.Ref) []string         { return s.snap.LinkedTasks(ref) }
 
@@ -212,6 +214,8 @@ func (s schemaLinkSource) Flag(setting string, fallback bool) bool {
 	return s.base.Flag(setting, fallback)
 }
 func (s schemaLinkSource) Dirty(ref domain.Ref) page.Dirty      { return s.base.Dirty(ref) }
+func (s schemaLinkSource) OutIn(ref domain.Ref) page.OutIn      { return s.base.OutIn(ref) }
+func (s schemaLinkSource) OutInShort(ref domain.Ref) string     { return s.base.OutInShort(ref) }
 func (s schemaLinkSource) TrackedTasks(ref domain.Ref) []string { return s.base.TrackedTasks(ref) }
 func (s schemaLinkSource) LinkedTasks(ref domain.Ref) []string  { return s.base.LinkedTasks(ref) }
 func (s schemaLinkSource) Links(rec domain.Record) []view.Link  { return s.links.Links(rec) }

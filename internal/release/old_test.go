@@ -336,3 +336,43 @@ func TestAnOldTryFindsTheReleaseOfItsTag(t *testing.T) {
 		})
 	}
 }
+
+// A part says what it is for over the links of its other records: those there already get it once, and
+// names say nothing.
+func TestPartsGetTheLinksTheyMiss(t *testing.T) {
+	l, ctx := newLab(t), t.Context()
+	l.make("task", "wish", map[string]any{"title": "A wish"})
+	l.make("lane", "above", map[string]any{"title": "Above", "taskId": "wish"})
+	l.make("lane", "below", map[string]any{"title": "Below", "parentId": "above", "worktreeId": "tree"})
+	l.make("worktree", "tree", map[string]any{"title": "fix/x", "branch": "fix/x", "path": "/x"})
+	l.make("pane", "agent", map[string]any{"title": "Agent", "laneId": "below"})
+	l.make(kindRelease, "rel", map[string]any{"title": "v1", "version": "v1", "state": domain.ReleaseOut})
+	l.make(kindPart, "old", map[string]any{"title": "fix/x", "releaseId": "rel", "worktreeId": "tree", "branch": "fix/x"})
+	l.make(kindPart, "reused", map[string]any{"title": "fix/other", "releaseId": "rel", "worktreeId": "tree", "branch": "fix/other"})
+	l.make(kindPart, "only-pane", map[string]any{"title": "Below", "releaseId": "rel", "paneId": "agent"})
+	for range 2 {
+		if err := l.b.linkParts(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	added, err := l.b.AddPart(ctx, "rel", "", "fix/y", "", 1, map[string]string{"paneId": "agent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, p := range l.all(kindPart) {
+		id := p.ID
+		if id == added.ID {
+			id = "added"
+		}
+		got[id] = p.StringProp("laneId") + " " + p.StringProp("taskId")
+	}
+	want := map[string]string{"old": "below wish", "reused": " ", "only-pane": " ", "added": "below wish"}
+	if !maps.Equal(got, want) {
+		t.Errorf("links %v, want %v", got, want)
+	}
+	changes, _ := l.st.RecordHistory(ctx, domain.Ref{Kind: kindPart, ID: "old"}, 0)
+	if len(changes) != 2 {
+		t.Errorf("%d writes, want the making and one for the links", len(changes))
+	}
+}

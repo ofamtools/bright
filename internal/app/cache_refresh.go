@@ -270,6 +270,9 @@ func (c *dataCache) staleLists(in listInputs, changed store.Changes, texts bool,
 	for _, ref := range changed.Records() {
 		c.listed[ref.Kind] = load
 	}
+	if changed.LinkedBy("tracks") {
+		c.listed["lane"] = load // which tasks it is for
+	}
 	return stale
 }
 
@@ -282,6 +285,13 @@ func (u *uiState) listedAt(kind string) int64 { return u.cache.listedAt(kind) }
 func (u *uiState) releasesChanged() int64 {
 	return max(u.listedAt("release"), u.listedAt("release_part"), u.listedAt("queue"), u.listedAt("queue_entry"))
 }
+
+// workReleased is the load at which what says in which release some work is changed last.
+func (u *uiState) workReleased() int64 {
+	return max(u.releasesChanged(), u.listedAt("run"), u.listedAt("lane"), u.listedAt("worktree"), u.listedAt("repo"))
+}
+
+func (u *uiState) storedList(kind string) []domain.Record { return u.cache.storedList(kind) }
 
 func (c *dataCache) shows(epoch int64, search listSearch, project, themed string) bool {
 	return c.epoch == epoch && c.mainSearch == search && c.projectFilter == project && c.themeProjectID == themed
@@ -419,18 +429,7 @@ func (c *dataCache) loadTracks(stale staleLists) {
 			shown[rec.Ref()] = true
 		}
 	}
-	c.tracks = map[domain.Ref][]string{}
-	add := func(ref, task domain.Ref) {
-		if task.Kind == "task" && shown[ref] {
-			c.tracks[ref] = append(c.tracks[ref], task.ID)
-		}
-	}
-	for _, rel := range c.dotRels {
-		if rel.Edge == "tracks" {
-			add(rel.From, rel.To)
-			add(rel.To, rel.From)
-		}
-	}
+	c.tracks = domain.TracksOf(c.dotRels, func(ref domain.Ref) bool { return shown[ref] })
 }
 
 func (c *dataCache) orderTasks(stale staleLists) {

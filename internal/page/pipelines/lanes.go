@@ -257,7 +257,8 @@ func (p *Page) drawLanesAccordion(c page.Canvas, startY, maxRows int, rows []lan
 			if feat := strings.TrimSpace(lr.lane.StringProp("feature")); feat != "" && descColW >= 34 {
 				title += "  [" + feat + "]"
 			}
-			c.Screen.DrawTruncated(cx, y, max(8, padX+descColW-cx), title, lblFG, bg, lblAttr)
+			descEnd := page.DrawRightDots(c.Screen, cx+10, padX+descColW, y, lr.lane, bg, pal, s)
+			c.Screen.DrawTruncated(cx, y, max(8, descEnd-cx), title, lblFG, bg, lblAttr)
 
 			// Column 2: Left-Aligned Uniform-Unit Progress Bar
 			drawSegmentedBar(c.Screen, barX, y, barColW, unitW, useGap, lr.segments, bg, pal)
@@ -304,11 +305,12 @@ func (p *Page) drawLanesAccordion(c page.Canvas, startY, maxRows int, rows []lan
 			if pid := strings.TrimSpace(lr.lane.StringProp("paneId")); pid != "" {
 				paneTitle = strings.TrimSpace(s.PaneTitle(pid))
 			}
-			remW := max(8, padX+contentW-cx)
+			rowEnd := page.DrawRightDots(c.Screen, cx+12, padX+contentW, y, lr.lane, bg, pal, s)
+			remW := max(8, rowEnd-cx)
 			if paneTitle != "" && remW >= 26 {
 				nameW := max(12, remW-24)
 				cx = c.Screen.DrawTruncated(cx, y, nameW, name, lblFG, bg, lblAttr) + 2
-				c.Screen.DrawTruncated(cx, y, max(0, padX+contentW-cx), "▸ "+paneTitle, pal.Violet, bg, 0)
+				c.Screen.DrawTruncated(cx, y, max(0, rowEnd-cx), "▸ "+paneTitle, pal.Violet, bg, 0)
 			} else {
 				c.Screen.DrawTruncated(cx, y, remW, name, lblFG, bg, lblAttr)
 			}

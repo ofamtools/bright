@@ -5,6 +5,7 @@ package releasebook
 
 import (
 	"cmp"
+	"iter"
 	"regexp"
 	"slices"
 	"time"
@@ -12,6 +13,12 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 )
+
+// Source is where the records are read. The Snapshot of a page is one.
+type Source interface {
+	Records(kind string) iter.Seq[domain.Record]
+	Run(run domain.Record) page.RunInfo
+}
 
 // Book is one reading of the records.
 type Book struct {
@@ -32,7 +39,7 @@ type Book struct {
 var isVersion = regexp.MustCompile(`^v\d+(\.\d+)+$`)
 
 // Read takes in the releases with their parts, and the runs and entries of queues behind them.
-func Read(s page.Snapshot) *Book {
+func Read(s Source) *Book {
 	b := &Book{
 		place: map[string]int{}, runs: map[string]domain.Record{}, goesOn: map[string]string{}, cutOff: map[string]string{},
 		ofRun: map[string]string{}, entries: map[string]domain.Record{}, newer: map[string]string{}, parts: map[string][]Part{},
@@ -67,7 +74,7 @@ func Read(s page.Snapshot) *Book {
 	return b
 }
 
-func (b *Book) readReleases(s page.Snapshot) {
+func (b *Book) readReleases(s Source) {
 	of := map[string][]Part{}
 	for rec := range s.Records("release_part") {
 		id := rec.StringProp("releaseId")
@@ -199,6 +206,11 @@ func follow(id string, next map[string]string) string {
 // that has it now.
 func (b *Book) First(runID string) string { return follow(runID, b.cutOff) }
 func (b *Book) Last(runID string) string  { return follow(runID, b.goesOn) }
+
+func (b *Book) lastRun(runID string) (domain.Record, bool) {
+	run, ok := b.runs[b.Last(runID)]
+	return run, ok
+}
 
 // GoesOn is true for a run whose work is in another one now.
 func (b *Book) GoesOn(runID string) bool { return b.goesOn[runID] != "" }

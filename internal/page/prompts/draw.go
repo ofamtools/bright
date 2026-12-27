@@ -179,11 +179,12 @@ func (p *Page) drawList(c page.Canvas, s page.Snapshot, area render.Rect, rows [
 		case rowPrompt:
 			c.Screen.DrawText(gx, y, 2, row.icon, pal.SemanticColor(row.color), bg, vt.AttrBold)
 			titleFG, titleAttr := render.StarredText(starred, pal.Text, vt.AttrBold, pal)
-			titleW := max(12, min(26, contentW/2))
-			c.Screen.DrawTruncated(gx+2, y, titleW, row.label, titleFG, bg, titleAttr)
+			rowEnd := page.DrawRightDots(c.Screen, gx+14, padX+contentW, y, row.rec, bg, pal, s)
+			titleW := max(10, min(26, (rowEnd-(gx+2))*55/100))
+			c.Screen.DrawTruncated(gx+2, y, min(titleW, max(4, rowEnd-(gx+2))), row.label, titleFG, bg, titleAttr)
 			colX := gx + 2 + titleW + 1
-			if colX < padX+contentW-2 && row.detail != "" {
-				c.Screen.DrawTruncated(colX, y, padX+contentW-colX, row.detail, pal.TextDim, bg, 0)
+			if colX < rowEnd-2 && row.detail != "" {
+				c.Screen.DrawTruncated(colX, y, rowEnd-colX, row.detail, pal.TextDim, bg, 0)
 			}
 		}
 		if row.kind == rowPrompt {
@@ -294,6 +295,12 @@ func (p *Page) drawPromptPreview(c page.Canvas, s page.Snapshot, padX, y, conten
 	if len(metaParts) > 0 {
 		c.Screen.DrawTruncated(padX, y, contentW, strings.Join(metaParts, " · "), pal.TextDim, pal.Bg, 0)
 		y++
+		if y >= bottom {
+			return
+		}
+	}
+	if n := page.DrawDetailDots(c.Screen, padX, y, contentW, rec, pal.Bg, pal, s); n > 0 {
+		y += n
 		if y >= bottom {
 			return
 		}

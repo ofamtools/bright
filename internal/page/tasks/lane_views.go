@@ -651,7 +651,7 @@ func (p *Page) drawLanesHub(c page.Canvas, r render.Rect, t domain.Record, group
 	}
 	area := render.Rect{X: x, Y: lay.listY, W: w, H: lay.bottom - lay.listY}
 	matcher := p.hubSearchMatcher(s, "lane")
-	drawn := list.draw(c, area, start, insetH, listActive, matcher, p.hubHighlightEnabled(s))
+	drawn := list.draw(c, area, start, insetH, listActive, matcher, p.hubHighlightEnabled(s), s)
 	if y := lay.composer.ruleRow(); y >= 0 {
 		list.drawBadge(c, maxX, y, start, drawn)
 	}

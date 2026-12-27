@@ -180,7 +180,7 @@ func (d drawing) head(book *releasebook.Book, rel releasebook.Release, l rows) {
 	if v := book.Since(rel); v != "" {
 		facts = append(facts, "since "+v)
 	}
-	facts = append(facts, here(book, rel, d.s.Now()))
+	facts = append(facts, book.Here(rel, d.s.Now()))
 	if why := book.WhyWaits(rel); !rel.Out() && why != "" && rel.State() != domain.ReleaseAtWork {
 		facts = append(facts, why)
 	}
@@ -205,7 +205,7 @@ func notEmpty(all []string) []string {
 func stands(rel releasebook.Release, now time.Time) (string, tone) {
 	switch rel.State() {
 	case domain.ReleaseOut:
-		return "out " + day(rel.At(), now), good
+		return "out " + releasebook.Day(rel.At(), now), good
 	case domain.ReleaseAtWork:
 		return "at work · " + releasebook.Nth(max(1, rel.Tries())) + " try", busy
 	case domain.ReleaseWaits:
@@ -214,40 +214,6 @@ func stands(rel releasebook.Release, now time.Time) (string, tone) {
 		return "given up", muted
 	}
 	return "planned", next
-}
-
-func day(at, now time.Time) string {
-	at, now = at.Local(), now.Local()
-	if at.Format(time.DateOnly) == now.Format(time.DateOnly) {
-		return "today " + at.Format("15:04")
-	}
-	if at.Year() == now.Year() {
-		return at.Format("2 January 15:04")
-	}
-	return at.Format("2 January 2006")
-}
-
-// here says what this machine had of a release, or when its work began.
-func here(book *releasebook.Book, rel releasebook.Release, now time.Time) string {
-	if rel.State() == domain.ReleaseAtWork {
-		return "began " + rel.Record().CreatedAt.Local().Format("15:04")
-	}
-	installed := ""
-	if at := domain.EntryTime(rel.Record(), "installedAt"); !at.IsZero() {
-		if installed = "installed " + day(at, now); at.Local().Format(time.DateOnly) == rel.At().Local().Format(time.DateOnly) {
-			installed = "installed " + at.Local().Format("15:04")
-		}
-	}
-	ran, still, known := book.RanHere(rel)
-	switch {
-	case known && still:
-		return strings.TrimPrefix(installed+", runs here now", ", ")
-	case known && ran < time.Minute:
-		return "ran here for under a minute"
-	case known:
-		return "ran here for " + domain.ShortAge(ran)
-	}
-	return installed
 }
 
 // far is how far the release at work is.

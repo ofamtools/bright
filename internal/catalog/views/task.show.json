@@ -20,6 +20,7 @@
       ]}
     ]},
     { "name": "dots", "show": "dots" },
+    { "name": "release", "use": "record.release" },
     { "name": "body", "show": "section", "when": "body && body!={title}", "parts": [
       { "name": "text", "show": "markdown", "value": "body" }
     ]},
@@ -28,14 +29,18 @@
         { "name": "icon", "show": "glyph" },
         { "name": "status", "show": "text", "value": "status", "style": { "color": "status", "width": 12 } },
         { "name": "priority", "show": "text", "value": "priority", "style": { "color": "status", "width": 3 } },
-        { "name": "subtask", "show": "text", "value": "title", "style": { "width": -1 } }
+        { "name": "subtask", "show": "text", "when": "!{@release}", "value": "title", "style": { "width": -1 } },
+        { "name": "subtaskOut", "show": "text", "when": "{@release}", "value": "title", "style": { "width": -23 } },
+        { "name": "release", "show": "text", "when": "{@release}", "value": "@release", "style": { "color": "muted", "width": 22 } }
       ]}
     ]},
     { "name": "lanes", "show": "section", "text": "LANES ({@count})", "style": { "color": "cyan" }, "each": { "kind": "lane", "filters": { "taskId": "$id" }, "sortBy": "createdAt" }, "parts": [
       { "name": "row", "show": "line", "parts": [
         { "name": "spot", "show": "spots", "value": "laneStatus" },
         { "name": "status", "show": "text", "value": "laneStatus", "style": { "color": "spot", "width": 12 } },
-        { "name": "lane", "show": "text", "value": "title", "style": { "width": -25 } },
+        { "name": "lane", "show": "text", "when": "!{@release}", "value": "title", "style": { "width": -25 } },
+        { "name": "laneOut", "show": "text", "when": "{@release}", "value": "title", "style": { "width": -48 } },
+        { "name": "release", "show": "text", "when": "{@release}", "value": "@release", "style": { "color": "muted", "width": 22 } },
         { "name": "branch", "show": "text", "value": "branch", "style": { "color": "muted", "width": 24 } }
       ]}
     ]},

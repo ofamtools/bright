@@ -249,7 +249,7 @@ func (p *Repos) Draw(c page.Canvas, s page.Snapshot) {
 		if t := rows[i].tree; t != nil {
 			row.child(cols, *t, rows[i].last, s)
 		} else {
-			row.repo(cols, rows[i].repo, mark, p.folded[rows[i].repo.ID], s.Now())
+			row.repo(cols, rows[i].repo, mark, p.folded[rows[i].repo.ID], s)
 		}
 		y++
 		drawn++
@@ -282,16 +282,18 @@ func (p *Repos) summary() string {
 	return count(len(p.src.all()), "repo") + " · " + count(trees, "worktree") + " on disk · " + count(agents, "agent") + " at work"
 }
 
-func (r row) repo(cols columns, repo domain.WorkRepo, mark page.ProjectMark, folded bool, now time.Time) {
+func (r row) repo(cols columns, repo domain.WorkRepo, mark page.ProjectMark, folded bool, s page.Snapshot) {
+	now := s.Now()
 	pal, name := r.pal, cols.Of("name")
 	fold := "▾ "
 	if folded {
 		fold = "▸ "
 	}
 	fg, _ := render.StarredText(r.starred, r.name(pal.Text), 0, pal)
+	nameEnd := page.DrawRightDots(r.screen, name.X+12, name.X+name.W, r.y, r.rec, r.bg, pal, s)
 	x := r.text(name.X, 2, fold, pal.TextDim, 0)
-	x = r.text(x, name.X+name.W-x, repo.Name, fg, bold) + 2
-	if room := name.X + name.W - x; room > 12 {
+	x = r.text(x, max(4, nameEnd-x), repo.Name, fg, bold) + 2
+	if room := nameEnd - x; room > 12 {
 		r.text(x, room, domain.ShortCwd(repo.Path), pal.Muted, 0)
 	}
 	if mark.Title != "" {

@@ -1,0 +1,17 @@
+{
+  "id": "record.release",
+  "title": "Which release",
+  "shape": "part",
+  "description": "In which release the work for a record went out, or why it is not out yet, and the tries before. enter goes to the release.",
+  "layout": { "show": "stack", "parts": [
+    { "name": "release", "show": "section", "text": "{@title}", "style": { "color": "sky" }, "each": { "of": "release" }, "parts": [
+      { "name": "row", "show": "line", "parts": [
+        { "name": "sign", "show": "text", "value": "@sign", "style": { "color": "{@tone|'muted'}", "width": 1, "bold": true } },
+        { "name": "answer", "show": "text", "when": "{@main}", "value": "@name", "style": { "color": "{@tone}", "width": 20, "bold": true } },
+        { "name": "name", "show": "text", "when": "!{@main}", "value": "@name", "style": { "color": "dim", "width": 20 } },
+        { "name": "says", "show": "text", "value": "@says", "style": { "width": -20 } },
+        { "name": "when", "show": "text", "value": "@when", "style": { "color": "muted", "width": 18, "align": "right" } }
+      ]}
+    ]}
+  ]}
+}

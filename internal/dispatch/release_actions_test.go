@@ -109,6 +109,9 @@ func TestAReleaseByHand(t *testing.T) {
 	if got := do("record.find_release", map[string]any{"kind": "task", "id": "wish"}); got.Message != "Last in v2.0.0: Big" {
 		t.Error(got.Message)
 	}
+	if got := do("record.why_not_out", map[string]any{"kind": "task", "id": "wish"}); got.Message != "Not out yet: a release is at work with it" {
+		t.Error(got.Message)
+	}
 	do("release.give_up", map[string]any{"id": rel.ID, "reason": "No need"})
 	do("release.drop_part", map[string]any{"id": part.ID})
 	if now, outcomes := l.record(); now.StringProp("state") != domain.ReleaseGivenUp || len(outcomes) != 0 {

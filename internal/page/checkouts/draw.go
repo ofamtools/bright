@@ -174,13 +174,14 @@ func (f frame) row(c page.Canvas, s page.Snapshot, y int, rec domain.Record, mar
 	c.Screen.SetCell(f.inner-stripWidth, y, vt.Cell{Rune: '▎', FG: strip, BG: bg, Width: 1})
 	c.Screen.MarkRecord(rec, area)
 	c.Screen.AddHit(render.HitZone{Rect: area, Scope: "page", Kind: "row", ID: rec.ID, Index: i})
-	return row{screen: c.Screen, pal: pal, bg: bg, y: y, selected: selected, starred: starred}
+	return row{screen: c.Screen, pal: pal, rec: rec, bg: bg, y: y, selected: selected, starred: starred}
 }
 
 // row draws the cells of one line.
 type row struct {
 	screen            *render.Screen
 	pal               render.Palette
+	rec               domain.Record
 	bg                vt.Color
 	y                 int
 	selected, starred bool
@@ -349,6 +350,9 @@ func (d *detail) tree(s page.Snapshot, t domain.WorkTree) {
 			d.badge(x, false, "", "REMOVED FROM DISK", pal.Muted)
 		}
 	}, t.Repo, t.EditsText(), ahead, path)
+	if n := page.DrawDetailDots(d.c.Screen, d.x+2, d.y, d.w-2, rec, pal.Bg, pal, s); n > 0 {
+		d.y += n
+	}
 	if t.TaskID != "" {
 		d.line("Task", s.TaskTitle(t.TaskID), pal.Text)
 	}
@@ -366,6 +370,9 @@ func (d *detail) repo(s page.Snapshot, repo domain.WorkRepo) {
 	rec, _ := s.Record(domain.Ref{Kind: "repo", ID: repo.ID})
 	mark := s.ProjectMark(rec)
 	d.head(repo.Name, mark, func(x int) { d.badge(x, false, "", "⑂ "+repo.Branch, pal.Muted) }, domain.ShortCwd(repo.Path), rec.StringProp("remote"), mark.Title)
+	if n := page.DrawDetailDots(d.c.Screen, d.x+2, d.y, d.w-2, rec, pal.Bg, pal, s); n > 0 {
+		d.y += n
+	}
 	col := pal.TextDim
 	if repo.Release.Freeable(now) {
 		col = pal.Orange
