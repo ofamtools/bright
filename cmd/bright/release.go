@@ -21,7 +21,16 @@ const releaseUsage = `Usage:
                                          default version: the newest in the changelog)
   bright release changes [--after vX.Y.Z]
                                          the changelog of this program as JSON, or only what
-                                         came after a version; it reads no database`
+                                         came after a version; it reads no database
+
+The records of the releases are ordinary ones: bright release list, show, find, start, take_over_old
+and more. bright actions release names them all.`
+
+// aboutThisBuild is true for what is asked of the build itself. All else about releases is in the
+// catalog, as for every noun.
+func aboutThisBuild(args []string) bool {
+	return len(args) == 0 || args[0] == "compare" || args[0] == "changes" || args[0] == "--help" || args[0] == "-h"
+}
 
 // runReleaseCommand needs no database: it compares what is built in.
 func runReleaseCommand(ctx context.Context, args []string) error {

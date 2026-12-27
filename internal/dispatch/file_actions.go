@@ -58,7 +58,11 @@ func (d *Dispatcher) dispatchFile(ctx context.Context, actionID string, args map
 	}
 	switch actionID {
 	case "file.replace":
-		return replaceFile(ctx, actionID, path, keep, args)
+		res, err := replaceFile(ctx, actionID, path, keep, args)
+		if err == nil {
+			d.writeInstalled(ctx, domain.ResolveCwd(strArg(args, "with")))
+		}
+		return res, err
 	case "file.add_texts":
 		return addTexts(ctx, actionID, path, args)
 	case "file.write":

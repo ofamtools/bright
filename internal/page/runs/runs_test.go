@@ -171,6 +171,26 @@ func TestRunsAreSortedByWhatTheyNeed(t *testing.T) {
 	}
 }
 
+// The owner did not stop a run that a restart of Bright cut off.
+func TestARunThatARestartCutOffSaysSo(t *testing.T) {
+	d := newStore()
+	at := page.StepResult{Name: "Test", Kind: "shell", Status: "cancelled"}
+	d.run("mine", "cancelled", time.Hour, "Stopped", at)
+	d.run("cut", "cancelled", time.Hour, "A restart cut it off. It goes on as the run run-5", at)
+	d.recs["run"][1].Props["goesOnAs"] = "run-5"
+	d.run("child", "cancelled", time.Hour, "A restart cut it off. The run run-4 that started it begins again, and starts it anew", at)
+	p, _ := newPage(t, d)
+	for id, want := range map[string][2]string{
+		"mine":  {"You stopped it at Test", "you stopped it at step 1 of 1"},
+		"cut":   {"Bright restarted at Test. It goes on in a new run", "a restart cut it off at step 1 of 1"},
+		"child": {"Bright restarted at Test. The run that started it starts it anew", "a restart cut it off at step 1 of 1"},
+	} {
+		if r, ok := p.data.runByID(id); !ok || r.sentence() != want[0] || r.standing() != want[1] {
+			t.Errorf("%s: %q, %q", id, r.sentence(), r.standing())
+		}
+	}
+}
+
 func TestWhyARunStopped(t *testing.T) {
 	step := page.StepResult{Name: "Test", Kind: "shell", Status: "failed"}
 	for _, c := range []struct{ summary, output, brief string }{
