@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -270,6 +271,22 @@ func (t *trial) runIn(ctx context.Context, folder string) (string, error) {
 	cmd.Stdout, cmd.Stderr = to, to
 	err := runGroup(cmd)
 	return end.text(), err
+}
+
+// runGroup runs a command with all that it starts as one group without a terminal, and leaves
+// nothing of that group behind, also when it is stopped.
+func runGroup(cmd *exec.Cmd) error {
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) }
+	cmd.WaitDelay = stopGrace
+	err := cmd.Run()
+	if cmd.Process != nil {
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	}
+	if errors.Is(err, exec.ErrWaitDelay) {
+		return nil
+	}
+	return err
 }
 
 func (t *trial) addFolder(ctx context.Context, folder, commit string) error {

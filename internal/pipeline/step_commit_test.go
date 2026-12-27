@@ -437,15 +437,31 @@ func TestOnlyGitItselfCountsAsAtWork(t *testing.T) {
 	gitIn(t, top, "config", "user.name", "t")
 	gitIn(t, top, "config", "user.email", "t@localhost")
 	hook(t, top, "sleep 1")
-	commit := exec.Command("git", "-C", top, "commit", "--allow-empty", "-m", "checkpoint")
-	if err := commit.Start(); err != nil {
-		t.Fatal(err)
+	// It is begun as Bright begins it, so that the settings the runner adds are in its words.
+	started, ended := make(chan int, 1), make(chan error, 1)
+	go func() {
+		ctx := whenStarted(context.Background(), func(pid int) { started <- pid })
+		_, err := defaultGitRunner(ctx, top, "commit", "--allow-empty", "-m", "checkpoint")
+		ended <- err
+	}()
+	select {
+	case <-started:
+	case err := <-ended:
+		t.Fatalf("git did not start: %v", err)
 	}
 	time.Sleep(400 * time.Millisecond)
 	if !isRunning(open) {
 		t.Error("git does not count")
 	}
-	_ = commit.Wait()
+	if other := (openCommit{Top: top + "-other", Message: "checkpoint"}); isRunning(other) {
+		t.Error("git in another folder counts")
+	}
+	if err := <-ended; err != nil {
+		t.Error(err)
+	}
+	if isRunning(open) {
+		t.Error("git that ended still counts")
+	}
 }
 
 func TestAStopEndsTheWaitForGit(t *testing.T) {

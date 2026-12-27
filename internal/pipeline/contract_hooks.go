@@ -1,22 +1,20 @@
 package pipeline
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"bright/internal/domain"
+	"bright/internal/gitkit"
 	"bright/internal/store"
 )
 
@@ -48,35 +46,32 @@ func whenStarted(ctx context.Context, tell func(pid int)) context.Context {
 // gitGrace is how long git and its hooks have to clean up when they are to stop.
 const gitGrace = 5 * time.Second
 
+var pipelineGit = gitkit.NewRunner(
+	gitkit.WithTimeout(gitkit.WriteTimeout),
+	gitkit.WithGrace(gitGrace),
+)
+
 func defaultGitRunner(ctx context.Context, cwd string, args ...string) (string, error) {
 	if os.Getenv("BRIGHT_NO_EXEC") == "1" {
 		return "", nil
 	}
-	fullArgs := append([]string{"-C", cwd}, args...)
-	cmd := exec.CommandContext(ctx, "git", fullArgs...)
+	call := gitkit.Call{
+		Dir:     cwd,
+		Args:    args,
+		Timeout: gitkit.WriteTimeout,
+		Grace:   gitGrace,
+	}
 	if index, ok := ctx.Value(indexKey{}).(string); ok {
-		cmd.Env = append(os.Environ(), "GIT_INDEX_FILE="+index)
+		call.Env = []string{"GIT_INDEX_FILE=" + index}
 	}
-	// Git is asked to stop, not killed, so that it takes its lock files away. Its hooks are too.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) }
-	cmd.WaitDelay = gitGrace
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	err := cmd.Start()
-	if err == nil {
-		if tell, ok := ctx.Value(startedKey{}).(func(int)); ok {
-			tell(cmd.Process.Pid)
-		}
-		err = cmd.Wait()
+	if tell, ok := ctx.Value(startedKey{}).(func(int)); ok {
+		call.OnStart = tell
 	}
-	if ctx.Err() != nil && cmd.Process != nil {
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) // a hook that does not listen
-	}
+	res, err := pipelineGit.Exec(ctx, call)
 	if err != nil {
-		return strings.TrimSpace(stdout.String() + "\n" + stderr.String()), err
+		return strings.TrimSpace(string(res.Stdout) + "\n" + string(res.Stderr)), err
 	}
-	return stdout.String(), nil
+	return string(res.Stdout), nil
 }
 
 func normalizeLockedFiles(lockedFiles []string) []string {
