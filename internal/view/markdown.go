@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode"
 
+	"bright/internal/page/refpill"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
@@ -129,10 +130,28 @@ func spreadSpans(spans []inlineSpan, lines []string) [][]inlineSpan {
 	return out
 }
 
+// carryPills goes on with a pill on the next line when it is wrapped, as refpill.Carry does for
+// lines without spans.
+func carryPills(lines [][]inlineSpan) [][]inlineSpan {
+	var texts []string
+	for _, spans := range lines {
+		for _, sp := range spans {
+			texts = append(texts, sp.text)
+		}
+	}
+	texts = refpill.Carry(texts)
+	for _, spans := range lines {
+		for i := range spans {
+			spans[i].text, texts = texts[0], texts[1:]
+		}
+	}
+	return lines
+}
+
 // drawLine paints the line: bold parts bold, code parts in the colour of code blocks.
 func drawLine(l textLine, scr *render.Screen, x, y, w int, fg, bg vt.Color, attrs vt.Attr, pal render.Palette) {
 	if len(l.spans) == 0 {
-		scr.DrawText(x, y, w, l.text, fg, bg, attrs)
+		refpill.Set{}.Draw(scr, x, y, w, l.text, refpill.Look{FG: fg, BG: bg, Attrs: attrs}, pal)
 		return
 	}
 	right := x + w
@@ -152,7 +171,7 @@ func drawLine(l textLine, scr *render.Screen, x, y, w int, fg, bg vt.Color, attr
 		default: // the parts of a file have the name of their colour
 			spFG = paint(pal, sp.look)
 		}
-		x = scr.DrawText(x, y, right-x, sp.text, spFG, bg, spAttrs)
+		x = refpill.Set{}.Draw(scr, x, y, right-x, sp.text, refpill.Look{FG: spFG, BG: bg, Attrs: spAttrs}, pal)
 	}
 }
 

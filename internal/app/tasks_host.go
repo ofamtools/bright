@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -122,6 +123,12 @@ func (a *App) insertTaskForPage(p page.Page, e page.InsertTask) {
 	if len(inheritProjs) > 0 {
 		props["projectId"] = inheritProjs[0]
 	}
+	scopeProjs, bindScopeID := a.applyActiveScopeToNewTaskProps(props, e.ParentID)
+	for _, sp := range scopeProjs {
+		if !slices.Contains(inheritProjs, sp) {
+			inheritProjs = append(inheritProjs, sp)
+		}
+	}
 	newRec, err := a.store.Create(ctx, "task", "", props)
 	if err != nil {
 		a.setStatus("Create task failed: "+err.Error(), true)
@@ -133,9 +140,16 @@ func (a *App) insertTaskForPage(p page.Page, e page.InsertTask) {
 	for _, pid := range inheritProjs {
 		_, _ = a.store.Relate(ctx, newRec.Ref(), "in_project", domain.Ref{Kind: "project", ID: pid}, nil)
 	}
+	if bindScopeID != "" {
+		a.bindTaskToScopeRecord(ctx, bindScopeID, newRec.Ref())
+	}
+	allSibs := a.taskTreeRecords()
+	if len(allSibs) == 0 {
+		allSibs = a.ui.cache.tasks
+	}
 	var siblings []domain.Record
 	inserted := false
-	for _, t := range a.ui.cache.tasks {
+	for _, t := range allSibs {
 		if t.StringProp("parentId") != e.ParentID {
 			continue
 		}
