@@ -1,4 +1,18 @@
 [
+{"version":"v0.3.166","since":"v0.3.165",
+"settings":[
+{"what":"new","now":{"id":"runlayer.others_run_tools","title":"Runlayer: Agents May Run Tools","value":false}}
+,{"what":"new","now":{"id":"ui.whatsnew_incoming","title":"What's New: Highlight What an Update Brings","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"connector.sync","title":"Sync connectors"}}
+,{"what":"new","now":{"id":"runlayer.find","title":"Find Runlayer tools"}}
+,{"what":"new","now":{"id":"runlayer.run","title":"Run a Runlayer tool"}}
+,{"what":"new","now":{"id":"slack.send_reply","title":"Send a reply to Slack"}}
+],
+"nouns":[
+{"what":"new","now":{"id":"connector","title":"Connectors"}}
+]},
 {"version":"v0.3.165","since":"v0.3.164",
 "keys":[
 {"what":"new","now":{"id":"bind.search.next.normal","title":"next match","action":"ui.search.step","key":"n","mode":"normal","when":"finding"}}

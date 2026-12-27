@@ -1,5 +1,38 @@
 [
 {
+  "version": "v0.3.166",
+  "date": "2026-12-27",
+  "summary": "[[Incoming Update Highlight]] on What's new (`ui.whatsnew_incoming`) and [[Runlayer Connectors]] for Slack and Linear",
+  "changes": [
+    {
+      "text": "[[Incoming Update Highlight]] (`ui.whatsnew_incoming`) marks releases this window does not have yet with a `NEW IN` badge, a `┃` bar, a `⇡` mark, and a theme `incoming` colour",
+      "where": "What's new ({page:whatsnew}), About (`g A`), and Config ({page:config}) for `ui.whatsnew_incoming`",
+      "open": "whatsnew",
+      "look": "When a newer release is installed before you reload this window, look at its heading and rows above the amber line on What's new ({page:whatsnew}) or About (`g A`).",
+      "expect": "Pending releases stand out with a `NEW IN` badge, a left `┃` bar, `⇡ after update`, and your theme's `incoming` colour. Turn off `ui.whatsnew_incoming` on Config ({page:config}) to show them in muted grey instead.",
+      "setting": "ui.whatsnew_incoming",
+      "feature": "What's new"
+    },
+    {
+      "text": "[[Runlayer Connectors]] bring Slack messages and Linear issues in as `connector` records with `runlayer.find`, `runlayer.run`, `connector.sync`, and `slack.send_reply` (off until turned on)",
+      "where": "Data ({page:data}) under `Connectors` (`connector`) and `Integrations` (`integration`), command palette (`:`), and Config ({page:config}) for `runlayer.others_run_tools`",
+      "open": "data",
+      "steps": [
+        {
+          "does": "open `Integrations` on Data ({page:data}) to turn on `Runlayer`, then open `Connectors` (`connector`) to turn on `Slack` (with watched `channels`) or `Linear`"
+        },
+        {
+          "key": ":",
+          "does": "opens the command palette to run `runlayer.find`, `connector.sync`, `runlayer.run`, or `slack.send_reply`"
+        }
+      ],
+      "expect": "Enabled connectors sync into `slack_message` and `link` records (every 5 minutes via `Sync Connectors`) while keeping your edits and storing no service logins. Agents and the CLI cannot run `runlayer.run` or `slack.send_reply` unless `runlayer.others_run_tools` is on.",
+      "feature": "Connectors"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.165",
   "date": "2026-12-27",
   "summary": "[[Unified Filter & Search Style]] (`alt+/`, `n`/`N`, `ui.search_style`), consistent `enter` in filters and pickers, match highlights everywhere, and contextual Tasks thread search",

@@ -1,4 +1,4 @@
-{"version":"v0.3.165",
+{"version":"v0.3.166",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -466,6 +466,7 @@
 ,{"id":"prs.sort","title":"Sort Pull Requests By","value":"need"}
 ,{"id":"releases.record","title":"Releases: Keep a Record of Each","value":true}
 ,{"id":"rules.enabled","title":"Enable Property-Transition Rules","value":true}
+,{"id":"runlayer.others_run_tools","title":"Runlayer: Agents May Run Tools","value":false}
 ,{"id":"scope.active","title":"Active Workspace Scope","value":""}
 ,{"id":"shell.default_output_mode","title":"Default Shell Output Mode","value":"interactive"}
 ,{"id":"signals.coalesce_continuations","title":"Coalesce Rapid Signal Continuations","value":true}
@@ -697,6 +698,7 @@
 ,{"id":"ui.update_badge","title":"Update: Sign in the Top Row","value":"animated"}
 ,{"id":"ui.whatsnew_count","title":"What's New Count","value":true}
 ,{"id":"ui.whatsnew_here","title":"What's New: Where You Are","value":true}
+,{"id":"ui.whatsnew_incoming","title":"What's New: Highlight What an Update Brings","value":true}
 ,{"id":"ui.whatsnew_own_page","title":"What's New as a Page of Its Own","value":true}
 ,{"id":"ui.whatsnew_page","title":"What's New Page","value":true}
 ,{"id":"ui.whatsnew_release","title":"What's New: A Page for Each Release","value":true}
@@ -758,6 +760,7 @@
 ,{"id":"comment.reply","title":"Reply to a comment","key":"r"}
 ,{"id":"commit.compare","title":"Compare a branch"}
 ,{"id":"commit.list","title":"List the commits of a range"}
+,{"id":"connector.sync","title":"Sync connectors"}
 ,{"id":"context.attach","title":"Search & attach context","key":"g c"}
 ,{"id":"coordination.check","title":"Check Coordination"}
 ,{"id":"coordination.claim_release","title":"Take the release turn"}
@@ -993,6 +996,8 @@
 ,{"id":"rule.create_guided","title":"Create transition rule (guided)"}
 ,{"id":"rule.test","title":"Dry-run transition rule"}
 ,{"id":"rule.toggle","title":"Toggle transition rule"}
+,{"id":"runlayer.find","title":"Find Runlayer tools"}
+,{"id":"runlayer.run","title":"Run a Runlayer tool"}
 ,{"id":"schedule.create","title":"Create recurring schedule / loop"}
 ,{"id":"schedule.run_now","title":"Run schedule now","key":"r"}
 ,{"id":"schedule.toggle","title":"Enable / disable schedule","key":"space"}
@@ -1014,6 +1019,7 @@
 ,{"id":"slack.promote_task","title":"Promote Slack message to task","key":"t"}
 ,{"id":"slack.reply","title":"Reply to Slack message","key":"r"}
 ,{"id":"slack.resolve","title":"Resolve Slack thread","key":"x"}
+,{"id":"slack.send_reply","title":"Send a reply to Slack"}
 ,{"id":"snippet.copy","title":"Copy code snippet","key":"c"}
 ,{"id":"step.create","title":"Create reusable pipeline step"}
 ,{"id":"step.move","title":"Reorder pipeline step"}
@@ -1272,6 +1278,7 @@
 ,{"id":"code_file","title":"Code Files"}
 ,{"id":"command","title":"CLI Commands"}
 ,{"id":"comment","title":"Comments"}
+,{"id":"connector","title":"Connectors"}
 ,{"id":"context","title":"Context Items"}
 ,{"id":"data_version","title":"Data Versions"}
 ,{"id":"decision","title":"Decisions"}
