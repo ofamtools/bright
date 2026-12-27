@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.144","since":"v0.3.143"},
 {"version":"v0.3.143","since":"v0.3.142",
 "settings":[
 {"what":"new","now":{"id":"ui.record_time_format","title":"Record Time Overlay: Format","value":"relative"}}

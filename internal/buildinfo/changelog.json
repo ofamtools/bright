@@ -1,5 +1,50 @@
 [
 {
+  "version": "v0.3.144",
+  "date": "2026-12-27",
+  "summary": "[[Pane Status]] tracks real agent turns and shell commands instead of raw terminal output",
+  "changes": [
+    {
+      "text": "Idle [[Pane]] repaints, status-line clocks, and typing no longer flash `runStatus` to `running` or bump `updatedAt`",
+      "where": "Agents ({page:agents}) or By pane ({page:by_pane})",
+      "open": "agents",
+      "look": "Leave an idle agent or shell pane open, or type into its input box without pressing enter, while watching its status badge and `updatedAt` timestamp.",
+      "expect": "Status stays `idle` and `updatedAt` stays still instead of flickering to `running` on clock ticks, redraws, or typing echoes; foreground shell commands still show `running` and return to `idle` at the prompt.",
+      "feature": "Pane Status"
+    },
+    {
+      "text": "[[Agent]] panes flip back to `running` after a prompt or command like `/compact`, and settle cleanly after answers, `ctrl+c`, or exiting a child agent",
+      "where": "Agents ({page:agents}) or By pane ({page:by_pane})",
+      "open": "by_pane",
+      "look": "Send a prompt or `/compact` in an agent pane (including tools that only report turn end), answer a permission prompt, press `ctrl+c`, or exit an agent running inside a shell.",
+      "expect": "Status switches to `running` once output begins, stays `running` while you type or scroll, leaves `needs_input` only on an answering key, settles to `idle` after `ctrl+c` without ending a newer turn, and clears stale hook state when a child agent exits back to a shell.",
+      "feature": "Agent Turns"
+    },
+    {
+      "text": "Raw PTY output is now tracked in its own [[Terminal Activity]] property (`termStatus`: `active`, `quiet`, `exited`) without cluttering history",
+      "where": "Data ({page:data}), under Panes",
+      "open": "data",
+      "steps": [
+        {
+          "key": "j or k",
+          "does": "picks Panes in the left noun list"
+        },
+        {
+          "key": "enter",
+          "does": "moves into the Panes table"
+        },
+        {
+          "key": "enter",
+          "does": "opens a pane record to inspect `runStatus` (Status) and `termStatus` (Terminal Activity) side by side"
+        }
+      ],
+      "expect": "Each pane shows `termStatus` (`active`, `quiet`, or `exited`) separately from `runStatus` (`running`, `idle`, `needs_input`, or `exited`), and keeps only the latest `termStatus` out of record history.",
+      "feature": "Terminal Activity"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.143",
   "date": "2026-12-27",
   "summary": "Page-wide [[Record Time Overlay]] with a [[DateTime]] property picker and local-time toggle",
