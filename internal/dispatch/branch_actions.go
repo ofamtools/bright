@@ -114,12 +114,17 @@ func (d *Dispatcher) dispatchBranch(ctx context.Context, actionID string, args m
 		d.lookAgain(ctx, w.folder())
 		return Result{ActionID: actionID, Message: "Pushed " + strings.Join(names, ", "), Done: map[string]any{"commit": commit, "tag": tag}}, nil
 	case "branch.find_breaking":
-		got, err := w.repo().FindBreaking(ctx, base, branches, strArg(args, "command"), time.Duration(intArg(args, "minutes"))*time.Minute)
+		got, err := w.repo().FindBreaking(ctx, base, branches, strArg(args, "onTop"), strArg(args, "command"), time.Duration(intArg(args, "minutes"))*time.Minute)
 		word, message := "none", "It passes with all of them now, so no branch is to blame"
 		if len(got.Breaking) > 0 {
 			word, message = "found", "It fails with "+strings.Join(got.Breaking, ", ")
 		}
-		return Result{ActionID: actionID, Message: message, Data: map[string]any{"breaking": got.Breaking, "output": got.Output, "tries": got.Tries, "answer": word}}, err
+		reason := message
+		if got.OnTop != "" {
+			word, message = "on_top", fmt.Sprintf("No branch is to blame: it passes with all of them, and fails as soon as %q is on top", got.OnTop)
+			reason = message + "\n\n" + got.Output // for the step that makes that commit again
+		}
+		return Result{ActionID: actionID, Message: message, Data: map[string]any{"breaking": got.Breaking, "output": got.Output, "tries": got.Tries, "onTop": got.OnTop, "answer": word, "reason": reason}}, err
 	}
 	return Result{}, fmt.Errorf("unknown branch action %q", actionID)
 }

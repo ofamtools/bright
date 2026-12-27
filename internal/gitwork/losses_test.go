@@ -45,7 +45,7 @@ func TestAClashWithoutAFileIsAClash(t *testing.T) {
 	if err != nil || !slices.Equal(set.Clashed, []string{"add"}) || !strings.Contains(set.Clashes[0].Why, says) || set.Clashes[0].With != "moved" {
 		t.Errorf("%+v, %v", set, err)
 	}
-	if _, err := r.FindBreaking(ctx, "", []string{"moved", "add"}, "true", 0); err == nil || !strings.Contains(err.Error(), says) {
+	if _, err := r.FindBreaking(ctx, "", []string{"moved", "add"}, "", "true", 0); err == nil || !strings.Contains(err.Error(), says) {
 		t.Errorf("find_breaking: %v", err)
 	}
 	for range 2 { // the second time it is open already
@@ -102,12 +102,12 @@ func TestATryThatTakesTooLongBlamesNobody(t *testing.T) {
 	l.branch("bad", "bad", "x\n")
 	r, command := In(l.repo, ""), "! test -e bad || exit 1; ! test -e slow || exec sleep 100"
 	r.AskFirst(anyStart)
-	got, err := r.FindBreaking(ctx, "", []string{"slow"}, command, 500*time.Millisecond)
+	got, err := r.FindBreaking(ctx, "", []string{"slow"}, "", command, 500*time.Millisecond)
 	l.refused(err, "the try with slow took too long")
 	if len(got.Breaking) != 0 || len(got.Tries) != 2 || got.Tries[1].Result != "took too long" || got.Tries[1].OK {
 		t.Errorf("%+v", got)
 	}
-	got, err = r.FindBreaking(ctx, "", []string{"slow", "bad"}, command, 500*time.Millisecond)
+	got, err = r.FindBreaking(ctx, "", []string{"slow", "bad"}, "", command, 500*time.Millisecond)
 	if err != nil || !slices.Equal(got.Breaking, []string{"bad"}) {
 		t.Errorf("%+v, %v", got, err)
 	}

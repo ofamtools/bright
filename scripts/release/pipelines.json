@@ -214,7 +214,7 @@
     {
       "id": "release-what-is-ready",
       "title": "Release Bright",
-      "description": "All branches that are ready go out together, as one version: merge, news, one full test, build, sign, push. A branch with which the test fails goes back, and the others go out. One that a person gives back before the push stays out: the push refuses, and it begins again without it. Value, from the queue: queueId.",
+      "description": "All branches that are ready go out together, as one version: merge, news, one full test, build, sign, push. A branch with which the test fails goes back, and the others go out. When only the news make it fail, they are written again once, and then the owner is asked. One that a person gives back before the push stays out: the push refuses, and it begins again without it. Value, from the queue: queueId.",
       "needs": [
         "queueId"
       ],
@@ -486,6 +486,7 @@
             "path": "{{out-where.folder}}",
             "branches": "{{out-merge.merged}}",
             "commits": "{{out-merge.commits}}",
+            "onTop": "{{out-put-news.commit}}",
             "command": "\"$BASE_FOLDER/scripts/release/test-again.sh\""
           },
           "answers": {
@@ -497,6 +498,33 @@
               "go": "back",
               "to": "out-test",
               "times": 1,
+              "then": "end"
+            },
+            "on_top": {
+              "go": "back",
+              "to": "out-write-news",
+              "times": 1,
+              "then": "out-ask-news"
+            }
+          },
+          "onlyWhenSent": true
+        },
+        {
+          "id": "out-ask-news",
+          "name": "The test fails with the news: you decide",
+          "stepKind": "gate",
+          "prompt": "The test of {{out-number.tag}} fails because of the commit with its news, also after they were written again. With all branches and without that commit it passes, so no branch went back.\n\nThat commit has the news and the comparison with the release before. A script makes the comparison from what the branches change, so new words do not always help.\n\n- Approve: the news are written once more. A note tells the agent what to change.\n- Give a branch back on the Queues tab, then approve with the note begin_again: the release begins again without it.\n- Stop the run: nothing goes out, and the branches wait for you.\n\nWhat failed:\n\n{{out-find.output}}",
+          "answers": {
+            "passed": {
+              "go": "back",
+              "to": "out-write-news",
+              "times": 5,
+              "then": "end"
+            },
+            "begin_again": {
+              "go": "back",
+              "to": "out-take",
+              "times": 5,
               "then": "end"
             }
           },
