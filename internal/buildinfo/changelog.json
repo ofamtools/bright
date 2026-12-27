@@ -1,5 +1,112 @@
 [
 {
+  "version": "v0.3.163",
+  "date": "2026-12-27",
+  "summary": "[[Audio & Media Control Center]] (`g &`), [[Phase-1 Dictation]] (`g '`, `ctrl+x d`), [[Question-First Turn Summaries]] (`summary.question_first`), four small repairs, and automatic recovery for interrupted releases",
+  "changes": [
+    {
+      "text": "[[Audio & Media Control Center]] (`g &`, `ui.audio_page`) controls Now Playing media, output/input devices, volume/mute, and the Dictation History Bank",
+      "where": "Audio ({page:audio}, or `g &` from anywhere); Config ({page:config}) for `ui.audio_page`, `audio.volume_step`, and `audio.poll_seconds`",
+      "open": "audio",
+      "steps": [
+        {
+          "key": "tab",
+          "does": "switches between the section list (Media, Output, Input, Bank) and its rows (`h` / `l` also move)"
+        },
+        {
+          "key": "space",
+          "does": "toggles play/pause on Now Playing (`n` next, `N` or `b` previous, `s` stop)"
+        },
+        {
+          "key": "enter",
+          "does": "activates the focused output or input device (on Media plays/pauses; on Bank opens the dictation)"
+        },
+        {
+          "key": "+",
+          "does": "raises output or input volume by `audio.volume_step` (`-` lowers it, `m` toggles mute)"
+        }
+      ],
+      "expect": "Media apps, speakers, microphones, and saved dictations work from one page (`r` refreshes). Turn off `ui.audio_page` on Config ({page:config}) to keep Audio out of the page picker and pins (`g &` still opens it).",
+      "setting": "ui.audio_page",
+      "feature": "Audio & Media"
+    },
+    {
+      "text": "[[Phase-1 Dictation]] (`g '` in normal mode, `ctrl+x d` while typing) records voice text and routes it to the focused element, an agent pane, or the Dictation Bank (`audio.dictation_default_route`)",
+      "where": "Anywhere via `g '` (normal mode) or `ctrl+x d` (insert mode), or `d` on Audio ({page:audio}); saved transcripts appear in the Dictation History Bank on Audio ({page:audio}) and Data ({page:data})",
+      "open": "audio",
+      "steps": [
+        {
+          "key": "g '",
+          "does": "opens the Dictation modal (`d` also opens it on Audio, and `ctrl+x d` opens it while typing)"
+        },
+        {
+          "key": "space",
+          "does": "starts or stops recording (`r` also toggles recording; `i` edits the transcript text)"
+        },
+        {
+          "key": "1",
+          "does": "routes to the focused element (`2` routes to an agent pane with `p` to pick one, `3` saves to the Dictation Bank; `h` / `l` or `tab` also cycle)"
+        },
+        {
+          "key": "enter",
+          "does": "sends the transcript to the chosen destination and saves a `dictation` record in the Bank (`esc` cancels)"
+        }
+      ],
+      "expect": "Transcribed text lands in the focused field, the chosen agent pane, or the Dictation History Bank, and closing the modal cleanly stops the microphone. Configure backend, model, language, max duration, or default route under `audio.dictation_*` on Config ({page:config}).",
+      "setting": "audio.dictation_default_route",
+      "feature": "Dictation"
+    },
+    {
+      "text": "[[Question-First Turn Summaries]] (`summary.question_first`) lead each turn summary with what you asked, keep full text without 120-character cuts, and show the whole summary on the Turn page",
+      "where": "Feed ({page:feed}) or any Turn Show page (`g o` on a turn); Config ({page:config}) for `summary.question_first`",
+      "open": "feed",
+      "steps": [
+        {
+          "key": "S",
+          "does": "summarizes the focused turn with your prompt first, a blank line, then the answer and outcome"
+        },
+        {
+          "key": "g o",
+          "does": "opens the Turn page so you can read the full summary under SUMMARY"
+        }
+      ],
+      "expect": "The Turn page displays the entire summary under SUMMARY (with all replies considered and no 120-character cuts), while single-line slots and cards that already show the prompt show only the answer. Turn off `summary.question_first` on Config ({page:config}) for model-only summaries.",
+      "setting": "summary.question_first",
+      "feature": "Turn Summaries"
+    },
+    {
+      "text": "[[Esc on a Release, Agent Page Opens, Replaced Runs & Idle Turns]] return to the release row on `esc`, open agent-requested pages without interrupting typing, label superseded runs clearly, and stop re-scanning idle finished turns",
+      "where": "Releases ({page:releases}), Pipelines ({page:pipelines}), Helpers ({page:helpers}), or any window when an agent runs `bright ui page_goto`",
+      "open": "releases",
+      "steps": [
+        {
+          "key": "enter",
+          "does": "opens the focused release page on Releases ({page:releases})"
+        },
+        {
+          "key": "J",
+          "does": "steps to an older release (`K` steps newer)"
+        },
+        {
+          "key": "esc",
+          "does": "returns to Releases ({page:releases}) with the cursor back on that release's row, even after `/` search"
+        }
+      ],
+      "expect": "Closing a release lands back on its row; `bright ui page_goto` opens pages (including brand-new ones) in your live window when idle and only notifies on the status line while you type or use a modal; superseded waiting runs on Pipelines ({page:pipelines}) say \"A newer run took its place\" instead of \"You stopped it\"; and idle finished turns are no longer re-checked every minute on screen repaints.",
+      "feature": "Releases & Turns"
+    },
+    {
+      "text": "[[Interrupted Releases Recover Automatically]] by saving leftover merge files to `refs/bright/kept` and continuing the next release",
+      "where": "Releases ({page:releases}) and Pipelines ({page:pipelines}) when a restart cuts off a release mid-merge",
+      "open": "releases",
+      "look": "Check the release queue on Releases ({page:releases}) or the merge step notes on Pipelines ({page:pipelines}) if Bright restarts during a release.",
+      "expect": "Instead of sticking queued branches behind uncommitted files left in the merge folder, Bright copies those files under `refs/bright/kept`, notes where they were saved, and goes on automatically.",
+      "feature": "Releases"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.162",
   "date": "2026-12-27",
   "summary": "[[Markdown & Pills Everywhere]] (`ui.markdown_text`), [[Three Form Layouts & Edit in Place]] (`alt+v`, `ui.form_layout`), compact-until-insert text fields, and [[Form Fields Noun & Typed Properties]]",

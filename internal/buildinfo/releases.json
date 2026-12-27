@@ -1,4 +1,44 @@
 [
+{"version":"v0.3.163","since":"v0.3.162",
+"keys":[
+{"what":"new","now":{"id":"spec.dictation.open","title":"dictate","action":"dictation.open","key":"g '","mode":"normal"}}
+,{"what":"new","now":{"id":"spec.ui.page.audio","title":"audio","action":"ui.page.audio","key":"g &","mode":"normal"}}
+],
+"settings":[
+{"what":"new","now":{"id":"audio.dictation_backend","title":"Dictation: Speech-to-Text Backend","value":"auto"}}
+,{"what":"new","now":{"id":"audio.dictation_default_route","title":"Dictation: Default Destination","value":"focused"}}
+,{"what":"new","now":{"id":"audio.dictation_language","title":"Dictation: Language Code","value":"en"}}
+,{"what":"new","now":{"id":"audio.dictation_max_seconds","title":"Dictation: Max Recording Seconds","value":120}}
+,{"what":"new","now":{"id":"audio.dictation_model","title":"Dictation: STT Model","value":"base.en"}}
+,{"what":"new","now":{"id":"audio.dictation_prompt","title":"Dictation: Vocabulary Hint","value":""}}
+,{"what":"new","now":{"id":"audio.poll_seconds","title":"Audio: Refresh Every Seconds","value":2}}
+,{"what":"new","now":{"id":"audio.volume_step","title":"Audio: Volume Step (%)","value":5}}
+,{"what":"new","now":{"id":"summary.question_first","title":"Question First in Summaries of Turns","value":true}}
+,{"what":"new","now":{"id":"ui.audio_page","title":"Audio & Media Control Center Page","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"audio.devices","title":"List audio devices"}}
+,{"what":"new","now":{"id":"audio.mute","title":"Toggle or set audio mute"}}
+,{"what":"new","now":{"id":"audio.set_input","title":"Switch active input audio device"}}
+,{"what":"new","now":{"id":"audio.set_output","title":"Switch active output audio device"}}
+,{"what":"new","now":{"id":"audio.status","title":"Show audio, media and dictation status"}}
+,{"what":"new","now":{"id":"audio.volume","title":"Set or adjust audio volume"}}
+,{"what":"new","now":{"id":"dictation.list","title":"List saved dictations"}}
+,{"what":"new","now":{"id":"dictation.open","title":"Open dictation modal","key":"g '"}}
+,{"what":"new","now":{"id":"dictation.route","title":"Route dictation to target"}}
+,{"what":"new","now":{"id":"dictation.save","title":"Save dictation to bank"}}
+,{"what":"new","now":{"id":"dictation.status","title":"Show dictation backend readiness"}}
+,{"what":"new","now":{"id":"dictation.transcribe","title":"Transcribe audio file"}}
+,{"what":"new","now":{"id":"media.control","title":"Control media playback"}}
+,{"what":"new","now":{"id":"media.list","title":"List active media apps"}}
+,{"what":"new","now":{"id":"ui.page.audio","title":"Open Audio & Media Control Center","key":"g &"}}
+],
+"pages":[
+{"what":"new","now":{"id":"audio","title":"Audio"}}
+],
+"nouns":[
+{"what":"new","now":{"id":"dictation","title":"Dictations"}}
+]},
 {"version":"v0.3.162","since":"v0.3.161",
 "settings":[
 {"what":"new","now":{"id":"ui.form_layout","title":"Form Layout","value":"scaffold"}}
