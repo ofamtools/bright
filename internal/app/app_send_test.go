@@ -4,11 +4,15 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"bright/internal/catalog"
+	"bright/internal/dispatch"
 	"bright/internal/keymap"
 	"bright/internal/mux"
+	"bright/internal/store"
 )
 
 func TestAppSendActionExecutesKeystrokes(t *testing.T) {
@@ -132,11 +136,46 @@ func TestAPageFromOutsideLeavesTheOwnerAtWhatHeTypes(t *testing.T) {
 			for page, want := range map[string]string{
 				"tasks": "An agent asks you to look at Tasks", "releases": "An agent asks you to look at Releases",
 				"page:p1": "An agent asks you to look at Road map", "nowhere": "not there: nowhere",
+				" my questions ": "An agent asks you to look at My questions", "release": "not there: release",
 			} {
 				if ask(page); state() != before || !strings.Contains(a.ui.statusMsg, want) {
 					t.Errorf("%s: %s, was %s; it says %q", page, state(), before, a.ui.statusMsg)
 				}
 			}
 		})
+	}
+}
+
+// An agent makes a page and asks for it at once, in another process. The window has drawn before
+// that, and nobody has told it yet that something was written.
+func TestAPageFromOutsideMayBeNewerThanTheLastFrame(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "bright.db")
+	open := func() *store.Store {
+		st, err := store.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = st.Close() })
+		return st
+	}
+	mine, agents := open(), open()
+	if err := store.SeedDefaults(t.Context(), mine); err != nil {
+		t.Fatal(err)
+	}
+	cat, outside := catalog.NewDefault(), &pageMux{Backend: &hubMux{recent: map[string][]string{}}}
+	a := New(Options{Store: mine, Catalog: cat, Mux: outside, Dispatcher: dispatch.New(mine, cat, nil, nil)})
+	a.SetSize(140, 42)
+	ask := func(id, title string) {
+		a.RenderFrame(io.Discard)
+		mustCreate(t, agents, "page", id, map[string]any{"title": title})
+		outside.ask("page:" + id)
+		a.RenderFrame(io.Discard)
+	}
+	if ask("idle", "Road map"); a.openPageID() != "idle" {
+		t.Fatalf("on %q, it says %q", a.shownPageKey(), a.ui.statusMsg)
+	}
+	press(a, ":", "h", "e")
+	if ask("typing", "Second map"); a.openPageID() != "idle" || a.ui.statusMsg != "An agent asks you to look at Second map" {
+		t.Fatalf("on %q, it says %q", a.shownPageKey(), a.ui.statusMsg)
 	}
 }

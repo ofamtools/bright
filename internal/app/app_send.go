@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -31,8 +32,11 @@ func (a *App) hearPages() {
 }
 
 // goFromOutside goes to a page, unless the owner types or has something open over the page. Then the
-// window stays as it is, and only says which page it is about.
+// window stays as it is, and only says which page it is about. The page may be younger than the last
+// frame, so the window first reads what others wrote.
 func (a *App) goFromOutside(name string) {
+	_, _ = a.store.CheckOutside(context.Background())
+	a.refreshCacheIfNeeded()
 	if !a.takesPage() {
 		if title, ok := a.pageTitle(name); ok {
 			a.setStatus("An agent asks you to look at "+title, false)
@@ -49,13 +53,14 @@ func (a *App) goFromOutside(name string) {
 
 // pageTitle is the title of the page that ui.page.goto opens for a name.
 func (a *App) pageTitle(name string) (string, bool) {
+	name = strings.TrimSpace(name)
 	id := a.shownPage(pageID(strings.ToLower(name)))
 	for _, p := range pageOrder {
 		if p.id == id || p.num == string(id) {
 			return a.mainLabel(p.id, p.label), true
 		}
 	}
-	if title := pageName(id); title != string(id) {
+	if title := pageName(id); title != string(id) && id != pageRelease { // one release has no page name
 		return title, true
 	}
 	if custom, ok := strings.CutPrefix(name, "page:"); ok {
@@ -67,6 +72,11 @@ func (a *App) pageTitle(name string) (string, bool) {
 	if found := l.Find(name); len(found) == 1 {
 		if row, ok := l.Row(found[0]); ok {
 			return row.Title, true
+		}
+	}
+	for _, aux := range pinnableAuxPages {
+		if strings.EqualFold(aux.label, name) {
+			return aux.label, true
 		}
 	}
 	for _, rec := range a.customPagesList() {
