@@ -21,10 +21,11 @@ import (
 	"bright/internal/catalog"
 	"bright/internal/daemon"
 	"bright/internal/dispatch"
-	"bright/internal/mdweb"
 	"bright/internal/mux"
 	"bright/internal/pipeline"
 	"bright/internal/web"
+
+	mdweb "github.com/ofamtools/o-mdweb"
 )
 
 const (
@@ -303,7 +304,7 @@ func runWebCommand(ctx context.Context, dbPath, sockPath string, args []string) 
 		return runWebOpenOrURL(dbPath, sockPath, spec, os.Stdout)
 	case "serve":
 		if spec.path != "" {
-			return runWebServePath(ctx, spec, os.Stdout)
+			return runWebServePath(ctx, dbPath, spec, os.Stdout)
 		}
 		return runWebServeDashboard(ctx, dbPath, sockPath, spec, os.Stdout)
 	case "actions":
@@ -362,7 +363,7 @@ func runWebOpenOrURL(dbPath, sockPath string, spec webCmdSpec, stdout io.Writer)
 	return err
 }
 
-func runWebServePath(ctx context.Context, spec webCmdSpec, stdout io.Writer) error {
+func runWebServePath(ctx context.Context, dbPath string, spec webCmdSpec, stdout io.Writer) error {
 	dirSort, err := mdweb.ParseDirSort(spec.sortOrder)
 	if err != nil {
 		return fmt.Errorf("--sort: %w", err)
@@ -372,11 +373,16 @@ func runWebServePath(ctx context.Context, spec webCmdSpec, stdout io.Writer) err
 		return err
 	}
 
+	indexPath := spec.indexPath
+	if strings.TrimSpace(indexPath) == "" {
+		indexPath = web.DocumentIndexPath(dbPath)
+	}
 	cfg := mdweb.Config{
 		RootDir:              absTarget,
-		IndexPath:            spec.indexPath,
+		IndexPath:            indexPath,
 		DirSort:              dirSort,
 		IndexRefreshInterval: mdweb.DefaultIndexRefreshInterval,
+		CLIOpenHint:          "bright web open <file>",
 	}
 	if !isDir {
 		cfg.RootDir = filepath.Dir(absTarget)
