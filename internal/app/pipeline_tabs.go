@@ -5,7 +5,6 @@ import (
 
 	"bright/internal/dispatch"
 	"bright/internal/domain"
-	"bright/internal/pipeline"
 )
 
 const (
@@ -90,9 +89,5 @@ func (a *App) openPipelineTab(id pageID) dispatch.Result {
 
 // StepOutput is the page.StepOutputs capability.
 func (d pageSnapshot) StepOutput(run domain.Record, i int) string {
-	logs := pipeline.ParseStepLogs(run)
-	if i < 0 || i >= len(logs) {
-		return ""
-	}
-	return pipeline.ReadStepOutput(run.StringProp("artifactsDir"), i, logs[i].ID, logs[i].Name)
+	return dispatch.StepOutput(run, i)
 }

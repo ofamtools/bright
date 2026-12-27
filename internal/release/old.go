@@ -53,6 +53,9 @@ func (b *Book) oldVersions(ctx context.Context, again bool) error {
 	if err := b.fromProgram(ctx, own, again); err != nil {
 		return err
 	}
+	if err := b.holding(ctx, b.linkParts); err != nil {
+		return err
+	}
 	return b.holding(ctx, b.linkWhatIsThere)
 }
 
