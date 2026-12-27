@@ -103,7 +103,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		p.goTo(list.JumpRootIndex(p.list.At(p.rows.size()), p.rows.size(), in.Delta, p.rows.begins))
 	case page.Column:
 		if r, ok := p.current(); ok && r.on() == onThing {
-			p.shelf.Mark(in.Step, r.ofThing(), p.cols().forThings())
+			p.shelf.Mark(in.Step, r.ofThing(), forThings(p.cols()))
 		}
 	case page.Reveal:
 		p.show(in.Record.Ref())
@@ -176,7 +176,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	}
 	switch r.on() {
 	case onThing:
-		return p.shelf.Command(c.Name, c.Arg, r.ofThing(), p.cols().forThings(), s)
+		return p.shelf.Command(c.Name, c.Arg, r.ofThing(), forThings(p.cols()), s)
 	case onMore:
 		if c.Name == "open" || c.Name == "toggle" {
 			p.open[r.section()] = !p.open[r.section()]

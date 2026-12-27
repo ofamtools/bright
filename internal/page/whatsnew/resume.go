@@ -26,9 +26,9 @@ func recordID(rows []domain.Record) func(int) string {
 	return func(i int) string { return rows[i].ID }
 }
 
-func releaseRowID(rows []Thing) func(int) string {
+func releaseRowID(rows []releaseRow) func(int) string {
 	return func(i int) string {
-		return rows[i].section + " " + rows[i].ID()
+		return rows[i].section + " " + idOf(rows[i])
 	}
 }
 

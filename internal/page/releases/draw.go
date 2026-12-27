@@ -310,7 +310,7 @@ func (d drawing) release(r row, y int, bg, fg vt.Color, attr vt.Attr) {
 func (d drawing) far(far releasebook.Progress, y int, bg vt.Color) {
 	pal, x := d.on.Palette, d.cols.brought
 	d.on.Screen.DrawText(x, y, 2, "└─", pal.Border, bg, 0)
-	segs := releasebook.Segments(far, pal)
+	segs := far.Segments(pal)
 	at := x + 3
 	barW := min(2*len(segs), d.cols.broughtW-3)
 	d.on.Screen.DrawSegmentBar(at, y, barW, 1, barW == 2*len(segs), segs, bg)

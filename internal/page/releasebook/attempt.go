@@ -36,9 +36,9 @@ func (b *Book) Attempts(s page.Snapshot, r Release) []Attempt {
 	}
 	var out []Attempt
 	for n := 1; n <= last; n++ {
-		a, runID := Attempt{n: n, parts: r.OfTry(n)}, ""
-		for _, p := range a.parts {
-			a.began = p.Record().CreatedAt
+		parts, runID, began := r.OfTry(n), "", time.Time{}
+		for _, p := range parts {
+			began = p.Record().CreatedAt
 			if runID = p.runID(); runID != "" {
 				break
 			}
@@ -46,14 +46,16 @@ func (b *Book) Attempts(s page.Snapshot, r Release) []Attempt {
 		if runID == "" && n == last {
 			runID = r.prop("runId")
 		}
-		if run, ok := b.runs[b.Last(runID)]; ok {
-			a.run, a.began = run, b.Began(runID)
+		run, ok := b.runs[b.Last(runID)]
+		took := time.Duration(0)
+		if ok {
+			began = b.Began(runID)
 			for _, st := range s.Run(run).Results {
-				a.took += time.Duration(st.DurationMs) * time.Millisecond
+				took += time.Duration(st.DurationMs) * time.Millisecond
 			}
 		}
-		if len(a.parts) > 0 || a.run.ID != "" {
-			out = append(out, a)
+		if len(parts) > 0 || ok {
+			out = append(out, Attempt{n: n, run: run, began: began, took: took, parts: parts})
 		}
 	}
 	return out

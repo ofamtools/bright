@@ -62,7 +62,8 @@ func DrawChange(c page.Canvas, s page.Snapshot, cols Columns, rec domain.Record,
 }
 
 // Draw draws a thing in the columns of the page. The page has drawn what is behind it.
-func (v *Shelf) Draw(c page.Canvas, s page.Snapshot, cols Columns, row Thing, y int, bg vt.Color, selected bool) {
+func (v *Shelf) Draw(c page.Canvas, s page.Snapshot, cols Columns, t Thing, y int, bg vt.Color, selected bool) {
+	row := t.data()
 	pal := c.Palette
 	text := func(at, width int, words string, fg vt.Color, attr vt.Attr) int {
 		if width <= 0 || words == "" {
@@ -132,7 +133,7 @@ func (v *Shelf) Draw(c page.Canvas, s page.Snapshot, cols Columns, row Thing, y 
 }
 
 // keyWords says where a key works and what it was before, without the words of its guard.
-func keyWords(row Thing) string {
+func keyWords(row releaseRow) string {
 	words := ""
 	switch mode := row.rec.StringProp("mode"); {
 	case mode == "normal" || mode == "":
@@ -186,7 +187,7 @@ func AboutChange(s page.Snapshot, rec domain.Record) (about, keys string) {
 }
 
 // missing says why a thing is not here.
-func (v *Shelf) missing(row Thing) string {
+func (v *Shelf) missing(row releaseRow) string {
 	name := cmp.Or(row.item.Now.Title, row.item.Now.ID)
 	if v.coming != "" && row.item.What != domain.ReleaseRemoved {
 		return name + " comes with " + v.coming
@@ -195,7 +196,8 @@ func (v *Shelf) missing(row Thing) string {
 }
 
 // About is what a thing is, and the keys that work on it.
-func (v *Shelf) About(s page.Snapshot, row Thing, cols Columns) (about, keys string) {
+func (v *Shelf) About(s page.Snapshot, t Thing, cols Columns) (about, keys string) {
+	row := t.data()
 	id := row.item.Now.ID
 	if gone(row) {
 		return v.missing(row), "j k rows"

@@ -21,7 +21,7 @@ type reading struct {
 }
 
 func (r reading) hides(x row) bool {
-	if r.search.IsEmpty() {
+	if !r.searching() {
 		return false
 	}
 	at := x.look()
@@ -214,7 +214,7 @@ func (r reading) sources() (heading, bool, []row) {
 	} {
 		for _, p := range parts {
 			rec, ok := r.s.Record(domain.Ref{Kind: sort.kind, ID: p.Record().StringProp(sort.prop)})
-			if !ok || slices.ContainsFunc(out, func(x row) bool { return x.name == rec.ID }) {
+			if !ok || slices.ContainsFunc(out, func(x row) bool { return x.called(rec.ID) }) {
 				continue
 			}
 			x := look{Label: sort.label, Title: releasebook.FirstLine(rec.Title()), TitleIn: link, Value: r.state(rec), ValueIn: dim}
@@ -369,3 +369,5 @@ func (r reading) things() ([]section, string) {
 	}
 	return out, "No new " + text
 }
+
+func (r reading) searching() bool { return !r.search.IsEmpty() }

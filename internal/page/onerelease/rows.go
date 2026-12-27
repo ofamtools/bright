@@ -84,6 +84,7 @@ type row struct {
 
 func (r row) on() on                        { return r.is }
 func (r row) section() string               { return r.in }
+func (r row) called(name string) bool       { return r.name == name }
 func (r row) id() string                    { return r.in + " " + r.name }
 func (r row) look() look                    { return r.looks }
 func (r row) ofPart() releasebook.Part      { return r.part }
@@ -183,12 +184,12 @@ func (l *rows) add(head heading, folds, opened bool, of ...row) {
 		l.all = append(l.all, of...)
 		return
 	}
-	more := row{is: onMore, in: of[0].section(), name: "more", looks: look{Title: "▴ show less", TitleIn: muted}}
+	words := "▴ show less"
 	if !opened {
-		more.looks.Title = "▸ " + number(len(of)-foldedTo) + " more"
+		words = "▸ " + number(len(of)-foldedTo) + " more"
 		of = of[:foldedTo]
 	}
-	l.all = append(append(l.all, of...), more)
+	l.all = append(append(l.all, of...), row{is: onMore, in: of[0].section(), name: "more", looks: look{Title: words, TitleIn: muted}})
 }
 
 func readRows(s page.Snapshot, book *releasebook.Book, rel releasebook.Release, open map[string]bool) rows {
@@ -196,7 +197,7 @@ func readRows(s page.Snapshot, book *releasebook.Book, rel releasebook.Release, 
 	l := rows{heads: map[string]heading{}}
 	add := func(head heading, folds bool, all []row) {
 		all = slices.DeleteFunc(all, r.hides)
-		l.add(head, folds && r.search.IsEmpty(), open[head.Title], all...)
+		l.add(head, folds && !r.searching(), open[head.Title], all...)
 	}
 	in, left := rel.In(), rel.LeftOut()
 	if rel.State() == domain.ReleaseAtWork {
@@ -225,7 +226,7 @@ func readRows(s page.Snapshot, book *releasebook.Book, rel releasebook.Release, 
 	for _, section := range things {
 		add(section.head, true, section.rows)
 	}
-	if l.note = note; !r.search.IsEmpty() {
+	if l.note = note; r.searching() {
 		l.note = ""
 	}
 	return l

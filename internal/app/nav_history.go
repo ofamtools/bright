@@ -41,7 +41,7 @@ func (a *App) pushNavHistory() {
 	if a.ui.navHistPos < len(a.ui.navHistory) {
 		a.ui.navHistory = a.ui.navHistory[:a.ui.navHistPos]
 	}
-	if n := len(a.ui.navHistory); n > 0 && a.ui.navHistory[n-1].page == cur.page && a.ui.navHistory[n-1].ref == cur.ref && a.ui.navHistory[n-1].idx == cur.idx && a.ui.navHistory[n-1].showRef == cur.showRef && a.ui.navHistory[n-1].customPageID == cur.customPageID {
+	if n := len(a.ui.navHistory); n > 0 && a.ui.navHistory[n-1] == cur {
 		return
 	}
 	a.ui.navHistory = append(a.ui.navHistory, cur)

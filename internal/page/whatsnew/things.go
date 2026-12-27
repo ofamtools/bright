@@ -15,9 +15,9 @@ import (
 // ownText is the choice of a picker that asks for a text instead.
 const ownText = "(own text)"
 
-// Thing is one line of a release: a change, or something that the release added, changed
+// releaseRow is one line of a release: a change, or something that the release added, changed
 // or removed, together with its record as it is now.
-type Thing struct {
+type releaseRow struct {
 	section string
 	item    domain.ReleaseItem // empty for a change
 	rec     domain.Record      // the change, setting, noun or binding (that of an action, too)
@@ -28,14 +28,6 @@ type Thing struct {
 	view    domain.ValueView
 }
 
-// Section is the heading that a thing stands under, and ID tells it from the others there.
-func (t Thing) Section() string { return t.section }
-func (t Thing) ID() string      { return cmp.Or(t.item.Now.ID, t.rec.ID) }
-
-// Record is the thing as it is stored here now. What is not here has none, and an action or a page of
-// Bright neither.
-func (t Thing) Record() (domain.Record, bool) { return t.rec, t.has }
-
 // ChangesFrom are the lines of news that belong to the release with this ID, in their order.
 func ChangesFrom(s page.Snapshot, releaseID string) []domain.Record {
 	recs := slices.DeleteFunc(slices.Clone(changesIn(s, "")), func(r domain.Record) bool { return r.StringProp("releaseId") != releaseID })
@@ -43,12 +35,12 @@ func ChangesFrom(s page.Snapshot, releaseID string) []domain.Record {
 	return recs
 }
 
-// Things are the keys, settings, actions, pages and nouns that a release added, changed or removed.
-func Things(s page.Snapshot, rel domain.Release) []Thing {
-	var out []Thing
+// thingRows are the keys, settings, actions, pages and nouns that a release added, changed or removed.
+func thingRows(s page.Snapshot, rel domain.Release) []releaseRow {
+	var out []releaseRow
 	h, _ := s.(page.ReleaseHistory)
 	for _, it := range rel.Keys {
-		row := Thing{section: secKeys, item: it}
+		row := releaseRow{section: secKeys, item: it}
 		row.rec, row.has = s.Record(domain.Ref{Kind: "binding", ID: it.Now.ID})
 		if def, ok := defaultOf(h, it.Now.ID); ok && row.has {
 			row.differs = row.rec.StringProp("key") != def.Key || !keybind.On(row.rec)
@@ -62,10 +54,10 @@ func Things(s page.Snapshot, rel domain.Release) []Thing {
 		out = append(out, actionRows(s, rel.Actions)...)
 	}
 	for _, it := range rel.Pages {
-		out = append(out, Thing{section: secPages, item: it})
+		out = append(out, releaseRow{section: secPages, item: it})
 	}
 	for _, it := range rel.Nouns {
-		row := Thing{section: secNouns, item: it}
+		row := releaseRow{section: secNouns, item: it}
 		row.rec, row.has = s.Record(domain.Ref{Kind: "noun", ID: it.Now.ID})
 		out = append(out, row)
 	}
@@ -79,8 +71,8 @@ func defaultOf(h page.ReleaseHistory, binding string) (domain.Builtin, bool) {
 	return h.Default(domain.Ref{Kind: "binding", ID: binding})
 }
 
-func settingRow(s page.Snapshot, it domain.ReleaseItem) Thing {
-	row := Thing{section: secSettings, item: it}
+func settingRow(s page.Snapshot, it domain.ReleaseItem) releaseRow {
+	row := releaseRow{section: secSettings, item: it}
 	row.rec, row.has = s.Record(domain.Ref{Kind: "setting", ID: it.Now.ID})
 	if !row.has {
 		return row
@@ -91,7 +83,7 @@ func settingRow(s page.Snapshot, it domain.ReleaseItem) Thing {
 }
 
 // actionRows finds each action in the catalog and its binding, an enabled one before others.
-func actionRows(s page.Snapshot, items []domain.ReleaseItem) []Thing {
+func actionRows(s page.Snapshot, items []domain.ReleaseItem) []releaseRow {
 	specs, bound := map[string]page.Action{}, map[string]domain.Record{}
 	if cat, ok := s.(page.ActionCatalog); ok {
 		for _, a := range cat.Actions() {
@@ -104,16 +96,16 @@ func actionRows(s page.Snapshot, items []domain.ReleaseItem) []Thing {
 			bound[id] = b
 		}
 	}
-	out := make([]Thing, len(items))
+	out := make([]releaseRow, len(items))
 	for i, it := range items {
-		out[i] = Thing{section: secActions, item: it, action: specs[it.Now.ID]}
+		out[i] = releaseRow{section: secActions, item: it, action: specs[it.Now.ID]}
 		out[i].rec, out[i].has = bound[it.Now.ID]
 	}
 	return out
 }
 
 // gone is true for what this build has no more, whichever release took it out.
-func gone(row Thing) bool {
+func gone(row releaseRow) bool {
 	switch row.section {
 	case secSettings, secKeys, secNouns:
 		return row.item.What == domain.ReleaseRemoved || !row.has
@@ -160,12 +152,13 @@ func (v *Shelf) Finish(err error) []page.Effect {
 }
 
 // inPlace is true when all choices of a setting are on the row.
-func inPlace(row Thing, cols Columns) bool {
+func inPlace(row releaseRow, cols Columns) bool {
 	return row.section == secSettings && !gone(row) && value.Fits(row.view, cols.ValueW)
 }
 
 // Mark puts the cursor on the next or the previous choice of a setting.
-func (v *Shelf) Mark(step int, row Thing, cols Columns) {
+func (v *Shelf) Mark(step int, t Thing, cols Columns) {
+	row := t.data()
 	if !inPlace(row, cols) {
 		return
 	}
@@ -178,7 +171,8 @@ func (v *Shelf) Mark(step int, row Thing, cols Columns) {
 
 // Command does something with a thing: open, setting, toggle, run, or broken, which is the key b that gives
 // a key. apply_key and apply_value come back from the dialogs that these open.
-func (v *Shelf) Command(name, arg string, row Thing, cols Columns, s page.Snapshot) []page.Effect {
+func (v *Shelf) Command(name, arg string, t Thing, cols Columns, s page.Snapshot) []page.Effect {
+	row := t.data()
 	tell := func(text string) []page.Effect { return []page.Effect{page.Status{Text: text, IsErr: true}} }
 	if gone(row) {
 		return tell(v.missing(row))
@@ -229,7 +223,7 @@ func (v *Shelf) Command(name, arg string, row Thing, cols Columns, s page.Snapsh
 	return nil
 }
 
-func askForKey(row Thing) []page.Effect {
+func askForKey(row releaseRow) []page.Effect {
 	id, title, mode, key := row.action.ID, row.action.Title, row.action.Mode, ""
 	if row.has {
 		id, mode, key = row.rec.StringProp("action"), row.rec.StringProp("mode"), row.rec.StringProp("key")
@@ -243,7 +237,7 @@ func askForKey(row Thing) []page.Effect {
 	}}
 }
 
-func askForText(row Thing) []page.Effect {
+func askForText(row releaseRow) []page.Effect {
 	_, rest := value.Text(row.view)
 	if row.view.Kind == domain.ValueSeveral {
 		rest = "list of " + row.view.Word + "s, separated by commas"
@@ -261,7 +255,7 @@ func (v *Shelf) saying(said string, out []page.Effect) []page.Effect {
 
 // enter goes to where a row is worked on, or changes a setting that has no room for its
 // choices.
-func (v *Shelf) enter(row Thing, cols Columns, s page.Snapshot) []page.Effect {
+func (v *Shelf) enter(row releaseRow, cols Columns, s page.Snapshot) []page.Effect {
 	switch row.section {
 	case secSettings:
 		if !inPlace(row, cols) {
@@ -280,7 +274,7 @@ func (v *Shelf) enter(row Thing, cols Columns, s page.Snapshot) []page.Effect {
 	return []page.Effect{page.Open{Ref: row.rec.Ref()}}
 }
 
-func pickValue(row Thing, s page.Snapshot) []page.Effect {
+func pickValue(row releaseRow, s page.Snapshot) []page.Effect {
 	view := row.view
 	var choices []page.Choice
 	if h, ok := s.(page.ReleaseHistory); ok && (view.Kind == domain.ValueRecord || view.Kind == domain.ValueSeveral) {
@@ -319,7 +313,7 @@ func pickValue(row Thing, s page.Snapshot) []page.Effect {
 }
 
 // set stores a value in the form that the setting has always had.
-func (v *Shelf) set(row Thing, text string) []page.Effect {
+func (v *Shelf) set(row releaseRow, text string) []page.Effect {
 	var val any = strings.TrimSpace(text)
 	switch {
 	case row.spec.Type == domain.PropBool:
@@ -340,7 +334,3 @@ func (v *Shelf) set(row Thing, text string) []page.Effect {
 	}
 	return []page.Effect{page.Run{Action: "record.set", Args: map[string]any{"kind": "setting", "id": row.rec.ID, "key": "value", "value": val}}}
 }
-
-// Name is its title, and What says whether it is new, changed or removed.
-func (t Thing) Name() string { return cmp.Or(t.item.Now.Title, t.item.Now.ID) }
-func (t Thing) What() string { return t.item.What }

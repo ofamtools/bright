@@ -46,7 +46,7 @@ func columnsFor(x, w int) columns {
 
 // forThings are the same edges for the things that What's new draws. Its values begin one cell before
 // their text, since a choice has a coloured cell there.
-func (c columns) forThings() whatsnew.Columns {
+func forThings(c columns) whatsnew.Columns {
 	return whatsnew.Columns{
 		Mark: c.sign, Title: c.title, TitleW: c.titleW - 1, Sign: c.value - 2, Value: c.value - 1, ValueW: c.valueW + 1,
 		Detail: c.detail, DetailW: c.detailW, W: c.right - c.title,
@@ -72,8 +72,8 @@ func (d drawing) ends(y int, text string, fg, bg vt.Color) {
 }
 
 func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
-	r, pal := c.Area, c.Palette
-	d := drawing{on: c, s: s, cols: columnsFor(r.X, r.W)}
+	r, pal, cols := c.Area, c.Palette, columnsFor(c.Area.X, c.Area.W)
+	d := drawing{on: c, s: s, cols: cols}
 	rel, ok := p.shown()
 	switch {
 	case !ok:
@@ -102,15 +102,15 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 			d.heading(y+h-2, p.rows.heading(at.section()))
 		}
 		y += h
-		p.drawRow(d, at, i, y-1, i == cur)
+		d.line(&p.shelf, at, i, y-1, i == cur)
 		last = i
 	}
 	if note := p.rows.below(); last == n-1 && y+1 < bottom {
-		d.text(d.cols.sign, y+1, d.cols.right-d.cols.sign, note, pal.Muted, pal.Bg, 0)
+		d.text(cols.sign, y+1, cols.right-cols.sign, note, pal.Muted, pal.Bg, 0)
 	}
-	c.Screen.DrawScrollBadge(d.cols.right, r.Y+2, top, last-top+1, n, pal, pal.Bg)
+	c.Screen.DrawScrollBadge(cols.right, r.Y+2, top, last-top+1, n, pal, pal.Bg)
 	if n == 0 {
-		d.text(d.cols.left, r.Y+headLines, r.W-4, "Nothing in it has “"+s.Search()+"” in its name", pal.Muted, pal.Bg, 0)
+		d.text(cols.left, r.Y+headLines, r.W-4, "Nothing in it has “"+s.Search()+"” in its name", pal.Muted, pal.Bg, 0)
 	}
 	d.foot(p.foot(s))
 }
@@ -121,14 +121,14 @@ func (p *Page) foot(s page.Snapshot) (about, keys string) {
 	about = r.says()
 	switch r.on() {
 	case onThing:
-		about, keys = p.shelf.About(s, r.ofThing(), p.cols().forThings())
+		about, keys = p.shelf.About(s, r.ofThing(), forThings(p.cols()))
 	case onChange:
 		rec, _ := r.record()
 		_, keys = whatsnew.AboutChange(s, rec)
 	case onMore:
 		keys = "enter show or fold them"
 	case onStep:
-		keys = "enter the run · v its agent"
+		keys = "enter open the run · v its agent"
 	case onBranch:
 		if keys = "enter open the branch"; r.goesBack(p.book) {
 			keys += " · b give it back"
@@ -255,7 +255,7 @@ func (d drawing) far(far releasebook.Progress, y int) {
 	pal := d.on.Palette
 	w := d.cols.value - 2 - d.cols.left
 	unit, gap := render.SegmentUnit(len(far.Steps()), w)
-	d.on.Screen.DrawSegmentBar(d.cols.left, y, w, unit, gap, releasebook.Segments(far, pal), pal.Bg)
+	d.on.Screen.DrawSegmentBar(d.cols.left, y, w, unit, gap, far.Segments(pal), pal.Bg)
 	text, fg := fmt.Sprintf("%d of %d · %s", far.Done(), len(far.Steps()), far.Now()), pal.Amber
 	if far.Waits() {
 		text, fg = text+": waits for you", pal.Orange
@@ -287,7 +287,8 @@ func (d drawing) back(y int, focused bool) vt.Color {
 	return pal.FocusBg
 }
 
-func (p *Page) drawRow(d drawing, r row, i, y int, focused bool) {
+// line draws a row of the page. The things that it brought are on the shelf.
+func (d drawing) line(shelf *whatsnew.Shelf, r row, i, y int, focused bool) {
 	bg := d.back(y, focused)
 	area := render.Rect{X: d.cols.left, Y: y, W: d.cols.right - d.cols.left, H: 1}
 	d.on.Screen.AddHit(render.HitZone{Rect: area, Scope: "page", Kind: "row", Index: i})
@@ -297,10 +298,10 @@ func (p *Page) drawRow(d drawing, r row, i, y int, focused bool) {
 	}
 	switch r.on() {
 	case onThing:
-		p.shelf.Draw(d.on, d.s, d.cols.forThings(), r.ofThing(), y, bg, focused)
+		shelf.Draw(d.on, d.s, forThings(d.cols), r.ofThing(), y, bg, focused)
 	case onChange:
 		rec, _ := r.record()
-		whatsnew.DrawChange(d.on, d.s, d.cols.forThings(), rec, y, bg)
+		whatsnew.DrawChange(d.on, d.s, forThings(d.cols), rec, y, bg)
 	default:
 		d.row(r.look(), y, bg)
 	}

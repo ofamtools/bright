@@ -66,7 +66,7 @@ func ProgressOf(steps []page.StepResult, ended bool, usual Usual) Progress {
 func (p Progress) Steps() []page.StepResult { return p.steps }
 
 // Segments is the bar for a release at work: one piece for each step.
-func Segments(p Progress, pal render.Palette) []render.Segment {
+func (p Progress) Segments(pal render.Palette) []render.Segment {
 	segs := make([]render.Segment, len(p.steps))
 	for i, st := range p.steps {
 		segs[i] = render.Segment{Rune: '━', FG: pal.Emerald, Attr: vt.AttrBold}

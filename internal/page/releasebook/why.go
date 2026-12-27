@@ -17,7 +17,9 @@ type Cause struct {
 	breaking  []string // the branches that are
 }
 
-func (c Cause) known() bool { return c.says != "" }
+func (c Cause) known() bool   { return c.says != "" }
+func (c Cause) words() string { return c.says }
+func (c Cause) nobody() bool  { return c.blameless }
 
 // of is the cause as it is for one branch.
 func (c Cause) of(branch string) string {
@@ -67,6 +69,9 @@ func readFindings(output string) findings {
 	return f
 }
 
+// known is true when the step looked for the branch.
+func (f findings) known() bool { return f.looked }
+
 // enough is false when more of the answer has to be read to know the cause.
 func (f findings) enough() bool {
 	return f.whole || len(f.breaking) > 0 || f.failsOn.Name != "" || f.onTop != ""
@@ -106,7 +111,7 @@ func (f findings) cause() Cause {
 // readCauses asks the runs of the tries that ended without bringing out what they had.
 func (b *Book) readCauses(s page.Snapshot) {
 	for _, r := range b.releases {
-		if domain.ReleaseOpen(r.rec) && r.State() != domain.ReleaseAtWork {
+		if domain.ReleaseOpen(r.Record()) && r.State() != domain.ReleaseAtWork {
 			b.readCause(s, r.prop("runId"))
 		}
 		for _, p := range r.all() {
@@ -131,8 +136,8 @@ func (b *Book) readCause(s page.Snapshot, runID string) {
 		return
 	}
 	found := readFindings(steps[at].Output)
-	if saved, can := s.(page.StepOutputs); can && found.looked && !found.enough() {
-		if all := readFindings(saved.StepOutput(run, at)); all.looked {
+	if saved, can := s.(page.StepOutputs); can && found.known() && !found.enough() {
+		if all := readFindings(saved.StepOutput(run, at)); all.known() {
 			found = all
 		}
 	}
@@ -160,13 +165,13 @@ func ofTry(reason string) string {
 
 // NoBlame is true when it is known that a try ended through no fault of a branch.
 func (b *Book) NoBlame(p Part) bool {
-	return p.Outcome() == domain.PartStopped && b.causeOf(p.runID()).blameless
+	return p.Outcome() == domain.PartStopped && b.causeOf(p.runID()).nobody()
 }
 
 // WhyWaits says why a release waits, or why it was given up.
 func (b *Book) WhyWaits(r Release) string {
 	if c := b.causeOf(r.prop("runId")); r.State() == domain.ReleaseWaits && c.known() {
-		return c.says
+		return c.words()
 	}
 	return r.Reason()
 }

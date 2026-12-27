@@ -73,7 +73,7 @@ func (v *releaseView) notCompared(s page.Snapshot, win window) string {
 	return "Keys, settings and actions were not compared for this release"
 }
 
-func (v *releaseView) drawHead(c page.Canvas, s page.Snapshot, rows []Thing, win window) {
+func (v *releaseView) drawHead(c page.Canvas, s page.Snapshot, rows []releaseRow, win window) {
 	r, pal := c.Area, c.Palette
 	x, y, right := r.X+3, r.Y+1, r.X+r.W-3
 	date, summary := "", ""
@@ -120,7 +120,7 @@ func (v *releaseView) drawHead(c page.Canvas, s page.Snapshot, rows []Thing, win
 	c.Screen.DrawTruncated(x, y+1, r.W-20, line, pal.Muted, pal.Bg, 0)
 }
 
-func drawSection(c page.Canvas, rows []Thing, i, x, y int) {
+func drawSection(c page.Canvas, rows []releaseRow, i, x, y int) {
 	n := 0
 	for _, row := range rows {
 		if row.section == rows[i].section {
@@ -131,14 +131,14 @@ func drawSection(c page.Canvas, rows []Thing, i, x, y int) {
 	c.Screen.DrawText(at+2, y, 6, fmt.Sprint(n), c.Palette.Muted, c.Palette.Bg, 0)
 }
 
-func (v *releaseView) aboutRow(s page.Snapshot, row Thing, cols Columns) (about, keys string) {
+func (v *releaseView) aboutRow(s page.Snapshot, row releaseRow, cols Columns) (about, keys string) {
 	if row.section == secChanges {
 		return AboutChange(s, row.rec)
 	}
-	return v.shelf.About(s, row, cols)
+	return v.shelf.About(s, thingOf(row), cols)
 }
 
-func (v *releaseView) drawRow(c page.Canvas, s page.Snapshot, cols Columns, row Thing, i, y int, selected bool) {
+func (v *releaseView) drawRow(c page.Canvas, s page.Snapshot, cols Columns, row releaseRow, i, y int, selected bool) {
 	pal, bg, x := c.Palette, c.Palette.Bg, c.Area.X+3
 	if selected && c.Live {
 		bg = pal.FocusBg
@@ -151,5 +151,5 @@ func (v *releaseView) drawRow(c page.Canvas, s page.Snapshot, cols Columns, row 
 		DrawChange(c, s, cols, row.rec, y, bg)
 		return
 	}
-	v.shelf.Draw(c, s, cols, row, y, bg, selected)
+	v.shelf.Draw(c, s, cols, thingOf(row), y, bg, selected)
 }

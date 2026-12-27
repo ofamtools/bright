@@ -69,23 +69,23 @@ func changesOf(s page.Snapshot, version string) []domain.Record {
 	return recs
 }
 
-func (v *releaseView) rows(s page.Snapshot) []Thing {
-	var out []Thing
+func (v *releaseView) rows(s page.Snapshot) []releaseRow {
+	var out []releaseRow
 	for _, rec := range changesOf(s, v.version) {
-		out = append(out, Thing{section: secChanges, rec: rec, has: true})
+		out = append(out, releaseRow{section: secChanges, rec: rec, has: true})
 	}
 	h, ok := releasesOn(s)
 	if !ok {
 		return out
 	}
 	rel, _ := h.Release(v.version)
-	return append(out, Things(s, rel)...)
+	return append(out, thingRows(s, rel)...)
 }
 
-func (v *releaseView) focused(s page.Snapshot) (Thing, bool) {
+func (v *releaseView) focused(s page.Snapshot) (releaseRow, bool) {
 	rows := v.rows(s)
 	if len(rows) == 0 {
-		return Thing{}, false
+		return releaseRow{}, false
 	}
 	return rows[v.cursor.At(len(rows))], true
 }
@@ -114,11 +114,11 @@ func (v *releaseView) facts(s page.Snapshot) page.Facts {
 	return f
 }
 
-func firstOfSection(rows []Thing, i int) bool {
+func firstOfSection(rows []releaseRow, i int) bool {
 	return i == 0 || i < len(rows) && rows[i].section != rows[i-1].section
 }
 
-func sectionHeight(rows []Thing, i int, first bool) int {
+func sectionHeight(rows []releaseRow, i int, first bool) int {
 	switch {
 	case first:
 		return 2
@@ -139,7 +139,7 @@ func (v *releaseView) do(in page.Intent, s page.Snapshot) []page.Effect {
 		v.cursor.Select(list.JumpRootIndex(before, n, in.Delta, func(i int) bool { return firstOfSection(rows, i) }), n)
 	case page.Column:
 		if row, ok := v.focused(s); ok {
-			v.shelf.Mark(in.Step, row, v.cols())
+			v.shelf.Mark(in.Step, thingOf(row), v.cols())
 		}
 	case page.Click:
 		switch in.Kind {
@@ -186,5 +186,5 @@ func (v *releaseView) command(name, arg string, s page.Snapshot) []page.Effect {
 	if !ok || row.section == secChanges { // the page knows what to do with a change
 		return nil
 	}
-	return v.shelf.Command(name, arg, row, v.cols(), s)
+	return v.shelf.Command(name, arg, thingOf(row), v.cols(), s)
 }
