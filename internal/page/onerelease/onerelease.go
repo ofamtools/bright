@@ -192,7 +192,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	case "open":
 		return p.enter(r)
 	case "give_back":
-		if e, ok := p.book.EntryOf(r.ofPart()); ok {
+		if e, ok := r.entry(p.book); ok {
 			return []page.Effect{page.Prompt{
 				Title: "Give it back", Body: e.Title(), Hint: "Why? Its agent gets these words · esc leaves it",
 				Action: "queue.give_back", Arg: "reason", Args: map[string]any{"id": e.ID},
@@ -216,7 +216,7 @@ func (p *Page) agent(rel releasebook.Release, s page.Snapshot) []page.Effect {
 		run, _ := tries[len(tries)-1].Run()
 		for _, st := range s.Run(run).Results {
 			if (st.Status == "running" || st.Status == "needs_input") && st.Pane != "" && s.PaneAlive(st.Pane) {
-				return []page.Effect{page.Bound{Action: "pipeline.open_pane", Args: map[string]any{"id": run.ID}}}
+				return []page.Effect{page.Bound{Action: "pipeline.open_pane", Args: map[string]any{"runId": run.ID}}}
 			}
 		}
 	}

@@ -18,17 +18,19 @@ var now = time.Date(2026, 12, 26, 15, 0, 0, 0, time.Local)
 // store is the little of a snapshot that the page reads.
 type store struct {
 	page.Snapshot
-	recs map[string][]domain.Record
-	runs map[string][]page.StepResult
+	search string
+	alive  string // the pane that is open
+	recs   map[string][]domain.Record
+	runs   map[string][]page.StepResult
 }
 
 func (d *store) Now() time.Time               { return now }
 func (d *store) Epoch() int64                 { return 1 }
 func (d *store) Version() int64               { return 1 }
-func (d *store) Search() string               { return "" }
+func (d *store) Search() string               { return d.search }
 func (d *store) Flag(string, bool) bool       { return true }
 func (d *store) Starred(domain.Record) bool   { return false }
-func (d *store) PaneAlive(string) bool        { return false }
+func (d *store) PaneAlive(id string) bool     { return id != "" && id == d.alive }
 func (d *store) Schemas() []domain.NounSchema { return nil }
 func (d *store) FilterMode(kind string) domain.FilterModeSpec {
 	return domain.ResolveFilterMode(domain.ApplicableFilterModes(nil, kind), "")
@@ -183,6 +185,34 @@ func TestAReleaseAtWorkShowsItsStepsAndNoLinksToWhatIsNotHere(t *testing.T) {
 	if said, ok := x.enter("Waves roll").(page.Status); !ok {
 		t.Errorf("a line of news that is not here yet opens nothing: %v", said)
 	}
+}
+
+func TestTheKeysOfAReleaseAtWorkReachItsRunAndTheBranchesThatStayOut(t *testing.T) {
+	x := open(t, "v1.3.0")
+	x.d.runs["third"][1].Pane, x.d.alive = "pane-1", "pane-1"
+	if to, _ := x.do(page.Command{Name: "agent"})[0].(page.Bound); to.Action != "pipeline.open_pane" || to.Args["runId"] != "third" {
+		t.Errorf("v opens the agent of its own run: %v", to)
+	}
+	for text, id := range map[string]string{"Red buttons": "red", "Big wave": "wave"} {
+		x.enter(text)
+		if back := x.p.Facts(x.d).Extra["back"]; back != "true" || !strings.Contains(x.screen(), "b give it back") {
+			t.Errorf("%q can be given back: %q", text, back)
+		}
+		if ask, _ := x.do(page.Command{Name: "give_back"})[0].(page.Prompt); ask.Action != "queue.give_back" || ask.Args["id"] != id {
+			t.Errorf("b on %q gives back %v", text, ask.Args)
+		}
+	}
+}
+
+func TestASearchThatFindsNothingLeavesTheProgressInSight(t *testing.T) {
+	x := open(t, "v1.3.0")
+	bar := x.line("1 of 3")
+	x.d.search = "zebra"
+	x.do(page.Settle{W: 140, H: 44})
+	if got := x.line("1 of 3"); got != bar {
+		t.Errorf("the progress is\n%snot\n%s", got, bar)
+	}
+	x.line("Nothing in it has “zebra” in its name")
 }
 
 func TestTheOlderReleaseOpensAndComesBackAfterAnUpdate(t *testing.T) {

@@ -1,5 +1,105 @@
 [
 {
+  "version": "v0.3.155",
+  "date": "2026-12-27",
+  "summary": "[[Pipelines]] folds runs by release, [[Releases]] gets its own tab (`g Z`), and each release opens as a full page",
+  "changes": [
+    {
+      "text": "[[Pipelines]] folds all runs for the same version into one row (`ui.pipelines_group_releases`)",
+      "where": "Pipelines ({page:pipelines}), or Config ({page:config}) for `ui.pipelines_group_releases`",
+      "open": "pipelines",
+      "steps": [
+        {
+          "key": "space",
+          "does": "opens or folds the runs inside a release row"
+        },
+        {
+          "key": "enter",
+          "does": "opens the release from its row, or opens a run once unfolded"
+        }
+      ],
+      "expect": "Preparing branches, each try, install, update, and runs resumed after a restart sit inside one row per release. Turn off `ui.pipelines_group_releases` on Config ({page:config}) for one row per run.",
+      "setting": "ui.pipelines_group_releases",
+      "feature": "Pipelines"
+    },
+    {
+      "text": "[[Releases]] has its own tab beside Pipelines on `g Z` showing what is at work, what is not out yet and why, and each version (`ui.releases_page`)",
+      "where": "Releases ({page:releases}) via `g Z` or beside Pipelines, or Config ({page:config}) for `ui.releases_page`",
+      "open": "releases",
+      "steps": [
+        {
+          "key": "space",
+          "does": "opens or folds the branches inside a release row"
+        },
+        {
+          "key": "enter",
+          "does": "opens the selected release or branch"
+        },
+        {
+          "key": "f",
+          "does": "switches repo when more than one repo has releases"
+        }
+      ],
+      "expect": "Releases lists versions at work with progress, branches not out yet with reasons, versions out today, and earlier versions folded below. Turn off `ui.releases_page` on Config ({page:config}) to hide the tab from navigation while keeping `g Z` and the palette.",
+      "setting": "ui.releases_page",
+      "feature": "Releases"
+    },
+    {
+      "text": "[[Release Page]] opens with `enter` on any release, showing its branches, sources, tries, news, and usable settings and keys (`ui.whatsnew_release`)",
+      "where": "Releases ({page:releases}) or Pipelines ({page:pipelines}), or Config ({page:config}) for `ui.whatsnew_release`",
+      "open": "releases",
+      "steps": [
+        {
+          "key": "enter",
+          "does": "opens the page for the selected release"
+        },
+        {
+          "key": "J",
+          "does": "moves to the older release"
+        },
+        {
+          "key": "K",
+          "does": "moves to the newer release"
+        },
+        {
+          "key": "esc",
+          "does": "returns to all releases"
+        }
+      ],
+      "expect": "The page shows live steps (`v` opens the agent at work), branches that went out or did not and why (`b` gives a branch back), tasks/lanes/agents/worktrees it comes from, its tries, its news, and its new or changed settings, keys, actions, pages, and nouns (changeable in place with `space`, `enter`, or `r`). Turn off `ui.whatsnew_release` on Config ({page:config}) so `enter` opens the plain record instead.",
+      "setting": "ui.whatsnew_release",
+      "feature": "Releases"
+    }
+  ]
+}
+,
+{
+  "version": "v0.3.154",
+  "date": "2026-12-27",
+  "summary": "On [[Nouns]], Missing actions sit right below the last action instead of at the bottom (`ui.nouns_packed_sections`)",
+  "changes": [
+    {
+      "text": "On [[Nouns]], Missing actions sit right below the last action instead of at the bottom (`ui.nouns_packed_sections`)",
+      "where": "Nouns ({page:nouns}), or Config ({page:config}) for `ui.nouns_packed_sections`",
+      "open": "nouns",
+      "steps": [
+        {
+          "key": "j",
+          "does": "selects a noun with only a few actions"
+        },
+        {
+          "key": "w",
+          "does": "adds a missing action right below the last action"
+        }
+      ],
+      "expect": "Missing actions start one blank row below the last action instead of at the bottom of the screen, and long action lists still leave them room. Turn off `ui.nouns_packed_sections` on Config ({page:config}) to get the old layout back.",
+      "setting": "ui.nouns_packed_sections",
+      "feature": "Nouns"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.153",
   "date": "2026-12-27",
   "summary": "[[Release Records]] track each version, its tries, and its branches, with `record.find_release` to find which release holds any record",

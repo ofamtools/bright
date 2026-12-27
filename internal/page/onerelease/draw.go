@@ -109,8 +109,8 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		d.text(cols.sign, y+1, cols.right-cols.sign, note, pal.Muted, pal.Bg, 0)
 	}
 	c.Screen.DrawScrollBadge(cols.right, r.Y+2, top, last-top+1, n, pal, pal.Bg)
-	if n == 0 {
-		d.text(cols.left, r.Y+headLines, r.W-4, "Nothing in it has “"+s.Search()+"” in its name", pal.Muted, pal.Bg, 0)
+	if n == 0 && s.Search() != "" {
+		d.text(cols.left, r.Y+p.rows.head(), r.W-4, "Nothing in it has “"+s.Search()+"” in its name", pal.Muted, pal.Bg, 0)
 	}
 	d.foot(p.foot(s))
 }

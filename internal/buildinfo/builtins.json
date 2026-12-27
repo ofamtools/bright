@@ -1,4 +1,4 @@
-{"version":"v0.3.153",
+{"version":"v0.3.155",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -341,6 +341,7 @@
 ,{"id":"spec.ui.page.prev","title":"prev page","action":"ui.page.prev","key":"[","mode":"normal"}
 ,{"id":"spec.ui.page.prompts","title":"prompts","action":"ui.page.prompts","key":"g S","mode":"normal"}
 ,{"id":"spec.ui.page.prs","title":"pull requests","action":"ui.page.prs","key":"g h","mode":"normal"}
+,{"id":"spec.ui.page.releases","title":"releases","action":"ui.page.releases","key":"g Z","mode":"normal"}
 ,{"id":"spec.ui.page.replay","title":"replay","action":"ui.page.replay","key":"g R","mode":"normal"}
 ,{"id":"spec.ui.page.schedules","title":"schedules","action":"ui.page.schedules","key":"g s","mode":"normal"}
 ,{"id":"spec.ui.page.system","title":"system","action":"ui.page.system","key":"g %","mode":"normal"}
@@ -538,6 +539,7 @@
 ,{"id":"ui.noise_page","title":"Noise Page","value":true}
 ,{"id":"ui.noise_title","title":"Title of the Noise Page","value":"うるさい"}
 ,{"id":"ui.noun_default_show_view","title":"Use Per-Noun Default Show View","value":true}
+,{"id":"ui.nouns_packed_sections","title":"Missing Actions Right Below Actions","value":true}
 ,{"id":"ui.nouns_page","title":"Nouns Page","value":true}
 ,{"id":"ui.page_groups_closed","title":"Closed Groups of Pages","value":""}
 ,{"id":"ui.page_numbers","title":"Numbers of the Pages","value":"place"}
@@ -558,6 +560,7 @@
 ,{"id":"ui.pane_safe_archive_sec","title":"Pane Safe Archive Delay (sec)","value":10}
 ,{"id":"ui.path_picker","title":"File Picker on Path Fields","value":"key"}
 ,{"id":"ui.pinned_pages","title":"Pinned Top-Bar Pages","value":""}
+,{"id":"ui.pipelines_group_releases","title":"Pipelines: One Row for Each Release","value":true}
 ,{"id":"ui.pipelines_lanes_first","title":"Pipelines Page Lanes-First Accordion","value":true}
 ,{"id":"ui.pipelines_page","title":"New Pipelines Page","value":true}
 ,{"id":"ui.pipelines_tabs","title":"Order of the Pipelines Tabs","value":"lanes, helpers, pipelines"}
@@ -576,6 +579,7 @@
 ,{"id":"ui.record_time_prop","title":"Record Time Overlay: Property","value":""}
 ,{"id":"ui.registers_enabled","title":"Vim Registers & Multi-Register Yank/Paste","value":true}
 ,{"id":"ui.relate_top_nouns","title":"Relate Picker Top Nouns","value":"task,project,pane,lane,document,pr,question,command"}
+,{"id":"ui.releases_page","title":"Releases: Tab beside Pipelines","value":true}
 ,{"id":"ui.reply_slide","title":"Slide the Reply Box Out","value":true}
 ,{"id":"ui.resume_after_update","title":"Update: Come Back to the Same Place","value":true}
 ,{"id":"ui.scope_enabled","title":"Enable Workspace Scopes","value":true}
@@ -1041,6 +1045,7 @@
 ,{"id":"ui.page.prs","title":"Open Pull requests","key":"g h"}
 ,{"id":"ui.page.pull","title":"Open one pull request"}
 ,{"id":"ui.page.release","title":"Open a release"}
+,{"id":"ui.page.releases","title":"Open Releases","key":"g Z"}
 ,{"id":"ui.page.replay","title":"Open Replay Player & Editor","key":"g R"}
 ,{"id":"ui.page.repos","title":"Open Repos"}
 ,{"id":"ui.page.schedules","title":"Open Schedules & Monitor","key":"g s"}
@@ -1132,6 +1137,7 @@
 ,{"id":"tags","title":"Tags"}
 ,{"id":"system","title":"System"}
 ,{"id":"helpers","title":"Helpers"}
+,{"id":"releases","title":"Releases"}
 ,{"id":"topics","title":"Topics"}
 ,{"id":"prs","title":"Pull requests"}
 ,{"id":"noise","title":"うるさい"}
