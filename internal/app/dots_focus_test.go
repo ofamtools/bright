@@ -168,8 +168,8 @@ func TestDotExcludedKindsFiltersUIAndDispatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.on(pageTasks, dotsOwner)
-	if f := h.dotFacts(); f.Count != 5 {
-		t.Fatalf("default dotCount = %d, want 5 (4 links + 1 live pane)", f.Count)
+	if f := h.dotFacts(); f.Count != 4 {
+		t.Fatalf("default dotCount = %d, want 4 (4 links; live pane excluded by noun:pane.showInDotBar=never)", f.Count)
 	}
 
 	// Configure ui.dot_excluded_kinds = "pane, pr, harness, turn".

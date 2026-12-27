@@ -21,10 +21,12 @@ func (e *Extractor) ScanUserPrompt(ctx context.Context, paneID, taskID, promptTe
 	if e.store == nil || strings.TrimSpace(cleaned) == "" {
 		return ScanReport{}
 	}
-	return e.scan(ctx, paneID, taskID, cleaned, scanOptions{
+	report := e.scan(ctx, paneID, taskID, cleaned, scanOptions{
 		fromUserPrompt: true,
 		promote:        e.pinPromptArtifactsEnabled(ctx),
 	})
+	e.endTyping(strings.TrimSpace(paneID))
+	return report
 }
 
 func (e *Extractor) lookupExistingArtifact(ctx context.Context, kind, defaultID, value string) (domain.Record, bool) {

@@ -9,6 +9,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/refpill"
 	"bright/internal/render"
+	"bright/internal/view"
 	"bright/internal/vt"
 
 	"github.com/mattn/go-runewidth"
@@ -158,7 +159,7 @@ func (p *Page) focusedTask(tasks []domain.Record) domain.Record {
 
 // drawerBodyLines is the whole text of a task for the drawer, wrapped to w cells. A short
 // task that its title row shows in full has none.
-func drawerBodyLines(t domain.Record, pills refpill.Set, w int) []string {
+func drawerBodyLines(s page.Snapshot, t domain.Record, pills refpill.Set, w int) []view.RichLine {
 	title := strings.TrimSpace(t.StringProp("title"))
 	text := strings.TrimSpace(t.StringProp("body"))
 	if text == "" {
@@ -167,44 +168,30 @@ func drawerBodyLines(t domain.Record, pills refpill.Set, w int) []string {
 		}
 		text = title
 	}
-	wrapped := refpill.Carry(wrapText(pills.Show(text), w))
-	for i, ln := range wrapped {
-		wrapped[i] = strings.TrimRight(ln, " ")
-	}
-	return wrapped
+	return view.Rich(s, pills, text, w)
 }
 
-// drawerBodyLinesWithNotes returns the whole text of a task (and optionally its notes)
-// for the drawer, wrapped to w cells.
-func drawerBodyLinesWithNotes(t domain.Record, pills refpill.Set, w int, includeNotes bool) []string {
-	wrapped := drawerBodyLines(t, pills, w)
-	if !includeNotes {
-		return wrapped
-	}
+// drawerBodyLinesWithNotes is the whole text of a task and, unless ui.tasks_hub_notes is
+// off, its notes below it, wrapped to w cells.
+func drawerBodyLinesWithNotes(s page.Snapshot, t domain.Record, pills refpill.Set, w int) []view.RichLine {
+	lines := drawerBodyLines(s, t, pills, w)
 	notes := strings.TrimSpace(t.StringProp("notes"))
-	if notes == "" {
-		return wrapped
+	if notes == "" || !tasksHubNotesEnabled(s) {
+		return lines
 	}
-	noteLines := wrapText(notes, max(1, w))
-	if len(noteLines) == 0 {
-		return wrapped
+	if len(lines) > 0 {
+		lines = append(lines, view.RichLine{})
 	}
-	if len(wrapped) > 0 {
-		wrapped = append(wrapped, "")
-	}
-	wrapped = append(wrapped, notesGutterGlyph+" Notes:")
-	for _, ln := range noteLines {
-		wrapped = append(wrapped, strings.TrimRight(ln, " "))
-	}
-	return wrapped
+	lines = append(lines, view.Rich(s, pills, notesGutterGlyph+" Notes:", w)...)
+	return append(lines, view.Rich(s, pills, notes, w)...)
 }
 
 // drawerHead puts the head of the drawer into lay: a title row, a row of chips and the
 // body from line skip on. The tabs and at least three rows of the list stay below it, so a
 // long body is scrolled, never cut short.
-func drawerHead(lay hubLayout, top int, t domain.Record, skip int, includeNotes bool) hubLayout {
+func drawerHead(s page.Snapshot, lay hubLayout, top int, t domain.Record, skip int) hubLayout {
 	lay.drawer = true
-	lay.body = drawerBodyLinesWithNotes(t, lay.pills, lay.w, includeNotes)
+	lay.body = drawerBodyLinesWithNotes(s, t, lay.pills, lay.w)
 	above := max(1, lay.composer.above()-top)
 	head, gap := 2, 1
 	room := above - head - 2*gap - 2 - 3
@@ -320,7 +307,7 @@ func (p *Page) drawDrawerHead(c page.Canvas, lay hubLayout, y int, t domain.Reco
 		c.Screen.DrawTruncated(x, by-1, w, fmt.Sprintf("↑ %d lines above", lay.bodyTop), pal.Muted, pal.Bg, vt.AttrItalic)
 	}
 	for i := range lay.bodyShown {
-		lay.pills.Draw(c.Screen, x, by+i, w, lay.body[lay.bodyTop+i], refpill.Look{FG: pal.Text, BG: pal.Bg, Live: true, Cut: true, Scope: "page"}, pal)
+		lay.body[lay.bodyTop+i].Draw(c.Screen, x, by+i, w, lay.pills, refpill.Look{FG: pal.Text, BG: pal.Bg, Live: true, Cut: true, Scope: "page"}, pal)
 	}
 	if more := len(lay.body) - lay.bodyTop - lay.bodyShown; more > 0 && lay.bodyGap > 0 {
 		c.Screen.DrawTruncated(x, by+lay.bodyShown, w, fmt.Sprintf("↓ %d more lines · j scrolls", more), pal.Muted, pal.Bg, vt.AttrItalic)

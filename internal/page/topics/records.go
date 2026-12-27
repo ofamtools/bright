@@ -9,7 +9,9 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/refpill"
 	"bright/internal/page/talk"
+	"bright/internal/view"
 )
 
 // row is one topic in the tree. score is how well the search finds it; one with 0 is there
@@ -35,10 +37,18 @@ type records struct {
 	said   map[string][]talk.Exchange // by topic with its parts, oldest first
 	linked map[string][]badge
 	panes  map[string]string // titles
+	pills  refpill.Set
+	plain  bool // Markdown is switched off
 }
 
+// names shows the references and files in what was said.
+func (r records) names() refpill.Set { return r.pills }
+
+// asWritten is true while Markdown is switched off.
+func (r records) asWritten() bool { return r.plain }
+
 func load(s page.Snapshot, match domain.FilterMatcher) records {
-	r := records{about: talk.LoadTopics(s), said: map[string][]talk.Exchange{}, linked: map[string][]badge{}, panes: map[string]string{}}
+	r := records{about: talk.LoadTopics(s), said: map[string][]talk.Exchange{}, linked: map[string][]badge{}, panes: map[string]string{}, pills: refpill.For(s).Names(), plain: !view.MarkdownOn(s)}
 	topics := r.about.All()
 	if len(topics) == 0 {
 		return r

@@ -10,6 +10,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/render"
 	"bright/internal/textedit"
 )
 
@@ -42,6 +43,7 @@ type Ask struct {
 	Required   map[string]bool
 	Depends    map[string]string
 	ExpandMode string // default ExpandMode for text fields when Field.ExpandMode is empty
+	Flip       bool   // the one field is drawn where it stands on a page, and closes when it is saved
 }
 
 // Results emitted by Page via page.Result.
@@ -100,7 +102,9 @@ type Page struct {
 	fields      []Field
 	fieldIdx    int
 	scroll      int
+	lastW       int
 	lastH       int
+	flip        bool
 	editingText bool
 	editBuf     *textedit.Buffer
 	draft       bool
@@ -126,6 +130,7 @@ func Spec(ask Ask) page.Spec {
 				required:   maps.Clone(ask.Required),
 				depends:    maps.Clone(ask.Depends),
 				expandMode: ask.ExpandMode,
+				flip:       ask.Flip,
 			}
 		},
 		Keys: keys(),
@@ -150,9 +155,10 @@ func keys() []page.Key {
 		{Name: "+", Mode: "normal", Intent: cmd("inc")},
 		{Name: "=", Mode: "normal", Intent: cmd("inc")},
 	}
-	for _, name := range []string{"enter", "space", "i", "a", "A"} {
+	for _, name := range []string{"enter", "space", "i", "a", "A", "e"} {
 		rows = append(rows, page.Key{Name: name, Mode: "normal", Intent: cmd("act:" + name)})
 	}
+	rows = append(rows, page.Key{Name: "alt+v", Mode: "normal", Intent: cmd("layout")})
 	return append(rows, page.Key{Name: "f", Mode: "normal", When: "placeField", Intent: cmd("pick_place")})
 }
 
@@ -179,7 +185,7 @@ func (p *Page) EditTextAroundCaret() (before, after string) {
 
 // FieldRowHeight returns how many terminal rows field idx occupies for a value column of valW.
 func (p *Page) FieldRowHeight(idx, valW int, s page.Snapshot) int {
-	return p.fieldRowHeight(idx, valW, maxInlineFieldRows, s)
+	return p.valueRows(idx, valW, maxInlineRows, s)
 }
 
 func (p *Page) fieldExpandMode(fld Field) string {
@@ -214,19 +220,22 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	if !p.editingText {
 		n := len(p.fields)
-		avail := p.visibleRows(p.lastH)
-		vt, vb := 0, 0
-		if n > 0 {
-			vt = clamp(p.scroll, n)
-			vb = min(n-1, vt+avail-1)
+		top, bottom, rowH, chrome := 0, max(0, n-1), 1, 6
+		if p.lastH > 0 && n > 0 {
+			pl := p.plan(render.Rect{W: p.lastW, H: p.lastH}, s)
+			top = clamp(p.scroll, n)
+			bottom, chrome = p.lastField(top, pl, s), 6+pl.bar
+			if pl.layout == LayoutScaffold {
+				rowH = 2 + pl.gap
+			}
 		}
 		f.Cursor = page.Cursor{
 			At:          clamp(p.fieldIdx, n),
 			Size:        n,
-			Chrome:      10,
-			RowHeight:   1,
-			ViewTop:     vt,
-			ViewBottom:  vb,
+			Chrome:      chrome,
+			RowHeight:   rowH,
+			ViewTop:     top,
+			ViewBottom:  bottom,
 			HasViewport: true,
 		}
 	}
@@ -250,9 +259,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Select:
 		if !p.editingText {
 			p.fieldIdx = clamp(in.Index, len(p.fields))
-			if p.lastH > 0 {
-				p.settleScroll(p.lastH)
-			}
+			p.settle(s)
 		}
 	case page.Click:
 		if in.Kind == "field" && in.Index >= 0 && in.Index < len(p.fields) {
@@ -260,12 +267,11 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 				p.editingText = false
 			}
 			p.fieldIdx = clamp(in.Index, len(p.fields))
-			if p.lastH > 0 {
-				p.settleScroll(p.lastH)
-			}
+			p.settle(s)
 		}
 	case page.Settle:
-		p.settleScroll(in.H)
+		p.lastW, p.lastH = in.W, in.H
+		p.settle(s)
 	case page.Column:
 		if !p.editingText {
 			return p.adjust(in.Step, s)
@@ -276,35 +282,6 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		return p.command(in.Name, s)
 	}
 	return nil
-}
-
-func (p *Page) visibleRows(boxH int) int {
-	if boxH <= 0 {
-		return max(1, len(p.fields))
-	}
-	previewH := 0
-	if boxH >= 15 && len(p.fields) > 0 {
-		previewH = 5
-	}
-	return max(1, boxH-6-previewH)
-}
-
-func (p *Page) settleScroll(boxH int) {
-	p.lastH = boxH
-	p.fieldIdx = clamp(p.fieldIdx, len(p.fields))
-	avail := p.visibleRows(boxH)
-	if p.fieldIdx < p.scroll {
-		p.scroll = p.fieldIdx
-	}
-	if p.fieldIdx >= p.scroll+avail {
-		p.scroll = p.fieldIdx - avail + 1
-	}
-	if maxTop := max(0, len(p.fields)-avail); p.scroll > maxTop {
-		p.scroll = maxTop
-	}
-	if p.scroll < 0 {
-		p.scroll = 0
-	}
 }
 
 func (p *Page) applyShow(rec domain.Record) []page.Effect {
@@ -348,8 +325,13 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 	switch name {
 	case "pick_place":
 		return p.pickPlace(s)
+	case "layout":
+		return nextLayout(s)
 	case "stop_edit":
 		p.editingText = false
+		if p.flip {
+			return []page.Effect{page.Close{}}
+		}
 	case "newline":
 		p.editBuf.InsertText("\n")
 	case "save_edit", "save_and_submit":
@@ -365,24 +347,16 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 		}
 	case "next":
 		p.fieldIdx = clamp(p.fieldIdx+1, len(p.fields))
-		if p.lastH > 0 {
-			p.settleScroll(p.lastH)
-		}
+		p.settle(s)
 	case "prev":
 		p.fieldIdx = clamp(p.fieldIdx-1, len(p.fields))
-		if p.lastH > 0 {
-			p.settleScroll(p.lastH)
-		}
+		p.settle(s)
 	case "first":
 		p.fieldIdx = 0
-		if p.lastH > 0 {
-			p.settleScroll(p.lastH)
-		}
+		p.settle(s)
 	case "last":
 		p.fieldIdx = clamp(len(p.fields)-1, len(p.fields))
-		if p.lastH > 0 {
-			p.settleScroll(p.lastH)
-		}
+		p.settle(s)
 	case "dec":
 		if p.draft || (len(p.fields) > 0 && p.fields[clamp(p.fieldIdx, len(p.fields))].Type == domain.PropInt) {
 			return p.adjust(-1, s)
@@ -403,7 +377,7 @@ func (p *Page) saveEdit(andSubmit bool) []page.Effect {
 	idx := clamp(p.fieldIdx, len(p.fields))
 	fld := p.fields[idx]
 	raw := p.editBuf.String()
-	p.editingText = false
+	p.editingText = p.flip // a flipped field closes once it is saved
 	if p.draft {
 		p.setLocalValue(idx, raw)
 		if andSubmit {
@@ -427,6 +401,12 @@ func (p *Page) activate(key string, s page.Snapshot) []page.Effect {
 	}
 	idx := clamp(p.fieldIdx, len(p.fields))
 	fld := p.fields[idx]
+	if key == "e" {
+		key = "i"
+		if fld.Type == domain.PropBool {
+			key = "enter"
+		}
+	}
 	if fld.IsAddRow {
 		if p.draft {
 			return p.submitDraft()

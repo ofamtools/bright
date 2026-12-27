@@ -311,3 +311,29 @@ func TestRunningTaskWithAPillKeepsTheGradient(t *testing.T) {
 		t.Errorf("the pill has color %v, want %v", got, pal.Cyan)
 	}
 }
+
+func TestTaskNotesReadAsMarkdownInTheHubAndTheDrawer(t *testing.T) {
+	task := rec("task", "t1", map[string]any{"title": "Ship notes UI", "status": "todo", "level": 1, "notes": "Check the **gutter** icon"})
+	for _, style := range []string{"modern", "classic"} {
+		fullSpec, _ := Specs()
+		p, s := fullSpec.New(), newFakeSnap()
+		s.records["task"] = []domain.Record{task}
+		s.records["setting"] = []domain.Record{rec("setting", "ui.tasks_hub_style", map[string]any{"value": style})}
+		hub := sliceColumns(screenPlain(renderScreen(p, s, 140, 26)), tasksSplitWidth(140, s), 140)
+		if !strings.Contains(hub, notesGutterGlyph+" Check the gutter icon") {
+			t.Errorf("%s hub does not show the notes:\n%s", style, hub)
+		}
+	}
+
+	s := newFakeSnap()
+	for _, on := range []bool{true, false} {
+		s.flags["ui.tasks_hub_notes"] = on
+		var text []string
+		for _, ln := range drawerBodyLinesWithNotes(s, task, refpill.For(s), 60) {
+			text = append(text, ln.Text())
+		}
+		if got := strings.Contains(strings.Join(text, "\n"), "Check the gutter icon"); got != on {
+			t.Errorf("ui.tasks_hub_notes=%v: drawer shows %q", on, text)
+		}
+	}
+}

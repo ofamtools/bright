@@ -53,7 +53,7 @@ func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 	maps.Copy(p.noiseFreeScroll, k.NoiseAt)
 	p.sideDockOverride, p.sideDockFocus, p.sideDockIdx = max(-1, min(k.Dock, 1)), k.DockFocus, max(0, k.DockAt)
 	p.artifact = max(0, k.Artifact.At)
-	p.back = k.Pane
+	p.back, p.stay = k.Pane, k.Pane
 	p.goBack(s)
 	if panes := p.workspacePanes(s); k.Pane != "" && p.back == "" && len(panes) > 0 {
 		arts := p.paneArtifacts(panes[clamp(p.pane, len(panes))], s)

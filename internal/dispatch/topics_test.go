@@ -235,3 +235,55 @@ func TestOlderTurnsAreSortedOnlyWhenAsked(t *testing.T) {
 		t.Error(status.Message)
 	}
 }
+
+func TestStuckOpenTurnsDoNotStarveOtherPanes(t *testing.T) {
+	r := newTopicRig(t)
+	// Fill more than the TurnsToSort query window (10 * sortBundle = 60) with older stuck
+	// open shell turns and follow-up turns on those same panes.
+	for i := range 5 {
+		pane := fmt.Sprintf("shell-%d", i)
+		r.turn(fmt.Sprintf("open cmd %d", i), map[string]any{
+			"paneId": pane, "harness": "shell", "status": "answered", "textState": "open",
+		})
+		for j := range 13 {
+			r.turn(fmt.Sprintf("later shell %d-%d", i, j), map[string]any{
+				"paneId": pane, "harness": "shell", "status": "answered", "textState": "screen",
+			})
+		}
+	}
+	laterOnBlockedPane := r.turn("still behind open on shell-0", map[string]any{
+		"paneId": "shell-0", "harness": "shell", "status": "answered", "textState": "whole",
+	})
+	finished := r.turn("ship the topic sorter fix", map[string]any{
+		"paneId": "agent-1", "harness": "claude", "status": "done", "textState": "whole", "overBy": "agent",
+	})
+
+	if n := r.round(newTopicAnswer("Topic Sorter")); n != 1 {
+		t.Fatalf("took %d turns, want 1 (other pane's finished turn must not be starved)", n)
+	}
+	r.expect(finished, "Topic Sorter by model")
+	r.expect(laterOnBlockedPane, "")
+}
+
+// A turn read off the screen waits as long as its status is unfinished, as domain.TurnIsOver says.
+func TestAnUnfinishedScreenTurnHoldsOnlyItsPane(t *testing.T) {
+	r := newTopicRig(t)
+	r.turn("asks something", map[string]any{"paneId": "shell", "status": "needs_input", "textState": "screen"})
+	r.turn("later on that pane", map[string]any{"paneId": "shell"})
+	other := r.turn("on another pane", nil)
+	turns, err := r.st.TurnsToSort(t.Context(), time.Now().Add(-time.Hour), time.Now(), 10)
+	if err != nil || len(turns) != 1 || turns[0].ID != other.ID {
+		t.Errorf("%d turns to sort, want only the one on another pane (%v)", len(turns), err)
+	}
+}
+
+func TestAnArchivedTurnYouAskedForDoesNotWaitForever(t *testing.T) {
+	r := newTopicRig(t)
+	turn := r.turn("the old export", nil)
+	r.must(true, "topic.sort", map[string]any{"turnId": turn.ID})
+	r.set("turn", turn.ID, "archived", true)
+	r.round("x")
+	if n, err := r.st.CountAskedTopicSorts(t.Context()); n != 0 || err != nil || len(r.inputs) != 0 {
+		t.Errorf("%d still wait, %d calls (%v)", n, len(r.inputs), err)
+	}
+}

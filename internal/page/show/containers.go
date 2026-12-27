@@ -48,10 +48,12 @@ func (p *Page) containerFacts(f *page.Facts, root domain.Record, b view.Bound, s
 	case p.dotBar && bar:
 		f.Extra["inDotBar"], f.Extra["hubFocus"] = "true", "true"
 		f.Focused, f.HasFocused = root, true
+		delete(f.Extra, "property") // e is for the record: no property has the focus
 	case p.rail.Focused():
 		sections := b.Sections()
 		f.Cursor = page.Cursor{At: sectionAt(sections, f.Cursor.At), Size: len(sections), Chrome: 4, RowHeight: 1}
 		f.Extra["inNav"] = "true"
+		delete(f.Extra, "property")
 	default:
 		if bar && f.Cursor.At == 0 {
 			f.Extra["atDotEdge"] = "true"

@@ -11,6 +11,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/feed"
 	"bright/internal/render"
+	"bright/internal/signals"
 	"bright/internal/vt"
 )
 
@@ -188,15 +189,29 @@ func (a *App) drawModalTerminal(t page.Terminal, pal render.Palette) {
 	})
 }
 
+// toolBarLines is how many lines at the bottom of a screen the input box and the bars of an
+// agent tool can take.
+const toolBarLines = 12
+
+// recentLines is the last n lines on the screen of a pane, for a place that has no text from
+// the agent itself. The agent tool's own lines are left out; a shell has none.
 func (a *App) recentLines(paneID string, n int) []string {
 	if paneID == "" || a.mux == nil || n <= 0 {
 		return nil
 	}
-	lines, err := a.mux.RecentLines(paneID, n)
-	if err != nil {
-		return nil
+	pane, known := a.shownRecord(domain.Ref{Kind: "pane", ID: paneID})
+	clean := known && !domain.IsShellHarness(pane.StringProp("harness")) && a.settingBool(domain.CleanPaneTailSetting, true)
+	ask := n
+	if clean {
+		ask += toolBarLines
 	}
-	return lines
+	lines, err := a.mux.RecentLines(paneID, ask)
+	if err != nil || !clean {
+		return lines
+	}
+	lines = strings.Split(signals.WithoutChrome(strings.Join(lines, "\n")), "\n")
+	lines = slices.DeleteFunc(lines, func(line string) bool { return strings.TrimSpace(line) == "" })
+	return lines[max(0, len(lines)-n):]
 }
 
 // childPanesFor returns all non-archived panes whose parentId points to parentPaneID,

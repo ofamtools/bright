@@ -490,10 +490,7 @@ func (m *Card) Draw(c page.Canvas, s page.Snapshot) {
 		scroll := max(0, min(m.scroll, maxScroll))
 		for row := 0; row < avail && scroll+row < len(lines); row++ {
 			ln := lines[scroll+row]
-			if ln.isSep && ln.text == "" {
-				continue
-			}
-			c.Screen.DrawTruncated(mainBody.X, mainBody.Y+row, mainBody.W, ln.prefix+ln.text, ln.fg, pal.Surface, ln.attrs)
+			ln.draw(c.Screen, mainBody.X, mainBody.Y+row, mainBody.W, pal.Surface, pal)
 		}
 		c.Screen.DrawScrollBadge(mainBody.X+mainBody.W, mainBody.Y, scroll, min(avail, len(lines)-scroll), len(lines), pal, pal.Surface)
 

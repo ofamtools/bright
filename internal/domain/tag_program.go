@@ -60,7 +60,7 @@ func readsInlineTags(schema NounSchema, key string) bool {
 	case !declared:
 		return false
 	}
-	return key == schema.EffectiveLabelProp() || spec.Type == PropText && !slices.Contains(machineTexts, key)
+	return key == schema.EffectiveLabelProp() || spec.Type.IsLongText() && !slices.Contains(machineTexts, key)
 }
 
 // keepsWords is true for records of what was said or sent. Their text is never changed.

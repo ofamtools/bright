@@ -9,7 +9,9 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/refpill"
 	"bright/internal/page/talk"
+	"bright/internal/view"
 	"bright/internal/vt"
 )
 
@@ -73,6 +75,8 @@ type records struct {
 	senders   talk.Senders
 	topics    talk.Topics
 	topicRows bool
+	pills     refpill.Set
+	plain     bool // Markdown is switched off
 }
 
 func byPane(recs func(yield func(domain.Record) bool), keep func(domain.Record) bool) map[string][]domain.Record {
@@ -96,6 +100,8 @@ func load(s page.Snapshot) records {
 		services: byPane(s.Records("service"), func(rec domain.Record) bool {
 			return cmp.Or(rec.StringProp("status"), "running") == "running"
 		}),
+		pills:     refpill.For(s).Names(),
+		plain:     !view.MarkdownOn(s),
 		senders:   talk.LoadSenders(s),
 		topicRows: s.Flag(domain.ByPaneTopicRowsSetting, true),
 	}
@@ -119,8 +125,25 @@ func load(s page.Snapshot) records {
 	return r
 }
 
+// names shows the references and files in what was said.
+func (r records) names() refpill.Set { return r.pills }
+
+// asWritten is true while Markdown is switched off.
+func (r records) asWritten() bool { return r.plain }
+
 // panes gives the rows of the left side, in the order they are shown.
 func (r records) panes() []paneRow { return r.rows }
+
+// onlyActive leaves out the panes that are not in use while the owner wants that, but never one
+// that waits for the owner, nor the chosen one.
+func (r records) onlyActive(s page.Snapshot, chosen string) records {
+	if active := page.NewActivePanes(s); active.Only() {
+		r.rows = slices.DeleteFunc(slices.Clone(r.rows), func(row paneRow) bool {
+			return row.group != groupNeedsYou && row.rec.ID != chosen && !active.Shows(row.rec)
+		})
+	}
+	return r
+}
 
 func (r records) lastTurn(paneID string) time.Time {
 	if turns := r.turns[paneID]; len(turns) > 0 {

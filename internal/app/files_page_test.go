@@ -11,6 +11,7 @@ import (
 
 	"bright/internal/keymap"
 	"bright/internal/page/files"
+	"bright/internal/page/form"
 )
 
 func TestFilesPageOpensAndCyclesPrototypesPreservingState(t *testing.T) {
@@ -190,5 +191,36 @@ func TestAddCustomPropertyToUntrackedFileSavesIt(t *testing.T) {
 	h.press("ctrl+s")
 	if got := h.get("file", rec.ID).StringProp("sprint"); got != "Winter" {
 		t.Errorf("sprint = %q, want Winter (status %q)", got, h.a.ui.statusMsg)
+	}
+}
+
+// In the editorial layout e turns a yes/no property over without a form. That saves the file too.
+func TestTurningOverAPropertyOfAnUntrackedFileSavesIt(t *testing.T) {
+	h := newUI(t)
+	h.setSetting(form.LayoutSetting, form.LayoutEditorial)
+	path := filepath.Join(t.TempDir(), "notes.md")
+	if err := os.WriteFile(path, []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h.press("g", "f")
+	h.a.hosted.pages[pageFiles].(*files.Page).SetDir(filepath.Dir(path))
+	rec, ok := h.a.focusedRecord()
+	if !ok || rec.Kind != "file" {
+		t.Fatalf("focused record = %+v, want the file", rec)
+	}
+	h.a.executeActionForTarget("record.show", nil, rec, true)
+	property := func() string { f, _ := h.a.hostedFacts(); return f.Extra["property"] }
+	for i := 0; i < 80 && property() != "marked"; i++ {
+		h.press("j")
+	}
+	if property() != "marked" {
+		t.Fatalf("the cursor never came to marked, it is on %q\n%s", property(), h.screen())
+	}
+	if _, err := h.st.Get(context.Background(), rec.Ref()); err == nil {
+		t.Fatal("the file was saved by only looking at it")
+	}
+	h.press("e")
+	if !h.get("file", rec.ID).BoolProp("marked") {
+		t.Errorf("marked is not on (status %q)", h.a.ui.statusMsg)
 	}
 }

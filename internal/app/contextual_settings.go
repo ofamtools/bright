@@ -10,6 +10,7 @@ import (
 	"bright/internal/dispatch"
 	"bright/internal/domain"
 	"bright/internal/page/config"
+	"bright/internal/page/form"
 	"bright/internal/page/picker"
 )
 
@@ -68,8 +69,8 @@ var pageSettingExtras = map[string][]string{
 	"data":      {"ui.show_archived", "ui.table_auto_expand_col"},
 	"questions": {"ui.artifacts_by_kind"},
 	"focus":     {"ui.dot_style", "ui.dot_props", "ui.dot_max", "ui.dot_scroll_margin"},
-	"show":      {"ui.dot_style", "ui.dot_props", "ui.dot_max", "ui.project_theme", "ui.artifacts_by_kind", "ui.show_archived", domain.ReleaseOnRecordsSetting},
-	"config":    {"ui.theme", "ui.enum_widget", "ui.modal_filter_mode", "ui.filter_highlight", "ui.contextual_settings", "ui.table_auto_expand_col"},
+	"show":      {form.LayoutSetting, "ui.dot_style", "ui.dot_props", "ui.dot_max", "ui.project_theme", "ui.artifacts_by_kind", "ui.show_archived", domain.ReleaseOnRecordsSetting},
+	"config":    {"ui.theme", "ui.enum_widget", form.LayoutSetting, "ui.modal_filter_mode", "ui.filter_highlight", "ui.contextual_settings", "ui.table_auto_expand_col"},
 }
 
 var pageRenderedNouns = map[string][]string{

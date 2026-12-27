@@ -33,6 +33,8 @@ type scanOptions struct {
 	fromUserPrompt bool
 	fromHook       bool
 	promote        bool
+	typing         Typing
+	window         time.Duration
 }
 
 // CapturedItem describes one signal record created or updated in place during a scan.
@@ -62,6 +64,7 @@ type recentCapture struct {
 	UpdatedAt time.Time
 	Whole     bool // a hook gave it, so it is no beginning of something longer
 	Older     bool // the record was there before it was typed here
+	Typed     bool // it stood in an input box, so more of it can follow
 }
 
 // Extractor inspects live PTY, turn, or structured hook output off-thread and
@@ -208,7 +211,8 @@ func (e *Extractor) scan(ctx context.Context, paneID, taskID, text string, opts 
 		taskID = e.resolvePaneTaskID(ctx, paneID)
 	}
 	shellPane := e.isShellPane(ctx, paneID)
-	coalesce := e.coalesceEnabled(ctx) && !opts.fromUserPrompt
+	coalesce := e.coalesceEnabled(ctx)
+	opts.window = e.windowOf(ctx)
 
 	applyPromptProps := func(props map[string]any) {
 		if !opts.fromUserPrompt {
@@ -447,8 +451,14 @@ func (e *Extractor) persistSignalOpts(
 	coalesce bool,
 	opts scanOptions,
 ) (CapturedItem, bool) {
+	if coalesce && opts.typing.isHalf(value) {
+		return CapturedItem{}, false
+	}
 	now := e.now()
-	win := e.window()
+	win := opts.window
+	if win <= 0 {
+		win = e.window()
+	}
 	bucket := kind
 	if kind == "document" || kind == domain.CodeFileKind {
 		bucket = "file"
@@ -557,7 +567,7 @@ func (e *Extractor) persistSignalOpts(
 			if cand.Whole || currentValues != nil && currentValues[cand.Value] {
 				continue
 			}
-			if isContinuation(kind, cand.Value, value) {
+			if cand.continues(kind, value, opts.fromUserPrompt) {
 				matchIdx = i
 				matched = cand
 				break
@@ -590,6 +600,7 @@ func (e *Extractor) persistSignalOpts(
 			SeenKey:   seenKey,
 			UpdatedAt: now,
 			Older:     matched.Older && !migrateID,
+			Typed:     matched.Typed && !opts.fromUserPrompt,
 		}
 		e.mu.Unlock()
 
@@ -648,6 +659,7 @@ func (e *Extractor) persistSignalOpts(
 			SeenKey:   seenKey,
 			UpdatedAt: now,
 			Whole:     !coalesce && props["source"] == "hook",
+			Typed:     opts.typing.has(value),
 		})
 		if len(entries) > maxRecentPerPaneKind {
 			entries = entries[len(entries)-maxRecentPerPaneKind:]
@@ -724,7 +736,7 @@ func pruneRecent(entries []recentCapture, now time.Time, window time.Duration) [
 	}
 	dst := entries[:0]
 	for _, rc := range entries {
-		if now.Sub(rc.UpdatedAt) <= window {
+		if age := now.Sub(rc.UpdatedAt); age <= window || rc.Typed && age <= typedWindow {
 			dst = append(dst, rc)
 		}
 	}

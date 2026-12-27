@@ -50,7 +50,7 @@ func (a *App) askOnResult(sp catalog.ActionSpec, args map[string]any, fields int
 		return
 	}
 	answer := a.unanswered(sp, args)
-	a.tell(pageResult, page.Asking{Answer: answer, Fields: fields, Over: over && answer.Shown})
+	a.tell(pageResult, page.Asking{Answer: answer, Rows: form.RowsFor(fields, newPageSnapshot(a)), Over: over && answer.Shown})
 }
 
 // askAfter opens the form of an action that did not work and that has values which nobody

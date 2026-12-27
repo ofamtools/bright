@@ -256,7 +256,7 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 	}
 	var schema domain.NounSchema
 	if nRec, err := s.getLocked(ctx, domain.Ref{Kind: "noun", ID: kind}); err == nil {
-		schema = nRec.NounSchema()
+		schema = s.nounSchemaLocked(ctx, nRec)
 	}
 	ep := s.moveEpochLocked(wrote(domain.Ref{Kind: kind, ID: id}))
 	tx, err := db.BeginTx(ctx, nil)
@@ -944,9 +944,24 @@ func (s *Store) NounSchemas(ctx context.Context) ([]domain.NounSchema, error) {
 	}
 	out := make([]domain.NounSchema, 0, len(recs))
 	for _, rec := range recs {
-		out = append(out, RecordToNounSchema(rec))
+		out = append(out, s.NounSchema(ctx, rec))
 	}
 	return out, nil
+}
+
+// NounSchema is the schema in a `noun` record, with what its form fields say.
+func (s *Store) NounSchema(ctx context.Context, noun domain.Record) domain.NounSchema {
+	return domain.ResolveFields(noun.NounSchema(), func(ref domain.Ref) (domain.Record, bool) {
+		rec, err := s.Get(ctx, ref)
+		return rec, err == nil
+	})
+}
+
+func (s *Store) nounSchemaLocked(ctx context.Context, noun domain.Record) domain.NounSchema {
+	return domain.ResolveFields(noun.NounSchema(), func(ref domain.Ref) (domain.Record, bool) {
+		rec, err := s.getLocked(ctx, ref)
+		return rec, err == nil
+	})
 }
 
 // RecordToNounSchema converts a universal `noun` record into a NounSchema value object.

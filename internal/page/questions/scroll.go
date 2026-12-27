@@ -120,10 +120,10 @@ func (p *Page) reveal(first, last int) {
 
 // drawCutCard draws the part of a card of h lines that fits in box, and on its border how
 // many lines are hidden above and below.
-func (p *Page) drawCutCard(c page.Canvas, box render.Rect, h, offset, num int, q domain.Record, focused bool) {
+func (p *Page) drawCutCard(c page.Canvas, s page.Snapshot, box render.Rect, h, offset, num int, q domain.Record, focused bool) {
 	whole := c
 	whole.Screen = render.NewScreen(box.W, h)
-	p.drawCard(whole, render.Rect{W: box.W, H: h}, num, q, focused)
+	p.drawCard(whole, s, render.Rect{W: box.W, H: h}, num, q, focused)
 
 	offset = max(0, min(offset, h-box.H))
 	for y := range box.H {
