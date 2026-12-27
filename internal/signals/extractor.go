@@ -527,6 +527,7 @@ func (e *Extractor) persistSignalOpts(
 			}
 		}
 		e.mu.Unlock()
+		targetID = e.migratedCodeFileID(ctx, kind, targetID, value)
 		rec, err := e.store.Upsert(ctx, kind, targetID, props)
 		if err != nil {
 			return CapturedItem{}, false
@@ -690,6 +691,12 @@ func (e *Extractor) persistSignalOpts(
 		}
 	}
 
+	if id := e.migratedCodeFileID(ctx, kind, defaultID, value); id != defaultID {
+		defaultID = id
+		if paneID != "" {
+			e.updateRecentID(rk, value, id)
+		}
+	}
 	if paneID != "" && e.has(ctx, domain.Ref{Kind: kind, ID: defaultID}) {
 		e.markOlder(rk, value)
 	}
@@ -843,6 +850,19 @@ func (e *Extractor) has(ctx context.Context, ref domain.Ref) bool {
 	return err == nil
 }
 
+// migratedCodeFileID gives the id under which a code file is saved. A file that was a document
+// before kept its document id, so that one is used as long as nothing is saved under id.
+func (e *Extractor) migratedCodeFileID(ctx context.Context, kind, id, path string) string {
+	if kind != domain.CodeFileKind || e.has(ctx, domain.Ref{Kind: kind, ID: id}) {
+		return id
+	}
+	legacy, err := e.store.Get(ctx, domain.Ref{Kind: kind, ID: shortID("doc", path)})
+	if err != nil || legacy.StringProp("path") != path {
+		return id
+	}
+	return legacy.ID
+}
+
 // moveCapture gives a record that was typed further its new noun and id, with all that it has and
 // all that is linked to it, in one write. A record that was there before the typing stays where it
 // is, and so does one whose new place is taken: then the other one gets the values.
@@ -861,6 +881,11 @@ func (e *Extractor) moveCapture(ctx context.Context, from recentCapture, to doma
 	rec, err = e.store.Patch(ctx, domain.Ref{Kind: kind, ID: from.ID}, patch)
 	if errors.Is(err, store.ErrNotFound) { // somebody deleted it while it was typed
 		rec, err = e.store.Upsert(ctx, to.Kind, to.ID, props)
+		return rec, false, err
+	}
+	if errors.Is(err, store.ErrAlreadyExists) { // another writer created to concurrently
+		rec, err = e.store.Upsert(ctx, to.Kind, to.ID, props)
+		return rec, true, err
 	}
 	return rec, false, err
 }
