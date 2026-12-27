@@ -1,4 +1,4 @@
-{"version":"v0.3.164",
+{"version":"v0.3.165",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -139,6 +139,13 @@
 ,{"id":"bind.rl.word_right_alt","title":"word right","action":"ui.readline","key":"alt+right","mode":"insert"}
 ,{"id":"bind.rl.word_right_ctrl","title":"word right","action":"ui.readline","key":"ctrl+right","mode":"insert"}
 ,{"id":"bind.rl.yank","title":"yank","action":"ui.readline","key":"ctrl+y","mode":"insert"}
+,{"id":"bind.search.next.normal","title":"next match","action":"ui.search.step","key":"n","mode":"normal","when":"finding"}
+,{"id":"bind.search.next.picker","title":"next match","action":"ui.search.step","key":"n","mode":"picker","when":"finding"}
+,{"id":"bind.search.previous.normal","title":"previous match","action":"ui.search.step","key":"N","mode":"normal","when":"finding"}
+,{"id":"bind.search.previous.picker","title":"previous match","action":"ui.search.step","key":"N","mode":"picker","when":"finding"}
+,{"id":"bind.search_style.insert","title":"search or filter","action":"ui.search_style.toggle","key":"alt+/","mode":"insert","when":"filterByMode"}
+,{"id":"bind.search_style.normal","title":"search or filter","action":"ui.search_style.toggle","key":"alt+/","mode":"normal","when":"filterByMode"}
+,{"id":"bind.search_style.picker","title":"search or filter","action":"ui.search_style.toggle","key":"alt+/","mode":"picker","when":"filterByMode"}
 ,{"id":"bind.tabs.move_down","title":"move down","action":"ui.tabs.move","key":"J","mode":"minor.side_tabs","when":"tabsAt!=top && ownOrder"}
 ,{"id":"bind.tabs.move_left","title":"move left","action":"ui.tabs.move","key":"H","mode":"minor.side_tabs","when":"tabsAt==top && ownOrder"}
 ,{"id":"bind.tabs.move_right","title":"move right","action":"ui.tabs.move","key":"L","mode":"minor.side_tabs","when":"tabsAt==top && ownOrder"}
@@ -631,6 +638,7 @@
 ,{"id":"ui.scope_enabled","title":"Enable Workspace Scopes","value":true}
 ,{"id":"ui.scope_includes_subtasks","title":"Scope Includes Subtasks","value":true}
 ,{"id":"ui.scrolloff","title":"Scrolloff Margin","value":3}
+,{"id":"ui.search_style","title":"Search or Filter","value":"filter"}
 ,{"id":"ui.show_2hop","title":"Show 2-Hop Connected Graph","value":true}
 ,{"id":"ui.show_archived","title":"Show Archived Records","value":false}
 ,{"id":"ui.side_tabs_fold_from","title":"Tabs at the Side: Middle Window From","value":100}
@@ -1162,6 +1170,8 @@
 ,{"id":"ui.readline","title":"Readline text edit"}
 ,{"id":"ui.sandbox.open","title":"Open Binding Sandbox","key":"g ;"}
 ,{"id":"ui.search.open","title":"Search / filter","key":"/"}
+,{"id":"ui.search.step","title":"Go to the next match"}
+,{"id":"ui.search_style.toggle","title":"Search or filter"}
 ,{"id":"ui.system.measure","title":"Measure the computer again"}
 ,{"id":"ui.tabs.close","title":"Close a tab of the list","key":"x"}
 ,{"id":"ui.tabs.focus","title":"Go to the list of pages","key":"g \\"}

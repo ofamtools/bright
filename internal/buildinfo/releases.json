@@ -1,4 +1,21 @@
 [
+{"version":"v0.3.165","since":"v0.3.164",
+"keys":[
+{"what":"new","now":{"id":"bind.search.next.normal","title":"next match","action":"ui.search.step","key":"n","mode":"normal","when":"finding"}}
+,{"what":"new","now":{"id":"bind.search.next.picker","title":"next match","action":"ui.search.step","key":"n","mode":"picker","when":"finding"}}
+,{"what":"new","now":{"id":"bind.search.previous.normal","title":"previous match","action":"ui.search.step","key":"N","mode":"normal","when":"finding"}}
+,{"what":"new","now":{"id":"bind.search.previous.picker","title":"previous match","action":"ui.search.step","key":"N","mode":"picker","when":"finding"}}
+,{"what":"new","now":{"id":"bind.search_style.insert","title":"search or filter","action":"ui.search_style.toggle","key":"alt+/","mode":"insert","when":"filterByMode"}}
+,{"what":"new","now":{"id":"bind.search_style.normal","title":"search or filter","action":"ui.search_style.toggle","key":"alt+/","mode":"normal","when":"filterByMode"}}
+,{"what":"new","now":{"id":"bind.search_style.picker","title":"search or filter","action":"ui.search_style.toggle","key":"alt+/","mode":"picker","when":"filterByMode"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.search_style","title":"Search or Filter","value":"filter"}}
+],
+"actions":[
+{"what":"new","now":{"id":"ui.search.step","title":"Go to the next match"}}
+,{"what":"new","now":{"id":"ui.search_style.toggle","title":"Search or filter"}}
+]},
 {"version":"v0.3.164","since":"v0.3.163",
 "keys":[
 {"what":"new","now":{"id":"spec.comment.mark_read","title":"mark read","action":"comment.mark_read","key":"R","mode":"minor.comment","when":"focusedKind==comment"}}
