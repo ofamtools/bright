@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.142","since":"v0.3.141"},
 {"version":"v0.3.141","since":"v0.3.140",
 "keys":[
 {"what":"new","now":{"id":"spec.attachment.copy_mention","title":"copy @mention","action":"attachment.copy_mention","key":"a","mode":"minor.attachment"}}

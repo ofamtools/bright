@@ -1,5 +1,29 @@
 [
 {
+  "version": "v0.3.142",
+  "date": "2026-12-27",
+  "summary": "[[Pipelines]] now start new [[Worktree]] folders from the newest remote main",
+  "changes": [
+    {
+      "text": "[[Pipelines]] fetch the newest remote main before creating a [[Worktree]], while keeping unpushed local commits",
+      "where": "Pipelines ({page:pipelines})",
+      "open": "pipelines",
+      "look": "Run a pipeline that makes its own branch folder; nothing to press—it fetches origin's main first (up to 10 seconds) and starts there without tracking main, or keeps your local HEAD if it has commits not on origin.",
+      "expect": "New pipeline branches start from the newest remote main instead of a stale local checkout, keep local unpushed work when present, and fall back without failing if origin is missing or offline.",
+      "feature": "Pipelines"
+    },
+    {
+      "text": "Pipeline runs now log where their [[Worktree]] began and record `baseBranch` and `baseCommit` on the worktree",
+      "where": "Pipelines ({page:pipelines}) and Data ({page:data}), under Worktrees",
+      "open": "pipelines",
+      "look": "Check the first step's log on a pipeline run for the starting commit line, or open the Worktree record to see `baseBranch` and `baseCommit`.",
+      "expect": "Step 1 records where the branch started; when origin could not be fetched or local unpushed commits were kept, the run summary includes that note too.",
+      "feature": "Worktrees"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.141",
   "date": "2026-12-27",
   "summary": "Composable [[Nouns]] with [[Image]] and [[Clipboard]], richer [[Attachment]] actions, and a separate RELATED section in `;`",
