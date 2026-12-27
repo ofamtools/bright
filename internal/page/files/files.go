@@ -737,7 +737,7 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 			verb = "Marked"
 		}
 		effs := []page.Effect{}
-		if s != nil && s.Flag(settingTrackMarks, true) {
+		if s != nil && s.Flag(settingTrackMarks, false) {
 			action := "file.track"
 			if cur.isDir {
 				action = "dir.track"
@@ -757,13 +757,18 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 		prev := p.st.markedPaths()
 		n := p.st.clearMarks()
 		effs := []page.Effect{}
-		if s != nil && s.Flag(settingTrackMarks, true) {
+		if s != nil && s.Flag(settingTrackMarks, false) {
 			for _, mp := range prev {
-				action := "file.track"
-				if info, err := os.Stat(mp); err == nil && info.IsDir() {
+				fileRef := domain.Ref{Kind: "file", ID: domain.FileRecordID(mp)}
+				dirRef := domain.Ref{Kind: "dir", ID: domain.DirRecordID(mp)}
+				action := ""
+				if _, found := s.Record(dirRef); found {
 					action = "dir.track"
-				} else if _, found := s.Record(domain.Ref{Kind: "dir", ID: domain.DirRecordID(mp)}); found {
-					action = "dir.track"
+				} else if _, found := s.Record(fileRef); found {
+					action = "file.track"
+				}
+				if action == "" {
+					continue
 				}
 				p.st.markTrackedLocally(mp, false)
 				effs = append(effs, page.Run{Action: action, Args: map[string]any{"path": mp, "marked": false}})

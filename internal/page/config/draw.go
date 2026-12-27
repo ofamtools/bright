@@ -8,6 +8,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/grid"
 	"bright/internal/page/searchbox"
 	"bright/internal/page/value"
 	"bright/internal/render"
@@ -59,16 +60,47 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	if filter != "" {
 		tx = c.Screen.DrawBadge(tx, y, padX+contentW, fmt.Sprintf("FILTER: %s · ctrl+r mode · esc clear", filter), pal.Bg, pal.Amber, true) + 1
 	}
-	hint := "h/l tabs · / filter · enter edit"
+	hint := "h/l tabs · </> cell · m mode · O edit · E expand · / filter"
 	if marksOffLimits(t.kind) {
 		hint = "x off limits · " + hint
 	}
 	if hintX := padX + contentW - utf8.RuneCountInString(hint); hintX > tx+1 {
 		c.Screen.DrawText(hintX, y, len(hint), hint, pal.Muted, pal.Bg, 0)
 	}
-	y = r.Y + rowsTop
 
 	rows := p.records(s)
+	scope := p.activeScope(s)
+	bodyX := padX + render.StarGutterWidth + 2 // star gutter (2) + icon (2)
+	right := padX + contentW
+	availW := max(24, right-bodyX)
+	widths := p.computeWidths(s, t, rows, availW)
+	colX := [numCols]int{bodyX, bodyX + widths[colTitle], bodyX + widths[colTitle] + widths[colID]}
+
+	// Column header bar on r.Y + 2 (uses existing space above rowsTop without shifting rows).
+	hdrY := r.Y + 2
+	c.Screen.FillRect(render.Rect{X: padX - 1, Y: hdrY, W: contentW + 2, H: 1}, ' ', pal.Muted, pal.Surface, 0)
+	for ci := range numCols {
+		hw := max(1, widths[ci]-1)
+		hFG, hBG, hAttr := pal.Blue, pal.Surface, vt.AttrBold
+		if p.expandedCols[t.kind][ci] {
+			hFG = pal.Amber
+		}
+		if c.Live && ci == p.colIdx && scope != grid.Row {
+			if scope == grid.Column {
+				hFG, hBG = pal.Bg, pal.Focus
+			} else {
+				hFG, hBG, hAttr = pal.Focus, pal.FocusBg, hAttr|vt.AttrUnderline
+			}
+			c.Screen.FillRect(render.Rect{X: colX[ci], Y: hdrY, W: hw, H: 1}, ' ', hFG, hBG, hAttr)
+		}
+		hdrText := p.colHeader(t, ci)
+		if p.expandedCols[t.kind][ci] {
+			hdrText += " ↔"
+		}
+		c.Screen.DrawTruncated(colX[ci], hdrY, hw, hdrText, hFG, hBG, hAttr)
+	}
+
+	y = r.Y + rowsTop
 	var list domain.OffLimits
 	if marksOffLimits(t.kind) {
 		list = page.OffLimits(s)
@@ -82,9 +114,18 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		rendered++
 		selected := c.Live && i == cur
 		bg := pal.Bg
-		if selected {
+		switch {
+		case selected && scope == grid.Row:
 			bg = pal.FocusBg
+		case selected:
+			bg = pal.SurfaceHi
+		case i%2 == 1:
+			bg = pal.Surface
+		}
+		if bg != pal.Bg {
 			c.Screen.FillRect(render.Rect{X: padX - 1, Y: y, W: contentW + 2, H: 1}, ' ', pal.Text, bg, 0)
+		}
+		if selected {
 			c.Screen.SetCell(padX-1, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 		}
 		starred := s.Starred(rec)
@@ -93,21 +134,43 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		c.Screen.DrawText(gx, y, 2, icon, pal.SemanticColor(col), bg, vt.AttrBold)
 		titleFG, titleAttr := render.StarredText(starred, pal.Text, vt.AttrBold, pal)
 
+		cellBG := func(ci int) (vt.Color, vt.Attr, bool) {
+			inCol := c.Live && ci == p.colIdx
+			focusedCell := inCol && selected && scope != grid.Row
+			if focusedCell || (inCol && scope == grid.Column) {
+				at := render.Rect{X: colX[ci], Y: y, W: max(1, widths[ci]-1), H: 1}
+				c.Screen.FillRect(at, ' ', pal.Text, pal.FocusBg, 0)
+				if focusedCell && ci > 0 && colX[ci] > bodyX {
+					c.Screen.SetCell(colX[ci]-1, y, vt.Cell{Rune: '▏', FG: pal.Focus, BG: bg, Width: 1})
+				}
+				if focusedCell {
+					return pal.FocusBg, vt.AttrBold | vt.AttrUnderline, true
+				}
+				return pal.FocusBg, 0, false
+			}
+			return bg, 0, false
+		}
+
 		titleText := rec.Title()
 		titleSpans := titleMatchSpans(t.title, titleText, matcher)
 		idSpans := matcher.SpansForField("id", rec.ID)
 		sumText, sumSpans := summaryWithSpans(rec, matcher)
 
-		searchbox.DrawHighlighted(c.Screen, gx+2, y, 20, titleText, titleFG, bg, titleAttr, titleSpans, pal, highlight)
-		searchbox.DrawHighlighted(c.Screen, gx+23, y, 26, rec.ID, pal.Muted, bg, 0, idSpans, pal, highlight)
-		sumX, right := gx+50, padX+contentW
+		tBG, tExtra, _ := cellBG(colTitle)
+		searchbox.DrawHighlighted(c.Screen, colX[colTitle], y, max(1, widths[colTitle]-1), titleText, titleFG, tBG, titleAttr|tExtra, titleSpans, pal, highlight)
+
+		idBG, idExtra, _ := cellBG(colID)
+		searchbox.DrawHighlighted(c.Screen, colX[colID], y, max(1, widths[colID]-1), rec.ID, pal.Muted, idBG, idExtra, idSpans, pal, highlight)
+
+		detBG, detExtra, _ := cellBG(colDetails)
+		sumX := colX[colDetails]
 		mark := render.Rect{X: sumX, Y: y, W: markWidth, H: 1}
 		if marksOffLimits(rec.Kind) {
-			sumX = drawOffLimitsMark(c, list, rec, mark, bg)
+			sumX = drawOffLimitsMark(c, list, rec, mark, detBG)
 			sumText, sumSpans = offLimitsSummary(list, rec, sumText, sumSpans)
 		}
 		if rec.Kind == "setting" {
-			st := value.Style{BG: bg, Palette: pal, Marked: -1}
+			st := value.Style{BG: detBG, Palette: pal, Marked: -1}
 			if highlight && !matcher.IsEmpty() {
 				st.Find = func(text string) []domain.Span { return matcher.SpansForField("value", text) }
 				st.Found = len(st.Find(domain.FormatValue(rec.Props["value"]))) > 0
@@ -117,19 +180,25 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 			sumSpans = matcher.SpansForField("description", sumText)
 		}
 		if rec.Kind != "setting" || sumX+8 <= right {
-			searchbox.DrawHighlighted(c.Screen, sumX, y, max(8, right-sumX), sumText, pal.TextDim, bg, 0, sumSpans, pal, highlight)
+			searchbox.DrawHighlighted(c.Screen, sumX, y, max(8, right-sumX), sumText, pal.TextDim, detBG, detExtra, sumSpans, pal, highlight)
 		}
 		c.Screen.MarkRecord(rec, render.Rect{X: padX, Y: y, W: contentW, H: 1})
 		c.Screen.AddHit(render.HitZone{
 			Rect:  render.Rect{X: padX - 1, Y: y, W: contentW + 2, H: 1},
-			Scope: "page", Kind: "row", ID: rec.ID, Index: i,
+			Scope: "page", Kind: "row", ID: rec.ID, Index: i, Sub: -1,
 		})
+		for ci := range numCols {
+			c.Screen.AddHit(render.HitZone{
+				Rect:  render.Rect{X: colX[ci], Y: y, W: max(1, widths[ci]-1), H: 1},
+				Scope: "page", Kind: "row", ID: rec.ID, Index: i, Sub: ci,
+			})
+		}
 		if marksOffLimits(rec.Kind) {
 			c.Screen.AddHit(render.HitZone{Rect: mark, Scope: "page", Kind: offLimitsMark, ID: rec.ID, Index: i})
 		}
 		y++
 	}
-	c.Screen.DrawScrollBadge(padX+contentW, r.Y+2, start, rendered, len(rows), pal, pal.Bg)
+	c.Screen.DrawScrollBadge(padX+contentW, r.Y+2, start, rendered, len(rows), pal, pal.Surface)
 }
 
 // drawSettingValue shows a setting as the page of a release does, and returns where the

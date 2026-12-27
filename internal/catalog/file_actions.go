@@ -47,7 +47,7 @@ func fileActions() []ActionSpec {
 		{
 			ID: "file.open_bright", Noun: "file", Verb: "open_bright", Tier: "atomic", Mode: "minor.file",
 			DefaultKey: "o", ShortLabel: "open in bright",
-			Title: "Open file in Bright", Description: "Track the file (if needed) and open its Bright Show page with full path, dirname, basename, live content preview, and links.",
+			Title: "Open file in Bright", Description: "Open the file's Bright Show page with full path, dirname, basename, and live content preview (stays in-memory until you perform a real action).",
 			Params: []ParamSpec{fileRef, pathOpt},
 		},
 		{
