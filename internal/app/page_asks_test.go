@@ -7,8 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"bright/internal/catalog"
+	"bright/internal/dispatch"
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/pipeline"
 	"bright/internal/store"
 )
 
@@ -83,9 +86,30 @@ func TestAPageNeverRunsACommandWithoutShowingItAndAYes(t *testing.T) {
 	}
 }
 
+// newHubOnDisk keeps the workspace in a file, so that a test can open it a second time.
+func newHubOnDisk(t *testing.T, w, h int) *hubUI {
+	t.Helper()
+	t.Setenv("BRIGHT_NO_EXEC", "1")
+	st, err := store.Open(filepath.Join(t.TempDir(), "wash.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	if err := store.SeedDefaults(context.Background(), st); err != nil {
+		t.Fatal(err)
+	}
+	m := &hubMux{recent: map[string][]string{}}
+	cat := catalog.NewDefault()
+	pipe := pipeline.NewEngine(st, nil, nil)
+	a := New(Options{Store: st, Catalog: cat, Mux: m, Pipeline: pipe, Dispatcher: dispatch.New(st, cat, m, pipe)})
+	u := &hubUI{uiHarness: &uiHarness{t: t, st: st, a: a}, mux: m}
+	u.resize(w, h)
+	return u
+}
+
 // Whatever way a page takes to a command, the dialog shows the command.
 func TestThePageAsksWithEveryCommandThatWouldRun(t *testing.T) {
-	u := newHubIn(t, filepath.Join(t.TempDir(), "wash.db"), 132, 44)
+	u := newHubOnDisk(t, 132, 44)
 	shell := func(command string) map[string]any {
 		return map[string]any{"name": "Go", "action": "pane.run_shell", "args": map[string]any{"command": command}}
 	}
