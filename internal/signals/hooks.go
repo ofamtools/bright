@@ -391,13 +391,14 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 	// 9. Generic Structured Artifacts
 	for _, art := range ev.Artifacts {
 		kind := strings.TrimSpace(art.Kind)
-		format := ""
+		format := strings.TrimSpace(art.Format)
 		if art.Path != "" {
-			format = cmp.Or(strings.TrimSpace(art.Format), docFormat(art.Path))
+			format = cmp.Or(format, docFormat(art.Path))
 		}
-		if kind == "" {
-			if art.Path != "" && strings.TrimSpace(art.Body) == "" {
-				kind, _ = e.fileKindForPath(ctx, art.Path, format)
+		if kind == "" || kind == "document" {
+			if strings.TrimSpace(art.Body) == "" && (art.Path != "" || format != "" || art.Title != "") {
+				checkPath := cmp.Or(strings.TrimSpace(art.Path), strings.TrimSpace(art.Title))
+				kind, _ = e.fileKindForPath(ctx, checkPath, format)
 			} else {
 				kind = "document"
 			}

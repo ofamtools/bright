@@ -690,6 +690,14 @@ func (e *Extractor) persistSignalOpts(
 		}
 	}
 
+	if kind == domain.CodeFileKind && !e.has(ctx, domain.Ref{Kind: kind, ID: defaultID}) {
+		if legacy, lerr := e.store.Get(ctx, domain.Ref{Kind: kind, ID: shortID("doc", value)}); lerr == nil && legacy.StringProp("path") == value {
+			defaultID = legacy.ID
+			if paneID != "" {
+				e.updateRecentID(rk, value, legacy.ID)
+			}
+		}
+	}
 	if paneID != "" && e.has(ctx, domain.Ref{Kind: kind, ID: defaultID}) {
 		e.markOlder(rk, value)
 	}
@@ -861,6 +869,11 @@ func (e *Extractor) moveCapture(ctx context.Context, from recentCapture, to doma
 	rec, err = e.store.Patch(ctx, domain.Ref{Kind: kind, ID: from.ID}, patch)
 	if errors.Is(err, store.ErrNotFound) { // somebody deleted it while it was typed
 		rec, err = e.store.Upsert(ctx, to.Kind, to.ID, props)
+		return rec, false, err
+	}
+	if errors.Is(err, store.ErrAlreadyExists) { // another writer created to concurrently
+		rec, err = e.store.Upsert(ctx, to.Kind, to.ID, props)
+		return rec, true, err
 	}
 	return rec, false, err
 }
