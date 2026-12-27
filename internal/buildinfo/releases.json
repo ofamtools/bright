@@ -1,4 +1,14 @@
 [
+{"version":"v0.3.137","since":"v0.3.136",
+"keys":[
+{"what":"new","now":{"id":"spec.task.hub_cycle_today_view","title":"today view","action":"task.hub_cycle_today_view","key":"alt+y","mode":"normal","when":"page==tasks"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.tasks_today_views","title":"Tasks Today Filter Views","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"task.hub_cycle_today_view","title":"Switch the Tasks Today filter view","key":"alt+y"}}
+]},
 {"version":"v0.3.136","since":"v0.3.135"},
 {"version":"v0.3.135","since":"v0.3.134",
 "keys":[

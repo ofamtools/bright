@@ -1,4 +1,4 @@
-{"version":"v0.3.136",
+{"version":"v0.3.137",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -272,6 +272,7 @@
 ,{"id":"spec.task.fold","title":"fold/unfold","action":"task.fold","key":"space","mode":"minor.task","when":"focusedKind==task"}
 ,{"id":"spec.task.hub_compose","title":"message agent","action":"task.hub_compose","key":"m","mode":"normal","when":"page==tasks"}
 ,{"id":"spec.task.hub_cycle_tab","title":"hub tab","action":"task.hub_cycle_tab","key":"alt+t","mode":"normal","when":"page==tasks"}
+,{"id":"spec.task.hub_cycle_today_view","title":"today view","action":"task.hub_cycle_today_view","key":"alt+y","mode":"normal","when":"page==tasks"}
 ,{"id":"spec.task.hub_cycle_view","title":"work view","action":"task.hub_cycle_view","key":"alt+v","mode":"normal","when":"page==tasks"}
 ,{"id":"spec.task.hub_pick_target","title":"target pane","action":"task.hub_pick_target","key":"W","mode":"normal","when":"page==tasks"}
 ,{"id":"spec.task.hub_toggle_dock","title":"toggle dock","action":"task.hub_toggle_dock","key":"g h d","mode":"normal","when":"page==tasks"}
@@ -576,6 +577,7 @@
 ,{"id":"ui.tasks_stay_on_spawn","title":"Stay on Tasks When Spawning Panes","value":true}
 ,{"id":"ui.tasks_sticky_ancestors","title":"Sticky Task Ancestor Headers","value":true}
 ,{"id":"ui.tasks_thread_cards","title":"Tasks > Threads Boxed Cards","value":true}
+,{"id":"ui.tasks_today_views","title":"Tasks Today Filter Views","value":true}
 ,{"id":"ui.tasks_tree_folding","title":"Fold task trees","value":true}
 ,{"id":"ui.tasks_tree_layout","title":"Tasks Tree Layout","value":"classic"}
 ,{"id":"ui.tasks_wrap","title":"Wrap Tasks Without Ellipsis","value":true}
@@ -875,6 +877,7 @@
 ,{"id":"task.hub_cycle_lane_scope","title":"Cycle lane parent grouping view"}
 ,{"id":"task.hub_cycle_tab","title":"Switch the task hub tab","key":"alt+t"}
 ,{"id":"task.hub_cycle_tag","title":"Cycle lane tag filter"}
+,{"id":"task.hub_cycle_today_view","title":"Switch the Tasks Today filter view","key":"alt+y"}
 ,{"id":"task.hub_cycle_view","title":"Switch the task work view","key":"alt+v"}
 ,{"id":"task.hub_filter_artifacts","title":"Show one type of a task's artifacts"}
 ,{"id":"task.hub_filter_threads","title":"Filter a task's threads by pane"}

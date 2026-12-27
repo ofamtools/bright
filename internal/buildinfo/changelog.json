@@ -1,5 +1,35 @@
 [
 {
+  "version": "v0.3.137",
+  "date": "2026-12-27",
+  "summary": "The [[Tasks]] Today filter splits into Assigned and Created & Modified views",
+  "changes": [
+    {
+      "text": "The [[Tasks]] Today filter (`Y`) now has Assigned and Created & Modified tabs, switched with `alt+y` or a click (`ui.tasks_today_views`)",
+      "where": "Tasks ({page:tasks})",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "Y",
+          "does": "turns on the Today filter and shows the Today tabs bar"
+        },
+        {
+          "key": "alt+y",
+          "does": "switches between Assigned and Created & Modified (or click either tab)"
+        },
+        {
+          "key": "Y",
+          "does": "clears the Today filter"
+        }
+      ],
+      "expect": "Assigned lists tasks marked for Today; Created & Modified lists tasks created or updated on that local day with parent rows kept for nesting. Creating a task in Created & Modified does not assign it to Today.",
+      "setting": "ui.tasks_today_views",
+      "feature": "Today"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.136",
   "date": "2026-12-27",
   "summary": "The [[Tasks]] speed test takes the fastest of three rounds",
