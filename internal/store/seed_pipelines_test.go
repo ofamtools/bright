@@ -76,9 +76,35 @@ func TestAnOldDatabaseKeepsWhatIsInIt(t *testing.T) {
 	seven, mine := domain.Ref{Kind: "pipeline", ID: "pipe-tdd-7step"}, domain.Ref{Kind: "pipeline", ID: "mine"}
 	before, sevenBefore := allRecords(t, s), linkedSteps(t, s, seven)
 	s.Close()
+	// Only these newer pipelines and their steps should appear. In particular,
+	// the deleted starter pipeline and loose step must stay deleted.
+	additions := map[string][]string{
+		"pipe-bug-fix":      {"step-bug-fix-repro", "step-bug-fix-cause", "step-bug-fix-fix", "step-bug-fix-tests", "step-bug-fix-verdict"},
+		"pipe-pr-review":    {"step-pr-review-scope", "step-pr-review-findings", "step-pr-review-feedback"},
+		"pipe-feature-spec": {"step-feature-spec-research", "step-feature-spec-spec", "step-feature-spec-review"},
+		"pipe-hygiene":      {"step-hygiene-inventory", "step-hygiene-violations", "step-hygiene-remediation"},
+		"pipe-arena":        {"step-arena-reviewers", "step-arena-synthesis"},
+		"pipe-docs":         {"step-docs-changes", "step-docs-edits", "step-docs-verification"},
+	}
 	for start := 1; start <= 2; start++ {
 		s = startBright(t, path)
 		after := allRecords(t, s)
+		expected := map[domain.Ref]bool{}
+		for id, want := range additions {
+			pipe := domain.Ref{Kind: "pipeline", ID: id}
+			if got := linkedSteps(t, s, pipe); !slices.Equal(got, want) {
+				t.Errorf("start %d: %s has steps %v, want %v", start, pipe, got, want)
+			}
+			expected[pipe] = true
+			for _, step := range want {
+				expected[domain.Ref{Kind: "step", ID: step}] = true
+			}
+		}
+		for ref := range expected {
+			if _, ok := after[ref]; !ok {
+				t.Errorf("start %d: missing %s", start, ref)
+			}
+		}
 		for ref, old := range before {
 			now, there := after[ref]
 			if ref.Kind == "noun" { // a new version adds fields to nouns
@@ -98,7 +124,7 @@ func TestAnOldDatabaseKeepsWhatIsInIt(t *testing.T) {
 			}
 		}
 		for ref := range after {
-			if _, was := before[ref]; !was && slices.Contains([]string{"pipeline", "step", "tag", "queue"}, ref.Kind) {
+			if _, was := before[ref]; !was && !expected[ref] && slices.Contains([]string{"pipeline", "step", "tag", "queue"}, ref.Kind) {
 				t.Errorf("start %d: %s is new, or back", start, ref)
 			}
 		}

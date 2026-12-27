@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Built-in pipelines · Bright</title>
+<style>
+:root{font:16px/1.55 system-ui;color:#183144;background:#f5f6f2}
+body{max-width:64rem;margin:auto;padding:2rem 4vw 5rem}
+h1{font:700 clamp(2rem,6vw,3.7rem)/1.08 Georgia;margin:.3em 0 .6em}
+h2{font-size:1.12rem;margin:0 0 .5rem}
+a,code{color:#055f6b} code,kbd{font: .94em ui-monospace,monospace}
+kbd{background:#163746;color:white;padding:.2em .45em;border-radius:.28em}
+small,b{color:#92451a}small{font:700 .7rem system-ui;letter-spacing:.08em;vertical-align:middle}
+nav,article{background:white;border:1px solid #d9dfda;border-radius:.65rem;padding:1.25rem;margin:.7rem 0;scroll-margin:1rem}
+nav>ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(17rem,1fr));gap:.75rem;margin:0;padding:0;list-style:none}
+ul ul{padding-left:1.25rem}
+form{display:flex;gap:.8rem;align-items:center;flex-wrap:wrap;margin:1.5rem 0}
+input{padding:.5rem;border:1px solid #83969e;border-radius:.3rem;font:inherit;max-width:12rem}
+p{margin:.4rem 0} table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:.5em;border-bottom:1px solid #d9dfda}
+:target{border-color:#117e70}mark{background:#ffe294}
+</style>
+<header><small>BRIGHT &nbsp; / &nbsp; WORKFLOWS</small><h1>Built-in pipelines</h1></header>
+<nav aria-label="Symbol index"><h2>Symbol index</h2>
+<ul>
+<li><a href="#records">internal/store/pipelines.json</a>
+<ul><li><a href="#records">pipeline</a> · title, description, tags
+<ul><li><a href="#bug">Bug diagnosis</a></li><li><a href="#pr">PR review</a></li><li><a href="#spec">Feature spec</a></li><li><a href="#audit">Hygiene audit</a></li><li><a href="#arena">Review arena</a></li><li><a href="#docs">Docs and changelog</a></li></ul></li>
+<li><a href="#step">steps</a> · name, stepKind, harness, prompt</li></ul></li>
+<li><a href="#run">internal/catalog/builtins.go</a>
+<ul><li><a href="#run">pipeline.run</a> · id, taskId</li><li><a href="#run">pipeline.status</a> · runId</li></ul></li>
+<li><a href="#manifest">internal/pipeline/handoff.go</a>
+<ul><li><a href="#manifest">TaskManifest</a> · Title, Subtasks, Related</li><li><a href="#matrix">Boundary crossings matrix</a></li></ul></li>
+</ul></nav>
+<form role="search"><label>Filter <input type="search" id="filter"></label>
+<label>Highlight <input type="search" id="highlight"></label>
+<label><input type="checkbox" id="cross"> Cross-boundary only</label><output aria-live="polite"></output></form>
+<main>
+<article id="run" data-cross><h2>Start a run <small>CROSS-SUBSYSTEM</small></h2>
+<p>Describe the work in a task and set its working directory to the target checkout. Include any constraints and supporting links. Check the default agent harness. The arena also needs two available reviewer models.</p>
+<p>On <b>Tasks</b>, focus the task, press <kbd>r</kbd> in normal mode and search by title. On <b>Pipelines</b>, <kbd>r</kbd> starts the selected pipeline with its configured task if any. To bind a task in advance, set the pipeline’s task property. Supply the missing scope if prompted.</p>
+<p>For the CLI, use <code>bright pipeline run</code> with <code>--id</code> and <code>--taskId</code>. MCP exposes the same action as <code>pipeline.run</code> with <code>id</code> and <code>taskId</code>. Both wait by default. Set <code>wait</code> to false to return early. Pass the run record’s ID as <code>runId</code> to <code>pipeline.status</code> to inspect progress.</p></article>
+<article id="records" data-cross><h2>Pipeline records <small>CROSS-SUBSYSTEM</small></h2>
+Bright adds each template once. No step publishes changes or posts feedback automatically. The stored pipeline and its ordered <code>has_step</code> links govern future runs. Change the prompts, harnesses or order to fit your project. Restarting Bright preserves your edits and deletions. All six carry the <code>pipeline</code> tag. Each card lists its additional tags and the files agents are asked to save in the run directory.</article>
+<article id="bug"><h2>Bug Diagnose &amp; Fix <small>EDIT</small></h2>Supply expected and observed behavior plus a reproduction. Trace the first divergence, repair the cause, run focused regression checks and review the resulting diff.
+<p><code>pipe-bug-fix</code> · #bug #testing</p>
+<p><b>Artifacts</b> <code>repro.md</code> · <code>cause.md</code> · <code>fix.md</code> · <code>fix.patch</code> · <code>tests.md</code> · <code>verdict.md</code></p></article>
+<article id="pr"><h2>PR Deep Review &amp; Actionable Feedback <small>REVIEW</small></h2>Identify the PR or base and head revisions. Inspect the changes and return prioritized findings with evidence and suggested corrections.
+<p><code>pipe-pr-review</code> · #pr #review</p>
+<p><b>Artifacts</b> <code>scope.md</code> · <code>findings.md</code> · <code>feedback.md</code></p></article>
+<article id="spec"><h2>Feature Spec &amp; Design Dossier <small>DESIGN</small></h2>Describe the user goal and constraints. Research current behavior, draft a spec with observable acceptance criteria and review it for gaps before implementation.
+<p><code>pipe-feature-spec</code> · #feature #design</p>
+<p><b>Artifacts</b> <code>research.md</code> · <code>spec.md</code> · <code>review.md</code></p></article>
+<article id="audit"><h2>Codebase Hygiene &amp; Encapsulation Audit <small>AUDIT</small></h2>Name the subsystem and its rules. Trace ownership and access across boundaries, verify suspected violations and prioritize repairs.
+<p><code>pipe-hygiene</code> · #hygiene #audit</p>
+<p><b>Artifacts</b> <code>inventory.md</code> · <code>violations.md</code> · <code>remediation.md</code></p></article>
+<article id="arena"><h2>Multi-Model Review Arena <small>REVIEW</small></h2>The first agent needs a harness that can delegate two reviews in parallel to distinct models. Both reviewers inspect the same revision. The next agent synthesizes the results. Compare independent assessments, resolve disagreements against the source and preserve uncertainty where evidence is missing.
+<p><code>pipe-arena</code> · #arena #review</p>
+<p><b>Artifacts</b> <code>reviewer-a.md</code> · <code>reviewer-b.md</code> · <code>synthesis.md</code></p></article>
+<article id="docs"><h2>Docs &amp; Changelog Polish <small>EDIT</small></h2>Identify the change and audience. Trace shipped behavior, update examples and release notes, then check claims and links.
+<p><code>pipe-docs</code> · #docs #changelog</p>
+<p><b>Artifacts</b> <code>changes.md</code> · <code>edits.md</code> · <code>docs.patch</code> · <code>verification.md</code></p></article>
+<article id="step"><h2>Ordered steps <small>INTERNAL</small></h2>Each <code>agent</code> step supplies a prompt. Leave <code>harness</code> unset to use the configured default, or choose a harness per step. Bright expands the task context at run time. The runner waits for a step result before advancing. Bug and docs runs request automatic Git worktrees. A new worktree starts at HEAD, so uncommitted changes stay behind. Bright can reuse a linked worktree. Check the active path before editing.</article>
+<article id="manifest" data-cross><h2>TaskManifest <small>CROSS-SUBSYSTEM</small></h2>Bright carries the task, its descendants and related records into the run. The first prompt uses <code>{{taskTitle}}</code>. Each agent reads <code>{{manifestPath}}</code> and writes under <code>{{artifactsDir}}</code>. Later agents use the named files alongside step summaries. Follow the active step’s completion instructions. A completed review can still recommend changes.</article>
+<article id="matrix" data-cross><h2>Boundary crossings matrix <small>CROSS-SUBSYSTEM</small></h2>
+<table><thead><tr><th>Source</th><th>Destination</th><th>Data</th></tr></thead><tbody>
+<tr><td>Seed file</td><td>Store</td><td>Records and links</td></tr>
+<tr><td>Page, CLI, MCP</td><td>Runner</td><td>Pipeline and task</td></tr>
+<tr><td>Runner</td><td>Agent</td><td>Manifest and prompt</td></tr>
+<tr><td>Agent</td><td>Runner</td><td>Step result</td></tr>
+</tbody></table></article>
+</main>
+<script>
+{
+ const form=document.querySelector('form'), cards=[...document.querySelectorAll('article')];
+ const update=()=>{
+   const query=form.querySelector('#filter').value.toLowerCase(), term=form.querySelector('#highlight').value;
+   let count=0;
+   for(const card of cards){
+     for(const mark of card.querySelectorAll('mark'))mark.replaceWith(mark.textContent);
+     card.normalize();
+     card.hidden=(form.querySelector('#cross').checked&&!card.hasAttribute('data-cross'))||!card.textContent.toLowerCase().includes(query);
+     if(card.hidden)continue;
+     count++;
+     if(!term)continue;
+     const walk=document.createTreeWalker(card,NodeFilter.SHOW_TEXT), nodes=[];
+     while(walk.nextNode())nodes.push(walk.currentNode);
+     for(const node of nodes){
+       let start=0,at;
+       while((at=node.data.toLowerCase().indexOf(term.toLowerCase(),start))>=0){
+         const mark=document.createElement('mark');
+         mark.textContent=node.data.slice(at,at+term.length);
+         node.before(node.data.slice(start,at),mark);
+         start=at+term.length;
+       }
+       if(start)node.data=node.data.slice(start);
+     }
+   }
+   form.querySelector('output').value=count+' of '+cards.length;
+ };
+ form.onsubmit=e=>e.preventDefault();
+ form.oninput=update;
+ document.querySelector('nav').onclick=()=>{form.reset();update()};
+ update();
+}
+</script>
+</html>
