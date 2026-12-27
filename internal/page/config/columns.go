@@ -223,19 +223,18 @@ func (p *Page) editCell(s page.Snapshot) []page.Effect {
 	col := p.colName(t, p.colIdx)
 
 	if rec.Kind == "setting" && p.colIdx == colDetails {
-		valType := strings.ToLower(strings.TrimSpace(rec.StringProp("valueType")))
-		_, isRawBool := rec.Props["value"].(bool)
-		if valType == "bool" || (valType == "" && isRawBool) {
-			next := !rec.BoolProp("value")
+		spec, view := domain.SettingValueView(rec, nil)
+		switch domain.ResolveControl(spec, view) {
+		case domain.ControlToggle:
+			next := view.Now != "on"
 			return []page.Effect{
 				page.Patch{Ref: rec.Ref(), Props: map[string]any{"value": next}, Status: true},
 				page.Status{Text: fmt.Sprintf("Set %s = %v", cmp.Or(rec.Title(), rec.ID), next)},
 			}
-		}
-		if opts := domain.Strings(rec.Props["options"]); len(opts) > 0 && valType == "enum" {
-			cur := rec.StringProp("value")
-			choices := make([]page.Choice, 0, len(opts))
-			for _, opt := range opts {
+		case domain.ControlChoice:
+			cur := view.Now
+			choices := make([]page.Choice, 0, len(view.Choices))
+			for _, opt := range view.Choices {
 				ch := page.Choice{ID: opt, Label: opt, Badge: "enum", Color: opt}
 				if opt == cur {
 					ch.Badge = "current"
@@ -251,11 +250,12 @@ func (p *Page) editCell(s page.Snapshot) []page.Effect {
 				Choices: choices,
 				Arg:     "apply_cell_pick",
 			}}
+		default:
+			return []page.Effect{page.Reapply{
+				Change: domain.ChangeSet{Ref: rec.Ref(), After: rec},
+				Focus:  "value",
+			}}
 		}
-		return []page.Effect{page.Reapply{
-			Change: domain.ChangeSet{Ref: rec.Ref(), After: rec},
-			Focus:  "value",
-		}}
 	}
 
 	focusField := col

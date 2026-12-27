@@ -86,3 +86,88 @@ func TestConfigProfilesColumnsDoNotTruncateAndSupportCellFocusAndResize(t *testi
 		t.Fatalf("expected Reapply focused on id, got %#v", fx[0])
 	}
 }
+
+func TestConfigEditCellResolvesBoolEnumAndTypedSettingsViaValueView(t *testing.T) {
+	cases := []struct {
+		name        string
+		rec         domain.Record
+		wantControl domain.ValueControl
+		wantChoices []string
+	}{
+		{
+			name:        "explicit bool",
+			rec:         domain.Record{Kind: "setting", ID: "s.bool", Props: map[string]any{"title": "Bool", "valueType": "bool", "value": true}},
+			wantControl: domain.ControlToggle,
+		},
+		{
+			name:        "inferred raw bool",
+			rec:         domain.Record{Kind: "setting", ID: "s.rawbool", Props: map[string]any{"title": "Raw Bool", "value": true}},
+			wantControl: domain.ControlToggle,
+		},
+		{
+			name:        "explicit enum",
+			rec:         domain.Record{Kind: "setting", ID: "s.enum", Props: map[string]any{"title": "Enum", "valueType": "enum", "options": []string{"modern", "classic"}, "value": "modern"}},
+			wantControl: domain.ControlChoice,
+			wantChoices: []string{"modern", "classic"},
+		},
+		{
+			name:        "enum with raw bool value does not toggle",
+			rec:         domain.Record{Kind: "setting", ID: "s.enumbool", Props: map[string]any{"title": "Enum Bool", "valueType": "enum", "options": []string{"auto", "true", "false"}, "value": true}},
+			wantControl: domain.ControlChoice,
+			wantChoices: []string{"auto", "true", "false"},
+		},
+		{
+			name:        "options without valueType still picks",
+			rec:         domain.Record{Kind: "setting", ID: "s.opts", Props: map[string]any{"title": "Opts", "options": []string{"ask", "when away"}, "value": "ask"}},
+			wantControl: domain.ControlChoice,
+			wantChoices: []string{"ask", "when away"},
+		},
+		{
+			name:        "typed int opens form",
+			rec:         domain.Record{Kind: "setting", ID: "s.int", Props: map[string]any{"title": "Count", "valueType": "int", "value": 10}},
+			wantControl: domain.ControlForm,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := world{byKind: map[string][]domain.Record{"setting": {tc.rec}}}
+			p := Spec().New().(*Page)
+			p.Do(Tab(3), s) // Settings
+			p.Do(page.Command{Name: "cell_right"}, s)
+			p.Do(page.Command{Name: "cell_right"}, s) // value column
+
+			spec, view := domain.SettingValueView(tc.rec, nil)
+			if got := domain.ResolveControl(spec, view); got != tc.wantControl {
+				t.Fatalf("ResolveControl = %q, want %q", got, tc.wantControl)
+			}
+
+			fx := p.Do(page.Command{Name: "edit_cell"}, s)
+			if len(fx) == 0 {
+				t.Fatalf("edit_cell returned no effects")
+			}
+			switch tc.wantControl {
+			case domain.ControlToggle:
+				patch, ok := fx[0].(page.Patch)
+				if !ok || patch.Props["value"] != false {
+					t.Fatalf("expected Patch toggling bool to false, got %#v", fx[0])
+				}
+			case domain.ControlChoice:
+				pick, ok := fx[0].(page.Pick)
+				if !ok || len(pick.Choices) != len(tc.wantChoices) {
+					t.Fatalf("expected Pick with %v, got %#v", tc.wantChoices, fx[0])
+				}
+				for i, want := range tc.wantChoices {
+					if pick.Choices[i].ID != want {
+						t.Fatalf("choice[%d] = %q, want %q", i, pick.Choices[i].ID, want)
+					}
+				}
+			case domain.ControlForm:
+				re, ok := fx[0].(page.Reapply)
+				if !ok || re.Focus != "value" {
+					t.Fatalf("expected Reapply focused on value, got %#v", fx[0])
+				}
+			}
+		})
+	}
+}

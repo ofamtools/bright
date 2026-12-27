@@ -7,6 +7,8 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/keymap"
+	"bright/internal/page"
+	"bright/internal/page/config"
 	"bright/internal/store"
 )
 
@@ -157,17 +159,49 @@ func TestContextualSettingsModalToggleBoolEditFormAndShowAll(t *testing.T) {
 		t.Fatalf("expected contextual modal to stay open after inline bool toggle, got overlay=%q", a.ui.overlay)
 	}
 
-	// Select a non-bool setting (ui.tasks_hub_style, enum) -> opens universal record form with zero hidden fields!
+	// Select an enum setting (ui.tasks_hub_style) -> opens choice picker matching Config!
 	for _, r := range "ui.tasks_hub_style" {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
 	pickFocused(a)
+	if a.ui.overlay != overlayPicker {
+		t.Fatalf("expected enum setting to open choice picker overlay, got overlay=%q", a.ui.overlay)
+	}
+	enumItems := a.filteredPickerItems()
+	var enumIDs []string
+	for _, it := range enumItems {
+		enumIDs = append(enumIDs, it.ID)
+	}
+	if !slices.Contains(enumIDs, "modern") || !slices.Contains(enumIDs, "classic") {
+		t.Fatalf("expected enum choices modern/classic, got %v", enumIDs)
+	}
+	// Pick "classic" and confirm the setting updates and reopens contextual settings.
+	for _, r := range "classic" {
+		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
+	}
+	pickFocused(a)
+	styleRec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: "ui.tasks_hub_style"})
+	if err != nil {
+		t.Fatalf("get updated enum setting: %v", err)
+	}
+	if styleRec.StringProp("value") != "classic" {
+		t.Fatalf("ui.tasks_hub_style = %q, want classic", styleRec.StringProp("value"))
+	}
+	if a.ui.overlay != overlayPicker {
+		t.Fatalf("expected contextual modal to reopen after enum pick, got overlay=%q", a.ui.overlay)
+	}
+
+	// Select a non-bool/non-enum setting (ui.tasks_hub_page_size, int) -> opens universal record form with zero hidden fields!
+	for _, r := range "ui.tasks_hub_page_size" {
+		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
+	}
+	pickFocused(a)
 	if a.ui.overlay != overlayForm {
-		t.Fatalf("expected non-bool setting to open universal form modal, got overlay=%q", a.ui.overlay)
+		t.Fatalf("expected typed int setting to open universal form modal, got overlay=%q", a.ui.overlay)
 	}
 	fp, ok := a.activeFormPage()
-	if !ok || fp.Record().ID != "ui.tasks_hub_style" {
-		t.Fatalf("expected form for ui.tasks_hub_style, got ok=%v rec=%+v", ok, fp)
+	if !ok || fp.Record().ID != "ui.tasks_hub_page_size" {
+		t.Fatalf("expected form for ui.tasks_hub_page_size, got ok=%v rec=%+v", ok, fp)
 	}
 	fieldNames := make([]string, len(fp.Fields()))
 	for i, f := range fp.Fields() {
@@ -378,5 +412,133 @@ func TestContextualSettingsAgentsIncludesAllNoiseFreeSettings(t *testing.T) {
 	}
 	if !rec.BoolProp("value") {
 		t.Fatal("expected toggling ui.pane_noise_free_tools in Agents contextual settings modal to set value=true")
+	}
+}
+
+func TestConfigAndContextualSettingsAgreeOnBoolAndEnumControls(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+	if err := store.SeedDefaults(ctx, st); err != nil {
+		t.Fatalf("seed defaults: %v", err)
+	}
+
+	fixtures := []struct {
+		id          string
+		props       map[string]any
+		wantControl domain.ValueControl
+		wantBadge   string
+		wantColor   string
+		wantChoices []string
+	}{
+		{
+			id:          "test.parity_bool",
+			props:       map[string]any{"title": "Parity Bool", "valueType": "bool", "value": true},
+			wantControl: domain.ControlToggle,
+			wantBadge:   "ON",
+			wantColor:   "emerald",
+		},
+		{
+			id:          "test.parity_enum",
+			props:       map[string]any{"title": "Parity Enum", "valueType": "enum", "options": []string{"modern", "classic"}, "value": "modern"},
+			wantControl: domain.ControlChoice,
+			wantBadge:   "modern",
+			wantColor:   "cyan",
+			wantChoices: []string{"modern", "classic"},
+		},
+		{
+			// Exact N-33 regression case: enum setting carrying a raw bool value must resolve as choice, not bool toggle.
+			id:          "test.parity_enum_bool_val",
+			props:       map[string]any{"title": "Parity Enum BoolVal", "valueType": "enum", "options": []string{"auto", "true", "false"}, "value": true},
+			wantControl: domain.ControlChoice,
+			wantBadge:   "true",
+			wantColor:   "cyan",
+			wantChoices: []string{"auto", "true", "false"},
+		},
+		{
+			id:          "test.parity_options_only",
+			props:       map[string]any{"title": "Parity Options Only", "options": []string{"ask", "when away"}, "value": "ask"},
+			wantControl: domain.ControlChoice,
+			wantBadge:   "ask",
+			wantColor:   "cyan",
+			wantChoices: []string{"ask", "when away"},
+		},
+	}
+
+	for _, fx := range fixtures {
+		if _, err := st.Upsert(ctx, "setting", fx.id, fx.props); err != nil {
+			t.Fatalf("upsert %s: %v", fx.id, err)
+		}
+	}
+
+	a := newTestAppWithStore(t, st)
+	a.SetSize(140, 40)
+	a.refreshCacheIfNeeded()
+
+	for _, tc := range fixtures {
+		t.Run(tc.id, func(t *testing.T) {
+			rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: tc.id})
+			if err != nil {
+				t.Fatalf("get %s: %v", tc.id, err)
+			}
+
+			// 1. Shared domain resolution & display badge.
+			spec, view := domain.SettingValueView(rec, nil)
+			if got := domain.ResolveControl(spec, view); got != tc.wantControl {
+				t.Fatalf("ResolveControl = %q, want %q", got, tc.wantControl)
+			}
+			badge, color := contextualSettingBadge(rec)
+			if badge != tc.wantBadge || color != tc.wantColor {
+				t.Fatalf("contextualSettingBadge = (%q, %q), want (%q, %q)", badge, color, tc.wantBadge, tc.wantColor)
+			}
+
+			// 2. Config page edit_cell effect matches resolved control.
+			snap := newPageSnapshot(a)
+			cfg := config.Spec().New()
+			cfg.Do(config.Tab(3), snap) // Settings tab
+			cfg.Do(page.Reveal{Record: rec}, snap)
+			cfg.Do(page.Command{Name: "cell_right"}, snap)
+			cfg.Do(page.Command{Name: "cell_right"}, snap) // value column
+			effects := cfg.Do(page.Command{Name: "edit_cell"}, snap)
+			if len(effects) == 0 {
+				t.Fatalf("config edit_cell returned no effects")
+			}
+
+			// 3. Contextual settings activation matches Config page control.
+			a.activateContextualSetting(rec, "tasks", true)
+			switch tc.wantControl {
+			case domain.ControlToggle:
+				if _, ok := effects[0].(page.Patch); !ok {
+					t.Fatalf("config expected Patch for bool, got %#v", effects[0])
+				}
+				updated, _ := st.Get(ctx, rec.Ref())
+				if updated.BoolProp("value") {
+					t.Fatalf("contextual toggle expected value=false, still true")
+				}
+			case domain.ControlChoice:
+				pick, ok := effects[0].(page.Pick)
+				if !ok {
+					t.Fatalf("config expected Pick for enum, got %#v", effects[0])
+				}
+				if a.ui.overlay != overlayPicker {
+					t.Fatalf("contextual expected choice picker overlay, got %q", a.ui.overlay)
+				}
+				ctxItems := a.filteredPickerItems()
+				if len(pick.Choices) != len(tc.wantChoices) {
+					t.Fatalf("config choices = %d, want %d", len(pick.Choices), len(tc.wantChoices))
+				}
+				for i, want := range tc.wantChoices {
+					if pick.Choices[i].ID != want {
+						t.Fatalf("config choice[%d] = %q, want %q", i, pick.Choices[i].ID, want)
+					}
+					if ctxItems[i].ID != want {
+						t.Fatalf("contextual choice[%d] = %q, want %q", i, ctxItems[i].ID, want)
+					}
+				}
+			}
+		})
 	}
 }

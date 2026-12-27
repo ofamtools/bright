@@ -17,6 +17,7 @@ import (
 const (
 	contextualToggleScopeID      = "__contextual_toggle_scope__"
 	contextualOpenConfigSettings = "__contextual_open_config_settings__"
+	contextualEditRecordChoiceID = "__contextual_edit_record__"
 	contextualNounPrefix         = "__contextual_noun__:"
 )
 
@@ -223,29 +224,9 @@ func contextualSettingsForPage(settings []domain.Record, pageName, focusedKind s
 	return out, len(settings)
 }
 
-func settingIsBool(rec domain.Record) bool {
-	if strings.EqualFold(strings.TrimSpace(rec.StringProp("valueType")), "bool") {
-		return true
-	}
-	_, isBool := rec.Props["value"].(bool)
-	return isBool
-}
-
 func contextualSettingBadge(rec domain.Record) (badge, color string) {
-	if settingIsBool(rec) {
-		if rec.BoolProp("value") {
-			return "ON", "emerald"
-		}
-		return "OFF", "muted"
-	}
-	val := strings.TrimSpace(domain.FormatValue(rec.Props["value"]))
-	if val == "" {
-		val = "(unset)"
-	}
-	if len([]rune(val)) > 14 {
-		val = string([]rune(val)[:13]) + "…"
-	}
-	return val, "cyan"
+	spec, view := domain.SettingValueView(rec, nil)
+	return view.Badge(spec)
 }
 
 // openContextualSettingsModal opens the reusable picker/form modal showing settings
@@ -340,7 +321,7 @@ func (a *App) openContextualSettingsModal(pageOverride string, showAll bool) {
 	if showAll {
 		title = fmt.Sprintf("Settings · All (%s first)", cmp.Or(pageName, "global"))
 	}
-	hint := "enter toggle bool / edit setting or noun schema · ctrl+r filter mode · esc close"
+	hint := "enter toggle bool / pick enum / edit setting or noun schema · ctrl+r filter mode · esc close"
 
 	a.openPicker(title, hint, items, func(it picker.Item) {
 		switch it.ID {
@@ -374,8 +355,10 @@ func (a *App) openContextualNounSchema(kind string) {
 }
 
 func (a *App) activateContextualSetting(rec domain.Record, pageName string, showAll bool) {
-	if settingIsBool(rec) {
-		nextVal := !rec.BoolProp("value")
+	spec, view := domain.SettingValueView(rec, nil)
+	switch domain.ResolveControl(spec, view) {
+	case domain.ControlToggle:
+		nextVal := view.Now != "on"
 		if err := a.runAction("record.set", map[string]any{
 			"kind":  "setting",
 			"id":    rec.ID,
@@ -388,9 +371,53 @@ func (a *App) activateContextualSetting(rec domain.Record, pageName string, show
 		a.refreshCacheIfNeeded()
 		a.setStatus(fmt.Sprintf("%s -> %v", rec.Title(), nextVal), false)
 		a.openContextualSettingsModal(pageName, showAll)
-		return
+	case domain.ControlChoice:
+		a.openContextualSettingChoices(rec, view, pageName, showAll)
+	default:
+		a.openRecordForm(rec)
 	}
-	a.openRecordForm(rec)
+}
+
+func (a *App) openContextualSettingChoices(rec domain.Record, view domain.ValueView, pageName string, showAll bool) {
+	items := make([]picker.Item, 0, len(view.Choices)+1)
+	for _, opt := range view.Choices {
+		badge, col := "enum", opt
+		if opt == view.Now {
+			badge, col = "current", "emerald"
+		}
+		items = append(items, picker.Item{
+			ID:    opt,
+			Label: opt,
+			Badge: badge,
+			Color: col,
+		})
+	}
+	items = append(items, picker.Item{
+		ID:     contextualEditRecordChoiceID,
+		Label:  "Edit full setting record…",
+		Badge:  "form",
+		Detail: "Open universal form with all setting properties",
+		Color:  "cyan",
+	})
+	title := fmt.Sprintf("Set %s", cmp.Or(rec.Title(), rec.ID))
+	a.openPicker(title, "enter pick value · esc close", items, func(it picker.Item) {
+		if it.ID == contextualEditRecordChoiceID {
+			a.openRecordForm(rec)
+			return
+		}
+		if err := a.runAction("record.set", map[string]any{
+			"kind":  "setting",
+			"id":    rec.ID,
+			"key":   "value",
+			"value": it.ID,
+		}); err != nil {
+			a.setStatus(err.Error(), true)
+			return
+		}
+		a.refreshCacheIfNeeded()
+		a.setStatus(fmt.Sprintf("%s -> %s", cmp.Or(rec.Title(), rec.ID), it.ID), false)
+		a.openContextualSettingsModal(pageName, showAll)
+	})
 }
 
 func (a *App) execContextualSettings(args map[string]any) (dispatch.Result, error) {
