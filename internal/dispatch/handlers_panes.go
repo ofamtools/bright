@@ -347,6 +347,10 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Assigned %s -> task:%s", id, taskID), Done: rec}, true, nil
 
+	case "pane.toggle_active_scope":
+		res, err := d.toggleActivePanes(ctx, actionID, args)
+		return res, true, err
+
 	case "pane.pick_layout":
 		layout := strArg(args, "layout")
 		if layout == "" {

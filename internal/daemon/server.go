@@ -802,6 +802,9 @@ func (s *Server) paneRuntimeProps(ctx context.Context, info mux.PaneInfo) (props
 	if _, hasProj := existing.Props["projectId"]; !hasProj && info.ProjectID != "" {
 		props["projectId"] = info.ProjectID
 	}
+	if info.Status != "running" && existing.StringProp("runStatus") == "running" {
+		props[domain.LastWorkProp] = time.Now().UTC().Format(time.RFC3339Nano)
+	}
 	statusOrMetaChanged = existing.StringProp("runStatus") != info.Status ||
 		existing.StringProp("harness") != info.Harness ||
 		existing.StringProp("model") != info.Model ||
@@ -862,7 +865,7 @@ func (s *Server) onPaneStateChange(info mux.PaneInfo, plainText string) {
 	s.updateTurn(ctx, info, plainText)
 
 	if s.signals != nil && plainText != "" {
-		s.signals.Scan(ctx, info.ID, taskID, plainText)
+		s.signals.ScanScreen(ctx, info.ID, taskID, plainText, signals.NewTyping(info.Unsent, info.Box == mux.BoxUnsure))
 	}
 	if statusOrMetaChanged || termChanged || info.Status == "running" {
 		s.broadcast(pushEvent{Event: "panes", PaneID: info.ID, Panes: s.mux.List()})

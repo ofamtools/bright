@@ -106,6 +106,7 @@ Every key is optional.
 - a turn whose text could not be read from the agent's file: `@note` says why, and that the answer is the text Bright had saved (and when that is cut short). The views that show a whole turn put it after the answer; the views of one line leave it out
 - a turn with a summary: `@summary` is the summary without the question that Bright put in front
 - a turn with several replies: its `response` is the last reply, the answer (`domain.LastReply`). `@earlier` says how many replies came before and the key that opens them in place (`Z`, the action `turn.toggle_replies`). The setting `turns.all_replies` shows all replies joined, as before
+- the closed card of a thread with several turns: `@thread` is what happened in the last ones, a line each, and `@turns` how many there are. The setting `ui.thread_card_summary` turns both off
 - what the place offers: a card of a turn offers `@tail`, the last lines on the screen of its pane, for the newest turn of that pane
 
 ## How a page is laid out

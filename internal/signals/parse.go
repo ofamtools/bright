@@ -49,6 +49,9 @@ type ExtractedService struct {
 	Port int
 }
 
+// lineRef is the place in a file that can follow its path: :12, :12:5, :12-20, #L12, #L12-L20.
+const lineRef = `(?::L?\d+(?::\d+|-\d+)?|#L\d+(?:C\d+)?(?:-L?\d+(?:C\d+)?)?)?`
+
 var (
 	// ANSI CSI, OSC, DCS, APC, PM, SOS, and 2-byte ESC sequences.
 	reANSICSI = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
@@ -56,9 +59,12 @@ var (
 	reANSIDCS = regexp.MustCompile(`\x1b[PX^_][^\x1b]*\x1b\\`)
 	reANSI2   = regexp.MustCompile(`\x1b[@-Z\\-_]|\x1b[\(\)\*\+][0-9A-Za-z]`)
 
-	rePRURL      = regexp.MustCompile(`https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/(\d+)(?:[/#?][^\s<>"'\)\]]*)?`)
-	reMarkdownLn = regexp.MustCompile(`\[([^\]\n]{1,140})\]\(([^)\s]+)\)`)
-	reHTTPURL    = regexp.MustCompile(`https?://[^\s<>"'\x60]+`)
+	rePRURL = regexp.MustCompile(`https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/(\d+)(?:[/#?][^\s<>"'\)\]]*)?`)
+	// The target can be in <>, have a pair of parentheses or a title, and a path can have spaces.
+	reMarkdownLn = regexp.MustCompile(`\[([^\]\n]{1,140})\]\(\s*(<[^>\n]+>|(?:[^()\s]|\([^()\s]*\))+|(?:~/|/|\.\.?/)[^()\n"]*\.\w+(?:#\w[\w-]*)?)(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)`)
+	reHTTPURL    = regexp.MustCompile(`https?://[^\s<>"'\x60│┃]+`)
+	reWWW        = regexp.MustCompile(`(?:^|[\s(\[{"'\x60<])(www\.[A-Za-z0-9-]+\.[A-Za-z][^\s<>"'\x60│┃]+)`)
+	reDiffHead   = regexp.MustCompile(`(?m)^(diff --git |--- |\+\+\+ )(?:[ab]/)([^\s]+)(?: b/([^\s]+))?`)
 	reFileURI    = regexp.MustCompile(`file://(?:localhost)?(/[^\s<>"'\)\]\x60]+)`)
 	reBareLocal  = regexp.MustCompile(`(?:^|[\s(\[{"'\x60])((?:localhost|127\.0\.0\.1):(\d{2,5})(?:/[^\s<>"'\)\]\x60]*)?)`)
 	reLocalSvc   = regexp.MustCompile(`(?i)(?:listening\s+on|serving\s+(?:on|at)|running\s+at|available\s+at|server\s+(?:started|running|listening)\s+(?:on|at)|local:\s*)\s*(https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):(\d+)[^\s<>"'\)\]]*|(?::|localhost:|127\.0\.0\.1:)(\d{2,5}))`)
@@ -71,9 +77,9 @@ var (
 	reEmailToken       = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}`)
 	reQuotedDoublePath = regexp.MustCompile(`(?:^|[\s(\[{,;:=@])"((?:~/|/|\.\.?/|[A-Za-z0-9._-]+/)[^"\r\n\t]+?)"`)
 	reQuotedSinglePath = regexp.MustCompile(`(?:^|[\s(\[{,;:=@])'((?:~/|/|\.\.?/|[A-Za-z0-9._-]+/)[^'\r\n\t]+?)'`)
-	rePathToken        = regexp.MustCompile(`(?:^|[\s(\[{"'\x60,;:=])@?((?:~/|/|\.\.?/|[A-Za-z0-9._-]+/)[A-Za-z0-9._/@+\-]+(?::\d+(?::\d+)?)?)`)
-	reBareFileTok      = regexp.MustCompile(`(?:^|[\s(\[{"'\x60,;:=])@?([A-Za-z0-9_.\-]+(?::\d+(?::\d+)?)?)`)
-	reLineSuffix       = regexp.MustCompile(`^(.+?):(\d+(?::\d+)?)$`)
+	rePathToken        = regexp.MustCompile(`(?:^|[\s(\[{"'\x60,;:=])@?((?:~/|/|\.\.?/|[\p{L}\p{N}._-]+/)(?:[\p{L}\p{N}._/@+\-]|\\ |\[[\w.-]+\])+` + lineRef + `)`)
+	reBareFileTok      = regexp.MustCompile(`(?:^|[\s(\[{"'\x60,;:=])@?([\p{L}\p{N}_.\-]+` + lineRef + `)`)
+	reLineSuffix       = regexp.MustCompile(`^(.+?)(?::L?(\d+(?::\d+|-\d+)?)|#(L\d+(?:C\d+)?(?:-L?\d+(?:C\d+)?)?))$`)
 	reVersionLike      = regexp.MustCompile(`(?i)^v?\d+(?:\.\d+)+$`)
 	reIPv4Like         = regexp.MustCompile(`^\d{1,3}(?:\.\d{1,3}){3}$`)
 	reShellPrompt      = regexp.MustCompile(`^(?:[A-Za-z0-9_.-]+@[A-Za-z0-9_.-]+[:\s][^\s]*\s*[$%#❯›>]|[\w.~/-]+\s*[$%❯›>]|(?:➜|❯|›|\$|%|>)\s*)$`)
@@ -94,7 +100,9 @@ var recognizedFileExts = map[string]bool{
 	"md": true, "mdx": true, "txt": true, "rst": true, "adoc": true,
 	"html": true, "htm": true, "css": true, "scss": true, "sass": true, "less": true,
 	"pdf": true, "png": true, "jpg": true, "jpeg": true, "gif": true, "webp": true, "svg": true,
-	"csv": true, "tsv": true,
+	"csv": true, "tsv": true, "docx": true, "xlsx": true, "pptx": true, "ipynb": true,
+	"mp4": true, "mov": true, "webm": true, "mp3": true, "wav": true, "zip": true, "patch": true,
+	"astro": true, "hs": true, "tmpl": true,
 	"json": true, "jsonc": true, "jsonl": true, "yaml": true, "yml": true, "toml": true,
 	"xml": true, "ini": true, "cfg": true, "conf": true, "env": true,
 	"mod": true, "sum": true, "lock": true, "tf": true, "tfvars": true, "hcl": true,
@@ -272,7 +280,7 @@ func cleanURL(raw string) string {
 	for len(u) > 0 {
 		last := u[len(u)-1]
 		switch last {
-		case '.', ',', ';', ':', '!', '?', '"', '\'', '`', '>', '}':
+		case '.', ',', ';', ':', '!', '?', '"', '\'', '`', '>', '}', '*', '|', '\\':
 			u = u[:len(u)-1]
 		case ')':
 			if strings.Count(u, "(") < strings.Count(u, ")") {
@@ -373,7 +381,7 @@ func ExtractLinks(text string) []ExtractedLink {
 	var out []ExtractedLink
 	add := func(raw string) {
 		u := cleanURL(raw)
-		if u == "" || rePRURL.MatchString(u) || svcURLs[u] || seen[u] {
+		if u == "" || strings.Contains(u, "…") || rePRURL.MatchString(u) || svcURLs[u] || seen[u] {
 			return
 		}
 		parsed, err := url.Parse(u)
@@ -390,6 +398,10 @@ func ExtractLinks(text string) []ExtractedLink {
 
 	for _, rawURL := range reHTTPURL.FindAllString(clean, -1) {
 		add(rawURL)
+	}
+
+	for _, m := range reWWW.FindAllStringSubmatch(clean, -1) {
+		add("https://" + m[1])
 	}
 
 	// Standalone localhost:PORT[/path] without explicit scheme (when not already captured).
@@ -494,7 +506,7 @@ func ExtractDocuments(text string) []ExtractedDoc {
 
 	// 2. Markdown local file links: [label](path/to/file.md)
 	for _, m := range reMarkdownLn.FindAllStringSubmatch(clean, -1) {
-		target := strings.TrimSpace(m[2])
+		target := strings.Trim(strings.TrimSpace(m[2]), "<>")
 		if strings.Contains(target, "://") || strings.HasPrefix(target, "#") || strings.HasPrefix(target, "mailto:") {
 			continue
 		}
@@ -502,6 +514,9 @@ func ExtractDocuments(text string) []ExtractedDoc {
 		if hashIdx := strings.IndexByte(target, '#'); hashIdx >= 0 {
 			loc = target[hashIdx+1:]
 			target = target[:hashIdx]
+		}
+		if plain, err := url.PathUnescape(target); err == nil {
+			target = plain
 		}
 		target, lineLoc := splitLineCol(target)
 		if lineLoc != "" && loc == "" {
@@ -632,8 +647,10 @@ func maskNonFileSpans(s string) string {
 	masked := reCodeFence.ReplaceAllString(s, " ")
 	masked = reMarkdownLn.ReplaceAllString(masked, " ")
 	masked = reHTTPURL.ReplaceAllString(masked, " ")
+	masked = reWWW.ReplaceAllString(masked, " ")
 	masked = reFileURI.ReplaceAllString(masked, " ")
 	masked = reEmailToken.ReplaceAllString(masked, " ")
+	masked = reDiffHead.ReplaceAllString(masked, "$1$2 $3") // a/ and b/ are no folders
 	return masked
 }
 
@@ -655,14 +672,14 @@ func cleanTrailingPathPunct(tok string) string {
 }
 
 func splitLineCol(tok string) (string, string) {
-	if m := reLineSuffix.FindStringSubmatch(tok); len(m) == 3 {
-		return m[1], m[2]
+	if m := reLineSuffix.FindStringSubmatch(tok); m != nil {
+		return m[1], m[2] + m[3]
 	}
 	return tok, ""
 }
 
 func normalizeFilePath(p string) string {
-	p = strings.TrimSpace(p)
+	p = strings.TrimSpace(strings.ReplaceAll(p, `\ `, " "))
 	p = strings.TrimRight(p, "/")
 	if p == "" || p == "." || p == ".." || p == "~" {
 		return ""

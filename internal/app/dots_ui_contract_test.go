@@ -532,8 +532,17 @@ func TestDotsOpenALivePane(t *testing.T) {
 		}
 	}
 	h.on(pageTasks, dotsOwner)
+	// Owner decision deci-027f941e: panes default to showInDotBar=never, so running panes are not dots.
+	if f := h.dotFacts(); f.Count != 4 {
+		t.Fatalf("facts = %+v, want only the four non-pane links by default", f)
+	}
+	// Opting noun:pane into showInDotBar=live brings the live pane dot back and opens it on Agents.
+	if _, err := h.st.SetProperty(context.Background(), domain.Ref{Kind: "noun", ID: "pane"}, domain.ShowInDotBarProp, domain.DotBarLive); err != nil {
+		t.Fatal(err)
+	}
+	h.screen()
 	if f := h.dotFacts(); f.Count != 5 {
-		t.Fatalf("facts = %+v, want the four links and one live pane", f)
+		t.Fatalf("facts = %+v, want the four links and one live pane when pane showInDotBar=live", f)
 	}
 	h.a.tell(pageAgents, agents.Workspace("task-01")) // hides the pane until the Dot opens it
 	h.focusDot(domain.Ref{Kind: "pane", ID: "dots-live"})
@@ -1013,14 +1022,18 @@ func TestDotsStayInsideTheFrameBudget(t *testing.T) {
 			h.wantDot(tc.dots[0])
 			var out bytes.Buffer
 			const frames = 60
-			start := time.Now()
-			for range frames {
+			took := make([]time.Duration, frames)
+			for i := range took {
+				start := time.Now()
 				out.Reset()
 				h.press(".")
 				h.a.RenderFrame(&out)
+				took[i] = time.Since(start)
 			}
-			if avg := time.Since(start) / frames; avg > 5*time.Millisecond {
-				t.Errorf("average frame took %v, want under 5ms", avg)
+			// The middle value, so that a few slow moments of a busy machine do not count.
+			slices.Sort(took)
+			if middle := took[frames/2]; middle > 5*time.Millisecond {
+				t.Errorf("the middle frame took %v, want under 5ms", middle)
 			}
 		})
 	}

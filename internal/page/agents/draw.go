@@ -44,6 +44,9 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	})
 	if len(panes) == 0 {
 		p.drawEmptySlot(c, body, 0, true, true)
+		if page.NewActivePanes(s).Only() {
+			c.Screen.DrawTruncated(body.X+3, body.Y+body.H-3, body.W-6, "No pane is active now. F a shows all panes again.", c.Palette.Amber, c.Palette.Bg, 0)
+		}
 		if side > 0 {
 			p.drawEmptySidebar(c, sideRect)
 		}
@@ -200,13 +203,16 @@ func (p *Page) drawStrip(c page.Canvas, s page.Snapshot) {
 	if sc, ok := page.ActiveScope(s); ok {
 		x = drawScopeBadge(c.Screen, x, r.Y, r.X+r.W-2, sc, pal) + 2
 	}
+	if page.NewActivePanes(s).Only() {
+		x = c.Screen.DrawBadge(x, r.Y, r.X+r.W-2, "ONLY ACTIVE · "+page.ActivePanesWindow(s)+" (F a)", pal.Bg, pal.Emerald, true) + 2
+	}
 	if p.zoomed {
 		x = c.Screen.DrawBadge(x, r.Y, r.X+r.W-2, "ZOOMED (z)", pal.Bg, pal.Amber, true) + 2
 	}
 	if kids := p.activeSideDockPanes(s); len(kids) > 0 && !p.sideDockVisible(s) {
 		x = c.Screen.DrawBadge(x, r.Y, r.X+r.W-2, fmt.Sprintf("DOCK HIDDEN (%d · D)", len(kids)), pal.Bg, pal.Violet, true) + 2
 	}
-	c.Screen.DrawTruncated(x, r.Y, r.X+r.W-x-2, "W task panes · g a pick pane · N clean · z zoom · g l pick layout · g L cycle · ctrl+w l artifacts · D dock · s/n spawn · x stop", pal.Muted, pal.Surface, 0)
+	c.Screen.DrawTruncated(x, r.Y, r.X+r.W-x-2, "W task panes · g a pick pane · F a active · N clean · z zoom · g l pick layout · g L cycle · ctrl+w l artifacts · D dock · s/n spawn · x stop", pal.Muted, pal.Surface, 0)
 }
 
 const settingProjectColors = "ui.project_colors"
@@ -337,7 +343,7 @@ func (p *Page) drawPane(c page.Canvas, r render.Rect, pane page.Pane, paneIdx in
 	}
 	if inner := (render.Rect{X: r.X + 1, Y: r.Y + 2, W: r.W - 2, H: r.H - 3}); inner.W >= 4 && inner.H >= 2 {
 		if p.isNoiseFree(pane.Record.ID, s) {
-			p.drawNoiseFreePane(c, inner, pane, paneIdx, focused, s)
+			p.drawNoiseFree(c, inner, pane, paneIdx, focused, s)
 		} else {
 			c.Terminal(page.Terminal{Pane: pane.Record.ID, Area: inner, Focused: focused})
 		}

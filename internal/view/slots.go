@@ -193,6 +193,8 @@ var alwaysSays = map[string]string{
 	"tail":    "the last lines on the screen of its pane, where the place offers them (cards of turns do)",
 	"note":    "of a turn whose text could not be read from the agent's file: why, and what is shown in its place",
 	"more":    "of a turn with several replies whose answer is one short line: '+2 earlier', for a closed card",
+	"thread":  "of a turn on the closed card of a thread with several turns: what happened in the last ones, a line each",
+	"turns":   "how many turns that thread has, where @thread is offered",
 	"earlier": "of a turn with several replies: how many came before the answer, and the key that opens them",
 }
 

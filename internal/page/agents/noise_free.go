@@ -127,7 +127,8 @@ func (p *Page) noiseFreeMaxOffset(paneID string, w, h int, s page.Snapshot) int 
 	if !ok || inner.W < 4 || inner.H < 2 {
 		return 0
 	}
-	viewH := max(1, inner.H-1) // bottom 1 row is the Noise-Free footer
+	chat, _ := noiseFreeParts(inner, pane, s)
+	viewH := max(1, chat.H-1) // bottom 1 row is the Noise-Free footer
 	lines := buildNoiseFreeLines(pane, inner.W, render.DefaultPalette(), s)
 	return max(0, len(lines)-viewH)
 }
@@ -887,11 +888,7 @@ func (p *Page) drawNoiseFreePane(c page.Canvas, inner render.Rect, pane page.Pan
 		badge := fmt.Sprintf("↓ %d lines below", off)
 		fx = c.Screen.DrawBadge(fx, footerY, fmax, badge, pal.Bg, pal.Amber, true) + 1
 	}
-	hintFG := pal.Muted
-	if focused {
-		hintFG = pal.TextDim
-	}
-	hint := "N live · J/K scroll · g , settings (prompts/responses/artifacts/tools/thinking)"
+	hint, hintFG := noiseFreeHint(pane, focused, pal, s)
 	if fx < fmax {
 		c.Screen.DrawTruncated(fx, footerY, fmax-fx, hint, hintFG, pal.Surface, 0)
 	}
