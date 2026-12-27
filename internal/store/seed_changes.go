@@ -65,7 +65,7 @@ func changeSettings() map[string]map[string]any {
 		},
 		domain.WhatsNewReleaseSetting: {
 			"title": "What's New: A Page for Each Release", "value": true, "valueType": "bool", "category": "display",
-			"description": "On What's new, l opens a release: its changes, and the keys, settings, actions, pages and nouns that are new or different, each usable there. Off: only the list of changes.",
+			"description": "On What's new, l opens a release: its changes, and the keys, settings, actions, pages and nouns that are new or different, each usable there. A release on Releases and Pipelines opens as a page with its branches, tries and news. Off: only the list of changes, and a release opens in the list and as its record.",
 		},
 		domain.WhatsNewVersionsSetting: {
 			"title": "What's New: Versions That Start As New", "value": 3, "valueType": "int", "category": "display",

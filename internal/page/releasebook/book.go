@@ -26,6 +26,7 @@ type Book struct {
 	parts    map[string][]Part // of an entry or a branch, the oldest first
 	repos    map[string]string
 	queues   map[string]string // the repo of each
+	causes   map[string]Cause  // of the runs that brought nothing out
 }
 
 var isVersion = regexp.MustCompile(`^v\d+(\.\d+)+$`)
@@ -35,7 +36,7 @@ func Read(s page.Snapshot) *Book {
 	b := &Book{
 		place: map[string]int{}, runs: map[string]domain.Record{}, goesOn: map[string]string{}, cutOff: map[string]string{},
 		ofRun: map[string]string{}, entries: map[string]domain.Record{}, newer: map[string]string{}, parts: map[string][]Part{},
-		repos: map[string]string{}, queues: map[string]string{},
+		repos: map[string]string{}, queues: map[string]string{}, causes: map[string]Cause{},
 	}
 	for rec := range s.Records("repo") {
 		b.repos[rec.ID] = rec.Title()
@@ -62,6 +63,7 @@ func Read(s page.Snapshot) *Book {
 	}
 	b.readReleases(s)
 	b.readRunsOfReleases()
+	b.readCauses(s)
 	return b
 }
 

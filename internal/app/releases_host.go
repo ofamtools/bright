@@ -6,7 +6,25 @@ import (
 	"bright/internal/page/picker"
 )
 
-const pageReleases pageID = "releases"
+const (
+	pageReleases pageID = "releases"
+	pageRelease  pageID = "release" // of one release, which opens from the others
+)
+
+// releaseTab is the page for a release whose home is the tab Releases: its own page, unless the setting
+// says that releases have none.
+func (a *App) releaseTab() pageID {
+	if a.settingBool(domain.WhatsNewReleaseSetting, true) {
+		return pageRelease
+	}
+	return a.shownPage(pageReleases)
+}
+
+// shownRelease is the release that its page shows.
+func (a *App) shownRelease() domain.Ref {
+	f, _ := a.factsOf(pageRelease)
+	return domain.Ref{Kind: "release", ID: f.Extra["shown"]}
+}
 
 func (a *App) openReleases() dispatch.Result {
 	a.switchPage(pageReleases)

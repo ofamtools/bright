@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"bright/internal/domain"
+	"bright/internal/render"
+	"bright/internal/vt"
 )
 
 // Way is how a branch that was handed in goes on.
@@ -29,6 +31,21 @@ type Where struct {
 }
 
 func (w Where) Way() Way { return w.way }
+
+// Color is the colour of that way on every page.
+func (w Where) Color(pal render.Palette) vt.Color {
+	switch w.way {
+	case WaitsForYou:
+		return pal.Orange
+	case GoesNext, BeingReady:
+		return pal.Blue
+	case IsInWork, InRepair:
+		return pal.Amber
+	case IsOut:
+		return pal.Cyan
+	}
+	return pal.Muted
+}
 
 // Moves is true while it is on its way without you.
 func (w Where) Moves() bool {
@@ -113,6 +130,7 @@ type Branch struct {
 	where Where
 	tried int
 	last  Part
+	why   string // the last part did not go along
 }
 
 func (h Branch) Record() domain.Record { return h.rec }
@@ -128,7 +146,7 @@ func (h Branch) At() time.Time { return domain.EntryTime(h.rec, "handedInAt") }
 func (h Branch) Why() string {
 	why := FirstLine(h.rec.StringProp("reason"))
 	if why == "" && h.last.known() {
-		why = h.last.Reason()
+		why = h.why
 	}
 	switch {
 	case h.where.Way() == GoesNext && h.tried > 0:
@@ -157,7 +175,7 @@ func (b *Book) branch(e domain.Record) Branch {
 			tries[p.runID()+" "+p.releaseID()] = true
 		}
 		if len(of) > 0 {
-			h = h.triedAs(of[len(of)-1])
+			h = h.triedAs(of[len(of)-1], b.Why(of[len(of)-1]))
 		}
 		e = b.entries[e.StringProp("replacesId")]
 	}
@@ -167,9 +185,9 @@ func (b *Book) branch(e domain.Record) Branch {
 func (h Branch) times(n int) Branch { h.tried = n; return h }
 
 // triedAs notes the last part that it had. A later one is known already.
-func (h Branch) triedAs(p Part) Branch {
+func (h Branch) triedAs(p Part, why string) Branch {
 	if !h.last.known() {
-		h.last = p
+		h.last, h.why = p, why
 	}
 	return h
 }

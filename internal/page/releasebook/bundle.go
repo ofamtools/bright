@@ -131,7 +131,7 @@ func (x Bundle) Says() string {
 	case domain.ReleaseGivenUp:
 		return "Given up" + with(": ", x.rel.Reason())
 	}
-	return "Waits for the next try" + with(": ", x.rel.Reason())
+	return "Waits for the next try" + with(": ", x.book.WhyWaits(x.rel))
 }
 
 // At is when it was over, or zero while it is not.
@@ -205,7 +205,7 @@ func (x Bundle) DidOf(runID, name string, over, passed bool) Did {
 		what = fmt.Sprintf("%s, and %d more", went[0].Title(), len(went)-1)
 	default:
 		if i := slices.IndexFunc(parts, func(p Part) bool { return p.Reason() != "" }); i >= 0 {
-			what = parts[i].Reason()
+			what = upper(x.book.Why(parts[i]))
 		}
 		if bad = passed; bad {
 			what = cmp.Or(what, "nothing went out")

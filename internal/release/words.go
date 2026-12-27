@@ -76,44 +76,20 @@ func inProgram(entry buildinfo.ChangelogEntry) words {
 	var brings []string
 	if diff, ok := buildinfo.Release(entry.Version); ok {
 		for _, one := range broughtBy(diff) {
-			brings = append(brings, one.line())
+			brings = append(brings, one.Line())
 		}
 	}
 	return words{entry.Version, buildinfo.PlainText(entry.Summary), strings.Join(lines, "\n"), strings.Join(brings, "\n")}
 }
 
-// brought is one thing that a release brings, changes or takes away.
-type brought struct{ what, sort, title, id, before, after string }
-
-func (b brought) line() string {
-	parts := []string{b.what + " " + b.sort, b.title, b.id}
-	switch {
-	case b.before != "" || b.what == "changed":
-		parts = append(parts, cmp.Or(b.before, "nothing")+" → "+cmp.Or(b.after, "nothing"))
-	case b.after != "":
-		parts = append(parts, b.after)
-	}
-	return strings.Join(parts, " · ")
+// refOf is the record of a thing, for those that are records. Actions and built-in pages are none.
+func refOf(t domain.ReleaseThing) (domain.Ref, bool) {
+	kind := map[string]string{"setting": "setting", "key": "binding", "noun": "noun"}[t.Sort]
+	return domain.Ref{Kind: kind, ID: t.ID}, kind != "" && t.What != "gone"
 }
 
-// readBrought reads a line that line wrote. Whether the thing exists here is another matter.
-func readBrought(line string) (brought, bool) {
-	f := strings.Split(line, " · ")
-	if len(f) < 3 {
-		return brought{}, false
-	}
-	what, sort, ok := strings.Cut(f[0], " ")
-	return brought{what: what, sort: sort, title: f[1], id: f[2]}, ok
-}
-
-// ref is the record of the thing, for those that are records. Actions and built-in pages are none.
-func (b brought) ref() (domain.Ref, bool) {
-	kind := map[string]string{"setting": "setting", "key": "binding", "noun": "noun"}[b.sort]
-	return domain.Ref{Kind: kind, ID: b.id}, kind != "" && b.what != "gone"
-}
-
-func broughtBy(diff domain.Release) []brought {
-	var out []brought
+func broughtBy(diff domain.Release) []domain.ReleaseThing {
+	var out []domain.ReleaseThing
 	add := func(sort string, items []domain.ReleaseItem, value func(domain.Builtin) string) {
 		for _, item := range items {
 			what, before, after := "gone", "", ""
@@ -126,7 +102,9 @@ func broughtBy(diff domain.Release) []brought {
 			case item.What == "new":
 				what, after = "new", value(item.Now)
 			}
-			out = append(out, brought{what, sort, cmp.Or(item.Now.Title, item.Now.Action, item.Now.ID), item.Now.ID, before, after})
+			out = append(out, domain.ReleaseThing{
+				What: what, Sort: sort, Title: cmp.Or(item.Now.Title, item.Now.Action, item.Now.ID), ID: item.Now.ID, Before: before, After: after,
+			})
 		}
 	}
 	none := func(domain.Builtin) string { return "" }

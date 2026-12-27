@@ -136,23 +136,9 @@ func brightDoes(action string, args map[string]any, s page.Snapshot) string {
 	return "does this: " + strings.NewReplacer(".", " ", "_", " ").Replace(action)
 }
 
-// took is a duration as a clock has it, and long the same in one full word.
-func took(d time.Duration) string {
-	switch {
-	case d <= 0:
-		return ""
-	case d < time.Second:
-		return "under 1s"
-	case d < time.Minute:
-		return fmt.Sprintf("%ds", int(d.Seconds()))
-	case d < time.Hour:
-		return fmt.Sprintf("%dm %02ds", int(d.Minutes()), int(d.Seconds())%60)
-	case d < 48*time.Hour:
-		return fmt.Sprintf("%dh %02dm", int(d.Hours()), int(d.Minutes())%60)
-	}
-	return fmt.Sprintf("%d days", int(d.Hours()/24))
-}
+func took(d time.Duration) string { return releasebook.Took(d) }
 
+// long is a duration in one full word.
 func long(d time.Duration) string {
 	switch {
 	case d < 2*time.Minute:

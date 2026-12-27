@@ -54,5 +54,8 @@ func pageName(id pageID) string {
 	if id == pageResult {
 		return "Result"
 	}
+	if id == pageRelease {
+		return "Release"
+	}
 	return string(id)
 }
