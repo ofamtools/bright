@@ -1,4 +1,24 @@
 [
+{"version":"v0.3.159","since":"v0.3.158",
+"keys":[
+{"what":"new","now":{"id":"bind.tasks.list_back","title":"all tasks","action":"task.leave_list","key":"h","mode":"normal","when":"page==tasks && tasksList==one && taskUnfolded!=true && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.tasks.list_back_arrow","title":"all tasks","action":"task.leave_list","key":"left","mode":"normal","when":"page==tasks && tasksList==one && taskUnfolded!=true && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.tasks.list_back_now","title":"all tasks","action":"task.leave_list","key":"backspace","mode":"normal","when":"page==tasks && tasksList==one"}}
+,{"what":"new","now":{"id":"bind.tasks.list_fold","title":"fold","action":"task.fold","key":"h","mode":"normal","when":"page==tasks && tasksList==one && taskUnfolded==true && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.tasks.list_fold_arrow","title":"fold","action":"task.fold","key":"left","mode":"normal","when":"page==tasks && tasksList==one && taskUnfolded==true && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.tasks.list_open","title":"open task","action":"task.fold","key":"l","mode":"normal","when":"page==tasks && tasksList==roots && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.tasks.list_open_arrow","title":"open task","action":"task.fold","key":"right","mode":"normal","when":"page==tasks && tasksList==roots && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.tasks.list_unfold","title":"unfold","action":"task.fold","key":"l","mode":"normal","when":"page==tasks && tasksList==one && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.tasks.list_unfold_arrow","title":"unfold","action":"task.fold","key":"right","mode":"normal","when":"page==tasks && tasksList==one && !dotFocused"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.tasks_list","title":"Tasks List","value":"tree"}}
+],
+"actions":[
+{"what":"new","now":{"id":"page.cycle_template","title":"Cycle page template"}}
+,{"what":"new","now":{"id":"task.leave_list","title":"Back to all root tasks"}}
+,{"what":"new","now":{"id":"task.open_list","title":"Open a task's own list"}}
+]},
 {"version":"v0.3.158","since":"v0.3.157",
 "keys":[
 {"what":"new","now":{"id":"spec.task.move","title":"move in tree","action":"task.move","key":"alt+m","mode":"minor.task","when":"focusedKind==task"}}

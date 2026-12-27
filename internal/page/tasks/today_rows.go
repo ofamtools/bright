@@ -146,7 +146,7 @@ func (p *Page) drawTodayTabsBar(c page.Canvas, r render.Rect, s page.Snapshot) {
 		if tx >= maxX {
 			break
 		}
-		cnt := len(p.todayRowsFor(s, date, id))
+		cnt := p.countOnScreen(p.todayRowsFor(s, date, id), p.view, s)
 		label := fmt.Sprintf("%s (%d)", todayViewLabel(id), cnt)
 		startX := tx
 		var endX int

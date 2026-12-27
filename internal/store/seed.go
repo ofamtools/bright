@@ -2439,6 +2439,14 @@ func defaultSettings() map[string]map[string]any {
 			"category":    "layout",
 			"description": "Tasks tree style: classic (indented tree) or outline (low-indent Markdown H1/H2 headings with bulleted leaves).",
 		},
+		"ui.tasks_list": {
+			"title":       "Tasks List",
+			"value":       "tree",
+			"valueType":   "enum",
+			"options":     []string{"tree", "roots"},
+			"category":    "layout",
+			"description": "What the Tasks page lists: tree (all tasks with their subtasks) or roots (only the root tasks that are not done; l or space opens one with all of its tasks in the same place; there l unfolds, h folds or goes back, and backspace goes back at once; ctrl+w l goes to the hub).",
+		},
 		"ui.tasks_root_spacing": {
 			"title":       "Tasks Root Whitespace",
 			"value":       true,
@@ -2480,7 +2488,7 @@ func defaultSettings() map[string]map[string]any {
 			"value":       "",
 			"valueType":   "string",
 			"category":    "appearance",
-			"description": "Comma-separated noun kinds excluded from dot strips and dot.list (e.g. pane,harness,turn). Leave empty to follow view defaults.",
+			"description": "Comma-separated noun kinds left out of dot strips and dot.list everywhere, on top of what each noun says in its own showInDotBar (always, live, never). Leave empty to follow the nouns.",
 		},
 		"ui.dot_container_focus": {
 			"title":       "Directional Container Focus",

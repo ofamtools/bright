@@ -526,6 +526,12 @@ func (a *App) baseFacts() domain.Facts {
 		f.Extra["changedFile"] = "true"
 	}
 	f.Extra = a.withPlace(f.Extra, rec, here.Places)
+	if len(here.Guards) > 0 && !f.OverlayOpen {
+		if f.Extra == nil {
+			f.Extra = map[string]string{}
+		}
+		maps.Copy(f.Extra, here.Guards)
+	}
 	if a.sideTabsFocused() {
 		// The list has only its own mode. The modes of the record of a row are in its actions (;).
 		f.Page, f.Extra = sideTabsPage, a.sideTabsFacts()
