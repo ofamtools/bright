@@ -6,6 +6,20 @@
       "valueType": "bool",
       "category": "git",
       "description": "Bright writes down each version of a repo that has a queue: which branches were in it, each try, what did not go out and why. Old versions are taken over from the tags. Off: nothing new is written, and what is there stays."
+    },
+    "ui.releases_page": {
+      "title": "Releases: Tab beside Pipelines",
+      "value": true,
+      "valueType": "bool",
+      "category": "pipelines",
+      "description": "Show the tab Releases (each version with what it brought, how far the next one is, and what is not out yet and why) beside Pipelines, in the page picker and in the page pins. Off: only the palette and its key open it."
+    },
+    "ui.pipelines_group_releases": {
+      "title": "Pipelines: One Row for Each Release",
+      "value": true,
+      "valueType": "bool",
+      "category": "pipelines",
+      "description": "On the Pipelines page all runs for the same version are one row, with what it brought: making its branches ready, each try, the install and the update. A run that goes on after a restart is one with the run before. Space shows the runs. Off: a row for each run."
     }
   },
   "nouns": [

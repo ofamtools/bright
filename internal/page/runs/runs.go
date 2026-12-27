@@ -102,7 +102,19 @@ func (p *Page) onRun() (run, bool) {
 		return run{}, false
 	}
 	l, _ := p.current()
+	if g, ok := l.ofBundle(); ok {
+		if r, ok := g.main(); ok && r.live() {
+			return r, true
+		}
+	}
 	return l.ofRun()
+}
+
+// onBundle is the bundle in focus, also while the row is one for several of its runs.
+func (p *Page) onBundle() (*bundle, bool) {
+	l, _ := p.current()
+	_, isRun := l.ofRun()
+	return l.within(), l.within() != nil && !isRun && p.view == viewList
 }
 
 // onPipe is the pipeline that the keys work on: the one in focus, or the one of the run.
@@ -114,6 +126,10 @@ func (p *Page) onPipe() (pipe, bool) {
 		return p.data.pipeByID(r.pipelineID())
 	}
 	l, _ := p.current()
+	if g := l.within(); g != nil {
+		r, _ := g.main()
+		return p.data.pipeByID(r.pipelineID())
+	}
 	return l.ofPipe()
 }
 
@@ -158,7 +174,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		n := len(p.data.rows())
 		top, bottom := p.rows.ViewRange(n)
 		f.Cursor = page.Cursor{At: p.rows.At(n), Size: n, Chrome: 5, RowHeight: 1, ViewTop: top, ViewBottom: bottom, HasViewport: true, InHistory: true}
-		if hasRun {
+		if g, ok := p.onBundle(); ok {
+			f.Focused, f.HasFocused = g.about().Record(), true
+		} else if hasRun {
 			f.Focused, f.HasFocused = r.record(), true
 		} else if hasPipe {
 			f.Focused, f.HasFocused = target.record(), true
@@ -213,9 +231,9 @@ func (p *Page) refresh(s page.Snapshot) {
 	if f, ok := s.(page.RunFollower); ok {
 		busy, _ = f.FollowedRuns()
 	}
-	stamp := fmt.Sprintf("%d %d %q %s %d %t %v", s.Epoch(), s.Version(), s.Search(), s.FilterMode("*").ID, now.Unix()/5, p.open[string(earlier)], busy)
+	stamp := fmt.Sprintf("%d %d %q %s %d %v %v", s.Epoch(), s.Version(), s.Search(), s.FilterMode("*").ID, now.Unix()/5, p.open, busy)
 	if stamp != p.stamp {
-		p.data, p.stamp = readBoard(s, p.known, p.open[string(earlier)]), stamp
+		p.data, p.stamp = readBoard(s, p.known, p.open), stamp
 		if i := p.data.index(p.focus); i >= 0 {
 			p.rows.Select(i, len(p.data.rows()))
 		}
@@ -321,7 +339,15 @@ func (p *Page) wheel(delta int) {
 func (p *Page) column(step int) {
 	switch p.view {
 	case viewList:
-		if l, ok := p.current(); ok && p.open[l.id()] != (step > 0) {
+		l, ok := p.current()
+		if !ok {
+			return
+		}
+		if parent := l.parent(); step < 0 && parent != "" && !p.open[l.id()] {
+			p.focus, p.stamp = parent, ""
+			return
+		}
+		if p.open[l.id()] != (step > 0) {
 			p.open[l.id()] = step > 0
 		}
 	case viewChange:
@@ -398,7 +424,14 @@ func (p *Page) reveal(rec domain.Record) {
 		return
 	}
 	if _, ok := p.data.runByID(rec.ID); ok && rec.Kind == "run" && p.data.index(id) < 0 {
+		if p.data.grouped() {
+			rec.ID = p.data.lastOf(rec.ID)
+			id = "run:" + rec.ID
+		}
 		p.open[string(earlier)] = true
+		for _, in := range p.data.opens(rec.ID) {
+			p.open[in] = true
+		}
 	}
 	p.toList()
 	p.focus, p.stamp = id, ""

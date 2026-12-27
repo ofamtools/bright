@@ -3,6 +3,13 @@ package domain
 // RecordReleasesSetting turns the records of releases on and off.
 const RecordReleasesSetting = "releases.record"
 
+// PipelinesGroupSetting makes one row of all runs for the same version, and of those that make the same
+// branch ready. Off: a row for each run.
+const PipelinesGroupSetting = "ui.pipelines_group_releases"
+
+// ReleasesPageSetting shows the tab Releases beside Pipelines.
+const ReleasesPageSetting = "ui.releases_page"
+
 // The states of a release.
 const (
 	ReleasePlanned = "planned"

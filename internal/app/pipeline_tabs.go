@@ -20,6 +20,7 @@ var pipelineTabs = []workTab{
 	{id: pagePipelines, label: "Pipelines"},
 	{id: pageHelpers, label: "Helpers", setting: domain.HelpersPageSetting},
 	{id: pageLanes, label: "Lanes"},
+	{id: pageReleases, label: "Releases", setting: domain.ReleasesPageSetting},
 }
 
 func (a *App) pipelinesPageOn() bool {

@@ -2,8 +2,11 @@ package runs
 
 import (
 	"cmp"
+	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
+	"time"
 
 	"bright/internal/domain"
 	"bright/internal/page"
@@ -62,7 +65,16 @@ func look(st state, pal render.Palette) (string, vt.Color) {
 
 // partLook is the sign of step i of a run.
 func (r run) partLook(i int, pal render.Palette) (string, vt.Color) {
-	switch r.steps[i].Status {
+	return r.stepLook(r.steps[i], pal)
+}
+
+func (r run) stepColor(st page.StepResult, pal render.Palette) vt.Color {
+	_, col := r.stepLook(st, pal)
+	return col
+}
+
+func (r run) stepLook(st page.StepResult, pal render.Palette) (string, vt.Color) {
+	switch st.Status {
 	case "passed":
 		return look(done, pal)
 	case "failed":
@@ -93,11 +105,16 @@ func whoColor(kind string, pal render.Palette, you bool) vt.Color {
 func (p *Page) wide() bool    { return p.lastW >= wideW }
 func (p *Page) listRows() int { return max(1, p.lastH-4) }
 
+// isTall is a row with a second line, where there is no room beside its name.
+func (p *Page) isTall(l line) bool {
+	return !p.wide() && l.id() != string(earlier) && l.depth() == 0
+}
+
 // rowHeight is the lines of a row with the heading above it and the steps below it.
 func (p *Page) rowHeight(i int, first bool) int {
 	rows := p.data.rows()
 	l, h := rows[i], 1
-	if !p.wide() && l.id() != string(earlier) {
+	if p.isTall(l) {
 		h = 2
 	}
 	if i == 0 || rows[i-1].section() != l.section() {
@@ -117,6 +134,9 @@ func (p *Page) unfolded(l line) int {
 	}
 	if r, ok := l.ofRun(); ok {
 		return len(r.parts())
+	}
+	if l.within() != nil {
+		return 0 // what is in it has rows of its own
 	}
 	target, _ := l.ofPipe()
 	return len(target.steps())
@@ -143,6 +163,10 @@ func (p *Page) drawList(c page.Canvas, s page.Snapshot) string {
 		}
 		end = c.Screen.DrawText(end, r.Y, x+w-end, fmt.Sprintf("%d %s", part.n, part.text), fg, pal.Bg, attr)
 	}
+	if n := p.data.bundled(needsYou, atWork, today); n > 0 {
+		end = c.Screen.DrawText(end, r.Y, x+w-end, " · ", pal.Muted, pal.Bg, 0)
+		c.Screen.DrawText(end, r.Y, x+w-end, plural(n, "run", "runs")+" in them", pal.Muted, pal.Bg, 0)
+	}
 	if len(rows) == 0 {
 		text := "There is no pipeline yet. n makes the first one."
 		if s.Search() != "" {
@@ -160,12 +184,16 @@ func (p *Page) drawList(c page.Canvas, s page.Snapshot) string {
 				y++
 			}
 			if l.section() != earlier && y < bottom {
-				heading(c, x, w, string(l.section()), fmt.Sprint(p.data.count(l.section()))).draw(y)
+				more := fmt.Sprint(p.data.count(l.section()))
+				if l.section() == today && p.data.grouped() {
+					more += "  one row for each version"
+				}
+				heading(c, x, w, string(l.section()), more).draw(y)
 				y++
 			}
 		}
 		h := 1
-		if !p.wide() && l.id() != string(earlier) {
+		if p.isTall(l) {
 			h = 2
 		}
 		if y+h > bottom {
@@ -184,6 +212,19 @@ func (p *Page) listHint(l line) string {
 	fold := "space its steps"
 	if p.open[l.id()] {
 		fold = "space close"
+	}
+	if g, ok := p.onBundle(); ok {
+		if !p.open[l.id()] {
+			fold = "space its runs"
+		}
+		out := "enter open it · "
+		if l.isSet() {
+			out = ""
+		}
+		if out += fold; !l.isSet() && g.state() == working {
+			out += " · v its agent · P pause · x stop"
+		}
+		return out + " · / find"
 	}
 	if r, ok := l.ofRun(); ok {
 		out := "enter open · " + fold
@@ -221,17 +262,25 @@ func (p *Page) drawLine(c page.Canvas, s page.Snapshot, l line, i, x, y, w, h in
 	hit(c, x, y, w, h, "row", i, 0)
 	r, isRun := l.ofRun()
 	target, isPipe := l.ofPipe()
-	if !isRun && !isPipe {
+	if l.depth() > 0 {
+		p.drawInside(c, l, x, y, w, bg)
+		return
+	}
+	g, isGroup := l.ofBundle()
+	if !isRun && !isPipe && !isGroup {
 		fold := "▸"
 		if p.open[string(earlier)] || s.Search() != "" {
 			fold = "▾"
 		}
 		end := c.Screen.DrawText(x+2, y, w-2, fold+" EARLIER", pal.Cyan, bg, vt.AttrBold)
-		c.Screen.DrawText(end+2, y, w, plural(p.data.count(earlier), "run", "runs"), pal.Muted, bg, 0)
+		c.Screen.DrawText(end+2, y, w, p.data.away(), pal.Muted, bg, 0)
 		return
 	}
 	rec := target.record()
-	if isRun {
+	switch {
+	case isGroup:
+		rec = g.about().Record()
+	case isRun:
 		rec = r.record()
 	}
 	starred := rec.BoolProp("starred")
@@ -240,7 +289,7 @@ func (p *Page) drawLine(c page.Canvas, s page.Snapshot, l line, i, x, y, w, h in
 	nameX := x + render.StarGutterWidth + 2
 	right := x + w - ageW
 	fg, attr := render.StarredText(starred, pal.Text, vt.AttrBold, pal)
-	nameW, pipeW, barW := columns(w)
+	nameW, pipeW, barW := columns(w, p.data.grouped())
 	if isPipe {
 		fold := "▸"
 		if p.open[l.id()] {
@@ -266,43 +315,138 @@ func (p *Page) drawLine(c page.Canvas, s page.Snapshot, l line, i, x, y, w, h in
 		c.Screen.DrawTruncated(at, y, x+w-len(you)-2-at, what, pal.TextDim, bg, 0)
 		return
 	}
-	sign, col := look(r.state(), pal)
+	v := rowOf(l, p.data)
+	sign, col := look(v.st, pal)
 	c.Screen.DrawText(nameX-2, y, 1, sign, col, bg, vt.AttrBold)
-	c.Screen.DrawText(right, y, ageW, fmt.Sprintf("%*s", ageW, domain.AgeSince(r.last(), s.Now())), pal.TextDim, bg, 0)
-	c.Screen.DrawTruncated(nameX, y, nameW, r.name(), fg, bg, attr)
+	c.Screen.DrawText(right, y, ageW, fmt.Sprintf("%*s", ageW, domain.AgeSince(v.last, s.Now())), pal.TextDim, bg, 0)
+	at := nameX
+	if v.label != "" {
+		at = c.Screen.DrawTruncated(nameX, y, labelledW, v.label, fg, bg, attr)
+		at = max(at+1, nameX+labelledW+1)
+		attr &^= vt.AttrBold
+	}
+	c.Screen.DrawTruncated(at, y, nameX+nameW-at, v.name, fg, bg, attr)
 	at, lineY := nameX+nameW+2, y
-	c.Screen.DrawTruncated(at, y, min(pipeW, right-1-at), r.pipeline(), pal.Muted, bg, 0)
+	c.Screen.DrawTruncated(at, y, min(pipeW, right-1-at), v.kind, pal.Muted, bg, 0)
 	at += pipeW + 2
 	if h == 2 {
 		at, lineY, right = nameX, y+1, x+w+1
 	}
 	unit, gap := render.SegmentUnit(p.data.segments(), barW)
-	c.Screen.DrawSegmentBar(at, lineY, barW, unit, gap, r.bar(pal), bg)
+	bar := r.bar(pal)
+	if p.data.grouped() {
+		bar = squeeze(stepBar(v.steps, v.stepLook, pal), barW)
+		unit, gap = render.SegmentUnit(len(bar), barW)
+	}
+	c.Screen.DrawSegmentBar(at, lineY, barW, unit, gap, bar, bg)
 	at += barW + 1
-	c.Screen.DrawText(at, lineY, countW, fmt.Sprintf("%*s", countW, fmt.Sprintf("%d/%d", r.passed(), len(r.parts()))), pal.TextDim, bg, 0)
+	if len(v.steps) > 0 || !isGroup {
+		c.Screen.DrawText(at, lineY, countW, fmt.Sprintf("%*s", countW, fmt.Sprintf("%d/%d", v.passed, len(v.steps))), pal.TextDim, bg, 0)
+	}
 	at += countW + 2
 	sayCol := pal.TextDim
-	if l.section() == needsYou {
+	if l.section() == needsYou || isGroup && v.st == working {
 		sayCol = col
 	}
-	c.Screen.DrawTruncated(at, lineY, right-1-at, r.sentence(), sayCol, bg, 0)
+	c.Screen.DrawTruncated(at, lineY, right-1-at, v.says, sayCol, bg, 0)
+}
+
+const labelledW = 9 // "v0.3.148"
+
+// rowView is what a row shows of a run, or of a bundle of them.
+type rowView struct {
+	st                      state
+	label, name, kind, says string
+	steps                   []page.StepResult
+	stepLook                func(page.StepResult, render.Palette) vt.Color
+	passed                  int
+	last                    time.Time
+}
+
+func rowOf(l line, b board) rowView {
+	g, isGroup := l.ofBundle()
+	r, _ := l.ofRun()
+	if isGroup {
+		r, _ = g.main()
+	}
+	v := rowView{st: r.state(), name: r.name(), kind: r.pipeline(), says: r.sentence(), steps: r.parts(), passed: r.passed(), last: r.last()}
+	if b.grouped() {
+		progress := b.progress(r)
+		v.steps, v.stepLook = progress.Steps(), r.stepColor
+		if isGroup {
+			v.st, v.label, v.name, v.kind, v.says, v.last = g.state(), g.about().Label(), g.about().Name(), g.about().Kind(), g.sentence(progress), g.last()
+		}
+	}
+	return v
+}
+
+// drawInside draws a run, or those that made something ready, below what they worked for.
+func (p *Page) drawInside(c page.Canvas, l line, x, y, w int, bg vt.Color) {
+	pal, g := c.Palette, l.within()
+	var name, doer, what string
+	var st state
+	var ran time.Duration
+	fold := ""
+	if r, ok := l.ofRun(); ok {
+		name, doer, what, st = g.inside(r)
+		if ran = r.took(); l.depth() > 1 {
+			name = what
+			if what = ""; st != done {
+				what = r.sentence()
+			}
+		}
+		c.Screen.MarkRecord(r.record(), render.Rect{X: x, Y: y, W: w, H: 1})
+	} else {
+		name, doer, what, st, ran = g.insideReady()
+		if fold = " ▸"; p.open[l.id()] {
+			fold = " ▾"
+		}
+	}
+	sign, col := look(st, pal)
+	drawTree(c, l.arms(), x+4, y, w-4, bg, sign, col, name+fold, doer, pal.Violet, what, took(ran))
 }
 
 // columns are the widths of the name, of the pipeline and of the bar.
-func columns(w int) (name, pipe, bar int) {
-	if w < wideW-4 {
+func columns(w int, grouped bool) (name, pipe, bar int) {
+	switch {
+	case w < wideW-4 && grouped:
+		return max(16, (w-10)*4/5), max(8, (w-10)/5-2), 16
+	case w < wideW-4:
 		return max(16, (w-10)*3/5), max(8, (w-10)*2/5-2), 16
+	case grouped:
+		return w * 40 / 100, w * 12 / 100, max(15, w*12/100)
 	}
 	return w * 26 / 100, w * 14 / 100, max(15, w*12/100)
 }
 
-func (r run) bar(pal render.Palette) []render.Segment {
-	out := make([]render.Segment, len(r.steps))
-	for i := range r.steps {
-		_, col := r.partLook(i, pal)
-		out[i] = render.Segment{Rune: '━', FG: col, Attr: vt.AttrBold}
-		if r.steps[i].Status == "pending" {
+func (r run) bar(pal render.Palette) []render.Segment { return stepBar(r.steps, r.stepColor, pal) }
+
+func stepBar(steps []page.StepResult, color func(page.StepResult, render.Palette) vt.Color, pal render.Palette) []render.Segment {
+	out := make([]render.Segment, len(steps))
+	for i, st := range steps {
+		out[i] = render.Segment{Rune: '━', FG: color(st, pal), Attr: vt.AttrBold}
+		if st.Status == "pending" {
 			out[i] = render.Segment{Rune: '─', FG: pal.Muted}
+		}
+	}
+	return out
+}
+
+// squeeze makes a bar fit that has more steps than there are cells: each cell shows the last step in
+// it that has begun, so that the end of what is done stays right.
+func squeeze(bar []render.Segment, w int) []render.Segment {
+	n := len(bar)
+	if n <= w || w <= 0 {
+		return bar
+	}
+	out := make([]render.Segment, w)
+	for i := range out {
+		from, to := i*n/w, (i+1)*n/w
+		out[i] = bar[from]
+		for _, seg := range bar[from:to] {
+			if seg.Rune == '━' {
+				out[i] = seg
+			}
 		}
 	}
 	return out
@@ -313,6 +457,7 @@ func (p *Page) drawUnfolded(c page.Canvas, s page.Snapshot, l line, x, y, w, bot
 	n := p.unfolded(l)
 	r, isRun := l.ofRun()
 	target, _ := l.ofPipe()
+	x, w = x+3*l.depth(), w-3*l.depth()
 	for i := 0; i < n && y < bottom; i, y = i+1, y+1 {
 		if isRun {
 			r.drawPart(c, i, n, x+4, y, w-4, c.Palette.Bg)
@@ -334,11 +479,28 @@ func (p *Page) drawUnfolded(c page.Canvas, s page.Snapshot, l line, x, y, w, bot
 	return y
 }
 
+// isList is how a list of data begins, also one that was cut. "[main 1a2b3c] Fix it" is text.
+var isList = regexp.MustCompile(`^\[\s*[\[{"\]]`)
+
+// ofData is a word for output that is meant for the next step and not for people.
+func ofData(output string) (string, bool) {
+	output = strings.TrimSpace(output)
+	if !strings.HasPrefix(output, "{") && !isList.MatchString(output) && !strings.HasSuffix(output, "\n}") {
+		return "", false
+	}
+	var data struct{ Answer, Tag, Branch string }
+	_ = json.Unmarshal([]byte(output), &data)
+	return cmp.Or(oneLine(data.Answer), data.Tag, data.Branch, "done"), true
+}
+
 // came is what a step gave, in a few words.
 func (r run) came(i int) string {
 	p := r.steps[i]
 	switch p.Status {
 	case "passed":
+		if text, ok := ofData(p.Output); ok {
+			return text
+		}
 		lines := strings.Split(clean(p.Output), "\n")
 		if kindOf(p.Kind) == kindCommand && len(p.Output) < storedOutput {
 			return lastLine(lines)
@@ -377,19 +539,26 @@ func (r run) drawPart(c page.Canvas, i, n, x, y, w int, bg vt.Color) {
 }
 
 func drawBranch(c page.Canvas, i, n, x, y, w int, sign string, signCol vt.Color, name, doer string, doerCol vt.Color, what, long string) {
-	pal, arm := c.Palette, "├─"
+	arm := "├─"
 	if i == n-1 {
 		arm = "└─"
 	}
-	c.Screen.DrawText(x, y, 2, arm, pal.Border, pal.Bg, 0)
-	c.Screen.DrawText(x+3, y, 1, sign, signCol, pal.Bg, vt.AttrBold)
+	drawTree(c, arm, x, y, w, c.Palette.Bg, sign, signCol, name, doer, doerCol, what, long)
+}
+
+// drawTree draws a line of a tree. What comes after the name stands in the same columns at any depth.
+func drawTree(c page.Canvas, arm string, x, y, w int, bg vt.Color, sign string, signCol vt.Color, name, doer string, doerCol vt.Color, what, long string) {
+	pal, end := c.Palette, x+w
+	more := render.StringWidth(arm) - 2
+	c.Screen.DrawText(x, y, 2+more, arm, pal.Border, bg, 0)
+	c.Screen.DrawText(x+3+more, y, 1, sign, signCol, bg, vt.AttrBold)
 	const doerW, longW = 11, 8
 	nameW := min(34, (w-20)*2/5)
 	at := x + 5
-	c.Screen.DrawTruncated(at, y, nameW, name, pal.Text, pal.Bg, 0)
+	c.Screen.DrawTruncated(at+more, y, nameW-more, name, pal.Text, bg, 0)
 	at += nameW + 2
-	c.Screen.DrawTruncated(at, y, doerW, doer, doerCol, pal.Bg, 0)
+	c.Screen.DrawTruncated(at, y, doerW, doer, doerCol, bg, 0)
 	at += doerW + 2
-	c.Screen.DrawTruncated(at, y, x+w-longW-1-at, what, pal.TextDim, pal.Bg, 0)
-	c.Screen.DrawText(x+w-longW, y, longW, fmt.Sprintf("%*s", longW, long), pal.Muted, pal.Bg, 0)
+	c.Screen.DrawTruncated(at, y, end-longW-1-at, what, pal.TextDim, bg, 0)
+	c.Screen.DrawText(end-longW, y, longW, fmt.Sprintf("%*s", longW, long), pal.Muted, bg, 0)
 }
