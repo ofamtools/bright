@@ -454,15 +454,16 @@ func (a *App) baseFacts() domain.Facts {
 	dot, focused := a.ui.dots.Focused()
 	f := domain.Facts{
 		DotFocused: focused, DotCount: a.ui.dots.Count(), DotKind: dot.Kind, DotID: dot.Ref.ID,
-		Page:        string(a.ui.page),
-		MajorMode:   a.inputMode(),
-		FocusedKind: rec.Kind,
-		FocusedID:   rec.ID,
-		HasFocus:    hasFocus,
-		OverlayOpen: a.ui.overlay != overlayNone,
-		OverlayKind: string(a.ui.overlay),
-		LiveAttach:  a.ui.majorMode == "terminal",
-		Filtering:   a.searchBox().Text != "" || a.ui.searchEditing,
+		Page:         string(a.ui.page),
+		MajorMode:    a.inputMode(),
+		FocusedKind:  rec.Kind,
+		FocusedID:    rec.ID,
+		FocusedProps: nonEmptyProps(rec, hasFocus),
+		HasFocus:     hasFocus,
+		OverlayOpen:  a.ui.overlay != overlayNone,
+		OverlayKind:  string(a.ui.overlay),
+		LiveAttach:   a.ui.majorMode == "terminal",
+		Filtering:    a.searchBox().Text != "" || a.ui.searchEditing,
 	}
 	if _, _, at := a.tabRow(); at >= 0 {
 		f.Extra = map[string]string{"workTab": "true"}
@@ -520,25 +521,102 @@ func (a *App) minorModes(kind string, hasFocus bool) []string {
 	})
 }
 
+// nonEmptyProps returns the sorted non-empty property names present on rec.
+func nonEmptyProps(rec domain.Record, hasFocus bool) []string {
+	if !hasFocus || len(rec.Props) == 0 {
+		return nil
+	}
+	var out []string
+	for k, v := range rec.Props {
+		if v == nil {
+			continue
+		}
+		if s, ok := v.(string); ok && strings.TrimSpace(s) == "" {
+			continue
+		}
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// composedKinds walks kind and its NounSchema.Also graph in specificity order
+// (own noun first, then composed nouns breadth-first, cycle-safe).
+func (a *App) composedKinds(kind string) []string {
+	kind = strings.TrimSpace(kind)
+	if kind == "" {
+		return nil
+	}
+	schemas := a.nounSchemas()
+	byKind := make(map[string]domain.NounSchema, len(schemas))
+	for _, sc := range schemas {
+		byKind[sc.Kind] = sc
+	}
+	seen := map[string]bool{kind: true}
+	out := []string{kind}
+	for i := 0; i < len(out); i++ {
+		sc, ok := byKind[out[i]]
+		if !ok {
+			continue
+		}
+		for _, also := range sc.Also {
+			also = strings.TrimSpace(also)
+			if also == "" || seen[also] {
+				continue
+			}
+			seen[also] = true
+			out = append(out, also)
+		}
+	}
+	return out
+}
+
+// nounComposes reports whether recKind is or composes targetKind via NounSchema.Also.
+func (a *App) nounComposes(recKind, targetKind string) bool {
+	if recKind == "" || targetKind == "" {
+		return false
+	}
+	return slices.Contains(a.composedKinds(recKind), targetKind)
+}
+
 func (a *App) minorModesForFacts(f domain.Facts) []string {
+	modes := a.ui.cache.modes
 	var minors []string
-	for _, m := range a.ui.cache.modes {
+	seen := map[string]bool{}
+	add := func(id string) {
+		if id != "" && !seen[id] {
+			seen[id] = true
+			minors = append(minors, id)
+		}
+	}
+	if f.HasFocus && f.FocusedKind != "" {
+		for _, kind := range a.composedKinds(f.FocusedKind) {
+			for _, m := range modes {
+				if !m.BoolProp("enabled") {
+					continue
+				}
+				if strings.TrimSpace(m.StringProp("targetKind")) != kind {
+					continue
+				}
+				if whenExpr := strings.TrimSpace(m.StringProp("when")); whenExpr != "" && !keymap.EvalWhen(whenExpr, f) {
+					continue
+				}
+				add(m.ID)
+			}
+		}
+	}
+	for _, m := range modes {
 		if !m.BoolProp("enabled") {
 			continue
 		}
-		targetKind := strings.TrimSpace(m.StringProp("targetKind"))
+		if strings.TrimSpace(m.StringProp("targetKind")) != "" {
+			continue
+		}
 		whenExpr := strings.TrimSpace(m.StringProp("when"))
-		if targetKind != "" {
-			if !f.HasFocus || f.FocusedKind != targetKind {
-				continue
-			}
-		} else if whenExpr == "" {
+		if whenExpr == "" || !keymap.EvalWhen(whenExpr, f) {
 			continue
 		}
-		if whenExpr != "" && !keymap.EvalWhen(whenExpr, f) {
-			continue
-		}
-		minors = append(minors, m.ID)
+		add(m.ID)
 	}
 	return minors
 }

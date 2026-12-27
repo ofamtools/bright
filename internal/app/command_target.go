@@ -13,6 +13,15 @@ import (
 // commandArgs is what choosing a command from a list fills in from the selected record: its
 // ID and kind when the command is for that noun, or when it needs a record of any kind.
 func commandArgs(sp catalog.ActionSpec, rec domain.Record, ok bool) map[string]any {
+	return commandArgsWithComposition(sp, rec, ok, false)
+}
+
+func (a *App) commandArgsFor(sp catalog.ActionSpec, rec domain.Record, ok bool) map[string]any {
+	composed := ok && !commandTakesNoun(sp, rec.Kind) && a.nounComposes(rec.Kind, sp.Noun)
+	return commandArgsWithComposition(sp, rec, ok, composed)
+}
+
+func commandArgsWithComposition(sp catalog.ActionSpec, rec domain.Record, ok, composed bool) map[string]any {
 	args := map[string]any{}
 	if !ok {
 		return args
@@ -21,15 +30,23 @@ func commandArgs(sp catalog.ActionSpec, rec domain.Record, ok bool) map[string]a
 	for _, p := range sp.Params {
 		needsKind = needsKind || p.Name == "kind" && p.Type == "ref" && p.Required
 	}
-	if !commandTakesNoun(sp, rec.Kind) && !needsKind {
+	direct := commandTakesNoun(sp, rec.Kind)
+	if !direct && !composed && !needsKind {
 		return args
 	}
 	for _, p := range sp.Params {
 		if p.Name == "id" && p.Type == "ref" {
-			args[p.Name] = rec.ID
+			if direct || needsKind || p.TargetKind == "" || p.TargetKind == rec.Kind || p.TargetKindFrom == "kind" {
+				args[p.Name] = rec.ID
+			}
 		}
 		if p.Name == "kind" && p.Type == "ref" {
 			args[p.Name] = rec.Kind
+		}
+		if p.Name == "path" && (p.Type == "file" || p.Type == "dir" || p.Type == "path" || p.Type == "string") {
+			if path := strings.TrimSpace(rec.StringProp("path")); path != "" {
+				args[p.Name] = path
+			}
 		}
 	}
 	return args
@@ -43,12 +60,12 @@ func commandTakesNoun(sp catalog.ActionSpec, kind string) bool {
 // selected record, or else its nearest parent that the command is for. A command that picks
 // from a list never settles for a parent.
 func (a *App) commandRecord(sp catalog.ActionSpec, rec domain.Record, ok bool) (domain.Record, map[string]any) {
-	args := commandArgs(sp, rec, ok)
+	args := a.commandArgsFor(sp, rec, ok)
 	if !ok || len(args) > 0 || sp.Verb == "pick" {
 		return rec, args
 	}
 	for _, parent := range a.parentsOf(rec) {
-		if args := commandArgs(sp, parent, true); len(args) > 0 {
+		if args := a.commandArgsFor(sp, parent, true); len(args) > 0 {
 			return parent, args
 		}
 	}
@@ -122,7 +139,7 @@ func (a *App) commandTarget(sp catalog.ActionSpec) (target domain.Ref, asks stri
 		return domain.Ref{}, "keys"
 	}
 	rec, args := a.commandRecord(sp, rec, ok)
-	if domain.FormatValue(args["id"]) != "" {
+	if domain.FormatValue(args["id"]) != "" || domain.FormatValue(args["path"]) != "" {
 		return rec.Ref(), ""
 	}
 	if strings.Contains(sp.When, "focusedKind==pipeline") {

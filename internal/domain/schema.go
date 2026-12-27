@@ -78,6 +78,7 @@ type NounSchema struct {
 	Color       string         `json:"color"`
 	Description string         `json:"description"`
 	MinorMode   string         `json:"minorMode,omitempty"`
+	Also        []string       `json:"also,omitempty"`
 	ParentProp  string         `json:"parentProp,omitempty"`
 	Columns     []string       `json:"columns,omitempty"`
 	Properties  []PropertySpec `json:"properties"`
@@ -144,6 +145,14 @@ func (rec Record) NounSchema() NounSchema {
 	}
 	if ns.Icon == "" {
 		ns.Icon = "◆"
+	}
+	if also, ok := rec.Props["also"]; ok {
+		for _, k := range Strings(also) {
+			k = strings.TrimSpace(k)
+			if k != "" && k != ns.Kind && !slices.Contains(ns.Also, k) {
+				ns.Also = append(ns.Also, k)
+			}
+		}
 	}
 	if cols, ok := rec.Props["columns"]; ok {
 		b, _ := json.Marshal(cols)

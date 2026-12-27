@@ -129,6 +129,7 @@ func (a *App) overlayActionItems(facts domain.Facts) []overlayActionItem {
 
 	liveKeys := a.liveActionKeys(evalFacts)
 	showGlobal := a.settingBool("ui.actions_show_global", true)
+	showRelated := a.settingBool("ui.actions_show_related", true)
 	groupByScope := a.settingBool("ui.actions_group_by_scope", true)
 
 	if !groupByScope {
@@ -139,15 +140,18 @@ func (a *App) overlayActionItems(facts domain.Facts) []overlayActionItem {
 			}
 			return filterActionEntriesWithMode(raw, a.filterModeFor("*"), query)
 		}
-		allModes := slices.Clone(ownModes)
-		for _, pm := range parentModes {
-			allModes = append(allModes, pm...)
+		var parentFlat []string
+		if showRelated {
+			for _, pm := range parentModes {
+				parentFlat = append(parentFlat, pm...)
+			}
 		}
-		facts.MinorModes = allModes
 		var raw []overlayActionItem
 		for _, sp := range allSpecs {
-			if facts.HasMinorMode(sp.Mode) {
+			if slices.Contains(ownModes, sp.Mode) {
 				raw = append(raw, overlayActionItem{spec: sp, scope: keymap.ScopeNoun, key: liveKeys[sp.ID]})
+			} else if showRelated && slices.Contains(parentFlat, sp.Mode) {
+				raw = append(raw, overlayActionItem{spec: sp, scope: keymap.ScopeRelated, key: liveKeys[sp.ID]})
 			} else if sp.Mode == "normal" {
 				if keymap.IsPageScopedWhen(sp.When) {
 					if keymap.EvalWhen(sp.When, evalFacts) {
@@ -171,21 +175,23 @@ func (a *App) overlayActionItems(facts domain.Facts) []overlayActionItem {
 		liveKey := liveKeys[sp.ID]
 		bound := liveKey != ""
 
-		if slices.Contains(ownModes, sp.Mode) {
+		if idx := slices.Index(ownModes, sp.Mode); idx >= 0 {
 			candidates = append(candidates, ranked{
 				item:    overlayActionItem{spec: sp, scope: keymap.ScopeNoun, key: liveKey},
-				subrank: 0,
+				subrank: idx,
 				bound:   bound,
 			})
 			continue
 		}
-		if idx := slices.IndexFunc(parentModes, func(pm []string) bool { return slices.Contains(pm, sp.Mode) }); idx >= 0 {
-			candidates = append(candidates, ranked{
-				item:    overlayActionItem{spec: sp, scope: keymap.ScopeNoun, key: liveKey},
-				subrank: 1 + idx,
-				bound:   bound,
-			})
-			continue
+		if showRelated {
+			if idx := slices.IndexFunc(parentModes, func(pm []string) bool { return slices.Contains(pm, sp.Mode) }); idx >= 0 {
+				candidates = append(candidates, ranked{
+					item:    overlayActionItem{spec: sp, scope: keymap.ScopeRelated, key: liveKey},
+					subrank: idx,
+					bound:   bound,
+				})
+				continue
+			}
 		}
 		if sp.Mode == "normal" && (sp.When == "" || keymap.EvalWhen(sp.When, evalFacts)) {
 			if keymap.IsPageScopedWhen(sp.When) {

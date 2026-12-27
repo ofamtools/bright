@@ -37,6 +37,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	if res, handled, err := d.dispatchFileAction(ctx, actionID, args); handled {
 		return res, err
 	}
+	if res, handled, err := d.dispatchAttachmentAction(ctx, actionID, args); handled {
+		return res, err
+	}
 	if res, handled, err := d.dispatchRegisterAction(ctx, actionID, args); handled {
 		return res, err
 	}
