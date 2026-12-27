@@ -101,15 +101,21 @@ func (d *Dispatcher) dispatchBranch(ctx context.Context, actionID string, args m
 		if err != nil {
 			return Result{}, err
 		}
+		d.book.Numbered(ctx, runArg(args), tag)
 		return answer("The next one is "+tag, map[string]any{"tag": tag, "version": strings.TrimPrefix(tag, strArg(args, "prefix"))})
 	case "branch.push":
 		tag, names := strArg(args, "tag"), listArg(args, "branches")
+		d.book.Pushing(ctx, runArg(args), tag, strArg(args, "commit"))
 		commit, err := d.pushOf(ctx, w.repo(), runArg(args), names, tag, strArg(args, "message"), strArg(args, "commit"))
+		if errors.As(err, new(*gitwork.NamelessTagError)) { // it is out all the same
+			d.writePushed(ctx, runArg(args), w.records(), w.folder(), tag, strArg(args, "commit"), strArg(args, "message"))
+		}
 		if err != nil {
 			return Result{}, err
 		}
 		if tag != "" {
 			names = append(names, tag)
+			d.writePushed(ctx, runArg(args), w.records(), w.folder(), tag, commit, strArg(args, "message"))
 		}
 		d.lookAgain(ctx, w.folder())
 		return Result{ActionID: actionID, Message: "Pushed " + strings.Join(names, ", "), Done: map[string]any{"commit": commit, "tag": tag}}, nil
@@ -168,6 +174,7 @@ func (d *Dispatcher) mergeSet(ctx context.Context, actionID string, args map[str
 	if err != nil {
 		return Result{}, err
 	}
+	d.writeMerged(ctx, runArg(args), set)
 	d.lookAgain(ctx, set.Folder)
 	message := fmt.Sprintf("Together in %s: %s", set.Folder, strings.Join(set.Merged, ", "))
 	if len(set.Merged) == 0 {

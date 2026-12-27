@@ -28,6 +28,7 @@ func groupedActions() []ActionSpec {
 		offLimitsActions(),
 		finderActions(),
 		queueActions(),
+		releaseActions(),
 		branchActions(),
 		fileActions(),
 		attachmentActions(),
