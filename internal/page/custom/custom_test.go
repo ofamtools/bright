@@ -21,6 +21,11 @@ type data struct {
 	off   bool // the setting for the keys
 }
 
+func (data) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	return nil, render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}
+}
+func (data) FocusedDot() (domain.DotSpec, bool) { return domain.DotSpec{}, false }
+
 func (d data) Record(ref domain.Ref) (domain.Record, bool) {
 	rec, ok := d.pages[ref.ID]
 	return rec, ok && ref.Kind == rec.Kind

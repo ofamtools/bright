@@ -19,6 +19,11 @@ type world struct {
 	n             int
 }
 
+func (world) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	return nil, render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}
+}
+func (world) FocusedDot() (domain.DotSpec, bool) { return domain.DotSpec{}, false }
+
 func (w world) Schemas() []domain.NounSchema {
 	return []domain.NounSchema{{Kind: "task"}, {Kind: "link"}}
 }
@@ -137,6 +142,11 @@ type treeWorld struct {
 	recs    map[string][]domain.Record
 	treeDef bool
 }
+
+func (treeWorld) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	return nil, render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}
+}
+func (treeWorld) FocusedDot() (domain.DotSpec, bool) { return domain.DotSpec{}, false }
 
 func (w treeWorld) Schemas() []domain.NounSchema        { return w.schemas }
 func (w treeWorld) Find(kind, _ string) []domain.Record { return w.recs[kind] }

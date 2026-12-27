@@ -255,7 +255,8 @@ func (p *Page) drawRunsAt(c page.Canvas, startY, maxRows int, runs []domain.Reco
 		runStarred := s.Starred(run)
 		gx := c.Screen.DrawStarGutter(padX+1, y, runStarred, bg, pal)
 		lblFG, lblAttr := render.StarredText(runStarred, pal.Text, vt.AttrBold, pal)
-		c.Screen.DrawTruncated(gx, y, max(8, taskColW-1-render.StarGutterWidth), cmp.Or(info.Task, run.Title()), lblFG, bg, lblAttr)
+		taskEnd := page.DrawRightDots(c.Screen, gx+10, padX+taskColW-1, y, run, bg, pal, s)
+		c.Screen.DrawTruncated(gx, y, max(8, taskEnd-gx), cmp.Or(info.Task, run.Title()), lblFG, bg, lblAttr)
 		c.Screen.DrawText(padX+taskColW, y, stateColW-1, runSt, pal.SemanticColor(runSt), bg, vt.AttrBold)
 
 		for si := range steps {

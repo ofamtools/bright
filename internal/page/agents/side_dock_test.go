@@ -22,6 +22,11 @@ type sideDockWorld struct {
 	starred  map[string]bool
 }
 
+func (sideDockWorld) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	return nil, render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}
+}
+func (sideDockWorld) FocusedDot() (domain.DotSpec, bool) { return domain.DotSpec{}, false }
+
 func (w sideDockWorld) Workspace(taskID string) []page.Pane {
 	if taskID == "" {
 		return w.panes

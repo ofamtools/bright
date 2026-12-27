@@ -11,33 +11,57 @@ import (
 // standardRefTargets maps universal cross-noun reference property names to their target noun kind
 // so even schemaless or user-defined records automatically join the connected graph.
 var standardRefTargets = map[string]string{
-	"projectId":         "project",
-	"themeId":           "theme",
-	"taskId":            "task",
-	"paneId":            "pane",
-	"activePaneId":      "pane",
-	"pipelineId":        "pipeline",
-	"defaultPipelineId": "pipeline",
-	"runId":             "run",
-	"turnId":            "turn",
-	"harness":           "harness",
-	"profileId":         "profile",
-	"documentId":        "document",
-	"prId":              "pr",
-	"questionId":        "question",
-	"decisionId":        "decision",
-	"scheduleId":        "schedule",
-	"pomodoroId":        "pomodoro",
-	"repoId":            "repo",
-	"worktreeId":        "worktree",
+	"projectId":          "project",
+	"themeId":            "theme",
+	"taskId":             "task",
+	"laneId":             "lane",
+	"paneId":             "pane",
+	"activePaneId":       "pane",
+	"orchestratorPaneId": "pane",
+	"parentPaneId":       "pane",
+	"fromPaneId":         "pane",
+	"pipelineId":         "pipeline",
+	"defaultPipelineId":  "pipeline",
+	"runId":              "run",
+	"turnId":             "turn",
+	"replyToTurnId":      "turn",
+	"harness":            "harness",
+	"profileId":          "profile",
+	"documentId":         "document",
+	"pageId":             "page",
+	"linkId":             "link",
+	"contextId":          "context",
+	"prId":               "pr",
+	"questionId":         "question",
+	"decisionId":         "decision",
+	"scheduleId":         "schedule",
+	"pomodoroId":         "pomodoro",
+	"repoId":             "repo",
+	"worktreeId":         "worktree",
+	"checklistId":        "checklist",
+	"topicId":            "topic",
+	"queueId":            "queue",
+	"queueEntryId":       "queue_entry",
+	"serviceId":          "service",
+	"summaryReportId":    "summary_report",
+	"promptId":           "prompt",
+	"commandId":          "command",
+	"dirId":              "dir",
+	"fileId":             "file",
+	"answerId":           "answer",
+	"answerTo":           "message",
 }
 
-// HubRank sorts operational records first and shared metadata last.
+// HubRank sorts high-value artifacts and asks first, core work records next,
+// and fine-grained or shared metadata nouns last.
 func HubRank(kind string) int {
 	switch kind {
-	case "project", "task", "pane", "turn", "run", "pipeline", "step", "document", "pr", "question", "decision", "snippet", "link", "slack_message", "video", "repo", "worktree":
+	case "page", "document", "pr", "link", "context", "decision", "question", "summary_report", "service", "slack_message", "video", "checklist":
 		return 0
-	case "tag", "harness", "profile", "mode", "binding", "theme", "setting":
+	case "task", "lane", "pane", "run", "pipeline", "queue", "queue_entry", "worktree", "repo", "project", "topic", "prompt", "schedule", "command", "pomodoro", "turn", "step":
+		return 1
+	case "file", "code_file", "dir", "snippet", "checklist_item", "check_in", "message", "answer", "change", "attachment", "image", "clipboard",
+		"tag", "harness", "profile", "mode", "binding", "theme", "setting", "view", "noun", "rule", "scope", "verb", "filter_mode", "seed", "data_version", "provider_usage", "trusted_folder", "cli_action", "extension", "integration", "system_source":
 		return 2
 	default:
 		return 1

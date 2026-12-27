@@ -190,7 +190,7 @@ func (p *Mine) Draw(c page.Canvas, s page.Snapshot) {
 	x := c.Screen.DrawText(r.X+3, r.Y+lay.HeadY, r.W-4, "My questions", pal.Text, pal.Bg, vt.AttrBold) + 2
 	x = c.Screen.DrawFilterChip(x, r.Y+lay.HeadY, r.X+r.W, "By day", !p.byPane, pal)
 	x = c.Screen.DrawFilterChip(x, r.Y+lay.HeadY, r.X+r.W, "By pane", p.byPane, pal)
-	c.Screen.DrawTruncated(x+1, r.Y+lay.HeadY, r.X+r.W-x-2, count(len(rows), "question"), pal.Muted, pal.Bg, 0)
+	headEnd := c.Screen.DrawTruncated(x+1, r.Y+lay.HeadY, r.X+r.W-x-2, count(len(rows), "question"), pal.Muted, pal.Bg, 0)
 	e, ok := p.side.current(rows)
 	if !ok {
 		text := "Nothing here yet. When you ask an agent something, it saves your question with the answer."
@@ -201,7 +201,7 @@ func (p *Mine) Draw(c page.Canvas, s page.Snapshot) {
 		return
 	}
 	if !lay.Single || !p.side.reading() {
-		p.side.drawList(c, rows, s.Now(), func(e entry) look {
+		p.side.drawList(c, s, rows, s.Now(), func(e entry) look {
 			l := look{mark: "✓", color: pal.Emerald}
 			if strings.TrimSpace(e.rec.StringProp("answer")) == "" {
 				l.mark, l.color = "·", pal.Muted
@@ -213,6 +213,9 @@ func (p *Mine) Draw(c page.Canvas, s page.Snapshot) {
 		})
 	}
 	if !lay.Single || p.side.reading() {
+		if !lay.Single {
+			page.DrawRightDots(c.Screen, headEnd+2, r.X+r.W-2, r.Y+lay.HeadY, e.rec, pal.Bg, pal, s)
+		}
 		p.side.drawText(c, p.text(e.rec, s, lay.W, pal), "")
 	}
 	hint := "j/k question · l read"

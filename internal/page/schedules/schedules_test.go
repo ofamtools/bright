@@ -15,6 +15,11 @@ type data struct {
 	records       []domain.Record
 }
 
+func (data) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	return nil, render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}
+}
+func (data) FocusedDot() (domain.DotSpec, bool) { return domain.DotSpec{}, false }
+
 func (d data) Records(kind string) iter.Seq[domain.Record] {
 	return func(yield func(domain.Record) bool) {
 		for _, r := range d.records {

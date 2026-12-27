@@ -142,6 +142,9 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 		if item.Ref.IsZero() {
 			return
 		}
+		if res.TurnID != "" && item.Ref.Kind != "turn" {
+			_, _ = e.store.Relate(ctx, domain.Ref{Kind: "turn", ID: res.TurnID}, "has_artifact", item.Ref, nil)
+		}
 		res.Items = append(res.Items, item)
 		res.CapturedRef = append(res.CapturedRef, item.Ref)
 		if item.Coalesced {
