@@ -1,5 +1,67 @@
 [
 {
+  "version": "v0.3.173",
+  "date": "2026-12-27",
+  "summary": "[[Declarative TUI Views]] for Schedules and Releases, [[Unified Harness Definitions]] in one catalog, and [[Full JSON Built-in Definitions]]",
+  "changes": [
+    {
+      "text": "[[Declarative Schedules Page]] renders Schedules ({page:schedules}) through the new declarative view engine while keeping its layout, dots, and edit flow",
+      "where": "Schedules ({page:schedules})",
+      "open": "schedules",
+      "steps": [
+        {
+          "key": "enter",
+          "does": "opens the edit form for the focused schedule or background record"
+        }
+      ],
+      "expect": "Configured schedules, running services, and active runs display under their section headings with right-side status dots, keep selection across reloads, and open for editing as before.",
+      "feature": "Schedules"
+    },
+    {
+      "text": "[[Declarative Releases & One Release]] runs Releases ({page:releases}) and its release detail page on declarative JSON views with the same layout and controls",
+      "where": "Releases ({page:releases}) and the release detail view (`enter` on a release)",
+      "open": "releases",
+      "steps": [
+        {
+          "key": "space",
+          "does": "folds or unfolds a release row on Releases ({page:releases}), or toggles a section inside a release"
+        },
+        {
+          "key": "enter",
+          "does": "opens the focused release to show its changes, branches, and diff"
+        },
+        {
+          "key": "J",
+          "does": "steps to the older release inside the detail view (`K` steps to the newer one, `esc` goes back)"
+        },
+        {
+          "key": "f",
+          "does": "switches repos on Releases ({page:releases}) when more than one repo has releases"
+        }
+      ],
+      "expect": "Releases and individual release detail pages render identically through the new declarative view engine, folding, stepping across versions, and remembering position across reloads.",
+      "feature": "Releases"
+    },
+    {
+      "text": "[[Unified Harness Definitions]] drives agent spawning, setup hooks and skills, transcript reading, and harness seeding from one shared harness catalog",
+      "where": "Agents ({page:agents}), Data ({page:data}) on `harness` records, and `bright setup`",
+      "open": "agents",
+      "look": "Spawn an agent pane on Agents ({page:agents}), inspect `harness` records on Data ({page:data}), or run `bright setup`.",
+      "expect": "Claude, Codex, Antigravity, OMP, Gemini, and Shell share one harness catalog across spawning, hooks, skill directories, and transcript formats, and newly seeded `harness` records include `hooks`, `transcriptFormat`, `skillDirs`, and `toolCategories`.",
+      "feature": "Harnesses"
+    },
+    {
+      "text": "[[Full JSON Built-in Definitions]] moves the remaining built-in nouns, modes, themes, settings, defaults, and all 260 catalog actions into embedded JSON",
+      "where": "Config ({page:config}), Nouns ({page:nouns}), Data ({page:data}), and the command palette (`:`)",
+      "open": "config",
+      "look": "Open Config ({page:config}), Nouns ({page:nouns}), Data ({page:data}), or the command palette (`:`) after reloading.",
+      "expect": "All built-in nouns, modes, themes, settings, starter records, and catalog actions load from embedded JSON files and appear and behave the same as before.",
+      "feature": "Definitions"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.172",
   "date": "2026-12-27",
   "summary": "[[Shared Markdown Web Viewer]] on `o-mdweb` with unified `bright web serve` index, and [[Serialized Turn Updates & Lane Trees]]",
