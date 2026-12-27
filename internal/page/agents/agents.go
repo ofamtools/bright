@@ -17,6 +17,7 @@ type Page struct {
 	// pane and artifact are the selected rows. They keep a row that is out of range for
 	// when its list grows again.
 	pane, artifact   int
+	back             string    // the pane to select once it is listed, after an update
 	artifacts        list.List // the scroll position of the sidebar
 	lastW, lastH     int
 	sidebar          bool // the sidebar has the focus, not the terminals
@@ -322,6 +323,9 @@ func (p *Page) paneCursor(n, slots int, layout string) page.Cursor {
 }
 
 func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
+	if _, settles := in.(page.Settle); !settles {
+		p.back = ""
+	}
 	switch in := in.(type) {
 	case page.Command:
 		return p.command(in, s)
@@ -611,6 +615,7 @@ func (p *Page) settle(size page.Settle, s page.Snapshot) {
 	}
 	p.settleNoiseFreeScroll(size.W, size.H, s)
 	p.artifacts.SetScrolloff(size.Scrolloff)
+	p.goBack(s)
 	panes := p.workspacePanes(s)
 	layout := p.effectiveLayout(s)
 	slots := p.slotCount(len(panes), layout)

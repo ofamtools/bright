@@ -308,6 +308,9 @@ func (a *App) topBadges(pal render.Palette, facts domain.Facts) []topBadge {
 	if b, any := a.decisionBadge(pal); any {
 		out = append(out, b)
 	}
+	if b, any := a.recordTimeOverlayBadge(pal); any {
+		out = append(out, b)
+	}
 	if a.ui.activeProjectFilter != "" {
 		b := topBadge{label: "@ " + a.ui.activeProjectFilter, fg: pal.Bg, bg: pal.Cyan}
 		if proj, ok := a.projectByID(a.ui.activeProjectFilter); ok {

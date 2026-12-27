@@ -172,6 +172,7 @@ func (p *Page) drawTree(c page.Canvas, s page.Snapshot, lay layout) {
 			age = domain.AgeSince(row.last, s.Now())
 		}
 		c.Screen.DrawText(x+w-ageW, y, ageW, fmt.Sprintf("%*s", ageW, age), dim, bg, 0)
+		c.Screen.MarkRecord(rec, render.Rect{X: x, Y: y, W: w, H: 1})
 		c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: x, Y: y, W: w, H: 1}, Scope: "page", Kind: "row", ID: row.id, Index: top + i})
 	}
 	c.Screen.DrawScrollBadge(x+w, r.Y+1, top, shown, len(rows), pal, pal.Bg)

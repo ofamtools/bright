@@ -368,7 +368,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "ui.indicators.help":
 		msg, err := a.openIndicatorsModal()
 		return dispatch.Result{Message: msg}, true, err
-	case "attachment.paste":
+	case "attachment.paste", "clipboard.capture":
 		recs, err := a.pasteClipboardAttachment()
 		if err != nil {
 			return dispatch.Result{}, true, err

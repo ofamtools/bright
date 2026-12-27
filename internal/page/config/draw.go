@@ -119,6 +119,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		if rec.Kind != "setting" || sumX+8 <= right {
 			searchbox.DrawHighlighted(c.Screen, sumX, y, max(8, right-sumX), sumText, pal.TextDim, bg, 0, sumSpans, pal, highlight)
 		}
+		c.Screen.MarkRecord(rec, render.Rect{X: padX, Y: y, W: contentW, H: 1})
 		c.Screen.AddHit(render.HitZone{
 			Rect:  render.Rect{X: padX - 1, Y: y, W: contentW + 2, H: 1},
 			Scope: "page", Kind: "row", ID: rec.ID, Index: i,

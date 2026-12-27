@@ -170,6 +170,7 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 		}
 	}
 	if fr.hasHub && fr.overlay {
+		c.Screen.CoverRecords(fr.hub)
 		drawHub()
 	}
 	if fr.dock.H > 0 {
@@ -520,6 +521,7 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 				continue
 			}
 			if li == 0 {
+				c.Screen.MarkRecord(t, render.Rect{X: r.X + 1, Y: ry, W: r.W - 2, H: 1})
 				if folding && fv.hasTree() && fv.hasChildren(t.ID) {
 					if p.b.isCollapsed(t.ID) {
 						c.Screen.DrawText(lay.foldX, ry, 2, "▸", pal.Cyan, bg, vt.AttrBold)

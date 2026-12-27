@@ -137,7 +137,10 @@ func (a *App) lookForFile(dir string) {
 
 // modalSpec is a modal of the shell as a dialog, so that it has an answer.
 func (h *pageHost) modalSpec(kind overlayKind) page.Spec {
-	return page.Spec{New: func() page.Page { return h.modals[kind] }, Keys: h.modalKeys[kind]}
+	return page.Spec{New: func() page.Page {
+		p, _ := h.standingModal(kind)
+		return p
+	}, Keys: h.modalKeys[kind]}
 }
 
 // openReader shows a whole file. A folder opens on the Files page instead.

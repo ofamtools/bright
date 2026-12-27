@@ -32,6 +32,7 @@ type Screen struct {
 	cursorY               int
 	indicators            []RenderedIndicator
 	capturedIndicators    []RenderedIndicator
+	recordSlots           []RecordSlot
 	hits                  []HitZone
 	ownerStack            []indicatorScope
 	recordingPaused       bool
@@ -83,6 +84,7 @@ func (s *Screen) BeginFrame(bg vt.Color) {
 	}
 	s.cursorShow = false
 	s.indicators = s.indicators[:0]
+	s.recordSlots = s.recordSlots[:0]
 	s.hits = s.hits[:0]
 	s.ownerStack = s.ownerStack[:0]
 	s.recordingPaused = false

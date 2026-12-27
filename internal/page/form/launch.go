@@ -90,6 +90,7 @@ type Launch struct {
 	cwdCur          int
 	editingPrompt   bool
 	promptBuf       *textedit.Buffer
+	givenPrompt     string // as it was when the dialog opened
 	errMsg          string
 	synced          bool
 	lastVersion     int64
@@ -111,6 +112,7 @@ func LaunchSpec(ask LaunchAsk) page.Spec {
 				presetCwd:       presetCwd,
 				offLimits:       maps.Clone(ask.OffLimits),
 				promptBuf:       textedit.New(ask.Prompt),
+				givenPrompt:     ask.Prompt,
 			}
 		},
 		Keys: launchKeys(),

@@ -600,6 +600,7 @@ func (p *Page) drawActivePanesDock(c page.Canvas, r render.Rect, s page.Snapshot
 			bg = pal.FocusBg
 		}
 		c.Screen.FillRect(render.Rect{X: r.X, Y: y, W: r.W, H: 1}, ' ', pal.Text, bg, 0)
+		c.Screen.MarkRecord(row.pane, render.Rect{X: r.X, Y: y, W: r.W, H: 1})
 		c.Screen.AddHit(render.HitZone{
 			Rect:  render.Rect{X: r.X, Y: y, W: r.W, H: 1},
 			Scope: "page",

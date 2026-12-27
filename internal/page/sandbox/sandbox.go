@@ -83,6 +83,11 @@ func New() *Page {
 	return &Page{capturing: true}
 }
 
+// Keep is only whether it takes keys: the keys that were tried are gone after an update.
+func (p *Page) Keep(page.Snapshot) any { return p.capturing }
+
+func (p *Page) Resume(raw json.RawMessage, _ page.Snapshot) { page.ReadKept(raw, &p.capturing) }
+
 // Spec registers the Binding Sandbox page with the app shell.
 // KeysFirst lets Browse-mode local keys (`i`, `c`, `enter`, `x`, `C`) win over
 // shell shortcuts while Capture mode receives every raw key via RecordKey.

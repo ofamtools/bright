@@ -242,6 +242,11 @@ func (a *App) clickTopBarBadge(z render.HitZone) {
 		a.ui.exitTransientModes()
 		a.resetPrefixes()
 		a.openWhatsNew()
+	case "about":
+		a.dismissOverlayOnMouse()
+		a.ui.exitTransientModes()
+		a.resetPrefixes()
+		a.openAboutModal()
 	case "messages":
 		a.dismissOverlayOnMouse()
 		a.ui.exitTransientModes()
@@ -257,6 +262,12 @@ func (a *App) clickTopBarBadge(z render.HitZone) {
 		a.ui.exitTransientModes()
 		a.resetPrefixes()
 		a.openNewDecisions()
+	case "time_overlay":
+		a.dismissOverlayOnMouse()
+		a.ui.exitTransientModes()
+		a.resetPrefixes()
+		rec, ok := a.focusedRecord()
+		a.openRecordTimeOverlayPicker(rec, ok)
 	case "mode":
 		if _, attached := a.ui.attachedTerminal(); attached {
 			a.ui.detachTerminal()

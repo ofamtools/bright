@@ -137,6 +137,8 @@ func (e *Engine) askAgent(ctx context.Context, step StepSpec, pipeTitle string, 
 	}
 	if handoff.stepIndex == 0 && m.WorktreePath == "" {
 		prompt += "\n\nGit Worktree Policy: If this pipeline changes code in a git repo, create an isolated git worktree first and register it with bright before you change anything in it:\n" +
+			"  git fetch origin; git worktree add --no-track -b <branch> <worktree-path> origin/<main branch>\n" +
+			"  (start at HEAD instead when the checkout has commits that origin does not have and the work needs them, or when there is no origin)\n" +
 			"  bright worktree register --path <worktree-path> --branch <branch>\n" +
 			"(auto-reads $BRIGHT_RUN_ID and $BRIGHT_TASK_ID; all downstream stages will run inside that worktree and attach their artifacts to it)."
 	}

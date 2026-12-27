@@ -34,17 +34,21 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		args[k] = v
 	}
 	if ok {
-		if (rec.Kind == "file" || rec.Kind == "dir") && rec.StringProp("path") != "" {
-			if strings.HasPrefix(actionID, "file.") || strings.HasPrefix(actionID, "dir.") {
+		isFSRecord := rec.Kind == "file" || rec.Kind == "dir"
+		recPath := strings.TrimSpace(rec.StringProp("path"))
+		if recPath != "" {
+			if strings.HasPrefix(actionID, "file.") || strings.HasPrefix(actionID, "dir.") ||
+				strings.HasPrefix(actionID, "image.") || strings.HasPrefix(actionID, "clipboard.") ||
+				strings.HasPrefix(actionID, "attachment.") {
 				if _, hasPath := args["path"]; !hasPath {
-					args["path"] = rec.StringProp("path")
+					args["path"] = recPath
 				}
-				if _, hasProj := args["projectId"]; !hasProj {
+				if _, hasProj := args["projectId"]; !hasProj && isFSRecord {
 					if pid := a.activeProjectID(); pid != "" {
 						args["projectId"] = pid
 					}
 				}
-			} else {
+			} else if isFSRecord {
 				switch actionID {
 				case "record.show", "record.set", "record.toggle_star", "record.toggle_pin",
 					"record.toggle_mark", "record.copy", "record.delete",
@@ -54,14 +58,28 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			}
 		}
 		spec, hasSpec := a.catalog.Get(actionID)
-		nounMatches := !hasSpec || spec.Noun == "" || spec.Noun == "record" || spec.Noun == "relation" || spec.Noun == rec.Kind ||
+		directMatch := !hasSpec || spec.Noun == "" || spec.Noun == "record" || spec.Noun == "relation" || spec.Noun == rec.Kind ||
 			(spec.Noun == "slack" && rec.Kind == "slack_message")
-		if nounMatches && actionID != "lane.archive_finished" {
+		composedMatch := hasSpec && !directMatch && a.nounComposes(rec.Kind, spec.Noun)
+		if directMatch && actionID != "lane.archive_finished" {
 			if _, has := args["id"]; !has {
 				args["id"] = rec.ID
 			}
 			if _, has := args["kind"]; !has {
 				args["kind"] = rec.Kind
+			}
+		} else if composedMatch {
+			for _, p := range spec.Params {
+				if p.Name == "kind" && p.Type == "ref" {
+					if _, has := args["kind"]; !has {
+						args["kind"] = rec.Kind
+					}
+				}
+				if p.Name == "id" && p.Type == "ref" && (p.TargetKind == "" || p.TargetKind == rec.Kind || p.TargetKindFrom == "kind") {
+					if _, has := args["id"]; !has {
+						args["id"] = rec.ID
+					}
+				}
 			}
 		}
 	}
@@ -314,6 +332,14 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			return
 		}
 		a.openThemePicker()
+		return
+	case "ui.time_overlay.pick":
+		_, hasProp := args["prop"]
+		if hasProp || strings.TrimSpace(domain.FormatValue(args["format"])) != "" {
+			a.runAction("ui.time_overlay.pick", args)
+			return
+		}
+		a.openRecordTimeOverlayPicker(rec, ok)
 		return
 	case "ui.page.pick":
 		if pg := domain.FormatValue(args["page"]); pg != "" {

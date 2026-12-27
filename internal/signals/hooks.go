@@ -67,6 +67,7 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 		res.TurnID = turnID
 		res.TookPrompt = ev.step == stepPrompt
 		res.EndedTurn = slices.Contains([]string{stepAnswer, stepInterrupt, stepFailure, stepEnd}, ev.step)
+		res.EndedSession = ev.step == stepEnd && !ev.goesOn
 	}
 
 	// 1. Update pane record with structured hook status & summary (preserving user title/taskId).
@@ -390,13 +391,14 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 	// 9. Generic Structured Artifacts
 	for _, art := range ev.Artifacts {
 		kind := strings.TrimSpace(art.Kind)
-		format := ""
+		format := strings.TrimSpace(art.Format)
 		if art.Path != "" {
-			format = cmp.Or(strings.TrimSpace(art.Format), docFormat(art.Path))
+			format = cmp.Or(format, docFormat(art.Path))
 		}
-		if kind == "" {
-			if art.Path != "" && strings.TrimSpace(art.Body) == "" {
-				kind, _ = e.fileKindForPath(ctx, art.Path, format)
+		if kind == "" || kind == "document" {
+			if strings.TrimSpace(art.Body) == "" && (art.Path != "" || format != "" || art.Title != "") {
+				checkPath := cmp.Or(strings.TrimSpace(art.Path), strings.TrimSpace(art.Title))
+				kind, _ = e.fileKindForPath(ctx, checkPath, format)
 			} else {
 				kind = "document"
 			}

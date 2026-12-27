@@ -215,6 +215,7 @@ func newRow(c page.Canvas, x, y, w int, rec domain.Record, selected bool, s page
 		c.Screen.FillRect(render.Rect{X: x - 1, Y: y, W: w + 2, H: 1}, ' ', pal.Text, bg, 0)
 		c.Screen.SetCell(x-1, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 	}
+	c.Screen.MarkRecord(rec, render.Rect{X: x, Y: y, W: w, H: 1})
 	starred := s.Starred(rec)
 	icon, color := s.Style(rec.Kind)
 	return row{

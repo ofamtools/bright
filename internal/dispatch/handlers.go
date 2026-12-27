@@ -37,6 +37,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	if res, handled, err := d.dispatchFileAction(ctx, actionID, args); handled {
 		return res, err
 	}
+	if res, handled, err := d.dispatchAttachmentAction(ctx, actionID, args); handled {
+		return res, err
+	}
 	if res, handled, err := d.dispatchRegisterAction(ctx, actionID, args); handled {
 		return res, err
 	}
@@ -334,13 +337,14 @@ func openExternalAsync(target string) {
 }
 
 // CopyClipboard writes text asynchronously to the OS clipboard (macOS pbcopy,
-// or Linux wl-copy/xclip/xsel), skipping execution when BRIGHT_NO_EXEC=1.
+// or Linux wl-copy/xclip/xsel), skipping execution under noExec() (BRIGHT_NO_EXEC=1
+// or inside `go test` unless BRIGHT_NO_EXEC=0).
 func CopyClipboard(text string) {
 	copyClipboardAsync(text)
 }
 
 func copyClipboardAsync(text string) {
-	if text == "" || os.Getenv("BRIGHT_NO_EXEC") == "1" {
+	if text == "" || noExec() {
 		return
 	}
 	go func() {
@@ -364,9 +368,10 @@ func copyClipboardAsync(text string) {
 }
 
 // ReadClipboard reads plain text from the OS clipboard (macOS pbpaste), returning
-// empty string when unavailable or when BRIGHT_NO_EXEC=1 in headless tests.
+// empty string when unavailable or under noExec() (BRIGHT_NO_EXEC=1 or inside
+// `go test` unless BRIGHT_NO_EXEC=0).
 func ReadClipboard() string {
-	if os.Getenv("BRIGHT_NO_EXEC") == "1" {
+	if noExec() {
 		return ""
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
@@ -433,6 +438,38 @@ func (d *Dispatcher) handleUIHeadless(ctx context.Context, actionID string, args
 			return Result{}, err
 		}
 		return Result{ActionID: actionID, Message: "Theme -> " + theme, Done: theme}, nil
+
+	case "ui.time_overlay.pick":
+		prop, hasProp := args["prop"]
+		format := strings.TrimSpace(strArg(args, "format"))
+		if !hasProp && format == "" {
+			return Result{ActionID: actionID, Message: "Open record time overlay picker", UIEffect: actionID, Meta: args}, nil
+		}
+		var parts []string
+		if hasProp {
+			val := strings.TrimSpace(domain.FormatValue(prop))
+			if strings.EqualFold(val, "off") || strings.EqualFold(val, "none") {
+				val = ""
+			}
+			if _, err := d.store.SetProperty(ctx, domain.Ref{Kind: "setting", ID: domain.RecordTimePropSetting}, "value", val); err != nil {
+				return Result{}, err
+			}
+			if val == "" {
+				parts = append(parts, "off")
+			} else {
+				parts = append(parts, val)
+			}
+		}
+		if format != "" {
+			if format != domain.RecordTimeFormatRelative && format != domain.RecordTimeFormatAbsolute {
+				return Result{}, fmt.Errorf("invalid format %q: want %q or %q", format, domain.RecordTimeFormatRelative, domain.RecordTimeFormatAbsolute)
+			}
+			if _, err := d.store.SetProperty(ctx, domain.Ref{Kind: "setting", ID: domain.RecordTimeFormatSetting}, "value", format); err != nil {
+				return Result{}, err
+			}
+			parts = append(parts, format)
+		}
+		return Result{ActionID: actionID, Message: "Time overlay -> " + strings.Join(parts, " · "), Done: args}, nil
 
 	case "ui.theme.cycle":
 		themes, _ := d.store.List(ctx, domain.Query{Kind: "theme", SortBy: "id"})

@@ -111,7 +111,7 @@ func (v *releaseView) notCompared(s page.Snapshot, win window) string {
 		}
 	}
 	if win.newer(v.version) {
-		return "Its keys, settings and actions show here once this window is updated"
+		return "Its keys, settings and actions show here once Bright is updated"
 	}
 	return "Keys, settings and actions were not compared for this release"
 }
@@ -273,7 +273,7 @@ func (v *releaseView) aboutRow(s page.Snapshot, row releaseRow, win window) (abo
 	id := row.item.Now.ID
 	if row.section == secChanges {
 		if win.newer(v.version) {
-			return said(s, row.rec, cmp.Or(row.rec.StringProp("expect"), row.rec.StringProp("look"))), "enter how to try it · t updates this window"
+			return said(s, row.rec, cmp.Or(row.rec.StringProp("expect"), row.rec.StringProp("look"))), "enter how to try it · t updates Bright"
 		}
 		return said(s, row.rec, cmp.Or(row.rec.StringProp("expect"), row.rec.StringProp("look"), "Where: "+row.rec.StringProp("where"))), "enter how to try it · t take me there · w works · b broken"
 	}

@@ -269,6 +269,9 @@ func (p *Page) drawContent(c page.Canvas, s page.Snapshot, lay layout) {
 	end := c.Screen.DrawText(x, r.Y+1, 2, row.icon, nounCol, pal.Bg, vt.AttrBold)
 	end = c.Screen.DrawTruncated(end+1, r.Y+1, statusX-end-3, row.plural, pal.Text, pal.Bg, vt.AttrBold)
 	meta := fmt.Sprintf("%s · %s", row.kind, pluralWord(row.count, "record"))
+	if len(row.schema.Also) > 0 {
+		meta += " · also: " + strings.Join(row.schema.Also, ", ")
+	}
 	if room := statusX - 2 - (end + 3); room >= 8 {
 		c.Screen.DrawTruncated(end+3, r.Y+1, room, meta, pal.Muted, pal.Bg, 0)
 	}

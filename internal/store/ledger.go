@@ -227,6 +227,18 @@ func seedLatestOnly(ctx context.Context, s *Store) error {
 	}); err != nil {
 		return err
 	}
+	if err := markLatestOnly(ctx, s, "history-pane-term-status-v1", "The History Leaves Out Terminal Activity", map[string][]map[string]any{
+		"pane": {{
+			"name":        "termStatus",
+			"label":       "Terminal Activity",
+			"type":        string(domain.PropEnum),
+			"options":     []string{"active", "quiet", "exited"},
+			"default":     "quiet",
+			"description": "Raw pseudo-terminal output activity (active, quiet, exited), separate from agent or shell command status.",
+		}},
+	}); err != nil {
+		return err
+	}
 	return markHistory(ctx, s, domain.HistoryFinished, "history-finished-only-v1", "Old Steps of an Answer Can Go from the History", map[string][]map[string]any{
 		"turn": {{"name": "response", "type": string(domain.PropText)}},
 	})

@@ -67,3 +67,40 @@ func TestOnlyOneOfManyProcessesGetsATurn(t *testing.T) {
 		t.Fatalf("a write was lost: %v", rec.Props)
 	}
 }
+
+func TestPatchKindOrIDCollisionReturnsErrAlreadyExists(t *testing.T) {
+	ctx := t.Context()
+	st, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	doc, err := st.Create(ctx, "document", "doc-dup", map[string]any{"title": "schema.go", "path": "internal/domain/schema.go"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Create(ctx, domain.CodeFileKind, "doc-dup", map[string]any{"title": "schema.go", "path": "internal/domain/schema.go"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := st.Patch(ctx, doc.Ref(), map[string]any{"kind": domain.CodeFileKind}); !errors.Is(err, ErrAlreadyExists) {
+		t.Fatalf("Patch kind collision err = %v, want ErrAlreadyExists", err)
+	}
+
+	other, err := st.Create(ctx, "document", "doc-other", map[string]any{"title": "other.md"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Patch(ctx, other.Ref(), map[string]any{"id": "doc-dup"}); !errors.Is(err, ErrAlreadyExists) {
+		t.Fatalf("Patch id collision err = %v, want ErrAlreadyExists", err)
+	}
+
+	// Both original records remain intact.
+	if _, err := st.Get(ctx, doc.Ref()); err != nil {
+		t.Fatalf("document:doc-dup missing after failed Patch: %v", err)
+	}
+	if _, err := st.Get(ctx, domain.Ref{Kind: domain.CodeFileKind, ID: "doc-dup"}); err != nil {
+		t.Fatalf("code_file:doc-dup missing after failed Patch: %v", err)
+	}
+}

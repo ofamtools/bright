@@ -34,12 +34,7 @@ func (t *inputTriggerState) badgeText() string {
 
 // filesDialogSpec constructs a stacked dialog spec for the shared File Picker modal.
 func (h *pageHost) filesDialogSpec() page.Spec {
-	return page.Spec{
-		New: func() page.Page {
-			return h.modals[overlayFiles]
-		},
-		Keys: h.modalKeys[overlayFiles],
-	}
+	return h.modalSpec(overlayFiles)
 }
 
 func (a *App) enterInputSubmode() {

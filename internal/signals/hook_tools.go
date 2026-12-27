@@ -65,6 +65,8 @@ func readToolEvent(m map[string]any, ev *HookEvent) {
 		ev.step, ev.State = stepInterrupt, "idle"
 	case "SessionEnd":
 		ev.step, ev.State = stepEnd, "idle"
+		reason := firstString(m, "reason")
+		ev.goesOn = reason == "clear" || reason == "resume"
 	case "PermissionRequest":
 		ev.State = "needs_input"
 	case "Notification":

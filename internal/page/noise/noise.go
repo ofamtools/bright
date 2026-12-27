@@ -317,6 +317,7 @@ func (p *Page) drawWants(c page.Canvas, s page.Snapshot, r render.Rect, lines []
 			continue
 		}
 		rec, _ := p.record(s, want.Opens)
+		c.Screen.MarkRecord(rec, render.Rect{X: r.X, Y: y, W: r.W, H: 1})
 		c.Screen.DrawStarGutter(r.X+1, y, s.Starred(rec), bg, pal)
 		w := &readlog.Pen{Screen: c.Screen, X: r.X + 3, Y: y, End: r.X + r.W, Bg: bg}
 		tone := pal.SemanticColor(want.Tone)

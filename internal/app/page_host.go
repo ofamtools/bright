@@ -67,6 +67,7 @@ type pageHost struct {
 	first     map[pageID]bool     // pages whose keys win over the shell's
 	standIn   func(pageID) pageID // the page that is drawn under this ID
 	queues    queuesHost
+	kept      keptPages
 }
 
 func newPageHost(comp *composer.Box) *pageHost {
@@ -141,11 +142,6 @@ func newPageHost(comp *composer.Box) *pageHost {
 	return h
 }
 
-func (h *pageHost) page(id pageID) (page.Page, bool) {
-	p, ok := h.pages[h.standIn(id)]
-	return p, ok
-}
-
 func (h *pageHost) resetDialog(d dialog)                   { h.dialogs.reset(d) }
 func (h *pageHost) pushDialog(d dialog, shown overlayKind) { h.dialogs.push(d, shown) }
 func (h *pageHost) popDialog() overlayKind                 { return h.dialogs.pop() }
@@ -161,8 +157,7 @@ func (h *pageHost) modal(kind overlayKind) (page.Page, bool) {
 	if d, ok := h.dialogs.top(kind); ok {
 		return d.page(), true
 	}
-	p, ok := h.modals[kind]
-	return p, ok
+	return h.standingModal(kind)
 }
 
 // drawInstead sets which page takes the place of another one.
@@ -513,6 +508,7 @@ func (a *App) openModal(kind overlayKind, start page.Show) {
 	if p, ok := a.hosted.modal(kind); ok {
 		a.ui.overlay = kind
 		a.ui.overlayInsert = false
+		a.hosted.opened(start.Record.Ref())
 		a.do(p, start)
 	}
 }

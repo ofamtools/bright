@@ -157,17 +157,28 @@ func (s *Store) tryPatch(ctx context.Context, ref domain.Ref, patch map[string]a
 		s.mu.Unlock()
 		return before, nil // nothing changed, so there is nothing to write
 	}
+	db, err := s.openDBLocked()
+	if err != nil {
+		s.mu.Unlock()
+		return domain.Record{}, err
+	}
+	if after.Ref() != before.Ref() {
+		var exists bool
+		if qerr := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM records WHERE kind=? AND id=?)`, after.Kind, after.ID).Scan(&exists); qerr != nil {
+			s.mu.Unlock()
+			return domain.Record{}, qerr
+		}
+		if exists {
+			s.mu.Unlock()
+			return domain.Record{}, fmt.Errorf("%w: %s", ErrAlreadyExists, after.Ref())
+		}
+	}
 	if after.Ref() == before.Ref() {
 		after.Epoch = s.moveEpochLocked(wrote(after.Ref()))
 	} else {
 		after.Epoch = s.moveEpochLocked(replaced(before.Ref()), replaced(after.Ref()))
 	}
 
-	db, err := s.openDBLocked()
-	if err != nil {
-		s.mu.Unlock()
-		return domain.Record{}, err
-	}
 	rule := s.historyRuleLocked(ctx, after.Kind)
 	entry := rule.entry(before, after, changed)
 	tx, err := db.BeginTx(ctx, nil)
@@ -180,18 +191,15 @@ func (s *Store) tryPatch(ctx context.Context, ref domain.Ref, patch map[string]a
 		after.Kind, after.ID, string(raw), after.CreatedAt.Format(time.RFC3339Nano), after.UpdatedAt.Format(time.RFC3339Nano), after.Epoch,
 		before.Kind, before.ID, stored,
 	)
-	if err == nil {
-		if n, _ := res.RowsAffected(); n == 0 {
-			err = errChanged
+	if err != nil {
+		if after.Ref() != before.Ref() && isUniqueConstraint(err) {
+			err = fmt.Errorf("%w: %s", ErrAlreadyExists, after.Ref())
 		}
+	} else if n, _ := res.RowsAffected(); n == 0 {
+		err = errChanged
 	}
-	if after.Ref() != before.Ref() {
-		if err == nil {
-			_, err = tx.ExecContext(ctx, `UPDATE relations SET from_kind=?, from_id=? WHERE from_kind=? AND from_id=?`, after.Kind, after.ID, before.Kind, before.ID)
-		}
-		if err == nil {
-			_, err = tx.ExecContext(ctx, `UPDATE relations SET to_kind=?, to_id=? WHERE to_kind=? AND to_id=?`, after.Kind, after.ID, before.Kind, before.ID)
-		}
+	if err == nil && after.Ref() != before.Ref() {
+		_, err = cascadeRelationsTx(ctx, tx, before.Ref(), after.Ref())
 	}
 	if err == nil {
 		err = syncRefRelationsTx(ctx, tx, after, rule.noun(), now)
