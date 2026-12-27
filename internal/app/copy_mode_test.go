@@ -464,3 +464,75 @@ func TestCopyModeStyledSnapshotterOptionalInterface(t *testing.T) {
 		t.Fatalf("expected styled cells preserved via optional styledSnapshotter, got %+v", hist.Styled)
 	}
 }
+
+func TestCopyModeOEditMotionsVisualFindSearchAndReadOnly(t *testing.T) {
+	lines := []string{
+		"alpha foo-bar baz qux",
+		"second line with target_one and target_two",
+		"third line with target_three",
+	}
+	press := func(cm *copyModeState, name string, r rune) (bool, string, bool, string) {
+		return cm.handleKey(keymap.Key{Name: name, Rune: r})
+	}
+
+	// 1. WORD motion (W), char find (f + q must find 'q' instead of quitting!), and visual yank.
+	cm := newCopyModeState("p1", "test", lines, nil, 0, 0, 0, 10, false, false)
+	if closeNow, _, _, _ := press(cm, "f", 'f'); closeNow {
+		t.Fatal("f should wait for char, not close")
+	}
+	if closeNow, _, _, _ := press(cm, "q", 'q'); closeNow {
+		t.Fatal("fq should find 'q' on the line, not quit copy mode")
+	}
+	press(cm, "v", 'v')
+	press(cm, "e", 'e')
+	closeNow, yanked, hasYank, _ := press(cm, "y", 'y')
+	if !closeNow || !hasYank || yanked != "qux" {
+		t.Fatalf("fq + vey = (close=%v, hasYank=%v, yanked=%q), want qux", closeNow, hasYank, yanked)
+	}
+
+	// 2. Counted motion + space visual toggle + o anchor swap + esc leaves visual without closing.
+	cm = newCopyModeState("p1", "test", lines, nil, 0, 0, 0, 10, false, false)
+	press(cm, "2", '2')
+	press(cm, "W", 'W') // skips "alpha " and "foo-bar " -> lands on "baz"
+	press(cm, "space", ' ')
+	press(cm, "e", 'e')
+	press(cm, "o", 'o') // swap anchor/cursor
+	if closeNow, _, _, _ := press(cm, "esc", 0); closeNow {
+		t.Fatal("first esc in visual mode should cancel selection, not close")
+	}
+	if closeNow, _, _, _ := press(cm, "esc", 0); !closeNow {
+		t.Fatal("second esc in normal mode should close copy mode")
+	}
+
+	// 3. Read-only invariant: mutating Vim keys (i, d, x, c, p, r) never alter buffer text.
+	cm = newCopyModeState("p1", "test", lines, nil, 0, 0, 0, 10, false, false)
+	for _, k := range []string{"i", "x", "d", "d", "c", "c", "p"} {
+		press(cm, k, rune(k[0]))
+	}
+	if cm.currentLine() != lines[0] {
+		t.Fatalf("read-only copy mode mutated line: got %q, want %q", cm.currentLine(), lines[0])
+	}
+
+	// 4. Forward search `/` with `n` and `N`, plus `Y` line yank.
+	press(cm, "/", '/')
+	for _, r := range "target_" {
+		press(cm, string(r), r)
+	}
+	press(cm, "enter", 0)
+	if cm.cursorRow() != 1 {
+		t.Fatalf("forward search landed on row %d, want 1", cm.cursorRow())
+	}
+	press(cm, "n", 'n') // target_two on row 1
+	press(cm, "n", 'n') // target_three on row 2
+	if cm.cursorRow() != 2 {
+		t.Fatalf("n advanced to row %d, want 2", cm.cursorRow())
+	}
+	press(cm, "N", 'N') // back to row 1
+	if cm.cursorRow() != 1 {
+		t.Fatalf("N stepped back to row %d, want 1", cm.cursorRow())
+	}
+	closeNow, yanked, hasYank, _ = press(cm, "Y", 'Y')
+	if !closeNow || !hasYank || yanked != lines[1] {
+		t.Fatalf("Y = (close=%v, hasYank=%v, yanked=%q), want %q", closeNow, hasYank, yanked, lines[1])
+	}
+}

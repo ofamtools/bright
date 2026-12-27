@@ -14,6 +14,10 @@ import (
 	"bright/internal/vt"
 )
 
+func init() {
+	sysStatsSamplers.setAutoStart(false)
+}
+
 func newSysStatsTestApp(t *testing.T, width, height int) (*App, *store.Store) {
 	t.Helper()
 	st, err := store.Open(":memory:")

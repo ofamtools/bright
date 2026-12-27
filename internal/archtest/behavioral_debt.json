@@ -2,5 +2,5 @@
   "note": "What was wrong before the gates of Phase 0b came. Entries only go out: a gate fails for anything new, and for an entry that is solved. No key changes to empty this list without the owner.",
   "bindingClashes": [],
   "modalLeaks": [],
-  "editFormGaps": ["createdAt", "updatedAt"]
+  "editFormGaps": []
 }

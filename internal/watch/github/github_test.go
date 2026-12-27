@@ -160,3 +160,25 @@ func TestConfiguredBinCwdConfigDirAndHostForWatcher(t *testing.T) {
 		t.Errorf("restBaseURL = %q", gotREST)
 	}
 }
+
+func TestAllowExecGuardBlocksAndOverrides(t *testing.T) {
+	t.Setenv("BRIGHT_NO_EXEC", "")
+	src := New()
+	src.SetAllowExec(func() bool { return false })
+	if _, err := src.Accounts(t.Context()); err == nil || !strings.Contains(err.Error(), "may not run gh") {
+		t.Fatalf("Accounts() with allowExec=false = %v, want guard error", err)
+	}
+	if _, err := src.ghToken(t.Context(), "octocat"); err == nil || !strings.Contains(err.Error(), "may not run gh") {
+		t.Fatalf("ghToken() with allowExec=false = %v, want guard error", err)
+	}
+	t.Setenv("BRIGHT_NO_EXEC", "1")
+	src.SetAllowExec(func() bool { return true })
+	if src.mayRun() {
+		t.Fatal("mayRun() = true with BRIGHT_NO_EXEC=1, want false")
+	}
+	t.Setenv("BRIGHT_NO_EXEC", "0")
+	src.SetAllowExec(func() bool { return false })
+	if !src.mayRun() {
+		t.Fatal("mayRun() = false with BRIGHT_NO_EXEC=0, want true")
+	}
+}

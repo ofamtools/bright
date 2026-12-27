@@ -13,7 +13,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"testing"
 	"time"
 
 	"bright/internal/domain"
@@ -25,23 +24,21 @@ const endpoint = "https://api.github.com/graphql"
 
 // Source is GitHub as the watcher reads it.
 type Source struct {
-	url    string
-	client *http.Client
-	config func(context.Context) ghcli.Config
-	token  func(ctx context.Context, login string) (string, error)
-	logins func(ctx context.Context) ([]string, error)
+	url       string
+	client    *http.Client
+	config    func(context.Context) ghcli.Config
+	token     func(ctx context.Context, login string) (string, error)
+	logins    func(ctx context.Context) ([]string, error)
+	allowExec func() bool
 }
 
 // New is GitHub with the logins and tokens of gh.
-func New() *Source {
-	return NewWithConfig(nil)
-}
+func New() *Source { return NewWithConfig(nil) }
 
 // NewWithConfig is GitHub using gh settings read dynamically before each call.
 func NewWithConfig(cfg func(context.Context) ghcli.Config) *Source {
 	s := &Source{client: &http.Client{Timeout: 40 * time.Second}, config: cfg}
-	s.token = s.ghToken
-	s.logins = s.ghLogins
+	s.token, s.logins = s.ghToken, s.ghLogins
 	return s
 }
 
@@ -51,13 +48,14 @@ func NewWith(url string, logins func() ([]string, error), token func(context.Con
 	if logins != nil {
 		fn = func(context.Context) ([]string, error) { return logins() }
 	}
-	return &Source{url: url, client: &http.Client{Timeout: 10 * time.Second}, token: token, logins: fn}
+	return &Source{url: url, client: &http.Client{Timeout: 10 * time.Second}, token: token, logins: fn, allowExec: func() bool { return false }}
 }
 
-func (s *Source) Name() string { return domain.PullsSource }
+// SetAllowExec injects a guard controlling whether this Source may run gh.
+func (s *Source) SetAllowExec(fn func() bool) { s.allowExec = fn }
 
+func (s *Source) Name() string                                   { return domain.PullsSource }
 func (s *Source) Accounts(ctx context.Context) ([]string, error) { return s.logins(ctx) }
-
 func (s *Source) cfg(ctx context.Context) ghcli.Config {
 	if s.config == nil {
 		return ghcli.Config{}
@@ -87,20 +85,20 @@ func (s *Source) restBaseURL(ctx context.Context) string {
 	return "https://" + host + "/api/v3"
 }
 
-// mayRun is false in tests, which never start gh or reach GitHub unless they say so.
-func mayRun() bool {
+// mayRun reports whether this Source may start gh or reach GitHub.
+func (s *Source) mayRun() bool {
 	switch strings.TrimSpace(os.Getenv("BRIGHT_NO_EXEC")) {
 	case "1":
 		return false
 	case "0":
 		return true
 	}
-	return !testing.Testing()
+	return s.allowExec == nil || s.allowExec()
 }
 
 // ghLogins reads the logins from gh's own file, without a call to GitHub.
 func (s *Source) ghLogins(ctx context.Context) ([]string, error) {
-	if !mayRun() {
+	if !s.mayRun() {
 		return nil, errors.New("Bright may not run gh here")
 	}
 	cfg := s.cfg(ctx)
@@ -130,7 +128,7 @@ func HostLogins(hosts string) []string {
 // ghToken asks gh for the token of one login. The login is an argument; the token comes back on
 // a pipe and is never an argument. The active login of gh stays as it is.
 func (s *Source) ghToken(ctx context.Context, login string) (string, error) {
-	if !mayRun() {
+	if !s.mayRun() {
 		return "", errors.New("Bright may not run gh here")
 	}
 	cfg := s.cfg(ctx)
