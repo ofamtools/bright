@@ -1,4 +1,8 @@
 [
+{"version":"v0.3.148","since":"v0.3.147",
+"settings":[
+{"what":"new","now":{"id":"ui.custom_page_keys","title":"Custom Pages Take Keys","value":true}}
+]},
 {"version":"v0.3.147","since":"v0.3.146"},
 {"version":"v0.3.146","since":"v0.3.145",
 "settings":[

@@ -1,4 +1,4 @@
-{"version":"v0.3.147",
+{"version":"v0.3.148",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -493,6 +493,7 @@
 ,{"id":"ui.contextual_settings","title":"Scope Contextual Settings Modal (g ,)","value":true}
 ,{"id":"ui.coordination_page","title":"Coordination Page","value":true}
 ,{"id":"ui.copy_mode_inline","title":"Inline Terminal Copy Mode","value":true}
+,{"id":"ui.custom_page_keys","title":"Custom Pages Take Keys","value":true}
 ,{"id":"ui.custom_tag_views","title":"Tasks Custom Multi-Tag Views","value":true}
 ,{"id":"ui.data_cell_focus","title":"Cell-First Focus on Data Tables","value":true}
 ,{"id":"ui.data_tree_default","title":"Default Hierarchical Nouns to Tree View","value":false}

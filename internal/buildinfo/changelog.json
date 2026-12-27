@@ -1,5 +1,69 @@
 [
 {
+  "version": "v0.3.148",
+  "date": "2026-12-27",
+  "summary": "[[Custom Pages]] take keys: tick checkboxes, switch tabs, fold sections, open links, and ask before running actions",
+  "changes": [
+    {
+      "text": "[[Custom Pages]] take keys: `J`/`K` jump between items, `space` ticks checkboxes (`u` undoes), `tab` switches tabs, and `h`/`l` fold sections (`ui.custom_page_keys`)",
+      "where": "Any custom page (`g v`), or Config ({page:config}) for `ui.custom_page_keys`",
+      "open": "focus",
+      "steps": [
+        {
+          "key": "g v",
+          "does": "opens the custom pages picker"
+        },
+        {
+          "key": "enter",
+          "does": "opens a custom page"
+        },
+        {
+          "key": "J or K",
+          "does": "jumps to the next checkbox, tab bar, section, record, link, or action"
+        },
+        {
+          "key": "space",
+          "does": "ticks or unticks a checkbox (or marks a task done); `u` undoes the tick"
+        },
+        {
+          "key": "tab or h or l",
+          "does": "switches tabs (`backtab` goes back) or folds and opens a section"
+        }
+      ],
+      "expect": "A focus bar marks the current line and the footer hints its keys. Ticks save against the live page and update progress bars; turning `ui.custom_page_keys` off returns to scroll-only view with all tabs and sections shown.",
+      "setting": "ui.custom_page_keys",
+      "feature": "Custom Pages"
+    },
+    {
+      "text": "Press `enter` on [[Custom Pages]] to open a record or link, or preview an action with all its arguments before confirming (`ui.custom_page_keys`)",
+      "where": "Any custom page (`g v`) with records, links, or an `actions` block",
+      "open": "focus",
+      "steps": [
+        {
+          "key": "g v",
+          "does": "opens the custom pages picker, then pick a page"
+        },
+        {
+          "key": "J or K",
+          "does": "jumps to a record, link, or action item"
+        },
+        {
+          "key": "enter",
+          "does": "opens the record or web link, or shows a confirmation dialog with every command and argument the action will run"
+        },
+        {
+          "key": "n or esc",
+          "does": "cancels without running (`y` confirms, or opens a form when inputs are needed)"
+        }
+      ],
+      "expect": "Records open in Bright, links open in your browser, and actions read fresh definitions from the store and never run until you confirm.",
+      "setting": "ui.custom_page_keys",
+      "feature": "Custom Pages"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.147",
   "date": "2026-12-27",
   "summary": "[[Pane Status]] keeps monotonic clocks across agent updates, and tests no longer touch your [[Clipboard]]",
