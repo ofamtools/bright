@@ -15,7 +15,8 @@ type DotRenderOptions struct {
 	Style      domain.DotStyle
 	PillBlocks bool // opt-out: restore legacy 3-cell filled pill blocks with space gaps
 	MaxDots    int
-	FocusIdx   int // -1 when focus is on the owner
+	FocusIdx   int  // -1 when focus is on the owner
+	Muted      bool // the owner row is dimmed: only a focused dot keeps its color
 	RowBG      vt.Color
 	Loading    bool
 	ErrMsg     string
@@ -184,6 +185,8 @@ func DrawDotStrip(s *Screen, x, y, maxW int, dots []domain.DotSpec, pal Palette,
 		focused := i == opts.FocusIdx
 		if focused {
 			color = pal.Focus
+		} else if opts.Muted {
+			color = pal.Muted
 		}
 		gap := ""
 		s.beginComposite()
@@ -195,7 +198,11 @@ func DrawDotStrip(s *Screen, x, y, maxW int, dots []domain.DotSpec, pal Palette,
 				gap = " "
 			} else {
 				draw("● ", color, opts.RowBG, 0)
-				draw(label, pal.TextDim, opts.RowBG, 0)
+				labelCol := pal.TextDim
+				if opts.Muted {
+					labelCol = pal.Muted
+				}
+				draw(label, labelCol, opts.RowBG, 0)
 				gap = "  "
 			}
 		case opts.PillBlocks:
@@ -203,7 +210,7 @@ func DrawDotStrip(s *Screen, x, y, maxW int, dots []domain.DotSpec, pal Palette,
 			gap = " "
 		default:
 			glyph := string(DotGlyphRune(dot.Glyph))
-			if focused || DotStatusEmphasized(dot.Status) {
+			if focused || DotStatusEmphasized(dot.Status) && !opts.Muted {
 				draw(glyph, pal.Bg, color, vt.AttrBold)
 			} else {
 				draw(glyph, color, opts.RowBG, vt.AttrBold)

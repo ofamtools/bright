@@ -66,3 +66,33 @@ func TestDotRowsAndDrawRightDots(t *testing.T) {
 		t.Fatalf("DrawRightDots tight space = %d, want 36", got)
 	}
 }
+
+// A list with columns keeps the room of its widest strip free, and a dimmed row has dimmed dots.
+func TestRightDotsWidthAndMutedDots(t *testing.T) {
+	pal := render.DefaultPalette()
+	recs := []domain.Record{{Kind: "lane", ID: "a"}, {Kind: "lane", ID: "b"}}
+	dots := make([]domain.DotSpec, 5)
+	for i := range dots {
+		dots[i] = domain.DotSpec{Kind: "pane", Glyph: "▸", Color: "blue", Status: "blocked", Label: "Pane"}
+	}
+	snap := dotStubSnapshot{dots: dots, opts: render.DotRenderOptions{Style: domain.DotStyleBlocks, MaxDots: 8, FocusIdx: -1}}
+	for maxW, want := range map[int]int{20: 5, 4: 4, 2: 0} {
+		if got := RightDotsWidth(recs, maxW, snap); got != want {
+			t.Errorf("RightDotsWidth(max %d) = %d, want %d", maxW, got, want)
+		}
+	}
+	snap.dots = dots[:1]
+	if got := RightDotsWidth(recs, 20, snap); got != minRightDots {
+		t.Errorf("one dot keeps %d cells free, want %d", got, minRightDots)
+	}
+	snap.dots, snap.opts.FocusIdx = dots[:2], 1
+	scr := render.NewScreen(20, 1)
+	scr.BeginFrame(pal.Bg)
+	DrawMutedRightDots(scr, 0, 20, 0, recs[0], pal.Bg, pal, snap)
+	if got := scr.CellAt(18, 0); got.FG != pal.Muted || got.BG != pal.Bg {
+		t.Errorf("a dot of a dimmed row = %+v, want muted on the row", got)
+	}
+	if got := scr.CellAt(19, 0); got.BG != pal.Focus {
+		t.Errorf("the focused dot of a dimmed row = %+v, want the focus color", got)
+	}
+}

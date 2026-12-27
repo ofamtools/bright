@@ -106,6 +106,12 @@ func (l hubList) draw(c page.Canvas, area render.Rect, start, insetH int, active
 	pal, maxX := c.Palette, area.X+area.W
 	n := max(0, min(area.H, len(l.lines)-start))
 	focused, _ := l.focused()
+	// Rows with columns all leave the same room for dots, so that the columns line up.
+	columns, columnsMaxX := l.columns, maxX
+	if dotsW := page.RightDotsWidth(l.rows, (area.W-30)/4, s); dotsW > 0 {
+		columnsMaxX -= dotsW + 2
+		columns = columnsOf(l.lines, columnsMaxX-area.X-render.StarGutterWidth)
+	}
 	marked := make(map[int]bool)
 	for i, ln := range l.lines[start : start+n] {
 		y, bg := area.Y+i, pal.Bg
@@ -138,9 +144,19 @@ func (l hubList) draw(c page.Canvas, area render.Rect, start, insetH int, active
 		}
 		lineMaxX := maxX
 		if rowRec.ID != "" {
-			lineMaxX = page.DrawRightDots(c.Screen, area.X+22, maxX, y, rowRec, bg, pal, s)
+			dotsMinX, drawDots := area.X+22, page.DrawRightDots
+			if ln.columns {
+				dotsMinX = columnsMaxX
+			}
+			if ln.dimmed {
+				drawDots = page.DrawMutedRightDots
+			}
+			lineMaxX = drawDots(c.Screen, dotsMinX, maxX, y, rowRec, bg, pal, s)
 		}
-		drawHubLine(c, ln, l.columns, area.X, y, lineMaxX, bg, matcher, highlight)
+		if ln.columns {
+			lineMaxX = columnsMaxX
+		}
+		drawHubLine(c, ln, columns, area.X, y, lineMaxX, bg, matcher, highlight)
 	}
 	return n
 }

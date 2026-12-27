@@ -57,32 +57,55 @@ func DrawDetailDots(scr *render.Screen, x, y, w int, rec domain.Record, bg vt.Co
 	return rows
 }
 
+// minRightDots is the least room that a right-aligned dot strip needs.
+const minRightDots = 3
+
+// rightDots is rec's right-aligned dot strip within avail cells. Its width is 0 when there
+// is nothing to draw: rec has no dots, dots are off, or the room is too tight.
+func rightDots(rec domain.Record, avail int, s Snapshot) ([]domain.DotSpec, render.DotRenderOptions, int) {
+	if s == nil || rec.Kind == "" || rec.ID == "" || avail < minRightDots {
+		return nil, render.DotRenderOptions{}, 0
+	}
+	dots, opts := s.Dots(rec)
+	if opts.Style == domain.DotStyleLabels {
+		avail = min(avail, 28)
+	}
+	opts.EmptyHint = ""
+	return dots, opts, render.DotStripWidth(dots, avail, opts)
+}
+
+// RightDotsWidth is the room that the widest right-aligned dot strip of recs needs, at most
+// maxW. A list with columns keeps it free on every row, so that its columns line up.
+func RightDotsWidth(recs []domain.Record, maxW int, s Snapshot) int {
+	widest := 0
+	for _, rec := range recs {
+		_, _, w := rightDots(rec, maxW, s)
+		widest = max(widest, w)
+	}
+	if widest == 0 {
+		return 0
+	}
+	return max(minRightDots, widest)
+}
+
 // DrawRightDots right-aligns a compact dot strip for rec ending at rightX without crossing
 // minX, returning the new right boundary (with a 2-cell gap) for preceding row content.
 // When rec has no dots, dots are off, or space is too tight, rightX is returned unchanged.
 func DrawRightDots(scr *render.Screen, minX, rightX, y int, rec domain.Record, bg vt.Color, pal render.Palette, s Snapshot) int {
-	if s == nil || rec.Kind == "" || rec.ID == "" {
+	return drawRightDots(scr, minX, rightX, y, rec, false, bg, pal, s)
+}
+
+// DrawMutedRightDots is DrawRightDots for a dimmed row.
+func DrawMutedRightDots(scr *render.Screen, minX, rightX, y int, rec domain.Record, bg vt.Color, pal render.Palette, s Snapshot) int {
+	return drawRightDots(scr, minX, rightX, y, rec, true, bg, pal, s)
+}
+
+func drawRightDots(scr *render.Screen, minX, rightX, y int, rec domain.Record, muted bool, bg vt.Color, pal render.Palette, s Snapshot) int {
+	dots, opts, w := rightDots(rec, rightX-minX-2, s)
+	if w == 0 {
 		return rightX
 	}
-	avail := rightX - minX - 2
-	if avail < 3 {
-		return rightX
-	}
-	dots, opts := s.Dots(rec)
-	if opts.Style == domain.DotStyleOff || opts.ErrMsg != "" || len(dots) == 0 {
-		return rightX
-	}
-	opts.RowBG = bg
-	opts.EmptyHint = ""
-	maxW := avail
-	if opts.Style == domain.DotStyleLabels {
-		maxW = min(avail, 28)
-	}
-	stripW := render.DotStripWidth(dots, maxW, opts)
-	if stripW <= 0 || stripW > avail {
-		return rightX
-	}
-	startX := rightX - stripW
-	render.DrawDotStrip(scr, startX, y, stripW, dots, pal, opts)
-	return startX - 2
+	opts.RowBG, opts.Muted = bg, muted
+	render.DrawDotStrip(scr, rightX-w, y, w, dots, pal, opts)
+	return rightX - w - 2
 }
