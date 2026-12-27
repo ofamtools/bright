@@ -117,7 +117,7 @@ func (p *Page) EditorHeight(width, maxH int, snap page.Snapshot) int {
 	if text == "" {
 		return 1
 	}
-	lines, _, _ := composer.WrapRichInput(text, p.text.Cursor(), max(width-2, 12), composer.AttachmentPillsEnabled(snap))
+	lines, _, _ := composer.WrapRichInput(text, p.text.Cursor(), max(width-2, 12), composer.PillsFor(snap))
 	return min(maxH, max(1, len(lines)))
 }
 

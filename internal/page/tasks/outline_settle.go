@@ -10,7 +10,7 @@ func (p *Page) settleFull(w, h int, modalOpen bool, s page.Snapshot) []page.Effe
 	p.followActive(modalOpen, s)
 	base := p.baseTasks(s)
 	if modalOpen {
-		base = allTasks(s)
+		base = filterTasksByScope(allTasks(s), s, "", nil)
 	}
 	fv := p.foldViewFor(base, modalOpen, s)
 	folding := p.foldingEnabled(s)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"bright/internal/dispatch"
 	"bright/internal/domain"
@@ -415,6 +416,37 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		}
 		return
 
+	case "task.move_up", "task.move_down", "task.move_top", "task.move_bottom", "task.move_done":
+		if !ok || rec.Kind != "task" {
+			a.setStatus("Focus a task to move it", true)
+			return
+		}
+		a.dispatchTaskMoveFromUI(actionID, args, rec)
+		return
+
+	case "task.move":
+		if !ok || rec.Kind != "task" {
+			a.setStatus("Focus a task to move it in the tree", true)
+			return
+		}
+		hasDest := strings.TrimSpace(domain.FormatValue(args["position"])) != "" ||
+			strings.TrimSpace(domain.FormatValue(args["parentId"])) != "" ||
+			strings.TrimSpace(domain.FormatValue(args["beforeId"])) != "" ||
+			strings.TrimSpace(domain.FormatValue(args["afterId"])) != "" ||
+			domain.Truthy(args["toRoot"])
+		if hasDest {
+			callArgs := map[string]any{"id": rec.ID}
+			for k, v := range args {
+				callArgs[k] = v
+			}
+			_ = a.runAction("task.move", callArgs)
+			a.refreshCacheIfNeeded()
+			a.refocusMovedTask(rec.ID)
+			return
+		}
+		a.openTaskMovePicker(rec)
+		return
+
 	case "pipeline.attach_step":
 		selPipe, found := a.selectedPipeline()
 		if !found {
@@ -684,7 +716,19 @@ func (a *App) runAction(actionID string, args map[string]any) error {
 	if a.systemAway(actionID, args) {
 		return nil
 	}
+	if actionID == "shell.output" { // it can take long, and stops by itself
+		a.setStatus("Running…", false)
+		a.runAway(actionID, args, time.Hour)
+		return nil
+	}
 	res, err := a.dispatcher.Execute(context.Background(), actionID, args)
+	if err == nil && (actionID == "task.create" || actionID == "task.add_subtask" || actionID == "record.create") {
+		if created, ok := res.Done.(domain.Record); ok && created.Kind == "task" {
+			a.applyActiveScopeToTaskRecord(context.Background(), created)
+		} else if created, ok := res.Data.(domain.Record); ok && created.Kind == "task" {
+			a.applyActiveScopeToTaskRecord(context.Background(), created)
+		}
+	}
 	return a.finished(actionID, args, res, err)
 }
 

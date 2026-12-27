@@ -7,6 +7,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/refpill"
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
 	"bright/internal/vt"
@@ -118,6 +119,7 @@ func (p *Page) measureModal(iw, listAvail int, tasks []domain.Record, curIdx int
 	wrap := tasksWrapEnabled(s)
 	maxLines := modalExpandMaxLines(s, listAvail)
 	visualLines := readlineVisualLines(s)
+	pills := refpill.For(s)
 	caretRow := 0
 	spans, total := computeOutlineSpans(
 		len(tasks),
@@ -137,7 +139,7 @@ func (p *Page) measureModal(iw, listAvail int, tasks []domain.Record, curIdx int
 				hidden = fv.descendantCount(tk.ID)
 			}
 			editing := p.b.editingTask(tk.ID)
-			lay := p.layoutModalRow(2, iw, tk, fv, outline, foldW, hidden, i == curIdx, editing, wrap, maxLines, visualLines)
+			lay := p.layoutModalRow(2, iw, tk, fv, outline, foldW, hidden, i == curIdx, editing, wrap, maxLines, visualLines, pills)
 			if editing {
 				caretRow = lay.curRow
 			}
@@ -178,7 +180,7 @@ func taskModalLayout(x, iw int, tk domain.Record, fv taskFoldView, outline bool,
 	return kind, indent, markerW, textX, textW, showPrio, showStatus, foldBadge
 }
 
-func (p *Page) layoutModalRow(x, iw int, tk domain.Record, fv taskFoldView, outline bool, foldW, hiddenKids int, selected, editing, wrap bool, maxLines int, visualLines bool) modalRowLayout {
+func (p *Page) layoutModalRow(x, iw int, tk domain.Record, fv taskFoldView, outline bool, foldW, hiddenKids int, selected, editing, wrap bool, maxLines int, visualLines bool, pills refpill.Set) modalRowLayout {
 	kind, indent, markerW, textX, textW, showPrio, showStatus, foldBadge := taskModalLayout(x, iw, tk, fv, outline, foldW, hiddenKids, editing)
 	if editing {
 		p.b.setEditWrap(textW, visualLines)
@@ -197,7 +199,7 @@ func (p *Page) layoutModalRow(x, iw int, tk domain.Record, fv taskFoldView, outl
 			showStatus: showStatus,
 		}
 	}
-	lines, truncate, overflowLine := outlineDisplayLines(tk, textW, selected, false, wrap, maxLines)
+	lines, truncate, overflowLine := outlineDisplayLines(tk, pills, textW, selected, false, wrap, maxLines)
 	return modalRowLayout{
 		kind:         kind,
 		lines:        lines,
@@ -280,7 +282,9 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 		taskIcon, taskColName := s.Style("task")
 		doneStrike := tasksDoneStrikethroughEnabled(s)
 		focusPlainTitle := tasksFocusPlainTitleEnabled(s)
+		keepSpacers := tasksKeepSpacersEnabled(s)
 		visualLines := readlineVisualLines(s)
+		pills := refpill.For(s)
 		leftMatcher := tasksLeftMatcher(s)
 		leftHighlight := !leftMatcher.IsEmpty() && s.Flag("ui.filter_highlight", true)
 		for si, ancIdx := range sticky {
@@ -318,7 +322,7 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 			if folding && p.b.isCollapsed(tk.ID) {
 				hidden = fv.descendantCount(tk.ID)
 			}
-			lay := p.layoutModalRow(x, iw, tk, fv, outline, foldW, hidden, selected, editing, wrap, maxLines, visualLines)
+			lay := p.layoutModalRow(x, iw, tk, fv, outline, foldW, hidden, selected, editing, wrap, maxLines, visualLines, pills)
 
 			bg := pal.Surface
 			if selected || editing {
@@ -328,6 +332,7 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 			st := tk.StringProp("status")
 			starred := tk.BoolProp("starred")
 			unstyled := isTaskUnstyled(tk)
+			blankSpacer := !editing && keepSpacers && isBlankSpacerTask(tk)
 			var tIcon string
 			var tCol, fg vt.Color
 			var markerAttr, attrs vt.Attr
@@ -385,6 +390,16 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 					c.Screen.SetCell(x-1, ry, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 				}
 				gx := c.Screen.DrawStarGutter(x, ry, starred && li == 0, bg, pal)
+				if blankSpacer {
+					if li == 0 && folding && fv.hasTree() && fv.hasChildren(tk.ID) {
+						if p.b.isCollapsed(tk.ID) {
+							c.Screen.DrawText(gx+lay.indent, ry, 2, "▸", pal.Cyan, bg, vt.AttrBold)
+						} else {
+							c.Screen.DrawText(gx+lay.indent, ry, 2, "▾", pal.Muted, bg, 0)
+						}
+					}
+					continue
+				}
 				if li == 0 {
 					if folding && fv.hasTree() && fv.hasChildren(tk.ID) {
 						if p.b.isCollapsed(tk.ID) {
@@ -427,6 +442,9 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 					}
 				} else if lay.overflowLine && li == len(lay.lines)-1 {
 					c.Screen.DrawTruncated(lay.textX, ry, lay.textW, lay.lines[li], pal.Muted, bg, vt.AttrItalic)
+				} else if refpill.Has(lay.lines[li]) {
+					look := refpill.Look{FG: fg, BG: bg, Attrs: attrs, Live: selected, Cut: lay.truncate}
+					pills.Draw(c.Screen, lay.textX, ry, lay.textW, lay.lines[li], look, pal)
 				} else if leftHighlight {
 					spans := leftMatcher.Spans(lay.lines[li])
 					if len(spans) > 0 {

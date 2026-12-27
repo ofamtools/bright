@@ -45,7 +45,7 @@ func registerActions() []ActionSpec {
 		},
 		{
 			ID: "input.submode", Noun: "input", Verb: "submode",
-			Title: "Insert / modal actions sub-mode", Description: "Trigger the insert/modal action sub-mode (ctrl+x) for file picker, context insertion, registers, and prefix completions.",
+			Title: "Insert / modal actions sub-mode", Description: "Trigger the insert/modal action sub-mode (ctrl+x) for file picker, context insertion, registers, command output, references, and sigils.",
 			Tier: "atomic", Mode: "insert", ShortLabel: "insert actions",
 		},
 		{
@@ -59,11 +59,40 @@ func registerActions() []ActionSpec {
 			Tier: "atomic", Mode: "insert", ShortLabel: "insert context",
 		},
 		{
-			ID: "input.complete_prefix", Noun: "input", Verb: "complete_prefix",
-			Title: "Trigger input prefix autocomplete", Description: "Trigger universal input prefix autocomplete (@ paths, / commands, $ skills, # tags) in the active textbox.",
-			Tier: "atomic", Mode: "insert", ShortLabel: "prefix autocomplete",
+			ID: "input.insert_output", Noun: "input", Verb: "insert_output",
+			Title: "Insert the output of a command", Description: "Run a shell command and put what it writes at the cursor of the active textbox. Asks for the command when none is given (ctrl+x !).",
+			Tier: "mid", Mode: "insert", ShortLabel: "insert output",
 			Params: []ParamSpec{
-				{Name: "prefix", Type: "string", Enum: []string{"@", "/", "$", "#"}, Description: "Prefix sigil to trigger (@, /, $, #)"},
+				{Name: "command", Type: "string", Description: "Shell command to run; empty asks for it"},
+			},
+		},
+		{
+			ID: "input.pick_ref", Noun: "input", Verb: "pick_ref",
+			Title: "Insert a reference", Description: "Choose a noun and one of its records, and put a reference to it (/ref:task:task-1234abcd) into the active textbox. It shows as a pill that opens the record.",
+			Tier: "mid", Mode: "insert", ShortLabel: "insert reference",
+			Params: []ParamSpec{
+				{Name: "kind", Type: "ref", TargetKind: "noun", Description: "Noun to choose a record of; empty asks for it"},
+			},
+		},
+		{
+			ID: "shell.output", Noun: "shell", Verb: "output",
+			Title: "Run a command and get its output", Description: "Run a shell command and return what it wrote and its exit code. Keeps no pane and no record; for those use shell run.",
+			Tier: "atomic", Mode: "normal", ShortLabel: "shell output",
+			Params: []ParamSpec{
+				{Name: "command", Type: "string", Required: true, Description: "Shell command to run"},
+				{Name: "cwd", Type: "dir", Description: "Working directory (the one of the pane, task or project if omitted)"},
+				{Name: "timeoutSeconds", Type: "int", Default: 20, Description: "Stop the command after so many seconds"},
+				{Name: "paneId", Type: "ref", TargetKind: "pane", Description: "Pane whose folder to run in"},
+				{Name: "taskId", Type: "ref", TargetKind: "task", Description: "Task whose folder to run in"},
+				{Name: "projectId", Type: "ref", TargetKind: "project", Description: "Project whose folder to run in"},
+			},
+		},
+		{
+			ID: "input.complete_prefix", Noun: "input", Verb: "complete_prefix",
+			Title: "Open the list of a sigil", Description: "Type a sigil and open its list (@ paths, / commands, $ skills, # tags) in the active textbox.",
+			Tier: "atomic", Mode: "insert", ShortLabel: "sigil list",
+			Params: []ParamSpec{
+				{Name: "prefix", Type: "string", Enum: []string{"@", "/", "$", "#"}, Description: "Sigil to type (@, /, $, #)"},
 			},
 		},
 	}
