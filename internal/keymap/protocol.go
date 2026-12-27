@@ -110,6 +110,8 @@ func parseStroke(body string) (stroke, bool) {
 		s.code = '\r'
 	case s.code == '\n':
 		s.code, s.mods = 'j', s.mods|modCtrl
+	case s.code == '[' && s.pressed() == modCtrl:
+		s.code, s.mods = 0x1b, s.mods&^modCtrl
 	case s.code < 0x10000 && unicode.IsUpper(rune(s.code)): // modifyOtherKeys names the shifted letter
 		s.shifted, s.code = s.code, int(unicode.ToLower(rune(s.code)))
 		s.mods |= modShift

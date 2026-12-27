@@ -57,18 +57,37 @@ func lateNounProps() map[string][]map[string]any {
 // offered in every dialog and search, also where no filter mode is used. A guard that the user
 // changed stays.
 func offerFilterModeWhereItWorks(ctx context.Context, s *Store) error {
-	for id, was := range map[string]string{
-		"bind.modal.filter_mode.insert":   "overlayOpen || filtering",
-		"bind.filter.mode.normal":         "filtering",
-		"bind.modal.filter_mode.picker":   "overlayOpen",
-		"bind.modal.filter_mode.picker_m": "overlayOpen",
+	for id, oldGuards := range map[string][]string{
+		"bind.modal.filter_mode.insert":   {"overlayOpen || filtering", "overlayOpen"},
+		"bind.filter.mode.normal":         {"filtering"},
+		"bind.modal.filter_mode.picker":   {"overlayOpen"},
+		"bind.modal.filter_mode.picker_m": {"overlayOpen"},
 	} {
 		rec, err := s.Get(ctx, domain.Ref{Kind: "binding", ID: id})
-		if err == nil && rec.BoolProp("builtin") && rec.StringProp("when") == was {
-			if _, err := s.SetProperty(ctx, rec.Ref(), "when", "filterByMode"); lockedOut(err) != nil {
-				return err
+		if err != nil || !rec.BoolProp("builtin") {
+			continue
+		}
+		when := rec.StringProp("when")
+		for _, was := range oldGuards {
+			if when == was {
+				if _, err := s.SetProperty(ctx, rec.Ref(), "when", "filterByMode"); lockedOut(err) != nil {
+					return err
+				}
+				break
 			}
 		}
+	}
+	return nil
+}
+
+// respectFocusedDotOnPaneAttach updates the saved builtin `spec.pane.attach` guard
+// from an older database so pressing enter on a focused dot opens the dot instead of
+// attaching the pane. Any user-edited guard is preserved.
+func respectFocusedDotOnPaneAttach(ctx context.Context, s *Store) error {
+	rec, err := s.Get(ctx, domain.Ref{Kind: "binding", ID: "spec.pane.attach"})
+	if err == nil && rec.BoolProp("builtin") && rec.StringProp("when") == "focusedKind==pane" {
+		_, err = s.SetProperty(ctx, rec.Ref(), "when", "focusedKind==pane && !dotFocused")
+		return lockedOut(err)
 	}
 	return nil
 }

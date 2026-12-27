@@ -326,8 +326,18 @@ func (a *App) helpEntries(facts domain.Facts) []helpBindingItem {
 
 	var nounRows, pageRows, globalRows, otherRows []helpBindingItem
 	seenPageKey := map[string]bool{}
+	pageKeys := a.activePageHelpBindings(baseFacts.Page)
+	pageTaken := map[string]bool{}
+	for _, pb := range pageKeys {
+		if !a.keymap.HasCustomMatch(pb.Key, baseFacts) {
+			pageTaken[pb.Key] = true
+		}
+	}
 
 	for _, b := range a.keymap.ActiveBindings(baseFacts) {
+		if pageTaken[b.Key] && !a.keymap.HasCustomMatch(b.Key, baseFacts) {
+			continue
+		}
 		sc := keymap.BindingScope(b)
 		switch sc {
 		case keymap.ScopeNoun:
@@ -342,7 +352,7 @@ func (a *App) helpEntries(facts domain.Facts) []helpBindingItem {
 		}
 	}
 
-	for _, pb := range a.activePageHelpBindings(baseFacts.Page) {
+	for _, pb := range pageKeys {
 		if seenPageKey[pb.Key] {
 			continue
 		}

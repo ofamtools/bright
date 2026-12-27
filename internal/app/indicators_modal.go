@@ -45,7 +45,6 @@ func indicatorsModalSpec(scr *render.Screen) page.Spec {
 		New: func() page.Page { return newIndicatorsModalPage(scr) },
 		Keys: []page.Key{
 			{Name: "space", Mode: "normal", Intent: page.Command{Name: "toggle_highlight"}},
-			{Name: " ", Mode: "normal", Intent: page.Command{Name: "toggle_highlight"}},
 			{Name: "enter", Mode: "normal", Intent: page.Command{Name: "toggle_highlight"}},
 			{Name: "h", Mode: "normal", Intent: page.Command{Name: "toggle_highlight"}},
 			{Name: "c", Mode: "normal", Intent: page.Command{Name: "clear_highlight"}},

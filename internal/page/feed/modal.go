@@ -536,7 +536,13 @@ func (m *Card) Draw(c page.Canvas, s page.Snapshot) {
 		if primaryShell != nil {
 			sideHint = "tab side shell · "
 		}
-		footer = "NON-LIVE PTY · " + sideHint + "enter/i/a live attach (ctrl+a z zoom · ctrl+a d detach) · r reply · f cycle view · * star · esc close"
+		leader := domain.DefaultMuxLeader
+		if rec, ok := s.Record(domain.Ref{Kind: "setting", ID: domain.MuxLeaderSetting}); ok {
+			if v := strings.TrimSpace(rec.StringProp("value")); v != "" {
+				leader = v
+			}
+		}
+		footer = "NON-LIVE PTY · " + sideHint + "enter/i/a live attach (" + leader + " z zoom · " + leader + " d detach) · r reply · f cycle view · * star · esc close"
 	}
 	c.Screen.DrawTruncated(x, footerY, iw, footer, pal.Muted, pal.Surface, 0)
 }
