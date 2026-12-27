@@ -111,8 +111,14 @@ type hubUI struct {
 
 func newHub(t *testing.T, w, h int) *hubUI {
 	t.Helper()
+	return newHubIn(t, ":memory:", w, h)
+}
+
+// newHubIn keeps the workspace in a file, for a test that opens it a second time.
+func newHubIn(t *testing.T, path string, w, h int) *hubUI {
+	t.Helper()
 	t.Setenv("BRIGHT_NO_EXEC", "1")
-	st, err := store.Open(":memory:")
+	st, err := store.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -15,6 +15,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/confirm"
+	"bright/internal/pipeline"
 )
 
 // errMoved means that somebody else wrote the same properties in between.
@@ -59,7 +60,7 @@ func (a *App) makeChange(e page.Change) error {
 func (a *App) askFirst(e page.AskFirst) {
 	sp, ok := a.actionSpec(e.Action)
 	if !ok {
-		a.setStatus(fmt.Sprintf("%s: this Bright has no action %s", e.Label, plainText(e.Action)), true)
+		a.setStatus(fmt.Sprintf("%s: this Bright has no action %s", plainText(e.Label), plainText(e.Action)), true)
 		return
 	}
 	body := a.whatItRuns(sp, e.Args)
@@ -84,6 +85,11 @@ func (a *App) askFirst(e page.AskFirst) {
 			a.setStatus("Nothing was run: only you can say yes to this", true)
 			return
 		}
+		sp, ok := a.actionSpec(e.Action) // as it is now
+		if !ok {
+			a.setStatus("Nothing was run: this Bright has no action "+plainText(e.Action)+" any more", true)
+			return
+		}
 		if a.whatItRuns(sp, e.Args) != body {
 			a.askFirst(e)
 			a.setStatus("What it runs changed just now: look again", true)
@@ -106,7 +112,7 @@ func (a *App) askFirst(e page.AskFirst) {
 }
 
 // whatItRuns is an action in words: what it does, each argument in full, and what the records
-// that it names would run.
+// that it names would run. It reads the store itself and no cache, because the action does so too.
 func (a *App) whatItRuns(sp catalog.ActionSpec, args map[string]any) string {
 	var out []string
 	a.describeRun(&out, "", sp, args, 0)
@@ -125,6 +131,21 @@ func (a *App) describeRun(out *[]string, in string, sp catalog.ActionSpec, args 
 	for _, p := range sp.Params {
 		known[p.Name] = p
 	}
+	args = maps.Clone(args)
+	if sp.ID == "verb.run" { // what it runs is told instead of the names of it
+		if rec, ok := a.recordNamed(known["id"], "verb", args["id"]); ok {
+			args["id"] = rec.ID
+		}
+		target, with, err := dispatch.VerbRunTarget(a.ctxBG(), a.store, args)
+		if err != nil {
+			add("%s", err)
+		} else {
+			a.describeAction(out, in+"  ", target, with, depth)
+			for _, name := range []string{"id", "actionId", "args"} {
+				delete(args, name)
+			}
+		}
+	}
 	for _, name := range slices.Sorted(maps.Keys(args)) {
 		p, value := known[name], args[name]
 		kind := p.TargetKind
@@ -134,10 +155,7 @@ func (a *App) describeRun(out *[]string, in string, sp catalog.ActionSpec, args 
 		if kind == "" && name == "id" {
 			kind = cmp.Or(domain.FormatValue(args["kind"]), sp.Noun)
 		}
-		rec, found := domain.Record{}, false
-		if kind != "" {
-			rec, found = a.storedRecord(domain.Ref{Kind: kind, ID: domain.FormatValue(value)})
-		}
+		rec, found := a.recordNamed(p, kind, value)
 		if !found {
 			add("%s: %s", domain.HumanName(name), inWords(value))
 			continue
@@ -151,6 +169,34 @@ func (a *App) describeRun(out *[]string, in string, sp catalog.ActionSpec, args 
 	for _, rec := range a.verbsOf(sp.ID) {
 		a.describeRunOf(out, in+"  ", rec, depth)
 	}
+}
+
+// recordNamed is the record that an argument stands for. As when the action runs, a parameter
+// that takes a record also takes its title.
+func (a *App) recordNamed(p catalog.ParamSpec, kind string, value any) (domain.Record, bool) {
+	id := domain.FormatValue(value)
+	if kind == "" || id == "" {
+		return domain.Record{}, false
+	}
+	rec, err := a.store.Get(a.ctxBG(), domain.Ref{Kind: kind, ID: id})
+	takesTitle := (p.TargetKind != "" || p.TargetKindFrom != "") && !p.AllowNew && kind != "pane"
+	if err != nil && takesTitle && !pipeline.HasVarRef(id) {
+		rec, err = a.store.ResolveRef(a.ctxBG(), kind, id)
+	}
+	return rec, err == nil
+}
+
+// describeAction describes an action by its name, also one that is not there.
+func (a *App) describeAction(out *[]string, in, id string, args map[string]any, depth int) {
+	if sp, ok := a.actionSpec(id); ok {
+		a.describeRun(out, in, sp, args, depth)
+		return
+	}
+	text := "Action: " + id
+	if len(args) > 0 {
+		text += "\nWith: " + inWords(args)
+	}
+	*out = append(*out, in+strings.ReplaceAll(plainText(text), "\n", "\n"+in+"  "))
 }
 
 // describeRunOf adds what a record itself makes run: its command, its steps, or its action.
@@ -167,41 +213,36 @@ func (a *App) describeRunOf(out *[]string, in string, rec domain.Record, depth i
 	for _, prop := range []string{"command", "cwd", "harness", "prompt"} {
 		add(domain.HumanName(prop), rec.Props[prop])
 	}
-	run := func(id string, args map[string]any) {
-		if sp, ok := a.actionSpec(id); ok {
-			a.describeRun(out, in, sp, args, depth+1)
-		} else {
-			add("Action", id)
-			add("With", args)
-		}
-	}
 	if id := rec.StringProp("action"); id != "" {
 		args, _ := rec.Props["args"].(map[string]any)
-		run(id, args)
+		a.describeAction(out, in, id, args, depth+1)
 	}
+	var steps []pipeline.StepSpec
 	switch rec.Kind {
 	case "pipeline":
-		for i, step := range a.pipelineSteps(rec) {
-			for _, text := range []string{step.Prompt, step.Command, step.Expect} {
-				add(fmt.Sprintf("Step %d %s", i+1, step.Name), text)
-			}
-			if step.Action != "" {
-				*out = append(*out, in+plainText(fmt.Sprintf("Step %d %s", i+1, step.Name))+":")
-				run(step.Action, step.Args)
-			}
-		}
+		steps = pipeline.LoadSteps(a.ctxBG(), a.store, rec)
 	case "verb":
-		add("Steps", rec.Props["steps"])
+		steps = dispatch.VerbRecordSteps(a.ctxBG(), a.store, rec)
+	}
+	for i, step := range steps {
+		name := fmt.Sprintf("Step %d %s", i+1, step.Name)
+		for _, text := range []string{step.Prompt, step.Command, step.Expect} {
+			add(name, text)
+		}
+		if step.Action != "" {
+			*out = append(*out, in+plainText(name)+":")
+			a.describeAction(out, in+"  ", step.Action, step.Args, depth+1)
+		}
 	}
 }
 
-// verbsOf are the records that define an action, when it is one that somebody composed.
+// verbsOf are the active records that define an action, when it is one that somebody composed.
 func (a *App) verbsOf(id string) []domain.Record {
 	if _, builtin := a.catalog.Get(id); builtin {
 		return nil
 	}
 	recs, _ := a.store.List(a.ctxBG(), domain.Query{Kind: "verb"})
-	return slices.DeleteFunc(recs, func(rec domain.Record) bool { return dispatch.VerbActionID(rec) != id })
+	return slices.DeleteFunc(recs, func(rec domain.Record) bool { return !dispatch.IsVerbActive(rec) || dispatch.VerbActionID(rec) != id })
 }
 
 // inWords writes a value without the signs of JSON, one entry on a line.

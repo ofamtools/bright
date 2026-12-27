@@ -133,7 +133,11 @@ func pageLines(rec domain.Record, width int, pal render.Palette, s page.Snapshot
 		}
 	}
 	if body := rec.StringProp("body"); strings.TrimSpace(body) != "" {
-		return markdownLines(body, w, pal, "")
+		lines := markdownLines(body, w, pal, "")
+		if hasBlocks(rec) { // there are some, but they show nothing
+			return withoutTicks(lines)
+		}
+		return lines
 	}
 	if summary := strings.TrimSpace(rec.StringProp("summary")); summary != "" {
 		return withoutTicks(markdownLines(summary, w, pal, ""))

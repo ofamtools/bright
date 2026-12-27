@@ -218,7 +218,7 @@ func (p *Page) press(rec domain.Record, l line, space bool, s page.Snapshot) []p
 		}
 		return []page.Effect{page.AskFirst{Action: a.action, Args: a.args, Label: a.label, Fill: a.fill}}
 	case actLink:
-		return []page.Effect{page.Run{Action: "prs.open_link", Args: map[string]any{"url": a.label}}, page.Status{Text: "Opened " + a.label}}
+		return []page.Effect{page.Run{Action: "prs.open_link", Args: map[string]any{"url": a.label}}}
 	case actRecord:
 		if space && a.ref.Kind == "task" {
 			return tickTask(a.ref, s)

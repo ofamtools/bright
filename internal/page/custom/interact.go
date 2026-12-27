@@ -227,9 +227,10 @@ func decodeBlocks(raw any) []map[string]any {
 	return out
 }
 
+// hasBlocks reports whether the page shows its blocks. A page of blocks without any shows its body.
 func hasBlocks(rec domain.Record) bool {
 	kind := strings.ToLower(strings.TrimSpace(rec.StringProp("pageKind")))
-	return kind == "blocks" || kind == "" && rec.Props["blocks"] != nil
+	return (kind == "blocks" || kind == "") && len(decodeBlocks(rec.Props["blocks"])) > 0
 }
 
 func typeOf(blk map[string]any) string {

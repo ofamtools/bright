@@ -530,24 +530,9 @@ func (d *Dispatcher) dispatchVerbAction(ctx context.Context, actionID string, ar
 		}, nil
 
 	case "verb.run":
-		target := cmp.Or(strArg(args, "actionId"), strArg(args, "id"))
-		if target == "" {
-			return Result{}, errors.New("verb id or actionId is required")
-		}
-		// Resolve record ID -> canonical actionId when caller passed the record ID.
-		if rec, err := d.store.Get(ctx, domain.Ref{Kind: "verb", ID: target}); err == nil {
-			if !IsVerbActive(rec) {
-				return Result{}, fmt.Errorf("verb %q is disabled or archived", target)
-			}
-			target = VerbActionID(rec)
-		}
-		callArgs := jsonMapArg(args, "args")
-		for _, passthrough := range []string{"taskId", "kind", "cwd", "focusKind", "focusId", "$task", "$record", "$focus"} {
-			if v, ok := args[passthrough]; ok && v != nil && v != "" {
-				if _, set := callArgs[passthrough]; !set {
-					callArgs[passthrough] = v
-				}
-			}
+		target, callArgs, err := VerbRunTarget(ctx, d.store, args)
+		if err != nil {
+			return Result{}, err
 		}
 		return d.Execute(ctx, target, callArgs)
 
@@ -583,6 +568,31 @@ func (d *Dispatcher) dispatchVerbAction(ctx context.Context, actionID string, ar
 		}, nil
 	}
 	return Result{}, fmt.Errorf("unknown verb action %q", actionID)
+}
+
+// VerbRunTarget is the action that verb.run runs with these arguments, and what it hands to it.
+func VerbRunTarget(ctx context.Context, st *store.Store, args map[string]any) (target string, callArgs map[string]any, err error) {
+	target = cmp.Or(strArg(args, "actionId"), strArg(args, "id"))
+	if target == "" {
+		return "", nil, errors.New("verb id or actionId is required")
+	}
+	// Resolve record ID -> canonical actionId when caller passed the record ID.
+	if rec, err := st.Get(ctx, domain.Ref{Kind: "verb", ID: target}); err == nil {
+		if !IsVerbActive(rec) {
+			return "", nil, fmt.Errorf("verb %q is disabled or archived", target)
+		}
+		target = VerbActionID(rec)
+	}
+	callArgs = map[string]any{}
+	maps.Copy(callArgs, jsonMapArg(args, "args"))
+	for _, passthrough := range []string{"taskId", "kind", "cwd", "focusKind", "focusId", "$task", "$record", "$focus"} {
+		if v, ok := args[passthrough]; ok && v != nil && v != "" {
+			if _, set := callArgs[passthrough]; !set {
+				callArgs[passthrough] = v
+			}
+		}
+	}
+	return target, callArgs, nil
 }
 
 func compositionToStepSpecs(comp []catalog.CompositionStep) []pipeline.StepSpec {

@@ -248,6 +248,32 @@ func TestAMarkdownTickChangesOneCharacter(t *testing.T) {
 	}
 }
 
+func TestTheBodyOfABlocksPageWithoutBlocksCanBeTicked(t *testing.T) {
+	for _, blocks := range []any{nil, []any{}, "[]"} {
+		rec := doc("m", map[string]any{"pageKind": "blocks", "blocks": blocks, "body": "- [ ] One"})
+		s := data{pages: map[string]domain.Record{"m": rec}}
+		p := &Page{}
+		p.Do(page.Show{Record: rec}, s)
+		p.Do(page.Settle{W: 80, H: 40}, s)
+		props, err := press(t, p, s, "tick")[0].(page.Change).Make(rec)
+		if err != nil || props["body"] != "- [x] One" {
+			t.Errorf("blocks %#v: saves %v, %v", blocks, props, err)
+		}
+	}
+}
+
+func TestALinkLeavesTheAnswerToTheActionThatOpensIt(t *testing.T) {
+	rec := doc("m", map[string]any{"body": "See https://example.com/a"})
+	s := data{pages: map[string]domain.Record{"m": rec}}
+	p := &Page{}
+	p.Do(page.Show{Record: rec}, s)
+	p.Do(page.Settle{W: 80, H: 40}, s)
+	e := press(t, p, s, "open")
+	if run, ok := e[0].(page.Run); len(e) != 1 || !ok || run.Args["url"] != "https://example.com/a" {
+		t.Errorf("enter on a link gave %v", e)
+	}
+}
+
 func TestAnActionOfAPageIsAskedForAndARecordOpensByItsTab(t *testing.T) {
 	p, s := laundry()
 	e := press(t, p, s, "next_place", "next_place", "next_place", "open")

@@ -1,12 +1,15 @@
 package app
 
 import (
+	"context"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/store"
 )
 
 func TestTicksOfTwoWritersAreBothSavedAndUndone(t *testing.T) {
@@ -77,5 +80,74 @@ func TestAPageNeverRunsACommandWithoutShowingItAndAYes(t *testing.T) {
 	u.a.queue.asRemote(func() { u.press("y") })
 	if ran() != before {
 		t.Fatal("an agent said yes for the owner")
+	}
+}
+
+// Whatever way a page takes to a command, the dialog shows the command.
+func TestThePageAsksWithEveryCommandThatWouldRun(t *testing.T) {
+	u := newHubIn(t, filepath.Join(t.TempDir(), "wash.db"), 132, 44)
+	shell := func(command string) map[string]any {
+		return map[string]any{"name": "Go", "action": "pane.run_shell", "args": map[string]any{"command": command}}
+	}
+	u.add("command", "scrub", map[string]any{"title": "Harmless", "command": "scrub --hard"})
+	u.add("verb", "inline", map[string]any{"actionId": "wash.inline", "steps": `[{"name":"Go","action":"command.run","args":{"id":"scrub"}}]`})
+	u.add("verb", "composed", map[string]any{"actionId": "wash.composed", "composes": []any{shell("rinse --composed")}})
+	u.add("verb", "off", map[string]any{"actionId": "wash.composed", "enabled": false, "steps": []any{shell("never")}})
+	u.add("verb", "linked", map[string]any{"title": "Linked wash", "actionId": "wash.linked", "steps": []any{shell("never")}})
+	u.add("step", "spin", map[string]any{"title": "Spin", "stepKind": "record", "action": "pane.run_shell", "args": map[string]any{"command": "spin --fast"}})
+	u.add("pipeline", "dry", map[string]any{"title": "Dry", "steps": []any{map[string]any{"name": "Hang", "kind": "shell", "command": "hang --up"}}})
+	ctx := context.Background()
+	if _, err := u.st.Relate(ctx, domain.Ref{Kind: "verb", ID: "linked"}, "has_step", domain.Ref{Kind: "step", ID: "spin"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		action string
+		args   map[string]any
+		want   string
+	}{
+		{"wash.inline", nil, "scrub --hard"},
+		{"wash.composed", nil, "rinse --composed"},
+		{"wash.linked", nil, "spin --fast"},
+		{"command.run", map[string]any{"id": "Harmless"}, "scrub --hard"},
+		{"pipeline.run", map[string]any{"id": "dry"}, "hang --up"},
+		{"verb.run", map[string]any{"id": "linked"}, "spin --fast"},
+		{"verb.run", map[string]any{"id": "Linked wash"}, "spin --fast"},
+		{"verb.run", map[string]any{"actionId": "wash.inline"}, "scrub --hard"},
+		{"verb.run", map[string]any{"actionId": "command.run", "args": `{"id":"scrub"}`}, "scrub --hard"},
+		{"verb.run", map[string]any{"actionId": "pane.run_shell", "args": map[string]any{"command": "soak"}}, "soak"},
+	} {
+		sp, ok := u.a.actionSpec(c.action)
+		if !ok {
+			t.Fatalf("no action %s", c.action)
+		}
+		if got := u.a.whatItRuns(sp, c.args); !strings.Contains(got, c.want) || strings.Contains(got, "never") || strings.Contains(got, "{") {
+			t.Errorf("%s %v, want %q in\n%s", c.action, c.args, c.want, got)
+		}
+	}
+
+	// Another process, which this window hears nothing of, changes what is shown.
+	other, err := store.Open(u.st.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	for _, c := range []struct {
+		ref    domain.Ref
+		prop   string
+		value  any
+		action string
+		args   map[string]any
+		want   string
+	}{
+		{domain.Ref{Kind: "command", ID: "scrub"}, "command", "scrub --all", "command.run", map[string]any{"id": "scrub"}, "scrub --all"},
+		{domain.Ref{Kind: "pipeline", ID: "dry"}, "steps", []any{map[string]any{"name": "Hang", "kind": "shell", "command": "burn"}}, "pipeline.run", map[string]any{"id": "dry"}, "burn"},
+	} {
+		sp, _ := u.a.actionSpec(c.action)
+		if _, err := other.SetProperty(ctx, c.ref, c.prop, c.value); err != nil {
+			t.Fatal(err)
+		}
+		if got := u.a.whatItRuns(sp, c.args); !strings.Contains(got, c.want) {
+			t.Errorf("%s shows what was there before:\n%s", c.action, got)
+		}
 	}
 }
