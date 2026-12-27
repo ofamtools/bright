@@ -190,6 +190,7 @@ func (s *Server) HandleLine(ctx context.Context, line []byte) ([]byte, bool) {
 				"name":    "bright",
 				"version": "1.0.0",
 			},
+			"instructions": "When writing Markdown, write files (.md/.mmd docs, code files, directories) and anything else a browser can show as Markdown links, never as bare backticked filenames. In a Bright record (page, document, decision, Q&A answer, context item, comment) use [label](URL) with the URL that the command `bright web url <path>` prints for a local path, or an https:// URL. In a .md file on disk use a path relative to that file. Never use file:// or a bare absolute path: bright web does not open them.",
 		}
 	case "ping":
 		resp.Result = map[string]any{}
