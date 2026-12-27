@@ -1,6 +1,7 @@
 package app
 
 import (
+	"maps"
 	"slices"
 
 	"bright/internal/domain"
@@ -269,6 +270,38 @@ func (a *App) moveColumn(step int) {
 	}
 }
 
+func (a *App) moveLineEdge(start, firstNonBlank bool) {
+	if a.sideTabsFocused() {
+		return
+	}
+	key := "$"
+	if start {
+		key = "0"
+		if firstNonBlank {
+			key = "^"
+		}
+	}
+	ov := a.ui.currentOverlay()
+	if a.dialogOpen() {
+		if p, ok := a.hosted.modal(ov); ok {
+			guards := a.keyGuards()
+			maps.Copy(guards, p.Facts(newPageSnapshot(a)).Extra)
+			if k, ok := a.hosted.modalKey(ov, key, a.dialogMode(), guards); ok {
+				if k.EndsCount {
+					a.takeVimCount(0)
+				}
+				a.tellOpenModal(k.Intent)
+			}
+		}
+		return
+	}
+	if ov != overlayNone {
+		a.hostedModalKey(ov, key, a.dialogMode())
+		return
+	}
+	a.pageKey(key, "normal")
+}
+
 func (a *App) applyMotion(args domain.Record) {
 	count := max(1, min(args.IntProp("count"), maxCount))
 	step := args.IntProp("delta") * count
@@ -368,14 +401,18 @@ func (a *App) applyMotion(args domain.Record) {
 			next = t.size - 1
 		}
 	case "start":
-		next = 0
 		if t.cols > 1 {
 			next = rowStart
+		} else {
+			a.moveLineEdge(true, args.BoolProp("firstNonBlank"))
+			return
 		}
 	case "end":
-		next = t.size - 1
 		if t.cols > 1 {
 			next = rowEnd
+		} else {
+			a.moveLineEdge(false, false)
+			return
 		}
 	case "half":
 		next += step * max(1, t.rows/2) * t.cols
