@@ -8,6 +8,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/store"
+	"bright/internal/turns"
 )
 
 // OutgoingAutoTagResult reports the immediate heuristic summary and semantic tags applied
@@ -292,12 +293,7 @@ func collectLaneScope(ctx context.Context, st *store.Store, targetID string) (sc
 	if cwd == "" && len(in.Tasks) > 0 {
 		cwd = in.Tasks[0].StringProp("cwd")
 	}
-	return scopeData{
-		targetRef: lane.Ref(), targetTitle: cmp.Or(lane.Title(), lane.ID),
-		paneID: primaryPaneID, taskID: primaryTaskID, laneID: lane.ID, projectID: projID, cwd: cwd,
-		heuristic: domain.BuildLaneSummaryReport(in), contextText: domain.RenderLaneSummaryContext(in),
-		runningSvcs: in.RunningServices,
-	}, nil
+	return scopeFromSubject(domain.SummarySubjectForLane(in), primaryPaneID, primaryTaskID, lane.ID, projID, cwd, in.RunningServices, false), nil
 }
 
 // applySummaryAutoTags non-destructively merges semantic tags onto the summary report,
@@ -383,7 +379,7 @@ func AutoTagAndSummarizeOutgoing(ctx context.Context, st *store.Store, turnID, t
 	if cfg.AutoSummarize {
 		out.PromptSummary = domain.BuildOutgoingPromptSummary(promptText)
 		if hasTurn && out.PromptSummary != "" && strings.TrimSpace(turnRec.StringProp("promptSummary")) == "" {
-			_, _ = st.SetProperty(ctx, turnRec.Ref(), "promptSummary", out.PromptSummary)
+			_, _ = turns.For(st).SetProperty(ctx, turnRec, "promptSummary", out.PromptSummary)
 		}
 	}
 

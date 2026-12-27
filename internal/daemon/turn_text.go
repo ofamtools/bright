@@ -8,6 +8,7 @@ import (
 	"bright/internal/mux"
 	"bright/internal/signals"
 	"bright/internal/transcript"
+	"bright/internal/turns"
 )
 
 // recentHook is how long an answer of a hook keeps its status against the screen.
@@ -20,27 +21,24 @@ func (s *Server) updateTurn(ctx context.Context, info mux.PaneInfo, plainText st
 	if !s.settler.Due(info.ID, info.Status) {
 		return
 	}
-	unlock := s.signals.LockTurns(info.ID)
-	newest, _ := s.store.SettleTurns(ctx, info.ID)
-	s.signals.CloseSupersededOpenScreenTurns(ctx, info.ID, info.Harness, newest)
-	tr, ok := newest[info.ID]
 	look := false
-	if ok {
+	_, _ = turns.For(s.store).Settle(ctx, info.ID, func(newest map[string]domain.Record) (domain.Record, map[string]any, bool) {
+		s.signals.CloseSupersededOpenScreenTurns(ctx, info.ID, info.Harness, newest)
+		tr, ok := newest[info.ID]
+		if !ok {
+			return domain.Record{}, nil, false
+		}
 		patch := s.turnPatch(tr, info, plainText)
 		look = s.signals.AwaitText(ctx, tr, info.Harness, info.Status, patch)
-		for key, value := range patch {
-			if domain.FormatValue(tr.Props[key]) == domain.FormatValue(value) {
-				delete(patch, key)
-			}
+		turns.PruneUnchanged(tr, patch)
+		if len(patch) == 0 {
+			return tr, nil, false
 		}
-		if len(patch) > 0 {
-			if onlyRepainted(tr, info, patch) {
-				patch["updatedAt"] = tr.UpdatedAt.UTC().Format(time.RFC3339Nano)
-			}
-			_, _ = s.store.Patch(ctx, tr.Ref(), patch)
+		if onlyRepainted(tr, info, patch) {
+			patch["updatedAt"] = tr.UpdatedAt.UTC().Format(time.RFC3339Nano)
 		}
-	}
-	unlock()
+		return tr, patch, true
+	})
 	if look {
 		s.settler.Later(info.ID)
 	}

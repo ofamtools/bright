@@ -151,4 +151,16 @@ func TestMultiLevelSummaryReportBuilders(t *testing.T) {
 	if !strings.Contains(projRep.Body, "1 done") || !strings.Contains(projRep.Body, "2 total") {
 		t.Fatalf("unexpected project report:\n%s", projRep.Body)
 	}
+
+	// Verify SummarySubject models Heading/Progress/Evidence/Open once and projects both Report & Context.
+	subj := SummarySubjectForTask(TaskSummaryInput{
+		Task:     Record{ID: "t-1", Kind: "task", Props: map[string]any{"title": "Real Summarizer", "status": "blocked", "notes": "Waiting on schema approval"}},
+		Subtasks: []Record{sub}, Turns: []Record{tr}, ProjectTitle: proj.Title(),
+	})
+	if subj.Heading().Ref != (Ref{Kind: "task", ID: "t-1"}) || len(subj.Progress().TurnIDs) != 1 || len(subj.Open().NextSteps) == 0 {
+		t.Fatalf("unexpected SummarySubject facets: heading=%+v progress=%+v open=%+v", subj.Heading(), subj.Progress(), subj.Open())
+	}
+	if ctxTxt := subj.Context(); !strings.Contains(ctxTxt, "Waiting on schema approval") || !strings.Contains(ctxTxt, "Recent Turns") {
+		t.Fatalf("SummarySubject.Context missing task notes or recent turns:\n%s", ctxTxt)
+	}
 }

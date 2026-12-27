@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 )
 
 // StepLog is one recorded stage on a pipeline run.
@@ -34,11 +35,13 @@ func LaneStatus(r Record) string {
 	return cmp.Or(r.StringProp("laneStatus"), r.StringProp("status"))
 }
 
-// LaneForest is all lanes ordered in fixed (CreatedAt, ID) trees, with missing parents as
-// roots and any parent cycle broken at its earliest lane.
+// LaneForest is the canonical, immutable lane hierarchy ordered in fixed (CreatedAt, ID)
+// trees, with missing parents promoted to roots and any parent cycle broken at its earliest lane.
+// Every lane tree, rollup, wave/feature inheritance, tag filter, and grouping query derives from it.
 type LaneForest struct {
 	roots    []Record
 	byID     map[string]Record
+	parentOf map[string]string
 	children map[string][]Record
 	tree     map[string][]Record // root ID -> root and all descendants in pre-order
 	rootOf   map[string]string   // lane ID -> root ID
@@ -47,10 +50,11 @@ type LaneForest struct {
 	ordered  []Record
 }
 
-// BuildLaneForest builds the fixed lane tree ordering shared by the Tasks page and views.
+// BuildLaneForest builds the fixed lane tree ordering shared by the Tasks page, trees, and views.
 func BuildLaneForest(lanes []Record) LaneForest {
 	f := LaneForest{
 		byID:     map[string]Record{},
+		parentOf: map[string]string{},
 		children: map[string][]Record{},
 		tree:     map[string][]Record{},
 		rootOf:   map[string]string{},
@@ -69,11 +73,10 @@ func BuildLaneForest(lanes []Record) LaneForest {
 		orderIdx[l.ID] = i
 		f.byID[l.ID] = l
 	}
-	parent := make(map[string]string, len(sorted))
 	for _, l := range sorted {
-		if pid := l.StringProp("parentId"); pid != "" {
+		if pid := strings.TrimSpace(l.StringProp("parentId")); pid != "" {
 			if _, ok := orderIdx[pid]; ok {
-				parent[l.ID] = pid
+				f.parentOf[l.ID] = pid
 			}
 		}
 	}
@@ -90,7 +93,7 @@ func BuildLaneForest(lanes []Record) LaneForest {
 			pos[cur] = len(path)
 			path = append(path, cur)
 			state[cur] = 1
-			cur = parent[cur]
+			cur = f.parentOf[cur]
 		}
 		if cur != "" && state[cur] == 1 {
 			best := cur
@@ -99,14 +102,14 @@ func BuildLaneForest(lanes []Record) LaneForest {
 					best = id
 				}
 			}
-			delete(parent, best)
+			delete(f.parentOf, best)
 		}
 		for _, id := range path {
 			state[id] = 2
 		}
 	}
 	for _, l := range sorted {
-		if pid := parent[l.ID]; pid != "" {
+		if pid := f.parentOf[l.ID]; pid != "" {
 			f.children[pid] = append(f.children[pid], l)
 		} else {
 			f.roots = append(f.roots, l)
@@ -134,19 +137,67 @@ func BuildLaneForest(lanes []Record) LaneForest {
 	return f
 }
 
-func (f LaneForest) Roots() []Record             { return f.roots }
-func (f LaneForest) Children(id string) []Record { return f.children[id] }
-func (f LaneForest) Tree(rootID string) []Record { return f.tree[rootID] }
-func (f LaneForest) RootOf(id string) string     { return f.rootOf[id] }
-func (f LaneForest) TopSub(id string) string     { return f.topSub[id] }
-func (f LaneForest) DepthOf(id string) int       { return f.depthOf[id] }
-func (f LaneForest) Ordered() []Record           { return f.ordered }
+func (f LaneForest) Roots() []Record                 { return f.roots }
+func (f LaneForest) Record(id string) (Record, bool) { r, ok := f.byID[id]; return r, ok }
+func (f LaneForest) ParentOf(id string) string       { return f.parentOf[id] }
+func (f LaneForest) Children(id string) []Record     { return f.children[id] }
+func (f LaneForest) Tree(rootID string) []Record     { return f.tree[rootID] }
+func (f LaneForest) RootOf(id string) string         { return f.rootOf[id] }
+func (f LaneForest) TopSub(id string) string         { return f.topSub[id] }
+func (f LaneForest) DepthOf(id string) int           { return f.depthOf[id] }
+func (f LaneForest) Ordered() []Record               { return f.ordered }
 
-// Trees builds an immutable LaneTree value object for every root lane in deterministic order.
+// Subtree returns id and all of its descendants in deterministic pre-order.
+func (f LaneForest) Subtree(id string) []Record {
+	if f.rootOf[id] == id {
+		return slices.Clone(f.tree[id])
+	}
+	root, ok := f.byID[id]
+	if !ok {
+		return nil
+	}
+	var out []Record
+	var walk func(Record)
+	walk = func(n Record) {
+		out = append(out, n)
+		for _, ch := range f.children[n.ID] {
+			walk(ch)
+		}
+	}
+	walk(root)
+	return out
+}
+
+// Descendants returns all descendants below id in deterministic pre-order.
+func (f LaneForest) Descendants(id string) []Record {
+	sub := f.Subtree(id)
+	if len(sub) <= 1 {
+		return nil
+	}
+	return sub[1:]
+}
+
+// Ancestors returns the cycle-free parent chain of id (parent first, up to root).
+func (f LaneForest) Ancestors(id string) []Record {
+	var out []Record
+	for pid := f.parentOf[id]; pid != ""; pid = f.parentOf[pid] {
+		if parent, ok := f.byID[pid]; ok {
+			out = append(out, parent)
+		}
+	}
+	return out
+}
+
+// HasRunning reports whether any lane in the forest is currently running.
+func (f LaneForest) HasRunning() bool {
+	return slices.ContainsFunc(f.ordered, func(r Record) bool { return LaneStateOf(r).Running() })
+}
+
+// Trees builds an immutable LaneTree view for every root lane in deterministic order.
 func (f LaneForest) Trees() []LaneTree {
 	out := make([]LaneTree, 0, len(f.roots))
 	for _, root := range f.roots {
-		out = append(out, buildLaneTree(root, f.children))
+		out = append(out, LaneTree{forest: f, root: root, nodes: f.tree[root.ID]})
 	}
 	return out
 }
@@ -154,14 +205,11 @@ func (f LaneForest) Trees() []LaneTree {
 // TreeFor returns the root LaneTree containing laneID (whether laneID is a root or descendant).
 func (f LaneForest) TreeFor(laneID string) (LaneTree, bool) {
 	rootID := f.rootOf[laneID]
-	if rootID == "" {
-		return LaneTree{}, false
-	}
 	nodes := f.tree[rootID]
-	if len(nodes) == 0 {
+	if rootID == "" || len(nodes) == 0 {
 		return LaneTree{}, false
 	}
-	return buildLaneTree(nodes[0], f.children), true
+	return LaneTree{forest: f, root: nodes[0], nodes: nodes}, true
 }
 
 // ArchivableTrees returns every root LaneTree that satisfies policy.
@@ -194,6 +242,31 @@ func (f LaneForest) PostOrder(id string) []Record {
 	return out
 }
 
+// WaveOf resolves a lane's Wave parent from itself or its nearest ancestor in the forest.
+func (f LaneForest) WaveOf(id string) string {
+	return firstInLaneChain(f, id, func(r Record) (string, bool) { w := directLaneWave(r); return w, w != "" })
+}
+
+// FeaturesOf resolves a lane's Feature tags from itself or its nearest ancestor in the forest.
+func (f LaneForest) FeaturesOf(id string) []string {
+	return firstInLaneChain(f, id, func(r Record) ([]string, bool) { feats := directLaneFeatures(r); return feats, len(feats) > 0 })
+}
+
+func firstInLaneChain[T any](f LaneForest, id string, extract func(Record) (T, bool)) T {
+	if rec, ok := f.Record(id); ok {
+		if v, found := extract(rec); found {
+			return v
+		}
+		for _, anc := range f.Ancestors(id) {
+			if v, found := extract(anc); found {
+				return v
+			}
+		}
+	}
+	var zero T
+	return zero
+}
+
 // LaneItem is one lane (or run/step) in fixed LaneForest order, annotated for one owner record.
 type LaneItem struct {
 	Record Record
@@ -219,9 +292,8 @@ func BuildLaneIndex(forest LaneForest, runs []Record, linked func(Record) []stri
 	byOwner := map[string][]LaneGroup{}
 	for _, r := range forest.Roots() {
 		type touch struct {
-			allOwn    bool
-			ownSub    map[string]bool
-			ownDirect map[string]bool
+			allOwn            bool
+			ownSub, ownDirect map[string]bool
 		}
 		touched := map[string]*touch{}
 		tree := forest.Tree(r.ID)
@@ -240,11 +312,9 @@ func BuildLaneIndex(forest LaneForest, runs []Record, linked func(Record) []stri
 					t.allOwn = true
 				} else {
 					if t.ownSub == nil {
-						t.ownSub = map[string]bool{}
-						t.ownDirect = map[string]bool{}
+						t.ownSub, t.ownDirect = map[string]bool{}, map[string]bool{}
 					}
-					t.ownSub[sub] = true
-					t.ownDirect[l.ID] = true
+					t.ownSub[sub], t.ownDirect[l.ID] = true, true
 				}
 			}
 		}
@@ -267,12 +337,10 @@ func BuildLaneIndex(forest LaneForest, runs []Record, linked func(Record) []stri
 		items := make([]LaneItem, 0, 1+len(steps))
 		items = append(items, LaneItem{Record: r, Own: true, Root: r.ID, Depth: 0})
 		for i, st := range steps {
-			stepRec := Record{
-				Kind:  "step",
-				ID:    fmt.Sprintf("%s#%d", r.ID, i),
-				Props: map[string]any{"title": st.Name, "status": st.Status},
-			}
-			items = append(items, LaneItem{Record: stepRec, Own: true, Root: r.ID, Depth: 1})
+			items = append(items, LaneItem{
+				Record: Record{Kind: "step", ID: fmt.Sprintf("%s#%d", r.ID, i), Props: map[string]any{"title": st.Name, "status": st.Status}},
+				Own:    true, Root: r.ID, Depth: 1,
+			})
 		}
 		seen := map[string]bool{}
 		for _, id := range linked(r) {

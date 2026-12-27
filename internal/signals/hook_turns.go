@@ -9,6 +9,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/transcript"
+	turnowner "bright/internal/turns"
 	"bright/internal/turntext"
 )
 
@@ -283,19 +284,18 @@ func (e *Extractor) recordToolPrompt(ctx context.Context, pane domain.Record, ev
 			props[key] = given
 		}
 	}
-	made, err := e.store.Create(ctx, "turn", "", props)
+	made, err := turnowner.For(e.store).BeginProps(ctx, props)
 	return made.ID, err == nil
 }
 
 // LockTurns keeps hooks from writing the turns of a pane until unlock, so that the reader
 // of the screen does not write over an answer that came in since it looked.
 func (e *Extractor) LockTurns(paneID string) (unlock func()) {
-	return e.turnWrites.lock(paneID)
+	return turnowner.For(e.store).LockPane(paneID)
 }
 
 func (e *Extractor) patchTurn(ctx context.Context, turn domain.Record, patch map[string]any) (domain.Record, error) {
-	defer e.LockTurns(turn.StringProp("paneId"))()
-	return e.store.Patch(ctx, turn.Ref(), patch)
+	return turnowner.For(e.store).Patch(ctx, turn, patch)
 }
 
 // paneTurns are the turns of a pane, oldest first.

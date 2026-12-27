@@ -13,6 +13,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/mux"
 	"bright/internal/store"
+	"bright/internal/turns"
 )
 
 func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, args map[string]any) (Result, bool, error) {
@@ -838,10 +839,10 @@ func (d *Dispatcher) sendTaskPrompt(ctx context.Context, args map[string]any) (R
 		} else if err != nil {
 			return Result{}, fmt.Errorf("pane %q not found: %w", paneID, err)
 		}
-		turn, err := d.store.Create(ctx, "turn", "", map[string]any{
-			"role": "user", "status": "working", "prompt": text, "unread": false,
-			"harness": cmp.Or(harness, task.StringProp("harness"), d.store.DefaultHarness(ctx)),
-			"paneId":  paneID, "taskId": id,
+		turn, err := turns.For(d.store).Begin(ctx, turns.BeginInput{
+			Role: "user", Status: "working", Prompt: text, Unread: false,
+			Harness: cmp.Or(harness, task.StringProp("harness"), d.store.DefaultHarness(ctx)),
+			PaneID:  paneID, TaskID: id,
 		})
 		if err != nil {
 			return Result{}, err
