@@ -43,11 +43,32 @@ const (
 
 // TurnsToSort lists the turns that wait for their topics, the oldest first: those that you
 // asked for, and those made since then. A failed one is tried again after a while.
+// Unfinished turns (as in domain.TurnIsOver), later turns on the same pane behind one, and archived
+// turns are excluded so open or stuck panes cannot fill the query limit and starve other panes.
+// An archived turn that you asked for is listed, so that the sorter can mark it as done.
 func (s *Store) TurnsToSort(ctx context.Context, since, now time.Time, limit int) ([]domain.Record, error) {
-	ids, err := s.recordIDs(ctx, `SELECT id FROM (
-			SELECT r.id AS id, r.created_at AS at FROM records r LEFT JOIN topic_sorts t ON t.turn_id=r.id
-				WHERE r.kind='turn' AND r.updated_at>=?1 AND r.created_at>=?1 AND (t.turn_id IS NULL OR t.state='failed' AND t.tries<?2 AND t.sorted_at<?3)
-			UNION SELECT r.id, r.created_at FROM topic_sorts t JOIN records r ON r.kind='turn' AND r.id=t.turn_id WHERE t.state='asked')
+	ids, err := s.recordIDs(ctx, `WITH cand AS (
+			SELECT r.id AS id, r.created_at AS at,
+				COALESCE(json_extract(r.props_json,'$.paneId'),'') AS pane,
+				CASE
+					WHEN COALESCE(json_extract(r.props_json,'$.textState'),'')='open' THEN 1
+					WHEN COALESCE(json_extract(r.props_json,'$.textState'),'')='whole' AND COALESCE(json_extract(r.props_json,'$.hookOpen'),0)=1 THEN 1
+					WHEN COALESCE(json_extract(r.props_json,'$.textState'),'')<>'whole' AND COALESCE(json_extract(r.props_json,'$.status'),'') IN ('working','running','queued','needs_input') THEN 1
+					ELSE 0
+				END AS waiting
+			FROM records r LEFT JOIN topic_sorts t ON t.turn_id=r.id
+			WHERE r.kind='turn' AND r.updated_at>=?1 AND r.created_at>=?1
+				AND COALESCE(json_extract(r.props_json,'$.archived'),0)=0
+				AND (t.turn_id IS NULL OR t.state='failed' AND t.tries<?2 AND t.sorted_at<?3)
+		),
+		blocked AS (
+			SELECT pane, MIN(at) AS first_at FROM cand WHERE waiting=1 AND pane<>'' GROUP BY pane
+		)
+		SELECT id FROM (
+			SELECT c.id AS id, c.at AS at FROM cand c LEFT JOIN blocked b ON b.pane=c.pane
+				WHERE c.waiting=0 AND (b.pane IS NULL OR c.at<b.first_at)
+			UNION SELECT r.id, r.created_at FROM topic_sorts t JOIN records r ON r.kind='turn' AND r.id=t.turn_id
+				WHERE t.state='asked' AND COALESCE(json_extract(r.props_json,'$.textState'),'')<>'open')
 		ORDER BY at, id LIMIT ?4`, since.UTC().Format(time.RFC3339Nano), topicTries, now.Add(-topicTryAgain).UTC().Format(checkTime), limit)
 	if err != nil {
 		return nil, err

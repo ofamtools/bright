@@ -48,6 +48,7 @@ func groupedActions() []ActionSpec {
 		tagsActions(),
 		registerActions(),
 		connectorActions(),
+		activePaneActions(),
 		queryActions(),
 	)
 }

@@ -67,13 +67,13 @@ stateDiagram-v2
 | `showInDotBar` | Dot | Nouns that come with it |
 | --- | --- | --- |
 | `always` (or not set) | yes | tasks, documents, pages, links, PRs, lanes, runs, repos, ... |
-| `live` | while it runs | `pane` |
-| `never` | no | `harness`, `turn`, files, settings and other parts of Bright |
+| `live` | while it runs | none; meant for `pane` |
+| `never` | no | `pane`, `harness`, `turn`, files, settings and other parts of Bright |
 
 Nothing is hidden: the record page and `dot.list` have every link, and `dot.list` names the nouns that are not always dots.
 
 ```bash
-bright record set --kind noun --id pane --key showInDotBar --value never
+bright record set --kind noun --id pane --key showInDotBar --value live   # running panes are dots again
 ```
 
 Bright sets these values once. A value that you set stays. A view that you edited keeps its own `when`.

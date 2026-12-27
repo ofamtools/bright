@@ -122,6 +122,17 @@ func load(s page.Snapshot) records {
 // panes gives the rows of the left side, in the order they are shown.
 func (r records) panes() []paneRow { return r.rows }
 
+// onlyActive leaves out the panes that are not in use while the owner wants that, but never one
+// that waits for the owner, nor the chosen one.
+func (r records) onlyActive(s page.Snapshot, chosen string) records {
+	if active := page.NewActivePanes(s); active.Only() {
+		r.rows = slices.DeleteFunc(slices.Clone(r.rows), func(row paneRow) bool {
+			return row.group != groupNeedsYou && row.rec.ID != chosen && !active.Shows(row.rec)
+		})
+	}
+	return r
+}
+
 func (r records) lastTurn(paneID string) time.Time {
 	if turns := r.turns[paneID]; len(turns) > 0 {
 		return turns[len(turns)-1].CreatedAt
