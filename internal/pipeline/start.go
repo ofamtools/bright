@@ -151,10 +151,26 @@ func (e *Engine) prepareOnce(ctx context.Context, req RunRequest) (*preparedRun,
 	}
 	p, err := e.prepare(ctx, req, nil, nil)
 	if same, ok := errors.AsType[sameWaits](err); ok {
-		there, err := e.store.Get(ctx, domain.Ref{Kind: "run", ID: same.runID})
+		there, err := e.askedAgain(ctx, req, same.runID)
 		return nil, there, err
 	}
 	return p, domain.Record{}, err
+}
+
+// askedAgain is the run that waits already and does for this start too. It belongs from now on to
+// the run that asked last, when the one that started it is over: people look for it there.
+func (e *Engine) askedAgain(ctx context.Context, req RunRequest, runID string) (domain.Record, error) {
+	run, err := e.store.Get(ctx, domain.Ref{Kind: "run", ID: runID})
+	by := e.startedBy(ctx, req)
+	if err != nil || by == "" {
+		return run, err
+	}
+	if was := run.StringProp("startedByRunId"); was != "" {
+		if first, err := e.store.RunNow(ctx, was); err == nil && !domain.RunEnded(first) {
+			return run, nil
+		}
+	}
+	return e.store.Patch(store.Automatic(ctx), run.Ref(), map[string]any{"startedByRunId": by})
 }
 
 // sameWaits is why no new run was made.
@@ -296,6 +312,7 @@ func (e *Engine) prepare(ctx context.Context, req RunRequest, old *domain.Record
 		p.called = e.turns.call(from, p.run.ID)
 	}
 	p.turn = newTurn(p)
+	p.turn.pause(old != nil && work == nil && old.StringProp("status") == "paused")
 	if older := e.turns.enter(p.turn); older != "" {
 		e.cancelFor(older, tookItsPlace{p.run.ID})
 	}

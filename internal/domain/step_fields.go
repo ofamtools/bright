@@ -6,7 +6,7 @@ import "encoding/json"
 const (
 	RunsAny   = "any"
 	RunsOne   = "one"   // one at a time, and one more that waits
-	RunsAlone = "alone" // waits until no other pipeline is at work
+	RunsAlone = "alone" // begins when no other pipeline is at work, and then the others wait; until then they go on
 
 	RestartLeave = "leave"
 	RestartAgain = "again"

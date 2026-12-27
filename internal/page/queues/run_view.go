@@ -118,6 +118,9 @@ func (v view) runBlock(r run, number, x, w int, now time.Time) []line {
 	out[0].Cells = append(out[0].Cells, cell{x: x, w: len(n), text: n, ink: ink, bold: true})
 	out = append(out, v.b.stepLines(r, x+indent, w-indent, now)...)
 	if why := strings.TrimSpace(r.record().StringProp("summary")); r.state() != "passed" && why != "" {
+		if r.state() == "queued" {
+			why, _ = runWords(r, now)
+		}
 		out = append(out, line{})
 		out = append(out, wrapped(upper(clean(why)), x+indent, w-indent, ink)...)
 	}

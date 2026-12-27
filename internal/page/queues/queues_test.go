@@ -363,6 +363,13 @@ func TestJReachesTheEndOfALongEntry(t *testing.T) {
 	d.wants("given back 3 days ago")
 }
 
+func TestARunThatWaitsSaysForWhomAndSinceWhen(t *testing.T) {
+	bell := rec("run", "s2", 0, map[string]any{"status": "queued", "summary": `Waits until "Laundry" is done`, "waitsSince": now.Add(-3 * time.Hour).Format(time.RFC3339)})
+	if words, _ := runWords(run{rec: bell}, now); words != `waits 3 hours until "Laundry" is done` {
+		t.Error(words)
+	}
+}
+
 func TestOldAndForeignRunsAreLeftOut(t *testing.T) {
 	s := laundry()
 	runs := append(s.found.Runs, rec("run", "other", 0, map[string]any{"pipelineId": "garden"}))
