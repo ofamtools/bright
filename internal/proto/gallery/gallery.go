@@ -15,3 +15,8 @@ import (
 func All() []proto.Set {
 	return slices.Concat(fable.WorkSets(), neon.Sets(), astra.Sets(), opus.Sets(), fable.Sets())
 }
+
+// New returns the complete gallery behind the narrow 5-method proto.Gallery facade.
+func New() proto.Gallery {
+	return proto.NewLauncher(All())
+}

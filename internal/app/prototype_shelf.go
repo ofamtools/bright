@@ -156,7 +156,8 @@ func (sh *prototypeShelf) pickKind(want string) bool {
 
 // prototypesPage owns the tabs, the shelves opened so far and the keyboard state.
 type prototypesPage struct {
-	sets     []proto.Set
+	gallery  proto.Gallery
+	setIndex map[string]proto.Set
 	shelves  map[string]*prototypeShelf
 	modelIdx int
 	skillIdx int
@@ -169,7 +170,26 @@ type prototypesPage struct {
 }
 
 func newPrototypesPage(sets []proto.Set) *prototypesPage {
-	return &prototypesPage{sets: sets, shelves: map[string]*prototypeShelf{}, search: textedit.New("")}
+	return newPrototypesPageFromGallery(proto.NewLauncher(sets))
+}
+
+func newPrototypesPageFromGallery(g proto.Gallery) *prototypesPage {
+	if g == nil {
+		g = proto.NewLauncher(nil)
+	}
+	index := map[string]proto.Set{}
+	for _, set := range g.Sets() {
+		key := set.ModelID + "/" + set.SkillID
+		if _, exists := index[key]; !exists {
+			index[key] = set
+		}
+	}
+	return &prototypesPage{
+		gallery:  g,
+		setIndex: index,
+		shelves:  map[string]*prototypeShelf{},
+		search:   textedit.New(""),
+	}
 }
 
 const filePickerSkillID = "file-picker"
@@ -254,11 +274,9 @@ func (p *prototypesPage) shelf() *prototypeShelf {
 	if sh, ok := p.shelves[key]; ok {
 		return sh
 	}
-	for _, set := range p.sets {
-		if set.ModelID == model && set.SkillID == skill {
-			p.shelves[key] = newPrototypeShelf(set)
-			return p.shelves[key]
-		}
+	if set, ok := p.setIndex[key]; ok {
+		p.shelves[key] = newPrototypeShelf(set)
+		return p.shelves[key]
 	}
 	if skill == filePickerSkillID {
 		p.shelves[key] = newPrototypeShelf(filePickerShowcaseSet(p.model()))
@@ -272,10 +290,8 @@ func (p *prototypesPage) setComponentCount(modelID, skillID string) int {
 	if sh, ok := p.shelves[key]; ok {
 		return sh.count()
 	}
-	for _, set := range p.sets {
-		if set.ModelID == modelID && set.SkillID == skillID {
-			return len(set.New)
-		}
+	if set, ok := p.setIndex[key]; ok {
+		return len(set.New)
 	}
 	if skillID == filePickerSkillID {
 		return len(filePickerTemplateSpecs)
