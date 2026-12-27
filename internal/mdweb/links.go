@@ -18,6 +18,8 @@ type LinkContext struct {
 	// leaves non-document links alone. It is set for an indexed document that
 	// lives outside the served root, where /files/ cannot reach its siblings.
 	AssetsViaQuery bool
+	// insideLink is set for the text of a link, which can not hold another link.
+	insideLink bool
 }
 
 var (
@@ -116,8 +118,12 @@ func (lc LinkContext) resolveRelative(raw string) (linkTarget, bool) {
 // ResolveLink rewrites the href of a Markdown link so it works from the
 // viewer: a Markdown or Mermaid file opens in the viewer, a directory in the
 // directory browser, any other file from the file server. Its #fragment is
-// kept. Anything that is not a relative file reference is returned as is.
+// kept. A Markdown or Mermaid file by its absolute path (/, ~/ or file://)
+// opens in the viewer too. Anything else is returned as is.
 func (lc LinkContext) ResolveLink(href string) string {
+	if u, ok := lc.resolveAbsoluteDoc(href); ok {
+		return u
+	}
 	t, ok := lc.resolveRelative(href)
 	if !ok {
 		return href
