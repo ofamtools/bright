@@ -52,6 +52,7 @@ func StatefulStructs() map[string][]string {
 		"internal/pipeline/engine.go":                {"Engine"},
 		"internal/signals/extractor.go":              {"Extractor"},
 		"internal/scheduler/engine.go":               {"Engine"},
+		"internal/runlayer/client.go":                {"Client"},
 		"internal/gittrack/tracker.go":               {"Tracker", "worker"},
 		"internal/gittrack/trace.go":                 {"Listener"},
 		"internal/gittrack/reconcile.go":             {"Reconciler", "repoRun"},

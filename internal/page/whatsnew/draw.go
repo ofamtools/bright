@@ -229,12 +229,11 @@ func (p *Page) drawVersion(c page.Canvas, s page.Snapshot, recs []domain.Record,
 			fresh++
 		}
 	}
-	col, attr := pal.Cyan, vt.AttrBold
 	if win.newer(version) {
-		col, attr, fresh = pal.TextDim, 0, 0
+		fresh = 0
 	}
 	c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: x, Y: y, W: w, H: 1}, Scope: p.scope(), Kind: "version", ID: version})
-	at := c.Screen.DrawText(x, y, w, version, col, pal.Bg, attr) + 2
+	at := win.drawVersion(c, x, y, x+w, version, pal.Cyan, vt.AttrBold)
 	if win.runs(version) {
 		at = drawHere(c, at, y, x+w) + 1
 	}
@@ -261,12 +260,15 @@ func (p *Page) drawRow(c page.Canvas, s page.Snapshot, r render.Rect, cols colum
 	c.Screen.DrawStarGutter(r.X, y, starred, bg, pal)
 	state := stateOf(rec)
 	mark, word, col := win.look(rec, pal)
+	if !selected {
+		win.drawBar(c, r.X-1, y, rec.StringProp("version"), bg)
+	}
 	c.Screen.SetCell(cols.mark, y, vt.Cell{Rune: mark, FG: col, BG: bg, Width: 1})
 	// New entries stand out; what has been seen steps back.
 	fg, attr := pal.TextDim, vt.Attr(0)
 	switch {
 	case win.afterUpdate(rec):
-		fg = pal.Muted
+		fg = win.textColor(pal)
 	case state == domain.ChangeNew:
 		fg, attr = pal.Text, vt.AttrBold
 	}

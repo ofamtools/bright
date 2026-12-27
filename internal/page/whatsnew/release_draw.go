@@ -94,11 +94,7 @@ func (v *releaseView) drawHead(c page.Canvas, s page.Snapshot, rows []releaseRow
 		c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: right, Y: y, W: len(text), H: 1}, Scope: "page", Kind: "beside", ID: version})
 		right -= 3
 	}
-	col := pal.Cyan
-	if win.newer(v.version) {
-		col = pal.TextDim
-	}
-	at := c.Screen.DrawText(x, y, right-x, v.version, col, pal.Bg, vt.AttrBold) + 2
+	at := win.drawVersion(c, x, y, right, v.version, pal.Cyan, vt.AttrBold)
 	if win.runs(v.version) {
 		at = drawHere(c, at, y, right) + 1
 	}

@@ -1,0 +1,143 @@
+{
+  "settings": {
+    "runlayer.others_run_tools": {
+      "title": "Runlayer: Agents May Run Tools",
+      "value": false,
+      "valueType": "bool",
+      "category": "agents",
+      "description": "Let agents and the command line run any tool of Runlayer and send replies to Slack. Others see what such a tool sends, under your name. Off: only you can, in a window of Bright. Finding tools and syncing connectors work either way."
+    }
+  },
+  "nouns": [
+    {
+      "kind": "connector",
+      "labelProp": "title",
+      "plural": "Connectors",
+      "icon": "⇆",
+      "color": "violet",
+      "description": "What comes in from another service through an integration: which tool to ask, with what, and how its answer becomes records. A new service is a new record, not new code.",
+      "columns": ["title", "enabled", "status", "targetKind", "lastSyncAt"],
+      "properties": [
+        {"name": "title", "type": "string"},
+        {"name": "enabled", "type": "bool", "default": false},
+        {"name": "integrationId", "type": "ref", "label": "Goes Through", "targetKind": "integration"},
+        {"name": "server", "type": "string", "description": "Name of the service in Runlayer. Only a tool of this one is chosen by itself"},
+        {"name": "searchQuery", "type": "string", "label": "Search For Its Tools", "description": "Runlayer runs only tools that were searched for first"},
+        {"name": "pollTool", "type": "string", "label": "Tool To Read With", "description": "Exact name. Empty: the first one that the search finds on the server and that does not write, by its name"},
+        {"name": "pollArgs", "type": "json", "label": "What The Tool Gets", "description": "{{channels}} stands for the watched channels"},
+        {"name": "channels", "type": "text", "label": "Watched Channels", "description": "Separated by commas. * stands for all"},
+        {"name": "needsChannels", "type": "bool", "default": false, "description": "Nothing is read while no channel is named, and what is not in one of them is left out"},
+        {"name": "targetKind", "type": "ref", "label": "Becomes", "targetKind": "noun"},
+        {"name": "fieldMap", "type": "json", "label": "How The Answer Is Read", "description": "items: the list. id: what names one thing. props: each property and where it comes from. a|b takes the first that is there"},
+        {"name": "newProps", "type": "json", "label": "What New Ones Start With"},
+        {"name": "replyTool", "type": "string", "label": "Tool To Reply With", "description": "Exact name. It is never guessed, as others see what it sends"},
+        {"name": "replyArgs", "type": "json", "label": "What The Reply Tool Gets", "description": "{{text}} is the reply. Any other name is a property of the message"},
+        {"name": "status", "type": "enum", "options": ["never", "ok", "waits", "error"], "default": "never", "description": "waits: something has to be filled in first. The note says what"},
+        {"name": "statusNote", "type": "text", "label": "What Happened Last"},
+        {"name": "lastTool", "type": "string", "label": "Tool Used Last"},
+        {"name": "lastSyncAt", "type": "datetime", "label": "Last Sync"},
+        {"name": "notes", "type": "text"}
+      ]
+    }
+  ],
+  "fields": {
+    "integration": [
+      {"name": "authHeader", "type": "string", "label": "Header For The Key", "description": "Such as Authorization. Empty: no key is sent. The key itself is in the environment variable, never here"}
+    ],
+    "theme": [
+      {"name": "incoming", "type": "color", "label": "Incoming Update"}
+    ],
+    "slack_message": [
+      {"name": "channelId", "type": "string"},
+      {"name": "threadTs", "type": "string", "label": "Thread"},
+      {"name": "sentAt", "type": "datetime", "label": "Sent"},
+      {"name": "lastReply", "type": "text"},
+      {"name": "connectorId", "type": "ref", "label": "Came Through", "targetKind": "connector"},
+      {"name": "externalId", "type": "string", "label": "Its Name There"},
+      {"name": "sourceRev", "type": "string", "label": "State There"}
+    ],
+    "link": [
+      {"name": "connectorId", "type": "ref", "label": "Came Through", "targetKind": "connector"},
+      {"name": "externalId", "type": "string", "label": "Its Name There"},
+      {"name": "sourceRev", "type": "string", "label": "State There"}
+    ]
+  },
+  "records": {
+    "connector": {
+      "slack": {
+        "title": "Slack",
+        "enabled": false,
+        "integrationId": "int-runlayer",
+        "server": "slack",
+        "searchQuery": "slack search messages",
+        "pollTool": "",
+        "pollArgs": {
+          "query": "to:me",
+          "channels": "{{channels}}"
+        },
+        "channels": "",
+        "needsChannels": true,
+        "targetKind": "slack_message",
+        "fieldMap": {
+          "items": "messages.matches|messages|results",
+          "id": "permalink|ts|id",
+          "props": {"title": "text", "body": "text", "author": "user_name|username|user", "channel": "channel.name|channel", "channelId": "channel.id|channel_id|channel", "threadTs": "thread_ts|ts", "sentAt": "ts", "url": "permalink"}
+        },
+        "newProps": {
+          "status": "open",
+          "unread": true
+        },
+        "replyTool": "",
+        "replyArgs": {
+          "channel": "{{channelId}}",
+          "thread_ts": "{{threadTs}}",
+          "text": "{{text}}"
+        },
+        "status": "never",
+        "notes": "Messages to you, from the channels you name. The names of the tool's arguments are a first guess: bright runlayer find --query \"slack search messages\" shows what it takes."
+      },
+      "linear": {
+        "title": "Linear",
+        "enabled": false,
+        "integrationId": "int-runlayer",
+        "server": "linear",
+        "searchQuery": "linear list my issues",
+        "pollTool": "",
+        "pollArgs": {
+          "assignee": "me"
+        },
+        "channels": "",
+        "needsChannels": false,
+        "targetKind": "link",
+        "fieldMap": {
+          "items": "issues.nodes|issues|nodes",
+          "id": "identifier|id",
+          "props": {"title": "title", "url": "url", "topic": "team.key|team.name|team", "summary": "state.name|state|status"}
+        },
+        "newProps": {
+          "status": "saved"
+        },
+        "replyTool": "",
+        "replyArgs": {
+
+        },
+        "status": "never",
+        "notes": "Your issues as links. The names of the tool's arguments are a first guess: bright runlayer find --query \"linear list my issues\" shows what it takes."
+      }
+    },
+    "schedule": {
+      "sched-connector-sync": {
+        "title": "Sync Connectors",
+        "kind": "loop",
+        "action": "connector.sync",
+        "everySeconds": 300,
+        "enabled": true,
+        "runCount": 0,
+        "maxRuns": 0,
+        "nextRunAt": "{{in 5m}}",
+        "lastStatus": "ready",
+        "description": "Reads what is new through every connector that is on. While none is on, it does nothing."
+      }
+    }
+  }
+}

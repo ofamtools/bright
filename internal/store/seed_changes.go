@@ -63,6 +63,10 @@ func changeSettings() map[string]map[string]any {
 			"title": "What's New: Where You Are", "value": true, "valueType": "bool", "category": "display",
 			"description": "On What's new, mark the release that you are running and draw a line below the releases that it gets only with its next update. Off: every release looks the same.",
 		},
+		domain.WhatsNewIncomingSetting: {
+			"title": "What's New: Highlight What an Update Brings", "value": true, "valueType": "bool", "category": "display",
+			"description": "On What's new and in About, releases that are not in the app you are running yet have a badge (NEW IN and the version, pending update), a bar and a colour of their own, which a theme sets with incoming. Off: they are grey. Needs What's New: Where You Are.",
+		},
 		domain.WhatsNewReleaseSetting: {
 			"title": "What's New: A Page for Each Release", "value": true, "valueType": "bool", "category": "display",
 			"description": "On What's new, l opens a release: its changes, and the keys, settings, actions, pages and nouns that are new or different, each usable there. A release on Releases and Pipelines opens as a page with its branches, tries and news. Off: only the list of changes, and a release opens in the list and as its record.",

@@ -119,6 +119,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	case "offlimits.list", "offlimits.add", "offlimits.remove", "record.toggle_off_limits":
 		return d.dispatchOffLimits(ctx, actionID, args)
 
+	case "runlayer.find", "runlayer.run", "connector.sync", "slack.send_reply":
+		return d.dispatchConnector(ctx, actionID, args)
+
 	case "change.check", "change.mark":
 		return d.dispatchChange(ctx, actionID, args)
 
