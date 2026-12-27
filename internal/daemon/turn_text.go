@@ -7,6 +7,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/mux"
 	"bright/internal/signals"
+	"bright/internal/transcript"
 )
 
 // recentHook is how long an answer of a hook keeps its status against the screen.
@@ -32,6 +33,9 @@ func (s *Server) updateTurn(ctx context.Context, info mux.PaneInfo, plainText st
 			}
 		}
 		if len(patch) > 0 {
+			if onlyRepainted(tr, info, patch) {
+				patch["updatedAt"] = tr.UpdatedAt.UTC().Format(time.RFC3339Nano)
+			}
 			_, _ = s.store.Patch(ctx, tr.Ref(), patch)
 		}
 	}
@@ -39,6 +43,16 @@ func (s *Server) updateTurn(ctx context.Context, info mux.PaneInfo, plainText st
 	if look {
 		s.settler.Later(info.ID)
 	}
+}
+
+// onlyRepainted reports whether a finished turn has nothing new although its pane looked busy for a
+// moment: some tools draw their screen again each minute. That is no news of the turn, so updatedAt
+// stays, or whatever waits for a change would look at the turn each time, for ever. An agent that
+// really went on wrote to its conversation, changed the answer, or a hook says so.
+func onlyRepainted(turn domain.Record, info mux.PaneInfo, patch map[string]any) bool {
+	_, status := patch["status"]
+	return status && len(patch) == 1 && domain.TurnIsWhole(turn) && (info.Status == "running" || info.Status == "idle") &&
+		!transcript.LastWrite(turn.StringProp("harness"), turn.StringProp("transcriptPath")).After(turn.UpdatedAt)
 }
 
 func (s *Server) turnPatch(tr domain.Record, info mux.PaneInfo, plainText string) map[string]any {
