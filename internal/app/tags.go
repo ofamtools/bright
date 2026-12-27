@@ -336,7 +336,7 @@ func (a *App) promptProfile(prompt string) domain.Record {
 	book := a.store.TagBook(a.ctxBG())
 	id := book.Profile("turn", domain.ActingTags(prompt))
 	if task, ok := a.storedRecord(domain.Ref{Kind: "task", ID: a.composer.Task()}); ok && id == "" && a.composer.Profile() == "" {
-		id = book.Profile("task", task.Tags())
+		id = book.Profile("task", task.ActingTags())
 	}
 	if prof, ok := a.storedRecord(domain.Ref{Kind: "profile", ID: id}); ok && id != "" {
 		return prof

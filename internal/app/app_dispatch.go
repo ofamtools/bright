@@ -390,6 +390,9 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			return dispatch.Result{}, true, nil
 		}
 		a.openRegisterPicker(a.inputMode() == "insert")
+		if !a.registersEnabled() {
+			return dispatch.Result{}, true, nil // it has said what it put in
+		}
 		return dispatch.Result{Message: "Opened register picker"}, true, nil
 	case "input.submode":
 		a.enterInputSubmode()

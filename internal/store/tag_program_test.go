@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"bright/internal/domain"
 )
@@ -107,5 +108,63 @@ func TestAskTagMakesOneQuestion(t *testing.T) {
 	}
 	if rels, err := st.Related(ctx, task.Ref(), domain.MadeByTagEdge); err != nil || len(rels) != 1 {
 		t.Fatalf("relations %v %v", rels, err)
+	}
+}
+
+func TestATagThatIsOnlyQuotedDoesNothing(t *testing.T) {
+	ctx, st := seededStore(t)
+	mustCreate(t, st, "tag", "tag-demo", map[string]any{"name": "demo", "fillsIn": map[string]any{"task": map[string]any{"priority": "p0"}}})
+	acts := func(rec domain.Record) bool { return domain.HasTagName(rec.ActingTags(), "demo") }
+	long := "Explain to everybody who reads the guide of the tags what the tag `#demo` does to a task"
+	for _, props := range []map[string]any{{"title": "Explain `#demo`"}, {"title": long}, {"title": domain.CompactTaskTitle(long), "body": long}} {
+		if rec := mustCreate(t, st, "task", "", props); !rec.HasTag("demo") || acts(rec) || rec.StringProp("priority") == "p0" {
+			t.Fatalf("%v is only mentioned: %v", props, rec.Props)
+		}
+	}
+	if rec := mustCreate(t, st, "task", "", map[string]any{"title": "Explain `#demo`", "tags": []string{"demo"}}); !acts(rec) {
+		t.Fatalf("somebody gave it the tag: %v", rec.Props)
+	}
+	rec := mustCreate(t, st, "task", "", map[string]any{"title": "Explain `#demo`"})
+	if again := mustCreate(t, st, "task", "", rec.Clone().Props); acts(again) {
+		t.Fatalf("a copy mentions it too: %v", again.Props)
+	}
+	rec, err := st.Patch(ctx, rec.Ref(), map[string]any{"tags": rec.Tags(), "status": "todo"})
+	if err != nil || acts(rec) {
+		t.Fatalf("saving the same tags again: %v %v", rec.Props, err)
+	}
+	if rec, err = st.SetProperty(ctx, rec.Ref(), "title", "Do it #demo"); err != nil || !acts(rec) || rec.StringProp("priority") != "p0" {
+		t.Fatalf("now it is meant: %v %v", rec.Props, err)
+	}
+	if rec, err = st.SetProperty(ctx, rec.Ref(), "title", "Do it `#demo`"); err != nil || !acts(rec) {
+		t.Fatalf("a tag that was given stays given: %v %v", rec.Props, err)
+	}
+}
+
+func TestATagFillsInWhatEveryRecordHas(t *testing.T) {
+	ctx, st := seededStore(t)
+	const day = "2026-01-31T09:00:00Z"
+	mustCreate(t, st, "tag", "tag-old", map[string]any{"name": "old", "fillsIn": map[string]any{"*": map[string]any{"createdAt": day}}})
+	mustCreate(t, st, "tag", "tag-q", map[string]any{"name": "q", "fillsIn": map[string]any{"task": map[string]any{"kind": "question", "id": "the-one", "updatedAt": day}}})
+	mustCreate(t, st, "tag", "tag-wrong", map[string]any{"name": "wrong", "fillsIn": map[string]any{"task": map[string]any{"createdAt": "yesterday"}}})
+	date := func(at time.Time) string { return at.Format(time.RFC3339) }
+	if rec := mustCreate(t, st, "task", "", map[string]any{"title": "Was #old"}); date(rec.CreatedAt) != day || rec.Props["createdAt"] != nil {
+		t.Fatalf("made on %s: %v", date(rec.CreatedAt), rec.Props)
+	}
+	made := mustCreate(t, st, "task", "", map[string]any{"title": "Why #q"})
+	if got, err := st.Get(ctx, domain.Ref{Kind: "question", ID: "the-one"}); err != nil || got.Ref() != made.Ref() || date(got.UpdatedAt) != day {
+		t.Fatalf("made %s: %v", made.Ref(), err)
+	}
+	task := mustCreate(t, st, "task", "", map[string]any{"title": "Later"})
+	if got, err := st.SetProperty(ctx, task.Ref(), "title", "Later #old"); err != nil || date(got.CreatedAt) != day {
+		t.Fatalf("changed: %v", err)
+	}
+	if _, err := st.SetProperty(ctx, task.Ref(), "title", "Later #wrong"); err == nil || !strings.Contains(err.Error(), "createdAt") {
+		t.Fatalf("a wrong value has to say so: %v", err)
+	}
+	if _, err := st.Create(ctx, "task", "never", map[string]any{"title": "New #wrong"}); err == nil || !strings.Contains(err.Error(), "createdAt") {
+		t.Fatalf("a wrong value has to say so: %v", err)
+	}
+	if _, err := st.Get(ctx, domain.Ref{Kind: "task", ID: "never"}); err == nil {
+		t.Fatal("nothing is made with a wrong value")
 	}
 }

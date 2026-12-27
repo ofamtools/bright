@@ -3,15 +3,37 @@ package dispatch
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"bright/internal/domain"
 )
 
+func (d *Dispatcher) registersOn(ctx context.Context) bool {
+	return d.store.SettingOn(ctx, domain.RegistersSetting)
+}
+
+// storeRegister keeps an entry where it was asked to go, or in the one slot that is left when
+// registers are switched off.
+func (d *Dispatcher) storeRegister(ctx context.Context, reg string, entry domain.RegisterEntry) domain.RegisterEntry {
+	if d.registersOn(ctx) || strings.TrimSpace(reg) == domain.RegBlackHole {
+		return d.registers.Store(reg, entry)
+	}
+	return d.registers.StoreOnly(entry)
+}
+
+func (d *Dispatcher) registerEntries(ctx context.Context) []domain.RegisterEntry {
+	entries := d.registers.List()
+	if !d.registersOn(ctx) {
+		entries = slices.DeleteFunc(entries, func(e domain.RegisterEntry) bool { return e.Name != domain.RegUnnamed })
+	}
+	return entries
+}
+
 func (d *Dispatcher) dispatchRegisterAction(ctx context.Context, actionID string, args map[string]any) (Result, bool, error) {
 	switch actionID {
 	case "register.list":
-		entries := d.registers.List()
+		entries := d.registerEntries(ctx)
 		if clip := strings.TrimSpace(ReadClipboard()); clip != "" {
 			entries = append(entries, domain.RegisterEntry{
 				Name:  domain.RegClipboard,
@@ -39,6 +61,9 @@ func (d *Dispatcher) dispatchRegisterAction(ctx context.Context, actionID string
 			clip := ReadClipboard()
 			entry := domain.RegisterEntry{Name: domain.RegClipboard, Kind: domain.RegisterText, Text: clip, Label: "System clipboard"}
 			return Result{ActionID: actionID, Message: fmt.Sprintf("Register %s: %s", domain.FormatRegisterName(slot), entry.Preview()), Data: entry}, true, nil
+		}
+		if !d.registersOn(ctx) {
+			slot = domain.RegUnnamed
 		}
 		entry, found := d.registers.Get(slot)
 		if !found {
@@ -73,7 +98,7 @@ func (d *Dispatcher) dispatchRegisterAction(ctx context.Context, actionID string
 			entry.Text = clean
 			entry.Token = "@" + clean
 		}
-		stored := d.registers.Store(reg, entry)
+		stored := d.storeRegister(ctx, reg, entry)
 		return Result{
 			ActionID: actionID,
 			Message:  fmt.Sprintf("Stored in register %s: %s", domain.FormatRegisterName(stored.Name), stored.Preview()),

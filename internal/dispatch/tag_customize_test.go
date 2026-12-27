@@ -48,6 +48,15 @@ func TestTagChoosesTheAgentAndIsFilledInByTheNoun(t *testing.T) {
 		}
 	}
 
+	quoted := run("task.create", map[string]any{"title": "Explain `#agy`"})
+	if pane := run("pane.spawn", map[string]any{"taskId": quoted.ID}); !quoted.HasTag("agy") || pane.StringProp("harness") != "claude" {
+		t.Errorf("a quoted tag of the task started %q", pane.StringProp("harness"))
+	}
+	run("tag.add", map[string]any{"kind": "task", "id": quoted.ID, "tag": "agy"})
+	if pane := run("pane.spawn", map[string]any{"taskId": quoted.ID}); pane.StringProp("harness") != "antigravity" {
+		t.Errorf("a tag that was given started %q", pane.StringProp("harness"))
+	}
+
 	run("tag.customize", map[string]any{"tag": "#fable", "prop": "profileId", "value": "claude-opus"})
 	pane := run("pane.spawn", map[string]any{"prompt": "write it #fable"})
 	opus, err := st.Get(ctx, domain.Ref{Kind: "profile", ID: "claude-opus"})

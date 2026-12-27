@@ -1,8 +1,10 @@
 package store
 
+import "bright/internal/domain"
+
 func registerSettings() map[string]map[string]any {
 	return map[string]map[string]any{
-		"ui.registers_enabled": {
+		domain.RegistersSetting: {
 			"title":       "Vim Registers & Multi-Register Yank/Paste",
 			"value":       true,
 			"valueType":   "bool",

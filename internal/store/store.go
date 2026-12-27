@@ -197,16 +197,6 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 	if kind == "" {
 		return domain.Record{}, errors.New("kind is required")
 	}
-	if strings.TrimSpace(id) == "" {
-		if kind == "pane" {
-			var err error
-			if id, err = s.NewPaneID(ctx); err != nil {
-				return domain.Record{}, err
-			}
-		} else {
-			id = domain.NewID(kind)
-		}
-	}
 	cleanProps := make(map[string]any, len(props))
 	maps.Copy(cleanProps, props)
 	tagged := s.readTags(ctx, kind, cleanProps)
@@ -220,6 +210,26 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 		}
 	}
 	tagged.fillNew(cleanProps)
+	now := time.Now().UTC()
+	head := domain.Record{Kind: kind, ID: id, CreatedAt: now, UpdatedAt: now}
+	if err := tagged.fillCore(&head); err != nil {
+		return domain.Record{}, err
+	}
+	if id = head.ID; head.Kind != kind {
+		if kind = head.Kind; kind == "task" {
+			normalizeNewTaskProps(cleanProps)
+		}
+	}
+	if strings.TrimSpace(id) == "" {
+		if kind == "pane" {
+			var err error
+			if id, err = s.NewPaneID(ctx); err != nil {
+				return domain.Record{}, err
+			}
+		} else {
+			id = domain.NewID(kind)
+		}
+	}
 	label := s.LabelPropForKind(ctx, kind)
 	if _, explicit := cleanProps[label]; !explicit {
 		cleanProps[label] = domain.Record{Kind: kind, ID: id, Props: cleanProps}.DerivedLabel()
@@ -227,7 +237,6 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 	if err := s.guardNew(ctx, kind, id, cleanProps); err != nil {
 		return domain.Record{}, err
 	}
-	now := time.Now().UTC()
 	if kind == "task" {
 		stampTaskCompletedAt(false, cleanProps, cleanProps, now)
 	}
@@ -256,7 +265,7 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 	}
 	_, err = tx.ExecContext(ctx,
 		`INSERT INTO records(kind, id, props_json, created_at, updated_at, epoch) VALUES(?, ?, ?, ?, ?, ?)`,
-		kind, id, string(raw), now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano), ep,
+		kind, id, string(raw), head.CreatedAt.Format(time.RFC3339Nano), head.UpdatedAt.Format(time.RFC3339Nano), ep,
 	)
 	if err != nil {
 		_ = tx.Rollback()
@@ -267,8 +276,8 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 		ID:        id,
 		Kind:      kind,
 		Props:     cleanProps,
-		CreatedAt: now,
-		UpdatedAt: now,
+		CreatedAt: head.CreatedAt,
+		UpdatedAt: head.UpdatedAt,
 		Epoch:     ep,
 	}
 	if err := syncRefRelationsTx(ctx, tx, rec, schema, now); err != nil {

@@ -13,12 +13,15 @@ const (
 	TagsPageSetting = "ui.tags_page"
 
 	// Properties of a tag record that say what the tag does.
-	TagStrip      = "strip"
-	TagProfile    = "profileId"
-	TagWorksOn    = "worksOn"
-	TagFillsIn    = "fillsIn"
-	TagMakes      = "makes"
-	TagMakesWith  = "makesWith"
+	TagStrip     = "strip"
+	TagProfile   = "profileId"
+	TagWorksOn   = "worksOn"
+	TagFillsIn   = "fillsIn"
+	TagMakes     = "makes"
+	TagMakesWith = "makesWith"
+	// MentionedTags are the tags that a record has only because a text quotes them, as an
+	// example does. They are there to be found and do nothing.
+	MentionedTags = "mentionedTags"
 	TagEveryNoun  = "*"    // the part of fillsIn for each noun that has the property
 	MadeByTagEdge = "made" // from the tagged record to what its tag made
 )
@@ -121,15 +124,28 @@ func (p TagProgram) WorksOn(kind string) bool {
 func (p TagProgram) FillsIn(schema NounSchema) map[string]any {
 	out := map[string]any{}
 	for key, value := range p.fillsIn[TagEveryNoun] {
-		if _, has := schema.PropertySpec(key); has {
+		if _, has := schema.PropertySpec(key); has || IsCoreProperty(key) {
 			out[key] = value
 		}
 	}
 	maps.Copy(out, p.fillsIn[schema.Kind])
-	for _, own := range []string{"id", "kind", "createdAt", "updatedAt"} {
-		delete(out, own) // what a record is, and not what it has
-	}
 	return out
+}
+
+// MentionedTags are the tags that are only quoted in the texts of the record.
+func (r Record) MentionedTags() []string {
+	return Record{Props: map[string]any{"tags": r.Props[MentionedTags]}}.Tags()
+}
+
+// ActingTags are the tags of the record that say what to do: all but the mentioned ones.
+func (r Record) ActingTags() []string {
+	mentioned := r.MentionedTags()
+	return slices.DeleteFunc(slices.Clone(r.Tags()), func(tag string) bool { return HasTagName(mentioned, tag) })
+}
+
+// HasTagName looks for a tag in a list of names, in capitals or not.
+func HasTagName(names []string, tag string) bool {
+	return slices.ContainsFunc(names, func(name string) bool { return strings.EqualFold(name, tag) })
 }
 
 // TagBook has the programs of all tags by name.
@@ -225,8 +241,12 @@ func (r *TagReading) setProp(key string, val any) { r.props[key] = val }
 // ReadTags finds the tags in the texts of a write, and takes out those that are not to stay.
 func (b TagBook) ReadTags(schema NounSchema, props map[string]any, strips bool) TagReading {
 	r := TagReading{props: maps.Clone(props)}
+	body, _ := props["body"].(string)
 	for _, key := range InlineTagFields(schema, props) {
 		text := props[key].(string)
+		if key == "title" && schema.Kind == "task" && strings.TrimSpace(body) != "" && text == CompactTaskTitle(body) {
+			continue // the body says it all, and the short form can cut a quote in two
+		}
 		for _, tag := range InlineTags(text) {
 			r.recordTag(tag)
 		}

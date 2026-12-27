@@ -308,7 +308,7 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 					tok = "@" + p
 				}
 			}
-			d.registers.Store(reg, domain.RegisterEntry{
+			d.storeRegister(ctx, reg, domain.RegisterEntry{
 				Kind:   rk,
 				Text:   copied,
 				Token:  tok,

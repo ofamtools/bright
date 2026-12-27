@@ -297,7 +297,7 @@ func TestAgentResponseScanDoesNotAutoStarOrPin(t *testing.T) {
 		t.Fatalf("expected 2 response artifacts, got %+v", res)
 	}
 
-	for _, kind := range []string{"link", "code_file", "pr"} {
+	for _, kind := range []string{"link", "document", "pr"} {
 		recs, _ := st.List(ctx, domain.Query{Kind: kind})
 		if len(recs) == 0 {
 			t.Fatalf("missing %s records", kind)

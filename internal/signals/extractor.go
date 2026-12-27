@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/sha1"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -58,6 +60,8 @@ type recentCapture struct {
 	Value     string
 	SeenKey   string
 	UpdatedAt time.Time
+	Whole     bool // a hook gave it, so it is no beginning of something longer
+	Older     bool // the record was there before it was typed here
 }
 
 // Extractor inspects live PTY, turn, or structured hook output off-thread and
@@ -549,7 +553,7 @@ func (e *Extractor) persistSignalOpts(
 			cand := entries[i]
 			// If the previous value is STILL present as a distinct token in the current scan,
 			// it was not edited in place — treat the new value as a separate artifact.
-			if currentValues != nil && currentValues[cand.Value] {
+			if cand.Whole || currentValues != nil && currentValues[cand.Value] {
 				continue
 			}
 			if isContinuation(kind, cand.Value, value) {
@@ -561,6 +565,7 @@ func (e *Extractor) persistSignalOpts(
 	}
 
 	if matchIdx >= 0 {
+		_, wasSeen := e.seen[matched.SeenKey]
 		// Remove old seenKey when retracting so retyping the longer form updates cleanly again.
 		if strings.HasPrefix(matched.Value, value) {
 			delete(e.seen, matched.SeenKey)
@@ -583,18 +588,18 @@ func (e *Extractor) persistSignalOpts(
 			Value:     value,
 			SeenKey:   seenKey,
 			UpdatedAt: now,
+			Older:     matched.Older && !migrateID,
 		}
 		e.mu.Unlock()
 
 		if migrateID {
-			oldKind := matched.Kind
-			if oldKind == "" {
-				oldKind = kind
-			}
-			_ = e.store.Delete(ctx, domain.Ref{Kind: oldKind, ID: matched.ID})
-			rec, err := e.store.Upsert(ctx, kind, targetID, props)
+			rec, older, err := e.moveCapture(ctx, matched, domain.Ref{Kind: kind, ID: targetID}, props)
 			if err != nil {
+				e.takeBack(rk, value, seenKey, matched, wasSeen)
 				return CapturedItem{}, false
+			}
+			if older {
+				e.markOlder(rk, value)
 			}
 			e.wire(ctx, rec.Ref(), paneID, taskID)
 			src, _ := props["source"].(string)
@@ -641,6 +646,7 @@ func (e *Extractor) persistSignalOpts(
 			Value:     value,
 			SeenKey:   seenKey,
 			UpdatedAt: now,
+			Whole:     !coalesce && props["source"] == "hook",
 		})
 		if len(entries) > maxRecentPerPaneKind {
 			entries = entries[len(entries)-maxRecentPerPaneKind:]
@@ -684,6 +690,9 @@ func (e *Extractor) persistSignalOpts(
 		}
 	}
 
+	if paneID != "" && e.has(ctx, domain.Ref{Kind: kind, ID: defaultID}) {
+		e.markOlder(rk, value)
+	}
 	rec, err := e.store.Upsert(ctx, kind, defaultID, props)
 	if err != nil {
 		return CapturedItem{}, false
@@ -827,6 +836,58 @@ func (e *Extractor) isSeen(key string) bool {
 	_, exists := e.seen[key]
 	e.mu.Unlock()
 	return exists
+}
+
+func (e *Extractor) has(ctx context.Context, ref domain.Ref) bool {
+	_, err := e.store.Get(ctx, ref)
+	return err == nil
+}
+
+// moveCapture gives a record that was typed further its new noun and id, with all that it has and
+// all that is linked to it, in one write. A record that was there before the typing stays where it
+// is, and so does one whose new place is taken: then the other one gets the values.
+func (e *Extractor) moveCapture(ctx context.Context, from recentCapture, to domain.Ref, props map[string]any) (rec domain.Record, older bool, err error) {
+	taken := e.has(ctx, to)
+	if from.Older || taken {
+		rec, err = e.store.Upsert(ctx, to.Kind, to.ID, props)
+		return rec, taken, err
+	}
+	kind := from.Kind
+	if kind == "" {
+		kind = to.Kind
+	}
+	patch := maps.Clone(props)
+	patch["kind"], patch["id"] = to.Kind, to.ID
+	rec, err = e.store.Patch(ctx, domain.Ref{Kind: kind, ID: from.ID}, patch)
+	if errors.Is(err, store.ErrNotFound) { // somebody deleted it while it was typed
+		rec, err = e.store.Upsert(ctx, to.Kind, to.ID, props)
+	}
+	return rec, false, err
+}
+
+// takeBack forgets a move that could not be saved, so that the next look tries it again.
+func (e *Extractor) takeBack(rk, value, seenKey string, was recentCapture, wasSeen bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	delete(e.seen, seenKey)
+	if wasSeen {
+		e.seen[was.SeenKey] = struct{}{}
+	}
+	for i, rc := range e.recent[rk] {
+		if rc.Value == value {
+			e.recent[rk][i] = was
+		}
+	}
+}
+
+func (e *Extractor) markOlder(rk, value string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for i, rc := range e.recent[rk] {
+		if rc.Value == value {
+			e.recent[rk][i].Older = true
+		}
+	}
 }
 
 func (e *Extractor) updateRecentID(rk, value, id string) {

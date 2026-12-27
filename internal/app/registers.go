@@ -75,7 +75,7 @@ func (r *registerState) badgeText() string {
 }
 
 func (a *App) registersEnabled() bool {
-	return a.settingBool("ui.registers_enabled", true)
+	return a.settingBool(domain.RegistersSetting, true)
 }
 
 func (a *App) registerBank() *domain.RegisterBank {
@@ -90,8 +90,12 @@ func (a *App) registerBank() *domain.RegisterBank {
 }
 
 func (a *App) storeRegister(target string, entry domain.RegisterEntry) domain.RegisterEntry {
-	stored := a.registerBank().Store(target, entry)
-	// Keep legacy uiState yank fields mirrored for existing callers/tests.
+	var stored domain.RegisterEntry
+	if a.registersEnabled() || strings.TrimSpace(target) == domain.RegBlackHole {
+		stored = a.registerBank().Store(target, entry)
+	} else {
+		stored = a.registerBank().StoreOnly(entry)
+	}
 	if stored.Name != domain.RegBlackHole {
 		a.ui.setYank(stored.Record, stored.Text)
 	}
@@ -99,8 +103,8 @@ func (a *App) storeRegister(target string, entry domain.RegisterEntry) domain.Re
 }
 
 func (a *App) recordAttachmentInRegisters(records []domain.Record) {
-	if len(records) == 0 {
-		return
+	if !a.registersEnabled() {
+		return // the one slot is for what was yanked
 	}
 	for _, rec := range records {
 		path := strings.TrimSpace(rec.StringProp("path"))
@@ -127,6 +131,9 @@ func (a *App) resolveRegisterEntry(raw string) (domain.RegisterEntry, bool) {
 	if slot == domain.RegBlackHole {
 		return domain.RegisterEntry{}, false
 	}
+	if !a.registersEnabled() {
+		slot = domain.RegUnnamed
+	}
 	if slot == domain.RegClipboard {
 		if entry, okC := a.readClipboardAsRegister(); okC {
 			return entry, true
@@ -136,32 +143,8 @@ func (a *App) resolveRegisterEntry(raw string) (domain.RegisterEntry, bool) {
 	if entry, found := a.registerBank().Get(slot); found {
 		return entry, true
 	}
-	// Backwards-compatible fallback when a test populated ui.yankRec / ui.yankText directly.
-	if slot == domain.RegUnnamed || slot == domain.RegYank {
-		if rec, txt := a.ui.yankSnapshot(); rec != nil || txt != "" {
-			rk := domain.RegisterText
-			tok := ""
-			label := ""
-			if rec != nil {
-				rk = domain.RegisterRecord
-				label = rec.Title()
-				if rec.Kind == "attachment" {
-					rk = domain.RegisterAttachment
-					if p := strings.TrimSpace(rec.StringProp("path")); p != "" {
-						tok = "@" + p
-					}
-				} else if rec.Kind == "file" || rec.Kind == "dir" {
-					rk = domain.RegisterFile
-					if p := strings.TrimSpace(rec.StringProp("path")); p != "" {
-						tok = "@" + p
-					}
-				}
-			}
-			return domain.RegisterEntry{Name: slot, Kind: rk, Text: txt, Token: tok, Label: label, Record: rec}, true
-		}
-		if clip, okC := a.readClipboardAsRegister(); okC {
-			return clip, true
-		}
+	if slot == domain.RegUnnamed { // nothing was copied in Bright, so p takes what another app copied
+		return a.readClipboardAsRegister()
 	}
 	return domain.RegisterEntry{}, false
 }
@@ -368,12 +351,6 @@ func (a *App) performYank(explicitReg string, rec domain.Record, hasFocus bool) 
 	if reg != domain.RegBlackHole {
 		dispatch.CopyClipboard(copied)
 	}
-	// Persist/dispatch through store when record exists there; live/synthetic records succeed locally too.
-	if a.store != nil {
-		if _, err := a.store.Get(a.ctxBG(), rec.Ref()); err == nil {
-			_ = a.runAction("record.copy", map[string]any{"kind": rec.Kind, "id": rec.ID, "register": reg})
-		}
-	}
 	msg := fmt.Sprintf("Copied %s: %s", rec.Kind, rec.Title())
 	if reg != "" && reg != domain.RegUnnamed {
 		msg = fmt.Sprintf("Copied %s -> %s: %s", rec.Kind, domain.FormatRegisterName(stored.Name), rec.Title())
@@ -505,6 +482,15 @@ func (a *App) finishPastedTask(pasted domain.Record) {
 }
 
 func (a *App) openRegisterPicker(insertOnly bool) {
+	if !a.registersEnabled() { // there is only one to pick
+		if insertOnly {
+			a.insertRegisterIntoActiveTarget(domain.RegUnnamed)
+			return
+		}
+		rec, ok := a.focusedRecord()
+		a.performPaste("", rec, ok)
+		return
+	}
 	target, hasTarget := a.activeTextTarget(true)
 	rec, hasFocus := a.focusedRecord()
 

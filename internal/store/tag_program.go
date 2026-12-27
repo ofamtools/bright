@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -19,6 +20,9 @@ type taggedWrite struct {
 	props  map[string]any // as it is saved
 	inline []string       // tags of the texts
 	fresh  []string       // tags that the record did not have and that act on it now
+	spoken []string       // tags that a text has outside of quotes
+	picked []string       // tags that the caller gave it
+	core   map[string]any // id, kind and dates that the tags give a new record
 }
 
 func (w *taggedWrite) write() map[string]any { return w.props }
@@ -45,12 +49,55 @@ func (w *taggedWrite) applyBook(book domain.TagBook, props map[string]any, inlin
 	if inlineAuto {
 		read := w.book.ReadTags(w.schema, props, programs)
 		w.props, w.inline, w.fresh = read.Props(), read.Names(), read.Acting()
+		w.spoken = slices.Clone(w.fresh)
 	}
+	w.picked = picked
+	quoted := domain.Record{Props: w.given}.MentionedTags()
 	for _, tag := range picked {
-		if !slices.ContainsFunc(w.fresh, func(have string) bool { return strings.EqualFold(have, tag) }) {
+		if !domain.HasTagName(w.fresh, tag) && !domain.HasTagName(quoted, tag) {
 			w.fresh = append(w.fresh, tag)
 		}
 	}
+}
+
+// keepMentions writes down which tags are only quoted. A tag that is written without quotes, or
+// that somebody gives the record, is no mere mention any more.
+func (w *taggedWrite) keepMentions(before domain.Record) {
+	if _, said := w.given[domain.MentionedTags]; said {
+		return
+	}
+	_, retagged := w.given["tags"]
+	was := before.MentionedTags()
+	now := slices.DeleteFunc(slices.Clone(was), func(tag string) bool {
+		return domain.HasTagName(w.spoken, tag) || domain.HasTagName(w.picked, tag) && !before.HasTag(tag)
+	})
+	for _, tag := range w.inline {
+		held := before.HasTag(tag) && !retagged
+		if !held && !domain.HasTagName(w.spoken, tag) && !domain.HasTagName(w.picked, tag) && !domain.HasTagName(now, tag) {
+			now = append(now, tag)
+		}
+	}
+	switch {
+	case slices.Equal(was, now):
+	case len(now) == 0:
+		w.props[domain.MentionedTags] = nil
+	default:
+		w.props[domain.MentionedTags] = now
+	}
+}
+
+// actsAlready is true for a tag that did its work when it came. One that was only quoted until
+// now did nothing yet.
+func (w *taggedWrite) actsAlready(before domain.Record, tag string) bool {
+	if !before.HasTag(tag) {
+		return false
+	}
+	if !domain.HasTagName(before.MentionedTags(), tag) {
+		return true
+	}
+	quoted, said := w.given[domain.MentionedTags]
+	given := domain.Record{Props: map[string]any{domain.MentionedTags: quoted}}.MentionedTags()
+	return !domain.HasTagName(w.spoken, tag) && (!said || domain.HasTagName(given, tag))
 }
 
 func (w *taggedWrite) cloneAndFillPatch(before domain.Record) {
@@ -60,13 +107,39 @@ func (w *taggedWrite) cloneAndFillPatch(before domain.Record) {
 
 // fillNew puts the tags of the texts and the values of all tags on a new record.
 func (w *taggedWrite) fillNew(props map[string]any) {
+	w.props = props
+	w.keepMentions(domain.Record{})
 	applyInlineAutoTagsToProps(props, slices.Concat(w.inline, w.book.MoreTags(w.schema, w.fresh)))
-	w.book.Fill(w.schema, w.fresh, w.given, props)
+	filled := map[string]any{}
+	w.book.Fill(w.schema, w.fresh, w.given, filled)
+	w.core = map[string]any{}
+	for key, value := range filled {
+		if domain.IsCoreProperty(key) {
+			w.core[key] = value
+		} else {
+			props[key] = value
+		}
+	}
+}
+
+// fillCore gives a new record the id, noun and dates that its tags say. An id that the caller
+// chose stays.
+func (w *taggedWrite) fillCore(rec *domain.Record) error {
+	for _, key := range slices.Sorted(maps.Keys(w.core)) {
+		if key == "id" && strings.TrimSpace(rec.ID) != "" {
+			continue
+		}
+		if err := setCore(rec, key, w.core[key]); err != nil {
+			return fmt.Errorf("a tag fills in %w", err)
+		}
+	}
+	return nil
 }
 
 // fillPatch adds the values of the fresh tags. What the patch itself sets stays.
 func (w *taggedWrite) fillPatch(before domain.Record) {
-	w.fresh = slices.DeleteFunc(w.fresh, before.HasTag)
+	w.keepMentions(before)
+	w.fresh = slices.DeleteFunc(w.fresh, func(tag string) bool { return w.actsAlready(before, tag) })
 	w.inline = slices.Concat(w.inline, w.book.MoreTags(w.schema, w.fresh))
 	filled := map[string]any{}
 	w.book.Fill(w.schema, w.fresh, nil, filled)
@@ -79,7 +152,7 @@ func (w *taggedWrite) fillPatch(before domain.Record) {
 
 // TagBook says what the tags do. It is empty while they are switched off.
 func (s *Store) TagBook(ctx context.Context) domain.TagBook {
-	if !s.settingOn(ctx, domain.TagProgramsSetting) {
+	if !s.SettingOn(ctx, domain.TagProgramsSetting) {
 		return domain.TagBook{}
 	}
 	tags, err := s.List(ctx, domain.Query{Kind: "tag"})
@@ -105,7 +178,7 @@ func (s *Store) readTags(ctx context.Context, kind string, props map[string]any)
 	if len(picked) == 0 && !mentionsTag(props, domain.InlineTagFields(schema, props)) {
 		return w // only in what a program wrote, which is saved again and again
 	}
-	w.applyBook(s.TagBook(ctx), props, s.settingOn(ctx, "ui.inline_autotag"), s.settingOn(ctx, domain.TagProgramsSetting), picked)
+	w.applyBook(s.TagBook(ctx), props, s.SettingOn(ctx, "ui.inline_autotag"), s.SettingOn(ctx, domain.TagProgramsSetting), picked)
 	return w
 }
 
@@ -115,7 +188,7 @@ func (s *Store) readTagsOfPatch(ctx context.Context, ref domain.Ref, patch map[s
 		kind = strings.TrimSpace(to)
 	}
 	w := s.readTags(ctx, kind, patch)
-	if !w.hasFresh() {
+	if !w.hasFresh() && len(w.names()) == 0 {
 		return w
 	}
 	before, err := s.Get(ctx, ref)
@@ -136,8 +209,8 @@ func mentionsTag(props map[string]any, keys []string) bool {
 	return false
 }
 
-// settingOn is true for a switch that is on or was never saved.
-func (s *Store) settingOn(ctx context.Context, id string) bool {
+// SettingOn is true for a switch that is on or was never saved.
+func (s *Store) SettingOn(ctx context.Context, id string) bool {
 	rec, err := s.Get(ctx, domain.Ref{Kind: "setting", ID: id})
 	if err != nil {
 		return true

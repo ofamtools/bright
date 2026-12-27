@@ -5,7 +5,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
+	"time"
 
 	"bright/internal/domain"
 )
@@ -82,5 +84,60 @@ func TestJSONValuesAreFoundAndChanged(t *testing.T) {
 	}
 	if got := fileText(t, path); got != `{ "orders": [ {"id": 1}, {"id": "three"} ] }` {
 		t.Fatalf("the file is %s", got)
+	}
+}
+
+func TestIncompleteFileActionsChangeNothing(t *testing.T) {
+	d := filesDispatcher(t)
+	ctx, path := context.Background(), filepath.Join(t.TempDir(), "a.json")
+	const was = `{"a":{"b":1}}`
+	if err := os.WriteFile(path, []byte(was), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		action string
+		args   map[string]any
+	}{
+		{"file.write", map[string]any{}},
+		{"file.write", map[string]any{"text": nil}},
+		{"file.set_value", map[string]any{"value": "2"}},
+		{"file.set_value", map[string]any{"at": "  ", "value": "2"}},
+		{"file.set_value", map[string]any{"at": ".", "value": "2"}},
+		{"file.set_value", map[string]any{"at": "a.", "value": "2"}},
+		{"file.set_value", map[string]any{"at": "a.b"}},
+		{"file.set_value", map[string]any{"at": "a.b", "value": nil}},
+	} {
+		tc.args["path"] = path
+		if _, err := d.dispatchFile(ctx, tc.action, tc.args); err == nil || fileText(t, path) != was {
+			t.Errorf("%s %v: %v, and the file is %s", tc.action, tc.args, err, fileText(t, path))
+		}
+	}
+	for _, tc := range []struct{ at, value, want string }{{"a.b", "", `{"a":{"b":""}}`}, {"$", "[1]", `[1]`}} {
+		if _, err := d.dispatchFile(ctx, "file.set_value", map[string]any{"path": path, "at": tc.at, "value": tc.value}); err != nil || fileText(t, path) != tc.want {
+			t.Errorf("%s: %v, and the file is %s", tc.at, err, fileText(t, path))
+		}
+	}
+}
+
+func TestFileActionsDoNotWaitForAPipe(t *testing.T) {
+	d := filesDispatcher(t)
+	path := filepath.Join(t.TempDir(), "pipe.json")
+	if err := syscall.Mkfifo(path, 0o600); err != nil {
+		t.Skip(err)
+	}
+	for _, action := range []string{"file.query", "file.write", "file.set_value"} {
+		done := make(chan error, 1)
+		go func() {
+			_, err := d.Execute(context.Background(), action, map[string]any{"path": path, "at": "$", "text": "x", "value": "1"})
+			done <- err
+		}()
+		select {
+		case err := <-done:
+			if err == nil {
+				t.Errorf("%s: %v", action, err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s hangs", action)
+		}
 	}
 }

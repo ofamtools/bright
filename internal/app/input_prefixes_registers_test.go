@@ -9,6 +9,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/keymap"
+	"bright/internal/page"
 	"bright/internal/page/form"
 	"bright/internal/page/input"
 	"bright/internal/store"
@@ -342,5 +343,56 @@ func TestVimRegistersAttachmentPasteInModalsAndMultiRegisterYankPaste(t *testing
 	}
 	if entries, ok := resList.Data.([]domain.RegisterEntry); !ok || len(entries) < 3 {
 		t.Fatalf("register.list entries = %+v", resList.Data)
+	}
+}
+
+func TestAYankIsKeptOnceAndClearedForGood(t *testing.T) {
+	a, st := newClipboardTestApp(t, nil)
+	ctx := context.Background()
+	one, _ := st.Create(ctx, "task", "tk-1", map[string]any{"title": "One"})
+	two, _ := st.Create(ctx, "task", "tk-2", map[string]any{"title": "Two"})
+	a.reloadCache()
+	a.performYank("a", one, true)
+	a.performYank("A", two, true)
+	if e, _ := a.registerBank().Get("a"); e.Text != "One\nTwo" {
+		t.Fatalf(`"Ayy adds once, and "a is %q`, e.Text)
+	}
+	a.copyText(page.Copy{Text: "from a page", What: "a line"})
+	if e, ok := a.resolveRegisterEntry(""); !ok || e.Text != "from a page" || e.Record != nil {
+		t.Fatalf("what a page copies is the last yank: %+v", e)
+	}
+	if _, err := a.dispatcher.Execute(ctx, "register.clear", nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, reg := range []string{"0", "a", ""} {
+		if e, ok := a.resolveRegisterEntry(reg); ok {
+			t.Fatalf("register %q came back: %+v", reg, e)
+		}
+	}
+}
+
+func TestRegistersSwitchedOffLeaveOneSlot(t *testing.T) {
+	a, st := newClipboardTestApp(t, nil)
+	ctx := context.Background()
+	if _, err := st.Upsert(ctx, "setting", domain.RegistersSetting, map[string]any{"value": false}); err != nil {
+		t.Fatal(err)
+	}
+	one, _ := st.Create(ctx, "task", "tk-1", map[string]any{"title": "One"})
+	two, _ := st.Create(ctx, "task", "tk-2", map[string]any{"title": "Two"})
+	a.reloadCache()
+	a.performYank("a", one, true)
+	if _, err := a.dispatcher.Execute(ctx, "record.copy", map[string]any{"kind": "task", "id": two.ID, "register": "b"}); err != nil {
+		t.Fatal(err)
+	}
+	if all := a.registerBank().List(); len(all) != 1 || all[0].Text != "Two" {
+		t.Fatalf("one slot with the last yank, not %+v", all)
+	}
+	if e, ok := a.resolveRegisterEntry("a"); !ok || e.Text != "Two" {
+		t.Fatalf("each name means the one slot: %+v", e)
+	}
+	a.openInput(input.Prompt{Title: "Note", Text: ""}, false, nil, nil)
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+r"})
+	if ip, ok := a.activeInputPage(); !ok || strings.TrimSpace(ip.Text()) != "Two" {
+		t.Fatalf("ctrl+r puts the one slot in, overlay %q", a.ui.currentOverlay())
 	}
 }

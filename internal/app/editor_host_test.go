@@ -7,7 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"bright/internal/domain"
 	"bright/internal/keymap"
+	"bright/internal/page"
 )
 
 func editorRig(t *testing.T, name, text string) (*App, string, func(keys ...string)) {
@@ -127,5 +129,60 @@ func TestDraftIsOnlyForItsOwner(t *testing.T) {
 	dir, _ := os.Stat(filepath.Dir(at))
 	if file.Mode().Perm() != 0o600 || dir.Mode().Perm() != 0o700 {
 		t.Fatalf("a draft can be read by others: %v in %v", file.Mode(), dir.Mode())
+	}
+}
+
+func TestEditorKeepsWhatSomebodyElseSavedWhenJSONIsBroken(t *testing.T) {
+	a, path, press := editorRig(t, "a.json", "{}\n")
+	a.tell(pageEditor, page.Command{Name: "next_view"}) // to the text, if the tree is first
+	for a.factsNow(t, pageEditor).Extra["view"] != "text" {
+		a.tell(pageEditor, page.Command{Name: "next_view"})
+	}
+	press("x")
+	if err := os.WriteFile(path, []byte("other\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a.tell(pageEditor, page.Command{Name: "command_line", Arg: "wq"})
+	press("down", "enter") // save it as it is
+	if got := onDisk(t, path); got != "other\n" || a.ui.overlay == overlayNone || a.ui.page != pageEditor {
+		t.Fatalf("the file is %q, overlay %v, page %s", got, a.ui.overlay, a.ui.page)
+	}
+	press("down", "enter") // and over the other one
+	if got := onDisk(t, path); got != "}\n" || a.ui.page == pageEditor {
+		t.Fatalf("after both answers the file is %q on page %s", got, a.ui.page)
+	}
+}
+
+func (a *App) factsNow(t *testing.T, id pageID) page.Facts {
+	t.Helper()
+	f, ok := a.factsOf(id)
+	if !ok {
+		t.Fatalf("no page %s", id)
+	}
+	return f
+}
+
+func TestEditorTakesAPasteAndACompletedPrefix(t *testing.T) {
+	a, path, press := editorRig(t, "a.md", "one\ntwo é #ne\n")
+	press("j", "A")
+	tgt, ok := a.activeTextTarget(false)
+	if !ok || tgt.beforeCaret() != "two é #ne" {
+		t.Fatalf("the caret is after %q", tgt.beforeCaret())
+	}
+	if m, ok := tgt.tokenPrefixBeforeCaret(); !ok || m.Kind != domain.PrefixTag {
+		t.Fatalf("#ne is the beginning of a tag: %+v", m)
+	}
+	tgt.replaceToken(3, "#neon ", false)
+	restore := SetClipboardReader(func() (ClipboardPayload, error) {
+		return ClipboardPayload{Kind: ClipboardText, Text: "a\nb"}, nil
+	})
+	defer restore()
+	press("ctrl+v", "esc", "ctrl+s")
+	if got := onDisk(t, path); got != "one\ntwo é #neon a\nb\n" {
+		t.Fatalf("saved %q", got)
+	}
+	press("u", "ctrl+s")
+	if got := onDisk(t, path); got != "one\ntwo é #ne\n" {
+		t.Fatalf("one undo takes the typing back: %q", got)
 	}
 }

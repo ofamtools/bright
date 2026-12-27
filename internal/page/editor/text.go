@@ -85,6 +85,9 @@ func (t *textLens) facts(out *page.Facts) {
 	ed := t.file.editor()
 	out.TakesKeys, out.Editing = true, ed.Mode() == modal.Insert
 	out.Caret, out.TextLen = ed.Cursor().Col, ed.LineLen(ed.Cursor().Line)
+	if out.Editing {
+		out.EditText = ed.Line(ed.Cursor().Line)
+	}
 }
 
 func (t *textLens) numbersWidth() int {

@@ -36,7 +36,7 @@ func (d *Dispatcher) dispatchFileEdit(ctx context.Context, actionID string, args
 			UIEffect: "file.edit", Meta: map[string]any{"path": path},
 		}, nil
 	}
-	text, err := os.ReadFile(path)
+	text, err := readRegular(path)
 	if err != nil {
 		return Result{}, err
 	}
@@ -55,12 +55,25 @@ func (d *Dispatcher) dispatchFileEdit(ctx context.Context, actionID string, args
 	return Result{ActionID: actionID, Message: fmt.Sprintf("%d values in %s", len(out), path), Done: out}, nil
 }
 
-// textArg is a text as it was given, with the spaces and line ends around it.
-func textArg(args map[string]any, key string) string {
+// textArg is a text as it was given, with the spaces and line ends around it. An empty text is
+// one too, but none at all is a mistake that would empty what is there.
+func textArg(args map[string]any, key string) (string, error) {
 	if v := args[key]; v != nil {
-		return domain.FormatValue(v)
+		return domain.FormatValue(v), nil
 	}
-	return ""
+	return "", fmt.Errorf("%s is missing. Give \"\" for an empty one", key)
+}
+
+// readRegular reads a file, and nothing that could make it wait, such as a pipe.
+func readRegular(path string) ([]byte, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is no regular file", path)
+	}
+	return os.ReadFile(path)
 }
 
 func parseJSONFile(path, text string) (*structdoc.JSON, error) {
@@ -75,6 +88,10 @@ func parseJSONFile(path, text string) (*structdoc.JSON, error) {
 
 // writeText runs with the lock of the folder.
 func writeText(ctx context.Context, actionID, path string, args map[string]any) (Result, error) {
+	text, err := textArg(args, "text")
+	if err != nil {
+		return Result{}, err
+	}
 	old, mode, err := readOld(path)
 	if err != nil {
 		return Result{}, err
@@ -82,10 +99,18 @@ func writeText(ctx context.Context, actionID, path string, args map[string]any) 
 	if expect := strArg(args, "expect"); expect != "" && expect != stampOf(old) {
 		return Result{}, fmt.Errorf("%s: %w", path, domain.ErrFileChanged)
 	}
-	return putText(ctx, actionID, path, old, []byte(textArg(args, "text")), mode)
+	return putText(ctx, actionID, path, old, []byte(text), mode)
 }
 
 func setFileValue(ctx context.Context, actionID, path string, args map[string]any) (Result, error) {
+	value, err := textArg(args, "value")
+	if err != nil {
+		return Result{}, err
+	}
+	at := strArg(args, "at")
+	if at == "" || strings.HasSuffix(at, ".") { // a query would take these for what stands before
+		return Result{}, fmt.Errorf("at %q names no value. The whole file is $", at)
+	}
 	old, mode, err := readOld(path)
 	if err != nil {
 		return Result{}, err
@@ -93,7 +118,7 @@ func setFileValue(ctx context.Context, actionID, path string, args map[string]an
 	if old == nil {
 		return Result{}, fmt.Errorf("there is no file %s", path)
 	}
-	text, at := string(old), strArg(args, "at")
+	text := string(old)
 	doc, err := parseJSONFile(path, text)
 	if err != nil {
 		return Result{}, err
@@ -105,7 +130,7 @@ func setFileValue(ctx context.Context, actionID, path string, args map[string]an
 	if len(found) != 1 {
 		return Result{}, fmt.Errorf("%s has %d values at %s, and one is needed", path, len(found), at)
 	}
-	change, err := doc.Set(found[0], structdoc.Literal(textArg(args, "value")))
+	change, err := doc.Set(found[0], structdoc.Literal(value))
 	if err != nil {
 		return Result{}, err
 	}
@@ -121,7 +146,7 @@ func readOld(path string) ([]byte, fs.FileMode, error) {
 	if err != nil {
 		return nil, 0, err
 	}
-	old, err := os.ReadFile(path)
+	old, err := readRegular(path)
 	if old == nil {
 		old = []byte{}
 	}

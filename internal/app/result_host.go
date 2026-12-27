@@ -157,10 +157,7 @@ func (a *App) resultPickerItems() []picker.Item {
 }
 
 func (a *App) copyText(e page.Copy) {
-	a.ui.keepYank(e.Text)
+	a.storeRegister(domain.RegUnnamed, domain.RegisterEntry{Kind: domain.RegisterText, Text: e.Text, Label: e.What})
 	dispatch.CopyClipboard(e.Text)
 	a.setStatus("Copied "+e.What, false)
 }
-
-// keepYank remembers the last copied text for p.
-func (u *uiState) keepYank(text string) { u.yankText = text }

@@ -142,6 +142,10 @@ func (p *Page) do(in page.Intent, s page.Snapshot) []page.Effect {
 		if f.inText() {
 			return p.heard(f.editor().Type(strings.ReplaceAll(in.Text, "\r", "")))
 		}
+	case page.ReplaceText:
+		if f.inText() {
+			return p.heard(f.editor().Replace(in.Back, strings.ReplaceAll(in.Text, "\r", "")))
+		}
 	case page.Type:
 		return p.heard(f.editor().Press(modal.Key{Name: string(in.Rune), Rune: in.Rune}))
 	case page.Edit:
@@ -190,8 +194,13 @@ func (p *Page) heard(out modal.Outcome) []page.Effect {
 			if e.Text != "" {
 				return append(effects, problem("The editor saves a file under its own name")...)
 			}
-			effects = append(effects, f.save(e.Force)...)
+			f.stay()
+			effects = append(effects, f.save(consent{broken: e.Force, overwrite: e.Force})...)
 		case modal.Quit:
+			if waits(effects) { // it leaves once the file is saved
+				f.leavesSaved()
+				continue
+			}
 			effects = append(effects, page.Back{})
 		case modal.Reload:
 			effects = append(effects, p.reload(e.Force)...)
@@ -227,14 +236,18 @@ func (p *Page) command(c page.Command) []page.Effect {
 	f := p.cur
 	switch c.Name {
 	case "save":
-		return f.save(false)
+		f.stay()
+		return f.save(consent{})
 	case "which_one":
 		switch c.Arg {
+		case "broken":
+			return f.save(consent{broken: true})
 		case "mine":
-			return f.save(true)
+			return f.save(consent{broken: true, overwrite: true})
 		case "disk":
 			return p.reload(true)
 		}
+		f.stay()
 		return nil
 	case "next_view":
 		return p.turn(f.next(1))
@@ -337,9 +350,16 @@ func (p *Page) fileWritten(in page.FileWritten) []page.Effect {
 			},
 		}}
 	case in.Err != nil:
+		p.files[i].stay()
 		return problem("Not saved: " + in.Err.Error())
 	}
-	return p.files[i].wasSaved(in.Stamp)
+	f := p.files[i]
+	out := f.wasSaved(in.Stamp)
+	if f.leaving() && f == p.cur {
+		out = append(out, page.Back{})
+	}
+	f.stay()
+	return out
 }
 
 // reload takes the text from the disk again.

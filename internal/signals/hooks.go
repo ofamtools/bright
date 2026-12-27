@@ -190,7 +190,7 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 		if pr.Branch != "" {
 			props["branch"] = pr.Branch
 		}
-		if item, ok := e.persistSignal(ctx, paneID, taskID, "pr", fmt.Sprintf("pr-%d", num), prURL, "pr:"+prURL, props, nil, true); ok {
+		if item, ok := e.persistSignal(ctx, paneID, taskID, "pr", fmt.Sprintf("pr-%d", num), prURL, "pr:"+prURL, props, nil, false); ok {
 			recordItem(item)
 		}
 	}
@@ -215,7 +215,8 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 		}
 	}
 
-	// 5. Structured Touched Files -> code_file or document records
+	// 5. Structured Touched Files -> code_file or document records. Each is a whole path and never
+	// the beginning of another one.
 	for _, rawPath := range ev.TouchedFiles {
 		pathPart, loc := splitLineCol(strings.TrimSpace(rawPath))
 		clean := normalizeFilePath(pathPart)
@@ -241,7 +242,7 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 		if loc != "" {
 			props["location"] = loc
 		}
-		if item, ok := e.persistSignal(ctx, paneID, taskID, kind, shortID(idPrefix, clean), clean, kind+":"+clean, props, nil, true); ok {
+		if item, ok := e.persistSignal(ctx, paneID, taskID, kind, shortID(idPrefix, clean), clean, kind+":"+clean, props, nil, false); ok {
 			recordItem(item)
 		}
 	}

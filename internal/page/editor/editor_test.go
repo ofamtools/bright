@@ -1,6 +1,8 @@
 package editor
 
 import (
+	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -257,4 +259,47 @@ func TestLeavingAFileKeepsItsChanges(t *testing.T) {
 	d := open(t, "a.txt", "one\n").keys("x")
 	d.do(page.FileRead{Path: "/work/b.txt", Text: "two\n", Stamp: "b"}).want("two\n").shows("1 other file not saved")
 	d.do(page.FileRead{Path: "/work/a.txt", Text: "one\n", Stamp: "one"}).want("ne\n")
+}
+
+func TestSavingBrokenJSONStillAsksAboutTheDisk(t *testing.T) {
+	d := open(t, "a.json", "{}\n").keys("x").cmd("save")
+	pick, ok := d.last[0].(page.Pick)
+	if !ok {
+		t.Fatalf("a text that is not right has to ask: %#v", d.last)
+	}
+	d.do(page.Command{Name: pick.Arg, Arg: pick.Choices[1].ID})
+	if w, ok := d.last[0].(page.WriteFile); !ok || w.Force || w.Of != "one" {
+		t.Fatalf("only the syntax was agreed to: %#v", d.last)
+	}
+}
+
+func TestSaveAndQuitLeavesOnlyOnceSaved(t *testing.T) {
+	left := func(d *desk) bool {
+		return slices.ContainsFunc(d.last, func(e page.Effect) bool { _, back := e.(page.Back); return back })
+	}
+	run := func(d *desk, line string) *desk { return d.do(page.Command{Name: "command_line", Arg: line}) }
+	saved, failed := page.FileWritten{Path: "/work/a.json", Stamp: "two"}, page.FileWritten{Path: "/work/a.json", Err: errors.New("disk full")}
+	for _, line := range []string{"wq", "x"} {
+		if !left(run(open(t, "a.json", "{}\n"), line)) {
+			t.Fatalf("%s without changes leaves", line)
+		}
+		d := open(t, "a.json", "{}\n").keys("x")
+		if run(d, line); left(d) {
+			t.Fatalf("%s left with a question open", line)
+		}
+		if d.do(page.Command{Name: "which_one", Arg: "broken"}); left(d) {
+			t.Fatalf("%s left before the file was saved", line)
+		}
+		if d.do(failed); left(d) || !d.p.cur.dirty() {
+			t.Fatalf("%s left although saving failed", line)
+		}
+		if d.do(saved); left(d) {
+			t.Fatal("a later save does not leave")
+		}
+		d.keys("x")
+		run(d, line+"!")
+		if d.do(saved); !left(d) {
+			t.Fatalf("%s leaves once it is saved: %#v", line, d.last)
+		}
+	}
 }

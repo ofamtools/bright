@@ -20,7 +20,7 @@ func (d *Dispatcher) tagProfile(ctx context.Context, taskID, prompt string) stri
 	if err != nil {
 		return ""
 	}
-	return book.Profile("task", task.Tags())
+	return book.Profile("task", task.ActingTags())
 }
 
 // launchProfile is the profile that a new pane starts with: the one that was named, or without a

@@ -25,6 +25,9 @@ const (
 	RegClipboard  = "+"  // "+ — OS system clipboard (live)
 	RegSelection  = "*"  // "* — alias for OS system clipboard
 	RegBlackHole  = "_"  // "_ — discards writes
+
+	// RegistersSetting turns off all registers but the unnamed one.
+	RegistersSetting = "ui.registers_enabled"
 )
 
 // RegisterEntry is an immutable value object stored in one register slot.
@@ -240,6 +243,19 @@ func (b *RegisterBank) Store(target string, entry RegisterEntry) RegisterEntry {
 		b.pushHistory(e)
 	}
 	return e.Clone()
+}
+
+// StoreOnly keeps an entry in the unnamed register alone, for when registers are switched off.
+// The other slots stay as they are until registers are on again.
+func (b *RegisterBank) StoreOnly(entry RegisterEntry) RegisterEntry {
+	b.ensure()
+	if entry.UpdatedAt.IsZero() {
+		entry.UpdatedAt = time.Now().UTC()
+	}
+	entry.Kind = cmp.Or(entry.Kind, RegisterText)
+	entry.Name = RegUnnamed
+	b.slots[RegUnnamed] = entry.Clone()
+	return entry.Clone()
 }
 
 func (b *RegisterBank) pushHistory(entry RegisterEntry) {

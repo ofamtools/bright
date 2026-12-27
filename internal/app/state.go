@@ -331,13 +331,6 @@ func (u *uiState) setYank(rec *domain.Record, text string) {
 	}
 	u.yankText = text
 }
-func (u *uiState) yankSnapshot() (*domain.Record, string) {
-	if u.yankRec != nil {
-		cp := u.yankRec.Clone()
-		return &cp, u.yankText
-	}
-	return nil, u.yankText
-}
 func (u *uiState) clearOverlay() {
 	u.overlay = overlayNone
 	u.overlayInsert = false

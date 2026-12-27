@@ -45,6 +45,7 @@ type file struct {
 	stamp  string // of the text on the disk that this one was made from
 	saved  int    // the revision of ed that is on the disk
 	kept   int    // the revision that is kept as a draft
+	leave  bool   // :wq waits for the file to be saved
 
 	read    int // the revision that the structure was read from
 	json    *structdoc.JSON
@@ -218,13 +219,17 @@ func (f *file) settle(search string) {
 	f.now.settle(search)
 }
 
+// consent is what the user has agreed to: a text that is not right, or to lose what somebody
+// else has saved. The one never stands for the other.
+type consent struct{ broken, overwrite bool }
+
 // save gives what to write, or says why not.
-func (f *file) save(force bool) []page.Effect {
-	if !f.dirty() && f.stamp != "" && !force {
+func (f *file) save(yes consent) []page.Effect {
+	if !f.dirty() && f.stamp != "" && !yes.overwrite {
 		return status("%s has no changes", f.name())
 	}
 	f.parse()
-	if f.bad != nil && !force && f.is == formJSON {
+	if f.bad != nil && !yes.broken && f.is == formJSON {
 		if f.ed.Mode() != modal.Insert {
 			f.toText(f.wrongAt())
 		}
@@ -232,11 +237,26 @@ func (f *file) save(force bool) []page.Effect {
 			Title: f.name() + " is not right yet", Hint: f.wrong(), Arg: "which_one",
 			Choices: []page.Choice{
 				{ID: "keep", Label: "Go on editing", Detail: "The cursor is where it goes wrong", Color: "cyan"},
-				{ID: "mine", Label: "Save it as it is", Detail: "Programs that read it will fail", Color: "orange"},
+				{ID: "broken", Label: "Save it as it is", Detail: "Programs that read it will fail", Color: "orange"},
 			},
 		}}
 	}
-	return []page.Effect{page.WriteFile{Path: f.path, Text: f.text(), Of: f.stamp, Force: force}}
+	return []page.Effect{page.WriteFile{Path: f.path, Text: f.text(), Of: f.stamp, Force: yes.overwrite}}
+}
+
+func (f *file) stay()         { f.leave = false }
+func (f *file) leavesSaved()  { f.leave = true }
+func (f *file) leaving() bool { return f.leave }
+
+// waits is true when saving is not over yet: it is being written, or a question is open.
+func waits(effects []page.Effect) bool {
+	return slices.ContainsFunc(effects, func(e page.Effect) bool {
+		switch e.(type) {
+		case page.WriteFile, page.Pick:
+			return true
+		}
+		return false
+	})
 }
 
 func (f *file) wasSaved(stamp string) []page.Effect {

@@ -77,6 +77,7 @@ type Options struct {
 type input struct {
 	key  Key
 	text string
+	back int // characters before the cursor that text replaces
 	op   string
 }
 
@@ -225,6 +226,10 @@ func (e *Editor) Press(k Key) Outcome { return e.take(input{key: k}) }
 // cursor.
 func (e *Editor) Type(text string) Outcome { return e.take(input{text: text}) }
 
+// Replace puts text in place of the back characters before the cursor, on its line. It belongs
+// to the change that is being typed, so one undo takes back all of it.
+func (e *Editor) Replace(back int, text string) Outcome { return e.take(input{back: back, text: text}) }
+
 // Readline does a line editing operation by its name: start, end, left, right, word-left,
 // word-right, backspace, delete, kill-word, kill-next, kill-start, kill-end, yank, transpose,
 // undo, newline, tab, previous or next.
@@ -248,8 +253,9 @@ func (e *Editor) feed(in input) {
 	switch {
 	case in.op != "":
 		e.readline(in.op)
-	case in.text != "":
-		e.cursor = e.doc.replace(e.cursor, e.cursor, in.text)
+	case in.text != "" || in.back > 0:
+		from := Pos{e.cursor.Line, max(0, e.cursor.Col-in.back)}
+		e.cursor = e.doc.replace(from, e.cursor, in.text)
 		e.aim = e.cursor.Col
 	case e.mode == Insert:
 		e.insertKey(in.key)
