@@ -1,4 +1,4 @@
-{"version":"v0.3.160",
+{"version":"v0.3.161",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -233,6 +233,7 @@
 ,{"id":"spec.pane.spawn","title":"spawn pane","action":"pane.spawn","key":"s","mode":"minor.pane"}
 ,{"id":"spec.pane.stop","title":"stop pane","action":"pane.stop","key":"x","mode":"minor.pane","when":"focusedKind==pane"}
 ,{"id":"spec.pane.switch_workspace","title":"task panes","action":"pane.switch_workspace","key":"W","mode":"normal","when":"page==agents"}
+,{"id":"spec.pane.toggle_active_scope","title":"active panes","action":"pane.toggle_active_scope","key":"F a","mode":"normal"}
 ,{"id":"spec.pane.toggle_expand","title":"expand","action":"pane.toggle_expand","key":"space","mode":"minor.pane","when":"focusedKind==pane"}
 ,{"id":"spec.pane.zoom","title":"zoom","action":"pane.zoom","key":"z","mode":"minor.pane","when":"focusedKind==pane"}
 ,{"id":"spec.pipeline.advance","title":"approve step","action":"pipeline.advance","key":"a","mode":"minor.pipeline","when":"focusedKind==pipeline"}
@@ -447,6 +448,7 @@
 ,{"id":"scope.active","title":"Active Workspace Scope","value":""}
 ,{"id":"shell.default_output_mode","title":"Default Shell Output Mode","value":"interactive"}
 ,{"id":"signals.coalesce_continuations","title":"Coalesce Rapid Signal Continuations","value":true}
+,{"id":"signals.coalesce_seconds","title":"Seconds in Which an Edit Updates a Capture","value":15}
 ,{"id":"signals.pin_prompt_artifacts","title":"Auto-Star & Pin Prompt Artifacts","value":true}
 ,{"id":"signals.screen_questions","title":"Collect Questions From the Screen","value":false}
 ,{"id":"signals.separate_code_files","title":"Separate Code Files Noun","value":true}
@@ -570,6 +572,7 @@
 ,{"id":"ui.pages_opened","title":"New Pages of Bright That You Opened","value":""}
 ,{"id":"ui.pane_noise_free_artifacts","title":"Noise-Free: Show Artifacts","value":false}
 ,{"id":"ui.pane_noise_free_default","title":"Noise-Free Pane View Default","value":false}
+,{"id":"ui.pane_noise_free_input_rows","title":"Noise-Free: Terminal Rows While Attached","value":8}
 ,{"id":"ui.pane_noise_free_prompts","title":"Noise-Free: Show Prompts","value":true}
 ,{"id":"ui.pane_noise_free_responses","title":"Noise-Free: Show Responses","value":true}
 ,{"id":"ui.pane_noise_free_thinking","title":"Noise-Free: Show Thinking","value":false}
@@ -577,6 +580,9 @@
 ,{"id":"ui.pane_on_exit","title":"Pane Exit Behavior","value":"remove"}
 ,{"id":"ui.pane_queue_theme","title":"Theme for a Pane With Messages","value":"waiting-messages"}
 ,{"id":"ui.pane_safe_archive_sec","title":"Pane Safe Archive Delay (sec)","value":10}
+,{"id":"ui.pane_tail_clean","title":"Last Lines of a Pane Without the Agent's Own Bars","value":true}
+,{"id":"ui.panes_active_only","title":"Only Active Panes","value":false}
+,{"id":"ui.panes_active_window","title":"How Long a Pane Stays Active","value":"10m"}
 ,{"id":"ui.path_picker","title":"File Picker on Path Fields","value":"key"}
 ,{"id":"ui.pinned_pages","title":"Pinned Top-Bar Pages","value":""}
 ,{"id":"ui.pipelines_group_releases","title":"Pipelines: One Row for Each Release","value":true}
@@ -652,6 +658,7 @@
 ,{"id":"ui.tasks_tree_layout","title":"Tasks Tree Layout","value":"classic"}
 ,{"id":"ui.tasks_wrap","title":"Wrap Tasks Without Ellipsis","value":true}
 ,{"id":"ui.theme","title":"Active Theme","value":"obsidian"}
+,{"id":"ui.thread_card_summary","title":"Tasks > Threads: What Happened in the Thread First","value":true}
 ,{"id":"ui.today_includes_subtasks","title":"Today Includes Subtasks","value":true}
 ,{"id":"ui.topics_page","title":"Topics Page","value":true}
 ,{"id":"ui.update_badge","title":"Update: Sign in the Top Row","value":"animated"}
@@ -832,6 +839,7 @@
 ,{"id":"pane.spawn_shell","title":"Spawn companion shell pane"}
 ,{"id":"pane.stop","title":"Stop pane","key":"x"}
 ,{"id":"pane.switch_workspace","title":"Show panes of a task","key":"W"}
+,{"id":"pane.toggle_active_scope","title":"Show only active panes","key":"F a"}
 ,{"id":"pane.toggle_expand","title":"Expand / collapse pane modal","key":"space"}
 ,{"id":"pane.zoom","title":"Toggle pane zoom","key":"z"}
 ,{"id":"pipeline.add_step","title":"Add pipeline step"}

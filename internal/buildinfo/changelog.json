@@ -1,5 +1,86 @@
 [
 {
+  "version": "v0.3.161",
+  "date": "2026-12-27",
+  "summary": "[[Active Panes Scope]] (`F a`) & 1-slot pipeline runs, [[Noise-Free Live Attach]], [[Thread Summaries & Smarter Capture]], [[No Pane Dots by Default]], and unstuck [[Topic Sorting]]",
+  "changes": [
+    {
+      "text": "[[Active Panes Scope]] (`F a`, `ui.panes_active_only`) filters to panes in use, and all terminals of a pipeline run share one slot (`ui.agents_pipeline_single_slot`)",
+      "where": "Agents ({page:agents}), By pane ({page:by_pane}), and the Active Panes dock on Tasks ({page:tasks})",
+      "open": "agents",
+      "steps": [
+        {
+          "key": "F a",
+          "does": "shows only panes whose agent is running, waiting for input, or worked within `ui.panes_active_window` (default `10m`); press `F a` again to show all panes"
+        },
+        {
+          "key": ">",
+          "does": "cycles forward through stages and child terminals inside a pipeline run's shared slot (`<` cycles back)"
+        }
+      ],
+      "expect": "Looking at or attaching to a pane does not mark it active, the active-only badge appears across Agents, By pane, and the Active Panes dock, and every terminal of a pipeline run stays in one slot without pulling focus away while attached. Change `ui.panes_active_window` (`5m`, `10m`, `30m`, `1h`, `today`) or turn off `ui.panes_active_only` / `ui.agents_pipeline_single_slot` on Config ({page:config}).",
+      "setting": "ui.panes_active_only",
+      "feature": "Agents"
+    },
+    {
+      "text": "[[Noise-Free Live Attach]] keeps the clean chat above the terminal input box while attached (`ui.pane_noise_free_input_rows`)",
+      "where": "Agents ({page:agents})",
+      "open": "agents",
+      "steps": [
+        {
+          "key": "N",
+          "does": "switches the focused pane to Noise-Free chat view"
+        },
+        {
+          "key": "enter",
+          "does": "attaches live inside Noise-Free view, keeping the chat on top and showing the terminal input box below"
+        },
+        {
+          "key": "ctrl+a d",
+          "does": "detaches back to normal mode"
+        }
+      ],
+      "expect": "Keystrokes go straight to the agent while the clean chat stays readable and scrollable with the mouse wheel. Adjust the bottom input height with `ui.pane_noise_free_input_rows` (default `8`, `0` for chat only) on Config ({page:config}).",
+      "setting": "ui.pane_noise_free_input_rows",
+      "feature": "Agents"
+    },
+    {
+      "text": "[[Thread Card Summaries & Smarter Capture]] lead multi-turn thread cards with recent turns (`ui.thread_card_summary`), clean pane tails (`ui.pane_tail_clean`), and skip half-typed paths and links (`signals.coalesce_seconds`)",
+      "where": "Tasks ({page:tasks}) hub thread cards; Config ({page:config}) for `ui.thread_card_summary`, `ui.pane_tail_clean`, and `signals.coalesce_seconds`",
+      "open": "tasks",
+      "look": "Look at a closed multi-turn thread card on Tasks ({page:tasks}) or type a link or file path into a pane without sending it yet.",
+      "expect": "Closed multi-turn thread cards begin with a summary of the last 4 turns, pane tails shown before an answer drop the agent tool's own bars and input box, half-typed links and paths wait until sent, and edits update the existing capture (`signals.coalesce_seconds`, default `15`; off via `signals.coalesce_continuations`).",
+      "setting": "ui.thread_card_summary",
+      "feature": "Threads & Capture"
+    },
+    {
+      "text": "[[No Pane Dots by Default]] hides running and exited panes from dot bars (`noun:pane` `showInDotBar` defaults to `never`)",
+      "where": "Nouns ({page:nouns}), under `pane`",
+      "open": "nouns",
+      "steps": [
+        {
+          "does": "select `pane` on Nouns ({page:nouns})"
+        },
+        {
+          "key": "e",
+          "does": "edits `pane` if you want to set `showInDotBar` back to `live` or `always`"
+        }
+      ],
+      "expect": "Panes no longer appear as dots by default, existing stores still on `live` migrate to `never` once (leaving explicit `always` untouched), and you can opt pane dots back in anytime.",
+      "feature": "Dot Bars"
+    },
+    {
+      "text": "[[Topic Sorting]] no longer stalls behind open or stuck shell turns",
+      "where": "Topics ({page:topics})",
+      "open": "topics",
+      "look": "Check Topics ({page:topics}) while shell panes and agent panes are both open.",
+      "expect": "Unfinished or stuck shell turns no longer fill the topic-sorting queue and starve newer agent turns, and superseded or exited shell turns close cleanly from `open` to `screen`.",
+      "feature": "Topics"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.160",
   "date": "2026-12-27",
   "summary": "[[JSON Query Builder]] on Data Explorer (`ui.data_query_bar`), [[Auto-Expanding Tables & Config Cell Focus]] (`ui.table_auto_expand_col`, `ui.config_cell_focus`), and [[In-Memory Files & Sorted Tags Fields]] (`files.track_marks`)",
