@@ -204,3 +204,20 @@ func TestBringInWaitsForWhoIsThere(t *testing.T) {
 		t.Errorf("%v", got)
 	}
 }
+
+// TestWhatIsOnTopGetsTheBlame: the step that made that commit is told what failed.
+func TestWhatIsOnTopGetsTheBlame(t *testing.T) {
+	l := newBranchLab(t)
+	l.commit(l.branch("a"), "a")
+	top := l.commit(l.branch("words"), "words")
+	args := map[string]any{"branches": "a", "command": "echo looking; ! test -e words"}
+	if got, _ := l.do("branch.find_breaking", args); got["answer"] != "none" || got["onTop"] != "" {
+		t.Errorf("without it: %v", got)
+	}
+	args["onTop"] = top
+	got, message := l.do("branch.find_breaking", args)
+	reason, _ := got["reason"].(string)
+	if got["answer"] != "on_top" || len(got["breaking"].([]string)) != 0 || !strings.Contains(message, `fails as soon as "words" is on top`) || !strings.HasPrefix(reason, message) || !strings.Contains(reason, "looking") {
+		t.Errorf("%v, %s", got, message)
+	}
+}

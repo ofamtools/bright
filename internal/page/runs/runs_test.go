@@ -138,7 +138,7 @@ func TestRunsAreSortedByWhatTheyNeed(t *testing.T) {
 		"broken":    "NEEDS YOU | Test: 2 tests fail",
 		"left":      "NEEDS YOU | Build: no sign of life for 60 minutes",
 		"waits":     "NEEDS YOU | You check it: Look",
-		"next":      `AT WORK | Waits until "Bring in" is done`,
+		"next":      `AT WORK | Waits 5 hours until "Bring in" is done`,
 		"forgotten": "NEEDS YOU | Look: no sign of life for 2 days",
 		"slow":      "AT WORK | Test: the command runs",
 		"good":      "DONE TODAY | All steps are done",

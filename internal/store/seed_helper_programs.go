@@ -34,7 +34,7 @@ const helperOrderHelp = "Which program a helper asks when its own setting says a
 
 func helperOrderSetting() map[string]any {
 	return map[string]any{
-		"title": "Helpers: Order of Programs", "value": "claude,codex,gemini,antigravity,omp", "valueType": "string", "category": "agents",
+		"title": "Helpers: Order of Programs", "value": "claude,gemini,antigravity,omp", "valueType": "string", "category": "agents",
 		"description": helperOrderHelp,
 	}
 }

@@ -39,6 +39,7 @@ func StatefulStructs() map[string][]string {
 		"internal/dispatch/courier.go":               {"Courier"},
 		"internal/dispatch/message_checker.go":       {"messageChecker"},
 		"internal/dispatch/check_ins.go":             {"checkInKeeper"},
+		"internal/dispatch/main_folder.go":           {"mainFolderKeeper"},
 		"internal/dispatch/topic_sorter.go":          {"topicSorter"},
 		"internal/dispatch/turn_summary.go":          {"turnSummarizer"},
 		"internal/mux/input_box.go":                  {"inputBox"},

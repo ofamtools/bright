@@ -105,7 +105,7 @@ func (b board) pipeAt(i int) (pipe, bool) {
 
 // ticking is true while something in the list changes with time alone.
 func (b board) ticking() bool {
-	return slices.ContainsFunc(b.runs, func(r run) bool { return r.state() == working })
+	return slices.ContainsFunc(b.runs, func(r run) bool { return r.state() == working || r.state() == queued })
 }
 
 func (b board) index(id string) int {

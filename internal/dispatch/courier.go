@@ -49,6 +49,7 @@ type Courier struct {
 	topics *topicSorter
 	sums   *turnSummarizer
 	asks   *checkInKeeper
+	mains  *mainFolderKeeper
 	last   time.Time // the last tick
 }
 
@@ -60,7 +61,7 @@ func (d *Dispatcher) StartCourier(desk paneDesk) *Courier {
 }
 
 func (d *Dispatcher) newCourier(desk paneDesk) *Courier {
-	return &Courier{d: d, store: d.store, desk: desk, stop: make(chan struct{}), done: make(chan struct{}), next: map[string]time.Time{}, check: newMessageChecker(d, d.store), topics: newTopicSorter(d, d.store), sums: newTurnSummarizer(d.store), asks: newCheckInKeeper(d, d.store, desk)}
+	return &Courier{d: d, store: d.store, desk: desk, stop: make(chan struct{}), done: make(chan struct{}), next: map[string]time.Time{}, check: newMessageChecker(d, d.store), topics: newTopicSorter(d, d.store), sums: newTurnSummarizer(d.store), asks: newCheckInKeeper(d, d.store, desk), mains: newMainFolderKeeper(d, d.store)}
 }
 
 // Stop returns after the message that is on its way.
@@ -69,12 +70,14 @@ func (c *Courier) Stop() {
 	<-c.done
 	c.topics.stop()
 	c.sums.stop()
+	c.mains.stop()
 }
 
 func (c *Courier) run() {
 	defer close(c.done)
 	c.topics.start()
 	c.sums.start()
+	c.mains.start()
 	tick := time.NewTicker(courierEvery)
 	defer tick.Stop()
 	tidy := time.NewTicker(aiTidyEach)

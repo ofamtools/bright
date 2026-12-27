@@ -1,5 +1,62 @@
 [
 {
+  "version": "v0.3.149",
+  "date": "2026-12-27",
+  "summary": "[[Main Folder]] asks when unsaved files hold it back, [[Daemon Update]] waits without blocking reviews or releases, and defaults drop `codex`",
+  "changes": [
+    {
+      "text": "[[Main Folder]] asks on Decisions when unsaved files keep a repo behind origin (`git.main_folder_notice`)",
+      "where": "Decisions ({page:questions}), or Config ({page:config}) for `git.main_folder_notice`",
+      "open": "questions",
+      "look": "When a repo's main folder sits behind origin with unsaved files in the way, check Decisions ({page:questions}) or run `repo.move_on`.",
+      "expect": "One decision names the files in the way and who changed them, lets you save them on a new local branch and move the folder on (skipping files touched in the last 2 minutes) or leave it for now, and closes once the folder catches up.",
+      "setting": "git.main_folder_notice",
+      "feature": "Main Folder"
+    },
+    {
+      "text": "[[Repos]] and [[Worktrees]] show `↓N` and `not moved on` in orange when a repo's main folder is behind origin",
+      "where": "Repos ({page:repos}) or Worktrees ({page:worktrees})",
+      "open": "repos",
+      "look": "Look at a repo's main checkout row on Repos ({page:repos}) or Worktrees ({page:worktrees}) while it sits behind origin.",
+      "expect": "The row shows `↓N` for missing commits and replaces `main checkout` with `not moved on: <reason>` in orange, even when `git.main_folder_notice` is off.",
+      "feature": "Main Folder"
+    },
+    {
+      "text": "[[Helper Programs]] and seeded pipeline steps drop `codex` from defaults (`helpers.programs` starts with `claude,gemini,antigravity,omp`)",
+      "where": "Config ({page:config}) for `helpers.programs`, and Pipelines ({page:pipelines})",
+      "open": "config",
+      "look": "Check `helpers.programs` on Config ({page:config}), and the release review and TDD implementation steps on Pipelines ({page:pipelines}).",
+      "expect": "Default helper order is `claude,gemini,antigravity,omp`, and seeded release review (`ready-review`) and TDD implementation (`step-tdd-s3-impl`) steps use `antigravity` instead of `codex`.",
+      "setting": "helpers.programs",
+      "feature": "Helper Programs"
+    },
+    {
+      "text": "[[Find Breaking]] (`branch.find_breaking`) takes an optional `onTop` commit to blame a layered change instead of a branch",
+      "where": "Command palette (`:`) or MCP/CLI action `branch.find_breaking`",
+      "look": "Run `branch.find_breaking` with `onTop` set to a commit layered on top of the tested branches (such as a generated news commit).",
+      "expect": "If all branches pass without `onTop` and fail only with it, the answer is `on_top` with the commit subject and failure output instead of blaming a branch.",
+      "feature": "Find Breaking"
+    },
+    {
+      "text": "[[Daemon Update]] and other `alone` pipelines wait for a quiet moment without holding up reviews and releases behind them",
+      "where": "Pipelines ({page:pipelines}) and Queues ({page:queues})",
+      "open": "pipelines",
+      "look": "While `Update what runs` waits for a running pipeline to finish, let another review or release start and watch Pipelines ({page:pipelines}).",
+      "expect": "Reviews and releases keep starting instead of lining up behind the waiting daemon update; it runs at the first quiet moment and stays aside if paused.",
+      "feature": "Daemon Update"
+    },
+    {
+      "text": "[[Queues]] and [[Pipelines]] show how long a queued run has waited and what it waits for",
+      "where": "Queues ({page:queues}) and Pipelines ({page:pipelines})",
+      "open": "queues",
+      "look": "Look at a queued run on Queues ({page:queues}) or Pipelines ({page:pipelines}) once it has waited at least a minute.",
+      "expect": "The waiting line ticks live with how long it has waited (such as `waits 5m until ... is done`) and keeps its original wait time across restarts.",
+      "feature": "Queues"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.148",
   "date": "2026-12-27",
   "summary": "[[Custom Pages]] take keys: tick checkboxes, switch tabs, fold sections, open links, and ask before running actions",

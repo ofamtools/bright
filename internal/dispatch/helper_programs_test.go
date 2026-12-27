@@ -27,6 +27,7 @@ func TestHelpersAskTheNextProgramWhenTheFirstIsOffLimits(t *testing.T) {
 	fakeProgram(t, bin, "claude", `{"result":"fine"}`)
 	fakeProgram(t, bin, "codex", `{"type":"item.completed","item":{"type":"agent_message","text":"hold"}}`)
 	message, _ := r.st.Create(t.Context(), "message", "", map[string]any{"title": "Words", "paneId": "p1"})
+	r.set("setting", domain.HelperOrderSetting, "value", "claude,codex")
 	r.set("setting", domain.CheckerSetting, "value", domain.CheckerOn)
 	for _, tc := range []struct {
 		list, program, model, verdict string

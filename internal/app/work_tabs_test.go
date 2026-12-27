@@ -26,6 +26,8 @@ func TestWorkTabsAndTheirSetting(t *testing.T) {
 			time.Sleep(20 * time.Millisecond)
 		}
 	}
+	// The tabs are in the lines above the list. The news below can name the pages too.
+	top := func() string { return strings.Join(strings.Split(u.screen(), "\n")[:4], "\n") }
 	u.set("setting", domain.WhatsNewOwnPageSetting, "value", false)
 	u.a.refreshCacheIfNeeded()
 	menu := func() []string {
@@ -50,7 +52,7 @@ func TestWorkTabsAndTheirSetting(t *testing.T) {
 	}{{")", pageQueues, "There is no queue yet"}, {")", pageDirty, "could not be read"}, {")", pageWorktrees, "◇ waiting"}, {")", pageRepos, "└ "}, {")", pageWhatsNew, "New and broken"}, {")", pageCoordination, "New cart"}, {"(", pageWhatsNew, "New and broken"}, {"(", pageRepos, "└ "}, {"(", pageWorktrees, "NOT MERGED"}} {
 		u.press(step.key)
 		on(step.page, step.text)
-		if !strings.Contains(u.screen(), "Coordination") || !strings.Contains(u.screen(), "Repos") {
+		if !strings.Contains(top(), "Coordination") || !strings.Contains(top(), "Worktrees") || !strings.Contains(top(), "Repos") {
 			t.Errorf("%s has no tab line:\n%s", step.page, u.screen())
 		}
 	}
@@ -69,7 +71,7 @@ func TestWorkTabsAndTheirSetting(t *testing.T) {
 	on(pageRepos, "└ ")
 	u.a.openWhatsNew()
 	on(pageWhatsNew, "New and broken")
-	if strings.Contains(u.screen(), "Worktrees") {
+	if strings.Contains(top(), "Worktrees") {
 		t.Errorf("What's new still has the tabs of Work:\n%s", u.screen())
 	}
 	u.a.navBack()
