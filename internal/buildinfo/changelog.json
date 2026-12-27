@@ -1,5 +1,77 @@
 [
 {
+  "version": "v0.3.157",
+  "date": "2026-12-27",
+  "summary": "[[Relationship Dots]] across record views, and tasks and lanes say which [[Release]] they went out in",
+  "changes": [
+    {
+      "text": "Direct [[Relationship Dots]] now show across almost every record row, header, and detail panel (`ui.dot_style`), opening custom pages directly",
+      "where": "Tasks ({page:tasks}), Focus ({page:focus}), Asks ({page:questions}), PRs ({page:prs}), or almost any record list or detail view; Config ({page:config}) for `ui.dot_style`",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": ".",
+          "does": "steps to the next linked dot (`,` steps back)"
+        },
+        {
+          "key": "enter",
+          "does": "opens the focused dot (`g d` opens it too; custom pages open directly)"
+        },
+        {
+          "key": ";",
+          "does": "opens contextual actions for the focused dot"
+        },
+        {
+          "key": "g D",
+          "does": "cycles dot style between blocks, labels, and off"
+        }
+      ],
+      "expect": "Documents, custom pages, links, PRs, context, asks, lanes, tasks, worktrees, repos, and live panes appear as dots while files, ended panes, and fine-grained items stay out. New pane artifacts link straight to the active lane and turn.",
+      "setting": "ui.dot_style",
+      "feature": "Relationship Dots"
+    },
+    {
+      "text": "[[Which Release]] shows `Out in v…` or `Not out yet` with why on task, lane, pane, worktree, and queue-entry pages and in lists (`ui.release_on_records`)",
+      "where": "Open a task or lane with `g o` on Tasks ({page:tasks}) or Data ({page:data}), or Config ({page:config}) for `ui.release_on_records`",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "g o",
+          "does": "opens the selected task or lane on its page"
+        },
+        {
+          "key": "enter",
+          "does": "on the RELEASE section, jumps to that release page"
+        },
+        {
+          "key": "ctrl+o",
+          "does": "returns to the task or lane page"
+        }
+      ],
+      "expect": "Records with handed-in work show `Out in v…` or `Not out yet` with where the branch is, what it waits for, and earlier tries; lane rows on Tasks ({page:tasks}) and subtasks/lanes on a task page show the short status too. Turn off `ui.release_on_records` on Config ({page:config}) to hide it.",
+      "setting": "ui.release_on_records",
+      "feature": "Releases"
+    },
+    {
+      "text": "Run [[Why is this not out]] (`record.why_not_out`) on a task, lane, pane, worktree, or queue entry to check its release or hold-up",
+      "where": "Any task, lane, pane, worktree, or queue entry on Tasks ({page:tasks}) or Data ({page:data}) via `:`, or CLI `bright record why_not_out`",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": ":",
+          "does": "opens the command palette for the selected record"
+        },
+        {
+          "does": "type `Why is this not out` and press `enter`"
+        }
+      ],
+      "expect": "The status line says which release it went out in, why it is not out yet (step, waiting reason, and earlier tries), or `Nothing was handed in for it`.",
+      "feature": "Releases"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.156",
   "date": "2026-12-27",
   "summary": "Ask Bright to make a turn's [[Summary]] again from the command palette (`turn.summarize_again`)",
