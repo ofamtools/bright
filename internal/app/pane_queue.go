@@ -302,11 +302,7 @@ func (a *App) paneHere() (id string, attached bool) {
 	if id != "" || !attached && !(a.ui.onPage(pageAgents) && a.agentTerminalsFocused()) {
 		return id, attached
 	}
-	panes := a.visibleWorkspacePanes()
-	if at := a.agentPane(); at >= 0 && at < len(panes) {
-		id = panes[at].ID
-	}
-	return id, attached
+	return a.agentsFacts().Extra["pane"], attached
 }
 
 // settlePaneQueue runs after every key and click. If the user has left a pane with messages,

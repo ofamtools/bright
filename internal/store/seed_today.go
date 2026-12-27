@@ -61,6 +61,7 @@ func allSettings() map[string]map[string]any {
 	maps.Copy(all, registerSettings())
 	maps.Copy(all, ghSettings())
 	maps.Copy(all, noiseFreeSettings())
+	maps.Copy(all, activePaneSettings())
 	maps.Copy(all, messageSettings())
 	maps.Copy(all, artifactSettings())
 	maps.Copy(all, turnTextSettings())

@@ -142,6 +142,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		ModeFor: "*",
 		Extra:   map[string]string{"side": p.side, "stop": p.stop, "topic": p.topic},
 	}
+	if page.NewActivePanes(s).Only() {
+		f.Badge.Text += " · only active (F a)"
+	}
 	if p.topic != "" {
 		f.Extra["chosen"] = "topic"
 	}
@@ -253,6 +256,9 @@ func (p *Page) refresh(s page.Snapshot) {
 	}
 	stamp := fmt.Sprintf("%d %d %q %s %s", s.Epoch(), s.Version(), s.Search(), s.FilterMode("*").ID, live.String())
 	now := s.Now()
+	if page.NewActivePanes(s).Only() {
+		stamp += now.Format(" 15:04") // a pane stops being active without any change of a record
+	}
 	switch {
 	case stamp == p.stamp:
 		p.wake = time.Time{}
@@ -261,7 +267,7 @@ func (p *Page) refresh(s page.Snapshot) {
 		p.wake = p.builtAt.Add(sortEvery)
 		return
 	}
-	p.data, p.stamp, p.builtAt, p.loaded, p.wake = load(s), stamp, now, true, time.Time{}
+	p.data, p.stamp, p.builtAt, p.loaded, p.wake = load(s).onlyActive(s, p.paneID), stamp, now, true, time.Time{}
 	n := len(p.data.panes())
 	if i := slices.IndexFunc(p.data.panes(), func(r paneRow) bool { return r.rec.ID == p.paneID }); i >= 0 {
 		p.panes.Select(i, n)

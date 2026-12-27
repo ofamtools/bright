@@ -191,7 +191,7 @@ func latestOnlyProps() map[string][]map[string]any {
 	}
 	return map[string][]map[string]any{
 		"pane": {
-			state("runStatus", domain.PropEnum), state("lastOutput", domain.PropText), state("lastHookAt", domain.PropString),
+			state("runStatus", domain.PropEnum), state("lastOutput", domain.PropText), state("lastHookAt", domain.PropString), state(domain.LastWorkProp, domain.PropString),
 			state("captureSource", domain.PropString), state("summary", domain.PropText), state("touchedFiles", domain.PropJSON),
 		},
 		"turn": {

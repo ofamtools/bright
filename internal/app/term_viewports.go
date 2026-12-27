@@ -14,6 +14,7 @@ import (
 type termViewport struct {
 	paneID     string
 	rect       render.Rect
+	window     render.Rect // the part of rect that is shown, or nothing for all of it
 	headerRect render.Rect
 	bg         vt.Color
 	headerBG   vt.Color
@@ -156,11 +157,10 @@ func (a *App) registerTermViewport(vp termViewport) {
 }
 
 func (a *App) focusedDetachedAgentPane() (string, int, bool) {
-	panes := a.visibleWorkspacePanes()
-	if len(panes) == 0 {
+	p, ok := a.selectedAgentPane()
+	if !ok {
 		return "", 0, false
 	}
-	p := panes[clampIdx(a.agentPane(), len(panes))]
 	rows := p.Rows
 	if rows <= 0 {
 		_, sh := a.screen.Size()
@@ -206,7 +206,7 @@ func (a *App) renderTermViewports(pal render.Palette) {
 		if !vp.inOverlay && occluder.W > 0 && occluder.H > 0 {
 			occ = occluder
 		}
-		clipped := intersectRect(vp.rect, screenRect)
+		clipped := intersectRect(vp.shown(), screenRect)
 		vis := subtractRect(clipped, occ)
 		area := 0
 		for _, r := range vis {
@@ -320,6 +320,7 @@ func (a *App) renderTermViewports(pal render.Palette) {
 			a.terms.setScroll(paneID, snap.ScrollOffset)
 		}
 		reason := termOwnerReason(owner.vp)
+		lastRow := lastTextRow(snap)
 
 		for i, rv := range group {
 			isOwner := i == ownerIdx
@@ -365,13 +366,14 @@ func (a *App) renderTermViewports(pal render.Palette) {
 				})
 			}
 
+			full := rv.vp.placed(snap, lastRow)
 			if isOwner {
 				for _, vr := range rv.visRects {
-					a.screen.BlitVTClipped(rv.vp.rect, vr, snap, pal.Text, rv.vp.bg, rv.vp.live)
+					a.screen.BlitVTClipped(full, vr, snap, pal.Text, rv.vp.bg, rv.vp.live)
 				}
 				if rv.vp.live && snap.CursorVisible {
-					cx := rv.vp.rect.X + snap.CursorX
-					cy := rv.vp.rect.Y + snap.CursorY
+					cx := full.X + snap.CursorX
+					cy := full.Y + snap.CursorY
 					if rectSliceContains(rv.visRects, cx, cy) {
 						a.screen.SetCursor(cx, cy, true)
 					}
@@ -386,7 +388,7 @@ func (a *App) renderTermViewports(pal render.Palette) {
 				scrimBG = pal.Bg
 			}
 			for _, vr := range rv.visRects {
-				a.screen.BlitVTScrimClipped(rv.vp.rect, vr, snap, pal.Muted, scrimBG, pal.Border)
+				a.screen.BlitVTScrimClipped(full, vr, snap, pal.Muted, scrimBG, pal.Border)
 			}
 			if rv.bestVis.W > 0 && rv.bestVis.H > 0 {
 				a.drawLockedOverlayBadge(rv.bestVis, reason, pal)

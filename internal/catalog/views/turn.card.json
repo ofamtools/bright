@@ -4,10 +4,20 @@
   "noun": "turn",
   "shape": "card",
   "nounDefault": true,
-  "description": "A closed card of a turn: what you asked, then what the agent answered. Without an answer it shows the last lines of the pane (@tail), then 'no answer yet'. @answer is the last part of the response. When the text could not be read from the agent's file, @note says why.",
+  "description": "A closed card of a turn: on the card of a thread first what happened in it (@thread, @turns; switch it off with ui.thread_card_summary), then what you asked, then what the agent answered. Without an answer it shows the last lines of the pane (@tail), then 'no answer yet'. @answer is the last part of the response. When the text could not be read from the agent's file, @note says why.",
   "layout": {
     "show": "stack",
     "parts": [
+      {
+        "name": "thread",
+        "show": "markdown",
+        "when": "{@thread}",
+        "text": "`[Thread · {@turns} turns]`\n{@thread}",
+        "style": {
+          "lines": 7,
+          "tight": true
+        }
+      },
       {
         "name": "prompt",
         "show": "markdown",
@@ -22,10 +32,21 @@
       {
         "name": "answer",
         "show": "markdown",
-        "when": "{@answer|@tail}",
+        "when": "!{@thread} && {@answer|@tail}",
         "text": "`[Agent · {harness|'agent'}]`\n{@answer|@tail} {@more}",
         "style": {
           "lines": 7,
+          "tight": true,
+          "color": "dim"
+        }
+      },
+      {
+        "name": "answer",
+        "show": "markdown",
+        "when": "{@thread} && {@answer|@tail}",
+        "text": "`[Agent · {harness|'agent'}]`\n{@answer|@tail} {@more}",
+        "style": {
+          "lines": 4,
           "tight": true,
           "color": "dim"
         }

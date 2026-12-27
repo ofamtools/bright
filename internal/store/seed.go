@@ -2519,7 +2519,7 @@ func defaultSettings() map[string]map[string]any {
 			"value":       true,
 			"valueType":   "bool",
 			"category":    "signals",
-			"description": "Update recent artifacts from the same pane in place during rapid typing or streaming instead of creating duplicate records.",
+			"description": "Update recent artifacts from the same pane in place during typing or streaming instead of creating duplicate records, and capture nothing that is still being typed.",
 		},
 		"ui.dynamic_verbs": {
 			"title":       "Expose Live Composed Verbs",

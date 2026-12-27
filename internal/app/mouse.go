@@ -198,8 +198,14 @@ func (a *App) handleLeftClick(x, y int) {
 			continue
 		}
 		dbl := a.mouse.recordClick(z, time.Now())
+		if id, attached := a.ui.attachedTerminal(); z.Kind == "noise_free" && attached && id == z.ID {
+			return // the chat of the pane that the keys go to
+		}
 		a.ui.exitTransientModes()
 		a.resetPrefixes()
+		if z.Kind == "noise_free" && dbl {
+			defer a.attachLivePane(z.ID)
+		}
 		a.tell(a.ui.currentPage(), page.Click{
 			Kind: z.Kind, ID: z.ID, Index: z.Index, Sub: z.Sub, X: x, Y: y, Double: dbl,
 		})
