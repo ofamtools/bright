@@ -1,4 +1,4 @@
-{"version":"v0.3.166",
+{"version":"v0.3.167",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -425,6 +425,8 @@
 ,{"id":"branches.comparisons","title":"Branches: Comparisons","value":"fork point, main, main has more, origin/main, origin/main has more"}
 ,{"id":"branches.direction","title":"Branches: Direction","value":"oldest left"}
 ,{"id":"branches.lines","title":"Branches: Lines","value":8}
+,{"id":"daemon.update_pipeline","title":"Update: Pipeline After a Release","value":"update-what-runs"}
+,{"id":"daemon.wait_for_release","title":"Update: Wait for a Release","value":true}
 ,{"id":"editor.line_numbers","title":"Line Numbers in the Editor","value":true}
 ,{"id":"editor.structure_first","title":"Open Files by Their Structure","value":true}
 ,{"id":"editor.vim_keys","title":"Vim's : ; and , in the Editor","value":false}

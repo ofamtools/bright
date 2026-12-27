@@ -1,5 +1,40 @@
 [
 {
+  "version": "v0.3.167",
+  "date": "2026-12-27",
+  "summary": "[[Update Waits for a Running Release]] (`g U`, `daemon.wait_for_release`): your window reloads at once and the background program follows right after the release",
+  "changes": [
+    {
+      "text": "[[Update Waits for a Running Release]] (`g U`, `daemon.wait_for_release`) reloads your window at once while a release runs, and queues the background program to restart right after it instead of cutting it off",
+      "where": "Anywhere via `g U` (or `u` in About `g A`), Pipelines ({page:pipelines}), and Config ({page:config}) for `daemon.wait_for_release` and `daemon.update_pipeline`",
+      "open": "pipelines",
+      "steps": [
+        {
+          "key": "g U",
+          "does": "reloads your window on the installed version at once while queueing the update pipeline (`daemon.update_pipeline`, default `update-what-runs`) to wait for the running release"
+        },
+        {
+          "key": "g A",
+          "does": "opens About to show that the background program follows after the release that is running"
+        }
+      ],
+      "expect": "Your window updates right away, the queued update run shows on Pipelines ({page:pipelines}) waiting only for the running release (nothing else holds it up, and the next release waits for it), and Bright's background program restarts automatically as soon as the release finishes. Turn off `daemon.wait_for_release` on Config ({page:config}) to restart the background program at once instead.",
+      "setting": "daemon.wait_for_release",
+      "feature": "Updates"
+    },
+    {
+      "text": "[[CLI Daemon Upgrade Waits for a Release]] makes `bright daemon upgrade` wait like `g U`, while `--force` and `bright daemon restart` restart at once and name the release they cut off",
+      "where": "Terminal with `bright daemon upgrade`, `bright daemon upgrade --force`, `bright daemon restart`, and `bright daemon status`",
+      "open": "pipelines",
+      "look": "While a release runs, run `bright daemon upgrade` or `bright daemon status` in a terminal to see the waiting update notice, or pass `--force` to restart immediately.",
+      "expect": "`bright daemon upgrade` queues the update after the running release and prints how to force it at once, `bright daemon status` shows the pending update line, and `bright daemon upgrade --force` or `bright daemon restart` restarts immediately and warns which release was cut off.",
+      "setting": "daemon.wait_for_release",
+      "feature": "Updates"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.166",
   "date": "2026-12-27",
   "summary": "[[Incoming Update Highlight]] on What's new (`ui.whatsnew_incoming`) and [[Runlayer Connectors]] for Slack and Linear",

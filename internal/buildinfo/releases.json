@@ -1,4 +1,9 @@
 [
+{"version":"v0.3.167","since":"v0.3.166",
+"settings":[
+{"what":"new","now":{"id":"daemon.update_pipeline","title":"Update: Pipeline After a Release","value":"update-what-runs"}}
+,{"what":"new","now":{"id":"daemon.wait_for_release","title":"Update: Wait for a Release","value":true}}
+]},
 {"version":"v0.3.166","since":"v0.3.165",
 "settings":[
 {"what":"new","now":{"id":"runlayer.others_run_tools","title":"Runlayer: Agents May Run Tools","value":false}}
