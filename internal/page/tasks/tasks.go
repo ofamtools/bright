@@ -241,9 +241,10 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		at := p.b.at(len(vis))
 		extra["taskIdx"] = strconv.Itoa(at)
 		extra["scroll"] = strconv.Itoa(p.oScroll.topLine())
-		f := page.Facts{Editing: editing, Extra: extra}
+		f := page.Facts{Editing: editing, ModeFor: "*", Extra: extra}
 		if editing {
 			f.Caret, f.TextLen = p.b.editCaret()
+			f.EditText = p.b.editText()
 		} else {
 			vt, vb := p.oScroll.viewRange(len(vis))
 			f.Cursor = page.Cursor{
@@ -308,10 +309,13 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	if p.jumping != "" {
 		extra["jumping"] = "true"
 		f.Caret, f.TextLen = p.jumpBuf.Cursor(), p.jumpBuf.Len()
+		f.EditText = p.jumpBuf.String()
 	} else if p.composing != "" {
 		f.Caret, f.TextLen = p.hubBuf.Cursor(), p.hubBuf.Len()
+		f.EditText = p.hubBuf.String()
 	} else if editing {
 		f.Caret, f.TextLen = p.b.editCaret()
+		f.EditText = p.b.editText()
 	}
 
 	if dockFocused {
@@ -460,6 +464,8 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		return p.typeRune(in.Rune)
 	case page.Edit:
 		return p.editOp(in.Op, s)
+	case page.ReplaceText:
+		return p.replaceText(in.Back, in.Text)
 	case page.Settle:
 		return p.settle(in, s)
 	case page.Created:
@@ -643,6 +649,18 @@ func (p *Page) typeRune(r rune) []page.Effect {
 	}
 	if p.b.isEditing() {
 		p.b.typeRune(r)
+	}
+	return nil
+}
+
+func (p *Page) replaceText(back int, text string) []page.Effect {
+	if !p.modal && p.composing != "" {
+		p.hubBuf.ReplaceBeforeCaret(back, text)
+		p.hubHistoryIdx = len(p.hubHistory)
+		return nil
+	}
+	if p.b.isEditing() {
+		p.b.replaceBeforeCaret(back, text)
 	}
 	return nil
 }

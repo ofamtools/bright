@@ -81,6 +81,7 @@ func (a *App) renderAndFlush(w io.Writer) {
 	if a.ui.overlay != overlayNone {
 		a.drawOverlay(render.Rect{X: 0, Y: bodyY, W: sw, H: bodyH}, pal, facts)
 	}
+	a.drawInputPrefixPopup(sw, sh, pal)
 
 	// 3b. Resolve single terminal size owner per paneID, blit clipped VT frames,
 	// and draw visible-only locked overlays over secondary viewports.
@@ -208,6 +209,12 @@ func (a *App) drawBottomBar(sw, y int, pal render.Palette, facts domain.Facts) {
 	}
 	if a.ui.isWinPrefixPending() {
 		x = a.screen.DrawBadge(x, y, sw, "WIN ctrl+w … (h/j/k/l/w focus)", pal.Bg, pal.Cyan, true) + 2
+	}
+	if a.triggers != nil && a.triggers.active() {
+		x = a.screen.DrawBadge(x, y, sw, a.triggers.badgeText(), pal.Bg, pal.Violet, true) + 2
+	}
+	if a.regs != nil && a.regs.hasPending() {
+		x = a.screen.DrawBadge(x, y, sw, a.regs.badgeText(), pal.Bg, pal.Emerald, true) + 2
 	}
 	if a.ui.dots.HasFocus() {
 		x = a.screen.DrawTruncated(x, y, sw-x, a.ui.dots.Summary(), pal.Bg, pal.Focus, vt.AttrBold) + 2

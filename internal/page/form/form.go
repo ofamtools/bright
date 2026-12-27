@@ -206,10 +206,11 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		extra["placeField"] = "true"
 	}
 	f := page.Facts{
-		Editing: p.editingText,
-		Caret:   p.editBuf.Cursor(),
-		TextLen: p.editBuf.Len(),
-		Extra:   extra,
+		Editing:  p.editingText,
+		Caret:    p.editBuf.Cursor(),
+		TextLen:  p.editBuf.Len(),
+		EditText: p.editBuf.String(),
+		Extra:    extra,
 	}
 	if !p.editingText {
 		n := len(p.fields)
@@ -241,6 +242,10 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Edit:
 		if p.editingText {
 			p.editBuf.ApplyReadline(in.Op)
+		}
+	case page.ReplaceText:
+		if p.editingText {
+			p.editBuf.ReplaceBeforeCaret(in.Back, in.Text)
 		}
 	case page.Select:
 		if !p.editingText {

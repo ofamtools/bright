@@ -17,6 +17,13 @@ func (a *App) resetPrefixes() {
 	a.ui.vimCount = 0
 	a.ui.winPrefixPending = false
 	a.keymap.Reset()
+	if a.regs != nil {
+		a.regs.clearPending()
+	}
+	if a.triggers != nil {
+		a.triggers.exit()
+	}
+	a.closeInputPrefixPopup()
 }
 
 // Digits belong to an open chord first (g 2, F 0), then to a motion.
@@ -108,6 +115,7 @@ func readlineDelta(op string) int {
 func (a *App) applyReadline(op string) {
 	if a.replyFocused() {
 		a.reply.Edit(op)
+		a.syncInputPrefixPopup()
 		return
 	}
 	buf := a.inputBuffer()
@@ -117,6 +125,7 @@ func (a *App) applyReadline(op string) {
 			return
 		}
 		a.pageEdit(op)
+		a.syncInputPrefixPopup()
 		return
 	}
 	if op == "previous" || op == "next" {
@@ -132,6 +141,7 @@ func (a *App) applyReadline(op string) {
 	}
 	if buf.ApplyReadline(op) {
 		a.afterInput(buf)
+		a.syncInputPrefixPopup()
 	}
 }
 

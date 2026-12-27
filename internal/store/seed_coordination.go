@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"slices"
 
 	"bright/internal/domain"
 )
@@ -54,8 +55,8 @@ func lateNounProps() map[string][]map[string]any {
 }
 
 // offerFilterModeWhereItWorks updates the saved ctrl+r and m keys of an older database: they were
-// offered in every dialog and search, also where no filter mode is used. A guard that the user
-// changed stays.
+// offered in every dialog and search (or only when overlayOpen), also where no filter mode is used.
+// A guard that the user changed stays.
 func offerFilterModeWhereItWorks(ctx context.Context, s *Store) error {
 	for id, oldGuards := range map[string][]string{
 		"bind.modal.filter_mode.insert":   {"overlayOpen || filtering", "overlayOpen"},

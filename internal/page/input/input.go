@@ -123,7 +123,7 @@ func (p *Page) EditorHeight(width, maxH int, snap page.Snapshot) int {
 
 // Facts has the context as its list in normal mode, so that row motions scroll it.
 func (p *Page) Facts(page.Snapshot) page.Facts {
-	f := page.Facts{Editing: p.insert, CaretMotions: true, Caret: p.text.Cursor(), TextLen: p.text.Len()}
+	f := page.Facts{Editing: p.insert, CaretMotions: true, Caret: p.text.Cursor(), TextLen: p.text.Len(), EditText: p.text.String()}
 	if !p.insert {
 		f.Cursor = page.Cursor{At: p.top, Size: len(p.context(p.width)), RowHeight: 3}
 	}
@@ -138,6 +138,8 @@ func (p *Page) Do(in page.Intent, snap page.Snapshot) []page.Effect {
 		p.text.TypeRune(in.Rune)
 	case page.Edit:
 		p.text.ApplyReadline(in.Op)
+	case page.ReplaceText:
+		p.text.ReplaceBeforeCaret(in.Back, in.Text)
 	case page.Caret:
 		if _, insert := p.text.HandleVimMotion(in.Key, in.Count); insert {
 			p.insert = true

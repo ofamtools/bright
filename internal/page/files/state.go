@@ -146,6 +146,7 @@ type pickerState struct {
 	lastSyncEpoch  int64
 	hasSyncedEpoch bool
 	foldersOnly    bool
+	filterMode     domain.FilterModeSpec
 }
 
 func newPickerState() *pickerState {
@@ -243,6 +244,15 @@ func (s *pickerState) markTrackedLocally(p string, marked bool) {
 	} else {
 		delete(s.storeMarked, clean)
 	}
+}
+
+func (s *pickerState) setFilterMode(m domain.FilterModeSpec) { s.filterMode = m }
+
+func (s *pickerState) activeFilterMode() domain.FilterModeSpec {
+	if s.filterMode.ID != "" {
+		return s.filterMode
+	}
+	return domain.ResolveFilterMode(nil, "fuzzy")
 }
 
 func (s *pickerState) searchText() string {
@@ -464,8 +474,12 @@ func (s *pickerState) visibleItems(protoIdx int, query string) []entry {
 	default:
 		src = s.entries
 	}
-	q := strings.ToLower(strings.TrimSpace(query))
+	q := strings.TrimSpace(query)
 	if q == "" {
+		return src
+	}
+	matcher := domain.CompileFilterMode(s.activeFilterMode(), q)
+	if matcher.IsEmpty() {
 		return src
 	}
 	type scored struct {
@@ -478,7 +492,7 @@ func (s *pickerState) visibleItems(protoIdx int, query string) []entry {
 		if it.rel != "" {
 			target = it.rel
 		}
-		if sc, ok := fuzzyScore(strings.ToLower(target), q); ok {
+		if sc, ok := matcher.MatchFields(it.name, target, it.name+" "+target); ok {
 			matched = append(matched, scored{e: it, score: sc})
 		}
 	}
@@ -802,42 +816,6 @@ func sortEntries(items []entry, mode sortMode) {
 		}
 		return cmp.Compare(strings.ToLower(a.name), strings.ToLower(b.name))
 	})
-}
-
-func fuzzyScore(haystack, needle string) (int, bool) {
-	if needle == "" {
-		return 0, true
-	}
-	if idx := strings.Index(haystack, needle); idx >= 0 {
-		bonus := 200 - idx*2
-		if idx == 0 {
-			bonus += 100
-		}
-		return bonus - len(haystack), true
-	}
-	hi, score, streak := 0, 0, 0
-	for i := 0; i < len(needle); i++ {
-		ch := needle[i]
-		found := false
-		for hi < len(haystack) {
-			if haystack[hi] == ch {
-				streak++
-				score += 10 + streak*4
-				if hi == 0 || haystack[hi-1] == '/' || haystack[hi-1] == '_' || haystack[hi-1] == '-' || haystack[hi-1] == '.' {
-					score += 15
-				}
-				hi++
-				found = true
-				break
-			}
-			streak = 0
-			hi++
-		}
-		if !found {
-			return 0, false
-		}
-	}
-	return score - len(haystack), true
 }
 
 func formatBytes(n int64) string {

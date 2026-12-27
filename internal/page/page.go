@@ -275,10 +275,11 @@ type Facts struct {
 	// Pane is the row of the selected terminal in the Workspace, on a page that shows one.
 	// The shell attaches, scrolls and copies that terminal.
 	Pane int
-	// Editing means that typed characters go to the page. Caret and TextLen describe
-	// its text.
+	// Editing means that typed characters go to the page. Caret, TextLen, and EditText
+	// describe its active text buffer.
 	Editing        bool
 	Caret, TextLen int
+	EditText       string
 	// CaretMotions means that column motions move the caret when the page is not Editing.
 	CaretMotions bool
 	// Places are the full paths on the disk that Show in Finder offers here, the first one

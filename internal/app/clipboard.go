@@ -214,6 +214,7 @@ func (a *App) pasteClipboardAttachmentWith(read ClipboardReader, paneRaw []byte)
 			if capErr != nil {
 				a.setStatus("Attachment save failed: "+capErr.Error(), true)
 			} else if len(records) > 0 {
+				a.recordAttachmentInRegisters(records)
 				a.setStatus(formatAttachmentToast(records), false)
 			}
 		}
@@ -230,10 +231,10 @@ func (a *App) pasteClipboardAttachmentWith(read ClipboardReader, paneRaw []byte)
 
 	taskID, paneID := a.attachmentContextIDs()
 
-	// Context 2: Focused text field in insert mode (Form, Input, Composer, Reply, Tasks inline edit, search/overlay).
-	if insertFn, ok := a.activeInsertTextTarget(); ok {
+	// Context 2: Focused text field in insert mode (or Input/Form modal text field even in normal mode!).
+	if tgt, ok := a.clipboardTextTarget(); ok {
 		if payload.Kind == ClipboardText {
-			insertFn(payload.Text, false)
+			tgt.insert(payload.Text, false)
 			return nil, nil
 		}
 		records, err := a.persistClipboardPayload(payload, taskID, paneID)
@@ -241,9 +242,10 @@ func (a *App) pasteClipboardAttachmentWith(read ClipboardReader, paneRaw []byte)
 			a.setStatus("Attachment save failed: "+err.Error(), true)
 			return nil, err
 		}
+		a.recordAttachmentInRegisters(records)
 		for _, rec := range records {
 			if p := rec.StringProp("path"); p != "" {
-				insertFn(p, true)
+				tgt.insert(p, true)
 			}
 		}
 		if len(records) > 0 {
@@ -252,14 +254,16 @@ func (a *App) pasteClipboardAttachmentWith(read ClipboardReader, paneRaw []byte)
 		return records, nil
 	}
 
-	// Context 3: Outside any text box (normal mode) — capture & save everything (images, files, and text).
+	// Context 3: Outside any text box (normal mode) — capture & save everything (images, files, and text)
+	// AND store in the "@ attachment register so pasting into any modal/textbox is one key away.
 	records, err := a.persistClipboardPayload(payload, taskID, paneID)
 	if err != nil {
 		a.setStatus("Attachment save failed: "+err.Error(), true)
 		return nil, err
 	}
+	a.recordAttachmentInRegisters(records)
 	if len(records) > 0 {
-		a.setStatus(formatAttachmentToast(records), false)
+		a.setStatus(formatAttachmentToast(records)+" · saved in \"@", false)
 	}
 	return records, nil
 }
@@ -337,109 +341,28 @@ func (a *App) attachmentContextIDs() (taskID, paneID string) {
 	return taskID, paneID
 }
 
+// clipboardTextTarget returns a textTarget for ctrl+v pasting: any insert-mode
+// textbox, OR an open Input/Form modal text field even while in modal normal mode.
+func (a *App) clipboardTextTarget() (textTarget, bool) {
+	if tgt, ok := a.activeTextTarget(false); ok {
+		return tgt, true
+	}
+	if a.ui.activeOverlay() == overlayInput || a.ui.activeOverlay() == overlayForm {
+		return a.activeTextTarget(true)
+	}
+	return textTarget{}, false
+}
+
 // activeInsertTextTarget returns an insertion callback when keyboard focus is inside
 // an editable text field in insert mode.
 func (a *App) activeInsertTextTarget() (func(value string, isAttachment bool), bool) {
-	// 1. Reply box
-	if a.replyFocused() {
-		return func(value string, isAttachment bool) {
-			ins := value
-			if isAttachment {
-				cur, _ := a.reply.Caret()
-				before, after := textAroundCaret(a.reply.Text(), cur)
-				ins = FormatAttachmentToken(before, after, value)
-			}
-			for _, r := range ins {
-				a.reply.Type(r)
-			}
-		}, true
-	}
-
-	// 2. Input dialog in insert mode
-	if ip, ok := a.activeInputPage(); ok && ip.Facts(nil).Editing {
-		return func(value string, isAttachment bool) {
-			ins := value
-			if isAttachment {
-				before, after := ip.TextAroundCaret()
-				ins = FormatAttachmentToken(before, after, value)
-			}
-			ip.InsertText(ins)
-		}, true
-	}
-
-	// 3. Form modal text field in insert mode
-	if fp, ok := a.activeFormPage(); ok && fp.EditingText() {
-		return func(value string, isAttachment bool) {
-			ins := value
-			if isAttachment {
-				before, after := fp.EditTextAroundCaret()
-				ins = FormatAttachmentToken(before, after, value)
-			}
-			fp.InsertEditText(ins)
-		}, true
-	}
-
-	if a.inputMode() != "insert" {
+	tgt, ok := a.activeTextTarget(false)
+	if !ok {
 		return nil, false
 	}
-
-	// 4. Generic input buffers (palette, actions, inline search bar)
-	if buf := a.inputBuffer(); buf != nil {
-		return func(value string, isAttachment bool) {
-			ins := value
-			if isAttachment {
-				before, after := textAroundCaret(buf.String(), buf.Cursor())
-				ins = FormatAttachmentToken(before, after, value)
-			}
-			buf.InsertText(ins)
-			a.afterInput(buf)
-		}, true
-	}
-
-	// 5. Feed composer in insert mode
-	if a.ui.currentPage() == pageFeed && !a.ui.hasOverlay() && a.pageEditing() {
-		return func(value string, isAttachment bool) {
-			ins := value
-			if isAttachment {
-				before, after := a.composer.TextAroundCaret()
-				ins = FormatAttachmentToken(before, after, value)
-			}
-			a.composer.Insert(ins)
-			a.saveComposerDraft()
-		}, true
-	}
-
-	// 6. Tasks modal inline editing or any other hosted page in insert mode (e.g. Tasks outliner, Tasks Hub composer)
-	if a.tasksModalOpen() {
-		if f, ok := a.modalFacts(overlayTasks); ok && f.Editing {
-			return a.pageTypeInsertTarget(), true
-		}
-		return nil, false
-	}
-	if a.pageEditing() || a.pageSearching() {
-		return a.pageTypeInsertTarget(), true
-	}
-	return nil, false
-}
-
-func (a *App) pageTypeInsertTarget() func(value string, isAttachment bool) {
 	return func(value string, isAttachment bool) {
-		ins := value
-		if isAttachment {
-			at, size, _ := a.pageCaret()
-			before, after := "", ""
-			if at > 0 {
-				before = "x"
-			}
-			if at < size {
-				after = "x"
-			}
-			ins = FormatAttachmentToken(before, after, value)
-		}
-		for _, r := range ins {
-			a.pageType(r)
-		}
-	}
+		tgt.insert(value, isAttachment)
+	}, true
 }
 
 func (a *App) persistClipboardPayload(payload ClipboardPayload, taskID, paneID string) ([]domain.Record, error) {

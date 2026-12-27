@@ -138,6 +138,28 @@ func (b *Buffer) InsertText(s string) {
 	b.insertRunes([]rune(s))
 }
 
+// ReplaceBeforeCaret atomically replaces back runes immediately before the cursor with s,
+// recording a single undo snapshot so prefix completions and register pastes undo cleanly.
+func (b *Buffer) ReplaceBeforeCaret(back int, s string) {
+	if back < 0 {
+		back = 0
+	}
+	if back > b.cursor {
+		back = b.cursor
+	}
+	if back == 0 && s == "" {
+		return
+	}
+	b.pushUndo()
+	if back > 0 {
+		b.runes = append(b.runes[:b.cursor-back], b.runes[b.cursor:]...)
+		b.cursor -= back
+	}
+	if s != "" {
+		b.insertRunes([]rune(s))
+	}
+}
+
 // TypeRune inserts one typed character. A run of typing shares one undo step.
 func (b *Buffer) TypeRune(r rune) { b.insertRunes([]rune{r}) }
 

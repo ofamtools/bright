@@ -370,6 +370,39 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			return dispatch.Result{}, true, err
 		}
 		return dispatch.Result{Message: formatAttachmentToast(recs), Done: recs}, true, nil
+	case "register.pick":
+		if explicit := strings.TrimSpace(domain.FormatValue(args["register"])); explicit != "" {
+			if a.inputMode() == "insert" {
+				a.insertRegisterIntoActiveTarget(explicit)
+			} else {
+				rec, ok := a.focusedRecord()
+				a.performPaste(explicit, rec, ok)
+			}
+			return dispatch.Result{Message: a.ui.statusMsg}, true, nil
+		}
+		if domain.Truthy(args["quick"]) && a.registersEnabled() && a.inputMode() == "insert" {
+			a.closeInputPrefixPopup()
+			a.regs.startInsertPrompt()
+			return dispatch.Result{}, true, nil
+		}
+		a.openRegisterPicker(a.inputMode() == "insert")
+		return dispatch.Result{Message: "Opened register picker"}, true, nil
+	case "input.submode":
+		a.enterInputSubmode()
+		return dispatch.Result{}, true, nil
+	case "input.pick_file":
+		a.triggerInputFilePicker()
+		return dispatch.Result{Message: "Opened file picker"}, true, nil
+	case "input.insert_context":
+		a.triggerInputInsertContext()
+		return dispatch.Result{Message: "Opened context insert picker"}, true, nil
+	case "input.complete_prefix":
+		prefix := strings.TrimSpace(domain.FormatValue(args["prefix"]))
+		if prefix == "" {
+			prefix = string(domain.PrefixPath)
+		}
+		a.triggerInputPrefix(domain.InputPrefixKind(prefix))
+		return dispatch.Result{Message: "Triggered " + prefix + " autocomplete"}, true, nil
 	case "scope.pick":
 		if id := strings.TrimSpace(domain.FormatValue(args["id"])); id != "" {
 			a.switchScope(id)

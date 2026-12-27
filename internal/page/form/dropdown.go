@@ -242,10 +242,11 @@ func (d *Dropdown) Facts(s page.Snapshot) page.Facts {
 	}
 	vt, vb := d.rows.ViewRange(len(items))
 	return page.Facts{
-		Editing: d.insertMode,
-		ModeFor: "*",
-		Caret:   d.buf.Cursor(),
-		TextLen: d.buf.Len(),
+		Editing:  d.insertMode,
+		ModeFor:  "*",
+		Caret:    d.buf.Cursor(),
+		TextLen:  d.buf.Len(),
+		EditText: d.buf.String(),
 		Cursor: page.Cursor{
 			At:          d.rows.At(len(items)),
 			Size:        len(items),
@@ -263,6 +264,10 @@ func (d *Dropdown) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	switch in := in.(type) {
 	case page.Type:
 		d.buf.TypeRune(in.Rune)
+		d.rows.Reset()
+		d.settleViewport(len(d.filtered(s)))
+	case page.ReplaceText:
+		d.buf.ReplaceBeforeCaret(in.Back, in.Text)
 		d.rows.Reset()
 		d.settleViewport(len(d.filtered(s)))
 	case page.Edit:

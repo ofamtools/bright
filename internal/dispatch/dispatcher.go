@@ -71,7 +71,11 @@ type Dispatcher struct {
 	pullApprover  PullApprover
 	pullsOut      map[string]bool // approvals on their way to GitHub, by record
 	system        systemDesk
+	registers     *domain.RegisterBank
 }
+
+// Registers returns the shared Vim-style register bank used by TUI, CLI, and MCP.
+func (d *Dispatcher) Registers() *domain.RegisterBank { return d.registers }
 
 // SetScheduler attaches the recurring schedule/loop/pomodoro engine to the dispatcher.
 func (d *Dispatcher) SetScheduler(sched *scheduler.Engine) {
@@ -98,14 +102,15 @@ func New(st *store.Store, cat *catalog.Catalog, m mux.Backend, pipe pipeline.Run
 		pipe = nil
 	}
 	d := &Dispatcher{
-		store:    st,
-		catalog:  cat,
-		mux:      m,
-		pipeline: pipe,
-		signals:  signals.NewExtractor(st),
-		git:      gittrack.NewReconciler(st),
-		graphs:   gittrack.NewGraphs(st, nil),
-		where:    coordination.NewWhereabouts(),
+		store:     st,
+		catalog:   cat,
+		mux:       m,
+		pipeline:  pipe,
+		signals:   signals.NewExtractor(st),
+		git:       gittrack.NewReconciler(st),
+		graphs:    gittrack.NewGraphs(st, nil),
+		where:     coordination.NewWhereabouts(),
+		registers: domain.NewRegisterBank(),
 	}
 	if st != nil {
 		st.GuardWrites("view", d.checkView)
@@ -219,7 +224,7 @@ func (d *Dispatcher) execute(ctx context.Context, actionID string, args map[stri
 	}
 
 	// UI actions route through the active TUI hook when attached.
-	if strings.HasPrefix(actionID, "ui.") || strings.HasPrefix(actionID, "feed.") || actionID == "artifacts.browse" || actionID == "attachment.paste" || actionID == "file.pick" || actionID == "scope.pick" || actionID == "pane.attach" || actionID == "pane.detach" || actionID == "pane.cycle_layout" || actionID == "pane.zoom" || actionID == "pane.switch_workspace" || actionID == "pane.cycle_view" || actionID == "pane.toggle_expand" || actionID == "turn.toggle_expand" || actionID == "turn.cycle_view" || actionID == "turn.toggle_replies" || actionID == "summary.toggle_replies" || actionID == "turn.open_pane" || actionID == "app.about" || actionID == "app.upgrade" || actionID == "app.send" || actionID == "today.open_page" || actionID == "today.open_modal" || actionID == "task.fold" || actionID == "checklist_item.fold" || actionID == "view.edit" || actionID == "view.open" {
+	if strings.HasPrefix(actionID, "ui.") || strings.HasPrefix(actionID, "feed.") || strings.HasPrefix(actionID, "input.") || actionID == "register.pick" || actionID == "artifacts.browse" || actionID == "attachment.paste" || actionID == "file.pick" || actionID == "scope.pick" || actionID == "pane.attach" || actionID == "pane.detach" || actionID == "pane.cycle_layout" || actionID == "pane.zoom" || actionID == "pane.switch_workspace" || actionID == "pane.cycle_view" || actionID == "pane.toggle_expand" || actionID == "turn.toggle_expand" || actionID == "turn.cycle_view" || actionID == "turn.toggle_replies" || actionID == "summary.toggle_replies" || actionID == "turn.open_pane" || actionID == "app.about" || actionID == "app.upgrade" || actionID == "app.send" || actionID == "today.open_page" || actionID == "today.open_modal" || actionID == "task.fold" || actionID == "checklist_item.fold" || actionID == "view.edit" || actionID == "view.open" {
 		if res, handled, err := d.askWindow(ctx, actionID, merged); handled || err != nil {
 			return res, err
 		}
