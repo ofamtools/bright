@@ -2488,7 +2488,7 @@ func defaultSettings() map[string]map[string]any {
 			"value":       "",
 			"valueType":   "string",
 			"category":    "appearance",
-			"description": "Comma-separated noun kinds excluded from dot strips and dot.list (e.g. pane,harness,turn). Leave empty to follow view defaults.",
+			"description": "Comma-separated noun kinds left out of dot strips and dot.list everywhere, on top of what each noun says in its own showInDotBar (always, live, never). Leave empty to follow the nouns.",
 		},
 		"ui.dot_container_focus": {
 			"title":       "Directional Container Focus",

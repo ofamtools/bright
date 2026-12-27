@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -279,6 +280,23 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 			message = rec.Title() + " is pinned: g b on the page takes its tab off"
 		}
 		return Result{ActionID: actionID, Message: message, Done: rec}, true, nil
+
+	case "page.cycle_template":
+		rec, err := d.store.Get(ctx, domain.Ref{Kind: "page", ID: strings.TrimSpace(strArg(args, "id"))})
+		if err != nil {
+			return Result{}, true, err
+		}
+		next := strings.TrimSpace(strArg(args, "template"))
+		if next == "" {
+			next = domain.NextTemplate(rec.Template())
+		} else if !slices.Contains(domain.Templates(), next) {
+			return Result{}, true, fmt.Errorf("there is no template %q. Possible: %s", next, strings.Join(domain.Templates(), ", "))
+		}
+		after, err := d.store.SetProperty(ctx, rec.Ref(), domain.TemplateProp, next)
+		if err != nil {
+			return Result{}, true, err
+		}
+		return Result{ActionID: actionID, Message: rec.Title() + " has the template " + next, Done: after}, true, nil
 
 	case "web.open":
 		url := strings.TrimSpace(strArg(args, "url"))

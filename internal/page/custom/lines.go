@@ -78,6 +78,8 @@ type line struct {
 	act    action
 	more   bool // it goes on with the line above
 	inside []container
+	nav    string // the name of the heading or section that begins here
+	depth  int    // of nav
 }
 
 // isPlace reports whether a key does something with a line, once for a text of several lines.
@@ -226,20 +228,14 @@ func markdownLines(md string, width int, pal render.Palette, at string) []line {
 		case trim == "---" || trim == "***" || trim == "___":
 			out = append(out, line{rule: true, fg: pal.Border, bg: pal.Bg})
 		case strings.HasPrefix(trim, "### "):
-			for _, wl := range render.Wrap(strings.TrimPrefix(trim, "### "), width) {
-				out = append(out, line{text: wl, fg: pal.Cyan, bg: pal.Bg, attrs: vt.AttrBold})
-			}
+			out = append(out, headingLines(strings.TrimPrefix(trim, "### "), 3, width, pal)...)
 		case strings.HasPrefix(trim, "## "):
 			if len(out) > 0 && out[len(out)-1].text != "" {
 				out = append(out, line{text: "", fg: pal.Text, bg: pal.Bg})
 			}
-			for _, wl := range render.Wrap(strings.TrimPrefix(trim, "## "), width) {
-				out = append(out, line{text: wl, fg: pal.Accent, bg: pal.Bg, attrs: vt.AttrBold})
-			}
+			out = append(out, headingLines(strings.TrimPrefix(trim, "## "), 2, width, pal)...)
 		case strings.HasPrefix(trim, "# "):
-			for _, wl := range render.Wrap(strings.TrimPrefix(trim, "# "), width) {
-				out = append(out, line{text: wl, fg: pal.Amber, bg: pal.Bg, attrs: vt.AttrBold})
-			}
+			out = append(out, headingLines(strings.TrimPrefix(trim, "# "), 1, width, pal)...)
 		case strings.HasPrefix(trim, "> "):
 			for _, wl := range render.Wrap("│ "+strings.TrimPrefix(trim, "> "), width) {
 				out = append(out, line{text: wl, fg: pal.Amber, bg: pal.Surface})
@@ -296,18 +292,10 @@ func (lay layout) blocks(blocks []any, path []blockStep, width int, in string, i
 			if f, ok := blk["level"].(float64); ok && f > 0 {
 				lvl = int(f)
 			}
-			fg := pal.Accent
-			if lvl == 1 {
-				fg = pal.Amber
-			} else if lvl >= 3 {
-				fg = pal.Cyan
-			}
 			if len(out) > 0 && out[len(out)-1].text != "" {
 				out = append(out, line{text: "", fg: pal.Text, bg: pal.Bg})
 			}
-			for _, wl := range render.Wrap(txt, width) {
-				out = append(out, line{text: wl, fg: fg, bg: pal.Bg, attrs: vt.AttrBold})
-			}
+			out = append(out, headingLines(txt, lvl, width, pal)...)
 
 		case "text", "markdown":
 			out = append(out, markdownLines(domain.FormatValue(blk["text"]), width, pal, pathKey(at))...)
@@ -414,7 +402,7 @@ func (lay layout) blocks(blocks []any, path []blockStep, width int, in string, i
 			id := name(blk, title)
 			closed := lay.folds.isClosed(id, domain.Truthy(blk["collapsed"]))
 			head := line{text: "▾ " + cell(title, wide), fg: pal.Accent, bg: pal.Surface, attrs: vt.AttrBold, after: strings.TrimSpace(domain.FormatValue(blk["summary"])),
-				act: action{kind: actSection, id: id, label: title, closed: closed}}
+				act: action{kind: actSection, id: id, label: title, closed: closed}, nav: title, depth: len(inside)}
 			if closed {
 				head.text = "▸ " + cell(title, wide)
 			}
