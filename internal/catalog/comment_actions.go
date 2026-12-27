@@ -9,7 +9,7 @@ func commentActions() []ActionSpec {
 			Title: "Add comment to any record", ShortLabel: "add comment",
 			Description: "Attach a comment to a task or any other record. Comments on items related to a task automatically propagate a threaded comment link and unread status to that task.",
 			Params: []ParamSpec{
-				{Name: "body", Type: "string", Required: true, Description: "Comment text (Markdown supported)"},
+				{Name: "body", Type: "string", Required: true, Description: "Comment text (Markdown supported; format file, .md doc, and browser-viewable URL refs as Markdown links [label](path/or/url))"},
 				{Name: "title", Type: "string", Description: "Optional short title (defaults to first line of body)"},
 				{Name: "targetKind", Type: "ref", TargetKind: "noun", Description: "Target noun kind (defaults to task when taskId is set)"},
 				{Name: "targetId", Type: "ref", TargetKindFrom: "targetKind", Description: "Target record ID to comment on"},
@@ -27,7 +27,7 @@ func commentActions() []ActionSpec {
 			Description: "Post a threaded reply to an existing comment and propagate unread threaded comment links to any tasks related to the thread.",
 			Params: []ParamSpec{
 				id,
-				{Name: "body", Type: "string", Required: true, Description: "Reply text (Markdown supported)"},
+				{Name: "body", Type: "string", Required: true, Description: "Reply text (Markdown supported; format file, .md doc, and browser-viewable URL refs as Markdown links [label](path/or/url))"},
 				{Name: "author", Type: "string", Description: "Author label"},
 				{Name: "paneId", Type: "ref", TargetKind: "pane", Description: "Authoring pane ID"},
 				{Name: "unread", Type: "bool", Default: true, Description: "Whether the reply starts unread (default true)"},

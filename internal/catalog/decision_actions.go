@@ -11,7 +11,7 @@ func decisionActions() []ActionSpec {
 			Description: "Ask the owner for a decision: what it is about in details, the choices, and the one you suggest. The answer is typed into your pane. For several at once, give questions.",
 			Params: []ParamSpec{
 				{Name: "title", Type: "string", Description: "What the owner has to decide, as a question"},
-				{Name: "details", Type: "string", Description: "Markdown: a short explanation of what you ask and in what context, and what each option means"},
+				{Name: "details", Type: "string", Description: "Markdown: a short explanation of what you ask and in what context, and what each option means. Format any file, .md doc, directory, or browser-viewable URL refs as Markdown links ([label](path/or/url) — never bare backticked filenames) so they open in bright web and browsers."},
 				{Name: "choices", Type: "json", Multiple: true, Description: "The options, one flag for each"},
 				{Name: "recommended", Type: "string", Description: "The option you suggest, word for word as in choices"},
 				{Name: "several", Type: "bool", Description: "More than one option may be picked"},
