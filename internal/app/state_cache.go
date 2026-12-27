@@ -231,6 +231,9 @@ func (a *App) inspectorRecord() (domain.Record, bool, bool) {
 				return rec, true, true
 			}
 		}
+		if vrec, ok := a.virtualFSRecord(a.ui.inspectorPinRef); ok {
+			return vrec, true, true
+		}
 		return domain.Record{}, false, true
 	}
 	rec, ok := a.focusedRecord()

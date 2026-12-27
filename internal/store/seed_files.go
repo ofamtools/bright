@@ -44,10 +44,10 @@ func fileSettings() map[string]map[string]any {
 	return map[string]map[string]any{
 		FilesTrackMarksSetting: {
 			"title":       "Track Marked Files & Directories",
-			"value":       true,
+			"value":       false,
 			"valueType":   "bool",
 			"category":    "files",
-			"description": "Save files and directories you mark on the Files page as tracked file/dir records in Bright so they stay findable, inspectable, and linkable across sessions.",
+			"description": "Save files and directories you mark on the Files page as persisted file/dir records in Bright. Off (default): browsed and marked files stay in-memory only until you take a real action (star, pin, tag, edit, relate, add to project, or track).",
 		},
 	}
 }

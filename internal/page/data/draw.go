@@ -128,8 +128,9 @@ func (p *Page) drawTable(c page.Canvas, r render.Rect, sc domain.NounSchema, s p
 	activeScope, hasActiveScope := page.ActiveScope(s)
 	scopedNoun := hasActiveScope && !isScopeExemptNoun(kind)
 	filter := strings.TrimSpace(p.search.Text())
+	conds := p.activeConditions(kind)
 	hdr := fmt.Sprintf("%s %s (%d records)", sc.Icon, kind, len(rows))
-	if filter != "" {
+	if filter != "" || len(conds) > 0 {
 		hdr = fmt.Sprintf("%s %s (%d/%d matching)", sc.Icon, kind, len(rows), s.Count(kind))
 	} else if scopedNoun {
 		hdr = fmt.Sprintf("%s %s (%d/%d in scope)", sc.Icon, kind, len(rows), s.Count(kind))
@@ -164,7 +165,7 @@ func (p *Page) drawTable(c page.Canvas, r render.Rect, sc domain.NounSchema, s p
 		}
 	}
 	if focused {
-		explorerHint := " · m mode · O edit · E expand · K peek · W cols"
+		explorerHint := " · q query · m mode · O edit · E expand · K peek · V schema"
 		c.Screen.DrawTruncated(hx, y, tblX+tblW-hx, hdr+viewHint+explorerHint, pal.Text, pal.Bg, vt.AttrBold)
 	} else {
 		c.Screen.DrawTruncated(hx, y, tblX+tblW-hx, hdr+"  (l / enter focus · / filter"+viewHint+")", pal.Text, pal.Bg, vt.AttrBold)
@@ -180,7 +181,9 @@ func (p *Page) drawTable(c page.Canvas, r render.Rect, sc domain.NounSchema, s p
 	if hasFocusedRec {
 		descEnd = page.DrawRightDots(c.Screen, tblX+16, tblX+tblW, descY, focusedRec, pal.Bg, pal, s)
 	}
-	if sc.Description != "" {
+	if s.Flag("ui.data_query_bar", true) && len(conds) > 0 {
+		p.drawQueryBar(c, tblX, descY, descEnd, kind)
+	} else if sc.Description != "" {
 		c.Screen.DrawTruncated(tblX, descY, max(8, descEnd-tblX), sc.Description, pal.Muted, pal.Bg, vt.AttrItalic)
 	}
 
@@ -211,12 +214,19 @@ func (p *Page) drawTable(c page.Canvas, r render.Rect, sc domain.NounSchema, s p
 			c.Screen.SetCell(tblX, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: emptyBG, Width: 1})
 		}
 		emptyMsg := "No records yet — press n to create one."
-		if filter != "" {
+		if len(conds) > 0 {
+			emptyMsg = fmt.Sprintf("No %s records match the active query (%d filter(s)) — press X to clear or q to edit.", kind, len(conds))
+		} else if filter != "" {
 			emptyMsg = fmt.Sprintf("No %s records match %q — press esc to clear filter.", kind, filter)
 		} else if scopedNoun {
 			emptyMsg = fmt.Sprintf("No %s records in scope %q — press g w to switch scope or n to create.", kind, activeScope.Title)
 		}
 		c.Screen.DrawTruncated(tblX+2, y, tblW-3, emptyMsg, pal.Muted, emptyBG, vt.AttrItalic)
+		if p.schemaOpen && p.peekExtraLines(r.H) > 0 {
+			peekExtra := p.peekExtraLines(r.H)
+			rowsBottom := r.Y + r.H - 1 - peekExtra
+			p.drawSchemaPanel(c, render.Rect{X: tblX, Y: rowsBottom, W: tblW, H: peekExtra + 1}, sc, rows)
+		}
 		return
 	}
 
@@ -255,7 +265,11 @@ func (p *Page) drawTable(c page.Canvas, r render.Rect, sc domain.NounSchema, s p
 	if len(cols) > 0 {
 		col := cols[activeCol]
 		if peekExtra > 0 {
-			p.drawCellInspector(c, render.Rect{X: tblX, Y: rowsBottom, W: tblW, H: peekExtra + 1}, sc, focusedRec, col, activeCol, len(cols), scope, focused, s)
+			if p.schemaOpen {
+				p.drawSchemaPanel(c, render.Rect{X: tblX, Y: rowsBottom, W: tblW, H: peekExtra + 1}, sc, rows)
+			} else {
+				p.drawCellInspector(c, render.Rect{X: tblX, Y: rowsBottom, W: tblW, H: peekExtra + 1}, sc, focusedRec, col, activeCol, len(cols), scope, focused, s)
+			}
 		} else {
 			p.drawCellPeekBar(c, tblX, r.Y+r.H-1, tblW, sc, focusedRec, col, activeCol, len(cols), scope, focused, s)
 		}
@@ -320,6 +334,9 @@ func (p *Page) drawColumnMetaStrip(
 			arrow = "▼"
 		}
 		parts = append(parts, fmt.Sprintf("sort:%s %s", scCol, arrow))
+	}
+	if len(p.activeConditions(kind)) == 0 {
+		parts = append(parts, "F +filter · Q queries · S save")
 	}
 	if !hasRec {
 		parts = append(parts, "empty")

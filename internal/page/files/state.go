@@ -217,7 +217,7 @@ func (s *pickerState) syncTrackedFromSnapshot(snap page.Snapshot) {
 	collect("file")
 	collect("dir")
 
-	if snap.Flag("files.track_marks", true) {
+	if snap.Flag("files.track_marks", false) {
 		// Remove marks that were previously synced from store and have now been unmarked there.
 		for p := range s.storeMarked {
 			if !nextStoreMarked[p] {

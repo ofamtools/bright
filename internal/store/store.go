@@ -419,6 +419,9 @@ func (s *Store) Delete(ctx context.Context, ref domain.Ref) error {
 
 // List queries records matching optional kind, search text, property filters, and sort order.
 func (s *Store) List(ctx context.Context, q domain.Query) ([]domain.Record, error) {
+	if len(q.Conditions) > 0 || len(q.Sorts) > 0 {
+		return s.QueryRecords(ctx, q)
+	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 

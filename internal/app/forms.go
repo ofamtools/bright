@@ -54,6 +54,11 @@ func recordLabel(rec domain.Record, prop string) string {
 
 func (a *App) propertyText(r domain.Record, key string, inspect bool) string {
 	v, _ := r.Prop(key)
+	if r.Kind == "query" && key == "conditions" {
+		if sum := domain.QueryConditionSummary(v); sum != "" {
+			return sum
+		}
+	}
 	val := form.Summary(v)
 	p, ok := a.schemaFor(r.Kind).PropertySpec(key)
 	if !ok || p.TargetKind == "" || val == "" {
@@ -267,6 +272,9 @@ func (a *App) commitFormFieldValue(idx int, name string, newVal any) {
 		return
 	}
 	rec := fp.Record()
+	if rec.Kind == "file" || rec.Kind == "dir" {
+		rec = a.ensureFocusedFSRecord(rec)
+	}
 	res, err := a.dispatcher.Execute(context.Background(), "record.set", map[string]any{
 		"kind":  rec.Kind,
 		"id":    rec.ID,
