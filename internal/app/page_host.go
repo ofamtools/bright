@@ -15,6 +15,7 @@ import (
 	"bright/internal/page/activity"
 	"bright/internal/page/agents"
 	"bright/internal/page/asks"
+	"bright/internal/page/audio"
 	"bright/internal/page/branches"
 	"bright/internal/page/bypane"
 	"bright/internal/page/checklists"
@@ -125,6 +126,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageMyQuestions:  minePage,
 		pageAsksBefore:   questions.Spec(),
 		pageSystem:       system.Spec(),
+		pageAudio:        audio.Spec(),
 		pageBranches:     branches.Spec(),
 		pageLanes:        pipelines.LanesSpec(),
 		pageReleases:     releases.Spec(),
@@ -778,6 +780,7 @@ func cursorTarget(c page.Cursor, body int, set func(int)) motionTarget {
 func (a *App) drawHostedPage(r render.Rect, pal render.Palette) {
 	a.feedWork(time.Now())
 	a.feedSystem(time.Now())
+	a.feedAudio(time.Now())
 	a.feedPulls()
 	a.feedPull()
 	a.feedHelpers(time.Now())
@@ -892,7 +895,7 @@ func (a *App) cachedRecords(kind string) iter.Seq[domain.Record] {
 		return slices.Values(c.checklistList())
 	case "checklist_item":
 		return slices.Values(c.checklistItemList())
-	case "release", "release_part", "queue", "queue_entry", "repo":
+	case "release", "release_part", "queue", "queue_entry", "repo", "dictation":
 		return slices.Values(c.storedList(kind))
 	}
 	panic("page snapshot: no cached list for noun " + kind)

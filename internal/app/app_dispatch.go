@@ -154,6 +154,9 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		if target == string(pageSystem) {
 			return a.openSystem(""), true, nil
 		}
+		if target == string(pageAudio) {
+			return a.openAudio(""), true, nil
+		}
 		if target == string(pageHelpers) {
 			return a.openHelpers(), true, nil
 		}
@@ -214,6 +217,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return a.whatsNewAction(actionID, args)
 	case "ui.page.system", "ui.system.measure", "system.ask":
 		return a.systemAction(actionID, args)
+	case "ui.page.audio", "dictation.open", "ui.dictation.insert_focused":
+		return a.audioAction(actionID, args)
 	case "pr.approve.ask":
 		return dispatch.Result{}, true, a.askPullApproval(domain.FormatValue(args["id"]))
 	case "ui.page.helpers":
