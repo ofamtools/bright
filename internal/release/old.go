@@ -423,8 +423,8 @@ func (b *Book) linkWhatIsThere(ctx context.Context) error {
 			have[link.To] = true
 		}
 		for line := range strings.Lines(rel.StringProp("brings")) {
-			one, ok := readBrought(strings.TrimSpace(line))
-			ref, isRecord := one.ref()
+			one, ok := domain.ReadReleaseThing(strings.TrimSpace(line))
+			ref, isRecord := refOf(one)
 			if !ok || !isRecord || !there[ref] || have[ref] {
 				continue
 			}
