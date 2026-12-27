@@ -15,6 +15,7 @@ import (
 // which scroll. It holds everything Draw needs, so drawing reads no data.
 type Bound struct {
 	view     string
+	template string
 	root     domain.Record
 	head     []row
 	rows     []row

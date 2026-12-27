@@ -3,9 +3,13 @@ package view
 import (
 	"strings"
 
+	"bright/internal/domain"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
+
+// HasNav is true when the view that was drawn wants its sections in a list beside them.
+func (b Bound) HasNav() bool { return b.template == domain.TemplateNav }
 
 // Section is a run of spots under one title.
 type Section struct {

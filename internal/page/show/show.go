@@ -51,7 +51,6 @@ type Page struct {
 	loadedNounDefault bool
 	loadedFilter      string
 	loadedDirty       int64
-	navView           bool
 	loaded            bool
 }
 
@@ -140,7 +139,6 @@ func (p *Page) refresh(s page.Snapshot) {
 	files, same := len(filesOf(p.bound)), p.loaded && p.loadedRef == p.ref
 	p.graph, p.bound, p.crumb, p.resolvedSource = p.bindWith(s, p.schemas, p.schemasByKind)
 	p.bound, p.crumb, p.kept = p.filtered(p.bound, p.crumb, s)
-	p.navView = wantsNav(s, p.bound)
 	p.loadedFilter, p.loadedDirty = p.filter(s), dirtyIn(s, p.ref).Stamp
 	if at := p.cursor.At(p.bound.Len()); same && at >= files && at > 0 {
 		p.cursor.Select(at+len(filesOf(p.bound))-files, p.bound.Len()) // the files are above it
@@ -519,7 +517,7 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 		return
 	}
 	p.refresh(s)
-	p.rail.Fit(in.W, p.navView, len(p.bound.Sections()))
+	p.rail.Fit(in.W, p.bound.HasNav(), len(p.bound.Sections()))
 	n := p.bound.Len()
 	if n == 0 {
 		return
