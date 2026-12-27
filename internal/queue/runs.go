@@ -3,8 +3,10 @@ package queue
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"bright/internal/domain"
@@ -132,6 +134,61 @@ func (b *runBook) makes(entry domain.Record) (domain.Record, bool) {
 		}
 	}
 	return domain.Record{}, false
+}
+
+// goesOnIn says of an entry of this queue that is getting ready whether that goes on by itself. Its run
+// is at work, or is about to begin: at the next look, or when the one before it is through. A run
+// that is paused, or that waits for a person or for its turn, does not count, and neither does a
+// place behind such a one.
+func (b *runBook) goesOnIn(queue domain.Record) func(entry domain.Record) bool {
+	pipe := queue.StringProp("readyPipelineId")
+	return func(e domain.Record) bool {
+		if run, ok := b.makes(e); ok || pipe == "" {
+			return run.StringProp("status") == "running"
+		}
+		if !b.one[pipe] {
+			return true
+		}
+		for _, r := range b.byID {
+			if r.StringProp("pipelineId") == pipe && b.live(r) && r.StringProp("status") != "running" {
+				return false
+			}
+		}
+		return true
+	}
+}
+
+// failedOn is the branch on which a run failed without any entry too, and the commit that it had. The
+// step that found it out says so (branch.find_breaking).
+func failedOn(run domain.Record) (name, commit string) {
+	for _, step := range pipeline.ParseStepLogs(run) {
+		if step.Status != "failed" {
+			continue
+		}
+		// The run keeps only the start of what a step gave, so this can end in the middle.
+		dec := json.NewDecoder(strings.NewReader(step.Output))
+		if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+			continue
+		}
+		for dec.More() {
+			field, err := dec.Token()
+			if err != nil {
+				break
+			}
+			if field != "failsOn" {
+				if dec.Decode(new(json.RawMessage)) != nil {
+					break
+				}
+				continue
+			}
+			var on struct{ Name, Commit string }
+			if dec.Decode(&on) == nil && on.Name != "" && on.Commit != "" {
+				return on.Name, on.Commit
+			}
+			break
+		}
+	}
+	return "", ""
 }
 
 // startOf is a start of a queue.

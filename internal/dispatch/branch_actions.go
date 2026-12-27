@@ -124,7 +124,7 @@ func (d *Dispatcher) dispatchBranch(ctx context.Context, actionID string, args m
 			word, message = "on_top", fmt.Sprintf("No branch is to blame: it passes with all of them, and fails as soon as %q is on top", got.OnTop)
 			reason = message + "\n\n" + got.Output // for the step that makes that commit again
 		}
-		return Result{ActionID: actionID, Message: message, Data: map[string]any{"breaking": got.Breaking, "output": got.Output, "tries": got.Tries, "onTop": got.OnTop, "answer": word, "reason": reason}}, err
+		return Result{ActionID: actionID, Message: message, Data: map[string]any{"breaking": got.Breaking, "output": got.Output, "tries": got.Tries, "onTop": got.OnTop, "failsOn": got.FailsOn, "answer": word, "reason": reason}}, err
 	}
 	return Result{}, fmt.Errorf("unknown branch action %q", actionID)
 }

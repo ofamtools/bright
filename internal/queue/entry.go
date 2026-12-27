@@ -46,6 +46,10 @@ var ErrNoBranch = errors.New("there is no such branch any more")
 // Head says which commit the branch of an entry has now.
 type Head func(ctx context.Context, entry domain.Record) (string, error)
 
+// Stands says which commit a branch has now that the repo of an entry knows by this name, such as
+// origin/main.
+type Stands func(ctx context.Context, entry domain.Record, name string) (string, error)
+
 // Add hands in. A branch that waits in the queue already keeps its place and gets the new text;
 // with a newer commit than the one that is ready it is made ready again. A branch that is in no
 // queue any more, or that a run has taken with an older commit, comes in as new work.
@@ -217,7 +221,7 @@ func stamp(at time.Time) string { return at.UTC().Format(time.RFC3339Nano) }
 
 // to is a patch that brings an entry into a state.
 func to(state, reason string, at time.Time) map[string]any {
-	props := map[string]any{"state": state, "stateSince": stamp(at), "reason": nil, "sendingAt": nil}
+	props := map[string]any{"state": state, "stateSince": stamp(at), "reason": nil, "sendingAt": nil, "failsOn": nil, "failsOnCommit": nil}
 	if reason != "" {
 		props["reason"] = reason
 	}

@@ -331,6 +331,19 @@ func (b *board) turnOf(pipelineID string) (run, bool) {
 	return b.runs[i], true
 }
 
+// goesOnIn says of an entry of the queue that is getting ready whether that goes on by itself, with the
+// same rule as the one that starts the queue.
+func (b *board) goesOnIn(queue domain.Record) func(entry domain.Record) bool {
+	pipe := queue.StringProp("readyPipelineId")
+	return func(e domain.Record) bool {
+		if r, ok := b.run(e.StringProp("readyRunId")); ok || pipe == "" {
+			return r.state() == "running"
+		}
+		ahead, taken := b.turnOf(pipe)
+		return !taken || ahead.state() == "running"
+	}
+}
+
 // goesOn is true for a run that a restart cut off and that goes on as another one here.
 func (b *board) goesOn(r run) bool {
 	now, _ := b.run(r.id())

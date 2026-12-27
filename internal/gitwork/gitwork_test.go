@@ -354,7 +354,7 @@ func TestFindBreaking(t *testing.T) {
 	}
 	got, err := r.FindBreaking(ctx, "", []string{"good"}, "", "exit 3", 0)
 	l.refused(err, "no branch is to blame")
-	if tries(got) != "only origin/main failed; " {
+	if tries(got) != "only origin/main failed; " || got.FailsOn != (Place{"origin/main", l.git(l.repo, "rev-parse", "origin/main")}) {
 		t.Errorf("%+v", got)
 	}
 

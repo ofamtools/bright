@@ -275,6 +275,16 @@ func (d *Dispatcher) BranchHead(ctx context.Context, e domain.Record) (string, e
 	return head, err
 }
 
+// BranchStands is the commit that a branch has as the repo of a queue entry knows it. Nothing is
+// fetched: a push from here, and each run that fetches, bring it up to date.
+func (d *Dispatcher) BranchStands(ctx context.Context, e domain.Record, name string) (string, error) {
+	dir, err := d.folderOfEntry(ctx, e)
+	if err != nil {
+		return "", err
+	}
+	return gitSays(ctx, dir, "rev-parse", "--verify", "--quiet", "--end-of-options", name+"^{commit}")
+}
+
 // folderOfEntry is where git can be asked about an entry: its repo, which stays when the
 // worktree is removed.
 func (d *Dispatcher) folderOfEntry(ctx context.Context, e domain.Record) (string, error) {

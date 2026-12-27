@@ -35,6 +35,7 @@ type Keeper struct {
 	mu       sync.Mutex
 	tell     Tell
 	head     Head
+	stands   Stands
 	starting map[string]string // the pipelines of runs that have not come back, by entry or queue
 	left     map[string]bool   // runs that a restart cut off, and nothing goes on with them
 	stopping bool
@@ -50,13 +51,19 @@ func NewKeeper(st *store.Store, start pipeline.Starter) *Keeper {
 }
 
 // Use says how an agent hears that its entry came back, and how the commit of a branch is read.
-// Without them nobody is told, and an entry stands for the commit it was handed in with. A
-// branch is read when an entry has been made ready and right before a queue starts with it, and
-// not in between.
-func (k *Keeper) Use(tell Tell, head Head) {
+// Without them nobody is told, and an entry stands for the commit it was handed in with. The
+// branch of an entry is read when it has been made ready and right before a queue starts with it, and
+// not in between. stands is asked at each look, but only for entries that wait for another commit there.
+func (k *Keeper) Use(tell Tell, head Head, stands Stands) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	k.tell, k.head = tell, head
+	k.tell, k.head, k.stands = tell, head, stands
+}
+
+func (k *Keeper) standing() Stands {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.stands
 }
 
 func (k *Keeper) uses() (Tell, Head) {
@@ -198,6 +205,9 @@ func (k *Keeper) lookAt(ctx context.Context, q domain.Record, runs *runBook, sta
 				return time.Time{}, err
 			}
 		}
+		if entries[i], err = k.repairedMeanwhile(ctx, entries[i], now); err != nil {
+			return time.Time{}, err
+		}
 		k.dropRun(entries[i], runs)
 		if err := k.tellOf(ctx, entries[i], now); err != nil {
 			return time.Time{}, err
@@ -218,8 +228,11 @@ func (k *Keeper) lookAt(ctx context.Context, q domain.Record, runs *runBook, sta
 	if busy || slices.ContainsFunc(entries, func(e domain.Record) bool { return e.StringProp("state") == domain.EntryTaken }) {
 		return time.Time{}, nil
 	}
-	at, due := domain.QueueStartsAt(q, entries)
-	if !due || at.After(now) && !q.BoolProp("startNow") {
+	at, due := domain.QueueStartsAt(q, entries, runs.goesOnIn(q))
+	if !due {
+		return time.Time{}, nil
+	}
+	if at.After(now) && !q.BoolProp("startNow") {
 		return at, nil
 	}
 	if runs.hasNoTurn(q.StringProp("runPipelineId"), starting) {
@@ -253,8 +266,8 @@ func (k *Keeper) makeReady(ctx context.Context, q domain.Record, entries []domai
 }
 
 // startWith starts the queue with what is ready, after a last look at the branches: what has a
-// newer commit is made ready again, and does not hold up the others. Neither does what nobody can read
-// just now.
+// newer commit is made ready again, and the others wait for it only as they do for any other. What
+// nobody can read just now does not hold them up.
 func (k *Keeper) startWith(ctx context.Context, q domain.Record, entries []domain.Record, runs *runBook, now time.Time) error {
 	_, head := k.uses()
 	var with []domain.Record
@@ -279,7 +292,7 @@ func (k *Keeper) startWith(ctx context.Context, q domain.Record, entries []domai
 		}
 		with = append(with, e)
 	}
-	if at, due := domain.QueueStartsAt(q, with); !due || at.After(now) && !q.BoolProp("startNow") {
+	if at, due := domain.QueueStartsAt(q, with, runs.goesOnIn(q)); !due || at.After(now) && !q.BoolProp("startNow") {
 		return nil
 	}
 	offered := stamp(now)

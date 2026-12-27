@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // When a queue starts its pipeline.
 const (
@@ -38,8 +41,10 @@ func EntryWaits(state string) bool {
 }
 
 // QueueStartsAt is when a queue starts with these entries, if nothing else comes and nothing
-// of it is at work. It is false when it does not start by itself. entries are those of the queue.
-func QueueStartsAt(queue Record, entries []Record) (time.Time, bool) {
+// of it is at work. It is false when it does not start by itself, or when nobody can say it yet because
+// it waits for others without a limit. The time is zero then. entries are those of the queue, and goesOn is as for
+// QueueWaitsFor.
+func QueueStartsAt(queue Record, entries []Record, goesOn func(entry Record) bool) (time.Time, bool) {
 	if queue.BoolProp("held") || queue.StringProp("runPipelineId") == "" {
 		return time.Time{}, false
 	}
@@ -58,23 +63,52 @@ func QueueStartsAt(queue Record, entries []Record) (time.Time, bool) {
 			first, starts = at, true
 		}
 	}
-	if queue.BoolProp("startNow") {
-		return EntryTime(queue, "startNowAt"), ready
+	if queue.BoolProp("startNow") && ready {
+		return EntryTime(queue, "startNowAt"), true
+	}
+	if queue.BoolProp("startNow") || !starts {
+		return time.Time{}, false
 	}
 	switch queue.StringProp("starts") {
 	case QueueAtOnce:
-		return first, starts
+		return first, true
 	case QueueAfterPause:
-		at := last.Add(QueuePause(queue))
-		if longest := secondsOf(queue, "longestSec", QueueLongestSec); longest > 0 && first.Add(longest).Before(at) {
+		at, longest := last.Add(QueuePause(queue)), secondsOf(queue, "longestSec", QueueLongestSec)
+		if len(QueueWaitsFor(queue, entries, goesOn)) > 0 {
+			if longest <= 0 {
+				return time.Time{}, false
+			}
+			return first.Add(longest), true
+		}
+		if longest > 0 && first.Add(longest).Before(at) {
 			at = first.Add(longest)
 		}
 		if at.Before(first) {
 			at = first
 		}
-		return at, starts
+		return at, true
 	}
 	return time.Time{}, false
+}
+
+// QueueWaitsFor are the entries that a queue has made ready before it starts with those that are,
+// until its longest wait is over. goesOn says of one that is getting ready whether that goes on by
+// itself: one that waits for a person, or stands behind something that stands still, holds up nobody.
+func QueueWaitsFor(queue Record, entries []Record, goesOn func(entry Record) bool) []Record {
+	if !QueueWaitsForOthers(queue) || queue.StringProp("starts") != QueueAfterPause || queue.StringProp("runPipelineId") == "" || queue.BoolProp("held") || queue.BoolProp("startNow") {
+		return nil
+	}
+	if !slices.ContainsFunc(entries, func(e Record) bool { return e.StringProp("state") == EntryReady && !e.BoolProp("goesAlong") }) {
+		return nil
+	}
+	return slices.DeleteFunc(slices.Clone(entries), func(e Record) bool {
+		return e.StringProp("state") != EntryGettingReady || !goesOn(e)
+	})
+}
+
+// QueueWaitsForOthers is whether a queue waits for what is getting ready. One that says nothing does.
+func QueueWaitsForOthers(queue Record) bool {
+	return queue.StringProp("waitForOthers") == "" || queue.BoolProp("waitForOthers")
 }
 
 // QueuePause is how long nothing more may come in before a queue starts.

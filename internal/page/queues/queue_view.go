@@ -135,8 +135,18 @@ func (v view) stateOf(q domain.Record, r run, busy bool) (string, string) {
 	if held {
 		return "Held: nothing starts until H is pressed again", "orange"
 	}
-	if due, ok := v.due(q); ok {
-		if left := due.Sub(v.s.Now()); left > 0 {
+	in := v.inQueue(q)
+	due, ok := v.due(q)
+	left := due.Sub(v.s.Now())
+	if n := len(domain.QueueWaitsFor(q, in, v.b.goesOnIn(q))); n > 0 && (!ok || left > 0) {
+		say := "Starts when " + plural(n, "more is ready", "more are ready")
+		if ok {
+			say += ", at the latest " + due.Local().Format("15:04")
+		}
+		return say, "cyan"
+	}
+	if ok {
+		if left > 0 {
 			return "Starts in " + took(left), "cyan"
 		}
 		if r, taken := v.b.turnOf(q.StringProp("runPipelineId")); taken {
@@ -144,23 +154,26 @@ func (v view) stateOf(q domain.Record, r run, busy bool) (string, string) {
 		}
 		return "Starts in a moment", "cyan"
 	}
-	for _, e := range v.b.allEntries() {
-		if e.StringProp("queueId") == q.ID && e.StringProp("state") == domain.EntryReady {
-			return "Ready: r starts it", "cyan"
-		}
+	if slices.ContainsFunc(in, func(e domain.Record) bool { return e.StringProp("state") == domain.EntryReady }) {
+		return "Ready: r starts it", "cyan"
 	}
 	return "Nothing runs now", "dim"
 }
 
-// due is when the queue starts by itself with what is ready now.
+// due is when the queue starts by itself, as it is now.
 func (v view) due(q domain.Record) (time.Time, bool) {
+	return domain.QueueStartsAt(q, v.inQueue(q), v.b.goesOnIn(q))
+}
+
+// inQueue are all entries of a queue.
+func (v view) inQueue(q domain.Record) []domain.Record {
 	var in []domain.Record
 	for _, e := range v.b.allEntries() {
 		if e.StringProp("queueId") == q.ID {
 			in = append(in, e)
 		}
 	}
-	return domain.QueueStartsAt(q, in)
+	return in
 }
 
 // startsWhen is the rule of the queue, as a remark.
@@ -169,7 +182,11 @@ func startsWhen(q domain.Record) string {
 	case domain.QueueAtOnce:
 		return "starts at once"
 	case domain.QueueAfterPause:
-		return "starts " + long(domain.QueuePause(q)) + " after the last one came in"
+		when := "starts " + long(domain.QueuePause(q)) + " after the last one came in"
+		if domain.QueueWaitsForOthers(q) {
+			when += ", when the others are ready too"
+		}
+		return when
 	}
 	return "starts with r"
 }
