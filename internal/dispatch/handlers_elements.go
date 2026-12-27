@@ -383,7 +383,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		if d.answersSystemAsk(ctx, rec) {
 			return Result{ActionID: actionID, Message: "Look at it once more", Done: rec}, true, nil
 		}
-		if handled, message, err := d.answersStep(ctx, rec); handled {
+		if handled, message, err := d.answersBright(ctx, rec); handled {
 			return Result{ActionID: actionID, Message: message, Done: rec}, true, err
 		}
 		ans = replyText(rec)
@@ -460,7 +460,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 			if d.answersSystemAsk(ctx, rec) {
 				continue
 			}
-			if handled, _, err := d.answersStep(ctx, rec); handled {
+			if handled, _, err := d.answersBright(ctx, rec); handled {
 				if err != nil {
 					held = append(held, rec.Title()+": "+err.Error())
 				}

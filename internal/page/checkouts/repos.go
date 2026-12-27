@@ -340,7 +340,7 @@ func (r row) child(cols columns, t domain.WorkTree, last bool, s page.Snapshot) 
 		rest := column{X: at, W: name.X + name.W - at}
 		switch {
 		case t.Main:
-			r.cell(rest, "main checkout", pal.Muted)
+			r.main(rest, t)
 		case t.TaskID != "":
 			r.cell(rest, s.TaskTitle(t.TaskID), pal.Muted)
 		case !t.Removed:
@@ -351,6 +351,8 @@ func (r row) child(cols columns, t domain.WorkTree, last bool, s page.Snapshot) 
 	}
 	if t.Ahead > 0 && !t.Main {
 		r.cell(cols.Of("branch"), fmt.Sprintf("↑%d", t.Ahead), pal.Cyan)
+	} else if t.Main && t.Behind > 0 {
+		r.cell(cols.Of("branch"), fmt.Sprintf("↓%d", t.Behind), pal.Muted)
 	}
 	if t.Merged {
 		r.cell(cols.Of("turn"), "◆ "+mergedInto(t), pal.Teal)

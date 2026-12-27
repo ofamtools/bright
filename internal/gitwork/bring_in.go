@@ -132,8 +132,6 @@ func (r *Repo) BringIn(ctx context.Context, from string) (marked []string, why s
 		return nil, "", err
 	}
 	message := "Merge " + what.name + " into " + branch
-	// An option that the user set for merges into this branch must not change what comes out.
-	plain := call{env: []string{"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=branch." + branch + ".mergeoptions", "GIT_CONFIG_VALUE_0="}}
 	if k == nil {
 		to := what.commit
 		if !r.contains(ctx, head, to) {
@@ -141,10 +139,9 @@ func (r *Repo) BringIn(ctx context.Context, from string) (marked []string, why s
 				return nil, "", err
 			}
 		}
-		_, err = r.run(ctx, plain, "merge", "--ff-only", "--quiet", "--no-autostash", "--no-overwrite-ignore", "--no-verify-signatures", to)
-		return nil, "", err
+		return nil, "", r.forward(ctx, branch, to)
 	}
-	_, merr := r.run(ctx, plain, "-c", "rerere.enabled=false", "-c", "merge.conflictStyle=merge", "merge", "--no-ff", "--no-commit", "--no-edit", "--no-squash",
+	_, merr := r.run(ctx, plainMerge(branch), "-c", "rerere.enabled=false", "-c", "merge.conflictStyle=merge", "merge", "--no-ff", "--no-commit", "--no-edit", "--no-squash",
 		"--no-autostash", "--no-verify-signatures", "--strategy=ort", "-m", message, what.commit)
 	if r.commitOf(ctx, "MERGE_HEAD") != what.commit {
 		return nil, "", errors.Join(errors.New("nothing is merged"), merr)
@@ -161,6 +158,17 @@ func (r *Repo) BringIn(ctx context.Context, from string) (marked []string, why s
 		}
 	}
 	return k.files(), k.why(), nil
+}
+
+// plainMerge leaves out what the user set for merges into this branch: it must not change what comes out.
+func plainMerge(branch string) call {
+	return call{env: []string{"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=branch." + branch + ".mergeoptions", "GIT_CONFIG_VALUE_0="}}
+}
+
+// forward takes the folder and its branch on to a commit that has all of it.
+func (r *Repo) forward(ctx context.Context, branch, to string) error {
+	_, err := r.run(ctx, plainMerge(branch), "merge", "--ff-only", "--quiet", "--no-autostash", "--no-overwrite-ignore", "--no-verify-signatures", to)
+	return err
 }
 
 // repeat makes a merge once more, without writing into the repo.

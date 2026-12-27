@@ -36,6 +36,8 @@ func (d *Dispatcher) dispatchWorktreeAction(ctx context.Context, actionID string
 		return d.linkWorktree(ctx, actionID, args)
 	case "repo.sync":
 		return d.syncRepos(ctx, actionID, args)
+	case "repo.move_on":
+		return d.moveOn(ctx, actionID, args)
 	case "pipeline.report_artifact":
 		return d.handleReportArtifact(ctx, actionID, args)
 	case "pr.create":

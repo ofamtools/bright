@@ -28,6 +28,10 @@ func gitSettings() map[string]map[string]any {
 			"title": "Create Projects for Repos", "value": true, "valueType": "bool", "category": "git",
 			"description": "Create a project for a newly tracked repo when no project has its folder.",
 		},
+		domain.MainFolderNoticeSetting: {
+			"title": "Ask About a Main Folder That Is Stuck", "value": true, "valueType": "bool", "category": "git",
+			"description": "Ask you once, on the Decisions page, when the main folder of a repo is behind origin and cannot be moved on, for example because of unsaved files. Off: only the Repos and Worktrees pages say it.",
+		},
 		domain.BranchesPageSetting: {
 			"title": "Branches Page", "value": true, "valueType": "bool", "category": "display",
 			"description": "Show the Branches page (the commits of a repo as lines of dots) in the list of pages, the page picker and the page pins. g G opens it. Off: the page is gone.",
@@ -77,6 +81,10 @@ func gitNounProps() map[string][]map[string]any {
 			spec("commitsAhead", domain.PropInt),
 			spec("dirty", domain.PropBool),
 			spec("mainCheckout", domain.PropBool),
+			spec("behind", domain.PropInt, "description", "How many commits of origin the main folder lacks"),
+			spec("notMovedOn", domain.PropString, "description", "What keeps the main folder from moving on"),
+			spec("moveOnError", domain.PropString, "description", "Why the last try to move the main folder on failed, when no file was in the way"),
+			spec("moveOnAsked", domain.PropRef, "targetKind", "decision", "description", "What you were asked about it. Empty again when the folder is up to date"),
 			spec("keptCopy", domain.PropText),
 			spec("removing", domain.PropJSON),
 		},

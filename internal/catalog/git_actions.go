@@ -19,6 +19,15 @@ func gitActions() []ActionSpec {
 			},
 		},
 		{
+			ID: "repo.move_on", Noun: "repo", Verb: "move_on", Tier: "atomic", Mode: "normal",
+			Title: "Move the main folder on", ShortLabel: "move on",
+			Description: "Take the main folder of a repo to the main branch of origin, as it was last fetched. What is not saved there stays; when it is in the way, nothing changes, and the answer says why.",
+			Params: []ParamSpec{
+				{Name: "id", Type: "ref", TargetKind: "repo", Description: "Tracked repo"},
+				{Name: "path", Type: "dir", Description: "A folder in the repo (default: the folder you are in)"},
+			},
+		},
+		{
 			ID: "worktree.link", Noun: "worktree", Verb: "link", Tier: "atomic", Mode: "minor.worktree",
 			Title: "Link worktree", ShortLabel: "link worktree", When: "focusedKind==worktree",
 			Description: "Link a worktree to a task, a lane or a pane. A worktree can have many of each.",
