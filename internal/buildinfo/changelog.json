@@ -1,5 +1,85 @@
 [
 {
+  "version": "v0.3.141",
+  "date": "2026-12-27",
+  "summary": "Composable [[Nouns]] with [[Image]] and [[Clipboard]], richer [[Attachment]] actions, and a separate RELATED section in `;`",
+  "changes": [
+    {
+      "text": "[[Attachment]] records now compose file (`o`/`O`/`r`/`Y`/`D`/`B`/`i`), image (`C`/`N`/`P`), clipboard (`c`/`v`), and attachment (`a`/`S`/`A`/`R`) actions under THIS NOUN",
+      "where": "Data ({page:data}), under Attachments, or any Attachment page",
+      "open": "data",
+      "steps": [
+        {
+          "key": "j or k",
+          "does": "picks Attachments in the left noun list"
+        },
+        {
+          "key": "enter",
+          "does": "moves into the table (press enter again on a row to open it)"
+        },
+        {
+          "key": ";",
+          "does": "opens contextual actions with attachment, file, image, and clipboard actions together under THIS NOUN"
+        },
+        {
+          "key": "esc",
+          "does": "closes the list so you can run those keys directly on the focused attachment"
+        }
+      ],
+      "expect": "Focusing an attachment activates all four minor modes at once: file (`o` open in Bright, `O` open in OS, `r` reveal, `Y`/`D`/`B` copy path/dirname/basename, `i` edit), image (`C` copy image, `N` inspect, `P` copy Markdown), clipboard (`c` copy content, `v` capture), and attachment (`a` copy `@mention`, `S` verify on disk, `A` link task, `R` link pane).",
+      "feature": "Attachments"
+    },
+    {
+      "text": "Related parent actions now sit in their own RELATED section after THIS NOUN in `;` contextual actions (`ui.actions_show_related`)",
+      "where": "Tasks ({page:tasks}), Data ({page:data}), or any record linked to a parent",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "j or k",
+          "does": "focuses a task linked to a project or lane"
+        },
+        {
+          "key": ";",
+          "does": "opens contextual actions with THIS NOUN first and parent actions under RELATED"
+        },
+        {
+          "key": "esc",
+          "does": "closes the actions list"
+        }
+      ],
+      "expect": "Actions for the focused record (and its composed nouns) stay cleanly in THIS NOUN while parent actions (such as project, lane, worktree, task, or pane) appear under RELATED. Turning off `ui.actions_show_related` hides RELATED completely.",
+      "setting": "ui.actions_show_related",
+      "feature": "Contextual Actions"
+    },
+    {
+      "text": "[[Nouns]] can now compose other nouns through `also`, modes can match properties with `hasProp:`, and [[Image]] and [[Clipboard]] are first-class nouns",
+      "where": "Nouns ({page:nouns})",
+      "open": "nouns",
+      "steps": [
+        {
+          "key": "j or k",
+          "does": "moves to Attachments, Images, or Clipboard in the left list"
+        },
+        {
+          "key": "l",
+          "does": "steps into the right-hand details to browse inherited actions and bindings"
+        },
+        {
+          "key": "m",
+          "does": "cycles the mode filter across own and composed bindings"
+        },
+        {
+          "key": "esc",
+          "does": "returns to the noun list"
+        }
+      ],
+      "expect": "Each composed noun header shows `also: ...` (such as `also: file, image, clipboard` on Attachments and `also: file` on Images), its Actions & Bindings include composed actions, and modes with a `hasProp:<name>` guard activate whenever the focused record or dot has that property set.",
+      "feature": "Composable Nouns"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.140",
   "date": "2026-12-27",
   "summary": "Backfill v0.3.139 comparison in [[What's new]] and fix its [[By pane]] shortcut hint",
