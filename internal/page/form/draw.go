@@ -303,7 +303,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	}
 
 	if p.draft {
-		msg, fg := "ctrl+s submit · enter edit/pick · esc back", pal.Muted
+		msg, fg := p.placeHint(s)+"ctrl+s submit · enter edit/pick · esc back", pal.Muted
 		if p.errMsg != "" {
 			msg, fg = p.errMsg, pal.Rose
 		}
@@ -311,7 +311,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		sc.DrawTruncated(x, footerY, iw, msg, fg, pal.Surface, 0)
 		return
 	}
-	foot := "j/k or tab move · space/h/l toggle/cycle/step · enter pick/edit · esc close"
+	foot := p.placeHint(s) + "j/k or tab move · space/h/l toggle/cycle/step · enter pick/edit · esc close"
 	if p.editingText {
 		foot = "INSERT · enter save · shift+enter newline · esc back to fields · ctrl+_ undo"
 	}

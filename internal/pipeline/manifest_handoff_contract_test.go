@@ -1077,9 +1077,9 @@ func TestRunNounDeclaresManifestPaths(t *testing.T) {
 			}
 		}
 	}
-	for _, name := range []string{"artifactsDir", "manifestPath"} {
-		if types[name] != domain.PropPath {
-			t.Errorf("run noun property %s has type %q, want %q", name, types[name], domain.PropPath)
+	for name, want := range map[string]domain.PropertyType{"artifactsDir": domain.PropDir, "manifestPath": domain.PropFile} {
+		if types[name] != want {
+			t.Errorf("run noun property %s has type %q, want %q", name, types[name], want)
 		}
 	}
 	for _, name := range []string{"title", "taskTitle", "pipelineId", "taskId", "status", "currentStep", "summary", "stepLogs"} {

@@ -103,8 +103,8 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		a.openRecordShowWithView(rec.Ref(), viewOverride)
 		return
 
-	case showInFinder:
-		a.showInFinder(args, rec)
+	case showInFinder, readFile:
+		a.onPlaces(actionID, args, rec)
 		return
 
 	case "view.open":
@@ -790,6 +790,8 @@ func (a *App) showOutcome(actionID string, args map[string]any, res dispatch.Res
 			a.reloadCache()
 			a.openRecordShow(rec.Ref())
 		}
+	} else if res.UIEffect == readFile {
+		a.openReader(domain.FormatValue(res.Meta["path"]))
 	} else if res.UIEffect == "files.open_dir" {
 		dirPath := domain.FormatValue(res.Meta["path"])
 		if dirPath == "" {

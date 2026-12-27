@@ -154,8 +154,10 @@ func freeWord(spec PropertySpec) string {
 			word += ", " + spec.Unit
 		}
 		return word
-	case PropPath:
+	case PropPath, PropFile:
 		return "file"
+	case PropDir:
+		return "folder"
 	case PropDateTime:
 		return "date"
 	case PropString, PropText, "":

@@ -116,6 +116,8 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	case "tag.customize":
 		return d.customizeTag(ctx, args)
 
+	case "record.read_file":
+		return d.readFile(ctx, actionID, args)
 	case "record.show_in_finder":
 		return d.showInFinder(ctx, actionID, args)
 
@@ -413,6 +415,8 @@ func (d *Dispatcher) handleUIHeadless(ctx context.Context, actionID string, args
 			return Result{}, err
 		}
 		return Result{ActionID: actionID, Message: actionID + " validated (no active UI)", Done: args}, nil
+	case "file.pick":
+		return Result{}, errors.New("the file picker opens in a window of Bright, and none is open. Give the path itself, with record.set")
 	case "ui.theme.pick":
 		theme := strArg(args, "theme")
 		if theme == "" {

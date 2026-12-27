@@ -5,15 +5,14 @@ package files
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"bright/internal/domain"
 	"bright/internal/page"
@@ -71,7 +70,9 @@ type previewData struct {
 	size      int64
 	isDir     bool
 	isBinary  bool
-	lines     []string
+	lines     []string // of a folder
+	text      string   // of a file
+	cut       bool     // the file goes on after the text
 	lineCount int
 	errText   string
 }
@@ -82,6 +83,8 @@ func (d previewData) Size() int64        { return d.size }
 func (d previewData) IsDir() bool        { return d.isDir }
 func (d previewData) IsBinary() bool     { return d.isBinary }
 func (d previewData) Lines() []string    { return d.lines }
+func (d previewData) Text() string       { return d.text }
+func (d previewData) IsCut() bool        { return d.cut }
 func (d previewData) LineCount() int     { return d.lineCount }
 func (d previewData) ErrText() string    { return d.errText }
 func (d previewData) matches(path string, size int64, mod time.Time, isDir bool) bool {
@@ -133,6 +136,7 @@ type pickerState struct {
 	treeEntries    []entry
 	visited        []string
 	preview        previewData
+	reading        shownFile
 	lastPicked     string
 	alignedScopeID string
 	scopeRoots     []scopeRoot
@@ -141,6 +145,7 @@ type pickerState struct {
 	storeMarked    map[string]bool
 	lastSyncEpoch  int64
 	hasSyncedEpoch bool
+	foldersOnly    bool
 }
 
 func newPickerState() *pickerState {
@@ -382,9 +387,9 @@ func (s *pickerState) recordVisited(dir string) {
 }
 
 func (s *pickerState) reloadDir() {
-	s.entries = readDirEntries(s.dir, s.showHidden, s.sort)
+	s.entries = s.read(s.dir)
 	if par := s.parentDir(); par != "" {
-		s.parentEntries = readDirEntries(par, s.showHidden, s.sort)
+		s.parentEntries = s.read(par)
 	} else {
 		s.parentEntries = nil
 	}
@@ -399,7 +404,7 @@ func (s *pickerState) rebuildTree() {
 		if depth > 4 || len(out) > 400 {
 			return
 		}
-		items := readDirEntries(dir, s.showHidden, s.sort)
+		items := s.read(dir)
 		for _, it := range items {
 			it.depth = depth
 			it.expanded = it.isDir && s.expanded[it.path]
@@ -429,7 +434,7 @@ func (s *pickerState) rebuildFlat() {
 		if depth > maxDepth || len(out) >= maxItems {
 			return
 		}
-		for _, it := range readDirEntries(dir, s.showHidden, s.sort) {
+		for _, it := range s.read(dir) {
 			if it.name == ".git" || it.name == "node_modules" {
 				continue
 			}
@@ -664,7 +669,11 @@ func (s *pickerState) scrollPreview(delta int) {
 	if next < 0 {
 		next = 0
 	}
-	if maxOff := max(0, len(s.preview.Lines())-3); next > maxOff {
+	size := len(s.preview.Lines())
+	if s.reading.shows(s.preview) {
+		size = s.reading.text().Len()
+	}
+	if maxOff := max(0, size-3); next > maxOff {
 		next = maxOff
 	}
 	s.previewScroll = next
@@ -707,33 +716,30 @@ func (s *pickerState) refreshPreview() {
 		}
 		return
 	}
-	f, err := os.Open(p)
-	if err != nil {
-		s.preview = previewData{path: p, modTime: info.ModTime(), size: info.Size(), errText: err.Error()}
-		return
-	}
-	defer f.Close()
-	const maxBytes = 24 * 1024
-	buf, err := io.ReadAll(io.LimitReader(f, maxBytes))
-	if err != nil {
-		s.preview = previewData{path: p, modTime: info.ModTime(), size: info.Size(), errText: err.Error()}
-		return
-	}
-	if !utf8.Valid(buf) || slices.Contains(buf, 0) {
+	text, cut, err := domain.ReadFSText(p, previewBytes)
+	switch {
+	case errors.Is(err, domain.ErrNotText):
 		s.preview = previewData{
 			path: p, modTime: info.ModTime(), size: info.Size(), isBinary: true,
 			lines: []string{fmt.Sprintf("Binary file (%s)", formatBytes(info.Size()))},
 		}
-		return
+	case err != nil:
+		s.preview = previewData{path: p, modTime: info.ModTime(), size: info.Size(), errText: err.Error()}
+	default:
+		s.preview = previewData{
+			path: p, modTime: info.ModTime(), size: info.Size(),
+			text: text, cut: cut, lineCount: strings.Count(strings.TrimSuffix(text, "\n"), "\n") + 1,
+		}
 	}
-	rawLines := strings.Split(strings.ReplaceAll(string(buf), "\r\n", "\n"), "\n")
-	if len(rawLines) > 200 {
-		rawLines = rawLines[:200]
+}
+
+// read lists a folder. Where only a folder can be picked, only folders are in it.
+func (s *pickerState) read(dir string) []entry {
+	all := readDirEntries(dir, s.showHidden, s.sort)
+	if s.foldersOnly {
+		all = slices.DeleteFunc(all, func(e entry) bool { return !e.isDir })
 	}
-	s.preview = previewData{
-		path: p, modTime: info.ModTime(), size: info.Size(),
-		lines: rawLines, lineCount: len(rawLines),
-	}
+	return all
 }
 
 func readDirEntries(dir string, showHidden bool, mode sortMode) []entry {

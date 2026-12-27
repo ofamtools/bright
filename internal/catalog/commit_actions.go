@@ -2,7 +2,7 @@ package catalog
 
 // commitActions answer what lies between two commits: the same facts as the Branches page.
 func commitActions() []ActionSpec {
-	path := ParamSpec{Name: "path", Type: "string", Description: "A folder in the repo (default: the folder you are in). It says whose HEAD is meant"}
+	path := ParamSpec{Name: "path", Type: "dir", Description: "A folder in the repo (default: the folder you are in). It says whose HEAD is meant"}
 	return []ActionSpec{
 		{
 			ID: "ui.page.branches", Noun: "ui", Verb: "page_branches", Tier: "atomic", Mode: "normal", DefaultKey: "g G",
@@ -10,7 +10,7 @@ func commitActions() []ActionSpec {
 			Description: "Open the Branches page: the commits of a repo as lines of dots, one line for each branch. Walk along them, put a pin on two commits, or compare a branch, and see the commits and the files between. It only reads. Without parameters it shows the repo of what has the focus.",
 			Params: []ParamSpec{
 				{Name: "repoId", Type: "ref", TargetKind: "repo", Description: "The repo to show"},
-				{Name: "path", Type: "string", Description: "A folder in the repo or in one of its worktrees: it starts at the last commit there"},
+				{Name: "path", Type: "dir", Description: "A folder in the repo or in one of its worktrees: it starts at the last commit there"},
 			},
 		},
 		{

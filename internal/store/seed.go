@@ -32,7 +32,7 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 		}
 	}
 
-	if err := errors.Join(seedSystemSources(ctx, s), seedMissingLabels(ctx, s), seedFolderLists(ctx, s), seedRunProperties(ctx, s), seedStepCheckIns(ctx, s), seedTypingAtWork(ctx, s), seedPromptLaunchSchemas(ctx, s)); err != nil {
+	if err := errors.Join(seedSystemSources(ctx, s), seedMissingLabels(ctx, s), seedFolderLists(ctx, s), seedPlaceTypes(ctx, s), seedRunProperties(ctx, s), seedStepCheckIns(ctx, s), seedTypingAtWork(ctx, s), seedPromptLaunchSchemas(ctx, s)); err != nil {
 		return err
 	}
 	if err := seedTaskBodies(ctx, s); err != nil {
@@ -138,7 +138,7 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 	ensureNounProp("pipeline", map[string]any{"name": "useWorktree", "type": string(domain.PropBool)})
 	ensureNounProp("run", map[string]any{"name": "useWorktree", "type": string(domain.PropBool)})
 	ensureNounProp("run", map[string]any{"name": "worktreeId", "type": string(domain.PropRef), "targetKind": "worktree"})
-	ensureNounProp("run", map[string]any{"name": "worktreePath", "type": string(domain.PropPath)})
+	ensureNounProp("run", map[string]any{"name": "worktreePath", "type": string(domain.PropDir)})
 	ensureNounProp("run", map[string]any{"name": "branch", "type": string(domain.PropString)})
 	if locked != nil {
 		return locked
@@ -518,7 +518,7 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "themeId", Type: domain.PropRef, TargetKind: "theme"},
 				{Name: "status", Type: domain.PropEnum, Options: []string{"active", "paused", "done"}, Default: "active"},
 				{Name: "description", Type: domain.PropText},
-				{Name: "cwd", Type: domain.PropPath},
+				{Name: "cwd", Type: domain.PropDir},
 				{Name: "dirs", Type: domain.PropJSON, ListOf: domain.ListOfFolders},
 			},
 		},
@@ -533,7 +533,7 @@ func defaultNouns() []domain.NounSchema {
 			Columns:     []string{"title", "path", "projectId"},
 			Properties: []domain.PropertySpec{
 				{Name: "title", Type: domain.PropString},
-				{Name: "path", Type: domain.PropPath},
+				{Name: "path", Type: domain.PropDir},
 				{Name: "description", Type: domain.PropText},
 				{Name: "projectId", Type: domain.PropRef, TargetKind: "project"},
 				{Name: "useCount", Type: domain.PropInt, Default: 0},
@@ -605,7 +605,7 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "level", Type: domain.PropInt, Default: 1},
 				{Name: "parentId", Type: domain.PropRef, TargetKind: "task"},
 				{Name: "harness", Type: domain.PropRef, TargetKind: "harness"},
-				{Name: "cwd", Type: domain.PropPath},
+				{Name: "cwd", Type: domain.PropDir},
 				{Name: "projectId", Type: domain.PropRef, TargetKind: "project"},
 				{Name: "notes", Type: domain.PropText},
 				{Name: "starred", Type: domain.PropBool, Default: false},
@@ -635,7 +635,7 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "model", Type: domain.PropString},
 				{Name: "runStatus", Type: domain.PropEnum, Options: []string{"running", "idle", "needs_input", "exited"}, Default: "idle"},
 				{Name: "command", Type: domain.PropString},
-				{Name: "cwd", Type: domain.PropPath},
+				{Name: "cwd", Type: domain.PropDir},
 				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
 				{Name: "laneId", Type: domain.PropRef, TargetKind: "lane"},
 				{Name: "projectId", Type: domain.PropRef, TargetKind: "project"},
@@ -689,7 +689,7 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "description", Type: domain.PropText},
 				{Name: "status", Type: domain.PropEnum, Options: []string{"ready", "running", "passed", "failed"}, Default: "ready"},
 				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
-				{Name: "cwd", Type: domain.PropPath},
+				{Name: "cwd", Type: domain.PropDir},
 				{Name: "useWorktree", Type: domain.PropBool},
 				{Name: "steps", Type: domain.PropJSON},
 				{Name: "lastRunId", Type: domain.PropRef, TargetKind: "run"},
@@ -713,11 +713,11 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "summary", Type: domain.PropText},
 				{Name: "useWorktree", Type: domain.PropBool},
 				{Name: "worktreeId", Type: domain.PropRef, TargetKind: "worktree"},
-				{Name: "worktreePath", Type: domain.PropPath},
+				{Name: "worktreePath", Type: domain.PropDir},
 				{Name: "branch", Type: domain.PropString},
 				{Name: "stepLogs", Type: domain.PropJSON},
-				{Name: "artifactsDir", Type: domain.PropPath},
-				{Name: "manifestPath", Type: domain.PropPath},
+				{Name: "artifactsDir", Type: domain.PropDir},
+				{Name: "manifestPath", Type: domain.PropFile},
 			},
 		},
 		{
@@ -751,7 +751,7 @@ func defaultNouns() []domain.NounSchema {
 			Columns:     []string{"title", "format", "path", "taskId", "paneId"},
 			Properties: []domain.PropertySpec{
 				{Name: "title", Type: domain.PropString},
-				{Name: "path", Type: domain.PropPath},
+				{Name: "path", Type: domain.PropFile},
 				{Name: "format", Type: domain.PropString, Default: "md"},
 				{Name: "body", Type: domain.PropText},
 				{Name: "status", Type: domain.PropEnum, Options: []string{"captured", "draft", "final"}, Default: "captured"},
@@ -869,7 +869,7 @@ func defaultNouns() []domain.NounSchema {
 			Properties: []domain.PropertySpec{
 				{Name: "title", Type: domain.PropString},
 				{Name: "filename", Type: domain.PropString},
-				{Name: "path", Type: domain.PropPath},
+				{Name: "path", Type: domain.PropFile},
 				{Name: "mimeType", Type: domain.PropString},
 				{Name: "sizeBytes", Type: domain.PropInt},
 				{Name: "source", Type: domain.PropEnum, Options: []string{"clipboard_image", "clipboard_file", "clipboard_path", "clipboard_text"}, Default: "clipboard_image"},
@@ -915,7 +915,7 @@ func defaultNouns() []domain.NounSchema {
 			Columns:     []string{"title", "defaultBranch", "path", "remote"},
 			Properties: []domain.PropertySpec{
 				{Name: "title", Type: domain.PropString},
-				{Name: "path", Type: domain.PropPath},
+				{Name: "path", Type: domain.PropDir},
 				{Name: "remote", Type: domain.PropString},
 				{Name: "defaultBranch", Type: domain.PropString, Default: "main"},
 				{Name: "status", Type: domain.PropEnum, Options: []string{"active", "archived"}, Default: "active"},
@@ -933,7 +933,7 @@ func defaultNouns() []domain.NounSchema {
 			Properties: []domain.PropertySpec{
 				{Name: "title", Type: domain.PropString},
 				{Name: "repoId", Type: domain.PropRef, TargetKind: "repo"},
-				{Name: "path", Type: domain.PropPath},
+				{Name: "path", Type: domain.PropDir},
 				{Name: "branch", Type: domain.PropString},
 				{Name: "baseBranch", Type: domain.PropString, Default: "main"},
 				{Name: "status", Type: domain.PropEnum, Options: []string{"active", "merged", "cleanup_scheduled", "removed"}, Default: "active"},
@@ -975,7 +975,7 @@ func defaultNouns() []domain.NounSchema {
 			Properties: []domain.PropertySpec{
 				{Name: "title", Type: domain.PropString},
 				{Name: "command", Type: domain.PropString},
-				{Name: "cwd", Type: domain.PropPath},
+				{Name: "cwd", Type: domain.PropDir},
 				{Name: "description", Type: domain.PropText},
 				{Name: "starred", Type: domain.PropBool, Default: false},
 				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
@@ -1089,7 +1089,7 @@ func defaultNouns() []domain.NounSchema {
 			Properties: []domain.PropertySpec{
 				{Name: "title", Type: domain.PropString},
 				{Name: "filename", Type: domain.PropString},
-				{Name: "path", Type: domain.PropPath},
+				{Name: "path", Type: domain.PropFile},
 				{Name: "mimeType", Type: domain.PropString},
 				{Name: "sizeBytes", Type: domain.PropInt},
 				{Name: "source", Type: domain.PropEnum, Options: []string{"clipboard_image", "clipboard_file", "clipboard_path", "clipboard_text"}, Default: "clipboard_image"},
@@ -1135,7 +1135,7 @@ func defaultNouns() []domain.NounSchema {
 			Columns:     []string{"title", "defaultBranch", "path", "remote"},
 			Properties: []domain.PropertySpec{
 				{Name: "title", Type: domain.PropString},
-				{Name: "path", Type: domain.PropPath},
+				{Name: "path", Type: domain.PropDir},
 				{Name: "remote", Type: domain.PropString},
 				{Name: "defaultBranch", Type: domain.PropString, Default: "main"},
 				{Name: "status", Type: domain.PropEnum, Options: []string{"active", "archived"}, Default: "active"},
@@ -1153,7 +1153,7 @@ func defaultNouns() []domain.NounSchema {
 			Properties: []domain.PropertySpec{
 				{Name: "title", Type: domain.PropString},
 				{Name: "repoId", Type: domain.PropRef, TargetKind: "repo"},
-				{Name: "path", Type: domain.PropPath},
+				{Name: "path", Type: domain.PropDir},
 				{Name: "branch", Type: domain.PropString},
 				{Name: "baseBranch", Type: domain.PropString, Default: "main"},
 				{Name: "status", Type: domain.PropEnum, Options: []string{"active", "merged", "cleanup_scheduled", "removed"}, Default: "active"},
@@ -1308,7 +1308,7 @@ func defaultNouns() []domain.NounSchema {
 			Properties: []domain.PropertySpec{
 				{Name: "title", Type: domain.PropString},
 				{Name: "filename", Type: domain.PropString},
-				{Name: "path", Type: domain.PropPath},
+				{Name: "path", Type: domain.PropFile},
 				{Name: "mimeType", Type: domain.PropString},
 				{Name: "sizeBytes", Type: domain.PropInt},
 				{Name: "source", Type: domain.PropEnum, Options: []string{"clipboard_image", "clipboard_file", "clipboard_path", "clipboard_text"}, Default: "clipboard_image"},
@@ -1354,7 +1354,7 @@ func defaultNouns() []domain.NounSchema {
 			Columns:     []string{"title", "defaultBranch", "path", "remote"},
 			Properties: []domain.PropertySpec{
 				{Name: "title", Type: domain.PropString},
-				{Name: "path", Type: domain.PropPath},
+				{Name: "path", Type: domain.PropDir},
 				{Name: "remote", Type: domain.PropString},
 				{Name: "defaultBranch", Type: domain.PropString, Default: "main"},
 				{Name: "status", Type: domain.PropEnum, Options: []string{"active", "archived"}, Default: "active"},
@@ -1372,7 +1372,7 @@ func defaultNouns() []domain.NounSchema {
 			Properties: []domain.PropertySpec{
 				{Name: "title", Type: domain.PropString},
 				{Name: "repoId", Type: domain.PropRef, TargetKind: "repo"},
-				{Name: "path", Type: domain.PropPath},
+				{Name: "path", Type: domain.PropDir},
 				{Name: "branch", Type: domain.PropString},
 				{Name: "baseBranch", Type: domain.PropString, Default: "main"},
 				{Name: "status", Type: domain.PropEnum, Options: []string{"active", "merged", "cleanup_scheduled", "removed"}, Default: "active"},
@@ -1397,7 +1397,7 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "effort", Type: domain.PropEnum, Options: []string{"low", "medium", "high", "max"}, Default: "high"},
 				{Name: "permissionMode", Type: domain.PropEnum, Options: []string{"default", "auto", "plan", "bypass"}, Default: "default"},
 				{Name: "extraArgs", Type: domain.PropString},
-				{Name: "cwd", Type: domain.PropPath},
+				{Name: "cwd", Type: domain.PropDir},
 				{Name: "icon", Type: domain.PropString},
 				{Name: "color", Type: domain.PropEnum, Options: domain.ProjectColorOptions()},
 			},
@@ -1502,7 +1502,7 @@ func defaultNouns() []domain.NounSchema {
 			Columns:     []string{"title", "duration", "resolution", "path", "status"},
 			Properties: []domain.PropertySpec{
 				{Name: "title", Type: domain.PropString},
-				{Name: "path", Type: domain.PropPath},
+				{Name: "path", Type: domain.PropFile},
 				{Name: "duration", Type: domain.PropString},
 				{Name: "resolution", Type: domain.PropString},
 				{Name: "status", Type: domain.PropEnum, Options: []string{"raw", "transcribed", "clipped", "published"}, Default: "raw"},
@@ -1844,7 +1844,7 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "title", Type: domain.PropString},
 				{Name: "name", Type: domain.PropString},
 				{Name: "binary", Type: domain.PropString},
-				{Name: "path", Type: domain.PropPath},
+				{Name: "path", Type: domain.PropFile},
 				{Name: "version", Type: domain.PropString},
 				{Name: "description", Type: domain.PropText},
 				{Name: "enabled", Type: domain.PropBool, Default: true},
@@ -1871,7 +1871,7 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "description", Type: domain.PropText},
 				{Name: "enabled", Type: domain.PropBool, Default: true},
 				{Name: "outputMode", Type: domain.PropEnum, Options: []string{"capture", "interactive", "snippet"}, Default: "capture"},
-				{Name: "cwd", Type: domain.PropPath},
+				{Name: "cwd", Type: domain.PropDir},
 				{Name: "timeoutSeconds", Type: domain.PropInt, Default: 30}, {Name: "single", Type: domain.PropBool, Default: false, Description: "It runs on one record at a time, not on a selection."}, {Name: "sends", Type: domain.PropBool, Default: false, Description: "It gives work or words to somebody: for several records Bright asks first."},
 				{Name: "extensionId", Type: domain.PropRef, TargetKind: "extension"},
 				{Name: "extensionAction", Type: domain.PropString},

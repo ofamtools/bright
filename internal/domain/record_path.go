@@ -10,6 +10,9 @@ import (
 // ListOfFolders is what PropertySpec.ListOf says when every entry of a list is a folder.
 const ListOfFolders = "folder"
 
+// IsPlace reports whether a value of this type is a place on the disk.
+func (t PropertyType) IsPlace() bool { return t == PropPath || t == PropFile || t == PropDir }
+
 // RecordPath is a place on the disk that a record names, as it is stored: it can begin with ~
 // or be relative.
 type RecordPath struct{ Prop, Path string }
@@ -20,7 +23,7 @@ func (n NounSchema) PathsOf(rec Record) []RecordPath {
 	var out []RecordPath
 	for _, p := range n.Properties {
 		switch {
-		case p.Type == PropPath:
+		case p.Type.IsPlace():
 			if path := ResolveCwd(rec.StringProp(p.Name)); path != "" {
 				out = append(out, RecordPath{Prop: p.Name, Path: path})
 			}

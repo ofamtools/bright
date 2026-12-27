@@ -462,6 +462,9 @@ func markdown(text string, w int) []textLine { return markdownTop(text, w, 0, fa
 // markdownTop is markdown that stops soon after limit lines (0: no limit), so that a card
 // does not lay out a whole long answer. tight leaves the blank lines out.
 func markdownTop(text string, w, limit int, tight bool) []textLine {
+	if lines, ok := readFileBlock(text, w); ok {
+		return lines
+	}
 	var out []textLine
 	code := false
 	for _, raw := range tables(strings.Split(strings.ReplaceAll(strings.TrimSpace(text), "\r\n", "\n"), "\n")) {
