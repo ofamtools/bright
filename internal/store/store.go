@@ -209,6 +209,8 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 	}
 	cleanProps := make(map[string]any, len(props))
 	maps.Copy(cleanProps, props)
+	tagged := s.readTags(ctx, kind, cleanProps)
+	cleanProps = tagged.write()
 	if kind == "task" {
 		normalizeNewTaskProps(cleanProps)
 	}
@@ -217,11 +219,7 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 			cleanProps["tags"] = autoTags
 		}
 	}
-	if domain.SupportsInlineAutoTags(kind) {
-		if inlineTags := domain.ExtractInlineHashtagsFromProps(cleanProps); len(inlineTags) > 0 && s.inlineAutoTagEnabled(ctx) {
-			applyInlineAutoTagsToProps(cleanProps, inlineTags)
-		}
-	}
+	tagged.fillNew(cleanProps)
 	label := s.LabelPropForKind(ctx, kind)
 	if _, explicit := cleanProps[label]; !explicit {
 		cleanProps[label] = domain.Record{Kind: kind, ID: id, Props: cleanProps}.DerivedLabel()
@@ -309,6 +307,7 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 	if kind == "noun" {
 		_, _, _ = s.EnsureNounTailor(ctx, rec)
 	}
+	s.makeByTags(ctx, tagged, rec)
 	return rec.Clone(), nil
 }
 
@@ -962,24 +961,6 @@ func (s *Store) DefaultHarness(ctx context.Context) string {
 		}
 	}
 	return "claude"
-}
-
-func (s *Store) inlineAutoTagEnabled(ctx context.Context) bool {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.inlineAutoTagEnabledLocked(ctx)
-}
-
-func (s *Store) inlineAutoTagEnabledLocked(ctx context.Context) bool {
-	rec, err := s.getLocked(ctx, domain.Ref{Kind: "setting", ID: "ui.inline_autotag"})
-	if err != nil {
-		return true
-	}
-	v, ok := rec.Prop("value")
-	if !ok || v == nil {
-		return true
-	}
-	return domain.Truthy(v)
 }
 
 func applyInlineAutoTagsToProps(props map[string]any, inlineTags []string) {

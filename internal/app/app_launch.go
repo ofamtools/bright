@@ -461,7 +461,7 @@ func (a *App) submitFeedPrompt() {
 		a.setStatus(res.Message, false)
 		return
 	}
-	prof := a.activeProfile()
+	prof := a.promptProfile(text)
 	if err := a.offLimits().CheckRecord(prof); err != nil {
 		a.saveComposerDraft()
 		a.setStatus(err.Error()+" The prompt is kept", true)

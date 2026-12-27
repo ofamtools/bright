@@ -31,7 +31,9 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		return Result{ActionID: actionID, Message: fmt.Sprintf("%d pane(s)", len(recs)), Data: recs}, true, nil
 
 	case "pane.spawn":
-		harness := strArg(args, "harness")
+		profile := d.launchProfile(ctx, args)
+		harness := cmp.Or(strArg(args, "harness"), profile.StringProp("harness"))
+		model := cmp.Or(strArg(args, "model"), profileModel(profile))
 		if harness == "" {
 			harness = d.store.DefaultHarness(ctx)
 		}
@@ -72,6 +74,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		if cwd == "" && len(projIDs) > 0 {
 			cwd = d.projectDefaultCwd(ctx, projIDs)
 		}
+		cwd = cmp.Or(cwd, profile.StringProp("cwd"))
 
 		var paneRec domain.Record
 		if d.mux != nil {
@@ -80,11 +83,12 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 				hs := mux.HarnessFromRecord(rec)
 				hSpec = &hs
 			}
+			hSpec = withProfileArgs(hSpec, profile)
 			info, err := d.mux.Spawn(mux.SpawnOptions{
 				Title:         title,
 				Harness:       harness,
 				HarnessSpec:   hSpec,
-				Model:         strArg(args, "model"),
+				Model:         model,
 				Command:       cmdOverride,
 				Cwd:           cwd,
 				TaskID:        taskID,
@@ -130,7 +134,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 			paneProps := map[string]any{
 				"title":     title,
 				"harness":   harness,
-				"model":     cmp.Or(strArg(args, "model"), h.Model),
+				"model":     cmp.Or(model, h.Model),
 				"runStatus": "idle",
 				"command":   h.Binary,
 				"cwd":       cwd,

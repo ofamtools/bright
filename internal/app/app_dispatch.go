@@ -139,6 +139,9 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		if target == string(pageNouns) {
 			return a.openNouns(), true, nil
 		}
+		if target == string(pageTags) {
+			return a.openTags(), true, nil
+		}
 		if target == string(pageResult) {
 			a.switchPage(pageResult)
 			a.openKept()
@@ -231,6 +234,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return res, true, err
 	case "ui.page.nouns":
 		return a.openNouns(), true, nil
+	case "ui.page.tags":
+		return a.openTags(), true, nil
 	case "ui.page.schedules":
 		a.switchPage(pageSchedules)
 		return dispatch.Result{Message: "Page -> Schedules & Background Monitor"}, true, nil
