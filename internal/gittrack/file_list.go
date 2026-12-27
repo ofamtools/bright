@@ -1,20 +1,19 @@
 package gittrack
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
 	"bright/internal/domain"
+	"bright/internal/gitkit"
 )
 
 const (
@@ -77,43 +76,32 @@ func DiffFile(ctx context.Context, from domain.FileSource, path string) (domain.
 
 // read runs git and keeps its answer as it is, up to limit bytes. cut says that there was more.
 func (g gitDir) read(ctx context.Context, limit int64, args ...string) (out []byte, cut bool, err error) {
-	run, cancel := context.WithTimeout(ctx, gitTimeout)
-	defer cancel()
-	// fsmonitor would start a program that stays, and a refresh would write the index.
-	cmd := exec.CommandContext(run, "git", append([]string{"-C", g.path, "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false"}, args...)...)
-	var stderr bytes.Buffer
-	cmd.Env, cmd.WaitDelay, cmd.Stderr = g.env, time.Second, &stderr
-	pipe, err := cmd.StdoutPipe()
+	// fsmonitor is already disabled by trackRunner, and autoRefreshIndex=false avoids writing the index.
+	out, cut, err = trackRunner.ReadLimit(ctx, gitkit.Call{
+		Dir:        g.path,
+		GlobalArgs: []string{"-c", "diff.autoRefreshIndex=false"},
+		Args:       args,
+		Env:        g.env,
+		Timeout:    gitTimeout,
+		Grace:      time.Second,
+	}, limit)
 	if err != nil {
-		return nil, false, err
+		return nil, false, plainError(ctx, err)
 	}
-	if err := cmd.Start(); err != nil {
-		return nil, false, err
-	}
-	out, err = io.ReadAll(io.LimitReader(pipe, limit+1))
-	if int64(len(out)) > limit {
-		cancel()
-		_ = cmd.Wait()
-		return out[:limit], true, nil
-	}
-	if failed := cmd.Wait(); failed != nil {
-		var exit *exec.ExitError
-		if errors.As(failed, &exit) {
-			exit.Stderr = stderr.Bytes()
-		}
-		return nil, false, plainError(ctx, failed)
-	}
-	return out, false, err
+	return out, cut, nil
 }
 
 // plainError is what went wrong as git says it.
 func plainError(ctx context.Context, err error) error {
-	var exit *exec.ExitError
+	var gerr *gitkit.Error
 	switch {
 	case ctx.Err() != nil:
 		return errors.New("git took too long")
-	case errors.As(err, &exit):
-		first, _, _ := strings.Cut(strings.TrimSpace(string(exit.Stderr)), "\n")
+	case errors.As(err, &gerr):
+		if gerr.TimedOut {
+			return errors.New("git took too long")
+		}
+		first, _, _ := strings.Cut(strings.TrimSpace(string(gerr.Stderr)), "\n")
 		return errors.New(cmp.Or(first, err.Error()))
 	}
 	return err

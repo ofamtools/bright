@@ -1,20 +1,20 @@
 package gittrack
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"bright/internal/gitkit"
 )
 
 // KeptRefs is where copies are kept in the git store of a repo. They are no branches, and a
@@ -335,21 +335,25 @@ func (k keeper) allKnown(disk snapshot, index map[string]indexEntry, files map[s
 
 // output is what a command prints, to the byte. stdin may be empty.
 func (g gitDir) output(ctx context.Context, stdin string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, keepTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", append(g.global(), args...)...)
-	cmd.Env, cmd.WaitDelay = g.env, time.Second
-	cmd.Stdin = strings.NewReader(stdin)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
+	res, err := trackRunner.Exec(ctx, gitkit.Call{
+		Dir:        g.path,
+		GlobalArgs: g.globalOpts(),
+		Args:       args,
+		Env:        g.env,
+		Stdin:      strings.NewReader(stdin),
+		Timeout:    keepTimeout,
+		Grace:      time.Second,
+	})
 	if err != nil {
-		if text := strings.TrimSpace(stderr.String()); text != "" {
-			return "", fmt.Errorf("git %s: %s", args[0], text)
+		var gerr *gitkit.Error
+		if errors.As(err, &gerr) {
+			if text := strings.TrimSpace(string(gerr.Stderr)); text != "" {
+				return "", fmt.Errorf("git %s: %s", args[0], text)
+			}
 		}
 		return "", fmt.Errorf("git %s: %w", args[0], err)
 	}
-	return string(out), nil
+	return string(res.Stdout), nil
 }
 
 func (g gitDir) with(env ...string) gitDir {

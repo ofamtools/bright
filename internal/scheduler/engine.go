@@ -6,10 +6,16 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"bright/internal/domain"
 	"bright/internal/store"
+)
+
+const (
+	safetyInterval = 30 * time.Second
+	pomoInterval   = 1 * time.Second
 )
 
 // ActionInvoker executes any catalog action (spawn agent, run prompt, run pipeline, etc.).
@@ -26,33 +32,22 @@ type Engine struct {
 	stopOnce sync.Once
 	started  bool
 	ended    chan struct{} // closed after the last tick
+	wake     chan struct{}
+	scans    atomic.Int64
 }
 
 // NewEngine creates a strictly encapsulated Scheduler & Pomodoro Engine.
 func NewEngine(st *store.Store, invoker ActionInvoker) *Engine {
-	return &Engine{
-		store:   st,
-		invoker: invoker,
-		stopCh:  make(chan struct{}),
-		ended:   make(chan struct{}),
-	}
+	return &Engine{store: st, invoker: invoker, stopCh: make(chan struct{}), ended: make(chan struct{}), wake: make(chan struct{}, 1)}
 }
 
 // SetInvoker sets or updates the catalog action invoker.
-func (e *Engine) SetInvoker(fn ActionInvoker) {
-	e.mu.Lock()
-	e.invoker = fn
-	e.mu.Unlock()
-}
+func (e *Engine) SetInvoker(fn ActionInvoker) { e.mu.Lock(); e.invoker = fn; e.mu.Unlock() }
 
 // SetTickCallback registers a non-blocking callback fired when timers update.
-func (e *Engine) SetTickCallback(fn func()) {
-	e.mu.Lock()
-	e.onTick = fn
-	e.mu.Unlock()
-}
+func (e *Engine) SetTickCallback(fn func()) { e.mu.Lock(); e.onTick = fn; e.mu.Unlock() }
 
-// Start launches the 1-second background ticker loop. Safe to call once.
+// Start launches the event-driven background scheduler loop. Safe to call once.
 func (e *Engine) Start() {
 	e.mu.Lock()
 	if e.started {
@@ -60,16 +55,16 @@ func (e *Engine) Start() {
 		return
 	}
 	e.started = true
+	var unsub func()
+	if e.store != nil {
+		unsub = e.store.Subscribe(e.onStoreEvent)
+	}
 	e.mu.Unlock()
-	go e.loop()
+	go e.loop(unsub)
 }
 
-// Stop shuts down the background ticker cleanly.
-func (e *Engine) Stop() {
-	e.stopOnce.Do(func() {
-		close(e.stopCh)
-	})
-}
+// Stop shuts down the background loop cleanly.
+func (e *Engine) Stop() { e.stopOnce.Do(func() { close(e.stopCh) }) }
 
 // StopWithin also waits for a tick that is under way, because it writes to the store. It
 // returns false if the tick takes longer, as it can when it runs a command.
@@ -89,103 +84,72 @@ func (e *Engine) StopWithin(limit time.Duration) bool {
 	}
 }
 
-func (e *Engine) loop() {
+func (e *Engine) onStoreEvent(ev domain.Event) {
+	if ev.Ref.Kind != "" && ev.Ref.Kind != "schedule" && ev.Ref.Kind != "pomodoro" {
+		return
+	}
+	select {
+	case e.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (e *Engine) scanCount() int64 { return e.scans.Load() }
+
+func (e *Engine) loop(unsub func()) {
 	defer close(e.ended)
-	ticker := time.NewTicker(1 * time.Second)
-	defer ticker.Stop()
+	if unsub != nil {
+		defer unsub()
+	}
+	var lastPomo time.Time
+	timer := time.NewTimer(0)
+	defer timer.Stop()
 	for {
 		select {
 		case <-e.stopCh:
 			return
-		case now := <-ticker.C:
-			e.TickOnce(context.Background(), now.UTC())
+		default:
 		}
+		select {
+		case <-e.stopCh:
+			return
+		case <-timer.C:
+		case <-e.wake:
+		}
+		now := time.Now().UTC()
+		tickPomo := !lastPomo.IsZero() && now.Sub(lastPomo) >= pomoInterval
+		e.scans.Add(1)
+		delay, activePomo := e.step(context.Background(), now, tickPomo)
+		switch {
+		case !activePomo:
+			lastPomo = time.Time{}
+		case lastPomo.IsZero() || tickPomo:
+			lastPomo = now
+		}
+		if activePomo {
+			delay = min(delay, max(10*time.Millisecond, pomoInterval-time.Since(lastPomo)))
+		}
+		if !timer.Stop() {
+			select {
+			case <-timer.C:
+			default:
+			}
+		}
+		timer.Reset(delay)
 	}
 }
 
 // TickOnce advances active Pomodoros by 1 second and fires any due recurring schedules/loops.
 // Exported for deterministic unit testing without wall-clock sleeps.
-func (e *Engine) TickOnce(ctx context.Context, now time.Time) {
+func (e *Engine) TickOnce(ctx context.Context, now time.Time) { e.step(ctx, now, true) }
+
+func (e *Engine) step(ctx context.Context, now time.Time, tickPomo bool) (time.Duration, bool) {
 	if e.store == nil {
-		return
+		return safetyInterval, false
 	}
-	changed := false
-
-	// 1. Advance running Pomodoro timers
-	pomos, err := e.store.List(ctx, domain.Query{Kind: "pomodoro"})
-	if err == nil {
-		for _, p := range pomos {
-			st := p.StringProp("state")
-			if st != "focus" && st != "break" {
-				continue
-			}
-			rem := p.IntProp("remainingSec")
-			if rem > 1 {
-				_, _ = e.store.SetProperty(ctx, p.Ref(), "remainingSec", rem-1)
-				changed = true
-				continue
-			}
-			// Timer completed a phase -> transition focus <-> break!
-			nextState := "break"
-			nextMins := p.IntProp("breakMinutes")
-			if nextMins <= 0 {
-				nextMins = 5
-			}
-			cycles := p.IntProp("cyclesCompleted")
-			if st == "focus" {
-				cycles++
-			} else {
-				nextState = "focus"
-				nextMins = p.IntProp("focusMinutes")
-				if nextMins <= 0 {
-					nextMins = 25
-				}
-			}
-			_, _ = e.store.Patch(ctx, p.Ref(), map[string]any{
-				"state":           nextState,
-				"remainingSec":    nextMins * 60,
-				"cyclesCompleted": cycles,
-			})
-			if act := p.StringProp("onCompleteAction"); act != "" {
-				e.invoke(ctx, act, map[string]any{
-					"title":  fmt.Sprintf("Pomodoro %s finished -> %s", p.Title(), nextState),
-					"taskId": p.StringProp("taskId"),
-				})
-			}
-			changed = true
-		}
-	}
-
-	// 2. Fire due recurring schedules, loops, and reminders
-	scheds, err := e.store.List(ctx, domain.Query{Kind: "schedule"})
-	if err == nil {
-		for _, sc := range scheds {
-			if !sc.BoolProp("enabled") {
-				continue
-			}
-			maxRuns := sc.IntProp("maxRuns")
-			runCount := sc.IntProp("runCount")
-			if maxRuns > 0 && runCount >= maxRuns {
-				_, _ = e.store.SetProperty(ctx, sc.Ref(), "enabled", false)
-				changed = true
-				continue
-			}
-			due := false
-			nextStr := sc.StringProp("nextRunAt")
-			if nextStr == "" {
-				due = true
-			} else if t, err := time.Parse(time.RFC3339, nextStr); err == nil && !now.Before(t) {
-				due = true
-			}
-			if !due {
-				continue
-			}
-			e.FireSchedule(ctx, sc, now)
-			changed = true
-		}
-	}
-
-	if changed {
+	pomoChanged, activePomo := e.tickPomodoros(ctx, tickPomo)
+	schedChanged, nextDelay := e.tickSchedules(ctx, now)
+	if pomoChanged || schedChanged {
 		e.mu.Lock()
 		cb := e.onTick
 		e.mu.Unlock()
@@ -193,6 +157,89 @@ func (e *Engine) TickOnce(ctx context.Context, now time.Time) {
 			cb()
 		}
 	}
+	return nextDelay, activePomo
+}
+
+func (e *Engine) tickPomodoros(ctx context.Context, advance bool) (changed, active bool) {
+	pomos, err := e.store.List(ctx, domain.Query{Kind: "pomodoro"})
+	if err != nil {
+		return false, false
+	}
+	for _, p := range pomos {
+		st := p.StringProp("state")
+		if st != "focus" && st != "break" {
+			continue
+		}
+		active = true
+		if !advance {
+			continue
+		}
+		if rem := p.IntProp("remainingSec"); rem > 1 {
+			_, _ = e.store.SetProperty(ctx, p.Ref(), "remainingSec", rem-1)
+			changed = true
+			continue
+		}
+		nextState, nextMins := "break", max(0, p.IntProp("breakMinutes"))
+		if nextMins == 0 {
+			nextMins = 5
+		}
+		cycles := p.IntProp("cyclesCompleted")
+		if st == "focus" {
+			cycles++
+		} else {
+			if nextState, nextMins = "focus", max(0, p.IntProp("focusMinutes")); nextMins == 0 {
+				nextMins = 25
+			}
+		}
+		_, _ = e.store.Patch(ctx, p.Ref(), map[string]any{"state": nextState, "remainingSec": nextMins * 60, "cyclesCompleted": cycles})
+		if act := p.StringProp("onCompleteAction"); act != "" {
+			e.invoke(ctx, act, map[string]any{"title": fmt.Sprintf("Pomodoro %s finished -> %s", p.Title(), nextState), "taskId": p.StringProp("taskId")})
+		}
+		changed = true
+	}
+	return changed, active
+}
+
+func (e *Engine) tickSchedules(ctx context.Context, now time.Time) (changed bool, nextDelay time.Duration) {
+	nextDelay = safetyInterval
+	scheds, err := e.store.List(ctx, domain.Query{Kind: "schedule"})
+	if err != nil {
+		return false, nextDelay
+	}
+	for _, sc := range scheds {
+		if !sc.BoolProp("enabled") {
+			continue
+		}
+		maxRuns, runCount := sc.IntProp("maxRuns"), sc.IntProp("runCount")
+		if maxRuns > 0 && runCount >= maxRuns {
+			_, _ = e.store.SetProperty(ctx, sc.Ref(), "enabled", false)
+			changed = true
+			continue
+		}
+		due := false
+		if nextStr := sc.StringProp("nextRunAt"); nextStr == "" {
+			due = true
+		} else if t, err := time.Parse(time.RFC3339, nextStr); err == nil {
+			if !now.Before(t) {
+				due = true
+			} else {
+				nextDelay = min(nextDelay, max(time.Millisecond, t.Sub(now)))
+			}
+		}
+		if !due {
+			continue
+		}
+		e.FireSchedule(ctx, sc, now)
+		changed = true
+		if maxRuns == 0 || runCount+1 < maxRuns {
+			interval := sc.IntProp("everySeconds")
+			if interval <= 0 {
+				interval = 300
+			}
+			nextDelay = min(nextDelay, time.Duration(interval)*time.Second)
+		}
+	}
+	return changed, nextDelay
 }
 
 // FireSchedule executes one schedule/loop record immediately and schedules its nextRunAt.
@@ -210,42 +257,26 @@ func (e *Engine) FireSchedule(ctx context.Context, sc domain.Record, now time.Ti
 		b, _ := json.Marshal(raw)
 		_ = json.Unmarshal(b, &args)
 	}
-	if p := sc.StringProp("prompt"); p != "" {
-		if _, has := args["prompt"]; !has {
-			args["prompt"] = p
-		}
-		if _, has := args["text"]; !has {
-			args["text"] = p
-		}
-	}
-	if h := sc.StringProp("harness"); h != "" {
-		if _, has := args["harness"]; !has {
-			args["harness"] = h
+	setDefault := func(key, val string) {
+		if val != "" {
+			if _, has := args[key]; !has {
+				args[key] = val
+			}
 		}
 	}
-	if tid := sc.StringProp("taskId"); tid != "" {
-		if _, has := args["taskId"]; !has {
-			args["taskId"] = tid
-		}
-	}
-	if pid := sc.StringProp("paneId"); pid != "" {
-		if _, has := args["id"]; !has {
-			args["id"] = pid
-		}
-	}
+	setDefault("prompt", sc.StringProp("prompt"))
+	setDefault("text", sc.StringProp("prompt"))
+	setDefault("harness", sc.StringProp("harness"))
+	setDefault("taskId", sc.StringProp("taskId"))
+	setDefault("id", sc.StringProp("paneId"))
 
 	_, execErr := e.invoke(domain.WithOrigin(ctx, "Schedule: "+sc.Title()), action, args)
-
 	intervalSec := sc.IntProp("everySeconds")
 	if intervalSec <= 0 {
 		intervalSec = 300
 	}
-	runCount := sc.IntProp("runCount") + 1
-	maxRuns := sc.IntProp("maxRuns")
-	enabled := sc.BoolProp("enabled")
-	if maxRuns > 0 && runCount >= maxRuns {
-		enabled = false
-	}
+	runCount, maxRuns := sc.IntProp("runCount")+1, sc.IntProp("maxRuns")
+	enabled := sc.BoolProp("enabled") && (maxRuns <= 0 || runCount < maxRuns)
 	lastStatus := "ok"
 	if execErr != nil {
 		lastStatus = "error: " + execErr.Error()
