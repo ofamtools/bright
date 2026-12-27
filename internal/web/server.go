@@ -56,19 +56,28 @@ type Server struct {
 	stopOnce   sync.Once
 }
 
+// DocumentIndexPath returns where the index of viewed documents is kept for the
+// database at dbPath: beside it, or only in memory when the database has no file.
+func DocumentIndexPath(dbPath string) string {
+	if dbPath == "" || dbPath == ":memory:" {
+		return "memory"
+	}
+	return filepath.Join(filepath.Dir(dbPath), "mdweb-index.json")
+}
+
 // NewServer constructs a local Web UI server backed by st, cat, m, and disp.
 func NewServer(st *store.Store, cat *catalog.Catalog, m mux.Backend, disp *dispatch.Dispatcher, addr string) *Server {
 	if strings.TrimSpace(addr) == "" {
 		addr = DefaultAddr
 	}
-	indexPath := "memory"
-	if st != nil && st.Path() != "" && st.Path() != ":memory:" {
-		indexPath = filepath.Join(filepath.Dir(st.Path()), "mdweb-index.json")
+	dbPath := ""
+	if st != nil {
+		dbPath = st.Path()
 	}
 	md := mdweb.NewHandler(mdweb.Config{
 		BasePath:             "/md",
 		AllowAnyLocalFile:    true,
-		IndexPath:            indexPath,
+		IndexPath:            DocumentIndexPath(dbPath),
 		IndexRefreshInterval: mdweb.DefaultIndexRefreshInterval,
 		CLIOpenHint:          "bright web open <file>",
 	})

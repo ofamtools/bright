@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -334,6 +335,19 @@ func TestStreamWebActions(t *testing.T) {
 }
 
 func TestRunWebServePath(t *testing.T) {
+	// Without --index the document index beside the database is used, the same one
+	// as the dashboard and the daemon use.
+	t.Run("index beside the database", func(t *testing.T) {
+		checkRunWebServePath(t, nil, true)
+	})
+	t.Run("index given", func(t *testing.T) {
+		checkRunWebServePath(t, []string{"--index", "memory"}, false)
+	})
+}
+
+func checkRunWebServePath(t *testing.T, indexArgs []string, wantKeptIndex bool) {
+	t.Helper()
+	t.Setenv("HOME", t.TempDir())
 	t.Setenv("BRIGHT_NO_EXEC", "1")
 	dir := t.TempDir()
 	mdFile := filepath.Join(dir, "guide.md")
@@ -341,7 +355,17 @@ func TestRunWebServePath(t *testing.T) {
 		t.Fatalf("write guide.md: %v", err)
 	}
 
-	spec, err := parseWebArgs([]string{"serve", mdFile, "--port", "0", "--sort", "modified-desc", "--index", "memory"})
+	dataDir := t.TempDir()
+	keptDoc := filepath.Join(dataDir, "kept-in-index.md")
+	if err := os.WriteFile(keptDoc, []byte("# Kept\n"), 0o644); err != nil {
+		t.Fatalf("write %s: %v", keptDoc, err)
+	}
+	if _, err := mdweb.NewIndexStore(filepath.Join(dataDir, "mdweb-index.json"), dataDir).Add(keptDoc, mdweb.SourceFile, false); err != nil {
+		t.Fatalf("fill the index: %v", err)
+	}
+
+	args := append([]string{"serve", mdFile, "--port", "0", "--sort", "modified-desc"}, indexArgs...)
+	spec, err := parseWebArgs(args)
 	if err != nil {
 		t.Fatalf("parseWebArgs: %v", err)
 	}
@@ -352,7 +376,7 @@ func TestRunWebServePath(t *testing.T) {
 	pr, pw := io.Pipe()
 	errCh := make(chan error, 1)
 	go func() {
-		errCh <- runWebServePath(ctx, spec, pw)
+		errCh <- runWebServePath(ctx, filepath.Join(dataDir, "bright.db"), spec, pw)
 		_ = pw.Close()
 	}()
 
@@ -394,6 +418,23 @@ func TestRunWebServePath(t *testing.T) {
 	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), "Standalone Serve Guide") {
 		cancel()
 		t.Fatalf("GET %s: status=%d body=%s", serveURL, resp.StatusCode, string(body))
+	}
+
+	u, err := url.Parse(serveURL)
+	if err != nil {
+		t.Fatalf("parse %s: %v", serveURL, err)
+	}
+	resp, err = http.Get("http://" + u.Host + "/api/index")
+	if err != nil {
+		t.Fatalf("GET /api/index: %v", err)
+	}
+	body, _ = io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /api/index: status=%d body=%s", resp.StatusCode, string(body))
+	}
+	if got := strings.Contains(string(body), keptDoc); got != wantKeptIndex {
+		t.Fatalf("index of the database served = %v, want %v: %s", got, wantKeptIndex, string(body))
 	}
 
 	cancel()
