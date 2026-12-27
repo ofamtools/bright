@@ -1,5 +1,63 @@
 [
 {
+  "version": "v0.3.150",
+  "date": "2026-12-27",
+  "summary": "[[Line Motions]] (`^`, `0`, `$`) stay on the current row, and the [[New Pane]] modal pins focus on `+` across refreshes",
+  "changes": [
+    {
+      "text": "[[Line Motions]] (`^`, `0`, `$`) stay on the current row in single-column lists instead of jumping to the top or bottom",
+      "where": "Tasks ({page:tasks}) or any single-column list",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "j",
+          "does": "moves down onto a row"
+        },
+        {
+          "key": "$",
+          "does": "stays on that row instead of jumping to the last row"
+        },
+        {
+          "key": "^ or 0",
+          "does": "stays on that row instead of jumping to the first row"
+        }
+      ],
+      "expect": "Line-edge keys stay on the current row on single-column lists (use `g g` and `G` for top and bottom), while pages and modals that handle `^`, `0`, or `$` receive them.",
+      "feature": "Line Motions"
+    },
+    {
+      "text": "On the [[New Pane]] modal, `^`, `0`, and `$` jump to strip ends (including `+`) and keep focus pinned on `+` across live refreshes",
+      "where": "Agents ({page:agents}), then press `n` or `s` to open Spawn Agent Pane",
+      "open": "agents",
+      "steps": [
+        {
+          "key": "n or s",
+          "does": "opens the Spawn Agent Pane modal"
+        },
+        {
+          "key": "j",
+          "does": "moves down to the Project or Directory row"
+        },
+        {
+          "key": "$",
+          "does": "jumps to the trailing `+` button on that row without changing rows"
+        },
+        {
+          "key": "^ or 0",
+          "does": "jumps back to the first item on the same row"
+        },
+        {
+          "key": "esc",
+          "does": "closes the modal"
+        }
+      ],
+      "expect": "`^`, `0`, and `$` stay on the current strip row, and cursor focus on `+` stays pinned on `+` even when profiles, projects, or directories refresh in the background.",
+      "feature": "New Pane"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.149",
   "date": "2026-12-27",
   "summary": "[[Main Folder]] asks when unsaved files hold it back, [[Daemon Update]] waits without blocking reviews or releases, and defaults drop `codex`",
