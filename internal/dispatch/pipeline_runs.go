@@ -54,7 +54,7 @@ func (d *Dispatcher) dispatchPipelineRuns(ctx context.Context, actionID string, 
 			return Result{}, true, err
 		}
 		wait := boolArg(args, "wait", true)
-		runRec, err := d.startPipeline(ctx, pipeline.RunRequest{PipelineID: id, TaskID: taskID, Values: values, NoWait: !wait})
+		runRec, err := d.startPipeline(ctx, pipeline.RunRequest{PipelineID: id, TaskID: taskID, Values: values, NoWait: !wait, After: listArg(args, "after")})
 		if err != nil {
 			return Result{}, true, err
 		}

@@ -103,6 +103,8 @@ func (a *App) aboutUpdate(st buildinfo.VersionStatus) string {
 		return fmt.Sprintf("You run %s. %s is installed: u updates", run, installed)
 	case st.DataNotReady != "":
 		return fmt.Sprintf("You run %s. u has the daemon try its data again", run)
+	case st.DaemonOutdated && st.Later != "":
+		return fmt.Sprintf("You run %s, the version that is installed. %s", run, st.Later)
 	case st.DaemonOutdated:
 		return fmt.Sprintf("You run %s, the version that is installed. The daemon still runs %s: u updates it", run, cmp.Or(st.DaemonVersion, st.DaemonCommit))
 	case st.CheckErr != "":
@@ -147,6 +149,9 @@ func (a *App) aboutFacts(st buildinfo.VersionStatus, pal render.Palette) aboutFa
 	if st.DaemonRunning {
 		f.daemon.value, f.daemon.col = fmt.Sprintf("running · %s (%s) · pid=%d · uptime=%s",
 			cmp.Or(st.DaemonVersion, "unknown"), cmp.Or(st.DaemonCommit, "none"), st.DaemonPID, formatUptime(st.DaemonUptime)), pal.Emerald
+		if st.Later != "" {
+			f.daemon.value = st.Later
+		}
 		if st.NotUpgraded != "" {
 			f.daemon.value = st.NotUpgraded
 		}

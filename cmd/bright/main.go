@@ -330,6 +330,7 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 		return nil
 
 	case "restart":
+		cut := releaseAtWork(sockPath)
 		if hard {
 			if dc, err := daemon.Dial(sockPath); err == nil {
 				_ = dc.StopDaemon()
@@ -345,6 +346,7 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 			if err != nil {
 				return err
 			}
+			sayCutOff(cut)
 			return printDaemonStatus(st, jsonOut)
 		}
 		exePath, err := buildinfo.ResolveExecutablePath()
@@ -355,6 +357,7 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 		if err != nil {
 			return err
 		}
+		sayCutOff(cut)
 		return printDaemonStatus(st, jsonOut)
 
 	case "upgrade":
@@ -366,6 +369,7 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 		if err != nil {
 			installed = buildinfo.Current()
 		}
+		cut := releaseAtWork(sockPath)
 		var restarted bool
 		var st daemon.Status
 		if force {
@@ -377,7 +381,12 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 		if err != nil {
 			return err
 		}
-		_, _ = setup.AutoSync(setup.Options{SkipHooks: !hooksOnIn(ctx, dbPath)})
+		if restarted {
+			sayCutOff(cut)
+		}
+		if st.Later == "" { // what agents are told to use, the daemon has to know
+			_, _ = setup.AutoSync(setup.Options{SkipHooks: !hooksOnIn(ctx, dbPath)})
+		}
 		if jsonOut {
 			b, _ := json.MarshalIndent(map[string]any{
 				"restarted": restarted,
@@ -390,6 +399,8 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 		}
 		if restarted {
 			fmt.Printf("bright daemon upgraded in-place to %s (%s) · %d pane(s) preserved\n", st.Version, st.Commit, st.PaneCount)
+		} else if st.Later != "" {
+			fmt.Printf("%s. At once: bright daemon upgrade --force\n", st.Later)
 		} else if st.DataNotReady != "" {
 			fmt.Printf("bright daemon is %s already (%s), but its data are not\n", st.Version, st.Commit)
 		} else {
@@ -486,6 +497,24 @@ func runSetupCommand(ctx context.Context, dbPath string, args []string) error {
 	return nil
 }
 
+// releaseAtWork names the release that a restart would cut off now, or nothing.
+func releaseAtWork(sockPath string) string {
+	dc, err := daemon.Dial(sockPath)
+	if err != nil {
+		return ""
+	}
+	defer dc.Detach()
+	st, _ := dc.Status()
+	return st.ReleaseAtWork
+}
+
+// sayCutOff says it beside the answer, which can be JSON.
+func sayCutOff(release string) {
+	if release != "" {
+		fmt.Fprintf(os.Stderr, "The restart cut off a release: %s. Its pipeline says whether it begins again (afterRestart)\n", release)
+	}
+}
+
 func printDaemonStatus(st daemon.Status, jsonOut bool) error {
 	if jsonOut {
 		b, _ := json.MarshalIndent(st, "", "  ")
@@ -497,6 +526,9 @@ func printDaemonStatus(st daemon.Status, jsonOut bool) error {
 	fmt.Printf("  db:     %s\n", st.DBPath)
 	if st.DataNotReady != "" {
 		fmt.Printf("  data:   %s\n", st.DataNotReady)
+	}
+	if st.Later != "" {
+		fmt.Printf("  update: %s\n", st.Later)
 	}
 	left := ""
 	if st.LeftBehind > 0 {

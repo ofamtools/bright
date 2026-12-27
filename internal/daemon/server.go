@@ -454,6 +454,7 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 		if ws != nil {
 			webURL = ws.URL()
 		}
+		release, _ := s.releaseAtWork(context.Background())
 		return okResp(Status{
 			PID:        os.Getpid(),
 			Version:    info.Version,
@@ -471,6 +472,9 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 
 			NotUpgraded:  refused,
 			DataNotReady: s.data.text(),
+
+			ReleaseAtWork: release,
+			Later:         s.followsLater(context.Background()),
 		})
 
 	case "daemon.move_data":

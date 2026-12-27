@@ -132,13 +132,13 @@ type notSavedError struct {
 }
 
 func (e *notSavedError) Error() string {
-	return fmt.Sprintf("%s needs %s; the saved data are of %s until the daemon moves them on; g U does it now", e.what, e.needs, e.saved)
+	return fmt.Sprintf("%s needs %s; the saved data are of %s until the daemon moves them on; g U does it now, or right after a release that runs", e.what, e.needs, e.saved)
 }
 func (e *notSavedError) Unwrap() error { return e.err }
 
 // Follows is the sentence for what a daemon that is too old does not know.
 func Follows(what, needs, daemon string) string {
-	return fmt.Sprintf("%s needs %s; the daemon is %s and follows when no pipeline is at work; g U does it now", what, needs, daemon)
+	return fmt.Sprintf("%s needs %s; the daemon is %s and follows when no pipeline is at work; g U does it now, or right after a release that runs", what, needs, daemon)
 }
 
 // CameWith is the release that brought a setting, binding or noun of this build. What no

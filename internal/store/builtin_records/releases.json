@@ -1,5 +1,20 @@
 {
   "settings": {
+    "daemon.wait_for_release": {
+      "title": "Update: Wait for a Release",
+      "value": true,
+      "valueType": "bool",
+      "category": "behavior",
+      "description": "While a release runs, an update (g U or bright daemon upgrade) loads the window at once, and Bright's background program follows right after the release, before the next one begins. Nothing else holds it up. Off: it restarts at once, and the release is cut off."
+    },
+    "daemon.update_pipeline": {
+      "title": "Update: Pipeline After a Release",
+      "value": "update-what-runs",
+      "valueType": "ref",
+      "targetKind": "pipeline",
+      "category": "behavior",
+      "description": "The pipeline that updates Bright's background program. An update that waits for a release starts it, and its run waits on the Pipelines page."
+    },
     "releases.record": {
       "title": "Releases: Keep a Record of Each",
       "value": true,
@@ -88,7 +103,8 @@
     }
   ],
   "fields": {
-    "run": [{"name": "releaseId", "type": "ref", "label": "Release", "targetKind": "release", "description": "The release that it tried to make"}],
+    "run": [{"name": "releaseId", "type": "ref", "label": "Release", "targetKind": "release", "description": "The release that it tried to make"},
+            {"name": "after", "type": "json", "label": "Waits Only For", "description": "The pipelines that it waits for. It begins as soon as none of them is at work, whatever else runs, and they wait for it"}],
     "queue_entry": [{"name": "releaseId", "type": "ref", "label": "Release", "targetKind": "release", "description": "The last release that took it"}],
     "change": [{"name": "releaseId", "type": "ref", "label": "Release", "targetKind": "release"}]
   }

@@ -27,6 +27,7 @@ type VersionStatus struct {
 	DaemonRunning  bool      `json:"daemonRunning"`
 	NotUpgraded    string    `json:"notUpgraded,omitempty"`  // why the daemon did not take the last upgrade
 	DataNotReady   string    `json:"dataNotReady,omitempty"` // why the data of the daemon are not open, or not of its version
+	Later          string    `json:"later,omitempty"`        // that the daemon follows after the release that runs
 	ClientOutdated bool      `json:"clientOutdated"`
 	DaemonOutdated bool      `json:"daemonOutdated"`
 	CheckedAt      time.Time `json:"checkedAt"`

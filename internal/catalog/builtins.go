@@ -2210,7 +2210,7 @@ func BuiltinActions() []ActionSpec {
 		},
 		{
 			ID: "app.upgrade", Noun: "app", Verb: "upgrade",
-			Title: "Upgrade local bright instance", Description: "Restart outdated bright daemon without losing data, then close and relaunch the client on the installed version.",
+			Title: "Upgrade local bright instance", Description: "Restart outdated bright daemon without losing data, then close and relaunch the client on the installed version. While a release runs, the client goes first and the daemon follows right after the release.",
 			Tier: "high", Mode: "normal", DefaultKey: "g U", ShortLabel: "upgrade",
 		},
 		{

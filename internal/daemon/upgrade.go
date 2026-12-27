@@ -188,6 +188,8 @@ func startDaemonForUpgrade(dbPath, sockPath, exePath string) (*Client, error) {
 //   - If the running daemon is older, it performs a zero-loss in-place exec upgrade
 //     via `daemon.upgrade`, preserving the Unix socket, daemon PID, all live PTY FDs,
 //     running child processes, and full VT100 screen buffers.
+//   - While a release runs, that daemon stays, and follows by itself right after it: restarted=false
+//     and Status.Later says so. The setting daemon.wait_for_release turns that off.
 //   - If the running daemon is a legacy binary that predates `daemon.upgrade`:
 //   - With 0 live panes, it safely falls back to stop+start.
 //   - With live panes running, it refuses to kill them and returns ErrLegacyDaemonHasLivePanes.
@@ -226,11 +228,11 @@ func UpgradeIfNeeded(dbPath, sockPath, exePath, installedVersion, installedCommi
 		return false, st, err
 	}
 
-	newStatus, err := execUpgradeWithClient(dc, dbPath, sockPath, exePath, st)
+	newStatus, err := execUpgradeWithClient(dc, dbPath, sockPath, exePath, st, true)
 	if err != nil {
 		return false, st, err
 	}
-	return true, newStatus, nil
+	return newStatus.Later == "", newStatus, nil
 }
 
 // ExecUpgrade unconditionally re-execs the running daemon in place using exePath
@@ -255,13 +257,17 @@ func ExecUpgrade(dbPath, sockPath, exePath string) (Status, error) {
 		_ = dc.Detach()
 		return Status{}, err
 	}
-	return execUpgradeWithClient(dc, dbPath, sockPath, exePath, st)
+	return execUpgradeWithClient(dc, dbPath, sockPath, exePath, st, false)
 }
 
-func execUpgradeWithClient(dc *Client, dbPath, sockPath, exePath string, st Status) (Status, error) {
-	resp, uerr := dc.UpgradeDaemon(exePath)
+func execUpgradeWithClient(dc *Client, dbPath, sockPath, exePath string, st Status, wait bool) (Status, error) {
+	resp, uerr := dc.askUpgrade(exePath, wait)
 	if uerr == nil {
 		_ = dc.Detach()
+		if resp.Later != "" {
+			st.Later = resp.Later
+			return st, nil
+		}
 		now, err := waitDaemonGeneration(sockPath, resp.Generation, startWithin)
 		if err == nil && now.NotUpgraded != "" {
 			err = errors.New(now.NotUpgraded)
@@ -523,6 +529,7 @@ func (s *Server) handleUpgradeConn(conn net.Conn, enc *json.Encoder, req rpcReq)
 
 	var p struct {
 		ExePath string `json:"exePath"`
+		Wait    bool   `json:"wait"` // until no release runs
 	}
 	if len(req.Params) > 0 {
 		if err := json.Unmarshal(req.Params, &p); err != nil {
@@ -535,6 +542,14 @@ func (s *Server) handleUpgradeConn(conn net.Conn, enc *json.Encoder, req rpcReq)
 	if err != nil {
 		errResp(err)
 		return
+	}
+
+	if p.Wait {
+		if later := s.waitForRelease(context.Background()); later != "" {
+			data, _ := json.Marshal(UpgradeResponse{PID: os.Getpid(), ExePath: bin, Later: later})
+			_ = enc.Encode(rpcResp{ID: req.ID, Data: data})
+			return
+		}
 	}
 
 	if s.upgrading.Load() || !s.checking.CompareAndSwap(false, true) {

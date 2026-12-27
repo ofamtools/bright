@@ -34,6 +34,7 @@ type turn struct {
 	news              chan struct{} // it waits for others than before
 	waitsFor          string
 	paused            bool
+	after             []string // the only pipelines that it waits for, and they wait for it
 }
 
 func newTurnKeeper() *turnKeeper {
@@ -45,6 +46,7 @@ func newTurn(p *preparedRun) *turn {
 		runID: p.run.ID, pipelineID: p.pipe.ID, title: p.run.Title(),
 		about: shortValues(p.values), runs: domain.ReadPipelineFields(p.pipe).Runs, asks: whatIsAsked(p.taskID, p.values),
 		begin: make(chan struct{}), news: make(chan struct{}, 1),
+		after: domain.Strings(p.run.Props["after"]),
 	}
 }
 
@@ -83,7 +85,13 @@ func (t *turn) pause(on bool) { t.paused = on }
 
 // goesWith reports whether both runs can be at work at the same time.
 func (t *turn) goesWith(other *turn) bool {
-	return other.runs != domain.RunsAlone && t.runs != domain.RunsAlone && (t.runs != domain.RunsOne || other.pipelineID != t.pipelineID)
+	if other.alone() || t.oneWaits() && other.pipelineID == t.pipelineID {
+		return false
+	}
+	if len(t.after) > 0 {
+		return !slices.Contains(t.after, other.pipelineID)
+	}
+	return !t.alone()
 }
 
 func (t *turn) comes() { close(t.begin) }
