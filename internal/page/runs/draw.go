@@ -219,7 +219,7 @@ func (p *Page) listHint(l line) string {
 		if l.isSet() {
 			out = ""
 		}
-		if out += fold; g.state() == working {
+		if out += fold; !l.isSet() && g.state() == working {
 			out += " · v its agent · P pause · x stop"
 		}
 		return out + " · / find"

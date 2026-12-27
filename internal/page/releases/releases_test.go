@@ -145,3 +145,12 @@ func TestOtherReposAndOldReleasesAreFound(t *testing.T) {
 		t.Errorf("the search does not look through old releases:\n%s", got)
 	}
 }
+
+func TestARepoWithoutReleasesIsLeft(t *testing.T) {
+	d := newStore()
+	p, _, _ := open(d)
+	p.Resume([]byte(`{"repo":"gone"}`), d)
+	if p.repo != "one" {
+		t.Errorf("on the repo %q, want the one with the newest release", p.repo)
+	}
+}

@@ -332,3 +332,31 @@ func TestAVersionIsOneRow(t *testing.T) {
 		t.Errorf("grouping is off, and it is not a row for each run:\n%s", got)
 	}
 }
+
+func TestAKeyOnAVersionNeverMeansAnotherOne(t *testing.T) {
+	d := newStore()
+	d.busy = []string{"live", "next"}
+	add := func(id, version, state, runID, status string) {
+		d.add("release", id, time.Hour, map[string]any{"version": version, "state": state, "repoId": "bright", "releasedAt": now.Add(-time.Hour).Format(time.RFC3339)})
+		d.run(runID, status, time.Minute, "", page.StepResult{ID: "test", Name: "Test", Kind: "shell", Status: "pending"})
+		d.recs["run"][len(d.recs["run"])-1].Props["releaseId"] = id
+	}
+	add("r1", "v1.1.0", "out", "over", "passed")
+	add("r2", "v1.2.0", "at_work", "live", "running")
+	add("r3", "v1.3.0", "out", "next", "queued") // its install waits for its turn
+	p, do := newPage(t, d)
+
+	do(page.Show{Record: d.recs["release"][0]})
+	for _, key := range []string{"stop", "pause", "resume", "yes", "agent"} {
+		if got := do(page.Command{Name: key}); fmt.Sprint(got) != fmt.Sprint(say("Nothing runs here any more")) {
+			t.Errorf("%s on a version that is out: %v", key, got)
+		}
+	}
+	do(page.Show{Record: d.recs["release"][1]})
+	if got := do(page.Command{Name: "stop"}); len(got) != 1 || !strings.Contains(fmt.Sprint(got[0]), "runId:live") {
+		t.Errorf("x on the version at work: %v", got)
+	}
+	if n := p.data.count(atWork); n != 2 {
+		t.Errorf("%d at work, want the running one and the one that waits for its turn", n)
+	}
+}
