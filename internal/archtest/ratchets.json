@@ -29,10 +29,13 @@
     }
   },
   "headroom": {
-    "why": "No package that is listed has headroom. A new package may have newPackage lines before it needs an entry.",
+    "why": "No package that is listed has headroom, except two: arch/p1a-omdweb-stage4 takes internal/mdweb out of the repo and adds 6 lines to cmd/bright and 11 to internal/web, and goes out with or before this file. When it is out, set the two numbers to what they are then and packages to {}. A new package may have newPackage lines before it needs an entry.",
     "default": 0,
     "newPackage": 600,
-    "packages": {}
+    "packages": {
+      "cmd/bright": 6,
+      "internal/web": 11
+    }
   },
   "packages": {
     "cmd/bright": 1427,
