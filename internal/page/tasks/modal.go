@@ -282,6 +282,7 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 		taskIcon, taskColName := s.Style("task")
 		doneStrike := tasksDoneStrikethroughEnabled(s)
 		focusPlainTitle := tasksFocusPlainTitleEnabled(s)
+		keepSpacers := tasksKeepSpacersEnabled(s)
 		visualLines := readlineVisualLines(s)
 		pills := refpill.For(s)
 		leftMatcher := tasksLeftMatcher(s)
@@ -331,6 +332,7 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 			st := tk.StringProp("status")
 			starred := tk.BoolProp("starred")
 			unstyled := isTaskUnstyled(tk)
+			blankSpacer := !editing && keepSpacers && isBlankSpacerTask(tk)
 			var tIcon string
 			var tCol, fg vt.Color
 			var markerAttr, attrs vt.Attr
@@ -388,6 +390,16 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 					c.Screen.SetCell(x-1, ry, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 				}
 				gx := c.Screen.DrawStarGutter(x, ry, starred && li == 0, bg, pal)
+				if blankSpacer {
+					if li == 0 && folding && fv.hasTree() && fv.hasChildren(tk.ID) {
+						if p.b.isCollapsed(tk.ID) {
+							c.Screen.DrawText(gx+lay.indent, ry, 2, "▸", pal.Cyan, bg, vt.AttrBold)
+						} else {
+							c.Screen.DrawText(gx+lay.indent, ry, 2, "▾", pal.Muted, bg, 0)
+						}
+					}
+					continue
+				}
 				if li == 0 {
 					if folding && fv.hasTree() && fv.hasChildren(tk.ID) {
 						if p.b.isCollapsed(tk.ID) {

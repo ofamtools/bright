@@ -110,9 +110,13 @@ func (a *App) pushDialog(kind overlayKind, spec page.Spec, answer func(any)) {
 	a.showDialog(dialog{overlay: kind, body: spec.New(), keyRows: spec.Keys, onResult: answer}, true)
 }
 
+func isPreservedModal(kind overlayKind) bool {
+	return kind == overlayAbout || kind == overlayTasks || kind == overlayToday
+}
+
 func (a *App) showDialog(d dialog, nest bool) {
-	if a.ui.currentOverlay() == overlayAbout {
-		a.hosted.dialogsOver(overlayAbout)
+	if cur := a.ui.currentOverlay(); isPreservedModal(cur) {
+		a.hosted.dialogsOver(cur)
 	} else if !a.dialogOpen() {
 		a.hosted.dialogsOver(overlayNone)
 	}

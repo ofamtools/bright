@@ -362,14 +362,14 @@ func BuiltinActions() []ActionSpec {
 			Title: "Indent into subtask", Description: "Nest focused task as a subtask of the task above it.",
 			Tier: "atomic", Mode: "minor.task", DefaultKey: ">", ShortLabel: "indent",
 			When:   "focusedKind==task",
-			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "task", Required: true}},
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "task", Required: true}, {Name: "parentId", Type: "ref", TargetKind: "task", Description: "Optional target parent task to indent under."}},
 		},
 		{
 			ID: "task.outdent", Noun: "task", Verb: "outdent", Single: true,
 			Title: "Outdent subtask", Description: "Promote a subtask up one hierarchy level.",
 			Tier: "atomic", Mode: "minor.task", DefaultKey: "<", ShortLabel: "outdent",
 			When:   "focusedKind==task",
-			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "task", Required: true}},
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "task", Required: true}, {Name: "scopeId", Type: "ref", TargetKind: "scope", Description: "Optional active scope to preserve membership in."}},
 		},
 		{
 			ID: "task.fold", Noun: "task", Verb: "fold", Single: true,

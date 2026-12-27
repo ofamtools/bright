@@ -603,8 +603,13 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	case "edit_space":
 		p.b.insertSpace()
 	case "commit_and_new":
-		if !tasksKeepSpacersEnabled(s) && p.b.isEmptyCreated() {
-			return p.b.commitEditWithTrim(p.visible(s), true)
+		if p.b.isEmptyCreated() {
+			if !tasksKeepSpacersEnabled(s) {
+				return p.b.commitEditWithTrim(p.visible(s), true)
+			}
+			// Before the edit ends: a search shows the blank line only while it is edited.
+			insert := p.insertRelative(false, s)
+			return append(p.b.commitSpacer(), insert...)
 		}
 		effects := p.b.commitEdit()
 		for i, ef := range effects {
@@ -619,6 +624,8 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		return p.indentInPlace(false, s)
 	case "outdent":
 		return p.indentInPlace(true, s)
+	case "task.move_up", "task.move_down", "task.move_top", "task.move_bottom", "task.move_done":
+		return p.moveTaskAction(c.Name, c.N, s)
 	case "hub_stop":
 		return p.stopHubInput()
 	case "jump_stop":
@@ -709,30 +716,6 @@ func (p *Page) startEdit(trigger string, s page.Snapshot) []page.Effect {
 	return p.b.startEdit(visible[p.b.at(len(visible))], trigger)
 }
 
-func (p *Page) indentInPlace(outdent bool, s page.Snapshot) []page.Effect {
-	var effects []page.Effect
-	targetID := ""
-	if p.b.isEditing() && p.b.editingID() != "" {
-		targetID = p.b.editingID()
-		effects = p.b.saveText()
-	} else if f := p.Facts(s); f.HasFocused && f.Focused.Kind == "task" {
-		targetID = f.Focused.ID
-	}
-	if targetID == "" {
-		return nil
-	}
-	act := "task.indent"
-	runArgs := map[string]any{"id": targetID}
-	if outdent {
-		act = "task.outdent"
-		if !p.modal && p.todayOnly && p.activeTodayView(s) == domain.TodayViewAssigned {
-			runArgs["todayDate"] = cmp.Or(p.todayDate, todayISO(s))
-		}
-	}
-	p.b.setPendingFocus(targetID)
-	return append(effects, page.Run{Action: act, Args: runArgs})
-}
-
 func (p *Page) insertRelative(above bool, s page.Snapshot) []page.Effect {
 	visible := p.visible(s)
 	parentID := ""
@@ -764,6 +747,9 @@ func (p *Page) created(rec domain.Record, s page.Snapshot) []page.Effect {
 	}
 	p.b.startCreated(rec)
 	p.holdCreated(rec)
+	if sc, ok := page.ActiveScope(s); ok && !sc.IsEmpty() {
+		p.b.holdForScope(sc.ID, rec.ID)
+	}
 	p.expandAncestors(rec.ID, p.baseTasks(s))
 	p.b.selectCreated(p.visible(s), rec.ID)
 	return []page.Effect{page.Mode{Insert: true}}
@@ -773,7 +759,7 @@ func (p *Page) finished(in page.Finished, s page.Snapshot) []page.Effect {
 	switch in.Action {
 	case "commit_and_new":
 		return p.insertRelative(false, s)
-	case "task.indent", "task.outdent":
+	case "task.indent", "task.outdent", "task.move_up", "task.move_down", "task.move_top", "task.move_bottom", "task.move":
 		p.expandAncestors(p.b.pendingFocus(), p.baseTasks(s))
 		p.b.applyPendingFocus(p.visible(s))
 	case "scope.create":
@@ -855,7 +841,11 @@ func (p *Page) viewTasks(s page.Snapshot) (all, base []domain.Record) {
 			domain.FilterImmunity{Editing: true, ActiveID: immuneID},
 		)
 	}
-	all = filterTasksByScope(all, s, immuneID)
+	var scopeHeld map[string]bool
+	if sc, ok := page.ActiveScope(s); ok && !sc.IsEmpty() {
+		scopeHeld = p.b.scopeHeldSet(sc.ID)
+	}
+	all = filterTasksByScope(all, s, immuneID, scopeHeld)
 	base = all
 	if p.modal {
 		return all, base
