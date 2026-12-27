@@ -43,6 +43,13 @@ type Broken struct {
 	Breaking []string `json:"breaking"`
 	Output   string   `json:"output"`
 	Tries    []Try    `json:"tries"`
+	FailsOn  Place    `json:"failsOn"` // the base, when the command fails there without any branch
+}
+
+// Place is a branch and the commit that it had.
+type Place struct {
+	Name   string `json:"name"`
+	Commit string `json:"commit"`
 }
 
 // trial tries a command with some of the branches on the base, each time in a new folder.
@@ -119,6 +126,7 @@ func (t *trial) search(ctx context.Context) error {
 	case got == tooLong:
 		return t.undecided()
 	case got == failed:
+		t.got.FailsOn = Place{Name: t.base.name, Commit: t.base.commit}
 		return fmt.Errorf("it fails on %s too, so no branch is to blame", t.base.name)
 	}
 	var all []int

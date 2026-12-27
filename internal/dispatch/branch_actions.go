@@ -119,7 +119,7 @@ func (d *Dispatcher) dispatchBranch(ctx context.Context, actionID string, args m
 		if len(got.Breaking) > 0 {
 			word, message = "found", "It fails with "+strings.Join(got.Breaking, ", ")
 		}
-		return Result{ActionID: actionID, Message: message, Data: map[string]any{"breaking": got.Breaking, "output": got.Output, "tries": got.Tries, "answer": word}}, err
+		return Result{ActionID: actionID, Message: message, Data: map[string]any{"breaking": got.Breaking, "output": got.Output, "tries": got.Tries, "failsOn": got.FailsOn, "answer": word}}, err
 	}
 	return Result{}, fmt.Errorf("unknown branch action %q", actionID)
 }

@@ -95,7 +95,32 @@ func (k *Keeper) settleTaken(ctx context.Context, e domain.Record, runs *runBook
 		props["goesAlong"] = true
 		return k.write(ctx, e, props)
 	}
-	return k.write(ctx, e, to(domain.EntryWaitsForYou, runs.trouble(run), now))
+	props := to(domain.EntryWaitsForYou, runs.trouble(run), now)
+	if name, commit := failedOn(run); name != "" {
+		props = to(domain.EntryWaitsForYou, runs.trouble(run)+"\nIt is ready again by itself when "+name+" has another commit", now)
+		props["failsOn"], props["failsOnCommit"] = name, commit
+	}
+	return k.write(ctx, e, props)
+}
+
+// repairedMeanwhile is for an entry that waits only because its run failed without any entry too. When
+// that branch has another commit it is ready again, for the commit that was reviewed. It fails there
+// once more at most, and then waits for the next one.
+func (k *Keeper) repairedMeanwhile(ctx context.Context, e domain.Record, now time.Time) (domain.Record, error) {
+	name, stands := e.StringProp("failsOn"), k.standing()
+	if name == "" || stands == nil || e.StringProp("state") != domain.EntryWaitsForYou || e.StringProp("readyAt") == "" {
+		return e, nil
+	}
+	commit, err := stands(ctx, e, name)
+	if ctx.Err() != nil {
+		return e, ctx.Err()
+	}
+	if err != nil || commit == "" || commit == e.StringProp("failsOnCommit") {
+		return e, nil // the next look asks again
+	}
+	props := to(domain.EntryReady, "Tried again: "+name+" has another commit", now)
+	props["readyAt"], props["goesAlong"], props["offeredAt"] = stamp(now), nil, nil
+	return k.write(ctx, e, props)
 }
 
 // passedOver is for what was ready when a run began that is over now, and is still ready. It

@@ -101,6 +101,13 @@ func queueNouns() []domain.NounSchema {
 // runProperties are later fields of nouns that exist already.
 func runProperties() map[string][]domain.PropertySpec {
 	return map[string][]domain.PropertySpec{
+		"queue": {
+			{Name: "waitForOthers", Type: domain.PropBool, Label: "Wait for the Others", Default: true, Description: "When one entry is ready and others are still getting ready, it waits for them, so that they go out together. At most the longest wait. Off: only the pause counts"},
+		},
+		"queue_entry": {
+			{Name: "failsOn", Type: domain.PropString, Label: "Fails On", Description: "The run failed on this branch alone too, so the entry is not to blame. It is ready again by itself when that branch has another commit"},
+			{Name: "failsOnCommit", Type: domain.PropString, Label: "Fails On Commit", Description: "The commit that this branch had then"},
+		},
 		"step": {
 			{Name: "answers", Type: domain.PropJSON, Description: "The answers that end the step, and where each one leads"},
 			{Name: "notBy", Type: domain.PropJSON, Label: "Not By", Description: "Not the agent that did these steps"},

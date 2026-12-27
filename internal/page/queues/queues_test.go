@@ -415,6 +415,13 @@ func TestEveryEntrySaysWhatItWaitsFor(t *testing.T) {
 	s.found.Runs[0].Props["values"] = map[string]any{"queueId": "other"}
 	open(t, s, 140, 50).wants("Starts when Laundry is through: only one at a time")
 
+	// One is ready and another one is on its way.
+	s = alone(map[string]any{"state": "ready", "readyAt": now.Add(-time.Minute).Format(time.RFC3339Nano)})
+	s.found.Queues[0].Props["starts"], s.found.Queues[0].Props["readyPipelineId"] = domain.QueueAfterPause, "iron"
+	s.found.Entries = append(s.found.Entries, sock("a", "getting_ready", time.Hour, map[string]any{"readyRunId": "i1"}))
+	s.found.Runs = append(s.found.Runs[1:], rec("run", "i1", time.Minute, map[string]any{"title": "Iron", "pipelineId": "iron", "status": "running"}))
+	open(t, s, 140, 50).wants("Starts when 1 more is ready, at the latest " + now.Add(9*time.Minute).Local().Format("15:04"))
+
 	// Given back: the run that has it still did not go on without it.
 	s = laundry()
 	s.found.Entries[3].Props["runId"] = "r1"

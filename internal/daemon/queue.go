@@ -9,7 +9,7 @@ import (
 // startQueues begins to watch the queues. The daemon calls it when it can answer.
 func (s *Server) startQueues() {
 	k := queue.NewKeeper(s.store, s.pipeline)
-	k.Use(s.dispatcher.TellPane, s.dispatcher.BranchHead)
+	k.Use(s.dispatcher.TellPane, s.dispatcher.BranchHead, s.dispatcher.BranchStands)
 	s.mu.Lock()
 	s.queues = k
 	s.mu.Unlock()

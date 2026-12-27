@@ -22,6 +22,7 @@ type laundry struct {
 	now  time.Time
 	eng  *engine
 	head map[string]string // the commit that a branch has
+	main string            // the commit of the main branch
 	told []string
 
 	gitSays error // instead of a commit
@@ -130,7 +131,7 @@ func (l *laundry) restart(goesOn ...string) {
 		}
 		l.told = append(l.told, pane+": "+text)
 		return "", nil
-	}, l.headOf)
+	}, l.headOf, func(context.Context, domain.Record, string) (string, error) { return l.main, nil })
 }
 
 func (l *laundry) headOf(_ context.Context, e domain.Record) (string, error) {
