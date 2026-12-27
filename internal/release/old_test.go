@@ -261,3 +261,78 @@ func TestTakeoverOfALongHistory(t *testing.T) {
 	}
 	t.Logf("%d runs, %d releases, %d parts: the tries %v, all %v, the next start %v", runs, len(l.all(kindRelease)), len(l.all(kindPart)), tries, all, time.Since(begin))
 }
+
+// TestAStartAfterThePushFindsItsRelease is for a Bright that ended between the push and its record. The
+// tags are read before anybody looks at the run.
+func TestAStartAfterThePushFindsItsRelease(t *testing.T) {
+	l, ctx := newLab(t), t.Context()
+	l.run("one", nil)
+	l.entry("a", "one", domain.EntryTaken)
+	l.b.Took(ctx, "basket", "one", []string{"a"})
+	l.git("commit", "-q", "--allow-empty", "-m", "the beginning")
+	l.git("checkout", "-q", "-b", "fix/a")
+	l.git("commit", "-q", "--allow-empty", "-m", "work")
+	l.git("checkout", "-q", "main")
+	l.git("merge", "-q", "--no-ff", "-m", "Merge branch 'fix/a'", "fix/a")
+	commit := l.tag("v1.0.1", "One thing")
+	l.b.Pushing(ctx, "one", "v1.0.1", commit)
+	l.set("queue_entry", "a", map[string]any{"sendingAt": "2026-12-27T12:00:00Z"})
+
+	if err := l.b.oldVersions(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	rel := l.one()
+	if rel.StringProp("state") != domain.ReleaseOut || l.parts(rel) != "a1 went_out" || len(l.all(kindRelease)) != 1 {
+		t.Errorf("%d releases, %v, %s", len(l.all(kindRelease)), rel.Props, l.parts(rel))
+	}
+	if n := len(l.all(kindPart)); n != 1 {
+		t.Errorf("%d parts, want 1", n)
+	}
+	l.noBrokenLinks()
+}
+
+// TestAnOldTryFindsTheReleaseOfItsTag, whoever made that: from the tag, or from the program.
+func TestAnOldTryFindsTheReleaseOfItsTag(t *testing.T) {
+	for _, from := range []string{"tag", "program"} {
+		t.Run(from, func(t *testing.T) {
+			l, ctx := newLab(t), t.Context()
+			l.git("commit", "-q", "--allow-empty", "-m", "the beginning")
+			l.git("checkout", "-q", "-b", "fix/a")
+			l.git("commit", "-q", "--allow-empty", "-m", "work")
+			tip := l.git("rev-parse", "HEAD")
+			l.git("checkout", "-q", "main")
+			l.git("merge", "-q", "--no-ff", "-m", "Merge branch 'fix/a'", "fix/a")
+			commit := l.tag("v0.0.3", "The third")
+			if from == "tag" {
+				if err := l.b.oldVersions(ctx, false); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				l.make(kindRelease, "copied", map[string]any{"title": "v0.0.3", "version": "v0.0.3", "state": domain.ReleaseOut, "madeBy": "copy"})
+			}
+			take := took("a")
+			take["commits"] = []string{tip}
+			l.oldRun("won", "passed", map[string]any{
+				"take": take, "merge": map[string]any{"base": "b0", "merged": []string{"fix/a"}},
+				"number": map[string]any{"tag": "v0.0.3"}, "push": map[string]any{"tag": "v0.0.3", "commit": commit},
+			}, nil)
+			l.entry("a", "won", domain.EntryDone)
+			for range 2 {
+				if _, err := l.b.TakeOver(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			rel := l.version("v0.0.3")
+			if n := len(l.all(kindRelease)); n != 1 || rel.StringProp("repoId") != "shop" || rel.StringProp("commit") != commit || rel.IntProp("tries") != 1 {
+				t.Errorf("%d releases, %v", n, rel.Props)
+			}
+			if n := len(l.all(kindPart)); n != 1 || l.parts(rel) != "a1 went_out" {
+				t.Errorf("%d parts, %s", n, l.parts(rel))
+			}
+			if run, _ := l.st.Get(ctx, domain.Ref{Kind: "run", ID: "won"}); run.StringProp("releaseId") != rel.ID {
+				t.Error("the run is not linked to it")
+			}
+			l.noBrokenLinks()
+		})
+	}
+}

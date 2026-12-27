@@ -69,11 +69,16 @@ func (b *Book) reposWithReleases(ctx context.Context) (ids []string, own string,
 			continue
 		}
 		ids = append(ids, id)
-		if repo, err := b.store.Get(ctx, domain.Ref{Kind: "repo", ID: id}); err == nil && sameRemote(repo.StringProp("remote"), buildinfo.Current().RepoURL) {
+		if repo, err := b.store.Get(ctx, domain.Ref{Kind: "repo", ID: id}); err == nil && isOwn(repo) {
 			own = id
 		}
 	}
 	return ids, own, nil
+}
+
+// isOwn is true for the repo of Bright itself.
+func isOwn(repo domain.Record) bool {
+	return sameRemote(repo.StringProp("remote"), buildinfo.Current().RepoURL)
 }
 
 // sameRemote compares git@host:owner/name.git with https://host/owner/name.
@@ -134,8 +139,7 @@ func (b *Book) fromTags(ctx context.Context, repoID string, again bool) error {
 	if err != nil {
 		return err
 	}
-	own := sameRemote(repo.StringProp("remote"), buildinfo.Current().RepoURL)
-	have, err := b.known(ctx, repoID, own)
+	have, err := b.known(ctx, repoID, isOwn(repo))
 	if err != nil {
 		return err
 	}
@@ -175,17 +179,17 @@ func (b *Book) fromTags(ctx context.Context, repoID string, again bool) error {
 	for some := range slices.Chunk(missing, inOneGo) {
 		if err := b.holding(ctx, func(ctx context.Context) error {
 			for _, t := range some {
-				if old, ok := have[t.Name]; ok {
-					if _, err := b.patch(ctx, old, map[string]any{"repoId": repoID, "tag": t.Name, "commit": t.Commit}); err != nil {
-						return err
-					}
-					continue
+				_, there, err := b.ofTag(ctx, repoID, t.Name, t.Commit)
+				if err != nil {
+					return err
 				}
-				// The parts come first: a release that is there counts as done.
-				id := idOf(kindRelease, repoID, t.Name)
-				for _, m := range merged[t.Name] {
-					if err := b.mergedPart(ctx, id, t, m, trees); err != nil {
-						return err
+				if !there { // else it keeps the parts that it has
+					// The parts come first: a release that is there counts as done.
+					id := idOf(kindRelease, repoID, t.Name)
+					for _, m := range merged[t.Name] {
+						if err := b.mergedPart(ctx, id, t, m, trees); err != nil {
+							return err
+						}
 					}
 				}
 				if _, err := b.takeTag(ctx, repoID, t.Name, t.Commit, t.Title, "tag", t.Date); err != nil {
@@ -209,32 +213,77 @@ func (b *Book) mergedPart(ctx context.Context, releaseID string, t gitwork.Tag, 
 	}); i >= 0 {
 		props["worktreeId"] = trees[i].ID
 	}
-	_, err := b.make(ctx, kindPart, idOf(kindPart, releaseID, m.Branch, m.Commit), props, t.Date)
+	_, err := b.make(ctx, kindPart, mergedID(releaseID, m.Branch, m.Commit), props, t.Date)
 	return err
+}
+
+func mergedID(releaseID, branch, commit string) string {
+	return idOf(kindPart, releaseID, branch, commit)
+}
+
+// dropMerged takes away what mergedPart made of a branch, if it did.
+func (b *Book) dropMerged(ctx context.Context, releaseID, branch, commit string) error {
+	err := b.store.Delete(ctx, domain.Ref{Kind: kindPart, ID: mergedID(releaseID, branch, commit)})
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	return err
+}
+
+// ofTag is the release that a tag belongs to: the one that is out with it, or the open one that was to
+// be pushed with it at this very commit, which then is out too.
+func (b *Book) ofTag(ctx context.Context, repoID, tag, commit string) (domain.Record, bool, error) {
+	repo, err := b.store.Get(ctx, domain.Ref{Kind: "repo", ID: repoID})
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return domain.Record{}, false, err
+	}
+	out, err := b.known(ctx, repoID, isOwn(repo))
+	if err != nil {
+		return domain.Record{}, false, err
+	}
+	if rel, ok := out[tag]; ok {
+		return rel, true, nil
+	}
+	all, err := b.store.List(ctx, domain.Query{Kind: kindRelease, IncludeArchived: true, Filters: map[string]string{"repoId": repoID}})
+	i := slices.IndexFunc(all, func(rel domain.Record) bool {
+		return domain.ReleaseOpen(rel) && rel.StringProp("tag") == tag && wasToPush(rel, commit)
+	})
+	if err != nil || i < 0 {
+		return domain.Record{}, false, err
+	}
+	return all[i], true, nil
+}
+
+// wasToPush is true when a release was about to be pushed at a commit.
+func wasToPush(rel domain.Record, commit string) bool {
+	was := rel.StringProp("commit")
+	return len(was) >= 7 && strings.HasPrefix(commit, was)
 }
 
 // takeTag makes the release of a tag, or gives the one that has it. A release that is not out yet and
 // wanted this number gets another one.
 func (b *Book) takeTag(ctx context.Context, repoID, tag, commit, message, madeBy string, at time.Time) (domain.Record, error) {
+	rel, there, err := b.ofTag(ctx, repoID, tag, commit)
+	switch {
+	case err != nil:
+		return rel, err
+	case there && domain.ReleaseOpen(rel):
+		if err := b.isOut(ctx, rel, tag, commit, message, at); err != nil {
+			return rel, err
+		}
+		return b.release(ctx, rel.ID)
+	case there && rel.StringProp("repoId") == "": // it was made from the program, before the repo was here
+		return b.patch(ctx, rel, map[string]any{"repoId": repoID, "tag": tag, "commit": commit})
+	case there:
+		return rel, nil
+	}
 	all, err := b.store.List(ctx, domain.Query{Kind: kindRelease, IncludeArchived: true, Filters: map[string]string{"repoId": repoID}})
 	if err != nil {
 		return domain.Record{}, err
 	}
 	for _, rel := range all {
-		if rel.StringProp("tag") != tag && rel.StringProp("version") != tag {
+		if !domain.ReleaseOpen(rel) || rel.StringProp("tag") != tag && rel.StringProp("version") != tag {
 			continue
-		}
-		if !domain.ReleaseOpen(rel) {
-			if rel.StringProp("state") == domain.ReleaseOut {
-				return rel, nil
-			}
-			continue
-		}
-		if rel.StringProp("commit") == commit {
-			if err := b.isOut(ctx, rel, tag, commit, message, at); err != nil {
-				return rel, err
-			}
-			return b.release(ctx, rel.ID)
 		}
 		free := map[string]any{"version": nil, "tag": nil, "commit": nil}
 		if rel.Title() == wordsOf(rel).title() {

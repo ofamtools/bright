@@ -244,9 +244,19 @@ func (b *Book) oldTry(ctx context.Context, q domain.Record, t try, all []domain.
 	if err != nil {
 		return err
 	}
+	tag := tags[d.tag()]
+	out := d.tag() != "" && d.commit() != "" && (tag.Commit == d.commit() || !readable) // git knows it better than a run
 	props := map[string]any{"runId": t.last().ID, "base": d.base()}
 	if !known {
-		if rel, err = b.nextFor(ctx, q, t.first(), t.began()); err != nil {
+		there := false
+		if out { // somebody can have made the release of that tag already
+			if rel, there, err = b.ofTag(ctx, q.StringProp("repoId"), d.tag(), d.commit()); err != nil {
+				return err
+			}
+		}
+		if there {
+			props["repoId"], props["queueId"] = q.StringProp("repoId"), q.ID
+		} else if rel, err = b.nextFor(ctx, q, t.first(), t.began()); err != nil {
 			return err
 		}
 		props["tries"] = rel.IntProp("tries") + 1
@@ -259,8 +269,6 @@ func (b *Book) oldTry(ctx context.Context, q domain.Record, t try, all []domain.
 	if rel, err = b.patch(ctx, rel, withoutEmpty(props)); err != nil {
 		return err
 	}
-	tag := tags[d.tag()]
-	out := d.tag() != "" && d.commit() != "" && (tag.Commit == d.commit() || !readable) // git knows it better than a run
 	why := endOf(t.last())
 	for _, id := range ids {
 		e, there := had[id]
@@ -291,6 +299,11 @@ func (b *Book) oldTry(ctx context.Context, q domain.Record, t try, all []domain.
 		}
 		if err := b.takePart(ctx, rel, t.first(), e, more); err != nil {
 			return err
+		}
+		if more["outcome"] == domain.PartWentOut { // it says more than the one made from the merge
+			if err := b.dropMerged(ctx, rel.ID, branch, commit); err != nil {
+				return err
+			}
 		}
 	}
 	if out {
