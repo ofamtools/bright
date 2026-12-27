@@ -51,7 +51,7 @@ func TestCommandsActOnTheSelectionOrItsNearestParent(t *testing.T) {
 		t.Fatalf("the list does not name its target:\n%s", strings.Join(frameRows(a), "\n"))
 	}
 	before := h.get("task", "task-1").StringProp("status")
-	press(a, "enter")
+	pickFocused(a)
 	if h.get("task", "task-1").StringProp("status") == before {
 		t.Errorf("the thread's task did not change (status %q)", a.ui.statusMsg)
 	}

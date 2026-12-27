@@ -226,7 +226,7 @@ func TestSearchFindsTheNoisePageByItsThreeNames(t *testing.T) {
 		for _, r := range word {
 			h.press(string(r))
 		}
-		h.press("enter")
+		pickFocused(h.a)
 		if !h.a.ui.onPage(pageNoise) {
 			t.Fatalf("searching the pages for %q must find the page, got %q:\n%s", word, h.a.ui.page, h.screen())
 		}

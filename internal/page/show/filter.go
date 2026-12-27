@@ -2,8 +2,10 @@ package show
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
+	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/searchbox"
 	"bright/internal/view"
@@ -52,4 +54,19 @@ func (p *Page) find(in page.Search, s page.Snapshot) {
 		at = 0
 	}
 	p.cursor.Select(at, p.bound.Len())
+}
+
+// Found are the spots that show what is searched. While the list of sections has the focus they
+// are the sections with such a spot.
+func (p *Page) Found(s page.Snapshot, match domain.FilterMatcher) ([]int, bool) {
+	_, b, _ := p.current(s)
+	_, at := b.Only(func(text string) bool { _, ok := match.MatchText(text); return ok })
+	if !p.rail.Focused() {
+		return at, true
+	}
+	sections, in := b.Sections(), make([]int, len(at))
+	for i, spot := range at {
+		in[i] = sectionAt(sections, spot)
+	}
+	return slices.Compact(in), true
 }

@@ -45,7 +45,7 @@ type listSearch struct{ text, mode string }
 
 func (a *App) listSearch() listSearch {
 	text := a.pageSearch()
-	if text == "" {
+	if text == "" || a.keepsRows() {
 		return listSearch{}
 	}
 	return listSearch{text: text, mode: a.filterModeFor("*").ID}
@@ -67,6 +67,10 @@ func parseFilterMode(raw string) filterMode {
 	}
 }
 
+func actionHaystack(sp catalog.ActionSpec, key string) string {
+	return sp.ID + " " + sp.Title + " " + sp.Description + " " + sp.Mode + " " + key
+}
+
 func filterActionsWithMode(specs []catalog.ActionSpec, mode domain.FilterModeSpec, query string) []catalog.ActionSpec {
 	matcher := domain.CompileFilterMode(mode, query)
 	if matcher.IsEmpty() {
@@ -78,7 +82,7 @@ func filterActionsWithMode(specs []catalog.ActionSpec, mode domain.FilterModeSpe
 	}
 	var hits []scored
 	for _, sp := range specs {
-		hay := sp.ID + " " + sp.Title + " " + sp.Description + " " + sp.Mode + " " + sp.DefaultKey
+		hay := actionHaystack(sp, sp.DefaultKey)
 		if sc, ok := matcher.MatchFields(sp.Title, sp.ID, hay); ok {
 			hits = append(hits, scored{spec: sp, score: sc})
 		}
@@ -101,7 +105,7 @@ func filterActionEntriesInPlace(entries []overlayActionItem, mode domain.FilterM
 	var out []overlayActionItem
 	for _, e := range entries {
 		sp := e.spec
-		hay := sp.ID + " " + sp.Title + " " + sp.Description + " " + sp.Mode + " " + e.key
+		hay := actionHaystack(sp, e.key)
 		if _, ok := matcher.MatchFields(sp.Title, sp.ID, hay); ok {
 			out = append(out, e)
 		}
@@ -121,7 +125,7 @@ func filterActionEntriesWithMode(entries []overlayActionItem, mode domain.Filter
 	var hits []scored
 	for _, e := range entries {
 		sp := e.spec
-		hay := sp.ID + " " + sp.Title + " " + sp.Description + " " + sp.Mode + " " + e.key
+		hay := actionHaystack(sp, e.key)
 		if sc, ok := matcher.MatchFields(sp.Title, sp.ID, hay); ok {
 			hits = append(hits, scored{entry: e, score: sc})
 		}
@@ -171,7 +175,11 @@ func (a *App) filterKind() (kind string, on bool) {
 // filterModeFor is the mode in effect for a kind. A mode that is only for another kind, such as
 // the key of a binding, gives way to the first one that fits.
 func (a *App) filterModeFor(kind string) domain.FilterModeSpec {
-	return domain.ResolveFilterMode(a.applicableFilterModes(kind), string(a.activeModalFilterMode()))
+	mode := domain.ResolveFilterMode(a.applicableFilterModes(kind), string(a.activeModalFilterMode()))
+	if a.keepsRows() {
+		return mode.KeepingRows()
+	}
+	return mode
 }
 
 // activeModalFilterMode is the mode that the user chose last, with ctrl+r or in the settings.
@@ -186,16 +194,21 @@ func (a *App) filterModeSetting() filterMode {
 func (a *App) setModalFilterMode(mode filterMode) filterMode {
 	mode = parseFilterMode(string(mode))
 	a.chosenMode.choose(mode, a.filterModeSetting())
+	a.filterChanged()
+	return mode
+}
+
+// filterChanged lets what is open begin at its first row: other rows may match now.
+func (a *App) filterChanged() {
 	a.ui.overlayIdx = 0
 	if _, on := a.filterKind(); !on {
-		return mode
+		return
 	}
 	if a.dialogOpen() {
 		a.tellOpenModal(page.Command{Name: "reset"})
 	} else if _, own := a.pageSearchBox(); own && !a.ui.hasOverlay() {
 		a.tellShown(page.Search{Op: searchbox.OpModeChanged})
 	}
-	return mode
 }
 
 func (a *App) cycleModalFilterMode() filterMode {
@@ -222,7 +235,7 @@ func (a *App) drawSearchLine(y, w int, pal render.Palette) {
 	if kind, on := a.filterKind(); on {
 		badge, color = domain.CompileFilterMode(a.filterModeFor(kind), box.Text).Badge()
 		badgeW = runewidth.StringWidth(badge) + 3
-		keys = "(enter apply · esc clear · ctrl+r mode · Readline)"
+		keys = "(enter apply · esc clear · ctrl+r mode · alt+/ search or filter · Readline)"
 	}
 	text, caret := windowLine(box.Text, box.Caret, max(2, w-5-badgeW))
 	x := a.screen.DrawText(1, y, w-2, "/ "+text+"  ", pal.Amber, pal.Surface, vt.AttrBold)

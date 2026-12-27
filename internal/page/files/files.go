@@ -514,6 +514,17 @@ func (p *Page) listStart(idx, total, height int) int {
 	return max(0, min(top, total-height))
 }
 
+// Found are the files and folders that match.
+func (p *Page) Found(_ page.Snapshot, match domain.FilterMatcher) ([]int, bool) {
+	var found []int
+	for i, it := range p.items() {
+		if _, ok := match.MatchFields(it.name, cmp.Or(it.rel, it.name), it.name+" "+it.rel); ok {
+			found = append(found, i)
+		}
+	}
+	return found, true
+}
+
 func (p *Page) items() []entry {
 	return p.st.visibleItems(p.protoIdx, p.st.searchText())
 }
@@ -716,7 +727,7 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 		if p.modal {
 			p.searching = true
 		}
-	case "exit_search":
+	case "exit_search", "normal":
 		if p.modal && p.searching {
 			p.searching = false
 		}

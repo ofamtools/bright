@@ -53,9 +53,9 @@ func TestRefOpensANestedPickerAndInsertsAReference(t *testing.T) {
 			t.Fatalf("%s opened %q", key, a.ui.currentOverlay())
 		}
 		typeString(a, "task")
-		press(a, "enter")
+		pickFocused(a)
 		typeString(a, "zebra")
-		press(a, "enter")
+		pickFocused(a)
 		if got := inputText(t, a); got != "see /ref:task:task-aaaa1111 " {
 			t.Errorf("%s: the text is %q", key, got)
 		}

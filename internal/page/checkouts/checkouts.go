@@ -10,6 +10,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/searchbox"
 )
 
 // refreshEvery is how old the lists get while a page is on the screen. Each read asks git about
@@ -104,23 +105,11 @@ func (r *source) trees() []domain.WorkTree {
 	return append(out, gone...)
 }
 
-// matches reports whether every word of the search is in one of the texts.
-func matches(search string, texts ...string) bool {
-	all := strings.ToLower(strings.Join(texts, "\n"))
-	for _, word := range strings.Fields(strings.ToLower(search)) {
-		if !strings.Contains(all, word) {
-			return false
-		}
-	}
-	return true
-}
-
 func treeMatches(s page.Snapshot, t domain.WorkTree) bool {
-	search := s.Search()
-	if strings.TrimSpace(search) == "" {
+	if strings.TrimSpace(s.Search()) == "" {
 		return true
 	}
-	texts := []string{t.Branch, t.Repo, t.Path}
+	texts := []string{t.Repo, t.Path}
 	if t.TaskID != "" {
 		texts = append(texts, s.TaskTitle(t.TaskID))
 	}
@@ -130,7 +119,7 @@ func treeMatches(s page.Snapshot, t domain.WorkTree) bool {
 	for _, l := range t.Lanes {
 		texts = append(texts, l.Title)
 	}
-	return matches(search, texts...)
+	return searchbox.Shared(s, t.Branch, texts...)
 }
 
 // links are what the keys of a row go to.

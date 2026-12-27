@@ -108,6 +108,8 @@ func keys(rowKeys []RowKey) []page.Key {
 	cmd := func(name string) page.Command { return page.Command{Name: name} }
 	rows := []page.Key{
 		{Name: "esc", Mode: "insert", Intent: cmd("normal")},
+		{Name: "enter", Mode: "insert", Intent: cmd("normal")}, // it never picks while the filter is typed
+		{Name: "enter", Mode: "normal", Intent: cmd("confirm")},
 		{Name: "esc", Mode: "normal", Intent: cmd("close")},
 		{Name: "q", Mode: "normal", Intent: cmd("close")},
 		{Name: "n", Mode: "normal", When: "canCreate", Intent: cmd("create")},
@@ -116,7 +118,6 @@ func keys(rowKeys []RowKey) []page.Key {
 		rows = append(rows,
 			page.Key{Name: "ctrl+s", Mode: mode, When: "canCreate", Intent: cmd("create")},
 			page.Key{Name: "alt+n", Mode: mode, When: "canCreate", Intent: cmd("create")},
-			page.Key{Name: "enter", Mode: mode, Intent: cmd("confirm")},
 		)
 	}
 	for _, name := range []string{"i", "a", "A", "/"} {
@@ -284,6 +285,16 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		return p.command(in.Name, s)
 	}
 	return nil
+}
+
+// Found are the rows that match, for n and N.
+func (p *Page) Found(s page.Snapshot, match domain.FilterMatcher) ([]int, bool) {
+	return Found(p.filtered(s), match), true
+}
+
+// matcher marks what the filter found.
+func (p *Page) matcher(s page.Snapshot) domain.FilterMatcher {
+	return domain.CompileFilterMode(p.filterMode(s), p.buf.String())
 }
 
 // current is the row under the cursor.

@@ -99,7 +99,7 @@ func TestCustomPagesCLIMCPRoundTripAndTUIRendering(t *testing.T) {
 	if a.ui.overlay != overlayPicker || !a.dialogOpen() {
 		t.Fatalf("expected g v to open Custom Pages picker, got overlay=%q", a.ui.overlay)
 	}
-	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	pickFocused(a)
 	if open, _ := a.focusedRecord(); a.ui.page != pageCustom || open.ID != "arch-audit" {
 		t.Fatalf("expected pageCustom on arch-audit, got page=%q id=%q", a.ui.page, open.ID)
 	}

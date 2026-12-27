@@ -581,7 +581,7 @@ func (h *uiHarness) chooseAction(id string) {
 			for ; i > 0; i-- {
 				h.press("ctrl+n")
 			}
-			h.press("enter")
+			pickFocused(h.a)
 			return
 		}
 	}

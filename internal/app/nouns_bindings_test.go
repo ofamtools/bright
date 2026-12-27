@@ -95,7 +95,7 @@ func TestNounsPageSharedKeysAndSeveralHomes(t *testing.T) {
 	if !u.a.dialogOpen() {
 		t.Fatal("o did not open the picker of homes")
 	}
-	u.press("enter")
+	pickFocused(u.a)
 	u.a.refreshCacheIfNeeded()
 	if after := noun("lane").StringProp(domain.OpensOnProp); len(strings.Fields(before)) < 2 || after != before {
 		t.Errorf("homes of lane were %q, after enter in the picker %q", before, after)

@@ -168,7 +168,7 @@ func TestCommandListsOverTasksModalKeepItsTask(t *testing.T) {
 	if a.ui.overlayIdx < 0 {
 		t.Fatal("today.open_page is not in the palette")
 	}
-	key("enter")
+	pickFocused(a)
 	if a.ui.currentPage() != pageToday || a.ui.hasOverlay() {
 		t.Fatalf("page = %q, overlay = %q, want Today with no modal", a.ui.currentPage(), a.ui.currentOverlay())
 	}

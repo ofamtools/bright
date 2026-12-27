@@ -170,7 +170,7 @@ func (h *uiHarness) palette(actionID string) {
 			for ; i > 0; i-- {
 				h.press("ctrl+n")
 			}
-			h.press("enter")
+			pickFocused(h.a)
 			return
 		}
 	}
@@ -274,6 +274,15 @@ func (h *uiHarness) wantChoice(label string) {
 	h.t.Fatalf("picker does not offer %q, only %q", label, have)
 }
 
+// pickFocused takes the row under the cursor of a list, also while its filter is typed: enter
+// leaves the filter, and in normal mode it picks.
+func pickFocused(a *App) {
+	if _, typing, on := a.typedFilter(); on && typing {
+		a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+}
+
 // choose filters the open picker by typing and accepts the match, which must contain want.
 func (h *uiHarness) choose(filter, want string) {
 	h.t.Helper()
@@ -283,7 +292,7 @@ func (h *uiHarness) choose(filter, want string) {
 	if len(got) == 0 || !strings.Contains(got[0].Label, want) {
 		h.t.Fatalf("typing %q must select %q, got %+v", filter, want, got)
 	}
-	h.press("enter")
+	pickFocused(h.a)
 }
 
 func (h *uiHarness) pick(filter, want string, names ...string) {
@@ -456,7 +465,7 @@ func TestAnswerQuestionFromChoices(t *testing.T) {
 		h.focus("question", "qst-agent-01")
 		h.press("a")
 		h.wantChoice("Prompt confirm dialog first")
-		h.press("enter")
+		pickFocused(h.a)
 		q := h.get("question", "qst-agent-01")
 		if q.StringProp("answer") != "Run immediately via gh CLI" || q.StringProp("status") != "answered" {
 			t.Errorf("answer=%q status=%q", q.StringProp("answer"), q.StringProp("status"))

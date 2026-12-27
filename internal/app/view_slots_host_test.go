@@ -33,7 +33,7 @@ func TestAViewsPageChangesItsSlots(t *testing.T) {
 	if len(items) < 8 || items[0].ID != "value" {
 		t.Fatalf("the slot offers %+v", items)
 	}
-	press(a, "enter")
+	pickFocused(a)
 	found := false
 	for _, it := range pickerItems(a) {
 		found = found || it.ID == "projectId.title"
@@ -44,7 +44,7 @@ func TestAViewsPageChangesItsSlots(t *testing.T) {
 	for _, r := range "projectId.title" {
 		press(a, string(r))
 	}
-	press(a, "enter")
+	pickFocused(a)
 	if got := slot().(string); !strings.Contains(got, "projectId.title") {
 		t.Fatalf("the slot was not changed: %s", got)
 	}
@@ -127,6 +127,6 @@ func TestTheViewOfWhatIsInFront(t *testing.T) {
 	if got := pickerItems(a); len(got) != 2 || got[0].ID != "turn.line" || got[1].ID != "turn.open" {
 		t.Fatalf("views of an Activity row: %+v\n%s", got, frame(a))
 	}
-	press(a, "enter")
+	pickFocused(a)
 	at("the row in Activity", "view:turn.line")
 }

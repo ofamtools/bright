@@ -49,7 +49,7 @@ func TestWarningsReachTheOwner(t *testing.T) {
 	h.line(title)
 	h.press("g", "j")
 	h.text("Result")
-	h.press("enter")
+	pickFocused(h.a)
 	h.line("is running without paneId")
 	h.line("has no orchestratorPaneId")
 	h.press("esc")

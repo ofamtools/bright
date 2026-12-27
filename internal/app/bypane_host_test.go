@@ -43,7 +43,8 @@ func TestByPanePageItsSettingAndTheQuestionsBadge(t *testing.T) {
 	if got := u.screen(); strings.Contains(got, "enter attach") || strings.Contains(got, "a attach") || strings.Contains(got, "cycle view") {
 		t.Errorf("a hint names a key that does something else on this page:\n%s", got)
 	}
-	u.press("g", "j", "b", "y", " ", "p", "a", "n", "e", "enter")
+	u.press("g", "j", "b", "y", " ", "p", "a", "n", "e")
+	pickFocused(u.a)
 	if got := u.screen(); u.a.ui.page != pageByPane || !strings.Contains(got, "Page -> By pane") {
 		t.Errorf("the page picker opens the page and names it in the status line:\n%s", got)
 	}

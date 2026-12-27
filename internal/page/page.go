@@ -27,6 +27,12 @@ type Waker interface {
 	WakeAt() time.Time
 }
 
+// Finder is a page that knows which rows of its cursor match a search, in order. False means that
+// it cannot say so for what has the focus now; the shell then goes through the rows one by one.
+type Finder interface {
+	Found(s Snapshot, match domain.FilterMatcher) (rows []int, known bool)
+}
+
 // Action is one registered catalog action, as plain data for pages that inspect actions.
 type Action struct {
 	ID, Noun, Verb, Title, Description string
@@ -296,6 +302,9 @@ type Facts struct {
 	// ModeFor is the kind of record that the search here filters by Snapshot.FilterMode, "*"
 	// for any. It is empty where the search has a way of its own, and then no mode is offered.
 	ModeFor string
+	// MarksMatches means that the page marks what the search found by itself. The shell marks
+	// it on every other page that has a ModeFor.
+	MarksMatches bool
 	// NewKind is the noun that "new record" makes here, if the page chooses it.
 	NewKind string
 	// Insets means that the page draws Canvas.Inset below the row of its focused record.

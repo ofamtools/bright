@@ -13,6 +13,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/list"
+	"bright/internal/page/searchbox"
 )
 
 // The parts of the list that f shows.
@@ -56,6 +57,7 @@ type Page struct {
 	hidden map[string]bool
 	show   string
 	search string
+	match  domain.FilterMatcher
 
 	open   int64 // the call that is open, or 0
 	call   domain.AICall
@@ -96,6 +98,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		f.Cursor = page.Cursor{At: p.scroll, Size: p.lastScroll() + 1, RowHeight: 1, Chrome: headLines + 2}
 		return f
 	}
+	f.ModeFor = "*"
 	n := len(p.rows)
 	top, bottom := p.cursor.ViewRange(n)
 	f.Cursor = page.Cursor{At: p.cursor.At(n), Size: n, RowHeight: 1, Chrome: headLines + 4, ViewTop: top, ViewBottom: bottom, HasViewport: true}
@@ -110,7 +113,8 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Settle:
 		p.w, p.h = in.W, in.H
 		p.cursor.SetScrolloff(in.Scrolloff)
-		p.search = strings.ToLower(strings.TrimSpace(s.Search()))
+		p.search = strings.TrimSpace(s.Search())
+		p.match = domain.CompileFilterMode(searchbox.Mode(s, "*"), p.search)
 	case page.Select:
 		p.choose(in.Index)
 	case page.JumpRoot:
@@ -325,7 +329,7 @@ func (p *Page) fillBright(add func(row)) {
 				add(one)
 			}
 		}
-		if r.kind = kind.Kind; !runs && p.show == showAll && p.matches(domain.AIKindName(kind.Kind)+" "+kind.Note) {
+		if r.kind = kind.Kind; !runs && p.show == showAll && p.findsKind(p.match, kind.Kind, kind.Note) {
 			add(r)
 		}
 	}
@@ -335,17 +339,35 @@ func (p *Page) wanted(c domain.AICall) bool {
 	if p.show == showWrong && !wrong(c) {
 		return false
 	}
-	return p.matches(strings.Join([]string{c.Title(), c.About, c.StartedBy, c.Model, c.Result, c.Error, c.State, c.Run}, " "))
+	return p.finds(p.match, c)
 }
 
-func (p *Page) matches(text string) bool {
-	text = strings.ToLower(text)
-	for _, word := range strings.Fields(p.search) {
-		if !strings.Contains(text, word) {
-			return false
+func (p *Page) finds(match domain.FilterMatcher, c domain.AICall) bool {
+	return searchbox.Matches(match, p.search, c.Title(), c.About, c.StartedBy, c.Model, c.Result, c.Error, c.State, c.Run)
+}
+
+func (p *Page) findsKind(match domain.FilterMatcher, kind, note string) bool {
+	return searchbox.Matches(match, p.search, domain.AIKindName(kind), note)
+}
+
+// Found are the rows that match. A call that is open is read, not searched.
+func (p *Page) Found(_ page.Snapshot, match domain.FilterMatcher) ([]int, bool) {
+	var found []int
+	if p.open != 0 {
+		return nil, true
+	}
+	for i, r := range p.rows {
+		ok := false
+		if r.kind != "" {
+			ok = p.findsKind(match, r.kind, p.view.Kind(r.kind).Note)
+		} else {
+			ok = p.finds(match, r.call)
+		}
+		if ok {
+			found = append(found, i)
 		}
 	}
-	return true
+	return found, true
 }
 
 func wrong(c domain.AICall) bool {

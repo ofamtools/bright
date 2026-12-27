@@ -15,6 +15,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/prs"
 	"bright/internal/page/readlog"
+	"bright/internal/page/searchbox"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
@@ -72,10 +73,8 @@ func (p *Page) wants(s page.Snapshot) []domain.Want {
 	pulls = append(pulls, p.archived...)
 	size, _ := s.Record(domain.Ref{Kind: "setting", ID: domain.PullsSizesSetting})
 	all := domain.PullWants(pulls, domain.PullSizes(size.StringProp("value")), s.Now())
-	words := strings.Fields(strings.ToLower(s.Search()))
 	return slices.DeleteFunc(all, func(w domain.Want) bool {
-		text := strings.ToLower(w.Who + "\n" + w.What + "\n" + w.Where + "\n" + w.Wants)
-		return slices.ContainsFunc(words, func(word string) bool { return !strings.Contains(text, word) })
+		return !searchbox.Shared(s, w.What, w.Who, w.Where, w.Wants)
 	})
 }
 
@@ -149,6 +148,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		Cursor: page.Cursor{At: p.at[p.tab], Size: p.size(s), Chrome: headLines + 2, RowHeight: 1},
 		Badge:  page.Badge{Text: "◉ " + Title(s), Color: "orange"},
 		Extra:  map[string]string{"tab": []string{"wants", "reading"}[p.tab]},
+	}
+	if p.tab == 0 {
+		f.ModeFor = "*" // the search is only over what others want
 	}
 	if p.log.Loaded() {
 		f.Extra["loaded"] = "true"

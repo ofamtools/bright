@@ -156,7 +156,7 @@ func TestDeleteOpensConfirmDialogArchivesAndSupportsUndoAndRestore(t *testing.T)
 	if a.ui.overlay != overlayPicker || !a.dialogOpen() || len(pickerItems(a)) != 1 {
 		t.Fatalf("expected restore picker with 1 archived item, got overlay=%s picker=%+v", a.ui.overlay, pickerItems(a))
 	}
-	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	pickFocused(a)
 	restored, _ = st.Get(ctx, tk.Ref())
 	if restored.BoolProp("archived") {
 		t.Fatalf("expected restore picker selection to unarchive task")

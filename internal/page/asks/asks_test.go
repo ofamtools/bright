@@ -21,6 +21,8 @@ type data struct {
 	dots          []domain.DotSpec
 }
 
+func (data) FilterMode(string) domain.FilterModeSpec { return domain.ResolveFilterMode(nil, "") }
+
 func (d data) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
 	return d.dots, render.DotRenderOptions{Style: domain.DotStyleBlocks, MaxDots: 8, FocusIdx: -1}
 }

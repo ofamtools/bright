@@ -85,8 +85,8 @@ func TestRelatePickerStartsWithTop8NounsAndSupportsNestedHLNavigation(t *testing
 	if !strings.Contains(dialogTitle(a), "Documents") {
 		t.Fatalf("expected h from edges to return to Documents list, got title=%q", dialogTitle(a))
 	}
-	a.HandleKeyForTest(keymap.Key{Name: "enter"})
-	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	pickFocused(a)
+	pickFocused(a)
 
 	rels, err := st.Related(ctx, tk.Ref(), "relates_to")
 	if err != nil || len(rels) != 1 || rels[0].To != doc.Ref() {

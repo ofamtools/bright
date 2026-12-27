@@ -18,7 +18,7 @@ func TestMessageGoesToAnotherPane(t *testing.T) {
 	if got := r.screen(); !strings.Contains(got, "Which agent gets") || !strings.Contains(got, "Other") {
 		t.Fatalf("no choice of panes:\n%s", got)
 	}
-	r.keys("enter")
+	pickFocused(r.a)
 	r.state(id, domain.MessageSent)
 	if text, _ := r.panes.SnapshotText("other"); !strings.Contains(text, "for somebody else") {
 		t.Fatalf("the other pane shows:\n%s", text)

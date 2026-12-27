@@ -16,7 +16,7 @@ func TestRulePickerGuidedFourStepFlow(t *testing.T) {
 
 	// Step 1: filter & select "task".
 	h.text("task")
-	h.press("enter")
+	pickFocused(h.a)
 
 	// Step 2: Property picker for task.
 	scr2 := h.screen()
@@ -24,7 +24,7 @@ func TestRulePickerGuidedFourStepFlow(t *testing.T) {
 		t.Fatalf("expected Step 2 Property picker for task with status property:\n%s", scr2)
 	}
 	h.text("status")
-	h.press("enter")
+	pickFocused(h.a)
 
 	// Step 3: Target Value picker shows enum options for task.status.
 	scr3 := h.screen()
@@ -32,7 +32,7 @@ func TestRulePickerGuidedFourStepFlow(t *testing.T) {
 		t.Fatalf("expected Step 3 Value picker with enum option blocked:\n%s", scr3)
 	}
 	h.text("blocked")
-	h.press("enter")
+	pickFocused(h.a)
 
 	// Step 4: Action picker from live catalog.
 	scr4 := h.screen()
@@ -40,7 +40,7 @@ func TestRulePickerGuidedFourStepFlow(t *testing.T) {
 		t.Fatalf("expected Step 4 Action picker with record.set:\n%s", scr4)
 	}
 	h.text("record.set")
-	h.press("enter")
+	pickFocused(h.a)
 
 	// Rule record must be created with enabled=true and edit form opened for tweaking.
 	created := h.find("rule", "title", "When task.status -> blocked: record.set")
@@ -62,11 +62,11 @@ func TestRulePickerBoolAndCustomValue(t *testing.T) {
 	// Step 1: pick task.
 	h.a.openGuidedRulePicker()
 	h.text("task")
-	h.press("enter")
+	pickFocused(h.a)
 
 	// Step 2: pick bool property "starred".
 	h.text("starred")
-	h.press("enter")
+	pickFocused(h.a)
 
 	// Step 3: bool choices ("true", "false", "*", custom) must be offered.
 	scr3 := h.screen()
@@ -75,13 +75,13 @@ func TestRulePickerBoolAndCustomValue(t *testing.T) {
 	}
 	// Choose custom value input instead to test custom value path.
 	h.text("Custom value")
-	h.press("enter")
+	pickFocused(h.a)
 	h.text("true")
 	h.press("enter")
 
 	// Step 4: pick summary.refresh.
 	h.text("summary.refresh")
-	h.press("enter")
+	pickFocused(h.a)
 
 	created := h.find("rule", "title", "When task.starred -> true: summary.refresh")
 	if created.StringProp("property") != "starred" || created.StringProp("toValue") != "true" || created.StringProp("action") != "summary.refresh" {

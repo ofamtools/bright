@@ -76,16 +76,22 @@ func TestEveryPageWithAFilterModeUsesIt(t *testing.T) {
 		modes bool
 	}{
 		{"focus", true}, {"feed", true}, {"tasks", true}, {"today", true}, {"data", true}, {"pipelines", true},
-		{"questions", false}, {"agents", false}, {"schedules", false}, {"checklists", false},
+		{"questions", true}, {"checklists", true}, {"agents", false}, {"schedules", false},
 	} {
 		t.Run(string(tc.id), func(t *testing.T) {
 			u := newHub(t, 170, 45)
 			for kind, props := range map[string]map[string]any{
-				"task":     {"title": "Z1 Q2 X3 V4", "status": "in_progress", "todayDate": time.Now().Format("2006-01-02")},
-				"turn":     {"title": "Z1 Q2 X3 V4", "prompt": "Z1 Q2 X3 V4", "response": "ok", "status": "done"},
-				"pipeline": {"title": "Z1 Q2 X3 V4"},
-				"lane":     {"title": "Z1 Q2 X3 V4", "laneStatus": "running"},
+				"task":      {"title": "Z1 Q2 X3 V4", "status": "in_progress", "todayDate": time.Now().Format("2006-01-02")},
+				"turn":      {"title": "Z1 Q2 X3 V4", "prompt": "Z1 Q2 X3 V4", "response": "ok", "status": "done"},
+				"pipeline":  {"title": "Z1 Q2 X3 V4"},
+				"lane":      {"title": "Z1 Q2 X3 V4", "laneStatus": "running"},
+				"question":  {"title": "Z1 Q2 X3 V4", "status": "open", "direction": "from_agent"},
+				"decision":  {"title": "Z1 Q2 X3 V4", "status": "open"},
+				"checklist": {"title": "Z1 Q2 X3 V4"},
 			} {
+				if tc.id == "focus" && (kind == "question" || kind == "decision") {
+					continue // Focus shows what waits for an answer, whatever is typed
+				}
 				u.add(kind, "seed-"+kind, props)
 			}
 			u.a.openHostedPage(tc.id, nil)

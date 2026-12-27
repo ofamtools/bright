@@ -63,6 +63,7 @@ func (p *Page) Facts(page.Snapshot) page.Facts {
 	f := page.Facts{
 		Badge:   page.Badge{Text: "# Tags", Color: "pink"},
 		Search:  p.search.Facts(),
+		ModeFor: "tag",
 		NewKind: "tag",
 		Extra:   map[string]string{"side": p.side, "part": p.at.key()},
 	}
@@ -272,7 +273,7 @@ func (p *Page) refresh(s page.Snapshot) {
 	if s == nil {
 		return
 	}
-	stamp := fmt.Sprintf("%d %d %q", s.Epoch(), s.Version(), p.search.Text())
+	stamp := fmt.Sprintf("%d %d %q %s", s.Epoch(), s.Version(), p.search.Text(), searchbox.Mode(s, "tag").ID)
 	if stamp == p.stamp {
 		return
 	}
@@ -295,4 +296,18 @@ func (p *Page) refresh(s page.Snapshot) {
 	if i := slices.IndexFunc(p.shown, func(f field) bool { return had && f.name() == was.name() }); i >= 0 {
 		p.fields.Select(i, len(p.shown)) // a value that is filled in moves its row
 	}
+}
+
+// Found are the tags that match. The search does not look at the fields beside them.
+func (p *Page) Found(_ page.Snapshot, match domain.FilterMatcher) ([]int, bool) {
+	var found []int
+	if p.side == sideFields {
+		return nil, true
+	}
+	for i, r := range p.rows {
+		if r.matches(match) {
+			found = append(found, i)
+		}
+	}
+	return found, true
 }

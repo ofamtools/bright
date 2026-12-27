@@ -87,7 +87,7 @@ func keys() []page.Key {
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	groups := groupQuestions(p.filter, s)
-	f := page.Facts{Editing: p.editing, Caret: p.editor.Cursor(), TextLen: p.editor.Len(), EditText: p.editor.String(), Extra: map[string]string{}}
+	f := page.Facts{ModeFor: "*", Editing: p.editing, Caret: p.editor.Cursor(), TextLen: p.editor.Len(), EditText: p.editor.String(), Extra: map[string]string{}}
 	grp, ok := p.active(groups)
 	at := p.items.At(len(grp.questions) + 1)
 	if ok {

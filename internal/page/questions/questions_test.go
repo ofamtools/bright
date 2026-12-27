@@ -21,6 +21,8 @@ type data struct {
 	flags         map[string]bool
 }
 
+func (data) FilterMode(string) domain.FilterModeSpec { return domain.ResolveFilterMode(nil, "") }
+
 func (d data) Records(kind string) iter.Seq[domain.Record] {
 	return slices.Values(slices.DeleteFunc(slices.Clone(d.questions), func(q domain.Record) bool { return q.Kind != kind }))
 }

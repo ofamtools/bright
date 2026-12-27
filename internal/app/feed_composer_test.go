@@ -77,7 +77,7 @@ func TestFeedSubmitResetsTargetAndTaskAndReplyIsOneTurnOnly(t *testing.T) {
 	}
 	// Pick Alpha task.
 	typeText(a, "alpha")
-	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	pickFocused(a)
 	if a.composer.Task() != "task-alpha" {
 		t.Fatalf("expected composer task=task-alpha, got %q", a.composer.Task())
 	}
@@ -85,7 +85,7 @@ func TestFeedSubmitResetsTargetAndTaskAndReplyIsOneTurnOnly(t *testing.T) {
 	// Re-open picker and explicitly pick "None" to clear task.
 	a.HandleKeyForTest(keymap.Key{Name: "K", Rune: 'K'})
 	typeText(a, "none")
-	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	pickFocused(a)
 	if a.composer.Task() != "" {
 		t.Fatalf("expected choosing None to clear composer task, got %q", a.composer.Task())
 	}
@@ -93,7 +93,7 @@ func TestFeedSubmitResetsTargetAndTaskAndReplyIsOneTurnOnly(t *testing.T) {
 	// Re-pick Alpha task, submit a prompt -> spawns a new pane, AND resets BOTH target and task!
 	a.HandleKeyForTest(keymap.Key{Name: "K", Rune: 'K'})
 	typeText(a, "alpha")
-	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	pickFocused(a)
 	a.HandleKeyForTest(keymap.Key{Name: "i", Rune: 'i'})
 	typeText(a, "first prompt")
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})

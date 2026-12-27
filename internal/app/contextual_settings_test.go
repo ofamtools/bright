@@ -144,7 +144,7 @@ func TestContextualSettingsModalToggleBoolEditFormAndShowAll(t *testing.T) {
 	for _, r := range "ui.tasks_lane_strip" {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
-	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	pickFocused(a)
 	rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: "ui.tasks_lane_strip"})
 	if err != nil {
 		t.Fatalf("get toggled setting: %v", err)
@@ -161,7 +161,7 @@ func TestContextualSettingsModalToggleBoolEditFormAndShowAll(t *testing.T) {
 	for _, r := range "ui.tasks_hub_style" {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
-	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	pickFocused(a)
 	if a.ui.overlay != overlayForm {
 		t.Fatalf("expected non-bool setting to open universal form modal, got overlay=%q", a.ui.overlay)
 	}
@@ -279,7 +279,7 @@ func TestContextualSettingsSurfacesRenderedNounSchemasAndOpensSchemaForm(t *test
 	for _, r := range "noun:lane" {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
-	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	pickFocused(a)
 	if a.ui.overlay != overlayForm {
 		t.Fatalf("expected selecting rendered noun schema to open universal form modal, got overlay=%q", a.ui.overlay)
 	}
@@ -371,7 +371,7 @@ func TestContextualSettingsAgentsIncludesAllNoiseFreeSettings(t *testing.T) {
 	for _, r := range store.SettingPaneNoiseFreeTools {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
-	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	pickFocused(a)
 	rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: store.SettingPaneNoiseFreeTools})
 	if err != nil {
 		t.Fatalf("get toggled setting: %v", err)

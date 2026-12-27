@@ -10,6 +10,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/keybind"
+	"bright/internal/page/searchbox"
 )
 
 const (
@@ -120,7 +121,7 @@ type snapshotData struct {
 	sharedFilter  []actionEntry
 }
 
-func load(s page.Snapshot, search string) snapshotData {
+func load(s page.Snapshot, search string, match domain.FilterMatcher) snapshotData {
 	d := snapshotData{
 		byKind:        map[string]nounRow{},
 		modes:         map[string]domain.Record{},
@@ -238,7 +239,7 @@ func load(s page.Snapshot, search string) snapshotData {
 			tailorStatus: strings.TrimSpace(tt.StringProp("status")),
 		}
 		d.byKind[sc.Kind] = row
-		if matchesNounSearch(row, search) {
+		if matchesNounSearch(row, search, match) {
 			d.rows = append(d.rows, row)
 		}
 	}
@@ -264,13 +265,8 @@ func load(s page.Snapshot, search string) snapshotData {
 	return d
 }
 
-func matchesNounSearch(row nounRow, q string) bool {
-	q = strings.ToLower(strings.TrimSpace(q))
-	if q == "" {
-		return true
-	}
-	hay := strings.ToLower(row.kind + " " + row.plural + " " + row.opensOn + " " + row.minorMode + " " + row.schema.Description)
-	return strings.Contains(hay, q)
+func matchesNounSearch(r nounRow, search string, match domain.FilterMatcher) bool {
+	return searchbox.Matches(match, search, r.plural, r.kind, r.opensOn, r.minorMode, r.schema.Description)
 }
 
 func (d snapshotData) nouns() []nounRow              { return d.rows }

@@ -293,7 +293,7 @@ func TestSavedCLICommandsStarredModalOpensNewShellAndRunsCommand(t *testing.T) {
 	}
 
 	// 3. Choosing the starred command (Enter) opens a new interactive shell pane titled "Run Suite" and executes it!
-	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	pickFocused(a)
 	if a.ui.overlay != overlayNone {
 		t.Fatalf("expected picker closed after Enter, got %q", a.ui.overlay)
 	}
