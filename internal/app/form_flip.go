@@ -36,6 +36,7 @@ func (a *App) editRecord(rec domain.Record) {
 		return
 	}
 	if fld.Type == domain.PropBool {
+		rec = a.ensureFocusedFSRecord(rec) // a file that is only in memory is saved by its first change
 		a.runAction("record.set", map[string]any{"kind": rec.Kind, "id": rec.ID, "key": prop, "value": !domain.Truthy(fld.Value)})
 		return
 	}
