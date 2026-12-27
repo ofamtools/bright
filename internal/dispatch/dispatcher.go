@@ -212,10 +212,20 @@ func (d *Dispatcher) execute(ctx context.Context, actionID string, args map[stri
 		}
 	}
 
-	if err := d.resolveRefParams(ctx, spec, merged); err != nil {
+	gone, err := d.resolveRefParams(ctx, spec, merged)
+	if err != nil {
 		return Result{}, err
 	}
+	res, err := d.perform(ctx, spec, dynSteps, isDynamic, merged)
+	if err == nil && len(gone) > 0 {
+		res.Message += ", without what is not there any more: " + strings.Join(gone, ", ")
+	}
+	return res, err
+}
 
+// perform runs an action whose parameters are complete and looked up.
+func (d *Dispatcher) perform(ctx context.Context, spec catalog.ActionSpec, dynSteps []pipeline.StepSpec, isDynamic bool, merged map[string]any) (Result, error) {
+	actionID := spec.ID
 	// Live dynamic kind="verb" records execute through the unified pipeline step runner.
 	if isDynamic {
 		return d.executeSteps(ctx, spec.ID, spec.Title, spec, dynSteps, merged, false)
@@ -240,8 +250,9 @@ func (d *Dispatcher) execute(ctx context.Context, actionID string, args map[stri
 	return d.dispatchBuiltin(ctx, actionID, merged)
 }
 
-// Resolve static targets first so dynamic targets use canonical noun kinds.
-func (d *Dispatcher) resolveRefParams(ctx context.Context, spec catalog.ActionSpec, args map[string]any) error {
+// Resolve static targets first so dynamic targets use canonical noun kinds. It gives back what
+// was left out because it is gone and the action can do without it.
+func (d *Dispatcher) resolveRefParams(ctx context.Context, spec catalog.ActionSpec, args map[string]any) (gone []string, err error) {
 	for _, dynamic := range []bool{false, true} {
 		for _, p := range spec.Params {
 			if (p.TargetKindFrom != "") != dynamic {
@@ -263,12 +274,16 @@ func (d *Dispatcher) resolveRefParams(ctx context.Context, spec catalog.ActionSp
 				if p.AllowNew && errors.Is(err, store.ErrNotFound) {
 					continue
 				}
-				return fmt.Errorf("resolve --%s (%s %q): %w", p.Name, kind, query, err)
+				if p.MayBeGone && errors.Is(err, store.ErrNotFound) {
+					gone, args[p.Name] = append(gone, "the "+kind+" "+query), ""
+					continue
+				}
+				return nil, fmt.Errorf("resolve --%s (%s %q): %w", p.Name, kind, query, err)
 			}
 			args[p.Name] = id
 		}
 	}
-	return nil
+	return gone, nil
 }
 
 func (d *Dispatcher) resolveTargetRef(ctx context.Context, kind, query string, allowNew bool) (string, error) {
@@ -287,14 +302,20 @@ func (d *Dispatcher) resolveTargetRef(ctx context.Context, kind, query string, a
 		rec, err := d.store.ResolveRef(ctx, kind, query)
 		return rec.ID, d.store.NotAnother(ctx, domain.Ref{Kind: kind, ID: strings.TrimPrefix(query, kind+":")}, rec, err)
 	}
+	if live {
+		if _, ok := d.mux.Get(query); ok {
+			return query, nil
+		}
+	}
+	// The record of a pane that was closed is archived, and its ID still means it.
+	if rec, err := d.store.Get(ctx, domain.Ref{Kind: kind, ID: strings.TrimPrefix(query, kind+":")}); !errors.Is(err, store.ErrNotFound) {
+		return rec.ID, err
+	}
 	rows, err := d.store.List(ctx, domain.Query{Kind: kind})
 	if err != nil {
 		return "", err
 	}
 	if live {
-		if _, ok := d.mux.Get(query); ok {
-			return query, nil
-		}
 		seen := map[string]bool{}
 		for _, row := range rows {
 			seen[row.ID] = true
@@ -307,10 +328,15 @@ func (d *Dispatcher) resolveTargetRef(ctx context.Context, kind, query string, a
 	}
 	label := d.store.LabelPropForKind(ctx, kind)
 	if allowNew {
-		// A new name must never bind to text buried in unrelated properties.
+		// A new name must never bind to text buried in unrelated properties, and a new ID to
+		// nothing that is only similar.
+		enough := domain.ScoreLabelFuzzy
+		if domain.NamesID(kind, query, rows) {
+			enough = domain.ScoreExactLabel
+		}
 		rows = slices.DeleteFunc(rows, func(row domain.Record) bool {
 			score, _ := domain.MatchRecord(row, label, query)
-			return score < domain.ScoreLabelFuzzy
+			return score < enough
 		})
 	}
 	rec, err := store.ResolveCandidates(kind, label, query, rows)
