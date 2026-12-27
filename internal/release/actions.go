@@ -87,6 +87,9 @@ func (b *Book) AddPart(ctx context.Context, releaseID, entryID, branch, commit s
 			try = max(1, rel.IntProp("tries"))
 		}
 		props["try"] = try
+		if err := b.linkNew(ctx, props); err != nil {
+			return err
+		}
 		part, err = b.store.Create(ctx, kindPart, "", withoutEmpty(props))
 		return err
 	})

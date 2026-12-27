@@ -126,10 +126,15 @@ func (b *Book) takePart(ctx context.Context, rel domain.Record, firstRun string,
 		return err
 	}
 	props["worktreeId"] = wt
+	at, _ := more["createdAt"].(time.Time)
+	if at.IsZero() { // of old ones linkParts takes care
+		if err := b.linkNew(ctx, props); err != nil {
+			return err
+		}
+	}
 	for name, value := range more {
 		props[name] = value
 	}
-	at, _ := more["createdAt"].(time.Time)
 	delete(props, "createdAt")
 	part, err := b.make(ctx, kindPart, idOf(kindPart, firstRun, e.ID), props, at)
 	if err != nil {
