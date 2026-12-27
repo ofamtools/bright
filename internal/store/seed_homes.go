@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 
 	"bright/internal/domain"
 )
@@ -90,7 +91,13 @@ func seedNounHomes(ctx context.Context, s *Store) error {
 	_, err := ApplySeedBatchOnce(ctx, s, "pane-dotbar-never-v1", "Default pane showInDotBar to never", "v1", func() (int, error) {
 		ref := domain.Ref{Kind: "noun", ID: "pane"}
 		rec, err := s.Get(ctx, ref)
-		if err != nil || rec.StringProp(domain.ShowInDotBarProp) != domain.DotBarLive {
+		if errors.Is(err, ErrNotFound) {
+			return 0, nil // the user removed this noun
+		}
+		if err != nil {
+			return 0, err
+		}
+		if rec.StringProp(domain.ShowInDotBarProp) != domain.DotBarLive {
 			return 0, nil
 		}
 		if _, err := s.SetProperty(ctx, ref, domain.ShowInDotBarProp, domain.DotBarNever); err != nil {

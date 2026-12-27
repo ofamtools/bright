@@ -15,6 +15,7 @@ import (
 // which scroll. It holds everything Draw needs, so drawing reads no data.
 type Bound struct {
 	view     string
+	template string
 	root     domain.Record
 	head     []row
 	rows     []row
@@ -79,6 +80,9 @@ func (s Spot) Action() (string, map[string]any) { return s.enter.id, s.enter.arg
 
 // View is the ID of the view that was drawn.
 func (b Bound) View() string { return b.view }
+
+// Template is the page template that the drawn view asks for.
+func (b Bound) Template() string { return b.template }
 
 // Problem says which node of the chosen view was wrong, when another view was drawn for it.
 func (b Bound) Problem() string { return b.problem }

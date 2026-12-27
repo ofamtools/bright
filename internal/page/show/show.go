@@ -140,7 +140,7 @@ func (p *Page) refresh(s page.Snapshot) {
 	files, same := len(filesOf(p.bound)), p.loaded && p.loadedRef == p.ref
 	p.graph, p.bound, p.crumb, p.resolvedSource = p.bindWith(s, p.schemas, p.schemasByKind)
 	p.bound, p.crumb, p.kept = p.filtered(p.bound, p.crumb, s)
-	p.navView = wantsNav(s, p.bound)
+	p.navView = p.bound.Template() == domain.TemplateNav
 	p.loadedFilter, p.loadedDirty = p.filter(s), dirtyIn(s, p.ref).Stamp
 	if at := p.cursor.At(p.bound.Len()); same && at >= files && at > 0 {
 		p.cursor.Select(at+len(filesOf(p.bound))-files, p.bound.Len()) // the files are above it

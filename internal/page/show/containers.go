@@ -12,15 +12,6 @@ import (
 // template nav the list of sections. A direction goes to a container, enter goes into it, and
 // esc one level back. See docs/designs/container-focus.md.
 
-func wantsNav(s page.Snapshot, b view.Bound) bool {
-	for rec := range s.Records("view") {
-		if rec.ID == b.View() {
-			return rec.Template() == domain.TemplateNav
-		}
-	}
-	return false
-}
-
 // sectionAt is the section that spot at is in.
 func sectionAt(sections []view.Section, at int) int {
 	in := 0
