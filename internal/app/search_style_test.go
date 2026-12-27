@@ -1,9 +1,17 @@
 package app
 
 import (
+	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
+	"bright/internal/domain"
+	"bright/internal/page"
+	"bright/internal/page/files"
 	"bright/internal/page/picker"
+	"bright/internal/page/result"
+	"bright/internal/render"
 )
 
 func (h *uiHarness) cursorRow() int { return motionTargetPos(h.a.motionTarget(h.a.baseFacts())) }
@@ -62,6 +70,61 @@ func TestSearchStepsThroughTheMatches(t *testing.T) {
 		h.press(step.key)
 		if got := pickerCursor(h.a); got != step.row {
 			t.Fatalf("%s goes to row %d, want %d", step.key, got, step.row)
+		}
+	}
+}
+
+// The files window is a dialog with a search box of its own: enter leaves it too, and n and N
+// step through what it finds.
+func TestFilesWindowIsSearched(t *testing.T) {
+	h := newUI(t)
+	h.a.lookForFile(fileTree(t))
+	h.press("/")
+	h.text("beta")
+	h.press("alt+/")
+	h.press("enter")
+	if text, typing, on := h.a.typedFilter(); !on || typing || text != "beta" || h.a.ui.currentOverlay() != overlayFiles {
+		t.Fatalf("after enter: filter %v, typing %v, text %q, overlay %q", on, typing, text, h.a.ui.currentOverlay())
+	}
+	h.press("n")
+	if p := h.a.hosted.dialogs.open[0].page().(*files.Page); filepath.Base(p.FocusedPath()) != "beta" {
+		t.Errorf("n goes to %q: %s", p.FocusedPath(), h.a.ui.statusMsg)
+	}
+}
+
+// The palette finds an action by the key that it has now, not by the one it was made with.
+func TestPaletteSearchKnowsTheKeysInUse(t *testing.T) {
+	h := newUI(t)
+	h.press(":")
+	for i, e := range h.a.overlayActionItems(h.a.currentFacts()) {
+		if e.key == "" || e.key == e.spec.DefaultKey {
+			continue
+		}
+		matcher := domain.CompileFilterMode(domain.FilterModeSpec{ID: "substring", MatchType: "substring"}, e.key)
+		if rows, _ := h.a.matchingRows(matcher); !slices.Contains(rows, i) {
+			t.Errorf("%s is not found by its key %q", e.spec.ID, e.key)
+		}
+		return
+	}
+	t.Fatal("no action has another key than its first one")
+}
+
+func TestResultTextIsSearched(t *testing.T) {
+	for _, style := range []string{styleFilter, styleSearch} {
+		h := newUI(t)
+		h.a.runSearchStyle(map[string]any{"style": style})
+		p := result.Spec().New()
+		text := strings.Repeat("nothing\n", 60) + "zebra\n" + strings.Repeat("nothing\n", 60)
+		s := newPageSnapshot(h.a)
+		p.Do(page.Settle{W: 100, H: 20}, s)
+		p.Do(page.Answered{Answer: page.Answer{Title: "Read", Action: "x", Data: text, Shown: true}}, s)
+		for _, r := range "zebra" {
+			p.Do(page.Search{Rune: r}, s)
+		}
+		h.a.screen.Clear(render.DefaultPalette().Bg)
+		p.Draw(page.Canvas{Screen: h.a.screen, Area: render.Rect{W: 100, H: 20}, Palette: render.DefaultPalette()}, s)
+		if !strings.Contains(screenText(h.a), "zebra") {
+			t.Errorf("%s does not go to the line:\n%s", style, screenText(h.a))
 		}
 	}
 }

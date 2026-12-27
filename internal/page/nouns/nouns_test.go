@@ -25,6 +25,8 @@ type fakeSnap struct {
 	flags   map[string]bool
 }
 
+func (fakeSnap) FilterMode(string) domain.FilterModeSpec { return domain.ResolveFilterMode(nil, "") }
+
 func newFakeSnap() *fakeSnap {
 	return &fakeSnap{
 		records: map[domain.Ref]domain.Record{},

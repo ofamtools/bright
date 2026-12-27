@@ -727,7 +727,7 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 		if p.modal {
 			p.searching = true
 		}
-	case "exit_search":
+	case "exit_search", "normal":
 		if p.modal && p.searching {
 			p.searching = false
 		}

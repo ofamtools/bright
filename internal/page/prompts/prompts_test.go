@@ -2,6 +2,7 @@ package prompts
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 	"testing"
 
@@ -36,6 +37,14 @@ func (s stubSnap) Latest(kind string, limit int) []domain.Record {
 		return src[:limit]
 	}
 	return src
+}
+
+func (s stubSnap) FilterMode(kind string) domain.FilterModeSpec {
+	mode := domain.ResolveFilterMode(nil, "")
+	if s.flags["search"] {
+		return mode.KeepingRows()
+	}
+	return mode
 }
 
 func (s stubSnap) Schemas() []domain.NounSchema { return s.schemas }
@@ -626,5 +635,48 @@ func TestClickRowsAndBreadcrumbs(t *testing.T) {
 	p.Do(page.Click{Kind: rootCrumb.Kind, ID: rootCrumb.ID, Index: rootCrumb.Index}, s)
 	if got := p.Facts(s).Extra["depth"]; got != "0" {
 		t.Fatalf("after clicking root crumb: depth=%q, want 0", got)
+	}
+}
+
+// As a search the rows stay, and those that match are the ones the filter would leave.
+func TestFoundAreTheRowsOfTheFilter(t *testing.T) {
+	for _, tc := range []struct {
+		folder int // the root folder to open, or -1
+		text   string
+	}{{-1, "general"}, {-1, "adversarial"}, {0, "project"}, {0, "gemini-2.5-pro"}, {2, "slice"}} {
+		type rowID struct {
+			target navTarget
+			ref    domain.Ref
+		}
+		rows := func(search bool) (all, found map[rowID]bool, size int) {
+			s := sampleSnap()
+			s.flags = map[string]bool{"search": search, "ui.prompts_page": true}
+			p := Spec().New().(*Page)
+			p.Do(page.Settle{W: 120, H: 30}, s)
+			if tc.folder >= 0 {
+				p.Do(page.Select{Index: tc.folder}, s)
+				p.Do(page.Command{Name: "activate"}, s)
+			}
+			for _, r := range tc.text {
+				p.Do(page.Search{Rune: r}, s)
+			}
+			all, found = map[rowID]bool{}, map[rowID]bool{}
+			shown := p.rows(s)
+			for _, r := range shown {
+				if r.kind != rowBack {
+					all[rowID{r.target, r.rec.Ref()}] = true
+				}
+			}
+			at, _ := p.Found(s, domain.CompileFilterMode(s.FilterMode("prompt").Narrowing(), tc.text))
+			for _, i := range at {
+				found[rowID{shown[i].target, shown[i].rec.Ref()}] = true
+			}
+			return all, found, len(shown)
+		}
+		left, _, few := rows(false)
+		_, found, many := rows(true)
+		if len(left) == 0 || many <= few || !maps.Equal(left, found) {
+			t.Errorf("%q in folder %d: the filter leaves %v of %d rows, the search finds %v", tc.text, tc.folder, left, many, found)
+		}
 	}
 }

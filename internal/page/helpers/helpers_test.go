@@ -16,6 +16,8 @@ type data struct {
 	search string
 }
 
+func (data) FilterMode(string) domain.FilterModeSpec { return domain.ResolveFilterMode(nil, "") }
+
 var now = time.Date(2026, 12, 26, 15, 0, 0, 0, time.Local)
 
 func (d data) Now() time.Time { return now }
@@ -213,4 +215,18 @@ func TestInspectorShowsWhatHasTheFocus(t *testing.T) {
 	if about := p.Facts(data{}).About; about == nil || about.Line != "hidden" {
 		t.Errorf("%+v", about)
 	}
+}
+
+// n and N also stop on a kind of call that does not run now.
+func TestFoundHasTheKinds(t *testing.T) {
+	name := domain.AIKindName(domain.AISummary)
+	p := newPage(calls())
+	p.Do(page.Settle{W: 132, H: 30}, data{search: name})
+	at, _ := p.Found(data{}, domain.CompileFilterMode(domain.ResolveFilterMode(nil, ""), name))
+	for _, i := range at {
+		if p.rows[i].kind == domain.AISummary {
+			return
+		}
+	}
+	t.Errorf("%q is not among the rows %v", name, at)
 }

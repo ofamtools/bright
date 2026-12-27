@@ -89,6 +89,9 @@ func TestEveryPageWithAFilterModeUsesIt(t *testing.T) {
 				"decision":  {"title": "Z1 Q2 X3 V4", "status": "open"},
 				"checklist": {"title": "Z1 Q2 X3 V4"},
 			} {
+				if tc.id == "focus" && (kind == "question" || kind == "decision") {
+					continue // Focus shows what waits for an answer, whatever is typed
+				}
 				u.add(kind, "seed-"+kind, props)
 			}
 			u.a.openHostedPage(tc.id, nil)

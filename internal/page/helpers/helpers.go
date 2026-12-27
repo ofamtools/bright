@@ -329,7 +329,7 @@ func (p *Page) fillBright(add func(row)) {
 				add(one)
 			}
 		}
-		if r.kind = kind.Kind; !runs && p.show == showAll && searchbox.Matches(p.match, p.search, domain.AIKindName(kind.Kind), kind.Note) {
+		if r.kind = kind.Kind; !runs && p.show == showAll && p.findsKind(p.match, kind.Kind, kind.Note) {
 			add(r)
 		}
 	}
@@ -346,11 +346,24 @@ func (p *Page) finds(match domain.FilterMatcher, c domain.AICall) bool {
 	return searchbox.Matches(match, p.search, c.Title(), c.About, c.StartedBy, c.Model, c.Result, c.Error, c.State, c.Run)
 }
 
-// Found are the calls that match. A call that is open is read, not searched.
+func (p *Page) findsKind(match domain.FilterMatcher, kind, note string) bool {
+	return searchbox.Matches(match, p.search, domain.AIKindName(kind), note)
+}
+
+// Found are the rows that match. A call that is open is read, not searched.
 func (p *Page) Found(_ page.Snapshot, match domain.FilterMatcher) ([]int, bool) {
 	var found []int
+	if p.open != 0 {
+		return nil, true
+	}
 	for i, r := range p.rows {
-		if p.open == 0 && p.finds(match, r.call) {
+		ok := false
+		if r.kind != "" {
+			ok = p.findsKind(match, r.kind, p.view.Kind(r.kind).Note)
+		} else {
+			ok = p.finds(match, r.call)
+		}
+		if ok {
 			found = append(found, i)
 		}
 	}

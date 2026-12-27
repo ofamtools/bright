@@ -26,6 +26,8 @@ type fakeSnap struct {
 	runs     map[string]page.RunInfo
 }
 
+func (fakeSnap) FilterMode(string) domain.FilterModeSpec { return domain.ResolveFilterMode(nil, "") }
+
 func (fakeSnap) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
 	return nil, render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}
 }

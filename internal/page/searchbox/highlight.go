@@ -1,6 +1,7 @@
 package searchbox
 
 import (
+	"slices"
 	"strings"
 
 	"bright/internal/domain"
@@ -157,8 +158,11 @@ func Matches(m domain.FilterMatcher, text, title string, more ...string) bool {
 	}
 	all := title + "\n" + strings.Join(more, "\n")
 	if !m.Fuzzy() {
-		_, ok := m.MatchText(all)
-		return ok
+		// Each text also by itself, because an exact match has to be all of it.
+		return slices.ContainsFunc(append([]string{all}, more...), func(one string) bool {
+			_, ok := m.MatchText(one)
+			return ok
+		})
 	}
 	all = strings.ToLower(all)
 	for _, word := range strings.Fields(strings.ToLower(text)) {

@@ -246,7 +246,7 @@ func (p *Page) findText(s page.Snapshot) {
 		p.view = viewList
 		return
 	}
-	match := p.search.Matcher(s, "")
+	match := domain.CompileFilterMode(searchbox.Mode(s, "").Narrowing(), p.search.Text())
 	for i, line := range p.textLines(p.layout().w, render.DefaultPalette()) {
 		if _, ok := match.MatchText(line.Text); ok && !match.IsEmpty() {
 			p.scroll = i

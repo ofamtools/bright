@@ -73,7 +73,11 @@ func (u *uiState) leaveSearch() { u.searchEditing = false }
 // off where nothing is open that filters, such as in a form.
 func (a *App) typedFilter() (text string, typing, on bool) {
 	if f, open := a.dialogFacts(); open {
-		return f.EditText, f.Editing, f.ModeFor != ""
+		text = f.EditText
+		if text == "" && f.Search != nil {
+			text = f.Search.Text // the files window has a search box of its own
+		}
+		return text, f.Editing, f.ModeFor != ""
 	}
 	switch a.ui.currentOverlay() {
 	case overlayPalette, overlayActions:
@@ -186,8 +190,8 @@ func nextMatch(rows []int, pos, delta int) int {
 func (a *App) matchingRows(matcher domain.FilterMatcher) (rows []int, known bool) {
 	over := a.ui.currentOverlay()
 	if !a.dialogOpen() && (over == overlayPalette || over == overlayActions) {
-		for i, e := range a.overlayActionsList(a.currentFacts()) {
-			if _, ok := matcher.MatchFields(e.Title, e.ID, actionHaystack(e, e.DefaultKey)); ok {
+		for i, e := range a.overlayActionItems(a.currentFacts()) {
+			if _, ok := matcher.MatchFields(e.spec.Title, e.spec.ID, actionHaystack(e.spec, e.key)); ok {
 				rows = append(rows, i)
 			}
 		}

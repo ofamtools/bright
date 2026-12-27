@@ -86,8 +86,31 @@ func (p *Page) nestedEnabled(s page.Snapshot) bool {
 }
 
 func (p *Page) rows(s page.Snapshot) []navRow {
+	return p.rowsBy(s, p.search.Matcher(s, "prompt"))
+}
+
+func (p *Page) rowsBy(s page.Snapshot, match domain.FilterMatcher) []navRow {
 	lk, key, parent := p.currentLevel()
-	return buildRows(s, lk, key, parent, p.search.Text(), p.nestedEnabled(s))
+	return buildRows(s, lk, key, parent, lookup{text: p.search.Text(), match: match}, p.nestedEnabled(s))
+}
+
+// Found are the folders and prompts that the filter would leave.
+func (p *Page) Found(s page.Snapshot, match domain.FilterMatcher) ([]int, bool) {
+	left := map[string]bool{}
+	kept := p.rowsBy(s, match)
+	id := rowID(kept)
+	for i, r := range kept {
+		left[id(i)] = r.kind != rowBack
+	}
+	var found []int
+	rows := p.rows(s)
+	id = rowID(rows)
+	for i := range rows {
+		if left[id(i)] {
+			found = append(found, i)
+		}
+	}
+	return found, true
 }
 
 func rowHeight(rows []navRow, row int, first bool) int {

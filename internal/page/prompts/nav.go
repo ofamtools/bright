@@ -265,10 +265,9 @@ func backRow(parentLabel string) navRow {
 	}
 }
 
-func buildRows(s page.Snapshot, level navLevelKind, key, parentLabel, search string, nested bool) []navRow {
+func buildRows(s page.Snapshot, level navLevelKind, key, parentLabel string, needle lookup, nested bool) []navRow {
 	all := allPrompts(s)
 	projByID, projs := projectIndex(s)
-	needle := lookup{text: search, match: domain.CompileFilterMode(searchbox.Mode(s, "prompt"), search)}
 
 	if !nested {
 		filtered := filterPrompts(all, needle)
