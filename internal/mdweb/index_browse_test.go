@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -66,5 +67,40 @@ func TestIndexBrowseStaysInTheServedFolder(t *testing.T) {
 	}
 	if code, _ := browse(t, h, work); code != http.StatusForbidden {
 		t.Errorf("above the root = %d, want 403", code)
+	}
+}
+
+func TestIndexBrowseShowsOnlyLinksThatStayInTheServedFolder(t *testing.T) {
+	work := t.TempDir()
+	mustWriteFile(t, filepath.Join(work, "real", "Docs", "a.md"), "# A\n")
+	mustWriteFile(t, filepath.Join(work, "outside", "secret.md"), "# S\n")
+	// The served folder itself lies behind a link, on every system.
+	root := filepath.Join(work, "root")
+	for link, target := range map[string]string{
+		root:                                     filepath.Join(work, "real"),
+		filepath.Join(work, "real", "out"):       filepath.Join(work, "outside"),
+		filepath.Join(work, "real", "secret.md"): filepath.Join(work, "outside", "secret.md"),
+		filepath.Join(work, "real", "gone.md"):   filepath.Join(work, "nowhere.md"),
+		filepath.Join(work, "real", "linked"):    filepath.Join(work, "real", "Docs"),
+		filepath.Join(work, "real", "linked.md"): filepath.Join(work, "real", "Docs", "a.md"),
+	} {
+		if err := os.Symlink(target, link); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := NewHandler(Config{RootDir: root, IndexPath: "memory"})
+	defer h.Close()
+
+	code, got := browse(t, h, "")
+	want := []browseEntry{
+		{"Docs", filepath.Join(root, "Docs"), true},
+		{"linked", filepath.Join(root, "Docs"), true},
+		{"linked.md", filepath.Join(root, "linked.md"), false},
+	}
+	if code != http.StatusOK || !slices.Equal(got.Entries, want) {
+		t.Fatalf("root = %d %+v, want %+v", code, got.Entries, want)
+	}
+	if code, got := browse(t, h, got.Entries[1].Path); code != http.StatusOK || len(got.Entries) != 1 {
+		t.Errorf("linked folder = %d %+v", code, got)
 	}
 }

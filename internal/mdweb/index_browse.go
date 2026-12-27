@@ -73,10 +73,15 @@ func (h *Handler) browseFolder(dir string) (browseListing, error) {
 	for _, e := range found {
 		entry := browseEntry{Name: e.Name(), Path: filepath.Join(abs, e.Name()), Dir: e.IsDir()}
 		if e.Type()&os.ModeSymlink != 0 {
-			// A scan does not follow a link, so the folder behind it is offered.
-			if real, err := filepath.EvalSymlinks(entry.Path); err == nil {
+			real, err := filepath.EvalSymlinks(entry.Path)
+			if !h.cfg.AllowAnyLocalFile && (err != nil || !containsPath(h.evalRoot, filepath.Clean(real))) {
+				// A link that leads out of the served folder is not shown.
+				continue
+			}
+			if err == nil {
+				// A scan does not follow a link, so the folder behind it is offered.
 				if info, err := os.Stat(real); err == nil && info.IsDir() {
-					entry.Path, entry.Dir = real, true
+					entry.Path, entry.Dir = h.servedPath(filepath.Clean(real)), true
 				}
 			}
 		}
@@ -97,4 +102,17 @@ func (h *Handler) browseFolder(dir string) (browseListing, error) {
 		return strings.ToLower(a.Name) < strings.ToLower(b.Name)
 	})
 	return out, nil
+}
+
+// servedPath names a resolved path the way the server names its root, which may
+// itself lie behind a link (/tmp on a Mac). Other paths stay as they are.
+func (h *Handler) servedPath(real string) string {
+	if h.cfg.AllowAnyLocalFile {
+		return real
+	}
+	rel, err := filepath.Rel(h.evalRoot, real)
+	if err != nil {
+		return real
+	}
+	return filepath.Join(h.rootDir, rel)
 }
