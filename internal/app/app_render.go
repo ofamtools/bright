@@ -76,6 +76,7 @@ func (a *App) renderAndFlush(w io.Writer) {
 	// 2b. Snapshot all rendered indicators before overlays/modals cover them, and apply any active highlight.
 	a.captureRenderedIndicators()
 	a.applyIndicatorHighlight(pal)
+	a.drawRecordTimeOverlay(pal)
 
 	// 3. Universal Reusable Overlay (Palette / Actions / Help / Input)
 	if a.ui.overlay != overlayNone {

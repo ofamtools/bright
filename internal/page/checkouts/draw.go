@@ -172,6 +172,7 @@ func (f frame) row(c page.Canvas, s page.Snapshot, y int, rec domain.Record, mar
 		strip = mark.Color
 	}
 	c.Screen.SetCell(f.inner-stripWidth, y, vt.Cell{Rune: '▎', FG: strip, BG: bg, Width: 1})
+	c.Screen.MarkRecord(rec, area)
 	c.Screen.AddHit(render.HitZone{Rect: area, Scope: "page", Kind: "row", ID: rec.ID, Index: i})
 	return row{screen: c.Screen, pal: pal, bg: bg, y: y, selected: selected, starred: starred}
 }

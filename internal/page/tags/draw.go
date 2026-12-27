@@ -117,6 +117,7 @@ func (p *Page) drawTags(c page.Canvas, lay layout) {
 		if row.count() > 0 {
 			c.Screen.DrawText(x+w-countW, y, countW, fmt.Sprintf("%*d", countW, row.count()), pal.Muted, bg, 0)
 		}
+		c.Screen.MarkRecord(row.record(), render.Rect{X: x, Y: y, W: w, H: 1})
 		c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: x, Y: y, W: w, H: 1}, Scope: "page", Kind: "tag", ID: row.title(), Index: i})
 		drawn++
 	}

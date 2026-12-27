@@ -134,7 +134,11 @@ func (b Bound) DrawInline(scr *render.Screen, x, y, w int, pal render.Palette, b
 		return 0
 	}
 	f := Frame{Screen: scr, Area: render.Rect{X: x, Y: y, W: w, H: 1}, Palette: pal}
-	return b.head[0].draw(f, x, y, x+w, y+1, bg)
+	n := b.head[0].draw(f, x, y, x+w, y+1, bg)
+	if n > 0 && b.head[0].kind != "dots" && b.head[0].kind != "rule" {
+		scr.MarkRecord(b.root, render.Rect{X: x, Y: y, W: w, H: n})
+	}
+	return n
 }
 
 // DotRows is the number of lines a dot strip takes: none, the strip, or the strip and the
@@ -188,11 +192,18 @@ func (b Bound) Draw(f Frame) int {
 		scr.DrawTruncated(a.X, y, a.W, "! "+b.problem+" · showing "+b.view, pal.Rose, pal.Bg, vt.AttrBold)
 		y++
 	}
+	headMarked := false
 	for _, r := range b.head {
 		if y >= bottom {
 			break
 		}
-		y += r.draw(f, a.X, y, right, bottom, pal.Bg)
+		rowY := y
+		h := r.draw(f, a.X, y, right, bottom, pal.Bg)
+		if !headMarked && h > 0 && r.kind != "dots" && r.kind != "rule" {
+			scr.MarkRecord(b.root, render.Rect{X: a.X, Y: rowY, W: a.W, H: h})
+			headMarked = true
+		}
+		y += h
 	}
 	y += f.Inset.Draw(b.root.Ref(), render.Rect{X: a.X, Y: y, W: a.W, H: bottom - y - 5}) + 1
 	room := max(1, bottom-1-y)
@@ -222,7 +233,12 @@ func (b Bound) Draw(f Frame) int {
 				scr.SetCell(a.X-1, line, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 			}
 		}
-		y += r.draw(f, a.X+1, y, right, bottom, bg)
+		rowY := y
+		h := r.draw(f, a.X+1, y, right, bottom, bg)
+		if h > 0 && r.kind != "dots" && r.kind != "rule" && !r.rec.Ref().IsZero() && r.rec.Ref() != b.root.Ref() {
+			scr.MarkRecord(r.rec, render.Rect{X: a.X + 1, Y: rowY, W: right - (a.X + 1), H: h})
+		}
+		y += h
 		if i == f.Cursor {
 			y += f.Inset.Draw(r.below(b.root.Ref()), render.Rect{X: a.X, Y: y, W: a.W, H: room - 3})
 		}

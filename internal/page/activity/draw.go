@@ -208,6 +208,7 @@ func (p *Page) drawRows(c page.Canvas, r render.Rect, entries []entry, cur, star
 				c.Screen.DrawTruncated(titleX, y, remW, title, titleFG, bg, titleAttr)
 			}
 		}
+		c.Screen.MarkRecord(e.rec, render.Rect{X: r.X, Y: y, W: r.W, H: 1})
 		c.Screen.AddHit(render.HitZone{
 			Rect:  render.Rect{X: r.X - 1, Y: y, W: r.W + 1, H: 1},
 			Scope: "page", Kind: "row", ID: e.rec.ID, Index: i,

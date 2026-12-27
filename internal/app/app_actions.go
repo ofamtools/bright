@@ -333,6 +333,14 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		}
 		a.openThemePicker()
 		return
+	case "ui.time_overlay.pick":
+		_, hasProp := args["prop"]
+		if hasProp || strings.TrimSpace(domain.FormatValue(args["format"])) != "" {
+			a.runAction("ui.time_overlay.pick", args)
+			return
+		}
+		a.openRecordTimeOverlayPicker(rec, ok)
+		return
 	case "ui.page.pick":
 		if pg := domain.FormatValue(args["page"]); pg != "" {
 			a.runAction("ui.page.goto", map[string]any{"page": pg})
