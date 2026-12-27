@@ -1,0 +1,162 @@
+{
+  "actions": [
+    {
+      "id": "decision.ask",
+      "noun": "decision",
+      "verb": "ask",
+      "title": "Ask the owner to decide",
+      "description": "Ask the owner for a decision: what it is about in details, the choices, and the one you suggest. The answer is typed into your pane. For several at once, give questions.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "ask decision",
+      "params": [
+        {
+          "name": "title",
+          "type": "string",
+          "description": "What the owner has to decide, as a question"
+        },
+        {
+          "name": "details",
+          "type": "string",
+          "description": "Markdown: a short explanation of what you ask and in what context, and what each option means. Write files and URLs as [label](URL); for a local path take the URL that bright web url \u003cpath\u003e prints"
+        },
+        {
+          "multiple": true,
+          "name": "choices",
+          "type": "json",
+          "description": "The options, one flag for each"
+        },
+        {
+          "name": "recommended",
+          "type": "string",
+          "description": "The option you suggest, word for word as in choices"
+        },
+        {
+          "name": "several",
+          "type": "bool",
+          "description": "More than one option may be picked"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref"
+        },
+        {
+          "targetKind": "lane",
+          "name": "laneId",
+          "type": "ref"
+        },
+        {
+          "targetKind": "project",
+          "name": "projectId",
+          "type": "ref"
+        },
+        {
+          "targetKind": "run",
+          "name": "runId",
+          "type": "ref",
+          "description": "The run that waits for it"
+        },
+        {
+          "targetKind": "queue_entry",
+          "name": "queueEntryId",
+          "type": "ref",
+          "description": "What waits in a queue until it is decided"
+        },
+        {
+          "name": "groupId",
+          "type": "string",
+          "description": "Same for decisions that belong together"
+        },
+        {
+          "name": "groupTitle",
+          "type": "string",
+          "description": "Heading of the group"
+        },
+        {
+          "name": "questions",
+          "type": "json",
+          "description": "Several decisions as one group: objects with title, details, choices, recommended, several"
+        }
+      ]
+    },
+    {
+      "id": "decision.answer",
+      "noun": "decision",
+      "verb": "answer",
+      "title": "Answer a decision",
+      "description": "Save the answer and type it into the pane of the waiting agent. Give the text, the picked options, notes, or a mix.",
+      "tier": "high",
+      "mode": "minor.decision",
+      "defaultKey": "a",
+      "shortLabel": "answer",
+      "when": "focusedKind==decision",
+      "params": [
+        {
+          "targetKind": "decision",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "answer",
+          "type": "string",
+          "description": "The answer as text"
+        },
+        {
+          "name": "picked",
+          "type": "json",
+          "description": "The picked options"
+        },
+        {
+          "name": "notes",
+          "type": "string",
+          "description": "What the owner adds in their own words"
+        }
+      ]
+    },
+    {
+      "id": "decision.dismiss",
+      "noun": "decision",
+      "verb": "dismiss",
+      "title": "Dismiss a decision",
+      "description": "Close a decision without an answer.",
+      "tier": "atomic",
+      "mode": "minor.decision",
+      "defaultKey": "x",
+      "shortLabel": "dismiss",
+      "when": "focusedKind==decision",
+      "params": [
+        {
+          "targetKind": "decision",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "decision.reopen",
+      "noun": "decision",
+      "verb": "reopen",
+      "title": "Open a decision again",
+      "description": "Make an answered or dismissed decision wait for an answer again. The old answer stays until there is a new one.",
+      "tier": "atomic",
+      "mode": "minor.decision",
+      "shortLabel": "open again",
+      "params": [
+        {
+          "targetKind": "decision",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

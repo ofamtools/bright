@@ -7,28 +7,6 @@ import (
 	"bright/internal/domain"
 )
 
-func homeSettings() map[string]map[string]any {
-	return map[string]map[string]any{
-		domain.EnterOpensHomeSetting: {
-			"title": "Enter Opens a Record Where You Work on It", "value": true, "valueType": "bool", "category": "display",
-			"description": "Enter on a record goes to the page its noun names in opensOn (a task to Tasks, a setting to Config, a worktree to Worktrees) and puts the focus on it there. g o still opens the record as itself. Off: only panes, turns, questions and tasks have a page, as before.",
-		},
-	}
-}
-
-func homeNounProps() map[string][]map[string]any {
-	return map[string][]map[string]any{
-		"noun": {
-			{"name": domain.OpensOnProp, "type": string(domain.PropString)},
-			{"name": domain.ShowPageProp, "type": string(domain.PropString), "description": "The page that shows a record of this noun when a link to it is followed, such as a dot: show (its record page), self (the custom page itself), custom:ID, or the name of a page. Several names with spaces: the first that lists the record."},
-			{"name": domain.ShowPagesProp, "type": string(domain.PropJSON), "description": "Another page for links on one page, such as {\"tasks\": \"show\", \"page:my-page\": \"custom:other\"}."},
-			{"name": domain.ShowInDotBarProp, "type": string(domain.PropEnum), "options": []string{domain.DotBarAlways, domain.DotBarLive, domain.DotBarNever}, "description": "If records of this noun are dots on the records they are linked to. live: only while it runs. dot.list and the record page have them in any case."},
-		},
-		"page": {templateProp("How the page is laid out. nav: its headings and sections in a list on the left, the text beside it.")},
-		"view": {templateProp("How a view of shape show is laid out. nav: its sections in a list on the left, the content beside it.")},
-	}
-}
-
 // nounHomes is where enter takes the records of the nouns that come with Bright.
 func nounHomes() map[string]string {
 	return map[string]string{
@@ -43,10 +21,6 @@ func nounHomes() map[string]string {
 		"profile": "config", "harness": "config", "pomodoro": "config", "filter_mode": "config",
 		"noun": "nouns", "tag": "tags", "release": "releases", "queue": "queues", "queue_entry": "queues", "dictation": "audio",
 	}
-}
-
-func templateProp(description string) map[string]any {
-	return map[string]any{"name": domain.TemplateProp, "type": string(domain.PropEnum), "options": domain.Templates(), "description": description}
 }
 
 // nounShowPages is where a link to a record goes, for the nouns with another page than the

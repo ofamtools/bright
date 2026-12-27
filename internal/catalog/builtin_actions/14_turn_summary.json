@@ -1,0 +1,23 @@
+{
+  "actions": [
+    {
+      "id": "turn.summarize_again",
+      "noun": "turn",
+      "verb": "summarize_again",
+      "title": "Make this summary again",
+      "description": "Let the model make a new summary of a finished turn from its whole answer, in the background and within the calls per hour. The old one stays until then, and is in the history of the turn after it. A summary that was edited by hand is never replaced.",
+      "tier": "mid",
+      "mode": "minor.turn",
+      "shortLabel": "summary again",
+      "when": "focusedKind==turn",
+      "params": [
+        {
+          "targetKind": "turn",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

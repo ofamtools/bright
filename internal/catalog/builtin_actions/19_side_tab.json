@@ -1,0 +1,126 @@
+{
+  "actions": [
+    {
+      "id": "page.tabs",
+      "noun": "page",
+      "verb": "tabs",
+      "title": "List page tabs",
+      "description": "The list of pages as the owner sees it: the main pages, the tasks of the Agents page, the new pages of agents and the pinned pages, with what is new and how many panes work or wait. Also says where the tabs are and how the list is in a wide, middle and small window.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "list tabs"
+    },
+    {
+      "id": "ui.tabs.focus",
+      "noun": "ui",
+      "verb": "tabs_focus",
+      "title": "Go to the list of pages",
+      "description": "Put the keys into the list of pages at the side, or back into the page. When the list is folded or hidden it opens over the page.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g \\",
+      "shortLabel": "side tabs",
+      "surface": "window"
+    },
+    {
+      "id": "ui.tabs.fold",
+      "noun": "ui",
+      "verb": "tabs_fold",
+      "title": "Fold or open the list of pages",
+      "description": "Fold the list of pages at the side to icons, or open it. In a small window it hides the list. Bright keeps it for windows of this size.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g |",
+      "shortLabel": "fold tabs",
+      "params": [
+        {
+          "name": "state",
+          "type": "string",
+          "description": "What it becomes. Without it: open, or closed when it is open.",
+          "enum": [
+            "open",
+            "folded",
+            "hidden"
+          ]
+        }
+      ],
+      "surface": "window"
+    },
+    {
+      "id": "ui.tabs.open",
+      "noun": "ui",
+      "verb": "tabs_open",
+      "title": "Open a page of the list",
+      "description": "Open the page of a row. On a task: the Agents page with only its panes.",
+      "tier": "atomic",
+      "mode": "minor.side_tabs",
+      "defaultKey": "enter",
+      "shortLabel": "open",
+      "params": [
+        {
+          "name": "tab",
+          "type": "string",
+          "description": "A row of the list, as page.tabs names it: a page such as tasks, page:\u003cid\u003e, task:\u003cid\u003e or group:\u003cname\u003e. Without it: the row that has the keys."
+        }
+      ],
+      "surface": "window"
+    },
+    {
+      "id": "ui.tabs.pin",
+      "noun": "ui",
+      "verb": "tabs_pin",
+      "title": "Pin or unpin a page of the list",
+      "description": "Pin the page of a row, or take its pin off.",
+      "tier": "atomic",
+      "mode": "minor.side_tabs",
+      "defaultKey": "p",
+      "shortLabel": "pin",
+      "params": [
+        {
+          "name": "tab",
+          "type": "string",
+          "description": "A row of the list, as page.tabs names it: a page such as tasks, page:\u003cid\u003e, task:\u003cid\u003e or group:\u003cname\u003e. Without it: the row that has the keys."
+        }
+      ],
+      "surface": "window"
+    },
+    {
+      "id": "ui.tabs.close",
+      "noun": "ui",
+      "verb": "tabs_close",
+      "title": "Close a tab of the list",
+      "description": "Take the page of an agent out of the list. The page itself stays.",
+      "tier": "atomic",
+      "mode": "minor.side_tabs",
+      "defaultKey": "x",
+      "shortLabel": "close tab",
+      "params": [
+        {
+          "name": "tab",
+          "type": "string",
+          "description": "A row of the list, as page.tabs names it: a page such as tasks, page:\u003cid\u003e, task:\u003cid\u003e or group:\u003cname\u003e. Without it: the row that has the keys."
+        }
+      ],
+      "surface": "window"
+    },
+    {
+      "id": "ui.tabs.group",
+      "noun": "ui",
+      "verb": "tabs_group",
+      "title": "Open or close a group of the list",
+      "description": "Show or hide the tasks under Agents, the new pages or the pinned pages.",
+      "tier": "atomic",
+      "mode": "minor.side_tabs",
+      "defaultKey": "space",
+      "shortLabel": "group",
+      "params": [
+        {
+          "name": "tab",
+          "type": "string",
+          "description": "A row of the list, as page.tabs names it: a page such as tasks, page:\u003cid\u003e, task:\u003cid\u003e or group:\u003cname\u003e. Without it: the row that has the keys."
+        }
+      ],
+      "surface": "window"
+    }
+  ]
+}

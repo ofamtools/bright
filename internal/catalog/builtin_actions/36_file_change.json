@@ -1,0 +1,67 @@
+{
+  "actions": [
+    {
+      "id": "file.add_texts",
+      "noun": "file",
+      "verb": "add_texts",
+      "title": "Put texts into a file",
+      "description": "Put texts at the start or the end of a file, each on a line of its own. Many may do it at once: no text is lost. A text that is there already, in the same words, is not added again. A file that is not there is made.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "add texts",
+      "params": [
+        {
+          "name": "path",
+          "type": "path",
+          "required": true,
+          "description": "A whole path, from / or ~/"
+        },
+        {
+          "name": "texts",
+          "type": "json",
+          "required": true,
+          "description": "A list of texts"
+        },
+        {
+          "name": "at",
+          "type": "string",
+          "enum": [
+            "start",
+            "end"
+          ],
+          "default": "end"
+        }
+      ]
+    },
+    {
+      "id": "file.replace",
+      "noun": "file",
+      "verb": "replace",
+      "title": "Put a file in place of another",
+      "description": "Put a copy of a file in place of another in one move, and keep the old one. Done twice, it changes nothing the second time. A program is not replaced by a file that can not run.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "replace file",
+      "params": [
+        {
+          "name": "path",
+          "type": "path",
+          "required": true,
+          "description": "A whole path, from / or ~/"
+        },
+        {
+          "name": "with",
+          "type": "file",
+          "required": true,
+          "description": "The new file"
+        },
+        {
+          "name": "keep",
+          "type": "string",
+          "description": "Where the old one goes (default: beside it, with .old)"
+        }
+      ],
+      "destructive": true
+    }
+  ]
+}

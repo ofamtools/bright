@@ -1,0 +1,244 @@
+{
+  "actions": [
+    {
+      "id": "image.copy",
+      "noun": "image",
+      "verb": "copy",
+      "title": "Copy image to clipboard",
+      "description": "Copy the image file's binary image data to the OS clipboard so it can be pasted directly into apps.",
+      "tier": "atomic",
+      "mode": "minor.image",
+      "defaultKey": "C",
+      "shortLabel": "copy image",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "description": "Optional source record noun kind"
+        },
+        {
+          "targetKindFrom": "kind",
+          "allowNew": true,
+          "name": "id",
+          "type": "ref",
+          "description": "Optional source record ID"
+        },
+        {
+          "name": "path",
+          "type": "file",
+          "description": "Filesystem path (supports ~)"
+        }
+      ]
+    },
+    {
+      "id": "image.inspect",
+      "noun": "image",
+      "verb": "inspect",
+      "title": "Inspect image metadata",
+      "description": "Read image dimensions (width x height), format, MIME type, byte size, and SHA-256 from disk and sync onto the record.",
+      "tier": "atomic",
+      "mode": "minor.image",
+      "defaultKey": "N",
+      "shortLabel": "inspect image",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "description": "Optional source record noun kind"
+        },
+        {
+          "targetKindFrom": "kind",
+          "allowNew": true,
+          "name": "id",
+          "type": "ref",
+          "description": "Optional source record ID"
+        },
+        {
+          "name": "path",
+          "type": "file",
+          "description": "Filesystem path (supports ~)"
+        }
+      ]
+    },
+    {
+      "id": "image.copy_markdown",
+      "noun": "image",
+      "verb": "copy_markdown",
+      "title": "Copy Markdown image embed",
+      "description": "Copy a Markdown image embed (![title](path)) for this image to the system clipboard.",
+      "tier": "atomic",
+      "mode": "minor.image",
+      "defaultKey": "P",
+      "shortLabel": "copy md image",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "description": "Optional source record noun kind"
+        },
+        {
+          "targetKindFrom": "kind",
+          "allowNew": true,
+          "name": "id",
+          "type": "ref",
+          "description": "Optional source record ID"
+        },
+        {
+          "name": "path",
+          "type": "file",
+          "description": "Filesystem path (supports ~)"
+        }
+      ]
+    },
+    {
+      "id": "clipboard.copy_content",
+      "noun": "clipboard",
+      "verb": "copy_content",
+      "title": "Copy content to clipboard",
+      "description": "Copy the record's actual image data, text file contents, or text content property to the OS clipboard.",
+      "tier": "atomic",
+      "mode": "minor.clipboard",
+      "defaultKey": "c",
+      "shortLabel": "copy content",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "description": "Optional source record noun kind"
+        },
+        {
+          "targetKindFrom": "kind",
+          "allowNew": true,
+          "name": "id",
+          "type": "ref",
+          "description": "Optional source record ID"
+        },
+        {
+          "name": "path",
+          "type": "file",
+          "description": "Filesystem path (supports ~)"
+        }
+      ]
+    },
+    {
+      "id": "clipboard.capture",
+      "noun": "clipboard",
+      "verb": "capture",
+      "title": "Capture OS clipboard",
+      "description": "Capture the current system clipboard (image, file, or text) into Bright as an attachment record.",
+      "tier": "atomic",
+      "mode": "minor.clipboard",
+      "defaultKey": "v",
+      "shortLabel": "capture clipboard",
+      "surface": "window"
+    },
+    {
+      "id": "attachment.copy_mention",
+      "noun": "attachment",
+      "verb": "copy_mention",
+      "title": "Copy @path mention",
+      "description": "Copy the @\u003cpath\u003e attachment mention token to the OS clipboard and store it in the \"@ attachment register.",
+      "tier": "atomic",
+      "mode": "minor.attachment",
+      "defaultKey": "a",
+      "shortLabel": "copy @mention",
+      "params": [
+        {
+          "targetKind": "attachment",
+          "allowNew": true,
+          "name": "id",
+          "type": "ref",
+          "description": "Attachment record ID"
+        },
+        {
+          "name": "path",
+          "type": "file",
+          "description": "Filesystem path (supports ~)"
+        }
+      ]
+    },
+    {
+      "id": "attachment.verify",
+      "noun": "attachment",
+      "verb": "verify",
+      "title": "Verify attachment on disk",
+      "description": "Check that the attachment file exists on disk and sync its SHA-256 checksum, byte size, and MIME type.",
+      "tier": "atomic",
+      "mode": "minor.attachment",
+      "defaultKey": "S",
+      "shortLabel": "verify file",
+      "params": [
+        {
+          "targetKind": "attachment",
+          "allowNew": true,
+          "name": "id",
+          "type": "ref",
+          "description": "Attachment record ID"
+        },
+        {
+          "name": "path",
+          "type": "file",
+          "description": "Filesystem path (supports ~)"
+        }
+      ]
+    },
+    {
+      "id": "attachment.link_task",
+      "noun": "attachment",
+      "verb": "link_task",
+      "title": "Link attachment to task",
+      "description": "Link this attachment to a task (updates taskId and adds a has_attachment relation).",
+      "tier": "atomic",
+      "mode": "minor.attachment",
+      "defaultKey": "A",
+      "shortLabel": "link task",
+      "params": [
+        {
+          "targetKind": "attachment",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Attachment record ID"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref",
+          "required": true,
+          "description": "Task ID to link"
+        }
+      ]
+    },
+    {
+      "id": "attachment.link_pane",
+      "noun": "attachment",
+      "verb": "link_pane",
+      "title": "Link attachment to pane",
+      "description": "Link this attachment to an agent pane (updates paneId and adds a has_attachment relation).",
+      "tier": "atomic",
+      "mode": "minor.attachment",
+      "defaultKey": "R",
+      "shortLabel": "link pane",
+      "params": [
+        {
+          "targetKind": "attachment",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Attachment record ID"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "required": true,
+          "description": "Pane ID to link"
+        }
+      ]
+    }
+  ]
+}

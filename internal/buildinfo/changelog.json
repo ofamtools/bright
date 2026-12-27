@@ -1,5 +1,37 @@
 [
 {
+  "version": "v0.3.171",
+  "date": "2026-12-27",
+  "summary": "[[Unified Git Runner]] across repos and pipelines, [[Event-Driven Scheduler]] without 1-second polling, and [[Embedded JSON Definitions]] for built-in actions and records",
+  "changes": [
+    {
+      "text": "[[Unified Git Runner]] runs git work in Repos, Worktrees, Dirty, and Pipelines through one shared runner with clean env, timeouts, and process-group cleanup",
+      "where": "Repos ({page:repos}), Worktrees ({page:worktrees}), Dirty ({page:dirty}), and Pipelines ({page:pipelines})",
+      "open": "repos",
+      "look": "Browse Repos ({page:repos}), Worktrees ({page:worktrees}), or Dirty ({page:dirty}), or run a pipeline commit step on Pipelines ({page:pipelines}).",
+      "expect": "Git scans, merge previews, and pipeline commit hooks run without prompting or leaking caller `GIT_*` variables, stop cleanly with their child hooks if timed out or canceled, report file-only conflict lists, and still recognize running commits.",
+      "feature": "Git"
+    },
+    {
+      "text": "[[Event-Driven Scheduler]] sleeps until the next due schedule and wakes on store changes instead of polling every second",
+      "where": "Schedules ({page:schedules}) and running Pomodoro timers",
+      "open": "schedules",
+      "look": "Add or edit a schedule on Schedules ({page:schedules}), or start and pause a Pomodoro timer.",
+      "expect": "Bright wakes right away when a `schedule` or `pomodoro` record changes, ticks every second only while a Pomodoro is in focus or break, and otherwise waits quietly until the next due time.",
+      "feature": "Schedules"
+    },
+    {
+      "text": "[[Embedded JSON Definitions]] loads built-in nouns, settings, modes, themes, and catalog actions from strictly validated embedded JSON with full parity",
+      "where": "Config ({page:config}), Nouns ({page:nouns}), Data ({page:data}), and the command palette (`:`)",
+      "open": "config",
+      "look": "Open Config ({page:config}), Nouns ({page:nouns}), Data ({page:data}), or the command palette (`:`) after reloading.",
+      "expect": "All built-in actions, nouns, settings, modes, and themes load from strictly checked JSON definitions (rejecting unknown fields and preserving empty lists) and appear and behave the same as before.",
+      "feature": "Definitions"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.170",
   "date": "2026-12-27",
   "summary": "[[Contextual Settings Enum Picker]] (`g ,`) matching Config, [[Audio Reload Memory]] (`g &`, `g U`), and honest errors for `video.transcribe` and `video.extract_frames`",

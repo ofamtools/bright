@@ -1,0 +1,14 @@
+{
+  "actions": [
+    {
+      "id": "binding.gaps",
+      "noun": "binding",
+      "verb": "gaps",
+      "title": "Show open binding gaps",
+      "description": "Inspect the live global reserved key set, open available key budget (the gap), minor-mode encroachments, and chord prefix occlusions.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "binding gaps"
+    }
+  ]
+}

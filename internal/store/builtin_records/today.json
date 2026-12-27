@@ -1,0 +1,46 @@
+{
+  "settings": {
+    "agent.hooks": {
+      "category": "agents",
+      "description": "Let setup add hooks to Claude Code, Codex and Gemini CLI, so that a turn holds the exact prompt and the whole answer. Off: setup adds none; `bright setup purge` removes them.",
+      "title": "Agent Hooks",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.dot_pill_blocks": {
+      "category": "appearance",
+      "description": "Draw linked Dots as legacy 3-cell filled pill blocks separated by spaces. Off (default): compact 1-cell foreground-colored noun icons with no gaps, reserving background fill for focused or alert statuses.",
+      "title": "Legacy Pill Blocks for Dots",
+      "value": false,
+      "valueType": "bool"
+    },
+    "ui.nouns_packed_sections": {
+      "category": "ui",
+      "description": "On the Nouns page, show Missing actions right below the last action. Off: keep them at the bottom of the page.",
+      "title": "Missing Actions Right Below Actions",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.prototypes_work_pages_first": {
+      "category": "ui",
+      "description": "Show the Work pages tab first on the Prototypes page and open the page on it.",
+      "title": "Work Pages First on Prototypes",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.tasks_today_views": {
+      "category": "tasks",
+      "description": "Show switchable Assigned and Created \u0026 Modified views on Tasks Today (Y), Today page/modal (g y / g Y), Task drawer, and Inspector.",
+      "title": "Tasks Today Filter Views",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.today_includes_subtasks": {
+      "category": "tasks",
+      "description": "Count every subtask of a task marked for Today as on Today too, at any depth.",
+      "title": "Today Includes Subtasks",
+      "value": true,
+      "valueType": "bool"
+    }
+  }
+}

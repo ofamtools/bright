@@ -1,0 +1,94 @@
+{
+  "actions": [
+    {
+      "id": "ui.page.helpers",
+      "noun": "ui",
+      "verb": "page_helpers",
+      "title": "Open Helpers",
+      "description": "Open the Helpers page: every AI call that Bright makes by itself, what it was asked, what it answered and how many tokens it used.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "helpers",
+      "surface": "window"
+    },
+    {
+      "id": "helper.list",
+      "noun": "helper",
+      "verb": "list",
+      "title": "List Bright's own AI calls",
+      "description": "List the AI calls that Bright makes by itself (summaries, topics, message check): those that run now first, then the last ones, with model, time, tokens and result.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "AI calls",
+      "params": [
+        {
+          "name": "kind",
+          "type": "string",
+          "description": "Only this kind",
+          "enum": [
+            "turn_summary",
+            "summary",
+            "topics",
+            "message_check",
+            "helper"
+          ]
+        },
+        {
+          "name": "state",
+          "type": "string",
+          "description": "Only calls that went this way. Unfinished: Bright was closed before the answer came",
+          "enum": [
+            "running",
+            "done",
+            "failed",
+            "stopped",
+            "unfinished"
+          ]
+        },
+        {
+          "name": "limit",
+          "type": "int",
+          "description": "At most this many",
+          "default": 30
+        }
+      ]
+    },
+    {
+      "id": "helper.show",
+      "noun": "helper",
+      "verb": "show",
+      "title": "Show one of Bright's own AI calls",
+      "description": "Show one AI call that Bright made by itself, with the full question and the raw answer while they are kept.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "AI call",
+      "params": [
+        {
+          "name": "number",
+          "type": "int",
+          "required": true,
+          "description": "The number of the call, as helper.list says"
+        }
+      ]
+    },
+    {
+      "id": "helper.stop",
+      "noun": "helper",
+      "verb": "stop",
+      "title": "Stop an AI call",
+      "description": "Stop an AI call of Bright that runs now. It is not tried again. Only the owner can stop the check of a message.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "stop",
+      "params": [
+        {
+          "name": "number",
+          "type": "int",
+          "required": true,
+          "description": "The number of the call, as helper.list says"
+        }
+      ],
+      "destructive": true
+    }
+  ]
+}

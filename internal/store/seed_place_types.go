@@ -21,20 +21,16 @@ func placeTypes() map[string]map[string]domain.PropertyType {
 		}
 		out[noun][prop] = typ
 	}
-	for _, n := range slices.Concat(nounsInFiles(), defaultNouns(), queueNouns(), []domain.NounSchema{fileNoun()}) {
+	for _, n := range slices.Concat(nounsInFiles(), defaultNouns()) {
 		for _, p := range n.Properties {
 			add(n.Kind, p.Name, p.Type)
 		}
 	}
-	for noun, props := range runProperties() {
+	for noun, props := range fieldsInFiles() {
 		for _, p := range props {
-			add(noun, p.Name, p.Type)
+			add(noun, domain.FormatValue(p["name"]), domain.PropertyType(domain.FormatValue(p["type"])))
 		}
 	}
-	for _, p := range turnTextProps() {
-		add("turn", domain.FormatValue(p["name"]), domain.PropertyType(domain.FormatValue(p["type"])))
-	}
-	add("dir", "dirname", domain.PropDir)
 	return out
 }
 

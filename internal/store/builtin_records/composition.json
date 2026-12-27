@@ -1,0 +1,156 @@
+{
+  "settings": {
+    "ui.actions_show_related": {
+      "category": "layout",
+      "description": "Include actions for related parent records (under RELATED) after THIS NOUN in the ; contextual actions list. Turn it off to show only this noun, this page, and global.",
+      "title": "Contextual Actions Include Related Records",
+      "value": true,
+      "valueType": "bool"
+    }
+  },
+  "nouns": [
+    {
+      "labelProp": "title",
+      "kind": "image",
+      "plural": "Images",
+      "icon": "🖼",
+      "color": "magenta",
+      "description": "Image files and screenshots with dimensions, format, MIME type, clipboard copy, and Markdown embed helpers.",
+      "minorMode": "minor.image",
+      "also": [
+        "file"
+      ],
+      "columns": [
+        "title",
+        "format",
+        "width",
+        "height",
+        "mimeType",
+        "sizeBytes",
+        "path"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "path",
+          "type": "file"
+        },
+        {
+          "name": "mimeType",
+          "type": "string"
+        },
+        {
+          "name": "format",
+          "type": "string"
+        },
+        {
+          "name": "width",
+          "type": "int"
+        },
+        {
+          "name": "height",
+          "type": "int"
+        },
+        {
+          "name": "sizeBytes",
+          "type": "int"
+        },
+        {
+          "name": "sha256",
+          "type": "string"
+        },
+        {
+          "name": "description",
+          "type": "text"
+        },
+        {
+          "name": "projectId",
+          "type": "ref",
+          "targetKind": "project"
+        },
+        {
+          "name": "taskId",
+          "type": "ref",
+          "targetKind": "task"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "clipboard",
+      "plural": "Clipboard",
+      "icon": "📋",
+      "color": "amber",
+      "description": "Clipboard payloads and captures supporting content copy, capture, and attachment workflows.",
+      "minorMode": "minor.clipboard",
+      "columns": [
+        "title",
+        "source",
+        "mimeType",
+        "sizeBytes",
+        "path"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "source",
+          "type": "string"
+        },
+        {
+          "name": "mimeType",
+          "type": "string"
+        },
+        {
+          "name": "content",
+          "type": "text"
+        },
+        {
+          "name": "path",
+          "type": "file"
+        },
+        {
+          "name": "sizeBytes",
+          "type": "int"
+        },
+        {
+          "name": "sha256",
+          "type": "string"
+        }
+      ]
+    }
+  ],
+  "fields": {
+    "noun": [
+      {
+        "description": "Other nouns this noun composes actions, modes, and capabilities from (e.g. [\"file\", \"image\", \"clipboard\"]).",
+        "listOf": "noun",
+        "name": "also",
+        "type": "json"
+      }
+    ]
+  },
+  "modes": {
+    "minor.clipboard": {
+      "description": "Clipboard actions: copy record content to clipboard and capture current clipboard.",
+      "enabled": true,
+      "kind": "minor",
+      "priority": 62,
+      "targetKind": "clipboard",
+      "title": "Clipboard Mode"
+    },
+    "minor.image": {
+      "description": "Image actions: copy image to clipboard, inspect dimensions/format, and copy Markdown image embed.",
+      "enabled": true,
+      "kind": "minor",
+      "priority": 64,
+      "targetKind": "image",
+      "title": "Image Mode"
+    }
+  }
+}

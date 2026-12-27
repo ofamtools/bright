@@ -10,18 +10,21 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"bright/internal/gitkit"
 )
 
 // errNotRepo means a folder is not in a git repo, or no longer there.
 var errNotRepo = errors.New("not a git repository")
 
 const gitTimeout = 20 * time.Second
+
+var trackRunner = gitkit.NewRunner(gitkit.WithTimeout(gitTimeout), gitkit.WithGrace(time.Second))
 
 // gitDir runs read-only git commands in one folder.
 type gitDir struct {
@@ -30,24 +33,15 @@ type gitDir struct {
 }
 
 func newGitDir(path string, extraEnv ...string) gitDir {
-	var env []string
-	for _, kv := range os.Environ() {
-		// Our own reads must not be traced, and must not follow a repo named by the caller.
-		if strings.HasPrefix(kv, "GIT_") && !strings.HasPrefix(kv, "GIT_CONFIG") && !strings.HasPrefix(kv, "GIT_EXEC_PATH") {
-			continue
-		}
-		env = append(env, kv)
-	}
-	env = append(env, "GIT_OPTIONAL_LOCKS=0", "LC_ALL=C", "GIT_TERMINAL_PROMPT=0")
-	return gitDir{path: path, env: append(env, extraEnv...)}
+	return gitDir{path: path, env: slices.Clone(extraEnv)}
 }
 
 func (g gitDir) folder() string { return g.path }
 
-// global are the options before the command. No program that watches the files is asked, and no
+// globalOpts are the options before the command. No program that watches the files is asked, and no
 // setting of the repo makes git trust less than all it can see of a file.
-func (g gitDir) global() []string {
-	return []string{"-C", g.path, "-c", "core.fsmonitor=false", "-c", "core.checkStat=default", "-c", "core.trustctime=true"}
+func (g gitDir) globalOpts() []string {
+	return []string{"-c", "core.checkStat=default", "-c", "core.trustctime=true"}
 }
 
 func (g gitDir) run(ctx context.Context, args ...string) (string, error) {
@@ -57,16 +51,18 @@ func (g gitDir) run(ctx context.Context, args ...string) (string, error) {
 
 // exact is run with every space that git wrote, for a name that can begin or end with one.
 func (g gitDir) exact(ctx context.Context, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, gitTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", append(g.global(), args...)...)
-	cmd.Env = g.env
-	cmd.WaitDelay = time.Second
-	out, err := cmd.Output()
+	res, err := trackRunner.Exec(ctx, gitkit.Call{
+		Dir:        g.path,
+		GlobalArgs: g.globalOpts(),
+		Args:       args,
+		Env:        g.env,
+		Timeout:    gitTimeout,
+		Grace:      time.Second,
+	})
 	if err != nil {
 		return "", fmt.Errorf("git %s: %w", args[0], err)
 	}
-	return strings.TrimSuffix(string(out), "\n"), nil
+	return strings.TrimSuffix(string(res.Stdout), "\n"), nil
 }
 
 func (g gitDir) ok(ctx context.Context, args ...string) bool {

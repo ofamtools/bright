@@ -1,0 +1,121 @@
+{
+  "actions": [
+    {
+      "id": "runlayer.find",
+      "noun": "runlayer",
+      "verb": "find",
+      "title": "Find Runlayer tools",
+      "description": "Search what Runlayer offers: the tools of Slack, Linear and others with what each one takes, or its skills or agents. It runs none of them.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "find tools",
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "description": "Such as: slack search messages"
+        },
+        {
+          "name": "what",
+          "type": "string",
+          "enum": [
+            "tools",
+            "skills",
+            "agents"
+          ],
+          "default": "tools"
+        },
+        {
+          "targetKind": "integration",
+          "name": "integrationId",
+          "type": "ref",
+          "description": "Default: the first Runlayer integration that is on"
+        }
+      ],
+      "slow": true
+    },
+    {
+      "id": "runlayer.run",
+      "noun": "runlayer",
+      "verb": "run",
+      "title": "Run a Runlayer tool",
+      "description": "Run one tool of Runlayer and show its answer. Such a tool can send or change something that others see. Only the owner can, in a window of Bright, unless runlayer.others_run_tools is on.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "run tool",
+      "params": [
+        {
+          "name": "tool",
+          "type": "string",
+          "required": true,
+          "description": "Exact name, as runlayer.find gives it"
+        },
+        {
+          "name": "args",
+          "type": "json",
+          "description": "What the tool gets"
+        },
+        {
+          "name": "query",
+          "type": "string",
+          "description": "The search that finds the tool. Default: the words of its name"
+        },
+        {
+          "targetKind": "integration",
+          "name": "integrationId",
+          "type": "ref",
+          "description": "Default: the first Runlayer integration that is on"
+        }
+      ],
+      "single": true,
+      "sends": true,
+      "slow": true
+    },
+    {
+      "id": "connector.sync",
+      "noun": "connector",
+      "verb": "sync",
+      "title": "Sync connectors",
+      "description": "Read what is new through a connector and keep it as records, such as Slack messages. What you did with a record stays. The schedule Sync Connectors does it by itself for each connector that is on.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "sync",
+      "params": [
+        {
+          "targetKind": "connector",
+          "name": "id",
+          "type": "ref",
+          "description": "Default: each one that is on"
+        }
+      ],
+      "slow": true
+    },
+    {
+      "id": "slack.send_reply",
+      "noun": "slack",
+      "verb": "send_reply",
+      "title": "Send a reply to Slack",
+      "description": "Send a reply into the thread of a Slack message, through the connector that it came through, and mark the message replied. The connector must name its reply tool. Only the owner can, in a window of Bright, unless runlayer.others_run_tools is on. slack.reply only notes a reply and sends nothing.",
+      "tier": "high",
+      "mode": "normal",
+      "shortLabel": "send reply",
+      "params": [
+        {
+          "targetKind": "slack_message",
+          "name": "id",
+          "type": "ref",
+          "required": true
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "required": true,
+          "description": "What others will read, under your name"
+        }
+      ],
+      "single": true,
+      "sends": true,
+      "slow": true
+    }
+  ]
+}

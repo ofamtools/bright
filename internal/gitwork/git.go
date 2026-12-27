@@ -5,18 +5,16 @@
 package gitwork
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"os/exec"
 	"regexp"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
+
+	"bright/internal/gitkit"
 )
 
 const (
@@ -118,75 +116,49 @@ func (r *Repo) ok(ctx context.Context, args ...string) bool {
 	return err == nil
 }
 
+var workRunner = gitkit.NewRunner(
+	gitkit.WithTimeout(gitLimit),
+	gitkit.WithGrace(stopGrace),
+	gitkit.WithEnv("GIT_EDITOR=true", "GIT_MERGE_AUTOEDIT=no"),
+)
+
 func (r *Repo) run(ctx context.Context, c call, args ...string) (string, error) {
-	whole := ctx
-	ctx, cancel := context.WithTimeout(ctx, r.limit)
-	defer cancel()
-	global := []string{"-C", r.dir, "-c", "core.fsmonitor=false"}
+	var global []string
 	if c.attributes != "" {
-		global = append(global, "-c", "core.attributesFile=/dev/null", "--attr-source="+c.attributes)
+		global = []string{"-c", "core.attributesFile=/dev/null", "--attr-source=" + c.attributes}
 	}
-	cmd := exec.CommandContext(ctx, "git", append(global, args...)...)
-	cmd.Env = append(gitEnv(), c.env...)
+	env := slices.Clone(c.env)
 	if r.index != "" {
-		cmd.Env = append(cmd.Env, "GIT_INDEX_FILE="+r.index)
+		env = append(env, "GIT_INDEX_FILE="+r.index)
 	}
-	cmd.Stdin = strings.NewReader(c.stdin)
-	var out, problem bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &problem
-	err := runGroup(cmd)
+	res, err := workRunner.Exec(ctx, gitkit.Call{
+		Dir:        r.dir,
+		GlobalArgs: global,
+		Args:       args,
+		Env:        env,
+		Stdin:      strings.NewReader(c.stdin),
+		Timeout:    r.limit,
+		Grace:      stopGrace,
+	})
 	if err == nil {
-		return strings.TrimSuffix(out.String(), "\n"), nil
-	}
-	if ctx.Err() != nil {
-		err = ctx.Err()
+		return strings.TrimSuffix(string(res.Stdout), "\n"), nil
 	}
 	for args[0] == "-c" && len(args) > 2 {
 		args = args[2:]
 	}
-	text := strings.TrimSpace(problem.String())
+	text := strings.TrimSpace(string(res.Stderr))
 	if text == "" {
-		text = strings.TrimSpace(out.String()) // of a merge or a hook
+		text = strings.TrimSpace(string(res.Stdout)) // of a merge or a hook
 	}
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) && whole.Err() == nil {
-		text = strings.TrimSpace(fmt.Sprintf("it took longer than %v and was stopped. %s", r.limit, text))
-	}
-	code := -1
-	if cmd.ProcessState != nil {
-		code = cmd.ProcessState.ExitCode()
-	}
-	return out.String(), &gitError{what: args[0], code: code, text: urlLogin.ReplaceAllString(text, "://"), err: err}
-}
-
-// gitEnv leaves out what would send git to another repo, and every question that nobody would see.
-func gitEnv() []string {
-	var env []string
-	for _, kv := range os.Environ() {
-		keep := slices.ContainsFunc([]string{"GIT_CONFIG", "GIT_EXEC_PATH", "GIT_SSH", "GIT_AUTHOR_", "GIT_COMMITTER_"}, func(start string) bool {
-			return strings.HasPrefix(kv, start)
-		})
-		if strings.HasPrefix(kv, "GIT_") && !keep {
-			continue
+	code := res.ExitCode
+	var gerr *gitkit.Error
+	if errors.As(err, &gerr) {
+		if gerr.TimedOut {
+			text = strings.TrimSpace(fmt.Sprintf("it took longer than %v and was stopped. %s", r.limit, text))
 		}
-		env = append(env, kv)
+		err = gerr.Err
 	}
-	return append(env, "LC_ALL=C", "GIT_TERMINAL_PROMPT=0", "GIT_EDITOR=true", "GIT_MERGE_AUTOEDIT=no")
-}
-
-// runGroup runs a command with all that it starts as one group without a terminal, and leaves
-// nothing of that group behind, also when it is stopped.
-func runGroup(cmd *exec.Cmd) error {
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) }
-	cmd.WaitDelay = stopGrace
-	err := cmd.Run()
-	if cmd.Process != nil {
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-	}
-	if errors.Is(err, exec.ErrWaitDelay) {
-		return nil // it ended well, and only something that it started had its output open
-	}
-	return err
+	return string(res.Stdout), &gitError{what: args[0], code: code, text: urlLogin.ReplaceAllString(text, "://"), err: err}
 }
 
 // top is the folder of the checkout, and admin what git knows of this checkout alone.
@@ -247,7 +219,7 @@ func (r *Repo) status(ctx context.Context, untracked string) ([]string, error) {
 }
 
 func nulList(out string) []string {
-	return slices.DeleteFunc(strings.Split(out, "\x00"), func(s string) bool { return s == "" })
+	return gitkit.SplitNUL([]byte(out))
 }
 
 func short(commit string) string { return commit[:min(len(commit), 10)] }

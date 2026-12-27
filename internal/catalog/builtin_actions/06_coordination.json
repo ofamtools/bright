@@ -1,0 +1,303 @@
+{
+  "actions": [
+    {
+      "id": "coordination.check",
+      "noun": "coordination",
+      "verb": "check",
+      "title": "Check Coordination",
+      "description": "Show who works on what in this repo, which files overlap and who has the release turn. Run it before your first code change and before a release. It changes nothing.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "check",
+      "params": [
+        {
+          "name": "path",
+          "type": "dir",
+          "description": "A folder in the repo (default: the folder you are in)"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Pane that this is about (default: $BRIGHT_PANE_ID)"
+        },
+        {
+          "name": "files",
+          "type": "string",
+          "description": "Files and folders you want to change, separated by commas: says who already touches them"
+        }
+      ]
+    },
+    {
+      "id": "coordination.report",
+      "noun": "coordination",
+      "verb": "report",
+      "title": "Report your work",
+      "description": "Tell the other agents what you work on: creates or updates your lane and answers with the overlaps. Run it again when the status or the files change. Never put secrets in it.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "report",
+      "params": [
+        {
+          "name": "title",
+          "type": "string",
+          "description": "What you work on, in a few words (needed the first time)"
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "description": "Lane status (the first time: running); review means ready to merge or release",
+          "enum": [
+            "planned",
+            "running",
+            "review",
+            "blocked"
+          ]
+        },
+        {
+          "name": "summary",
+          "type": "string",
+          "description": "One or two sentences that others need to know"
+        },
+        {
+          "name": "files",
+          "type": "string",
+          "description": "Files and folders you are going to change, separated by commas; none clears it"
+        },
+        {
+          "name": "waitingFor",
+          "type": "string",
+          "description": "What or whom you wait for; none clears it"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref",
+          "description": "Task (default: the task of your pane)"
+        },
+        {
+          "targetKind": "lane",
+          "name": "laneId",
+          "type": "ref",
+          "description": "Lane that this is about (default: your open lane in this worktree)"
+        },
+        {
+          "name": "path",
+          "type": "dir",
+          "description": "A folder in the repo (default: the folder you are in)"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Pane that this is about (default: $BRIGHT_PANE_ID)"
+        },
+        {
+          "name": "new",
+          "type": "bool",
+          "description": "Start a new lane, even when you have an open one here",
+          "default": false
+        }
+      ]
+    },
+    {
+      "id": "coordination.done",
+      "noun": "coordination",
+      "verb": "done",
+      "title": "Report your work done",
+      "description": "Close your lane, so others see that the work is finished.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "report done",
+      "params": [
+        {
+          "name": "status",
+          "type": "string",
+          "description": "How it ended",
+          "enum": [
+            "done",
+            "merged",
+            "parked",
+            "cancelled"
+          ],
+          "default": "done"
+        },
+        {
+          "name": "summary",
+          "type": "string",
+          "description": "What came out of it"
+        },
+        {
+          "targetKind": "lane",
+          "name": "laneId",
+          "type": "ref",
+          "description": "Lane that this is about (default: your open lane in this worktree)"
+        },
+        {
+          "name": "path",
+          "type": "dir",
+          "description": "A folder in the repo (default: the folder you are in)"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Pane that this is about (default: $BRIGHT_PANE_ID)"
+        }
+      ]
+    },
+    {
+      "id": "coordination.claim_release",
+      "noun": "coordination",
+      "verb": "claim_release",
+      "title": "Take the release turn",
+      "description": "Take the one release turn of this repo. When another pane has it, this fails and says who.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "take release turn",
+      "params": [
+        {
+          "name": "version",
+          "type": "string",
+          "description": "The version you are going to release"
+        },
+        {
+          "name": "path",
+          "type": "dir",
+          "description": "A folder in the repo (default: the folder you are in)"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Pane that this is about (default: $BRIGHT_PANE_ID)"
+        }
+      ]
+    },
+    {
+      "id": "coordination.release_done",
+      "noun": "coordination",
+      "verb": "release_done",
+      "title": "Give the release turn back",
+      "description": "Give the release turn back after a release, or when you do not release after all.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "give back release turn",
+      "params": [
+        {
+          "name": "path",
+          "type": "dir",
+          "description": "A folder in the repo (default: the folder you are in)"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Pane that this is about (default: $BRIGHT_PANE_ID)"
+        }
+      ]
+    },
+    {
+      "id": "coordination.free_release",
+      "noun": "coordination",
+      "verb": "free_release",
+      "title": "Free a left release turn",
+      "description": "Free the release turn of a pane that is closed, or that has had it for over 45 minutes.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "free release turn",
+      "params": [
+        {
+          "name": "path",
+          "type": "dir",
+          "description": "A folder in the repo (default: the folder you are in)"
+        }
+      ]
+    },
+    {
+      "id": "ui.page.coordination",
+      "noun": "ui",
+      "verb": "page_coordination",
+      "title": "Open Work",
+      "description": "Open the Work page on its first tab, Coordination: who works on what in each repo, overlapping files and the release turn. Further tabs: Worktrees and Repos.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g u",
+      "shortLabel": "work",
+      "surface": "window"
+    },
+    {
+      "id": "ui.page.dirty",
+      "noun": "ui",
+      "verb": "page_dirty",
+      "title": "Open dirty files",
+      "description": "Open the Dirty page: unsaved work, the files of all worktrees that are not saved in a commit, who changed them as far as that is known, and what is lost if the folder goes. It only reads.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g ~",
+      "shortLabel": "dirty files",
+      "params": [
+        {
+          "targetKind": "worktree",
+          "name": "worktreeId",
+          "type": "ref",
+          "description": "Show this worktree alone, with the diff"
+        },
+        {
+          "name": "file",
+          "type": "string",
+          "description": "File in it to start on, from the top folder of the repo"
+        }
+      ],
+      "surface": "window"
+    },
+    {
+      "id": "ui.page.worktrees",
+      "noun": "ui",
+      "verb": "page_worktrees",
+      "title": "Open Worktrees",
+      "description": "Open the Worktrees page: every branch and folder, who works in it, and what is not committed, not merged or not finished.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "worktrees",
+      "surface": "window"
+    },
+    {
+      "id": "ui.page.repos",
+      "noun": "ui",
+      "verb": "page_repos",
+      "title": "Open Repos",
+      "description": "Open the Repos page: every repo with its worktrees, agents, open lanes and release turn.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "repos",
+      "surface": "window"
+    },
+    {
+      "id": "ui.work.prev_tab",
+      "noun": "ui",
+      "verb": "work_prev_tab",
+      "title": "Previous Work tab",
+      "description": "Go to the previous tab of the Work page.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "(",
+      "shortLabel": "prev tab",
+      "when": "workTab==true",
+      "surface": "window"
+    },
+    {
+      "id": "ui.work.next_tab",
+      "noun": "ui",
+      "verb": "work_next_tab",
+      "title": "Next Work tab",
+      "description": "Go to the next tab of the Work page.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": ")",
+      "shortLabel": "next tab",
+      "when": "workTab==true",
+      "surface": "window"
+    }
+  ]
+}

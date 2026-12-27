@@ -1,0 +1,565 @@
+{
+  "nouns": [
+    {
+      "labelProp": "title",
+      "kind": "queue",
+      "plural": "Queues",
+      "icon": "≣",
+      "color": "cyan",
+      "description": "Gathers entries and starts a pipeline with them: at once, after a pause or by key.",
+      "columns": [
+        "title",
+        "starts",
+        "held"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "description",
+          "type": "text"
+        },
+        {
+          "name": "starts",
+          "type": "enum",
+          "options": [
+            "at_once",
+            "after_pause",
+            "by_key"
+          ],
+          "default": "by_key"
+        },
+        {
+          "name": "pauseSec",
+          "label": "Pause",
+          "type": "int",
+          "default": 120,
+          "description": "So long without a new entry",
+          "unit": "seconds"
+        },
+        {
+          "name": "longestSec",
+          "label": "Longest Wait",
+          "type": "int",
+          "default": 600,
+          "description": "After the first entry is ready it starts at the latest then. 0: no limit",
+          "unit": "seconds"
+        },
+        {
+          "name": "readyPipelineId",
+          "label": "Makes an Entry Ready",
+          "type": "ref",
+          "targetKind": "pipeline"
+        },
+        {
+          "name": "runPipelineId",
+          "label": "Runs With the Entries",
+          "type": "ref",
+          "targetKind": "pipeline"
+        },
+        {
+          "name": "held",
+          "type": "bool",
+          "description": "Nothing starts until this is off, and what is at work stops before its next step"
+        },
+        {
+          "name": "startNow",
+          "label": "Start Now",
+          "type": "bool",
+          "description": "Starts with what is ready, without the pause. Off again when it has started"
+        },
+        {
+          "name": "startNowAt",
+          "label": "Start Asked For At",
+          "type": "string"
+        },
+        {
+          "name": "words",
+          "type": "text",
+          "description": "What an agent is told that wants to do this by itself"
+        },
+        {
+          "name": "repoId",
+          "type": "ref",
+          "targetKind": "repo"
+        },
+        {
+          "name": "page",
+          "label": "Words on the Page",
+          "type": "json",
+          "description": "How the page names things. One JSON object; leave out what you do not need. run: the name of a run, with values of its steps, as {{number.tag}}. entry: the word for one entry. groups: the titles of the groups, by taken, next, waits_for_you, given_back and stopped. notes: a line under a group, by the same names. results: words beside a step, by its ID, as {\"take\": \"{{take.entryIds}} pictures\"} (a list gives its count). makes: the noun that lists what the runs made. Example: {\"entry\": \"Picture\", \"groups\": {\"next\": \"Goes next\"}, \"notes\": {\"waits_for_you\": \"the others go on without it\"}}"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "queue_entry",
+      "plural": "Queue Entries",
+      "icon": "▪",
+      "color": "cyan",
+      "description": "One thing in a queue, such as a branch.",
+      "columns": [
+        "title",
+        "state",
+        "queueId",
+        "branch"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "queueId",
+          "type": "ref",
+          "targetKind": "queue"
+        },
+        {
+          "name": "state",
+          "type": "enum",
+          "options": [
+            "getting_ready",
+            "ready",
+            "taken",
+            "done",
+            "waits_for_you",
+            "given_back",
+            "stopped",
+            "closed"
+          ],
+          "default": "getting_ready"
+        },
+        {
+          "name": "stateSince",
+          "label": "State Since",
+          "type": "string"
+        },
+        {
+          "name": "reason",
+          "type": "text",
+          "description": "Why it was given back, or why it waits. The first line is the short reason"
+        },
+        {
+          "name": "tries",
+          "label": "How It Was Found Out",
+          "type": "json",
+          "description": "A list of {\"what\": text, \"ok\": true or false, \"result\": text, \"seconds\": number}"
+        },
+        {
+          "name": "told",
+          "type": "text",
+          "description": "What became of the message to the one who handed it in"
+        },
+        {
+          "name": "tellAgainAt",
+          "label": "Told Again At",
+          "type": "string",
+          "description": "That message did not arrive, and Bright sends it again then"
+        },
+        {
+          "name": "branch",
+          "type": "string"
+        },
+        {
+          "name": "commit",
+          "type": "string",
+          "description": "The commit with which it was last asked to be made ready"
+        },
+        {
+          "name": "readyCommit",
+          "label": "Ready For",
+          "type": "string",
+          "description": "The commit that is ready, and that a run takes. When the branch has a newer one by then, it is made ready again"
+        },
+        {
+          "name": "path",
+          "label": "Folder",
+          "type": "dir",
+          "description": "Where it was handed in"
+        },
+        {
+          "name": "values",
+          "type": "json"
+        },
+        {
+          "name": "text",
+          "type": "text"
+        },
+        {
+          "name": "handoff",
+          "type": "text",
+          "description": "What was done, what is open or not tested, and what to look at"
+        },
+        {
+          "name": "laneId",
+          "type": "ref",
+          "targetKind": "lane"
+        },
+        {
+          "name": "paneId",
+          "type": "ref",
+          "targetKind": "pane"
+        },
+        {
+          "name": "taskId",
+          "type": "ref",
+          "targetKind": "task"
+        },
+        {
+          "name": "repoId",
+          "type": "ref",
+          "targetKind": "repo"
+        },
+        {
+          "name": "readyRunId",
+          "label": "Made Ready By",
+          "type": "ref",
+          "targetKind": "run"
+        },
+        {
+          "name": "runId",
+          "label": "Taken By",
+          "type": "ref",
+          "targetKind": "run"
+        },
+        {
+          "name": "handedInAt",
+          "label": "Handed In At",
+          "type": "string"
+        },
+        {
+          "name": "askedAt",
+          "label": "Getting Ready Since",
+          "type": "string",
+          "description": "Only the run that was started with this value makes it ready"
+        },
+        {
+          "name": "readyAt",
+          "label": "Ready At",
+          "type": "string"
+        },
+        {
+          "name": "offeredAt",
+          "label": "Offered At",
+          "type": "string",
+          "description": "When the queue last started with it. The run has the same value"
+        },
+        {
+          "name": "sendingAt",
+          "label": "Going Out Since",
+          "type": "string",
+          "description": "A push with it has begun, so it cannot be given back any more"
+        },
+        {
+          "name": "goesAlong",
+          "label": "Goes Along",
+          "type": "bool",
+          "description": "It goes with the next ones, and starts nothing by itself"
+        },
+        {
+          "name": "timesAgain",
+          "label": "Times Made Ready Again",
+          "type": "int"
+        },
+        {
+          "name": "replacesId",
+          "label": "Earlier Hand-in",
+          "type": "ref",
+          "targetKind": "queue_entry",
+          "description": "The hand-in of the same branch before this one, with its reason and how it was found out"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "answer",
+      "plural": "Answers",
+      "icon": "✓",
+      "color": "emerald",
+      "description": "What a step answered, about which commit or files, who said it and why.",
+      "columns": [
+        "title",
+        "answer",
+        "stepId",
+        "commit"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "answer",
+          "type": "string"
+        },
+        {
+          "name": "reason",
+          "type": "text"
+        },
+        {
+          "name": "stepId",
+          "type": "ref",
+          "targetKind": "step"
+        },
+        {
+          "name": "runId",
+          "type": "ref",
+          "targetKind": "run"
+        },
+        {
+          "name": "commit",
+          "type": "string"
+        },
+        {
+          "name": "branch",
+          "type": "string"
+        },
+        {
+          "name": "repoId",
+          "type": "ref",
+          "targetKind": "repo"
+        },
+        {
+          "name": "repo",
+          "label": "Git Folder",
+          "type": "dir",
+          "description": "The .git folder that all worktrees of the repo share. The commit is in it"
+        },
+        {
+          "name": "files",
+          "type": "string",
+          "description": "A checksum of the files it is about"
+        },
+        {
+          "name": "paneId",
+          "type": "ref",
+          "targetKind": "pane"
+        },
+        {
+          "name": "harness",
+          "type": "ref",
+          "targetKind": "harness"
+        },
+        {
+          "name": "output",
+          "type": "text"
+        },
+        {
+          "name": "handoff",
+          "type": "text",
+          "description": "What the next one has to know"
+        },
+        {
+          "name": "byPerson",
+          "label": "By You",
+          "type": "bool",
+          "description": "You let the step pass, and no agent read it"
+        },
+        {
+          "name": "replacedById",
+          "label": "Newer Answer",
+          "type": "ref",
+          "targetKind": "answer",
+          "description": "What the step said later about the same commit or files. That one counts"
+        }
+      ]
+    }
+  ],
+  "fields": {
+    "pipeline": [
+      {
+        "default": "any",
+        "description": "How many at a time. any: as many as are started. one: one of this pipeline. alone: it begins at the first moment when no other pipeline is at work, and the others wait until it is done. While it waits itself, they go on",
+        "name": "runs",
+        "options": [
+          "any",
+          "one",
+          "alone"
+        ],
+        "type": "enum"
+      },
+      {
+        "default": "leave",
+        "description": "What happens with a run that a restart of the daemon cut off",
+        "label": "After a Restart",
+        "name": "afterRestart",
+        "options": [
+          "leave",
+          "again"
+        ],
+        "type": "enum"
+      },
+      {
+        "description": "At most so often",
+        "label": "Restart Times",
+        "name": "restartTimes",
+        "type": "int"
+      },
+      {
+        "description": "The names of the values that a run cannot begin without",
+        "label": "Needs",
+        "name": "needs",
+        "type": "json"
+      }
+    ],
+    "queue": [
+      {
+        "default": true,
+        "description": "When one entry is ready and others are still getting ready, it waits for them, so that they go out together. At most the longest wait. Off: only the pause counts",
+        "label": "Wait for the Others",
+        "name": "waitForOthers",
+        "type": "bool"
+      }
+    ],
+    "queue_entry": [
+      {
+        "description": "The run failed on this branch alone too, so the entry is not to blame. It is ready again by itself when that branch has another commit",
+        "label": "Fails On",
+        "name": "failsOn",
+        "type": "string"
+      },
+      {
+        "description": "The commit that this branch had then",
+        "label": "Fails On Commit",
+        "name": "failsOnCommit",
+        "type": "string"
+      }
+    ],
+    "repo": [
+      {
+        "description": "The file with the key that Bright pushes with. Without one: your own login",
+        "label": "Key for Pushing",
+        "name": "pushKey",
+        "type": "file"
+      }
+    ],
+    "run": [
+      {
+        "description": "The steps it began with",
+        "name": "steps",
+        "type": "json"
+      },
+      {
+        "description": "What it was started with",
+        "name": "values",
+        "type": "json"
+      },
+      {
+        "description": "How often each step sent the work back",
+        "name": "memory",
+        "type": "json"
+      },
+      {
+        "description": "The run that a restart cut off",
+        "label": "Goes On From",
+        "name": "goesOnFrom",
+        "targetKind": "run",
+        "type": "ref"
+      },
+      {
+        "description": "The run that goes on from it after a restart",
+        "label": "Goes On As",
+        "name": "goesOnAs",
+        "targetKind": "run",
+        "type": "ref"
+      },
+      {
+        "description": "The run that took its place while it waited for its turn",
+        "label": "Newer Run",
+        "name": "replacedById",
+        "targetKind": "run",
+        "type": "ref"
+      },
+      {
+        "description": "How often it began with its first step again after a restart",
+        "label": "Began Again",
+        "name": "restarts",
+        "type": "int"
+      },
+      {
+        "description": "The queue that paused it. It goes on when the queue does",
+        "label": "Held By",
+        "name": "heldByQueueId",
+        "targetKind": "queue",
+        "type": "ref"
+      },
+      {
+        "description": "When it began to wait for its turn, if a restart gave it a new record since",
+        "label": "Waits Since",
+        "name": "waitsSince",
+        "type": "datetime"
+      },
+      {
+        "description": "The run that started this one",
+        "label": "Started By",
+        "name": "startedByRunId",
+        "targetKind": "run",
+        "type": "ref"
+      }
+    ],
+    "step": [
+      {
+        "description": "The answers that end the step, and where each one leads",
+        "name": "answers",
+        "type": "json"
+      },
+      {
+        "description": "Not the agent that did these steps",
+        "label": "Not By",
+        "name": "notBy",
+        "type": "json"
+      },
+      {
+        "description": "Keep the answer while this is the same",
+        "name": "remember",
+        "options": [
+          "commit",
+          "files"
+        ],
+        "type": "enum"
+      },
+      {
+        "description": "Passed over until a step sends the work here",
+        "label": "Only When Sent",
+        "name": "onlyWhenSent",
+        "type": "bool"
+      },
+      {
+        "description": "An agent step goes to this pane while it is open",
+        "name": "paneId",
+        "targetKind": "pane",
+        "type": "ref"
+      },
+      {
+        "description": "A command gets no BRIGHT_ values",
+        "label": "Clean Environment",
+        "name": "cleanEnv",
+        "type": "bool"
+      },
+      {
+        "description": "The agent has to leave a text for the next one: what was done, what is open, what to look at",
+        "label": "Handoff",
+        "name": "handoff",
+        "type": "bool"
+      },
+      {
+        "description": "The model that the program of the agent is started with. Empty: its own choice",
+        "name": "model",
+        "type": "string"
+      },
+      {
+        "default": "keep",
+        "description": "stop: the agent that Bright started for this step is shut down once it has said how the step ended, unless somebody typed into its pane",
+        "label": "When Done",
+        "name": "whenDone",
+        "options": [
+          "keep",
+          "stop"
+        ],
+        "type": "enum"
+      }
+    ]
+  }
+}

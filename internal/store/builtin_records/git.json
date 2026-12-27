@@ -1,0 +1,175 @@
+{
+  "settings": {
+    "branches.comparisons": {
+      "category": "display",
+      "description": "What a branch is compared with, separated by commas: fork point, main, origin/main, remote (the branch as its remote has it), or a branch, tag or commit. Add \"has more\" to see what that one has and the branch lacks.",
+      "title": "Branches: Comparisons",
+      "value": "fork point, main, main has more, origin/main, origin/main has more",
+      "valueType": "string"
+    },
+    "branches.direction": {
+      "category": "display",
+      "description": "Which way the commits of a branch go on the Branches page. The keys always go by what you see: l moves to the right.",
+      "options": [
+        "oldest left",
+        "newest left"
+      ],
+      "title": "Branches: Direction",
+      "value": "oldest left",
+      "valueType": "enum"
+    },
+    "branches.lines": {
+      "category": "display",
+      "description": "How many branches the Branches page shows before it folds the rest.",
+      "title": "Branches: Lines",
+      "value": 8,
+      "valueType": "int"
+    },
+    "git.create_projects": {
+      "category": "git",
+      "description": "Create a project for a newly tracked repo when no project has its folder.",
+      "title": "Create Projects for Repos",
+      "value": true,
+      "valueType": "bool"
+    },
+    "git.ignore_paths": {
+      "category": "git",
+      "description": "Folders whose repos and worktrees are not tracked, separated by commas. Temp, cache and dependency folders are never tracked; put ! before a folder to track it anyway.",
+      "title": "Ignored Git Folders",
+      "value": "",
+      "valueType": "string"
+    },
+    "git.main_folder_notice": {
+      "category": "git",
+      "description": "Ask you once, on the Decisions page, when the main folder of a repo is behind origin and cannot be moved on, for example because of unsaved files. Off: only the Repos and Worktrees pages say it.",
+      "title": "Ask About a Main Folder That Is Stuck",
+      "value": true,
+      "valueType": "bool"
+    },
+    "git.track_repos": {
+      "category": "git",
+      "description": "Keep a record of each repo and worktree that Bright panes work in, with links to its tasks, lanes and panes.",
+      "title": "Track Git Repos",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.branches_page": {
+      "category": "display",
+      "description": "Show the Branches page (the commits of a repo as lines of dots) in the list of pages, the page picker and the page pins. g G opens it. Off: the page is gone.",
+      "title": "Branches Page",
+      "value": true,
+      "valueType": "bool"
+    }
+  },
+  "fields": {
+    "repo": [
+      {
+        "name": "defaultBranchSetBy",
+        "options": [
+          "bright",
+          "hand"
+        ],
+        "type": "enum"
+      },
+      {
+        "name": "trackedAt",
+        "type": "string"
+      },
+      {
+        "name": "branchesMovedAt",
+        "type": "datetime"
+      }
+    ],
+    "worktree": [
+      {
+        "description": "The run that has this worktree for itself. Its commits take everything in it",
+        "name": "madeForRun",
+        "targetKind": "run",
+        "type": "ref"
+      },
+      {
+        "default": false,
+        "name": "workDone",
+        "type": "bool"
+      },
+      {
+        "name": "workDoneSetBy",
+        "options": [
+          "bright",
+          "hand"
+        ],
+        "type": "enum"
+      },
+      {
+        "default": false,
+        "name": "merged",
+        "type": "bool"
+      },
+      {
+        "name": "mergedSetBy",
+        "options": [
+          "bright",
+          "hand"
+        ],
+        "type": "enum"
+      },
+      {
+        "name": "mergedAt",
+        "type": "string"
+      },
+      {
+        "name": "mergedInto",
+        "type": "string"
+      },
+      {
+        "name": "headCommit",
+        "type": "string"
+      },
+      {
+        "name": "baseCommit",
+        "type": "string"
+      },
+      {
+        "name": "commitsAhead",
+        "type": "int"
+      },
+      {
+        "name": "dirty",
+        "type": "bool"
+      },
+      {
+        "name": "mainCheckout",
+        "type": "bool"
+      },
+      {
+        "description": "How many commits of origin the main folder lacks",
+        "name": "behind",
+        "type": "int"
+      },
+      {
+        "description": "What keeps the main folder from moving on",
+        "name": "notMovedOn",
+        "type": "string"
+      },
+      {
+        "description": "Why the last try to move the main folder on failed, when no file was in the way",
+        "name": "moveOnError",
+        "type": "string"
+      },
+      {
+        "description": "What you were asked about it. Empty again when the folder is up to date",
+        "name": "moveOnAsked",
+        "targetKind": "decision",
+        "type": "ref"
+      },
+      {
+        "name": "keptCopy",
+        "type": "text"
+      },
+      {
+        "name": "removing",
+        "type": "json"
+      }
+    ]
+  }
+}

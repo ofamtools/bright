@@ -1,0 +1,31 @@
+{
+  "actions": [
+    {
+      "id": "ui.time_overlay.pick",
+      "noun": "ui",
+      "verb": "pick_time_overlay",
+      "title": "Record time overlay",
+      "description": "Pick a date/time property (or off) and relative/local format to overlay on the right edge of every record on the page.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "time overlay",
+      "params": [
+        {
+          "name": "prop",
+          "type": "string",
+          "description": "Datetime property name (e.g. updatedAt, createdAt, dueAt) or off to hide"
+        },
+        {
+          "name": "format",
+          "type": "string",
+          "description": "relative age or absolute time in your local timezone",
+          "enum": [
+            "relative",
+            "absolute"
+          ]
+        }
+      ],
+      "surface": "window"
+    }
+  ]
+}

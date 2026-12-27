@@ -1,0 +1,438 @@
+{
+  "actions": [
+    {
+      "id": "ui.page.audio",
+      "noun": "ui",
+      "verb": "page_audio",
+      "title": "Open Audio \u0026 Media Control Center",
+      "description": "Open the Audio \u0026 Media Control Center page: Now Playing apps, output/input devices, volume/mute controls, and the Dictation History Bank.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g \u0026",
+      "shortLabel": "audio",
+      "params": [
+        {
+          "name": "part",
+          "type": "string",
+          "description": "Optional section to focus on arrival",
+          "enum": [
+            "media",
+            "output",
+            "input",
+            "bank"
+          ]
+        }
+      ],
+      "surface": "window"
+    },
+    {
+      "id": "audio.status",
+      "noun": "audio",
+      "verb": "status",
+      "title": "Show audio, media and dictation status",
+      "description": "Inspect Now Playing media apps, output/input audio devices, volume/mute levels, and local dictation backend readiness.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "audio status"
+    },
+    {
+      "id": "audio.devices",
+      "noun": "audio",
+      "verb": "devices",
+      "title": "List audio devices",
+      "description": "List system output and/or input audio devices with active default indicators.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "audio devices",
+      "params": [
+        {
+          "name": "kind",
+          "type": "string",
+          "description": "Filter by output, input, or all devices",
+          "enum": [
+            "all",
+            "output",
+            "input"
+          ],
+          "default": "all"
+        }
+      ]
+    },
+    {
+      "id": "audio.set_output",
+      "noun": "audio",
+      "verb": "set_output",
+      "title": "Switch active output audio device",
+      "description": "Switch the active system audio output device by name.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "set output",
+      "params": [
+        {
+          "name": "device",
+          "type": "string",
+          "required": true,
+          "description": "Name of the output audio device"
+        }
+      ]
+    },
+    {
+      "id": "audio.set_input",
+      "noun": "audio",
+      "verb": "set_input",
+      "title": "Switch active input audio device",
+      "description": "Switch the active system microphone / input audio device by name.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "set input",
+      "params": [
+        {
+          "name": "device",
+          "type": "string",
+          "required": true,
+          "description": "Name of the input audio device"
+        }
+      ]
+    },
+    {
+      "id": "audio.volume",
+      "noun": "audio",
+      "verb": "volume",
+      "title": "Set or adjust audio volume",
+      "description": "Set an explicit volume (0-100) or step relative volume (delta) for output or input audio.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "volume",
+      "params": [
+        {
+          "name": "kind",
+          "type": "string",
+          "description": "Target output or input volume",
+          "enum": [
+            "output",
+            "input"
+          ],
+          "default": "output"
+        },
+        {
+          "name": "level",
+          "type": "int",
+          "description": "Absolute volume percentage (0-100)"
+        },
+        {
+          "name": "delta",
+          "type": "int",
+          "description": "Relative volume adjustment (e.g. 5 or -5)"
+        }
+      ]
+    },
+    {
+      "id": "audio.mute",
+      "noun": "audio",
+      "verb": "mute",
+      "title": "Toggle or set audio mute",
+      "description": "Toggle, mute, or unmute system output speakers or input microphone.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "mute",
+      "params": [
+        {
+          "name": "kind",
+          "type": "string",
+          "description": "Target output or input",
+          "enum": [
+            "output",
+            "input"
+          ],
+          "default": "output"
+        },
+        {
+          "name": "state",
+          "type": "string",
+          "description": "Mute operation: toggle, on, or off",
+          "enum": [
+            "toggle",
+            "on",
+            "off"
+          ],
+          "default": "toggle"
+        }
+      ]
+    },
+    {
+      "id": "media.list",
+      "noun": "media",
+      "verb": "list",
+      "title": "List active media apps",
+      "description": "Show what apps are currently playing or paused with track, artist, album, and playback state.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "media apps"
+    },
+    {
+      "id": "media.control",
+      "noun": "media",
+      "verb": "control",
+      "title": "Control media playback",
+      "description": "Send play/pause, play, pause, next, previous, or stop to the active or named media application.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "media control",
+      "params": [
+        {
+          "name": "action",
+          "type": "string",
+          "required": true,
+          "description": "Playback command",
+          "enum": [
+            "play_pause",
+            "play",
+            "pause",
+            "next",
+            "prev",
+            "stop"
+          ],
+          "default": "play_pause"
+        },
+        {
+          "name": "app",
+          "type": "string",
+          "description": "Optional media app name (e.g. Music, Spotify, VLC, QuickTime Player)"
+        }
+      ]
+    },
+    {
+      "id": "dictation.open",
+      "noun": "dictation",
+      "verb": "open",
+      "title": "Open dictation modal",
+      "description": "Invoke Phase-1 built-in dictation from anywhere in Bright, with routing to the focused element, active/target agent pane, or the Dictation History Bank.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "g '",
+      "shortLabel": "dictate",
+      "params": [
+        {
+          "name": "route",
+          "type": "string",
+          "description": "Initial destination route",
+          "enum": [
+            "focused",
+            "pane",
+            "bank"
+          ]
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Optional target agent pane when routing to a pane"
+        },
+        {
+          "name": "device",
+          "type": "string",
+          "description": "Optional input device name"
+        },
+        {
+          "name": "autostart",
+          "type": "bool",
+          "description": "Start recording immediately upon opening"
+        }
+      ],
+      "surface": "window_or_backend"
+    },
+    {
+      "id": "dictation.status",
+      "noun": "dictation",
+      "verb": "status",
+      "title": "Show dictation backend readiness",
+      "description": "Detect local audio recording and speech-to-text backends and show setup guidance if anything is missing.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "dictation status"
+    },
+    {
+      "id": "dictation.list",
+      "noun": "dictation",
+      "verb": "list",
+      "title": "List saved dictations",
+      "description": "List saved dictation transcripts from the Dictation History Bank.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "dictation bank",
+      "params": [
+        {
+          "name": "search",
+          "type": "string",
+          "description": "Filter dictations by transcript, title, or device"
+        },
+        {
+          "name": "limit",
+          "type": "int",
+          "description": "Maximum number of dictations to return",
+          "default": 30
+        }
+      ]
+    },
+    {
+      "id": "dictation.save",
+      "noun": "dictation",
+      "verb": "save",
+      "title": "Save dictation to bank",
+      "description": "Persist a dictation transcript as a first-class dictation record in the Dictation History Bank.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "save dictation",
+      "params": [
+        {
+          "name": "transcript",
+          "type": "string",
+          "required": true,
+          "description": "Transcribed dictation text"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Optional short title (auto-derived from transcript if omitted)"
+        },
+        {
+          "name": "route",
+          "type": "string",
+          "description": "Destination route",
+          "enum": [
+            "bank",
+            "focused",
+            "pane"
+          ],
+          "default": "bank"
+        },
+        {
+          "name": "targetLabel",
+          "type": "string",
+          "description": "Human-readable routing target label"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Target agent pane, if routed to a pane"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref",
+          "description": "Optional linked task"
+        },
+        {
+          "targetKind": "project",
+          "name": "projectId",
+          "type": "ref",
+          "description": "Optional linked project"
+        },
+        {
+          "name": "device",
+          "type": "string",
+          "description": "Input device used"
+        },
+        {
+          "name": "backend",
+          "type": "string",
+          "description": "STT backend used"
+        },
+        {
+          "name": "durationSec",
+          "type": "int",
+          "description": "Recording duration in seconds"
+        },
+        {
+          "name": "audioPath",
+          "type": "file",
+          "description": "Optional saved audio clip path"
+        }
+      ]
+    },
+    {
+      "id": "dictation.route",
+      "noun": "dictation",
+      "verb": "route",
+      "title": "Route dictation to target",
+      "description": "Route a saved dictation record or transcript to the focused element, an agent pane, the clipboard, or the Dictation Bank.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "route dictation",
+      "params": [
+        {
+          "targetKind": "dictation",
+          "name": "id",
+          "type": "ref",
+          "description": "Saved dictation record to route"
+        },
+        {
+          "name": "transcript",
+          "type": "string",
+          "description": "Direct transcript text (used if id is omitted)"
+        },
+        {
+          "name": "route",
+          "type": "string",
+          "description": "Target destination",
+          "enum": [
+            "focused",
+            "pane",
+            "bank",
+            "clipboard"
+          ],
+          "default": "bank"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Target agent pane when route is pane"
+        }
+      ]
+    },
+    {
+      "id": "dictation.transcribe",
+      "noun": "dictation",
+      "verb": "transcribe",
+      "title": "Transcribe audio file",
+      "description": "Transcribe an audio file using the configured local or API speech-to-text backend and optionally save it to the Dictation Bank.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "transcribe audio",
+      "params": [
+        {
+          "name": "path",
+          "type": "file",
+          "required": true,
+          "description": "Path to the audio file to transcribe"
+        },
+        {
+          "name": "backend",
+          "type": "string",
+          "description": "Optional STT backend override",
+          "enum": [
+            "auto",
+            "mlx_whisper",
+            "whisper-cli",
+            "whisper",
+            "elevenlabs",
+            "openai"
+          ]
+        },
+        {
+          "name": "model",
+          "type": "string",
+          "description": "Optional model name or ggml path override"
+        },
+        {
+          "name": "save",
+          "type": "bool",
+          "description": "Save the resulting transcript to the Dictation History Bank",
+          "default": true
+        }
+      ]
+    }
+  ]
+}

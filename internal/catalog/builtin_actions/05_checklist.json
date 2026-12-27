@@ -1,0 +1,47 @@
+{
+  "actions": [
+    {
+      "id": "ui.page.checklists",
+      "noun": "ui",
+      "verb": "checklists_page",
+      "title": "Open Checklists page",
+      "description": "Open custom named checklists with per-list custom states and inline outliner editing.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "checklists",
+      "surface": "window"
+    },
+    {
+      "id": "checklist_item.fold",
+      "noun": "checklist_item",
+      "verb": "fold",
+      "title": "Fold or unfold checklist subtree",
+      "description": "Collapse or expand a checklist item's nested subtree (toggle, collapse, expand, collapse_all, expand_all).",
+      "tier": "atomic",
+      "mode": "minor.checklist_item",
+      "shortLabel": "fold/unfold",
+      "when": "focusedKind==checklist_item",
+      "params": [
+        {
+          "targetKind": "checklist_item",
+          "name": "id",
+          "type": "ref"
+        },
+        {
+          "name": "state",
+          "type": "string",
+          "enum": [
+            "toggle",
+            "collapse",
+            "expand",
+            "collapse_all",
+            "expand_all"
+          ],
+          "default": "toggle"
+        }
+      ],
+      "single": true,
+      "surface": "window"
+    }
+  ]
+}

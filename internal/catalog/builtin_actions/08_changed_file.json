@@ -1,0 +1,140 @@
+{
+  "actions": [
+    {
+      "id": "changed_file.list",
+      "noun": "changed_file",
+      "verb": "list",
+      "title": "List dirty files",
+      "description": "List the dirty files (unsaved: not saved in a commit), and the commits that are not pushed: the same facts as the Dirty page. Without parameters: all worktrees. Who changed a file is a guess from times, and says how sure it is. It changes nothing.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "list dirty files",
+      "params": [
+        {
+          "name": "source",
+          "type": "string",
+          "description": "One list by its name: dirty:\u003cworktree ID\u003e, commit:\u003ccommit\u003e, or compare:\u003cfrom\u003e..\u003cto\u003e for what the second one changed since they parted"
+        },
+        {
+          "name": "path",
+          "type": "dir",
+          "description": "A folder in the worktree to list, or in the repo that the commits of the source are in"
+        },
+        {
+          "targetKind": "worktree",
+          "name": "worktreeId",
+          "type": "ref",
+          "description": "Only this worktree"
+        },
+        {
+          "targetKind": "repo",
+          "name": "repoId",
+          "type": "ref",
+          "description": "Only the worktrees of this repo"
+        },
+        {
+          "targetKind": "lane",
+          "name": "laneId",
+          "type": "ref",
+          "description": "Only the worktrees of this lane"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref",
+          "description": "Only the worktrees of this task"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Only what this pane can have changed"
+        },
+        {
+          "name": "nobody",
+          "type": "bool",
+          "description": "Only worktrees that no open pane uses",
+          "default": false
+        }
+      ]
+    },
+    {
+      "id": "changed_file.diff",
+      "noun": "changed_file",
+      "verb": "diff",
+      "title": "Show what changed in a file",
+      "description": "Show what is different in one file of such a list. It changes nothing.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "show diff",
+      "params": [
+        {
+          "name": "file",
+          "type": "string",
+          "required": true,
+          "description": "The file, from the top folder of the repo"
+        },
+        {
+          "name": "source",
+          "type": "string",
+          "description": "The list it is in, as changed_file.list names it (default: the worktree of the folder)"
+        },
+        {
+          "name": "path",
+          "type": "dir",
+          "description": "A folder in the worktree (default: the folder you are in)"
+        }
+      ]
+    },
+    {
+      "id": "ui.files.diff",
+      "noun": "ui",
+      "verb": "files_diff",
+      "title": "Open the diff of a file",
+      "description": "Open a file of a list of changed files with its diff, beside the other files of the list.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "open diff",
+      "params": [
+        {
+          "name": "source",
+          "type": "string",
+          "required": true,
+          "description": "The list, such as dirty:\u003cworktree ID\u003e"
+        },
+        {
+          "name": "file",
+          "type": "string",
+          "description": "The file to start on, from the top folder of the repo"
+        }
+      ],
+      "surface": "window"
+    },
+    {
+      "id": "ui.files.copy_path",
+      "noun": "ui",
+      "verb": "files_copy_path",
+      "title": "Copy the path of the file",
+      "description": "Copy the full path of the changed file with the cursor.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "y p",
+      "shortLabel": "copy path",
+      "when": "changedFile==true",
+      "surface": "window"
+    },
+    {
+      "id": "ui.files.copy_paths",
+      "noun": "ui",
+      "verb": "files_copy_paths",
+      "title": "Copy the paths of all files here",
+      "description": "Copy the full paths of all changed files that are listed, one on each line.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "y P",
+      "shortLabel": "copy all paths",
+      "when": "changedFile==true",
+      "surface": "window"
+    }
+  ]
+}

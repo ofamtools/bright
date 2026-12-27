@@ -15,18 +15,13 @@ import (
 // theme, and setting exists in the store as inspectable, editable data.
 // Existing records are preserved so user edits are never overwritten.
 func SeedDefaults(ctx context.Context, s *Store) error {
-	for _, n := range slices.Concat(nounsInFiles(), defaultNouns(), compositionNouns(), []domain.NounSchema{messageNoun(), commentNoun(), changeNoun(), topicNoun(), systemSourceNoun(), checkInNoun(), dataVersionNoun(), fileNoun(), codeFileNoun(), queryNoun()}, queueNouns()) {
+	for _, n := range slices.Concat(nounsInFiles(), defaultNouns(), []domain.NounSchema{checkInNoun(), dataVersionNoun()}) {
+		if n.Kind == "decision" {
+			continue
+		}
 		props := map[string]any{
-			"title":       n.Plural,
-			"labelProp":   n.EffectiveLabelProp(),
-			"plural":      n.Plural,
-			"icon":        n.Icon,
-			"color":       n.Color,
-			"description": n.Description,
-			"minorMode":   n.MinorMode,
-			"parentProp":  n.ParentProp,
-			"columns":     n.Columns,
-			"properties":  n.Properties,
+			"title": n.Plural, "labelProp": n.EffectiveLabelProp(), "plural": n.Plural, "icon": n.Icon, "color": n.Color,
+			"description": n.Description, "minorMode": n.MinorMode, "parentProp": n.ParentProp, "columns": n.Columns, "properties": n.Properties,
 		}
 		if len(n.Also) > 0 {
 			props["also"] = n.Also
@@ -36,7 +31,7 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 		}
 	}
 
-	if err := errors.Join(seedSystemSources(ctx, s), seedMissingLabels(ctx, s), seedFolderLists(ctx, s), seedPlaceTypes(ctx, s), seedRunProperties(ctx, s), seedStepCheckIns(ctx, s), seedTypingAtWork(ctx, s), seedPromptLaunchSchemas(ctx, s)); err != nil {
+	if err := errors.Join(ensureRecordsInFiles(ctx, s), seedMissingLabels(ctx, s), seedFolderLists(ctx, s), seedPlaceTypes(ctx, s), seedRunProperties(ctx, s), seedStepCheckIns(ctx, s), seedTypingAtWork(ctx, s)); err != nil {
 		return err
 	}
 	if err := seedTaskBodies(ctx, s); err != nil {
@@ -227,7 +222,7 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 		}
 	}
 
-	for id, props := range withCommentMode(withMessageMode(defaultMinorModes())) {
+	for id, props := range mergedMap(defaultMinorModes(), modesInFiles()) {
 		if err := ensure(ctx, s, "mode", id, props); err != nil {
 			return err
 		}
@@ -240,7 +235,7 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 		}
 	}
 
-	for id, props := range withQueueTheme(defaultThemes()) {
+	for id, props := range mergedMap(defaultThemes(), themesInFiles()) {
 		if err := ensure(ctx, s, "theme", id, props); err != nil {
 			return err
 		}
@@ -1118,7 +1113,7 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "checks", Type: domain.PropEnum, Options: []string{"pending", "passing", "failing"}, Default: "pending"},
 				{Name: "url", Type: domain.PropURL},
 				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
-			}, pullProperties()...),
+			}, propSpecsFromFields(readBuiltinFile("pulls.json").Fields)["pr"]...),
 		},
 		{
 			Kind:        "slack_message",

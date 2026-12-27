@@ -1,0 +1,62 @@
+{
+  "settings": {
+    "ui.tag_programs": {
+      "category": "ui",
+      "description": "A tag can fill in values, leave the text it was typed in, choose the profile of an agent, and make another record such as a question. Off: a tag is only a tag, and #!tag stays in the text.",
+      "title": "Tags Do Something",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.tags_page": {
+      "category": "display",
+      "description": "Show the Tags page (what each tag does, with the fields of the noun it works on) in the page picker and the page pins. Off: only the palette opens it.",
+      "title": "Tags Page",
+      "value": true,
+      "valueType": "bool"
+    }
+  },
+  "fields": {
+    "tag": [
+      {
+        "default": false,
+        "description": "The tag is taken out of the text when it is saved, and only stays among the tags. #!tag does so for one time with any tag",
+        "label": "Leaves the Text",
+        "name": "strip",
+        "type": "bool"
+      },
+      {
+        "description": "An agent that starts for a record or a prompt with this tag gets the program and the model of this profile",
+        "label": "Agent Profile",
+        "name": "profileId",
+        "targetKind": "profile",
+        "type": "ref"
+      },
+      {
+        "description": "Nouns, separated by commas, on which the tag does something. Empty: all",
+        "label": "Works On",
+        "listOf": "noun",
+        "name": "worksOn",
+        "type": "string"
+      },
+      {
+        "description": "Values that a record gets with the tag, by noun and property. Those under * go to each noun that has the property",
+        "label": "Fills In",
+        "name": "fillsIn",
+        "type": "json"
+      },
+      {
+        "description": "Makes a record of this noun from the text, once for each record with the tag",
+        "label": "Makes",
+        "name": "makes",
+        "targetKind": "noun",
+        "type": "ref"
+      },
+      {
+        "description": "Values of the record that the tag makes",
+        "label": "Makes It With",
+        "name": "makesWith",
+        "type": "json"
+      }
+    ]
+  }
+}
