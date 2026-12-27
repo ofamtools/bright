@@ -239,7 +239,7 @@ func (a *App) launchDialogForTaskDispatch(rec domain.Record, args map[string]any
 	cwd := cmp.Or(domain.FormatValue(base["cwd"]), rec.StringProp("cwd"))
 	promptText := domain.FormatValue(base["prompt"])
 	a.openPromptLaunchDialog(form.LaunchAsk{
-		Title:           "Dispatch Agent · " + truncateTitle(rec.Title(), 30),
+		Title:           "Dispatch · " + truncateTitle(rec.Title(), 30),
 		Subtitle:        "Task: " + truncateTitle(rec.Title(), 52),
 		Prompt:          promptText,
 		AllowPromptEdit: true,
