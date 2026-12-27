@@ -13,7 +13,9 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/filelist"
 	"bright/internal/page/list"
+	"bright/internal/page/navstage"
 	"bright/internal/page/searchbox"
+	"bright/internal/render"
 	"bright/internal/view"
 )
 
@@ -30,7 +32,9 @@ type Page struct {
 	nounShowViews   map[string]string
 	cursor          list.List
 	search          *searchbox.Box
-	kept            []int // where the spots that pass the filter are among all of them
+	dotBar          bool          // the dots in the head have the focus
+	rail            navstage.Rail // the list of sections, with a view of the template nav
+	kept            []int         // where the spots that pass the filter are among all of them
 
 	graph             page.Graph
 	bound             view.Bound
@@ -47,6 +51,7 @@ type Page struct {
 	loadedNounDefault bool
 	loadedFilter      string
 	loadedDirty       int64
+	navView           bool
 	loaded            bool
 }
 
@@ -54,6 +59,14 @@ type Page struct {
 func Spec() page.Spec {
 	keys := []page.Key{
 		{Name: "enter", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "activate"}},
+	}
+	for _, name := range []string{"k", "up"} {
+		keys = append(keys,
+			page.Key{Name: name, Mode: "normal", When: "atDotEdge && !counting", Intent: page.Command{Name: "reach_dots"}},
+			page.Key{Name: name, Mode: "normal", When: "inDotBar", EndsCount: true, Intent: page.Command{Name: "stay_in_dots"}})
+	}
+	for _, name := range []string{"j", "down"} {
+		keys = append(keys, page.Key{Name: name, Mode: "normal", When: "inDotBar", EndsCount: true, Intent: page.Command{Name: "leave_dots"}})
 	}
 	for _, name := range []string{"backspace", "ctrl+o", "alt+o", "ctrl+shift+o"} {
 		keys = append(keys, page.Key{Name: name, Mode: "normal", EndsCount: true, Intent: page.Command{Name: "back"}})
@@ -127,6 +140,7 @@ func (p *Page) refresh(s page.Snapshot) {
 	files, same := len(filesOf(p.bound)), p.loaded && p.loadedRef == p.ref
 	p.graph, p.bound, p.crumb, p.resolvedSource = p.bindWith(s, p.schemas, p.schemasByKind)
 	p.bound, p.crumb, p.kept = p.filtered(p.bound, p.crumb, s)
+	p.navView = wantsNav(s, p.bound)
 	p.loadedFilter, p.loadedDirty = p.filter(s), dirtyIn(s, p.ref).Stamp
 	if at := p.cursor.At(p.bound.Len()); same && at >= files && at > 0 {
 		p.cursor.Select(at+len(filesOf(p.bound))-files, p.bound.Len()) // the files are above it
@@ -233,6 +247,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	} else if g.Root.ID != "" {
 		f.Focused, f.HasFocused = g.Root, true
 	}
+	p.containerFacts(&f, g.Root, b, s)
 	return f
 }
 
@@ -241,13 +256,19 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.OpenRecord:
 		return p.open(in, s)
 	case page.Select:
-		p.refresh(s)
-		p.cursor.Select(in.Index, p.bound.Len())
+		return p.selectRow(in.Index, s)
+	case page.Column:
+		return p.column(in.Step, s)
 	case page.Click:
 		switch in.Kind {
-		case "row":
+		case "nav":
 			p.refresh(s)
-			p.cursor.Select(in.Index, p.bound.Len())
+			p.rail.Reset()
+			p.toSection(in.Index)
+			return p.leaveDots()
+		case "row":
+			p.rail.Enter()
+			return p.selectRow(in.Index, s)
 		case "crumb":
 			if in.ID == "back" {
 				return p.pop(s)
@@ -318,6 +339,8 @@ func (p *Page) open(in page.OpenRecord, s page.Snapshot) []page.Effect {
 		p.search.Do(page.Search{Op: "clear"})
 	}
 	p.ref = in.Ref
+	p.dotBar = false
+	p.rail.Reset()
 	p.cursor.Reset()
 	p.loaded = false
 	p.refresh(s)
@@ -331,6 +354,9 @@ func (p *Page) open(in page.OpenRecord, s page.Snapshot) []page.Effect {
 }
 
 func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
+	if effects, done := p.container(in, s); done {
+		return effects
+	}
 	switch in.Name {
 	case filelist.CopyPath, filelist.CopyPaths:
 		p.refresh(s)
@@ -393,6 +419,8 @@ func (p *Page) pop(s page.Snapshot) []page.Effect {
 			p.viewOverride = ""
 		}
 		p.ref = prev
+		p.dotBar = false
+		p.rail.Reset()
 		p.search.Do(page.Search{Op: "clear"})
 		p.cursor.Reset()
 		p.loaded = false
@@ -494,7 +522,9 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 	if n == 0 {
 		return
 	}
-	_, w := column(0, in.W)
+	p.rail.Fit(in.W, p.navView, len(p.bound.Sections()))
+	_, stage := p.rail.Split(render.Rect{W: in.W, H: in.H})
+	_, w := column(0, stage.W)
 	avail := max(1, in.H-5-p.bound.HeadHeight(w, view.DotRows(s.Dots(p.graph.Root))))
 	p.cursor.ScrollHeights(n, avail, func(row int, first bool) int {
 		return p.bound.SpotHeight(row, first, w)

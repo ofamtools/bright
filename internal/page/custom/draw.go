@@ -52,17 +52,22 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	footerY := r.Y + r.H - 1
 	viewH := textHeight(r.H)
 
-	lines := p.lines(rec, w, pal, s)
+	rail, stage := p.rail.Split(render.Rect{X: r.X, Y: r.Y + 2, W: r.W, H: r.H - 3})
+	textW := textWidth(stage.W)
+	lines := p.lines(rec, textW, pal, s)
 	at := p.scroll.At(len(lines))
 	top := p.scroll.At(scrollStops(len(lines), viewH))
 	if keys {
 		top = min(p.scroll.Top(), scrollStops(len(lines), viewH)-1)
 	}
 
+	if starts := navLines(lines); len(starts) > 0 {
+		p.rail.Draw(screen, rail, navItems(lines), partAt(starts, at), c.Live, pal)
+	}
 	rendered := 0
 	for i := 0; i < viewH && top+i < len(lines); i++ {
 		rendered++
-		drawLine(screen, r.X, bodyY+i, w, lines[top+i], keys && top+i == at, pal)
+		drawLine(screen, stage.X, bodyY+i, textW, lines[top+i], keys && top+i == at && !p.rail.Focused(), pal)
 	}
 	screen.DrawScrollBadge(r.X+r.W-2, r.Y, top, rendered, len(lines), pal, pal.Surface)
 
@@ -70,6 +75,11 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	foot := "j/k/ctrl+u/d scroll · gg/G top/bottom · e edit · g r relate · g v pages · ctrl+o back"
 	if keys && len(lines) > 0 {
 		foot = hint(lines[at]) + " · J/K next place · e edit · g v pages · ctrl+o back"
+	}
+	if p.rail.Focused() {
+		foot = "j/k section · enter or l goes in · e edit · g v pages · ctrl+o back"
+	} else if p.rail.Shown() {
+		foot = "esc sections · " + foot
 	}
 	screen.FillRect(render.Rect{X: r.X, Y: footerY, W: r.W, H: 1}, ' ', pal.Muted, pal.Surface, 0)
 	screen.DrawTruncated(x, footerY, w, foot, pal.Muted, pal.Surface, 0)

@@ -75,6 +75,24 @@ func (a *App) openHome(rec domain.Record) {
 	}
 }
 
+// openShowPage follows a link to rec: it goes to the page that the noun of rec names in
+// showPage, or in showPages for the page that the link is on. The record page is the default,
+// and the last resort when no named place lists the record.
+func (a *App) openShowPage(rec domain.Record) {
+	noun, _ := a.storedRecord(domain.Ref{Kind: "noun", ID: rec.Kind})
+	origin, _ := a.activeShowOrigin(string(a.ui.currentPage()))
+	from := []string{origin}
+	if head, _, ok := strings.Cut(origin, ":"); ok {
+		from = append(from, head)
+	}
+	for _, place := range strings.Fields(noun.ShowPage(from...)) {
+		if _, ok := a.openAt(place, rec); ok {
+			return
+		}
+	}
+	a.openRecordShow(rec.Ref())
+}
+
 // openAt shows rec at one place: a page of Bright, a custom page, what it is about, or
 // itself. It answers the name of the place, and whether rec is in front there now.
 func (a *App) openAt(place string, rec domain.Record) (string, bool) {
