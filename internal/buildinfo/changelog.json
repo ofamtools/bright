@@ -1,5 +1,31 @@
 [
 {
+  "version": "v0.3.154",
+  "date": "2026-12-27",
+  "summary": "On [[Nouns]], Missing actions sit right below the last action instead of at the bottom (`ui.nouns_packed_sections`)",
+  "changes": [
+    {
+      "text": "On [[Nouns]], Missing actions sit right below the last action instead of at the bottom (`ui.nouns_packed_sections`)",
+      "where": "Nouns ({page:nouns}), or Config ({page:config}) for `ui.nouns_packed_sections`",
+      "open": "nouns",
+      "steps": [
+        {
+          "key": "j",
+          "does": "selects a noun with only a few actions"
+        },
+        {
+          "key": "w",
+          "does": "adds a missing action right below the last action"
+        }
+      ],
+      "expect": "Missing actions start one blank row below the last action instead of at the bottom of the screen, and long action lists still leave them room. Turn off `ui.nouns_packed_sections` on Config ({page:config}) to get the old layout back.",
+      "setting": "ui.nouns_packed_sections",
+      "feature": "Nouns"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.153",
   "date": "2026-12-27",
   "summary": "[[Release Records]] track each version, its tries, and its branches, with `record.find_release` to find which release holds any record",

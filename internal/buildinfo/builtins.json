@@ -1,4 +1,4 @@
-{"version":"v0.3.153",
+{"version":"v0.3.154",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -538,6 +538,7 @@
 ,{"id":"ui.noise_page","title":"Noise Page","value":true}
 ,{"id":"ui.noise_title","title":"Title of the Noise Page","value":"うるさい"}
 ,{"id":"ui.noun_default_show_view","title":"Use Per-Noun Default Show View","value":true}
+,{"id":"ui.nouns_packed_sections","title":"Missing Actions Right Below Actions","value":true}
 ,{"id":"ui.nouns_page","title":"Nouns Page","value":true}
 ,{"id":"ui.page_groups_closed","title":"Closed Groups of Pages","value":""}
 ,{"id":"ui.page_numbers","title":"Numbers of the Pages","value":"place"}
