@@ -2,7 +2,6 @@ package modal
 
 import (
 	"cmp"
-	"strings"
 	"unicode"
 	"unicode/utf8"
 )
