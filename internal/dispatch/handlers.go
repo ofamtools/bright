@@ -101,6 +101,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	case "system.status", "system.list", "system.history_steps", "system.stop", "system.free", "system.trim", "system.allow", "system.revoke":
 		return d.dispatchSystem(ctx, actionID, args)
 
+	case "audio.status", "audio.devices", "audio.set_output", "audio.set_input", "audio.volume", "audio.mute", "media.list", "media.control", "dictation.open", "dictation.status", "dictation.list", "dictation.save", "dictation.route", "dictation.transcribe":
+		return d.dispatchAudio(ctx, actionID, args)
+
 	case "helper.list", "helper.show", "helper.stop":
 		return d.dispatchHelper(ctx, actionID, args)
 

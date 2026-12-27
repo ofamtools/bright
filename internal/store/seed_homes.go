@@ -41,7 +41,7 @@ func nounHomes() map[string]string {
 		"schedule": "schedules", "prompt": "prompts", "topic": "topics", domain.SystemSourceKind: "system",
 		"setting": "config", "binding": "config", "mode": "config", "theme": "config",
 		"profile": "config", "harness": "config", "pomodoro": "config", "filter_mode": "config",
-		"noun": "nouns", "tag": "tags", "release": "releases", "queue": "queues", "queue_entry": "queues",
+		"noun": "nouns", "tag": "tags", "release": "releases", "queue": "queues", "queue_entry": "queues", "dictation": "audio",
 	}
 }
 
