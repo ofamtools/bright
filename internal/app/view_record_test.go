@@ -96,7 +96,8 @@ func TestViewPickerSetsTheNounsView(t *testing.T) {
 	if len(items) < 2 || items[0].ID != "task.show" || items[1].ID != "record.show" {
 		t.Fatalf("picker lists %+v, want task.show then record.show first", items)
 	}
-	press(a, "down", "enter")
+	press(a, "down")
+	pickFocused(a)
 	noun, err := st.Get(context.Background(), domain.Ref{Kind: "noun", ID: "task"})
 	if err != nil || noun.NounSchema().Views["show"] != "record.show" {
 		t.Fatalf("noun:task views = %v (%v), want show: record.show", noun.Props["views"], err)

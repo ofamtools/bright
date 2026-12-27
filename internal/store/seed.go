@@ -15,7 +15,7 @@ import (
 // theme, and setting exists in the store as inspectable, editable data.
 // Existing records are preserved so user edits are never overwritten.
 func SeedDefaults(ctx context.Context, s *Store) error {
-	for _, n := range slices.Concat(nounsInFiles(), defaultNouns(), compositionNouns(), []domain.NounSchema{messageNoun(), changeNoun(), topicNoun(), systemSourceNoun(), checkInNoun(), dataVersionNoun(), fileNoun(), codeFileNoun(), queryNoun()}, queueNouns()) {
+	for _, n := range slices.Concat(nounsInFiles(), defaultNouns(), compositionNouns(), []domain.NounSchema{messageNoun(), commentNoun(), changeNoun(), topicNoun(), systemSourceNoun(), checkInNoun(), dataVersionNoun(), fileNoun(), codeFileNoun(), queryNoun()}, queueNouns()) {
 		props := map[string]any{
 			"title":       n.Plural,
 			"labelProp":   n.EffectiveLabelProp(),
@@ -227,7 +227,7 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 		}
 	}
 
-	for id, props := range withMessageMode(defaultMinorModes()) {
+	for id, props := range withCommentMode(withMessageMode(defaultMinorModes())) {
 		if err := ensure(ctx, s, "mode", id, props); err != nil {
 			return err
 		}
@@ -2560,6 +2560,14 @@ func defaultSettings() map[string]map[string]any {
 			"valueType":   "bool",
 			"category":    "appearance",
 			"description": "Highlight matching query spans in filtered lists, tables, and config views using a semantic non-Focus color.",
+		},
+		"ui.search_style": {
+			"title":       "Search or Filter",
+			"value":       "filter",
+			"valueType":   "enum",
+			"options":     []string{"filter", "search"},
+			"category":    "appearance",
+			"description": "What a text typed after / or in a dialog does until you change it with alt+/: filter hides the rows that do not match, search keeps all rows and lets n and N go through the matches.",
 		},
 		"ui.contextual_settings": {
 			"title":       "Scope Contextual Settings Modal (g ,)",

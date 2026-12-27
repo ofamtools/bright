@@ -366,7 +366,7 @@ func (p *Page) drawFolderPreview(c page.Canvas, s page.Snapshot, padX, y, conten
 	}
 
 	// Peek inside target folder (skipping its leading ← Back row)
-	childRows := buildRows(s, folder.target.level, folder.target.key, folder.label, "", true)
+	childRows := buildRows(s, folder.target.level, folder.target.key, folder.label, lookup{}, true)
 	var previewRows []navRow
 	for _, cr := range childRows {
 		if cr.kind != rowBack {

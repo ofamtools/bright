@@ -179,6 +179,9 @@ type Look struct {
 	Attrs     vt.Attr
 	Live, Cut bool
 	Scope     string
+	// Plain, if set, draws the text between the pills in w columns instead of FG and Attrs, and
+	// returns the column after it.
+	Plain func(x, y, w int, text string) int
 }
 
 // Has reports whether a line that came out of Show has a pill.
@@ -202,7 +205,11 @@ func (t Set) Draw(scr *render.Screen, x, y, w int, line string, look Look, pal r
 	right := x + w
 	for line != "" && x < right {
 		plain, rest, found := strings.Cut(line, string(opens))
-		x = scr.DrawText(x, y, right-x, plain, look.FG, look.BG, look.Attrs)
+		if look.Plain != nil {
+			x = look.Plain(x, y, right-x, plain)
+		} else {
+			x = scr.DrawText(x, y, right-x, plain, look.FG, look.BG, look.Attrs)
+		}
 		if !found || x >= right {
 			break
 		}

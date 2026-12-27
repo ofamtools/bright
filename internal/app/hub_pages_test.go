@@ -123,14 +123,17 @@ func TestThreadsFilterByPanes(t *testing.T) {
 	u := pagedHub(t, "thread")
 	u.press("f")
 	u.wantText("dropdown", strings.Join(frameRows(u.a), "\n"), "[✓] All Panes", "[ ] Alpha", "[ ] Beta")
-	u.press("b", "e", "t", "a", "enter")
+	u.press("b", "e", "t", "a")
+	pickFocused(u.a)
 	u.wantRows("turn", 4, 8, 12, 16, 20)
 	u.wantText("filter", u.hub(), "[Beta ▾]")
 
-	u.press("f", "a", "l", "p", "h", "a", "tab", "enter")
+	u.press("f", "a", "l", "p", "h", "a", "tab")
+	pickFocused(u.a)
 	u.wantText("both panes", u.hub(), "Alpha, Beta", "1–10 of 23")
 
-	u.press("f", "tab", "enter") // the first choice is All Panes
+	u.press("f", "tab") // the first choice is All Panes
+	pickFocused(u.a)
 	u.wantText("no filter", u.hub(), "[All Panes ▾]")
 }
 

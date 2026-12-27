@@ -109,13 +109,14 @@ func TestRefPickersCreateAndAssignAcrossSurfaces(t *testing.T) {
 
 	// 3. Relate To (g r): Noun -> type new title -> alt+n creates & advances straight to Level 3 Edge picker
 	a.openRelatePicker(createdTask)
-	a.HandleKeyForTest(keymap.Key{Name: "enter"}) // Tasks
+	pickFocused(a)                                       // Tasks
+	a.HandleKeyForTest(keymap.Key{Name: "i", Rune: 'i'}) // the next list keeps normal mode
 	typeKeys(a, "Followup Milestone")
 	a.HandleKeyForTest(keymap.Key{Name: "alt+n"})
 	if a.ui.overlay != overlayPicker || !a.dialogOpen() || !strings.Contains(dialogTitle(a), "Followup Milestone") {
 		t.Fatalf("expected Level 3 Edge picker for 'Followup Milestone', got overlay=%q picker=%q", a.ui.overlay, dialogTitle(a))
 	}
-	a.HandleKeyForTest(keymap.Key{Name: "enter"}) // confirms default edge relates_to
+	pickFocused(a) // confirms default edge relates_to
 	rels, err := st.Related(ctx, createdTask.Ref(), "")
 	if err != nil {
 		t.Fatalf("related: %v", err)
@@ -219,9 +220,9 @@ func TestRefPickersCreateAndAssignAcrossSurfaces(t *testing.T) {
 	if a.ui.overlay != overlayPicker || !a.dialogOpen() {
 		t.Fatalf("expected kind selector picker for multi-kind context.attach, got overlay=%q", a.ui.overlay)
 	}
-	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	pickFocused(a)
 	// Now back in multi-select dropdown with the new project selected -> Enter confirms & attaches
-	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	pickFocused(a)
 	a.ui.cache.epoch = -1
 	a.refreshCacheIfNeeded()
 	projs := a.projectsForRecord(reloadedDoc.Ref())

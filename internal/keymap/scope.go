@@ -72,13 +72,13 @@ func BindingScope(b Binding) Scope {
 }
 
 // contextChainRank returns the deterministic ContextChain resolution rank for a binding
-// (lower number wins): user custom override -> focused dot/live -> this noun -> this page ->
+// (lower number wins): user custom override -> focused dot/live/search -> this noun -> this page ->
 // transient overlay/filter guard -> global actions -> fallback motions.
 func contextChainRank(b Binding, custom bool) int {
 	if custom {
 		return 0
 	}
-	if hasWhenToken(b.When, "dotFocused") || hasWhenToken(b.When, "liveAttach") || b.Mode == "minor.pane.live" {
+	if hasWhenToken(b.When, "dotFocused") || hasWhenToken(b.When, "liveAttach") || hasWhenToken(b.When, "finding") || b.Mode == "minor.pane.live" {
 		return 1
 	}
 	if strings.HasPrefix(b.Mode, "minor.") {

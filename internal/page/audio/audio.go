@@ -11,6 +11,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/list"
+	"bright/internal/page/searchbox"
 )
 
 const (
@@ -130,7 +131,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 			f.Focused, f.HasFocused = recs[cur], true
 			extra["hasDictation"] = "true"
 		}
-		f.NewKind = domain.DictationKind
+		f.NewKind, f.ModeFor = domain.DictationKind, "*"
 	}
 	return f
 }
@@ -238,17 +239,13 @@ func (p *Page) bankRecords(s page.Snapshot) []domain.Record {
 	if s == nil {
 		return nil
 	}
-	search := strings.ToLower(strings.TrimSpace(s.Search()))
 	var recs []domain.Record
 	for rec := range s.Records(domain.DictationKind) {
 		if rec.BoolProp("archived") {
 			continue
 		}
-		if search != "" {
-			hay := strings.ToLower(rec.Title() + " " + rec.StringProp("transcript") + " " + rec.StringProp("device") + " " + rec.StringProp("route"))
-			if !strings.Contains(hay, search) {
-				continue
-			}
+		if !searchbox.Shared(s, rec.Title(), bankTexts(rec)...) {
+			continue
 		}
 		recs = append(recs, rec)
 	}
@@ -259,6 +256,25 @@ func (p *Page) bankRecords(s page.Snapshot) []domain.Record {
 		return cmp.Compare(b.ID, a.ID)
 	})
 	return recs
+}
+
+// bankTexts is what a search finds a saved dictation by, besides its title.
+func bankTexts(rec domain.Record) []string {
+	return []string{rec.StringProp("transcript"), rec.StringProp("device"), rec.StringProp("route")}
+}
+
+// Found are the saved dictations that match. Nothing else on the page is searched.
+func (p *Page) Found(s page.Snapshot, match domain.FilterMatcher) ([]int, bool) {
+	if p.side != sideRows || parts[p.part] != domain.AudioPartBank {
+		return nil, true
+	}
+	var found []int
+	for i, rec := range p.bankRecords(s) {
+		if searchbox.Matches(match, s.Search(), rec.Title(), bankTexts(rec)...) {
+			found = append(found, i)
+		}
+	}
+	return found, true
 }
 
 func (p *Page) rowCount(s page.Snapshot) int {

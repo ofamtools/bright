@@ -9,6 +9,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/searchbox"
 	"bright/internal/view"
 )
 
@@ -154,14 +155,14 @@ func collectTitled(s page.Snapshot, cat category, query string, shown func(domai
 		return cmp.Or(cmp.Compare(a.rec.Kind, b.rec.Kind), cmp.Compare(b.rec.ID, a.rec.ID))
 	})
 
-	tokens := searchTokens(query)
+	searching, match := strings.TrimSpace(query) != "", domain.CompileFilterMode(searchbox.Mode(s, "*"), query)
 	var out timeline
 	for _, e := range all {
 		title := ""
-		if len(tokens) > 0 && shown != nil {
+		if searching && shown != nil {
 			title = shown(e.rec)
 		}
-		if len(tokens) > 0 && !matchesTokens(e, s, tokens, title) {
+		if searching && !matchesSearch(e, s, match, query, title) {
 			continue
 		}
 		out.counts[catAll]++
@@ -195,15 +196,7 @@ func entryDay(e entry) string {
 	return e.at.Local().Format("2006-01-02")
 }
 
-func searchTokens(query string) []string {
-	q := strings.ToLower(strings.TrimSpace(query))
-	if q == "" {
-		return nil
-	}
-	return strings.Fields(q)
-}
-
-func matchesTokens(e entry, s page.Snapshot, tokens []string, shown string) bool {
+func matchesSearch(e entry, s page.Snapshot, match domain.FilterMatcher, query, shown string) bool {
 	rec := e.rec
 	parts := []string{
 		rec.SearchText("title"),
@@ -216,13 +209,7 @@ func matchesTokens(e entry, s page.Snapshot, tokens []string, shown string) bool
 		s.TaskTitle(rec.StringProp("taskId")),
 		s.PaneTitle(rec.StringProp("paneId")),
 	}
-	haystack := strings.ToLower(strings.Join(parts, " "))
-	for _, tok := range tokens {
-		if !strings.Contains(haystack, tok) {
-			return false
-		}
-	}
-	return true
+	return searchbox.Matches(match, query, cmp.Or(shown, rec.Title()), parts...)
 }
 
 func entryStatus(rec domain.Record) (label, colorName string) {

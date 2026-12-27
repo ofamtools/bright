@@ -40,3 +40,10 @@ func TestDrawHighlightedUsesNonFocusSemanticTokenAndRespectsOptOut(t *testing.T)
 		}
 	}
 }
+
+func TestExactFindsAWholeSecondText(t *testing.T) {
+	m := domain.CompileFilterMode(domain.FilterModeSpec{ID: "exact", MatchType: "exact"}, "haiku")
+	if !Matches(m, "haiku", "A call", "done", "haiku") || Matches(m, "haiku", "A call", "haiku 4") {
+		t.Error("exact has to be all of one of the texts")
+	}
+}

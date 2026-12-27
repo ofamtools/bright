@@ -178,3 +178,18 @@ func TestFilterImmunityPreservesInsertTargetAndAncestors(t *testing.T) {
 		t.Fatalf("insert-mode immunity expected %v, got %v", wantIDs, gotIDs)
 	}
 }
+
+// As a search a mode lets every text through and still marks what matches.
+func TestKeepingRowsMarksAndHidesNothing(t *testing.T) {
+	fuzzy := ResolveFilterMode(nil, "fuzzy")
+	search := CompileFilterMode(fuzzy.KeepingRows().KeepingRows(), "beta")
+	if _, ok := search.MatchText("Alpha"); !ok || len(search.Spans("Beta Bug")) == 0 {
+		t.Fatal("a search hides a row or does not mark its match")
+	}
+	if back := fuzzy.KeepingRows().Narrowing(); back.ID != fuzzy.ID || back.KeepsRows() {
+		t.Fatalf("back as a filter it is %+v", back)
+	}
+	if _, ok := CompileFilterMode(fuzzy, "beta").MatchText("Alpha"); ok {
+		t.Fatal("the filter lets a row through that does not match")
+	}
+}

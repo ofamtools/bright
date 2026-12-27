@@ -30,6 +30,29 @@ type FilterModeSpec struct {
 	Order       int      `json:"order,omitempty"`
 	Enabled     bool     `json:"enabled"`
 	Description string   `json:"description,omitempty"`
+
+	// keepRows is set by KeepingRows. It is no property of a filter_mode record.
+	keepRows bool
+}
+
+// KeepingRows is the mode as a search: it marks what matches and hides nothing. It has an ID of
+// its own, so that what a page worked out for the filter is not taken for the search.
+func (s FilterModeSpec) KeepingRows() FilterModeSpec {
+	if !s.keepRows {
+		s.ID, s.keepRows = s.ID+searchModeSuffix, true
+	}
+	return s
+}
+
+const searchModeSuffix = "+search"
+
+// KeepsRows reports whether the mode only marks its matches: see KeepingRows.
+func (s FilterModeSpec) KeepsRows() bool { return s.keepRows }
+
+// Narrowing is the mode as a filter, which tells the rows that match from the others.
+func (s FilterModeSpec) Narrowing() FilterModeSpec {
+	s.ID, s.keepRows = strings.TrimSuffix(s.ID, searchModeSuffix), false
+	return s
 }
 
 // NormalizeMatchType normalizes a filter match type to one of:
@@ -199,6 +222,9 @@ func defaultColorForMatchType(mt string) string {
 
 // EffectiveBadge returns the non-empty badge label for the mode.
 func (s FilterModeSpec) EffectiveBadge() string {
+	if s.keepRows {
+		return "SEARCH " + s.Narrowing().EffectiveBadge()
+	}
 	if b := strings.TrimSpace(s.Badge); b != "" {
 		return b
 	}
@@ -528,7 +554,14 @@ func CompileFilterMode(spec FilterModeSpec, rawQuery string) FilterMatcher {
 	return m
 }
 
-func (m FilterMatcher) IsEmpty() bool        { return m.query == "" }
+func (m FilterMatcher) IsEmpty() bool { return m.query == "" }
+
+// Fuzzy reports whether letters may stand apart in what matches.
+func (m FilterMatcher) Fuzzy() bool { return m.spec.MatchType == "fuzzy" || m.spec.MatchType == "" }
+
+// KeepsRows reports whether every text is let through: see FilterModeSpec.KeepingRows.
+func (m FilterMatcher) KeepsRows() bool      { return m.spec.KeepsRows() }
+func (m FilterMatcher) keepsAll() bool       { return m.query == "" || m.spec.KeepsRows() }
 func (m FilterMatcher) RegexInvalid() bool   { return m.regexErr }
 func (m FilterMatcher) Spec() FilterModeSpec { return m.spec }
 func (m FilterMatcher) Query() string        { return m.query }
@@ -542,9 +575,21 @@ func (m FilterMatcher) Badge() (label, colorToken string) {
 	return m.spec.EffectiveBadge(), m.spec.EffectiveColor()
 }
 
+// LiteralSpans are the spans of text that is there as it was typed, or that a regex finds. It is
+// for text of any kind, where a fuzzy subsequence would mark letters that nobody looked for.
+func (m FilterMatcher) LiteralSpans(text string) []Span {
+	if m.spec.MatchType == "regex" {
+		return m.Spans(text)
+	}
+	if m.query == "" || text == "" {
+		return nil
+	}
+	return substringSpans(m.query, text)
+}
+
 // MatchText scores text against the compiled filter query.
 func (m FilterMatcher) MatchText(text string) (int, bool) {
-	if m.query == "" {
+	if m.keepsAll() {
 		return 1, true
 	}
 	if text == "" {
@@ -607,7 +652,7 @@ func (m FilterMatcher) MatchText(text string) (int, bool) {
 
 // MatchFields scores a primary text, ID, and full haystack text (for pickers/actions).
 func (m FilterMatcher) MatchFields(primary, id, fullHaystack string) (int, bool) {
-	if m.query == "" {
+	if m.keepsAll() {
 		return 1, true
 	}
 	best := 0
@@ -633,7 +678,7 @@ func (m FilterMatcher) MatchFields(primary, id, fullHaystack string) (int, bool)
 
 // MatchRecord evaluates rec against the matcher, honoring spec.Fields when set.
 func (m FilterMatcher) MatchRecord(rec Record, labelProp string) (int, bool) {
-	if m.query == "" {
+	if m.keepsAll() {
 		return 1, true
 	}
 	if len(m.spec.Fields) > 0 {

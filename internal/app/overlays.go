@@ -321,6 +321,7 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 		}
 		maxRows := max(1, footerY-y-previewH)
 		keysFirst := a.settingBool("ui.command_keys_first", true)
+		match := a.paletteMatcher()
 		showScopes := a.settingBool("ui.actions_group_by_scope", true) && iw >= 56
 		start, _ := a.ui.settleOverlayScroll(cur, len(entries), maxRows, a.scrolloff())
 		rendered := 0
@@ -352,11 +353,11 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			titleW := max(rowW-idW-keyW-2, 8)
 			if keysFirst {
 				a.screen.DrawTruncated(rowX, y, keyW-1, entry.key, pal.Amber, bg, vt.AttrBold)
-				a.screen.DrawTruncated(rowX+keyW, y, titleW, sp.Title, pal.Text, bg, 0)
-				a.screen.DrawTruncated(rowX+rowW-idW, y, idW, sp.ID, pal.Muted, bg, 0)
+				a.drawFound(rowX+keyW, y, titleW, sp.Title, pal.Text, bg, 0, match, pal)
+				a.drawFound(rowX+rowW-idW, y, idW, sp.ID, pal.Muted, bg, 0, match, pal)
 			} else {
-				a.screen.DrawTruncated(rowX, y, idW, sp.ID, pal.Cyan, bg, vt.AttrBold)
-				a.screen.DrawTruncated(rowX+idW+1, y, titleW, sp.Title, pal.Text, bg, 0)
+				a.drawFound(rowX, y, idW, sp.ID, pal.Cyan, bg, vt.AttrBold, match, pal)
+				a.drawFound(rowX+idW+1, y, titleW, sp.Title, pal.Text, bg, 0, match, pal)
 				a.screen.DrawTruncated(rowX+rowW-keyW, y, keyW, entry.key, pal.Amber, bg, 0)
 			}
 			y++
@@ -382,7 +383,7 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			a.drawModalPreview(x, footerY-previewH, iw, previewH, head, plines, pal)
 		}
 		if a.ui.overlayInsert {
-			a.screen.DrawTruncated(x, footerY, iw, "↑↓/ctrl+n/p move · ctrl+r mode (fuzzy/substr/regex) · enter run · esc normal", pal.Muted, pal.Surface, 0)
+			a.screen.DrawTruncated(x, footerY, iw, "↑↓/ctrl+n/p move · ctrl+r mode (fuzzy/substr/regex) · enter/esc normal, then enter run", pal.Muted, pal.Surface, 0)
 		} else {
 			a.screen.DrawTruncated(x, footerY, iw, "j/k/gg/G move · i or / filter · m/ctrl+r mode · enter run · esc close", pal.Muted, pal.Surface, 0)
 		}

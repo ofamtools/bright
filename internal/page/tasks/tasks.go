@@ -52,6 +52,7 @@ type Page struct {
 	hubDrafts       map[string]string
 	hubTargets      map[string]string
 	threadPanes     map[string][]string // the panes a task's threads are narrowed to
+	turnsBefore     map[string]int      // paneTurnIdx from before the hub was searched
 	paneTurnIdx     map[string]int      // per-pane horizontal turn page offset (0 = newest)
 	artifactNoun    map[string]string   // the noun a task's artifacts are narrowed to
 	laneGrouping    string              // session override for Tasks > Lanes grouping (wave|feature|both|tree)
@@ -66,7 +67,9 @@ type Page struct {
 	sentTaskID      string
 	sentText        string
 	active          activeView // what the Active view shows
-	screens         screens    // the root tasks, or one of them with its tree
+	notesExpanded   map[string]bool
+	gradient        gradientAnim
+	screens         screens // the root tasks, or one of them with its tree
 	forest          taskForest
 }
 
@@ -90,12 +93,13 @@ func Specs() (full, modal page.Spec) {
 				laneTagFilter:   map[string]string{},
 				pages:           map[string]int{},
 				jumpBuf:         textedit.New(""),
+				notesExpanded:   map[string]bool{},
 			}
 		},
 		Keys: pageKeys(),
 	}
 	modal = page.Spec{
-		New:  func() page.Page { return &Page{b: b, modal: true} },
+		New:  func() page.Page { return &Page{b: b, modal: true, notesExpanded: map[string]bool{}} },
 		Keys: modalKeys(),
 	}
 	return full, modal
@@ -254,7 +258,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		at := p.b.at(len(vis))
 		extra["taskIdx"] = strconv.Itoa(at)
 		extra["scroll"] = strconv.Itoa(p.oScroll.topLine())
-		f := page.Facts{Editing: editing, ModeFor: "*", Extra: extra}
+		f := page.Facts{Editing: editing, ModeFor: "*", MarksMatches: true, Extra: extra}
 		if editing {
 			f.Caret, f.TextLen = p.b.editCaret()
 			f.EditText = p.b.editText()
@@ -320,9 +324,10 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 
 	f := page.Facts{
-		Editing: p.composing != "" || p.jumping != "" || editing,
-		ModeFor: "*", // the shared search, over the outline
-		Extra:   extra,
+		Editing:      p.composing != "" || p.jumping != "" || editing,
+		ModeFor:      "*", // the shared search, over the outline
+		MarksMatches: true,
+		Extra:        extra,
 	}
 	if p.jumping != "" {
 		extra["jumping"] = "true"
@@ -631,6 +636,8 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		return p.expandHubRow(s)
 	case "toggle_today":
 		return p.toggleToday(s)
+	case "toggle_notes":
+		return p.toggleTaskNotes(c.Arg, s)
 	case "toggle_expand":
 		if tk, ok := p.hubTask(s); ok {
 			return p.toggleHubSectionExpand(tk, s)
@@ -866,10 +873,10 @@ func stickyCallbacks(tasks []domain.Record, spans []outlineSpan, fv taskFoldView
 
 func (p *Page) baseTasks(s page.Snapshot) []domain.Record {
 	if !p.modal && p.todayOnly {
-		return p.todayRows(s, cmp.Or(p.todayDate, todayISO(s)))
+		return p.withEdited(p.todayRows(s, cmp.Or(p.todayDate, todayISO(s))), s)
 	}
 	_, base := p.viewTasks(s)
-	return base
+	return p.withEdited(base, s)
 }
 
 // viewTasks is every task in scope, and those of the current view, without the Today filter.

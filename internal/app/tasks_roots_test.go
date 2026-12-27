@@ -167,6 +167,26 @@ func TestSearchFromTheRootTasksFindsWhatIsInside(t *testing.T) {
 	u.wantTasks("Finished thing", "Finished part")
 }
 
+// As a search all root tasks stay. The count and n lead to the ones with a match in them.
+func TestSearchStyleAmongTheRootTasks(t *testing.T) {
+	u := rootsTasks(t)
+	u.press("/")
+	u.text("forgotten")
+	u.press("alt+/", "enter")
+	u.wantTasks("Website", "Finished thing", "Closed too early", "Garden", "Trip")
+	for title, found := range map[string]bool{"Garden": false, "Closed too early": true} {
+		if row := strings.TrimSpace(u.line(title)); strings.HasSuffix(row, " 1") != found {
+			t.Fatalf("the count of what is found is wrong: %q", row)
+		}
+	}
+	u.press("g", "g", "n")
+	u.wantOn("half")
+	u.press("n") // round to the only one
+	u.wantOn("half")
+	u.press("space")
+	u.wantOn("half1")
+}
+
 func TestTasksAreReachedOnTheirOwnScreen(t *testing.T) {
 	u := rootsTasks(t)
 	u.press("j", "j")

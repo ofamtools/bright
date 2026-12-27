@@ -216,7 +216,7 @@ func TestAppVimMotionsAndReadlineInsert(t *testing.T) {
 	for _, r := range "outliner" {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
-	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	pickFocused(a)
 	if a.ui.overlay != overlayNone || a.composer.Task() != "task-08" {
 		t.Fatalf("expected task-08 picked via autocomplete, got overlay=%s taskID=%q", a.ui.overlay, a.composer.Task())
 	}
@@ -486,7 +486,7 @@ func TestUniversalTypedRecordFormAllWidgets(t *testing.T) {
 	for _, r := range "foc" {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
-	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	pickFocused(a)
 	updatedLayout, _ = st.Get(ctx, domain.Ref{Kind: "setting", ID: "mux.layout"})
 	if updatedLayout.StringProp("value") != "focus" {
 		t.Fatalf("expected dropdown autocomplete to select focus, got %q", updatedLayout.StringProp("value"))
@@ -511,7 +511,7 @@ func TestUniversalTypedRecordFormAllWidgets(t *testing.T) {
 	for _, r := range "codex" {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
-	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	pickFocused(a)
 	updatedH, _ := st.Get(ctx, domain.Ref{Kind: "setting", ID: "agent.default_harness"})
 	if updatedH.StringProp("value") != "codex" {
 		t.Fatalf("expected ref picker to set default_harness=codex, got %q", updatedH.StringProp("value"))
@@ -528,7 +528,7 @@ func TestUniversalTypedRecordFormAllWidgets(t *testing.T) {
 	a.HandleKeyForTest(keymap.Key{Name: "tab"}) // toggle first option (grid)
 	a.HandleKeyForTest(keymap.Key{Name: "down"})
 	a.HandleKeyForTest(keymap.Key{Name: "tab"}) // toggle second option (columns)
-	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	pickFocused(a)
 	a.RenderFrame(&sink)
 	if _, ok := dropdownPage(a); ok {
 		t.Fatalf("expected multiselect dropdown closed after confirm")
@@ -644,7 +644,7 @@ func TestUniversalTagPickerAndFilter(t *testing.T) {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "tab"})
-	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	pickFocused(a)
 	reloaded, _ := st.Get(ctx, t1.Ref())
 	if !reloaded.HasTag("queue:tdd") {
 		t.Fatalf("expected #queue:tdd attached via picker, got tags=%v", reloaded.Tags())
@@ -659,7 +659,7 @@ func TestUniversalTagPickerAndFilter(t *testing.T) {
 	for _, r := range "queue:tdd" {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
-	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	pickFocused(a)
 	if a.ui.activeTagFilter != "queue:tdd" || len(a.ui.cache.tasks) != 1 || a.ui.cache.tasks[0].ID != t1.ID {
 		t.Fatalf("expected activeTagFilter=queue:tdd showing only Alpha, filter=%q count=%d", a.ui.activeTagFilter, len(a.ui.cache.tasks))
 	}
@@ -915,7 +915,7 @@ func TestPickersForAllCyclingActions(t *testing.T) {
 	for _, r := range "blocked" {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
-	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	pickFocused(a)
 	got, _ := st.Get(ctx, tk.Ref())
 	if got.StringProp("status") != "blocked" {
 		t.Fatalf("expected status=blocked via picker, got %q", got.StringProp("status"))
@@ -929,7 +929,7 @@ func TestPickersForAllCyclingActions(t *testing.T) {
 	for _, r := range "p0" {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
-	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	pickFocused(a)
 	got, _ = st.Get(ctx, tk.Ref())
 	if got.StringProp("priority") != "p0" {
 		t.Fatalf("expected priority=p0 via picker, got %q", got.StringProp("priority"))
@@ -944,7 +944,7 @@ func TestPickersForAllCyclingActions(t *testing.T) {
 	for _, r := range "columns" {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
-	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	pickFocused(a)
 	if a.ui.muxLayout != "columns" {
 		t.Fatalf("expected muxLayout=columns via picker, got %q", a.ui.muxLayout)
 	}
@@ -958,7 +958,7 @@ func TestPickersForAllCyclingActions(t *testing.T) {
 	for _, r := range "emerald" {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
-	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	pickFocused(a)
 	thSetting, _ := st.Get(ctx, domain.Ref{Kind: "setting", ID: "ui.theme"})
 	if thSetting.StringProp("value") != "emerald" {
 		t.Fatalf("expected ui.theme=emerald via picker, got %q", thSetting.StringProp("value"))
@@ -973,7 +973,7 @@ func TestPickersForAllCyclingActions(t *testing.T) {
 	for _, r := range "Bindings" {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
-	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	pickFocused(a)
 	if rec, ok := a.focusedRecord(); a.ui.page != pageConfig || !ok || rec.Kind != "binding" {
 		t.Fatalf("expected g j 'Bindings' to jump to the Bindings tab of Config, got page=%s focused=%s", a.ui.page, rec.Ref())
 	}
@@ -987,7 +987,7 @@ func TestPickersForAllCyclingActions(t *testing.T) {
 	for _, r := range "Break" {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
-	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	pickFocused(a)
 	pomo, _ := st.Get(ctx, domain.Ref{Kind: "pomodoro", ID: "pomo-default"})
 	if pomo.StringProp("state") != "break" {
 		t.Fatalf("expected pomodoro state=break via picker, got %q", pomo.StringProp("state"))
@@ -999,7 +999,7 @@ func TestPickersForAllCyclingActions(t *testing.T) {
 	if a.ui.overlay != overlayPicker {
 		t.Fatalf("expected g k to open pipeline picker")
 	}
-	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	pickFocused(a)
 	if a.ui.page != pagePipelines {
 		t.Fatalf("expected g k to jump to Pipelines page, got %s", a.ui.page)
 	}

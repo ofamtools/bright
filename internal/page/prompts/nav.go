@@ -8,6 +8,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/searchbox"
 )
 
 type navLevelKind string
@@ -173,26 +174,27 @@ func resolveProjectLabel(rec domain.Record, projByID map[string]domain.Record, s
 	return pid
 }
 
-func matchQuery(needle string, parts ...string) bool {
-	if needle == "" {
-		return true
-	}
-	for _, part := range parts {
-		if part == "" {
-			continue
-		}
-		if strings.Contains(strings.ToLower(part), needle) {
-			return true
-		}
-		if _, ok := domain.FuzzySubseq(part, needle); ok {
-			return true
-		}
-	}
-	return false
+// lookup is what was typed in the search of the page, with the app's filter mode.
+type lookup struct {
+	text  string
+	match domain.FilterMatcher
 }
 
-func filterPrompts(recs []domain.Record, needle string) []domain.Record {
-	if needle == "" {
+func (l lookup) empty() bool { return strings.TrimSpace(l.text) == "" }
+
+func (l lookup) finds(title string, more ...string) bool {
+	return searchbox.Matches(l.match, l.text, title, more...)
+}
+
+// score is how well a prompt matches. Fuzzy letters count in its title only: scattered over a
+// long body they would match nearly every prompt.
+func (l lookup) score(rec domain.Record) (int, bool) {
+	sc, ok := l.match.MatchRecord(rec, "title")
+	return sc, ok && (!l.match.Fuzzy() || l.match.KeepsRows() || sc >= domain.ScoreFieldSubstring)
+}
+
+func filterPrompts(recs []domain.Record, needle lookup) []domain.Record {
+	if needle.empty() {
 		return recs
 	}
 	type scored struct {
@@ -201,9 +203,7 @@ func filterPrompts(recs []domain.Record, needle string) []domain.Record {
 	}
 	var hits []scored
 	for _, rec := range recs {
-		// Require title match (including fuzzy title) or substring match in any property/body.
-		// Excludes noisy scattered-character fuzzy matches across long prompt bodies.
-		if sc, ok := domain.MatchRecord(rec, "title", needle); ok && sc >= domain.ScoreFieldSubstring {
+		if sc, ok := needle.score(rec); ok {
 			hits = append(hits, scored{rec: rec, score: sc})
 		}
 	}
@@ -265,10 +265,9 @@ func backRow(parentLabel string) navRow {
 	}
 }
 
-func buildRows(s page.Snapshot, level navLevelKind, key, parentLabel, search string, nested bool) []navRow {
+func buildRows(s page.Snapshot, level navLevelKind, key, parentLabel string, needle lookup, nested bool) []navRow {
 	all := allPrompts(s)
 	projByID, projs := projectIndex(s)
-	needle := strings.ToLower(strings.TrimSpace(search))
 
 	if !nested {
 		filtered := filterPrompts(all, needle)
@@ -314,7 +313,7 @@ func buildRows(s page.Snapshot, level navLevelKind, key, parentLabel, search str
 	}
 }
 
-func buildRootRows(all, summarize, general []domain.Record, needle string, projByID map[string]domain.Record, s page.Snapshot) []navRow {
+func buildRootRows(all, summarize, general []domain.Record, needle lookup, projByID map[string]domain.Record, s page.Snapshot) []navRow {
 	folders := []navRow{
 		{
 			kind:    rowFolder,
@@ -347,12 +346,12 @@ func buildRootRows(all, summarize, general []domain.Record, needle string, projB
 			target:  navTarget{level: levelAll, key: "all", label: "All Prompts"},
 		},
 	}
-	if needle == "" {
+	if needle.empty() {
 		return folders
 	}
 	var out []navRow
 	for _, f := range folders {
-		if matchQuery(needle, f.label, f.detail) {
+		if needle.finds(f.label, f.detail) {
 			out = append(out, f)
 		}
 	}
@@ -362,7 +361,7 @@ func buildRootRows(all, summarize, general []domain.Record, needle string, projB
 	return out
 }
 
-func buildSummarizeRows(summarize, projs []domain.Record, parentLabel, needle string, projByID map[string]domain.Record, s page.Snapshot) []navRow {
+func buildSummarizeRows(summarize, projs []domain.Record, parentLabel string, needle lookup, projByID map[string]domain.Record, s page.Snapshot) []navRow {
 	kindCount := countKinds(summarize, s)
 	projCount := countProjects(summarize, projs)
 	catCount := countSummarizeCategories(summarize)
@@ -401,7 +400,7 @@ func buildSummarizeRows(summarize, projs []domain.Record, parentLabel, needle st
 		},
 	}
 	for _, f := range subfolders {
-		if matchQuery(needle, f.label, f.detail) {
+		if needle.finds(f.label, f.detail) {
 			out = append(out, f)
 		}
 	}
@@ -482,7 +481,7 @@ func countKinds(summarize []domain.Record, s page.Snapshot) int {
 	return len(collectKindBuckets(summarize, s))
 }
 
-func buildByKindRows(summarize []domain.Record, parentLabel, needle string, s page.Snapshot) []navRow {
+func buildByKindRows(summarize []domain.Record, parentLabel string, needle lookup, s page.Snapshot) []navRow {
 	out := []navRow{backRow(parentLabel)}
 	for _, b := range collectKindBuckets(summarize, s) {
 		detail := "No summary_prompt yet · press n to add"
@@ -502,14 +501,14 @@ func buildByKindRows(summarize []domain.Record, parentLabel, needle string, s pa
 			detail:  fmt.Sprintf("%s · %s", b.kind, detail),
 			target:  navTarget{level: levelKind, key: b.kind, label: b.plural},
 		}
-		if matchQuery(needle, b.kind, b.plural, detail) {
+		if needle.finds(b.kind, b.plural, detail) {
 			out = append(out, row)
 		}
 	}
 	return out
 }
 
-func buildKindPromptsRows(summarize []domain.Record, targetKind, parentLabel, needle string, projByID map[string]domain.Record, s page.Snapshot) []navRow {
+func buildKindPromptsRows(summarize []domain.Record, targetKind, parentLabel string, needle lookup, projByID map[string]domain.Record, s page.Snapshot) []navRow {
 	out := []navRow{backRow(parentLabel)}
 	want := strings.ToLower(strings.TrimSpace(targetKind))
 	var matched []domain.Record
@@ -580,7 +579,7 @@ func countProjects(summarize, projs []domain.Record) int {
 	return len(seen)
 }
 
-func buildByProjectRows(summarize, projs []domain.Record, parentLabel, needle string, projByID map[string]domain.Record, s page.Snapshot) []navRow {
+func buildByProjectRows(summarize, projs []domain.Record, parentLabel string, needle lookup, projByID map[string]domain.Record, s page.Snapshot) []navRow {
 	out := []navRow{backRow(parentLabel)}
 	for _, b := range collectProjectBuckets(summarize, projs, projByID, s) {
 		detail := "No project summarize prompts yet · press n to add"
@@ -600,14 +599,14 @@ func buildByProjectRows(summarize, projs []domain.Record, parentLabel, needle st
 			detail:  detail,
 			target:  navTarget{level: levelProject, key: b.id, label: b.label},
 		}
-		if matchQuery(needle, b.id, b.label, detail) {
+		if needle.finds(b.id, b.label, detail) {
 			out = append(out, row)
 		}
 	}
 	return out
 }
 
-func buildProjectPromptsRows(summarize []domain.Record, projectID, parentLabel, needle string, projByID map[string]domain.Record, s page.Snapshot) []navRow {
+func buildProjectPromptsRows(summarize []domain.Record, projectID, parentLabel string, needle lookup, projByID map[string]domain.Record, s page.Snapshot) []navRow {
 	out := []navRow{backRow(parentLabel)}
 	var matched []domain.Record
 	for _, rec := range summarize {
@@ -660,7 +659,7 @@ func countSummarizeCategories(summarize []domain.Record) int {
 	return len(collectCategoryBuckets(summarize))
 }
 
-func buildByCategoryRows(summarize []domain.Record, parentLabel, needle string) []navRow {
+func buildByCategoryRows(summarize []domain.Record, parentLabel string, needle lookup) []navRow {
 	out := []navRow{backRow(parentLabel)}
 	for _, b := range collectCategoryBuckets(summarize) {
 		detail := b.items[0].Title()
@@ -678,14 +677,14 @@ func buildByCategoryRows(summarize []domain.Record, parentLabel, needle string) 
 			detail:  detail,
 			target:  navTarget{level: levelCategory, key: b.name, label: label},
 		}
-		if matchQuery(needle, b.name, label, detail) {
+		if needle.finds(b.name, label, detail) {
 			out = append(out, row)
 		}
 	}
 	return out
 }
 
-func buildCategoryPromptsRows(summarize []domain.Record, catName, parentLabel, needle string, projByID map[string]domain.Record, s page.Snapshot) []navRow {
+func buildCategoryPromptsRows(summarize []domain.Record, catName, parentLabel string, needle lookup, projByID map[string]domain.Record, s page.Snapshot) []navRow {
 	out := []navRow{backRow(parentLabel)}
 	want := strings.ToLower(strings.TrimSpace(catName))
 	var matched []domain.Record
@@ -701,7 +700,7 @@ func buildCategoryPromptsRows(summarize []domain.Record, catName, parentLabel, n
 	return out
 }
 
-func buildFlatFolderRows(recs []domain.Record, section, parentLabel, needle string, projByID map[string]domain.Record, s page.Snapshot) []navRow {
+func buildFlatFolderRows(recs []domain.Record, section, parentLabel string, needle lookup, projByID map[string]domain.Record, s page.Snapshot) []navRow {
 	out := []navRow{backRow(parentLabel)}
 	for _, rec := range filterPrompts(recs, needle) {
 		out = append(out, promptRow(rec, section, projByID, s))

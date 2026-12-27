@@ -83,7 +83,7 @@ func (u *pipeUI) open() {
 	u.screen()
 	u.press("g", "k")
 	u.text(pipeFlowTitle)
-	u.press("enter")
+	pickFocused(u.a)
 	u.screen()
 	if u.a.ui.page != pagePipelines || u.a.ui.overlay != overlayNone {
 		u.t.Fatalf("g k %s enter left page %q overlay %q", pipeFlowTitle, u.a.ui.page, u.a.ui.overlay)

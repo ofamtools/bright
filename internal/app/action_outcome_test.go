@@ -94,7 +94,7 @@ func TestAnswerFromTheBackground(t *testing.T) {
 	}
 	h.press("g", "j")
 	h.text("Result")
-	h.press("enter")
+	pickFocused(h.a)
 	if h.line(title); h.a.ui.keptAnswer() != nil {
 		t.Fatal("the key does not open it")
 	}

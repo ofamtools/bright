@@ -55,7 +55,10 @@ func Mode(s page.Snapshot, kind string) domain.FilterModeSpec {
 }
 
 // HighlightEnabled reports whether match highlighting is enabled via ui.filter_highlight (default true).
-func (b *Box) HighlightEnabled(s page.Snapshot) bool {
+func (b *Box) HighlightEnabled(s page.Snapshot) bool { return Highlights(s) }
+
+// Highlights is HighlightEnabled for a list without a box of its own.
+func Highlights(s page.Snapshot) bool {
 	if s == nil {
 		return true
 	}

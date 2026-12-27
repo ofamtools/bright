@@ -100,7 +100,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		extra["disabled"] = "true"
 		return page.Facts{
 			Badge:  page.Badge{Text: "≡ Activity (off)", Color: "muted"},
-			Search: p.searchFacts(),
+			Search: p.searchFacts(), ModeFor: "*",
 			Cursor: page.Cursor{Chrome: listChrome, RowHeight: 1, HasViewport: true, InHistory: true},
 			Extra:  extra,
 		}
@@ -112,7 +112,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	vt, vb := p.rows.ViewRange(n)
 	f := page.Facts{
 		Badge:  page.Badge{Text: "≡ Activity · " + p.category.label(), Color: "cyan"},
-		Search: p.searchFacts(),
+		Search: p.searchFacts(), ModeFor: "*",
 		Cursor: page.Cursor{
 			At:          at,
 			Size:        n,

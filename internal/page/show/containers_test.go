@@ -146,3 +146,17 @@ func TestTheNavTemplateWithoutSpotsIsOneColumn(t *testing.T) {
 		t.Errorf("a list without sections must be gone: %v", f.Extra)
 	}
 }
+
+// While the list of sections has the focus, a search goes from section to section.
+func TestASearchInTheNavFindsSections(t *testing.T) {
+	p, w := containerPage(t, "record.nav")
+	size := p.Facts(w).Cursor.Size
+	everything := domain.CompileFilterMode(domain.FilterModeSpec{ID: "regex", MatchType: "regex"}, ".")
+	if rows, ok := p.Found(w, everything); !ok || len(rows) != size || rows[size-1] != size-1 {
+		t.Fatalf("found %v, want each of the %d sections once", rows, size)
+	}
+	p.Do(page.Command{Name: "activate"}, w)
+	if rows, _ := p.Found(w, everything); len(rows) <= size {
+		t.Fatalf("among the spots it finds %v, want every spot", rows)
+	}
+}

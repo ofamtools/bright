@@ -31,6 +31,12 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	if res, handled, err := d.dispatchDecisionAction(ctx, actionID, args); handled {
 		return res, err
 	}
+	if res, handled, err := d.dispatchCommentAction(ctx, actionID, args); handled {
+		return res, err
+	}
+	if res, handled, err := d.dispatchTasksRenderAction(ctx, actionID, args); handled {
+		return res, err
+	}
 	if res, handled, err := d.dispatchQuestionBatchAction(ctx, actionID, args); handled {
 		return res, err
 	}

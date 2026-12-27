@@ -85,7 +85,7 @@ func (p *Decisions) load(s page.Snapshot) []entry {
 	var out []entry
 	newest := map[string]time.Time{}
 	for rec := range page.Asks(s) {
-		if !p.inView(rec) || !matches(rec, s.Search()) {
+		if !p.inView(rec) || !matches(rec, s) {
 			continue
 		}
 		e := entry{rec: rec, at: rec.CreatedAt}

@@ -29,6 +29,9 @@ func (a *App) refreshCacheIfNeeded() {
 
 	text, replies := a.pageSearch(), a.settingBool(domain.AllRepliesSetting, false)
 	var mode domain.FilterModeSpec
+	if a.keepsRows() {
+		text = "" // a search marks its matches and hides no row
+	}
 	if text != "" {
 		mode = a.filterModeFor("*")
 	}

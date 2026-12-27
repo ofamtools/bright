@@ -2,7 +2,6 @@ package picker
 
 import (
 	"fmt"
-	"regexp"
 	"sort"
 	"strings"
 
@@ -19,103 +18,22 @@ type Item struct {
 	ID, Label, Detail, Badge, Color string
 }
 
-// Matcher matches picker rows under the match type of a filter mode.
-type Matcher struct {
-	mode     string
-	query    string
-	lower    string
-	re       *regexp.Regexp
-	regexErr bool
-}
+func haystack(it Item) string { return it.Label + " " + it.ID + " " + it.Detail + " " + it.Badge }
 
-// CompileFilter prepares a matcher for mode and rawQuery.
-func CompileFilter(mode domain.FilterModeSpec, rawQuery string) Matcher {
-	m := Matcher{
-		mode:  domain.NormalizeMatchType(mode.MatchType),
-		query: strings.TrimSpace(rawQuery),
-	}
-	m.lower = strings.ToLower(m.query)
-	if m.mode == "regex" && m.query != "" {
-		re, err := regexp.Compile("(?i)" + m.query)
-		if err != nil {
-			m.regexErr = true
-		} else {
-			m.re = re
+// Found are the rows that match, also while the mode hides nothing.
+func Found(items []Item, match domain.FilterMatcher) []int {
+	var rows []int
+	for i, it := range items {
+		if _, ok := match.MatchFields(it.Label, it.ID, haystack(it)); ok {
+			rows = append(rows, i)
 		}
 	}
-	return m
-}
-
-func (m Matcher) IsEmpty() bool { return m.query == "" }
-
-func (m Matcher) Match(primary, id, fullHaystack string) (int, bool) {
-	if m.query == "" {
-		return 1, true
-	}
-	switch m.mode {
-	case "exact":
-		if strings.EqualFold(strings.TrimSpace(primary), m.query) || strings.EqualFold(id, m.query) {
-			return 100, true
-		}
-		return 0, false
-
-	case "substring":
-		pl := strings.ToLower(primary)
-		il := strings.ToLower(id)
-		if strings.HasPrefix(pl, m.lower) || (il != "" && strings.HasPrefix(il, m.lower)) {
-			return 100, true
-		}
-		if strings.Contains(pl, m.lower) || (il != "" && strings.Contains(il, m.lower)) {
-			return 80, true
-		}
-		if strings.Contains(strings.ToLower(fullHaystack), m.lower) {
-			return 50, true
-		}
-		return 0, false
-
-	case "regex":
-		if m.regexErr || m.re == nil {
-			return 0, false
-		}
-		if m.re.MatchString(primary) || (id != "" && m.re.MatchString(id)) {
-			return 100, true
-		}
-		if m.re.MatchString(fullHaystack) {
-			return 50, true
-		}
-		return 0, false
-
-	default:
-		pl := strings.ToLower(primary)
-		il := strings.ToLower(id)
-		hl := strings.ToLower(fullHaystack)
-		if strings.HasPrefix(pl, m.lower) || (il != "" && strings.HasPrefix(il, m.lower)) {
-			return 100, true
-		}
-		if strings.Contains(pl, m.lower) || (il != "" && strings.Contains(il, m.lower)) {
-			return 80, true
-		}
-		if strings.Contains(hl, m.lower) {
-			return 50, true
-		}
-		if bonus, ok := domain.FuzzySubseq(pl, m.lower); ok {
-			return 30 + bonus/5, true
-		}
-		if il != "" {
-			if bonus, ok := domain.FuzzySubseq(il, m.lower); ok {
-				return 25 + bonus/5, true
-			}
-		}
-		if _, ok := domain.FuzzySubseq(hl, m.lower); ok {
-			return 10, true
-		}
-		return 0, false
-	}
+	return rows
 }
 
 // FilterItems narrows and ranks items according to mode and query.
 func FilterItems(items []Item, mode domain.FilterModeSpec, query string) []Item {
-	matcher := CompileFilter(mode, query)
+	matcher := domain.CompileFilterMode(mode, query)
 	if matcher.IsEmpty() {
 		return items
 	}
@@ -125,8 +43,7 @@ func FilterItems(items []Item, mode domain.FilterModeSpec, query string) []Item 
 	}
 	var hits []scored
 	for _, it := range items {
-		hay := it.Label + " " + it.ID + " " + it.Detail + " " + it.Badge
-		if sc, ok := matcher.Match(it.Label, it.ID, hay); ok {
+		if sc, ok := matcher.MatchFields(it.Label, it.ID, haystack(it)); ok {
 			hits = append(hits, scored{item: it, score: sc})
 		}
 	}

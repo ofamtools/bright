@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"bright/internal/page"
+	"bright/internal/page/searchbox"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
@@ -44,6 +45,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		}
 		sc.DrawTruncated(x+1, y, iw-2, msg, pal.Muted, pal.Surface, vt.AttrItalic)
 	}
+	match, marked := p.matcher(s), searchbox.Highlights(s)
 	rendered := 0
 	for i := start; i < len(filtered) && i < start+maxRows; i++ {
 		it := filtered[i]
@@ -71,9 +73,9 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 			detailW = min(36, iw/3)
 		}
 		lblW := max(iw-(lx-x)-detailW-1, 10)
-		sc.DrawTruncated(lx, y, lblW, it.Label, pal.Text, bg, vt.AttrBold)
+		searchbox.DrawHighlighted(sc, lx, y, lblW, it.Label, pal.Text, bg, vt.AttrBold, match.Spans(it.Label), pal, marked)
 		if detailW > 0 {
-			sc.DrawTruncated(x+iw-detailW, y, detailW, it.Detail, pal.Muted, bg, 0)
+			searchbox.DrawHighlighted(sc, x+iw-detailW, y, detailW, it.Detail, pal.Muted, bg, 0, match.LiteralSpans(it.Detail), pal, marked)
 		}
 		y++
 	}
@@ -99,9 +101,9 @@ func (p *Page) footer() string {
 		return p.rowKeyFooter()
 	}
 	if p.insert {
-		foot := "type filter · ctrl+r mode (fuzzy/substr/regex) · ↑↓/ctrl+n/p · enter select · esc normal"
+		foot := "type filter · ctrl+r mode (fuzzy/substr/regex) · ↑↓/ctrl+n/p · enter/esc normal, then enter select"
 		if p.canDrill || p.hasParent {
-			foot = "type filter · ctrl+r mode · ↑↓/ctrl+n/p · enter open · esc normal (h/l nav)"
+			foot = "type filter · ctrl+r mode · ↑↓/ctrl+n/p · enter/esc normal, then enter open (h/l nav)"
 		}
 		return foot + CreateFooterSuffix(p.createKinds, true)
 	}
@@ -121,7 +123,7 @@ func (p *Page) footer() string {
 func (p *Page) rowKeyFooter() string {
 	foot := "enter " + cmp.Or(p.enterLabel, "select")
 	if p.insert {
-		return "type filter · ↑↓/ctrl+n/p · " + foot + " · esc normal" + CreateFooterSuffix(p.createKinds, true)
+		return "type filter · ↑↓/ctrl+n/p · enter/esc normal, then " + foot + CreateFooterSuffix(p.createKinds, true)
 	}
 	for _, k := range p.rowKeys {
 		foot += " · " + k.Key + " " + k.Label

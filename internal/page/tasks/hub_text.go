@@ -105,6 +105,7 @@ func firstLine(text string) string {
 type hubDetailLine struct {
 	text   string
 	isBody bool
+	isNote bool
 	rich   view.RichLine // how a line of the body looks
 }
 
@@ -184,6 +185,21 @@ func hubDetailLines(s page.Snapshot, t domain.Record, pills refpill.Set, firstW,
 	}
 	if hasNL && strings.TrimSpace(restParas) != "" {
 		out = append(out, bodyDetailLines(s, pills, restParas, bodyW)...)
+	}
+	return out
+}
+
+// hubDetailLinesWithNotes appends the notes of the task, unless ui.tasks_hub_notes is off, as
+// callout lines right below its title and body in the right-hand Task Hub overview.
+func hubDetailLinesWithNotes(s page.Snapshot, t domain.Record, pills refpill.Set, firstW, bodyW int) []hubDetailLine {
+	out := hubDetailLines(s, t, pills, firstW, bodyW)
+	notes := strings.TrimSpace(t.StringProp("notes"))
+	if notes == "" || !tasksHubNotesEnabled(s) {
+		return out
+	}
+	for _, ln := range bodyDetailLines(s, pills, notes, max(1, bodyW-2)) {
+		ln.isNote = true
+		out = append(out, ln)
 	}
 	return out
 }

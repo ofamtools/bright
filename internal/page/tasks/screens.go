@@ -261,7 +261,7 @@ func (p *Page) screenView(base []domain.Record, s page.Snapshot) taskFoldView {
 	day := p.days.of(s, todayISO(s))
 	if opened == "" {
 		fv := buildTaskFoldView(p.rootRows(base, p.view, s), nil, false).withToday(day)
-		fv = fv.asRoots(foundUnder(f, base, s))
+		fv = fv.asRoots(foundUnder(f, base, tasksFinder(s)))
 		return fv
 	}
 	if q := p.screens.wholeUnder(); q != "" && q == strings.TrimSpace(s.Search()) {
@@ -285,8 +285,7 @@ func (p *Page) screenView(base []domain.Record, s page.Snapshot) taskFoldView {
 }
 
 // foundUnder counts, by root task, what the search finds under it.
-func foundUnder(f *taskForest, base []domain.Record, s page.Snapshot) map[string]int {
-	m := tasksLeftMatcher(s)
+func foundUnder(f *taskForest, base []domain.Record, m domain.FilterMatcher) map[string]int {
 	if m.IsEmpty() {
 		return nil
 	}
@@ -344,7 +343,7 @@ func (p *Page) openList(taskID string, s page.Snapshot) []page.Effect {
 		rows = p.visible(s)
 	}
 	at := min(1, len(rows)-1)
-	if m := tasksLeftMatcher(s); !m.IsEmpty() {
+	if m := tasksFinder(s); !m.IsEmpty() {
 		for i := 1; i < len(rows); i++ {
 			if _, ok := m.MatchRecord(rows[i], "title"); ok {
 				at = i

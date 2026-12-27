@@ -8,6 +8,8 @@ func groupedActions() []ActionSpec {
 	return slices.Concat(
 		gitActions(),
 		messageActions(),
+		commentActions(),
+		tasksRenderActions(),
 		checklistActions(),
 		coordinationActions(),
 		commitActions(),
@@ -48,6 +50,7 @@ func groupedActions() []ActionSpec {
 		tagsActions(),
 		registerActions(),
 		connectorActions(),
+		searchActions(),
 		audioActions(),
 		activePaneActions(),
 		queryActions(),

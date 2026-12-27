@@ -203,7 +203,7 @@ func TestPagePinsListKeys(t *testing.T) {
 				a.tellOpenModal(page.Select{Index: i})
 			}
 		}
-		press("enter")
+		pickFocused(a)
 		if a.ui.overlay != overlayNone || !tc.shown() {
 			t.Fatalf("%s: enter left overlay %q on page %s", tc.token, a.ui.overlay, a.ui.currentPage())
 		}
