@@ -318,6 +318,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		if !ok {
 			return dispatch.Result{Message: "Nothing focused to pin in Inspector"}, true, nil
 		}
+		a.rememberVirtualFS(rec)
 		a.ui.inspectorOpen = true
 		a.ui.inspectorPinned = true
 		a.ui.inspectorPinRef = rec.Ref()

@@ -1,5 +1,86 @@
 [
 {
+  "version": "v0.3.160",
+  "date": "2026-12-27",
+  "summary": "[[JSON Query Builder]] on Data Explorer (`ui.data_query_bar`), [[Auto-Expanding Tables & Config Cell Focus]] (`ui.table_auto_expand_col`, `ui.config_cell_focus`), and [[In-Memory Files & Sorted Tags Fields]] (`files.track_marks`)",
+  "changes": [
+    {
+      "text": "[[JSON Query Builder]] filters, sorts, saves, and runs JSON property queries on Data Explorer (`ui.data_query_bar`) and via CLI/MCP",
+      "where": "Data ({page:data}) table, or CLI `bright query run|save|list|open`",
+      "open": "data",
+      "steps": [
+        {
+          "key": "tab",
+          "does": "moves focus from the noun list into the table (`enter` or `l` also works)"
+        },
+        {
+          "key": "F",
+          "does": "adds a property filter across any schema or JSON property (`=`, `!=`, `contains`, `>`, `<`, `exists`, `empty`, `in`)"
+        },
+        {
+          "key": "q",
+          "does": "opens the Query Builder menu to filter by the focused cell, switch AND/OR, sort, save, clear, or open the Schema Inspector"
+        },
+        {
+          "key": "Q",
+          "does": "loads a saved `query` record into Data Explorer"
+        }
+      ],
+      "expect": "Active filters show in the query bar above the table and stay when you return; saved `query` records also run from CLI and MCP (`query.run`, `query.save`, `query.list`, `query.open`). Turn off `ui.data_query_bar` on Config ({page:config}) to hide the query bar.",
+      "setting": "ui.data_query_bar",
+      "feature": "Data Explorer"
+    },
+    {
+      "text": "[[Auto-Expanding Tables & Config Cell Focus]] expand focused columns across Data and Config and add cell navigation and direct cell edit on Config (`ui.table_auto_expand_col`, `ui.config_cell_focus`)",
+      "where": "Config ({page:config}) tabs (such as Profiles or Settings) and Data ({page:data})",
+      "open": "config",
+      "steps": [
+        {
+          "key": ">",
+          "does": "moves cell focus right across title, ID, and value columns (`<` moves left)"
+        },
+        {
+          "key": "m",
+          "does": "cycles focus between `cell`, `row`, and `column`"
+        },
+        {
+          "key": "E",
+          "does": "locks or unlocks an expanded column (`+` / `-` resize it, `=` resets it)"
+        },
+        {
+          "key": "O",
+          "does": "edits the focused cell directly (`ctrl+e` also works)"
+        }
+      ],
+      "expect": "Long titles like Profiles no longer clip when space is available, focused columns widen to fit, nested JSON cells show clean counts instead of raw JSON, and Config tables support cell editing and resizing just like Data ({page:data}). Turn off `ui.table_auto_expand_col` or `ui.config_cell_focus` on Config ({page:config}) for fixed widths or row-only focus.",
+      "setting": "ui.table_auto_expand_col",
+      "feature": "Tables"
+    },
+    {
+      "text": "[[In-Memory Files & Sorted Tags Fields]] keep browsed and marked files out of SQLite until a real action (`files.track_marks`), and sort shared fields alphabetically under Tags",
+      "where": "Files ({page:files}) for in-memory browsing/marking, and Tags ({page:tags}) under `Every noun`",
+      "open": "files",
+      "steps": [
+        {
+          "key": "space",
+          "does": "marks a file or directory in memory without creating a SQLite record (`c` clears marks)"
+        },
+        {
+          "key": "enter",
+          "does": "opens a file or folder in memory; only a real action (star, pin, tag, edit, relate, or track) saves it to the store"
+        },
+        {
+          "does": "open Tags ({page:tags}) and select `Every noun` to see shared field names sorted alphabetically"
+        }
+      ],
+      "expect": "Browsing, viewing, and marking files no longer fill Data ({page:data}) with untracked `file`/`dir` records, adding a property on an untracked file saves it first, and Tags > `Every noun` lists shared fields in alphabetical order (filled fields first). Turn on `files.track_marks` on Config ({page:config}) to save marked files automatically again.",
+      "setting": "files.track_marks",
+      "feature": "Files & Tags"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.159",
   "date": "2026-12-27",
   "summary": "[[Root Tasks List]] (`ui.tasks_list`), [[Noun Dots & Nav Template]] with record container focus, and [[Closed Pane]] hand-in fixes",

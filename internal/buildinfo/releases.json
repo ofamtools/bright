@@ -1,4 +1,24 @@
 [
+{"version":"v0.3.160","since":"v0.3.159",
+"keys":[
+{"what":"new","now":{"id":"spec.query.open","title":"open in explorer","action":"query.open","key":"o","mode":"minor.query"}}
+,{"what":"new","now":{"id":"spec.query.run","title":"run query","action":"query.run","key":"r","mode":"minor.query"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.config_cell_focus","title":"Cell-First Focus on Config Tables","value":true}}
+,{"what":"new","now":{"id":"ui.data_query_bar","title":"Show Query Builder Bar on Data Explorer","value":true}}
+,{"what":"new","now":{"id":"ui.table_auto_expand_col","title":"Auto-Expand Focused Table Column","value":true}}
+,{"what":"changed","now":{"id":"files.track_marks","title":"Track Marked Files & Directories","value":false},"was":{"id":"files.track_marks","title":"Track Marked Files & Directories","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"query.list","title":"List saved queries"}}
+,{"what":"new","now":{"id":"query.open","title":"Open query in Data Explorer","key":"o"}}
+,{"what":"new","now":{"id":"query.run","title":"Run JSON property query","key":"r"}}
+,{"what":"new","now":{"id":"query.save","title":"Save reusable query"}}
+],
+"nouns":[
+{"what":"new","now":{"id":"query","title":"Queries"}}
+]},
 {"version":"v0.3.159","since":"v0.3.158",
 "keys":[
 {"what":"new","now":{"id":"bind.tasks.list_back","title":"all tasks","action":"task.leave_list","key":"h","mode":"normal","when":"page==tasks && tasksList==one && taskUnfolded!=true && !dotFocused"}}

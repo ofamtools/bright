@@ -234,12 +234,19 @@ func fieldsOf(s page.Snapshot, row tagRow, at part) []field {
 	}
 	if at != itself() {
 		slices.SortStableFunc(out, func(a, b field) int {
-			if a.filled() == b.filled() {
-				return 0
-			} else if a.filled() {
-				return -1
+			if a.filled() != b.filled() {
+				if a.filled() {
+					return -1
+				}
+				return 1
 			}
-			return 1
+			if at.nounName() == domain.TagEveryNoun {
+				return cmp.Or(
+					strings.Compare(strings.ToLower(a.label()), strings.ToLower(b.label())),
+					strings.Compare(strings.ToLower(a.name()), strings.ToLower(b.name())),
+				)
+			}
+			return 0
 		})
 	}
 	return out
