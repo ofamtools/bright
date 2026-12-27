@@ -102,7 +102,7 @@ func run(args []string) error {
 	if len(rest) > 0 && rest[0] == "setup" {
 		return runSetupCommand(ctx, dbPath, rest[1:])
 	}
-	if len(rest) > 0 && rest[0] == "release" {
+	if len(rest) > 0 && rest[0] == "release" && aboutThisBuild(rest[1:]) {
 		return runReleaseCommand(ctx, rest[1:])
 	}
 	if len(rest) > 0 && rest[0] == "turns" {

@@ -311,6 +311,7 @@ func (a *App) rawLinks(rec domain.Record) []view.Link {
 			}
 		}
 	}
+	rels = append(rels, a.mentions(rec)...)
 	specs := domain.BuildDotSpecs(rec, a.dotProps(), rels, a.lookupDot, func(kind string) (domain.NounSchema, bool) {
 		for _, sc := range a.ui.cache.schemas {
 			if sc.Kind == kind {
@@ -379,9 +380,12 @@ func (a *App) openDotTarget(ref domain.Ref) error {
 	if err != nil {
 		return fmt.Errorf("target %s no longer exists: %w", ref, err)
 	}
-	if ref.Kind == "question" || ref.Kind == "decision" {
+	switch ref.Kind {
+	case "question", "decision":
 		a.openQuestionsPageFor(rec)
-	} else {
+	case "page":
+		a.openCustomPage(ref.ID)
+	default:
 		a.openRecordShow(ref)
 	}
 	return nil

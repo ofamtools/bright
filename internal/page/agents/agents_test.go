@@ -20,6 +20,11 @@ type world struct {
 	artifacts     int
 }
 
+func (world) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	return nil, render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}
+}
+func (world) FocusedDot() (domain.DotSpec, bool) { return domain.DotSpec{}, false }
+
 func (w world) Workspace(taskID string) []page.Pane {
 	var out []page.Pane
 	for i := range 6 {

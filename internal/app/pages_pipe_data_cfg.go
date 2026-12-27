@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"bright/internal/dispatch"
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/pipeline"
@@ -112,14 +113,7 @@ func (a *App) runInfo(run domain.Record) page.RunInfo {
 	tasks := a.ui.cache.tasks
 	task, _ := runTaskLabel(run, tasks)
 	info := page.RunInfo{Task: task, Header: formatSelectedRunHeader(run, tasks)}
-	now := time.Now()
-	for _, l := range pipeline.ParseStepLogs(run) {
-		info.Ticking = info.Ticking || !l.StartedAt.IsZero() && l.EndedAt.IsZero()
-		info.Results = append(info.Results, page.StepResult{
-			ID: l.ID, Name: l.Name, Kind: l.Kind, Pane: l.PaneID, Status: l.Status, Output: l.Output,
-			DurationMs: l.Took(now).Milliseconds(), Started: l.StartedAt, Attempts: l.Attempts,
-		})
-	}
+	info.Results, info.Ticking = dispatch.StepResults(a.runs.steps(run), time.Now())
 	return info
 }
 

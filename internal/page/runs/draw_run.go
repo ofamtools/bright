@@ -36,6 +36,9 @@ func (r run) standing() string {
 	case done:
 		return "done"
 	}
+	if r.wentOn() != "" {
+		return fmt.Sprintf("a restart cut it off at step %d of %d", r.on+1, n)
+	}
 	return fmt.Sprintf("you stopped it at step %d of %d", r.on+1, n)
 }
 
@@ -71,8 +74,9 @@ func (p *Page) drawRun(c page.Canvas, s page.Snapshot) string {
 	}
 	c.Screen.DrawTruncated(end, a.Y+1, x+w-end, state, col, pal.Bg, vt.AttrBold)
 	c.Screen.DrawTruncated(x, a.Y+2, w, r.origin(s), pal.TextDim, pal.Bg, 0)
+	dotRows := page.DrawDetailDots(c.Screen, x, a.Y+3, w, r.record(), pal.Bg, pal, s)
 
-	top, n := a.Y+4, len(r.parts())
+	top, n := a.Y+4+max(0, dotRows-1), len(r.parts())
 	bottom := a.Y + a.H - 2
 	left := render.Rect{X: x, Y: top, W: w * 42 / 100, H: bottom - top}
 	right := render.Rect{X: x + left.W + 3, Y: top, W: w - left.W - 3, H: bottom - top}

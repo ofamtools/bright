@@ -77,6 +77,10 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 		}
 		if paneID := strings.TrimSpace(rec.StringProp("paneId")); paneID != "" {
 			parentRefs = append(parentRefs, domain.Ref{Kind: "pane", ID: paneID})
+			switch rec.Kind {
+			case "document", "page", "link", "pr", "context", "decision", "question", "service", "summary_report", "checklist":
+				d.relatePaneArtifact(ctx, paneID, rec.Ref())
+			}
 		}
 		if orchID := strings.TrimSpace(rec.StringProp("orchestratorPaneId")); orchID != "" {
 			parentRefs = append(parentRefs, domain.Ref{Kind: "pane", ID: orchID})
@@ -226,12 +230,35 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 				if err != nil {
 					return Result{}, true, err
 				}
-				rootRec := archived[len(archived)-1]
-				return Result{
-					ActionID: actionID,
-					Message:  fmt.Sprintf("Archived %s + %d sublane(s) bottom-up (u to undo all %d)", ref, len(archived)-1, len(archived)),
-					Done:     rootRec,
-				}, true, nil
+				if len(archived) > 0 {
+					rootRec := archived[len(archived)-1]
+					return Result{
+						ActionID: actionID,
+						Message:  fmt.Sprintf("Archived %s + %d sublane(s) bottom-up (u to undo all %d)", ref, len(archived)-1, len(archived)),
+						Done:     rootRec,
+					}, true, nil
+				}
+			}
+		}
+		if ref.Kind == "task" && d.taskCascadeArchiveEnabled(ctx) {
+			postOrder := d.collectTaskArchivePostOrder(ctx, ref.ID)
+			if len(postOrder) > 1 {
+				refs := make([]domain.Ref, len(postOrder))
+				for i, t := range postOrder {
+					refs[i] = t.Ref()
+				}
+				archived, err := d.store.ArchiveBatch(ctx, refs)
+				if err != nil {
+					return Result{}, true, err
+				}
+				if len(archived) > 0 {
+					rootRec := archived[len(archived)-1]
+					return Result{
+						ActionID: actionID,
+						Message:  fmt.Sprintf("Archived %s + %d subtask(s) bottom-up (u to undo all %d)", ref, len(archived)-1, len(archived)),
+						Done:     rootRec,
+					}, true, nil
+				}
 			}
 		}
 		rec, err := d.store.Archive(ctx, ref)

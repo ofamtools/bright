@@ -193,7 +193,8 @@ func (p *Page) drawRows(c page.Canvas, r render.Rect, entries []entry, cur, star
 		c.Screen.DrawText(eventX, y, 2, icon, pal.SemanticColor(colName), bg, vt.AttrBold)
 
 		titleX := eventX + 2
-		remW := r.X + r.W - titleX
+		rowEnd := page.DrawRightDots(c.Screen, titleX+12, r.X+r.W, y, e.rec, bg, pal, s)
+		remW := rowEnd - titleX
 		if remW > 0 {
 			titleFG, titleAttr := render.StarredText(starred, pal.Text, vt.AttrBold, pal)
 			title := p.titleOf(e.rec, s)
@@ -201,7 +202,7 @@ func (p *Page) drawRows(c page.Canvas, r render.Rect, entries []entry, cur, star
 				titleW := min(max(22, remW*52/100), remW-14)
 				c.Screen.DrawTruncated(titleX, y, titleW, title, titleFG, bg, titleAttr)
 				sumX := titleX + titleW + 1
-				if sumW := r.X + r.W - sumX; sumW > 3 {
+				if sumW := rowEnd - sumX; sumW > 3 {
 					c.Screen.DrawTruncated(sumX, y, sumW, e.summary, pal.TextDim, bg, 0)
 				}
 			} else {
@@ -281,6 +282,11 @@ func (p *Page) drawPreview(c page.Canvas, r render.Rect, e entry, s page.Snapsho
 		}
 		c.Screen.DrawTruncated(px, y, pw, line, titleFG, pal.Surface, titleAttr)
 		y++
+	}
+	if y < bottom {
+		if n := page.DrawDetailDots(c.Screen, px, y, pw, e.rec, pal.Surface, pal, s); n > 0 {
+			y += n
+		}
 	}
 	y++
 

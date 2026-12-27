@@ -29,14 +29,33 @@ func TestTheListOfPagesCountsTheRunsThatNeedYou(t *testing.T) {
 	}
 }
 
+func TestABranchThatNeedsYouCountsBeforeAnythingRan(t *testing.T) {
+	u := newHub(t, 132, 40)
+	for rec := range u.a.cachedRecords("run") {
+		t.Fatalf("there is a run already: %s", rec.ID)
+	}
+	u.add("queue", "q-count", map[string]any{"title": "Out", "repoId": "repo-count"})
+	u.add("release", "rel-count", map[string]any{"title": "v1.0.0", "version": "v1.0.0", "state": "out", "repoId": "repo-count"})
+	u.add("queue_entry", "entry-count", map[string]any{"title": "Needs a word", "queueId": "q-count", "state": "waits_for_you"})
+	u.a.refreshCacheIfNeeded()
+	if n := u.a.runsThatNeedYou(); n != 1 {
+		t.Errorf("%d need you, want 1", n)
+	}
+	u.set("setting", domain.PipelinesGroupSetting, "value", false)
+	u.a.refreshCacheIfNeeded()
+	if n := u.a.runsThatNeedYou(); n != 0 {
+		t.Errorf("without grouping %d need you, want 0", n)
+	}
+}
+
 func TestPipelineTabs(t *testing.T) {
 	u := newHub(t, 132, 40)
 	row := func() string { return strings.Split(u.screen(), "\n")[1] }
 	if err := u.a.runAction("ui.page.goto", map[string]any{"page": "pipelines"}); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []pageID{pageLanes, pageHelpers, pagePipelines} {
-		if got := row(); !strings.Contains(got, "Lanes   Helpers   Pipelines") {
+	for _, want := range []pageID{pageReleases, pageLanes, pageHelpers, pagePipelines} {
+		if got := row(); !strings.Contains(got, "Lanes   Helpers   Pipelines   Releases") {
 			t.Fatalf("the tabs: %q", got)
 		}
 		u.press(")")
@@ -51,6 +70,16 @@ func TestPipelineTabs(t *testing.T) {
 	u.a.refreshCacheIfNeeded()
 	if got := row(); strings.Contains(got, "Helpers") || !strings.Contains(got, "Lanes") {
 		t.Errorf("without Helpers: %q", got)
+	}
+	u.press("g", "Z")
+	if !u.a.ui.onPage(pageReleases) {
+		t.Errorf("g Z opens %s", u.a.ui.page)
+	}
+	u.set("setting", domain.ReleasesPageSetting, "value", false)
+	u.a.refreshCacheIfNeeded()
+	u.press("g", "6")
+	if got := row(); strings.Contains(got, "Releases") || !strings.Contains(got, "Pipelines") {
+		t.Errorf("without Releases: %q", got)
 	}
 	u.set("setting", domain.PipelinesPageSetting, "value", false)
 	u.a.refreshCacheIfNeeded()
@@ -95,9 +124,9 @@ func TestTheOrderOfThePipelineTabs(t *testing.T) {
 	on("a link to a run", pagePipelines)
 
 	for value, want := range map[string]string{
-		"pipelines, helpers, lanes":        "pipelines helpers lanes",
-		"Helpers, nothing, helpers, lanes": "helpers lanes pipelines",
-		"pipelines":                        "pipelines helpers lanes",
+		"pipelines, helpers, lanes":        "pipelines helpers lanes releases",
+		"Helpers, nothing, helpers, lanes": "helpers lanes pipelines releases",
+		"pipelines":                        "pipelines helpers lanes releases",
 	} {
 		u.set("setting", domain.PipelinesTabsSetting, "value", value)
 		u.a.refreshCacheIfNeeded()

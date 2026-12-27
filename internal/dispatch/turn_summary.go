@@ -61,18 +61,26 @@ func (t *turnSummarizer) run() {
 	}
 }
 
-// round summarizes at most one turn, and says whether it did.
+// round summarizes at most one turn, and says whether it did. Those that somebody asked for come
+// first, also when Bright makes none by itself.
 func (t *turnSummarizer) round(ctx context.Context, now time.Time) (bool, error) {
 	cfg := LoadSummaryConfig(ctx, t.store)
-	if cfg.Mode == domain.SummaryModeOff || !cfg.AutoSummarize || now.Before(t.rests) {
+	if cfg.Mode == domain.SummaryModeOff || now.Before(t.rests) {
 		return false, nil
+	}
+	asked, err := t.asked(ctx, cfg, now)
+	if err != nil || len(asked) == 0 && !cfg.AutoSummarize {
+		return false, err
 	}
 	since, mostCalls, err := t.since(ctx)
 	if err != nil {
 		return false, err
 	}
-	waiting, err := t.waiting(ctx, since, now)
-	if err != nil || len(waiting) == 0 {
+	var waiting []domain.Record
+	if cfg.AutoSummarize {
+		waiting, err = t.waiting(ctx, since, now)
+	}
+	if err != nil || len(asked)+len(waiting) == 0 {
 		return false, err
 	}
 	if cfg.Mode == domain.SummaryModeAgent {
@@ -80,7 +88,10 @@ func (t *turnSummarizer) round(ctx context.Context, now time.Time) (bool, error)
 			return false, err
 		}
 	}
-	var blocked error
+	did, blocked, err := t.remakeFirst(ctx, cfg, asked, now)
+	if did || err != nil {
+		return did, err
+	}
 	for _, turn := range waiting {
 		job, why, err := t.job(ctx, turn, now)
 		if err != nil {
@@ -134,23 +145,28 @@ func (t *turnSummarizer) job(ctx context.Context, turn domain.Record, now time.T
 			return j, "", err
 		}
 	}
+	j, empty := t.read(ctx, turn, before, now)
+	if empty || IsSummaryIgnored(ctx, t.store, "turn", turn.ID) {
+		return j, store.SummaryNoText, nil
+	}
+	if j.nothingNew() {
+		return j, store.SummarySame, nil
+	}
+	if has, err := t.store.AnswerHasSummary(ctx, turn, j.answerMark()); err != nil || has {
+		return j, store.SummarySame, err
+	}
+	return j, "", nil
+}
+
+// read is a job with the texts of the turn. empty reports that there is nothing to summarize.
+func (t *turnSummarizer) read(ctx context.Context, turn domain.Record, before store.SummaryCall, now time.Time) (j summaryJob, empty bool) {
 	whole := turntext.Whole(ctx, t.store, turn)
 	text := turntext.Answered(ctx, t.store, []domain.Record{whole})[0]
 	if before.TurnID != "" {
 		text = whole // all replies, so that nothing is lost which the first summary told
 	}
 	sd := turnScope(ctx, t.store, text)
-	j = newSummaryJob(turn, whole, sd, before, now)
-	if sd.empty || IsSummaryIgnored(ctx, t.store, "turn", turn.ID) {
-		return j, store.SummaryNoText, nil
-	}
-	if j.nothingNew() {
-		return j, store.SummarySame, nil
-	}
-	if has, err := t.store.AnswerHasSummary(ctx, turn, answerMark(whole)); err != nil || has {
-		return j, store.SummarySame, err
-	}
-	return j, "", nil
+	return newSummaryJob(turn, whole, sd, before, now), sd.empty
 }
 
 // since is when the summaries were turned on, or when Bright learned to make them this way.
@@ -237,24 +253,8 @@ func (t *turnSummarizer) summarize(ctx context.Context, cfg SummaryConfig, job s
 // ask is one call. When it gives no summary, result says whether that is due to the model.
 func (t *turnSummarizer) ask(ctx context.Context, cfg SummaryConfig, job summaryJob, tags []string) (out domain.AgentSummaryOutput, cost float64, result string, err error) {
 	turn, sd := job.about()
-	about := inPane(ctx, t.store, "a turn", sd.paneID)
-	if job.again() {
-		about += ", made again: the turn went on"
-	}
-	saved := resolveSummaryPrompt(ctx, t.store, domain.SummaryScopeTurn, turn, sd.projectID, "")
-	harness := cmp.Or(saved.Harness, cfg.Harness)
-	binary := ""
-	if rec, err := t.store.Get(ctx, domain.Ref{Kind: "harness", ID: harness}); err == nil {
-		binary = rec.StringProp("binary")
-	}
-	req := AgentSummaryRequest{
-		Scope: domain.SummaryScopeTurn, TargetRef: turn, Harness: harness, Binary: binary, Model: cmp.Or(saved.Model, cfg.Model),
-		WriteMode: domain.SummaryWriteJSON, Cwd: os.TempDir(), Timeout: cfg.Timeout,
-		Prompt: domain.BuildSummaryPrompt(domain.SummaryPromptInput{
-			Scope: domain.SummaryScopeTurn, TargetRef: turn, TargetTitle: sd.targetTitle, WriteMode: domain.SummaryWriteJSON,
-			CustomTemplate: saved.Template, ContextBlock: sd.contextText, ExistingTags: tags,
-		}),
-	}
+	about := inPane(ctx, t.store, "a turn", sd.paneID) + job.reason()
+	req := t.request(ctx, cfg, job, tags)
 	var envelope struct {
 		IsError bool    `json:"is_error"`
 		Cost    float64 `json:"total_cost_usd"`
@@ -281,6 +281,25 @@ func (t *turnSummarizer) ask(ctx context.Context, cfg SummaryConfig, job summary
 		return out, envelope.Cost, store.SummaryRefused, unusable
 	}
 	return out, envelope.Cost, store.SummaryFailed, unusable
+}
+
+// request is the question for the model.
+func (t *turnSummarizer) request(ctx context.Context, cfg SummaryConfig, job summaryJob, tags []string) AgentSummaryRequest {
+	turn, sd := job.about()
+	saved := resolveSummaryPrompt(ctx, t.store, domain.SummaryScopeTurn, turn, sd.projectID, "")
+	harness := cmp.Or(saved.Harness, cfg.Harness)
+	binary := ""
+	if rec, err := t.store.Get(ctx, domain.Ref{Kind: "harness", ID: harness}); err == nil {
+		binary = rec.StringProp("binary")
+	}
+	return AgentSummaryRequest{
+		Scope: domain.SummaryScopeTurn, TargetRef: turn, Harness: harness, Binary: binary, Model: cmp.Or(saved.Model, cfg.Model),
+		WriteMode: domain.SummaryWriteJSON, Cwd: os.TempDir(), Timeout: cfg.Timeout,
+		Prompt: domain.BuildSummaryPrompt(domain.SummaryPromptInput{
+			Scope: domain.SummaryScopeTurn, TargetRef: turn, TargetTitle: sd.targetTitle, WriteMode: domain.SummaryWriteJSON,
+			CustomTemplate: saved.Template, ContextBlock: sd.contextText, ExistingTags: tags,
+		}),
+	}
 }
 
 // turnScope is what a summary of a turn is made from. Give it a turn with its whole texts.

@@ -109,7 +109,8 @@ func (p *Page) drawItems(c page.Canvas, s page.Snapshot, lay layout, y int, labe
 			c.Screen.DrawText(right, y, partW, item.role(), markCol, bg, 0)
 		}
 		c.Screen.DrawText(x+labelW+1, y, 1, mark, markCol, bg, vt.AttrBold)
-		c.Screen.DrawTruncated(x+labelW+3, y, right-2-(x+labelW+3), item.name(), fg, bg, attr)
+		nameEnd := page.DrawRightDots(c.Screen, x+labelW+13, right-2, y, item.record(), bg, pal, s)
+		c.Screen.DrawTruncated(x+labelW+3, y, max(4, nameEnd-(x+labelW+3)), item.name(), fg, bg, attr)
 		y++
 	}
 	return y

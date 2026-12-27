@@ -10,6 +10,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/page"
+	"bright/internal/page/refpill"
 )
 
 // item is what a node is drawing right now: a record, and what an `each` said about it.
@@ -19,6 +20,7 @@ type item struct {
 	vars   map[string]string
 	prop   string
 	open   domain.Ref
+	home   domain.Ref // enter goes there instead, where that record is worked on
 	change *domain.ChangeSet
 	dot    *domain.DotSpec
 	file   *domain.ChangedFile
@@ -64,6 +66,9 @@ func newCachedBinder(src Source, facts domain.Facts, rec domain.Record, builtinO
 
 func (b *binder) whole() item    { return item{rec: b.root} }
 func (b *binder) failure() error { return b.err }
+
+// withPills is a text with its references as pills.
+func (b *binder) withPills(text string) string { return refpill.For(b.src).Show(text) }
 
 func (b *binder) fail(format string, args ...any) {
 	if b.err == nil {
@@ -174,6 +179,8 @@ func (b *binder) path(p string, it item) string {
 			return strconv.Itoa(len(b.graphOf(it.rec).Direct))
 		case "dirty":
 			return b.dirtyCount(it.rec)
+		case "release":
+			return b.releaseShort(it.rec)
 		case "nearby":
 			return strconv.Itoa(len(b.graphOf(it.rec).Indirect))
 		}

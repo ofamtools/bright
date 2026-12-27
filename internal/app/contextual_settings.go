@@ -68,7 +68,7 @@ var pageSettingExtras = map[string][]string{
 	"data":      {"ui.show_archived"},
 	"questions": {"ui.artifacts_by_kind"},
 	"focus":     {"ui.dot_style", "ui.dot_props", "ui.dot_max", "ui.dot_scroll_margin"},
-	"show":      {"ui.dot_style", "ui.dot_props", "ui.dot_max", "ui.project_theme", "ui.artifacts_by_kind", "ui.show_archived"},
+	"show":      {"ui.dot_style", "ui.dot_props", "ui.dot_max", "ui.project_theme", "ui.artifacts_by_kind", "ui.show_archived", domain.ReleaseOnRecordsSetting},
 	"config":    {"ui.theme", "ui.enum_widget", "ui.modal_filter_mode", "ui.filter_highlight", "ui.contextual_settings"},
 }
 
@@ -78,6 +78,8 @@ var pageRenderedNouns = map[string][]string{
 	"questions":  {"decision", "question"},
 	"pipelines":  {"pipeline", "run", "step"},
 	"lanes":      {"lane"},
+	"releases":   {"release", "release_part"},
+	"release":    {"release", "release_part", "change"},
 	"feed":       {"turn", "pane", "summary_report"},
 	"focus":      {"task", "pane", "decision", "summary_report"},
 	"today":      {"task", "document", "pomodoro"},

@@ -487,14 +487,26 @@ func (d *Dispatcher) dispatchProjectAddContext(ctx context.Context, actionID str
 		"status":      "active",
 		"projectId":   proj.ID,
 	}
-	if tid := cmp.Or(strings.TrimSpace(strArg(args, "taskId")), strings.TrimSpace(os.Getenv("BRIGHT_TASK_ID"))); tid != "" {
+	tid := cmp.Or(strings.TrimSpace(strArg(args, "taskId")), strings.TrimSpace(os.Getenv("BRIGHT_TASK_ID")))
+	if tid != "" {
 		props["taskId"] = tid
+	}
+	paneID := cmp.Or(strings.TrimSpace(strArg(args, "paneId")), strings.TrimSpace(os.Getenv("BRIGHT_PANE_ID")))
+	if paneID != "" {
+		props["paneId"] = paneID
 	}
 	rec, err := d.store.Create(ctx, "context", "", props)
 	if err != nil {
 		return Result{}, err
 	}
 	_, _ = d.store.Relate(ctx, rec.Ref(), EdgeInProject, proj.Ref(), nil)
+	if tid != "" {
+		_, _ = d.store.Relate(ctx, domain.Ref{Kind: "task", ID: tid}, EdgeHasArtifact, rec.Ref(), nil)
+	}
+	if paneID != "" {
+		_, _ = d.store.Relate(ctx, domain.Ref{Kind: "pane", ID: paneID}, "captured", rec.Ref(), nil)
+		d.relatePaneArtifact(ctx, paneID, rec.Ref())
+	}
 	return Result{
 		ActionID: actionID,
 		Message:  fmt.Sprintf("Saved context %q on %s", rec.Title(), proj.Title()),

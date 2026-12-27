@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -157,6 +158,9 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		if target == string(pageHelpers) {
 			return a.openHelpers(), true, nil
 		}
+		if target == string(pageReleases) {
+			return a.openReleases(), true, nil
+		}
 		if target == string(pageBranches) {
 			return a.openBranches(nil), true, nil
 		}
@@ -215,6 +219,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return dispatch.Result{}, true, a.askPullApproval(domain.FormatValue(args["id"]))
 	case "ui.page.helpers":
 		return a.openHelpers(), true, nil
+	case "ui.page.releases":
+		return a.openReleases(), true, nil
 	case "ui.page.branches":
 		return a.openBranches(args), true, nil
 	case branches.StepRepo:
@@ -276,16 +282,10 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		a.navForward()
 		return dispatch.Result{Message: "History forward"}, true, nil
 	case "ui.palette.open":
-		a.ui.overlay = overlayPalette
-		a.ui.overlayBuf.Clear()
-		a.ui.overlayIdx = 0
-		a.ui.overlayInsert = true
+		a.ui.openCommandList(overlayPalette)
 		return dispatch.Result{Message: "Opened command palette"}, true, nil
 	case "ui.actions.open":
-		a.ui.overlay = overlayActions
-		a.ui.overlayBuf.Clear()
-		a.ui.overlayIdx = 0
-		a.ui.overlayInsert = true
+		a.ui.openCommandList(overlayActions)
 		return dispatch.Result{Message: "Opened contextual actions"}, true, nil
 	case "ui.help.open":
 		a.ui.overlay = overlayHelp
@@ -403,6 +403,19 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "input.insert_context":
 		a.triggerInputInsertContext()
 		return dispatch.Result{Message: "Opened context insert picker"}, true, nil
+	case "input.insert_output":
+		if command := strings.TrimSpace(domain.FormatValue(args["command"])); command != "" {
+			if _, ok := a.activeTextTarget(true); !ok {
+				return dispatch.Result{}, true, errors.New("no text field has the focus")
+			}
+			a.insertCommandOutput(command, a.textPlace())
+			return dispatch.Result{Message: "The command runs; its output goes to the cursor"}, true, nil
+		}
+		a.askInputCommand()
+		return dispatch.Result{}, true, nil
+	case "input.pick_ref":
+		a.openRefPicker(0, strings.TrimSpace(domain.FormatValue(args["kind"])))
+		return dispatch.Result{}, true, nil
 	case "input.complete_prefix":
 		prefix := strings.TrimSpace(domain.FormatValue(args["prefix"]))
 		if prefix == "" {

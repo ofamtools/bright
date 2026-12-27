@@ -357,14 +357,14 @@ func BuiltinActions() []ActionSpec {
 			Title: "Indent into subtask", Description: "Nest focused task as a subtask of the task above it.",
 			Tier: "atomic", Mode: "minor.task", DefaultKey: ">", ShortLabel: "indent",
 			When:   "focusedKind==task",
-			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "task", Required: true}},
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "task", Required: true}, {Name: "parentId", Type: "ref", TargetKind: "task", Description: "Optional target parent task to indent under."}},
 		},
 		{
 			ID: "task.outdent", Noun: "task", Verb: "outdent", Single: true,
 			Title: "Outdent subtask", Description: "Promote a subtask up one hierarchy level.",
 			Tier: "atomic", Mode: "minor.task", DefaultKey: "<", ShortLabel: "outdent",
 			When:   "focusedKind==task",
-			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "task", Required: true}},
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "task", Required: true}, {Name: "scopeId", Type: "ref", TargetKind: "scope", Description: "Optional active scope to preserve membership in."}},
 		},
 		{
 			ID: "task.fold", Noun: "task", Verb: "fold", Single: true,
@@ -1474,7 +1474,7 @@ func BuiltinActions() []ActionSpec {
 			ID: "ui.page.goto", Noun: "ui", Verb: "page_goto",
 			Title: "Jump to page", Description: "Open a page by its name: tasks, a title such as Work, or page:roadmap. An old number such as 4 still means Tasks, wherever it stands now.",
 			Tier: "atomic", Mode: "normal",
-			Params: []ParamSpec{{Name: "page", Type: "string", Required: true, Enum: []string{"focus", "feed", "agents", "tasks", "pipelines", "data", "config", "questions", "decisions", "my_questions", "prototypes", "files", "editor", "replay", "today", "schedules", "coordination", "dirty", "worktrees", "repos", "branches", "whatsnew", "by_pane", "topics", "system", "helpers", "lanes", "queues"}}},
+			Params: []ParamSpec{{Name: "page", Type: "string", Required: true, Enum: []string{"focus", "feed", "agents", "tasks", "pipelines", "data", "config", "questions", "decisions", "my_questions", "prototypes", "files", "editor", "replay", "today", "schedules", "coordination", "dirty", "worktrees", "repos", "branches", "whatsnew", "by_pane", "topics", "system", "helpers", "lanes", "releases", "queues"}}},
 		},
 		{
 			ID: "ui.page.pick", Noun: "ui", Verb: "page_pick",

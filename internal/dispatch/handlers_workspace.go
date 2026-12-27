@@ -175,6 +175,7 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 		}
 		if paneID != "" {
 			_, _ = d.store.Relate(ctx, rec.Ref(), "produced_by", domain.Ref{Kind: "pane", ID: paneID}, nil)
+			d.relatePaneArtifact(ctx, paneID, rec.Ref())
 		}
 		d.applyInheritedProjects(ctx, rec, parseStringListArg(args["projectId"]),
 			domain.Ref{Kind: "task", ID: taskID},

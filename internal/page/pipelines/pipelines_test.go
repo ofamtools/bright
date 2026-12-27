@@ -18,6 +18,11 @@ type world struct {
 	runs, steps   int
 }
 
+func (world) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	return nil, render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}
+}
+func (world) FocusedDot() (domain.DotSpec, bool) { return domain.DotSpec{}, false }
+
 func (w world) Records(kind string) iter.Seq[domain.Record] {
 	if kind == "pipeline" {
 		return slices.Values([]domain.Record{{Kind: kind, ID: "p0"}, {Kind: kind, ID: "p1"}})
@@ -128,6 +133,11 @@ type richWorld struct {
 	stepRecs  []domain.Record
 	stepSpecs []page.Step
 }
+
+func (richWorld) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	return nil, render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}
+}
+func (richWorld) FocusedDot() (domain.DotSpec, bool) { return domain.DotSpec{}, false }
 
 func (w richWorld) Records(kind string) iter.Seq[domain.Record] {
 	if kind == "pipeline" {

@@ -6,6 +6,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/refpill"
 	"bright/internal/render"
 	"bright/internal/vt"
 	"github.com/mattn/go-runewidth"
@@ -46,6 +47,7 @@ type Spot struct {
 	rec    domain.Record
 	prop   string
 	open   domain.Ref
+	home   domain.Ref
 	change *domain.ChangeSet
 	file   *domain.ChangedFile
 	source domain.FileSource
@@ -60,6 +62,9 @@ func (s Spot) Property() string { return s.prop }
 
 // Opens is the record that enter goes to, if any.
 func (s Spot) Opens() domain.Ref { return s.open }
+
+// Home is the record that enter goes to at the page where it is worked on, if any.
+func (s Spot) Home() domain.Ref { return s.home }
 
 // Change is the change set the spot shows, if it shows one.
 func (s Spot) Change() (domain.ChangeSet, bool) {
@@ -260,6 +265,7 @@ type row struct {
 	tight   bool
 	cells   []cell
 	text    string
+	shown   string // text, with its references as pills
 	color   string
 	lines   int
 	attrs   vt.Attr
@@ -267,6 +273,7 @@ type row struct {
 	rec     domain.Record
 	prop    string
 	open    domain.Ref
+	home    domain.Ref
 	change  *domain.ChangeSet
 	file    *domain.ChangedFile
 	source  domain.FileSource
@@ -286,7 +293,7 @@ func (r row) shows(match func(string) bool) bool {
 }
 
 func (r row) spot() Spot {
-	return Spot{rec: r.rec, prop: r.prop, open: r.open, change: r.change, file: r.file, source: r.source, enter: r.enter}
+	return Spot{rec: r.rec, prop: r.prop, open: r.open, home: r.home, change: r.change, file: r.file, source: r.source, enter: r.enter}
 }
 
 func (r row) below(root domain.Ref) domain.Ref {
@@ -297,7 +304,7 @@ func (r row) below(root domain.Ref) domain.Ref {
 }
 
 func (r row) wrapped(w int) []textLine {
-	lines := markdownTop(r.text, w, r.lines, r.tight)
+	lines := markdownTop(r.shown, w, r.lines, r.tight)
 	if r.lines > 0 && len(lines) > r.lines && r.tight {
 		lines = lines[:r.lines] // a tight text ends its last line with the mark
 		last := &lines[r.lines-1]
@@ -513,9 +520,11 @@ func markdownTop(text string, w, limit int, tight bool) []textLine {
 			marked := inlineSpans(raw)
 			wrapped = render.Wrap(plainText(marked), w-indent)
 			if len(marked) > 1 || (len(marked) == 1 && marked[0].look != "") {
-				spans = spreadSpans(marked, wrapped)
+				spans = carryPills(spreadSpans(marked, wrapped))
 			}
 		}
+		// After the spans have got their letters: this adds marks that the spans do not know.
+		wrapped = refpill.Carry(wrapped)
 		if len(wrapped) == 0 {
 			wrapped = []string{""}
 		}

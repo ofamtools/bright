@@ -22,12 +22,15 @@ type board struct {
 	collapsed      map[string]bool
 	pageTask       string // the task that the page stands on, when its rows differ from the modal's
 	lent           bool   // the modal has moved the cursor since the page last had it
+	scopeHeldFor   string
+	scopeHeld      map[string]bool
 }
 
 func newBoard() *board {
 	return &board{
 		editBuf:   textedit.New(""),
 		collapsed: map[string]bool{},
+		scopeHeld: map[string]bool{},
 	}
 }
 
@@ -128,6 +131,7 @@ func (b *board) commitEditWithTrim(visible []domain.Record, trimEmptyCreated boo
 		} else if b.taskIdx > 0 {
 			b.taskIdx--
 		}
+		b.unholdForScope(delID)
 		effects = append(effects, page.Delete{Ref: domain.Ref{Kind: "task", ID: delID}})
 	} else {
 		effects = append(effects, b.saveText()...)
@@ -138,6 +142,53 @@ func (b *board) commitEditWithTrim(visible []domain.Record, trimEmptyCreated boo
 	return effects
 }
 
+// commitSpacer finalizes an empty newly created outliner line as an explicit
+// spacer record (spacer=true) so the caller can immediately insert the next row.
+func (b *board) commitSpacer() []page.Effect {
+	if !b.editing {
+		return nil
+	}
+	id := b.editID
+	b.editing = false
+	b.editID = ""
+	b.editCreated = false
+	effects := []page.Effect{page.Mode{Insert: false}}
+	if id != "" {
+		effects = append(effects, page.Patch{
+			Ref:   domain.Ref{Kind: "task", ID: id},
+			Props: map[string]any{"spacer": true},
+		})
+	}
+	return effects
+}
+
+func (b *board) holdForScope(scopeID, taskID string) {
+	if scopeID == "" || taskID == "" {
+		return
+	}
+	if b.scopeHeldFor != scopeID {
+		b.scopeHeldFor = scopeID
+		clear(b.scopeHeld)
+	}
+	if b.scopeHeld == nil {
+		b.scopeHeld = map[string]bool{}
+	}
+	b.scopeHeld[taskID] = true
+}
+
+func (b *board) unholdForScope(taskID string) {
+	if taskID != "" && b.scopeHeld != nil {
+		delete(b.scopeHeld, taskID)
+	}
+}
+
+func (b *board) scopeHeldSet(scopeID string) map[string]bool {
+	if scopeID == "" || b.scopeHeldFor != scopeID || len(b.scopeHeld) == 0 {
+		return nil
+	}
+	return b.scopeHeld
+}
+
 // saveText patches the edited task, or does nothing when its text did not change.
 func (b *board) saveText() []page.Effect {
 	text := b.editBuf.String()
@@ -145,15 +196,18 @@ func (b *board) saveText() []page.Effect {
 		return nil
 	}
 	b.editSaved = text
-	b.keepTitle = b.keepTitle && strings.TrimSpace(text) != ""
+	isBlank := strings.TrimSpace(text) == ""
+	b.keepTitle = b.keepTitle && !isBlank
 	var patch map[string]any
 	switch {
+	case isBlank:
+		patch = map[string]any{"title": "", "body": "", "spacer": true}
 	case b.keepTitle:
-		patch = map[string]any{"body": text}
+		patch = map[string]any{"body": text, "spacer": false}
 	case domain.IsLongTaskTitle(text):
-		patch = map[string]any{"title": domain.CompactTaskTitle(text), "body": text}
+		patch = map[string]any{"title": domain.CompactTaskTitle(text), "body": text, "spacer": false}
 	default:
-		patch = map[string]any{"title": text, "body": ""}
+		patch = map[string]any{"title": text, "body": "", "spacer": false}
 	}
 	return []page.Effect{page.Patch{Ref: domain.Ref{Kind: "task", ID: b.editID}, Props: patch}}
 }

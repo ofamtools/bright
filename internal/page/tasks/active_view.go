@@ -174,8 +174,9 @@ func (v *activeView) wakeAt() time.Time { return v.wake }
 // followActive tells the Active view the time and what has the focus, and keeps the cursor
 // on that task when other rows leave the view. Under the Tasks modal only the clock moves.
 func (p *Page) followActive(covered bool, s page.Snapshot) {
+	scoped := filterTasksByScope(allTasks(s), s, "", nil)
 	if covered {
-		p.active.age(allTasks(s), s)
+		p.active.age(scoped, s)
 		return
 	}
 	watching := p.view == activeViewIndex
@@ -183,7 +184,7 @@ func (p *Page) followActive(covered bool, s page.Snapshot) {
 	if vis := p.visible(s); len(vis) > 0 {
 		focus = vis[p.at(len(vis))]
 	}
-	p.active.look(focus, watching, allTasks(s), s)
+	p.active.look(focus, watching, scoped, s)
 	if watching && focus.ID != "" {
 		p.b.selectByID(p.visible(s), focus.ID)
 	}

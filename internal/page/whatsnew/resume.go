@@ -1,7 +1,6 @@
 package whatsnew
 
 import (
-	"cmp"
 	"encoding/json"
 
 	"bright/internal/domain"
@@ -29,8 +28,7 @@ func recordID(rows []domain.Record) func(int) string {
 
 func releaseRowID(rows []releaseRow) func(int) string {
 	return func(i int) string {
-		r := rows[i]
-		return r.section + " " + cmp.Or(r.item.Now.ID, r.rec.ID)
+		return rows[i].section + " " + idOf(rows[i])
 	}
 }
 

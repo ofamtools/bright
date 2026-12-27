@@ -10,8 +10,8 @@ import (
 	"bright/internal/domain"
 )
 
-// Nouns and settings that come with Bright, as data. A new file in the folder is enough: they go
-// the same way into the store as all others.
+// Nouns, settings and later fields of other nouns that come with Bright, as data. A new file in the
+// folder is enough: they go the same way into the store as all others.
 //
 //go:embed builtin_records/*.json
 var builtinRecordFiles embed.FS
@@ -19,12 +19,14 @@ var builtinRecordFiles embed.FS
 type builtinRecords struct {
 	Settings map[string]map[string]any `json:"settings"`
 	Nouns    []domain.NounSchema       `json:"nouns"`
+	// Fields are added to nouns that are there already, by their kind.
+	Fields map[string][]map[string]any `json:"fields"`
 }
 
 // readBuiltinRecords gives new values each time, so that a caller may change them. A mistake in
 // a file is one of the build, and the tests find it.
 func readBuiltinRecords() builtinRecords {
-	all := builtinRecords{Settings: map[string]map[string]any{}}
+	all := builtinRecords{Settings: map[string]map[string]any{}, Fields: map[string][]map[string]any{}}
 	const folder = "builtin_records"
 	entries, err := builtinRecordFiles.ReadDir(folder)
 	if err != nil {
@@ -43,6 +45,9 @@ func readBuiltinRecords() builtinRecords {
 		}
 		maps.Copy(all.Settings, one.Settings)
 		all.Nouns = append(all.Nouns, one.Nouns...)
+		for kind, fields := range one.Fields {
+			all.Fields[kind] = append(all.Fields[kind], fields...)
+		}
 	}
 	return all
 }
@@ -50,3 +55,5 @@ func readBuiltinRecords() builtinRecords {
 func nounsInFiles() []domain.NounSchema { return readBuiltinRecords().Nouns }
 
 func settingsInFiles() map[string]map[string]any { return readBuiltinRecords().Settings }
+
+func fieldsInFiles() map[string][]map[string]any { return readBuiltinRecords().Fields }

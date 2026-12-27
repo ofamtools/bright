@@ -24,6 +24,7 @@
       { "name": "into", "show": "text", "when": "merged==true && mergedInto", "text": "merged into {mergedInto}", "style": { "color": "teal" } }
     ]},
     { "name": "dots", "show": "dots" },
+    { "name": "release", "use": "record.release" },
     { "name": "dirty", "use": "dirty.files" },
     { "name": "task", "show": "section", "text": "TASK ({@count})", "style": { "color": "blue" }, "each": { "of": "linked" }, "when": "kind==task", "parts": [
       { "name": "row", "show": "line", "parts": [

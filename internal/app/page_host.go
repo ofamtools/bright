@@ -34,12 +34,14 @@ import (
 	"bright/internal/page/helpers"
 	"bright/internal/page/noise"
 	"bright/internal/page/nouns"
+	"bright/internal/page/onerelease"
 	"bright/internal/page/pipelines"
 	"bright/internal/page/prompts"
 	"bright/internal/page/prs"
 	"bright/internal/page/pull"
 	"bright/internal/page/questions"
 	"bright/internal/page/queues"
+	"bright/internal/page/releases"
 	"bright/internal/page/replay"
 	"bright/internal/page/result"
 	"bright/internal/page/runs"
@@ -125,6 +127,8 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageSystem:       system.Spec(),
 		pageBranches:     branches.Spec(),
 		pageLanes:        pipelines.LanesSpec(),
+		pageReleases:     releases.Spec(),
+		pageRelease:      onerelease.Spec(),
 
 		pagePipelinesBefore: pipelines.Spec(),
 	} {
@@ -888,6 +892,8 @@ func (a *App) cachedRecords(kind string) iter.Seq[domain.Record] {
 		return slices.Values(c.checklistList())
 	case "checklist_item":
 		return slices.Values(c.checklistItemList())
+	case "release", "release_part", "queue", "queue_entry", "repo":
+		return slices.Values(c.storedList(kind))
 	}
 	panic("page snapshot: no cached list for noun " + kind)
 }

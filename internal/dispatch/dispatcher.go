@@ -16,6 +16,7 @@ import (
 	"bright/internal/gittrack"
 	"bright/internal/mux"
 	"bright/internal/pipeline"
+	"bright/internal/release"
 	"bright/internal/scheduler"
 	"bright/internal/signals"
 	"bright/internal/store"
@@ -72,6 +73,7 @@ type Dispatcher struct {
 	pullsOut      map[string]bool // approvals on their way to GitHub, by record
 	system        systemDesk
 	registers     *domain.RegisterBank
+	book          *release.Book
 }
 
 // Registers returns the shared Vim-style register bank used by TUI, CLI, and MCP.
@@ -111,6 +113,7 @@ func New(st *store.Store, cat *catalog.Catalog, m mux.Backend, pipe pipeline.Run
 		graphs:    gittrack.NewGraphs(st, nil),
 		where:     coordination.NewWhereabouts(),
 		registers: domain.NewRegisterBank(),
+		book:      release.NewBook(st),
 	}
 	if st != nil {
 		st.GuardWrites("view", d.checkView)

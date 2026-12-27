@@ -517,6 +517,11 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 			_, _, _ = UpsertPaneSummaryReport(d.forSender(ctx), d.store, pid)
 		}
 		return Result{ActionID: actionID, Message: "Summarized " + id, Done: updated}, true, nil
+
+	case "turn.summarize_again":
+		res, err := d.summarizeAgain(ctx, strArg(args, "id"), time.Now())
+		res.ActionID = actionID
+		return res, true, err
 	}
 	return Result{}, false, nil
 }

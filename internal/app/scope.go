@@ -395,7 +395,7 @@ func (a *App) setScopeSettingInStore(ctx context.Context, scopeID string) {
 
 func scopeSnapshotPage(id pageID) string {
 	switch id {
-	case pageShow, pageCustom, "":
+	case pageShow, pageCustom, pageRelease, "":
 		return ""
 	default:
 		return string(id)
@@ -451,6 +451,8 @@ func resolveScopePageID(name string) (pageID, bool) {
 		return pageRepos, true
 	case pageBranches:
 		return pageBranches, true
+	case pageReleases:
+		return pageReleases, true
 	case pageFiles:
 		return pageFiles, true
 	case pageEditor:

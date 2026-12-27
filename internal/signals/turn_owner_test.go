@@ -174,3 +174,17 @@ func TestMessageWithoutAPlaceGetsNoAnswer(t *testing.T) {
 	c.stopped("n", "Somebody is back.")
 	c.answers("Four boats.", "")
 }
+
+// A pane ends while the agent goes on with a message whose place is too far back in its file.
+func TestAnswerOfAHookIsWholeWhenThePaneEnds(t *testing.T) {
+	c := newClaudeTalk(t)
+	c.ask("a", "Please count the boats")
+	c.stopped("a", "Seven boats.")
+	turn := c.answers("Seven boats.")[0]
+	c.set("turn", turn.ID, map[string]any{"textState": "open", "hookOpen": true, "transcriptPath": c.talk.Path() + ".gone"})
+	c.set("pane", "p", map[string]any{"runStatus": "exited"})
+	c.ex.Settle(context.Background(), "p")
+	if tr := c.answers("Seven boats.")[0]; !domain.TurnIsWhole(tr) || tr.BoolProp("hookOpen") || tr.StringProp("overBy") != "pane" {
+		t.Errorf("turn: %v", tr.Props)
+	}
+}

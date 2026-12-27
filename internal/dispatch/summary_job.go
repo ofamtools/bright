@@ -18,11 +18,37 @@ type summaryJob struct {
 	answer string            // the mark of its whole answer
 	before store.SummaryCall // the summary that this one replaces, if there is one
 	now    time.Time
+	by     string // who asked to make it again; empty when Bright does it by itself
 }
 
 func newSummaryJob(turn, whole domain.Record, scope scopeData, before store.SummaryCall, now time.Time) summaryJob {
 	return summaryJob{turn: turn, scope: scope, answer: answerMark(whole), before: before, now: now}
 }
+
+// askedFor is the job of somebody who asked for it.
+func (j summaryJob) askedFor(by string) summaryJob {
+	j.by = by
+	return j
+}
+
+// reason says on the Helpers page why the summary is made, when it is not the first one.
+func (j summaryJob) reason() string {
+	why := ""
+	if j.again() {
+		why = ", made again"
+	}
+	switch {
+	case j.by == ownerName:
+		return why + ": asked for by you"
+	case j.by != "":
+		return why + ": asked for by " + j.by
+	case j.again():
+		return why + ": the turn went on"
+	}
+	return ""
+}
+
+func (j summaryJob) answerMark() string { return j.answer }
 
 func (j summaryJob) about() (domain.Ref, scopeData) { return j.turn.Ref(), j.scope }
 
@@ -44,7 +70,7 @@ func (j summaryJob) changed(now domain.Record) bool { return !now.UpdatedAt.Equa
 func (j summaryJob) call(result string, cost float64, note string) store.SummaryCall {
 	return store.SummaryCall{
 		TurnID: j.turn.ID, Result: result, Cost: cost, Note: note,
-		Session: j.turn.StringProp("sessionId"), Answer: j.answer, At: j.now,
+		Session: j.turn.StringProp("sessionId"), Answer: j.answer, At: j.now, Asked: j.by != "",
 	}
 }
 

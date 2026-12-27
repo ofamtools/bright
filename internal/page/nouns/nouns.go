@@ -35,6 +35,9 @@ const (
 	propCount
 )
 
+// packedSetting off keeps the missing actions at the bottom of the page.
+const packedSetting = "ui.nouns_packed_sections"
+
 // Page keeps the indexed noun data, the chosen noun, and where the focus sits.
 type Page struct {
 	nouns   list.List
@@ -57,6 +60,7 @@ type Page struct {
 	pendingStatus string
 
 	lastW, lastH int
+	packed       bool // sections follow each other without empty rows between (packedSetting)
 }
 
 // Spec registers the Nouns page. KeysFirst lets esc return from the right side to the nouns list
@@ -163,6 +167,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	switch in := in.(type) {
 	case page.Settle:
 		p.lastW, p.lastH = in.W, in.H
+		p.packed = s == nil || s.Flag(packedSetting, true)
 		p.nouns.SetScrolloff(in.Scrolloff)
 		p.refresh(s)
 	case page.Select:

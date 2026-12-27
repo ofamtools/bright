@@ -79,12 +79,9 @@ func allTaskViews(all []domain.Record, idx map[string]hubGroups, s page.Snapshot
 		})
 	}
 	for _, sc := range customs {
-		var matched []domain.Record
-		for _, t := range all {
-			if taskMatchesTagView(sc, t, s) {
-				matched = append(matched, t)
-			}
-		}
+		matched := filterTasksByMatcher(all, scopeIncludesSubtasks(s), "", nil, func(t domain.Record) bool {
+			return taskMatchesTagView(sc, t, s)
+		})
 		lbl := strings.TrimSpace(sc.Title)
 		if lbl == "" {
 			lbl = domain.DefaultTagViewTitle(sc.Tags)
@@ -112,7 +109,7 @@ func (p *Page) activeViewIndex(views []taskViewEntry) int {
 }
 
 func (p *Page) cycleTaskView(arg string, s page.Snapshot) []page.Effect {
-	views := allTaskViews(allTasks(s), p.index.of(s), s, p.active.picker(s))
+	views := allTaskViews(filterTasksByScope(allTasks(s), s, "", nil), p.index.of(s), s, p.active.picker(s))
 	if len(views) == 0 {
 		return nil
 	}
@@ -651,7 +648,7 @@ func (p *Page) drawLanesHub(c page.Canvas, r render.Rect, t domain.Record, group
 	}
 	area := render.Rect{X: x, Y: lay.listY, W: w, H: lay.bottom - lay.listY}
 	matcher := p.hubSearchMatcher(s, "lane")
-	drawn := list.draw(c, area, start, insetH, listActive, matcher, p.hubHighlightEnabled(s))
+	drawn := list.draw(c, area, start, insetH, listActive, matcher, p.hubHighlightEnabled(s), s)
 	if y := lay.composer.ruleRow(); y >= 0 {
 		list.drawBadge(c, maxX, y, start, drawn)
 	}

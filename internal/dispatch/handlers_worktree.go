@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha1"
 	"encoding/hex"
@@ -175,6 +176,7 @@ func (d *Dispatcher) handlePRCreate(ctx context.Context, actionID string, args m
 	if draft {
 		status = "draft"
 	}
+	paneID := cmp.Or(strings.TrimSpace(strArg(args, "paneId")), strings.TrimSpace(os.Getenv("BRIGHT_PANE_ID")))
 	prProps := map[string]any{
 		"title":      title,
 		"url":        prURL,
@@ -189,9 +191,16 @@ func (d *Dispatcher) handlePRCreate(ctx context.Context, actionID string, args m
 		"worktreeId": worktreeID,
 		"repoId":     repoID,
 	}
+	if paneID != "" {
+		prProps["paneId"] = paneID
+	}
 	prRec, err := d.store.Create(ctx, "pr", "", prProps)
 	if err != nil {
 		return Result{}, err
+	}
+	if paneID != "" {
+		_, _ = d.store.Relate(ctx, domain.Ref{Kind: "pane", ID: paneID}, "captured", prRec.Ref(), nil)
+		d.relatePaneArtifact(ctx, paneID, prRec.Ref())
 	}
 	if runID != "" {
 		_, _ = d.store.Patch(ctx, domain.Ref{Kind: "run", ID: runID}, map[string]any{

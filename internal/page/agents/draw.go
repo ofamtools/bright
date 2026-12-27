@@ -328,7 +328,10 @@ func (p *Page) drawPane(c page.Canvas, r render.Rect, pane page.Pane, paneIdx in
 			x = c.Screen.DrawTruncated(x, y, leftMaxX-x, "· clean", headerFG, headerBG, vt.AttrItalic) + 1
 		}
 		if pane.Task != "" && x < leftMaxX-8 {
-			c.Screen.DrawTruncated(x, y, leftMaxX-x, "◆ "+s.TaskTitle(pane.Task), taskFG, headerBG, 0)
+			leftMaxX = page.DrawRightDots(c.Screen, x+10, leftMaxX, y, pane.Record, headerBG, pal, s)
+			c.Screen.DrawTruncated(x, y, max(0, leftMaxX-x), "◆ "+s.TaskTitle(pane.Task), taskFG, headerBG, 0)
+		} else {
+			page.DrawRightDots(c.Screen, x+2, leftMaxX, y, pane.Record, headerBG, pal, s)
 		}
 		c.Screen.MarkRecord(pane.Record, render.Rect{X: r.X + 1, Y: y, W: r.W - 2, H: 1})
 	}
@@ -389,6 +392,7 @@ func (p *Page) drawSidebar(c page.Canvas, r render.Rect, pane page.Pane, s page.
 	} else {
 		c.Screen.DrawTruncated(x, r.Y+1, w, "PANE CONTEXT (ctrl+w l)", pal.Blue, pal.Surface, vt.AttrBold)
 	}
+	page.DrawInlineDots(c.Screen, x, r.Y+2, w, 1, pane.Record, pal.Surface, pal, s)
 	p.drawArtifacts(c, r, pane, p.drawTask(c, r, pane.Task, s), s)
 }
 

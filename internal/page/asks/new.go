@@ -58,7 +58,8 @@ func (d *side) inView(rows []entry) []entry {
 func newColor(pal render.Palette) vt.Color { return pal.SemanticColor("magenta") }
 
 // drawNewSign says beside the views how many decisions are new. A click goes to the next one.
-func (p *Decisions) drawNewSign(c page.Canvas, x int, s page.Snapshot) {
+// It returns the column where the header ends.
+func (p *Decisions) drawNewSign(c page.Canvas, x int, s page.Snapshot) int {
 	n := 0
 	for rec := range page.Asks(s) {
 		if page.NewHere(rec, s) {
@@ -66,10 +67,11 @@ func (p *Decisions) drawNewSign(c page.Canvas, x int, s page.Snapshot) {
 		}
 	}
 	if n == 0 {
-		return
+		return x
 	}
 	pal, y, from := c.Palette, c.Area.Y+p.side.layout().HeadY, x
 	x = c.Screen.DrawText(x, y, c.Area.X+c.Area.W-x, fmt.Sprintf("◆ %d new", n), newColor(pal), pal.Bg, vt.AttrBold)
 	x = c.Screen.DrawText(x, y, c.Area.X+c.Area.W-x, " · N next", pal.Muted, pal.Bg, 0)
 	c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: from, Y: y, W: x - from, H: 1}, Scope: "page", Kind: "new"})
+	return x
 }

@@ -18,6 +18,11 @@ type colorWorld struct {
 	projectColors bool
 }
 
+func (colorWorld) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	return nil, render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}
+}
+func (colorWorld) FocusedDot() (domain.DotSpec, bool) { return domain.DotSpec{}, false }
+
 func (w colorWorld) Workspace(string) []page.Pane             { return w.panes }
 func (w colorWorld) Artifacts(string, string) []domain.Record { return nil }
 func (w colorWorld) PaneLayout() string                       { return "columns" }

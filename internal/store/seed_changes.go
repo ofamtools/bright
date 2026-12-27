@@ -65,7 +65,7 @@ func changeSettings() map[string]map[string]any {
 		},
 		domain.WhatsNewReleaseSetting: {
 			"title": "What's New: A Page for Each Release", "value": true, "valueType": "bool", "category": "display",
-			"description": "On What's new, l opens a release: its changes, and the keys, settings, actions, pages and nouns that are new or different, each usable there. Off: only the list of changes.",
+			"description": "On What's new, l opens a release: its changes, and the keys, settings, actions, pages and nouns that are new or different, each usable there. A release on Releases and Pipelines opens as a page with its branches, tries and news. Off: only the list of changes, and a release opens in the list and as its record.",
 		},
 		domain.WhatsNewVersionsSetting: {
 			"title": "What's New: Versions That Start As New", "value": 3, "valueType": "int", "category": "display",
@@ -99,6 +99,9 @@ func seedChangesFrom(ctx context.Context, s *Store, log []buildinfo.ChangelogEnt
 		for i, c := range entry.Details {
 			props := changeProps(ctx, s, entry, i, c)
 			props["state"] = state
+			if _, err := s.Get(ctx, domain.Ref{Kind: "setting", ID: props["setting"].(string)}); err != nil {
+				props["setting"] = "" // a link needs something at its end
+			}
 			if err := ensure(ctx, s, "change", domain.ChangeID(entry.Version, i), props); err != nil {
 				return err
 			}

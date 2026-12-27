@@ -21,6 +21,11 @@ type scopedAgentsWorld struct {
 	flags     map[string]bool
 }
 
+func (scopedAgentsWorld) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	return nil, render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}
+}
+func (scopedAgentsWorld) FocusedDot() (domain.DotSpec, bool) { return domain.DotSpec{}, false }
+
 func (w scopedAgentsWorld) Workspace(taskID string) []page.Pane {
 	if taskID == "" {
 		return w.panes
