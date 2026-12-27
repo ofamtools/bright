@@ -78,3 +78,47 @@ func TestSupersededShellOpenTurnClosesToScreen(t *testing.T) {
 		t.Fatalf("superseded shell turn = status:%q textState:%q, want answered/screen", got.StringProp("status"), got.StringProp("textState"))
 	}
 }
+
+func TestOnlySupersededScreenTurnsAreClosed(t *testing.T) {
+	ctx := context.Background()
+	srv, _, st := startTestDaemon(t)
+	for _, turn := range []struct{ id, pane, harness string }{
+		{"no-pane", "", "shell"},
+		{"agent", "sh1", "claude"},
+		{"old", "sh1", "shell"},
+		{"unknown-pane", "sh2", "shell"},
+		{"running", "sh1", "shell"},
+	} {
+		if _, err := st.Create(ctx, "turn", turn.id, map[string]any{
+			"paneId": turn.pane, "harness": turn.harness, "prompt": "go", "status": "working", "textState": domain.TextOpen,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	expect := func(want map[string]string) {
+		t.Helper()
+		for _, id := range []string{"no-pane", "agent", "old", "unknown-pane", "running"} {
+			got, err := st.Get(ctx, domain.Ref{Kind: "turn", ID: id})
+			if err != nil {
+				t.Fatal(err)
+			}
+			state := domain.TextOpen
+			if want[id] != "" {
+				state = want[id]
+			}
+			if got.StringProp("textState") != state {
+				t.Errorf("%s is %q, want %q", id, got.StringProp("textState"), state)
+			}
+		}
+	}
+	srv.signals.CloseSupersededOpenScreenTurns(ctx, "", "", nil) // the newest turns could not be read
+	expect(nil)
+	running, err := st.Get(ctx, domain.Ref{Kind: "turn", ID: "running"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	newest := map[string]domain.Record{"sh1": running}
+	srv.signals.CloseSupersededOpenScreenTurns(ctx, "", "", newest)
+	srv.signals.CloseSupersededOpenScreenTurns(ctx, "sh1", "shell", newest)
+	expect(map[string]string{"old": domain.TextScreen})
+}

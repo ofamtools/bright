@@ -204,9 +204,10 @@ func (e *Extractor) PaneEnded(ctx context.Context, turn domain.Record) {
 
 // CloseSupersededOpenScreenTurns transitions older textState="open" turns on panes whose
 // harness does not save transcripts (e.g. shell) to textState="screen" so they never stay
-// permanently open after a newer turn supersedes them.
+// permanently open after a newer turn supersedes them. newest has the newest turn of each pane;
+// turns of a pane that is not in it, and turns without a pane, are left alone.
 func (e *Extractor) CloseSupersededOpenScreenTurns(ctx context.Context, paneID, tool string, newest map[string]domain.Record) {
-	if tool != "" && transcript.Saves(tool) {
+	if len(newest) == 0 || transcript.Saves(tool) {
 		return
 	}
 	q := domain.Query{Kind: "turn", IncludeArchived: true}
@@ -221,10 +222,10 @@ func (e *Extractor) CloseSupersededOpenScreenTurns(ctx context.Context, paneID, 
 		if tr.StringProp(domain.TextStateProp) != domain.TextOpen || domain.PromptFromAgent(tr) {
 			continue
 		}
-		if last, ok := newest[tr.StringProp("paneId")]; ok && last.ID == tr.ID {
+		if last, ok := newest[tr.StringProp("paneId")]; !ok || last.ID == tr.ID {
 			continue
 		}
-		if transcript.Saves(cmp.Or(tool, tr.StringProp("harness"))) {
+		if transcript.Saves(tr.StringProp("harness")) {
 			continue
 		}
 		_ = e.store.CorrectStatus(ctx, tr, domain.TextStateProp, domain.TextScreen)
