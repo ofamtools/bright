@@ -99,6 +99,9 @@ func seedChangesFrom(ctx context.Context, s *Store, log []buildinfo.ChangelogEnt
 		for i, c := range entry.Details {
 			props := changeProps(ctx, s, entry, i, c)
 			props["state"] = state
+			if _, err := s.Get(ctx, domain.Ref{Kind: "setting", ID: props["setting"].(string)}); err != nil {
+				props["setting"] = "" // a link needs something at its end
+			}
 			if err := ensure(ctx, s, "change", domain.ChangeID(entry.Version, i), props); err != nil {
 				return err
 			}
