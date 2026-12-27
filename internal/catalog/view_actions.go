@@ -55,7 +55,7 @@ func viewActions() []ActionSpec {
 		action("apply", "Apply a view from JSON", "apply view", "atomic",
 			"Save a view from JSON as view.export prints it. It is checked first. When the view has changed since the export (the mark in the JSON), nothing is overwritten; without a mark it is not compared. An ID that is not there yet makes a new view.",
 			only(
-				ParamSpec{Name: "file", Type: "string", Description: "A file with the JSON"},
+				ParamSpec{Name: "file", Type: "file", Description: "A file with the JSON"},
 				ParamSpec{Name: "content", Type: "json", Stdin: true, Description: "The JSON itself. On the command line, - reads it from standard input"},
 				ParamSpec{Name: "view", Type: "string", Description: "The ID to save it as (default: the one in the JSON)"},
 			)),

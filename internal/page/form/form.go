@@ -27,6 +27,7 @@ type Field struct {
 	Type       domain.PropertyType
 	Options    []string
 	TargetKind string
+	ListOf     string // what the entries of a list are, as in the schema
 	Value      any
 	IsAddRow   bool
 	ExpandMode string // "insert" (default), "focus", or "always"
@@ -68,6 +69,11 @@ type (
 		Field    Field
 	}
 	CustomProperty struct{}
+	// PickPlace asks for the file picker: the field holds a file or a folder.
+	PickPlace struct {
+		FieldIdx int
+		Field    Field
+	}
 )
 
 // SetField updates a field's value (index < 0 targets the focused field) and clears
@@ -147,7 +153,7 @@ func keys() []page.Key {
 	for _, name := range []string{"enter", "space", "i", "a", "A"} {
 		rows = append(rows, page.Key{Name: name, Mode: "normal", Intent: cmd("act:" + name)})
 	}
-	return rows
+	return append(rows, page.Key{Name: "f", Mode: "normal", When: "placeField", Intent: cmd("pick_place")})
 }
 
 func (p *Page) Record() domain.Record { return p.rec }
@@ -189,13 +195,15 @@ func (p *Page) fieldExpandMode(fld Field) string {
 	}
 }
 
-func (p *Page) Facts(page.Snapshot) page.Facts {
+func (p *Page) Facts(s page.Snapshot) page.Facts {
 	extra := map[string]string{"form": "true"}
 	if p.draft {
 		extra["draft"] = "true"
 	}
 	if p.editingText {
 		extra["editing"] = "true"
+	} else if _, ok := p.placeField(s); ok {
+		extra["placeField"] = "true"
 	}
 	f := page.Facts{
 		Editing: p.editingText,
@@ -333,6 +341,8 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 		return p.activate(key, s)
 	}
 	switch name {
+	case "pick_place":
+		return p.pickPlace(s)
 	case "stop_edit":
 		p.editingText = false
 	case "newline":
@@ -420,6 +430,11 @@ func (p *Page) activate(key string, s page.Snapshot) []page.Effect {
 	}
 	if Structured(fld) {
 		return []page.Effect{page.Result{Value: EditEntries{FieldIdx: idx, Field: fld}}}
+	}
+	if key == "enter" && pathPicker(s) == pickerOnEnter {
+		if pick := p.pickPlace(s); pick != nil {
+			return pick
+		}
 	}
 	if p.draft {
 		switch fld.Type {

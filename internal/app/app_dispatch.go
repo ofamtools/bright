@@ -178,6 +178,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "today.open_page":
 		a.switchPage(pageToday)
 		return dispatch.Result{Message: "Page -> Today (" + a.activeTodayDate() + ")"}, true, nil
+	case pickFile:
+		return a.openFilePicker(args)
 	case "today.open_modal":
 		a.openModal(overlayToday, page.Show{})
 		return dispatch.Result{Message: "Opened Today modal"}, true, nil

@@ -70,6 +70,7 @@ const (
 	overlayAbout    overlayKind = "about"
 	overlayTasks    overlayKind = "tasks"
 	overlayFiles    overlayKind = "files"
+	overlayReader   overlayKind = "reader"
 	overlayCopyMode overlayKind = "copy_mode"
 	overlayMessages overlayKind = "messages"
 )

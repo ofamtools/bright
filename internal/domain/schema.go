@@ -25,7 +25,9 @@ const (
 	PropJSON      PropertyType = "json"
 	PropDateTime  PropertyType = "datetime"
 	PropColor     PropertyType = "color"
-	PropPath      PropertyType = "path"
+	PropPath      PropertyType = "path" // a file or a folder
+	PropFile      PropertyType = "file"
+	PropDir       PropertyType = "dir"
 	PropURL       PropertyType = "url"
 )
 

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Files: picking and reading</title>
+<style>
+  body { background:#0d0f17; color:#d7dae5; font:14px/1.5 -apple-system, "Segoe UI", sans-serif; max-width:980px; margin:2rem auto; padding:0 1rem; }
+  h1 { font-size:1.5rem; margin-bottom:.2rem; }
+  h2 { font-size:1.05rem; margin-top:2rem; color:#7dd3fc; border-bottom:1px solid #262a3a; padding-bottom:.25rem; }
+  code, pre { font-family: "SF Mono", Menlo, monospace; font-size:12.5px; }
+  code { color:#f0abfc; }
+  pre { background:#12141f; border:1px solid #262a3a; border-radius:6px; padding:.8rem; overflow-x:auto; line-height:1.35; }
+  table { border-collapse:collapse; width:100%; }
+  th, td { text-align:left; padding:.3rem .6rem; border-bottom:1px solid #262a3a; vertical-align:top; }
+  th { color:#9aa0b8; font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  .tag { display:inline-block; font-size:11px; font-weight:700; border-radius:3px; padding:0 .4em; margin-left:.3em; }
+  .new { background:#064e3b; color:#6ee7b7; } .same { background:#1e293b; color:#94a3b8; } .diff { background:#7c2d12; color:#fdba74; }
+  .idx a { color:#93c5fd; text-decoration:none; margin-right:1rem; }
+</style>
+</head>
+<body>
+<h1>Files: picking and reading</h1>
+<p>A property says whether it holds a file, a folder or either. From that, every form field gets the right file picker, and every file on the disk can be read inside Bright, laid out by its format.</p>
+<p class="idx"><a href="#types">Types</a><a href="#pick">Picker</a><a href="#read">Reader</a><a href="#set">Settings</a><a href="#acts">Actions</a><a href="#code">Code</a></p>
+
+<h2 id="types">Three types</h2>
+<table>
+<tr><th>Type</th><th>Picker offers</th><th>Used by</th></tr>
+<tr><td><code>dir</code></td><td>folders only</td><td>every <code>cwd</code>; <code>path</code> of dir, repo, worktree, queue entry; <code>dirname</code>; <code>run.worktreePath</code>, <code>run.artifactsDir</code>; entries of a list with <code>listOf: folder</code></td></tr>
+<tr><td><code>file</code></td><td>files, folders to go into</td><td><code>path</code> of file, document, attachment, video, extension; <code>run.manifestPath</code>, <code>turn.transcriptPath</code>, <code>repo.pushKey</code></td></tr>
+<tr><td><code>path</code></td><td>both</td><td><code>context.path</code>, and nouns of your own</td></tr>
+</table>
+<p>A database from before gets the new types once (<code>seed:place-types-v1</code>), and only where the type was still <code>path</code>. The values stay as they are. Parameters of actions have the same types, so action forms get the picker too.</p>
+
+<h2 id="pick">The picker</h2>
+<p>It is the Files page as a dialog on the one dialog stack: the form stays open below it and gets the answer. It opens on the value there is; for an empty one near another path of the form or in the folder of the project.</p>
+<table>
+<tr><th>Key</th><th>For a folder</th><th>For a file</th><th>For either</th></tr>
+<tr><td><code>enter</code></td><td>picks it</td><td>picks a file, goes into a folder</td><td>picks a file, goes into a folder</td></tr>
+<tr><td><code>p</code></td><td>picks what is in focus</td><td>picks the file in focus</td><td>picks what is in focus</td></tr>
+<tr><td><code>P</code></td><td>picks the folder you are in</td><td>–</td><td>picks the folder you are in</td></tr>
+<tr><td><code>l</code> / <code>h</code></td><td colspan="3">into the folder / out of it</td></tr>
+</table>
+
+<h2 id="read">The reader</h2>
+<table>
+<tr><th>Format</th><th>Shown as</th><th>When that does not work</th></tr>
+<tr><td>Markdown</td><td>as answers are laid out</td><td>–</td></tr>
+<tr><td>JSON</td><td>an outline in the order of the file; records with the same few fields are a table</td><td>coloured text with line numbers</td></tr>
+<tr><td>JSON lines</td><td>a table, or one outline for each line</td><td>coloured text</td></tr>
+<tr><td>CSV, TSV</td><td>a table; wide columns are cut to fit, and with too many columns each row is a list of its fields</td><td>coloured text</td></tr>
+<tr><td>Code, YAML, TOML, diffs</td><td>line numbers and colours for words, texts, numbers and comments</td><td>–</td></tr>
+</table>
+<p>The same layout is in three places: the preview of the Files page, CONTENT on the page of a file (first 200 lines), and the reader window (<code>g .</code> on any record with a file, up to 4 MB). In the window <code>v</code> shows the file as it is.</p>
+
+<h2 id="set">Settings</h2>
+<table>
+<tr><th>Setting</th><th>Values</th></tr>
+<tr><td><code>ui.path_picker</code></td><td><b>key</b>: <code>f</code> opens the picker, enter types as before · <b>enter</b>: enter opens it too, <code>i</code> types · <b>off</b></td></tr>
+<tr><td><code>ui.file_reader</code></td><td><b>rich</b> · <b>plain</b>: the text as it is, with line numbers</td></tr>
+</table>
+
+<h2 id="acts">Actions</h2>
+<table>
+<tr><th>Action</th><th>Key</th><th>Does</th></tr>
+<tr><td><code>record.read_file</code></td><td><code>g .</code></td><td>Opens the reader for a record or a path; a folder opens on the Files page</td></tr>
+<tr><td><code>file.pick</code></td><td><code>g /</code></td><td>Opens the picker. With kind, id and key the answer goes into that property; without key the page of the file opens</td></tr>
+</table>
+
+<h2 id="code">Code</h2>
+<ul>
+<li><code>domain.PropertyType.IsPlace</code>, <code>domain.ReadFSText</code></li>
+<li><code>view.Read</code>, <code>view.FileBlock</code>: <code>internal/view/reading*.go</code></li>
+<li><code>files.PickerSpec</code>: <code>internal/page/files/pick.go</code>; <code>form.PickPlace</code>: <code>internal/page/form/place.go</code></li>
+<li><code>reader.Spec</code>: <code>internal/page/reader</code>; the shell's part: <code>internal/app/file_picker.go</code></li>
+</ul>
+</body>
+</html>

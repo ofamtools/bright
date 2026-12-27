@@ -2,7 +2,7 @@ package catalog
 
 // coordinationActions show and tell who works on what in a repo. The entries are lanes.
 func coordinationActions() []ActionSpec {
-	path := ParamSpec{Name: "path", Type: "string", Description: "A folder in the repo (default: the folder you are in)"}
+	path := ParamSpec{Name: "path", Type: "dir", Description: "A folder in the repo (default: the folder you are in)"}
 	pane := ParamSpec{Name: "paneId", Type: "ref", TargetKind: "pane", Description: "Pane that this is about (default: $BRIGHT_PANE_ID)"}
 	lane := ParamSpec{Name: "laneId", Type: "ref", TargetKind: "lane", Description: "Lane that this is about (default: your open lane in this worktree)"}
 	files := ParamSpec{Name: "files", Type: "string", Description: "Files and folders you are going to change, separated by commas; none clears it"}

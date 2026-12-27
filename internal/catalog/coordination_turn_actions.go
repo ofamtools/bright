@@ -10,7 +10,7 @@ func coordinationTurnActions() []ActionSpec {
 			Params: []ParamSpec{
 				{Name: "name", Type: "string", Required: true, Description: "Whose turn: any name, such as test phone"},
 				{Name: "words", Type: "string", Description: "What the others are told"},
-				{Name: "path", Type: "string", Description: "A folder in the repo (default: the folder you are in)"},
+				{Name: "path", Type: "dir", Description: "A folder in the repo (default: the folder you are in)"},
 				{Name: "paneId", Type: "ref", TargetKind: "pane"},
 				{Name: "runId", Type: "ref", TargetKind: "run"},
 			},
@@ -21,7 +21,7 @@ func coordinationTurnActions() []ActionSpec {
 			Description: "Give the turn to whoever wants it next.",
 			Params: []ParamSpec{
 				{Name: "name", Type: "string", Required: true},
-				{Name: "path", Type: "string", Description: "A folder in the repo (default: the folder you are in)"},
+				{Name: "path", Type: "dir", Description: "A folder in the repo (default: the folder you are in)"},
 			},
 		},
 		{
@@ -30,7 +30,7 @@ func coordinationTurnActions() []ActionSpec {
 			Description: "Take the turn from one who is gone.",
 			Params: []ParamSpec{
 				{Name: "name", Type: "string", Required: true},
-				{Name: "path", Type: "string", Description: "A folder in the repo (default: the folder you are in)"},
+				{Name: "path", Type: "dir", Description: "A folder in the repo (default: the folder you are in)"},
 			},
 		},
 	})

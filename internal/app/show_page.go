@@ -193,7 +193,7 @@ func (a *App) showGraphFor(ref domain.Ref, depth int) page.Graph {
 		}
 	}
 
-	g.Root = enrichFSShowRoot(g.Root)
+	g.Root = enrichFSShowRoot(g.Root, a.ui.settingString("ui.file_reader", "rich") == "plain")
 
 	hist, _ := a.store.RecordHistory(ctx, ref, 30)
 	out := page.Graph{
