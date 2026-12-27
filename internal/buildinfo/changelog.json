@@ -1,5 +1,18 @@
 [
 {
+  "version": "v0.3.136",
+  "date": "2026-12-27",
+  "summary": "The [[Tasks]] speed test takes the fastest of three rounds",
+  "changes": [
+    {
+      "text": "The [[Tasks]] frame-budget test now runs three rounds and checks the fastest one",
+      "look": "Nothing changes on the screen; only a test file changed so one busy moment on a shared machine does not fail the 5 ms frame-budget check.",
+      "feature": "Tests"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.135",
   "date": "2026-12-26",
   "summary": "[[Checklists]] matches the [[Tasks]] tree, and the [[Active Panes]] dock gets a status and conversation gutter",
