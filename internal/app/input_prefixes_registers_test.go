@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -417,8 +418,14 @@ func TestRegistersSwitchedOffLeaveOneSlot(t *testing.T) {
 func copiedElsewhere(t *testing.T, text string) {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "pbpaste"), []byte("#!/bin/sh\nprintf %s '"+text+"'\n"), 0o755); err != nil {
+	script := filepath.Join(dir, "pbpaste")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nprintf %s '"+text+"'\n"), 0o755); err != nil {
 		t.Fatal(err)
+	}
+	// macOS checks a new program when it runs for the first time. On a busy machine that takes
+	// longer than ReadClipboard waits, so the first run is here, where nothing waits.
+	if out, err := exec.Command(script).Output(); err != nil || string(out) != text {
+		t.Fatalf("the script of the clipboard gives %q: %v", out, err)
 	}
 	t.Setenv("PATH", dir)
 	t.Setenv("BRIGHT_NO_EXEC", "0")
