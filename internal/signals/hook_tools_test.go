@@ -223,3 +223,71 @@ func TestHookIgnoresAnAgentRunByTheAgent(t *testing.T) {
 	p.event(map[string]any{"harness": "codex", "session_id": "s3", "hook_event_name": "Stop", "last_assistant_message": "inner"})
 	p.check(p.turns(1)[0], "outer", "", "working")
 }
+
+func TestFilesOfOneHookStayApart(t *testing.T) {
+	p := newHookPane(t)
+	ctx := context.Background()
+	if _, err := p.st.Upsert(ctx, "pane", "p", map[string]any{"title": "Pane"}); err != nil {
+		t.Fatal(err)
+	}
+	p.ex.IngestHook(ctx, HookEvent{PaneID: "p", TouchedFiles: []string{"/tmp/server.md", "/tmp/server.go"}, PRs: []HookPR{
+		{URL: "https://github.com/acme/shop/pull/1"}, {URL: "https://github.com/acme/shop/pull/12"},
+	}})
+	p.ex.Scan(ctx, "p", "", "see /tmp/server.rs") // on the screen right after it
+	for _, kind := range []string{"document", domain.CodeFileKind, "pr"} {
+		found, _ := p.st.List(ctx, domain.Query{Kind: kind})
+		if want := map[string]int{"document": 1, domain.CodeFileKind: 2, "pr": 2}[kind]; len(found) != want {
+			t.Errorf("%d of %s, want %d: %+v", len(found), kind, want, found)
+		}
+		for _, rec := range found {
+			if rels, err := p.st.Related(ctx, rec.Ref(), ""); err != nil || len(rels) == 0 {
+				t.Errorf("%s lost its links: %v", rec.Ref(), err)
+			}
+		}
+	}
+}
+
+func TestTypingAPathFurtherKeepsWhatIsThere(t *testing.T) {
+	p := newHookPane(t)
+	ctx := context.Background()
+	note := domain.Ref{Kind: "note", ID: "n"}
+	if _, err := p.st.Create(ctx, note.Kind, note.ID, map[string]any{"title": "Note"}); err != nil {
+		t.Fatal(err)
+	}
+	only := func(kind string) domain.Record {
+		t.Helper()
+		found, _ := p.st.List(ctx, domain.Query{Kind: kind})
+		if len(found) != 1 {
+			t.Fatalf("%d of %s: %+v", len(found), kind, found)
+		}
+		return found[0]
+	}
+	p.ex.Scan(ctx, "p", "", "edit ~/proj/internal/ex")
+	doc := only("document")
+	if _, err := p.st.SetProperty(ctx, doc.Ref(), "remark", "mine"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.st.Relate(ctx, note, "about", doc.Ref(), nil); err != nil {
+		t.Fatal(err)
+	}
+	stopped, stop := context.WithCancel(ctx)
+	stop()
+	p.ex.Scan(stopped, "p", "", "edit ~/proj/internal/extractor.go")
+	only("document") // the write failed, and it is still there
+	p.ex.Scan(ctx, "p", "", "edit ~/proj/internal/extractor.go")
+	code := only(domain.CodeFileKind)
+	rels, _ := p.st.Related(ctx, note, "about")
+	if code.StringProp("remark") != "mine" || len(rels) != 1 || rels[0].To != code.Ref() {
+		t.Fatalf("%v with %+v", code.Props, rels)
+	}
+
+	// A pull request that was there before is not the beginning of the one that is typed.
+	if _, err := p.st.Create(ctx, "pr", "pr-1", map[string]any{"title": "Old", "url": "https://github.com/acme/shop/pull/1"}); err != nil {
+		t.Fatal(err)
+	}
+	p.ex.Scan(ctx, "p", "", "https://github.com/acme/shop/pull/1")
+	p.ex.Scan(ctx, "p", "", "https://github.com/acme/shop/pull/12")
+	if found, _ := p.st.List(ctx, domain.Query{Kind: "pr"}); len(found) != 2 {
+		t.Fatalf("pull requests: %+v", found)
+	}
+}

@@ -22,7 +22,7 @@ func allSettings() map[string]map[string]any {
 			"value":       true,
 			"valueType":   "bool",
 			"category":    "tasks",
-			"description": "Show switchable Assigned and Created & Modified tabs when the Tasks Today filter (Y) is active.",
+			"description": "Show switchable Assigned and Created & Modified views on Tasks Today (Y), Today page/modal (g y / g Y), Task drawer, and Inspector.",
 		},
 		"ui.prototypes_work_pages_first": {
 			"title":       "Work Pages First on Prototypes",
@@ -48,6 +48,9 @@ func allSettings() map[string]map[string]any {
 	})
 	maps.Copy(all, gitSettings())
 	maps.Copy(all, fileSettings())
+	maps.Copy(all, codeFileSettings())
+	maps.Copy(all, editorSettings())
+	maps.Copy(all, registerSettings())
 	maps.Copy(all, ghSettings())
 	maps.Copy(all, noiseFreeSettings())
 	maps.Copy(all, messageSettings())
@@ -63,6 +66,7 @@ func allSettings() map[string]map[string]any {
 	maps.Copy(all, pipelinesPageSettings())
 	maps.Copy(all, homeSettings())
 	maps.Copy(all, nounsPageSettings())
+	maps.Copy(all, tagPageSettings())
 	maps.Copy(all, paneKeySettings())
 	maps.Copy(all, topicSettings())
 	maps.Copy(all, summarySettings())

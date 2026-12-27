@@ -2,16 +2,14 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"io"
 	"os"
-	"path/filepath"
-	"slices"
 	"strings"
-	"unicode/utf8"
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/view"
 )
 
 // ensureFocusedFSRecord materializes an untracked focused `file` or `dir`
@@ -67,7 +65,7 @@ func (a *App) openDirInFilesPage(rawPath string) {
 // enrichFSShowRoot overlays live path parts and (for text/markdown files) a
 // bounded in-memory content preview onto a Show root without writing large
 // file bodies into SQLite.
-func enrichFSShowRoot(rec domain.Record) domain.Record {
+func enrichFSShowRoot(rec domain.Record, plain bool) domain.Record {
 	if rec.Kind != "file" && rec.Kind != "dir" {
 		return rec
 	}
@@ -91,45 +89,29 @@ func enrichFSShowRoot(rec domain.Record) domain.Record {
 	if info.IsDir() {
 		return enriched
 	}
-	if content := readFilePreviewMarkdown(rawPath, info.Size()); content != "" {
+	if content := readFilePreviewMarkdown(rawPath, info.Size(), plain); content != "" {
 		enriched.Props["content"] = content
 	}
 	return enriched
 }
 
-func readFilePreviewMarkdown(path string, size int64) string {
-	f, err := os.Open(path)
-	if err != nil {
-		return fmt.Sprintf("_Unable to read file: %s_", err.Error())
-	}
-	defer f.Close()
-	const maxBytes = 24 * 1024
-	buf, err := io.ReadAll(io.LimitReader(f, maxBytes))
-	if err != nil {
-		return fmt.Sprintf("_Unable to read file: %s_", err.Error())
-	}
-	if !utf8.Valid(buf) || slices.Contains(buf, 0) {
+// The page of a file shows its beginning. The reader shows all of it.
+const (
+	shownFileBytes = 128 * 1024
+	shownFileLines = 200
+)
+
+func readFilePreviewMarkdown(path string, size int64, plain bool) string {
+	text, cut, err := domain.ReadFSText(path, shownFileBytes)
+	if errors.Is(err, domain.ErrNotText) {
 		return fmt.Sprintf("_Binary file (%s)_", domain.FormatFileSize(size))
 	}
-	text := strings.ReplaceAll(string(buf), "\r\n", "\n")
-	lines := strings.Split(text, "\n")
-	truncated := len(buf) == maxBytes
-	if len(lines) > 200 {
-		lines = lines[:200]
-		truncated = true
+	if err != nil {
+		return fmt.Sprintf("_Unable to read file: %s_", err.Error())
 	}
-	body := strings.Join(lines, "\n")
-	ext := strings.ToLower(filepath.Ext(path))
-	if ext == ".md" || ext == ".markdown" {
-		if truncated {
-			return body + "\n\n_… (preview truncated)_"
-		}
-		return body
-	}
-	lang := strings.TrimPrefix(ext, ".")
-	out := "```" + lang + "\n" + body + "\n```"
-	if truncated {
-		out += "\n\n_… (preview truncated)_"
+	out := view.FileBlock(path, text, shownFileLines, plain)
+	if cut {
+		out += "\n\n_The file goes on. g . reads all of it._"
 	}
 	return out
 }

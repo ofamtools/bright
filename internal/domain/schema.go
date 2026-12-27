@@ -25,7 +25,9 @@ const (
 	PropJSON      PropertyType = "json"
 	PropDateTime  PropertyType = "datetime"
 	PropColor     PropertyType = "color"
-	PropPath      PropertyType = "path"
+	PropPath      PropertyType = "path" // a file or a folder
+	PropFile      PropertyType = "file"
+	PropDir       PropertyType = "dir"
 	PropURL       PropertyType = "url"
 )
 
@@ -54,6 +56,10 @@ type PropertySpec struct {
 	Unit        string   `json:"unit,omitempty"`
 	Min         *int     `json:"min,omitempty"`
 	Max         *int     `json:"max,omitempty"`
+
+	// InlineTags says if `#tags` in the text count. Without it they do in long texts and in the
+	// label of a record, and not in what a program wrote, such as output.
+	InlineTags *bool `json:"inlineTags,omitempty"`
 }
 
 // HistoryLatest is for properties that say how something is now, such as whether a pane is at work.

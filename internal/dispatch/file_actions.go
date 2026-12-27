@@ -61,6 +61,10 @@ func (d *Dispatcher) dispatchFile(ctx context.Context, actionID string, args map
 		return replaceFile(ctx, actionID, path, keep, args)
 	case "file.add_texts":
 		return addTexts(ctx, actionID, path, args)
+	case "file.write":
+		return writeText(ctx, actionID, path, args)
+	case "file.set_value":
+		return setFileValue(ctx, actionID, path, args)
 	}
 	return Result{}, fmt.Errorf("unknown action %q", actionID)
 }

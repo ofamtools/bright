@@ -52,22 +52,58 @@ func (s *Store) SetProperty(ctx context.Context, ref domain.Ref, key string, val
 // PatchIf changes a record only when check accepts it as it is at that moment. Reading, checking
 // and writing count as one step, also when several processes do it at the same time.
 func (s *Store) PatchIf(ctx context.Context, ref domain.Ref, patch map[string]any, check func(domain.Record) error) (domain.Record, error) {
+	tagged := s.readTagsOfPatch(ctx, ref, patch)
+	patch = tagged.write()
 	if err := s.guardChange(ctx, ref, patch); err != nil {
 		return domain.Record{}, err
 	}
 	for range 50 {
-		after, err := s.tryPatch(ctx, ref, patch, check)
+		after, err := s.tryPatch(ctx, ref, patch, tagged.names(), check)
 		if !errors.Is(err, errChanged) {
+			if err == nil {
+				s.makeByTags(ctx, tagged, after)
+			}
 			return after, err
 		}
 	}
 	return domain.Record{}, fmt.Errorf("%s: %w", ref, errChanged)
 }
 
+// setCore changes what every record has: its id, its noun and its dates.
+func setCore(rec *domain.Record, key string, value any) error {
+	text, _ := value.(string)
+	text = strings.TrimSpace(text)
+	switch key {
+	case "id", "kind":
+		if text == "" {
+			return fmt.Errorf("%s: a record cannot be without it", key)
+		}
+		if key == "id" {
+			rec.ID = text
+		} else {
+			rec.Kind = text
+		}
+	case "createdAt", "updatedAt":
+		at, given := value.(time.Time)
+		if !given {
+			var err error
+			if at, err = time.Parse(time.RFC3339, text); err != nil {
+				return fmt.Errorf("%s: %q is no time such as 2026-01-31T09:00:00Z", key, domain.FormatValue(value))
+			}
+		}
+		if key == "createdAt" {
+			rec.CreatedAt = at.UTC()
+		} else {
+			rec.UpdatedAt = at.UTC()
+		}
+	}
+	return nil
+}
+
 // errChanged means that another process changed the record after it was read.
 var errChanged = errors.New("the record keeps changing, try again")
 
-func (s *Store) tryPatch(ctx context.Context, ref domain.Ref, patch map[string]any, check func(domain.Record) error) (domain.Record, error) {
+func (s *Store) tryPatch(ctx context.Context, ref domain.Ref, patch map[string]any, inlineTags []string, check func(domain.Record) error) (domain.Record, error) {
 	s.mu.Lock()
 	before, stored, err := s.readLocked(ctx, ref)
 	if err == nil && check != nil {
@@ -78,44 +114,24 @@ func (s *Store) tryPatch(ctx context.Context, ref domain.Ref, patch map[string]a
 		return domain.Record{}, err
 	}
 	after := before.Clone()
-	newKind := before.Kind
-	newID := before.ID
 	now := time.Now().UTC()
 	after.UpdatedAt = now
 	dated := false
 
 	for k, v := range patch {
-		switch k {
-		case "id":
-			if str, ok := v.(string); ok && strings.TrimSpace(str) != "" {
-				newID = strings.TrimSpace(str)
+		switch {
+		case domain.IsCoreProperty(k):
+			if err := setCore(&after, k, v); err != nil {
+				s.mu.Unlock()
+				return domain.Record{}, err
 			}
-		case "kind":
-			if str, ok := v.(string); ok && strings.TrimSpace(str) != "" {
-				newKind = strings.TrimSpace(str)
-			}
-		case "createdAt":
-			if str, ok := v.(string); ok {
-				if parsed, err := time.Parse(time.RFC3339, str); err == nil {
-					after.CreatedAt = parsed.UTC()
-				}
-			}
-		case "updatedAt":
-			if str, ok := v.(string); ok {
-				if parsed, err := time.Parse(time.RFC3339, str); err == nil {
-					after.UpdatedAt, dated = parsed.UTC(), true
-				}
-			}
+			dated = dated || k == "updatedAt"
+		case v == nil:
+			delete(after.Props, k)
 		default:
-			if v == nil {
-				delete(after.Props, k)
-			} else {
-				after.Props[k] = v
-			}
+			after.Props[k] = v
 		}
 	}
-	after.Kind = newKind
-	after.ID = newID
 	if after.Kind == "task" {
 		normalizePatchedTaskProps(before, patch, after.Props)
 		stampTaskCompletedAt(before.Kind == "task" && before.StringProp("status") == "done", patch, after.Props, now)
@@ -123,11 +139,7 @@ func (s *Store) tryPatch(ctx context.Context, ref domain.Ref, patch map[string]a
 	stampSetBy(after.Kind, before.Props, patch, after.Props)
 	stampPageNews(ctx, after.Kind, before.Props, patch, after.Props, now)
 	keepOldTopicName(before, after)
-	if domain.SupportsInlineAutoTags(after.Kind) {
-		if inlineTags := domain.ExtractInlineHashtagsFromProps(patch); len(inlineTags) > 0 && s.inlineAutoTagEnabledLocked(ctx) {
-			applyInlineAutoTagsToProps(after.Props, inlineTags)
-		}
-	}
+	applyInlineAutoTagsToProps(after.Props, inlineTags)
 
 	raw, err := json.Marshal(after.Props)
 	if err != nil {
@@ -173,7 +185,7 @@ func (s *Store) tryPatch(ctx context.Context, ref domain.Ref, patch map[string]a
 			err = errChanged
 		}
 	}
-	if newKind != before.Kind || newID != before.ID {
+	if after.Ref() != before.Ref() {
 		if err == nil {
 			_, err = tx.ExecContext(ctx, `UPDATE relations SET from_kind=?, from_id=? WHERE from_kind=? AND from_id=?`, after.Kind, after.ID, before.Kind, before.ID)
 		}

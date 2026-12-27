@@ -465,6 +465,7 @@ func (a *App) submitFeedPrompt() {
 		a.setStatus(res.Message, false)
 		return
 	}
+	prof := a.promptProfile(text)
 	if a.promptLaunchPickerEnabled() {
 		taskID := a.composer.Task()
 		var taskRef domain.Ref
@@ -483,11 +484,11 @@ func (a *App) submitFeedPrompt() {
 		a.openPromptLaunchDialog(form.LaunchAsk{
 			Title:     "Launch Prompt",
 			Subtitle:  subtitle,
-			ProfileID: a.defaultLaunchProfileID(a.composer.Profile(), ""),
+			ProfileID: a.defaultLaunchProfileID(prof.ID, ""),
 			ProjectID: projID,
 			Cwd:       cwd,
 		}, a.submitFeedPromptWith)
 		return
 	}
-	a.submitFeedPromptWith(form.LaunchConfirmed{ProfileID: a.composer.Profile()})
+	a.submitFeedPromptWith(form.LaunchConfirmed{ProfileID: prof.ID})
 }

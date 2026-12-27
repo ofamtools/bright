@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"bright/internal/domain"
+	"bright/internal/keymap"
 	"bright/internal/mux"
 	"bright/internal/render"
 	"bright/internal/vt"
@@ -75,6 +76,20 @@ func (a *App) settingBool(id string, fallback bool) bool {
 		}
 	}
 	return fallback
+}
+
+func (a *App) muxLeader() string {
+	if v := strings.ToLower(strings.TrimSpace(a.ui.settingValue(domain.MuxLeaderSetting, domain.DefaultMuxLeader))); v != "" {
+		return v
+	}
+	return domain.DefaultMuxLeader
+}
+
+func muxLeaderLiteralBytes(leader string) []byte {
+	if k, err := keymap.ParseKey(leader); err == nil && len(k.Raw) > 0 {
+		return k.Raw
+	}
+	return []byte{0x01}
 }
 
 // nounStyle resolves a noun's declarative icon, color, and color token name from its
@@ -341,9 +356,20 @@ func (a *App) artifactsForPaneOrTask(paneID, taskID string) []domain.Record {
 			out = append(out, pr)
 		}
 	}
+	showCodeFiles := a.settingBool(domain.CodeFileInArtifactsSetting, false)
 	for _, d := range a.ui.cache.documents {
+		if !showCodeFiles && domain.ShouldFileAsCodeFile(d) {
+			continue
+		}
 		if match(d) {
 			out = append(out, d)
+		}
+	}
+	if showCodeFiles {
+		for cf := range a.cachedRecords(domain.CodeFileKind) {
+			if match(cf) {
+				out = append(out, cf)
+			}
 		}
 	}
 	for _, cx := range a.ui.cachedContexts() {

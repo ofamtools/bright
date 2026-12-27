@@ -71,16 +71,21 @@ type App struct {
 	dirty       *dirtyHost
 	system      *systemHost
 	paste       panePaste
+	keysOf      pageKeys
 	steps       *stepsStrip
 	pageTabs    *pageTabs
 	decisions   *decisionNews
 	sideTabs    *sideTabs
+	tagUses     tagUses
 	moves       *pageMoves
 	runs        *runsHost
 	helpers     *helpersHost
 	branches    *branchesHost
 	run         *actionRun
 	calls       *windowCalls
+	regs        *registerState
+	prefixes    *inputPrefixState
+	triggers    *inputTriggerState
 	localWebSrv *web.Server
 	demo        bool
 
@@ -113,6 +118,10 @@ func New(opts Options) *App {
 	}
 	if opts.Prototypes == nil {
 		opts.Prototypes = gallery.All
+	}
+	var regBank *domain.RegisterBank
+	if opts.Dispatcher != nil {
+		regBank = opts.Dispatcher.Registers()
 	}
 	comp := composer.New()
 	a := &App{
@@ -150,6 +159,9 @@ func New(opts Options) *App {
 		branches:    &branchesHost{},
 		run:         &actionRun{},
 		calls:       &windowCalls{},
+		regs:        newRegisterState(regBank),
+		prefixes:    newInputPrefixState(),
+		triggers:    newInputTriggerState(),
 		demo:        opts.Demo,
 		dirtyCh:     make(chan struct{}, 1),
 		remoteKeyCh: make(chan []keymap.Key, 64),
@@ -354,6 +366,7 @@ func (a *App) Run(ctx context.Context) error {
 	frameTick := time.NewTicker(16 * time.Millisecond)
 	defer frameTick.Stop()
 	defer a.saveMove()
+	defer a.keepTypedText()
 
 	needsRender := true
 	a.renderAndFlush(os.Stdout)

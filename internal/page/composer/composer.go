@@ -53,6 +53,12 @@ func (b *Box) Insert(text string) {
 	b.histIdx = len(b.history)
 }
 
+// ReplaceBeforeCaret atomically replaces back runes before the cursor with text.
+func (b *Box) ReplaceBeforeCaret(back int, text string) {
+	b.buf.ReplaceBeforeCaret(back, text)
+	b.histIdx = len(b.history)
+}
+
 // TextAroundCaret returns the buffer text strictly before and after the current cursor.
 func (b *Box) TextAroundCaret() (before, after string) {
 	runes := []rune(b.buf.String())

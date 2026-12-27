@@ -31,28 +31,13 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		return Result{ActionID: actionID, Message: fmt.Sprintf("%d pane(s)", len(recs)), Data: recs}, true, nil
 
 	case "pane.spawn":
-		profileID := strings.TrimSpace(strArg(args, "profileId"))
-		var profRec domain.Record
-		var hasProfile bool
-		if profileID != "" {
-			if rec, err := d.store.Get(ctx, domain.Ref{Kind: "profile", ID: profileID}); err == nil {
-				profRec = rec
-				hasProfile = true
-			}
-		}
-		harness := strArg(args, "harness")
-		if harness == "" && hasProfile {
-			harness = profRec.StringProp("harness")
-		}
+		profile := d.launchProfile(ctx, args)
+		profileID := cmp.Or(profile.ID, strings.TrimSpace(strArg(args, "profileId")))
+		harness := cmp.Or(strArg(args, "harness"), profile.StringProp("harness"))
 		if harness == "" {
 			harness = d.store.DefaultHarness(ctx)
 		}
-		model := strArg(args, "model")
-		if model == "" && hasProfile {
-			if pm := profRec.StringProp("model"); domain.NamesModel(pm) && !strings.EqualFold(harness, "shell") {
-				model = pm
-			}
-		}
+		model := cmp.Or(strArg(args, "model"), profileModel(profile))
 		title := strArg(args, "title")
 		cmdOverride := strArg(args, "command")
 		cwd := strArg(args, "cwd")
@@ -94,9 +79,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		if cwd == "" && len(projIDs) > 0 {
 			cwd = d.projectDefaultCwd(ctx, projIDs)
 		}
-		if cwd == "" && hasProfile {
-			cwd = strings.TrimSpace(profRec.StringProp("cwd"))
-		}
+		cwd = cmp.Or(cwd, strings.TrimSpace(profile.StringProp("cwd")))
 
 		var paneRec domain.Record
 		if d.mux != nil {
@@ -105,19 +88,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 				hs := mux.HarnessFromRecord(rec)
 				hSpec = &hs
 			}
-			if hasProfile {
-				if extra := strings.TrimSpace(profRec.StringProp("extraArgs")); extra != "" && !strings.EqualFold(harness, "shell") {
-					if hSpec == nil {
-						hs := mux.BuiltinHarness(harness)
-						hSpec = &hs
-					}
-					if strings.TrimSpace(hSpec.InteractiveArgs) == "" {
-						hSpec.InteractiveArgs = extra
-					} else {
-						hSpec.InteractiveArgs = strings.TrimSpace(hSpec.InteractiveArgs) + " " + extra
-					}
-				}
-			}
+			hSpec = withProfileArgs(hSpec, profile)
 			info, err := d.mux.Spawn(mux.SpawnOptions{
 				Title:         title,
 				Harness:       harness,

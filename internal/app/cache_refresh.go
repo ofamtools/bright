@@ -51,9 +51,85 @@ func (a *App) refreshCacheIfNeeded() {
 
 	pomo, _ := a.activePomodoro()
 	c.loadPalette(themed, a.settingBool("ui.project_theme", true), pomo)
-	if keys, news := c.newKeys(changed, a.keysForThisVersion(ctx, c.bindingList())); news {
+	if keys, news := c.newKeys(changed, a.applyMuxLeaderBindings(a.keysForThisVersion(ctx, c.bindingList()))); news {
 		a.keymap.Reload(a.catalog, keys)
 	}
+}
+
+// applyMuxLeaderBindings rewrites builtin default `ctrl+a ...` leader chords to the
+// configured `mux.leader` setting without overriding custom user bindings or colliding
+// with normal-mode single-key motions (such as `ctrl+b` page-up).
+func (a *App) applyMuxLeaderBindings(records []domain.Record) []domain.Record {
+	leader := a.muxLeader()
+	if leader == domain.DefaultMuxLeader {
+		return records
+	}
+	const oldPrefix = domain.DefaultMuxLeader + " "
+	liveIDs := map[string]bool{
+		"bind.pane.live.zoom":      true,
+		"bind.pane.live.detach":    true,
+		"bind.pane.live.copy_mode": true,
+	}
+	// Only rewrite normal-mode `spec.pane.copy_mode` when the leader is not a standard
+	// normal-mode motion (e.g. ctrl+b is page-up in normal mode).
+	rewriteNormalCopyMode := leader != "ctrl+b"
+	seen := map[string]bool{}
+	out := make([]domain.Record, 0, len(records)+4)
+	for _, rec := range records {
+		isTarget := liveIDs[rec.ID] || (rewriteNormalCopyMode && rec.ID == "spec.pane.copy_mode")
+		if isTarget {
+			seen[rec.ID] = true
+			if rec.BoolProp("builtin") {
+				if key := strings.TrimSpace(rec.StringProp("key")); strings.HasPrefix(key, oldPrefix) {
+					cp := rec.Clone()
+					if cp.Props == nil {
+						cp.Props = map[string]any{}
+					}
+					cp.Props["key"] = leader + " " + strings.TrimPrefix(key, oldPrefix)
+					out = append(out, cp)
+					continue
+				}
+			}
+		}
+		out = append(out, rec)
+	}
+	for _, b := range a.catalog.DefaultBindings() {
+		if !liveIDs[b.ID] || seen[b.ID] || !strings.HasPrefix(b.Key, oldPrefix) {
+			continue
+		}
+		out = append(out, domain.Record{
+			ID:   b.ID,
+			Kind: "binding",
+			Props: map[string]any{
+				"key":      leader + " " + strings.TrimPrefix(b.Key, oldPrefix),
+				"mode":     b.Mode,
+				"action":   b.Action,
+				"label":    b.Label,
+				"when":     b.When,
+				"priority": b.Priority,
+				"builtin":  true,
+				"enabled":  true,
+			},
+		})
+	}
+	if rewriteNormalCopyMode && !seen["spec.pane.copy_mode"] {
+		if sp, ok := a.catalog.Get("pane.copy_mode"); ok && strings.HasPrefix(sp.DefaultKey, oldPrefix) {
+			out = append(out, domain.Record{
+				ID:   "spec.pane.copy_mode",
+				Kind: "binding",
+				Props: map[string]any{
+					"key":     leader + " " + strings.TrimPrefix(sp.DefaultKey, oldPrefix),
+					"mode":    sp.Mode,
+					"action":  sp.ID,
+					"label":   sp.ShortLabel,
+					"when":    sp.When,
+					"builtin": true,
+					"enabled": true,
+				},
+			})
+		}
+	}
+	return out
 }
 
 // themeProject is the project whose theme shows: the one that is filtered by, or that is open.
@@ -130,6 +206,7 @@ func (c *dataCache) lists() []cachedList {
 		{kind: "video", into: &c.videos, tagged: true},
 		{kind: "link", into: &c.links, tagged: true},
 		{kind: "document", into: &c.documents, tagged: true},
+		{kind: domain.CodeFileKind, into: &c.codeFiles, tagged: true},
 		{kind: "context", into: &c.contexts, tagged: true},
 		{kind: "dir", into: &c.dirs, tagged: true},
 		{kind: "file", into: &c.files, tagged: true},

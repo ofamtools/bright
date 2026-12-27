@@ -152,7 +152,7 @@ func TestEscStopsTheRest(t *testing.T) {
 
 func TestRunGoesOnWithoutThePage(t *testing.T) {
 	h, step, ran := slowRun(t)
-	h.press("g", "4")
+	h.press("g", "5")
 	step <- struct{}{}
 	step <- struct{}{}
 	h.runEnds()
@@ -180,7 +180,7 @@ func TestActionsForSeveralHaveAHandler(t *testing.T) {
 // stays there, and it can run again with other values. Without an answer the owner is back.
 func TestFormOnTheResultPage(t *testing.T) {
 	h := newUI(t)
-	h.press("g", "4")
+	h.press("g", "5")
 	h.palette("task.create")
 	if h.a.ui.page != pageResult || h.a.ui.overlay != overlayForm {
 		t.Fatalf("page %q, overlay %q", h.a.ui.page, h.a.ui.overlay)

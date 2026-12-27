@@ -120,8 +120,14 @@ func (a *App) drawPrototypesPage(r render.Rect, pal render.Palette) {
 // topTabLabel drops the names of inactive tabs when all names do not fit.
 func (a *App) topTabLabel(num, label string, active bool, sw int) string {
 	need := 10 + 28
-	for _, p := range pageOrder {
+	for _, p := range a.standardMainPages() {
 		need += len(p.label) + 6
+	}
+	if num == "" {
+		if !active && sw < need {
+			return "·"
+		}
+		return label
 	}
 	if !active && sw < need {
 		return num

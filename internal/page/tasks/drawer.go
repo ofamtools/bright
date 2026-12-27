@@ -266,12 +266,23 @@ func (p *Page) drawDrawerHead(c page.Canvas, lay hubLayout, y int, t domain.Reco
 			cx++
 		}
 		if !mark.Assigned {
-			c.Screen.DrawBadge(cx, y+1, maxX, mark.Title, pal.Bg, mark.Color, true)
+			cx = c.Screen.DrawBadge(cx, y+1, maxX, mark.Title, pal.Bg, mark.Color, true) + 1
 		} else {
 			cx = c.Screen.DrawTruncated(cx, y+1, maxX-cx, "◆ "+mark.Title, mark.Color, pal.Bg, vt.AttrBold)
 			if mark.Inherited && cx+2 < maxX {
-				c.Screen.DrawTruncated(cx+1, y+1, maxX-cx-1, "(from its parent)", pal.Muted, pal.Bg, 0)
+				cx = c.Screen.DrawTruncated(cx+1, y+1, maxX-cx-1, "(from its parent)", pal.Muted, pal.Bg, 0)
 			}
+			cx++
+		}
+	}
+	if todayViewsEnabled(s) && cx < maxX-4 {
+		date := cmp.Or(p.todayDate, todayISO(s))
+		mem := domain.TaskTodayMembership(t, date, p.days.of(s, date), s.Now().Local().Location())
+		if lbl := mem.AssignedLabel(); lbl != "" && cx < maxX-4 {
+			cx = c.Screen.DrawBadge(cx, y+1, maxX, "☀ "+lbl, pal.Bg, pal.Amber, true) + 1
+		}
+		if lbl := mem.ActivityLabel(); lbl != "" && cx < maxX-4 {
+			c.Screen.DrawBadge(cx, y+1, maxX, "✎ "+lbl, pal.Bg, pal.Cyan, true)
 		}
 	}
 	if lay.bodyShown == 0 {

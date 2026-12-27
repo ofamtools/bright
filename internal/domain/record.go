@@ -27,6 +27,11 @@ func (r Ref) IsZero() bool {
 	return r.Kind == "" || r.ID == ""
 }
 
+// IsCoreProperty is true for the properties that every record has, whatever its noun.
+func IsCoreProperty(name string) bool {
+	return name == "id" || name == "kind" || name == "createdAt" || name == "updatedAt"
+}
+
 // Record is an immutable snapshot of any entity stored in bright.
 // Every record — whether task, pane, turn, pr, slack_message, video, link,
 // noun, binding, mode, theme, setting, or user-created type — uses this exact shape.

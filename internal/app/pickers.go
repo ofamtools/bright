@@ -150,16 +150,17 @@ func (a *App) openTaskPriorityPicker(rec domain.Record) {
 func (a *App) openPageJumpPicker() {
 	var items []picker.Item
 	seen := map[pageID]bool{}
-	pages := make([]mainPage, 0, len(pageOrder))
+	std := a.standardMainPages()
+	pages := make([]mainPage, 0, len(std))
 	for _, row := range a.pageRows() { // in the order of the list, then the hidden ones
-		for _, p := range pageOrder {
+		for _, p := range std {
 			if row.Kind == "builtin" && string(p.id) == row.ID {
 				seen[p.id] = true
 				pages = append(pages, p)
 			}
 		}
 	}
-	for _, p := range pageOrder {
+	for _, p := range std {
 		if !seen[p.id] {
 			pages = append(pages, p)
 		}
@@ -202,7 +203,7 @@ func (a *App) openPageJumpPicker() {
 			Detail: "Noise, urusai, うるさい: reviews that others ask of you, what needs you first, and every read that Bright made", Color: "orange",
 		})
 	}
-	if a.byPaneInNavigation() {
+	if a.byPaneInNavigation() && !a.byPaneStandardPage() {
 		items = append(items, picker.Item{
 			ID:     "page:" + string(pageByPane),
 			Label:  "◫ By pane (What Each Pane Does and Asks)",
@@ -220,6 +221,7 @@ func (a *App) openPageJumpPicker() {
 			Color:  "cyan",
 		})
 	}
+	items = append(items, a.tagsPickerItems()...)
 	items = append(items, a.branchesPickerItems()...)
 	items = append(items, a.topicsPickerItems()...)
 	items = append(items, a.helpersPickerItems()...)

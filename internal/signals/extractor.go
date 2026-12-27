@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/sha1"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -29,6 +31,7 @@ const (
 
 type scanOptions struct {
 	fromUserPrompt bool
+	fromHook       bool
 	promote        bool
 }
 
@@ -52,10 +55,13 @@ type ScanReport struct {
 
 // recentCapture is a pure value snapshot of a recently captured artifact for one (pane, kind).
 type recentCapture struct {
+	Kind      string
 	ID        string
 	Value     string
 	SeenKey   string
 	UpdatedAt time.Time
+	Whole     bool // a hook gave it, so it is no beginning of something longer
+	Older     bool // the record was there before it was typed here
 }
 
 // Extractor inspects live PTY, turn, or structured hook output off-thread and
@@ -164,6 +170,19 @@ func (e *Extractor) pinPromptArtifactsEnabled(ctx context.Context) bool {
 	return e.boolSetting(ctx, SettingPinPromptArtifacts, true)
 }
 
+// separateCodeFilesEnabled reads `setting:signals.separate_code_files` (default true).
+func (e *Extractor) separateCodeFilesEnabled(ctx context.Context) bool {
+	return e.boolSetting(ctx, domain.CodeFileSeparateNounSetting, true)
+}
+
+// fileKindForPath classifies a captured file path as either code_file or document.
+func (e *Extractor) fileKindForPath(ctx context.Context, path, format string) (kind, idPrefix string) {
+	if e.separateCodeFilesEnabled(ctx) && (domain.IsCodeFilePath(path) || domain.IsCodeFormat(format)) {
+		return domain.CodeFileKind, "code"
+	}
+	return "document", "doc"
+}
+
 // Scan parses text from a pane/turn and persists any newly discovered PRs, links,
 // documents/files, code snippets, questions, and services, coalescing rapid typing
 // continuations in place and returning the count of newly created records.
@@ -188,6 +207,7 @@ func (e *Extractor) scan(ctx context.Context, paneID, taskID, text string, opts 
 	if opts.fromUserPrompt && taskID == "" && paneID != "" {
 		taskID = e.resolvePaneTaskID(ctx, paneID)
 	}
+	shellPane := e.isShellPane(ctx, paneID)
 	coalesce := e.coalesceEnabled(ctx) && !opts.fromUserPrompt
 
 	applyPromptProps := func(props map[string]any) {
@@ -212,6 +232,36 @@ func (e *Extractor) scan(ctx context.Context, paneID, taskID, text string, opts 
 		} else {
 			report.Created++
 		}
+	}
+
+	// Interactive shell screen scans only discover running local dev services:
+	// arbitrary terminal output (ls, git status, logs, diffs) must never spawn
+	// bogus documents, links, snippets, or questions.
+	if !opts.fromUserPrompt && !opts.fromHook && shellPane {
+		services := ExtractServices(text)
+		svcSet := make(map[string]bool, len(services))
+		for _, svc := range services {
+			svcSet[svc.URL] = true
+		}
+		for _, svc := range services {
+			props := map[string]any{
+				"title":  fmt.Sprintf("Service :%d", svc.Port),
+				"url":    svc.URL,
+				"port":   svc.Port,
+				"status": "running",
+				"paneId": paneID,
+				"taskId": taskID,
+			}
+			seenKey := "svc:" + paneID + ":" + svc.URL
+			item, ok := e.persistSignalOpts(ctx, paneID, taskID, "service", shortID("svc", paneID+":"+svc.URL), svc.URL, seenKey, props, svcSet, coalesce, opts)
+			if ok {
+				if paneID != "" {
+					_, _ = e.store.Relate(ctx, domain.Ref{Kind: "pane", ID: paneID}, "runs_service", item.Ref, nil)
+				}
+				record(item, true)
+			}
+		}
+		return report
 	}
 
 	// 1. GitHub PR URLs
@@ -257,13 +307,14 @@ func (e *Extractor) scan(ctx context.Context, paneID, taskID, text string, opts 
 		record(item, ok)
 	}
 
-	// 3. Documents / Files (absolute, home, relative, file:// URIs, bare filenames)
+	// 3. Documents / Code Files (absolute, home, relative, file:// URIs, bare filenames)
 	docs := ExtractDocuments(text)
 	docSet := make(map[string]bool, len(docs))
 	for _, d := range docs {
 		docSet[d.Path] = true
 	}
 	for _, d := range docs {
+		kind, idPrefix := e.fileKindForPath(ctx, d.Path, d.Format)
 		props := map[string]any{
 			"title":  d.Title,
 			"path":   d.Path,
@@ -272,11 +323,16 @@ func (e *Extractor) scan(ctx context.Context, paneID, taskID, text string, opts 
 			"paneId": paneID,
 			"taskId": taskID,
 		}
+		if kind == domain.CodeFileKind {
+			if lang := domain.CodeLanguage(d.Path, d.Format); lang != "" {
+				props["language"] = lang
+			}
+		}
 		if d.Location != "" {
 			props["location"] = d.Location
 		}
 		applyPromptProps(props)
-		item, ok := e.persistSignalOpts(ctx, paneID, taskID, "document", shortID("doc", d.Path), d.Path, "doc:"+d.Path, props, docSet, coalesce, opts)
+		item, ok := e.persistSignalOpts(ctx, paneID, taskID, kind, shortID(idPrefix, d.Path), d.Path, kind+":"+d.Path, props, docSet, coalesce, opts)
 		record(item, ok)
 	}
 
@@ -300,9 +356,9 @@ func (e *Extractor) scan(ctx context.Context, paneID, taskID, text string, opts 
 	}
 
 	// 5. Questions (agent-asked and owner-asked; grouped when multiple agent questions arrive together)
-	// Skip when scanning user-submitted prompts so user questions like "Which approach should I use
-	// for docs/foo.md?" never create starred/pinned open from_agent decision questions.
-	if !opts.fromUserPrompt && e.boolSetting(ctx, domain.ScreenQuestionsSetting, false) {
+	// Skip when scanning user-submitted prompts or interactive shell panes so user questions and
+	// shell command output never create open from_agent decision/question records.
+	if !opts.fromUserPrompt && !shellPane && e.boolSetting(ctx, domain.ScreenQuestionsSetting, false) {
 		questions := ExtractQuestions(text)
 		qSet := make(map[string]bool, len(questions))
 		agentNewCount := 0
@@ -393,7 +449,11 @@ func (e *Extractor) persistSignalOpts(
 ) (CapturedItem, bool) {
 	now := e.now()
 	win := e.window()
-	rk := paneID + "\x00" + kind
+	bucket := kind
+	if kind == "document" || kind == domain.CodeFileKind {
+		bucket = "file"
+	}
+	rk := paneID + "\x00" + bucket
 
 	e.mu.Lock()
 	if _, exists := e.seen[seenKey]; exists {
@@ -493,7 +553,7 @@ func (e *Extractor) persistSignalOpts(
 			cand := entries[i]
 			// If the previous value is STILL present as a distinct token in the current scan,
 			// it was not edited in place — treat the new value as a separate artifact.
-			if currentValues != nil && currentValues[cand.Value] {
+			if cand.Whole || currentValues != nil && currentValues[cand.Value] {
 				continue
 			}
 			if isContinuation(kind, cand.Value, value) {
@@ -505,6 +565,7 @@ func (e *Extractor) persistSignalOpts(
 	}
 
 	if matchIdx >= 0 {
+		_, wasSeen := e.seen[matched.SeenKey]
 		// Remove old seenKey when retracting so retyping the longer form updates cleanly again.
 		if strings.HasPrefix(matched.Value, value) {
 			delete(e.seen, matched.SeenKey)
@@ -513,24 +574,32 @@ func (e *Extractor) persistSignalOpts(
 
 		// For PRs, IDs are semantic (`pr-<number>`); if the PR number itself changed while typing
 		// (e.g. `pull/1` -> `pull/123`), migrate cleanly to the new semantic ID.
-		migrateID := kind == "pr" && matched.ID != defaultID
+		// Likewise if typing a path completed a code file extension (`~/proj/ex` -> `~/proj/ex.go`),
+		// migrate cleanly from document to code_file without leaving a partial document behind.
+		migrateKind := matched.Kind != "" && matched.Kind != kind
+		migrateID := (kind == "pr" && matched.ID != defaultID) || migrateKind
 		targetID := matched.ID
 		if migrateID {
 			targetID = defaultID
 		}
 		e.recent[rk][matchIdx] = recentCapture{
+			Kind:      kind,
 			ID:        targetID,
 			Value:     value,
 			SeenKey:   seenKey,
 			UpdatedAt: now,
+			Older:     matched.Older && !migrateID,
 		}
 		e.mu.Unlock()
 
 		if migrateID {
-			_ = e.store.Delete(ctx, domain.Ref{Kind: kind, ID: matched.ID})
-			rec, err := e.store.Upsert(ctx, kind, targetID, props)
+			rec, older, err := e.moveCapture(ctx, matched, domain.Ref{Kind: kind, ID: targetID}, props)
 			if err != nil {
+				e.takeBack(rk, value, seenKey, matched, wasSeen)
 				return CapturedItem{}, false
+			}
+			if older {
+				e.markOlder(rk, value)
 			}
 			e.wire(ctx, rec.Ref(), paneID, taskID)
 			src, _ := props["source"].(string)
@@ -572,10 +641,12 @@ func (e *Extractor) persistSignalOpts(
 	if paneID != "" {
 		entries := pruneRecent(e.recent[rk], now, win)
 		entries = append(entries, recentCapture{
+			Kind:      kind,
 			ID:        defaultID,
 			Value:     value,
 			SeenKey:   seenKey,
 			UpdatedAt: now,
+			Whole:     !coalesce && props["source"] == "hook",
 		})
 		if len(entries) > maxRecentPerPaneKind {
 			entries = entries[len(entries)-maxRecentPerPaneKind:]
@@ -619,6 +690,9 @@ func (e *Extractor) persistSignalOpts(
 		}
 	}
 
+	if paneID != "" && e.has(ctx, domain.Ref{Kind: kind, ID: defaultID}) {
+		e.markOlder(rk, value)
+	}
 	rec, err := e.store.Upsert(ctx, kind, defaultID, props)
 	if err != nil {
 		return CapturedItem{}, false
@@ -681,7 +755,7 @@ func isContinuation(kind, prev, next string) bool {
 		nNum := next[nIdx+6:]
 		return strings.HasPrefix(nNum, pNum) || strings.HasPrefix(pNum, nNum)
 
-	case "document":
+	case "document", domain.CodeFileKind:
 		if len(prev) >= 3 && strings.HasPrefix(next, prev) {
 			return true
 		}
@@ -746,11 +820,74 @@ func commonPrefixLen(a, b string) int {
 	return i
 }
 
+func (e *Extractor) isShellPane(ctx context.Context, paneID string) bool {
+	if e.store == nil || paneID == "" {
+		return false
+	}
+	rec, err := e.store.Get(ctx, domain.Ref{Kind: "pane", ID: paneID})
+	if err != nil {
+		return false
+	}
+	return domain.IsShellHarness(rec.StringProp("harness"))
+}
+
 func (e *Extractor) isSeen(key string) bool {
 	e.mu.Lock()
 	_, exists := e.seen[key]
 	e.mu.Unlock()
 	return exists
+}
+
+func (e *Extractor) has(ctx context.Context, ref domain.Ref) bool {
+	_, err := e.store.Get(ctx, ref)
+	return err == nil
+}
+
+// moveCapture gives a record that was typed further its new noun and id, with all that it has and
+// all that is linked to it, in one write. A record that was there before the typing stays where it
+// is, and so does one whose new place is taken: then the other one gets the values.
+func (e *Extractor) moveCapture(ctx context.Context, from recentCapture, to domain.Ref, props map[string]any) (rec domain.Record, older bool, err error) {
+	taken := e.has(ctx, to)
+	if from.Older || taken {
+		rec, err = e.store.Upsert(ctx, to.Kind, to.ID, props)
+		return rec, taken, err
+	}
+	kind := from.Kind
+	if kind == "" {
+		kind = to.Kind
+	}
+	patch := maps.Clone(props)
+	patch["kind"], patch["id"] = to.Kind, to.ID
+	rec, err = e.store.Patch(ctx, domain.Ref{Kind: kind, ID: from.ID}, patch)
+	if errors.Is(err, store.ErrNotFound) { // somebody deleted it while it was typed
+		rec, err = e.store.Upsert(ctx, to.Kind, to.ID, props)
+	}
+	return rec, false, err
+}
+
+// takeBack forgets a move that could not be saved, so that the next look tries it again.
+func (e *Extractor) takeBack(rk, value, seenKey string, was recentCapture, wasSeen bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	delete(e.seen, seenKey)
+	if wasSeen {
+		e.seen[was.SeenKey] = struct{}{}
+	}
+	for i, rc := range e.recent[rk] {
+		if rc.Value == value {
+			e.recent[rk][i] = was
+		}
+	}
+}
+
+func (e *Extractor) markOlder(rk, value string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for i, rc := range e.recent[rk] {
+		if rc.Value == value {
+			e.recent[rk][i].Older = true
+		}
+	}
 }
 
 func (e *Extractor) updateRecentID(rk, value, id string) {

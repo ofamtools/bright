@@ -26,17 +26,18 @@ bright queue add --title "What is new, in one short line" --text "What the owner
 
 ### Who tests what, and when
 
-Owner's rule (2026-12-25): **no test suites until the feature is done. The full test runs once per release, over all branches together.** `~/bin/heavy` lets only a few checks run at a time, so each run that is not needed makes everybody wait.
+Owner's rule (2026-12-25 / 2026-12-27): **when Bright is running, agents and orchestrators do NOT run test suites or releases — hand off to Bright as soon as code is done (`bright queue add --handoff FILE`), and let Bright handle final code review, combined testing, and releasing.** Agents only step back in if Bright sends the branch back with an issue. (Reviewing diffs is fine; running test suites is not.) `~/bin/heavy` lets only a few checks run at a time, so redundant per-branch runs jam every other agent.
 
-| | While building | When you think it is done | Full test |
+| | While building | When code is done | Full test |
 |---|---|---|---|
-| **Agent that builds or repairs** | compile, vet, the one test you are writing | tests of the packages you changed, once | never |
-| **Agent that reviews** | nothing | reads the diff; a single test if in doubt | never |
-| **Orchestrator** | nothing | hands in, or sees that it is handed in | never |
-| **Bright** | nothing | nothing | once per release |
+| **Agent that builds or repairs** | compile/vet only (no test suites) | `gofmt`, read own diff, commit, and hand off to Bright (`bright queue add`) | never |
+| **Agent that reviews** | nothing | reads the diff (no test suites) | never |
+| **Orchestrator** | nothing | reviews diffs if helpful, merges wave branches if batching, and hands off to Bright (`bright queue add`) — **no testing, no releasing** | never (Bright runs it) |
+| **Bright** | nothing | runs final review, tests all ready branches **once per release**, and releases/installs | once per release |
 
-- While building: `go build` and `go vet` of the packages you edit, and `go test -run NAME` for the test you are writing.
-- When done: one run, then read your own diff once with fresh eyes, commit and hand in.
+- While building: `go build` and `go vet` of the packages you edit — **no test suites while coding**.
+- When code is done: `gofmt` touched Go files, read your diff once with fresh eyes, commit, and immediately hand off to Bright via `bright queue add --handoff FILE`. Only run a targeted test if Bright hands the branch back with a specific failure.
+- If a repo has no Bright queue and multiple branches finish together, merge them into one combined test branch and run the suite **once** (offloading to `vps2` if available), isolating per branch only on failure.
 - Put all checks of one step into **one** `heavy` call. Each call waits for its own turn, so four calls wait four times:
   ```bash
   gofmt -l $(git diff --name-only --diff-filter=d origin/main -- '*.go')   # must print nothing

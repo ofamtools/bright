@@ -63,7 +63,8 @@ func badgesWidth(badges ...topBadge) (w int) {
 func (a *App) planTopBar(sw int, open string, badges []topBadge, pal render.Palette) topBar {
 	lasting := a.lastingTabs()
 	current := a.currentTab(lasting, open)
-	core, pins := lasting[:len(pageOrder)], lasting[len(pageOrder):]
+	coreLen := min(len(a.standardMainPages()), len(lasting))
+	core, pins := lasting[:coreLen], lasting[coreLen:]
 	// An open tab is a badge, which is one wider. The widest main tab counts as open, so that
 	// going to another page moves nothing.
 	fixed, active, widest := 1+badgesWidth(topBadge{label: brandLabel}), 1, 1
@@ -81,10 +82,13 @@ func (a *App) planTopBar(sw int, open string, badges []topBadge, pal render.Pale
 
 	// The pages of agents get what is left when the pinned ones are only a count.
 	pages, ends := a.pagesForTabs()
-	room := sw - fixed - widest - right - textWidth(pinSign(len(pins)))
+	room := sw - fixed - right
 	room -= max(0, runewidth.StringWidth(ptyModeLabel)-runewidth.StringWidth(badges[0].label)) // they stay when you go into a pane
 	if openPin >= 0 {
-		room -= shortTab + 2
+		// Only one tab is open, and the open pin is not among those that are counted.
+		room -= max(widest, shortTab+2) + textWidth(pinSign(len(pins)-1))
+	} else {
+		room -= widest + textWidth(pinSign(len(pins)))
 	}
 	loose := topBadge{}
 	if !named && openPin < 0 {

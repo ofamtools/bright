@@ -16,7 +16,7 @@ import (
 // tagColor resolves a tag name's declarative color token from cached `tag` records.
 func (a *App) tagColor(tagName string, pal render.Palette) (vt.Color, string) {
 	want := strings.ToLower(domain.NormalizeTagName(tagName))
-	for _, tg := range a.ui.cache.tags {
+	for _, tg := range a.ui.cachedTags() {
 		if strings.ToLower(tg.StringProp("name")) == want {
 			colName := tg.StringProp("color")
 			if colName == "" {
@@ -46,9 +46,10 @@ func (a *App) openTagMultiPicker(rec domain.Record) {
 	if fresh, err := a.store.Get(context.Background(), rec.Ref()); err == nil {
 		rec = fresh
 	}
-	items := make([]picker.Item, 0, len(a.ui.cache.tags))
+	tags := a.ui.cachedTags()
+	items := make([]picker.Item, 0, len(tags))
 	seen := map[string]bool{}
-	for _, tg := range a.ui.cache.tags {
+	for _, tg := range tags {
 		name := tg.StringProp("name")
 		if name == "" {
 			name = tg.Title()
@@ -141,7 +142,7 @@ func (a *App) openTagFilterPicker() {
 		Color:  "cyan",
 	}}
 	metaByNorm := map[string]domain.Record{}
-	for _, tg := range a.ui.cache.tags {
+	for _, tg := range a.ui.cachedTags() {
 		name := tg.StringProp("name")
 		if name == "" {
 			name = tg.Title()
@@ -217,8 +218,7 @@ func (a *App) openTagFilterPicker() {
 		})
 	}
 	a.openPicker("Filter Views by Tag", "Active tags only · fuzzy search (Enter to filter)", items, func(chosen picker.Item) {
-		a.ui.activeTagFilter = chosen.ID
-		a.ui.cache.epoch = -1 // force immediate filtered refresh
+		a.ui.setActiveTagFilter(chosen.ID, true)
 		a.refreshCacheIfNeeded()
 		if chosen.ID == "" {
 			a.setStatus("Tag filter cleared", false)
@@ -323,9 +323,23 @@ func (a *App) openTagRunActionPicker(tagRec domain.Record) {
 				"kind":   "task",
 			})
 		case "filter_view":
-			a.ui.activeTagFilter = tagName
+			a.ui.setActiveTagFilter(tagName, false)
 			a.reloadCache()
 			a.setStatus(fmt.Sprintf("Filtered by #%s", tagName), false)
 		}
 	})
+}
+
+// promptProfile is the profile for a new agent: the one of a tag in the prompt, the one chosen in
+// the composer, the one of a tag on the task, or the usual one.
+func (a *App) promptProfile(prompt string) domain.Record {
+	book := a.store.TagBook(a.ctxBG())
+	id := book.Profile("turn", domain.ActingTags(prompt))
+	if task, ok := a.storedRecord(domain.Ref{Kind: "task", ID: a.composer.Task()}); ok && id == "" && a.composer.Profile() == "" {
+		id = book.Profile("task", task.ActingTags())
+	}
+	if prof, ok := a.storedRecord(domain.Ref{Kind: "profile", ID: id}); ok && id != "" {
+		return prof
+	}
+	return a.activeProfile()
 }

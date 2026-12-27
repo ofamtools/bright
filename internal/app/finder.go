@@ -24,16 +24,16 @@ func (a *App) withPlace(extra map[string]string, rec domain.Record, places []str
 	return extra
 }
 
-// showInFinder shows the place of a record. Where the page names places itself, it is one of
-// those, and with several of them the owner picks.
-func (a *App) showInFinder(args map[string]any, rec domain.Record) {
+// onPlaces runs an action on the place of a record. Where the page names places itself, it is
+// one of those, and with several of them the owner picks.
+func (a *App) onPlaces(action string, args map[string]any, rec domain.Record) {
 	here := a.focusFacts()
 	other := here.Focused.Ref() != rec.Ref() || domain.FormatValue(args["id"]) != rec.ID
 	if other || len(here.Places) == 0 || domain.FormatValue(args["path"]) != "" {
-		_ = a.runAction(showInFinder, args)
+		_ = a.runAction(action, args)
 		return
 	}
-	show := func(path string) { _ = a.runAction(showInFinder, map[string]any{"path": path}) }
+	show := func(path string) { _ = a.runAction(action, map[string]any{"path": path}) }
 	folder := here.Places[0]
 	if len(here.Places) == 1 {
 		show(folder)
@@ -47,7 +47,8 @@ func (a *App) showInFinder(args map[string]any, rec domain.Record) {
 		}
 		items = append(items, picker.Item{ID: path, Label: label, Badge: "changed"})
 	}
-	a.openPicker("Show in Finder", "The folder, or a file that is changed in it", items, func(it picker.Item) { show(it.ID) })
+	sp, _ := a.catalog.Get(action)
+	a.openPicker(sp.Title, "The folder, or a file that is changed in it", items, func(it picker.Item) { show(it.ID) })
 }
 
 // hearNotices shows what others did on this screen, such as an agent that opened a window.

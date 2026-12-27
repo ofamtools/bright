@@ -197,6 +197,29 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 	if kind == "" {
 		return domain.Record{}, errors.New("kind is required")
 	}
+	cleanProps := make(map[string]any, len(props))
+	maps.Copy(cleanProps, props)
+	tagged := s.readTags(ctx, kind, cleanProps)
+	cleanProps = tagged.write()
+	if kind == "task" {
+		normalizeNewTaskProps(cleanProps)
+	}
+	if _, explicitTags := cleanProps["tags"]; !explicitTags {
+		if autoTags := domain.AutoTagsForKind(kind); len(autoTags) > 0 {
+			cleanProps["tags"] = autoTags
+		}
+	}
+	tagged.fillNew(cleanProps)
+	now := time.Now().UTC()
+	head := domain.Record{Kind: kind, ID: id, CreatedAt: now, UpdatedAt: now}
+	if err := tagged.fillCore(&head); err != nil {
+		return domain.Record{}, err
+	}
+	if id = head.ID; head.Kind != kind {
+		if kind = head.Kind; kind == "task" {
+			normalizeNewTaskProps(cleanProps)
+		}
+	}
 	if strings.TrimSpace(id) == "" {
 		if kind == "pane" {
 			var err error
@@ -207,21 +230,6 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 			id = domain.NewID(kind)
 		}
 	}
-	cleanProps := make(map[string]any, len(props))
-	maps.Copy(cleanProps, props)
-	if kind == "task" {
-		normalizeNewTaskProps(cleanProps)
-	}
-	if _, explicitTags := cleanProps["tags"]; !explicitTags {
-		if autoTags := domain.AutoTagsForKind(kind); len(autoTags) > 0 {
-			cleanProps["tags"] = autoTags
-		}
-	}
-	if domain.SupportsInlineAutoTags(kind) {
-		if inlineTags := domain.ExtractInlineHashtagsFromProps(cleanProps); len(inlineTags) > 0 && s.inlineAutoTagEnabled(ctx) {
-			applyInlineAutoTagsToProps(cleanProps, inlineTags)
-		}
-	}
 	label := s.LabelPropForKind(ctx, kind)
 	if _, explicit := cleanProps[label]; !explicit {
 		cleanProps[label] = domain.Record{Kind: kind, ID: id, Props: cleanProps}.DerivedLabel()
@@ -229,7 +237,6 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 	if err := s.guardNew(ctx, kind, id, cleanProps); err != nil {
 		return domain.Record{}, err
 	}
-	now := time.Now().UTC()
 	if kind == "task" {
 		stampTaskCompletedAt(false, cleanProps, cleanProps, now)
 	}
@@ -258,7 +265,7 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 	}
 	_, err = tx.ExecContext(ctx,
 		`INSERT INTO records(kind, id, props_json, created_at, updated_at, epoch) VALUES(?, ?, ?, ?, ?, ?)`,
-		kind, id, string(raw), now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano), ep,
+		kind, id, string(raw), head.CreatedAt.Format(time.RFC3339Nano), head.UpdatedAt.Format(time.RFC3339Nano), ep,
 	)
 	if err != nil {
 		_ = tx.Rollback()
@@ -269,8 +276,8 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 		ID:        id,
 		Kind:      kind,
 		Props:     cleanProps,
-		CreatedAt: now,
-		UpdatedAt: now,
+		CreatedAt: head.CreatedAt,
+		UpdatedAt: head.UpdatedAt,
 		Epoch:     ep,
 	}
 	if err := syncRefRelationsTx(ctx, tx, rec, schema, now); err != nil {
@@ -309,6 +316,7 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 	if kind == "noun" {
 		_, _, _ = s.EnsureNounTailor(ctx, rec)
 	}
+	s.makeByTags(ctx, tagged, rec)
 	return rec.Clone(), nil
 }
 
@@ -962,24 +970,6 @@ func (s *Store) DefaultHarness(ctx context.Context) string {
 		}
 	}
 	return "claude"
-}
-
-func (s *Store) inlineAutoTagEnabled(ctx context.Context) bool {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.inlineAutoTagEnabledLocked(ctx)
-}
-
-func (s *Store) inlineAutoTagEnabledLocked(ctx context.Context) bool {
-	rec, err := s.getLocked(ctx, domain.Ref{Kind: "setting", ID: "ui.inline_autotag"})
-	if err != nil {
-		return true
-	}
-	v, ok := rec.Prop("value")
-	if !ok || v == nil {
-		return true
-	}
-	return domain.Truthy(v)
 }
 
 func applyInlineAutoTagsToProps(props map[string]any, inlineTags []string) {

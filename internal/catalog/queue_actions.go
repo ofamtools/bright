@@ -24,7 +24,7 @@ func queueActions() []ActionSpec {
 				{Name: "text", Type: "string", Description: "What is new in it, in your words"},
 				{Name: "handoff", Type: "string", Stdin: true, Description: "What was done, what is open or not tested, and what to look at: a text, or the name of a file with it"},
 				{Name: "values", Type: "json", Description: "Values that the pipelines can read"},
-				{Name: "path", Type: "string", Description: "A folder in the repo (default: the folder you are in)"},
+				{Name: "path", Type: "dir", Description: "A folder in the repo (default: the folder you are in)"},
 				{Name: "laneId", Type: "ref", TargetKind: "lane"},
 				{Name: "paneId", Type: "ref", TargetKind: "pane", Description: "Default: $BRIGHT_PANE_ID"},
 				{Name: "taskId", Type: "ref", TargetKind: "task"},

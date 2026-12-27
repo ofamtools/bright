@@ -139,6 +139,7 @@ func (a *App) openRecordForm(rec domain.Record) {
 				Type:       effectiveFieldType(ps, val),
 				Options:    ps.Options,
 				TargetKind: ps.TargetKind,
+				ListOf:     ps.ListOf,
 				Value:      val,
 			})
 			seen[ps.Name] = true
@@ -483,7 +484,7 @@ func (a *App) createFormWith(kind, lead string, preset map[string]any, onCreated
 		if projAuto != "" && p.Name == "projectId" && domain.FormatValue(defVal) == "" {
 			defVal = projAuto
 		}
-		f := form.Field{Name: p.Name, Label: p.Label, Type: effectiveFieldType(p, defVal), TargetKind: p.TargetKind, Options: p.Options, Value: defVal}
+		f := form.Field{Name: p.Name, Label: p.Label, Type: effectiveFieldType(p, defVal), TargetKind: p.TargetKind, ListOf: p.ListOf, Options: p.Options, Value: defVal}
 		if f.Label == "" {
 			f.Label = f.Name
 		}
@@ -524,6 +525,9 @@ func (a *App) createFormWith(kind, lead string, preset map[string]any, onCreated
 func (a *App) actionForm(id string, args map[string]any) {
 	if a.ui.onPage(pageResult) {
 		a.actionFormFrom(id, args)
+		return
+	}
+	if id == "tag.customize" && a.tagForm(args) {
 		return
 	}
 	sp, _ := a.catalog.Get(id)
@@ -703,11 +707,13 @@ func (a *App) editEntries(fieldIdx int, field form.Field) {
 		val := textField("value", "Value", value)
 		if form.Structured(val) {
 			val.Type = domain.PropJSON
+		} else if field.ListOf == domain.ListOfFolders {
+			val.Type = domain.PropDir
 		}
 		fields = append(fields, val)
 		a.beginDraft("Entry", fields, req, nil, func(v map[string]any) {
 			next := v["value"]
-			if s, ok := next.(string); ok {
+			if s, ok := next.(string); ok && !val.Type.IsPlace() {
 				next = scalar(s)
 			}
 			if list != nil {

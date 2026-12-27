@@ -292,7 +292,33 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 			return Result{}, true, err
 		}
 		copied := RecordCopyText(rec)
-		copyClipboardAsync(copied)
+		reg := strArg(args, "register")
+		if d.registers != nil {
+			cloned := rec.Clone()
+			rk := domain.RegisterRecord
+			tok := ""
+			if rec.Kind == "attachment" {
+				rk = domain.RegisterAttachment
+				if p := strings.TrimSpace(rec.StringProp("path")); p != "" {
+					tok = "@" + p
+				}
+			} else if rec.Kind == "file" || rec.Kind == "dir" {
+				rk = domain.RegisterFile
+				if p := strings.TrimSpace(rec.StringProp("path")); p != "" {
+					tok = "@" + p
+				}
+			}
+			d.storeRegister(ctx, reg, domain.RegisterEntry{
+				Kind:   rk,
+				Text:   copied,
+				Token:  tok,
+				Label:  rec.Title(),
+				Record: &cloned,
+			})
+		}
+		if reg != domain.RegBlackHole {
+			copyClipboardAsync(copied)
+		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Copied %s: %s", rec.Kind, rec.Title()), Done: rec}, true, nil
 
 	case "record.paste":

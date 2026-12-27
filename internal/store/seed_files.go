@@ -23,8 +23,8 @@ func fileNoun() domain.NounSchema {
 		Columns:     []string{"title", "dirname", "ext", "size", "marked", "projectId"},
 		Properties: []domain.PropertySpec{
 			{Name: "title", Type: domain.PropString},
-			{Name: "path", Type: domain.PropPath},
-			{Name: "dirname", Type: domain.PropPath},
+			{Name: "path", Type: domain.PropFile},
+			{Name: "dirname", Type: domain.PropDir},
 			{Name: "basename", Type: domain.PropString},
 			{Name: "ext", Type: domain.PropString},
 			{Name: "size", Type: domain.PropString},
@@ -82,7 +82,7 @@ func seedFileDefaults(ctx context.Context, s *Store) error {
 			schema := rec.NounSchema()
 			have := len(rawProps)
 			extras := []map[string]any{
-				{"name": "dirname", "type": string(domain.PropPath)},
+				{"name": "dirname", "type": string(domain.PropDir)},
 				{"name": "basename", "type": string(domain.PropString)},
 				{"name": "modifiedAt", "type": string(domain.PropString)},
 				{"name": "mode", "type": string(domain.PropString)},

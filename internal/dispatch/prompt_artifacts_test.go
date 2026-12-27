@@ -131,7 +131,7 @@ func TestDispatchPromptScanningAcrossAllPromptEntrypoints(t *testing.T) {
 		t.Fatalf("turn.reply: %v", err)
 	}
 	assertPromptArtifactCaptured(t, f, "link", "url", "https://turn-reply.example.com/notes", tk.ID, proj.ID)
-	assertPromptArtifactCaptured(t, f, "document", "path", "internal/dispatch/dispatcher.go", tk.ID, proj.ID)
+	assertPromptArtifactCaptured(t, f, domain.CodeFileKind, "path", "internal/dispatch/dispatcher.go", tk.ID, proj.ID)
 
 	// 5. pane.spawn directly with prompt
 	if _, err := f.disp.Execute(ctx, "pane.spawn", map[string]any{

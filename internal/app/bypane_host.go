@@ -19,6 +19,21 @@ func (a *App) byPaneInNavigation() bool {
 	return a.settingBool(domain.ByPanePageSetting, true)
 }
 
+// byPaneStandardPage is true when By pane takes position 2 in standard navigation.
+func (a *App) byPaneStandardPage() bool {
+	return a.byPaneInNavigation() && a.settingBool(domain.ByPaneStandardPageSetting, true)
+}
+
+// standardMainPages returns the ordered core pages for the current settings.
+func (a *App) standardMainPages() []mainPage {
+	raw := domain.StandardMainPages(func(id string) bool { return a.settingBool(id, true) })
+	out := make([]mainPage, 0, len(raw))
+	for _, p := range raw {
+		out = append(out, mainPage{id: pageID(p.ID), num: p.Key, label: p.Title})
+	}
+	return out
+}
+
 // pageName is how the status line names a page: the label of its pin, or else its id.
 func pageName(id pageID) string {
 	for _, aux := range pinnableAuxPages {

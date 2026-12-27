@@ -180,12 +180,18 @@ func (a *App) quickSpawnAndAttachTerminal(taskID string) {
 func (a *App) drawPageTerminal(t page.Terminal, pal render.Palette) {
 	focused := t.Focused && a.ui.overlay == overlayNone
 	attached := a.ui.activeTermPaneID
+	hdrBG := pal.Surface
+	if focused {
+		hdrBG = pal.FocusBg
+	}
 	a.registerTermViewport(termViewport{
-		paneID:  t.Pane,
-		rect:    t.Area,
-		bg:      a.queueBg(t.Pane, pal),
-		focused: focused,
-		live:    focused && a.ui.majorMode == "terminal" && (attached == "" || attached == t.Pane),
-		label:   "pane",
+		paneID:     t.Pane,
+		rect:       t.Area,
+		headerRect: t.Header,
+		bg:         a.queueBg(t.Pane, pal),
+		headerBG:   hdrBG,
+		focused:    focused,
+		live:       focused && a.ui.majorMode == "terminal" && (attached == "" || attached == t.Pane),
+		label:      "pane",
 	})
 }

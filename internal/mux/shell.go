@@ -51,3 +51,20 @@ func onlyShell(command string) bool {
 // atPrompt means that no program can ask anything. What looks like a question is only text
 // that the shell printed, such as the conversation of another pane.
 func (s *paneSession) atPrompt() bool { return s.shellState() == ShellPrompt }
+
+// shellIdle reports whether an interactive shell pane is sitting at its prompt (not
+// blocked inside a foreground program waiting for input). When a command finishes and
+// returns to the shell prompt, stale output containing "[y/n]" or "continue?" must not
+// keep the pane in needs_input.
+func (s *paneSession) shellIdle() bool {
+	if !s.isShell() {
+		return false
+	}
+	if s.atPrompt() {
+		return true
+	}
+	s.mu.RLock()
+	cmd := s.command
+	s.mu.RUnlock()
+	return onlyShell(cmd) && detectIdlePrompt(s.term.RecentLines(3))
+}

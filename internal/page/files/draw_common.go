@@ -9,6 +9,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/render"
+	"bright/internal/view"
 	"bright/internal/vt"
 )
 
@@ -62,11 +63,15 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	p.drawFooter(c.Screen, render.Rect{X: inner.X, Y: footerY, W: inner.W, H: 1}, pal)
 }
 
-func (p *Page) drawProtoBar(s *render.Screen, r render.Rect, pal render.Palette, sc domain.ScopeSpec, hasScope bool) {
-	scope := "page"
+func (p *Page) hitScope() string {
 	if p.modal {
-		scope = "modal"
+		return "modal"
 	}
+	return "page"
+}
+
+func (p *Page) drawProtoBar(s *render.Screen, r render.Rect, pal render.Palette, sc domain.ScopeSpec, hasScope bool) {
+	scope := p.hitScope()
 	s.AddHit(render.HitZone{Rect: r, Scope: scope, Kind: "region", ID: "protobar"})
 	s.FillRect(r, ' ', pal.Text, pal.Surface, 0)
 	end := r.X + r.W - 1
@@ -76,7 +81,10 @@ func (p *Page) drawProtoBar(s *render.Screen, r render.Rect, pal render.Palette,
 	}
 
 	if p.modal {
-		x = s.DrawBadge(x, r.Y, end, "FILE PICKER", pal.Bg, pal.Cyan, true) + 1
+		x = s.DrawBadge(x, r.Y, end, p.pick.badge(), pal.Bg, pal.Cyan, true) + 1
+		if title := p.pick.title(); title != "" {
+			x = s.DrawTruncated(x, r.Y, min(28, end-x), title, pal.Text, pal.Surface, vt.AttrBold) + 1
+		}
 	} else {
 		x = s.DrawText(x, r.Y, end-x, "tab/v view ", pal.Muted, pal.Surface, 0)
 	}
@@ -160,11 +168,13 @@ func (p *Page) drawStateBar(s *render.Screen, r render.Rect, pal render.Palette,
 	}
 }
 
+type hint struct{ k, l string }
+
 func (p *Page) drawFooter(s *render.Screen, r render.Rect, pal render.Palette) {
 	s.FillRect(r, ' ', pal.Text, pal.Surface, 0)
-	var hints []struct{ k, l string }
+	var hints []hint
 	if p.modal {
-		hints = []struct{ k, l string }{
+		hints = []hint{
 			{"enter", "pick/open"},
 			{"tab/v/1-5", "view"},
 			{"j/k", "move"},
@@ -174,8 +184,11 @@ func (p *Page) drawFooter(s *render.Screen, r render.Rect, pal render.Palette) {
 			{"o", "full page"},
 			{"esc/q", "close"},
 		}
+		if p.pick.asks() {
+			hints = p.pick.hints()
+		}
 	} else {
-		hints = []struct{ k, l string }{
+		hints = []hint{
 			{"o", "bright"},
 			{"O", "OS"},
 			{"r", "reveal"},
@@ -192,13 +205,13 @@ func (p *Page) drawFooter(s *render.Screen, r render.Rect, pal render.Palette) {
 		}
 	}
 	if len(p.st.scopeRootsList()) > 0 {
-		hints = append(hints, struct{ k, l string }{"S", "scope root"})
+		hints = append(hints, hint{"S", "scope root"})
 	}
 	if p.protoIdx == protoTelescope {
-		hints = append(hints, struct{ k, l string }{"R", "recursive"})
+		hints = append(hints, hint{"R", "recursive"})
 	}
 	if p.st.markedCount() > 0 {
-		hints = append(hints, struct{ k, l string }{"c", "clear marks"})
+		hints = append(hints, hint{"c", "clear marks"})
 	}
 	x, end := r.X+2, r.X+r.W-2
 	if p.modal {
@@ -217,7 +230,7 @@ func (p *Page) drawPreviewPane(s *render.Screen, r render.Rect, pal render.Palet
 	if r.W < 12 || r.H < 4 {
 		return
 	}
-	s.AddHit(render.HitZone{Rect: r, Scope: "page", Kind: "region", ID: "preview"})
+	s.AddHit(render.HitZone{Rect: r, Scope: p.hitScope(), Kind: "region", ID: "preview"})
 	s.DrawBox(r, pal.Border, pal.Bg, true)
 	inner := render.Rect{X: r.X + 2, Y: r.Y + 1, W: r.W - 4, H: r.H - 2}
 	pv := p.st.currentPreview()
@@ -244,7 +257,11 @@ func (p *Page) drawPreviewPane(s *render.Screen, r render.Rect, pal render.Palet
 	if pv.IsDir() {
 		meta = fmt.Sprintf("directory · %d item(s) · %s", pv.LineCount(), formatAge(pv.ModTime()))
 	} else if !pv.IsBinary() {
-		meta = fmt.Sprintf("%s · %d lines · %s", formatBytes(pv.Size()), pv.LineCount(), formatAge(pv.ModTime()))
+		count := fmt.Sprintf("%d lines", pv.LineCount())
+		if pv.IsCut() {
+			count = "more than " + count
+		}
+		meta = fmt.Sprintf("%s · %s · %s · %s", view.FormatOf(pv.Path()), formatBytes(pv.Size()), count, formatAge(pv.ModTime()))
 	}
 	s.DrawTruncated(inner.X, inner.Y, inner.W, meta, pal.Muted, pal.Bg, 0)
 
@@ -254,35 +271,23 @@ func (p *Page) drawPreviewPane(s *render.Screen, r render.Rect, pal render.Palet
 		return
 	}
 	off := p.st.previewOffset()
-	lines := pv.Lines()
-	for row := 0; row < avail && off+row < len(lines); row++ {
-		line := strings.ReplaceAll(lines[off+row], "\t", "  ")
-		y := startY + row
-		if pv.IsDir() || pv.IsBinary() {
+	if pv.IsDir() || pv.IsBinary() {
+		lines := pv.Lines()
+		for row := 0; row < avail && off+row < len(lines); row++ {
 			fg := pal.TextDim
-			if strings.HasPrefix(line, "▸ ") {
+			if strings.HasPrefix(lines[off+row], "▸ ") {
 				fg = pal.Cyan
 			}
-			s.DrawTruncated(inner.X, y, inner.W, line, fg, pal.Bg, 0)
-			continue
+			s.DrawTruncated(inner.X, startY+row, inner.W, lines[off+row], fg, pal.Bg, 0)
 		}
-		num := fmt.Sprintf("%3d ", off+row+1)
-		nx := s.DrawText(inner.X, y, inner.W, num, pal.Muted, pal.Bg, 0)
-		s.DrawTruncated(nx, y, inner.X+inner.W-nx, line, previewLineColor(line, pal), pal.Bg, 0)
+		return
 	}
-}
-
-func previewLineColor(line string, pal render.Palette) vt.Color {
-	trimmed := strings.TrimSpace(line)
-	switch {
-	case strings.HasPrefix(trimmed, "//") || strings.HasPrefix(trimmed, "# ") || strings.HasPrefix(trimmed, "##"):
-		return pal.Cyan
-	case strings.HasPrefix(trimmed, "func ") || strings.HasPrefix(trimmed, "type ") || strings.HasPrefix(trimmed, "package "):
-		return pal.Amber
-	case strings.HasPrefix(trimmed, "- ") || strings.HasPrefix(trimmed, "* "):
-		return pal.Emerald
-	default:
-		return pal.TextDim
+	text := p.st.readPreview(inner.W, p.plain)
+	for row := 0; row < avail && off+row < text.Len(); row++ {
+		text.Draw(s, off+row, inner.X, startY+row, inner.W, pal.TextDim, pal.Bg, pal)
+	}
+	if at := text.Len() - off; pv.IsCut() && at < avail {
+		s.DrawTruncated(inner.X, startY+at, inner.W, "… the file goes on: g . reads it", pal.Muted, pal.Bg, 0)
 	}
 }
 

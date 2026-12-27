@@ -21,7 +21,7 @@ func twoPanes(t *testing.T) (u *pageTabsUI, quiet, asks render.Rect) {
 	u = newSideTabsUI(t, 180, 40)
 	u.mux.add("p-1", "One", "", "running")
 	u.mux.add("p-2", "Two", "", "running")
-	u.press("g", "3")
+	u.press("g", "4")
 	u.ask("ask1", "p-2")
 	u.screen()
 	return u, findHitZone(t, u.a, "page", "pane_slot", "p-1", -1).Rect, findHitZone(t, u.a, "page", "pane_slot", "p-2", -1).Rect
@@ -37,7 +37,7 @@ func TestADecisionIsNewUntilItWasOnTheScreen(t *testing.T) {
 	u.ask("ask1", "")
 	u.want("◆ 1 new decision", "Q ")
 	u.wantSide(22, "Decisions", "◆1")
-	u.press("g", "3")
+	u.press("g", "4")
 	u.want("◆ 1 new decision")
 	history := func() int {
 		rows, err := u.st.RecordHistory(t.Context(), domain.Ref{Kind: "decision", ID: "ask1"}, 9)
@@ -48,7 +48,7 @@ func TestADecisionIsNewUntilItWasOnTheScreen(t *testing.T) {
 	}
 	before := history()
 
-	u.press("g", "8")
+	u.press("g", "9")
 	u.screen() // the frame in which it was seen
 	u.want("? 1Q", "new decision")
 	if s := u.screen(); !strings.Contains(s, "◆ 1 new · N next") || !strings.Contains(s, "◆ Which one, ask1") {
@@ -57,9 +57,9 @@ func TestADecisionIsNewUntilItWasOnTheScreen(t *testing.T) {
 	if now := history(); now != before {
 		t.Errorf("looking wrote %d history rows", now-before)
 	}
-	u.press("g", "4")
+	u.press("g", "5")
 	u.screen()
-	u.press("g", "8")
+	u.press("g", "9")
 	if s := u.screen(); strings.Contains(s, "◆ Which one") {
 		t.Errorf("it is still new after coming back:\n%s", s)
 	}
@@ -76,9 +76,9 @@ func TestADecisionIsNewUntilItWasOnTheScreen(t *testing.T) {
 func TestTheSignOpensTheFirstNewDecision(t *testing.T) {
 	u := newSideTabsUI(t, 180, 40)
 	u.ask("old", "p-1")
-	u.press("g", "8")
+	u.press("g", "9")
 	u.screen()
-	u.press("g", "4")
+	u.press("g", "5")
 	u.ask("first", "p-2")
 	u.ask("second", "p-3")
 	u.want("◆ 2 new decisions")
@@ -151,7 +151,7 @@ func TestTheBorderMovesForFiveSecondsOnly(t *testing.T) {
 	if got := frames(runTime); got > 1 {
 		t.Errorf("%d frames after it", got)
 	}
-	u.press("g", "4")
+	u.press("g", "5")
 	u.screen()
 	n.visit(pageTasks, rec.CreatedAt) // a frame without the list
 	u.a.settleDecisionNews(rec.CreatedAt.Add(time.Second))
@@ -165,7 +165,7 @@ func TestTheRowRunsAfterANewDecisionAndEnds(t *testing.T) {
 		u := newSideTabsUI(t, 180, 40)
 		u.set("setting", domain.TabsPlaceSetting, "value", place)
 		u.set("setting", domain.DecisionBorderSetting, "value", domain.BorderOff)
-		u.press("g", "4")
+		u.press("g", "5")
 		colors := func() int {
 			u.screen()
 			r, seen := findHitZone(t, u.a, "shell", "tab", string(pageQuestions), -1).Rect, map[vt.Color]bool{}
@@ -196,7 +196,7 @@ func TestTheSignIsSmallInASmallWindowOrWhenYouSaySo(t *testing.T) {
 	u.ask("ask2", "")
 	u.make("Report1", "Report2")
 	u.want("◆ 2")
-	u.press("g", "3")
+	u.press("g", "4")
 	u.a.ui.majorMode = "terminal" // you type in a pane
 	u.want("◆ 2", "decisions")
 	u.a.ui.majorMode = "normal"

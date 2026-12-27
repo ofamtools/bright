@@ -70,6 +70,7 @@ const (
 	overlayAbout    overlayKind = "about"
 	overlayTasks    overlayKind = "tasks"
 	overlayFiles    overlayKind = "files"
+	overlayReader   overlayKind = "reader"
 	overlayCopyMode overlayKind = "copy_mode"
 	overlayMessages overlayKind = "messages"
 )
@@ -114,6 +115,7 @@ type dataCache struct {
 	videos         []domain.Record
 	links          []domain.Record
 	documents      []domain.Record
+	codeFiles      []domain.Record
 	contexts       []domain.Record
 	dirs           []domain.Record
 	files          []domain.Record
@@ -223,6 +225,7 @@ func (c *dataCache) projectList() []domain.Record       { return c.projects }
 func (c *dataCache) contextList() []domain.Record       { return c.contexts }
 func (c *dataCache) dirList() []domain.Record           { return c.dirs }
 func (c *dataCache) fileList() []domain.Record          { return c.files }
+func (c *dataCache) codeFileList() []domain.Record      { return c.codeFiles }
 func (c *dataCache) viewList() []domain.Record          { return c.views }
 func (c *dataCache) promptList() []domain.Record        { return c.prompts }
 func (c *dataCache) scopeList() []domain.Record         { return c.scopes }
@@ -317,6 +320,17 @@ func (u *uiState) detachTerminal() {
 func (u *uiState) hasOverlay() bool                { return u.overlay != overlayNone }
 func (u *uiState) currentOverlay() overlayKind     { return u.overlay }
 func (u *uiState) currentOverlayRect() render.Rect { return u.overlayRect }
+func (u *uiState) setOverlayInsert(on bool)        { u.overlayInsert = on }
+func (u *uiState) isPasting() bool                 { return u.pasting }
+func (u *uiState) setYank(rec *domain.Record, text string) {
+	if rec != nil {
+		cp := rec.Clone()
+		u.yankRec = &cp
+	} else {
+		u.yankRec = nil
+	}
+	u.yankText = text
+}
 func (u *uiState) clearOverlay() {
 	u.overlay = overlayNone
 	u.overlayInsert = false
@@ -333,11 +347,20 @@ func (u *uiState) isSearchEditing() bool             { return u.searchEditing }
 func (c *dataCache) laneRecords() []domain.Record    { return c.lanes }
 func (c *dataCache) pullRecords() []domain.Record    { return c.prs }
 func (c *dataCache) profileRecords() []domain.Record { return c.profiles }
+func (c *dataCache) tagRecords() []domain.Record     { return c.tags }
+func (c *dataCache) invalidateEpoch()                { c.epoch = -1 }
 func (u *uiState) isWinPrefixPending() bool          { return u.winPrefixPending }
 func (u *uiState) cachedLanes() []domain.Record      { return u.cache.laneRecords() }
 func (u *uiState) cachedPulls() []domain.Record      { return u.cache.pullRecords() }
 func (u *uiState) cachedProfiles() []domain.Record   { return u.cache.profileRecords() }
-func (u *uiState) resetOverlayScroll()               { u.overlayScroll = 0 }
+func (u *uiState) cachedTags() []domain.Record       { return u.cache.tagRecords() }
+func (u *uiState) setActiveTagFilter(tag string, invalidate bool) {
+	u.activeTagFilter = tag
+	if invalidate {
+		u.cache.invalidateEpoch()
+	}
+}
+func (u *uiState) resetOverlayScroll() { u.overlayScroll = 0 }
 
 func (u *uiState) settleOverlayScroll(cur, n, visible, scrolloff int) (top, bottom int) {
 	if u.overlay != u.overlayScrollKind {

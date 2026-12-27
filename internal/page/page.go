@@ -275,10 +275,13 @@ type Facts struct {
 	// Pane is the row of the selected terminal in the Workspace, on a page that shows one.
 	// The shell attaches, scrolls and copies that terminal.
 	Pane int
-	// Editing means that typed characters go to the page. Caret and TextLen describe
-	// its text.
+	// Editing means that typed characters go to the page. Caret, TextLen, and EditText
+	// describe its active text buffer.
 	Editing        bool
 	Caret, TextLen int
+	EditText       string
+	// TakesKeys means that each key in normal mode goes to the page first, as a Press.
+	TakesKeys bool
 	// CaretMotions means that column motions move the caret when the page is not Editing.
 	CaretMotions bool
 	// Places are the full paths on the disk that Show in Finder offers here, the first one
@@ -357,11 +360,13 @@ type Canvas struct {
 	Inset Inset
 }
 
-// Terminal is a request for a pane's screen in Area. Focused marks the one that keys go to
-// once it is attached.
+// Terminal is a request for a pane's screen in Area. Header is an optional 1-row strip
+// where the shell paints live/detached/copy-mode status. Focused marks the one that keys
+// go to once it is attached.
 type Terminal struct {
 	Pane    string
 	Area    render.Rect
+	Header  render.Rect
 	Focused bool
 }
 

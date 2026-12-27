@@ -68,7 +68,7 @@ func TestExtractInlineHashtags(t *testing.T) {
 	}
 }
 
-func TestExtractInlineHashtagsFromPropsAndKinds(t *testing.T) {
+func TestReadTagsFromPropsAndKinds(t *testing.T) {
 	props := map[string]any{
 		"title":       "Build #ui",
 		"body":        "Details with #perf and #ui",
@@ -76,10 +76,10 @@ func TestExtractInlineHashtagsFromPropsAndKinds(t *testing.T) {
 		"description": "Scope #area:tasks",
 		"ignored":     "Should ignore #other",
 	}
-	got := ExtractInlineHashtagsFromProps(props)
+	got := NewTagBook(nil).ReadTags(NounSchema{Kind: "task"}, props, true).Names()
 	want := []string{"ui", "perf", "review", "area:tasks"}
 	if !slices.Equal(got, want) {
-		t.Fatalf("ExtractInlineHashtagsFromProps = %v, want %v", got, want)
+		t.Fatalf("ReadTags = %v, want %v", got, want)
 	}
 
 	for _, kind := range []string{"task", "document", "pane", "turn", "question", "lane", "bookmark"} {

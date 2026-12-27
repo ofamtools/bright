@@ -148,6 +148,9 @@ func drawLine(l textLine, scr *render.Screen, x, y, w int, fg, bg vt.Color, attr
 			spAttrs |= vt.AttrItalic
 		case "code":
 			spFG = paint(pal, "emerald")
+		case "":
+		default: // the parts of a file have the name of their colour
+			spFG = paint(pal, sp.look)
 		}
 		x = scr.DrawText(x, y, right-x, sp.text, spFG, bg, spAttrs)
 	}

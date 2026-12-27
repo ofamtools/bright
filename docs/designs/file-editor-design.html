@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>File editor</title>
+<style>
+:root{--bg:#0f1119;--panel:#161925;--line:#272c3f;--text:#dfe2ec;--dim:#989fb6;--cyan:#38bdf8;--green:#34d399;--orange:#ff8a4c;--violet:#a78bfa;--gold:#facc15}
+*{box-sizing:border-box}body{background:var(--bg);color:var(--text);font:16px/1.55 -apple-system,"Segoe UI",sans-serif;margin:0 auto;max-width:1040px;padding:2.5rem 1.25rem 5rem}
+h1{font-size:2rem;line-height:1.2;margin:0 0 .4rem}h2{font-size:1.35rem;margin:3rem 0 .7rem;scroll-margin-top:1rem}
+p,li{max-width:70ch}.lead{font-size:1.12rem;color:var(--dim)}a{color:var(--cyan)}nav{display:flex;flex-wrap:wrap;gap:.4rem 1.1rem;margin:1.2rem 0 0}nav a{text-decoration:none}
+code,kbd{font-family:"SF Mono",Menlo,monospace;font-size:.85em}code{color:#e3b8f5}kbd{background:#222739;border-radius:4px;padding:.1em .45em;color:var(--gold)}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.95rem}th,td{text-align:left;vertical-align:top;padding:.55rem .8rem .55rem 0;border-bottom:1px solid var(--line)}th{color:var(--dim);font-weight:600;font-size:.86rem}td:first-child{font-weight:600}
+.tag{font-size:.72rem;font-weight:700;border-radius:4px;padding:.1em .5em;margin-left:.4em;background:#222739;color:var(--gold)}
+svg{max-width:100%;height:auto}svg text{font:14px -apple-system,"Segoe UI",sans-serif;fill:var(--text)}svg .d{fill:var(--dim);font-size:12px}
+</style></head><body>
+<h1>File editor</h1>
+<p class="lead">Change JSON, CSV, Markdown and other text files in Bright: as a tree, a table, an outline or text with Vim keys. All views change the same text.</p>
+<nav><a href="#idea">The idea</a><a href="#views">Views</a><a href="#save">Saving</a><a href="#index">Symbols</a><a href="#edges">Boundaries</a><a href="#settings">Settings</a><a href="#left">Left out</a></nav>
+
+<h2 id="idea">The idea</h2>
+<p>The text is the only truth. A view reads its structure from the text, and a change in it is a change to the text. So there is one undo, one thing to save, and what you did not touch stays as it was typed.</p>
+<svg viewBox="0 0 900 210" role="img" aria-label="Tree, table, outline and Vim keys all change one text, which is saved through file.write">
+<g fill="#161925" stroke="#272c3f"><rect x="10" y="10" width="170" height="40" rx="8"/><rect x="10" y="60" width="170" height="40" rx="8"/><rect x="10" y="110" width="170" height="40" rx="8"/><rect x="10" y="160" width="170" height="40" rx="8"/><rect x="330" y="70" width="200" height="70" rx="8" stroke="#38bdf8"/><rect x="690" y="70" width="200" height="70" rx="8"/></g>
+<g stroke="#989fb6" fill="none"><path d="M180 30 C260 30 260 95 330 95"/><path d="M180 80 C260 80 260 100 330 100"/><path d="M180 130 C260 130 260 108 330 108"/><path d="M180 180 C260 180 260 115 330 115"/><path d="M530 105 H690"/></g>
+<text x="26" y="35">Tree</text><text x="26" y="85">Table</text><text x="26" y="135">Outline</text><text x="26" y="185">Vim keys</text>
+<text x="346" y="100">One text</text><text class="d" x="346" y="120">undo, draft, search</text><text class="d" x="210" y="22">splices</text><text class="d" x="560" y="96">ctrl+s</text><text x="706" y="100">file.write</text><text class="d" x="706" y="120">checks, then renames</text></svg>
+
+<h2 id="views">Views</h2>
+<p><kbd>i</kbd> on a file opens it. <kbd>tab</kbd> goes to the next view, at the same place of the file.</p>
+<div class="scroll"><table><tr><th>File</th><th>Opens as</th><th>Then</th></tr>
+<tr><td>JSON, JSON Lines</td><td>tree</td><td>table of a list of objects, text</td></tr><tr><td>CSV, TSV</td><td>table</td><td>text</td></tr><tr><td>Markdown</td><td>text</td><td>outline, preview</td></tr><tr><td>Other text</td><td>text</td><td></td></tr></table></div>
+<p>A key that means nothing in the text goes on to Bright. So <kbd>g</kbd> <kbd>f</kbd> still goes to Files.</p>
+
+<h2 id="save">Saving</h2>
+<ul><li><b>Checked:</b> the editor knows which text it read. If the file is another one now, it asks before it saves.</li><li><b>In one move:</b> written beside the file and renamed. Links and the mode stay.</li><li><b>Not lost:</b> what is not saved is kept in a file that only you can read, in <code>drafts</code> beside the database. It comes back with the file, and undo takes it away.</li><li><b>Not in the database:</b> the text of a file never goes into Bright's records or history.</li><li><b>JSON that is not right</b> is only saved after a question.</li></ul>
+
+<h2 id="index">Symbols</h2>
+<div class="scroll"><table><tr><th>File</th><th>Holds</th><th>Does</th></tr>
+<tr><td><code>modal/editor.go</code> <span class="tag">NO BRIGHT IMPORT</span></td><td><code>Editor</code></td><td><code>Press</code> <code>Type</code> <code>Readline</code> <code>Execute</code> <code>Edit</code> <code>Undo</code></td></tr>
+<tr><td><code>structdoc/json*.go</code> <span class="tag">NO BRIGHT IMPORT</span></td><td><code>JSON</code> <code>Node</code></td><td><code>Query</code> <code>Set</code> <code>Insert</code> <code>Remove</code> <code>Move</code></td></tr>
+<tr><td><code>structdoc/table.go</code> <span class="tag">NO BRIGHT IMPORT</span></td><td><code>Table</code></td><td>cells, rows, columns</td></tr>
+<tr><td><code>structdoc/markdown.go</code> <span class="tag">NO BRIGHT IMPORT</span></td><td><code>Outline</code></td><td><code>Shift</code> <code>Move</code></td></tr>
+<tr><td><code>page/grid</code></td><td>no state</td><td>widths, header and rows, for the Data page and the editor</td></tr>
+<tr><td><code>page/editor/editor.go</code></td><td><code>Page</code></td><td>open files, keys, what the text editor asks for</td></tr>
+<tr><td><code>page/editor/file.go</code></td><td><code>file</code></td><td>text, structure, saving, draft</td></tr>
+<tr><td><code>page/editor/lens.go</code></td><td><code>lens</code> (interface)</td><td>one for each view: tree, sheet, head, text, preview</td></tr>
+<tr><td><code>app/editor_host.go</code></td><td><code>pageKeys</code></td><td>reads and writes files, sends keys to the page and takes them back</td></tr></table></div>
+
+<h2 id="edges">Boundaries</h2>
+<div class="scroll"><table><tr><th>From</th><th>To</th><th>How</th></tr>
+<tr><td>Shell</td><td>Page</td><td><code>Press</code> <code>Insert</code> <code>FileRead</code> <code>FileWritten</code></td></tr>
+<tr><td>Page</td><td>Shell</td><td><code>Pass</code> <code>ReadFile</code> <code>WriteFile</code> <code>KeepDraft</code></td></tr>
+<tr><td>Lens</td><td>File</td><td>methods; changes only through <code>change</code></td></tr>
+<tr><td>File</td><td>Text</td><td><code>modal.Editor</code> methods</td></tr>
+<tr><td>Host</td><td>Disk</td><td>the action <code>file.write</code>, which agents and the command line have too</td></tr></table></div>
+<p>For agents: <code>file.query</code> finds values in a JSON file, <code>file.set_value</code> changes one, <code>file.write</code> gives a file a new text.</p>
+
+<h2 id="settings">Settings</h2>
+<div class="scroll"><table><tr><th>Setting</th><th>Default</th><th>Off or on</th></tr>
+<tr><td><code>editor.structure_first</code></td><td>on</td><td>off: every file opens as text</td></tr><tr><td><code>editor.vim_keys</code></td><td>off</td><td>on: <kbd>:</kbd> <kbd>;</kbd> <kbd>,</kbd> are Vim's in the text</td></tr><tr><td><code>editor.wrap</code></td><td>on</td><td>off: the text moves sideways</td></tr><tr><td><code>editor.line_numbers</code></td><td>on</td><td>off: no numbers</td></tr></table></div>
+
+<h2 id="left">Left out</h2>
+<ul><li>Files over 8 MB, and files that are no UTF-8 text.</li><li>Steps that make new data: flatten, group, jq. o-json does that.</li><li>Copy mode still has its own motions. The <a href="../reports/modal-input-lib-report.md">library report</a> says how it can change.</li></ul>
+</body></html>

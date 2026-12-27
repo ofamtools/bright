@@ -5,7 +5,6 @@ import (
 	"iter"
 	"maps"
 	"slices"
-	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -27,6 +26,7 @@ import (
 	"bright/internal/page/custom"
 	"bright/internal/page/data"
 	"bright/internal/page/diff"
+	"bright/internal/page/editor"
 	"bright/internal/page/feed"
 	"bright/internal/page/files"
 	"bright/internal/page/focus"
@@ -34,7 +34,6 @@ import (
 	"bright/internal/page/helpers"
 	"bright/internal/page/noise"
 	"bright/internal/page/nouns"
-	"bright/internal/page/picker"
 	"bright/internal/page/pipelines"
 	"bright/internal/page/prompts"
 	"bright/internal/page/prs"
@@ -48,6 +47,7 @@ import (
 	"bright/internal/page/schedules"
 	"bright/internal/page/show"
 	"bright/internal/page/system"
+	"bright/internal/page/tags"
 	"bright/internal/page/tasks"
 	"bright/internal/page/today"
 	"bright/internal/page/topics"
@@ -94,6 +94,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageSchedules:  schedules.Spec(),
 		pageCustom:     custom.Spec(),
 		pageDiff:       diff.Spec(),
+		pageEditor:     editor.Spec(),
 		pageFiles:      filesPage,
 		pageReplay:     replay.Spec(),
 		pageSandbox:    sandbox.Spec(),
@@ -114,6 +115,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageNoise:        noise.Spec(),
 		pagePull:         pull.Spec(),
 		pageNouns:        nouns.Spec(),
+		pageTags:         tags.Spec(),
 		pageTopics:       topics.Spec(),
 		pageHelpers:      helpers.Spec(),
 		pageResult:       result.Spec(),
@@ -328,19 +330,6 @@ func (d pageSnapshot) Links(rec domain.Record) []view.Link { return d.app.rawLin
 
 func (a *App) dataVersion() int64 { return a.taskIndex.version() }
 
-func (a *App) showRef() domain.Ref {
-	f, ok := a.factsOf(pageShow)
-	if !ok {
-		return domain.Ref{}
-	}
-	return domain.Ref{Kind: f.Extra["refKind"], ID: f.Extra["refId"]}
-}
-
-func (a *App) showHasStack() bool {
-	f, ok := a.factsOf(pageShow)
-	return ok && f.Extra["stack"] != "" && f.Extra["stack"] != "0"
-}
-
 func (a *App) storedRecord(ref domain.Ref) (domain.Record, bool) { return a.reads.record(ref) }
 
 func (a *App) latestRecords(kind string, limit int) []domain.Record {
@@ -495,6 +484,8 @@ func (a *App) do(p page.Page, in page.Intent) {
 			a.handleReplayCapture(e)
 		case page.QuickTerminal:
 			a.quickSpawnAndAttachTerminal(e.TaskID)
+		default:
+			a.doForEditor(p, e)
 		}
 	}
 }
@@ -511,36 +502,6 @@ func (a *App) openFromPage(e page.Open) {
 	a.openHomeRef(e.Ref)
 }
 
-func (a *App) openPagePicker(p page.Page, e page.Pick) {
-	items := make([]picker.Item, len(e.Choices))
-	for i, c := range e.Choices {
-		items[i] = picker.Item{ID: c.ID, Label: c.Label, Detail: c.Detail, Badge: c.Badge, Color: c.Color}
-	}
-	choose := func(id string) {
-		if e.Action == "" {
-			a.do(p, page.Command{Name: e.Arg, Arg: id})
-			return
-		}
-		args := make(map[string]any, len(e.Args)+1)
-		for k, v := range e.Args {
-			args[k] = v
-		}
-		args[e.Arg] = id
-		a.runAction(e.Action, args)
-	}
-	if e.Many {
-		selected := map[string]bool{}
-		for _, id := range e.Selected {
-			selected[id] = true
-		}
-		ask := form.DropdownAsk{FieldIdx: -1, Title: e.Title, MultiSelect: true, Items: items, Selected: selected, Everything: e.Everything}
-		a.openDropdownDialog(ask, false, func(ids []string) { choose(strings.Join(ids, ",")) }, nil, nil)
-		return
-	}
-	a.openPicker(e.Title, e.Hint, items, func(item picker.Item) { choose(item.ID) })
-	a.enablePickerCreate(e.Create)
-}
-
 // A page can also be a modal: it is registered under an overlay kind, and ui.overlay says
 // which one is open, as for every other overlay. It takes all keys while it is open.
 
@@ -555,11 +516,8 @@ func (a *App) openModal(kind overlayKind, start page.Show) {
 // modalKey is false when no hosted modal is open, while a reply box inside it has focus,
 // or for modals that use shell bindings.
 func (a *App) modalKey(name, mode string) bool {
-	if a.replyFocused() {
-		return false
-	}
 	kind := a.ui.overlay
-	if kind == overlayTasks {
+	if a.replyFocused() || kind == overlayTasks {
 		return false
 	}
 	p, ok := a.hosted.modal(kind)
@@ -568,6 +526,9 @@ func (a *App) modalKey(name, mode string) bool {
 	}
 	guards := a.keyGuards()
 	maps.Copy(guards, p.Facts(newPageSnapshot(a)).Extra)
+	if a.cardModalLeaderKey(kind, name, mode, guards, p) {
+		return true
+	}
 	if k, ok := a.hosted.modalKey(kind, name, mode, guards); ok {
 		a.tellOpenModal(k.Intent)
 	} else if guards["leader"] == "true" {
@@ -622,7 +583,7 @@ func (a *App) drawHostedModal(r render.Rect, pal render.Palette) bool {
 	if kind == overlayTasks {
 		box = tasks.ModalBox(r, newPageSnapshot(a))
 	} else if a.dialogOpen() {
-		box = a.formBox(r, a.modalBox(r))
+		box = a.formBox(r, a.dialogBox(r))
 		if d, ok := p.(*confirm.Dialog); ok { // what somebody says yes to has to be readable
 			box = a.confirmBox(r, d)
 			d.Shown(time.Now())
@@ -863,6 +824,8 @@ func (a *App) cachedRecords(kind string) iter.Seq[domain.Record] {
 		return slices.Values(c.fileList())
 	case "document":
 		return slices.Values(c.documents)
+	case domain.CodeFileKind:
+		return slices.Values(c.codeFileList())
 	case "lane":
 		return slices.Values(c.lanes)
 	case "link":

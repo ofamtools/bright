@@ -147,6 +147,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	if p.editing != editNone {
 		f.Caret, f.TextLen = p.editBuf.Cursor(), p.editBuf.Len()
+		f.EditText = p.editBuf.String()
 	}
 
 	if listsFocused {
@@ -206,6 +207,10 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		}
 	case page.Edit:
 		return p.applyEdit(in.Op, s)
+	case page.ReplaceText:
+		if p.editing != editNone {
+			p.editBuf.ReplaceBeforeCaret(in.Back, in.Text)
+		}
 	case page.Created:
 		return p.onCreated(in.Record, s)
 	case page.Settle:
