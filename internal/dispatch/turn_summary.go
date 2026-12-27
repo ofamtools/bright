@@ -162,8 +162,8 @@ func (t *turnSummarizer) job(ctx context.Context, turn domain.Record, now time.T
 func (t *turnSummarizer) read(ctx context.Context, turn domain.Record, before store.SummaryCall, now time.Time) (j summaryJob, empty bool) {
 	whole := turntext.Whole(ctx, t.store, turn)
 	text := turntext.Answered(ctx, t.store, []domain.Record{whole})[0]
-	if before.TurnID != "" {
-		text = whole // all replies, so that nothing is lost which the first summary told
+	if before.TurnID != "" || questionFirst(ctx, t.store) {
+		text = whole // all replies: the answer can be in an early one, or in the summary before
 	}
 	sd := turnScope(ctx, t.store, text)
 	return newSummaryJob(turn, whole, sd, before, now), sd.empty
@@ -215,7 +215,7 @@ func (t *turnSummarizer) summarize(ctx context.Context, cfg SummaryConfig, job s
 			note := domain.FirstLine(domain.HideLikelySecrets(err.Error()))
 			return errors.Join(err, t.store.SaveSummaryCall(ctx, job.call(result, cost, note)))
 		}
-		text = domain.FormatAgentTurnSummary(out)
+		text = summaryOfTurn(sd, out)
 	}
 	rec, err := t.store.Get(ctx, turn)
 	if err != nil {
@@ -298,8 +298,22 @@ func (t *turnSummarizer) request(ctx context.Context, cfg SummaryConfig, job sum
 		Prompt: domain.BuildSummaryPrompt(domain.SummaryPromptInput{
 			Scope: domain.SummaryScopeTurn, TargetRef: turn, TargetTitle: sd.targetTitle, WriteMode: domain.SummaryWriteJSON,
 			CustomTemplate: saved.Template, ContextBlock: sd.contextText, ExistingTags: tags,
+			AnswerOnly: cfg.QuestionFirst,
 		}),
 	}
+}
+
+// questionFirst reads the form that summaries of turns have.
+func questionFirst(ctx context.Context, st *store.Store) bool {
+	return settingBool(ctx, st, domain.QuestionFirstSetting, true)
+}
+
+// turnSummaryWithoutModel is the summary from the words of the prompt and of the agent.
+func turnSummaryWithoutModel(ctx context.Context, st *store.Store, turn domain.Record) string {
+	if questionFirst(ctx, st) {
+		return domain.QuestionFirstWithoutModel(turn)
+	}
+	return domain.BuildTurnSummary(turn)
 }
 
 // turnScope is what a summary of a turn is made from. Give it a turn with its whole texts.
@@ -307,8 +321,11 @@ func turnScope(ctx context.Context, st *store.Store, turn domain.Record) scopeDa
 	sd := scopeData{
 		targetRef: turn.Ref(), paneID: turn.StringProp("paneId"), taskID: turn.StringProp("taskId"), laneID: turn.StringProp("laneId"),
 		targetTitle: cmp.Or(domain.FirstLine(domain.SaidText(turn)), turn.ID),
-		turnSum:     domain.BuildTurnSummary(turn), contextText: domain.RenderTurnSummaryContext(turn),
+		turnSum:     turnSummaryWithoutModel(ctx, st, turn), contextText: domain.RenderTurnSummaryContext(turn),
 		empty: !domain.TurnCanBeSummarized(turn),
+	}
+	if questionFirst(ctx, st) {
+		sd.asked = &turn
 	}
 	in := domain.TurnSummaryInput{Turn: turn}
 	if pane, err := st.Get(ctx, domain.Ref{Kind: "pane", ID: sd.paneID}); err == nil {

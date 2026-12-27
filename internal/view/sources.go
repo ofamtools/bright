@@ -133,7 +133,7 @@ func (b *binder) properties(rec domain.Record) []item {
 			return
 		}
 		seen[name] = true
-		text := cmp.Or(domain.FormatValue(raw), "—")
+		text := cmp.Or(domain.InLine(rec, name, domain.FormatValue(raw)), "—")
 		it := item{rec: rec, prop: name, vars: map[string]string{"name": name}}
 		if kind := b.target(rec.Kind, name); kind != "" {
 			if id, ok := raw.(string); ok && strings.TrimSpace(id) != "" {

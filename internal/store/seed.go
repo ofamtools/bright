@@ -2937,7 +2937,7 @@ func seedDefaultPrompts(ctx context.Context, s *Store) error {
 				"scopeKind":  "kind",
 				"group":      "digest",
 				"targetKind": "turn",
-				"body":       "Write a crisp 1-line outcome summary of this turn focused on observable results.",
+				"body":       turnPromptText,
 				"tags":       []string{"summarize", "digest"},
 			},
 		},

@@ -39,28 +39,28 @@ func holdsWord(text string) bool {
 }
 
 // BuildTurnSummary is a summary without a model: the first line of the prompt and the first
-// two of the answer. It is empty for a turn that cannot be summarized.
+// two of the answer, whole. It is empty for a turn that cannot be summarized.
 func BuildTurnSummary(turn Record) string {
 	if !TurnCanBeSummarized(turn) {
 		return ""
 	}
-	out := []string{trimLine(firstMeaningfulLine(WithoutOffLimitsNote(turn.StringProp("prompt"))), 120)}
+	out := []string{firstMeaningfulLine(WithoutOffLimitsNote(turn.StringProp("prompt")))}
 	answer := meaningfulLines(TurnAnswer(turn))
 	for _, line := range answer[:min(2, len(answer))] {
-		if line = trimLine(line, 120); line != out[0] {
+		if line != out[0] {
 			out = append(out, line)
 		}
 	}
 	return strings.Join(out, "\n")
 }
 
-// turnSays is what the report of a pane, task or lane tells about a turn: its summary, or else
-// its own words. There is none for a turn that cannot be summarized.
+// turnSays is what the report of a pane, task or lane tells about a turn: the answer in its
+// summary, because the report names the prompt itself, or else its own words. There is none for a turn that cannot be summarized.
 func turnSays(turn Record) []string {
 	if !TurnCanBeSummarized(turn) {
 		return nil
 	}
-	if summary := meaningfulLines(turn.StringProp("summary")); len(summary) > 0 {
+	if summary := meaningfulLines(SummaryAnswer(turn)); len(summary) > 0 {
 		return summary
 	}
 	return meaningfulLines(BuildTurnSummary(turn))
@@ -79,7 +79,18 @@ func tellingTurns(turns []Record) (telling []Record, others int) {
 // RenderTurnSummaryContext is all that a model gets of a turn: the prompt and the answer.
 func RenderTurnSummaryContext(turn Record) string {
 	return "Prompt:\n" + middleOut(HideLikelySecrets(strings.TrimSpace(WithoutOffLimitsNote(turn.StringProp("prompt")))), summaryPromptLength) +
-		"\n\nResponse:\n" + middleOut(HideLikelySecrets(strings.TrimSpace(turn.StringProp("response"))), summaryAnswerLength)
+		"\n\nResponse:\n" + shortReplies(HideLikelySecrets(strings.TrimSpace(turn.StringProp("response"))), summaryAnswerLength)
+}
+
+// shortReplies shortens a long response. Of several replies the first one keeps half of the room,
+// because the answer to the prompt is mostly there; the others share the rest.
+func shortReplies(response string, most int) string {
+	first, more, several := strings.Cut(response, answerGoesOn)
+	if !several || len([]rune(response)) <= most {
+		return middleOut(response, most)
+	}
+	first = middleOut(first, most/2)
+	return first + answerGoesOn + middleOut(more, most-len([]rune(first)))
 }
 
 // middleOut keeps the beginning and the end of a long text.

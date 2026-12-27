@@ -504,7 +504,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		if err != nil {
 			return Result{}, true, err
 		}
-		summary := domain.BuildTurnSummary(turntext.Read(ctx, d.store, rec))
+		summary := turnSummaryWithoutModel(ctx, d.store, turntext.Whole(ctx, d.store, rec))
 		if summary == "" {
 			return Result{ActionID: actionID, Message: nothingToSummarize, Done: rec}, true, nil
 		}

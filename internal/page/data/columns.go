@@ -97,7 +97,7 @@ func propertyTypeLabel(sc domain.NounSchema, rec domain.Record, prop string) str
 // cellTextSingleLine returns a single-line representation of rec's prop value for grid cells
 // and the bottom peek bar, preserving visibility of line breaks with "↵".
 func cellTextSingleLine(s page.Snapshot, rec domain.Record, prop string) string {
-	return grid.OneLine(s.Text(rec, prop))
+	return grid.OneLine(domain.InLine(rec, prop, s.Text(rec, prop)))
 }
 
 // cellRawText returns the raw stored string value for prop on rec.

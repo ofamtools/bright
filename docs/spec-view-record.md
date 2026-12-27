@@ -25,7 +25,7 @@ or `--shape lanes` for other shapes; MCP `view.use`), or `g V` on a record page.
 `record.show` is the way back to the plain page.
 
 Built-ins: `record.show` (= `record.hero` + `record.details`), `task.show`, `record.dots`,
-`task.dots`, `task.lanes`, `repo.show`, `worktree.show`, `turn.card`, `turn.open`, `turn.feed`, `turn.line`, `turn.answer`, `turn.title`, and `view.show` (the page of a view).
+`task.dots`, `task.lanes`, `repo.show`, `worktree.show`, `turn.card`, `turn.open`, `turn.feed`, `turn.line`, `turn.answer`, `turn.title`, `turn.show`, and `view.show` (the page of a view).
 
 ## Change one slot
 
@@ -103,6 +103,7 @@ Every key is optional.
 - `release`: `@main` (`"true"` for the answer itself), `@sign`, `@tone` (a colour), `@name`, `@says`, `@when`; in the section title `@title`
 - a section title or a `count`: `@count`
 - a turn whose text could not be read from the agent's file: `@note` says why, and that the answer is the text Bright had saved (and when that is cut short). The views that show a whole turn put it after the answer; the views of one line leave it out
+- a turn with a summary: `@summary` is the summary without the question that Bright put in front
 - a turn with several replies: its `response` is the last reply, the answer (`domain.LastReply`). `@earlier` says how many replies came before and the key that opens them in place (`Z`, the action `turn.toggle_replies`). The setting `turns.all_replies` shows all replies joined, as before
 - what the place offers: a card of a turn offers `@tail`, the last lines on the screen of its pane, for the newest turn of that pane
 
@@ -118,7 +119,9 @@ the page blank: `record.show` is drawn, under a line that names the node that is
 
 ## Where a turn is shown
 
-What a place says of a turn is a view record. None of them shows the summary.
+What a place says of a turn is a view record. Only the page of a turn (`turn.show`) shows the
+summary: whole, with the question first. A card shows the prompt itself, so take `@summary` there:
+the summary without the question.
 
 | View | Shape | Where |
 |---|---|---|
@@ -135,7 +138,7 @@ summary in place of the answer on the cards of Tasks:
 
 ```bash
 bright view slots turn.card                         # its slots, and what they show
-bright view set turn.card --slot answer --text '{summary|@answer|@tail}'
+bright view set turn.card --slot answer --text '{@summary|@answer|@tail}'
 bright view reset turn.card                         # back to the built-in
 ```
 
