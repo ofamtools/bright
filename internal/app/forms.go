@@ -633,6 +633,7 @@ func (a *App) customProperty() {
 	}
 	rec := fp.Record()
 	a.beginDraft("New property", []form.Field{textField("key", "Property Name", ""), textField("value", "Value", "")}, map[string]bool{"key": true}, nil, func(v map[string]any) {
+		rec := a.ensureFocusedFSRecord(rec)
 		a.runAction("record.set", map[string]any{"kind": rec.Kind, "id": rec.ID, "key": v["key"], "value": v["value"]})
 		if !a.ui.statusIsErr {
 			a.openRecordForm(rec)

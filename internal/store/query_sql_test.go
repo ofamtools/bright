@@ -122,3 +122,42 @@ func TestQueryRecordsJSONOperatorsCombinatorsAndSorting(t *testing.T) {
 		t.Fatalf("ExplainQuerySQL = %q args=%v", sqlStr, sqlArgs)
 	}
 }
+
+// The SQL may never drop a record that domain.MatchQueryCondition matches.
+func TestQueryRecordsMatchesNumbersBooleansAndEmptyValues(t *testing.T) {
+	st := openSeeded(t, false)
+	mustCreate(t, st, "task", "t-1", map[string]any{"title": "one", "score": 2, "flag": true, "memo": "nan"})
+	mustCreate(t, st, "task", "t-2", map[string]any{"title": "two", "score": 2.5, "flag": false, "memo": ""})
+	mustCreate(t, st, "task", "t-3", map[string]any{"title": "three", "score": 10})
+
+	for _, tc := range []struct {
+		field, op, value string
+		want             []string
+	}{
+		{"score", domain.QueryOpEq, "2", []string{"t-1"}},
+		{"score", domain.QueryOpEq, "2.0", []string{"t-1"}},
+		{"score", domain.QueryOpIn, "2.50, 10", []string{"t-2", "t-3"}},
+		{"flag", domain.QueryOpIn, "true", []string{"t-1"}},
+		{"flag", domain.QueryOpIn, "true, false", []string{"t-1", "t-2"}},
+		{"memo", domain.QueryOpEq, "", []string{"t-2", "t-3"}},
+		{"memo", domain.QueryOpEq, "NaN", []string{"t-1"}},
+		{"score", domain.QueryOpGt, "NaN", nil},
+		{"score", domain.QueryOpLt, "Inf", []string{"t-1", "t-2", "t-3"}},
+	} {
+		recs, err := st.QueryRecords(context.Background(), domain.Query{
+			Kind: "task", SortBy: "id",
+			Conditions: []domain.QueryCondition{{Field: tc.field, Op: tc.op, Value: tc.value}},
+		})
+		if err != nil {
+			t.Errorf("%s %s %q: %v", tc.field, tc.op, tc.value, err)
+			continue
+		}
+		var got []string
+		for _, r := range recs {
+			got = append(got, r.ID)
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s %s %q = %v, want %v", tc.field, tc.op, tc.value, got, tc.want)
+		}
+	}
+}

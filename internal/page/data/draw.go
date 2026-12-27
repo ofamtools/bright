@@ -165,7 +165,7 @@ func (p *Page) drawTable(c page.Canvas, r render.Rect, sc domain.NounSchema, s p
 		}
 	}
 	if focused {
-		explorerHint := " · q query · m mode · O edit · E expand · K peek · V schema"
+		explorerHint := " · q query · m mode · O edit · E expand · K peek"
 		c.Screen.DrawTruncated(hx, y, tblX+tblW-hx, hdr+viewHint+explorerHint, pal.Text, pal.Bg, vt.AttrBold)
 	} else {
 		c.Screen.DrawTruncated(hx, y, tblX+tblW-hx, hdr+"  (l / enter focus · / filter"+viewHint+")", pal.Text, pal.Bg, vt.AttrBold)
@@ -215,7 +215,7 @@ func (p *Page) drawTable(c page.Canvas, r render.Rect, sc domain.NounSchema, s p
 		}
 		emptyMsg := "No records yet — press n to create one."
 		if len(conds) > 0 {
-			emptyMsg = fmt.Sprintf("No %s records match the active query (%d filter(s)) — press X to clear or q to edit.", kind, len(conds))
+			emptyMsg = fmt.Sprintf("No %s records match the active query (%d filter(s)) — press q to edit or clear it.", kind, len(conds))
 		} else if filter != "" {
 			emptyMsg = fmt.Sprintf("No %s records match %q — press esc to clear filter.", kind, filter)
 		} else if scopedNoun {
@@ -336,7 +336,7 @@ func (p *Page) drawColumnMetaStrip(
 		parts = append(parts, fmt.Sprintf("sort:%s %s", scCol, arrow))
 	}
 	if len(p.activeConditions(kind)) == 0 {
-		parts = append(parts, "F +filter · Q queries · S save")
+		parts = append(parts, "F +filter · q query · Q saved")
 	}
 	if !hasRec {
 		parts = append(parts, "empty")

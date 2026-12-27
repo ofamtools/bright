@@ -72,8 +72,8 @@ func TestDataExplorerQueryBuilderFiltersSortSavedQueriesAndSchema(t *testing.T) 
 		t.Fatalf("expected query.save Run effect, got %#v", saveFx[0])
 	}
 
-	// 4. Schema Inspector drawer (V) displays noun properties and ad-hoc JSON props cleanly.
-	p.Do(page.Command{Name: "toggle_schema"}, s)
+	// 4. Schema Inspector drawer displays noun properties and ad-hoc JSON props cleanly.
+	p.Do(page.Command{Name: "query_menu_pick", Arg: queryMenuSchema}, s)
 	if p.Facts(s).Extra["schemaOpen"] != "true" {
 		t.Fatalf("expected schemaOpen=true")
 	}
@@ -84,8 +84,15 @@ func TestDataExplorerQueryBuilderFiltersSortSavedQueriesAndSchema(t *testing.T) 
 		t.Fatalf("expected Schema Inspector panel:\n%s", txt2)
 	}
 
-	// 5. Clear filters (X) restores all 3 tasks.
-	p.Do(page.Command{Name: "query_clear_filters"}, s)
+	// Keys that other actions already have on this page stay theirs (V: artifacts.browse; S, X: minor modes).
+	for _, k := range Spec().Keys {
+		if k.Name == "V" || k.Name == "S" || k.Name == "X" {
+			t.Errorf("Data page takes %q from the action that has it", k.Name)
+		}
+	}
+
+	// 5. Clear filters restores all 3 tasks.
+	p.Do(page.Command{Name: "query_menu_pick", Arg: queryMenuClearAll}, s)
 	if len(gotIDs()) != 3 {
 		t.Fatalf("expected 3 tasks after clearing filters, got %v", gotIDs())
 	}

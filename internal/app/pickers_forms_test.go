@@ -3,6 +3,8 @@ package app
 import (
 	"bytes"
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -14,6 +16,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/config"
 	"bright/internal/page/data"
+	"bright/internal/page/files"
 	"bright/internal/page/picker"
 	"bright/internal/pipeline"
 	"bright/internal/store"
@@ -395,6 +398,31 @@ func TestAddCustomPropertyForm(t *testing.T) {
 	h.press("ctrl+s")
 	if got := h.get("task", "task-01").StringProp("sprint"); got != "Winter = 3" {
 		t.Errorf("sprint = %q, want the value stored verbatim", got)
+	}
+}
+
+// An untracked file is only in memory. Its first new property saves it.
+func TestAddCustomPropertyToUntrackedFileSavesIt(t *testing.T) {
+	h := newUI(t)
+	path := filepath.Join(t.TempDir(), "notes.md")
+	if err := os.WriteFile(path, []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h.press("g", "f")
+	h.a.hosted.pages[pageFiles].(*files.Page).SetDir(filepath.Dir(path))
+	rec, ok := h.a.focusedRecord()
+	if !ok || rec.Kind != "file" {
+		t.Fatalf("focused record = %+v, want the file", rec)
+	}
+	h.press("e", "G", "enter")
+	h.fill("sprint", "Property Name")
+	h.fill("Winter", "Value")
+	if _, err := h.st.Get(context.Background(), rec.Ref()); err == nil {
+		t.Fatal("the file was saved before the property was submitted")
+	}
+	h.press("ctrl+s")
+	if got := h.get("file", rec.ID).StringProp("sprint"); got != "Winter" {
+		t.Errorf("sprint = %q, want Winter (status %q)", got, h.a.ui.statusMsg)
 	}
 }
 

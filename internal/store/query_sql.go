@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"sort"
-	"strconv"
 	"strings"
 
 	"bright/internal/domain"
@@ -134,6 +133,9 @@ func buildConditionSQL(cond domain.QueryCondition) (string, []any) {
 			[]any{jp, jp, jp}
 
 	case domain.QueryOpEq:
+		if strings.TrimSpace(cond.Value) == "" {
+			return buildConditionSQL(domain.QueryCondition{Field: cond.Field, Op: domain.QueryOpEmpty})
+		}
 		if b, ok := parseBoolToken(cond.Value); ok {
 			addExpr()
 			if b {
@@ -141,10 +143,13 @@ func buildConditionSQL(cond domain.QueryCondition) (string, []any) {
 			}
 			return "LOWER(CAST(" + expr + " AS TEXT)) IN ('0', 'false')", args
 		}
-		if num, err := strconv.ParseFloat(cond.Value, 64); err == nil {
+		if num, ok := domain.QueryNumber(cond.Value); ok {
+			// One argument for each placeholder, in the order of the text below.
+			addExpr()
+			args = append(args, cond.Value)
 			addExpr()
 			addExpr()
-			args = append(args, cond.Value, num)
+			args = append(args, num)
 			return "(LOWER(TRIM(CAST(" + expr + " AS TEXT))) = LOWER(?) OR (typeof(" + expr + ") IN ('integer','real') AND CAST(" + expr + " AS REAL) = ?))", args
 		}
 		addExpr()
@@ -175,7 +180,7 @@ func buildConditionSQL(cond domain.QueryCondition) (string, []any) {
 		if cond.Op == domain.QueryOpLt {
 			op = "<"
 		}
-		if num, err := strconv.ParseFloat(cond.Value, 64); err == nil {
+		if num, ok := domain.QueryNumber(cond.Value); ok {
 			addExpr()
 			addExpr()
 			addExpr()
@@ -189,17 +194,14 @@ func buildConditionSQL(cond domain.QueryCondition) (string, []any) {
 		return expr + " IS NOT NULL AND TRIM(CAST(" + expr + " AS TEXT)) != '' AND LOWER(TRIM(CAST(" + expr + " AS TEXT))) " + op + " LOWER(?)", args
 
 	case domain.QueryOpIn:
-		vals := cond.EffectiveValues()
-		if len(vals) == 0 {
-			return "", nil
+		// Each value is matched as "=" matches it, so booleans and numbers are found too.
+		var anyOf []string
+		for _, v := range cond.EffectiveValues() {
+			clause, cargs := buildConditionSQL(domain.QueryCondition{Field: cond.Field, Op: domain.QueryOpEq, Value: v})
+			anyOf = append(anyOf, "("+clause+")")
+			args = append(args, cargs...)
 		}
-		addExpr()
-		placeholders := make([]string, len(vals))
-		for i, v := range vals {
-			placeholders[i] = "LOWER(?)"
-			args = append(args, v)
-		}
-		return "LOWER(TRIM(CAST(" + expr + " AS TEXT))) IN (" + strings.Join(placeholders, ", ") + ")", args
+		return strings.Join(anyOf, " OR "), args
 	}
 	return "", nil
 }

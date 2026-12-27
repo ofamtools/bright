@@ -51,7 +51,7 @@ func querySettings() map[string]map[string]any {
 			"value":       true,
 			"valueType":   "bool",
 			"category":    "data",
-			"description": "Display the interactive JSON-property filter and sort bar on the Data Explorer page (q query menu, F add filter, Q saved queries, S save query).",
+			"description": "Display the interactive JSON-property filter and sort bar on the Data Explorer page (q query menu with save and clear, F add filter, Q saved queries).",
 		},
 		TableAutoExpandColSetting: {
 			"title":       "Auto-Expand Focused Table Column",

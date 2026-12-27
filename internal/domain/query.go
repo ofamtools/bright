@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -313,6 +314,12 @@ func isEmptyQueryValue(v any, exists bool) bool {
 	}
 }
 
+// QueryNumber reads raw as a finite number. "NaN" and "Inf" are text in a query.
+func QueryNumber(raw string) (float64, bool) {
+	n, err := strconv.ParseFloat(strings.TrimSpace(raw), 64)
+	return n, err == nil && !math.IsNaN(n) && !math.IsInf(n, 0)
+}
+
 func queryValuesEqual(raw any, want string) bool {
 	if raw == nil {
 		return want == ""
@@ -330,8 +337,8 @@ func queryValuesEqual(raw any, want string) bool {
 	if strings.EqualFold(got, strings.TrimSpace(want)) {
 		return true
 	}
-	if fa, errA := strconv.ParseFloat(got, 64); errA == nil {
-		if fb, errB := strconv.ParseFloat(strings.TrimSpace(want), 64); errB == nil {
+	if fa, okA := QueryNumber(got); okA {
+		if fb, okB := QueryNumber(want); okB {
 			return fa == fb
 		}
 	}
@@ -380,8 +387,8 @@ func CompareQueryValues(a, b any) int {
 	if sb == "" {
 		return -1
 	}
-	if fa, errA := strconv.ParseFloat(sa, 64); errA == nil {
-		if fb, errB := strconv.ParseFloat(sb, 64); errB == nil {
+	if fa, okA := QueryNumber(sa); okA {
+		if fb, okB := QueryNumber(sb); okB {
 			return cmp.Compare(fa, fb)
 		}
 	}

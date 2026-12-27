@@ -91,10 +91,7 @@ func Spec() page.Spec {
 			{Name: "alt+s", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "cycle_sort"}},
 			{Name: "q", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "query_menu"}},
 			{Name: "F", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "query_add_filter"}},
-			{Name: "X", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "query_clear_filters"}},
 			{Name: "Q", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "query_load_saved"}},
-			{Name: "S", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "query_save"}},
-			{Name: "V", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "toggle_schema"}},
 		},
 	}
 }

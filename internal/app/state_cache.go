@@ -216,22 +216,28 @@ func (a *App) enrichPaneInfo(p mux.PaneInfo) mux.PaneInfo {
 	return p
 }
 
+// pinnedInspectorRef is the record that the Inspector is pinned to, if it is pinned.
+func (u *uiState) pinnedInspectorRef() (domain.Ref, bool) {
+	ref := u.inspectorPinRef
+	return ref, u.inspectorPinned && ref.Kind != "" && ref.ID != ""
+}
+
 // inspectorRecord resolves the record currently displayed in the right-hand
 // Inspector drawer: either the pinned record (with live pane runtime overlay)
 // or the currently focused record when live-following.
 func (a *App) inspectorRecord() (domain.Record, bool, bool) {
-	if a.ui.inspectorPinned && a.ui.inspectorPinRef.Kind != "" && a.ui.inspectorPinRef.ID != "" {
-		if a.ui.inspectorPinRef.Kind == "pane" && a.mux != nil {
-			if p, ok := a.mux.Get(a.ui.inspectorPinRef.ID); ok {
+	if pin, pinned := a.ui.pinnedInspectorRef(); pinned {
+		if pin.Kind == "pane" && a.mux != nil {
+			if p, ok := a.mux.Get(pin.ID); ok {
 				return a.livePaneRecord(p), true, true
 			}
 		}
 		if a.store != nil {
-			if rec, err := a.store.Get(context.Background(), a.ui.inspectorPinRef); err == nil {
+			if rec, err := a.store.Get(context.Background(), pin); err == nil {
 				return rec, true, true
 			}
 		}
-		if vrec, ok := a.virtualFSRecord(a.ui.inspectorPinRef); ok {
+		if vrec, ok := a.virtualFSRecord(pin); ok {
 			return vrec, true, true
 		}
 		return domain.Record{}, false, true

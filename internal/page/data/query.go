@@ -152,13 +152,13 @@ func (p *Page) openQueryMenu(s page.Snapshot) []page.Effect {
 	if len(conds) > 0 {
 		choices = append(choices,
 			page.Choice{ID: queryMenuRemoveOne, Label: "− Remove a filter condition…", Detail: fmt.Sprintf("%d active condition(s)", len(conds)), Color: "amber"},
-			page.Choice{ID: queryMenuClearAll, Label: "✕ Clear all query filters", Detail: fmt.Sprintf("Remove all %d condition(s) on %s", len(conds), kind), Badge: "X", Color: "rose"},
+			page.Choice{ID: queryMenuClearAll, Label: "✕ Clear all query filters", Detail: fmt.Sprintf("Remove all %d condition(s) on %s", len(conds), kind), Color: "rose"},
 		)
 	}
 	choices = append(choices,
-		page.Choice{ID: queryMenuSave, Label: "★ Save current query…", Detail: domain.FormatQuerySummary(p.currentQuery(s)), Badge: "S", Color: "amber"},
+		page.Choice{ID: queryMenuSave, Label: "★ Save current query…", Detail: domain.FormatQuerySummary(p.currentQuery(s)), Color: "amber"},
 		page.Choice{ID: queryMenuLoad, Label: "⌕ Load saved query…", Detail: fmt.Sprintf("%d saved query record(s)", s.Count("query")), Badge: "Q", Color: "cyan"},
-		page.Choice{ID: queryMenuSchema, Label: "▤ Toggle Schema Inspector", Detail: fmt.Sprintf("Inspect %s columns, types, and references", kind), Badge: "V", Color: "blue"},
+		page.Choice{ID: queryMenuSchema, Label: "▤ Toggle Schema Inspector", Detail: fmt.Sprintf("Inspect %s columns, types, and references", kind), Color: "blue"},
 	)
 
 	return []page.Effect{page.Pick{
@@ -560,7 +560,7 @@ func (p *Page) openSavedQueryPicker(s page.Snapshot) []page.Effect {
 	curKind := p.kind(s)
 	recs := slices.Collect(s.Records("query"))
 	if len(recs) == 0 {
-		return []page.Effect{page.Status{Text: "No saved queries yet — press F to filter and S to save one"}}
+		return []page.Effect{page.Status{Text: "No saved queries yet — press F to filter, then q to save one"}}
 	}
 	// Put queries targeting the current noun first, then alphabetically by title.
 	slices.SortStableFunc(recs, func(a, b domain.Record) int {
@@ -668,7 +668,7 @@ func (p *Page) toggleSchema(s page.Snapshot) []page.Effect {
 	p.schemaOpen = !p.schemaOpen
 	if p.schemaOpen {
 		p.peekExpanded = false
-		return []page.Effect{page.Status{Text: fmt.Sprintf("Schema inspector open for %s (V close · W all cols)", p.kind(s))}}
+		return []page.Effect{page.Status{Text: fmt.Sprintf("Schema inspector open for %s (q menu closes it · W all cols)", p.kind(s))}}
 	}
 	return []page.Effect{page.Status{Text: "Schema inspector closed"}}
 }
@@ -702,7 +702,7 @@ func (p *Page) drawQueryBar(
 		x = c.Screen.DrawBadge(x, y, rightLimit, chip, pal.Bg, pal.Amber, false) + 1
 	}
 	if x < rightLimit-8 {
-		c.Screen.DrawTruncated(x+1, y, rightLimit-x-1, "F +add · X clear · S save", pal.Muted, pal.Bg, 0)
+		c.Screen.DrawTruncated(x+1, y, rightLimit-x-1, "F +add · q clear, save", pal.Muted, pal.Bg, 0)
 	}
 }
 
@@ -726,7 +726,7 @@ func (p *Page) drawSchemaPanel(
 		head += " · mode:" + sc.MinorMode
 	}
 	head += ") "
-	hint := " V close · F filter · W all cols "
+	hint := " q menu closes · F filter · W all cols "
 	hintW := runewidth.StringWidth(hint)
 	c.Screen.DrawTruncated(r.X+1, r.Y, max(0, r.W-hintW-2), head, pal.Blue, bg, vt.AttrBold)
 	if r.W > hintW+4 {
