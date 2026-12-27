@@ -74,12 +74,13 @@ func branchActions() []ActionSpec {
 		{
 			ID: "branch.find_breaking", Noun: "branch", Verb: "find_breaking", Tier: "atomic", Mode: "normal",
 			Title: "Which branch breaks it", ShortLabel: "find breaking",
-			Description: "Run a command with each branch alone, and say with which one it fails.",
+			Description: "Run a command with each branch alone, and say with which one it fails. The answer is found, none, or on_top when it fails only with the commit onTop.",
 			Params: []ParamSpec{
 				{Name: "path", Type: "dir", Description: "A folder in the repo (default: the folder you are in)"},
 				{Name: "base", Type: "string", Description: "The branch they go on (default: the main branch of the repo)"},
 				{Name: "branches", Type: "string", Required: true, Description: "Branches, separated by commas"},
 				{Name: "commits", Type: "string", KeepEmpty: true, Description: "The exact commit of each branch, in the same order. Without it the newest ones; given and empty is refused"},
+				{Name: "onTop", Type: "string", Description: "A commit that was made on all of them together and belongs to no branch. It is tried last, when all pass without it"},
 				{Name: "command", Type: "string", Required: true, Description: "It runs in a folder with the branches, also named in MERGED_FOLDER. BASE_FOLDER has the base alone: take a script that judges the branches from there"},
 				{Name: "minutes", Type: "int", Default: 30, Description: "How long one try may take. One that takes longer is stopped, and no branch is blamed for it"},
 			},
