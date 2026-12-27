@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -165,51 +166,37 @@ func (a *App) handleTerminalKey(k keymap.Key) {
 		return
 	}
 
+	leader := a.muxLeader()
 	if a.ui.leaderPending {
 		a.ui.leaderPending = false
-		switch k.Name {
-		case "d", "esc":
+		if k.Name == leader {
+			a.typeIntoPane(pane.ID, muxLeaderLiteralBytes(leader))
+			return
+		}
+		if b, ok := a.matchLiveLeaderBinding(leader, k.Name); ok {
+			a.runLivePaneAction(pane, leader, b)
+			return
+		}
+		if k.Name == "esc" {
 			a.ui.majorMode = "normal"
 			a.ui.activeTermPaneID = ""
 			a.resetPrefixes()
 			a.setStatus("Detached from "+pane.Title, false)
 			return
-		case "z":
-			// Live pane zoom/unzoom toggle (`ctrl+a z`) stays attached in live terminal mode!
-			if a.ui.overlay == overlayCard {
-				a.tellModal(overlayCard, feed.Zoom())
-				a.setStatus(fmt.Sprintf("Live modal zoom=%v (ctrl+a z toggle · ctrl+a d detach)", a.cardModalZoomed()), false)
-			} else {
-				a.setStatus(fmt.Sprintf("Live pane zoom=%v (ctrl+a z toggle · ctrl+a d detach)", a.toggleAgentsZoom()), false)
-			}
-			return
-		case "[":
-			// Enter tmux/Vim terminal copy mode from live PTY (returns to live PTY on exit).
-			a.openCopyMode(pane.ID, true, a.ui.overlay == overlayCard)
-			return
-		case "ctrl+a":
-			a.typeIntoPane(pane.ID, []byte{0x01})
-			return
-		default:
-			// Universal leader fallthrough: evaluate key as if in outside normal mode!
-			a.ui.majorMode = "normal"
-			a.ui.activeTermPaneID = ""
-			a.handleNormalKey(k)
-			if a.ui.page == pageAgents && a.ui.overlay == overlayNone {
-				// Stay detached if user switched page/opened overlay; otherwise stay normal or let them reattach.
-			}
-			return
 		}
+		// Universal leader fallthrough: evaluate key as if in outside normal mode!
+		a.ui.majorMode = "normal"
+		a.ui.activeTermPaneID = ""
+		a.handleNormalKey(k)
+		return
 	}
 
-	if k.Name == "ctrl+a" {
+	if k.Name == leader {
 		a.ui.leaderPending = true
 		return
 	}
-	if a.matchesDirectLiveDetach(k.Name) {
-		a.ui.detachTerminal()
-		a.resetPrefixes()
-		a.setStatus("Detached from "+pane.Title, false)
+	if b, ok := a.matchDirectLiveBinding(k.Name); ok {
+		a.runLivePaneAction(pane, leader, b)
 		return
 	}
 	if k.Name == "paste_start" {
@@ -228,16 +215,89 @@ func (a *App) typeIntoPane(paneID string, raw []byte) {
 	_ = send(a.mux, paneID, raw)
 }
 
-// matchesDirectLiveDetach checks whether keyName matches any enabled single-key
-// (non-chord) `pane.detach` binding in `minor.pane.live` (e.g., default `f14`, or
-// any custom key rebound by the owner).
-func (a *App) matchesDirectLiveDetach(keyName string) bool {
+func (a *App) runLivePaneAction(pane mux.PaneInfo, leader string, b keymap.Binding) {
+	switch b.Action {
+	case "pane.detach":
+		a.ui.detachTerminal()
+		a.resetPrefixes()
+		a.setStatus("Detached from "+pane.Title, false)
+	case "pane.zoom":
+		// Live pane zoom/unzoom toggle stays attached in live terminal mode!
+		if a.ui.overlay == overlayCard {
+			a.tellModal(overlayCard, feed.Zoom())
+			a.setStatus(fmt.Sprintf("Live modal zoom=%v (%s z toggle · %s d detach)", a.cardModalZoomed(), leader, leader), false)
+		} else {
+			a.setStatus(fmt.Sprintf("Live pane zoom=%v (%s z toggle · %s d detach)", a.toggleAgentsZoom(), leader, leader), false)
+		}
+	case "pane.copy_mode":
+		// Enter tmux/Vim terminal copy mode from live PTY (returns to live PTY on exit).
+		a.openCopyMode(pane.ID, true, a.ui.overlay == overlayCard)
+	default:
+		a.ui.detachTerminal()
+		a.resetPrefixes()
+		a.executeBoundAction(b.Action, b.Args)
+	}
+}
+
+func (a *App) liveTerminalFacts() domain.Facts {
+	facts := a.baseFacts()
+	facts.MajorMode = "terminal"
+	facts.LiveAttach = true
+	facts.MinorModes = a.minorModesForFacts(facts)
+	return facts
+}
+
+func (a *App) matchLiveLeaderBinding(leader, keyName string) (keymap.Binding, bool) {
+	if keyName == "" {
+		return keymap.Binding{}, false
+	}
+	want := leader + " " + keyName
+	facts := a.liveTerminalFacts()
+	for _, b := range a.keymap.ActiveBindings(facts) {
+		if b.Mode == "minor.pane.live" && b.Key == want {
+			return b, true
+		}
+	}
+	return keymap.Binding{}, false
+}
+
+// matchDirectLiveBinding checks whether keyName matches any enabled single-key
+// (non-chord) binding in `minor.pane.live` (e.g., default `f14` or custom `f16`
+// for `pane.detach`, or any custom single-key live binding).
+func (a *App) matchDirectLiveBinding(keyName string) (keymap.Binding, bool) {
 	if keyName == "" || strings.Contains(keyName, " ") {
+		return keymap.Binding{}, false
+	}
+	facts := a.liveTerminalFacts()
+	for _, b := range a.keymap.ActiveBindings(facts) {
+		if b.Mode == "minor.pane.live" && !strings.Contains(b.Key, " ") && b.Key == keyName {
+			return b, true
+		}
+	}
+	return keymap.Binding{}, false
+}
+
+func (a *App) tryFocusedDotMinorKey(keyName string) bool {
+	if !a.ui.dots.HasFocus() || keyName == "" || keyName == "esc" || keyName == "enter" || keyName == "." || keyName == "," {
+		return false
+	}
+	dotRec, ok := a.dotActionTarget()
+	if !ok || dotRec.Kind == "" {
 		return false
 	}
 	facts := a.baseFacts()
+	facts.FocusedKind = dotRec.Kind
+	facts.FocusedID = dotRec.ID
+	facts.HasFocus = true
+	facts.MinorModes = a.minorModes(dotRec.Kind, true)
+	facts.Extra = a.withPlace(maps.Clone(facts.Extra), dotRec, nil)
 	for _, b := range a.keymap.ActiveBindings(facts) {
-		if b.Mode == "minor.pane.live" && b.Action == "pane.detach" && !strings.Contains(b.Key, " ") && b.Key == keyName {
+		if !strings.HasPrefix(b.Mode, "minor.") || b.Mode == "minor.pane.live" {
+			continue
+		}
+		if b.Key == keyName {
+			a.takeVimCount(0)
+			a.executeActionForTarget(b.Action, b.Args, dotRec, true)
 			return true
 		}
 	}
@@ -323,6 +383,11 @@ func (a *App) handleNormalKey(k keymap.Key) {
 		a.sideTabsKey(k)
 		return
 	}
+	// User-defined custom bindings always outrank page-local keys and hardcoded defaults.
+	if k.Name != "esc" && !a.ui.isWinPrefixPending() && a.keymap.HasCustomMatch(k.Name, a.currentFacts()) {
+		a.resolveKey(k)
+		return
+	}
 	if !a.ui.isWinPrefixPending() && a.keymap.Pending() == "" && a.hosted.keysFirst(a.ui.page) && a.pageKey(k.Name, "normal") {
 		return
 	}
@@ -396,9 +461,14 @@ func (a *App) handleNormalKey(k keymap.Key) {
 	}
 
 	if a.keymap.Pending() == "" {
-		if k.Name == "enter" && a.ui.dots.HasFocus() {
-			a.resolveKey(k)
-			return
+		if a.ui.dots.HasFocus() {
+			if k.Name == "enter" {
+				a.resolveKey(k)
+				return
+			}
+			if a.tryFocusedDotMinorKey(k.Name) {
+				return
+			}
 		}
 
 		if a.pageKey(k.Name, "normal") {
@@ -424,7 +494,7 @@ func (a *App) handleNormalKey(k keymap.Key) {
 				a.navBack()
 				return
 			}
-		case "alt+i", "ctrl+shift+i":
+		case "ctrl+i", "alt+i", "ctrl+shift+i":
 			a.ui.vimCount = 0
 			a.navForward()
 			return

@@ -32,6 +32,11 @@ func (a *App) resolveKey(k keymap.Key) bool {
 	if res.Pending {
 		return true
 	}
+	if res.Cancelled {
+		a.takeVimCount(0)
+		a.setStatus("No binding for "+res.Sequence, false)
+		return true
+	}
 	count := a.takeVimCount(0)
 	if res.Matched {
 		args := res.Binding.Args

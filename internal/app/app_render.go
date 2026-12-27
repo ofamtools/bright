@@ -204,7 +204,7 @@ func (a *App) drawBottomBar(sw, y int, pal render.Palette, facts domain.Facts) {
 		x = a.screen.DrawBadge(x, y, sw, "CHORD: "+pending+" …", pal.Bg, pal.Amber, true) + 2
 	}
 	if a.ui.leaderPending || a.cardModalLeader() {
-		x = a.screen.DrawBadge(x, y, sw, "LEADER ctrl+a … (d detach · z zoom · [ copy | any outside key)", pal.Bg, pal.Amber, true) + 2
+		x = a.screen.DrawBadge(x, y, sw, "LEADER "+a.muxLeader()+" … (d detach · z zoom · [ copy | any outside key)", pal.Bg, pal.Amber, true) + 2
 	}
 	if a.ui.isWinPrefixPending() {
 		x = a.screen.DrawBadge(x, y, sw, "WIN ctrl+w … (h/j/k/l/w focus)", pal.Bg, pal.Cyan, true) + 2

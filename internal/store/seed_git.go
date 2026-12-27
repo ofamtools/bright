@@ -94,7 +94,13 @@ func seedLateDefaults(ctx context.Context, s *Store) error {
 	if err := seedChecklists(ctx, s); err != nil {
 		return err
 	}
-	for _, update := range []func(context.Context, *Store) error{hideCleanupOnWorkTabs, offerFilterModeWhereItWorks, numbersNameThePlace} {
+	for _, update := range []func(context.Context, *Store) error{
+		hideCleanupOnWorkTabs,
+		offerFilterModeWhereItWorks,
+		respectFocusedDotOnPaneAttach,
+		seedMissingNounMinorModes,
+		numbersNameThePlace,
+	} {
 		if err := update(ctx, s); err != nil {
 			return err
 		}

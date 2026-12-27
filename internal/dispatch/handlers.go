@@ -89,6 +89,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	case "helper.list", "helper.show", "helper.stop":
 		return d.dispatchHelper(ctx, actionID, args)
 
+	case "binding.gaps":
+		return d.dispatchBindingGaps(ctx)
+
 	case "offlimits.list", "offlimits.add", "offlimits.remove", "record.toggle_off_limits":
 		return d.dispatchOffLimits(ctx, actionID, args)
 

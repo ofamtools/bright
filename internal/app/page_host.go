@@ -557,11 +557,8 @@ func (a *App) openModal(kind overlayKind, start page.Show) {
 // modalKey is false when no hosted modal is open, while a reply box inside it has focus,
 // or for modals that use shell bindings.
 func (a *App) modalKey(name, mode string) bool {
-	if a.replyFocused() {
-		return false
-	}
 	kind := a.ui.overlay
-	if kind == overlayTasks {
+	if a.replyFocused() || kind == overlayTasks {
 		return false
 	}
 	p, ok := a.hosted.modal(kind)
@@ -570,6 +567,9 @@ func (a *App) modalKey(name, mode string) bool {
 	}
 	guards := a.keyGuards()
 	maps.Copy(guards, p.Facts(newPageSnapshot(a)).Extra)
+	if a.cardModalLeaderKey(kind, name, mode, guards, p) {
+		return true
+	}
 	if k, ok := a.hosted.modalKey(kind, name, mode, guards); ok {
 		a.tellOpenModal(k.Intent)
 	} else if guards["leader"] == "true" {

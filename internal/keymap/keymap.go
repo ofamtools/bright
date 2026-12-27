@@ -18,10 +18,11 @@ type Binding = catalog.DefaultBinding
 
 // MatchResult describes the result of feeding a key into the Resolver.
 type MatchResult struct {
-	Matched  bool
-	Pending  bool
-	Binding  Binding
-	Sequence string
+	Matched   bool
+	Pending   bool
+	Cancelled bool
+	Binding   Binding
+	Sequence  string
 }
 
 // Resolver evaluates Vim major modes, Emacs stackable minor modes, multi-key chord
@@ -30,6 +31,7 @@ type MatchResult struct {
 type Resolver struct {
 	mu       sync.RWMutex
 	bindings []Binding
+	custom   []bool
 	pending  []string
 }
 
@@ -137,12 +139,15 @@ func (r *Resolver) Reload(cat *catalog.Catalog, customRecords []domain.Record) {
 	})
 
 	bindings := make([]Binding, len(list))
+	custom := make([]bool, len(list))
 	for i, e := range list {
 		bindings[i] = e.binding
+		custom[i] = e.custom
 	}
 
 	r.mu.Lock()
 	r.bindings = bindings
+	r.custom = custom
 	// Preserve r.pending across live store refreshes (e.g. background pane/pipeline
 	// status updates) so an in-progress chord never silently cancels mid-sequence.
 	r.mu.Unlock()
@@ -205,21 +210,44 @@ func (r *Resolver) Feed(keyName string, facts domain.Facts) MatchResult {
 		return MatchResult{Matched: true, Binding: *exact, Sequence: seq}
 	}
 
-	// No match on extended sequence; reset pending and retry single key if we had a prefix.
+	// No match on extended sequence: cancel the failed chord without firing the trailing key
+	// as a standalone command (e.g. `z d` must not fall through to `d` archive).
 	if len(r.pending) > 0 {
 		r.pending = nil
-		for i := range active {
-			b := active[i]
-			if b.Key == keyName {
-				return MatchResult{Matched: true, Binding: b, Sequence: keyName}
-			}
-			if strings.HasPrefix(b.Key, keyName+" ") {
-				r.pending = []string{keyName}
-				return MatchResult{Pending: true, Sequence: keyName}
-			}
-		}
+		return MatchResult{Cancelled: true, Sequence: seq}
 	}
 	return MatchResult{}
+}
+
+// HasCustomMatch reports whether keyName (alone or extending a pending chord) matches
+// an active user-defined (non-builtin) binding for facts.
+func (r *Resolver) HasCustomMatch(keyName string, facts domain.Facts) bool {
+	if keyName == "" {
+		return false
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	seqTokens := append(append([]string(nil), r.pending...), keyName)
+	seq := strings.Join(seqTokens, " ")
+	prefix := seq + " "
+	seenKey := map[string]struct{}{}
+	for i, b := range r.bindings {
+		if !modeMatches(b.Mode, facts) || !EvalWhen(b.When, facts) {
+			continue
+		}
+		if _, dup := seenKey[b.Key]; dup {
+			continue
+		}
+		seenKey[b.Key] = struct{}{}
+		if !r.custom[i] {
+			continue
+		}
+		if b.Key == seq || strings.HasPrefix(b.Key, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 // ActiveBindings returns every currently applicable binding for Inspector Top Actions,

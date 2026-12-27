@@ -402,7 +402,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		a.terms.clearScroll(target.ID)
 		a.ui.activeTermPaneID = target.ID
 		a.ui.majorMode = "terminal"
-		return dispatch.Result{Message: "Attached live PTY " + target.Title + " (ctrl+a d to detach)"}, true, nil
+		return dispatch.Result{Message: "Attached live PTY " + target.Title + " (" + a.muxLeader() + " d to detach)"}, true, nil
 	case "pane.detach":
 		a.ui.majorMode = "normal"
 		a.ui.activeTermPaneID = ""
