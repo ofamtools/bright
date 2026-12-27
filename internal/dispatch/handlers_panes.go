@@ -11,6 +11,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/mux"
 	"bright/internal/store"
+	"bright/internal/turns"
 	"bright/internal/turntext"
 )
 
@@ -174,19 +175,16 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		d.recordCwdUsage(ctx, paneRec.StringProp("cwd"), primaryProj)
 		paneRec = d.syncPaneLaneGraph(ctx, paneRec, laneID, orchestratorPaneID)
 		if prompt != "" {
-			turnProps := map[string]any{
-				"role":    "user",
-				"status":  "working",
-				"harness": harness,
-				"prompt":  prompt,
-				"paneId":  paneRec.ID,
-				"taskId":  taskID,
-				"unread":  true,
-			}
-			if lid := strings.TrimSpace(paneRec.StringProp("laneId")); lid != "" {
-				turnProps["laneId"] = lid
-			}
-			turnRec, err := d.store.Create(ctx, "turn", "", turnProps)
+			turnRec, err := turns.For(d.store).Begin(ctx, turns.BeginInput{
+				Role:    "user",
+				Status:  "working",
+				Harness: harness,
+				Prompt:  prompt,
+				PaneID:  paneRec.ID,
+				TaskID:  taskID,
+				LaneID:  strings.TrimSpace(paneRec.StringProp("laneId")),
+				Unread:  true,
+			})
 			if err != nil {
 				return Result{}, true, fmt.Errorf("record feed turn for %s: %w", paneRec.ID, err)
 			}
@@ -253,8 +251,11 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 			setter.SetAgentStatus(paneID, state)
 		}
 		_, _ = d.store.Upsert(ctx, "pane", paneID, map[string]any{"runStatus": state})
-		newest, _ := d.store.SettleTurns(ctx, paneID)
-		if tr, ok := newest[paneID]; ok {
+		_, _ = turns.For(d.store).Settle(ctx, paneID, func(newest map[string]domain.Record) (domain.Record, map[string]any, bool) {
+			tr, ok := newest[paneID]
+			if !ok {
+				return domain.Record{}, nil, false
+			}
 			if state == "idle" {
 				state = "done" // an agent that reports idle has finished its turn
 			}
@@ -262,8 +263,8 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 			if summary != "" {
 				patch["response"] = summary
 			}
-			_, _ = d.store.Patch(ctx, tr.Ref(), patch)
-		}
+			return tr, patch, true
+		})
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Agent %s -> %s", paneID, state)}, true, nil
 
 	case "pane.send":
@@ -281,14 +282,14 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 			return sending.result(actionID), true, nil
 		}
 		paneRec, _ := d.store.Get(ctx, domain.Ref{Kind: "pane", ID: id})
-		turnRec, err := d.store.Create(ctx, "turn", "", map[string]any{
-			"role":    "user",
-			"status":  "working",
-			"harness": paneRec.StringProp("harness"),
-			"prompt":  text,
-			"paneId":  id,
-			"taskId":  paneRec.StringProp("taskId"),
-			"unread":  true,
+		turnRec, err := turns.For(d.store).Begin(ctx, turns.BeginInput{
+			Role:    "user",
+			Status:  "working",
+			Harness: paneRec.StringProp("harness"),
+			Prompt:  text,
+			PaneID:  id,
+			TaskID:  paneRec.StringProp("taskId"),
+			Unread:  true,
 		})
 		if err != nil {
 			return Result{}, true, fmt.Errorf("record feed turn for %s: %w", id, err)
@@ -368,14 +369,14 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		if harness == "" {
 			harness = d.store.DefaultHarness(ctx)
 		}
-		rec, err := d.store.Create(ctx, "turn", "", map[string]any{
-			"role":    strArg(args, "role"),
-			"status":  strArg(args, "status"),
-			"harness": harness,
-			"prompt":  strArg(args, "prompt"),
-			"paneId":  strArg(args, "paneId"),
-			"taskId":  strArg(args, "taskId"),
-			"unread":  true,
+		rec, err := turns.For(d.store).Begin(ctx, turns.BeginInput{
+			Role:    strArg(args, "role"),
+			Status:  strArg(args, "status"),
+			Harness: harness,
+			Prompt:  strArg(args, "prompt"),
+			PaneID:  strArg(args, "paneId"),
+			TaskID:  strArg(args, "taskId"),
+			Unread:  true,
 		})
 		if err != nil {
 			return Result{}, true, err
@@ -441,14 +442,14 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 			}
 		}
 		if replyRec.ID == "" {
-			replyRec, err = d.store.Create(ctx, "turn", "", map[string]any{
-				"role":    "user",
-				"status":  "working",
-				"harness": harness,
-				"prompt":  text,
-				"paneId":  paneID,
-				"taskId":  orig.StringProp("taskId"),
-				"unread":  true,
+			replyRec, err = turns.For(d.store).Begin(ctx, turns.BeginInput{
+				Role:    "user",
+				Status:  "working",
+				Harness: harness,
+				Prompt:  text,
+				PaneID:  paneID,
+				TaskID:  orig.StringProp("taskId"),
+				Unread:  true,
 			})
 			if err != nil {
 				return Result{}, true, err
@@ -512,7 +513,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		if summary == "" {
 			return Result{ActionID: actionID, Message: nothingToSummarize, Done: rec}, true, nil
 		}
-		updated, err := d.store.SetProperty(ctx, rec.Ref(), "summary", summary)
+		updated, err := turns.For(d.store).SetProperty(ctx, rec, "summary", summary)
 		if err != nil {
 			return Result{}, true, err
 		}

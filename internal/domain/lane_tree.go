@@ -10,29 +10,12 @@ type LaneArchivePolicy struct {
 // StrictMergedPolicy requires EVERY node in the tree (root + all descendants) to be `merged`.
 func StrictMergedPolicy() LaneArchivePolicy { return LaneArchivePolicy{AllowCancelled: false} }
 
-// LaneTree is an encapsulated, immutable unit representing one root lane and its full
-// descendant subtree. Construct once from LaneForest; query any derived answer in any order.
+// LaneTree is an immutable view over one root lane and its descendant subtree inside a LaneForest.
+// Construct once from LaneForest; every query delegates to the canonical forest without copying maps.
 type LaneTree struct {
-	root     Record
-	nodes    []Record            // root + all descendants in deterministic pre-order
-	children map[string][]Record // parentID -> direct children within this subtree
-}
-
-func buildLaneTree(root Record, srcChildren map[string][]Record) LaneTree {
-	var nodes []Record
-	children := make(map[string][]Record)
-	var walk func(Record)
-	walk = func(n Record) {
-		nodes = append(nodes, n)
-		if kids := srcChildren[n.ID]; len(kids) > 0 {
-			children[n.ID] = slices.Clone(kids)
-			for _, ch := range kids {
-				walk(ch)
-			}
-		}
-	}
-	walk(root)
-	return LaneTree{root: root, nodes: nodes, children: children}
+	forest LaneForest
+	root   Record
+	nodes  []Record // root + all descendants in deterministic pre-order
 }
 
 // Root returns the root lane record of this tree.
@@ -54,12 +37,12 @@ func (t LaneTree) Leaves() []Record {
 	if len(t.nodes) == 0 {
 		return nil
 	}
-	if len(t.children[t.root.ID]) == 0 {
+	if len(t.forest.Children(t.root.ID)) == 0 {
 		return []Record{t.root}
 	}
 	var out []Record
 	for _, n := range t.nodes[1:] {
-		if len(t.children[n.ID]) == 0 {
+		if len(t.forest.Children(n.ID)) == 0 {
 			out = append(out, n)
 		}
 	}
@@ -73,43 +56,35 @@ func (t LaneTree) SubtreeOf(id string) (LaneTree, bool) {
 	}
 	for _, n := range t.nodes {
 		if n.ID == id {
-			return buildLaneTree(n, t.children), true
+			return LaneTree{forest: t.forest, root: n, nodes: t.forest.Subtree(id)}, true
 		}
 	}
 	return LaneTree{}, false
 }
 
-// WorkDoneNodes returns the leaf nodes whose implementation work is done or merged.
-func (t LaneTree) WorkDoneNodes() []Record {
+func filterLaneNodes(nodes []Record, match func(LaneState) bool) []Record {
 	var out []Record
-	for _, n := range t.Leaves() {
-		if LaneStateOf(n).WorkDone() {
+	for _, n := range nodes {
+		if match(LaneStateOf(n)) {
 			out = append(out, n)
 		}
 	}
 	return out
+}
+
+// WorkDoneNodes returns the leaf nodes whose implementation work is done or merged.
+func (t LaneTree) WorkDoneNodes() []Record {
+	return filterLaneNodes(t.Leaves(), LaneState.WorkDone)
 }
 
 // MergedNodes returns the leaf nodes that have landed in the target branch.
 func (t LaneTree) MergedNodes() []Record {
-	var out []Record
-	for _, n := range t.Leaves() {
-		if LaneStateOf(n).Merged() {
-			out = append(out, n)
-		}
-	}
-	return out
+	return filterLaneNodes(t.Leaves(), LaneState.Merged)
 }
 
 // UnmergedNodes returns every node (root OR descendant) that does NOT yet satisfy policy.
 func (t LaneTree) UnmergedNodes(policy LaneArchivePolicy) []Record {
-	var blockers []Record
-	for _, n := range t.nodes {
-		if !LaneStateOf(n).ArchiveSatisfied(policy.AllowCancelled) {
-			blockers = append(blockers, n)
-		}
-	}
-	return blockers
+	return filterLaneNodes(t.nodes, func(s LaneState) bool { return !s.ArchiveSatisfied(policy.AllowCancelled) })
 }
 
 // TotalCount returns the number of actionable leaf work units in the tree.
@@ -134,23 +109,13 @@ func (t LaneTree) AllMerged() bool {
 // HasPartialMerge reports whether at least one node is merged while other nodes are not.
 // Partial merges never mutate or inherit `merged` onto the parent lane.
 func (t LaneTree) HasPartialMerge() bool {
-	merged := 0
-	for _, n := range t.nodes {
-		if LaneStateOf(n).Merged() {
-			merged++
-		}
-	}
+	merged := len(filterLaneNodes(t.nodes, LaneState.Merged))
 	return merged > 0 && merged < len(t.nodes)
 }
 
 // HasRunning reports whether any node in the tree is actively running.
 func (t LaneTree) HasRunning() bool {
-	for _, n := range t.nodes {
-		if LaneStateOf(n).Running() {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(t.nodes, func(n Record) bool { return LaneStateOf(n).Running() })
 }
 
 // EffectiveRank computes the tree's display urgency across root AND descendants,
@@ -174,10 +139,5 @@ func (t LaneTree) Archivable(policy LaneArchivePolicy) bool {
 	if len(t.nodes) == 0 || len(t.UnmergedNodes(policy)) > 0 {
 		return false
 	}
-	for _, n := range t.nodes {
-		if LaneStateOf(n).Merged() {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(t.nodes, func(n Record) bool { return LaneStateOf(n).Merged() })
 }

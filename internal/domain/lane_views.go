@@ -19,16 +19,9 @@ const (
 // LaneParentGroup is a pure value object representing one Wave, Feature, Dual-Parent,
 // or Tree group of lanes along with live progress totals.
 type LaneParentGroup struct {
-	Dimension string
-	Key       string
-	Label     string
-	Wave      string
-	Feature   string
-	Lanes     []Record
-	Total     int
-	Done      int
-	Running   int
-	Blocked   int
+	Dimension, Key, Label, Wave, Feature string
+	Lanes                                []Record
+	Total, Done, Running, Blocked        int
 }
 
 // LaneGroupingModes returns the 4 concrete display modes cycled on Tasks > Lanes.
@@ -38,50 +31,22 @@ func LaneGroupingModes() []string {
 
 // NormalizeLaneGrouping normalizes a configured lane grouping mode.
 func NormalizeLaneGrouping(raw string) string {
-	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case LaneGroupWave:
-		return LaneGroupWave
-	case LaneGroupFeature:
-		return LaneGroupFeature
-	case LaneGroupBoth:
-		return LaneGroupBoth
-	case LaneGroupTree:
-		return LaneGroupTree
+	switch s := strings.ToLower(strings.TrimSpace(raw)); s {
+	case LaneGroupWave, LaneGroupFeature, LaneGroupBoth, LaneGroupTree:
+		return s
 	default:
 		return LaneGroupAuto
 	}
 }
 
-// IsLaneRunning reports whether a lane or run status indicates active execution.
-func IsLaneRunning(status string) bool {
-	return ParseLaneState(status).Running()
-}
+func IsLaneRunning(status string) bool   { return ParseLaneState(status).Running() }
+func IsLaneDone(status string) bool      { return ParseLaneState(status).WorkDone() }
+func IsLaneBlocked(status string) bool   { return ParseLaneState(status).Attention() }
+func HasRunningLane(lanes []Record) bool { return BuildLaneForest(lanes).HasRunning() }
 
-// IsLaneDone reports whether a lane or run status represents completed work.
-func IsLaneDone(status string) bool {
-	return ParseLaneState(status).WorkDone()
-}
-
-// IsLaneBlocked reports whether a lane or run status needs attention.
-func IsLaneBlocked(status string) bool {
-	return ParseLaneState(status).Attention()
-}
-
-// HasRunningLane reports whether any lane or run in lanes is currently running.
-func HasRunningLane(lanes []Record) bool {
-	for _, r := range lanes {
-		if IsLaneRunning(LaneStatus(r)) {
-			return true
-		}
-	}
-	return false
-}
-
-// ResolveLaneGrouping resolves "auto" into "wave" whenever any lane is running,
-// falling back to "tree" otherwise. Explicit modes pass through unchanged.
+// ResolveLaneGrouping resolves "auto" into "wave" whenever any lane is running, falling back to "tree".
 func ResolveLaneGrouping(configured string, lanes []Record) string {
-	mode := NormalizeLaneGrouping(configured)
-	if mode != LaneGroupAuto {
+	if mode := NormalizeLaneGrouping(configured); mode != LaneGroupAuto {
 		return mode
 	}
 	if HasRunningLane(lanes) {
@@ -96,13 +61,11 @@ func NormalizeWaveName(raw string) string {
 	if s == "" {
 		return ""
 	}
-	lower := strings.ToLower(s)
-	if strings.HasPrefix(lower, "wave:") {
-		slug := strings.TrimSpace(s[len("wave:"):])
-		if slug == "" {
-			return ""
+	if strings.HasPrefix(strings.ToLower(s), "wave:") {
+		if slug := strings.TrimSpace(s[len("wave:"):]); slug != "" {
+			return "wave:" + slug
 		}
-		return "wave:" + slug
+		return ""
 	}
 	return "wave:" + s
 }
@@ -119,43 +82,14 @@ func directLaneWave(rec Record) string {
 		}
 	}
 	if strings.EqualFold(strings.TrimSpace(rec.StringProp("laneKind")), "wave") {
-		if w := NormalizeWaveName(cmp.Or(rec.Title(), rec.ID)); w != "" {
-			return w
-		}
-	}
-	return ""
-}
-
-// LaneWaveParent resolves a lane's Wave parent from its `wave` property, a `wave:*` tag,
-// or an ancestor wave parent lane in byID (cycle-safe).
-func LaneWaveParent(rec Record, byID map[string]Record) string {
-	if w := directLaneWave(rec); w != "" {
-		return w
-	}
-	if len(byID) == 0 {
-		return ""
-	}
-	seen := map[string]bool{rec.ID: true}
-	for pid := strings.TrimSpace(rec.StringProp("parentId")); pid != "" && !seen[pid]; {
-		seen[pid] = true
-		parent, ok := byID[pid]
-		if !ok {
-			break
-		}
-		if w := directLaneWave(parent); w != "" {
-			return w
-		}
-		pid = strings.TrimSpace(parent.StringProp("parentId"))
+		return NormalizeWaveName(cmp.Or(rec.Title(), rec.ID))
 	}
 	return ""
 }
 
 func isFeatureTag(tag string) bool {
 	norm := strings.ToLower(NormalizeTagName(tag))
-	if norm == "" || norm == "lane" || strings.HasPrefix(norm, "wave:") {
-		return false
-	}
-	return true
+	return norm != "" && norm != "lane" && !strings.HasPrefix(norm, "wave:")
 }
 
 func directLaneFeatures(rec Record) []string {
@@ -166,14 +100,13 @@ func directLaneFeatures(rec Record) []string {
 		if !isFeatureTag(norm) {
 			return
 		}
-		key := strings.ToLower(norm)
-		if !seen[key] {
+		if key := strings.ToLower(norm); !seen[key] {
 			seen[key] = true
 			out = append(out, norm)
 		}
 	}
 	if feat := strings.TrimSpace(rec.StringProp("feature")); feat != "" {
-		for _, part := range strings.Split(feat, ",") {
+		for part := range strings.SplitSeq(feat, ",") {
 			add(part)
 		}
 	}
@@ -183,14 +116,9 @@ func directLaneFeatures(rec Record) []string {
 	return out
 }
 
-// LaneFeatureTags resolves a lane's Feature parent tags (from its `feature` prop and
-// non-wave, non-"lane" tags, falling back to its nearest ancestor lane with feature tags).
-func LaneFeatureTags(rec Record, byID map[string]Record) []string {
-	if feats := directLaneFeatures(rec); len(feats) > 0 {
-		return feats
-	}
-	if len(byID) == 0 {
-		return nil
+func resolveFromAncestors[T any](rec Record, byID map[string]Record, direct func(Record) (T, bool)) T {
+	if v, ok := direct(rec); ok {
+		return v
 	}
 	seen := map[string]bool{rec.ID: true}
 	for pid := strings.TrimSpace(rec.StringProp("parentId")); pid != "" && !seen[pid]; {
@@ -199,28 +127,37 @@ func LaneFeatureTags(rec Record, byID map[string]Record) []string {
 		if !ok {
 			break
 		}
-		if feats := directLaneFeatures(parent); len(feats) > 0 {
-			return feats
+		if v, ok := direct(parent); ok {
+			return v
 		}
 		pid = strings.TrimSpace(parent.StringProp("parentId"))
 	}
-	return nil
+	var zero T
+	return zero
 }
 
-// CollectLaneTags returns all distinct filterable tags across lanes (feature tags first,
-// then wave:* tags), excluding the boilerplate "lane" tag.
+// LaneWaveParent resolves a lane's Wave parent from its `wave` property, a `wave:*` tag, or an ancestor lane.
+func LaneWaveParent(rec Record, byID map[string]Record) string {
+	return resolveFromAncestors(rec, byID, func(r Record) (string, bool) { w := directLaneWave(r); return w, w != "" })
+}
+
+// LaneFeatureTags resolves a lane's Feature parent tags, falling back to its nearest ancestor with feature tags.
+func LaneFeatureTags(rec Record, byID map[string]Record) []string {
+	return resolveFromAncestors(rec, byID, func(r Record) ([]string, bool) { f := directLaneFeatures(r); return f, len(f) > 0 })
+}
+
+// CollectLaneTags returns all distinct filterable tags across lanes (feature tags first, then wave:* tags).
 func CollectLaneTags(lanes []Record) []string {
 	if len(lanes) == 0 {
 		return nil
 	}
-	byID := laneMapByID(lanes)
-	featSeen := map[string]string{}
-	waveSeen := map[string]string{}
+	forest := BuildLaneForest(lanes)
+	featSeen, waveSeen := map[string]string{}, map[string]string{}
 	for _, r := range lanes {
-		if w := LaneWaveParent(r, byID); w != "" {
+		if w := forest.WaveOf(r.ID); w != "" {
 			waveSeen[strings.ToLower(w)] = w
 		}
-		for _, ft := range LaneFeatureTags(r, byID) {
+		for _, ft := range forest.FeaturesOf(r.ID) {
 			featSeen[strings.ToLower(ft)] = ft
 		}
 		for _, tg := range r.Tags() {
@@ -233,67 +170,85 @@ func CollectLaneTags(lanes []Record) []string {
 			}
 		}
 	}
-	feats := make([]string, 0, len(featSeen))
-	for _, v := range featSeen {
-		feats = append(feats, v)
+	sortedVals := func(m map[string]string) []string {
+		out := make([]string, 0, len(m))
+		for _, v := range m {
+			out = append(out, v)
+		}
+		slices.SortFunc(out, func(a, b string) int { return cmp.Compare(strings.ToLower(a), strings.ToLower(b)) })
+		return out
 	}
-	slices.SortFunc(feats, func(a, b string) int { return cmp.Compare(strings.ToLower(a), strings.ToLower(b)) })
-	waves := make([]string, 0, len(waveSeen))
-	for _, v := range waveSeen {
-		waves = append(waves, v)
-	}
-	slices.SortFunc(waves, func(a, b string) int { return cmp.Compare(strings.ToLower(a), strings.ToLower(b)) })
-	return append(feats, waves...)
+	return append(sortedVals(featSeen), sortedVals(waveSeen)...)
 }
 
-// FilterLanesByTag narrows lanes to those matching tag (either a direct tag, a resolved
-// feature tag, or a wave:* parent). Empty or "all" returns lanes unchanged.
+// FilterLanesByTag narrows lanes to those matching tag (direct tag, resolved feature tag, or wave:* parent).
 func FilterLanesByTag(lanes []Record, tag string) []Record {
 	norm := NormalizeTagName(tag)
 	if norm == "" || strings.EqualFold(norm, "all") {
 		return lanes
 	}
-	byID := laneMapByID(lanes)
+	forest := BuildLaneForest(lanes)
 	wantWave := ""
 	if strings.HasPrefix(strings.ToLower(norm), "wave:") {
 		wantWave = NormalizeWaveName(norm)
 	}
-	out := make([]Record, 0, len(lanes))
-	for _, r := range lanes {
-		if r.HasTag(norm) {
-			out = append(out, r)
-			continue
+	return filterRecords(lanes, func(r Record) bool {
+		return r.HasTag(norm) ||
+			(wantWave != "" && strings.EqualFold(forest.WaveOf(r.ID), wantWave)) ||
+			slices.ContainsFunc(forest.FeaturesOf(r.ID), func(ft string) bool { return strings.EqualFold(ft, norm) })
+	})
+}
+
+func waveBuckets(forest LaneForest, lanes []Record) []LaneParentGroup {
+	return bucketLaneGroups(lanes, LaneGroupWave, func(r Record) []string { return []string{forest.WaveOf(r.ID)} },
+		func(w string) (string, string, string) { return cmp.Or(w, "No Wave"), w, "" })
+}
+
+func featureBuckets(forest LaneForest, lanes []Record) []LaneParentGroup {
+	return bucketLaneGroups(lanes, LaneGroupFeature, func(r Record) []string {
+		if feats := forest.FeaturesOf(r.ID); len(feats) > 0 {
+			return feats
 		}
-		if wantWave != "" && strings.EqualFold(LaneWaveParent(r, byID), wantWave) {
-			out = append(out, r)
-			continue
+		return []string{""}
+	}, func(ft string) (string, string, string) {
+		if ft == "" {
+			return "Untagged", "", ""
 		}
-		if slices.ContainsFunc(LaneFeatureTags(r, byID), func(ft string) bool { return strings.EqualFold(ft, norm) }) {
-			out = append(out, r)
-		}
-	}
-	return out
+		return "#" + ft, "", ft
+	})
 }
 
 // GroupLanes groups lanes according to mode ("auto", "wave", "feature", "both", "tree").
-// Multi-tag lanes appear cleanly under each of their feature tag parents in "feature" and "both" modes.
 func GroupLanes(lanes []Record, mode string) []LaneParentGroup {
 	if len(lanes) == 0 {
 		return nil
 	}
-	resolved := ResolveLaneGrouping(mode, lanes)
-	if resolved == LaneGroupTree {
-		return []LaneParentGroup{buildLaneParentGroup(LaneGroupTree, "", "Tree", "", "", lanes)}
+	forest := BuildLaneForest(lanes)
+	resolved := NormalizeLaneGrouping(mode)
+	if resolved == LaneGroupAuto {
+		if forest.HasRunning() {
+			resolved = LaneGroupWave
+		} else {
+			resolved = LaneGroupTree
+		}
 	}
-
-	byID := laneMapByID(lanes)
 	switch resolved {
 	case LaneGroupWave:
-		return groupLanesByWave(lanes, byID)
+		return waveBuckets(forest, lanes)
 	case LaneGroupFeature:
-		return groupLanesByFeature(lanes, byID)
+		return featureBuckets(forest, lanes)
 	case LaneGroupBoth:
-		return groupLanesByBoth(lanes, byID)
+		var out []LaneParentGroup
+		for _, wg := range waveBuckets(forest, lanes) {
+			for _, fg := range featureBuckets(forest, wg.Lanes) {
+				key := wg.Wave + "|" + fg.Feature
+				if wg.Wave == "" && fg.Feature == "" {
+					key = ""
+				}
+				out = append(out, buildLaneParentGroup(LaneGroupBoth, key, dualParentLabel(wg.Wave, fg.Feature), wg.Wave, fg.Feature, fg.Lanes))
+			}
+		}
+		return out
 	default:
 		return []LaneParentGroup{buildLaneParentGroup(LaneGroupTree, "", "Tree", "", "", lanes)}
 	}
@@ -305,16 +260,16 @@ func LaneGroupProgressLabel(g LaneParentGroup) string {
 		return "0/0"
 	}
 	base := fmt.Sprintf("%d/%d", g.Done, g.Total)
-	if g.Running > 0 {
+	switch {
+	case g.Running > 0:
 		return fmt.Sprintf("%s · %d running", base, g.Running)
-	}
-	if g.Done == g.Total {
+	case g.Done == g.Total:
 		return base + " done"
-	}
-	if g.Blocked > 0 {
+	case g.Blocked > 0:
 		return fmt.Sprintf("%s · %d attention", base, g.Blocked)
+	default:
+		return base
 	}
-	return base
 }
 
 func laneMapByID(lanes []Record) map[string]Record {
@@ -328,101 +283,55 @@ func laneMapByID(lanes []Record) map[string]Record {
 }
 
 func buildLaneParentGroup(dim, key, label, wave, feature string, rows []Record) LaneParentGroup {
-	g := LaneParentGroup{
-		Dimension: dim,
-		Key:       key,
-		Label:     label,
-		Wave:      wave,
-		Feature:   feature,
-		Lanes:     rows,
-		Total:     len(rows),
-	}
+	g := LaneParentGroup{Dimension: dim, Key: key, Label: label, Wave: wave, Feature: feature, Lanes: rows, Total: len(rows)}
 	for _, r := range rows {
-		st := LaneStatus(r)
+		st := LaneStateOf(r)
 		switch {
-		case IsLaneDone(st):
+		case st.WorkDone():
 			g.Done++
-		case IsLaneRunning(st):
+		case st.Running():
 			g.Running++
-		case IsLaneBlocked(st):
+		case st.Attention():
 			g.Blocked++
 		}
 	}
 	return g
 }
 
-func groupLanesByWave(lanes []Record, byID map[string]Record) []LaneParentGroup {
-	order := []string{}
-	buckets := map[string][]Record{}
-	labels := map[string]string{}
+func bucketLaneGroups(lanes []Record, dim string, keysOf func(Record) []string, describe func(string) (label, wave, feature string)) []LaneParentGroup {
+	var order []string
+	buckets, rawKey := map[string][]Record{}, map[string]string{}
 	for _, r := range lanes {
-		w := LaneWaveParent(r, byID)
-		key := strings.ToLower(w)
-		if _, exists := buckets[key]; !exists {
-			order = append(order, key)
-			labels[key] = w
-		}
-		buckets[key] = append(buckets[key], r)
-	}
-	groups := make([]LaneParentGroup, 0, len(order))
-	for _, key := range order {
-		w := labels[key]
-		lbl := w
-		if lbl == "" {
-			lbl = "No Wave"
-		}
-		groups = append(groups, buildLaneParentGroup(LaneGroupWave, w, lbl, w, "", buckets[key]))
-	}
-	sortLaneGroups(groups)
-	return groups
-}
-
-func groupLanesByFeature(lanes []Record, byID map[string]Record) []LaneParentGroup {
-	order := []string{}
-	buckets := map[string][]Record{}
-	labels := map[string]string{}
-	for _, r := range lanes {
-		feats := LaneFeatureTags(r, byID)
-		if len(feats) == 0 {
-			feats = []string{""}
-		}
-		for _, ft := range feats {
-			key := strings.ToLower(ft)
-			if _, exists := buckets[key]; !exists {
-				order = append(order, key)
-				labels[key] = ft
+		for _, k := range keysOf(r) {
+			norm := strings.ToLower(k)
+			if _, exists := buckets[norm]; !exists {
+				order, rawKey[norm] = append(order, norm), k
 			}
-			buckets[key] = append(buckets[key], r)
+			buckets[norm] = append(buckets[norm], r)
 		}
 	}
 	groups := make([]LaneParentGroup, 0, len(order))
-	for _, key := range order {
-		ft := labels[key]
-		lbl := "#" + ft
-		if ft == "" {
-			lbl = "Untagged"
-		}
-		groups = append(groups, buildLaneParentGroup(LaneGroupFeature, ft, lbl, "", ft, buckets[key]))
+	for _, norm := range order {
+		raw := rawKey[norm]
+		lbl, wave, feat := describe(raw)
+		groups = append(groups, buildLaneParentGroup(dim, raw, lbl, wave, feat, buckets[norm]))
 	}
-	sortLaneGroups(groups)
-	return groups
-}
-
-func groupLanesByBoth(lanes []Record, byID map[string]Record) []LaneParentGroup {
-	waves := groupLanesByWave(lanes, byID)
-	var out []LaneParentGroup
-	for _, wg := range waves {
-		subFeats := groupLanesByFeature(wg.Lanes, byID)
-		for _, fg := range subFeats {
-			key := wg.Wave + "|" + fg.Feature
-			if wg.Wave == "" && fg.Feature == "" {
-				key = ""
+	slices.SortStableFunc(groups, func(a, b LaneParentGroup) int {
+		if (a.Key == "") != (b.Key == "") {
+			if a.Key == "" {
+				return 1
 			}
-			lbl := dualParentLabel(wg.Wave, fg.Feature)
-			out = append(out, buildLaneParentGroup(LaneGroupBoth, key, lbl, wg.Wave, fg.Feature, fg.Lanes))
+			return -1
 		}
-	}
-	return out
+		if (a.Running > 0) != (b.Running > 0) {
+			if a.Running > 0 {
+				return -1
+			}
+			return 1
+		}
+		return 0
+	})
+	return groups
 }
 
 func dualParentLabel(wave, feature string) string {
@@ -436,28 +345,4 @@ func dualParentLabel(wave, feature string) string {
 	default:
 		return "Ungrouped"
 	}
-}
-
-// sortLaneGroups puts running named groups first, then remaining named groups in their
-// existing order, and unassigned groups (Key == "") last.
-func sortLaneGroups(groups []LaneParentGroup) {
-	slices.SortStableFunc(groups, func(a, b LaneParentGroup) int {
-		aUn := a.Key == ""
-		bUn := b.Key == ""
-		if aUn != bUn {
-			if aUn {
-				return 1
-			}
-			return -1
-		}
-		aRun := a.Running > 0
-		bRun := b.Running > 0
-		if aRun != bRun {
-			if aRun {
-				return -1
-			}
-			return 1
-		}
-		return 0
-	})
 }

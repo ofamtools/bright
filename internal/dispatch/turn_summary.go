@@ -12,6 +12,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/store"
+	"bright/internal/turns"
 	"bright/internal/turntext"
 )
 
@@ -234,7 +235,7 @@ func (t *turnSummarizer) summarize(ctx context.Context, cfg SummaryConfig, job s
 	if !job.mayReplace(rec) {
 		return nil // written by hand in the meantime
 	}
-	if _, err := t.store.SetProperty(ctx, turn, "summary", text); err != nil {
+	if _, err := turns.For(t.store).SetProperty(ctx, rec, "summary", text); err != nil {
 		return err
 	}
 	if cfg.AutoTag {

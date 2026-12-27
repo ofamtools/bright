@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"bright/internal/domain"
+	"bright/internal/turns"
 )
 
 func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string, args map[string]any) (Result, bool, error) {
@@ -70,13 +71,13 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 			}
 			return Result{ActionID: actionID, Message: fmt.Sprintf("Launched %s review pane for %s", harness, rec.ID), Done: spRes.Data, UIEffect: "focus_agents"}, true, nil
 		}
-		turnRec, err := d.store.Create(ctx, "turn", "", map[string]any{
-			"role":    "user",
-			"status":  "queued",
-			"harness": harness,
-			"prompt":  prompt,
-			"taskId":  rec.StringProp("taskId"),
-			"unread":  true,
+		turnRec, err := turns.For(d.store).Begin(ctx, turns.BeginInput{
+			Role:    "user",
+			Status:  "queued",
+			Harness: harness,
+			Prompt:  prompt,
+			TaskID:  rec.StringProp("taskId"),
+			Unread:  true,
 		})
 		if err != nil {
 			return Result{}, true, err

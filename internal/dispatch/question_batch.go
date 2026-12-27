@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"bright/internal/domain"
+	"bright/internal/turns"
 )
 
 func (d *Dispatcher) dispatchQuestionBatchAction(ctx context.Context, actionID string, args map[string]any) (Result, bool, error) {
@@ -277,24 +278,18 @@ func (d *Dispatcher) dispatchQuestionSubmitBatch(ctx context.Context, actionID s
 					"deliveredAt": deliveredAt,
 				})
 			}
-			turnProps := map[string]any{
-				"title":       fmt.Sprintf("Questionnaire Answered: %s", batchTitle),
-				"role":        "user",
-				"status":      "working",
-				"prompt":      markdown,
-				"unread":      false,
-				"harness":     cmp.Or(pInfo.Harness, d.store.DefaultHarness(ctx)),
-				"paneId":      paneID,
-				"batchId":     batchID,
-				"deliveredAt": deliveredAt,
-			}
-			if taskID != "" {
-				turnProps["taskId"] = taskID
-			}
-			if laneID != "" {
-				turnProps["laneId"] = laneID
-			}
-			if tr, terr := d.store.Create(ctx, "turn", "", turnProps); terr == nil {
+			if tr, terr := turns.For(d.store).Begin(ctx, turns.BeginInput{
+				Title:   fmt.Sprintf("Questionnaire Answered: %s", batchTitle),
+				Role:    "user",
+				Status:  "working",
+				Prompt:  markdown,
+				Unread:  false,
+				Harness: cmp.Or(pInfo.Harness, d.store.DefaultHarness(ctx)),
+				PaneID:  paneID,
+				TaskID:  taskID,
+				LaneID:  laneID,
+				Extra:   map[string]any{"batchId": batchID, "deliveredAt": deliveredAt},
+			}); terr == nil {
 				turnID = tr.ID
 				var turnParents []domain.Ref
 				if taskID != "" {

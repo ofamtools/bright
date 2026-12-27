@@ -11,6 +11,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/store"
+	"bright/internal/turns"
 )
 
 // PaneText is a text for the program in a pane.
@@ -403,16 +404,15 @@ func (d *Dispatcher) paneName(ctx context.Context, paneID string) string {
 // recordTurn puts a text that went out into the Feed.
 func (d *Dispatcher) recordTurn(ctx context.Context, t PaneText) (domain.Record, error) {
 	pane := d.paneRecord(ctx, t.PaneID)
-	props := map[string]any{
-		"role": "user", "status": "working", "prompt": t.Text, "unread": true,
-		"harness": pane.StringProp("harness"), "paneId": t.PaneID, "taskId": cmp.Or(t.TaskID, pane.StringProp("taskId")),
+	var extra map[string]any
+	if t.BatchID != "" {
+		extra = map[string]any{"batchId": t.BatchID}
 	}
-	for key, value := range map[string]string{"title": t.Title, "laneId": t.LaneID, "batchId": t.BatchID} {
-		if value != "" {
-			props[key] = value
-		}
-	}
-	turn, err := d.store.Create(ctx, "turn", "", props)
+	turn, err := turns.For(d.store).Begin(ctx, turns.BeginInput{
+		Role: "user", Status: "working", Prompt: t.Text, Unread: true,
+		Harness: pane.StringProp("harness"), PaneID: t.PaneID, TaskID: cmp.Or(t.TaskID, pane.StringProp("taskId")),
+		Title: t.Title, LaneID: t.LaneID, Extra: extra,
+	})
 	if err != nil {
 		return turn, fmt.Errorf("record feed turn: %w", err)
 	}

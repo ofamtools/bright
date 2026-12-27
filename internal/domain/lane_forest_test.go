@@ -48,4 +48,10 @@ func TestLaneForestPostOrder(t *testing.T) {
 	if !slices.Equal(gotLeaf, []string{"leaf-a"}) {
 		t.Fatalf("PostOrder(leaf-a) = %v, want [leaf-a]", gotLeaf)
 	}
+	if desc := idsOf(forest.Descendants("mid")); !slices.Equal(desc, []string{"leaf-a", "leaf-b"}) {
+		t.Fatalf("Descendants(mid) = %v, want [leaf-a leaf-b]", desc)
+	}
+	if anc := idsOf(forest.Ancestors("leaf-a")); !slices.Equal(anc, []string{"mid", "root"}) {
+		t.Fatalf("Ancestors(leaf-a) = %v, want [mid root]", anc)
+	}
 }
