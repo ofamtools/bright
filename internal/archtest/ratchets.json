@@ -29,16 +29,13 @@
     }
   },
   "headroom": {
-    "why": "No package that is listed has headroom, except two: arch/p1a-omdweb-stage4 takes internal/mdweb out of the repo and adds 6 lines to cmd/bright and 11 to internal/web, and goes out with or before this file. When it is out, set the two numbers to what they are then and packages to {}. A new package may have newPackage lines before it needs an entry.",
-    "default": 0,
+    "why": "While several branches of the refactoring go out side by side, a listed package may grow by a few lines of glue, so that they do not fail each other. Set default to 0 when they are out. A new package may have newPackage lines before it needs an entry.",
+    "default": 25,
     "newPackage": 600,
-    "packages": {
-      "cmd/bright": 6,
-      "internal/web": 11
-    }
+    "packages": {}
   },
   "packages": {
-    "cmd/bright": 1427,
+    "cmd/bright": 1433,
     "internal/agenthook": 118,
     "internal/app": 39555,
     "internal/archtest": 777,
@@ -159,6 +156,6 @@
     "internal/vt": 1836,
     "internal/watch": 358,
     "internal/watch/github": 799,
-    "internal/web": 634
+    "internal/web": 645
   }
 }
