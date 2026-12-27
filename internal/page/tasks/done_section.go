@@ -83,7 +83,7 @@ func fullyDoneRootTrees(base, fullTree []domain.Record, fv taskFoldView) map[str
 		}
 		state[id] = 1
 		rec, ok := byID[id]
-		okDone := !ok || isTaskStatusDone(rec)
+		okDone := !ok || isTaskStatusDone(rec) || isBlankSpacerTask(rec)
 		if okDone {
 			for _, cid := range children[id] {
 				if !subtreeDone(cid) {

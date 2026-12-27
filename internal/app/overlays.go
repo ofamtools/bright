@@ -482,6 +482,14 @@ func fuzzySubseq(hay, needle string) bool {
 	return ok
 }
 
+// leaveModalOnPageChange closes the modal that a command list came back to when the command
+// opened another page than from, so that it does not cover that page.
+func (a *App) leaveModalOnPageChange(modal overlayKind, from pageID) {
+	if modal != overlayNone && a.ui.currentOverlay() == modal && a.ui.currentPage() != from {
+		a.ui.clearOverlay()
+	}
+}
+
 func (a *App) handleOverlayKey(k keymap.Key) {
 	if a.modalKey(k.Name, a.dialogMode()) {
 		return
@@ -510,14 +518,20 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 				return
 			}
 			// Step 2: Escape in NORMAL mode closes the modal.
-			a.ui.overlay = overlayNone
+			a.ui.overlay = a.ui.takeOverlayUnder()
 			return
 		}
 		if k.Name == "enter" {
 			if len(items) > 0 {
 				chosen := items[clampIdx(a.ui.overlayIdx, len(items))]
 				useDot := a.ui.overlay == overlayActions && a.ui.dots.HasFocus()
-				a.ui.overlay = overlayNone
+				under := a.ui.takeOverlayUnder()
+				nextOverlay := under
+				if strings.HasPrefix(chosen.ID, "ui.page.") || strings.HasPrefix(chosen.ID, "ui.nav.") || chosen.ID == "ui.tasks.modal" || chosen.ID == "ui.today.modal" {
+					nextOverlay = overlayNone
+				}
+				a.ui.overlay = nextOverlay
+				defer a.leaveModalOnPageChange(nextOverlay, a.ui.currentPage())
 				if useDot {
 					target, ok := a.dotActionTarget()
 					if !ok {
@@ -538,7 +552,7 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 		case "i", "a", "A", "/":
 			a.ui.overlayInsert = true
 		case "q":
-			a.ui.overlay = overlayNone
+			a.ui.overlay = a.ui.takeOverlayUnder()
 		}
 	}
 }

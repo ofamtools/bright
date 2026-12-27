@@ -467,6 +467,11 @@ func (a *App) createFormWith(kind, lead string, preset map[string]any, onCreated
 	projAuto := ""
 	if _, given := preset["projectId"]; kind != "project" && !given {
 		projAuto = a.activeProjectID()
+		if projAuto == "" && kind == "task" {
+			if sc, ok := a.activeScopeSpec(); ok && len(sc.ProjectIDs) > 0 {
+				projAuto = sc.ProjectIDs[0]
+			}
+		}
 	}
 	for _, p := range sc.Properties {
 		defVal := p.Default
@@ -517,6 +522,9 @@ func (a *App) createFormWith(kind, lead string, preset map[string]any, onCreated
 		}
 		a.setStatus(res.Message, false)
 		if rec, ok := res.Data.(domain.Record); ok && rec.ID != "" {
+			if rec.Kind == "task" {
+				a.applyActiveScopeToTaskRecord(context.Background(), rec)
+			}
 			onCreated(rec)
 		}
 	})

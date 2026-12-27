@@ -1,12 +1,16 @@
 package composer
 
 import (
+	"cmp"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"bright/internal/page"
+	"bright/internal/page/refpill"
 	"bright/internal/render"
 	"bright/internal/vt"
 
@@ -15,7 +19,8 @@ import (
 
 const maxPillNameRunes = 24
 
-// AttachmentToken describes one @<abs_path> attachment mention inside a text buffer.
+// AttachmentToken describes one pill inside a text buffer: an @<abs_path> attachment mention, or
+// a reference to a record, which has no Path.
 type AttachmentToken struct {
 	Start int    // starting rune index ('@')
 	End   int    // exclusive ending rune index
@@ -36,18 +41,40 @@ type RichLine struct {
 	Segments []TextSegment
 }
 
-// AttachmentPillsEnabled reports whether compact attachment pill rendering is enabled
-// (default true; opt-out via setting ui.attachment_pills=false).
-func AttachmentPillsEnabled(snap page.Snapshot) bool {
-	if snap == nil {
-		return true
-	}
-	return snap.Flag("ui.attachment_pills", true)
+// Pills says what a text field shows as pills: attached files (ui.attachment_pills), and
+// references to records (ui.ref_pills). The zero value shows the text as it is.
+type Pills struct {
+	files bool
+	refs  refpill.Set
 }
 
-// HasAttachmentTokens reports whether text contains at least one @/<abs_path> attachment mention.
-func HasAttachmentTokens(text string) bool {
-	return len(FindAttachmentTokens(text)) > 0
+// PillsFor reads which pills are on. Without a snapshot only the files are.
+func PillsFor(snap page.Snapshot) Pills {
+	if snap == nil {
+		return Pills{files: true}
+	}
+	return Pills{files: snap.Flag("ui.attachment_pills", true), refs: refpill.For(snap)}
+}
+
+// tokens are the pills of text in order. Their places are in runes.
+func (p Pills) tokens(text string) []AttachmentToken {
+	var out []AttachmentToken
+	if p.files {
+		out = FindAttachmentTokens(text)
+	}
+	refs := p.refs.Tokens(text)
+	if len(refs) == 0 {
+		return out
+	}
+	for _, ref := range refs {
+		raw := text[ref.Start:ref.End]
+		start := utf8.RuneCountInString(text[:ref.Start])
+		out = append(out, AttachmentToken{
+			Start: start, End: start + utf8.RuneCountInString(raw), Raw: raw, Label: "[" + ref.Target.Label + "]",
+		})
+	}
+	slices.SortFunc(out, func(a, b AttachmentToken) int { return cmp.Compare(a.Start, b.Start) })
+	return out
 }
 
 // FindAttachmentTokens locates all whitespace-delimited @/<abs_path> (or @~/<path>) tokens in text.
@@ -163,9 +190,9 @@ func isHex(s string) bool {
 	return true
 }
 
-// FormatPillsPlain replaces @<abs_path> tokens with compact "[📎 name]" labels for plain-text previews.
-func FormatPillsPlain(text string) string {
-	tokens := FindAttachmentTokens(text)
+// Plain replaces what is shown as pills with their labels, for plain-text previews.
+func (p Pills) Plain(text string) string {
+	tokens := p.tokens(text)
 	if len(tokens) == 0 {
 		return text
 	}
@@ -192,14 +219,11 @@ func runeCellWidth(r rune) int {
 	return rw
 }
 
-// WrapRichInput wraps editable text to width columns, projecting @<abs_path> mentions as
-// compact pills when pills is true while keeping the underlying text buffer unchanged.
-// When pills is false or no attachment tokens exist, it delegates directly to render.WrapInput.
-func WrapRichInput(text string, cursor, width int, pills bool) ([]RichLine, int, int) {
-	tokens := []AttachmentToken(nil)
-	if pills {
-		tokens = FindAttachmentTokens(text)
-	}
+// WrapRichInput wraps editable text to width columns, projecting attachment mentions and
+// references as compact pills while keeping the underlying text buffer unchanged. A text
+// without any goes directly to render.WrapInput.
+func WrapRichInput(text string, cursor, width int, pills Pills) ([]RichLine, int, int) {
+	tokens := pills.tokens(text)
 	if len(tokens) == 0 {
 		rawLines, curRow, curCol := render.WrapInput(text, cursor, width)
 		out := make([]RichLine, len(rawLines))
@@ -321,11 +345,8 @@ func DrawRichLine(sc *render.Screen, x, y, w int, line RichLine, fg, bg vt.Color
 	return cx
 }
 
-func richLineFromSingleLine(text string, pills bool) RichLine {
-	if !pills {
-		return RichLine{Segments: []TextSegment{{Text: text}}}
-	}
-	tokens := FindAttachmentTokens(text)
+func richLineFromSingleLine(text string, pills Pills) RichLine {
+	tokens := pills.tokens(text)
 	if len(tokens) == 0 {
 		return RichLine{Segments: []TextSegment{{Text: text}}}
 	}
@@ -392,16 +413,16 @@ func drawRichLineTruncated(sc *render.Screen, x, y, w int, line RichLine, fg, bg
 }
 
 // DrawCompactRichPreview renders a collapsed first-line preview with optional "(+NL)" badge,
-// displaying @<abs_path> mentions as compact pills when pills is true.
-func DrawCompactRichPreview(sc *render.Screen, x, y, w int, first string, extra int, fg, badgeFG, bg vt.Color, attrs vt.Attr, pal render.Palette, pills bool) {
+// displaying attachment mentions and references as compact pills.
+func DrawCompactRichPreview(sc *render.Screen, x, y, w int, first string, extra int, fg, badgeFG, bg vt.Color, attrs vt.Attr, pal render.Palette, pills Pills) {
 	if w <= 0 {
 		return
 	}
-	if !pills || !HasAttachmentTokens(first) {
+	if len(pills.tokens(first)) == 0 {
 		drawCompactPreview(sc, x, y, w, first, extra, fg, badgeFG, bg, attrs)
 		return
 	}
-	line := richLineFromSingleLine(first, true)
+	line := richLineFromSingleLine(first, pills)
 	if extra <= 0 {
 		drawRichLineTruncated(sc, x, y, w, line, fg, bg, attrs, pal)
 		return
@@ -428,8 +449,8 @@ func DrawCompactRichPreview(sc *render.Screen, x, y, w int, first string, extra 
 }
 
 // DrawCompactRichLine renders a single compact line (with "(+NL)" when text spans multiple lines)
-// and styles @<abs_path> mentions as compact pills when pills is true.
-func DrawCompactRichLine(sc *render.Screen, x, y, w int, text string, fg, badgeFG, bg vt.Color, attrs vt.Attr, pal render.Palette, pills bool) {
+// and styles attachment mentions and references as compact pills.
+func DrawCompactRichLine(sc *render.Screen, x, y, w int, text string, fg, badgeFG, bg vt.Color, attrs vt.Attr, pal render.Palette, pills Pills) {
 	first, extra := compactPreview(text)
 	DrawCompactRichPreview(sc, x, y, w, first, extra, fg, badgeFG, bg, attrs, pal, pills)
 }

@@ -7,6 +7,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/refpill"
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
 	"bright/internal/view"
@@ -208,9 +209,9 @@ type outlineLayout struct {
 	curCol       int
 }
 
-func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Record, g hubGroups, fv taskFoldView, outline, folding, selected, editing, detailRight, wrap bool, maxLines int, cols *lanesColumns, visualLines bool) outlineLayout {
+func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Record, g hubGroups, fv taskFoldView, outline, folding, selected, editing, detailRight, wrap bool, maxLines int, cols *lanesColumns, visualLines bool, pills refpill.Set) outlineLayout {
 	if cols != nil {
-		return p.layoutLanesRow(r, *cols, t, fv, folding, editing, visualLines)
+		return p.layoutLanesRow(r, *cols, t, fv, folding, editing, visualLines, pills)
 	}
 	depth := taskDepth(t, fv)
 	kind := nodeKindFor(depth, fv.hasChildren(t.ID), outline)
@@ -297,7 +298,7 @@ func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Reco
 	if hasTags {
 		textW -= 16
 	}
-	lines, truncate, overflowLine := outlineDisplayLines(t, textW, selected, detailRight, wrap, maxLines)
+	lines, truncate, overflowLine := outlineDisplayLines(t, pills, textW, selected, detailRight, wrap, maxLines)
 	return outlineLayout{
 		kind:         kind,
 		foldX:        foldX,
@@ -325,6 +326,7 @@ func (p *Page) measureOutline(r render.Rect, tasks []domain.Record, curIdx int, 
 	cmdMode := tasksCmdStripMode(s)
 	visualLines := readlineVisualLines(s)
 	cols := p.lanesColumnsOrNil(r, s)
+	pills := refpill.For(s)
 	caretRow := 0
 	spans, total := computeOutlineSpans(
 		len(tasks),
@@ -347,7 +349,7 @@ func (p *Page) measureOutline(r render.Rect, tasks []domain.Record, curIdx int, 
 			t := tasks[i]
 			selected := i == curIdx && !modalOpen
 			editing := p.b.editingTask(t.ID) && !modalOpen
-			lay := p.layoutOutlineRow(r, render.Palette{}, t, idx[t.ID], fv, outline, folding, selected, editing, detailRight, wrap, maxLines, cols, visualLines)
+			lay := p.layoutOutlineRow(r, render.Palette{}, t, idx[t.ID], fv, outline, folding, selected, editing, detailRight, wrap, maxLines, cols, visualLines, pills)
 			if editing {
 				caretRow = lay.curRow
 			}
@@ -416,6 +418,7 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 	focusPlainTitle := tasksFocusPlainTitleEnabled(s)
 	keepSpacers := tasksKeepSpacersEnabled(s)
 	visualLines := readlineVisualLines(s)
+	pills := refpill.For(s)
 	leftMatcher := tasksLeftMatcher(s)
 	leftHighlight := !leftMatcher.IsEmpty() && s.Flag("ui.filter_highlight", true)
 	for si, ancIdx := range sticky {
@@ -456,7 +459,7 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 				bg = pal.FocusBg
 			}
 		}
-		lay := p.layoutOutlineRow(r, pal, t, idx[t.ID], fv, outline, folding, selected, editing, detailRight, wrap, maxLines, cols, visualLines)
+		lay := p.layoutOutlineRow(r, pal, t, idx[t.ID], fv, outline, folding, selected, editing, detailRight, wrap, maxLines, cols, visualLines, pills)
 		var mark page.ProjectMark
 		if cols != nil {
 			mark = projectMarkOf(t, s)
@@ -574,6 +577,9 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 				}
 			} else if lay.overflowLine && li == len(lay.lines)-1 {
 				c.Screen.DrawTruncated(lay.textX, ry, lay.textW, lay.lines[li], pal.Muted, bg, vt.AttrItalic)
+			} else if refpill.Has(lay.lines[li]) {
+				look := refpill.Look{FG: titleFG, BG: bg, Attrs: titleAttr, Live: selected, Cut: lay.truncate, Scope: "page"}
+				pills.Draw(c.Screen, lay.textX, ry, lay.textW, lay.lines[li], look, pal)
 			} else if leftHighlight {
 				spans := leftMatcher.Spans(lay.lines[li])
 				if len(spans) > 0 {

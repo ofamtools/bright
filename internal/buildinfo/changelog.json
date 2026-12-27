@@ -1,5 +1,140 @@
 [
 {
+  "version": "v0.3.158",
+  "date": "2026-12-27",
+  "summary": "[[Reference Pills]] & `/ref` picker, `ctrl+x !` command output, stricter [[Sigil Input]], and [[Task Reorder & Tree Move]] with archive cascade",
+  "changes": [
+    {
+      "text": "[[Reference Pills]] turn `/ref:ID` and record IDs into focusable pills, with a `/ref` picker in textboxes (`ui.ref_pills`)",
+      "where": "Any textbox on Tasks ({page:tasks}) or Checklists ({page:checklists}); Config ({page:config}) for `ui.ref_pills` and `ui.ref_link_kinds`",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "i",
+          "does": "starts editing a task"
+        },
+        {
+          "does": "type `/ref`, press `tab` or `enter` to pick a noun and a record, then press `esc`"
+        },
+        {
+          "key": ".",
+          "does": "moves focus onto the reference pill (`,` moves back)"
+        },
+        {
+          "key": "enter",
+          "does": "opens the referenced record (clicking the pill opens it too)"
+        }
+      ],
+      "expect": "Both `/ref:...` and plain record IDs show as titled pills (never inside code spans or fenced blocks), keep their pill look when wrapped, and show in the Tasks table layout too. Turn off `ui.ref_pills` on Config ({page:config}) to show plain text.",
+      "setting": "ui.ref_pills",
+      "feature": "References"
+    },
+    {
+      "text": "[[Sigil Input]] triggers `@ / $ #` only at line start or after a space, and `@folder/` lists folders directly (`ui.input_prefixes`)",
+      "where": "Any textbox on Tasks ({page:tasks}), forms, or dialogs; Config ({page:config}) for `ui.input_prefixes`",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "i",
+          "does": "starts editing a task"
+        },
+        {
+          "does": "type `@folder/` (such as `@~/` or a workspace folder) to list its entries, press `tab` to drill in or `enter` to insert"
+        }
+      ],
+      "expect": "Sigils after brackets, quotes, backticks, or inside words stay plain text instead of opening popups, while `@folder/` lists that folder right away. Turn off `ui.input_prefixes` on Config ({page:config}) to disable sigil popups.",
+      "setting": "ui.input_prefixes",
+      "feature": "Input"
+    },
+    {
+      "text": "[[Command Output]] (`ctrl+x !`) runs a shell command from any textbox and inserts its output at the cursor (`ui.input_command_timeout_sec`)",
+      "where": "Any textbox on Tasks ({page:tasks}), forms, or modals; Config ({page:config}) for `ui.input_command_timeout_sec`",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "i",
+          "does": "starts editing a task"
+        },
+        {
+          "does": "press `ctrl+x !`, type a command (such as `date`), and press `enter`"
+        }
+      ],
+      "expect": "The command runs in the background in the active folder so typing goes on; its plain output goes in at the cursor and is kept in the unnamed register (`ctrl+x r`) if the field closes or the command fails. Set `ui.input_command_timeout_sec` on Config ({page:config}) to change the 20s timeout.",
+      "setting": "ui.input_command_timeout_sec",
+      "feature": "Input"
+    },
+    {
+      "text": "[[Task Reorder & Tree Move]] adds `K`/`J` shoving with counts, `D` move to Done, `alt+m` tree picker, and visible-sibling indent (`>`/`<`)",
+      "where": "Tasks ({page:tasks}), Today ({page:today}), or the Tasks modal (`T`)",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "J",
+          "does": "shoves the task down one sibling (`K` shoves up; `2J` and `3K` move by count)"
+        },
+        {
+          "key": "alt+m",
+          "does": "opens the tree move picker (up, down, top, bottom before Done, Done + subtasks, top level, or under any task)"
+        },
+        {
+          "key": "D",
+          "does": "marks the task and its subtasks done and moves them to the Done list"
+        },
+        {
+          "key": ">",
+          "does": "indents under the previous visible sibling (`<` outdents across Today, scopes, and Done)"
+        }
+      ],
+      "expect": "Shoving, top/bottom-before-Done moves, reparenting, and indent/outdent all follow the visible rows on screen across All, Today, active scopes, searches, and the Done section.",
+      "feature": "Tasks"
+    },
+    {
+      "text": "[[Archive Cascade]] archives subtasks with their parent in one undoable batch (`task.cascade_archive`), keeping the Tasks/Today modal open",
+      "where": "Tasks ({page:tasks}), Today ({page:today}), or the Tasks modal (`T`); Config ({page:config}) for `task.cascade_archive`",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "T",
+          "does": "opens the Tasks modal"
+        },
+        {
+          "key": "d",
+          "does": "archives the focused task and its subtasks bottom-up (also works via `;`, `:`, or `e`)"
+        },
+        {
+          "key": "u",
+          "does": "undoes the entire archived subtree at once"
+        }
+      ],
+      "expect": "Only real subtasks under `parentId` cascade, `;` and `:` inside the modal act on the modal's task, and archiving leaves the Tasks or Today modal open with the cursor clamped. Turn off `task.cascade_archive` on Config ({page:config}) to archive only the selected task.",
+      "setting": "task.cascade_archive",
+      "feature": "Tasks"
+    },
+    {
+      "text": "[[Scope Parity]] keeps subtasks visible in active workspace scopes like Today mode (`ui.scope_includes_subtasks`) and marks kept blank lines as spacers",
+      "where": "Tasks ({page:tasks}) with an active scope, or Config ({page:config}) for `ui.scope_includes_subtasks`",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "o",
+          "does": "adds a task inside the active scope with scope membership applied automatically"
+        },
+        {
+          "does": "type a title and press `esc` (blank lines kept as spacers trim cleanly on `esc`)"
+        },
+        {
+          "key": ">",
+          "does": "indents a subtask so it stays visible under its in-scope parent"
+        }
+      ],
+      "expect": "Creating, pasting, indenting, and outdenting inside an active scope behave like Today mode, and kept blank lines render as clean spacers (`spacer=true`). Turn off `ui.scope_includes_subtasks` on Config ({page:config}) to hide non-matching subtasks.",
+      "setting": "ui.scope_includes_subtasks",
+      "feature": "Scopes"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.157",
   "date": "2026-12-27",
   "summary": "[[Relationship Dots]] across record views, and tasks and lanes say which [[Release]] they went out in",

@@ -187,6 +187,7 @@ type uiState struct {
 
 	// Single reusable overlay
 	overlay           overlayKind
+	overlayUnder      overlayKind // preserved hosted modal underneath palette/actions
 	overlayBuf        *textedit.Buffer
 	overlayIdx        int
 	overlayScroll     int
@@ -231,6 +232,8 @@ func (c *dataCache) promptList() []domain.Record        { return c.prompts }
 func (c *dataCache) scopeList() []domain.Record         { return c.scopes }
 func (c *dataCache) checklistList() []domain.Record     { return c.checklists }
 func (c *dataCache) checklistItemList() []domain.Record { return c.checklistItems }
+func (c *dataCache) taskList() []domain.Record          { return c.tasks }
+func (c *dataCache) taskTreeList() []domain.Record      { return c.taskTree }
 func (c *dataCache) schemaList() []domain.NounSchema    { return c.schemas }
 func (c *dataCache) currentPalette() render.Palette     { return c.palette }
 func (c *dataCache) projectMembers(id string) map[domain.Ref]bool {
@@ -293,11 +296,43 @@ func (c *dataCache) settingString(id, fallback string) string {
 	}
 	return fallback
 }
-func (u *uiState) activeProject() string              { return u.activeProjectFilter }
-func (u *uiState) onPage(id pageID) bool              { return u.page == id }
-func (u *uiState) currentPage() pageID                { return u.page }
-func (u *uiState) typing() bool                       { return u.majorMode == "insert" }
-func (u *uiState) cachedProjects() []domain.Record    { return u.cache.projectList() }
+func (u *uiState) activeProject() string           { return u.activeProjectFilter }
+func (u *uiState) onPage(id pageID) bool           { return u.page == id }
+func (u *uiState) currentPage() pageID             { return u.page }
+func (u *uiState) typing() bool                    { return u.majorMode == "insert" }
+func (u *uiState) cachedProjects() []domain.Record { return u.cache.projectList() }
+func (u *uiState) cachedTasks() []domain.Record    { return u.cache.taskList() }
+func (u *uiState) cachedTaskTree() []domain.Record { return u.cache.taskTreeList() }
+func (u *uiState) currentVimCount() int            { return u.vimCount }
+
+// openCommandList shows the palette or the actions list. A hosted modal it was opened from
+// stays underneath, and comes back when the list closes.
+func (u *uiState) openCommandList(kind overlayKind) {
+	switch {
+	case isPreservedModal(u.overlay):
+		u.overlayUnder = u.overlay
+	case u.overlay != overlayPalette && u.overlay != overlayActions:
+		u.overlayUnder = overlayNone
+	}
+	u.overlay = kind
+	u.overlayBuf.Clear()
+	u.overlayIdx = 0
+	u.overlayInsert = true
+}
+
+// focusModal is the modal whose record has the focus, also while a command list is over it.
+func (u *uiState) focusModal() (overlayKind, bool) {
+	kind := u.overlay
+	if kind == overlayPalette || kind == overlayActions {
+		kind = u.overlayUnder
+	}
+	return kind, kind == overlayTasks || kind == overlayToday || kind == overlaySummary
+}
+func (u *uiState) takeOverlayUnder() overlayKind {
+	k := u.overlayUnder
+	u.overlayUnder = overlayNone
+	return k
+}
 func (u *uiState) cachedContexts() []domain.Record    { return u.cache.contextList() }
 func (u *uiState) cachedDirs() []domain.Record        { return u.cache.dirList() }
 func (u *uiState) cachedSchemas() []domain.NounSchema { return u.cache.schemaList() }
@@ -341,6 +376,7 @@ func (u *uiState) setYank(rec *domain.Record, text string) {
 }
 func (u *uiState) clearOverlay() {
 	u.overlay = overlayNone
+	u.overlayUnder = overlayNone
 	u.overlayInsert = false
 	u.overlayScroll = 0
 }
@@ -411,8 +447,13 @@ func (u *uiState) leaveDots() bool {
 	return had
 }
 
+func (a *App) modalCapturesFocus() bool {
+	_, ok := a.ui.focusModal()
+	return ok
+}
+
 func (a *App) focusedRecord() (domain.Record, bool) {
-	if a.sideTabs.hasKeys() && !a.tasksModalOpen() {
+	if a.sideTabs.hasKeys() && !a.modalCapturesFocus() {
 		return a.sideTabRecord()
 	}
 	return a.pageRecord()
@@ -425,11 +466,12 @@ func (a *App) pageRecord() (domain.Record, bool) {
 	return f.Focused, f.HasFocused
 }
 
-// focusFacts are those of the page, or of the Tasks window over it.
+// focusFacts are those of the page, or of a hosted task/preview modal over it.
 func (a *App) focusFacts() page.Facts {
-	if a.tasksModalOpen() {
-		f, _ := a.modalFacts(overlayTasks)
-		return f
+	if kind, on := a.ui.focusModal(); on {
+		if f, ok := a.modalFacts(kind); ok {
+			return f
+		}
 	}
 	f, _ := a.hostedFacts()
 	return f
@@ -456,7 +498,7 @@ func (a *App) currentFacts() domain.Facts {
 func (a *App) baseFacts() domain.Facts {
 	here := a.focusFacts()
 	rec, hasFocus := here.Focused, here.HasFocused
-	if a.sideTabs.hasKeys() && !a.tasksModalOpen() {
+	if a.sideTabs.hasKeys() && !a.modalCapturesFocus() {
 		rec, hasFocus = a.sideTabRecord()
 	}
 	dot, focused := a.ui.dots.Focused()

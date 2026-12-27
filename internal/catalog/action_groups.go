@@ -42,6 +42,7 @@ func groupedActions() []ActionSpec {
 		fileChangeActions(),
 		fileEditActions(),
 		todayViewActions(),
+		taskMoveActions(),
 		bindingGapActions(),
 		tagsActions(),
 		registerActions(),

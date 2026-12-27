@@ -79,7 +79,7 @@ func (p *Page) fieldRowHeight(idx, valW, maxH int, s page.Snapshot) int {
 		return 1
 	}
 	edW := max(valW-2, 4)
-	wrapped, _, _ := composer.WrapRichInput(text, cur, edW, composer.AttachmentPillsEnabled(s))
+	wrapped, _, _ := composer.WrapRichInput(text, cur, edW, composer.PillsFor(s))
 	h := min(maxInlineFieldRows, max(1, len(wrapped)))
 	if maxH > 0 {
 		h = min(h, maxH)
@@ -127,7 +127,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	y++
 
 	compact := compactFieldsEnabled(s)
-	pills := composer.AttachmentPillsEnabled(s)
+	pills := composer.PillsFor(s)
 	footerY := box.Y + box.H - 2
 	previewH := 0
 	if box.H >= 15 && len(p.fields) > 0 {
@@ -278,8 +278,8 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 			valText := domain.FormatValue(fld.Value)
 			if fld.Type == domain.PropRef && fld.TargetKind != "" {
 				valText = refLabel(s, fld.TargetKind, valText)
-			} else if pills && isTextField(fld) {
-				valText = composer.FormatPillsPlain(valText)
+			} else if isTextField(fld) {
+				valText = pills.Plain(valText)
 			}
 			head := fmt.Sprintf("%s (%s)", fld.Label, fld.Type)
 			var previewLines []string
@@ -318,7 +318,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	sc.DrawTruncated(x, footerY, iw, foot, pal.Muted, pal.Surface, 0)
 }
 
-func drawExpandedTextField(sc *render.Screen, x, y, w, h int, valStr string, rowBG vt.Color, pal render.Palette, pills bool) {
+func drawExpandedTextField(sc *render.Screen, x, y, w, h int, valStr string, rowBG vt.Color, pal render.Palette, pills composer.Pills) {
 	edW := max(w-2, 4)
 	wrapped, _, _ := composer.WrapRichInput(valStr, 0, edW, pills)
 	for row := 0; row < h && row < len(wrapped); row++ {
@@ -345,7 +345,7 @@ func (p *Page) displayField(field Field, s page.Snapshot) Field {
 	return field
 }
 
-func drawFieldWidget(sc *render.Screen, s page.Snapshot, x, y, w int, fld Field, enumStyle string, focused bool, rowBG vt.Color, pal render.Palette, pills bool) {
+func drawFieldWidget(sc *render.Screen, s page.Snapshot, x, y, w int, fld Field, enumStyle string, focused bool, rowBG vt.Color, pal render.Palette, pills composer.Pills) {
 	switch fld.Type {
 	case domain.PropBool:
 		if domain.Truthy(fld.Value) {

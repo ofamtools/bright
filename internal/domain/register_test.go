@@ -92,7 +92,9 @@ func TestDetectInputPrefix(t *testing.T) {
 		{"tag trigger", "add #urg", true, true, PrefixTag, "urg", 4},
 		{"ignore markdown heading", "## Heading", true, false, "", "", 0},
 		{"space dismisses completed token", "@README.md ", true, false, "", "", 0},
-		{"after opening paren", "(@foo", true, true, PrefixPath, "foo", 4},
+		{"at the start of a line", "one\n@foo", true, true, PrefixPath, "foo", 4},
+		{"ignore after opening paren", "(@foo", true, false, "", "", 0},
+		{"ignore after a backtick", "`@foo", true, false, "", "", 0},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
