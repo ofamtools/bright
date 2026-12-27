@@ -209,3 +209,72 @@ func TestTasksAreReachedOnTheirOwnScreen(t *testing.T) {
 		t.Fatal("a deleted task stays open")
 	}
 }
+
+func TestDockOpensTheScreenOfItsTask(t *testing.T) {
+	u := rootsTasks(t)
+	u.mux.add("p-deep", "Worker Deep", "web11", "running")
+	u.screen()
+	u.press("G") // on another root task
+	u.wantOn("trip")
+	u.press("ctrl+w", "j")
+	if ref := u.focused(); ref.ID != "p-deep" {
+		t.Fatalf("the dock is not reached: %s\n%s", ref, u.screen())
+	}
+	u.press("enter")
+	u.screen()
+	if f := u.a.tasksFacts(); f.Extra["task"] != "web11" || f.Extra["openTask"] != "web" {
+		t.Fatalf("enter in the dock leads to %v\n%s", f.Extra, u.screen())
+	}
+}
+
+func TestOpenedTaskAlwaysHasItsArrowBack(t *testing.T) {
+	for _, layout := range []string{"lanes", "split"} {
+		u := rootsTasks(t)
+		u.set("setting", "ui.tasks_layout", "value", layout)
+		u.screen()
+		wantArrow := func(title string) {
+			t.Helper()
+			row := u.line("‹") // fails without one
+			if arrow, name := strings.Index(row, "‹"), strings.Index(row, title); name < arrow {
+				t.Fatalf("%s: the arrow stands before %q: %q", layout, title, row)
+			}
+		}
+		u.press("G", "l") // nothing under it
+		wantArrow("Trip")
+		clickHitCenter(u.a, findHitZone(t, u.a, "page", "all_tasks", "trip", -1))
+		u.wantOn("trip")
+		u.press("/")
+		u.text("banner")
+		u.press("enter", "space") // a search does not fold
+		wantArrow("Website")
+	}
+}
+
+func TestDoneViewOfTodayListsFinishedRootTasks(t *testing.T) {
+	u := rootsTasks(t)
+	u.subtask("garden1", "garden", "Weeds", "done")
+	for _, id := range []string{"old", "garden"} {
+		u.set("task", id, "todayDate", todayISO())
+	}
+	u.screen()
+	u.press("alt+v", "alt+v", "alt+v")
+	u.wantTasks("Finished thing", "Closed too early")
+	header := func(want string) {
+		t.Helper()
+		if row := u.line("Done ("); !strings.Contains(row, want) {
+			t.Fatalf("%q is missing: %q", want, row)
+		}
+	}
+	header("Done (2)")
+	header("Today (1)")
+	u.press("Y")
+	u.line("☀ Finished thing")
+	if got := u.screen(); strings.Contains(got, "Garden") {
+		t.Fatalf("an open task is in the Done view\n%s", got)
+	}
+	header("Done (2)")
+	header("Today (1)")
+	if row := u.line("Assigned ("); !strings.Contains(row, "Assigned (1)") {
+		t.Fatalf("the tab counts other tasks than the list: %q", row)
+	}
+}

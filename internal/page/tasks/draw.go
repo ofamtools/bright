@@ -76,14 +76,14 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 		}
 	}
 	today := todayISO(s)
-	todayCnt := p.countOnScreen(p.todayRowsFor(s, today, domain.TodayViewAssigned), activeViewIndex, s)
+	todayCnt := p.countOnScreen(p.todayRowsFor(s, today, domain.TodayViewAssigned), activeView, s)
 	if tx < maxX {
 		startX := tx
 		var endX int
 		tLbl := fmt.Sprintf("☀ Today (%d)", todayCnt)
 		if p.todayOnly {
 			d := cmp.Or(p.todayDate, today)
-			activeCnt := p.countOnScreen(p.todayRows(s, d), activeViewIndex, s)
+			activeCnt := p.countOnScreen(p.todayRows(s, d), activeView, s)
 			if d != today {
 				tLbl = fmt.Sprintf("☀ %s (%d)", d, activeCnt)
 			} else {
@@ -236,10 +236,7 @@ func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Reco
 	depth := taskDepth(t, fv)
 	kind := nodeKindFor(depth, fv.hasChildren(t.ID), outline)
 	indent := outlineIndent(fv.shownDepth(depth, kind), kind, false, max(0, r.W-42))
-	foldW := 0
-	if folding && fv.hasTree() {
-		foldW = 2
-	}
+	foldW := fv.foldWidth(folding)
 	foldX := r.X + 1 + render.StarGutterWidth + indent
 	glyphX := foldX + foldW
 	markerW := outlineMarkerWidth(kind)

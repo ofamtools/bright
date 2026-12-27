@@ -238,7 +238,7 @@ func (p *Page) at(n int) int {
 
 // showsDoneRoots is true when finished root tasks are asked for: by the Done view or a search.
 func (p *Page) showsDoneRoots(view int, s page.Snapshot) bool {
-	return !p.todayOnly && view == doneViewIndex || strings.TrimSpace(s.Search()) != ""
+	return view == doneViewIndex || strings.TrimSpace(s.Search()) != ""
 }
 
 func (p *Page) rootRows(shown []domain.Record, view int, s page.Snapshot) []domain.Record {
@@ -247,7 +247,7 @@ func (p *Page) rootRows(shown []domain.Record, view int, s page.Snapshot) []doma
 		keep = append(keep, p.b.editingID())
 	}
 	rows := p.forest.of(s).rootRows(shown, p.showsDoneRoots(view, s), keep...)
-	if view == doneViewIndex && !p.todayOnly { // done tasks under an open one are listed in it
+	if view == doneViewIndex { // done tasks under an open one are listed in it
 		rows = slices.DeleteFunc(rows, func(t domain.Record) bool { return !taskFinished(t) })
 	}
 	return rows

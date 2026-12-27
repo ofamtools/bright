@@ -86,10 +86,7 @@ func lanesGapBefore(tasks []domain.Record, fv taskFoldView, i int) bool {
 // title is edited, when it wraps in the part of the list that is in view.
 func (p *Page) layoutLanesRow(r render.Rect, cols lanesColumns, t domain.Record, fv taskFoldView, folding, editing, visualLines bool, pills refpill.Set) outlineLayout {
 	depth := taskDepth(t, fv)
-	foldW := 0
-	if folding && fv.hasTree() {
-		foldW = 2
-	}
+	foldW := fv.foldWidth(folding)
 	lay := outlineLayout{kind: nodeClassic, markerW: 2}
 	lay.foldX = cols.gutterX + render.StarGutterWidth + min(2*fv.shownDepth(depth, nodeClassic), max(0, r.W-42))
 	lay.glyphX = lay.foldX + foldW
@@ -124,10 +121,7 @@ func (p *Page) drawLanesHeader(c page.Canvas, list render.Rect, fv taskFoldView,
 		return
 	}
 	pal, y := c.Palette, list.Y-1
-	taskX := cols.gutterX + render.StarGutterWidth + 2
-	if folding && fv.hasTree() {
-		taskX += 2
-	}
+	taskX := cols.gutterX + render.StarGutterWidth + fv.foldWidth(folding) + 2
 	c.Screen.DrawTruncated(taskX, y, max(0, cols.textEnd-taskX), "TASK", pal.Muted, pal.Bg, 0)
 	if cols.projW > 0 {
 		c.Screen.DrawTruncated(cols.projX, y, cols.projW, "PROJECT", pal.Muted, pal.Bg, 0)

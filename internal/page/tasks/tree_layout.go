@@ -277,21 +277,16 @@ func drawStickyRow(scr *render.Screen, railX, gutterX, ry, rowW, maxIndent int, 
 	depth := taskDepth(anc, fv)
 	kind := nodeKindFor(depth, fv.hasChildren(anc.ID), outline)
 	indent := outlineIndent(fv.shownDepth(depth, kind), kind, modal, maxIndent)
-	foldW := 0
-	if folding && fv.hasTree() {
-		foldW = 2
-	}
+	foldW := fv.foldWidth(folding)
 	foldX := gx + indent
 	glyphX := foldX + foldW
 	markerW := outlineMarkerWidth(kind)
 	textX := glyphX + markerW
 
-	if folding && fv.hasTree() && fv.hasChildren(anc.ID) {
-		fold := "▾"
-		if fv.isHeading(anc.ID) {
-			fold = "‹"
-		}
-		scr.DrawText(foldX, ry, 2, fold, pal.Muted, bg, 0)
+	if fv.isHeading(anc.ID) {
+		scr.DrawText(foldX, ry, 2, "‹", pal.Muted, bg, 0)
+	} else if folding && fv.hasTree() && fv.hasChildren(anc.ID) {
+		scr.DrawText(foldX, ry, 2, "▾", pal.Muted, bg, 0)
 	}
 
 	status := anc.StringProp("status")

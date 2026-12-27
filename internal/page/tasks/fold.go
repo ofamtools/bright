@@ -221,6 +221,15 @@ func (fv taskFoldView) hasTree() bool {
 	return fv.hasAnyChildren
 }
 
+// foldWidth is the room before the status glyphs for the fold arrows, or for the arrow back that
+// the heading of an opened task has even when nothing folds.
+func (fv taskFoldView) foldWidth(folding bool) int {
+	if folding && fv.hasTree() || fv.isOpened() {
+		return 2
+	}
+	return 0
+}
+
 func (fv taskFoldView) rows() []domain.Record {
 	return fv.visible
 }
