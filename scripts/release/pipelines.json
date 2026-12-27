@@ -639,7 +639,7 @@
     {
       "id": "bright-goes-out",
       "title": "Release Bright",
-      "description": "Branches that are done. They go out together, 2 minutes after the last one was handed in, when the reviews that still run are done too, and at the latest 10 minutes after the first one was ready.",
+      "description": "Branches that are done. They go out together, 2 minutes after the last one was handed in and at the latest 10 minutes after the first one was ready.",
       "starts": "after_pause",
       "pauseSec": 120,
       "longestSec": 600,
