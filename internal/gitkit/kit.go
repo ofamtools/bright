@@ -145,7 +145,7 @@ func (k *Kit) RemoveWorktree(ctx context.Context, path string, force bool) (stri
 
 // PreviewMerge computes an in-memory merge of ours and theirs via git merge-tree.
 func (k *Kit) PreviewMerge(ctx context.Context, ours, theirs string) (MergePreview, error) {
-	res, err := k.exec(ctx, ReadTimeout, "merge-tree", "--write-tree", "--name-only", "-z", ours, theirs)
+	res, err := k.exec(ctx, ReadTimeout, "merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", ours, theirs)
 	clean, raw := err == nil, res.Stdout
 	if ge := (*Error)(nil); err != nil && (!errors.As(err, &ge) || ge.ExitCode != 1) {
 		return MergePreview{}, err

@@ -259,3 +259,38 @@ func TestKitFacadeEndToEnd(t *testing.T) {
 		t.Fatalf("backup ref %q missing after RemoveWorktree: %v", backupRef, err)
 	}
 }
+
+func TestPreviewMergeNamesOnlyTheFilesThatClash(t *testing.T) {
+	repo := initTestRepo(t)
+	r := NewRunner(WithEnv("GIT_AUTHOR_NAME=Test", "GIT_AUTHOR_EMAIL=test@localhost", "GIT_COMMITTER_NAME=Test", "GIT_COMMITTER_EMAIL=test@localhost", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null"))
+	git := func(args ...string) {
+		t.Helper()
+		if _, err := r.Run(t.Context(), repo, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git("branch", "feat")
+	for _, branch := range []string{"main", "feat"} {
+		git("checkout", "-q", branch)
+		writeTestFile(t, repo, "hello.txt", branch+"\n")
+		writeTestFile(t, repo, "with space.txt", branch+"\n")
+		git("add", ".")
+		git("commit", "-m", branch)
+	}
+	prev, err := NewKit(repo, r).PreviewMerge(t.Context(), "main", "feat")
+	if err != nil || prev.Clean || prev.Tree == "" {
+		t.Fatalf("PreviewMerge: %+v err=%v", prev, err)
+	}
+	if want := []string{"hello.txt", "with space.txt"}; !slices.Equal(prev.Conflicts, want) {
+		t.Fatalf("Conflicts = %q, want %q", prev.Conflicts, want)
+	}
+}
+
+func TestExecThatCannotStartHasNoExitCodeZero(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	res, err := NewRunner().Run(t.Context(), "", "status")
+	var ge *Error
+	if !errors.As(err, &ge) || ge.ExitCode != -1 || res.ExitCode != -1 {
+		t.Fatalf("result code %d, err %#v; want -1 in both", res.ExitCode, err)
+	}
+}

@@ -154,7 +154,8 @@ func (r *Runner) Exec(ctx context.Context, c Call) (Result, error) {
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := startCmd(cmd, c.OnStart); err != nil {
-		return Result{}, buildError(ctx, runCtx, cmd, c.Args, nil, nil, err)
+		ge := buildError(ctx, runCtx, cmd, c.Args, nil, nil, err)
+		return Result{ExitCode: ge.ExitCode}, ge
 	}
 	if err := finishCmd(runCtx, cmd); err != nil {
 		ge := buildError(ctx, runCtx, cmd, c.Args, stdout.Bytes(), stderr.Bytes(), err)

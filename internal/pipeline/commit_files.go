@@ -270,14 +270,14 @@ func (c stepCommit) finishEarlier(ctx context.Context) (notes []string, err erro
 
 // isRunning reports whether git is still at work on a commit.
 func isRunning(open openCommit) bool {
-	which, what := []string{"-A"}, " -C "+open.Top+" commit "
+	which, in := []string{"-A"}, " -C "+open.Top+" "
 	if pid := open.Process; pid > 0 {
 		// After an upgrade it is still a child of this process, and nobody else asks how it ended.
 		var status syscall.WaitStatus
 		if got, err := syscall.Wait4(pid, &status, syscall.WNOHANG, nil); err == nil && got == pid {
 			return false
 		}
-		which, what = []string{"-p", strconv.Itoa(pid)}, " commit "
+		which, in = []string{"-p", strconv.Itoa(pid)}, " "
 	}
 	ps := exec.Command("ps", append(which, "-ww", "-o", "ucomm=", "-o", "args=")...)
 	ps.Env = append(os.Environ(), "LC_ALL=en_US.UTF-8")
@@ -285,7 +285,9 @@ func isRunning(open openCommit) bool {
 	for line := range strings.Lines(string(out)) {
 		// The program counts, not its words: a shell can have the same words, and another program
 		// the same number.
-		if program, args, _ := strings.Cut(strings.TrimSpace(line), " "); program == "git" && strings.Contains(args, what) {
+		program, args, _ := strings.Cut(strings.TrimSpace(line), " ")
+		// Settings can stand between the folder and the command: git -C top -c key=value commit.
+		if _, rest, ok := strings.Cut(args, in); program == "git" && ok && strings.Contains(" "+rest, " commit ") {
 			return true
 		}
 	}
