@@ -102,11 +102,16 @@ func (d *Dispatcher) reindexTaskSiblings(ctx context.Context, siblings []domain.
 	return nil
 }
 
-func (d *Dispatcher) syncTaskChildOf(ctx context.Context, taskRef domain.Ref, oldParentID, newParentID string) {
-	oldParentID = strings.TrimSpace(oldParentID)
+// syncTaskChildOf leaves newParentID as the only task that taskRef is a child_of. It also
+// removes edges to earlier parents that a parentId change left behind.
+func (d *Dispatcher) syncTaskChildOf(ctx context.Context, taskRef domain.Ref, newParentID string) {
 	newParentID = strings.TrimSpace(newParentID)
-	if oldParentID != "" && oldParentID != newParentID {
-		_ = d.store.Unrelate(ctx, taskRef, "child_of", domain.Ref{Kind: "task", ID: oldParentID})
+	if rels, err := d.store.Related(ctx, taskRef, "child_of"); err == nil {
+		for _, r := range rels {
+			if r.From == taskRef && r.To.Kind == "task" && r.To.ID != newParentID {
+				_ = d.store.Unrelate(ctx, r.From, "child_of", r.To)
+			}
+		}
 	}
 	if newParentID != "" {
 		_, _ = d.store.Relate(ctx, taskRef, "child_of", domain.Ref{Kind: "task", ID: newParentID}, nil)
@@ -338,6 +343,7 @@ func (d *Dispatcher) moveTaskInTree(ctx context.Context, actionID string, args m
 	}
 
 	switch position {
+	case "":
 	case "up":
 		return d.moveTaskStep(ctx, "task.move_up", args, -1)
 	case "down":
@@ -348,6 +354,8 @@ func (d *Dispatcher) moveTaskInTree(ctx context.Context, actionID string, args m
 		return d.moveTaskEdge(ctx, "task.move_bottom", args, false)
 	case "done":
 		return d.moveTaskToDone(ctx, "task.move_done", args)
+	default:
+		return Result{}, fmt.Errorf("unknown position %q: use up, down, top, bottom or done", position)
 	}
 
 	all, byID, err := d.loadActiveTasks(ctx)
@@ -358,7 +366,6 @@ func (d *Dispatcher) moveTaskInTree(ctx context.Context, actionID string, args m
 	if !ok {
 		return Result{}, store.ErrNotFound
 	}
-	oldParent := normalizedParentID(cur, byID)
 	descendants := domain.TaskDescendantSet(all, cur.ID)
 
 	targetParent := parentID
@@ -474,7 +481,7 @@ func (d *Dispatcher) moveTaskInTree(ctx context.Context, actionID string, args m
 	if err != nil {
 		return Result{}, err
 	}
-	d.syncTaskChildOf(ctx, cur.Ref(), oldParent, targetParent)
+	d.syncTaskChildOf(ctx, cur.Ref(), targetParent)
 	if deltaLevel != 0 {
 		shiftDescendantLevels(ctx, d.store, cur.ID, deltaLevel)
 	}
@@ -495,23 +502,15 @@ func (d *Dispatcher) taskCascadeArchiveEnabled(ctx context.Context) bool {
 }
 
 // collectTaskArchivePostOrder returns the active subtree rooted at rootID in
-// bottom-up post-order (deepest subtasks first, rootID last), following both
-// `parentId` properties and `child_of` relation edges.
+// bottom-up post-order (deepest subtasks first, rootID last). It follows only
+// `parentId`, like the tree on screen and the count in the confirmation: a `child_of`
+// edge may be left over from an earlier parent.
 func (d *Dispatcher) collectTaskArchivePostOrder(ctx context.Context, rootID string) []domain.Record {
 	active, _, err := d.loadActiveTasks(ctx)
 	if err != nil || len(active) == 0 {
 		return nil
 	}
-	var extra map[string][]string
-	if rels, rerr := d.store.RelationsOf(ctx, "child_of"); rerr == nil && len(rels) > 0 {
-		extra = make(map[string][]string)
-		for _, r := range rels {
-			if r.From.Kind == "task" && r.To.Kind == "task" && r.From.ID != "" && r.To.ID != "" {
-				extra[r.To.ID] = append(extra[r.To.ID], r.From.ID)
-			}
-		}
-	}
-	return domain.TaskSubtreePostOrder(active, rootID, extra)
+	return domain.TaskSubtreePostOrder(active, rootID, nil)
 }
 
 // ensureTaskInScope stamps active scope membership onto task when outdenting

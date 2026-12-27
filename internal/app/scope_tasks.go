@@ -255,7 +255,10 @@ func (a *App) openTaskMovePicker(rec domain.Record) {
 }
 
 func (a *App) dispatchTaskMoveFromUI(actionID string, args map[string]any, rec domain.Record) {
-	count := max(1, a.ui.currentVimCount())
+	count := (domain.Record{Props: args}).IntProp("count")
+	if count < 1 {
+		count = max(1, a.ui.currentVimCount())
+	}
 	switch {
 	case a.tasksModalOpen():
 		a.tellModal(overlayTasks, tasks.Move(actionID, count))
@@ -267,9 +270,8 @@ func (a *App) dispatchTaskMoveFromUI(actionID string, args map[string]any, rec d
 			callArgs[k] = v
 		}
 		if actionID == "task.move_up" || actionID == "task.move_down" {
-			if _, hasCount := callArgs["count"]; !hasCount {
-				callArgs["count"] = count
-			}
+			callArgs["count"] = count
+			delete(callArgs, "hasCount") // only for ui.motion, no parameter of the move
 		}
 		_ = a.runAction(actionID, callArgs)
 		a.refreshCacheIfNeeded()

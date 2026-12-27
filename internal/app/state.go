@@ -304,7 +304,30 @@ func (u *uiState) cachedProjects() []domain.Record { return u.cache.projectList(
 func (u *uiState) cachedTasks() []domain.Record    { return u.cache.taskList() }
 func (u *uiState) cachedTaskTree() []domain.Record { return u.cache.taskTreeList() }
 func (u *uiState) currentVimCount() int            { return u.vimCount }
-func (u *uiState) setOverlayUnder(k overlayKind)   { u.overlayUnder = k }
+
+// openCommandList shows the palette or the actions list. A hosted modal it was opened from
+// stays underneath, and comes back when the list closes.
+func (u *uiState) openCommandList(kind overlayKind) {
+	switch {
+	case isPreservedModal(u.overlay):
+		u.overlayUnder = u.overlay
+	case u.overlay != overlayPalette && u.overlay != overlayActions:
+		u.overlayUnder = overlayNone
+	}
+	u.overlay = kind
+	u.overlayBuf.Clear()
+	u.overlayIdx = 0
+	u.overlayInsert = true
+}
+
+// focusModal is the modal whose record has the focus, also while a command list is over it.
+func (u *uiState) focusModal() (overlayKind, bool) {
+	kind := u.overlay
+	if kind == overlayPalette || kind == overlayActions {
+		kind = u.overlayUnder
+	}
+	return kind, kind == overlayTasks || kind == overlayToday || kind == overlaySummary
+}
 func (u *uiState) takeOverlayUnder() overlayKind {
 	k := u.overlayUnder
 	u.overlayUnder = overlayNone
@@ -353,6 +376,7 @@ func (u *uiState) setYank(rec *domain.Record, text string) {
 }
 func (u *uiState) clearOverlay() {
 	u.overlay = overlayNone
+	u.overlayUnder = overlayNone
 	u.overlayInsert = false
 	u.overlayScroll = 0
 }
@@ -424,8 +448,8 @@ func (u *uiState) leaveDots() bool {
 }
 
 func (a *App) modalCapturesFocus() bool {
-	cur := a.ui.currentOverlay()
-	return cur == overlayTasks || cur == overlayToday || cur == overlaySummary
+	_, ok := a.ui.focusModal()
+	return ok
 }
 
 func (a *App) focusedRecord() (domain.Record, bool) {
@@ -444,8 +468,8 @@ func (a *App) pageRecord() (domain.Record, bool) {
 
 // focusFacts are those of the page, or of a hosted task/preview modal over it.
 func (a *App) focusFacts() page.Facts {
-	if a.modalCapturesFocus() {
-		if f, ok := a.modalFacts(a.ui.currentOverlay()); ok {
+	if kind, on := a.ui.focusModal(); on {
+		if f, ok := a.modalFacts(kind); ok {
 			return f
 		}
 	}

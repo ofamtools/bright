@@ -277,7 +277,7 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		if err != nil {
 			return Result{}, true, err
 		}
-		d.syncTaskChildOf(ctx, cur.Ref(), curParent, prevSib.ID)
+		d.syncTaskChildOf(ctx, cur.Ref(), prevSib.ID)
 		if deltaLevel != 0 {
 			shiftDescendantLevels(ctx, d.store, cur.ID, deltaLevel)
 		}
@@ -372,7 +372,7 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 				_, _ = d.store.SetProperty(ctx, k.Ref(), "order", ord)
 			}
 		}
-		d.syncTaskChildOf(ctx, cur.Ref(), parent.ID, grandparentID)
+		d.syncTaskChildOf(ctx, cur.Ref(), grandparentID)
 
 		// Attach any following siblings as trailing children of cur (same row, same level!).
 		if len(afterSibs) > 0 {
@@ -385,7 +385,7 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 					"level":    newLevel + 1,
 					"order":    nextOrd,
 				})
-				d.syncTaskChildOf(ctx, sib.Ref(), parent.ID, cur.ID)
+				d.syncTaskChildOf(ctx, sib.Ref(), cur.ID)
 				nextOrd += 10
 			}
 		}

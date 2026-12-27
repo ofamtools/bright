@@ -482,6 +482,14 @@ func fuzzySubseq(hay, needle string) bool {
 	return ok
 }
 
+// leaveModalOnPageChange closes the modal that a command list came back to when the command
+// opened another page than from, so that it does not cover that page.
+func (a *App) leaveModalOnPageChange(modal overlayKind, from pageID) {
+	if modal != overlayNone && a.ui.currentOverlay() == modal && a.ui.currentPage() != from {
+		a.ui.clearOverlay()
+	}
+}
+
 func (a *App) handleOverlayKey(k keymap.Key) {
 	if a.modalKey(k.Name, a.dialogMode()) {
 		return
@@ -523,6 +531,7 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 					nextOverlay = overlayNone
 				}
 				a.ui.overlay = nextOverlay
+				defer a.leaveModalOnPageChange(nextOverlay, a.ui.currentPage())
 				if useDot {
 					target, ok := a.dotActionTarget()
 					if !ok {

@@ -607,8 +607,9 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 			if !tasksKeepSpacersEnabled(s) {
 				return p.b.commitEditWithTrim(p.visible(s), true)
 			}
-			effects := p.b.commitSpacer()
-			return append(effects, p.insertRelative(false, s)...)
+			// Before the edit ends: a search shows the blank line only while it is edited.
+			insert := p.insertRelative(false, s)
+			return append(p.b.commitSpacer(), insert...)
 		}
 		effects := p.b.commitEdit()
 		for i, ef := range effects {
