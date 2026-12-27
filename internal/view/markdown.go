@@ -11,7 +11,7 @@ import (
 )
 
 // MarkdownLine is one line of a Markdown text laid out for the screen. Text is without the
-// marks of bold and code; Draw gives those parts their look.
+// marks of bold, code and pills; Draw gives those parts their look.
 type MarkdownLine struct {
 	Text string
 	FG   vt.Color
@@ -21,10 +21,27 @@ type MarkdownLine struct {
 
 // Markdown lays out a text in w columns as the record pages do. Plain text is in fg.
 func Markdown(text string, w int, pal render.Palette, fg vt.Color) []MarkdownLine {
-	lines := markdown(text, w)
+	return markdownLines(markdown(text, w), pal, fg)
+}
+
+// Written lays out a text that somebody wrote, with its references and files as pills: as
+// Markdown, or with asMarkdown off (see MarkdownOn) as it is.
+func Written(asMarkdown bool, pills refpill.Set, text string, w int, pal render.Palette, fg vt.Color) []MarkdownLine {
+	text = pills.Show(text)
+	if asMarkdown {
+		return Markdown(text, w, pal, fg)
+	}
+	var lines []textLine
+	for _, line := range refpill.Carry(render.Wrap(text, w)) {
+		lines = append(lines, textLine{text: line})
+	}
+	return markdownLines(lines, pal, fg)
+}
+
+func markdownLines(lines []textLine, pal render.Palette, fg vt.Color) []MarkdownLine {
 	out := make([]MarkdownLine, len(lines))
 	for i, l := range lines {
-		out[i] = MarkdownLine{Text: l.text, FG: fg, Bold: l.bold, line: l}
+		out[i] = MarkdownLine{Text: refpill.Unmarked(l.text), FG: fg, Bold: l.bold, line: l}
 		if l.tone != "" {
 			out[i].FG = paint(pal, l.tone)
 		}
@@ -32,13 +49,14 @@ func Markdown(text string, w int, pal render.Palette, fg vt.Color) []MarkdownLin
 	return out
 }
 
-// Draw paints the line in w columns, with its bold and code parts.
-func (m MarkdownLine) Draw(scr *render.Screen, x, y, w int, bg vt.Color, pal render.Palette) {
+// Draw paints the line in w columns, with its bold and code parts and its pills. It returns
+// the column after the line.
+func (m MarkdownLine) Draw(scr *render.Screen, x, y, w int, bg vt.Color, pal render.Palette) int {
 	var attrs vt.Attr
 	if m.Bold {
 		attrs = vt.AttrBold
 	}
-	drawLine(m.line, scr, x, y, w, m.FG, bg, attrs, pal)
+	return drawPilled(m.line, scr, x, y, w, refpill.Set{}, refpill.Look{FG: m.FG, BG: bg, Attrs: attrs}, pal)
 }
 
 // inlineSpan is a part of one line: plain, "bold" or "code".
@@ -150,14 +168,18 @@ func carryPills(lines [][]inlineSpan) [][]inlineSpan {
 
 // drawLine paints the line: bold parts bold, code parts in the colour of code blocks.
 func drawLine(l textLine, scr *render.Screen, x, y, w int, fg, bg vt.Color, attrs vt.Attr, pal render.Palette) {
+	drawPilled(l, scr, x, y, w, refpill.Set{}, refpill.Look{FG: fg, BG: bg, Attrs: attrs}, pal)
+}
+
+func drawPilled(l textLine, scr *render.Screen, x, y, w int, pills refpill.Set, look refpill.Look, pal render.Palette) int {
+	fg, attrs := look.FG, look.Attrs
 	if len(l.spans) == 0 {
-		refpill.Set{}.Draw(scr, x, y, w, l.text, refpill.Look{FG: fg, BG: bg, Attrs: attrs}, pal)
-		return
+		return pills.Draw(scr, x, y, w, l.text, look, pal)
 	}
 	right := x + w
 	for _, sp := range l.spans {
 		if x >= right {
-			return
+			break
 		}
 		spFG, spAttrs := fg, attrs
 		switch sp.look {
@@ -171,8 +193,11 @@ func drawLine(l textLine, scr *render.Screen, x, y, w int, fg, bg vt.Color, attr
 		default: // the parts of a file have the name of their colour
 			spFG = paint(pal, sp.look)
 		}
-		x = refpill.Set{}.Draw(scr, x, y, right-x, sp.text, refpill.Look{FG: spFG, BG: bg, Attrs: spAttrs}, pal)
+		part := look
+		part.FG, part.Attrs, part.Cut = spFG, spAttrs, false
+		x = pills.Draw(scr, x, y, right-x, sp.text, part, pal)
 	}
+	return x
 }
 
 // tableRow and tableHead mark a line that tables has laid out. They have the same length.

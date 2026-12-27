@@ -10,7 +10,9 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/queues"
+	"bright/internal/page/refpill"
 	"bright/internal/render"
+	"bright/internal/view"
 	"bright/internal/vt"
 )
 
@@ -78,6 +80,8 @@ type line struct {
 	act    action
 	more   bool // it goes on with the line above
 	inside []container
+	lead   string // what stands before rich, which is the rest of text
+	rich   *view.RichLine
 	nav    string // the name of the heading or section that begins here
 	depth  int    // of nav
 }
@@ -135,14 +139,14 @@ func pageLines(rec domain.Record, width int, pal render.Palette, s page.Snapshot
 		}
 	}
 	if body := rec.StringProp("body"); strings.TrimSpace(body) != "" {
-		lines := markdownLines(body, w, pal, "")
+		lines := markdownLines(s, body, w, pal, "")
 		if hasBlocks(rec) { // there are some, but they show nothing
 			return withoutTicks(lines)
 		}
 		return lines
 	}
 	if summary := strings.TrimSpace(rec.StringProp("summary")); summary != "" {
-		return withoutTicks(markdownLines(summary, w, pal, ""))
+		return withoutTicks(markdownLines(s, summary, w, pal, ""))
 	}
 	return []line{{text: "(empty page — press e to edit or update via `bright page update`)", fg: pal.Muted, bg: pal.Bg, attrs: vt.AttrItalic}}
 }
@@ -174,6 +178,22 @@ func wrapped(lead, text string, width int, l line, act action) []line {
 	return out
 }
 
+// written lays out a text that somebody wrote like wrapped, with its Markdown and its references.
+func written(s page.Snapshot, lead, text string, width int, l line, act action) []line {
+	in := render.StringWidth(lead)
+	rows := view.Rich(s, refpill.For(s).Names(), text, max(8, width-in))
+	if len(rows) == 0 {
+		return wrapped(lead, text, width, l, act)
+	}
+	var out []line
+	for i, row := range rows {
+		l.text, l.lead, l.rich, l.act, l.more = lead+row.Text(), lead, &row, act, i > 0
+		out = append(out, l)
+		lead = strings.Repeat(" ", in)
+	}
+	return out
+}
+
 // cell is a text of exactly w cells, cut if it is longer.
 func cell(text string, w int) string {
 	return runewidth.FillRight(runewidth.Truncate(text, w, "…"), w)
@@ -196,7 +216,7 @@ func countBadge(done, total int, pal render.Palette) badge {
 }
 
 // markdownLines lays out a text. at is the place of its block, for its checkboxes.
-func markdownLines(md string, width int, pal render.Palette, at string) []line {
+func markdownLines(s page.Snapshot, md string, width int, pal render.Palette, at string) []line {
 	rawLines := strings.Split(strings.ReplaceAll(md, "\r\n", "\n"), "\n")
 	var out []line
 	inCode := false
@@ -244,7 +264,7 @@ func markdownLines(md string, width int, pal render.Palette, at string) []line {
 			label, done, _ := boxOf(trim)
 			out = append(out, checkLines(check{at: fmt.Sprintf("%s#%d", at, idx), label: label, done: done}, width, pal)...)
 		case strings.HasPrefix(trim, "- ") || strings.HasPrefix(trim, "* "):
-			out = append(out, wrapped("  • ", trim[2:], width, line{fg: pal.Text, bg: pal.Bg}, linkIn(trim))...)
+			out = append(out, written(s, "  • ", trim[2:], width, line{fg: pal.Text, bg: pal.Bg}, linkIn(trim))...)
 		case strings.HasPrefix(trim, "|") && strings.HasSuffix(trim, "|"):
 			fg := pal.TextDim
 			var attrs vt.Attr
@@ -253,7 +273,7 @@ func markdownLines(md string, width int, pal render.Palette, at string) []line {
 			}
 			out = append(out, line{text: render.Truncate(trim, width), fg: fg, bg: pal.Surface, attrs: attrs})
 		default:
-			out = append(out, wrapped("", raw, width, line{fg: pal.Text, bg: pal.Bg}, linkIn(raw))...)
+			out = append(out, written(s, "", raw, width, line{fg: pal.Text, bg: pal.Bg}, linkIn(raw))...)
 		}
 	}
 	return out
@@ -298,7 +318,7 @@ func (lay layout) blocks(blocks []any, path []blockStep, width int, in string, i
 			out = append(out, headingLines(txt, lvl, width, pal)...)
 
 		case "text", "markdown":
-			out = append(out, markdownLines(domain.FormatValue(blk["text"]), width, pal, pathKey(at))...)
+			out = append(out, markdownLines(lay.s, domain.FormatValue(blk["text"]), width, pal, pathKey(at))...)
 
 		case "callout":
 			fg := toneColor(blk["tone"], pal, pal.Cyan)
@@ -416,7 +436,7 @@ func (lay layout) blocks(blocks []any, path []blockStep, width int, in string, i
 			}
 			for _, l := range lay.blocks(blocksOf(blk["blocks"]), at, max(16, width-2), id, append(inside[:len(inside):len(inside)], container{id, -1})) {
 				if !l.rule && l.text != "" {
-					l.text = "  " + l.text
+					l.text, l.lead = "  "+l.text, "  "+l.lead // lead is used only with rich
 				}
 				out = append(out, l)
 			}

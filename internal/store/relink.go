@@ -114,7 +114,7 @@ func (s *Store) Relink(ctx context.Context, oldRef, newRef domain.Ref) (RelinkRe
 		return RelinkResult{}, err
 	}
 
-	schemaByKind, err := loadNounSchemasLocked(ctx, db)
+	schemaByKind, err := s.loadNounSchemasLocked(ctx, db)
 	if err != nil {
 		s.mu.Unlock()
 		return RelinkResult{}, err
@@ -242,7 +242,7 @@ func (s *Store) Relink(ctx context.Context, oldRef, newRef domain.Ref) (RelinkRe
 	}, nil
 }
 
-func loadNounSchemasLocked(ctx context.Context, db *sql.DB) (map[string]domain.NounSchema, error) {
+func (s *Store) loadNounSchemasLocked(ctx context.Context, db *sql.DB) (map[string]domain.NounSchema, error) {
 	rows, err := db.QueryContext(ctx,
 		`SELECT id, props_json, created_at, updated_at, epoch FROM records WHERE kind = 'noun'`,
 	)
@@ -251,7 +251,7 @@ func loadNounSchemasLocked(ctx context.Context, db *sql.DB) (map[string]domain.N
 	}
 	defer rows.Close()
 
-	schemas := map[string]domain.NounSchema{}
+	var nouns []domain.Record
 	for rows.Next() {
 		var id, raw, createdStr, updatedStr string
 		var ep int64
@@ -262,9 +262,16 @@ func loadNounSchemasLocked(ctx context.Context, db *sql.DB) (map[string]domain.N
 		if err != nil {
 			return nil, err
 		}
-		schemas[id] = rec.NounSchema()
+		nouns = append(nouns, rec)
 	}
-	return schemas, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	schemas := make(map[string]domain.NounSchema, len(nouns))
+	for _, noun := range nouns {
+		schemas[noun.ID] = s.nounSchemaLocked(ctx, noun)
+	}
+	return schemas, nil
 }
 
 type relinkRelationRow struct {

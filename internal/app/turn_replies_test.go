@@ -34,6 +34,13 @@ func TestACopyOfATurnIsNeverShownAsItsPropertiesOrSaved(t *testing.T) {
 	u.selectTask("ship")
 	u.press("l")
 	u.toRow("turn", "turn-1")
+	closeForm := func(when string) { // ctrl+s leaves the form of a record open
+		t.Helper()
+		u.press("esc")
+		if _, open := formPage(u.a); open {
+			t.Fatalf("%s: esc left the form open", when)
+		}
+	}
 
 	for _, state := range []string{"closed", "opened"} {
 		if state == "opened" {
@@ -59,9 +66,12 @@ func TestACopyOfATurnIsNeverShownAsItsPropertiesOrSaved(t *testing.T) {
 		}
 		u.press("ctrl+s")
 		stored(state + ", saved without a change")
+		closeForm(state + ", saved without a change")
 
 		u.press("e") // save after changing another field
-		fp, _ = formPage(u.a)
+		if fp, ok = formPage(u.a); !ok {
+			t.Fatalf("%s: the second e opened no form", state)
+		}
 		for range len(fp.Fields()) {
 			if fp.Fields()[fp.FieldIndex()].Name == "prompt" {
 				break
@@ -78,14 +88,17 @@ func TestACopyOfATurnIsNeverShownAsItsPropertiesOrSaved(t *testing.T) {
 		if rec := stored(state + ", saved with another prompt"); rec.StringProp("prompt") == "Build it." {
 			t.Fatalf("%s: the changed prompt was not saved", state)
 		}
+		closeForm(state + ", saved with another prompt")
 		u.set("turn", "turn-1", "prompt", "Build it.")
 		u.a.refreshCacheIfNeeded()
 	}
 
 	for _, key := range []string{"U", "*"} { // read, star: on the record that the page has in focus
 		u.press(key)
+		u.screen() // an unread turn moves up to Needs You: drawing takes the cursor there
 		stored("after " + key)
 	}
+	u.wantFocused("turn", "turn-1")
 	focused, _ := u.a.focusedRecord()
 	for _, action := range []string{"record.toggle_pin", "record.duplicate", "record.delete"} {
 		if err := u.a.runAction(action, map[string]any{"kind": focused.Kind, "id": focused.ID}); err != nil {

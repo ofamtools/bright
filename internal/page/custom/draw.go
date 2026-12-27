@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"bright/internal/page"
+	"bright/internal/page/refpill"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
@@ -103,7 +104,13 @@ func drawLine(screen *render.Screen, left, y, w int, l line, cursor bool, pal re
 	if bg != pal.Bg {
 		screen.FillRect(render.Rect{X: x, Y: y, W: w, H: 1}, ' ', l.fg, bg, 0)
 	}
-	end := screen.DrawTruncated(x, y, w, l.text, l.fg, bg, attrs)
+	end := x
+	if l.rich != nil {
+		end = screen.DrawTruncated(x, y, w, l.lead, l.fg, bg, attrs)
+		end = l.rich.Draw(screen, end, y, x+w-end, refpill.Set{}, refpill.Look{FG: l.fg, BG: bg, Attrs: attrs}, pal)
+	} else {
+		end = screen.DrawTruncated(x, y, w, l.text, l.fg, bg, attrs)
+	}
 	for _, part := range l.badges {
 		end = drawPart(screen, end+1, y, x+w, part)
 	}

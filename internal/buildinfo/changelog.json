@@ -1,5 +1,68 @@
 [
 {
+  "version": "v0.3.162",
+  "date": "2026-12-27",
+  "summary": "[[Markdown & Pills Everywhere]] (`ui.markdown_text`), [[Three Form Layouts & Edit in Place]] (`alt+v`, `ui.form_layout`), compact-until-insert text fields, and [[Form Fields Noun & Typed Properties]]",
+  "changes": [
+    {
+      "text": "[[Three Form Layouts & Edit in Place]] (`alt+v`, `ui.form_layout`) switches forms between `scaffold`, `bottom`, and `editorial` — in `editorial`, `e` edits a Show-page property where it stands, and text fields stay on one line until insert mode (`ui.multiline_compact_fields`)",
+      "where": "Any record form (`e`) or Show page (`g o` from Tasks {page:tasks} or Data {page:data}); Config ({page:config}) for `ui.form_layout` and `ui.multiline_compact_fields`",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "e",
+          "does": "opens the record form; multiline text fields stay on one line until insert mode (also in batch questions and the launch prompt)"
+        },
+        {
+          "key": "alt+v",
+          "does": "cycles `ui.form_layout` through `scaffold`, `bottom`, and `editorial`"
+        },
+        {
+          "key": "esc",
+          "does": "closes the form"
+        },
+        {
+          "key": "g o",
+          "does": "opens the Show page for the focused record"
+        },
+        {
+          "key": "e",
+          "does": "in `editorial`, edits the focused property in place (or flips a switch directly, saving untracked files first)"
+        }
+      ],
+      "expect": "All three form layouts share one renderer (`scaffold` default, `bottom` bar, `editorial` prose view), `e` on a Show-page property in `editorial` flips only that field where it stands, and multiline inputs expand only while typing. Change `ui.form_layout` or turn off `ui.multiline_compact_fields` on Config ({page:config}).",
+      "setting": "ui.form_layout",
+      "feature": "Forms"
+    },
+    {
+      "text": "[[Markdown & Pills Everywhere]] (`ui.markdown_text`) draws long texts as Markdown with clickable file and record pills across pages, cards, and dialogs",
+      "where": "Tasks ({page:tasks}) hub and drawer, Today ({page:today}), Feed ({page:feed}), Asks ({page:questions}), Agents ({page:agents}), Topics ({page:topics}), and custom pages; Config ({page:config}) for `ui.markdown_text`",
+      "open": "tasks",
+      "look": "Look at long text such as task notes, thread replies, ask details, or custom page text on Tasks ({page:tasks}), Feed ({page:feed}), or Asks ({page:questions}).",
+      "expect": "Headings, bold text, lists, and code render as Markdown while `@file` paths and record links show as pills. Turn off `ui.markdown_text` on Config ({page:config}) to show plain text (file and record pills stay on; `ui.attachment_pills` turns off file pills).",
+      "setting": "ui.markdown_text",
+      "feature": "Markdown & Pills"
+    },
+    {
+      "text": "[[Form Fields Noun & Typed Properties]] turns property types into first-class `form_field` records and gives 58 built-in properties their real type (`markdown`, `date`, `datetime`, `command`, `query`)",
+      "where": "Data ({page:data}) under `Form Fields` (`form_field`) and Nouns ({page:nouns})",
+      "open": "data",
+      "steps": [
+        {
+          "does": "select `Form Fields` on Data ({page:data}) to browse the 19 built-in field types"
+        },
+        {
+          "key": "n",
+          "does": "creates a new `form_field` based on an existing type with its own noun, options, file picker mode, or unit"
+        }
+      ],
+      "expect": "Each property's type is the ID of a `form_field` record, custom field types work across forms, relinking, tag programs, and batch undo, and existing stores migrate plain-text built-in properties once without overriding your own choices.",
+      "feature": "Form Fields"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.161",
   "date": "2026-12-27",
   "summary": "[[Active Panes Scope]] (`F a`) & 1-slot pipeline runs, [[Noise-Free Live Attach]], [[Thread Summaries & Smarter Capture]], [[No Pane Dots by Default]], and unstuck [[Topic Sorting]]",

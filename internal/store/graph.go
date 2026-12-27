@@ -461,7 +461,7 @@ func (s *Store) ResolveDots(ctx context.Context, ref domain.Ref, propNames []str
 		if !ok {
 			return domain.NounSchema{}, false
 		}
-		schema := noun.NounSchema()
+		schema := domain.ResolveFields(noun.NounSchema(), lookup)
 		schemas[kind] = schema
 		return schema, true
 	}

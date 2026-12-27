@@ -8,6 +8,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/refpill"
 	"bright/internal/render"
 	"bright/internal/view"
 	"bright/internal/vt"
@@ -314,15 +315,16 @@ func (p *Page) drawPreview(c page.Canvas, r render.Rect, e entry, s page.Snapsho
 		c.Screen.DrawHLine(px, y, pw, pal.Border, pal.Surface)
 		c.Screen.DrawTruncated(px+1, y, max(4, pw-2), " PREVIEW ", pal.Blue, pal.Surface, vt.AttrBold)
 		y++
-		lines := render.Wrap(entryPreviewText(e, s), pw)
+		pills := refpill.For(s)
+		lines := view.Rich(s, pills, entryPreviewText(e, s), pw)
 		avail := bottom - y
 		for i := 0; i < avail && i < len(lines); i++ {
-			line := lines[i]
+			more := ""
 			if i == avail-1 && len(lines) > avail {
-				more := fmt.Sprintf(" (+%d more)", len(lines)-avail)
-				line = render.Truncate(line, max(4, pw-len(more))) + more
+				more = fmt.Sprintf(" (+%d more)", len(lines)-avail)
 			}
-			c.Screen.DrawTruncated(px, y+i, pw, line, pal.TextDim, pal.Surface, 0)
+			at := lines[i].Draw(c.Screen, px, y+i, pw-len(more), pills, refpill.Look{FG: pal.TextDim, BG: pal.Surface, Cut: true}, pal)
+			c.Screen.DrawText(at, y+i, px+pw-at, more, pal.Muted, pal.Surface, 0)
 		}
 	}
 

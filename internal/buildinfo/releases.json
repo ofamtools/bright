@@ -1,4 +1,12 @@
 [
+{"version":"v0.3.162","since":"v0.3.161",
+"settings":[
+{"what":"new","now":{"id":"ui.form_layout","title":"Form Layout","value":"scaffold"}}
+,{"what":"new","now":{"id":"ui.markdown_text","title":"Show Texts as Markdown","value":true}}
+],
+"nouns":[
+{"what":"new","now":{"id":"form_field","title":"Form Fields"}}
+]},
 {"version":"v0.3.161","since":"v0.3.160",
 "keys":[
 {"what":"new","now":{"id":"spec.pane.toggle_active_scope","title":"active panes","action":"pane.toggle_active_scope","key":"F a","mode":"normal"}}

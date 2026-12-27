@@ -1,5 +1,6 @@
 // Package refpill shows the references written in a text, such as /ref:task-1234abcd or a plain
-// record ID, as pills with the name of the record. A reference to nothing stays as it is written.
+// record ID, as pills with the name of the record, and attached files (@/path/to/file) as pills
+// with the name of the file. A reference to nothing stays as it is written.
 //
 // Show puts the name of the record into the text between marks that take no room, so the text
 // can be wrapped and cut like any other, and Draw gives what is between them the look of a link.
@@ -22,12 +23,14 @@ const HitKind = "ref_pill"
 const maxLabel = 32
 
 // The marks have no width on the screen. After opens come the bits of the number of the pill,
-// up to the first rune that is no bit.
+// up to the first rune that is no bit. A file has no number, but fileMark in its place.
 const (
 	bitZero = '\u206a'
 	bitOne  = '\u206b'
 	opens   = '\u206c'
 	closes  = '\u206d'
+
+	fileMark = '\u206e'
 )
 
 // Target is a record that a text refers to.
@@ -50,22 +53,34 @@ type Token struct {
 
 // Set turns references into pills for one frame. The zero Set shows every text as it is.
 type Set struct {
+	files   bool
 	find    Finder
 	focus   func() (domain.DotSpec, bool)
 	targets *[]domain.Ref
 }
 
-// For is the Set for what src can find. Without that ability it is the zero Set.
+// For is the Set for what src can find, and for files unless its setting ui.attachment_pills
+// is off.
 func For(src any) Set {
+	var set Set
+	if flags, ok := src.(interface{ Flag(string, bool) bool }); ok {
+		set.files = flags.Flag("ui.attachment_pills", true)
+	}
 	find, ok := src.(Finder)
 	if !ok {
-		return Set{}
+		return set
 	}
-	set := Set{find: find, targets: &[]domain.Ref{}}
+	set.find, set.targets = find, &[]domain.Ref{}
 	if snap, ok := src.(page.Snapshot); ok {
 		set.focus = snap.FocusedDot
 	}
 	return set
+}
+
+// Names is the Set for a text that is kept: its pills show names, but none is focused or clicked.
+func (t Set) Names() Set {
+	t.focus, t.targets = nil, nil
+	return t
 }
 
 // Tokens are the references in text that have a record.
@@ -89,8 +104,11 @@ func tidy(label string) string {
 	return render.Truncate(label, maxLabel)
 }
 
-// Show is text with a pill for every reference that has a record.
+// Show is text with a pill for every reference that has a record, and for every attached file.
 func (t Set) Show(text string) string {
+	if t.files {
+		text = showFiles(text)
+	}
 	tokens := t.Tokens(text)
 	if len(tokens) == 0 {
 		return text
@@ -100,12 +118,14 @@ func (t Set) Show(text string) string {
 	for _, tok := range tokens {
 		out.WriteString(text[at:tok.Start])
 		out.WriteRune(opens)
-		for n := len(*t.targets); n > 0; n >>= 1 {
-			out.WriteRune(rune(bitZero + n&1))
+		if t.targets != nil {
+			for n := len(*t.targets); n > 0; n >>= 1 {
+				out.WriteRune(rune(bitZero + n&1))
+			}
+			*t.targets = append(*t.targets, tok.Target.Ref)
 		}
 		out.WriteString(tok.Target.Label)
 		out.WriteRune(closes)
-		*t.targets = append(*t.targets, tok.Target.Ref)
 		at = tok.End
 	}
 	out.WriteString(text[at:])
@@ -123,7 +143,7 @@ func Carry(lines []string) []string {
 		if at := strings.LastIndexFunc(line, func(r rune) bool { return r == opens || r == closes }); at >= 0 {
 			open = ""
 			if strings.HasPrefix(line[at:], string(opens)) {
-				_, label := mark(line[at+len(string(opens)):])
+				_, _, label := mark(line[at+len(string(opens)):])
 				open = line[at : len(line)-len(label)]
 			}
 		}
@@ -134,17 +154,21 @@ func Carry(lines []string) []string {
 	return lines
 }
 
-// mark splits the number of a pill from the text after it.
-func mark(s string) (number int, rest string) {
+// mark splits what opens a pill from the text after it: the number of its record, or that it
+// is a file.
+func mark(s string) (number int, file bool, rest string) {
+	if rest, file := strings.CutPrefix(s, string(fileMark)); file {
+		return 0, true, rest
+	}
 	bit := 0
 	for i, r := range s {
 		if r != bitZero && r != bitOne {
-			return number, s[i:]
+			return number, false, s[i:]
 		}
 		number |= int(r-bitZero) << bit
 		bit++
 	}
-	return number, ""
+	return number, false, ""
 }
 
 // Look is how a line is drawn apart from its pills. Live is set for the record that has the
@@ -160,6 +184,16 @@ type Look struct {
 // Has reports whether a line that came out of Show has a pill.
 func Has(line string) bool { return strings.ContainsRune(line, opens) }
 
+// Unmarked is a line that came out of Show without the marks of its pills.
+func Unmarked(line string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= bitZero && r <= fileMark {
+			return -1
+		}
+		return r
+	}, line)
+}
+
 // Draw paints a line that came out of Show in w columns, and returns the column after it.
 func (t Set) Draw(scr *render.Screen, x, y, w int, line string, look Look, pal render.Palette) int {
 	if look.Cut && runewidth.StringWidth(line) > w {
@@ -172,14 +206,19 @@ func (t Set) Draw(scr *render.Screen, x, y, w int, line string, look Look, pal r
 		if !found || x >= right {
 			break
 		}
-		number, rest := mark(rest)
+		number, file, rest := mark(rest)
 		label, after, _ := strings.Cut(rest, string(closes))
+		line = after
+		if file {
+			fg, bg := FileColors(pal)
+			x = scr.DrawText(x, y, right-x, label, fg, bg, vt.AttrBold)
+			continue
+		}
 		from := x
 		x = t.drawPill(scr, x, y, right-x, label, number, look, pal)
 		if ref, ok := t.target(number); ok && look.Scope != "" {
 			scr.AddHit(render.HitZone{Rect: render.Rect{X: from, Y: y, W: x - from, H: 1}, Scope: look.Scope, Kind: HitKind, ID: ref.String()})
 		}
-		line = after
 	}
 	return x
 }

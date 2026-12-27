@@ -742,10 +742,7 @@ func (p *Page) drawPrimaryCard(c page.Canvas, box render.Rect, tr domain.Record,
 		}
 		for row := 0; row < avail && scroll+row < len(lines); row++ {
 			ln := lines[scroll+row]
-			if ln.isSep && ln.text == "" {
-				continue
-			}
-			c.Screen.DrawTruncated(ix, contentTop+row, iw, ln.prefix+ln.text, ln.fg, bg, ln.attrs)
+			ln.draw(c.Screen, ix, contentTop+row, iw, bg, pal)
 		}
 	default:
 		rowY := contentTop

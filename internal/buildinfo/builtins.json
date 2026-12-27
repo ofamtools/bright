@@ -1,4 +1,4 @@
-{"version":"v0.3.161",
+{"version":"v0.3.162",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -545,6 +545,7 @@
 ,{"id":"ui.files_modal_default_view","title":"File Picker Modal Default View","value":"commander"}
 ,{"id":"ui.files_page_default_view","title":"Files Page Default View","value":"tree"}
 ,{"id":"ui.filter_highlight","title":"Highlight Filter Matches","value":true}
+,{"id":"ui.form_layout","title":"Form Layout","value":"scaffold"}
 ,{"id":"ui.fps_cap","title":"Frame Rate Cap (Hz)","value":60}
 ,{"id":"ui.helpers_page","title":"Helpers Page","value":true}
 ,{"id":"ui.indicators_help","title":"Rendered Indicators Help Modal","value":true}
@@ -552,6 +553,7 @@
 ,{"id":"ui.input_command_timeout_sec","title":"Time for a Command in a Textbox","value":20}
 ,{"id":"ui.input_prefixes","title":"Sigils (@ / $ #)","value":true}
 ,{"id":"ui.inspector","title":"Show Inspector Drawer","value":true}
+,{"id":"ui.markdown_text","title":"Show Texts as Markdown","value":true}
 ,{"id":"ui.modal_filter_mode","title":"Modal Filter Mode","value":"fuzzy"}
 ,{"id":"ui.modal_height_pct","title":"Modal Height (%)","value":60}
 ,{"id":"ui.modal_width_pct","title":"Modal Width (%)","value":60}
@@ -1220,6 +1222,7 @@
 ,{"id":"extension","title":"Extensions"}
 ,{"id":"file","title":"Files"}
 ,{"id":"filter_mode","title":"Filter Modes"}
+,{"id":"form_field","title":"Form Fields"}
 ,{"id":"harness","title":"Agent Harnesses"}
 ,{"id":"image","title":"Images"}
 ,{"id":"integration","title":"Integrations"}

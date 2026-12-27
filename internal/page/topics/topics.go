@@ -444,5 +444,5 @@ func (p *Page) settle() {
 }
 
 func (p *Page) look(ex talk.Exchange, now time.Time) talk.Look {
-	return talk.Look{Topics: p.data.topics(), Chosen: p.topicID, Where: p.data.whereSaid(ex), Now: now}
+	return talk.Look{Topics: p.data.topics(), Chosen: p.topicID, Where: p.data.whereSaid(ex), Now: now, Pills: p.data.names(), Plain: p.data.asWritten()}
 }

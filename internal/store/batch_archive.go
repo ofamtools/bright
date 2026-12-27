@@ -151,7 +151,7 @@ func (s *Store) undoBatchRecordUpdates(ctx context.Context, batchID string, even
 		if _, has := schemas[tgt.before.Kind]; !has {
 			var sc domain.NounSchema
 			if nRec, gerr := s.getLocked(ctx, domain.Ref{Kind: "noun", ID: tgt.before.Kind}); gerr == nil {
-				sc = nRec.NounSchema()
+				sc = s.nounSchemaLocked(ctx, nRec)
 			}
 			schemas[tgt.before.Kind] = sc
 		}

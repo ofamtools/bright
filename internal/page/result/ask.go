@@ -30,7 +30,7 @@ func (k ask) waitsFor(action string) bool { return k.alone() && k.in.Answer.Acti
 // formAround is the lines of a form that are not fields: its frame, title, hints and preview.
 const formAround = 12
 
-func (k ask) height(room int) int { return min(k.in.Fields+formAround, room) }
+func (k ask) height(room int) int { return min(k.in.Rows+formAround, room) }
 
 // FormBox is where the open form goes: under the words about its action, or under the rows
 // that it is for.

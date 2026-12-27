@@ -14,15 +14,19 @@ import (
 
 type flagSnap struct {
 	page.Snapshot
-	flags map[string]bool
+	flags  map[string]bool
+	layout string
 }
 
 func (f flagSnap) FilterMode(string) domain.FilterModeSpec { return domain.DefaultFilterModes()[0] }
 func (f flagSnap) Style(string) (string, string) {
 	return "◆", "cyan"
 }
-func (f flagSnap) Record(domain.Ref) (domain.Record, bool) {
-	return domain.Record{}, false
+func (f flagSnap) Record(ref domain.Ref) (domain.Record, bool) {
+	if f.layout == "" || ref.ID != LayoutSetting {
+		return domain.Record{}, false
+	}
+	return domain.Record{Kind: ref.Kind, ID: ref.ID, Props: map[string]any{"value": f.layout}}, true
 }
 func (f flagSnap) Flag(setting string, fallback bool) bool {
 	if v, ok := f.flags[setting]; ok {
@@ -187,7 +191,7 @@ func TestFormPageViewport(t *testing.T) {
 		fields[i] = Field{Name: fmt.Sprintf("f%d", i), Label: fmt.Sprintf("Field %d", i), Type: domain.PropString}
 	}
 	p, _ := openForm(Ask{Fields: fields})
-	// H=16 -> previewH=5 -> avail = 16 - 6 - 5 = 5 -> [0, 4]
+	// H=16 leaves 10 rows, and a field of the scaffold takes two: its label and its input
 	p.Do(page.Settle{W: 60, H: 16}, nil)
 	c := p.Facts(nil).Cursor
 	if !c.HasViewport || c.ViewTop != 0 || c.ViewBottom != 4 {
@@ -266,7 +270,7 @@ func TestFormMultilineDefaultCompactAndExpandModes(t *testing.T) {
 	// Render and verify compact preview badge `first line… (+2L)` is visible on the collapsed row.
 	sc := render.NewScreen(80, 20)
 	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 80, H: 20}, Palette: render.DefaultPalette(), Live: true}, s)
-	row1 := screenRow(sc, 5, 80)
+	row1 := screenRow(sc, 7, 80)
 	if !strings.Contains(row1, "first line… (+2L)") {
 		t.Fatalf("collapsed focused ExpandInsert row = %q, want compact preview with (+2L)", row1)
 	}
@@ -329,7 +333,7 @@ func TestFormBracketedPasteInsertsNewlineAndNarrowBadgeSurvives(t *testing.T) {
 	// Narrow render still shows `(+2L)` indicator without clipping it off.
 	sc := render.NewScreen(48, 12)
 	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 48, H: 12}, Palette: render.DefaultPalette(), Live: true}, flagSnap{})
-	row := screenRow(sc, 4, 48)
+	row := screenRow(sc, 5, 48)
 	if !strings.Contains(row, "(+2L)") {
 		t.Fatalf("narrow collapsed row lost line-count badge: %q", row)
 	}
@@ -349,12 +353,12 @@ func TestFormAttachmentPillsAndOptOut(t *testing.T) {
 	// Normal mode collapsed field renders compact pill (non-Focus color).
 	sc := render.NewScreen(90, 20)
 	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 90, H: 20}, Palette: pal, Live: true}, s)
-	row := screenRow(sc, 4, 90)
+	row := screenRow(sc, 5, 90)
 	if !strings.Contains(row, "[📎 wireframe.png]") {
 		t.Fatalf("expected compact pill in form row, got %q", row)
 	}
-	pillCol := findRuneCol(sc, 4, 90, '[')
-	cell := sc.CellAt(pillCol, 4)
+	pillCol := findRuneCol(sc, 5, 90, '[')
+	cell := sc.CellAt(pillCol, 5)
 	if cell.BG == pal.Focus || cell.BG == pal.FocusBg || cell.FG == pal.Focus {
 		t.Fatalf("form attachment pill must not use Focus color: FG=%v BG=%v", cell.FG, cell.BG)
 	}
@@ -363,7 +367,7 @@ func TestFormAttachmentPillsAndOptOut(t *testing.T) {
 	press("normal", "i")
 	scEdit := render.NewScreen(90, 20)
 	p.Draw(page.Canvas{Screen: scEdit, Area: render.Rect{W: 90, H: 20}, Palette: pal, Live: true}, s)
-	if editRow := screenRow(scEdit, 4, 90); !strings.Contains(editRow, "[📎 wireframe.png]") {
+	if editRow := screenRow(scEdit, 5, 90); !strings.Contains(editRow, "[📎 wireframe.png]") {
 		t.Fatalf("expected compact pill while editing form field, got %q", editRow)
 	}
 	eff := press("insert", "enter")
@@ -376,7 +380,7 @@ func TestFormAttachmentPillsAndOptOut(t *testing.T) {
 	noPills := flagSnap{flags: map[string]bool{"ui.attachment_pills": false}}
 	scRaw := render.NewScreen(120, 20)
 	p.Draw(page.Canvas{Screen: scRaw, Area: render.Rect{W: 120, H: 20}, Palette: pal, Live: true}, noPills)
-	rawRow := screenRow(scRaw, 4, 120)
+	rawRow := screenRow(scRaw, 5, 120)
 	if strings.Contains(rawRow, "[📎") || !strings.Contains(rawRow, "@/Users/alice/") {
 		t.Fatalf("opt-out ui.attachment_pills=false should render raw path, got %q", rawRow)
 	}
@@ -480,8 +484,8 @@ func TestFormNewlineEditPreservesMultilineAndShowsShiftEnterHint(t *testing.T) {
 }
 
 func TestFormVisualLineReadlineInlineAndPreviewModes(t *testing.T) {
-	// Inline mode (compact=true, default): W=60 -> iw=56, labelW=18, typeW=8, valW=29, edW=27.
-	inlineLine0 := strings.Repeat("a", 27)
+	// The input of the scaffold has the whole width: W=60 leaves 54 columns for the text.
+	inlineLine0 := strings.Repeat("a", 54)
 	inlineSample := inlineLine0 + "TAIL1234"
 	s := flagSnap{}
 	p, press := openForm(Ask{
@@ -493,8 +497,8 @@ func TestFormVisualLineReadlineInlineAndPreviewModes(t *testing.T) {
 	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 60, H: 18}, Palette: render.DefaultPalette(), Live: true}, s)
 
 	p.Do(page.Edit{Op: "start"}, s)
-	if at := p.Facts(s).Caret; at != 27 {
-		t.Fatalf("inline ctrl+a caret = %d, want 27", at)
+	if at := p.Facts(s).Caret; at != 54 {
+		t.Fatalf("inline ctrl+a caret = %d, want 54", at)
 	}
 	p.Do(page.Edit{Op: "end"}, s)
 	if at := p.Facts(s).Caret; at != len(inlineSample) {
@@ -512,8 +516,8 @@ func TestFormVisualLineReadlineInlineAndPreviewModes(t *testing.T) {
 	})
 	press2("normal", "i")
 	p2.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 60, H: 18}, Palette: render.DefaultPalette(), Live: true}, s)
-	p2.Do(page.Edit{Op: "start"}, s) // 27
-	p2.Do(page.Edit{Op: "left"}, s)  // 26
+	p2.Do(page.Edit{Op: "start"}, s) // 54
+	p2.Do(page.Edit{Op: "left"}, s)  // 53
 	p2.Do(page.Edit{Op: "start"}, s) // 0
 	p2.Do(page.Edit{Op: "right"}, s) // 1
 	p2.Do(page.Edit{Op: "kill-end"}, s)
@@ -552,5 +556,107 @@ func TestFormVisualLineReadlineInlineAndPreviewModes(t *testing.T) {
 	p4.Do(page.Edit{Op: "start"}, noVis)
 	if at := p4.Facts(noVis).Caret; at != 0 {
 		t.Fatalf("ctrl+a with ui.readline_visual_lines=false = %d, want 0", at)
+	}
+}
+
+func screenText60(p *Page, s page.Snapshot, h int) (string, *render.Screen) {
+	sc := render.NewScreen(60, h)
+	p.Do(page.Settle{W: 60, H: h}, s)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 60, H: h}, Palette: render.DefaultPalette(), Live: true}, s)
+	var rows []string
+	for y := range h {
+		rows = append(rows, screenRow(sc, y, 60))
+	}
+	return strings.Join(rows, "\n"), sc
+}
+
+func TestEachLayoutShowsTheWholeTextWhileItIsWritten(t *testing.T) {
+	text := "one\ntwo\nthree\nfour\nfive\nsix"
+	for _, layout := range layouts {
+		s := flagSnap{layout: layout}
+		p, _ := openForm(Ask{
+			Record: domain.Record{Kind: "task", ID: "t"},
+			Fields: []Field{
+				{Name: "title", Label: "Title", Type: domain.PropString, Value: "A"},
+				{Name: "body", Label: "Body", Type: domain.PropText, Value: text},
+				{Name: "status", Label: "Status", Type: domain.PropEnum, Options: []string{"todo", "done"}, Value: "todo"},
+			},
+			StartIdx: 1,
+		})
+		p.Do(page.Command{Name: "act:e"}, s)
+		got, sc := screenText60(p, s, 26)
+		for _, line := range strings.Split(text, "\n") {
+			if !strings.Contains(got, line) {
+				t.Errorf("%s: %q is not on the screen while writing:\n%s", layout, line, got)
+			}
+		}
+		if _, _, on := sc.Cursor(); !on {
+			t.Errorf("%s: no caret", layout)
+		}
+	}
+}
+
+func TestEditorialShowsMarkdownAndOnlyTheChosenOption(t *testing.T) {
+	s := flagSnap{layout: LayoutEditorial}
+	p, _ := openForm(Ask{
+		Record: domain.Record{Kind: "task", ID: "t"},
+		Fields: []Field{
+			{Name: "title", Label: "Title", Type: domain.PropString, Value: "A"},
+			{Name: "body", Label: "Body", Type: domain.PropText, Value: "It is **ready**\nSee @/tmp/shot.png"},
+			{Name: "status", Label: "Status", Type: domain.PropEnum, Options: []string{"todo", "done"}, Value: "todo"},
+		},
+	})
+	got, _ := screenText60(p, s, 26)
+	for _, want := range []string{"It is ready", "[📎 shot.png]", "todo"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("%q is not on the screen:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "**") || strings.Contains(got, "○ done") {
+		t.Errorf("the screen has marks, or options that are not chosen:\n%s", got)
+	}
+}
+
+func TestAFlippedFieldStaysOpenUntilItIsSaved(t *testing.T) {
+	s := flagSnap{layout: LayoutEditorial}
+	p, _ := openForm(Ask{Record: domain.Record{Kind: "task", ID: "t"}, Fields: []Field{{Name: "title", Label: "Title", Type: domain.PropString, Value: "Old"}}, Flip: true})
+	p.Do(page.Command{Name: "act:e"}, s)
+	p.Do(page.Type{Rune: '!'}, s)
+	want := []page.Effect{page.Result{Value: CommitField{Name: "title", Value: "Old!"}}}
+	if got := p.Do(page.Command{Name: "save_edit"}, s); !reflect.DeepEqual(got, want) || !p.EditingText() {
+		t.Errorf("saving gave %+v, writing=%v", got, p.EditingText())
+	}
+	if got := p.Do(page.Command{Name: "stop_edit"}, s); !reflect.DeepEqual(got, []page.Effect{page.Close{}}) {
+		t.Errorf("esc gave %+v", got)
+	}
+}
+
+func TestEveryFieldInViewHasItsInputAndNoSpareLine(t *testing.T) {
+	for _, layout := range layouts {
+		for h := roomyHeight; h < roomyHeight+6; h++ {
+			s := flagSnap{layout: layout}
+			var fields []Field
+			for i := range 20 {
+				fields = append(fields, Field{Name: fmt.Sprint("f", i), Label: fmt.Sprintf("Label%02d", i), Type: domain.PropString, Value: fmt.Sprintf("value%02d", i)})
+			}
+			for _, start := range []int{0, len(fields) - 1} {
+				p, _ := openForm(Ask{Record: domain.Record{Kind: "task", ID: "t"}, Fields: fields, StartIdx: start, Draft: true})
+				got, sc := screenText60(p, s, h)
+				for i := range fields {
+					if strings.Contains(got, fmt.Sprintf("Label%02d", i)) && !strings.Contains(got, fmt.Sprintf("value%02d", i)) {
+						t.Errorf("%s, height %d: field %d has a label and no input:\n%s", layout, h, i, got)
+					}
+				}
+				bar := 0
+				for y := range h {
+					if sc.CellAt(1, y).Rune == '▌' {
+						bar++
+					}
+				}
+				if want := RowsFor(1, s); bar != want {
+					t.Errorf("%s, height %d: field %d is %d lines high, want %d:\n%s", layout, h, start, bar, want, got)
+				}
+			}
+		}
 	}
 }
