@@ -281,11 +281,12 @@ func (a *App) moveLineEdge(start, firstNonBlank bool) {
 			key = "^"
 		}
 	}
+	ov := a.ui.currentOverlay()
 	if a.dialogOpen() {
-		if p, ok := a.hosted.modal(a.ui.overlay); ok {
+		if p, ok := a.hosted.modal(ov); ok {
 			guards := a.keyGuards()
 			maps.Copy(guards, p.Facts(newPageSnapshot(a)).Extra)
-			if k, ok := a.hosted.modalKey(a.ui.overlay, key, a.dialogMode(), guards); ok {
+			if k, ok := a.hosted.modalKey(ov, key, a.dialogMode(), guards); ok {
 				if k.EndsCount {
 					a.takeVimCount(0)
 				}
@@ -294,8 +295,8 @@ func (a *App) moveLineEdge(start, firstNonBlank bool) {
 		}
 		return
 	}
-	if a.ui.overlay != overlayNone {
-		a.hostedModalKey(a.ui.overlay, key, a.dialogMode())
+	if ov != overlayNone {
+		a.hostedModalKey(ov, key, a.dialogMode())
 		return
 	}
 	a.pageKey(key, "normal")
