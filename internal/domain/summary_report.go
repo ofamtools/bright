@@ -478,7 +478,7 @@ func BuildTurnSummaryReport(in TurnSummaryInput) PaneSummaryOutput {
 	if sum != "" {
 		b.WriteString("\n## Summary\n")
 		for _, line := range meaningfulLines(sum) {
-			b.WriteString("- " + trimLine(line, 120) + "\n")
+			b.WriteString("- " + line + "\n")
 		}
 	}
 	links := []map[string]any{{

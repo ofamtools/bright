@@ -161,6 +161,11 @@ func (b *binder) path(p string, it item) string {
 		switch name {
 		case "answer":
 			return domain.AnswerOf(it.rec)
+		case "summary":
+			if it.rec.Kind != "turn" {
+				return it.rec.StringProp("summary")
+			}
+			return domain.SummaryAnswer(it.rec)
 		case "more":
 			return it.rec.StringProp(domain.EarlierShortProp)
 		case "earlier":

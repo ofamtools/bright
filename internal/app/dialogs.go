@@ -1,6 +1,7 @@
 package app
 
 import (
+	"maps"
 	"strings"
 
 	"bright/internal/page"
@@ -17,12 +18,14 @@ type dialog struct {
 	overlay  overlayKind
 	body     page.Page
 	keyRows  []page.Key
+	first    bool // its keys win over the shell's counts and motions
 	onResult func(any)
 }
 
 func (d dialog) kind() overlayKind { return d.overlay }
 func (d dialog) page() page.Page   { return d.body }
 func (d dialog) keys() []page.Key  { return d.keyRows }
+func (d dialog) keysFirst() bool   { return d.first }
 func (d dialog) answer() func(any) { return d.onResult }
 
 // dialogStack is the open dialogs. ui.overlay says whether the last one shows: a stack left
@@ -90,6 +93,16 @@ func (s *dialogStack) holds(kind overlayKind) bool {
 	return false
 }
 
+// find is the last dialog of one kind, also when another dialog is on top of it.
+func (s *dialogStack) find(kind overlayKind) (page.Page, bool) {
+	for i := len(s.open) - 1; i >= 0; i-- {
+		if s.open[i].kind() == kind {
+			return s.open[i].page(), true
+		}
+	}
+	return nil, false
+}
+
 func (s *dialogStack) topForm(shown overlayKind) (*form.Page, bool) {
 	if _, ok := s.top(shown); !ok {
 		return nil, false
@@ -103,11 +116,11 @@ func (s *dialogStack) topForm(shown overlayKind) (*form.Page, bool) {
 }
 
 func (a *App) openDialog(kind overlayKind, spec page.Spec, answer func(any)) {
-	a.showDialog(dialog{overlay: kind, body: spec.New(), keyRows: spec.Keys, onResult: answer}, false)
+	a.showDialog(dialog{overlay: kind, body: spec.New(), keyRows: spec.Keys, first: spec.KeysFirst, onResult: answer}, false)
 }
 
 func (a *App) pushDialog(kind overlayKind, spec page.Spec, answer func(any)) {
-	a.showDialog(dialog{overlay: kind, body: spec.New(), keyRows: spec.Keys, onResult: answer}, true)
+	a.showDialog(dialog{overlay: kind, body: spec.New(), keyRows: spec.Keys, first: spec.KeysFirst, onResult: answer}, true)
 }
 
 func isPreservedModal(kind overlayKind) bool {
@@ -134,6 +147,24 @@ func (a *App) showDialog(d dialog, nest bool) {
 func (a *App) dialogOpen() bool {
 	_, ok := a.hosted.dialogTop(a.ui.overlay)
 	return ok
+}
+
+// dialogKeyFirst gives a key to the open dialog before the shell reads it as a count or a
+// motion, when the dialog asks for that (Spec.KeysFirst) and has the key in this mode.
+func (a *App) dialogKeyFirst(name string) bool {
+	d, ok := a.hosted.dialogTop(a.ui.currentOverlay())
+	if !ok || !d.keysFirst() || a.replyFocused() || a.keymap.Pending() != "" {
+		return false
+	}
+	guards := a.keyGuards()
+	maps.Copy(guards, d.page().Facts(newPageSnapshot(a)).Extra)
+	k, ok := matchKey(d.keys(), name, a.dialogMode(), guards)
+	if !ok {
+		return false
+	}
+	a.takeVimCount(0)
+	a.tellOpenModal(k.Intent)
+	return true
 }
 
 func (a *App) dialogFacts() (page.Facts, bool) {

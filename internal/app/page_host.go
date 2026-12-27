@@ -15,6 +15,7 @@ import (
 	"bright/internal/page/activity"
 	"bright/internal/page/agents"
 	"bright/internal/page/asks"
+	"bright/internal/page/audio"
 	"bright/internal/page/branches"
 	"bright/internal/page/bypane"
 	"bright/internal/page/checklists"
@@ -125,6 +126,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageMyQuestions:  minePage,
 		pageAsksBefore:   questions.Spec(),
 		pageSystem:       system.Spec(),
+		pageAudio:        audio.Spec(),
 		pageBranches:     branches.Spec(),
 		pageLanes:        pipelines.LanesSpec(),
 		pageReleases:     releases.Spec(),
@@ -155,6 +157,7 @@ func (h *pageHost) dialogTop(shown overlayKind) (dialog, bool) {
 }
 func (h *pageHost) dialogAnswer(p page.Page) func(any)           { return h.dialogs.answerOf(p) }
 func (h *pageHost) dialogHolds(kind overlayKind) bool            { return h.dialogs.holds(kind) }
+func (h *pageHost) dialogOf(kind overlayKind) (page.Page, bool)  { return h.dialogs.find(kind) }
 func (h *pageHost) topForm(shown overlayKind) (*form.Page, bool) { return h.dialogs.topForm(shown) }
 
 func (h *pageHost) modal(kind overlayKind) (page.Page, bool) {
@@ -371,6 +374,9 @@ func (a *App) do(p page.Page, in page.Intent) {
 		case page.Back:
 			if e.Page != "" {
 				a.ui.page = pageID(e.Page)
+				if rec, ok := a.storedRecord(e.At); ok {
+					a.tellShown(page.Reveal{Record: rec})
+				}
 				break
 			}
 			a.goBack(e.Else)
@@ -778,6 +784,7 @@ func cursorTarget(c page.Cursor, body int, set func(int)) motionTarget {
 func (a *App) drawHostedPage(r render.Rect, pal render.Palette) {
 	a.feedWork(time.Now())
 	a.feedSystem(time.Now())
+	a.feedAudio(time.Now())
 	a.feedPulls()
 	a.feedPull()
 	a.feedHelpers(time.Now())
@@ -896,7 +903,7 @@ func (a *App) cachedRecords(kind string) iter.Seq[domain.Record] {
 		return slices.Values(c.checklistList())
 	case "checklist_item":
 		return slices.Values(c.checklistItemList())
-	case "release", "release_part", "queue", "queue_entry", "repo", "query":
+	case "release", "release_part", "queue", "queue_entry", "repo", "dictation", "query":
 		return slices.Values(c.storedList(kind))
 	}
 	panic("page snapshot: no cached list for noun " + kind)

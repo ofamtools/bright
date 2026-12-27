@@ -72,6 +72,7 @@ type App struct {
 	dirty       *dirtyHost
 	outIn       *outInHost
 	system      *systemHost
+	audio       *audioHost
 	paste       panePaste
 	keysOf      pageKeys
 	steps       *stepsStrip
@@ -158,6 +159,7 @@ func New(opts Options) *App {
 		dirty:       &dirtyHost{},
 		outIn:       &outInHost{},
 		system:      &systemHost{},
+		audio:       newAudioHost(),
 		steps:       &stepsStrip{},
 		pageTabs:    &pageTabs{},
 		decisions:   &decisionNews{},
@@ -204,6 +206,7 @@ func New(opts Options) *App {
 		if !a.mux.IsRemote() {
 			a.mux.SetStateChangeCallback(a.onPaneStateChange)
 		}
+		a.hearPages()
 		type appKeySubscriber interface {
 			SetAppKeyCallback(fn func(keys []keymap.Key))
 		}
@@ -392,6 +395,7 @@ func (a *App) Run(ctx context.Context) error {
 	defer frameTick.Stop()
 	defer a.saveMove()
 	defer a.keepTypedText()
+	defer a.endDictation()
 
 	needsRender := true
 	a.renderAndFlush(os.Stdout)
@@ -440,10 +444,11 @@ func (a *App) Run(ctx context.Context) error {
 			now := time.Now()
 			moved := a.reply.Tick(now)
 			a.readHelpers(now)
+			a.drainAudioEvents()
 			a.readDirty(now)
 			a.readFollowed(now)
 			a.watchUpdates(now)
-			if a.tickPageOrder(now) || a.systemDue(now) || a.tickPaneQueue(now) || a.pageTabs.over(now) || a.decisions.due(now) || a.tickPrototypes(now) || moved || needsRender || a.hostedWakeDue(now) {
+			if a.tickPageOrder(now) || a.systemDue(now) || a.audioDue(now) || a.tickPaneQueue(now) || a.pageTabs.over(now) || a.decisions.due(now) || a.tickPrototypes(now) || moved || needsRender || a.hostedWakeDue(now) {
 				a.renderAndFlush(os.Stdout)
 				needsRender = false
 			}

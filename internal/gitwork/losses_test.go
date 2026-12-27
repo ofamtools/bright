@@ -233,3 +233,51 @@ func TestAFolderOfARunThatNobodyKnowsStays(t *testing.T) {
 	_, err = r.MergeSet(ctx, "", []string{"a"}, into, Claim{})
 	l.refused(err, "belongs to the run one")
 }
+
+// TestWhatARunLeftIsSavedOnceItIsOver has a run that was stopped after it wrote a file and before its commit.
+func TestWhatARunLeftIsSavedOnceItIsOver(t *testing.T) {
+	l, ctx := newLab(t), t.Context()
+	l.branch("a", "a", "a\n")
+	r, into := In(l.repo, ""), filepath.Join(l.dir, "together")
+	goesOn := true
+	claim := func(run string) Claim {
+		return ClaimFor(run, func(context.Context, string) (bool, error) { return goesOn, nil })
+	}
+	merge := func(run string) (MergedSet, error) { return r.MergeSet(ctx, "", []string{"a"}, into, claim(run)) }
+	_, err := merge("one")
+	l.must(err)
+	l.file(into, "list", "half\n")
+	l.file(into, "news", "new\n")
+	isAsItWas := func() {
+		t.Helper()
+		if l.read(into, "list") != "half\n" || l.read(into, "news") != "new\n" || l.git(into, "status", "--porcelain") != "M list\n?? news" {
+			t.Fatal("the folder is not as it was")
+		}
+	}
+
+	_, err = merge("two")
+	l.refused(err, "belongs to the run one, which has not ended")
+	isAsItWas()
+	_, err = merge("one") // itself, while it goes on
+	l.refused(err, "not committed there")
+	isAsItWas()
+
+	goesOn = false
+	l.git(l.repo, "update-ref", "refs/bright/kept", "main") // so git can write no copy below that name
+	_, err = merge("two")
+	l.refused(err, "no copy could be made")
+	isAsItWas()
+	l.git(l.repo, "update-ref", "-d", "refs/bright/kept")
+
+	set, err := merge("two")
+	l.must(err)
+	if l.git(into, "status", "--porcelain") != "" || l.git(into, "rev-parse", "HEAD") != set.Commit || l.read(into, "news") != "" {
+		t.Error("the folder was not made new")
+	}
+	if set.Kept == "" || l.git(l.repo, "show", set.Kept+"/files:list") != "half" || l.git(l.repo, "show", set.Kept+"/files:news") != "new" {
+		t.Errorf("no copy has what was there: %+v", set)
+	}
+	if notes := strings.Join(set.Notes, "\n"); !strings.Contains(notes, "the run one is over") || !strings.Contains(notes, "list, news") || !strings.Contains(notes, set.Kept+"/files") {
+		t.Errorf("the notes do not say it: %q", notes)
+	}
+}

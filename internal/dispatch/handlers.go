@@ -101,6 +101,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	case "system.status", "system.list", "system.history_steps", "system.stop", "system.free", "system.trim", "system.allow", "system.revoke":
 		return d.dispatchSystem(ctx, actionID, args)
 
+	case "audio.status", "audio.devices", "audio.set_output", "audio.set_input", "audio.volume", "audio.mute", "media.list", "media.control", "dictation.open", "dictation.status", "dictation.list", "dictation.save", "dictation.route", "dictation.transcribe":
+		return d.dispatchAudio(ctx, actionID, args)
+
 	case "helper.list", "helper.show", "helper.stop":
 		return d.dispatchHelper(ctx, actionID, args)
 
@@ -509,6 +512,9 @@ func (d *Dispatcher) handleUIHeadless(ctx context.Context, actionID string, args
 			return Result{}, err
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Minor mode %s enabled=%v", modeID, next), Done: updated}, nil
+
+	case "ui.page.goto":
+		return d.sendToPage(strArg(args, "page"))
 
 	case "ui.sandbox.open":
 		return Result{

@@ -128,3 +128,37 @@ func TestResultTextIsSearched(t *testing.T) {
 		}
 	}
 }
+
+// The bank of dictations is searched as every list is. The other parts of its page are not, so n
+// stays the next track there.
+func TestDictationBankIsSearched(t *testing.T) {
+	h := newUI(t)
+	for id, text := range map[string]string{"d1": "call the bank", "d2": "buy milk", "d3": "bank holiday"} {
+		if _, err := h.st.Create(t.Context(), domain.DictationKind, id, map[string]any{"title": id, "transcript": text}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.a.refreshCacheIfNeeded()
+	h.a.openAudio(domain.AudioPartBank)
+	h.screen()
+	h.press("/")
+	h.text("bank")
+	size := func() int { return h.a.motionTarget(h.a.baseFacts()).size }
+	if got := size(); got != 2 {
+		t.Fatalf("the filter leaves %d rows, want 2", got)
+	}
+	h.press("alt+/", "enter")
+	if got := size(); got != 3 {
+		t.Fatalf("the search leaves %d rows, want all 3", got)
+	}
+	for range 3 {
+		h.press("n")
+		if f, _ := h.a.hostedFacts(); f.Focused.ID == "d2" {
+			t.Error("n stops at a dictation that does not match")
+		}
+	}
+	h.a.openAudio(domain.AudioPartMedia)
+	if h.a.finding() {
+		t.Error("n searches among the media, where it is the next track")
+	}
+}

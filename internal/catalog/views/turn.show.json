@@ -1,0 +1,16 @@
+{
+  "id": "turn.show",
+  "title": "Turn page",
+  "noun": "turn",
+  "shape": "show",
+  "nounDefault": true,
+  "description": "A turn: its summary whole, what you asked first and then the answer, then everything else it has.",
+  "layout": { "show": "stack", "parts": [
+    { "name": "hero", "use": "record.hero" },
+    { "name": "release", "use": "record.release" },
+    { "name": "summary", "show": "section", "text": "SUMMARY", "style": { "color": "emerald" }, "when": "{summary}", "parts": [
+      { "name": "text", "show": "markdown", "value": "summary" }
+    ]},
+    { "name": "details", "use": "record.details" }
+  ]}
+}

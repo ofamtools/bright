@@ -11,6 +11,8 @@
     "cmd/bright/main.go run": "Bright's own program, after an update",
     "internal/app/clipboard.go readGenericClipboard": "one of the clipboard tools that stand in the function",
     "internal/app/clipboard.go readMacOSImage": "pngpaste, found on the PATH",
+    "internal/audio/exec.go runCommand": "macOS/OS audio, media playback, and local STT tools (osascript, system_profiler, SwitchAudioSource, swift, media-control, nowplaying-cli, playerctl, ffmpeg, whisper, whisper-cli, mlx_whisper)",
+    "internal/audio/exec.go startCommand": "local audio microphone capture tool (ffmpeg or rec) started by the user for Phase-1 dictation",
     "internal/buildinfo/coming.go InstalledChanges": "Bright's own program, asked for its changes",
     "internal/buildinfo/installed.go ProbeInstalledBinary": "Bright's own program, asked for its version",
     "internal/daemon/binary_check.go checkBinary": "Bright's own program, checked before an update",

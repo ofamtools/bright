@@ -24,7 +24,7 @@ const (
 	working state = "working"
 	queued  state = "queued"
 	done    state = "done"
-	stopped state = "stopped" // the owner stopped it, or a restart of Bright cut it off
+	stopped state = "stopped" // the owner stopped it, a restart of Bright cut it off, or a newer run took its place
 )
 
 const (
@@ -50,6 +50,7 @@ type run struct {
 	hidden bool          // a newer run took its place
 	said   string        // the last thing that its agent said about the step
 	needs  string        // what its agent needs, who said that it is stuck
+	newer  string        // the name of the run that took its place while it waited
 }
 
 func (r run) record() domain.Record      { return r.rec }
@@ -186,6 +187,10 @@ func readRun(rec, pipe domain.Record, plan []page.Step, known reasons, busy foll
 	if pane := r.step().Pane; pane != "" {
 		r.open = s.PaneAlive(pane)
 	}
+	if r.replaced() {
+		newer, _ := s.Record(domain.Ref{Kind: "run", ID: r.rec.StringProp("replacedById")})
+		r.newer = newer.Title()
+	}
 	r.st = r.readState(busy)
 	if r.live() || r.st == lost {
 		going := readGoings(rec, s).of(r.step().ID)
@@ -319,6 +324,9 @@ func (r run) sentence() string {
 		if how := r.wentOn(); how != "" {
 			return "Bright restarted at " + step + ". " + how
 		}
+		if r.replaced() {
+			return "A newer run took its place" + with(": ", r.newer)
+		}
 		return "You stopped it at " + step
 	}
 	if n := r.step().Attempts; n > 1 {
@@ -326,6 +334,9 @@ func (r run) sentence() string {
 	}
 	return step + ": " + r.doing()
 }
+
+// replaced reports whether a newer run took the place of this one while it waited for its turn.
+func (r run) replaced() bool { return r.rec.StringProp("replacedById") != "" }
 
 // wentOn says how the work of a run goes on that a restart of Bright cut off, and is empty for any other.
 func (r run) wentOn() string {

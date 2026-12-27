@@ -108,10 +108,12 @@ type Reapply struct {
 }
 
 // Back returns to the previous page, or shows a record if there is none. When Page is set,
-// it switches directly to that page without pushing navigation history.
+// it switches directly to that page without pushing navigation history, and At is the record that gets
+// the focus there. One that is gone leaves the focus where it was.
 type Back struct {
 	Else domain.Ref
 	Page string
+	At   domain.Ref
 }
 
 // UseProfile makes a model profile the one that new prompts run with.
