@@ -252,6 +252,20 @@ func (d *Dispatcher) entryOfRun(ctx context.Context, run domain.Record) string {
 
 var errWordsMissing = errors.New("put what the agent shall read in your notes, or answer in your own words")
 
+// answersBright does what the owner chose, when it was Bright itself that asked.
+func (d *Dispatcher) answersBright(ctx context.Context, asked domain.Record) (handled bool, message string, err error) {
+	if handled, message, err = d.answersStep(ctx, asked); handled {
+		return handled, message, err
+	}
+	return d.answersMainFolder(ctx, asked)
+}
+
+// stillAsked opens a decision again, because nothing came of the answer.
+func (d *Dispatcher) stillAsked(ctx context.Context, asked domain.Record, why error) error {
+	_, err := d.store.Patch(ctx, asked.Ref(), map[string]any{"status": "open", "answer": nil, domain.PickedProp: nil})
+	return errors.Join(why, err)
+}
+
 // answersStep does what the owner chose for a step that takes too long. Any other answer goes to the
 // agent, as with every decision.
 func (d *Dispatcher) answersStep(ctx context.Context, asked domain.Record) (handled bool, message string, err error) {
@@ -284,9 +298,8 @@ func (d *Dispatcher) answersStep(ctx context.Context, asked domain.Record) (hand
 	case domain.StepPaneOpens:
 		res, err = d.Execute(ctx, "pane.attach", map[string]any{"id": about.StringProp("paneId")})
 	}
-	if err != nil { // nothing happened, so the owner is still asked
-		_, back := d.store.Patch(ctx, asked.Ref(), map[string]any{"status": "open", "answer": nil, domain.PickedProp: nil})
-		return true, "", errors.Join(err, back)
+	if err != nil {
+		return true, "", d.stillAsked(ctx, asked, err)
 	}
 	return true, res.Message, nil
 }

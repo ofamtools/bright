@@ -43,12 +43,22 @@ type WorkTree struct {
 	Done, Merged     bool // two facts: neither says anything about the other
 	MergedInto       string
 	MergedAt         time.Time
-	Ahead            int // commits that the default branch does not have
-	Edits            int // files that are not committed, or SomeEdits
+	Ahead            int    // commits that the default branch does not have
+	Behind           int    // commits of origin that the main folder lacks
+	NotMovedOn       string // what keeps the main folder there, in a few words
+	Edits            int    // files that are not committed, or SomeEdits
 	TaskID           string
 	Lanes            []WorkLane
 	Panes            []WorkPane
 	Since, ChangedAt time.Time
+}
+
+// MainText says what the main folder is, or what keeps it from moving on.
+func (t WorkTree) MainText() string {
+	if t.NotMovedOn != "" {
+		return "not moved on: " + t.NotMovedOn
+	}
+	return "main checkout"
 }
 
 // State is the one word for how far the work in a worktree is.

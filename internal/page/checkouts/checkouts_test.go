@@ -208,3 +208,14 @@ func TestReposFoldAndCount(t *testing.T) {
 		t.Errorf("tab goes to %v", on)
 	}
 }
+
+func TestAMainFolderThatIsStuckSaysWhy(t *testing.T) {
+	s := data{now: time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)}
+	shown := sample(s.now)
+	shown.Repos[0].Trees[0].Behind, shown.Repos[0].Trees[0].NotMovedOn = 437, "3 unsaved files"
+	repos := &Repos{folded: map[string]bool{}}
+	repos.Do(shown, s)
+	if text := strings.Join(frameOf(repos, s, 180, 34), "\n"); !strings.Contains(text, "not moved on: 3 unsaved files") || !strings.Contains(text, "↓437") {
+		t.Error(text)
+	}
+}

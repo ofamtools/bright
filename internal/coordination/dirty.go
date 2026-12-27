@@ -46,6 +46,15 @@ func (r *Records) AtWork(ctx context.Context, where *Whereabouts, worktrees ...s
 	return out, nil
 }
 
+// DirtyIn is the same for one worktree.
+func (r *Records) DirtyIn(ctx context.Context, where *Whereabouts, worktree string) (domain.DirtyTree, error) {
+	trees, err := r.dirtyTrees(ctx, where, func(id string) bool { return id == worktree })
+	if err != nil || len(trees) == 0 {
+		return domain.DirtyTree{}, err
+	}
+	return trees[0], nil
+}
+
 // dirtyTrees reads the worktrees that are wanted.
 func (r *Records) dirtyTrees(ctx context.Context, where *Whereabouts, want func(id string) bool) ([]domain.DirtyTree, error) {
 	var recs []domain.Record

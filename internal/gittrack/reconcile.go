@@ -307,11 +307,33 @@ func (run *repoRun) syncWorktree(ctx context.Context, rec domain.Record, c check
 	if dirty, err := isDirty(ctx, c.path); err == nil {
 		want["dirty"] = dirty
 	}
+	if c.main {
+		run.standing(ctx, rec, c, want)
+	}
 	if err := run.mergeFacts(ctx, rec, c.branch, c.head, want); err != nil {
 		return synced{}, err
 	}
 	after, err := run.write(ctx, ref, rec, want)
 	return synced{rec: after, at: c, created: created, becameMerged: after.BoolProp("merged") && !rec.BoolProp("merged")}, err
+}
+
+// standing adds how far the main folder is behind origin, and what is in the way. A git read that
+// fails leaves the facts as they were.
+func (run *repoRun) standing(ctx context.Context, rec domain.Record, c checkout, want map[string]any) {
+	behind, why := 0, ""
+	if to := run.refs.head("origin/" + run.def); c.branch == run.def && to != "" && to != c.head {
+		held, err := ReadHeldBack(ctx, c.path, to)
+		if err != nil {
+			return
+		}
+		if behind = held.Behind(); behind > 0 {
+			why = cmp.Or(held.Why(), rec.StringProp("moveOnError"))
+		}
+	}
+	want["behind"], want["notMovedOn"] = behind, why
+	if behind == 0 {
+		want["moveOnError"] = ""
+	}
 }
 
 // freeID gives a new worktree its ID. A folder can be used again for another branch, and the
