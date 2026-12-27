@@ -1,5 +1,21 @@
 [
 {
+  "version": "v0.3.152",
+  "date": "2026-12-27",
+  "summary": "A failed [[Release Pipeline]] checks its news commit before blaming a branch, rewrites the news once, and asks you if they still fail",
+  "changes": [
+    {
+      "text": "[[Release Bright]] checks the news commit on test failure, rewrites the news once, and stops at a decision gate if they fail again",
+      "where": "Pipelines ({page:pipelines}) on Release Bright (`release-what-is-ready`), and Decisions ({page:questions}) when the gate stops",
+      "open": "pipelines",
+      "look": "Check `Release Bright` on Pipelines ({page:pipelines}) for `Which branch it was` (`out-find`) passing `onTop` and the new gate `The test fails with the news: you decide` (`out-ask-news`) — or watch a release whose full test fails only with its news commit.",
+      "expect": "No branch is sent back when all branches pass without the news commit: the news are written again once, and if they still fail, `out-ask-news` asks you to approve another rewrite (with an optional note), give a branch back on Queues ({page:queues}) and approve with `begin_again`, or stop the run.",
+      "feature": "Release Pipeline"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.151",
   "date": "2026-12-27",
   "summary": "[[Queues]] wait for reviews that still run so branches go out together, and retry branches held back by a broken main",
