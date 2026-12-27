@@ -91,7 +91,13 @@ bright page create \
 ` + "```" + `
 
 ### 2. Declarative Blocks Page (with Live SQLite Queries)
-Supported block types: ` + "`heading`" + `, ` + "`text`" + `, ` + "`callout`" + `, ` + "`kv`" + `, ` + "`table`" + `, ` + "`checklist`" + `, ` + "`code`" + `, ` + "`records`" + ` (live store query!), ` + "`divider`" + `.
+Supported block types: ` + "`heading`" + `, ` + "`text`" + `, ` + "`callout`" + `, ` + "`kv`" + `, ` + "`table`" + `, ` + "`checklist`" + `, ` + "`code`" + `, ` + "`records`" + ` (live store query!), ` + "`divider`" + `, ` + "`section`" + `, ` + "`tabs`" + `, ` + "`actions`" + `, ` + "`progress`" + `, ` + "`metrics`" + `, ` + "`run`" + `, ` + "`pipeline`" + `.
+- ` + "`{\"type\":\"section\",\"title\":\"Details\",\"summary\":\"3 files\",\"collapsed\":true,\"blocks\":[...]}`" + ` folds.
+- ` + "`{\"type\":\"tabs\",\"tabs\":[{\"label\":\"Plan\",\"blocks\":[...]},{\"label\":\"Notes\",\"blocks\":[...]}]}`" + ` shows one tab at a time.
+- ` + "`{\"type\":\"actions\",\"items\":[{\"label\":\"Run the tests\",\"action\":\"pane.run_shell\",\"args\":{\"command\":\"go test ./...\"},\"desc\":\"2 minutes\"}]}`" + ` offers actions. Bright shows the owner the action with all its arguments, and asks before it runs. With ` + "`\"prompt\":true`" + ` its form opens after the yes.
+- ` + "`{\"type\":\"progress\",\"title\":\"Done\",\"auto\":\"checklist\"}`" + ` counts the checkboxes of the page.
+
+The owner can tick checkboxes, also ` + "`- [ ]`" + ` in Markdown, and that is saved in the page. Read the page again (` + "`bright page list --json`" + `) before you write its blocks or body, or you undo the ticks.
 
 ` + "```bash" + `
 bright page create \

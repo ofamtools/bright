@@ -2,9 +2,10 @@ package custom
 
 import (
 	"cmp"
-	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/mattn/go-runewidth"
 
 	"bright/internal/domain"
 	"bright/internal/page"
@@ -13,39 +14,187 @@ import (
 	"bright/internal/vt"
 )
 
-// line is one laid-out row of a page.
-type line struct {
-	text  string
-	fg    vt.Color
-	bg    vt.Color
-	attrs vt.Attr
-	rule  bool
+type actionKind int
+
+const (
+	actNone actionKind = iota
+	actTick
+	actRecord
+	actLink
+	actButton
+	actSection
+	actTabs
+)
+
+// action is what a key does with a line.
+type action struct {
+	kind   actionKind
+	id     string // the place of a checkbox, or which section or tabs it is
+	label  string
+	done   bool           // of a checkbox
+	ref    domain.Ref     // of a record
+	action string         // of a button
+	args   map[string]any // of a button
+	fill   bool           // of a button: its form opens before it runs
+	closed bool           // of a section
+	tab    int            // of tabs: the open one
+	tabs   int
 }
 
-func pageLines(rec domain.Record, width int, pal render.Palette, s page.Snapshot) []line {
+// keyOf names what a line is about, wherever it stands on the page.
+func keyOf(a action) string {
+	switch a.kind {
+	case actNone:
+		return ""
+	case actSection, actTabs:
+		return a.id
+	case actRecord:
+		return a.ref.String()
+	}
+	return fmt.Sprint(a.kind, a.label)
+}
+
+// container is a section, or with tab from 0 on one of the tabs, that a line is in.
+type container struct {
+	id  string
+	tab int
+}
+
+type badge struct {
+	text   string
+	fg, bg vt.Color
+	bold   bool
+}
+
+// line is one laid-out row of a page: a text, badges after it, and a dim text after those.
+type line struct {
+	text   string
+	fg     vt.Color
+	bg     vt.Color
+	attrs  vt.Attr
+	rule   bool
+	badges []badge
+	after  string
+	act    action
+	more   bool // it goes on with the line above
+	inside []container
+}
+
+// isPlace reports whether a key does something with a line, once for a text of several lines.
+func isPlace(l line) bool { return l.act.kind != actNone && !l.more }
+
+// wholeText is all that a line says, with its badges.
+func wholeText(l line) string {
+	text := l.text
+	for _, b := range l.badges {
+		text += " " + b.text
+	}
+	return text + " " + l.after
+}
+
+// folds is what the owner folded and which tabs are open. With all, every section and every tab
+// is there, one below the other.
+type folds struct {
+	closed map[string]bool
+	tab    map[string]int
+	all    bool
+}
+
+// everything reports whether all sections and tabs are shown.
+func (f folds) everything() bool { return f.all }
+
+func (f folds) isClosed(id string, before bool) bool {
+	if f.all {
+		return false
+	}
+	if closed, ok := f.closed[id]; ok {
+		return closed
+	}
+	return before
+}
+
+func (f folds) openTab(id string, tabs int) int { return max(0, min(f.tab[id], tabs-1)) }
+
+// layout turns the blocks of one page into lines.
+type layout struct {
+	rec    domain.Record
+	pal    render.Palette
+	s      page.Snapshot
+	folds  folds
+	checks []check
+}
+
+func pageLines(rec domain.Record, width int, pal render.Palette, s page.Snapshot, f folds) []line {
 	w := max(16, width)
-	kind := strings.ToLower(strings.TrimSpace(rec.StringProp("pageKind")))
-	if kind == "blocks" || (kind == "" && rec.Props["blocks"] != nil) {
-		if lines := blockLines(rec.Props["blocks"], w, pal, s); len(lines) > 0 {
+	if hasBlocks(rec) {
+		lay := layout{rec: rec, pal: pal, s: s, folds: f, checks: checksOf(rec)}
+		if lines := lay.blocks(blocksOf(rec.Props["blocks"]), nil, w, rec.ID, nil); len(lines) > 0 {
 			return lines
 		}
 	}
-	body := rec.StringProp("body")
-	if strings.TrimSpace(body) == "" {
-		if summary := strings.TrimSpace(rec.StringProp("summary")); summary != "" {
-			body = summary
-		} else {
-			return []line{{text: "(empty page — press e to edit or update via `bright page update`)", fg: pal.Muted, bg: pal.Bg, attrs: vt.AttrItalic}}
-		}
+	if body := rec.StringProp("body"); strings.TrimSpace(body) != "" {
+		return markdownLines(body, w, pal, "")
 	}
-	return markdownLines(body, w, pal)
+	if summary := strings.TrimSpace(rec.StringProp("summary")); summary != "" {
+		return withoutTicks(markdownLines(summary, w, pal, ""))
+	}
+	return []line{{text: "(empty page — press e to edit or update via `bright page update`)", fg: pal.Muted, bg: pal.Bg, attrs: vt.AttrItalic}}
 }
 
-func markdownLines(md string, width int, pal render.Palette) []line {
+// withoutTicks is for a text that is not the one that a tick would be saved in.
+func withoutTicks(lines []line) []line {
+	for i := range lines {
+		if lines[i].act.kind == actTick {
+			lines[i].act = action{}
+		}
+	}
+	return lines
+}
+
+// wrapped lays out lead and then one text over as many lines as it needs, below each other. All
+// of them stand for act.
+func wrapped(lead, text string, width int, l line, act action) []line {
+	in := render.StringWidth(lead)
+	rows := render.Wrap(text, max(8, width-in))
+	if len(rows) == 0 {
+		rows = []string{""}
+	}
+	var out []line
+	for i, row := range rows {
+		l.text, l.act, l.more = lead+row, act, i > 0
+		out = append(out, l)
+		lead = strings.Repeat(" ", in)
+	}
+	return out
+}
+
+// cell is a text of exactly w cells, cut if it is longer.
+func cell(text string, w int) string {
+	return runewidth.FillRight(runewidth.Truncate(text, w, "…"), w)
+}
+
+func checkLines(c check, width int, pal render.Palette) []line {
+	glyph, fg := "  ○ ", pal.Text
+	if c.done {
+		glyph, fg = "  ✓ ", pal.Emerald
+	}
+	return wrapped(glyph, c.label, width, line{fg: fg, bg: pal.Bg}, action{kind: actTick, id: c.at, label: c.label, done: c.done})
+}
+
+func countBadge(done, total int, pal render.Palette) badge {
+	bg := pal.Amber
+	if done == total {
+		bg = pal.Emerald
+	}
+	return badge{text: fmt.Sprintf("%d/%d", done, total), fg: pal.Bg, bg: bg, bold: true}
+}
+
+// markdownLines lays out a text. at is the place of its block, for its checkboxes.
+func markdownLines(md string, width int, pal render.Palette, at string) []line {
 	rawLines := strings.Split(strings.ReplaceAll(md, "\r\n", "\n"), "\n")
 	var out []line
 	inCode := false
-	for _, raw := range rawLines {
+	for idx, raw := range rawLines {
 		trim := strings.TrimSpace(raw)
 		if strings.HasPrefix(trim, "```") {
 			inCode = !inCode
@@ -91,18 +240,11 @@ func markdownLines(md string, width int, pal render.Palette) []line {
 			for _, wl := range render.Wrap("│ "+strings.TrimPrefix(trim, "> "), width) {
 				out = append(out, line{text: wl, fg: pal.Amber, bg: pal.Surface})
 			}
-		case strings.HasPrefix(trim, "- [x] ") || strings.HasPrefix(trim, "- [X] "):
-			for _, wl := range render.Wrap("  ✓ "+trim[6:], width) {
-				out = append(out, line{text: wl, fg: pal.Emerald, bg: pal.Bg})
-			}
-		case strings.HasPrefix(trim, "- [ ] "):
-			for _, wl := range render.Wrap("  ○ "+trim[6:], width) {
-				out = append(out, line{text: wl, fg: pal.Text, bg: pal.Bg})
-			}
+		case isBox(trim):
+			label, done, _ := boxOf(trim)
+			out = append(out, checkLines(check{at: fmt.Sprintf("%s#%d", at, idx), label: label, done: done}, width, pal)...)
 		case strings.HasPrefix(trim, "- ") || strings.HasPrefix(trim, "* "):
-			for _, wl := range render.Wrap("  • "+trim[2:], width) {
-				out = append(out, line{text: wl, fg: pal.Text, bg: pal.Bg})
-			}
+			out = append(out, wrapped("  • ", trim[2:], width, line{fg: pal.Text, bg: pal.Bg}, linkIn(trim))...)
 		case strings.HasPrefix(trim, "|") && strings.HasSuffix(trim, "|"):
 			fg := pal.TextDim
 			var attrs vt.Attr
@@ -111,24 +253,39 @@ func markdownLines(md string, width int, pal render.Palette) []line {
 			}
 			out = append(out, line{text: render.Truncate(trim, width), fg: fg, bg: pal.Surface, attrs: attrs})
 		default:
-			for _, wl := range render.Wrap(raw, width) {
-				out = append(out, line{text: wl, fg: pal.Text, bg: pal.Bg})
-			}
+			out = append(out, wrapped("", raw, width, line{fg: pal.Text, bg: pal.Bg}, linkIn(raw))...)
 		}
 	}
 	return out
 }
 
-// blockLines lays out a JSON blocks page. A records block lists the latest records of a noun.
-func blockLines(raw any, width int, pal render.Palette, s page.Snapshot) []line {
-	blocks := decodeBlocks(raw)
-	if len(blocks) == 0 {
-		return nil
-	}
+func isBox(trim string) bool { _, _, ok := boxOf(trim); return ok }
+
+// blocks lays out a list of blocks at path. in names what they are in, for the sections and tabs
+// of the list: those go by their names, so that a new block above them does not move a fold.
+func (lay layout) blocks(blocks []any, path []blockStep, width int, in string, inside []container) []line {
+	pal, s := lay.pal, lay.s
 	var out []line
-	for _, blk := range blocks {
-		typ := strings.ToLower(strings.TrimSpace(domain.FormatValue(blk["type"])))
-		switch typ {
+	names := map[string]int{}
+	name := func(blk map[string]any, title string) string {
+		id := in + "/" + cmp.Or(strings.TrimSpace(domain.FormatValue(blk["id"])), title)
+		names[id]++
+		return fmt.Sprintf("%s:%d", id, names[id])
+	}
+	wide := 0 // of the titles of the sections, so that what follows them is in one column
+	for _, blk := range decodeBlocks(blocks) {
+		if typeOf(blk) == "section" {
+			wide = max(wide, min(render.StringWidth(sectionTitle(blk)), width/2))
+		}
+	}
+	for bi, raw := range blocks {
+		blk, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		at := stepTo(path, bi)
+		from := len(out)
+		switch typeOf(blk) {
 		case "heading":
 			txt := domain.FormatValue(blk["text"])
 			lvl := 2
@@ -149,25 +306,70 @@ func blockLines(raw any, width int, pal render.Palette, s page.Snapshot) []line 
 			}
 
 		case "text", "markdown":
-			out = append(out, markdownLines(domain.FormatValue(blk["text"]), width, pal)...)
+			out = append(out, markdownLines(domain.FormatValue(blk["text"]), width, pal, pathKey(at))...)
 
 		case "callout":
-			tone := strings.ToLower(strings.TrimSpace(domain.FormatValue(blk["tone"])))
-			fg := pal.Cyan
-			switch tone {
-			case "success", "ok", "emerald":
-				fg = pal.Emerald
-			case "warn", "warning", "amber":
-				fg = pal.Amber
-			case "danger", "error", "rose":
-				fg = pal.Rose
-			}
+			fg := toneColor(blk["tone"], pal, pal.Cyan)
 			if title := strings.TrimSpace(domain.FormatValue(blk["title"])); title != "" {
 				out = append(out, line{text: "▌ " + title, fg: fg, bg: pal.Surface, attrs: vt.AttrBold})
 			}
 			for _, wl := range render.Wrap("▌ "+domain.FormatValue(blk["text"]), width) {
 				out = append(out, line{text: wl, fg: pal.Text, bg: pal.Surface})
 			}
+			out = append(out, line{text: "", fg: pal.Text, bg: pal.Bg})
+
+		case "metrics", "kpi":
+			if title := strings.TrimSpace(domain.FormatValue(blk["title"])); title != "" {
+				out = append(out, line{text: title, fg: pal.Blue, bg: pal.Bg, attrs: vt.AttrBold})
+			}
+			items := decodeBlocks(blk["items"])
+			if len(items) > 0 {
+				var parts []string
+				for _, it := range items {
+					lbl := cmp.Or(domain.FormatValue(it["label"]), domain.FormatValue(it["key"]))
+					val := domain.FormatValue(it["value"])
+					if kind := strings.TrimSpace(domain.FormatValue(it["kind"])); kind != "" {
+						recs := queryRecords(s, kind, 500, whereOf(it))
+						val = fmt.Sprintf("%d", len(recs))
+					}
+					parts = append(parts, fmt.Sprintf("[ %s: %s ]", lbl, val))
+				}
+				for _, wl := range render.Wrap("  "+strings.Join(parts, "  "), width) {
+					out = append(out, line{text: wl, fg: pal.Cyan, bg: pal.Surface, attrs: vt.AttrBold})
+				}
+			}
+			out = append(out, line{text: "", fg: pal.Text, bg: pal.Bg})
+
+		case "progress":
+			title := strings.TrimSpace(domain.FormatValue(blk["title"]))
+			auto := strings.ToLower(strings.TrimSpace(domain.FormatValue(blk["auto"])))
+			val, maxVal := 0, 100
+			if auto == "checklist" {
+				val, maxVal = ticked(lay.checks)
+			} else {
+				if f, ok := blk["value"].(float64); ok {
+					val = int(f)
+				}
+				if f, ok := blk["max"].(float64); ok && f > 0 {
+					maxVal = int(f)
+				}
+			}
+			pct := 0
+			if maxVal > 0 {
+				pct = min(100, max(0, (val*100)/maxVal))
+			}
+			barW := min(28, max(10, width-28))
+			filled := (pct * barW) / 100
+			bar := strings.Repeat("█", filled) + strings.Repeat("░", barW-filled)
+			label := fmt.Sprintf("  %s  %3d%% (%d/%d)", bar, pct, val, maxVal)
+			if title != "" {
+				label = fmt.Sprintf("  %s  %s  %3d%% (%d/%d)", title, bar, pct, val, maxVal)
+			}
+			fg := pal.Cyan
+			if pct == 100 && maxVal > 0 {
+				fg = pal.Emerald
+			}
+			out = append(out, line{text: render.Truncate(label, width), fg: fg, bg: pal.Bg, attrs: vt.AttrBold})
 			out = append(out, line{text: "", fg: pal.Text, bg: pal.Bg})
 
 		case "kv":
@@ -181,10 +383,7 @@ func blockLines(raw any, width int, pal render.Palette, s page.Snapshot) []line 
 				if tone := strings.TrimSpace(domain.FormatValue(it["tone"])); tone != "" {
 					fg = pal.SemanticColor(tone)
 				}
-				row := fmt.Sprintf("  %-18s %s", render.Truncate(k, 18), v)
-				for _, wl := range render.Wrap(row, width) {
-					out = append(out, line{text: wl, fg: fg, bg: pal.Bg})
-				}
+				out = append(out, wrapped("  "+cell(k, 18)+" ", v, width, line{fg: fg, bg: pal.Bg}, linkIn(v))...)
 			}
 			out = append(out, line{text: "", fg: pal.Text, bg: pal.Bg})
 
@@ -192,20 +391,70 @@ func blockLines(raw any, width int, pal render.Palette, s page.Snapshot) []line 
 			if title := strings.TrimSpace(domain.FormatValue(blk["title"])); title != "" {
 				out = append(out, line{text: title, fg: pal.Blue, bg: pal.Bg, attrs: vt.AttrBold})
 			}
-			for _, it := range decodeBlocks(blk["items"]) {
-				done := domain.Truthy(it["done"])
-				lbl := cmp.Or(domain.FormatValue(it["label"]), domain.FormatValue(it["text"]))
-				glyph := "○ "
-				fg := pal.Text
-				if done {
-					glyph = "✓ "
-					fg = pal.Emerald
-				}
-				for _, wl := range render.Wrap("  "+glyph+lbl, width) {
-					out = append(out, line{text: wl, fg: fg, bg: pal.Bg})
+			for n, raw := range blocksOf(blk["items"]) {
+				if it, ok := raw.(map[string]any); ok {
+					out = append(out, checkLines(check{at: checkAt(at, n), label: itemLabel(it), done: domain.Truthy(it["done"])}, width, pal)...)
 				}
 			}
 			out = append(out, line{text: "", fg: pal.Text, bg: pal.Bg})
+
+		case "actions":
+			if title := strings.TrimSpace(domain.FormatValue(blk["title"])); title != "" {
+				out = append(out, line{text: title, fg: pal.Blue, bg: pal.Bg, attrs: vt.AttrBold})
+			}
+			out = append(out, buttonLines(decodeBlocks(blk["items"]), width, pal)...)
+			out = append(out, line{text: "", fg: pal.Text, bg: pal.Bg})
+
+		case "section":
+			title := sectionTitle(blk)
+			id := name(blk, title)
+			closed := lay.folds.isClosed(id, domain.Truthy(blk["collapsed"]))
+			head := line{text: "▾ " + cell(title, wide), fg: pal.Accent, bg: pal.Surface, attrs: vt.AttrBold, after: strings.TrimSpace(domain.FormatValue(blk["summary"])),
+				act: action{kind: actSection, id: id, label: title, closed: closed}}
+			if closed {
+				head.text = "▸ " + cell(title, wide)
+			}
+			if done, total := ticked(lay.checksIn(at)); total > 0 {
+				head.badges = []badge{countBadge(done, total, pal)}
+			}
+			out = append(out, head)
+			if closed {
+				out = append(out, line{text: "", fg: pal.Text, bg: pal.Bg})
+				break
+			}
+			for _, l := range lay.blocks(blocksOf(blk["blocks"]), at, max(16, width-2), id, append(inside[:len(inside):len(inside)], container{id, -1})) {
+				if !l.rule && l.text != "" {
+					l.text = "  " + l.text
+				}
+				out = append(out, l)
+			}
+			out = append(out, lay.space(out)...)
+
+		case "tabs":
+			tabs := blocksOf(blk["tabs"])
+			id := name(blk, "tabs")
+			labels := make([]string, len(tabs))
+			for i, raw := range tabs {
+				tab, _ := raw.(map[string]any)
+				labels[i] = cmp.Or(strings.TrimSpace(domain.FormatValue(tab["label"])), strings.TrimSpace(domain.FormatValue(tab["title"])), fmt.Sprintf("Tab %d", i+1))
+			}
+			open := lay.folds.openTab(id, len(tabs))
+			if !lay.folds.everything() && len(tabs) > 0 {
+				out = append(out, line{badges: tabBadges(labels, open, width, pal), bg: pal.Bg, act: action{kind: actTabs, id: id, label: labels[open], tab: open, tabs: len(tabs)}})
+				out = append(out, line{rule: true, fg: pal.Border, bg: pal.Bg})
+			}
+			for i, raw := range tabs {
+				tab, ok := raw.(map[string]any)
+				if !ok || i != open && !lay.folds.everything() {
+					continue
+				}
+				if lay.folds.everything() {
+					out = append(out, line{text: labels[i], fg: pal.Accent, bg: pal.Surface, attrs: vt.AttrBold})
+				}
+				tabAt := append(at[:len(at):len(at)], blockStep{"tabs", i})
+				out = append(out, lay.blocks(blocksOf(tab["blocks"]), tabAt, width, fmt.Sprintf("%s/%d", id, i), append(inside[:len(inside):len(inside)], container{id, i}))...)
+			}
+			out = append(out, lay.space(out)...)
 
 		case "table":
 			if title := strings.TrimSpace(domain.FormatValue(blk["title"])); title != "" {
@@ -230,12 +479,11 @@ func blockLines(raw any, width int, pal render.Palette, s page.Snapshot) []line 
 					var b strings.Builder
 					b.WriteString(" ")
 					for i := 0; i < colCount; i++ {
-						cell := ""
+						text := ""
 						if i < len(cells) {
-							cell = cells[i]
+							text = cells[i]
 						}
-						cell = render.Truncate(cell, max(4, colW-2))
-						fmt.Fprintf(&b, "%-*s", colW, cell)
+						b.WriteString(cell(text, colW-1) + " ")
 					}
 					return strings.TrimRight(b.String(), " ")
 				}
@@ -276,11 +524,16 @@ func blockLines(raw any, width int, pal render.Palette, s page.Snapshot) []line 
 			title := cmp.Or(strings.TrimSpace(domain.FormatValue(blk["title"])), "Live "+rKind+" records")
 			out = append(out, line{text: title, fg: pal.Blue, bg: pal.Bg, attrs: vt.AttrBold})
 			if rKind != "" {
-				if recs := s.Latest(rKind, limit); len(recs) > 0 {
+				if recs := queryRecords(s, rKind, limit, whereOf(blk)); len(recs) > 0 {
 					for _, r := range recs {
-						st := cmp.Or(r.StringProp("status"), r.StringProp("runStatus"), r.Kind)
-						row := fmt.Sprintf("  %-12s %s", render.Truncate(st, 12), r.Title())
-						out = append(out, line{text: render.Truncate(row, width), fg: pal.SemanticColor(st), bg: pal.Bg})
+						stLbl := cmp.Or(r.StringProp("status"), r.StringProp("runStatus"), r.Kind)
+						row := "  " + cell(stLbl, 12) + " " + r.Title()
+						out = append(out, line{
+							text: render.Truncate(row, width),
+							fg:   pal.SemanticColor(stLbl),
+							bg:   pal.Bg,
+							act:  action{kind: actRecord, ref: r.Ref(), label: r.Title()},
+						})
 					}
 				} else {
 					out = append(out, line{text: "  (no matching records)", fg: pal.Muted, bg: pal.Bg, attrs: vt.AttrItalic})
@@ -289,13 +542,17 @@ func blockLines(raw any, width int, pal render.Palette, s page.Snapshot) []line 
 			out = append(out, line{text: "", fg: pal.Text, bg: pal.Bg})
 
 		case "run":
-			rec, ok := blockRun(blk, s)
-			title := cmp.Or(strings.TrimSpace(domain.FormatValue(blk["title"])), rec.Title(), "Run")
-			out = append(out, line{text: title, fg: pal.Blue, bg: pal.Bg, attrs: vt.AttrBold})
+			run, ok := blockRun(blk, s)
+			title := cmp.Or(strings.TrimSpace(domain.FormatValue(blk["title"])), run.Title(), "Run")
+			head := line{text: title, fg: pal.Blue, bg: pal.Bg, attrs: vt.AttrBold}
+			if ok {
+				head.act = action{kind: actRecord, ref: run.Ref(), label: title}
+			}
+			out = append(out, head)
 			if !ok {
 				out = append(out, line{text: "  (it has not run yet)", fg: pal.Muted, bg: pal.Bg, attrs: vt.AttrItalic})
 			} else {
-				for _, step := range queues.StepTexts(rec, s, width) {
+				for _, step := range queues.StepTexts(run, s, width) {
 					out = append(out, line{text: step, fg: pal.Text, bg: pal.Bg})
 				}
 			}
@@ -304,7 +561,11 @@ func blockLines(raw any, width int, pal render.Palette, s page.Snapshot) []line 
 		case "pipeline":
 			id := domain.FormatValue(blk["id"])
 			pipe, ok := s.Record(domain.Ref{Kind: "pipeline", ID: id})
-			out = append(out, line{text: cmp.Or(strings.TrimSpace(domain.FormatValue(blk["title"])), pipe.Title(), id), fg: pal.Blue, bg: pal.Bg, attrs: vt.AttrBold})
+			head := line{text: cmp.Or(strings.TrimSpace(domain.FormatValue(blk["title"])), pipe.Title(), id), fg: pal.Blue, bg: pal.Bg, attrs: vt.AttrBold}
+			if ok {
+				head.act = action{kind: actRecord, ref: pipe.Ref(), label: head.text}
+			}
+			out = append(out, head)
 			if !ok {
 				out = append(out, line{text: "  (there is no such pipeline)", fg: pal.Muted, bg: pal.Bg, attrs: vt.AttrItalic})
 			} else {
@@ -316,6 +577,11 @@ func blockLines(raw any, width int, pal render.Palette, s page.Snapshot) []line 
 
 		case "divider":
 			out = append(out, line{rule: true, fg: pal.Border, bg: pal.Bg})
+		}
+		for i := from; i < len(out); i++ {
+			if out[i].inside == nil {
+				out[i].inside = inside
+			}
 		}
 	}
 	return out
@@ -335,28 +601,101 @@ func blockRun(blk map[string]any, s page.Snapshot) (domain.Record, bool) {
 	return last, last.ID != ""
 }
 
-func decodeBlocks(raw any) []map[string]any {
-	if raw == nil {
+// space is an empty line after out, unless it ends with one.
+func (lay layout) space(out []line) []line {
+	if n := len(out); n == 0 || out[n-1].text == "" && out[n-1].act.kind == actNone {
 		return nil
 	}
-	if s, ok := raw.(string); ok {
-		var parsed any
-		if err := json.Unmarshal([]byte(s), &parsed); err == nil {
-			raw = parsed
-		}
-	}
-	list, ok := raw.([]any)
-	if !ok {
-		if mlist, ok2 := raw.([]map[string]any); ok2 {
-			return mlist
-		}
-		return nil
-	}
-	out := make([]map[string]any, 0, len(list))
-	for _, it := range list {
-		if m, ok := it.(map[string]any); ok {
-			out = append(out, m)
+	return []line{{fg: lay.pal.Text, bg: lay.pal.Bg}}
+}
+
+// checksIn are the checkboxes in the block at path.
+func (lay layout) checksIn(path []blockStep) []check {
+	var out []check
+	for _, c := range lay.checks {
+		if strings.HasPrefix(c.at, pathKey(path)+"/") {
+			out = append(out, c)
 		}
 	}
 	return out
+}
+
+// tabBadges are the tabs side by side. When there is no room for all, those before the open one
+// make way for it.
+func tabBadges(labels []string, open, width int, pal render.Palette) []badge {
+	wide := func(from int) int {
+		n := 0
+		for _, l := range labels[from : open+1] {
+			n += render.StringWidth(l) + 3
+		}
+		return n
+	}
+	from := 0
+	for from < open && wide(from)+4 > width {
+		from++
+	}
+	var out []badge
+	if from > 0 {
+		out = append(out, badge{text: "‹", fg: pal.Muted, bg: pal.Bg})
+	}
+	for i := from; i < len(labels); i++ {
+		b := badge{text: labels[i], fg: pal.TextDim, bg: pal.SurfaceHi}
+		if i == open {
+			b = badge{text: labels[i], fg: pal.Bg, bg: pal.Accent, bold: true}
+		}
+		out = append(out, b)
+	}
+	return out
+}
+
+// buttonLines lays out what a page offers to run, with what the page says about it in a column.
+func buttonLines(items []map[string]any, width int, pal render.Palette) []line {
+	wide := 0
+	for _, it := range items {
+		wide = max(wide, render.StringWidth(buttonLabel(it)))
+	}
+	wide = min(wide, max(12, width/2))
+	var out []line
+	for _, it := range items {
+		out = append(out, line{
+			text: "  ▶ " + cell(buttonLabel(it), wide), fg: toneColor(it["tone"], pal, pal.Accent), bg: pal.Surface, attrs: vt.AttrBold,
+			after: strings.TrimSpace(domain.FormatValue(it["desc"])),
+			act:   action{kind: actButton, label: buttonLabel(it), action: strings.TrimSpace(domain.FormatValue(it["action"])), args: argsOf(it), fill: domain.Truthy(it["prompt"])},
+		})
+	}
+	return out
+}
+
+func sectionTitle(blk map[string]any) string {
+	return cmp.Or(strings.TrimSpace(domain.FormatValue(blk["title"])), "Section")
+}
+
+func buttonLabel(it map[string]any) string {
+	return cmp.Or(strings.TrimSpace(domain.FormatValue(it["label"])), domain.HumanName(domain.FormatValue(it["action"])))
+}
+
+func argsOf(it map[string]any) map[string]any {
+	args, _ := cloneValue(it["args"]).(map[string]any)
+	return args
+}
+
+func whereOf(blk map[string]any) map[string]any {
+	where, _ := blk["where"].(map[string]any)
+	return where
+}
+
+func toneColor(tone any, pal render.Palette, other vt.Color) vt.Color {
+	switch strings.ToLower(strings.TrimSpace(domain.FormatValue(tone))) {
+	case "success", "ok", "emerald":
+		return pal.Emerald
+	case "warn", "warning", "amber":
+		return pal.Amber
+	case "danger", "error", "rose":
+		return pal.Rose
+	case "accent", "violet", "primary":
+		return pal.Accent
+	case "cyan", "info":
+		return pal.Cyan
+	}
+	return other
 }

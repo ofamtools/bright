@@ -1,6 +1,7 @@
 package custom
 
 import (
+	"fmt"
 	"iter"
 	"slices"
 	"strings"
@@ -17,6 +18,7 @@ type data struct {
 	pages map[string]domain.Record
 	tasks []domain.Record
 	runs  []domain.Record
+	off   bool // the setting for the keys
 }
 
 func (d data) Record(ref domain.Ref) (domain.Record, bool) {
@@ -27,6 +29,7 @@ func (d data) Latest(kind string, limit int) []domain.Record {
 	return d.tasks[:min(limit, len(d.tasks))]
 }
 func (d data) TaskTitle(id string) string { return id }
+func (d data) Flag(string, bool) bool     { return !d.off }
 
 func (d data) Records(string) iter.Seq[domain.Record] { return slices.Values(d.runs) }
 func (d data) Schemas() []domain.NounSchema           { return nil }
@@ -45,7 +48,7 @@ func doc(id string, props map[string]any) domain.Record {
 
 func TestScrollStaysInTheTextAndResetsForAnotherPage(t *testing.T) {
 	long, short := doc("long", map[string]any{"body": strings.Repeat("word\n", 49) + "end"}), doc("short", map[string]any{"body": "one"})
-	s := data{pages: map[string]domain.Record{"long": long, "short": short}}
+	s := data{off: true, pages: map[string]domain.Record{"long": long, "short": short}}
 	p := &Page{}
 	if f := p.Facts(s); f.HasFocused || f.Cursor.RowHeight != 0 {
 		t.Fatalf("nothing is open, got %+v", f)
@@ -61,10 +64,10 @@ func TestScrollStaysInTheTextAndResetsForAnotherPage(t *testing.T) {
 		t.Fatalf("the last page starts at line %d, want 40", at)
 	}
 
-	before := *p
+	before := fmt.Sprintf("%#v", *p)
 	screen := render.NewScreen(80, 14)
 	p.Draw(page.Canvas{Screen: screen, Area: render.Rect{W: 80, H: 14}}, s)
-	if *p != before {
+	if fmt.Sprintf("%#v", *p) != before {
 		t.Fatal("Draw changed the page")
 	}
 	if got := string([]rune{screen.CellAt(2, 12).Rune, screen.CellAt(3, 12).Rune, screen.CellAt(4, 12).Rune}); got != "end" {
@@ -87,7 +90,7 @@ func TestBlocksPageListsLatestRecords(t *testing.T) {
 		map[string]any{"type": "records", "kind": "task", "limit": 1.0},
 	}})
 	var text []string
-	for _, l := range pageLines(rec, 60, render.Palette{}, s) {
+	for _, l := range pageLines(rec, 60, render.Palette{}, s, folds{}) {
 		text = append(text, strings.TrimSpace(l.text))
 	}
 	if want := []string{"✓ Signed", "", "Live task records", "open         First", ""}; !slices.Equal(text, want) {
@@ -106,7 +109,7 @@ func TestAPageShowsTheLastRunAndThePipelineOfIt(t *testing.T) {
 		map[string]any{"type": "run", "pipelineId": "laundry"}, map[string]any{"type": "run", "pipelineId": "never"}, map[string]any{"type": "pipeline", "id": "laundry"},
 	}})
 	var got []string
-	for _, l := range pageLines(rec, 60, render.Palette{}, s) {
+	for _, l := range pageLines(rec, 60, render.Palette{}, s, folds{}) {
 		if l.text != "" {
 			got = append(got, strings.Join(strings.Fields(l.text), " "))
 		}
@@ -114,5 +117,145 @@ func TestAPageShowsTheLastRunAndThePipelineOfIt(t *testing.T) {
 	want := []string{"Run new", "1 ✓ Wash new is clean 1m 01s", "Run", "(it has not run yet)", "Laundry", "L wash it", "1 Wash", "2 Dry"}
 	if !slices.Equal(got, want) {
 		t.Errorf("the page has %q, want %q", got, want)
+	}
+}
+
+func press(t *testing.T, p *Page, s data, commands ...string) []page.Effect {
+	t.Helper()
+	var out []page.Effect
+	for _, name := range commands {
+		out = p.Do(page.Command{Name: name}, s)
+	}
+	p.Do(page.Settle{W: 80, H: 40}, s)
+	return out
+}
+
+func shown(p *Page, s data) string {
+	screen := render.NewScreen(80, 40)
+	before := fmt.Sprintf("%#v", *p)
+	p.Draw(page.Canvas{Screen: screen, Area: render.Rect{W: 80, H: 40}, Palette: render.DefaultPalette()}, s)
+	if fmt.Sprintf("%#v", *p) != before {
+		panic("Draw changed the page")
+	}
+	var b strings.Builder
+	for y := range 40 {
+		for x := range 80 {
+			b.WriteRune(max(' ', screen.CellAt(x, y).Rune))
+		}
+		b.WriteByte('\n')
+	}
+	return b.String()
+}
+
+func box(label string, done bool) map[string]any {
+	return map[string]any{"type": "checklist", "items": []any{map[string]any{"label": label, "done": done}}}
+}
+
+// laundry has a section with a checkbox, two tabs, and an action.
+func laundry() (*Page, data) {
+	rec := doc("laundry", map[string]any{"pageKind": "blocks", "blocks": []any{
+		map[string]any{"type": "section", "title": "Sorting", "blocks": []any{box("Socks", false)}},
+		map[string]any{"type": "tabs", "tabs": []any{
+			map[string]any{"label": "White", "blocks": []any{map[string]any{"type": "text", "text": "Bleach helps"}}},
+			map[string]any{"label": "Dark", "blocks": []any{map[string]any{"type": "text", "text": "Never bleach"}}},
+		}},
+		map[string]any{"type": "actions", "items": []any{map[string]any{"label": "Start", "action": "pane.run_shell", "args": map[string]any{"command": "wash"}}}},
+	}})
+	s := data{pages: map[string]domain.Record{"laundry": rec}}
+	p := &Page{}
+	p.Do(page.Show{Record: rec}, s)
+	p.Do(page.Settle{W: 80, H: 40}, s)
+	return p, s
+}
+
+func TestSectionsFoldAndTabsSwitchAndStaySoWhenThePageChanges(t *testing.T) {
+	p, s := laundry()
+	wants := func(when string, yes, no []string) {
+		t.Helper()
+		got := shown(p, s)
+		for _, text := range yes {
+			if !strings.Contains(got, text) {
+				t.Fatalf("%s: no %q in\n%s", when, text, got)
+			}
+		}
+		for _, text := range no {
+			if strings.Contains(got, text) {
+				t.Fatalf("%s: %q is there in\n%s", when, text, got)
+			}
+		}
+	}
+	wants("at first", []string{"▾ Sorting", "Socks", "Bleach helps"}, []string{"Never bleach"})
+	p.Do(page.Column{Step: -1}, s)
+	press(t, p, s, "next_tab")
+	wants("after h and tab", []string{"▸ Sorting", "Never bleach"}, []string{"Socks", "Bleach helps"})
+
+	// An agent puts a block on top and another section with the same name.
+	rec := s.pages["laundry"]
+	rec.Props["blocks"] = append([]any{map[string]any{"type": "heading", "text": "News"}}, rec.Props["blocks"].([]any)...)
+	p.Do(page.Settle{W: 80, H: 40}, s)
+	wants("after a change", []string{"News", "▸ Sorting", "Never bleach"}, []string{"Socks", "Bleach helps"})
+	if e := press(t, p, s, "open"); len(e) != 0 {
+		t.Fatalf("enter gave %v", e)
+	}
+	wants("enter is still on the section", []string{"▾ Sorting", "Socks"}, nil)
+
+	s.off = true
+	wants("without keys all is there", []string{"Socks", "Bleach helps", "Never bleach"}, nil)
+}
+
+func TestATickKeepsWhatOthersWroteAndNeverGoesToAnotherLine(t *testing.T) {
+	p, s := laundry()
+	change := press(t, p, s, "next_place", "tick")[0].(page.Change)
+	done := func(rec domain.Record) (out []string) {
+		for _, c := range checksOf(rec) {
+			if c.done {
+				out = append(out, c.label)
+			}
+		}
+		return out
+	}
+	// Meanwhile the box moved down, and there is a new one in its old place.
+	now := doc("laundry", map[string]any{"pageKind": "blocks", "blocks": []any{
+		map[string]any{"type": "section", "title": "Sorting", "blocks": []any{box("Shirts", false), box("Socks", false)}},
+		map[string]any{"type": "text", "text": "- [x] Hang up\n```\n- [ ] no box\n```"},
+	}})
+	props, err := change.Make(now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := done(domain.Record{Props: props}), []string{"Socks", "Hang up"}; !slices.Equal(got, want) {
+		t.Errorf("done are %q, want %q", got, want)
+	}
+	if got := done(now); !slices.Equal(got, []string{"Hang up"}) {
+		t.Errorf("the record itself changed: %q", got)
+	}
+	if _, err := change.Make(doc("laundry", map[string]any{"body": "- [ ] Shirts"})); err == nil {
+		t.Error("the box is gone, and another one got the tick")
+	}
+	s.pages["laundry"] = doc("laundry", map[string]any{"body": "- [ ] Shirts"})
+	if e := p.Do(page.Command{Name: "tick"}, s); len(e) != 1 || !e[0].(page.Status).IsErr {
+		t.Errorf("a key for a line that is gone gave %v", e)
+	}
+}
+
+func TestAMarkdownTickChangesOneCharacter(t *testing.T) {
+	text := "Intro\r\n  - [ ] One\r\n- [X] Two"
+	all, props := checksIn(doc("m", map[string]any{"body": text}))
+	all[0].set(true)
+	all[1].set(false)
+	if got, want := props()["body"], "Intro\r\n  - [x] One\r\n- [ ] Two"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestAnActionOfAPageIsAskedForAndARecordOpensByItsTab(t *testing.T) {
+	p, s := laundry()
+	e := press(t, p, s, "next_place", "next_place", "next_place", "open")
+	if ask, ok := e[0].(page.AskFirst); !ok || ask.Args["command"] != "wash" {
+		t.Errorf("enter on an action gave %v", e)
+	}
+	p.Do(page.Reveal{Record: domain.Record{Kind: "note", ID: "note-7", Props: map[string]any{"title": "Never bleach"}}}, s)
+	if got := shown(p, s); !strings.Contains(got, "Never bleach") || p.Facts(s).Extra["note"] != "note-7" {
+		t.Errorf("a record on another tab is not in sight:\n%s", got)
 	}
 }

@@ -1495,7 +1495,7 @@ func BuiltinActions() []ActionSpec {
 				{Name: "title", Type: "string", Required: true, Description: "Page title"},
 				{Name: "kind", Type: "enum", Enum: []string{"markdown", "blocks"}, Description: "Page renderer: markdown (default) or blocks (declarative JSON blocks)"},
 				{Name: "body", Type: "string", Description: "Markdown content (when kind=markdown)"},
-				{Name: "blocks", Type: "json", Description: "JSON array of declarative UI blocks (heading, text, callout, kv, table, checklist, code, records, divider)"},
+				{Name: "blocks", Type: "json", Description: "JSON array of declarative UI blocks (heading, text, callout, kv, table, checklist, code, records, divider, section, tabs, actions, progress, metrics, run, pipeline)"},
 				{Name: "summary", Type: "string", Description: "Short one-line summary shown in pickers and lists"},
 				{Name: "slug", Type: "string", Description: "Optional stable ID/slug (e.g. architecture-audit) for idempotent updates"},
 				{Name: "taskId", Type: "ref", TargetKind: "task", Description: "Optional task to attach this page to"},

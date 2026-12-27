@@ -1,9 +1,9 @@
 // Package custom is the Custom page: a Markdown or JSON blocks page written by the owner or
-// an agent.
+// an agent. The owner can tick its checkboxes, switch its tabs, fold its sections, open its
+// links and records, and run what it offers.
 package custom
 
 import (
-	"cmp"
 	"slices"
 	"strings"
 
@@ -11,21 +11,47 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/list"
 	"bright/internal/render"
-	"bright/internal/vt"
 )
 
-// Page holds which page is open and how far it is scrolled. The cursor of scroll is the
-// first visible line.
+// KeysSetting turns the keys of a page off. Then it only scrolls, and shows all tabs and
+// sections one below the other.
+const KeysSetting = "ui.custom_page_keys"
+
+// Page holds which page is open, the line that has the cursor, and which sections and tabs
+// are open. Without keys, the cursor of scroll is the first visible line.
 type Page struct {
 	id     string
 	found  domain.Ref // the record that enter went to, when a line of the page names it
 	scroll list.List
-	width  int // of the text, from the last Settle
+	width  int    // of the text, from the last Settle
+	height int    // of the text, from the last Settle
+	on     string // what the cursor is on, so that it stays there when the page changes
+	folded map[string]bool
+	tab    map[string]int
 }
 
-// Spec registers the page.
+// Spec registers the page. The shell sends h and l as page.Column.
 func Spec() page.Spec {
-	return page.Spec{New: func() page.Page { return &Page{} }}
+	key := func(name, command string) page.Key {
+		return page.Key{Name: name, Mode: "normal", When: "takesKeys==true", EndsCount: true, Intent: page.Command{Name: command}}
+	}
+	return page.Spec{
+		New: func() page.Page { return &Page{} },
+		Keys: []page.Key{
+			key("enter", "open"),
+			key("space", "tick"),
+			key("tab", "next_tab"),
+			key("backtab", "previous_tab"),
+			key("J", "next_place"),
+			key("K", "previous_place"),
+		},
+	}
+}
+
+func takesKeys(s page.Snapshot) bool { return s.Flag(KeysSetting, true) }
+
+func (p *Page) lines(rec domain.Record, width int, pal render.Palette, s page.Snapshot) []line {
+	return pageLines(rec, width, pal, s, folds{closed: p.folded, tab: p.tab, all: !takesKeys(s)})
 }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
@@ -33,30 +59,75 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	if !ok {
 		return page.Facts{}
 	}
-	n := max(1, len(pageLines(rec, p.width, render.Palette{}, s)))
-	f := page.Facts{Focused: rec, HasFocused: true, Cursor: page.Cursor{At: p.scroll.At(n), Size: n, Chrome: 4, RowHeight: 1}}
+	n := max(1, len(p.lines(rec, p.width, render.Palette{}, s)))
+	f := page.Facts{Focused: rec, HasFocused: true, Cursor: page.Cursor{At: p.scroll.At(n), Size: n, Chrome: 4, RowHeight: 1}, Extra: map[string]string{}}
+	if takesKeys(s) {
+		f.Extra["takesKeys"] = "true"
+		f.Cursor.InHistory, f.Cursor.HasViewport = true, true
+		f.Cursor.ViewTop, f.Cursor.ViewBottom = p.scroll.ViewRange(n)
+	}
 	if p.found.ID != "" {
-		f.Extra = map[string]string{p.found.Kind: p.found.ID}
+		f.Extra[p.found.Kind] = p.found.ID
 	}
 	return f
 }
 
-// reveal scrolls to the first line that names rec, by its title or its id.
+// reveal goes to the first line that names rec, by its title or its id, and opens the tab and
+// the sections that it is in.
 func (p *Page) reveal(rec domain.Record, s page.Snapshot) {
 	p.found = domain.Ref{}
 	open, ok := p.open(s)
 	if !ok {
 		return
 	}
-	lines := pageLines(open, p.width, render.Palette{}, s)
 	title := strings.TrimSpace(rec.Title())
-	at := slices.IndexFunc(lines, func(l line) bool {
-		return strings.Contains(l.text, rec.ID) || title != "" && strings.Contains(l.text, title)
-	})
-	if at >= 0 {
-		p.found = rec.Ref()
-		p.scroll.Select(at, len(lines))
+	names := func(l line) bool {
+		text := wholeText(l)
+		return l.act.ref == rec.Ref() || strings.Contains(text, rec.ID) || title != "" && strings.Contains(text, title)
 	}
+	if takesKeys(s) && !slices.ContainsFunc(p.lines(open, p.width, render.Palette{}, s), names) {
+		all := pageLines(open, p.width, render.Palette{}, s, folds{all: true})
+		if at := slices.IndexFunc(all, names); at >= 0 {
+			for _, in := range all[at].inside {
+				p.show(in)
+			}
+		}
+	}
+	lines := p.lines(open, p.width, render.Palette{}, s)
+	if at := slices.IndexFunc(lines, names); at >= 0 {
+		p.moveTo(at, lines)
+		p.found = rec.Ref()
+	}
+}
+
+func (p *Page) moveTo(at int, lines []line) {
+	p.found = domain.Ref{}
+	p.scroll.Select(at, len(lines))
+	p.on = ""
+	if len(lines) > 0 {
+		p.on = keyOf(lines[p.scroll.At(len(lines))].act)
+	}
+}
+
+// follow puts the cursor back on what it was on, when the page changed around it. It is false
+// when that is gone.
+func (p *Page) follow(lines []line) bool {
+	at := p.scroll.At(len(lines))
+	if len(lines) == 0 || keyOf(lines[at].act) == p.on {
+		return true
+	}
+	best := -1
+	for i, l := range lines {
+		if p.on != "" && !l.more && keyOf(l.act) == p.on && (best < 0 || max(i-at, at-i) < max(best-at, at-best)) {
+			best = i
+		}
+	}
+	gone := p.on != "" && best < 0
+	if best >= 0 {
+		p.scroll.Select(best, len(lines))
+	}
+	p.on = keyOf(lines[p.scroll.At(len(lines))].act)
+	return !gone
 }
 
 func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
@@ -64,17 +135,173 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Reveal:
 		p.reveal(in.Record, s)
 	case page.Show:
-		p.id, p.found = in.Record.ID, domain.Ref{}
+		p.id, p.found, p.on = in.Record.ID, domain.Ref{}, ""
 		p.scroll.Reset()
-		return []page.Effect{page.Status{Text: "Custom Page · " + in.Record.Title() + " (j/k scroll · e edit · g v switch · ctrl+o back)"}}
+		keys := "j/k scroll · e edit · g v switch · ctrl+o back"
+		if takesKeys(s) {
+			keys = "J/K next place · enter opens · space ticks · g v switch · ctrl+o back"
+		}
+		return []page.Effect{page.Status{Text: "Custom Page · " + in.Record.Title() + " (" + keys + ")"}}
 	case page.Select:
 		p.found = domain.Ref{}
-		p.scroll.Select(in.Index, in.Index+1)
-	case page.Settle:
-		p.width = textWidth(in.W)
-		if rec, ok := p.open(s); ok {
-			p.scroll.Move(0, scrollStops(len(pageLines(rec, p.width, render.Palette{}, s)), textHeight(in.H)))
+		if rec, ok := p.open(s); ok && takesKeys(s) {
+			p.moveTo(in.Index, p.lines(rec, p.width, render.Palette{}, s))
+		} else {
+			p.scroll.Select(in.Index, in.Index+1)
 		}
+	case page.Settle:
+		p.width, p.height = textWidth(in.W), textHeight(in.H)
+		rec, ok := p.open(s)
+		if !ok {
+			return nil
+		}
+		lines := p.lines(rec, p.width, render.Palette{}, s)
+		if takesKeys(s) {
+			p.follow(lines)
+			p.scroll.SettleWithScrolloff(len(lines), p.height, in.Scrolloff)
+		} else {
+			p.scroll.Move(0, scrollStops(len(lines), p.height))
+		}
+	case page.Column:
+		return p.act(s, func(rec domain.Record, lines []line, at int) []page.Effect { return p.column(lines, at, in.Step) })
+	case page.Command:
+		return p.act(s, func(rec domain.Record, lines []line, at int) []page.Effect {
+			switch in.Name {
+			case "open":
+				return p.press(rec, lines[at], false, s)
+			case "tick":
+				return p.press(rec, lines[at], true, s)
+			case "next_tab":
+				return p.stepTab(lines, at, 1)
+			case "previous_tab":
+				return p.stepTab(lines, at, -1)
+			case "next_place":
+				return p.jump(lines, at, max(1, in.N))
+			case "previous_place":
+				return p.jump(lines, at, -max(1, in.N))
+			}
+			return nil
+		})
+	}
+	return nil
+}
+
+// act does something with the line under the cursor. When that line is gone since the owner saw
+// it, nothing happens: another one would get the key.
+func (p *Page) act(s page.Snapshot, do func(rec domain.Record, lines []line, at int) []page.Effect) []page.Effect {
+	rec, ok := p.open(s)
+	if !ok || !takesKeys(s) {
+		return nil
+	}
+	lines := p.lines(rec, p.width, render.Palette{}, s)
+	if len(lines) == 0 {
+		return nil
+	}
+	if !p.follow(lines) {
+		return []page.Effect{page.Status{Text: "The page changed just now, and that line is gone", IsErr: true}}
+	}
+	return do(rec, lines, p.scroll.At(len(lines)))
+}
+
+// press is enter or space on a line. Space also ticks a task; for the rest they are the same.
+func (p *Page) press(rec domain.Record, l line, space bool, s page.Snapshot) []page.Effect {
+	switch a := l.act; a.kind {
+	case actTick:
+		return []page.Effect{tick(rec, a)}
+	case actSection:
+		p.fold(a, !a.closed)
+	case actTabs:
+		p.setTab(a, (a.tab+1)%a.tabs)
+	case actButton:
+		if a.action == "" {
+			return []page.Effect{page.Status{Text: a.label + " names no action", IsErr: true}}
+		}
+		return []page.Effect{page.AskFirst{Action: a.action, Args: a.args, Label: a.label, Fill: a.fill}}
+	case actLink:
+		return []page.Effect{page.Run{Action: "prs.open_link", Args: map[string]any{"url": a.label}}, page.Status{Text: "Opened " + a.label}}
+	case actRecord:
+		if space && a.ref.Kind == "task" {
+			return tickTask(a.ref, s)
+		}
+		return []page.Effect{page.Open{Ref: a.ref}}
+	}
+	return nil
+}
+
+// column is h and l: they go to the tab on that side, and stop at the last one. On a section, h
+// folds it and l opens it.
+func (p *Page) column(lines []line, at, step int) []page.Effect {
+	switch a := lines[at].act; a.kind {
+	case actTabs:
+		p.setTab(a, max(0, min(a.tab+step, a.tabs-1)))
+	case actSection:
+		p.fold(a, step < 0)
+	}
+	return nil
+}
+
+func (p *Page) fold(a action, closed bool) {
+	if p.folded == nil {
+		p.folded = map[string]bool{}
+	}
+	p.folded[a.id] = closed
+}
+
+func (p *Page) setTab(a action, tab int) {
+	if p.tab == nil {
+		p.tab = map[string]int{}
+	}
+	p.tab[a.id] = tab
+}
+
+// show opens a section or a tab.
+func (p *Page) show(in container) {
+	if in.tab < 0 {
+		p.fold(action{id: in.id}, false)
+	} else {
+		p.setTab(action{id: in.id}, in.tab)
+	}
+}
+
+// stepTab goes to the next tab, around the end, of the tabs that the cursor is on or in, or
+// else of the last ones above it, or else of the first ones.
+func (p *Page) stepTab(lines []line, at, step int) []page.Effect {
+	own := ""
+	for _, in := range lines[at].inside {
+		if in.tab >= 0 {
+			own = in.id
+		}
+	}
+	bar := -1
+	for i, l := range lines {
+		switch {
+		case l.act.kind != actTabs:
+		case i == at || l.act.id == own && lines[at].act.kind != actTabs:
+			bar = i
+		case own == "" && (bar < 0 || i < at):
+			bar = i
+		}
+	}
+	if bar < 0 {
+		return nil
+	}
+	a := lines[bar].act
+	p.setTab(a, ((a.tab+step)%a.tabs+a.tabs)%a.tabs)
+	if own == a.id { // what the cursor was on is on the other tab
+		p.moveTo(bar, lines)
+	}
+	return nil
+}
+
+// jump goes to the next line that a key works on, and stops at the last one.
+func (p *Page) jump(lines []line, at, delta int) []page.Effect {
+	to := list.JumpRootIndex(at, len(lines), delta, func(i int) bool { return isPlace(lines[i]) })
+	if to != at {
+		p.moveTo(to, lines)
+		return nil
+	}
+	if !slices.ContainsFunc(lines, isPlace) {
+		return []page.Effect{page.Status{Text: "Nothing on this page to tick, open or run"}}
 	}
 	return nil
 }
@@ -92,65 +319,30 @@ func textHeight(h int) int { return max(1, h-4) }
 // scrollStops counts the lines that can be at the top without leaving blank space below.
 func scrollStops(lines, visible int) int { return max(0, lines-visible) + 1 }
 
-func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
-	screen, r, pal := c.Screen, c.Area, c.Palette
-	screen.FillRect(r, ' ', pal.Text, pal.Bg, 0)
-	rec, ok := p.open(s)
-	if !ok {
-		screen.DrawText(r.X+2, r.Y+2, max(10, r.W-4), "No custom page selected · press g v to pick or create one.", pal.Muted, pal.Bg, vt.AttrItalic)
-		return
-	}
-
-	x := r.X + 2
-	w := textWidth(r.W)
-
-	// Header strip
-	screen.FillRect(render.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, ' ', pal.Text, pal.Surface, 0)
-	hx := screen.DrawBadge(x, r.Y, r.X+r.W-2, "▤ PAGE", pal.Bg, pal.Accent, true) + 1
-	kind := cmp.Or(rec.StringProp("pageKind"), "markdown")
-	hx = screen.DrawBadge(hx, r.Y, r.X+r.W-2, kind, pal.Bg, pal.Cyan, false) + 1
-	if rec.BoolProp("pinned") {
-		hx = screen.DrawBadge(hx, r.Y, r.X+r.W-2, "📌 PINNED", pal.Bg, pal.Amber, true) + 1
-	}
-	screen.DrawTruncated(hx, r.Y, max(8, r.X+r.W-hx-2), rec.Title(), pal.Text, pal.Surface, vt.AttrBold)
-
-	metaParts := []string{rec.ID}
-	if tid := rec.StringProp("taskId"); tid != "" {
-		metaParts = append(metaParts, "◆ "+s.TaskTitle(tid))
-	}
-	if sum := strings.TrimSpace(rec.StringProp("summary")); sum != "" {
-		metaParts = append(metaParts, sum)
-	}
-	screen.DrawTruncated(x, r.Y+1, w, strings.Join(metaParts, " · "), pal.Muted, pal.Surface, 0)
-
-	bodyY := r.Y + 3
-	footerY := r.Y + r.H - 1
-	viewH := textHeight(r.H)
-
-	lines := pageLines(rec, w, pal, s)
-	top := p.scroll.At(scrollStops(len(lines), viewH))
-
-	rendered := 0
-	for i := 0; i < viewH; i++ {
-		idx := top + i
-		if idx >= len(lines) {
-			break
+// hint names the keys for the line under the cursor.
+func hint(l line) string {
+	switch a := l.act; a.kind {
+	case actTick:
+		if a.done {
+			return "space takes the tick away · u undoes"
 		}
-		rendered++
-		ln := lines[idx]
-		ry := bodyY + i
-		if ln.rule {
-			screen.DrawHLine(x, ry, w, ln.fg, ln.bg)
-			continue
+		return "space ticks it · u undoes"
+	case actRecord:
+		if a.ref.Kind == "task" {
+			return "enter opens it · space marks it done"
 		}
-		if ln.bg != pal.Bg {
-			screen.FillRect(render.Rect{X: x, Y: ry, W: w, H: 1}, ' ', ln.fg, ln.bg, 0)
+		return "enter opens it"
+	case actLink:
+		return "enter opens it in the browser"
+	case actButton:
+		return "enter shows what it runs, and asks"
+	case actSection:
+		if a.closed {
+			return "l or enter opens it"
 		}
-		screen.DrawTruncated(x, ry, w, ln.text, ln.fg, ln.bg, ln.attrs)
+		return "h or enter folds it"
+	case actTabs:
+		return "h/l or tab goes to another tab"
 	}
-	screen.DrawScrollBadge(r.X+r.W-2, r.Y, top, rendered, len(lines), pal, pal.Surface)
-
-	// Footer strip
-	screen.FillRect(render.Rect{X: r.X, Y: footerY, W: r.W, H: 1}, ' ', pal.Muted, pal.Surface, 0)
-	screen.DrawTruncated(x, footerY, w, "j/k/ctrl+u/d scroll · gg/G top/bottom · e edit · g r relate · g v pages · ctrl+o back", pal.Muted, pal.Surface, 0)
+	return "j/k move"
 }
