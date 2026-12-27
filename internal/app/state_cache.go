@@ -257,6 +257,9 @@ func (a *App) livePaneRecord(p mux.PaneInfo) domain.Record {
 	for _, k := range []string{"runStatus", "alive", "cols", "rows"} {
 		merged.Props[k] = live.Props[k]
 	}
+	if p.TermStatus != "" {
+		merged.Props["termStatus"] = p.TermStatus
+	}
 	if waiting > 0 {
 		merged.Props["waitingMessages"] = waiting
 	}
@@ -271,7 +274,7 @@ func (a *App) livePaneRecord(p mux.PaneInfo) domain.Record {
 			merged.Props[k] = live.StringProp(k)
 		}
 	}
-	if !p.LastOutput.IsZero() && p.LastOutput.After(merged.UpdatedAt) {
+	if p.Status == "running" && !p.LastOutput.IsZero() && p.LastOutput.After(merged.UpdatedAt) {
 		merged.UpdatedAt = p.LastOutput
 	}
 	return merged
@@ -402,23 +405,27 @@ func (a *App) artifactsForPaneOrTask(paneID, taskID string) []domain.Record {
 }
 
 func paneToRecord(p mux.PaneInfo) domain.Record {
+	props := map[string]any{
+		"title":     p.Title,
+		"harness":   p.Harness,
+		"model":     p.Model,
+		"runStatus": p.Status,
+		"alive":     p.Alive,
+		"cols":      p.Cols,
+		"rows":      p.Rows,
+		"command":   p.Command,
+		"cwd":       p.Cwd,
+		"taskId":    p.TaskID,
+	}
+	if p.TermStatus != "" {
+		props["termStatus"] = p.TermStatus
+	}
 	return domain.Record{
 		ID:        p.ID,
 		Kind:      "pane",
 		CreatedAt: p.StartedAt,
 		UpdatedAt: p.LastOutput,
-		Props: map[string]any{
-			"title":     p.Title,
-			"harness":   p.Harness,
-			"model":     p.Model,
-			"runStatus": p.Status,
-			"alive":     p.Alive,
-			"cols":      p.Cols,
-			"rows":      p.Rows,
-			"command":   p.Command,
-			"cwd":       p.Cwd,
-			"taskId":    p.TaskID,
-		},
+		Props:     props,
 	}
 }
 

@@ -228,6 +228,9 @@ func (a *App) onPaneStateChange(info mux.PaneInfo, plainText string) {
 		"command":   info.Command,
 		"cwd":       info.Cwd,
 	}
+	if info.TermStatus != "" {
+		props["termStatus"] = info.TermStatus
+	}
 	existing, gerr := a.store.Get(ctx, domain.Ref{Kind: "pane", ID: info.ID})
 	if gerr != nil {
 		props["title"] = info.Title
@@ -238,6 +241,14 @@ func (a *App) onPaneStateChange(info mux.PaneInfo, plainText string) {
 		}
 		if _, hasTask := existing.Props["taskId"]; !hasTask && info.TaskID != "" {
 			props["taskId"] = info.TaskID
+		}
+		statusOrMetaChanged := existing.StringProp("runStatus") != info.Status ||
+			existing.StringProp("harness") != info.Harness ||
+			existing.StringProp("model") != info.Model ||
+			existing.StringProp("command") != info.Command ||
+			existing.StringProp("cwd") != info.Cwd
+		if !statusOrMetaChanged && info.Status != "running" {
+			props["updatedAt"] = existing.UpdatedAt
 		}
 	}
 	_, _ = a.store.Upsert(ctx, "pane", info.ID, props)

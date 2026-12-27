@@ -67,6 +67,7 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 		res.TurnID = turnID
 		res.TookPrompt = ev.step == stepPrompt
 		res.EndedTurn = slices.Contains([]string{stepAnswer, stepInterrupt, stepFailure, stepEnd}, ev.step)
+		res.EndedSession = ev.step == stepEnd && !ev.goesOn
 	}
 
 	// 1. Update pane record with structured hook status & summary (preserving user title/taskId).
