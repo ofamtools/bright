@@ -113,15 +113,17 @@ func (a *App) overlayActionItems(facts domain.Facts) []overlayActionItem {
 	ownModes := slices.Clone(facts.MinorModes)
 	var parentModes [][]string
 	if dot, ok := a.ui.dots.Focused(); ok {
-		ownModes = a.minorModes(dot.Kind, true)
+		target, targetOK := a.dotActionTarget()
 		evalFacts.FocusedKind = dot.Kind
+		evalFacts.FocusedID = dot.Ref.ID
+		evalFacts.FocusedProps = nonEmptyProps(target, targetOK)
 		evalFacts.HasFocus = true
-		evalFacts.MinorModes = ownModes
-		target, _ := a.dotActionTarget()
 		evalFacts.Extra = a.withPlace(evalFacts.Extra, target, nil)
+		ownModes = a.minorModesForFacts(evalFacts)
+		evalFacts.MinorModes = ownModes
 	} else if rec, ok := a.focusedRecord(); ok {
 		for _, parent := range a.parentsOf(rec) {
-			if pm := a.minorModes(parent.Kind, true); len(pm) > 0 {
+			if pm := a.minorModesOf(parent); len(pm) > 0 {
 				parentModes = append(parentModes, pm)
 			}
 		}
@@ -129,6 +131,7 @@ func (a *App) overlayActionItems(facts domain.Facts) []overlayActionItem {
 
 	liveKeys := a.liveActionKeys(evalFacts)
 	showGlobal := a.settingBool("ui.actions_show_global", true)
+	showRelated := a.settingBool("ui.actions_show_related", true)
 	groupByScope := a.settingBool("ui.actions_group_by_scope", true)
 
 	if !groupByScope {
@@ -139,15 +142,18 @@ func (a *App) overlayActionItems(facts domain.Facts) []overlayActionItem {
 			}
 			return filterActionEntriesWithMode(raw, a.filterModeFor("*"), query)
 		}
-		allModes := slices.Clone(ownModes)
-		for _, pm := range parentModes {
-			allModes = append(allModes, pm...)
+		var parentFlat []string
+		if showRelated {
+			for _, pm := range parentModes {
+				parentFlat = append(parentFlat, pm...)
+			}
 		}
-		facts.MinorModes = allModes
 		var raw []overlayActionItem
 		for _, sp := range allSpecs {
-			if facts.HasMinorMode(sp.Mode) {
+			if slices.Contains(ownModes, sp.Mode) {
 				raw = append(raw, overlayActionItem{spec: sp, scope: keymap.ScopeNoun, key: liveKeys[sp.ID]})
+			} else if showRelated && slices.Contains(parentFlat, sp.Mode) {
+				raw = append(raw, overlayActionItem{spec: sp, scope: keymap.ScopeRelated, key: liveKeys[sp.ID]})
 			} else if sp.Mode == "normal" {
 				if keymap.IsPageScopedWhen(sp.When) {
 					if keymap.EvalWhen(sp.When, evalFacts) {
@@ -171,21 +177,23 @@ func (a *App) overlayActionItems(facts domain.Facts) []overlayActionItem {
 		liveKey := liveKeys[sp.ID]
 		bound := liveKey != ""
 
-		if slices.Contains(ownModes, sp.Mode) {
+		if idx := slices.Index(ownModes, sp.Mode); idx >= 0 {
 			candidates = append(candidates, ranked{
 				item:    overlayActionItem{spec: sp, scope: keymap.ScopeNoun, key: liveKey},
-				subrank: 0,
+				subrank: idx,
 				bound:   bound,
 			})
 			continue
 		}
-		if idx := slices.IndexFunc(parentModes, func(pm []string) bool { return slices.Contains(pm, sp.Mode) }); idx >= 0 {
-			candidates = append(candidates, ranked{
-				item:    overlayActionItem{spec: sp, scope: keymap.ScopeNoun, key: liveKey},
-				subrank: 1 + idx,
-				bound:   bound,
-			})
-			continue
+		if showRelated {
+			if idx := slices.IndexFunc(parentModes, func(pm []string) bool { return slices.Contains(pm, sp.Mode) }); idx >= 0 {
+				candidates = append(candidates, ranked{
+					item:    overlayActionItem{spec: sp, scope: keymap.ScopeRelated, key: liveKey},
+					subrank: idx,
+					bound:   bound,
+				})
+				continue
+			}
 		}
 		if sp.Mode == "normal" && (sp.When == "" || keymap.EvalWhen(sp.When, evalFacts)) {
 			if keymap.IsPageScopedWhen(sp.When) {
@@ -326,8 +334,18 @@ func (a *App) helpEntries(facts domain.Facts) []helpBindingItem {
 
 	var nounRows, pageRows, globalRows, otherRows []helpBindingItem
 	seenPageKey := map[string]bool{}
+	pageKeys := a.activePageHelpBindings(baseFacts.Page)
+	pageTaken := map[string]bool{}
+	for _, pb := range pageKeys {
+		if !a.keymap.HasCustomMatch(pb.Key, baseFacts) {
+			pageTaken[pb.Key] = true
+		}
+	}
 
 	for _, b := range a.keymap.ActiveBindings(baseFacts) {
+		if pageTaken[b.Key] && !a.keymap.HasCustomMatch(b.Key, baseFacts) {
+			continue
+		}
 		sc := keymap.BindingScope(b)
 		switch sc {
 		case keymap.ScopeNoun:
@@ -342,7 +360,7 @@ func (a *App) helpEntries(facts domain.Facts) []helpBindingItem {
 		}
 	}
 
-	for _, pb := range a.activePageHelpBindings(baseFacts.Page) {
+	for _, pb := range pageKeys {
 		if seenPageKey[pb.Key] {
 			continue
 		}

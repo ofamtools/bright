@@ -51,18 +51,17 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		if err != nil {
 			return Result{}, true, err
 		}
-		harness := strArg(args, "harness")
-		if harness == "" {
-			harness = d.store.DefaultHarness(ctx)
-		}
+		harness := d.launchHarness(ctx, args, "")
 		prompt := fmt.Sprintf("Review PR #%s (%s): %s [%s]", rec.StringProp("number"), rec.StringProp("repo"), rec.Title(), rec.StringProp("url"))
 		if d.mux != nil {
-			spRes, err := d.Execute(ctx, "pane.spawn", map[string]any{
+			spawnArgs := map[string]any{
 				"harness": harness,
 				"title":   fmt.Sprintf("Review PR #%s", rec.StringProp("number")),
 				"taskId":  rec.StringProp("taskId"),
 				"prompt":  prompt,
-			})
+			}
+			passLaunchChoice(spawnArgs, args)
+			spRes, err := d.Execute(ctx, "pane.spawn", spawnArgs)
 			if err != nil {
 				return Result{}, true, err
 			}
@@ -199,18 +198,17 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		if err != nil {
 			return Result{}, true, err
 		}
-		harness := strArg(args, "harness")
-		if harness == "" {
-			harness = d.store.DefaultHarness(ctx)
-		}
+		harness := d.launchHarness(ctx, args, "")
 		if d.mux != nil {
 			prompt := domain.WrapSummaryPrompt(fmt.Sprintf("Summarize this link concisely: %s (%s)", rec.StringProp("url"), rec.Title()))
-			_, _ = d.Execute(ctx, "pane.spawn", map[string]any{
+			spawnArgs := map[string]any{
 				"harness": harness,
 				"title":   "Summarize · " + rec.Title(),
 				"taskId":  rec.StringProp("taskId"),
 				"prompt":  prompt,
-			})
+			}
+			passLaunchChoice(spawnArgs, args)
+			_, _ = d.Execute(ctx, "pane.spawn", spawnArgs)
 		}
 		updated, err := d.store.Patch(ctx, ref, map[string]any{
 			"status":  "summarized",

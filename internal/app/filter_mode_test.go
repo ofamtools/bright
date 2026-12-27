@@ -19,7 +19,7 @@ func (u *hubUI) typed(text string) { u.press(strings.Split(text, "")...) }
 // The owner saw "Filter mode -> substring" on Config while it filtered with FUZZY.
 func TestConfigFiltersByTheModeItNames(t *testing.T) {
 	u := newHub(t, 170, 40)
-	u.press("g", "7", "/")
+	u.press("g", "8", "/")
 	if got := u.bottom(); !strings.Contains(got, "FUZZY") {
 		t.Fatalf("an empty search does not name its mode: %q", got)
 	}
@@ -57,7 +57,7 @@ func TestConfigFiltersByTheModeItNames(t *testing.T) {
 // enter on a match opens a form over the page. It has no filter, so it must not offer a mode.
 func TestAFormDoesNotOfferAFilterMode(t *testing.T) {
 	u := newHub(t, 170, 40)
-	u.press("g", "7", "l", "l", "l", "/")
+	u.press("g", "8", "l", "l", "l", "/")
 	u.typed("theme")
 	u.press("enter")
 	if !strings.Contains(u.bottom(), "ctrl+r filter mode") {
@@ -121,7 +121,7 @@ func TestEveryPageWithAFilterModeUsesIt(t *testing.T) {
 
 func TestChangingTheFilterModeSettingWins(t *testing.T) {
 	u := newHub(t, 170, 40)
-	u.press("g", "7", "/", "ctrl+r", "esc")
+	u.press("g", "8", "/", "ctrl+r", "esc")
 	u.set("setting", "ui.modal_filter_mode", "value", "regex")
 	u.screen()
 	u.press("/")

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"bright/internal/domain"
+	"bright/internal/keymap"
 	"bright/internal/mux"
 	"bright/internal/render"
 	"bright/internal/vt"
@@ -25,213 +26,6 @@ func sortBindings(rows []domain.Record) {
 		}
 		return rows[i].ID < rows[j].ID
 	})
-}
-
-func (a *App) refreshCacheIfNeeded() {
-	ep := a.store.Epoch()
-	search := a.listSearch()
-	projFilter := a.ui.activeProjectFilter
-	themeProjID := projFilter
-	if a.ui.page == pageShow {
-		if ref := a.showRef(); ref.Kind == "project" {
-			themeProjID = ref.ID
-		}
-	}
-	if !a.turnTexts.news() && a.ui.cache.epoch == ep && a.ui.cache.mainSearch == search &&
-		a.ui.cache.projectFilter == projFilter && a.ui.cache.themeProjectID == themeProjID {
-		return
-	}
-	ctx := context.Background()
-	c := &a.ui.cache
-	if c.epoch != ep || c.dotRecords == nil {
-		// The neighborhood can include any noun and is independent of page filters.
-		records, err := a.store.List(ctx, domain.Query{})
-		c.dotRecords = make(map[domain.Ref]domain.Record, len(records))
-		for _, rec := range records {
-			c.dotRecords[rec.Ref()] = rec
-		}
-		c.dotRels = nil
-		c.dotLoadErr = ""
-		if err == nil {
-			c.dotRels, err = a.store.AllRelations(ctx)
-		}
-		if err != nil {
-			c.dotLoadErr = err.Error()
-		}
-	}
-	a.taskIndex.load(c.dotRels)
-	c.epoch = ep
-	c.labels = make(map[domain.Ref]string)
-	c.projectFilter = projFilter
-	c.themeProjectID = themeProjID
-
-	tagFilter := a.ui.activeTagFilter
-	c.settings, _ = a.store.List(ctx, domain.Query{Kind: "setting", SortBy: "id"})
-	c.mainSearch = a.listSearch() // the setting for the mode may be another one now
-	searchQ, mode := a.pageSearch(), a.filterModeFor("*")
-	showArchived := a.settingBool("ui.show_archived", false)
-
-	c.schemas, _ = a.store.NounSchemas(ctx)
-	c.counts, _ = a.store.CountByKindOptions(ctx, showArchived)
-	c.projects, _ = a.store.List(ctx, domain.Query{Kind: "project", SortBy: "title", IncludeArchived: showArchived})
-	projByID := make(map[string]domain.Record, len(c.projects))
-	for _, p := range c.projects {
-		projByID[p.ID] = p
-	}
-	c.projectSet = map[string]map[domain.Ref]bool{}
-	c.itemProjs = map[domain.Ref][]domain.Record{}
-	for _, rel := range c.dotRels {
-		if rel.Edge != "in_project" && rel.Edge != "projectId" {
-			continue
-		}
-		var pid string
-		var item domain.Ref
-		switch {
-		case rel.To.Kind == "project":
-			pid, item = rel.To.ID, rel.From
-		case rel.From.Kind == "project":
-			pid, item = rel.From.ID, rel.To
-		default:
-			continue
-		}
-		proj, ok := projByID[pid]
-		if !ok || item.Kind == "project" {
-			continue
-		}
-		if c.projectSet[pid] == nil {
-			c.projectSet[pid] = map[domain.Ref]bool{}
-		}
-		if !c.projectSet[pid][item] {
-			c.projectSet[pid][item] = true
-			c.itemProjs[item] = append(c.itemProjs[item], proj)
-		}
-	}
-	for ref := range c.itemProjs {
-		sort.SliceStable(c.itemProjs[ref], func(i, j int) bool {
-			return strings.ToLower(c.itemProjs[ref][i].Title()) < strings.ToLower(c.itemProjs[ref][j].Title())
-		})
-	}
-	a.ui.loadProjectIndex(&a.projectIdx, a.taskIndex.version(), &a.taskIndex)
-
-	c.tasks, _ = a.store.List(ctx, domain.Query{Kind: "task", Search: searchQ, Mode: mode, Tag: tagFilter, IncludeArchived: showArchived})
-	a.turnTexts.joinAll(a.settingBool(domain.AllRepliesSetting, false))
-	c.setTurns(a.shownTurns(ctx, domain.Query{Kind: "turn", Search: searchQ, Mode: mode, Tag: tagFilter, IncludeArchived: showArchived}))
-	c.pipelines, _ = a.store.List(ctx, domain.Query{Kind: "pipeline", Search: searchQ, Mode: mode, IncludeArchived: showArchived})
-	c.steps, _ = a.store.List(ctx, domain.Query{Kind: "step", IncludeArchived: showArchived})
-	c.runs, _ = a.store.List(ctx, domain.Query{Kind: "run", IncludeArchived: showArchived})
-	c.prs, _ = a.store.List(ctx, domain.Query{Kind: "pr", Tag: tagFilter, IncludeArchived: showArchived})
-	c.slackMsgs, _ = a.store.List(ctx, domain.Query{Kind: "slack_message", Tag: tagFilter, IncludeArchived: showArchived})
-	c.videos, _ = a.store.List(ctx, domain.Query{Kind: "video", Tag: tagFilter, IncludeArchived: showArchived})
-	c.links, _ = a.store.List(ctx, domain.Query{Kind: "link", Tag: tagFilter, IncludeArchived: showArchived})
-	c.documents, _ = a.store.List(ctx, domain.Query{Kind: "document", Tag: tagFilter, IncludeArchived: showArchived})
-	ctxRecs, _ := a.store.List(ctx, domain.Query{Kind: "context", Tag: tagFilter, IncludeArchived: showArchived})
-	dirRecs, _ := a.store.List(ctx, domain.Query{Kind: "dir", Tag: tagFilter, IncludeArchived: showArchived})
-	fileRecs, _ := a.store.List(ctx, domain.Query{Kind: "file", Tag: tagFilter, IncludeArchived: showArchived})
-	c.setProjectExtras(ctxRecs, dirRecs)
-	c.setFiles(fileRecs)
-	c.snippets, _ = a.store.List(ctx, domain.Query{Kind: "snippet", Tag: tagFilter, IncludeArchived: showArchived})
-	c.questions, _ = a.store.List(ctx, domain.Query{Kind: "question", Tag: tagFilter, IncludeArchived: showArchived})
-	c.decisions, _ = a.store.List(ctx, domain.Query{Kind: "decision", Tag: tagFilter, IncludeArchived: showArchived})
-	c.profiles, _ = a.store.List(ctx, domain.Query{Kind: "profile", SortBy: "id", IncludeArchived: showArchived})
-	c.schedules, _ = a.store.List(ctx, domain.Query{Kind: "schedule", SortBy: "id", IncludeArchived: showArchived})
-	c.pomodoros, _ = a.store.List(ctx, domain.Query{Kind: "pomodoro", SortBy: "id", IncludeArchived: showArchived})
-	c.services, _ = a.store.List(ctx, domain.Query{Kind: "service", IncludeArchived: showArchived})
-	c.summaryReports, _ = a.store.List(ctx, domain.Query{Kind: "summary_report", IncludeArchived: showArchived})
-	c.modes, _ = a.store.List(ctx, domain.Query{Kind: "mode", SortBy: "id", IncludeArchived: showArchived})
-	c.bindings, _ = a.store.List(ctx, domain.Query{Kind: "binding", SortBy: "id", IncludeArchived: showArchived})
-	c.themes, _ = a.store.List(ctx, domain.Query{Kind: "theme", SortBy: "id", IncludeArchived: showArchived})
-	c.harnesses, _ = a.store.List(ctx, domain.Query{Kind: "harness", SortBy: "id", IncludeArchived: showArchived})
-	c.tags, _ = a.store.List(ctx, domain.Query{Kind: "tag", SortBy: "id", IncludeArchived: showArchived})
-	viewRecs, _ := a.store.List(ctx, domain.Query{Kind: "view", SortBy: "id", IncludeArchived: showArchived})
-	c.setViews(viewRecs)
-	promptRecs, _ := a.store.List(ctx, domain.Query{Kind: "prompt", Tag: tagFilter, IncludeArchived: showArchived})
-	c.setPrompts(promptRecs)
-	scopeRecs, _ := a.store.List(ctx, domain.Query{Kind: "scope", IncludeArchived: showArchived})
-	c.setScopes(scopeRecs)
-	checklistRecs, _ := a.store.List(ctx, domain.Query{Kind: "checklist", Tag: tagFilter, IncludeArchived: showArchived})
-	checklistItemRecs, _ := a.store.List(ctx, domain.Query{Kind: "checklist_item", Tag: tagFilter, IncludeArchived: showArchived})
-	c.setChecklists(checklistRecs, checklistItemRecs)
-
-	c.lanes, _ = a.store.List(ctx, domain.Query{Kind: "lane", IncludeArchived: showArchived})
-	c.worktrees, _ = a.store.List(ctx, domain.Query{Kind: "worktree", IncludeArchived: showArchived})
-	c.savedPanes, _ = a.store.List(ctx, domain.Query{Kind: "pane", IncludeArchived: showArchived})
-	c.filterByProject(projFilter, func(r domain.Record) bool {
-		return a.projectIdx.belongsTo(r, projFilter)
-	})
-	c.tracks = map[domain.Ref][]string{}
-	for _, group := range [][]domain.Record{c.lanes, c.runs} {
-		for _, rec := range group {
-			links, _ := a.store.Related(ctx, rec.Ref(), "tracks")
-			for _, link := range links {
-				ref := link.To
-				if ref == rec.Ref() {
-					ref = link.From
-				}
-				if ref.Kind == "task" {
-					c.tracks[rec.Ref()] = append(c.tracks[rec.Ref()], ref.ID)
-				}
-			}
-		}
-	}
-	c.tasks = orderTaskTree(c.tasks)
-	c.taskTree = c.tasks
-	if searchQ != "" || tagFilter != "" || projFilter != "" || showArchived {
-		all, _ := a.store.List(ctx, domain.Query{Kind: "task"})
-		c.taskTree = orderTaskTree(all)
-	}
-	sortBindings(c.bindings)
-
-	a.found.forget()
-
-	// Reload active theme tokens immediately (optionally overridden by active project's themeId),
-	// plus reactive Pomodoro background/accent tint!
-	themeName := "obsidian"
-	for _, s := range c.settings {
-		if s.ID == "ui.theme" && s.StringProp("value") != "" {
-			themeName = s.StringProp("value")
-			break
-		}
-	}
-	if themeProjID != "" && a.settingBool("ui.project_theme", true) {
-		if proj, ok := projByID[themeProjID]; ok {
-			if pTheme := strings.TrimSpace(proj.StringProp("themeId")); pTheme != "" {
-				themeName = pTheme
-			}
-		}
-	}
-	pal := render.DefaultPalette()
-	for _, th := range c.themes {
-		if th.ID == themeName {
-			pal = render.PaletteFromRecord(th)
-			break
-		}
-	}
-	if pomo, ok := a.activePomodoro(); ok {
-		switch pomo.StringProp("state") {
-		case "focus":
-			if bg := render.Hex(pomo.StringProp("focusBg")); !bg.IsDefault() {
-				pal.Bg = bg
-			}
-			if acc := render.Hex(pomo.StringProp("focusAccent")); !acc.IsDefault() {
-				pal.Accent = acc
-			}
-		case "break":
-			if bg := render.Hex(pomo.StringProp("breakBg")); !bg.IsDefault() {
-				pal.Bg = bg
-			}
-			if acc := render.Hex(pomo.StringProp("breakAccent")); !acc.IsDefault() {
-				pal.Accent = acc
-			}
-		case "paused":
-			if bg := render.Hex(pomo.StringProp("pausedBg")); !bg.IsDefault() {
-				pal.Bg = bg
-			}
-		}
-	}
-	c.palette = pal
-
-	// Reload custom bindings from store dynamically!
-	a.keymap.Reload(a.catalog, a.keysForThisVersion(ctx, c.bindings))
 }
 
 func (a *App) activePomodoro() (domain.Record, bool) {
@@ -282,6 +76,20 @@ func (a *App) settingBool(id string, fallback bool) bool {
 		}
 	}
 	return fallback
+}
+
+func (a *App) muxLeader() string {
+	if v := strings.ToLower(strings.TrimSpace(a.ui.settingValue(domain.MuxLeaderSetting, domain.DefaultMuxLeader))); v != "" {
+		return v
+	}
+	return domain.DefaultMuxLeader
+}
+
+func muxLeaderLiteralBytes(leader string) []byte {
+	if k, err := keymap.ParseKey(leader); err == nil && len(k.Raw) > 0 {
+		return k.Raw
+	}
+	return []byte{0x01}
 }
 
 // nounStyle resolves a noun's declarative icon, color, and color token name from its
@@ -449,6 +257,9 @@ func (a *App) livePaneRecord(p mux.PaneInfo) domain.Record {
 	for _, k := range []string{"runStatus", "alive", "cols", "rows"} {
 		merged.Props[k] = live.Props[k]
 	}
+	if p.TermStatus != "" {
+		merged.Props["termStatus"] = p.TermStatus
+	}
 	if waiting > 0 {
 		merged.Props["waitingMessages"] = waiting
 	}
@@ -463,7 +274,7 @@ func (a *App) livePaneRecord(p mux.PaneInfo) domain.Record {
 			merged.Props[k] = live.StringProp(k)
 		}
 	}
-	if !p.LastOutput.IsZero() && p.LastOutput.After(merged.UpdatedAt) {
+	if p.Status == "running" && !p.LastOutput.IsZero() && p.LastOutput.After(merged.UpdatedAt) {
 		merged.UpdatedAt = p.LastOutput
 	}
 	return merged
@@ -548,9 +359,20 @@ func (a *App) artifactsForPaneOrTask(paneID, taskID string) []domain.Record {
 			out = append(out, pr)
 		}
 	}
+	showCodeFiles := a.settingBool(domain.CodeFileInArtifactsSetting, false)
 	for _, d := range a.ui.cache.documents {
+		if !showCodeFiles && domain.ShouldFileAsCodeFile(d) {
+			continue
+		}
 		if match(d) {
 			out = append(out, d)
+		}
+	}
+	if showCodeFiles {
+		for cf := range a.cachedRecords(domain.CodeFileKind) {
+			if match(cf) {
+				out = append(out, cf)
+			}
 		}
 	}
 	for _, cx := range a.ui.cachedContexts() {
@@ -583,23 +405,27 @@ func (a *App) artifactsForPaneOrTask(paneID, taskID string) []domain.Record {
 }
 
 func paneToRecord(p mux.PaneInfo) domain.Record {
+	props := map[string]any{
+		"title":     p.Title,
+		"harness":   p.Harness,
+		"model":     p.Model,
+		"runStatus": p.Status,
+		"alive":     p.Alive,
+		"cols":      p.Cols,
+		"rows":      p.Rows,
+		"command":   p.Command,
+		"cwd":       p.Cwd,
+		"taskId":    p.TaskID,
+	}
+	if p.TermStatus != "" {
+		props["termStatus"] = p.TermStatus
+	}
 	return domain.Record{
 		ID:        p.ID,
 		Kind:      "pane",
 		CreatedAt: p.StartedAt,
 		UpdatedAt: p.LastOutput,
-		Props: map[string]any{
-			"title":     p.Title,
-			"harness":   p.Harness,
-			"model":     p.Model,
-			"runStatus": p.Status,
-			"alive":     p.Alive,
-			"cols":      p.Cols,
-			"rows":      p.Rows,
-			"command":   p.Command,
-			"cwd":       p.Cwd,
-			"taskId":    p.TaskID,
-		},
+		Props:     props,
 	}
 }
 

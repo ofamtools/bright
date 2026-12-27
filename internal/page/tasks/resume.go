@@ -70,6 +70,7 @@ type kept struct {
 	View      string     `json:"view,omitempty"`
 	TodayOnly bool       `json:"todayOnly,omitempty"`
 	TodayDate string     `json:"todayDate,omitempty"`
+	TodayView string     `json:"todayView,omitempty"`
 	Revealed  string     `json:"revealed,omitempty"`
 	Active    keptActive `json:"active"`
 	Hub       keptHub    `json:"hub"`
@@ -125,7 +126,7 @@ func (p *Page) Keep(s page.Snapshot) any {
 	}
 	views := allTaskViews(allTasks(s), p.index.of(s), s, p.active.picker(s))
 	k.View = views[p.activeViewIndex(views)].id
-	k.TodayOnly, k.TodayDate, k.Revealed, k.Active = p.todayOnly, p.todayDate, p.revealedID, p.active.keep()
+	k.TodayOnly, k.TodayDate, k.TodayView, k.Revealed, k.Active = p.todayOnly, p.todayDate, p.todayView, p.revealedID, p.active.keep()
 	k.Hub = keptHub{
 		Focus: p.hubFocus, Drawer: p.drawerOpen, Tab: taskTabs[p.hubTab], At: p.hubIdx, Row: p.hubAt,
 		Search: p.hubSearch.Text(), Sections: p.hubExpandedSec[:], Kinds: p.hubExpandedKind, Scrolls: p.hubScrolls,
@@ -153,7 +154,7 @@ func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 	p.b.fold(k.Board)
 	if !p.modal {
 		p.resumeHub(k.Hub, s)
-		p.todayOnly, p.todayDate, p.revealedID = k.TodayOnly, k.TodayDate, k.Revealed
+		p.todayOnly, p.todayDate, p.todayView, p.revealedID = k.TodayOnly, k.TodayDate, k.TodayView, k.Revealed
 		p.active.resume(k.Active)
 		p.dockFocus, p.dockCollapsed, p.dockIdx, p.dockScroll = k.Dock.Focus, k.Dock.Collapsed, max(0, k.Dock.At), max(0, k.Dock.Top)
 		views := allTaskViews(allTasks(s), p.index.of(s), s, p.active.picker(s))

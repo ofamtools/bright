@@ -23,6 +23,8 @@ type Page struct {
 	view            int
 	todayOnly       bool
 	todayDate       string
+	todayView       string
+	area            render.Rect // the size of the last layout
 	index           hubMemo
 	days            dayMemo
 	hubFocus        bool
@@ -239,9 +241,10 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		at := p.b.at(len(vis))
 		extra["taskIdx"] = strconv.Itoa(at)
 		extra["scroll"] = strconv.Itoa(p.oScroll.topLine())
-		f := page.Facts{Editing: editing, Extra: extra}
+		f := page.Facts{Editing: editing, ModeFor: "*", Extra: extra}
 		if editing {
 			f.Caret, f.TextLen = p.b.editCaret()
+			f.EditText = p.b.editText()
 		} else {
 			vt, vb := p.oScroll.viewRange(len(vis))
 			f.Cursor = page.Cursor{
@@ -293,7 +296,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		extra["editText"] = p.hubBuf.String()
 	}
 	if p.todayOnly {
+		extra["todayOnly"] = "true"
 		extra["todayDate"] = cmp.Or(p.todayDate, todayISO(s))
+		extra["todayView"] = p.activeTodayView(s)
 	}
 
 	f := page.Facts{
@@ -304,17 +309,19 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	if p.jumping != "" {
 		extra["jumping"] = "true"
 		f.Caret, f.TextLen = p.jumpBuf.Cursor(), p.jumpBuf.Len()
+		f.EditText = p.jumpBuf.String()
 	} else if p.composing != "" {
 		f.Caret, f.TextLen = p.hubBuf.Cursor(), p.hubBuf.Len()
+		f.EditText = p.hubBuf.String()
 	} else if editing {
 		f.Caret, f.TextLen = p.b.editCaret()
+		f.EditText = p.b.editText()
 	}
 
 	if dockFocused {
 		rows := p.activePaneRows(s)
 		at := clamp(p.dockIdx, len(rows))
-		_, mh, _ := s.MainSize()
-		visH := max(1, p.activePanesDockHeight(max(1, mh-1), s)-1)
+		visH := max(1, p.activePanesDockHeight(p.mainBody(s).H, s)-1)
 		vt := clamp(p.dockScroll, max(1, len(rows)))
 		vb := min(max(0, len(rows)-1), vt+visH-1)
 		f.Cursor = page.Cursor{
@@ -410,8 +417,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		if !p.modal && p.dockFocused(s) {
 			rows := p.activePaneRows(s)
 			p.dockIdx = clamp(in.Index, len(rows))
-			_, mh, _ := s.MainSize()
-			p.settleDock(max(1, mh-1), s)
+			p.settleDock(p.mainBody(s).H, s)
 		} else if !p.modal && p.hubFocused(s) {
 			p.paneFilterFocus = false
 			tk, _ := p.hubTask(s)
@@ -458,6 +464,8 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		return p.typeRune(in.Rune)
 	case page.Edit:
 		return p.editOp(in.Op, s)
+	case page.ReplaceText:
+		return p.replaceText(in.Back, in.Text)
 	case page.Settle:
 		return p.settle(in, s)
 	case page.Created:
@@ -553,6 +561,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		return append(effects, page.Close{})
 	case "open_task":
 		p.todayOnly = false
+		p.todayView = ""
 		p.view = 0
 		p.expandAncestors(c.Arg, allTasks(s))
 		p.b.selectByID(p.visible(s), c.Arg)
@@ -576,13 +585,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	case "hub_expand":
 		return p.expandHubRow(s)
 	case "toggle_today":
-		p.todayOnly = !p.todayOnly
-		p.b.setRawIdx(0)
-		p.oScroll.reset()
-		if p.todayOnly {
-			return []page.Effect{page.Status{Text: "Tasks filtered to Today (" + cmp.Or(p.todayDate, todayISO(s)) + ")"}}
-		}
-		return []page.Effect{page.Status{Text: "Tasks Today filter cleared"}}
+		return p.toggleToday(s)
 	case "toggle_expand":
 		if tk, ok := p.hubTask(s); ok {
 			return p.toggleHubSectionExpand(tk, s)
@@ -650,6 +653,18 @@ func (p *Page) typeRune(r rune) []page.Effect {
 	return nil
 }
 
+func (p *Page) replaceText(back int, text string) []page.Effect {
+	if !p.modal && p.composing != "" {
+		p.hubBuf.ReplaceBeforeCaret(back, text)
+		p.hubHistoryIdx = len(p.hubHistory)
+		return nil
+	}
+	if p.b.isEditing() {
+		p.b.replaceBeforeCaret(back, text)
+	}
+	return nil
+}
+
 func (p *Page) editOp(op string, s page.Snapshot) []page.Effect {
 	if p.jumping != "" {
 		if op == "newline" {
@@ -710,7 +725,7 @@ func (p *Page) indentInPlace(outdent bool, s page.Snapshot) []page.Effect {
 	runArgs := map[string]any{"id": targetID}
 	if outdent {
 		act = "task.outdent"
-		if !p.modal && p.todayOnly {
+		if !p.modal && p.todayOnly && p.activeTodayView(s) == domain.TodayViewAssigned {
 			runArgs["todayDate"] = cmp.Or(p.todayDate, todayISO(s))
 		}
 	}
@@ -730,7 +745,7 @@ func (p *Page) insertRelative(above bool, s page.Snapshot) []page.Effect {
 		level = max(1, cur.IntProp("level"))
 	}
 	td := ""
-	if !p.modal && p.todayOnly {
+	if !p.modal && p.todayOnly && p.activeTodayView(s) == domain.TodayViewAssigned {
 		td = cmp.Or(p.todayDate, todayISO(s))
 	}
 	p.b.setPendingAbove(above)
@@ -768,6 +783,10 @@ func (p *Page) finished(in page.Finished, s page.Snapshot) []page.Effect {
 			p.pendingTagView = ""
 		}
 	case "task.send_prompt":
+		p.sentText = cmp.Or(in.Text, p.sentText)
+		if in.Err != nil && p.sentTaskID != "" {
+			p.hubDrafts[p.sentTaskID] = p.sentText
+		}
 		if in.Err == nil && p.sentTaskID != "" {
 			delete(p.hubDrafts, p.sentTaskID)
 			p.hubBuf.Clear()

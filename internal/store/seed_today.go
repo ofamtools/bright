@@ -17,6 +17,13 @@ func allSettings() map[string]map[string]any {
 			"category":    "tasks",
 			"description": "Count every subtask of a task marked for Today as on Today too, at any depth.",
 		},
+		domain.TodayViewsSetting: {
+			"title":       "Tasks Today Filter Views",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "tasks",
+			"description": "Show switchable Assigned and Created & Modified views on Tasks Today (Y), Today page/modal (g y / g Y), Task drawer, and Inspector.",
+		},
 		"ui.prototypes_work_pages_first": {
 			"title":       "Work Pages First on Prototypes",
 			"value":       true,
@@ -41,6 +48,10 @@ func allSettings() map[string]map[string]any {
 	})
 	maps.Copy(all, gitSettings())
 	maps.Copy(all, fileSettings())
+	maps.Copy(all, compositionSettings())
+	maps.Copy(all, codeFileSettings())
+	maps.Copy(all, editorSettings())
+	maps.Copy(all, registerSettings())
 	maps.Copy(all, ghSettings())
 	maps.Copy(all, noiseFreeSettings())
 	maps.Copy(all, messageSettings())
@@ -56,6 +67,7 @@ func allSettings() map[string]map[string]any {
 	maps.Copy(all, pipelinesPageSettings())
 	maps.Copy(all, homeSettings())
 	maps.Copy(all, nounsPageSettings())
+	maps.Copy(all, tagPageSettings())
 	maps.Copy(all, paneKeySettings())
 	maps.Copy(all, topicSettings())
 	maps.Copy(all, summarySettings())
@@ -69,7 +81,9 @@ func allSettings() map[string]map[string]any {
 	maps.Copy(all, resultSettings())
 	maps.Copy(all, decisionNewsSettings())
 	maps.Copy(all, updateSettings())
+	maps.Copy(all, recordTimeSettings())
 	maps.Copy(all, offLimitsSettings())
+	maps.Copy(all, promptLaunchSettings())
 	maps.Copy(all, settingsInFiles())
 	describeSettingValues(all)
 	return all

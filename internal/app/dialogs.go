@@ -329,6 +329,8 @@ func (a *App) openFormDialog(ask form.Ask, nest bool, onSubmit func(map[string]a
 			}
 		case form.EditEntries:
 			a.editEntries(answer.FieldIdx, answer.Field)
+		case form.PickPlace:
+			a.pickFormPlace(answer)
 		case form.CustomProperty:
 			a.customProperty()
 		}

@@ -94,7 +94,14 @@ func seedLateDefaults(ctx context.Context, s *Store) error {
 	if err := seedChecklists(ctx, s); err != nil {
 		return err
 	}
-	for _, update := range []func(context.Context, *Store) error{hideCleanupOnWorkTabs, offerFilterModeWhereItWorks, numbersNameThePlace} {
+	for _, update := range []func(context.Context, *Store) error{
+		hideCleanupOnWorkTabs,
+		offerFilterModeWhereItWorks,
+		respectFocusedDotOnPaneAttach,
+		seedMissingNounMinorModes,
+		seedNounComposition,
+		numbersNameThePlace,
+	} {
 		if err := update(ctx, s); err != nil {
 			return err
 		}
@@ -150,6 +157,12 @@ func seedLateDefaults(ctx context.Context, s *Store) error {
 		return err
 	}
 	if err := seedFileDefaults(ctx, s); err != nil {
+		return err
+	}
+	if err := seedTagPrograms(ctx, s); err != nil {
+		return err
+	}
+	if err := seedCodeFileDefaults(ctx, s); err != nil {
 		return err
 	}
 	return seedChanges(ctx, s)

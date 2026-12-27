@@ -31,6 +31,6 @@ func turnTextProps() []map[string]any {
 		{"name": "promptSource", "type": string(domain.PropString)},
 		{"name": "captureSource", "type": string(domain.PropString)},
 		{"name": "sessionId", "type": string(domain.PropString)},
-		{"name": "transcriptPath", "type": string(domain.PropPath)},
+		{"name": "transcriptPath", "type": string(domain.PropFile)},
 	}
 }

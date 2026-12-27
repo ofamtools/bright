@@ -87,7 +87,7 @@ func keys() []page.Key {
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	groups := groupQuestions(p.filter, s)
-	f := page.Facts{Editing: p.editing, Caret: p.editor.Cursor(), TextLen: p.editor.Len(), Extra: map[string]string{}}
+	f := page.Facts{Editing: p.editing, Caret: p.editor.Cursor(), TextLen: p.editor.Len(), EditText: p.editor.String(), Extra: map[string]string{}}
 	grp, ok := p.active(groups)
 	at := p.items.At(len(grp.questions) + 1)
 	if ok {
@@ -163,6 +163,8 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		p.editor.TypeRune(in.Rune)
 	case page.Edit:
 		p.editor.ApplyReadline(in.Op)
+	case page.ReplaceText:
+		p.editor.ReplaceBeforeCaret(in.Back, in.Text)
 	case page.Settle:
 		p.settle(in, s)
 	case page.Finished:

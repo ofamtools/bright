@@ -9,16 +9,13 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/grid"
 	"bright/internal/page/list"
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
 )
 
 const (
-	scopeCell   = "cell"
-	scopeRow    = "row"
-	scopeColumn = "column"
-
 	clearPickToken = "__bright_clear_ref__"
 	peekExtraH     = 4
 )
@@ -105,13 +102,13 @@ func (p *Page) schema(s page.Snapshot) domain.NounSchema {
 
 func (p *Page) activeScope(s page.Snapshot) string {
 	switch p.scopeOverride {
-	case scopeCell, scopeRow, scopeColumn:
+	case grid.Cell, grid.Row, grid.Column:
 		return p.scopeOverride
 	}
 	if s.Flag("ui.data_cell_focus", true) {
-		return scopeCell
+		return grid.Cell
 	}
-	return scopeRow
+	return grid.Row
 }
 
 func (p *Page) activeView(s page.Snapshot) (mode, parentProp string, hasTree bool) {
@@ -137,7 +134,7 @@ func (p *Page) displayRows(s page.Snapshot) ([]domain.Record, []treeRow, string,
 		tr := buildTreeRows(raw, pp, p.collapsed)
 		recs := make([]domain.Record, len(tr))
 		for i, r := range tr {
-			recs[i] = r.rec
+			recs[i] = r.record()
 		}
 		return recs, tr, mode, hasTree
 	}
@@ -189,7 +186,7 @@ func (p *Page) activeColIndex(cols []string) int {
 	if len(cols) == 0 {
 		return 0
 	}
-	return clampInt(p.colIdx, 0, len(cols)-1)
+	return grid.Clamp(p.colIdx, 0, len(cols)-1)
 }
 
 func (p *Page) peekExtraLines(h int) int {
@@ -282,7 +279,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			if mode == "tree" && len(tr) > 0 {
 				cur := p.rows.At(len(tr))
 				next := list.JumpRootIndex(cur, len(tr), in.Delta, func(i int) bool {
-					return tr[i].depth == 0
+					return tr[i].level() == 0
 				})
 				p.rows.Select(next, len(tr))
 			}
@@ -335,7 +332,7 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 			return nil
 		}
 		curKind := p.kind(s)
-		next := clampInt(in.Index, 0, len(all)-1)
+		next := grid.Clamp(in.Index, 0, len(all)-1)
 		if all[next] != curKind {
 			p.selectNoun(next, s)
 		} else {
@@ -349,7 +346,7 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 		if in.Kind == "cell" && in.Sub >= 0 {
 			cols := p.activeColumns(s, rows)
 			if len(cols) > 0 {
-				p.colIdx = clampInt(in.Sub, 0, len(cols)-1)
+				p.colIdx = grid.Clamp(in.Sub, 0, len(cols)-1)
 				p.settleColumns(s, rows)
 			}
 		}
@@ -374,7 +371,7 @@ func (p *Page) wheel(in page.Wheel, s page.Snapshot) {
 			return
 		}
 		cur := p.nouns.At(len(all))
-		next := clampInt(cur+step, 0, len(all)-1)
+		next := grid.Clamp(cur+step, 0, len(all)-1)
 		if next != cur {
 			p.selectNoun(next, s)
 		}
@@ -410,20 +407,19 @@ func (p *Page) moveColumn(step int, s page.Snapshot) {
 	}
 
 	scope := p.activeScope(s)
-	if scope == scopeRow {
+	if scope == grid.Row {
 		if step < 0 {
 			if p.colOffset > 0 {
 				p.colOffset = max(0, p.colOffset+step)
-				p.colIdx = clampInt(p.colIdx, p.colOffset, len(cols)-1)
+				p.colIdx = grid.Clamp(p.colIdx, p.colOffset, len(cols)-1)
 			} else {
 				p.nounsFocus = true
 			}
 			return
 		}
 		widths := p.computeWidths(s, cols, rows, p.effectiveBodyW())
-		_, _, _, hasRight := visibleColumns(widths, p.effectiveBodyW(), p.colOffset)
-		if hasRight {
-			p.colOffset = clampInt(p.colOffset+step, 0, len(cols)-1)
+		if grid.Visible(widths, p.effectiveBodyW(), p.colOffset).Right {
+			p.colOffset = grid.Clamp(p.colOffset+step, 0, len(cols)-1)
 			if p.colIdx < p.colOffset {
 				p.colIdx = p.colOffset
 			}
@@ -437,7 +433,7 @@ func (p *Page) moveColumn(step int, s page.Snapshot) {
 		p.nounsFocus = true
 		return
 	}
-	p.colIdx = clampInt(cur+step, 0, len(cols)-1)
+	p.colIdx = grid.Clamp(cur+step, 0, len(cols)-1)
 	p.settleColumns(s, rows)
 }
 
@@ -460,9 +456,9 @@ func (p *Page) settleColumns(s page.Snapshot, rows []domain.Record) {
 		p.colOffset = 0
 		return
 	}
-	p.colIdx = clampInt(p.colIdx, 0, len(cols)-1)
+	p.colIdx = grid.Clamp(p.colIdx, 0, len(cols)-1)
 	widths := p.computeWidths(s, cols, rows, p.effectiveBodyW())
-	p.colOffset = settleColOffset(widths, p.effectiveBodyW(), p.colIdx, p.colOffset)
+	p.colOffset = grid.Offset(widths, p.effectiveBodyW(), p.colIdx, p.colOffset)
 }
 
 func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
@@ -499,9 +495,9 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	case "toggle_all_cols":
 		return p.toggleAllCols(s)
 	case "widen_col":
-		return p.adjustColWidth(s, widthStep)
+		return p.adjustColWidth(s, grid.Step)
 	case "narrow_col":
-		return p.adjustColWidth(s, -widthStep)
+		return p.adjustColWidth(s, -grid.Step)
 	case "reset_col":
 		return p.resetColWidth(s)
 	case "cycle_sort":
@@ -542,28 +538,20 @@ func (p *Page) toggleFold(s page.Snapshot) []page.Effect {
 		return nil
 	}
 	cur := tr[p.rows.At(len(tr))]
-	if !cur.hasChildren {
+	if !cur.foldable() {
 		return nil
 	}
 	if p.collapsed == nil {
 		p.collapsed = map[string]bool{}
 	}
-	key := cur.rec.Ref().String()
+	key := cur.record().Ref().String()
 	p.collapsed[key] = !p.collapsed[key]
 	return nil
 }
 
 func (p *Page) cycleScope(s page.Snapshot) []page.Effect {
 	cur := p.activeScope(s)
-	next := scopeRow
-	switch cur {
-	case scopeCell:
-		next = scopeRow
-	case scopeRow:
-		next = scopeColumn
-	case scopeColumn:
-		next = scopeCell
-	}
+	next := grid.NextScope(cur)
 	p.scopeOverride = next
 	p.settleColumns(s, p.records(s))
 	return []page.Effect{page.Status{Text: fmt.Sprintf("Table focus: %s (m to cycle cell/row/column)", next)}}
@@ -743,7 +731,7 @@ func (p *Page) adjustColWidth(s page.Snapshot, delta int) []page.Effect {
 	col := cols[ci]
 	bodyW := p.effectiveBodyW()
 	widths := p.computeWidths(s, cols, rows, bodyW)
-	nextW := clampInt(widths[ci]+delta, minManualWidth, bodyW)
+	nextW := grid.Clamp(widths[ci]+delta, grid.MinWidth, bodyW)
 
 	if p.expandedCols != nil && p.expandedCols[kind] != nil {
 		delete(p.expandedCols[kind], col)

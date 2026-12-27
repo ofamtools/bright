@@ -66,7 +66,7 @@ func newPrototypesUI(t *testing.T) *uiHarness {
 	h := newUI(t)
 	h.a = New(Options{Store: h.st, Catalog: h.a.catalog, Mux: h.a.mux, Pipeline: h.a.pipeline, Dispatcher: h.a.dispatcher, Prototypes: fakePrototypes})
 	h.a.SetSize(uiW, uiH)
-	h.press("g", "9")
+	h.press("g", "m")
 	return h
 }
 
@@ -86,7 +86,7 @@ func (h *uiHarness) resize(w, ht int) {
 }
 
 func TestPrototypesPageIsReachedLikeTheOthers(t *testing.T) {
-	for _, keys := range [][]string{{"g", "9"}, {"alt+9"}, {"g", "m"}, {"g", "8", "]"}} {
+	for _, keys := range [][]string{{"g", "m"}, {"g", "9", "]"}} {
 		h := newUI(t)
 		h.press(keys...)
 		if h.a.ui.page != pagePrototypes {
@@ -98,7 +98,7 @@ func TestPrototypesPageIsReachedLikeTheOthers(t *testing.T) {
 func TestPrototypeTabsAndPicking(t *testing.T) {
 	h := newPrototypesUI(t)
 	tabsAtTop(t, h.a)
-	h.wantScreen("[9] Prototypes", "Alpha", "Thesis of Alpha", "FORM", "Alpha Form", "Type into Alpha Page.", "BROWSE")
+	h.wantScreen("Prototypes", "Alpha", "Thesis of Alpha", "FORM", "Alpha Form", "Type into Alpha Page.", "BROWSE")
 	h.press("j")
 	h.wantScreen("Type into Alpha Form.")
 	h.press("l")
@@ -239,7 +239,7 @@ func TestPrototypesPageAtEverySize(t *testing.T) {
 		}
 	}
 	h.resize(80, 24)
-	h.wantScreen("Alpha Page", "text=", "[9] Prototypes")
+	h.wantScreen("Alpha Page", "text=", "Prototypes")
 	h.resize(50, 16)
 	h.wantScreen("Alpha Page", "text=", "1/2")
 }

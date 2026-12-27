@@ -166,6 +166,8 @@ func (s *dialogStack) unsaved() []unsavedText {
 			out = append(out, unsavedText{p.Title(), p.Text()})
 		case *form.Page:
 			out = append(out, unsavedText{"", p.Unsaved()})
+		case *form.Launch:
+			out = append(out, unsavedText{"", p.Unsaved()})
 		}
 	}
 	return out
@@ -295,5 +297,3 @@ func (a *App) reopen(k keptOverlay) {
 		a.ui.setOverlayInsert(true)
 	}
 }
-
-func (u *uiState) setOverlayInsert(on bool) { u.overlayInsert = on }

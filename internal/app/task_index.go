@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"bright/internal/domain"
+	"bright/internal/store"
 )
 
 // taskIndex is the tasks each record is linked to. Pages ask for it for every record of
@@ -13,9 +14,28 @@ type taskIndex struct {
 	loads int64
 }
 
-func (x *taskIndex) load(rels []domain.Relation) {
+// load takes all relations, of which changed says what is new. Only the records at the ends of
+// those are worked out again.
+func (x *taskIndex) load(rels []domain.Relation, changed store.Changes) {
 	x.loads++
-	x.links = linksToTasks(rels)
+	if changed.Whole() {
+		x.links = map[domain.Ref][]string{}
+		x.link(rels, func(domain.Ref) bool { return true })
+		return
+	}
+	again := map[domain.Ref]bool{}
+	for _, rel := range changed.Links() {
+		if linksTasks(rel.Edge) {
+			again[rel.From], again[rel.To] = true, true
+		}
+	}
+	if len(again) == 0 {
+		return
+	}
+	for ref := range again {
+		delete(x.links, ref)
+	}
+	x.link(rels, func(ref domain.Ref) bool { return again[ref] })
 }
 
 func (x *taskIndex) of(ref domain.Ref) []string { return slices.Clip(x.links[ref]) }
@@ -23,20 +43,26 @@ func (x *taskIndex) of(ref domain.Ref) []string { return slices.Clip(x.links[ref
 // version changes each time the records are read.
 func (x *taskIndex) version() int64 { return x.loads }
 
-// linksToTasks lists the tasks each record is linked to, in either direction.
-func linksToTasks(rels []domain.Relation) map[domain.Ref][]string {
-	links := map[domain.Ref][]string{}
+// link lists the tasks that the chosen records are linked to, in either direction.
+func (x *taskIndex) link(rels []domain.Relation, chosen func(domain.Ref) bool) {
 	add := func(ref, task domain.Ref) {
-		if task.Kind == "task" && task.ID != "" && !slices.Contains(links[ref], task.ID) {
-			links[ref] = append(links[ref], task.ID)
+		if task.Kind == "task" && task.ID != "" && chosen(ref) && !slices.Contains(x.links[ref], task.ID) {
+			x.links[ref] = append(x.links[ref], task.ID)
 		}
 	}
 	for _, rel := range rels {
-		switch rel.Edge {
-		case "has_artifact", "references", "tracks", "asks", "relates_to", "taskId", "works_on", "claims", "attached_to", "promoted_from":
+		if linksTasks(rel.Edge) {
 			add(rel.From, rel.To)
 			add(rel.To, rel.From)
 		}
 	}
-	return links
+}
+
+// linksTasks is whether a relation with this edge links a record to a task.
+func linksTasks(edge string) bool {
+	switch edge {
+	case "has_artifact", "references", "tracks", "asks", "relates_to", "taskId", "works_on", "claims", "attached_to", "promoted_from":
+		return true
+	}
+	return false
 }

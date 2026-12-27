@@ -49,9 +49,15 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 	res.TaskID = taskID
 
 	// An event in a tool's own format is about a known turn, or it is not for this pane.
+	// Subagent events are never about the parent pane's main conversation and must not
+	// overwrite parent pane state or attach subagent records to the parent pane.
 	if ev.tool {
+		if ev.subagent {
+			res.State = ""
+			return res
+		}
 		turnID, ours := "", hasExistingPane
-		if ours && !ev.subagent {
+		if ours {
 			turnID, ours = e.recordToolTurn(ctx, existingPane, &ev)
 		}
 		if !ours {
@@ -59,10 +65,9 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 			return res
 		}
 		res.TurnID = turnID
-		if !ev.subagent {
-			res.TookPrompt = ev.step == stepPrompt
-			res.EndedTurn = slices.Contains([]string{stepAnswer, stepInterrupt, stepFailure, stepEnd}, ev.step)
-		}
+		res.TookPrompt = ev.step == stepPrompt
+		res.EndedTurn = slices.Contains([]string{stepAnswer, stepInterrupt, stepFailure, stepEnd}, ev.step)
+		res.EndedSession = ev.step == stepEnd && !ev.goesOn
 	}
 
 	// 1. Update pane record with structured hook status & summary (preserving user title/taskId).
@@ -72,7 +77,11 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 			"lastHookAt":    now.UTC().Format(time.RFC3339),
 		}
 		if ev.State != "" {
-			paneProps["runStatus"] = ev.State
+			paneStatus := ev.State
+			if paneStatus == "done" || paneStatus == "failed" {
+				paneStatus = "idle"
+			}
+			paneProps["runStatus"] = paneStatus
 		}
 		if ev.Harness != "" && (!hasExistingPane || strings.TrimSpace(existingPane.StringProp("harness")) == "") {
 			paneProps["harness"] = ev.Harness
@@ -182,7 +191,7 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 		if pr.Branch != "" {
 			props["branch"] = pr.Branch
 		}
-		if item, ok := e.persistSignal(ctx, paneID, taskID, "pr", fmt.Sprintf("pr-%d", num), prURL, "pr:"+prURL, props, nil, true); ok {
+		if item, ok := e.persistSignal(ctx, paneID, taskID, "pr", fmt.Sprintf("pr-%d", num), prURL, "pr:"+prURL, props, nil, false); ok {
 			recordItem(item)
 		}
 	}
@@ -207,26 +216,34 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 		}
 	}
 
-	// 5. Structured Touched Files -> document records
+	// 5. Structured Touched Files -> code_file or document records. Each is a whole path and never
+	// the beginning of another one.
 	for _, rawPath := range ev.TouchedFiles {
 		pathPart, loc := splitLineCol(strings.TrimSpace(rawPath))
 		clean := normalizeFilePath(pathPart)
 		if clean == "" {
 			continue
 		}
+		format := docFormat(clean)
+		kind, idPrefix := e.fileKindForPath(ctx, clean, format)
 		props := map[string]any{
 			"title":  filepath.Base(clean),
 			"path":   clean,
-			"format": docFormat(clean),
+			"format": format,
 			"status": "captured",
 			"source": "hook",
 			"paneId": paneID,
 			"taskId": taskID,
 		}
+		if kind == domain.CodeFileKind {
+			if lang := domain.CodeLanguage(clean, format); lang != "" {
+				props["language"] = lang
+			}
+		}
 		if loc != "" {
 			props["location"] = loc
 		}
-		if item, ok := e.persistSignal(ctx, paneID, taskID, "document", shortID("doc", clean), clean, "doc:"+clean, props, nil, true); ok {
+		if item, ok := e.persistSignal(ctx, paneID, taskID, kind, shortID(idPrefix, clean), clean, kind+":"+clean, props, nil, false); ok {
 			recordItem(item)
 		}
 	}
@@ -374,8 +391,17 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 	// 9. Generic Structured Artifacts
 	for _, art := range ev.Artifacts {
 		kind := strings.TrimSpace(art.Kind)
-		if kind == "" {
-			kind = "document"
+		format := strings.TrimSpace(art.Format)
+		if art.Path != "" {
+			format = cmp.Or(format, docFormat(art.Path))
+		}
+		if kind == "" || kind == "document" {
+			if strings.TrimSpace(art.Body) == "" && (art.Path != "" || format != "" || art.Title != "") {
+				checkPath := cmp.Or(strings.TrimSpace(art.Path), strings.TrimSpace(art.Title))
+				kind, _ = e.fileKindForPath(ctx, checkPath, format)
+			} else {
+				kind = "document"
+			}
 		}
 		val := cmp.Or(strings.TrimSpace(art.Path), strings.TrimSpace(art.URL), strings.TrimSpace(art.Title))
 		if val == "" {
@@ -389,8 +415,13 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 		}
 		if art.Path != "" {
 			props["path"] = art.Path
-			props["format"] = cmp.Or(strings.TrimSpace(art.Format), docFormat(art.Path))
+			props["format"] = format
 			props["status"] = "captured"
+			if kind == domain.CodeFileKind {
+				if lang := domain.CodeLanguage(art.Path, format); lang != "" {
+					props["language"] = lang
+				}
+			}
 		}
 		if art.URL != "" {
 			props["url"] = art.URL
@@ -420,7 +451,7 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 		if strings.TrimSpace(textBlock) == "" {
 			continue
 		}
-		sub := e.ScanDetailed(ctx, paneID, taskID, textBlock)
+		sub := e.scan(ctx, paneID, taskID, textBlock, scanOptions{fromHook: true})
 		for _, it := range sub.Items {
 			recordItem(it)
 		}
@@ -453,6 +484,8 @@ func kindPrefix(kind string) string {
 	switch kind {
 	case "document":
 		return "doc"
+	case domain.CodeFileKind:
+		return "code"
 	case "link":
 		return "lnk"
 	case "snippet":

@@ -21,12 +21,17 @@ type kept struct {
 	Focus string    `json:"focus,omitempty"`
 	More  string    `json:"more,omitempty"`
 	Mine  bool      `json:"mine,omitempty"`
+
+	Drawer     bool   `json:"drawer,omitempty"` // the terminal at the bottom
+	DrawerZoom bool   `json:"drawerZoom,omitempty"`
+	Before     string `json:"before,omitempty"` // the side that had the focus before the terminal
 }
 
 func (p *Page) Keep(page.Snapshot) any {
 	k := kept{
 		Pane: p.paneID, Row: p.panes.Keep(0, nil), Side: p.side, Badge: p.badge,
 		Read: p.read.Keep(), Topic: p.topic, Story: p.story.Keep(), Chip: p.chip, Focus: p.row, More: p.more, Mine: p.mine,
+		Drawer: p.drawerOpen, DrawerZoom: p.drawerZoom, Before: p.prevSide,
 	}
 	if p.side == sideContent {
 		k.Stop = p.stop
@@ -48,6 +53,12 @@ func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 	}
 	if k.Side == sideContent {
 		p.side, p.stop = sideContent, k.Stop
+	}
+	if k.Drawer && p.drawerAllowed {
+		p.drawerOpen, p.drawerZoom, p.prevSide = true, k.DrawerZoom, k.Before
+		if k.Side == sideTerminal {
+			p.side = sideTerminal
+		}
 	}
 	p.badge, p.topic, p.chip, p.row, p.more = k.Badge, k.Topic, k.Chip, k.Focus, k.More
 	p.read.Return(k.Read)

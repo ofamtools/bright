@@ -19,6 +19,7 @@
     "internal/daemon/waiting.go takenOver": "the new daemon gives the panes to a dispatcher as soon as its data are open, and starts none before",
     "internal/dispatch/ai_plan.go ask": "asks the Claude program who pays, beside a call that passed the gate; no model",
     "internal/dispatch/handlers.go copyClipboardAsync": "one of the clipboard tools that stand in the function",
+    "internal/dispatch/handlers_attachments.go copyImageClipboardAsync": "copies an image file to the OS clipboard via osascript, wl-copy, or xclip",
     "internal/dispatch/handlers.go openExternalAsync": "mtm web open or the system's opener, for a file or a page",
     "internal/dispatch/handlers.go openOSAsync": "the system's opener, for a file or a folder",
     "internal/dispatch/handlers.go revealExternalAsync": "the system's file browser",

@@ -101,12 +101,15 @@ type HookEvent struct {
 	step       string // what it says about the main conversation
 	background bool   // work goes on after this answer, so more may follow
 	final      bool   // the tool said that no work goes on
+	goesOn     bool   // the session ended, but the tool begins another one, as after /clear
 }
 
 // HookIngestResult summarizes everything persisted by Extractor.IngestHook.
 type HookIngestResult struct {
 	TookPrompt bool `json:"-"` // the tool just took in a prompt of its main conversation
 	EndedTurn  bool `json:"-"` // the main conversation is free again
+	// The tool itself is gone, not only its conversation as after /clear.
+	EndedSession bool `json:"-"`
 
 	PaneID      string         `json:"paneId"`
 	TaskID      string         `json:"taskId,omitempty"`

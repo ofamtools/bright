@@ -37,6 +37,8 @@ type Page struct {
 	viewportH      int
 	lastH          int
 	focusRegion    string
+	plain          bool // files are shown as they are
+	pick           pick
 }
 
 // Spec registers the backwards-compatible standalone Files page with the app shell.
@@ -255,9 +257,10 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 			HasViewport: true,
 			InHistory:   true,
 		},
-		Badge:  page.Badge{Text: fmt.Sprintf("▤ Files · %s %s", meta.num, meta.name), Color: "cyan"},
-		Search: sb,
-		Extra:  extra,
+		Badge:   page.Badge{Text: fmt.Sprintf("▤ Files · %s %s", meta.num, meta.name), Color: "cyan"},
+		Search:  sb,
+		ModeFor: "*",
+		Extra:   extra,
 	}
 	if at := cmp.Or(p.st.focused(), p.st.currentDir()); at != "" {
 		f.Places = []string{at}
@@ -381,6 +384,9 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			}
 		}
 	case page.Search:
+		if s != nil {
+			p.st.setFilterMode(s.FilterMode("*"))
+		}
 		if p.st.searchDo(in) {
 			p.st.syncSelectionForProto(p.protoIdx, p.st.searchText())
 			p.syncCursor()
@@ -398,6 +404,7 @@ func (p *Page) syncFromSnapshot(s page.Snapshot) {
 	if s == nil {
 		return
 	}
+	p.st.setFilterMode(s.FilterMode("*"))
 	if !p.protoChosen && p.defaultSetting != "" {
 		raw := settingText(s, p.defaultSetting)
 		if raw != "" && raw != p.appliedDefault {
@@ -415,6 +422,10 @@ func (p *Page) syncFromSnapshot(s page.Snapshot) {
 			p.cursor.Reset()
 			p.syncCursor()
 		}
+	}
+	p.plain = settingText(s, settingReader) == "plain"
+	if p.pick.asks() { // it stays where the question began, and marks are only for the answer
+		return
 	}
 	if p.st.syncScope(s) {
 		p.st.syncSelectionForProto(p.protoIdx, p.st.searchText())
@@ -568,7 +579,13 @@ func (p *Page) goRight(fromEnter bool, s page.Snapshot) []page.Effect {
 	items := p.items()
 	cur, ok := p.st.focusedEntry(items)
 	if !ok {
+		if fromEnter && p.pick.takes(true) && p.st.searchText() == "" { // an empty folder
+			return p.answerPick(p.st.currentDir())
+		}
 		return nil
+	}
+	if fromEnter && p.pick.takesOnEnter(cur.isDir) {
+		return p.answerPick(cur.path)
 	}
 	if cur.isDir {
 		if p.protoIdx == protoTree {
@@ -641,6 +658,12 @@ func (p *Page) moveCursor(delta int, wrap bool) {
 
 func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 	switch name {
+	case "pick_focused":
+		if cur, ok := p.st.focusedEntry(p.items()); ok && p.pick.takes(cur.isDir) {
+			return p.answerPick(cur.path)
+		}
+	case "pick_here":
+		return p.answerPick(p.st.currentDir())
 	case "proto_next":
 		return p.switchProto(p.protoIdx + 1)
 	case "proto_prev":
@@ -692,12 +715,10 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 	case "start_search":
 		if p.modal {
 			p.searching = true
-			return []page.Effect{page.Mode{Insert: true}}
 		}
 	case "exit_search":
 		if p.modal && p.searching {
 			p.searching = false
-			return []page.Effect{page.Mode{Insert: false}}
 		}
 	case "mark":
 		items := p.items()
@@ -810,11 +831,18 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 			p.searching = false
 			return []page.Effect{page.Close{}, page.GoTo{Page: "files"}}
 		}
+	case "reset":
+		if s != nil {
+			p.st.setFilterMode(s.FilterMode("*"))
+		}
+		p.st.syncSelectionForProto(p.protoIdx, p.st.searchText())
+		p.syncCursor()
+		p.settleCursor(p.lastH)
 	case "escape":
 		if p.modal {
 			if p.searching {
 				p.searching = false
-				return []page.Effect{page.Mode{Insert: false}}
+				return nil
 			}
 			return []page.Effect{page.Close{}}
 		}

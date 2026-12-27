@@ -9,6 +9,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/agents"
 	"bright/internal/page/branches"
+	"bright/internal/page/checklists"
 	"bright/internal/page/feed"
 	"bright/internal/page/filelist"
 	"bright/internal/page/sandbox"
@@ -94,6 +95,10 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			a.switchPage(pageFiles)
 			return dispatch.Result{Message: "Page -> File Picker Prototypes"}, true, nil
 		}
+		if target == string(pageEditor) {
+			a.switchPage(pageEditor)
+			return dispatch.Result{Message: "Page -> Editor"}, true, nil
+		}
 		if target == string(pageReplay) {
 			a.switchPage(pageReplay)
 			return dispatch.Result{Message: "Page -> Replay Player & Editor"}, true, nil
@@ -138,6 +143,9 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		if target == string(pageNouns) {
 			return a.openNouns(), true, nil
 		}
+		if target == string(pageTags) {
+			return a.openTags(), true, nil
+		}
 		if target == string(pageResult) {
 			a.switchPage(pageResult)
 			a.openKept()
@@ -177,6 +185,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "today.open_page":
 		a.switchPage(pageToday)
 		return dispatch.Result{Message: "Page -> Today (" + a.activeTodayDate() + ")"}, true, nil
+	case pickFile:
+		return a.openFilePicker(args)
 	case "today.open_modal":
 		a.openModal(overlayToday, page.Show{})
 		return dispatch.Result{Message: "Opened Today modal"}, true, nil
@@ -230,6 +240,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return res, true, err
 	case "ui.page.nouns":
 		return a.openNouns(), true, nil
+	case "ui.page.tags":
+		return a.openTags(), true, nil
 	case "ui.page.schedules":
 		a.switchPage(pageSchedules)
 		return dispatch.Result{Message: "Page -> Schedules & Background Monitor"}, true, nil
@@ -356,12 +368,48 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "ui.indicators.help":
 		msg, err := a.openIndicatorsModal()
 		return dispatch.Result{Message: msg}, true, err
-	case "attachment.paste":
+	case "attachment.paste", "clipboard.capture":
 		recs, err := a.pasteClipboardAttachment()
 		if err != nil {
 			return dispatch.Result{}, true, err
 		}
 		return dispatch.Result{Message: formatAttachmentToast(recs), Done: recs}, true, nil
+	case "register.pick":
+		if explicit := strings.TrimSpace(domain.FormatValue(args["register"])); explicit != "" {
+			if a.inputMode() == "insert" {
+				a.insertRegisterIntoActiveTarget(explicit)
+			} else {
+				rec, ok := a.focusedRecord()
+				a.performPaste(explicit, rec, ok)
+			}
+			return dispatch.Result{Message: a.ui.statusMsg}, true, nil
+		}
+		if domain.Truthy(args["quick"]) && a.registersEnabled() && a.inputMode() == "insert" {
+			a.closeInputPrefixPopup()
+			a.regs.startInsertPrompt()
+			return dispatch.Result{}, true, nil
+		}
+		a.openRegisterPicker(a.inputMode() == "insert")
+		if !a.registersEnabled() {
+			return dispatch.Result{}, true, nil // it has said what it put in
+		}
+		return dispatch.Result{Message: "Opened register picker"}, true, nil
+	case "input.submode":
+		a.enterInputSubmode()
+		return dispatch.Result{}, true, nil
+	case "input.pick_file":
+		a.triggerInputFilePicker()
+		return dispatch.Result{Message: "Opened file picker"}, true, nil
+	case "input.insert_context":
+		a.triggerInputInsertContext()
+		return dispatch.Result{Message: "Opened context insert picker"}, true, nil
+	case "input.complete_prefix":
+		prefix := strings.TrimSpace(domain.FormatValue(args["prefix"]))
+		if prefix == "" {
+			prefix = string(domain.PrefixPath)
+		}
+		a.triggerInputPrefix(domain.InputPrefixKind(prefix))
+		return dispatch.Result{Message: "Triggered " + prefix + " autocomplete"}, true, nil
 	case "scope.pick":
 		if id := strings.TrimSpace(domain.FormatValue(args["id"])); id != "" {
 			a.switchScope(id)
@@ -401,7 +449,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		a.terms.clearScroll(target.ID)
 		a.ui.activeTermPaneID = target.ID
 		a.ui.majorMode = "terminal"
-		return dispatch.Result{Message: "Attached live PTY " + target.Title + " (ctrl+a d to detach)"}, true, nil
+		return dispatch.Result{Message: "Attached live PTY " + target.Title + " (" + a.muxLeader() + " d to detach)"}, true, nil
 	case "pane.detach":
 		a.ui.majorMode = "normal"
 		a.ui.activeTermPaneID = ""
@@ -479,6 +527,11 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		} else {
 			a.tell(pageTasks, tasks.Fold(state, taskID))
 		}
+		return dispatch.Result{}, true, nil
+	case "checklist_item.fold":
+		state := strings.TrimSpace(domain.FormatValue(args["state"]))
+		itemID := strings.TrimSpace(domain.FormatValue(args["id"]))
+		a.tell(pageChecklists, checklists.Fold(state, itemID))
 		return dispatch.Result{}, true, nil
 	case "feed.toggle_signals":
 		a.tell(pageFeed, feed.Filter("signals"))

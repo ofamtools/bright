@@ -34,17 +34,21 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		args[k] = v
 	}
 	if ok {
-		if (rec.Kind == "file" || rec.Kind == "dir") && rec.StringProp("path") != "" {
-			if strings.HasPrefix(actionID, "file.") || strings.HasPrefix(actionID, "dir.") {
+		isFSRecord := rec.Kind == "file" || rec.Kind == "dir"
+		recPath := strings.TrimSpace(rec.StringProp("path"))
+		if recPath != "" {
+			if strings.HasPrefix(actionID, "file.") || strings.HasPrefix(actionID, "dir.") ||
+				strings.HasPrefix(actionID, "image.") || strings.HasPrefix(actionID, "clipboard.") ||
+				strings.HasPrefix(actionID, "attachment.") {
 				if _, hasPath := args["path"]; !hasPath {
-					args["path"] = rec.StringProp("path")
+					args["path"] = recPath
 				}
-				if _, hasProj := args["projectId"]; !hasProj {
+				if _, hasProj := args["projectId"]; !hasProj && isFSRecord {
 					if pid := a.activeProjectID(); pid != "" {
 						args["projectId"] = pid
 					}
 				}
-			} else {
+			} else if isFSRecord {
 				switch actionID {
 				case "record.show", "record.set", "record.toggle_star", "record.toggle_pin",
 					"record.toggle_mark", "record.copy", "record.delete",
@@ -54,14 +58,28 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			}
 		}
 		spec, hasSpec := a.catalog.Get(actionID)
-		nounMatches := !hasSpec || spec.Noun == "" || spec.Noun == "record" || spec.Noun == "relation" || spec.Noun == rec.Kind ||
+		directMatch := !hasSpec || spec.Noun == "" || spec.Noun == "record" || spec.Noun == "relation" || spec.Noun == rec.Kind ||
 			(spec.Noun == "slack" && rec.Kind == "slack_message")
-		if nounMatches && actionID != "lane.archive_finished" {
+		composedMatch := hasSpec && !directMatch && a.nounComposes(rec.Kind, spec.Noun)
+		if directMatch && actionID != "lane.archive_finished" {
 			if _, has := args["id"]; !has {
 				args["id"] = rec.ID
 			}
 			if _, has := args["kind"]; !has {
 				args["kind"] = rec.Kind
+			}
+		} else if composedMatch {
+			for _, p := range spec.Params {
+				if p.Name == "kind" && p.Type == "ref" {
+					if _, has := args["kind"]; !has {
+						args["kind"] = rec.Kind
+					}
+				}
+				if p.Name == "id" && p.Type == "ref" && (p.TargetKind == "" || p.TargetKind == rec.Kind || p.TargetKindFrom == "kind") {
+					if _, has := args["id"]; !has {
+						args["id"] = rec.ID
+					}
+				}
 			}
 		}
 	}
@@ -103,8 +121,8 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		a.openRecordShowWithView(rec.Ref(), viewOverride)
 		return
 
-	case showInFinder:
-		a.showInFinder(args, rec)
+	case showInFinder, readFile:
+		a.onPlaces(actionID, args, rec)
 		return
 
 	case "view.open":
@@ -280,100 +298,10 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		a.openStarredCommandsPicker()
 		return
 	case "record.copy":
-		if !ok {
-			a.setStatus("Nothing focused to copy", false)
-			return
-		}
-		cloned := rec.Clone()
-		a.ui.yankRec = &cloned
-		a.ui.yankText = dispatch.RecordCopyText(rec)
-		a.runAction("record.copy", map[string]any{"kind": rec.Kind, "id": rec.ID})
+		a.performYank(domain.FormatValue(args["register"]), rec, ok)
 		return
 	case "record.paste":
-		// On Feed, `p` pastes yanked or clipboard text directly into the composer buffer.
-		if a.ui.page == pageFeed {
-			txt := a.ui.yankText
-			if txt == "" {
-				txt = dispatch.ReadClipboard()
-			}
-			if strings.TrimSpace(txt) == "" {
-				a.setStatus("Nothing copied (use yy to copy first)", false)
-				return
-			}
-			a.composer.Insert(txt)
-			a.saveComposerDraft()
-			a.setStatus("Pasted into Feed composer", false)
-			return
-		}
-		// Paste yanked record (cloning below the focused task when pasting a task).
-		if a.ui.yankRec != nil && a.ui.yankRec.Kind != "pane" && a.ui.yankRec.Kind != "turn" {
-			callArgs := map[string]any{
-				"kind": a.ui.yankRec.Kind,
-				"id":   a.ui.yankRec.ID,
-			}
-			if a.ui.yankRec.Kind == "task" && ok && rec.Kind == "task" {
-				callArgs["afterId"] = rec.ID
-			}
-			res, err := a.dispatcher.Execute(context.Background(), "record.paste", callArgs)
-			if err != nil {
-				a.setStatus(err.Error(), true)
-				return
-			}
-			a.reloadCache()
-			if pasted, okP := res.Data.(domain.Record); okP && pasted.Kind == "task" {
-				if td := a.activeTodayFilterDate(); a.markNeeded(td, pasted.StringProp("parentId")) {
-					_, _ = a.store.Patch(context.Background(), pasted.Ref(), map[string]any{
-						"todayDate":    td,
-						"todayHistory": []string{td},
-					})
-					a.reloadCache()
-				}
-				if a.tasksModalOpen() {
-					a.tellModal(overlayTasks, page.Show{Record: pasted})
-				} else {
-					a.tell(pageTasks, page.Show{Record: pasted})
-				}
-			}
-			a.setStatus(res.Message, false)
-			return
-		}
-		// Fallback: paste yanked text or OS clipboard text as a new task when on Tasks.
-		txt := strings.TrimSpace(a.ui.yankText)
-		if txt == "" {
-			txt = strings.TrimSpace(dispatch.ReadClipboard())
-		}
-		if txt != "" && (a.ui.page == pageTasks || a.tasksModalOpen()) {
-			callArgs := map[string]any{"kind": "task", "text": txt}
-			if ok && rec.Kind == "task" {
-				callArgs["afterId"] = rec.ID
-			}
-			if activeProj := a.activeProjectID(); activeProj != "" {
-				callArgs["projectId"] = activeProj
-			}
-			res, err := a.dispatcher.Execute(context.Background(), "record.paste", callArgs)
-			if err != nil {
-				a.setStatus(err.Error(), true)
-				return
-			}
-			a.reloadCache()
-			if pasted, okP := res.Data.(domain.Record); okP {
-				if td := a.activeTodayFilterDate(); a.markNeeded(td, pasted.StringProp("parentId")) {
-					_, _ = a.store.Patch(context.Background(), pasted.Ref(), map[string]any{
-						"todayDate":    td,
-						"todayHistory": []string{td},
-					})
-					a.reloadCache()
-				}
-				if a.tasksModalOpen() {
-					a.tellModal(overlayTasks, page.Show{Record: pasted})
-				} else {
-					a.tell(pageTasks, page.Show{Record: pasted})
-				}
-			}
-			a.setStatus(res.Message, false)
-			return
-		}
-		a.setStatus("Nothing copied (use yy to copy first)", false)
+		a.performPaste(domain.FormatValue(args["register"]), rec, ok)
 		return
 	case "command.run":
 		id := strings.TrimSpace(domain.FormatValue(args["id"]))
@@ -404,6 +332,14 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			return
 		}
 		a.openThemePicker()
+		return
+	case "ui.time_overlay.pick":
+		_, hasProp := args["prop"]
+		if hasProp || strings.TrimSpace(domain.FormatValue(args["format"])) != "" {
+			a.runAction("ui.time_overlay.pick", args)
+			return
+		}
+		a.openRecordTimeOverlayPicker(rec, ok)
 		return
 	case "ui.page.pick":
 		if pg := domain.FormatValue(args["page"]); pg != "" {
@@ -496,6 +432,26 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 	case "pane.spawn":
 		a.openSpawnDialog()
 		return
+	case "task.dispatch_agent":
+		if ok && rec.Kind == "task" && a.promptLaunchPickerEnabled() && strings.TrimSpace(domain.FormatValue(args["profileId"])) == "" {
+			a.launchDialogForTaskDispatch(rec, args)
+			return
+		}
+	case "task.send_prompt":
+		if a.promptLaunchPickerEnabled() && strings.TrimSpace(domain.FormatValue(args["text"])) != "" && a.taskSendPromptWillSpawn(args) {
+			a.launchDialogForTaskSendPrompt(args, nil)
+			return
+		}
+	case "pr.review":
+		if ok && rec.Kind == "pr" && a.promptLaunchPickerEnabled() && strings.TrimSpace(domain.FormatValue(args["profileId"])) == "" {
+			a.launchDialogForPRReview(rec, args)
+			return
+		}
+	case "link.summarize":
+		if ok && rec.Kind == "link" && a.promptLaunchPickerEnabled() && strings.TrimSpace(domain.FormatValue(args["profileId"])) == "" {
+			a.launchDialogForLinkSummarize(rec, args)
+			return
+		}
 
 	case "pane.run_shell":
 		if strings.TrimSpace(domain.FormatValue(args["command"])) == "" {
@@ -770,6 +726,8 @@ func (a *App) showOutcome(actionID string, args map[string]any, res dispatch.Res
 			a.reloadCache()
 			a.openRecordShow(rec.Ref())
 		}
+	} else if res.UIEffect == readFile {
+		a.openReader(domain.FormatValue(res.Meta["path"]))
 	} else if res.UIEffect == "files.open_dir" {
 		dirPath := domain.FormatValue(res.Meta["path"])
 		if dirPath == "" {
@@ -778,6 +736,8 @@ func (a *App) showOutcome(actionID string, args map[string]any, res dispatch.Res
 			}
 		}
 		a.openDirInFilesPage(dirPath)
+	} else if res.UIEffect == "file.edit" {
+		a.openFileEditor(domain.FormatValue(res.Meta["path"]))
 	}
 	return nil
 }

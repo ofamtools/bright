@@ -119,8 +119,8 @@ type keptOverlay struct {
 
 func (h *pageHost) keepOverlay(kind overlayKind, s page.Snapshot) any {
 	p, ok := h.modals[kind]
-	if !ok {
-		return nil
+	if _, asks := h.dialogs.top(kind); asks || !ok {
+		return nil // what waits for the answer of a dialog is gone with this program
 	}
 	k := keptOverlay{Kind: string(kind), About: h.kept.openedFor()}
 	if keeper, ok := p.(page.Keeper); ok {

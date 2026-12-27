@@ -71,10 +71,12 @@ type App struct {
 	dirty       *dirtyHost
 	system      *systemHost
 	paste       panePaste
+	keysOf      pageKeys
 	steps       *stepsStrip
 	pageTabs    *pageTabs
 	decisions   *decisionNews
 	sideTabs    *sideTabs
+	tagUses     tagUses
 	moves       *pageMoves
 	runs        *runsHost
 	helpers     *helpersHost
@@ -84,6 +86,9 @@ type App struct {
 	brand       brandBadge
 	updates     *updateWatch
 	calls       *windowCalls
+	regs        *registerState
+	prefixes    *inputPrefixState
+	triggers    *inputTriggerState
 	localWebSrv *web.Server
 	demo        bool
 
@@ -117,6 +122,10 @@ func New(opts Options) *App {
 	}
 	if opts.Prototypes == nil {
 		opts.Prototypes = gallery.All
+	}
+	var regBank *domain.RegisterBank
+	if opts.Dispatcher != nil {
+		regBank = opts.Dispatcher.Registers()
 	}
 	comp := composer.New()
 	a := &App{
@@ -155,6 +164,9 @@ func New(opts Options) *App {
 		branches:    &branchesHost{},
 		run:         &actionRun{},
 		calls:       &windowCalls{},
+		regs:        newRegisterState(regBank),
+		prefixes:    newInputPrefixState(),
+		triggers:    newInputTriggerState(),
 		demo:        opts.Demo,
 		dirtyCh:     make(chan struct{}, 1),
 		remoteKeyCh: make(chan []keymap.Key, 64),
@@ -222,6 +234,9 @@ func (a *App) onPaneStateChange(info mux.PaneInfo, plainText string) {
 		"command":   info.Command,
 		"cwd":       info.Cwd,
 	}
+	if info.TermStatus != "" {
+		props["termStatus"] = info.TermStatus
+	}
 	existing, gerr := a.store.Get(ctx, domain.Ref{Kind: "pane", ID: info.ID})
 	if gerr != nil {
 		props["title"] = info.Title
@@ -232,6 +247,14 @@ func (a *App) onPaneStateChange(info mux.PaneInfo, plainText string) {
 		}
 		if _, hasTask := existing.Props["taskId"]; !hasTask && info.TaskID != "" {
 			props["taskId"] = info.TaskID
+		}
+		statusOrMetaChanged := existing.StringProp("runStatus") != info.Status ||
+			existing.StringProp("harness") != info.Harness ||
+			existing.StringProp("model") != info.Model ||
+			existing.StringProp("command") != info.Command ||
+			existing.StringProp("cwd") != info.Cwd
+		if !statusOrMetaChanged && info.Status != "running" {
+			props["updatedAt"] = existing.UpdatedAt
 		}
 	}
 	_, _ = a.store.Upsert(ctx, "pane", info.ID, props)
@@ -361,6 +384,7 @@ func (a *App) Run(ctx context.Context) error {
 	frameTick := time.NewTicker(16 * time.Millisecond)
 	defer frameTick.Stop()
 	defer a.saveMove()
+	defer a.keepTypedText()
 
 	needsRender := true
 	a.renderAndFlush(os.Stdout)

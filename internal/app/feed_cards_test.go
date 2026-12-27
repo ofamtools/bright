@@ -309,11 +309,21 @@ func TestMinorPaneAttachNonLiveDefaultAndSpawnParentId(t *testing.T) {
 		}
 	}
 
-	// Spawning a new pane while focused on pane-parent-1 auto-populates parentId in the spawn form!
+	// Spawning a new pane while focused on pane-parent-1 opens the prompt launch picker
+	// and preserves parentId when confirmed; opting out via ui.prompt_launch_picker=false
+	// preserves parentId in the raw pane.spawn form as well.
+	a.HandleKeyForTest(keymap.Key{Name: "s", Rune: 's'})
+	if lp, ok := a.activeLaunchPage(); a.ui.overlay != overlayForm || !ok || lp == nil {
+		t.Fatalf("`s` on Agents must open prompt launch modal, got overlay=%q", a.ui.overlay)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+
+	_, _ = st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: "ui.prompt_launch_picker"}, "value", false)
+	a.reloadCache()
 	a.HandleKeyForTest(keymap.Key{Name: "s", Rune: 's'})
 	fp, ok := formPage(a)
 	if a.ui.overlay != overlayForm || !ok {
-		t.Fatalf("`s` on Agents must open pane.spawn form, got overlay=%q", a.ui.overlay)
+		t.Fatalf("`s` on Agents with opt-out must open pane.spawn form, got overlay=%q", a.ui.overlay)
 	}
 	gotParent := ""
 	for _, f := range fp.Fields() {

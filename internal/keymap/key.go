@@ -37,6 +37,9 @@ type Key struct {
 	Mouse MouseEvent // non-zero Kind for mouse events
 }
 
+// Pressed is the name of the key and the character that it types, or 0.
+func (k Key) Pressed() (name string, char rune) { return k.Name, k.Rune }
+
 // Terminal keyboard protocol enable/disable escape sequences.
 // Enable requests xterm modifyOtherKeys mode 2 and Kitty keyboard protocol
 // flag 1 (disambiguate escape codes) so Shift+Enter, Alt+Enter, and other
@@ -65,7 +68,7 @@ func (k Key) LegacyRaw() []byte {
 		return k.Raw
 	}
 	switch k.Name {
-	case "esc":
+	case "esc", "ctrl+[":
 		return []byte{0x1b}
 	case "enter", "shift+enter":
 		return []byte{'\r'}
@@ -488,6 +491,9 @@ func decodeKittyCSI(body string, raw []byte) (Key, bool) {
 		return Key{}, false
 	}
 	full := formatModKey(mod, name)
+	if mask == 4 && cp == '[' {
+		full = "esc"
+	}
 	if mask == 5 && (cp == '_' || shiftedStr == "95") {
 		full = "ctrl+_"
 	}
@@ -530,6 +536,9 @@ func decodeModifiedCSI(body string, raw []byte) (Key, bool) {
 						r = 0
 					}
 					full := formatModKey(mod, name)
+					if mask == 4 && cp == '[' {
+						full = "esc"
+					}
 					if mask == 5 && cp == '_' {
 						full = "ctrl+_"
 					}

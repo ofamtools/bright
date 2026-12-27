@@ -193,7 +193,7 @@ func (a *App) showGraphFor(ref domain.Ref, depth int) page.Graph {
 		}
 	}
 
-	g.Root = enrichFSShowRoot(g.Root)
+	g.Root = enrichFSShowRoot(g.Root, a.ui.settingString("ui.file_reader", "rich") == "plain")
 
 	hist, _ := a.store.RecordHistory(ctx, ref, 30)
 	out := page.Graph{
@@ -441,4 +441,17 @@ func (a *App) nounColorName(kind string) string {
 		}
 	}
 	return "cyan"
+}
+
+func (a *App) showRef() domain.Ref {
+	f, ok := a.factsOf(pageShow)
+	if !ok {
+		return domain.Ref{}
+	}
+	return domain.Ref{Kind: f.Extra["refKind"], ID: f.Extra["refId"]}
+}
+
+func (a *App) showHasStack() bool {
+	f, ok := a.factsOf(pageShow)
+	return ok && f.Extra["stack"] != "" && f.Extra["stack"] != "0"
 }

@@ -32,3 +32,11 @@ func (p *Page) Unsaved() string {
 	}
 	return strings.Join(lines, "\n")
 }
+
+// Unsaved is the prompt when it was changed here, or "".
+func (p *Launch) Unsaved() string {
+	if text := p.promptBuf.String(); text != p.givenPrompt {
+		return text
+	}
+	return ""
+}

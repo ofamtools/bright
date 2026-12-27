@@ -10,7 +10,7 @@ func changedFileActions() []ActionSpec {
 			Description: "List the dirty files (unsaved: not saved in a commit), and the commits that are not pushed: the same facts as the Dirty page. Without parameters: all worktrees. Who changed a file is a guess from times, and says how sure it is. It changes nothing.",
 			Params: []ParamSpec{
 				{Name: "source", Type: "string", Description: "One list by its name: dirty:<worktree ID>, commit:<commit>, or compare:<from>..<to> for what the second one changed since they parted"},
-				{Name: "path", Type: "string", Description: "A folder in the worktree to list, or in the repo that the commits of the source are in"},
+				{Name: "path", Type: "dir", Description: "A folder in the worktree to list, or in the repo that the commits of the source are in"},
 				{Name: "worktreeId", Type: "ref", TargetKind: "worktree", Description: "Only this worktree"},
 				{Name: "repoId", Type: "ref", TargetKind: "repo", Description: "Only the worktrees of this repo"},
 				{Name: "laneId", Type: "ref", TargetKind: "lane", Description: "Only the worktrees of this lane"},
@@ -26,7 +26,7 @@ func changedFileActions() []ActionSpec {
 			Params: []ParamSpec{
 				{Name: "file", Type: "string", Required: true, Description: "The file, from the top folder of the repo"},
 				{Name: "source", Type: "string", Description: "The list it is in, as changed_file.list names it (default: the worktree of the folder)"},
-				{Name: "path", Type: "string", Description: "A folder in the worktree (default: the folder you are in)"},
+				{Name: "path", Type: "dir", Description: "A folder in the worktree (default: the folder you are in)"},
 			},
 		},
 		{

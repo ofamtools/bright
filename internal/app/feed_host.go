@@ -52,6 +52,24 @@ func (a *App) cardModalLeader() bool {
 	return ok && f.Extra["leader"] == "true"
 }
 
+func (a *App) cardModalLeaderKey(kind overlayKind, name, mode string, guards map[string]string, p page.Page) bool {
+	if kind != overlayCard || mode != "normal" {
+		return false
+	}
+	leader := a.muxLeader()
+	if name == leader {
+		a.tellOpenModal(page.Command{Name: "leader"})
+		return true
+	}
+	if name == domain.DefaultMuxLeader && leader != domain.DefaultMuxLeader {
+		if guards["leader"] == "true" {
+			a.do(p, page.Command{Name: "clear_leader"})
+		}
+		return true
+	}
+	return false
+}
+
 func (a *App) cardModalRef() domain.Ref {
 	f, ok := a.cardModalFacts()
 	if !ok || !f.HasFocused {
@@ -115,7 +133,7 @@ func (a *App) attachLivePane(paneID string) {
 	}
 	a.ui.activeTermPaneID = paneID
 	a.ui.majorMode = "terminal"
-	a.setStatus("Attached live PTY "+a.paneTitleByID(paneID)+" (ctrl+a d to detach)", false)
+	a.setStatus("Attached live PTY "+a.paneTitleByID(paneID)+" ("+a.muxLeader()+" d to detach)", false)
 }
 
 func (a *App) scrollCardPane(paneID string, delta int, full bool) {
@@ -152,7 +170,7 @@ func (a *App) drawModalTerminal(t page.Terminal, pal render.Palette) {
 	if vtRect.H < 1 {
 		hint := "NON-LIVE · enter/i/a attach"
 		if live {
-			hint = "LIVE PTY · ctrl+a d detach"
+			hint = "LIVE PTY · " + a.muxLeader() + " d detach"
 		}
 		a.screen.DrawTruncated(inner.X, inner.Y, inner.W, hint, pal.Amber, pal.Bg, vt.AttrBold)
 		return
@@ -286,8 +304,16 @@ func (a *App) replyingThread() (domain.Ref, bool) {
 
 func (a *App) feedSignalFallback() []domain.Record {
 	var out []domain.Record
-	for _, kind := range []string{"decision", "question", "pr", "document", "snippet", "link", "service"} {
+	showCodeFiles := a.settingBool(domain.CodeFileInArtifactsSetting, false)
+	kinds := []string{"decision", "question", "pr", "document", "snippet", "link", "service"}
+	if showCodeFiles {
+		kinds = append(kinds, domain.CodeFileKind)
+	}
+	for _, kind := range kinds {
 		for rec := range a.cachedRecords(kind) {
+			if rec.Kind == "document" && !showCodeFiles && domain.ShouldFileAsCodeFile(rec) {
+				continue
+			}
 			out = append(out, rec)
 		}
 	}

@@ -1,4 +1,147 @@
 [
+{"version":"v0.3.145","since":"v0.3.144"},
+{"version":"v0.3.144","since":"v0.3.143"},
+{"version":"v0.3.143","since":"v0.3.142",
+"settings":[
+{"what":"new","now":{"id":"ui.record_time_format","title":"Record Time Overlay: Format","value":"relative"}}
+,{"what":"new","now":{"id":"ui.record_time_prop","title":"Record Time Overlay: Property","value":""}}
+],
+"actions":[
+{"what":"new","now":{"id":"ui.time_overlay.pick","title":"Record time overlay"}}
+]},
+{"version":"v0.3.142","since":"v0.3.141"},
+{"version":"v0.3.141","since":"v0.3.140",
+"keys":[
+{"what":"new","now":{"id":"spec.attachment.copy_mention","title":"copy @mention","action":"attachment.copy_mention","key":"a","mode":"minor.attachment"}}
+,{"what":"new","now":{"id":"spec.attachment.link_pane","title":"link pane","action":"attachment.link_pane","key":"R","mode":"minor.attachment"}}
+,{"what":"new","now":{"id":"spec.attachment.link_task","title":"link task","action":"attachment.link_task","key":"A","mode":"minor.attachment"}}
+,{"what":"new","now":{"id":"spec.attachment.verify","title":"verify file","action":"attachment.verify","key":"S","mode":"minor.attachment"}}
+,{"what":"new","now":{"id":"spec.clipboard.capture","title":"capture clipboard","action":"clipboard.capture","key":"v","mode":"minor.clipboard"}}
+,{"what":"new","now":{"id":"spec.clipboard.copy_content","title":"copy content","action":"clipboard.copy_content","key":"c","mode":"minor.clipboard"}}
+,{"what":"new","now":{"id":"spec.image.copy","title":"copy image","action":"image.copy","key":"C","mode":"minor.image"}}
+,{"what":"new","now":{"id":"spec.image.copy_markdown","title":"copy md image","action":"image.copy_markdown","key":"P","mode":"minor.image"}}
+,{"what":"new","now":{"id":"spec.image.inspect","title":"inspect image","action":"image.inspect","key":"N","mode":"minor.image"}}
+,{"what":"changed","now":{"id":"spec.file.copy_basename","title":"copy basename","action":"file.copy_basename","key":"B","mode":"minor.file"},"was":{"id":"spec.file.copy_basename","title":"copy basename","action":"file.copy_basename","key":"B","mode":"minor.file","when":"focusedKind==file"}}
+,{"what":"changed","now":{"id":"spec.file.copy_dirname","title":"copy dirname","action":"file.copy_dirname","key":"D","mode":"minor.file"},"was":{"id":"spec.file.copy_dirname","title":"copy dirname","action":"file.copy_dirname","key":"D","mode":"minor.file","when":"focusedKind==file"}}
+,{"what":"changed","now":{"id":"spec.file.copy_path","title":"copy full path","action":"file.copy_path","key":"Y","mode":"minor.file"},"was":{"id":"spec.file.copy_path","title":"copy full path","action":"file.copy_path","key":"Y","mode":"minor.file","when":"focusedKind==file"}}
+,{"what":"changed","now":{"id":"spec.file.edit","title":"edit file","action":"file.edit","key":"i","mode":"minor.file"},"was":{"id":"spec.file.edit","title":"edit file","action":"file.edit","key":"i","mode":"minor.file","when":"focusedKind==file"}}
+,{"what":"changed","now":{"id":"spec.file.open_bright","title":"open in bright","action":"file.open_bright","key":"o","mode":"minor.file"},"was":{"id":"spec.file.open_bright","title":"open in bright","action":"file.open_bright","key":"o","mode":"minor.file","when":"focusedKind==file"}}
+,{"what":"changed","now":{"id":"spec.file.open_os","title":"open in OS","action":"file.open_os","key":"O","mode":"minor.file"},"was":{"id":"spec.file.open_os","title":"open in OS","action":"file.open_os","key":"O","mode":"minor.file","when":"focusedKind==file"}}
+,{"what":"changed","now":{"id":"spec.file.reveal","title":"reveal in OS","action":"file.reveal","key":"r","mode":"minor.file"},"was":{"id":"spec.file.reveal","title":"reveal in OS","action":"file.reveal","key":"r","mode":"minor.file","when":"focusedKind==file"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.actions_show_related","title":"Contextual Actions Include Related Records","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"attachment.copy_mention","title":"Copy @path mention","key":"a"}}
+,{"what":"new","now":{"id":"attachment.link_pane","title":"Link attachment to pane","key":"R"}}
+,{"what":"new","now":{"id":"attachment.link_task","title":"Link attachment to task","key":"A"}}
+,{"what":"new","now":{"id":"attachment.verify","title":"Verify attachment on disk","key":"S"}}
+,{"what":"new","now":{"id":"clipboard.capture","title":"Capture OS clipboard","key":"v"}}
+,{"what":"new","now":{"id":"clipboard.copy_content","title":"Copy content to clipboard","key":"c"}}
+,{"what":"new","now":{"id":"image.copy","title":"Copy image to clipboard","key":"C"}}
+,{"what":"new","now":{"id":"image.copy_markdown","title":"Copy Markdown image embed","key":"P"}}
+,{"what":"new","now":{"id":"image.inspect","title":"Inspect image metadata","key":"N"}}
+],
+"nouns":[
+{"what":"new","now":{"id":"clipboard","title":"Clipboard"}}
+,{"what":"new","now":{"id":"image","title":"Images"}}
+]},
+{"version":"v0.3.140","since":"v0.3.139"},
+{"version":"v0.3.139","since":"v0.3.138",
+"keys":[
+{"what":"new","now":{"id":"bind.input.submode.insert","title":"insert actions","action":"input.submode","key":"ctrl+x","mode":"insert"}}
+,{"what":"new","now":{"id":"bind.input.submode.picker","title":"modal actions","action":"input.submode","key":"ctrl+x","mode":"picker"}}
+,{"what":"new","now":{"id":"bind.modal.copy.picker","title":"copy","action":"record.copy","key":"y y","mode":"picker","when":"overlayKind==input || overlayKind==form"}}
+,{"what":"new","now":{"id":"bind.modal.paste.picker","title":"paste","action":"record.paste","key":"p","mode":"picker","when":"overlayKind==input || overlayKind==form || overlayKind==palette || overlayKind==actions"}}
+,{"what":"new","now":{"id":"bind.register.insert","title":"insert register","action":"register.pick","key":"ctrl+r","mode":"insert","when":"!filterByMode"}}
+,{"what":"new","now":{"id":"bind.register.pick.picker","title":"registers","action":"register.pick","key":"g \"","mode":"picker"}}
+,{"what":"new","now":{"id":"spec.file.edit","title":"edit file","action":"file.edit","key":"i","mode":"minor.file","when":"focusedKind==file"}}
+,{"what":"new","now":{"id":"spec.file.pick","title":"find a file","action":"file.pick","key":"g /","mode":"normal"}}
+,{"what":"new","now":{"id":"spec.record.read_file","title":"read file","action":"record.read_file","key":"g .","mode":"normal","when":"hasPlace"}}
+,{"what":"new","now":{"id":"spec.register.pick","title":"registers","action":"register.pick","key":"g \"","mode":"normal"}}
+],
+"settings":[
+{"what":"new","now":{"id":"editor.line_numbers","title":"Line Numbers in the Editor","value":true}}
+,{"what":"new","now":{"id":"editor.structure_first","title":"Open Files by Their Structure","value":true}}
+,{"what":"new","now":{"id":"editor.vim_keys","title":"Vim's : ; and , in the Editor","value":false}}
+,{"what":"new","now":{"id":"editor.wrap","title":"Wrap Long Lines in the Editor","value":true}}
+,{"what":"new","now":{"id":"signals.separate_code_files","title":"Separate Code Files Noun","value":true}}
+,{"what":"new","now":{"id":"ui.by_pane_standard_page","title":"By Pane at Position 2 in Navigation","value":true}}
+,{"what":"new","now":{"id":"ui.by_pane_terminal_drawer","title":"Live Terminal Drawer in By Pane","value":true}}
+,{"what":"new","now":{"id":"ui.code_files_in_artifacts","title":"Show Code Files in Artifact/Document Lists","value":false}}
+,{"what":"new","now":{"id":"ui.file_reader","title":"How Files Are Read","value":"rich"}}
+,{"what":"new","now":{"id":"ui.input_prefixes","title":"Universal Input Prefixes (@ / $ #)","value":true}}
+,{"what":"new","now":{"id":"ui.path_picker","title":"File Picker on Path Fields","value":"key"}}
+,{"what":"new","now":{"id":"ui.registers_enabled","title":"Vim Registers & Multi-Register Yank/Paste","value":true}}
+,{"what":"new","now":{"id":"ui.tag_programs","title":"Tags Do Something","value":true}}
+,{"what":"new","now":{"id":"ui.tags_page","title":"Tags Page","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"binding.gaps","title":"Show open binding gaps"}}
+,{"what":"new","now":{"id":"file.edit","title":"Edit file in Bright","key":"i"}}
+,{"what":"new","now":{"id":"file.pick","title":"File picker","key":"g /"}}
+,{"what":"new","now":{"id":"file.query","title":"Find values in a JSON file"}}
+,{"what":"new","now":{"id":"file.set_value","title":"Change a value in a JSON file"}}
+,{"what":"new","now":{"id":"file.write","title":"Write a text file"}}
+,{"what":"new","now":{"id":"input.complete_prefix","title":"Trigger input prefix autocomplete"}}
+,{"what":"new","now":{"id":"input.insert_context","title":"Insert from context"}}
+,{"what":"new","now":{"id":"input.pick_file","title":"Pick file into input"}}
+,{"what":"new","now":{"id":"input.submode","title":"Insert / modal actions sub-mode"}}
+,{"what":"new","now":{"id":"record.read_file","title":"Read file","key":"g ."}}
+,{"what":"new","now":{"id":"register.clear","title":"Clear registers"}}
+,{"what":"new","now":{"id":"register.list","title":"List registers"}}
+,{"what":"new","now":{"id":"register.pick","title":"Pick register","key":"g \""}}
+,{"what":"new","now":{"id":"register.set","title":"Set register"}}
+,{"what":"new","now":{"id":"register.show","title":"Show register"}}
+,{"what":"new","now":{"id":"tag.customize","title":"Say what a tag does"}}
+,{"what":"new","now":{"id":"ui.page.tags","title":"Open Tags"}}
+],
+"pages":[
+{"what":"new","now":{"id":"editor","title":"Editor"}}
+,{"what":"new","now":{"id":"tags","title":"Tags"}}
+],
+"nouns":[
+{"what":"new","now":{"id":"code_file","title":"Code Files"}}
+]},
+{"version":"v0.3.138","since":"v0.3.137",
+"settings":[
+{"what":"new","now":{"id":"ui.prompt_launch_picker","title":"Prompt Launch Profile/Project/Cwd Picker","value":true}}
+]},
+{"version":"v0.3.137","since":"v0.3.136",
+"keys":[
+{"what":"new","now":{"id":"spec.task.hub_cycle_today_view","title":"today view","action":"task.hub_cycle_today_view","key":"alt+y","mode":"normal","when":"page==tasks"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.tasks_today_views","title":"Tasks Today Filter Views","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"task.hub_cycle_today_view","title":"Switch the Tasks Today filter view","key":"alt+y"}}
+]},
+{"version":"v0.3.136","since":"v0.3.135"},
+{"version":"v0.3.135","since":"v0.3.134",
+"keys":[
+{"what":"new","now":{"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}}
+,{"what":"new","now":{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}}
+,{"what":"new","now":{"id":"bind.checklist_item.fold_open","title":"expand tree","action":"checklist_item.fold","key":"z o","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}}
+,{"what":"new","now":{"id":"bind.checklist_item.fold_open_all","title":"expand all","action":"checklist_item.fold","key":"z R","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}}
+,{"what":"new","now":{"id":"bind.checklist_item.fold_toggle","title":"toggle fold","action":"checklist_item.fold","key":"z a","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.checklists_done_bottom","title":"Checklists Completed Section at Bottom","value":true}}
+,{"what":"new","now":{"id":"ui.checklists_gutter_styling","title":"Checklists Left-Gutter Status Bar","value":true}}
+,{"what":"new","now":{"id":"ui.checklists_keep_spacers","title":"Keep Checklists Blank Spacers","value":true}}
+,{"what":"new","now":{"id":"ui.checklists_root_spacing","title":"Checklists Root Group Spacing","value":true}}
+,{"what":"new","now":{"id":"ui.checklists_sticky_ancestors","title":"Checklists Sticky Ancestor Headers","value":true}}
+,{"what":"new","now":{"id":"ui.checklists_tree_folding","title":"Checklists Tree Folding","value":true}}
+,{"what":"new","now":{"id":"ui.tasks_dock_gutter","title":"Tasks Dock Status & Conversation Gutter","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"checklist_item.fold","title":"Fold or unfold checklist subtree"}}
+]},
+{"version":"v0.3.134","since":"v0.3.133"},
+{"version":"v0.3.133","since":"v0.3.132"},
+{"version":"v0.3.132","since":"v0.3.131"},
 {"version":"v0.3.131","since":"v0.3.130",
 "settings":[
 {"what":"new","now":{"id":"agent.trust_worktrees","title":"Trust the Worktrees of Trusted Repos","value":true}}

@@ -35,6 +35,26 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 		p.selectTaskRowByClick(in.Index, s)
 		return effects
 
+	case "today_toggle":
+		if p.modal {
+			return nil
+		}
+		effects := p.leaveInputsForClick()
+		p.hubFocus = false
+		p.dockFocus = false
+		p.paneFilterFocus = false
+		return append(effects, p.toggleToday(s)...)
+
+	case "today_tab":
+		if p.modal {
+			return nil
+		}
+		effects := p.leaveInputsForClick()
+		p.hubFocus = false
+		p.dockFocus = false
+		p.paneFilterFocus = false
+		return append(effects, p.cycleTodayView(in.ID, s)...)
+
 	case "hub_tab":
 		if p.modal || !p.canSplit(s) {
 			return nil
@@ -87,8 +107,7 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 		p.dockFocus = true
 		p.paneFilterFocus = false
 		p.dockIdx = clamp(in.Index, len(rows))
-		_, mh, _ := s.MainSize()
-		p.settleDock(max(1, mh-1), s)
+		p.settleDock(p.mainBody(s).H, s)
 		return effects
 
 	case "region":
@@ -198,8 +217,7 @@ func (p *Page) clickTerm(paneID string, s page.Snapshot) []page.Effect {
 			p.dockFocus = true
 			p.paneFilterFocus = false
 			p.dockIdx = idx
-			_, mh, _ := s.MainSize()
-			p.settleDock(max(1, mh-1), s)
+			p.settleDock(p.mainBody(s).H, s)
 			return effects
 		}
 	}

@@ -106,6 +106,7 @@ func (l hubList) draw(c page.Canvas, area render.Rect, start, insetH int, active
 	pal, maxX := c.Palette, area.X+area.W
 	n := max(0, min(area.H, len(l.lines)-start))
 	focused, _ := l.focused()
+	marked := make(map[int]bool)
 	for i, ln := range l.lines[start : start+n] {
 		y, bg := area.Y+i, pal.Bg
 		if insetH > 0 && start+i == l.last+1-insetH {
@@ -120,6 +121,10 @@ func (l hubList) draw(c page.Canvas, area render.Rect, start, insetH int, active
 			recID := ""
 			if ln.owner < len(l.rows) {
 				recID = l.rows[ln.owner].ID
+				if !marked[ln.owner] {
+					marked[ln.owner] = true
+					c.Screen.MarkRecord(l.rows[ln.owner], render.Rect{X: area.X, Y: y, W: area.W, H: 1})
+				}
 			}
 			c.Screen.AddHit(render.HitZone{
 				Rect:  render.Rect{X: area.X - 1, Y: y, W: area.W + 1, H: 1},
@@ -336,7 +341,8 @@ func (p *Page) hubViewRange(t domain.Record, groups hubGroups, n int, s page.Sna
 		w, h, _ := s.MainSize()
 		if w >= 88 && h >= 7 {
 			left := max(36, w*42/100)
-			r = render.Rect{X: left, Y: 1, W: w - left, H: max(1, h-1)}
+			body := p.mainBody(s)
+			r = render.Rect{X: left, Y: body.Y, W: w - left, H: body.H}
 		}
 	}
 	open, _, _, _ := p.activeSectionPager(t.ID, groups, s)

@@ -30,10 +30,17 @@ func groupedActions() []ActionSpec {
 		queueActions(),
 		branchActions(),
 		fileActions(),
+		attachmentActions(),
 		pipelineFileActions(),
+		recordTimeActions(),
 		checkInActions(),
 		coordinationTurnActions(),
 		laneArchiveActions(),
 		fileChangeActions(),
+		fileEditActions(),
+		todayViewActions(),
+		bindingGapActions(),
+		tagsActions(),
+		registerActions(),
 	)
 }

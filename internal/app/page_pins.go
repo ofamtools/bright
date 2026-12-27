@@ -183,8 +183,11 @@ func (a *App) topBarTabs() []topTab {
 
 // lastingTabs are the tabs that stay: core pages and pins.
 func (a *App) lastingTabs() []topTab {
-	tabs := make([]topTab, 0, len(pageOrder)+4)
-	for _, p := range pageOrder {
+	core := a.standardMainPages()
+	tabs := make([]topTab, 0, len(core)+4)
+	seenAux := map[pageID]bool{}
+	for _, p := range core {
+		seenAux[p.id] = true
 		tabs = append(tabs, topTab{
 			id:    p.id,
 			num:   p.num,
@@ -192,7 +195,6 @@ func (a *App) lastingTabs() []topTab {
 			color: "accent",
 		})
 	}
-	seenAux := map[pageID]bool{}
 	for _, tok := range a.pinnedPageTokens() {
 		for _, aux := range pinnableAuxPages {
 			aux, shown := a.workEntry(aux)

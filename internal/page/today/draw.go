@@ -16,14 +16,18 @@ func (p *Page) settle(s page.Snapshot) {
 	if p.lastW <= 0 || p.lastH <= 0 {
 		return
 	}
-	p.settleList(p.board.cursor(p.modal), p.tasks(s), p.lastW, p.lastH)
+	p.settleList(p.board.cursor(p.modal), p.tasks(s), p.lastW, p.lastH, todayViewsEnabled(s))
 }
 
-func (p *Page) settleList(l *list.List, tasks []domain.Record, w, h int) {
+func (p *Page) settleList(l *list.List, tasks []domain.Record, w, h int, tabsOn bool) {
 	var availH, titleW int
 	if p.modal {
 		iw := max(12, w-4)
-		availH = max(1, h-8)
+		chrome := 8
+		if tabsOn {
+			chrome = 9
+		}
+		availH = max(1, h-chrome)
 		titleW = max(8, iw-36-render.StarGutterWidth)
 	} else {
 		if w < 30 || h < 10 {
@@ -42,6 +46,40 @@ func (p *Page) settleList(l *list.List, tasks []domain.Record, w, h int) {
 		lines, _, _ := render.WrapCells(cmp.Or(tasks[row].TaskBody(), tasks[row].Title()), 0, titleW)
 		return max(1, len(lines))
 	})
+}
+
+func itoa(n int) string { return fmt.Sprintf("%d", n) }
+
+func (p *Page) drawViewTabs(c page.Canvas, x, y, w int, scope string, bg vt.Color, s page.Snapshot) {
+	pal := c.Palette
+	maxX := x + w
+	active := p.activeView(s)
+	tx := x
+	for i, id := range domain.TodayViews() {
+		if tx >= maxX {
+			break
+		}
+		cnt := len(p.tasksForView(s, id))
+		label := fmt.Sprintf("%s (%d)", todayViewLabel(id), cnt)
+		startX := tx
+		var endX int
+		if id == active {
+			endX = c.Screen.DrawBadge(tx, y, maxX, "["+label+"]", pal.Bg, pal.Amber, true)
+			tx = endX + 1
+		} else {
+			endX = c.Screen.DrawTruncated(tx, y, max(0, maxX-tx), label, pal.TextDim, bg, 0)
+			tx = endX + 2
+		}
+		if endX > startX {
+			c.Screen.AddHit(render.HitZone{
+				Rect:  render.Rect{X: startX, Y: y, W: endX - startX, H: 1},
+				Scope: scope,
+				Kind:  "today_tab",
+				ID:    id,
+				Index: i,
+			})
+		}
+	}
 }
 
 func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
@@ -75,13 +113,18 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 	if len(dates) > 1 {
 		hx = c.Screen.DrawText(hx, r.Y, 24, fmt.Sprintf("‹ h/l %d day(s) ›", len(dates)), pal.TextDim, pal.Surface, 0) + 2
 	}
-	c.Screen.DrawTruncated(hx, r.Y, max(0, r.X+r.W-hx-2), "a add task · t toggle today · R rollover · S sweep · enter checklist · g Y modal", pal.Muted, pal.Surface, 0)
+	hints := "a add task · t toggle today · R rollover · S sweep · enter checklist · g Y modal"
+	if todayViewsEnabled(s) {
+		hints = "alt+y view · " + hints
+	}
+	c.Screen.DrawTruncated(hx, r.Y, max(0, r.X+r.W-hx-2), hints, pal.Muted, pal.Surface, 0)
 
 	body := render.Rect{X: r.X + 2, Y: r.Y + 2, W: r.W - 4, H: r.H - 3}
 	tasks := p.tasks(s)
+	tabsOn := todayViewsEnabled(s)
 	view := *p.board.cursor(false)
 	if p.lastH == 0 {
-		p.settleList(&view, tasks, r.W, r.H)
+		p.settleList(&view, tasks, r.W, r.H, tabsOn)
 	}
 	cur := view.At(len(tasks))
 	start := view.Top()
@@ -93,12 +136,20 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 	c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: body.X, Y: body.Y, W: leftW, H: body.H}, Scope: "page", Kind: "region", ID: "list"})
 	c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: rightX, Y: body.Y, W: rightW, H: body.H}, Scope: "page", Kind: "region", ID: "detail"})
 
-	// Left: Today Task List
-	c.Screen.DrawTruncated(body.X, body.Y, leftW, fmt.Sprintf("TODAY LIST (%d)", len(tasks)), pal.Amber, pal.Bg, vt.AttrBold)
+	// Left: Today Task List (with switchable Assigned | Created & Modified tabs)
+	if tabsOn {
+		p.drawViewTabs(c, body.X, body.Y, leftW, "page", pal.Bg, s)
+	} else {
+		c.Screen.DrawTruncated(body.X, body.Y, leftW, fmt.Sprintf("TODAY LIST (%d)", len(tasks)), pal.Amber, pal.Bg, vt.AttrBold)
+	}
 	c.Screen.DrawHLine(body.X, body.Y+1, leftW, pal.Border, pal.Bg)
 	ly := body.Y + 2
 	if len(tasks) == 0 {
-		c.Screen.DrawTruncated(body.X, ly+1, leftW, "No tasks on "+date+". Press a to add a task or h/l to browse past days.", pal.Muted, pal.Bg, vt.AttrItalic)
+		emptyMsg := "No tasks on " + date + ". Press a to add a task or h/l to browse past days."
+		if tabsOn {
+			emptyMsg = fmt.Sprintf("No %s tasks on %s. Press alt+y to switch views or h/l for other days.", todayViewLabel(p.activeView(s)), date)
+		}
+		c.Screen.DrawTruncated(body.X, ly+1, leftW, emptyMsg, pal.Muted, pal.Bg, vt.AttrItalic)
 	} else {
 		titleW := max(8, leftW-18-render.StarGutterWidth)
 		rendered := 0
@@ -143,6 +194,7 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 				ly++
 			}
 			if ly > rowStartY {
+				c.Screen.MarkRecord(tk, render.Rect{X: body.X, Y: rowStartY, W: leftW, H: ly - rowStartY})
 				c.Screen.AddHit(render.HitZone{
 					Rect:  render.Rect{X: body.X, Y: rowStartY, W: leftW, H: ly - rowStartY},
 					Scope: "page", Kind: "row", ID: tk.ID, Index: i,
@@ -176,7 +228,19 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 	_, hCol := healthGlyph(prog.Health, pal)
 	c.Screen.DrawBadge(rightX, ry, rightX+rightW, strings.ToUpper(prog.Health), pal.Bg, hCol, true)
 	c.Screen.DrawTruncated(rightX+len(prog.Health)+4, ry, max(8, rightW-len(prog.Health)-4), prog.StatusLine, pal.Text, pal.Bg, 0)
-	ry += 2
+	ry++
+	if tabsOn && ry < body.Y+body.H-2 {
+		mem := domain.TaskTodayMembership(selTask, date, page.TodayTasks(s, date), s.Now().Local().Location())
+		bx := rightX
+		if lbl := mem.AssignedLabel(); lbl != "" {
+			bx = c.Screen.DrawBadge(bx, ry, rightX+rightW, "☀ "+lbl, pal.Bg, pal.Amber, true) + 1
+		}
+		if lbl := mem.ActivityLabel(); lbl != "" && bx < rightX+rightW-2 {
+			c.Screen.DrawBadge(bx, ry, rightX+rightW, "✎ "+lbl, pal.Bg, pal.Cyan, true)
+		}
+		ry++
+	}
+	ry++
 
 	if len(prog.BlockedOn) > 0 && ry < body.Y+body.H-2 {
 		c.Screen.DrawText(rightX, ry, rightW, "BLOCKED / WAITING ON", pal.Rose, pal.Bg, vt.AttrBold)
@@ -240,6 +304,11 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 	hx := c.Screen.DrawBadge(x, y, maxX, lbl, pal.Bg, pal.Amber, true) + 2
 	c.Screen.DrawTruncated(hx, y, max(8, maxX-hx), fmt.Sprintf("‹ h/l %d day(s) › · a add · R rollover · S sweep · o page", len(dates)), pal.Muted, pal.Surface, 0)
 	y++
+	tabsOn := todayViewsEnabled(s)
+	if tabsOn {
+		p.drawViewTabs(c, x, y, iw, "modal", pal.Surface, s)
+		y++
+	}
 	c.Screen.DrawHLine(x, y, iw, pal.Border, pal.Surface)
 	y++
 
@@ -250,12 +319,16 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 	})
 	view := *p.board.cursor(true)
 	if p.lastH == 0 {
-		p.settleList(&view, tasks, box.W, box.H)
+		p.settleList(&view, tasks, box.W, box.H, tabsOn)
 	}
 	cur := view.At(len(tasks))
 	start := view.Top()
 	if len(tasks) == 0 {
-		c.Screen.DrawTruncated(x, y+1, iw, "No tasks on "+date+". Press a to add a task to Today, or h/l to view past days.", pal.Muted, pal.Surface, vt.AttrItalic)
+		emptyMsg := "No tasks on " + date + ". Press a to add a task to Today, or h/l to view past days."
+		if tabsOn {
+			emptyMsg = fmt.Sprintf("No %s tasks on %s. Press alt+y to switch views or h/l for other days.", todayViewLabel(p.activeView(s)), date)
+		}
+		c.Screen.DrawTruncated(x, y+1, iw, emptyMsg, pal.Muted, pal.Surface, vt.AttrItalic)
 	} else {
 		titleW := max(8, iw-36-render.StarGutterWidth)
 		rendered := 0
@@ -300,6 +373,7 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 				y++
 			}
 			if y > rowStartY {
+				c.Screen.MarkRecord(tk, render.Rect{X: x - 1, Y: rowStartY, W: iw + 1, H: y - rowStartY})
 				c.Screen.AddHit(render.HitZone{
 					Rect:  render.Rect{X: x - 1, Y: rowStartY, W: iw + 1, H: y - rowStartY},
 					Scope: "modal", Kind: "row", ID: tk.ID, Index: i,
@@ -317,7 +391,11 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 			c.Screen.DrawTruncated(x, y, iw, "Next for you: "+cmp.Or(firstOrEmpty(prog.UserActions), "All clear")+"  (enter: detailed checklist)", pal.Amber, pal.Surface, 0)
 		}
 	}
-	c.Screen.DrawTruncated(x, footerY, iw, "j/k move · h/l past days · a add · t toggle · R rollover · S sweep · enter checklist · o full page · esc close", pal.Muted, pal.Surface, 0)
+	footer := "j/k move · h/l past days · a add · t toggle · R rollover · S sweep · enter checklist · o full page · esc close"
+	if tabsOn {
+		footer = "alt+y view · " + footer
+	}
+	c.Screen.DrawTruncated(x, footerY, iw, footer, pal.Muted, pal.Surface, 0)
 }
 
 func healthGlyph(health string, pal render.Palette) (string, vt.Color) {

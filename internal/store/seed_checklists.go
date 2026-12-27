@@ -19,6 +19,48 @@ func checklistSettings() map[string]map[string]any {
 			"category":    "layout",
 			"description": "Show checklist selector beside items on the Checklists page.",
 		},
+		"ui.checklists_tree_folding": {
+			"title":       "Checklists Tree Folding",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "ui",
+			"description": "Enable collapsing and expanding nested checklist item subtrees (z a/c/o/M/R).",
+		},
+		"ui.checklists_done_bottom": {
+			"title":       "Checklists Completed Section at Bottom",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "ui",
+			"description": "Group fully completed root checklist trees into a separated Done section at the bottom.",
+		},
+		"ui.checklists_root_spacing": {
+			"title":       "Checklists Root Group Spacing",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "layout",
+			"description": "Add a blank breathing row above non-first root items on the Checklists tree.",
+		},
+		"ui.checklists_sticky_ancestors": {
+			"title":       "Checklists Sticky Ancestor Headers",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "ui",
+			"description": "Pin scrolled-off ancestor checklist items at the top of the viewport.",
+		},
+		"ui.checklists_gutter_styling": {
+			"title":       "Checklists Left-Gutter Status Bar",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "ui",
+			"description": "Show a semantic left-gutter state bar on unfocused checklist items.",
+		},
+		"ui.checklists_keep_spacers": {
+			"title":       "Keep Checklists Blank Spacers",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "ui",
+			"description": "Keep blank spacer rows created with Enter in the Checklists tree while trimming trailing blank rows on Escape.",
+		},
 	}
 }
 

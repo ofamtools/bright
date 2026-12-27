@@ -171,7 +171,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 				At: p.cursor, Size: len(sigs), Chrome: 12, RowHeight: 1,
 				ViewTop: vt, ViewBottom: vb, HasViewport: true, InHistory: true,
 			},
-			Editing: p.composing, Caret: at, TextLen: textLen,
+			Editing: p.composing, Caret: at, TextLen: textLen, EditText: p.composer.Text(),
 			Extra: extra,
 		}
 		if len(sigs) > 0 {
@@ -197,7 +197,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 			At: p.cursor, Size: len(turns), Chrome: 10, RowHeight: 5,
 			ViewTop: vt, ViewBottom: vb, HasViewport: true, InHistory: true,
 		},
-		Editing: p.composing, Caret: at, TextLen: textLen,
+		Editing: p.composing, Caret: at, TextLen: textLen, EditText: p.composer.Text(),
 		Insets:  true,
 		ModeFor: "*",
 		Extra:   extra,
@@ -263,6 +263,9 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		if p.composer.Edit(in.Op) {
 			return []page.Effect{page.SaveDraft{}}
 		}
+	case page.ReplaceText:
+		p.composer.ReplaceBeforeCaret(in.Back, in.Text)
+		return []page.Effect{page.SaveDraft{}}
 	case page.Settle:
 		p.settle(in, s)
 	case page.Finished:

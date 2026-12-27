@@ -28,7 +28,7 @@ func (s *paneSession) asking() bool {
 	if s.dialogShown() {
 		return true
 	}
-	if s.info().Status != "needs_input" || s.atPrompt() {
+	if s.info().Status != "needs_input" || s.shellIdle() {
 		return false
 	}
 	_, found := s.shownBox()
@@ -36,12 +36,16 @@ func (s *paneSession) asking() bool {
 }
 
 // dialogShown is a question of a program that takes the user's keys.
-func (s *paneSession) dialogShown() bool { return s.questionShown() && !s.atPrompt() }
+func (s *paneSession) dialogShown() bool { return s.questionShown() && !s.shellIdle() }
 
 func (s *paneSession) questionShown() bool {
 	if _, found := s.shownBox(); found {
 		return false
 	}
+	return s.questionLinesShown()
+}
+
+func (s *paneSession) questionLinesShown() bool {
 	pointed := false
 	for _, line := range s.recentLines(lookLines) {
 		low := strings.ToLower(line)
@@ -61,26 +65,50 @@ func (m *Multiplexer) Asking(paneID string) bool {
 	return err == nil && sess.asking()
 }
 
-// questionSeen keeps whether a question is on the screen, until the screen changes. The status of
-// a pane is asked for far more often than that.
+// questionSeen keeps whether a question or input box is on the screen, until the screen changes.
+// The status of a pane is asked for far more often than that.
 type questionSeen struct {
-	mu    sync.Mutex
-	read  bool
-	epoch uint64
-	shown bool
+	mu     sync.Mutex
+	read   bool
+	epoch  uint64
+	shown  bool
+	hasBox bool
 }
 
-func (q *questionSeen) on(epoch uint64, look func() bool) bool {
+func (q *questionSeen) inspect(epoch uint64, look func() (shown, hasBox bool)) (shown, hasBox bool) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if !q.read || q.epoch != epoch {
-		q.read, q.epoch, q.shown = true, epoch, look()
+		q.shown, q.hasBox = look()
+		q.read, q.epoch = true, epoch
 	}
-	return q.shown
+	return q.shown, q.hasBox
+}
+
+func (s *paneSession) inspectScreen() (shown, hasBox bool) {
+	return s.question.inspect(s.term.Epoch(), func() (bool, bool) {
+		if _, found := s.shownBox(); found {
+			return false, true
+		}
+		return s.questionLinesShown(), false
+	})
 }
 
 // waitsAtQuestion is for an agent that is quiet: it has not finished if a question of its program
 // is on the screen. In a shell, any text can look like one.
 func (s *paneSession) waitsAtQuestion() bool {
-	return !s.isShell() && s.question.on(s.term.Epoch(), s.questionShown)
+	if s.isShell() {
+		return false
+	}
+	shown, _ := s.inspectScreen()
+	return shown
+}
+
+// hasShownBox reports whether an agent's input box is currently drawn on screen.
+func (s *paneSession) hasShownBox() bool {
+	if s.isShell() {
+		return false
+	}
+	_, hasBox := s.inspectScreen()
+	return hasBox
 }

@@ -25,7 +25,9 @@ const (
 	PropJSON      PropertyType = "json"
 	PropDateTime  PropertyType = "datetime"
 	PropColor     PropertyType = "color"
-	PropPath      PropertyType = "path"
+	PropPath      PropertyType = "path" // a file or a folder
+	PropFile      PropertyType = "file"
+	PropDir       PropertyType = "dir"
 	PropURL       PropertyType = "url"
 )
 
@@ -54,6 +56,10 @@ type PropertySpec struct {
 	Unit        string   `json:"unit,omitempty"`
 	Min         *int     `json:"min,omitempty"`
 	Max         *int     `json:"max,omitempty"`
+
+	// InlineTags says if `#tags` in the text count. Without it they do in long texts and in the
+	// label of a record, and not in what a program wrote, such as output.
+	InlineTags *bool `json:"inlineTags,omitempty"`
 }
 
 // HistoryLatest is for properties that say how something is now, such as whether a pane is at work.
@@ -72,6 +78,7 @@ type NounSchema struct {
 	Color       string         `json:"color"`
 	Description string         `json:"description"`
 	MinorMode   string         `json:"minorMode,omitempty"`
+	Also        []string       `json:"also,omitempty"`
 	ParentProp  string         `json:"parentProp,omitempty"`
 	Columns     []string       `json:"columns,omitempty"`
 	Properties  []PropertySpec `json:"properties"`
@@ -138,6 +145,14 @@ func (rec Record) NounSchema() NounSchema {
 	}
 	if ns.Icon == "" {
 		ns.Icon = "◆"
+	}
+	if also, ok := rec.Props["also"]; ok {
+		for _, k := range Strings(also) {
+			k = strings.TrimSpace(k)
+			if k != "" && k != ns.Kind && !slices.Contains(ns.Also, k) {
+				ns.Also = append(ns.Also, k)
+			}
+		}
 	}
 	if cols, ok := rec.Props["columns"]; ok {
 		b, _ := json.Marshal(cols)

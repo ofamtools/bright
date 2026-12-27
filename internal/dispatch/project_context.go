@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"bright/internal/domain"
 )
@@ -288,8 +289,16 @@ func (d *Dispatcher) assignDirToProject(ctx context.Context, projRef domain.Ref,
 	if err != nil {
 		return domain.Record{}, err
 	}
-	if _, err := d.store.Relate(ctx, dirRec.Ref(), EdgeInProject, proj.Ref(), nil); err != nil {
+	if err := d.listFolderInProject(ctx, proj, dirRec.Ref(), cleanPath, forceCwd); err != nil {
 		return domain.Record{}, err
+	}
+	return dirRec, nil
+}
+
+// listFolderInProject links a folder to a project and adds its path to the project's folders.
+func (d *Dispatcher) listFolderInProject(ctx context.Context, proj domain.Record, dir domain.Ref, cleanPath string, forceCwd bool) error {
+	if _, err := d.store.Relate(ctx, dir, EdgeInProject, proj.Ref(), nil); err != nil {
+		return err
 	}
 
 	dirs := domain.Strings(proj.Props["dirs"])
@@ -310,7 +319,7 @@ func (d *Dispatcher) assignDirToProject(ctx context.Context, projRef domain.Ref,
 	if len(patch) > 0 {
 		_, _ = d.store.Patch(ctx, proj.Ref(), patch)
 	}
-	return dirRec, nil
+	return nil
 }
 
 func (d *Dispatcher) onAttachedToProject(ctx context.Context, itemRef, projRef domain.Ref) {
@@ -340,6 +349,51 @@ func (d *Dispatcher) inheritPaneCwdToProject(ctx context.Context, paneRec domain
 		return
 	}
 	_, _ = d.assignDirToProject(ctx, projRef, cwd, "", "", false)
+}
+
+// recordCwdUsage records a pane launch in rawPath by bumping useCount and lastUsedAt on
+// the corresponding dir record so future CWD pickers rank most-recently-used and most-often-used
+// directories accurately.
+func (d *Dispatcher) recordCwdUsage(ctx context.Context, rawPath, projID string) {
+	cleanPath := strings.TrimSpace(domain.ResolveCwd(rawPath))
+	if cleanPath == "" {
+		return
+	}
+	cleanPath = filepath.Clean(cleanPath)
+	dirID := "dir-" + shortIDHash(cleanPath)
+	now := time.Now().UTC().Format(time.RFC3339)
+	existing, err := d.store.Get(ctx, domain.Ref{Kind: "dir", ID: dirID})
+	if err == nil {
+		patch := map[string]any{
+			"useCount":   existing.IntProp("useCount") + 1,
+			"lastUsedAt": now,
+		}
+		if projID != "" && strings.TrimSpace(existing.StringProp("projectId")) == "" {
+			patch["projectId"] = projID
+		}
+		_, _ = d.store.Patch(ctx, existing.Ref(), patch)
+		return
+	}
+	title := filepath.Base(cleanPath)
+	if title == "" || title == "." || title == string(filepath.Separator) {
+		title = cleanPath
+	}
+	_, dirName, baseName, _ := domain.FSPathParts(cleanPath, true)
+	props := map[string]any{
+		"title":      title,
+		"path":       cleanPath,
+		"dirname":    dirName,
+		"basename":   baseName,
+		"useCount":   1,
+		"lastUsedAt": now,
+	}
+	if projID != "" {
+		props["projectId"] = projID
+	}
+	rec, err := d.store.Upsert(ctx, "dir", dirID, props)
+	if err == nil && projID != "" {
+		_, _ = d.store.Relate(ctx, rec.Ref(), EdgeInProject, domain.Ref{Kind: "project", ID: projID}, nil)
+	}
 }
 
 func (d *Dispatcher) dispatchProjectAddDir(ctx context.Context, actionID string, args map[string]any) (Result, error) {
@@ -500,6 +554,7 @@ func (d *Dispatcher) dispatchProjectContext(ctx context.Context, actionID string
 	var ctxItems []ProjectContextItem
 	var tasks []domain.Record
 
+	showCodeFiles := d.settingText(ctx, domain.CodeFileInArtifactsSetting) == "true"
 	for _, rel := range rels {
 		if rel.Edge != EdgeInProject && rel.Edge != "projectId" {
 			continue
@@ -523,7 +578,16 @@ func (d *Dispatcher) dispatchProjectContext(ctx context.Context, actionID string
 			if p := rec.StringProp("path"); p != "" && !slices.Contains(dirs, p) {
 				dirs = append(dirs, p)
 			}
-		case "context", "document", "page", "link", "snippet", "command", "repo", "pr", "question", "decision", "video", "slack_message", "service":
+		case "document":
+			if !showCodeFiles && domain.ShouldFileAsCodeFile(rec) {
+				continue
+			}
+			ctxItems = append(ctxItems, toProjectContextItem(rec))
+		case domain.CodeFileKind:
+			if showCodeFiles {
+				ctxItems = append(ctxItems, toProjectContextItem(rec))
+			}
+		case "context", "page", "link", "snippet", "command", "repo", "pr", "question", "decision", "video", "slack_message", "service":
 			ctxItems = append(ctxItems, toProjectContextItem(rec))
 		}
 	}

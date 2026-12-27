@@ -7,6 +7,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/grid"
 	"bright/internal/render"
 	"bright/internal/vt"
 
@@ -134,10 +135,7 @@ func (p *Page) drawTable(c page.Canvas, r render.Rect, sc domain.NounSchema, s p
 		hdr = fmt.Sprintf("%s %s (%d/%d in scope)", sc.Icon, kind, len(rows), s.Count(kind))
 	}
 	hx := tblX
-	scopeLabel := strings.ToUpper(scope)
-	if scope == scopeColumn {
-		scopeLabel = "COL"
-	}
+	scopeLabel := grid.ScopeLabel(scope)
 	viewLabel := "TABLE"
 	if mode == "tree" {
 		viewLabel = "TREE"
@@ -181,8 +179,9 @@ func (p *Page) drawTable(c page.Canvas, r render.Rect, sc domain.NounSchema, s p
 	bodyX := tblX + 1 + render.StarGutterWidth
 	bodyW := max(10, tblW-1-render.StarGutterWidth)
 	widths := p.computeWidths(s, cols, rows, bodyW)
-	startCol := settleColOffset(widths, bodyW, activeCol, p.colOffset)
-	visCols, visWidths, hasLeft, hasRight := visibleColumns(widths, bodyW, startCol)
+	startCol := grid.Offset(widths, bodyW, activeCol, p.colOffset)
+	view := grid.Visible(widths, bodyW, startCol)
+	look := grid.Look{X: tblX, W: tblW, View: view, Row: p.rows.At(len(rows)), Col: activeCol, Scope: scope, Focused: focused}
 
 	// Line r.Y+3: column metadata & horizontal scroll strip (separate from column headers).
 	metaY := r.Y + 3
@@ -191,11 +190,11 @@ func (p *Page) drawTable(c page.Canvas, r render.Rect, sc domain.NounSchema, s p
 	if hasFocusedRec {
 		focusedRec = rows[p.rows.At(len(rows))]
 	}
-	p.drawColumnMetaStrip(c, tblX, bodyX, metaY, tblW, bodyW, sc, cols, activeCol, widths, visCols, hasLeft, hasRight, focusedRec, hasFocusedRec)
+	p.drawColumnMetaStrip(c, tblX, bodyX, metaY, tblW, bodyW, sc, cols, activeCol, widths, view, focusedRec, hasFocusedRec)
 
 	// Line r.Y+4: table column header row.
 	y = r.Y + 4
-	p.drawTableHeader(c, tblX, bodyX, y, tblW, kind, cols, activeCol, visCols, visWidths, focused, scope)
+	look.Header(c, y, func(ci int) grid.Head { return p.head(kind, cols[ci], pal) })
 	y++
 
 	// Table rows.
@@ -219,113 +218,27 @@ func (p *Page) drawTable(c page.Canvas, r render.Rect, sc domain.NounSchema, s p
 	peekExtra := p.peekExtraLines(r.H)
 	avail := p.visibleRowCount(r.H)
 	rowsBottom := r.Y + r.H - 1 - peekExtra
-	cur, view, rendered := p.rows.At(len(rows)), p.rows, 0
+	cur, inView, rendered := look.Row, p.rows, 0
 	if h := c.Inset.Height(rows[cur].Ref(), tblW, max(1, avail-1)); h > 0 {
-		view.Settle(len(rows), max(1, avail-h)) // a copy, so the page scrolls back afterwards
+		inView.Settle(len(rows), max(1, avail-h)) // a copy, so the page scrolls back afterwards
 	}
-	start := view.Top()
+	start := inView.Top()
 	for ri := start; ri < len(rows); ri++ {
 		if y >= rowsBottom {
 			break
 		}
 		rec := rows[ri]
 		rendered++
-		selectedRow := focused && ri == cur
-		rowBG := pal.Bg
-		if ri%2 == 1 {
-			rowBG = pal.Surface
-		}
-		if selectedRow {
-			if scope == scopeRow {
-				rowBG = pal.FocusBg
-			} else {
-				rowBG = pal.SurfaceHi
-			}
-		} else if !focused && ri == cur {
-			rowBG = pal.SurfaceHi
-		}
-
-		c.Screen.FillRect(render.Rect{X: tblX, Y: y, W: tblW, H: 1}, ' ', pal.Text, rowBG, 0)
-		if selectedRow {
-			c.Screen.SetCell(tblX, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: rowBG, Width: 1})
-		}
 		starred := s.Starred(rec)
-		c.Screen.DrawStarGutter(tblX+1, y, starred, rowBG, pal)
-		c.Screen.AddHit(render.HitZone{
-			Rect:  render.Rect{X: tblX, Y: y, W: tblW, H: 1},
-			Scope: "page",
-			Kind:  "row",
-			ID:    rec.ID,
-			Index: ri,
-			Sub:   -1,
+		look.Line(c, y, grid.Line{Index: ri, ID: rec.ID, Starred: starred}, func(ci int) grid.Value {
+			v := grid.Value{Text: cellTextSingleLine(s, rec, cols[ci]), Column: cols[ci]}
+			v.FG, v.Attrs = cellStyle(cols[ci], ci, v.Text, starred, pal)
+			if ci == 0 && ri < len(tr) {
+				tr[ri].mark(&v, pal)
+			}
+			return v
 		})
-
-		cx := bodyX
-		for vi, ci := range visCols {
-			col := cols[ci]
-			dw := visWidths[vi]
-			cellW := max(1, dw-1)
-			val := cellTextSingleLine(s, rec, col)
-
-			isFocusedCell := focused && ri == cur && ci == activeCol && (scope == scopeCell || scope == scopeColumn)
-			isFocusedCol := focused && ci == activeCol && scope == scopeColumn
-
-			cellBG := rowBG
-			if isFocusedCell || isFocusedCol {
-				cellBG = pal.FocusBg
-				c.Screen.FillRect(render.Rect{X: cx, Y: y, W: cellW, H: 1}, ' ', pal.Text, cellBG, 0)
-			}
-			if isFocusedCell && cx > bodyX {
-				c.Screen.SetCell(cx-1, y, vt.Cell{Rune: '▏', FG: pal.Focus, BG: rowBG, Width: 1})
-			}
-
-			fg, attr := cellStyle(col, ci, val, starred, pal)
-			if isFocusedCell {
-				attr |= vt.AttrBold | vt.AttrUnderline
-				if val == "" {
-					val = "—"
-					fg = pal.Focus
-				}
-			}
-
-			drawX, drawW := cx, cellW
-			if ci == 0 && mode == "tree" && ri < len(tr) {
-				node := tr[ri]
-				if node.prefix != "" {
-					px := c.Screen.DrawTruncated(drawX, y, drawW, node.prefix, pal.Muted, cellBG, 0)
-					drawW -= px - drawX
-					drawX = px
-				}
-				glyph, gCol := "· ", pal.Muted
-				if node.hasChildren {
-					if node.collapsed {
-						glyph, gCol = "▸ ", pal.Amber
-					} else {
-						glyph, gCol = "▾ ", pal.Cyan
-					}
-				}
-				if drawW > 2 {
-					px := c.Screen.DrawText(drawX, y, 2, glyph, gCol, cellBG, vt.AttrBold)
-					drawW -= px - drawX
-					drawX = px
-				}
-				if node.collapsed && node.descendants > 0 {
-					val = fmt.Sprintf("%s (+%d)", val, node.descendants)
-				}
-			}
-			if drawW > 0 {
-				c.Screen.DrawTruncated(drawX, y, drawW, val, fg, cellBG, attr)
-			}
-			c.Screen.AddHit(render.HitZone{
-				Rect:  render.Rect{X: cx, Y: y, W: cellW, H: 1},
-				Scope: "page",
-				Kind:  "cell",
-				ID:    col,
-				Index: ri,
-				Sub:   ci,
-			})
-			cx += dw
-		}
+		c.Screen.MarkRecord(rec, render.Rect{X: tblX, Y: y, W: tblW, H: 1})
 		y++
 		if ri == cur {
 			y += c.Inset.Draw(rec.Ref(), render.Rect{X: tblX, Y: y, W: tblW, H: max(1, avail-1)})
@@ -351,8 +264,7 @@ func (p *Page) drawColumnMetaStrip(
 	cols []string,
 	activeCol int,
 	widths []int,
-	visCols []int,
-	hasLeft, hasRight bool,
+	view grid.View,
 	rec domain.Record,
 	hasRec bool,
 ) {
@@ -367,8 +279,8 @@ func (p *Page) drawColumnMetaStrip(
 	leftX := bodyX
 	rightLimit := tblX + tblW
 
-	if hasRight && len(visCols) > 0 {
-		hiddenR := len(cols) - 1 - visCols[len(visCols)-1]
+	if view.Right && len(view.Cols) > 0 {
+		hiddenR := len(cols) - 1 - view.Cols[len(view.Cols)-1]
 		label := "▶"
 		if hiddenR > 0 {
 			label = fmt.Sprintf("+%d cols ▶", hiddenR)
@@ -382,8 +294,8 @@ func (p *Page) drawColumnMetaStrip(
 		}
 	}
 
-	if hasLeft && len(visCols) > 0 {
-		label := fmt.Sprintf("◀ +%d ", visCols[0])
+	if view.Left && len(view.Cols) > 0 {
+		label := fmt.Sprintf("◀ +%d ", view.Cols[0])
 		leftX = c.Screen.DrawText(leftX, y, max(0, rightLimit-leftX), label, pal.Cyan, pal.Bg, vt.AttrBold)
 	}
 
@@ -413,59 +325,21 @@ func (p *Page) drawColumnMetaStrip(
 	}
 }
 
-func (p *Page) drawTableHeader(
-	c page.Canvas,
-	tblX, bodyX, y, tblW int,
-	kind string,
-	cols []string,
-	activeCol int,
-	visCols, visWidths []int,
-	focused bool,
-	scope string,
-) {
-	pal := c.Palette
-	c.Screen.FillRect(render.Rect{X: tblX, Y: y, W: tblW, H: 1}, ' ', pal.Muted, pal.Surface, 0)
-	cx := bodyX
-	for vi, ci := range visCols {
-		col := cols[ci]
-		dw := visWidths[vi]
-		cellW := max(1, dw-1)
-
-		label := strings.ToUpper(col)
-		if p.sortCol[kind] == col && p.sortDir[kind] != 0 {
-			if p.sortDir[kind] > 0 {
-				label += " ▲"
-			} else {
-				label += " ▼"
-			}
+// head is the name of a column, with the way it is sorted.
+func (p *Page) head(kind, col string, pal render.Palette) grid.Head {
+	h := grid.Head{Text: strings.ToUpper(col), FG: pal.Blue}
+	if dir := p.sortDir[kind]; p.sortCol[kind] == col && dir != 0 {
+		h.FG = pal.Emerald
+		if dir > 0 {
+			h.Text += " ▲"
+		} else {
+			h.Text += " ▼"
 		}
-
-		fg := pal.Blue
-		bg := pal.Surface
-		attr := vt.AttrBold
-		if p.isColExpanded(kind, col) {
-			fg = pal.Amber
-		} else if p.sortCol[kind] == col && p.sortDir[kind] != 0 {
-			fg = pal.Emerald
-		}
-
-		if focused && ci == activeCol {
-			switch scope {
-			case scopeColumn:
-				fg = pal.Bg
-				bg = pal.Focus
-				c.Screen.FillRect(render.Rect{X: cx, Y: y, W: cellW, H: 1}, ' ', fg, bg, attr)
-			case scopeCell:
-				fg = pal.Focus
-				bg = pal.FocusBg
-				attr |= vt.AttrUnderline
-				c.Screen.FillRect(render.Rect{X: cx, Y: y, W: cellW, H: 1}, ' ', fg, bg, attr)
-			}
-		}
-
-		c.Screen.DrawTruncated(cx, y, cellW, label, fg, bg, attr)
-		cx += dw
 	}
+	if p.isColExpanded(kind, col) {
+		h.FG = pal.Amber
+	}
+	return h
 }
 
 func (p *Page) drawCellPeekBar(
@@ -488,11 +362,7 @@ func (p *Page) drawCellPeekBar(
 
 	cx := x + 1
 	endX := x + w - 1
-	scopeTag := strings.ToUpper(scope)
-	if scope == scopeColumn {
-		scopeTag = "COL"
-	}
-	cx = c.Screen.DrawText(cx, y, max(0, endX-cx), scopeTag, pal.Cyan, bg, vt.AttrBold)
+	cx = c.Screen.DrawText(cx, y, max(0, endX-cx), grid.ScopeLabel(scope), pal.Cyan, bg, vt.AttrBold)
 	cx = c.Screen.DrawText(cx, y, max(0, endX-cx), fmt.Sprintf(" %d/%d ", activeCol+1, totalCols), pal.Muted, bg, 0)
 
 	typeLbl := propertyTypeLabel(sc, rec, col)
@@ -551,7 +421,7 @@ func (p *Page) drawCellInspector(
 	}
 
 	bodyLines := max(1, r.H-1)
-	wrapped := wrapCellLines(rawVal, max(1, r.W-4), bodyLines)
+	wrapped := grid.Wrap(rawVal, max(1, r.W-4), bodyLines)
 	for i, line := range wrapped {
 		fg := pal.Text
 		var attr vt.Attr

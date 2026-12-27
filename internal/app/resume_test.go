@@ -227,3 +227,73 @@ func TestABrokenPageCostsOnlyItself(t *testing.T) {
 		t.Errorf("came back to %s", b.ui.currentPage())
 	}
 }
+
+// TestAnUpdateKeepsTheTitleOfAnItem: the item under the pen has a title of its own, and the text
+// that is written goes into its body. A fold beside it stays closed.
+func TestAnUpdateKeepsTheTitleOfAnItem(t *testing.T) {
+	a := demoWindow(t)
+	create := func(kind string, props map[string]any) domain.Ref {
+		rec, err := a.store.Create(t.Context(), kind, "", props)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rec.Ref()
+	}
+	list := create("checklist", map[string]any{"title": "L", "order": -100})
+	item := create("checklist_item", map[string]any{"checklistId": list.ID, "title": "Own title", "body": "Text", "order": 1})
+	parent := create("checklist_item", map[string]any{"checklistId": list.ID, "title": "Parent", "order": 2})
+	create("checklist_item", map[string]any{"checklistId": list.ID, "parentId": parent.ID, "title": "Child", "order": 3})
+	a.reloadCache()
+	a.switchPage(pageChecklists)
+	p, _ := a.hosted.page(pageChecklists)
+	a.do(p, page.Show{Record: mustRecord(t, a, list)})
+	a.do(p, page.Command{Name: "focus_items"})
+	a.do(p, page.Command{Name: "fold:collapse", Arg: parent.ID})
+	a.do(p, page.Select{Index: 0})
+	press(a, "A")
+	typeText(a, " more")
+	if f, _ := a.factsOf(pageChecklists); f.Extra["editID"] != item.ID || f.Cursor.Size != 2 {
+		t.Fatalf("not writing the item with the fold closed: %+v", f)
+	}
+	b := restarted(t, a)
+	if f, _ := b.factsOf(pageChecklists); f.Extra["editID"] != item.ID || f.Cursor.Size != 2 {
+		t.Fatalf("came back to %+v", f)
+	}
+	typeText(b, "!")
+	press(b, "esc")
+	if rec := mustRecord(t, b, item); rec.StringProp("title") != "Own title" || rec.StringProp("body") != "Text more!" {
+		t.Errorf("the item is %q with %q", rec.StringProp("title"), rec.StringProp("body"))
+	}
+}
+
+func mustRecord(t *testing.T, a *App, ref domain.Ref) domain.Record {
+	t.Helper()
+	rec, err := a.store.Get(t.Context(), ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rec
+}
+
+// TestADialogDoesNotComeBack: what its answer was for is gone. The page that shares its state
+// with the picker does come back, before the picker opens.
+func TestADialogDoesNotComeBack(t *testing.T) {
+	a := demoWindow(t)
+	root, other := t.TempDir(), t.TempDir()
+	a.openHostedPage(pageFiles, page.Show{Record: domain.Record{Kind: "dir", Props: map[string]any{"path": root}}})
+	a.switchPage(pageData)
+	a.lookForFile(root)
+	b := restarted(t, a)
+	if b.ui.hasOverlay() {
+		t.Fatalf("%s is open, and nobody waits for its answer", b.ui.currentOverlay())
+	}
+	b.lookForFile(other)
+	press(b, "esc")
+	b.switchPage(pageFiles)
+	b.RenderFrame(io.Discard)
+	p, _ := b.hosted.page(pageFiles)
+	raw, _ := json.Marshal(p.(page.Keeper).Keep(newPageSnapshot(b)))
+	if !strings.Contains(string(raw), `"dir":"`+other) {
+		t.Errorf("the page went back to the folder of before: %s", raw)
+	}
+}

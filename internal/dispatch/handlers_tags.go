@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -67,6 +68,16 @@ func (d *Dispatcher) dispatchTagAction(ctx context.Context, actionID string, arg
 		updated, err := d.syncRecordTags(ctx, rec, nextTags)
 		if err != nil {
 			return Result{}, err
+		}
+		if quoted := updated.MentionedTags(); domain.HasTagName(quoted, canonName) { // now it is meant
+			quoted = slices.DeleteFunc(quoted, func(t string) bool { return strings.EqualFold(t, canonName) })
+			patch := map[string]any{"tags": updated.Tags(), domain.MentionedTags: nil}
+			if len(quoted) > 0 {
+				patch[domain.MentionedTags] = quoted
+			}
+			if updated, err = d.store.Patch(ctx, updated.Ref(), patch); err != nil {
+				return Result{}, err
+			}
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Tagged %s with #%s", rec.Title(), canonName), Done: updated}, nil
 

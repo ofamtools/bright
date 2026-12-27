@@ -1,12 +1,10 @@
 package textedit
 
 import (
+	_ "embed"
+	"encoding/json"
 	"sync"
 	"unicode"
-
-	"bright/internal/catalog"
-	"bright/internal/domain"
-	"bright/internal/keymap"
 )
 
 type undoSnap struct {
@@ -138,6 +136,28 @@ func (b *Buffer) InsertText(s string) {
 	b.insertRunes([]rune(s))
 }
 
+// ReplaceBeforeCaret atomically replaces back runes immediately before the cursor with s,
+// recording a single undo snapshot so prefix completions and register pastes undo cleanly.
+func (b *Buffer) ReplaceBeforeCaret(back int, s string) {
+	if back < 0 {
+		back = 0
+	}
+	if back > b.cursor {
+		back = b.cursor
+	}
+	if back == 0 && s == "" {
+		return
+	}
+	b.pushUndo()
+	if back > 0 {
+		b.runes = append(b.runes[:b.cursor-back], b.runes[b.cursor:]...)
+		b.cursor -= back
+	}
+	if s != "" {
+		b.insertRunes([]rune(s))
+	}
+}
+
 // TypeRune inserts one typed character. A run of typing shares one undo step.
 func (b *Buffer) TypeRune(r rune) { b.insertRunes([]rune{r}) }
 
@@ -184,25 +204,33 @@ func (b *Buffer) ClampNormal() {
 	}
 }
 
+//go:embed readline.json
+var readlineJSON []byte
+
+// defaultReadline is the operation of each key, for programs with no bindings of their own.
 var defaultReadline = sync.OnceValue(func() map[string]string {
-	r := keymap.NewResolver(catalog.NewDefault(), nil)
 	ops := map[string]string{}
-	for _, binding := range r.ActiveBindings(domain.Facts{MajorMode: "insert"}) {
-		if binding.Action == "ui.readline" {
-			ops[binding.Key], _ = binding.Args["operation"].(string)
-		}
+	if err := json.Unmarshal(readlineJSON, &ops); err != nil {
+		panic("textedit: readline.json: " + err.Error())
 	}
 	return ops
 })
 
+// Key is a key as it was pressed: its name, such as ctrl+a, and the character that it types,
+// or 0.
+type Key interface {
+	Pressed() (name string, char rune)
+}
+
 // HandleReadline is the standalone buffer entry point. Application input
 // resolves live user bindings before calling ApplyReadline directly.
-func (b *Buffer) HandleReadline(k keymap.Key) bool {
-	if op, ok := defaultReadline()[k.Name]; ok {
+func (b *Buffer) HandleReadline(k Key) bool {
+	name, char := k.Pressed()
+	if op, ok := defaultReadline()[name]; ok {
 		return b.ApplyReadline(op)
 	}
-	if k.Rune != 0 {
-		b.insertRunes([]rune{k.Rune})
+	if char != 0 {
+		b.insertRunes([]rune{char})
 		return true
 	}
 	return false

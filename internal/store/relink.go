@@ -127,7 +127,7 @@ func (s *Store) Relink(ctx context.Context, oldRef, newRef domain.Ref) (RelinkRe
 	after.Kind = newRef.Kind
 	after.ID = newRef.ID
 	after.UpdatedAt = now
-	after.Epoch = s.epoch.Add(1)
+	after.Epoch = s.moveEpochLocked(replaced(oldRef), replaced(newRef))
 	if rewrittenSelf, changed := rewritePropsForRelink(after, schemaByKind[after.Kind], oldRef, newRef); changed {
 		after.Props = rewrittenSelf
 	}
@@ -182,7 +182,7 @@ func (s *Store) Relink(ctx context.Context, oldRef, newRef domain.Ref) (RelinkRe
 			s.mu.Unlock()
 			return RelinkResult{}, fmt.Errorf("marshal cascaded props for %s: %w", rec.Ref(), merr)
 		}
-		ep := s.epoch.Add(1)
+		ep := s.moveEpochLocked(wrote(rec.Ref()))
 		if _, uerr := tx.ExecContext(ctx,
 			`UPDATE records SET props_json=?, updated_at=?, epoch=? WHERE kind=? AND id=?`,
 			string(raw), nowStr, ep, rec.Kind, rec.ID,
@@ -225,7 +225,7 @@ func (s *Store) Relink(ctx context.Context, oldRef, newRef domain.Ref) (RelinkRe
 		return RelinkResult{}, fmt.Errorf("append relink audit event: %w", err)
 	}
 
-	if err := tx.Commit(); err != nil {
+	if err := s.commitLocked(tx); err != nil {
 		s.mu.Unlock()
 		return RelinkResult{}, err
 	}

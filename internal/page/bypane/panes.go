@@ -86,15 +86,23 @@ func byPane(recs func(yield func(domain.Record) bool), keep func(domain.Record) 
 }
 
 func load(s page.Snapshot) records {
+	showCodeFiles := s.Flag(domain.CodeFileInArtifactsSetting, false)
 	r := records{
-		turns:     byPane(s.Records("turn"), nil),
-		documents: byPane(s.Records("document"), nil),
-		prs:       byPane(s.Records("pr"), nil),
+		turns: byPane(s.Records("turn"), nil),
+		documents: byPane(s.Records("document"), func(rec domain.Record) bool {
+			return showCodeFiles || !domain.ShouldFileAsCodeFile(rec)
+		}),
+		prs: byPane(s.Records("pr"), nil),
 		services: byPane(s.Records("service"), func(rec domain.Record) bool {
 			return cmp.Or(rec.StringProp("status"), "running") == "running"
 		}),
 		senders:   talk.LoadSenders(s),
 		topicRows: s.Flag(domain.ByPaneTopicRowsSetting, true),
+	}
+	if showCodeFiles {
+		for paneID, recs := range byPane(s.Records(domain.CodeFileKind), nil) {
+			r.documents[paneID] = append(r.documents[paneID], recs...)
+		}
 	}
 	if s.Flag(domain.ByPaneTopicsSetting, true) {
 		r.topics = talk.LoadTopics(s)
@@ -137,7 +145,7 @@ func (r records) paneRows(s page.Snapshot) []paneRow {
 		switch {
 		case !row.open:
 			row.group = groupClosed
-		case rec.StringProp("runStatus") == "needs_input":
+		case rec.StringProp("runStatus") == "needs_input" && !domain.IsShellHarness(rec.StringProp("harness")):
 			row.group, row.need = groupNeedsYou, "waits for you"
 		case rec.StringProp("runStatus") == "running":
 			row.group = groupWorking

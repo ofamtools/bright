@@ -704,6 +704,9 @@ func RunTodaySweep(ctx context.Context, st *store.Store, now time.Time) (map[str
 	sweptTurns, skippedAlreadySwept := 0, 0
 
 	for _, tr := range allTurns {
+		if domain.IsShellHarness(tr.StringProp("harness")) {
+			continue
+		}
 		if tr.StringProp("source") == "today-sweep" || tr.HasTag("today-sweep") || (tr.CreatedAt.Before(dayStart) && tr.UpdatedAt.Before(dayStart)) {
 			continue
 		}

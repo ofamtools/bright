@@ -4,10 +4,124 @@ import (
 	"iter"
 	"slices"
 	"strings"
+	"time"
 )
 
 // DateISO is the layout of todayDate, todayHistory and every Today list.
 const DateISO = "2006-01-02"
+
+// Today filter views on the Tasks page (Y) and their opt-out setting.
+const (
+	TodayViewsSetting        = "ui.tasks_today_views"
+	TodayViewAssigned        = "assigned"
+	TodayViewCreatedModified = "created_modified"
+)
+
+// TodayViews returns the ordered Today filter views on the Tasks page.
+func TodayViews() []string {
+	return []string{TodayViewAssigned, TodayViewCreatedModified}
+}
+
+// NormalizeTodayView normalizes a Today filter view name to a canonical ID.
+func NormalizeTodayView(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case TodayViewCreatedModified, "created", "modified", "created, modified", "created & modified", "activity":
+		return TodayViewCreatedModified
+	default:
+		return TodayViewAssigned
+	}
+}
+
+// TaskTouchedOnDate reports whether task was created or modified on date (YYYY-MM-DD)
+// in loc (defaulting to time.Local when loc is nil). Zero timestamps never match.
+func TaskTouchedOnDate(task Record, date string, loc *time.Location) bool {
+	date = strings.TrimSpace(date)
+	if date == "" {
+		return false
+	}
+	if loc == nil {
+		loc = time.Local
+	}
+	if !task.CreatedAt.IsZero() && task.CreatedAt.In(loc).Format(DateISO) == date {
+		return true
+	}
+	if !task.UpdatedAt.IsZero() && task.UpdatedAt.In(loc).Format(DateISO) == date {
+		return true
+	}
+	return false
+}
+
+// TodayMembership describes why a task belongs to a local calendar date across
+// the Assigned and Created & Modified Today views.
+type TodayMembership struct {
+	Date        string
+	AssignedOwn bool
+	Inherited   bool
+	ParentTitle string
+	Created     bool
+	Modified    bool
+}
+
+// IsAssigned reports whether the task is in the Assigned view on Date.
+func (m TodayMembership) IsAssigned() bool { return m.AssignedOwn || m.Inherited }
+
+// IsActivity reports whether the task is in the Created & Modified view on Date.
+func (m TodayMembership) IsActivity() bool { return m.Created || m.Modified }
+
+// Any reports whether the task belongs to either Today view on Date.
+func (m TodayMembership) Any() bool { return m.IsAssigned() || m.IsActivity() }
+
+// ActivityLabel returns a concise human-readable label for Created & Modified status.
+func (m TodayMembership) ActivityLabel() string {
+	switch {
+	case m.Created && m.Modified:
+		return "created & modified"
+	case m.Created:
+		return "created"
+	case m.Modified:
+		return "modified"
+	default:
+		return ""
+	}
+}
+
+// AssignedLabel returns a concise human-readable label for Assigned status.
+func (m TodayMembership) AssignedLabel() string {
+	switch {
+	case m.AssignedOwn:
+		return "assigned"
+	case m.Inherited:
+		return "via parent"
+	default:
+		return ""
+	}
+}
+
+// TaskTodayMembership computes whether task belongs to Assigned (own mark or via parent)
+// and/or Created & Modified on date in loc.
+func TaskTodayMembership(task Record, date string, assigned DayTasks, loc *time.Location) TodayMembership {
+	date = strings.TrimSpace(date)
+	m := TodayMembership{Date: date}
+	if date == "" {
+		return m
+	}
+	if loc == nil {
+		loc = time.Local
+	}
+	if TaskOnDate(task, date) {
+		m.AssignedOwn = true
+	} else if parent, ok := assigned.MarkedAbove(task.ID); ok {
+		m.Inherited = true
+		m.ParentTitle = parent.Title()
+	}
+	if !task.CreatedAt.IsZero() && task.CreatedAt.In(loc).Format(DateISO) == date {
+		m.Created = true
+	}
+	if !task.UpdatedAt.IsZero() && task.UpdatedAt.In(loc).Format(DateISO) == date {
+		m.Modified = true
+	}
+	return m
+}
 
 // TaskDates returns the days a task was on a Today list, the current one first.
 func TaskDates(task Record) []string {
@@ -45,6 +159,13 @@ func NewDayTasks(tree []Record, date string, subtasks bool) DayTasks {
 // NewAnyDayTasks is like NewDayTasks for the tasks marked for any day.
 func NewAnyDayTasks(tree []Record, subtasks bool) DayTasks {
 	return newDayTasks(tree, subtasks, func(t Record) bool { return len(TaskDates(t)) > 0 })
+}
+
+// NewActivityDayTasks works out the tasks created or modified on date (in loc).
+// Subtasks do not inherit their parent's timestamps, while Rows still keeps ancestor
+// rows so matched subtasks stay nested in tree order.
+func NewActivityDayTasks(tree []Record, date string, loc *time.Location) DayTasks {
+	return newDayTasks(tree, false, func(t Record) bool { return TaskTouchedOnDate(t, date, loc) })
 }
 
 func newDayTasks(tree []Record, subtasks bool, isMarked func(Record) bool) DayTasks {

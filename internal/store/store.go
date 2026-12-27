@@ -38,6 +38,7 @@ type Store struct {
 	subscribers map[int]func(domain.Event)
 	nextSubID   int
 	outside     outsideWatch
+	changes     changeLog
 	guards      writeGuards
 }
 
@@ -98,9 +99,12 @@ func (s *Store) Epoch() int64 {
 }
 
 // BumpEpoch advances the local store epoch when an out-of-process writer (e.g. bright daemon)
-// notifies this client that SQLite WAL state has changed.
+// notifies this client that SQLite WAL state has changed. Nobody knows then what is another, so
+// who shows the data reads all of them again.
 func (s *Store) BumpEpoch() int64 {
-	return s.epoch.Add(1)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.moveEpochBlindLocked()
 }
 
 // Subscribe registers a callback invoked after every committed mutation event.
@@ -182,6 +186,7 @@ CREATE INDEX IF NOT EXISTS idx_events_undone ON events(seq) WHERE kind = 'record
 	if err := s.db.QueryRow(`SELECT MAX(epoch) FROM records`).Scan(&maxEpoch); err == nil && maxEpoch.Valid {
 		s.epoch.Store(maxEpoch.Int64)
 	}
+	s.changes.begin(s.epoch.Load())
 	return nil
 }
 
@@ -191,6 +196,29 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 	kind = strings.TrimSpace(kind)
 	if kind == "" {
 		return domain.Record{}, errors.New("kind is required")
+	}
+	cleanProps := make(map[string]any, len(props))
+	maps.Copy(cleanProps, props)
+	tagged := s.readTags(ctx, kind, cleanProps)
+	cleanProps = tagged.write()
+	if kind == "task" {
+		normalizeNewTaskProps(cleanProps)
+	}
+	if _, explicitTags := cleanProps["tags"]; !explicitTags {
+		if autoTags := domain.AutoTagsForKind(kind); len(autoTags) > 0 {
+			cleanProps["tags"] = autoTags
+		}
+	}
+	tagged.fillNew(cleanProps)
+	now := time.Now().UTC()
+	head := domain.Record{Kind: kind, ID: id, CreatedAt: now, UpdatedAt: now}
+	if err := tagged.fillCore(&head); err != nil {
+		return domain.Record{}, err
+	}
+	if id = head.ID; head.Kind != kind {
+		if kind = head.Kind; kind == "task" {
+			normalizeNewTaskProps(cleanProps)
+		}
 	}
 	if strings.TrimSpace(id) == "" {
 		if kind == "pane" {
@@ -202,21 +230,6 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 			id = domain.NewID(kind)
 		}
 	}
-	cleanProps := make(map[string]any, len(props))
-	maps.Copy(cleanProps, props)
-	if kind == "task" {
-		normalizeNewTaskProps(cleanProps)
-	}
-	if _, explicitTags := cleanProps["tags"]; !explicitTags {
-		if autoTags := domain.AutoTagsForKind(kind); len(autoTags) > 0 {
-			cleanProps["tags"] = autoTags
-		}
-	}
-	if domain.SupportsInlineAutoTags(kind) {
-		if inlineTags := domain.ExtractInlineHashtagsFromProps(cleanProps); len(inlineTags) > 0 && s.inlineAutoTagEnabled(ctx) {
-			applyInlineAutoTagsToProps(cleanProps, inlineTags)
-		}
-	}
 	label := s.LabelPropForKind(ctx, kind)
 	if _, explicit := cleanProps[label]; !explicit {
 		cleanProps[label] = domain.Record{Kind: kind, ID: id, Props: cleanProps}.DerivedLabel()
@@ -224,13 +237,11 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 	if err := s.guardNew(ctx, kind, id, cleanProps); err != nil {
 		return domain.Record{}, err
 	}
-	now := time.Now().UTC()
 	if kind == "task" {
 		stampTaskCompletedAt(false, cleanProps, cleanProps, now)
 	}
 	stampSetBy(kind, nil, cleanProps, cleanProps)
 	stampPageNews(ctx, kind, nil, cleanProps, cleanProps, now)
-	ep := s.epoch.Add(1)
 	s.mu.Lock()
 	db, err := s.openDBLocked()
 	if err != nil {
@@ -246,6 +257,7 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 	if nRec, err := s.getLocked(ctx, domain.Ref{Kind: "noun", ID: kind}); err == nil {
 		schema = nRec.NounSchema()
 	}
+	ep := s.moveEpochLocked(wrote(domain.Ref{Kind: kind, ID: id}))
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		s.mu.Unlock()
@@ -253,7 +265,7 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 	}
 	_, err = tx.ExecContext(ctx,
 		`INSERT INTO records(kind, id, props_json, created_at, updated_at, epoch) VALUES(?, ?, ?, ?, ?, ?)`,
-		kind, id, string(raw), now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano), ep,
+		kind, id, string(raw), head.CreatedAt.Format(time.RFC3339Nano), head.UpdatedAt.Format(time.RFC3339Nano), ep,
 	)
 	if err != nil {
 		_ = tx.Rollback()
@@ -264,8 +276,8 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 		ID:        id,
 		Kind:      kind,
 		Props:     cleanProps,
-		CreatedAt: now,
-		UpdatedAt: now,
+		CreatedAt: head.CreatedAt,
+		UpdatedAt: head.UpdatedAt,
 		Epoch:     ep,
 	}
 	if err := syncRefRelationsTx(ctx, tx, rec, schema, now); err != nil {
@@ -287,7 +299,7 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 		s.mu.Unlock()
 		return domain.Record{}, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.commitLocked(tx); err != nil {
 		s.mu.Unlock()
 		return domain.Record{}, err
 	}
@@ -304,6 +316,7 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 	if kind == "noun" {
 		_, _, _ = s.EnsureNounTailor(ctx, rec)
 	}
+	s.makeByTags(ctx, tagged, rec)
 	return rec.Clone(), nil
 }
 
@@ -384,7 +397,7 @@ func (s *Store) Delete(ctx context.Context, ref domain.Ref) error {
 		s.mu.Unlock()
 		return err
 	}
-	s.epoch.Add(1)
+	s.moveEpochLocked(replaced(ref))
 	ev, err := s.appendEventTx(ctx, tx, "record.deleted", ref, map[string]any{
 		"before":    before,
 		"relations": incidentRels,
@@ -394,7 +407,7 @@ func (s *Store) Delete(ctx context.Context, ref domain.Ref) error {
 		s.mu.Unlock()
 		return err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.commitLocked(tx); err != nil {
 		s.mu.Unlock()
 		return err
 	}
@@ -429,7 +442,6 @@ func (s *Store) List(ctx context.Context, q domain.Query) ([]domain.Record, erro
 	}
 	defer rows.Close()
 
-	search := domain.CompileFilterMode(q.Mode, q.Search)
 	var out []domain.Record
 	for rows.Next() {
 		var kind, id, raw, createdStr, updatedStr string
@@ -450,39 +462,47 @@ func (s *Store) List(ctx context.Context, q domain.Query) ([]domain.Record, erro
 		return nil, err
 	}
 
-	if !search.IsEmpty() {
+	return arrange(q, out, func(kind string) string {
+		noun, _ := s.getLocked(ctx, domain.Ref{Kind: "noun", ID: kind})
+		return noun.NounSchema().EffectiveLabelProp()
+	}), nil
+}
+
+// arrange searches, sorts and cuts records that passed the filters of q and are in the order of
+// the table. It uses recs itself. labelOf is the property that names a record of a kind.
+func arrange(q domain.Query, recs []domain.Record, labelOf func(kind string) string) []domain.Record {
+	if search := domain.CompileFilterMode(q.Mode, q.Search); !search.IsEmpty() {
 		labels := map[string]string{}
 		scores := map[domain.Ref]int{}
-		filtered := out[:0]
-		for _, rec := range out {
+		found := recs[:0]
+		for _, rec := range recs {
 			if labels[rec.Kind] == "" {
-				schema, _ := s.getLocked(ctx, domain.Ref{Kind: "noun", ID: rec.Kind})
-				labels[rec.Kind] = schema.NounSchema().EffectiveLabelProp()
+				labels[rec.Kind] = labelOf(rec.Kind)
 			}
 			if score, ok := search.MatchRecord(rec, labels[rec.Kind]); ok {
-				filtered = append(filtered, rec)
+				found = append(found, rec)
 				scores[rec.Ref()] = score
 			}
 		}
-		out = filtered
+		recs = found
 		if q.SortBy == "" {
-			sort.SliceStable(out, func(i, j int) bool { return scores[out[i].Ref()] > scores[out[j].Ref()] })
+			sort.SliceStable(recs, func(i, j int) bool { return scores[recs[i].Ref()] > scores[recs[j].Ref()] })
 		}
 	}
 	if q.SortBy != "" {
-		sort.SliceStable(out, func(i, j int) bool {
-			a := strings.ToLower(out[i].StringProp(q.SortBy))
-			b := strings.ToLower(out[j].StringProp(q.SortBy))
+		sort.SliceStable(recs, func(i, j int) bool {
+			a := strings.ToLower(recs[i].StringProp(q.SortBy))
+			b := strings.ToLower(recs[j].StringProp(q.SortBy))
 			if q.Desc {
 				return a > b
 			}
 			return a < b
 		})
 	}
-	if q.Limit > 0 && len(out) > q.Limit {
-		out = out[:q.Limit]
+	if q.Limit > 0 && len(recs) > q.Limit {
+		recs = recs[:q.Limit]
 	}
-	return out, nil
+	return recs
 }
 
 // Kinds returns every distinct noun kind currently present across schemas and records.
@@ -622,7 +642,7 @@ func (s *Store) Relate(ctx context.Context, from domain.Ref, edge string, to dom
 		s.mu.Unlock()
 		return domain.Relation{}, err
 	}
-	s.epoch.Add(1)
+	s.moveEpochLocked(linked(from))
 	rel := domain.Relation{From: from, Edge: edge, To: to, Meta: meta, CreatedAt: now}
 	ev, err := s.appendEventTx(ctx, tx, "relation.created", from, map[string]any{
 		"relation": rel,
@@ -632,7 +652,7 @@ func (s *Store) Relate(ctx context.Context, from domain.Ref, edge string, to dom
 		s.mu.Unlock()
 		return domain.Relation{}, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.commitLocked(tx); err != nil {
 		s.mu.Unlock()
 		return domain.Relation{}, err
 	}
@@ -665,7 +685,7 @@ func (s *Store) Unrelate(ctx context.Context, from domain.Ref, edge string, to d
 		s.mu.Unlock()
 		return err
 	}
-	s.epoch.Add(1)
+	s.moveEpochLocked(linked(from))
 	ev, err := s.appendEventTx(ctx, tx, "relation.deleted", from, map[string]any{
 		"edge": edge,
 		"to":   to,
@@ -675,7 +695,7 @@ func (s *Store) Unrelate(ctx context.Context, from domain.Ref, edge string, to d
 		s.mu.Unlock()
 		return err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.commitLocked(tx); err != nil {
 		s.mu.Unlock()
 		return err
 	}
@@ -952,24 +972,6 @@ func (s *Store) DefaultHarness(ctx context.Context) string {
 	return "claude"
 }
 
-func (s *Store) inlineAutoTagEnabled(ctx context.Context) bool {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.inlineAutoTagEnabledLocked(ctx)
-}
-
-func (s *Store) inlineAutoTagEnabledLocked(ctx context.Context) bool {
-	rec, err := s.getLocked(ctx, domain.Ref{Kind: "setting", ID: "ui.inline_autotag"})
-	if err != nil {
-		return true
-	}
-	v, ok := rec.Prop("value")
-	if !ok || v == nil {
-		return true
-	}
-	return domain.Truthy(v)
-}
-
 func applyInlineAutoTagsToProps(props map[string]any, inlineTags []string) {
 	if len(inlineTags) == 0 {
 		return
@@ -1063,7 +1065,7 @@ func (s *Store) appendEventTx(ctx context.Context, tx *sql.Tx, kind string, ref 
 		return domain.Event{}, err
 	}
 	seq, _ := res.LastInsertId()
-	s.outside.wroteEvent(seq)
+	s.outside.stageEvent(tx, seq)
 	return domain.Event{
 		Seq:       seq,
 		Timestamp: now,

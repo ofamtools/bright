@@ -10,6 +10,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/list"
 	"bright/internal/render"
+	"bright/internal/store"
 	"bright/internal/textedit"
 )
 
@@ -69,6 +70,7 @@ const (
 	overlayAbout    overlayKind = "about"
 	overlayTasks    overlayKind = "tasks"
 	overlayFiles    overlayKind = "files"
+	overlayReader   overlayKind = "reader"
 	overlayCopyMode overlayKind = "copy_mode"
 	overlayMessages overlayKind = "messages"
 )
@@ -82,6 +84,10 @@ type navEntry struct {
 }
 
 type dataCache struct {
+	stored         *store.Mirror
+	from           listInputs       // what the lists were made with, besides the records
+	listed         map[string]int64 // the load that last made the list of a noun, "" for all
+	keys           []domain.Record  // what the keymap has
 	dotRecords     map[domain.Ref]domain.Record
 	dotRels        []domain.Relation
 	dotLoadErr     string
@@ -109,6 +115,7 @@ type dataCache struct {
 	videos         []domain.Record
 	links          []domain.Record
 	documents      []domain.Record
+	codeFiles      []domain.Record
 	contexts       []domain.Record
 	dirs           []domain.Record
 	files          []domain.Record
@@ -218,6 +225,7 @@ func (c *dataCache) projectList() []domain.Record       { return c.projects }
 func (c *dataCache) contextList() []domain.Record       { return c.contexts }
 func (c *dataCache) dirList() []domain.Record           { return c.dirs }
 func (c *dataCache) fileList() []domain.Record          { return c.files }
+func (c *dataCache) codeFileList() []domain.Record      { return c.codeFiles }
 func (c *dataCache) viewList() []domain.Record          { return c.views }
 func (c *dataCache) promptList() []domain.Record        { return c.prompts }
 func (c *dataCache) scopeList() []domain.Record         { return c.scopes }
@@ -225,21 +233,6 @@ func (c *dataCache) checklistList() []domain.Record     { return c.checklists }
 func (c *dataCache) checklistItemList() []domain.Record { return c.checklistItems }
 func (c *dataCache) schemaList() []domain.NounSchema    { return c.schemas }
 func (c *dataCache) currentPalette() render.Palette     { return c.palette }
-func (c *dataCache) loadProjectIndex(idx *projectIndex, version int64, tasks *taskIndex) {
-	idx.load(version, c.projects, c.dotRecords, c.dotRels, tasks)
-}
-func (c *dataCache) setViews(v []domain.Record)   { c.views = v }
-func (c *dataCache) setPrompts(p []domain.Record) { c.prompts = p }
-func (c *dataCache) setScopes(s []domain.Record)  { c.scopes = s }
-func (c *dataCache) setChecklists(lists, items []domain.Record) {
-	c.checklists = lists
-	c.checklistItems = items
-}
-func (c *dataCache) setProjectExtras(contexts, dirs []domain.Record) {
-	c.contexts = contexts
-	c.dirs = dirs
-}
-func (c *dataCache) setFiles(files []domain.Record) { c.files = files }
 func (c *dataCache) projectMembers(id string) map[domain.Ref]bool {
 	return c.projectSet[id]
 }
@@ -292,56 +285,6 @@ func (c *dataCache) settingString(id, fallback string) string {
 	}
 	return fallback
 }
-func (c *dataCache) filterByProject(projFilter string, match func(domain.Record) bool) {
-	if projFilter == "" {
-		return
-	}
-	members := c.projectSet[projFilter]
-	keep := func(list []domain.Record) []domain.Record {
-		if len(members) == 0 && match == nil {
-			return nil
-		}
-		out := make([]domain.Record, 0, len(list))
-		for _, r := range list {
-			if members[r.Ref()] || (match != nil && match(r)) {
-				out = append(out, r)
-			}
-		}
-		return out
-	}
-	c.tasks = keep(c.tasks)
-	c.turns, c.storedTurns = keep(c.turns), keep(c.storedTurns)
-	c.prs = keep(c.prs)
-	c.slackMsgs = keep(c.slackMsgs)
-	c.videos = keep(c.videos)
-	c.links = keep(c.links)
-	c.documents = keep(c.documents)
-	c.contexts = keep(c.contexts)
-	c.dirs = keep(c.dirs)
-	c.files = keep(c.files)
-	c.snippets = keep(c.snippets)
-	c.questions = keep(c.questions)
-	c.decisions = keep(c.decisions)
-	c.lanes = keep(c.lanes)
-	c.services = keep(c.services)
-	c.summaryReports = keep(c.summaryReports)
-	c.savedPanes = keep(c.savedPanes)
-	c.runs = keep(c.runs)
-	c.worktrees = keep(c.worktrees)
-	c.checklists = keep(c.checklists)
-	keptLists := make(map[string]bool, len(c.checklists))
-	for _, cl := range c.checklists {
-		keptLists[cl.ID] = true
-	}
-	filteredItems := make([]domain.Record, 0, len(c.checklistItems))
-	for _, it := range c.checklistItems {
-		if keptLists[it.StringProp("checklistId")] || members[it.Ref()] || (match != nil && match(it)) {
-			filteredItems = append(filteredItems, it)
-		}
-	}
-	c.checklistItems = filteredItems
-}
-
 func (u *uiState) activeProject() string              { return u.activeProjectFilter }
 func (u *uiState) onPage(id pageID) bool              { return u.page == id }
 func (u *uiState) currentPage() pageID                { return u.page }
@@ -351,9 +294,6 @@ func (u *uiState) cachedContexts() []domain.Record    { return u.cache.contextLi
 func (u *uiState) cachedDirs() []domain.Record        { return u.cache.dirList() }
 func (u *uiState) cachedSchemas() []domain.NounSchema { return u.cache.schemaList() }
 func (u *uiState) currentPalette() render.Palette     { return u.cache.currentPalette() }
-func (u *uiState) loadProjectIndex(idx *projectIndex, version int64, tasks *taskIndex) {
-	u.cache.loadProjectIndex(idx, version, tasks)
-}
 func (u *uiState) projectMembers(id string) map[domain.Ref]bool {
 	return u.cache.projectMembers(id)
 }
@@ -380,6 +320,17 @@ func (u *uiState) detachTerminal() {
 func (u *uiState) hasOverlay() bool                { return u.overlay != overlayNone }
 func (u *uiState) currentOverlay() overlayKind     { return u.overlay }
 func (u *uiState) currentOverlayRect() render.Rect { return u.overlayRect }
+func (u *uiState) setOverlayInsert(on bool)        { u.overlayInsert = on }
+func (u *uiState) isPasting() bool                 { return u.pasting }
+func (u *uiState) setYank(rec *domain.Record, text string) {
+	if rec != nil {
+		cp := rec.Clone()
+		u.yankRec = &cp
+	} else {
+		u.yankRec = nil
+	}
+	u.yankText = text
+}
 func (u *uiState) clearOverlay() {
 	u.overlay = overlayNone
 	u.overlayInsert = false
@@ -392,13 +343,24 @@ func (u *uiState) exitTransientModes() {
 		u.majorMode = "normal"
 	}
 }
-func (u *uiState) isSearchEditing() bool          { return u.searchEditing }
-func (c *dataCache) laneRecords() []domain.Record { return c.lanes }
-func (c *dataCache) pullRecords() []domain.Record { return c.prs }
-func (u *uiState) isWinPrefixPending() bool       { return u.winPrefixPending }
-func (u *uiState) cachedLanes() []domain.Record   { return u.cache.laneRecords() }
-func (u *uiState) cachedPulls() []domain.Record   { return u.cache.pullRecords() }
-func (u *uiState) resetOverlayScroll()            { u.overlayScroll = 0 }
+func (u *uiState) isSearchEditing() bool             { return u.searchEditing }
+func (c *dataCache) laneRecords() []domain.Record    { return c.lanes }
+func (c *dataCache) pullRecords() []domain.Record    { return c.prs }
+func (c *dataCache) profileRecords() []domain.Record { return c.profiles }
+func (c *dataCache) tagRecords() []domain.Record     { return c.tags }
+func (c *dataCache) invalidateEpoch()                { c.epoch = -1 }
+func (u *uiState) isWinPrefixPending() bool          { return u.winPrefixPending }
+func (u *uiState) cachedLanes() []domain.Record      { return u.cache.laneRecords() }
+func (u *uiState) cachedPulls() []domain.Record      { return u.cache.pullRecords() }
+func (u *uiState) cachedProfiles() []domain.Record   { return u.cache.profileRecords() }
+func (u *uiState) cachedTags() []domain.Record       { return u.cache.tagRecords() }
+func (u *uiState) setActiveTagFilter(tag string, invalidate bool) {
+	u.activeTagFilter = tag
+	if invalidate {
+		u.cache.invalidateEpoch()
+	}
+}
+func (u *uiState) resetOverlayScroll() { u.overlayScroll = 0 }
 
 func (u *uiState) settleOverlayScroll(cur, n, visible, scrolloff int) (top, bottom int) {
 	if u.overlay != u.overlayScrollKind {
@@ -492,15 +454,16 @@ func (a *App) baseFacts() domain.Facts {
 	dot, focused := a.ui.dots.Focused()
 	f := domain.Facts{
 		DotFocused: focused, DotCount: a.ui.dots.Count(), DotKind: dot.Kind, DotID: dot.Ref.ID,
-		Page:        string(a.ui.page),
-		MajorMode:   a.inputMode(),
-		FocusedKind: rec.Kind,
-		FocusedID:   rec.ID,
-		HasFocus:    hasFocus,
-		OverlayOpen: a.ui.overlay != overlayNone,
-		OverlayKind: string(a.ui.overlay),
-		LiveAttach:  a.ui.majorMode == "terminal",
-		Filtering:   a.searchBox().Text != "" || a.ui.searchEditing,
+		Page:         string(a.ui.page),
+		MajorMode:    a.inputMode(),
+		FocusedKind:  rec.Kind,
+		FocusedID:    rec.ID,
+		FocusedProps: nonEmptyProps(rec, hasFocus),
+		HasFocus:     hasFocus,
+		OverlayOpen:  a.ui.overlay != overlayNone,
+		OverlayKind:  string(a.ui.overlay),
+		LiveAttach:   a.ui.majorMode == "terminal",
+		Filtering:    a.searchBox().Text != "" || a.ui.searchEditing,
 	}
 	if _, _, at := a.tabRow(); at >= 0 {
 		f.Extra = map[string]string{"workTab": "true"}
@@ -518,6 +481,7 @@ func (a *App) baseFacts() domain.Facts {
 		f.Page, f.Extra = sideTabsPage, a.sideTabsFacts()
 		list := f
 		list.HasFocus, list.FocusedKind, list.FocusedID = false, "", ""
+		list.FocusedProps = nil
 		f.MinorModes = a.minorModesForFacts(list)
 		return f
 	}
@@ -546,37 +510,117 @@ func clampIdx(idx, n int) int {
 	return idx
 }
 
-func (a *App) minorModes(kind string, hasFocus bool) []string {
+// minorModesOf returns the minor modes rec would have if it had the focus.
+func (a *App) minorModesOf(rec domain.Record) []string {
 	return a.minorModesForFacts(domain.Facts{
-		Page:        string(a.ui.page),
-		MajorMode:   a.inputMode(),
-		FocusedKind: kind,
-		HasFocus:    hasFocus,
-		OverlayOpen: a.ui.overlay != overlayNone,
-		OverlayKind: string(a.ui.overlay),
-		LiveAttach:  a.ui.majorMode == "terminal",
+		Page:         string(a.ui.page),
+		MajorMode:    a.inputMode(),
+		FocusedKind:  rec.Kind,
+		FocusedID:    rec.ID,
+		FocusedProps: nonEmptyProps(rec, true),
+		HasFocus:     true,
+		OverlayOpen:  a.ui.overlay != overlayNone,
+		OverlayKind:  string(a.ui.overlay),
+		LiveAttach:   a.ui.majorMode == "terminal",
 	})
 }
 
+// nonEmptyProps returns the sorted non-empty property names present on rec.
+func nonEmptyProps(rec domain.Record, hasFocus bool) []string {
+	if !hasFocus || len(rec.Props) == 0 {
+		return nil
+	}
+	var out []string
+	for k, v := range rec.Props {
+		if v == nil {
+			continue
+		}
+		if s, ok := v.(string); ok && strings.TrimSpace(s) == "" {
+			continue
+		}
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// composedKinds walks kind and its NounSchema.Also graph in specificity order
+// (own noun first, then composed nouns breadth-first, cycle-safe).
+func (a *App) composedKinds(kind string) []string {
+	kind = strings.TrimSpace(kind)
+	if kind == "" {
+		return nil
+	}
+	schemas := a.nounSchemas()
+	byKind := make(map[string]domain.NounSchema, len(schemas))
+	for _, sc := range schemas {
+		byKind[sc.Kind] = sc
+	}
+	seen := map[string]bool{kind: true}
+	out := []string{kind}
+	for i := 0; i < len(out); i++ {
+		sc, ok := byKind[out[i]]
+		if !ok {
+			continue
+		}
+		for _, also := range sc.Also {
+			also = strings.TrimSpace(also)
+			if also == "" || seen[also] {
+				continue
+			}
+			seen[also] = true
+			out = append(out, also)
+		}
+	}
+	return out
+}
+
+// nounComposes reports whether recKind is or composes targetKind via NounSchema.Also.
+func (a *App) nounComposes(recKind, targetKind string) bool {
+	if recKind == "" || targetKind == "" {
+		return false
+	}
+	return slices.Contains(a.composedKinds(recKind), targetKind)
+}
+
 func (a *App) minorModesForFacts(f domain.Facts) []string {
+	modes := a.ui.cache.modes
 	var minors []string
-	for _, m := range a.ui.cache.modes {
+	seen := map[string]bool{}
+	add := func(id string) {
+		if id != "" && !seen[id] {
+			seen[id] = true
+			minors = append(minors, id)
+		}
+	}
+	if f.HasFocus && f.FocusedKind != "" {
+		for _, kind := range a.composedKinds(f.FocusedKind) {
+			for _, m := range modes {
+				if !m.BoolProp("enabled") {
+					continue
+				}
+				if strings.TrimSpace(m.StringProp("targetKind")) != kind {
+					continue
+				}
+				if whenExpr := strings.TrimSpace(m.StringProp("when")); whenExpr != "" && !keymap.EvalWhen(whenExpr, f) {
+					continue
+				}
+				add(m.ID)
+			}
+		}
+	}
+	for _, m := range modes {
 		if !m.BoolProp("enabled") {
 			continue
 		}
-		targetKind := strings.TrimSpace(m.StringProp("targetKind"))
+		if strings.TrimSpace(m.StringProp("targetKind")) != "" {
+			continue
+		}
 		whenExpr := strings.TrimSpace(m.StringProp("when"))
-		if targetKind != "" {
-			if !f.HasFocus || f.FocusedKind != targetKind {
-				continue
-			}
-		} else if whenExpr == "" {
+		if whenExpr == "" || !keymap.EvalWhen(whenExpr, f) {
 			continue
 		}
-		if whenExpr != "" && !keymap.EvalWhen(whenExpr, f) {
-			continue
-		}
-		minors = append(minors, m.ID)
+		add(m.ID)
 	}
 	return minors
 }

@@ -12,8 +12,8 @@ import (
 	"github.com/mattn/go-runewidth"
 )
 
-// Draw paints the Checklists page (sidebar + items outliner, collapsing cleanly on
-// narrow viewports or when ui.checklists_split is false). It changes nothing on p.
+// Draw paints the Checklists page (sidebar + Tasks-style items outliner, collapsing
+// cleanly on narrow viewports or when ui.checklists_split is false). It changes nothing on p.
 func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	r, pal := c.Area, c.Palette
 	if r.W < 20 || r.H < 6 {
@@ -22,7 +22,9 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 
 	lists := p.visibleLists(s)
 	active, hasList := p.activeList(lists)
-	items := p.itemsFor(active, s)
+	base := p.baseItemsFor(active, s)
+	fv := p.foldViewFor(active, base, s)
+	items := fv.rows()
 	listsFocused := p.isListsFocused(lists)
 	split := p.canSplit(s, r.W)
 
@@ -35,12 +37,12 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		titleLabel := ChecklistTitle(active)
 		hx = c.Screen.DrawTruncated(hx, r.Y, min(28, max(0, maxX-hx)), titleLabel, pal.Text, pal.Surface, vt.AttrBold) + 2
 	}
-	hints := "N new list · S states · o item · space cycle · s pick · tab switch"
+	hints := "N new list · S states · o item · tab/S-tab indent · space cycle · za fold · h/l panel"
 	if !split {
 		if listsFocused {
-			hints = "N new · r rename · S states · enter/tab items"
+			hints = "N new · r rename · S states · enter/l items"
 		} else {
-			hints = "o item · space cycle · S states · tab lists"
+			hints = "o item · tab indent · space cycle · za fold · S states · h lists"
 		}
 	}
 	if hx < maxX {
@@ -57,14 +59,14 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 
 		p.drawListsSidebar(c, leftRect, lists, active, listsFocused, s)
 		c.Screen.DrawVLine(body.X+leftW+1, body.Y, body.H, pal.Border, pal.Bg)
-		p.drawItemsPanel(c, rightRect, active, hasList, items, !listsFocused, s)
+		p.drawItemsPanel(c, rightRect, active, hasList, items, fv, !listsFocused, s)
 		return
 	}
 
 	if listsFocused || !hasList {
 		p.drawListsSidebar(c, body, lists, active, true, s)
 	} else {
-		p.drawItemsPanel(c, body, active, hasList, items, true, s)
+		p.drawItemsPanel(c, body, active, hasList, items, fv, true, s)
 	}
 }
 
@@ -120,6 +122,7 @@ func (p *Page) drawListsSidebar(c page.Canvas, r render.Rect, lists []domain.Rec
 		}
 
 		gx := c.Screen.DrawStarGutter(r.X+1, y, starred, bg, pal)
+		c.Screen.MarkRecord(cl, render.Rect{X: r.X, Y: y, W: r.W, H: 1})
 		c.Screen.DrawText(gx, y, 2, "☑ ", pal.Emerald, bg, vt.AttrBold)
 		titleX := gx + 2
 
@@ -127,7 +130,6 @@ func (p *Page) drawListsSidebar(c page.Canvas, r render.Rect, lists []domain.Rec
 		states := ParseStates(cl)
 		rightEnd := r.X + r.W - 1
 		if !editing {
-			// Right-side metadata: progress (done/total) + custom state count when >2 states
 			meta := ""
 			metaCol := pal.Muted
 			if total > 0 {
@@ -196,7 +198,114 @@ func (p *Page) drawListsSidebar(c page.Canvas, r render.Rect, lists []domain.Rec
 	c.Screen.DrawScrollBadge(r.X+r.W, r.Y, start, rendered, len(lists), pal, pal.Bg)
 }
 
-func (p *Page) drawItemsPanel(c page.Canvas, r render.Rect, active domain.Record, hasList bool, items []domain.Record, focused bool, s page.Snapshot) {
+type itemOutlineLayout struct {
+	kind         outlineNodeKind
+	foldX        int
+	glyphX       int
+	markerW      int
+	textX        int
+	textW        int
+	pill         string
+	pillX        int
+	foldBadge    string
+	foldBadgeX   int
+	lines        []string
+	truncate     bool
+	overflowLine bool
+	curRow       int
+	curCol       int
+}
+
+// itemRowGeometry places the fold mark, the state mark and the text of an item's row, and
+// returns the column where the row ends.
+func itemRowGeometry(r render.Rect, it domain.Record, fv itemFoldView, outline, folding bool) (itemOutlineLayout, int) {
+	depth := itemTreeDepth(it, fv)
+	kind := nodeKindFor(depth, fv.hasChildren(it.ID), outline)
+	foldW := 0
+	if folding && fv.hasTree() {
+		foldW = 2
+	}
+	foldX := r.X + 1 + render.StarGutterWidth + outlineIndent(depth, kind, max(0, r.W-26))
+	glyphX := foldX + foldW
+	markerW := outlineMarkerWidth(kind)
+	return itemOutlineLayout{kind: kind, foldX: foldX, glyphX: glyphX, markerW: markerW, textX: glyphX + markerW}, r.X + r.W - 1
+}
+
+func (p *Page) layoutItemRow(r render.Rect, it domain.Record, fv itemFoldView, states []string, outline, folding, selected, editing, wrap, keepSpacers bool, maxLines int) itemOutlineLayout {
+	lay, end := itemRowGeometry(r, it, fv, outline, folding)
+	textX := lay.textX
+
+	if editing {
+		lay.textW = max(1, end-textX)
+		lay.lines, lay.curRow, lay.curCol = render.WrapCells(p.editBuf.String(), p.editBuf.Cursor(), lay.textW)
+		return lay
+	}
+
+	rightEnd := end
+	state := EffectiveState(it, states)
+	isFinal := IsFinalState(state, states)
+	blank := keepSpacers && isBlankSpacerItem(it)
+	if !blank && (HasCustomStates(states) || (!isFinal && !strings.EqualFold(state, "open"))) {
+		cand := "[" + state + "]"
+		pw := runewidth.StringWidth(cand)
+		if rightEnd-pw-1 > textX+6 {
+			rightEnd -= pw + 1
+			lay.pill = cand
+			lay.pillX = rightEnd + 1
+		}
+	}
+
+	if folding && p.isCollapsed(it.ID) {
+		if hidden := fv.descendantCount(it.ID); hidden > 0 {
+			lbl := fmt.Sprintf("(+%d)", hidden)
+			lw := runewidth.StringWidth(lbl)
+			if rightEnd-lw-1 > textX+6 {
+				rightEnd -= lw + 1
+				lay.foldBadge = lbl
+				lay.foldBadgeX = rightEnd + 1
+			}
+		}
+	}
+
+	lay.textW = max(1, rightEnd-textX)
+	lay.lines, lay.truncate, lay.overflowLine = itemDisplayLines(it, lay.textW, selected, wrap, keepSpacers, maxLines)
+	return lay
+}
+
+func (p *Page) measureItemOutline(r render.Rect, active domain.Record, items []domain.Record, curIdx int, fv itemFoldView, folding, itemsFocused bool, s page.Snapshot) ([]outlineSpan, int, int) {
+	states := ParseStates(active)
+	outline := isOutlineLayout(s)
+	rootSpacing := checklistsRootSpacing(s)
+	wrap := itemsWrapEnabled(s)
+	keepSpacers := checklistsKeepSpacersEnabled(s)
+	maxLines := itemsExpandMaxLines(s)
+	caretRow := 0
+	spans, total := computeOutlineSpans(
+		len(items),
+		func(i int) int {
+			if fv.isDoneDividerBefore(i) {
+				return doneDividerLines
+			}
+			if outlineGapBefore(items, fv, outline, rootSpacing, i) {
+				return 1
+			}
+			return 0
+		},
+		func(i int) int {
+			it := items[i]
+			selected := i == curIdx && itemsFocused
+			editing := p.editing == editItemText && p.editID == it.ID
+			lay := p.layoutItemRow(r, it, fv, states, outline, folding, selected, editing, wrap, keepSpacers, maxLines)
+			if editing {
+				caretRow = lay.curRow
+			}
+			return max(1, len(lay.lines))
+		},
+	)
+	return spans, total, caretRow
+}
+
+func (p *Page) drawItemsPanel(c page.Canvas, r render.Rect, active domain.Record, hasList bool, items []domain.Record, fv itemFoldView, focused bool, s page.Snapshot) {
 	pal := c.Palette
 	c.Screen.AddHit(render.HitZone{Rect: r, Scope: "page", Kind: "region", ID: "items"})
 
@@ -246,37 +355,78 @@ func (p *Page) drawItemsPanel(c page.Canvas, r render.Rect, active domain.Record
 	c.Screen.DrawHLine(r.X, y, r.W, pal.Border, pal.Bg)
 	y++
 
-	availH := max(1, r.Y+r.H-y)
+	listRect := render.Rect{X: r.X, Y: y, W: r.W, H: max(1, r.Y+r.H-y)}
 	if len(items) == 0 {
-		c.Screen.DrawTruncated(r.X+2, y+1, max(1, r.W-3), "No items yet. Press o or enter to add an item.", pal.Muted, pal.Bg, vt.AttrItalic)
-		c.Screen.DrawTruncated(r.X+2, y+2, max(1, r.W-3), "Press S to customize states for this checklist (e.g. todo, doing, blocked, done).", pal.TextDim, pal.Bg, 0)
+		c.Screen.DrawTruncated(listRect.X+2, listRect.Y+1, max(1, listRect.W-3), "No items yet. Press o or enter to add an item.", pal.Muted, pal.Bg, vt.AttrItalic)
+		c.Screen.DrawTruncated(listRect.X+2, listRect.Y+2, max(1, listRect.W-3), "Press S to customize states for this checklist (e.g. todo, doing, blocked, done).", pal.TextDim, pal.Bg, 0)
 		return
 	}
 
-	byID := make(map[string]domain.Record, len(items))
-	for _, it := range items {
-		byID[it.ID] = it
+	folding := checklistsFoldingEnabled(s)
+	outline := isOutlineLayout(s)
+	wrap := itemsWrapEnabled(s)
+	keepSpacers := checklistsKeepSpacersEnabled(s)
+	maxLines := itemsExpandMaxLines(s)
+	gutterStyled := checklistsGutterStylingEnabled(s)
+	strikeDone := checklistsDoneStrikethroughEnabled(s)
+	focusPlain := checklistsFocusPlainTitleEnabled(s)
+
+	curIdx := p.itemCursor.At(len(items))
+	spans, _, caretRow := p.measureItemOutline(listRect, active, items, curIdx, fv, folding, focused && c.Live, s)
+
+	winTop := p.oScroll.topLine()
+	if curIdx >= 0 && curIdx < len(items) && p.editing == editItemText && p.editID == items[curIdx].ID && c.Live {
+		caretLine := spans[curIdx].start + caretRow
+		if caretLine < winTop {
+			winTop = caretLine
+		} else if caretLine >= winTop+listRect.H {
+			winTop = caretLine - listRect.H + 1
+		}
 	}
 
-	view := p.itemCursor
-	view.SettleWithScrolloff(len(items), availH, p.scrolloff)
-	cur := view.At(len(items))
-	start := view.Top()
+	var sticky []int
+	if checklistsStickyAncestors(s) && c.Live && p.editing != editListStates {
+		sticky = computeStickyAncestors(items, spans, fv, curIdx, winTop, listRect.H)
+	}
+	contentTop := winTop + len(sticky)
+	winEnd := winTop + listRect.H
+	firstRow := -1
 	rendered := 0
-	customNames := HasCustomStates(states)
 
-	for i := start; i < len(items) && y < r.Y+r.H; i++ {
-		it := items[i]
+	for si, ancIdx := range sticky {
+		drawStickyRow(c.Screen, listRect.X, listRect.Y+si, listRect.W, max(0, listRect.W-26), outline, folding, items[ancIdx], states, fv, pal.Surface, pal)
+		c.Screen.AddHit(render.HitZone{
+			Rect:  render.Rect{X: listRect.X, Y: listRect.Y + si, W: listRect.W, H: 1},
+			Scope: "page", Kind: "item_row", ID: items[ancIdx].ID, Index: ancIdx,
+		})
+	}
+
+	if splitIdx := fv.doneSplitIndex(); splitIdx > 0 && splitIdx < len(spans) {
+		divVY := spans[splitIdx].start - doneDividerRowOffset
+		if divVY >= contentTop && divVY < winEnd {
+			ry := listRect.Y + (divVY - winTop)
+			drawDoneSectionDivider(c.Screen, listRect.X+1, ry, max(0, listRect.W-2), fv.doneCount(), states[len(states)-1], pal.Bg, pal)
+		}
+	}
+
+	for i, it := range items {
+		sp := spans[i]
+		if sp.end <= contentTop {
+			continue
+		}
+		if sp.start >= winEnd {
+			break
+		}
+		if firstRow < 0 {
+			firstRow = i
+		}
 		rendered++
-		isCur := i == cur
+
+		isCur := i == curIdx
 		selFocused := isCur && focused && p.editing != editListStates && c.Live
 		editing := p.editing == editItemText && p.editID == it.ID && c.Live
 		starred := it.BoolProp("starred") || (s != nil && s.Starred(it))
-
-		state := EffectiveState(it, states)
-		glyph, glyphCol, isFinal, _ := StateVisual(state, states, pal)
-		depth := itemDepth(it, byID)
-		indent := (depth - 1) * 2
+		blankSpacer := !editing && keepSpacers && isBlankSpacerItem(it)
 
 		bg := pal.Bg
 		if selFocused {
@@ -284,67 +434,89 @@ func (p *Page) drawItemsPanel(c page.Canvas, r render.Rect, active domain.Record
 		} else if isCur {
 			bg = pal.Surface
 		}
-		if bg != pal.Bg {
-			c.Screen.FillRect(render.Rect{X: r.X, Y: y, W: r.W, H: 1}, ' ', pal.Text, bg, 0)
-		}
-		if selFocused {
-			c.Screen.SetCell(r.X, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
-		}
 
-		gx := c.Screen.DrawStarGutter(r.X+1, y, starred, bg, pal)
-		ix := gx + indent
-		if depth > 1 && ix >= gx+2 {
-			c.Screen.DrawText(ix-2, y, 2, "└ ", pal.Border, bg, 0)
-		}
-		c.Screen.DrawText(ix, y, 2, glyph+" ", glyphCol, bg, vt.AttrBold)
-		textX := ix + 2
+		lay := p.layoutItemRow(listRect, it, fv, states, outline, folding, selFocused, editing, wrap, keepSpacers, maxLines)
+		state := EffectiveState(it, states)
+		st := resolveItemStyle(lay.kind, state, states, starred, selFocused, editing, strikeDone, focusPlain, pal)
 
-		rightEnd := r.X + r.W - 1
-		// Show crisp [state] pill for every intermediate state, unknown state, or custom-named list
-		showPill := !editing && (customNames || (!isFinal && !strings.EqualFold(state, "open")))
-		if showPill {
-			pill := "[" + state + "]"
-			pw := runewidth.StringWidth(pill)
-			if rightEnd-pw-1 > textX+6 {
-				rightEnd -= pw + 1
-				pillCol := glyphCol
-				if selFocused {
-					c.Screen.DrawText(rightEnd+1, y, pw, pill, pillCol, bg, vt.AttrBold)
+		for li := range lay.lines {
+			vy := sp.start + li
+			if vy < contentTop || vy >= winEnd {
+				continue
+			}
+			ry := listRect.Y + (vy - winTop)
+			if bg != pal.Bg {
+				c.Screen.FillRect(render.Rect{X: listRect.X, Y: ry, W: listRect.W, H: 1}, ' ', pal.Text, bg, 0)
+			}
+			if selFocused {
+				c.Screen.SetCell(listRect.X, ry, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
+			} else if gutterStyled && !blankSpacer && st.barRune != 0 {
+				if li == 0 {
+					c.Screen.DrawText(listRect.X, ry, 1, string(st.barRune), st.barFG, bg, st.barAttr)
 				} else {
-					c.Screen.DrawText(rightEnd+1, y, pw, pill, pillCol, bg, 0)
+					c.Screen.DrawText(listRect.X, ry, 1, "▏", st.barFG, bg, vt.AttrDim)
 				}
 			}
+
+			c.Screen.DrawStarGutter(listRect.X+1, ry, starred && li == 0, bg, pal)
+
+			if blankSpacer {
+				if li == 0 && folding && fv.hasTree() && fv.hasChildren(it.ID) {
+					if p.isCollapsed(it.ID) {
+						c.Screen.DrawText(lay.foldX, ry, 2, "▸", pal.Cyan, bg, vt.AttrBold)
+					} else {
+						c.Screen.DrawText(lay.foldX, ry, 2, "▾", pal.Muted, bg, 0)
+					}
+				}
+				continue
+			}
+
+			if li == 0 {
+				c.Screen.MarkRecord(it, render.Rect{X: listRect.X, Y: ry, W: listRect.W, H: 1})
+				if folding && fv.hasTree() && fv.hasChildren(it.ID) {
+					if p.isCollapsed(it.ID) {
+						c.Screen.DrawText(lay.foldX, ry, 2, "▸", pal.Cyan, bg, vt.AttrBold)
+					} else {
+						c.Screen.DrawText(lay.foldX, ry, 2, "▾", pal.Muted, bg, 0)
+					}
+				}
+				c.Screen.DrawText(lay.glyphX, ry, lay.markerW, st.marker, st.markerFG, bg, st.markerAttr)
+				if lay.foldBadge != "" {
+					c.Screen.DrawText(lay.foldBadgeX, ry, runewidth.StringWidth(lay.foldBadge), lay.foldBadge, pal.Cyan, bg, vt.AttrBold)
+				}
+				if lay.pill != "" {
+					_, pillCol, _, _ := StateVisual(state, states, pal)
+					pillCol = nonFocusGutterColor(pillCol, pal)
+					pillAttr := vt.Attr(0)
+					if selFocused {
+						pillAttr = vt.AttrBold
+					}
+					c.Screen.DrawText(lay.pillX, ry, runewidth.StringWidth(lay.pill), lay.pill, pillCol, bg, pillAttr)
+				}
+			}
+
+			if editing {
+				c.Screen.DrawText(lay.textX, ry, lay.textW, lay.lines[li], pal.Emerald, bg, vt.AttrBold)
+				if li == lay.curRow {
+					c.Screen.SetCursor(lay.textX+min(lay.curCol, max(lay.textW-1, 0)), ry, true)
+				}
+			} else if lay.overflowLine && li == len(lay.lines)-1 {
+				c.Screen.DrawTruncated(lay.textX, ry, lay.textW, lay.lines[li], pal.Muted, bg, vt.AttrItalic)
+			} else if lay.truncate {
+				c.Screen.DrawTruncated(lay.textX, ry, lay.textW, lay.lines[li], st.titleFG, bg, st.titleAttr)
+			} else {
+				c.Screen.DrawText(lay.textX, ry, lay.textW, lay.lines[li], st.titleFG, bg, st.titleAttr)
+			}
 		}
 
-		textW := max(1, rightEnd-textX)
-		if editing {
-			lines, _, curCol := render.WrapCells(p.editBuf.String(), p.editBuf.Cursor(), textW)
-			line := ""
-			if len(lines) > 0 {
-				line = lines[0]
-			}
-			c.Screen.DrawText(textX, y, textW, line, pal.Emerald, bg, vt.AttrBold)
-			c.Screen.SetCursor(textX+min(curCol, max(textW-1, 0)), y, true)
-		} else {
-			label := ItemTitle(it)
-			titleFG, titleAttr := render.StarredText(starred, pal.Text, 0, pal)
-			if isFinal && !selFocused {
-				titleFG = pal.Muted
-				titleAttr = vt.AttrItalic | vt.AttrStrike
-			} else if selFocused {
-				titleFG = pal.Text
-				titleAttr = vt.AttrBold
-			}
-			c.Screen.DrawTruncated(textX, y, textW, label, titleFG, bg, titleAttr)
+		if visStart, visEnd := max(sp.start, contentTop), min(sp.end, winEnd); visStart < visEnd {
+			c.Screen.AddHit(render.HitZone{
+				Rect:  render.Rect{X: listRect.X, Y: listRect.Y + (visStart - winTop), W: listRect.W, H: visEnd - visStart},
+				Scope: "page", Kind: "item_row", ID: it.ID, Index: i,
+			})
 		}
-
-		c.Screen.AddHit(render.HitZone{
-			Rect:  render.Rect{X: r.X, Y: y, W: r.W, H: 1},
-			Scope: "page", Kind: "item_row", ID: it.ID, Index: i,
-		})
-		y++
 	}
-	c.Screen.DrawScrollBadge(r.X+r.W, r.Y, start, rendered, len(items), pal, pal.Bg)
+	c.Screen.DrawScrollBadge(r.X+r.W, r.Y, max(0, firstRow), rendered, len(items), pal, pal.Bg)
 }
 
 func (p *Page) drawStatePipeline(c page.Canvas, x, y, w int, states []string) {

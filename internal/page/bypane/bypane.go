@@ -57,6 +57,11 @@ type Page struct {
 	fix     talk.Fix
 	mine    bool // leave out the texts that the owner did not send
 
+	drawerOpen    bool
+	drawerZoom    bool
+	drawerAllowed bool
+	prevSide      string
+
 	lastW, lastH int
 }
 
@@ -66,14 +71,22 @@ func Spec() page.Spec {
 		return page.Key{Name: name, Mode: "normal", When: when, EndsCount: true, Intent: in}
 	}
 	inside := "side==content && !counting"
+	inTerm := "side==terminal && !counting"
 	keys := []page.Key{
 		key("enter", "", page.Command{Name: "open"}),
+		key("esc", "side==terminal", page.Command{Name: "panes"}),
 		key("esc", "side==content && chosen==topic", page.Command{Name: "topic"}),
 		key("esc", "side==content", page.Command{Name: "panes"}),
+		key("v", "!counting", page.Command{Name: "toggle_drawer"}),
+		key("z", "drawer==open && !counting", page.Command{Name: "drawer_zoom"}),
+		key("i", "side==terminal", page.Command{Name: "drawer_attach"}),
+		key("[", "side==terminal", page.Command{Name: "drawer_copy"}),
 		key("o", "", page.Command{Name: "topics"}),
 		key("c", "", page.Command{Name: "fix"}),
 		key("l", "side==panes", page.Command{Name: "inside"}),
 		key("right", "side==panes", page.Command{Name: "inside"}),
+		key("h", inTerm, page.Command{Name: "panes"}),
+		key("left", inTerm, page.Command{Name: "panes"}),
 		key("a", "", page.Command{Name: "pane"}),
 		key("t", "", page.Command{Name: "task"}),
 		key("L", "", page.Command{Name: "lane"}),
@@ -83,6 +96,7 @@ func Spec() page.Spec {
 	keys = append(keys, key("space", "side==content && opens==yes", page.Command{Name: "open"}))
 	for name, step := range map[string]int{"j": 1, "down": 1, "k": -1, "up": -1} {
 		keys = append(keys, page.Key{Name: name, Mode: "normal", When: inside, Intent: page.Command{Name: "move", N: step}})
+		keys = append(keys, page.Key{Name: name, Mode: "normal", When: inTerm, Intent: page.Command{Name: "drawer_scroll", N: step}})
 	}
 	// The shell sends h and l only to a page with a cursor, and the badges have none.
 	for name, step := range map[string]int{"l": 1, "right": 1, "h": -1, "left": -1} {
@@ -90,8 +104,9 @@ func Spec() page.Spec {
 	}
 	for name, step := range map[string]int{"ctrl+d": 1, "pgdn": 1, "ctrl+u": -1, "pgup": -1} {
 		keys = append(keys, page.Key{Name: name, Mode: "normal", When: "side==content && stop==talk", Intent: page.Command{Name: "scroll", N: step}})
+		keys = append(keys, page.Key{Name: name, Mode: "normal", When: "side==terminal", Intent: page.Command{Name: "drawer_scroll", N: step}})
 	}
-	return page.Spec{New: func() page.Page { return &Page{side: sidePanes, stop: stopTalk} }, Keys: keys, KeysFirst: true}
+	return page.Spec{New: func() page.Page { return &Page{side: sidePanes, stop: stopTalk, drawerAllowed: true} }, Keys: keys, KeysFirst: true}
 }
 
 // WakeAt asks for a redraw when records changed that were not sorted yet.
@@ -133,8 +148,17 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	if p.message != "" {
 		f.Extra["message"] = p.message
 	}
+	if p.drawerVisible() {
+		f.Extra["drawer"] = "open"
+	}
+	if p.drawerZoom {
+		f.Extra["drawerZoom"] = "true"
+	}
 	if p.det.known() {
 		f.Focused, f.HasFocused = p.det.pane().rec, true
+	}
+	if p.side == sideTerminal {
+		return f
 	}
 	if p.side == sidePanes {
 		top, bottom := p.panes.ViewRange(n)
@@ -157,6 +181,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 }
 
 func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
+	if !p.loaded && s != nil {
+		p.refresh(s)
+	}
 	var out []page.Effect
 	switch in := in.(type) {
 	case page.Settle:
@@ -175,8 +202,25 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Column:
 		p.column(in.Step)
 	case page.Window:
-		if !in.Vertical {
-			p.toSide(in.Step > 0)
+		if in.Vertical {
+			if in.Step > 0 && p.drawerVisible() && p.side != sideTerminal {
+				p.prevSide = p.side
+				p.side = sideTerminal
+			} else if in.Step < 0 && p.side == sideTerminal {
+				if p.drawerZoom {
+					p.side = sidePanes
+				} else {
+					p.side = sideContent
+				}
+			}
+		} else {
+			if in.Step < 0 && p.side == sideTerminal {
+				p.side = sidePanes
+			} else if in.Step > 0 && p.side == sidePanes && p.drawerVisible() && p.drawerZoom {
+				p.side = sideTerminal
+			} else {
+				p.toSide(in.Step > 0)
+			}
 		}
 	case page.Show:
 		if i := slices.IndexFunc(p.data.panes(), func(r paneRow) bool { return r.rec.ID == in.Record.ID }); i >= 0 {
@@ -199,6 +243,10 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 
 // refresh sorts the records again when they changed, and stays on the same pane.
 func (p *Page) refresh(s page.Snapshot) {
+	p.drawerAllowed = s.Flag(domain.ByPaneTerminalDrawerSetting, true)
+	if !p.drawerAllowed && p.drawerOpen {
+		p.closeDrawer()
+	}
 	var live strings.Builder
 	for rec := range s.LivePanes() {
 		live.WriteString(rec.ID + rec.StringProp("runStatus") + " ")
@@ -304,6 +352,16 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 		}
 	case "stop":
 		p.side, p.stop = sideContent, in.ID
+	case "term", "drawer":
+		if p.drawerVisible() {
+			p.side = sideTerminal
+		}
+	case "drawer_toggle":
+		return p.toggleDrawer()
+	case "drawer_zoom":
+		return p.toggleDrawerZoom()
+	case "drawer_close":
+		p.closeDrawer()
 	}
 	return nil
 }
@@ -315,8 +373,28 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 	switch in.Name {
 	case "open":
 		return p.open(s)
+	case "toggle_drawer":
+		return p.toggleDrawer()
+	case "drawer_zoom":
+		return p.toggleDrawerZoom()
+	case "drawer_attach":
+		return p.attachDrawer()
+	case "drawer_copy":
+		if p.det.known() && p.det.pane().open {
+			return []page.Effect{page.CopyMode{Pane: p.paneID}}
+		}
+		return nil
+	case "drawer_scroll":
+		if p.det.known() && p.det.pane().open {
+			return []page.Effect{page.ScrollPane{Pane: p.paneID, Delta: -in.N}}
+		}
+		return nil
 	case "inside":
-		p.toSide(true)
+		if p.drawerVisible() && p.drawerZoom {
+			p.side = sideTerminal
+		} else {
+			p.toSide(true)
+		}
 	case "panes":
 		p.side = sidePanes
 	case "move":
@@ -350,6 +428,9 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 	}
 	switch in.Name {
 	case "pane":
+		if p.side == sideTerminal {
+			return p.attachDrawer()
+		}
 		if !p.det.pane().open {
 			return []page.Effect{page.Follow{Record: p.det.pane().rec}}
 		}
@@ -373,8 +454,15 @@ func (p *Page) open(s page.Snapshot) []page.Effect {
 	if !p.det.known() {
 		return nil
 	}
+	if p.side == sideTerminal {
+		return p.attachDrawer()
+	}
 	if p.side == sidePanes {
-		p.toSide(true)
+		if p.drawerVisible() && p.drawerZoom {
+			p.side = sideTerminal
+		} else {
+			p.toSide(true)
+		}
 		return nil
 	}
 	switch p.stop {

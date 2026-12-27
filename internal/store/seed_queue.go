@@ -52,7 +52,7 @@ func queueNouns() []domain.NounSchema {
 				{Name: "branch", Type: domain.PropString},
 				{Name: "commit", Type: domain.PropString, Description: "The commit with which it was last asked to be made ready"},
 				{Name: "readyCommit", Type: domain.PropString, Label: "Ready For", Description: "The commit that is ready, and that a run takes. When the branch has a newer one by then, it is made ready again"},
-				{Name: "path", Type: domain.PropPath, Label: "Folder", Description: "Where it was handed in"},
+				{Name: "path", Type: domain.PropDir, Label: "Folder", Description: "Where it was handed in"},
 				{Name: "values", Type: domain.PropJSON},
 				{Name: "text", Type: domain.PropText},
 				{Name: "handoff", Type: domain.PropText, Description: "What was done, what is open or not tested, and what to look at"},
@@ -85,7 +85,7 @@ func queueNouns() []domain.NounSchema {
 				{Name: "commit", Type: domain.PropString},
 				{Name: "branch", Type: domain.PropString},
 				{Name: "repoId", Type: domain.PropRef, TargetKind: "repo"},
-				{Name: "repo", Type: domain.PropPath, Label: "Git Folder", Description: "The .git folder that all worktrees of the repo share. The commit is in it"},
+				{Name: "repo", Type: domain.PropDir, Label: "Git Folder", Description: "The .git folder that all worktrees of the repo share. The commit is in it"},
 				{Name: "files", Type: domain.PropString, Description: "A checksum of the files it is about"},
 				{Name: "paneId", Type: domain.PropRef, TargetKind: "pane"},
 				{Name: "harness", Type: domain.PropRef, TargetKind: "harness"},
@@ -119,7 +119,7 @@ func runProperties() map[string][]domain.PropertySpec {
 			{Name: "needs", Type: domain.PropJSON, Label: "Needs", Description: "The names of the values that a run cannot begin without"},
 		},
 		"repo": {
-			{Name: "pushKey", Type: domain.PropPath, Label: "Key for Pushing", Description: "The file with the key that Bright pushes with. Without one: your own login"},
+			{Name: "pushKey", Type: domain.PropFile, Label: "Key for Pushing", Description: "The file with the key that Bright pushes with. Without one: your own login"},
 		},
 		"run": {
 			{Name: "steps", Type: domain.PropJSON, Description: "The steps it began with"},

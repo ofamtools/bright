@@ -8,15 +8,9 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/grid"
 
 	"github.com/mattn/go-runewidth"
-)
-
-const (
-	minColWidth    = 10
-	minManualWidth = 8
-	widthStep      = 8
-	defaultWideCol = 18
 )
 
 // columnsFor returns the ordered table columns for sc. In summary mode (allCols == false),
@@ -103,12 +97,7 @@ func propertyTypeLabel(sc domain.NounSchema, rec domain.Record, prop string) str
 // cellTextSingleLine returns a single-line representation of rec's prop value for grid cells
 // and the bottom peek bar, preserving visibility of line breaks with "↵".
 func cellTextSingleLine(s page.Snapshot, rec domain.Record, prop string) string {
-	val := s.Text(rec, prop)
-	val = strings.ReplaceAll(val, "\r\n", "\n")
-	val = strings.ReplaceAll(val, "\r", "\n")
-	val = strings.ReplaceAll(val, "\n", " ↵ ")
-	val = strings.ReplaceAll(val, "\t", " ")
-	return val
+	return grid.OneLine(s.Text(rec, prop))
 }
 
 // cellRawText returns the raw stored string value for prop on rec.
@@ -139,223 +128,40 @@ func columnWidths(
 	custom map[string]int,
 	allCols bool,
 ) []int {
-	if len(cols) == 0 {
-		return nil
-	}
-	if bodyW < minManualWidth {
-		bodyW = minManualWidth
-	}
-
-	hasOverrides := false
-	for _, col := range cols {
-		if expanded[col] || custom[col] > 0 {
-			hasOverrides = true
-			break
-		}
-	}
-
-	widths := make([]int, len(cols))
-
-	// Balanced summary fit when no column is expanded/custom-resized and all summary cols fit.
-	if !hasOverrides && !allCols && len(cols)*minManualWidth <= bodyW {
-		even := bodyW / len(cols)
-		if even >= minColWidth || (len(cols) <= 6 && even >= minManualWidth) {
-			for i := range widths {
-				widths[i] = even
-			}
-			return widths
-		}
-	}
-
 	// Default per-column width heuristic for scrollable or customized tables.
 	baseWidth := func(ci int, col string) int {
-		if !allCols && len(cols) > 0 {
-			if even := bodyW / len(cols); even >= minColWidth {
-				return even
-			}
-		}
 		if ci == 0 {
-			return min(bodyW, 24)
+			return 24
 		}
 		if col == "id" {
-			return min(bodyW, 16)
+			return 16
 		}
 		if ps, ok := sc.PropertySpec(col); ok {
 			switch ps.Type {
 			case domain.PropBool, domain.PropInt:
-				return min(bodyW, 11)
+				return 11
 			case domain.PropEnum, domain.PropColor:
-				return min(bodyW, 14)
-			case domain.PropPath, domain.PropURL, domain.PropText:
-				return min(bodyW, 24)
+				return 14
+			case domain.PropPath, domain.PropFile, domain.PropDir, domain.PropURL, domain.PropText:
+				return 24
 			}
 		}
-		return min(bodyW, defaultWideCol)
+		return grid.PlainWidth
 	}
 
-	for ci, col := range cols {
-		w := baseWidth(ci, col)
-		if customW := custom[col]; customW > 0 {
-			w = clampInt(customW, minManualWidth, bodyW)
-		}
-		if expanded[col] {
-			contentW := runewidth.StringWidth(strings.ToUpper(col)) + 3
-			limit := min(len(rows), 200)
-			for ri := 0; ri < limit; ri++ {
-				if cw := runewidth.StringWidth(cellTextSingleLine(s, rows[ri], col)) + 2; cw > contentW {
-					contentW = cw
-				}
+	return grid.Fit{
+		Body: bodyW, Even: !allCols,
+		Plain:  func(ci int) int { return baseWidth(ci, cols[ci]) },
+		Chosen: func(ci int) int { return custom[cols[ci]] },
+		Wide:   func(ci int) bool { return expanded[cols[ci]] },
+		Content: func(ci int) int {
+			w := runewidth.StringWidth(strings.ToUpper(cols[ci])) + 3
+			for _, rec := range rows[:min(len(rows), 200)] {
+				w = max(w, runewidth.StringWidth(cellTextSingleLine(s, rec, cols[ci]))+2)
 			}
-			minExpanded := min(bodyW, max(w+14, 28))
-			w = clampInt(max(contentW, minExpanded), minColWidth, bodyW)
-		}
-		widths[ci] = clampInt(w, minManualWidth, bodyW)
-	}
-	return widths
-}
-
-// settleColOffset computes the leftmost visible column index so that colIdx fits fully
-// inside bodyW without leaving unnecessary blank space on the right.
-func settleColOffset(widths []int, bodyW, colIdx, curOffset int) int {
-	n := len(widths)
-	if n == 0 {
-		return 0
-	}
-	colIdx = clampInt(colIdx, 0, n-1)
-	off := clampInt(curOffset, 0, colIdx)
-
-	// Scroll right until colIdx fits in bodyW.
-	for off < colIdx {
-		used := 0
-		for i := off; i <= colIdx; i++ {
-			used += widths[i]
-		}
-		if used <= bodyW {
-			break
-		}
-		off++
-	}
-
-	// Pull left if earlier columns now fit alongside everything to the right.
-	for off > 0 {
-		used := 0
-		for i := off - 1; i < n; i++ {
-			used += widths[i]
-		}
-		if used > bodyW {
-			break
-		}
-		off--
-	}
-	return off
-}
-
-// visibleColumns slices columns starting at start that fit within bodyW. Always includes
-// at least the starting column (clamped to bodyW). A trailing column that partially fits
-// with at least minManualWidth cells is still drawn clipped so narrow viewports stay dense.
-func visibleColumns(widths []int, bodyW, start int) (visCols []int, visWidths []int, hasLeft, hasRight bool) {
-	n := len(widths)
-	if n == 0 || bodyW <= 0 {
-		return nil, nil, false, false
-	}
-	start = clampInt(start, 0, n-1)
-	hasLeft = start > 0
-	used := 0
-	for i := start; i < n; i++ {
-		w := widths[i]
-		if len(visCols) == 0 {
-			dw := min(w, bodyW)
-			visCols = append(visCols, i)
-			visWidths = append(visWidths, dw)
-			used += dw
-			continue
-		}
-		rem := bodyW - used
-		if w <= rem {
-			visCols = append(visCols, i)
-			visWidths = append(visWidths, w)
-			used += w
-			continue
-		}
-		if rem >= minManualWidth {
-			visCols = append(visCols, i)
-			visWidths = append(visWidths, rem)
-			hasRight = true
-		} else {
-			hasRight = true
-		}
-		return visCols, visWidths, hasLeft, hasRight
-	}
-	last := visCols[len(visCols)-1]
-	hasRight = last < n-1
-	return visCols, visWidths, hasLeft, hasRight
-}
-
-// wrapCellLines splits text into at most maxLines display lines each fitting within maxW cells.
-func wrapCellLines(text string, maxW, maxLines int) []string {
-	if maxW <= 0 || maxLines <= 0 {
-		return nil
-	}
-	text = strings.ReplaceAll(text, "\r\n", "\n")
-	text = strings.ReplaceAll(text, "\r", "\n")
-	if text == "" {
-		return []string{"(empty)"}
-	}
-	rawLines := strings.Split(text, "\n")
-	var out []string
-	for _, raw := range rawLines {
-		raw = strings.ReplaceAll(raw, "\t", "  ")
-		if raw == "" {
-			out = append(out, "")
-			if len(out) >= maxLines {
-				break
-			}
-			continue
-		}
-		rem := raw
-		for rem != "" && len(out) < maxLines {
-			if runewidth.StringWidth(rem) <= maxW {
-				out = append(out, rem)
-				rem = ""
-				break
-			}
-			chunk := takeDisplayWidth(rem, maxW)
-			if chunk == "" {
-				break
-			}
-			out = append(out, chunk)
-			rem = rem[len(chunk):]
-		}
-		if len(out) >= maxLines {
-			if rem != "" || len(rawLines) > 1 {
-				last := out[maxLines-1]
-				if maxW > 1 {
-					out[maxLines-1] = runewidth.Truncate(last, maxW-1, "") + "…"
-				}
-			}
-			break
-		}
-	}
-	return out
-}
-
-func takeDisplayWidth(s string, maxW int) string {
-	w := 0
-	for idx, r := range s {
-		rw := runewidth.RuneWidth(r)
-		if rw < 0 {
-			rw = 0
-		}
-		if w+rw > maxW {
-			if idx == 0 {
-				// Always consume at least one rune to guarantee progress.
-				return string(r)
-			}
-			return s[:idx]
-		}
-		w += rw
-	}
-	return s
+			return w
+		},
+	}.Widths(len(cols))
 }
 
 // compareRecordsByCol orders two records by col (numeric-aware for ints, case-insensitive
@@ -385,17 +191,4 @@ func compareRecordsByCol(a, b domain.Record, col string, ps domain.PropertySpec,
 		}
 	}
 	return cmp.Compare(strings.ToLower(va), strings.ToLower(vb))
-}
-
-func clampInt(v, lo, hi int) int {
-	if hi < lo {
-		return lo
-	}
-	if v < lo {
-		return lo
-	}
-	if v > hi {
-		return hi
-	}
-	return v
 }

@@ -56,7 +56,7 @@ func (u *zoomUI) wantPane(left int) {
 func TestZoomKeepsTheListOfPages(t *testing.T) {
 	for _, tc := range []struct{ w, list int }{{180, 22}, {132, foldedTabs}, {90, 0}} {
 		u := newZoomUI(t, tc.w)
-		u.press("g", "3", "z")
+		u.press("g", "4", "z")
 		if !u.a.agentsZoomed() {
 			t.Fatalf("z does not zoom:\n%s", u.screen())
 		}
@@ -79,13 +79,13 @@ func TestZoomKeepsTheListOfPages(t *testing.T) {
 		u.set("setting", domain.ZoomCoversSetting, "value", domain.ZoomCoversPage)
 		tabsAtTop(t, u.a)
 		u.wantPane(0)
-		u.want("[3] Agents")
+		u.want("[4] Agents")
 	}
 }
 
 func TestListOfPagesWorksWhileZoomed(t *testing.T) {
 	u := newZoomUI(t, 180)
-	u.press("g", "3", "z", "g", "|")
+	u.press("g", "4", "z", "g", "|")
 	u.wantWidth(foldedTabs)
 	u.wantPane(foldedTabs)
 	u.press("g", "|")
@@ -109,32 +109,32 @@ func TestZoomedCardAndPrototypeKeepTheListOfPages(t *testing.T) {
 		t.Fatal(err)
 	}
 	all := render.Rect{Y: 1, W: 180, H: 38}
-	u.press("g", "2")
+	u.press("g", "3")
 	u.a.openModal(overlayCard, page.Show{Record: rec})
 	u.press("z")
 	if !u.a.cardModalZoomed() {
 		t.Fatal("z does not zoom the card")
 	}
-	u.wantSide(22, "1 Focus", "4 Tasks", "9 Prototypes")
+	u.wantSide(22, "1 Focus", "2 By pane", "5 Tasks", "9 Decisions")
 	if got, want := u.a.cardModalBox(all), (render.Rect{X: 23, Y: 1, W: 156, H: 38}); got != want {
 		t.Fatalf("the card is at %+v, want %+v", got, want)
 	}
 	if got := u.a.copyCardModalBox(all); got != u.a.cardModalBox(all) {
 		t.Fatalf("copying moves the card to %+v", got)
 	}
-	u.a.HandleKeyForTest(keymap.MouseClick(5, 5))
+	u.a.HandleKeyForTest(keymap.MouseClick(5, 6))
 	if !u.a.ui.onPage(pageTasks) || u.a.ui.overlay != overlayNone {
 		t.Fatalf("a click in the list: %q, %q", u.a.ui.currentPage(), u.a.ui.overlay)
 	}
 
-	u.press("g", "9", "f")
+	u.press("g", "m", "f")
 	if !u.a.prototypeFullStage() {
 		t.Fatalf("f does not fill the page:\n%s", u.screen())
 	}
 	u.wantWidth(22)
 	u.set("setting", domain.ZoomCoversSetting, "value", domain.ZoomCoversWindow)
 	u.wantWidth(0)
-	if strings.Contains(u.side(22), "4 Tasks") {
+	if strings.Contains(u.side(22), "5 Tasks") {
 		t.Fatalf("the list is still there:\n%s", u.screen())
 	}
 }

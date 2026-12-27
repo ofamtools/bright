@@ -73,17 +73,32 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 		}
 	}
 	today := todayISO(s)
-	todayCnt := len(p.todayRows(s, today))
+	todayCnt := len(p.todayRowsFor(s, today, domain.TodayViewAssigned))
 	if tx < maxX {
+		startX := tx
+		var endX int
 		tLbl := fmt.Sprintf("☀ Today (%d)", todayCnt)
 		if p.todayOnly {
 			d := cmp.Or(p.todayDate, today)
+			activeCnt := len(p.todayRows(s, d))
 			if d != today {
-				tLbl = fmt.Sprintf("☀ %s (%d)", d, len(p.todayRows(s, d)))
+				tLbl = fmt.Sprintf("☀ %s (%d)", d, activeCnt)
+			} else {
+				tLbl = fmt.Sprintf("☀ Today (%d)", activeCnt)
 			}
-			tx = c.Screen.DrawBadge(tx, r.Y, maxX, "["+tLbl+"]", pal.Bg, pal.Amber, true) + 1
+			endX = c.Screen.DrawBadge(tx, r.Y, maxX, "["+tLbl+"]", pal.Bg, pal.Amber, true)
+			tx = endX + 1
 		} else {
-			tx = c.Screen.DrawTruncated(tx, r.Y, max(0, maxX-tx), tLbl, pal.Amber, pal.Surface, 0) + 2
+			endX = c.Screen.DrawTruncated(tx, r.Y, max(0, maxX-tx), tLbl, pal.Amber, pal.Surface, 0)
+			tx = endX + 2
+		}
+		if endX > startX {
+			c.Screen.AddHit(render.HitZone{
+				Rect:  render.Rect{X: startX, Y: r.Y, W: endX - startX, H: 1},
+				Scope: "page",
+				Kind:  "today_toggle",
+				ID:    "today",
+			})
 		}
 	}
 	if sc, hasScope := page.ActiveScope(s); hasScope && !sc.IsEmpty() && tx+4 < maxX {
@@ -100,6 +115,9 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 			hints = "· enter drawer · space fold · zM/zR all · alt+v view · Y today · m msg"
 		}
 		c.Screen.DrawTruncated(tx, r.Y, maxX-tx, hints, pal.Muted, pal.Surface, 0)
+	}
+	if p.showTodayTabs(r.H, s) {
+		p.drawTodayTabsBar(c, r, s)
 	}
 	focused := p.focusedTask(tasks)
 	fr := p.frameOf(r, focused, s)
@@ -132,7 +150,13 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 	})
 	if len(tasks) == 0 {
 		msg := "No tasks yet. Press o or n to create your first task."
-		if activeView != 0 || s.Search() != "" || len(all) > 0 {
+		if p.todayOnly {
+			if todayViewsEnabled(s) {
+				msg = "No tasks in Today · " + todayViewLabel(p.activeTodayView(s)) + " — alt+y switch · Y exit today"
+			} else {
+				msg = "No tasks in Today — Y exit today"
+			}
+		} else if activeView != 0 || s.Search() != "" || len(all) > 0 {
 			msg = "No tasks in " + views[activeView].label + " view — alt+v switch · esc clear"
 		}
 		c.Screen.DrawTruncated(r.X+1, r.Y, r.W-2, msg, pal.Muted, pal.Bg, vt.AttrItalic)
@@ -146,6 +170,7 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 		}
 	}
 	if fr.hasHub && fr.overlay {
+		c.Screen.CoverRecords(fr.hub)
 		drawHub()
 	}
 	if fr.dock.H > 0 {
@@ -496,6 +521,7 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 				continue
 			}
 			if li == 0 {
+				c.Screen.MarkRecord(t, render.Rect{X: r.X + 1, Y: ry, W: r.W - 2, H: 1})
 				if folding && fv.hasTree() && fv.hasChildren(t.ID) {
 					if p.b.isCollapsed(t.ID) {
 						c.Screen.DrawText(lay.foldX, ry, 2, "▸", pal.Cyan, bg, vt.AttrBold)

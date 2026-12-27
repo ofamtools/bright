@@ -8,6 +8,7 @@ import (
 	"bright/internal/catalog"
 	"bright/internal/dispatch"
 	"bright/internal/domain"
+	"bright/internal/keymap"
 	"bright/internal/mux"
 	"bright/internal/page"
 	"bright/internal/page/picker"
@@ -116,7 +117,7 @@ func TestAppSubmittedPromptAutoStarsPinsAndAttachesToProject(t *testing.T) {
 		t.Fatalf("second runAction task.send_prompt: %v", err)
 	}
 	assertPromptArtifactPromoted(t, st, findRecordByProp(t, st, "link", "url", "https://docs.example.com/ui-prompt"), proj, subTask)
-	assertPromptArtifactPromoted(t, st, findRecordByProp(t, st, "document", "path", "internal/signals/prompt_artifacts.go"), proj, subTask)
+	assertPromptArtifactPromoted(t, st, findRecordByProp(t, st, domain.CodeFileKind, "path", "internal/signals/prompt_artifacts.go"), proj, subTask)
 
 	// 2. pane.send via runAction.
 	if err := a.runAction("pane.send", map[string]any{
@@ -179,6 +180,7 @@ func TestAppSubmittedPromptAutoStarsPinsAndAttachesToProject(t *testing.T) {
 	a.composer.SetTask(subTask.ID)
 	a.composer.Insert("Feed spawn https://docs.example.com/feed-spawn")
 	a.submitFeedPrompt()
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
 	assertPromptArtifactPromoted(t, st, findRecordByProp(t, st, "link", "url", "https://docs.example.com/feed-spawn"), proj, subTask)
 
 	// Verify shared signals extractor state between App and Dispatcher (zero duplicate scan).

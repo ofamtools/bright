@@ -131,18 +131,25 @@ func (s *Store) logUpdateTx(ctx context.Context, tx *sql.Tx, before, after domai
 	if entry != nil {
 		return s.appendEventTx(ctx, tx, "record.updated", after.Ref(), entry)
 	}
-	res, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO record_signals(ref_kind, ref_id) VALUES(?, ?)`, after.Kind, after.ID)
-	if err != nil {
+	if err := s.signalTx(ctx, tx, after.Ref()); err != nil {
 		return domain.Event{}, err
 	}
-	seq, err := res.LastInsertId()
-	if err != nil {
-		return domain.Event{}, err
-	}
-	s.outside.wroteSignal(seq)
 	payload := map[string]any{"before": before, "after": after}
 	markAutomatic(ctx, payload)
 	return domain.Event{Timestamp: time.Now().UTC(), Kind: "record.updated", Ref: after.Ref(), Payload: payload}, nil
+}
+
+// signalTx tells other processes that a record changed, or all of them for anyRecord.
+func (s *Store) signalTx(ctx context.Context, tx *sql.Tx, ref domain.Ref) error {
+	res, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO record_signals(ref_kind, ref_id) VALUES(?, ?)`, ref.Kind, ref.ID)
+	if err != nil {
+		return err
+	}
+	seq, err := res.LastInsertId()
+	if err == nil {
+		s.outside.stageSignal(tx, seq)
+	}
+	return err
 }
 
 // sameRelation reports whether the relation is there already with the same data, and since when.
@@ -217,6 +224,18 @@ func seedLatestOnly(ctx context.Context, s *Store) error {
 	}
 	if err := markLatestOnly(ctx, s, "history-branches-moved-v1", "The History Leaves Out When a Branch Moved", map[string][]map[string]any{
 		"repo": {{"name": "branchesMovedAt", "type": string(domain.PropDateTime)}},
+	}); err != nil {
+		return err
+	}
+	if err := markLatestOnly(ctx, s, "history-pane-term-status-v1", "The History Leaves Out Terminal Activity", map[string][]map[string]any{
+		"pane": {{
+			"name":        "termStatus",
+			"label":       "Terminal Activity",
+			"type":        string(domain.PropEnum),
+			"options":     []string{"active", "quiet", "exited"},
+			"default":     "quiet",
+			"description": "Raw pseudo-terminal output activity (active, quiet, exited), separate from agent or shell command status.",
+		}},
 	}); err != nil {
 		return err
 	}

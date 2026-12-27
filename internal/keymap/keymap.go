@@ -18,10 +18,11 @@ type Binding = catalog.DefaultBinding
 
 // MatchResult describes the result of feeding a key into the Resolver.
 type MatchResult struct {
-	Matched  bool
-	Pending  bool
-	Binding  Binding
-	Sequence string
+	Matched   bool
+	Pending   bool
+	Cancelled bool
+	Binding   Binding
+	Sequence  string
 }
 
 // Resolver evaluates Vim major modes, Emacs stackable minor modes, multi-key chord
@@ -30,6 +31,7 @@ type MatchResult struct {
 type Resolver struct {
 	mu       sync.RWMutex
 	bindings []Binding
+	custom   []bool
 	pending  []string
 }
 
@@ -137,12 +139,15 @@ func (r *Resolver) Reload(cat *catalog.Catalog, customRecords []domain.Record) {
 	})
 
 	bindings := make([]Binding, len(list))
+	custom := make([]bool, len(list))
 	for i, e := range list {
 		bindings[i] = e.binding
+		custom[i] = e.custom
 	}
 
 	r.mu.Lock()
 	r.bindings = bindings
+	r.custom = custom
 	// Preserve r.pending across live store refreshes (e.g. background pane/pipeline
 	// status updates) so an in-progress chord never silently cancels mid-sequence.
 	r.mu.Unlock()
@@ -205,21 +210,44 @@ func (r *Resolver) Feed(keyName string, facts domain.Facts) MatchResult {
 		return MatchResult{Matched: true, Binding: *exact, Sequence: seq}
 	}
 
-	// No match on extended sequence; reset pending and retry single key if we had a prefix.
+	// No match on extended sequence: cancel the failed chord without firing the trailing key
+	// as a standalone command (e.g. `z d` must not fall through to `d` archive).
 	if len(r.pending) > 0 {
 		r.pending = nil
-		for i := range active {
-			b := active[i]
-			if b.Key == keyName {
-				return MatchResult{Matched: true, Binding: b, Sequence: keyName}
-			}
-			if strings.HasPrefix(b.Key, keyName+" ") {
-				r.pending = []string{keyName}
-				return MatchResult{Pending: true, Sequence: keyName}
-			}
-		}
+		return MatchResult{Cancelled: true, Sequence: seq}
 	}
 	return MatchResult{}
+}
+
+// HasCustomMatch reports whether keyName (alone or extending a pending chord) matches
+// an active user-defined (non-builtin) binding for facts.
+func (r *Resolver) HasCustomMatch(keyName string, facts domain.Facts) bool {
+	if keyName == "" {
+		return false
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	seqTokens := append(append([]string(nil), r.pending...), keyName)
+	seq := strings.Join(seqTokens, " ")
+	prefix := seq + " "
+	seenKey := map[string]struct{}{}
+	for i, b := range r.bindings {
+		if !modeMatches(b.Mode, facts) || !EvalWhen(b.When, facts) {
+			continue
+		}
+		if _, dup := seenKey[b.Key]; dup {
+			continue
+		}
+		seenKey[b.Key] = struct{}{}
+		if !r.custom[i] {
+			continue
+		}
+		if b.Key == seq || strings.HasPrefix(b.Key, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 // ActiveBindings returns every currently applicable binding for Inspector Top Actions,
@@ -240,20 +268,54 @@ func (r *Resolver) AllBindings() []Binding {
 }
 
 func (r *Resolver) activeLocked(facts domain.Facts) []Binding {
-	seenKey := map[string]struct{}{}
-	var out []Binding
-	for _, b := range r.bindings {
+	type matched struct {
+		binding Binding
+		custom  bool
+		idx     int
+	}
+	var hits []matched
+	for i, b := range r.bindings {
 		if !modeMatches(b.Mode, facts) {
 			continue
 		}
 		if !EvalWhen(b.When, facts) {
 			continue
 		}
-		if _, dup := seenKey[b.Key]; dup {
+		hits = append(hits, matched{binding: b, custom: r.custom[i], idx: i})
+	}
+	if len(facts.MinorModes) > 1 {
+		minorRank := make(map[string]int, len(facts.MinorModes))
+		for i, m := range facts.MinorModes {
+			if _, exists := minorRank[m]; !exists {
+				minorRank[m] = i
+			}
+		}
+		sort.SliceStable(hits, func(i, j int) bool {
+			hi, hj := hits[i], hits[j]
+			ri, rj := contextChainRank(hi.binding, hi.custom), contextChainRank(hj.binding, hj.custom)
+			if ri != rj {
+				return ri < rj
+			}
+			// Within stacked minor modes (own noun -> composed nouns -> duck-typed modes),
+			// earlier MinorModes entries are more specific and win deterministically.
+			if ri == 2 && !hi.custom && !hj.custom {
+				mi, oki := minorRank[hi.binding.Mode]
+				mj, okj := minorRank[hj.binding.Mode]
+				if oki && okj && mi != mj {
+					return mi < mj
+				}
+			}
+			return hi.idx < hj.idx
+		})
+	}
+	seenKey := map[string]struct{}{}
+	var out []Binding
+	for _, h := range hits {
+		if _, dup := seenKey[h.binding.Key]; dup {
 			continue
 		}
-		seenKey[b.Key] = struct{}{}
-		out = append(out, b)
+		seenKey[h.binding.Key] = struct{}{}
+		out = append(out, h.binding)
 	}
 	return out
 }
@@ -351,6 +413,9 @@ func factField(name string, f domain.Facts) string {
 func factBool(name string, f domain.Facts) bool {
 	if strings.HasPrefix(name, "minor:") {
 		return f.HasMinorMode(strings.TrimPrefix(name, "minor:"))
+	}
+	if strings.HasPrefix(name, "hasProp:") {
+		return f.HasProp(strings.TrimPrefix(name, "hasProp:"))
 	}
 	switch name {
 	case "dotFocused":

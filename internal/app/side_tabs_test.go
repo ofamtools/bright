@@ -68,13 +68,13 @@ func TestSideTabsFollowTheSizeOfTheWindow(t *testing.T) {
 	u := newSideTabsUI(t, 180, 40)
 	u.make("Audit", "Roadmap")
 	u.set("page", "roadmap", "pinned", true)
-	u.wantSide(22, "1 Focus", "9 Prototypes", "Today", "NEW FROM AGENTS", "● Audit", "PINNED", "Roadmap")
+	u.wantSide(22, "1 Focus", "2 By pane", "9 Decisions", "Today", "NEW FROM AGENTS", "● Audit", "PINNED", "Roadmap")
 	u.want(" Tasks", "Focus", "Audit")
 
 	u.resize(132, 40)
 	u.wantWidth(foldedTabs)
 	u.wantSide(6, "1", "9", "●Au", "Ro")
-	u.resize(80, 24)
+	u.resize(80, 25)
 	u.wantWidth(0)
 	u.want("» Tasks  +2 new")
 
@@ -136,9 +136,9 @@ func TestSideTabsKeys(t *testing.T) {
 	u.make("Audit", "Notes")
 
 	u.press("g", "\\", "k")
-	u.wantSide(22, "▌3 Agents", "1")
+	u.wantSide(22, "▌4 Agents", "1")
 	u.press("space", "j", "j")
-	u.wantSide(22, "3 Agents", "All panes", "▌  ? Ship it")
+	u.wantSide(22, "4 Agents", "All panes", "▌  ? Ship it")
 	u.press("enter")
 	if got := u.a.agentsFacts().Extra["workspace"]; u.a.ui.page != pageAgents || got != "t-1" || u.a.sideTabs.hasKeys() {
 		t.Fatalf("enter on a task opened %q with the panes of %q", u.a.ui.page, got)
@@ -154,7 +154,7 @@ func TestSideTabsKeys(t *testing.T) {
 		t.Fatalf("x did not close the tab, or enter did not open Focus:\n%s", u.screen())
 	}
 
-	u.press("g", "4", "g", "\\", "i")
+	u.press("g", "5", "g", "\\", "i")
 	if u.a.ui.majorMode == "insert" && u.a.sideTabs.hasKeys() {
 		t.Fatal("the list has the keys while you write")
 	}
@@ -207,15 +207,21 @@ func TestSideTabsKeysActOnTheirRow(t *testing.T) {
 }
 
 // With the tabs at the top, [ and ] go through them as they stand there: pinned before new.
+// The window is wide enough for a tab of a page that was not looked at: in a narrower one it is
+// only counted in +N new, and ] has no tab to go to.
 func TestStepPageFollowsThePlaceOfTheTabs(t *testing.T) {
-	u := newSideTabsUI(t, 180, 40)
+	u := newSideTabsUI(t, 220, 40)
 	u.make("Audit", "Roadmap")
 	u.set("page", "roadmap", "pinned", true)
-	for place, want := range map[string]string{domain.TabsAtSide: "audit roadmap", domain.TabsAtTop: "roadmap audit"} {
+	for _, tc := range []struct{ place, want string }{ // at the top first, while Audit is still new
+		{domain.TabsAtTop, "roadmap audit"},
+		{domain.TabsAtSide, "audit roadmap"},
+	} {
+		place, want := tc.place, tc.want
 		u.set("setting", domain.TabsPlaceSetting, "value", place)
 		u.screen()
 		u.press("g", "9", "]")
-		for range 9 { // the pages of Bright without a number
+		for range 12 { // the pages of Bright without a number
 			if u.a.ui.onPage(pageCustom) {
 				break
 			}
@@ -389,7 +395,7 @@ func TestSideTabsResizeAPaneOnce(t *testing.T) {
 		}
 		return changes
 	}
-	u.press("g", "3")
+	u.press("g", "4")
 	if frames("j") == 0 {
 		t.Fatal("no pane was drawn")
 	}
@@ -405,7 +411,7 @@ func TestSideTabsResizeAPaneOnce(t *testing.T) {
 	if over := m.lastSize(u); over != folded {
 		t.Errorf("the list over the page made %v of %v", over, folded)
 	}
-	u.press("esc", "g", "4", "g", "3")
+	u.press("esc", "g", "5", "g", "4")
 	if again := m.lastSize(u); again != folded {
 		t.Errorf("going through pages made %v of %v", again, folded)
 	}

@@ -57,7 +57,8 @@ type PaneInfo struct {
 	TaskID     string     `json:"taskId"`
 	LaneID     string     `json:"laneId,omitempty"`
 	ProjectID  string     `json:"projectId,omitempty"`
-	Status     string     `json:"runStatus"` // running, idle, needs_input, exited
+	Status     string     `json:"runStatus"`  // running, idle, needs_input, exited
+	TermStatus string     `json:"termStatus"` // active, quiet, exited
 	Alive      bool       `json:"alive"`
 	ExitCode   int        `json:"exitCode"`
 	PID        int        `json:"pid,omitempty"` // the program that the pane started
@@ -74,30 +75,38 @@ type PaneInfo struct {
 }
 
 type paneSession struct {
-	resizeMu   sync.Mutex
-	mu         sync.RWMutex
-	id         string
-	title      string
-	harness    string
-	model      string
-	command    string
-	cwd        string
-	taskID     string
-	laneID     string
-	projectID  string
-	cmd        *exec.Cmd
-	pid        int
-	ptmx       *os.File
-	term       *vt.Terminal
-	alive      bool
-	exitCode   int
-	cols       int
-	rows       int
-	startedAt  time.Time
-	lastOutput time.Time
-	needsInput bool
-	lastStatus string
-	lastScanEp uint64
+	resizeMu       sync.Mutex
+	mu             sync.RWMutex
+	id             string
+	title          string
+	harness        string
+	model          string
+	command        string
+	cwd            string
+	taskID         string
+	laneID         string
+	projectID      string
+	cmd            *exec.Cmd
+	pid            int
+	ptmx           *os.File
+	term           *vt.Terminal
+	alive          bool
+	exitCode       int
+	cols           int
+	rows           int
+	startedAt      time.Time
+	lastOutput     time.Time
+	workOutput     time.Time
+	needsInput     bool
+	lastStatus     string
+	lastTermStatus string
+	lastScanEp     uint64
+	agentHooked    bool
+	reportsPrompts bool // the tool's hooks say when a turn begins, not only when it ends
+	agentStatus    string
+	agentStatusAt  time.Time
+	hasOverrideCmd bool
+	hasInitialTask bool
 	// Output before this time is the pane redrawing itself because we asked it to.
 	repaintUntil time.Time
 	reading      *reading
@@ -311,27 +320,30 @@ func newPaneSession(opts SpawnOptions, cmdStr string, cmd *exec.Cmd, ptmx *os.Fi
 		pid = cmd.Process.Pid
 	}
 	sess := &paneSession{
-		id:         opts.ID,
-		title:      opts.Title,
-		harness:    opts.Harness,
-		model:      opts.Model,
-		command:    cmdStr,
-		cwd:        opts.Cwd,
-		taskID:     opts.TaskID,
-		laneID:     opts.LaneID,
-		projectID:  opts.ProjectID,
-		cmd:        cmd,
-		pid:        pid,
-		ptmx:       ptmx,
-		term:       vt.New(opts.Cols, opts.Rows),
-		alive:      true,
-		cols:       opts.Cols,
-		rows:       opts.Rows,
-		startedAt:  now,
-		lastOutput: now,
-		reading:    newReading(),
-		cleanupDir: cleanupDir,
-		input:      newInputBox(BoxEmpty, "", true),
+		id:             opts.ID,
+		title:          opts.Title,
+		harness:        opts.Harness,
+		model:          opts.Model,
+		command:        cmdStr,
+		cwd:            opts.Cwd,
+		taskID:         opts.TaskID,
+		laneID:         opts.LaneID,
+		projectID:      opts.ProjectID,
+		cmd:            cmd,
+		pid:            pid,
+		ptmx:           ptmx,
+		term:           vt.New(opts.Cols, opts.Rows),
+		alive:          true,
+		cols:           opts.Cols,
+		rows:           opts.Rows,
+		startedAt:      now,
+		lastOutput:     now,
+		workOutput:     now,
+		hasOverrideCmd: strings.TrimSpace(opts.Command) != "",
+		hasInitialTask: strings.TrimSpace(opts.InitialPrompt) != "",
+		reading:        newReading(),
+		cleanupDir:     cleanupDir,
+		input:          newInputBox(BoxEmpty, "", true),
 	}
 	// Answer VT100 DSR/DA/OSC terminal queries directly back to the PTY so TUI agents
 	// (claude, codex, agy, omp) initialize immediately without blocking.
@@ -359,17 +371,22 @@ func (s *paneSession) endRepaint() {
 	s.mu.Unlock()
 }
 
-// noteOutput records a chunk as activity, unless the pane is only redrawing.
+// noteOutput records raw PTY activity in lastOutput, and records non-echo work output
+// in workOutput unless the pane is only redrawing after resize or upgrade.
 func (s *paneSession) noteOutput(chunk []byte) {
 	now := time.Now().UTC()
+	work := s.input.noteOutput(now)
 	needs := detectNeedsInput(chunk)
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.lastOutput = now
 	if now.Before(s.repaintUntil) {
 		return
 	}
-	s.lastOutput = now
-	s.needsInput = needs
+	if work {
+		s.workOutput = now
+		s.needsInput = needs
+	}
 }
 
 func (s *paneSession) paneID() string { return s.id }
@@ -664,7 +681,6 @@ func (s *paneSession) readLoop(ptmx *os.File, onDirty func(string)) {
 			_, _ = s.term.Write(chunk)
 			s.noteKeyRequest()
 			s.noteOutput(chunk)
-			s.input.noteOutput(time.Now())
 		})
 		if n > 0 {
 			onDirty(s.paneID())
@@ -769,30 +785,6 @@ func (m *Multiplexer) notifyStateChange(sess *paneSession) {
 	cb(sess.captureStateChange())
 }
 
-func (s *paneSession) recordState(info PaneInfo) (changed, notify bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	changed = info.Status != s.lastStatus
-	notify = changed || info.Epoch != s.lastScanEp
-	s.lastStatus, s.lastScanEp = info.Status, info.Epoch
-	return changed, notify
-}
-
-func (s *paneSession) pollStateChange() (info PaneInfo, text string, changed, notify bool) {
-	info = s.info()
-	changed, notify = s.recordState(info)
-	if notify {
-		text = s.snapshotText()
-	}
-	return
-}
-
-func (s *paneSession) captureStateChange() (PaneInfo, string) {
-	info := s.info()
-	s.recordState(info)
-	return info, s.snapshotText()
-}
-
 func (m *Multiplexer) fireDirty(paneID string) {
 	m.mu.RLock()
 	fn := m.onDirty
@@ -800,95 +792,4 @@ func (m *Multiplexer) fireDirty(paneID string) {
 	if fn != nil {
 		fn(paneID)
 	}
-}
-
-func (s *paneSession) info() PaneInfo {
-	s.mu.RLock()
-	alive := s.alive
-	needsInput := s.needsInput
-	repainting := time.Now().Before(s.repaintUntil)
-	lastOut := s.lastOutput
-	title := s.title
-	harness := s.harness
-	model := s.model
-	command := s.command
-	cwd := s.cwd
-	taskID := s.taskID
-	laneID := s.laneID
-	projectID := s.projectID
-	exitCode := s.exitCode
-	cols := s.cols
-	rows := s.rows
-	startedAt := s.startedAt
-	id := s.id
-	pid := s.pid
-	s.mu.RUnlock()
-
-	status := "idle"
-	if !alive {
-		status = "exited"
-	} else if needsInput {
-		status = "needs_input"
-	} else {
-		since := time.Since(lastOut)
-		if since < 1200*time.Millisecond {
-			status = "running"
-		} else if since < 2500*time.Millisecond && !repainting && !detectIdlePrompt(s.term.RecentLines(3)) {
-			status = "running"
-		} else if s.waitsAtQuestion() {
-			status = "needs_input"
-		}
-	}
-	box, unsent := s.input.export()
-	return PaneInfo{
-		Box:        box,
-		Unsent:     unsent,
-		Typed:      s.input.everTyped(),
-		Shell:      s.shellState(),
-		ID:         id,
-		Title:      title,
-		Harness:    harness,
-		Model:      model,
-		Command:    command,
-		Cwd:        cwd,
-		TaskID:     taskID,
-		LaneID:     laneID,
-		ProjectID:  projectID,
-		Status:     status,
-		Alive:      alive,
-		ExitCode:   exitCode,
-		Cols:       cols,
-		Rows:       rows,
-		PID:        pid,
-		StartedAt:  startedAt,
-		LastOutput: lastOut,
-		Epoch:      s.term.Epoch(),
-	}
-}
-
-func detectNeedsInput(chunk []byte) bool {
-	s := strings.ToLower(string(chunk))
-	return strings.Contains(s, "[y/n]") ||
-		strings.Contains(s, "(y/n)") ||
-		strings.Contains(s, "approve?") ||
-		strings.Contains(s, "allow?") ||
-		strings.Contains(s, "continue?") ||
-		strings.Contains(s, "do you want to") ||
-		strings.Contains(s, "press enter to")
-}
-
-func detectIdlePrompt(lines []string) bool {
-	for i := len(lines) - 1; i >= 0; i-- {
-		t := strings.TrimSpace(lines[i])
-		if t == "" {
-			continue
-		}
-		if strings.HasPrefix(t, "❯") || strings.HasPrefix(t, "›") ||
-			strings.HasSuffix(t, "$") || strings.HasSuffix(t, "%") ||
-			strings.HasSuffix(t, ">") || strings.Contains(t, "? for shortcuts") {
-			return true
-		}
-		break
-	}
-	return false
 }

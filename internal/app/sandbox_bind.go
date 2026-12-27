@@ -213,6 +213,7 @@ func sandboxModePickerItems(modeRecords []domain.Record) []picker.Item {
 		{"insert", "insert", "major", "Inline text editing & prompt input mode", "emerald"},
 		{"terminal", "terminal", "major", "Attached live PTY terminal passthrough mode", "amber"},
 		{"picker", "picker", "major", "Modal picker & dropdown navigation mode", "violet"},
+		{"live", "live", "major", "Interactive stage keyboard passthrough on Prototypes page", "amber"},
 		{"global", "global", "global", "Active across every major and minor mode", "blue"},
 	}
 	seen := map[string]bool{}

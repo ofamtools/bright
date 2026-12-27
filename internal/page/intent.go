@@ -56,10 +56,15 @@ type Undone struct {
 	Err    error
 }
 
-// Type is one typed character, and Edit a readline operation on the page's text.
+// Type is one typed character, Edit a readline operation, and ReplaceText an atomic
+// replacement of Back runes immediately before the caret with Text.
 type (
-	Type struct{ Rune rune }
-	Edit struct{ Op string }
+	Type        struct{ Rune rune }
+	Edit        struct{ Op string }
+	ReplaceText struct {
+		Back int
+		Text string
+	}
 )
 
 // Caret is a Vim motion or edit in the page's text, repeated Count times.
@@ -85,9 +90,11 @@ type Settle struct {
 	Scrolloff int
 }
 
-// Finished reports the result of a Run effect.
+// Finished reports the result of a Run effect. Text is the text that was sent, when the owner
+// could still change it after the page asked.
 type Finished struct {
 	Action string
+	Text   string
 	Err    error
 }
 
@@ -152,6 +159,7 @@ func (OpenRecord) intent()       {}
 func (Undone) intent()           {}
 func (Type) intent()             {}
 func (Edit) intent()             {}
+func (ReplaceText) intent()      {}
 func (Caret) intent()            {}
 func (Settle) intent()           {}
 func (Finished) intent()         {}

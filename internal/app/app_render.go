@@ -77,11 +77,13 @@ func (a *App) renderAndFlush(w io.Writer) {
 	// 2b. Snapshot all rendered indicators before overlays/modals cover them, and apply any active highlight.
 	a.captureRenderedIndicators()
 	a.applyIndicatorHighlight(pal)
+	a.drawRecordTimeOverlay(pal)
 
 	// 3. Universal Reusable Overlay (Palette / Actions / Help / Input)
 	if a.ui.overlay != overlayNone {
 		a.drawOverlay(render.Rect{X: 0, Y: bodyY, W: sw, H: bodyH}, pal, facts)
 	}
+	a.drawInputPrefixPopup(sw, sh, pal)
 
 	// 3b. Resolve single terminal size owner per paneID, blit clipped VT frames,
 	// and draw visible-only locked overlays over secondary viewports.
@@ -122,7 +124,7 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 			x = a.drawBarSign(x, end, pinSign(bar.pins), "pins", pal.TextDim, 0, pal)
 		}
 		label, active := tab.label, i == current
-		if tab.num != "" {
+		if !tab.pinned { // as planTopBar counted it, also for a main page without a number
 			label = a.topTabLabel(tab.num, tab.label, active, sw)
 		}
 		startX := x
@@ -205,10 +207,16 @@ func (a *App) drawBottomBar(sw, y int, pal render.Palette, facts domain.Facts) {
 		x = a.screen.DrawBadge(x, y, sw, "CHORD: "+pending+" …", pal.Bg, pal.Amber, true) + 2
 	}
 	if a.ui.leaderPending || a.cardModalLeader() {
-		x = a.screen.DrawBadge(x, y, sw, "LEADER ctrl+a … (d detach · z zoom · [ copy | any outside key)", pal.Bg, pal.Amber, true) + 2
+		x = a.screen.DrawBadge(x, y, sw, "LEADER "+a.muxLeader()+" … (d detach · z zoom · [ copy | any outside key)", pal.Bg, pal.Amber, true) + 2
 	}
 	if a.ui.isWinPrefixPending() {
 		x = a.screen.DrawBadge(x, y, sw, "WIN ctrl+w … (h/j/k/l/w focus)", pal.Bg, pal.Cyan, true) + 2
+	}
+	if a.triggers != nil && a.triggers.active() {
+		x = a.screen.DrawBadge(x, y, sw, a.triggers.badgeText(), pal.Bg, pal.Violet, true) + 2
+	}
+	if a.regs != nil && a.regs.hasPending() {
+		x = a.screen.DrawBadge(x, y, sw, a.regs.badgeText(), pal.Bg, pal.Emerald, true) + 2
 	}
 	if a.ui.dots.HasFocus() {
 		x = a.screen.DrawTruncated(x, y, sw-x, a.ui.dots.Summary(), pal.Bg, pal.Focus, vt.AttrBold) + 2

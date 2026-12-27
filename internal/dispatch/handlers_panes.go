@@ -31,10 +31,13 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		return Result{ActionID: actionID, Message: fmt.Sprintf("%d pane(s)", len(recs)), Data: recs}, true, nil
 
 	case "pane.spawn":
-		harness := strArg(args, "harness")
+		profile := d.launchProfile(ctx, args)
+		profileID := cmp.Or(profile.ID, strings.TrimSpace(strArg(args, "profileId")))
+		harness := cmp.Or(strArg(args, "harness"), profile.StringProp("harness"))
 		if harness == "" {
 			harness = d.store.DefaultHarness(ctx)
 		}
+		model := cmp.Or(strArg(args, "model"), profileModel(profile))
 		title := strArg(args, "title")
 		cmdOverride := strArg(args, "command")
 		cwd := strArg(args, "cwd")
@@ -64,7 +67,11 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		if parentID != "" {
 			parentRefs = append(parentRefs, domain.Ref{Kind: "pane", ID: parentID})
 		}
-		projIDs := d.resolveInheritedProjects(ctx, parseStringListArg(args["projectId"]), parentRefs...)
+		noProject := boolArg(args, withoutProject, false)
+		var projIDs []string
+		if !noProject {
+			projIDs = d.resolveInheritedProjects(ctx, parseStringListArg(args["projectId"]), parentRefs...)
+		}
 		primaryProj := ""
 		if len(projIDs) > 0 {
 			primaryProj = projIDs[0]
@@ -72,6 +79,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		if cwd == "" && len(projIDs) > 0 {
 			cwd = d.projectDefaultCwd(ctx, projIDs)
 		}
+		cwd = cmp.Or(cwd, strings.TrimSpace(profile.StringProp("cwd")))
 
 		var paneRec domain.Record
 		if d.mux != nil {
@@ -80,11 +88,12 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 				hs := mux.HarnessFromRecord(rec)
 				hSpec = &hs
 			}
+			hSpec = withProfileArgs(hSpec, profile)
 			info, err := d.mux.Spawn(mux.SpawnOptions{
 				Title:         title,
 				Harness:       harness,
 				HarnessSpec:   hSpec,
-				Model:         strArg(args, "model"),
+				Model:         model,
 				Command:       cmdOverride,
 				Cwd:           cwd,
 				TaskID:        taskID,
@@ -104,6 +113,9 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 				"command":   info.Command,
 				"cwd":       info.Cwd,
 				"taskId":    taskID,
+			}
+			if profileID != "" {
+				paneProps["profileId"] = profileID
 			}
 			if laneID != "" {
 				paneProps["laneId"] = laneID
@@ -130,11 +142,14 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 			paneProps := map[string]any{
 				"title":     title,
 				"harness":   harness,
-				"model":     cmp.Or(strArg(args, "model"), h.Model),
+				"model":     cmp.Or(model, h.Model),
 				"runStatus": "idle",
 				"command":   h.Binary,
 				"cwd":       cwd,
 				"taskId":    taskID,
+			}
+			if profileID != "" {
+				paneProps["profileId"] = profileID
 			}
 			if laneID != "" {
 				paneProps["laneId"] = laneID
@@ -153,7 +168,10 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		if taskID != "" {
 			_, _ = d.store.Relate(ctx, paneRec.Ref(), EdgeWorksOn, domain.Ref{Kind: "task", ID: taskID}, nil)
 		}
-		d.applyInheritedProjects(ctx, paneRec, projIDs)
+		if !noProject {
+			d.applyInheritedProjects(ctx, paneRec, projIDs)
+		}
+		d.recordCwdUsage(ctx, paneRec.StringProp("cwd"), primaryProj)
 		paneRec = d.syncPaneLaneGraph(ctx, paneRec, laneID, orchestratorPaneID)
 		if prompt != "" {
 			turnProps := map[string]any{
@@ -172,10 +190,12 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 			if err != nil {
 				return Result{}, true, fmt.Errorf("record feed turn for %s: %w", paneRec.ID, err)
 			}
-			d.applyInheritedProjects(ctx, turnRec, projIDs, paneRec.Ref())
+			if !noProject {
+				d.applyInheritedProjects(ctx, turnRec, projIDs, paneRec.Ref())
+			}
 			d.scanUserPrompt(ctx, paneRec.ID, taskID, prompt)
 		}
-		warnings := append(d.paneSoftWarnings(ctx, paneRec, skipLaneWarn), d.modelNotKnown(ctx, harness, strArg(args, "model"), cmdOverride)...)
+		warnings := append(d.paneSoftWarnings(ctx, paneRec, skipLaneWarn), d.modelNotKnown(ctx, harness, model, cmdOverride)...)
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Spawned %s (%s)", paneRec.ID, harness), Done: paneRec, Warnings: warnings}, true, nil
 
 	case "pane.run_shell":
@@ -228,6 +248,9 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		summary := strArg(args, "summary")
 		if paneID == "" || state == "" {
 			return Result{}, true, errors.New("pane and state are required")
+		}
+		if setter, ok := d.mux.(interface{ SetAgentStatus(paneID, status string) }); ok {
+			setter.SetAgentStatus(paneID, state)
 		}
 		_, _ = d.store.Upsert(ctx, "pane", paneID, map[string]any{"runStatus": state})
 		newest, _ := d.store.SettleTurns(ctx, paneID)
@@ -390,16 +413,19 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 				}
 			}
 			if paneID == "" {
-				spRes, err := d.Execute(ctx, "pane.spawn", map[string]any{
-					"harness": harness,
+				replySpawnArgs := map[string]any{
+					"harness": d.launchHarness(ctx, args, harness),
 					"taskId":  orig.StringProp("taskId"),
 					"prompt":  text,
-				})
+				}
+				passLaunchChoice(replySpawnArgs, args)
+				spRes, err := d.Execute(ctx, "pane.spawn", replySpawnArgs)
 				if err != nil {
 					return Result{}, true, err
 				}
 				if pRec, ok := spRes.Data.(domain.Record); ok {
 					paneID = pRec.ID
+					harness = cmp.Or(pRec.StringProp("harness"), harness)
 					spawnedNew = true
 				}
 			}
@@ -425,7 +451,9 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 			}
 		}
 		_, _ = d.store.Relate(ctx, replyRec.Ref(), "replies_to", orig.Ref(), nil)
-		d.applyInheritedProjects(ctx, replyRec, nil, orig.Ref(), domain.Ref{Kind: "pane", ID: paneID}, domain.Ref{Kind: "task", ID: orig.StringProp("taskId")})
+		if !spawnedNew || !boolArg(args, withoutProject, false) {
+			d.applyInheritedProjects(ctx, replyRec, nil, orig.Ref(), domain.Ref{Kind: "pane", ID: paneID}, domain.Ref{Kind: "task", ID: orig.StringProp("taskId")})
+		}
 		if !spawnedNew {
 			d.scanUserPrompt(ctx, paneID, orig.StringProp("taskId"), text)
 		}

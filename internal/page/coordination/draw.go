@@ -250,6 +250,9 @@ func (p *Page) drawRow(c page.Canvas, s page.Snapshot, r render.Rect, cols colum
 	cell(cols.files, cols.filesW, files, dim, 0)
 	cell(cols.overlap, cols.overW, it.OverlapText(), pal.Orange, 0)
 	cell(cols.age, cols.ageW, domain.AgeSince(it.UpdatedAt, s.Now()), dim, 0)
+	if found {
+		c.Screen.MarkRecord(rec, render.Rect{X: r.X, Y: y, W: r.W, H: 1})
+	}
 	c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: r.X - 1, Y: y, W: r.W + 2, H: 1}, Scope: "page", Kind: "row", ID: it.Ref().ID, Index: i})
 }
 

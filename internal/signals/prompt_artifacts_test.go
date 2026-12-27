@@ -108,7 +108,7 @@ func TestUserPromptHooksStarPinAndAttachToProjectAndAncestorTasks(t *testing.T) 
 		t.Fatalf("expected 3 created prompt artifacts from UserPromptSubmit, got %+v", resClaude)
 	}
 
-	for _, kind := range []string{"pr", "link", "document"} {
+	for _, kind := range []string{"pr", "link", domain.CodeFileKind} {
 		recs, err := st.List(ctx, domain.Query{Kind: kind})
 		if err != nil || len(recs) != 1 {
 			t.Fatalf("expected 1 %s record, got len=%d err=%v", kind, len(recs), err)
@@ -340,7 +340,7 @@ func TestOptOutSettingDisablesAutoStarAndPinWhileStillScanning(t *testing.T) {
 	if rep.Created != 3 {
 		t.Fatalf("expected 3 captured artifacts with opt-out disabled, got %+v", rep)
 	}
-	for _, kind := range []string{"link", "document", "pr"} {
+	for _, kind := range []string{"link", "code_file", "pr"} {
 		recs, _ := st.List(ctx, domain.Query{Kind: kind})
 		if len(recs) != 1 {
 			t.Fatalf("expected 1 %s, got %d", kind, len(recs))
@@ -409,7 +409,7 @@ func TestProjectIDWrittenOnCapturedArtifactRecords(t *testing.T) {
 		t.Fatalf("expected 5 created artifacts (pr, link, doc, snippet, service), got %+v", rep)
 	}
 
-	for _, kind := range []string{"document", "link", "pr", "snippet", "service"} {
+	for _, kind := range []string{"code_file", "link", "pr", "snippet", "service"} {
 		recs, err := st.List(ctx, domain.Query{Kind: kind})
 		if err != nil || len(recs) != 1 {
 			t.Fatalf("expected 1 %s record, got len=%d err=%v", kind, len(recs), err)
@@ -600,7 +600,7 @@ func TestProjectResolutionByCwdAndLaneID(t *testing.T) {
 		"cwd":   "/tmp/ws/bright/internal/signals",
 	})
 	ext.ScanUserPrompt(ctx, "pane-sub", "", "Inspect internal/signals/prompt_artifacts.go")
-	doc1, _ := st.List(ctx, domain.Query{Kind: "document", Filters: map[string]string{"path": "internal/signals/prompt_artifacts.go"}})
+	doc1, _ := st.List(ctx, domain.Query{Kind: domain.CodeFileKind, Filters: map[string]string{"path": "internal/signals/prompt_artifacts.go"}})
 	if len(doc1) != 1 || doc1[0].StringProp("projectId") != projChild.ID {
 		t.Fatalf("expected longest prefix match %s, got %+v", projChild.ID, doc1)
 	}

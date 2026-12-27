@@ -16,7 +16,7 @@ func (p *Page) reveal(rec domain.Record, s page.Snapshot) {
 	if taskID == "" {
 		return
 	}
-	p.todayOnly, p.view, p.revealedID = false, 0, taskID
+	p.todayOnly, p.todayView, p.view, p.revealedID = false, "", 0, taskID
 	p.hubFocus, p.dockFocus, p.paneFilterFocus = false, false, false
 	p.expandAncestors(taskID, allTasks(s))
 	p.b.selectByID(p.visible(s), taskID)

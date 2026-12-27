@@ -94,7 +94,17 @@ type hubMemo struct {
 	summaryByPane          map[string]domain.Record
 	latestTurnByPane       map[string]domain.Record
 	latestPromptTurnByPane map[string]domain.Record
+	paneConvByID           map[string]paneConvStats
 	paneTaskByID           map[string]string
+}
+
+// paneConvStats is a pure methodless DTO of conversation & attention counts for one pane.
+type paneConvStats struct {
+	turns         int
+	unread        int
+	openQuestions int
+	hasResponse   bool
+	hasPrompt     bool
 }
 
 func (m *hubMemo) of(s page.Snapshot) map[string]hubGroups {
@@ -104,7 +114,7 @@ func (m *hubMemo) of(s page.Snapshot) map[string]hubGroups {
 	}
 	v, ep := s.Version(), s.Epoch()
 	if !m.built || m.version != v || m.epoch != ep || m.panes != panes.String() {
-		groups, laneTab, ownLanes, laneIdx, latestTurnByPane, latestPromptTurnByPane, paneTaskByID := buildHubIndex(s)
+		groups, laneTab, ownLanes, laneIdx, latestTurnByPane, latestPromptTurnByPane, paneConvByID, paneTaskByID := buildHubIndex(s)
 		sumTurn, sumPane := buildSummaryIndex(s)
 		m.built = true
 		m.version = v
@@ -123,9 +133,17 @@ func (m *hubMemo) of(s page.Snapshot) map[string]hubGroups {
 		m.summaryByPane = sumPane
 		m.latestTurnByPane = latestTurnByPane
 		m.latestPromptTurnByPane = latestPromptTurnByPane
+		m.paneConvByID = paneConvByID
 		m.paneTaskByID = paneTaskByID
 	}
 	return m.groups
+}
+
+func (m *hubMemo) paneConv(paneID string) paneConvStats {
+	if paneID == "" {
+		return paneConvStats{}
+	}
+	return m.paneConvByID[paneID]
 }
 
 func (m *hubMemo) latestTurn(paneID string) (domain.Record, bool) {
@@ -337,7 +355,7 @@ func laneLinkedTasks(r domain.Record, s page.Snapshot) []string {
 	return append(ids, s.LinkedTasks(r.Ref())...)
 }
 
-func buildHubIndex(s page.Snapshot) (map[string]hubGroups, map[string][]domain.Record, map[string]map[string]bool, domain.LaneIndex, map[string]domain.Record, map[string]domain.Record, map[string]string) {
+func buildHubIndex(s page.Snapshot) (map[string]hubGroups, map[string][]domain.Record, map[string]map[string]bool, domain.LaneIndex, map[string]domain.Record, map[string]domain.Record, map[string]paneConvStats, map[string]string) {
 	parents := map[string]string{}
 	for _, t := range s.TaskTree() {
 		parents[t.ID] = t.StringProp("parentId")
@@ -419,6 +437,7 @@ func buildHubIndex(s page.Snapshot) (map[string]hubGroups, map[string][]domain.R
 	paneTaskByID := map[string]string{}
 	latestTurnByPane := map[string]domain.Record{}
 	latestPromptTurnByPane := map[string]domain.Record{}
+	paneConvByID := map[string]paneConvStats{}
 	var order []string
 	put := func(r domain.Record, wsTask string) {
 		if _, ok := panes[r.ID]; !ok {
@@ -458,6 +477,7 @@ func buildHubIndex(s page.Snapshot) (map[string]hubGroups, map[string][]domain.R
 		}
 		add(1, panes[id], paneTasks[id]...)
 	}
+	showCodeFiles := s.Flag(domain.CodeFileInArtifactsSetting, false)
 	for _, kind := range []string{"decision", "question", "document", "pr", "snippet", "link", "video", "turn"} {
 		records := slices.Collect(s.Records(kind))
 		if kind == "turn" { // the order of the conversation
@@ -466,14 +486,27 @@ func buildHubIndex(s page.Snapshot) (map[string]hubGroups, map[string][]domain.R
 			})
 		}
 		for _, r := range records {
+			if r.Kind == "document" && !showCodeFiles && domain.ShouldFileAsCodeFile(r) {
+				continue
+			}
 			ids := append([]string{r.StringProp("taskId")}, paneTasks[r.StringProp("paneId")]...)
 			ids = append(ids, s.LinkedTasks(r.Ref())...)
 			if r.Kind == "turn" {
 				if pid := strings.TrimSpace(r.StringProp("paneId")); pid != "" {
 					latestTurnByPane[pid] = r
+					st := paneConvByID[pid]
+					st.turns++
+					// A prompt that was just sent is unread too; only an answer is a reply to read.
+					// Interactive shell commands typed by the owner never count as unread agent replies.
+					st.hasResponse = strings.TrimSpace(domain.TurnAnswer(r)) != ""
+					if st.hasResponse && r.BoolProp("unread") && !domain.IsShellHarness(r.StringProp("harness")) {
+						st.unread++
+					}
 					if strings.TrimSpace(r.StringProp("prompt")) != "" {
 						latestPromptTurnByPane[pid] = r
+						st.hasPrompt = true
 					}
+					paneConvByID[pid] = st
 					if paneTaskByID[pid] == "" {
 						if tid := strings.TrimSpace(r.StringProp("taskId")); tid != "" {
 							paneTaskByID[pid] = tid
@@ -482,6 +515,13 @@ func buildHubIndex(s page.Snapshot) (map[string]hubGroups, map[string][]domain.R
 				}
 				add(3, r, ids...)
 			} else {
+				if (r.Kind == "question" || r.Kind == "decision") && domain.NeedsAnswer(r) {
+					if pid := strings.TrimSpace(r.StringProp("paneId")); pid != "" {
+						st := paneConvByID[pid]
+						st.openQuestions++
+						paneConvByID[pid] = st
+					}
+				}
 				ids = append(ids, runTasks[r.StringProp("runId")]...)
 				add(2, r, ids...)
 			}
@@ -492,7 +532,8 @@ func buildHubIndex(s page.Snapshot) (map[string]hubGroups, map[string][]domain.R
 	skipKind := map[string]bool{
 		"task": true, "lane": true, "run": true, "pane": true, "turn": true,
 		"decision": true, "question": true, "document": true, "pr": true, "snippet": true, "link": true, "video": true,
-		"project": true, "tag": true, "noun": true, "setting": true, "theme": true, "binding": true,
+		domain.CodeFileKind: !showCodeFiles,
+		"project":           true, "tag": true, "noun": true, "setting": true, "theme": true, "binding": true,
 		"mode": true, "harness": true, "profile": true, "step": true, "step_signal": true, "summary_report": true,
 	}
 	for _, sc := range s.Schemas() {
@@ -511,7 +552,7 @@ func buildHubIndex(s page.Snapshot) (map[string]hubGroups, map[string][]domain.R
 		}
 	}
 	laneIdx := domain.BuildLaneIndex(forest, runs, func(r domain.Record) []string { return laneLinkedTasks(r, s) })
-	return index, laneTab, ownLanes, laneIdx, latestTurnByPane, latestPromptTurnByPane, paneTaskByID
+	return index, laneTab, ownLanes, laneIdx, latestTurnByPane, latestPromptTurnByPane, paneConvByID, paneTaskByID
 }
 
 // taskViews sorts tasks into All, Active, Needs You and Done. active says what Active shows.
@@ -625,6 +666,8 @@ func (p *Page) hubAction(id, arg string, s page.Snapshot) []page.Effect {
 	switch id {
 	case "task.hub_cycle_view":
 		return p.cycleTaskView(arg, s)
+	case "task.hub_cycle_today_view":
+		return p.cycleTodayView(arg, s)
 	case "task.hub_cycle_tab":
 		p.openDrawer(s)
 		p.hubTab = advance(taskTabs, p.hubTab)

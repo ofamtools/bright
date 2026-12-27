@@ -16,7 +16,9 @@ import (
 func TestPagePackagesStayIndependent(t *testing.T) {
 	// internal/view is the shared renderer for layouts that are data. It reads only what a
 	// page hands it.
-	allowed := []string{"bright/internal/domain", "bright/internal/render", "bright/internal/textedit", "bright/internal/view", "bright/internal/vt"}
+	// internal/modal and internal/structdoc know nothing of Bright: text with Vim keys, and the
+	// structure of JSON, CSV and Markdown.
+	allowed := []string{"bright/internal/domain", "bright/internal/modal", "bright/internal/structdoc", "bright/internal/render", "bright/internal/textedit", "bright/internal/view", "bright/internal/vt"}
 	seen := 0
 	err := filepath.WalkDir(filepath.Join("..", "page"), func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {

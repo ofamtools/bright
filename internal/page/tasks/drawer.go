@@ -92,10 +92,30 @@ type frame struct {
 	overlay bool // the hub is a drawer over the list
 }
 
+// bodyOf is area without its header: the row of the views and, when shown, the Today tabs.
+// All that depends on the height of the body asks here, so that drawing and input agree.
+func (p *Page) bodyOf(area render.Rect, s page.Snapshot) render.Rect {
+	header := 1
+	if p.showTodayTabs(area.H, s) {
+		header = 2
+	}
+	return render.Rect{X: area.X, Y: area.Y + header, W: area.W, H: max(1, area.H-header)}
+}
+
+// mainBody is the body of the page as it was last laid out. MainSize counts the rows around
+// the page too, so it only stands in until the first layout.
+func (p *Page) mainBody(s page.Snapshot) render.Rect {
+	area := p.area
+	if area.H <= 0 {
+		area.W, area.H, _ = s.MainSize()
+	}
+	return p.bodyOf(area, s)
+}
+
 // frameOf lays out area, which begins with the row of the views. focused is the task whose
 // dots go under the list when no hub shows them.
 func (p *Page) frameOf(area render.Rect, focused domain.Record, s page.Snapshot) frame {
-	body := render.Rect{X: area.X, Y: area.Y + 1, W: area.W, H: max(1, area.H-1)}
+	body := p.bodyOf(area, s)
 	dockH := p.activePanesDockHeight(body.H, s)
 	bodyH := max(1, body.H-dockH)
 	f := frame{
@@ -246,12 +266,23 @@ func (p *Page) drawDrawerHead(c page.Canvas, lay hubLayout, y int, t domain.Reco
 			cx++
 		}
 		if !mark.Assigned {
-			c.Screen.DrawBadge(cx, y+1, maxX, mark.Title, pal.Bg, mark.Color, true)
+			cx = c.Screen.DrawBadge(cx, y+1, maxX, mark.Title, pal.Bg, mark.Color, true) + 1
 		} else {
 			cx = c.Screen.DrawTruncated(cx, y+1, maxX-cx, "◆ "+mark.Title, mark.Color, pal.Bg, vt.AttrBold)
 			if mark.Inherited && cx+2 < maxX {
-				c.Screen.DrawTruncated(cx+1, y+1, maxX-cx-1, "(from its parent)", pal.Muted, pal.Bg, 0)
+				cx = c.Screen.DrawTruncated(cx+1, y+1, maxX-cx-1, "(from its parent)", pal.Muted, pal.Bg, 0)
 			}
+			cx++
+		}
+	}
+	if todayViewsEnabled(s) && cx < maxX-4 {
+		date := cmp.Or(p.todayDate, todayISO(s))
+		mem := domain.TaskTodayMembership(t, date, p.days.of(s, date), s.Now().Local().Location())
+		if lbl := mem.AssignedLabel(); lbl != "" && cx < maxX-4 {
+			cx = c.Screen.DrawBadge(cx, y+1, maxX, "☀ "+lbl, pal.Bg, pal.Amber, true) + 1
+		}
+		if lbl := mem.ActivityLabel(); lbl != "" && cx < maxX-4 {
+			c.Screen.DrawBadge(cx, y+1, maxX, "✎ "+lbl, pal.Bg, pal.Cyan, true)
 		}
 	}
 	if lay.bodyShown == 0 {

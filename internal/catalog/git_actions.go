@@ -15,7 +15,7 @@ func gitActions() []ActionSpec {
 			Description: "Read a repo's worktrees and merge state from git now and list them. Without a repo or path, sync every tracked repo.",
 			Params: []ParamSpec{
 				{Name: "id", Type: "ref", TargetKind: "repo", Description: "Tracked repo"},
-				{Name: "path", Type: "string", Description: "A folder in the repo; starts tracking it if it is new"},
+				{Name: "path", Type: "dir", Description: "A folder in the repo; starts tracking it if it is new"},
 			},
 		},
 		{

@@ -11,12 +11,12 @@ import (
 func TestAppSendActionExecutesKeystrokes(t *testing.T) {
 	a, _, _ := newReplyRig(t, 140, 42)
 
-	// Send chord `g 4` to jump to [4] Tasks.
+	// Send chord `g 5` to jump to [5] Tasks.
 	res, err := a.dispatcher.Execute(context.Background(), "app.send", map[string]any{
-		"keys": []string{"g", "4"},
+		"keys": []string{"g", "5"},
 	})
 	if err != nil {
-		t.Fatalf("app.send g 4: %v", err)
+		t.Fatalf("app.send g 5: %v", err)
 	}
 	if !strings.Contains(res.Message, "Sent 2 key(s)") {
 		t.Fatalf("unexpected message: %q", res.Message)
@@ -61,7 +61,7 @@ func TestAppSendCommandTargetAndPalettePrompt(t *testing.T) {
 	if !a.dialogOpen() {
 		t.Fatalf("expected input dialog to open for app.send without args")
 	}
-	for _, r := range "g 3" {
+	for _, r := range "g 4" {
 		if r == ' ' {
 			a.HandleKeyForTest(keymap.Key{Name: "space", Rune: ' ', Raw: []byte{' '}})
 		} else {
@@ -70,6 +70,6 @@ func TestAppSendCommandTargetAndPalettePrompt(t *testing.T) {
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "enter", Raw: []byte{'\r'}})
 	if a.ui.page != pageAgents {
-		t.Fatalf("page = %q after submitting 'g 3' in Send Keystrokes dialog, want %q", a.ui.page, pageAgents)
+		t.Fatalf("page = %q after submitting 'g 4' in Send Keystrokes dialog, want %q", a.ui.page, pageAgents)
 	}
 }

@@ -149,6 +149,18 @@ func (a *App) filterKind() (kind string, on bool) {
 	if on := a.ui.currentOverlay(); on == overlayPalette || on == overlayActions {
 		return "*", true
 	}
+	if a.tasksModalOpen() {
+		if f, ok := a.modalFacts(overlayTasks); ok && f.ModeFor != "" {
+			return f.ModeFor, a.ui.isSearchEditing() || (!f.Editing && a.searchBox().Text != "")
+		}
+		return "", false
+	}
+	if a.ui.currentOverlay() == overlayFiles {
+		if f, ok := a.modalFacts(overlayFiles); ok && f.ModeFor != "" {
+			return f.ModeFor, true
+		}
+		return "", false
+	}
 	f, _ := a.hostedFacts()
 	if a.ui.hasOverlay() || f.ModeFor == "" {
 		return "", false

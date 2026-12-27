@@ -52,7 +52,11 @@ func (a *App) activeTodayFilterDate() string {
 		return a.activeTodayDate()
 	}
 	if a.ui.page == pageTasks {
-		return a.tasksFacts().Extra["todayDate"]
+		f := a.tasksFacts()
+		if f.Extra["todayView"] == domain.TodayViewCreatedModified {
+			return ""
+		}
+		return f.Extra["todayDate"]
 	}
 	return ""
 }
@@ -68,6 +72,8 @@ func (a *App) hubAction(id string, args map[string]any) bool {
 	var arg string
 	switch id {
 	case "task.hub_cycle_view":
+		arg = domain.FormatValue(args["view"])
+	case "task.hub_cycle_today_view":
 		arg = domain.FormatValue(args["view"])
 	case "task.hub_cycle_tab":
 		arg = domain.FormatValue(args["tab"])

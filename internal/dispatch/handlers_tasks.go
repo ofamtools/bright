@@ -470,7 +470,7 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		d.applyInheritedProjects(ctx, promoted, nil, orig.Ref())
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Rolled over %s -> %s for %s (history preserved)", orig.ID, promoted.ID, today), Done: promoted}, true, nil
 
-	case "task.fold", "task.hub_compose", "task.hub_pick_target", "task.hub_cycle_view", "task.hub_cycle_tab", "task.hub_toggle_split", "task.hub_toggle_dock",
+	case "task.fold", "checklist_item.fold", "task.hub_compose", "task.hub_pick_target", "task.hub_cycle_view", "task.hub_cycle_today_view", "task.hub_cycle_tab", "task.hub_toggle_split", "task.hub_toggle_dock",
 		"task.hub_cycle_lane_scope", "task.hub_cycle_tag", "task.hub_custom_view", "task.hub_filter_threads", "task.hub_filter_artifacts", "task.hub_page":
 		spec, _ := d.catalog.Get(actionID)
 		return Result{ActionID: actionID, Message: spec.Title, UIEffect: actionID, Meta: args}, true, nil
@@ -517,17 +517,11 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 			return Result{}, true, err
 		}
 		taskRec := tree[0]
-		harness := strArg(args, "harness")
-		if harness == "" {
-			harness = taskRec.StringProp("harness")
-		}
-		if harness == "" {
-			harness = d.store.DefaultHarness(ctx)
-		}
+		harness, profileID := d.taskProgram(ctx, taskRec, args, strArg(args, "prompt"))
 		prompt := strArg(args, "prompt")
 		treeBlock := store.FormatTaskTreePrompt(tree)
 		if prompt == "" {
-			prompt = "Work through the current task and all of its subtasks and mark each subtask done via bright/MCP as you finish it:\n\n" + treeBlock
+			prompt = "Work through the current task and all of its subtasks and mark each subtask done via bright/MCP as you finish it. If this repo has a Bright release queue, do not run test suites or release yourself — commit when code is done and hand off via `bright queue add --handoff <file>` so Bright handles final code review, combined testing, and releasing:\n\n" + treeBlock
 		} else {
 			prompt = prompt + "\n\n" + treeBlock
 		}
@@ -535,13 +529,17 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		if cwd == "" {
 			cwd = taskRec.StringProp("cwd")
 		}
-		projIDs := d.resolveInheritedProjects(ctx, parseStringListArg(args["projectId"]), taskRec.Ref())
+		var projIDs []string
+		if !boolArg(args, withoutProject, false) {
+			projIDs = d.resolveInheritedProjects(ctx, parseStringListArg(args["projectId"]), taskRec.Ref())
+		}
 		spawnArgs := map[string]any{
 			"harness": harness,
 			"title":   fmt.Sprintf("%s · %s", taskRec.Title(), harness),
 			"cwd":     cwd,
-			"taskId":  taskRec.ID,
+			"taskId":  taskRec.ID, "profileId": profileID,
 		}
+		passLaunchChoice(spawnArgs, args)
 		if len(projIDs) > 0 {
 			spawnArgs["projectId"] = projIDs[0]
 			if projRec, perr := d.store.Get(ctx, domain.Ref{Kind: "project", ID: projIDs[0]}); perr == nil {
@@ -795,10 +793,10 @@ func (d *Dispatcher) sendTaskPrompt(ctx context.Context, args map[string]any) (R
 	data := map[string]any{"taskId": id, "spawned": paneID == ""}
 	var message string
 	if paneID == "" {
-		harness := cmp.Or(strArg(args, "harness"), task.StringProp("harness"), d.store.DefaultHarness(ctx))
+		harness, profileID := d.taskProgram(ctx, task, args, text)
 		res, err := d.Execute(ctx, "pane.spawn", map[string]any{
 			"harness": harness, "title": fmt.Sprintf("%s · %s", task.Title(), harness),
-			"cwd": task.StringProp("cwd"), "taskId": id, "prompt": text,
+			"cwd": task.StringProp("cwd"), "taskId": id, "prompt": text, "profileId": profileID,
 		})
 		if err != nil {
 			return Result{}, err

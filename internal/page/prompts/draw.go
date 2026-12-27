@@ -186,6 +186,9 @@ func (p *Page) drawList(c page.Canvas, s page.Snapshot, area render.Rect, rows [
 				c.Screen.DrawTruncated(colX, y, padX+contentW-colX, row.detail, pal.TextDim, bg, 0)
 			}
 		}
+		if row.kind == rowPrompt {
+			c.Screen.MarkRecord(row.rec, render.Rect{X: padX, Y: y, W: contentW, H: 1})
+		}
 		c.Screen.AddHit(render.HitZone{
 			Rect:  render.Rect{X: padX - 1, Y: y, W: contentW + 2, H: 1},
 			Scope: "page", Kind: "row", ID: row.label, Index: i,

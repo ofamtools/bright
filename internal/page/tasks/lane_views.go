@@ -680,7 +680,8 @@ func (p *Page) lanesHubViewRange(t domain.Record, groups hubGroups, n int, s pag
 		w, h, _ := s.MainSize()
 		if w >= 88 && h >= 7 {
 			left := max(36, w*42/100)
-			r = render.Rect{X: left, Y: 1, W: w - left, H: max(1, h-1)}
+			body := p.mainBody(s)
+			r = render.Rect{X: left, Y: body.Y, W: w - left, H: body.H}
 		}
 	}
 	lay, ok, _ := p.lanesHubMetrics(r, t, s)

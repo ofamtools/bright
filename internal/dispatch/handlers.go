@@ -37,6 +37,12 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	if res, handled, err := d.dispatchFileAction(ctx, actionID, args); handled {
 		return res, err
 	}
+	if res, handled, err := d.dispatchAttachmentAction(ctx, actionID, args); handled {
+		return res, err
+	}
+	if res, handled, err := d.dispatchRegisterAction(ctx, actionID, args); handled {
+		return res, err
+	}
 	switch actionID {
 	case "dot.list", "dot.next", "dot.prev", "dot.open", "dot.clear", "dot.cycle_style":
 		return d.dispatchDotAction(ctx, actionID, args)
@@ -65,8 +71,11 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	case "branch.check_clash", "branch.merge_set", "branch.bring_in", "branch.touches", "branch.next_tag", "branch.push", "branch.find_breaking":
 		return d.dispatchBranch(ctx, actionID, args)
 
-	case "file.add_texts", "file.replace":
+	case "file.add_texts", "file.replace", "file.write", "file.set_value":
 		return d.dispatchFile(ctx, actionID, args)
+
+	case "file.edit", "file.query":
+		return d.dispatchFileEdit(ctx, actionID, args)
 
 	case "check_in.answer", "check_in.list", "check_in.go_on", "check_in.fresh_agent":
 		return d.dispatchCheckIn(ctx, actionID, args)
@@ -89,6 +98,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	case "helper.list", "helper.show", "helper.stop":
 		return d.dispatchHelper(ctx, actionID, args)
 
+	case "binding.gaps":
+		return d.dispatchBindingGaps(ctx)
+
 	case "offlimits.list", "offlimits.add", "offlimits.remove", "record.toggle_off_limits":
 		return d.dispatchOffLimits(ctx, actionID, args)
 
@@ -110,6 +122,11 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	case "tag.list", "tag.create", "tag.add", "tag.remove", "tag.set", "tag.records", "tag.run_action":
 		return d.dispatchTagAction(ctx, actionID, args)
 
+	case "tag.customize":
+		return d.customizeTag(ctx, args)
+
+	case "record.read_file":
+		return d.readFile(ctx, actionID, args)
 	case "record.show_in_finder":
 		return d.showInFinder(ctx, actionID, args)
 
@@ -375,7 +392,7 @@ func RecordCopyText(rec domain.Record) string {
 		return cmp.Or(rec.StringProp("code"), rec.Title())
 	case "link", "pr", "service":
 		return cmp.Or(rec.StringProp("url"), rec.Title())
-	case "document", "video", "file", "dir":
+	case "attachment", "document", "video", "file", "dir":
 		return cmp.Or(rec.StringProp("path"), rec.StringProp("body"), rec.Title())
 	case "question", "decision":
 		return cmp.Or(rec.StringProp("answer"), rec.StringProp("details"), rec.Title())
@@ -407,6 +424,8 @@ func (d *Dispatcher) handleUIHeadless(ctx context.Context, actionID string, args
 			return Result{}, err
 		}
 		return Result{ActionID: actionID, Message: actionID + " validated (no active UI)", Done: args}, nil
+	case "file.pick":
+		return Result{}, errors.New("the file picker opens in a window of Bright, and none is open. Give the path itself, with record.set")
 	case "ui.theme.pick":
 		theme := strArg(args, "theme")
 		if theme == "" {
@@ -417,6 +436,38 @@ func (d *Dispatcher) handleUIHeadless(ctx context.Context, actionID string, args
 			return Result{}, err
 		}
 		return Result{ActionID: actionID, Message: "Theme -> " + theme, Done: theme}, nil
+
+	case "ui.time_overlay.pick":
+		prop, hasProp := args["prop"]
+		format := strings.TrimSpace(strArg(args, "format"))
+		if !hasProp && format == "" {
+			return Result{ActionID: actionID, Message: "Open record time overlay picker", UIEffect: actionID, Meta: args}, nil
+		}
+		var parts []string
+		if hasProp {
+			val := strings.TrimSpace(domain.FormatValue(prop))
+			if strings.EqualFold(val, "off") || strings.EqualFold(val, "none") {
+				val = ""
+			}
+			if _, err := d.store.SetProperty(ctx, domain.Ref{Kind: "setting", ID: domain.RecordTimePropSetting}, "value", val); err != nil {
+				return Result{}, err
+			}
+			if val == "" {
+				parts = append(parts, "off")
+			} else {
+				parts = append(parts, val)
+			}
+		}
+		if format != "" {
+			if format != domain.RecordTimeFormatRelative && format != domain.RecordTimeFormatAbsolute {
+				return Result{}, fmt.Errorf("invalid format %q: want %q or %q", format, domain.RecordTimeFormatRelative, domain.RecordTimeFormatAbsolute)
+			}
+			if _, err := d.store.SetProperty(ctx, domain.Ref{Kind: "setting", ID: domain.RecordTimeFormatSetting}, "value", format); err != nil {
+				return Result{}, err
+			}
+			parts = append(parts, format)
+		}
+		return Result{ActionID: actionID, Message: "Time overlay -> " + strings.Join(parts, " · "), Done: args}, nil
 
 	case "ui.theme.cycle":
 		themes, _ := d.store.List(ctx, domain.Query{Kind: "theme", SortBy: "id"})

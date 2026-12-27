@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"maps"
 	"slices"
@@ -30,6 +31,18 @@ func (a *App) createRecordForPage(p page.Page, e page.Create) {
 	}
 
 	existing := slices.Collect(a.cachedRecords(e.Kind))
+	slices.SortStableFunc(existing, func(x, y domain.Record) int {
+		if c := cmp.Compare(x.IntProp("order"), y.IntProp("order")); c != 0 {
+			return c
+		}
+		if !x.CreatedAt.Equal(y.CreatedAt) {
+			if x.CreatedAt.Before(y.CreatedAt) {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Compare(x.ID, y.ID)
+	})
 
 	newRec, err := a.store.Create(ctx, e.Kind, "", props)
 	if err != nil {
