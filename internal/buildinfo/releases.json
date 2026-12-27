@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.147","since":"v0.3.146"},
 {"version":"v0.3.146","since":"v0.3.145",
 "settings":[
 {"what":"new","now":{"id":"ui.resume_after_update","title":"Update: Come Back to the Same Place","value":true}}

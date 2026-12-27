@@ -1,5 +1,27 @@
 [
 {
+  "version": "v0.3.147",
+  "date": "2026-12-27",
+  "summary": "[[Pane Status]] keeps monotonic clocks across agent updates, and tests no longer touch your [[Clipboard]]",
+  "changes": [
+    {
+      "text": "[[Pane Status]] keeps monotonic timestamps so answering an agent prompt reliably clears `needs_input`",
+      "where": "Agents ({page:agents})",
+      "open": "agents",
+      "look": "Answer a permission or question prompt in a running agent pane on Agents ({page:agents}), then watch its status badge.",
+      "expect": "Status moves from `needs_input` back to `running` (or `idle` after `ctrl+c`) as soon as new output arrives, without wall-clock comparison glitches.",
+      "feature": "Pane Status"
+    },
+    {
+      "text": "[[Clipboard]] helpers stay out of your real OS clipboard during `go test` runs",
+      "look": "Copy any text to your system clipboard, run `go test ./internal/app`, and paste.",
+      "expect": "Your real clipboard stays untouched during tests unless `BRIGHT_NO_EXEC=0` is set, while yanking in the live app still copies normally.",
+      "feature": "Clipboard"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.146",
   "date": "2026-12-27",
   "summary": "[[Resume After Update]] brings you back to the same page after `g U`, and the [[Update Badge]] flags waiting updates",
