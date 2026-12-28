@@ -1,0 +1,101 @@
+{
+  "page": {
+    "ID": "branches",
+    "Shape": "page",
+    "Sources": [{"Name": "rows", "From": "rows"}],
+    "Root": {
+      "use": "box",
+      "children": [
+        {"use": "text", "when": "small", "args": {"text": "The commits need more room", "tone": "muted"}},
+        {"use": "rows", "when": "!small", "args": {"tracks": ["0/1@34", "*"]}, "children": [
+          {"use": "box"},
+          {"use": "box", "args": {"pad": [0, 2, 0, 2]}, "children": [
+            {"use": "rows", "when": "!hasGraph", "args": {"tracks": [1, 1, 1, "*"]}, "children": [
+              {"use": "text", "args": {"prop": "head"}},
+              {"use": "box"},
+              {"use": "text", "args": {"prop": "emptyText", "tone": "muted"}},
+              {"use": "box"}
+            ]},
+            {"use": "rows", "when": "hasGraph", "args": {"tracks": [1, 1, 1, "*", 1, 1, 1]}, "children": [
+              {"use": "box", "children": [
+                {"use": "grid", "when": "hasInfo", "args": {"tracks": ["*", 2, "auto"]}, "children": [
+                  {"use": "text", "args": {"prop": "head"}},
+                  {"use": "box"},
+                  {"use": "text", "args": {"prop": "info", "tone": "muted", "cut": true}}
+                ]},
+                {"use": "text", "when": "!hasInfo", "args": {"prop": "head"}}
+              ]},
+              {"use": "box", "children": [
+                {"use": "grid", "when": "pinHint", "args": {"tracks": ["*", 2, "auto"]}, "children": [
+                  {"use": "text", "args": {"prop": "state"}},
+                  {"use": "box"},
+                  {"use": "text", "args": {"text": "space drops a pin", "tone": "muted", "cut": true}}
+                ]},
+                {"use": "text", "when": "!pinHint", "args": {"prop": "state"}}
+              ]},
+              {"use": "box"},
+              {"use": "canvas", "args": {"name": "workspace"}},
+              {"use": "box"},
+              {"use": "text", "args": {"prop": "foot1"}},
+              {"use": "text", "args": {"prop": "foot2"}}
+            ]}
+          ]}
+        ]}
+      ]
+    }
+  },
+  "commits": {
+    "ID": "branches.commits",
+    "Shape": "card",
+    "Sources": [{"Name": "rows", "From": "rows"}],
+    "Root": {
+      "use": "rows",
+      "args": {"tracks": [1, 1, "*"]},
+      "children": [
+        {"use": "text", "args": {"text": "━", "tone": {"active": "focus", "": "border"}, "repeat": true}},
+        {"use": "text", "args": {"prop": "head"}},
+        {"use": "box", "children": [
+          {"use": "box", "when": "rows.empty", "args": {"pad": [0, 0, 0, 1]}, "children": [
+            {"use": "text", "args": {"prop": "empty", "tone": "muted"}}
+          ]},
+          {"use": "rows", "when": "!rows.empty", "args": {"tracks": ["0/1@7", "*"]}, "children": [
+            {"use": "canvas", "args": {"name": "commitHeads"}},
+            {"use": "list", "args": {"of": "rows"}, "children": [
+              {"use": "box", "each": "rows", "when": "!partial", "args": {"minH": 1, "fill": {"selected": "focusBg"}, "hit": "commit"}, "children": [
+                {"use": "text", "when": "selected", "args": {"text": "▌", "tone": "focus", "cut": true}},
+                {"use": "canvas", "args": {"name": "commitRow"}}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]
+    }
+  },
+  "files": {
+    "ID": "branches.files",
+    "Shape": "card",
+    "Sources": [{"Name": "rows", "From": "rows"}],
+    "Root": {
+      "use": "rows",
+      "args": {"tracks": [1, 1, "*"]},
+      "children": [
+        {"use": "text", "args": {"text": "━", "tone": {"active": "focus", "": "border"}, "repeat": true}},
+        {"use": "text", "args": {"prop": "head"}},
+        {"use": "canvas", "args": {"name": "filelist"}}
+      ]
+    }
+  },
+  "diff": {
+    "ID": "branches.diff",
+    "Shape": "card",
+    "Sources": [{"Name": "rows", "From": "rows"}],
+    "Root": {
+      "use": "rows",
+      "args": {"tracks": [1, "*"]},
+      "children": [
+        {"use": "text", "args": {"text": "━", "tone": "border", "repeat": true}},
+        {"use": "canvas", "args": {"name": "diffview"}}
+      ]
+    }
+  }
+}

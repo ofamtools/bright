@@ -1,0 +1,248 @@
+{
+  "ID": "replay",
+  "Shape": "page",
+  "Sources": [{"Name": "rows", "From": "rows"}],
+  "Root": {
+    "use": "box",
+    "args": {"fill": "bg"},
+    "children": [
+      {"use": "rows", "args": {"tracks": [1, "0/1@2", "*", "0/1@3"]}, "children": [
+        {"use": "box", "args": {"fill": "surface", "pad": [0, 2, 0, 2]}, "children": [
+          {"use": "box", "when": "mode==player", "children": [
+            {"use": "grid", "when": "!hasStepStatus", "args": {"tracks": ["*", 1, "auto", 1]}, "children": [
+              {"use": "line", "args": {"gap": 1}, "children": [
+                {"use": "box", "args": {"fill": "emerald"}, "children": [
+                  {"use": "text", "args": {"text": " ▶ Replay ", "tone": "bg", "weight": "bold", "cut": true}}
+                ]},
+                {"use": "box", "when": "hasTarget", "args": {"fill": "cyan"}, "children": [
+                  {"use": "text", "args": {"prop": "targetBadge", "tone": "bg", "cut": true}}
+                ]},
+                {"use": "box", "when": "autoPlay", "args": {"fill": "amber"}, "children": [
+                  {"use": "text", "args": {"text": " AUTO ", "tone": "bg", "weight": "bold", "cut": true}}
+                ]},
+                {"use": "text", "args": {"prop": "title", "weight": "bold"}}
+              ]},
+              {"use": "box"},
+              {"use": "text", "args": {"prop": "counter", "tone": "dim", "weight": "bold", "cut": true}},
+              {"use": "box"}
+            ]},
+            {"use": "grid", "when": "hasStepStatus", "args": {"tracks": ["*", 1, "auto", 1, "auto", 1]}, "children": [
+              {"use": "line", "args": {"gap": 1}, "children": [
+                {"use": "box", "args": {"fill": "emerald"}, "children": [
+                  {"use": "text", "args": {"text": " ▶ Replay ", "tone": "bg", "weight": "bold", "cut": true}}
+                ]},
+                {"use": "box", "when": "hasTarget", "args": {"fill": "cyan"}, "children": [
+                  {"use": "text", "args": {"prop": "targetBadge", "tone": "bg", "cut": true}}
+                ]},
+                {"use": "box", "when": "autoPlay", "args": {"fill": "amber"}, "children": [
+                  {"use": "text", "args": {"text": " AUTO ", "tone": "bg", "weight": "bold", "cut": true}}
+                ]},
+                {"use": "text", "args": {"prop": "title", "weight": "bold"}}
+              ]},
+              {"use": "box"},
+              {"use": "text", "args": {"prop": "counter", "tone": "dim", "weight": "bold", "cut": true}},
+              {"use": "box"},
+              {"use": "box", "args": {"fill": {
+                "statusTone==cyan": "cyan",
+                "statusTone==emerald": "emerald",
+                "statusTone==amber": "amber",
+                "statusTone==rose": "rose",
+                "statusTone==dim": "dim",
+                "": "muted"
+              }}, "children": [
+                {"use": "text", "args": {"prop": "stepStatusBadge", "tone": "bg", "weight": "bold", "cut": true}}
+              ]},
+              {"use": "box"}
+            ]}
+          ]},
+          {"use": "grid", "when": "mode==editor", "args": {"tracks": ["*", 1, "auto"]}, "children": [
+            {"use": "line", "args": {"gap": 1}, "children": [
+              {"use": "box", "args": {"fill": "accent"}, "children": [
+                {"use": "text", "args": {"text": " ☑ Checklist ", "tone": "bg", "weight": "bold", "cut": true}}
+              ]},
+              {"use": "text", "args": {"prop": "editorName", "weight": "bold"}},
+              {"use": "box", "when": "dirty", "args": {"fill": "amber"}, "children": [
+                {"use": "text", "args": {"text": " modified ", "tone": "bg", "weight": "bold", "cut": true}}
+              ]}
+            ]},
+            {"use": "box"},
+            {"use": "text", "args": {"prop": "editorSummary", "tone": "dim", "cut": true}}
+          ]}
+        ]},
+        {"use": "box", "args": {"fill": "surface", "pad": [0, 2, 0, 2]}, "children": [
+          {"use": "canvas", "when": "mode==player && hasSteps", "args": {"name": "dots"}},
+          {"use": "text", "when": "mode==player && !hasSteps", "args": {"text": "○  No steps loaded — press o for Replay Setup or e to add steps", "tone": "muted", "weight": "italic"}},
+          {"use": "text", "when": "mode==editor", "args": {"prop": "editorMeta", "tone": "muted"}}
+        ]},
+        {"use": "box", "children": [
+          {"use": "rows", "when": "mode==player", "args": {"tracks": ["*/4@6/5@12/6@24/7@28", "0/1@6", "0/*@6"]}, "children": [
+            {"use": "box", "args": {"hit": "region", "hitID": "preview"}, "children": [
+              {"use": "rows", "args": {"tracks": [1, "*"]}, "children": [
+                {"use": "box", "children": [
+                  {"use": "text", "args": {"text": "─", "tone": "border", "repeat": true}},
+                  {"use": "box", "when": "hasCurrentStep", "args": {"pad": [0, 2, 0, 2]}, "children": [
+                    {"use": "grid", "when": "hasPreviewRight", "args": {"tracks": ["*", "auto"]}, "children": [
+                      {"use": "text", "args": {"prop": "previewLeft"}},
+                      {"use": "text", "args": {"prop": "previewRight", "tone": {"showOutput": "cyan", "": "violet"}, "weight": "bold", "cut": true}}
+                    ]},
+                    {"use": "text", "when": "!hasPreviewRight", "args": {"prop": "previewLeft"}}
+                  ]}
+                ]},
+                {"use": "box", "args": {"pad": [0, 2, 0, 2]}, "children": [
+                  {"use": "text", "when": "!hasCurrentStep", "args": {"text": "Press o to load a replay file or e to author steps in the Checklist Editor.", "tone": "muted", "weight": "italic"}},
+                  {"use": "text", "when": "hasCurrentStep && previewEmpty", "args": {"prop": "previewEmptyMsg", "tone": "muted", "weight": "italic"}},
+                  {"use": "box", "when": "hasCurrentStep && !previewEmpty", "children": [
+                    {"use": "stack", "children": [
+                      {"use": "text", "when": "hasP0", "args": {"prop": "p0", "tone": {"previewDim": "dim", "": "text"}}},
+                      {"use": "text", "when": "hasP1", "args": {"prop": "p1", "tone": {"previewDim": "dim", "": "text"}}},
+                      {"use": "text", "when": "hasP2", "args": {"prop": "p2", "tone": {"previewDim": "dim", "": "text"}}},
+                      {"use": "text", "when": "hasP3", "args": {"prop": "p3", "tone": {"previewDim": "dim", "": "text"}}},
+                      {"use": "text", "when": "hasP4", "args": {"prop": "p4", "tone": {"previewDim": "dim", "": "text"}}},
+                      {"use": "text", "when": "hasP5", "args": {"prop": "p5", "tone": {"previewDim": "dim", "": "text"}}}
+                    ]},
+                    {"use": "canvas", "args": {"name": "previewScroll"}}
+                  ]}
+                ]}
+              ]}
+            ]},
+            {"use": "text", "args": {"text": "─", "tone": "border", "repeat": true}},
+            {"use": "box", "args": {"hit": "region", "hitID": "term"}, "children": [
+              {"use": "canvas", "when": "hasPane", "args": {"name": "terminal"}},
+              {"use": "rows", "when": "!hasPane && width>=12", "args": {"tracks": ["*", 4, "*"], "pad": [0, 2, 0, 2]}, "children": [
+                {"use": "box"},
+                {"use": "rows", "args": {"tracks": [1, 1, 1, 1]}, "children": [
+                  {"use": "grid", "args": {"tracks": ["*", "auto", "*"]}, "children": [
+                    {"use": "box"},
+                    {"use": "text", "args": {"text": "▶ Replay Quick Start", "tone": "emerald", "weight": "bold"}},
+                    {"use": "box"}
+                  ]},
+                  {"use": "grid", "args": {"tracks": ["*", "auto", "*"]}, "children": [
+                    {"use": "box"},
+                    {"use": "text", "args": {"text": "Press o to open Replay Setup", "tone": "text", "weight": "bold"}},
+                    {"use": "box"}
+                  ]},
+                  {"use": "grid", "args": {"tracks": ["*", "auto", "*"]}, "children": [
+                    {"use": "box"},
+                    {"use": "text", "args": {"prop": "quickTmpl", "tone": "dim"}},
+                    {"use": "box"}
+                  ]},
+                  {"use": "grid", "args": {"tracks": ["*", "auto", "*"]}, "children": [
+                    {"use": "box"},
+                    {"use": "text", "when": "hasSteps", "args": {"prop": "quickReady", "tone": "cyan"}},
+                    {"use": "text", "when": "!hasSteps", "args": {"text": "Or press e to author a checklist from scratch", "tone": "muted", "weight": "italic"}},
+                    {"use": "box"}
+                  ]}
+                ]},
+                {"use": "box"}
+              ]}
+            ]}
+          ]},
+          {"use": "grid", "when": "mode==editor && width>=90", "args": {"tracks": ["55%", 1, "*"]}, "children": [
+            {"use": "box", "args": {"hit": "region", "hitID": "list"}, "children": [
+              {"use": "box", "when": "rows.empty", "args": {"pad": [1, 2, 0, 2]}, "children": [
+                {"use": "text", "args": {"text": "No steps yet — press n to add a prompt.", "tone": "muted", "weight": "italic"}}
+              ]},
+              {"use": "box", "when": "!rows.empty", "children": [
+                {"use": "list", "args": {"of": "rows"}, "children": [
+                  {"use": "box", "each": "rows", "when": "!partial", "args": {"fill": {"focused": "focusBg"}, "hit": "row"}, "children": [
+                    {"use": "grid", "args": {"tracks": [1, 2, "*"], "pad": [0, 1, 0, 0]}, "children": [
+                      {"use": "text", "args": {"text": {"focused": "▎"}, "tone": "focus", "weight": "bold", "cut": true}},
+                      {"use": "box"},
+                      {"use": "text", "args": {"prop": "rowText"}}
+                    ]}
+                  ]}
+                ]},
+                {"use": "canvas", "args": {"name": "scroll"}}
+              ]}
+            ]},
+            {"use": "text", "args": {"text": "│", "tone": "border", "repeat": true, "wrap": true}},
+            {"use": "box", "args": {"hit": "region", "hitID": "detail", "pad": [0, 2, 0, 2]}, "children": [
+              {"use": "box", "when": "!hasCurrentStep", "args": {"pad": [1, 0, 0, 0]}, "children": [
+                {"use": "text", "args": {"text": "Select or add a step to inspect its full prompt.", "tone": "muted", "weight": "italic"}}
+              ]},
+              {"use": "rows", "when": "hasCurrentStep", "args": {"tracks": [1, "auto", 1, "*"]}, "children": [
+                {"use": "line", "args": {"gap": 1}, "children": [
+                  {"use": "text", "args": {"prop": "detailStepLabel", "weight": "bold", "cut": true}},
+                  {"use": "box", "args": {"fill": {
+                    "statusTone==cyan": "cyan",
+                    "statusTone==emerald": "emerald",
+                    "statusTone==amber": "amber",
+                    "statusTone==rose": "rose",
+                    "statusTone==dim": "dim",
+                    "": "muted"
+                  }}, "children": [
+                    {"use": "text", "args": {"prop": "stepStatusBadge", "tone": "bg", "weight": "bold", "cut": true}}
+                  ]},
+                  {"use": "text", "when": "hasDuration", "args": {"prop": "durationLabel", "tone": "muted", "cut": true}}
+                ]},
+                {"use": "box", "children": [
+                  {"use": "text", "when": "hasStepTitle", "args": {"prop": "stepTitle", "tone": "dim", "weight": "bold"}}
+                ]},
+                {"use": "text", "args": {"text": "─", "tone": "border", "repeat": true}},
+                {"use": "box", "children": [
+                  {"use": "text", "when": "detailPromptEmpty", "args": {"text": "(empty prompt — press enter to edit)", "tone": "muted", "weight": "italic"}},
+                  {"use": "text", "when": "!detailPromptEmpty", "args": {"prop": "stepPrompt", "tone": "text", "wrap": true}}
+                ]}
+              ]}
+            ]}
+          ]},
+          {"use": "rows", "when": "mode==editor && width<90", "args": {"tracks": ["60%", 1, "*"]}, "children": [
+            {"use": "box", "args": {"hit": "region", "hitID": "list"}, "children": [
+              {"use": "box", "when": "rows.empty", "args": {"pad": [1, 2, 0, 2]}, "children": [
+                {"use": "text", "args": {"text": "No steps yet — press n to add a prompt.", "tone": "muted", "weight": "italic"}}
+              ]},
+              {"use": "box", "when": "!rows.empty", "children": [
+                {"use": "list", "args": {"of": "rows"}, "children": [
+                  {"use": "box", "each": "rows", "when": "!partial", "args": {"fill": {"focused": "focusBg"}, "hit": "row"}, "children": [
+                    {"use": "grid", "args": {"tracks": [1, 2, "*"], "pad": [0, 1, 0, 0]}, "children": [
+                      {"use": "text", "args": {"text": {"focused": "▎"}, "tone": "focus", "weight": "bold", "cut": true}},
+                      {"use": "box"},
+                      {"use": "text", "args": {"prop": "rowText"}}
+                    ]}
+                  ]}
+                ]},
+                {"use": "canvas", "args": {"name": "scroll"}}
+              ]}
+            ]},
+            {"use": "text", "args": {"text": "─", "tone": "border", "repeat": true}},
+            {"use": "box", "args": {"hit": "region", "hitID": "detail", "pad": [0, 2, 0, 2]}, "children": [
+              {"use": "box", "when": "!hasCurrentStep", "args": {"pad": [1, 0, 0, 0]}, "children": [
+                {"use": "text", "args": {"text": "Select or add a step to inspect its full prompt.", "tone": "muted", "weight": "italic"}}
+              ]},
+              {"use": "rows", "when": "hasCurrentStep", "args": {"tracks": [1, "auto", 1, "*"]}, "children": [
+                {"use": "line", "args": {"gap": 1}, "children": [
+                  {"use": "text", "args": {"prop": "detailStepLabel", "weight": "bold", "cut": true}},
+                  {"use": "box", "args": {"fill": {
+                    "statusTone==cyan": "cyan",
+                    "statusTone==emerald": "emerald",
+                    "statusTone==amber": "amber",
+                    "statusTone==rose": "rose",
+                    "statusTone==dim": "dim",
+                    "": "muted"
+                  }}, "children": [
+                    {"use": "text", "args": {"prop": "stepStatusBadge", "tone": "bg", "weight": "bold", "cut": true}}
+                  ]},
+                  {"use": "text", "when": "hasDuration", "args": {"prop": "durationLabel", "tone": "muted", "cut": true}}
+                ]},
+                {"use": "box", "children": [
+                  {"use": "text", "when": "hasStepTitle", "args": {"prop": "stepTitle", "tone": "dim", "weight": "bold"}}
+                ]},
+                {"use": "text", "args": {"text": "─", "tone": "border", "repeat": true}},
+                {"use": "box", "children": [
+                  {"use": "text", "when": "detailPromptEmpty", "args": {"text": "(empty prompt — press enter to edit)", "tone": "muted", "weight": "italic"}},
+                  {"use": "text", "when": "!detailPromptEmpty", "args": {"prop": "stepPrompt", "tone": "text", "wrap": true}}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"use": "box", "args": {"fill": "surface"}, "children": [
+          {"use": "text", "args": {"text": " ", "tone": "muted", "repeat": true}},
+          {"use": "box", "args": {"pad": [0, 2, 0, 2]}, "children": [
+            {"use": "text", "args": {"prop": "footerHint", "tone": "muted"}}
+          ]}
+        ]}
+      ]}
+    ]
+  }
+}

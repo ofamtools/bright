@@ -13,6 +13,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/declarative"
 	"bright/internal/page/list"
 )
 
@@ -23,6 +24,7 @@ const (
 
 // Page holds all private state for the Replay Player and Checklist Editor.
 type Page struct {
+	host          *declarative.Host
 	session       replaySession
 	dots          dotStepper
 	editorList    list.List
@@ -32,19 +34,25 @@ type Page struct {
 	showOutput    bool
 	termFocused   bool
 	previewScroll int
+	previewStart  int
+	previewTotal  int
 	width         int
 	height        int
+	drawW         int
+	drawH         int
 	lastMargin    int
 }
 
 // New constructs a Replay Page with default player mode and "%s\n" submit template.
 func New() *Page {
-	return &Page{
+	p := &Page{
 		session:    newReplaySession(),
 		mode:       modePlayer,
 		runningIdx: -1,
 		lastMargin: defaultDotScrollMargin,
 	}
+	p.initHost()
+	return p
 }
 
 // Spec registers the Replay page and its mode-guarded local keys.
