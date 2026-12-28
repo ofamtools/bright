@@ -303,20 +303,21 @@ func (p *Dirty) oneValues(s page.Snapshot, rows []filelist.Row) []value.Field {
 	if len(p.commits) > 0 {
 		head = append(head, declarative.Word{Text: "   " + count(len(p.commits), "commit") + " not merged", Tone: "dim"})
 	}
-	empty := ""
+	empty, clean := "", false
 	switch {
 	case p.trouble() != "":
 		empty = p.trouble()
 	case t.Problem != "":
 		empty = "Could not be read: " + t.Problem
 	case !known || t.List.Count == 0:
-		empty = "Nothing in this worktree is dirty."
+		empty, clean = "Nothing in this worktree is dirty.", true
 	case len(rows) == 0:
 		empty = "Nothing matches the search. esc clears it."
 	}
 	fields := []value.Field{
 		declarative.Words("head", head...),
 		declarative.Text("emptyMsg", empty),
+		declarative.Flag("clean", clean),
 		declarative.Flag("wide", w-6 >= 88),
 		declarative.Words("dirtyHead",
 			declarative.Word{Text: "DIRTY", Tone: "orange", Bold: true, Cut: true},

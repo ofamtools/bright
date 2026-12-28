@@ -363,11 +363,14 @@ func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 	p.mine, p.paneID = k.Mine, k.Pane
 	p.refresh(s)
 	p.host.Resume(raw, s)
-	if p.paneID != "" {
-		p.host.Focus(p.paneID)
+	if k.Pane != "" {
+		p.host.Focus(k.Pane)
+	}
+	if i, ok := p.host.Current(); ok {
+		p.choose(i, s)
 	}
 	if p.paneID != k.Pane || !p.det.known() {
-		return
+		return // the pane is gone: its neighbour is chosen
 	}
 	if k.Side == sideContent {
 		p.side, p.stop = sideContent, k.Stop

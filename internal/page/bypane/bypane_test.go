@@ -1,6 +1,7 @@
 package bypane
 
 import (
+	"encoding/json"
 	"fmt"
 	"iter"
 	"slices"
@@ -317,5 +318,34 @@ func TestRecordsAreSortedOnlyWhenTheyChange(t *testing.T) {
 	}
 	if *d.reads != reads {
 		t.Fatalf("20 frames without a change read the lists %d times", *d.reads-reads)
+	}
+}
+
+func TestComingBackToAPaneThatIsGoneChoosesItsNeighbour(t *testing.T) {
+	for _, gone := range []bool{false, true} {
+		d := shop()
+		p := open(d, 120, 36)
+		p.Do(page.Select{Index: 1}, d)
+		rows := p.data.panes()
+		was, want := rows[1].rec.ID, rows[1].rec.ID
+		if p.paneID != was {
+			t.Fatalf("chose %q, want %q", p.paneID, was)
+		}
+		raw, err := json.Marshal(p.Keep(d))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if gone {
+			want = rows[2].rec.ID
+			d.live = slices.DeleteFunc(d.live, func(r domain.Record) bool { return r.ID == was })
+			d.epoch++
+		}
+		back := newPage()
+		back.Resume(raw, d)
+		frame(back, d, 120, 36)
+		i, _ := back.host.Current()
+		if back.paneID != want || back.data.panes()[i].rec.ID != want || back.det.pane().rec.ID != want {
+			t.Errorf("gone %v: chose %q on line %d with the details of %q, want %q", gone, back.paneID, i, back.det.pane().rec.ID, want)
+		}
 	}
 }

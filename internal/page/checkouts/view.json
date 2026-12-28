@@ -342,6 +342,18 @@
           {"use": "box"},
           {"use": "box", "args": {"pad": [0, 3, 0, 3]}, "children": [
             {"use": "text", "when": "emptyMsg", "args": {"prop": "emptyMsg", "tone": "muted"}},
+            {"use": "grid", "when": "clean && wide && hasCommits", "args": {"tracks": ["42%", 3, "*"]}, "children": [
+              {"use": "stack", "args": {"pad": [2, 0, 0, 0]}, "children": [
+                {"use": "text", "args": {"prop": "commitsHead"}},
+                {"use": "text", "when": "cm0", "args": {"prop": "cm0"}},
+                {"use": "text", "when": "cm1", "args": {"prop": "cm1"}},
+                {"use": "text", "when": "cm2", "args": {"prop": "cm2"}},
+                {"use": "text", "when": "cm3", "args": {"prop": "cm3"}},
+                {"use": "text", "when": "cm4", "args": {"prop": "cm4"}}
+              ]},
+              {"use": "box"},
+              {"use": "box"}
+            ]},
             {"use": "box", "when": "!emptyMsg", "children": [
               {"use": "grid", "when": "wide", "args": {"tracks": ["42%", 3, "*"]}, "children": [
                 {"use": "rows", "args": {"tracks": [1, "*", "auto", "auto", "auto"]}, "children": [
