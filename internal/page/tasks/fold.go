@@ -51,25 +51,15 @@ func foldViewWith(base []domain.Record, parentOf func(domain.Record) string, isC
 	}
 
 	// Break any parent cycles before computing children and descendant counts.
-	state := make(map[string]uint8, len(base))
-	for _, t := range base {
-		if state[t.ID] != 0 {
-			continue
-		}
-		var path []string
-		pos := map[string]int{}
+	walk := make(map[string]int, len(base)) // which walk up came by here
+	for i, t := range base {
 		cur := t.ID
-		for cur != "" && state[cur] == 0 {
-			pos[cur] = len(path)
-			path = append(path, cur)
-			state[cur] = 1
+		for cur != "" && walk[cur] == 0 {
+			walk[cur] = i + 1
 			cur = fv.parentOf[cur]
 		}
-		if cur != "" && state[cur] == 1 {
+		if cur != "" && walk[cur] == i+1 {
 			delete(fv.parentOf, cur)
-		}
-		for _, id := range path {
-			state[id] = 2
 		}
 	}
 
@@ -128,13 +118,13 @@ func (fv taskFoldView) rootOf(id string) string {
 
 // withDoneBottom stably partitions visible rows so fully-done root task trees
 // sit at the bottom of the list while preserving relative order in both sections.
-func (fv taskFoldView) withDoneBottom(base, fullTree []domain.Record) taskFoldView {
+func (fv taskFoldView) withDoneBottom(base []domain.Record, trees doneTrees) taskFoldView {
 	if len(fv.visible) == 0 {
 		fv.doneSplitIdx = -1
 		fv.doneRootCount = 0
 		return fv
 	}
-	doneRoots := fullyDoneRootTrees(base, fullTree, fv)
+	doneRoots := fullyDoneRootTrees(base, trees, fv)
 	if len(doneRoots) == 0 {
 		fv.doneSplitIdx = -1
 		fv.doneRootCount = 0
@@ -311,17 +301,13 @@ func (p *Page) foldViewFor(base []domain.Record, modalOpen bool, s page.Snapshot
 	if p.twoScreens(s) {
 		fv := p.screenView(base, s)
 		if fv.onlyRoots() && p.shouldGroupDoneBottom(false, s) {
-			fv = fv.withDoneBottom(fv.rows(), s.TaskTree())
+			fv = fv.withDoneBottom(fv.rows(), p.forest.of(s).doneTrees())
 		}
 		return fv
 	}
 	fv := buildTaskFoldView(base, p.b.isCollapsed, p.foldingEnabled(s)).withToday(p.days.of(s, todayISO(s)))
 	if p.shouldGroupDoneBottom(modalOpen, s) {
-		full := s.TaskTree()
-		if len(full) == 0 {
-			full = allTasks(s)
-		}
-		fv = fv.withDoneBottom(base, full)
+		fv = fv.withDoneBottom(base, p.forest.of(s).doneTrees())
 	}
 	return fv
 }
@@ -370,11 +356,7 @@ func (p *Page) foldAction(state, taskID string, s page.Snapshot) []page.Effect {
 	if p.twoScreens(s) {
 		fv = p.foldView(s)
 	} else if p.shouldGroupDoneBottom(false, s) {
-		full := s.TaskTree()
-		if len(full) == 0 {
-			full = allTasks(s)
-		}
-		fv = fv.withDoneBottom(base, full)
+		fv = fv.withDoneBottom(base, p.forest.of(s).doneTrees())
 	}
 	cur := domain.Record{}
 	if taskID != "" {

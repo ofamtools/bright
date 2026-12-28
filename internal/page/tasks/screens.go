@@ -92,11 +92,17 @@ type taskForest struct {
 	rootOf         map[string]string
 	roots          []domain.Record // in list order
 	open           map[string]int  // by root task: how many tasks under it are still open
+	trees          doneTrees
 }
 
 func (f *taskForest) of(s page.Snapshot) *taskForest {
 	if v, ep := s.Version(), s.Epoch(); !f.built || f.version != v || f.epoch != ep {
-		*f = plantForest(s.TaskTree(), settingText(s, settingTasksList))
+		tasks := s.TaskTree()
+		*f = plantForest(tasks, settingText(s, settingTasksList))
+		if len(tasks) == 0 {
+			tasks = allTasks(s)
+		}
+		f.trees = readDoneTrees(tasks)
 		f.built, f.version, f.epoch = true, v, ep
 	}
 	return f
@@ -137,6 +143,8 @@ func plantForest(tasks []domain.Record, layout string) taskForest {
 	}
 	return f
 }
+
+func (f *taskForest) doneTrees() doneTrees { return f.trees }
 
 func (f *taskForest) hasTwoScreens() bool { return f.twoScreens }
 

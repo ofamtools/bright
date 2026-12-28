@@ -26,45 +26,58 @@ func isTaskStatusDone(t domain.Record) bool {
 	return strings.EqualFold(strings.TrimSpace(t.StringProp("status")), "done")
 }
 
-// fullyDoneRootTrees are the top-level tasks of base that are done with everything below them. What is folded
-// or filtered out counts too: it is in fullTree.
-func fullyDoneRootTrees(base, fullTree []domain.Record, fv taskFoldView) map[string]bool {
-	byID := make(map[string]*domain.Record, len(base)+len(fullTree))
-	for _, list := range [][]domain.Record{fullTree, base} {
-		for i := range list {
-			byID[list[i].ID] = &list[i]
+// doneTrees says of each task whether it is done, whether something in its tree is not, and what is at the
+// top of its tree. It is worked out once for a state of the store.
+type doneTrees struct {
+	done, unfinished map[string]bool
+	top              map[string]string
+}
+
+func readDoneTrees(tasks []domain.Record) doneTrees {
+	d := doneTrees{done: make(map[string]bool, len(tasks)), unfinished: make(map[string]bool, len(tasks)), top: make(map[string]string, len(tasks))}
+	parents := make(map[string]string, len(tasks))
+	for _, t := range tasks {
+		parents[t.ID] = strings.TrimSpace(t.StringProp("parentId"))
+	}
+	for _, t := range tasks {
+		done := isTaskStatusDone(t)
+		d.done[t.ID] = done
+		for up := t.ID; !done && !isBlankSpacerTask(t) && !d.unfinished[up]; up = parents[up] {
+			if _, ok := parents[up]; !ok {
+				break
+			}
+			d.unfinished[up] = true
 		}
-	}
-	parent := func(t *domain.Record) *domain.Record {
-		return byID[strings.TrimSpace(t.StringProp("parentId"))]
-	}
-	unfinished := make(map[string]bool, len(byID)) // they are not done, or something below them is not
-	var mark func(t *domain.Record)
-	mark = func(t *domain.Record) {
-		if t == nil || unfinished[t.ID] {
-			return
+		top := t.ID
+		for range tasks { // no further than that, also in a circle
+			if up := parents[top]; up == top {
+				break
+			} else if _, ok := parents[up]; !ok {
+				break
+			} else {
+				top = up
+			}
 		}
-		unfinished[t.ID] = true
-		mark(parent(t))
-		mark(byID[fv.parent(t.ID)])
+		d.top[t.ID] = top
 	}
-	for _, t := range byID {
-		if !isTaskStatusDone(*t) && !isBlankSpacerTask(*t) {
-			mark(t)
+	return d
+}
+
+// fullyDoneRootTrees are the top-level tasks of base that are done with everything below them, folded or
+// filtered out or not. fv may put a task under another one without a parentId.
+func fullyDoneRootTrees(base []domain.Record, d doneTrees, fv taskFoldView) map[string]bool {
+	unfinished := map[string]bool{}
+	for _, t := range base {
+		if up := fv.parent(t.ID); up != "" && d.unfinished[t.ID] {
+			for ; up != "" && !unfinished[up]; up = fv.parent(up) {
+				unfinished[up], unfinished[d.top[up]] = true, true
+			}
 		}
 	}
 	out := map[string]bool{}
-	for i := range base {
-		t := &base[i]
-		if unfinished[t.ID] || fv.parent(t.ID) != "" {
-			continue
-		}
-		// A filtered list may leave out what holds a task. That one has to be done too.
-		root, seen := t, map[string]bool{}
-		for up := parent(root); up != nil && !seen[root.ID]; up = parent(root) {
-			seen[root.ID], root = true, up
-		}
-		if isTaskStatusDone(*root) && !unfinished[root.ID] {
+	for _, t := range base {
+		top := d.top[t.ID] // a filtered list may leave it out, but it has to be done too
+		if fv.parent(t.ID) == "" && d.done[top] && !d.unfinished[top] && !unfinished[top] && !unfinished[t.ID] {
 			out[t.ID] = true
 		}
 	}
