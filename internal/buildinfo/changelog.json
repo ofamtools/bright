@@ -1,5 +1,20 @@
 [
 {
+  "version": "v0.3.184",
+  "date": "2026-12-27",
+  "summary": "[[Tighter Architecture Ratchets]] lock in lower post-refactor ceilings for page drawing, snapshots, seed code, and package sizes",
+  "changes": [
+    {
+      "text": "[[Tighter Architecture Ratchets]] lower `ratchets.json` ceilings after the refactor—cutting page `DrawText` (544 to 119), `AddHit` (201 to 73), `snapshotMethods` (45 to 38), `testingBranches` (to 0), `seedLines` (4,570 to 1,981), and package line limits",
+      "where": "No UI change — enforced by the architecture test suite (`internal/archtest/ratchets.json`)",
+      "look": "No user-facing behavior changes; architecture checks now guard the smaller post-refactor baselines and drop removed `internal/gitkit` and `internal/mdweb` entries.",
+      "expect": "Bright runs the same as before, and future changes cannot grow back past the tighter line, call, or test-branch limits.",
+      "feature": "Architecture"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.183",
   "date": "2026-12-27",
   "summary": "[[Declarative Tasks Views]] draw the Tasks outliner, header, dock, and modal from JSON views, and [[Shared o-edit Inline Editing]] moves inline task editing onto o-edit",
