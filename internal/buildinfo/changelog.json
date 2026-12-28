@@ -1,5 +1,69 @@
 [
 {
+  "version": "v0.3.186",
+  "date": "2026-12-28",
+  "summary": "[[Contextual Settings Return]] stays open in normal mode, [[Short Pickers in Normal Mode]] skip auto-filter under 11 items with `Shift+Space` working in inputs, and [[Card Expand on By Pane & Tasks]] opens turn and pane cards with `space`",
+  "changes": [
+    {
+      "text": "[[Contextual Settings Return]] keeps `g ,` open in normal mode after toggling a bool or leaving a choice picker or setting form, refreshing values in place",
+      "where": "Any page (for example Tasks {page:tasks})",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "g ,",
+          "does": "opens contextual settings for the current page"
+        },
+        {
+          "key": "enter",
+          "does": "toggles a bool in place or opens an enum choice list or setting form"
+        },
+        {
+          "key": "esc",
+          "does": "leaves a choice list or form and returns to contextual settings in normal mode (`/` filters again from the end)"
+        }
+      ],
+      "expect": "Toggling a bool updates its badge without jumping into insert mode, and saving or cancelling a nested choice or form returns to contextual settings in normal mode.",
+      "feature": "Settings"
+    },
+    {
+      "text": "[[Short Pickers in Normal Mode]] starts pickers, dropdowns, and action lists with fewer than 11 items in normal mode (`ui.picker_auto_filter_min`), and `shift+space` now inserts a space in text inputs",
+      "where": "Any short picker or dropdown (such as an enum choice in `g ,` or a form on Data {page:data}) and any text input",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "g ,",
+          "does": "opens contextual settings, then `enter` on an enum setting opens a short choice list in normal mode (`j`/`k` move immediately, `/` or `i` filters)"
+        },
+        {
+          "key": "shift+space",
+          "does": "inserts a space when typing in a filter or editor with Shift held"
+        }
+      ],
+      "expect": "Lists under 11 items start in normal mode while lists with 11 or more start in filter mode (set `ui.picker_auto_filter_min` to `0` to always auto-filter), and holding Shift across Space no longer drops spaces.",
+      "setting": "ui.picker_auto_filter_min",
+      "feature": "Pickers"
+    },
+    {
+      "text": "[[Card Expand on By Pane & Tasks]] lets `space` expand turn cards on By pane ({page:by_pane}) and pane or turn rows in the Tasks ({page:tasks}) hub into the Card modal",
+      "where": "By pane ({page:by_pane}) conversation panel, or Tasks ({page:tasks}) hub pane and turn rows",
+      "open": "by_pane",
+      "steps": [
+        {
+          "key": "enter",
+          "does": "enters the right-hand conversation on By pane ({page:by_pane})"
+        },
+        {
+          "key": "space",
+          "does": "opens the focused turn in the Card modal (`space` again collapses it back)"
+        }
+      ],
+      "expect": "The focused turn opens in the full Card modal and closes on a second `space`; in the Tasks ({page:tasks}) hub, `space` also opens the Card modal for both pane and turn rows.",
+      "feature": "Card Expand"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.185",
   "date": "2026-12-28",
   "summary": "[[Auto-Linked Pane Artifacts]] automatically link checklists, services, commands, documents, and custom nouns created inside a pane to that pane, its lane, turn, and projects",

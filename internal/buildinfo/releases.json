@@ -1,4 +1,8 @@
 [
+{"version":"v0.3.186","since":"v0.3.185",
+"settings":[
+{"what":"new","now":{"id":"ui.picker_auto_filter_min","title":"Picker Auto-Filter Minimum Items","value":11}}
+]},
 {"version":"v0.3.185","since":"v0.3.184"},
 {"version":"v0.3.184","since":"v0.3.183"},
 {"version":"v0.3.183","since":"v0.3.182"},

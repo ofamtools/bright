@@ -1,4 +1,4 @@
-{"version":"v0.3.185",
+{"version":"v0.3.186",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -612,6 +612,7 @@
 ,{"id":"ui.panes_active_only","title":"Only Active Panes","value":false}
 ,{"id":"ui.panes_active_window","title":"How Long a Pane Stays Active","value":"10m"}
 ,{"id":"ui.path_picker","title":"File Picker on Path Fields","value":"key"}
+,{"id":"ui.picker_auto_filter_min","title":"Picker Auto-Filter Minimum Items","value":11}
 ,{"id":"ui.pinned_pages","title":"Pinned Top-Bar Pages","value":""}
 ,{"id":"ui.pipelines_group_releases","title":"Pipelines: One Row for Each Release","value":true}
 ,{"id":"ui.pipelines_lanes_first","title":"Pipelines Page Lanes-First Accordion","value":true}
