@@ -61,8 +61,9 @@
        {"use": "rows", "args": {"tracks": ["*", 1]}, "children": [
          {"use": "stack", "each": "focused:rows", "children": [
            {"use": "grid", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"text": "Work", "tone": "muted"}}, {"use": "text", "args": {"prop": "dWork"}}]},
-           {"use": "box", "when": "detailDots", "args": {"minH": 1}, "children": [{"use": "canvas", "args": {"name": "detailDots"}}]},
-           {"use": "box", "when": "dotInFocus", "args": {"minH": 1}},
+           {"use": "box", "when": "detailDots", "children": [
+             {"use": "text", "args": {"prop": "dotsPad", "wrap": true}},
+             {"use": "canvas", "args": {"name": "detailDots"}}]},
            {"use": "grid", "when": "dWaits", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"text": "Waits for", "tone": "muted"}}, {"use": "text", "args": {"prop": "dWaits", "tone": "amber"}}]},
            {"use": "grid", "when": "dOver0", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"text": "Overlap", "tone": "muted"}}, {"use": "text", "args": {"prop": "dOver0", "tone": "orange"}}]},
            {"use": "grid", "when": "dOver1", "args": {"tracks": [10, "*"]}, "children": [{"use": "box"}, {"use": "text", "args": {"prop": "dOver1", "tone": "orange"}}]},

@@ -3,7 +3,6 @@ package render
 import (
 	"strconv"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"bright/internal/domain"
@@ -13,6 +12,7 @@ import (
 
 type DotRenderOptions struct {
 	Style      domain.DotStyle
+	ByType     bool // one row for each noun kind, where dotstrip draws the strip
 	PillBlocks bool // opt-out: restore legacy 3-cell filled pill blocks with space gaps
 	MaxDots    int
 	FocusIdx   int  // -1 when focus is on the owner
@@ -233,17 +233,9 @@ func DrawDotStrip(s *Screen, x, y, maxW int, dots []domain.DotSpec, pal Palette,
 
 // DrawDotDetail describes the focused dot on a line of its own.
 func DrawDotDetail(s *Screen, x, y, maxW int, dot domain.DotSpec, pal Palette, rowBG vt.Color) int {
-	parts := strings.Split(dot.Kind, "_")
-	for i, part := range parts {
-		r := []rune(part)
-		if len(r) > 0 {
-			r[0] = unicode.ToUpper(r[0])
-			parts[i] = string(r)
-		}
-	}
 	right := x + maxW
 	x = s.DrawText(x, y, right-x, "↳ ", pal.Muted, rowBG, 0)
-	x = s.DrawBadge(x, y, right, strings.Join(parts, " "), pal.Bg, pal.DotBlockBg(dot.Status, dot.Color), true)
+	x = s.DrawBadge(x, y, right, domain.HumanKind(dot.Kind), pal.Bg, pal.DotBlockBg(dot.Status, dot.Color), true)
 	x = s.DrawText(x, y, right-x, " ", pal.Text, rowBG, 0)
 	x = s.DrawTruncated(x, y, right-x, dot.Label, pal.Text, rowBG, vt.AttrBold)
 	if dot.Status != "" {

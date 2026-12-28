@@ -6,6 +6,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/dotstrip"
 	"bright/internal/page/refpill"
 	"bright/internal/render"
 	"bright/internal/view/chip"
@@ -152,18 +153,17 @@ func (b Bound) DrawInline(scr *render.Screen, x, y, w int, pal render.Palette, b
 	return b.head[0].draw(f, x, y, x+w, y+1, bg)
 }
 
-// DotRows is the number of lines a dot strip takes: none, the strip, or the strip and the
-// line that describes its focused dot.
+// DotRows is the number of lines a dot strip takes: none, the strip rows, or the strip
+// rows plus the line that describes its focused dot.
 func DotRows(dots []domain.DotSpec, opts render.DotRenderOptions) int {
-	switch {
-	case opts.Style == domain.DotStyleOff || opts.ErrMsg != "":
-		return 0
-	case opts.FocusIdx >= 0 && opts.FocusIdx < len(dots) && !opts.Loading:
-		return 2
-	case len(dots) == 0 && !opts.Loading:
+	strip := dotstrip.Rows(dots, opts)
+	if strip == 0 {
 		return 0
 	}
-	return 1
+	if opts.FocusIdx >= 0 && opts.FocusIdx < len(dots) && !opts.Loading {
+		return strip + 1
+	}
+	return strip
 }
 
 // HeadHeight is the number of lines above the spots, for a width and a dot strip of
@@ -347,25 +347,30 @@ func (r row) draw(f Frame, x, y, right, bottom int, bg vt.Color) int {
 	scr, pal := f.Screen, f.Palette
 	switch r.kind {
 	case "dots":
+		stripRows := dotstrip.Rows(f.Dots, f.DotOptions)
 		rows := DotRows(f.Dots, f.DotOptions)
-		if rows > 0 {
-			opts := f.DotOptions
-			opts.RowBG, opts.EmptyHint = bg, ""
-			onBar := f.DotBar && f.FocusedDot == nil
-			if onBar {
-				opts.RowBG = pal.FocusBg
-				scr.FillRect(render.Rect{X: x - 1, Y: y, W: right - x + 1, H: 1}, ' ', pal.Text, pal.FocusBg, 0)
-				scr.SetCell(x-1, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: pal.FocusBg, Width: 1})
-			}
-			end := render.DrawDotStrip(scr, x, y, right-x, f.Dots, pal, opts)
-			if onBar && end+2 < right {
-				scr.DrawTruncated(end+2, y, right-end-2, "enter browse · esc leave", pal.Focus, pal.FocusBg, vt.AttrBold)
-			}
+		avail := bottom - y
+		if rows == 0 || avail <= 0 {
+			return 0
 		}
-		if rows == 2 && f.FocusedDot != nil {
-			render.DrawDotDetail(scr, x, y+1, right-x, *f.FocusedDot, pal, bg)
+		// The line about the focused dot keeps its place when the strip has to get shorter.
+		hasDetail := rows > stripRows && f.FocusedDot != nil && avail >= 2
+		if hasDetail {
+			stripRows = min(stripRows, avail-1)
+		} else {
+			stripRows = min(stripRows, avail)
 		}
-		return rows
+		opts := f.DotOptions
+		opts.RowBG, opts.EmptyHint = bg, ""
+		if f.DotBar && f.FocusedDot == nil {
+			dotstrip.DrawBar(scr, x, y, right-x, stripRows, f.Dots, pal, opts)
+		} else {
+			dotstrip.Draw(scr, x, y, right-x, stripRows, f.Dots, pal, opts)
+		}
+		if hasDetail {
+			render.DrawDotDetail(scr, x, y+stripRows, right-x, *f.FocusedDot, pal, bg)
+		}
+		return min(rows, avail)
 	case showsFile:
 		r.drawFile(f, x, y, right, bg)
 	case "rule":

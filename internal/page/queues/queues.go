@@ -17,6 +17,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/declarative"
+	"bright/internal/page/dotstrip"
 	"bright/internal/tui/presenter"
 	"bright/internal/tui/value"
 )
@@ -404,7 +405,7 @@ func (p *Page) pageValues() []value.Field {
 func (p *Page) drawDots(at declarative.Place) {
 	if at.Snapshot != nil {
 		if rec := p.Facts(at.Snapshot).Focused; rec.ID != "" {
-			page.DrawInlineDots(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, 1, rec, at.Canvas.Palette.Bg, at.Canvas.Palette, at.Snapshot)
+			dotstrip.DrawRecord(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, 1, rec, at.Canvas.Palette.Bg, at.Canvas.Palette, at.Snapshot)
 		}
 	}
 }

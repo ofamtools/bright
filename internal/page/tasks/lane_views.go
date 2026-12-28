@@ -641,10 +641,7 @@ func (p *Page) drawLanesHub(c page.Canvas, r render.Rect, t domain.Record, group
 	if y := lay.composer.ruleRow(); y >= 0 {
 		list.drawBadge(c, maxX, y, start, drawn)
 	}
-	if lay.dotRows > 0 {
-		c.Screen.DrawHLine(x, lay.dotsY-1, w, pal.Border, pal.Bg)
-		drawInlineDots(c.Screen, x, lay.dotsY, w, lay.dotRows, t, pal.Bg, pal, s)
-	}
+	drawHubDots(c, lay, t, s)
 }
 
 func (p *Page) settleLanesHub(r render.Rect, t domain.Record, groups hubGroups, s page.Snapshot) {

@@ -12,6 +12,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/declarative"
+	"bright/internal/page/dotstrip"
 	"bright/internal/render"
 	"bright/internal/tui/presenter"
 	"bright/internal/tui/value"
@@ -409,7 +410,7 @@ func (p *Page) readSidebar(s page.Snapshot) declarative.Reading {
 }
 
 func (p *Page) paintInlineDots(at declarative.Place) {
-	page.DrawInlineDots(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, 1, p.sidebarPane.Record, at.Canvas.Palette.Surface, at.Canvas.Palette, at.Snapshot)
+	dotstrip.DrawRecord(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, 1, p.sidebarPane.Record, at.Canvas.Palette.Surface, at.Canvas.Palette, at.Snapshot)
 }
 
 func (p *Page) paintArtifactHit(at declarative.Place) {

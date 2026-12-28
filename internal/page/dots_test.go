@@ -23,7 +23,7 @@ func (d dotStubSnapshot) FocusedDot() (domain.DotSpec, bool) {
 	return d.focused, d.hasFoc
 }
 
-func TestDotRowsAndDrawRightDots(t *testing.T) {
+func TestDrawRightDots(t *testing.T) {
 	pal := render.DefaultPalette()
 	rec := domain.Record{Kind: "lane", ID: "lane-1"}
 	dots := []domain.DotSpec{
@@ -31,26 +31,7 @@ func TestDotRowsAndDrawRightDots(t *testing.T) {
 		{Ref: domain.Ref{Kind: "pr", ID: "pr1"}, Kind: "pr", Glyph: "⌥", Color: "pink", Status: "open", Label: "PR #1"},
 	}
 
-	offSnap := dotStubSnapshot{dots: dots, opts: render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}}
-	if got := DotRows(rec, offSnap); got != 0 {
-		t.Fatalf("DotRows(off) = %d, want 0", got)
-	}
-
 	unfocusedSnap := dotStubSnapshot{dots: dots, opts: render.DotRenderOptions{Style: domain.DotStyleBlocks, MaxDots: 8, FocusIdx: -1}}
-	if got := DotRows(rec, unfocusedSnap); got != 1 {
-		t.Fatalf("DotRows(unfocused) = %d, want 1", got)
-	}
-
-	focusedSnap := dotStubSnapshot{dots: dots, opts: render.DotRenderOptions{Style: domain.DotStyleBlocks, MaxDots: 8, FocusIdx: 0}, focused: dots[0], hasFoc: true}
-	if got := DotRows(rec, focusedSnap); got != 2 {
-		t.Fatalf("DotRows(focused) = %d, want 2", got)
-	}
-
-	// Options that nobody filled in have no focused dot.
-	if got := DotRows(rec, dotStubSnapshot{opts: render.DotRenderOptions{Style: domain.DotStyleBlocks}}); got != 0 {
-		t.Fatalf("DotRows(no dots, zero focus) = %d, want 0", got)
-	}
-
 	scr := render.NewScreen(40, 2)
 	scr.BeginFrame(pal.Bg)
 	newRight := DrawRightDots(scr, 10, 36, 0, rec, pal.Bg, pal, unfocusedSnap)
@@ -94,5 +75,25 @@ func TestRightDotsWidthAndMutedDots(t *testing.T) {
 	}
 	if got := scr.CellAt(19, 0); got.BG != pal.Focus {
 		t.Errorf("the focused dot of a dimmed row = %+v, want the focus color", got)
+	}
+}
+
+func TestRightDotsStaySingleLineByType(t *testing.T) {
+	pal := render.DefaultPalette()
+	rec := domain.Record{Kind: "task", ID: "t1"}
+	dots := []domain.DotSpec{
+		{Ref: domain.Ref{Kind: "pr", ID: "pr1"}, Kind: "pr", Glyph: "⌥", Color: "pink", Status: "open", Label: "PR #1"},
+		{Ref: domain.Ref{Kind: "page", ID: "p1"}, Kind: "page", Glyph: "▤", Color: "violet", Label: "Design"},
+		{Ref: domain.Ref{Kind: "page", ID: "p2"}, Kind: "page", Glyph: "▤", Color: "violet", Label: "Notes"},
+	}
+	unfocused := dotStubSnapshot{dots: dots, opts: render.DotRenderOptions{Style: domain.DotStyleBlocks, ByType: true, MaxDots: 8, FocusIdx: -1}}
+	// Compact right-aligned row dots stay on one horizontal line even in by_type layout.
+	scr := render.NewScreen(40, 3)
+	scr.BeginFrame(pal.Bg)
+	if right := DrawRightDots(scr, 10, 36, 0, rec, pal.Bg, pal, unfocused); right != 31 {
+		t.Fatalf("DrawRightDots(by_type) right = %d, want 31", right)
+	}
+	if scr.CellAt(33, 0).Rune != '⌥' || scr.CellAt(34, 0).Rune != '▤' || scr.CellAt(35, 0).Rune != '▤' {
+		t.Fatalf("right dots should render all 3 compact dots on row 0")
 	}
 }

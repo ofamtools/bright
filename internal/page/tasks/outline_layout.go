@@ -8,6 +8,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/dotstrip"
 	"bright/internal/page/refpill"
 	"bright/internal/page/tasks/thoughts"
 	"bright/internal/render"
@@ -104,7 +105,7 @@ func (p *Page) layOut(size value.Size, fv taskFoldView, cur int, covered bool, p
 			}
 			row.hasCmds = hasCmdStripSubLine(p.index.cmdStrip(t.ID), ol.settings.cmdMode, row.selected)
 			if !ol.split && row.selected {
-				row.dotRows = inlineDotRows(t, s)
+				row.dotRows = dotstrip.RecordRows(t, s)
 			}
 		}
 		if i > 0 {

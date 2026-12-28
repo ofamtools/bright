@@ -9,6 +9,7 @@ import (
 	"unicode"
 
 	"bright/internal/domain"
+	"bright/internal/dotorder"
 )
 
 func filterExcludedDots(dots []domain.DotSpec, raw string) []domain.DotSpec {
@@ -62,15 +63,20 @@ func (d *Dispatcher) dispatchDotAction(ctx context.Context, actionID string, arg
 		if err != nil {
 			return Result{}, err
 		}
-		dots, err := d.store.ResolveDots(ctx, ref, domain.ParseDotProps(props.StringProp("value")))
+		propNames := domain.ParseDotProps(props.StringProp("value"))
+		dots, err := d.store.ResolveDots(ctx, ref, propNames)
 		if err != nil {
 			return Result{}, fmt.Errorf("resolve dots for %s: %w", ref, err)
 		}
-		if excl, err := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: "ui.dot_excluded_kinds"}); err == nil {
-			dots = filterExcludedDots(dots, excl.StringProp("value"))
+		dots = filterExcludedDots(dots, d.settingText(ctx, "ui.dot_excluded_kinds"))
+		order := dotorder.ParseOrder(d.settingText(ctx, "ui.dot_order"))
+		layout := dotorder.ParseLayout(d.settingText(ctx, "ui.dot_layout"))
+		if owner, err := d.store.Get(ctx, ref); err == nil {
+			noun, _ := d.store.Get(ctx, domain.Ref{Kind: "noun", ID: owner.Kind})
+			dotorder.Sort(dots, owner, noun.NounSchema(), propNames, order)
 		}
 		notAlways := d.nounsNotAlwaysDots(ctx, dots)
-		res.Data = map[string]any{"owner": ref, "style": style, "dots": dots, "count": len(dots), "showInDotBar": notAlways}
+		res.Data = map[string]any{"owner": ref, "style": style, "layout": layout, "order": order, "dots": dots, "count": len(dots), "showInDotBar": notAlways}
 		res.Message = fmt.Sprintf("%d linked dots", len(dots))
 		for _, kind := range slices.Sorted(maps.Keys(notAlways)) {
 			res.Message += fmt.Sprintf(" · %s: %s on screen", kind, notAlways[kind])

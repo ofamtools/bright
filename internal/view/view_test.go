@@ -342,3 +342,40 @@ func TestMarkdownKeepsBoldAndCodeAcrossWrappedLines(t *testing.T) {
 		t.Error("only \"make clean now\" has the colour of code")
 	}
 }
+
+// A strip that is taller than the room below it gets shorter, and keeps the line about its focused dot.
+func TestDotsStayAboveTheBottom(t *testing.T) {
+	pal := render.DefaultPalette()
+	var dots []domain.DotSpec
+	for _, kind := range []string{"alpha", "bravo", "charlie", "delta", "echo", "foxtrot"} {
+		dots = append(dots, domain.DotSpec{Kind: kind, Glyph: "◆", Color: "cyan", Label: "about " + kind})
+	}
+	for _, focus := range []int{-1, 4} {
+		for bottom := 0; bottom <= 8; bottom++ {
+			scr := render.NewScreen(60, 10)
+			scr.BeginFrame(pal.Bg)
+			f := Frame{Screen: scr, Palette: pal, Dots: dots, DotBar: focus < 0,
+				DotOptions: render.DotRenderOptions{Style: domain.DotStyleBlocks, ByType: true, FocusIdx: focus}}
+			if focus >= 0 {
+				f.FocusedDot = &dots[focus]
+			}
+			got := row{kind: "dots"}.draw(f, 1, 0, 60, bottom, pal.Bg)
+			if want := min(bottom, DotRows(dots, f.DotOptions)); got != want {
+				t.Errorf("focus %d, %d rows of room: took %d, want %d", focus, bottom, got, want)
+			}
+			detail := false
+			for y := range 10 {
+				for x := range 60 {
+					c := scr.CellAt(x, y)
+					if y >= bottom && (c.Rune != ' ' && c.Rune != 0 || c.BG != pal.Bg) {
+						t.Fatalf("focus %d: painted %q at row %d, below the bottom %d", focus, c.Rune, y, bottom)
+					}
+					detail = detail || c.Rune == '↳'
+				}
+			}
+			if want := focus >= 0 && bottom >= 2; detail != want {
+				t.Errorf("focus %d, %d rows of room: detail line %v, want %v", focus, bottom, detail, want)
+			}
+		}
+	}
+}

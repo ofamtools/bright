@@ -7,6 +7,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/dotstrip"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
@@ -739,5 +740,88 @@ func TestThreadsCardsDefaultPagingPeekingHeightDotsAndFlipModal(t *testing.T) {
 	p.Do(page.Column{Step: -1}, s) // leftmost -> stepHubDirection(-1) -> leaves Hub to Tasks tree
 	if fTree := p.Facts(s); fTree.Extra["hubFocus"] == "true" {
 		t.Fatalf("h at leftmost turn 1/3 must fall through to Tasks tree, got extra=%+v", fTree.Extra)
+	}
+}
+
+// byTypeSnap gives every record six types of dots; the focused dot is one of holder.
+type byTypeSnap struct {
+	*fakeSnap
+	holder domain.Ref
+}
+
+func (b byTypeSnap) Dots(r domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	var dots []domain.DotSpec
+	for _, kind := range []string{"alpha", "bravo", "charlie", "delta", "echo", "foxtrot"} {
+		dots = append(dots, domain.DotSpec{Kind: kind, Ref: domain.Ref{Kind: kind, ID: kind}, Glyph: "◆", Color: "cyan", Label: kind})
+	}
+	opts := render.DotRenderOptions{Style: domain.DotStyleBlocks, ByType: true, FocusIdx: -1}
+	if r.Ref() == b.holder {
+		opts.FocusIdx = 2
+	}
+	return dots, opts
+}
+
+func (b byTypeSnap) FocusedDot() (domain.DotSpec, bool) {
+	return domain.DotSpec{Kind: "charlie", Label: "charlie"}, !b.holder.IsZero()
+}
+
+// With little room the dots of a task get fewer rows, and the list keeps its own. They never
+// go away as a whole, also not when the focus on a dot asks for one row more.
+func TestDotsOfATaskGetShorterWithLittleRoom(t *testing.T) {
+	task := rec("task", "t1", map[string]any{"title": "Task", "status": "in_progress"})
+	for _, holder := range []domain.Ref{{}, task.Ref()} {
+		base := newFakeSnap()
+		base.records["task"] = []domain.Record{task}
+		s := byTypeSnap{base, holder}
+		full := dotstrip.RecordRows(task, s)
+		fullSpec, _ := Specs()
+		p := fullSpec.New().(*Page)
+		shorter := 0
+		for h := 8; h <= 40; h++ {
+			lay, ok := p.hubMetrics(render.Rect{W: 60, H: h}, task, 1, s)
+			if !ok || lay.composer.above()-lay.tabY-1 <= 4 {
+				continue
+			}
+			if want := min(full, lay.composer.above()-lay.tabY-1-4); lay.dotRows != want {
+				t.Errorf("hub of %d rows: %d rows of dots, want %d", h, lay.dotRows, want)
+			}
+			if lay.dotRule || lay.bottom != lay.dotsY {
+				t.Errorf("hub of %d rows: rows by type take a line of the list for a rule", h)
+			}
+			if lay.dotRows < full {
+				shorter++
+			}
+		}
+		if shorter == 0 {
+			t.Error("no hub was small enough to test")
+		}
+
+		base.layout, base.flags["ui.tasks_hub_split"] = "lanes", false
+		for h := 8; h <= 20; h++ {
+			f := p.frameOf(render.Rect{W: 100, H: h}, task, s)
+			if f.hasHub || !f.overlay {
+				t.Fatal("want the list of the lanes layout alone")
+			}
+			if room := f.list.H + f.dots.H; room > 4 && f.dots.H != min(full, room-4) {
+				t.Errorf("list of %d rows: %d rows of dots, want %d", room, f.dots.H, min(full, room-4))
+			}
+		}
+	}
+}
+
+// Only the card whose own dot has the focus shows the line about it, when the card is scrolled off the top.
+func TestScrolledCardShowsOnlyItsOwnFocusedDot(t *testing.T) {
+	turn := rec("turn", "tr1", nil)
+	for holder, want := range map[domain.Ref]bool{turn.Ref(): true, {Kind: "task", ID: "t1"}: false} {
+		s := byTypeSnap{newFakeSnap(), holder}
+		it := threadCardItem{card: threadCard{rep: turn, turns: []domain.Record{turn}}, cardH: 4, dotRows: dotstrip.RecordRows(turn, s)}
+		it.bottom = it.cardH + it.dotRows
+		scr, pal := render.NewScreen(60, 10), render.DefaultPalette()
+		scr.BeginFrame(pal.Bg)
+		threadCardList{items: []threadCardItem{it}, rows: []domain.Record{turn}, totalH: it.bottom}.draw(
+			page.Canvas{Screen: scr, Palette: pal}, render.Rect{W: 60, H: 10}, it.cardH+1, false, "", nil, (&Page{}).hubSearchMatcher(s, "turn"), false, s)
+		if got := strings.Contains(screenPlain(scr), "↳"); got != want {
+			t.Errorf("focused dot on %s: line shown %v, want %v", holder.Kind, got, want)
+		}
 	}
 }

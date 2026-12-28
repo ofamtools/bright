@@ -8,6 +8,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/dotstrip"
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
 	"bright/internal/view"
@@ -68,7 +69,7 @@ type threadCardItem struct {
 	hasLeft   bool
 	hasRight  bool
 	cardH     int // box height (from ╭ to ╰ inclusive)
-	dotRows   int // inlineDotRows(card.rep, s) drawn directly below ╰───╯
+	dotRows   int // dotstrip.RecordRows(card.rep, s) drawn directly below ╰───╯
 	top       int // virtual start line (including optional heading)
 	boxTop    int // virtual top line of the DrawBox
 	bottom    int // exclusive virtual end line (boxTop + cardH + dotRows)
@@ -372,7 +373,7 @@ func (p *Page) buildThreadCardList(taskID string, w int, turns []domain.Record, 
 			tagRow = 1
 		}
 		item.cardH = 3 + max(1, len(bodyLines)) + tagRow
-		item.dotRows = inlineDotRows(card.rep, s)
+		item.dotRows = dotstrip.RecordRows(card.rep, s)
 		y += item.cardH + item.dotRows
 		item.bottom = y
 		items = append(items, item)
@@ -676,12 +677,12 @@ func (l threadCardList) draw(c page.Canvas, area render.Rect, start int, active 
 			if dotVY >= start && dotVY < viewEnd {
 				visDotRows := min(it.dotRows, viewEnd-dotVY)
 				dy := area.Y + (dotVY - start)
-				drawInlineDots(c.Screen, cardX, dy, cardW, visDotRows, card.rep, pal.Bg, pal, s)
+				dotstrip.DrawRecord(c.Screen, cardX, dy, cardW, visDotRows, card.rep, pal.Bg, pal, s)
 				drawn = max(drawn, (dotVY+visDotRows)-start)
-			} else if it.dotRows == 2 && dotVY+1 >= start && dotVY+1 < viewEnd {
+			} else if it.dotRows >= 2 && dotVY+it.dotRows-1 >= start && dotVY+it.dotRows-1 < viewEnd && dotstrip.HoldsFocus(card.rep, s) {
 				if dot, ok := s.FocusedDot(); ok {
-					render.DrawDotDetail(c.Screen, cardX, area.Y+(dotVY+1-start), cardW, dot, pal, pal.Bg)
-					drawn = max(drawn, (dotVY+2)-start)
+					render.DrawDotDetail(c.Screen, cardX, area.Y+(dotVY+it.dotRows-1-start), cardW, dot, pal, pal.Bg)
+					drawn = max(drawn, (dotVY+it.dotRows)-start)
 				}
 			}
 		}

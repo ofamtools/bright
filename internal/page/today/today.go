@@ -15,6 +15,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/cycles"
 	"bright/internal/page/declarative"
+	"bright/internal/page/dotstrip"
 	"bright/internal/page/refpill"
 	"bright/internal/render"
 	"bright/internal/tui/presenter"
@@ -470,7 +471,7 @@ func (p *Page) pageValues(s page.Snapshot) []value.Field {
 			declarative.Flag("hasAssigned", aLbl != ""), declarative.Text("assignedBadge", " ☀ "+aLbl+" "),
 			declarative.Flag("hasActivity", mLbl != ""), declarative.Text("activityBadge", " ✎ "+mLbl+" "),
 			declarative.Text("headRoom", strings.Repeat("\n", headLines-1)),
-			declarative.Flag("hasDetailDots", dotRows > 0), declarative.Flag("dotFocused", dotRows > 1),
+			declarative.Flag("hasDetailDots", dotRows > 0), declarative.Text("dotsPad", dotstrip.PadLines(dotRows)),
 			declarative.Flag("hasBlocked", len(prog.BlockedOn) > 0), declarative.Text("blockedText", join("• ", prog.BlockedOn)),
 			declarative.Text("userActionsText", join("☐ ", prog.UserActions)),
 			declarative.Flag("hasAgents", len(agents) > 0), declarative.Text("agentActionsText", strings.Join(agents, "\n")),
@@ -492,7 +493,7 @@ func (p *Page) detailRows(task domain.Record, member bool, s page.Snapshot) (hea
 		above++
 	}
 	if above < room {
-		dots = page.DotRows(task, s)
+		dots = dotstrip.RecordRows(task, s)
 	}
 	return head, dots
 }
@@ -551,7 +552,7 @@ func (p *Page) drawRichHead(at declarative.Place) {
 
 func (p *Page) drawDetailDots(at declarative.Place) {
 	if i, ok := p.host.Current(); ok && i < len(p.tasks) {
-		page.DrawDetailDots(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, p.tasks[i], at.Canvas.Palette.Bg, at.Canvas.Palette, at.Snapshot)
+		dotstrip.DrawRecordIn(at.Canvas.Screen, at.Clip, p.tasks[i], at.Canvas.Palette.Bg, at.Canvas.Palette, at.Snapshot)
 	}
 }
 

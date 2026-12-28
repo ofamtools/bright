@@ -11,6 +11,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/declarative"
+	"bright/internal/page/dotstrip"
 	"bright/internal/render"
 	"bright/internal/tui/value"
 )
@@ -41,7 +42,7 @@ func (p *Page) readRunView(s page.Snapshot) declarative.Reading {
 	if !r.live() && r.state() != lost {
 		standing += ", " + long(s.Now().Sub(r.last())) + " ago"
 	}
-	dotRows := max(1, page.DrawDetailDots(p.ruler, 0, -10, max(20, p.lastW-4), r.record(), 0, render.Palette{}, s))
+	dotRows := max(1, dotstrip.RecordRows(r.record(), s))
 	hint := "enter all it said · tab what now"
 	if p.side == sideRight {
 		hint = "enter does what is marked · tab steps · o all it said"

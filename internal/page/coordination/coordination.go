@@ -15,6 +15,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/cycles"
 	"bright/internal/page/declarative"
+	"bright/internal/page/dotstrip"
 	"bright/internal/render"
 	"bright/internal/tui/presenter"
 	"bright/internal/tui/value"
@@ -74,7 +75,7 @@ func (p *Page) ensure() *declarative.Host {
 				page.DrawRightDots(at.Canvas.Screen, at.Rect.X+10, at.Rect.X+at.Rect.W, at.Rect.Y, p.host.Record(at.Line), at.Back, at.Canvas.Palette, at.Snapshot)
 			},
 			"detailDots": func(at declarative.Place) {
-				page.DrawDetailDots(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, p.host.Record(at.Line), at.Back, at.Canvas.Palette, at.Snapshot)
+				dotstrip.DrawRecordIn(at.Canvas.Screen, at.Clip, p.host.Record(at.Line), at.Back, at.Canvas.Palette, at.Snapshot)
 			},
 		},
 	})
@@ -263,10 +264,10 @@ func (p *Page) itemValues(b domain.WorkBoard, it domain.WorkItem, rec domain.Rec
 		}
 	}
 	dFiles := pick(len(it.Changed) > 0, domain.SomeFiles(it.Changed, it.ChangedN), pick(it.Group != domain.WorkDone, strings.Join(it.Declared, ", "), ""))
-	dotRows := page.DotRows(rec, s)
+	dotRows := dotstrip.RecordRows(rec, s)
 	clean := func(v string) string { return strings.Join(strings.Fields(v), " ") }
 	return []value.Field{
-		flag("starred", starred), flag("noLane", it.LaneID == ""), flag("detailDots", dotRows > 0), flag("dotInFocus", dotRows > 1),
+		flag("starred", starred), flag("noLane", it.LaneID == ""), flag("detailDots", dotRows > 0), text("dotsPad", dotstrip.PadLines(dotRows)),
 		text("sectionHead", strings.ToUpper(b.Heading(it.Group))), text("doneHint", pick(it.Group == domain.WorkDone, doneHint, "")),
 		toned("who", whoCell(it, pick(p.width >= 158, 24, pick(p.width >= 118, 18, 12))), whoTone),
 		declarative.Words("what", what...), {Name: "dotsW", Value: value.IntOf(dotsW)},

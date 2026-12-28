@@ -1,6 +1,8 @@
 package app
 
 import (
+	"bright/internal/dotorder"
+	"bright/internal/page/dotstrip"
 	"context"
 	"fmt"
 	"slices"
@@ -32,14 +34,16 @@ func (c *dotViewCache) sync(epoch int64, panes string) {
 	c.byRef = map[domain.Ref][]domain.DotSpec{}
 }
 
-func (c *dotViewCache) dots(epoch int64, panes string, src view.Source, rec domain.Record) []domain.DotSpec {
+func (c *dotViewCache) dots(epoch int64, panes string, src view.Source, rec domain.Record, ownerSchema domain.NounSchema, propNames []string, order dotorder.Order) []domain.DotSpec {
 	c.sync(epoch, panes)
 	ref := rec.Ref()
 	if got, ok := c.byRef[ref]; ok {
 		return got
 	}
 	b := c.views.For(epoch, src, rec, "dots", "", domain.Facts{})
-	got := b.Dots()
+	got := slices.Clone(b.Dots())
+	dotorder.Sort(got, rec, ownerSchema, propNames, order)
+	got = dotorder.Coalesce(got)
 	c.byRef[ref] = got
 	return got
 }
@@ -199,6 +203,12 @@ func (u *uiState) dotSetting(id string) string {
 func (u *uiState) dotStyle() domain.DotStyle {
 	return domain.ParseDotStyle(u.dotSetting("ui.dot_style"))
 }
+func (u *uiState) dotLayout() dotorder.Layout {
+	return dotorder.ParseLayout(u.dotSetting("ui.dot_layout"))
+}
+func (u *uiState) dotOrder() dotorder.Order {
+	return dotorder.ParseOrder(u.dotSetting("ui.dot_order"))
+}
 func (u *uiState) dotProps() []string { return domain.ParseDotProps(u.dotSetting("ui.dot_props")) }
 func (u *uiState) dotMax() int        { return min(24, max(1, u.settingInt("ui.dot_max", 8))) }
 func (u *uiState) dotNounGlyphsEnabled() bool {
@@ -351,7 +361,7 @@ func (a *App) dotsForRecord(rec domain.Record) []domain.DotSpec {
 	if rec.Kind == "" || rec.ID == "" {
 		return nil
 	}
-	return a.dotCache.dots(a.lib.dataVersion(), a.livePanesSig(), newPageSnapshot(a), rec)
+	return a.dotCache.dots(a.lib.dataVersion(), a.livePanesSig(), newPageSnapshot(a), rec, a.ui.schemaFor(rec.Kind), a.ui.dotProps(), a.ui.dotOrder())
 }
 
 func (a *App) syncFocusedDots() {
@@ -408,7 +418,14 @@ func (a *App) dotStrip(rec domain.Record, isSelected bool) ([]domain.DotSpec, re
 }
 
 func (a *App) dotStripWithContainer(rec domain.Record, isSelected bool) ([]domain.DotSpec, render.DotRenderOptions, bool) {
-	opts := render.DotRenderOptions{Style: a.ui.dotStyle(), PillBlocks: a.ui.dotPillBlocksEnabled(), MaxDots: a.ui.dotMax(), FocusIdx: -1, ErrMsg: a.ui.loadError()}
+	opts := render.DotRenderOptions{
+		Style:      a.ui.dotStyle(),
+		ByType:     a.ui.dotLayout() == dotorder.ByType,
+		PillBlocks: a.ui.dotPillBlocksEnabled(),
+		MaxDots:    a.ui.dotMax(),
+		FocusIdx:   -1,
+		ErrMsg:     a.ui.loadError(),
+	}
 	strip := a.dots
 	if !isSelected || strip.Owner() != rec.Ref() {
 		opts.ErrMsg = a.ui.loadError()
@@ -420,21 +437,13 @@ func (a *App) dotStripWithContainer(rec domain.Record, isSelected bool) ([]domai
 	return strip.Items(), opts, strip.ContainerFocused()
 }
 
-func (a *App) drawRecordDotStrip(x, y, maxW int, rec domain.Record, isSelected bool, rowBG vt.Color, pal render.Palette, emptyHint string) int {
+func (a *App) drawRecordDotStrip(x, y, maxW, maxRows int, rec domain.Record, isSelected bool, rowBG vt.Color, pal render.Palette, emptyHint string) int {
 	dots, opts, containerFocused := a.dotStripWithContainer(rec, isSelected)
 	opts.RowBG, opts.EmptyHint = rowBG, emptyHint
 	if containerFocused {
-		opts.RowBG = pal.FocusBg
-		a.screen.FillRect(render.Rect{X: x, Y: y, W: maxW, H: 1}, ' ', pal.Text, pal.FocusBg, 0)
-		if x > 0 {
-			a.screen.SetCell(x-1, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: pal.FocusBg, Width: 1})
-		}
+		return dotstrip.DrawBar(a.screen, x, y, maxW, maxRows, dots, pal, opts)
 	}
-	endX := render.DrawDotStrip(a.screen, x, y, maxW, dots, pal, opts)
-	if containerFocused && endX+2 < x+maxW {
-		endX = a.screen.DrawTruncated(endX+2, y, x+maxW-(endX+2), "enter browse · esc leave", pal.Focus, pal.FocusBg, vt.AttrBold)
-	}
-	return endX
+	return dotstrip.Draw(a.screen, x, y, maxW, maxRows, dots, pal, opts)
 }
 
 func (a *App) focusedDot() (domain.DotSpec, bool) { return a.dots.Focused() }

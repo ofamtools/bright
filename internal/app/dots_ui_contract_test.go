@@ -310,6 +310,60 @@ func (r region) strip(want []dotBlock, pal render.Palette) (y int, ok bool) {
 	return 0, false
 }
 
+// byTypeStrip finds consecutive rows that each render one noun-type dot row with its
+// expected compact 1-cell block (default ui.dot_layout="by_type" per deci-303cf729).
+func (r region) byTypeStrip(want []dotBlock, pal render.Palette) (y int, ok bool) {
+	if len(want) == 0 || len(r.rows) < len(want) {
+		return 0, false
+	}
+	rowHas := func(row []vt.Cell, w dotBlock) bool {
+		for x := range row {
+			b, isDot := blockAt(row, x, pal)
+			if !isDot || b != w {
+				continue
+			}
+			if x > 0 {
+				if prev := row[x-1]; prev.Rune != ' ' && prev.Rune != 0 && prev.Rune != '‹' {
+					continue
+				}
+			}
+			if x+1 < len(row) {
+				if next := row[x+1]; next.Rune != ' ' && next.Rune != 0 {
+					continue
+				}
+			}
+			return true
+		}
+		return false
+	}
+	for start := 0; start+len(want) <= len(r.rows); start++ {
+		match := true
+		for i, w := range want {
+			if !rowHas(r.rows[start+i], w) {
+				match = false
+				break
+			}
+		}
+		if match {
+			return start, true
+		}
+	}
+	return 0, false
+}
+
+func (h *uiHarness) wantByTypeStrip(r region, want []dotBlock) int {
+	h.t.Helper()
+	y, ok := r.byTypeStrip(want, h.a.ui.cache.palette)
+	if !ok {
+		var glyphs []string
+		for _, b := range want {
+			glyphs = append(glyphs, string(b.glyph))
+		}
+		h.t.Fatalf("%s region has no by-type Dot rows %q with the expected colours:\n%s", r.name, glyphs, r.text())
+	}
+	return y
+}
+
 func (h *uiHarness) wantStrip(r region, want []dotBlock) int {
 	h.t.Helper()
 	y, ok := r.strip(want, h.a.ui.cache.palette)
@@ -377,8 +431,8 @@ func TestDotsRenderInlineAndInInspector(t *testing.T) {
 				t.Errorf("Inspector must show %q:\n%s", want, insp.text())
 			}
 			want := h.blocks(-1, tc.dots...)
-			h.wantStrip(insp, want)
-			h.wantStrip(main, want)
+			h.wantByTypeStrip(insp, want)
+			h.wantByTypeStrip(main, want)
 			if strings.Contains(main.text(), "↳") {
 				t.Error("the detail line must wait for a focused Dot")
 			}
@@ -410,7 +464,7 @@ func TestDotsFollowTheLiveNounSchema(t *testing.T) {
 		h.screen()
 		want := h.blocks(-1, dotsLinked...)
 		_, insp := h.regions()
-		h.wantStrip(insp, want)
+		h.wantByTypeStrip(insp, want)
 	}
 	// Without a status, the noun colour fills the block.
 	if _, err := h.st.SetProperty(context.Background(), domain.Ref{Kind: "noun", ID: "document"}, "color", "rose"); err != nil {
@@ -422,7 +476,7 @@ func TestDotsFollowTheLiveNounSchema(t *testing.T) {
 		t.Fatal("the fixture document must have no status")
 	}
 	_, insp := h.regions()
-	h.wantStrip(insp, want)
+	h.wantByTypeStrip(insp, want)
 }
 
 func TestDotsStepThroughEveryDotAndBackOut(t *testing.T) {
@@ -435,8 +489,8 @@ func TestDotsStepThroughEveryDotAndBackOut(t *testing.T) {
 				h.press(".")
 				h.wantDot(ref)
 				main, insp := h.regions()
-				h.wantStrip(insp, h.blocks(i, tc.dots...))
-				h.wantStrip(main, h.blocks(i, tc.dots...))
+				h.wantByTypeStrip(insp, h.blocks(i, tc.dots...))
+				h.wantByTypeStrip(main, h.blocks(i, tc.dots...))
 				title := dotsTitles[ref]
 				detail := main.line("↳")
 				if !strings.Contains(detail, title) || !strings.Contains(detail, "enter open · ; actions · esc clear") {
@@ -453,7 +507,7 @@ func TestDotsStepThroughEveryDotAndBackOut(t *testing.T) {
 			h.press(".") // past the last Dot: back to the record
 			h.wantNoDot()
 			main, _ := h.regions()
-			h.wantStrip(main, h.blocks(-1, tc.dots...))
+			h.wantByTypeStrip(main, h.blocks(-1, tc.dots...))
 			for i := n - 1; i >= 0; i-- {
 				h.press(",")
 				h.wantDot(tc.dots[i])
@@ -666,7 +720,7 @@ func TestDotStyleCyclesLive(t *testing.T) {
 			t.Fatalf("ui.dot_style = %q, want %q", got, style)
 		}
 		for _, r := range func() []region { m, i := h.regions(); return []region{m, i} }() {
-			_, blocks := r.strip(h.blocks(-1, dotsLinked...), h.a.ui.cache.palette)
+			_, blocks := r.byTypeStrip(h.blocks(-1, dotsLinked...), h.a.ui.cache.palette)
 			if labels := strings.Contains(r.text(), chip); blocks != (style == "blocks") || labels != (style == "labels") {
 				t.Errorf("%s region in style %q: blocks=%v labels=%v", r.name, style, blocks, labels)
 			}
@@ -705,13 +759,62 @@ func TestUnknownDotStyleFallsBackToBlocks(t *testing.T) {
 	h.on(pageTasks, dotsOwner)
 	h.setSetting("ui.dot_style", "bogus")
 	main, insp := h.regions()
+	h.wantByTypeStrip(main, h.blocks(-1, dotsLinked...))
+	h.wantByTypeStrip(insp, h.blocks(-1, dotsLinked...))
+}
+
+func TestDotLayoutOptOutRestoresSingleLine(t *testing.T) {
+	h := newDotsUI(t)
+	h.on(pageTasks, dotsOwner)
+	h.setSetting("ui.dot_layout", "line")
+	main, insp := h.regions()
 	h.wantStrip(main, h.blocks(-1, dotsLinked...))
 	h.wantStrip(insp, h.blocks(-1, dotsLinked...))
+}
+
+func TestDotOrderFewestFirstAndKindOptOut(t *testing.T) {
+	h := newDotsUI(t)
+	ctx := context.Background()
+	owner := domain.Ref{Kind: "task", ID: "dots-qty-owner"}
+	if _, err := h.st.Create(ctx, owner.Kind, owner.ID, map[string]any{"title": "Qty owner", "status": "todo", "level": 1, "order": 9030}); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 4 {
+		id := "dots-qty-ctx-" + string(rune('a'+i))
+		if _, err := h.st.Create(ctx, "context", id, map[string]any{"title": "Ctx " + id, "taskId": owner.ID}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range 2 {
+		id := "dots-qty-doc-" + string(rune('a'+i))
+		if _, err := h.st.Create(ctx, "document", id, map[string]any{"title": "Doc " + id, "taskId": owner.ID}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := h.st.Create(ctx, "pr", "dots-qty-pr", map[string]any{"title": "Solo PR", "status": "open", "taskId": owner.ID}); err != nil {
+		t.Fatal(err)
+	}
+	h.on(pageTasks, owner)
+	// Default ui.dot_order="qty_asc": 1 PR -> 2 Documents -> 4 Contexts.
+	h.press(".")
+	h.wantDot(domain.Ref{Kind: "pr", ID: "dots-qty-pr"})
+	h.press(".")
+	if f := h.dotFacts(); !f.Focused || f.Kind != "document" {
+		t.Fatalf("second dot = %+v, want document", f)
+	}
+	// Opt-out ui.dot_order="kind": HubRank + alphabetical kind puts context first.
+	h.press("esc")
+	h.setSetting("ui.dot_order", "kind")
+	h.press(".")
+	if f := h.dotFacts(); !f.Focused || f.Kind != "context" {
+		t.Fatalf("with ui.dot_order=kind, first dot = %+v, want context", f)
+	}
 }
 
 func TestDotPillBlocksOptOutRestoresLegacyPills(t *testing.T) {
 	h := newDotsUI(t)
 	h.on(pageTasks, dotsOwner)
+	h.setSetting("ui.dot_layout", "line")
 	h.setSetting("ui.dot_pill_blocks", true)
 	main, _ := h.regions()
 	pal := h.a.ui.cache.palette
@@ -744,6 +847,7 @@ func TestDotPillBlocksOptOutRestoresLegacyPills(t *testing.T) {
 func TestDotMaxWindowFollowsTheFocus(t *testing.T) {
 	h := newDotsUI(t)
 	h.on(pageTasks, dotsOwner)
+	h.setSetting("ui.dot_layout", "line")
 	h.setSetting("ui.dot_max", 2)
 	main, _ := h.regions()
 	y := h.wantStrip(main, h.blocks(-1, dotsLinked[:2]...))
@@ -987,8 +1091,8 @@ func TestDotsFramesNeedNoQueries(t *testing.T) {
 			}()
 			for range 3 {
 				main, insp := h.regions()
-				h.wantStrip(main, h.cachedBlocks(0, tc.dots))
-				h.wantStrip(insp, h.cachedBlocks(0, tc.dots))
+				h.wantByTypeStrip(main, h.cachedBlocks(0, tc.dots))
+				h.wantByTypeStrip(insp, h.cachedBlocks(0, tc.dots))
 			}
 		})
 	}
