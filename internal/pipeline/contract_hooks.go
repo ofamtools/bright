@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"bright/internal/domain"
-	"bright/internal/gitkit"
 	"bright/internal/store"
+	"github.com/ofamtools/o-gitkit"
 )
 
 const (

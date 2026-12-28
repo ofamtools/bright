@@ -16,6 +16,8 @@ github.com/mattn/go-runewidth v0.0.30 h1:+KUuiDA4fF0R1p5FeueHefjDm+GIM+kWfFnDjyb
 github.com/mattn/go-runewidth v0.0.30/go.mod h1:3qAiGCV4Koz/yuveO58qUefmUTRm8r0IGEXZ9jeHp/8=
 github.com/ncruces/go-strftime v1.0.0 h1:HMFp8mLCTPp341M/ZnA4qaf7ZlsbTc+miZjCLOFAw7w=
 github.com/ncruces/go-strftime v1.0.0/go.mod h1:Fwc5htZGVVkseilnfgOVb9mKy6w1naJmn9CehxcKcls=
+github.com/ofamtools/o-gitkit v0.1.0 h1:pOcMVHUCHs7iGTvsM9D+NZEOUbl8pfKgeG2EcS37p7M=
+github.com/ofamtools/o-gitkit v0.1.0/go.mod h1:CWSPdQ29VmpIQyNxn8G/F98oOzDUpUCHsRbkbBk/61A=
 github.com/ofamtools/o-mdweb v0.1.0 h1:hZAdb0ul9YhPd/FSp0txlckqITaqIvox925EAMgp1yU=
 github.com/ofamtools/o-mdweb v0.1.0/go.mod h1:xc8/mxPczrL9579BUhD7BOdyvjzCfeZesQOapwyFzyM=
 github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec h1:W09IVJc94icq4NjY3clb7Lk8O1qJ8BdBEF8z0ibU0rE=
