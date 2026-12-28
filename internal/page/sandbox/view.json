@@ -1,0 +1,255 @@
+{
+  "ID": "sandbox",
+  "Shape": "page",
+  "Sources": [{"Name": "rows", "From": "rows"}],
+  "Root": {
+    "use": "box",
+    "children": [
+      {
+        "use": "rows",
+        "when": "!small",
+        "args": {"pad": [1, 2, 1, 2], "tracks": [1, 1, "7/8@16/10@22", 1, 1, 1, "*"]},
+        "children": [
+          {
+            "use": "box",
+            "args": {"pad": [0, 1, 0, 1]},
+            "children": [
+              {
+                "use": "grid",
+                "args": {"tracks": ["auto", 2, "auto", "*", "auto"]},
+                "children": [
+                  {
+                    "use": "box",
+                    "args": {"fill": {"capturing && escPending": "amber", "capturing": "emerald", "": "accent"}},
+                    "children": [
+                      {"use": "text", "args": {"prop": "modeBadge", "tone": "bg", "weight": "bold", "cut": true}}
+                    ]
+                  },
+                  {"use": "box"},
+                  {"use": "text", "args": {"prop": "countLabel", "tone": "muted", "cut": true}},
+                  {"use": "box"},
+                  {"use": "text", "args": {"prop": "hint", "tone": "muted", "cut": true}}
+                ]
+              }
+            ]
+          },
+          {"use": "box"},
+          {
+            "use": "box",
+            "args": {"pad": [0, 1, 0, 1]},
+            "children": [
+              {
+                "use": "box",
+                "args": {
+                  "border": "rounded",
+                  "tone": {"capturing": "cyan", "": "border"},
+                  "fill": "surface",
+                  "pad": [0, 1, 0, 1]
+                },
+                "children": [
+                  {
+                    "use": "stack",
+                    "when": "rows.empty",
+                    "children": [
+                      {"use": "box", "args": {"minH": 1}},
+                      {"use": "text", "args": {"text": "Waiting for keypress… press F13–F20, insert, ctrl+shift+o, alt+enter, or any chord.", "tone": "dim"}},
+                      {"use": "text", "args": {"text": "Raw hex, escaped sequence, rune/mouse metadata, and matching bindings appear live here.", "tone": "muted"}},
+                      {"use": "box", "args": {"minH": 1}},
+                      {"use": "text", "when": "height>=18", "args": {"text": "Tip: press esc twice (or ctrl+g) to browse history, then Enter to attach Mode & Action.", "tone": "cyan"}}
+                    ]
+                  },
+                  {
+                    "use": "stack",
+                    "when": "!rows.empty",
+                    "children": [
+                      {
+                        "use": "grid",
+                        "when": "hasTs",
+                        "args": {"tracks": [10, "*", 2, "auto"]},
+                        "children": [
+                          {"use": "text", "args": {"text": "Key", "tone": "muted", "cut": true}},
+                          {"use": "text", "args": {"prop": "inspKey", "tone": "cyan", "weight": "bold"}},
+                          {"use": "box"},
+                          {"use": "text", "args": {"prop": "inspTs", "tone": "muted", "cut": true}}
+                        ]
+                      },
+                      {
+                        "use": "grid",
+                        "when": "!hasTs",
+                        "args": {"tracks": [10, "*"]},
+                        "children": [
+                          {"use": "text", "args": {"text": "Key", "tone": "muted", "cut": true}},
+                          {"use": "text", "args": {"prop": "inspKey", "tone": "cyan", "weight": "bold"}}
+                        ]
+                      },
+                      {
+                        "use": "grid",
+                        "args": {"tracks": [10, "*"]},
+                        "children": [
+                          {"use": "text", "args": {"text": "Raw Bytes", "tone": "muted", "cut": true}},
+                          {"use": "text", "args": {"prop": "inspRaw"}}
+                        ]
+                      },
+                      {
+                        "use": "grid",
+                        "args": {"tracks": [10, "*"]},
+                        "children": [
+                          {"use": "text", "args": {"text": "Details", "tone": "muted", "cut": true}},
+                          {"use": "text", "args": {"prop": "inspDetails"}}
+                        ]
+                      },
+                      {
+                        "use": "grid",
+                        "when": "hasB0",
+                        "args": {"tracks": [10, "*"]},
+                        "children": [
+                          {"use": "text", "args": {"text": "Bindings", "tone": "muted", "cut": true}},
+                          {"use": "text", "args": {"prop": "bind0"}}
+                        ]
+                      },
+                      {
+                        "use": "grid",
+                        "when": "hasB1",
+                        "args": {"tracks": [10, "*"]},
+                        "children": [
+                          {"use": "box"},
+                          {"use": "text", "args": {"prop": "bind1"}}
+                        ]
+                      },
+                      {
+                        "use": "grid",
+                        "when": "hasB2",
+                        "args": {"tracks": [10, "*"]},
+                        "children": [
+                          {"use": "box"},
+                          {"use": "text", "args": {"prop": "bind2"}}
+                        ]
+                      },
+                      {
+                        "use": "grid",
+                        "when": "hasB3",
+                        "args": {"tracks": [10, "*"]},
+                        "children": [
+                          {"use": "box"},
+                          {"use": "text", "args": {"prop": "bind3"}}
+                        ]
+                      },
+                      {
+                        "use": "grid",
+                        "when": "hasB4",
+                        "args": {"tracks": [10, "*"]},
+                        "children": [
+                          {"use": "box"},
+                          {"use": "text", "args": {"prop": "bind4"}}
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "use": "rows",
+                "args": {"tracks": [1, "*"], "pad": [0, 2, 0, 2]},
+                "children": [
+                  {
+                    "use": "line",
+                    "children": [
+                      {
+                        "use": "box",
+                        "args": {"fill": "surface"},
+                        "children": [
+                          {"use": "text", "args": {"prop": "inspTitle", "tone": "cyan", "weight": "bold"}}
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {"use": "box"},
+          {
+            "use": "box",
+            "args": {"pad": [0, 1, 0, 1]},
+            "children": [
+              {
+                "use": "grid",
+                "args": {"tracks": [2, 10, "14/18@64", "16/22@64", "*"]},
+                "children": [
+                  {"use": "box"},
+                  {"use": "text", "args": {"text": "TIME", "tone": "muted", "weight": "bold", "cut": true}},
+                  {"use": "text", "args": {"text": "KEY", "tone": "cyan", "weight": "bold", "cut": true}},
+                  {"use": "text", "args": {"text": "RAW HEX", "tone": "muted", "weight": "bold", "cut": true}},
+                  {"use": "text", "when": "showBindCol", "args": {"text": "CURRENT BINDING", "tone": "muted", "weight": "bold", "cut": true}}
+                ]
+              },
+              {"use": "canvas", "args": {"name": "scroll"}}
+            ]
+          },
+          {
+            "use": "box",
+            "args": {"pad": [0, 1, 0, 1]},
+            "children": [
+              {"use": "text", "args": {"text": "─", "tone": "border", "repeat": true}}
+            ]
+          },
+          {
+            "use": "box",
+            "args": {"hit": "region", "hitID": "history"},
+            "children": [
+              {
+                "use": "box",
+                "when": "rows.empty",
+                "args": {"pad": [0, 1, 0, 3]},
+                "children": [
+                  {"use": "text", "args": {"text": "No keypresses recorded yet.", "tone": "muted"}}
+                ]
+              },
+              {
+                "use": "list",
+                "when": "!rows.empty",
+                "args": {"of": "rows"},
+                "children": [
+                  {
+                    "use": "box",
+                    "each": "rows",
+                    "when": "!partial",
+                    "args": {
+                      "fill": {"focused && !capturing && live": "focusBg", "latest && capturing && live": "surface"},
+                      "hit": "row"
+                    },
+                    "children": [
+                      {
+                        "use": "grid",
+                        "args": {"tracks": [1, 2, 9, 1, "13/17@66", 1, "15/21@66", 1, "*", 1]},
+                        "children": [
+                          {
+                            "use": "text",
+                            "args": {
+                              "text": {"focused && !capturing && live": "▌", "latest && capturing && live": "●"},
+                              "tone": {"focused && !capturing && live": "focus", "latest && capturing && live": "emerald"},
+                              "cut": true
+                            }
+                          },
+                          {"use": "box"},
+                          {"use": "text", "args": {"prop": "time", "tone": "muted"}},
+                          {"use": "box"},
+                          {"use": "text", "args": {"prop": "key", "tone": "cyan", "weight": "bold"}},
+                          {"use": "box"},
+                          {"use": "text", "args": {"prop": "hex", "tone": "dim"}},
+                          {"use": "box"},
+                          {"use": "text", "args": {"prop": "binding"}},
+                          {"use": "box"}
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

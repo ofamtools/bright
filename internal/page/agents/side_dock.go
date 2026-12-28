@@ -6,7 +6,9 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/declarative"
 	"bright/internal/render"
+	"bright/internal/tui/value"
 	"bright/internal/vt"
 
 	"github.com/mattn/go-runewidth"
@@ -25,6 +27,7 @@ type sideDockItem struct {
 	status  string
 	glyph   string
 	glyphW  int
+	tone    string
 	dotCol  vt.Color
 	spec    domain.IndicatorSpec
 	hasSpec bool
@@ -171,17 +174,14 @@ func buildSideDockItems(kids []domain.Record, s page.Snapshot, pal render.Palett
 	for i, kid := range kids {
 		status := strings.TrimSpace(kid.StringProp("runStatus"))
 		spec, hasSpec := domain.LookupStatusIndicator(status)
-		glyph := "○"
-		dotCol := pal.Muted
+		glyph, tone, dotCol := "○", "muted", pal.Muted
 		if hasSpec {
-			glyph = spec.Glyph
-			dotCol = render.ResolveIndicatorColor(spec.ColorToken, pal)
+			glyph, tone, dotCol = spec.Glyph, spec.ColorToken, render.ResolveIndicatorColor(spec.ColorToken, pal)
 		} else if status != "" {
-			glyph = "●"
-			dotCol = pal.SemanticColor(status)
+			glyph, tone, dotCol = "●", statusTone(status), pal.SemanticColor(status)
 		}
 		if dotCol == pal.Focus || dotCol == pal.FocusBg {
-			dotCol = pal.Cyan
+			dotCol, tone = pal.Cyan, "cyan"
 		}
 		name := strings.TrimSpace(kid.StringProp("title"))
 		if name == "" {
@@ -197,6 +197,7 @@ func buildSideDockItems(kids []domain.Record, s page.Snapshot, pal render.Palett
 			status:  status,
 			glyph:   glyph,
 			glyphW:  max(1, runewidth.StringWidth(glyph)),
+			tone:    tone,
 			dotCol:  dotCol,
 			spec:    spec,
 			hasSpec: hasSpec,
@@ -208,19 +209,10 @@ func buildSideDockItems(kids []domain.Record, s page.Snapshot, pal render.Palett
 	return items
 }
 
-func (p *Page) drawSideDock(c page.Canvas, r render.Rect, kids []domain.Record, s page.Snapshot) {
+func (p *Page) drawSideDockRect(c page.Canvas, r render.Rect, kids []domain.Record, s page.Snapshot) {
 	if r.W < 12 || r.H < minSideDockH || len(kids) == 0 {
 		return
 	}
-	pal := c.Palette
-	c.Screen.AddHit(render.HitZone{
-		Rect:  r,
-		Scope: "page",
-		Kind:  "region",
-		ID:    "side_dock",
-	})
-	c.Screen.FillRect(r, ' ', pal.Text, pal.Surface, 0)
-
 	dockFocused := p.sideDockFocus && c.Live && !p.sidebar
 	selectedIdx := clamp(p.sideDockIdx, len(kids))
 	rows := min(len(kids), r.H-1)
@@ -229,119 +221,76 @@ func (p *Page) drawSideDock(c page.Canvas, r render.Rect, kids []domain.Record, 
 		winStart = max(0, len(kids)-rows)
 	}
 	winEnd := min(len(kids), winStart+rows)
-
-	// Header row
-	hy := r.Y
-	hx := r.X + 1
-	maxX := r.X + r.W - 1
-	if dockFocused {
-		c.Screen.SetCell(r.X, hy, vt.Cell{Rune: '▌', FG: pal.Focus, BG: pal.Surface, Width: 1})
-		hx = c.Screen.DrawBadge(r.X+2, hy, maxX, fmt.Sprintf("SIDE PANES (%d) · FOCUSED", len(kids)), pal.Bg, pal.Focus, true) + 2
-	} else {
-		hx = c.Screen.DrawText(r.X+2, hy, maxX-(r.X+2), fmt.Sprintf("SIDE PANES (%d)", len(kids)), pal.Cyan, pal.Surface, vt.AttrBold) + 2
+	items := buildSideDockItems(kids, s, c.Palette)
+	p.sideDockRows = make([]sideDockRow, 0, winEnd-winStart)
+	for i := winStart; i < winEnd; i++ {
+		p.sideDockRows = append(p.sideDockRows, sideDockRow{
+			item: items[i], idx: i, selected: i == selectedIdx,
+			focused: dockFocused && i == selectedIdx, dockFocused: dockFocused,
+		})
 	}
-
-	overflow := ""
+	p.sideDockCount, p.sideDockFocused, p.sideDockOverflow = len(kids), dockFocused, ""
 	if winStart > 0 {
-		overflow += "↑"
+		p.sideDockOverflow += "↑"
 	}
 	if winEnd < len(kids) {
-		overflow += "↓"
+		p.sideDockOverflow += "↓"
 	}
-	rightLimit := maxX
-	if overflow != "" {
-		ow := runewidth.StringWidth(overflow)
-		if rightLimit-ow > hx+4 {
-			c.Screen.DrawText(rightLimit-ow, hy, ow, overflow, pal.Cyan, pal.Surface, vt.AttrBold)
-			rightLimit -= ow + 2
+	sub := c
+	sub.Area = r
+	p.sideDockHost.Draw(sub, s)
+}
+
+func (p *Page) readSideDock(_ page.Snapshot) declarative.Reading {
+	lines := make([]declarative.Line, len(p.sideDockRows))
+	for i, row := range p.sideDockRows {
+		r := row
+		lines[i] = declarative.Line{
+			Key: r.item.rec.ID,
+			Values: func() []value.Field {
+				tag := ""
+				if r.item.tag != "" {
+					tag = "  [" + r.item.tag + "]"
+				}
+				return []value.Field{
+					flagField("rowFocused", r.focused), flagField("isSelected", r.selected),
+					flagField("starred", r.item.starred), tonedField("glyph", r.item.glyph, r.item.tone),
+					textField("title", r.item.title), flagField("hasTag", r.item.tag != ""), textField("tag", tag),
+					flagField("hasPreview", r.item.preview != ""), textField("preview", r.item.preview),
+				}
+			},
 		}
 	}
-	if rightLimit > hx+6 {
-		hint := "ctrl+w j focus · D hide"
-		if dockFocused {
-			hint = "j/k select · enter attach · ctrl+w k panes · D hide"
-		}
-		c.Screen.DrawTruncated(hx, hy, rightLimit-hx, hint, pal.Muted, pal.Surface, 0)
+	hint := "ctrl+w j focus · D hide"
+	if p.sideDockFocused {
+		hint = "j/k select · enter attach · ctrl+w k panes · D hide"
 	}
-
-	// Child pane rows
-	items := buildSideDockItems(kids, s, pal)
-	for rowIdx := 0; rowIdx < winEnd-winStart; rowIdx++ {
-		i := winStart + rowIdx
-		y := r.Y + 1 + rowIdx
-		it := items[i]
-		isSelected := i == selectedIdx
-		rowFocused := dockFocused && isSelected
-
-		bg := pal.Surface
-		switch {
-		case rowFocused:
-			bg = pal.FocusBg
-		case it.starred:
-			bg = pal.SurfaceHi
-		}
-		c.Screen.FillRect(render.Rect{X: r.X, Y: y, W: r.W, H: 1}, ' ', pal.Text, bg, 0)
-		if rowFocused {
-			c.Screen.SetCell(r.X, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
-		}
-
-		x := c.Screen.DrawStarGutter(r.X+2, y, it.starred, bg, pal)
-		dotX := x
-		if x < maxX {
-			x = c.Screen.DrawText(x, y, maxX-x, it.glyph, it.dotCol, bg, vt.AttrBold)
-			if x < maxX {
-				x = c.Screen.DrawText(x, y, 1, " ", pal.Text, bg, 0)
+	return declarative.Reading{
+		Lines: lines,
+		Values: func() []value.Field {
+			return []value.Field{
+				flagField("dockFocused", p.sideDockFocused),
+				textField("headFocused", fmt.Sprintf(" SIDE PANES (%d) · FOCUSED ", p.sideDockCount)),
+				textField("headPlain", fmt.Sprintf("SIDE PANES (%d)", p.sideDockCount)),
+				textField("hint", hint),
+				flagField("hasOverflow", p.sideDockOverflow != ""), textField("overflow", p.sideDockOverflow),
 			}
-		}
-		if it.hasSpec && dotX < maxX {
-			c.Screen.RecordIndicator(render.RenderedIndicator{
-				Key:        it.spec.Key,
-				Label:      it.spec.Label,
-				Glyph:      it.glyph,
-				ColorToken: it.spec.ColorToken,
-				Category:   it.spec.Category,
-				Meaning:    it.spec.Meaning,
-				BadgeRect:  render.Rect{X: dotX, Y: y, W: it.glyphW, H: 1},
-				OwnerRect:  render.Rect{X: r.X, Y: y, W: r.W, H: 1},
-				OwnerRef:   it.rec.Ref(),
-				OwnerLabel: it.title,
-			})
-		}
+		},
+	}
+}
 
-		titleFG, titleAttr := render.StarredText(it.starred, pal.Text, 0, pal)
-		if rowFocused {
-			titleFG, titleAttr = pal.Focus, vt.AttrBold
-		} else if isSelected {
-			titleFG, titleAttr = pal.Text, vt.AttrBold
-		}
-
-		titleMax := min(24, maxX-x)
-		if titleMax > 0 {
-			x = c.Screen.DrawTruncated(x, y, titleMax, it.title, titleFG, bg, titleAttr)
-		}
-
-		if it.tag != "" && x+4 < maxX {
-			tagText := "  [" + it.tag + "]"
-			tagFG := pal.Cyan
-			if rowFocused {
-				tagFG = pal.TextDim
-			}
-			x = c.Screen.DrawTruncated(x, y, min(18, maxX-x), tagText, tagFG, bg, 0)
-		}
-
-		if it.preview != "" && x+6 < maxX {
-			x = c.Screen.DrawText(x, y, min(3, maxX-x), " │ ", pal.Border, bg, 0)
-			if x < maxX {
-				c.Screen.DrawTruncated(x, y, maxX-x, it.preview, pal.Muted, bg, 0)
-			}
-		}
-
-		c.Screen.AddHit(render.HitZone{
-			Rect:  render.Rect{X: r.X, Y: y, W: r.W, H: 1},
-			Scope: "page",
-			Kind:  "side_dock_pane",
-			ID:    it.rec.ID,
-			Index: i,
+func (p *Page) paintSideDockHit(at declarative.Place) {
+	if at.Line < 0 || at.Line >= len(p.sideDockRows) {
+		return
+	}
+	r := p.sideDockRows[at.Line]
+	addHit(at.Canvas, at.Rect, "side_dock_pane", r.item.rec.ID, r.idx)
+	if r.item.hasSpec {
+		at.Canvas.Screen.RecordIndicator(render.RenderedIndicator{
+			Key: r.item.spec.Key, Label: r.item.spec.Label, Glyph: r.item.glyph,
+			ColorToken: r.item.spec.ColorToken, Category: r.item.spec.Category, Meaning: r.item.spec.Meaning,
+			BadgeRect: render.Rect{X: at.Rect.X + 4, Y: at.Rect.Y, W: r.item.glyphW, H: 1},
+			OwnerRect: at.Rect, OwnerRef: r.item.rec.Ref(), OwnerLabel: r.item.title,
 		})
 	}
 }
