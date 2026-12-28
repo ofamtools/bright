@@ -36,15 +36,15 @@ var workTabs = []workTab{
 }
 
 // shownWorkTabs are the tabs to show, or none while the Work page is off.
-func (a *App) shownWorkTabs() []workTab {
-	if !a.settingBool(domain.WorkPageSetting, true) {
+func (u *uiState) shownWorkTabs() []workTab {
+	if !u.settingBool(domain.WorkPageSetting, true) {
 		return nil
 	}
-	return slices.DeleteFunc(a.shownTabs(workTabs, ""), func(t workTab) bool { return t.id == pageWhatsNew && !a.whatsNewInWork() })
+	return slices.DeleteFunc(u.shownTabs(workTabs, ""), func(t workTab) bool { return t.id == pageWhatsNew && !u.whatsNewInWork() })
 }
 
 // shownTabs are the tabs of a row that are not off, in the order of a setting.
-func (a *App) shownTabs(all []workTab, order string) []workTab {
+func (u *uiState) shownTabs(all []workTab, order string) []workTab {
 	names := make([]string, len(all))
 	for i, t := range all {
 		names[i] = string(t.id)
@@ -52,7 +52,7 @@ func (a *App) shownTabs(all []workTab, order string) []workTab {
 	var out []workTab
 	for _, name := range domain.InOrder(order, names) {
 		t := all[slices.Index(names, name)]
-		if t.setting == "" || a.settingBool(t.setting, true) {
+		if t.setting == "" || u.settingBool(t.setting, true) {
 			out = append(out, t)
 		}
 	}
@@ -65,8 +65,8 @@ func homeTab(tabs []workTab) int {
 }
 
 // onWorkTab is the tab that is on the screen, or -1.
-func (a *App) onWorkTab() int {
-	return slices.IndexFunc(a.shownWorkTabs(), func(t workTab) bool { return a.ui.onPage(t.id) })
+func (u *uiState) onWorkTab() int {
+	return slices.IndexFunc(u.shownWorkTabs(), func(t workTab) bool { return u.onPage(t.id) })
 }
 
 // feedWork runs before each frame, and reads for the tab of Work or the Branches page when
@@ -82,7 +82,7 @@ func (a *App) feedWork(now time.Time) {
 // openWork opens Work on its first tab, or Coordination alone while Work is off.
 func (a *App) openWork() dispatch.Result {
 	id := pageCoordination
-	if tabs := a.shownWorkTabs(); len(tabs) > 0 {
+	if tabs := a.ui.shownWorkTabs(); len(tabs) > 0 {
 		id = tabs[homeTab(tabs)].id
 	}
 	return a.openWorkTab(id)
@@ -94,7 +94,7 @@ func (a *App) openWorkTab(id pageID) dispatch.Result {
 	if i := slices.IndexFunc(workTabs, func(t workTab) bool { return t.id == id }); i >= 0 {
 		label = workTabs[i].label
 	}
-	if a.onWorkTab() >= 0 {
+	if a.ui.onWorkTab() >= 0 {
 		label = "Work › " + label
 	}
 	return dispatch.Result{Message: "Page -> " + label}
@@ -102,7 +102,7 @@ func (a *App) openWorkTab(id pageID) dispatch.Result {
 
 // stepWorkTab goes to the next or previous tab of the row on the screen.
 func (a *App) stepWorkTab(step int) dispatch.Result {
-	name, tabs, at := a.tabRow()
+	name, tabs, at := a.ui.tabRow()
 	if at < 0 {
 		return dispatch.Result{Message: "This page has no tabs"}
 	}
@@ -115,7 +115,7 @@ func (a *App) stepWorkTab(step int) dispatch.Result {
 
 // drawWorkTabs draws the line of tabs above a page that is one of them, and returns the room below it.
 func (a *App) drawWorkTabs(r render.Rect, pal render.Palette) (render.Rect, bool) {
-	_, tabs, at := a.tabRow()
+	_, tabs, at := a.ui.tabRow()
 	if at < 0 || r.H < 2 {
 		return r, false
 	}
@@ -138,50 +138,50 @@ func (a *App) drawWorkTabs(r render.Rect, pal render.Palette) (render.Rect, bool
 
 // workEntry is how the page pins and the top bar name the page behind g u: Work, or plain
 // Coordination while Work is off. Its pin keeps the token that it has had from the start.
-func (a *App) workEntry(aux auxPageMeta) (auxPageMeta, bool) {
+func (u *uiState) workEntry(aux auxPageMeta) (auxPageMeta, bool) {
 	switch aux.id {
 	case pageCoordination:
 	case pageWhatsNew:
-		return aux, a.whatsNewInNavigation()
+		return aux, u.whatsNewInNavigation()
 	case pageMyQuestions:
-		return aux, a.decisionsPageOn()
+		return aux, u.decisionsPageOn()
 	case pageByPane:
-		return aux, a.byPaneInNavigation()
+		return aux, u.byPaneInNavigation()
 	case pagePulls:
-		return aux, a.pullsInNavigation()
+		return aux, u.pullsInNavigation()
 	case pageNoise:
-		aux.label = a.noiseTitle()
-		return aux, a.noiseInNavigation()
+		aux.label = u.noiseTitle()
+		return aux, u.noiseInNavigation()
 	case pageNouns:
-		return aux, a.nounsInNavigation()
+		return aux, u.nounsInNavigation()
 	case pageTags:
-		return aux, a.tagsInNavigation()
+		return aux, u.tagsInNavigation()
 	case pageSystem:
-		return aux, a.systemInNavigation()
+		return aux, u.systemInNavigation()
 	case pageAudio:
-		return aux, a.audioInNavigation()
+		return aux, u.audioInNavigation()
 	case pageHelpers:
-		return aux, a.helpersInNavigation()
+		return aux, u.helpersInNavigation()
 	case pageReleases:
-		return aux, a.releasesInNavigation()
+		return aux, u.releasesInNavigation()
 	case pageTopics:
-		return aux, a.topicsInNavigation()
+		return aux, u.topicsInNavigation()
 	case pageBranches:
-		return aux, a.branchesInNavigation()
+		return aux, u.branchesInNavigation()
 	default:
 		return aux, true
 	}
-	tabs := a.shownWorkTabs()
+	tabs := u.shownWorkTabs()
 	if len(tabs) == 0 {
-		return aux, a.coordinationInNavigation()
+		return aux, u.coordinationInNavigation()
 	}
 	aux.id, aux.label, aux.hint = tabs[homeTab(tabs)].id, "Work", "Who works on what, worktrees and repos (g u)"
 	return aux, true
 }
 
 // workPickerItems are the rows of the page picker for Work with its tabs, and for What's new.
-func (a *App) workPickerItems() []picker.Item {
-	news := cmp.Or(a.whatsNewBadge(), "page")
+func (q *searching) workPickerItems() []picker.Item {
+	news := cmp.Or(q.whatsNewBadge(), "page")
 	details := map[pageID]string{
 		pageCoordination: "Agents and lanes of each repo, overlapping files and the release turn",
 		pageQueues:       "What is in each queue, what its pipeline does with it now, and the runs before",
@@ -190,10 +190,10 @@ func (a *App) workPickerItems() []picker.Item {
 		pageRepos:        "Every repo with its worktrees, agents, open lanes and release turn",
 		pageWhatsNew:     "What each release changed, how to get there and which keys to try",
 	}
-	tabs := a.shownWorkTabs()
+	tabs := q.ui.shownWorkTabs()
 	var out []picker.Item
 	if len(tabs) == 0 { // Work is off: Coordination is a page of its own
-		if a.coordinationInNavigation() {
+		if q.ui.coordinationInNavigation() {
 			out = append(out, picker.Item{ID: "page:" + string(pageCoordination), Label: "⇄ Coordination (Who Works on What)", Badge: "g u", Detail: details[pageCoordination], Color: "cyan"})
 		}
 	}
@@ -209,7 +209,7 @@ func (a *App) workPickerItems() []picker.Item {
 		}
 		out = append(out, picker.Item{ID: "page:" + string(t.id), Label: "⇄ Work › " + t.label, Badge: badge, Detail: details[t.id], Color: "cyan"})
 	}
-	if a.whatsNewInNavigation() && !a.whatsNewInWork() {
+	if q.ui.whatsNewInNavigation() && !q.ui.whatsNewInWork() {
 		out = append(out, picker.Item{ID: "page:" + string(pageWhatsNew), Label: "✦ What's new (Changes of Each Release)", Badge: news, Detail: details[pageWhatsNew], Color: "sky"})
 	}
 	return out

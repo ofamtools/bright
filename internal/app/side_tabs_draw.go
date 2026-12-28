@@ -21,7 +21,7 @@ const sideZone = "side" // the kind of the click zones of the list
 func (a *App) drawSideTabs(w, sh int, pal render.Palette) {
 	h, folded, keys := sh-1, w <= foldedTabs, a.sideTabsFocused()
 	a.screen.FillRect(render.Rect{W: w, H: h}, ' ', pal.Text, pal.Surface, 0)
-	a.sideHit(render.Rect{W: w, H: h}, "")
+	a.chrome.sideHit(render.Rect{W: w, H: h}, "")
 	edge, edgeFG := '│', pal.Border
 	if keys {
 		edge, edgeFG = '┃', pal.Focus
@@ -32,17 +32,17 @@ func (a *App) drawSideTabs(w, sh int, pal render.Palette) {
 		a.dressBrand(render.Rect{X: 1, W: 2, H: 1}, pal, time.Now())
 		a.screen.DrawText(w-3, 0, 1, "»", pal.TextDim, pal.Surface, 0)
 	} else {
-		a.sideHit(render.Rect{X: w - 1, W: 1, H: h}, "edge")
+		a.chrome.sideHit(render.Rect{X: w - 1, W: 1, H: h}, "edge")
 		a.drawBrand(1, 0, w-3, pal)
 		a.screen.DrawText(w-3, 0, 1, "«", pal.TextDim, pal.Surface, 0)
 	}
-	a.sideHit(render.Rect{X: w - 4, W: 3, H: 1}, "fold")
+	a.chrome.sideHit(render.Rect{X: w - 4, W: 3, H: 1}, "fold")
 	bottom := h
 	if keys && !folded {
 		hints := []string{"enter open   p pin", "x close    esc back"}
-		if a.ownPageOrder() {
+		if a.ui.ownPageOrder() {
 			hints = append([]string{"J K move   N group", "- hide     + hidden"}, hints...)
-			if h < 15+len(a.standardMainPages()) { // the first new page stays in sight
+			if h < 15+len(a.ui.standardMainPages()) { // the first new page stays in sight
 				hints = hints[:2]
 			}
 		}
@@ -54,8 +54,8 @@ func (a *App) drawSideTabs(w, sh int, pal render.Palette) {
 	a.drawSideRows(render.Rect{Y: 2, W: w - 1, H: bottom - 2}, folded, pal)
 }
 
-func (a *App) sideHit(r render.Rect, id string) {
-	a.screen.AddHit(render.HitZone{Rect: r, Scope: "shell", Kind: sideZone, ID: id, Index: -1})
+func (c *chrome) sideHit(r render.Rect, id string) {
+	c.screen.AddHit(render.HitZone{Rect: r, Scope: "shell", Kind: sideZone, ID: id, Index: -1})
 }
 
 // drawSideRows draws the lines that fit. The main pages stay while the rest scrolls, unless
@@ -66,7 +66,7 @@ func (a *App) drawSideRows(r render.Rect, folded bool, pal render.Palette) {
 	lines := make([]sideRow, 0, len(rows)+2)
 	fixed, on := 0, -1
 	if a.sideTabsFocused() {
-		targets := a.sideTargets(rows)
+		targets := a.ui.sideTargets(rows)
 		on = a.sideTabs.place(targets)
 	}
 	for _, row := range rows {
@@ -106,23 +106,23 @@ func (a *App) drawSideRows(r render.Rect, folded bool, pal render.Palette) {
 		if i >= fixed && (i < fixed+top || i >= fixed+top+room) {
 			continue
 		}
-		if taken[row.page.Key] && a.ownPageOrder() {
+		if taken[row.page.Key] && a.ui.ownPageOrder() {
 			row.page.Key = "" // this number opens something else
 		}
 		if row.target == hiddenTarget {
-			a.drawHiddenRow(render.Rect{X: r.X, Y: y, W: r.W, H: 1}, row, folded, pal)
+			a.chrome.drawHiddenRow(render.Rect{X: r.X, Y: y, W: r.W, H: 1}, row, folded, pal)
 		} else if row.target != "" {
 			a.drawSideRow(render.Rect{X: r.X, Y: y, W: r.W, H: 1}, row, folded, row.target == current || a.showsTask(row), i == cursor, pal)
 		}
 		y++
 	}
 	if len(lines) > r.H {
-		a.drawSideMore(render.Rect{X: r.X, Y: r.Y + r.H - 1, W: r.W, H: 1}, lines[fixed:fixed+top], lines[fixed+top+room:], folded, pal)
+		a.chrome.drawSideMore(render.Rect{X: r.X, Y: r.Y + r.H - 1, W: r.W, H: 1}, lines[fixed:fixed+top], lines[fixed+top+room:], folded, pal)
 	}
 }
 
 // drawSideMore says how many rows are above and below, in gold when one of them is new.
-func (a *App) drawSideMore(r render.Rect, above, below []sideRow, folded bool, pal render.Palette) {
+func (c *chrome) drawSideMore(r render.Rect, above, below []sideRow, folded bool, pal render.Palette) {
 	count := func(rows []sideRow) (n, fresh int) {
 		for _, row := range rows {
 			if row.target != "" && !row.head {
@@ -155,8 +155,8 @@ func (a *App) drawSideMore(r render.Rect, above, below []sideRow, folded bool, p
 	} else if n := freshUp + freshDown; n > 0 {
 		text += fmt.Sprintf(" · %d new", n)
 	}
-	a.screen.DrawTruncated(x, r.Y, r.X+r.W-x, text, fg, pal.Surface, 0)
-	a.sideHit(r, "more")
+	c.screen.DrawTruncated(x, r.Y, r.X+r.W-x, text, fg, pal.Surface, 0)
+	c.sideHit(r, "more")
 }
 
 func (a *App) drawSideRow(r render.Rect, row sideRow, folded, open, on bool, pal render.Palette) {
@@ -211,14 +211,14 @@ func (a *App) drawSideRow(r render.Rect, row sideRow, folded, open, on bool, pal
 	if t, ok := sideTopTab(p); ok && !row.head {
 		a.screen.AddHit(render.HitZone{Rect: r, Scope: "shell", Kind: "tab", ID: tabTarget(t), Index: -1})
 	} else {
-		a.sideHit(r, row.target)
+		a.chrome.sideHit(r, row.target)
 	}
 	if p.Kind == "builtin" && pageID(p.ID) == pageQuestions && !row.head {
 		defer a.runDecisionRow(r, on, pal) // over the finished row
 	}
 	end := r.X + r.W - 1
 	if row.head {
-		a.drawSideHead(r, row, folded, open || on, bg, name, pal)
+		a.chrome.drawSideHead(r, row, folded, open || on, bg, name, pal)
 		return
 	}
 	x := r.X + 1
@@ -242,9 +242,9 @@ func (a *App) drawSideRow(r render.Rect, row sideRow, folded, open, on bool, pal
 	a.screen.DrawTruncated(x+2, r.Y, end-x-2, p.Title, name, bg, attr)
 }
 
-func (a *App) drawSideHead(r render.Rect, row sideRow, folded, lit bool, bg, litFG vt.Color, pal render.Palette) {
+func (c *chrome) drawSideHead(r render.Rect, row sideRow, folded, lit bool, bg, litFG vt.Color, pal render.Palette) {
 	if folded {
-		a.screen.DrawText(r.X+1, r.Y, 3, "───", pal.Border, bg, 0)
+		c.screen.DrawText(r.X+1, r.Y, 3, "───", pal.Border, bg, 0)
 		return
 	}
 	text, fg := strings.ToUpper(row.page.Title), pal.Muted
@@ -252,7 +252,7 @@ func (a *App) drawSideHead(r render.Rect, row sideRow, folded, lit bool, bg, lit
 		if fg = pal.Border; lit {
 			fg = litFG
 		}
-		a.screen.DrawTruncated(r.X+1, r.Y, r.W-2, strings.Repeat("─", r.W-2), fg, bg, 0)
+		c.screen.DrawTruncated(r.X+1, r.Y, r.W-2, strings.Repeat("─", r.W-2), fg, bg, 0)
 		return
 	}
 	if row.closed {
@@ -268,13 +268,13 @@ func (a *App) drawSideHead(r render.Rect, row sideRow, folded, lit bool, bg, lit
 	if row.page.Waiting > 0 {
 		asks = "?" + strconv.Itoa(row.page.Waiting)
 	}
-	a.screen.DrawTruncated(r.X+1, r.Y, r.W-len(n)-len(asks)-4, text, fg, bg, vt.AttrBold)
-	a.screen.DrawText(r.X+r.W-2-len(n)-len(asks), r.Y, len(asks), asks, pal.Amber, bg, vt.AttrBold)
-	a.screen.DrawText(r.X+r.W-1-len(n), r.Y, len(n), n, fg, bg, 0)
+	c.screen.DrawTruncated(r.X+1, r.Y, r.W-len(n)-len(asks)-4, text, fg, bg, vt.AttrBold)
+	c.screen.DrawText(r.X+r.W-2-len(n)-len(asks), r.Y, len(asks), asks, pal.Amber, bg, vt.AttrBold)
+	c.screen.DrawText(r.X+r.W-1-len(n), r.Y, len(n), n, fg, bg, 0)
 }
 
 // drawHiddenRow counts what is hidden, in amber when something waits there.
-func (a *App) drawHiddenRow(r render.Rect, row sideRow, folded bool, pal render.Palette) {
+func (c *chrome) drawHiddenRow(r render.Rect, row sideRow, folded bool, pal render.Palette) {
 	text, fg := strconv.Itoa(row.rows)+" hidden", pal.TextDim
 	if folded {
 		text = "+" + strconv.Itoa(row.rows)
@@ -288,8 +288,8 @@ func (a *App) drawHiddenRow(r render.Rect, row sideRow, folded bool, pal render.
 			text += "  ?" + strconv.Itoa(row.page.Waiting)
 		}
 	}
-	a.screen.DrawTruncated(r.X+1, r.Y, r.W-1, text, fg, pal.Surface, 0)
-	a.sideHit(r, hiddenTarget)
+	c.screen.DrawTruncated(r.X+1, r.Y, r.W-1, text, fg, pal.Surface, 0)
+	c.sideHit(r, hiddenTarget)
 }
 
 // drawQuietBar is the top bar while the tabs are at the side: the name of the page and the
@@ -315,21 +315,21 @@ func (a *App) drawQuietBar(x, sw int, pal render.Palette, facts domain.Facts) {
 	bar := squeeze(topBar{badges: a.topBadges(pal, facts), loose: name, noBrand: true}, used, sw)
 	if hidden {
 		a.screen.DrawText(x+1, 0, 1, "»", pal.TextDim, pal.Surface, 0)
-		a.sideHit(render.Rect{X: x, W: 3, H: 1}, "show")
+		a.chrome.sideHit(render.Rect{X: x, W: 3, H: 1}, "show")
 		x += 2
 	}
 	end := sw - badgesWidth(bar.badges...)
 	x = a.screen.DrawBadge(x, 0, end, bar.loose.label, bar.loose.fg, bar.loose.bg, true) + 1
-	x = a.drawBarSign(x, end, a.pageTabs.more(), "pages", pal.Gold, vt.AttrBold, pal)
-	a.drawBarEnd(bar.badges, x, sw, pal, facts)
+	x = a.chrome.drawBarSign(x, end, a.pageTabs.more(), "pages", pal.Gold, vt.AttrBold, pal)
+	a.chrome.drawBarEnd(bar.badges, x, sw, pal, facts)
 }
 
 // openPageBadge is the name of the open page, also of a main one.
 func (a *App) openPageBadge(pal render.Palette) topBadge {
 	name := a.untabbedPage(pal)
-	for _, p := range a.standardMainPages() {
+	for _, p := range a.ui.standardMainPages() {
 		if a.ui.onPage(p.id) {
-			name.label = a.mainLabel(p.id, p.label)
+			name.label = a.ui.mainLabel(p.id, p.label)
 		}
 	}
 	return name
@@ -352,7 +352,7 @@ func (a *App) clickSideTab(z render.HitZone) {
 		return
 	}
 	a.mouse.resetClickTracking()
-	a.dismissOverlayOnMouse()
+	a.over.dismissOverlayOnMouse()
 	a.ui.exitTransientModes()
 	a.resetPrefixes()
 	switch {

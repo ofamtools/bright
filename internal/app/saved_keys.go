@@ -53,7 +53,7 @@ func (a *App) keysForThisVersion(ctx context.Context, saved []domain.Record) []d
 	if here == "" {
 		return saved
 	}
-	by := a.about.savedKeys().version(a.countRecords("change"), a.countRecords("data_version") > 0, func() (string, error) { return a.store.SavedBy(ctx) })
+	by := a.about.savedKeys().version(a.ui.countRecords("change"), a.ui.countRecords("data_version") > 0, func() (string, error) { return a.store.SavedBy(ctx) })
 	older := by != "" && buildinfo.Newer(here, by)
 	a.about.savedKeys().setFixedPages(older && slices.ContainsFunc(saved, func(rec domain.Record) bool {
 		return rec.ID == "bind.page.g1" && bindingOf(rec).Action == "ui.page.goto"
@@ -63,13 +63,13 @@ func (a *App) keysForThisVersion(ctx context.Context, saved []domain.Record) []d
 	}
 	var said string
 	if !older {
-		saved, said = a.withoutUnknownKeys(ctx, saved)
+		saved, said = a.guide.withoutUnknownKeys(ctx, saved)
 	} else {
-		saved, said = a.withNewKeys(ctx, saved, by)
+		saved, said = a.guide.withNewKeys(ctx, saved, by)
 	}
 	if a.ui.problem() == "" { // else it is told when there is room
 		if text := a.about.savedKeys().news(said); text != "" {
-			a.setStatus(text, false)
+			a.ui.setStatus(text, false)
 		}
 	}
 	return saved
@@ -87,11 +87,11 @@ func keyIsOn(rec domain.Record) bool {
 
 // withoutUnknownKeys leaves out the keys of actions that only the newer version has. The key of
 // this window comes instead, unless another saved key has it by now.
-func (a *App) withoutUnknownKeys(ctx context.Context, saved []domain.Record) ([]domain.Record, string) {
+func (g *actionGuide) withoutUnknownKeys(ctx context.Context, saved []domain.Record) ([]domain.Record, string) {
 	var known []domain.Record
 	var gone []domain.Record
 	for _, rec := range saved {
-		if keyIsOn(rec) && !a.knowsAction(ctx, bindingOf(rec).Action) {
+		if keyIsOn(rec) && !g.knowsAction(ctx, bindingOf(rec).Action) {
 			gone = append(gone, rec)
 		} else {
 			known = append(known, rec)
@@ -101,7 +101,7 @@ func (a *App) withoutUnknownKeys(ctx context.Context, saved []domain.Record) ([]
 	out := known
 	for _, rec := range gone {
 		keys = append(keys, bindingOf(rec).Key)
-		if def, ok := a.ownKey(rec.ID); ok && taken(def, known) {
+		if def, ok := g.ownKey(rec.ID); ok && taken(def, known) {
 			out = append(out, noKey(def.ID))
 		}
 	}
@@ -113,19 +113,19 @@ func (a *App) withoutUnknownKeys(ctx context.Context, saved []domain.Record) ([]
 
 // withNewKeys leaves out the own keys that are not saved yet and that are taken, or that the
 // owner may have deleted: that is so when nobody knows that they came after the version by.
-func (a *App) withNewKeys(ctx context.Context, saved []domain.Record, by string) ([]domain.Record, string) {
+func (g *actionGuide) withNewKeys(ctx context.Context, saved []domain.Record, by string) ([]domain.Record, string) {
 	has := map[string]bool{}
 	for _, rec := range saved {
 		has[rec.ID] = true
 	}
 	out := saved
 	var left []string
-	for _, def := range keymap.NewResolver(a.catalog, nil).AllBindings() {
+	for _, def := range keymap.NewResolver(g.catalog, nil).AllBindings() {
 		if has[def.ID] {
 			continue
 		}
 		ref := domain.Ref{Kind: "binding", ID: def.ID}
-		if _, err := a.store.Get(ctx, ref); !errors.Is(err, store.ErrNotFound) {
+		if _, err := g.store.Get(ctx, ref); !errors.Is(err, store.ErrNotFound) {
 			continue // archived, for example
 		}
 		if came, ok := store.CameWith(ref); ok && buildinfo.Newer(came, by) && !taken(def, saved) {
@@ -140,19 +140,19 @@ func (a *App) withNewKeys(ctx context.Context, saved []domain.Record, by string)
 	return out, "No key here until the daemon follows: " + few(left)
 }
 
-func (a *App) knowsAction(ctx context.Context, action string) bool {
-	if _, ok := a.catalog.Get(action); ok || a.dispatcher == nil {
+func (g *actionGuide) knowsAction(ctx context.Context, action string) bool {
+	if _, ok := g.catalog.Get(action); ok || g.dispatcher == nil {
 		return ok
 	}
-	if slices.ContainsFunc(a.catalog.DefaultBindings(), func(b keymap.Binding) bool { return b.Action == action }) {
+	if slices.ContainsFunc(g.catalog.DefaultBindings(), func(b keymap.Binding) bool { return b.Action == action }) {
 		return true
 	}
-	_, ok := a.dispatcher.ResolveActionSpec(ctx, action)
+	_, ok := g.dispatcher.ResolveActionSpec(ctx, action)
 	return ok
 }
 
-func (a *App) ownKey(id string) (keymap.Binding, bool) {
-	all := keymap.NewResolver(a.catalog, nil).AllBindings()
+func (g *actionGuide) ownKey(id string) (keymap.Binding, bool) {
+	all := keymap.NewResolver(g.catalog, nil).AllBindings()
 	i := slices.IndexFunc(all, func(b keymap.Binding) bool { return b.ID == id })
 	if i < 0 {
 		return keymap.Binding{}, false

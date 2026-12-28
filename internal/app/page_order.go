@@ -62,7 +62,7 @@ func (m *pageMoves) news(stamp string) bool {
 }
 
 // ownPageOrder is whether you can order the pages yourself.
-func (a *App) ownPageOrder() bool { return a.settingBool(domain.PageOwnOrderSetting, true) }
+func (u *uiState) ownPageOrder() bool { return u.settingBool(domain.PageOwnOrderSetting, true) }
 
 // pageOrderView is how the list is shown, with a move that is not saved yet.
 func (a *App) pageOrderView() domain.PageOrderView {
@@ -71,7 +71,7 @@ func (a *App) pageOrderView() domain.PageOrderView {
 		return domain.ClosedGroups(domain.SettingChosen(rec))
 	}
 	v := domain.PageOrderView{
-		Own: a.ownPageOrder(), Text: a.ui.settingString(domain.PageOrderSetting, ""),
+		Own: a.ui.ownPageOrder(), Text: a.ui.settingString(domain.PageOrderSetting, ""),
 		Numbers: a.pageNumbers(),
 		Closed:  lines(domain.PageGroupsClosedSetting), Opened: lines(domain.PagesOpenedSetting),
 	}
@@ -117,7 +117,7 @@ func (a *App) tickPageOrder(now time.Time) bool {
 	if !ok || !a.moves.news(rec.StringProp("at")) || rec.StringProp("by") == "you" || rec.StringProp("by") == "" {
 		return false
 	}
-	a.setStatus(rec.StringProp("by")+" "+rec.StringProp("did"), false)
+	a.ui.setStatus(rec.StringProp("by")+" "+rec.StringProp("did"), false)
 	return true
 }
 
@@ -142,7 +142,7 @@ func (a *App) saveMove() {
 		args = map[string]any{"page": name, "after": after}
 	}
 	if _, err := a.changePages("page.move", args); err != nil {
-		a.setStatus(err.Error(), true)
+		a.ui.setStatus(err.Error(), true)
 	}
 }
 
@@ -235,7 +235,7 @@ func (a *App) takeBackPages() string {
 		return ""
 	}
 	if err != nil {
-		a.setStatus(err.Error(), true)
+		a.ui.setStatus(err.Error(), true)
 		return ""
 	}
 	name, _, _ := strings.Cut(domain.FormatValue(res.Data), "\n")
@@ -248,10 +248,10 @@ func (a *App) askGroupName(title, was string, then func(name string) (string, er
 	a.openInputDialog(title, "Without a name it is a line.", was, func(name string) {
 		msg, err := then(strings.TrimSpace(name))
 		if err != nil {
-			a.setStatus(err.Error(), true)
+			a.ui.setStatus(err.Error(), true)
 			return
 		}
-		a.setStatus(msg, false)
+		a.ui.setStatus(msg, false)
 	})
 }
 
@@ -289,7 +289,7 @@ func (a *App) hideSideTab(row sideRow) string {
 	}
 	res, err := a.changePages("page.hide", map[string]any{"page": orderedName(row)})
 	if err != nil {
-		a.setStatus(err.Error(), true)
+		a.ui.setStatus(err.Error(), true)
 	}
 	return res.Message
 }
@@ -308,7 +308,7 @@ func (a *App) pinOwnTab(row sideRow) string {
 		return "Only new and pinned pages can be pinned here. - hides any page"
 	}
 	if err != nil {
-		a.setStatus(err.Error(), true)
+		a.ui.setStatus(err.Error(), true)
 	}
 	return res.Message
 }
@@ -333,12 +333,12 @@ func (a *App) outOfSight() []picker.Item {
 		}
 	}
 	for _, aux := range pinnableAuxPages {
-		aux, shown := a.workEntry(aux)
-		if _, listed := l.Row(aux.token); shown && !listed && !a.isPageTokenPinned(aux.token) {
+		aux, shown := a.ui.workEntry(aux)
+		if _, listed := l.Row(aux.token); shown && !listed && !a.lib.isPageTokenPinned(aux.token) {
 			add(aux.token, "no pin", aux.icon, aux.label, aux.hint, aux.color)
 		}
 	}
-	for _, rec := range a.customPagesList() {
+	for _, rec := range a.lib.customPagesList() {
 		if _, listed := l.Row("page:" + rec.ID); !listed {
 			add("page:"+rec.ID, "no pin", "▤", cmp.Or(rec.Title(), rec.ID), strings.TrimSpace(rec.StringProp("summary")), "violet")
 		}
@@ -358,11 +358,11 @@ func (a *App) openHiddenPages(after string) {
 		}
 		res, err := a.changePages(action, args)
 		if err != nil {
-			a.setStatus(err.Error(), true)
+			a.ui.setStatus(err.Error(), true)
 			return
 		}
 		a.goToPage(it.ID)
-		a.setStatus(res.Message, false)
+		a.ui.setStatus(res.Message, false)
 	})
 }
 
@@ -389,7 +389,7 @@ func hiddenRow(l domain.PageLayout) (sideRow, bool) {
 
 // pageOrderAction are the keys that change the list.
 func (a *App) pageOrderAction(actionID string, row sideRow, args map[string]any) dispatch.Result {
-	if !a.ownPageOrder() {
+	if !a.ui.ownPageOrder() {
 		return dispatch.Result{Message: fixedOrder}
 	}
 	if actionID != "ui.tabs.move" {
@@ -420,7 +420,7 @@ func (a *App) pageOrderAction(actionID string, row sideRow, args map[string]any)
 
 // openPagePlace opens the page that shows a number now.
 func (a *App) openPagePlace(n string) (dispatch.Result, error) {
-	if a.sideTabsOn() || a.ownPageOrder() {
+	if a.ui.sideTabsOn() || a.ui.ownPageOrder() {
 		l := a.pageLayout()
 		for _, p := range append(l.Rows(), l.Hidden...) {
 			if p.Key != n || p.Kind == "task" {
@@ -440,7 +440,7 @@ func (a *App) openPagePlace(n string) (dispatch.Result, error) {
 // openNamedPage opens a page by its title, or one that was made in Bright by its ID.
 func (a *App) openNamedPage(what string) bool {
 	if id, ok := strings.CutPrefix(what, "page:"); ok {
-		if _, ok := a.pageByID(id); ok {
+		if _, ok := a.search.pageByID(id); ok {
 			a.openCustomPage(id)
 			return true
 		}
@@ -458,7 +458,7 @@ func (a *App) openNamedPage(what string) bool {
 			return true
 		}
 	}
-	for _, rec := range a.customPagesList() {
+	for _, rec := range a.lib.customPagesList() {
 		if strings.EqualFold(rec.Title(), what) {
 			a.openCustomPage(rec.ID)
 			return true
@@ -482,7 +482,7 @@ func (a *App) wayToPage(id pageID) string {
 			return b.Key
 		}
 	}
-	return "g j " + a.mainLabel(id, pageName(id))
+	return "g j " + a.ui.mainLabel(id, pageName(id))
 }
 
 // bindingLabel says what a key does. For the key of a number that is the page there now.
@@ -537,7 +537,7 @@ func (a *App) noteLaterPage() {
 		if p.Later && p.Kind == "builtin" && a.ui.onPage(pageID(p.ID)) && !slices.Contains(view.Opened, domain.RowName(p)) {
 			text := strings.Join(append(view.Opened, domain.RowName(p)), "\n")
 			if err := a.store.KeepChosen(context.Background(), domain.PagesOpenedSetting, text); err != nil {
-				a.setStatus(err.Error(), true)
+				a.ui.setStatus(err.Error(), true)
 			}
 		}
 	}

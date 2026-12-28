@@ -274,7 +274,7 @@ func TestStepPageVisitsEveryRowOnce(t *testing.T) {
 				want = append(want, p.Title)
 			}
 			all := strings.Join(want, ", ")
-			for _, name := range []string{"Work", "Pull requests", u.a.noiseTitle(), "What's new", "By pane", "Roadmap"} {
+			for _, name := range []string{"Work", "Pull requests", u.a.ui.noiseTitle(), "What's new", "By pane", "Roadmap"} {
 				if strings.Count(all, name) != 1 {
 					t.Fatalf("%s is not in the list once: %s", name, all)
 				}

@@ -21,8 +21,8 @@ func effectiveFieldType(ps domain.PropertySpec, val any) domain.PropertyType {
 	return form.EffectiveFieldType(ps, val)
 }
 
-func (a *App) schemaFor(kind string) domain.NounSchema {
-	for _, sc := range a.ui.cachedSchemas() {
+func (u *uiState) schemaFor(kind string) domain.NounSchema {
+	for _, sc := range u.cachedSchemas() {
 		if sc.Kind == kind {
 			return sc
 		}
@@ -30,19 +30,19 @@ func (a *App) schemaFor(kind string) domain.NounSchema {
 	return domain.NounSchema{Kind: kind}
 }
 
-func (a *App) referenceLabel(kind, id string) string {
+func (l *library) referenceLabel(kind, id string) string {
 	if id == "" {
 		return ""
 	}
 	ref := domain.Ref{Kind: kind, ID: id}
-	if label, ok := a.ui.label(ref); ok {
+	if label, ok := l.ui.label(ref); ok {
 		return label
 	}
 	label := id
-	if target, err := a.store.Get(context.Background(), ref); err == nil {
-		label = recordLabel(target, a.schemaFor(kind).EffectiveLabelProp())
+	if target, err := l.store.Get(context.Background(), ref); err == nil {
+		label = recordLabel(target, l.ui.schemaFor(kind).EffectiveLabelProp())
 	}
-	a.ui.setLabel(ref, label)
+	l.ui.setLabel(ref, label)
 	return label
 }
 
@@ -51,7 +51,7 @@ func recordLabel(rec domain.Record, prop string) string {
 	return truncateTitle(strings.TrimSpace(label), 96)
 }
 
-func (a *App) propertyText(r domain.Record, key string, inspect bool) string {
+func (l *library) propertyText(r domain.Record, key string, inspect bool) string {
 	v, _ := r.Prop(key)
 	if r.Kind == "query" && key == "conditions" {
 		if sum := domain.QueryConditionSummary(v); sum != "" {
@@ -59,22 +59,22 @@ func (a *App) propertyText(r domain.Record, key string, inspect bool) string {
 		}
 	}
 	val := form.Summary(v)
-	p, ok := a.schemaFor(r.Kind).PropertySpec(key)
+	p, ok := l.ui.schemaFor(r.Kind).PropertySpec(key)
 	if !ok || p.TargetKind == "" || val == "" {
 		return val
 	}
-	label := a.referenceLabel(p.TargetKind, val)
+	label := l.referenceLabel(p.TargetKind, val)
 	if inspect && label != val {
 		return label + " (" + val + ")"
 	}
 	return label
 }
 
-func (a *App) formRefLabel(targetKind, id string) string {
+func (l *library) formRefLabel(targetKind, id string) string {
 	if strings.TrimSpace(id) == "" {
 		return "(none)"
 	}
-	if rec, err := a.store.Get(context.Background(), domain.Ref{Kind: targetKind, ID: id}); err == nil {
+	if rec, err := l.store.Get(context.Background(), domain.Ref{Kind: targetKind, ID: id}); err == nil {
 		return rec.Title()
 	}
 	return id
@@ -104,8 +104,8 @@ func (a *App) formRefPickerItems(targetKind string) []picker.Item {
 }
 
 // recordFields are all properties of a record as fields, and the row that adds one.
-func (a *App) recordFields(rec domain.Record) []form.Field {
-	schema := a.schemaFor(rec.Kind)
+func (u *uiState) recordFields(rec domain.Record) []form.Field {
+	schema := u.schemaFor(rec.Kind)
 	fields := make([]form.Field, 0, len(schema.Properties)+len(rec.Props)+5)
 	seen := map[string]bool{}
 	for _, ps := range schema.Properties {
@@ -179,7 +179,7 @@ func (a *App) openRecordForm(rec domain.Record) {
 	if fresh, err := a.store.Get(context.Background(), rec.Ref()); err == nil {
 		rec = fresh
 	}
-	fields := a.recordFields(rec)
+	fields := a.ui.recordFields(rec)
 	startIdx := 0
 	if target := map[string]string{"setting": "value", "binding": "key"}[rec.Kind]; target != "" {
 		if idx := slices.IndexFunc(fields, func(f form.Field) bool { return f.Name == target }); idx >= 0 {
@@ -195,7 +195,7 @@ func (a *App) openFieldDropdown(fieldIdx int, fld form.Field, multi bool) {
 	var createKinds []string
 	if fld.Type == domain.PropRef && fld.TargetKind != "" {
 		items = a.formRefPickerItems(fld.TargetKind)
-		a.labelChoices(fld.TargetKind, items)
+		a.lib.labelChoices(fld.TargetKind, items)
 		title = "Pick " + fld.TargetKind + " for " + fld.Label
 		createKinds = []string{fld.TargetKind}
 	} else {
@@ -237,7 +237,7 @@ func (a *App) openFieldDropdown(fieldIdx int, fld form.Field, multi bool) {
 }
 
 func (a *App) commitFormFieldValue(idx int, name string, newVal any) {
-	fp, ok := a.activeFormPage()
+	fp, ok := a.over.activeFormPage()
 	if !ok {
 		return
 	}
@@ -252,7 +252,7 @@ func (a *App) commitFormFieldValue(idx int, name string, newVal any) {
 		"value": newVal,
 	})
 	if err != nil {
-		a.setStatus(err.Error(), true)
+		a.ui.setStatus(err.Error(), true)
 		if fp.Flipped() {
 			a.tellOpenModal(form.SetError(err.Error()))
 		}
@@ -263,12 +263,12 @@ func (a *App) commitFormFieldValue(idx int, name string, newVal any) {
 	} else if updated, ok := res.Data.(domain.Record); ok {
 		a.tellOpenModal(form.SyncRecord(updated))
 	}
-	a.setStatus(res.Message, false)
+	a.ui.setStatus(res.Message, false)
 	a.refreshCacheIfNeeded()
 }
 
 func (a *App) applyFormField(idx int, v any) {
-	fp, ok := a.activeFormPage()
+	fp, ok := a.over.activeFormPage()
 	if !ok {
 		return
 	}
@@ -286,7 +286,7 @@ func (a *App) applyFormField(idx int, v any) {
 
 func (a *App) answerQuestion(rec domain.Record) {
 	a.sawDecision(rec)
-	if rec.BoolProp(domain.SeveralProp) && a.decisionsPageOn() {
+	if rec.BoolProp(domain.SeveralProp) && a.ui.decisionsPageOn() {
 		a.openQuestionsPageFor(rec) // the list below allows one option only
 		return
 	}
@@ -365,7 +365,7 @@ func (a *App) paletteActionForTarget(sp catalog.ActionSpec, rec domain.Record, o
 		a.actionFormFrom(sp.ID, args)
 		return
 	}
-	a.setStatus("", false)
+	a.ui.setStatus("", false)
 	a.executeActionForTarget(sp.ID, args, rec, ok)
 	a.askAfter(sp, args)
 }
@@ -375,7 +375,7 @@ func (a *App) pickRecord() {
 		a.pushPicker(noun.Label, "Choose record (h back to nouns)", a.referenceItems(noun.ID, true), false, a.ui.isOverlayInsert(), func(it picker.Item) {
 			rec, err := a.store.Get(context.Background(), domain.Ref{Kind: noun.ID, ID: it.ID})
 			if err != nil {
-				a.setStatus(err.Error(), true)
+				a.ui.setStatus(err.Error(), true)
 				return
 			}
 			a.openRecordForm(rec)
@@ -391,26 +391,26 @@ func (a *App) referenceItems(kind string, required bool) []picker.Item {
 	if required {
 		items = items[1:]
 	}
-	a.labelChoices(kind, items)
+	a.lib.labelChoices(kind, items)
 	return items
 }
 
 // Title already prefers title. Other label properties take precedence
 // even if the record also has an unrelated title.
-func (a *App) labelChoices(kind string, items []picker.Item) {
-	prop := a.schemaFor(kind).EffectiveLabelProp()
+func (l *library) labelChoices(kind string, items []picker.Item) {
+	prop := l.ui.schemaFor(kind).EffectiveLabelProp()
 	if prop == "title" {
 		return
 	}
-	records, err := a.store.List(context.Background(), domain.Query{Kind: kind})
+	records, err := l.store.List(context.Background(), domain.Query{Kind: kind})
 	if err != nil {
 		return
 	}
 	for _, r := range records {
-		a.ui.setLabel(r.Ref(), recordLabel(r, prop))
+		l.ui.setLabel(r.Ref(), recordLabel(r, prop))
 	}
 	for i, it := range items {
-		if label, _ := a.ui.label(domain.Ref{Kind: kind, ID: it.ID}); label != "" {
+		if label, _ := l.ui.label(domain.Ref{Kind: kind, ID: it.ID}); label != "" {
 			items[i].Label = label
 		}
 	}
@@ -422,7 +422,7 @@ func (a *App) beginDraft(title string, fields []form.Field, required map[string]
 
 func (a *App) beginDraftOn(rec domain.Record, startIdx int, fields []form.Field, required map[string]bool, depends map[string]string, submit func(map[string]any)) {
 	fields = append(fields, form.Field{IsAddRow: true, Label: "✓ Submit"})
-	a.setStatus("", false)
+	a.ui.setStatus("", false)
 	a.openFormDialog(form.Ask{
 		Record:   rec,
 		Fields:   fields,
@@ -444,7 +444,7 @@ func (a *App) createForm(kind string) {
 // createFormWith asks for every property of a noun. The property lead comes first and has to be
 // filled in: without one, that is the label.
 func (a *App) createFormWith(kind, lead string, preset map[string]any, onCreated func(domain.Record)) {
-	sc := a.schemaFor(kind)
+	sc := a.ui.schemaFor(kind)
 	label := cmp.Or(lead, sc.EffectiveLabelProp())
 	fields := []form.Field{{Name: label, Label: label, Type: domain.PropString}}
 	todayAuto := ""
@@ -453,9 +453,9 @@ func (a *App) createFormWith(kind, lead string, preset map[string]any, onCreated
 	}
 	projAuto := ""
 	if _, given := preset["projectId"]; kind != "project" && !given {
-		projAuto = a.activeProjectID()
+		projAuto = a.ui.activeProjectID()
 		if projAuto == "" && kind == "task" {
-			if sc, ok := a.activeScopeSpec(); ok && len(sc.ProjectIDs) > 0 {
+			if sc, ok := a.lib.activeScopeSpec(); ok && len(sc.ProjectIDs) > 0 {
 				projAuto = sc.ProjectIDs[0]
 			}
 		}
@@ -501,10 +501,10 @@ func (a *App) createFormWith(kind, lead string, preset map[string]any, onCreated
 		}
 		res, err := a.dispatcher.Execute(context.Background(), "record.create", callArgs)
 		if err != nil {
-			a.setStatus(err.Error(), true)
+			a.ui.setStatus(err.Error(), true)
 			return
 		}
-		a.setStatus(res.Message, false)
+		a.ui.setStatus(res.Message, false)
 		if rec, ok := res.Data.(domain.Record); ok && rec.ID != "" {
 			if rec.Kind == "task" {
 				a.applyActiveScopeToTaskRecord(context.Background(), rec)
@@ -548,7 +548,7 @@ func (a *App) actionFormFor(sp catalog.ActionSpec, args map[string]any, place fu
 		if !ok {
 			v = p.Default
 			if v == nil && p.Name == "harness" {
-				v = a.defaultHarness()
+				v = a.ui.defaultHarness()
 			}
 		}
 		if p.TargetKindFrom != "" {
@@ -611,7 +611,7 @@ func textField(name, label string, value any) form.Field {
 }
 
 func (a *App) customProperty() {
-	fp, ok := a.activeFormPage()
+	fp, ok := a.over.activeFormPage()
 	if !ok {
 		return
 	}

@@ -52,12 +52,12 @@ func sameRecord(x, y domain.Record) bool {
 }
 
 func (a *App) recordsVersion(kind string) int64 {
-	from := kindSource{load: a.ui.listedAt(kind), stored: a.showsProperties()}
+	from := kindSource{load: a.ui.listedAt(kind), stored: a.ui.showsProperties()}
 	if rec, ok := a.revealedOf(kind); ok {
 		from.revealed, from.epoch = rec.Ref(), a.store.Epoch()
 	}
 	return a.versions.version(kind, from, func() (shown, all []domain.Record) {
-		return slices.Collect(a.withRevealed(kind, a.cachedRecords(kind))), a.ui.recordsOf(kind)
+		return slices.Collect(a.withRevealed(kind, a.lib.cachedRecords(kind))), a.ui.recordsOf(kind)
 	})
 }
 

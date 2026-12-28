@@ -39,11 +39,11 @@ func (a *App) runsIn(paneID string) string {
 	case strings.EqualFold(info.Harness, "shell"):
 		return "Goes to a shell."
 	}
-	return "Goes to the agent there: " + cmp.Or(a.harnessName(info.Harness), "unknown")
+	return "Goes to the agent there: " + cmp.Or(a.lib.harnessName(info.Harness), "unknown")
 }
 
-func (a *App) harnessName(id string) string {
-	if rec, ok := a.storedRecord(domain.Ref{Kind: "harness", ID: id}); ok {
+func (l *library) harnessName(id string) string {
+	if rec, ok := l.storedRecord(domain.Ref{Kind: "harness", ID: id}); ok {
 		return rec.Title()
 	}
 	return id
@@ -57,7 +57,7 @@ func (a *App) askAboutMessages(paneID string, recs []domain.Record, back string)
 		name = "an agent"
 	}
 	a.openDialog(overlayMessages, messages.Spec(messages.Options{
-		PaneID: paneID, Pane: name, Messages: recs, Accent: a.paneQueueAccent(a.ui.currentPalette()), Opened: time.Now(),
+		PaneID: paneID, Pane: name, Messages: recs, Accent: a.ui.paneQueueAccent(a.ui.currentPalette()), Opened: time.Now(),
 		Runs: a.runsIn(paneID), Shell: info.Shell == mux.ShellPrompt, Nowhere: !ok || !info.Alive,
 		Unsent: info.Unsent, Unsure: info.Box != mux.BoxEmpty,
 		Held: a.queue.found().heldFor(), Flagged: a.queue.found().flaggedFor(),
@@ -66,7 +66,7 @@ func (a *App) askAboutMessages(paneID string, recs []domain.Record, back string)
 
 func (a *App) answerMessages(paneID, back string, answer any) {
 	again := func() {
-		if recs := a.messagesToReview(paneID); len(recs) > 0 {
+		if recs := a.mail.messagesToReview(paneID); len(recs) > 0 {
 			a.askAboutMessages(paneID, recs, back)
 			return
 		}
@@ -84,11 +84,11 @@ func (a *App) answerMessages(paneID, back string, answer any) {
 		a.choosePane(answer.Message, true)
 	case messages.Done:
 		a.returnToTerminal(back)
-		a.setStatus(countMessages(answer.Sent, "was sent", "were sent"), false)
+		a.ui.setStatus(countMessages(answer.Sent, "was sent", "were sent"), false)
 	case messages.Wait:
 		a.returnToTerminal(back)
 		if note := a.waitNote(paneID); note != "" {
-			a.setStatus(note, false)
+			a.ui.setStatus(note, false)
 		}
 	case messages.Drop:
 		if answer.Message.StringProp("state") == domain.MessageSent {
@@ -111,7 +111,7 @@ func (a *App) answerMessages(paneID, back string, answer any) {
 
 // waitNote says what still waits after the window closed, and for what.
 func (a *App) waitNote(paneID string) string {
-	recs := a.paneMessages(paneID)
+	recs := a.mail.paneMessages(paneID)
 	if len(recs) == 0 {
 		return ""
 	}
@@ -144,7 +144,7 @@ func (a *App) windowAction(id string, args map[string]any) bool {
 	_, err := a.dispatcher.Execute(context.Background(), id, args)
 	a.refreshCacheIfNeeded()
 	if err != nil {
-		a.setStatus(err.Error(), true)
+		a.ui.setStatus(err.Error(), true)
 		a.tellMessageWindow("failed", "Not sent: "+err.Error())
 	}
 	return err == nil
@@ -163,17 +163,17 @@ func (a *App) settleMessageWindow() bool {
 func (a *App) choosePane(rec domain.Record, inWindow bool) {
 	var items []picker.Item
 	for _, p := range a.dispatcher.PanesFor(context.Background(), rec) {
-		detail := cmp.Or(a.harnessName(p.Harness), p.Harness)
+		detail := cmp.Or(a.lib.harnessName(p.Harness), p.Harness)
 		if p.Shell == mux.ShellProgram {
 			detail = "a shell where a program is running"
 		}
-		if task := a.taskTitleByID(p.TaskID); task != "" {
+		if task := a.ui.taskTitleByID(p.TaskID); task != "" {
 			detail += " · " + task
 		}
-		items = append(items, picker.Item{ID: p.ID, Label: p.Title, Badge: p.Status, Detail: a.waitingMark(p.ID) + detail, Color: p.Status})
+		items = append(items, picker.Item{ID: p.ID, Label: p.Title, Badge: p.Status, Detail: a.mail.waitingMark(p.ID) + detail, Color: p.Status})
 	}
 	if len(items) == 0 {
-		a.setStatus("No agent is running that could get it", true)
+		a.ui.setStatus("No agent is running that could get it", true)
 		a.tellMessageWindow("failed", "No agent is running that could get it.")
 		return
 	}
@@ -183,7 +183,7 @@ func (a *App) choosePane(rec domain.Record, inWindow bool) {
 	}
 	open("Which agent gets “"+domain.HideSecrets(rec.Title())+"”?", "The likely one is first. Esc leaves the message waiting", items, func(it picker.Item) {
 		if a.windowAction("message.move", map[string]any{"id": rec.ID, "paneId": it.ID}) {
-			a.setStatus("Goes to "+it.Label+" as soon as it is free", false)
+			a.ui.setStatus("Goes to "+it.Label+" as soon as it is free", false)
 		}
 	})
 }
@@ -196,10 +196,10 @@ func (a *App) chooseAsker(res dispatch.Result) {
 	}
 	a.refreshCacheIfNeeded()
 	if len(ids) == 1 {
-		if rec, ok := a.storedRecord(domain.Ref{Kind: "message", ID: ids[0]}); ok {
+		if rec, ok := a.lib.storedRecord(domain.Ref{Kind: "message", ID: ids[0]}); ok {
 			a.choosePane(rec, false)
 			return
 		}
 	}
-	a.askAboutMessages("", a.messagesToReview(""), "")
+	a.askAboutMessages("", a.mail.messagesToReview(""), "")
 }

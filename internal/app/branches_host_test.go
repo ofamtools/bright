@@ -136,7 +136,7 @@ func TestBranchesPageIsOptional(t *testing.T) {
 	if u.a.ui.onPage(pageBranches) {
 		t.Errorf("off means that the page is gone\n%s", u.screen())
 	}
-	rows, _ := domain.ListedPages(nil, func(setting string) bool { return u.a.settingBool(setting, true) })
+	rows, _ := domain.ListedPages(nil, func(setting string) bool { return u.a.ui.settingBool(setting, true) })
 	for _, row := range rows {
 		if row.ID == "branches" {
 			t.Error("the page has no row in the list then")

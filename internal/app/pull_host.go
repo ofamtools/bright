@@ -64,7 +64,7 @@ func (a *App) openPull(id string) (dispatch.Result, error) {
 	if err != nil {
 		return dispatch.Result{}, err
 	}
-	if !a.pullsInNavigation() || rec.StringProp("url") == "" || rec.StringProp("account") == "" {
+	if !a.ui.pullsInNavigation() || rec.StringProp("url") == "" || rec.StringProp("account") == "" {
 		a.openRecordShow(ref) // made in Bright only, or the pages are off: its record page
 		return dispatch.Result{Message: "Opened the record"}, nil
 	}

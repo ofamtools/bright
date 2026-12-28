@@ -20,7 +20,7 @@ import (
 // input is collected, then executes actionID seamlessly and returns true.
 // Returns false when no required inputs are missing (or the action cannot be resolved).
 func (a *App) promptMissingInputsAndRun(actionID string, args map[string]any) bool {
-	spec, ok := a.resolveActionSpecForInputs(actionID)
+	spec, ok := a.guide.resolveActionSpecForInputs(actionID)
 	collected := make(map[string]any, len(args))
 	if args != nil {
 		maps.Copy(collected, args)
@@ -41,14 +41,14 @@ func (a *App) promptMissingInputsAndRun(actionID string, args map[string]any) bo
 	return true
 }
 
-func (a *App) resolveActionSpecForInputs(actionID string) (catalog.ActionSpec, bool) {
-	if a.catalog != nil {
-		if spec, ok := a.catalog.Get(actionID); ok {
+func (g *actionGuide) resolveActionSpecForInputs(actionID string) (catalog.ActionSpec, bool) {
+	if g.catalog != nil {
+		if spec, ok := g.catalog.Get(actionID); ok {
 			return spec, true
 		}
 	}
-	if a.store != nil {
-		if verbs, err := a.store.List(context.Background(), domain.Query{Kind: "verb"}); err == nil {
+	if g.store != nil {
+		if verbs, err := g.store.List(context.Background(), domain.Query{Kind: "verb"}); err == nil {
 			for _, rec := range verbs {
 				if dispatch.IsVerbActive(rec) && dispatch.VerbActionID(rec) == actionID {
 					return dispatch.VerbRecordToSpec(rec), true
@@ -114,7 +114,7 @@ func (a *App) promptNextActionInput(spec catalog.ActionSpec, actionID string, co
 		}
 		a.openPicker(title, hint, items, func(it picker.Item) {
 			if strings.TrimSpace(it.ID) == "" && prompt.Required {
-				a.setStatus(label+" is required", true)
+				a.ui.setStatus(label+" is required", true)
 				return
 			}
 			advance(it.ID)
@@ -144,7 +144,7 @@ func (a *App) promptNextActionInput(spec catalog.ActionSpec, actionID string, co
 		}
 		a.openPicker(title, hint, items, func(it picker.Item) {
 			if strings.TrimSpace(it.ID) == "" && prompt.Required {
-				a.setStatus(label+" is required", true)
+				a.ui.setStatus(label+" is required", true)
 				return
 			}
 			advance(it.ID)
@@ -179,12 +179,12 @@ func (a *App) openActionTextInputPrompt(title, hint string, prompt domain.Action
 			if label == "" {
 				label = prompt.Name
 			}
-			a.setStatus(label+" is required", true)
+			a.ui.setStatus(label+" is required", true)
 			return
 		}
 		parsed, err := coerceActionInputText(prompt.Type, val)
 		if err != nil {
-			a.setStatus(err.Error(), true)
+			a.ui.setStatus(err.Error(), true)
 			return
 		}
 		onValue(parsed)

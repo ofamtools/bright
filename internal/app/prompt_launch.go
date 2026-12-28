@@ -16,15 +16,15 @@ import (
 	"bright/internal/store"
 )
 
-func (a *App) promptLaunchPickerEnabled() bool {
-	return a.settingBool(store.SettingPromptLaunchPicker, true)
+func (u *uiState) promptLaunchPickerEnabled() bool {
+	return u.settingBool(store.SettingPromptLaunchPicker, true)
 }
 
-func (a *App) activeLaunchPage() (*form.Launch, bool) {
-	if a.ui.currentOverlay() != overlayForm {
+func (o *overlays) activeLaunchPage() (*form.Launch, bool) {
+	if o.ui.currentOverlay() != overlayForm {
 		return nil, false
 	}
-	p, ok := a.hosted.modal(overlayForm)
+	p, ok := o.hosted.modal(overlayForm)
 	if !ok {
 		return nil, false
 	}
@@ -79,7 +79,7 @@ func (a *App) defaultLaunchProfileID(explicitProfileID, harnessHint string) stri
 			}
 		}
 	}
-	defHarness := a.defaultHarness()
+	defHarness := a.ui.defaultHarness()
 	for _, p := range profs {
 		if !p.BoolProp("archived") && strings.EqualFold(p.StringProp("harness"), defHarness) {
 			return p.ID
@@ -93,25 +93,25 @@ func (a *App) defaultLaunchProfileID(explicitProfileID, harnessHint string) stri
 	return ""
 }
 
-func (a *App) profileByID(id string) (domain.Record, bool) {
+func (l *library) profileByID(id string) (domain.Record, bool) {
 	id = strings.TrimSpace(id)
 	if id == "" {
 		return domain.Record{}, false
 	}
-	for _, p := range a.ui.cachedProfiles() {
+	for _, p := range l.ui.cachedProfiles() {
 		if p.ID == id {
 			return p, true
 		}
 	}
-	if a.store != nil {
-		if rec, err := a.store.Get(context.Background(), domain.Ref{Kind: "profile", ID: id}); err == nil {
+	if l.store != nil {
+		if rec, err := l.store.Get(context.Background(), domain.Ref{Kind: "profile", ID: id}); err == nil {
 			return rec, true
 		}
 	}
 	return domain.Record{}, false
 }
 
-func (a *App) resolveLaunchProjectID(explicit string, refs ...domain.Ref) string {
+func (l *library) resolveLaunchProjectID(explicit string, refs ...domain.Ref) string {
 	if pid := strings.TrimSpace(explicit); pid != "" {
 		return pid
 	}
@@ -122,11 +122,11 @@ func (a *App) resolveLaunchProjectID(explicit string, refs ...domain.Ref) string
 		if ref.Kind == "project" {
 			return ref.ID
 		}
-		if projs := a.projectsForRecord(ref); len(projs) > 0 {
+		if projs := l.projectsForRecord(ref); len(projs) > 0 {
 			return projs[0].ID
 		}
 	}
-	return a.activeProjectID()
+	return l.ui.activeProjectID()
 }
 
 func (a *App) openPromptLaunchDialog(ask form.LaunchAsk, onConfirm func(form.LaunchConfirmed)) {
@@ -149,7 +149,7 @@ func (a *App) openPromptLaunchDialog(ask form.LaunchAsk, onConfirm func(form.Lau
 		case form.LaunchCreate:
 			a.openLaunchCreateForm(ans.Kind, ans.ProjectID)
 		case form.LaunchCancelled:
-			a.setStatus("Launch cancelled", false)
+			a.ui.setStatus("Launch cancelled", false)
 		}
 	})
 }
@@ -169,10 +169,10 @@ func (a *App) openLaunchCreateForm(kind, projectID string) {
 	})
 }
 
-func (a *App) applyChosenLaunchArgs(dst map[string]any, chosen form.LaunchConfirmed) {
+func (l *library) applyChosenLaunchArgs(dst map[string]any, chosen form.LaunchConfirmed) {
 	if chosen.ProfileID != "" {
 		dst["profileId"] = chosen.ProfileID
-		if prof, ok := a.profileByID(chosen.ProfileID); ok {
+		if prof, ok := l.profileByID(chosen.ProfileID); ok {
 			if h := strings.TrimSpace(prof.StringProp("harness")); h != "" {
 				dst["harness"] = h
 			}
@@ -201,7 +201,7 @@ func (a *App) launchDialogForSpawn(preset map[string]any) {
 	}
 	profHint := domain.FormatValue(base["profileId"])
 	harnessHint := domain.FormatValue(base["harness"])
-	projID := a.resolveLaunchProjectID(domain.FormatValue(base["projectId"]))
+	projID := a.lib.resolveLaunchProjectID(domain.FormatValue(base["projectId"]))
 	cwd := domain.FormatValue(base["cwd"])
 	promptText := domain.FormatValue(base["prompt"])
 	title := "Spawn Agent Pane"
@@ -222,7 +222,7 @@ func (a *App) launchDialogForSpawn(preset map[string]any) {
 		Cwd:             cwd,
 	}, func(chosen form.LaunchConfirmed) {
 		callArgs := maps.Clone(base)
-		a.applyChosenLaunchArgs(callArgs, chosen)
+		a.lib.applyChosenLaunchArgs(callArgs, chosen)
 		callArgs["prompt"] = chosen.Prompt
 		a.confirmOrRunAction("pane.spawn", callArgs)
 	})
@@ -234,9 +234,9 @@ func (a *App) launchDialogForTaskDispatch(rec domain.Record, args map[string]any
 		base = map[string]any{}
 	}
 	base["id"] = rec.ID
-	harnessHint := cmp.Or(domain.FormatValue(base["harness"]), rec.StringProp("harness"), a.defaultHarness())
+	harnessHint := cmp.Or(domain.FormatValue(base["harness"]), rec.StringProp("harness"), a.ui.defaultHarness())
 	profID := a.defaultLaunchProfileID(domain.FormatValue(base["profileId"]), harnessHint)
-	projID := a.resolveLaunchProjectID(domain.FormatValue(base["projectId"]), rec.Ref())
+	projID := a.lib.resolveLaunchProjectID(domain.FormatValue(base["projectId"]), rec.Ref())
 	cwd := cmp.Or(domain.FormatValue(base["cwd"]), rec.StringProp("cwd"))
 	promptText := domain.FormatValue(base["prompt"])
 	a.openPromptLaunchDialog(form.LaunchAsk{
@@ -249,7 +249,7 @@ func (a *App) launchDialogForTaskDispatch(rec domain.Record, args map[string]any
 		Cwd:             cwd,
 	}, func(chosen form.LaunchConfirmed) {
 		callArgs := maps.Clone(base)
-		a.applyChosenLaunchArgs(callArgs, chosen)
+		a.lib.applyChosenLaunchArgs(callArgs, chosen)
 		callArgs["prompt"] = chosen.Prompt
 		a.confirmOrRunAction("task.dispatch_agent", callArgs)
 	})
@@ -276,7 +276,7 @@ func (a *App) taskSendPromptWillSpawn(args map[string]any) bool {
 	raw := a.mux.List()
 	enriched := make([]mux.PaneInfo, len(raw))
 	for i, p := range raw {
-		enriched[i] = a.enrichPaneInfo(p)
+		enriched[i] = a.lib.enrichPaneInfo(p)
 	}
 	return dispatch.TaskPromptTarget(tree, enriched) == ""
 }
@@ -293,9 +293,9 @@ func (a *App) launchDialogForTaskSendPrompt(args map[string]any, origin page.Pag
 			taskRec = r
 		}
 	}
-	harnessHint := cmp.Or(domain.FormatValue(base["harness"]), taskRec.StringProp("harness"), a.defaultHarness())
+	harnessHint := cmp.Or(domain.FormatValue(base["harness"]), taskRec.StringProp("harness"), a.ui.defaultHarness())
 	profID := a.defaultLaunchProfileID(domain.FormatValue(base["profileId"]), harnessHint)
-	projID := a.resolveLaunchProjectID(domain.FormatValue(base["projectId"]), taskRec.Ref())
+	projID := a.lib.resolveLaunchProjectID(domain.FormatValue(base["projectId"]), taskRec.Ref())
 	cwd := cmp.Or(domain.FormatValue(base["cwd"]), taskRec.StringProp("cwd"))
 	text := domain.FormatValue(base["text"])
 	title := "Send Task Prompt"
@@ -324,8 +324,8 @@ func (a *App) launchDialogForTaskSendPrompt(args map[string]any, origin page.Pag
 // takes the task out of todo.
 func (a *App) launchTaskPrompt(task domain.Record, chosen form.LaunchConfirmed) error {
 	args := map[string]any{"taskId": task.ID, "prompt": chosen.Prompt}
-	a.applyChosenLaunchArgs(args, chosen)
-	args["title"] = task.Title() + " · " + cmp.Or(domain.FormatValue(args["harness"]), a.defaultHarness())
+	a.lib.applyChosenLaunchArgs(args, chosen)
+	args["title"] = task.Title() + " · " + cmp.Or(domain.FormatValue(args["harness"]), a.ui.defaultHarness())
 	if err := a.runAction("pane.spawn", args); err != nil {
 		return err
 	}
@@ -336,7 +336,7 @@ func (a *App) launchTaskPrompt(task domain.Record, chosen form.LaunchConfirmed) 
 		return nil
 	})
 	if err != nil && !errors.Is(err, errNotTodo) {
-		a.setStatus("Prompt sent, but the status of the task did not change: "+err.Error(), true)
+		a.ui.setStatus("Prompt sent, but the status of the task did not change: "+err.Error(), true)
 	}
 	return nil
 }
@@ -350,8 +350,8 @@ func (a *App) launchDialogForPRReview(rec domain.Record, args map[string]any) {
 		base = map[string]any{}
 	}
 	base["id"] = rec.ID
-	harnessHint := cmp.Or(domain.FormatValue(base["harness"]), a.defaultHarness())
-	projID := a.resolveLaunchProjectID(domain.FormatValue(base["projectId"]), rec.Ref(), domain.Ref{Kind: "task", ID: rec.StringProp("taskId")})
+	harnessHint := cmp.Or(domain.FormatValue(base["harness"]), a.ui.defaultHarness())
+	projID := a.lib.resolveLaunchProjectID(domain.FormatValue(base["projectId"]), rec.Ref(), domain.Ref{Kind: "task", ID: rec.StringProp("taskId")})
 	cwd := domain.FormatValue(base["cwd"])
 	a.openPromptLaunchDialog(form.LaunchAsk{
 		Title:     "Review PR #" + cmp.Or(rec.StringProp("number"), rec.ID),
@@ -361,7 +361,7 @@ func (a *App) launchDialogForPRReview(rec domain.Record, args map[string]any) {
 		Cwd:       cwd,
 	}, func(chosen form.LaunchConfirmed) {
 		callArgs := maps.Clone(base)
-		a.applyChosenLaunchArgs(callArgs, chosen)
+		a.lib.applyChosenLaunchArgs(callArgs, chosen)
 		a.confirmOrRunAction("pr.review", callArgs)
 	})
 }
@@ -372,8 +372,8 @@ func (a *App) launchDialogForLinkSummarize(rec domain.Record, args map[string]an
 		base = map[string]any{}
 	}
 	base["id"] = rec.ID
-	harnessHint := cmp.Or(domain.FormatValue(base["harness"]), a.defaultHarness())
-	projID := a.resolveLaunchProjectID(domain.FormatValue(base["projectId"]), rec.Ref(), domain.Ref{Kind: "task", ID: rec.StringProp("taskId")})
+	harnessHint := cmp.Or(domain.FormatValue(base["harness"]), a.ui.defaultHarness())
+	projID := a.lib.resolveLaunchProjectID(domain.FormatValue(base["projectId"]), rec.Ref(), domain.Ref{Kind: "task", ID: rec.StringProp("taskId")})
 	cwd := domain.FormatValue(base["cwd"])
 	a.openPromptLaunchDialog(form.LaunchAsk{
 		Title:     "Summarize Link · " + truncateTitle(rec.Title(), 28),
@@ -383,13 +383,13 @@ func (a *App) launchDialogForLinkSummarize(rec domain.Record, args map[string]an
 		Cwd:       cwd,
 	}, func(chosen form.LaunchConfirmed) {
 		callArgs := maps.Clone(base)
-		a.applyChosenLaunchArgs(callArgs, chosen)
+		a.lib.applyChosenLaunchArgs(callArgs, chosen)
 		a.confirmOrRunAction("link.summarize", callArgs)
 	})
 }
 
 func (a *App) runPageAction(p page.Page, e page.Run) {
-	if e.Action == "task.send_prompt" && a.promptLaunchPickerEnabled() && a.taskSendPromptWillSpawn(e.Args) {
+	if e.Action == "task.send_prompt" && a.ui.promptLaunchPickerEnabled() && a.taskSendPromptWillSpawn(e.Args) {
 		a.launchDialogForTaskSendPrompt(e.Args, p)
 		return
 	}
@@ -402,7 +402,7 @@ func (a *App) runPageAction(p page.Page, e page.Run) {
 }
 
 func (a *App) askPageAction(e page.Ask) {
-	if e.Action == "pane.spawn" && a.promptLaunchPickerEnabled() {
+	if e.Action == "pane.spawn" && a.ui.promptLaunchPickerEnabled() {
 		a.launchDialogForSpawn(e.Args)
 		return
 	}
@@ -415,17 +415,17 @@ func (a *App) submitFeedPromptWith(chosen form.LaunchConfirmed) {
 		a.composer.RecordHistory(text)
 	}
 	prof := a.activeProfile()
-	if rec, ok := a.profileByID(chosen.ProfileID); ok {
+	if rec, ok := a.lib.profileByID(chosen.ProfileID); ok {
 		prof = rec
 	}
 	if err := a.offLimits().CheckRecord(prof); err != nil {
 		a.saveComposerDraft()
-		a.setStatus(err.Error()+" The prompt is kept", true)
+		a.ui.setStatus(err.Error()+" The prompt is kept", true)
 		return
 	}
 	harness := prof.StringProp("harness")
 	if harness == "" {
-		harness = a.defaultHarness()
+		harness = a.ui.defaultHarness()
 	}
 	taskID := a.composer.Task()
 	fullPrompt := text
@@ -436,7 +436,7 @@ func (a *App) submitFeedPromptWith(chosen form.LaunchConfirmed) {
 	}
 	paneTitle := prof.Title()
 	if taskID != "" {
-		paneTitle = truncateTitle(a.taskTitleByID(taskID), 24)
+		paneTitle = truncateTitle(a.ui.taskTitleByID(taskID), 24)
 	} else if text != "" {
 		paneTitle = truncateTitle(text, 24)
 	}
@@ -456,7 +456,7 @@ func (a *App) submitFeedPromptWith(chosen form.LaunchConfirmed) {
 		spawnArgs["withoutProject"] = true
 	} else if chosen.ProjectID != "" {
 		spawnArgs["projectId"] = chosen.ProjectID
-	} else if activeProj := a.activeProjectID(); activeProj != "" && taskID == "" {
+	} else if activeProj := a.ui.activeProjectID(); activeProj != "" && taskID == "" {
 		spawnArgs["projectId"] = activeProj
 	}
 	if chosen.Cwd != "" {
@@ -465,7 +465,7 @@ func (a *App) submitFeedPromptWith(chosen form.LaunchConfirmed) {
 	res, err := a.dispatcher.Execute(context.Background(), "pane.spawn", spawnArgs)
 	if err != nil {
 		a.saveComposerDraft()
-		a.setStatus("Agent spawn failed ("+err.Error()+") — prompt kept in composer", true)
+		a.ui.setStatus("Agent spawn failed ("+err.Error()+") — prompt kept in composer", true)
 		return
 	}
 	a.composer.ResetAfterSubmit(text != "")
@@ -473,5 +473,5 @@ func (a *App) submitFeedPromptWith(chosen form.LaunchConfirmed) {
 		a.saveComposerDraft()
 	}
 	a.tell(pageFeed, feed.ResetAfterSubmit())
-	a.setStatus(res.Message, false)
+	a.ui.setStatus(res.Message, false)
 }

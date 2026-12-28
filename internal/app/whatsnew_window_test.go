@@ -12,7 +12,7 @@ import (
 // version. The list says where that version is, and never offers what the window lacks.
 func TestWhatsNewSaysWhichReleasesThisWindowLacks(t *testing.T) {
 	u := newHub(t, 132, 40)
-	for _, rec := range u.a.findRecords("change", "") {
+	for _, rec := range u.a.search.findRecords("change", "") {
 		if _, err := u.st.SetProperty(t.Context(), rec.Ref(), "archived", true); err != nil {
 			t.Fatal(err)
 		}
@@ -51,7 +51,7 @@ func TestWhatsNewSaysWhichReleasesThisWindowLacks(t *testing.T) {
 	}
 
 	state := func(id string) string {
-		rec, _ := u.a.storedRecord(domain.Ref{Kind: "change", ID: id})
+		rec, _ := u.a.lib.storedRecord(domain.Ref{Kind: "change", ID: id})
 		return rec.StringProp("state")
 	}
 	u.press("g", "g", "enter", "j", "j") // opens the newest entry and reads on

@@ -167,7 +167,7 @@ func (a *App) startRun(from page.Page, action, title string, recs []domain.Recor
 		out.Did = append(out.Did, page.Did{Ref: rec.Ref(), State: page.DidWait})
 	}
 	if !a.run.begin(from, out) {
-		a.stillRunning()
+		a.ui.stillRunning()
 		return
 	}
 	a.markDirty()
@@ -185,8 +185,8 @@ func (a *App) startRun(from page.Page, action, title string, recs []domain.Recor
 	}()
 }
 
-func (a *App) stillRunning() {
-	a.setStatus("An action still runs on the rows of the Result page. Wait for it, or stop it there with esc.", true)
+func (u *uiState) stillRunning() {
+	u.setStatus("An action still runs on the rows of the Result page. Wait for it, or stop it there with esc.", true)
 }
 
 // followRun goes before each frame: it does what the run asks of the window, and hands over
@@ -212,7 +212,7 @@ func (a *App) followRun() {
 	case out.Failed() > 0:
 		text += ". The rows say why."
 	}
-	a.setStatus(text, none)
+	a.ui.setStatus(text, none)
 	res := dispatch.Result{Message: text, Warnings: a.run.warnings()}
 	if answers := a.run.given(); len(answers) > 0 {
 		res.Data = answers

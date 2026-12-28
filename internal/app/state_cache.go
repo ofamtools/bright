@@ -28,23 +28,23 @@ func sortBindings(rows []domain.Record) {
 	})
 }
 
-func (a *App) activePomodoro() (domain.Record, bool) {
-	for _, p := range a.ui.listOf("pomodoro") {
+func (u *uiState) activePomodoro() (domain.Record, bool) {
+	for _, p := range u.listOf("pomodoro") {
 		st := p.StringProp("state")
 		if st == "focus" || st == "break" || st == "paused" {
 			return p, true
 		}
 	}
-	if len(a.ui.listOf("pomodoro")) > 0 {
-		return a.ui.listOf("pomodoro")[0], true
+	if len(u.listOf("pomodoro")) > 0 {
+		return u.listOf("pomodoro")[0], true
 	}
 	return domain.Record{}, false
 }
 
-func (a *App) openAgentQuestionCount() int {
+func (l *library) openAgentQuestionCount() int {
 	n := 0
 	for _, kind := range []string{"decision", "question"} {
-		for q := range a.cachedRecords(kind) {
+		for q := range l.cachedRecords(kind) {
 			if domain.NeedsAnswer(q) {
 				n++
 			}
@@ -53,8 +53,8 @@ func (a *App) openAgentQuestionCount() int {
 	return n
 }
 
-func (a *App) settingInt(id string, fallback int) int {
-	for _, s := range a.ui.listOf(settingsKey) {
+func (u *uiState) settingInt(id string, fallback int) int {
+	for _, s := range u.listOf(settingsKey) {
 		if s.ID == id {
 			if v, ok := s.Prop("value"); ok && v != nil {
 				n := formFieldInt(v)
@@ -67,8 +67,8 @@ func (a *App) settingInt(id string, fallback int) int {
 	return fallback
 }
 
-func (a *App) settingBool(id string, fallback bool) bool {
-	for _, s := range a.ui.listOf(settingsKey) {
+func (u *uiState) settingBool(id string, fallback bool) bool {
+	for _, s := range u.listOf(settingsKey) {
 		if s.ID == id {
 			if v, ok := s.Prop("value"); ok && v != nil {
 				return domain.Truthy(v)
@@ -78,8 +78,8 @@ func (a *App) settingBool(id string, fallback bool) bool {
 	return fallback
 }
 
-func (a *App) muxLeader() string {
-	if v := strings.ToLower(strings.TrimSpace(a.ui.settingValue(domain.MuxLeaderSetting, domain.DefaultMuxLeader))); v != "" {
+func (u *uiState) muxLeader() string {
+	if v := strings.ToLower(strings.TrimSpace(u.settingValue(domain.MuxLeaderSetting, domain.DefaultMuxLeader))); v != "" {
 		return v
 	}
 	return domain.DefaultMuxLeader
@@ -94,8 +94,8 @@ func muxLeaderLiteralBytes(leader string) []byte {
 
 // nounStyle resolves a noun's declarative icon, color, and color token name from its
 // live NounSchema record so editing a noun's icon/color updates every surface at once.
-func (a *App) nounStyle(kind string, pal render.Palette) (string, vt.Color, string) {
-	for _, sc := range a.ui.cachedSchemas() {
+func (u *uiState) nounStyle(kind string, pal render.Palette) (string, vt.Color, string) {
+	for _, sc := range u.cachedSchemas() {
 		if sc.Kind == kind {
 			icon := sc.Icon
 			if icon == "" {
@@ -111,8 +111,12 @@ func (a *App) nounStyle(kind string, pal render.Palette) (string, vt.Color, stri
 	return "◆", pal.Cyan, "cyan"
 }
 
-func (a *App) defaultHarness() string {
-	for _, s := range a.ui.listOf(settingsKey) {
+func (a *App) nounStyle(kind string, pal render.Palette) (string, vt.Color, string) {
+	return a.ui.nounStyle(kind, pal)
+}
+
+func (u *uiState) defaultHarness() string {
+	for _, s := range u.listOf(settingsKey) {
 		if s.ID == "agent.default_harness" {
 			if v := strings.TrimSpace(s.StringProp("value")); v != "" {
 				return v
@@ -130,7 +134,7 @@ func (a *App) activeProfile() domain.Record {
 			}
 		}
 	}
-	defH := a.defaultHarness()
+	defH := a.ui.defaultHarness()
 	for _, p := range a.ui.listOf("profile") {
 		if p.StringProp("harness") == defH {
 			return p
@@ -151,11 +155,11 @@ func (a *App) activeProfile() domain.Record {
 	}
 }
 
-func (a *App) taskTitleByID(id string) string {
+func (u *uiState) taskTitleByID(id string) string {
 	if id == "" {
 		return ""
 	}
-	for _, t := range a.ui.cachedTasks() {
+	for _, t := range u.cachedTasks() {
 		if t.ID == id {
 			if title := t.StringProp("title"); title != "" {
 				return title
@@ -166,31 +170,16 @@ func (a *App) taskTitleByID(id string) string {
 	return id
 }
 
-func (a *App) taskBodyByID(id string) string {
-	if id == "" {
-		return ""
-	}
-	for _, t := range a.ui.cachedTasks() {
-		if t.ID == id {
-			if body := t.TaskBody(); body != "" {
-				return body
-			}
-			return t.ID
-		}
-	}
-	return id
-}
-
-func (a *App) savedPaneByID(id string) (domain.Record, bool) {
+func (u *uiState) savedPaneByID(id string) (domain.Record, bool) {
 	if id == "" {
 		return domain.Record{}, false
 	}
-	for _, p := range a.ui.listOf("pane") {
+	for _, p := range u.listOf("pane") {
 		if p.ID == id {
 			return p, true
 		}
 	}
-	if rec, ok := a.ui.loaded(domain.Ref{Kind: "pane", ID: id}); ok {
+	if rec, ok := u.loaded(domain.Ref{Kind: "pane", ID: id}); ok {
 		return rec, true
 	}
 	return domain.Record{}, false
@@ -199,8 +188,8 @@ func (a *App) savedPaneByID(id string) (domain.Record, bool) {
 // enrichPaneInfo overlays user-edited store metadata (title, taskId) and linked
 // task relations onto a live mux.PaneInfo snapshot so edits via `e` / `A` / `g r`
 // immediately appear on Agents, Inspector, and Task Hub.
-func (a *App) enrichPaneInfo(p mux.PaneInfo) mux.PaneInfo {
-	if saved, ok := a.savedPaneByID(p.ID); ok {
+func (l *library) enrichPaneInfo(p mux.PaneInfo) mux.PaneInfo {
+	if saved, ok := l.ui.savedPaneByID(p.ID); ok {
 		if title := strings.TrimSpace(saved.StringProp("title")); title != "" {
 			p.Title = title
 		}
@@ -209,7 +198,7 @@ func (a *App) enrichPaneInfo(p mux.PaneInfo) mux.PaneInfo {
 		}
 	}
 	if p.TaskID == "" {
-		if tids := a.linkedTaskIDs(domain.Ref{Kind: "pane", ID: p.ID}); len(tids) > 0 {
+		if tids := l.linkedTaskIDs(domain.Ref{Kind: "pane", ID: p.ID}); len(tids) > 0 {
 			p.TaskID = tids[0]
 		}
 	}
@@ -229,7 +218,7 @@ func (a *App) inspectorRecord() (domain.Record, bool, bool) {
 	if pin, pinned := a.ui.pinnedInspectorRef(); pinned {
 		if pin.Kind == "pane" && a.mux != nil {
 			if p, ok := a.mux.Get(pin.ID); ok {
-				return a.livePaneRecord(p), true, true
+				return a.mail.livePaneRecord(p), true, true
 			}
 		}
 		if a.store != nil {
@@ -248,14 +237,14 @@ func (a *App) inspectorRecord() (domain.Record, bool, bool) {
 
 // livePaneRecord merges a live mux.PaneInfo with its stored pane record so
 // Inspector, forms, Focus, and Feed see both user-edited props and live runtime state.
-func (a *App) livePaneRecord(p mux.PaneInfo) domain.Record {
-	p = a.enrichPaneInfo(p)
+func (m *mail) livePaneRecord(p mux.PaneInfo) domain.Record {
+	p = m.lib.enrichPaneInfo(p)
 	live := paneToRecord(p)
-	waiting := len(a.paneMessages(p.ID))
+	waiting := len(m.paneMessages(p.ID))
 	if waiting > 0 {
 		live.Props["waitingMessages"] = waiting
 	}
-	saved, ok := a.savedPaneByID(p.ID)
+	saved, ok := m.ui.savedPaneByID(p.ID)
 	if !ok {
 		return live
 	}
@@ -293,7 +282,7 @@ func (a *App) paneTitleByID(id string) string {
 	if id == "" {
 		return ""
 	}
-	if saved, ok := a.savedPaneByID(id); ok {
+	if saved, ok := a.ui.savedPaneByID(id); ok {
 		if title := strings.TrimSpace(saved.StringProp("title")); title != "" {
 			return title
 		}
@@ -343,33 +332,33 @@ func (u *uiState) savedAlivePanes() []string {
 	return slices.Sorted(maps.Keys(alive))
 }
 
-func (a *App) linkedTaskIDs(ref domain.Ref) []string { return a.taskIndex.of(ref) }
+func (l *library) linkedTaskIDs(ref domain.Ref) []string { return l.taskIndex.of(ref) }
 
-func (a *App) artifactsForPaneOrTask(paneID, taskID string) []domain.Record {
+func (lib *library) artifactsForPaneOrTask(paneID, taskID string) []domain.Record {
 	var out []domain.Record
 	match := func(r domain.Record) bool {
 		if paneID != "" && r.StringProp("paneId") == paneID {
 			return true
 		}
-		if taskID != "" && (r.StringProp("taskId") == taskID || slices.Contains(a.linkedTaskIDs(r.Ref()), taskID)) {
+		if taskID != "" && (r.StringProp("taskId") == taskID || slices.Contains(lib.linkedTaskIDs(r.Ref()), taskID)) {
 			return true
 		}
 		return false
 	}
 	for _, kind := range []string{"decision", "question"} {
-		for q := range a.cachedRecords(kind) {
+		for q := range lib.cachedRecords(kind) {
 			if match(q) {
 				out = append(out, q)
 			}
 		}
 	}
-	for _, pr := range a.ui.cachedPulls() {
+	for _, pr := range lib.ui.cachedPulls() {
 		if match(pr) {
 			out = append(out, pr)
 		}
 	}
-	showCodeFiles := a.settingBool(domain.CodeFileInArtifactsSetting, false)
-	for _, d := range a.ui.listOf("document") {
+	showCodeFiles := lib.ui.settingBool(domain.CodeFileInArtifactsSetting, false)
+	for _, d := range lib.ui.listOf("document") {
 		if !showCodeFiles && domain.ShouldFileAsCodeFile(d) {
 			continue
 		}
@@ -378,33 +367,33 @@ func (a *App) artifactsForPaneOrTask(paneID, taskID string) []domain.Record {
 		}
 	}
 	if showCodeFiles {
-		for cf := range a.cachedRecords(domain.CodeFileKind) {
+		for cf := range lib.cachedRecords(domain.CodeFileKind) {
 			if match(cf) {
 				out = append(out, cf)
 			}
 		}
 	}
-	for _, cx := range a.ui.cachedContexts() {
+	for _, cx := range lib.ui.cachedContexts() {
 		if match(cx) {
 			out = append(out, cx)
 		}
 	}
-	for _, l := range a.ui.listOf("link") {
+	for _, l := range lib.ui.listOf("link") {
 		if match(l) {
 			out = append(out, l)
 		}
 	}
-	for _, sn := range a.ui.listOf("snippet") {
+	for _, sn := range lib.ui.listOf("snippet") {
 		if match(sn) {
 			out = append(out, sn)
 		}
 	}
-	for sv := range a.cachedRecords("service") {
+	for sv := range lib.cachedRecords("service") {
 		if match(sv) {
 			out = append(out, sv)
 		}
 	}
-	for _, v := range a.ui.listOf("video") {
+	for _, v := range lib.ui.listOf("video") {
 		if match(v) {
 			out = append(out, v)
 		}

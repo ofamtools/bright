@@ -122,7 +122,7 @@ type Page struct {
 	errMsg      string
 	expandMode  string
 	host        *declarative.Host
-	sight       *sight
+	area        render.Rect // where it is drawn
 }
 
 func Spec(ask Ask) page.Spec {
@@ -132,7 +132,7 @@ func Spec(ask Ask) page.Spec {
 			for i := range fields {
 				fields[i].Options = slices.Clone(fields[i].Options)
 			}
-			p := &Page{
+			return (&Page{
 				rec:        ask.Record.Clone(),
 				fields:     fields,
 				fieldIdx:   clamp(ask.StartIdx, len(fields)),
@@ -142,10 +142,7 @@ func Spec(ask Ask) page.Spec {
 				depends:    maps.Clone(ask.Depends),
 				expandMode: ask.ExpandMode,
 				flip:       ask.Flip,
-			}
-			p.sight = &sight{}
-			p.host = newHost(p)
-			return p
+			}).withHost()
 		},
 		Keys: keys(),
 	}

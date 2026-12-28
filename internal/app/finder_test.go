@@ -42,7 +42,7 @@ func TestShowInFinderIsThereForWhatHasAPlace(t *testing.T) {
 		if got := offered(u); got != c.want {
 			t.Errorf("%s: in the list of actions is %v", c.ref, got)
 		}
-		u.a.setStatus("", false)
+		u.a.ui.setStatus("", false)
 		u.press("g", "F")
 		if got := strings.Contains(u.a.ui.statusMsg, filepath.Base(dir)); got != c.want {
 			t.Errorf("%s: g F says %q", c.ref, u.a.ui.statusMsg)

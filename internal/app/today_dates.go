@@ -30,7 +30,7 @@ func (a *App) dayTasks(date string) domain.DayTasks {
 // markNeeded reports whether a new task needs its own mark to be on the day. Below a task
 // that is on it, it does not.
 func (a *App) markNeeded(date, parentID string) bool {
-	return date != "" && (!a.settingBool(domain.IncludeSubtasksSetting, true) || !a.dayTasks(date).Has(parentID))
+	return date != "" && (!a.ui.settingBool(domain.IncludeSubtasksSetting, true) || !a.dayTasks(date).Has(parentID))
 }
 
 // activeTodayDate is the day that the Today page and modal show.

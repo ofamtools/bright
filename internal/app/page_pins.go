@@ -68,7 +68,7 @@ func (a *App) currentPinToken() (token, label string) {
 	case pageCustom:
 		if cid := a.activeCustomPageID(); cid != "" {
 			title := cid
-			if rec, ok := a.storedRecord(domain.Ref{Kind: "page", ID: cid}); ok && rec.Title() != "" {
+			if rec, ok := a.lib.storedRecord(domain.Ref{Kind: "page", ID: cid}); ok && rec.Title() != "" {
 				title = rec.Title()
 			}
 			return "page:" + cid, title
@@ -84,19 +84,19 @@ func (a *App) currentPinToken() (token, label string) {
 	return "", ""
 }
 
-func (a *App) pinnedPageTokens() []string {
-	return domain.PinTokens(a.ui.settingString("ui.pinned_pages", ""))
+func (u *uiState) pinnedPageTokens() []string {
+	return domain.PinTokens(u.settingString("ui.pinned_pages", ""))
 }
 
-func (a *App) isPageTokenPinned(token string) bool {
+func (l *library) isPageTokenPinned(token string) bool {
 	if strings.HasPrefix(token, "page:") {
 		id := strings.TrimPrefix(token, "page:")
-		if rec, ok := a.storedRecord(domain.Ref{Kind: "page", ID: id}); ok {
+		if rec, ok := l.storedRecord(domain.Ref{Kind: "page", ID: id}); ok {
 			return rec.BoolProp("pinned")
 		}
 		return false
 	}
-	for _, tok := range a.pinnedPageTokens() {
+	for _, tok := range l.ui.pinnedPageTokens() {
 		if tok == token {
 			return true
 		}
@@ -126,7 +126,7 @@ func (a *App) togglePinPage(token string) (bool, string, error) {
 			return false, "", err
 		}
 		if !next {
-			a.closePageTab(id)
+			a.lib.closePageTab(id)
 		}
 		a.refreshCacheIfNeeded()
 		if next {
@@ -136,7 +136,7 @@ func (a *App) togglePinPage(token string) (bool, string, error) {
 	}
 
 	// Built-in auxiliary page token stored in setting:ui.pinned_pages.
-	tokens := a.pinnedPageTokens()
+	tokens := a.ui.pinnedPageTokens()
 	next := make([]string, 0, len(tokens)+1)
 	removed := false
 	for _, t := range tokens {
@@ -175,15 +175,15 @@ func (a *App) togglePinPage(token string) (bool, string, error) {
 // pinned auxiliary pages and pinned custom pages so pinned pages never disappear, and then the
 // pages of agents that have a tab for now.
 func (a *App) topBarTabs() []topTab {
-	if a.sideTabsOn() || a.ownPageOrder() && a.ui.settingString(domain.PageOrderSetting, "") != "" {
+	if a.ui.sideTabsOn() || a.ui.ownPageOrder() && a.ui.settingString(domain.PageOrderSetting, "") != "" {
 		return a.sideTabsAsTabs()
 	}
-	return append(a.lastingTabs(), a.agentPageTabs()...)
+	return append(a.search.lastingTabs(), a.agentPageTabs()...)
 }
 
 // lastingTabs are the tabs that stay: core pages and pins.
-func (a *App) lastingTabs() []topTab {
-	core := a.standardMainPages()
+func (q *searching) lastingTabs() []topTab {
+	core := q.ui.standardMainPages()
 	tabs := make([]topTab, 0, len(core)+4)
 	seenAux := map[pageID]bool{}
 	for _, p := range core {
@@ -191,13 +191,13 @@ func (a *App) lastingTabs() []topTab {
 		tabs = append(tabs, topTab{
 			id:    p.id,
 			num:   p.num,
-			label: a.mainLabel(p.id, p.label),
+			label: q.ui.mainLabel(p.id, p.label),
 			color: "accent",
 		})
 	}
-	for _, tok := range a.pinnedPageTokens() {
+	for _, tok := range q.ui.pinnedPageTokens() {
 		for _, aux := range pinnableAuxPages {
-			aux, shown := a.workEntry(aux)
+			aux, shown := q.ui.workEntry(aux)
 			if tok == aux.token && !seenAux[aux.id] && shown {
 				seenAux[aux.id] = true
 				tabs = append(tabs, topTab{
@@ -209,10 +209,10 @@ func (a *App) lastingTabs() []topTab {
 			}
 		}
 	}
-	pages := slices.DeleteFunc(slices.Clone(a.findRecords("page", "")), func(rec domain.Record) bool { return !rec.BoolProp("pinned") })
+	pages := slices.DeleteFunc(slices.Clone(q.findRecords("page", "")), func(rec domain.Record) bool { return !rec.BoolProp("pinned") })
 	domain.SortPinnedPages(pages)
 	for _, rec := range pages {
-		tabs = append(tabs, a.pageTab(rec, true, 16))
+		tabs = append(tabs, q.ui.pageTab(rec, true, 16))
 	}
 	return tabs
 }
@@ -220,14 +220,14 @@ func (a *App) lastingTabs() []topTab {
 // currentTab is the one tab of a list that the page on the screen belongs to, or -1: its own if
 // it has one, or else that of the page whose tab it is. Everything that marks a tab or goes on
 // from it asks here. open is the page made in Bright that is on the screen.
-func (a *App) currentTab(tabs []topTab, open string) int {
+func (u *uiState) currentTab(tabs []topTab, open string) int {
 	own := slices.IndexFunc(tabs, func(t topTab) bool {
-		return a.ui.onPage(t.id) && (t.id != pageCustom || t.customID != "" && t.customID == open)
+		return u.onPage(t.id) && (t.id != pageCustom || t.customID != "" && t.customID == open)
 	})
 	if own >= 0 {
 		return own
 	}
-	name, row, at := a.tabRow()
+	name, row, at := u.tabRow()
 	if at < 0 {
 		return -1
 	}
@@ -242,12 +242,12 @@ func (a *App) currentTab(tabs []topTab, open string) int {
 // p pins or unpins it and e edits a custom page. The last rows make a new page or edit any
 // record by noun.
 func (a *App) openPagePinsEditor() {
-	items := a.pagePinItems()
+	items := a.lib.pagePinItems()
 	a.openKeyedPicker(picker.Ask{
 		Title:      "Page Pins & Tailored Editors (g e)",
 		Hint:       "enter open · p pin/unpin · e edit · / filter",
 		Items:      items,
-		Reload:     a.pagePinItems,
+		Reload:     a.lib.pagePinItems,
 		EnterLabel: "open",
 		RowKeys: []picker.RowKey{
 			{Key: "p", Label: "pin/unpin", Name: "pin"},
@@ -263,23 +263,23 @@ func (a *App) openPagePinsEditor() {
 }
 
 // pagePinItems are the rows of the page pins list. The ID of a page's row is its pin token.
-func (a *App) pagePinItems() []picker.Item {
+func (l *library) pagePinItems() []picker.Item {
 	items := make([]picker.Item, 0, 16)
 	add := func(token, label, detail, color string) {
 		badge := "unpinned " // as wide as the other badge
-		if a.isPageTokenPinned(token) {
+		if l.isPageTokenPinned(token) {
 			badge, color = "📌 pinned", "emerald"
 		}
 		items = append(items, picker.Item{ID: token, Label: label, Badge: badge, Detail: detail, Color: color})
 	}
 	for _, aux := range pinnableAuxPages {
-		aux, shown := a.workEntry(aux)
+		aux, shown := l.ui.workEntry(aux)
 		if !shown {
 			continue
 		}
 		add(aux.token, aux.icon+" "+aux.label, aux.hint, aux.color)
 	}
-	for _, cp := range a.customPagesList() {
+	for _, cp := range l.customPagesList() {
 		detail := "Custom " + cmp.Or(cp.StringProp("pageKind"), "markdown") + " page"
 		if sum := strings.TrimSpace(cp.StringProp("summary")); sum != "" {
 			detail += " · " + sum
@@ -326,7 +326,7 @@ func (a *App) openPagePinRow(it picker.Item) {
 	default:
 		if aux, ok := auxPageByToken(it.ID); ok {
 			a.switchPage(aux.id)
-			a.setStatus("Page -> "+aux.label, false)
+			a.ui.setStatus("Page -> "+aux.label, false)
 		}
 	}
 }
@@ -336,21 +336,21 @@ func (a *App) pagePinRowKey(it picker.Item, key string) {
 	aux, builtin := auxPageByToken(it.ID)
 	switch {
 	case !custom && !builtin:
-		a.setStatus("This row is not a page: press enter to open it", false)
+		a.ui.setStatus("This row is not a page: press enter to open it", false)
 	case key == "pin":
 		_, msg, err := a.togglePinPage(it.ID)
 		if err != nil {
-			a.setStatus(err.Error(), true)
+			a.ui.setStatus(err.Error(), true)
 			return
 		}
 		a.tellOpenModal(picker.Refresh())
-		a.setStatus(msg, false)
+		a.ui.setStatus(msg, false)
 	case key == "edit" && builtin:
-		a.setStatus(aux.label+" is a built-in page: nothing to edit", false)
+		a.ui.setStatus(aux.label+" is a built-in page: nothing to edit", false)
 	case key == "edit":
 		rec, err := a.store.Get(context.Background(), domain.Ref{Kind: "page", ID: id})
 		if err != nil {
-			a.setStatus(err.Error(), true)
+			a.ui.setStatus(err.Error(), true)
 			return
 		}
 		a.openTailoredRecordEditor(rec)
@@ -373,7 +373,7 @@ func (a *App) openNounTailoredPicker() {
 	}
 	a.openDrillPicker("Tailored Noun Editor", "Pick a noun to edit a record directly (skips Data & Show)", nounItems, func(nounIt picker.Item) {
 		kind := nounIt.ID
-		recs := a.findRecords(kind, "")
+		recs := a.search.findRecords(kind, "")
 		recItems := make([]picker.Item, 0, len(recs))
 		for _, r := range recs {
 			recItems = append(recItems, picker.Item{
@@ -381,7 +381,7 @@ func (a *App) openNounTailoredPicker() {
 				Label:  cmp.Or(r.Title(), r.ID),
 				Badge:  showRecordSummary(r),
 				Detail: r.ID,
-				Color:  a.nounColorName(r.Kind),
+				Color:  a.ui.nounColorName(r.Kind),
 			})
 		}
 		a.pushPicker("Edit "+nounIt.Label, "Enter opens tailored editor · h back to nouns", recItems, false, false, func(recIt picker.Item) {
@@ -434,7 +434,7 @@ func (a *App) openTailoredRecordEditor(rec domain.Record) {
 		fields = append(fields, f)
 		seen[f.Name] = true
 	}
-	sc := a.schemaFor(rec.Kind)
+	sc := a.ui.schemaFor(rec.Kind)
 	for _, ps := range sc.Properties {
 		if seen[ps.Name] {
 			continue

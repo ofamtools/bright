@@ -15,7 +15,7 @@ func TestTagsPageFillsInTheFieldsOfANoun(t *testing.T) {
 	for _, on := range []bool{false, true} {
 		u.set("setting", domain.TagsPageSetting, "value", on)
 		u.a.refreshCacheIfNeeded()
-		if pins := slices.ContainsFunc(u.a.pagePinItems(), func(it picker.Item) bool { return it.ID == "tags" }); pins != on {
+		if pins := slices.ContainsFunc(u.a.lib.pagePinItems(), func(it picker.Item) bool { return it.ID == "tags" }); pins != on {
 			t.Errorf("setting %v: in the pins %v", on, pins)
 		}
 	}
@@ -71,9 +71,9 @@ func TestTagsPageFillsInTheFieldsOfANoun(t *testing.T) {
 		} else {
 			size = f.Cursor.Size
 		}
-		schema := u.a.schemaFor("tag")
+		schema := u.a.ui.schemaFor("tag")
 		if part != domain.TagItself {
-			schema = u.a.schemaFor(strings.TrimPrefix(part, domain.TagFills+":"))
+			schema = u.a.ui.schemaFor(strings.TrimPrefix(part, domain.TagFills+":"))
 		}
 		i := slices.IndexFunc(schema.Properties, func(p domain.PropertySpec) bool { return p.Name == name })
 		if i < 0 || i >= size {

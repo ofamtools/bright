@@ -92,7 +92,7 @@ func TestNounsPageSharedKeysAndSeveralHomes(t *testing.T) {
 	u.a.tell(pageNouns, page.Show{Record: noun("lane")})
 	u.screen()
 	u.press("o")
-	if !u.a.dialogOpen() {
+	if !u.a.over.dialogOpen() {
 		t.Fatal("o did not open the picker of homes")
 	}
 	pickFocused(u.a)

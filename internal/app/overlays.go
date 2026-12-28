@@ -45,7 +45,7 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 	}
 
 	if about := a.focusedAbout(); !ok && !pinned && about != nil {
-		a.drawAbout(render.Rect{X: x, Y: y, W: w, H: r.Y + r.H - y}, pal, about)
+		a.chrome.drawAbout(render.Rect{X: x, Y: y, W: w, H: r.Y + r.H - y}, pal, about)
 		return
 	}
 	if !ok {
@@ -66,11 +66,11 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 		inspFacts.FocusedID = rec.ID
 		inspFacts.FocusedProps = nonEmptyProps(rec, true)
 		inspFacts.HasFocus = true
-		inspFacts.MinorModes = a.minorModesForFacts(inspFacts)
+		inspFacts.MinorModes = a.ui.minorModesForFacts(inspFacts)
 	}
 
 	// Title + kind/status badge (using noun's live schema icon & color!)
-	recIcon, recCol, _ := a.nounStyle(rec.Kind, pal)
+	recIcon, recCol, _ := a.ui.nounStyle(rec.Kind, pal)
 	a.screen.DrawText(x, y, 2, recIcon, recCol, pal.Surface, vt.AttrBold)
 	a.screen.DrawTruncated(x+2, y, w-2, rec.Title(), pal.Text, pal.Surface, vt.AttrBold)
 	y++
@@ -86,10 +86,10 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 	a.screen.DrawTruncated(x, y, w, meta, recCol, pal.Surface, 0)
 	y++
 	if tags := rec.Tags(); len(tags) > 0 {
-		a.drawTagChips(x, y, x+w, tags, pal)
+		a.chrome.drawTagChips(x, y, x+w, tags, pal)
 		y++
 	}
-	if projs := a.projectsForRecord(rec.Ref()); len(projs) > 0 {
+	if projs := a.lib.projectsForRecord(rec.Ref()); len(projs) > 0 {
 		a.drawProjectChips(x, y, x+w, rec.Ref(), pal)
 		y++
 	}
@@ -97,7 +97,7 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 
 	// TODAY BREAKDOWN (Assigned vs Created & Modified) when inspecting a task on Today
 	// or any task that has Today assignment/activity. Opt-out via ui.tasks_today_views.
-	if rec.Kind == "task" && a.settingBool(domain.TodayViewsSetting, true) && y < r.Y+r.H-10 {
+	if rec.Kind == "task" && a.ui.settingBool(domain.TodayViewsSetting, true) && y < r.Y+r.H-10 {
 		date, onToday, activeView := a.inspectorTodayContext()
 		snap := newPageSnapshot(a)
 		assigned := page.TodayTasks(snap, date)
@@ -164,7 +164,7 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 	}
 	y++
 
-	if a.dotStyle() != domain.DotStyleOff {
+	if a.ui.dotStyle() != domain.DotStyleOff {
 		dots := a.dots
 		dotsMatch := !pinned || dots.Owner() == rec.Ref()
 		count := ""
@@ -203,7 +203,7 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 			pID = rec.StringProp("paneId")
 			tID = rec.StringProp("taskId")
 		}
-		arts := a.artifactsForPaneOrTask(pID, tID)
+		arts := a.lib.artifactsForPaneOrTask(pID, tID)
 		if len(arts) > 0 && y < r.Y+r.H-6 {
 			a.screen.DrawText(x, y, w, fmt.Sprintf("ARTIFACTS (%d)  V open", len(arts)), pal.Emerald, pal.Surface, vt.AttrBold)
 			y++
@@ -211,9 +211,9 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 				if ai >= 4 || y >= r.Y+r.H-6 {
 					break
 				}
-				artStarred := a.isRecordStarred(art)
-				gx := a.drawStarGutter(x, y, artStarred, pal.Surface, pal)
-				g, col, _ := a.nounStyle(art.Kind, pal)
+				artStarred := a.ui.isRecordStarred(art)
+				gx := a.chrome.drawStarGutter(x, y, artStarred, pal.Surface, pal)
+				g, col, _ := a.ui.nounStyle(art.Kind, pal)
 				a.screen.DrawText(gx, y, 2, g, col, pal.Surface, vt.AttrBold)
 				artFG, artAttr := starredTextStyle(artStarred, pal.TextDim, 0, pal)
 				a.screen.DrawTruncated(gx+2, y, max(4, w-starGutterWidth-2), art.Title(), artFG, pal.Surface, artAttr)
@@ -230,7 +230,7 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 		if y >= r.Y+r.H-1 {
 			break
 		}
-		valStr := a.propertyText(rec, prop.Name, true)
+		valStr := a.lib.propertyText(rec, prop.Name, true)
 		if valStr == "" {
 			valStr = "—"
 		}
@@ -259,7 +259,7 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 		a.drawAboutModal(r, pal)
 		return
 	}
-	frame := a.openModalFrame(r, pal)
+	frame := a.chrome.openModalFrame(r, pal)
 	x, iw := frame.innerX(), frame.innerW()
 
 	switch curOverlay {
@@ -268,7 +268,7 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 		title := "Command Palette — All Actions (:)"
 		if isActions {
 			title = "Contextual Actions — This Noun · This Page · Global (;)"
-			if !a.settingBool("ui.actions_show_global", true) {
+			if !a.ui.settingBool("ui.actions_show_global", true) {
 				title = "Contextual Actions — This Noun · This Page (;)"
 			}
 			if dot, ok := a.dots.Focused(); ok {
@@ -278,18 +278,18 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 		entries := a.overlayActionItems(facts)
 		cur := clampIdx(a.ui.overlayIndex(), len(entries))
 		frame.drawTitle(title, 14)
-		a.drawModalFilterBar(x, frame.cursorY(), iw, "INSERT", a.ui.isOverlayInsert(), a.ui.overlayBuffer(), pal)
-		if len(entries) > 0 && a.settingBool("ui.command_target", true) {
+		a.chrome.drawModalFilterBar(x, frame.cursorY(), iw, "INSERT", a.ui.isOverlayInsert(), a.ui.overlayBuffer(), pal)
+		if len(entries) > 0 && a.ui.settingBool("ui.command_target", true) {
 			a.drawCommandTarget(x, frame.cursorY()+1, iw, entries[cur].spec, pal)
 		}
 		frame.advance(2)
 
 		previewH := frame.previewHeight(len(entries), 15, 4)
 		maxRows := frame.bodyRows(previewH)
-		keysFirst := a.settingBool("ui.command_keys_first", true)
-		match := a.paletteMatcher()
-		showScopes := a.settingBool("ui.actions_group_by_scope", true) && iw >= 56
-		start, _ := a.ui.settleOverlayScroll(cur, len(entries), maxRows, a.scrolloff())
+		keysFirst := a.ui.settingBool("ui.command_keys_first", true)
+		match := a.search.paletteMatcher()
+		showScopes := a.ui.settingBool("ui.actions_group_by_scope", true) && iw >= 56
+		start, _ := a.ui.settleOverlayScroll(cur, len(entries), maxRows, a.ui.scrolloff())
 		frame.drawScopedRows(start, len(entries), cur, maxRows, showScopes, func(i int) keymap.Scope { return entries[i].scope }, func(i, rowX, rowW, y int, bg vt.Color) {
 			entry := entries[i]
 			sp := entry.spec
@@ -301,11 +301,11 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			titleW := max(rowW-idW-keyW-2, 8)
 			if keysFirst {
 				a.screen.DrawTruncated(rowX, y, keyW-1, entry.key, pal.Amber, bg, vt.AttrBold)
-				a.drawFound(rowX+keyW, y, titleW, sp.Title, pal.Text, bg, 0, match, pal)
-				a.drawFound(rowX+rowW-idW, y, idW, sp.ID, pal.Muted, bg, 0, match, pal)
+				a.chrome.drawFound(rowX+keyW, y, titleW, sp.Title, pal.Text, bg, 0, match, pal)
+				a.chrome.drawFound(rowX+rowW-idW, y, idW, sp.ID, pal.Muted, bg, 0, match, pal)
 			} else {
-				a.drawFound(rowX, y, idW, sp.ID, pal.Cyan, bg, vt.AttrBold, match, pal)
-				a.drawFound(rowX+idW+1, y, titleW, sp.Title, pal.Text, bg, 0, match, pal)
+				a.chrome.drawFound(rowX, y, idW, sp.ID, pal.Cyan, bg, vt.AttrBold, match, pal)
+				a.chrome.drawFound(rowX+idW+1, y, titleW, sp.Title, pal.Text, bg, 0, match, pal)
 				a.screen.DrawTruncated(rowX+rowW-keyW, y, keyW, entry.key, pal.Amber, bg, 0)
 			}
 		})
@@ -343,7 +343,7 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 		previewH := frame.previewHeight(len(entries), 15, 3)
 		maxRows := frame.bodyRows(previewH)
 		showScopes := iw >= 56
-		start, _ := a.ui.settleOverlayScroll(cur, len(entries), maxRows, a.scrolloff())
+		start, _ := a.ui.settleOverlayScroll(cur, len(entries), maxRows, a.ui.scrolloff())
 		frame.drawScopedRows(start, len(entries), cur, maxRows, showScopes, func(i int) keymap.Scope { return entries[i].scope }, func(i, rowX, rowW, y int, bg vt.Color) {
 			b := entries[i].binding
 			keyW := 10
@@ -400,20 +400,20 @@ func (a *App) drawPrefix(box render.Rect, pal render.Palette) {
 
 // leaveModalOnPageChange closes the modal that a command list came back to when the command
 // opened another page than from, so that it does not cover that page.
-func (a *App) leaveModalOnPageChange(modal overlayKind, from pageID) {
-	if modal != overlayNone && a.ui.currentOverlay() == modal && a.ui.currentPage() != from {
-		a.ui.clearOverlay()
+func (u *uiState) leaveModalOnPageChange(modal overlayKind, from pageID) {
+	if modal != overlayNone && u.currentOverlay() == modal && u.currentPage() != from {
+		u.clearOverlay()
 	}
 }
 
 func (a *App) handleOverlayKey(k keymap.Key) {
-	if a.modalKey(k.Name, a.dialogMode()) {
+	if a.modalKey(k.Name, a.ui.dialogMode()) {
 		return
 	}
 	curOverlay := a.ui.currentOverlay()
 	switch curOverlay {
 	case overlayTasks:
-		a.hostedModalKey(overlayTasks, k.Name, a.dialogMode())
+		a.hostedModalKey(overlayTasks, k.Name, a.ui.dialogMode())
 		return
 	case overlayHelp:
 		if modalTrapKey(k, false, nil, func() { a.ui.setOverlay(overlayNone) }) {
@@ -438,11 +438,11 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 					nextOverlay = overlayNone
 				}
 				a.ui.setOverlay(nextOverlay)
-				defer a.leaveModalOnPageChange(nextOverlay, a.ui.currentPage())
+				defer a.ui.leaveModalOnPageChange(nextOverlay, a.ui.currentPage())
 				if useDot {
 					target, ok := a.dotActionTarget()
 					if !ok {
-						a.setStatus("Dot target no longer exists", true)
+						a.ui.setStatus("Dot target no longer exists", true)
 						return
 					}
 					a.paletteActionForTarget(chosen, target, true)

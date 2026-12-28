@@ -142,7 +142,7 @@ func TestSandboxBindDirectActionAndKeyEventConversion(t *testing.T) {
 	}
 
 	// Mode picker includes core modes + seeded store minor modes.
-	items := sandboxModePickerItems(h.a.loadSandboxModeRecords())
+	items := sandboxModePickerItems(h.a.lib.loadSandboxModeRecords())
 	ids := map[string]bool{}
 	for _, it := range items {
 		ids[it.ID] = true

@@ -118,7 +118,7 @@ func TestWorkTabsAndTheirSetting(t *testing.T) {
 	if strings.Contains(u.screen(), "Coordination   ") {
 		t.Errorf("Work is off and What's new has tabs:\n%s", u.screen())
 	}
-	if !slices.ContainsFunc(u.a.pagePinItems(), func(it picker.Item) bool { return strings.Contains(it.Label, "Coordination") }) {
+	if !slices.ContainsFunc(u.a.lib.pagePinItems(), func(it picker.Item) bool { return strings.Contains(it.Label, "Coordination") }) {
 		t.Error("the pins do not have Coordination while Work is off")
 	}
 }

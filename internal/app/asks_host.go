@@ -13,36 +13,38 @@ const (
 )
 
 // decisionsPageOn is false when the setting brings the one Questions page back.
-func (a *App) decisionsPageOn() bool {
-	return a.settingBool(domain.DecisionsPageSetting, true)
+func (u *uiState) decisionsPageOn() bool {
+	return u.settingBool(domain.DecisionsPageSetting, true)
 }
 
 // shownPage is the page to open for a name. Decisions has the place and the ID that the
 // Questions page had, so that keys, pins and links to it still work.
-func (a *App) shownPage(id pageID) pageID {
-	if id == "decisions" || id == pageMyQuestions && !a.decisionsPageOn() {
+func (u *uiState) shownPage(id pageID) pageID {
+	if id == "decisions" || id == pageMyQuestions && !u.decisionsPageOn() {
 		return pageQuestions
 	}
-	if id == pageLanes && !a.pipelinesPageOn() {
+	if id == pageLanes && !u.pipelinesPageOn() {
 		return pagePipelines
 	}
 	return id
 }
 
 // standIn is the page to draw at the place of another one.
-func (a *App) standIn(id pageID) pageID {
-	if id == pageQuestions && !a.decisionsPageOn() {
+func (u *uiState) standIn(id pageID) pageID {
+	if id == pageQuestions && !u.decisionsPageOn() {
 		return pageAsksBefore
 	}
-	if (id == pagePipelines || id == pageLanes) && !a.pipelinesPageOn() {
+	if (id == pagePipelines || id == pageLanes) && !u.pipelinesPageOn() {
 		return pagePipelinesBefore
 	}
 	return id
 }
 
+func (a *App) standIn(id pageID) pageID { return a.ui.standIn(id) }
+
 // mainLabel is the name of a page that has a number key.
-func (a *App) mainLabel(id pageID, label string) string {
-	if a.standIn(id) == pageAsksBefore {
+func (u *uiState) mainLabel(id pageID, label string) string {
+	if u.standIn(id) == pageAsksBefore {
 		return "Questions"
 	}
 	return label

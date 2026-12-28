@@ -41,8 +41,8 @@ func (r *registerState) startAwaiting()       { r.awaitingReg = true; r.insertRe
 func (r *registerState) isInsertPrompt() bool { return r.insertRegPrompt }
 func (r *registerState) startInsertPrompt()   { r.insertRegPrompt = true; r.awaitingReg = false }
 func (r *registerState) stopInsertPrompt()    { r.insertRegPrompt = false }
-func (r *registerState) armed() string        { return r.selectedReg }
-func (r *registerState) arm(reg string)       { r.awaitingReg = false; r.selectedReg = reg }
+
+func (r *registerState) arm(reg string) { r.awaitingReg = false; r.selectedReg = reg }
 
 func (r *registerState) takeArmed() string {
 	reg := r.selectedReg
@@ -74,8 +74,8 @@ func (r *registerState) badgeText() string {
 	}
 }
 
-func (a *App) registersEnabled() bool {
-	return a.settingBool(domain.RegistersSetting, true)
+func (u *uiState) registersEnabled() bool {
+	return u.settingBool(domain.RegistersSetting, true)
 }
 
 func (a *App) registerBank() *domain.RegisterBank {
@@ -91,7 +91,7 @@ func (a *App) registerBank() *domain.RegisterBank {
 
 func (a *App) storeRegister(target string, entry domain.RegisterEntry) domain.RegisterEntry {
 	var stored domain.RegisterEntry
-	if a.registersEnabled() || strings.TrimSpace(target) == domain.RegBlackHole {
+	if a.ui.registersEnabled() || strings.TrimSpace(target) == domain.RegBlackHole {
 		stored = a.registerBank().Store(target, entry)
 	} else {
 		stored = a.registerBank().StoreOnly(entry)
@@ -103,7 +103,7 @@ func (a *App) storeRegister(target string, entry domain.RegisterEntry) domain.Re
 }
 
 func (a *App) recordAttachmentInRegisters(records []domain.Record) {
-	if !a.registersEnabled() {
+	if !a.ui.registersEnabled() {
 		return // the one slot is for what was yanked
 	}
 	for _, rec := range records {
@@ -131,7 +131,7 @@ func (a *App) resolveRegisterEntry(raw string) (domain.RegisterEntry, bool) {
 	if slot == domain.RegBlackHole {
 		return domain.RegisterEntry{}, false
 	}
-	if !a.registersEnabled() {
+	if !a.ui.registersEnabled() {
 		slot = domain.RegUnnamed
 	}
 	if slot == domain.RegClipboard {
@@ -174,7 +174,7 @@ func (a *App) readClipboardAsRegister() (domain.RegisterEntry, bool) {
 // handleRegisterPrefixKey intercepts Vim `"` register prefixes in normal/picker mode
 // and `ctrl+r` single-key register insertion in non-filter insert mode.
 func (a *App) handleRegisterPrefixKey(k keymap.Key) bool {
-	if !a.registersEnabled() || a.regs == nil {
+	if !a.ui.registersEnabled() || a.regs == nil {
 		return false
 	}
 
@@ -182,7 +182,7 @@ func (a *App) handleRegisterPrefixKey(k keymap.Key) bool {
 	if a.regs.isInsertPrompt() {
 		a.regs.stopInsertPrompt()
 		if k.Name == "esc" {
-			a.setStatus("Cancelled register insert", false)
+			a.ui.setStatus("Cancelled register insert", false)
 			return true
 		}
 		if k.Name == "ctrl+r" || k.Name == "?" || k.Name == "space" {
@@ -191,7 +191,7 @@ func (a *App) handleRegisterPrefixKey(k keymap.Key) bool {
 		}
 		regKey := registerKeyFromKey(k)
 		if !domain.IsValidRegister(regKey) {
-			a.setStatus("Unknown register "+k.Name+" (use @, 0-9, a-z, +, or ? for picker)", true)
+			a.ui.setStatus("Unknown register "+k.Name+" (use @, 0-9, a-z, +, or ? for picker)", true)
 			return true
 		}
 		a.insertRegisterIntoActiveTarget(regKey)
@@ -212,7 +212,7 @@ func (a *App) handleRegisterPrefixKey(k keymap.Key) bool {
 		regKey := registerKeyFromKey(k)
 		if !domain.IsValidRegister(regKey) {
 			a.regs.clearPending()
-			a.setStatus("Unknown register "+k.Name, true)
+			a.ui.setStatus("Unknown register "+k.Name, true)
 			return true
 		}
 		a.regs.arm(regKey)
@@ -247,12 +247,12 @@ func registerKeyFromKey(k keymap.Key) string {
 func (a *App) insertRegisterIntoActiveTarget(reg string) {
 	entry, ok := a.resolveRegisterEntry(reg)
 	if !ok {
-		a.setStatus(fmt.Sprintf("Register %s is empty", domain.FormatRegisterName(reg)), false)
+		a.ui.setStatus(fmt.Sprintf("Register %s is empty", domain.FormatRegisterName(reg)), false)
 		return
 	}
 	tgt, okT := a.activeTextTarget(true)
 	if !okT {
-		a.setStatus("No active textbox for register insert", true)
+		a.ui.setStatus("No active textbox for register insert", true)
 		return
 	}
 	asAttach := entry.Kind == domain.RegisterAttachment || entry.Kind == domain.RegisterFile
@@ -261,7 +261,7 @@ func (a *App) insertRegisterIntoActiveTarget(reg string) {
 		val = strings.TrimPrefix(entry.Token, "@")
 	}
 	tgt.insert(val, asAttach)
-	a.setStatus(fmt.Sprintf("Inserted %s (%s): %s", domain.FormatRegisterName(reg), entry.Kind, entry.Preview()), false)
+	a.ui.setStatus(fmt.Sprintf("Inserted %s (%s): %s", domain.FormatRegisterName(reg), entry.Kind, entry.Preview()), false)
 }
 
 func (a *App) performYank(explicitReg string, rec domain.Record, hasFocus bool) {
@@ -271,10 +271,10 @@ func (a *App) performYank(explicitReg string, rec domain.Record, hasFocus bool) 
 	}
 
 	// 1. Input dialog: yank the input buffer text directly.
-	if ip, ok := a.activeInputPage(); ok {
+	if ip, ok := a.over.activeInputPage(); ok {
 		txt := ip.Text()
 		if strings.TrimSpace(txt) == "" {
-			a.setStatus("Input is empty", false)
+			a.ui.setStatus("Input is empty", false)
 			return
 		}
 		stored := a.storeRegister(reg, domain.RegisterEntry{
@@ -285,12 +285,12 @@ func (a *App) performYank(explicitReg string, rec domain.Record, hasFocus bool) 
 		if reg != domain.RegBlackHole {
 			dispatch.CopyClipboard(txt)
 		}
-		a.setStatus(fmt.Sprintf("Yanked %s -> %s", ip.Title(), domain.FormatRegisterName(stored.Name)), false)
+		a.ui.setStatus(fmt.Sprintf("Yanked %s -> %s", ip.Title(), domain.FormatRegisterName(stored.Name)), false)
 		return
 	}
 
 	// 2. Form modal: yank the focused field value (or active edit buffer).
-	if fp, ok := a.activeFormPage(); ok {
+	if fp, ok := a.over.activeFormPage(); ok {
 		var label, txt string
 		if fp.EditingText() {
 			txt = fp.EditText()
@@ -305,7 +305,7 @@ func (a *App) performYank(explicitReg string, rec domain.Record, hasFocus bool) 
 			}
 		}
 		if strings.TrimSpace(txt) == "" {
-			a.setStatus("Field is empty", false)
+			a.ui.setStatus("Field is empty", false)
 			return
 		}
 		stored := a.storeRegister(reg, domain.RegisterEntry{
@@ -316,13 +316,13 @@ func (a *App) performYank(explicitReg string, rec domain.Record, hasFocus bool) 
 		if reg != domain.RegBlackHole {
 			dispatch.CopyClipboard(txt)
 		}
-		a.setStatus(fmt.Sprintf("Yanked field %s -> %s", label, domain.FormatRegisterName(stored.Name)), false)
+		a.ui.setStatus(fmt.Sprintf("Yanked field %s -> %s", label, domain.FormatRegisterName(stored.Name)), false)
 		return
 	}
 
 	// 3. Focused record on any page (Tasks, Feed, Data, Files, Show, Attachments, etc.)
 	if !hasFocus {
-		a.setStatus("Nothing focused to copy", false)
+		a.ui.setStatus("Nothing focused to copy", false)
 		return
 	}
 	cloned := rec.Clone()
@@ -357,7 +357,7 @@ func (a *App) performYank(explicitReg string, rec domain.Record, hasFocus bool) 
 	} else if rk == domain.RegisterAttachment || rk == domain.RegisterFile {
 		msg = fmt.Sprintf("Copied %s -> %s & \"@: %s", rec.Kind, domain.FormatRegisterName(stored.Name), rec.Title())
 	}
-	a.setStatus(msg, false)
+	a.ui.setStatus(msg, false)
 }
 
 func (a *App) performPaste(explicitReg string, rec domain.Record, hasFocus bool) {
@@ -369,9 +369,9 @@ func (a *App) performPaste(explicitReg string, rec domain.Record, hasFocus bool)
 	entry, okE := a.resolveRegisterEntry(reg)
 	if !okE {
 		if reg != "" && reg != domain.RegUnnamed {
-			a.setStatus(fmt.Sprintf("Register %s is empty", domain.FormatRegisterName(reg)), false)
+			a.ui.setStatus(fmt.Sprintf("Register %s is empty", domain.FormatRegisterName(reg)), false)
 		} else {
-			a.setStatus("Nothing copied (use yy to copy first)", false)
+			a.ui.setStatus("Nothing copied (use yy to copy first)", false)
 		}
 		return
 	}
@@ -386,9 +386,9 @@ func (a *App) performPaste(explicitReg string, rec domain.Record, hasFocus bool)
 	if tgt, okT := a.activeTextTarget(true); okT {
 		tgt.insert(insertVal, asAttach)
 		if tgt.label() == "composer" {
-			a.setStatus("Pasted into Feed composer", false)
+			a.ui.setStatus("Pasted into Feed composer", false)
 		} else {
-			a.setStatus(fmt.Sprintf("Pasted %s into %s", domain.FormatRegisterName(cmp.Or(reg, entry.Name)), tgt.label()), false)
+			a.ui.setStatus(fmt.Sprintf("Pasted %s into %s", domain.FormatRegisterName(cmp.Or(reg, entry.Name)), tgt.label()), false)
 		}
 		return
 	}
@@ -414,7 +414,7 @@ func (a *App) performPaste(explicitReg string, rec domain.Record, hasFocus bool)
 		}
 		_, _ = a.store.Relate(a.ctxBG(), entry.Record.Ref(), "attached_to", rec.Ref(), nil)
 		a.reloadCache()
-		a.setStatus(fmt.Sprintf("Attached %s to %s: %s", entry.Preview(), rec.Kind, rec.Title()), false)
+		a.ui.setStatus(fmt.Sprintf("Attached %s to %s: %s", entry.Preview(), rec.Kind, rec.Title()), false)
 		return
 	}
 
@@ -430,42 +430,42 @@ func (a *App) performPaste(explicitReg string, rec domain.Record, hasFocus bool)
 		}
 		res, err := a.dispatcher.Execute(context.Background(), "record.paste", callArgs)
 		if err != nil {
-			a.setStatus(err.Error(), true)
+			a.ui.setStatus(err.Error(), true)
 			return
 		}
 		a.reloadCache()
 		if pasted, okP := res.Data.(domain.Record); okP && pasted.Kind == "task" {
 			a.finishPastedTask(pasted)
 		}
-		a.setStatus(res.Message, false)
+		a.ui.setStatus(res.Message, false)
 		return
 	}
 
 	// 4. Plain text or path pasted on Tasks -> create a new task below focused task
 	txt := strings.TrimSpace(entry.InsertText())
-	if txt != "" && (a.ui.currentPage() == pageTasks || a.tasksModalOpen()) {
+	if txt != "" && (a.ui.currentPage() == pageTasks || a.ui.tasksModalOpen()) {
 		callArgs := map[string]any{"kind": "task", "text": txt}
 		if hasFocus && rec.Kind == "task" {
 			param, id := a.pasteBeside(rec)
 			callArgs[param] = id
 		}
-		if activeProj := a.activeProjectID(); activeProj != "" {
+		if activeProj := a.ui.activeProjectID(); activeProj != "" {
 			callArgs["projectId"] = activeProj
 		}
 		res, err := a.dispatcher.Execute(context.Background(), "record.paste", callArgs)
 		if err != nil {
-			a.setStatus(err.Error(), true)
+			a.ui.setStatus(err.Error(), true)
 			return
 		}
 		a.reloadCache()
 		if pasted, okP := res.Data.(domain.Record); okP {
 			a.finishPastedTask(pasted)
 		}
-		a.setStatus(res.Message, false)
+		a.ui.setStatus(res.Message, false)
 		return
 	}
 
-	a.setStatus("Nothing to paste here (open a textbox or focus a list)", false)
+	a.ui.setStatus("Nothing to paste here (open a textbox or focus a list)", false)
 }
 
 func (a *App) finishPastedTask(pasted domain.Record) {
@@ -477,7 +477,7 @@ func (a *App) finishPastedTask(pasted domain.Record) {
 		a.reloadCache()
 	}
 	a.applyActiveScopeToTaskRecord(context.Background(), pasted)
-	if a.tasksModalOpen() {
+	if a.ui.tasksModalOpen() {
 		a.tellModal(overlayTasks, page.Show{Record: pasted})
 	} else {
 		a.tell(pageTasks, page.Show{Record: pasted})
@@ -485,7 +485,7 @@ func (a *App) finishPastedTask(pasted domain.Record) {
 }
 
 func (a *App) openRegisterPicker(insertOnly bool) {
-	if !a.registersEnabled() { // there is only one to pick
+	if !a.ui.registersEnabled() { // there is only one to pick
 		if insertOnly {
 			a.insertRegisterIntoActiveTarget(domain.RegUnnamed)
 			return
@@ -502,7 +502,7 @@ func (a *App) openRegisterPicker(insertOnly bool) {
 		entries = append(entries, clip)
 	}
 	if len(entries) == 0 {
-		a.setStatus("All registers are empty — yank with yy or paste an attachment with ctrl+v", false)
+		a.ui.setStatus("All registers are empty — yank with yy or paste an attachment with ctrl+v", false)
 		return
 	}
 
@@ -552,7 +552,7 @@ func (a *App) openRegisterPicker(insertOnly bool) {
 				val = strings.TrimPrefix(entry.Token, "@")
 			}
 			target.insert(val, asAttach)
-			a.setStatus(fmt.Sprintf("Inserted %s: %s", domain.FormatRegisterName(chosen.ID), entry.Preview()), false)
+			a.ui.setStatus(fmt.Sprintf("Inserted %s: %s", domain.FormatRegisterName(chosen.ID), entry.Preview()), false)
 			return
 		}
 		if !insertOnly {

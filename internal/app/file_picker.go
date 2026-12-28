@@ -24,12 +24,12 @@ const (
 // pickFormPlace opens the file picker over a form, for a field that holds a file or a folder.
 func (a *App) pickFormPlace(ask form.PickPlace) {
 	rec := domain.Record{Props: map[string]any{}}
-	if fp, ok := a.activeFormPage(); ok {
+	if fp, ok := a.over.activeFormPage(); ok {
 		rec = fp.Record()
 	}
 	a.pushDialog(overlayFiles, files.PickerSpec(files.PickAsk{
 		Title: ask.Field.Label, Want: ask.Field.Type,
-		Start: a.placeStart(rec, ask.Field.Name, domain.FormatValue(ask.Field.Value)),
+		Start: a.over.placeStart(rec, ask.Field.Name, domain.FormatValue(ask.Field.Value)),
 	}), func(answer any) {
 		if picked, ok := answer.(files.Picked); ok {
 			a.applyFormField(ask.FieldIdx, picked.Path)
@@ -39,12 +39,12 @@ func (a *App) pickFormPlace(ask form.PickPlace) {
 
 // placeStart is where the picker opens: at the value there is, or else at another place that
 // the form or the record names, or in the folder of the project.
-func (a *App) placeStart(rec domain.Record, prop, value string) string {
+func (o *overlays) placeStart(rec domain.Record, prop, value string) string {
 	value = domain.ResolveCwd(value)
 	if filepath.IsAbs(value) {
 		return value
 	}
-	near := a.placeNear(rec, prop)
+	near := o.placeNear(rec, prop)
 	if value == "" {
 		return near
 	}
@@ -54,9 +54,9 @@ func (a *App) placeStart(rec domain.Record, prop, value string) string {
 	return filepath.Join(near, value)
 }
 
-func (a *App) placeNear(rec domain.Record, prop string) string {
+func (o *overlays) placeNear(rec domain.Record, prop string) string {
 	project := ""
-	if fp, ok := a.activeFormPage(); ok {
+	if fp, ok := o.activeFormPage(); ok {
 		for _, f := range fp.Fields() {
 			value := domain.FormatValue(f.Value)
 			if f.Type.IsPlace() && f.Name != prop && filepath.IsAbs(domain.ResolveCwd(value)) {
@@ -67,13 +67,13 @@ func (a *App) placeNear(rec domain.Record, prop string) string {
 			}
 		}
 	}
-	for _, place := range a.schemaFor(rec.Kind).PathsOf(rec) {
+	for _, place := range o.ui.schemaFor(rec.Kind).PathsOf(rec) {
 		if place.Prop != prop && filepath.IsAbs(place.Path) {
 			return place.Path
 		}
 	}
-	project = cmp.Or(project, rec.StringProp("projectId"), a.activeProjectID())
-	if p, ok := a.storedRecord(domain.Ref{Kind: "project", ID: project}); ok {
+	project = cmp.Or(project, rec.StringProp("projectId"), o.ui.activeProjectID())
+	if p, ok := o.lib.storedRecord(domain.Ref{Kind: "project", ID: project}); ok {
 		if dir := domain.ResolveCwd(p.StringProp("cwd")); filepath.IsAbs(dir) {
 			return dir
 		}
@@ -97,7 +97,7 @@ func (a *App) openFilePicker(args map[string]any) (dispatch.Result, bool, error)
 	if err != nil {
 		return dispatch.Result{}, true, err
 	}
-	spec, _ := a.schemaFor(rec.Kind).PropertySpec(key)
+	spec, _ := a.ui.schemaFor(rec.Kind).PropertySpec(key)
 	spec = domain.ValueSpec(rec, spec)
 	want := spec.Type
 	if !want.IsPlace() {
@@ -106,7 +106,7 @@ func (a *App) openFilePicker(args map[string]any) (dispatch.Result, bool, error)
 	now, _ := rec.Prop(key)
 	a.openDialog(overlayFiles, files.PickerSpec(files.PickAsk{
 		Title: rec.Title() + " · " + cmp.Or(spec.Label, domain.HumanName(key)), Want: want,
-		Start: cmp.Or(path, a.placeStart(rec, key, domain.FormatValue(now))),
+		Start: cmp.Or(path, a.over.placeStart(rec, key, domain.FormatValue(now))),
 	}), func(answer any) {
 		if picked, ok := answer.(files.Picked); ok {
 			_ = a.runAction("record.set", map[string]any{"kind": rec.Kind, "id": rec.ID, "key": key, "value": picked.Path})
@@ -151,16 +151,16 @@ func (a *App) openReader(path string) {
 	}
 	text, cut, err := domain.ReadFSText(path, readerBytes)
 	if err != nil {
-		a.setStatus(domain.ShortCwd(path)+": "+err.Error(), true)
+		a.ui.setStatus(domain.ShortCwd(path)+": "+err.Error(), true)
 		return
 	}
 	a.openDialog(overlayReader, reader.Spec(reader.File{Path: path, Text: text, Cut: cut}), nil)
 }
 
 // dialogBox is the room of an open dialog. A file to read gets more of it.
-func (a *App) dialogBox(r render.Rect) render.Rect {
-	if a.ui.currentOverlay() == overlayReader {
+func (u *uiState) dialogBox(r render.Rect) render.Rect {
+	if u.currentOverlay() == overlayReader {
 		return render.Rect{X: r.X + r.W/20, Y: r.Y + 1, W: r.W - 2*(r.W/20), H: r.H - 2}
 	}
-	return a.modalBox(r)
+	return u.modalBox(r)
 }

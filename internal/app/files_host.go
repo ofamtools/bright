@@ -86,7 +86,7 @@ func (a *App) applyPagePatch(p page.Page, e page.Patch) {
 		_, err = a.store.Patch(context.Background(), e.Ref, e.Props)
 	}
 	if err != nil && e.Status {
-		a.setStatus(a.store.NotSaved(context.Background(), e.Ref, err).Error(), true)
+		a.ui.setStatus(a.store.NotSaved(context.Background(), e.Ref, err).Error(), true)
 	}
 	a.refreshCacheIfNeeded()
 	if e.Action != "" {
@@ -111,7 +111,7 @@ func (a *App) ensureFocusedFSRecord(rec domain.Record) domain.Record {
 		return existing
 	}
 	args := map[string]any{"path": rawPath}
-	if pid := a.activeProjectID(); pid != "" {
+	if pid := a.ui.activeProjectID(); pid != "" {
 		args["projectId"] = pid
 	}
 	res, err := a.dispatcher.Execute(ctx, rec.Kind+".track", args)
@@ -135,7 +135,7 @@ func (a *App) openDirInFilesPage(rawPath string) {
 	}
 	info, err := os.Stat(clean)
 	if err != nil || !info.IsDir() {
-		a.setStatus("Directory not found: "+clean, true)
+		a.ui.setStatus("Directory not found: "+clean, true)
 		return
 	}
 	a.pushNavHistory()

@@ -23,7 +23,7 @@ func TestByPanePageItsSettingAndTheQuestionsBadge(t *testing.T) {
 	for _, on := range []bool{false, true} {
 		u.set("setting", domain.ByPanePageSetting, "value", on)
 		u.a.refreshCacheIfNeeded()
-		pins := slices.ContainsFunc(u.a.pagePinItems(), func(it picker.Item) bool { return it.ID == "by_pane" })
+		pins := slices.ContainsFunc(u.a.lib.pagePinItems(), func(it picker.Item) bool { return it.ID == "by_pane" })
 		u.press("g", "j")
 		picks := slices.ContainsFunc(u.choices(), func(it picker.Item) bool { return it.ID == "page:by_pane" })
 		u.press("esc", "esc") // leaves the filter, then the picker
@@ -129,7 +129,7 @@ func TestCodeFilesExcludedFromArtifactAndDocumentListsWithOptOut(t *testing.T) {
 	u.a.refreshCacheIfNeeded()
 
 	// Default: only design.md appears in artifactsForPaneOrTask and By pane documents badge.
-	arts := u.a.artifactsForPaneOrTask("pane-a", "task-1")
+	arts := u.a.lib.artifactsForPaneOrTask("pane-a", "task-1")
 	if len(arts) != 1 || arts[0].ID != "doc-spec" {
 		t.Fatalf("default artifactsForPaneOrTask = %+v, want only doc-spec", arts)
 	}
@@ -141,7 +141,7 @@ func TestCodeFilesExcludedFromArtifactAndDocumentListsWithOptOut(t *testing.T) {
 	// Opt-out ui.code_files_in_artifacts=true includes code files in artifacts/doc lists.
 	u.set("setting", domain.CodeFileInArtifactsSetting, "value", true)
 	u.a.refreshCacheIfNeeded()
-	artsOpt := u.a.artifactsForPaneOrTask("pane-a", "task-1")
+	artsOpt := u.a.lib.artifactsForPaneOrTask("pane-a", "task-1")
 	if len(artsOpt) != 3 {
 		t.Fatalf("opt-out artifactsForPaneOrTask len = %d, want 3 (%+v)", len(artsOpt), artsOpt)
 	}

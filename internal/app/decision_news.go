@@ -101,7 +101,7 @@ func (a *App) newDecisions() *decisionNews {
 	if epoch := a.ui.cacheEpoch(); a.decisions.stale(epoch) {
 		a.decisions.load(epoch)
 		for _, kind := range []string{"decision", "question"} {
-			for rec := range a.cachedRecords(kind) {
+			for rec := range a.lib.cachedRecords(kind) {
 				if domain.NeedsAnswer(rec) {
 					a.decisions.add(rec)
 				}
@@ -114,34 +114,34 @@ func (a *App) newDecisions() *decisionNews {
 // newDecisionColor is the colour of the signs, and the end of the gradients.
 func newDecisionColor(pal render.Palette) vt.Color { return pal.SemanticColor("magenta") }
 
-func (a *App) decisionBorder() string {
-	return a.ui.settingValue(domain.DecisionBorderSetting, domain.BorderGradient)
+func (u *uiState) decisionBorder() string {
+	return u.settingValue(domain.DecisionBorderSetting, domain.BorderGradient)
 }
 
 // decisionEdge is the border of a pane while its agent has a decision that is new.
 func (a *App) decisionEdge(paneID string, now time.Time) render.Edge {
 	at, asked := a.newDecisions().askedAt(paneID)
-	if !asked || a.decisionBorder() == domain.BorderOff {
+	if !asked || a.ui.decisionBorder() == domain.BorderOff {
 		return render.Edge{}
 	}
 	pal := a.ui.currentPalette()
 	to, turn := newDecisionColor(pal), 0.0
 	from := to
-	if start, ok := domain.GradientStart(a.decisionBorder()); ok {
-		from, turn = pal.SemanticColor(start), a.runAt(at, now)
+	if start, ok := domain.GradientStart(a.ui.decisionBorder()); ok {
+		from, turn = pal.SemanticColor(start), a.ui.runAt(at, now)
 	}
-	return render.NewEdge(from, to, a.queueBg(paneID, pal), turn)
+	return render.NewEdge(from, to, a.mail.queueBg(paneID, pal), turn)
 }
 
 // runDecisionRow lets the colour run over the row or tab of Decisions after one came in. While
 // the keys are in the list, the row under them keeps its background and only the text changes.
 func (a *App) runDecisionRow(r render.Rect, keys bool, pal render.Palette) {
 	a.decisions.showRow()
-	turn := a.runAt(a.newDecisions().lastAt(), time.Now())
+	turn := a.ui.runAt(a.newDecisions().lastAt(), time.Now())
 	if turn == 0 {
 		return
 	}
-	start, ok := domain.GradientStart(a.decisionBorder())
+	start, ok := domain.GradientStart(a.ui.decisionBorder())
 	if !ok {
 		start, _ = domain.GradientStart(domain.BorderGradient)
 	}
@@ -154,8 +154,8 @@ func (a *App) runDecisionRow(r render.Rect, keys bool, pal render.Palette) {
 }
 
 // runAt is zero when nothing moves for what was asked at that time.
-func (a *App) runAt(asked, now time.Time) float64 {
-	if !a.settingBool(domain.DecisionMovementSetting, true) {
+func (u *uiState) runAt(asked, now time.Time) float64 {
+	if !u.settingBool(domain.DecisionMovementSetting, true) {
 		return 0
 	}
 	return runAt(now.Sub(asked))
@@ -173,8 +173,8 @@ func runAt(age time.Duration) float64 {
 // borderRuns is until when the border of a pane moves, or zero when it stands still.
 func (a *App) borderRuns(paneID string, now time.Time) time.Time {
 	at, asked := a.newDecisions().askedAt(paneID)
-	_, gradient := domain.GradientStart(a.decisionBorder())
-	if !asked || !gradient || a.runAt(at, now) == 0 {
+	_, gradient := domain.GradientStart(a.ui.decisionBorder())
+	if !asked || !gradient || a.ui.runAt(at, now) == 0 {
 		return time.Time{}
 	}
 	return at.Add(runTime)
@@ -184,7 +184,7 @@ func (a *App) borderRuns(paneID string, now time.Time) time.Time {
 // that the owner looked at are not new any more, and what moves gets its next frame.
 func (a *App) settleDecisionNews(now time.Time) {
 	var until time.Time
-	if last := a.newDecisions().lastAt(); a.decisions.rowShown() && a.runAt(last, now) != 0 {
+	if last := a.newDecisions().lastAt(); a.decisions.rowShown() && a.ui.runAt(last, now) != 0 {
 		until = last.Add(runTime)
 	}
 	if a.newDecisions().many() > 0 {
@@ -217,7 +217,7 @@ func (a *App) sawDecision(rec domain.Record) {
 		return
 	}
 	if err := a.store.NoteOn(context.Background(), rec.Ref(), domain.DecisionSeen(time.Now())); err != nil {
-		a.setStatus(err.Error(), true)
+		a.ui.setStatus(err.Error(), true)
 		return
 	}
 	a.markDirty()
@@ -225,7 +225,7 @@ func (a *App) sawDecision(rec domain.Record) {
 
 // decisionBadge is the sign in the top row: loud while a decision is new, and quiet after that.
 func (a *App) decisionBadge(pal render.Palette) (topBadge, bool) {
-	open := a.openAgentQuestionCount()
+	open := a.lib.openAgentQuestionCount()
 	b := topBadge{label: fmt.Sprintf("? %dQ", open), id: "questions", fg: pal.Bg, bg: pal.Amber}
 	if n := a.newDecisions().many(); n > 0 {
 		b.bg = newDecisionColor(pal)

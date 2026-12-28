@@ -29,10 +29,10 @@ func (a *App) changeForPage(e page.Change) {
 	}
 	a.refreshCacheIfNeeded()
 	if err != nil {
-		a.setStatus("Not saved: "+err.Error(), true)
+		a.ui.setStatus("Not saved: "+err.Error(), true)
 		return
 	}
-	a.setStatus(e.Said, false)
+	a.ui.setStatus(e.Said, false)
 }
 
 func (a *App) makeChange(e page.Change) error {
@@ -60,7 +60,7 @@ func (a *App) makeChange(e page.Change) error {
 func (a *App) askFirst(e page.AskFirst) {
 	sp, ok := a.actionSpec(e.Action)
 	if !ok {
-		a.setStatus(fmt.Sprintf("%s: this Bright has no action %s", plainText(e.Label), plainText(e.Action)), true)
+		a.ui.setStatus(fmt.Sprintf("%s: this Bright has no action %s", plainText(e.Label), plainText(e.Action)), true)
 		return
 	}
 	body := a.whatItRuns(sp, e.Args)
@@ -78,21 +78,21 @@ func (a *App) askFirst(e page.AskFirst) {
 		Settle: a.system.settleTime(), HardDanger: sp.Destructive,
 	}), func(answer any) {
 		if _, yes := answer.(confirm.Accepted); !yes {
-			a.setStatus("Nothing was run", false)
+			a.ui.setStatus("Nothing was run", false)
 			return
 		}
 		if !a.queue.byUser() { // keys that an agent sent
-			a.setStatus("Nothing was run: only you can say yes to this", true)
+			a.ui.setStatus("Nothing was run: only you can say yes to this", true)
 			return
 		}
 		sp, ok := a.actionSpec(e.Action) // as it is now
 		if !ok {
-			a.setStatus("Nothing was run: this Bright has no action "+plainText(e.Action)+" any more", true)
+			a.ui.setStatus("Nothing was run: this Bright has no action "+plainText(e.Action)+" any more", true)
 			return
 		}
 		if a.whatItRuns(sp, e.Args) != body {
 			a.askFirst(e)
-			a.setStatus("What it runs changed just now: look again", true)
+			a.ui.setStatus("What it runs changed just now: look again", true)
 			return
 		}
 		args := maps.Clone(e.Args)

@@ -188,28 +188,28 @@ func (d *DotStrip) Summary() string {
 	return ""
 }
 
-func (a *App) dotSetting(id string) string {
-	for _, s := range a.ui.listOf(settingsKey) {
+func (u *uiState) dotSetting(id string) string {
+	for _, s := range u.listOf(settingsKey) {
 		if s.ID == id {
 			return s.StringProp("value")
 		}
 	}
 	return ""
 }
-func (a *App) dotStyle() domain.DotStyle { return domain.ParseDotStyle(a.dotSetting("ui.dot_style")) }
-func (a *App) dotProps() []string        { return domain.ParseDotProps(a.dotSetting("ui.dot_props")) }
-func (a *App) dotMax() int               { return min(24, max(1, a.settingInt("ui.dot_max", 8))) }
-func (a *App) dotNounGlyphsEnabled() bool {
-	return a.settingBool("ui.dot_noun_glyphs", true)
+func (u *uiState) dotStyle() domain.DotStyle {
+	return domain.ParseDotStyle(u.dotSetting("ui.dot_style"))
 }
-func (a *App) dotPillBlocksEnabled() bool {
-	return a.settingBool("ui.dot_pill_blocks", false)
+func (u *uiState) dotProps() []string { return domain.ParseDotProps(u.dotSetting("ui.dot_props")) }
+func (u *uiState) dotMax() int        { return min(24, max(1, u.settingInt("ui.dot_max", 8))) }
+func (u *uiState) dotNounGlyphsEnabled() bool {
+	return u.settingBool("ui.dot_noun_glyphs", true)
 }
-func (a *App) dotContainerFocusEnabled() bool {
-	return a.settingBool("ui.dot_container_focus", true)
+func (u *uiState) dotPillBlocksEnabled() bool {
+	return u.settingBool("ui.dot_pill_blocks", false)
 }
-func (a *App) dotExcludedKinds() map[string]bool {
-	return parseDotExcludedKinds(a.dotSetting("ui.dot_excluded_kinds"))
+
+func (u *uiState) dotExcludedKinds() map[string]bool {
+	return parseDotExcludedKinds(u.dotSetting("ui.dot_excluded_kinds"))
 }
 
 // parseDotExcludedKinds splits a comma/whitespace list of excluded noun kinds into a lowercase set.
@@ -287,7 +287,7 @@ func applyDotNounGlyphStyle(spec domain.DotSpec, rec domain.Record, enabled bool
 func (a *App) lookupDot(ref domain.Ref) (domain.Record, bool) {
 	if a.mux != nil && ref.Kind == "pane" {
 		if p, ok := a.mux.Get(ref.ID); ok && p.Alive {
-			return a.livePaneRecord(p), true
+			return a.mail.livePaneRecord(p), true
 		}
 	}
 	rec, ok := a.ui.loaded(ref)
@@ -319,7 +319,7 @@ func (a *App) rawLinks(rec domain.Record) []view.Link {
 		}
 	}
 	rels = append(rels, a.mentions(rec)...)
-	specs := domain.BuildDotSpecs(rec, a.dotProps(), rels, a.lookupDot, func(kind string) (domain.NounSchema, bool) {
+	specs := domain.BuildDotSpecs(rec, a.ui.dotProps(), rels, a.lookupDot, func(kind string) (domain.NounSchema, bool) {
 		for _, sc := range a.ui.cachedSchemas() {
 			if sc.Kind == kind {
 				return sc, true
@@ -327,8 +327,8 @@ func (a *App) rawLinks(rec domain.Record) []view.Link {
 		}
 		return domain.NounSchema{}, false
 	})
-	excluded := a.dotExcludedKinds()
-	nounGlyphs := a.dotNounGlyphsEnabled()
+	excluded := a.ui.dotExcludedKinds()
+	nounGlyphs := a.ui.dotNounGlyphsEnabled()
 	out := make([]view.Link, 0, len(specs))
 	for _, sp := range specs {
 		if excluded[strings.ToLower(strings.TrimSpace(sp.Kind))] {
@@ -351,7 +351,7 @@ func (a *App) dotsForRecord(rec domain.Record) []domain.DotSpec {
 	if rec.Kind == "" || rec.ID == "" {
 		return nil
 	}
-	return a.dotCache.dots(a.dataVersion(), a.livePanesSig(), newPageSnapshot(a), rec)
+	return a.dotCache.dots(a.lib.dataVersion(), a.livePanesSig(), newPageSnapshot(a), rec)
 }
 
 func (a *App) syncFocusedDots() {
@@ -365,7 +365,7 @@ func (a *App) syncFocusedDots() {
 	default:
 		a.dots.Sync(domain.Ref{}, nil)
 	}
-	if a.dotStyle() == domain.DotStyleOff {
+	if a.ui.dotStyle() == domain.DotStyleOff {
 		a.dots.ClearFocus()
 	}
 }
@@ -379,7 +379,7 @@ func (a *App) openDotTarget(ref domain.Ref) error {
 			}
 			if slices.ContainsFunc(a.visibleWorkspacePanes(), func(p mux.PaneInfo) bool { return p.ID == ref.ID }) {
 				a.openHostedPage(pageAgents, agents.Jump(ref.ID))
-				a.setStatus("Opened pane "+p.Title, false)
+				a.ui.setStatus("Opened pane "+p.Title, false)
 				return nil
 			}
 		}
@@ -408,7 +408,7 @@ func (a *App) dotStrip(rec domain.Record, isSelected bool) ([]domain.DotSpec, re
 }
 
 func (a *App) dotStripWithContainer(rec domain.Record, isSelected bool) ([]domain.DotSpec, render.DotRenderOptions, bool) {
-	opts := render.DotRenderOptions{Style: a.dotStyle(), PillBlocks: a.dotPillBlocksEnabled(), MaxDots: a.dotMax(), FocusIdx: -1, ErrMsg: a.ui.loadError()}
+	opts := render.DotRenderOptions{Style: a.ui.dotStyle(), PillBlocks: a.ui.dotPillBlocksEnabled(), MaxDots: a.ui.dotMax(), FocusIdx: -1, ErrMsg: a.ui.loadError()}
 	strip := a.dots
 	if !isSelected || strip.Owner() != rec.Ref() {
 		opts.ErrMsg = a.ui.loadError()
@@ -454,33 +454,4 @@ func (a *App) stepDots(delta int) {
 		return
 	}
 	a.dots.Step(delta)
-}
-
-// inlineDotRows reserves space only for visible neighborhoods. The focused
-// record already has a synchronized strip, shared with the inspector.
-func (a *App) inlineDotRows(rec domain.Record) int {
-	if a.dotStyle() == domain.DotStyleOff || a.ui.loadError() != "" {
-		return 0
-	}
-	if rec.Ref() == a.dots.Owner() {
-		if a.dots.HasFocus() {
-			return 2
-		}
-		if a.dots.Count() == 0 && !a.dots.IsLoading() {
-			return 0
-		}
-	} else if len(a.dotsForRecord(rec)) == 0 {
-		return 0
-	}
-	return 1
-}
-
-func (a *App) drawInlineDots(x, y, w, rows int, rec domain.Record, bg vt.Color, pal render.Palette) {
-	if rows == 0 {
-		return
-	}
-	a.drawRecordDotStrip(x, y, w, rec, rec.Ref() == a.dots.Owner(), bg, pal, "")
-	if rows == 2 {
-		a.drawDotDetail(x, y+1, w, bg, pal)
-	}
 }

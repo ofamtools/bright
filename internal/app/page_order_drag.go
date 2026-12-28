@@ -44,7 +44,7 @@ func rowOfZone(z render.HitZone) string {
 
 // grabSideRow takes the row under the pointer, to move it or to open it.
 func (a *App) grabSideRow(hits []render.HitZone, y int) bool {
-	if a.ui.hasOverlay() || !a.ownPageOrder() || !a.sideTabsOn() || len(hits) == 0 || rowOfZone(hits[0]) == "" || !slices.ContainsFunc(hits, isSideZone) {
+	if a.ui.hasOverlay() || !a.ui.ownPageOrder() || !a.ui.sideTabsOn() || len(hits) == 0 || rowOfZone(hits[0]) == "" || !slices.ContainsFunc(hits, isSideZone) {
 		return false
 	}
 	a.saveMove()
@@ -80,7 +80,7 @@ func (a *App) pullSideRow(x, y int) {
 		return
 	}
 	a.moves.move(name, order.Text(), from, time.Time{})
-	a.setStatus(a.whereItIs(name)+". esc puts it back", false)
+	a.ui.setStatus(a.whereItIs(name)+". esc puts it back", false)
 }
 
 // dropSideRow is the button that goes up: a row that was moved stays there, any other opens.
@@ -107,6 +107,6 @@ func (a *App) putSideRowBack() bool {
 	}
 	a.sideTabs.letGo()
 	a.moves.drop()
-	a.setStatus("Nothing was moved", false)
+	a.ui.setStatus("Nothing was moved", false)
 	return true
 }

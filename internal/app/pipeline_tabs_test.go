@@ -31,7 +31,7 @@ func TestTheListOfPagesCountsTheRunsThatNeedYou(t *testing.T) {
 
 func TestABranchThatNeedsYouCountsBeforeAnythingRan(t *testing.T) {
 	u := newHub(t, 132, 40)
-	for rec := range u.a.cachedRecords("run") {
+	for rec := range u.a.lib.cachedRecords("run") {
 		t.Fatalf("there is a run already: %s", rec.ID)
 	}
 	u.add("queue", "q-count", map[string]any{"title": "Out", "repoId": "repo-count"})
@@ -86,7 +86,7 @@ func TestPipelineTabs(t *testing.T) {
 	if got := u.screen(); strings.Contains(got, "( ) tab") || strings.Contains(got, "need you ·") {
 		t.Errorf("the page as it was:\n%s", got)
 	}
-	if u.a.shownPage(pageLanes) != pagePipelines {
+	if u.a.ui.shownPage(pageLanes) != pagePipelines {
 		t.Error("the lanes are on Pipelines again")
 	}
 }
@@ -119,7 +119,7 @@ func TestTheOrderOfThePipelineTabs(t *testing.T) {
 	on("the row in the list of pages", pageLanes)
 	click(pagePipelines)
 	click(pageHelpers)
-	run, _ := u.a.storedRecord(domain.Ref{Kind: "run", ID: "run-link"})
+	run, _ := u.a.lib.storedRecord(domain.Ref{Kind: "run", ID: "run-link"})
 	u.a.openHome(run)
 	on("a link to a run", pagePipelines)
 
@@ -131,7 +131,7 @@ func TestTheOrderOfThePipelineTabs(t *testing.T) {
 		u.set("setting", domain.PipelinesTabsSetting, "value", value)
 		u.a.refreshCacheIfNeeded()
 		var got []string
-		for _, tab := range u.a.shownPipelineTabs() {
+		for _, tab := range u.a.ui.shownPipelineTabs() {
 			got = append(got, string(tab.id))
 		}
 		if strings.Join(got, " ") != want {

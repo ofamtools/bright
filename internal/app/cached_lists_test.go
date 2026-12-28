@@ -23,15 +23,15 @@ func TestEveryListOfAWindowIsLoadedAndStays(t *testing.T) {
 		}
 	}
 	for _, l := range cachedLists {
-		a.cachedRecords(l.kind)
+		a.lib.cachedRecords(l.kind)
 	}
 	for _, kind := range unfilteredKinds {
-		a.cachedRecords(kind)
+		a.lib.cachedRecords(kind)
 	}
 	defer func() {
 		if recover() == nil {
 			t.Error("a noun without a list gave an empty one")
 		}
 	}()
-	a.cachedRecords("no_such_noun")
+	a.lib.cachedRecords("no_such_noun")
 }

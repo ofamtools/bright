@@ -32,13 +32,13 @@ func parseSearchStyle(raw string) filterMode {
 	return styleFilter
 }
 
-func (a *App) searchStyleSetting() filterMode {
-	return parseSearchStyle(a.ui.settingString("ui.search_style", styleFilter))
+func (u *uiState) searchStyleSetting() filterMode {
+	return parseSearchStyle(u.settingString("ui.search_style", styleFilter))
 }
 
 // keepsRows is true while a typed text searches and hides nothing.
-func (a *App) keepsRows() bool {
-	return a.chosenStyle.current(a.searchStyleSetting()) == styleSearch
+func (q *searching) keepsRows() bool {
+	return q.chosenStyle.current(q.ui.searchStyleSetting()) == styleSearch
 }
 
 // runSearchStyle changes how a typed text works, until the setting changes: to the given style,
@@ -47,10 +47,10 @@ func (a *App) runSearchStyle(args map[string]any) dispatch.Result {
 	style := filterMode(styleSearch)
 	if raw := strings.TrimSpace(domain.FormatValue(args["style"])); raw != "" {
 		style = parseSearchStyle(raw)
-	} else if a.keepsRows() {
+	} else if a.search.keepsRows() {
 		style = styleFilter
 	}
-	a.chosenStyle.choose(style, a.searchStyleSetting())
+	a.chosenStyle.choose(style, a.ui.searchStyleSetting())
 	a.filterChanged()
 	if style == styleSearch {
 		return dispatch.Result{Message: "Search: all rows stay, n and N go to the next and previous match"}
@@ -106,7 +106,7 @@ func (a *App) leaveFilter(k keymap.Key) bool {
 	}
 	a.resetPrefixes()
 	switch {
-	case a.dialogOpen():
+	case a.over.dialogOpen():
 		a.tellOpenModal(page.Command{Name: "normal"})
 	case a.ui.currentOverlay() == overlayPalette, a.ui.currentOverlay() == overlayActions:
 		a.ui.leavePaletteText()
@@ -121,7 +121,7 @@ func (a *App) leaveFilter(k keymap.Key) bool {
 // finding is true when n and N have matches to go to: a text was typed as a search, and the keys
 // are those of normal mode.
 func (a *App) finding() bool {
-	if !a.keepsRows() || a.sideTabsFocused() || a.inputMode() == "insert" {
+	if !a.search.keepsRows() || a.sideTabsFocused() || a.inputMode() == "insert" {
 		return false
 	}
 	text, typing, on := a.typedFilter()
@@ -163,7 +163,7 @@ func (a *App) stepMatch(args map[string]any) dispatch.Result {
 	if !motionTargetHasCursor(t) || t.size <= 0 {
 		return dispatch.Result{Message: "No rows to search here"}
 	}
-	matcher := domain.CompileFilterMode(a.filterModeFor(kind).Narrowing(), text)
+	matcher := domain.CompileFilterMode(a.search.filterModeFor(kind).Narrowing(), text)
 	rows, known := a.matchingRows(matcher)
 	if !known {
 		return a.stepByRecord(t, matcher, delta)
@@ -189,7 +189,7 @@ func nextMatch(rows []int, pos, delta int) int {
 // cannot say so at once.
 func (a *App) matchingRows(matcher domain.FilterMatcher) (rows []int, known bool) {
 	over := a.ui.currentOverlay()
-	if !a.dialogOpen() && (over == overlayPalette || over == overlayActions) {
+	if !a.over.dialogOpen() && (over == overlayPalette || over == overlayActions) {
 		for i, e := range a.overlayActionItems(a.currentFacts()) {
 			if _, ok := matcher.MatchFields(e.spec.Title, e.spec.ID, actionHaystack(e.spec, e.key)); ok {
 				rows = append(rows, i)
@@ -247,19 +247,19 @@ func (a *App) focusedMatches(matcher domain.FilterMatcher) bool {
 
 // markMatches marks what was typed wherever it stands on a page that does not mark its own
 // matches. It works on the finished picture, so each page has it, also one that is new.
-func (a *App) markMatches(area render.Rect, f page.Facts, terminals []render.Rect, pal render.Palette) {
-	if f.MarksMatches || f.ModeFor == "" || !a.settingBool("ui.filter_highlight", true) {
+func (c *chrome) markMatches(area render.Rect, f page.Facts, terminals []render.Rect, pal render.Palette) {
+	if f.MarksMatches || f.ModeFor == "" || !c.ui.settingBool("ui.filter_highlight", true) {
 		return
 	}
-	text := a.pageSearch()
+	text := c.ui.pageSearch()
 	if f.Search != nil {
 		text = f.Search.Text
 	}
 	if strings.TrimSpace(text) == "" {
 		return
 	}
-	matcher := domain.CompileFilterMode(a.filterModeFor(f.ModeFor), text)
-	searchbox.MarkArea(a.screen, area, terminals, matcher.LiteralSpans, pal)
+	matcher := domain.CompileFilterMode(c.search.filterModeFor(f.ModeFor), text)
+	searchbox.MarkArea(c.screen, area, terminals, matcher.LiteralSpans, pal)
 }
 
 // leftOut remembers where a page draws terminals: what stands in them was not searched.
@@ -271,12 +271,12 @@ func leftOut(into *[]render.Rect, draw func(page.Terminal)) func(page.Terminal) 
 }
 
 // paletteMatcher marks what was typed in the palette.
-func (a *App) paletteMatcher() domain.FilterMatcher {
-	text, _ := a.ui.paletteText()
-	return domain.CompileFilterMode(a.filterModeFor("*"), text)
+func (q *searching) paletteMatcher() domain.FilterMatcher {
+	text, _ := q.ui.paletteText()
+	return domain.CompileFilterMode(q.filterModeFor("*"), text)
 }
 
 // drawFound draws a text of the shell's own lists with its matches marked.
-func (a *App) drawFound(x, y, w int, text string, fg, bg vt.Color, attrs vt.Attr, match domain.FilterMatcher, pal render.Palette) {
-	searchbox.DrawHighlighted(a.screen, x, y, w, text, fg, bg, attrs, match.Spans(text), pal, a.settingBool("ui.filter_highlight", true))
+func (c *chrome) drawFound(x, y, w int, text string, fg, bg vt.Color, attrs vt.Attr, match domain.FilterMatcher, pal render.Palette) {
+	searchbox.DrawHighlighted(c.screen, x, y, w, text, fg, bg, attrs, match.Spans(text), pal, c.ui.settingBool("ui.filter_highlight", true))
 }

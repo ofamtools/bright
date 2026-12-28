@@ -260,9 +260,9 @@ func (a *App) renderTermViewports(pal render.Palette) {
 				}
 				if rv.vp.headerRect.W > 0 && rv.vp.headerRect.H > 0 {
 					if isOwner {
-						a.drawCopyModeViewportHeader(rv.vp, screenRect, occ, pal)
+						a.chrome.drawCopyModeViewportHeader(rv.vp, screenRect, occ, pal)
 					} else {
-						a.drawTermViewportHeader(rv.vp, false, "copy mode", screenRect, occ, pal)
+						a.chrome.drawTermViewportHeader(rv.vp, false, "copy mode", screenRect, occ, pal)
 					}
 				}
 				if len(rv.visRects) == 0 {
@@ -285,7 +285,7 @@ func (a *App) renderTermViewports(pal render.Palette) {
 					}
 				}
 				if rv.bestVis.W > 0 && rv.bestVis.H > 0 {
-					a.drawLockedOverlayBadge(rv.bestVis, "copy mode", pal)
+					a.chrome.drawLockedOverlayBadge(rv.bestVis, "copy mode", pal)
 				}
 			}
 			continue
@@ -330,7 +330,7 @@ func (a *App) renderTermViewports(pal render.Palette) {
 			}
 
 			if rv.vp.headerRect.W > 0 && rv.vp.headerRect.H > 0 {
-				a.drawTermViewportHeader(rv.vp, isOwner, reason, screenRect, occ, pal)
+				a.chrome.drawTermViewportHeader(rv.vp, isOwner, reason, screenRect, occ, pal)
 				subFlag := 0
 				if rv.vp.inOverlay {
 					subFlag = 1
@@ -391,13 +391,13 @@ func (a *App) renderTermViewports(pal render.Palette) {
 				a.screen.BlitVTScrimClipped(full, vr, snap, pal.Muted, scrimBG, pal.Border)
 			}
 			if rv.bestVis.W > 0 && rv.bestVis.H > 0 {
-				a.drawLockedOverlayBadge(rv.bestVis, reason, pal)
+				a.chrome.drawLockedOverlayBadge(rv.bestVis, reason, pal)
 			}
 		}
 	}
 }
 
-func (a *App) drawCopyModeViewportHeader(vp termViewport, screenRect, occ render.Rect, pal render.Palette) {
+func (c *chrome) drawCopyModeViewportHeader(vp termViewport, screenRect, occ render.Rect, pal render.Palette) {
 	hdr := intersectRect(vp.headerRect, screenRect)
 	vis := subtractRect(hdr, occ)
 	if len(vis) == 0 {
@@ -410,11 +410,11 @@ func (a *App) drawCopyModeViewportHeader(vp termViewport, screenRect, occ render
 		}
 	}
 	text := "COPY MODE · hjkl move · v/V select · /? search · y/enter yank · q/esc"
-	a.screen.FillRect(best, ' ', pal.Amber, vp.headerBG, 0)
-	a.screen.DrawTruncated(best.X, best.Y, best.W, text, pal.Amber, vp.headerBG, vt.AttrBold)
+	c.screen.FillRect(best, ' ', pal.Amber, vp.headerBG, 0)
+	c.screen.DrawTruncated(best.X, best.Y, best.W, text, pal.Amber, vp.headerBG, vt.AttrBold)
 }
 
-func (a *App) drawTermViewportHeader(vp termViewport, isOwner bool, ownerReason string, screenRect, occ render.Rect, pal render.Palette) {
+func (c *chrome) drawTermViewportHeader(vp termViewport, isOwner bool, ownerReason string, screenRect, occ render.Rect, pal render.Palette) {
 	hdr := intersectRect(vp.headerRect, screenRect)
 	vis := subtractRect(hdr, occ)
 	if len(vis) == 0 {
@@ -440,11 +440,11 @@ func (a *App) drawTermViewportHeader(vp termViewport, isOwner bool, ownerReason 
 			best = vr
 		}
 	}
-	a.screen.FillRect(best, ' ', fg, vp.headerBG, 0)
-	a.screen.DrawTruncated(best.X, best.Y, best.W, text, fg, vp.headerBG, attrs)
+	c.screen.FillRect(best, ' ', fg, vp.headerBG, 0)
+	c.screen.DrawTruncated(best.X, best.Y, best.W, text, fg, vp.headerBG, attrs)
 }
 
-func (a *App) drawLockedOverlayBadge(vis render.Rect, reason string, pal render.Palette) {
+func (frame *chrome) drawLockedOverlayBadge(vis render.Rect, reason string, pal render.Palette) {
 	candidates := []string{
 		" ⊘ LOCKED · " + reason + " ",
 		" ⊘ LOCKED ",
@@ -467,7 +467,7 @@ func (a *App) drawLockedOverlayBadge(vis render.Rect, reason string, pal render.
 	}
 	cy := vis.Y + vis.H/2
 	cx := vis.X + (vis.W-chosenW)/2
-	a.screen.DrawText(cx, cy, vis.X+vis.W-cx, chosen, pal.Amber, pal.SurfaceHi, vt.AttrBold)
+	frame.screen.DrawText(cx, cy, vis.X+vis.W-cx, chosen, pal.Amber, pal.SurfaceHi, vt.AttrBold)
 }
 
 func betterTermOwner(a, b resolvedViewport) bool {

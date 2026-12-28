@@ -11,6 +11,7 @@ import (
 	"bright/internal/page/declarative"
 	"bright/internal/page/refpill"
 	"bright/internal/render"
+	"bright/internal/tui/presenter"
 	"bright/internal/tui/value"
 )
 
@@ -19,28 +20,36 @@ var viewRecord []byte
 
 var text, toned, flag = declarative.Text, declarative.Toned, declarative.Flag
 
-// sight is what the picture that is drawn now shows of a page.
+// sight is what one picture shows of a page.
 type sight struct {
-	ruler   *render.Screen // it only tells how wide something gets
 	rec     domain.Record
 	lines   []line
 	at, top int // of the lines: the one with the cursor, and the first one in sight
 	rows    int // so many are in sight
-	area    render.Rect
+}
+
+func (p *Page) withHost() *Page {
+	see := &sight{}
+	p.host = declarative.New(declarative.Spec{
+		View: viewRecord, Arrange: presenter.NewList, Painters: p.painters(see),
+		Read: func(s page.Snapshot) declarative.Reading { return p.read(see, s) },
+		Do:   func(page.Intent, page.Snapshot) ([]page.Effect, bool) { return nil, false },
+	})
+	return p
 }
 
 func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
-	p.sight.area = c.Area
+	*p.area = c.Area
 	p.host.Draw(c, s)
 }
 
 // read gives the host the lines in sight. The page scrolls by itself, since its cursor follows what it is on.
-func (p *Page) read(s page.Snapshot) declarative.Reading {
+func (p *Page) read(see *sight, s page.Snapshot) declarative.Reading {
 	rec, ok := p.open(s)
 	if !ok {
 		return declarative.Reading{Values: func() []value.Field { return []value.Field{flag("missing", true)} }}
 	}
-	see, keys, area := p.sight, takesKeys(s), p.sight.area
+	keys, area := takesKeys(s), *p.area
 	_, stage := p.rail.Split(area)
 	lines, viewH := p.lines(rec, textWidth(stage.W), s), textHeight(area.H)
 	see.rec, see.lines, see.at = rec, lines, p.scroll.At(len(lines))
@@ -50,16 +59,17 @@ func (p *Page) read(s page.Snapshot) declarative.Reading {
 	}
 	inSight := lines[see.top:min(len(lines), see.top+viewH)]
 	see.rows = len(inSight)
-	out := declarative.Reading{Values: func() []value.Field { return p.values(rec, textWidth(area.W), s) }}
+	out := declarative.Reading{Values: func() []value.Field { return p.values(see, textWidth(area.W), s) }}
 	for i, l := range inSight {
 		cursor := keys && see.top+i == see.at && !p.rail.Focused()
-		out.Lines = append(out.Lines, declarative.Line{Key: strconv.Itoa(i), Values: func() []value.Field { return l.values(cursor) }})
+		out.Lines = append(out.Lines, declarative.Line{Key: strconv.Itoa(i), Values: func() []value.Field { return lineValues(l, cursor) }})
 	}
 	return out
 }
 
-func (p *Page) values(rec domain.Record, width int, s page.Snapshot) []value.Field {
+func (p *Page) values(see *sight, width int, s page.Snapshot) []value.Field {
 	var meta []string
+	rec := see.rec
 	if slug := rec.StringProp("slug"); slug != "" {
 		meta = append(meta, slug)
 	}
@@ -75,16 +85,16 @@ func (p *Page) values(rec domain.Record, width int, s page.Snapshot) []value.Fie
 	}
 	return []value.Field{
 		text("kind", cmp.Or(rec.StringProp("pageKind"), "markdown")), flag("pinned", rec.BoolProp("pinned")),
-		text("ticks", ticks.String()), text("ticksTone", ticks.tone()), text("title", rec.Title()), text("meta", strings.Join(meta, " · ")),
-		{Name: "dotsW", Value: value.IntOf(width - page.DrawRightDots(p.sight.ruler, 12, width, -1, rec, 0, render.Palette{}, s))},
-		flag("rail", p.rail.Shown()), text("keys", p.footer(s)),
+		text("ticks", countText(ticks)), text("ticksTone", countTone(ticks)), text("title", rec.Title()), text("meta", strings.Join(meta, " · ")),
+		{Name: "dotsW", Value: value.IntOf(width - page.DrawRightDots(p.ruler, 12, width, -1, rec, 0, render.Palette{}, s))},
+		flag("rail", p.rail.Shown()), text("keys", p.footer(see, s)),
 	}
 }
 
 // footer names the keys that work now.
-func (p *Page) footer(s page.Snapshot) string {
+func (p *Page) footer(see *sight, s page.Snapshot) string {
 	foot := "j/k/ctrl+u/d scroll · gg/G top/bottom · e edit · g r relate · g v pages · ctrl+o back"
-	if see := p.sight; takesKeys(s) && len(see.lines) > 0 {
+	if takesKeys(s) && len(see.lines) > 0 {
 		foot = hint(see.lines[see.at]) + " · J/K next place · e edit · g v pages · ctrl+o back"
 	}
 	switch {
@@ -96,19 +106,18 @@ func (p *Page) footer(s page.Snapshot) string {
 	return foot
 }
 
-func (l line) values(cursor bool) []value.Field {
+func lineValues(l line, cursor bool) []value.Field {
 	return []value.Field{
 		flag("cursor", cursor), flag("lit", cursor && l.act.kind != actNone), flag("raised", l.raised), flag("rule", l.rule),
 		flag("rich", l.rich != nil), text("lead", l.lead), flag("tabs", len(l.tabs) > 0),
 		toned("text", l.text, l.tone), flag("bold", l.weight == "bold"), flag("italic", l.weight == "italic"),
-		text("count", l.count.String()), text("countTone", l.count.tone()), text("after", l.after),
+		text("count", countText(l.count)), text("countTone", countTone(l.count)), text("after", l.after),
 	}
 }
 
 // painters draw what a view has no words for: texts with pills in them, any number of tabs, and what the
 // pages share.
-func (p *Page) painters() map[string]declarative.Painter {
-	see := p.sight
+func (p *Page) painters(see *sight) map[string]declarative.Painter {
 	return map[string]declarative.Painter{
 		"rich": func(at declarative.Place) {
 			look := refpill.Look{FG: at.Fore, BG: at.Back, Attrs: at.Attrs}

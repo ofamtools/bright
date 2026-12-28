@@ -35,9 +35,8 @@ func fit(s string, w int) string {
 	return runewidth.Truncate(s, w, "…")
 }
 
-// sight is what the picture that is drawn now shows of a form.
+// sight is what one picture shows of a form.
 type sight struct {
-	area render.Rect
 	pl   plan
 	top  int
 	rows []seen // one for each line of the host
@@ -53,13 +52,18 @@ type seen struct {
 	prose   []view.RichLine
 }
 
-func newHost(p *Page) *declarative.Host {
-	noop := func(page.Intent, page.Snapshot) ([]page.Effect, bool) { return nil, false }
-	return declarative.New(declarative.Spec{View: viewRecord, Arrange: presenter.NewList, Read: p.read, Do: noop, Painters: p.painters()})
+func (p *Page) withHost() *Page {
+	see := &sight{}
+	p.host = declarative.New(declarative.Spec{
+		View: viewRecord, Arrange: presenter.NewList, Painters: p.painters(see),
+		Read: func(s page.Snapshot) declarative.Reading { return p.read(see, s) },
+		Do:   func(page.Intent, page.Snapshot) ([]page.Effect, bool) { return nil, false },
+	})
+	return p
 }
 
 func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
-	p.sight.area = c.Area
+	p.area = c.Area
 	if p.flip && (len(p.fields) == 0 || c.Area.H < 1) {
 		return
 	}
@@ -67,20 +71,19 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 }
 
 // read gives the host the fields in sight. The form scrolls by itself, since the focused field stays in view.
-func (p *Page) read(s page.Snapshot) declarative.Reading {
-	see := p.sight
+func (p *Page) read(see *sight, s page.Snapshot) declarative.Reading {
 	see.rows = nil
 	if p.flip {
 		see.rows = []seen{{fld: p.displayField(p.fields[0], s), focused: true}}
-		return declarative.Reading{Values: func() []value.Field { return p.flipValues(s) }}
+		return declarative.Reading{Values: func() []value.Field { return p.flipValues(see, s) }}
 	}
-	see.pl = p.plan(see.area, s)
+	see.pl = p.plan(p.area, s)
 	see.top = p.firstField(see.pl, s)
-	out := declarative.Reading{Values: func() []value.Field { return p.frameValues(s) }}
+	out := declarative.Reading{Values: func() []value.Field { return p.frameValues(see, s) }}
 	add := func(row seen) {
 		see.rows = append(see.rows, row)
 		out.Lines = append(out.Lines, declarative.Line{
-			Key: strconv.Itoa(len(see.rows)), Height: row.h, Values: func() []value.Field { return p.rowValues(row, s) },
+			Key: strconv.Itoa(len(see.rows)), Height: row.h, Values: func() []value.Field { return p.rowValues(see.pl, row, s) },
 		})
 	}
 	cur := clamp(p.fieldIdx, len(p.fields))
@@ -99,8 +102,8 @@ func (p *Page) read(s page.Snapshot) declarative.Reading {
 	return out
 }
 
-func (p *Page) flipValues(s page.Snapshot) []value.Field {
-	hint, area := p.placeHint(s)+"enter edit · esc back", p.sight.area
+func (p *Page) flipValues(see *sight, s page.Snapshot) []value.Field {
+	hint, area := p.placeHint(s)+"enter edit · esc back", p.area
 	if p.editingText {
 		hint = "enter save · shift+enter newline · esc back"
 	}
@@ -109,13 +112,12 @@ func (p *Page) flipValues(s page.Snapshot) []value.Field {
 	}
 	return []value.Field{
 		flag("flip", true), flag("editing", p.editingText), flag("failed", p.errMsg != ""), text("hint", hint),
-		text("label", fit(p.sight.rows[0].fld.Label, area.W/3)), text("count", p.caretLine(area.W-1, area.H-1, s)),
+		text("label", fit(see.rows[0].fld.Label, area.W/3)), text("count", p.caretLine(area.W-1, area.H-1, s)),
 	}
 }
 
 // frameValues are what stands around the fields.
-func (p *Page) frameValues(s page.Snapshot) []value.Field {
-	see := p.sight
+func (p *Page) frameValues(see *sight, s page.Snapshot) []value.Field {
 	heading, mode := p.rec.Title(), " FORM NAV "
 	hint := "alt+v layout: " + see.pl.layout + " · e edit · j/k/tab field · space/h/l adjust · esc close"
 	foot := p.placeHint(s) + "j/k or tab move · space/h/l toggle/cycle/step · enter pick/edit · esc close"
@@ -134,7 +136,7 @@ func (p *Page) frameValues(s page.Snapshot) []value.Field {
 		foot = p.placeHint(s) + "ctrl+s submit · enter edit/pick · esc back"
 	}
 	out := []value.Field{
-		text("heading", fit(heading, see.area.W-24)), text("mode", mode), text("hint", hint), text("foot", foot),
+		text("heading", fit(heading, p.area.W-24)), text("mode", mode), text("hint", hint), text("foot", foot),
 		flag("editing", p.editingText), flag("failed", failed), number("barH", see.pl.bar), number("barInputH", see.pl.bar-1),
 	}
 	if see.pl.bar > 0 {
@@ -146,8 +148,7 @@ func (p *Page) frameValues(s page.Snapshot) []value.Field {
 	return out
 }
 
-func (p *Page) rowValues(row seen, s page.Snapshot) []value.Field {
-	pl := p.sight.pl
+func (p *Page) rowValues(pl plan, row seen, s page.Snapshot) []value.Field {
 	if row.blank {
 		return []value.Field{number("h", row.h)}
 	}
@@ -187,14 +188,13 @@ func (p *Page) caretLine(w, h int, s page.Snapshot) string {
 
 // painters draw what a view has no words for: the widget of a value, texts with pills in them, the caret, and
 // colors that a noun has by itself.
-func (p *Page) painters() map[string]declarative.Painter {
-	see := p.sight
+func (p *Page) painters(see *sight) map[string]declarative.Painter {
 	row := func(at declarative.Place) seen { return see.rows[max(0, at.Line)] }
 	return map[string]declarative.Painter{
 		"field": func(at declarative.Place) {
 			at.Canvas.Screen.AddHit(render.HitZone{Rect: at.Rect, Scope: "modal", Kind: "field", ID: row(at).fld.Name, Index: row(at).idx})
 		},
-		"value": func(at declarative.Place) { p.drawValue(at, row(at)) },
+		"value": func(at declarative.Place) { p.drawValue(at, row(at), see.pl.layout) },
 		"prose": func(at declarative.Place) { drawProse(at, row(at).prose) },
 		"editor": func(at declarative.Place) {
 			if at.Rect.H > 0 {
@@ -220,7 +220,7 @@ func (p *Page) painters() map[string]declarative.Painter {
 	}
 }
 
-func (p *Page) drawValue(at declarative.Place, row seen) {
+func (p *Page) drawValue(at declarative.Place, row seen, layout string) {
 	r, fld := at.Rect, row.fld
 	if r.H < 1 {
 		return
@@ -234,7 +234,7 @@ func (p *Page) drawValue(at declarative.Place, row seen) {
 			drawExpandedTextField(at.Canvas.Screen, r.X, r.Y, r.W, r.H, domain.FormatValue(fld.Value), at.Back, pal, pills)
 			return
 		}
-		if p.sight.pl.layout == LayoutEditorial && !row.focused {
+		if layout == LayoutEditorial && !row.focused {
 			fld = chosenOnly(fld)
 		}
 	}

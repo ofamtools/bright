@@ -40,7 +40,7 @@ func newDictationApp(t *testing.T) (a *App, hold string) {
 func dictationShown(t *testing.T, a *App) page.Facts {
 	t.Helper()
 	p, ok := a.hosted.dialogOf(overlayDictation)
-	if !ok || !a.dictationOpen() {
+	if !ok || !a.over.dictationOpen() {
 		t.Fatal("the dictation modal is not open")
 	}
 	return p.Facts(newPageSnapshot(a))
@@ -86,8 +86,8 @@ func TestDictationKeysReachTheModalAndLeaveThePageModeAlone(t *testing.T) {
 			t.Errorf("after esc: insert %v, the page is in %s, want %s", a.ui.overlayInsert, a.ui.majorMode, mode)
 		}
 		pressKeys(a, "i", "alt+enter")
-		if a.dialogOpen() || a.ui.majorMode != mode {
-			t.Errorf("after sending: open %v, the page is in %s, want %s", a.dialogOpen(), a.ui.majorMode, mode)
+		if a.over.dialogOpen() || a.ui.majorMode != mode {
+			t.Errorf("after sending: open %v, the page is in %s, want %s", a.over.dialogOpen(), a.ui.majorMode, mode)
 		}
 	}
 }

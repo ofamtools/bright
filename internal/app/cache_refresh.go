@@ -16,7 +16,7 @@ import (
 // refreshCacheIfNeeded brings what the pages show up to date with the store. It works out again
 // only what the last writes touched: the first time that is everything.
 func (a *App) refreshCacheIfNeeded() {
-	search, project, themed := a.listSearch(), a.ui.activeProject(), a.themeProject()
+	search, project, themed := a.search.listSearch(), a.ui.activeProject(), a.themeProject()
 	c := a.ui.lists()
 	texts := a.turnTexts.news()
 	if !texts && c.shows(a.store.Epoch(), search, project, themed) {
@@ -27,31 +27,31 @@ func (a *App) refreshCacheIfNeeded() {
 	a.taskIndex.load(c.relations(""), changed)
 	c.takeSettings(changed)
 
-	text, replies := a.pageSearch(), a.settingBool(domain.AllRepliesSetting, false)
+	text, replies := a.ui.pageSearch(), a.ui.settingBool(domain.AllRepliesSetting, false)
 	var mode domain.FilterModeSpec
-	if a.keepsRows() {
+	if a.search.keepsRows() {
 		text = "" // a search marks its matches and hides no row
 	}
 	if text != "" {
-		mode = a.filterModeFor("*")
+		mode = a.search.filterModeFor("*")
 	}
 	in := listInputs{
 		search: text, mode: mode, tag: a.ui.activeTag(), project: project,
-		archived: a.settingBool("ui.show_archived", false), replies: replies,
+		archived: a.ui.settingBool("ui.show_archived", false), replies: replies,
 	}
-	c.showing(a.listSearch(), project, themed) // the setting for the mode may be another one now
-	stale := c.staleLists(in, changed, texts, a.dataVersion())
+	c.showing(a.search.listSearch(), project, themed) // the setting for the mode may be another one now
+	stale := c.staleLists(in, changed, texts, a.lib.dataVersion())
 	c.loadProjects(stale)
-	c.indexProjects(&a.projectIdx, stale, a.dataVersion(), &a.taskIndex)
+	c.indexProjects(&a.projectIdx, stale, a.lib.dataVersion(), &a.taskIndex)
 	a.turnTexts.joinAll(replies)
 	belongs := c.belongTo(project, func(r domain.Record) bool { return a.projectIdx.belongsTo(r, project) })
 	c.loadLists(stale, belongs, a.turnTexts.shown)
 	c.loadTracks(stale)
 	a.found.forget()
 
-	pomo, _ := a.activePomodoro()
-	c.loadPalette(themed, a.settingBool("ui.project_theme", true), pomo)
-	if keys, news := c.newKeys(changed, a.applyMuxLeaderBindings(a.keysForThisVersion(ctx, c.list("binding")))); news {
+	pomo, _ := a.ui.activePomodoro()
+	c.loadPalette(themed, a.ui.settingBool("ui.project_theme", true), pomo)
+	if keys, news := c.newKeys(changed, a.guide.applyMuxLeaderBindings(a.keysForThisVersion(ctx, c.list("binding")))); news {
 		a.keymap.Reload(a.catalog, keys)
 	}
 }
@@ -59,8 +59,8 @@ func (a *App) refreshCacheIfNeeded() {
 // applyMuxLeaderBindings rewrites builtin default `ctrl+a ...` leader chords to the
 // configured `mux.leader` setting without overriding custom user bindings or colliding
 // with normal-mode single-key motions (such as `ctrl+b` page-up).
-func (a *App) applyMuxLeaderBindings(records []domain.Record) []domain.Record {
-	leader := a.muxLeader()
+func (g *actionGuide) applyMuxLeaderBindings(records []domain.Record) []domain.Record {
+	leader := g.ui.muxLeader()
 	if leader == domain.DefaultMuxLeader {
 		return records
 	}
@@ -93,7 +93,7 @@ func (a *App) applyMuxLeaderBindings(records []domain.Record) []domain.Record {
 		}
 		out = append(out, rec)
 	}
-	for _, b := range a.catalog.DefaultBindings() {
+	for _, b := range g.catalog.DefaultBindings() {
 		if !liveIDs[b.ID] || seen[b.ID] || !strings.HasPrefix(b.Key, oldPrefix) {
 			continue
 		}
@@ -113,7 +113,7 @@ func (a *App) applyMuxLeaderBindings(records []domain.Record) []domain.Record {
 		})
 	}
 	if rewriteNormalCopyMode && !seen["spec.pane.copy_mode"] {
-		if sp, ok := a.catalog.Get("pane.copy_mode"); ok && strings.HasPrefix(sp.DefaultKey, oldPrefix) {
+		if sp, ok := g.catalog.Get("pane.copy_mode"); ok && strings.HasPrefix(sp.DefaultKey, oldPrefix) {
 			out = append(out, domain.Record{
 				ID:   "spec.pane.copy_mode",
 				Kind: "binding",

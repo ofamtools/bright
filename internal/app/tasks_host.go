@@ -21,11 +21,11 @@ func (a *App) mainSize() (w, h, fullW int) {
 	return w, sh, sw
 }
 
-func (a *App) trackedTasks(ref domain.Ref) []string {
-	return a.ui.tracksOf(ref)
+func (u *uiState) trackedTasks(ref domain.Ref) []string {
+	return u.tracksOf(ref)
 }
 
-func (a *App) taskTreeRecords() []domain.Record { return a.ui.cachedTaskTree() }
+func (u *uiState) taskTreeRecords() []domain.Record { return u.cachedTaskTree() }
 
 func (a *App) tasksFacts() page.Facts {
 	f, _ := a.factsOf(pageTasks)
@@ -41,14 +41,14 @@ func (a *App) taskCursorIdx() int {
 
 // openedTask is the task whose own list the Tasks page shows, while it does.
 func (a *App) openedTask() (domain.Record, bool) {
-	if !a.ui.onPage(pageTasks) || a.tasksModalOpen() {
+	if !a.ui.onPage(pageTasks) || a.ui.tasksModalOpen() {
 		return domain.Record{}, false
 	}
 	id := a.tasksFacts().Extra["openTask"]
 	if id == "" {
 		return domain.Record{}, false
 	}
-	return a.storedRecord(domain.Ref{Kind: "task", ID: id})
+	return a.lib.storedRecord(domain.Ref{Kind: "task", ID: id})
 }
 
 // pasteBeside says where a task pasted at rec goes: after it, or into the opened task from its
@@ -60,7 +60,9 @@ func (a *App) pasteBeside(rec domain.Record) (param, id string) {
 	return "afterId", rec.ID
 }
 
-func (a *App) tasksModalOpen() bool { return a.ui.showsOverlay(overlayTasks) }
+func (u *uiState) tasksModalOpen() bool { return u.showsOverlay(overlayTasks) }
+
+func (a *App) tasksModalOpen() bool { return a.ui.tasksModalOpen() }
 
 func (a *App) openTasksModal() {
 	a.resetPrefixes()
@@ -87,8 +89,8 @@ func (a *App) hubAction(id string, args map[string]any) bool {
 	if !strings.HasPrefix(id, "task.hub_") {
 		return false
 	}
-	if (id == "task.hub_compose" || id == "task.hub_pick_target") && (!a.ui.onPage(pageTasks) || a.tasksModalOpen()) {
-		a.setStatus("Select a task and open the hub (g H, 88 columns)", false)
+	if (id == "task.hub_compose" || id == "task.hub_pick_target") && (!a.ui.onPage(pageTasks) || a.ui.tasksModalOpen()) {
+		a.ui.setStatus("Select a task and open the hub (g H, 88 columns)", false)
 		return true
 	}
 	var arg string
@@ -137,14 +139,14 @@ func (a *App) insertTaskForPage(p page.Page, e page.InsertTask) {
 	}
 	var inheritProjs []string
 	if e.ParentID == "" {
-		if activeProj := a.activeProjectID(); activeProj != "" {
+		if activeProj := a.ui.activeProjectID(); activeProj != "" {
 			inheritProjs = append(inheritProjs, activeProj)
 		}
 	}
 	if len(inheritProjs) > 0 {
 		props["projectId"] = inheritProjs[0]
 	}
-	scopeProjs, bindScopeID := a.applyActiveScopeToNewTaskProps(props, e.ParentID)
+	scopeProjs, bindScopeID := a.lib.applyActiveScopeToNewTaskProps(props, e.ParentID)
 	for _, sp := range scopeProjs {
 		if !slices.Contains(inheritProjs, sp) {
 			inheritProjs = append(inheritProjs, sp)
@@ -152,7 +154,7 @@ func (a *App) insertTaskForPage(p page.Page, e page.InsertTask) {
 	}
 	newRec, err := a.store.Create(ctx, "task", "", props)
 	if err != nil {
-		a.setStatus("Create task failed: "+err.Error(), true)
+		a.ui.setStatus("Create task failed: "+err.Error(), true)
 		return
 	}
 	if e.ParentID != "" {
@@ -162,14 +164,14 @@ func (a *App) insertTaskForPage(p page.Page, e page.InsertTask) {
 		_, _ = a.store.Relate(ctx, newRec.Ref(), "in_project", domain.Ref{Kind: "project", ID: pid}, nil)
 	}
 	if bindScopeID != "" {
-		a.bindTaskToScopeRecord(ctx, bindScopeID, newRec.Ref())
+		a.lib.bindTaskToScopeRecord(ctx, bindScopeID, newRec.Ref())
 	}
-	allSibs := a.taskTreeRecords()
+	allSibs := a.ui.taskTreeRecords()
 	if len(allSibs) == 0 {
 		allSibs = a.ui.cachedTasks()
 	}
 	siblings := slices.DeleteFunc(slices.Clone(allSibs), func(t domain.Record) bool { return t.StringProp("parentId") != e.ParentID })
-	a.renumber(ctx, placeBeside(siblings, newRec, e.AnchorID, e.Above))
+	a.ui.renumber(ctx, placeBeside(siblings, newRec, e.AnchorID, e.Above))
 	a.refreshCacheIfNeeded()
 	a.do(p, page.Created{Record: newRec})
 }

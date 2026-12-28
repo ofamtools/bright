@@ -218,7 +218,7 @@ func TestPrototypeActionsWorkWithoutKeys(t *testing.T) {
 func TestPrototypeKeysYieldToTheTasksDrawer(t *testing.T) {
 	h := newPrototypesUI(t)
 	h.press("T", "j", "l")
-	if !h.a.tasksModalOpen() {
+	if !h.a.ui.tasksModalOpen() {
 		t.Fatalf("expected Tasks modal to remain open and trap focus on l")
 	}
 	h.press("esc")

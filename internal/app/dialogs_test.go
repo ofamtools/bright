@@ -41,7 +41,7 @@ func formPage(a *App) (*form.Page, bool) {
 }
 
 func dropdownPage(a *App) (*form.Dropdown, bool) {
-	return a.activeDropdownPage()
+	return a.over.activeDropdownPage()
 }
 
 func confirmPage(a *App) *confirm.Dialog {
@@ -66,7 +66,7 @@ func TestInputDialogKeepsTextThatWasNotSent(t *testing.T) {
 	typeKeys(a, "half")
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})
-	if a.dialogOpen() || a.ui.overlayInsert {
+	if a.over.dialogOpen() || a.ui.overlayInsert {
 		t.Fatal("the dialog is still open")
 	}
 	open()

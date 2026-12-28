@@ -29,21 +29,21 @@ func (a *App) feedCoordination() {
 	}
 	f, _ := a.factsOf(pageCoordination)
 	repo, now := f.Extra["repo"], time.Now()
-	if !a.boards.begin(a.store.Epoch(), a.hostedWakeDue(now) || repo == "", now) {
+	if !a.boards.begin(a.store.Epoch(), a.over.hostedWakeDue(now) || repo == "", now) {
 		return
 	}
 	a.tell(pageCoordination, page.ReadingBoards{})
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), coordinationTimeout)
 		defer cancel()
-		boards, err := a.readCoordination(ctx, repo)
+		boards, err := a.guide.readCoordination(ctx, repo)
 		a.boards.finish(page.ShowBoards{Boards: boards, Err: err})
 		a.markDirty()
 	}()
 }
 
-func (a *App) readCoordination(ctx context.Context, repoID string) ([]domain.WorkBoard, error) {
-	recs, err := coordination.Load(ctx, a.store, a.dispatcher.PaneOpen())
+func (g *actionGuide) readCoordination(ctx context.Context, repoID string) ([]domain.WorkBoard, error) {
+	recs, err := coordination.Load(ctx, g.store, g.dispatcher.PaneOpen())
 	if err != nil {
 		return nil, err
 	}
@@ -70,7 +70,7 @@ func (a *App) feedCheckouts() {
 	}
 	f, _ := a.hostedFacts()
 	now := time.Now()
-	if !a.checkouts.begin(0, a.hostedWakeDue(now) || f.Extra["loaded"] == "", now) {
+	if !a.checkouts.begin(0, a.over.hostedWakeDue(now) || f.Extra["loaded"] == "", now) {
 		return
 	}
 	a.tellShown(page.ReadingBoards{})
@@ -89,6 +89,6 @@ func (a *App) feedCheckouts() {
 }
 
 // coordinationInNavigation is the setting that shows the page in the page picker and the pins.
-func (a *App) coordinationInNavigation() bool {
-	return a.settingBool(domain.CoordinationPageSetting, true)
+func (u *uiState) coordinationInNavigation() bool {
+	return u.settingBool(domain.CoordinationPageSetting, true)
 }

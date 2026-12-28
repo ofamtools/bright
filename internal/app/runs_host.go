@@ -139,7 +139,7 @@ func (a *App) readFollowed(now time.Time) {
 // runsThatNeedYou is the number beside Pipelines in the list of pages. The runs are read again
 // only when one of them changed, or when time may have made one silent.
 func (a *App) runsThatNeedYou() int {
-	if !a.pipelinesPageOn() {
+	if !a.ui.pipelinesPageOn() {
 		return 0
 	}
 	sum := fnv.New64a()
@@ -147,11 +147,11 @@ func (a *App) runsThatNeedYou() int {
 		_, _ = sum.Write(binary.LittleEndian.AppendUint64([]byte(text), uint64(n)))
 	}
 	there := map[string]bool{}
-	for rec := range a.cachedRecords("run") {
+	for rec := range a.lib.cachedRecords("run") {
 		there[rec.ID] = true
 		add(rec.ID, rec.UpdatedAt.UnixNano())
 	}
-	grouped := a.settingBool(domain.PipelinesGroupSetting, true)
+	grouped := a.ui.settingBool(domain.PipelinesGroupSetting, true)
 	if len(there) == 0 {
 		a.runs.forget(there)
 		if !grouped { // else a branch can need you before anything ran

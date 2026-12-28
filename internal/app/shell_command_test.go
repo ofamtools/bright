@@ -87,7 +87,7 @@ func TestBangBindingOpensShellModalFromAnyPageAndRunsCommand(t *testing.T) {
 	for _, pg := range []pageID{pageFocus, pageFeed, pageData} {
 		a.ui.page = pg
 		a.HandleKeyForTest(keymap.Key{Name: "!", Rune: '!'})
-		if a.ui.overlay != overlayInput || !a.dialogOpen() || dialogTitle(a) != "Run Shell Command" {
+		if a.ui.overlay != overlayInput || !a.over.dialogOpen() || dialogTitle(a) != "Run Shell Command" {
 			t.Fatalf("page %s: expected `!` to open Run Shell Command input modal, got overlay=%q dialog=%+v", pg, a.ui.overlay, dialogTitle(a))
 		}
 		// Close modal (Esc -> normal, Esc -> close).
@@ -101,16 +101,16 @@ func TestBangBindingOpensShellModalFromAnyPageAndRunsCommand(t *testing.T) {
 	// Verify `!` also works inside Tasks modal (`T`).
 	a.ui.page = pageTasks
 	a.HandleKeyForTest(keymap.Key{Name: "T", Rune: 'T'})
-	if !a.tasksModalOpen() {
+	if !a.ui.tasksModalOpen() {
 		t.Fatalf("expected Tasks modal open")
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "!", Rune: '!'})
-	if a.ui.overlay != overlayInput || !a.dialogOpen() || dialogTitle(a) != "Run Shell Command" {
+	if a.ui.overlay != overlayInput || !a.over.dialogOpen() || dialogTitle(a) != "Run Shell Command" {
 		t.Fatalf("Tasks modal: expected `!` to open Run Shell Command modal, got overlay=%q", a.ui.overlay)
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})
-	if !a.tasksModalOpen() { // the dialog closes, the Tasks modal under it stays
+	if !a.ui.tasksModalOpen() { // the dialog closes, the Tasks modal under it stays
 		t.Fatalf("expected esc esc to go back to the Tasks modal, got overlay=%q", a.ui.overlay)
 	}
 	a.closeTasksModal()
@@ -276,7 +276,7 @@ func TestSavedCLICommandsStarredModalOpensNewShellAndRunsCommand(t *testing.T) {
 	a.ui.page = pageFocus
 	a.HandleKeyForTest(keymap.Key{Name: "g", Rune: 'g'})
 	a.HandleKeyForTest(keymap.Key{Name: "!", Rune: '!'})
-	if a.ui.overlay != overlayPicker || !a.dialogOpen() || dialogTitle(a) != "Starred CLI Commands" {
+	if a.ui.overlay != overlayPicker || !a.over.dialogOpen() || dialogTitle(a) != "Starred CLI Commands" {
 		t.Fatalf("expected g ! to open Starred CLI Commands modal, got overlay=%q picker=%q", a.ui.overlay, dialogTitle(a))
 	}
 	items := pickerItems(a)
@@ -332,7 +332,7 @@ func TestSavedCLICommandsStarredModalOpensNewShellAndRunsCommand(t *testing.T) {
 	a.ui.page = pageTasks
 	a.HandleKeyForTest(keymap.Key{Name: "g", Rune: 'g'})
 	a.HandleKeyForTest(keymap.Key{Name: "!", Rune: '!'})
-	if a.ui.overlay != overlayPicker || !a.dialogOpen() {
+	if a.ui.overlay != overlayPicker || !a.over.dialogOpen() {
 		t.Fatalf("expected g ! to work from Tasks page too")
 	}
 	foundNewlyStarred := false

@@ -134,7 +134,7 @@ func TestSystemPageAlwaysAsksBeforeItStops(t *testing.T) {
 	u.waitFor("leftover-a")
 	u.waitFor("o-df is not installed")
 
-	if u.press("x"); u.a.dialogOpen() || !strings.Contains(u.screen(), "is kept: The pane is at work") {
+	if u.press("x"); u.a.over.dialogOpen() || !strings.Contains(u.screen(), "is kept: The pane is at work") {
 		t.Fatalf("the program of a pane at work is not offered:\n%s", u.screen())
 	}
 	u.press("l", "j")
@@ -194,13 +194,13 @@ func TestAStrayYesStopsNothing(t *testing.T) {
 		u.screen()
 		time.Sleep(testSettle / 6)
 	}
-	if got := c.did(); len(got) > 0 || !u.a.dialogOpen() {
+	if got := c.did(); len(got) > 0 || !u.a.over.dialogOpen() {
 		t.Fatalf("a held y did %v", got)
 	}
 	u.press("n")
 	u.waitFor("Stop It")
 	u.press("n")
-	if u.screen(); u.a.dialogOpen() {
+	if u.screen(); u.a.over.dialogOpen() {
 		t.Fatal("a third question came from nowhere")
 	}
 
@@ -209,7 +209,7 @@ func TestAStrayYesStopsNothing(t *testing.T) {
 	u.waitFor("you left the page")
 	u.press("y")
 	u.a.switchPage(pageSystem)
-	if u.screen(); u.a.dialogOpen() || len(c.did()) > 0 {
+	if u.screen(); u.a.over.dialogOpen() || len(c.did()) > 0 {
 		t.Errorf("the question followed the owner, or the y did %v", c.did())
 	}
 }
@@ -233,8 +233,8 @@ func TestAgentKeysAskInTheBackground(t *testing.T) {
 	}
 	for end := time.Now().Add(5 * time.Second); len(u.list("decision")) == 0 && time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
 	}
-	if u.screen(); len(u.list("decision")) != 1 || u.a.dialogOpen() || len(c.did()) > 0 {
-		t.Errorf("%d decisions, a question on the screen: %v, done %v", len(u.list("decision")), u.a.dialogOpen(), c.did())
+	if u.screen(); len(u.list("decision")) != 1 || u.a.over.dialogOpen() || len(c.did()) > 0 {
+		t.Errorf("%d decisions, a question on the screen: %v, done %v", len(u.list("decision")), u.a.over.dialogOpen(), c.did())
 	}
 }
 
@@ -340,7 +340,7 @@ func TestALongQuestionHasToBeRead(t *testing.T) {
 	u.press("y") // also before the first frame
 	for _, keys := range [][]string{{"y"}, {"tab", "enter", "tab"}, {"G", "y"}, {"g", "g", "y"}} {
 		u.screen()
-		if u.press(keys...); yes || !u.a.dialogOpen() {
+		if u.press(keys...); yes || !u.a.over.dialogOpen() {
 			t.Fatalf("%v was a yes to a text that nobody saw", keys)
 		}
 		if back := keys[0] == "G"; back != strings.Contains(u.screen(), "k goes back to what you did not see") {
@@ -407,7 +407,7 @@ func TestAnAgentAsksTheOwnerToStop(t *testing.T) {
 	}
 	yes := map[string]any{"id": asked[0].ID, "answer": domain.Strings(asked[0].Props["choices"])[0]}
 	u.a.queue.asRemote(func() { _ = u.a.runAction("question.answer", yes) })
-	if u.screen(); u.a.dialogOpen() {
+	if u.screen(); u.a.over.dialogOpen() {
 		t.Fatal("an agent answered its own question")
 	}
 	if err := u.a.runAction("question.answer", yes); err != nil {
@@ -448,7 +448,7 @@ func TestMetersLeadToTheSystemPage(t *testing.T) {
 	}
 	u.set("setting", domain.SystemPageSetting, "value", false)
 	u.a.refreshCacheIfNeeded()
-	inPicker := slices.ContainsFunc(u.a.pagePinItems(), func(it picker.Item) bool { return it.ID == "system" })
+	inPicker := slices.ContainsFunc(u.a.lib.pagePinItems(), func(it picker.Item) bool { return it.ID == "system" })
 	if _, ok := meter(); ok || inPicker {
 		t.Errorf("the page is off, but it is in the meters (%v) or the pins (%v)", ok, inPicker)
 	}
@@ -468,7 +468,7 @@ func TestNothingIsRemovedForSeveralRowsAtOnce(t *testing.T) {
 	}
 	p, _ := h.a.hosted.page(pageResult)
 	for _, id := range []string{"system.stop", "system.free", "system.trim", "system.allow", "system.revoke", "worktree.cleanup"} {
-		if h.a.runEach(p, page.Each{Action: id, Records: trees}); h.a.dialogOpen() || h.a.run.isOn() || !strings.Contains(h.a.ui.statusMsg, "one at a time") {
+		if h.a.runEach(p, page.Each{Action: id, Records: trees}); h.a.over.dialogOpen() || h.a.run.isOn() || !strings.Contains(h.a.ui.statusMsg, "one at a time") {
 			t.Errorf("%s starts for two rows: %q", id, h.a.ui.statusMsg)
 		}
 	}
@@ -479,7 +479,7 @@ func TestNothingIsRemovedForSeveralRowsAtOnce(t *testing.T) {
 	}
 	h.a.runEach(p, page.Each{Action: "worktree.cleanup", Records: trees[:1]})
 	h.line("tree one")
-	if !h.a.dialogOpen() {
+	if !h.a.over.dialogOpen() {
 		t.Error("one row does not lead to the question")
 	}
 }

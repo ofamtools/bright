@@ -15,7 +15,6 @@ import (
 	"bright/internal/mux"
 	"bright/internal/page"
 	"bright/internal/page/form"
-	"bright/internal/page/picker"
 )
 
 var replayQuestionRe = regexp.MustCompile(`(?i)(should i|would you like|which (?:option|approach)|do you want|please confirm|approve\?|allow\?|continue\?|press enter to|\[y/n\]|\(y/n\))`)
@@ -170,7 +169,7 @@ func (a *App) captureReplayOutput(paneID string, baseline int) string {
 
 func (a *App) handleReplaySubmit(e page.ReplaySubmit) {
 	if a.mux == nil || e.Pane == "" {
-		a.setStatus("No live replay terminal connected (press o for Replay Setup)", true)
+		a.ui.setStatus("No live replay terminal connected (press o for Replay Setup)", true)
 		return
 	}
 	if a.replay == nil {
@@ -183,12 +182,12 @@ func (a *App) handleReplaySubmit(e page.ReplaySubmit) {
 	sending, err := a.dispatcher.SendToPane(a.ctxBG(), dispatch.PaneText{PaneID: e.Pane, Text: body, NoEnter: !submit})
 	if err == nil && !sending.Sent {
 		a.replay.clearActive()
-		a.setStatus("Step "+sending.Note(), true)
+		a.ui.setStatus("Step "+sending.Note(), true)
 		return
 	}
 	if err != nil {
 		a.replay.clearActive()
-		a.setStatus("Replay submit failed: "+err.Error(), true)
+		a.ui.setStatus("Replay submit failed: "+err.Error(), true)
 		return
 	}
 	taskID := ""
@@ -198,7 +197,7 @@ func (a *App) handleReplaySubmit(e page.ReplaySubmit) {
 		}
 	}
 	if taskID == "" {
-		if pRec, ok := a.savedPaneByID(e.Pane); ok {
+		if pRec, ok := a.ui.savedPaneByID(e.Pane); ok {
 			taskID = strings.TrimSpace(pRec.StringProp("taskId"))
 		}
 	}
@@ -208,12 +207,12 @@ func (a *App) handleReplaySubmit(e page.ReplaySubmit) {
 		}
 	}
 	a.scanUserPromptText(e.Pane, taskID, cmp.Or(strings.TrimSpace(e.Text), strings.TrimSpace(body)))
-	a.setStatus(fmt.Sprintf("Submitted step %d -> %s", e.StepIdx+1, e.Pane), false)
+	a.ui.setStatus(fmt.Sprintf("Submitted step %d -> %s", e.StepIdx+1, e.Pane), false)
 }
 
 func (a *App) handleReplayCapture(e page.ReplayCapture) {
 	if e.Pane == "" {
-		a.setStatus("No live replay terminal to capture", true)
+		a.ui.setStatus("No live replay terminal to capture", true)
 		return
 	}
 	base := 0
@@ -429,7 +428,7 @@ func (a *App) openReplaySetupDialog(e page.ReplaySetup) {
 		tmpl := unescapeReplayTemplateFromForm(domain.FormatValue(values["template"]))
 		paneID, harness, err := a.ensureReplayPane(target)
 		if err != nil {
-			a.setStatus("Replay target failed: "+err.Error(), true)
+			a.ui.setStatus("Replay target failed: "+err.Error(), true)
 			return
 		}
 		if a.replay == nil {
@@ -443,35 +442,6 @@ func (a *App) openReplaySetupDialog(e page.ReplaySetup) {
 			PaneID:   paneID,
 			Template: tmpl,
 		})
-	})
-}
-
-// openReplayFilePicker opens a quick picker of discovered replay JSON files (plus manual entry).
-func (a *App) openReplayFilePicker(curTarget, curTemplate string) {
-	found := discoverReplayFiles()
-	items := make([]picker.Item, 0, len(found)+2)
-	for _, full := range found {
-		items = append(items, picker.Item{
-			ID:     full,
-			Label:  filepath.Base(full),
-			Badge:  "replay",
-			Detail: full,
-			Color:  "emerald",
-		})
-	}
-	items = append(items, picker.Item{
-		ID:     "__setup__",
-		Label:  "⚙ Open full Replay Setup (File · Target · Submit)…",
-		Badge:  "setup",
-		Detail: "Configure optional file, terminal/agent harness, and submit format",
-		Color:  "cyan",
-	})
-	a.openPicker("Load Replay File", "Pick a replay JSON file or open full setup", items, func(it picker.Item) {
-		if it.ID == "__setup__" {
-			a.openReplaySetupDialog(page.ReplaySetup{Target: curTarget, Template: curTemplate})
-			return
-		}
-		a.openReplaySetupDialog(page.ReplaySetup{File: it.ID, Target: curTarget, Template: curTemplate})
 	})
 }
 

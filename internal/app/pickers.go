@@ -2,7 +2,6 @@ package app
 
 import (
 	"cmp"
-	"context"
 	"fmt"
 	"strings"
 
@@ -12,7 +11,6 @@ import (
 	"bright/internal/page/config"
 	"bright/internal/page/data"
 	"bright/internal/page/picker"
-	"bright/internal/pipeline"
 )
 
 // Universal pickers corresponding to every cycling action in bright:
@@ -54,7 +52,7 @@ func (a *App) openLayoutPicker() {
 		a.ui.setMuxLayout(it.ID)
 		a.tell(pageAgents, agents.Unzoom())
 		a.runAction("record.set", map[string]any{"kind": "setting", "id": "mux.layout", "key": "value", "value": it.ID})
-		a.setStatus("Mux layout -> "+it.ID, false)
+		a.ui.setStatus("Mux layout -> "+it.ID, false)
 	})
 }
 
@@ -150,7 +148,7 @@ func (a *App) openTaskPriorityPicker(rec domain.Record) {
 func (a *App) openPageJumpPicker() {
 	var items []picker.Item
 	seen := map[pageID]bool{}
-	std := a.standardMainPages()
+	std := a.ui.standardMainPages()
 	pages := make([]mainPage, 0, len(std))
 	for _, row := range a.pageRows() { // in the order of the list, then the hidden ones
 		for _, p := range std {
@@ -178,32 +176,32 @@ func (a *App) openPageJumpPicker() {
 		}
 		items = append(items, picker.Item{
 			ID:     "page:" + string(p.id),
-			Label:  a.mainLabel(p.id, p.label),
+			Label:  a.ui.mainLabel(p.id, p.label),
 			Badge:  badge,
 			Detail: "Workspace page (" + way + ")",
 			Color:  col,
 		})
 	}
-	items = append(items, a.workPickerItems()...)
-	if a.decisionsPageOn() {
+	items = append(items, a.search.workPickerItems()...)
+	if a.ui.decisionsPageOn() {
 		items = append(items, picker.Item{
 			ID: "page:" + string(pageMyQuestions), Label: "? My questions (What You Asked)", Badge: "g Q",
 			Detail: "Your questions in your own words, with the answers", Color: "cyan",
 		})
 	}
-	if a.pullsInNavigation() {
+	if a.ui.pullsInNavigation() {
 		items = append(items, picker.Item{
 			ID: "page:" + string(pagePulls), Label: "⑂ Pull requests (Yours and To Review)", Badge: "g h",
 			Detail: "Your pull requests: what needs you first", Color: "pink",
 		})
 	}
-	if a.noiseInNavigation() {
+	if a.ui.noiseInNavigation() {
 		items = append(items, picker.Item{
-			ID: "page:" + string(pageNoise), Label: "◉ " + a.noiseTitle() + " (What Others Want From You)", Badge: "g J",
+			ID: "page:" + string(pageNoise), Label: "◉ " + a.ui.noiseTitle() + " (What Others Want From You)", Badge: "g J",
 			Detail: "Noise, urusai, うるさい: reviews that others ask of you, what needs you first, and every read that Bright made", Color: "orange",
 		})
 	}
-	if a.byPaneInNavigation() && !a.byPaneStandardPage() {
+	if a.ui.byPaneInNavigation() && !a.ui.byPaneStandardPage() {
 		items = append(items, picker.Item{
 			ID:     "page:" + string(pageByPane),
 			Label:  "◫ By pane (What Each Pane Does and Asks)",
@@ -212,7 +210,7 @@ func (a *App) openPageJumpPicker() {
 			Color:  "cyan",
 		})
 	}
-	if a.nounsInNavigation() {
+	if a.ui.nounsInNavigation() {
 		items = append(items, picker.Item{
 			ID:     "page:" + string(pageNouns),
 			Label:  "◈ Nouns (Look, Keys & Missing Actions)",
@@ -221,14 +219,14 @@ func (a *App) openPageJumpPicker() {
 			Color:  "cyan",
 		})
 	}
-	items = append(items, a.tagsPickerItems()...)
-	items = append(items, a.branchesPickerItems()...)
-	items = append(items, a.topicsPickerItems()...)
-	items = append(items, a.helpersPickerItems()...)
-	items = append(items, a.releasesPickerItems()...)
-	items = append(items, a.resultPickerItems()...)
-	items = append(items, a.systemPickerItems()...)
-	items = append(items, a.audioPickerItems()...)
+	items = append(items, a.ui.tagsPickerItems()...)
+	items = append(items, a.ui.branchesPickerItems()...)
+	items = append(items, a.ui.topicsPickerItems()...)
+	items = append(items, a.ui.helpersPickerItems()...)
+	items = append(items, a.ui.releasesPickerItems()...)
+	items = append(items, a.ui.resultPickerItems()...)
+	items = append(items, a.ui.systemPickerItems()...)
+	items = append(items, a.ui.audioPickerItems()...)
 	items = append(items,
 		picker.Item{
 			ID:     "page:" + string(pageReplay),
@@ -273,7 +271,7 @@ func (a *App) openPageJumpPicker() {
 			Color:  "amber",
 		},
 	)
-	for _, cp := range a.customPagesList() {
+	for _, cp := range a.lib.customPagesList() {
 		badge := cmp.Or(cp.StringProp("pageKind"), "page")
 		if cp.BoolProp("pinned") {
 			badge = "📌 " + badge
@@ -315,7 +313,7 @@ func (a *App) openPageJumpPicker() {
 		case strings.HasPrefix(it.ID, "page:"):
 			target := pageID(strings.TrimPrefix(it.ID, "page:"))
 			a.switchPage(target)
-			a.setStatus("Page -> "+pageName(target), false)
+			a.ui.setStatus("Page -> "+pageName(target), false)
 			if target == pageResult {
 				a.openKept()
 			}
@@ -323,12 +321,12 @@ func (a *App) openPageJumpPicker() {
 			var idx int
 			_, _ = fmt.Sscanf(it.ID, "cfg:%d", &idx)
 			a.openHostedPage(pageConfig, config.Tab(idx))
-			a.setStatus("Config -> "+it.Label, false)
+			a.ui.setStatus("Config -> "+it.Label, false)
 		case strings.HasPrefix(it.ID, "data:"):
 			var idx int
 			_, _ = fmt.Sscanf(it.ID, "data:%d", &idx)
 			a.openHostedPage(pageData, data.Noun(idx))
-			a.setStatus("Data -> "+it.Label, false)
+			a.ui.setStatus("Data -> "+it.Label, false)
 		}
 	})
 }
@@ -336,21 +334,21 @@ func (a *App) openPageJumpPicker() {
 func (a *App) openLivePanePicker() {
 	panes := a.mux.List()
 	if len(panes) == 0 {
-		a.setStatus("No live agent panes running — press n on Agents to spawn", true)
+		a.ui.setStatus("No live agent panes running — press n on Agents to spawn", true)
 		return
 	}
 	items := make([]picker.Item, 0, len(panes))
 	for _, raw := range panes {
-		p := a.enrichPaneInfo(raw)
+		p := a.lib.enrichPaneInfo(raw)
 		detail := p.Harness
 		if p.TaskID != "" {
-			detail = "◆ " + a.taskTitleByID(p.TaskID)
+			detail = "◆ " + a.ui.taskTitleByID(p.TaskID)
 		}
 		items = append(items, picker.Item{
 			ID:     p.ID,
 			Label:  p.Title,
 			Badge:  p.Status,
-			Detail: a.waitingMark(p.ID) + detail,
+			Detail: a.mail.waitingMark(p.ID) + detail,
 			Color:  "violet",
 		})
 	}
@@ -368,12 +366,12 @@ func (a *App) jumpToPane(paneID string) {
 	}
 	a.openHostedPage(pageAgents, agents.Jump(paneID))
 	if ok {
-		a.setStatus("Focused pane -> "+pane.Title, false)
+		a.ui.setStatus("Focused pane -> "+pane.Title, false)
 	}
 }
 
 func (a *App) openPomodoroPicker() {
-	pomo, ok := a.activePomodoro()
+	pomo, ok := a.ui.activePomodoro()
 	pomoID := "pomo-default"
 	curState := "stopped"
 	title := "Pomodoro"
@@ -427,7 +425,7 @@ func (a *App) openPomodoroPicker() {
 
 func (a *App) openPipelineJumpPicker() {
 	if len(a.ui.listOf("pipeline")) == 0 {
-		a.setStatus("No pipelines defined yet — press n on Pipelines to create one", true)
+		a.ui.setStatus("No pipelines defined yet — press n on Pipelines to create one", true)
 		return
 	}
 	items := make([]picker.Item, 0, len(a.ui.listOf("pipeline")))
@@ -451,7 +449,7 @@ func (a *App) openPipelineJumpPicker() {
 		for _, pl := range a.ui.listOf("pipeline") {
 			if pl.ID == it.ID {
 				a.openHostedPage(pagePipelines, page.Show{Record: pl})
-				a.setStatus("Pipeline -> "+pl.Title(), false)
+				a.ui.setStatus("Pipeline -> "+pl.Title(), false)
 				return
 			}
 		}
@@ -487,36 +485,4 @@ func (a *App) openAttachStepPicker(pipe domain.Record) {
 		})
 	})
 	a.enablePickerCreate("step")
-}
-
-// openStepComposerPicker lets users compose a new step onto a pipeline or verb record
-// directly from live catalog actions + dynamic verbs using pipeline.ComposerActionChoices.
-func (a *App) openStepComposerPicker(target domain.Record) {
-	choices := pipeline.ComposerActionChoices(a.dispatcher.AllActionSpecs(context.Background()))
-	items := make([]picker.Item, 0, len(choices))
-	for _, c := range choices {
-		items = append(items, picker.Item{
-			ID:     c.ID,
-			Label:  c.Label,
-			Badge:  c.Badge,
-			Detail: c.Detail,
-			Color:  c.Color,
-		})
-	}
-	a.openPicker("Compose Step -> "+target.Title(), "Pick a catalog action or verb to append as a step", items, func(it picker.Item) {
-		spec, ok := a.dispatcher.ResolveActionSpec(context.Background(), it.ID)
-		if !ok {
-			a.setStatus("Unknown action "+it.ID, true)
-			return
-		}
-		step := pipeline.BuildActionStep(spec, nil)
-		steps := pipeline.AppendStep(pipeline.ParseSteps(target), step)
-		a.runAction("record.set", map[string]any{
-			"kind":  target.Kind,
-			"id":    target.ID,
-			"key":   "steps",
-			"value": pipeline.StepsToProp(steps),
-		})
-		a.setStatus("Added step: "+pipeline.FormatStepSummary(step), false)
-	})
 }

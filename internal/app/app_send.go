@@ -39,9 +39,9 @@ func (a *App) goFromOutside(name string) {
 	a.refreshCacheIfNeeded()
 	if !a.takesPage() {
 		if title, ok := a.pageTitle(name); ok {
-			a.setStatus("An agent asks you to look at "+title, false)
+			a.ui.setStatus("An agent asks you to look at "+title, false)
 		} else {
-			a.setStatus("An agent asks for a page that is not there: "+name, true)
+			a.ui.setStatus("An agent asks for a page that is not there: "+name, true)
 		}
 		return
 	}
@@ -54,17 +54,17 @@ func (a *App) goFromOutside(name string) {
 // pageTitle is the title of the page that ui.page.goto opens for a name.
 func (a *App) pageTitle(name string) (string, bool) {
 	name = strings.TrimSpace(name)
-	id := a.shownPage(pageID(strings.ToLower(name)))
+	id := a.ui.shownPage(pageID(strings.ToLower(name)))
 	for _, p := range pageOrder {
 		if p.id == id || p.num == string(id) {
-			return a.mainLabel(p.id, p.label), true
+			return a.ui.mainLabel(p.id, p.label), true
 		}
 	}
 	if title := pageName(id); title != string(id) && id != pageRelease { // one release has no page name
 		return title, true
 	}
 	if custom, ok := strings.CutPrefix(name, "page:"); ok {
-		if rec, ok := a.pageByID(custom); ok {
+		if rec, ok := a.search.pageByID(custom); ok {
 			return rec.Title(), true
 		}
 	}
@@ -79,7 +79,7 @@ func (a *App) pageTitle(name string) (string, bool) {
 			return aux.label, true
 		}
 	}
-	for _, rec := range a.customPagesList() {
+	for _, rec := range a.lib.customPagesList() {
 		if strings.EqualFold(rec.Title(), name) {
 			return rec.Title(), true
 		}

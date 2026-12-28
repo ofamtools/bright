@@ -109,7 +109,7 @@ func TestEveryPageWithAFilterModeUsesIt(t *testing.T) {
 			}
 			if !tc.modes {
 				u.press("ctrl+r")
-				if u.a.activeModalFilterMode() != filterModeFuzzy {
+				if u.a.search.activeModalFilterMode() != filterModeFuzzy {
 					t.Fatal("ctrl+r changed a mode that this page does not use")
 				}
 				return

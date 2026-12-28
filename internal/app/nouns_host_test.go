@@ -45,7 +45,7 @@ func TestNounsPageSettingNavigationInPlaceEditsAndMissingActions(t *testing.T) {
 	for _, on := range []bool{false, true} {
 		u.set("setting", domain.NounsPageSetting, "value", on)
 		u.a.refreshCacheIfNeeded()
-		pins := slices.ContainsFunc(u.a.pagePinItems(), func(it picker.Item) bool { return it.ID == "nouns" })
+		pins := slices.ContainsFunc(u.a.lib.pagePinItems(), func(it picker.Item) bool { return it.ID == "nouns" })
 		u.press("g", "j")
 		picks := slices.ContainsFunc(u.choices(), func(it picker.Item) bool { return it.ID == "page:nouns" })
 		u.press("esc", "esc")
@@ -143,21 +143,21 @@ func TestNounsPageSettingNavigationInPlaceEditsAndMissingActions(t *testing.T) {
 	// j + enter on Opens on (multi-picker), esc; j + enter on Mode (toggles minor.task back on); j + enter on Tailor (follows to Tasks).
 	u.press("enter") // enters right side on propIcon (row 0)
 	u.press("enter") // Icon prompt (starts in insert mode)
-	if !u.a.dialogOpen() || !strings.Contains(dialogTitle(u.a), "Icon for") {
+	if !u.a.over.dialogOpen() || !strings.Contains(dialogTitle(u.a), "Icon for") {
 		t.Fatalf("real enter on Icon row did not open Icon prompt: overlay=%v title=%q", u.a.ui.overlay, dialogTitle(u.a))
 	}
 	u.press("esc", "esc") // exit insert mode, then close input dialog
 	u.press("j", "enter") // Color picker
-	if !u.a.dialogOpen() || !strings.Contains(dialogTitle(u.a), "Color for") {
+	if !u.a.over.dialogOpen() || !strings.Contains(dialogTitle(u.a), "Color for") {
 		t.Fatalf("real enter on Color row did not open Color picker: overlay=%v title=%q", u.a.ui.overlay, dialogTitle(u.a))
 	}
 	u.press("esc", "esc")
 	u.press("j", "enter") // Opens on multi-picker
-	if !u.a.dialogOpen() || !strings.Contains(dialogTitle(u.a), "Where enter goes") {
+	if !u.a.over.dialogOpen() || !strings.Contains(dialogTitle(u.a), "Where enter goes") {
 		t.Fatalf("real enter on Opens on row did not open Opens on picker: overlay=%v title=%q", u.a.ui.overlay, dialogTitle(u.a))
 	}
 	u.press("esc")
-	if u.a.dialogOpen() {
+	if u.a.over.dialogOpen() {
 		u.press("esc")
 	}
 	u.press("j", "enter") // Mode toggle (minor.task was false -> now true)

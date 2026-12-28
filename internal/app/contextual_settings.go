@@ -243,11 +243,11 @@ func (a *App) openContextualSettingsModal(pageOverride string, showAll bool) {
 	}
 	// Honor opt-out setting `ui.contextual_settings` (default true): when disabled,
 	// default to showing all settings while keeping contextual ones sorted first.
-	if !showAll && pageOverride == "" && !a.settingBool("ui.contextual_settings", true) {
+	if !showAll && pageOverride == "" && !a.ui.settingBool("ui.contextual_settings", true) {
 		showAll = true
 	}
 
-	allSettings := slices.Collect(a.cachedRecords("setting"))
+	allSettings := slices.Collect(a.lib.cachedRecords("setting"))
 	scoped, total := contextualSettingsForPage(allSettings, pageName, focusedKind, showAll)
 	renderedNouns := renderedNounSchemasForPage(a.ui.cachedSchemas(), pageName, focusedKind)
 
@@ -329,7 +329,7 @@ func (a *App) openContextualSettingsModal(pageOverride string, showAll bool) {
 			a.openContextualSettingsModal(pageName, !showAll)
 		case contextualOpenConfigSettings:
 			a.openHostedPage(pageConfig, config.Tab(3))
-			a.setStatus("Config -> Settings", false)
+			a.ui.setStatus("Config -> Settings", false)
 		default:
 			if kind, ok := strings.CutPrefix(it.ID, contextualNounPrefix); ok {
 				a.openContextualNounSchema(kind)
@@ -348,7 +348,7 @@ func (a *App) openContextualNounSchema(kind string) {
 	ref := domain.Ref{Kind: "noun", ID: strings.TrimSpace(kind)}
 	rec, ok := a.recordByRef(ref)
 	if !ok {
-		a.setStatus("Noun schema not found: "+ref.String(), true)
+		a.ui.setStatus("Noun schema not found: "+ref.String(), true)
 		return
 	}
 	a.openRecordForm(rec)
@@ -365,11 +365,11 @@ func (a *App) activateContextualSetting(rec domain.Record, pageName string, show
 			"key":   "value",
 			"value": nextVal,
 		}); err != nil {
-			a.setStatus(err.Error(), true)
+			a.ui.setStatus(err.Error(), true)
 			return
 		}
 		a.refreshCacheIfNeeded()
-		a.setStatus(fmt.Sprintf("%s -> %v", rec.Title(), nextVal), false)
+		a.ui.setStatus(fmt.Sprintf("%s -> %v", rec.Title(), nextVal), false)
 		a.openContextualSettingsModal(pageName, showAll)
 	case domain.ControlChoice:
 		a.openContextualSettingChoices(rec, view, pageName, showAll)
@@ -411,11 +411,11 @@ func (a *App) openContextualSettingChoices(rec domain.Record, view domain.ValueV
 			"key":   "value",
 			"value": it.ID,
 		}); err != nil {
-			a.setStatus(err.Error(), true)
+			a.ui.setStatus(err.Error(), true)
 			return
 		}
 		a.refreshCacheIfNeeded()
-		a.setStatus(fmt.Sprintf("%s -> %s", cmp.Or(rec.Title(), rec.ID), it.ID), false)
+		a.ui.setStatus(fmt.Sprintf("%s -> %s", cmp.Or(rec.Title(), rec.ID), it.ID), false)
 		a.openContextualSettingsModal(pageName, showAll)
 	})
 }

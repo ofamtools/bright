@@ -408,24 +408,19 @@ func profileDetailRows(rec domain.Record, s page.Snapshot, offLimitReason string
 	if offLimitReason != "" {
 		rows = append(rows, detailKV{key: "Warning", val: offLimitReason, col: pal.Rose})
 	}
+	add := func(key, val string, col vt.Color) {
+		if val = strings.TrimSpace(val); val != "" {
+			rows = append(rows, detailKV{key: key, val: val, col: col})
+		}
+	}
 	if h := strings.TrimSpace(rec.StringProp("harness")); h != "" {
-		rows = append(rows, detailKV{key: "Harness", val: refLabel(s, "harness", h), col: pal.Cyan})
+		add("Harness", refLabel(s, "harness", h), pal.Cyan)
 	}
-	if m := strings.TrimSpace(rec.StringProp("model")); m != "" {
-		rows = append(rows, detailKV{key: "Model", val: m, col: pal.Text})
-	}
-	if eff := strings.TrimSpace(rec.StringProp("effort")); eff != "" {
-		rows = append(rows, detailKV{key: "Effort", val: eff, col: pal.Amber})
-	}
-	if pm := strings.TrimSpace(rec.StringProp("permissionMode")); pm != "" {
-		rows = append(rows, detailKV{key: "Permissions", val: pm, col: pal.Emerald})
-	}
-	if ea := strings.TrimSpace(rec.StringProp("extraArgs")); ea != "" {
-		rows = append(rows, detailKV{key: "Extra args", val: ea, col: pal.TextDim})
-	}
-	if cwd := strings.TrimSpace(rec.StringProp("cwd")); cwd != "" {
-		rows = append(rows, detailKV{key: "Default cwd", val: shortenHomePath(cwd), col: pal.TextDim})
-	}
+	add("Model", rec.StringProp("model"), pal.Text)
+	add("Effort", rec.StringProp("effort"), pal.Amber)
+	add("Permissions", rec.StringProp("permissionMode"), pal.Emerald)
+	add("Extra args", rec.StringProp("extraArgs"), pal.TextDim)
+	add("Default cwd", shortenHomePath(strings.TrimSpace(rec.StringProp("cwd"))), pal.TextDim)
 	// Include any extra user-defined properties on the profile (Complete Transparency).
 	known := map[string]bool{
 		"title": true, "harness": true, "model": true, "effort": true,
@@ -440,9 +435,7 @@ func profileDetailRows(rec domain.Record, s page.Snapshot, offLimitReason string
 	}
 	sort.Strings(extras)
 	for _, k := range extras {
-		if v := strings.TrimSpace(Summary(rec.Props[k])); v != "" {
-			rows = append(rows, detailKV{key: domain.HumanName(k), val: v, col: pal.TextDim})
-		}
+		add(domain.HumanName(k), Summary(rec.Props[k]), pal.TextDim)
 	}
 	return rows
 }
@@ -518,44 +511,26 @@ func cwdDetailRows(cand domain.CwdCandidate, s page.Snapshot, pal render.Palette
 }
 
 func buildProfileStrip(profs []domain.Record, selectedID string, offLimits map[string]string, nounIcon, nounCol string, pal render.Palette) ([]stripGlyph, string) {
-	out := make([]stripGlyph, len(profs))
-	summary := "(none)"
-	for i, rec := range profs {
-		col := pal.SemanticColor(cmp.Or(rec.StringProp("color"), nounCol))
-		if offLimits[rec.ID] != "" {
-			col = pal.Rose
-		}
-		sel := rec.ID == selectedID
-		if sel {
-			summary = rec.Title()
-		}
-		out[i] = stripGlyph{
-			id:       rec.ID,
-			glyph:    render.DotGlyphRune(cmp.Or(rec.StringProp("icon"), nounIcon)),
-			color:    col,
-			selected: sel,
+	out, summary, _ := buildProjectStrip(profs, selectedID, nounIcon, nounCol, pal)
+	for i := range out {
+		if offLimits[profs[i].ID] != "" {
+			out[i].color = pal.Rose
 		}
 	}
 	return out, summary
 }
 
 func buildProjectStrip(projs []domain.Record, selectedID, nounIcon, nounCol string, pal render.Palette) ([]stripGlyph, string, vt.Color) {
-	out := make([]stripGlyph, len(projs))
-	summary := "(none)"
-	selCol := pal.SemanticColor(nounCol)
+	out, summary, selCol := make([]stripGlyph, len(projs)), "(none)", pal.SemanticColor(nounCol)
 	for i, rec := range projs {
-		col := pal.SemanticColor(cmp.Or(rec.StringProp("color"), nounCol))
-		sel := rec.ID == selectedID
-		if sel {
-			summary = rec.Title()
-			selCol = col
+		g := stripGlyph{
+			id: rec.ID, glyph: render.DotGlyphRune(cmp.Or(rec.StringProp("icon"), nounIcon)),
+			color: pal.SemanticColor(cmp.Or(rec.StringProp("color"), nounCol)), selected: rec.ID == selectedID,
 		}
-		out[i] = stripGlyph{
-			id:       rec.ID,
-			glyph:    render.DotGlyphRune(cmp.Or(rec.StringProp("icon"), nounIcon)),
-			color:    col,
-			selected: sel,
+		if g.selected {
+			summary, selCol = rec.Title(), g.color
 		}
+		out[i] = g
 	}
 	return out, summary, selCol
 }

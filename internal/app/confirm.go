@@ -26,7 +26,7 @@ func (a *App) confirmOrRunAction(actionID string, args map[string]any) {
 		return
 	}
 	if ok && sp.ID == "lane.archive_finished" && strings.TrimSpace(domain.FormatValue(args["id"])) == "" {
-		forest, policy := a.activeLaneForestForArchive(args)
+		forest, policy := a.ui.activeLaneForestForArchive(args)
 		if len(forest.ArchivableTrees(policy)) == 0 {
 			doneUnmerged := 0
 			for _, tr := range forest.Trees() {
@@ -38,11 +38,11 @@ func (a *App) confirmOrRunAction(actionID string, args map[string]any) {
 			if doneUnmerged > 0 {
 				msg = fmt.Sprintf("No fully merged lane trees to archive (%d done %s still unmerged)", doneUnmerged, pluralConfirmWord(doneUnmerged, "tree", "trees"))
 			}
-			a.setStatus(msg, false)
+			a.ui.setStatus(msg, false)
 			return
 		}
 	}
-	if ok && sp.Destructive && a.settingBool("ui.confirm_destructive", true) {
+	if ok && sp.Destructive && a.ui.settingBool("ui.confirm_destructive", true) {
 		a.openConfirmForAction(sp, args)
 		return
 	}
@@ -71,9 +71,9 @@ func (a *App) openConfirmForAction(sp catalog.ActionSpec, args map[string]any) {
 		case confirm.Accepted:
 			a.runAction(sp.ID, argsCopy)
 		case confirm.Cancelled:
-			a.setStatus("Cancelled", false)
+			a.ui.setStatus("Cancelled", false)
 		}
-		if keepTaskModal && !a.dialogOpen() {
+		if keepTaskModal && !a.over.dialogOpen() {
 			a.refreshCacheIfNeeded()
 			if a.ui.currentOverlay() != returnModal {
 				a.openModal(returnModal, page.Show{})
@@ -125,9 +125,9 @@ func (a *App) confirmOptions(sp catalog.ActionSpec, args map[string]any, targetK
 				} else {
 					body = "Archive this record? It will be hidden from active views while preserving all properties and relations. Press u to undo or restore it anytime."
 				}
-			} else if targetKind == "task" && targetID != "" && a.settingBool("task.cascade_archive", true) {
+			} else if targetKind == "task" && targetID != "" && a.ui.settingBool("task.cascade_archive", true) {
 				var active []domain.Record
-				for _, tk := range a.allCachedTasks() {
+				for _, tk := range a.ui.allCachedTasks() {
 					if !tk.BoolProp("archived") {
 						active = append(active, tk)
 					}
@@ -155,12 +155,12 @@ func (a *App) confirmOptions(sp catalog.ActionSpec, args map[string]any, targetK
 		hardDanger = true
 	case "helper.stop":
 		title, badge, confirmLabel = "Stop This AI Call", "STOP", "Stop"
-		targetLabel, targetMeta, body = a.helperToStop(domain.FormatValue(args["number"]))
+		targetLabel, targetMeta, body = a.guide.helperToStop(domain.FormatValue(args["number"]))
 	case "worktree.cleanup":
 		title = "Confirm Worktree Cleanup"
 		badge = "CLEANUP"
 		confirmLabel = "Clean Up Worktree"
-		body = a.worktreeCleanupQuestion(targetID, domain.Truthy(args["force"]))
+		body = a.lib.worktreeCleanupQuestion(targetID, domain.Truthy(args["force"]))
 		hardDanger = true
 	case "lane.archive_finished":
 		title = "Archive Merged Lane Trees"
@@ -168,7 +168,7 @@ func (a *App) confirmOptions(sp catalog.ActionSpec, args map[string]any, targetK
 		confirmLabel = "Archive Merged"
 		targetIcon = "⎇"
 		targetColor = "teal"
-		targetLabel, targetMeta, body = a.laneArchiveConfirmSummary(args)
+		targetLabel, targetMeta, body = a.ui.laneArchiveConfirmSummary(args)
 	}
 
 	return confirm.Options{
@@ -185,9 +185,9 @@ func (a *App) confirmOptions(sp catalog.ActionSpec, args map[string]any, targetK
 	}
 }
 
-func (a *App) activeLaneForestForArchive(args map[string]any) (domain.LaneForest, domain.LaneArchivePolicy) {
+func (u *uiState) activeLaneForestForArchive(args map[string]any) (domain.LaneForest, domain.LaneArchivePolicy) {
 	var active []domain.Record
-	for _, l := range a.ui.cachedLanes() {
+	for _, l := range u.cachedLanes() {
 		if !l.BoolProp("archived") {
 			active = append(active, l)
 		}
@@ -196,8 +196,8 @@ func (a *App) activeLaneForestForArchive(args map[string]any) (domain.LaneForest
 	return domain.BuildLaneForest(active), policy
 }
 
-func (a *App) laneArchiveConfirmSummary(args map[string]any) (label, meta, body string) {
-	forest, policy := a.activeLaneForestForArchive(args)
+func (u *uiState) laneArchiveConfirmSummary(args map[string]any) (label, meta, body string) {
+	forest, policy := u.activeLaneForestForArchive(args)
 	if explicitID := strings.TrimSpace(domain.FormatValue(args["id"])); explicitID != "" {
 		if tree, ok := forest.TreeFor(explicitID); ok {
 			rootTitle := cmp.Or(strings.TrimSpace(tree.Root().Title()), "Untitled lane")
@@ -236,14 +236,14 @@ func pluralConfirmWord(n int, singular, plural string) string {
 
 // worktreeCleanupQuestion says what goes with a worktree. By force that can be work that is
 // nowhere else, so it is counted now.
-func (a *App) worktreeCleanupQuestion(id string, force bool) string {
+func (l *library) worktreeCleanupQuestion(id string, force bool) string {
 	const ask = "Remove this git worktree and its branch from disk?"
 	if !force {
 		return ask
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	wt, err := a.store.Get(ctx, domain.Ref{Kind: "worktree", ID: id})
+	wt, err := l.store.Get(ctx, domain.Ref{Kind: "worktree", ID: id})
 	if err != nil {
 		return ask
 	}
@@ -312,7 +312,7 @@ func (a *App) describeConfirmTarget(kind, id string) (label, meta, icon, color s
 	}
 	if kind != "" && id != "" {
 		if rec, err := a.store.Get(context.Background(), domain.Ref{Kind: kind, ID: id}); err == nil {
-			prop := a.schemaFor(kind).EffectiveLabelProp()
+			prop := a.ui.schemaFor(kind).EffectiveLabelProp()
 			label = recordLabel(rec, prop)
 			meta = kind
 			if st := rec.StringProp("status"); st != "" {
@@ -334,7 +334,7 @@ func (a *App) describeConfirmTarget(kind, id string) (label, meta, icon, color s
 		}
 	}
 	if rec, ok := a.focusedRecord(); ok {
-		prop := a.schemaFor(rec.Kind).EffectiveLabelProp()
+		prop := a.ui.schemaFor(rec.Kind).EffectiveLabelProp()
 		label = recordLabel(rec, prop)
 		meta = rec.Kind
 		if st := rec.StringProp("status"); st != "" {
@@ -356,21 +356,21 @@ func (a *App) openRestorePicker() {
 		Filters:         map[string]string{"archived": "true"},
 	})
 	if err != nil {
-		a.setStatus(err.Error(), true)
+		a.ui.setStatus(err.Error(), true)
 		return
 	}
 	if len(recs) == 0 {
-		a.setStatus("No archived records to restore", false)
+		a.ui.setStatus("No archived records to restore", false)
 		return
 	}
 	items := make([]picker.Item, 0, len(recs))
 	for _, rec := range recs {
-		prop := a.schemaFor(rec.Kind).EffectiveLabelProp()
+		prop := a.ui.schemaFor(rec.Kind).EffectiveLabelProp()
 		detail := rec.StringProp("archivedAt")
 		if detail != "" {
 			detail = "archived " + detail
 		}
-		_, _, col := a.nounStyle(rec.Kind, a.ui.currentPalette())
+		_, _, col := a.ui.nounStyle(rec.Kind, a.ui.currentPalette())
 		items = append(items, picker.Item{
 			ID:     rec.Kind + "\x00" + rec.ID,
 			Label:  recordLabel(rec, prop),

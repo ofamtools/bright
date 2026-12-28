@@ -53,6 +53,6 @@ func (f *recordFinder) find(st *store.Store, kind, search string, mode domain.Fi
 // forget makes the next find read the store again.
 func (f *recordFinder) forget() { f.cache = nil }
 
-func (a *App) findRecords(kind, search string) []domain.Record {
-	return a.found.find(a.store, kind, search, a.filterModeFor(kind), a.settingBool("ui.show_archived", false))
+func (q *searching) findRecords(kind, search string) []domain.Record {
+	return q.found.find(q.store, kind, search, q.filterModeFor(kind), q.ui.settingBool("ui.show_archived", false))
 }

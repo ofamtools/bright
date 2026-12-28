@@ -212,24 +212,34 @@ func matchKey(keys []page.Key, name, mode string, guards map[string]string) (pag
 // pageSnapshot is the page.Snapshot over the app's cache. Its time stands still: all that one
 // frame draws, and all that one key does, happens at one moment.
 type pageSnapshot struct {
-	app *App
-	now time.Time
+	app    *App
+	ui     *uiState
+	lib    *library
+	guide  *actionGuide
+	search *searching
+	mail   *mail
+	over   *overlays
+	now    time.Time
 }
 
-func newPageSnapshot(a *App) pageSnapshot { return pageSnapshot{app: a, now: a.frameTime()} }
+func newPageSnapshot(a *App) pageSnapshot { return a.snapshot() }
+
+func (a *App) snapshot() pageSnapshot {
+	return pageSnapshot{app: a, ui: a.ui, lib: a.lib, guide: a.guide, search: a.search, mail: a.mail, over: a.over, now: a.frameTime()}
+}
 
 func (d pageSnapshot) Now() time.Time                 { return d.now }
-func (d pageSnapshot) Starred(rec domain.Record) bool { return d.app.isRecordStarred(rec) }
-func (d pageSnapshot) TaskTitle(id string) string     { return d.app.taskTitleByID(id) }
+func (d pageSnapshot) Starred(rec domain.Record) bool { return d.ui.isRecordStarred(rec) }
+func (d pageSnapshot) TaskTitle(id string) string     { return d.ui.taskTitleByID(id) }
 func (d pageSnapshot) PaneTitle(id string) string     { return d.app.paneTitleByID(id) }
-func (d pageSnapshot) Search() string                 { return d.app.pageSearch() }
+func (d pageSnapshot) Search() string                 { return d.ui.pageSearch() }
 
 func (d pageSnapshot) ProjectTitle(rec domain.Record) string {
-	return d.app.projectTitleOf(rec)
+	return d.lib.projectTitleOf(rec)
 }
 
 func (d pageSnapshot) ProjectMark(rec domain.Record) page.ProjectMark {
-	return d.app.projectMark(rec)
+	return d.lib.projectMark(rec)
 }
 
 func (d pageSnapshot) Current(ref domain.Ref) (domain.Record, bool) { return d.app.recordFor(ref) }
@@ -265,15 +275,15 @@ func namesFixedNumbers(version string) bool {
 }
 
 func (d pageSnapshot) Records(kind string) iter.Seq[domain.Record] {
-	return d.app.withRevealed(kind, d.app.cachedRecords(kind))
+	return d.app.withRevealed(kind, d.lib.cachedRecords(kind))
 }
 
 func (d pageSnapshot) LivePanes() iter.Seq[domain.Record]  { return d.app.livePanes() }
 func (d pageSnapshot) Workspace(taskID string) []page.Pane { return d.app.workspace(taskID) }
-func (d pageSnapshot) PaneLayout() string                  { return d.app.paneLayout() }
+func (d pageSnapshot) PaneLayout() string                  { return d.ui.paneLayout() }
 
 func (d pageSnapshot) Artifacts(paneID, taskID string) []domain.Record {
-	return d.app.artifactsForPaneOrTask(paneID, taskID)
+	return d.lib.artifactsForPaneOrTask(paneID, taskID)
 }
 
 func (d pageSnapshot) Record(ref domain.Ref) (domain.Record, bool) {
@@ -281,52 +291,54 @@ func (d pageSnapshot) Record(ref domain.Ref) (domain.Record, bool) {
 }
 
 func (d pageSnapshot) Latest(kind string, limit int) []domain.Record {
-	return d.app.latestRecords(kind, limit)
+	return d.lib.latestRecords(kind, limit)
 }
 
 func (d pageSnapshot) Find(kind, search string) []domain.Record {
-	return d.app.findRecords(kind, search)
+	return d.search.findRecords(kind, search)
 }
-func (d pageSnapshot) Schemas() []domain.NounSchema { return d.app.nounSchemas() }
-func (d pageSnapshot) Count(kind string) int        { return d.app.countRecords(kind) }
+func (d pageSnapshot) Schemas() []domain.NounSchema { return d.ui.nounSchemas() }
+func (d pageSnapshot) Count(kind string) int        { return d.ui.countRecords(kind) }
 
 func (d pageSnapshot) Text(rec domain.Record, prop string) string {
-	return d.app.propertyText(rec, prop, false)
+	return d.lib.propertyText(rec, prop, false)
 }
 
 func (d pageSnapshot) Style(kind string) (icon, color string) {
-	icon, _, color = d.app.nounStyle(kind, render.Palette{})
+	icon, _, color = d.ui.nounStyle(kind, render.Palette{})
 	return icon, color
 }
 
 func (d pageSnapshot) Flag(setting string, fallback bool) bool {
-	return d.app.settingBool(setting, fallback)
+	return d.ui.settingBool(setting, fallback)
 }
 
-func (d pageSnapshot) StepRecords(pipe domain.Record) []domain.Record { return d.app.stepRecords(pipe) }
-func (d pageSnapshot) Steps(pipe domain.Record) []page.Step           { return d.app.pipelineSteps(pipe) }
+func (d pageSnapshot) StepRecords(pipe domain.Record) []domain.Record { return d.lib.stepRecords(pipe) }
+func (d pageSnapshot) Steps(pipe domain.Record) []page.Step           { return d.lib.pipelineSteps(pipe) }
 func (d pageSnapshot) Run(run domain.Record) page.RunInfo             { return d.app.runInfo(run) }
-func (d pageSnapshot) FilterMode(kind string) domain.FilterModeSpec   { return d.app.filterModeFor(kind) }
-func (d pageSnapshot) RecentLines(paneID string, n int) []string      { return d.app.recentLines(paneID, n) }
-func (d pageSnapshot) ChildPanes(paneID string) []domain.Record       { return d.app.childPanesFor(paneID) }
-func (d pageSnapshot) PaneAlive(paneID string) bool                   { return d.app.isPaneAliveForFeed(paneID) }
-func (d pageSnapshot) AlivePanes() []string                           { return d.app.alivePanes() }
-func (d pageSnapshot) PaneLatestTurn(paneID string) time.Time         { return d.app.paneLatestTurn(paneID) }
-func (d pageSnapshot) LinkedTasks(ref domain.Ref) []string            { return d.app.linkedTaskIDs(ref) }
-func (d pageSnapshot) TrackedTasks(ref domain.Ref) []string           { return d.app.trackedTasks(ref) }
-func (d pageSnapshot) Relations(edge string) []domain.Relation        { return d.app.relations(edge) }
-func (d pageSnapshot) Replying() (domain.Ref, bool)                   { return d.app.replyingThread() }
-func (d pageSnapshot) Version() int64                                 { return d.app.dataVersion() }
-func (d pageSnapshot) RecordsVersion(kind string) int64               { return d.app.recordsVersion(kind) }
-func (d pageSnapshot) Epoch() int64                                   { return d.app.dataVersion() }
+func (d pageSnapshot) FilterMode(kind string) domain.FilterModeSpec {
+	return d.search.filterModeFor(kind)
+}
+func (d pageSnapshot) RecentLines(paneID string, n int) []string { return d.app.recentLines(paneID, n) }
+func (d pageSnapshot) ChildPanes(paneID string) []domain.Record  { return d.app.childPanesFor(paneID) }
+func (d pageSnapshot) PaneAlive(paneID string) bool              { return d.app.isPaneAliveForFeed(paneID) }
+func (d pageSnapshot) AlivePanes() []string                      { return d.app.alivePanes() }
+func (d pageSnapshot) PaneLatestTurn(paneID string) time.Time    { return d.lib.paneLatestTurn(paneID) }
+func (d pageSnapshot) LinkedTasks(ref domain.Ref) []string       { return d.lib.linkedTaskIDs(ref) }
+func (d pageSnapshot) TrackedTasks(ref domain.Ref) []string      { return d.ui.trackedTasks(ref) }
+func (d pageSnapshot) Relations(edge string) []domain.Relation   { return d.ui.relations(edge) }
+func (d pageSnapshot) Replying() (domain.Ref, bool)              { return d.app.replyingThread() }
+func (d pageSnapshot) Version() int64                            { return d.lib.dataVersion() }
+func (d pageSnapshot) RecordsVersion(kind string) int64          { return d.app.recordsVersion(kind) }
+func (d pageSnapshot) Epoch() int64                              { return d.lib.dataVersion() }
 func (d pageSnapshot) Graph(ref domain.Ref, depth int) page.Graph {
 	return d.app.showGraphFor(ref, depth)
 }
 func (d pageSnapshot) Label(ref domain.Ref) string             { return d.app.labelForRef(ref) }
-func (d pageSnapshot) Projects(ref domain.Ref) []domain.Record { return d.app.projectsForRecord(ref) }
+func (d pageSnapshot) Projects(ref domain.Ref) []domain.Record { return d.lib.projectsForRecord(ref) }
 func (d pageSnapshot) MainSize() (w, h, fullW int)             { return d.app.mainSize() }
 func (d pageSnapshot) TaskTree() []domain.Record {
-	tree := d.app.taskTreeRecords()
+	tree := d.ui.taskTreeRecords()
 	if _, ok := d.app.revealedOf("task"); !ok {
 		return tree
 	}
@@ -334,12 +346,12 @@ func (d pageSnapshot) TaskTree() []domain.Record {
 }
 func (d pageSnapshot) Links(rec domain.Record) []view.Link { return d.app.rawLinks(rec) }
 
-func (a *App) dataVersion() int64 { return a.taskIndex.version() }
+func (l *library) dataVersion() int64 { return l.taskIndex.version() }
 
-func (a *App) storedRecord(ref domain.Ref) (domain.Record, bool) { return a.reads.record(ref) }
+func (l *library) storedRecord(ref domain.Ref) (domain.Record, bool) { return l.reads.record(ref) }
 
-func (a *App) latestRecords(kind string, limit int) []domain.Record {
-	return a.reads.latest(kind, limit)
+func (l *library) latestRecords(kind string, limit int) []domain.Record {
+	return l.reads.latest(kind, limit)
 }
 
 // hostedFacts describes the current page. It is false for pages drawn by App methods.
@@ -350,7 +362,7 @@ func (a *App) factsOf(id pageID) (page.Facts, bool) {
 	if !ok {
 		return page.Facts{}, false
 	}
-	return a.storedFacts(p.Facts(newPageSnapshot(a))), true
+	return a.lib.storedFacts(p.Facts(newPageSnapshot(a))), true
 }
 
 // tell sends an intent to a page and carries out what it asks for. It is false when no
@@ -372,21 +384,21 @@ func (a *App) do(p page.Page, in page.Intent) {
 		case page.Undo:
 			a.do(p, a.undoChange(e))
 		case page.Reapply:
-			a.openEditFormFromChange(a.currentRecordForDiff(e.Change), e.Values, e.Focus)
+			a.openEditFormFromChange(a.lib.currentRecordForDiff(e.Change), e.Values, e.Focus)
 		case page.ShowChange:
 			a.openDiffPage(e.Change)
 		case page.Back:
 			if e.Page != "" {
 				a.ui.standOn(pageID(e.Page))
-				if rec, ok := a.storedRecord(e.At); ok {
+				if rec, ok := a.lib.storedRecord(e.At); ok {
 					a.tellShown(page.Reveal{Record: rec})
 				}
 				break
 			}
 			a.goBack(e.Else)
 		case page.Mode:
-			a.setInsert(e.Insert)
-			if a.tasksModalOpen() {
+			a.ui.setInsert(e.Insert)
+			if a.ui.tasksModalOpen() {
 				a.ui.setOverlayInsert(e.Insert)
 			}
 		case page.Each:
@@ -396,11 +408,11 @@ func (a *App) do(p page.Page, in page.Intent) {
 		case page.Copy:
 			a.copyText(e)
 		case page.Status:
-			a.setStatus(e.Text, e.IsErr)
+			a.ui.setStatus(e.Text, e.IsErr)
 		case page.Open:
 			a.openFromPage(e)
 		case page.Follow:
-			e.Record = a.storedOf(e.Record)
+			e.Record = a.lib.storedOf(e.Record)
 			if !e.NoHistory {
 				a.ui.setVimCount(0)
 			}
@@ -416,12 +428,12 @@ func (a *App) do(p page.Page, in page.Intent) {
 				a.pushNavHistory()
 			}
 			if err := a.openDotTarget(e.Ref); err != nil {
-				a.setStatus(err.Error(), true)
+				a.ui.setStatus(err.Error(), true)
 			}
 		case page.StepDots:
 			a.stepDots(e.Delta)
 		case page.OpenModal:
-			a.openModal(overlayKind(e.Kind), page.Show{Record: a.storedOf(e.Record)})
+			a.openModal(overlayKind(e.Kind), page.Show{Record: a.lib.storedOf(e.Record)})
 		case page.GoTo:
 			a.pushNavHistory()
 			a.ui.standOn(pageID(e.Page))
@@ -453,7 +465,7 @@ func (a *App) do(p page.Page, in page.Intent) {
 		case page.PickTask:
 			a.openTaskPickerForFeed()
 		case page.Reply:
-			a.startReply(a.storedOf(e.Record))
+			a.startReply(a.lib.storedOf(e.Record))
 		case page.Attach:
 			if e.OnAgents {
 				a.tell(pageAgents, agents.Jump(e.Pane))
@@ -531,7 +543,7 @@ func (a *App) modalKey(name, mode string) bool {
 	if !ok {
 		return false
 	}
-	guards := a.keyGuards()
+	guards := a.ui.keyGuards()
 	maps.Copy(guards, p.Facts(newPageSnapshot(a)).Extra)
 	if a.cardModalLeaderKey(kind, name, mode, guards, p) {
 		return true
@@ -550,14 +562,14 @@ func (a *App) hostedModalKey(kind overlayKind, name, mode string) bool {
 	if !ok {
 		return false
 	}
-	guards := a.keyGuards()
+	guards := a.ui.keyGuards()
 	maps.Copy(guards, p.Facts(newPageSnapshot(a)).Extra)
 	k, ok := a.hosted.modalKey(kind, name, mode, guards)
 	if !ok {
 		return false
 	}
 	if k.EndsCount {
-		a.takeVimCount(0)
+		a.ui.takeVimCount(0)
 	}
 	a.do(p, k.Intent)
 	return true
@@ -572,8 +584,8 @@ func (a *App) modalMotion(kind overlayKind, boxH int) motionTarget {
 }
 
 // confirmBox gives a confirmation the room that its text needs, as far as there is any.
-func (a *App) confirmBox(r render.Rect, d *confirm.Dialog) render.Rect {
-	box := a.modalBox(r)
+func (u *uiState) confirmBox(r render.Rect, d *confirm.Dialog) render.Rect {
+	box := u.modalBox(r)
 	h := max(box.H, min(r.H-2, d.Height(box.W)))
 	box.Y, box.H = r.Y+(r.H-h)/2, h
 	return box
@@ -589,17 +601,17 @@ func (a *App) drawHostedModal(r render.Rect, pal render.Palette) bool {
 	box := a.cardModalBox(r)
 	if kind == overlayTasks {
 		box = tasks.ModalBox(r, newPageSnapshot(a))
-	} else if a.dialogOpen() {
-		box = a.formBox(r, a.dialogBox(r))
+	} else if a.over.dialogOpen() {
+		box = a.over.formBox(r, a.ui.dialogBox(r))
 		if fp, ok := p.(*form.Page); ok && fp.Flipped() {
 			box = a.flipBox(r, box, fp)
 		}
 		if d, ok := p.(*confirm.Dialog); ok { // what somebody says yes to has to be readable
-			box = a.confirmBox(r, d)
+			box = a.ui.confirmBox(r, d)
 			d.Shown(time.Now())
 		}
 	}
-	a.do(p, page.Settle{W: box.W, H: box.H, Scrolloff: a.scrolloff()})
+	a.do(p, page.Settle{W: box.W, H: box.H, Scrolloff: a.ui.scrolloff()})
 	if !a.ui.showsOverlay(kind) {
 		return true // it closed itself
 	}
@@ -614,9 +626,9 @@ func (a *App) drawHostedModal(r render.Rect, pal render.Palette) bool {
 		Inset:    a.replyInset(replyInCard, pal),
 	}, newPageSnapshot(a))
 	if f, ok := a.modalFacts(kind); ok && f.Search != nil {
-		a.markMatches(box, f, terminals, pal)
+		a.chrome.markMatches(box, f, terminals, pal)
 	}
-	if a.dialogOpen() && kind != overlayForm && kind != overlayConfirm {
+	if a.over.dialogOpen() && kind != overlayForm && kind != overlayConfirm {
 		a.drawPrefix(box, pal)
 	}
 	return true
@@ -630,7 +642,7 @@ func (a *App) pageKey(name, mode string) bool {
 	if !ok {
 		return false
 	}
-	guards := a.keyGuards()
+	guards := a.ui.keyGuards()
 	maps.Copy(guards, f.Extra)
 	k, ok := a.hosted.key(a.ui.currentPage(), name, mode, guards)
 	if !ok {
@@ -638,7 +650,7 @@ func (a *App) pageKey(name, mode string) bool {
 	}
 	in := k.Intent
 	if k.EndsCount {
-		cnt := a.takeVimCount(0)
+		cnt := a.ui.takeVimCount(0)
 		if c, ok := in.(page.Command); ok && c.N == 0 && cnt > 0 {
 			c.N = cnt
 			in = c
@@ -655,7 +667,7 @@ func (a *App) hintBindings(facts domain.Facts) []keymap.Binding {
 	if !ok || facts.OverlayOpen || a.inputMode() != "normal" {
 		return all
 	}
-	guards := a.keyGuards()
+	guards := a.ui.keyGuards()
 	maps.Copy(guards, f.Extra)
 	return slices.DeleteFunc(all, func(b keymap.Binding) bool {
 		_, taken := a.hosted.key(pageID(facts.Page), b.Key, "normal", guards)
@@ -701,7 +713,7 @@ func (a *App) pasteSearch(text string) {
 // pageType and pageEdit send typed text and readline operations to the current page: to
 // its search box while that is open, or else to the text it is editing.
 func (a *App) pageType(r rune) {
-	if a.dialogOpen() {
+	if a.over.dialogOpen() {
 		a.tellOpenModal(page.Type{Rune: r})
 		return
 	}
@@ -717,7 +729,7 @@ func (a *App) pageType(r rune) {
 }
 
 func (a *App) pageEdit(op string) {
-	if a.dialogOpen() {
+	if a.over.dialogOpen() {
 		a.tellOpenModal(page.Edit{Op: op})
 		return
 	}
@@ -756,7 +768,7 @@ func (a *App) pageCaret() (at, size int, ok bool) {
 
 // pageEditing is true while typed text goes to the current page.
 func (a *App) pageEditing() bool {
-	if !a.pageHasText() {
+	if !a.ui.pageHasText() {
 		return false
 	}
 	f, _ := a.hostedFacts()
@@ -795,32 +807,32 @@ func (a *App) drawHostedPage(r render.Rect, pal render.Palette) {
 	a.feedHelpers(now)
 	r, tabbed := a.drawWorkTabs(r, pal)
 	if p, ok := a.hosted.page(a.ui.currentPage()); ok {
-		a.tellShown(page.Settle{W: r.W, H: r.H, Covered: a.tasksModalOpen(), Scrolloff: a.scrolloff()})
+		a.tellShown(page.Settle{W: r.W, H: r.H, Covered: a.ui.tasksModalOpen(), Scrolloff: a.ui.scrolloff()})
 		var terminals []render.Rect
 		p.Draw(page.Canvas{
-			Screen: a.screen, Area: r, Palette: pal, Live: !a.tasksModalOpen(), Tabbed: tabbed,
+			Screen: a.screen, Area: r, Palette: pal, Live: !a.ui.tasksModalOpen(), Tabbed: tabbed,
 			Terminal: leftOut(&terminals, func(t page.Terminal) { a.drawPageTerminal(t, pal) }),
 			Inset:    a.replyInset(string(a.ui.currentPage()), pal),
 		}, newPageSnapshot(a))
 		if f, ok := a.hostedFacts(); ok {
-			a.markMatches(r, f, terminals, pal)
+			a.chrome.markMatches(r, f, terminals, pal)
 		}
 	}
 }
 
 // hostedWakeDue reports whether the page on screen asked to be redrawn by now.
-func (a *App) hostedWakeDue(now time.Time) bool {
-	p, ok := a.hosted.page(a.ui.currentPage())
+func (o *overlays) hostedWakeDue(now time.Time) bool {
+	p, ok := o.hosted.page(o.ui.currentPage())
 	return ok && wakeDue(p, now)
 }
 
 // modalWakeDue reports whether the modal over the page asked to be redrawn by now. It is apart
 // from hostedWakeDue because some pages also read git again when their own time has come.
-func (a *App) modalWakeDue(now time.Time) bool {
-	if !a.ui.hasOverlay() {
+func (o *overlays) modalWakeDue(now time.Time) bool {
+	if !o.ui.hasOverlay() {
 		return false
 	}
-	p, ok := a.hosted.modal(a.ui.currentOverlay())
+	p, ok := o.hosted.modal(o.ui.currentOverlay())
 	return ok && wakeDue(p, now)
 }
 
@@ -835,15 +847,15 @@ func wakeDue(p page.Page, now time.Time) bool {
 
 // openHostedPage goes to a page and tells it what to show.
 func (a *App) openHostedPage(id pageID, in page.Intent) {
-	id = a.shownPage(id)
+	id = a.ui.shownPage(id)
 	a.ui.standOn(id)
 	a.tell(id, in)
 }
 
 // cachedRecords is the loaded list of one noun. When a page needs another one, add a row to
 // cachedLists.
-func (a *App) cachedRecords(kind string) iter.Seq[domain.Record] {
-	list, ok := a.ui.pageList(kind, a.showsProperties())
+func (l *library) cachedRecords(kind string) iter.Seq[domain.Record] {
+	list, ok := l.ui.pageList(kind, l.ui.showsProperties())
 	if !ok {
 		panic("page snapshot: no cached list for noun " + kind)
 	}
@@ -854,7 +866,7 @@ func (a *App) cachedRecords(kind string) iter.Seq[domain.Record] {
 func (a *App) recordFor(ref domain.Ref) (domain.Record, bool) {
 	if a.mux != nil && ref.Kind == "pane" {
 		if p, ok := a.mux.Get(ref.ID); ok {
-			return a.livePaneRecord(p), true
+			return a.mail.livePaneRecord(p), true
 		}
 	}
 	if rec, ok := a.ui.loaded(ref); ok {
@@ -879,11 +891,11 @@ func (a *App) livePanes() iter.Seq[domain.Record] {
 	}
 }
 
-func (a *App) nounSchemas() []domain.NounSchema { return a.ui.cachedSchemas() }
+func (u *uiState) nounSchemas() []domain.NounSchema { return u.cachedSchemas() }
 
-func (a *App) countRecords(kind string) int { return a.ui.countOf(kind) }
+func (u *uiState) countRecords(kind string) int { return u.countOf(kind) }
 
-func (a *App) pageSearch() string { return a.ui.searchBuffer().String() }
+func (u *uiState) pageSearch() string { return u.searchBuffer().String() }
 
 func (a *App) useProfile(id string) { a.composer.SetProfile(id) }
 
@@ -896,22 +908,18 @@ func (a *App) pageSearching() bool {
 	return own
 }
 
-func (a *App) setInsert(on bool) {
-	a.ui.setInsert(on)
-}
-
 // pageHasText is false while an overlay or the search box takes the text.
-func (a *App) pageHasText() bool {
-	return !a.ui.hasOverlay() && !a.ui.isSearchEditing()
+func (u *uiState) pageHasText() bool {
+	return !u.hasOverlay() && !u.isSearchEditing()
 }
 
 // keyGuards are the guard names the shell adds for page keys.
-func (a *App) keyGuards() map[string]string {
+func (u *uiState) keyGuards() map[string]string {
 	guards := map[string]string{}
-	if a.ui.currentVimCount() > 0 {
+	if u.currentVimCount() > 0 {
 		guards["counting"] = "true"
 	}
-	if a.ui.isPasting() {
+	if u.isPasting() {
 		guards["pasting"] = "true"
 	}
 	return guards

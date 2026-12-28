@@ -63,7 +63,7 @@ func showAt(t *testing.T, a *App, id pageID, thread string) {
 	case pageTasks:
 		a.tell(pageTasks, tasks.FocusHub(4))
 	case pageData:
-		schemas := a.nounSchemas()
+		schemas := a.ui.nounSchemas()
 		a.tellShown(data.Noun(slices.IndexFunc(schemas, func(n domain.NounSchema) bool { return n.Kind == "turn" })))
 	case pageShow:
 		a.openRecordShow(domain.Ref{Kind: "task", ID: "task-1"})
@@ -275,7 +275,7 @@ func TestShiftEnterMatchesAltEnterAcrossTextBoxes(t *testing.T) {
 		a.openRecordForm(rec)
 		press(a, "i")
 		feedRawKeys(a, shiftSeqs[0], "note1", shiftSeqs[2], "note2", altSeq, "note3")
-		fp, ok := a.activeFormPage()
+		fp, ok := a.over.activeFormPage()
 		if !ok || !fp.EditingText() {
 			t.Fatalf("form text field left edit mode prematurely: ok=%v", ok)
 		}

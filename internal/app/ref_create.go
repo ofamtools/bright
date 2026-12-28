@@ -16,7 +16,7 @@ import (
 // enablePickerCreate attaches create-and-assign support (ctrl+s / alt+n / Normal n)
 // to the active picker, passing the newly created record's ID.
 func (a *App) enablePickerCreate(kinds ...string) {
-	if a.ui.showsOverlay(overlayPicker) && a.dialogOpen() {
+	if a.ui.showsOverlay(overlayPicker) && a.over.dialogOpen() {
 		a.tellOpenModal(picker.AllowCreate(kinds, false))
 	}
 }
@@ -24,19 +24,9 @@ func (a *App) enablePickerCreate(kinds ...string) {
 // enablePickerCreateRef attaches create-and-assign support (ctrl+s / alt+n / Normal n)
 // to the active picker, passing "kind:id" for mixed-kind pickers.
 func (a *App) enablePickerCreateRef(kinds ...string) {
-	if a.ui.showsOverlay(overlayPicker) && a.dialogOpen() {
+	if a.ui.showsOverlay(overlayPicker) && a.over.dialogOpen() {
 		a.tellOpenModal(picker.AllowCreate(kinds, true))
 	}
-}
-
-func sanitizeCreateKinds(kinds []string) []string { return picker.SanitizeCreateKinds(kinds) }
-
-func createFooterSuffix(kinds []string, insertMode bool) string {
-	return picker.CreateFooterSuffix(kinds, insertMode)
-}
-
-func createEmptyHint(baseMsg string, kinds []string, query string) string {
-	return picker.CreateEmptyHint(baseMsg, kinds, query)
 }
 
 // quickCreateRefRecord creates a new record of any noun kind with the given title
@@ -63,7 +53,7 @@ func (a *App) quickCreateRefRecord(kind, title string) (domain.Record, error) {
 		return domain.Record{}, fmt.Errorf("%s did not return created record", actionID)
 	}
 
-	activeProj := a.activeProjectID()
+	activeProj := a.ui.activeProjectID()
 	var (
 		resRecord domain.Record
 		err       error
@@ -92,7 +82,7 @@ func (a *App) quickCreateRefRecord(kind, title string) (domain.Record, error) {
 	case "pane":
 		args := map[string]any{
 			"title":   title,
-			"harness": a.defaultHarness(),
+			"harness": a.ui.defaultHarness(),
 		}
 		if activeProj != "" {
 			args["projectId"] = activeProj
@@ -103,7 +93,7 @@ func (a *App) quickCreateRefRecord(kind, title string) (domain.Record, error) {
 		resRecord, err = execCreate("step.create", map[string]any{
 			"name":     title,
 			"stepKind": "agent",
-			"harness":  a.defaultHarness(),
+			"harness":  a.ui.defaultHarness(),
 		})
 
 	case "tag":
@@ -155,7 +145,7 @@ func (a *App) quickCreateRefRecord(kind, title string) (domain.Record, error) {
 	return resRecord, nil
 }
 
-func (a *App) createdPickerItem(rec domain.Record, refFormat bool) picker.Item {
+func (u *uiState) createdPickerItem(rec domain.Record, refFormat bool) picker.Item {
 	id := rec.ID
 	if refFormat {
 		id = rec.Ref().String()
@@ -171,7 +161,7 @@ func (a *App) createdPickerItem(rec domain.Record, refFormat bool) picker.Item {
 		Label:  rec.Title(),
 		Badge:  badge,
 		Detail: rec.ID,
-		Color:  cmp.Or(a.nounColorName(rec.Kind), "emerald"),
+		Color:  cmp.Or(u.nounColorName(rec.Kind), "emerald"),
 	}
 }
 
@@ -182,7 +172,7 @@ func (a *App) triggerPickerCreate(req picker.Create, isDrill bool, onSelect func
 	}
 	prefill := req.Query
 	deliver := func(rec domain.Record) {
-		it := a.createdPickerItem(rec, req.RefFormat)
+		it := a.ui.createdPickerItem(rec, req.RefFormat)
 		if isDrill {
 			a.ui.setOverlayInsert(req.Insert)
 			if onSelect != nil {
@@ -200,7 +190,7 @@ func (a *App) triggerPickerCreate(req picker.Create, isDrill bool, onSelect func
 		if prefill != "" {
 			rec, err := a.quickCreateRefRecord(kind, prefill)
 			if err != nil {
-				a.setStatus("Create "+kind+" failed: "+err.Error(), true)
+				a.ui.setStatus("Create "+kind+" failed: "+err.Error(), true)
 				return
 			}
 			deliver(rec)
@@ -216,7 +206,7 @@ func (a *App) triggerPickerCreate(req picker.Create, isDrill bool, onSelect func
 			}
 			rec, err := a.quickCreateRefRecord(kind, trimmed)
 			if err != nil {
-				a.setStatus("Create "+kind+" failed: "+err.Error(), true)
+				a.ui.setStatus("Create "+kind+" failed: "+err.Error(), true)
 				return
 			}
 			deliver(rec)
@@ -260,7 +250,7 @@ func (a *App) triggerDropdownCreate(req form.DropdownCreate) {
 	prefill := req.Query
 	applyCreated := func(rec domain.Record) {
 		if req.Multi {
-			it := a.createdPickerItem(rec, req.RefFormat)
+			it := a.ui.createdPickerItem(rec, req.RefFormat)
 			if rec.Kind == "project" {
 				icon, _, col := a.projectVisual(rec, a.ui.currentPalette())
 				it.Label = icon + " " + rec.Title()
@@ -272,7 +262,7 @@ func (a *App) triggerDropdownCreate(req form.DropdownCreate) {
 				it.Color = "amber"
 			}
 			a.tellOpenModal(form.AddDropdownItem(it, true))
-			a.setStatus("Created & selected "+rec.Kind+" "+rec.Title()+" (Enter to save)", false)
+			a.ui.setStatus("Created & selected "+rec.Kind+" "+rec.Title()+" (Enter to save)", false)
 			return
 		}
 		a.closeModal()
@@ -283,7 +273,7 @@ func (a *App) triggerDropdownCreate(req form.DropdownCreate) {
 		if prefill != "" {
 			rec, err := a.quickCreateRefRecord(kind, prefill)
 			if err != nil {
-				a.setStatus("Create "+kind+" failed: "+err.Error(), true)
+				a.ui.setStatus("Create "+kind+" failed: "+err.Error(), true)
 				return
 			}
 			applyCreated(rec)
@@ -299,7 +289,7 @@ func (a *App) triggerDropdownCreate(req form.DropdownCreate) {
 			}
 			rec, err := a.quickCreateRefRecord(kind, trimmed)
 			if err != nil {
-				a.setStatus("Create "+kind+" failed: "+err.Error(), true)
+				a.ui.setStatus("Create "+kind+" failed: "+err.Error(), true)
 				return
 			}
 			applyCreated(rec)

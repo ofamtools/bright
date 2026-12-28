@@ -36,7 +36,7 @@ func TestRelatePickerStartsWithTop8NounsAndSupportsNestedHLNavigation(t *testing
 	// 1. Press `g r` -> opens Relate To modal at Level 1 (Nouns), with default top 8 nouns first!
 	a.HandleKeyForTest(keymap.Key{Name: "g", Rune: 'g'})
 	a.HandleKeyForTest(keymap.Key{Name: "r", Rune: 'r'})
-	if a.ui.overlay != overlayPicker || !a.dialogOpen() || !pickerFact(a, "canDrill") {
+	if a.ui.overlay != overlayPicker || !a.over.dialogOpen() || !pickerFact(a, "canDrill") {
 		t.Fatalf("expected drillable noun picker on g r, got overlay=%q title=%q", a.ui.overlay, dialogTitle(a))
 	}
 	wantTop8 := []string{"task", "project", "pane", "lane", "document", "pr", "question", "command"}
@@ -59,7 +59,7 @@ func TestRelatePickerStartsWithTop8NounsAndSupportsNestedHLNavigation(t *testing
 		a.HandleKeyForTest(keymap.Key{Name: "j", Rune: 'j'})
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "l", Rune: 'l'})
-	if !a.dialogOpen() || !pickerFact(a, "hasParent") || a.ui.overlayInsert {
+	if !a.over.dialogOpen() || !pickerFact(a, "hasParent") || a.ui.overlayInsert {
 		t.Fatalf("expected Level 2 record picker in Normal mode with parent, got title=%q insert=%v", dialogTitle(a), a.ui.overlayInsert)
 	}
 	if items := pickerItems(a); len(items) != 1 || items[0].ID != doc.ID {
@@ -68,7 +68,7 @@ func TestRelatePickerStartsWithTop8NounsAndSupportsNestedHLNavigation(t *testing
 
 	// 3. Press `h` -> goes back up a level to Nouns with cursor preserved on "document" (index 4)!
 	a.HandleKeyForTest(keymap.Key{Name: "h", Rune: 'h'})
-	if !a.dialogOpen() || pickerFact(a, "hasParent") {
+	if !a.over.dialogOpen() || pickerFact(a, "hasParent") {
 		t.Fatalf("expected h to pop back to Level 1 Nouns, got hasParent=%v", pickerFact(a, "hasParent"))
 	}
 	if idx, items := pickerCursor(a), pickerItems(a); idx != 4 || items[idx].ID != "document" {

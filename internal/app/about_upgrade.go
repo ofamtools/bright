@@ -333,6 +333,6 @@ func (a *App) triggerLocalUpgrade() (string, error) {
 
 	verLabel := cmp.Or(installed.Version, buildinfo.Current().Version)
 	msg := fmt.Sprintf("Upgrading local instance to %s (%s)%s", verLabel, exePath, daemonNote)
-	a.setStatus(msg, false)
+	a.ui.setStatus(msg, false)
 	return msg, nil
 }

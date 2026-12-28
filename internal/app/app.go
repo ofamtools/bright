@@ -51,6 +51,12 @@ type App struct {
 	dispatcher  *dispatch.Dispatcher
 	screen      *render.Screen
 	ui          *uiState
+	lib         *library
+	search      *searching
+	mail        *mail
+	guide       *actionGuide
+	chrome      *chrome
+	over        *overlays
 	dots        *DotStrip
 	trail       navTrail
 	typed       typedPrompts
@@ -184,6 +190,7 @@ func New(opts Options) *App {
 		remoteKeyCh: make(chan []keymap.Key, 64),
 	}
 	a.ui = newUIState(appstate.New(storeport.New(opts.Store), a.sessionFrame))
+	a.share()
 	a.turnTexts = newTurnTexts(opts.Store, keepTurnTexts, a.markDirty)
 	a.hosted.drawInstead(a.standIn)
 	if opts.Notice != "" {
@@ -350,7 +357,7 @@ func (a *App) Run(ctx context.Context) error {
 	// distinguishable from enter; opt-out via ui.keyboard_protocol=false), and hide cursor.
 	a.refreshCacheIfNeeded()
 	kbOn := ""
-	if a.settingBool("ui.keyboard_protocol", true) {
+	if a.ui.settingBool("ui.keyboard_protocol", true) {
 		kbOn = keymap.KeyboardProtocolEnable
 		kbProtocolEnabled = true
 	}
@@ -455,7 +462,7 @@ func (a *App) Run(ctx context.Context) error {
 			a.readDirty(now)
 			a.readFollowed(now)
 			a.watchUpdates(now)
-			if a.tickPageOrder(now) || a.systemDue(now) || a.audioDue(now) || a.tickPaneQueue(now) || a.pageTabs.over(now) || a.decisions.due(now) || a.tickPrototypes(now) || moved || needsRender || a.hostedWakeDue(now) || a.modalWakeDue(now) {
+			if a.tickPageOrder(now) || a.systemDue(now) || a.audioDue(now) || a.tickPaneQueue(now) || a.pageTabs.over(now) || a.decisions.due(now) || a.tickPrototypes(now) || moved || needsRender || a.over.hostedWakeDue(now) || a.over.modalWakeDue(now) {
 				a.renderAndFlush(os.Stdout)
 				needsRender = false
 			}
@@ -509,7 +516,7 @@ func (a *App) spawnDemoPanes() {
 }
 
 func (a *App) switchPage(id pageID) {
-	id = a.shownPage(id)
+	id = a.ui.shownPage(id)
 	if !a.ui.onPage(id) {
 		a.pushNavHistory()
 		if id == pageWhatsNew {
@@ -524,7 +531,7 @@ func (a *App) stepPage(delta int) {
 	if len(tabs) == 0 {
 		return
 	}
-	cur := a.currentTab(tabs, a.openPageID())
+	cur := a.ui.currentTab(tabs, a.openPageID())
 	var next int
 	if cur < 0 {
 		if delta >= 0 {
@@ -543,17 +550,17 @@ func (a *App) stepPage(delta int) {
 	a.switchPage(a.frontTab(target.id))
 }
 
-func (a *App) takeVimCount(def int) int {
-	c := a.ui.currentVimCount()
-	a.ui.setVimCount(0)
+func (u *uiState) takeVimCount(def int) int {
+	c := u.currentVimCount()
+	u.setVimCount(0)
 	if c <= 0 {
 		return def
 	}
 	return c
 }
 
-func (a *App) focusPaneLabel() string {
-	return "Focus -> Main (" + string(a.ui.currentPage()) + ")"
+func (u *uiState) focusPaneLabel() string {
+	return "Focus -> Main (" + string(u.currentPage()) + ")"
 }
 
 func truncateTitle(s string, max int) string { return render.Truncate(s, max) }

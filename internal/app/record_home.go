@@ -17,14 +17,14 @@ var homesBefore = map[string]string{
 }
 
 // homeOf is where enter takes a record of this noun.
-func (a *App) homeOf(kind string) string {
-	if !a.settingBool(domain.EnterOpensHomeSetting, true) {
+func (l *library) homeOf(kind string) string {
+	if !l.ui.settingBool(domain.EnterOpensHomeSetting, true) {
 		if home, ok := homesBefore[kind]; ok {
 			return home
 		}
 		return domain.HomeShow
 	}
-	noun, ok := a.storedRecord(domain.Ref{Kind: "noun", ID: kind})
+	noun, ok := l.storedRecord(domain.Ref{Kind: "noun", ID: kind})
 	if !ok {
 		return domain.HomeShow
 	}
@@ -33,8 +33,8 @@ func (a *App) homeOf(kind string) string {
 
 // openHomeRef opens the record of ref where it is worked on, or as itself when it is gone.
 func (a *App) openHomeRef(ref domain.Ref) {
-	a.leaveAbout()
-	if rec, ok := a.storedRecord(ref); ok {
+	a.ui.leaveAbout()
+	if rec, ok := a.lib.storedRecord(ref); ok {
 		a.openHome(rec)
 		return
 	}
@@ -46,9 +46,9 @@ func (a *App) openHomeRef(ref domain.Ref) {
 // it. The record page is the last resort: for a noun that names none, for a record that no
 // place lists, and for a record that already has the focus on its own page.
 func (a *App) openHome(rec domain.Record) {
-	places := strings.Fields(a.homeOf(rec.Kind))
+	places := strings.Fields(a.lib.homeOf(rec.Kind))
 	for _, place := range places {
-		id := a.homeTab(place, rec)
+		id := a.ui.homeTab(place, rec)
 		if place == domain.HomeSelf && rec.Kind == "page" {
 			id = pageCustom
 		}
@@ -71,7 +71,7 @@ func (a *App) openHome(rec domain.Record) {
 	}
 	a.openRecordShow(rec.Ref())
 	if len(tried) > 0 {
-		a.setStatus(fmt.Sprintf("%s does not list this %s · opened it as itself", strings.Join(tried, " and "), a.nounName(rec.Kind)), false)
+		a.ui.setStatus(fmt.Sprintf("%s does not list this %s · opened it as itself", strings.Join(tried, " and "), a.nounName(rec.Kind)), false)
 	}
 }
 
@@ -79,7 +79,7 @@ func (a *App) openHome(rec domain.Record) {
 // showPage, or in showPages for the page that the link is on. The record page is the default,
 // and the last resort when no named place lists the record.
 func (a *App) openShowPage(rec domain.Record) {
-	noun, _ := a.storedRecord(domain.Ref{Kind: "noun", ID: rec.Kind})
+	noun, _ := a.lib.storedRecord(domain.Ref{Kind: "noun", ID: rec.Kind})
 	origin, _ := a.activeShowOrigin(string(a.ui.currentPage()))
 	from := []string{origin}
 	if head, _, ok := strings.Cut(origin, ":"); ok {
@@ -109,7 +109,7 @@ func (a *App) openAt(place string, rec domain.Record) (string, bool) {
 	case isCustom:
 		return a.openOnCustomPage(custom, rec)
 	}
-	return a.openOnPage(a.homeTab(place, rec), rec)
+	return a.openOnPage(a.ui.homeTab(place, rec), rec)
 }
 
 // openSourceOf follows a record that is about another one, such as a summary of a pane.
@@ -135,7 +135,7 @@ func (a *App) openOnPage(id pageID, rec domain.Record) (string, bool) {
 	a.revealed = a.revealed.with(rec, id)
 	a.tell(id, page.Reveal{Record: rec})
 	searched := ""
-	if f, _ := a.factsOf(id); !focusIsOn(f, rec) && a.pageSearch() != "" && !a.ui.onPage(pagePrototypes) {
+	if f, _ := a.factsOf(id); !focusIsOn(f, rec) && a.ui.pageSearch() != "" && !a.ui.onPage(pagePrototypes) {
 		// The typed search hides it on that page. A search is not a saved filter: drop it.
 		searched = " · search cleared"
 		a.activeSearchBuf().Clear()
@@ -148,13 +148,13 @@ func (a *App) openOnPage(id pageID, rec domain.Record) (string, bool) {
 	}
 	a.switchPage(id)
 	a.revealed.landed()
-	a.setStatus(fmt.Sprintf("%s on %s%s · ctrl+o back · g o opens it as itself", truncateTitle(firstText(rec.Title(), a.nounName(rec.Kind)), 40), pageName(id), searched), false)
+	a.ui.setStatus(fmt.Sprintf("%s on %s%s · ctrl+o back · g o opens it as itself", truncateTitle(firstText(rec.Title(), a.nounName(rec.Kind)), 40), pageName(id), searched), false)
 	return pageName(id), true
 }
 
 // openOnCustomPage shows rec on a custom page, at the first line that names it.
 func (a *App) openOnCustomPage(id string, rec domain.Record) (string, bool) {
-	pg, ok := a.storedRecord(domain.Ref{Kind: "page", ID: id})
+	pg, ok := a.lib.storedRecord(domain.Ref{Kind: "page", ID: id})
 	if !ok {
 		return fmt.Sprintf("the custom page %q (gone)", id), false
 	}
@@ -169,7 +169,7 @@ func (a *App) openOnCustomPage(id string, rec domain.Record) (string, bool) {
 	}
 	a.openCustomPage(id)
 	a.tell(pageCustom, page.Reveal{Record: rec})
-	a.setStatus(fmt.Sprintf("%s on %s · ctrl+o back · g o opens it as itself", truncateTitle(firstText(rec.Title(), a.nounName(rec.Kind)), 40), name), false)
+	a.ui.setStatus(fmt.Sprintf("%s on %s · ctrl+o back · g o opens it as itself", truncateTitle(firstText(rec.Title(), a.nounName(rec.Kind)), 40), name), false)
 	return name, true
 }
 
@@ -231,7 +231,7 @@ func (r *revealState) record(kind string, front func(pageID) bool, epoch int64, 
 
 // revealedOf is the revealed record when it is of this noun and its page is the one shown.
 func (a *App) revealedOf(kind string) (domain.Record, bool) {
-	rec, ok, gone := a.revealed.record(kind, a.ui.onPage, a.store.Epoch(), a.storedRecord)
+	rec, ok, gone := a.revealed.record(kind, a.ui.onPage, a.store.Epoch(), a.lib.storedRecord)
 	if gone {
 		a.revealed = nil
 	}

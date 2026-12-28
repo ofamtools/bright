@@ -15,12 +15,12 @@ func (a *App) toggleReplies(rec domain.Record, ok bool) (dispatch.Result, bool, 
 		if len(ids) == 0 {
 			ids = []string{rec.StringProp("sourceId")}
 		}
-		rec, ok = a.storedRecord(domain.Ref{Kind: "turn", ID: ids[len(ids)-1]})
+		rec, ok = a.lib.storedRecord(domain.Ref{Kind: "turn", ID: ids[len(ids)-1]})
 	}
 	if !ok || rec.Kind != "turn" {
 		return dispatch.Result{}, true, errors.New("no turn is in focus")
 	}
-	if stored, found := a.storedRecord(rec.Ref()); found {
+	if stored, found := a.lib.storedRecord(rec.Ref()); found {
 		rec = stored // the copy in focus has only the last reply
 	}
 	if !domain.SeveralReplies(rec.StringProp("response")) {

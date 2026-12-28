@@ -28,7 +28,7 @@ func TestMarksBulkToggleAndPickerFlow(t *testing.T) {
 		}
 	}
 
-	if got := h.a.markedCount(); got != 0 {
+	if got := h.a.lib.markedCount(); got != 0 {
 		t.Fatalf("initial markedCount = %d, want 0", got)
 	}
 
@@ -42,10 +42,10 @@ func TestMarksBulkToggleAndPickerFlow(t *testing.T) {
 	}
 
 	h.a.toggleFocusedMark()
-	if got := h.a.markedCount(); got != 1 {
+	if got := h.a.lib.markedCount(); got != 1 {
 		t.Fatalf("markedCount after toggleFocusedMark = %d, want 1", got)
 	}
-	if badge := h.a.markedBadge(); badge != "✓ 1 marked" {
+	if badge := h.a.lib.markedBadge(); badge != "✓ 1 marked" {
 		t.Fatalf("markedBadge = %q, want %q", badge, "✓ 1 marked")
 	}
 
@@ -54,7 +54,7 @@ func TestMarksBulkToggleAndPickerFlow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := h.a.markedCount(); got != 2 {
+	if got := h.a.lib.markedCount(); got != 2 {
 		t.Fatalf("markedCount with 2 marked records = %d, want 2", got)
 	}
 
@@ -82,7 +82,7 @@ func TestMarksBulkToggleAndPickerFlow(t *testing.T) {
 	pickFocused(h.a)
 	h.screen()
 
-	if got := h.a.markedCount(); got != 0 {
+	if got := h.a.lib.markedCount(); got != 0 {
 		t.Fatalf("markedCount after Star All = %d, want 0", got)
 	}
 	for _, ref := range []domain.Ref{rec.Ref(), doc.Ref()} {
@@ -104,7 +104,7 @@ func TestMarksBulkToggleAndPickerFlow(t *testing.T) {
 	}
 	h.a.refreshCacheIfNeeded()
 	h.a.toggleFocusedMark()
-	if got := h.a.markedCount(); got != 0 {
+	if got := h.a.lib.markedCount(); got != 0 {
 		t.Fatalf("expected toggleFocusedMark to respect ui.bulk_marks_enabled=false, count=%d", got)
 	}
 }

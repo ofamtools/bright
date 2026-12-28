@@ -54,7 +54,7 @@ func (h *pullsHost) stale(reads []domain.SourceRead, now time.Time) bool {
 }
 
 func (a *App) openPulls() dispatch.Result {
-	if !a.pullsInNavigation() {
+	if !a.ui.pullsInNavigation() {
 		return dispatch.Result{Message: "The Pull requests page is off (setting " + domain.PullsPageSetting + ")"}
 	}
 	a.switchPage(pagePulls)
@@ -62,8 +62,8 @@ func (a *App) openPulls() dispatch.Result {
 }
 
 // pullsInNavigation is false when the setting takes the page away, and the reading with it.
-func (a *App) pullsInNavigation() bool {
-	return a.settingBool(domain.PullsPageSetting, true)
+func (u *uiState) pullsInNavigation() bool {
+	return u.settingBool(domain.PullsPageSetting, true)
 }
 
 // feedPulls goes before each frame of the page, or of the page for what others want: it hands
@@ -87,18 +87,18 @@ func (a *App) feedPulls() {
 	all, _ := a.store.List(a.ctxBG(), domain.Query{Kind: "pr", IncludeArchived: true})
 	archived := slices.DeleteFunc(all, func(rec domain.Record) bool { return !rec.BoolProp("archived") })
 	a.tell(on, page.ShowReads{Reads: reads, Err: err, Archived: archived})
-	if err == nil && opening && a.settingInt(domain.PullsReadEverySetting, 5) > 0 && a.pulls.stale(reads, now) {
+	if err == nil && opening && a.ui.settingInt(domain.PullsReadEverySetting, 5) > 0 && a.pulls.stale(reads, now) {
 		_ = a.store.AskSourceRead(a.ctxBG(), domain.PullsSource, now, false)
 	}
 }
 
 // pullCounts are the owner's own pull requests that need them, and how many of them are new.
-func (a *App) pullCounts() (waiting, fresh int) {
-	if !a.pullsInNavigation() {
+func (u *uiState) pullCounts() (waiting, fresh int) {
+	if !u.pullsInNavigation() {
 		return 0, 0
 	}
-	sizes := domain.PullSizes(a.ui.settingValue(domain.PullsSizesSetting, ""))
-	for _, rec := range a.ui.cachedPulls() {
+	sizes := domain.PullSizes(u.settingValue(domain.PullsSizesSetting, ""))
+	for _, rec := range u.cachedPulls() {
 		if how, _ := domain.PullAway(rec, time.Now()); how != "" {
 			continue
 		}

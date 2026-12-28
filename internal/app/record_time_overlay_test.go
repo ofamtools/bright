@@ -58,7 +58,7 @@ func TestRecordTimeOverlayDrawsOnRightEdgeAndSkipsUnsetProps(t *testing.T) {
 	h.a.screen.DrawText(2, 5, 40, "No completedAt", pal.Text, pal.Bg, 0)
 	h.a.screen.MarkRecord(rec1, render.Rect{X: 2, Y: 4, W: 70, H: 1})
 	h.a.screen.MarkRecord(rec2, render.Rect{X: 2, Y: 5, W: 70, H: 1})
-	h.a.drawRecordTimeOverlay(pal)
+	h.a.chrome.drawRecordTimeOverlay(pal)
 
 	row4 := overlayRowText(h.a.screen, 4)
 	row5 := overlayRowText(h.a.screen, 5)
@@ -74,7 +74,7 @@ func TestRecordTimeOverlayDrawsOnRightEdgeAndSkipsUnsetProps(t *testing.T) {
 	h.a.refreshCacheIfNeeded()
 	h.a.screen.BeginFrame(pal.Bg)
 	h.a.screen.MarkRecord(rec1, render.Rect{X: 2, Y: 4, W: 70, H: 1})
-	h.a.drawRecordTimeOverlay(pal)
+	h.a.chrome.drawRecordTimeOverlay(pal)
 
 	wantHHMM := updated.Local().Format("15:04")
 	if got := overlayRowText(h.a.screen, 4); !strings.Contains(got, wantHHMM) {
@@ -86,7 +86,7 @@ func TestRecordTimeOverlayDrawsOnRightEdgeAndSkipsUnsetProps(t *testing.T) {
 	h.a.refreshCacheIfNeeded()
 	h.a.screen.BeginFrame(pal.Bg)
 	h.a.screen.MarkRecord(rec1, render.Rect{X: 2, Y: 4, W: 70, H: 1})
-	h.a.drawRecordTimeOverlay(pal)
+	h.a.chrome.drawRecordTimeOverlay(pal)
 	if got := strings.TrimSpace(overlayRowText(h.a.screen, 4)); got != "" {
 		t.Fatalf("expected empty row 4 when overlay off, got %q", got)
 	}

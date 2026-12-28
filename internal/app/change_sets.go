@@ -20,7 +20,7 @@ import (
 func (a *App) openDiffPage(cs domain.ChangeSet) {
 	a.pushNavHistory()
 	a.ui.standOn(pageDiff)
-	if a.tasksModalOpen() {
+	if a.ui.tasksModalOpen() {
 		a.closeTasksModal()
 	}
 	a.tellShown(page.ShowChange{Change: cs})
@@ -51,11 +51,11 @@ func (a *App) goBack(ref domain.Ref) {
 	}
 	a.ui.standOn(pageShow)
 	a.tell(pageShow, page.OpenRecord{Ref: ref, Restore: true})
-	a.setStatus("Returned to show", false)
+	a.ui.setStatus("Returned to show", false)
 }
 
-func (a *App) currentRecordForDiff(cs domain.ChangeSet) domain.Record {
-	if rec, err := a.store.Get(context.Background(), cs.Ref); err == nil {
+func (l *library) currentRecordForDiff(cs domain.ChangeSet) domain.Record {
+	if rec, err := l.store.Get(context.Background(), cs.Ref); err == nil {
 		return rec
 	}
 	if cs.Before.ID != "" {
@@ -205,7 +205,7 @@ func (a *App) openEditFormFromChange(current domain.Record, oldValues map[string
 			}
 		}
 		if len(patch) == 0 {
-			a.setStatus("No changes to apply", false)
+			a.ui.setStatus("No changes to apply", false)
 			return
 		}
 		updated, err := a.store.Patch(context.Background(), origRef, patch)
@@ -224,11 +224,11 @@ func (a *App) openEditFormFromChange(current domain.Record, oldValues map[string
 			updated, err = a.store.Create(context.Background(), origRef.Kind, origRef.ID, merged.Props)
 		}
 		if err != nil {
-			a.setStatus(err.Error(), true)
+			a.ui.setStatus(err.Error(), true)
 			return
 		}
 		a.refreshCacheIfNeeded()
-		a.setStatus(fmt.Sprintf("Applied edited change to %s (%d field(s))", updated.Ref(), len(patch)), false)
+		a.ui.setStatus(fmt.Sprintf("Applied edited change to %s (%d field(s))", updated.Ref(), len(patch)), false)
 	}
 
 	a.beginDraftOn(preview, focusIdx, fields, map[string]bool{}, map[string]string{}, submit)

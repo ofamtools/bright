@@ -25,7 +25,7 @@ func (a *App) handleKey(k keymap.Key) {
 	}
 	defer a.settlePaneQueue()
 	defer a.notePageLook()
-	defer a.settleSideTabs(a.savedSideTabs(), a.shownPageKey())
+	defer a.settleSideTabs(a.ui.savedSideTabs(), a.shownPageKey())
 	a.settleReply()
 	if a.handleSandboxKey(k) {
 		return
@@ -94,7 +94,7 @@ func (a *App) handleKey(k keymap.Key) {
 		return
 	}
 
-	if !a.dialogOpen() && a.modalKey(k.Name, "normal") {
+	if !a.over.dialogOpen() && a.modalKey(k.Name, "normal") {
 		return
 	}
 	if a.dialogKeyFirst(k.Name) {
@@ -131,7 +131,7 @@ func (a *App) handleKey(k keymap.Key) {
 			if buf := a.inputBuffer(); buf != nil {
 				// Only pass literal text. A disabled binding must stay disabled.
 				buf.HandleReadline(keymap.Key{Rune: k.Rune})
-				a.afterInput(buf)
+				a.ui.afterInput(buf)
 			} else {
 				a.pageType(k.Rune)
 			}
@@ -175,7 +175,7 @@ func (a *App) handleTerminalKey(k keymap.Key) {
 	found := false
 	if a.ui.attachedPane() != "" && a.mux != nil {
 		if p, ok := a.mux.Get(a.ui.attachedPane()); ok {
-			pane = a.enrichPaneInfo(p)
+			pane = a.lib.enrichPaneInfo(p)
 			found = true
 		}
 	}
@@ -188,7 +188,7 @@ func (a *App) handleTerminalKey(k keymap.Key) {
 		return
 	}
 
-	leader := a.muxLeader()
+	leader := a.ui.muxLeader()
 	if a.ui.isLeaderPending() {
 		a.ui.setLeaderPending(false)
 		if k.Name == leader {
@@ -202,7 +202,7 @@ func (a *App) handleTerminalKey(k keymap.Key) {
 		if k.Name == "esc" {
 			a.ui.detachTerminal()
 			a.resetPrefixes()
-			a.setStatus("Detached from "+pane.Title, false)
+			a.ui.setStatus("Detached from "+pane.Title, false)
 			return
 		}
 		// Universal leader fallthrough: evaluate key as if in outside normal mode!
@@ -229,7 +229,7 @@ func (a *App) handleTerminalKey(k keymap.Key) {
 // typeIntoPane sends keys, as Bright's own terminal gave them, to the program in a pane.
 func (a *App) typeIntoPane(paneID string, raw []byte) {
 	send := mux.SendPlainKeys
-	if a.settingBool(domain.ProgramKeysSetting, true) {
+	if a.ui.settingBool(domain.ProgramKeysSetting, true) {
 		send = mux.SendKeys
 	}
 	_ = send(a.mux, paneID, raw)
@@ -240,18 +240,18 @@ func (a *App) runLivePaneAction(pane mux.PaneInfo, leader string, b keymap.Bindi
 	case "pane.detach":
 		a.ui.detachTerminal()
 		a.resetPrefixes()
-		a.setStatus("Detached from "+pane.Title, false)
+		a.ui.setStatus("Detached from "+pane.Title, false)
 	case "pane.zoom":
 		// Live pane zoom/unzoom toggle stays attached in live terminal mode!
 		if a.ui.showsOverlay(overlayCard) {
 			a.tellModal(overlayCard, feed.Zoom())
-			a.setStatus(fmt.Sprintf("Live modal zoom=%v (%s z toggle · %s d detach)", a.cardModalZoomed(), leader, leader), false)
+			a.ui.setStatus(fmt.Sprintf("Live modal zoom=%v (%s z toggle · %s d detach)", a.cardModalZoomed(), leader, leader), false)
 		} else if a.ui.onPage(pageByPane) {
 			a.tell(pageByPane, bypane.Zoom())
 			f, _ := a.factsOf(pageByPane)
-			a.setStatus(fmt.Sprintf("By pane terminal zoom=%v (%s z toggle · %s d detach)", f.Extra["drawerZoom"] == "true", leader, leader), false)
+			a.ui.setStatus(fmt.Sprintf("By pane terminal zoom=%v (%s z toggle · %s d detach)", f.Extra["drawerZoom"] == "true", leader, leader), false)
 		} else {
-			a.setStatus(fmt.Sprintf("Live pane zoom=%v (%s z toggle · %s d detach)", a.toggleAgentsZoom(), leader, leader), false)
+			a.ui.setStatus(fmt.Sprintf("Live pane zoom=%v (%s z toggle · %s d detach)", a.toggleAgentsZoom(), leader, leader), false)
 		}
 	case "pane.copy_mode":
 		// Enter tmux/Vim terminal copy mode from live PTY (returns to live PTY on exit).
@@ -267,7 +267,7 @@ func (a *App) liveTerminalFacts() domain.Facts {
 	facts := a.baseFacts()
 	facts.MajorMode = "terminal"
 	facts.LiveAttach = true
-	facts.MinorModes = a.minorModesForFacts(facts)
+	facts.MinorModes = a.ui.minorModesForFacts(facts)
 	return facts
 }
 
@@ -314,14 +314,14 @@ func (a *App) tryFocusedDotMinorKey(keyName string) bool {
 	facts.FocusedID = dotRec.ID
 	facts.HasFocus = true
 	facts.FocusedProps = nonEmptyProps(dotRec, true)
-	facts.Extra = a.withPlace(maps.Clone(facts.Extra), dotRec, nil)
-	facts.MinorModes = a.minorModesForFacts(facts)
+	facts.Extra = a.ui.withPlace(maps.Clone(facts.Extra), dotRec, nil)
+	facts.MinorModes = a.ui.minorModesForFacts(facts)
 	for _, b := range a.keymap.ActiveBindings(facts) {
 		if !strings.HasPrefix(b.Mode, "minor.") || b.Mode == "minor.pane.live" {
 			continue
 		}
 		if b.Key == keyName {
-			a.takeVimCount(0)
+			a.ui.takeVimCount(0)
 			a.executeActionForTarget(b.Action, b.Args, dotRec, true)
 			return true
 		}
@@ -413,12 +413,12 @@ func (a *App) handleNormalKey(k keymap.Key) {
 		a.resetPrefixes()
 		if !hadPrefix && a.dots.HasFocus() {
 			a.dots.ClearFocus()
-			a.setStatus("Cleared dot focus", false)
+			a.ui.setStatus("Cleared dot focus", false)
 			return
 		}
 		if !hadPrefix && a.searchBox().Text != "" {
 			a.clearSearch()
-			a.setStatus("Cleared filter", false)
+			a.ui.setStatus("Cleared filter", false)
 		} else if f, _ := a.hostedFacts(); !hadPrefix && (f.Extra["hubFocus"] == "true" || f.Extra["dockFocus"] == "true" || f.Extra["drawer"] == "open") {
 			a.tellShown(page.Command{Name: "esc"})
 		}
@@ -449,7 +449,7 @@ func (a *App) handleNormalKey(k keymap.Key) {
 				}
 				a.tell(pageAgents, side)
 			}
-			a.setStatus(a.focusPaneLabel(), false)
+			a.ui.setStatus(a.ui.focusPaneLabel(), false)
 			return
 		case "h", "left":
 			a.windowLeft()
@@ -492,10 +492,10 @@ func (a *App) handleNormalKey(k keymap.Key) {
 
 		switch k.Name {
 		case "w":
-			a.moveCursor(a.takeVimCount(1) * 3)
+			a.moveCursor(a.ui.takeVimCount(1) * 3)
 			return
 		case "b":
-			a.moveCursor(-a.takeVimCount(1) * 3)
+			a.moveCursor(-a.ui.takeVimCount(1) * 3)
 			return
 		case "tab":
 			a.ui.setVimCount(0)

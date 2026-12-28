@@ -130,7 +130,7 @@ func (a *App) showDialog(d dialog, nest bool) {
 	cur := a.ui.currentOverlay()
 	if isPreservedModal(cur) {
 		a.hosted.dialogsOver(cur)
-	} else if !a.dialogOpen() {
+	} else if !a.over.dialogOpen() {
 		a.hosted.dialogsOver(overlayNone)
 	}
 	if nest {
@@ -139,14 +139,16 @@ func (a *App) showDialog(d dialog, nest bool) {
 		a.hosted.resetDialog(d)
 	}
 	a.ui.setOverlay(d.kind())
-	box := a.modalBox(a.modalBounds())
-	a.tellOpenModal(page.Settle{W: box.W, H: box.H, Scrolloff: a.scrolloff()})
+	box := a.ui.modalBox(a.chrome.modalBounds())
+	a.tellOpenModal(page.Settle{W: box.W, H: box.H, Scrolloff: a.ui.scrolloff()})
 }
 
-func (a *App) dialogOpen() bool {
-	_, ok := a.hosted.dialogTop(a.ui.currentOverlay())
+func (o *overlays) dialogOpen() bool {
+	_, ok := o.hosted.dialogTop(o.ui.currentOverlay())
 	return ok
 }
+
+func (a *App) dialogOpen() bool { return a.over.dialogOpen() }
 
 // dialogKeyFirst gives a key to the open dialog before the shell reads it as a count or a
 // motion, when the dialog asks for that (Spec.KeysFirst) and has the key in this mode.
@@ -155,13 +157,13 @@ func (a *App) dialogKeyFirst(name string) bool {
 	if !ok || !d.keysFirst() || a.replyFocused() || a.keymap.Pending() != "" {
 		return false
 	}
-	guards := a.keyGuards()
+	guards := a.ui.keyGuards()
 	maps.Copy(guards, d.page().Facts(newPageSnapshot(a)).Extra)
-	k, ok := matchKey(d.keys(), name, a.dialogMode(), guards)
+	k, ok := matchKey(d.keys(), name, a.ui.dialogMode(), guards)
 	if !ok {
 		return false
 	}
-	a.takeVimCount(0)
+	a.ui.takeVimCount(0)
 	a.tellOpenModal(k.Intent)
 	return true
 }
@@ -171,7 +173,7 @@ func (a *App) dialogFacts() (page.Facts, bool) {
 	if !ok {
 		return page.Facts{}, false
 	}
-	return a.storedFacts(d.page().Facts(newPageSnapshot(a))), true
+	return a.lib.storedFacts(d.page().Facts(newPageSnapshot(a))), true
 }
 
 func (a *App) syncDialogInsert() {
@@ -192,7 +194,7 @@ func (a *App) tellOpenModal(in page.Intent) {
 }
 
 func (a *App) closeModal() {
-	if a.dialogOpen() {
+	if a.over.dialogOpen() {
 		a.ui.setOverlay(a.hosted.popDialog())
 		a.syncDialogInsert()
 	} else {
@@ -201,8 +203,8 @@ func (a *App) closeModal() {
 }
 
 // dialogMode is the mode of a modal's keys.
-func (a *App) dialogMode() string {
-	if a.ui.isOverlayInsert() {
+func (u *uiState) dialogMode() string {
+	if u.isOverlayInsert() {
 		return "insert"
 	}
 	return "normal"
@@ -307,7 +309,7 @@ func (a *App) openKeyedPicker(ask picker.Ask, nest, popOne bool, onSelect func(p
 }
 
 func (a *App) closePicker() {
-	for a.ui.currentOverlay() == overlayPicker && a.dialogOpen() {
+	for a.ui.currentOverlay() == overlayPicker && a.over.dialogOpen() {
 		a.closeModal()
 	}
 }
@@ -402,21 +404,21 @@ func (a *App) openTreeDropdownDialog(ask form.DropdownAsk, nest bool, onConfirm 
 	})
 }
 
-func (a *App) openModalPage(kind overlayKind) (page.Page, bool) {
-	if a.ui.currentOverlay() != kind {
+func (o *overlays) openModalPage(kind overlayKind) (page.Page, bool) {
+	if o.ui.currentOverlay() != kind {
 		return nil, false
 	}
-	return a.hosted.modal(kind)
+	return o.hosted.modal(kind)
 }
 
-func (a *App) activeFormPage() (*form.Page, bool) {
-	p, ok := a.openModalPage(overlayForm)
+func (o *overlays) activeFormPage() (*form.Page, bool) {
+	p, ok := o.openModalPage(overlayForm)
 	fp, is := p.(*form.Page)
 	return fp, ok && is
 }
 
-func (a *App) activeDropdownPage() (*form.Dropdown, bool) {
-	p, ok := a.openModalPage(overlayForm)
+func (o *overlays) activeDropdownPage() (*form.Dropdown, bool) {
+	p, ok := o.openModalPage(overlayForm)
 	dd, is := p.(*form.Dropdown)
 	return dd, ok && is
 }

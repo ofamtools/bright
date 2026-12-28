@@ -98,11 +98,11 @@ func (c *dataCache) readSteps(st *store.Store, pipe domain.Record) []pipeline.St
 }
 
 // pipelineSteps is what a pipeline runs, as the page shows it.
-func (a *App) pipelineSteps(pipe domain.Record) []page.Step {
-	specs := a.ui.stepsOf(a.store, pipe)
+func (l *library) pipelineSteps(pipe domain.Record) []page.Step {
+	specs := l.ui.stepsOf(l.store, pipe)
 	out := make([]page.Step, len(specs))
 	for i, spec := range specs {
-		rec, _ := a.ui.loaded(domain.Ref{Kind: "step", ID: spec.ID})
+		rec, _ := l.ui.loaded(domain.Ref{Kind: "step", ID: spec.ID})
 		out[i] = page.Step{
 			ID: spec.ID, Name: spec.Name, Kind: spec.Kind, Harness: spec.Harness, Starred: rec.BoolProp("starred"),
 			Detail: cmp.Or(spec.Prompt, spec.Command, spec.Expect, spec.Action),
@@ -120,8 +120,8 @@ func (a *App) runInfo(run domain.Record) page.RunInfo {
 	return info
 }
 
-func (a *App) stepRecords(pipe domain.Record) []domain.Record {
-	recs, err := pipeline.LoadStepRecords(context.Background(), a.store, pipe)
+func (l *library) stepRecords(pipe domain.Record) []domain.Record {
+	recs, err := pipeline.LoadStepRecords(context.Background(), l.store, pipe)
 	if err != nil {
 		return nil
 	}
@@ -136,7 +136,7 @@ func (a *App) pipelineChoice(name string) string {
 
 func (a *App) selectedPipeline() (domain.Record, bool) {
 	id := a.pipelineChoice("pipeline")
-	for pipe := range a.cachedRecords("pipeline") {
+	for pipe := range a.lib.cachedRecords("pipeline") {
 		if pipe.ID == id {
 			return pipe, true
 		}

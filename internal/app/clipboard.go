@@ -122,11 +122,11 @@ func textAroundCaret(text string, cursor int) (before, after string) {
 	return string(runes[:cur]), string(runes[cur:])
 }
 
-func (a *App) activeInputPage() (*input.Page, bool) {
-	if a.ui.currentOverlay() != overlayInput {
+func (o *overlays) activeInputPage() (*input.Page, bool) {
+	if o.ui.currentOverlay() != overlayInput {
 		return nil, false
 	}
-	p, ok := a.hosted.modal(overlayInput)
+	p, ok := o.hosted.modal(overlayInput)
 	if !ok {
 		return nil, false
 	}
@@ -164,7 +164,7 @@ func (a *App) pasteClipboardAttachmentWith(read ClipboardReader, paneRaw []byte)
 		if _, attached := a.ui.attachedTerminal(); attached {
 			a.forwardRawToAttachedPane(paneRaw)
 		}
-		a.setStatus("Clipboard read failed: "+err.Error(), true)
+		a.ui.setStatus("Clipboard read failed: "+err.Error(), true)
 		return nil, err
 	}
 
@@ -185,12 +185,12 @@ func (a *App) pasteClipboardAttachmentWith(read ClipboardReader, paneRaw []byte)
 		var records []domain.Record
 		var capErr error
 		if payload.Kind == ClipboardImage || payload.Kind == ClipboardFile {
-			records, capErr = a.persistClipboardPayload(payload, pane.TaskID, pane.ID)
+			records, capErr = a.lib.persistClipboardPayload(payload, pane.TaskID, pane.ID)
 			if capErr != nil {
-				a.setStatus("Attachment save failed: "+capErr.Error(), true)
+				a.ui.setStatus("Attachment save failed: "+capErr.Error(), true)
 			} else if len(records) > 0 {
 				a.recordAttachmentInRegisters(records)
-				a.setStatus(formatAttachmentToast(records), false)
+				a.ui.setStatus(formatAttachmentToast(records), false)
 			}
 		}
 		if ok && a.mux != nil && len(paneRaw) > 0 {
@@ -200,7 +200,7 @@ func (a *App) pasteClipboardAttachmentWith(read ClipboardReader, paneRaw []byte)
 	}
 
 	if payload.Kind == ClipboardEmpty {
-		a.setStatus("Clipboard is empty", false)
+		a.ui.setStatus("Clipboard is empty", false)
 		return nil, nil
 	}
 
@@ -212,9 +212,9 @@ func (a *App) pasteClipboardAttachmentWith(read ClipboardReader, paneRaw []byte)
 			tgt.insert(payload.Text, false)
 			return nil, nil
 		}
-		records, err := a.persistClipboardPayload(payload, taskID, paneID)
+		records, err := a.lib.persistClipboardPayload(payload, taskID, paneID)
 		if err != nil {
-			a.setStatus("Attachment save failed: "+err.Error(), true)
+			a.ui.setStatus("Attachment save failed: "+err.Error(), true)
 			return nil, err
 		}
 		a.recordAttachmentInRegisters(records)
@@ -224,21 +224,21 @@ func (a *App) pasteClipboardAttachmentWith(read ClipboardReader, paneRaw []byte)
 			}
 		}
 		if len(records) > 0 {
-			a.setStatus(formatAttachmentToast(records), false)
+			a.ui.setStatus(formatAttachmentToast(records), false)
 		}
 		return records, nil
 	}
 
 	// Context 3: Outside any text box (normal mode) — capture & save everything (images, files, and text)
 	// AND store in the "@ attachment register so pasting into any modal/textbox is one key away.
-	records, err := a.persistClipboardPayload(payload, taskID, paneID)
+	records, err := a.lib.persistClipboardPayload(payload, taskID, paneID)
 	if err != nil {
-		a.setStatus("Attachment save failed: "+err.Error(), true)
+		a.ui.setStatus("Attachment save failed: "+err.Error(), true)
 		return nil, err
 	}
 	a.recordAttachmentInRegisters(records)
 	if len(records) > 0 {
-		a.setStatus(formatAttachmentToast(records)+" · saved in \"@", false)
+		a.ui.setStatus(formatAttachmentToast(records)+" · saved in \"@", false)
 	}
 	return records, nil
 }
@@ -262,7 +262,7 @@ func (a *App) resolveAttachedPane(paneID string) (mux.PaneInfo, bool) {
 	}
 	if paneID != "" {
 		if p, ok := a.mux.Get(paneID); ok {
-			return a.enrichPaneInfo(p), true
+			return a.lib.enrichPaneInfo(p), true
 		}
 	}
 	return a.selectedAgentPane()
@@ -321,19 +321,7 @@ func (a *App) clipboardTextTarget() (textTarget, bool) {
 	return textTarget{}, false
 }
 
-// activeInsertTextTarget returns an insertion callback when keyboard focus is inside
-// an editable text field in insert mode.
-func (a *App) activeInsertTextTarget() (func(value string, isAttachment bool), bool) {
-	tgt, ok := a.activeTextTarget(false)
-	if !ok {
-		return nil, false
-	}
-	return func(value string, isAttachment bool) {
-		tgt.insert(value, isAttachment)
-	}, true
-}
-
-func (a *App) persistClipboardPayload(payload ClipboardPayload, taskID, paneID string) ([]domain.Record, error) {
+func (l *library) persistClipboardPayload(payload ClipboardPayload, taskID, paneID string) ([]domain.Record, error) {
 	file := dispatch.AttachmentFile{
 		Data: payload.Data, Filename: payload.Filename, MimeType: payload.MimeType,
 		Source: cmp.Or(strings.TrimSpace(payload.Source), "clipboard_"+string(payload.Kind)), TaskID: taskID, PaneID: paneID,
@@ -344,7 +332,7 @@ func (a *App) persistClipboardPayload(payload ClipboardPayload, taskID, paneID s
 			return nil, errors.New("clipboard image is empty")
 		}
 	case ClipboardFile:
-		return dispatch.SaveAttachedFiles(context.Background(), a.store, payload.Files, file)
+		return dispatch.SaveAttachedFiles(context.Background(), l.store, payload.Files, file)
 	case ClipboardText:
 		if payload.Text == "" {
 			return nil, nil
@@ -353,7 +341,7 @@ func (a *App) persistClipboardPayload(payload ClipboardPayload, taskID, paneID s
 	default:
 		return nil, nil
 	}
-	rec, err := dispatch.SaveAttachment(context.Background(), a.store, file)
+	rec, err := dispatch.SaveAttachment(context.Background(), l.store, file)
 	if err != nil {
 		return nil, err
 	}

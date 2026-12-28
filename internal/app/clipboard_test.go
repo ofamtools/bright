@@ -220,7 +220,7 @@ func TestClipboardPasteInComposerInputFormReplyAndTasks(t *testing.T) {
 	if _, err := a.pasteClipboardAttachment(); err != nil {
 		t.Fatalf("input dialog attach failed: %v", err)
 	}
-	ip, ok := a.activeInputPage()
+	ip, ok := a.over.activeInputPage()
 	if !ok {
 		t.Fatal("expected active input page")
 	}
@@ -245,7 +245,7 @@ func TestClipboardPasteInComposerInputFormReplyAndTasks(t *testing.T) {
 	if _, err := a.pasteClipboardAttachment(); err != nil {
 		t.Fatalf("form attach failed: %v", err)
 	}
-	fp, ok := a.activeFormPage()
+	fp, ok := a.over.activeFormPage()
 	if !ok || fp.EditText() != "Notes @"+attPath+" " {
 		t.Fatalf("form edit text = %q, want %q", fp.EditText(), "Notes @"+attPath+" ")
 	}

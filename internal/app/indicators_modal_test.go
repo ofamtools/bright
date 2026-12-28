@@ -79,7 +79,7 @@ func TestIndicatorsModalCapturesCountsMeaningsOwnersAndHighlightsWithoutFocus(t 
 	if _, err := a.openIndicatorsModal(); err != nil {
 		t.Fatalf("openIndicatorsModal: %v", err)
 	}
-	if !a.dialogOpen() {
+	if !a.over.dialogOpen() {
 		t.Fatal("expected indicators modal dialog to be open")
 	}
 
@@ -156,7 +156,7 @@ func TestIndicatorsModalCapturesCountsMeaningsOwnersAndHighlightsWithoutFocus(t 
 
 	// Pressing 'esc' closes the modal while keeping the highlight active for browsing!
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})
-	if a.dialogOpen() {
+	if a.over.dialogOpen() {
 		t.Fatal("expected esc to close indicators modal")
 	}
 	if got := a.screen.HighlightIndicatorKey(); got != "status:running" {
@@ -188,7 +188,7 @@ func TestIndicatorsModalRespectsOptOutSetting(t *testing.T) {
 	if err != nil {
 		t.Fatalf("openIndicatorsModal: %v", err)
 	}
-	if a.dialogOpen() {
+	if a.over.dialogOpen() {
 		t.Fatal("expected modal not to open when ui.indicators_help=false")
 	}
 	if !strings.Contains(strings.ToLower(msg), "disabled") {

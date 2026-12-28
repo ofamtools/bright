@@ -25,13 +25,13 @@ func (a *App) openAboutModal() {
 	a.ui.setOverlayInsert(false)
 	a.about.notes().Restart()
 	a.refreshVersionStatusAsync()
-	a.setStatus("About bright · enter opens an entry · u updates · r checks again · esc closes", false)
+	a.ui.setStatus("About bright · enter opens an entry · u updates · r checks again · esc closes", false)
 }
 
 // leaveAbout closes About when something that was chosen there opens a page.
-func (a *App) leaveAbout() {
-	if a.ui.currentOverlay() == overlayAbout {
-		a.ui.clearOverlay()
+func (u *uiState) leaveAbout() {
+	if u.currentOverlay() == overlayAbout {
+		u.clearOverlay()
 	}
 }
 
@@ -58,16 +58,16 @@ func (a *App) readComing(st buildinfo.VersionStatus) {
 // changeRecords are the change records, and the changes of versions that only the installed
 // program knows yet.
 func (a *App) changeRecords(search string) []domain.Record {
-	recs := a.findRecords("change", search)
+	recs := a.search.findRecords("change", search)
 	coming, _, _ := a.about.comingChanges()
 	if len(coming) == 0 {
 		return recs
 	}
 	stored := map[string]bool{}
-	for _, rec := range a.findRecords("change", "") {
+	for _, rec := range a.search.findRecords("change", "") {
 		stored[rec.StringProp("version")] = true
 	}
-	match := domain.CompileFilterMode(a.filterModeFor("change"), search)
+	match := domain.CompileFilterMode(a.search.filterModeFor("change"), search)
 	out := recs[:len(recs):len(recs)]
 	for _, rec := range coming {
 		if stored[rec.StringProp("version")] {
@@ -126,7 +126,7 @@ type aboutFacts struct {
 	client, built, installed, path, daemon, store, inventory aboutFact
 }
 
-func (a *App) aboutFacts(st buildinfo.VersionStatus, pal render.Palette) aboutFacts {
+func (g *actionGuide) aboutFacts(st buildinfo.VersionStatus, pal render.Palette) aboutFacts {
 	run := st.Running
 	f := aboutFacts{
 		client:    aboutFact{label: "Client", value: fmt.Sprintf("%s (%s)", run.Version, run.Commit), col: pal.Text},
@@ -163,18 +163,18 @@ func (a *App) aboutFacts(st buildinfo.VersionStatus, pal render.Palette) aboutFa
 		}
 	}
 	db := ":memory:"
-	if a.store != nil && a.store.Path() != "" {
-		db = a.store.Path()
+	if g.store != nil && g.store.Path() != "" {
+		db = g.store.Path()
 	}
 	actions, records := 0, 0
-	if a.catalog != nil {
-		actions = len(a.catalog.All())
+	if g.catalog != nil {
+		actions = len(g.catalog.All())
 	}
-	for _, n := range a.ui.recordCounts() {
+	for _, n := range g.ui.recordCounts() {
 		records += n
 	}
 	f.store = aboutFact{label: "SQLite DB", value: db, col: pal.TextDim}
-	f.inventory = aboutFact{label: "Inventory", value: fmt.Sprintf("%d actions · %d nouns · %d records", actions, len(a.ui.recordCounts()), records), col: pal.Text}
+	f.inventory = aboutFact{label: "Inventory", value: fmt.Sprintf("%d actions · %d nouns · %d records", actions, len(g.ui.recordCounts()), records), col: pal.Text}
 	return f
 }
 
@@ -242,7 +242,7 @@ func (a *App) drawAboutModal(r render.Rect, pal render.Palette) {
 	a.screen.DrawBadge(at, y, right, badge, pal.Bg, col, true)
 	y++
 
-	list := a.settingBool("ui.about_changelog", true)
+	list := a.ui.settingBool("ui.about_changelog", true)
 	for i, line := range render.Wrap(a.aboutUpdate(st), w-2) {
 		if y >= foot || i > 1 {
 			break
@@ -262,7 +262,7 @@ func (a *App) drawAboutModal(r render.Rect, pal render.Palette) {
 		}
 	}
 
-	f := a.aboutFacts(st, pal)
+	f := a.guide.aboutFacts(st, pal)
 	facts, keys := longFacts(f), "u updates · r checks again · esc q close"
 	if list = list && foot-y >= whatsnew.LeastRows; list {
 		facts = shortFacts(f, foot-y-1-aboutListRows, pal)
@@ -275,7 +275,7 @@ func (a *App) drawAboutModal(r render.Rect, pal render.Palette) {
 		if y >= foot {
 			break
 		}
-		a.drawAboutFact(x, y, w, fact, harnesses, pal)
+		a.chrome.drawAboutFact(x, y, w, fact, harnesses, pal)
 		y++
 	}
 	if list {
@@ -286,20 +286,20 @@ func (a *App) drawAboutModal(r render.Rect, pal render.Palette) {
 	a.screen.DrawTruncated(x, foot, w, keys, pal.Muted, pal.Surface, 0)
 }
 
-func (a *App) drawAboutFact(x, y, w int, f aboutFact, harnesses []mux.HarnessSpec, pal render.Palette) {
+func (c *chrome) drawAboutFact(x, y, w int, f aboutFact, harnesses []mux.HarnessSpec, pal render.Palette) {
 	const labelW = 14
 	at := x
 	if f.label != "" {
-		a.screen.DrawTruncated(x, y, labelW, f.label, pal.Muted, pal.Surface, 0)
+		c.screen.DrawTruncated(x, y, labelW, f.label, pal.Muted, pal.Surface, 0)
 		at = x + labelW + 1
 	}
 	switch {
 	case f.harnesses:
-		a.drawAboutHarnesses(at, y, x+w, harnesses, pal)
+		c.drawAboutHarnesses(at, y, x+w, harnesses, pal)
 	case f.label == "":
-		a.screen.DrawText(x, y, w, f.value, pal.Cyan, pal.Surface, vt.AttrBold)
+		c.screen.DrawText(x, y, w, f.value, pal.Cyan, pal.Surface, vt.AttrBold)
 	default:
-		a.screen.DrawTruncated(at, y, max(8, x+w-at), f.value, f.col, pal.Surface, 0)
+		c.screen.DrawTruncated(at, y, max(8, x+w-at), f.value, f.col, pal.Surface, 0)
 	}
 }
 
@@ -308,35 +308,35 @@ func (a *App) drawAboutFact(x, y, w int, f aboutFact, harnesses []mux.HarnessSpe
 func (a *App) drawAboutList(area render.Rect, pal render.Palette) {
 	notes := a.about.notes()
 	pal.Bg, pal.Surface = pal.Surface, pal.SurfaceHi
-	a.do(notes, page.Settle{W: area.W, H: area.H, Scrolloff: a.scrolloff()})
+	a.do(notes, page.Settle{W: area.W, H: area.H, Scrolloff: a.ui.scrolloff()})
 	notes.Draw(page.Canvas{Screen: a.screen, Area: area, Palette: pal, Live: true}, newPageSnapshot(a))
 }
 
 // aboutHasList is true when About shows the What's new list.
-func (a *App) aboutHasList() bool { return a.settingBool("ui.about_changelog", true) }
+func (u *uiState) aboutHasList() bool { return u.settingBool("ui.about_changelog", true) }
 
 func (a *App) handleAboutModalKey(k keymap.Key) {
 	switch k.Name {
 	case "esc":
-		if a.aboutHasList() && a.aboutNotesFacts().Extra["drawer"] == "open" {
+		if a.ui.aboutHasList() && a.aboutNotesFacts().Extra["drawer"] == "open" {
 			a.do(a.about.notes(), page.Command{Name: "esc"}) // the open entry first
 			return
 		}
-		a.leaveAbout()
+		a.ui.leaveAbout()
 	case "q", "space":
-		a.leaveAbout()
+		a.ui.leaveAbout()
 	case "r":
 		a.refreshVersionStatusAsync()
-		a.setStatus("Re-checking installed bright version…", false)
+		a.ui.setStatus("Re-checking installed bright version…", false)
 	case "u":
 		msg, err := a.triggerLocalUpgrade()
 		if err != nil {
-			a.setStatus("Upgrade failed: "+err.Error(), true)
+			a.ui.setStatus("Upgrade failed: "+err.Error(), true)
 			return
 		}
-		a.setStatus(msg, false)
+		a.ui.setStatus(msg, false)
 	default:
-		if a.aboutHasList() {
+		if a.ui.aboutHasList() {
 			a.aboutListKey(k.Name)
 		}
 	}
@@ -380,10 +380,10 @@ func (a *App) aboutListKey(name string) {
 func (a *App) openAboutRelease(version string) {
 	res, err := a.openRelease(version)
 	if err != nil {
-		a.setStatus(err.Error(), true)
+		a.ui.setStatus(err.Error(), true)
 		return
 	}
-	a.setStatus(res.Message, false)
+	a.ui.setStatus(res.Message, false)
 }
 
 func (a *App) clickAbout(z render.HitZone, double bool) {
@@ -396,7 +396,7 @@ func (a *App) clickAbout(z render.HitZone, double bool) {
 
 // wheelAbout moves through the list, or through the text of the open entry.
 func (a *App) wheelAbout(delta int) {
-	if !a.aboutHasList() {
+	if !a.ui.aboutHasList() {
 		return
 	}
 	f := a.aboutNotesFacts()
@@ -407,7 +407,7 @@ func (a *App) wheelAbout(delta int) {
 	a.do(a.about.notes(), page.Select{Index: clampIdx(f.Cursor.At+delta, f.Cursor.Size)})
 }
 
-func (a *App) drawAboutHarnesses(x, y, maxX int, harnesses []mux.HarnessSpec, pal render.Palette) {
+func (c *chrome) drawAboutHarnesses(x, y, maxX int, harnesses []mux.HarnessSpec, pal render.Palette) {
 	hx := x
 	if len(harnesses) > 0 {
 		for _, h := range harnesses {
@@ -420,17 +420,17 @@ func (a *App) drawAboutHarnesses(x, y, maxX int, harnesses []mux.HarnessSpec, pa
 				lbl = "✓ " + h.ID
 				fg, bg = pal.Bg, pal.Emerald
 			}
-			hx = a.screen.DrawBadge(hx, y, maxX, lbl, fg, bg, h.Installed) + 1
+			hx = c.screen.DrawBadge(hx, y, maxX, lbl, fg, bg, h.Installed) + 1
 		}
-	} else if len(a.ui.listOf("harness")) > 0 {
-		for _, h := range a.ui.listOf("harness") {
+	} else if len(c.ui.listOf("harness")) > 0 {
+		for _, h := range c.ui.listOf("harness") {
 			if hx >= maxX-4 {
 				break
 			}
-			hx = a.screen.DrawBadge(hx, y, maxX, h.ID, pal.TextDim, pal.SurfaceHi, false) + 1
+			hx = c.screen.DrawBadge(hx, y, maxX, h.ID, pal.TextDim, pal.SurfaceHi, false) + 1
 		}
 	} else {
-		a.screen.DrawTruncated(x, y, max(8, maxX-x), "probing installed agent harnesses…", pal.Muted, pal.Surface, vt.AttrItalic)
+		c.screen.DrawTruncated(x, y, max(8, maxX-x), "probing installed agent harnesses…", pal.Muted, pal.Surface, vt.AttrItalic)
 	}
 }
 

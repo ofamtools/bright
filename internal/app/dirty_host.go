@@ -101,7 +101,7 @@ func (d pageSnapshot) Dirty(r domain.Ref) page.Dirty  { return d.app.dirtyOf(r) 
 
 // dirtyOf is what a page about a record shows of it.
 func (a *App) dirtyOf(ref domain.Ref) page.Dirty {
-	if !a.settingBool(domain.DirtyOnRecordsSetting, true) {
+	if !a.ui.settingBool(domain.DirtyOnRecordsSetting, true) {
 		return page.Dirty{}
 	}
 	board, stamp := a.dirtyBoard()
@@ -111,7 +111,7 @@ func (a *App) dirtyOf(ref domain.Ref) page.Dirty {
 
 // dirtyCount is the number beside Work: only what nobody is working on.
 func (a *App) dirtyCount() int {
-	if !a.settingBool(domain.DirtyPageSetting, true) {
+	if !a.ui.settingBool(domain.DirtyPageSetting, true) {
 		return 0
 	}
 	board, _ := a.dirtyBoard()
@@ -123,7 +123,7 @@ func (a *App) dirtyShown() bool {
 	if a.ui.onPage(pageDirty) {
 		return true
 	}
-	if !a.ui.onPage(pageShow) || !a.settingBool(domain.DirtyOnRecordsSetting, true) {
+	if !a.ui.onPage(pageShow) || !a.ui.settingBool(domain.DirtyOnRecordsSetting, true) {
 		return false
 	}
 	_, has := domain.DirtyBoard{}.Of(a.showRef())
@@ -133,10 +133,10 @@ func (a *App) dirtyShown() bool {
 // readDirty asks git again when that is due. It never runs in the drawing of a frame.
 func (a *App) readDirty(now time.Time) {
 	shown := a.dirtyShown()
-	if a.store == nil || !shown && (!a.sideTabsOn() || !a.settingBool(domain.DirtyPageSetting, true)) || a.countRecords("worktree") == 0 && !a.ui.onPage(pageDirty) {
+	if a.store == nil || !shown && (!a.ui.sideTabsOn() || !a.ui.settingBool(domain.DirtyPageSetting, true)) || a.ui.countRecords("worktree") == 0 && !a.ui.onPage(pageDirty) {
 		return
 	}
-	again := a.ui.onPage(pageDirty) && a.hostedWakeDue(now)
+	again := a.ui.onPage(pageDirty) && a.over.hostedWakeDue(now)
 	if !a.dirty.start(now, shown, again) {
 		return
 	}

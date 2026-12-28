@@ -78,11 +78,11 @@ func (t *pageTabs) over(now time.Time) bool {
 	return true
 }
 
-func (a *App) pageTabsOn() bool { return a.settingBool(domain.PageTabsSetting, true) }
+func (u *uiState) pageTabsOn() bool { return u.settingBool(domain.PageTabsSetting, true) }
 
 // pageSign is the sign of a page while an agent wrote something that you have not looked at.
-func (a *App) pageSign(rec domain.Record) string {
-	if !a.pageTabsOn() {
+func (u *uiState) pageSign(rec domain.Record) string {
+	if !u.pageTabsOn() {
 		return ""
 	}
 	return domain.PageSign(rec)
@@ -105,8 +105,8 @@ func pageTabIcon(sign string, pinned bool) string {
 	return icon
 }
 
-func (a *App) pageTab(rec domain.Record, pinned bool, name int) topTab {
-	sign := a.pageSign(rec)
+func (u *uiState) pageTab(rec domain.Record, pinned bool, name int) topTab {
+	sign := u.pageSign(rec)
 	return topTab{
 		id:       pageCustom,
 		customID: rec.ID,
@@ -119,29 +119,29 @@ func (a *App) pageTab(rec domain.Record, pinned bool, name int) topTab {
 
 // agentPageTabs are the tabs of the pages of agents, as they were last laid out.
 func (a *App) agentPageTabs() []topTab {
-	if !a.pageTabsOn() {
+	if !a.ui.pageTabsOn() {
 		return nil
 	}
 	var tabs []topTab
 	for _, id := range a.pageTabs.shown() {
-		rec, ok := a.pageByID(id)
-		if _, open := domain.PageTabUntil(rec, time.Now(), a.pageTabsKeep()); ok && !rec.BoolProp("pinned") && (open || id == a.openPageID()) {
-			tabs = append(tabs, a.pageTab(rec, false, pageTabName))
+		rec, ok := a.search.pageByID(id)
+		if _, open := domain.PageTabUntil(rec, time.Now(), a.ui.pageTabsKeep()); ok && !rec.BoolProp("pinned") && (open || id == a.openPageID()) {
+			tabs = append(tabs, a.ui.pageTab(rec, false, pageTabName))
 		}
 	}
 	return tabs
 }
 
-func (a *App) pageByID(id string) (domain.Record, bool) {
-	pages := a.findRecords("page", "")
+func (q *searching) pageByID(id string) (domain.Record, bool) {
+	pages := q.findRecords("page", "")
 	if i := slices.IndexFunc(pages, func(rec domain.Record) bool { return rec.ID == id }); i >= 0 {
 		return pages[i], true
 	}
 	return domain.Record{}, false
 }
 
-func (a *App) pageTabsKeep() time.Duration {
-	return time.Duration(a.settingInt(domain.PageTabsKeepSetting, 60)) * time.Minute
+func (u *uiState) pageTabsKeep() time.Duration {
+	return time.Duration(u.settingInt(domain.PageTabsKeepSetting, 60)) * time.Minute
 }
 
 // openPageID is the page that is on the screen.
@@ -150,16 +150,16 @@ func (a *App) openPageID() string { return a.activeCustomPageID() }
 // pagesForTabs are the pages of agents that may have a tab, the most important first: the one
 // you are on, then what you have not opened, the newest first. ends is when the next one goes.
 func (a *App) pagesForTabs() (pages []domain.Record, ends time.Time) {
-	if !a.pageTabsOn() {
+	if !a.ui.pageTabsOn() {
 		return nil, time.Time{}
 	}
-	now, keep, here := time.Now(), a.pageTabsKeep(), a.openPageID()
-	for _, rec := range a.findRecords("page", "") {
+	now, keep, here := time.Now(), a.ui.pageTabsKeep(), a.openPageID()
+	for _, rec := range a.search.findRecords("page", "") {
 		until, shown := domain.PageTabUntil(rec, now, keep)
 		if rec.BoolProp("pinned") || !shown && (rec.ID != here || domain.PageNewsAt(rec).IsZero()) {
 			continue
 		}
-		if a.pageSign(rec) == "" && shown && (ends.IsZero() || until.Before(ends)) {
+		if a.ui.pageSign(rec) == "" && shown && (ends.IsZero() || until.Before(ends)) {
 			ends = until
 		}
 		pages = append(pages, rec)
@@ -168,7 +168,7 @@ func (a *App) pagesForTabs() (pages []domain.Record, ends time.Time) {
 		switch {
 		case rec.ID == here:
 			return 0
-		case a.pageSign(rec) != "":
+		case a.ui.pageSign(rec) != "":
 			return 1
 		}
 		return 2
@@ -188,26 +188,26 @@ func (a *App) notePageLook() {
 	a.noteLaterPage()
 	here := a.openPageID()
 	if left := a.pageTabs.moveTo(here); left != "" {
-		if rec, ok := a.storedRecord(domain.Ref{Kind: "page", ID: left}); ok && !domain.PageNewsAt(rec).IsZero() {
-			a.sawPage(left)
+		if rec, ok := a.lib.storedRecord(domain.Ref{Kind: "page", ID: left}); ok && !domain.PageNewsAt(rec).IsZero() {
+			a.lib.sawPage(left)
 		}
 	}
 	if here == "" {
 		return
 	}
-	if rec, ok := a.storedRecord(domain.Ref{Kind: "page", ID: here}); ok && rec.BoolProp("unread") {
+	if rec, ok := a.lib.storedRecord(domain.Ref{Kind: "page", ID: here}); ok && rec.BoolProp("unread") {
 		a.pageTabs.opened(here)
-		a.sawPage(here)
+		a.lib.sawPage(here)
 	}
 }
 
 // sawPage keeps that the owner looked at a page.
-func (a *App) sawPage(id string) { a.keepOnPage(id, domain.PageSeen(time.Now())) }
+func (l *library) sawPage(id string) { l.keepOnPage(id, domain.PageSeen(time.Now())) }
 
-func (a *App) closePageTab(id string) { a.keepOnPage(id, domain.PageTabClosed(time.Now())) }
+func (l *library) closePageTab(id string) { l.keepOnPage(id, domain.PageTabClosed(time.Now())) }
 
-func (a *App) keepOnPage(id string, props map[string]any) {
-	if err := a.store.NoteOnPage(context.Background(), id, props); err != nil {
-		a.setStatus(err.Error(), true)
+func (l *library) keepOnPage(id string, props map[string]any) {
+	if err := l.store.NoteOnPage(context.Background(), id, props); err != nil {
+		l.ui.setStatus(err.Error(), true)
 	}
 }

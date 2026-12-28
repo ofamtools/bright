@@ -35,7 +35,7 @@ func TestEnterOpensThePageOfARelease(t *testing.T) {
 	}
 	u.press("space")
 	u.a.refreshCacheIfNeeded()
-	if rec, _ := u.a.storedRecord(domain.Ref{Kind: "setting", ID: "ui.whatsnew_count"}); rec.BoolProp("value") {
+	if rec, _ := u.a.lib.storedRecord(domain.Ref{Kind: "setting", ID: "ui.whatsnew_count"}); rec.BoolProp("value") {
 		t.Fatalf("space sets the next choice:\n%s", u.screen())
 	}
 	u.press("enter") // Config

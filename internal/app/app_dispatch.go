@@ -24,7 +24,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "ui.view.change_slot", "ui.view.try_on", "view.edit", "view.open":
 		return a.viewAction(actionID, args)
 	case "dot.next", "dot.prev":
-		if a.dotStyle() == domain.DotStyleOff {
+		if a.ui.dotStyle() == domain.DotStyleOff {
 			return dispatch.Result{Message: "Dots hidden · g D to change style"}, true, nil
 		}
 		if err := a.dots.Error(); err != "" {
@@ -41,7 +41,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			rec, _ := a.focusedRecord()
 			return dispatch.Result{Message: "No linked dots on " + rec.Title()}, true, nil
 		}
-		a.setStatus("", false)
+		a.ui.setStatus("", false)
 		return dispatch.Result{}, true, nil
 	case "dot.clear":
 		a.dots.ClearFocus()
@@ -78,10 +78,10 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		res, err := a.openPagePlace(domain.FormatValue(args["place"]))
 		return res, true, err
 	case "ui.page.goto":
-		target := string(a.shownPage(pageID(strings.ToLower(domain.FormatValue(args["page"])))))
+		target := string(a.ui.shownPage(pageID(strings.ToLower(domain.FormatValue(args["page"])))))
 		for _, p := range pageOrder {
 			if string(p.id) == target || p.num == target {
-				id, label := p.id, a.mainLabel(p.id, p.label)
+				id, label := p.id, a.ui.mainLabel(p.id, p.label)
 				if p.num == target { // the key means the page, a name means that tab
 					id = a.frontTab(id)
 				}
@@ -323,7 +323,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		a.ui.pinInspector(rec.Ref())
 		return dispatch.Result{Message: "Inspector pinned to " + truncateTitle(rec.Title(), 36) + " (g i unpin)"}, true, nil
 	case "ui.tasks_drawer.toggle":
-		if a.tasksModalOpen() {
+		if a.ui.tasksModalOpen() {
 			a.closeTasksModal()
 			return dispatch.Result{Message: "Tasks modal closed"}, true, nil
 		}
@@ -344,7 +344,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		if projArg, ok := args["project"].(string); ok && strings.TrimSpace(projArg) != "" {
 			a.ui.setProjectFilter(strings.TrimSpace(projArg))
 			a.reloadCache()
-			if proj, found := a.projectByID(a.ui.activeProject()); found {
+			if proj, found := a.ui.projectByID(a.ui.activeProject()); found {
 				icon, _, _ := a.projectVisual(proj, a.ui.currentPalette())
 				return dispatch.Result{Message: "Scoped to " + icon + " " + proj.Title()}, true, nil
 			}
@@ -389,13 +389,13 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			msg, _ := a.ui.status()
 			return dispatch.Result{Message: msg}, true, nil
 		}
-		if domain.Truthy(args["quick"]) && a.registersEnabled() && a.inputMode() == "insert" {
+		if domain.Truthy(args["quick"]) && a.ui.registersEnabled() && a.inputMode() == "insert" {
 			a.closeInputPrefixPopup()
 			a.regs.startInsertPrompt()
 			return dispatch.Result{}, true, nil
 		}
 		a.openRegisterPicker(a.inputMode() == "insert")
-		if !a.registersEnabled() {
+		if !a.ui.registersEnabled() {
 			return dispatch.Result{}, true, nil // it has said what it put in
 		}
 		return dispatch.Result{Message: "Opened register picker"}, true, nil
@@ -462,7 +462,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		}
 		a.terms.clearScroll(target.ID)
 		a.ui.attachTerminal(target.ID)
-		return dispatch.Result{Message: "Attached live PTY " + target.Title + " (" + a.muxLeader() + " d to detach)"}, true, nil
+		return dispatch.Result{Message: "Attached live PTY " + target.Title + " (" + a.ui.muxLeader() + " d to detach)"}, true, nil
 	case "pane.detach":
 		a.ui.detachTerminal()
 		return dispatch.Result{Message: "Detached from live PTY"}, true, nil
@@ -533,16 +533,16 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "task.fold":
 		state := strings.TrimSpace(domain.FormatValue(args["state"]))
 		taskID := strings.TrimSpace(domain.FormatValue(args["id"]))
-		if a.tasksModalOpen() {
+		if a.ui.tasksModalOpen() {
 			a.tellModal(overlayTasks, tasks.Fold(state, taskID))
 		} else {
 			a.tell(pageTasks, tasks.Fold(state, taskID))
 		}
 		return dispatch.Result{}, true, nil
 	case "task.toggle_notes":
-		if domain.FormatValue(args["global"]) != "true" && (a.tasksModalOpen() || a.ui.onPage(pageTasks)) {
+		if domain.FormatValue(args["global"]) != "true" && (a.ui.tasksModalOpen() || a.ui.onPage(pageTasks)) {
 			taskID := strings.TrimSpace(domain.FormatValue(args["id"]))
-			if a.tasksModalOpen() {
+			if a.ui.tasksModalOpen() {
 				a.tellModal(overlayTasks, tasks.ToggleNotes(taskID))
 			} else {
 				a.tell(pageTasks, tasks.ToggleNotes(taskID))
@@ -550,7 +550,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			return dispatch.Result{}, true, nil
 		}
 	case "task.open_list":
-		if a.tasksModalOpen() {
+		if a.ui.tasksModalOpen() {
 			a.closeTasksModal()
 		}
 		a.openHostedPage(pageTasks, tasks.OpenList(strings.TrimSpace(domain.FormatValue(args["id"]))))
@@ -609,15 +609,15 @@ func (a *App) toggleFeedExpand(rec domain.Record, ok bool) {
 	if a.ui.onPage(pageFeed) || rec.Kind == "pane" {
 		if a.ui.showsOverlay(overlayCard) && a.cardModalRef() == rec.Ref() {
 			a.closeCardModal()
-			a.setStatus("Collapsed "+rec.ID, false)
+			a.ui.setStatus("Collapsed "+rec.ID, false)
 			return
 		}
 		a.openCardModal(rec)
 		return
 	}
 	if a.ui.toggleExpanded(rec.ID) {
-		a.setStatus("Expanded "+rec.ID+" (space/enter collapse · v open live pane)", false)
+		a.ui.setStatus("Expanded "+rec.ID+" (space/enter collapse · v open live pane)", false)
 	} else {
-		a.setStatus("Collapsed "+rec.ID, false)
+		a.ui.setStatus("Collapsed "+rec.ID, false)
 	}
 }

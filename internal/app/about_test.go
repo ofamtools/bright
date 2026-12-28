@@ -25,7 +25,7 @@ func runningRelease(t *testing.T, version string) buildinfo.Info {
 }
 
 func drawnAbout(a *App, w, h int) string {
-	a.screen = render.NewScreen(w, h)
+	a.SetSize(w, h)
 	a.refreshCacheIfNeeded()
 	a.screen.BeginFrame(render.DefaultPalette().Bg)
 	a.drawAboutModal(render.Rect{Y: 1, W: w, H: h - 2}, render.DefaultPalette())

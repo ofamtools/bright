@@ -1,6 +1,7 @@
 package form
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -89,74 +90,32 @@ func drawFieldWidget(sc *render.Screen, s page.Snapshot, x, y, w int, fld Field,
 		sc.DrawBadge(x, y, x+w, rIcon+" "+lbl+" ▾", fg, bg, true)
 
 	case domain.PropMultiEnum, domain.PropTags:
-		selected := map[string]bool{}
-		vals := domain.Strings(fld.Value)
-		for _, v := range vals {
-			selected[v] = true
-		}
+		chosen := domain.Strings(fld.Value)
 		opts := fld.Options
 		if len(opts) == 0 {
-			opts = vals
+			opts = chosen
 		}
 		if len(opts) == 0 {
 			sc.DrawTruncated(x, y, w, "[ none selected ▾ ]", pal.Muted, rowBG, vt.AttrItalic)
 			return
 		}
-		cx := x
-		for _, opt := range opts {
-			if cx >= x+w-4 {
-				break
-			}
-			if selected[opt] {
-				cx = sc.DrawBadge(cx, y, x+w, "✓ "+opt, pal.Bg, pal.Emerald, true) + 1
-			} else {
-				cx = sc.DrawBadge(cx, y, x+w, "· "+opt, pal.Muted, pal.SurfaceHi, false) + 1
-			}
-		}
+		drawOptions(sc, x, y, w, opts, chosen, "✓ ", "· ", pal.Emerald, pal)
 
 	case domain.PropEnum:
 		cur := strings.TrimSpace(domain.FormatValue(fld.Value))
 		if enumStyle == "multiselect" {
-			sel := map[string]bool{}
-			for _, v := range domain.Strings(fld.Value) {
-				sel[v] = true
-			}
-			cx := x
-			for _, opt := range fld.Options {
-				if cx >= x+w-4 {
-					break
-				}
-				if sel[opt] {
-					cx = sc.DrawBadge(cx, y, x+w, "✓ "+opt, pal.Bg, pal.Emerald, true) + 1
-				} else {
-					cx = sc.DrawBadge(cx, y, x+w, "· "+opt, pal.Muted, pal.SurfaceHi, false) + 1
-				}
-			}
+			drawOptions(sc, x, y, w, fld.Options, domain.Strings(fld.Value), "✓ ", "· ", pal.Emerald, pal)
 			return
 		}
 		if enumStyle == "dropdown" || len(fld.Options) > 6 || len(fld.Options) == 0 {
-			lbl := cur
-			if lbl == "" {
-				lbl = "(choose)"
-			}
 			bg, fg := pal.SurfaceHi, pal.Amber
 			if focused {
 				bg, fg = pal.Amber, pal.Bg
 			}
-			sc.DrawBadge(x, y, x+w, lbl+" ▾", fg, bg, true)
+			sc.DrawBadge(x, y, x+w, cmp.Or(cur, "(choose)")+" ▾", fg, bg, true)
 			return
 		}
-		cx := x
-		for _, opt := range fld.Options {
-			if cx >= x+w-4 {
-				break
-			}
-			if opt == cur {
-				cx = sc.DrawBadge(cx, y, x+w, "● "+opt, pal.Bg, pal.Accent, true) + 1
-			} else {
-				cx = sc.DrawBadge(cx, y, x+w, "○ "+opt, pal.Muted, pal.SurfaceHi, false) + 1
-			}
-		}
+		drawOptions(sc, x, y, w, fld.Options, []string{cur}, "● ", "○ ", pal.Accent, pal)
 
 	default:
 		valStr := domain.FormatValue(fld.Value)
@@ -164,6 +123,17 @@ func drawFieldWidget(sc *render.Screen, s page.Snapshot, x, y, w int, fld Field,
 			sc.DrawTruncated(x, y, w, "— (enter to edit)", pal.Muted, rowBG, vt.AttrItalic)
 		} else {
 			composer.DrawCompactRichLine(sc, x, y, w, valStr, pal.Text, pal.Muted, rowBG, 0, pal, pills)
+		}
+	}
+}
+
+// drawOptions draws options side by side, as many as there is room for, with the chosen ones lit.
+func drawOptions(sc *render.Screen, x, y, w int, opts, chosen []string, on, off string, lit vt.Color, pal render.Palette) {
+	for cx, i := x, 0; i < len(opts) && cx < x+w-4; i++ {
+		if slices.Contains(chosen, opts[i]) {
+			cx = sc.DrawBadge(cx, y, x+w, on+opts[i], pal.Bg, lit, true) + 1
+		} else {
+			cx = sc.DrawBadge(cx, y, x+w, off+opts[i], pal.Muted, pal.SurfaceHi, false) + 1
 		}
 	}
 }

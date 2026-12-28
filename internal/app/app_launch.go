@@ -42,16 +42,16 @@ func (a *App) openSpawnDialog() {
 		}
 		if rec.Kind == "project" {
 			setPreset("projectId", rec.ID)
-		} else if projs := a.projectsForRecord(rec.Ref()); len(projs) > 0 {
+		} else if projs := a.lib.projectsForRecord(rec.Ref()); len(projs) > 0 {
 			setPreset("projectId", projs[0].ID)
 		}
 	}
 	if preset["projectId"] == nil {
-		if activeProj := a.activeProjectID(); activeProj != "" {
+		if activeProj := a.ui.activeProjectID(); activeProj != "" {
 			setPreset("projectId", activeProj)
 		}
 	}
-	if a.promptLaunchPickerEnabled() {
+	if a.ui.promptLaunchPickerEnabled() {
 		a.launchDialogForSpawn(preset)
 		return
 	}
@@ -78,7 +78,7 @@ func (a *App) shellContextDefaults() (taskID, parentID, cwd string) {
 }
 
 func (a *App) stayOnTasksOnSpawn() bool {
-	return (a.baseFacts().Page == string(pageTasks) || a.tasksModalOpen()) && a.settingBool("ui.tasks_stay_on_spawn", true)
+	return (a.baseFacts().Page == string(pageTasks) || a.ui.tasksModalOpen()) && a.ui.settingBool("ui.tasks_stay_on_spawn", true)
 }
 
 func (a *App) openWebUI() {
@@ -94,7 +94,7 @@ func (a *App) openWebUI() {
 			ws := web.NewServer(a.store, a.catalog, a.mux, a.dispatcher, os.Getenv("BRIGHT_WEB_ADDR"))
 			u, err := ws.Start()
 			if err != nil {
-				a.setStatus("Start Web UI failed: "+err.Error(), true)
+				a.ui.setStatus("Start Web UI failed: "+err.Error(), true)
 				return
 			}
 			a.localWebSrv = ws
@@ -104,16 +104,16 @@ func (a *App) openWebUI() {
 		}
 	}
 	if err := web.OpenBrowser(url); err != nil {
-		a.setStatus("Web UI at "+url+" (open browser failed: "+err.Error()+")", true)
+		a.ui.setStatus("Web UI at "+url+" (open browser failed: "+err.Error()+")", true)
 		return
 	}
-	a.setStatus("Opened Web UI -> "+url, false)
+	a.ui.setStatus("Opened Web UI -> "+url, false)
 }
 
 func (a *App) launchAndFocusShellPane(actionID string, callArgs map[string]any, statusLabel string) {
 	res, err := a.dispatcher.Execute(context.Background(), actionID, callArgs)
 	if err != nil {
-		a.setStatus("Shell command failed: "+err.Error(), true)
+		a.ui.setStatus("Shell command failed: "+err.Error(), true)
 		return
 	}
 	a.reloadCache()
@@ -121,7 +121,7 @@ func (a *App) launchAndFocusShellPane(actionID string, callArgs map[string]any, 
 		a.tell(pageAgents, agents.Jump(rec.ID))
 	}
 	if a.stayOnTasksOnSpawn() {
-		a.setStatus("Running in new zsh: "+truncateTitle(statusLabel, 42)+" ("+a.wayToPage(pageAgents)+": Agents)", false)
+		a.ui.setStatus("Running in new zsh: "+truncateTitle(statusLabel, 42)+" ("+a.wayToPage(pageAgents)+": Agents)", false)
 		return
 	}
 	if !a.ui.onPage(pageAgents) {
@@ -129,7 +129,7 @@ func (a *App) launchAndFocusShellPane(actionID string, callArgs map[string]any, 
 		a.ui.standOn(pageAgents)
 	}
 	a.tell(pageAgents, agents.Terminals())
-	a.setStatus("Running in new zsh: "+truncateTitle(statusLabel, 48), false)
+	a.ui.setStatus("Running in new zsh: "+truncateTitle(statusLabel, 48), false)
 }
 
 func (a *App) openRunShellDialog() {
@@ -137,7 +137,7 @@ func (a *App) openRunShellDialog() {
 	a.openInputDialog("Run Shell Command", "Type a CLI command · Enter opens a new zsh shell & runs it · Esc cancel", "", func(val string) {
 		cmdText := strings.TrimSpace(val)
 		if cmdText == "" {
-			a.setStatus("No command entered", false)
+			a.ui.setStatus("No command entered", false)
 			return
 		}
 		callArgs := map[string]any{"command": cmdText}
@@ -150,7 +150,7 @@ func (a *App) openRunShellDialog() {
 		if cwd != "" {
 			callArgs["cwd"] = cwd
 		}
-		if activeProj := a.activeProjectID(); activeProj != "" {
+		if activeProj := a.ui.activeProjectID(); activeProj != "" {
 			callArgs["projectId"] = activeProj
 		}
 		a.launchAndFocusShellPane("pane.run_shell", callArgs, cmdText)
@@ -260,9 +260,9 @@ func (a *App) openTaskPickerForFeed() {
 	a.openPicker("Pick Task for Prompt", "Choose None, pick a task, or type a new task title (resets after submit)", items, func(it picker.Item) {
 		a.composer.SetTask(it.ID)
 		if it.ID == "" {
-			a.setStatus("Feed task -> none", false)
+			a.ui.setStatus("Feed task -> none", false)
 		} else {
-			a.setStatus("Feed task -> "+strings.TrimSpace(it.Label), false)
+			a.ui.setStatus("Feed task -> "+strings.TrimSpace(it.Label), false)
 		}
 	})
 	a.enablePickerCreate("task")
@@ -281,16 +281,16 @@ func (a *App) openTargetPickerForFeed() {
 			ID:     p.ID,
 			Label:  p.Title,
 			Badge:  p.Status,
-			Detail: a.waitingMark(p.ID) + a.taskTitleByID(p.TaskID),
+			Detail: a.mail.waitingMark(p.ID) + a.ui.taskTitleByID(p.TaskID),
 			Color:  p.Status,
 		})
 	}
 	a.openPicker("Pick Target Pane (1 prompt)", "Fuzzy search live panes or type title to spawn & target (resets after send)", items, func(it picker.Item) {
 		a.composer.SetTarget(it.ID)
 		if it.ID == "" {
-			a.setStatus("Target -> New pane", false)
+			a.ui.setStatus("Target -> New pane", false)
 		} else {
-			a.setStatus("Target -> "+it.Label+" (1 prompt)", false)
+			a.ui.setStatus("Target -> "+it.Label+" (1 prompt)", false)
 		}
 	})
 	a.enablePickerCreate("pane")
@@ -309,7 +309,7 @@ func (a *App) openProfilePickerForFeed() {
 	}
 	a.openPicker("Pick Model Profile", "Fuzzy search profiles", a.markOffLimits("profile", items), func(it picker.Item) {
 		a.composer.SetProfile(it.ID)
-		a.setStatus("Profile -> "+it.Label, false)
+		a.ui.setStatus("Profile -> "+it.Label, false)
 	})
 }
 
@@ -317,9 +317,9 @@ func (a *App) openWorkspacePicker() {
 	a.openPicker("Show panes of a task", "Type to find a task · enter shows only its panes", a.taskPickerItems(true), func(it picker.Item) {
 		a.tell(pageAgents, agents.Workspace(it.ID))
 		if it.ID == "" {
-			a.setStatus("Showing all panes", false)
+			a.ui.setStatus("Showing all panes", false)
 		} else {
-			a.setStatus("Showing the panes of "+strings.TrimSpace(it.Label), false)
+			a.ui.setStatus("Showing the panes of "+strings.TrimSpace(it.Label), false)
 		}
 	})
 }
@@ -340,14 +340,14 @@ func (a *App) openArtifactsPickerForFocused() {
 			taskID = rec.StringProp("taskId")
 		}
 	}
-	arts := a.artifactsForPaneOrTask(paneID, taskID)
+	arts := a.lib.artifactsForPaneOrTask(paneID, taskID)
 	if len(arts) == 0 {
 		// Fall back to all workspace signals so V is always useful!
-		arts = a.feedSignalFallback()
+		arts = a.lib.feedSignalFallback()
 		scopeLabel = "All Workspace"
 	}
 	if len(arts) == 0 {
-		a.setStatus("No captured artifacts yet", false)
+		a.ui.setStatus("No captured artifacts yet", false)
 		return
 	}
 	byKey := map[string]domain.Record{}
@@ -363,7 +363,7 @@ func (a *App) openArtifactsPickerForFocused() {
 		} else if lang := art.StringProp("language"); lang != "" {
 			detail = lang
 		}
-		icon, _, colName := a.nounStyle(art.Kind, a.ui.currentPalette())
+		icon, _, colName := a.ui.nounStyle(art.Kind, a.ui.currentPalette())
 		items = append(items, picker.Item{
 			ID:     key,
 			Label:  pickerLabelForRecord(art),
@@ -400,7 +400,7 @@ func (a *App) actOnArtifact(art domain.Record) {
 	default:
 		// Jump straight to Data explorer focused on this record!
 		a.openHostedPage(pageData, data.Table())
-		a.setStatus("Inspecting "+art.Ref().String(), false)
+		a.ui.setStatus("Inspecting "+art.Ref().String(), false)
 	}
 }
 
@@ -447,7 +447,7 @@ func (a *App) submitFeedPrompt() {
 
 	if tgt := a.composer.Target(); tgt != "" {
 		if text == "" {
-			a.setStatus("Nothing typed to send (clear Target with t to launch a blank pane)", false)
+			a.ui.setStatus("Nothing typed to send (clear Target with t to launch a blank pane)", false)
 			return
 		}
 		res, err := a.dispatcher.Execute(context.Background(), "pane.send", map[string]any{"id": tgt, "text": text})
@@ -455,28 +455,28 @@ func (a *App) submitFeedPrompt() {
 			// Target pane may have exited — KEEP the prompt intact and reset stale target!
 			a.composer.SetTarget("")
 			a.saveComposerDraft()
-			a.setStatus("Send failed ("+err.Error()+") — prompt kept! Press Enter to launch fresh pane", true)
+			a.ui.setStatus("Send failed ("+err.Error()+") — prompt kept! Press Enter to launch fresh pane", true)
 			return
 		}
 		a.tell(pageFeed, feed.ResetPaneTurn(tgt))
 		a.composer.ResetAfterSubmit(true)
 		a.tell(pageFeed, feed.ResetAfterSubmit())
 		a.saveComposerDraft()
-		a.setStatus(res.Message, false)
+		a.ui.setStatus(res.Message, false)
 		return
 	}
 	prof := a.promptProfile(text)
-	if a.promptLaunchPickerEnabled() {
+	if a.ui.promptLaunchPickerEnabled() {
 		taskID := a.composer.Task()
 		var taskRef domain.Ref
 		var cwd string
 		if taskID != "" {
 			taskRef = domain.Ref{Kind: "task", ID: taskID}
-			if rec, ok := a.storedRecord(taskRef); ok {
+			if rec, ok := a.lib.storedRecord(taskRef); ok {
 				cwd = rec.StringProp("cwd")
 			}
 		}
-		projID := a.resolveLaunchProjectID("", taskRef)
+		projID := a.lib.resolveLaunchProjectID("", taskRef)
 		subtitle := "New interactive agent session"
 		if text != "" {
 			subtitle = truncateTitle(text, 60)

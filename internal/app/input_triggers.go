@@ -54,7 +54,7 @@ func (a *App) handleInputSubmodeKey(k keymap.Key) bool {
 	a.triggers.exit()
 	switch k.Name {
 	case "esc":
-		a.setStatus("Cancelled insert sub-mode", false)
+		a.ui.setStatus("Cancelled insert sub-mode", false)
 		return true
 	case "f", "ctrl+f":
 		a.triggerInputFilePicker()
@@ -87,7 +87,7 @@ func (a *App) handleInputSubmodeKey(k keymap.Key) bool {
 		a.openInputActionsMenu()
 		return true
 	default:
-		a.setStatus("Insert sub-mode: f file picker · c context · r register · d dictate · ! command output · @ / $ # sigil", false)
+		a.ui.setStatus("Insert sub-mode: f file picker · c context · r register · d dictate · ! command output · @ / $ # sigil", false)
 		return true
 	}
 }
@@ -174,9 +174,9 @@ func (a *App) triggerInputFilePicker() {
 			}
 		}
 		if len(paths) == 1 {
-			a.setStatus("Inserted @"+paths[0], false)
+			a.ui.setStatus("Inserted @"+paths[0], false)
 		} else {
-			a.setStatus(fmt.Sprintf("Inserted %d file path(s)", len(paths)), false)
+			a.ui.setStatus(fmt.Sprintf("Inserted %d file path(s)", len(paths)), false)
 		}
 	})
 	a.tellOpenModal(page.Show{})
@@ -186,9 +186,9 @@ func (a *App) triggerInputFilePicker() {
 // open modal/textbox, inserting the selected context item's value/path/URL at the caret.
 func (a *App) triggerInputInsertContext() {
 	target, hasTarget := a.activeTextTarget(true)
-	items, byID := a.contextInsertPickerItems()
+	items, byID := a.lib.contextInsertPickerItems()
 	if len(items) == 0 {
-		a.setStatus("No context items saved yet", false)
+		a.ui.setStatus("No context items saved yet", false)
 		return
 	}
 	nest := a.ui.hasOverlay()
@@ -222,18 +222,18 @@ func (a *App) triggerInputInsertContext() {
 		})
 		if hasTarget {
 			target.insert(val, asAttach)
-			a.setStatus("Inserted context: "+rec.Title(), false)
+			a.ui.setStatus("Inserted context: "+rec.Title(), false)
 		} else {
-			a.setStatus("Copied context to register: "+rec.Title(), false)
+			a.ui.setStatus("Copied context to register: "+rec.Title(), false)
 		}
 	})
 }
 
-func (a *App) contextInsertPickerItems() ([]picker.Item, map[string]domain.Record) {
+func (l *library) contextInsertPickerItems() ([]picker.Item, map[string]domain.Record) {
 	byID := map[string]domain.Record{}
 	var items []picker.Item
 	seen := map[domain.Ref]bool{}
-	activeProj := a.activeProjectID()
+	activeProj := l.ui.activeProjectID()
 
 	addRec := func(rec domain.Record, scopeTag string) {
 		if rec.Ref().IsZero() || seen[rec.Ref()] || rec.BoolProp("archived") {
@@ -242,7 +242,7 @@ func (a *App) contextInsertPickerItems() ([]picker.Item, map[string]domain.Recor
 		seen[rec.Ref()] = true
 		id := rec.Ref().String()
 		byID[id] = rec
-		icon, _, col := a.nounStyle(rec.Kind, a.ui.currentPalette())
+		icon, _, col := l.ui.nounStyle(rec.Kind, l.ui.currentPalette())
 		val, asAttach := formatContextInsertValue(rec)
 		preview := strings.Join(strings.Fields(val), " ")
 		if asAttach {
@@ -252,7 +252,7 @@ func (a *App) contextInsertPickerItems() ([]picker.Item, map[string]domain.Recor
 		if scopeTag != "" {
 			badge = scopeTag + "·" + rec.Kind
 		}
-		if a.isRecordStarred(rec) {
+		if l.ui.isRecordStarred(rec) {
 			badge = "★ " + badge
 		}
 		items = append(items, picker.Item{
@@ -268,8 +268,8 @@ func (a *App) contextInsertPickerItems() ([]picker.Item, map[string]domain.Recor
 	// Pass 1: Items belonging to the active project appear first!
 	if activeProj != "" {
 		for _, k := range kinds {
-			for _, rec := range a.latestRecords(k, 80) {
-				if rec.StringProp("projectId") == activeProj || a.recordInProject(rec.Ref(), activeProj) {
+			for _, rec := range l.latestRecords(k, 80) {
+				if rec.StringProp("projectId") == activeProj || l.recordInProject(rec.Ref(), activeProj) {
 					addRec(rec, "proj")
 				}
 			}
@@ -277,15 +277,15 @@ func (a *App) contextInsertPickerItems() ([]picker.Item, map[string]domain.Recor
 	}
 	// Pass 2: All remaining non-archived context items
 	for _, k := range kinds {
-		for _, rec := range a.latestRecords(k, 80) {
+		for _, rec := range l.latestRecords(k, 80) {
 			addRec(rec, "")
 		}
 	}
 	return items, byID
 }
 
-func (a *App) recordInProject(ref domain.Ref, projID string) bool {
-	for _, p := range a.projectsForRecord(ref) {
+func (l *library) recordInProject(ref domain.Ref, projID string) bool {
+	for _, p := range l.projectsForRecord(ref) {
 		if p.ID == projID {
 			return true
 		}
@@ -298,12 +298,12 @@ func (a *App) recordInProject(ref domain.Ref, projID string) bool {
 func (a *App) triggerInputPrefix(kind domain.InputPrefixKind) {
 	tgt, ok := a.activeTextTarget(true)
 	if !ok {
-		a.setStatus("Focus a textbox or modal input first", true)
+		a.ui.setStatus("Focus a textbox or modal input first", true)
 		return
 	}
 	if !tgt.isInsert() {
 		// If on Input modal in normal mode, enter insert mode at end/cursor automatically.
-		if ip, okI := a.activeInputPage(); okI {
+		if ip, okI := a.over.activeInputPage(); okI {
 			a.do(ip, page.Caret{Key: "a", Count: 1})
 			a.ui.setOverlayInsert(true)
 		} else if a.ui.currentPage() == pageFeed && !a.ui.hasOverlay() {
@@ -326,6 +326,6 @@ func (a *App) triggerInputPrefix(kind domain.InputPrefixKind) {
 	}
 	a.syncInputPrefixPopup()
 	if a.prefixes == nil || !a.prefixes.isActive() {
-		a.setStatus(fmt.Sprintf("No %s autocomplete matches found", kind), false)
+		a.ui.setStatus(fmt.Sprintf("No %s autocomplete matches found", kind), false)
 	}
 }

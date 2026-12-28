@@ -31,9 +31,9 @@ func (a *App) startReply(rec domain.Record) {
 		return
 	}
 	t := reply.Target{Thread: rec.Ref(), Place: replyInCard}
-	slides := a.settingBool("ui.reply_slide", true)
+	slides := a.ui.settingBool("ui.reply_slide", true)
 	if !inCard {
-		if a.tasksModalOpen() {
+		if a.ui.tasksModalOpen() {
 			a.closeTasksModal()
 		}
 		t.Host, t.Place = a.replyHost(), string(a.ui.currentPage())
@@ -44,7 +44,7 @@ func (a *App) startReply(rec domain.Record) {
 	}
 	a.resetPrefixes()
 	a.reply.Open(t, time.Now(), slides)
-	a.setInsert(true)
+	a.ui.setInsert(true)
 }
 
 func (a *App) promptPane(rec domain.Record) {
@@ -56,10 +56,10 @@ func (a *App) promptPane(rec domain.Record) {
 	a.composer.SetTask(rec.StringProp("taskId"))
 	if alive {
 		a.composer.SetTarget(rec.ID)
-		a.setStatus("Replying to "+a.paneTitleByID(rec.ID)+" (1 prompt — resets to New pane after send)", false)
+		a.ui.setStatus("Replying to "+a.paneTitleByID(rec.ID)+" (1 prompt — resets to New pane after send)", false)
 	} else {
 		a.composer.SetTarget("")
-		a.setStatus("Original pane exited — replying in New pane", false)
+		a.ui.setStatus("Original pane exited — replying in New pane", false)
 	}
 	a.tell(pageFeed, feed.Compose())
 }
@@ -73,33 +73,33 @@ func (a *App) openPanePrompt(rec domain.Record, alive bool) {
 	a.openInputDialog(title, hint, "", func(val string) {
 		text := strings.TrimSpace(val)
 		if text == "" {
-			a.setStatus("Reply cancelled (empty text)", false)
+			a.ui.setStatus("Reply cancelled (empty text)", false)
 			return
 		}
 		if alive {
 			a.runAction("pane.send", map[string]any{"id": rec.ID, "text": text})
 			a.reloadCache()
-		} else if a.promptLaunchPickerEnabled() {
-			projID := a.resolveLaunchProjectID("", rec.Ref(), domain.Ref{Kind: "task", ID: rec.StringProp("taskId")})
+		} else if a.ui.promptLaunchPickerEnabled() {
+			projID := a.lib.resolveLaunchProjectID("", rec.Ref(), domain.Ref{Kind: "task", ID: rec.StringProp("taskId")})
 			a.openPromptLaunchDialog(form.LaunchAsk{
 				Title:     "Reply (New Agent Pane)",
 				Subtitle:  truncateTitle(text, 60),
-				ProfileID: a.defaultLaunchProfileID("", cmp.Or(rec.StringProp("harness"), a.defaultHarness())),
+				ProfileID: a.defaultLaunchProfileID("", cmp.Or(rec.StringProp("harness"), a.ui.defaultHarness())),
 				ProjectID: projID,
 				Cwd:       rec.StringProp("cwd"),
 			}, func(chosen form.LaunchConfirmed) {
 				spawnArgs := map[string]any{
-					"harness": cmp.Or(rec.StringProp("harness"), a.defaultHarness()),
+					"harness": cmp.Or(rec.StringProp("harness"), a.ui.defaultHarness()),
 					"taskId":  rec.StringProp("taskId"),
 					"prompt":  text,
 				}
-				a.applyChosenLaunchArgs(spawnArgs, chosen)
+				a.lib.applyChosenLaunchArgs(spawnArgs, chosen)
 				a.runAction("pane.spawn", spawnArgs)
 				a.reloadCache()
 			})
 		} else {
 			a.runAction("pane.spawn", map[string]any{
-				"harness": cmp.Or(rec.StringProp("harness"), a.defaultHarness()),
+				"harness": cmp.Or(rec.StringProp("harness"), a.ui.defaultHarness()),
 				"taskId":  rec.StringProp("taskId"),
 				"prompt":  text,
 			})
@@ -148,7 +148,7 @@ func (a *App) selectThread(t reply.Target) bool {
 	}
 	if f, hosted := a.hostedFacts(); hosted {
 		if f.Insets && f.Focused.Ref() != t.Thread {
-			rec, _ := a.storedRecord(t.Thread)
+			rec, _ := a.lib.storedRecord(t.Thread)
 			a.tellShown(page.Show{Record: rec})
 			f, _ = a.hostedFacts()
 		}
@@ -186,9 +186,9 @@ func (a *App) settleReply() {
 	a.reply.Drop(time.Now())
 	if typing {
 		if a.ui.typing() {
-			a.setInsert(false)
+			a.ui.setInsert(false)
 		}
-		a.setStatus("The thread is not here any more: reply closed, draft kept", true)
+		a.ui.setStatus("The thread is not here any more: reply closed, draft kept", true)
 	}
 }
 
@@ -198,7 +198,7 @@ func (a *App) strayKey(k keymap.Key) bool {
 }
 
 func (a *App) replyStays(t reply.Target) bool {
-	if _, exists := a.storedRecord(t.Thread); !exists {
+	if _, exists := a.lib.storedRecord(t.Thread); !exists {
 		return false
 	}
 	if a.reply.Editing() && !a.ui.typing() {
@@ -251,41 +251,41 @@ func (a *App) replyKey(k keymap.Key) {
 
 func (a *App) closeReply() {
 	a.reply.Close(time.Now())
-	a.setInsert(false)
+	a.ui.setInsert(false)
 }
 
 func (a *App) sendReply() {
 	text := strings.TrimSpace(a.reply.Text())
 	if text == "" {
-		a.setStatus("Reply cancelled (empty text)", false)
+		a.ui.setStatus("Reply cancelled (empty text)", false)
 		a.closeReply()
 		return
 	}
 	t, _ := a.reply.Target()
 	a.recordPromptHistory(text)
 	a.saveComposerDraft()
-	if rec, ok := a.storedRecord(t.Thread); ok && !a.paneAlive(rec.StringProp("paneId")) && a.promptLaunchPickerEnabled() {
+	if rec, ok := a.lib.storedRecord(t.Thread); ok && !a.paneAlive(rec.StringProp("paneId")) && a.ui.promptLaunchPickerEnabled() {
 		a.closeReply()
-		projID := a.resolveLaunchProjectID("", rec.Ref(), domain.Ref{Kind: "task", ID: rec.StringProp("taskId")})
+		projID := a.lib.resolveLaunchProjectID("", rec.Ref(), domain.Ref{Kind: "task", ID: rec.StringProp("taskId")})
 		var cwd string
-		if origPane, pok := a.storedRecord(domain.Ref{Kind: "pane", ID: rec.StringProp("paneId")}); pok {
+		if origPane, pok := a.lib.storedRecord(domain.Ref{Kind: "pane", ID: rec.StringProp("paneId")}); pok {
 			cwd = origPane.StringProp("cwd")
 		}
 		a.openPromptLaunchDialog(form.LaunchAsk{
 			Title:     "Reply (New Agent Pane)",
 			Subtitle:  truncateTitle(text, 60),
-			ProfileID: a.defaultLaunchProfileID("", cmp.Or(rec.StringProp("harness"), a.defaultHarness())),
+			ProfileID: a.defaultLaunchProfileID("", cmp.Or(rec.StringProp("harness"), a.ui.defaultHarness())),
 			ProjectID: projID,
 			Cwd:       cwd,
 		}, func(chosen form.LaunchConfirmed) {
 			replyArgs := map[string]any{"id": t.Thread.ID, "text": text}
-			a.applyChosenLaunchArgs(replyArgs, chosen)
+			a.lib.applyChosenLaunchArgs(replyArgs, chosen)
 			if a.runAction("turn.reply", replyArgs) != nil {
 				return
 			}
 			a.reply.Clear()
 			a.reloadCache()
-			if updated, ok := a.storedRecord(t.Thread); ok {
+			if updated, ok := a.lib.storedRecord(t.Thread); ok {
 				a.tell(pageFeed, feed.ResetPaneTurn(updated.StringProp("paneId")))
 			}
 			t.Host = a.replyHost()
@@ -300,7 +300,7 @@ func (a *App) sendReply() {
 	a.closeReply()
 	a.reloadCache()
 	// The feed card turns to the new prompt once the box is gone.
-	if rec, ok := a.storedRecord(t.Thread); ok {
+	if rec, ok := a.lib.storedRecord(t.Thread); ok {
 		a.tell(pageFeed, feed.ResetPaneTurn(rec.StringProp("paneId")))
 	}
 	// A reply can move its thread in the list.
@@ -310,7 +310,7 @@ func (a *App) sendReply() {
 
 // replyRecipient names who gets the reply. It is true when that pane is still to be made.
 func (a *App) replyRecipient(thread domain.Ref) (string, bool) {
-	rec, _ := a.storedRecord(thread)
+	rec, _ := a.lib.storedRecord(thread)
 	pane := rec.StringProp("paneId")
 	switch {
 	case a.paneAlive(pane):

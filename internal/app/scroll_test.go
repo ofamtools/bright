@@ -33,13 +33,13 @@ func TestScrolloffSettingAndOptOut(t *testing.T) {
 	a := newTasksModalTestApp(t, 120, 24, "One")
 
 	// Default fallback when ui.scrolloff is not yet seeded.
-	if got := a.scrolloff(); got != list.DefaultScrolloff {
+	if got := a.ui.scrolloff(); got != list.DefaultScrolloff {
 		t.Fatalf("default scrolloff() = %d, want %d", got, list.DefaultScrolloff)
 	}
 
 	for _, tc := range []struct{ setting, want int }{{2, 2}, {0, 0}} {
 		setScrolloffSetting(t, a, tc.setting)
-		if got := a.scrolloff(); got != tc.want {
+		if got := a.ui.scrolloff(); got != tc.want {
 			t.Errorf("with the setting %d scrolloff() = %d, want %d", tc.setting, got, tc.want)
 		}
 	}

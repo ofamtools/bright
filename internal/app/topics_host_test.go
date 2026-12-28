@@ -36,13 +36,13 @@ func TestTopicsPage(t *testing.T) {
 	for _, on := range []bool{false, true} {
 		u.set("setting", domain.TopicsPageSetting, "value", on)
 		u.a.refreshCacheIfNeeded()
-		pins := slices.ContainsFunc(u.a.pagePinItems(), func(it picker.Item) bool { return it.ID == "topics" })
-		if picks := len(u.a.topicsPickerItems()) == 1; pins != on || picks != on {
+		pins := slices.ContainsFunc(u.a.lib.pagePinItems(), func(it picker.Item) bool { return it.ID == "topics" })
+		if picks := len(u.a.ui.topicsPickerItems()) == 1; pins != on || picks != on {
 			t.Errorf("setting %v: in the pins %v, in the picker %v", on, pins, picks)
 		}
 	}
 	// Enter on a topic, wherever it is, leads here.
-	rec, _ := u.a.storedRecord(domain.Ref{Kind: "topic", ID: "topi-export"})
+	rec, _ := u.a.lib.storedRecord(domain.Ref{Kind: "topic", ID: "topi-export"})
 	u.a.openHome(rec)
 	u.wantFocused("topic", "topi-export")
 	got := u.screen()

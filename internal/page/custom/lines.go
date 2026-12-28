@@ -94,7 +94,7 @@ func isPlace(l line) bool { return l.act.kind != actNone && !l.more }
 func wholeText(l line) string {
 	text := l.text
 	if l.count.total > 0 {
-		text += " " + l.count.String()
+		text += " " + countText(l.count)
 	}
 	for _, t := range l.tabs {
 		text += " " + t.text
@@ -223,10 +223,10 @@ func progressOf(all []check) (p progress) {
 	return p
 }
 
-func (p progress) String() string { return fmt.Sprintf("%d/%d", p.done, p.total) }
+func countText(p progress) string { return fmt.Sprintf("%d/%d", p.done, p.total) }
 
 // tone is empty when there is nothing to tick.
-func (p progress) tone() string {
+func countTone(p progress) string {
 	switch {
 	case p.total == 0:
 		return ""
@@ -244,6 +244,20 @@ func titleOf(blk map[string]any) []line {
 	return nil
 }
 
+// recordHead is the title of a block about one record, and what it says when there is none.
+func recordHead(blk map[string]any, rec domain.Record, found bool, other, none string) []line {
+	head := line{text: cmp.Or(strings.TrimSpace(domain.FormatValue(blk["title"])), rec.Title(), other), tone: "blue", weight: "bold"}
+	if !found {
+		return []line{head, {text: none, tone: "muted", weight: "italic"}}
+	}
+	head.act = action{kind: actRecord, ref: rec.Ref(), label: head.text}
+	return []line{head}
+}
+
+func codeHead(name string) line {
+	return line{text: "── " + cmp.Or(name, "code") + " ──", tone: "cyan", raised: true, weight: "bold"}
+}
+
 // markdownLines lays out a text. at is the place of its block, for its checkboxes.
 func markdownLines(s page.Snapshot, md string, width int, at string) []line {
 	rawLines := strings.Split(strings.ReplaceAll(md, "\r\n", "\n"), "\n")
@@ -254,12 +268,7 @@ func markdownLines(s page.Snapshot, md string, width int, at string) []line {
 		if strings.HasPrefix(trim, "```") {
 			inCode = !inCode
 			if inCode {
-				lang := strings.TrimSpace(strings.TrimPrefix(trim, "```"))
-				lbl := "── code ──"
-				if lang != "" {
-					lbl = "── " + lang + " ──"
-				}
-				out = append(out, line{text: lbl, tone: "cyan", raised: true, weight: "bold"})
+				out = append(out, codeHead(strings.TrimSpace(strings.TrimPrefix(trim, "```"))))
 			} else {
 				out = append(out, line{})
 			}
@@ -356,7 +365,6 @@ func (lay layout) blocks(blocks []any, path []blockStep, width int, in string, i
 			for _, wl := range render.Wrap("▌ "+domain.FormatValue(blk["text"]), width) {
 				out = append(out, line{text: wl, raised: true})
 			}
-			out = append(out, line{})
 
 		case "metrics", "kpi":
 			out = append(out, titleOf(blk)...)
@@ -376,7 +384,6 @@ func (lay layout) blocks(blocks []any, path []blockStep, width int, in string, i
 					out = append(out, line{text: wl, tone: "cyan", raised: true, weight: "bold"})
 				}
 			}
-			out = append(out, line{})
 
 		case "progress":
 			title := strings.TrimSpace(domain.FormatValue(blk["title"]))
@@ -400,16 +407,15 @@ func (lay layout) blocks(blocks []any, path []blockStep, width int, in string, i
 			barW := min(28, max(10, width-28))
 			filled := (pct * barW) / 100
 			bar := strings.Repeat("█", filled) + strings.Repeat("░", barW-filled)
-			label := fmt.Sprintf("  %s  %3d%% (%d/%d)", bar, pct, val, maxVal)
 			if title != "" {
-				label = fmt.Sprintf("  %s  %s  %3d%% (%d/%d)", title, bar, pct, val, maxVal)
+				bar = title + "  " + bar
 			}
+			label := fmt.Sprintf("  %s  %3d%% (%d/%d)", bar, pct, val, maxVal)
 			tone := "cyan"
 			if pct == 100 && maxVal > 0 {
 				tone = "emerald"
 			}
 			out = append(out, line{text: render.Truncate(label, width), tone: tone, weight: "bold"})
-			out = append(out, line{})
 
 		case "kv":
 			out = append(out, titleOf(blk)...)
@@ -418,7 +424,6 @@ func (lay layout) blocks(blocks []any, path []blockStep, width int, in string, i
 				v := domain.FormatValue(it["value"])
 				out = append(out, wrapped("  "+cell(k, 18)+" ", v, width, line{tone: semantic(domain.FormatValue(it["tone"]))}, linkIn(v))...)
 			}
-			out = append(out, line{})
 
 		case "checklist":
 			out = append(out, titleOf(blk)...)
@@ -427,12 +432,10 @@ func (lay layout) blocks(blocks []any, path []blockStep, width int, in string, i
 					out = append(out, checkLines(check{at: checkAt(at, n), label: itemLabel(it), done: domain.Truthy(it["done"])}, width)...)
 				}
 			}
-			out = append(out, line{})
 
 		case "actions":
 			out = append(out, titleOf(blk)...)
 			out = append(out, buttonLines(decodeBlocks(blk["items"]), width)...)
-			out = append(out, line{})
 
 		case "section":
 			title := sectionTitle(blk)
@@ -494,9 +497,7 @@ func (lay layout) blocks(blocks []any, path []blockStep, width int, in string, i
 			}
 			colCount := len(cols)
 			for _, rr := range rows {
-				if len(rr) > colCount {
-					colCount = len(rr)
-				}
+				colCount = max(colCount, len(rr))
 			}
 			if colCount > 0 {
 				colW := max(8, (width-2)/colCount)
@@ -520,25 +521,15 @@ func (lay layout) blocks(blocks []any, path []blockStep, width int, in string, i
 					out = append(out, line{text: fmtRow(rr)})
 				}
 			}
-			out = append(out, line{})
 
 		case "code":
-			title := strings.TrimSpace(domain.FormatValue(blk["title"]))
-			lang := strings.TrimSpace(domain.FormatValue(blk["lang"]))
-			hdr := "── code ──"
-			if title != "" {
-				hdr = "── " + title + " ──"
-			} else if lang != "" {
-				hdr = "── " + lang + " ──"
-			}
-			out = append(out, line{text: hdr, tone: "cyan", raised: true, weight: "bold"})
+			out = append(out, codeHead(cmp.Or(strings.TrimSpace(domain.FormatValue(blk["title"])), strings.TrimSpace(domain.FormatValue(blk["lang"])))))
 			code := strings.ReplaceAll(domain.FormatValue(blk["code"]), "\r\n", "\n")
 			for _, cl := range strings.Split(code, "\n") {
 				for _, wl := range render.Wrap("  "+cl, width) {
 					out = append(out, line{text: wl, tone: "emerald", raised: true})
 				}
 			}
-			out = append(out, line{})
 
 		case "records":
 			rKind := strings.TrimSpace(domain.FormatValue(blk["kind"]))
@@ -563,44 +554,30 @@ func (lay layout) blocks(blocks []any, path []blockStep, width int, in string, i
 					out = append(out, line{text: "  (no matching records)", tone: "muted", weight: "italic"})
 				}
 			}
-			out = append(out, line{})
 
 		case "run":
 			run, ok := blockRun(blk, s)
-			title := cmp.Or(strings.TrimSpace(domain.FormatValue(blk["title"])), run.Title(), "Run")
-			head := line{text: title, tone: "blue", weight: "bold"}
-			if ok {
-				head.act = action{kind: actRecord, ref: run.Ref(), label: title}
-			}
-			out = append(out, head)
-			if !ok {
-				out = append(out, line{text: "  (it has not run yet)", tone: "muted", weight: "italic"})
-			} else {
+			if out = append(out, recordHead(blk, run, ok, "Run", "  (it has not run yet)")...); ok {
 				for _, step := range queues.StepTexts(run, s, width) {
 					out = append(out, line{text: step})
 				}
 			}
-			out = append(out, line{})
 
 		case "pipeline":
 			id := domain.FormatValue(blk["id"])
 			pipe, ok := s.Record(domain.Ref{Kind: "pipeline", ID: id})
-			head := line{text: cmp.Or(strings.TrimSpace(domain.FormatValue(blk["title"])), pipe.Title(), id), tone: "blue", weight: "bold"}
-			if ok {
-				head.act = action{kind: actRecord, ref: pipe.Ref(), label: head.text}
-			}
-			out = append(out, head)
-			if !ok {
-				out = append(out, line{text: "  (there is no such pipeline)", tone: "muted", weight: "italic"})
-			} else {
+			if out = append(out, recordHead(blk, pipe, ok, id, "  (there is no such pipeline)")...); ok {
 				for _, text := range queues.StartTexts(pipe, s) {
 					out = append(out, line{text: "  " + text})
 				}
 			}
-			out = append(out, line{})
 
 		case "divider":
 			out = append(out, line{rule: true})
+		}
+		switch typeOf(blk) {
+		case "callout", "metrics", "kpi", "progress", "kv", "checklist", "actions", "table", "code", "records", "run", "pipeline":
+			out = append(out, line{}) // these stand apart from what follows
 		}
 		for i := from; i < len(out); i++ {
 			if out[i].inside == nil {

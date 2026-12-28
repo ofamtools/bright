@@ -178,52 +178,52 @@ func (a *App) handleRemoteKey(k keymap.Key) {
 }
 
 // paneMessages are the messages for a pane that are not sent yet, the oldest first.
-func (a *App) paneMessages(paneID string) []domain.Record {
-	a.loadPaneMessages()
-	return a.queue.of(paneID)
+func (m *mail) paneMessages(paneID string) []domain.Record {
+	m.loadPaneMessages()
+	return m.queue.of(paneID)
 }
 
-func (a *App) loadPaneMessages() {
-	epoch := a.ui.cacheEpoch()
-	if !a.queue.stale(epoch) {
+func (m *mail) loadPaneMessages() {
+	epoch := m.ui.cacheEpoch()
+	if !m.queue.stale(epoch) {
 		return
 	}
-	open := a.ui.cachedRecords("message", func(rec domain.Record) bool {
+	open := m.ui.cachedRecords("message", func(rec domain.Record) bool {
 		state := rec.StringProp("state")
 		return state == domain.MessageWaiting || state == domain.MessageApproved
 	})
 	slices.SortFunc(open, func(x, y domain.Record) int {
 		return cmp.Or(x.CreatedAt.Compare(y.CreatedAt), strings.Compare(x.ID, y.ID))
 	})
-	a.queue.load(epoch, open, a.loadMessageChecks(open))
+	m.queue.load(epoch, open, m.lib.loadMessageChecks(open))
 }
 
 func isWaiting(rec domain.Record) bool { return rec.StringProp("state") == domain.MessageWaiting }
 
 // needsOkay is false for messages that go by themselves. The record comes from paneMessages.
-func (a *App) needsOkay(rec domain.Record) bool {
+func (m *mail) needsOkay(rec domain.Record) bool {
 	if !isWaiting(rec) {
 		return false
 	}
-	if a.queue.found().isHeld(rec.ID) {
+	if m.queue.found().isHeld(rec.ID) {
 		return true
 	}
-	if domain.TooLateForShell(rec, domain.ShellLimit(a.ui.settingValue(domain.ShellLimitSetting, "")), time.Now()) {
+	if domain.TooLateForShell(rec, domain.ShellLimit(m.ui.settingValue(domain.ShellLimitSetting, "")), time.Now()) {
 		return true
 	}
-	if a.lettingThrough() {
+	if m.ui.lettingThrough() {
 		return false
 	}
 	own := ""
-	if pane, ok := a.savedPaneByID(rec.StringProp("paneId")); ok {
+	if pane, ok := m.ui.savedPaneByID(rec.StringProp("paneId")); ok {
 		own = pane.StringProp("messageQueue")
 	}
-	return domain.QueueMode(a.ui.settingValue(domain.MessageQueueSetting, ""), own) == domain.QueueAsk
+	return domain.QueueMode(m.ui.settingValue(domain.MessageQueueSetting, ""), own) == domain.QueueAsk
 }
 
 // messagesWaiting counts only messages that the user can do something about.
 func (a *App) messagesWaiting() int {
-	a.loadPaneMessages()
+	a.mail.loadPaneMessages()
 	n := 0
 	for _, id := range a.queue.panes() {
 		for _, rec := range a.queue.of(id) {
@@ -244,12 +244,12 @@ func (a *App) paneRuns(id string) bool {
 }
 
 // queuePalette is the theme for a pane with messages. Without one, the normal theme stays.
-func (a *App) queuePalette(pal render.Palette) (render.Palette, bool) {
-	id := a.ui.settingValue(domain.PaneQueueThemeSetting, store.QueueTheme)
+func (u *uiState) queuePalette(pal render.Palette) (render.Palette, bool) {
+	id := u.settingValue(domain.PaneQueueThemeSetting, store.QueueTheme)
 	if id == "" {
 		return pal, false
 	}
-	theme, ok := a.ui.theme(id)
+	theme, ok := u.theme(id)
 	if !ok {
 		return pal, false
 	}
@@ -260,27 +260,27 @@ func (a *App) queuePalette(pal render.Palette) (render.Palette, bool) {
 	return own, true
 }
 
-func (a *App) paneWaiting(paneID string) page.Waiting {
-	recs := a.paneMessages(paneID)
+func (m *mail) paneWaiting(paneID string) page.Waiting {
+	recs := m.paneMessages(paneID)
 	if len(recs) == 0 {
 		return page.Waiting{}
 	}
-	pal := a.ui.currentPalette()
-	own, themed := a.queuePalette(pal)
-	return page.Waiting{Count: len(recs), Newest: recs[len(recs)-1], Themed: themed, Mark: a.paneQueueAccent(pal), Bg: own.Bg}
+	pal := m.ui.currentPalette()
+	own, themed := m.ui.queuePalette(pal)
+	return page.Waiting{Count: len(recs), Newest: recs[len(recs)-1], Themed: themed, Mark: m.ui.paneQueueAccent(pal), Bg: own.Bg}
 }
 
-func (a *App) paneQueueAccent(pal render.Palette) vt.Color {
-	if own, ok := a.queuePalette(pal); ok {
+func (u *uiState) paneQueueAccent(pal render.Palette) vt.Color {
+	if own, ok := u.queuePalette(pal); ok {
 		return own.Accent
 	}
 	return pal.Amber
 }
 
 // queueBg is the background of a pane's terminal.
-func (a *App) queueBg(paneID string, pal render.Palette) vt.Color {
-	if len(a.paneMessages(paneID)) > 0 {
-		if own, ok := a.queuePalette(pal); ok {
+func (m *mail) queueBg(paneID string, pal render.Palette) vt.Color {
+	if len(m.paneMessages(paneID)) > 0 {
+		if own, ok := m.ui.queuePalette(pal); ok {
 			return own.Bg
 		}
 	}
@@ -288,8 +288,8 @@ func (a *App) queueBg(paneID string, pal render.Palette) vt.Color {
 }
 
 // waitingMark is put before a pane's name in pickers.
-func (a *App) waitingMark(paneID string) string {
-	if n := len(a.paneMessages(paneID)); n > 0 {
+func (m *mail) waitingMark(paneID string) string {
+	if n := len(m.paneMessages(paneID)); n > 0 {
 		return fmt.Sprintf("✉ %d  ", n)
 	}
 	return ""
@@ -321,8 +321,8 @@ func (a *App) settlePaneQueue() {
 	}
 	var ask []domain.Record
 	fresh := false
-	for _, rec := range a.paneMessages(left) {
-		if a.needsOkay(rec) {
+	for _, rec := range a.mail.paneMessages(left) {
+		if a.mail.needsOkay(rec) {
 			ask = append(ask, rec)
 			fresh = fresh || !asked[rec.ID]
 		}
@@ -349,18 +349,18 @@ func (a *App) messageAction(id string, args map[string]any) bool {
 	_, err := a.dispatcher.Execute(context.Background(), id, args)
 	a.refreshCacheIfNeeded()
 	if err != nil {
-		a.setStatus(err.Error(), true)
+		a.ui.setStatus(err.Error(), true)
 	}
 	return err == nil
 }
 
 // reviewMessages opens the messages of the pane the user is on, or else of the next pane.
 func (a *App) reviewMessages(paneID string) (dispatch.Result, bool, error) {
-	a.loadPaneMessages()
+	a.mail.loadPaneMessages()
 	if paneID == "" {
 		paneID, _ = a.paneHere()
 	}
-	if len(a.messagesToReview(paneID)) == 0 {
+	if len(a.mail.messagesToReview(paneID)) == 0 {
 		paneID = a.queue.found().nextPane()
 		for _, id := range a.queue.panes() {
 			if slices.ContainsFunc(a.queue.of(id), a.canReview) {
@@ -369,25 +369,25 @@ func (a *App) reviewMessages(paneID string) (dispatch.Result, bool, error) {
 			}
 		}
 	}
-	if len(a.messagesToReview(paneID)) == 0 {
+	if len(a.mail.messagesToReview(paneID)) == 0 {
 		return dispatch.Result{Message: "No messages are waiting"}, true, nil
 	}
-	a.askAboutMessages(paneID, a.messagesToReview(paneID), "")
+	a.askAboutMessages(paneID, a.mail.messagesToReview(paneID), "")
 	return dispatch.Result{}, true, nil
 }
 
 // noteUserKey ends "let messages through" when the user is back.
 func (a *App) noteUserKey(now time.Time) {
-	if !a.queue.byUser() || !a.queue.keyed(now) || !a.lettingThrough() {
+	if !a.queue.byUser() || !a.queue.keyed(now) || !a.ui.lettingThrough() {
 		return
 	}
 	if a.messageAction("message.let_through", map[string]any{"on": "false"}) {
-		a.setStatus("Welcome back. Messages wait for your okay again.", false)
+		a.ui.setStatus("Welcome back. Messages wait for your okay again.", false)
 	}
 }
 
-func (a *App) lettingThrough() bool {
-	return a.ui.settingValue(domain.LetMessagesSetting, "false") == "true"
+func (u *uiState) lettingThrough() bool {
+	return u.settingValue(domain.LetMessagesSetting, "false") == "true"
 }
 
 // tickPaneQueue reports whether the screen has to be drawn again.
@@ -404,8 +404,8 @@ func (a *App) tickPaneQueue(now time.Time) bool {
 // taking any key.
 func (a *App) drawMessageNotice(sw int, pal render.Palette) {
 	now := time.Now()
-	a.loadPaneMessages()
-	if rec, ok := a.queue.arrived(); ok && a.needsOkay(rec) {
+	a.mail.loadPaneMessages()
+	if rec, ok := a.queue.arrived(); ok && a.mail.needsOkay(rec) {
 		if here, _ := a.paneHere(); rec.StringProp("paneId") != here {
 			a.queue.show(rec, now)
 		}
@@ -414,7 +414,7 @@ func (a *App) drawMessageNotice(sw int, pal render.Palette) {
 	if !ok || sw < 60 {
 		return
 	}
-	accent := a.paneQueueAccent(pal)
+	accent := a.ui.paneQueueAccent(pal)
 	w := min(56, sw-4)
 	r := render.Rect{X: sw - w - 1, Y: 1, W: w, H: 4}
 	a.screen.DrawBox(r, accent, pal.Surface, true)
@@ -434,7 +434,7 @@ func (a *App) messageBadge() string {
 	if n := a.queue.found().count(); n > 0 {
 		label = strings.TrimSpace(fmt.Sprintf("%s  %d flagged", label, n))
 	}
-	if a.lettingThrough() {
+	if a.ui.lettingThrough() {
 		label = strings.TrimSpace(label + " ✉ let through")
 	}
 	return label

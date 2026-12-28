@@ -14,7 +14,6 @@ import (
 	"bright/internal/page/list"
 	"bright/internal/page/navstage"
 	"bright/internal/render"
-	"bright/internal/tui/presenter"
 )
 
 // KeysSetting turns the keys of a page off. Then it only scrolls, and shows all tabs and
@@ -34,13 +33,12 @@ type Page struct {
 	folded map[string]bool
 	tab    map[string]int
 	host   *declarative.Host // it draws what is in sight, as view.json says
-	sight  *sight
+	ruler  *render.Screen    // it only tells how wide something gets
+	area   *render.Rect      // where it is drawn
 }
 
 func newPage() *Page {
-	p := &Page{sight: &sight{ruler: render.NewScreen(1, 1)}}
-	p.host = declarative.New(declarative.Spec{View: viewRecord, Arrange: presenter.NewList, Read: p.read, Painters: p.painters()})
-	return p
+	return (&Page{ruler: render.NewScreen(1, 1), area: &render.Rect{}}).withHost()
 }
 
 type kept struct {

@@ -431,7 +431,7 @@ func TestDiffUndoAllAndFailedUndo(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, key := range []string{"u", "U"} {
-		h.a.setStatus("", false)
+		h.a.ui.setStatus("", false)
 		h.press(key)
 		if !h.a.ui.statusIsErr || h.a.ui.statusMsg == "" || h.a.ui.page != pageDiff {
 			t.Fatalf("a failed %s must report an error and stay on Diff, got %q on %s", key, h.a.ui.statusMsg, h.a.ui.page)

@@ -27,7 +27,7 @@ func TestThePageShowsNoStepsWhenAllWereTakenOut(t *testing.T) {
 		t.Helper()
 		a.refreshCacheIfNeeded()
 		got := ""
-		for _, s := range a.pipelineSteps(pipe) {
+		for _, s := range a.lib.pipelineSteps(pipe) {
 			got += s.ID
 		}
 		if got != want {

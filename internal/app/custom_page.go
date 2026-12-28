@@ -13,15 +13,15 @@ import (
 	"bright/internal/page/picker"
 )
 
-func (a *App) customPagesList() []domain.Record {
-	if a.store == nil {
+func (l *library) customPagesList() []domain.Record {
+	if l.store == nil {
 		return nil
 	}
-	recs, err := a.store.List(context.Background(), domain.Query{Kind: "page", Limit: 500})
+	recs, err := l.store.List(context.Background(), domain.Query{Kind: "page", Limit: 500})
 	if err != nil {
 		return nil
 	}
-	showArchived := a.settingBool("ui.show_archived", false)
+	showArchived := l.ui.settingBool("ui.show_archived", false)
 	out := make([]domain.Record, 0, len(recs))
 	for _, r := range recs {
 		if !showArchived && r.BoolProp("archived") {
@@ -46,12 +46,12 @@ func (a *App) openCustomPage(pageIDStr string) {
 	}
 	rec, err := a.store.Get(context.Background(), domain.Ref{Kind: "page", ID: pageIDStr})
 	if err != nil {
-		a.setStatus("Custom page not found: "+pageIDStr, true)
+		a.ui.setStatus("Custom page not found: "+pageIDStr, true)
 		return
 	}
 	if rec.BoolProp("unread") {
 		a.pageTabs.opened(rec.ID)
-		a.sawPage(rec.ID)
+		a.lib.sawPage(rec.ID)
 	}
 	if shown, _ := a.hostedFacts(); !a.ui.onPage(pageCustom) || shown.Focused.ID != rec.ID {
 		a.pushNavHistory()
@@ -61,7 +61,7 @@ func (a *App) openCustomPage(pageIDStr string) {
 }
 
 func (a *App) openCustomPagesPicker() {
-	pages := a.customPagesList()
+	pages := a.lib.customPagesList()
 	slices.SortStableFunc(pages, func(x, y domain.Record) int { // what you have not opened first
 		return cmp.Compare(domain.FormatValue(y.BoolProp("unread")), domain.FormatValue(x.BoolProp("unread")))
 	})
@@ -75,16 +75,16 @@ func (a *App) openCustomPagesPicker() {
 		color := "violet"
 		if p.BoolProp("unread") {
 			unread++
-			sign := cmp.Or(a.pageSign(p), "unread")
-			badge, color = pageTabIcon(a.pageSign(p), false)+sign, "gold"
-			if a.pageSign(p) == "" {
+			sign := cmp.Or(a.ui.pageSign(p), "unread")
+			badge, color = pageTabIcon(a.ui.pageSign(p), false)+sign, "gold"
+			if a.ui.pageSign(p) == "" {
 				badge = "● " + sign
 			}
 		}
 		detail := strings.TrimSpace(p.StringProp("summary"))
 		if detail == "" {
 			if tid := p.StringProp("taskId"); tid != "" {
-				detail = "◆ " + a.taskTitleByID(tid)
+				detail = "◆ " + a.ui.taskTitleByID(tid)
 			} else {
 				detail = p.ID
 			}

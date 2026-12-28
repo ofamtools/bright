@@ -289,8 +289,8 @@ func formatIndicatorOwnerLines(grp render.IndicatorGroup, width int) []string {
 }
 
 // indicatorsHelpEnabled checks the opt-out setting `ui.indicators_help` (default true).
-func (a *App) indicatorsHelpEnabled() bool {
-	return a.settingBool("ui.indicators_help", true)
+func (u *uiState) indicatorsHelpEnabled() bool {
+	return u.settingBool("ui.indicators_help", true)
 }
 
 // captureRenderedIndicators snapshots every indicator drawn on the current frame BEFORE
@@ -315,9 +315,9 @@ func (a *App) applyIndicatorHighlight(pal render.Palette) {
 
 // openIndicatorsModal opens the Rendered Indicators Help modal over the current screen.
 func (a *App) openIndicatorsModal() (string, error) {
-	if !a.indicatorsHelpEnabled() {
+	if !a.ui.indicatorsHelpEnabled() {
 		msg := "Indicators help disabled (setting ui.indicators_help=false)"
-		a.setStatus(msg, false)
+		a.ui.setStatus(msg, false)
 		return msg, nil
 	}
 	if a.screen != nil && len(a.screen.CapturedIndicators()) == 0 {
@@ -331,11 +331,11 @@ func (a *App) openIndicatorsModal() (string, error) {
 			}
 			if !res.Active || res.Key == "" {
 				a.screen.ClearHighlightIndicator()
-				a.setStatus("Cleared indicator highlight", false)
+				a.ui.setStatus("Cleared indicator highlight", false)
 				return
 			}
 			a.screen.SetHighlightIndicator(res.Key)
-			a.setStatus(fmt.Sprintf("Highlighting %s (×%d on screen) · c clear · esc browse", res.Label, res.Count), false)
+			a.ui.setStatus(fmt.Sprintf("Highlighting %s (×%d on screen) · c clear · esc browse", res.Label, res.Count), false)
 		case indicatorsCloseResult:
 			a.closeModal()
 		}

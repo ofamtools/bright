@@ -38,7 +38,7 @@ func (a *App) renderAndFlush(w io.Writer) {
 
 	// 1. Top Navigation Bar (row 0)
 	sideW := a.sideTabsWidth(sw)
-	if a.sideTabsOn() {
+	if a.ui.sideTabsOn() {
 		a.drawQuietBar(max(sideW, a.sideTabsOverWidth(sw)), sw, pal, facts)
 	} else {
 		a.drawTopBar(sw, pal, facts)
@@ -79,7 +79,7 @@ func (a *App) renderAndFlush(w io.Writer) {
 	// 2b. Snapshot all rendered indicators before overlays/modals cover them, and apply any active highlight.
 	a.captureRenderedIndicators()
 	a.applyIndicatorHighlight(pal)
-	a.drawRecordTimeOverlay(pal)
+	a.chrome.drawRecordTimeOverlay(pal)
 
 	// 3. Universal Reusable Overlay (Palette / Actions / Help / Input)
 	if a.ui.hasOverlay() {
@@ -119,14 +119,14 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 	if !bar.noBrand {
 		x = a.drawBrand(x, 0, end, pal) + 1
 	}
-	current := a.currentTab(bar.tabs, open)
+	current := a.ui.currentTab(bar.tabs, open)
 	for i, tab := range bar.tabs {
 		if i == bar.pinsAt {
-			x = a.drawBarSign(x, end, pinSign(bar.pins), "pins", pal.TextDim, 0, pal)
+			x = a.chrome.drawBarSign(x, end, pinSign(bar.pins), "pins", pal.TextDim, 0, pal)
 		}
 		label, active := tab.label, i == current
 		if !tab.pinned { // as planTopBar counted it, also for a main page without a number
-			label = a.topTabLabel(tab.num, tab.label, active, sw)
+			label = a.ui.topTabLabel(tab.num, tab.label, active, sw)
 		}
 		startX := x
 		if active {
@@ -153,26 +153,26 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 		}
 	}
 	if bar.pinsAt == len(bar.tabs) {
-		x = a.drawBarSign(x, end, pinSign(bar.pins), "pins", pal.TextDim, 0, pal)
+		x = a.chrome.drawBarSign(x, end, pinSign(bar.pins), "pins", pal.TextDim, 0, pal)
 	}
 	if b := bar.loose; b.label != "" {
 		x = a.screen.DrawBadge(x, 0, end, b.label, b.fg, b.bg, true) + 1
 	}
-	x = a.drawBarSign(x, end, a.pageTabs.more(), "pages", pal.Gold, vt.AttrBold, pal)
+	x = a.chrome.drawBarSign(x, end, a.pageTabs.more(), "pages", pal.Gold, vt.AttrBold, pal)
 
-	a.drawBarEnd(bar.badges, x, sw, pal, facts)
+	a.chrome.drawBarEnd(bar.badges, x, sw, pal, facts)
 }
 
 // drawBarEnd draws the badges at the right of the top bar. x is where the rest of the bar ends.
-func (a *App) drawBarEnd(badges []topBadge, x, sw int, pal render.Palette, facts domain.Facts) {
+func (c *chrome) drawBarEnd(badges []topBadge, x, sw int, pal render.Palette, facts domain.Facts) {
 	// Right-aligned live status (laid out right-to-left so fluctuating ms width on the
 	// leftmost side of the right cluster never shifts the stationary mode/status badges).
 	rx := sw
 	for _, b := range badges {
 		rx -= badgeWidth(b) + 1
-		a.screen.DrawBadge(rx, 0, rx+badgeWidth(b), b.label, b.fg, b.bg, true)
+		c.screen.DrawBadge(rx, 0, rx+badgeWidth(b), b.label, b.fg, b.bg, true)
 		if b.id != "" {
-			a.screen.AddHit(render.HitZone{Rect: render.Rect{X: rx, Y: 0, W: badgeWidth(b), H: 1}, Scope: "shell", Kind: "badge", ID: b.id})
+			c.screen.AddHit(render.HitZone{Rect: render.Rect{X: rx, Y: 0, W: badgeWidth(b), H: 1}, Scope: "shell", Kind: "badge", ID: b.id})
 		}
 	}
 	if len(facts.MinorModes) > 0 {
@@ -180,14 +180,14 @@ func (a *App) drawBarEnd(badges []topBadge, x, sw int, pal render.Palette, facts
 		mw := runewidth.StringWidth(minorTxt)
 		rx -= mw + 1
 		if rx > x {
-			a.screen.DrawText(rx, 0, mw, minorTxt, pal.Emerald, pal.Surface, 0)
+			c.screen.DrawText(rx, 0, mw, minorTxt, pal.Emerald, pal.Surface, 0)
 		}
 	}
-	frameTxt := fmt.Sprintf("%.1fms", a.ui.frameMillis())
+	frameTxt := fmt.Sprintf("%.1fms", c.ui.frameMillis())
 	fw := runewidth.StringWidth(frameTxt)
 	rx -= fw + 2
 	if rx > x {
-		a.screen.DrawText(rx, 0, fw, frameTxt, pal.Muted, pal.Surface, 0)
+		c.screen.DrawText(rx, 0, fw, frameTxt, pal.Muted, pal.Surface, 0)
 	}
 }
 
@@ -208,7 +208,7 @@ func (a *App) drawBottomBar(sw, y int, pal render.Palette, facts domain.Facts) {
 		x = a.screen.DrawBadge(x, y, sw, "CHORD: "+pending+" …", pal.Bg, pal.Amber, true) + 2
 	}
 	if a.ui.isLeaderPending() || a.cardModalLeader() {
-		x = a.screen.DrawBadge(x, y, sw, "LEADER "+a.muxLeader()+" … (d detach · z zoom · [ copy | any outside key)", pal.Bg, pal.Amber, true) + 2
+		x = a.screen.DrawBadge(x, y, sw, "LEADER "+a.ui.muxLeader()+" … (d detach · z zoom · [ copy | any outside key)", pal.Bg, pal.Amber, true) + 2
 	}
 	if a.ui.isWinPrefixPending() {
 		x = a.screen.DrawBadge(x, y, sw, "WIN ctrl+w … (h/j/k/l/w focus)", pal.Bg, pal.Cyan, true) + 2

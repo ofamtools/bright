@@ -31,12 +31,12 @@ func (a *App) openRecordShowWithView(ref domain.Ref, viewOverride string) {
 			from = string(pageFocus)
 		}
 	}
-	if a.tasksModalOpen() {
+	if a.ui.tasksModalOpen() {
 		a.closeTasksModal()
 	}
 
 	ov := strings.TrimSpace(viewOverride)
-	if nounShowView := a.nounShowView(ref.Kind); nounShowView != "" || a.store != nil {
+	if nounShowView := a.lib.nounShowView(ref.Kind); nounShowView != "" || a.store != nil {
 		a.tell(pageShow, show.SetNounShowView(ref.Kind, nounShowView))
 	}
 	if from != "" {
@@ -66,7 +66,7 @@ func (a *App) activeShowOrigin(from string) (string, map[string]string) {
 		if a.store == nil {
 			return origin, nil
 		}
-		rec, ok := a.storedRecord(domain.Ref{Kind: "page", ID: cid})
+		rec, ok := a.lib.storedRecord(domain.Ref{Kind: "page", ID: cid})
 		if !ok {
 			return origin, nil
 		}
@@ -104,11 +104,11 @@ func pageShowViewOverrides(rec domain.Record) map[string]string {
 	return out
 }
 
-func (a *App) nounShowView(kind string) string {
-	if a.store == nil || kind == "" {
+func (l *library) nounShowView(kind string) string {
+	if l.store == nil || kind == "" {
 		return ""
 	}
-	rec, ok := a.storedRecord(domain.Ref{Kind: "noun", ID: kind})
+	rec, ok := l.storedRecord(domain.Ref{Kind: "noun", ID: kind})
 	if !ok {
 		return ""
 	}
@@ -117,9 +117,9 @@ func (a *App) nounShowView(kind string) string {
 
 // resolveRecordShowView resolves which Show view ID draws ref from origin with optional
 // explicit override, honoring ui.noun_default_show_view.
-func (a *App) resolveRecordShowView(ref domain.Ref, origin, viewOverride string) (viewID, source string) {
+func (l *library) resolveRecordShowView(ref domain.Ref, origin, viewOverride string) (viewID, source string) {
 	var sc domain.NounSchema
-	for _, item := range a.nounSchemas() {
+	for _, item := range l.ui.nounSchemas() {
 		if item.Kind == ref.Kind {
 			sc = item
 			break
@@ -133,19 +133,19 @@ func (a *App) resolveRecordShowView(ref domain.Ref, origin, viewOverride string)
 		}
 	}
 	var originOverrides map[string]string
-	if cid, ok := strings.CutPrefix(strings.TrimSpace(origin), "page:"); ok && cid != "" && a.store != nil {
-		if rec, found := a.storedRecord(domain.Ref{Kind: "page", ID: cid}); found {
+	if cid, ok := strings.CutPrefix(strings.TrimSpace(origin), "page:"); ok && cid != "" && l.store != nil {
+		if rec, found := l.storedRecord(domain.Ref{Kind: "page", ID: cid}); found {
 			originOverrides = pageShowViewOverrides(rec)
 		}
 	}
 	return show.ResolveView(
 		ref.Kind,
 		sc,
-		a.nounShowView(ref.Kind),
+		l.nounShowView(ref.Kind),
 		origins,
 		viewOverride,
 		originOverrides,
-		a.settingBool(show.SettingNounDefaultShowView, true),
+		l.ui.settingBool(show.SettingNounDefaultShowView, true),
 	)
 }
 
@@ -251,9 +251,9 @@ func showRecordSummary(rec domain.Record) string {
 	return rec.Kind
 }
 
-func (a *App) relateTopNouns() []string {
+func (u *uiState) relateTopNouns() []string {
 	raw := "task,project,pane,lane,document,pr,question,command"
-	for _, s := range a.ui.listOf(settingsKey) {
+	for _, s := range u.listOf(settingsKey) {
 		if s.ID == "ui.relate_top_nouns" {
 			if v := strings.TrimSpace(s.StringProp("value")); v != "" {
 				raw = v
@@ -279,7 +279,7 @@ func (a *App) relateRecordsForKind(kind string, exclude domain.Ref) []domain.Rec
 	seen := map[string]bool{}
 	if kind == "pane" && a.mux != nil {
 		for _, p := range a.mux.List() {
-			r := a.livePaneRecord(p)
+			r := a.mail.livePaneRecord(p)
 			if r.Ref() == exclude || r.BoolProp("archived") {
 				continue
 			}
@@ -301,7 +301,7 @@ func (a *App) relateRecordsForKind(kind string, exclude domain.Ref) []domain.Rec
 // starting with the editable top 8 nouns (`setting:ui.relate_top_nouns`) at the top.
 // Supports standard Normal-mode nested picker navigation (`l`/Enter drills in, `h` goes back).
 func (a *App) openRelatePicker(from domain.Record) {
-	topKinds := a.relateTopNouns()
+	topKinds := a.ui.relateTopNouns()
 	topRank := make(map[string]int, len(topKinds))
 	for i, k := range topKinds {
 		topRank[k] = i
@@ -402,7 +402,7 @@ func (a *App) openRelatePicker(from domain.Record) {
 				Label:  r.Title(),
 				Badge:  badge,
 				Detail: showRecordSummary(r),
-				Color:  a.nounColorName(r.Kind),
+				Color:  a.ui.nounColorName(r.Kind),
 			})
 		}
 		hint := "Pick target record or type new title to create & relate (Enter / l edge · h nouns)"
@@ -437,8 +437,8 @@ func (a *App) openRelatePicker(from domain.Record) {
 	})
 }
 
-func (a *App) nounColorName(kind string) string {
-	for _, sc := range a.ui.cachedSchemas() {
+func (u *uiState) nounColorName(kind string) string {
+	for _, sc := range u.cachedSchemas() {
 		if sc.Kind == kind && sc.Color != "" {
 			return sc.Color
 		}

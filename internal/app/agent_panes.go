@@ -52,7 +52,7 @@ func (a *App) selectedAgentPane() (mux.PaneInfo, bool) {
 	if len(panes) == 0 {
 		return mux.PaneInfo{}, false
 	}
-	return a.enrichPaneInfo(panes[clampIdx(a.agentPane(), len(panes))]), true
+	return a.lib.enrichPaneInfo(panes[clampIdx(a.agentPane(), len(panes))]), true
 }
 
 // workspacePanes are the live panes of a task (and active project filter, if any), or all of them without one.
@@ -68,7 +68,7 @@ func (a *App) workspacePanes(taskID string) []mux.PaneInfo {
 	hideExited := a.ui.settingString("ui.pane_on_exit", "remove") != "detach"
 	var out []mux.PaneInfo
 	for _, p := range a.mux.List() {
-		p = a.enrichPaneInfo(p)
+		p = a.lib.enrichPaneInfo(p)
 		if hideExited && p.Status == "exited" {
 			continue
 		}
@@ -81,7 +81,7 @@ func (a *App) workspacePanes(taskID string) []mux.PaneInfo {
 				continue
 			}
 		}
-		if taskID == "" || p.TaskID == taskID || slices.Contains(a.linkedTaskIDs(domain.Ref{Kind: "pane", ID: p.ID}), taskID) {
+		if taskID == "" || p.TaskID == taskID || slices.Contains(a.lib.linkedTaskIDs(domain.Ref{Kind: "pane", ID: p.ID}), taskID) {
 			out = append(out, p)
 		}
 	}
@@ -93,7 +93,7 @@ func (a *App) workspace(taskID string) []page.Pane {
 	keysTo, attached := a.ui.attachedTerminal()
 	for _, p := range a.workspacePanes(taskID) {
 		off, history := a.paneScroll(p.ID)
-		out = append(out, page.Pane{Record: a.livePaneRecord(p), Task: p.TaskID, Scrolled: off, History: history, Waiting: a.paneWaiting(p.ID), Edge: a.decisionEdge(p.ID, time.Now()), Attached: attached && keysTo == p.ID})
+		out = append(out, page.Pane{Record: a.mail.livePaneRecord(p), Task: p.TaskID, Scrolled: off, History: history, Waiting: a.mail.paneWaiting(p.ID), Edge: a.decisionEdge(p.ID, time.Now()), Attached: attached && keysTo == p.ID})
 	}
 	return out
 }
@@ -101,8 +101,6 @@ func (a *App) workspace(taskID string) []page.Pane {
 func (a *App) paneScroll(id string) (off, history int) {
 	return a.terms.scrollInfo(id)
 }
-
-func (a *App) paneLayout() string { return a.ui.paneLayout() }
 
 // reconcileExitedPanes handles exited terminals according to setting:ui.pane_on_exit:
 // - always auto-detaches if the user was attached to a pane whose process exited;
@@ -122,7 +120,7 @@ func (a *App) reconcileExitedPanes() {
 	}
 	if mode == "detach" {
 		if detachedID != "" {
-			a.setStatus("Pane exited — auto-detached (ui.pane_on_exit=detach)", false)
+			a.ui.setStatus("Pane exited — auto-detached (ui.pane_on_exit=detach)", false)
 		}
 		return
 	}
@@ -159,9 +157,9 @@ func (a *App) reconcileExitedPanes() {
 	if removed > 0 || detachedID != "" {
 		a.tell(pageAgents, page.Settle{})
 		if removed > 0 {
-			a.setStatus("Pane exited — removed and focused next", false)
+			a.ui.setStatus("Pane exited — removed and focused next", false)
 		} else {
-			a.setStatus("Pane exited — auto-detached", false)
+			a.ui.setStatus("Pane exited — auto-detached", false)
 		}
 	}
 }
@@ -170,18 +168,18 @@ func (a *App) reconcileExitedPanes() {
 // and immediately focuses and attaches to it in live PTY mode.
 func (a *App) quickSpawnAndAttachTerminal(taskID string) {
 	if a.dispatcher == nil {
-		a.setStatus("Dispatcher unavailable", true)
+		a.ui.setStatus("Dispatcher unavailable", true)
 		return
 	}
 	args := map[string]any{"harness": "shell"}
 	if strings.TrimSpace(taskID) != "" {
 		args["taskId"] = strings.TrimSpace(taskID)
-	} else if activeProj := a.activeProjectID(); activeProj != "" {
+	} else if activeProj := a.ui.activeProjectID(); activeProj != "" {
 		args["projectId"] = activeProj
 	}
 	res, err := a.dispatcher.Execute(context.Background(), "pane.spawn", args)
 	if err != nil {
-		a.setStatus("New terminal failed: "+err.Error(), true)
+		a.ui.setStatus("New terminal failed: "+err.Error(), true)
 		return
 	}
 	a.refreshCacheIfNeeded()
@@ -190,7 +188,7 @@ func (a *App) quickSpawnAndAttachTerminal(taskID string) {
 		a.attachLivePane(rec.ID)
 		return
 	}
-	a.setStatus(res.Message, false)
+	a.ui.setStatus(res.Message, false)
 }
 
 // drawPageTerminal keeps a page's terminal for renderTermViewports. It is live only if keys
@@ -207,7 +205,7 @@ func (a *App) drawPageTerminal(t page.Terminal, pal render.Palette) {
 		rect:       t.Area,
 		window:     t.Window,
 		headerRect: t.Header,
-		bg:         a.queueBg(t.Pane, pal),
+		bg:         a.mail.queueBg(t.Pane, pal),
 		headerBG:   hdrBG,
 		focused:    focused,
 		live:       focused && a.ui.inTerminal() && (attached == "" || attached == t.Pane),

@@ -58,7 +58,7 @@ func TestPagesShowTheTextOfTheFileOnceItIsRead(t *testing.T) {
 	if newPageSnapshot(a).Version() == version {
 		t.Error("pages that keep their rows do not see the change")
 	}
-	if rec, _ := a.storedRecord(ref); rec.StringProp("response") != "answer. ctx 60%" || st.Epoch() != epoch {
+	if rec, _ := a.lib.storedRecord(ref); rec.StringProp("response") != "answer. ctx 60%" || st.Epoch() != epoch {
 		t.Errorf("the text was stored: %v", rec.Props)
 	}
 }
@@ -92,12 +92,12 @@ func TestTopicPagesMarkPartsInTheTextOfTheFile(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	turn, _ := u.a.storedRecord(domain.Ref{Kind: "turn", ID: "turn-3"})
+	turn, _ := u.a.lib.storedRecord(domain.Ref{Kind: "turn", ID: "turn-3"})
 	read := turn.Clone()
 	read.Props["response"] = "FIRST words that only the file has.\n\nThe footer is shorter."
 	u.a.turnTexts.keep(read, turn.UpdatedAt)
 	for _, tc := range []struct{ topic, mark string }{{"topi-footer", "▎The footer is shorter."}, {"topi-export", ""}} {
-		rec, _ := u.a.storedRecord(domain.Ref{Kind: "topic", ID: tc.topic})
+		rec, _ := u.a.lib.storedRecord(domain.Ref{Kind: "topic", ID: tc.topic})
 		u.a.openHome(rec)
 		got := u.screen()
 		if !strings.Contains(got, "FIRST words") || strings.Contains(got, "ctx 60%") || !strings.Contains(got, tc.mark) || tc.mark == "" && strings.Contains(got, "▎") {

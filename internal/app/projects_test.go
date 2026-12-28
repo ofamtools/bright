@@ -70,7 +70,7 @@ func TestProjectAssignMultiSelectAndCreateFlow(t *testing.T) {
 	sendKeys(a, "enter") // confirms all 3 projects
 
 	a.refreshCacheIfNeeded()
-	assigned := a.projectsForRecord(tk.Ref())
+	assigned := a.lib.projectsForRecord(tk.Ref())
 	if len(assigned) != 3 {
 		t.Fatalf("expected 3 assigned projects (Alpha, Beta, Gamma), got %d: %+v", len(assigned), assigned)
 	}
@@ -154,7 +154,7 @@ func TestContextAttachPickerAndManyToManyTasksHub(t *testing.T) {
 	if arts := hubArtifactsFor(t2); !hasRef(arts, lnk.Ref()) || !hasRef(arts, doc.Ref()) {
 		t.Errorf("Task Beta Hub artifacts missing shared M:N link/doc: %+v", arts)
 	}
-	if !hasRef(a.artifactsForPaneOrTask("", t1.ID), lnk.Ref()) {
+	if !hasRef(a.lib.artifactsForPaneOrTask("", t1.ID), lnk.Ref()) {
 		t.Errorf("artifactsForPaneOrTask missing M:N link for Task Alpha")
 	}
 
@@ -268,7 +268,7 @@ func TestTaskAssignAnythingKeystrokeAndHub(t *testing.T) {
 	pickFocused(a)
 	a.refreshCacheIfNeeded()
 
-	linked := a.linkedTaskIDs(bm.Ref())
+	linked := a.lib.linkedTaskIDs(bm.Ref())
 	if !slices.Contains(linked, t1.ID) {
 		t.Fatalf("expected bookmark linked to %s, got %v", t1.ID, linked)
 	}
@@ -361,8 +361,8 @@ func TestAddToProjectTreeWalkingMultiselectModal(t *testing.T) {
 		t.Fatalf("expected /tmp/walk-api-dir in project dirs, got %+v", projFresh.Props["dirs"])
 	}
 	// Verify 2: task ref (`id`) was attached to the project.
-	if len(a.projectsForRecord(tk.Ref())) == 0 || a.projectsForRecord(tk.Ref())[0].ID != proj.ID {
-		t.Fatalf("expected task %s attached to %s, got %+v", tk.ID, proj.ID, a.projectsForRecord(tk.Ref()))
+	if len(a.lib.projectsForRecord(tk.Ref())) == 0 || a.lib.projectsForRecord(tk.Ref())[0].ID != proj.ID {
+		t.Fatalf("expected task %s attached to %s, got %+v", tk.ID, proj.ID, a.lib.projectsForRecord(tk.Ref()))
 	}
 	// Verify 3: document's `body` was saved as a `context` item on the project.
 	ctxs, _ := st.List(ctx, domain.Query{Kind: "context"})
@@ -400,7 +400,7 @@ func TestNewItemsInTUIInheritActiveProject(t *testing.T) {
 		t.Fatalf("quickCreateRefRecord link: %v", err)
 	}
 	a.refreshCacheIfNeeded()
-	if projs := a.projectsForRecord(lnk.Ref()); len(projs) != 1 || projs[0].ID != proj.ID {
+	if projs := a.lib.projectsForRecord(lnk.Ref()); len(projs) != 1 || projs[0].ID != proj.ID {
 		t.Fatalf("expected quick-created link to inherit %s, got %+v", proj.ID, projs)
 	}
 }
