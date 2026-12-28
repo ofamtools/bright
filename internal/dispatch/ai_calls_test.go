@@ -3,15 +3,13 @@ package dispatch
 import (
 	"context"
 	"errors"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"bright/internal/checker"
 	"bright/internal/domain"
-	"bright/internal/store"
+	"bright/internal/workers"
 )
 
 func lastCall(t *testing.T, r *messageRig) domain.AICall {
@@ -30,14 +28,16 @@ func lastCall(t *testing.T, r *messageRig) domain.AICall {
 func TestAskAIWritesDownEachCall(t *testing.T) {
 	const secret = "password=hunter2hunter2"
 	r := newMessageRig(t)
-	req := AgentSummaryRequest{Harness: "claude", Model: "haiku", Prompt: "Read this: " + secret, Timeout: time.Minute}
-	answers := func(resp AgentSummaryResponse, err error) AgentRunner {
-		return func(context.Context, AgentSummaryRequest) (AgentSummaryResponse, error) { return resp, err }
+	req := workers.AgentSummaryRequest{Harness: "claude", Model: "haiku", Prompt: "Read this: " + secret, Timeout: time.Minute}
+	answers := func(resp workers.AgentSummaryResponse, err error) workers.AgentRunner {
+		return func(context.Context, workers.AgentSummaryRequest) (workers.AgentSummaryResponse, error) {
+			return resp, err
+		}
 	}
-	good := AgentSummaryResponse{Stdout: `{"result":"yes","total_cost_usd":0.02,"usage":{"input_tokens":10,"cache_creation_input_tokens":200,"cache_read_input_tokens":3000,"output_tokens":50}}`, Harness: "claude", OnPlan: true}
+	good := workers.AgentSummaryResponse{Stdout: `{"result":"yes","total_cost_usd":0.02,"usage":{"input_tokens":10,"cache_creation_input_tokens":200,"cache_read_input_tokens":3000,"output_tokens":50}}`, Harness: "claude", OnPlan: true}
 	bad := errors.New("not usable")
 	for name, tc := range map[string]struct {
-		run    AgentRunner
+		run    workers.AgentRunner
 		read   error
 		secret bool
 		state  string
@@ -45,13 +45,13 @@ func TestAskAIWritesDownEachCall(t *testing.T) {
 	}{
 		"done":     {run: answers(good, nil), state: domain.AIDone},
 		"unusable": {run: answers(good, nil), read: bad, state: domain.AIFailed, err: "not usable"},
-		"failed":   {run: answers(AgentSummaryResponse{ExitCode: 1}, errors.New("exit 1: "+secret)), state: domain.AIFailed, err: "exit 1"},
-		"late":     {run: answers(AgentSummaryResponse{}, context.DeadlineExceeded), state: domain.AIFailed, err: "in time"},
-		"message":  {run: answers(AgentSummaryResponse{Stdout: "about the budget", ExitCode: 2}, errors.New("the budget")), secret: true, state: domain.AIFailed, err: "with an error (2)"},
+		"failed":   {run: answers(workers.AgentSummaryResponse{ExitCode: 1}, errors.New("exit 1: "+secret)), state: domain.AIFailed, err: "exit 1"},
+		"late":     {run: answers(workers.AgentSummaryResponse{}, context.DeadlineExceeded), state: domain.AIFailed, err: "in time"},
+		"message":  {run: answers(workers.AgentSummaryResponse{Stdout: "about the budget", ExitCode: 2}, errors.New("the budget")), secret: true, state: domain.AIFailed, err: "with an error (2)"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, _ = askAI(t.Context(), r.st, tc.run, req, aiCall{kind: domain.AITopics, about: "a turn", secret: tc.secret,
-				read: func(AgentSummaryResponse) (string, error) { return "one thing", tc.read }})
+			_, _ = workers.AskAI(t.Context(), r.st, tc.run, req, workers.AICall{Kind: domain.AITopics, About: "a turn", Secret: tc.secret,
+				Read: func(workers.AgentSummaryResponse) (string, error) { return "one thing", tc.read }})
 			call := lastCall(t, r)
 			if call.State != tc.state || !strings.Contains(call.Error, tc.err) || call.StartedBy != "Bright" || call.EndedAt.IsZero() || (call.Result != "") != (tc.state == domain.AIDone) {
 				t.Errorf("%+v", call)
@@ -69,23 +69,23 @@ func TestAskAIWritesDownEachCall(t *testing.T) {
 		})
 	}
 	r.set("setting", domain.AITextDaysSetting, "value", 0)
-	_, _ = askAI(t.Context(), r.st, answers(good, nil), req, aiCall{kind: domain.AITopics})
+	_, _ = workers.AskAI(t.Context(), r.st, answers(good, nil), req, workers.AICall{Kind: domain.AITopics})
 	if call := lastCall(t, r); call.Question+call.Answer != "" || call.State != domain.AIDone {
 		t.Errorf("0 days keeps no texts: %+v", call)
 	}
 }
 
 // waits is a model that never answers.
-func waits(ctx context.Context, _ AgentSummaryRequest) (AgentSummaryResponse, error) {
+func waits(ctx context.Context, _ workers.AgentSummaryRequest) (workers.AgentSummaryResponse, error) {
 	<-ctx.Done()
-	return AgentSummaryResponse{}, ctx.Err()
+	return workers.AgentSummaryResponse{}, ctx.Err()
 }
 
 func TestStopAnAICall(t *testing.T) {
 	r := newMessageRig(t)
 	done := make(chan error, 1)
 	go func() {
-		_, err := askAI(t.Context(), r.st, waits, AgentSummaryRequest{}, aiCall{kind: domain.AITopics})
+		_, err := workers.AskAI(t.Context(), r.st, waits, workers.AgentSummaryRequest{}, workers.AICall{Kind: domain.AITopics})
 		done <- err
 	}()
 	var id int64
@@ -97,7 +97,7 @@ func TestStopAnAICall(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	r.must(true, "helper.stop", map[string]any{"number": id})
-	if err := <-done; !errors.Is(err, errAIStopped) {
+	if err := <-done; !errors.Is(err, workers.ErrAIStopped) {
 		t.Fatal(err)
 	}
 	if call := lastCall(t, r); call.State != domain.AIStopped {
@@ -128,8 +128,8 @@ func TestCallsThatBrightNeverFinished(t *testing.T) {
 	r := newMessageRig(t)
 	ctx, quit := context.WithCancel(t.Context())
 	quit()
-	_, _ = askAI(ctx, r.st, waits, AgentSummaryRequest{}, aiCall{kind: domain.AISummary})
-	if call := lastCall(t, r); call.State != domain.AIUnfinished || call.Error != aiLost {
+	_, _ = workers.AskAI(ctx, r.st, waits, workers.AgentSummaryRequest{}, workers.AICall{Kind: domain.AISummary})
+	if call := lastCall(t, r); call.State != domain.AIUnfinished || call.Error != workers.AILost {
 		t.Errorf("Bright quit: %+v", call)
 	}
 	now := time.Now()
@@ -150,8 +150,8 @@ func TestCallsThatBrightNeverFinished(t *testing.T) {
 // Each of the four ways to ask a model writes its call down, and says what it was for.
 func TestEveryKindIsWrittenDown(t *testing.T) {
 	r := newMessageRig(t)
-	t.Cleanup(SetSummaryAgentRunner(func(context.Context, AgentSummaryRequest) (AgentSummaryResponse, error) {
-		return AgentSummaryResponse{Stdout: `{"result":"hold"}`}, nil
+	t.Cleanup(workers.SetSummaryAgentRunner(func(context.Context, workers.AgentSummaryRequest) (workers.AgentSummaryResponse, error) {
+		return workers.AgentSummaryResponse{Stdout: `{"result":"hold"}`}, nil
 	}))
 	turn, err := r.st.Create(t.Context(), "turn", "", map[string]any{"prompt": "Private words", "response": "Done.", "paneId": "p1", "status": "answered"})
 	if err != nil {
@@ -170,11 +170,11 @@ func TestEveryKindIsWrittenDown(t *testing.T) {
 		t.Errorf("an agent reads the verdict: %+v", shown)
 	}
 
-	_, _ = r.d.askForTopics(t.Context(), "Private words", r.courier.topics.call(t.Context(), []domain.Record{turn}, func(string) (string, error) { return "sorted a turn", nil }))
+	_, _ = workers.AskForTopics(t.Context(), r.st, "Private words", r.courier.topics.CallForTurns(t.Context(), []domain.Record{turn}, func(string) (string, error) { return "sorted a turn", nil }))
 	if call := lastCall(t, r); call.Kind != domain.AITopics || call.About != "a turn in “Worker”" || call.Result != "sorted a turn" {
 		t.Errorf("%+v", call)
 	}
-	_, _, _, _ = r.courier.sums.ask(t.Context(), LoadSummaryConfig(t.Context(), r.st), newSummaryJob(turn, turn, scopeData{paneID: "p1"}, store.SummaryCall{}, time.Now()), nil)
+	_, _, _, _ = r.courier.sums.AskTurn(t.Context(), workers.LoadSummaryConfig(t.Context(), r.st), turn, "p1", nil)
 	if call := lastCall(t, r); call.Kind != domain.AITurnSummary || call.About != "a turn in “Worker”" || call.Refs[0] != turn.Ref() {
 		t.Errorf("%+v", call)
 	}
@@ -188,80 +188,14 @@ func TestEveryKindIsWrittenDown(t *testing.T) {
 func TestStoppedTopicsAreNotTriedAgain(t *testing.T) {
 	r := newTopicRig(t)
 	asked := 0
-	r.sorter.ask = func(context.Context, string, aiCall) (string, error) { asked++; return "", errAIStopped }
+	r.sorter.SetAsker(func(context.Context, string, workers.AICall) (string, error) {
+		asked++
+		return "", workers.ErrAIStopped
+	})
 	turn := r.turn("The export makes a zip.", nil)
-	_ = r.sorter.sort(t.Context(), []domain.Record{turn})
+	_ = r.sorter.SortTurns(t.Context(), []domain.Record{turn})
 	left, err := r.st.TurnsToSort(t.Context(), time.Now().Add(-time.Hour), time.Now().Add(time.Hour), 10)
 	if err != nil || len(left) != 0 || asked != 1 {
 		t.Errorf("%d turns wait again, asked %d times, %v", len(left), asked, err)
-	}
-}
-
-func TestOnlyAPlanIsCalledAPlan(t *testing.T) {
-	for status, want := range map[string]bool{
-		`{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","subscriptionType":"max"}`:                                  true,
-		`{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","subscriptionType":null}`:                                   false,
-		`{"loggedIn":true,"authMethod":"api_key","apiProvider":"firstParty","apiKeySource":"ANTHROPIC_API_KEY","subscriptionType":"max"}`: false,
-		`{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"bedrock","subscriptionType":"max"}`:                                     false,
-		`not JSON`: false,
-	} {
-		if got := planPays([]byte(status)); got != want {
-			t.Errorf("%s: %v", status, got)
-		}
-	}
-	price := 0.004
-	if got := (domain.AICall{Price: &price}).PriceText(); got != "price: $0.004" {
-		t.Error(got)
-	}
-}
-
-// The program is asked once for a while, with the same environment as the call.
-func TestWhoPaysIsAskedOnce(t *testing.T) {
-	dir := t.TempDir()
-	program := filepath.Join(dir, "claude")
-	script := `#!/bin/sh
-echo x >> asked
-[ -n "$ANTHROPIC_API_KEY" ] && echo '{"loggedIn":true,"authMethod":"api_key"}' && exit
-echo '{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","subscriptionType":"max"}'
-`
-	if err := os.WriteFile(program, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	for range 2 {
-		if !paidByPlan(t.Context(), "claude", program, dir, []string{"PATH=/bin:/usr/bin"})() {
-			t.Error("a plan pays")
-		}
-	}
-	if asked, _ := os.ReadFile(filepath.Join(dir, "asked")); string(asked) != "x\n" {
-		t.Errorf("asked %q", asked)
-	}
-	fresh := newPlanAnswers()
-	if fresh.ask(t.Context(), program, dir, []string{"PATH=/bin:/usr/bin", "ANTHROPIC_API_KEY=k"}) || paidByPlan(t.Context(), "codex", program, dir, nil)() {
-		t.Error("no plan is known to pay")
-	}
-}
-
-func TestAStoppedCallDoesNotWaitForWhoPays(t *testing.T) {
-	dir := t.TempDir()
-	program := filepath.Join(dir, "claude")
-	write := func(script string) {
-		if err := os.WriteFile(program, []byte("#!/bin/sh\n"+script), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	write("exec sleep 30\n")
-	answers, env := newPlanAnswers(), []string{"PATH=/bin:/usr/bin"}
-	stopped, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
-	defer cancel()
-	start, done := time.Now(), make(chan bool, 2)
-	for range 2 { // one asks, the other waits for its turn
-		go func() { done <- answers.ask(stopped, program, dir, env) }()
-	}
-	if <-done || <-done || time.Since(start) > planLook/2 {
-		t.Errorf("a stopped call waited %s", time.Since(start))
-	}
-	write(`echo '{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","subscriptionType":"max"}'`)
-	if !answers.ask(t.Context(), program, dir, env) {
-		t.Error("an answer that was cut off must not be kept")
 	}
 }

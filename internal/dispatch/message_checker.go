@@ -14,6 +14,7 @@ import (
 	"bright/internal/checker"
 	"bright/internal/domain"
 	"bright/internal/store"
+	"bright/internal/workers"
 )
 
 const (
@@ -301,10 +302,10 @@ func (m *messageChecker) answered(ctx context.Context, rec domain.Record, now ti
 // from an agent, so the harness runs without tools, and in an empty place.
 func (d *Dispatcher) askClaude(ctx context.Context, input string, message domain.Record) string {
 	answer := ""
-	_, err := askAI(ctx, d.store, nil, d.judgeRequest(ctx, input), aiCall{
-		kind: domain.AIMessageCheck, secret: true, refs: []domain.Ref{message.Ref()},
-		about: fmt.Sprintf("a message from “%s” to “%s”", cmp.Or(message.StringProp("from"), "an agent"), d.paneName(ctx, message.StringProp("paneId"))),
-		read: func(resp AgentSummaryResponse) (string, error) {
+	_, err := workers.AskAI(ctx, d.store, nil, d.judgeRequest(ctx, input), workers.AICall{
+		Kind: domain.AIMessageCheck, Secret: true, Refs: []domain.Ref{message.Ref()},
+		About: fmt.Sprintf("a message from “%s” to “%s”", cmp.Or(message.StringProp("from"), "an agent"), d.paneName(ctx, message.StringProp("paneId"))),
+		Read: func(resp workers.AgentSummaryResponse) (string, error) {
 			if answer = checker.ParseAnswer(resp.Stdout); answer == "" {
 				return "", errors.New("no usable answer")
 			}
@@ -323,8 +324,8 @@ func (d *Dispatcher) askClaude(ctx context.Context, input string, message domain
 // held reports whether the message waits for the user although others go by themselves.
 func (s Sending) held() bool { return s.Message.StringProp("note") == domain.HeldNote }
 
-func (d *Dispatcher) judgeRequest(ctx context.Context, input string) AgentSummaryRequest {
-	return AgentSummaryRequest{
+func (d *Dispatcher) judgeRequest(ctx context.Context, input string) workers.AgentSummaryRequest {
+	return workers.AgentSummaryRequest{
 		Scope: "message", Harness: d.settingText(ctx, domain.CheckerHarnessSetting), Model: d.settingText(ctx, domain.CheckerModelSetting),
 		System: checker.JudgeSystem, Prompt: input, Cwd: os.TempDir(), Timeout: judgeTime,
 	}

@@ -19,7 +19,7 @@
     "internal/daemon/server.go NewServer": "newServer gives the panes to a dispatcher",
     "internal/daemon/upgrade.go EnsureRunningWithExe": "Bright's own program as daemon",
     "internal/daemon/waiting.go takenOver": "the new daemon gives the panes to a dispatcher as soon as its data are open, and starts none before",
-    "internal/dispatch/ai_plan.go ask": "asks the Claude program who pays, beside a call that passed the gate; no model",
+    "internal/workers/ai_plan.go ask": "asks the Claude program who pays, beside a call that passed the gate; no model",
     "internal/dispatch/handlers.go copyClipboardAsync": "one of the clipboard tools that stand in the function",
     "internal/dispatch/handlers_attachments.go copyImageClipboardAsync": "copies an image file to the OS clipboard via osascript, wl-copy, or xclip",
     "internal/dispatch/handlers.go openExternalAsync": "mtm web open or the system's opener, for a file or a page",
@@ -27,7 +27,7 @@
     "internal/dispatch/handlers.go revealExternalAsync": "the system's file browser",
     "internal/dispatch/show_in_finder.go openPlace": "the system's file browser",
     "internal/dispatch/views_editor.go editInTerminal": "the person's own editor, in the person's terminal",
-    "internal/domain/provider_usage.go runLocalCLI": "asks agy how much of the plan is used; no model",
+    "internal/providerusage/collectors.go runLocalCLI": "asks agy how much of the plan is used; no model",
     "internal/ghcli/ghcli.go Command": "gh, from gh.bin or PATH",
     "internal/sysmon/machine.go run": "commands of system tools such as docker, which the person allowed one by one on the System page"
   }

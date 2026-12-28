@@ -1,4 +1,4 @@
-package dispatch
+package workers
 
 import (
 	"cmp"
@@ -16,43 +16,44 @@ import (
 
 const (
 	aiStopLook = 300 * time.Millisecond // how often a call that runs looks whether it should stop
-	aiGrace    = 10 * time.Second       // for a program that does not end at once
+	AIGrace    = 10 * time.Second       // for a program that does not end at once
 	aiLongest  = 64 << 10               // bytes that are kept of each text
-	aiTidyEach = time.Hour
-	aiLost     = "Bright was closed before the answer came"
+	AITidyEach = time.Hour
+	AILost     = "Bright was closed before the answer came"
+	OwnerName  = "You"
 )
 
-// errAIStopped is a call that somebody stopped on the Helpers page.
-var errAIStopped = errors.New("you stopped it")
+// ErrAIStopped is a call that somebody stopped on the Helpers page.
+var ErrAIStopped = errors.New("you stopped it")
 
-// aiCall says what a question to a model is for, and reads what came back.
-type aiCall struct {
-	kind, about string
-	refs        []domain.Ref
-	// secret is a question with the text of a message. Nothing of it is written down.
-	secret bool
-	// read gives the outcome in a few words, or why the answer cannot be used.
-	read func(AgentSummaryResponse) (string, error)
+// AICall says what a question to a model is for, and reads what came back.
+type AICall struct {
+	Kind, About string
+	Refs        []domain.Ref
+	// Secret is a question with the text of a message. Nothing of it is written down.
+	Secret bool
+	// Read gives the outcome in a few words, or why the answer cannot be used.
+	Read func(AgentSummaryResponse) (string, error)
 }
 
-// askAI is the only way in which Bright asks a model by itself. Each call is written down before
+// AskAI is the only way in which Bright asks a model by itself. Each call is written down before
 // it starts and after it ends, and can be stopped in between. One that cannot be written down is
-// not made, and neither is one that is off limits here. The error is about the call; what read
+// not made, and neither is one that is off limits here. The error is about the call; what Read
 // says about the answer is only written down.
-func askAI(ctx context.Context, st *store.Store, run AgentRunner, req AgentSummaryRequest, call aiCall) (AgentSummaryResponse, error) {
-	ctx = withStartGate(ctx, st)
+func AskAI(ctx context.Context, st *store.Store, run AgentRunner, req AgentSummaryRequest, call AICall) (AgentSummaryResponse, error) {
+	ctx = WithStartGate(ctx, st)
 	keep := context.WithoutCancel(ctx)
-	req, err := req.allowed(keep, st)
+	req, err := req.Allowed(keep, st)
 	if err != nil {
 		return AgentSummaryResponse{}, err
 	}
-	by := askedBy(ctx)
+	by := AskedBy(ctx)
 	rec := domain.AICall{
-		Kind: call.kind, About: domain.HideLikelySecrets(call.about), Refs: call.refs, StartedBy: by.name, ByPane: by.pane,
+		Kind: call.Kind, About: domain.HideLikelySecrets(call.About), Refs: call.Refs, StartedBy: by.Name, ByPane: by.Pane,
 		Harness: req.Harness, Model: req.Model, StartedAt: time.Now(), PID: os.Getpid(), TextState: domain.AITextNever,
 	}
 	rec.Deadline = rec.StartedAt.Add(cmp.Or(max(0, req.Timeout), defaultSummaryTimeout))
-	if !call.secret && aiTextDays(keep, st) > 0 {
+	if !call.Secret && AITextDays(keep, st) > 0 {
 		rec.TextState, rec.Rules, rec.Question = domain.AITextKept, aiText(req.System), aiText(req.Prompt)
 	}
 	id, err := st.BeginAICall(keep, rec)
@@ -64,8 +65,8 @@ func askAI(ctx context.Context, st *store.Store, run AgentRunner, req AgentSumma
 	runCtx, end := context.WithCancelCause(ctx)
 	go stopWhenAsked(runCtx, st, id, end)
 	resp, err := resolveSummaryAgentRunner(run)(runCtx, req)
-	if err != nil && errors.Is(context.Cause(runCtx), errAIStopped) {
-		err = errAIStopped
+	if err != nil && errors.Is(context.Cause(runCtx), ErrAIStopped) {
+		err = ErrAIStopped
 	}
 	end(nil)
 
@@ -77,19 +78,19 @@ func askAI(ctx context.Context, st *store.Store, run AgentRunner, req AgentSumma
 		rec.Answer = aiText(resp.Stdout)
 	}
 	why := err
-	if err == nil && call.read != nil {
-		if rec.Result, why = call.read(resp); why != nil {
+	if err == nil && call.Read != nil {
+		if rec.Result, why = call.Read(resp); why != nil {
 			rec.Result = ""
 		}
 	}
 	switch {
 	case why == nil:
-	case errors.Is(why, errAIStopped):
+	case errors.Is(why, ErrAIStopped):
 		rec.State = domain.AIStopped
 	case errors.Is(ctx.Err(), context.Canceled):
-		rec.State, rec.Error = domain.AIUnfinished, aiLost
+		rec.State, rec.Error = domain.AIUnfinished, AILost
 	default:
-		rec.State, rec.Error = domain.AIFailed, aiProblem(why, resp, call.secret)
+		rec.State, rec.Error = domain.AIFailed, aiProblem(why, resp, call.Secret)
 	}
 	_ = st.EndAICall(keep, rec) // without it the call shows as never finished; the answer is still good
 	return resp, err
@@ -104,7 +105,7 @@ func stopWhenAsked(ctx context.Context, st *store.Store, id int64, end context.C
 			return
 		case <-tick.C:
 			if st.AICallShouldStop(ctx, id) {
-				end(errAIStopped)
+				end(ErrAIStopped)
 				return
 			}
 		}
@@ -157,7 +158,8 @@ func aiUse(output string) (in, out int, price *float64) {
 	return u.In + u.ToCache + u.Cached, u.Out, envelope.Price
 }
 
-func aiTextDays(ctx context.Context, st *store.Store) int {
+// AITextDays returns the retention window in days for stored AI call texts.
+func AITextDays(ctx context.Context, st *store.Store) int {
 	rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: domain.AITextDaysSetting})
 	if err != nil {
 		return 30
@@ -165,38 +167,32 @@ func aiTextDays(ctx context.Context, st *store.Store) int {
 	return max(0, rec.IntProp("value"))
 }
 
-// tidyAICalls removes the texts that are older than the setting says, and closes the calls whose
+// TidyAICalls removes the texts that are older than the setting says, and closes the calls whose
 // Bright is gone.
-func tidyAICalls(ctx context.Context, st *store.Store, now time.Time) error {
-	return errors.Join(st.EndLostAICalls(ctx, now.Add(-aiGrace), aiLost), st.ForgetAITexts(ctx, now.AddDate(0, 0, -aiTextDays(ctx, st))))
+func TidyAICalls(ctx context.Context, st *store.Store, now time.Time) error {
+	return errors.Join(st.EndLostAICalls(ctx, now.Add(-AIGrace), AILost), st.ForgetAITexts(ctx, now.AddDate(0, 0, -AITextDays(ctx, st))))
 }
 
-type (
-	askerKey struct{}
-	asker    struct{ name, pane string }
-)
+type askerKey struct{}
 
-// forSender remembers who ran an action, for the AI calls that it leads to.
-func (d *Dispatcher) forSender(ctx context.Context) context.Context {
-	name, pane := d.sender(ctx)
-	return withAsker(ctx, name, pane)
+// Asker identifies who initiated a helper AI call.
+type Asker struct{ Name, Pane string }
+
+// WithAsker names who wants the AI calls that are made with this context.
+func WithAsker(ctx context.Context, name, pane string) context.Context {
+	return context.WithValue(ctx, askerKey{}, Asker{Name: name, Pane: pane})
 }
 
-// withAsker names who wants the AI calls that are made with this context.
-func withAsker(ctx context.Context, name, pane string) context.Context {
-	return context.WithValue(ctx, askerKey{}, asker{name, pane})
-}
-
-// askedBy is Bright itself for a call that nobody asked for.
-func askedBy(ctx context.Context) asker {
-	if by, ok := ctx.Value(askerKey{}).(asker); ok {
+// AskedBy is Bright itself for a call that nobody asked for.
+func AskedBy(ctx context.Context) Asker {
+	if by, ok := ctx.Value(askerKey{}).(Asker); ok {
 		return by
 	}
-	return asker{name: cmp.Or(domain.Origin(ctx), "Bright")}
+	return Asker{Name: cmp.Or(domain.Origin(ctx), "Bright")}
 }
 
-// inPane names something in a pane by the title of that pane, not by its text.
-func inPane(ctx context.Context, st *store.Store, what, paneID string) string {
+// InPane names something in a pane by the title of that pane, not by its text.
+func InPane(ctx context.Context, st *store.Store, what, paneID string) string {
 	if pane, err := st.Get(ctx, domain.Ref{Kind: "pane", ID: paneID}); err == nil && pane.Title() != "" {
 		return fmt.Sprintf("%s in “%s”", what, pane.Title())
 	}

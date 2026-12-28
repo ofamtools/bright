@@ -7,20 +7,21 @@ import (
 	"time"
 
 	"bright/internal/domain"
+	"bright/internal/providerusage"
 )
 
 type usageCollectOptsKey struct{}
 
 // WithUsageCollectOptions attaches injectable local collector options (HomeDir, Now,
 // DisableExec, ExecCommand, EnvLookup) to ctx for deterministic testing.
-func WithUsageCollectOptions(ctx context.Context, opts domain.ProviderUsageCollectOptions) context.Context {
+func WithUsageCollectOptions(ctx context.Context, opts providerusage.ProviderUsageCollectOptions) context.Context {
 	return context.WithValue(ctx, usageCollectOptsKey{}, opts)
 }
 
-func usageCollectOptionsFromContext(ctx context.Context, homeOverride string) domain.ProviderUsageCollectOptions {
-	var opts domain.ProviderUsageCollectOptions
+func usageCollectOptionsFromContext(ctx context.Context, homeOverride string) providerusage.ProviderUsageCollectOptions {
+	var opts providerusage.ProviderUsageCollectOptions
 	if ctx != nil {
-		if injected, ok := ctx.Value(usageCollectOptsKey{}).(domain.ProviderUsageCollectOptions); ok {
+		if injected, ok := ctx.Value(usageCollectOptsKey{}).(providerusage.ProviderUsageCollectOptions); ok {
 			opts = injected
 		}
 	}
@@ -48,13 +49,13 @@ func (d *Dispatcher) dispatchProviderUsageAction(ctx context.Context, actionID s
 
 func (d *Dispatcher) enabledUsageProviders(ctx context.Context) []string {
 	if d.store == nil {
-		return domain.KnownProviders()
+		return providerusage.KnownProviders()
 	}
 	rec, err := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: "usage.providers_enabled"})
 	if err != nil {
-		return domain.KnownProviders()
+		return providerusage.KnownProviders()
 	}
-	return domain.ParseEnabledProviders(rec.StringProp("value"))
+	return providerusage.ParseEnabledProviders(rec.StringProp("value"))
 }
 
 func (d *Dispatcher) handleUsageRefresh(ctx context.Context, args map[string]any) (Result, error) {
@@ -62,8 +63,8 @@ func (d *Dispatcher) handleUsageRefresh(ctx context.Context, args map[string]any
 	providerArg := strings.TrimSpace(strArg(args, "provider"))
 	var targets []string
 	if providerArg != "" {
-		norm := domain.NormalizeProvider(providerArg)
-		if !domain.IsKnownProvider(norm) {
+		norm := providerusage.NormalizeProvider(providerArg)
+		if !providerusage.IsKnownProvider(norm) {
 			return Result{}, fmt.Errorf("unsupported provider %q (expected google, anthropic, or openai)", providerArg)
 		}
 		targets = []string{norm}
@@ -73,16 +74,16 @@ func (d *Dispatcher) handleUsageRefresh(ctx context.Context, args map[string]any
 
 	turns, _ := d.store.List(ctx, domain.Query{Kind: "turn", Limit: 5000})
 	summaries, _ := d.store.List(ctx, domain.Query{Kind: "summary_report", Limit: 2000})
-	activities := domain.AggregateStoreActivity(turns, summaries, opts.Now)
+	activities := providerusage.AggregateStoreActivity(turns, summaries, opts.Now)
 
-	specs := make([]domain.ProviderUsageSpec, 0, len(targets))
+	specs := make([]providerusage.ProviderUsageSpec, 0, len(targets))
 	records := make([]domain.Record, 0, len(targets))
 	var warnings []string
 	var exhausted []string
 
 	for _, prov := range targets {
-		collected := domain.CollectProviderUsage(ctx, prov, opts, activities[prov])
-		recID := domain.ProviderRecordID(prov)
+		collected := providerusage.CollectProviderUsage(ctx, prov, opts, activities[prov])
+		recID := providerusage.ProviderRecordID(prov)
 
 		// Preserve existing user-edited accountLabel/plan if collector returned empty.
 		if existing, err := d.store.Get(ctx, domain.Ref{Kind: "provider_usage", ID: recID}); err == nil {
@@ -104,17 +105,17 @@ func (d *Dispatcher) handleUsageRefresh(ctx context.Context, args map[string]any
 		specs = append(specs, collected)
 		records = append(records, saved)
 		switch collected.Status {
-		case domain.UsageStatusWarning:
+		case providerusage.UsageStatusWarning:
 			warnings = append(warnings, collected.Provider)
-		case domain.UsageStatusExhausted:
+		case providerusage.UsageStatusExhausted:
 			exhausted = append(exhausted, collected.Provider)
 		}
 	}
 
-	domain.SortProviderUsages(specs)
+	providerusage.SortProviderUsages(specs)
 	lines := make([]string, 0, len(specs))
 	for _, sp := range specs {
-		lines = append(lines, domain.FormatUsageSummaryLine(sp))
+		lines = append(lines, providerusage.FormatUsageSummaryLine(sp))
 	}
 	msg := strings.Join(lines, " · ")
 	if msg == "" {
@@ -143,8 +144,8 @@ func (d *Dispatcher) handleUsageSummary(ctx context.Context, args map[string]any
 
 	filterProv := ""
 	if raw := strings.TrimSpace(strArg(args, "provider")); raw != "" {
-		norm := domain.NormalizeProvider(raw)
-		if !domain.IsKnownProvider(norm) {
+		norm := providerusage.NormalizeProvider(raw)
+		if !providerusage.IsKnownProvider(norm) {
 			return Result{}, fmt.Errorf("unsupported provider %q (expected google, anthropic, or openai)", raw)
 		}
 		filterProv = norm
@@ -155,35 +156,35 @@ func (d *Dispatcher) handleUsageSummary(ctx context.Context, args map[string]any
 		return Result{}, err
 	}
 
-	var specs []domain.ProviderUsageSpec
-	var warnings []domain.ProviderUsageSpec
-	var exhausted []domain.ProviderUsageSpec
+	var specs []providerusage.ProviderUsageSpec
+	var warnings []providerusage.ProviderUsageSpec
+	var exhausted []providerusage.ProviderUsageSpec
 	var totalTokens int64
 	var totalCost float64
 
 	for _, rec := range recs {
-		sp := domain.ParseProviderUsage(rec)
-		if filterProv != "" && domain.NormalizeProvider(sp.Provider) != filterProv {
+		sp := providerusage.ParseProviderUsage(rec)
+		if filterProv != "" && providerusage.NormalizeProvider(sp.Provider) != filterProv {
 			continue
 		}
 		specs = append(specs, sp)
 		totalTokens += sp.TokensUsed
 		totalCost += sp.CostUSD
 		switch sp.Status {
-		case domain.UsageStatusWarning:
+		case providerusage.UsageStatusWarning:
 			warnings = append(warnings, sp)
-		case domain.UsageStatusExhausted:
+		case providerusage.UsageStatusExhausted:
 			exhausted = append(exhausted, sp)
 		}
 	}
 
-	domain.SortProviderUsages(specs)
-	domain.SortProviderUsages(warnings)
-	domain.SortProviderUsages(exhausted)
+	providerusage.SortProviderUsages(specs)
+	providerusage.SortProviderUsages(warnings)
+	providerusage.SortProviderUsages(exhausted)
 
 	lines := make([]string, 0, len(specs))
 	for _, sp := range specs {
-		lines = append(lines, domain.FormatUsageSummaryLine(sp))
+		lines = append(lines, providerusage.FormatUsageSummaryLine(sp))
 	}
 
 	msg := strings.Join(lines, " · ")
@@ -234,12 +235,12 @@ func (d *Dispatcher) handleIntegrationCheck(ctx context.Context, args map[string
 		}
 	}
 
-	results := make([]domain.IntegrationCheckResult, 0, len(targets))
+	results := make([]providerusage.IntegrationCheckResult, 0, len(targets))
 	configured, disconnected, errored, disabled := 0, 0, 0, 0
 
 	for _, rec := range targets {
-		spec := domain.ParseIntegration(rec)
-		chk := domain.CheckIntegration(spec, opts)
+		spec := providerusage.ParseIntegration(rec)
+		chk := providerusage.CheckIntegration(spec, opts)
 
 		if _, err := d.store.Patch(ctx, rec.Ref(), map[string]any{
 			"status":     chk.Status,
@@ -250,11 +251,11 @@ func (d *Dispatcher) handleIntegrationCheck(ctx context.Context, args map[string
 
 		results = append(results, chk)
 		switch chk.Status {
-		case domain.IntegrationStatusConfigured:
+		case providerusage.IntegrationStatusConfigured:
 			configured++
-		case domain.IntegrationStatusDisconnected:
+		case providerusage.IntegrationStatusDisconnected:
 			disconnected++
-		case domain.IntegrationStatusError:
+		case providerusage.IntegrationStatusError:
 			errored++
 		default:
 			disabled++

@@ -12,6 +12,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/store"
+	"bright/internal/workers"
 )
 
 // helpersShown is how many calls the Helpers page lists.
@@ -29,7 +30,7 @@ func (d *Dispatcher) AIOverview(ctx context.Context, limit int) (domain.AIOvervi
 	if err != nil {
 		return domain.AIOverview{}, err
 	}
-	out := domain.AIOverview{Calls: calls, TextDays: aiTextDays(ctx, d.store)}
+	out := domain.AIOverview{Calls: calls, TextDays: workers.AITextDays(ctx, d.store)}
 	for i := range calls {
 		calls[i] = settled(calls[i], now)
 		if calls[i].State == domain.AIRunning {
@@ -67,15 +68,15 @@ func (d *Dispatcher) AICall(ctx context.Context, id int64) (domain.AICall, error
 // settled is a call as it is. One whose Bright is gone, or that has run longer than any may,
 // got no end written down.
 func settled(c domain.AICall, now time.Time) domain.AICall {
-	if c.State == domain.AIRunning && (now.After(c.Deadline.Add(aiGrace)) || c.PID > 0 && errors.Is(syscall.Kill(c.PID, 0), syscall.ESRCH)) {
-		c.State, c.Error = domain.AIUnfinished, aiLost
+	if c.State == domain.AIRunning && (now.After(c.Deadline.Add(workers.AIGrace)) || c.PID > 0 && errors.Is(syscall.Kill(c.PID, 0), syscall.ESRCH)) {
+		c.State, c.Error = domain.AIUnfinished, workers.AILost
 	}
 	return c
 }
 
 // describeKind says whether Bright makes such calls now, when, and which settings change that.
 func (d *Dispatcher) describeKind(ctx context.Context, k *domain.AIKindState) {
-	cfg := LoadSummaryConfig(ctx, d.store)
+	cfg := workers.LoadSummaryConfig(ctx, d.store)
 	byModel := cfg.Mode == domain.SummaryModeAgent
 	var settings []string
 	switch k.Kind {
@@ -92,7 +93,7 @@ func (d *Dispatcher) describeKind(ctx context.Context, k *domain.AIKindState) {
 		k.On, k.Note = d.settingText(ctx, domain.CheckerSetting) == domain.CheckerOn, "when a message looks dangerous"
 		settings = []string{domain.CheckerSetting}
 	}
-	for _, id := range append(settings, d.describeProgram(ctx, k, cfg)...) {
+	for _, id := range append(settings, workers.DescribeProgram(ctx, d.store, k, cfg, d.judgeRequest(ctx, ""))...) {
 		if rec, err := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: id}); err == nil {
 			k.Settings = append(k.Settings, rec.Title())
 		}

@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"maps"
 
-	"bright/internal/domain"
+	"bright/internal/providerusage"
 )
 
 // describeSettingValues adds to each setting what its value is, where the type alone does not
@@ -19,7 +19,7 @@ func describeSettingValues(all map[string]map[string]any) {
 			maps.Copy(setting, props)
 		}
 	}
-	all["usage.providers_enabled"]["suggestions"] = domain.KnownProviders()
+	all["usage.providers_enabled"]["suggestions"] = providerusage.KnownProviders()
 }
 
 const settingValues = `{

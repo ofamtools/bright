@@ -12,11 +12,12 @@ import (
 	"bright/internal/domain"
 	"bright/internal/store"
 	"bright/internal/topics"
+	"bright/internal/workers"
 )
 
 type topicRig struct {
 	*messageRig
-	sorter *topicSorter
+	sorter *workers.TopicSorter
 	inputs []string
 	answer string // what the model says next
 	at     time.Time
@@ -25,14 +26,14 @@ type topicRig struct {
 func newTopicRig(t *testing.T) *topicRig {
 	r := &topicRig{messageRig: newMessageRig(t), at: time.Now()}
 	r.sorter = r.courier.topics
-	r.sorter.ask = func(_ context.Context, input string, _ aiCall) (string, error) {
+	r.sorter.SetAsker(func(_ context.Context, input string, _ workers.AICall) (string, error) {
 		r.inputs = append(r.inputs, input)
 		if r.answer == "" {
 			return "", topics.ErrNoAnswer
 		}
 		raw, _ := json.Marshal(map[string]any{"result": r.answer, "total_cost_usd": 0.01})
 		return string(raw), nil
-	}
+	})
 	return r
 }
 
@@ -56,14 +57,14 @@ func (r *topicRig) turn(text string, more map[string]any) domain.Record {
 func (r *topicRig) round(answer string) int {
 	r.t.Helper()
 	r.answer = answer
-	n, _ := r.sorter.round(store.Automatic(r.t.Context()), time.Now())
+	n, _ := r.sorter.Round(store.Automatic(r.t.Context()), time.Now())
 	return n
 }
 
 // about names the topics of a turn, with who linked them.
 func (r *topicRig) about(turn domain.Record) string {
 	var out []string
-	for _, link := range topicLinksOf(r.t.Context(), r.st, turn.ID) {
+	for _, link := range workers.TopicLinksOf(r.t.Context(), r.st, turn.ID) {
 		topic, _ := r.st.Get(r.t.Context(), domain.Ref{Kind: "topic", ID: link.TopicID})
 		text := topic.Title() + " by " + link.By
 		for _, p := range link.Parts {
@@ -193,11 +194,11 @@ func TestTheModelIsNotAskedTooOften(t *testing.T) {
 	if r.round(""); len(r.inputs) != 1 {
 		t.Error("it asks again at once after a problem")
 	}
-	r.sorter.rests = time.Time{}
+	r.sorter.ResetRest()
 	for i := range 8 {
 		r.turn(fmt.Sprintf("thing number %d", i), map[string]any{"paneId": fmt.Sprintf("p%d", i)})
 	}
-	if n := r.round(newTopicAnswer("Export")); n != sortBundle {
+	if n := r.round(newTopicAnswer("Export")); n != workers.SortBundle {
 		t.Errorf("a bundle has %d", n)
 	}
 	r.expect(first, "Export by model")

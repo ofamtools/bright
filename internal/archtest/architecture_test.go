@@ -174,11 +174,7 @@ const maxGodFileLines = 1000
 // scheduled for incremental splitting. Ceilings are strict ratchets (0 slack):
 // files may never grow past their ceiling, and once a file drops below 1,000
 // lines it must be removed from this map.
-var godFileCeilings = map[string]int{
-	"internal/store/store.go":           1449,
-	"internal/domain/provider_usage.go": 1403,
-	"internal/vt/terminal.go":           1272,
-}
+var godFileCeilings = map[string]int{}
 
 // TestNoGodFiles enforces that every non-test Go file under cmd/ and internal/
 // stays strictly under 1,000 lines, with a zero-slack shrinking ceiling for the

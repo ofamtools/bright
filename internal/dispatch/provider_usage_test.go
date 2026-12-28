@@ -12,6 +12,7 @@ import (
 	"bright/internal/catalog"
 	"bright/internal/dispatch"
 	"bright/internal/domain"
+	"bright/internal/providerusage"
 	"bright/internal/store"
 )
 
@@ -124,7 +125,7 @@ func TestUsageRefreshAndSummary(t *testing.T) {
 	}
 
 	// Seed Bright store turns across all 3 providers.
-	ctx := dispatch.WithUsageCollectOptions(context.Background(), domain.ProviderUsageCollectOptions{
+	ctx := dispatch.WithUsageCollectOptions(context.Background(), providerusage.ProviderUsageCollectOptions{
 		HomeDir:     home,
 		Now:         now,
 		DisableExec: true,
@@ -160,7 +161,7 @@ func TestUsageRefreshAndSummary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if gRec.StringProp("accountLabel") != "owner@example.com" || gRec.StringProp("status") != domain.UsageStatusOK {
+	if gRec.StringProp("accountLabel") != "owner@example.com" || gRec.StringProp("status") != providerusage.UsageStatusOK {
 		t.Fatalf("unexpected usage-google record: %+v", gRec.Props)
 	}
 
@@ -168,7 +169,7 @@ func TestUsageRefreshAndSummary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if oRec.StringProp("status") != domain.UsageStatusWarning || oRec.IntProp("weeklyUsedPct") != 88 {
+	if oRec.StringProp("status") != providerusage.UsageStatusWarning || oRec.IntProp("weeklyUsedPct") != 88 {
 		t.Fatalf("unexpected usage-openai record: %+v", oRec.Props)
 	}
 
@@ -184,8 +185,8 @@ func TestUsageRefreshAndSummary(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected map data from usage.summary")
 	}
-	specs, _ := data["providers"].([]domain.ProviderUsageSpec)
-	if len(specs) != 3 || specs[0].Provider != domain.ProviderGoogle {
+	specs, _ := data["providers"].([]providerusage.ProviderUsageSpec)
+	if len(specs) != 3 || specs[0].Provider != providerusage.ProviderGoogle {
 		t.Fatalf("expected 3 providers with google first, got %+v", specs)
 	}
 
@@ -195,7 +196,7 @@ func TestUsageRefreshAndSummary(t *testing.T) {
 		t.Fatalf("single-provider usage.refresh failed: %v", err)
 	}
 	singleData := singleRes.Data.(map[string]any)
-	if len(singleData["providers"].([]domain.ProviderUsageSpec)) != 1 {
+	if len(singleData["providers"].([]providerusage.ProviderUsageSpec)) != 1 {
 		t.Fatalf("expected 1 refreshed provider, got %+v", singleData["providers"])
 	}
 }
@@ -205,7 +206,7 @@ func TestIntegrationCheckDispatch(t *testing.T) {
 	now := time.Date(2026, 12, 24, 20, 0, 0, 0, time.UTC)
 	secretVal := "rl_secret_token_never_leak_12345"
 
-	ctx := dispatch.WithUsageCollectOptions(context.Background(), domain.ProviderUsageCollectOptions{
+	ctx := dispatch.WithUsageCollectOptions(context.Background(), providerusage.ProviderUsageCollectOptions{
 		Now:         now,
 		DisableExec: true,
 		EnvLookup: func(key string) (string, bool) {
@@ -240,7 +241,7 @@ func TestIntegrationCheckDispatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rl.StringProp("status") != domain.IntegrationStatusConfigured || rl.StringProp("lastSyncAt") == "" {
+	if rl.StringProp("status") != providerusage.IntegrationStatusConfigured || rl.StringProp("lastSyncAt") == "" {
 		t.Fatalf("expected int-runlayer configured with lastSyncAt, got %+v", rl.Props)
 	}
 
@@ -248,7 +249,7 @@ func TestIntegrationCheckDispatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sl.StringProp("status") != domain.IntegrationStatusDisconnected || sl.StringProp("lastSyncAt") == "" {
+	if sl.StringProp("status") != providerusage.IntegrationStatusDisconnected || sl.StringProp("lastSyncAt") == "" {
 		t.Fatalf("expected int-slack disconnected with lastSyncAt, got %+v", sl.Props)
 	}
 
@@ -258,7 +259,7 @@ func TestIntegrationCheckDispatch(t *testing.T) {
 		t.Fatalf("single integration.check failed: %v", err)
 	}
 	oneData := oneRes.Data.(map[string]any)
-	if len(oneData["results"].([]domain.IntegrationCheckResult)) != 1 {
+	if len(oneData["results"].([]providerusage.IntegrationCheckResult)) != 1 {
 		t.Fatalf("expected 1 check result, got %+v", oneData["results"])
 	}
 }

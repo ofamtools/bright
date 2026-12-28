@@ -1,4 +1,4 @@
-package dispatch
+package workers
 
 import (
 	"context"
@@ -21,7 +21,6 @@ type topicSample struct {
 	}
 }
 
-// apart is false when two topics share the same words of a text.
 func apart(text, a, b string) bool {
 	x, y := strings.Index(text, a), strings.Index(text, b)
 	return a != "" && b != "" && (x+len(a) <= y || y+len(b) <= x)
@@ -46,33 +45,33 @@ func TestTopicQuality(t *testing.T) {
 	if err := json.Unmarshal(raw, &sample); err != nil {
 		t.Fatal(err)
 	}
-	r := newMessageRig(t)
-	titles := map[string]string{} // topic ID -> title
+	st := openSummaryTestStore(t)
+	sorter := NewTopicSorter(st)
+	titles := map[string]string{}
 	for _, topic := range sample.Topics {
-		rec, err := r.st.Create(t.Context(), "topic", "", map[string]any{"title": topic.Title, "otherNames": topic.Also, "description": topic.About})
+		rec, err := st.Create(t.Context(), "topic", "", map[string]any{"title": topic.Title, "otherNames": topic.Also, "description": topic.About})
 		if err != nil {
 			t.Fatal(err)
 		}
 		titles[rec.ID] = rec.Title()
 	}
-	ask := r.courier.topics.ask
-	r.courier.topics.ask = func(ctx context.Context, input string, call aiCall) (string, error) {
-		out, err := ask(ctx, input, call)
+	sorter.SetAsker(func(ctx context.Context, input string, call AICall) (string, error) {
+		out, err := AskForTopics(ctx, st, input, call)
 		if os.Getenv("TOPIC_SHOW") != "" {
 			t.Logf("%s\n%s", input, out)
 		}
 		return out, err
-	}
+	})
 	bundle := 1
 	_, _ = fmt.Sscan(os.Getenv("TOPIC_BUNDLE"), &bundle)
 	var turns []domain.Record
 	start := time.Now().Add(-time.Hour)
 	for i, ex := range sample.Exchanges {
-		turn, err := r.st.Create(t.Context(), "turn", "", map[string]any{
+		turn, err := st.Create(t.Context(), "turn", "", map[string]any{
 			"title": domain.FirstLine(ex.Text), "prompt": ex.Text, "response": ex.Answer, "paneId": "pane-" + ex.Pane, "status": "answered",
 		})
 		if err == nil {
-			turn, err = r.st.Patch(t.Context(), turn.Ref(), map[string]any{"createdAt": start.Add(time.Duration(i) * time.Second).UTC().Format(time.RFC3339)})
+			turn, err = st.Patch(t.Context(), turn.Ref(), map[string]any{"createdAt": start.Add(time.Duration(i) * time.Second).UTC().Format(time.RFC3339)})
 		}
 		if err != nil {
 			t.Fatal(err)
@@ -83,29 +82,27 @@ func TestTopicQuality(t *testing.T) {
 	for at := 0; at < len(turns); {
 		took := 0
 		for left := turns[at:min(at+bundle, len(turns))]; took < len(left); {
-			ready := r.courier.topics.bundle(t.Context(), left[took:], time.Now().Add(time.Hour))
+			ready := sorter.bundle(t.Context(), left[took:], time.Now().Add(time.Hour))
 			if len(ready) > 0 {
-				if err := r.courier.topics.sort(t.Context(), ready); err != nil {
+				if err := sorter.sort(t.Context(), ready); err != nil {
 					t.Errorf("exchange %d: %v", at+took+1, err)
 				}
 			}
 			took = len(left)
-			// an okay behind turns of this bundle was left for the next round
 			for _, turn := range left {
-				if len(topicLinksOf(t.Context(), r.st, turn.ID)) == 0 {
-					_ = r.courier.topics.bundle(t.Context(), []domain.Record{turn}, time.Now().Add(time.Hour))
+				if len(TopicLinksOf(t.Context(), st, turn.ID)) == 0 {
+					_ = sorter.bundle(t.Context(), []domain.Record{turn}, time.Now().Add(time.Hour))
 				}
 			}
 		}
 		at += took
 	}
-	calls, _ := r.st.TopicCallsSince(t.Context(), start)
+	calls, _ := st.TopicCallsSince(t.Context(), start)
 
-	recs := listKind(t.Context(), r.st, "topic")
+	recs := ListKind(t.Context(), st, "topic")
 	for _, rec := range recs {
 		titles[rec.ID] = rec.Title()
 	}
-	// A new topic is the one that most exchanges with that label got.
 	votes := map[string]map[string]int{}
 	covers := func(turn domain.Record, link domain.TopicLink, words string) bool {
 		if len(link.Parts) == 0 || words == "" {
@@ -123,7 +120,7 @@ func TestTopicQuality(t *testing.T) {
 	}
 	for i, ex := range sample.Exchanges {
 		for _, want := range ex.Want {
-			for _, link := range topicLinksOf(t.Context(), r.st, turns[i].ID) {
+			for _, link := range TopicLinksOf(t.Context(), st, turns[i].ID) {
 				if strings.HasPrefix(want.Topic, "NEW ") && covers(turns[i], link, want.Words) {
 					if votes[want.Topic] == nil {
 						votes[want.Topic] = map[string]int{}
@@ -149,7 +146,7 @@ func TestTopicQuality(t *testing.T) {
 	}
 	hits, misses, extra, wide := 0, 0, 0, 0
 	for i, ex := range sample.Exchanges {
-		links := topicLinksOf(t.Context(), r.st, turns[i].ID)
+		links := TopicLinksOf(t.Context(), st, turns[i].ID)
 		right := map[string]bool{}
 		for _, want := range ex.Want {
 			found := false
@@ -159,8 +156,8 @@ func TestTopicQuality(t *testing.T) {
 					found = found || covers(turns[i], link, want.Words)
 				}
 			}
-			for _, other := range ex.Want { // its part must not hold the part of another topic
-				if link, ok := topicLink(t.Context(), r.st, turns[i].ID, means[want.Topic]); found && ok && other.Topic != want.Topic && apart(ex.Text, want.Words, other.Words) && covers(turns[i], link, other.Words) {
+			for _, other := range ex.Want {
+				if link, ok := TopicLink(t.Context(), st, turns[i].ID, means[want.Topic]); found && ok && other.Topic != want.Topic && apart(ex.Text, want.Words, other.Words) && covers(turns[i], link, other.Words) {
 					wide++
 					t.Logf("WIDE %2d %s holds %q", i+1, want.Topic, other.Words)
 				}
