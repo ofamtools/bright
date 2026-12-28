@@ -165,7 +165,7 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 	y++
 
 	if a.dotStyle() != domain.DotStyleOff {
-		dots := a.ui.dotStrip()
+		dots := a.dots
 		dotsMatch := !pinned || dots.Owner() == rec.Ref()
 		count := ""
 		if dotsMatch {
@@ -271,7 +271,7 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			if !a.settingBool("ui.actions_show_global", true) {
 				title = "Contextual Actions — This Noun · This Page (;)"
 			}
-			if dot, ok := a.ui.dotStrip().Focused(); ok {
+			if dot, ok := a.dots.Focused(); ok {
 				title = "Contextual Actions · " + dot.Label + " (;)"
 			}
 		}
@@ -431,7 +431,7 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 		if k.Name == "enter" {
 			if len(items) > 0 {
 				chosen := items[clampIdx(a.ui.overlayIndex(), len(items))]
-				useDot := curOverlay == overlayActions && a.ui.dotStrip().HasFocus()
+				useDot := curOverlay == overlayActions && a.dots.HasFocus()
 				under := a.ui.takeOverlayUnder()
 				nextOverlay := under
 				if strings.HasPrefix(chosen.ID, "ui.page.") || strings.HasPrefix(chosen.ID, "ui.nav.") || chosen.ID == "ui.tasks.modal" || chosen.ID == "ui.today.modal" {

@@ -16,7 +16,7 @@ import (
 // enablePickerCreate attaches create-and-assign support (ctrl+s / alt+n / Normal n)
 // to the active picker, passing the newly created record's ID.
 func (a *App) enablePickerCreate(kinds ...string) {
-	if a.ui.overlay == overlayPicker && a.dialogOpen() {
+	if a.ui.showsOverlay(overlayPicker) && a.dialogOpen() {
 		a.tellOpenModal(picker.AllowCreate(kinds, false))
 	}
 }
@@ -24,7 +24,7 @@ func (a *App) enablePickerCreate(kinds ...string) {
 // enablePickerCreateRef attaches create-and-assign support (ctrl+s / alt+n / Normal n)
 // to the active picker, passing "kind:id" for mixed-kind pickers.
 func (a *App) enablePickerCreateRef(kinds ...string) {
-	if a.ui.overlay == overlayPicker && a.dialogOpen() {
+	if a.ui.showsOverlay(overlayPicker) && a.dialogOpen() {
 		a.tellOpenModal(picker.AllowCreate(kinds, true))
 	}
 }
@@ -184,7 +184,7 @@ func (a *App) triggerPickerCreate(req picker.Create, isDrill bool, onSelect func
 	deliver := func(rec domain.Record) {
 		it := a.createdPickerItem(rec, req.RefFormat)
 		if isDrill {
-			a.ui.overlayInsert = req.Insert
+			a.ui.setOverlayInsert(req.Insert)
 			if onSelect != nil {
 				onSelect(it)
 			}

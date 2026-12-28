@@ -438,13 +438,13 @@ func (a *App) sideTabsKey(k keymap.Key) {
 			a.sideTabs.leave()
 		}
 	case k.Name == "esc":
-		if !a.ui.leaveDots() && a.keymap.Pending() == "" {
+		if !a.dots.leave() && a.keymap.Pending() == "" {
 			a.sideTabs.leave()
 		}
 		a.resetPrefixes()
 	case k.Name == "ctrl+w":
 		a.resetPrefixes()
-		a.ui.setWinPrefix()
+		a.ui.setWinPrefix(true)
 	case k.Name == "backspace" || k.Name == "ctrl+o":
 		a.navBack()
 	default:

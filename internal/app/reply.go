@@ -22,7 +22,7 @@ const (
 // startReply opens the reply box below a thread, in the list or card that shows it. A pane
 // is not a thread, so it keeps the composer or the prompt dialog.
 func (a *App) startReply(rec domain.Record) {
-	inCard := a.ui.overlay == overlayCard
+	inCard := a.ui.showsOverlay(overlayCard)
 	if rec.Kind == "pane" {
 		if inCard {
 			a.closeCardModal()
@@ -36,7 +36,7 @@ func (a *App) startReply(rec domain.Record) {
 		if a.tasksModalOpen() {
 			a.closeTasksModal()
 		}
-		t.Host, t.Place = a.replyHost(), string(a.ui.page)
+		t.Host, t.Place = a.replyHost(), string(a.ui.currentPage())
 		if !a.selectThread(t) {
 			// No slide here: it would resize the terminals on the page in every frame.
 			t.Place, slides = replyDocked+t.Place, false
@@ -49,7 +49,7 @@ func (a *App) startReply(rec domain.Record) {
 
 func (a *App) promptPane(rec domain.Record) {
 	alive := a.paneAlive(rec.ID)
-	if a.ui.page != pageFeed {
+	if !a.ui.onPage(pageFeed) {
 		a.openPanePrompt(rec, alive)
 		return
 	}
@@ -123,7 +123,7 @@ func (a *App) reloadCache() {
 
 // replyHost is the record whose own list the current page shows, if it shows one.
 func (a *App) replyHost() domain.Ref {
-	switch a.ui.page {
+	switch a.ui.currentPage() {
 	case pageTasks:
 		if id := a.tasksFacts().Extra["task"]; id != "" {
 			return domain.Ref{Kind: "task", ID: id}
@@ -170,7 +170,7 @@ func (a *App) selectThread(t reply.Target) bool {
 
 // selectReplyTask keeps the task selected whose thread is being answered.
 func (a *App) selectReplyTask(t reply.Target) {
-	if a.ui.page != pageTasks || a.replyHost() == t.Host {
+	if !a.ui.onPage(pageTasks) || a.replyHost() == t.Host {
 		return
 	}
 	a.tell(pageTasks, page.Show{Record: domain.Record{Kind: t.Host.Kind, ID: t.Host.ID}})
@@ -185,7 +185,7 @@ func (a *App) settleReply() {
 	typing := a.reply.Editing()
 	a.reply.Drop(time.Now())
 	if typing {
-		if a.ui.majorMode == "insert" {
+		if a.ui.typing() {
 			a.setInsert(false)
 		}
 		a.setStatus("The thread is not here any more: reply closed, draft kept", true)
@@ -201,10 +201,10 @@ func (a *App) replyStays(t reply.Target) bool {
 	if _, exists := a.storedRecord(t.Thread); !exists {
 		return false
 	}
-	if a.reply.Editing() && a.ui.majorMode != "insert" {
+	if a.reply.Editing() && !a.ui.typing() {
 		return false
 	}
-	overlay, here := a.ui.overlay, string(a.ui.page)
+	overlay, here := a.ui.currentOverlay(), string(a.ui.currentPage())
 	switch {
 	case t.Place == replyInCard:
 		return overlay == overlayCard && a.cardModalRef() == t.Thread
@@ -229,7 +229,7 @@ func (a *App) replyFocused() bool {
 		return false
 	}
 	t, _ := a.reply.Target()
-	return a.ui.overlay == overlayNone || (t.Place == replyInCard && a.ui.overlay == overlayCard)
+	return !a.ui.hasOverlay() || (t.Place == replyInCard && a.ui.showsOverlay(overlayCard))
 }
 
 func (a *App) replyKey(k keymap.Key) {
@@ -237,7 +237,7 @@ func (a *App) replyKey(k keymap.Key) {
 	case "esc":
 		a.closeReply()
 	case "enter", "ctrl+s":
-		if a.ui.pasting {
+		if a.ui.isPasting() {
 			a.reply.Type('\n')
 			return
 		}
@@ -341,7 +341,7 @@ func (a *App) replyInset(place string, pal render.Palette) page.Inset {
 // returns what is left for the page.
 func (a *App) dockReply(r render.Rect, pal render.Palette) render.Rect {
 	t, _ := a.reply.Target()
-	box := a.replyInset(replyDocked+string(a.ui.page), pal)
+	box := a.replyInset(replyDocked+string(a.ui.currentPage()), pal)
 	h := box.Height(t.Thread, r.W, r.H/2)
 	r.H -= h
 	box.Draw(t.Thread, render.Rect{X: r.X, Y: r.Y + r.H, W: r.W, H: h})

@@ -38,7 +38,7 @@ func (a *App) openLayoutPicker() {
 	for _, l := range layouts {
 		badge := "layout"
 		col := "cyan"
-		if a.ui.muxLayout == l.id {
+		if a.ui.paneLayout() == l.id {
 			badge = "active"
 			col = "emerald"
 		}
@@ -51,7 +51,7 @@ func (a *App) openLayoutPicker() {
 		})
 	}
 	a.openPicker("Pick Multiplexer Layout", "Select layout directly (g L cycles)", items, func(it picker.Item) {
-		a.ui.muxLayout = it.ID
+		a.ui.setMuxLayout(it.ID)
 		a.tell(pageAgents, agents.Unzoom())
 		a.runAction("record.set", map[string]any{"kind": "setting", "id": "mux.layout", "key": "value", "value": it.ID})
 		a.setStatus("Mux layout -> "+it.ID, false)
@@ -172,7 +172,7 @@ func (a *App) openPageJumpPicker() {
 			badge = "[·]"
 		}
 		col := "cyan"
-		if a.ui.page == p.id {
+		if a.ui.onPage(p.id) {
 			badge = "active"
 			col = "emerald"
 		}
@@ -435,7 +435,7 @@ func (a *App) openPipelineJumpPicker() {
 	for _, pl := range a.ui.listOf("pipeline") {
 		badge := pl.StringProp("status")
 		col := "violet"
-		if a.ui.page == pagePipelines && pl.ID == active {
+		if a.ui.onPage(pagePipelines) && pl.ID == active {
 			badge = "active"
 			col = "emerald"
 		}

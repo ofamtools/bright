@@ -236,7 +236,7 @@ func TestDotStripContainerHighlightRendersFocusChrome(t *testing.T) {
 	h.on(pageTasks, dotsOwner)
 
 	// Place outer container focus on the synchronized DotStrip and render.
-	if !h.a.ui.dots.FocusContainer() {
+	if !h.a.dots.FocusContainer() {
 		t.Fatal("expected FocusContainer to succeed on dotsOwner")
 	}
 	pal := h.a.ui.cache.palette

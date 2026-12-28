@@ -174,7 +174,7 @@ func TestFocusedDotMinorKeyRunsBeforePageKey(t *testing.T) {
 	beforeTasks := len(a.ui.cache.tasks)
 	// Step into the linked document dot and press `o` (minor.document -> document.open, NOT tasks new blank task).
 	a.HandleKeyForTest(keymap.Key{Name: ".", Rune: '.', Raw: []byte(".")})
-	if !a.ui.dots.HasFocus() {
+	if !a.dots.HasFocus() {
 		t.Fatalf("expected dot focus after '.'")
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "o", Rune: 'o', Raw: []byte("o")})

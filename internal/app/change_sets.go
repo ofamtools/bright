@@ -19,7 +19,7 @@ import (
 // openDiffPage opens the Diff page for a change set.
 func (a *App) openDiffPage(cs domain.ChangeSet) {
 	a.pushNavHistory()
-	a.ui.page = pageDiff
+	a.ui.standOn(pageDiff)
 	if a.tasksModalOpen() {
 		a.closeTasksModal()
 	}
@@ -44,12 +44,12 @@ func (a *App) undoChange(u page.Undo) page.Undone {
 // goBack returns to the previous page in the history, or to the Show page of ref.
 func (a *App) goBack(ref domain.Ref) {
 	if a.navBack() {
-		if a.ui.page == pageShow {
+		if a.ui.onPage(pageShow) {
 			a.tell(pageShow, page.OpenRecord{Restore: true})
 		}
 		return
 	}
-	a.ui.page = pageShow
+	a.ui.standOn(pageShow)
 	a.tell(pageShow, page.OpenRecord{Ref: ref, Restore: true})
 	a.setStatus("Returned to show", false)
 }

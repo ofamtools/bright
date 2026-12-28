@@ -37,7 +37,7 @@ func (a *App) tellModal(kind overlayKind, in page.Intent) bool {
 }
 
 func (a *App) cardModalFacts() (page.Facts, bool) {
-	if a.ui.overlay != overlayCard {
+	if !a.ui.showsOverlay(overlayCard) {
 		return page.Facts{}, false
 	}
 	return a.modalFacts(overlayCard)
@@ -132,8 +132,7 @@ func (a *App) attachLivePane(paneID string) {
 		a.setStatus("Pane "+paneID+" is not running", true)
 		return
 	}
-	a.ui.activeTermPaneID = paneID
-	a.ui.majorMode = "terminal"
+	a.ui.attachTerminal(paneID)
 	a.setStatus("Attached live PTY "+a.paneTitleByID(paneID)+" ("+a.muxLeader()+" d to detach)", false)
 }
 
@@ -164,8 +163,8 @@ func (a *App) drawModalTerminal(t page.Terminal, pal render.Palette) {
 		a.screen.DrawTruncated(inner.X, inner.Y, inner.W, "PTY pane "+t.Pane+" is not running", pal.Muted, pal.Bg, vt.AttrItalic)
 		return
 	}
-	effFocused := t.Focused && a.ui.overlay == overlayCard
-	live := effFocused && a.ui.majorMode == "terminal" && a.ui.activeTermPaneID == t.Pane
+	effFocused := t.Focused && a.ui.showsOverlay(overlayCard)
+	live := effFocused && a.ui.inTerminal() && a.ui.attachedPane() == t.Pane
 	headerRect := render.Rect{X: inner.X, Y: inner.Y, W: inner.W, H: 1}
 	vtRect := render.Rect{X: inner.X, Y: inner.Y + 1, W: inner.W, H: inner.H - 1}
 	if vtRect.H < 1 {

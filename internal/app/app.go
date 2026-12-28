@@ -11,6 +11,8 @@ import (
 	"syscall"
 	"time"
 
+	"bright/internal/appstate"
+	"bright/internal/appstate/storeport"
 	"bright/internal/catalog"
 	"bright/internal/dispatch"
 	"bright/internal/domain"
@@ -49,6 +51,9 @@ type App struct {
 	dispatcher  *dispatch.Dispatcher
 	screen      *render.Screen
 	ui          *uiState
+	dots        *DotStrip
+	trail       navTrail
+	typed       typedPrompts
 	prototypes  *prototypesPage
 	found       recordFinder
 	hosted      *pageHost
@@ -143,7 +148,7 @@ func New(opts Options) *App {
 		signals:     signals.NewExtractor(opts.Store),
 		dispatcher:  opts.Dispatcher,
 		screen:      render.NewScreen(140, 42),
-		ui:          newUIState(),
+		dots:        NewDotStrip(),
 		prototypes:  newPrototypesPage(opts.Prototypes()),
 		hosted:      newPageHost(comp),
 		composer:    comp,
@@ -178,6 +183,7 @@ func New(opts Options) *App {
 		dirtyCh:     make(chan struct{}, 1),
 		remoteKeyCh: make(chan []keymap.Key, 64),
 	}
+	a.ui = newUIState(appstate.New(storeport.New(opts.Store), a.sessionFrame))
 	a.turnTexts = newTurnTexts(opts.Store, keepTurnTexts, a.markDirty)
 	a.hosted.drawInstead(a.standIn)
 	if opts.Notice != "" {
@@ -504,13 +510,13 @@ func (a *App) spawnDemoPanes() {
 
 func (a *App) switchPage(id pageID) {
 	id = a.shownPage(id)
-	if a.ui.page != id {
+	if !a.ui.onPage(id) {
 		a.pushNavHistory()
 		if id == pageWhatsNew {
 			a.refreshVersionStatusAsync() // a newer version may be installed by now
 		}
 	}
-	a.ui.page = id
+	a.ui.standOn(id)
 }
 
 func (a *App) stepPage(delta int) {
@@ -538,8 +544,8 @@ func (a *App) stepPage(delta int) {
 }
 
 func (a *App) takeVimCount(def int) int {
-	c := a.ui.vimCount
-	a.ui.vimCount = 0
+	c := a.ui.currentVimCount()
+	a.ui.setVimCount(0)
 	if c <= 0 {
 		return def
 	}
@@ -547,12 +553,11 @@ func (a *App) takeVimCount(def int) int {
 }
 
 func (a *App) focusPaneLabel() string {
-	return "Focus -> Main (" + string(a.ui.page) + ")"
+	return "Focus -> Main (" + string(a.ui.currentPage()) + ")"
 }
 
 func truncateTitle(s string, max int) string { return render.Truncate(s, max) }
 
 func (a *App) setStatus(msg string, isErr bool) {
-	a.ui.statusMsg = msg
-	a.ui.statusIsErr = isErr
+	a.ui.setStatus(msg, isErr)
 }

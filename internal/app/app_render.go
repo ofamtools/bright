@@ -31,7 +31,7 @@ func (a *App) renderAndFlush(w io.Writer) {
 	a.screen.BeginFrame(pal.Bg)
 	a.terms.reset()
 	a.brand.begin()
-	a.ui.overlayRect = render.Rect{}
+	a.ui.setOverlayRect(render.Rect{})
 
 	a.decisions.visit(a.ui.currentPage(), start)
 	facts := a.currentFacts()
@@ -54,13 +54,13 @@ func (a *App) renderAndFlush(w io.Writer) {
 	availW := sw - sideW
 
 	inspW := 0
-	if a.ui.inspectorOpen && availW >= 86 && !a.prototypeFullStage() {
+	if a.ui.isInspectorOpen() && availW >= 86 && !a.prototypeFullStage() {
 		inspW = 36
 		availW -= inspW
 	}
 
 	mainRect := a.dockReply(render.Rect{X: leftX, Y: bodyY, W: availW, H: bodyH}, pal)
-	switch a.ui.page {
+	switch a.ui.currentPage() {
 	case pagePrototypes:
 		a.drawPrototypesPage(mainRect, pal)
 	default:
@@ -82,7 +82,7 @@ func (a *App) renderAndFlush(w io.Writer) {
 	a.drawRecordTimeOverlay(pal)
 
 	// 3. Universal Reusable Overlay (Palette / Actions / Help / Input)
-	if a.ui.overlay != overlayNone {
+	if a.ui.hasOverlay() {
 		a.drawOverlay(render.Rect{X: 0, Y: bodyY, W: sw, H: bodyH}, pal, facts)
 	}
 	a.drawInputPrefixPopup(sw, sh, pal)
@@ -104,8 +104,7 @@ func (a *App) renderAndFlush(w io.Writer) {
 		a.syncTerminalMouseMode(w)
 	}
 	_, _, _ = a.screen.Flush(w)
-	a.ui.lastFrameUs = time.Since(start).Microseconds()
-	a.ui.frameCount++
+	a.ui.countFrame(time.Since(start))
 }
 
 func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
@@ -184,7 +183,7 @@ func (a *App) drawBarEnd(badges []topBadge, x, sw int, pal render.Palette, facts
 			a.screen.DrawText(rx, 0, mw, minorTxt, pal.Emerald, pal.Surface, 0)
 		}
 	}
-	frameTxt := fmt.Sprintf("%.1fms", float64(a.ui.lastFrameUs)/1000.0)
+	frameTxt := fmt.Sprintf("%.1fms", a.ui.frameMillis())
 	fw := runewidth.StringWidth(frameTxt)
 	rx -= fw + 2
 	if rx > x {
@@ -196,19 +195,19 @@ func (a *App) drawBottomBar(sw, y int, pal render.Palette, facts domain.Facts) {
 	a.screen.FillRect(render.Rect{X: 0, Y: y, W: sw, H: 1}, ' ', pal.Muted, pal.Surface, 0)
 	x := 1
 
-	if a.ui.searchEditing {
+	if a.ui.isSearchEditing() {
 		a.drawSearchLine(y, sw, pal)
 		return
 	}
 	x = a.drawBottomLeftSysStats(x, y, max(0, sw-x-24), pal)
 	a.ui.setStatusRoom(min(sw/2, sw-x))
-	if a.ui.vimCount > 0 {
-		x = a.screen.DrawBadge(x, y, sw, fmt.Sprintf("COUNT: %d", a.ui.vimCount), pal.Bg, pal.Cyan, true) + 2
+	if a.ui.currentVimCount() > 0 {
+		x = a.screen.DrawBadge(x, y, sw, fmt.Sprintf("COUNT: %d", a.ui.currentVimCount()), pal.Bg, pal.Cyan, true) + 2
 	}
 	if pending := a.keymap.Pending(); pending != "" {
 		x = a.screen.DrawBadge(x, y, sw, "CHORD: "+pending+" …", pal.Bg, pal.Amber, true) + 2
 	}
-	if a.ui.leaderPending || a.cardModalLeader() {
+	if a.ui.isLeaderPending() || a.cardModalLeader() {
 		x = a.screen.DrawBadge(x, y, sw, "LEADER "+a.muxLeader()+" … (d detach · z zoom · [ copy | any outside key)", pal.Bg, pal.Amber, true) + 2
 	}
 	if a.ui.isWinPrefixPending() {
@@ -220,15 +219,15 @@ func (a *App) drawBottomBar(sw, y int, pal render.Palette, facts domain.Facts) {
 	if a.regs != nil && a.regs.hasPending() {
 		x = a.screen.DrawBadge(x, y, sw, a.regs.badgeText(), pal.Bg, pal.Emerald, true) + 2
 	}
-	if a.ui.dots.HasFocus() {
-		x = a.screen.DrawTruncated(x, y, sw-x, a.ui.dots.Summary(), pal.Bg, pal.Focus, vt.AttrBold) + 2
+	if a.dots.HasFocus() {
+		x = a.screen.DrawTruncated(x, y, sw-x, a.dots.Summary(), pal.Bg, pal.Focus, vt.AttrBold) + 2
 	}
-	if a.ui.statusMsg != "" && x < sw-2 {
+	if msg, isErr := a.ui.status(); msg != "" && x < sw-2 {
 		fg := pal.Emerald
-		if a.ui.statusIsErr {
+		if isErr {
 			fg = pal.Rose
 		}
-		x = a.screen.DrawTruncated(x, y, sw/2, a.ui.statusMsg+"  │  ", fg, pal.Surface, vt.AttrBold)
+		x = a.screen.DrawTruncated(x, y, sw/2, msg+"  │  ", fg, pal.Surface, vt.AttrBold)
 	}
 
 	bindings := a.hintBindings(facts)

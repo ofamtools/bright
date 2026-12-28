@@ -52,7 +52,7 @@ func (a *App) openHome(rec domain.Record) {
 		if place == domain.HomeSelf && rec.Kind == "page" {
 			id = pageCustom
 		}
-		if a.ui.onPage(id) && a.ui.overlay == overlayNone {
+		if a.ui.onPage(id) && !a.ui.hasOverlay() {
 			if f, _ := a.factsOf(id); f.HasFocused && f.Focused.Ref() == rec.Ref() {
 				a.openRecordShow(rec.Ref()) // it is already in focus at its home
 				return

@@ -117,7 +117,7 @@ func (a *App) activeTextTarget(allowModalNormal bool) (textTarget, bool) {
 		}
 		return textTarget{}, false
 	}
-	if a.ui.activeOverlay() == overlayPicker {
+	if a.ui.currentOverlay() == overlayPicker {
 		if p, ok := a.hosted.modal(overlayPicker); ok {
 			if pk, okP := p.(*picker.Page); okP {
 				editing := pk.Facts(nil).Editing

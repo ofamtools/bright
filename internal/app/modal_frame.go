@@ -207,14 +207,13 @@ func (a *App) openModalFrame(r render.Rect, pal render.Palette) *ModalFrame {
 }
 
 // Encapsulated uiState accessors used by modal/overlay and form hosts.
-func (u *uiState) dotStrip() *DotStrip              { return u.dots }
 func (u *uiState) currentMajorMode() string         { return u.majorMode }
-func (u *uiState) setOverlay(kind overlayKind)      { u.overlay = kind }
 func (u *uiState) setOverlayRect(r render.Rect)     { u.overlayRect = r }
 func (u *uiState) isOverlayInsert() bool            { return u.overlayInsert }
 func (u *uiState) overlayBuffer() *textedit.Buffer  { return u.overlayBuf }
 func (u *uiState) overlayIndex() int                { return u.overlayIdx }
 func (u *uiState) resetOverlayIndex()               { u.overlayIdx = 0 }
-func (u *uiState) closeToOverlayUnder()             { u.overlay = u.takeOverlayUnder() }
+func (u *uiState) overlayCursor() *int              { return &u.overlayIdx }
+func (u *uiState) closeToOverlayUnder()             { u.setOverlay(u.takeOverlayUnder()) }
 func (u *uiState) overlayDraft(title string) string { return u.overlayDrafts[title] }
 func (u *uiState) clearOverlayDraft(title string)   { delete(u.overlayDrafts, title) }

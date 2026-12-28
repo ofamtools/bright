@@ -4,7 +4,9 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
+	"bright/internal/appstate"
 	"bright/internal/cache"
 	"bright/internal/domain"
 	"bright/internal/keymap"
@@ -76,14 +78,6 @@ const (
 	overlayMessages overlayKind = "messages"
 )
 
-type navEntry struct {
-	page         pageID
-	ref          domain.Ref
-	idx          int
-	showRef      domain.Ref
-	customPageID string
-}
-
 type dataCache struct {
 	lists          *cache.EpochCache // every list of records that pages show: see cachedLists
 	stored         *store.Mirror
@@ -113,7 +107,7 @@ type dataCache struct {
 // uiState holds all private mutable UI state owned exclusively by App's event loop.
 // Zero exported fields.
 type uiState struct {
-	dots                *DotStrip
+	session             appstate.AppState // focus, scope, regions and what is open over the page
 	page                pageID
 	majorMode           string // normal, insert, terminal, command, search
 	inspectorOpen       bool
@@ -133,11 +127,8 @@ type uiState struct {
 	statusIsErr         bool
 	leaderPending       bool
 	vimCount            int
-	termInputBuf        map[string][]rune
 
-	// Navigation and live terminal attachment
-	navHistory       []navEntry
-	navHistPos       int
+	// Live terminal attachment
 	feedExpanded     map[string]bool
 	activeTermPaneID string // explicit pane ID when attached from Feed/modal PTY view
 	pasting          bool
@@ -149,33 +140,25 @@ type uiState struct {
 	// Terminal layout
 	muxLayout string // grid, columns, stack, focus
 
-	scrolls map[string]int
-
-	// Single reusable overlay
-	overlay           overlayKind
-	overlayUnder      overlayKind // preserved hosted modal underneath palette/actions
-	overlayBuf        *textedit.Buffer
-	overlayIdx        int
-	overlayScroll     int
-	overlayScrollKind overlayKind
-	overlayInsert     bool
+	// The top overlay. Only showOverlays sets it, together with the session; the locked tests read and set it.
+	overlay       overlayKind
+	overlayBuf    *textedit.Buffer
+	overlayIdx    int
+	overlayInsert bool
 
 	// Cached snapshot data reloaded when store epoch advances
 	cache       dataCache
-	vtScratch   []byte
 	lastFrameUs int64
 	frameCount  uint64
 }
 
-func newUIState() *uiState {
+func newUIState(session appstate.AppState) *uiState {
 	return &uiState{
-		dots:          NewDotStrip(),
+		session:       session,
 		page:          pageFocus,
 		majorMode:     "normal",
 		inspectorOpen: true,
 		feedExpanded:  map[string]bool{},
-		termInputBuf:  map[string][]rune{},
-		scrolls:       map[string]int{},
 		searchBuf:     textedit.New(""),
 		overlayBuf:    textedit.New(""),
 		overlayDrafts: map[string]string{},
@@ -277,27 +260,60 @@ func (u *uiState) loadError() string                           { return u.cache.
 func (u *uiState) countOf(kind string) int                     { return u.cache.countOf(kind) }
 func (u *uiState) recordCounts() map[string]int                { return u.cache.recordCounts() }
 func (u *uiState) tracksOf(ref domain.Ref) []string            { return u.cache.tracksOf(ref) }
+func (u *uiState) lists() *dataCache                           { return &u.cache }
 func (u *uiState) forgetLoaded()                               { u.cache.invalidateEpoch() }
 
-func (u *uiState) activeProject() string           { return u.activeProjectFilter }
-func (u *uiState) onPage(id pageID) bool           { return u.page == id }
-func (u *uiState) currentPage() pageID             { return u.page }
-func (u *uiState) typing() bool                    { return u.majorMode == "insert" }
-func (u *uiState) cachedProjects() []domain.Record { return u.listOf(projectsKey) }
-func (u *uiState) cachedTasks() []domain.Record    { return u.listOf("task") }
-func (u *uiState) cachedTaskTree() []domain.Record { return u.listOf(taskTreeKey) }
-func (u *uiState) currentVimCount() int            { return u.vimCount }
+func (u *uiState) activeProject() string            { return u.activeProjectFilter }
+func (u *uiState) onPage(id pageID) bool            { return u.page == id }
+func (u *uiState) currentPage() pageID              { return u.page }
+func (u *uiState) typing() bool                     { return u.majorMode == "insert" }
+func (u *uiState) cachedProjects() []domain.Record  { return u.listOf(projectsKey) }
+func (u *uiState) cachedTasks() []domain.Record     { return u.listOf("task") }
+func (u *uiState) cachedTaskTree() []domain.Record  { return u.listOf(taskTreeKey) }
+func (u *uiState) currentVimCount() int             { return u.vimCount }
+func (u *uiState) setVimCount(n int)                { u.vimCount = n }
+func (u *uiState) isLeaderPending() bool            { return u.leaderPending }
+func (u *uiState) setLeaderPending(on bool)         { u.leaderPending = on }
+func (u *uiState) setPasting(on bool)               { u.pasting = on }
+func (u *uiState) setSearchEditing(on bool)         { u.searchEditing = on }
+func (u *uiState) searchBuffer() *textedit.Buffer   { return u.searchBuf }
+func (u *uiState) activeTag() string                { return u.activeTagFilter }
+func (u *uiState) paneLayout() string               { return u.muxLayout }
+func (u *uiState) setStatus(msg string, isErr bool) { u.statusMsg, u.statusIsErr = msg, isErr }
+func (u *uiState) isInspectorOpen() bool            { return u.inspectorOpen }
+func (u *uiState) isInspectorPinned() bool          { return u.inspectorPinned }
+func (u *uiState) toggleInspector()                 { u.inspectorOpen = !u.inspectorOpen }
+func (u *uiState) unpinInspector()                  { u.inspectorPinned, u.inspectorPinRef = false, domain.Ref{} }
+func (u *uiState) pinInspector(ref domain.Ref) {
+	u.inspectorOpen, u.inspectorPinned, u.inspectorPinRef = true, true, ref
+}
+
+// toggleExpanded says whether the record is open in the Feed now.
+func (u *uiState) toggleExpanded(id string) bool {
+	u.feedExpanded[id] = !u.feedExpanded[id]
+	return u.feedExpanded[id]
+}
+
+func (u *uiState) countFrame(took time.Duration) {
+	u.lastFrameUs = took.Microseconds()
+	u.frameCount++
+}
+func (u *uiState) frameMillis() float64 { return float64(u.lastFrameUs) / 1000 }
 
 // openCommandList shows the palette or the actions list. A hosted modal it was opened from
 // stays underneath, and comes back when the list closes.
 func (u *uiState) openCommandList(kind overlayKind) {
-	switch {
-	case isPreservedModal(u.overlay):
-		u.overlayUnder = u.overlay
-	case u.overlay != overlayPalette && u.overlay != overlayActions:
-		u.overlayUnder = overlayNone
+	under := overlayNone
+	if isPreservedModal(u.overlay) {
+		under = u.overlay
+	} else if u.showsCommandList() {
+		under = u.overlayUnder()
 	}
-	u.overlay = kind
+	if under == overlayNone {
+		u.showOverlays(kind)
+	} else {
+		u.showOverlays(under, kind)
+	}
 	u.overlayBuf.Clear()
 	u.overlayIdx = 0
 	u.overlayInsert = true
@@ -306,15 +322,21 @@ func (u *uiState) openCommandList(kind overlayKind) {
 // focusModal is the modal whose record has the focus, also while a command list is over it.
 func (u *uiState) focusModal() (overlayKind, bool) {
 	kind := u.overlay
-	if kind == overlayPalette || kind == overlayActions {
-		kind = u.overlayUnder
+	if u.showsCommandList() {
+		kind = u.overlayUnder()
 	}
 	return kind, kind == overlayTasks || kind == overlayToday || kind == overlaySummary
 }
 func (u *uiState) takeOverlayUnder() overlayKind {
-	k := u.overlayUnder
-	u.overlayUnder = overlayNone
+	k := u.overlayUnder()
+	if k != overlayNone {
+		u.showOverlays(u.overlay)
+	}
 	return k
+}
+
+func (u *uiState) showsCommandList() bool {
+	return u.overlay == overlayPalette || u.overlay == overlayActions
 }
 func (u *uiState) cachedContexts() []domain.Record    { return u.listOf("context") }
 func (u *uiState) cachedDirs() []domain.Record        { return u.listOf("dir") }
@@ -328,11 +350,23 @@ func (u *uiState) settingString(id, fallback string) string {
 }
 func (u *uiState) settingValue(id, missing string) string  { return u.cache.settingValue(id, missing) }
 func (u *uiState) setting(id string) (domain.Record, bool) { return u.cache.setting(id) }
-func (u *uiState) setWinPrefix()                           { u.winPrefixPending = true }
+func (u *uiState) setWinPrefix(on bool)                    { u.winPrefixPending = on }
 func (u *uiState) theme(id string) (domain.Record, bool)   { return u.cache.theme(id) }
 func (u *uiState) cacheEpoch() int64                       { return u.cache.loadedEpoch() }
 func (u *uiState) cachedRecords(kind string, keep func(domain.Record) bool) []domain.Record {
 	return u.cache.records(kind, keep)
+}
+func (u *uiState) attachTerminal(paneID string) {
+	u.activeTermPaneID, u.majorMode = paneID, "terminal"
+}
+func (u *uiState) attachedPane() string { return u.activeTermPaneID }
+func (u *uiState) inTerminal() bool     { return u.majorMode == "terminal" }
+
+// setInsert goes to insert mode or back to normal mode.
+func (u *uiState) setInsert(on bool) {
+	if u.majorMode = "normal"; on {
+		u.majorMode = "insert"
+	}
 }
 func (u *uiState) attachedTerminal() (string, bool) {
 	return u.activeTermPaneID, u.majorMode == "terminal"
@@ -343,11 +377,12 @@ func (u *uiState) detachTerminal() {
 	u.leaderPending = false
 }
 
-func (u *uiState) hasOverlay() bool                { return u.overlay != overlayNone }
-func (u *uiState) currentOverlay() overlayKind     { return u.overlay }
-func (u *uiState) currentOverlayRect() render.Rect { return u.overlayRect }
-func (u *uiState) setOverlayInsert(on bool)        { u.overlayInsert = on }
-func (u *uiState) isPasting() bool                 { return u.pasting }
+func (u *uiState) hasOverlay() bool                   { return u.overlay != overlayNone }
+func (u *uiState) showsOverlay(kind overlayKind) bool { return u.overlay == kind }
+func (u *uiState) currentOverlay() overlayKind        { return u.overlay }
+func (u *uiState) currentOverlayRect() render.Rect    { return u.overlayRect }
+func (u *uiState) setOverlayInsert(on bool)           { u.overlayInsert = on }
+func (u *uiState) isPasting() bool                    { return u.pasting }
 func (u *uiState) setYank(rec *domain.Record, text string) {
 	if rec != nil {
 		cp := rec.Clone()
@@ -358,10 +393,8 @@ func (u *uiState) setYank(rec *domain.Record, text string) {
 	u.yankText = text
 }
 func (u *uiState) clearOverlay() {
-	u.overlay = overlayNone
-	u.overlayUnder = overlayNone
+	u.showOverlays()
 	u.overlayInsert = false
-	u.overlayScroll = 0
 }
 func (u *uiState) exitTransientModes() {
 	u.detachTerminal()
@@ -377,26 +410,16 @@ func (u *uiState) cachedLanes() []domain.Record    { return u.listOf("lane") }
 func (u *uiState) cachedPulls() []domain.Record    { return u.listOf("pr") }
 func (u *uiState) cachedProfiles() []domain.Record { return u.listOf("profile") }
 func (u *uiState) cachedTags() []domain.Record     { return u.listOf("tag") }
-func (u *uiState) setActiveTagFilter(tag string, invalidate bool) {
-	u.activeTagFilter = tag
-	if invalidate {
-		u.cache.invalidateEpoch()
-	}
-}
-func (u *uiState) resetOverlayScroll() { u.overlayScroll = 0 }
+func (u *uiState) resetOverlayScroll()             { u.scrollOverlay(0) }
 
 func (u *uiState) settleOverlayScroll(cur, n, visible, scrolloff int) (top, bottom int) {
-	if u.overlay != u.overlayScrollKind {
-		u.overlayScroll = 0
-		u.overlayScrollKind = u.overlay
-	}
 	if n <= 0 {
-		u.overlayScroll = 0
+		u.scrollOverlay(0)
 		return 0, 0
 	}
 	vis := max(1, visible)
-	top = list.ClampTop(u.overlayScroll, cur, n, vis, scrolloff)
-	u.overlayScroll = top
+	top = list.ClampTop(u.overlayTop(), cur, n, vis, scrolloff)
+	u.scrollOverlay(top)
 	return top, min(n-1, top+vis-1)
 }
 
@@ -411,19 +434,10 @@ func (a *App) cachedProjects() []domain.Record { return a.ui.cachedProjects() }
 
 // activeSearchBuf is the search text of a page that does not keep its own: see searchBox.
 func (a *App) activeSearchBuf() *textedit.Buffer {
-	switch a.ui.page {
-	case pagePrototypes:
+	if a.ui.onPage(pagePrototypes) {
 		return a.prototypes.searchBuffer()
-	default:
-		return a.ui.searchBuf
 	}
-}
-
-// leaveDots takes the focus off the linked dots, and is false when it was not there.
-func (u *uiState) leaveDots() bool {
-	had := u.dots.HasFocus()
-	u.dots.ClearFocus()
-	return had
+	return a.ui.searchBuffer()
 }
 
 func (a *App) modalCapturesFocus() bool {
@@ -480,19 +494,19 @@ func (a *App) baseFacts() domain.Facts {
 	if a.sideTabs.hasKeys() && !a.modalCapturesFocus() {
 		rec, hasFocus = a.sideTabRecord()
 	}
-	dot, focused := a.ui.dots.Focused()
+	dot, focused := a.dots.Focused()
 	f := domain.Facts{
-		DotFocused: focused, DotCount: a.ui.dots.Count(), DotKind: dot.Kind, DotID: dot.Ref.ID,
-		Page:         string(a.ui.page),
+		DotFocused: focused, DotCount: a.dots.Count(), DotKind: dot.Kind, DotID: dot.Ref.ID,
+		Page:         string(a.ui.currentPage()),
 		MajorMode:    a.inputMode(),
 		FocusedKind:  rec.Kind,
 		FocusedID:    rec.ID,
 		FocusedProps: nonEmptyProps(rec, hasFocus),
 		HasFocus:     hasFocus,
-		OverlayOpen:  a.ui.overlay != overlayNone,
-		OverlayKind:  string(a.ui.overlay),
-		LiveAttach:   a.ui.majorMode == "terminal",
-		Filtering:    a.searchBox().Text != "" || a.ui.searchEditing,
+		OverlayOpen:  a.ui.hasOverlay(),
+		OverlayKind:  string(a.ui.currentOverlay()),
+		LiveAttach:   a.ui.inTerminal(),
+		Filtering:    a.searchBox().Text != "" || a.ui.isSearchEditing(),
 	}
 	if _, _, at := a.tabRow(); at >= 0 {
 		f.Extra = map[string]string{"workTab": "true"}
@@ -551,15 +565,15 @@ func clampIdx(idx, n int) int {
 // minorModesOf returns the minor modes rec would have if it had the focus.
 func (a *App) minorModesOf(rec domain.Record) []string {
 	return a.minorModesForFacts(domain.Facts{
-		Page:         string(a.ui.page),
+		Page:         string(a.ui.currentPage()),
 		MajorMode:    a.inputMode(),
 		FocusedKind:  rec.Kind,
 		FocusedID:    rec.ID,
 		FocusedProps: nonEmptyProps(rec, true),
 		HasFocus:     true,
-		OverlayOpen:  a.ui.overlay != overlayNone,
-		OverlayKind:  string(a.ui.overlay),
-		LiveAttach:   a.ui.majorMode == "terminal",
+		OverlayOpen:  a.ui.hasOverlay(),
+		OverlayKind:  string(a.ui.currentOverlay()),
+		LiveAttach:   a.ui.inTerminal(),
 	})
 }
 

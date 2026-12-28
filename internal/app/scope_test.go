@@ -56,8 +56,8 @@ func TestScopeEnabledSettingAndOptOut(t *testing.T) {
 
 	// openScopePicker reports disabled cleanly without opening an overlay.
 	a.openScopePicker()
-	if a.ui.activeOverlay() != overlayNone {
-		t.Fatalf("expected no picker overlay when scopes disabled, got %q", a.ui.activeOverlay())
+	if a.ui.currentOverlay() != overlayNone {
+		t.Fatalf("expected no picker overlay when scopes disabled, got %q", a.ui.currentOverlay())
 	}
 }
 
@@ -175,8 +175,8 @@ func TestScopePickerAndMatches(t *testing.T) {
 
 	// Open scope picker: first item is (All / No Scope), second is Alpha Desk, last is + Create new scope….
 	a.openScopePicker()
-	if a.ui.activeOverlay() != overlayPicker {
-		t.Fatalf("expected overlayPicker, got %q", a.ui.activeOverlay())
+	if a.ui.currentOverlay() != overlayPicker {
+		t.Fatalf("expected overlayPicker, got %q", a.ui.currentOverlay())
 	}
 	items := a.filteredPickerItems()
 	if len(items) != 3 {

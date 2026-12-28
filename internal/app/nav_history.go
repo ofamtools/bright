@@ -16,7 +16,7 @@ import (
 func (a *App) currentNavEntry() navEntry {
 	rec, _ := a.pageRecord()
 	idx := 0
-	switch a.ui.page {
+	switch a.ui.currentPage() {
 	case pageTasks:
 		idx = a.taskCursorIdx()
 	case pageAgents:
@@ -36,24 +36,11 @@ func (a *App) currentNavEntry() navEntry {
 	return navEntry{page: a.ui.currentPage(), ref: rec.Ref(), idx: idx, showRef: sr, customPageID: cid}
 }
 
-func (a *App) pushNavHistory() {
-	cur := a.currentNavEntry()
-	if a.ui.navHistPos < len(a.ui.navHistory) {
-		a.ui.navHistory = a.ui.navHistory[:a.ui.navHistPos]
-	}
-	if n := len(a.ui.navHistory); n > 0 && a.ui.navHistory[n-1] == cur {
-		return
-	}
-	a.ui.navHistory = append(a.ui.navHistory, cur)
-	if len(a.ui.navHistory) > 64 {
-		a.ui.navHistory = a.ui.navHistory[len(a.ui.navHistory)-64:]
-	}
-	a.ui.navHistPos = len(a.ui.navHistory)
-}
+func (a *App) pushNavHistory() { a.trail.push(a.currentNavEntry()) }
 
 func (a *App) applyNavEntry(e navEntry) {
-	a.ui.overlay = overlayNone
-	a.ui.page = e.page
+	a.ui.setOverlay(overlayNone)
+	a.ui.standOn(e.page)
 	switch e.page {
 	case pageTasks:
 		a.tell(pageTasks, tasks.ReturnTo(e.ref, e.idx))
@@ -81,32 +68,28 @@ func (a *App) applyNavEntry(e navEntry) {
 }
 
 func (a *App) navBack() bool {
-	if a.ui.page == pageShow && a.showHasStack() {
+	if a.ui.onPage(pageShow) && a.showHasStack() {
 		a.tell(pageShow, show.Pop())
 		return true
 	}
-	if a.ui.navHistPos <= 0 || len(a.ui.navHistory) == 0 {
+	place, ok := a.trail.back(a.currentNavEntry)
+	if !ok {
 		a.setStatus("At start of navigation history", false)
 		return false
 	}
-	// Save current location for forward navigation if at top of stack
-	if a.ui.navHistPos == len(a.ui.navHistory) {
-		a.ui.navHistory = append(a.ui.navHistory, a.currentNavEntry())
-	}
-	a.ui.navHistPos--
-	a.applyNavEntry(a.ui.navHistory[a.ui.navHistPos])
-	a.setStatus(fmt.Sprintf("History back -> %s", pageName(a.ui.page)), false)
+	a.applyNavEntry(place)
+	a.setStatus(fmt.Sprintf("History back -> %s", pageName(a.ui.currentPage())), false)
 	return true
 }
 
 func (a *App) navForward() bool {
-	if a.ui.navHistPos+1 >= len(a.ui.navHistory) {
+	place, ok := a.trail.forward()
+	if !ok {
 		a.setStatus("At end of navigation history", false)
 		return false
 	}
-	a.ui.navHistPos++
-	a.applyNavEntry(a.ui.navHistory[a.ui.navHistPos])
-	a.setStatus(fmt.Sprintf("History forward -> %s", pageName(a.ui.page)), false)
+	a.applyNavEntry(place)
+	a.setStatus(fmt.Sprintf("History forward -> %s", pageName(a.ui.currentPage())), false)
 	return true
 }
 
