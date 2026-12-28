@@ -405,10 +405,8 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		}
 		outdent := actionID == "task.outdent"
 		switch {
-		case a.ui.tasksModalOpen():
-			a.tellModal(overlayTasks, tasks.Indent(outdent))
-		case a.ui.onPage(pageTasks):
-			a.tell(pageTasks, tasks.Indent(outdent))
+		case a.ui.tasksModalOpen() || a.ui.onPage(pageTasks):
+			a.tellTasks(tasks.Indent(outdent))
 		case ok && rec.Kind == "task":
 			a.runAction(actionID, map[string]any{"id": rec.ID})
 			a.refreshCacheIfNeeded()
