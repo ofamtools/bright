@@ -494,7 +494,7 @@ func TestAttachLinkPicksTask(t *testing.T) {
 	h := newUI(t)
 	h.focus("link", "lnk-01")
 	before := h.st.Epoch()
-	h.press("t")
+	h.press("t", "a")
 	if h.st.Epoch() != before {
 		t.Fatal("t attached the link before a task was chosen")
 	}
@@ -712,7 +712,7 @@ func TestBracketsNeverSwitchPageInsideForm(t *testing.T) {
 func TestPickerWithoutMatchesIsSafe(t *testing.T) {
 	h := newUI(t)
 	h.focus("link", "lnk-01")
-	h.press("t")
+	h.press("t", "a")
 	h.choices()
 	before := h.st.Epoch()
 	h.press("/")
