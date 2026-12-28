@@ -9,13 +9,13 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/declarative"
 	"bright/internal/page/refpill"
 	"bright/internal/page/talk"
+	"bright/internal/tui/value"
 	"bright/internal/view"
 )
 
-// row is one topic in the tree. score is how well the search finds it; one with 0 is there
-// because a part of it is found.
 type row struct {
 	id    string
 	depth int
@@ -24,28 +24,71 @@ type row struct {
 	score int
 }
 
-// badge is the linked records of one noun.
+func (r row) topicID() string { return r.id }
+func (r row) found() bool     { return r.score > 0 }
+func (r row) rank() int       { return r.score }
+
+func (r row) line(rec domain.Record, about talk.Topics, s page.Snapshot) declarative.Line {
+	return declarative.Line{Key: r.id, Record: rec, Values: func() []value.Field {
+		age := "-"
+		if r.count > 0 {
+			age = domain.AgeSince(r.last, s.Now())
+		}
+		return []value.Field{
+			declarative.Flag("starred", s.Starred(rec)),
+			{Name: "indent", Value: value.IntOf(2 * min(r.depth, 6))},
+			declarative.Toned("mark", about.Mark(r.id), cmp.Or(rec.StringProp("color"), "teal")),
+			declarative.Text("title", rec.Title()),
+			declarative.Flag("dimRow", r.score == 0 || r.count == 0),
+			declarative.Text("countStr", fmt.Sprintf("%4d", r.count)),
+			declarative.Text("ageStr", fmt.Sprintf("%4s", age)),
+		}
+	}}
+}
+
 type badge struct {
 	kind, label string
 	recs        []domain.Record
 }
 
-// records is every list sorted by topic. It is built once after the data changed.
+func (b badge) kindName() string         { return b.kind }
+func (b badge) title() string            { return b.label }
+func (b badge) records() []domain.Record { return b.recs }
+
+type aboutLine struct{ label, text string }
+
+func (a aboutLine) parts() (string, string) { return a.label, a.text }
+
 type records struct {
 	about  talk.Topics
 	rows   []row
-	said   map[string][]talk.Exchange // by topic with its parts, oldest first
+	said   map[string][]talk.Exchange
 	linked map[string][]badge
-	panes  map[string]string // titles
+	panes  map[string]string
 	pills  refpill.Set
-	plain  bool // Markdown is switched off
+	plain  bool
 }
 
-// names shows the references and files in what was said.
-func (r records) names() refpill.Set { return r.pills }
+func (r records) names() refpill.Set                       { return r.pills }
+func (r records) asWritten() bool                          { return r.plain }
+func (r records) topics() talk.Topics                      { return r.about }
+func (r records) tree() []row                              { return r.rows }
+func (r records) saidAbout(topicID string) []talk.Exchange { return r.said[topicID] }
+func (r records) linkedTo(topicID string) []badge          { return r.linked[topicID] }
+func (r records) whereSaid(ex talk.Exchange) string        { return r.panes[ex.Turn().StringProp("paneId")] }
+func (r records) rowOf(topicID string) int {
+	return slices.IndexFunc(r.rows, func(x row) bool { return x.topicID() == topicID })
+}
 
-// asWritten is true while Markdown is switched off.
-func (r records) asWritten() bool { return r.plain }
+func (r records) bestMatch() int {
+	best := 0
+	for i, x := range r.rows {
+		if x.rank() > r.rows[best].rank() {
+			best = i
+		}
+	}
+	return best
+}
 
 func load(s page.Snapshot, match domain.FilterMatcher) records {
 	r := records{about: talk.LoadTopics(s), said: map[string][]talk.Exchange{}, linked: map[string][]badge{}, panes: map[string]string{}, pills: refpill.For(s).Names(), plain: !view.MarkdownOn(s)}
@@ -81,11 +124,8 @@ func load(s page.Snapshot, match domain.FilterMatcher) records {
 	return r
 }
 
-// badges are the panes, tasks and lanes of the exchanges, and the records linked by hand.
 func badges(s page.Snapshot, topic domain.Record, said []talk.Exchange, direct []domain.Ref) []badge {
-	order := []string{"pane", "task", "lane", "project"}
-	found := map[string][]domain.Record{}
-	seen := map[domain.Ref]bool{}
+	order, found, seen := []string{"pane", "task", "lane", "project"}, map[string][]domain.Record{}, map[domain.Ref]bool{}
 	add := func(ref domain.Ref) {
 		if ref.ID == "" || seen[ref] {
 			return
@@ -118,18 +158,15 @@ func badges(s page.Snapshot, topic domain.Record, said []talk.Exchange, direct [
 	return out
 }
 
-// treeRows puts each topic below the one it is part of. On every level the one that was
-// spoken of last comes first.
 func (r records) treeRows(topics []domain.Record, uses []talk.Use, match domain.FilterMatcher) []row {
-	used := map[string]talk.Use{}
+	used, below := map[string]talk.Use{}, map[string][]string{}
 	for _, u := range uses {
 		used[u.TopicID()] = u
 	}
-	below := map[string][]string{}
 	for _, rec := range topics {
 		parent := r.about.Parent(rec.ID)
 		if r.about.Within(parent, rec.ID) {
-			parent = "" // a circle
+			parent = ""
 		}
 		below[parent] = append(below[parent], rec.ID)
 	}
@@ -143,7 +180,7 @@ func (r records) treeRows(topics []domain.Record, uses []talk.Use, match domain.
 			at := len(out)
 			out = append(out, row{id: id, depth: depth, count: used[id].Count(), last: used[id].Last(), score: r.score(id, match)})
 			inside := walk(id, depth+1)
-			if out[at].score == 0 && !inside {
+			if !out[at].found() && !inside {
 				out = out[:at]
 				continue
 			}
@@ -165,30 +202,6 @@ func (r records) score(id string, match domain.FilterMatcher) int {
 	return max(1, score)
 }
 
-// The page reads the records through these.
-func (r records) topics() talk.Topics                      { return r.about }
-func (r records) tree() []row                              { return r.rows }
-func (r records) saidAbout(topicID string) []talk.Exchange { return r.said[topicID] }
-func (r records) linkedTo(topicID string) []badge          { return r.linked[topicID] }
-func (r records) whereSaid(ex talk.Exchange) string        { return r.panes[ex.Turn().StringProp("paneId")] }
-func (r records) rowOf(topicID string) int {
-	return slices.IndexFunc(r.rows, func(row row) bool { return row.id == topicID })
-}
-
-// bestMatch is the row that the search finds best.
-func (r records) bestMatch() int {
-	best := 0
-	for i, row := range r.rows {
-		if row.score > r.rows[best].score {
-			best = i
-		}
-	}
-	return best
-}
-
-// aboutLine is one line of what the topic is.
-type aboutLine struct{ label, text string }
-
 func (r records) aboutLines(id string) []aboutLine {
 	rec, ok := r.about.Get(id)
 	if !ok {
@@ -207,7 +220,7 @@ func (r records) aboutLines(id string) []aboutLine {
 		{"Part of", r.about.Title(r.about.Parent(id))},
 		{"Parts", strings.Join(parts, ", ")},
 	} {
-		if line.text != "" {
+		if _, txt := line.parts(); txt != "" {
 			out = append(out, line)
 		}
 	}

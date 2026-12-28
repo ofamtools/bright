@@ -87,6 +87,26 @@ func TestTodayPageAndModalShowAndSwitchAssignedVsCreatedModified(t *testing.T) {
 		t.Fatalf("modal did not reflect Created & Modified view:\n%s", mTxt)
 	}
 
+	// Both tabs of the modal can be clicked there: the shell takes only the scope "modal".
+	for i, id := range []string{domain.TodayViewAssigned, domain.TodayViewCreatedModified} {
+		_, sc := renderText(modal)
+		var hit render.HitZone
+		for y := range 26 {
+			for x := range 110 {
+				if hz, ok := sc.HitAt(x, y); ok && hz.Kind == "today_tab" && hz.ID == id {
+					hit = hz
+				}
+			}
+		}
+		if hit.Scope != "modal" || hit.Index != i {
+			t.Fatalf("hit zone of the modal tab %s = %+v", id, hit)
+		}
+		modal.Do(page.Click{Kind: hit.Kind, ID: hit.ID, Index: hit.Index}, s)
+		if got := modal.Facts(s).Extra["todayView"]; got != id {
+			t.Fatalf("after a click on the modal tab %s the view is %s", id, got)
+		}
+	}
+
 	// switch_view (alt+y) toggles back to Assigned.
 	do(modal, s, "switch_view")
 	if f := modal.Facts(s); f.Focused.ID != "tk-assigned" || f.Extra["todayView"] != domain.TodayViewAssigned {
