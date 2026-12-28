@@ -17,11 +17,11 @@ const prototypesWorkFirstSetting = "ui.prototypes_work_pages_first"
 
 // prototypeLive reports whether the component on stage has the keyboard.
 func (a *App) prototypeLive() bool {
-	return a.ui.page == pagePrototypes && a.ui.overlay == overlayNone && a.prototypes.isLive()
+	return a.ui.onPage(pagePrototypes) && !a.ui.hasOverlay() && a.prototypes.isLive()
 }
 
 func (a *App) prototypeFullStage() bool {
-	return a.ui.page == pagePrototypes && a.prototypes.isFull()
+	return a.ui.onPage(pagePrototypes) && a.prototypes.isFull()
 }
 
 func (a *App) prototypeTarget(body int) motionTarget {
@@ -35,7 +35,7 @@ func (a *App) prototypeTarget(body int) motionTarget {
 }
 
 func (a *App) moveGroup(step int) {
-	if a.ui.page == pagePrototypes && a.ui.overlay == overlayNone {
+	if a.ui.onPage(pagePrototypes) && !a.ui.hasOverlay() {
 		a.prototypes.stepModel(step)
 	}
 }
@@ -49,7 +49,7 @@ func (a *App) handlePrototypeKey(k keymap.Key) {
 		}
 	}
 	// A pasted newline is text, not a submit.
-	if a.ui.pasting && (k.Name == "enter" || k.Name == "ctrl+j") {
+	if a.ui.isPasting() && (k.Name == "enter" || k.Name == "ctrl+j") {
 		k = keymap.Key{Name: "space", Rune: ' ', Raw: []byte{' '}}
 	}
 	a.prototypes.handle(k)
@@ -60,7 +60,7 @@ func (a *App) handlePrototypeKey(k keymap.Key) {
 
 // tickPrototypes advances the component on stage. Other pages cost nothing.
 func (a *App) tickPrototypes(now time.Time) bool {
-	return a.ui.page == pagePrototypes && a.prototypes.tick(now)
+	return a.ui.onPage(pagePrototypes) && a.prototypes.tick(now)
 }
 
 func (a *App) handlePrototypeAction(actionID string, args map[string]any) (dispatch.Result, bool, error) {
@@ -69,10 +69,10 @@ func (a *App) handlePrototypeAction(actionID string, args map[string]any) (dispa
 		if err := p.show(domain.FormatValue(args["model"]), domain.FormatValue(args["skill"]), domain.FormatValue(args["component"])); err != nil {
 			return dispatch.Result{}, true, err
 		}
-		a.ui.page = pagePrototypes
+		a.ui.standOn(pagePrototypes)
 		return dispatch.Result{Message: "Prototypes -> " + p.label()}, true, nil
 	}
-	if a.ui.page != pagePrototypes {
+	if !a.ui.onPage(pagePrototypes) {
 		return dispatch.Result{}, true, fmt.Errorf("open the Prototypes page first (%s)", a.wayToPage(pagePrototypes))
 	}
 	message := ""

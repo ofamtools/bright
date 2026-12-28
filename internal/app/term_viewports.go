@@ -197,7 +197,7 @@ func (a *App) renderTermViewports(pal render.Palette) {
 	}
 	sw, sh := a.screen.Size()
 	screenRect := render.Rect{X: 0, Y: 0, W: sw, H: sh}
-	occluder := a.ui.overlayRect
+	occluder := a.ui.currentOverlayRect()
 
 	var paneOrder []string
 	groups := make(map[string][]resolvedViewport)

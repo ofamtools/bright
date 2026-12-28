@@ -21,8 +21,8 @@ import (
 const aboutListRows = 13 // lines the list keeps before more than the versions line stands above it
 
 func (a *App) openAboutModal() {
-	a.ui.overlay = overlayAbout
-	a.ui.overlayInsert = false
+	a.ui.setOverlay(overlayAbout)
+	a.ui.setOverlayInsert(false)
 	a.about.notes().Restart()
 	a.refreshVersionStatusAsync()
 	a.setStatus("About bright · enter opens an entry · u updates · r checks again · esc closes", false)
@@ -210,7 +210,7 @@ func longFacts(f aboutFacts) []aboutFact {
 
 func (a *App) drawAboutModal(r render.Rect, pal render.Palette) {
 	box := a.cardModalBox(r)
-	a.ui.overlayRect = box
+	a.ui.setOverlayRect(box)
 	st, harnesses := a.versionStatusSnapshot()
 	if st.Running.Name == "" {
 		st.Running = buildinfo.Current()

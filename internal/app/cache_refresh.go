@@ -17,7 +17,7 @@ import (
 // only what the last writes touched: the first time that is everything.
 func (a *App) refreshCacheIfNeeded() {
 	search, project, themed := a.listSearch(), a.ui.activeProject(), a.themeProject()
-	c := &a.ui.cache
+	c := a.ui.lists()
 	texts := a.turnTexts.news()
 	if !texts && c.shows(a.store.Epoch(), search, project, themed) {
 		return
@@ -36,7 +36,7 @@ func (a *App) refreshCacheIfNeeded() {
 		mode = a.filterModeFor("*")
 	}
 	in := listInputs{
-		search: text, mode: mode, tag: a.ui.activeTagFilter, project: project,
+		search: text, mode: mode, tag: a.ui.activeTag(), project: project,
 		archived: a.settingBool("ui.show_archived", false), replies: replies,
 	}
 	c.showing(a.listSearch(), project, themed) // the setting for the mode may be another one now

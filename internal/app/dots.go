@@ -56,6 +56,13 @@ type DotStrip struct {
 
 func NewDotStrip() *DotStrip { return &DotStrip{focusIdx: -1} }
 
+// leave takes the focus off the dots, and is false when it was not there.
+func (d *DotStrip) leave() bool {
+	had := d.HasFocus()
+	d.ClearFocus()
+	return had
+}
+
 func (d *DotStrip) Sync(owner domain.Ref, items []domain.DotSpec) {
 	if owner != d.owner {
 		d.ClearFocus()
@@ -349,21 +356,22 @@ func (a *App) dotsForRecord(rec domain.Record) []domain.DotSpec {
 
 func (a *App) syncFocusedDots() {
 	rec, ok := a.focusedRecord()
+	a.shareFocus(rec)
 	switch {
 	case a.ui.loadError() != "":
-		a.ui.dots.SetError(rec.Ref(), a.ui.loadError())
+		a.dots.SetError(rec.Ref(), a.ui.loadError())
 	case ok:
-		a.ui.dots.Sync(rec.Ref(), a.dotsForRecord(rec))
+		a.dots.Sync(rec.Ref(), a.dotsForRecord(rec))
 	default:
-		a.ui.dots.Sync(domain.Ref{}, nil)
+		a.dots.Sync(domain.Ref{}, nil)
 	}
 	if a.dotStyle() == domain.DotStyleOff {
-		a.ui.dots.ClearFocus()
+		a.dots.ClearFocus()
 	}
 }
 
 func (a *App) openDotTarget(ref domain.Ref) error {
-	a.ui.dots.ClearFocus()
+	a.dots.ClearFocus()
 	if a.mux != nil && ref.Kind == "pane" {
 		if p, ok := a.mux.Get(ref.ID); ok && p.Alive {
 			if a.agentsFacts().Extra["workspace"] != p.TaskID {
@@ -385,7 +393,7 @@ func (a *App) openDotTarget(ref domain.Ref) error {
 }
 
 func (a *App) dotActionTarget() (domain.Record, bool) {
-	dot, ok := a.ui.dots.Focused()
+	dot, ok := a.dots.Focused()
 	if !ok {
 		return domain.Record{}, false
 	}
@@ -401,7 +409,7 @@ func (a *App) dotStrip(rec domain.Record, isSelected bool) ([]domain.DotSpec, re
 
 func (a *App) dotStripWithContainer(rec domain.Record, isSelected bool) ([]domain.DotSpec, render.DotRenderOptions, bool) {
 	opts := render.DotRenderOptions{Style: a.dotStyle(), PillBlocks: a.dotPillBlocksEnabled(), MaxDots: a.dotMax(), FocusIdx: -1, ErrMsg: a.ui.loadError()}
-	strip := a.ui.dots
+	strip := a.dots
 	if !isSelected || strip.Owner() != rec.Ref() {
 		opts.ErrMsg = a.ui.loadError()
 		return a.dotsForRecord(rec), opts, false
@@ -429,7 +437,7 @@ func (a *App) drawRecordDotStrip(x, y, maxW int, rec domain.Record, isSelected b
 	return endX
 }
 
-func (a *App) focusedDot() (domain.DotSpec, bool) { return a.ui.dots.Focused() }
+func (a *App) focusedDot() (domain.DotSpec, bool) { return a.dots.Focused() }
 
 func (a *App) drawDotDetail(x, y, maxW int, rowBG vt.Color, pal render.Palette) int {
 	dot, ok := a.focusedDot()
@@ -442,10 +450,10 @@ func (a *App) drawDotDetail(x, y, maxW int, rowBG vt.Color, pal render.Palette) 
 // stepDots moves the dot focus. A zero delta clears it.
 func (a *App) stepDots(delta int) {
 	if delta == 0 {
-		a.ui.dots.ClearFocus()
+		a.dots.ClearFocus()
 		return
 	}
-	a.ui.dots.Step(delta)
+	a.dots.Step(delta)
 }
 
 // inlineDotRows reserves space only for visible neighborhoods. The focused
@@ -454,11 +462,11 @@ func (a *App) inlineDotRows(rec domain.Record) int {
 	if a.dotStyle() == domain.DotStyleOff || a.ui.loadError() != "" {
 		return 0
 	}
-	if rec.Ref() == a.ui.dots.Owner() {
-		if a.ui.dots.HasFocus() {
+	if rec.Ref() == a.dots.Owner() {
+		if a.dots.HasFocus() {
 			return 2
 		}
-		if a.ui.dots.Count() == 0 && !a.ui.dots.IsLoading() {
+		if a.dots.Count() == 0 && !a.dots.IsLoading() {
 			return 0
 		}
 	} else if len(a.dotsForRecord(rec)) == 0 {
@@ -471,7 +479,7 @@ func (a *App) drawInlineDots(x, y, w, rows int, rec domain.Record, bg vt.Color, 
 	if rows == 0 {
 		return
 	}
-	a.drawRecordDotStrip(x, y, w, rec, rec.Ref() == a.ui.dots.Owner(), bg, pal, "")
+	a.drawRecordDotStrip(x, y, w, rec, rec.Ref() == a.dots.Owner(), bg, pal, "")
 	if rows == 2 {
 		a.drawDotDetail(x, y+1, w, bg, pal)
 	}

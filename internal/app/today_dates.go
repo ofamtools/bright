@@ -42,11 +42,11 @@ func (a *App) activeTodayDate() string {
 // inspectorTodayContext returns the active calendar date, whether the user is on a Today
 // surface, and the active Today view ID (assigned | created_modified) for the Inspector.
 func (a *App) inspectorTodayContext() (date string, onToday bool, activeView string) {
-	if a.ui.page == pageToday || a.ui.overlay == overlayToday {
+	if a.ui.onPage(pageToday) || a.ui.showsOverlay(overlayToday) {
 		f, _ := a.factsOf(pageToday)
 		return cmp.Or(f.Extra["date"], todayISO()), true, domain.NormalizeTodayView(f.Extra["todayView"])
 	}
-	if a.ui.page == pageTasks {
+	if a.ui.onPage(pageTasks) {
 		f := a.tasksFacts()
 		if f.Extra["todayOnly"] == "true" || f.Extra["todayDate"] != "" {
 			return cmp.Or(f.Extra["todayDate"], todayISO()), true, domain.NormalizeTodayView(f.Extra["todayView"])

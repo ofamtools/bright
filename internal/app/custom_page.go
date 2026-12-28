@@ -53,10 +53,10 @@ func (a *App) openCustomPage(pageIDStr string) {
 		a.pageTabs.opened(rec.ID)
 		a.sawPage(rec.ID)
 	}
-	if shown, _ := a.hostedFacts(); a.ui.page != pageCustom || shown.Focused.ID != rec.ID {
+	if shown, _ := a.hostedFacts(); !a.ui.onPage(pageCustom) || shown.Focused.ID != rec.ID {
 		a.pushNavHistory()
 	}
-	a.ui.page = pageCustom
+	a.ui.standOn(pageCustom)
 	a.tellShown(page.Show{Record: rec})
 }
 

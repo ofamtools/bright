@@ -15,8 +15,8 @@ import (
 const maxCount = 999999
 
 func (a *App) resetPrefixes() {
-	a.ui.vimCount = 0
-	a.ui.winPrefixPending = false
+	a.ui.setVimCount(0)
+	a.ui.setWinPrefix(false)
 	a.keymap.Reset()
 	if a.regs != nil {
 		a.regs.clearPending()
@@ -31,8 +31,8 @@ func (a *App) resetPrefixes() {
 func (a *App) resolveKey(k keymap.Key) bool {
 	if a.inputMode() != "insert" && a.keymap.Pending() == "" && len(k.Name) == 1 && k.Name[0] >= '0' && k.Name[0] <= '9' {
 		d := int(k.Name[0] - '0')
-		if d > 0 || a.ui.vimCount > 0 {
-			a.ui.vimCount = min(maxCount, a.ui.vimCount*10+d)
+		if d > 0 || a.ui.currentVimCount() > 0 {
+			a.ui.setVimCount(min(maxCount, a.ui.currentVimCount()*10+d))
 			return true
 		}
 	}
@@ -74,33 +74,33 @@ func (a *App) inputMode() string {
 	if a.replyFocused() {
 		return "insert"
 	}
-	if a.ui.overlay != overlayNone {
-		if a.ui.overlayInsert {
+	if a.ui.hasOverlay() {
+		if a.ui.isOverlayInsert() {
 			return "insert"
 		}
 		return "picker"
 	}
-	if a.ui.searchEditing {
+	if a.ui.isSearchEditing() {
 		return "insert"
 	}
 	if a.prototypeLive() {
 		return "live"
 	}
-	return a.ui.majorMode
+	return a.ui.currentMajorMode()
 }
 
 func (a *App) inputBuffer() *textedit.Buffer {
 	if a.replyFocused() {
 		return nil
 	}
-	switch a.ui.overlay {
+	switch a.ui.currentOverlay() {
 	case overlayPalette, overlayActions:
-		return a.ui.overlayBuf
+		return a.ui.overlayBuffer()
 	case overlayNone:
 		switch {
 		case a.pageSearching():
 			return nil
-		case a.ui.searchEditing:
+		case a.ui.isSearchEditing():
 			return a.activeSearchBuf()
 		}
 	}
@@ -109,8 +109,8 @@ func (a *App) inputBuffer() *textedit.Buffer {
 
 func (a *App) afterInput(buf *textedit.Buffer) {
 	switch {
-	case buf == a.ui.overlayBuf:
-		a.ui.overlayIdx = 0
+	case buf == a.ui.overlayBuffer():
+		a.ui.resetOverlayIndex()
 		a.ui.resetOverlayScroll()
 	}
 }
@@ -141,7 +141,7 @@ func (a *App) applyReadline(op string) {
 	if op == "previous" || op == "next" {
 		delta := readlineDelta(op)
 		switch {
-		case buf == a.ui.overlayBuf, a.ui.isSearchEditing():
+		case buf == a.ui.overlayBuffer(), a.ui.isSearchEditing():
 			a.moveCursorReadline(delta)
 		}
 		return
@@ -194,9 +194,8 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 	}
 	sw, h := a.screen.Size()
 	body := max(4, h-2)
-	u := a.ui
 	list := func(idx *int, n, rows int) motionTarget {
-		vTop, vBot := u.settleOverlayScroll(*idx, n, rows, a.scrolloff())
+		vTop, vBot := a.ui.settleOverlayScroll(*idx, n, rows, a.scrolloff())
 		return motionTarget{
 			index: idx, size: n, rows: max(1, rows), cols: 1,
 			viewTop: vTop, viewBottom: vBot, hasViewport: true,
@@ -207,18 +206,17 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 	if f, ok := a.dialogFacts(); ok {
 		return cursorTarget(f.Cursor, boxH, func(i int) { a.tellOpenModal(page.Select{Index: i}) })
 	}
-	switch u.overlay {
+	switch a.ui.currentOverlay() {
 	case overlayPalette, overlayActions:
 		n := len(a.overlayActionsList(facts))
-		return list(&a.ui.overlayIdx, n, overlayVisibleRows(boxH, n, 4))
+		return list(a.ui.overlayCursor(), n, overlayVisibleRows(boxH, n, 4))
 	case overlayHelp:
 		n := len(a.helpBindings(facts))
-		return list(&a.ui.overlayIdx, n, overlayVisibleRows(boxH, n, 3))
+		return list(a.ui.overlayCursor(), n, overlayVisibleRows(boxH, n, 3))
 	case overlayTasks:
 		return a.modalMotion(overlayTasks, tasks.ModalBox(render.Rect{X: 0, Y: 1, W: sw, H: body}, newPageSnapshot(a)).H)
 	}
-	switch u.page {
-	case pagePrototypes:
+	if a.ui.onPage(pagePrototypes) {
 		return a.prototypeTarget(body)
 	}
 	return a.hostedMotion(body)
@@ -268,10 +266,10 @@ func (a *App) moveColumn(step int) {
 		a.tellOpenModal(page.Column{Step: step})
 		return
 	}
-	if a.ui.overlay != overlayNone {
+	if a.ui.hasOverlay() {
 		return
 	}
-	switch a.ui.page {
+	switch a.ui.currentPage() {
 	case pagePrototypes:
 		a.prototypes.stepSkill(step)
 	default:
@@ -357,7 +355,7 @@ func (a *App) applyMotion(args domain.Record) {
 	}
 	// Detached pane scrollback on Agents page (pgup/pgdn, ctrl+u/ctrl+d, ctrl+b/ctrl+f;
 	// up == back into history, down == forward toward live bottom).
-	if a.ui.overlay == overlayNone && a.ui.page == pageAgents && a.ui.majorMode != "terminal" && !a.sideTabs.hasKeys() && a.agentTerminalsFocused() {
+	if !a.ui.hasOverlay() && a.ui.onPage(pageAgents) && !a.ui.inTerminal() && !a.sideTabs.hasKeys() && a.agentTerminalsFocused() {
 		if paneID, paneRows, ok := a.focusedDetachedAgentPane(); ok {
 			switch unit {
 			case "half":
@@ -391,7 +389,7 @@ func (a *App) applyMotion(args domain.Record) {
 			next = cycle(pos, step, t.size)
 		} else {
 			next = pos + step
-			if t.cols > 1 && a.ui.muxLayout == "grid" {
+			if t.cols > 1 && a.ui.paneLayout() == "grid" {
 				row := clampIdx(pos/t.cols+step, (t.size+t.cols-1)/t.cols)
 				next = row*t.cols + pos%t.cols
 			}

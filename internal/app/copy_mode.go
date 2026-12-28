@@ -83,15 +83,15 @@ func (a *App) resolveCopyModePaneID(explicitID string) string {
 	if id := strings.TrimSpace(explicitID); id != "" {
 		return id
 	}
-	if a.ui.majorMode == "terminal" && a.ui.activeTermPaneID != "" {
-		return a.ui.activeTermPaneID
+	if a.ui.inTerminal() && a.ui.attachedPane() != "" {
+		return a.ui.attachedPane()
 	}
-	if a.ui.overlay == overlayCard {
+	if a.ui.showsOverlay(overlayCard) {
 		if pid := a.cardModalTargetPane(); pid != "" {
 			return pid
 		}
 	}
-	if a.ui.page == pageAgents {
+	if a.ui.onPage(pageAgents) {
 		if pid, _, ok := a.focusedDetachedAgentPane(); ok {
 			return pid
 		}
@@ -179,9 +179,9 @@ func (a *App) openCopyMode(paneID string, returnToLive, returnToCard bool) {
 		}
 	}
 
-	a.ui.leaderPending = false
-	a.ui.majorMode = "normal"
-	a.ui.overlay = overlayCopyMode
+	a.ui.setLeaderPending(false)
+	a.ui.setInsert(false)
+	a.ui.setOverlay(overlayCopyMode)
 	a.copyMode = newCopyModeState(
 		pid,
 		cmp.Or(a.paneTitleByID(pid), pid),
@@ -201,19 +201,18 @@ func (a *App) closeCopyMode() {
 	cm := a.copyMode
 	a.copyMode = nil
 	if cm == nil {
-		a.ui.overlay = overlayNone
+		a.ui.setOverlay(overlayNone)
 		return
 	}
 	pid, returnLive, returnCard := cm.exitTargets()
 	if returnCard {
-		a.ui.overlay = overlayCard
+		a.ui.setOverlay(overlayCard)
 	} else {
-		a.ui.overlay = overlayNone
+		a.ui.setOverlay(overlayNone)
 	}
 	if returnLive && a.mux != nil {
 		if p, ok := a.mux.Get(pid); ok && p.Alive {
-			a.ui.activeTermPaneID = pid
-			a.ui.majorMode = "terminal"
+			a.ui.attachTerminal(pid)
 		}
 	}
 }
@@ -221,7 +220,7 @@ func (a *App) closeCopyMode() {
 func (a *App) handleCopyModeKey(k keymap.Key) {
 	cm := a.copyMode
 	if cm == nil {
-		a.ui.overlay = overlayNone
+		a.ui.setOverlay(overlayNone)
 		return
 	}
 	shouldClose, yanked, hasYank, errMsg := cm.handleKey(k)
@@ -302,7 +301,7 @@ func (a *App) drawCopyMode(r render.Rect, pal render.Palette) {
 		}
 		cm.renderModal(a.screen, overlayBox, pal)
 	}
-	a.ui.overlayRect = overlayBox
+	a.ui.setOverlayRect(overlayBox)
 }
 
 // --- Strictly encapsulated copyModeState methods ---

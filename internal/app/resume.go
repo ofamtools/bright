@@ -82,24 +82,16 @@ type keptTabs struct {
 func (u *uiState) keep() keptShell {
 	open := u.inspectorOpen
 	k := keptShell{
-		Page: string(u.page), BackAt: u.navHistPos,
+		Page:   string(u.page),
 		Search: u.searchBuf.String(), SearchCaret: u.searchBuf.Cursor(), Searching: u.searchEditing,
 		Tag: u.activeTagFilter, Project: u.activeProjectFilter,
 		Inspector: &open, Pinned: u.inspectorPinned, PinnedOn: u.inspectorPinRef, Layout: u.muxLayout,
 		FeedExpanded: u.feedExpanded, Drafts: u.overlayDrafts,
 	}
-	for _, e := range u.navHistory {
-		k.Back = append(k.Back, keptPlace{Page: string(e.page), Ref: e.ref, At: e.idx, Shown: e.showRef, Custom: e.customPageID})
-	}
 	return k
 }
 
 func (u *uiState) resume(k keptShell) {
-	u.navHistory = nil
-	for _, e := range k.Back {
-		u.navHistory = append(u.navHistory, navEntry{page: pageID(e.Page), ref: e.Ref, idx: max(0, e.At), showRef: e.Shown, customPageID: e.Custom})
-	}
-	u.navHistPos = max(0, min(k.BackAt, len(u.navHistory)))
 	u.searchBuf.Set(k.Search)
 	u.searchBuf.SetCursor(k.SearchCaret)
 	u.searchEditing = k.Searching
@@ -119,17 +111,6 @@ func (u *uiState) keepDraft(title, text string) { u.overlayDrafts[title] = text 
 
 // standOn goes to a page without a new step in the history.
 func (u *uiState) standOn(id pageID) { u.page = id }
-
-// stepBackTo goes back in the history to the last place that ok allows.
-func (u *uiState) stepBackTo(ok func(navEntry) bool) (navEntry, bool) {
-	for i := min(u.navHistPos, len(u.navHistory)) - 1; i >= 0; i-- {
-		if ok(u.navHistory[i]) {
-			u.navHistPos = i
-			return u.navHistory[i], true
-		}
-	}
-	return navEntry{}, false
-}
 
 func (t *sideTabs) keepAll() keptSide {
 	return keptSide{Kept: t.kept[:], Opened: t.opened, Keys: t.keys, On: t.on, Top: t.top}
@@ -206,7 +187,7 @@ func (a *App) keepPlace(now time.Time) *Resume {
 	s := newPageSnapshot(a)
 	r := &Resume{at: now, db: a.store.Path(), parts: map[string]json.RawMessage{}, pages: a.hosted.keepPages(s)}
 	for name, keep := range map[string]func() any{
-		keptShellPart:    func() any { return a.ui.keep() },
+		keptShellPart:    func() any { k := a.ui.keep(); k.Back, k.BackAt = a.trail.keep(); return k },
 		keptSidePart:     func() any { return a.keepSide() },
 		keptTabsPart:     func() any { return a.pageTabs.keep() },
 		keptModePart:     func() any { return a.chosenMode.keep() },
@@ -240,6 +221,7 @@ func (a *App) comeBack(now time.Time) {
 	restore(r, keptShellPart, func(k keptShell) {
 		at = pageID(k.Page)
 		a.ui.resume(k)
+		a.trail.resume(k.Back, k.BackAt)
 		a.reloadCache()
 	})
 	restore(r, keptSidePart, a.sideTabs.resume)
@@ -280,7 +262,7 @@ func (a *App) comeBackTo(id pageID) {
 		a.factsOf(id) // it takes its own part now
 		return
 	}
-	if e, ok := a.ui.stepBackTo(func(e navEntry) bool { return comes(e.page) }); ok {
+	if e, ok := a.trail.backTo(func(e navEntry) bool { return comes(e.page) }); ok {
 		a.applyNavEntry(e)
 	}
 }

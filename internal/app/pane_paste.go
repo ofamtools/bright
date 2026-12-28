@@ -40,12 +40,8 @@ func (a *App) pasteKey(k keymap.Key) bool {
 	return false
 }
 
-func (ui *uiState) addPanePrompt(paneID string, text []rune) {
-	ui.termInputBuf[paneID] = append(ui.termInputBuf[paneID], text...)
-}
-
 // notePastedPrompt adds a paste to the prompt that is being typed in a pane.
 func (a *App) notePastedPrompt(paneID string, text []byte) {
 	clean := strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(strings.ToValidUTF8(string(text), ""))
-	a.ui.addPanePrompt(paneID, []rune(clean))
+	a.typed.add(paneID, []rune(clean)...)
 }

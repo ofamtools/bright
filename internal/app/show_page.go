@@ -25,8 +25,8 @@ func (a *App) openRecordShowWithView(ref domain.Ref, viewOverride string) {
 		return
 	}
 	from := ""
-	if a.ui.page != pageShow {
-		from = string(a.ui.page)
+	if !a.ui.onPage(pageShow) {
+		from = string(a.ui.currentPage())
 		if from == "" {
 			from = string(pageFocus)
 		}
@@ -409,7 +409,7 @@ func (a *App) openRelatePicker(from domain.Record) {
 		if len(recItems) == 0 {
 			hint = "No " + nounItem.Label + " yet · pick + New " + toKind + "… or type title (h back to nouns)"
 		}
-		a.pushPicker("Relate "+from.Title()+" -> "+nounItem.Label, hint, recItems, true, a.ui.overlayInsert, func(chosen picker.Item) {
+		a.pushPicker("Relate "+from.Title()+" -> "+nounItem.Label, hint, recItems, true, a.ui.isOverlayInsert(), func(chosen picker.Item) {
 			toID := chosen.ID
 			edgeChoices := []picker.Item{
 				{ID: "relates_to", Label: "relates_to", Badge: "edge", Detail: "General bidirectional link", Color: "cyan"},
@@ -423,7 +423,7 @@ func (a *App) openRelatePicker(from domain.Record) {
 				{ID: "orchestrates", Label: "orchestrates", Badge: "edge", Detail: "Orchestrator pane coordinates target lane", Color: "violet"},
 				{ID: "child_of", Label: "child_of", Badge: "edge", Detail: "Sub-pane or child item under parent", Color: "blue"},
 			}
-			a.pushPicker("Choose Relation Edge -> "+chosen.Label, "Pick edge label (Enter confirm · h back to records)", edgeChoices, false, a.ui.overlayInsert, func(edgeIt picker.Item) {
+			a.pushPicker("Choose Relation Edge -> "+chosen.Label, "Pick edge label (Enter confirm · h back to records)", edgeChoices, false, a.ui.isOverlayInsert(), func(edgeIt picker.Item) {
 				a.runAction("relation.add", map[string]any{
 					"fromKind": from.Kind,
 					"fromId":   from.ID,

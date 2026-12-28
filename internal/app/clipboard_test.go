@@ -80,37 +80,6 @@ func samplePNGBytes() []byte {
 	return []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0x00, 0x00, 0x00, 0x0d, 'I', 'H', 'D', 'R', 0x01, 0x02, 0x03, 0x04}
 }
 
-func TestAttachmentDirXDGAndFallback(t *testing.T) {
-	dir, err := resolveAttachmentDir(
-		func(k string) string {
-			if k == "XDG_DATA_HOME" {
-				return "/custom/xdg/data"
-			}
-			return ""
-		},
-		func() (string, error) { return "/Users/ignored", nil },
-	)
-	if err != nil {
-		t.Fatalf("xdg dir err: %v", err)
-	}
-	want := filepath.Join("/custom/xdg/data", "bright", "attachments")
-	if dir != want {
-		t.Fatalf("xdg dir = %q, want %q", dir, want)
-	}
-
-	fallback, err := resolveAttachmentDir(
-		func(string) string { return "" },
-		func() (string, error) { return "/Users/alice", nil },
-	)
-	if err != nil {
-		t.Fatalf("fallback dir err: %v", err)
-	}
-	wantFallback := filepath.Join("/Users/alice", ".local", "share", "bright", "attachments")
-	if fallback != wantFallback {
-		t.Fatalf("fallback dir = %q, want %q", fallback, wantFallback)
-	}
-}
-
 func TestFormatAttachmentTokenWhitespacePadding(t *testing.T) {
 	const p = "/tmp/bright/attachments/shot.png"
 	cases := []struct {

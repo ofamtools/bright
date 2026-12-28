@@ -66,34 +66,11 @@ func (a *App) createRecordForPage(p page.Page, e page.Create) {
 	if e.GroupProp != "" {
 		groupVal = strings.TrimSpace(newRec.StringProp(e.GroupProp))
 	}
-	var siblings []domain.Record
-	inserted := false
-	for _, rec := range existing {
-		if e.GroupProp != "" && strings.TrimSpace(rec.StringProp(e.GroupProp)) != groupVal {
-			continue
-		}
-		if e.Kind == "checklist_item" && strings.TrimSpace(rec.StringProp("parentId")) != e.ParentID {
-			continue
-		}
-		if e.AnchorID != "" && rec.ID == e.AnchorID && e.Above {
-			siblings = append(siblings, newRec)
-			inserted = true
-		}
-		siblings = append(siblings, rec)
-		if e.AnchorID != "" && rec.ID == e.AnchorID && !e.Above {
-			siblings = append(siblings, newRec)
-			inserted = true
-		}
-	}
-	if !inserted {
-		siblings = append(siblings, newRec)
-	}
-	for i, sib := range siblings {
-		want := (i + 1) * 10
-		if sib.ID == newRec.ID || sib.IntProp("order") != want {
-			_, _ = a.store.SetProperty(ctx, sib.Ref(), "order", want)
-		}
-	}
+	siblings := slices.DeleteFunc(slices.Clone(existing), func(rec domain.Record) bool {
+		return e.GroupProp != "" && strings.TrimSpace(rec.StringProp(e.GroupProp)) != groupVal ||
+			e.Kind == "checklist_item" && strings.TrimSpace(rec.StringProp("parentId")) != e.ParentID
+	})
+	a.renumber(ctx, placeBeside(siblings, newRec, e.AnchorID, e.Above))
 
 	a.refreshCacheIfNeeded()
 	if fresh, err := a.store.Get(ctx, newRec.Ref()); err == nil {

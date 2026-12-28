@@ -343,7 +343,7 @@ func (a *App) latestRecords(kind string, limit int) []domain.Record {
 }
 
 // hostedFacts describes the current page. It is false for pages drawn by App methods.
-func (a *App) hostedFacts() (page.Facts, bool) { return a.factsOf(a.ui.page) }
+func (a *App) hostedFacts() (page.Facts, bool) { return a.factsOf(a.ui.currentPage()) }
 
 func (a *App) factsOf(id pageID) (page.Facts, bool) {
 	p, ok := a.hosted.page(id)
@@ -377,7 +377,7 @@ func (a *App) do(p page.Page, in page.Intent) {
 			a.openDiffPage(e.Change)
 		case page.Back:
 			if e.Page != "" {
-				a.ui.page = pageID(e.Page)
+				a.ui.standOn(pageID(e.Page))
 				if rec, ok := a.storedRecord(e.At); ok {
 					a.tellShown(page.Reveal{Record: rec})
 				}
@@ -387,7 +387,7 @@ func (a *App) do(p page.Page, in page.Intent) {
 		case page.Mode:
 			a.setInsert(e.Insert)
 			if a.tasksModalOpen() {
-				a.ui.overlayInsert = e.Insert
+				a.ui.setOverlayInsert(e.Insert)
 			}
 		case page.Each:
 			a.runEach(p, e)
@@ -402,7 +402,7 @@ func (a *App) do(p page.Page, in page.Intent) {
 		case page.Follow:
 			e.Record = a.storedOf(e.Record)
 			if !e.NoHistory {
-				a.ui.vimCount = 0
+				a.ui.setVimCount(0)
 			}
 			if !e.Record.Ref().IsZero() {
 				if e.NoHistory && page.IsAsk(e.Record.Kind) {
@@ -424,7 +424,7 @@ func (a *App) do(p page.Page, in page.Intent) {
 			a.openModal(overlayKind(e.Kind), page.Show{Record: a.storedOf(e.Record)})
 		case page.GoTo:
 			a.pushNavHistory()
-			a.ui.page = pageID(e.Page)
+			a.ui.standOn(pageID(e.Page))
 		case page.Close:
 			a.closeModal()
 		case page.Result:
@@ -432,7 +432,7 @@ func (a *App) do(p page.Page, in page.Intent) {
 				answer(e.Value)
 			}
 		case page.Form:
-			a.ui.vimCount = 0
+			a.ui.setVimCount(0)
 			if !e.Record.Ref().IsZero() {
 				a.openRecordForm(e.Record)
 			}
@@ -445,7 +445,7 @@ func (a *App) do(p page.Page, in page.Intent) {
 		case page.UseProfile:
 			a.useProfile(e.ID)
 		case page.SaveDraft:
-			if !a.ui.pasting {
+			if !a.ui.isPasting() {
 				a.saveComposerDraft()
 			}
 		case page.SubmitPrompt:
@@ -513,8 +513,8 @@ func (a *App) openFromPage(e page.Open) {
 
 func (a *App) openModal(kind overlayKind, start page.Show) {
 	if p, ok := a.hosted.modal(kind); ok {
-		a.ui.overlay = kind
-		a.ui.overlayInsert = false
+		a.ui.setOverlay(kind)
+		a.ui.setOverlayInsert(false)
 		a.hosted.opened(start.Record.Ref())
 		a.do(p, start)
 	}
@@ -523,7 +523,7 @@ func (a *App) openModal(kind overlayKind, start page.Show) {
 // modalKey is false when no hosted modal is open, while a reply box inside it has focus,
 // or for modals that use shell bindings.
 func (a *App) modalKey(name, mode string) bool {
-	kind := a.ui.overlay
+	kind := a.ui.currentOverlay()
 	if a.replyFocused() || kind == overlayTasks {
 		return false
 	}
@@ -581,7 +581,7 @@ func (a *App) confirmBox(r render.Rect, d *confirm.Dialog) render.Rect {
 
 // drawHostedModal is false when no hosted modal is open.
 func (a *App) drawHostedModal(r render.Rect, pal render.Palette) bool {
-	kind := a.ui.overlay
+	kind := a.ui.currentOverlay()
 	p, ok := a.hosted.modal(kind)
 	if !ok {
 		return false
@@ -600,10 +600,10 @@ func (a *App) drawHostedModal(r render.Rect, pal render.Palette) bool {
 		}
 	}
 	a.do(p, page.Settle{W: box.W, H: box.H, Scrolloff: a.scrolloff()})
-	if a.ui.overlay != kind {
+	if !a.ui.showsOverlay(kind) {
 		return true // it closed itself
 	}
-	a.ui.overlayRect = box
+	a.ui.setOverlayRect(box)
 	var terminals []render.Rect
 	p.Draw(page.Canvas{
 		Screen:   a.screen,
@@ -622,7 +622,7 @@ func (a *App) drawHostedModal(r render.Rect, pal render.Palette) bool {
 	return true
 }
 
-func (a *App) tellShown(in page.Intent) bool { return a.tell(a.ui.page, in) }
+func (a *App) tellShown(in page.Intent) bool { return a.tell(a.ui.currentPage(), in) }
 
 // pageKey offers a key to the current page's own keys.
 func (a *App) pageKey(name, mode string) bool {
@@ -632,7 +632,7 @@ func (a *App) pageKey(name, mode string) bool {
 	}
 	guards := a.keyGuards()
 	maps.Copy(guards, f.Extra)
-	k, ok := a.hosted.key(a.ui.page, name, mode, guards)
+	k, ok := a.hosted.key(a.ui.currentPage(), name, mode, guards)
 	if !ok {
 		return false
 	}
@@ -705,7 +705,7 @@ func (a *App) pageType(r rune) {
 		a.tellOpenModal(page.Type{Rune: r})
 		return
 	}
-	if a.ui.overlay == overlayTasks {
+	if a.ui.showsOverlay(overlayTasks) {
 		a.tellModal(overlayTasks, page.Type{Rune: r})
 		return
 	}
@@ -721,7 +721,7 @@ func (a *App) pageEdit(op string) {
 		a.tellOpenModal(page.Edit{Op: op})
 		return
 	}
-	if a.ui.overlay == overlayTasks {
+	if a.ui.showsOverlay(overlayTasks) {
 		a.tellModal(overlayTasks, page.Edit{Op: op})
 		return
 	}
@@ -737,7 +737,7 @@ func (a *App) pageCaret() (at, size int, ok bool) {
 	if f, open := a.dialogFacts(); open {
 		return f.Caret, f.TextLen, f.Editing || f.CaretMotions
 	}
-	if a.ui.overlay == overlayTasks {
+	if a.ui.showsOverlay(overlayTasks) {
 		if f, has := a.modalFacts(overlayTasks); has && f.Editing {
 			return f.Caret, f.TextLen, true
 		}
@@ -794,13 +794,13 @@ func (a *App) drawHostedPage(r render.Rect, pal render.Palette) {
 	a.feedPull()
 	a.feedHelpers(now)
 	r, tabbed := a.drawWorkTabs(r, pal)
-	if p, ok := a.hosted.page(a.ui.page); ok {
+	if p, ok := a.hosted.page(a.ui.currentPage()); ok {
 		a.tellShown(page.Settle{W: r.W, H: r.H, Covered: a.tasksModalOpen(), Scrolloff: a.scrolloff()})
 		var terminals []render.Rect
 		p.Draw(page.Canvas{
 			Screen: a.screen, Area: r, Palette: pal, Live: !a.tasksModalOpen(), Tabbed: tabbed,
 			Terminal: leftOut(&terminals, func(t page.Terminal) { a.drawPageTerminal(t, pal) }),
-			Inset:    a.replyInset(string(a.ui.page), pal),
+			Inset:    a.replyInset(string(a.ui.currentPage()), pal),
 		}, newPageSnapshot(a))
 		if f, ok := a.hostedFacts(); ok {
 			a.markMatches(r, f, terminals, pal)
@@ -836,12 +836,9 @@ func wakeDue(p page.Page, now time.Time) bool {
 // openHostedPage goes to a page and tells it what to show.
 func (a *App) openHostedPage(id pageID, in page.Intent) {
 	id = a.shownPage(id)
-	a.ui.page = id
+	a.ui.standOn(id)
 	a.tell(id, in)
 }
-
-// The rest reads uiState directly, which the encapsulation gate counts as debt, until the
-// shell's own state is split out of it.
 
 // cachedRecords is the loaded list of one noun. When a page needs another one, add a row to
 // cachedLists.
@@ -886,13 +883,13 @@ func (a *App) nounSchemas() []domain.NounSchema { return a.ui.cachedSchemas() }
 
 func (a *App) countRecords(kind string) int { return a.ui.countOf(kind) }
 
-func (a *App) pageSearch() string { return a.ui.searchBuf.String() }
+func (a *App) pageSearch() string { return a.ui.searchBuffer().String() }
 
 func (a *App) useProfile(id string) { a.composer.SetProfile(id) }
 
 // pageSearching is true while typed text goes to the current page's own search box.
 func (a *App) pageSearching() bool {
-	if a.ui.overlay != overlayNone || !a.ui.searchEditing {
+	if a.ui.hasOverlay() || !a.ui.isSearchEditing() {
 		return false
 	}
 	_, own := a.pageSearchBox()
@@ -900,25 +897,21 @@ func (a *App) pageSearching() bool {
 }
 
 func (a *App) setInsert(on bool) {
-	a.ui.majorMode = "normal"
-	if on {
-		a.ui.majorMode = "insert"
-	}
+	a.ui.setInsert(on)
 }
 
 // pageHasText is false while an overlay or the search box takes the text.
 func (a *App) pageHasText() bool {
-	u := a.ui
-	return u.overlay == overlayNone && !u.searchEditing
+	return !a.ui.hasOverlay() && !a.ui.isSearchEditing()
 }
 
 // keyGuards are the guard names the shell adds for page keys.
 func (a *App) keyGuards() map[string]string {
 	guards := map[string]string{}
-	if a.ui.vimCount > 0 {
+	if a.ui.currentVimCount() > 0 {
 		guards["counting"] = "true"
 	}
-	if a.ui.pasting {
+	if a.ui.isPasting() {
 		guards["pasting"] = "true"
 	}
 	return guards

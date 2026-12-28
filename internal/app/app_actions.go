@@ -251,9 +251,9 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			a.openProjectFilterPicker()
 			return
 		}
-		a.ui.activeProjectFilter = rec.ID
+		a.ui.setProjectFilter(rec.ID)
 		a.reloadCache()
-		a.ui.page = pageTasks
+		a.ui.standOn(pageTasks)
 		icon, _, _ := a.projectVisual(rec, a.ui.currentPalette())
 		a.setStatus("Scoped to "+icon+" "+rec.Title()+" (g @ to clear)", false)
 		return
@@ -271,9 +271,9 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		if name == "" {
 			name = rec.Title()
 		}
-		a.ui.activeTagFilter = name
+		a.ui.setTagFilter(name)
 		a.reloadCache()
-		a.ui.page = pageTasks
+		a.ui.standOn(pageTasks)
 		a.setStatus("Filtered by #"+name+" (g # to clear)", false)
 		return
 
@@ -289,10 +289,10 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		kind := "task"
 		if f, _ := a.hostedFacts(); f.NewKind != "" {
 			kind = f.NewKind
-		} else if a.ui.page == pageAgents {
+		} else if a.ui.onPage(pageAgents) {
 			a.openSpawnDialog()
 			return
-		} else if a.ui.page == pagePipelines {
+		} else if a.ui.onPage(pagePipelines) {
 			a.tellShown(pipelines.AddStep())
 			return
 		}
@@ -300,7 +300,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		return
 	case "pane.pick_layout":
 		if l := domain.FormatValue(args["layout"]); l != "" {
-			a.ui.muxLayout = l
+			a.ui.setMuxLayout(l)
 			a.tell(pageAgents, agents.Unzoom())
 			a.runAction("record.set", map[string]any{"kind": "setting", "id": "mux.layout", "key": "value", "value": l})
 			a.setStatus("Mux layout -> "+l, false)
@@ -399,7 +399,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		a.openPomodoroPicker()
 		return
 	case "task.indent", "task.outdent":
-		if a.ui.dots.HasFocus() && rec.Ref() != a.ui.dots.Owner() {
+		if a.dots.HasFocus() && rec.Ref() != a.dots.Owner() {
 			a.runAction(actionID, args)
 			return
 		}
@@ -407,7 +407,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		switch {
 		case a.tasksModalOpen():
 			a.tellModal(overlayTasks, tasks.Indent(outdent))
-		case a.ui.page == pageTasks:
+		case a.ui.onPage(pageTasks):
 			a.tell(pageTasks, tasks.Indent(outdent))
 		case ok && rec.Kind == "task":
 			a.runAction(actionID, map[string]any{"id": rec.ID})
@@ -518,7 +518,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 
 	case "pane.copy_mode":
 		pid := strings.TrimSpace(domain.FormatValue(args["id"]))
-		a.openCopyMode(pid, a.ui.majorMode == "terminal", a.ui.overlay == overlayCard)
+		a.openCopyMode(pid, a.ui.inTerminal(), a.ui.showsOverlay(overlayCard))
 		return
 
 	case "page.open":
@@ -621,7 +621,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		a.openPicker("Run Pipeline on "+truncateTitle(taskTitle, 32), "Fuzzy search reusable pipelines (or type new name to create & run)", items, func(chosen picker.Item) {
 			a.pipeline.RunAsyncForTask(chosen.ID, taskID)
 			if !a.stayOnTasksOnSpawn() {
-				a.ui.page = pagePipelines
+				a.ui.standOn(pagePipelines)
 				a.setStatus("Started "+chosen.Label+" on "+truncateTitle(taskTitle, 28), false)
 			} else {
 				a.setStatus("Started "+chosen.Label+" on "+truncateTitle(taskTitle, 28)+" ("+a.wayToPage(pagePipelines)+": Pipelines)", false)
@@ -662,7 +662,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 					a.tell(pageAgents, agents.Jump(pid))
 				}
 			}
-			a.ui.page = pageAgents
+			a.ui.standOn(pageAgents)
 			a.setStatus(res.Message, false)
 			return
 		}
@@ -772,7 +772,7 @@ func (a *App) showOutcome(actionID string, args map[string]any, res dispatch.Res
 				a.setStatus(res.Message+" ("+a.wayToPage(pageAgents)+": Agents)", false)
 			}
 		} else {
-			a.ui.page = pageAgents
+			a.ui.standOn(pageAgents)
 		}
 	} else if res.UIEffect == "rule.create_guided" {
 		a.openGuidedRulePicker()

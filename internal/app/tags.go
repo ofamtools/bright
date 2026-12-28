@@ -218,7 +218,8 @@ func (a *App) openTagFilterPicker() {
 		})
 	}
 	a.openPicker("Filter Views by Tag", "Active tags only · fuzzy search (Enter to filter)", items, func(chosen picker.Item) {
-		a.ui.setActiveTagFilter(chosen.ID, true)
+		a.ui.setTagFilter(chosen.ID)
+		a.ui.forgetLoaded()
 		a.refreshCacheIfNeeded()
 		if chosen.ID == "" {
 			a.setStatus("Tag filter cleared", false)
@@ -323,7 +324,7 @@ func (a *App) openTagRunActionPicker(tagRec domain.Record) {
 				"kind":   "task",
 			})
 		case "filter_view":
-			a.ui.setActiveTagFilter(tagName, false)
+			a.ui.setTagFilter(tagName)
 			a.reloadCache()
 			a.setStatus(fmt.Sprintf("Filtered by #%s", tagName), false)
 		}

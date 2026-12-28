@@ -50,21 +50,21 @@ func (a *App) handleKey(k keymap.Key) {
 	}
 
 	// 1. Live PTY passthrough mode (with universal ctrl+a leader mirroring outside keys!)
-	if a.ui.majorMode == "terminal" {
+	if a.ui.inTerminal() {
 		a.handleTerminalKey(k)
 		return
 	}
 
 	// Track bracketed paste boundaries so pasted newlines never accidentally submit!
 	if k.Name == "paste_start" {
-		a.ui.pasting = true
+		a.ui.setPasting(true)
 		a.closeInputPrefixPopup()
 		return
 	}
 	if k.Name == "paste_end" {
-		a.ui.pasting = false
+		a.ui.setPasting(false)
 		a.insertPasted()
-		if a.ui.page == pageFeed && a.ui.majorMode == "insert" {
+		if a.ui.onPage(pageFeed) && a.ui.typing() {
 			a.saveComposerDraft()
 		}
 		return
@@ -100,7 +100,7 @@ func (a *App) handleKey(k keymap.Key) {
 	if a.dialogKeyFirst(k.Name) {
 		return
 	}
-	switch a.ui.overlay {
+	switch a.ui.currentOverlay() {
 	case overlayCopyMode:
 		a.handleCopyModeKey(k)
 		return
@@ -112,7 +112,7 @@ func (a *App) handleKey(k keymap.Key) {
 	mode := a.inputMode()
 	if mode != "normal" {
 		if k.Name == "esc" {
-			cancel := mode == "picker" && (a.ui.vimCount > 0 || a.keymap.Pending() != "")
+			cancel := mode == "picker" && (a.ui.currentVimCount() > 0 || a.keymap.Pending() != "")
 			a.resetPrefixes()
 			if cancel {
 				return
@@ -122,7 +122,7 @@ func (a *App) handleKey(k keymap.Key) {
 		}
 		if a.replyFocused() {
 			a.replyKey(k)
-			if !a.ui.pasting && k.Rune != 0 {
+			if !a.ui.isPasting() && k.Rune != 0 {
 				a.syncInputPrefixPopup()
 			}
 			return
@@ -135,26 +135,26 @@ func (a *App) handleKey(k keymap.Key) {
 			} else {
 				a.pageType(k.Rune)
 			}
-			if !a.ui.pasting {
+			if !a.ui.isPasting() {
 				a.syncInputPrefixPopup()
 			}
 			return
 		}
 	}
 	// 2. Overlay input mode
-	if a.ui.overlay != overlayNone {
+	if a.ui.hasOverlay() {
 		a.handleOverlayKey(k)
 		return
 	}
 
 	// 3. Inline search filter mode (full GNU Readline editing)
-	if a.ui.searchEditing {
+	if a.ui.isSearchEditing() {
 		switch k.Name {
 		case "esc":
-			a.ui.searchEditing = false
+			a.ui.setSearchEditing(false)
 			a.clearSearch()
 		case "enter": // typed, it has left the search already
-			if a.ui.pasting {
+			if a.ui.isPasting() {
 				a.pasteSearch(" ")
 			}
 		}
@@ -173,8 +173,8 @@ func (a *App) handleKey(k keymap.Key) {
 func (a *App) handleTerminalKey(k keymap.Key) {
 	var pane mux.PaneInfo
 	found := false
-	if a.ui.activeTermPaneID != "" && a.mux != nil {
-		if p, ok := a.mux.Get(a.ui.activeTermPaneID); ok {
+	if a.ui.attachedPane() != "" && a.mux != nil {
+		if p, ok := a.mux.Get(a.ui.attachedPane()); ok {
 			pane = a.enrichPaneInfo(p)
 			found = true
 		}
@@ -189,8 +189,8 @@ func (a *App) handleTerminalKey(k keymap.Key) {
 	}
 
 	leader := a.muxLeader()
-	if a.ui.leaderPending {
-		a.ui.leaderPending = false
+	if a.ui.isLeaderPending() {
+		a.ui.setLeaderPending(false)
 		if k.Name == leader {
 			a.typeIntoPane(pane.ID, muxLeaderLiteralBytes(leader))
 			return
@@ -200,21 +200,19 @@ func (a *App) handleTerminalKey(k keymap.Key) {
 			return
 		}
 		if k.Name == "esc" {
-			a.ui.majorMode = "normal"
-			a.ui.activeTermPaneID = ""
+			a.ui.detachTerminal()
 			a.resetPrefixes()
 			a.setStatus("Detached from "+pane.Title, false)
 			return
 		}
 		// Universal leader fallthrough: evaluate key as if in outside normal mode!
-		a.ui.majorMode = "normal"
-		a.ui.activeTermPaneID = ""
+		a.ui.detachTerminal()
 		a.handleNormalKey(k)
 		return
 	}
 
 	if k.Name == leader {
-		a.ui.leaderPending = true
+		a.ui.setLeaderPending(true)
 		return
 	}
 	if b, ok := a.matchDirectLiveBinding(k.Name); ok {
@@ -245,10 +243,10 @@ func (a *App) runLivePaneAction(pane mux.PaneInfo, leader string, b keymap.Bindi
 		a.setStatus("Detached from "+pane.Title, false)
 	case "pane.zoom":
 		// Live pane zoom/unzoom toggle stays attached in live terminal mode!
-		if a.ui.overlay == overlayCard {
+		if a.ui.showsOverlay(overlayCard) {
 			a.tellModal(overlayCard, feed.Zoom())
 			a.setStatus(fmt.Sprintf("Live modal zoom=%v (%s z toggle · %s d detach)", a.cardModalZoomed(), leader, leader), false)
-		} else if a.ui.page == pageByPane {
+		} else if a.ui.onPage(pageByPane) {
 			a.tell(pageByPane, bypane.Zoom())
 			f, _ := a.factsOf(pageByPane)
 			a.setStatus(fmt.Sprintf("By pane terminal zoom=%v (%s z toggle · %s d detach)", f.Extra["drawerZoom"] == "true", leader, leader), false)
@@ -257,7 +255,7 @@ func (a *App) runLivePaneAction(pane mux.PaneInfo, leader string, b keymap.Bindi
 		}
 	case "pane.copy_mode":
 		// Enter tmux/Vim terminal copy mode from live PTY (returns to live PTY on exit).
-		a.openCopyMode(pane.ID, true, a.ui.overlay == overlayCard)
+		a.openCopyMode(pane.ID, true, a.ui.showsOverlay(overlayCard))
 	default:
 		a.ui.detachTerminal()
 		a.resetPrefixes()
@@ -304,7 +302,7 @@ func (a *App) matchDirectLiveBinding(keyName string) (keymap.Binding, bool) {
 }
 
 func (a *App) tryFocusedDotMinorKey(keyName string) bool {
-	if !a.ui.dots.HasFocus() || keyName == "" || keyName == "esc" || keyName == "enter" || keyName == "." || keyName == "," {
+	if !a.dots.HasFocus() || keyName == "" || keyName == "esc" || keyName == "enter" || keyName == "." || keyName == "," {
 		return false
 	}
 	dotRec, ok := a.dotActionTarget()
@@ -338,14 +336,9 @@ func (a *App) trackLiveTerminalTurnInput(pane mux.PaneInfo, k keymap.Key) {
 	if a.store == nil || pane.ID == "" {
 		return
 	}
-	if a.ui.termInputBuf == nil {
-		a.ui.termInputBuf = map[string][]rune{}
-	}
-	buf := a.ui.termInputBuf[pane.ID]
 	switch k.Name {
 	case "enter":
-		submitted := strings.TrimSpace(string(buf))
-		delete(a.ui.termInputBuf, pane.ID)
+		submitted := a.typed.take(pane.ID)
 		if len([]rune(submitted)) < 2 {
 			return
 		}
@@ -363,27 +356,19 @@ func (a *App) trackLiveTerminalTurnInput(pane mux.PaneInfo, k keymap.Key) {
 		}
 		if tr, err := a.store.Create(context.Background(), "turn", "", props); err == nil {
 			a.tell(pageFeed, feed.ResetPaneTurn(pane.ID))
-			if a.ui.overlay == overlayCard {
+			if a.ui.showsOverlay(overlayCard) {
 				a.tellModal(overlayCard, feed.UpdateModalTurn(tr.ID))
 			}
 		}
 		return
 	case "backspace":
-		if len(buf) > 0 {
-			a.ui.termInputBuf[pane.ID] = buf[:len(buf)-1]
-		}
+		a.typed.rubOut(pane.ID)
 		return
 	case "ctrl+u", "ctrl+c", "esc":
-		delete(a.ui.termInputBuf, pane.ID)
+		a.typed.take(pane.ID)
 		return
 	case "ctrl+w":
-		for len(buf) > 0 && (buf[len(buf)-1] == ' ' || buf[len(buf)-1] == '\t') {
-			buf = buf[:len(buf)-1]
-		}
-		for len(buf) > 0 && buf[len(buf)-1] != ' ' && buf[len(buf)-1] != '\t' {
-			buf = buf[:len(buf)-1]
-		}
-		a.ui.termInputBuf[pane.ID] = buf
+		a.typed.rubOutWord(pane.ID)
 		return
 	}
 	typed := k.Rune
@@ -393,16 +378,15 @@ func (a *App) trackLiveTerminalTurnInput(pane mux.PaneInfo, k keymap.Key) {
 		typed = 0
 	}
 	if typed != 0 {
-		a.ui.termInputBuf[pane.ID] = append(buf, typed)
+		a.typed.add(pane.ID, typed)
 		return
 	}
 	if len(k.Raw) > 0 && k.Raw[0] >= 0x20 && !strings.ContainsRune(string(k.Raw), '\x1b') {
 		for _, r := range string(k.Raw) {
 			if r >= 0x20 && r != 0x7f {
-				buf = append(buf, r)
+				a.typed.add(pane.ID, r)
 			}
 		}
-		a.ui.termInputBuf[pane.ID] = buf
 	}
 }
 
@@ -419,16 +403,16 @@ func (a *App) handleNormalKey(k keymap.Key) {
 	if a.pressPage(k) {
 		return
 	}
-	if !a.ui.isWinPrefixPending() && a.keymap.Pending() == "" && a.hosted.keysFirst(a.ui.page) && a.pageKey(k.Name, "normal") {
+	if !a.ui.isWinPrefixPending() && a.keymap.Pending() == "" && a.hosted.keysFirst(a.ui.currentPage()) && a.pageKey(k.Name, "normal") {
 		return
 	}
 	// Esc clears any in-progress count, window prefix, or chord prefix first;
 	// if none were pending, it clears an active page-local `/` search filter.
 	if k.Name == "esc" {
-		hadPrefix := a.ui.vimCount > 0 || a.ui.winPrefixPending || a.keymap.Pending() != ""
+		hadPrefix := a.ui.currentVimCount() > 0 || a.ui.isWinPrefixPending() || a.keymap.Pending() != ""
 		a.resetPrefixes()
-		if !hadPrefix && a.ui.dots.HasFocus() {
-			a.ui.dots.ClearFocus()
+		if !hadPrefix && a.dots.HasFocus() {
+			a.dots.ClearFocus()
 			a.setStatus("Cleared dot focus", false)
 			return
 		}
@@ -442,11 +426,11 @@ func (a *App) handleNormalKey(k keymap.Key) {
 	}
 
 	// Vim window switching: ctrl+w w / ctrl+w h/j/k/l cycles Main <-> Split / Dock / Sidebars.
-	if a.ui.winPrefixPending {
-		a.ui.winPrefixPending = false
+	if a.ui.isWinPrefixPending() {
+		a.ui.setWinPrefix(false)
 		switch k.Name {
 		case "w", "ctrl+w":
-			if a.ui.page == pageTasks {
+			if a.ui.onPage(pageTasks) {
 				f, _ := a.hostedFacts()
 				if f.Extra["dockFocus"] == "true" {
 					a.tellShown(page.Window{Step: -1, Vertical: true})
@@ -458,7 +442,7 @@ func (a *App) handleNormalKey(k keymap.Key) {
 				}
 				a.tellShown(page.Window{Step: -1})
 			}
-			if a.ui.page == pageAgents {
+			if a.ui.onPage(pageAgents) {
 				side := agents.Terminals()
 				if a.agentTerminalsFocused() {
 					side = agents.Sidebar()
@@ -483,16 +467,16 @@ func (a *App) handleNormalKey(k keymap.Key) {
 		return
 	}
 	if k.Name == "ctrl+w" {
-		a.ui.vimCount = 0
-		a.ui.winPrefixPending = true
+		a.ui.setVimCount(0)
+		a.ui.setWinPrefix(true)
 		return
 	}
-	if k.Name == "backtab" && a.ui.page == pageTasks && a.tasksFacts().Extra["hubFocus"] != "true" && a.tasksFacts().Extra["dockFocus"] != "true" && a.pageKey(k.Name, "normal") {
+	if k.Name == "backtab" && a.ui.onPage(pageTasks) && a.tasksFacts().Extra["hubFocus"] != "true" && a.tasksFacts().Extra["dockFocus"] != "true" && a.pageKey(k.Name, "normal") {
 		return
 	}
 
 	if a.keymap.Pending() == "" {
-		if a.ui.dots.HasFocus() {
+		if a.dots.HasFocus() {
 			if k.Name == "enter" {
 				a.resolveKey(k)
 				return
@@ -514,23 +498,23 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			a.moveCursor(-a.takeVimCount(1) * 3)
 			return
 		case "tab":
-			a.ui.vimCount = 0
-			if a.ui.page == pageAgents {
+			a.ui.setVimCount(0)
+			if a.ui.onPage(pageAgents) {
 				a.moveCursor(1)
 			}
 			return
 		case "backspace", "ctrl+o", "alt+o", "ctrl+shift+o":
-			a.ui.vimCount = 0
+			a.ui.setVimCount(0)
 			if k.Name != "backspace" {
 				a.navBack()
 				return
 			}
 		case "ctrl+i", "alt+i", "ctrl+shift+i":
-			a.ui.vimCount = 0
+			a.ui.setVimCount(0)
 			a.navForward()
 			return
 		case "enter":
-			a.ui.vimCount = 0
+			a.ui.setVimCount(0)
 		}
 	}
 

@@ -15,7 +15,7 @@ import (
 func (a *App) mainSize() (w, h, fullW int) {
 	sw, sh := a.screen.Size()
 	w = sw - a.sideTabsWidth(sw)
-	if a.ui.inspectorOpen && w >= 86 {
+	if a.ui.isInspectorOpen() && w >= 86 {
 		w -= 36
 	}
 	return w, sh, sw
@@ -60,7 +60,7 @@ func (a *App) pasteBeside(rec domain.Record) (param, id string) {
 	return "afterId", rec.ID
 }
 
-func (a *App) tasksModalOpen() bool { return a.ui.overlay == overlayTasks }
+func (a *App) tasksModalOpen() bool { return a.ui.showsOverlay(overlayTasks) }
 
 func (a *App) openTasksModal() {
 	a.resetPrefixes()
@@ -70,10 +70,10 @@ func (a *App) openTasksModal() {
 func (a *App) closeTasksModal() { a.tellModal(overlayTasks, tasks.CloseModal()) }
 
 func (a *App) activeTodayFilterDate() string {
-	if a.ui.page == pageToday || a.ui.overlay == overlayToday {
+	if a.ui.onPage(pageToday) || a.ui.showsOverlay(overlayToday) {
 		return a.activeTodayDate()
 	}
-	if a.ui.page == pageTasks {
+	if a.ui.onPage(pageTasks) {
 		f := a.tasksFacts()
 		if f.Extra["todayView"] == domain.TodayViewCreatedModified {
 			return ""
@@ -87,7 +87,7 @@ func (a *App) hubAction(id string, args map[string]any) bool {
 	if !strings.HasPrefix(id, "task.hub_") {
 		return false
 	}
-	if (id == "task.hub_compose" || id == "task.hub_pick_target") && (a.ui.page != pageTasks || a.tasksModalOpen()) {
+	if (id == "task.hub_compose" || id == "task.hub_pick_target") && (!a.ui.onPage(pageTasks) || a.tasksModalOpen()) {
 		a.setStatus("Select a task and open the hub (g H, 88 columns)", false)
 		return true
 	}
@@ -168,28 +168,8 @@ func (a *App) insertTaskForPage(p page.Page, e page.InsertTask) {
 	if len(allSibs) == 0 {
 		allSibs = a.ui.cachedTasks()
 	}
-	var siblings []domain.Record
-	inserted := false
-	for _, t := range allSibs {
-		if t.StringProp("parentId") != e.ParentID {
-			continue
-		}
-		if t.ID == e.AnchorID && e.Above {
-			siblings = append(siblings, newRec)
-			inserted = true
-		}
-		siblings = append(siblings, t)
-		if t.ID == e.AnchorID && !e.Above {
-			siblings = append(siblings, newRec)
-			inserted = true
-		}
-	}
-	if !inserted {
-		siblings = append(siblings, newRec)
-	}
-	for i, sib := range siblings {
-		_, _ = a.store.SetProperty(ctx, sib.Ref(), "order", (i+1)*10)
-	}
+	siblings := slices.DeleteFunc(slices.Clone(allSibs), func(t domain.Record) bool { return t.StringProp("parentId") != e.ParentID })
+	a.renumber(ctx, placeBeside(siblings, newRec, e.AnchorID, e.Above))
 	a.refreshCacheIfNeeded()
 	a.do(p, page.Created{Record: newRec})
 }

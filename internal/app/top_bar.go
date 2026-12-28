@@ -281,11 +281,11 @@ func (a *App) untabbedPage(pal render.Palette) topBadge {
 
 // topBadges are the badges at the right, the outermost first.
 func (a *App) topBadges(pal render.Palette, facts domain.Facts) []topBadge {
-	mode := topBadge{label: strings.ToUpper(a.ui.majorMode), id: "mode", fg: pal.Cyan, bg: pal.SurfaceHi}
+	mode := topBadge{label: strings.ToUpper(a.ui.currentMajorMode()), id: "mode", fg: pal.Cyan, bg: pal.SurfaceHi}
 	switch {
-	case a.ui.majorMode == "insert":
+	case a.ui.typing():
 		mode.fg, mode.bg = pal.Bg, pal.Emerald
-	case a.ui.majorMode == "terminal":
+	case a.ui.inTerminal():
 		mode.label, mode.fg, mode.bg = ptyModeLabel, pal.Bg, pal.Amber
 	case facts.MajorMode == "live":
 		mode.label, mode.fg, mode.bg = "LIVE (ctrl+g)", pal.Bg, pal.Focus
@@ -311,17 +311,17 @@ func (a *App) topBadges(pal render.Palette, facts domain.Facts) []topBadge {
 	if b, any := a.recordTimeOverlayBadge(pal); any {
 		out = append(out, b)
 	}
-	if a.ui.activeProjectFilter != "" {
-		b := topBadge{label: "@ " + a.ui.activeProjectFilter, fg: pal.Bg, bg: pal.Cyan}
-		if proj, ok := a.projectByID(a.ui.activeProjectFilter); ok {
+	if a.ui.activeProject() != "" {
+		b := topBadge{label: "@ " + a.ui.activeProject(), fg: pal.Bg, bg: pal.Cyan}
+		if proj, ok := a.projectByID(a.ui.activeProject()); ok {
 			icon, col, _ := a.projectVisual(proj, pal)
 			b.label, b.bg = icon+" "+truncateTitle(proj.Title(), 18), col
 		}
 		out = append(out, b)
 	}
-	if a.ui.activeTagFilter != "" {
-		col, _ := a.tagColor(a.ui.activeTagFilter, pal)
-		out = append(out, topBadge{label: "#" + a.ui.activeTagFilter, fg: pal.Bg, bg: col})
+	if a.ui.activeTag() != "" {
+		col, _ := a.tagColor(a.ui.activeTag(), pal)
+		out = append(out, topBadge{label: "#" + a.ui.activeTag(), fg: pal.Bg, bg: col})
 	}
 	return out
 }

@@ -252,12 +252,12 @@ func TestUniversalStarBindingAndThreeViewCycleModal(t *testing.T) {
 
 	// Pressing `.` focuses a dot inside the modal and `enter` opens that dot's standard page!
 	a.HandleKeyForTest(keymap.Key{Name: ".", Rune: '.'})
-	if !a.ui.dots.HasFocus() {
+	if !a.dots.HasFocus() {
 		t.Fatalf("`.` inside card modal must focus linked dot")
 	}
 	// Step until we reach the linked document dot (or verify first dot opens cleanly)
-	for i := 0; i < a.ui.dots.Count(); i++ {
-		if d, ok := a.ui.dots.Focused(); ok && d.Ref == doc.Ref() {
+	for i := 0; i < a.dots.Count(); i++ {
+		if d, ok := a.dots.Focused(); ok && d.Ref == doc.Ref() {
 			break
 		}
 		a.HandleKeyForTest(keymap.Key{Name: ".", Rune: '.'})

@@ -106,13 +106,13 @@ func (a *App) liveActionKeys(evalFacts domain.Facts) map[string]string {
 
 func (a *App) overlayActionItems(facts domain.Facts) []overlayActionItem {
 	allSpecs := a.dispatcher.AllActionSpecs(context.Background())
-	query := a.ui.overlayBuf.String()
+	query := a.ui.overlayBuffer().String()
 	isActions := a.ui.currentOverlay() == overlayActions
 
 	evalFacts := facts
 	ownModes := slices.Clone(facts.MinorModes)
 	var parentModes [][]string
-	if dot, ok := a.ui.dots.Focused(); ok {
+	if dot, ok := a.dots.Focused(); ok {
 		target, targetOK := a.dotActionTarget()
 		evalFacts.FocusedKind = dot.Kind
 		evalFacts.FocusedID = dot.Ref.ID

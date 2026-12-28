@@ -102,7 +102,7 @@ func (a *App) paneScroll(id string) (off, history int) {
 	return a.terms.scrollInfo(id)
 }
 
-func (a *App) paneLayout() string { return a.ui.muxLayout }
+func (a *App) paneLayout() string { return a.ui.paneLayout() }
 
 // reconcileExitedPanes handles exited terminals according to setting:ui.pane_on_exit:
 // - always auto-detaches if the user was attached to a pane whose process exited;
@@ -196,8 +196,8 @@ func (a *App) quickSpawnAndAttachTerminal(taskID string) {
 // drawPageTerminal keeps a page's terminal for renderTermViewports. It is live only if keys
 // go to it now.
 func (a *App) drawPageTerminal(t page.Terminal, pal render.Palette) {
-	focused := t.Focused && a.ui.overlay == overlayNone
-	attached := a.ui.activeTermPaneID
+	focused := t.Focused && !a.ui.hasOverlay()
+	attached := a.ui.attachedPane()
 	hdrBG := pal.Surface
 	if focused {
 		hdrBG = pal.FocusBg
@@ -210,7 +210,7 @@ func (a *App) drawPageTerminal(t page.Terminal, pal render.Palette) {
 		bg:         a.queueBg(t.Pane, pal),
 		headerBG:   hdrBG,
 		focused:    focused,
-		live:       focused && a.ui.majorMode == "terminal" && (attached == "" || attached == t.Pane),
+		live:       focused && a.ui.inTerminal() && (attached == "" || attached == t.Pane),
 		label:      "pane",
 	})
 }

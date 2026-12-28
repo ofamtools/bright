@@ -27,29 +27,29 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		if a.dotStyle() == domain.DotStyleOff {
 			return dispatch.Result{Message: "Dots hidden · g D to change style"}, true, nil
 		}
-		if err := a.ui.dots.Error(); err != "" {
+		if err := a.dots.Error(); err != "" {
 			return dispatch.Result{}, true, fmt.Errorf("dots unavailable: %s", err)
 		}
-		if a.ui.dots.IsLoading() {
+		if a.dots.IsLoading() {
 			return dispatch.Result{Message: "Loading linked dots…"}, true, nil
 		}
 		delta := 1
 		if actionID == "dot.prev" {
 			delta = -1
 		}
-		if !a.ui.dots.Step(delta) {
+		if !a.dots.Step(delta) {
 			rec, _ := a.focusedRecord()
 			return dispatch.Result{Message: "No linked dots on " + rec.Title()}, true, nil
 		}
 		a.setStatus("", false)
 		return dispatch.Result{}, true, nil
 	case "dot.clear":
-		a.ui.dots.ClearFocus()
+		a.dots.ClearFocus()
 		return dispatch.Result{Message: "Cleared dot focus"}, true, nil
 	case "dot.open":
 		ref := domain.Ref{Kind: domain.FormatValue(args["kind"]), ID: domain.FormatValue(args["id"])}
 		if ref == (domain.Ref{}) {
-			dot, ok := a.ui.dots.Focused()
+			dot, ok := a.dots.Focused()
 			if !ok {
 				return dispatch.Result{Message: "No focused dot"}, true, nil
 			}
@@ -70,10 +70,10 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return dispatch.Result{}, true, nil
 	case "ui.page.prev":
 		a.stepPage(-1)
-		return dispatch.Result{Message: "Page -> " + string(a.ui.page)}, true, nil
+		return dispatch.Result{Message: "Page -> " + string(a.ui.currentPage())}, true, nil
 	case "ui.page.next":
 		a.stepPage(1)
-		return dispatch.Result{Message: "Page -> " + string(a.ui.page)}, true, nil
+		return dispatch.Result{Message: "Page -> " + string(a.ui.currentPage())}, true, nil
 	case "ui.page.place":
 		res, err := a.openPagePlace(domain.FormatValue(args["place"]))
 		return res, true, err
@@ -293,30 +293,26 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		a.ui.openCommandList(overlayActions)
 		return dispatch.Result{Message: "Opened contextual actions"}, true, nil
 	case "ui.help.open":
-		a.ui.overlay = overlayHelp
-		a.ui.overlayInsert = false
-		a.ui.overlayIdx = 0
+		a.ui.setOverlay(overlayHelp)
+		a.ui.setOverlayInsert(false)
+		a.ui.resetOverlayIndex()
 		return dispatch.Result{Message: "Opened contextual help"}, true, nil
 	case "ui.sandbox.open", sandbox.BindAction:
 		return a.handleSandboxAction(actionID, args)
 	case "ui.inspector.toggle":
-		a.ui.inspectorOpen = !a.ui.inspectorOpen
-		return dispatch.Result{Message: fmt.Sprintf("Inspector=%v", a.ui.inspectorOpen)}, true, nil
+		a.ui.toggleInspector()
+		return dispatch.Result{Message: fmt.Sprintf("Inspector=%v", a.ui.isInspectorOpen())}, true, nil
 	case "ui.inspector.pin":
 		if unpin, _ := args["unpin"].(bool); unpin {
-			a.ui.inspectorPinned = false
-			a.ui.inspectorPinRef = domain.Ref{}
+			a.ui.unpinInspector()
 			return dispatch.Result{Message: "Inspector unpinned (following focus)"}, true, nil
 		}
 		if k, id := strings.TrimSpace(domain.FormatValue(args["kind"])), strings.TrimSpace(domain.FormatValue(args["id"])); k != "" && id != "" {
-			a.ui.inspectorOpen = true
-			a.ui.inspectorPinned = true
-			a.ui.inspectorPinRef = domain.Ref{Kind: k, ID: id}
+			a.ui.pinInspector(domain.Ref{Kind: k, ID: id})
 			return dispatch.Result{Message: fmt.Sprintf("Inspector pinned to %s:%s (g i unpin)", k, id)}, true, nil
 		}
-		if a.ui.inspectorPinned {
-			a.ui.inspectorPinned = false
-			a.ui.inspectorPinRef = domain.Ref{}
+		if a.ui.isInspectorPinned() {
+			a.ui.unpinInspector()
 			return dispatch.Result{Message: "Inspector unpinned (following focus)"}, true, nil
 		}
 		rec, ok := a.focusedRecord()
@@ -324,9 +320,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			return dispatch.Result{Message: "Nothing focused to pin in Inspector"}, true, nil
 		}
 		a.rememberVirtualFS(rec)
-		a.ui.inspectorOpen = true
-		a.ui.inspectorPinned = true
-		a.ui.inspectorPinRef = rec.Ref()
+		a.ui.pinInspector(rec.Ref())
 		return dispatch.Result{Message: "Inspector pinned to " + truncateTitle(rec.Title(), 36) + " (g i unpin)"}, true, nil
 	case "ui.tasks_drawer.toggle":
 		if a.tasksModalOpen() {
@@ -336,25 +330,25 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		a.openTasksModal()
 		return dispatch.Result{Message: "Tasks modal focused (o/O/enter edit · esc/T close)"}, true, nil
 	case "ui.search.open":
-		a.ui.searchEditing = true
+		a.ui.setSearchEditing(true)
 		return dispatch.Result{Message: "Filter mode"}, true, nil
 	case "ui.filter_tag":
 		if tagArg, ok := args["tag"].(string); ok && strings.TrimSpace(tagArg) != "" {
-			a.ui.activeTagFilter = domain.NormalizeTagName(tagArg)
+			a.ui.setTagFilter(domain.NormalizeTagName(tagArg))
 			a.reloadCache()
-			return dispatch.Result{Message: "Filtered by #" + a.ui.activeTagFilter}, true, nil
+			return dispatch.Result{Message: "Filtered by #" + a.ui.activeTag()}, true, nil
 		}
 		a.openTagFilterPicker()
 		return dispatch.Result{Message: "Tag filter picker"}, true, nil
 	case "ui.filter_project":
 		if projArg, ok := args["project"].(string); ok && strings.TrimSpace(projArg) != "" {
-			a.ui.activeProjectFilter = strings.TrimSpace(projArg)
+			a.ui.setProjectFilter(strings.TrimSpace(projArg))
 			a.reloadCache()
-			if proj, found := a.projectByID(a.ui.activeProjectFilter); found {
+			if proj, found := a.projectByID(a.ui.activeProject()); found {
 				icon, _, _ := a.projectVisual(proj, a.ui.currentPalette())
 				return dispatch.Result{Message: "Scoped to " + icon + " " + proj.Title()}, true, nil
 			}
-			return dispatch.Result{Message: "Scoped to project " + a.ui.activeProjectFilter}, true, nil
+			return dispatch.Result{Message: "Scoped to project " + a.ui.activeProject()}, true, nil
 		}
 		a.openProjectFilterPicker()
 		return dispatch.Result{Message: "Project filter picker"}, true, nil
@@ -392,7 +386,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 				rec, ok := a.focusedRecord()
 				a.performPaste(explicit, rec, ok)
 			}
-			return dispatch.Result{Message: a.ui.statusMsg}, true, nil
+			msg, _ := a.ui.status()
+			return dispatch.Result{Message: msg}, true, nil
 		}
 		if domain.Truthy(args["quick"]) && a.registersEnabled() && a.inputMode() == "insert" {
 			a.closeInputPrefixPopup()
@@ -462,20 +457,17 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 				target = p
 			}
 		}
-		if a.ui.overlay != overlayCard && a.ui.page != pageFeed {
-			a.ui.page = pageAgents
+		if !a.ui.showsOverlay(overlayCard) && !a.ui.onPage(pageFeed) {
+			a.ui.standOn(pageAgents)
 		}
 		a.terms.clearScroll(target.ID)
-		a.ui.activeTermPaneID = target.ID
-		a.ui.majorMode = "terminal"
+		a.ui.attachTerminal(target.ID)
 		return dispatch.Result{Message: "Attached live PTY " + target.Title + " (" + a.muxLeader() + " d to detach)"}, true, nil
 	case "pane.detach":
-		a.ui.majorMode = "normal"
-		a.ui.activeTermPaneID = ""
-		a.ui.leaderPending = false
+		a.ui.detachTerminal()
 		return dispatch.Result{Message: "Detached from live PTY"}, true, nil
 	case "pane.cycle_view":
-		if a.ui.overlay == overlayCard {
+		if a.ui.showsOverlay(overlayCard) {
 			a.tellModal(overlayCard, feed.CycleView())
 			f, _ := a.modalFacts(overlayCard)
 			return dispatch.Result{Message: "Expanded pane view -> " + f.Extra["viewLabel"]}, true, nil
@@ -487,7 +479,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		a.tell(pageFeed, feed.CycleCardView(rec))
 		return dispatch.Result{Message: "Pane view -> " + a.feedFacts().Extra["lastLabel"]}, true, nil
 	case "pane.zoom":
-		if a.ui.overlay == overlayCard {
+		if a.ui.showsOverlay(overlayCard) {
 			a.tellModal(overlayCard, feed.Zoom())
 			return dispatch.Result{Message: fmt.Sprintf("Expanded card zoom=%v", a.cardModalZoomed())}, true, nil
 		}
@@ -499,15 +491,15 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		layouts := []string{"grid", "columns", "stack", "focus"}
 		next := layouts[0]
 		for i, l := range layouts {
-			if l == a.ui.muxLayout {
+			if l == a.ui.paneLayout() {
 				next = layouts[(i+1)%len(layouts)]
 				break
 			}
 		}
-		a.ui.muxLayout = next
+		a.ui.setMuxLayout(next)
 		return dispatch.Result{Message: "Mux layout -> " + next}, true, nil
 	case "turn.cycle_view":
-		if a.ui.overlay == overlayCard {
+		if a.ui.showsOverlay(overlayCard) {
 			a.tellModal(overlayCard, feed.CycleView())
 			f, _ := a.modalFacts(overlayCard)
 			return dispatch.Result{Message: "Expanded card view -> " + f.Extra["viewLabel"]}, true, nil
@@ -614,8 +606,8 @@ func (a *App) toggleFeedExpand(rec domain.Record, ok bool) {
 	if !ok || (rec.Kind != "turn" && rec.Kind != "pane") {
 		return
 	}
-	if a.ui.page == pageFeed || rec.Kind == "pane" {
-		if a.ui.overlay == overlayCard && a.cardModalRef() == rec.Ref() {
+	if a.ui.onPage(pageFeed) || rec.Kind == "pane" {
+		if a.ui.showsOverlay(overlayCard) && a.cardModalRef() == rec.Ref() {
 			a.closeCardModal()
 			a.setStatus("Collapsed "+rec.ID, false)
 			return
@@ -623,8 +615,7 @@ func (a *App) toggleFeedExpand(rec domain.Record, ok bool) {
 		a.openCardModal(rec)
 		return
 	}
-	a.ui.feedExpanded[rec.ID] = !a.ui.feedExpanded[rec.ID]
-	if a.ui.feedExpanded[rec.ID] {
+	if a.ui.toggleExpanded(rec.ID) {
 		a.setStatus("Expanded "+rec.ID+" (space/enter collapse · v open live pane)", false)
 	} else {
 		a.setStatus("Collapsed "+rec.ID, false)
