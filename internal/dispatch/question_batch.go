@@ -96,23 +96,7 @@ func (d *Dispatcher) dispatchQuestionAskBatch(ctx context.Context, actionID stri
 		if err != nil {
 			return Result{}, err
 		}
-		var parentRefs []domain.Ref
-		if taskID != "" {
-			tRef := domain.Ref{Kind: "task", ID: taskID}
-			_, _ = d.store.Relate(ctx, tRef, "asks", rec.Ref(), nil)
-			parentRefs = append(parentRefs, tRef)
-		}
-		if paneID != "" {
-			pRef := domain.Ref{Kind: "pane", ID: paneID}
-			_, _ = d.store.Relate(ctx, pRef, "captured", rec.Ref(), nil)
-			parentRefs = append(parentRefs, pRef)
-		}
-		if laneID != "" {
-			lRef := domain.Ref{Kind: "lane", ID: laneID}
-			_, _ = d.store.Relate(ctx, lRef, "asks", rec.Ref(), nil)
-			parentRefs = append(parentRefs, lRef)
-		}
-		d.applyInheritedProjects(ctx, rec, explicitProjects, parentRefs...)
+		d.attachQuestionRelations(ctx, rec, taskID, paneID, laneID, explicitProjects)
 		if fresh, ferr := d.store.Get(ctx, rec.Ref()); ferr == nil {
 			rec = fresh
 		}

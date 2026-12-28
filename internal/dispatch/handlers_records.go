@@ -15,19 +15,6 @@ import (
 
 func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, args map[string]any) (Result, bool, error) {
 	switch actionID {
-	case "record.list":
-		recs, err := d.store.List(ctx, domain.Query{
-			Kind:            strArg(args, "kind"),
-			Search:          strArg(args, "search"),
-			Tag:             strArg(args, "tag"),
-			Limit:           intArg(args, "limit"),
-			IncludeArchived: boolArg(args, "includeArchived", false),
-		})
-		if err != nil {
-			return Result{}, true, err
-		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("%d record(s)", len(recs)), Data: recs}, true, nil
-
 	case "record.show":
 		ref := domain.Ref{Kind: strArg(args, "kind"), ID: strArg(args, "id")}
 		rec, err := d.store.Get(ctx, ref)
@@ -69,36 +56,22 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 			return res, true, err
 		}
 		var parentRefs []domain.Ref
-		if tid := strings.TrimSpace(rec.StringProp("taskId")); tid != "" {
-			parentRefs = append(parentRefs, domain.Ref{Kind: "task", ID: tid})
-		}
-		if pid := strings.TrimSpace(rec.StringProp("parentId")); pid != "" {
-			parentRefs = append(parentRefs, domain.Ref{Kind: kind, ID: pid})
+		for _, spec := range [][2]string{
+			{"taskId", "task"}, {"parentId", kind}, {"paneId", "pane"}, {"orchestratorPaneId", "pane"},
+			{"laneId", "lane"}, {"runId", "run"}, {"worktreeId", "worktree"}, {"repoId", "repo"},
+		} {
+			if id := strings.TrimSpace(rec.StringProp(spec[0])); id != "" {
+				parentRefs = append(parentRefs, domain.Ref{Kind: spec[1], ID: id})
+			}
 		}
 		if paneID := strings.TrimSpace(rec.StringProp("paneId")); paneID != "" {
-			parentRefs = append(parentRefs, domain.Ref{Kind: "pane", ID: paneID})
 			switch rec.Kind {
 			case "document", "page", "link", "pr", "context", "decision", "question", "service", "summary_report", "checklist":
 				d.relatePaneArtifact(ctx, paneID, rec.Ref())
 			}
 		}
-		if orchID := strings.TrimSpace(rec.StringProp("orchestratorPaneId")); orchID != "" {
-			parentRefs = append(parentRefs, domain.Ref{Kind: "pane", ID: orchID})
-		}
-		if laneID := strings.TrimSpace(rec.StringProp("laneId")); laneID != "" {
-			parentRefs = append(parentRefs, domain.Ref{Kind: "lane", ID: laneID})
-		}
-		if rid := strings.TrimSpace(rec.StringProp("runId")); rid != "" {
-			parentRefs = append(parentRefs, domain.Ref{Kind: "run", ID: rid})
-		}
-		if wid := strings.TrimSpace(rec.StringProp("worktreeId")); wid != "" {
-			parentRefs = append(parentRefs, domain.Ref{Kind: "worktree", ID: wid})
-		}
-		if repoID := strings.TrimSpace(rec.StringProp("repoId")); repoID != "" {
-			parentRefs = append(parentRefs, domain.Ref{Kind: "repo", ID: repoID})
-		}
 		for _, pid := range d.applyInheritedProjects(ctx, rec, explicitProjs, parentRefs...) {
-			if rec.Kind == "dir" { // the project lists its folders too
+			if rec.Kind == "dir" {
 				d.onAttachedToProject(ctx, rec.Ref(), domain.Ref{Kind: "project", ID: pid})
 			}
 		}
@@ -155,40 +128,13 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Set %s.%s", rec.Ref(), key), Done: rec, Warnings: warnings}, true, nil
 
-	case "record.toggle_star", "record.toggle_pin":
-		prop := "starred"
-		if actionID == "record.toggle_pin" {
-			prop = "pinned"
-		}
-		ref := domain.Ref{Kind: strArg(args, "kind"), ID: strArg(args, "id")}
-		if ref.IsZero() {
-			return Result{}, true, errors.New("kind and id are required")
-		}
-		rec, err := d.store.Get(ctx, ref)
-		if err != nil {
-			return Result{}, true, err
-		}
-		next := !rec.BoolProp(prop)
-		updated, err := d.setPropertyWithRules(ctx, rec.Ref(), prop, next)
-		if err != nil {
-			return Result{}, true, err
-		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("%s %s=%v", rec.Ref(), prop, next), Done: updated}, true, nil
-
 	case "record.delete":
 		ref := domain.Ref{Kind: strArg(args, "kind"), ID: strArg(args, "id")}
 		permanent := boolArg(args, "permanent", false)
-		closedLive := false
-		if ref.Kind == "pane" && d.mux != nil {
-			if err := d.mux.Close(ref.ID); err == nil {
-				closedLive = true
-			}
-		}
+		closedLive := ref.Kind == "pane" && d.mux != nil && d.mux.Close(ref.ID) == nil
 		if permanent {
-			if err := d.store.Delete(ctx, ref); err != nil {
-				if !(closedLive && errors.Is(err, store.ErrNotFound)) {
-					return Result{}, true, err
-				}
+			if err := d.store.Delete(ctx, ref); err != nil && !(closedLive && errors.Is(err, store.ErrNotFound)) {
+				return Result{}, true, err
 			}
 			if closedLive {
 				return Result{ActionID: actionID, Message: fmt.Sprintf("Killed & permanently deleted %s", ref), Done: ref}, true, nil
@@ -197,9 +143,7 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 		}
 		if ref.Kind == "pane" {
 			rec, err := d.store.Patch(ctx, ref, map[string]any{
-				"archived":   true,
-				"archivedAt": time.Now().UTC().Format(time.RFC3339),
-				"runStatus":  "archived",
+				"archived": true, "archivedAt": time.Now().UTC().Format(time.RFC3339), "runStatus": "archived",
 			})
 			if err != nil {
 				if closedLive && errors.Is(err, store.ErrNotFound) {
@@ -214,51 +158,19 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 		}
 		if ref.Kind == "lane" {
 			allLanes, _ := d.store.List(ctx, domain.Query{Kind: "lane", Limit: 5000})
-			activeLanes := make([]domain.Record, 0, len(allLanes))
+			var active []domain.Record
 			for _, l := range allLanes {
 				if !l.BoolProp("archived") {
-					activeLanes = append(activeLanes, l)
+					active = append(active, l)
 				}
 			}
-			postOrder := domain.BuildLaneForest(activeLanes).PostOrder(ref.ID)
-			if len(postOrder) > 1 {
-				refs := make([]domain.Ref, len(postOrder))
-				for i, l := range postOrder {
-					refs[i] = l.Ref()
-				}
-				archived, err := d.store.ArchiveBatch(ctx, refs)
-				if err != nil {
-					return Result{}, true, err
-				}
-				if len(archived) > 0 {
-					rootRec := archived[len(archived)-1]
-					return Result{
-						ActionID: actionID,
-						Message:  fmt.Sprintf("Archived %s + %d sublane(s) bottom-up (u to undo all %d)", ref, len(archived)-1, len(archived)),
-						Done:     rootRec,
-					}, true, nil
-				}
+			if res, ok, err := d.archiveSubtreeBatch(ctx, actionID, ref, "sublane", domain.BuildLaneForest(active).PostOrder(ref.ID)); ok || err != nil {
+				return res, true, err
 			}
 		}
 		if ref.Kind == "task" && d.taskCascadeArchiveEnabled(ctx) {
-			postOrder := d.collectTaskArchivePostOrder(ctx, ref.ID)
-			if len(postOrder) > 1 {
-				refs := make([]domain.Ref, len(postOrder))
-				for i, t := range postOrder {
-					refs[i] = t.Ref()
-				}
-				archived, err := d.store.ArchiveBatch(ctx, refs)
-				if err != nil {
-					return Result{}, true, err
-				}
-				if len(archived) > 0 {
-					rootRec := archived[len(archived)-1]
-					return Result{
-						ActionID: actionID,
-						Message:  fmt.Sprintf("Archived %s + %d subtask(s) bottom-up (u to undo all %d)", ref, len(archived)-1, len(archived)),
-						Done:     rootRec,
-					}, true, nil
-				}
+			if res, ok, err := d.archiveSubtreeBatch(ctx, actionID, ref, "subtask", d.collectTaskArchivePostOrder(ctx, ref.ID)); ok || err != nil {
+				return res, true, err
 			}
 		}
 		rec, err := d.store.Archive(ctx, ref)
@@ -293,13 +205,8 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Duplicated -> %s", dup.Ref()), Done: dup}, true, nil
 
 	case "record.rename":
-		oldKind := strArg(args, "kind")
-		oldID := strArg(args, "id")
-		newID := strArg(args, "newId")
-		newKind := strArg(args, "newKind")
-		if newKind == "" {
-			newKind = oldKind
-		}
+		oldKind, oldID, newID := strArg(args, "kind"), strArg(args, "id"), strArg(args, "newId")
+		newKind := cmp.Or(strArg(args, "newKind"), oldKind)
 		if oldKind == "" || oldID == "" || newID == "" {
 			return Result{}, true, errors.New("kind, id, and newId are required")
 		}
@@ -323,26 +230,18 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 		reg := strArg(args, "register")
 		if d.registers != nil {
 			cloned := rec.Clone()
-			rk := domain.RegisterRecord
-			tok := ""
+			rk, tok := domain.RegisterRecord, ""
 			if rec.Kind == "attachment" {
 				rk = domain.RegisterAttachment
-				if p := strings.TrimSpace(rec.StringProp("path")); p != "" {
-					tok = "@" + p
-				}
 			} else if rec.Kind == "file" || rec.Kind == "dir" {
 				rk = domain.RegisterFile
+			}
+			if rk != domain.RegisterRecord {
 				if p := strings.TrimSpace(rec.StringProp("path")); p != "" {
 					tok = "@" + p
 				}
 			}
-			d.storeRegister(ctx, reg, domain.RegisterEntry{
-				Kind:   rk,
-				Text:   copied,
-				Token:  tok,
-				Label:  rec.Title(),
-				Record: &cloned,
-			})
+			d.storeRegister(ctx, reg, domain.RegisterEntry{Kind: rk, Text: copied, Token: tok, Label: rec.Title(), Record: &cloned})
 		}
 		if reg != domain.RegBlackHole {
 			copyClipboardAsync(copied)
@@ -350,12 +249,8 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Copied %s: %s", rec.Kind, rec.Title()), Done: rec}, true, nil
 
 	case "record.paste":
-		kind := strings.TrimSpace(strArg(args, "kind"))
-		id := strings.TrimSpace(strArg(args, "id"))
-		afterID := strings.TrimSpace(strArg(args, "afterId"))
-		text := strings.TrimSpace(strArg(args, "text"))
-		intoID := strings.TrimSpace(strArg(args, "parentId"))
-
+		kind, id := strings.TrimSpace(strArg(args, "kind")), strings.TrimSpace(strArg(args, "id"))
+		afterID, text, intoID := strings.TrimSpace(strArg(args, "afterId")), strings.TrimSpace(strArg(args, "text")), strings.TrimSpace(strArg(args, "parentId"))
 		var cpProps map[string]any
 		if kind != "" && id != "" {
 			orig, err := d.store.Get(ctx, domain.Ref{Kind: kind, ID: id})
@@ -364,23 +259,17 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 			}
 			cpProps = orig.Clone().Props
 		} else if text != "" {
-			if kind == "" {
-				kind = "task"
-			}
+			kind = cmp.Or(kind, "task")
 			cpProps = map[string]any{"title": text}
 			if kind == "task" {
-				cpProps["body"] = text
-				cpProps["status"] = "todo"
+				cpProps["body"], cpProps["status"] = text, "todo"
 			}
 		} else {
 			return Result{}, true, errors.New("nothing to paste (provide kind+id or text)")
 		}
-
 		if kind == "task" && cmp.Or(intoID, afterID) != "" {
 			if anchor, err := d.store.Get(ctx, domain.Ref{Kind: "task", ID: cmp.Or(intoID, afterID)}); err == nil {
-				parentID := anchor.StringProp("parentId")
-				level := max(1, anchor.IntProp("level"))
-				order := anchor.IntProp("order") + 1
+				parentID, level, order := anchor.StringProp("parentId"), max(1, anchor.IntProp("level")), anchor.IntProp("order")+1
 				if intoID != "" {
 					parentID, level, order = anchor.ID, level+1, 1
 				}
@@ -391,12 +280,9 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 						}
 					}
 				}
-				cpProps["parentId"] = parentID
-				cpProps["level"] = level
-				cpProps["order"] = order
+				cpProps["parentId"], cpProps["level"], cpProps["order"] = parentID, level, order
 			}
 		}
-
 		pasted, err := d.store.Create(ctx, kind, "", cpProps)
 		if err != nil {
 			return Result{}, true, err
@@ -419,8 +305,7 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 		return Result{ActionID: actionID, Message: msg}, true, nil
 
 	case "relation.add":
-		from := domain.Ref{Kind: strArg(args, "fromKind"), ID: strArg(args, "fromId")}
-		to := domain.Ref{Kind: strArg(args, "toKind"), ID: strArg(args, "toId")}
+		from, to := domain.Ref{Kind: strArg(args, "fromKind"), ID: strArg(args, "fromId")}, domain.Ref{Kind: strArg(args, "toKind"), ID: strArg(args, "toId")}
 		rel, err := d.store.Relate(ctx, from, strArg(args, "edge"), to, nil)
 		if err != nil {
 			return Result{}, true, err
@@ -429,9 +314,7 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Related %s -[%s]-> %s", from, rel.Edge, to), Done: rel}, true, nil
 
 	case "relation.remove":
-		from := domain.Ref{Kind: strArg(args, "fromKind"), ID: strArg(args, "fromId")}
-		to := domain.Ref{Kind: strArg(args, "toKind"), ID: strArg(args, "toId")}
-		edge := strArg(args, "edge")
+		from, to, edge := domain.Ref{Kind: strArg(args, "fromKind"), ID: strArg(args, "fromId")}, domain.Ref{Kind: strArg(args, "toKind"), ID: strArg(args, "toId")}, strArg(args, "edge")
 		if err := d.store.Unrelate(ctx, from, edge, to); err != nil {
 			return Result{}, true, err
 		}
@@ -439,23 +322,14 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 
 	case "record.graph":
 		ref := domain.Ref{Kind: strArg(args, "kind"), ID: strArg(args, "id")}
-		depth := intArg(args, "depth")
-		if depth <= 0 {
-			depth = 2
-		}
-		g, err := d.store.ConnectedGraph(ctx, ref, depth)
+		g, err := d.store.ConnectedGraph(ctx, ref, cmp.Or(max(0, intArg(args, "depth")), 2))
 		if err != nil {
 			return Result{}, true, err
 		}
-		return Result{
-			ActionID: actionID,
-			Message:  fmt.Sprintf("%s: %d direct, %d indirect connected record(s)", ref, len(g.Direct), len(g.Indirect)),
-			Data:     g,
-		}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("%s: %d direct, %d indirect connected record(s)", ref, len(g.Direct), len(g.Indirect)), Data: g}, true, nil
 
 	case "relation.list":
-		ref := domain.Ref{Kind: strArg(args, "kind"), ID: strArg(args, "id")}
-		rels, err := d.store.Related(ctx, ref, strArg(args, "edge"))
+		rels, err := d.store.Related(ctx, domain.Ref{Kind: strArg(args, "kind"), ID: strArg(args, "id")}, strArg(args, "edge"))
 		if err != nil {
 			return Result{}, true, err
 		}
@@ -466,32 +340,14 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 		if kind == "" {
 			return Result{}, true, errors.New("kind is required")
 		}
-		plural := strArg(args, "plural")
-		if plural == "" {
-			plural = strings.ToUpper(kind[:1]) + kind[1:] + "s"
-		}
-		icon := strArg(args, "icon")
-		if icon == "" {
-			icon = "◆"
-		}
-		color := strArg(args, "color")
-		if color == "" {
-			color = "cyan"
-		}
+		plural := cmp.Or(strArg(args, "plural"), strings.ToUpper(kind[:1])+kind[1:]+"s")
 		label := strArg(args, "labelProp")
 		rec, err := d.store.Upsert(ctx, "noun", kind, map[string]any{
-			"title":       plural,
-			"labelProp":   label,
-			"plural":      plural,
-			"icon":        icon,
-			"color":       color,
-			"minorMode":   strArg(args, "minorMode"),
-			"description": strArg(args, "description"),
-			"columns":     []string{label, "status"},
-			"properties": []map[string]any{
-				{"name": label, "type": "string"},
-				{"name": "status", "type": "string"},
-			},
+			"title": plural, "labelProp": label, "plural": plural,
+			"icon": cmp.Or(strArg(args, "icon"), "◆"), "color": cmp.Or(strArg(args, "color"), "cyan"),
+			"minorMode": strArg(args, "minorMode"), "description": strArg(args, "description"),
+			"columns":    []string{label, "status"},
+			"properties": []map[string]any{{"name": label, "type": "string"}, {"name": "status", "type": "string"}},
 		})
 		if err != nil {
 			return Result{}, true, err
@@ -507,9 +363,7 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 
 	case "noun.missing_action":
 		kind := strings.TrimSpace(strArg(args, "kind"))
-		title := strings.TrimSpace(strArg(args, "title"))
-		details := strings.TrimSpace(strArg(args, "details"))
-		rec, err := d.store.AddMissingAction(ctx, kind, title, details)
+		rec, err := d.store.AddMissingAction(ctx, kind, strings.TrimSpace(strArg(args, "title")), strings.TrimSpace(strArg(args, "details")))
 		if err != nil {
 			return Result{}, true, err
 		}
@@ -523,4 +377,26 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Synced tailor tasks and lanes for %d noun(s)", n), Done: map[string]any{"count": n}}, true, nil
 	}
 	return Result{}, false, nil
+}
+
+func (d *Dispatcher) archiveSubtreeBatch(ctx context.Context, actionID string, ref domain.Ref, childLabel string, postOrder []domain.Record) (Result, bool, error) {
+	if len(postOrder) <= 1 {
+		return Result{}, false, nil
+	}
+	refs := make([]domain.Ref, len(postOrder))
+	for i, r := range postOrder {
+		refs[i] = r.Ref()
+	}
+	archived, err := d.store.ArchiveBatch(ctx, refs)
+	if err != nil {
+		return Result{}, true, err
+	}
+	if len(archived) == 0 {
+		return Result{}, false, nil
+	}
+	return Result{
+		ActionID: actionID,
+		Message:  fmt.Sprintf("Archived %s + %d %s(s) bottom-up (u to undo all %d)", ref, len(archived)-1, childLabel, len(archived)),
+		Done:     archived[len(archived)-1],
+	}, true, nil
 }

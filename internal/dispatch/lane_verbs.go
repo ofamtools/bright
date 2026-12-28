@@ -58,18 +58,9 @@ func (d *Dispatcher) execLaneCreate(ctx context.Context, actionID string, args m
 	id := strArg(args, "id")
 	props := jsonMapArg(args, "props")
 	props["title"] = title
-
-	status := cmp.Or(strArg(args, "laneStatus"), strArg(args, "status"), fmt.Sprint(zeroIfNil(props["laneStatus"])))
-	if strings.TrimSpace(status) == "" {
-		status = "planned"
-	}
+	status := cmp.Or(strArg(args, "laneStatus"), strArg(args, "status"), strings.TrimSpace(domain.FormatValue(props["laneStatus"])), "planned")
 	props["laneStatus"] = status
-
-	for _, key := range []string{"taskId", "parentId", "paneId", "orchestratorPaneId", "worktreeId", "branch", "wave", "feature", "summary"} {
-		if val := strArg(args, key); val != "" {
-			props[key] = val
-		}
-	}
+	copyNonEmptyArgs(props, args, "taskId", "parentId", "paneId", "orchestratorPaneId", "worktreeId", "branch", "wave", "feature", "summary")
 	if strings.TrimSpace(domain.FormatValue(props["orchestratorPaneId"])) == "" {
 		if pid := d.defaultCallerPaneID(ctx); pid != "" {
 			props["orchestratorPaneId"] = pid
@@ -274,11 +265,4 @@ func parseLaneAttachTarget(args map[string]any) (domain.Ref, bool) {
 		return domain.Ref{Kind: toKind, ID: toID}, true
 	}
 	return domain.Ref{}, false
-}
-
-func zeroIfNil(v any) any {
-	if v == nil {
-		return ""
-	}
-	return v
 }

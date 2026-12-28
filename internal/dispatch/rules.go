@@ -47,15 +47,7 @@ func withRuleStep(ctx context.Context, visitKey string) (context.Context, bool) 
 }
 
 func (d *Dispatcher) rulesEnabled(ctx context.Context) bool {
-	if d.store == nil {
-		return false
-	}
-	rec, err := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: "rules.enabled"})
-	if err != nil {
-		return true
-	}
-	v := strings.ToLower(strings.TrimSpace(rec.StringProp("value")))
-	return v != "false" && v != "0" && v != "no" && v != "off"
+	return d.store != nil && settingBool(ctx, d.store, "rules.enabled", true)
 }
 
 func (d *Dispatcher) matchingRules(ctx context.Context, tr domain.PropertyTransition) []domain.RuleSpec {
@@ -287,30 +279,6 @@ func (d *Dispatcher) dispatchRuleAction(ctx context.Context, actionID string, ar
 			ActionID: actionID,
 			Message:  fmt.Sprintf("Created rule %s (%s.%s -> %s)", rec.Title(), targetKind, property, toValue),
 			Done:     rec,
-		}, nil
-
-	case "rule.toggle":
-		id := strArg(args, "id")
-		if id == "" {
-			return Result{}, errors.New("id is required")
-		}
-		ref := domain.Ref{Kind: "rule", ID: id}
-		rec, err := d.store.Get(ctx, ref)
-		if err != nil {
-			return Result{}, err
-		}
-		next := !rec.BoolProp("enabled")
-		if _, hasExplicit := args["enabled"]; hasExplicit {
-			next = boolArg(args, "enabled", next)
-		}
-		updated, err := d.store.SetProperty(ctx, ref, "enabled", next)
-		if err != nil {
-			return Result{}, err
-		}
-		return Result{
-			ActionID: actionID,
-			Message:  fmt.Sprintf("Rule %s enabled=%v", updated.Title(), next),
-			Done:     updated,
 		}, nil
 
 	case "rule.test":

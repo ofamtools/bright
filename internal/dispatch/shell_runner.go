@@ -247,10 +247,7 @@ func relatedProjectIDs(ctx context.Context, st *store.Store, ref domain.Ref) []s
 		if rel.Edge != EdgeInProject && rel.Edge != "projectId" {
 			continue
 		}
-		other := rel.To
-		if other == ref {
-			other = rel.From
-		}
+		other := otherEnd(rel, ref)
 		if other.Kind == "project" && other.ID != "" && !slices.Contains(out, other.ID) {
 			out = append(out, other.ID)
 		}
@@ -386,25 +383,12 @@ func (d *Dispatcher) DispatchShellRun(ctx context.Context, args map[string]any) 
 	case ShellOutputInteractive:
 		return d.runShellInteractive(ctx, actionID, cmdText, title, cwd, cwdSource, paneID, taskID, laneID, primaryProj, projIDs)
 	case ShellOutputTempArtifact:
-		timeout := resolveShellTimeout(args)
-		return d.runShellTempArtifact(ctx, actionID, cmdText, title, cwd, cwdSource, paneID, taskID, primaryProj, projIDs, parentRefs, timeout)
+		return d.runShellTempArtifact(ctx, actionID, cmdText, title, cwd, cwdSource, paneID, taskID, primaryProj, projIDs, parentRefs, resolveTimeoutArg(args, 0))
 	case ShellOutputPromptSave:
-		timeout := resolveShellTimeout(args)
-		return d.runShellPromptSave(ctx, actionID, cmdText, title, cwd, cwdSource, taskID, primaryProj, projIDs, parentRefs, args, timeout)
+		return d.runShellPromptSave(ctx, actionID, cmdText, title, cwd, cwdSource, taskID, primaryProj, projIDs, parentRefs, args, resolveTimeoutArg(args, 0))
 	default:
 		return Result{}, fmt.Errorf("unsupported outputMode %q", outputMode)
 	}
-}
-
-func resolveShellTimeout(args map[string]any) time.Duration {
-	sec := intArg(args, "timeoutSeconds")
-	if sec <= 0 {
-		sec = intArg(args, "timeout")
-	}
-	if sec <= 0 {
-		return defaultShellExecTimeout
-	}
-	return time.Duration(sec) * time.Second
 }
 
 func shellFirstLineTitle(cmdText string, maxRunes int) string {
@@ -423,6 +407,12 @@ func (d *Dispatcher) runShellInteractive(
 	if title == "" {
 		title = shellFirstLineTitle(cmdText, 36)
 	}
+	paneProps := map[string]any{"taskId": taskID}
+	for _, kv := range [][2]string{{"laneId", laneID}, {"projectId", primaryProj}, {"parentId", paneID}} {
+		if kv[1] != "" {
+			paneProps[kv[0]] = kv[1]
+		}
+	}
 	var paneRec domain.Record
 	if d.mux != nil {
 		var hSpec *mux.HarnessSpec
@@ -433,41 +423,17 @@ func (d *Dispatcher) runShellInteractive(
 			}
 		}
 		info, err := d.mux.Spawn(mux.SpawnOptions{
-			Title:         title,
-			Harness:       "shell",
-			HarnessSpec:   hSpec,
-			Cwd:           cwd,
-			TaskID:        taskID,
-			LaneID:        laneID,
-			ProjectID:     primaryProj,
-			InitialPrompt: cmdText,
+			Title: title, Harness: "shell", HarnessSpec: hSpec,
+			Cwd: cwd, TaskID: taskID, LaneID: laneID, ProjectID: primaryProj, InitialPrompt: cmdText,
 		})
 		if err != nil {
 			return Result{}, err
 		}
-		paneProps := map[string]any{
-			"title":     info.Title,
-			"harness":   info.Harness,
-			"model":     info.Model,
-			"runStatus": info.Status,
-			"command":   cmp.Or(info.Command, cmdText),
-			"cwd":       cmp.Or(info.Cwd, cwd),
-			"taskId":    taskID,
-		}
-		if laneID != "" {
-			paneProps["laneId"] = laneID
-		}
-		if primaryProj != "" {
-			paneProps["projectId"] = primaryProj
-		}
-		if paneID != "" {
-			paneProps["parentId"] = paneID
-		}
+		paneProps["title"], paneProps["harness"], paneProps["model"] = info.Title, info.Harness, info.Model
+		paneProps["runStatus"], paneProps["command"], paneProps["cwd"] = info.Status, cmp.Or(info.Command, cmdText), cmp.Or(info.Cwd, cwd)
 		if d.store != nil {
-			var uerr error
-			paneRec, uerr = d.store.Upsert(ctx, "pane", info.ID, paneProps)
-			if uerr != nil {
-				return Result{}, uerr
+			if paneRec, err = d.store.Upsert(ctx, "pane", info.ID, paneProps); err != nil {
+				return Result{}, err
 			}
 		} else {
 			paneRec = domain.Record{Kind: "pane", ID: info.ID, Props: paneProps}
@@ -476,26 +442,9 @@ func (d *Dispatcher) runShellInteractive(
 		if d.store == nil {
 			return Result{}, errors.New("store or mux is required for interactive shell.run")
 		}
-		paneProps := map[string]any{
-			"title":     title,
-			"harness":   "shell",
-			"runStatus": "idle",
-			"command":   cmdText,
-			"cwd":       cwd,
-			"taskId":    taskID,
-		}
-		if laneID != "" {
-			paneProps["laneId"] = laneID
-		}
-		if primaryProj != "" {
-			paneProps["projectId"] = primaryProj
-		}
-		if paneID != "" {
-			paneProps["parentId"] = paneID
-		}
+		paneProps["title"], paneProps["harness"], paneProps["runStatus"], paneProps["command"], paneProps["cwd"] = title, "shell", "idle", cmdText, cwd
 		var err error
-		paneRec, err = d.store.Create(ctx, "pane", "", paneProps)
-		if err != nil {
+		if paneRec, err = d.store.Create(ctx, "pane", "", paneProps); err != nil {
 			return Result{}, err
 		}
 	}

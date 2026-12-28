@@ -21,10 +21,6 @@ func (d *Dispatcher) dispatchDecisionAction(ctx context.Context, actionID string
 		res, err = d.dispatchBuiltin(ctx, "question.ask", asked)
 	case "decision.answer", "decision.dismiss":
 		res, err = d.dispatchBuiltin(ctx, strings.Replace(actionID, "decision", "question", 1), args)
-	case "decision.reopen":
-		var rec domain.Record
-		rec, err = d.patchWithRules(ctx, domain.Ref{Kind: "decision", ID: strArg(args, "id")}, map[string]any{"status": "open"})
-		res = Result{Message: "Opened " + rec.ID + " again", Done: rec}
 	default:
 		return Result{}, false, nil
 	}

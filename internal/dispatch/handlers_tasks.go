@@ -21,68 +21,14 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		return res, true, err
 	}
 	switch actionID {
-	case "task.list":
-		filters := map[string]string{}
-		if st := strArg(args, "status"); st != "" {
-			filters["status"] = st
-		}
-		recs, err := d.store.List(ctx, domain.Query{
-			Kind:            "task",
-			Tag:             strArg(args, "tag"),
-			Filters:         filters,
-			IncludeArchived: boolArg(args, "includeArchived", false),
-		})
-		if err != nil {
-			return Result{}, true, err
-		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("%d task(s)", len(recs)), Data: recs}, true, nil
-
 	case "task.create":
 		title := strArg(args, "title")
 		if title == "" {
 			return Result{}, true, errors.New("title is required")
 		}
-		level := 1
-		parentID := strArg(args, "parentId")
-		if parentID != "" {
-			if parent, err := d.store.Get(ctx, domain.Ref{Kind: "task", ID: parentID}); err == nil {
-				level = parent.IntProp("level") + 1
-			} else {
-				level = 2
-			}
-		}
-		harness := strArg(args, "harness")
-		if harness == "" {
-			harness = d.store.DefaultHarness(ctx)
-		}
-		props := map[string]any{
-			"title":    title,
-			"status":   "todo",
-			"priority": cmp.Or(strArg(args, "priority"), "p2"),
-			"level":    level,
-			"parentId": parentID,
-			"harness":  harness,
-			"cwd":      strArg(args, "cwd"),
-		}
-		if body := strArg(args, "body"); body != "" {
-			props["body"] = body
-		}
-		if td := strArg(args, "todayDate"); td != "" {
-			props["todayDate"] = td
-			props["todayHistory"] = []string{td}
-		}
-		rec, err := d.store.Create(ctx, "task", "", props)
+		rec, err := d.createTaskRecord(ctx, strArg(args, "parentId"), false, args)
 		if err != nil {
 			return Result{}, true, err
-		}
-		var taskParents []domain.Ref
-		if parentID != "" {
-			_, _ = d.store.Relate(ctx, rec.Ref(), "child_of", domain.Ref{Kind: "task", ID: parentID}, nil)
-			taskParents = append(taskParents, domain.Ref{Kind: "task", ID: parentID})
-		}
-		d.applyInheritedProjects(ctx, rec, parseStringListArg(args["projectId"]), taskParents...)
-		if fresh, ferr := d.store.Get(ctx, rec.Ref()); ferr == nil {
-			rec = fresh
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Created task %s", rec.ID), Done: rec}, true, nil
 
@@ -92,15 +38,7 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		if err != nil {
 			return Result{}, true, err
 		}
-		order := []string{"todo", "in_progress", "review", "done"}
-		cur := rec.StringProp("status")
-		next := order[0]
-		for i, st := range order {
-			if st == cur {
-				next = order[(i+1)%len(order)]
-				break
-			}
-		}
+		next := nextCycleValue([]string{"todo", "in_progress", "review", "done"}, rec.StringProp("status"))
 		updated, err := d.setPropertyWithRules(ctx, rec.Ref(), "status", next)
 		if err != nil {
 			return Result{}, true, err
@@ -127,18 +65,6 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 			return Result{}, true, err
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("%s -> %s", rec.Title(), status), Done: rec}, true, nil
-
-	case "task.pick_priority":
-		id := strArg(args, "id")
-		prio := strArg(args, "priority")
-		if id == "" || prio == "" {
-			return Result{ActionID: actionID, Message: "Open priority picker", UIEffect: actionID, Meta: args}, true, nil
-		}
-		rec, err := d.setPropertyWithRules(ctx, domain.Ref{Kind: "task", ID: id}, "priority", prio)
-		if err != nil {
-			return Result{}, true, err
-		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("%s -> %s", rec.Title(), prio), Done: rec}, true, nil
 
 	case "task.complete":
 		id := strArg(args, "id")
@@ -174,39 +100,9 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 
 	case "task.add_subtask":
 		parentID := strArg(args, "id")
-		parent, err := d.store.Get(ctx, domain.Ref{Kind: "task", ID: parentID})
+		sub, err := d.createTaskRecord(ctx, parentID, true, args)
 		if err != nil {
 			return Result{}, true, err
-		}
-		title := strArg(args, "title")
-		level := parent.IntProp("level") + 1
-		if level < 2 {
-			level = 2
-		}
-		subProps := map[string]any{
-			"title":    title,
-			"status":   "todo",
-			"priority": cmp.Or(strArg(args, "priority"), parent.StringProp("priority"), "p2"),
-			"level":    level,
-			"parentId": parentID,
-			"harness":  parent.StringProp("harness"),
-			"cwd":      parent.StringProp("cwd"),
-		}
-		if body := strArg(args, "body"); body != "" {
-			subProps["body"] = body
-		}
-		if td := strArg(args, "todayDate"); td != "" {
-			subProps["todayDate"] = td
-			subProps["todayHistory"] = []string{td}
-		}
-		sub, err := d.store.Create(ctx, "task", "", subProps)
-		if err != nil {
-			return Result{}, true, err
-		}
-		_, _ = d.store.Relate(ctx, sub.Ref(), "child_of", parent.Ref(), nil)
-		d.applyInheritedProjects(ctx, sub, parseStringListArg(args["projectId"]), parent.Ref())
-		if fresh, ferr := d.store.Get(ctx, sub.Ref()); ferr == nil {
-			sub = fresh
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Added subtask %s under %s", sub.ID, parentID), Done: sub}, true, nil
 
@@ -484,11 +380,6 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		d.applyInheritedProjects(ctx, promoted, nil, orig.Ref())
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Rolled over %s -> %s for %s (history preserved)", orig.ID, promoted.ID, today), Done: promoted}, true, nil
 
-	case "task.fold", "task.open_list", "task.leave_list", "checklist_item.fold", "task.hub_compose", "task.hub_pick_target", "task.hub_cycle_view", "task.hub_cycle_today_view", "task.hub_cycle_tab", "task.hub_toggle_split", "task.hub_toggle_dock",
-		"task.hub_cycle_lane_scope", "task.hub_cycle_tag", "task.hub_custom_view", "task.hub_filter_threads", "task.hub_filter_artifacts", "task.hub_page":
-		spec, _ := d.catalog.Get(actionID)
-		return Result{ActionID: actionID, Message: spec.Title, UIEffect: actionID, Meta: args}, true, nil
-
 	case "task.hub_create_tag_view":
 		rawTags := normalizeScopeTags(parseStringListArg(args["tags"]))
 		if len(rawTags) == 0 {
@@ -644,13 +535,64 @@ func shiftDescendantLevels(ctx context.Context, st *store.Store, rootID string, 
 	}
 }
 
-func (d *Dispatcher) taskCascadeDoneEnabled(ctx context.Context) bool {
-	s, err := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: "task.cascade_done"})
-	if err != nil {
-		return true
+func (d *Dispatcher) createTaskRecord(ctx context.Context, parentID string, requireParent bool, args map[string]any) (domain.Record, error) {
+	level := 1
+	var parent domain.Record
+	if parentID != "" {
+		p, err := d.store.Get(ctx, domain.Ref{Kind: "task", ID: parentID})
+		if err != nil {
+			if requireParent {
+				return domain.Record{}, err
+			}
+			level = 2
+		} else {
+			parent = p
+			level = p.IntProp("level") + 1
+		}
+		if requireParent && level < 2 {
+			level = 2
+		}
 	}
-	v := strings.ToLower(strings.TrimSpace(s.StringProp("value")))
-	return v != "false" && v != "0" && v != "no" && v != "off"
+	harness := strArg(args, "harness")
+	cwd := strArg(args, "cwd")
+	priority := cmp.Or(strArg(args, "priority"), "p2")
+	if requireParent {
+		priority = cmp.Or(strArg(args, "priority"), parent.StringProp("priority"), "p2")
+		harness = parent.StringProp("harness")
+		cwd = parent.StringProp("cwd")
+	} else if harness == "" {
+		harness = d.store.DefaultHarness(ctx)
+	}
+	props := map[string]any{
+		"title": strArg(args, "title"), "status": "todo", "priority": priority,
+		"level": level, "parentId": parentID, "harness": harness, "cwd": cwd,
+	}
+	if body := strArg(args, "body"); body != "" {
+		props["body"] = body
+	}
+	if td := strArg(args, "todayDate"); td != "" {
+		props["todayDate"] = td
+		props["todayHistory"] = []string{td}
+	}
+	rec, err := d.store.Create(ctx, "task", "", props)
+	if err != nil {
+		return domain.Record{}, err
+	}
+	var taskParents []domain.Ref
+	if parentID != "" {
+		pRef := domain.Ref{Kind: "task", ID: parentID}
+		_, _ = d.store.Relate(ctx, rec.Ref(), "child_of", pRef, nil)
+		taskParents = append(taskParents, pRef)
+	}
+	d.applyInheritedProjects(ctx, rec, parseStringListArg(args["projectId"]), taskParents...)
+	if fresh, ferr := d.store.Get(ctx, rec.Ref()); ferr == nil {
+		rec = fresh
+	}
+	return rec, nil
+}
+
+func (d *Dispatcher) taskCascadeDoneEnabled(ctx context.Context) bool {
+	return settingBool(ctx, d.store, "task.cascade_done", true)
 }
 
 func (d *Dispatcher) cascadeTaskDone(ctx context.Context, parentID string) int {
@@ -671,50 +613,25 @@ func (d *Dispatcher) cascadeTaskDone(ctx context.Context, parentID string) int {
 }
 
 func removeDate(raw any, target string) ([]string, bool) {
+	items := normalizeUniqueStrings(parseStringListArg(raw), nil, false)
 	var out []string
 	removed := false
-	add := func(s string) {
-		s = strings.TrimSpace(s)
-		if s == "" {
-			return
-		}
+	for _, s := range items {
 		if s == target {
 			removed = true
-			return
-		}
-		if !slices.Contains(out, s) {
+		} else {
 			out = append(out, s)
-		}
-	}
-	switch t := raw.(type) {
-	case []string:
-		for _, s := range t {
-			add(s)
-		}
-	case []any:
-		for _, v := range t {
-			add(domain.FormatValue(v))
 		}
 	}
 	return out, removed
 }
 
 func appendUniqueDate(raw any, date string) []string {
-	var out []string
-	switch t := raw.(type) {
-	case []string:
-		out = append(out, t...)
-	case []any:
-		for _, v := range t {
-			out = append(out, domain.FormatValue(v))
-		}
+	out := parseStringListArg(raw)
+	if !slices.Contains(out, date) {
+		out = append(out, date)
 	}
-	for _, d := range out {
-		if d == date {
-			return out
-		}
-	}
-	return append(out, date)
+	return out
 }
 
 // TaskPromptTarget picks a live pane for a rooted task tree, preferring direct
