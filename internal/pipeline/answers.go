@@ -715,8 +715,12 @@ func (e *Engine) workState(ctx context.Context, remember, cwd string) string {
 	}
 	defer os.RemoveAll(tmp)
 	index := filepath.Join(tmp, "index")
-	if raw, err := os.ReadFile(e.git(ctx, cwd, "rev-parse", "--path-format=absolute", "--git-path", "index")); err == nil {
-		if os.WriteFile(index, raw, 0o600) != nil {
+	from := e.git(ctx, cwd, "rev-parse", "--path-format=absolute", "--git-path", "index")
+	if was, err := os.Stat(from); err == nil {
+		raw, err := os.ReadFile(from)
+		// The copy keeps the time of the index. Git reads a file again that is as new as its index, and
+		// with a newer copy it would take other words of the same length for the same.
+		if err != nil || os.WriteFile(index, raw, 0o600) != nil || os.Chtimes(index, was.ModTime(), was.ModTime()) != nil {
 			return ""
 		}
 	}
