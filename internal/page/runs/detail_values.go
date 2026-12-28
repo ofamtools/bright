@@ -15,6 +15,8 @@ import (
 	"bright/internal/tui/value"
 )
 
+// drawSubHost draws a part of the page. With a line in focus it scrolls from the top, and only as far as
+// that line needs; -1 leaves the cursor of the host where it is.
 func drawSubHost(at declarative.Place, host *declarative.Host, rect render.Rect, focusIdx int) {
 	if rect.W <= 0 || rect.H <= 0 {
 		return
@@ -23,6 +25,7 @@ func drawSubHost(at declarative.Place, host *declarative.Host, rect render.Rect,
 	sub.Area = rect
 	host.Do(page.Settle{W: rect.W, H: rect.H}, at.Snapshot)
 	if focusIdx >= 0 {
+		host.Do(page.Select{Index: 0}, at.Snapshot)
 		host.Do(page.Select{Index: focusIdx}, at.Snapshot)
 	}
 	host.Draw(sub, at.Snapshot)
@@ -74,9 +77,18 @@ func (p *Page) drawRunBody(at declarative.Place) {
 	}
 	drawSubHost(at, p.runStepsHost, left, -1)
 	if len(r.parts()) > 0 {
-		drawSubHost(at, p.runSideHost, right, -1)
+		focusIdx := 0
+		if p.side == sideRight {
+			p.runSideHost.Do(page.Settle{W: right.W, H: right.H}, at.Snapshot) // its lines depend on the room
+			if p.runSideHost.Focus(choiceKey(p.marked)) {
+				focusIdx, _ = p.runSideHost.Current()
+			}
+		}
+		drawSubHost(at, p.runSideHost, right, focusIdx)
 	}
 }
+
+func choiceKey(i int) string { return fmt.Sprintf("choice-%d", i) }
 
 func (p *Page) readRunSteps(_ page.Snapshot) declarative.Reading {
 	r, ok := p.onRun()
@@ -165,6 +177,7 @@ func (p *Page) readRunSide(s page.Snapshot) declarative.Reading {
 			for k, ch := range choices {
 				add(text("kind", "choice"), flag("sel", p.side == sideRight && k == p.marked), text("choiceIdx", strconv.Itoa(k)),
 					value.Field{Name: "choiceW", Value: value.IntOf(nameW)}, text("label", ch.label()), text("text", ch.text()))
+				lines[len(lines)-1].Key = choiceKey(k)
 			}
 			add(text("kind", "blank"))
 		}
@@ -310,12 +323,8 @@ func settingLine(set setting, index int, focused bool, optAt int, kind string, v
 
 func (p *Page) readChange(s page.Snapshot) declarative.Reading {
 	e := p.edit
-	w, h := p.changeHost.Size()
-	if w <= 0 {
-		w, h = max(40, p.lastW), max(12, p.lastH)
-	}
-	contentW := max(20, w-4)
-	storyLines := wrapCapped(e.story(s), min(contentW, 150), max(2, (h-gapAbove(h))/6))
+	contentW := max(20, p.lastW-4)
+	storyLines := wrapCapped(e.story(s), min(contentW, 150), max(2, p.lastH/6))
 	headH := 0
 	for _, set := range e.head() {
 		headH += settingHeight(set, max(10, contentW-labelW-2))
@@ -348,7 +357,7 @@ func (p *Page) drawChangeBody(at declarative.Place) {
 		left, right = render.Rect{X: x, Y: y, W: w, H: lh}, render.Rect{X: x, Y: y + lh + 1, W: w, H: max(1, h-lh-1)}
 	}
 	drawSubHost(at, p.changeStepsHost, left, max(0, e.leftAt()-len(e.head())))
-	sideFocus := -1
+	sideFocus := 0
 	if e.onRight() {
 		r, _ := e.cursor()
 		sideFocus = r + 1

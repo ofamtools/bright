@@ -39,7 +39,7 @@ type Page struct {
 	known                                                              reasons
 	came                                                               []string
 	open                                                               map[string]bool
-	wasAt, marked, lastW, lastH, scrolloff, unfoldedOf                 int
+	wasAt, marked, lastW, lastH, areaH, scrolloff, unfoldedOf          int
 	out                                                                output
 	edit                                                               editor
 	wake                                                               time.Time
@@ -115,8 +115,11 @@ func newRunsPage() *Page {
 
 func (p *Page) WakeAt() time.Time { return p.wake }
 
+// sized notes the area of the page: areaH is all of it, and lastH what is below the empty line.
+func (p *Page) sized(w, h int) { p.lastW, p.lastH, p.areaH = w, h-gapAbove(h), h }
+
 func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
-	p.lastW, p.lastH = c.Area.W, c.Area.H-gapAbove(c.Area.H)
+	p.sized(c.Area.W, c.Area.H)
 	switch p.view {
 	case viewRun:
 		p.runHost.Draw(c, s)
@@ -235,7 +238,8 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	var out []page.Effect
 	switch in := in.(type) {
 	case page.Settle:
-		p.lastW, p.lastH, p.scrolloff = in.W, in.H-gapAbove(in.H), in.Scrolloff
+		p.sized(in.W, in.H)
+		p.scrolloff = in.Scrolloff
 		p.listHost.Do(in, s)
 	case page.Select:
 		p.toRow(in.Index, s)
@@ -245,7 +249,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			p.focus = ""
 		}
 	case page.Column:
-		p.column(in.Step)
+		p.column(in.Step, s)
 	case page.Window:
 		if !in.Vertical {
 			p.toSide(in.Step > 0, s)
@@ -342,7 +346,6 @@ func (p *Page) toRow(i int, s page.Snapshot) {
 		p.focus = ""
 	case viewOutput:
 		p.out.scrollTo(i)
-		p.outputHost.Do(page.Select{Index: p.out.first()}, s)
 	case viewChange:
 		p.edit.toRow(i)
 	case viewRun:
@@ -361,7 +364,6 @@ func (p *Page) wheel(delta int, s page.Snapshot) {
 		p.focus = ""
 	case viewOutput:
 		p.out.scrollBy(delta * 3)
-		p.outputHost.Do(page.Select{Index: p.out.first()}, s)
 	case viewChange:
 		at, _ := p.edit.cursor()
 		p.edit.toRow(at + delta)
@@ -370,7 +372,7 @@ func (p *Page) wheel(delta int, s page.Snapshot) {
 	}
 }
 
-func (p *Page) column(step int) {
+func (p *Page) column(step int, s page.Snapshot) {
 	switch p.view {
 	case viewList:
 		l, ok := p.current()
@@ -384,10 +386,10 @@ func (p *Page) column(step int) {
 		}
 	case viewChange:
 		if !p.edit.along(step) {
-			p.toSide(step > 0, nil)
+			p.toSide(step > 0, s)
 		}
 	case viewRun:
-		p.toSide(step > 0, nil)
+		p.toSide(step > 0, s)
 	}
 }
 
@@ -521,9 +523,12 @@ func (p *Page) settle(s page.Snapshot) {
 	if !fits(p.lastW, p.lastH) {
 		return
 	}
+	area := page.Settle{W: p.lastW, H: p.areaH, Scrolloff: p.scrolloff}
 	switch p.view {
 	case viewList:
-		p.listHost.Do(page.Settle{W: p.lastW, H: p.lastH + gapAbove(p.lastH+1), Scrolloff: p.scrolloff}, s)
+		p.listHost.Do(area, s)
+	case viewChange:
+		p.changeHost.Do(area, s)
 	case viewRun:
 		if r, ok := p.onRun(); ok {
 			if p.partIdx(r) == p.wasAt {
@@ -536,16 +541,29 @@ func (p *Page) settle(s page.Snapshot) {
 				p.side = sideSteps
 			}
 		}
+		p.runHost.Do(area, s)
 	case viewOutput:
 		if r, ok := p.onRun(); ok {
 			p.out.read(r, p.out.step(), s)
 			p.out.wrap(p.lastW-8, p.outputRows())
-			p.outputHost.Do(page.Settle{W: p.lastW, H: p.lastH + gapAbove(p.lastH+1), Scrolloff: p.scrolloff}, s)
-			p.outputHost.Do(page.Select{Index: p.out.first()}, s)
+			p.outputHost.Do(area, s)
+			p.scrollOutput(s)
 		}
 	}
 }
 
+// scrollOutput puts the first line in sight where p.out has it. The host scrolls only as far as its
+// cursor needs, so the cursor goes to that line and then to the last one in sight.
+func (p *Page) scrollOutput(s page.Snapshot) {
+	first := p.out.first()
+	if p.outputHost.Facts(s).Cursor.ViewTop == first {
+		return
+	}
+	p.outputHost.Do(page.Select{Index: first}, s)
+	p.outputHost.Do(page.Select{Index: first + p.outputRows() - 1}, s)
+}
+
+// outputRows is how many lines the list of the view "output" has.
 func (p *Page) outputRows() int { return max(1, p.lastH-6) }
 func fits(w, h int) bool        { return w >= 40 && h >= 12 }
 func gapAbove(h int) int {
@@ -604,7 +622,7 @@ func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 		View, Run, Side            string
 		Came                       []string
 		Open                       map[string]bool
-		Parts                      json.RawMessage
+		Row, Parts                 json.RawMessage
 		WasAt, Marked, Output, Top int
 		Change                     *keptEditor
 	}
@@ -613,7 +631,10 @@ func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 	}
 	maps.Copy(p.open, k.Open)
 	p.refresh(s)
-	p.listHost.Resume(raw, s)
+	// Only the row: what is open is in p.open, and the host would keep its own copy under the same name.
+	if row, err := json.Marshal(map[string]json.RawMessage{"row": k.Row}); err == nil {
+		p.listHost.Resume(row, s)
+	}
 	if l, ok := p.current(); ok {
 		p.focus = l.id()
 	}

@@ -315,7 +315,7 @@
         {"use": "box"},
         {"use": "box", "children": [
           {"use": "text", "when": "small", "args": {"text": "Pipelines needs more room", "tone": "muted"}},
-          {"use": "rows", "when": "!small", "args": {"tracks": [1, 1, 1, "*", 1, 1], "pad": [0, 2, 0, 2]}, "children": [
+          {"use": "rows", "when": "!small", "args": {"tracks": [1, 1, 1, "*", 2, 1], "pad": [0, 2, 0, 2]}, "children": [
             {"use": "line", "args": {"gap": 3}, "children": [
               {"use": "text", "args": {"prop": "stepName", "tone": "text", "weight": "bold"}},
               {"use": "text", "args": {"prop": "runName", "tone": "muted"}}

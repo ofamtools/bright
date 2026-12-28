@@ -243,7 +243,10 @@ func (p *Page) click(in page.Click, s page.Snapshot) {
 			p.selectPipeline(in.Index)
 		}
 	case "region":
-		p.stepsFocus, p.runsFocus = in.ID == "steps", in.ID == "runs"
+		p.stepsFocus = in.ID == "steps"
+		if in.ID != "pipelines" {
+			p.runsFocus = in.ID == "runs"
+		}
 	case "lane_toggle":
 		p.stepsFocus, p.runsFocus = false, false
 		if lanes := p.buildLaneRows(s); len(lanes) > 0 {
