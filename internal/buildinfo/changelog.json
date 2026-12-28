@@ -1,5 +1,29 @@
 [
 {
+  "version": "v0.3.181",
+  "date": "2026-12-27",
+  "summary": "[[Background Workers & Provider Usage]] move into dedicated packages and [[Zero God-File Ceilings]] splits store and terminal modules under 1,000 lines",
+  "changes": [
+    {
+      "text": "[[Background Workers & Provider Usage]] moves turn summaries, topic sorting, helper AI calls, and provider usage tracking (`usage.providers_enabled`) into dedicated internal packages",
+      "where": "Helpers ({page:helpers}), Topics ({page:topics}), and Config ({page:config})",
+      "open": "helpers",
+      "look": "Check Helpers ({page:helpers}) for turn summary and topic-sorting calls, Topics ({page:topics}) for sorted exchanges, and Config ({page:config}) for `usage.providers_enabled` provider suggestions.",
+      "expect": "Automatic turn summaries, topic sorting, helper call limits, and provider usage refreshes work the same as before.",
+      "feature": "Helpers & Usage"
+    },
+    {
+      "text": "[[Zero God-File Ceilings]] splits record resolution out of the store and CSI handling out of the terminal emulator so every code file stays under 1,000 lines",
+      "where": "Tasks ({page:tasks}) and Agents ({page:agents})",
+      "open": "tasks",
+      "look": "Open a task tree on Tasks ({page:tasks}) and inspect a live terminal pane on Agents ({page:agents}).",
+      "expect": "Task trees, record lookups, and terminal colors, cursor motion, and screen updates behave the same as before.",
+      "feature": "Architecture"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.180",
   "date": "2026-12-27",
   "summary": "[[Shared Git Runner]] switches Bright onto the published `o-gitkit` library and removes `internal/gitkit`",
