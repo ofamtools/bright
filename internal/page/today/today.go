@@ -551,7 +551,7 @@ func (p *Page) drawRichHead(at declarative.Place) {
 
 func (p *Page) drawDetailDots(at declarative.Place) {
 	if i, ok := p.host.Current(); ok && i < len(p.tasks) {
-		page.DrawDetailDotsIn(at.Canvas.Screen, at.Rect, p.tasks[i], at.Canvas.Palette.Bg, at.Canvas.Palette, at.Snapshot)
+		page.DrawDetailDotsIn(at.Canvas.Screen, at.Clip, p.tasks[i], at.Canvas.Palette.Bg, at.Canvas.Palette, at.Snapshot)
 	}
 }
 

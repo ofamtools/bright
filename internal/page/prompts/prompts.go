@@ -682,10 +682,10 @@ func (p *Page) drawDots(at declarative.Place) {
 }
 
 func (p *Page) drawDetailDots(at declarative.Place) {
-	if at.Line < 0 || at.Line >= len(p.shown) || p.shown[at.Line].kind != rowPrompt || at.Rect.W <= 0 || at.Rect.H <= 0 {
+	if at.Line < 0 || at.Line >= len(p.shown) || p.shown[at.Line].kind != rowPrompt || at.Clip.W <= 0 || at.Clip.H <= 0 {
 		return
 	}
-	page.DrawDetailDotsIn(at.Canvas.Screen, at.Rect, p.shown[at.Line].rec, at.Back, at.Canvas.Palette, at.Snapshot)
+	page.DrawDetailDotsIn(at.Canvas.Screen, at.Clip, p.shown[at.Line].rec, at.Back, at.Canvas.Palette, at.Snapshot)
 }
 
 func (p *Page) drawPromptBody(at declarative.Place) {

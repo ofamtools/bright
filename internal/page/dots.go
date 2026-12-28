@@ -34,6 +34,16 @@ func DotPadLines(rows int) string {
 	return strings.Repeat("\n", rows-1)
 }
 
+// HoldsDotFocus reports whether the focused dot is one of rec's own, so that rec's strip has
+// the line that describes it.
+func HoldsDotFocus(rec domain.Record, s Snapshot) bool {
+	if s == nil || rec.Kind == "" || rec.ID == "" {
+		return false
+	}
+	dots, opts := s.Dots(rec)
+	return dotFocused(dots, opts) && !opts.Loading
+}
+
 // dotFocused reports whether one of these dots has the focus.
 func dotFocused(dots []domain.DotSpec, opts render.DotRenderOptions) bool {
 	return opts.FocusIdx >= 0 && opts.FocusIdx < len(dots)
@@ -83,7 +93,8 @@ func DrawDetailDots(scr *render.Screen, x, y, w int, rec domain.Record, bg vt.Co
 }
 
 // DrawDetailDotsIn draws rec's inline dot strip clamped to r.H vertical rows, returning
-// the number of rows consumed.
+// the number of rows consumed. A painter passes its Clip: its Rect is as tall as the whole
+// strip, also where the panel around it is shorter.
 func DrawDetailDotsIn(scr *render.Screen, r render.Rect, rec domain.Record, bg vt.Color, pal render.Palette, s Snapshot) int {
 	rows := min(r.H, DotRows(rec, s))
 	if rows <= 0 || r.W < 1 {

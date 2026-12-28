@@ -74,7 +74,7 @@ func (p *Page) ensure() *declarative.Host {
 				page.DrawRightDots(at.Canvas.Screen, at.Rect.X+10, at.Rect.X+at.Rect.W, at.Rect.Y, p.host.Record(at.Line), at.Back, at.Canvas.Palette, at.Snapshot)
 			},
 			"detailDots": func(at declarative.Place) {
-				page.DrawDetailDotsIn(at.Canvas.Screen, at.Rect, p.host.Record(at.Line), at.Back, at.Canvas.Palette, at.Snapshot)
+				page.DrawDetailDotsIn(at.Canvas.Screen, at.Clip, p.host.Record(at.Line), at.Back, at.Canvas.Palette, at.Snapshot)
 			},
 		},
 	})

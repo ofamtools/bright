@@ -142,7 +142,8 @@ func (p *Page) frameOf(area render.Rect, focused domain.Record, s page.Snapshot)
 		f.list.Y++
 		f.list.H--
 	}
-	if rows := inlineDotRows(focused, s); !f.hasHub && focused.ID != "" && rows > 0 && f.list.H > rows+3 {
+	if rows := inlineDotRows(focused, s); !f.hasHub && focused.ID != "" && rows > 0 && f.list.H > 4 {
+		rows = min(rows, f.list.H-4) // the list keeps four rows
 		f.list.H -= rows
 		f.dots = render.Rect{X: f.list.X, Y: f.list.Y + f.list.H, W: f.list.W, H: rows}
 	}

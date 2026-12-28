@@ -411,8 +411,8 @@ func (p *Page) drawDots(at declarative.Place) {
 }
 
 func (p *Page) drawDetailDots(at declarative.Place) {
-	if at.Line >= 0 && at.Line < len(p.entries) && at.Rect.W > 0 && at.Rect.H > 0 {
-		page.DrawDetailDotsIn(at.Canvas.Screen, at.Rect, p.host.Record(at.Line), at.Back, at.Canvas.Palette, at.Snapshot)
+	if at.Line >= 0 && at.Line < len(p.entries) && at.Clip.W > 0 && at.Clip.H > 0 {
+		page.DrawDetailDotsIn(at.Canvas.Screen, at.Clip, p.host.Record(at.Line), at.Back, at.Canvas.Palette, at.Snapshot)
 	}
 }
 

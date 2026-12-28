@@ -15,11 +15,15 @@ type data struct {
 	page.Snapshot
 	now    time.Time
 	search string
+	dots   []domain.DotSpec
 }
 
 func (data) FilterMode(string) domain.FilterModeSpec { return domain.ResolveFilterMode(nil, "") }
 
-func (data) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+func (d data) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	if len(d.dots) > 0 {
+		return d.dots, render.DotRenderOptions{Style: domain.DotStyleBlocks, Layout: domain.DotLayoutByType, FocusIdx: -1}
+	}
 	return nil, render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}
 }
 func (data) FocusedDot() (domain.DotSpec, bool) { return domain.DotSpec{}, false }
@@ -288,6 +292,33 @@ func TestARevealedWorktreeIsWantedUntilItIsListed(t *testing.T) {
 		p.Do(tree, s)
 		if f := p.Facts(s); f.Focused.ID != "w-now" {
 			t.Errorf("%T: without the search the focus is on %q", p, f.Focused.ID)
+		}
+	}
+}
+
+// A strip with more types than the panel has rows says how many are left out, and leaves the hint alone.
+func TestDetailDotsStayInsideThePanel(t *testing.T) {
+	s := data{now: time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)}
+	for name, p := range map[string]page.Page{"repos": &Repos{}, "worktrees": &Trees{}} {
+		s.dots = nil
+		p.Do(sample(s.now), s)
+		without := frameOf(p, s, 132, 34)
+		for _, kind := range []string{"alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india", "juliet"} {
+			s.dots = append(s.dots, domain.DotSpec{Kind: kind, Ref: domain.Ref{Kind: kind, ID: kind}, Glyph: "◆", Color: "cyan"})
+		}
+		with := frameOf(p, s, 132, 34)
+		text := strings.Join(with, "\n")
+		if !strings.Contains(text, "Alpha") || !strings.Contains(text, " more") || strings.Contains(text, "Juliet") {
+			t.Errorf("%s: the strip is not cut to its panel:\n%s", name, text)
+		}
+		hint := ""
+		for _, line := range without {
+			if strings.TrimSpace(line) != "" {
+				hint = line
+			}
+		}
+		if !strings.Contains(text, hint) {
+			t.Errorf("%s: the hint %q is gone:\n%s", name, hint, text)
 		}
 	}
 }

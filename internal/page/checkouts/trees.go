@@ -59,7 +59,7 @@ func (p *Trees) init() {
 			},
 			"detailDots": func(at declarative.Place) {
 				if rec := p.host.Facts(at.Snapshot).Focused; rec.ID != "" {
-					page.DrawDetailDotsIn(at.Canvas.Screen, at.Rect, rec, at.Back, at.Canvas.Palette, at.Snapshot)
+					page.DrawDetailDotsIn(at.Canvas.Screen, at.Clip, rec, at.Back, at.Canvas.Palette, at.Snapshot)
 				}
 			},
 		},

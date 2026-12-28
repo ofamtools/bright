@@ -103,9 +103,10 @@ func (p *Page) hubMetrics(r render.Rect, t domain.Record, pages int, s page.Snap
 	}
 	dotRows := inlineDotRows(t, s)
 	lay.dotsY = lay.bottom
-	if dotRows > 0 && lay.bottom-lay.listY > dotRows+3 {
-		lay.dotRows = dotRows
-		lay.dotsY = lay.bottom - dotRows
+	// The strip gets shorter when there is little room, so that the list keeps its rows.
+	if room := lay.bottom - lay.listY - 4; dotRows > 0 && room > 0 {
+		lay.dotRows = min(dotRows, room)
+		lay.dotsY = lay.bottom - lay.dotRows
 		lay.bottom = lay.dotsY - 1
 	}
 	// The rule also underlines the open tab, so it goes last when there is little room.
