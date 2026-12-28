@@ -56,67 +56,35 @@ func (d *Dispatcher) handleReportArtifact(ctx context.Context, actionID string, 
 		return Result{}, errors.New("path is required")
 	}
 	runID := d.runOfCaller(ctx, args)
-	stepID := strArg(args, "stepId")
-	if stepID == "" {
-		stepID = strings.TrimSpace(os.Getenv("BRIGHT_STEP_ID"))
-	}
-	paneID := strArg(args, "paneId")
-	if paneID == "" {
-		paneID = strings.TrimSpace(os.Getenv("BRIGHT_PANE_ID"))
-	}
-	taskID := strArg(args, "taskId")
-	if taskID == "" {
-		taskID = strings.TrimSpace(os.Getenv("BRIGHT_TASK_ID"))
-	}
+	stepID := cmp.Or(strArg(args, "stepId"), strings.TrimSpace(os.Getenv("BRIGHT_STEP_ID")))
+	paneID := d.callerPaneID(ctx, args)
+	taskID := cmp.Or(strArg(args, "taskId"), strings.TrimSpace(os.Getenv("BRIGHT_TASK_ID")))
 	reg := pipeline.RegisterArtifacts(ctx, d.store, runID, taskID, paneID, stepID, []string{path})
 	if len(reg) == 0 {
 		return Result{}, fmt.Errorf("failed to register artifact %q", path)
 	}
+	docRef := domain.Ref{Kind: "document", ID: "doc-" + shortIDHash(reg[0])}
 	if customTitle := strings.TrimSpace(strArg(args, "title")); customTitle != "" {
-		docID := "doc-" + shortIDHash(reg[0])
-		_, _ = d.store.SetProperty(ctx, domain.Ref{Kind: "document", ID: docID}, "title", customTitle)
+		_, _ = d.store.SetProperty(ctx, docRef, "title", customTitle)
 	}
-	if docRec, derr := d.store.Get(ctx, domain.Ref{Kind: "document", ID: "doc-" + shortIDHash(reg[0])}); derr == nil {
-		d.applyInheritedProjects(ctx, docRec, nil,
-			domain.Ref{Kind: "task", ID: taskID},
-			domain.Ref{Kind: "pane", ID: paneID},
-			domain.Ref{Kind: "run", ID: runID},
-		)
+	if docRec, derr := d.store.Get(ctx, docRef); derr == nil {
+		d.applyInheritedProjects(ctx, docRec, nil, domain.Ref{Kind: "task", ID: taskID}, domain.Ref{Kind: "pane", ID: paneID}, domain.Ref{Kind: "run", ID: runID})
 	}
-	return Result{
-		ActionID: actionID,
-		Message:  fmt.Sprintf("Registered artifact %s", reg[0]),
-		Done:     map[string]any{"path": reg[0], "runId": runID, "taskId": taskID},
-	}, nil
+	return Result{ActionID: actionID, Message: fmt.Sprintf("Registered artifact %s", reg[0]), Done: map[string]any{"path": reg[0], "runId": runID, "taskId": taskID}}, nil
 }
 
 func (d *Dispatcher) handlePRCreate(ctx context.Context, actionID string, args map[string]any) (Result, error) {
 	runID := d.runOfCaller(ctx, args)
-	taskID := strArg(args, "taskId")
-	if taskID == "" {
-		taskID = strings.TrimSpace(os.Getenv("BRIGHT_TASK_ID"))
-	}
-	cwd := strArg(args, "cwd")
-	worktreeID := ""
-	repoID := ""
-	branch := ""
-
+	taskID := cmp.Or(strArg(args, "taskId"), strings.TrimSpace(os.Getenv("BRIGHT_TASK_ID")))
+	cwd, worktreeID, repoID, branch := strArg(args, "cwd"), "", "", ""
 	if runID != "" {
 		if runRec, err := d.store.Get(ctx, domain.Ref{Kind: "run", ID: runID}); err == nil {
-			if cwd == "" {
-				cwd = runRec.StringProp("worktreePath")
-			}
-			if taskID == "" {
-				taskID = runRec.StringProp("taskId")
-			}
-			worktreeID = runRec.StringProp("worktreeId")
-			repoID = runRec.StringProp("repoId")
-			branch = runRec.StringProp("branch")
+			cwd = cmp.Or(cwd, runRec.StringProp("worktreePath"))
+			taskID = cmp.Or(taskID, runRec.StringProp("taskId"))
+			worktreeID, repoID, branch = runRec.StringProp("worktreeId"), runRec.StringProp("repoId"), runRec.StringProp("branch")
 		}
 	}
-	if cwd == "" {
-		cwd = strings.TrimSpace(os.Getenv("BRIGHT_WORKTREE_PATH"))
-	}
+	cwd = cmp.Or(cwd, strings.TrimSpace(os.Getenv("BRIGHT_WORKTREE_PATH")))
 	if cwd == "" && taskID != "" {
 		if tk, err := d.store.Get(ctx, domain.Ref{Kind: "task", ID: taskID}); err == nil {
 			cwd = tk.StringProp("cwd")
@@ -130,18 +98,9 @@ func (d *Dispatcher) handlePRCreate(ctx context.Context, actionID string, args m
 			title = tk.Title()
 		}
 	}
-	if title == "" {
-		title = "Pipeline PR"
-	}
-	body := strArg(args, "body")
-	if body == "" {
-		body = fmt.Sprintf("Created by bright pipeline run %s.", runID)
-	}
-	base := strArg(args, "base")
-	if base == "" {
-		base = "main"
-	}
-	draft := boolArg(args, "draft", true)
+	title = cmp.Or(title, "Pipeline PR")
+	body := cmp.Or(strArg(args, "body"), fmt.Sprintf("Created by bright pipeline run %s.", runID))
+	base, draft := cmp.Or(strArg(args, "base"), "main"), boolArg(args, "draft", true)
 
 	if branch == "" {
 		if out, err := exec.CommandContext(ctx, "git", "-C", cwd, "rev-parse", "--abbrev-ref", "HEAD").Output(); err == nil {
@@ -176,7 +135,7 @@ func (d *Dispatcher) handlePRCreate(ctx context.Context, actionID string, args m
 	if draft {
 		status = "draft"
 	}
-	paneID := cmp.Or(strings.TrimSpace(strArg(args, "paneId")), strings.TrimSpace(os.Getenv("BRIGHT_PANE_ID")))
+	paneID := d.callerPaneID(ctx, args)
 	prProps := map[string]any{
 		"title":      title,
 		"url":        prURL,

@@ -186,7 +186,7 @@ func (p *Page) layoutRow(ol outline, i int, pal render.Palette, s page.Snapshot)
 		row.markW = 2
 		row.textX += 2
 	}
-	row.folded = p.b.isCollapsed(t.ID)
+	row.folded = ol.fv.isFolded(t.ID)
 	if row.editing {
 		if ol.cols != nil {
 			end = min(end, ol.cols.shownEnd-1)

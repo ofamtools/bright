@@ -223,7 +223,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	default:
 		f.ModeFor, f.Cursor = "*", p.listHost.Facts(s).Cursor
 		if g, ok := p.onBundle(); ok {
-			f.Focused, f.HasFocused = g.about().Record(), true
+			f.Focused, f.HasFocused = g.meta().Record, true
 		} else if hasRun {
 			f.Focused, f.HasFocused = r.record(), true
 		} else if hasPipe {

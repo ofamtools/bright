@@ -288,7 +288,7 @@ func (b *board) sort(s page.Snapshot, open map[string]bool) {
 		if where == earlier && len(in[where]) > 0 {
 			b.list = append(b.list, line{in: earlier})
 			for _, l := range in[where] {
-				if g, ok := l.ofBundle(); ok && g.about().Whole() {
+				if g, ok := l.ofBundle(); ok && g.whole() {
 					b.folded[0]++
 				} else {
 					b.folded[1]++
@@ -331,8 +331,8 @@ func (r run) section(now time.Time) section {
 // finds is the name of a row, and everything that a search looks through.
 func (l line) finds() (name, all string) {
 	if l.bundle != nil {
-		x := l.bundle.about()
-		return x.Name(), strings.Join([]string{x.Name(), x.Label(), x.Kind(), x.Finds()}, " ")
+		m := l.bundle.meta()
+		return m.Name, strings.Join([]string{m.Name, m.Label, m.Kind, m.Finds}, " ")
 	}
 	r := *l.run
 	return r.name(), strings.Join([]string{r.name(), r.pipeline(), r.sentence()}, " ")

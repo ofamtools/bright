@@ -2,10 +2,13 @@ package runs
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"time"
 
+	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/dispatched"
 	"bright/internal/page/releasebook"
 )
 
@@ -13,35 +16,36 @@ import (
 type bundle struct {
 	of    releasebook.Bundle
 	book  *releasebook.Book
-	ready []run // the runs that made something ready for it, the oldest first
-	more  []run // its tries, and what followed on them
+	group dispatched.RunGroup // non-empty ID for non-release task/parent-run accordion bundles
+	ready []run               // the runs that made something ready for it, the oldest first
+	more  []run               // its tries, and what followed on them
 }
 
-// about is what the runs worked for.
-func (g *bundle) about() releasebook.Bundle { return g.of }
-
-func (g *bundle) ID() string { return g.of.ID() }
-
-// setID is the row that stands for several runs that made something ready.
+func (g *bundle) isGroup() bool { return g.group.ID != "" }
+func (g *bundle) whole() bool   { return !g.isGroup() && g.of.Whole() }
+func (g *bundle) ID() string    { return cmp.Or(g.group.ID, g.of.ID()) }
 func (g *bundle) setID() string { return "ready " + g.ID() }
-
-func (g *bundle) all() []run   { return append(slices.Clone(g.ready), g.more...) }
-func (g *bundle) begun() []run { return g.ready }
-
+func (g *bundle) all() []run    { return append(slices.Clone(g.ready), g.more...) }
+func (g *bundle) begun() []run  { return g.ready }
+func (g *bundle) has(runID string) bool {
+	return slices.ContainsFunc(g.all(), func(r run) bool { return r.id() == runID })
+}
+func (g *bundle) busy() bool { return slices.ContainsFunc(g.all(), run.live) }
+func (g *bundle) meta() dispatched.RunGroup {
+	if g.isGroup() {
+		m := g.group
+		m.Kind = fmt.Sprintf("%s (%d)", m.Kind, len(g.ready))
+		return m
+	}
+	return dispatched.RunGroup{ID: g.of.ID(), Record: g.of.Record(), Label: g.of.Label(), Name: g.of.Name(), Kind: g.of.Kind(), Finds: g.of.Finds()}
+}
 func (g *bundle) add(r run) {
-	if g.of.Whole() && !g.of.Prepares(r.id()) {
+	if g.whole() && !g.of.Prepares(r.id()) {
 		g.more = append(g.more, r)
 		return
 	}
 	g.ready = append(g.ready, r)
 }
-
-func (g *bundle) has(runID string) bool {
-	return slices.ContainsFunc(g.all(), func(r run) bool { return r.id() == runID })
-}
-
-// busy is true while one of its runs is not over.
-func (g *bundle) busy() bool { return slices.ContainsFunc(g.all(), run.live) }
 
 // main is the run that says how it stands: the one that is not over, or else the last try.
 func (g *bundle) main() (run, bool) {
@@ -64,7 +68,7 @@ func (g *bundle) main() (run, bool) {
 
 // troubled is a run after the tries that went wrong, while nothing newer took its place.
 func (g *bundle) troubled(r run) bool {
-	if !g.of.Whole() || r.state() != failed && r.state() != lost || g.of.Stand() != releasebook.Over || g.of.Tries(r.id()) || !g.of.Newest() {
+	if !g.whole() || r.state() != failed && r.state() != lost || g.of.Stand() != releasebook.Over || g.of.Tries(r.id()) || !g.of.Newest() {
 		return false
 	}
 	return !slices.ContainsFunc(g.more, func(o run) bool {
@@ -74,8 +78,11 @@ func (g *bundle) troubled(r run) bool {
 
 func (g *bundle) state() state {
 	r, ok := g.main()
-	if ok && (r.live() || g.troubled(r)) {
+	if ok && (g.isGroup() || r.live() || g.troubled(r)) {
 		return r.state()
+	}
+	if g.isGroup() {
+		return done
 	}
 	switch g.of.Stand() {
 	case releasebook.NeedsYou:
@@ -98,7 +105,7 @@ func (g *bundle) section(now time.Time) section {
 	case working:
 		return atWork
 	case queued:
-		if g.busy() || g.of.Stand() == releasebook.Moves {
+		if g.busy() || (!g.isGroup() && g.of.Stand() == releasebook.Moves) {
 			return atWork
 		}
 	}
@@ -106,10 +113,13 @@ func (g *bundle) section(now time.Time) section {
 }
 
 func (g *bundle) last() time.Time {
-	if at := g.of.At(); !at.IsZero() {
-		return at
+	var at time.Time
+	if !g.isGroup() {
+		if at = g.of.At(); !at.IsZero() {
+			return at
+		}
+		at = g.of.Since()
 	}
-	at := g.of.Since()
 	for _, r := range g.all() {
 		if r.last().After(at) {
 			at = r.last()
@@ -123,14 +133,16 @@ func (g *bundle) sentence(progress releasebook.Progress) string {
 	switch {
 	case ok && r.state() == working:
 		return progress.Now()
-	case ok && (r.live() || g.troubled(r) || g.state() == lost):
+	case ok && (g.isGroup() || r.live() || g.troubled(r) || g.state() == lost):
 		return r.sentence()
 	}
 	return g.of.Says()
 }
 
-// inside is what one of the runs did.
 func (g *bundle) inside(r run) (name, doer, what string, st state) {
+	if g.isGroup() {
+		return cmp.Or(r.name(), r.pipeline()), r.pipeline(), r.sentence(), r.state()
+	}
 	over := !r.live() && r.state() != lost
 	did := g.of.DidOf(r.id(), cmp.Or(r.pipeline(), r.name()), over, r.state() == done)
 	st, what = r.state(), cmp.Or(did.What(), r.sentence())
@@ -143,14 +155,12 @@ func (g *bundle) inside(r run) (name, doer, what string, st state) {
 	return did.Name(), did.Who(), what, st
 }
 
-// insideReady is the same for all runs that made something ready.
 func (g *bundle) insideReady() (name, doer, what string, st state, took time.Duration) {
 	st = done
 	var ids []string
 	var passed []bool
 	for _, r := range g.ready {
-		ids, passed = append(ids, r.id()), append(passed, r.state() == done)
-		took = max(took, r.took())
+		ids, passed, took = append(ids, r.id()), append(passed, r.state() == done), max(took, r.took())
 		if r.live() {
 			st = r.state()
 		}
@@ -159,8 +169,6 @@ func (g *bundle) insideReady() (name, doer, what string, st state, took time.Dur
 	return name, doer, what, st, took
 }
 
-// readBundles puts each run where it belongs. What is left are the runs of nothing else, each with
-// those of before a restart as one.
 func (b *board) readBundles(s page.Snapshot) {
 	b.book = releasebook.Read(s)
 	of := map[string]*bundle{}
@@ -174,7 +182,7 @@ func (b *board) readBundles(s page.Snapshot) {
 	for _, x := range b.book.Unfinished() {
 		put(x)
 	}
-	for _, r := range slices.Backward(b.runs) { // the oldest first
+	for _, r := range slices.Backward(b.runs) {
 		if b.book.GoesOn(r.id()) {
 			continue
 		}
@@ -184,9 +192,23 @@ func (b *board) readBundles(s page.Snapshot) {
 			b.loose = append(b.loose, r)
 		}
 	}
+	if groups, byRun := dispatched.GroupLooseRuns(s, len(b.loose), func(i int) domain.Record { return b.loose[i].record() }); len(groups) > 0 {
+		made := make([]*bundle, len(groups))
+		for i, grp := range groups {
+			made[i] = &bundle{group: grp, book: b.book}
+		}
+		b.bundles = append(b.bundles, made...)
+		b.loose = slices.DeleteFunc(b.loose, func(r run) bool {
+			gi, ok := byRun[r.id()]
+			if ok {
+				made[gi].add(r)
+			}
+			return ok
+		})
+	}
 	slices.Reverse(b.loose)
 	b.usual = map[string]releasebook.Usual{}
-	for _, r := range b.runs { // the newest first
+	for _, r := range b.runs {
 		if _, ok := b.usual[r.pipelineID()]; !ok && r.state() == done {
 			b.usual[r.pipelineID()] = releasebook.UsualOf(r.parts())
 		}
@@ -197,13 +219,12 @@ func (b board) progress(r run) releasebook.Progress {
 	return releasebook.ProgressOf(r.parts(), !r.live(), b.usual[r.pipelineID()])
 }
 
-// innerLines are the rows of what is in a bundle, while it is open.
 func (g *bundle) innerLines(where section, open map[string]bool) []line {
 	if !open[g.ID()] {
 		return nil
 	}
 	var out []line
-	if set := g.begun(); len(set) > 1 && g.of.Whole() {
+	if set := g.begun(); len(set) > 1 && g.whole() {
 		out = append(out, line{in: where, bundle: g, set: true, deep: 1})
 		for i := range set {
 			if open[g.setID()] {
@@ -221,7 +242,6 @@ func (g *bundle) innerLines(where section, open map[string]bool) []line {
 	return out
 }
 
-// opens are the rows that a run is folded into.
 func (b board) opens(runID string) []string {
 	for _, g := range b.bundles {
 		if g.has(runID) {
@@ -231,7 +251,6 @@ func (b board) opens(runID string) []string {
 	return nil
 }
 
-// bundled is how many runs are in the bundles of these sections.
 func (b board) bundled(in ...section) int {
 	n := 0
 	for _, l := range b.list {

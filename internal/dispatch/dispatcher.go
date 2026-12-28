@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -226,16 +227,40 @@ func (d *Dispatcher) execute(ctx context.Context, actionID string, args map[stri
 		return Result{}, err
 	}
 	res, err := d.perform(ctx, spec, dynSteps, isDynamic, merged)
-	made := fromPane.Close()
+	artifacts, created := fromPane.CloseAll()
 	if err == nil {
-		for _, rec := range made {
-			d.relatePaneArtifact(ctx, rec.StringProp("paneId"), rec.Ref())
-		}
+		d.linkCallerPaneOutputs(ctx, fromPane.PaneID(), boolArg(merged, withoutProject, false), artifacts, created, &res)
 		if len(gone) > 0 {
 			res.Message += ", without what is not there any more: " + strings.Join(gone, ", ")
 		}
 	}
 	return res, err
+}
+
+func (d *Dispatcher) callerPaneID(ctx context.Context, args map[string]any) string {
+	return callerpane.Resolve(ctx, strArg(args, "paneId"), d.ownersHand(ctx), d.currentStorePaneID)
+}
+
+func (d *Dispatcher) linkCallerPaneOutputs(ctx context.Context, callerID string, noProject bool, artifacts, created []domain.Record, res *Result) {
+	for _, rec := range artifacts {
+		d.relatePaneArtifact(ctx, cmp.Or(rec.StringProp("paneId"), callerID), rec.Ref())
+	}
+	if callerID == "" || noProject || d.store == nil {
+		return
+	}
+	paneRef := domain.Ref{Kind: "pane", ID: callerID}
+	for _, rec := range created {
+		if rels, err := d.store.Related(ctx, rec.Ref(), EdgeInProject); !isProjectAssignableKind(rec.Kind) || (err == nil && len(rels) > 0) {
+			continue
+		}
+		if len(d.applyInheritedProjects(ctx, rec, nil, paneRef)) > 0 {
+			if doneRec, ok := res.Done.(domain.Record); ok && doneRec.Ref() == rec.Ref() {
+				if fresh, gerr := d.store.Get(ctx, rec.Ref()); gerr == nil {
+					res.Done = fresh
+				}
+			}
+		}
+	}
 }
 
 // perform runs an action whose parameters are complete and looked up.

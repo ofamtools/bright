@@ -128,6 +128,9 @@ func (d *Dispatcher) relatePaneArtifact(ctx context.Context, paneID string, targ
 		if laneID := strings.TrimSpace(paneRec.StringProp("laneId")); laneID != "" {
 			_, _ = d.store.Relate(ctx, domain.Ref{Kind: "lane", ID: laneID}, EdgeHasArtifact, target, nil)
 		}
+		if taskID := strings.TrimSpace(paneRec.StringProp("taskId")); taskID != "" && (target.Kind != "task" || target.ID != taskID) {
+			_, _ = d.store.Relate(ctx, domain.Ref{Kind: "task", ID: taskID}, EdgeHasArtifact, target, nil)
+		}
 	}
 	turns, err := d.store.List(ctx, domain.Query{
 		Kind:    "turn",

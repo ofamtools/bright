@@ -228,7 +228,7 @@ func (p *Page) listGuards(focused domain.Record, s page.Snapshot) map[string]str
 	}
 	guards := map[string]string{"tasksList": "one"}
 	fv := p.foldView(s)
-	if p.foldingEnabled(s) && fv.hasChildren(focused.ID) && !fv.isHeading(focused.ID) && !p.b.isCollapsed(focused.ID) {
+	if p.foldingEnabled(s) && fv.hasChildren(focused.ID) && !fv.isHeading(focused.ID) && !fv.isFolded(focused.ID) {
 		guards["taskUnfolded"] = "true"
 	}
 	return guards
@@ -287,7 +287,7 @@ func (p *Page) screenView(base []domain.Record, s page.Snapshot) taskFoldView {
 			}
 			return f.parentIn(t, in)
 		},
-		func(id string) bool { return id != opened && p.b.isCollapsed(id) },
+		func(id string) bool { return id != opened && p.collapsedFn(s)(id) },
 		p.foldingEnabled(s)).withToday(day)
 	return fv.headedBy(opened)
 }
@@ -526,7 +526,7 @@ func (p *Page) foldOnScreen(state, taskID string, s page.Snapshot) ([]page.Effec
 		return p.leaveList(s), true
 	}
 	fv := p.foldView(s)
-	if fv.parent(taskID) == opened && (!fv.hasChildren(taskID) || state == "collapse" && p.b.isCollapsed(taskID)) {
+	if fv.parent(taskID) == opened && (!fv.hasChildren(taskID) || state == "collapse" && fv.isFolded(taskID)) {
 		return []page.Effect{page.Status{Text: "No subtasks to fold here · h goes back to all tasks"}}, true
 	}
 	return nil, false

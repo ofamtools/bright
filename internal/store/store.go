@@ -329,6 +329,9 @@ func (s *Store) Upsert(ctx context.Context, kind, id string, props map[string]an
 	if errors.Is(err, ErrNotFound) { // Get knows the noun of a side table without a record
 		return s.Create(ctx, kind, id, withSideNoun(kind, id, props))
 	}
+	if err == nil {
+		s.noteUpserted(ctx, rec)
+	}
 	return rec, err
 }
 

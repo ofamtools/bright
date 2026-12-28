@@ -396,6 +396,10 @@
         {
           "name": "completedAt",
           "type": "datetime"
+        },
+        {
+          "name": "dispatchedAt",
+          "type": "string"
         }
       ]
     },

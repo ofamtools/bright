@@ -199,7 +199,7 @@ func (d *Dispatcher) resolveCurrentProject(ctx context.Context, explicit string)
 		return domain.Record{}, fmt.Errorf("project %q not found", raw)
 	}
 	var refs []domain.Ref
-	if pid := strings.TrimSpace(os.Getenv("BRIGHT_PANE_ID")); pid != "" {
+	if pid := d.callerPaneID(ctx, nil); pid != "" {
 		refs = append(refs, domain.Ref{Kind: "pane", ID: pid})
 	}
 	if tid := strings.TrimSpace(os.Getenv("BRIGHT_TASK_ID")); tid != "" {
@@ -468,7 +468,7 @@ func (d *Dispatcher) dispatchProjectAddContext(ctx context.Context, actionID str
 	if tid != "" {
 		props["taskId"] = tid
 	}
-	paneID := cmp.Or(strings.TrimSpace(strArg(args, "paneId")), strings.TrimSpace(os.Getenv("BRIGHT_PANE_ID")))
+	paneID := d.callerPaneID(ctx, args)
 	if paneID != "" {
 		props["paneId"] = paneID
 	}

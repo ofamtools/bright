@@ -5,6 +5,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/dispatched"
 )
 
 // runSlots are the slots of a workspace: a pane each, or one for all terminals of a pipeline
@@ -26,6 +27,9 @@ func (p *Page) runSlots(taskID string, s page.Snapshot) (slots []domain.Pipeline
 		for _, rec := range recs {
 			slots = append(slots, domain.PipelineSlotGroup{Key: rec.ID, Panes: []domain.Record{rec}})
 		}
+	}
+	if dispatched.Enabled(s) {
+		slots = dispatched.Read(s).CollapseAgentSlots(slots, p.pinnedStages)
 	}
 	for i, slot := range slots {
 		for _, rec := range slot.Panes {
@@ -66,17 +70,14 @@ func (p *Page) pipelineSlotFor(paneID string, s page.Snapshot) (domain.PipelineS
 	return slots[at], true
 }
 
-// pinStage brings a pane to the front of the slot of its run.
+// pinStage brings a pane to the front of the slot of its run or parent group.
 func (p *Page) pinStage(paneID string, s page.Snapshot) {
-	byID := map[string]domain.Record{}
-	for _, pane := range s.Workspace("") {
-		byID[pane.Record.ID] = pane.Record
-	}
-	if run := domain.PipelineRunOf(byID[paneID], byID); run != "" {
+	slots, _ := p.runSlots("", s)
+	if at, _, ok := domain.FindPipelineSlotByPane(slots, paneID); ok && slots[at].RunID != "" {
 		if p.pinnedStages == nil {
 			p.pinnedStages = map[string]string{}
 		}
-		p.pinnedStages[run] = paneID
+		p.pinnedStages[slots[at].RunID] = paneID
 	}
 }
 

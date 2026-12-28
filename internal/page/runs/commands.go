@@ -79,7 +79,7 @@ func (p *Page) enter(s page.Snapshot) []page.Effect {
 	case viewList:
 		l, _ := p.current()
 		if g, ok := l.ofBundle(); ok {
-			return []page.Effect{page.Open{Ref: g.about().Record().Ref()}}
+			return []page.Effect{page.Open{Ref: g.meta().Record.Ref()}}
 		}
 		if r, ok := l.ofRun(); ok {
 			p.openRun(r.id(), s)

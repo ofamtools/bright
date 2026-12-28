@@ -15,6 +15,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/cycles"
 	"bright/internal/page/declarative"
+	"bright/internal/page/dispatched"
 	"bright/internal/page/refpill"
 	"bright/internal/render"
 	"bright/internal/tui/presenter"
@@ -31,17 +32,31 @@ var modalView []byte
 
 // board is the state that the page and the modal share. An empty date follows today.
 type board struct {
-	date string
-	view string
-	gen  int
+	date     string
+	view     string
+	gen      int
+	expanded map[string]bool
 }
 
-func (b *board) day(today string) string { return cmp.Or(b.date, today) }
-func (b *board) currentView() string     { return b.view }
-func (b *board) generation() int         { return b.gen }
-func (b *board) rawDate() string         { return b.date }
-func (b *board) show(date string)        { b.date = date; b.gen++ }
-func (b *board) setView(v string)        { b.view = domain.NormalizeTodayView(v); b.gen++ }
+func (b *board) day(today string) string      { return cmp.Or(b.date, today) }
+func (b *board) currentView() string          { return b.view }
+func (b *board) generation() int              { return b.gen }
+func (b *board) rawDate() string              { return b.date }
+func (b *board) show(date string)             { b.date = date; b.gen++ }
+func (b *board) setView(v string)             { b.view = domain.NormalizeTodayView(v); b.gen++ }
+func (b *board) expandedMap() map[string]bool { return b.expanded }
+func (b *board) setExpanded(id string, on bool) {
+	if b.expanded == nil {
+		b.expanded = map[string]bool{}
+	}
+	b.expanded[id] = on
+}
+func (b *board) toggleExpanded(id string) { b.setExpanded(id, !b.expanded[id]) }
+
+// Fold returns the intent to fold/unfold dispatched subtask accordions on Today.
+func Fold(state, taskID string) page.Command {
+	return page.Command{Name: "fold", Arg: state + ":" + taskID}
+}
 
 // Page is one view of the board.
 type Page struct {
@@ -50,6 +65,7 @@ type Page struct {
 	host   *declarative.Host
 	gen    int
 	tasks  []domain.Record
+	rows   []dispatched.TodayRow
 	width  int
 	height int
 	ruler  *render.Screen
@@ -181,7 +197,7 @@ func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 	switch in := in.(type) {
 	case page.Command:
-		return p.command(in.Name, s), true
+		return p.command(in.Name, in.Arg, s), true
 	case page.Click:
 		if in.Kind == "today_tab" {
 			return p.switchView(in.ID, s), true
@@ -199,7 +215,7 @@ func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 	return nil, false
 }
 
-func (p *Page) command(name string, s page.Snapshot) []page.Effect {
+func (p *Page) command(name, arg string, s page.Snapshot) []page.Effect {
 	move := func(delta int, wrap bool) {
 		if n := len(p.tasks); n > 0 {
 			cur, _ := p.host.Current()
@@ -239,6 +255,10 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 		return p.leaving(addPicker(s, p.day(s)))
 	case "sweep":
 		return []page.Effect{page.Run{Action: "today.sweep"}}
+	case "fold":
+		cur, ok := p.host.Current()
+		dispatched.ApplyTodayFold(arg, cur, ok, p.rows, p.board.setExpanded, p.board.toggleExpanded)
+		return nil
 	}
 	i, ok := p.host.Current()
 	if !ok || i >= len(p.tasks) {
@@ -380,12 +400,13 @@ func (p *Page) titleWidth() int {
 }
 
 func (p *Page) read(s page.Snapshot) declarative.Reading {
-	p.tasks = p.tasksForView(s, p.activeView(s))
+	p.rows, p.tasks = dispatched.ProjectToday(s, p.tasksForView(s, p.activeView(s)), p.board.expandedMap())
 	cur, hasCur := p.host.Current()
 	tw := p.titleWidth()
-	lines := make([]declarative.Line, len(p.tasks))
-	for i, tk := range p.tasks {
-		h, body := 1, cmp.Or(tk.TaskBody(), tk.Title())
+	lines := make([]declarative.Line, len(p.rows))
+	for i, row := range p.rows {
+		tk := row.Record
+		h, title, body := 1, dispatched.FormatTodayText(tk.Title(), row), dispatched.FormatTodayText(cmp.Or(tk.TaskBody(), tk.Title()), row)
 		if hasCur && i == cur {
 			wrapped, _, _ := render.WrapCells(body, 0, tw)
 			h = max(1, len(wrapped))
@@ -396,7 +417,7 @@ func (p *Page) read(s page.Snapshot) declarative.Reading {
 			end := page.DrawRightDots(p.ruler, 8, tw, -1, tk, 0, render.Palette{}, s)
 			return []value.Field{
 				declarative.Flag("starred", tk.BoolProp("starred")), declarative.Toned("glyph", g, tone),
-				declarative.Text("title", tk.Title()), declarative.Text("body", body),
+				declarative.Text("title", title), declarative.Text("body", body),
 				declarative.Toned("health", strings.ToUpper(prog.Health), tone), declarative.Toned("statusLine", prog.StatusLine, tone),
 				{Name: "dotsW", Value: value.IntOf(max(0, tw-end))},
 			}

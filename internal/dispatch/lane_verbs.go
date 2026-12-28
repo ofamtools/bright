@@ -76,6 +76,9 @@ func (d *Dispatcher) execLaneCreate(ctx context.Context, actionID string, args m
 	if taskID := strings.TrimSpace(rec.StringProp("taskId")); taskID != "" {
 		taskRef := domain.Ref{Kind: "task", ID: taskID}
 		_, _ = d.store.Relate(ctx, rec.Ref(), "tracks", taskRef, nil)
+		if rootID, ok := d.store.DispatchedParentTask(ctx, taskID); ok {
+			_, _ = d.store.Relate(ctx, rec.Ref(), "tracks", domain.Ref{Kind: "task", ID: rootID}, nil)
+		}
 		parentRefs = append(parentRefs, taskRef)
 	}
 	if parentID := strings.TrimSpace(rec.StringProp("parentId")); parentID != "" {
