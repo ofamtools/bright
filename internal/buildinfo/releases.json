@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.191","since":"v0.3.190"},
 {"version":"v0.3.190","since":"v0.3.189",
 "keys":[
 {"what":"new","now":{"id":"spec.checklist.consolidate_whitespace","title":"clean whitespace","action":"checklist.consolidate_whitespace","key":"z w","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}}

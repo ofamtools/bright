@@ -1,5 +1,40 @@
 [
 {
+  "version": "v0.3.191",
+  "date": "2026-12-28",
+  "summary": "[[Filter Cursor at End]] keeps the cursor after the last letter when re-entering filter mode in pickers, dropdowns, and palettes",
+  "changes": [
+    {
+      "text": "[[Filter Cursor at End]] puts the cursor after the last character when you return to filter mode in pickers, dropdowns, and palettes",
+      "where": "Any picker (`g j`), command or action palette (`:` or `;`), or form dropdown from any page (for example Tasks {page:tasks})",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "g j",
+          "does": "opens the page picker in filter mode (or press `:` for the command palette or `;` for actions)"
+        },
+        {
+          "does": "type a few letters to filter the list"
+        },
+        {
+          "key": "esc",
+          "does": "leaves filter mode so you can move through the list (`enter` also leaves filter mode)"
+        },
+        {
+          "key": "i",
+          "does": "returns to filter mode with the cursor after the last letter (`a`, `A`, and `/` do the same in pickers and palettes; `i`, `a`, and `/` in dropdowns)"
+        },
+        {
+          "does": "type one more letter to confirm it appends at the end"
+        }
+      ],
+      "expect": "Typing after re-entering filter mode appends to the end of your filter text instead of inserting before the last letter.",
+      "feature": "Pickers"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.190",
   "date": "2026-12-28",
   "summary": "[[Archive Idle Panes]] cleans up quiet panes on Agents with `alt+a`, [[Consolidate Blank Spacer Rows]] trims extra blanks with `z w`, and [[Richer Task Expansion]] shows comments, thoughts, and linked items on `z n`",
