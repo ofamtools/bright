@@ -455,8 +455,6 @@ func (e *Extractor) persistSignalOpts(
 	if coalesce && opts.typing.isHalf(value) {
 		return CapturedItem{}, false
 	}
-	// The terminal is read again and again. What was captured from it is not checked again: that
-	// reads files and the store. A prompt and a hook can still add to a record.
 	if !opts.fromUserPrompt && props["source"] != "hook" && e.isSeen(seenKey) {
 		return CapturedItem{}, false
 	}

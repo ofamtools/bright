@@ -46,8 +46,6 @@ func (g *bundle) add(r run) {
 	}
 	g.ready = append(g.ready, r)
 }
-
-// main is the run that says how it stands: the one that is not over, or else the last try.
 func (g *bundle) main() (run, bool) {
 	all := g.all()
 	for _, r := range slices.Backward(all) {

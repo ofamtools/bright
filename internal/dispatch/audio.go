@@ -346,8 +346,7 @@ func (d *Dispatcher) dispatchDictationTranscribe(ctx context.Context, actionID s
 		return Result{}, err
 	}
 	cfg := d.DictationConfig(ctx)
-	cfg.Backend = cmp.Or(strArg(args, "backend"), cfg.Backend)
-	cfg.Model = cmp.Or(strArg(args, "model"), cfg.Model)
+	cfg.Backend, cfg.Model = cmp.Or(strArg(args, "backend"), cfg.Backend), cmp.Or(strArg(args, "model"), cfg.Model)
 	heard, remove, err := audio.SpeechFile(ctx, path)
 	defer remove()
 	if err != nil {
@@ -358,26 +357,16 @@ func (d *Dispatcher) dispatchDictationTranscribe(ctx context.Context, actionID s
 		return Result{}, err
 	}
 	if !boolArg(args, "save", true) || transcript == "" {
-		return Result{
-			ActionID: actionID,
-			Message:  fmt.Sprintf("Transcribed via %s (%d chars)", backend, len(transcript)),
-			Data:     map[string]any{"transcript": transcript, "backend": backend, "path": path},
-		}, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Transcribed via %s (%d chars)", backend, len(transcript)), Data: map[string]any{"transcript": transcript, "backend": backend, "path": path}}, nil
 	}
-	// A file that was only browsed has the ID of its path and no record yet. A bare path does not
-	// start to track a file.
 	if file.ID == "" && fileID != "" && fileID == domain.FileRecordID(path) {
 		if file, err = d.trackFSPath(ctx, "file", path, false, false, strArg(args, "projectId"), ""); err != nil {
 			return Result{}, err
 		}
 	}
-	return d.saveTranscript(ctx, actionID, args, file, map[string]any{
-		"transcript": transcript, "backend": backend, "audioPath": path, "route": domain.DictationRouteBank,
-	})
+	return d.saveTranscript(ctx, actionID, args, file, map[string]any{"transcript": transcript, "backend": backend, "audioPath": path, "route": domain.DictationRouteBank})
 }
 
-// speechSource finds what to transcribe: a path, or the file of a file record. With it comes the
-// record of the file, empty when it is not tracked.
 func (d *Dispatcher) speechSource(ctx context.Context, fileID, path string) (string, domain.Record, error) {
 	ref := domain.Ref{Kind: "file", ID: cmp.Or(fileID, domain.FileRecordID(path))}
 	if ref.ID == "" {
@@ -393,16 +382,14 @@ func (d *Dispatcher) speechSource(ctx context.Context, fileID, path string) (str
 	return path, file, nil
 }
 
-// saveTranscript puts a transcript into the Dictation Bank and links it to its file, task and pane.
 func (d *Dispatcher) saveTranscript(ctx context.Context, actionID string, args map[string]any, file domain.Record, props map[string]any) (Result, error) {
 	pane := domain.Ref{Kind: "pane", ID: cmp.Or(strArg(args, "paneId"), d.currentStorePaneID(ctx))}
-	props["taskId"] = strArg(args, "taskId")
+	props["taskId"], props["projectId"] = strArg(args, "taskId"), cmp.Or(strArg(args, "projectId"), file.StringProp("projectId"))
 	if props["taskId"] == "" && pane.ID != "" {
 		if rec, err := d.store.Get(ctx, pane); err == nil {
 			props["taskId"] = rec.StringProp("taskId")
 		}
 	}
-	props["projectId"] = cmp.Or(strArg(args, "projectId"), file.StringProp("projectId"))
 	res, err := d.dispatchDictationSave(ctx, actionID, props)
 	rec, saved := res.Data.(domain.Record)
 	if err != nil || !saved {

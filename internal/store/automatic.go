@@ -2,55 +2,31 @@ package store
 
 import (
 	"context"
-	"slices"
-	"strings"
 
 	"bright/internal/callerpane"
+	"bright/internal/dispatched"
 	"bright/internal/domain"
 )
 
 type automaticKey struct{}
 
-// Automatic marks writes as Bright's own bookkeeping: kept in history, skipped by Undo, no pane.
 func Automatic(ctx context.Context) context.Context {
 	return context.WithValue(callerpane.Without(ctx), automaticKey{}, true)
 }
-
 func markAutomatic(ctx context.Context, payload map[string]any) {
 	if ctx.Value(automaticKey{}) != nil {
 		payload["automatic"] = true
 	}
 }
-
-// DispatchedParentTask returns the highest dispatched ancestor task ID for taskID, if any.
 func (s *Store) DispatchedParentTask(ctx context.Context, taskID string) (string, bool) {
-	if s == nil || taskID == "" {
+	if s == nil {
 		return "", false
 	}
-	byID := map[string]domain.Record{}
-	for id := strings.TrimSpace(taskID); id != "" && byID[id].ID == ""; {
-		t, err := s.Get(ctx, domain.Ref{Kind: "task", ID: id})
-		if err != nil {
-			break
-		}
-		byID[id] = t
-		id = strings.TrimSpace(t.StringProp("parentId"))
-	}
-	return domain.DispatchedAncestor(taskID, byID, func(aid string) bool {
-		rels, _ := s.Related(ctx, domain.Ref{Kind: "task", ID: aid}, "")
-		return slices.ContainsFunc(rels, func(r domain.Relation) bool {
-			return r.From.Kind == "pane" || r.From.Kind == "run" || r.From.Kind == "lane" || r.To.Kind == "pane" || r.To.Kind == "run" || r.To.Kind == "lane"
-		})
-	})
+	return dispatched.ParentTask(ctx, s.Get, s.Related, taskID)
 }
-
-// IsAutomatic reports whether an event came from a write marked with Automatic.
 func IsAutomatic(ev domain.Event) bool { return domain.Truthy(ev.Payload["automatic"]) }
 
-// Who set a property that Bright also works out itself.
-const (
-	SetByHand, SetByBright = "hand", "bright"
-)
+const SetByHand, SetByBright = "hand", "bright"
 
 // setByProps are the properties Bright works out from git, each with the property that says
 // who set it last. Bright never overwrites a value set by hand.

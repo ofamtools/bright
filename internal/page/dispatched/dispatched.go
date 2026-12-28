@@ -11,6 +11,33 @@ import (
 	"bright/internal/page"
 )
 
+const collapseSubtasksSetting = "ui.collapse_dispatched_subtasks"
+
+func isTaskDispatched(rec domain.Record, hasDispatch func(string) bool) bool {
+	return rec.ID != "" && (strings.TrimSpace(rec.StringProp("dispatchedAt")) != "" || (hasDispatch != nil && hasDispatch(rec.ID)))
+}
+
+func dispatchedAncestor(taskID string, tasks map[string]domain.Record, hasDispatch func(string) bool) (string, bool) {
+	taskID = strings.TrimSpace(taskID)
+	cur, ok := tasks[taskID]
+	if taskID == "" || !ok {
+		return "", false
+	}
+	seen, found := map[string]bool{taskID: true}, ""
+	for pid := strings.TrimSpace(cur.StringProp("parentId")); pid != "" && !seen[pid]; {
+		seen[pid] = true
+		parent, exists := tasks[pid]
+		if !exists {
+			break
+		}
+		if isTaskDispatched(parent, hasDispatch) {
+			found = pid
+		}
+		pid = strings.TrimSpace(parent.StringProp("parentId"))
+	}
+	return found, found != ""
+}
+
 // Index is an immutable snapshot of tasks and which ones have been dispatched.
 type Index struct {
 	tasks      map[string]domain.Record
@@ -43,13 +70,13 @@ func Enabled(s page.Snapshot) bool {
 		return true
 	}
 	for _, r := range safeRecords(s, "setting") {
-		if r.ID == domain.CollapseDispatchedSubtasksSetting {
+		if r.ID == collapseSubtasksSetting {
 			if b, ok := r.Props["value"].(bool); ok {
 				return b
 			}
 		}
 	}
-	return safeFlag(s, domain.CollapseDispatchedSubtasksSetting, true)
+	return safeFlag(s, collapseSubtasksSetting, true)
 }
 
 // Read scans s for tasks and their dispatch status (dispatchedAt, linked run, or linked pane).
@@ -93,7 +120,7 @@ func StartsFolded(s page.Snapshot) func(taskID string) bool {
 	}
 	sent := map[string]bool{}
 	for _, t := range safeRecords(s, "task") {
-		if domain.IsTaskDispatched(t, nil) {
+		if isTaskDispatched(t, nil) {
 			sent[t.ID] = true
 		}
 	}
@@ -113,12 +140,13 @@ func (idx Index) Task(taskID string) (domain.Record, bool) {
 
 // Ancestor returns the highest dispatched ancestor task ID for taskID (strict descendants only).
 func (idx Index) Ancestor(taskID string) (string, bool) {
-	return domain.DispatchedAncestor(taskID, idx.tasks, idx.IsDispatched)
+	return dispatchedAncestor(taskID, idx.tasks, idx.IsDispatched)
 }
 
 // IsSubtask reports whether taskID is a strict descendant of a dispatched task.
 func (idx Index) IsSubtask(taskID string) bool {
-	return domain.IsDispatchedSubtask(taskID, idx.tasks, idx.IsDispatched)
+	_, ok := dispatchedAncestor(taskID, idx.tasks, idx.IsDispatched)
+	return ok
 }
 
 // FoldPrefix returns the accordion chevron prefix for an open/closed bundle row.

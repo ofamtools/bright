@@ -267,6 +267,7 @@ func (d *Dispatcher) linkCallerPaneOutputs(ctx context.Context, callerID string,
 		}
 	}
 }
+
 // perform runs an action whose parameters are complete and looked up.
 func (d *Dispatcher) perform(ctx context.Context, spec catalog.ActionSpec, dynSteps []pipeline.StepSpec, isDynamic bool, merged map[string]any) (Result, error) {
 	actionID := spec.ID
