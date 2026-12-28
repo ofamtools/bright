@@ -59,7 +59,7 @@ func TestATranscriptTracksTheBrowsedFileItIsOf(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, has := file.Props["tracked"]; has || file.StringProp("projectId") != "proj" || said.StringProp("projectId") != "proj" {
+	if !file.BoolProp("tracked") || file.StringProp("projectId") != "proj" || said.StringProp("projectId") != "proj" {
 		t.Errorf("file %v, transcript %v", file.Props, said.Props)
 	}
 	for edge, from := range map[string]domain.Ref{"transcribes": said.Ref(), "in_dir": file.Ref(), "in_project": file.Ref()} {
