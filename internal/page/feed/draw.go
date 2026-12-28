@@ -5,10 +5,15 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/mattn/go-runewidth"
+
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/composer"
+	"bright/internal/page/declarative"
+	"bright/internal/page/questions"
 	"bright/internal/render"
+	"bright/internal/tui/value"
 	"bright/internal/vt"
 )
 
@@ -76,18 +81,17 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 	if p.signalsView {
 		sigs := p.signalRecords(s)
 		if len(sigs) == 0 {
-			p.sigList.Reset()
+			p.signalsHost.Reset()
 			return
 		}
 		if !replying {
-			avail := max(1, (in.H-1)-(yOff+2))
-			p.sigList.Select(p.cursor, len(sigs))
-			p.sigList.SettleWithScrolloff(len(sigs), avail, in.Scrolloff)
+			p.signalsHost.Do(page.Settle{W: contentW, H: max(4, in.H-yOff), Scrolloff: in.Scrolloff}, s)
+			p.signalsHost.Do(page.Select{Index: clamp(p.cursor, len(sigs))}, s)
 		}
 		return
 	}
 
-	if openAgentQuestionCount(s) > 0 && yOff+2 < in.H {
+	if questions.UnreadDecisionCount(s) > 0 && yOff+2 < in.H {
 		yOff += 2
 	}
 	turns := p.filteredTurns(s)
@@ -129,79 +133,141 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 }
 
 func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
-	r, pal := c.Area, c.Palette
-	if r.W < 30 || r.H < 12 {
+	if c.Area.W < 30 || c.Area.H < 12 {
 		return
 	}
-	padX := r.X + 3
-	contentW := r.W - 6
-	y := r.Y + 1
+	p.lastW, p.lastH = c.Area.W, c.Area.H
+	p.host.Draw(c, s)
+}
 
-	// Multi-facet toggleable filter strip.
-	c.Screen.DrawText(padX, y, 6, "Feed", pal.Text, pal.Bg, vt.AttrBold)
-	fx := padX + 6
+func (p *Page) readPage(s page.Snapshot) declarative.Reading {
+	return declarative.Reading{Values: func() []value.Field { return p.filterBarValues(s) }}
+}
+
+func (p *Page) filterBarValues(s page.Snapshot) []value.Field {
+	maxX, fx, lastEnd := max(24, p.lastW-6), 6, 6
+	fitChip := func(label string) bool {
+		if w := runewidth.StringWidth(" " + label + " "); fx+w <= maxX {
+			fx, lastEnd = fx+w+1, fx+w
+			return true
+		}
+		fx++
+		return false
+	}
+	var scopePill, scopeTone, searchPill string
 	if sc, ok := page.ActiveScope(s); ok {
-		fx = drawScopeChip(c.Screen, fx, y, padX+contentW, sc, pal)
+		lbl := cmp.Or(sc.Icon, domain.DefaultScopeIcon) + " " + cmp.Or(render.Truncate(sc.Title, 20), sc.ID)
+		if fitChip(lbl) {
+			scopePill, scopeTone = " "+lbl+" ", scopeChipTone(sc)
+		}
 	}
-	fx = c.Screen.DrawFilterChip(fx, y, padX+contentW, "F u Unread", p.unreadOnly, pal)
-	fx = c.Screen.DrawFilterChip(fx, y, padX+contentW, "F s Starred", p.starredOnly, pal)
-	fx = c.Screen.DrawFilterChip(fx, y, padX+contentW, "F w Active", p.activeOnly, pal)
-	fx = c.Screen.DrawFilterChip(fx, y, padX+contentW, "F l Live", p.isLiveOnly(s), pal)
-	fx = c.Screen.DrawFilterChip(fx, y, padX+contentW, "F k Task", p.taskOnly, pal)
-	qLabel := fmt.Sprintf("Q Signals (%d)", len(p.signalRecords(s)))
-	fx = c.Screen.DrawFilterChip(fx, y, padX+contentW, qLabel, p.signalsView, pal)
+	sigLabel := fmt.Sprintf("Q Signals (%d)", len(p.signalRecords(s)))
+	cUnread, cStarred, cActive := fitChip("F u Unread"), fitChip("F s Starred"), fitChip("F w Active")
+	cLive, cTask, cSignals := fitChip("F l Live"), fitChip("F k Task"), fitChip(sigLabel)
 	if sq := strings.TrimSpace(s.Search()); sq != "" {
-		fx = c.Screen.DrawFilterChip(fx, y, padX+contentW, "/ "+render.Truncate(sq, 16), true, pal)
+		if lbl := "/ " + render.Truncate(sq, 16); fitChip(lbl) {
+			searchPill = " " + lbl + " "
+		}
 	}
-	c.Screen.DrawText(fx+1, y, max(0, padX+contentW-fx-1), "F 0 clear · f cycle view · h/l turns · * star", pal.Muted, pal.Bg, 0)
-	y += 2
+	hint, hintGap := "", 0
+	if maxX-(fx+1) > 0 {
+		hintGap, hint = max(0, (fx+1)-lastEnd), "F 0 clear · f cycle view · h/l turns · * star"
+	}
+	return []value.Field{
+		declarative.Text("scopePill", scopePill), declarative.Text("scopeTone", scopeTone),
+		declarative.Flag("cUnread", cUnread), declarative.Flag("unread", p.unreadOnly),
+		declarative.Flag("cStarred", cStarred), declarative.Flag("starred", p.starredOnly),
+		declarative.Flag("cActive", cActive), declarative.Flag("active", p.activeOnly),
+		declarative.Flag("cLive", cLive), declarative.Flag("liveOn", p.isLiveOnly(s)),
+		declarative.Flag("cTask", cTask), declarative.Flag("task", p.taskOnly),
+		declarative.Flag("cSignals", cSignals), declarative.Flag("signals", p.signalsView),
+		declarative.Text("sigPill", " "+sigLabel+" "), declarative.Text("searchPill", searchPill),
+		value.Field{Name: "hintGap", Value: value.IntOf(hintGap)}, declarative.Text("hint", hint),
+	}
+}
 
-	// Prompt Composer Box.
+func scopeChipTone(sc domain.ScopeSpec) string {
+	if t := strings.ToLower(strings.TrimSpace(sc.Color)); t != "" && t != "focus" && t != "focusbg" {
+		return t
+	}
+	return "violet"
+}
+
+func (p *Page) paintBody(at declarative.Place) {
+	c, s, pal, r := at.Canvas, at.Snapshot, at.Canvas.Palette, at.Rect
 	_, replying := s.Replying()
-	prof := p.activeProfile(s)
-	compH := p.composer.Draw(page.Canvas{
-		Screen:  c.Screen,
-		Area:    render.Rect{X: padX, Y: y, W: contentW, H: (r.Y + r.H) - y},
-		Palette: pal,
-		Live:    c.Live,
-	}, composer.Info{
-		Typing:       c.Live && p.composing,
-		Compact:      replying,
-		Snapshot:     s,
-		TaskLabel:    s.TaskTitle(p.composer.Task()),
-		TargetLabel:  s.PaneTitle(p.composer.Target()),
-		ProfileLabel: prof.Title(),
+	compH := p.composer.Draw(page.Canvas{Screen: c.Screen, Area: r, Palette: pal, Live: c.Live}, composer.Info{
+		Typing: c.Live && p.composing, Compact: replying, Snapshot: s,
+		TaskLabel: s.TaskTitle(p.composer.Task()), TargetLabel: s.PaneTitle(p.composer.Target()), ProfileLabel: p.activeProfile(s).Title(),
 	})
-	c.Screen.AddHit(render.HitZone{
-		Rect:  render.Rect{X: padX, Y: y, W: contentW, H: compH},
-		Scope: "page",
-		Kind:  "composer",
-	})
-	y += compH + 1
-
-	// Signals / Questions / Artifacts View (`Q` toggle).
+	c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: r.X, Y: r.Y, W: r.W, H: compH}, Scope: "page", Kind: "composer"})
+	y := r.Y + compH + 1
+	if (r.Y+r.H)-y <= 0 {
+		return
+	}
+	sub := c
+	sub.Area = render.Rect{X: r.X, Y: y, W: r.W, H: (r.Y + r.H) - y}
 	if p.signalsView {
-		p.drawSignals(c, render.Rect{X: padX, Y: y, W: contentW, H: (r.Y + r.H) - y}, s)
+		p.signalsHost.Draw(sub, s)
 		return
 	}
-
-	// Compact Needs-Your-Input banner whenever an agent has an open question.
-	if openQ := openAgentQuestionCount(s); openQ > 0 && y+2 < r.Y+r.H {
-		c.Screen.FillRect(render.Rect{X: padX, Y: y, W: contentW, H: 1}, ' ', pal.Bg, pal.RunningBg, 0)
-		c.Screen.DrawTruncated(padX+1, y, contentW-2,
-			fmt.Sprintf("? %d open agent question(s) waiting on you — press g q for Questions (batch answer) · Q signals", openQ),
-			pal.Amber, pal.RunningBg, vt.AttrBold)
-		y += 2
+	if openQ := questions.UnreadDecisionCount(s); openQ > 0 && y+2 < r.Y+r.H {
+		c.Screen.FillRect(render.Rect{X: r.X, Y: y, W: r.W, H: 1}, ' ', pal.Bg, pal.RunningBg, 0)
+		c.Screen.DrawTruncated(r.X+1, y, r.W-2, fmt.Sprintf("? %d open agent question(s) waiting on you — press g q for Questions (batch answer) · Q signals", openQ), pal.Amber, pal.RunningBg, vt.AttrBold)
+		sub.Area = render.Rect{X: r.X, Y: y + 2, W: r.W, H: max(0, (r.Y+r.H)-(y+2))}
 	}
+	p.turnsHost.Draw(sub, s)
+}
 
+func (p *Page) readTurns(s page.Snapshot) declarative.Reading {
+	return declarative.Reading{Values: func() []value.Field {
+		return []value.Field{declarative.Flag("emptyTurns", len(p.filteredTurns(s)) == 0)}
+	}}
+}
+
+func (p *Page) readSignals(s page.Snapshot) declarative.Reading {
+	sigs := p.signalRecords(s)
+	p.sigData = sigs
+	lines := make([]declarative.Line, len(sigs))
+	for i, rec := range sigs {
+		rec := rec
+		lines[i] = declarative.Line{
+			Key: rec.Ref().String(), Record: rec,
+			Values: func() []value.Field {
+				sIcon, colName := s.Style(rec.Kind)
+				st := rec.StringProp("status")
+				return []value.Field{
+					declarative.Flag("starred", s.Starred(rec)),
+					declarative.Text("kindPill", " "+sIcon+" "+strings.ToUpper(rec.Kind)+" "),
+					declarative.Text("kindTone", strings.ToLower(strings.TrimSpace(colName))),
+					declarative.Text("taskTitle", render.Truncate(s.TaskTitle(rec.StringProp("taskId")), 22)),
+					declarative.Text("title", rec.Title()), declarative.Toned("status", st, st),
+				}
+			},
+		}
+	}
+	return declarative.Reading{
+		Lines: lines,
+		Values: func() []value.Field {
+			return []value.Field{declarative.Text("sigHead", fmt.Sprintf("CAPTURED SIGNALS, QUESTIONS & ARTIFACTS (%d) — a answer · o open · D diff · c copy · Q back to turns", len(sigs)))}
+		},
+	}
+}
+
+func (p *Page) paintSignalHit(at declarative.Place) {
+	if at.Line >= 0 && at.Line < len(p.sigData) {
+		at.Canvas.Screen.AddHit(render.HitZone{Rect: at.Rect, Scope: "page", Kind: "card", ID: p.sigData[at.Line].ID, Index: at.Line})
+	}
+}
+
+func (p *Page) paintCards(at declarative.Place) {
+	c, s, pal := at.Canvas, at.Snapshot, at.Canvas.Palette
+	padX, y, contentW, bottom := at.Rect.X, at.Rect.Y, at.Rect.W, at.Rect.Y+at.Rect.H
 	turns := p.filteredTurns(s)
-	curIdx := clamp(p.cursor, len(turns))
 	if len(turns) == 0 {
-		c.Screen.DrawText(padX, y+1, contentW, "No turns matching current filters. Press i to compose or Q for captured signals.", pal.Muted, pal.Bg, vt.AttrItalic)
 		return
 	}
-
-	bottom := r.Y + r.H
+	curIdx := clamp(p.cursor, len(turns))
 	availH := bottom - y
 	columns := feedLayoutMode(s) == "columns"
 	cardBoxW := ComputeRowCols(padX, y, contentW, 6).Card.W
@@ -302,10 +368,10 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		})
 		mainBox, drawLeft, drawRight := cardMainRect(fullBox, hasLeft, hasRight)
 		if drawLeft {
-			drawLeftPeekEdge(c.Screen, fullBox.X, fullBox.Y, fullBox.H, pal)
+			drawPeekEdge(c.Screen, fullBox.X, fullBox.Y, fullBox.H, true, pal)
 		}
 		if drawRight {
-			drawRightPeekEdge(c.Screen, fullBox.X+fullBox.W-2, fullBox.Y, fullBox.H, pal)
+			drawPeekEdge(c.Screen, fullBox.X+fullBox.W-2, fullBox.Y, fullBox.H, false, pal)
 		}
 
 		status := effectiveCardStatus(tr, s)
@@ -395,7 +461,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 
 		if drawnDotRows > 0 {
 			dotsY := y + boxH
-			drawInlineDots(c.Screen, mainBox.X, dotsY, mainBox.W, 1, tr, pal.Bg, pal, s)
+			page.DrawInlineDots(c.Screen, mainBox.X, dotsY, mainBox.W, 1, tr, pal.Bg, pal, s)
 			if drawnDotRows >= 2 {
 				if fdot, dotFocused := s.FocusedDot(); dotFocused {
 					detailBG := pal.Bg
@@ -441,42 +507,27 @@ func cardMainRect(box render.Rect, hasLeft, hasRight bool) (main render.Rect, dr
 	return main, drawLeft, drawRight
 }
 
-func drawLeftPeekEdge(scr *render.Screen, x, y, h int, pal render.Palette) {
+func drawPeekEdge(scr *render.Screen, x, y, h int, left bool, pal render.Palette) {
 	if h < 3 {
 		return
 	}
-	scr.SetCell(x, y, vt.Cell{Rune: '─', FG: pal.Border, BG: pal.Surface, Width: 1})
-	scr.SetCell(x+1, y, vt.Cell{Rune: '╮', FG: pal.Border, BG: pal.Surface, Width: 1})
+	top, bot, glyph, barX, chX := '╭', '╰', '›', x, x+1
+	if left {
+		top, bot, glyph, barX, chX = '╮', '╯', '‹', x+1, x
+	}
+	scr.SetCell(chX, y, vt.Cell{Rune: '─', FG: pal.Border, BG: pal.Surface, Width: 1})
+	scr.SetCell(barX, y, vt.Cell{Rune: top, FG: pal.Border, BG: pal.Surface, Width: 1})
 	mid := y + h/2
 	for ry := y + 1; ry < y+h-1; ry++ {
 		ch := ' '
 		if h >= 4 && ry == mid {
-			ch = '‹'
+			ch = glyph
 		}
-		scr.SetCell(x, ry, vt.Cell{Rune: ch, FG: pal.Muted, BG: pal.Surface, Width: 1})
-		scr.SetCell(x+1, ry, vt.Cell{Rune: '│', FG: pal.Border, BG: pal.Surface, Width: 1})
+		scr.SetCell(chX, ry, vt.Cell{Rune: ch, FG: pal.Muted, BG: pal.Surface, Width: 1})
+		scr.SetCell(barX, ry, vt.Cell{Rune: '│', FG: pal.Border, BG: pal.Surface, Width: 1})
 	}
-	scr.SetCell(x, y+h-1, vt.Cell{Rune: '─', FG: pal.Border, BG: pal.Surface, Width: 1})
-	scr.SetCell(x+1, y+h-1, vt.Cell{Rune: '╯', FG: pal.Border, BG: pal.Surface, Width: 1})
-}
-
-func drawRightPeekEdge(scr *render.Screen, x, y, h int, pal render.Palette) {
-	if h < 3 {
-		return
-	}
-	scr.SetCell(x, y, vt.Cell{Rune: '╭', FG: pal.Border, BG: pal.Surface, Width: 1})
-	scr.SetCell(x+1, y, vt.Cell{Rune: '─', FG: pal.Border, BG: pal.Surface, Width: 1})
-	mid := y + h/2
-	for ry := y + 1; ry < y+h-1; ry++ {
-		ch := ' '
-		if h >= 4 && ry == mid {
-			ch = '›'
-		}
-		scr.SetCell(x, ry, vt.Cell{Rune: '│', FG: pal.Border, BG: pal.Surface, Width: 1})
-		scr.SetCell(x+1, ry, vt.Cell{Rune: ch, FG: pal.Muted, BG: pal.Surface, Width: 1})
-	}
-	scr.SetCell(x, y+h-1, vt.Cell{Rune: '╰', FG: pal.Border, BG: pal.Surface, Width: 1})
-	scr.SetCell(x+1, y+h-1, vt.Cell{Rune: '─', FG: pal.Border, BG: pal.Surface, Width: 1})
+	scr.SetCell(chX, y+h-1, vt.Cell{Rune: '─', FG: pal.Border, BG: pal.Surface, Width: 1})
+	scr.SetCell(barX, y+h-1, vt.Cell{Rune: bot, FG: pal.Border, BG: pal.Surface, Width: 1})
 }
 
 func (p *Page) rowHeight(tr domain.Record, columns bool, cardBoxW, contentW, availH int, s page.Snapshot) int {
@@ -489,7 +540,7 @@ func (p *Page) rowHeight(tr domain.Record, columns bool, cardBoxW, contentW, ava
 }
 
 func (p *Page) measureColumnRow(tr domain.Record, cardBoxW int, s page.Snapshot) (cardH int, dotRows int) {
-	dotRows = inlineDotRows(tr, s)
+	dotRows = page.DotRows(tr, s)
 	hasLeft, hasRight := p.turnPeekSides(tr, s)
 	mainBox, _, _ := cardMainRect(render.Rect{W: cardBoxW}, hasLeft, hasRight)
 	cardInnerW := max(10, mainBox.W-4)
@@ -512,7 +563,7 @@ func (p *Page) measureColumnRow(tr domain.Record, cardBoxW int, s page.Snapshot)
 }
 
 func (p *Page) measureStackedCard(tr domain.Record, contentW, availH int, s page.Snapshot) (promptLines []string, respLines []string, cardH, dotRows int) {
-	dotRows = inlineDotRows(tr, s)
+	dotRows = page.DotRows(tr, s)
 	hasLeft, hasRight := p.turnPeekSides(tr, s)
 	mainBox, _, _ := cardMainRect(render.Rect{W: contentW}, hasLeft, hasRight)
 	innerW := max(14, mainBox.W-4)
@@ -613,7 +664,7 @@ func (p *Page) drawColumnRow(c page.Canvas, rowIdx, x, y, totalW, cardH, dotRows
 	if drawnDotRows > 0 {
 		pal := c.Palette
 		dotsY := y + boxH
-		drawInlineDots(c.Screen, mainBox.X, dotsY, mainBox.W, 1, tr, pal.Bg, pal, s)
+		page.DrawInlineDots(c.Screen, mainBox.X, dotsY, mainBox.W, 1, tr, pal.Bg, pal, s)
 		if drawnDotRows >= 2 {
 			if dot, dotFocused := s.FocusedDot(); dotFocused {
 				detailX := mainBox.X
@@ -677,10 +728,10 @@ func (p *Page) drawPrimaryCard(c page.Canvas, box render.Rect, tr domain.Record,
 	hasLeft, hasRight := p.turnPeekSides(tr, s)
 	mainBox, drawLeft, drawRight := cardMainRect(box, hasLeft, hasRight)
 	if drawLeft {
-		drawLeftPeekEdge(c.Screen, box.X, box.Y, box.H, pal)
+		drawPeekEdge(c.Screen, box.X, box.Y, box.H, true, pal)
 	}
 	if drawRight {
-		drawRightPeekEdge(c.Screen, box.X+box.W-2, box.Y, box.H, pal)
+		drawPeekEdge(c.Screen, box.X+box.W-2, box.Y, box.H, false, pal)
 	}
 
 	status := effectiveCardStatus(tr, s)
@@ -877,79 +928,4 @@ func drawExtraSidePaneDots(scr *render.Screen, box render.Rect, extras []domain.
 			scr.DrawTruncated(innerX, box.Y+4, innerW, "enter attach · P promote", pal.Muted, bg, 0)
 		}
 	}
-}
-
-func (p *Page) drawSignals(c page.Canvas, r render.Rect, s page.Snapshot) {
-	pal := c.Palette
-	sigs := p.signalRecords(s)
-	y := r.Y
-	c.Screen.DrawText(r.X, y, r.W, fmt.Sprintf("CAPTURED SIGNALS, QUESTIONS & ARTIFACTS (%d) — a answer · o open · D diff · c copy · Q back to turns", len(sigs)), pal.Emerald, pal.Bg, vt.AttrBold)
-	y += 2
-	if len(sigs) == 0 {
-		c.Screen.DrawText(r.X, y, r.W, "No captured signals yet. PRs, links, docs, snippets, and agent questions appear here automatically.", pal.Muted, pal.Bg, vt.AttrItalic)
-		return
-	}
-	cur := clamp(p.cursor, len(sigs))
-	sigAvail := max(1, (r.Y+r.H-1)-y)
-	// Fit a local copy so Draw never mutates state.
-	view := p.sigList
-	view.Select(cur, len(sigs))
-	view.Settle(len(sigs), sigAvail)
-	sigStart := view.Top()
-	sigRendered := 0
-	for i := sigStart; i < len(sigs); i++ {
-		if y >= r.Y+r.H-1 {
-			break
-		}
-		rec := sigs[i]
-		sigRendered++
-		selected := c.Live && i == cur
-		bg := pal.Bg
-		if selected {
-			bg = pal.FocusBg
-			c.Screen.FillRect(render.Rect{X: r.X, Y: y, W: r.W, H: 1}, ' ', pal.Text, bg, 0)
-			c.Screen.SetCell(r.X, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
-		}
-		starred := s.Starred(rec)
-		gx := c.Screen.DrawStarGutter(r.X+1, y, starred, bg, pal)
-		sIcon, colName := s.Style(rec.Kind)
-		x := c.Screen.DrawBadge(gx, y, r.X+r.W, sIcon+" "+strings.ToUpper(rec.Kind), pal.Bg, pal.SemanticColor(colName), true) + 1
-		x = c.Screen.DrawTruncated(x, y, 22, s.TaskTitle(rec.StringProp("taskId")), pal.Accent, bg, 0) + 1
-		titleFG, titleAttr := render.StarredText(starred, pal.Text, vt.AttrBold, pal)
-		x = c.Screen.DrawTruncated(x, y, max(8, r.X+r.W-x-12), rec.Title(), titleFG, bg, titleAttr)
-		c.Screen.DrawText(r.X+r.W-11, y, 11, rec.StringProp("status"), pal.SemanticColor(rec.StringProp("status")), bg, 0)
-		c.Screen.MarkRecord(rec, render.Rect{X: r.X, Y: y, W: r.W, H: 1})
-		c.Screen.AddHit(render.HitZone{
-			Rect:  render.Rect{X: r.X, Y: y, W: r.W, H: 1},
-			Scope: "page",
-			Kind:  "card",
-			ID:    rec.ID,
-			Index: i,
-		})
-		y++
-	}
-	c.Screen.DrawScrollBadge(r.X+r.W, r.Y, sigStart, sigRendered, len(sigs), pal, pal.Bg)
-}
-
-func scopeChipColor(sc domain.ScopeSpec, pal render.Palette) vt.Color {
-	col := pal.SemanticColor(sc.Color)
-	if sc.Color == "" || col == pal.TextDim || col == pal.Focus || col == pal.FocusBg {
-		col = pal.Violet
-	}
-	if col == pal.Focus || col == pal.FocusBg {
-		col = pal.Cyan
-	}
-	return col
-}
-
-func drawScopeChip(scr *render.Screen, x, y, maxX int, sc domain.ScopeSpec, pal render.Palette) int {
-	icon := sc.Icon
-	if icon == "" {
-		icon = domain.DefaultScopeIcon
-	}
-	title := render.Truncate(sc.Title, 20)
-	if title == "" {
-		title = sc.ID
-	}
-	return scr.DrawBadge(x, y, maxX, icon+" "+title, pal.Bg, scopeChipColor(sc, pal), true) + 1
 }

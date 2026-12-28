@@ -8,8 +8,6 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
-	"bright/internal/render"
-	"bright/internal/vt"
 )
 
 const (
@@ -59,15 +57,6 @@ func protoIndexByID(raw string) (int, bool) {
 		}
 	}
 	return 0, false
-}
-
-// scopeBadgeColor returns a crisp, non-Focus semantic color for the active Scope chip.
-func scopeBadgeColor(sc domain.ScopeSpec, pal render.Palette) vt.Color {
-	col := pal.SemanticColor(cmp.Or(sc.Color, domain.DefaultScopeColor))
-	if col == pal.Focus || col.IsDefault() {
-		return pal.Violet
-	}
-	return col
 }
 
 // resolveScopeRoots extracts validated existing directories from the active

@@ -8,7 +8,6 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
-	"bright/internal/page/questions"
 	"bright/internal/page/refpill"
 	"bright/internal/render"
 	"bright/internal/view"
@@ -243,35 +242,7 @@ func turnsForCard(tr domain.Record, s page.Snapshot) []domain.Record {
 	return out
 }
 
-const (
-	unflippedPromptMaxLines = 2
-	unflippedRespMaxLines   = 6
-)
-
-func wrapCapped(text string, width, maxLines int) []string {
-	text = strings.TrimSpace(text)
-	if text == "" || maxLines <= 0 {
-		return nil
-	}
-	w := max(width, 10)
-	wrapped := render.Wrap(text, w)
-	lines := wrapped[:0]
-	for _, ln := range wrapped {
-		if strings.TrimSpace(ln) != "" {
-			lines = append(lines, ln)
-		}
-	}
-	if len(lines) > maxLines {
-		lines = append([]string(nil), lines[:maxLines]...)
-		last := lines[maxLines-1]
-		if len([]rune(last)) >= w {
-			lines[maxLines-1] = render.Truncate(last, max(w-1, 6))
-		} else if !strings.HasSuffix(last, "…") {
-			lines[maxLines-1] = last + "…"
-		}
-	}
-	return lines
-}
+const unflippedRespMaxLines = 6
 
 // The views that say what Feed shows of a turn: on a card, and in the first view of its modal.
 const (
@@ -400,25 +371,12 @@ func buildConversationLines(turns []domain.Record, width int, pal render.Palette
 	return out
 }
 
-func openAgentQuestionCount(s page.Snapshot) int {
-	return questions.UnreadDecisionCount(s)
-}
-
-func inlineDotRows(rec domain.Record, s page.Snapshot) int {
-	return page.DotRows(rec, s)
-}
-
-func drawInlineDots(scr *render.Screen, x, y, w, rows int, rec domain.Record, bg vt.Color, pal render.Palette, s page.Snapshot) {
-	page.DrawInlineDots(scr, x, y, w, rows, rec, bg, pal, s)
-}
-
 func drawTagChips(scr *render.Screen, x, y, maxX int, tags []string, pal render.Palette, s page.Snapshot) int {
 	for _, tg := range tags {
 		if x >= maxX-5 {
 			break
 		}
-		col := tagColor(tg, pal, s)
-		x = scr.DrawBadge(x, y, maxX, "#"+tg, pal.Bg, col, true) + 1
+		x = scr.DrawBadge(x, y, maxX, "#"+tg, pal.Bg, tagColor(tg, pal, s), true) + 1
 	}
 	return x
 }
@@ -427,70 +385,45 @@ func tagColor(name string, pal render.Palette, s page.Snapshot) vt.Color {
 	want := strings.ToLower(domain.NormalizeTagName(name))
 	for tg := range s.Records("tag") {
 		if strings.ToLower(tg.StringProp("name")) == want {
-			colName := tg.StringProp("color")
-			if colName == "" {
-				colName = "pink"
-			}
-			return pal.SemanticColor(colName)
+			return pal.SemanticColor(cmp.Or(tg.StringProp("color"), "pink"))
 		}
 	}
 	return pal.Pink
 }
 
+var shortCodes = map[string]string{
+	"working": "WRK", "running": "WRK", "in_progress": "WRK", "needs_input": "ASK",
+	"answered": "ANS", "done": "OK", "failed": "ERR", "queued": "QUE", "idle": "IDL", "exited": "END",
+}
+
 func statusShortCode(status string) string {
-	switch strings.ToLower(strings.TrimSpace(status)) {
-	case "working", "running", "in_progress":
-		return "WRK"
-	case "needs_input":
-		return "ASK"
-	case "answered":
-		return "ANS"
-	case "done":
-		return "OK"
-	case "failed":
-		return "ERR"
-	case "queued":
-		return "QUE"
-	case "idle":
-		return "IDL"
-	case "exited":
-		return "END"
-	default:
-		return "···"
-	}
+	return cmp.Or(shortCodes[strings.ToLower(strings.TrimSpace(status))], "···")
 }
 
 func wrapText(s string, width int) []string {
 	if width < 8 || len(s) <= width {
 		return []string{s}
 	}
-	var out []string
 	words := strings.Fields(s)
 	if len(words) == 0 {
 		return []string{""}
 	}
-	cur := words[0]
+	out, cur := []string(nil), words[0]
 	for _, w := range words[1:] {
 		if len(cur)+1+len(w) <= width {
 			cur += " " + w
 		} else {
-			out = append(out, cur)
-			cur = w
+			out, cur = append(out, cur), w
 		}
 	}
-	out = append(out, cur)
-	return out
+	return append(out, cur)
 }
 
 func splitNonEmpty(s string) []string {
-	if strings.TrimSpace(s) == "" {
-		return nil
-	}
-	raw := strings.Split(s, "\n")
 	var out []string
-	for _, line := range raw {
-		if strings.TrimSpace(line) != "" {
-			out = append(out, strings.TrimSpace(line))
+	for line := range strings.SplitSeq(s, "\n") {
+		if t := strings.TrimSpace(line); t != "" {
+			out = append(out, t)
 		}
 	}
 	return out

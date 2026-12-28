@@ -71,16 +71,7 @@ func PickerSpec(ask PickAsk) page.Spec {
 			st := newPickerState()
 			st.showOnlyFolders(want == domain.PropDir)
 			st.startAt(ask.Start)
-			p := &Page{
-				st:             st,
-				modal:          true,
-				protoIdx:       protoCommander,
-				defaultProto:   protoCommander,
-				defaultSetting: settingModalDefaultView,
-				gridCols:       3,
-				viewportH:      20,
-				pick:           pick{about: ask.Title, want: want},
-			}
+			p := newFilesPage(st, true, protoCommander, settingModalDefaultView, pick{about: ask.Title, want: want})
 			p.syncCursor()
 			return p
 		},
