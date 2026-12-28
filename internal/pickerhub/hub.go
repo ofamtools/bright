@@ -34,9 +34,9 @@ type Host struct {
 	Pick                                func(ask picker.Ask, nest, popOne bool, chosen func(picker.Item), keyed func(picker.Item, string))
 	Form                                func(ask form.Ask, nest bool, submit func(map[string]any))
 	Refresh, Close                      func()
-	Started, Flat, Goto, Custom, Create func(name string) // Started shows a new starting mode, Flat a list without nouns first
-	Table                               func(noun int)    // the table of a noun, by its place in Schemas
-	Home                                func(domain.Record)
+	Started, Flat, Goto, Custom, Create func(name string)        // Started shows a new starting mode, Flat a list without nouns first
+	Table                               func(noun int)           // the table of a noun, by its place in Schemas
+	Home, Relate                        func(domain.Record)      // its page, the picker of what to relate it to
 	Act                                 func(catalog.ActionSpec) // on the focus
 	ActOn                               func(sp catalog.ActionSpec, rec domain.Record, ok bool)
 	Yank                                func(slot string, rec domain.Record, ok bool)
@@ -87,12 +87,12 @@ func (h Hub) Run(ctx context.Context, st *store.Store, actionID string, args map
 			h.host.Started(rec.StringProp("startMode"))
 		}
 		return msg, err
-	case arg("kind") != "" && (id == "" || arg("section") != ""):
-		h.section(arg("kind"), arg("section"), false)
+	case arg("targetKind") != "" && (id == "" || arg("section") != ""):
+		h.section(arg("targetKind"), arg("section"), false)
 	case arg("section") != "":
 		h.Nouns(arg("section"))
 	default:
-		return "", h.open(cmp.Or(id, "picker.nouns"), arg("kind"), false)
+		return "", h.open(cmp.Or(id, "picker.nouns"), arg("targetKind"), false)
 	}
 	return "", nil
 }

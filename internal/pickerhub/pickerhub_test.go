@@ -91,7 +91,7 @@ func (w *window) hub() Hub {
 		Refresh: func() {}, Close: func() { w.note("close") },
 		Started: named("started"), Flat: named("flat"), Goto: named("goto"), Custom: named("custom"), Create: named("create"),
 		Table: func(at int) { w.note("table %d", at) },
-		Home:  func(r domain.Record) { w.note("home %s", r.ID) },
+		Home:  func(r domain.Record) { w.note("home %s", r.ID) }, Relate: func(r domain.Record) { w.note("relate %s", r.ID) },
 		Act:   func(sp catalog.ActionSpec) { w.note("act %s", sp.ID) },
 		ActOn: func(sp catalog.ActionSpec, r domain.Record, _ bool) { w.note("act %s on %s", sp.ID, r.ID) },
 		Yank:  func(slot string, r domain.Record, _ bool) { w.note("yank %s %s", slot, r.ID) },
@@ -251,6 +251,10 @@ func TestWhatToDoWithARecord(t *testing.T) {
 	w.wantRows(t, "relate:", "task.assign")
 	w.choose(t, "task.assign")
 	w.wantDid(t, "close", "ask task.assign map[projectId:p1]")
+	w.did = nil
+	w.hub().list("by_it", subject{kind: "project", rec: w.recs[2]}, false)
+	w.choose(t, "relate:")
+	w.wantDid(t, "close", "relate p1")
 
 	w = newWindow()
 	w.hub().section("task", "records", false)

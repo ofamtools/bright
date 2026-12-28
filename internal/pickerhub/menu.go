@@ -99,6 +99,7 @@ func (h Hub) does(r menuRow, s subject) func() {
 		"key":       func() { h.host.Bound(s.rec.StringProp("action"), asMap(s.rec.Props["args"])) },
 		"goto":      func() { h.goTo(h.home(s.kind), s.kind) },
 		"home":      func() { h.host.Home(s.rec) },
+		"relate":    func() { h.host.Relate(s.rec) },
 		"flat":      func() { h.host.Flat(s.prop) },
 		"create":    func() { h.host.Create(s.kind) },
 		"view":      func() { h.host.Ask("view.use", map[string]any{"kind": s.kind, "shape": "show", "view": s.rec.ID}) },

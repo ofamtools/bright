@@ -8,7 +8,6 @@
       "description": "Open the picker of all nouns and drill into the records, actions, keys, pages, properties or schema of one. Give a picker to open that one, or a noun to begin at its hub or at one section of it.",
       "tier": "mid",
       "mode": "normal",
-      "defaultKey": "g :",
       "shortLabel": "universal picker",
       "surface": "window",
       "params": [
@@ -20,7 +19,7 @@
         },
         {
           "targetKind": "noun",
-          "name": "kind",
+          "name": "targetKind",
           "type": "ref",
           "description": "Noun to begin at"
         },

@@ -505,7 +505,7 @@ func (a *App) pickerHub() pickerhub.Hub {
 		Flat:    func(list string) { a.openFlatList(overlayKind(list)) },
 		Goto:    func(place string) { a.switchPage(a.ui.shownPage(pageID(place))) },
 		Table:   func(noun int) { a.openHostedPage(pageData, data.Noun(noun)) },
-		Custom:  a.openCustomPage, Home: a.openHome, Create: a.createForm, Yank: a.performYank,
+		Custom:  a.openCustomPage, Home: a.openHome, Relate: a.openRelatePicker, Create: a.createForm, Yank: a.performYank,
 		Act: a.paletteAction, ActOn: a.paletteActionForTarget, Ask: a.askOrRun, Do: a.runAction, Bound: a.executeBoundAction,
 	})
 }

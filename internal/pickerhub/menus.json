@@ -353,8 +353,7 @@
         "label": "Relate to another record",
         "detail": "relation.add",
         "color": "cyan",
-        "does": "act",
-        "with": "relation.add"
+        "does": "relate"
       }
     ]
   },

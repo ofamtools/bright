@@ -228,6 +228,7 @@ const bindingJSON = `[
   {"id":"bind.register.pick.picker","key":"g \"","mode":"picker","action":"register.pick","label":"registers","priority":15},
   {"id":"bind.modal.copy.picker","key":"y y","mode":"picker","action":"record.copy","label":"copy","when":"overlayKind==input || overlayKind==form","priority":15},
   {"id":"bind.modal.paste.picker","key":"p","mode":"picker","action":"record.paste","label":"paste","when":"overlayKind==input || overlayKind==form || overlayKind==palette || overlayKind==actions","priority":15},
+  {"id":"bind.picker.open","key":"g :","mode":"normal","action":"picker.open","label":"universal picker","args":{"id":"picker.nouns"},"priority":10},
   {"id":"bind.picker.open_alt","key":"alt+p","mode":"normal","action":"picker.open","label":"universal picker","args":{"id":"picker.nouns"},"priority":10},
   {"id":"bind.picker.start_mode.picker","key":"S","mode":"picker","action":"picker.cycle_start_mode","label":"starting mode","when":"overlayKind==picker || overlayKind==palette || overlayKind==actions || overlayKind==help","priority":15},
   {"id":"bind.picker.start_mode.picker_alt","key":"alt+s","mode":"picker","action":"picker.cycle_start_mode","label":"starting mode","when":"overlayKind==picker || overlayKind==palette || overlayKind==actions || overlayKind==help","priority":15},
