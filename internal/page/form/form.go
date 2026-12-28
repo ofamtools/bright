@@ -11,6 +11,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/declarative"
+	"bright/internal/page/form/fieldrule"
 	"bright/internal/render"
 	"bright/internal/textedit"
 )
@@ -33,6 +34,10 @@ type Field struct {
 	Value      any
 	IsAddRow   bool
 	ExpandMode string // "insert" (default), "focus", or "always"
+	Of         string // the noun whose properties the value describes, if it does
+
+	// FieldVisibility says when the field is shown at first (see domain.PropertySpec).
+	FieldVisibility []map[string]any
 }
 
 // Ask configures a live record form or a local draft form.
@@ -123,6 +128,7 @@ type Page struct {
 	expandMode  string
 	host        *declarative.Host
 	area        render.Rect // where it is drawn
+	shown       fieldrule.Shown
 }
 
 func Spec(ask Ask) page.Spec {
@@ -132,7 +138,7 @@ func Spec(ask Ask) page.Spec {
 			for i := range fields {
 				fields[i].Options = slices.Clone(fields[i].Options)
 			}
-			return (&Page{
+			p := (&Page{
 				rec:        ask.Record.Clone(),
 				fields:     fields,
 				fieldIdx:   clamp(ask.StartIdx, len(fields)),
@@ -143,6 +149,12 @@ func Spec(ask Ask) page.Spec {
 				expandMode: ask.ExpandMode,
 				flip:       ask.Flip,
 			}).withHost()
+			p.readRules(nil)
+			if ask.StartIdx > 0 {
+				p.goTo(clamp(ask.StartIdx, len(fields))) // the field that was asked for is in sight
+			}
+			p.settle(nil)
+			return p
 		},
 		Keys: keys(),
 	}
@@ -169,7 +181,8 @@ func keys() []page.Key {
 	for _, name := range []string{"enter", "space", "i", "a", "A", "e"} {
 		rows = append(rows, page.Key{Name: name, Mode: "normal", Intent: cmd("act:" + name)})
 	}
-	rows = append(rows, page.Key{Name: "alt+v", Mode: "normal", Intent: cmd("layout")})
+	rows = append(rows, page.Key{Name: "alt+v", Mode: "normal", Intent: cmd("layout")},
+		page.Key{Name: "alt+a", Mode: "normal", Intent: cmd("all_fields")})
 	return append(rows, page.Key{Name: "f", Mode: "normal", When: "placeField", Intent: cmd("pick_place")})
 }
 
@@ -213,6 +226,7 @@ func (p *Page) fieldExpandMode(fld Field) string {
 }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
+	p.readRules(s)
 	extra := map[string]string{"form": "true"}
 	if p.draft {
 		extra["draft"] = "true"
@@ -230,18 +244,18 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		Extra:    extra,
 	}
 	if !p.editingText {
-		n := len(p.fields)
+		n := p.shown.Count()
 		top, bottom, rowH, chrome := 0, max(0, n-1), 1, 6
 		if p.lastH > 0 && n > 0 {
 			pl := p.plan(render.Rect{W: p.lastW, H: p.lastH}, s)
-			top = clamp(p.scroll, n)
-			bottom, chrome = p.lastField(top, pl, s), 6+pl.bar
+			first := clamp(p.scroll, len(p.fields))
+			top, bottom, chrome = clamp(p.shown.At(first), n), p.shown.At(p.lastField(first, pl, s)), 6+pl.bar
 			if pl.layout == LayoutScaffold {
 				rowH = 2 + pl.gap
 			}
 		}
 		f.Cursor = page.Cursor{
-			At:          clamp(p.fieldIdx, n),
+			At:          clamp(p.shown.At(p.fieldIdx), n),
 			Size:        n,
 			Chrome:      chrome,
 			RowHeight:   rowH,
@@ -254,6 +268,15 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 }
 
 func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
+	p.readRules(s)
+	out := p.do(in, s)
+	if p.readRules(s) {
+		p.settle(s)
+	}
+	return out
+}
+
+func (p *Page) do(in page.Intent, s page.Snapshot) []page.Effect {
 	switch in := in.(type) {
 	case page.Type:
 		if p.editingText {
@@ -269,10 +292,13 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		}
 	case page.Select:
 		if !p.editingText {
-			p.fieldIdx = clamp(in.Index, len(p.fields))
+			p.fieldIdx = p.shown.Index(in.Index)
 			p.settle(s)
 		}
 	case page.Click:
+		if in.Kind == "all_fields" {
+			return p.command(in.Kind, s)
+		}
 		if in.Kind == "field" && in.Index >= 0 && in.Index < len(p.fields) {
 			if p.editingText && in.Index != p.fieldIdx {
 				p.editingText = false
@@ -331,6 +357,11 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 	switch name {
 	case "pick_place":
 		return p.pickPlace(s)
+	case "all_fields":
+		if !p.editingText {
+			p.shown.Toggle()
+			p.settle(s)
+		}
 	case "layout":
 		return nextLayout(s)
 	case "stop_edit":
@@ -352,16 +383,16 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 			return p.submitDraft()
 		}
 	case "next":
-		p.fieldIdx = clamp(p.fieldIdx+1, len(p.fields))
+		p.fieldIdx = p.shown.Index(p.shown.At(p.fieldIdx) + 1)
 		p.settle(s)
 	case "prev":
-		p.fieldIdx = clamp(p.fieldIdx-1, len(p.fields))
+		p.fieldIdx = p.shown.Index(p.shown.At(p.fieldIdx) - 1)
 		p.settle(s)
 	case "first":
-		p.fieldIdx = 0
+		p.fieldIdx = p.shown.Index(0)
 		p.settle(s)
 	case "last":
-		p.fieldIdx = clamp(len(p.fields)-1, len(p.fields))
+		p.fieldIdx = p.shown.Index(p.shown.Count() - 1)
 		p.settle(s)
 	case "dec":
 		if p.draft || (len(p.fields) > 0 && p.fields[clamp(p.fieldIdx, len(p.fields))].Type == domain.PropInt) {
@@ -569,7 +600,7 @@ func (p *Page) submitDraft() []page.Effect {
 		if s == "" {
 			if p.required[field.Name] {
 				p.errMsg = field.Name + " is required"
-				p.fieldIdx = i
+				p.goTo(i)
 				return []page.Effect{page.Status{Text: p.errMsg, IsErr: true}}
 			}
 			if val == nil {
@@ -579,7 +610,7 @@ func (p *Page) submitDraft() []page.Effect {
 			n, err := strconv.Atoi(s)
 			if err != nil {
 				p.errMsg = field.Name + " must be an integer"
-				p.fieldIdx = i
+				p.goTo(i)
 				return []page.Effect{page.Status{Text: p.errMsg, IsErr: true}}
 			}
 			val = n

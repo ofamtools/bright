@@ -11,6 +11,8 @@ import (
 	"bright/internal/catalog"
 	"bright/internal/domain"
 	"bright/internal/page/form"
+	"bright/internal/page/form/entries"
+	"bright/internal/page/form/ruleform"
 	"bright/internal/page/picker"
 	"bright/internal/page/questions"
 )
@@ -114,15 +116,7 @@ func (u *uiState) recordFields(rec domain.Record) []form.Field {
 		if val == nil && ps.Default != nil {
 			val = ps.Default
 		}
-		fields = append(fields, form.Field{
-			Name:       ps.Name,
-			Label:      cmp.Or(ps.Label, ps.Name),
-			Type:       effectiveFieldType(ps, val),
-			Options:    ps.Options,
-			TargetKind: ps.TargetKind,
-			ListOf:     ps.ListOf,
-			Value:      val,
-		})
+		fields = append(fields, form.FieldOf(ps, val))
 		seen[ps.Name] = true
 	}
 
@@ -136,14 +130,7 @@ func (u *uiState) recordFields(rec domain.Record) []form.Field {
 	for _, k := range extraKeys {
 		val := rec.Props[k]
 		ps := domain.ValueSpec(rec, domain.PropertySpec{Name: k})
-		fields = append(fields, form.Field{
-			Name:       k,
-			Label:      k,
-			Type:       effectiveFieldType(ps, val),
-			Options:    ps.Options,
-			TargetKind: ps.TargetKind,
-			Value:      val,
-		})
+		fields = append(fields, form.FieldOf(ps, val))
 		seen[k] = true
 	}
 
@@ -478,7 +465,7 @@ func (a *App) createFormWith(kind, lead string, preset map[string]any, onCreated
 		if projAuto != "" && p.Name == "projectId" && domain.FormatValue(defVal) == "" {
 			defVal = projAuto
 		}
-		f := form.Field{Name: p.Name, Label: cmp.Or(p.Label, p.Name), Type: effectiveFieldType(p, defVal), TargetKind: p.TargetKind, ListOf: p.ListOf, Options: p.Options, Value: defVal}
+		f := form.FieldOf(p, defVal)
 		if p.Name == label {
 			fields[0] = f
 		} else {
@@ -630,50 +617,16 @@ func (a *App) customProperty() {
 	})
 }
 
-func scalar(s string) any {
-	if s == "true" || s == "false" {
-		return s == "true"
-	}
-	if n, err := strconv.Atoi(s); err == nil {
-		return n
-	}
-	if n, err := strconv.ParseFloat(s, 64); err == nil && strings.ContainsAny(s, ".eE") {
-		return n
-	}
-	return s
-}
-
-// Copy collections before edits so cancellation never changes the parent.
+// editEntries works on copies, so cancellation never changes the parent.
 func (a *App) editEntries(fieldIdx int, field form.Field) {
-	obj := map[string]any{}
-	var list []any
-	if field.Type == domain.PropMultiEnum || field.Type == domain.PropTags {
-		list = []any{}
+	field, isRules := a.ruleField(field)
+	props := a.ui.schemaFor(field.Of).Properties
+	if isRules {
+		a.editRules(ruleform.New(field.Label, props, field.Value), func(rules []any) { a.applyFormField(fieldIdx, rules) })
+		return
 	}
-	var keys []string
-	var items []picker.Item
-	switch v := field.Value.(type) {
-	case []any:
-		list = append([]any{}, v...)
-	case []string:
-		list = []any{}
-		for _, s := range v {
-			list = append(list, s)
-		}
-	case map[string]any:
-		for k, val := range v {
-			obj[k] = val
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		for _, key := range keys {
-			items = append(items, picker.Item{ID: key, Label: key, Detail: form.Summary(obj[key])})
-		}
-	}
-	for i, v := range list {
-		items = append(items, picker.Item{ID: strconv.Itoa(i), Label: form.Summary(v)})
-	}
-	existing := items
+	obj, list, existing := entries.Read(field)
+	items := entries.WithRules(field, obj, props, existing)
 	items = append(items, picker.Item{Label: "+ Add entry…", Badge: "add"})
 	if len(existing) > 0 {
 		items = append(items, picker.Item{Label: "✕ Remove entry…", Badge: "remove"})
@@ -691,6 +644,15 @@ func (a *App) editEntries(fieldIdx int, field form.Field) {
 			})
 			return
 		}
+		if field.Of != "" && it.ID == ruleform.Prop {
+			a.editRules(ruleform.New(domain.FormatValue(obj["name"]), props, obj[it.ID]), func(rules []any) {
+				if obj[it.ID] = rules; len(rules) == 0 {
+					delete(obj, it.ID)
+				}
+				a.applyFormField(fieldIdx, obj)
+			})
+			return
+		}
 		var fields []form.Field
 		var req map[string]bool
 		value := obj[it.ID]
@@ -703,6 +665,7 @@ func (a *App) editEntries(fieldIdx int, field form.Field) {
 			value = list[idx]
 		}
 		val := textField("value", "Value", value)
+		val.Of = field.Of
 		if form.Structured(val) {
 			val.Type = domain.PropJSON
 		} else if field.ListOf == domain.ListOfFolders {
@@ -712,7 +675,7 @@ func (a *App) editEntries(fieldIdx int, field form.Field) {
 		a.beginDraft("Entry", fields, req, nil, func(v map[string]any) {
 			next := v["value"]
 			if s, ok := next.(string); ok && !val.Type.IsPlace() {
-				next = scalar(s)
+				next = entries.Scalar(s)
 			}
 			if list != nil {
 				if idx == len(list) {

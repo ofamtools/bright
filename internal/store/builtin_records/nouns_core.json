@@ -1796,7 +1796,14 @@
             "high",
             "max"
           ],
-          "default": "high"
+          "default": "high",
+          "fieldVisibility": [
+            {
+              "harness": {
+                "not": "shell"
+              }
+            }
+          ]
         },
         {
           "name": "permissionMode",

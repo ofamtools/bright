@@ -129,7 +129,7 @@ func newLaunchTestSnap() *launchSnap {
 	}
 }
 
-func TestLaunchStripsHaveZeroSpacesAndTrailingPlus(t *testing.T) {
+func TestLaunchStripsHaveNoSpacesInsideAndOneBeforeThePlus(t *testing.T) {
 	snap := newLaunchTestSnap()
 	spec := LaunchSpec(LaunchAsk{
 		Title:     "Dispatch Agent",
@@ -144,17 +144,27 @@ func TestLaunchStripsHaveZeroSpacesAndTrailingPlus(t *testing.T) {
 	lp.Draw(page.Canvas{Screen: sc, Area: render.Rect{X: 0, Y: 0, W: 96, H: 22}, Palette: pal}, snap)
 	out := screenText(sc)
 
-	// 3 profiles with zero spaces + trailing `+` -> "◈◈◈+"
-	if !strings.Contains(out, "◈◈◈+") {
-		t.Fatalf("expected zero-gap profile icon strip '◈◈◈+', got:\n%s", out)
+	// 3 profiles side by side, a space and `+` -> "◈◈◈ +"
+	if !strings.Contains(out, "◈◈◈ +") {
+		t.Fatalf("expected zero-gap profile icon strip '◈◈◈ +', got:\n%s", out)
 	}
-	// 2 projects with zero spaces + trailing `+` -> "◈▶+"
-	if !strings.Contains(out, "◈▶+") {
-		t.Fatalf("expected zero-gap project icon strip '◈▶+', got:\n%s", out)
+	// 2 projects side by side, a space and `+` -> "◈▶ +"
+	if !strings.Contains(out, "◈▶ +") {
+		t.Fatalf("expected zero-gap project icon strip '◈▶ +', got:\n%s", out)
 	}
-	// 4 dirs with zero spaces + trailing `+` -> "⊞⊞⊞⊞+"
-	if !strings.Contains(out, "⊞⊞⊞⊞+") {
-		t.Fatalf("expected zero-gap cwd icon strip '⊞⊞⊞⊞+', got:\n%s", out)
+	// 4 dirs side by side, a space and `+` -> "⊞⊞⊞⊞ +"
+	if !strings.Contains(out, "⊞⊞⊞⊞ +") {
+		t.Fatalf("expected zero-gap cwd icon strip '⊞⊞⊞⊞ +', got:\n%s", out)
+	}
+	// The `+` is clicked where it stands, and the empty cell before it is no icon.
+	for x := range 96 {
+		for y := range 22 {
+			for _, z := range sc.HitsAt(x, y) {
+				if z.ID == "+" && sc.CellAt(x, y).Rune != '+' || strings.HasPrefix(z.Kind, "launch_") && z.Kind != "launch_prompt" && sc.CellAt(x, y).Rune == ' ' {
+					t.Errorf("%s %q is clicked at %d,%d, where %q stands", z.Kind, z.ID, x, y, sc.CellAt(x, y).Rune)
+				}
+			}
+		}
 	}
 	// Details area displays focused profile's details below the strips.
 	if !strings.Contains(out, "Claude Code") || !strings.Contains(out, "opus") {

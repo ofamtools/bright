@@ -64,6 +64,10 @@ type PropertySpec struct {
 	// InlineTags says if `#tags` in the text count. Without it they do in long texts and in the
 	// label of a record, and not in what a program wrote, such as output.
 	InlineTags *bool `json:"inlineTags,omitempty"`
+
+	// FieldVisibility says when a form shows the property at first: when all pairs of one entry
+	// are the values of the record. Without entries always. Forms can bring all of them back.
+	FieldVisibility []map[string]any `json:"fieldVisibility,omitempty"`
 }
 
 // HistoryLatest is for properties that say how something is now, such as whether a pane is at work.

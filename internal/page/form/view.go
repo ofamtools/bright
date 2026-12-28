@@ -63,6 +63,7 @@ func (p *Page) withHost() *Page {
 }
 
 func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
+	p.readRules(s)
 	p.area = c.Area
 	if p.flip && (len(p.fields) == 0 || c.Area.H < 1) {
 		return
@@ -88,9 +89,12 @@ func (p *Page) read(see *sight, s page.Snapshot) declarative.Reading {
 	}
 	cur := clamp(p.fieldIdx, len(p.fields))
 	for i, left := see.top, see.pl.rows; i < len(p.fields) && left > 0; i++ {
+		if p.shown.Out(i) {
+			continue
+		}
 		space := p.spaceBelow(i, see.pl, s)
 		rows := p.fieldHeight(i, see.pl, s) - space
-		if rows > left && i > see.top && i != cur {
+		if rows > left && len(see.rows) > 0 && i != cur {
 			break
 		}
 		add(seen{idx: i, fld: p.displayField(p.fields[i], s), focused: i == cur, h: min(rows, left), prose: p.prose(i, see.pl, s)})
@@ -138,6 +142,7 @@ func (p *Page) frameValues(see *sight, s page.Snapshot) []value.Field {
 	out := []value.Field{
 		text("heading", fit(heading, p.area.W-24)), text("mode", mode), text("hint", hint), text("foot", foot),
 		flag("editing", p.editingText), flag("failed", failed), number("barH", see.pl.bar), number("barInputH", see.pl.bar-1),
+		text("contextual", p.contextLine()), flag("hasContextual", !p.editingText && p.contextLine() != ""),
 	}
 	if see.pl.bar > 0 {
 		if fld := p.displayField(p.fields[clamp(p.fieldIdx, len(p.fields))], s); !fld.IsAddRow {
@@ -157,7 +162,7 @@ func (p *Page) rowValues(pl plan, row seen, s page.Snapshot) []value.Field {
 	below := pl.layout == LayoutEditorial && (editor || len(row.prose) > 0)
 	out := []value.Field{
 		number("h", row.h), number("inputH", row.h-1), flag("field", !row.fld.IsAddRow), flag("add", row.fld.IsAddRow), flag("here", row.focused),
-		text("rail", strings.Repeat("▌\n", row.h-1)+"▌"), text("label", fit(row.fld.Label, pl.labelW-2)), number("labelW", pl.labelW),
+		text("rail", strings.Repeat("▌\n", row.h-1)+"▌"), text("label", p.labelText(row, pl.labelW-2)), number("labelW", pl.labelW),
 		text("type", fit(string(row.fld.Type), pl.typeW-1)), number("typeW", pl.typeW),
 		flag("twoPart", stacked || below), flag("clicks", true), flag("well", editor || stacked && !row.focused), flag("editor", editor), flag("prose", len(row.prose) > 0),
 	}
@@ -191,11 +196,10 @@ func (p *Page) caretLine(w, h int, s page.Snapshot) string {
 func (p *Page) painters(see *sight) map[string]declarative.Painter {
 	row := func(at declarative.Place) seen { return see.rows[max(0, at.Line)] }
 	return map[string]declarative.Painter{
-		"field": func(at declarative.Place) {
-			at.Canvas.Screen.AddHit(render.HitZone{Rect: at.Rect, Scope: "modal", Kind: "field", ID: row(at).fld.Name, Index: row(at).idx})
-		},
-		"value": func(at declarative.Place) { p.drawValue(at, row(at), see.pl.layout) },
-		"prose": func(at declarative.Place) { drawProse(at, row(at).prose) },
+		"field":      func(at declarative.Place) { clickable(at, "field", row(at).fld.Name, row(at).idx) },
+		"all_fields": func(at declarative.Place) { clickable(at, "all_fields", "all_fields", 0) },
+		"value":      func(at declarative.Place) { p.drawValue(at, row(at), see.pl.layout) },
+		"prose":      func(at declarative.Place) { drawProse(at, row(at).prose) },
 		"editor": func(at declarative.Place) {
 			if at.Rect.H > 0 {
 				p.drawEditor(at)
@@ -214,7 +218,7 @@ func (p *Page) painters(see *sight) map[string]declarative.Painter {
 				}
 			}
 			pal := at.Canvas.Palette
-			at.Canvas.Screen.DrawScrollBadge(at.Rect.X+at.Rect.W, at.Rect.Y, see.top, shown, len(p.fields), pal, pal.Surface)
+			at.Canvas.Screen.DrawScrollBadge(at.Rect.X+at.Rect.W, at.Rect.Y, p.shown.At(see.top), shown, p.shown.Count(), pal, pal.Surface)
 		},
 		"preview": p.drawPreview,
 	}

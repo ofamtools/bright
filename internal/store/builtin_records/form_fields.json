@@ -1,6 +1,7 @@
 {
   "settings": {
     "ui.form_layout": {"title": "Form Layout", "value": "scaffold", "valueType": "enum", "options": ["scaffold", "bottom", "editorial"], "category": "ui", "description": "How a form looks. scaffold: each label with its input below it, which grows while you write. bottom: one line for each field, and you write in a bar at the bottom. editorial: like a page to read, and e turns one property into its input where it stands. alt+v in a form goes to the next one."},
+    "ui.contextual_form_fields": {"title": "Fields That Fit", "value": true, "valueType": "bool", "category": "ui", "description": "A form shows a property with conditions (fieldVisibility in its noun) only when they fit the other values, such as no thinking level for a plain shell. The form says how many are left out, and alt+a brings all of them back. Off: a form always shows every property."},
     "ui.markdown_text": {"title": "Show Texts as Markdown", "value": true, "valueType": "bool", "category": "ui", "description": "Show details, notes and prompts with their headings, lists and bold words, on pages, cards and in dialogs. Off: the text as it was written. Files and records are pills either way."}
   },
   "nouns": [
@@ -46,7 +47,8 @@
       "dir": {"title": "Folder", "description": "A folder on the disk. The file picker offers folders", "example": "~/proj", "base": "path", "mode": "dir", "builtin": true},
       "url": {"title": "Link", "description": "An address on the web", "example": "https://example.com", "builtin": true, "base": "string"},
       "query": {"title": "Search", "description": "A filter, written as in a search field", "example": "status:open login", "builtin": true, "base": "string"},
-      "command": {"title": "Command", "description": "A line for the shell", "example": "git status", "builtin": true, "base": "string"}
+      "command": {"title": "Command", "description": "A line for the shell", "example": "git status", "builtin": true, "base": "string"},
+      "field_visibility": {"title": "Shown When", "description": "Conditions for showing a field: a list of groups, of which one has to fit. All pairs of a group have to be the values of the record, and {\"not\": value} is any other value. Properties and values are chosen from lists", "example": "[{\"harness\": \"claude\"}, {\"mode\": \"plan\", \"done\": false}]", "builtin": true, "base": "json"}
     }
   },
   "types": {
