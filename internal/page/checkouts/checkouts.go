@@ -371,13 +371,14 @@ type badgeSpec struct {
 	on         bool
 }
 
-func detailFields(strip, title string, badges []badgeSpec, facts []string, lines [][3]string, hint string, hasDots bool) []value.Field {
+func detailFields(strip, title string, badges []badgeSpec, facts []string, lines [][3]string, hint string, dotRows int) []value.Field {
 	facts = slices.DeleteFunc(facts, func(f string) bool { return f == "" })
 	out := []value.Field{
 		declarative.Toned("dStrip", "▎ ", strip),
 		declarative.Text("dTitle", title),
 		declarative.Text("dFacts", strings.Join(facts, " · ")),
-		declarative.Flag("hasDetailDots", hasDots),
+		declarative.Flag("hasDetailDots", dotRows > 0),
+		declarative.Text("dotsPad", page.DotPadLines(dotRows)),
 		declarative.Text("hint", hint),
 	}
 	for i, b := range badges[:min(3, len(badges))] {
@@ -396,12 +397,11 @@ func detailFields(strip, title string, badges []badgeSpec, facts []string, lines
 	return out
 }
 
-func detailDotsPresent(s page.Snapshot, rec domain.Record) bool {
+func detailDotsRows(s page.Snapshot, rec domain.Record) int {
 	if rec.ID == "" {
-		return false
+		return 0
 	}
-	dots, opts := s.Dots(rec)
-	return len(dots) > 0 && opts.Style != domain.DotStyleOff
+	return page.DotRows(rec, s)
 }
 
 func agentSummary(panes []domain.WorkPane) (string, string) {
@@ -475,7 +475,7 @@ func treeDetailFields(s page.Snapshot, pal render.Palette, t domain.WorkTree, hi
 		when += " · merged into " + t.MergedInto + " " + domain.AgeSince(t.MergedAt, now)
 	}
 	lines = append(lines, [3]string{"Age", when, "dim"})
-	return detailFields(stripToken(s.ProjectMark(rec), pal), t.Branch, badges, []string{t.Repo, t.EditsText(), ahead, path}, lines, hint, detailDotsPresent(s, rec))
+	return detailFields(stripToken(s.ProjectMark(rec), pal), t.Branch, badges, []string{t.Repo, t.EditsText(), ahead, path}, lines, hint, detailDotsRows(s, rec))
 }
 
 func repoDetailFields(s page.Snapshot, pal render.Palette, repo domain.WorkRepo, hint string) []value.Field {
@@ -495,5 +495,5 @@ func repoDetailFields(s page.Snapshot, pal render.Palette, repo domain.WorkRepo,
 		{al, av, "dim"},
 		{ll, lv, "dim"},
 	}
-	return detailFields(stripToken(mark, pal), repo.Name, []badgeSpec{{text: "⑂ " + repo.Branch, tone: "surfaceHi"}}, []string{domain.ShortCwd(repo.Path), rec.StringProp("remote"), mark.Title}, lines, hint, detailDotsPresent(s, rec))
+	return detailFields(stripToken(mark, pal), repo.Name, []badgeSpec{{text: "⑂ " + repo.Branch, tone: "surfaceHi"}}, []string{domain.ShortCwd(repo.Path), rec.StringProp("remote"), mark.Title}, lines, hint, detailDotsRows(s, rec))
 }

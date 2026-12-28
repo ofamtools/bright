@@ -145,18 +145,17 @@ func (b Bound) DrawInline(scr *render.Screen, x, y, w int, pal render.Palette, b
 	return b.head[0].draw(f, x, y, x+w, y+1, bg)
 }
 
-// DotRows is the number of lines a dot strip takes: none, the strip, or the strip and the
-// line that describes its focused dot.
+// DotRows is the number of lines a dot strip takes: none, the strip rows, or the strip
+// rows plus the line that describes its focused dot.
 func DotRows(dots []domain.DotSpec, opts render.DotRenderOptions) int {
-	switch {
-	case opts.Style == domain.DotStyleOff || opts.ErrMsg != "":
-		return 0
-	case opts.FocusIdx >= 0 && opts.FocusIdx < len(dots) && !opts.Loading:
-		return 2
-	case len(dots) == 0 && !opts.Loading:
+	strip := render.DotStripRows(dots, opts)
+	if strip == 0 {
 		return 0
 	}
-	return 1
+	if opts.FocusIdx >= 0 && opts.FocusIdx < len(dots) && !opts.Loading {
+		return strip + 1
+	}
+	return strip
 }
 
 // HeadHeight is the number of lines above the spots, for a width and a dot strip of
@@ -337,23 +336,36 @@ func (r row) draw(f Frame, x, y, right, bottom int, bg vt.Color) int {
 	scr, pal := f.Screen, f.Palette
 	switch r.kind {
 	case "dots":
+		stripRows := render.DotStripRows(f.Dots, f.DotOptions)
 		rows := DotRows(f.Dots, f.DotOptions)
-		if rows > 0 {
+		if stripRows > 0 {
 			opts := f.DotOptions
 			opts.RowBG, opts.EmptyHint = bg, ""
 			onBar := f.DotBar && f.FocusedDot == nil
 			if onBar {
 				opts.RowBG = pal.FocusBg
-				scr.FillRect(render.Rect{X: x - 1, Y: y, W: right - x + 1, H: 1}, ' ', pal.Text, pal.FocusBg, 0)
-				scr.SetCell(x-1, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: pal.FocusBg, Width: 1})
+				for dy := range stripRows {
+					scr.FillRect(render.Rect{X: x - 1, Y: y + dy, W: right - x + 1, H: 1}, ' ', pal.Text, pal.FocusBg, 0)
+					scr.SetCell(x-1, y+dy, vt.Cell{Rune: '▌', FG: pal.Focus, BG: pal.FocusBg, Width: 1})
+				}
 			}
-			end := render.DrawDotStrip(scr, x, y, right-x, f.Dots, pal, opts)
-			if onBar && end+2 < right {
-				scr.DrawTruncated(end+2, y, right-end-2, "enter browse · esc leave", pal.Focus, pal.FocusBg, vt.AttrBold)
+			if opts.Layout == domain.DotLayoutByType && stripRows > 1 {
+				render.DrawDotStripLines(scr, x, y, right-x, stripRows, f.Dots, pal, opts)
+				if onBar {
+					const hint = "enter browse · esc leave"
+					if right-x > len(hint)+16 {
+						scr.DrawTruncated(right-len(hint), y, len(hint), hint, pal.Focus, pal.FocusBg, vt.AttrBold)
+					}
+				}
+			} else {
+				end := render.DrawDotStrip(scr, x, y, right-x, f.Dots, pal, opts)
+				if onBar && end+2 < right {
+					scr.DrawTruncated(end+2, y, right-end-2, "enter browse · esc leave", pal.Focus, pal.FocusBg, vt.AttrBold)
+				}
 			}
 		}
-		if rows == 2 && f.FocusedDot != nil {
-			render.DrawDotDetail(scr, x, y+1, right-x, *f.FocusedDot, pal, bg)
+		if rows > stripRows && f.FocusedDot != nil {
+			render.DrawDotDetail(scr, x, y+stripRows, right-x, *f.FocusedDot, pal, bg)
 		}
 		return rows
 	case showsFile:

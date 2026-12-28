@@ -82,7 +82,7 @@ func newPage() *Page {
 				page.DrawRightDots(at.Canvas.Screen, at.Rect.X+10, at.Rect.X+at.Rect.W, at.Rect.Y, p.host.Record(at.Line), at.Back, at.Canvas.Palette, at.Snapshot)
 			},
 			"detailDots": func(at declarative.Place) {
-				page.DrawDetailDots(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, p.host.Record(at.Line), at.Back, at.Canvas.Palette, at.Snapshot)
+				page.DrawDetailDotsIn(at.Canvas.Screen, at.Rect, p.host.Record(at.Line), at.Back, at.Canvas.Palette, at.Snapshot)
 			},
 		},
 	})
@@ -268,7 +268,7 @@ func (p *Page) prValues(r row, section string, count int, st readlog.State, s pa
 	_, short, hasSlash := strings.Cut(rec.StringProp("repo"), "/")
 	dotRows := page.DotRows(rec, s)
 	return []value.Field{
-		flag("fold", false), flag("starred", s.Starred(rec)), flag("isNew", r.need.New), flag("detailDots", dotRows > 0), flag("dotInFocus", dotRows > 1),
+		flag("fold", false), flag("starred", s.Starred(rec)), flag("isNew", r.need.New), flag("detailDots", dotRows > 0), text("dotsPad", page.DotPadLines(dotRows)),
 		declarative.Words("sectionHead", declarative.Word{Text: section, Tone: "violet", Bold: true}, declarative.Word{Text: "  " + strconv.Itoa(count), Tone: "muted"}),
 		toned("mark", mark, markTone), text("repo", domain.OthersText(pick(hasSlash, short, rec.StringProp("repo")))), text("num", "#"+rec.StringProp("number")),
 		text("title", domain.OthersText(rec.Title())), {Name: "dotsW", Value: value.IntOf(60 - page.DrawRightDots(p.ruler, 10, 60, -1, rec, 0, render.Palette{}, s))},

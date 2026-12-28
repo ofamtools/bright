@@ -678,10 +678,10 @@ func (l threadCardList) draw(c page.Canvas, area render.Rect, start int, active 
 				dy := area.Y + (dotVY - start)
 				drawInlineDots(c.Screen, cardX, dy, cardW, visDotRows, card.rep, pal.Bg, pal, s)
 				drawn = max(drawn, (dotVY+visDotRows)-start)
-			} else if it.dotRows == 2 && dotVY+1 >= start && dotVY+1 < viewEnd {
+			} else if it.dotRows >= 2 && dotVY+it.dotRows-1 >= start && dotVY+it.dotRows-1 < viewEnd {
 				if dot, ok := s.FocusedDot(); ok {
-					render.DrawDotDetail(c.Screen, cardX, area.Y+(dotVY+1-start), cardW, dot, pal, pal.Bg)
-					drawn = max(drawn, (dotVY+2)-start)
+					render.DrawDotDetail(c.Screen, cardX, area.Y+(dotVY+it.dotRows-1-start), cardW, dot, pal, pal.Bg)
+					drawn = max(drawn, (dotVY+it.dotRows)-start)
 				}
 			}
 		}

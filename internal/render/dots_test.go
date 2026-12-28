@@ -128,3 +128,63 @@ func TestDotStripWidthMatchesDrawnWidth(t *testing.T) {
 		})
 	}
 }
+
+func TestDrawDotStripLinesByType(t *testing.T) {
+	pal := DefaultPalette()
+	dots := []domain.DotSpec{
+		{Ref: domain.Ref{Kind: "pr", ID: "pr1"}, Kind: "pr", Glyph: "⌥", Color: "pink", Status: "open", Label: "Solo PR"},
+		{Ref: domain.Ref{Kind: "document", ID: "d1"}, Kind: "document", Glyph: "⊞", Color: "emerald", Label: "Doc 1"},
+		{Ref: domain.Ref{Kind: "document", ID: "d2"}, Kind: "document", Glyph: "⊞", Color: "emerald", Label: "Doc 2"},
+		{Ref: domain.Ref{Kind: "context", ID: "c1"}, Kind: "context", Glyph: "❖", Color: "cyan", Label: "Ctx 1"},
+		{Ref: domain.Ref{Kind: "context", ID: "c2"}, Kind: "context", Glyph: "❖", Color: "cyan", Label: "Ctx 2"},
+		{Ref: domain.Ref{Kind: "context", ID: "c3"}, Kind: "context", Glyph: "❖", Color: "cyan", Label: "Ctx 3"},
+	}
+	opts := DotRenderOptions{
+		Style:    domain.DotStyleBlocks,
+		Layout:   domain.DotLayoutByType,
+		MaxDots:  2,
+		FocusIdx: 2, // second document
+		RowBG:    pal.Bg,
+	}
+	if got := DotStripRows(dots, opts); got != 3 {
+		t.Fatalf("DotStripRows(by_type) = %d, want 3", got)
+	}
+
+	s := NewScreen(32, 4)
+	s.BeginFrame(pal.Bg)
+	drawn := DrawDotStripLines(s, 0, 0, 30, 4, dots, pal, opts)
+	if drawn != 3 {
+		t.Fatalf("DrawDotStripLines drew %d rows, want 3", drawn)
+	}
+	var out bytes.Buffer
+	if _, _, err := s.Flush(&out); err != nil {
+		t.Fatal(err)
+	}
+	txt := out.String()
+	for _, want := range []string{"PR", "Document", "Context", "+1"} {
+		if !strings.Contains(txt, want) {
+			t.Errorf("by_type render missing %q:\n%q", want, txt)
+		}
+	}
+	// Label column width is len("Document") = 8, gap = 2 -> dots start at x = 10.
+	// Row 1 has Document dots at x=10 (unfocused) and x=11 (focused with pal.Focus bg).
+	if c := s.CellAt(11, 1); c.Rune != '⊞' || c.BG != pal.Focus || c.FG != pal.Bg {
+		t.Fatalf("focused doc dot at (11,1) = %+v, want ⊞ on pal.Focus", c)
+	}
+	// Row 1 label "Document" is highlighted bold pal.Text when its group holds focus.
+	if c := s.CellAt(0, 1); c.Rune != 'D' || c.FG != pal.Text || c.Attrs&vt.AttrBold == 0 {
+		t.Fatalf("focused group label cell = %+v, want bold pal.Text", c)
+	}
+
+	// Clamping to maxRows=2 keeps the focused group visible and draws overflow line.
+	s2 := NewScreen(32, 2)
+	s2.BeginFrame(pal.Bg)
+	if got := DrawDotStripLines(s2, 0, 0, 30, 2, dots, pal, opts); got != 2 {
+		t.Fatalf("clamped DrawDotStripLines = %d, want 2", got)
+	}
+	out.Reset()
+	_, _, _ = s2.Flush(&out)
+	if !strings.Contains(out.String(), "Document") || !strings.Contains(out.String(), "more") {
+		t.Fatalf("clamped by_type should keep focused group and show overflow: %q", out.String())
+	}
+}

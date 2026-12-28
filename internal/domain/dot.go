@@ -153,6 +153,38 @@ func NextDotStyle(cur DotStyle) DotStyle {
 	}
 }
 
+type DotLayout string
+
+const (
+	DotLayoutByType DotLayout = "by_type"
+	DotLayoutLine   DotLayout = "line"
+)
+
+func ParseDotLayout(raw string) DotLayout {
+	switch layout := DotLayout(strings.ToLower(strings.TrimSpace(raw))); layout {
+	case DotLayoutLine:
+		return layout
+	default:
+		return DotLayoutByType
+	}
+}
+
+type DotOrder string
+
+const (
+	DotOrderQtyAsc DotOrder = "qty_asc"
+	DotOrderKind   DotOrder = "kind"
+)
+
+func ParseDotOrder(raw string) DotOrder {
+	switch order := DotOrder(strings.ToLower(strings.TrimSpace(raw))); order {
+	case DotOrderKind:
+		return order
+	default:
+		return DotOrderQtyAsc
+	}
+}
+
 type DotSpec struct {
 	Ref    Ref    `json:"ref"`
 	Kind   string `json:"kind"`
@@ -161,6 +193,120 @@ type DotSpec struct {
 	Status string `json:"status,omitempty"`
 	Label  string `json:"label"`
 	Edge   string `json:"edge,omitempty"`
+}
+
+// DotGroup is one contiguous noun-kind run inside a dot strip, with its starting index
+// in the flat DotSpec slice so keyboard focus maps 1:1 to rendered rows.
+type DotGroup struct {
+	Kind  string
+	Start int
+	Dots  []DotSpec
+}
+
+// GroupDotsByKind partitions dots into contiguous runs sharing the same Kind.
+func GroupDotsByKind(dots []DotSpec) []DotGroup {
+	if len(dots) == 0 {
+		return nil
+	}
+	var groups []DotGroup
+	for i := 0; i < len(dots); {
+		j := i + 1
+		for j < len(dots) && dots[j].Kind == dots[i].Kind {
+			j++
+		}
+		groups = append(groups, DotGroup{
+			Kind:  dots[i].Kind,
+			Start: i,
+			Dots:  dots[i:j],
+		})
+		i = j
+	}
+	return groups
+}
+
+// CountLeadingPropertyDots returns the length of the leading prefix in dots whose refs
+// match owner's configured reference properties, preserving ui.dot_props priority after
+// view or excluded-kind filtering.
+func CountLeadingPropertyDots(owner Record, schema NounSchema, propNames []string, dots []DotSpec) int {
+	if len(dots) == 0 || len(propNames) == 0 {
+		return 0
+	}
+	propRefs := map[Ref]bool{}
+	for _, name := range propNames {
+		for target := range PropertyRefs(schema, owner, name) {
+			propRefs[target] = true
+		}
+	}
+	n := 0
+	for n < len(dots) && propRefs[dots[n].Ref] {
+		n++
+	}
+	return n
+}
+
+func dotHubTier(kind string) int {
+	if HubRank(kind) >= 2 {
+		return 1
+	}
+	return 0
+}
+
+// OrderDotSpecs orders dots[pinnedPrefix:] according to order while keeping the leading
+// pinnedPrefix property links in their configured ui.dot_props order.
+func OrderDotSpecs(dots []DotSpec, pinnedPrefix int, order DotOrder) {
+	if pinnedPrefix < 0 {
+		pinnedPrefix = 0
+	}
+	if pinnedPrefix >= len(dots) {
+		return
+	}
+	if order == DotOrderKind {
+		slices.SortFunc(dots[pinnedPrefix:], func(a, b DotSpec) int {
+			return cmp.Or(
+				cmp.Compare(HubRank(a.Kind), HubRank(b.Kind)),
+				cmp.Compare(a.Kind, b.Kind),
+				cmp.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)),
+				cmp.Compare(a.Ref.ID, b.Ref.ID),
+			)
+		})
+		return
+	}
+	counts := make(map[string]int, len(dots))
+	for _, d := range dots {
+		counts[d.Kind]++
+	}
+	slices.SortFunc(dots[pinnedPrefix:], func(a, b DotSpec) int {
+		return cmp.Or(
+			cmp.Compare(dotHubTier(a.Kind), dotHubTier(b.Kind)),
+			cmp.Compare(counts[a.Kind], counts[b.Kind]),
+			cmp.Compare(HubRank(a.Kind), HubRank(b.Kind)),
+			cmp.Compare(a.Kind, b.Kind),
+			cmp.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)),
+			cmp.Compare(a.Ref.ID, b.Ref.ID),
+		)
+	})
+}
+
+// CoalesceDotKinds merges any non-adjacent same-kind dots into their first-seen kind
+// group so each noun type occupies a single contiguous run (one row in by_type layout)
+// and ,/. stepping moves visually left-to-right, top-to-bottom.
+func CoalesceDotKinds(dots []DotSpec) []DotSpec {
+	if len(dots) <= 2 {
+		return dots
+	}
+	var order []string
+	byKind := make(map[string][]DotSpec)
+	for _, d := range dots {
+		if _, seen := byKind[d.Kind]; !seen {
+			order = append(order, d.Kind)
+		}
+		byKind[d.Kind] = append(byKind[d.Kind], d)
+	}
+	out := make([]DotSpec, 0, len(dots))
+	for _, k := range order {
+		out = append(out, byKind[k]...)
+	}
+	return out
 }
 
 func DefaultDotProps() []string {
@@ -175,7 +321,8 @@ func ParseDotProps(raw string) []string {
 	return names
 }
 
-// BuildDotSpecs projects property links first, then remaining direct neighbors.
+// BuildDotSpecs projects property links first, then remaining direct neighbors ordered
+// from fewest to most of each type (least qty first) while keeping metadata hubs last.
 func BuildDotSpecs(owner Record, propNames []string, rels []Relation, lookup func(Ref) (Record, bool), schemaOf func(string) (NounSchema, bool)) []DotSpec {
 	dots := []DotSpec{}
 	seen := map[Ref]bool{owner.Ref(): true}
@@ -214,13 +361,6 @@ func BuildDotSpecs(owner Record, propNames []string, rels []Relation, lookup fun
 			add(rel.From, rel.Edge)
 		}
 	}
-	slices.SortFunc(dots[n:], func(a, b DotSpec) int {
-		return cmp.Or(
-			cmp.Compare(HubRank(a.Kind), HubRank(b.Kind)),
-			cmp.Compare(a.Kind, b.Kind),
-			cmp.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)),
-			cmp.Compare(a.Ref.ID, b.Ref.ID),
-		)
-	})
+	OrderDotSpecs(dots, n, DotOrderQtyAsc)
 	return dots
 }

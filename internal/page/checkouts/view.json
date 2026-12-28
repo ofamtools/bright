@@ -100,7 +100,9 @@
               ]},
               {"use": "box", "args": {"pad": [0, 0, 0, 2]}, "children": [{"use": "text", "args": {"prop": "dFacts", "tone": "dim"}}]},
               {"use": "stack", "args": {"pad": [0, 0, 0, 2]}, "children": [
-                {"use": "box", "when": "hasDetailDots", "args": {"minH": 1}, "children": [{"use": "canvas", "args": {"name": "detailDots"}}]},
+                {"use": "box", "when": "hasDetailDots", "children": [
+                  {"use": "text", "args": {"prop": "dotsPad", "wrap": true}},
+                  {"use": "canvas", "args": {"name": "detailDots"}}]},
                 {"use": "grid", "when": "d0L", "args": {"tracks": [8, "*"]}, "children": [{"use": "text", "args": {"prop": "d0L", "tone": "muted", "cut": true}}, {"use": "text", "args": {"prop": "d0V"}}]},
                 {"use": "grid", "when": "d1L", "args": {"tracks": [8, "*"]}, "children": [{"use": "text", "args": {"prop": "d1L", "tone": "muted", "cut": true}}, {"use": "text", "args": {"prop": "d1V"}}]},
                 {"use": "grid", "when": "d2L", "args": {"tracks": [8, "*"]}, "children": [{"use": "text", "args": {"prop": "d2L", "tone": "muted", "cut": true}}, {"use": "text", "args": {"prop": "d2V"}}]},
@@ -203,7 +205,9 @@
               ]},
               {"use": "box", "args": {"pad": [0, 0, 0, 2]}, "children": [{"use": "text", "args": {"prop": "dFacts", "tone": "dim"}}]},
               {"use": "stack", "args": {"pad": [0, 0, 0, 2]}, "children": [
-                {"use": "box", "when": "hasDetailDots", "args": {"minH": 1}, "children": [{"use": "canvas", "args": {"name": "detailDots"}}]},
+                {"use": "box", "when": "hasDetailDots", "children": [
+                  {"use": "text", "args": {"prop": "dotsPad", "wrap": true}},
+                  {"use": "canvas", "args": {"name": "detailDots"}}]},
                 {"use": "grid", "when": "d0L", "args": {"tracks": [8, "*"]}, "children": [{"use": "text", "args": {"prop": "d0L", "tone": "muted", "cut": true}}, {"use": "text", "args": {"prop": "d0V"}}]},
                 {"use": "grid", "when": "d1L", "args": {"tracks": [8, "*"]}, "children": [{"use": "text", "args": {"prop": "d1L", "tone": "muted", "cut": true}}, {"use": "text", "args": {"prop": "d1V"}}]},
                 {"use": "grid", "when": "d2L", "args": {"tracks": [8, "*"]}, "children": [{"use": "text", "args": {"prop": "d2L", "tone": "muted", "cut": true}}, {"use": "text", "args": {"prop": "d2V"}}]},

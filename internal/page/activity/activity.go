@@ -387,8 +387,8 @@ func (p *Page) rowValues(idx int, e entry, s page.Snapshot) []value.Field {
 				fields = append(fields, declarative.Text("previewTitle2", tLines[1]))
 			}
 		}
-		if n := page.DrawDetailDots(p.ruler, 0, -1, pw, e.rec, 0, render.Palette{}, s); n > 0 {
-			fields = append(fields, value.Field{Name: "detailDotsH", Value: value.IntOf(n)})
+		if n := page.DotRows(e.rec, s); n > 0 {
+			fields = append(fields, declarative.Flag("hasDetailDots", true), declarative.Text("dotsPad", page.DotPadLines(n)))
 		}
 		for i, mr := range entryMeta(e, s) {
 			if i > 10 {
@@ -412,7 +412,7 @@ func (p *Page) drawDots(at declarative.Place) {
 
 func (p *Page) drawDetailDots(at declarative.Place) {
 	if at.Line >= 0 && at.Line < len(p.entries) && at.Rect.W > 0 && at.Rect.H > 0 {
-		page.DrawDetailDots(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, p.host.Record(at.Line), at.Back, at.Canvas.Palette, at.Snapshot)
+		page.DrawDetailDotsIn(at.Canvas.Screen, at.Rect, p.host.Record(at.Line), at.Back, at.Canvas.Palette, at.Snapshot)
 	}
 }
 

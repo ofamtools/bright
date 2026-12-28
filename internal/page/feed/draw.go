@@ -461,15 +461,21 @@ func (p *Page) paintCards(at declarative.Place) {
 
 		if drawnDotRows > 0 {
 			dotsY := y + boxH
-			page.DrawInlineDots(c.Screen, mainBox.X, dotsY, mainBox.W, 1, tr, pal.Bg, pal, s)
-			if drawnDotRows >= 2 {
+			dots, opts := s.Dots(tr)
+			hasDetail := drawnDotRows >= 2 && opts.FocusIdx >= 0 && opts.FocusIdx < len(dots) && !opts.Loading
+			stripBudget := drawnDotRows
+			if hasDetail {
+				stripBudget--
+			}
+			drawnStrip := page.DrawInlineDotsStrip(c.Screen, mainBox.X, dotsY, mainBox.W, stripBudget, tr, pal.Bg, pal, s)
+			if hasDetail {
 				if fdot, dotFocused := s.FocusedDot(); dotFocused {
 					detailBG := pal.Bg
 					if selected {
 						detailBG = pal.FocusBg
 					}
-					c.Screen.FillRect(render.Rect{X: mainBox.X, Y: dotsY + 1, W: mainBox.W, H: 1}, ' ', pal.Text, detailBG, 0)
-					render.DrawDotDetail(c.Screen, mainBox.X+1, dotsY+1, mainBox.W-2, fdot, pal, detailBG)
+					c.Screen.FillRect(render.Rect{X: mainBox.X, Y: dotsY + drawnStrip, W: mainBox.W, H: 1}, ' ', pal.Text, detailBG, 0)
+					render.DrawDotDetail(c.Screen, mainBox.X+1, dotsY+drawnStrip, mainBox.W-2, fdot, pal, detailBG)
 				}
 			}
 		}
@@ -664,8 +670,14 @@ func (p *Page) drawColumnRow(c page.Canvas, rowIdx, x, y, totalW, cardH, dotRows
 	if drawnDotRows > 0 {
 		pal := c.Palette
 		dotsY := y + boxH
-		page.DrawInlineDots(c.Screen, mainBox.X, dotsY, mainBox.W, 1, tr, pal.Bg, pal, s)
-		if drawnDotRows >= 2 {
+		dots, opts := s.Dots(tr)
+		hasDetail := drawnDotRows >= 2 && opts.FocusIdx >= 0 && opts.FocusIdx < len(dots) && !opts.Loading
+		stripBudget := drawnDotRows
+		if hasDetail {
+			stripBudget--
+		}
+		drawnStrip := page.DrawInlineDotsStrip(c.Screen, mainBox.X, dotsY, mainBox.W, stripBudget, tr, pal.Bg, pal, s)
+		if hasDetail {
 			if dot, dotFocused := s.FocusedDot(); dotFocused {
 				detailX := mainBox.X
 				detailW := max(mainBox.W, totalW-(detailX-x))
@@ -673,8 +685,8 @@ func (p *Page) drawColumnRow(c page.Canvas, rowIdx, x, y, totalW, cardH, dotRows
 				if selected {
 					detailBG = pal.FocusBg
 				}
-				c.Screen.FillRect(render.Rect{X: detailX, Y: dotsY + 1, W: detailW, H: 1}, ' ', pal.Text, detailBG, 0)
-				render.DrawDotDetail(c.Screen, detailX+1, dotsY+1, detailW-2, dot, pal, detailBG)
+				c.Screen.FillRect(render.Rect{X: detailX, Y: dotsY + drawnStrip, W: detailW, H: 1}, ' ', pal.Text, detailBG, 0)
+				render.DrawDotDetail(c.Screen, detailX+1, dotsY+drawnStrip, detailW-2, dot, pal, detailBG)
 			}
 		}
 	}

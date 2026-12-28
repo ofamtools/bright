@@ -62,15 +62,32 @@ func (d *Dispatcher) dispatchDotAction(ctx context.Context, actionID string, arg
 		if err != nil {
 			return Result{}, err
 		}
-		dots, err := d.store.ResolveDots(ctx, ref, domain.ParseDotProps(props.StringProp("value")))
+		propNames := domain.ParseDotProps(props.StringProp("value"))
+		dots, err := d.store.ResolveDots(ctx, ref, propNames)
 		if err != nil {
 			return Result{}, fmt.Errorf("resolve dots for %s: %w", ref, err)
 		}
 		if excl, err := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: "ui.dot_excluded_kinds"}); err == nil {
 			dots = filterExcludedDots(dots, excl.StringProp("value"))
 		}
+		order := domain.DotOrderQtyAsc
+		if ordRec, err := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: "ui.dot_order"}); err == nil {
+			order = domain.ParseDotOrder(ordRec.StringProp("value"))
+		}
+		layout := domain.DotLayoutByType
+		if layRec, err := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: "ui.dot_layout"}); err == nil {
+			layout = domain.ParseDotLayout(layRec.StringProp("value"))
+		}
+		if owner, err := d.store.Get(ctx, ref); err == nil {
+			var ownerSchema domain.NounSchema
+			if nounRec, err := d.store.Get(ctx, domain.Ref{Kind: "noun", ID: owner.Kind}); err == nil {
+				ownerSchema = nounRec.NounSchema()
+			}
+			pinned := domain.CountLeadingPropertyDots(owner, ownerSchema, propNames, dots)
+			domain.OrderDotSpecs(dots, pinned, order)
+		}
 		notAlways := d.nounsNotAlwaysDots(ctx, dots)
-		res.Data = map[string]any{"owner": ref, "style": style, "dots": dots, "count": len(dots), "showInDotBar": notAlways}
+		res.Data = map[string]any{"owner": ref, "style": style, "layout": layout, "order": order, "dots": dots, "count": len(dots), "showInDotBar": notAlways}
 		res.Message = fmt.Sprintf("%d linked dots", len(dots))
 		for _, kind := range slices.Sorted(maps.Keys(notAlways)) {
 			res.Message += fmt.Sprintf(" · %s: %s on screen", kind, notAlways[kind])

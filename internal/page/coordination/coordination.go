@@ -74,7 +74,7 @@ func (p *Page) ensure() *declarative.Host {
 				page.DrawRightDots(at.Canvas.Screen, at.Rect.X+10, at.Rect.X+at.Rect.W, at.Rect.Y, p.host.Record(at.Line), at.Back, at.Canvas.Palette, at.Snapshot)
 			},
 			"detailDots": func(at declarative.Place) {
-				page.DrawDetailDots(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, p.host.Record(at.Line), at.Back, at.Canvas.Palette, at.Snapshot)
+				page.DrawDetailDotsIn(at.Canvas.Screen, at.Rect, p.host.Record(at.Line), at.Back, at.Canvas.Palette, at.Snapshot)
 			},
 		},
 	})
@@ -266,7 +266,7 @@ func (p *Page) itemValues(b domain.WorkBoard, it domain.WorkItem, rec domain.Rec
 	dotRows := page.DotRows(rec, s)
 	clean := func(v string) string { return strings.Join(strings.Fields(v), " ") }
 	return []value.Field{
-		flag("starred", starred), flag("noLane", it.LaneID == ""), flag("detailDots", dotRows > 0), flag("dotInFocus", dotRows > 1),
+		flag("starred", starred), flag("noLane", it.LaneID == ""), flag("detailDots", dotRows > 0), text("dotsPad", page.DotPadLines(dotRows)),
 		text("sectionHead", strings.ToUpper(b.Heading(it.Group))), text("doneHint", pick(it.Group == domain.WorkDone, doneHint, "")),
 		toned("who", whoCell(it, pick(p.width >= 158, 24, pick(p.width >= 118, 18, 12))), whoTone),
 		declarative.Words("what", what...), {Name: "dotsW", Value: value.IntOf(dotsW)},

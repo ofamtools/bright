@@ -58,8 +58,9 @@
                {"use": "text", "args": {"prop": "assignedBadge", "tone": "bg", "weight": "bold", "cut": true}}]},
              {"use": "box", "when": "hasActivity", "args": {"fill": "cyan"}, "children": [
                {"use": "text", "args": {"prop": "activityBadge", "tone": "bg", "weight": "bold", "cut": true}}]}]},
-           {"use": "canvas", "when": "hasDetailDots && !dotFocused", "args": {"name": "detailDots", "minH": 1}},
-           {"use": "canvas", "when": "hasDetailDots && dotFocused", "args": {"name": "detailDots", "minH": 2}},
+           {"use": "box", "when": "hasDetailDots", "children": [
+             {"use": "text", "args": {"prop": "dotsPad", "wrap": true}},
+             {"use": "canvas", "args": {"name": "detailDots"}}]},
            {"use": "box", "args": {"minH": 1}},
            {"use": "stack", "when": "hasBlocked", "children": [
              {"use": "text", "args": {"text": "BLOCKED / WAITING ON", "tone": "rose", "weight": "bold", "cut": true}},

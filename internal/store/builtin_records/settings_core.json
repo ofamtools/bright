@@ -312,6 +312,17 @@
       "value": "",
       "valueType": "string"
     },
+    "ui.dot_layout": {
+      "category": "appearance",
+      "description": "Break detail and inline dot strips into one row per noun type (by_type), or keep all dots on a single horizontal line (line). Compact right-aligned list dots always stay on one line.",
+      "options": [
+        "by_type",
+        "line"
+      ],
+      "title": "Dot Strip Layout",
+      "value": "by_type",
+      "valueType": "enum"
+    },
     "ui.dot_max": {
       "category": "appearance",
       "description": "Maximum visible dots per row (1 to 24).",
@@ -325,6 +336,17 @@
       "title": "Dot Noun Glyphs & Colors",
       "value": true,
       "valueType": "bool"
+    },
+    "ui.dot_order": {
+      "category": "appearance",
+      "description": "Order dot groups from fewest to most of each type (qty_asc) so rare links appear before abundant ones, or use hub rank and noun kind order (kind).",
+      "options": [
+        "qty_asc",
+        "kind"
+      ],
+      "title": "Dot Strip Order",
+      "value": "qty_asc",
+      "valueType": "enum"
     },
     "ui.dot_props": {
       "category": "appearance",

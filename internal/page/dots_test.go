@@ -96,3 +96,30 @@ func TestRightDotsWidthAndMutedDots(t *testing.T) {
 		t.Errorf("the focused dot of a dimmed row = %+v, want the focus color", got)
 	}
 }
+
+func TestByTypeDotRowsAndRightDotsStaySingleLine(t *testing.T) {
+	pal := render.DefaultPalette()
+	rec := domain.Record{Kind: "task", ID: "t1"}
+	dots := []domain.DotSpec{
+		{Ref: domain.Ref{Kind: "pr", ID: "pr1"}, Kind: "pr", Glyph: "⌥", Color: "pink", Status: "open", Label: "PR #1"},
+		{Ref: domain.Ref{Kind: "page", ID: "p1"}, Kind: "page", Glyph: "▤", Color: "violet", Label: "Design"},
+		{Ref: domain.Ref{Kind: "page", ID: "p2"}, Kind: "page", Glyph: "▤", Color: "violet", Label: "Notes"},
+	}
+	unfocused := dotStubSnapshot{dots: dots, opts: render.DotRenderOptions{Style: domain.DotStyleBlocks, Layout: domain.DotLayoutByType, MaxDots: 8, FocusIdx: -1}}
+	if got := DotRows(rec, unfocused); got != 2 {
+		t.Fatalf("DotRows(by_type, unfocused) = %d, want 2", got)
+	}
+	focused := dotStubSnapshot{dots: dots, opts: render.DotRenderOptions{Style: domain.DotStyleBlocks, Layout: domain.DotLayoutByType, MaxDots: 8, FocusIdx: 1}, focused: dots[1], hasFoc: true}
+	if got := DotRows(rec, focused); got != 3 {
+		t.Fatalf("DotRows(by_type, focused) = %d, want 3 (2 type rows + 1 detail row)", got)
+	}
+	// Compact right-aligned row dots stay on one horizontal line even in by_type layout.
+	scr := render.NewScreen(40, 3)
+	scr.BeginFrame(pal.Bg)
+	if right := DrawRightDots(scr, 10, 36, 0, rec, pal.Bg, pal, unfocused); right != 31 {
+		t.Fatalf("DrawRightDots(by_type) right = %d, want 31", right)
+	}
+	if scr.CellAt(33, 0).Rune != '⌥' || scr.CellAt(34, 0).Rune != '▤' || scr.CellAt(35, 0).Rune != '▤' {
+		t.Fatalf("right dots should render all 3 compact dots on row 0")
+	}
+}

@@ -668,8 +668,8 @@ func (p *Page) promptPreviewFields(rec domain.Record, pw int, s page.Snapshot) [
 	if m := promptModel(rec); m != "" {
 		fields = append(fields, declarative.Text("modelBadge", " model:"+m+" "))
 	}
-	if n := page.DrawDetailDots(p.ruler, 0, -1, pw, rec, 0, render.Palette{}, s); n > 0 {
-		fields = append(fields, value.Field{Name: "detailDotsH", Value: value.IntOf(n)})
+	if n := page.DotRows(rec, s); n > 0 {
+		fields = append(fields, declarative.Flag("hasDetailDots", true), declarative.Text("dotsPad", page.DotPadLines(n)))
 	}
 	return fields
 }
@@ -685,7 +685,7 @@ func (p *Page) drawDetailDots(at declarative.Place) {
 	if at.Line < 0 || at.Line >= len(p.shown) || p.shown[at.Line].kind != rowPrompt || at.Rect.W <= 0 || at.Rect.H <= 0 {
 		return
 	}
-	page.DrawDetailDots(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, p.shown[at.Line].rec, at.Back, at.Canvas.Palette, at.Snapshot)
+	page.DrawDetailDotsIn(at.Canvas.Screen, at.Rect, p.shown[at.Line].rec, at.Back, at.Canvas.Palette, at.Snapshot)
 }
 
 func (p *Page) drawPromptBody(at declarative.Place) {

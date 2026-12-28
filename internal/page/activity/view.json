@@ -88,8 +88,9 @@
                    {"use": "text", "args": {"prop": "statusBadge", "tone": "bg", "weight": "bold", "cut": true}}]}]},
                {"use": "text", "args": {"prop": "previewTitle1", "tone": {"starred": "amber"}, "weight": "bold"}},
                {"use": "text", "when": "previewTitle2", "args": {"prop": "previewTitle2", "tone": {"starred": "amber"}, "weight": "bold"}},
-               {"use": "canvas", "when": "detailDotsH==1", "args": {"name": "detailDots", "minH": 1}},
-               {"use": "canvas", "when": "detailDotsH>=2", "args": {"name": "detailDots", "minH": 2}},
+               {"use": "box", "when": "hasDetailDots", "children": [
+                 {"use": "text", "args": {"prop": "dotsPad", "wrap": true}},
+                 {"use": "canvas", "args": {"name": "detailDots"}}]},
                {"use": "box", "args": {"minH": 1}},
                {"use": "grid", "when": "m0k", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"prop": "m0k", "tone": "muted", "weight": "bold"}}, {"use": "text", "args": {"prop": "m0v", "weight": {"m0b": "bold"}}}]},
                {"use": "grid", "when": "m1k", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"prop": "m1k", "tone": "muted", "weight": "bold"}}, {"use": "text", "args": {"prop": "m1v", "weight": {"m1b": "bold"}}}]},

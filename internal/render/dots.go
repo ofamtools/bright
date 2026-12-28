@@ -13,7 +13,8 @@ import (
 
 type DotRenderOptions struct {
 	Style      domain.DotStyle
-	PillBlocks bool // opt-out: restore legacy 3-cell filled pill blocks with space gaps
+	Layout     domain.DotLayout // by_type breaks into one row per noun kind; empty/line draws one horizontal strip
+	PillBlocks bool             // opt-out: restore legacy 3-cell filled pill blocks with space gaps
 	MaxDots    int
 	FocusIdx   int  // -1 when focus is on the owner
 	Muted      bool // the owner row is dimmed: only a focused dot keeps its color
@@ -21,6 +22,39 @@ type DotRenderOptions struct {
 	Loading    bool
 	ErrMsg     string
 	EmptyHint  string
+}
+
+func dotKindLabel(kind string) string {
+	parts := strings.Split(kind, "_")
+	for i, part := range parts {
+		r := []rune(part)
+		if len(r) == 2 {
+			parts[i] = strings.ToUpper(part)
+		} else if len(r) > 0 {
+			r[0] = unicode.ToUpper(r[0])
+			parts[i] = string(r)
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
+// DotStripRows reports how many rows the dot strip itself occupies (excluding any focused
+// detail line): 0 when hidden/errored/empty, 1 in line layout or loading, or one row per
+// contiguous noun-kind group in by_type layout.
+func DotStripRows(dots []domain.DotSpec, opts DotRenderOptions) int {
+	if opts.Style == domain.DotStyleOff || opts.ErrMsg != "" {
+		return 0
+	}
+	if opts.Loading {
+		return 1
+	}
+	if len(dots) == 0 {
+		return 0
+	}
+	if opts.Layout == domain.DotLayoutByType {
+		return len(domain.GroupDotsByKind(dots))
+	}
+	return 1
 }
 
 // DotStatusEmphasized reports whether a dot's status warrants a filled background
@@ -231,19 +265,110 @@ func DrawDotStrip(s *Screen, x, y, maxW int, dots []domain.DotSpec, pal Palette,
 	return x
 }
 
-// DrawDotDetail describes the focused dot on a line of its own.
-func DrawDotDetail(s *Screen, x, y, maxW int, dot domain.DotSpec, pal Palette, rowBG vt.Color) int {
-	parts := strings.Split(dot.Kind, "_")
-	for i, part := range parts {
-		r := []rune(part)
-		if len(r) > 0 {
-			r[0] = unicode.ToUpper(r[0])
-			parts[i] = string(r)
+// DrawDotStripLines paints the dot strip across up to maxRows rows, breaking out one row
+// per noun type when opts.Layout == domain.DotLayoutByType (and maxRows >= 2), or drawing
+// a single horizontal strip otherwise. Returns the number of vertical rows drawn.
+func DrawDotStripLines(s *Screen, x, y, maxW, maxRows int, dots []domain.DotSpec, pal Palette, opts DotRenderOptions) int {
+	if opts.Style == domain.DotStyleOff || maxRows <= 0 {
+		return 0
+	}
+	if opts.ErrMsg != "" || opts.Loading {
+		DrawDotStrip(s, x, y, maxW, dots, pal, opts)
+		return 1
+	}
+	if len(dots) == 0 {
+		if opts.EmptyHint != "" {
+			DrawDotStrip(s, x, y, maxW, dots, pal, opts)
+			return 1
+		}
+		return 0
+	}
+	if opts.Layout != domain.DotLayoutByType || maxRows == 1 {
+		rowOpts := opts
+		rowOpts.Layout = domain.DotLayoutLine
+		DrawDotStrip(s, x, y, maxW, dots, pal, rowOpts)
+		return 1
+	}
+
+	groups := domain.GroupDotsByKind(dots)
+	if len(groups) == 0 {
+		return 0
+	}
+	gStart, gEnd := 0, len(groups)
+	hasMore := false
+	if len(groups) > maxRows {
+		vis := max(1, maxRows-1)
+		focusGroup := 0
+		if opts.FocusIdx >= 0 && opts.FocusIdx < len(dots) {
+			for i, g := range groups {
+				if opts.FocusIdx >= g.Start && opts.FocusIdx < g.Start+len(g.Dots) {
+					focusGroup = i
+					break
+				}
+			}
+		}
+		gStart = max(0, min(focusGroup-vis+1, len(groups)-vis))
+		gEnd = gStart + vis
+		hasMore = true
+	}
+
+	minDotsW := 1
+	if opts.Style == domain.DotStyleLabels || opts.PillBlocks {
+		minDotsW = 3
+	}
+	gap := 2
+	if maxW < 20 {
+		gap = 1
+	}
+	labelW := 0
+	for _, g := range groups[gStart:gEnd] {
+		labelW = max(labelW, runewidth.StringWidth(dotKindLabel(g.Kind)))
+	}
+	labelW = min(labelW, 12, max(4, maxW/3))
+	showLabel := maxW >= 10 && maxW-labelW-gap >= minDotsW
+	if !showLabel && maxW >= 8 {
+		if shrunk := maxW - gap - minDotsW; shrunk >= 4 {
+			labelW = min(labelW, shrunk)
+			showLabel = true
 		}
 	}
+
+	for gi := gStart; gi < gEnd; gi++ {
+		g := groups[gi]
+		rowY := y + (gi - gStart)
+		localFocus := -1
+		if opts.FocusIdx >= g.Start && opts.FocusIdx < g.Start+len(g.Dots) {
+			localFocus = opts.FocusIdx - g.Start
+		}
+		dotsX := x
+		if showLabel {
+			lblFG, lblAttr := pal.Muted, vt.Attr(0)
+			if localFocus >= 0 && !opts.Muted {
+				lblFG, lblAttr = pal.Text, vt.AttrBold
+			}
+			s.DrawTruncated(x, rowY, labelW, dotKindLabel(g.Kind), lblFG, opts.RowBG, lblAttr)
+			dotsX = x + labelW + gap
+		}
+		rowOpts := opts
+		rowOpts.Layout = domain.DotLayoutLine
+		rowOpts.FocusIdx = localFocus
+		rowOpts.EmptyHint = ""
+		DrawDotStrip(s, dotsX, rowY, maxW-(dotsX-x), g.Dots, pal, rowOpts)
+	}
+	drawn := gEnd - gStart
+	if hasMore && drawn < maxRows {
+		hidden := len(groups) - (gEnd - gStart)
+		s.DrawTruncated(x, y+drawn, maxW, "… +"+strconv.Itoa(hidden)+" more", pal.Muted, opts.RowBG, vt.AttrItalic)
+		drawn++
+	}
+	return drawn
+}
+
+// DrawDotDetail describes the focused dot on a line of its own.
+func DrawDotDetail(s *Screen, x, y, maxW int, dot domain.DotSpec, pal Palette, rowBG vt.Color) int {
 	right := x + maxW
 	x = s.DrawText(x, y, right-x, "↳ ", pal.Muted, rowBG, 0)
-	x = s.DrawBadge(x, y, right, strings.Join(parts, " "), pal.Bg, pal.DotBlockBg(dot.Status, dot.Color), true)
+	x = s.DrawBadge(x, y, right, dotKindLabel(dot.Kind), pal.Bg, pal.DotBlockBg(dot.Status, dot.Color), true)
 	x = s.DrawText(x, y, right-x, " ", pal.Text, rowBG, 0)
 	x = s.DrawTruncated(x, y, right-x, dot.Label, pal.Text, rowBG, vt.AttrBold)
 	if dot.Status != "" {

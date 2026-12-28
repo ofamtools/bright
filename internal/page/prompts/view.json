@@ -142,8 +142,9 @@
                {"use": "box", "when": "modelBadge", "args": {"fill": "emerald"}, "children": [
                  {"use": "text", "args": {"prop": "modelBadge", "tone": "bg", "cut": true}}]}]},
              {"use": "text", "when": "metaLine", "args": {"prop": "metaLine", "tone": "dim"}},
-             {"use": "canvas", "when": "detailDotsH==1", "args": {"name": "detailDots", "minH": 1}},
-             {"use": "canvas", "when": "detailDotsH>=2", "args": {"name": "detailDots", "minH": 2}},
+             {"use": "box", "when": "hasDetailDots", "children": [
+               {"use": "text", "args": {"prop": "dotsPad", "wrap": true}},
+               {"use": "canvas", "args": {"name": "detailDots"}}]},
              {"use": "text", "args": {"text": "─", "tone": "border", "repeat": true}},
              {"use": "text", "args": {"prop": "bodyHeading", "tone": "muted", "weight": "bold"}}]},
            {"use": "box", "args": {"pad": [0, 0, 1, 0]}, "children": [

@@ -1,28 +1,37 @@
 package page
 
 import (
+	"strings"
+
 	"bright/internal/domain"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
 
 // DotRows reports how many vertical lines a record's inline dot strip needs:
-// 0 when hidden/empty/errored, 1 for the strip, or 2 when a dot on rec is focused.
+// 0 when hidden/empty/errored, the strip rows (1 in line mode or 1 per noun kind in
+// by_type mode), plus 1 row when a dot on rec is focused.
 func DotRows(rec domain.Record, s Snapshot) int {
 	if s == nil || rec.Kind == "" || rec.ID == "" {
 		return 0
 	}
 	dots, opts := s.Dots(rec)
-	if opts.Style == domain.DotStyleOff || opts.ErrMsg != "" {
+	strip := render.DotStripRows(dots, opts)
+	if strip == 0 {
 		return 0
 	}
-	if dotFocused(dots, opts) {
-		return 2
+	if dotFocused(dots, opts) && !opts.Loading {
+		return strip + 1
 	}
-	if len(dots) == 0 && !opts.Loading {
-		return 0
+	return strip
+}
+
+// DotPadLines returns newlines reserving rows vertical lines in a wrapped text spacer.
+func DotPadLines(rows int) string {
+	if rows <= 1 {
+		return ""
 	}
-	return 1
+	return strings.Repeat("\n", rows-1)
 }
 
 // dotFocused reports whether one of these dots has the focus.
@@ -30,30 +39,57 @@ func dotFocused(dots []domain.DotSpec, opts render.DotRenderOptions) bool {
 	return opts.FocusIdx >= 0 && opts.FocusIdx < len(dots)
 }
 
-// DrawInlineDots paints rec's dot strip on row y, and when rows >= 2 and a dot on rec
-// is focused, paints the focused dot's detail line on y+1.
+// DrawInlineDotsStrip paints only rec's dot strip rows (no focused detail line) within
+// maxRows and returns the number of vertical rows drawn.
+func DrawInlineDotsStrip(scr *render.Screen, x, y, w, maxRows int, rec domain.Record, bg vt.Color, pal render.Palette, s Snapshot) int {
+	if maxRows <= 0 || s == nil || rec.Kind == "" || rec.ID == "" || w < 1 {
+		return 0
+	}
+	dots, opts := s.Dots(rec)
+	opts.RowBG = bg
+	return render.DrawDotStripLines(scr, x, y, w, maxRows, dots, pal, opts)
+}
+
+// DrawInlineDots paints rec's dot strip within rows, and when a dot on rec is focused and
+// rows >= 2, paints the focused dot's detail line directly beneath the strip rows.
 func DrawInlineDots(scr *render.Screen, x, y, w, rows int, rec domain.Record, bg vt.Color, pal render.Palette, s Snapshot) {
 	if rows <= 0 || s == nil || rec.Kind == "" || rec.ID == "" || w < 1 {
 		return
 	}
 	dots, opts := s.Dots(rec)
 	opts.RowBG = bg
-	render.DrawDotStrip(scr, x, y, w, dots, pal, opts)
-	if rows >= 2 && dotFocused(dots, opts) {
+	hasDetail := rows >= 2 && dotFocused(dots, opts) && !opts.Loading
+	stripBudget := rows
+	if hasDetail {
+		stripBudget--
+	}
+	drawn := render.DrawDotStripLines(scr, x, y, w, stripBudget, dots, pal, opts)
+	if hasDetail {
 		if dot, ok := s.FocusedDot(); ok {
-			render.DrawDotDetail(scr, x, y+1, w, dot, pal, bg)
+			render.DrawDotDetail(scr, x, y+drawn, w, dot, pal, bg)
 		}
 	}
 }
 
 // DrawDetailDots draws rec's inline dot strip (and focused dot detail when active) inside a
-// detail, preview, or header section, returning the number of rows consumed (0, 1, or 2).
+// detail, preview, or header section, returning the number of rows consumed.
 func DrawDetailDots(scr *render.Screen, x, y, w int, rec domain.Record, bg vt.Color, pal render.Palette, s Snapshot) int {
 	rows := DotRows(rec, s)
 	if rows == 0 {
 		return 0
 	}
 	DrawInlineDots(scr, x, y, w, rows, rec, bg, pal, s)
+	return rows
+}
+
+// DrawDetailDotsIn draws rec's inline dot strip clamped to r.H vertical rows, returning
+// the number of rows consumed.
+func DrawDetailDotsIn(scr *render.Screen, r render.Rect, rec domain.Record, bg vt.Color, pal render.Palette, s Snapshot) int {
+	rows := min(r.H, DotRows(rec, s))
+	if rows <= 0 || r.W < 1 {
+		return 0
+	}
+	DrawInlineDots(scr, r.X, r.Y, r.W, rows, rec, bg, pal, s)
 	return rows
 }
 
@@ -67,6 +103,7 @@ func rightDots(rec domain.Record, avail int, s Snapshot) ([]domain.DotSpec, rend
 		return nil, render.DotRenderOptions{}, 0
 	}
 	dots, opts := s.Dots(rec)
+	opts.Layout = domain.DotLayoutLine
 	if opts.Style == domain.DotStyleLabels {
 		avail = min(avail, 28)
 	}

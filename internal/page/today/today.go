@@ -470,7 +470,7 @@ func (p *Page) pageValues(s page.Snapshot) []value.Field {
 			declarative.Flag("hasAssigned", aLbl != ""), declarative.Text("assignedBadge", " ☀ "+aLbl+" "),
 			declarative.Flag("hasActivity", mLbl != ""), declarative.Text("activityBadge", " ✎ "+mLbl+" "),
 			declarative.Text("headRoom", strings.Repeat("\n", headLines-1)),
-			declarative.Flag("hasDetailDots", dotRows > 0), declarative.Flag("dotFocused", dotRows > 1),
+			declarative.Flag("hasDetailDots", dotRows > 0), declarative.Text("dotsPad", page.DotPadLines(dotRows)),
 			declarative.Flag("hasBlocked", len(prog.BlockedOn) > 0), declarative.Text("blockedText", join("• ", prog.BlockedOn)),
 			declarative.Text("userActionsText", join("☐ ", prog.UserActions)),
 			declarative.Flag("hasAgents", len(agents) > 0), declarative.Text("agentActionsText", strings.Join(agents, "\n")),
@@ -551,7 +551,7 @@ func (p *Page) drawRichHead(at declarative.Place) {
 
 func (p *Page) drawDetailDots(at declarative.Place) {
 	if i, ok := p.host.Current(); ok && i < len(p.tasks) {
-		page.DrawDetailDots(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, p.tasks[i], at.Canvas.Palette.Bg, at.Canvas.Palette, at.Snapshot)
+		page.DrawDetailDotsIn(at.Canvas.Screen, at.Rect, p.tasks[i], at.Canvas.Palette.Bg, at.Canvas.Palette, at.Snapshot)
 	}
 }
 
