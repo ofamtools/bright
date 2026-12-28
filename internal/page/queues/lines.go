@@ -303,7 +303,7 @@ func sliceWords(cells []placedCell, fromX, toX int, padToEnd bool) []declarative
 	var out []declarative.Word
 	cur := fromX
 	for _, c := range cells {
-		if c.end <= fromX || c.x >= toX {
+		if c.end <= cur || c.x >= toX {
 			continue
 		}
 		if x := max(cur, c.x); x > cur {
@@ -313,17 +313,8 @@ func sliceWords(cells []placedCell, fromX, toX int, padToEnd bool) []declarative
 			break
 		}
 		txt := c.text
-		for seen, i := 0, 0; c.x < cur && i < len(txt); {
-			r, sz := rune(txt[i]), 1
-			if r >= 0x80 {
-				runes := []rune(txt[i:])
-				r, sz = runes[0], len(string(r))
-			}
-			if seen >= cur-c.x {
-				txt = txt[i:]
-				break
-			}
-			seen, i = seen+runewidth.RuneWidth(r), i+sz
+		if c.x < cur {
+			txt = runewidth.TruncateLeft(txt, cur-c.x, "")
 		}
 		if txt = fitCell(txt, toX-cur); txt != "" {
 			out, cur = append(out, declarative.Word{Text: txt, Tone: c.ink, Bold: c.bold, Cut: true}), cur+render.StringWidth(txt)

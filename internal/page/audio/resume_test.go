@@ -93,3 +93,18 @@ func TestAudioPageImplementsKeeperAndRoundTrips(t *testing.T) {
 		t.Fatalf("invalid Resume changed defaults: part=%q side=%q", fd.Extra["part"], fd.Extra["side"])
 	}
 }
+
+func TestADictationIsFoundFromTheBankItself(t *testing.T) {
+	now := time.Now()
+	recs := []domain.Record{
+		{Kind: domain.DictationKind, ID: "dict-1", CreatedAt: now},
+		{Kind: domain.DictationKind, ID: "dict-2", CreatedAt: now.Add(-time.Minute)},
+	}
+	snap, p := audioWorld{dictations: recs}, newPage()
+	for _, want := range []int{0, 1, 0} { // the first one comes from another part
+		p.Do(page.Reveal{Record: recs[want]}, snap)
+		if f := p.Facts(snap); f.Focused.ID != recs[want].ID {
+			t.Fatalf("%s is wanted, the cursor is on %q", recs[want].ID, f.Focused.ID)
+		}
+	}
+}

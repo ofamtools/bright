@@ -1,6 +1,7 @@
 package whatsnew
 
 import (
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -142,5 +143,109 @@ func TestWrapKeepsKeyTermsAndCodeWhole(t *testing.T) {
 	want := []string{"Press `g O` for", "[[Custom Lists]]", "(`S`/`space`) now"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %q", got)
+	}
+}
+
+func newChanges() data {
+	return data{recs: []domain.Record{
+		change("v0.3.10-1", "v0.3.10", domain.ChangeNew, "One", ""),
+		change("v0.3.10-2", "v0.3.10", domain.ChangeNew, "Two", ""),
+		change("v0.3.9-1", "v0.3.9", domain.ChangeNew, "Three", ""),
+	}}
+}
+
+func TestMovingWithAnOpenEntryMarksTheNextOneSeen(t *testing.T) {
+	s, p := newChanges(), &Page{}
+	frame(p, s, 120, 30)
+	if got := p.Do(page.Select{Index: 1}, s); len(got) != 0 {
+		t.Fatalf("nothing is open: %#v", got)
+	}
+	p.Do(page.Command{Name: "open"}, s)
+	for _, step := range []struct {
+		in page.Intent
+		id string
+	}{{page.Select{Index: 0}, "v0.3.10-1"}, {page.JumpRoot{Delta: 1}, "v0.3.9-1"}} {
+		p.scroll = 2
+		want := []page.Effect{page.Patch{Ref: domain.Ref{Kind: "change", ID: step.id}, Props: map[string]any{"state": domain.ChangeSeen}}}
+		if got := p.Do(step.in, s); !reflect.DeepEqual(got, want) || p.scroll != 0 {
+			t.Errorf("%#v: got %#v and scroll %d", step.in, got, p.scroll)
+		}
+	}
+}
+
+func TestAClickInsideAboutBelongsToTheModal(t *testing.T) {
+	for _, c := range []struct {
+		p     *Page
+		scope string
+	}{{Inside(), "modal"}, {&Page{}, "page"}} {
+		s := newChanges()
+		c.p.Do(page.Settle{W: 120, H: 30}, s)
+		c.p.Do(page.Command{Name: "open"}, s)
+		screen := render.NewScreen(120, 30)
+		c.p.Draw(page.Canvas{Screen: screen, Area: render.Rect{W: 120, H: 30}, Palette: render.DefaultPalette(), Live: true}, s)
+		kinds := map[string]bool{}
+		for y := range 30 {
+			for x := range 120 {
+				for _, z := range screen.HitsAt(x, y) {
+					if kinds[z.Kind] = true; z.Scope != c.scope {
+						t.Fatalf("%s has the scope %q, want %q", z.Kind, z.Scope, c.scope)
+					}
+				}
+			}
+		}
+		for _, kind := range []string{"region", "version", "row", "entry"} {
+			if !kinds[kind] {
+				t.Errorf("%s: nothing to click for %s", c.scope, kind)
+			}
+		}
+	}
+}
+
+func TestAnOpenEntryComesBackOnlyWhenItIsStillThere(t *testing.T) {
+	s, p := newChanges(), &Page{}
+	frame(p, s, 120, 30)
+	p.Do(page.Select{Index: 1}, s)
+	p.Do(page.Command{Name: "open"}, s)
+	p.scroll = 2
+	raw, err := json.Marshal(p.Keep(s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	same, gone := &Page{}, &Page{}
+	same.Resume(raw, s)
+	if rec, _ := same.focused(); !same.open || same.scroll != 2 || rec.ID != "v0.3.10-2" {
+		t.Errorf("open %v, scroll %d, on %q", same.open, same.scroll, rec.ID)
+	}
+	gone.Resume(raw, data{recs: []domain.Record{s.recs[0], s.recs[2]}})
+	if gone.open || gone.scroll != 0 {
+		t.Errorf("the entry is gone: open %v, scroll %d", gone.open, gone.scroll)
+	}
+}
+
+// releases has a page for each release.
+type releases struct{ data }
+
+func (releases) Release(string) (domain.Release, bool)     { return domain.Release{}, false }
+func (releases) Default(domain.Ref) (domain.Builtin, bool) { return domain.Builtin{}, false }
+func (releases) Members(string) []page.Choice              { return nil }
+
+func TestAnEntryOfAReleaseScrollsAfterAnUpdate(t *testing.T) {
+	s := releases{newChanges()}
+	s.recs[0].Props["steps"] = strings.Repeat("enter => does it\n", 40)
+	p := &Page{}
+	p.Do(page.Settle{W: 120, H: 30}, s)
+	p.Do(page.Command{Name: "release", Arg: "v0.3.10"}, s)
+	raw, err := json.Marshal(p.Keep(s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p = &Page{}
+	p.Resume(raw, s)
+	p.Do(page.Settle{W: 120, H: 30}, s)
+	p.Do(page.Command{Name: "open"}, s)
+	p.Do(page.Wheel{Delta: 1000}, s)
+	_, textW, bodyH := entrySize(120, 30)
+	if want := len(entryLines(s, s.recs[0], textW)) - bodyH; p.relVersion == "" || want <= 0 || p.scroll != want {
+		t.Errorf("release %q: scroll %d, want %d", p.relVersion, p.scroll, want)
 	}
 }

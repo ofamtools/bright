@@ -14,6 +14,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/declarative"
+	"bright/internal/page/list"
 	"bright/internal/render"
 	"bright/internal/tui/presenter"
 	"bright/internal/tui/value"
@@ -76,19 +77,23 @@ func (p *Page) ensureHosts() {
 		p.relShelf = NewShelf()
 	}
 	noop := func(page.Intent, page.Snapshot) ([]page.Effect, bool) { return nil, false }
+	scope := "page"
+	if p.inside {
+		scope = "modal"
+	}
 	p.host = declarative.New(declarative.Spec{
 		View: viewPart("list"), Arrange: presenter.NewTable, HeadingLines: 1, Gap: 1, Sticky: true,
 		MinW: 40, MinH: LeastRows, Chrome: headLines + 1, Margin: true,
-		Read: p.readList, Do: p.doList,
+		Read: p.readList, Do: p.doList, Scope: scope,
 	})
 	p.entryHost = declarative.New(declarative.Spec{
 		View: viewPart("entry"), Arrange: presenter.NewList,
-		MinW: 20, MinH: 6, Read: p.readEntry, Do: noop,
+		MinW: 20, MinH: 6, Read: p.readEntry, Do: noop, Scope: scope,
 	})
 	p.relHost = declarative.New(declarative.Spec{
 		View: viewPart("release"), Arrange: presenter.NewTable, HeadingLines: 1, Gap: 1, Sticky: true,
 		MinW: 40, MinH: relHead + relFoot + 3, Chrome: relHead + relFoot, Margin: true,
-		Read: p.readRelease, Do: p.doReleaseHost, Moved: func() { p.relShelf.Unmark() },
+		Read: p.readRelease, Do: p.doReleaseHost, Moved: func() { p.relShelf.Unmark() }, Scope: scope,
 		Painters: map[string]declarative.Painter{"change": p.paintRelChange, "thing": p.paintRelThing, "about": p.paintRelAbout},
 	})
 }
@@ -221,6 +226,10 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	}
 	p.relVersion = ""
 	out := p.host.Do(in, s)
+	switch in.(type) {
+	case page.Select, page.JumpRoot:
+		out = append(out, p.see(s)...)
+	}
 	if len(p.recs) == 0 {
 		p.open = false
 	}
@@ -300,6 +309,7 @@ func (p *Page) Keep(s page.Snapshot) any {
 func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 	p.ensureHosts()
 	var k struct {
+		Row                list.Kept
 		Open, OnlyToTry    bool
 		Scroll             int
 		ShownKind, ShownId string
@@ -318,7 +328,7 @@ func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 		p.shown = k.Shown
 	}
 	p.host.Resume(raw, s)
-	if k.Open && len(p.recs) > 0 {
+	if rec, ok := p.focused(); k.Open && ok && rec.ID == k.Row.ID {
 		p.open, p.scroll = true, max(0, k.Scroll)
 	}
 	ver := cmp.Or(k.RelVersion, "")
@@ -339,6 +349,14 @@ func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 	}
 }
 
+// size is what the view in sight has to draw on: only that one is told about a new size.
+func (p *Page) size() (w, h int) {
+	if p.relVersion != "" {
+		return p.relHost.Size()
+	}
+	return p.host.Size()
+}
+
 // scrollBy moves the text of the open entry, and stops at its end.
 func (p *Page) scrollBy(delta int, s page.Snapshot) {
 	if rec, ok := p.focused(); ok {
@@ -350,7 +368,7 @@ func (p *Page) scrollEntry(delta int, rec domain.Record, s page.Snapshot) {
 	if !p.open || delta == 0 {
 		return
 	}
-	w, h := p.host.Size()
+	w, h := p.size()
 	_, textW, bodyH := entrySize(w, h)
 	last := len(entryLines(s, rec, textW)) - bodyH
 	p.scroll = max(0, min(p.scroll+delta, last))

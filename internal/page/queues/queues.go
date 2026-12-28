@@ -191,7 +191,10 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	return out
 }
 
-type keptPlace struct{ Kind, ID string }
+type keptPlace struct {
+	Kind string `json:"kind,omitempty"`
+	ID   string `json:"id,omitempty"`
+}
 type keptView struct {
 	Open keptPlace `json:"open"`
 	At   keptPlace `json:"at"`

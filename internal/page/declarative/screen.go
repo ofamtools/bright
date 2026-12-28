@@ -1,6 +1,7 @@
 package declarative
 
 import (
+	"cmp"
 	"slices"
 
 	"bright/internal/domain"
@@ -37,6 +38,7 @@ func (h *Host) tellScreen(c page.Canvas, s page.Snapshot, tree renderer.LayoutTr
 		tellSign(c.Screen, t)
 	}
 	win, items := h.rows.Window(height)
+	scope := cmp.Or(h.spec.Scope, "page")
 	row := func(ref value.Ref) int {
 		return win.First + max(0, slices.IndexFunc(items, func(it presenter.ItemPresenter) bool { return it.Ref() == ref }))
 	}
@@ -46,12 +48,12 @@ func (h *Host) tellScreen(c page.Canvas, s page.Snapshot, tree renderer.LayoutTr
 		switch b.Scope.Trait {
 		case "":
 		case "row":
-			c.Screen.AddHit(render.HitZone{Rect: at, Scope: "page", Kind: "row", ID: h.idOf(ref), Index: row(ref)})
+			c.Screen.AddHit(render.HitZone{Rect: at, Scope: scope, Kind: "row", ID: h.idOf(ref), Index: row(ref)})
 		case "section":
 			i, _ := h.data.index(ref.ID)
-			c.Screen.AddHit(render.HitZone{Rect: at, Scope: "page", Kind: "section", ID: h.data.section(i), Index: row(ref)})
+			c.Screen.AddHit(render.HitZone{Rect: at, Scope: scope, Kind: "section", ID: h.data.section(i), Index: row(ref)})
 		default:
-			c.Screen.AddHit(render.HitZone{Rect: at, Scope: "page", Kind: string(b.Scope.Trait), ID: ref.ID})
+			c.Screen.AddHit(render.HitZone{Rect: at, Scope: scope, Kind: string(b.Scope.Trait), ID: ref.ID})
 		}
 		if slices.Contains(b.Traits, "record") {
 			if rec, ok := h.recordOf(ref); ok {

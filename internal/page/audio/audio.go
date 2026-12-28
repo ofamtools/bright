@@ -228,7 +228,9 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 }
 
 func (p *Page) setPart(i int, side string, s page.Snapshot) {
-	p.remember()
+	if i != p.part { // focusDictation has said already where to go in the same part
+		p.remember()
+	}
 	p.part, p.side = i, side
 	p.host.Reset()
 	p.syncCursorByID(s)

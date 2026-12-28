@@ -1,6 +1,7 @@
 package queues
 
 import (
+	"encoding/json"
 	"fmt"
 	"iter"
 	"reflect"
@@ -443,5 +444,31 @@ func TestEveryEntrySaysWhatItWaitsFor(t *testing.T) {
 	d.do(page.Command{Name: "open"})
 	if all := strings.Join(d.screen(), "\n"); strings.Contains(all, "without it") {
 		t.Errorf("nothing went on yet:\n%s", all)
+	}
+}
+
+func TestWordsThatOverlapAreCutBetweenCharacters(t *testing.T) {
+	said := func(cells []cell, from, to int) string {
+		var b strings.Builder
+		for _, w := range sliceWords(placedCells(cells, 40), from, to, false) {
+			b.WriteString(w.Text)
+		}
+		return b.String()
+	}
+	over := []cell{{x: 0, w: 6, text: "abcdef"}, {x: 2, w: 3, text: "xyz"}, {x: 4, w: 10, text: "·─…✓✗│end"}}
+	if got := said(over, 0, 40); got != "abcdef…✓✗│end" {
+		t.Errorf("a covered cell is left out and the next one goes on after it: %q", got)
+	}
+	if got := said([]cell{{x: 0, w: 10, text: "日本語"}}, 1, 40); got != " 本語" {
+		t.Errorf("half of a wide character is a blank: %q", got)
+	}
+}
+
+func TestKeptPlacesHaveTheirOldNames(t *testing.T) {
+	d := open(t, laundry(), 120, 40)
+	d.p.open, d.p.now.at = place{onRun, "r"}, target{onStep, "r/1"}
+	raw, err := json.Marshal(d.p.Keep(d.s))
+	if want := `"now":{"open":{"kind":"run","id":"r"},"at":{"kind":"step","id":"r/1"}}`; err != nil || !strings.Contains(string(raw), want) {
+		t.Errorf("kept %s, want %s in it (%v)", raw, want, err)
 	}
 }

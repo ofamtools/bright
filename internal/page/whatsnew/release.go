@@ -87,10 +87,10 @@ func (p *Page) relCols() Columns {
 
 func (p *Page) openRelease(version string, s page.Snapshot) {
 	if _, ok := releasesOn(s); ok && slices.Contains(versions(s), version) {
+		w, h := p.size()
 		p.open = false
 		p.relVersion, p.relShelf = version, NewShelf()
 		p.relHost.Reset()
-		w, h := p.host.Size()
 		p.relHost.Do(page.Settle{W: w, H: h}, s)
 	}
 }
