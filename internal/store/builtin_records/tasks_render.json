@@ -32,6 +32,13 @@
       "value": false,
       "valueType": "bool"
     },
+    "ui.tasks_minimal_awareness": {
+      "category": "ui",
+      "description": "Show minimal presence awareness indicators for notes, thoughts, comments, and associated items on task rows even when the Task Hub is closed or in the Tasks modal.",
+      "title": "Tasks Minimal Association Awareness",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.tasks_modal_height_pct": {
       "category": "ui",
       "description": "Height percentage of the Tasks modal (50-95).",

@@ -42,6 +42,32 @@
       ],
       "single": true,
       "surface": "window"
+    },
+    {
+      "id": "checklist.consolidate_whitespace",
+      "noun": "checklist",
+      "verb": "consolidate_whitespace",
+      "title": "Consolidate blank checklist rows",
+      "description": "Collapse consecutive childless blank rows down to 1 and trim leading/trailing blanks per sibling group (undoable with u).",
+      "tier": "mid",
+      "mode": "minor.checklist_item",
+      "defaultKey": "z w",
+      "shortLabel": "clean whitespace",
+      "when": "focusedKind==checklist_item",
+      "params": [
+        {
+          "targetKind": "checklist",
+          "name": "checklistId",
+          "type": "ref",
+          "description": "Optional checklist ID to scope consolidation (omit for all checklists)"
+        },
+        {
+          "name": "removeAll",
+          "type": "bool",
+          "default": false,
+          "description": "Remove all childless blank rows instead of keeping single spacers"
+        }
+      ]
     }
   ]
 }

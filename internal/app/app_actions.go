@@ -82,7 +82,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		directMatch := !hasSpec || spec.Noun == "" || spec.Noun == "record" || spec.Noun == "relation" || spec.Noun == rec.Kind ||
 			(spec.Noun == "slack" && rec.Kind == "slack_message")
 		composedMatch := hasSpec && !directMatch && a.ui.nounComposes(rec.Kind, spec.Noun)
-		if directMatch && actionID != "lane.archive_finished" {
+		if directMatch && actionID != "lane.archive_finished" && actionID != "pane.archive_idle" && actionID != "task.consolidate_whitespace" && actionID != "checklist.consolidate_whitespace" {
 			if _, has := args["id"]; !has {
 				args["id"] = rec.ID
 			}
@@ -516,6 +516,15 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			return
 		}
 
+	case "checklist.consolidate_whitespace":
+		if strings.TrimSpace(domain.FormatValue(args["checklistId"])) == "" {
+			if f, has := a.hostedFacts(); has {
+				if cid := strings.TrimSpace(f.Extra["checklistId"]); cid != "" {
+					args["checklistId"] = cid
+				}
+			}
+		}
+
 	case "pane.copy_mode":
 		pid := strings.TrimSpace(domain.FormatValue(args["id"]))
 		a.openCopyMode(pid, a.ui.inTerminal(), a.ui.showsOverlay(overlayCard))
@@ -757,7 +766,7 @@ func (a *App) showOutcome(actionID string, args map[string]any, res dispatch.Res
 		a.ui.setStatus(err.Error(), true)
 		return err
 	}
-	if actionID == "record.delete" || actionID == "pane.stop" {
+	if actionID == "record.delete" || actionID == "pane.stop" || actionID == "pane.archive_idle" {
 		if id, ok := args["id"].(string); ok && id == a.composer.Target() {
 			a.composer.SetTarget("")
 		}

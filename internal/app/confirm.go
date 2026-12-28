@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"bright/internal/catalog"
+	"bright/internal/dispatch/cleanup"
 	"bright/internal/domain"
 	"bright/internal/gittrack"
 	"bright/internal/page"
@@ -39,6 +40,16 @@ func (a *App) confirmOrRunAction(actionID string, args map[string]any) {
 				msg = fmt.Sprintf("No fully merged lane trees to archive (%d done %s still unmerged)", doneUnmerged, pluralConfirmWord(doneUnmerged, "tree", "trees"))
 			}
 			a.ui.setStatus(msg, false)
+			return
+		}
+	}
+	if ok && sp.ID == "pane.archive_idle" {
+		if domain.Truthy(args["dryRun"]) {
+			a.runAction(actionID, args)
+			return
+		}
+		if sel, err := cleanup.SelectIdlePanes(context.Background(), a.store, a.mux, args); err == nil && len(sel.Eligible) == 0 {
+			a.ui.setStatus(cleanup.NoIdlePanesMessage(sel), false)
 			return
 		}
 	}
@@ -169,6 +180,11 @@ func (a *App) confirmOptions(sp catalog.ActionSpec, args map[string]any, targetK
 		targetIcon = "⎇"
 		targetColor = "teal"
 		targetLabel, targetMeta, body = a.ui.laneArchiveConfirmSummary(args)
+	case "pane.archive_idle":
+		title, badge, confirmLabel = "Archive Idle Panes", "ARCHIVE", "Archive Idle"
+		targetIcon, targetColor = "▸", "cyan"
+		sel, _ := cleanup.SelectIdlePanes(context.Background(), a.store, a.mux, args)
+		targetLabel, targetMeta, body = cleanup.PaneArchiveConfirmSummary(sel)
 	}
 
 	return confirm.Options{

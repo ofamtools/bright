@@ -553,6 +553,44 @@
       "surface": "window"
     },
     {
+      "id": "pane.archive_idle",
+      "noun": "pane",
+      "verb": "archive_idle",
+      "title": "Archive idle panes",
+      "description": "Close live PTYs and archive idle panes outside the active window (skips running/waiting, pinned, starred, and panes with active runs or unfinished turns; press u to undo).",
+      "tier": "mid",
+      "mode": "normal",
+      "defaultKey": "alt+a",
+      "shortLabel": "archive idle",
+      "when": "page==agents",
+      "destructive": true,
+      "params": [
+        {
+          "name": "window",
+          "type": "string",
+          "description": "Active window duration (e.g. 10m, 30m, 1h, today; defaults to ui.panes_active_window)"
+        },
+        {
+          "name": "includePinned",
+          "type": "bool",
+          "default": false,
+          "description": "Also archive idle pinned panes"
+        },
+        {
+          "name": "includeStarred",
+          "type": "bool",
+          "default": false,
+          "description": "Also archive idle starred panes"
+        },
+        {
+          "name": "dryRun",
+          "type": "bool",
+          "default": false,
+          "description": "Preview eligible idle panes without closing or archiving them"
+        }
+      ]
+    },
+    {
       "id": "agent.event",
       "noun": "agent",
       "verb": "event",

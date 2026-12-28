@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"bright/internal/buildinfo"
+	"bright/internal/dispatch/cleanup"
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/mux"
@@ -38,6 +39,10 @@ func init() {
 	add((*Dispatcher).dispatchProviderUsageAction, "usage.refresh", "usage.summary", "integration.check")
 	add((*Dispatcher).dispatchExtensionAction, "extension.discover", "extension.run", "cli_action.run")
 	add((*Dispatcher).DispatchLaneVerb, "lane.create", "lane.sublane", "lane.claim", "lane.status", "lane.attach", "lane.archive_finished")
+	add(func(d *Dispatcher, ctx context.Context, id string, args map[string]any) (Result, error) {
+		msg, done, err := cleanup.Run(ctx, d.store, d.mux, id, args)
+		return Result{ActionID: id, Message: msg, Done: done}, err
+	}, "pane.archive_idle", "task.consolidate_whitespace", "checklist.consolidate_whitespace")
 	add((*Dispatcher).dispatchCoordination, "coordination.check", "coordination.report", "coordination.done", "coordination.claim_release", "coordination.release_done", "coordination.free_release")
 	add((*Dispatcher).dispatchTurnOfOne, "coordination.take_turn", "coordination.end_turn", "coordination.free_turn")
 	add((*Dispatcher).dispatchQueue, "queue.add", "queue.take", "queue.give_back", "queue.done", "queue.put_back", "queue.use_commit", "queue.close", "queue.hold", "queue.start")
