@@ -1,5 +1,84 @@
 [
 {
+  "version": "v0.3.178",
+  "date": "2026-12-27",
+  "summary": "[[Declarative TUI Views]] for Focus, Activity, Prompts, Decisions, Config, Data, Result, Noise, Pipelines, PRs, Coordination, System, Branches, and Replay, plus the [[AppState Facade]]",
+  "changes": [
+    {
+      "text": "[[Declarative Focus, Activity, Prompts, Decisions & Config]] moves Focus, Activity (`ui.activity_page`), Saved Prompts (`ui.prompts_page`), Decisions, My questions, Config, and leave prompts onto declarative views with filter-click, scroll, and draft-note fixes",
+      "where": "Focus ({page:focus}), Activity ({page:activity}), Saved Prompts ({page:prompts}), Decisions ({page:questions}), My questions ({page:my_questions}), and Config ({page:config})",
+      "open": "focus",
+      "steps": [
+        {
+          "key": "f",
+          "does": "cycles filters on Focus ({page:focus}), Activity ({page:activity}), or Decisions ({page:questions}) (clicking any filter chip on Focus switches filters)"
+        },
+        {
+          "key": "space",
+          "does": "opens the Focus preview modal, or drills into a folder on Saved Prompts ({page:prompts})"
+        },
+        {
+          "key": "enter",
+          "does": "opens the focused item, steps into a decision (`a` edits its draft note, `ctrl+s` sends), or edits a setting on Config ({page:config})"
+        }
+      ],
+      "expect": "Clicking Focus filter chips switches filters, closing a reply inset or returning to Prompts restores scroll, decision stops and draft notes survive reloads, empty queued messages drop blank rows, and Config keeps its table and width keys.",
+      "feature": "Focus & Config"
+    },
+    {
+      "text": "[[Declarative Data, Result, Noise, Branches & Replay]] moves Data (`ui.data_cell_focus`, `ui.data_query_bar`), Result, Noise (`ui.noise_page`), Branches, and Replay (`ui.dot_scroll_margin`) onto declarative views",
+      "where": "Data ({page:data}), Result ({page:result}), Noise ({page:noise}), Branches ({page:branches}), and Replay ({page:replay})",
+      "open": "data",
+      "steps": [
+        {
+          "key": "tab",
+          "does": "switches between nouns and table on Data ({page:data}) (`f` toggles table/tree, `m` cycles scope), focuses actions on Result ({page:result}), or switches tabs on Noise ({page:noise}) (`R` marks read)"
+        },
+        {
+          "key": "space",
+          "does": "pins a commit on Branches ({page:branches}) (`c` compares, `z`/`Z` fold groups), or toggles a step on Replay ({page:replay})"
+        },
+        {
+          "key": "enter",
+          "does": "opens the focused record on Data, Result (`V`/`J` switch views), or Noise, or submits a step on Replay (`h`/`l` step, `v` switches view)"
+        }
+      ],
+      "expect": "Data, Result, Noise, Branches, and Replay render through declarative views with the same layouts, query bar, commit graph, diff, player, and shortcuts.",
+      "feature": "Data & Branches"
+    },
+    {
+      "text": "[[Declarative Pipelines, PRs, Coordination & System]] moves Pipelines (`ui.pipelines_group_releases`), Lanes (`ui.pipelines_lanes_first`), Pull requests, Pull detail, Coordination, and System onto declarative views with fold, scroll, and cursor fixes",
+      "where": "Pipelines ({page:pipelines}), Lanes ({page:lanes}), Pull requests ({page:prs}), Coordination ({page:coordination}), and System ({page:system})",
+      "open": "pipelines",
+      "steps": [
+        {
+          "key": "space",
+          "does": "folds or unfolds a grouped run on Pipelines ({page:pipelines}) (closed groups stay closed across updates)"
+        },
+        {
+          "key": "enter",
+          "does": "opens a run (`o` views step output from line 1 where `G` reaches the end, `e` edits with live resize) or opens a PR (`enter` expands comments, `backspace` keeps cursor)"
+        },
+        {
+          "key": "l",
+          "does": "steps into a part on System ({page:system}) while remembering each part's row (`h` leaves even when children disappear); on Coordination ({page:coordination}), `o` toggles done work"
+        }
+      ],
+      "expect": "Folded pipeline groups stay closed on updates, step output scrolls from line 1 to `G`, the marked WHAT NOW choice scrolls into view, focused dots get their own line on PRs and Coordination, and System remembers each part's row.",
+      "feature": "Pipelines & PRs"
+    },
+    {
+      "text": "[[AppState Facade & Window Session]] moves window focus, scope, region state, overlays, navigation trail, dots, and attachment saving behind a 10-method session facade",
+      "where": "Any page, modal overlay, or pane across Bright",
+      "open": "focus",
+      "look": "Switch between pages, open and close modals, step back along your navigation trail, and save pane attachments.",
+      "expect": "Page switching, overlay stacking, back navigation, and attachment saving work smoothly behind cleanly encapsulated window state.",
+      "feature": "Architecture"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.177",
   "date": "2026-12-27",
   "summary": "[[Declarative TUI Views]] for Today, Tags, Topics, and Checklists, with [[Tall Outline Rows]] and reused-memory frame rendering",
