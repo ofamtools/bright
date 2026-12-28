@@ -67,6 +67,7 @@ func Open(path string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
+	s.gateSideNouns()
 	return s, nil
 }
 
@@ -171,16 +172,10 @@ CREATE TABLE IF NOT EXISTS events (
 CREATE INDEX IF NOT EXISTS idx_events_ref ON events(ref_kind, ref_id, seq);
 CREATE INDEX IF NOT EXISTS idx_events_undone ON events(seq) WHERE kind = 'record.undone';
 `
-	if _, err := s.db.Exec(ddl + signalSchema + messageSchema + checkSchema + topicSortSchema + summaryCallSchema + summaryAskSchema + aiCallSchema + historyRunSchema + sourceReadSchema + sourceDetailSchema + checkInSchema); err != nil {
+	if _, err := s.db.Exec(ddl + sideSchema + checkInSchema); err != nil {
 		return fmt.Errorf("init schema: %w", err)
 	}
-	if err := addOkayPane(s.db); err != nil {
-		return err
-	}
-	if err := addAIUse(s.db); err != nil {
-		return err
-	}
-	if err := addSummaryTexts(s.db); err != nil {
+	if err := updateSideTables(s.db); err != nil {
 		return err
 	}
 	var maxEpoch sql.NullInt64
@@ -333,17 +328,33 @@ func (s *Store) Upsert(ctx context.Context, kind, id string, props map[string]an
 		}
 		return domain.Record{}, err
 	}
-	return s.Patch(ctx, domain.Ref{Kind: kind, ID: id}, props)
+	rec, err := s.Patch(ctx, domain.Ref{Kind: kind, ID: id}, props)
+	if errors.Is(err, ErrNotFound) { // Get knows the noun of a side table without a record
+		return s.Create(ctx, kind, id, props)
+	}
+	return rec, err
 }
 
-// Get retrieves a single record by Ref.
+// Get retrieves a single record by Ref, also one of a VirtualNoun.
 func (s *Store) Get(ctx context.Context, ref domain.Ref) (domain.Record, error) {
+	if v, ok := virtualNoun(ref.Kind); ok {
+		return v.get(ctx, s, ref.ID)
+	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.getLocked(ctx, ref)
+	rec, err := s.getLocked(ctx, ref)
+	if ref.Kind == "noun" && errors.Is(err, ErrNotFound) {
+		return sideNounRecord(ref.ID)
+	}
+	return rec, err
 }
 
+// getLocked reads the table of records. Whoever writes a record reads it here first, so it
+// refuses those of a VirtualNoun.
 func (s *Store) getLocked(ctx context.Context, ref domain.Ref) (domain.Record, error) {
+	if v, ok := virtualNoun(ref.Kind); ok {
+		return domain.Record{}, v.refusal()
+	}
 	rec, _, err := s.readLocked(ctx, ref)
 	return rec, err
 }
@@ -420,6 +431,9 @@ func (s *Store) Delete(ctx context.Context, ref domain.Ref) error {
 
 // List queries records matching optional kind, search text, property filters, and sort order.
 func (s *Store) List(ctx context.Context, q domain.Query) ([]domain.Record, error) {
+	if v, ok := virtualNoun(q.Kind); ok {
+		return v.list(ctx, s, q)
+	}
 	if len(q.Conditions) > 0 || len(q.Sorts) > 0 {
 		return s.QueryRecords(ctx, q)
 	}
@@ -507,48 +521,6 @@ func arrange(q domain.Query, recs []domain.Record, labelOf func(kind string) str
 		recs = recs[:q.Limit]
 	}
 	return recs
-}
-
-// Kinds returns every distinct noun kind currently present across schemas and records.
-func (s *Store) Kinds(ctx context.Context) ([]string, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	db, err := s.openDBLocked()
-	if err != nil {
-		return nil, err
-	}
-	seen := map[string]struct{}{}
-	rows, err := db.QueryContext(ctx, `SELECT DISTINCT kind FROM records`)
-	if err != nil {
-		return nil, err
-	}
-	for rows.Next() {
-		var k string
-		if err := rows.Scan(&k); err == nil && k != "" {
-			seen[k] = struct{}{}
-		}
-	}
-	rows.Close()
-
-	// Include declared noun schemas even if they have 0 instances yet.
-	nRows, err := db.QueryContext(ctx, `SELECT id FROM records WHERE kind='noun'`)
-	if err == nil {
-		for nRows.Next() {
-			var id string
-			if err := nRows.Scan(&id); err == nil && id != "" {
-				seen[id] = struct{}{}
-			}
-		}
-		nRows.Close()
-	}
-
-	out := make([]string, 0, len(seen))
-	for k := range seen {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out, nil
 }
 
 // CountByKind returns a map of active (non-archived) record counts per kind.
@@ -946,7 +918,7 @@ func (s *Store) NounSchemas(ctx context.Context) ([]domain.NounSchema, error) {
 	for _, rec := range recs {
 		out = append(out, s.NounSchema(ctx, rec))
 	}
-	return out, nil
+	return withSideNouns(out), nil
 }
 
 // NounSchema is the schema in a `noun` record, with what its form fields say.

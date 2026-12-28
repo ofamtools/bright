@@ -14,7 +14,8 @@ import (
 	"bright/internal/domain"
 )
 
-// historyRunSchema remembers when old steps were counted or removed, and how many.
+// historyRunSchema is where an older Bright remembered when old steps were counted or removed, and
+// how many. They are records of history_run now, and foldTelemetry takes over what is here.
 const historyRunSchema = `
 CREATE TABLE IF NOT EXISTS history_runs (
 	id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -260,13 +261,10 @@ func (s *Store) LookForSteps(ctx context.Context, rule StepRule, now time.Time) 
 
 // RememberSteps keeps what a look found, for the page that shows it.
 func (s *Store) RememberSteps(ctx context.Context, found domain.HistorySteps, now time.Time) error {
-	raw, err := json.Marshal(found)
-	if err != nil {
-		return err
-	}
 	at := now.UTC().Format(checkTime)
-	_, err = s.execMessage(ctx, `INSERT INTO history_runs(rule, removes, started_at, ended_at, entries, bytes, found_json) VALUES(?,0,?,?,?,?,?)`,
-		found.Rule, at, at, found.Entries, found.Bytes, string(raw))
+	_, err := s.addTelemetry(ctx, historyRunKind, now, map[string]any{
+		"title": found.Rule, "rule": found.Rule, "removes": false, "startedAt": at, "endedAt": at, "doneTo": 0, "entries": found.Entries, "bytes": found.Bytes, "found": found,
+	})
 	return err
 }
 
@@ -276,20 +274,19 @@ func (s *Store) RemoveSteps(ctx context.Context, rule StepRule, now time.Time, m
 	if off := rule.Off(); off != "" {
 		return domain.HistorySteps{}, errors.New(off)
 	}
-	var from int64
-	s.mu.Lock()
-	db, err := s.openDBLocked()
-	if err == nil {
-		err = db.QueryRowContext(ctx, `SELECT COALESCE(MAX(done_to),0) FROM history_runs WHERE removes=1 AND ended_at<>'' AND rule=?`, rule.Name()).Scan(&from)
+	runs, err := s.telemetry(ctx, historyRunKind)
+	if err != nil {
+		return domain.HistorySteps{}, err
 	}
-	var run int64
-	if err == nil {
-		var res sql.Result
-		if res, err = db.ExecContext(ctx, `INSERT INTO history_runs(rule, removes, started_at) VALUES(?,1,?)`, rule.Name(), now.UTC().Format(checkTime)); err == nil {
-			run, err = res.LastInsertId()
+	var from int64
+	for _, rec := range runs {
+		if rec.BoolProp("removes") && rec.StringProp("endedAt") != "" && rec.StringProp("rule") == rule.Name() {
+			from = max(from, int64(rec.IntProp("doneTo")))
 		}
 	}
-	s.mu.Unlock()
+	run, err := s.addTelemetry(ctx, historyRunKind, now, map[string]any{
+		"title": rule.Name(), "rule": rule.Name(), "removes": true, "startedAt": now.UTC().Format(checkTime), "endedAt": "", "doneTo": 0, "entries": 0, "bytes": 0,
+	})
 	if err != nil {
 		return domain.HistorySteps{}, err
 	}
@@ -311,12 +308,13 @@ func (s *Store) RemoveSteps(ctx context.Context, rule StepRule, now time.Time, m
 	if err != nil {
 		return found, err
 	}
-	_, err = s.execMessage(ctx, `UPDATE history_runs SET ended_at=?, done_to=?, found_json=? WHERE id=?`, time.Now().UTC().Format(checkTime), doneTo, string(raw), run)
+	_, err = s.writeTelemetry(ctx, historyRunKind, `UPDATE records SET props_json=json_set(props_json,'$.endedAt',?3,'$.doneTo',?4,'$.found',json(?5)) WHERE kind=?1 AND id=?2 RETURNING id`,
+		historyRunKind, run, time.Now().UTC().Format(checkTime), doneTo, string(raw))
 	return found, err
 }
 
 // removeEntries takes one piece out of the history and counts it in the same transaction.
-func (s *Store) removeEntries(ctx context.Context, run int64, ref domain.Ref, steps []openStep) error {
+func (s *Store) removeEntries(ctx context.Context, run string, ref domain.Ref, steps []openStep) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	db, err := s.openDBLocked()
@@ -338,10 +336,11 @@ func (s *Store) removeEntries(ctx context.Context, run int64, ref domain.Ref, st
 			gone, bytes = gone+n, bytes+step.bytes
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE history_runs SET entries=entries+?, bytes=bytes+? WHERE id=?`, gone, bytes, run); err != nil {
+	if _, err := s.telemetryTx(ctx, tx, historyRunKind, `UPDATE records SET props_json=json_set(props_json,'$.entries',json_extract(props_json,'$.entries')+?3,
+		'$.bytes',json_extract(props_json,'$.bytes')+?4) WHERE kind=?1 AND id=?2 RETURNING id`, historyRunKind, run, gone, bytes); err != nil {
 		return err
 	}
-	return tx.Commit()
+	return s.commitLocked(tx)
 }
 
 // walkSteps goes through every record with old entries after from, and hands over its steps.
@@ -474,44 +473,41 @@ func (s *Store) lastEntryBefore(ctx context.Context, before time.Time) (int64, e
 
 // StepRuns lists the last runs, the newest first.
 func (s *Store) StepRuns(ctx context.Context, removes bool, limit int) ([]StepRun, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	db, err := s.openDBLocked()
+	recs, err := s.telemetry(ctx, historyRunKind)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := db.QueryContext(ctx, `SELECT rule, removes, started_at, ended_at, entries, bytes, found_json FROM history_runs WHERE removes=? ORDER BY id DESC LIMIT ?`, removes, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
 	var out []StepRun
-	for rows.Next() {
-		var r StepRun
-		var started, ended, found string
-		if err := rows.Scan(&r.Rule, &r.Removes, &started, &ended, &r.Entries, &r.Bytes, &found); err != nil {
+	for _, rec := range recs {
+		if len(out) == limit {
+			break
+		}
+		if rec.BoolProp("removes") != removes {
+			continue
+		}
+		run := StepRun{
+			Rule: rec.StringProp("rule"), Removes: removes, Started: telemetryTime(rec, "startedAt"), Ended: telemetryTime(rec, "endedAt"),
+			Entries: rec.IntProp("entries"), Bytes: uint64(rec.IntProp("bytes")),
+		}
+		raw, err := json.Marshal(rec.Props["found"])
+		if err == nil {
+			err = json.Unmarshal(raw, &run.Found)
+		}
+		if err != nil {
 			return nil, err
 		}
-		r.Started, _ = time.Parse(checkTime, started)
-		r.Ended, _ = time.Parse(checkTime, ended)
-		if found != "" {
-			if err := json.Unmarshal([]byte(found), &r.Found); err != nil {
-				return nil, err
-			}
-		}
-		out = append(out, r)
+		out = append(out, run)
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // StepsRemoved is everything that was removed so far.
 func (s *Store) StepsRemoved(ctx context.Context) (entries int, bytes uint64, err error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	db, err := s.openDBLocked()
-	if err != nil {
-		return 0, 0, err
+	recs, err := s.telemetry(ctx, historyRunKind)
+	for _, rec := range recs {
+		if rec.BoolProp("removes") {
+			entries, bytes = entries+rec.IntProp("entries"), bytes+uint64(rec.IntProp("bytes"))
+		}
 	}
-	err = db.QueryRowContext(ctx, `SELECT COALESCE(SUM(entries),0), COALESCE(SUM(bytes),0) FROM history_runs WHERE removes=1`).Scan(&entries, &bytes)
 	return entries, bytes, err
 }
