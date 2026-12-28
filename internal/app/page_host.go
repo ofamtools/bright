@@ -722,19 +722,35 @@ func (a *App) pasteSearch(text string) {
 
 // pageType and pageEdit send typed text and readline operations to the current page: to
 // its search box while that is open, or else to the text it is editing.
-func (a *App) pageType(r rune)    { a.sendTyped(page.Type{Rune: r}, page.Search{Rune: r}) }
-func (a *App) pageEdit(op string) { a.sendTyped(page.Edit{Op: op}, page.Search{Op: op}) }
+func (a *App) pageType(r rune) {
+	if a.over.dialogOpen() {
+		a.tellOpenModal(page.Type{Rune: r})
+		return
+	}
+	if a.ui.showsOverlay(overlayTasks) {
+		a.tellModal(overlayTasks, page.Type{Rune: r})
+		return
+	}
+	if a.pageSearching() {
+		a.tellShown(page.Search{Rune: r})
+	} else if a.pageEditing() {
+		a.tellShown(page.Type{Rune: r})
+	}
+}
 
-func (a *App) sendTyped(text, search page.Intent) {
-	switch {
-	case a.over.dialogOpen():
-		a.tellOpenModal(text)
-	case a.ui.showsOverlay(overlayTasks):
-		a.tellModal(overlayTasks, text)
-	case a.pageSearching():
-		a.tellShown(search)
-	case a.pageEditing():
-		a.tellShown(text)
+func (a *App) pageEdit(op string) {
+	if a.over.dialogOpen() {
+		a.tellOpenModal(page.Edit{Op: op})
+		return
+	}
+	if a.ui.showsOverlay(overlayTasks) {
+		a.tellModal(overlayTasks, page.Edit{Op: op})
+		return
+	}
+	if a.pageSearching() {
+		a.tellShown(page.Search{Op: op})
+	} else if a.pageEditing() {
+		a.tellShown(page.Edit{Op: op})
 	}
 }
 
