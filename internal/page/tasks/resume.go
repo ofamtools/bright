@@ -85,7 +85,7 @@ func (b *board) keep(visible []domain.Record) keptBoard {
 		k.Task = visible[b.at(len(visible))].ID
 	}
 	if b.editing {
-		k.Edit = &keptEdit{ID: b.editID, Text: b.editBuf.String(), Caret: b.editBuf.Cursor(), Created: b.editCreated}
+		k.Edit = &keptEdit{ID: b.editID, Text: b.editBuf.text(), Caret: b.editBuf.caret(), Created: b.editCreated}
 	}
 	return k
 }
@@ -109,8 +109,8 @@ func (b *board) resume(k keptBoard, visible, all []domain.Record) {
 	}
 	b.openEditor(tk)
 	b.editCreated = k.Edit.Created
-	b.editBuf.Set(k.Edit.Text)
-	b.editBuf.SetCursor(k.Edit.Caret)
+	b.editBuf.set(k.Edit.Text)
+	b.editBuf.moveTo(k.Edit.Caret)
 }
 
 func (o *outlineScroll) resume(top int) { o.top = max(0, top) }

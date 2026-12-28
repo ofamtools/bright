@@ -5,7 +5,6 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
-	"bright/internal/textedit"
 )
 
 // board holds the outliner cursor and inline editor shared by the Tasks page and modal.
@@ -14,7 +13,7 @@ type board struct {
 	editing        bool
 	editID         string
 	editCreated    bool // true when the active edit began on a newly created blank task
-	editBuf        *textedit.Buffer
+	editBuf        *inlineText
 	editSaved      string // task text as last loaded or saved
 	keepTitle      bool   // title is a summary of body, not derived from it
 	pendingFocusID string
@@ -28,7 +27,7 @@ type board struct {
 
 func newBoard() *board {
 	return &board{
-		editBuf:   textedit.New(""),
+		editBuf:   newInlineText(),
 		collapsed: map[string]bool{},
 		scopeHeld: map[string]bool{},
 	}
@@ -52,22 +51,20 @@ func (b *board) stoodOn() string                       { return b.pageTask }
 func (b *board) isEditing() bool                       { return b.editing }
 func (b *board) editingID() string                     { return b.editID }
 func (b *board) editingTask(id string) bool            { return b.editing && b.editID == id }
-func (b *board) editText() string                      { return b.editBuf.String() }
-func (b *board) editCaret() (int, int)                 { return b.editBuf.Cursor(), b.editBuf.Len() }
-func (b *board) typeRune(r rune)                       { b.editBuf.TypeRune(r) }
-func (b *board) insertSpace()                          { b.editBuf.InsertText(" ") }
-func (b *board) replaceBeforeCaret(back int, s string) { b.editBuf.ReplaceBeforeCaret(back, s) }
-func (b *board) applyReadline(op string)               { b.editBuf.ApplyReadline(op) }
+func (b *board) editText() string                      { return b.editBuf.text() }
+func (b *board) editCaret() (int, int)                 { return b.editBuf.caret(), b.editBuf.size() }
+func (b *board) typeRune(r rune)                       { b.editBuf.typeRune(r) }
+func (b *board) insertSpace()                          { b.editBuf.replace(0, " ") }
+func (b *board) replaceBeforeCaret(back int, s string) { b.editBuf.replace(back, s) }
+func (b *board) applyReadline(op string)               { b.editBuf.readline(op) }
 func (b *board) setEditWrap(w int, visualLines bool) {
-	b.editBuf.SetWrapMode(textedit.WrapCells)
-	b.editBuf.SetWrapWidth(w)
-	b.editBuf.SetVisualLines(visualLines)
+	b.editBuf.setWrap(w, visualLines)
 }
-func (b *board) setEditVisualLines(visualLines bool) { b.editBuf.SetVisualLines(visualLines) }
-func (b *board) editWrapWidth() int                  { return b.editBuf.WrapWidth() }
-func (b *board) emptyEdit() bool                     { return b.editBuf.Len() == 0 }
+func (b *board) setEditVisualLines(visualLines bool) { b.editBuf.setVisualLines(visualLines) }
+func (b *board) editWrapWidth() int                  { return b.editBuf.wrapWidth() }
+func (b *board) emptyEdit() bool                     { return b.editBuf.size() == 0 }
 func (b *board) isEmptyCreated() bool {
-	return b.editing && b.editCreated && strings.TrimSpace(b.editBuf.String()) == ""
+	return b.editing && b.editCreated && strings.TrimSpace(b.editBuf.text()) == ""
 }
 
 func (b *board) selectByID(tasks []domain.Record, id string) bool {
@@ -87,14 +84,14 @@ func (b *board) openEditor(tk domain.Record) {
 	b.editCreated = false
 	b.editSaved = tk.TaskBody()
 	b.keepTitle = strings.TrimSpace(title) != "" && strings.TrimSpace(body) != "" && title != domain.CompactTaskTitle(body)
-	b.editBuf.Set(b.editSaved)
+	b.editBuf.set(b.editSaved)
 	b.editing = true
 }
 
 func (b *board) startEdit(tk domain.Record, trigger string) []page.Effect {
 	b.openEditor(tk)
 	if trigger == "i" {
-		b.editBuf.SetCursor(0)
+		b.editBuf.moveTo(0)
 	}
 	return []page.Effect{page.Mode{Insert: true}}
 }
@@ -108,7 +105,7 @@ func (b *board) commitEditWithTrim(visible []domain.Record, trimEmptyCreated boo
 		return nil
 	}
 	delID := ""
-	if trimEmptyCreated && b.editCreated && strings.TrimSpace(b.editBuf.String()) == "" && b.editID != "" {
+	if trimEmptyCreated && b.editCreated && strings.TrimSpace(b.editBuf.text()) == "" && b.editID != "" {
 		delID = b.editID
 	}
 	effects := []page.Effect{page.Mode{Insert: false}}
@@ -191,7 +188,7 @@ func (b *board) scopeHeldSet(scopeID string) map[string]bool {
 
 // saveText patches the edited task, or does nothing when its text did not change.
 func (b *board) saveText() []page.Effect {
-	text := b.editBuf.String()
+	text := b.editBuf.text()
 	if b.editID == "" || text == b.editSaved {
 		return nil
 	}
@@ -289,7 +286,7 @@ func (b *board) selectCreated(tasks []domain.Record, id string) {
 }
 
 func (b *board) mergeBlank(visible []domain.Record) []page.Effect {
-	if b.editBuf.Len() != 0 {
+	if b.editBuf.size() != 0 {
 		return nil
 	}
 	idx := clamp(b.taskIdx, len(visible))
