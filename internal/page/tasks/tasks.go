@@ -10,6 +10,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/declarative"
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
 	"bright/internal/textedit"
@@ -71,6 +72,9 @@ type Page struct {
 	gradient        gradientAnim
 	screens         screens // the root tasks, or one of them with its tree
 	forest          taskForest
+	list            *declarative.Host // draws the rows of the outline
+	reading         declarative.Reading
+	painting        func(canvas string, at declarative.Place)
 }
 
 // Specs returns the full Tasks page and the Tasks modal, sharing one outliner board.
@@ -78,7 +82,7 @@ func Specs() (full, modal page.Spec) {
 	b := newBoard()
 	full = page.Spec{
 		New: func() page.Page {
-			return &Page{
+			p := &Page{
 				b:               b,
 				hubExpandedKind: map[string]bool{},
 				hubScrolls:      map[string]int{},
@@ -95,11 +99,14 @@ func Specs() (full, modal page.Spec) {
 				jumpBuf:         textedit.New(""),
 				notesExpanded:   map[string]bool{},
 			}
+			return p.withList()
 		},
 		Keys: pageKeys(),
 	}
 	modal = page.Spec{
-		New:  func() page.Page { return &Page{b: b, modal: true, notesExpanded: map[string]bool{}} },
+		New: func() page.Page {
+			return (&Page{b: b, modal: true, notesExpanded: map[string]bool{}}).withList()
+		},
 		Keys: modalKeys(),
 	}
 	return full, modal
@@ -856,19 +863,6 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) []page.Effect {
 		return nil
 	}
 	return p.settleFull(in.W, in.H, in.Covered, s)
-}
-
-func stickyCallbacks(tasks []domain.Record, spans []outlineSpan, fv taskFoldView, curIdx, avail int, enabled bool) (reserve, pinned func(top int) int) {
-	if !enabled {
-		return nil, nil
-	}
-	reserve = func(top int) int {
-		return stickyReserveCount(tasks, spans, fv, curIdx, top, avail)
-	}
-	pinned = func(top int) int {
-		return len(computeStickyAncestors(tasks, spans, fv, curIdx, top, avail))
-	}
-	return reserve, pinned
 }
 
 func (p *Page) baseTasks(s page.Snapshot) []domain.Record {

@@ -1,0 +1,474 @@
+package tasks
+
+import (
+	"cmp"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"bright/internal/domain"
+	"bright/internal/page"
+	"bright/internal/page/refpill"
+	"bright/internal/render"
+	"bright/internal/tui/value"
+	"bright/internal/view"
+	"bright/internal/vt"
+)
+
+// outline is the list of tasks laid out for one size, on the page or in the modal. Columns count from the
+// left edge of the list, which has one cell for the focus bar and one that stays empty at its right end.
+type outline struct {
+	size     value.Size
+	modal    bool // it is in the modal
+	covered  bool // something lies over the page, so that no task is active
+	fv       taskFoldView
+	tasks    []domain.Record
+	cur      int
+	cols     *lanesColumns // of the lanes layout
+	markdown bool          // ui.tasks_tree_layout is outline
+	folding  bool
+	split    bool
+	pins     int
+	rows     []outlineRow
+	total    int // lines
+	settings outlineSettings
+	pills    refpill.Set
+	groups   map[string]hubGroups
+}
+
+// outlineSettings are read once for all rows.
+type outlineSettings struct {
+	rootSpacing, detailRight, wrap, visualLines, laneStrip bool
+	maxLines                                               int
+	cmdMode                                                cmdStripMode
+}
+
+// outlineRow is where the parts of one task are, and what it says.
+type outlineRow struct {
+	kind                             outlineNodeKind
+	selected, editing                bool
+	above, start, end                int // empty lines above it, and its lines among all lines
+	indent, foldW, markerW, textX    int
+	textW                            int
+	markW                            int // of the Today marker before the title
+	markAfter, folded                bool
+	statusW, prioW, tagsW, badgeW    int
+	badges                           []outlineBadge
+	lines, noteLines                 []string
+	noteOverflow, truncate, overflow bool
+	curRow, curCol                   int
+	strip                            view.Bound
+	hasStrip, hasCmds                bool
+	dotRows                          int
+}
+
+func textLines(r outlineRow) int { return len(r.lines) + len(r.noteLines) }
+
+func subLines(r outlineRow) int {
+	if r.hasStrip || r.hasCmds {
+		return 1
+	}
+	return 0
+}
+
+const maxStickyAncestors = 3 // so many of the tasks that hold the one with the cursor stay in sight
+
+// layOut lays out the rows of fv. pal is only needed to draw them.
+func (p *Page) layOut(size value.Size, fv taskFoldView, cur int, covered bool, pal render.Palette, s page.Snapshot) outline {
+	ol := outline{groups: p.index.of(s), size: size, modal: p.modal, covered: covered, fv: fv, tasks: fv.rows(), cur: cur, folding: p.foldingEnabled(s), pills: refpill.For(s)}
+	ol.split = !p.modal && p.canSplit(s)
+	if cols, ok := p.lanesColumns(render.Rect{W: size.W, H: size.H}, s); ok {
+		ol.cols = &cols
+	}
+	ol.markdown = ol.cols == nil && isOutlineLayout(s) && !fv.onlyRoots()
+	if tasksStickyAncestors(s) && !covered {
+		ol.pins = maxStickyAncestors
+	}
+	ol.settings = outlineSettings{
+		rootSpacing: tasksRootSpacing(s, p.modal, ol.markdown), detailRight: tasksDetailRight(s, ol.split), wrap: tasksWrapEnabled(s),
+		visualLines: readlineVisualLines(s), maxLines: tasksExpandMaxLines(s), cmdMode: cmdStripOff,
+	}
+	if p.modal {
+		ol.settings.maxLines = modalExpandMaxLines(s, size.H)
+	} else if ol.cols == nil && !fv.onlyRoots() {
+		ol.settings.laneStrip, ol.settings.cmdMode = s.Flag("ui.tasks_lane_strip", true), tasksCmdStripMode(s)
+	}
+	ol.rows = make([]outlineRow, len(ol.tasks))
+	for i, t := range ol.tasks {
+		row := p.layoutRow(ol, i, pal, s)
+		if !p.modal && ol.cols == nil && !fv.onlyRoots() { // else a task is one line, and its notes
+			if ol.settings.laneStrip {
+				row.strip, row.hasStrip = p.index.laneStripPreloaded(t, s)
+			}
+			row.hasCmds = hasCmdStripSubLine(p.index.cmdStrip(t.ID), ol.settings.cmdMode, row.selected)
+			if !ol.split && row.selected {
+				row.dotRows = inlineDotRows(t, s)
+			}
+		}
+		if i > 0 {
+			row.above = spaceAbove(ol, i)
+		}
+		row.start = ol.total + row.above
+		row.end = row.start + textLines(row) + subLines(row) + row.dotRows
+		ol.rows[i], ol.total = row, row.end
+	}
+	return ol
+}
+
+// spaceAbove is how many empty lines are above row i. The Done divider stands on them.
+func spaceAbove(ol outline, i int) int {
+	fv := ol.fv
+	gap := false
+	switch {
+	case fv.isDoneDividerBefore(i):
+		return doneDividerLines
+	case !ol.modal && (fv.onlyRoots() || fv.isOpened() && !ol.markdown):
+		gap = screenGapBefore(ol.tasks, fv, i)
+	case ol.cols != nil:
+		gap = lanesGapBefore(ol.tasks, fv, i)
+	default:
+		gap = outlineGapBefore(ol.tasks, fv, ol.markdown, ol.settings.rootSpacing, i)
+	}
+	if gap {
+		return 1
+	}
+	return 0
+}
+
+// heightsOf is what the presenter of the outline scrolls by.
+func heightsOf(ol outline) outlineLines {
+	n := len(ol.rows)
+	out := outlineLines{ids: make([]string, n), above: make([]int, n), lines: make([]int, n), parent: make([]int, n), cur: ol.cur, caret: -1}
+	at := make(map[string]int, n)
+	for i, row := range ol.rows {
+		id := ol.tasks[i].ID
+		out.ids[i], out.above[i], out.lines[i] = id, row.above, row.end-row.start
+		for up := ol.fv.parent(id); up != "" && out.parent[i] == 0; up = ol.fv.parent(up) {
+			out.parent[i] = at[up]
+		}
+		at[id] = i + 1
+		if row.editing && i == ol.cur {
+			out.caret = row.curRow
+		}
+	}
+	return out
+}
+
+// place says what stands on the left of the title of t.
+func (p *Page) place(ol outline, t domain.Record) (row outlineRow) {
+	edge, step, most := 1, 3, ol.size.W-42
+	if ol.cols != nil {
+		edge, step = lanesEdgeW, 2
+	} else if ol.modal {
+		step, most = 2, ol.size.W-24
+	}
+	depth := taskDepth(t, ol.fv)
+	row.kind = nodeKindFor(depth, ol.fv.hasChildren(t.ID), ol.markdown)
+	row.indent = outlineIndent(ol.fv.shownDepth(depth, row.kind), row.kind, step, max(0, most))
+	row.foldW, row.markerW = ol.fv.foldWidth(ol.folding), outlineMarkerWidth(row.kind)
+	row.textX = edge + render.StarGutterWidth + row.indent + row.foldW + row.markerW
+	return row
+}
+
+// layoutRow lays out row i. In the lanes layout, and for the root tasks alone, a task has one line with its
+// title cut, except while the title is edited or the notes are shown.
+func (p *Page) layoutRow(ol outline, i int, pal render.Palette, s page.Snapshot) outlineRow {
+	t, set := ol.tasks[i], ol.settings
+	row, end, least := p.place(ol, t), ol.size.W-1, 1
+	row.selected = i == ol.cur && !ol.covered
+	row.editing = p.b.editingTask(t.ID) && !ol.covered
+	if ol.modal {
+		least = 8
+	}
+	if p.markFollows(t, ol.fv) {
+		row.markAfter = true
+	} else if p.hasTodayMark(t, ol.fv) && (!ol.modal || ol.size.W-2-row.indent > 14) {
+		row.markW = 2
+		row.textX += 2
+	}
+	row.folded = p.b.isCollapsed(t.ID)
+	if row.editing {
+		if ol.cols != nil {
+			end = min(end, ol.cols.shownEnd-1)
+		}
+		row.textW, row.markAfter = max(least, end-row.textX), false
+		p.b.setEditWrap(row.textW, set.visualLines)
+		caret, _ := p.b.editCaret()
+		row.lines, row.curRow, row.curCol = render.WrapCells(p.b.editText(), caret, row.textW)
+		return row
+	}
+	gutter, gutterW := p.rowGutterBadges(t, row.selected, pal, s)
+	hidden := ""
+	if n := ol.fv.descendantCount(t.ID); ol.folding && n > 0 && row.folded {
+		hidden = fmt.Sprintf("(+%d)", n)
+	}
+	switch {
+	case ol.cols != nil:
+		if end = ol.cols.textEnd; end-gutterW-row.textX >= 10 {
+			row.badges, row.badgeW = gutter, gutterW
+		}
+	case ol.modal:
+		if ol.size.W >= 58 {
+			row.statusW = 12
+		}
+		if ol.size.W >= 38 {
+			row.prioW = 4
+		}
+		end -= row.statusW + row.prioW
+		if w := len(hidden) + 1; w > 1 && end-w > row.textX+8 {
+			row.badges, row.badgeW = []outlineBadge{{text: hidden, col: pal.Cyan, bold: true}}, w
+		}
+		if max(least, end-row.badgeW-row.textX)-gutterW >= least {
+			row.badges, row.badgeW = append(gutter, row.badges...), row.badgeW+gutterW
+		}
+	default:
+		if row.prioW = 4; ol.size.W >= 66 {
+			row.statusW = 12
+		}
+		end -= row.statusW
+		badges := p.countBadges(ol, t, hidden, gutter, pal)
+		w := 0
+		for _, b := range badges {
+			w += len([]rune(b.text)) + 1
+		}
+		if w > 0 && end-w-4 > row.textX+8 {
+			row.badges, row.badgeW = badges, w
+		}
+		end -= row.prioW
+	}
+	row.textW = max(1, end-row.badgeW-row.textX)
+	if !ol.modal && ol.cols == nil && len(t.Tags()) > 0 && row.textW > 33 {
+		row.tagsW = 16
+		row.textW -= row.tagsW
+	}
+	if row.markAfter {
+		row.textW -= 2
+	}
+	row.textW = max(least, row.textW)
+	switch {
+	case ol.cols != nil:
+		row.lines, row.truncate = []string{ol.pills.Show(cmp.Or(firstLine(t.StringProp("title")), "(empty task)"))}, true
+	case ol.fv.onlyRoots(): // one quiet line for each root task: its whole text is in the hub
+		row.lines, row.truncate, row.overflow = outlineDisplayLines(t, ol.pills, row.textW, false, true, false, set.maxLines)
+	default:
+		row.lines, row.truncate, row.overflow = outlineDisplayLines(t, ol.pills, row.textW, row.selected, set.detailRight, set.wrap, set.maxLines)
+	}
+	if hasTaskNotes(t) && p.notesInlineExpanded(t.ID, s) {
+		row.noteLines, row.noteOverflow = inlineNoteLines(t, row.textW, defaultInlineNotesLines)
+	}
+	return row
+}
+
+// countBadges are the badges of the split layout: how many tasks are folded away and what is linked.
+func (p *Page) countBadges(ol outline, t domain.Record, hidden string, gutter []outlineBadge, pal render.Palette) (out []outlineBadge) {
+	if ol.fv.onlyRoots() {
+		label, col := p.rootCount(t, ol.fv, pal)
+		out = append(out, outlineBadge{text: fmt.Sprintf("%*s", lanesDoneW, label), col: col}) // the same width on every row
+	}
+	if hidden != "" {
+		out = append(out, outlineBadge{text: hidden, col: pal.Cyan, bold: true})
+	}
+	out = append(out, gutter...)
+	if ol.size.W < 43 {
+		return out
+	}
+	g, open := ol.groups[t.ID], 0
+	for _, rec := range g[2] {
+		if domain.NeedsAnswer(rec) {
+			open++
+		}
+	}
+	for _, b := range []struct {
+		n int
+		outlineBadge
+	}{
+		{len(g[1]), outlineBadge{text: "▸", col: pal.Cyan}},
+		{len(g[0]), outlineBadge{text: "⟳", col: pal.Blue}},
+		{len(g[2]), outlineBadge{text: "▤", col: pal.Emerald}},
+		{len(g[3]), outlineBadge{text: "≡", col: pal.TextDim}},
+		{open, outlineBadge{text: "?", col: pal.Amber, bold: true}},
+	} {
+		if b.n > 0 {
+			b.text += strconv.Itoa(b.n)
+			out = append(out, b.outlineBadge)
+		}
+	}
+	return out
+}
+
+// hasTodayMark says whether the row of t has a Today marker before its title: its own day,
+// the day of a parent, or the placeholder of the Today filter. Every row layout asks here.
+func (p *Page) hasTodayMark(t domain.Record, fv taskFoldView) bool {
+	return t.StringProp("todayDate") != "" || p.todayOnly && !p.modal || fv.todayByParent(t.ID)
+}
+
+// markFollows says whether the Today marker of t goes behind its title, so that the titles of
+// the root tasks and of an opened task all start at one edge.
+func (p *Page) markFollows(t domain.Record, fv taskFoldView) bool {
+	return (fv.onlyRoots() || fv.isOpened()) && !p.todayOnly && p.hasTodayMark(t, fv)
+}
+
+type outlineBadge struct {
+	text           string
+	col            vt.Color
+	bold           bool
+	indicatorKey   string
+	indicatorLabel string
+	glyph          string
+	colorTok       string
+	meaning        string
+}
+
+func (p *Page) rowGutterBadges(t domain.Record, selected bool, pal render.Palette, s page.Snapshot) ([]outlineBadge, int) {
+	var badges []outlineBadge
+	badgeW := 0
+	if tasksCommentGutterEnabled(s) {
+		cs := p.index.commentSummary(t.ID)
+		if txt, glyph, tok, fg, attr, ok := commentGutterBadge(cs, s, pal); ok {
+			key := "tasks.gutter.comments.read"
+			if cs.hasUnread {
+				key = "tasks.gutter.comments.unread"
+			}
+			badges = append(badges, outlineBadge{
+				text:           txt,
+				col:            fg,
+				bold:           attr&vt.AttrBold != 0,
+				indicatorKey:   key,
+				indicatorLabel: "Task comments",
+				glyph:          glyph,
+				colorTok:       tok,
+				meaning:        commentSummaryMeaning(cs),
+			})
+			badgeW += len([]rune(txt)) + 1
+		}
+	}
+	if tasksNotesGutterEnabled(s) && hasTaskNotes(t) {
+		exp := p.notesInlineExpanded(t.ID, s)
+		fg, tok, attr := notesGutterStyle(exp, selected, pal)
+		badges = append(badges, outlineBadge{
+			text:           notesGutterGlyph,
+			col:            fg,
+			bold:           attr&vt.AttrBold != 0,
+			indicatorKey:   "tasks.gutter.notes",
+			indicatorLabel: "Task notes",
+			glyph:          notesGutterGlyph,
+			colorTok:       tok,
+			meaning:        "Task has notes (z n toggle inline; shown in Task Hub overview)",
+		})
+		badgeW += len([]rune(notesGutterGlyph)) + 1
+	}
+	return badges, badgeW
+}
+
+const defaultExpandMaxLines = 8
+
+func tasksWrapEnabled(s page.Snapshot) bool {
+	return s.Flag("ui.tasks_wrap", true)
+}
+
+func tasksDetailRight(s page.Snapshot, split bool) bool {
+	return split && s.Flag("ui.tasks_detail_right", false)
+}
+
+// tasksExpandMaxLines returns the maximum wrapped lines for an inline-expanded focused
+// task. 0 means unlimited; when unset, it defaults to defaultExpandMaxLines.
+func tasksExpandMaxLines(s page.Snapshot) int {
+	raw := settingText(s, "ui.tasks_expand_max_lines")
+	if raw == "" {
+		return defaultExpandMaxLines
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil {
+		return defaultExpandMaxLines
+	}
+	return max(0, n)
+}
+
+func hasTaskBody(t domain.Record) bool {
+	return strings.TrimSpace(t.StringProp("body")) != ""
+}
+
+// hasDistinctTitle reports whether t has both a non-empty title and body where title is a
+// distinct custom heading rather than an auto-compacted prefix of body.
+func hasDistinctTitle(t domain.Record) bool {
+	rawTitle := strings.TrimSpace(t.StringProp("title"))
+	rawBody := strings.TrimSpace(t.StringProp("body"))
+	if rawTitle == "" || rawBody == "" {
+		return false
+	}
+	if rawTitle == rawBody || rawTitle == domain.CompactTaskTitle(rawBody) {
+		return false
+	}
+	prefix := strings.TrimSuffix(rawTitle, "…")
+	return prefix == "" || !strings.HasPrefix(rawBody, prefix)
+}
+
+// capExpandedLines limits wrapped lines to maxLines (0 = unlimited). When truncated with
+// maxLines >= 2, the final slot holds a muted "+N more lines" indicator.
+func capExpandedLines(lines []string, maxLines int) ([]string, bool) {
+	if maxLines <= 0 || len(lines) <= maxLines {
+		return lines, false
+	}
+	if maxLines == 1 {
+		return lines[:1], false
+	}
+	shown := maxLines - 1
+	hidden := len(lines) - shown
+	out := make([]string, maxLines)
+	copy(out, lines[:shown])
+	out[shown] = fmt.Sprintf("… (+%d more lines)", hidden)
+	return out, true
+}
+
+// outlineDisplayLines computes the display lines for a non-editing task row.
+// A task without a `body` property is never truncated with an ellipsis when wrap is on;
+// title abbreviation is only allowed when full content lives in `body`.
+// References in the text become pills.
+func outlineDisplayLines(t domain.Record, pills refpill.Set, textW int, selected, detailRight, wrap bool, maxLines int) (lines []string, truncate, overflowLine bool) {
+	title := cmp.Or(t.StringProp("title"), "(empty task)")
+	bodyPresent := hasTaskBody(t)
+	textW = max(1, textW)
+
+	if selected {
+		if detailRight {
+			if bodyPresent {
+				// Full title + body live in the right detail column; keep the tree compact.
+				return []string{pills.Show(title)}, true, false
+			}
+			if !wrap {
+				return []string{pills.Show(title)}, true, false
+			}
+			wrapped, _, _ := render.WrapCells(pills.Show(title), 0, textW)
+			wrapped = refpill.Carry(wrapped)
+			capped, ov := capExpandedLines(wrapped, maxLines)
+			return capped, false, ov
+		}
+		full := cmp.Or(t.TaskBody(), title)
+		if hasDistinctTitle(t) {
+			full = strings.TrimSpace(t.StringProp("title")) + "\n" + strings.TrimSpace(t.StringProp("body"))
+		}
+		wrapped, _, _ := render.WrapCells(pills.Show(full), 0, textW)
+		wrapped = refpill.Carry(wrapped)
+		capped, ov := capExpandedLines(wrapped, maxLines)
+		return capped, false, ov
+	}
+
+	// Unfocused row: only abbreviate/ellipsize when a body prop preserves the full text
+	// (or when the user explicitly disables ui.tasks_wrap).
+	title = pills.Show(title)
+	if !bodyPresent && wrap {
+		if !strings.ContainsRune(title, '\n') && len(title) <= textW {
+			return []string{title}, false, false
+		}
+		wrapped, _, _ := render.WrapCells(title, 0, textW)
+		return refpill.Carry(wrapped), false, false
+	}
+	return []string{title}, true, false
+}
+
+func modalExpandMaxLines(s page.Snapshot, listAvail int) int {
+	if s != nil && settingText(s, "ui.tasks_expand_max_lines") != "" {
+		return tasksExpandMaxLines(s)
+	}
+	return max(defaultExpandMaxLines, listAvail/2)
+}

@@ -6,7 +6,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
-	"bright/internal/render"
+	"bright/internal/tui/value"
 )
 
 func (p *Page) leaveInputsForClick() []page.Effect {
@@ -32,7 +32,8 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 			p.dockFocus = false
 			p.paneFilterFocus = false
 		}
-		p.selectTaskRowByClick(in.Index, s)
+		w, h, _ := p.oScroll.lastSize()
+		p.jumpTo(in.Index, value.Size{W: w, H: h}, p.foldView(s), s)
 		if in.Double && p.twoScreens(s) {
 			state := "expand"
 			if in.ID == p.openedTask(s) {
@@ -155,36 +156,6 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 		return p.clickTerm(in.ID, s)
 	}
 	return nil
-}
-
-func (p *Page) selectTaskRowByClick(target int, s page.Snapshot) {
-	fv := p.foldView(s)
-	tasks := fv.rows()
-	if len(tasks) == 0 {
-		p.b.selectAt(target, 0)
-		p.oScroll.reset()
-		return
-	}
-	nextIdx := clamp(target, len(tasks))
-	p.b.selectAt(nextIdx, len(tasks))
-	folding := p.foldingEnabled(s)
-	cur := tasks[nextIdx]
-	if p.modal {
-		if iw, listAvail, ok := p.oScroll.lastSize(); ok && iw > 0 && listAvail > 0 {
-			spans, total, caretRow := p.measureModal(iw, listAvail, tasks, nextIdx, fv, folding, s)
-			reserve, pinned := stickyCallbacks(tasks, spans, fv, nextIdx, listAvail, tasksStickyAncestors(s))
-			p.oScroll.settle(spans, total, nextIdx, cur.ID, listAvail, iw, false, caretRow, reserve, pinned)
-		}
-		return
-	}
-	if outlineW, bodyH, ok := p.oScroll.lastSize(); ok && outlineW > 0 && bodyH > 0 {
-		idx := p.index.of(s)
-		split := p.canSplit(s)
-		outlineRect := render.Rect{W: outlineW, H: bodyH}
-		spans, total, caretRow := p.measureOutline(outlineRect, tasks, nextIdx, idx, fv, folding, split, false, s)
-		reserve, pinned := stickyCallbacks(tasks, spans, fv, nextIdx, bodyH, tasksStickyAncestors(s))
-		p.oScroll.settle(spans, total, nextIdx, cur.ID, bodyH, outlineW, false, caretRow, reserve, pinned)
-	}
 }
 
 func (p *Page) clickTerm(paneID string, s page.Snapshot) []page.Effect {

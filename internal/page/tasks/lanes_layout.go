@@ -7,7 +7,6 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
-	"bright/internal/page/refpill"
 	"bright/internal/render"
 	"bright/internal/vt"
 
@@ -82,47 +81,6 @@ func lanesGapBefore(tasks []domain.Record, fv taskFoldView, i int) bool {
 	return i > 0 && i < len(tasks) && taskDepth(tasks[i], fv) == 0 && taskDepth(tasks[i-1], fv) > 0
 }
 
-// layoutLanesRow lays out one row: always one line with the title cut, except while its
-// title is edited, when it wraps in the part of the list that is in view, or while its
-// notes are shown inline.
-func (p *Page) layoutLanesRow(r render.Rect, pal render.Palette, cols lanesColumns, t domain.Record, fv taskFoldView, folding, selected, editing, visualLines bool, pills refpill.Set, s page.Snapshot) outlineLayout {
-	depth := taskDepth(t, fv)
-	foldW := fv.foldWidth(folding)
-	lay := outlineLayout{kind: nodeClassic, markerW: 2}
-	lay.foldX = cols.gutterX + render.StarGutterWidth + min(2*fv.shownDepth(depth, nodeClassic), max(0, r.W-42))
-	lay.glyphX = lay.foldX + foldW
-	lay.textX = lay.glyphX + lay.markerW
-	lay.markAfter = p.markFollows(t, fv)
-	if !lay.markAfter && p.hasTodayMark(t, fv) {
-		lay.textX += 2
-	}
-	if editing {
-		lay.right = min(r.X+r.W-1, cols.shownEnd-1)
-		lay.textW = max(1, lay.right-lay.textX)
-		p.b.setEditWrap(lay.textW, visualLines)
-		caret, _ := p.b.editCaret()
-		lay.lines, lay.curRow, lay.curCol = render.WrapCells(p.b.editText(), caret, lay.textW)
-		return lay
-	}
-	lay.right = cols.textEnd
-	badges, badgeW := p.rowGutterBadges(t, selected, pal, s)
-	if badgeW > 0 && lay.right-badgeW-lay.textX >= 10 {
-		lay.badges = badges
-		lay.badgeW = badgeW
-		lay.right -= badgeW
-	}
-	lay.textW = max(1, lay.right-lay.textX)
-	if lay.markAfter {
-		lay.textW = max(1, lay.textW-2)
-	}
-	lay.lines = []string{pills.Show(cmp.Or(firstLine(t.StringProp("title")), "(empty task)"))}
-	lay.truncate = true
-	if hasTaskNotes(t) && p.notesInlineExpanded(t.ID, s) {
-		lay.noteLines, lay.noteOverflow = inlineNoteLines(t, lay.textW, defaultInlineNotesLines)
-	}
-	return lay
-}
-
 // drawLanesHeader names the columns above the list. The TASK label sits over the titles of
 // the top-level rows.
 func (p *Page) drawLanesHeader(c page.Canvas, list render.Rect, fv taskFoldView, folding bool, s page.Snapshot) {
@@ -148,19 +106,14 @@ func (p *Page) drawLanesHeader(c page.Canvas, list render.Rect, fv taskFoldView,
 	}
 }
 
-// drawProjectStrip colours the left edge of a row by its project.
-func drawProjectStrip(scr *render.Screen, x, y int, mark page.ProjectMark, bg vt.Color) {
-	scr.DrawText(x, y, 1, "▎", mark.Color, bg, vt.AttrBold)
-}
-
-// drawLanesCells draws the PROJECT, SUBTASKS and DONE cells of the row of t at y.
-func (p *Page) drawLanesCells(c page.Canvas, cols lanesColumns, y int, t domain.Record, mark page.ProjectMark, fv taskFoldView, bg vt.Color, s page.Snapshot) {
+// drawLanesCells draws the PROJECT, SUBTASKS and DONE cells of the row of t at y. The columns count from left.
+func (p *Page) drawLanesCells(c page.Canvas, cols lanesColumns, left, y int, t domain.Record, mark page.ProjectMark, fv taskFoldView, bg vt.Color, s page.Snapshot) {
 	pal := c.Palette
 	if cols.projW > 0 && p.showsProject(t, mark, fv, s) {
 		if mark.Assigned || fv.onlyRoots() || fv.isOpened() { // the lists of ui.tasks_list = roots stay calm
-			c.Screen.DrawTruncated(cols.projX, y, cols.projW, mark.Title, mark.Color, bg, 0)
+			c.Screen.DrawTruncated(left+cols.projX, y, cols.projW, mark.Title, mark.Color, bg, 0)
 		} else {
-			c.Screen.DrawBadge(cols.projX, y, cols.projX+cols.projW, mark.Title, pal.Bg, mark.Color, true)
+			c.Screen.DrawBadge(left+cols.projX, y, left+cols.projX+cols.projW, mark.Title, pal.Bg, mark.Color, true)
 		}
 	}
 	subs := p.index.subtasksOf(t.ID)
@@ -170,7 +123,7 @@ func (p *Page) drawLanesCells(c page.Canvas, cols lanesColumns, y int, t domain.
 			count, col = p.rootCount(t, fv, pal)
 		}
 		w := min(cols.doneW, runewidth.StringWidth(count))
-		c.Screen.DrawText(cols.doneX+cols.doneW-w, y, w, count, col, bg, 0)
+		c.Screen.DrawText(left+cols.doneX+cols.doneW-w, y, w, count, col, bg, 0)
 	}
 	if len(subs) == 0 || fv.isSearched() {
 		return
@@ -180,7 +133,7 @@ func (p *Page) drawLanesCells(c page.Canvas, cols lanesColumns, y int, t domain.
 		segs[i] = subtaskSegment(st, pal)
 	}
 	if cols.barW > 0 {
-		x, w := cols.barX, cols.barW
+		x, w := left+cols.barX, cols.barW
 		if fit := render.SegmentsThatFit(w, lanesUnitW, true); len(segs) > fit {
 			// Leave room for the count of the segments that do not fit.
 			fit = render.SegmentsThatFit(w-5, lanesUnitW, true)
@@ -261,12 +214,4 @@ func subtaskStatuses(s page.Snapshot) map[string][]string {
 		slices.SortStableFunc(out[id], func(a, b string) int { return cmp.Compare(subtaskRank(a), subtaskRank(b)) })
 	}
 	return out
-}
-
-// lanesColumnsOrNil is lanesColumns for the one renderer of the list: nil in the split layout.
-func (p *Page) lanesColumnsOrNil(r render.Rect, s page.Snapshot) *lanesColumns {
-	if cols, ok := p.lanesColumns(r, s); ok {
-		return &cols
-	}
-	return nil
 }

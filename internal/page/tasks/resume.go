@@ -113,7 +113,7 @@ func (b *board) resume(k keptBoard, visible, all []domain.Record) {
 	b.editBuf.moveTo(k.Edit.Caret)
 }
 
-func (o *outlineScroll) resume(top int) { o.top = max(0, top) }
+func (o *outlineScroll) resume(top int) { o.state.TopLine = max(0, top) }
 
 func (v *activeView) keep() keptActive {
 	return keptActive{Held: v.heldID, Created: v.created, Seen: v.seen}
