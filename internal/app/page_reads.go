@@ -18,6 +18,8 @@ type pageReads struct {
 	lists      map[latestQuery][]domain.Record
 	graphs     map[graphQuery]page.Graph
 	paneLatest map[string]time.Time
+	childPanes map[string][]domain.Record
+	childVer   int64
 }
 
 type latestQuery struct {
@@ -33,7 +35,7 @@ type graphQuery struct {
 func newPageReads(st *store.Store) *pageReads { return &pageReads{store: st, epoch: -1} }
 
 // forget makes the next read go to the store, which another process may have written to.
-func (r *pageReads) forget() { r.epoch = -1; r.graphs = nil; r.paneLatest = nil }
+func (r *pageReads) forget() { r.epoch = -1; r.graphs = nil; r.paneLatest = nil; r.childPanes = nil }
 
 // fresh drops everything read before the last change. It is false without a store.
 func (r *pageReads) fresh() bool {
@@ -45,7 +47,7 @@ func (r *pageReads) fresh() bool {
 		r.records = map[domain.Ref]domain.Record{}
 		r.lists = map[latestQuery][]domain.Record{}
 		r.graphs = map[graphQuery]page.Graph{}
-		r.paneLatest = nil
+		r.paneLatest, r.childPanes = nil, nil
 	}
 	return true
 }
@@ -79,6 +81,17 @@ func (r *pageReads) setPaneLatest(m map[string]time.Time) {
 	if r.fresh() {
 		r.paneLatest = m
 	}
+}
+
+func (r *pageReads) childPanesBy(parentID string, ver int64, build func() map[string][]domain.Record) []domain.Record {
+	if r.fresh() && r.childPanes != nil && r.childVer == ver {
+		return r.childPanes[parentID]
+	}
+	m := build()
+	if r.fresh() {
+		r.childPanes, r.childVer = m, ver
+	}
+	return m[parentID]
 }
 
 func (r *pageReads) record(ref domain.Ref) (domain.Record, bool) {

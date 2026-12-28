@@ -340,3 +340,49 @@ func TestDirRecordScopesFilePickerAndIndependentStarredTracked(t *testing.T) {
 		t.Fatalf("file.pick scope=alpha opened %q, want %q", p.Dir(), filepath.Clean(alphaPath))
 	}
 }
+
+func TestChildPanesForCachesPerEpochAndInvalidates(t *testing.T) {
+	a, st, m := newFeedTestRig(t)
+	ctx := a.ctxBG()
+	parent, err := st.Create(ctx, "pane", "pane-parent", map[string]any{"title": "Parent", "runStatus": "running"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sh, err := st.Create(ctx, "pane", "pane-child-sh", map[string]any{"title": "Shell", "parentId": parent.ID, "harness": "shell"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	relChild, err := st.Create(ctx, "pane", "pane-child-rel", map[string]any{"title": "Agent Child", "harness": "claude"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Relate(ctx, relChild.Ref(), "parentId", parent.Ref(), nil); err != nil {
+		t.Fatal(err)
+	}
+	m.add(sh.ID, "Shell", "", "idle")
+	a.reloadCache()
+
+	kids := a.childPanesFor(parent.ID)
+	if len(kids) != 2 || kids[0].ID != sh.ID || kids[1].ID != relChild.ID {
+		t.Fatalf("childPanesFor = %+v, want [%s, %s]", kids, sh.ID, relChild.ID)
+	}
+	if got := a.childPanesFor("pane-none"); len(got) != 0 {
+		t.Fatalf("expected nil for pane without children, got %+v", got)
+	}
+
+	// Second call hits the cached index and returns an isolated slice copy.
+	kids[0].ID = "mutated"
+	if again := a.childPanesFor(parent.ID); len(again) != 2 || again[0].ID != sh.ID || again[1].ID != relChild.ID {
+		t.Fatalf("cached childPanesFor corrupted or missed: %+v", again)
+	}
+
+	// Archiving a child and reloading invalidates the cached index.
+	if _, err := st.Patch(ctx, relChild.Ref(), map[string]any{"archived": true}); err != nil {
+		t.Fatal(err)
+	}
+	a.reloadCache()
+	kidsAfter := a.childPanesFor(parent.ID)
+	if len(kidsAfter) != 1 || kidsAfter[0].ID != sh.ID {
+		t.Fatalf("after archiving relation child: got %+v, want [%s]", kidsAfter, sh.ID)
+	}
+}

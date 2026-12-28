@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"bright/internal/domain"
-	"bright/internal/mux"
 	"bright/internal/page"
 	"bright/internal/page/feed"
 	"bright/internal/render"
@@ -213,67 +212,55 @@ func (a *App) recentLines(paneID string, n int) []string {
 	return lines[max(0, len(lines)-n):]
 }
 
-// childPanesFor returns all non-archived panes whose parentId points to parentPaneID,
-// ordered with live shells first, then shells, then live panes, then newest.
-func (a *App) childPanesFor(parentPaneID string) []domain.Record {
+// childPanesByParent indexes non-archived child panes by parentId once per data version
+// so callers never scan all panes and relations per pane on every frame.
+func (l *library) childPanesByParent(parentPaneID string) []domain.Record {
 	if parentPaneID == "" {
 		return nil
 	}
-	liveByID := map[string]mux.PaneInfo{}
-	if a.mux != nil {
-		for _, p := range a.mux.List() {
-			liveByID[p.ID] = p
-		}
-	}
-	seen := map[string]bool{}
-	var kids []domain.Record
-	for _, p := range a.ui.listOf("pane") {
-		if p.StringProp("parentId") != parentPaneID || p.BoolProp("archived") {
-			continue
-		}
-		rec := p
-		if live, ok := liveByID[p.ID]; ok {
-			rec = a.mail.livePaneRecord(live)
-			rec.Props["parentId"] = parentPaneID
-		}
-		seen[rec.ID] = true
-		kids = append(kids, rec)
-	}
-	for _, rel := range a.ui.relations("") {
-		if rel.Edge != "parentId" || rel.To.Kind != "pane" || rel.To.ID != parentPaneID || rel.From.Kind != "pane" {
-			continue
-		}
-		if seen[rel.From.ID] {
-			continue
-		}
-		if rec, ok := a.ui.loaded(rel.From); ok && !rec.BoolProp("archived") {
-			seen[rec.ID] = true
-			kids = append(kids, rec)
-		}
-	}
-	if len(kids) == 0 {
-		return nil
-	}
-	slices.SortStableFunc(kids, func(x, y domain.Record) int {
-		rank := func(r domain.Record) int {
-			isShell := strings.EqualFold(r.StringProp("harness"), "shell")
-			_, isLive := liveByID[r.ID]
-			switch {
-			case isShell && isLive:
-				return 0
-			case isShell:
-				return 1
-			case isLive:
-				return 2
-			default:
-				return 3
+	return l.reads.childPanesBy(parentPaneID, l.dataVersion(), func() map[string][]domain.Record {
+		byParent, seen := map[string][]domain.Record{}, map[[2]string]bool{}
+		add := func(parentID string, rec domain.Record) {
+			if key := [2]string{parentID, rec.ID}; parentID != "" && rec.ID != "" && !rec.BoolProp("archived") && !seen[key] {
+				seen[key], byParent[parentID] = true, append(byParent[parentID], rec)
 			}
 		}
-		return cmp.Or(
-			cmp.Compare(rank(x), rank(y)),
-			cmp.Compare(y.UpdatedAt.UnixNano(), x.UpdatedAt.UnixNano()),
-			cmp.Compare(x.ID, y.ID),
-		)
+		for _, p := range l.ui.listOf("pane") {
+			add(p.StringProp("parentId"), p)
+		}
+		for _, rel := range l.ui.relations("") {
+			if rel.Edge == "parentId" && rel.To.Kind == "pane" && rel.From.Kind == "pane" && !seen[[2]string{rel.To.ID, rel.From.ID}] {
+				if rec, ok := l.ui.loaded(rel.From); ok {
+					add(rel.To.ID, rec)
+				}
+			}
+		}
+		return byParent
+	})
+}
+
+// childPanesFor returns all non-archived panes whose parentId points to parentPaneID,
+// ordered with live shells first, then shells, then live panes, then newest.
+func (a *App) childPanesFor(parentPaneID string) []domain.Record {
+	raw := a.lib.childPanesByParent(parentPaneID)
+	if len(raw) == 0 {
+		return nil
+	}
+	kids, liveIDs, penalty := make([]domain.Record, len(raw)), map[string]bool{}, map[bool]int{true: 0, false: 1}
+	for i, rec := range raw {
+		if a.mux != nil {
+			if info, ok := a.mux.Get(rec.ID); ok {
+				liveIDs[rec.ID], rec = true, a.mail.livePaneRecord(info)
+				rec.Props["parentId"] = parentPaneID
+			}
+		}
+		kids[i] = rec
+	}
+	rank := func(r domain.Record) int {
+		return 2*penalty[strings.EqualFold(r.StringProp("harness"), "shell")] + penalty[liveIDs[r.ID]]
+	}
+	slices.SortStableFunc(kids, func(x, y domain.Record) int {
+		return cmp.Or(cmp.Compare(rank(x), rank(y)), cmp.Compare(y.UpdatedAt.UnixNano(), x.UpdatedAt.UnixNano()), cmp.Compare(x.ID, y.ID))
 	})
 	return kids
 }
