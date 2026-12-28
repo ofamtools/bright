@@ -1,0 +1,12 @@
+{"ID": "tasks.modal", "Shape": "page",
+ "Root": {"use": "box", "args": {"border": "rounded", "tone": "focus", "fill": "surface"}, "children": [
+   {"use": "rows", "args": {"tracks": [1, 1, "*", 1]}, "children": [
+     {"use": "box", "args": {"pad": [0, 1, 0, 1]}, "children": [{"use": "canvas", "args": {"name": "head"}}]},
+     {"use": "box", "args": {"pad": [0, 1, 0, 1]}, "children": [{"use": "text", "args": {"text": "─", "tone": "border", "repeat": true}}]},
+     {"use": "box", "children": [
+       {"use": "box", "when": "none", "args": {"pad": [0, 1, 0, 1]}, "children": [
+         {"use": "text", "args": {"text": "No tasks yet. Press o or enter to create one.", "tone": "muted", "weight": "italic"}}]},
+       {"use": "canvas", "when": "!none", "args": {"name": "list"}}]},
+     {"use": "box", "args": {"pad": [0, 1, 0, 1]}, "children": [
+       {"use": "text", "when": "editing", "args": {"text": "type title · enter save+new · tab/S-tab indent · Readline · esc normal", "tone": "muted"}},
+       {"use": "text", "when": "!editing", "args": {"text": "j/k move · space/za fold · zM/zR all · i/A/enter edit · o/O new · tab/S-tab indent · esc/T close", "tone": "muted"}}]}]}]}}

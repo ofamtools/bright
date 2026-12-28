@@ -1,0 +1,22 @@
+{"ID": "tasks.dock", "Shape": "page", "Sources": [{"Name": "rows", "From": "rows"}],
+ "Root": {"use": "box", "args": {"hit": "region", "hitID": "dock"}, "children": [
+   {"use": "rows", "args": {"tracks": [1, "*"]}, "children": [
+     {"use": "canvas", "args": {"name": "head"}},
+     {"use": "outline", "args": {"of": "rows"}, "children": [
+       {"use": "box", "each": "rows", "args": {"minH": 1, "traits": ["record"], "fill": {"on": "focusBg", "": "bg"}}, "children": [
+         {"use": "grid", "args": {"tracks": [1, 1, 2, "auto", "auto", 2, "*", "auto", 1]}, "children": [
+           {"use": "text", "args": {"prop": "bar"}},
+           {"use": "box"},
+           {"use": "text", "args": {"prop": "sign"}},
+           {"use": "line", "children": [
+             {"use": "box", "when": "gutter", "args": {"minW": 2}, "children": [{"use": "text", "args": {"prop": "talk"}}]},
+             {"use": "box", "when": "gutter && counted", "args": {"minW": "turnsW"}, "children": [{"use": "text", "args": {"prop": "turns"}}]},
+             {"use": "text", "when": "gutter", "args": {"text": "│", "tone": "border", "weight": "dim"}},
+             {"use": "box", "when": "gutter", "args": {"minW": 1}}]},
+           {"use": "box", "args": {"minW": "nameW"}, "children": [{"use": "text", "args": {"prop": "name"}}]},
+           {"use": "box"},
+           {"use": "text", "args": {"prop": "says"}},
+           {"use": "box", "when": "timed", "args": {"pad": [0, 0, 0, 2]}, "children": [{"use": "text", "args": {"prop": "since"}}]},
+           {"use": "box", "when": "!timed"},
+           {"use": "box"}]},
+         {"use": "canvas", "args": {"name": "row"}}]}]}]}]}}

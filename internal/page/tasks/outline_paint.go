@@ -23,25 +23,6 @@ import (
 // The view of the list says where the parts of a row are. What needs more than words and tones is painted
 // here: titles with pills, gradients and what a search found, and the text that is edited.
 
-//go:embed views/outline.json
-var outlineView []byte
-
-// outlineCanvases are the names of the canvases in views/outline.json.
-var outlineCanvases = []string{"bar", "marker", "title", "today", "text", "badges", "tags", "cells", "strip", "dots", "hit"}
-
-// withList gives a page the host of its list.
-func (p *Page) withList() *Page {
-	painters := map[string]declarative.Painter{}
-	for _, name := range outlineCanvases {
-		painters[name] = func(at declarative.Place) { p.painting(name, at) }
-	}
-	p.list = declarative.New(declarative.Spec{
-		View: outlineView, Arrange: presenter.NewOutline, Painters: painters,
-		Read: func(page.Snapshot) declarative.Reading { return p.reading },
-	})
-	return p
-}
-
 // shownRow is a part of the list that is in sight: a task, one that is pinned, or the Done divider.
 type shownRow struct {
 	laid               outlineRow
@@ -113,17 +94,15 @@ func (p *Page) inSight(ol outline, c page.Canvas, s page.Snapshot) (out []shownR
 // drawOutline draws the list, and beside its title which part of it is in sight.
 func (p *Page) drawOutline(c page.Canvas, r render.Rect, ol outline, s page.Snapshot) {
 	rows, first, count := p.inSight(ol, c, s)
-	p.painting = func(name string, at declarative.Place) { p.paintRow(name, ol, rows[at.Line], at) }
-	p.reading = declarative.Reading{Lines: make([]declarative.Line, len(rows)), Values: func() []value.Field { return outlineValues(ol) }}
+	lines := make([]declarative.Line, len(rows))
 	for i, row := range rows {
-		p.reading.Lines[i] = declarative.Line{
+		lines[i] = declarative.Line{
 			Key: row.is + strconv.Itoa(row.at), Record: row.task, Height: row.space + max(1, row.main+row.sub+row.dots),
 			Values: func() []value.Field { return rowValues(ol, row) },
 		}
 	}
-	c.Area = r
-	p.list.Reset()
-	p.list.Draw(c, s)
+	paint := func(name string, at declarative.Place) { p.paintRow(name, ol, rows[at.Line], at) }
+	p.sheets["outline"].draw(c, r, outlineValues(ol), lines, paint, s)
 	above := 1
 	if ol.modal || ol.cols != nil { // the row above the list names the columns, or is a line
 		above = 2
@@ -136,8 +115,6 @@ func (p *Page) drawOutline(c page.Canvas, r render.Rect, ol outline, s page.Snap
 func outlineValues(ol outline) []value.Field {
 	return []value.Field{declarative.Flag("modal", ol.modal), declarative.Flag("columns", ol.cols != nil)}
 }
-
-func number(name string, n int) value.Field { return value.Field{Name: name, Value: value.IntOf(n)} }
 
 // rowValues are what the view asks about a row.
 func rowValues(ol outline, r shownRow) []value.Field {

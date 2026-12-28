@@ -577,39 +577,31 @@ func (p *Page) lanesHubMetrics(r render.Rect, t domain.Record, s page.Snapshot) 
 }
 
 func (p *Page) drawLanesFilterBar(c page.Canvas, x, y, w int, taskID string, rawLanes []domain.Record, s page.Snapshot) {
-	pal, end := c.Palette, x+w
-	cx := x
-	mode := p.effectiveLaneGrouping(rawLanes, s)
-	isAuto := p.isAutoLaneGrouping(s)
+	line, mode := newBar(w), p.effectiveLaneGrouping(rawLanes, s)
 	for _, m := range domain.LaneGroupingModes() {
-		if cx >= end {
-			break
+		label := laneGroupModeLabel(m)
+		if m != mode {
+			line.text(label, "dim", "").skip(2)
+			continue
 		}
-		lbl := laneGroupModeLabel(m)
-		if m == mode && isAuto {
-			lbl += " (auto)"
+		if p.isAutoLaneGrouping(s) {
+			label += " (auto)"
 		}
-		if m == mode {
-			cx = c.Screen.DrawBadge(cx, y, end, lbl, pal.Cyan, pal.SurfaceHi, true) + 1
-		} else {
-			cx = c.Screen.DrawTruncated(cx, y, end-cx, lbl, pal.TextDim, pal.Bg, 0) + 2
-		}
+		line.chip(label, "cyan", "surfaceHi").skip(1)
 	}
-	tag := p.laneTagFilter[taskID]
-	if cx+4 < end {
-		cx = c.Screen.DrawText(cx, y, min(2, end-cx), "· ", pal.Border, pal.Bg, 0)
-		if tag != "" {
-			cx = c.Screen.DrawBadge(cx, y, end, "#"+tag, pal.Bg, tagColor(tag, pal, s), true) + 1
+	if line.room() > 4 {
+		line.text("· ", "border", "")
+		if tag := p.laneTagFilter[taskID]; tag != "" {
+			line.chip("#"+tag, "bg", tagTone(tag, s))
 		} else if n := len(domain.CollectLaneTags(rawLanes)); n > 0 {
-			cx = c.Screen.DrawTruncated(cx, y, end-cx, fmt.Sprintf("All tags (%d)", n), pal.TextDim, pal.Bg, 0) + 1
+			line.text(fmt.Sprintf("All tags (%d)", n), "dim", "")
 		} else {
-			cx = c.Screen.DrawTruncated(cx, y, end-cx, "All tags", pal.Muted, pal.Bg, 0) + 1
+			line.text("All tags", "muted", "")
 		}
+		line.skip(1)
 	}
-	if q := strings.TrimSpace(p.hubSearchText()); q != "" && cx+4 < end {
-		chip := "/ " + render.Truncate(q, 18)
-		c.Screen.DrawBadge(cx, y, end, chip, pal.Amber, pal.SurfaceHi, true)
-	}
+	p.searchChip(line)
+	p.drawBar(c, x, y, w, "", line, s)
 }
 
 func (p *Page) drawLanesHub(c page.Canvas, r render.Rect, t domain.Record, groups hubGroups, s page.Snapshot) {
@@ -629,13 +621,13 @@ func (p *Page) drawLanesHub(c page.Canvas, r render.Rect, t domain.Record, group
 	p.drawHubTabs(c, lay, groups, active && p.composing == "", s)
 	target := p.hubTarget(t, s)
 	if !hasList {
-		lay.composer.draw(c, nil, target)
+		p.drawComposer(c, lay.composer, nil, target, s)
 		return
 	}
 	listActive := active && p.composing == ""
 	x, w, maxX := lay.x, lay.w, lay.x+lay.w
 	list := p.buildLanesHubList(t.ID, lay.w, lay.avail, groups, pal, s)
-	lay.composer.draw(c, p.hubHints(list, lay.w, pal, s), target)
+	p.drawComposer(c, lay.composer, p.hubHints(list, lay.w, s), target, s)
 	if showBar {
 		p.drawLanesFilterBar(c, x, lay.listY-1, w, t.ID, p.index.lanesFor(t.ID), s)
 	}
@@ -648,7 +640,7 @@ func (p *Page) drawLanesHub(c page.Canvas, r render.Rect, t domain.Record, group
 	}
 	area := render.Rect{X: x, Y: lay.listY, W: w, H: lay.bottom - lay.listY}
 	matcher := p.hubSearchMatcher(s, "lane")
-	drawn := list.draw(c, area, start, insetH, listActive, matcher, p.hubHighlightEnabled(s), s)
+	drawn := p.drawHubList(c, list, area, start, insetH, listActive, matcher, s)
 	if y := lay.composer.ruleRow(); y >= 0 {
 		list.drawBadge(c, maxX, y, start, drawn)
 	}

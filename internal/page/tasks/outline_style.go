@@ -51,13 +51,17 @@ func applyDoneTaskStyle(status string, strikeOn bool, titleFG vt.Color, titleAtt
 }
 
 func tagColor(tagName string, pal render.Palette, s page.Snapshot) vt.Color {
+	return pal.SemanticColor(tagTone(tagName, s))
+}
+
+func tagTone(tagName string, s page.Snapshot) string {
 	want := strings.ToLower(domain.NormalizeTagName(tagName))
 	for tg := range s.Records("tag") {
 		if strings.ToLower(tg.StringProp("name")) == want {
-			return pal.SemanticColor(cmp.Or(tg.StringProp("color"), "pink"))
+			return colorName(cmp.Or(tg.StringProp("color"), "pink"))
 		}
 	}
-	return pal.Pink
+	return "pink"
 }
 
 func drawTagChips(scr *render.Screen, x, y, maxX int, tags []string, pal render.Palette, s page.Snapshot) {

@@ -8,7 +8,6 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/render"
-	"bright/internal/vt"
 )
 
 // dayMemo keeps the tasks of each shown day until a record or the setting changes.
@@ -127,47 +126,26 @@ func (p *Page) cycleTodayView(arg string, s page.Snapshot) []page.Effect {
 }
 
 func (p *Page) drawTodayTabsBar(c page.Canvas, r render.Rect, s page.Snapshot) {
-	pal := c.Palette
-	y := r.Y + 1
-	maxX := r.X + r.W - 1
-	c.Screen.FillRect(render.Rect{X: r.X, Y: y, W: r.W, H: 1}, ' ', pal.Text, pal.Surface, 0)
-
 	today := todayISO(s)
 	date := cmp.Or(p.todayDate, today)
 	prefix := "Today "
 	if date != today {
 		prefix = "Today · " + date + " "
 	}
-	tx := c.Screen.DrawTruncated(r.X+1, y, max(0, maxX-(r.X+1)), prefix, pal.Amber, pal.Surface, vt.AttrBold) + 1
-
-	active := p.activeTodayView(s)
-	views := domain.TodayViews()
-	for i, id := range views {
-		if tx >= maxX {
+	line := newBar(r.W-1).skip(1).text(prefix, "amber", "bold").skip(1)
+	for i, id := range domain.TodayViews() {
+		if line.room() <= 0 {
 			break
 		}
-		cnt := p.countOnScreen(p.todayRowsFor(s, date, id), p.view, s)
-		label := fmt.Sprintf("%s (%d)", todayViewLabel(id), cnt)
-		startX := tx
-		var endX int
-		if id == active {
-			endX = c.Screen.DrawBadge(tx, y, maxX, "["+label+"]", pal.Bg, pal.Amber, true)
-			tx = endX + 1
+		label := fmt.Sprintf("%s (%d)", todayViewLabel(id), p.countOnScreen(p.todayRowsFor(s, date, id), p.view, s))
+		if id == p.activeTodayView(s) {
+			line.chip("["+label+"]", "bg", "amber").zone("today_tab", id, i).skip(1)
 		} else {
-			endX = c.Screen.DrawTruncated(tx, y, max(0, maxX-tx), label, pal.TextDim, pal.Surface, 0)
-			tx = endX + 2
-		}
-		if endX > startX {
-			c.Screen.AddHit(render.HitZone{
-				Rect:  render.Rect{X: startX, Y: y, W: endX - startX, H: 1},
-				Scope: "page",
-				Kind:  "today_tab",
-				ID:    id,
-				Index: i,
-			})
+			line.text(label, "dim", "").zone("today_tab", id, i).skip(2)
 		}
 	}
-	if tx+6 < maxX {
-		c.Screen.DrawTruncated(tx, y, maxX-tx, "· alt+y switch · Y exit today", pal.Muted, pal.Surface, 0)
+	if line.room() > 6 {
+		line.text("· alt+y switch · Y exit today", "muted", "")
 	}
+	p.drawBar(c, r.X, r.Y+1, r.W, "surface", line, s)
 }

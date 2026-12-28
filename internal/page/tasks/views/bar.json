@@ -1,0 +1,13 @@
+{"ID": "tasks.bar", "Shape": "page", "Sources": [{"Name": "rows", "From": "rows"}],
+ "Root": {"use": "box", "children": [
+   {"use": "box", "args": {"minH": 1, "fill": {"ground==surface": "surface", "ground==focusBg": "focusBg", "": "bg"}}, "children": [
+     {"use": "line", "children": [
+       {"use": "line", "each": "rows", "children": [
+         {"use": "box", "args": {"minW": "gap"}},
+         {"use": "box", "args": {"fill": {
+             "fill==accent": "accent", "fill==focus": "focus", "fill==focusBg": "focusBg", "fill==surface": "surface", "fill==surfaceHi": "surfaceHi", "fill==amber": "amber", "fill==orange": "orange", 
+             "fill==gold": "gold", "fill==emerald": "emerald", "fill==jade": "jade", "fill==teal": "teal", "fill==lime": "lime", "fill==cyan": "cyan", 
+             "fill==sky": "sky", "fill==rose": "rose", "fill==crimson": "crimson", "fill==magenta": "magenta", "fill==orchid": "orchid", "fill==pink": "pink", "fill==blue": "blue", "fill==indigo": "indigo", "fill==violet": "violet", "fill==plum": "plum", "fill==slate": "slate", "fill==zinc": "zinc", "fill==muted": "muted", "fill==dim": "dim"}}, "children": [
+           {"use": "text", "args": {"prop": "words"}},
+           {"use": "canvas", "args": {"name": "zone"}}]}]}]}]},
+   {"use": "stack", "children": [{"use": "scroll", "args": {"of": "rows", "minH": 99}}]}]}}

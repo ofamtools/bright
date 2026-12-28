@@ -2,13 +2,16 @@ package tasks
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/declarative"
 	"bright/internal/page/refpill"
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
+	"bright/internal/tui/value"
 	"bright/internal/view"
 	"bright/internal/vt"
 
@@ -147,7 +150,7 @@ func (p *Page) drawHub(c page.Canvas, r render.Rect, t domain.Record, groups hub
 	p.drawHubTabs(c, lay, groups, active && p.composing == "", s)
 	target := p.hubTarget(t, s)
 	if !hasList {
-		lay.composer.draw(c, nil, target)
+		p.drawComposer(c, lay.composer, nil, target, s)
 		return
 	}
 	listActive := active && p.composing == "" && !p.paneFilterFocus
@@ -155,12 +158,12 @@ func (p *Page) drawHub(c page.Canvas, r render.Rect, t domain.Record, groups hub
 	if p.hubTab == threadTab && threadCardsEnabled(s) {
 		cards, cardPage := p.buildThreadCardList(t.ID, lay.w, groups[threadTab-1], pal, s)
 		hintsList := newHubList([]hubSection{{group: threadTab - 1, rows: cardPage.rows(), total: len(groups[threadTab-1]), paged: cardPage, hasPager: cardPage.count() > 1}}, nil, clamp(p.hubIdx, len(cardPage.rows())), lay.w)
-		lay.composer.draw(c, p.hubHints(hintsList, lay.w, pal, s), target)
+		p.drawComposer(c, lay.composer, p.hubHints(hintsList, lay.w, s), target, s)
 		if lay.filterBar {
 			p.drawFilterBar(c, x, lay.listY-1, w, t.ID, groups[artifactTab-1], active && p.composing == "", s)
 		}
 		if lay.pager {
-			p.drawPager(c, x, lay.bottom, w, open)
+			p.drawPager(c, x, lay.bottom, w, open, s)
 		}
 		focused, _ := cards.focused()
 		start := cards.scroll(p.hubScrolls[p.scrollKey(t.ID)], lay.avail)
@@ -185,12 +188,12 @@ func (p *Page) drawHub(c page.Canvas, r render.Rect, t domain.Record, groups hub
 	}
 
 	list := p.buildHubList(t.ID, lay.w, lay.avail, groups, pal, s)
-	lay.composer.draw(c, p.hubHints(list, lay.w, pal, s), target)
+	p.drawComposer(c, lay.composer, p.hubHints(list, lay.w, s), target, s)
 	if lay.filterBar {
 		p.drawFilterBar(c, x, lay.listY-1, w, t.ID, groups[artifactTab-1], active && p.composing == "", s)
 	}
 	if lay.pager {
-		p.drawPager(c, x, lay.bottom, w, open)
+		p.drawPager(c, x, lay.bottom, w, open, s)
 	}
 	focused, _ := list.focused()
 	start := list.scroll(p.hubScrolls[p.scrollKey(t.ID)], lay.avail)
@@ -201,7 +204,7 @@ func (p *Page) drawHub(c page.Canvas, r render.Rect, t domain.Record, groups hub
 	}
 	area := render.Rect{X: x, Y: lay.listY, W: w, H: lay.bottom - lay.listY}
 	matcher := p.hubSearchMatcher(s, p.hubFilterTargetKind())
-	drawn := list.draw(c, area, start, insetH, listActive, matcher, p.hubHighlightEnabled(s), s)
+	drawn := p.drawHubList(c, list, area, start, insetH, listActive, matcher, s)
 	if lay.classic {
 		list.drawBadge(c, maxX, r.Y+1, start, drawn)
 	} else if y := lay.composer.ruleRow(); y >= 0 {
@@ -211,6 +214,59 @@ func (p *Page) drawHub(c page.Canvas, r render.Rect, t domain.Record, groups hub
 		c.Screen.DrawHLine(x, lay.dotsY-1, w, pal.Border, pal.Bg)
 		drawInlineDots(c.Screen, x, lay.dotsY, w, lay.dotRows, t, pal.Bg, pal, s)
 	}
+}
+
+// drawHubList draws the lines from start on in area, with the inset below the focused row, and returns how
+// many it drew. active shows the focus.
+func (p *Page) drawHubList(c page.Canvas, l hubList, area render.Rect, start, insetH int, active bool, matcher domain.FilterMatcher, s page.Snapshot) int {
+	shown, inset := l.shownFrom(start, area.H, insetH)
+	focused, _ := l.focused()
+	// Rows with columns all leave the same room for dots, so that the columns line up.
+	columns, columnsW := l.columnsFor(area.W, page.RightDotsWidth(l.records(), (area.W-30)/4, s))
+	lines, first, last := make([]declarative.Line, len(shown)), make([]bool, len(shown)), -1
+	records := l.records()
+	for i, ln := range shown {
+		lines[i] = declarative.Line{Key: strconv.Itoa(i), Values: func() []value.Field {
+			return []value.Field{
+				declarative.Flag("on", active && ln.owner >= 0 && l.isAt(ln.owner)), declarative.Flag("owned", ln.owner >= 0), declarative.Flag("starred", ln.starred),
+			}
+		}}
+		if ln.owner >= 0 && ln.owner != last && ln.owner < len(records) {
+			last, first[i], lines[i].Record = ln.owner, true, records[ln.owner]
+		}
+	}
+	highlight := p.hubHighlightEnabled(s)
+	place := render.Rect{X: area.X - 1, Y: area.Y, W: area.W + 1, H: len(shown)}
+	p.sheets["hub"].draw(c, place, nil, lines, func(_ string, at declarative.Place) {
+		ln, y, end := shown[at.Line], at.Rect.Y, area.X+area.W
+		if ln.owner >= 0 {
+			id := ""
+			if ln.owner < len(records) {
+				id = records[ln.owner].ID
+			}
+			c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: place.X, Y: y, W: place.W, H: 1}, Scope: "page", Kind: "hub_row", ID: id, Index: ln.owner})
+		}
+		if first[at.Line] {
+			rec := lines[at.Line].Record
+			c.Screen.MarkRecord(rec, render.Rect{X: area.X, Y: y, W: area.W, H: 1})
+			dots, from := page.DrawRightDots, area.X+22
+			if ln.columns {
+				from = area.X + columnsW
+			}
+			if ln.dimmed {
+				dots = page.DrawMutedRightDots
+			}
+			end = dots(c.Screen, from, end, y, rec, at.Back, c.Palette, s)
+		}
+		if ln.columns {
+			end = area.X + columnsW
+		}
+		drawHubLine(c, ln, columns, at.Rect.X, y, end, at.Back, matcher, highlight)
+	}, s)
+	if inset >= 0 {
+		c.Inset.Draw(focused.Ref(), render.Rect{X: area.X + render.StarGutterWidth, Y: area.Y + inset, W: area.W - render.StarGutterWidth, H: area.H - 2})
+	}
+	return len(shown)
 }
 
 func drawSpans(scr *render.Screen, x, y, maxX int, spans []hubSpan, bg vt.Color) int {
@@ -225,9 +281,6 @@ func drawSpans(scr *render.Screen, x, y, maxX int, spans []hubSpan, bg vt.Color)
 
 func drawHubLine(c page.Canvas, ln hubLine, cols hubColumns, x, y, maxX int, bg vt.Color, matcher domain.FilterMatcher, highlight bool) {
 	pal := c.Palette
-	if ln.owner >= 0 {
-		x = c.Screen.DrawStarGutter(x, y, ln.starred, bg, pal)
-	}
 	left := x
 	if ln.prefix != "" {
 		var attr vt.Attr
@@ -308,161 +361,130 @@ func drawHubLine(c page.Canvas, ln hubLine, cols hubColumns, x, y, maxX int, bg 
 	}
 }
 
-func taskHeaderGlyph(status string, pal render.Palette) (string, vt.Color) {
+func taskHeaderGlyph(status string) (sign, tone string) {
 	switch status {
 	case "done":
-		return "✓", pal.StatusColor("done")
+		return "✓", colorName(status)
 	case "in_progress":
-		return "●", pal.StatusColor("in_progress")
+		return "●", colorName(status)
 	case "review":
-		return "◉", pal.StatusColor("review")
+		return "◉", colorName(status)
 	case "blocked":
-		return "✗", pal.StatusColor("blocked")
-	default:
-		return "◆", pal.Amber
+		return "✗", colorName(status)
 	}
+	return "◆", "amber"
 }
 
+// drawHubHeader draws the title of a task with its chips, and below it what lay has room for: more of the
+// title, the details and the notes.
 func (p *Page) drawHubHeader(c page.Canvas, lay hubLayout, y int, t domain.Record, s page.Snapshot) {
 	if lay.drawer {
 		p.drawDrawerHead(c, lay, y, t, s)
 		return
 	}
-	pal, x, w, maxX := c.Palette, lay.x, lay.w, lay.x+lay.w
-	status, prio := t.StringProp("status"), t.StringProp("priority")
-	glyph, col := taskHeaderGlyph(status, pal)
+	status, pal := t.StringProp("status"), c.Palette
+	glyph, tone := taskHeaderGlyph(status)
 	if lay.classic {
-		g, colName := s.Style("task")
-		col = pal.SemanticColor(colName)
-		if status == "done" {
-			glyph, col = "✓", pal.Muted
-		} else if status == "in_progress" {
-			glyph = "●"
-		} else {
-			glyph = g
+		sign, color := s.Style("task")
+		switch status {
+		case "done":
+			glyph, tone = "✓", "muted"
+		case "in_progress":
+			tone = colorName(color)
+		default:
+			glyph, tone = sign, colorName(color)
 		}
 	}
-
-	rowY := y
-	bodyStarted := false
-	noteStarted := false
-	for i := range lay.maxHdrLines {
-		dl := lay.hdrLines[i]
-		if dl.isBody && !bodyStarted {
-			bodyStarted = true
-			rowY += lay.titleGap
+	lines := make([]declarative.Line, lay.maxHdrLines)
+	height, body, noted := 0, false, false
+	for i := range lines {
+		dl, space := lay.hdrLines[i], 0
+		if dl.isBody && !body {
+			body, space = true, lay.titleGap
 		}
-		if i > 0 {
-			if !lay.classic && dl.isNote {
-				railCol := nonFocusGutterColor(pal.Amber, pal)
-				c.Screen.FillRect(render.Rect{X: x, Y: rowY, W: w, H: 1}, ' ', pal.Text, pal.Surface, 0)
-				c.Screen.DrawText(x, rowY, 2, "▎ ", railCol, pal.Surface, vt.AttrBold)
-				prefix := "  "
-				if !noteStarted {
-					noteStarted = true
-					prefix = notesGutterGlyph + " "
-				}
-				c.Screen.DrawText(x+2, rowY, 2, prefix, railCol, pal.Surface, vt.AttrBold)
-				line := dl.text
-				if i == lay.maxHdrLines-1 && lay.maxHdrLines < len(lay.hdrLines) {
-					rem := len(lay.hdrLines) - lay.maxHdrLines + 1
-					line = fmt.Sprintf("… (+%d more lines)", rem)
-					c.Screen.DrawTruncated(x+4, rowY, max(0, w-5), line, pal.Amber, pal.Surface, vt.AttrItalic)
-				} else {
-					dl.rich.Draw(c.Screen, x+4, rowY, max(0, w-5), lay.pills, refpill.Look{FG: pal.TextDim, BG: pal.Surface, Live: true, Cut: true, Scope: "page"}, pal)
-				}
-				rowY++
-				continue
-			}
-			if !lay.classic && dl.isBody {
-				// Editorial details callout: subtle elevated surface with left semantic rail and crisp full-contrast text.
-				c.Screen.FillRect(render.Rect{X: x, Y: rowY, W: w, H: 1}, ' ', pal.Text, pal.Surface, 0)
-				c.Screen.DrawText(x, rowY, 2, "▎ ", pal.Cyan, pal.Surface, vt.AttrBold)
-				line := dl.text
-				if i == lay.maxHdrLines-1 && lay.maxHdrLines < len(lay.hdrLines) {
-					rem := len(lay.hdrLines) - lay.maxHdrLines + 1
-					line = fmt.Sprintf("… (+%d more lines)", rem)
-					c.Screen.DrawTruncated(x+2, rowY, max(0, w-3), line, pal.Cyan, pal.Surface, vt.AttrItalic)
-				} else {
-					dl.rich.Draw(c.Screen, x+2, rowY, max(0, w-3), lay.pills, refpill.Look{FG: pal.Text, BG: pal.Surface, Live: true, Cut: true, Scope: "page"}, pal)
-				}
-				rowY++
-				continue
-			}
-			attr := vt.AttrBold
-			fg := pal.Text
-			if dl.isNote {
-				attr = 0
-				fg = pal.TextDim
-			} else if dl.isBody {
-				attr = 0
-			}
-			line := dl.text
-			if i == lay.maxHdrLines-1 && lay.maxHdrLines < len(lay.hdrLines) {
-				rem := len(lay.hdrLines) - lay.maxHdrLines + 1
-				line = fmt.Sprintf("… (+%d more lines)", rem)
-				c.Screen.DrawTruncated(x+2, rowY, max(0, w-2), line, pal.Cyan, pal.Bg, vt.AttrItalic)
-				rowY++
-				continue
-			}
-			look := refpill.Look{FG: fg, BG: pal.Bg, Attrs: attr, Live: true, Scope: "page"}
-			if dl.isBody {
-				tx := x + 2
-				if dl.isNote && !noteStarted {
-					noteStarted = true
-					tx = c.Screen.DrawText(tx, rowY, 2, notesGutterGlyph+" ", fg, pal.Bg, attr)
-				}
-				dl.rich.Draw(c.Screen, tx, rowY, max(0, maxX-tx), lay.pills, look, pal)
-			} else {
-				lay.pills.Draw(c.Screen, x+2, rowY, max(0, w-2), line, look, pal)
-			}
-			rowY++
-			continue
+		look := hubHeadLook{callout: (dl.isBody || dl.isNote) && !lay.classic && i > 0, tone: "cyan"}
+		switch {
+		case i == 0:
+			look.rail, look.tone = glyph+" ", tone
+		case look.callout:
+			look.rail = "▎ "
 		}
-
-		hx := c.Screen.DrawText(x, rowY, 2, glyph+" ", col, pal.Bg, vt.AttrBold)
-		hx = lay.pills.Draw(c.Screen, hx, rowY, min(lay.firstW, maxX-hx), dl.text, refpill.Look{FG: pal.Text, BG: pal.Bg, Attrs: vt.AttrBold, Live: true, Scope: "page"}, pal) + 2
-		if lay.classic {
-			if status != "" && hx < maxX-4 {
-				hx = c.Screen.DrawBadge(hx, rowY, maxX, "["+status+"]", pal.Bg, pal.SemanticColor(status), true) + 1
+		if dl.isNote && i > 0 {
+			if look.tone = "dim"; look.callout {
+				look.tone, look.lead = "amber", "  "
 			}
-			if prio != "" && hx < maxX-2 {
-				c.Screen.DrawBadge(hx, rowY, maxX, "["+prio+"]", pal.Bg, pal.SemanticColor(prio), true)
+			if !noted {
+				noted, look.lead = true, notesGutterGlyph+" "
 			}
-			rowY++
-			continue
 		}
-
-		// Right-aligned semantic pill badges (paired symbol + high-contrast color, never dimmed).
-		badgeW := 0
-		statusLabel := ""
-		if status != "" {
-			statusLabel = glyph + " " + status
-			badgeW += runewidth.StringWidth(statusLabel) + 2
-		}
-		if prio != "" {
-			if badgeW > 0 {
-				badgeW++
+		if i > 0 && i == len(lines)-1 && len(lines) < len(lay.hdrLines) {
+			look.more = fmt.Sprintf("… (+%d more lines)", len(lay.hdrLines)-len(lines)+1)
+			if !look.callout {
+				look.tone, look.lead = "cyan", ""
 			}
-			badgeW += runewidth.StringWidth(prio) + 2
 		}
-		bx := max(hx, maxX-badgeW)
-		if statusLabel != "" && bx < maxX-2 {
-			stFG, stBG := pal.Bg, pal.StatusColor(status)
-			if status == "todo" {
-				stFG, stBG = pal.Text, pal.SurfaceHi
+		height += space + 1
+		lines[i] = declarative.Line{Key: strconv.Itoa(i), Height: space + 1, Values: func() []value.Field {
+			return []value.Field{
+				number("space", space), declarative.Flag("callout", look.callout), declarative.Flag("dimmed", dl.isNote),
+				declarative.Toned("rail", look.rail, look.tone), declarative.Toned("lead", look.lead, look.tone),
+				declarative.Toned("more", look.more, look.tone),
 			}
-			bx = c.Screen.DrawBadge(bx, rowY, maxX, statusLabel, stFG, stBG, true) + 1
-		}
-		if prio != "" && bx < maxX-2 {
-			prFG, prBG := pal.SemanticColor(prio), pal.SurfaceHi
-			if prio == "p0" || prio == "p1" {
-				prFG, prBG = pal.Bg, pal.SemanticColor(prio)
-			}
-			c.Screen.DrawBadge(bx, rowY, maxX, prio, prFG, prBG, true)
-		}
-		rowY++
+		}}
 	}
+	area := render.Rect{X: lay.x, Y: y, W: lay.w, H: height}
+	p.sheets["head"].draw(c, area, nil, lines, func(_ string, at declarative.Place) {
+		dl, r := lay.hdrLines[at.Line], at.Rect
+		look := refpill.Look{FG: at.Fore, BG: at.Back, Attrs: at.Attrs, Live: true, Cut: dl.isBody && !lay.classic, Scope: "page"}
+		if at.Line > 0 && dl.isBody {
+			dl.rich.Draw(c.Screen, r.X, r.Y, r.W, lay.pills, look, pal)
+			return
+		}
+		if look.Attrs = vt.AttrBold; at.Line > 0 {
+			lay.pills.Draw(c.Screen, r.X, r.Y, r.W, dl.text, look, pal)
+			return
+		}
+		end := lay.pills.Draw(c.Screen, r.X, r.Y, min(lay.firstW, r.W), dl.text, look, pal) + 2
+		p.drawBar(c, end, r.Y, r.X+r.W-end, "", headChips(r.X+r.W-end, glyph, t, lay.classic), s)
+	}, s)
+}
+
+// hubHeadLook is how a line of the header starts. more is said in its place when others have no room.
+type hubHeadLook struct {
+	callout                bool // it stands on a color
+	rail, lead, more, tone string
+}
+
+// headChips are the status and the priority: at the right, or after the title in the classic look.
+func headChips(w int, glyph string, t domain.Record, classic bool) *bar {
+	line, status, prio := newBar(w), t.StringProp("status"), t.StringProp("priority")
+	if classic {
+		if status != "" && line.room() > 4 {
+			line.chip("["+status+"]", "bg", colorName(status)).skip(1)
+		}
+		if prio != "" && line.room() > 2 {
+			line.chip("["+prio+"]", "bg", colorName(prio))
+		}
+		return line
+	}
+	wide := 0
+	for _, label := range []string{status, prio} {
+		if label != "" {
+			wide += runewidth.StringWidth(label) + 3
+		}
+	}
+	if status != "" {
+		wide += runewidth.StringWidth(glyph + " ")
+	}
+	if line.skip(line.room() - max(0, wide-1)); status != "" && line.room() > 2 {
+		tone, fill := statusChip(status)
+		line.chip(glyph+" "+status, tone, fill).skip(1)
+	}
+	if prio != "" && line.room() > 2 {
+		tone, fill := prioChip(prio)
+		line.chip(prio, tone, fill)
+	}
+	return line
 }
 
 func threadCardCount(turns []domain.Record) int {
@@ -515,103 +537,64 @@ func tabLabels(open int, groups hubGroups, threadCards bool, w int) (names, coun
 	return short, none, 1, from
 }
 
-func hubTabAccent(idx int, pal render.Palette) vt.Color {
-	switch idx {
-	case 1:
-		return pal.Cyan
-	case 2:
-		return pal.Violet
-	case 3:
-		return pal.Amber
-	case 4:
-		return pal.Emerald
-	default:
-		return pal.Cyan
-	}
-}
+var hubTabTones = []string{"cyan", "cyan", "violet", "amber", "emerald"}
 
 func (p *Page) drawHubTabs(c page.Canvas, lay hubLayout, groups hubGroups, active bool, s page.Snapshot) {
-	pal, x, y, maxX := c.Palette, lay.x, lay.tabY, lay.x+lay.w
-	if lay.hasDivider {
-		c.Screen.DrawHLine(x, y+1, lay.w, pal.Border, pal.Bg)
-	}
-	openCol := pal.Cyan
+	line, open, from, to := newBar(lay.w), "cyan", 0, 0
 	if active {
-		openCol = pal.Focus
+		open = "focus"
 	}
 	if lay.classic {
-		p.drawBadgeTabs(c, lay, groups, openCol)
-		return
-	}
-	names, counts, gap, from := tabLabels(p.hubTab, groups, threadCardsEnabled(s), lay.w)
-	for i := from; i < len(names) && x < maxX; i++ {
-		startX := x
-		tabCol := hubTabAccent(i, pal)
-		hasItems := i == 0 || len(groups[i-1]) > 0
-		fg, countCol, bg, attr := pal.Text, tabCol, pal.Bg, vt.Attr(0)
-		countAttr := vt.AttrBold
-		if i == p.hubTab {
-			fg, countCol, bg, attr = pal.Text, openCol, pal.Surface, vt.AttrBold
-			if !lay.hasDivider {
-				attr |= vt.AttrUnderline
+		p.badgeTabs(line, groups, open)
+	} else {
+		names, counts, gap, first := tabLabels(p.hubTab, groups, threadCardsEnabled(s), lay.w)
+		for i := first; i < len(names); i++ {
+			name := declarative.Word{Text: names[i], Tone: "text"}
+			count := declarative.Word{Text: counts[i], Tone: hubTabTones[i], Weight: "bold"}
+			start := line.used()
+			if i == p.hubTab {
+				name.Weight, count.Tone = "bold", open
+				if !lay.hasDivider {
+					name.Weight = "bold underline"
+				}
+			} else if i > 0 && len(groups[i-1]) == 0 {
+				name.Tone, count.Tone, count.Weight = "slate", "muted", ""
 			}
-		} else if !hasItems {
-			fg, countCol, countAttr = pal.Slate, pal.Muted, 0
+			if line.words(name, count).zone("hub_tab", taskTabs[i], i); i == p.hubTab {
+				line.fill("surface")
+				from, to = start, line.used()
+			}
+			line.skip(gap)
 		}
-		end := drawSpans(c.Screen, x, y, maxX, []hubSpan{{names[i], fg, attr}, {counts[i], countCol, countAttr}}, bg)
-		if end > startX {
-			c.Screen.AddHit(render.HitZone{
-				Rect:  render.Rect{X: startX, Y: y, W: end - startX, H: 1},
-				Scope: "page",
-				Kind:  "hub_tab",
-				ID:    taskTabs[i],
-				Index: i,
-			})
-		}
-		if i == p.hubTab && lay.hasDivider {
-			c.Screen.DrawText(x, y+1, end-x, strings.Repeat("━", end-x), openCol, pal.Bg, vt.AttrBold)
-		}
-		x = end + gap
+	}
+	p.drawBar(c, lay.x, lay.tabY, lay.w, "", line, s)
+	if lay.hasDivider { // it also underlines the open tab
+		rule := func(sign string, n int) string { return strings.Repeat(sign, max(0, n)) }
+		under := newBar(lay.w).text(rule("─", from), "border", "").text(rule("━", to-from), open, "bold").text(rule("─", lay.w-to), "border", "")
+		p.drawBar(c, lay.x, lay.tabY+1, lay.w, "", under, s)
 	}
 }
 
-// drawBadgeTabs is the classic look: the open tab is a badge.
-func (p *Page) drawBadgeTabs(c page.Canvas, lay hubLayout, groups hubGroups, openCol vt.Color) {
-	pal, x, maxX := c.Palette, lay.x, lay.x+lay.w
-	gap := 2
-	if lay.w < 62 {
+// badgeTabs is the classic look: the open tab is a badge.
+func (p *Page) badgeTabs(line *bar, groups hubGroups, open string) {
+	gap, w := 2, line.room()
+	if w < 62 {
 		gap = 1
 	}
 	for i, label := range []string{"Overview", "Lanes", "Panes", "Artifacts", "Thread"} {
-		if x >= maxX {
-			break
-		}
-		startX := x
-		fg := pal.Muted
+		tone := "muted"
 		if i > 0 {
-			if lay.w >= 48 {
+			if w >= 48 {
 				label += fmt.Sprintf("(%d)", len(groups[i-1]))
 			}
 			if len(groups[i-1]) > 0 {
-				fg = pal.TextDim
+				tone = "dim"
 			}
 		}
-		var end int
 		if i == p.hubTab {
-			end = c.Screen.DrawBadge(x, lay.tabY, maxX, "["+label+"]", pal.Bg, openCol, true)
-			x = end + 1
+			line.chip("["+label+"]", "bg", open).zone("hub_tab", taskTabs[i], i).skip(1)
 		} else {
-			end = c.Screen.DrawTruncated(x, lay.tabY, maxX-x, label, fg, pal.Bg, 0)
-			x = end + gap
-		}
-		if end > startX {
-			c.Screen.AddHit(render.HitZone{
-				Rect:  render.Rect{X: startX, Y: lay.tabY, W: end - startX, H: 1},
-				Scope: "page",
-				Kind:  "hub_tab",
-				ID:    taskTabs[i],
-				Index: i,
-			})
+			line.text(label, tone, "").zone("hub_tab", taskTabs[i], i).skip(gap)
 		}
 	}
 }

@@ -260,21 +260,17 @@ func (p *Page) drawDrawerHead(c page.Canvas, lay hubLayout, y int, t domain.Reco
 	title := lay.pills.Show(cmp.Or(firstLine(t.StringProp("title")), "(empty task)"))
 	lay.pills.Draw(c.Screen, x, y, w, title, refpill.Look{FG: pal.Text, BG: pal.Bg, Attrs: vt.AttrBold, Live: true, Cut: true, Scope: "page"}, pal)
 
-	cx := x
+	line := newBar(w)
 	if status := t.StringProp("status"); status != "" {
-		fg, bg := pal.Bg, pal.StatusColor(status)
-		if status == "todo" {
-			fg, bg = pal.Text, pal.SurfaceHi
-		}
-		cx = c.Screen.DrawBadge(cx, y+1, maxX, status, fg, bg, true) + 1
+		tone, fill := statusChip(status)
+		line.chip(status, tone, fill).skip(1)
 	}
-	if prio := t.StringProp("priority"); prio != "" && cx < maxX-2 {
-		fg, bg := pal.SemanticColor(prio), pal.SurfaceHi
-		if prio == "p0" || prio == "p1" {
-			fg, bg = pal.Bg, pal.SemanticColor(prio)
-		}
-		cx = c.Screen.DrawBadge(cx, y+1, maxX, prio, fg, bg, true) + 1
+	if prio := t.StringProp("priority"); prio != "" && line.room() > 2 {
+		tone, fill := prioChip(prio)
+		line.chip(prio, tone, fill).skip(1)
 	}
+	p.drawBar(c, x, y+1, w, "", line, s)
+	cx := x + line.used()
 	if mark := projectMarkOf(t, s); cx < maxX-4 {
 		if cx > x {
 			cx++
@@ -292,25 +288,27 @@ func (p *Page) drawDrawerHead(c page.Canvas, lay hubLayout, y int, t domain.Reco
 	if todayViewsEnabled(s) && cx < maxX-4 {
 		date := cmp.Or(p.todayDate, todayISO(s))
 		mem := domain.TaskTodayMembership(t, date, p.days.of(s, date), s.Now().Local().Location())
-		if lbl := mem.AssignedLabel(); lbl != "" && cx < maxX-4 {
-			cx = c.Screen.DrawBadge(cx, y+1, maxX, "☀ "+lbl, pal.Bg, pal.Amber, true) + 1
+		day := newBar(maxX - cx)
+		if lbl := mem.AssignedLabel(); lbl != "" {
+			day.chip("☀ "+lbl, "bg", "amber").skip(1)
 		}
-		if lbl := mem.ActivityLabel(); lbl != "" && cx < maxX-4 {
-			c.Screen.DrawBadge(cx, y+1, maxX, "✎ "+lbl, pal.Bg, pal.Cyan, true)
+		if lbl := mem.ActivityLabel(); lbl != "" && day.room() > 4 {
+			day.chip("✎ "+lbl, "bg", "cyan")
 		}
+		p.drawBar(c, cx, y+1, maxX-cx, "", day, s)
 	}
 	if lay.bodyShown == 0 {
 		return
 	}
 	by := y + 2 + lay.bodyGap
 	if lay.bodyTop > 0 && lay.bodyGap > 0 {
-		c.Screen.DrawTruncated(x, by-1, w, fmt.Sprintf("↑ %d lines above", lay.bodyTop), pal.Muted, pal.Bg, vt.AttrItalic)
+		p.say(c, x, by-1, w, fmt.Sprintf("↑ %d lines above", lay.bodyTop), s)
 	}
 	for i := range lay.bodyShown {
 		lay.body[lay.bodyTop+i].Draw(c.Screen, x, by+i, w, lay.pills, refpill.Look{FG: pal.Text, BG: pal.Bg, Live: true, Cut: true, Scope: "page"}, pal)
 	}
 	if more := len(lay.body) - lay.bodyTop - lay.bodyShown; more > 0 && lay.bodyGap > 0 {
-		c.Screen.DrawTruncated(x, by+lay.bodyShown, w, fmt.Sprintf("↓ %d more lines · j scrolls", more), pal.Muted, pal.Bg, vt.AttrItalic)
+		p.say(c, x, by+lay.bodyShown, w, fmt.Sprintf("↓ %d more lines · j scrolls", more), s)
 	}
 }
 

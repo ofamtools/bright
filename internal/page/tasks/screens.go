@@ -561,7 +561,7 @@ func (p *Page) drawEmptyList(c page.Canvas, list render.Rect, y int, view string
 		}
 	}
 	if y < list.Y+list.H {
-		c.Screen.DrawTruncated(list.X+7, y, max(0, list.W-8), msg, c.Palette.Muted, c.Palette.Bg, vt.AttrItalic)
+		p.say(c, list.X+7, y, list.W-8, msg, s)
 	}
 }
 

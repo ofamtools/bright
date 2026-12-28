@@ -88,22 +88,22 @@ func (p *Page) drawLanesHeader(c page.Canvas, list render.Rect, fv taskFoldView,
 	if !ok {
 		return
 	}
-	pal, y := c.Palette, list.Y-1
-	taskX := cols.gutterX + render.StarGutterWidth + fv.foldWidth(folding) + 2
-	c.Screen.DrawTruncated(taskX, y, max(0, cols.textEnd-taskX), "TASK", pal.Muted, pal.Bg, 0)
-	if cols.projW > 0 {
-		c.Screen.DrawTruncated(cols.projX, y, cols.projW, "PROJECT", pal.Muted, pal.Bg, 0)
-	}
-	if cols.barW > 0 {
-		c.Screen.DrawTruncated(cols.barX, y, cols.barW, "SUBTASKS", pal.Muted, pal.Bg, 0)
-	}
-	if cols.doneW > 0 {
-		label := "DONE"
-		if fv.isSearched() {
-			label = "FOUND"
+	line := newBar(list.W)
+	line.skip(cols.gutterX + render.StarGutterWidth + fv.foldWidth(folding) + 2 - list.X)
+	line.most(cols.textEnd-list.X-line.used(), "TASK", "muted", "")
+	at := func(x, w int, label string) {
+		if w > 0 {
+			line.to(x-list.X).most(w, label, "muted", "")
 		}
-		c.Screen.DrawText(cols.doneX+cols.doneW-len(label), y, len(label), label, pal.Muted, pal.Bg, 0)
 	}
+	at(cols.projX, cols.projW, "PROJECT")
+	at(cols.barX, cols.barW, "SUBTASKS")
+	label := "DONE"
+	if fv.isSearched() {
+		label = "FOUND"
+	}
+	at(cols.doneX+cols.doneW-len(label), min(cols.doneW, 1)*len(label), label)
+	p.drawBar(c, list.X, list.Y-1, list.W, "", line, s)
 }
 
 // drawLanesCells draws the PROJECT, SUBTASKS and DONE cells of the row of t at y. The columns count from left.

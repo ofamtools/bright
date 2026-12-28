@@ -10,7 +10,6 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
-	"bright/internal/page/declarative"
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
 	"bright/internal/textedit"
@@ -72,9 +71,7 @@ type Page struct {
 	gradient        gradientAnim
 	screens         screens // the root tasks, or one of them with its tree
 	forest          taskForest
-	list            *declarative.Host // draws the rows of the outline
-	reading         declarative.Reading
-	painting        func(canvas string, at declarative.Place)
+	sheets          map[string]*sheet // the views that the page draws with
 }
 
 // Specs returns the full Tasks page and the Tasks modal, sharing one outliner board.
@@ -98,14 +95,15 @@ func Specs() (full, modal page.Spec) {
 				pages:           map[string]int{},
 				jumpBuf:         textedit.New(""),
 				notesExpanded:   map[string]bool{},
+				sheets:          newSheets(),
 			}
-			return p.withList()
+			return p
 		},
 		Keys: pageKeys(),
 	}
 	modal = page.Spec{
 		New: func() page.Page {
-			return (&Page{b: b, modal: true, notesExpanded: map[string]bool{}}).withList()
+			return &Page{b: b, modal: true, notesExpanded: map[string]bool{}, sheets: newSheets()}
 		},
 		Keys: modalKeys(),
 	}

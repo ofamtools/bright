@@ -8,7 +8,6 @@ import (
 	"bright/internal/page"
 	"bright/internal/render"
 	"bright/internal/tui/value"
-	"bright/internal/vt"
 )
 
 func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
@@ -35,78 +34,42 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 	tasks := fv.rows()
 	curIdx := p.at(len(tasks))
 
-	c.Screen.FillRect(render.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, ' ', pal.Text, pal.Surface, 0)
-	tx := c.Screen.DrawText(r.X+1, r.Y, min(7, r.W), "Tasks ", pal.Text, pal.Surface, vt.AttrBold) + 1
-	maxX := r.X + r.W - 1
+	head := newBar(r.W-1).skip(1).most(7, "Tasks ", "text", "bold").skip(1)
 	for i, v := range views {
-		if tx >= maxX {
+		if head.room() <= 0 {
 			break
 		}
 		label := fmt.Sprintf("%s (%d)", v.label, p.countOnScreen(v.tasks, i, s))
+		tone, weight, fill := "dim", "", "accent"
+		if v.custom {
+			tone, fill = colorName(v.color), colorName(v.color)
+		} else if i == 2 && len(v.tasks) > 0 {
+			tone, weight = "amber", "bold"
+		}
 		if i == activeView {
-			badgeCol := pal.Accent
-			if v.custom {
-				if ccol := pal.SemanticColor(v.color); !ccol.IsDefault() && ccol != pal.Focus {
-					badgeCol = ccol
-				} else {
-					badgeCol = pal.Pink
-				}
-			}
-			tx = c.Screen.DrawBadge(tx, r.Y, maxX, "["+label+"]", pal.Bg, badgeCol, true) + 1
+			head.chip("["+label+"]", "bg", fill).skip(1)
 		} else {
-			fg := pal.TextDim
-			var attr vt.Attr
-			if i == 2 && len(v.tasks) > 0 {
-				fg = pal.Amber
-				attr = vt.AttrBold
-			} else if v.custom {
-				if ccol := pal.SemanticColor(v.color); !ccol.IsDefault() && ccol != pal.Focus {
-					fg = ccol
-				} else {
-					fg = pal.Pink
-				}
-			}
-			tx = c.Screen.DrawTruncated(tx, r.Y, max(0, maxX-tx), label, fg, pal.Surface, attr) + 2
+			head.text(label, tone, weight).skip(2)
 		}
 	}
 	today := todayISO(s)
-	todayCnt := p.countOnScreen(p.todayRowsFor(s, today, domain.TodayViewAssigned), activeView, s)
-	if tx < maxX {
-		startX := tx
-		var endX int
-		tLbl := fmt.Sprintf("☀ Today (%d)", todayCnt)
+	if head.room() > 0 {
 		if p.todayOnly {
-			d := cmp.Or(p.todayDate, today)
-			activeCnt := p.countOnScreen(p.todayRows(s, d), activeView, s)
+			d, name := cmp.Or(p.todayDate, today), "Today"
 			if d != today {
-				tLbl = fmt.Sprintf("☀ %s (%d)", d, activeCnt)
-			} else {
-				tLbl = fmt.Sprintf("☀ Today (%d)", activeCnt)
+				name = d
 			}
-			endX = c.Screen.DrawBadge(tx, r.Y, maxX, "["+tLbl+"]", pal.Bg, pal.Amber, true)
-			tx = endX + 1
+			label := fmt.Sprintf("[☀ %s (%d)]", name, p.countOnScreen(p.todayRows(s, d), activeView, s))
+			head.chip(label, "bg", "amber").zone("today_toggle", "today", 0).skip(1)
 		} else {
-			endX = c.Screen.DrawTruncated(tx, r.Y, max(0, maxX-tx), tLbl, pal.Amber, pal.Surface, 0)
-			tx = endX + 2
-		}
-		if endX > startX {
-			c.Screen.AddHit(render.HitZone{
-				Rect:  render.Rect{X: startX, Y: r.Y, W: endX - startX, H: 1},
-				Scope: "page",
-				Kind:  "today_toggle",
-				ID:    "today",
-			})
+			n := p.countOnScreen(p.todayRowsFor(s, today, domain.TodayViewAssigned), activeView, s)
+			head.text(fmt.Sprintf("☀ Today (%d)", n), "amber", "").zone("today_toggle", "today", 0).skip(2)
 		}
 	}
-	if sc, hasScope := page.ActiveScope(s); hasScope && !sc.IsEmpty() && tx+4 < maxX {
-		scopeCol := pal.SemanticColor(cmp.Or(sc.Color, domain.DefaultScopeColor))
-		if scopeCol == pal.Focus || scopeCol.IsDefault() {
-			scopeCol = pal.Violet
-		}
-		chip := sc.Icon + " " + render.Truncate(sc.Title, 18)
-		tx = c.Screen.DrawBadge(tx, r.Y, maxX, chip, pal.Bg, scopeCol, true) + 1
+	if label, fill, ok := scopeChip(s, 18); ok && head.room() > 4 {
+		head.chip(label, "bg", fill).skip(1)
 	}
-	if tx+6 < maxX {
+	if head.room() > 6 {
 		hints := "· alt+v view · Y today · space fold · zM/zR all · E expand · m msg"
 		if p.lanesLayout(s) {
 			hints = "· enter drawer · space fold · zM/zR all · alt+v view · Y today · m msg"
@@ -116,8 +79,9 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 		} else if fv.isOpened() {
 			hints = "· l unfold · h fold or back · backspace all tasks · ctrl+w l hub · alt+v view"
 		}
-		c.Screen.DrawTruncated(tx, r.Y, maxX-tx, hints, pal.Muted, pal.Surface, 0)
+		head.text(hints, "muted", "")
 	}
+	p.drawBar(c, r.X, r.Y, r.W, "surface", head, s)
 	if p.showTodayTabs(r.H, s) {
 		p.drawTodayTabsBar(c, r, s)
 	}
@@ -132,7 +96,7 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 		})
 		if len(tasks) == 0 {
 			p.drawHubEdge(c, fr.hub, pal.Border, s)
-			c.Screen.DrawTruncated(fr.hub.X+3, fr.hub.Y+1, max(0, fr.hub.W-4), "Select or create a task to inspect its lanes, panes, artifacts and thread.", pal.Muted, pal.Bg, vt.AttrItalic)
+			p.say(c, fr.hub.X+3, fr.hub.Y+1, fr.hub.W-4, "Select or create a task to inspect its lanes, panes, artifacts and thread.", s)
 		} else if p.useGroupedLanesHub(s) {
 			p.drawLanesHub(c, fr.hub, focused, idx[focused.ID], s)
 		} else {
@@ -163,7 +127,7 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 		} else if activeView != 0 || s.Search() != "" || len(all) > 0 {
 			msg = "No tasks in " + views[activeView].label + " view — alt+v switch · esc clear"
 		}
-		c.Screen.DrawTruncated(r.X+1, r.Y, r.W-2, msg, pal.Muted, pal.Bg, vt.AttrItalic)
+		p.say(c, r.X+1, r.Y, r.W-2, msg, s)
 	} else {
 		if fr.header {
 			p.drawLanesHeader(c, r, fv, folding, s)
@@ -184,4 +148,15 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 	if fr.dock.H > 0 {
 		p.drawActivePanesDock(c, fr.dock, s)
 	}
+}
+
+// scopeChip names the scope that is on.
+func scopeChip(s page.Snapshot, most int) (label, fill string, ok bool) {
+	sc, ok := page.ActiveScope(s)
+	return sc.Icon + " " + render.Truncate(sc.Title, most), colorName(cmp.Or(sc.Color, domain.DefaultScopeColor)), ok && !sc.IsEmpty()
+}
+
+// say is a line that stands where there is nothing to list.
+func (p *Page) say(c page.Canvas, x, y, w int, text string, s page.Snapshot) {
+	p.drawBar(c, x, y, w, "", newBar(w).text(text, "muted", "italic"), s)
 }

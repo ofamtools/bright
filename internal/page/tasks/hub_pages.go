@@ -461,89 +461,84 @@ func (p *Page) threadPanesLabel(taskID string, s page.Snapshot) string {
 
 // drawFilterBar shows what the open tab is narrowed to.
 func (p *Page) drawFilterBar(c page.Canvas, x, y, w int, taskID string, artifacts []domain.Record, active bool, s page.Snapshot) {
-	pal, end := c.Palette, x+w
-	classic, cx := classicHub(s), x
+	line, ground := newBar(w), ""
+	defer func() { p.drawBar(c, x, y, w, ground, line, s) }()
+	key := func() { // it is in the hints otherwise
+		if classicHub(s) {
+			line.text("f ", "cyan", "bold")
+		}
+	}
 	if p.hubTab == threadTab {
 		focused := active && p.paneFilterFocus && p.canFocusPaneFilter(s)
-		bg := pal.Bg
+		label, tone := "["+p.threadPanesLabel(taskID, s)+" ▾]", "muted"
 		if focused {
-			bg = pal.FocusBg
-			c.Screen.FillRect(render.Rect{X: x - 1, Y: y, W: w + 1, H: 1}, ' ', pal.Text, bg, 0)
-			c.Screen.SetCell(x-1, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
+			x, w, ground, tone = x-1, w+1, "focusBg", "text"
+			line = newBar(w).text("▌", "focus", "")
 		}
-		if classic { // the key is in the hints otherwise
-			cx = c.Screen.DrawText(x, y, w, "f ", pal.Cyan, bg, vt.AttrBold)
+		key()
+		line.cut("Panes: ", tone, "")
+		switch {
+		case focused:
+			line.chip(label, "bg", "focus")
+		case len(p.threadPanes[taskID]) > 0:
+			line.text(label, "amber", "bold")
+		default:
+			line.text(label, "dim", "bold")
 		}
-		lblCol := pal.Muted
-		if focused {
-			lblCol = pal.Text
-		}
-		cx = c.Screen.DrawText(cx, y, max(0, end-cx), "Panes: ", lblCol, bg, 0)
-		ddLabel := "[" + p.threadPanesLabel(taskID, s) + " ▾]"
-		if focused {
-			cx = c.Screen.DrawBadge(cx, y, end, ddLabel, pal.Bg, pal.Focus, true) + 1
-		} else {
-			col := pal.TextDim
-			if len(p.threadPanes[taskID]) > 0 {
-				col = pal.Amber
-			}
-			cx = c.Screen.DrawTruncated(cx, y, max(0, end-cx), ddLabel, col, bg, vt.AttrBold) + 1
-		}
-		if q := strings.TrimSpace(p.hubSearchText()); q != "" && cx+4 < end {
-			chip := "/ " + render.Truncate(q, 18)
-			cx = c.Screen.DrawBadge(cx, y, end, chip, pal.Amber, pal.SurfaceHi, true) + 1
-		}
-		if focused && cx+6 < end {
-			c.Screen.DrawTruncated(cx, y, end-cx, "enter choose · l/j threads · h tasks · esc leave", pal.Focus, bg, 0)
+		p.searchChip(line.skip(1))
+		if focused && line.room() > 6 {
+			line.text("enter choose · l/j threads · h tasks · esc leave", "focus", "")
 		}
 		return
 	}
-	if classic { // the key is in the hints otherwise
-		cx = c.Screen.DrawText(x, y, w, "f ", pal.Cyan, pal.Bg, vt.AttrBold)
-	}
+	key()
 	nouns := artifactNouns(artifacts, s)
 	open := max(0, slices.IndexFunc(nouns, func(c nounCount) bool { return c.kind == p.artifactNoun[taskID] }))
 	label := func(i int) string { return fmt.Sprintf("%s %d", nouns[i].label, nouns[i].n) }
 	// Start far enough along that the open noun fits.
 	start := 0
 	for used, i := 0, open; i >= 0; i-- {
-		if used += runewidth.StringWidth(label(i)) + 3; used > end-cx {
+		if used += runewidth.StringWidth(label(i)) + 3; used > line.room() {
 			start = min(i+1, open)
 			break
 		}
 	}
-	for i := start; i < len(nouns) && cx < end; i++ {
-		if i == open && classic {
-			cx = c.Screen.DrawBadge(cx, y, end, "["+label(i)+"]", pal.Bg, pal.Cyan, true) + 1
-		} else if i == open {
-			cx = c.Screen.DrawBadge(cx, y, end, label(i), pal.Cyan, pal.SurfaceHi, true) + 1
-		} else {
-			cx = c.Screen.DrawTruncated(cx, y, end-cx, label(i), pal.TextDim, pal.Bg, 0) + 2
+	for i := start; i < len(nouns); i++ {
+		switch {
+		case i != open:
+			line.text(label(i), "dim", "").skip(2)
+		case classicHub(s):
+			line.chip("["+label(i)+"]", "bg", "cyan").skip(1)
+		default:
+			line.chip(label(i), "cyan", "surfaceHi").skip(1)
 		}
 	}
-	if q := strings.TrimSpace(p.hubSearchText()); q != "" && cx+4 < end {
-		chip := "/ " + render.Truncate(q, 18)
-		c.Screen.DrawBadge(cx, y, end, chip, pal.Amber, pal.SurfaceHi, true)
+	p.searchChip(line)
+}
+
+// searchChip shows what the hub is searched for.
+func (p *Page) searchChip(line *bar) {
+	if q := strings.TrimSpace(p.hubSearchText()); q != "" && line.room() > 4 {
+		line.chip("/ "+render.Truncate(q, 18), "amber", "surfaceHi").skip(1)
 	}
 }
 
 // drawPager shows the page buttons with their keys, and between them where the page is or
 // the box to type another one.
-func (p *Page) drawPager(c page.Canvas, x, y, w int, l hubPage) {
-	pal := c.Palette
-	button := func(x int, text string, on bool) {
-		fg, bg := pal.Text, pal.SurfaceHi
-		if !on {
-			fg, bg = pal.Muted, pal.Bg
+func (p *Page) drawPager(c page.Canvas, x, y, w int, l hubPage, s page.Snapshot) {
+	line := newBar(w)
+	button := func(text string, on bool) {
+		if on {
+			line.block(text, "text", "surfaceHi")
+		} else {
+			line.block(text, "muted", "")
 		}
-		c.Screen.DrawText(x, y, len(text), text, fg, bg, vt.AttrBold)
 	}
 	prev, next := " < Prev ", " Next > "
 	if w < 40 {
 		prev, next = " < ", " > "
 	}
-	button(x, prev, l.at() > 0)
-	button(x+w-len(next), next, l.at() < l.count()-1)
+	button(prev, l.at() > 0)
 	room := w - len(prev) - len(next) - 2
 	if p.jumping != "" {
 		typed, tail := p.jumpBuf.String(), fmt.Sprintf(" of %d", l.count())
@@ -551,15 +546,14 @@ func (p *Page) drawPager(c page.Canvas, x, y, w int, l hubPage) {
 			tail += " · enter go · esc cancel"
 		}
 		boxW := max(5, len(typed)+2)
-		cx := x + len(prev) + 1 + max(0, (room-5-boxW-runewidth.StringWidth(tail))/2)
-		cx = c.Screen.DrawText(cx, y, 5, "Page ", pal.Text, pal.Bg, 0)
-		c.Screen.FillRect(render.Rect{X: cx, Y: y, W: boxW, H: 1}, ' ', pal.Text, pal.FocusBg, 0)
-		c.Screen.DrawText(cx+1, y, boxW-1, typed, pal.Text, pal.FocusBg, vt.AttrBold)
-		c.Screen.SetCursor(cx+1+p.jumpBuf.Cursor(), y, true)
-		cx += boxW
-		c.Screen.DrawTruncated(cx, y, max(0, x+w-len(next)-1-cx), tail, pal.Muted, pal.Bg, 0)
-		return
+		line.skip(1+max(0, (room-5-boxW-runewidth.StringWidth(tail))/2)).text("Page ", "text", "")
+		c.Screen.SetCursor(x+line.used()+1+p.jumpBuf.Cursor(), y, true)
+		line.block(runewidth.FillRight(" "+typed, boxW), "text", "focusBg").most(w-len(next)-1-line.used(), tail, "muted", "")
+	} else {
+		text := l.label(room)
+		line.skip(1+max(0, (room-runewidth.StringWidth(text))/2)).most(room, text, "dim", "")
 	}
-	text := l.label(room)
-	c.Screen.DrawTruncated(x+len(prev)+1+max(0, (room-runewidth.StringWidth(text))/2), y, max(0, room), text, pal.TextDim, pal.Bg, 0)
+	line.to(w - len(next))
+	button(next, l.at() < l.count()-1)
+	p.drawBar(c, x, y, w, "", line, s)
 }
