@@ -1,5 +1,51 @@
 [
 {
+  "version": "v0.3.183",
+  "date": "2026-12-27",
+  "summary": "[[Declarative Tasks Views]] draw the Tasks outliner, header, dock, and modal from JSON views, and [[Shared o-edit Inline Editing]] moves inline task editing onto o-edit",
+  "changes": [
+    {
+      "text": "[[Declarative Tasks Views]] draws the Tasks outliner, hub header and bars (`ui.tasks_hub_split`), active panes dock (`ui.tasks_active_panes_dock`), and Tasks modal from declarative JSON views and caches Done-tree scans",
+      "where": "Tasks ({page:tasks}) and the Tasks modal (`T`)",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "T",
+          "does": "opens the Tasks modal from any page (`j`/`k` move, `z a` toggles fold, `esc` or `T` closes)"
+        },
+        {
+          "key": "l",
+          "does": "opens a root task tree on Tasks ({page:tasks}) (`h` or `backspace` returns; `g h o`, `g h l`, `g h p`, `g h a`, and `g h t` switch hub tabs)"
+        }
+      ],
+      "expect": "The Tasks outliner, Done divider, hub header and bars, active panes dock, and Tasks modal look and behave the same as before.",
+      "feature": "Tasks Views"
+    },
+    {
+      "text": "[[Shared o-edit Inline Editing]] runs Tasks inline editing through the shared `o-edit` editor while keeping all existing editing, indent, and Readline keys",
+      "where": "Tasks ({page:tasks}) or the Tasks modal (`T`)",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "i",
+          "does": "starts editing the selected task inline (`A` edits at end, `o`/`O` adds a task below or above)"
+        },
+        {
+          "key": "ctrl+w",
+          "does": "cuts the previous word (`ctrl+a`/`ctrl+e` move to visual line start/end, `ctrl+y` yanks, `ctrl+_` undoes, `tab`/`backtab` indent or outdent)"
+        },
+        {
+          "key": "esc",
+          "does": "saves and leaves inline edit (`enter` saves and starts a new task below)"
+        }
+      ],
+      "expect": "Inline task editing on the Tasks page and modal works the same as before across wrapped lines, word motions, kill/yank, and undo.",
+      "feature": "Tasks Editor"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.182",
   "date": "2026-12-27",
   "summary": "[[Declarative Custom Pages & Forms]] move custom pages and forms onto declarative views, and [[Smaller App & Page Snapshot]] splits App into focused owners",
