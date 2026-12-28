@@ -129,7 +129,6 @@ type uiState struct {
 	vimCount            int
 
 	// Live terminal attachment
-	feedExpanded     map[string]bool
 	activeTermPaneID string // explicit pane ID when attached from Feed/modal PTY view
 	pasting          bool
 	overlayDrafts    map[string]string
@@ -158,7 +157,6 @@ func newUIState(session appstate.AppState) *uiState {
 		page:          pageFocus,
 		majorMode:     "normal",
 		inspectorOpen: true,
-		feedExpanded:  map[string]bool{},
 		searchBuf:     textedit.New(""),
 		overlayBuf:    textedit.New(""),
 		overlayDrafts: map[string]string{},
@@ -286,12 +284,6 @@ func (u *uiState) toggleInspector()                 { u.inspectorOpen = !u.inspe
 func (u *uiState) unpinInspector()                  { u.inspectorPinned, u.inspectorPinRef = false, domain.Ref{} }
 func (u *uiState) pinInspector(ref domain.Ref) {
 	u.inspectorOpen, u.inspectorPinned, u.inspectorPinRef = true, true, ref
-}
-
-// toggleExpanded says whether the record is open in the Feed now.
-func (u *uiState) toggleExpanded(id string) bool {
-	u.feedExpanded[id] = !u.feedExpanded[id]
-	return u.feedExpanded[id]
 }
 
 func (u *uiState) countFrame(took time.Duration) {

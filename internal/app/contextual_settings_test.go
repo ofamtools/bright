@@ -9,6 +9,7 @@ import (
 	"bright/internal/keymap"
 	"bright/internal/page"
 	"bright/internal/page/config"
+	"bright/internal/page/picker"
 	"bright/internal/store"
 )
 
@@ -154,12 +155,20 @@ func TestContextualSettingsModalToggleBoolEditFormAndShowAll(t *testing.T) {
 	if rec.BoolProp("value") {
 		t.Fatal("expected selecting bool setting in contextual modal to toggle value from true -> false")
 	}
-	// Modal stays open (reopened) with updated OFF badge so rapid toggling works seamlessly.
+	// Modal stays open in NORMAL mode (must NOT jump back into insert/filter mode) with updated OFF badge.
 	if a.ui.overlay != overlayPicker {
 		t.Fatalf("expected contextual modal to stay open after inline bool toggle, got overlay=%q", a.ui.overlay)
 	}
+	if a.ui.isOverlayInsert() {
+		t.Fatal("expected contextual modal to stay in NORMAL mode after toggling bool setting")
+	}
+	if got := a.filteredPickerItems(); len(got) == 0 || got[0].ID != "ui.tasks_lane_strip" || got[0].Badge != "OFF" {
+		t.Fatalf("expected refreshed OFF badge on ui.tasks_lane_strip in place, got %+v", got)
+	}
 
 	// Select an enum setting (ui.tasks_hub_style) -> opens choice picker matching Config!
+	a.HandleKeyForTest(keymap.Key{Name: "/", Rune: '/'})
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+u"})
 	for _, r := range "ui.tasks_hub_style" {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
@@ -175,7 +184,18 @@ func TestContextualSettingsModalToggleBoolEditFormAndShowAll(t *testing.T) {
 	if !slices.Contains(enumIDs, "modern") || !slices.Contains(enumIDs, "classic") {
 		t.Fatalf("expected enum choices modern/classic, got %v", enumIDs)
 	}
-	// Pick "classic" and confirm the setting updates and reopens contextual settings.
+	// Small enum picker (< 11 items) must start in NORMAL mode, not filter/insert mode.
+	if a.ui.isOverlayInsert() {
+		t.Fatalf("expected small enum picker (%d items) to start in NORMAL mode", len(enumItems))
+	}
+	// Escaping the choice picker must return to contextual settings in NORMAL mode.
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+	if a.ui.overlay != overlayPicker || a.ui.isOverlayInsert() {
+		t.Fatalf("expected esc from enum choice picker to return to contextual settings in NORMAL mode, overlay=%q insert=%v", a.ui.overlay, a.ui.isOverlayInsert())
+	}
+	// Re-open enum choice picker, pick "classic", and confirm it returns to contextual settings in NORMAL mode with updated badge.
+	pickFocused(a)
+	a.HandleKeyForTest(keymap.Key{Name: "/", Rune: '/'})
 	for _, r := range "classic" {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
@@ -187,11 +207,13 @@ func TestContextualSettingsModalToggleBoolEditFormAndShowAll(t *testing.T) {
 	if styleRec.StringProp("value") != "classic" {
 		t.Fatalf("ui.tasks_hub_style = %q, want classic", styleRec.StringProp("value"))
 	}
-	if a.ui.overlay != overlayPicker {
-		t.Fatalf("expected contextual modal to reopen after enum pick, got overlay=%q", a.ui.overlay)
+	if a.ui.overlay != overlayPicker || a.ui.isOverlayInsert() {
+		t.Fatalf("expected contextual modal to stay open in NORMAL mode after enum pick, overlay=%q insert=%v", a.ui.overlay, a.ui.isOverlayInsert())
 	}
 
 	// Select a non-bool/non-enum setting (ui.tasks_hub_page_size, int) -> opens universal record form with zero hidden fields!
+	a.HandleKeyForTest(keymap.Key{Name: "/", Rune: '/'})
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+u"})
 	for _, r := range "ui.tasks_hub_page_size" {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
@@ -211,6 +233,11 @@ func TestContextualSettingsModalToggleBoolEditFormAndShowAll(t *testing.T) {
 		if !slices.Contains(fieldNames, want) {
 			t.Fatalf("universal settings form must expose all fields (zero hidden fields); missing %q in %v", want, fieldNames)
 		}
+	}
+	// Closing the record form must return to contextual settings in NORMAL mode.
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+	if a.ui.overlay != overlayPicker || a.ui.isOverlayInsert() {
+		t.Fatalf("expected esc from setting form to return to contextual settings in NORMAL mode, overlay=%q insert=%v", a.ui.overlay, a.ui.isOverlayInsert())
 	}
 
 	// Verify opt-out setting `ui.contextual_settings = false` defaults modal to showing all settings.
@@ -508,7 +535,7 @@ func TestConfigAndContextualSettingsAgreeOnBoolAndEnumControls(t *testing.T) {
 			}
 
 			// 3. Contextual settings activation matches Config page control.
-			a.activateContextualSetting(rec, "tasks", true)
+			a.activateContextualSetting(rec)
 			switch tc.wantControl {
 			case domain.ControlToggle:
 				if _, ok := effects[0].(page.Patch); !ok {
@@ -540,5 +567,76 @@ func TestConfigAndContextualSettingsAgreeOnBoolAndEnumControls(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestSmallPickerSkipsAutoFilterAndRespectsOptOut(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+	if err := store.SeedDefaults(ctx, st); err != nil {
+		t.Fatalf("seed defaults: %v", err)
+	}
+
+	a := newTestAppWithStore(t, st)
+	a.SetSize(140, 40)
+	a.refreshCacheIfNeeded()
+
+	makeItems := func(n int) []picker.Item {
+		out := make([]picker.Item, n)
+		for i := range n {
+			out[i] = picker.Item{ID: string(rune('a' + i)), Label: string(rune('A' + i))}
+		}
+		return out
+	}
+
+	// 10 items (< 11) must start in NORMAL mode.
+	a.openPicker("Small", "", makeItems(10), nil)
+	if a.ui.isOverlayInsert() {
+		t.Fatal("expected 10-item picker to start in NORMAL mode")
+	}
+	a.closePicker()
+
+	// 11 items (>= 11) starts in filter/INSERT mode.
+	a.openPicker("Large", "", makeItems(11), nil)
+	if !a.ui.isOverlayInsert() {
+		t.Fatal("expected 11-item picker to start in filter/INSERT mode")
+	}
+	a.closePicker()
+
+	// Opt-out ui.picker_auto_filter_min=0 restores auto-filter for small pickers.
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: "ui.picker_auto_filter_min"}, "value", 0); err != nil {
+		t.Fatalf("set opt-out: %v", err)
+	}
+	a.refreshCacheIfNeeded()
+	a.openPicker("OptOut", "", makeItems(3), nil)
+	if !a.ui.isOverlayInsert() {
+		t.Fatal("expected ui.picker_auto_filter_min=0 to start 3-item picker in filter/INSERT mode")
+	}
+}
+
+func TestShiftSpaceInsertsSpaceInInsertMode(t *testing.T) {
+	h := newUI(t)
+	h.a.openPicker("Filter", "", make([]picker.Item, 11), nil)
+	if !h.a.ui.isOverlayInsert() {
+		t.Fatal("expected picker in insert mode")
+	}
+	for _, raw := range [][]byte{
+		[]byte("DO"),
+		[]byte("\x1b[32;2u"),
+		[]byte("NOT"),
+		[]byte("\x1b[27;2;32~"),
+		[]byte("start"),
+	} {
+		for _, k := range keymap.DecodeKeys(raw) {
+			h.a.HandleKeyForTest(k)
+		}
+	}
+	got, _, _ := h.a.typedFilter()
+	if got != "DO NOT start" {
+		t.Fatalf("typed filter = %q, want %q", got, "DO NOT start")
 	}
 }

@@ -531,6 +531,13 @@
       "value": 10,
       "valueType": "int"
     },
+    "ui.picker_auto_filter_min": {
+      "category": "layout",
+      "description": "Minimum number of items in a picker, dropdown, or action list before it starts in filter/insert mode automatically (default 11; fewer items start in normal mode; set 0 to always start in filter mode).",
+      "title": "Picker Auto-Filter Minimum Items",
+      "value": 11,
+      "valueType": "int"
+    },
     "ui.pinned_pages": {
       "category": "ui",
       "description": "Comma-separated page IDs or page:<id> refs pinned permanently to the top bar",
@@ -816,7 +823,7 @@
     },
     "ui.tasks_list": {
       "category": "layout",
-      "description": "What the Tasks page lists: tree (all tasks with their subtasks) or roots (only the root tasks that are not done; l or space opens one with all of its tasks in the same place; there l unfolds, h folds or goes back, and backspace goes back at once; ctrl+w l goes to the hub).",
+      "description": "What the Tasks page lists: tree (all tasks with their subtasks) or roots (telescope into one root task at a time: only the root tasks that are not done; l or space opens one with all of its tasks in the same place; there l unfolds, h folds or goes back, and backspace goes back at once; ctrl+w l goes to the hub).",
       "options": [
         "tree",
         "roots"

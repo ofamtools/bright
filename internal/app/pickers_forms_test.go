@@ -287,6 +287,9 @@ func pickFocused(a *App) {
 func (h *uiHarness) choose(filter, want string) {
 	h.t.Helper()
 	h.choices()
+	if !h.a.ui.isOverlayInsert() && filter != "" {
+		h.press("/")
+	}
 	h.text(filter)
 	got := h.choices()
 	if len(got) == 0 || !strings.Contains(got[0].Label, want) {

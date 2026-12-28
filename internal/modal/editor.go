@@ -17,7 +17,7 @@ func (k Key) char() rune {
 	switch {
 	case k.Rune != 0:
 		return k.Rune
-	case k.Name == "space":
+	case k.Name == "space", k.Name == "shift+space":
 		return ' '
 	case k.Name == "tab":
 		return '\t'

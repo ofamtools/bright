@@ -35,6 +35,8 @@ type DropdownAsk struct {
 	// CanDrill enables tree-walking on rows whose ID starts with "__drill__:".
 	CanDrill bool
 	Trail    []string
+	// NormalStart opens the dropdown in normal mode instead of filter/insert mode.
+	NormalStart bool
 }
 
 // Results emitted by Dropdown via page.Result.
@@ -146,7 +148,7 @@ func DropdownSpec(ask DropdownAsk) page.Spec {
 				selectedOrder:   order,
 				buf:             textedit.New(""),
 				rows:            rows,
-				insertMode:      true,
+				insertMode:      !ask.NormalStart,
 				everything:      ask.Everything,
 				canDrill:        ask.CanDrill,
 				trail:           slices.Clone(ask.Trail),

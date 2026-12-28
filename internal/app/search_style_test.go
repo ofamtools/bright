@@ -27,6 +27,9 @@ func TestEnterOnlyLeavesTheFilter(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h := newUI(t)
 			open(h)
+			if _, typing, on := h.a.typedFilter(); on && !typing {
+				h.press("/")
+			}
 			h.text("a")
 			if name != "page" {
 				h.press("ctrl+n")
@@ -54,6 +57,7 @@ func TestSearchStepsThroughTheMatches(t *testing.T) {
 	h.a.openPicker("Pick", "", []picker.Item{
 		{ID: "1", Label: "One"}, {ID: "2", Label: "Two"}, {ID: "3", Label: "Six"}, {ID: "4", Label: "Two more"},
 	}, nil)
+	h.press("/")
 	h.text("two")
 	if got := len(h.choices()); got != 2 {
 		t.Fatalf("the filter leaves %d rows, want 2", got)

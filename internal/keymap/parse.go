@@ -35,6 +35,8 @@ func ParseKey(token string) (Key, error) {
 		return Key{Name: "insert", Raw: []byte("\x1b[2~")}, nil
 	case "space", "spc":
 		return Key{Name: "space", Rune: ' ', Raw: []byte{' '}}, nil
+	case "shift+space", "s-space", "shift+spc":
+		return Key{Name: "shift+space", Rune: ' ', Raw: []byte("\x1b[32;2u")}, nil
 	case "up":
 		return Key{Name: "up", Raw: []byte("\x1b[A")}, nil
 	case "down":

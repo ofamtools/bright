@@ -78,7 +78,7 @@ func (k Key) LegacyRaw() []byte {
 		return []byte("\x1b[Z")
 	case "backspace":
 		return []byte{0x7f}
-	case "space":
+	case "space", "shift+space":
 		return []byte{' '}
 	case "ctrl+space":
 		return []byte{0x00}
@@ -497,7 +497,7 @@ func decodeKittyCSI(body string, raw []byte) (Key, bool) {
 	if mask == 5 && (cp == '_' || shiftedStr == "95") {
 		full = "ctrl+_"
 	}
-	if mask != 0 {
+	if mask != 0 && !(mask == 1 && cp == 32) {
 		r = 0
 	}
 	if release {
@@ -532,7 +532,7 @@ func decodeModifiedCSI(body string, raw []byte) (Key, bool) {
 					name, r = keyNameForCodepoint(cp)
 				}
 				if name != "" {
-					if mask != 0 {
+					if mask != 0 && !(mask == 1 && cp == 32) {
 						r = 0
 					}
 					full := formatModKey(mod, name)

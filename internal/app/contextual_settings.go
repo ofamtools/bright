@@ -231,103 +231,72 @@ func contextualSettingBadge(rec domain.Record) (badge, color string) {
 
 // openContextualSettingsModal opens the reusable picker/form modal showing settings
 // relevant to the active page (plus global ui.* settings), with inline bool toggling,
-// universal record-form editing for all setting types, and a toggle to show all settings.
+// nested choice/form editing that returns here on save or cancel, and a toggle to show all settings.
 func (a *App) openContextualSettingsModal(pageOverride string, showAll bool) {
-	pageName := strings.TrimSpace(pageOverride)
-	if pageName == "" {
-		pageName = string(a.ui.currentPage())
-	}
+	a.openContextualSettingsModalWithInsert(pageOverride, showAll, true)
+}
+
+func (a *App) openContextualSettingsModalWithInsert(pageOverride string, showAll, startInsert bool) {
+	pageName := cmp.Or(strings.TrimSpace(pageOverride), string(a.ui.currentPage()))
 	focusedKind := ""
 	if rec, ok := a.focusedRecord(); ok {
 		focusedKind = rec.Kind
 	}
-	// Honor opt-out setting `ui.contextual_settings` (default true): when disabled,
-	// default to showing all settings while keeping contextual ones sorted first.
 	if !showAll && pageOverride == "" && !a.ui.settingBool("ui.contextual_settings", true) {
 		showAll = true
 	}
 
-	allSettings := slices.Collect(a.lib.cachedRecords("setting"))
-	scoped, total := contextualSettingsForPage(allSettings, pageName, focusedKind, showAll)
-	renderedNouns := renderedNounSchemasForPage(a.ui.cachedSchemas(), pageName, focusedKind)
-
-	byID := make(map[string]domain.Record, len(allSettings))
-	for _, rec := range allSettings {
-		byID[rec.ID] = rec
-	}
-
-	items := make([]picker.Item, 0, len(scoped)+len(renderedNouns)+2)
-	for _, cs := range scoped {
-		badge, col := contextualSettingBadge(cs.Record)
-		detail := fmt.Sprintf("[%s] %s", cs.Scope, cs.Record.ID)
-		if desc := strings.TrimSpace(cs.Record.StringProp("description")); desc != "" {
-			detail += " · " + desc
+	buildItems := func() []picker.Item {
+		allSettings := slices.Collect(a.lib.cachedRecords("setting"))
+		scoped, total := contextualSettingsForPage(allSettings, pageName, focusedKind, showAll)
+		renderedNouns := renderedNounSchemasForPage(a.ui.cachedSchemas(), pageName, focusedKind)
+		items := make([]picker.Item, 0, len(scoped)+len(renderedNouns)+2)
+		for _, cs := range scoped {
+			badge, col := contextualSettingBadge(cs.Record)
+			detail := fmt.Sprintf("[%s] %s", cs.Scope, cs.Record.ID)
+			if desc := strings.TrimSpace(cs.Record.StringProp("description")); desc != "" {
+				detail += " · " + desc
+			}
+			items = append(items, picker.Item{ID: cs.Record.ID, Label: cs.Record.Title(), Badge: badge, Detail: detail, Color: col})
 		}
-		items = append(items, picker.Item{
-			ID:     cs.Record.ID,
-			Label:  cs.Record.Title(),
-			Badge:  badge,
-			Detail: detail,
-			Color:  col,
-		})
-	}
-
-	for _, sc := range renderedNouns {
-		icon := cmp.Or(strings.TrimSpace(sc.Icon), "◈")
-		plural := cmp.Or(strings.TrimSpace(sc.Plural), sc.Kind)
-		badge := "schema"
-		if strings.EqualFold(sc.Kind, focusedKind) {
-			badge = "focused schema"
+		for _, sc := range renderedNouns {
+			icon, plural := cmp.Or(strings.TrimSpace(sc.Icon), "◈"), cmp.Or(strings.TrimSpace(sc.Plural), sc.Kind)
+			badge := "schema"
+			if strings.EqualFold(sc.Kind, focusedKind) {
+				badge = "focused schema"
+			}
+			detail := fmt.Sprintf("[Rendered Noun Schemas] noun:%s · %d props", sc.Kind, len(sc.Properties))
+			if desc := strings.TrimSpace(sc.Description); desc != "" {
+				detail += " · " + desc
+			}
+			items = append(items, picker.Item{ID: contextualNounPrefix + sc.Kind, Label: fmt.Sprintf("%s %s (%s)", icon, plural, sc.Kind), Badge: badge, Detail: detail, Color: cmp.Or(strings.TrimSpace(sc.Color), "violet")})
 		}
-		detail := fmt.Sprintf("[Rendered Noun Schemas] noun:%s · %d props", sc.Kind, len(sc.Properties))
-		if desc := strings.TrimSpace(sc.Description); desc != "" {
-			detail += " · " + desc
+		if showAll {
+			items = append(items, picker.Item{ID: contextualToggleScopeID, Label: fmt.Sprintf("Filter to %s settings only", cmp.Or(pageName, "page")), Badge: "scope", Detail: "Hide settings belonging to other pages", Color: "cyan"})
+		} else {
+			items = append(items, picker.Item{ID: contextualToggleScopeID, Label: fmt.Sprintf("Show all settings (%d total)", total), Badge: "all", Detail: "Include settings from every page and subsystem", Color: "violet"})
 		}
-		items = append(items, picker.Item{
-			ID:     contextualNounPrefix + sc.Kind,
-			Label:  fmt.Sprintf("%s %s (%s)", icon, plural, sc.Kind),
-			Badge:  badge,
-			Detail: detail,
-			Color:  cmp.Or(strings.TrimSpace(sc.Color), "violet"),
-		})
+		return append(items, picker.Item{ID: contextualOpenConfigSettings, Label: "Open Config -> Settings", Badge: "tab", Detail: "Jump to the full Settings table on the Config page", Color: "blue"})
 	}
-
-	if showAll {
-		items = append(items, picker.Item{
-			ID:     contextualToggleScopeID,
-			Label:  fmt.Sprintf("Filter to %s settings only", cmp.Or(pageName, "page")),
-			Badge:  "scope",
-			Detail: "Hide settings belonging to other pages",
-			Color:  "cyan",
-		})
-	} else {
-		items = append(items, picker.Item{
-			ID:     contextualToggleScopeID,
-			Label:  fmt.Sprintf("Show all settings (%d total)", total),
-			Badge:  "all",
-			Detail: "Include settings from every page and subsystem",
-			Color:  "violet",
-		})
-	}
-	items = append(items, picker.Item{
-		ID:     contextualOpenConfigSettings,
-		Label:  "Open Config -> Settings",
-		Badge:  "tab",
-		Detail: "Jump to the full Settings table on the Config page",
-		Color:  "blue",
-	})
 
 	title := fmt.Sprintf("Settings · %s", cmp.Or(pageName, "global"))
 	if showAll {
 		title = fmt.Sprintf("Settings · All (%s first)", cmp.Or(pageName, "global"))
 	}
-	hint := "enter toggle bool / pick enum / edit setting or noun schema · ctrl+r filter mode · esc close"
-
-	a.openPicker(title, hint, items, func(it picker.Item) {
+	a.openPickerWith(picker.Ask{
+		Title:    title,
+		Hint:     "enter toggle bool / pick enum / edit setting or noun schema · / filter · esc close",
+		Items:    buildItems(),
+		Insert:   startInsert,
+		KeepOpen: true,
+		Reload:   buildItems,
+	}, false, false, func(it picker.Item) {
 		switch it.ID {
 		case contextualToggleScopeID:
-			a.openContextualSettingsModal(pageName, !showAll)
+			a.closePicker()
+			a.openContextualSettingsModalWithInsert(pageName, !showAll, false)
 		case contextualOpenConfigSettings:
+			a.closePicker()
 			a.openHostedPage(pageConfig, config.Tab(3))
 			a.ui.setStatus("Config -> Settings", false)
 		default:
@@ -335,11 +304,9 @@ func (a *App) openContextualSettingsModal(pageOverride string, showAll bool) {
 				a.openContextualNounSchema(kind)
 				return
 			}
-			rec, ok := byID[it.ID]
-			if !ok {
-				return
+			if rec, ok := a.recordByRef(domain.Ref{Kind: "setting", ID: it.ID}); ok {
+				a.activateContextualSetting(rec)
 			}
-			a.activateContextualSetting(rec, pageName, showAll)
 		}
 	})
 }
@@ -351,72 +318,53 @@ func (a *App) openContextualNounSchema(kind string) {
 		a.ui.setStatus("Noun schema not found: "+ref.String(), true)
 		return
 	}
-	a.openRecordForm(rec)
+	a.openRecordFormDialog(rec, true)
 }
 
-func (a *App) activateContextualSetting(rec domain.Record, pageName string, showAll bool) {
+func (a *App) activateContextualSetting(rec domain.Record) {
 	spec, view := domain.SettingValueView(rec, nil)
 	switch domain.ResolveControl(spec, view) {
 	case domain.ControlToggle:
 		nextVal := view.Now != "on"
-		if err := a.runAction("record.set", map[string]any{
-			"kind":  "setting",
-			"id":    rec.ID,
-			"key":   "value",
-			"value": nextVal,
-		}); err != nil {
+		if err := a.runAction("record.set", map[string]any{"kind": "setting", "id": rec.ID, "key": "value", "value": nextVal}); err != nil {
 			a.ui.setStatus(err.Error(), true)
 			return
 		}
-		a.refreshCacheIfNeeded()
+		a.refreshRevealedPicker()
 		a.ui.setStatus(fmt.Sprintf("%s -> %v", rec.Title(), nextVal), false)
-		a.openContextualSettingsModal(pageName, showAll)
 	case domain.ControlChoice:
-		a.openContextualSettingChoices(rec, view, pageName, showAll)
+		a.openContextualSettingChoices(rec, view)
 	default:
-		a.openRecordForm(rec)
+		a.openRecordFormDialog(rec, true)
 	}
 }
 
-func (a *App) openContextualSettingChoices(rec domain.Record, view domain.ValueView, pageName string, showAll bool) {
+func (a *App) openContextualSettingChoices(rec domain.Record, view domain.ValueView) {
 	items := make([]picker.Item, 0, len(view.Choices)+1)
 	for _, opt := range view.Choices {
 		badge, col := "enum", opt
 		if opt == view.Now {
 			badge, col = "current", "emerald"
 		}
-		items = append(items, picker.Item{
-			ID:    opt,
-			Label: opt,
-			Badge: badge,
-			Color: col,
-		})
+		items = append(items, picker.Item{ID: opt, Label: opt, Badge: badge, Color: col})
 	}
-	items = append(items, picker.Item{
-		ID:     contextualEditRecordChoiceID,
-		Label:  "Edit full setting record…",
-		Badge:  "form",
-		Detail: "Open universal form with all setting properties",
-		Color:  "cyan",
-	})
-	title := fmt.Sprintf("Set %s", cmp.Or(rec.Title(), rec.ID))
-	a.openPicker(title, "enter pick value · esc close", items, func(it picker.Item) {
+	items = append(items, picker.Item{ID: contextualEditRecordChoiceID, Label: "Edit full setting record…", Badge: "form", Detail: "Open universal form with all setting properties", Color: "cyan"})
+	a.openPickerWith(picker.Ask{
+		Title:  fmt.Sprintf("Set %s", cmp.Or(rec.Title(), rec.ID)),
+		Hint:   "enter pick value · esc back",
+		Items:  items,
+		Insert: true,
+	}, true, true, func(it picker.Item) {
 		if it.ID == contextualEditRecordChoiceID {
-			a.openRecordForm(rec)
+			a.openRecordFormDialog(rec, true)
 			return
 		}
-		if err := a.runAction("record.set", map[string]any{
-			"kind":  "setting",
-			"id":    rec.ID,
-			"key":   "value",
-			"value": it.ID,
-		}); err != nil {
+		if err := a.runAction("record.set", map[string]any{"kind": "setting", "id": rec.ID, "key": "value", "value": it.ID}); err != nil {
 			a.ui.setStatus(err.Error(), true)
 			return
 		}
-		a.refreshCacheIfNeeded()
+		a.refreshRevealedPicker()
 		a.ui.setStatus(fmt.Sprintf("%s -> %s", cmp.Or(rec.Title(), rec.ID), it.ID), false)
-		a.openContextualSettingsModal(pageName, showAll)
 	})
 }
 

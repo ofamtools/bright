@@ -178,7 +178,7 @@ func (p *Page) hint() string {
 		if p.topicsOn() {
 			fix = " · c change topic"
 		}
-		return "h/l older, newer · j/k scroll" + fix + " · enter Feed" + esc + rest
+		return "h/l older, newer · j/k scroll · space expand" + fix + " · enter Feed" + esc + rest
 	case stopBadges:
 		return "h/l badge · enter open it · j/k up, down" + esc + rest
 	case stopTopics:

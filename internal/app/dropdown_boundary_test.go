@@ -40,6 +40,8 @@ func openTags(t *testing.T, tags ...string) *uiHarness {
 	}
 	h.focus(ref.Kind, ref.ID)
 	h.press("#")
+	h.wantDropdown(false)
+	h.press("/")
 	h.wantDropdown(true)
 	return h
 }
@@ -391,6 +393,8 @@ func TestDraftMultiSelectCommitsToTheForm(t *testing.T) {
 	h.fill("My gizmo", "title")
 	h.toField("parts")
 	h.press("enter")
+	h.wantDropdown(false)
+	h.press("/")
 	h.wantDropdown(true)
 	h.text("spring")
 	h.press("tab", "ctrl+u")

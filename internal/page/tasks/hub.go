@@ -645,20 +645,20 @@ func (p *Page) activateHubRow(s page.Snapshot) []page.Effect {
 	}
 }
 
-// expandHubRow flips a boxed thread card into the 70x70 Card modal (clearing unread),
-// or expands other rows inline. Rows with nothing to expand open them.
+// expandHubRow opens the 70x70 Card modal for turn and pane rows (clearing unread on turns),
+// or expands other rows inline. Lanes and runs open their live pane or record.
 func (p *Page) expandHubRow(s page.Snapshot) []page.Effect {
 	f := p.Facts(s)
 	if !f.HasFocused || f.Focused.Kind == "task" {
 		return nil
 	}
 	switch f.Focused.Kind {
-	case "lane", "run", "pane":
+	case "lane", "run":
 		return p.activateHubRow(s)
+	case "pane":
+		return []page.Effect{page.OpenModal{Kind: "card", Record: f.Focused}}
 	case "turn":
-		if p.hubTab == threadTab && threadCardsEnabled(s) {
-			return p.flipThreadCard(f.Focused)
-		}
+		return p.flipThreadCard(f.Focused)
 	}
 	return p.toggleHubRow(f.Focused)
 }

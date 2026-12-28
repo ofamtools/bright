@@ -25,6 +25,7 @@ type Ask struct {
 	RowKeys     []RowKey
 	EnterLabel  string        // what enter does, in the footer of a list with row keys
 	Reload      func() []Item // the current rows, for Refresh
+	KeepOpen    bool          // shell leaves the picker open when an item is picked
 }
 
 // RowKey is an extra NORMAL mode key of one list. It answers with RowKeyed and leaves the

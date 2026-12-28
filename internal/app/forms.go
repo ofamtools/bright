@@ -175,7 +175,9 @@ func (u *uiState) recordFields(rec domain.Record) []form.Field {
 	})
 }
 
-func (a *App) openRecordForm(rec domain.Record) {
+func (a *App) openRecordForm(rec domain.Record) { a.openRecordFormDialog(rec, false) }
+
+func (a *App) openRecordFormDialog(rec domain.Record, nest bool) {
 	if fresh, err := a.store.Get(context.Background(), rec.Ref()); err == nil {
 		rec = fresh
 	}
@@ -186,7 +188,7 @@ func (a *App) openRecordForm(rec domain.Record) {
 			startIdx = idx
 		}
 	}
-	a.openFormDialog(form.Ask{Record: rec, Fields: fields, StartIdx: startIdx}, false, nil)
+	a.openFormDialog(form.Ask{Record: rec, Fields: fields, StartIdx: startIdx}, nest, nil)
 }
 
 func (a *App) openFieldDropdown(fieldIdx int, fld form.Field, multi bool) {
@@ -620,7 +622,10 @@ func (a *App) customProperty() {
 		rec := a.ensureFocusedFSRecord(rec)
 		a.runAction("record.set", map[string]any{"kind": rec.Kind, "id": rec.ID, "key": v["key"], "value": v["value"]})
 		if _, isErr := a.ui.status(); !isErr {
-			a.openRecordForm(rec)
+			if fp, ok := a.over.activeFormPage(); ok && fp.Record().Ref() == rec.Ref() {
+				a.closeModal()
+			}
+			a.openRecordFormDialog(rec, a.over.dialogOpen())
 		}
 	})
 }
