@@ -85,6 +85,21 @@ func Read(s page.Snapshot) Index {
 	return idx
 }
 
+// StartsFolded says which tasks of the outliner start folded: those with a dispatch time. A task
+// that merely has a run or a pane linked to it stays open. It is nil when the setting is off.
+func StartsFolded(s page.Snapshot) func(taskID string) bool {
+	if !Enabled(s) {
+		return nil
+	}
+	sent := map[string]bool{}
+	for _, t := range safeRecords(s, "task") {
+		if domain.IsTaskDispatched(t, nil) {
+			sent[t.ID] = true
+		}
+	}
+	return func(id string) bool { return sent[id] }
+}
+
 // IsDispatched reports whether taskID itself has been dispatched.
 func (idx Index) IsDispatched(taskID string) bool {
 	return idx.dispatched[strings.TrimSpace(taskID)]

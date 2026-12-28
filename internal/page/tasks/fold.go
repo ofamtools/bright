@@ -286,11 +286,8 @@ func (p *Page) shouldGroupDoneBottom(modalOpen bool, s page.Snapshot) bool {
 }
 
 func (p *Page) collapsedFn(s page.Snapshot) func(string) bool {
-	if !dispatched.Enabled(s) {
-		return p.b.isCollapsed
-	}
-	idx := dispatched.Read(s)
-	return func(id string) bool { return p.b.isCollapsedFor(id, idx.IsDispatched) }
+	starts := dispatched.StartsFolded(s)
+	return func(id string) bool { return p.b.isCollapsedFor(id, starts) }
 }
 
 func (p *Page) foldViewFor(base []domain.Record, modalOpen bool, s page.Snapshot) taskFoldView {
