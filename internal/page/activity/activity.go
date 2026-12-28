@@ -1,56 +1,104 @@
 // Package activity is the unified chronological Activity & Background History page:
 // a reverse-chronological timeline of summary reports, pipeline runs, agent turns,
 // and captured signals with category filtering, search, and a right-hand detail preview.
+// How it looks is in view.json.
 package activity
 
 import (
-	"slices"
+	"cmp"
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"strings"
 	"time"
 
 	"bright/internal/domain"
 	"bright/internal/page"
-	"bright/internal/page/list"
+	"bright/internal/page/declarative"
+	"bright/internal/page/refpill"
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
+	"bright/internal/tui/presenter"
+	"bright/internal/tui/value"
 	"bright/internal/view"
 )
+
+//go:embed view.json
+var viewJSON []byte
 
 // The views that say what Activity shows of a turn: in its row, and in the detail.
 const (
 	turnLineView = "turn.line"
 	turnOpenView = "turn.open"
+
+	minW, minH       = 32, 10
+	listChrome       = 7
+	splitMinContentW = 92
+	rowTitleFrom     = 26 // 2 star + 8 time + 1 + 12 status + 1 + 2 icon
 )
 
 // Page holds the strictly encapsulated UI state for the Activity page.
 type Page struct {
-	rows         list.List
+	host         *declarative.Host
 	category     category
 	search       *searchbox.Box
 	lastW, lastH int
-	wake         time.Time
 	reports      domain.ReportTurns // the turn that each report on screen is about
+	entries      []entry
+	ruler        *render.Screen
 }
-
-// WakeAt asks for a redraw while the duration of a running pipeline is on the screen.
-func (p *Page) WakeAt() time.Time { return p.wake }
 
 // Spec registers the Activity page and its non-clashing page-local keybindings.
 func Spec() page.Spec {
+	key := func(name string, in page.Intent) page.Key {
+		return page.Key{Name: name, Mode: "normal", EndsCount: true, Intent: in}
+	}
 	return page.Spec{
-		New: func() page.Page { return &Page{search: searchbox.New()} },
+		New: func() page.Page { return newPage() },
 		Keys: []page.Key{
-			{Name: "enter", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "open"}},
-			{Name: "f", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "filter"}},
-			{Name: "tab", Mode: "normal", EndsCount: true, Intent: page.Column{Step: 1}},
-			{Name: "backtab", Mode: "normal", EndsCount: true, Intent: page.Column{Step: -1}},
-			{Name: "r", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "refresh"}},
-			{Name: "R", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "refresh_all"}},
+			key("enter", page.Command{Name: "open"}),
+			key("f", page.Command{Name: "filter"}),
+			key("tab", page.Column{Step: 1}),
+			key("backtab", page.Column{Step: -1}),
+			key("r", page.Command{Name: "refresh"}),
+			key("R", page.Command{Name: "refresh_all"}),
 		},
 	}
 }
 
+func newPage() *Page {
+	p := &Page{}
+	p.ensure()
+	return p
+}
+
+func (p *Page) ensure() {
+	if p.search == nil {
+		p.search = searchbox.New()
+	}
+	if p.ruler == nil {
+		p.ruler = render.NewScreen(1, 1)
+	}
+	if p.host != nil {
+		return
+	}
+	p.host = declarative.New(declarative.Spec{
+		View: viewJSON, Arrange: presenter.NewList,
+		MinW: minW, MinH: minH, Chrome: listChrome, Stays: true,
+		Read: p.read, Do: p.do,
+		Painters: map[string]declarative.Painter{
+			"dots":        p.drawDots,
+			"detailDots":  p.drawDetailDots,
+			"previewBody": p.drawPreviewBody,
+		},
+	})
+}
+
 // Category returns a command that switches directly to category index (0=All..4=Signals).
 func Category(index int) page.Command { return page.Command{Name: "category", N: index} }
+
+// WakeAt asks for a redraw while the duration of a running pipeline is on the screen.
+func (p *Page) WakeAt() time.Time { p.ensure(); return p.host.WakeAt() }
 
 func (p *Page) searchText() string {
 	if p.search == nil {
@@ -66,8 +114,19 @@ func (p *Page) searchFacts() *page.SearchBox {
 	return p.search.Facts()
 }
 
-func (p *Page) timeline(s page.Snapshot) timeline {
-	return collectTitled(s, p.category, p.searchText(), func(rec domain.Record) string { return p.titleOf(rec, s) })
+func (p *Page) previewWidth(w int) int {
+	if cw := w - 6; cw >= splitMinContentW {
+		return max(34, min(52, cw*38/100))
+	}
+	return 0
+}
+
+func (p *Page) listWidth(w int) int {
+	cw := w - 6
+	if pw := p.previewWidth(w); pw > 0 {
+		return cw - pw - 3
+	}
+	return cw
 }
 
 // viewsOf are the IDs of the views that draw a row and the detail beside it, "" where no
@@ -76,7 +135,7 @@ func (p *Page) viewsOf(rec domain.Record, s page.Snapshot) (row, detail string) 
 	switch rec.Kind {
 	case "turn":
 		row = view.ShapedID(s, rec.Kind, "line", turnLineView)
-		if _, _, shown := splitLayout(render.Rect{W: p.lastW, H: p.lastH}); shown {
+		if p.previewWidth(p.lastW) > 0 {
 			detail = view.ShapedID(s, rec.Kind, "open", turnOpenView)
 		}
 	case "summary_report":
@@ -86,121 +145,125 @@ func (p *Page) viewsOf(rec domain.Record, s page.Snapshot) (row, detail string) 
 	return row, detail
 }
 
-func (p *Page) settle(s page.Snapshot) {
-	if !fits(p.lastW, p.lastH) {
-		return
+// titleOf is the title of a row. A report is titled by the newest turn that it is about, as
+// that turn's view says it (turn.title); the turn is looked up once per report.
+func (p *Page) titleOf(rec domain.Record, s page.Snapshot) string {
+	if rec.Kind != "summary_report" {
+		return rec.Title()
 	}
-	tl := p.timeline(s)
-	p.rows.Settle(len(tl.entries), listAvail(p.lastH))
+	turn, about := p.reports.Newest(s.Epoch(), rec, s.Records("turn"))
+	return view.ReportTitle(s, rec, turn, about, "activity", nil)
 }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
+	p.ensure()
 	extra := map[string]string{"category": p.category.key()}
 	if !enabled(s) {
 		extra["disabled"] = "true"
 		return page.Facts{
-			Badge:  page.Badge{Text: "≡ Activity (off)", Color: "muted"},
-			Search: p.searchFacts(), ModeFor: "*",
-			Cursor: page.Cursor{Chrome: listChrome, RowHeight: 1, HasViewport: true, InHistory: true},
-			Extra:  extra,
+			Badge: page.Badge{Text: "≡ Activity (off)", Color: "muted"}, Search: p.searchFacts(), ModeFor: "*",
+			Cursor: page.Cursor{Chrome: listChrome, RowHeight: 1, HasViewport: true, InHistory: true}, Extra: extra,
 		}
 	}
-
-	tl := p.timeline(s)
-	n := len(tl.entries)
-	at := p.rows.At(n)
-	vt, vb := p.rows.ViewRange(n)
-	f := page.Facts{
-		Badge:  page.Badge{Text: "≡ Activity · " + p.category.label(), Color: "cyan"},
-		Search: p.searchFacts(), ModeFor: "*",
-		Cursor: page.Cursor{
-			At:          at,
-			Size:        n,
-			Chrome:      listChrome,
-			RowHeight:   1,
-			ViewTop:     vt,
-			ViewBottom:  vb,
-			HasViewport: true,
-			InHistory:   true,
-		},
-		Extra: extra,
-	}
-	if n > 0 {
-		f.Focused, f.HasFocused = tl.entries[at].rec, true
+	f := p.host.Facts(s)
+	f.Badge, f.Search, f.ModeFor, f.Extra = page.Badge{Text: "≡ Activity · " + p.category.label(), Color: "cyan"}, p.searchFacts(), "*", extra
+	if f.HasFocused {
 		f.Extra["focused"] = "true"
 		f.View, f.DetailView = p.viewsOf(f.Focused, s)
 	}
 	return f
 }
 
-func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
+func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect { p.ensure(); return p.host.Do(in, s) }
+
+func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
+	p.ensure()
+	p.lastW, p.lastH = c.Area.W, c.Area.H
+	p.host.Draw(c, s)
+}
+
+func (p *Page) Keep(s page.Snapshot) any {
+	p.ensure()
+	own := []value.Field{declarative.Text("category", p.category.key())}
+	if q := p.searchText(); q != "" {
+		own = append(own, declarative.Text("search", q))
+	}
+	return p.host.Keep(s, own...)
+}
+
+func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
+	p.ensure()
+	var k struct {
+		Category string `json:"category"`
+		Search   string `json:"search"`
+	}
+	if page.ReadKept(raw, &k) {
+		for c := catAll; c < catCount; c++ {
+			if c.key() == k.Category {
+				p.category = c
+			}
+		}
+		p.search.Return(k.Search)
+	}
+	p.host.Resume(raw, s)
+}
+
+func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 	switch in := in.(type) {
-	case page.Select:
-		tl := p.timeline(s)
-		p.rows.Select(in.Index, len(tl.entries))
-		p.settle(s)
+	case page.Settle:
+		p.lastW, p.lastH = in.W, in.H
 	case page.Click:
 		switch in.Kind {
 		case "tab":
-			return p.setCategory(in.Index, s)
+			for c := catAll; c < catCount; c++ {
+				if c.key() == in.ID {
+					return p.setCategory(int(c)), true
+				}
+			}
+			return p.setCategory(in.Index), true
 		case "row":
-			tl := p.timeline(s)
-			p.rows.Select(in.Index, len(tl.entries))
-			p.settle(s)
+			if in.Double {
+				p.host.Do(page.Select{Index: in.Index}, s)
+				return nil, true
+			}
+		default:
+			return nil, true
 		}
-	case page.JumpRoot:
-		tl := p.timeline(s)
-		if n := len(tl.entries); n > 0 {
-			cur := p.rows.At(n)
-			next := list.JumpRootIndex(cur, n, in.Delta, func(i int) bool {
-				return i == 0 || entryDay(tl.entries[i]) != entryDay(tl.entries[i-1])
-			})
-			p.rows.Select(next, n)
-			p.settle(s)
-		}
+	case page.Wheel:
+		return nil, true
 	case page.Column:
-		return p.setCategory(int(p.category)+in.Step, s)
+		return p.setCategory(int(p.category) + in.Step), true
 	case page.Show:
 		if !enabled(s) || in.Record.Ref().IsZero() {
-			return nil
+			return nil, true
 		}
-		ref := in.Record.Ref()
-		tl := p.timeline(s)
-		idx := slices.IndexFunc(tl.entries, func(e entry) bool { return e.rec.Ref() == ref })
-		if idx < 0 && p.category != catAll {
+		key := in.Record.Ref().String()
+		if !p.host.Focus(key) && p.category != catAll {
 			p.category = catAll
-			tl = p.timeline(s)
-			idx = slices.IndexFunc(tl.entries, func(e entry) bool { return e.rec.Ref() == ref })
+			p.host.Reset()
+			p.host.Refresh(s)
+			p.host.Focus(key)
 		}
-		if idx >= 0 {
-			p.rows.Select(idx, len(tl.entries))
-			p.settle(s)
-		}
+		return nil, true
 	case page.Search:
-		if p.search == nil {
-			p.search = searchbox.New()
-		}
 		if p.search.Do(in) {
-			p.rows.Reset()
+			p.host.Reset()
 		}
-		p.settle(s)
-	case page.Settle:
-		p.lastW, p.lastH = in.W, in.H
-		p.settle(s)
+		return nil, true
 	case page.Command:
-		return p.command(in, s)
+		return p.command(in, s), true
 	case page.Finished:
 		if in.Err != nil {
-			return []page.Effect{page.Status{Text: in.Action + ": " + in.Err.Error(), IsErr: true}}
+			return []page.Effect{page.Status{Text: in.Action + ": " + in.Err.Error(), IsErr: true}}, true
 		}
+		return nil, true
 	}
-	return nil
+	return nil, false
 }
 
-func (p *Page) setCategory(index int, s page.Snapshot) []page.Effect {
+func (p *Page) setCategory(index int) []page.Effect {
 	p.category = wrapCategory(index)
-	p.rows.Reset()
-	p.settle(s)
+	p.host.Reset()
 	return []page.Effect{page.Status{Text: "Activity filter -> " + p.category.label()}}
 }
 
@@ -210,16 +273,13 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		if !enabled(s) {
 			return []page.Effect{page.Open{Ref: domain.Ref{Kind: "setting", ID: "ui.activity_page"}}}
 		}
-		tl := p.timeline(s)
-		if len(tl.entries) == 0 {
-			return nil
+		if i, ok := p.host.Current(); ok {
+			return []page.Effect{page.Open{Ref: p.host.Record(i).Ref()}}
 		}
-		rec := tl.entries[p.rows.At(len(tl.entries))].rec
-		return []page.Effect{page.Open{Ref: rec.Ref()}}
 	case "filter":
-		return p.setCategory(int(p.category)+1, s)
+		return p.setCategory(int(p.category) + 1)
 	case "category":
-		return p.setCategory(c.N, s)
+		return p.setCategory(c.N)
 	case "refresh":
 		return p.refreshFocused(s)
 	case "refresh_all":
@@ -232,11 +292,11 @@ func (p *Page) refreshFocused(s page.Snapshot) []page.Effect {
 	if !enabled(s) {
 		return []page.Effect{page.Status{Text: "Activity page disabled (setting:ui.activity_page=false)"}}
 	}
-	tl := p.timeline(s)
-	if len(tl.entries) == 0 {
+	i, ok := p.host.Current()
+	if !ok {
 		return []page.Effect{page.Run{Action: "summary.refresh"}}
 	}
-	rec := tl.entries[p.rows.At(len(tl.entries))].rec
+	rec := p.host.Record(i)
 	switch rec.Kind {
 	case "run":
 		if pipeID := rec.StringProp("pipelineId"); pipeID != "" {
@@ -252,4 +312,122 @@ func (p *Page) refreshFocused(s page.Snapshot) []page.Effect {
 		}
 	}
 	return []page.Effect{page.Run{Action: "summary.refresh"}}
+}
+
+func (p *Page) read(s page.Snapshot) declarative.Reading {
+	if !enabled(s) {
+		p.entries = nil
+		return declarative.Reading{Values: func() []value.Field { return []value.Field{declarative.Flag("disabled", true)} }}
+	}
+	tl := collectTitled(s, p.category, p.searchText(), func(rec domain.Record) string { return p.titleOf(rec, s) })
+	p.entries = tl.entries
+	out := declarative.Reading{Values: func() []value.Field { return p.pageValues(tl) }}
+	for idx, e := range tl.entries {
+		if e.rec.Kind == "run" && s.Run(e.rec).Ticking {
+			out.Wake = s.Now().Add(time.Second)
+		}
+		i, ent := idx, e
+		out.Lines = append(out.Lines, declarative.Line{
+			Key: ent.rec.Ref().String(), Section: entryDay(ent), Record: ent.rec,
+			Values: func() []value.Field { return p.rowValues(i, ent, s) },
+		})
+	}
+	return out
+}
+
+func (p *Page) pageValues(tl timeline) []value.Field {
+	summary := fmt.Sprintf("  %d events", tl.counts[catAll])
+	if tl.running > 0 {
+		summary += fmt.Sprintf(" · %d active", tl.running)
+	}
+	if tl.failed > 0 {
+		summary += fmt.Sprintf(" · %d failed", tl.failed)
+	}
+	q := strings.TrimSpace(p.searchText())
+	emptyMsg := "No activity recorded yet. Summary reports, runs, turns, and signals appear here newest-first. Press r to refresh."
+	if q != "" {
+		emptyMsg = fmt.Sprintf("No %s activity matches %q — press esc to clear search or f to switch category.", strings.ToLower(p.category.label()), q)
+	} else if p.category != catAll {
+		emptyMsg = fmt.Sprintf("No %s activity yet — press f/tab for All activity or r to refresh.", p.category.label())
+	}
+	tab := func(name string, c category) value.Field {
+		return declarative.Text(name, fmt.Sprintf(" %s (%d) ", c.label(), tl.counts[c]))
+	}
+	return []value.Field{
+		declarative.Flag("disabled", false), declarative.Text("cat", p.category.key()), declarative.Text("summary", summary),
+		declarative.Flag("searching", q != ""), declarative.Text("filterBadge", fmt.Sprintf(" FILTER: %s · esc clear ", q)),
+		declarative.Text("emptyMsg", emptyMsg),
+		tab("tabAll", catAll), tab("tabSummaries", catSummaries), tab("tabTurns", catTurns), tab("tabRuns", catRuns), tab("tabSignals", catSignals),
+	}
+}
+
+func (p *Page) rowValues(idx int, e entry, s page.Snapshot) []value.Field {
+	icon, colName := s.Style(e.rec.Kind)
+	icon, colName = cmp.Or(icon, "◆"), cmp.Or(colName, "dim")
+	lw := max(rowTitleFrom+16, p.listWidth(p.lastW))
+	end := page.DrawRightDots(p.ruler, rowTitleFrom+12, lw, -1, e.rec, 0, render.Palette{}, s)
+	title := p.titleOf(e.rec, s)
+
+	fields := []value.Field{
+		declarative.Flag("odd", idx%2 == 1), declarative.Flag("starred", s.Starred(e.rec)),
+		declarative.Text("when", formatRelative(e.at, s.Now())),
+		declarative.Toned("status", statusGlyph(e.status)+" "+e.status, e.statusColor),
+		declarative.Toned("icon", icon, colName), declarative.Text("title", title), declarative.Text("summary", e.summary),
+		declarative.Flag("showSummary", e.summary != "" && end-rowTitleFrom >= 46),
+		{Name: "dotsW", Value: value.IntOf(max(0, lw-end))},
+		declarative.Toned("kindLabel", strings.ToUpper(strings.ReplaceAll(e.rec.Kind, "_", " ")), colName),
+		declarative.Text("statusBadge", " "+e.status+" "), declarative.Text("statusTone", e.statusColor),
+	}
+	if pw := p.previewWidth(p.lastW) - 4; pw >= 12 {
+		if tLines := render.Wrap(title, pw); len(tLines) > 0 {
+			fields = append(fields, declarative.Text("previewTitle1", tLines[0]))
+			if len(tLines) > 1 {
+				fields = append(fields, declarative.Text("previewTitle2", tLines[1]))
+			}
+		}
+		if n := page.DrawDetailDots(p.ruler, 0, -1, pw, e.rec, 0, render.Palette{}, s); n > 0 {
+			fields = append(fields, value.Field{Name: "detailDotsH", Value: value.IntOf(n)})
+		}
+		for i, mr := range entryMeta(e, s) {
+			if i > 10 {
+				break
+			}
+			fields = append(fields,
+				declarative.Text(fmt.Sprintf("m%dk", i), mr.label),
+				declarative.Toned(fmt.Sprintf("m%dv", i), mr.value, cmp.Or(mr.color, "dim")),
+				declarative.Flag(fmt.Sprintf("m%db", i), mr.color != ""),
+			)
+		}
+	}
+	return fields
+}
+
+func (p *Page) drawDots(at declarative.Place) {
+	if at.Line >= 0 && at.Line < len(p.entries) {
+		page.DrawRightDots(at.Canvas.Screen, at.Rect.X+rowTitleFrom+12, at.Rect.X+at.Rect.W, at.Rect.Y, p.host.Record(at.Line), at.Back, at.Canvas.Palette, at.Snapshot)
+	}
+}
+
+func (p *Page) drawDetailDots(at declarative.Place) {
+	if at.Line >= 0 && at.Line < len(p.entries) && at.Rect.W > 0 && at.Rect.H > 0 {
+		page.DrawDetailDots(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, p.host.Record(at.Line), at.Back, at.Canvas.Palette, at.Snapshot)
+	}
+}
+
+func (p *Page) drawPreviewBody(at declarative.Place) {
+	if at.Line < 0 || at.Line >= len(p.entries) || at.Rect.W < 8 || at.Rect.H < 1 {
+		return
+	}
+	pal, pills := at.Canvas.Palette, refpill.For(at.Snapshot)
+	lines := view.Rich(at.Snapshot, pills, entryPreviewText(p.entries[at.Line], at.Snapshot), at.Rect.W)
+	for i := 0; i < at.Rect.H && i < len(lines); i++ {
+		more := ""
+		if i == at.Rect.H-1 && len(lines) > at.Rect.H {
+			more = fmt.Sprintf(" (+%d more)", len(lines)-at.Rect.H)
+		}
+		end := lines[i].Draw(at.Canvas.Screen, at.Rect.X, at.Rect.Y+i, at.Rect.W-len(more), pills, refpill.Look{FG: pal.TextDim, BG: at.Back, Cut: true}, pal)
+		if more != "" {
+			at.Canvas.Screen.DrawTruncated(end, at.Rect.Y+i, at.Rect.X+at.Rect.W-end, more, pal.Muted, at.Back, 0)
+		}
+	}
 }
