@@ -74,7 +74,7 @@ func (p *Page) startListRename(rec domain.Record, trigger string, created bool) 
 	if trigger == "i" {
 		p.editBuf.SetCursor(0)
 	}
-	p.listsFocus = true
+	p.listsFocus = !p.modal
 	return []page.Effect{page.Mode{Insert: true}}
 }
 

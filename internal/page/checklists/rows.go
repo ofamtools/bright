@@ -202,11 +202,12 @@ func (p *Page) tree(s page.Snapshot) (look, []row) {
 
 // readItems is what the items panel shows.
 func (p *Page) readItems(s page.Snapshot) declarative.Reading {
-	active, hasList := p.activeList(p.visibleLists(s))
-	onItems := hasList && !p.listsFocus
+	lists := p.visibleLists(s)
+	active, hasList := p.activeList(lists)
+	onItems := hasList && !p.isListsFocused(lists)
 	l, rows := p.tree(s)
 	p.texts = make([]declarative.Painter, len(rows))
-	out := declarative.Reading{Away: !onItems || p.editing == editListStates, Lines: make([]declarative.Line, len(rows))}
+	out := declarative.Reading{Away: !onItems || p.editing == editListStates || p.modal && p.editing == editListTitle, Lines: make([]declarative.Line, len(rows))}
 	if s.Flag("ui.checklists_sticky_ancestors", true) && p.editing != editListStates {
 		out.Pins = 3
 	}
@@ -360,7 +361,10 @@ func (p *Page) readFrame(s page.Snapshot) declarative.Reading {
 	active, hasList := p.activeList(lists)
 	return declarative.Reading{Values: func() []value.Field {
 		w, _ := p.frame.Size()
-		out := []value.Field{declarative.Flag("split", w >= 64 && s.Flag("ui.checklists_split", true)), declarative.Flag("onLists", p.isListsFocused(lists))}
+		out := []value.Field{
+			declarative.Flag("split", w >= 64 && s.Flag("ui.checklists_split", true)), declarative.Flag("onLists", p.isListsFocused(lists)),
+			declarative.Flag("editing", p.editing != editNone), declarative.Flag("titleEditing", p.editing == editListTitle),
+		}
 		if hasList {
 			out = append(out, declarative.Text("title", ChecklistTitle(active)))
 		}

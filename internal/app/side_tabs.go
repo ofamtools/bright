@@ -403,7 +403,7 @@ func (a *App) sideTabRecord() (domain.Record, bool) {
 // sideTabTakes handles an action that would reach past the list, into the page beside it, and
 // one that needs a record when the row has none.
 func (a *App) sideTabTakes(actionID string, args map[string]any) bool {
-	if !a.sideTabs.hasKeys() || a.ui.tasksModalOpen() {
+	if !a.sideTabs.hasKeys() || a.ui.inlineModalOpen() {
 		return false
 	}
 	spec, _ := a.catalog.Get(actionID)

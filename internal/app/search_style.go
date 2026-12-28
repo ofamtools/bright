@@ -88,7 +88,7 @@ func (a *App) typedFilter() (text string, typing, on bool) {
 			return f.Search.Text, f.Editing, true
 		}
 		return "", false, false
-	case overlayNone, overlayTasks:
+	case overlayNone, overlayTasks, overlayChecklist:
 		return a.searchBox().Text, a.ui.isSearchEditing(), true
 	}
 	return "", false, false

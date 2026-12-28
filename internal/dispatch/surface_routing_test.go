@@ -26,7 +26,7 @@ func surfaceBefore(id string) catalog.Surface {
 		"pane.attach", "pane.detach", "pane.cycle_layout", "pane.zoom", "pane.switch_workspace", "pane.cycle_view", "pane.toggle_expand",
 		"turn.toggle_expand", "turn.cycle_view", "turn.toggle_replies", "summary.toggle_replies", "turn.open_pane",
 		"app.upgrade", "today.open_page", "today.open_modal",
-		"task.fold", "task.open_list", "task.leave_list", "checklist_item.fold",
+		"task.fold", "task.open_list", "task.leave_list", "checklist_item.fold", "checklist.new_modal",
 		"picker.open", "picker.cycle_start_mode", "picker.toggle_noun_view",
 	}, id) {
 		return catalog.WindowOnly

@@ -11,6 +11,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/keymap"
+	"bright/internal/page"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
@@ -25,6 +26,24 @@ type prefixItem struct {
 	asAttachment bool
 	next         string // tab writes this and the popup stays open, for a folder or a noun
 	picksRef     bool   // opens the picker for references
+	runAction    func() // inline editor slash command trigger
+}
+
+type scoredPrefix struct {
+	item  prefixItem
+	score int
+}
+
+func topPrefixItems(hits []scoredPrefix, limit int) []prefixItem {
+	slices.SortStableFunc(hits, func(a, b scoredPrefix) int {
+		return cmp.Or(cmp.Compare(b.score, a.score), cmp.Compare(a.item.label, b.item.label))
+	})
+	n := min(len(hits), limit)
+	out := make([]prefixItem, n)
+	for i := range n {
+		out[i] = hits[i].item
+	}
+	return out
 }
 
 // inputPrefixState holds strictly encapsulated state for the popup of the sigils @ / $ #
@@ -38,60 +57,46 @@ type inputPrefixState struct {
 }
 
 func newInputPrefixState() *inputPrefixState { return &inputPrefixState{} }
-
-func (s *inputPrefixState) isActive() bool { return s != nil && s.active && len(s.items) > 0 }
-
-func (s *inputPrefixState) close() {
-	if s == nil {
-		return
-	}
-	s.active = false
-	s.items = nil
-	s.idx = 0
-}
-
-func (s *inputPrefixState) dismiss() {
-	if s == nil {
-		return
-	}
-	s.dismissedToken = prefixTokenKey(s.match)
-	s.close()
-}
-
+func (s *inputPrefixState) isActive() bool   { return s != nil && s.active && len(s.items) > 0 }
 func (s *inputPrefixState) clearDismissed() {
 	if s != nil {
 		s.dismissedToken = ""
 	}
 }
-
 func (s *inputPrefixState) isDismissed(m domain.InputPrefixMatch) bool {
 	return s != nil && s.dismissedToken == prefixTokenKey(m)
 }
-
-func (s *inputPrefixState) move(delta int) {
-	if s == nil || len(s.items) == 0 {
-		return
-	}
-	n := len(s.items)
-	s.idx = ((s.idx+delta)%n + n) % n
-}
-
-func (s *inputPrefixState) selected() (prefixItem, bool) {
-	if s == nil || !s.active || len(s.items) == 0 {
-		return prefixItem{}, false
-	}
-	return s.items[clampIdx(s.idx, len(s.items))], true
-}
-
 func (s *inputPrefixState) currentMatch() domain.InputPrefixMatch {
 	if s == nil {
 		return domain.InputPrefixMatch{}
 	}
 	return s.match
 }
-
+func (s *inputPrefixState) close() {
+	if s != nil {
+		s.active, s.items, s.idx = false, nil, 0
+	}
+}
+func (s *inputPrefixState) dismiss() {
+	if s != nil {
+		s.dismissedToken = prefixTokenKey(s.match)
+		s.close()
+	}
+}
+func (s *inputPrefixState) move(delta int) {
+	if s != nil && len(s.items) > 0 {
+		n := len(s.items)
+		s.idx = ((s.idx+delta)%n + n) % n
+	}
+}
+func (s *inputPrefixState) selected() (prefixItem, bool) {
+	if !s.isActive() {
+		return prefixItem{}, false
+	}
+	return s.items[clampIdx(s.idx, len(s.items))], true
+}
 func (s *inputPrefixState) snapshot() (domain.InputPrefixMatch, []prefixItem, int, bool) {
-	if s == nil || !s.active || len(s.items) == 0 {
+	if !s.isActive() {
 		return domain.InputPrefixMatch{}, nil, 0, false
 	}
 	return s.match, s.items, clampIdx(s.idx, len(s.items)), true
@@ -112,33 +117,17 @@ func (s *inputPrefixState) openWith(m domain.InputPrefixMatch, items []prefixIte
 	if !slices.ContainsFunc(items, func(it prefixItem) bool { return it.label == prevLabel }) && s.active && len(s.items) > 0 {
 		prevLabel = s.items[clampIdx(s.idx, len(s.items))].label
 	}
-	s.active = true
-	s.match = m
-	s.items = items
-	s.idx = 0
-	if prevLabel != "" {
-		for i, it := range items {
-			if it.label == prevLabel {
-				s.idx = i
-				break
-			}
-		}
+	s.active, s.match, s.items, s.idx = true, m, items, 0
+	if i := slices.IndexFunc(items, func(it prefixItem) bool { return prevLabel != "" && it.label == prevLabel }); i >= 0 {
+		s.idx = i
 	}
 }
 
 func prefixTokenKey(m domain.InputPrefixMatch) string {
 	return fmt.Sprintf("%s:%d:%s", m.Kind, m.StartRune, m.Query)
 }
-
-func (u *uiState) inputPrefixesEnabled() bool {
-	return u.settingBool("ui.input_prefixes", true)
-}
-
-func (a *App) closeInputPrefixPopup() {
-	if a.prefixes != nil {
-		a.prefixes.close()
-	}
-}
+func (u *uiState) inputPrefixesEnabled() bool { return u.settingBool("ui.input_prefixes", true) }
+func (a *App) closeInputPrefixPopup()         { a.prefixes.close() }
 
 // syncInputPrefixPopup inspects the active insert-mode textbox and opens, updates, or
 // closes the universal @ / $ # autocomplete popup.
@@ -165,21 +154,15 @@ func (a *App) syncInputPrefixPopup() {
 		a.prefixes.close()
 		return
 	}
-	items := a.prefixCandidates(m)
-	if len(items) == 0 {
-		a.prefixes.close()
-		return
-	}
-	a.prefixes.openWith(m, items)
+	a.prefixes.openWith(m, a.prefixCandidates(tgt, m))
 }
 
 // handleInputPrefixKey intercepts navigation, acceptance, and dismissal keys while the
 // floating prefix autocomplete popup is visible.
 func (a *App) handleInputPrefixKey(k keymap.Key) bool {
-	if a.prefixes == nil || !a.prefixes.isActive() {
+	if !a.prefixes.isActive() {
 		return false
 	}
-	// If user left insert mode or target vanished, silently close popup.
 	tgt, ok := a.activeTextTarget(false)
 	if !ok || !tgt.isInsert() {
 		a.prefixes.close()
@@ -188,25 +171,22 @@ func (a *App) handleInputPrefixKey(k keymap.Key) bool {
 	switch k.Name {
 	case "down", "ctrl+n":
 		a.prefixes.move(1)
-		return true
 	case "up", "ctrl+p":
 		a.prefixes.move(-1)
-		return true
 	case "esc":
 		a.prefixes.dismiss()
-		return true
 	case "tab", "ctrl+i":
 		a.acceptInputPrefixItem(tgt, true)
-		return true
 	case "enter", "ctrl+m":
 		if a.ui.isPasting() {
 			a.prefixes.close()
 			return false
 		}
 		a.acceptInputPrefixItem(tgt, false)
-		return true
+	default:
+		return false
 	}
-	return false
+	return true
 }
 
 // acceptInputPrefixItem puts the selected item in place of the token. drillDir goes on into a
@@ -218,6 +198,13 @@ func (a *App) acceptInputPrefixItem(tgt textTarget, drillDir bool) {
 		return
 	}
 	m := a.prefixes.currentMatch()
+	if item.runAction != nil {
+		a.prefixes.close()
+		a.prefixes.clearDismissed()
+		tgt.replaceToken(m.TokenLen, "", false)
+		item.runAction()
+		return
+	}
 	if item.picksRef {
 		a.prefixes.close()
 		a.openRefPicker(m.TokenLen, "")
@@ -243,7 +230,7 @@ func (a *App) acceptInputPrefixItem(tgt textTarget, drillDir bool) {
 	a.ui.setStatus(fmt.Sprintf("Inserted %s (%s)", item.label, item.badge), false)
 }
 
-func (a *App) prefixCandidates(m domain.InputPrefixMatch) []prefixItem {
+func (a *App) prefixCandidates(tgt textTarget, m domain.InputPrefixMatch) []prefixItem {
 	switch m.Kind {
 	case domain.PrefixPath:
 		return a.pathPrefixCandidates(m.Query)
@@ -251,7 +238,22 @@ func (a *App) prefixCandidates(m domain.InputPrefixMatch) []prefixItem {
 		if query, ok := strings.CutPrefix("/"+m.Query, domain.RefTokenPrefix); ok {
 			return a.refPrefixCandidates(query)
 		}
-		return withRefPicker(m.Query, a.lib.commandPrefixCandidates(m.Query))
+		base := withRefPicker(m.Query, a.lib.commandPrefixCandidates(m.Query))
+		inline := a.inlineSlashCandidates(tgt.name, m.Query)
+		if len(inline) == 0 {
+			return base
+		}
+		seen := make(map[string]bool, len(inline))
+		for _, it := range inline {
+			seen[strings.ToLower(it.label)] = true
+		}
+		out := append(make([]prefixItem, 0, len(inline)+len(base)), inline...)
+		for _, it := range base {
+			if !seen[strings.ToLower(it.label)] {
+				out = append(out, it)
+			}
+		}
+		return out
 	case domain.PrefixSkill:
 		return a.skillPrefixCandidates(m.Query)
 	case domain.PrefixTag:
@@ -259,6 +261,89 @@ func (a *App) prefixCandidates(m domain.InputPrefixMatch) []prefixItem {
 	default:
 		return nil
 	}
+}
+
+func (a *App) inlineSlashCandidates(targetName, query string) []prefixItem {
+	type cmdSpec struct {
+		cmd, alias, badge, detail, color string
+		run                              func()
+	}
+	var specs []cmdSpec
+	switch targetName {
+	case "checklists", "checklist_modal":
+		isModal := targetName == "checklist_modal"
+		send := func(in page.Intent) {
+			if isModal {
+				a.tellModal(overlayChecklist, in)
+			} else {
+				a.tell(pageChecklists, in)
+			}
+		}
+		commit := func(keep bool) {
+			f, _ := a.factsOf(pageChecklists)
+			if isModal {
+				f, _ = a.modalFacts(overlayChecklist)
+			}
+			switch {
+			case f.Extra["listEditing"] == "true":
+				send(page.Command{Name: "commit_list"})
+			case f.Extra["statesEditing"] == "true":
+				send(page.Command{Name: "commit_states"})
+			case keep:
+				send(page.Command{Name: "commit_item", Arg: "keep"})
+			default:
+				send(page.Command{Name: "commit_item"})
+			}
+		}
+		specs = []cmdSpec{
+			{"/status", "/state", "state", "Pick item state (/state)", "emerald", func() { commit(true); send(page.Command{Name: "pick_state"}) }},
+			{"/states", "", "states", "Edit checklist custom states", "cyan", func() { commit(false); send(page.Command{Name: "edit_states"}) }},
+			{"/title", "/rename", "title", "Rename checklist title (/rename)", "amber", func() { commit(false); send(page.Command{Name: "rename_list", Arg: "A"}) }},
+			{"/fields", "/edit", "fields", "Edit all record fields (/edit)", "violet", func() { commit(true); a.executeBoundAction("record.set", nil) }},
+			{"/tags", "", "tags", "Set tags on focused item", "emerald", func() { commit(true); a.executeBoundAction("tag.set", nil) }},
+			{"/project", "", "project", "Assign to project", "blue", func() { commit(true); a.executeBoundAction("project.assign", nil) }},
+		}
+	case "tasks", "tasks_modal":
+		if targetName == "tasks" && !a.tasksEditing() {
+			return nil
+		}
+		commit := func(act string) func() {
+			return func() {
+				if targetName == "tasks_modal" {
+					a.tellModal(overlayTasks, page.Command{Name: "commit", Arg: "keep"})
+				} else {
+					a.tell(pageTasks, page.Command{Name: "commit", Arg: "keep"})
+				}
+				a.executeBoundAction(act, nil)
+			}
+		}
+		specs = []cmdSpec{
+			{"/status", "", "status", "Pick task status", "emerald", commit("task.pick_status")},
+			{"/priority", "", "priority", "Pick task priority", "amber", commit("task.pick_priority")},
+			{"/today", "", "today", "Toggle task for Today", "cyan", commit("task.mark_today")},
+			{"/tags", "", "tags", "Set tags on task", "emerald", commit("tag.set")},
+			{"/project", "", "project", "Assign task to project", "blue", commit("project.assign")},
+			{"/fields", "/edit", "fields", "Edit all record fields (/edit)", "violet", commit("record.set")},
+		}
+	default:
+		return nil
+	}
+	q := strings.ToLower(strings.TrimSpace(query))
+	matcher := domain.CompileFilterMode(domain.ResolveFilterMode(nil, "fuzzy"), q)
+	var out []prefixItem
+	for _, sp := range specs {
+		lbl := sp.cmd
+		if q != "" {
+			if _, ok := matcher.MatchFields(sp.cmd, sp.alias, sp.cmd+" "+sp.alias+" "+sp.detail); !ok {
+				continue
+			}
+			if sp.alias != "" && strings.HasPrefix(sp.alias, "/"+q) && !strings.HasPrefix(sp.cmd, "/"+q) {
+				lbl = sp.alias
+			}
+		}
+		out = append(out, prefixItem{label: lbl, badge: sp.badge, detail: sp.detail, color: sp.color, runAction: sp.run})
+	}
+	return out
 }
 
 func (a *App) workspaceSearchDirs() []string {
@@ -293,11 +378,7 @@ func (a *App) workspaceSearchDirs() []string {
 }
 
 func (a *App) pathPrefixCandidates(query string) []prefixItem {
-	type scored struct {
-		item  prefixItem
-		score int
-	}
-	var hits []scored
+	var hits []scoredPrefix
 	seen := map[string]bool{}
 	q := strings.TrimSpace(query)
 	matcher := domain.CompileFilterMode(domain.ResolveFilterMode(nil, "fuzzy"), q)
@@ -320,18 +401,7 @@ func (a *App) pathPrefixCandidates(query string) []prefixItem {
 		if isDir {
 			next = "@" + strings.TrimRight(clean, "/") + "/"
 		}
-		hits = append(hits, scored{
-			item: prefixItem{
-				label:        label,
-				insert:       clean,
-				badge:        badge,
-				detail:       detail,
-				color:        color,
-				asAttachment: true,
-				next:         next,
-			},
-			score: sc,
-		})
+		hits = append(hits, scoredPrefix{item: prefixItem{label: label, insert: clean, badge: badge, detail: detail, color: color, asAttachment: true, next: next}, score: sc})
 	}
 
 	// 1. A query with a slash names a folder: show what is in it.
@@ -339,35 +409,19 @@ func (a *App) pathPrefixCandidates(query string) []prefixItem {
 		return items
 	}
 
-	// 2. Recent captured attachments from Bright store (highest priority for @!)
+	// 2. Recent captured attachments, files, and dirs from Bright store
 	for _, att := range a.lib.latestRecords("attachment", 40) {
-		if att.BoolProp("archived") {
-			continue
+		if p := att.StringProp("path"); !att.BoolProp("archived") && p != "" {
+			addItem(p, cmp.Or(att.StringProp("title"), att.StringProp("filename"), filepath.Base(p)), "attach", cmp.Or(att.StringProp("mimeType"), p), "emerald", false, 300)
 		}
-		p := att.StringProp("path")
-		if p == "" {
-			continue
-		}
-		title := cmp.Or(att.StringProp("title"), att.StringProp("filename"), filepath.Base(p))
-		addItem(p, title, "attach", cmp.Or(att.StringProp("mimeType"), p), "emerald", false, 300)
 	}
-
-	// 3. Tracked file & dir records in Bright store
 	for _, f := range a.lib.latestRecords("file", 80) {
-		if f.BoolProp("archived") {
-			continue
-		}
-		p := f.StringProp("path")
-		if p != "" {
+		if p := f.StringProp("path"); !f.BoolProp("archived") && p != "" {
 			addItem(p, cmp.Or(f.StringProp("basename"), filepath.Base(p)), "file", p, "cyan", false, 200)
 		}
 	}
 	for _, d := range a.lib.latestRecords("dir", 40) {
-		if d.BoolProp("archived") {
-			continue
-		}
-		p := d.StringProp("path")
-		if p != "" {
+		if p := d.StringProp("path"); !d.BoolProp("archived") && p != "" {
 			addItem(p, cmp.Or(d.StringProp("basename"), filepath.Base(p))+"/", "dir", p, "blue", true, 160)
 		}
 	}
@@ -419,18 +473,7 @@ func (a *App) pathPrefixCandidates(query string) []prefixItem {
 		})
 	}
 
-	slices.SortStableFunc(hits, func(a, b scored) int {
-		if a.score != b.score {
-			return cmp.Compare(b.score, a.score)
-		}
-		return cmp.Compare(a.item.label, b.item.label)
-	})
-	limit := min(len(hits), 30)
-	out := make([]prefixItem, limit)
-	for i := 0; i < limit; i++ {
-		out[i] = hits[i].item
-	}
-	return out
+	return topPrefixItems(hits, 30)
 }
 
 // maxFolderItems is how many entries of a folder the popup lists.
@@ -506,11 +549,7 @@ func isFolder(path string, ent os.DirEntry) bool {
 }
 
 func (l *library) commandPrefixCandidates(query string) []prefixItem {
-	type scored struct {
-		item  prefixItem
-		score int
-	}
-	var hits []scored
+	var hits []scoredPrefix
 	seen := map[string]bool{}
 	matcher := domain.CompileFilterMode(domain.ResolveFilterMode(nil, "fuzzy"), strings.TrimSpace(query))
 
@@ -528,16 +567,7 @@ func (l *library) commandPrefixCandidates(query string) []prefixItem {
 			sc += ms
 		}
 		seen[low] = true
-		hits = append(hits, scored{
-			item: prefixItem{
-				label:  label,
-				insert: insert,
-				badge:  badge,
-				detail: detail,
-				color:  color,
-			},
-			score: sc,
-		})
+		hits = append(hits, scoredPrefix{item: prefixItem{label: label, insert: insert, badge: badge, detail: detail, color: color}, score: sc})
 	}
 
 	// 1. Saved `command` records from Bright store
@@ -583,26 +613,11 @@ func (l *library) commandPrefixCandidates(query string) []prefixItem {
 		add("/"+b.name, "/"+b.name, "slash", b.desc, "cyan", 120)
 	}
 
-	slices.SortStableFunc(hits, func(a, b scored) int {
-		if a.score != b.score {
-			return cmp.Compare(b.score, a.score)
-		}
-		return cmp.Compare(a.item.label, b.item.label)
-	})
-	limit := min(len(hits), 30)
-	out := make([]prefixItem, limit)
-	for i := 0; i < limit; i++ {
-		out[i] = hits[i].item
-	}
-	return out
+	return topPrefixItems(hits, 30)
 }
 
 func (a *App) skillPrefixCandidates(query string) []prefixItem {
-	type scored struct {
-		item  prefixItem
-		score int
-	}
-	var hits []scored
+	var hits []scoredPrefix
 	seen := map[string]bool{}
 	matcher := domain.CompileFilterMode(domain.ResolveFilterMode(nil, "fuzzy"), strings.TrimSpace(query))
 
@@ -620,16 +635,7 @@ func (a *App) skillPrefixCandidates(query string) []prefixItem {
 			sc += ms
 		}
 		seen[low] = true
-		hits = append(hits, scored{
-			item: prefixItem{
-				label:  "$" + name,
-				insert: "$" + name,
-				badge:  cmp.Or(source, "skill"),
-				detail: truncateTitle(desc, 58),
-				color:  "violet",
-			},
-			score: sc,
-		})
+		hits = append(hits, scoredPrefix{item: prefixItem{label: "$" + name, insert: "$" + name, badge: cmp.Or(source, "skill"), detail: truncateTitle(desc, 58), color: "violet"}, score: sc})
 	}
 
 	for _, sk := range domain.DiscoverSkills(a.workspaceSearchDirs()...) {
@@ -649,26 +655,11 @@ func (a *App) skillPrefixCandidates(query string) []prefixItem {
 		}
 	}
 
-	slices.SortStableFunc(hits, func(a, b scored) int {
-		if a.score != b.score {
-			return cmp.Compare(b.score, a.score)
-		}
-		return cmp.Compare(a.item.label, b.item.label)
-	})
-	limit := min(len(hits), 30)
-	out := make([]prefixItem, limit)
-	for i := 0; i < limit; i++ {
-		out[i] = hits[i].item
-	}
-	return out
+	return topPrefixItems(hits, 30)
 }
 
 func (l *library) tagPrefixCandidates(query string) []prefixItem {
-	type scored struct {
-		item  prefixItem
-		score int
-	}
-	var hits []scored
+	var hits []scoredPrefix
 	seen := map[string]bool{}
 	matcher := domain.CompileFilterMode(domain.ResolveFilterMode(nil, "fuzzy"), strings.TrimSpace(query))
 
@@ -686,16 +677,7 @@ func (l *library) tagPrefixCandidates(query string) []prefixItem {
 			sc += ms
 		}
 		seen[norm] = true
-		hits = append(hits, scored{
-			item: prefixItem{
-				label:  "#" + norm,
-				insert: "#" + norm,
-				badge:  "tag",
-				detail: cmp.Or(desc, "Bright tag"),
-				color:  cmp.Or(color, "emerald"),
-			},
-			score: sc,
-		})
+		hits = append(hits, scoredPrefix{item: prefixItem{label: "#" + norm, insert: "#" + norm, badge: "tag", detail: cmp.Or(desc, "Bright tag"), color: cmp.Or(color, "emerald")}, score: sc})
 	}
 
 	for _, rec := range l.latestRecords("tag", 120) {
@@ -711,18 +693,7 @@ func (l *library) tagPrefixCandidates(query string) []prefixItem {
 		}
 	}
 
-	slices.SortStableFunc(hits, func(a, b scored) int {
-		if a.score != b.score {
-			return cmp.Compare(b.score, a.score)
-		}
-		return cmp.Compare(a.item.label, b.item.label)
-	})
-	limit := min(len(hits), 30)
-	out := make([]prefixItem, limit)
-	for i := 0; i < limit; i++ {
-		out[i] = hits[i].item
-	}
-	return out
+	return topPrefixItems(hits, 30)
 }
 
 // drawInputPrefixPopup paints the floating autocomplete popover above the active textbox

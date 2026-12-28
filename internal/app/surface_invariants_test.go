@@ -61,16 +61,17 @@ func TestModalIsolationInvariantInTheApp(t *testing.T) {
 	task := domain.Ref{Kind: "task", ID: "task-a"}
 	record := func(a *App) domain.Record { rec, _ := a.lib.storedRecord(task); return rec }
 	for name, open := range map[string]func(*App){
-		"palette": func(a *App) { a.executeBoundAction("ui.palette.open", nil) },
-		"actions": func(a *App) { a.executeBoundAction("ui.actions.open", nil) },
-		"help":    func(a *App) { a.executeBoundAction("ui.help.open", nil) },
-		"tasks":   func(a *App) { a.openTasksModal() },
-		"today":   func(a *App) { a.executeBoundAction("today.open_modal", nil) },
-		"card":    func(a *App) { a.openCardModal(record(a)) },
-		"form":    func(a *App) { a.openRecordForm(record(a)) },
-		"picker":  func(a *App) { a.openPicker("Pick", "", []picker.Item{{ID: "one", Label: "One"}}, func(picker.Item) {}) },
-		"confirm": func(a *App) { a.openDialog(overlayConfirm, confirm.Spec(confirm.Options{Title: "Sure?"}), nil) },
-		"about":   func(a *App) { a.openAboutModal() },
+		"palette":   func(a *App) { a.executeBoundAction("ui.palette.open", nil) },
+		"actions":   func(a *App) { a.executeBoundAction("ui.actions.open", nil) },
+		"help":      func(a *App) { a.executeBoundAction("ui.help.open", nil) },
+		"tasks":     func(a *App) { a.openTasksModal() },
+		"checklist": func(a *App) { a.executeBoundAction("checklist.new_modal", nil) },
+		"today":     func(a *App) { a.executeBoundAction("today.open_modal", nil) },
+		"card":      func(a *App) { a.openCardModal(record(a)) },
+		"form":      func(a *App) { a.openRecordForm(record(a)) },
+		"picker":    func(a *App) { a.openPicker("Pick", "", []picker.Item{{ID: "one", Label: "One"}}, func(picker.Item) {}) },
+		"confirm":   func(a *App) { a.openDialog(overlayConfirm, confirm.Spec(confirm.Options{Title: "Sure?"}), nil) },
+		"about":     func(a *App) { a.openAboutModal() },
 	} {
 		t.Run(name, func(t *testing.T) {
 			a := newInvariantsTestApp(t)

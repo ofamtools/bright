@@ -134,8 +134,8 @@ func (a *App) filterKind() (kind string, on bool) {
 	if on := a.ui.currentOverlay(); on == overlayPalette || on == overlayActions {
 		return "*", true
 	}
-	if a.ui.tasksModalOpen() {
-		if f, ok := a.modalFacts(overlayTasks); ok && f.ModeFor != "" {
+	if kind := a.ui.inlineModal(); kind != overlayNone {
+		if f, ok := a.modalFacts(kind); ok && f.ModeFor != "" {
 			return f.ModeFor, a.ui.isSearchEditing() || (!f.Editing && a.searchBox().Text != "")
 		}
 		return "", false

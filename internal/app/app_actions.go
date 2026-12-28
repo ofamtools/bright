@@ -146,7 +146,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		a.onPlaces(actionID, args, rec)
 		return
 
-	case "view.open":
+	case "view.open", "checklist.new_modal":
 		args = staticArgs // not the focused record: it is about what draws that
 
 	case "view.use":

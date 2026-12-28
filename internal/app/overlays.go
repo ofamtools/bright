@@ -414,8 +414,8 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 	}
 	curOverlay := a.ui.currentOverlay()
 	switch curOverlay {
-	case overlayTasks:
-		a.hostedModalKey(overlayTasks, k.Name, a.ui.dialogMode())
+	case overlayTasks, overlayChecklist:
+		a.hostedModalKey(curOverlay, k.Name, a.ui.dialogMode())
 		return
 	case overlayHelp:
 		if modalTrapKey(k, false, nil, func() { a.ui.setOverlay(overlayNone) }) {
@@ -436,7 +436,7 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 				useDot := curOverlay == overlayActions && a.dots.HasFocus()
 				under := a.ui.takeOverlayUnder()
 				nextOverlay := under
-				if strings.HasPrefix(chosen.ID, "ui.page.") || strings.HasPrefix(chosen.ID, "ui.nav.") || chosen.ID == "ui.tasks.modal" || chosen.ID == "ui.today.modal" {
+				if strings.HasPrefix(chosen.ID, "ui.page.") || strings.HasPrefix(chosen.ID, "ui.nav.") || chosen.ID == "ui.tasks.modal" || chosen.ID == "ui.today.modal" || chosen.ID == "checklist.new_modal" {
 					nextOverlay = overlayNone
 				}
 				a.ui.setOverlay(nextOverlay)
