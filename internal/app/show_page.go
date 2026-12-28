@@ -1,11 +1,14 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"sort"
 	"strings"
 
+	"bright/internal/dedup"
+	"bright/internal/dispatch"
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/picker"
@@ -22,6 +25,10 @@ func (a *App) openRecordShow(ref domain.Ref) {
 // openRecordShowWithView opens ref on Show with an optional explicit active-view override.
 func (a *App) openRecordShowWithView(ref domain.Ref, viewOverride string) {
 	if ref.Kind == "" || ref.ID == "" {
+		return
+	}
+	if ref.Kind == "project" && strings.TrimSpace(viewOverride) == "" && !a.ui.onPage(pageProject) && a.ui.settingBool(dedup.SettingProjectReviewPage, true) {
+		a.openProjectReview(ref.ID)
 		return
 	}
 	from := ""
@@ -388,17 +395,10 @@ func (a *App) openRelatePicker(from domain.Record) {
 		recs := a.relateRecordsForKind(toKind, from.Ref())
 		recItems := make([]picker.Item, 0, len(recs))
 		for _, r := range recs {
-			badge := r.StringProp("status")
-			if badge == "" {
-				badge = r.StringProp("runStatus")
-			}
-			if badge == "" {
-				badge = r.Kind
-			}
 			recItems = append(recItems, picker.Item{
 				ID:     r.ID,
 				Label:  r.Title(),
-				Badge:  badge,
+				Badge:  cmp.Or(r.StringProp("status"), r.StringProp("runStatus"), r.Kind),
 				Detail: showRecordSummary(r),
 				Color:  a.ui.nounColorName(r.Kind),
 			})
@@ -445,14 +445,38 @@ func (u *uiState) nounColorName(kind string) string {
 }
 
 func (a *App) showRef() domain.Ref {
-	f, ok := a.factsOf(pageShow)
-	if !ok {
-		return domain.Ref{}
-	}
+	f, _ := a.factsOf(pageShow)
 	return domain.Ref{Kind: f.Extra["refKind"], ID: f.Extra["refId"]}
 }
 
 func (a *App) showHasStack() bool {
 	f, ok := a.factsOf(pageShow)
 	return ok && f.Extra["stack"] != "" && f.Extra["stack"] != "0"
+}
+
+const pageProject pageID = "project_review"
+
+func (a *App) shownProject() domain.Ref {
+	f, _ := a.factsOf(pageProject)
+	return domain.Ref{Kind: "project", ID: f.Extra["shown"]}
+}
+
+func (a *App) openProjectReview(id string) dispatch.Result {
+	pid := strings.TrimSpace(id)
+	if rec, ok := a.focusedRecord(); pid == "" && ok && rec.Kind == "project" {
+		pid = rec.ID
+	}
+	if pid = cmp.Or(pid, a.ui.activeProjectID()); pid == "" {
+		a.openProjectFilterPicker()
+		return dispatch.Result{Message: "Select a project to review"}
+	}
+	ref := domain.Ref{Kind: "project", ID: pid}
+	if !a.ui.settingBool(dedup.SettingProjectReviewPage, true) {
+		a.openRecordShow(ref)
+		return dispatch.Result{Message: "Opened project record"}
+	}
+	a.closeInlineModal()
+	a.pushNavHistory()
+	a.openHostedPage(pageProject, page.OpenRecord{Ref: ref, From: string(a.ui.currentPage())})
+	return dispatch.Result{Message: "Page -> Project Review"}
 }

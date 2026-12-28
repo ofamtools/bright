@@ -65,6 +65,13 @@
       "targetKind": "extension",
       "title": "Extension Mode"
     },
+    "minor.ignore_rule": {
+      "description": "Manage hash, regex, and glob ignore rules that drop noisy repeated captures.",
+      "enabled": true,
+      "priority": 68,
+      "targetKind": "ignore_rule",
+      "title": "Ignore Rule Mode"
+    },
     "minor.integration": {
       "description": "Verify and manage opt-in external service integrations (Runlayer, Slack, GitHub, Webhooks).",
       "enabled": true,

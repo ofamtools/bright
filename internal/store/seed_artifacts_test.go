@@ -136,12 +136,12 @@ func TestOlderDatabaseMigratesArtifactSchemasAndPreservesSetting(t *testing.T) {
 		t.Errorf("legacy document noun title overwritten: got %q", docRec.Title())
 	}
 	docSc := docRec.NounSchema()
-	for _, prop := range []string{"title", "path", "starred", "pinned", "projectId", "fromUserPrompt", "captureSource"} {
+	for _, prop := range []string{"title", "path", "starred", "pinned", "projectId", "fromUserPrompt", "captureSource", "contentHash", "reviewStatus"} {
 		if _, ok := docSc.PropertySpec(prop); !ok {
 			t.Errorf("migrated noun:document missing %q", prop)
 		}
 	}
-	if len(docSc.Properties) != 7 {
+	if len(docSc.Properties) != 9 {
 		t.Errorf("migrated noun:document duplicate props: len=%d", len(docSc.Properties))
 	}
 

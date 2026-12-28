@@ -195,6 +195,20 @@
       "value": true,
       "valueType": "bool"
     },
+    "signals.content_hash_dedup": {
+      "category": "signals",
+      "description": "Hash captured content values (body, code, URL, file content) with SHA-256 and reuse existing records instead of storing duplicate copies.",
+      "title": "Content-Hash Deduplication",
+      "value": true,
+      "valueType": "bool"
+    },
+    "signals.ignore_rules_enabled": {
+      "category": "signals",
+      "description": "Apply active hash, regex, and glob ignore rules during signal and context capture so matching items are dropped before creation.",
+      "title": "Capture Ignore Rules",
+      "value": true,
+      "valueType": "bool"
+    },
     "summary.ignored_sources": {
       "category": "summary",
       "description": "Comma-separated specific kind:id sources marked don't-care and excluded from Status Update summary reports.",
@@ -652,6 +666,13 @@
       "category": "ui",
       "description": "Show the expandable Lanes accordion tree with segmented status progress bars as the main section of the Pipelines page.",
       "title": "Pipelines Page Lanes-First Accordion",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.project_review_page": {
+      "category": "ui",
+      "description": "Open projects on the dedicated Project Show & Review page outside Data to triage unreviewed captures, context, tracked items, and ignore rules. Off: open projects on the generic Show page.",
+      "title": "Project Show & Review Page",
       "value": true,
       "valueType": "bool"
     },

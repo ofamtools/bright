@@ -395,7 +395,7 @@ func (l *library) setScopeSettingInStore(ctx context.Context, scopeID string) {
 
 func scopeSnapshotPage(id pageID) string {
 	switch id {
-	case pageShow, pageCustom, pageRelease, "":
+	case pageShow, pageCustom, pageRelease, pageProject, "":
 		return ""
 	default:
 		return string(id)

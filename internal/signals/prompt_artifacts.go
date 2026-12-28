@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"bright/internal/domain"
+	"bright/internal/review"
 )
 
 // ScanUserPrompt parses text submitted by the user (via agent hooks or Bright's
@@ -67,6 +68,9 @@ func (e *Extractor) findExistingArtifact(ctx context.Context, kind, value string
 }
 
 func (e *Extractor) promoteExistingArtifact(ctx context.Context, existing domain.Record, paneID, taskID string) (domain.Record, bool, error) {
+	if review.IsIgnoredRecord(ctx, e.store, existing, e.resolveProjectIDs(ctx, paneID, taskID)) {
+		return domain.Record{}, false, nil
+	}
 	patch := map[string]any{}
 	if !existing.BoolProp("starred") {
 		patch["starred"] = true

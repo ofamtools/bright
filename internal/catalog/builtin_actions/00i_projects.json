@@ -223,6 +223,12 @@
           "name": "id",
           "type": "ref",
           "description": "Project ID (defaults to $BRIGHT_PROJECT_ID, current task/pane project, or active project)"
+        },
+        {
+          "name": "includeDismissed",
+          "type": "bool",
+          "default": false,
+          "description": "Include dismissed and ignored items in the returned project context bundle"
         }
       ],
       "single": true
@@ -389,6 +395,161 @@
           "name": "removeId",
           "type": "ref",
           "description": "Optional single item to detach"
+        }
+      ]
+    },
+    {
+      "id": "project.review_item",
+      "noun": "project",
+      "verb": "review_item",
+      "title": "Review project item",
+      "description": "Triage a captured context item, document, code file, link, snippet, or page (added, context, dismissed, ignored, or unreviewed), optionally pinning/starring or creating a hash ignore rule.",
+      "tier": "atomic",
+      "mode": "minor.project",
+      "shortLabel": "review item",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "kind",
+          "type": "ref",
+          "required": true,
+          "description": "Record kind to review"
+        },
+        {
+          "targetKindFrom": "kind",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Record ID to review"
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "enum": [
+            "added",
+            "context",
+            "dismissed",
+            "ignored",
+            "unreviewed"
+          ],
+          "required": true,
+          "description": "Target review status"
+        },
+        {
+          "name": "pin",
+          "type": "bool",
+          "default": false,
+          "description": "Pin the record while reviewing"
+        },
+        {
+          "name": "star",
+          "type": "bool",
+          "default": false,
+          "description": "Star the record while reviewing"
+        },
+        {
+          "targetKind": "project",
+          "name": "projectId",
+          "type": "ref",
+          "description": "Optional project to attach to or scope the auto-created ignore rule"
+        }
+      ]
+    },
+    {
+      "id": "project.open_review",
+      "noun": "project",
+      "verb": "open_review",
+      "title": "Open Project Show & Review",
+      "description": "Open the dedicated Project Show & Review page outside Data to triage unreviewed captures, curated context, tracked items, and ignore rules.",
+      "tier": "atomic",
+      "mode": "minor.project",
+      "shortLabel": "project review",
+      "surface": "window",
+      "params": [
+        {
+          "targetKind": "project",
+          "name": "id",
+          "type": "ref",
+          "description": "Project ID (defaults to active project or $BRIGHT_PROJECT_ID)"
+        }
+      ]
+    },
+    {
+      "id": "ignore_rule.create",
+      "noun": "ignore_rule",
+      "verb": "create",
+      "title": "Create ignore rule",
+      "description": "Create a hash, regex, or glob ignore rule so matching captures are dropped automatically.",
+      "tier": "atomic",
+      "mode": "minor.ignore_rule",
+      "shortLabel": "new ignore rule",
+      "params": [
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Short human label for the rule"
+        },
+        {
+          "name": "matchKind",
+          "type": "string",
+          "enum": [
+            "hash",
+            "regex",
+            "glob"
+          ],
+          "default": "glob",
+          "required": true,
+          "description": "How to match captured items (hash, regex, or glob)"
+        },
+        {
+          "name": "pattern",
+          "type": "string",
+          "required": true,
+          "description": "SHA-256 hash, Go regular expression, or doublestar glob pattern"
+        },
+        {
+          "name": "targetKind",
+          "type": "string",
+          "description": "Optional noun kind to restrict matching (empty matches all kinds)"
+        },
+        {
+          "targetKind": "project",
+          "name": "projectId",
+          "type": "ref",
+          "description": "Optional project scope (empty applies globally)"
+        },
+        {
+          "name": "reason",
+          "type": "string",
+          "description": "Why matching captures should be ignored"
+        }
+      ]
+    },
+    {
+      "id": "ignore_rule.list",
+      "noun": "ignore_rule",
+      "verb": "list",
+      "title": "List ignore rules",
+      "description": "List active hash, regex, and glob ignore rules (global and optionally scoped to a project).",
+      "tier": "atomic",
+      "mode": "minor.ignore_rule",
+      "shortLabel": "list ignore rules",
+      "params": [
+        {
+          "targetKind": "project",
+          "name": "projectId",
+          "type": "ref",
+          "description": "Optional project filter (includes global rules and rules for this project)"
+        },
+        {
+          "name": "matchKind",
+          "type": "string",
+          "enum": [
+            "hash",
+            "regex",
+            "glob"
+          ],
+          "description": "Optional matchKind filter"
         }
       ]
     }

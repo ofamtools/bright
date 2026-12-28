@@ -9,9 +9,30 @@ import (
 	"strings"
 	"time"
 
+	"bright/internal/dedup"
 	"bright/internal/domain"
+	"bright/internal/review"
 	"bright/internal/store"
 )
+
+// linkCapture gives rec the pane and the projects of a capture: rec itself, or one with the same
+// content as rec. The projects come first, as the one that rec names would hide those of the parents.
+func (d *Dispatcher) linkCapture(ctx context.Context, rec, capture domain.Record, explicit []string) []string {
+	if domain.AutoPaneRecord(rec.Kind, d.nounSchema(ctx, rec.Kind)) {
+		d.relatePaneArtifact(ctx, capture.StringProp("paneId"), rec.Ref())
+	}
+	var parents []domain.Ref
+	for _, spec := range [][2]string{
+		{"taskId", "task"}, {"parentId", capture.Kind}, {"paneId", "pane"}, {"orchestratorPaneId", "pane"},
+		{"laneId", "lane"}, {"runId", "run"}, {"worktreeId", "worktree"}, {"repoId", "repo"},
+	} {
+		if id := strings.TrimSpace(capture.StringProp(spec[0])); id != "" {
+			parents = append(parents, domain.Ref{Kind: spec[1], ID: id})
+		}
+	}
+	explicit = append([]string{capture.StringProp("projectId")}, explicit...)
+	return d.applyInheritedProjects(ctx, rec, d.resolveInheritedProjects(ctx, explicit, parents...))
+}
 
 func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, args map[string]any) (Result, bool, error) {
 	switch actionID {
@@ -47,7 +68,19 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 		if pid := strings.TrimSpace(strArg(args, "projectId")); pid != "" {
 			explicitProjs = append(explicitProjs, pid)
 		}
-		rec, known, err := d.createRecord(ctx, domain.FiledAs(kind, strArg(args, "id"), props), strArg(args, "id"), props)
+		filedKind := domain.FiledAs(kind, strArg(args, "id"), props)
+		if dedup.IsReviewableKind(filedKind) {
+			chk := review.CheckCapture(ctx, d.store, filedKind, props, explicitProjs)
+			if chk.Ignored {
+				return Result{ActionID: actionID, Message: "Dropped by ignore rule: " + chk.MatchedRule.Title}, true, nil
+			}
+			if chk.Duplicate && chk.Existing.ID != "" && strings.TrimSpace(strArg(args, "id")) == "" {
+				d.linkCapture(ctx, chk.Existing, domain.Record{Kind: kind, Props: props}, explicitProjs)
+				return Result{ActionID: actionID, Message: fmt.Sprintf("Reused %s (content-hash dedup)", chk.Existing.Ref()), Done: chk.Existing}, true, nil
+			}
+			review.StampCapture(filedKind, props, chk.ContentHash)
+		}
+		rec, known, err := d.createRecord(ctx, filedKind, strArg(args, "id"), props)
 		if err != nil {
 			return Result{}, true, err
 		}
@@ -55,19 +88,7 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 			res, err := d.reuseFolder(ctx, rec, append(explicitProjs, domain.FormatValue(props["projectId"])))
 			return res, true, err
 		}
-		var parentRefs []domain.Ref
-		for _, spec := range [][2]string{
-			{"taskId", "task"}, {"parentId", kind}, {"paneId", "pane"}, {"orchestratorPaneId", "pane"},
-			{"laneId", "lane"}, {"runId", "run"}, {"worktreeId", "worktree"}, {"repoId", "repo"},
-		} {
-			if id := strings.TrimSpace(rec.StringProp(spec[0])); id != "" {
-				parentRefs = append(parentRefs, domain.Ref{Kind: spec[1], ID: id})
-			}
-		}
-		if paneID := strings.TrimSpace(rec.StringProp("paneId")); paneID != "" && domain.AutoPaneRecord(rec.Kind, d.nounSchema(ctx, rec.Kind)) {
-			d.relatePaneArtifact(ctx, paneID, rec.Ref())
-		}
-		for _, pid := range d.applyInheritedProjects(ctx, rec, explicitProjs, parentRefs...) {
+		for _, pid := range d.linkCapture(ctx, rec, domain.Record{Kind: kind, Props: rec.Props}, explicitProjs) {
 			if rec.Kind == "dir" {
 				d.onAttachedToProject(ctx, rec.Ref(), domain.Ref{Kind: "project", ID: pid})
 			}

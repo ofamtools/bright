@@ -663,3 +663,29 @@ func TestProjectResolutionByCwdAndLaneID(t *testing.T) {
 		t.Errorf("lane pane PR missing in_project edge to %s", projLane.ID)
 	}
 }
+
+// Text that stays on the screen is captured once. A prompt that names it again says so, and
+// without the setting for stars it only links it.
+func TestKnownCapturesAreSkippedUnlessAPromptNamesThem(t *testing.T) {
+	ctx := context.Background()
+	st := openTestStore(t)
+	ext := NewExtractor(st)
+	const text = "See https://example.com/a-rather-long-address/that-is-seen-again-and-again/in-the-scrollback"
+	if n := ext.Scan(ctx, "pane-1", "", text); n != 1 {
+		t.Fatalf("captured %d, want 1", n)
+	}
+	_, _ = st.Create(ctx, "task", "task-1", map[string]any{"title": "Task"})
+	if rep := ext.ScanDetailed(ctx, "pane-1", "task-1", text); rep.Created+rep.Updated != 0 {
+		t.Fatalf("a second look at the screen changes nothing: %+v", rep)
+	}
+	links, _ := st.List(ctx, domain.Query{Kind: "link"})
+	if len(links) != 1 || hasTaskArtifactEdge(t, ctx, ext, "task-1", links[0].Ref()) {
+		t.Fatalf("a second look links nothing: %+v", links)
+	}
+
+	_, _ = st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: "signals.pin_prompt_artifacts"}, "value", false)
+	rep := ext.ScanUserPrompt(ctx, "pane-1", "task-1", text)
+	if len(rep.Items) != 1 || rep.Items[0].Source != "user_prompt" {
+		t.Fatalf("a prompt links it: %+v", rep)
+	}
+}
