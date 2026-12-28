@@ -1,92 +1,76 @@
-// Package nouns is the Nouns page, modeled on By pane: every noun on the left,
-// and on the right everything you can see and change about the chosen noun —
-// icon, color, where enter goes, pages it shows up on, actions & bindings
-// (sorted by keys or unbound first, and filtered by mode), its minor mode,
-// and its missing actions.
+// Package nouns is the Nouns page: every noun on the left, and on the right
+// everything you can see and change about the chosen noun. How it looks is in view.json.
 package nouns
 
 import (
+	"cmp"
+	_ "embed"
+	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
+
+	"github.com/mattn/go-runewidth"
 
 	"bright/internal/domain"
 	"bright/internal/page"
-	"bright/internal/page/list"
+	"bright/internal/page/declarative"
 	"bright/internal/page/searchbox"
+	"bright/internal/tui/presenter"
+	"bright/internal/tui/value"
 )
+
+//go:embed view.json
+var viewRaw []byte
 
 const (
-	sideNouns   = "nouns"
-	sideContent = "content"
-
-	stopProps   = "props"
-	stopPages   = "pages"
-	stopActions = "actions"
-	stopMissing = "missing"
+	sideNouns, sideContent                                            = "nouns", "content"
+	stopProps, stopPages, stopActions, stopMissing                    = "props", "pages", "actions", "missing"
+	packedSetting                                                     = "ui.nouns_packed_sections"
+	propIcon, propColor, propOpensOn, propMode, propTailor, propCount = 0, 1, 2, 3, 4, 5
 )
 
-const (
-	propIcon = iota
-	propColor
-	propOpensOn
-	propMode
-	propTailor
-	propCount
-)
-
-// packedSetting off keeps the missing actions at the bottom of the page.
-const packedSetting = "ui.nouns_packed_sections"
+var stopHints = map[string]string{
+	stopProps:   "j/k row · enter change · e form · esc nouns · i icon · c color · o opens on · s sort · m modes · w wish",
+	stopPages:   "h/l page · enter open · j/k up, down · esc nouns · i icon · c color · o opens on · s sort · m modes · w wish",
+	stopActions: "j/k action · h/l mode · enter rebind · space on/off · a bind · x unbind · esc nouns",
+	stopMissing: "j/k wish · enter open or add · w add wish · esc nouns",
+}
 
 // Page keeps the indexed noun data, the chosen noun, and where the focus sits.
 type Page struct {
-	nouns   list.List
-	actions list.List
-	missing list.List
-	search  *searchbox.Box
-
-	data  snapshotData
-	det   detail
-	stamp string
-
-	kind          string // chosen noun kind, preserved across refreshes
-	side          string
-	stop          string
-	propIdx       int
-	pageIdx       int
-	sortMode      string
-	modeFilter    string
-	pendingAction string
-	pendingStatus string
-
-	lastW, lastH int
-	packed       bool // sections follow each other without empty rows between (packedSetting)
+	host, propsHost, pagesHost, actionsHost, missingHost *declarative.Host
+	search                                               *searchbox.Box
+	data                                                 snapshotData
+	det                                                  detail
+	kind, side, stop                                     string
+	propIdx, pageIdx                                     int
+	reloadSeq, dataGen                                   int // reloads asked for, and readings of data so far
+	sortMode, modeFilter, actSort, actMode               string
+	pendingAct, pendingMsg                               string
+	packed                                               bool
+	now                                                  time.Time
 }
 
 // Spec registers the Nouns page. KeysFirst lets esc return from the right side to the nouns list
 // and gives the page clean single-key in-place controls.
 func Spec() page.Spec {
-	key := func(name, when string, in page.Intent) page.Key {
-		return page.Key{Name: name, Mode: "normal", When: when, EndsCount: true, Intent: in}
-	}
 	inside := "side==content && !counting"
-	keys := []page.Key{
-		key("enter", "", page.Command{Name: "open"}),
-		key("esc", "side==content", page.Command{Name: "nouns"}),
-		key("l", "side==nouns", page.Command{Name: "inside"}),
-		key("right", "side==nouns", page.Command{Name: "inside"}),
-		key("i", "", page.Command{Name: "edit_icon"}),
-		key("c", "", page.Command{Name: "edit_color"}),
-		key("o", "", page.Command{Name: "edit_opens_on"}),
-		key("s", "", page.Command{Name: "toggle_sort"}),
-		key("m", "", page.Command{Name: "cycle_mode"}),
-		key("tab", "side==content", page.Command{Name: "cycle_mode"}),
-		key("w", "", page.Command{Name: "add_wish"}),
-		key("a", "", page.Command{Name: "add_binding"}),
-		key("b", "side==content && stop==actions", page.Command{Name: "rebind"}),
-		key("space", "side==content && stop==actions", page.Command{Name: "toggle_binding"}),
-		key("x", "side==content && stop==actions", page.Command{Name: "remove_binding"}),
-		key("r", "side==content && stop==actions", page.Command{Name: "run_action"}),
+	var keys []page.Key
+	for _, k := range [][3]string{
+		{"enter", "", "open"}, {"esc", "side==content", "nouns"},
+		{"l", "side==nouns", "inside"}, {"right", "side==nouns", "inside"},
+		{"i", "", "edit_icon"}, {"c", "", "edit_color"}, {"o", "", "edit_opens_on"},
+		{"s", "", "toggle_sort"}, {"m", "", "cycle_mode"}, {"tab", "side==content", "cycle_mode"},
+		{"w", "", "add_wish"}, {"a", "", "add_binding"},
+		{"b", "side==content && stop==actions", "rebind"},
+		{"space", "side==content && stop==actions", "toggle_binding"},
+		{"x", "side==content && stop==actions", "remove_binding"},
+		{"r", "side==content && stop==actions", "run_action"},
+	} {
+		keys = append(keys, page.Key{Name: k[0], Mode: "normal", When: k[1], EndsCount: true, Intent: page.Command{Name: k[2]}})
 	}
 	for name, step := range map[string]int{"j": 1, "down": 1, "k": -1, "up": -1} {
 		keys = append(keys, page.Key{Name: name, Mode: "normal", When: inside, Intent: page.Command{Name: "move", N: step}})
@@ -94,90 +78,108 @@ func Spec() page.Spec {
 	for name, step := range map[string]int{"l": 1, "right": 1, "h": -1, "left": -1} {
 		keys = append(keys, page.Key{Name: name, Mode: "normal", When: inside, Intent: page.Column{Step: step}})
 	}
-	return page.Spec{
-		New: func() page.Page {
-			return &Page{
-				search:     searchbox.New(),
-				side:       sideNouns,
-				stop:       stopProps,
-				sortMode:   sortWithKeysFirst,
-				modeFilter: modeAll,
-			}
-		},
-		Keys:      keys,
-		KeysFirst: true,
+	return page.Spec{New: func() page.Page { return newPage() }, Keys: keys, KeysFirst: true}
+}
+
+func newPage() *Page {
+	var parts map[string]json.RawMessage
+	if err := json.Unmarshal(viewRaw, &parts); err != nil {
+		panic("nouns view.json: " + err.Error())
 	}
+	noop := func(page.Intent, page.Snapshot) ([]page.Effect, bool) { return nil, false }
+	p := &Page{
+		search: searchbox.New(), side: sideNouns, stop: stopProps,
+		sortMode: sortWithKeysFirst, modeFilter: modeAll, actSort: sortWithKeysFirst, actMode: modeAll, packed: true,
+	}
+	sub := func(name string, read func(page.Snapshot) declarative.Reading, stamp func(page.Snapshot) string) *declarative.Host {
+		return declarative.New(declarative.Spec{View: parts[name], Arrange: presenter.NewList, Chrome: 1, Stamp: stamp, Read: read, Do: noop})
+	}
+	p.host = declarative.New(declarative.Spec{
+		View: parts["page"], Arrange: presenter.NewList, HeadingLines: 1, Gap: 1, Sticky: true,
+		MinW: 32, MinH: 14, Chrome: 5, Margin: true, Read: p.readNouns, Do: p.do,
+		Stamp: func(s page.Snapshot) string { return p.stampFor(s, true, "") },
+		Moved: func() { p.syncChosen(true) }, Painters: map[string]declarative.Painter{"sections": p.drawSections},
+	})
+	p.propsHost, p.pagesHost = sub("props", p.readProps, nil), sub("pages", p.readPages, nil)
+	p.actionsHost = sub("actions", p.readActions, func(s page.Snapshot) string { return p.stampFor(s, false, p.modeFilter+" "+p.sortMode) })
+	p.missingHost = sub("missing", p.readMissing, func(s page.Snapshot) string { return p.stampFor(s, false, "") })
+	return p
+}
+
+func (p *Page) Draw(c page.Canvas, s page.Snapshot) { p.sync(s); p.host.Draw(c, s) }
+func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
+	p.sync(s) // the host reads only the nouns again, and a command needs the chosen one and its rows too
+	out := p.host.Do(in, s)
+	p.sync(s)
+	return out
+}
+
+func (p *Page) subHost() (*declarative.Host, int) {
+	switch p.stop {
+	case stopActions:
+		return p.actionsHost, len(p.shownActions())
+	case stopMissing:
+		return p.missingHost, len(p.det.missingList()) + 1
+	}
+	return nil, 0
 }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
-	rows := p.data.nouns()
-	f := page.Facts{
-		Badge:  page.Badge{Text: "◈ Nouns", Color: "cyan"},
-		Search: p.search.Facts(), ModeFor: "*",
-		Extra: map[string]string{
-			"side":       p.side,
-			"stop":       p.stop,
-			"sortMode":   p.sortMode,
-			"modeFilter": p.modeFilter,
-		},
-	}
+	p.sync(s)
+	f := p.host.Facts(s)
+	f.Badge, f.Search, f.ModeFor = page.Badge{Text: "◈ Nouns", Color: "cyan"}, p.search.Facts(), "*"
+	f.Extra = map[string]string{"side": p.side, "stop": p.stop, "sortMode": p.sortMode, "modeFilter": p.modeFilter}
 	if p.det.known() {
 		f.Focused, f.HasFocused = p.det.noun().rec, true
 	}
 	if p.side == sideNouns {
-		top, bottom := p.nouns.ViewRange(len(rows))
-		f.Cursor = page.Cursor{
-			At: p.nouns.At(len(rows)), Size: len(rows), Chrome: 5, RowHeight: 1,
-			ViewTop: top, ViewBottom: bottom, HasViewport: true, InHistory: true,
-		}
 		return f
 	}
+	f.Cursor = page.Cursor{}
 	switch p.stop {
 	case stopProps:
-		switch p.propIdx {
-		case propMode:
+		if p.propIdx == propMode {
 			if m, ok := p.det.mode(); ok {
 				f.Focused, f.HasFocused = m, true
 			}
-		case propTailor:
+		} else if p.propIdx == propTailor {
 			if t, ok := p.det.tailor(); ok {
 				f.Focused, f.HasFocused = t, true
 			}
 		}
 	case stopActions:
-		acts := p.shownActions()
-		if len(acts) > 0 {
-			at := p.actions.At(len(acts))
+		if acts := p.shownActions(); len(acts) > 0 {
+			at, _ := p.actionsHost.Current()
+			at = min(at, len(acts)-1)
 			if acts[at].hasBinding {
 				f.Focused, f.HasFocused = acts[at].binding, true
 			}
 			f.Cursor = page.Cursor{At: at, Size: len(acts), Chrome: 1, RowHeight: 1}
 		}
 	case stopMissing:
-		missing := p.det.missingList()
-		if idx := p.missing.At(len(missing) + 1); idx < len(missing) {
-			f.Focused, f.HasFocused = missing[idx].rec, true
+		if missing := p.det.missingList(); len(missing) > 0 {
+			if idx, _ := p.missingHost.Current(); idx < len(missing) {
+				f.Focused, f.HasFocused = missing[idx].rec, true
+			}
 		}
 	}
 	return f
 }
 
-func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
-	var out []page.Effect
+func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 	switch in := in.(type) {
 	case page.Settle:
-		p.lastW, p.lastH = in.W, in.H
 		p.packed = s == nil || s.Flag(packedSetting, true)
-		p.nouns.SetScrolloff(in.Scrolloff)
-		p.refresh(s)
+		return nil, false
 	case page.Select:
 		if p.side == sideNouns {
-			p.choose(in.Index)
-		} else if p.stop == stopActions {
-			p.actions.Select(in.Index, len(p.shownActions()))
-		} else if p.stop == stopMissing {
-			p.missing.Select(in.Index, len(p.det.missingList())+1)
+			return nil, false
 		}
+		if h, _ := p.subHost(); h != nil {
+			h.Do(in, s)
+		}
+	case page.JumpRoot:
+		return nil, p.side != sideNouns
 	case page.Column:
 		p.column(in.Step)
 	case page.Window:
@@ -190,116 +192,147 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		p.selectRecord(in.Record, s, true)
 	case page.Search:
 		if p.search.Do(in) {
-			p.stamp = ""
-			p.refresh(s)
+			p.reloadSeq++
 		}
 	case page.Click:
-		out = p.click(in, s)
+		return p.click(in, s), true
 	case page.Wheel:
-		if in.Kind == "noun" {
-			p.choose(p.nouns.At(len(p.data.nouns())) + in.Delta)
-		} else if p.stop == stopActions {
-			p.actions.Select(p.actions.At(len(p.shownActions()))+in.Delta, len(p.shownActions()))
-		} else if p.stop == stopMissing {
-			n := len(p.det.missingList()) + 1
-			p.missing.Select(p.missing.At(n)+in.Delta, n)
+		if in.Kind == "noun" || in.Kind == "row" {
+			return nil, false
+		}
+		if h, _ := p.subHost(); h != nil {
+			h.Do(in, s)
 		}
 	case page.Command:
-		out = p.command(in, s)
+		return p.command(in, s), true
 	case page.Finished:
-		p.stamp = ""
-		p.refresh(s)
-		msg := p.pendingStatus
-		p.pendingStatus = ""
-		if in.Err != nil {
-			out = []page.Effect{page.Status{Text: in.Err.Error(), IsErr: true}}
-		} else if msg != "" {
-			out = []page.Effect{page.Status{Text: msg}}
-		}
+		return p.finish(in.Err), true
 	case page.Created:
-		p.stamp = ""
-		p.refresh(s)
-		if msg := p.pendingStatus; msg != "" {
-			p.pendingStatus = ""
-			out = []page.Effect{page.Status{Text: msg}}
-		}
+		return p.finish(nil), true
+	default:
+		return nil, false
 	}
-	p.settle()
-	return out
+	return nil, true
+}
+
+func (p *Page) finish(err error) []page.Effect {
+	p.reloadSeq++
+	msg := p.pendingMsg
+	p.pendingMsg = ""
+	if err != nil {
+		return status(err.Error(), true)
+	}
+	if msg != "" {
+		return status(msg, false)
+	}
+	return nil
+}
+
+func (p *Page) Keep(s page.Snapshot) any {
+	p.sync(s)
+	return p.host.Keep(s,
+		text("kind", p.kind), text("search", p.search.Text()), text("side", p.side), text("stop", p.stop),
+		value.Field{Name: "prop", Value: value.IntOf(p.propIdx)}, value.Field{Name: "page", Value: value.IntOf(p.pageIdx)},
+		text("sort", p.sortMode), text("mode", p.modeFilter),
+		value.Field{Name: "action", Value: value.ObjectOf(p.actionsHost.Keep(s)...)},
+		value.Field{Name: "missing", Value: value.ObjectOf(p.missingHost.Keep(s)...)},
+	)
+}
+
+func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
+	var k struct {
+		Kind, Search, Side, Stop, Sort, Mode string
+		Prop, Page                           int
+		Action, Missing                      json.RawMessage
+	}
+	if !page.ReadKept(raw, &k) {
+		return
+	}
+	p.search.Return(k.Search)
+	p.kind, p.sortMode, p.modeFilter = k.Kind, cmp.Or(k.Sort, p.sortMode), cmp.Or(k.Mode, p.modeFilter)
+	p.actSort, p.actMode = p.sortMode, p.modeFilter
+	p.host.Resume(raw, s)
+	p.sync(s)
+	if p.kind != k.Kind || !p.det.known() {
+		return
+	}
+	if k.Side == sideContent && k.Stop != "" {
+		p.side, p.stop = sideContent, k.Stop
+	}
+	p.propIdx, p.pageIdx = max(0, k.Prop), max(0, k.Page)
+	p.actionsHost.Resume(k.Action, s)
+	p.missingHost.Resume(k.Missing, s)
+	p.sync(s) // the noun may have other sections or pages than when this was kept
+}
+
+func (p *Page) stampFor(s page.Snapshot, main bool, extra string) string {
+	if !main { // these rows come from data alone
+		return fmt.Sprintf("%d %s %s", p.dataGen, p.kind, extra)
+	}
+	if s == nil {
+		return fmt.Sprintf("%d %s", p.reloadSeq, p.kind)
+	}
+	return fmt.Sprintf("%d %d %d %q %s", p.reloadSeq, s.Epoch(), s.Version(), p.search.Text(), searchbox.Mode(s, "*").ID)
+}
+
+func (p *Page) sync(s page.Snapshot) {
+	if s != nil {
+		p.now = s.Now()
+		p.host.Refresh(s)
+	}
+	p.syncChosen(false)
+	if p.actSort != p.sortMode || p.actMode != p.modeFilter {
+		p.actSort, p.actMode = p.sortMode, p.modeFilter
+		p.actionsHost.Reset()
+	}
+	if s != nil {
+		p.actionsHost.Refresh(s)
+		p.missingHost.Refresh(s)
+	}
+	if !p.det.known() {
+		p.side = sideNouns
+	} else if secs := p.det.sections(); !slices.Contains(secs, p.stop) {
+		p.stop = secs[0]
+	}
+	p.pageIdx = max(0, min(p.pageIdx, len(p.det.pageList())-1))
+}
+
+func (p *Page) syncChosen(resetStop bool) {
+	rows := p.data.nouns()
+	i, ok := p.host.Current()
+	if !ok || i >= len(rows) {
+		p.det = detail{}
+		return
+	}
+	row := rows[i]
+	if row.kind != p.kind {
+		p.kind, p.pageIdx = row.kind, 0
+		if resetStop {
+			p.stop, p.propIdx = stopProps, 0
+		}
+		p.actionsHost.Reset()
+		p.missingHost.Reset()
+	}
+	p.det = p.data.detail(row)
 }
 
 func (p *Page) selectRecord(rec domain.Record, s page.Snapshot, clearFilter bool) {
 	if rec.Kind != "noun" || rec.ID == "" {
 		return
 	}
-	p.stamp = ""
-	p.refresh(s)
-	i := slices.IndexFunc(p.data.nouns(), func(r nounRow) bool { return r.kind == rec.ID })
-	if i < 0 && clearFilter && strings.TrimSpace(p.search.Text()) != "" {
+	p.reloadSeq++
+	p.host.Refresh(s)
+	found := p.host.Focus(rec.ID)
+	if !found && clearFilter && strings.TrimSpace(p.search.Text()) != "" {
 		p.search.Do(page.Search{Op: "clear"})
-		p.stamp = ""
-		p.refresh(s)
-		i = slices.IndexFunc(p.data.nouns(), func(r nounRow) bool { return r.kind == rec.ID })
+		p.reloadSeq++
+		p.host.Refresh(s)
+		found = p.host.Focus(rec.ID)
 	}
-	if i >= 0 {
+	if found {
 		p.side = sideNouns
-		p.choose(i)
+		p.syncChosen(true)
 	}
-}
-
-func (p *Page) refresh(s page.Snapshot) {
-	if s == nil {
-		return
-	}
-	stamp := fmt.Sprintf("%d %d %q %s", s.Epoch(), s.Version(), p.search.Text(), searchbox.Mode(s, "*").ID)
-	if stamp == p.stamp {
-		return
-	}
-	was, had := p.selectedAction()
-	p.data, p.stamp = load(s, p.search.Text(), p.search.Matcher(s, "*")), stamp
-	defer func() {
-		// Stay on the same action when the change sorted it elsewhere, as turning a binding off does.
-		acts := p.shownActions()
-		if i := slices.IndexFunc(acts, func(e actionEntry) bool {
-			return had && e.actionID == was.actionID && e.binding.ID == was.binding.ID
-		}); i >= 0 {
-			p.actions.Select(i, len(acts))
-		}
-	}()
-	rows := p.data.nouns()
-	if i := slices.IndexFunc(rows, func(r nounRow) bool { return r.kind == p.kind }); i >= 0 {
-		p.nouns.Select(i, len(rows))
-	}
-	p.det = detail{}
-	if len(rows) > 0 {
-		row := rows[p.nouns.At(len(rows))]
-		if row.kind != p.kind {
-			p.kind = row.kind
-			p.pageIdx = 0
-			p.actions.Reset()
-			p.missing.Reset()
-		}
-		p.det = p.data.detail(row)
-	}
-}
-
-func (p *Page) choose(i int) {
-	rows := p.data.nouns()
-	if len(rows) == 0 {
-		return
-	}
-	p.nouns.Select(i, len(rows))
-	row := rows[p.nouns.At(len(rows))]
-	if row.kind == p.kind && p.det.known() {
-		return
-	}
-	p.kind = row.kind
-	p.stop = stopProps
-	p.propIdx = 0
-	p.pageIdx = 0
-	p.actions.Reset()
-	p.missing.Reset()
-	p.det = p.data.detail(row)
 }
 
 func (p *Page) shownActions() []actionEntry {
@@ -314,6 +347,9 @@ func (p *Page) toSide(content bool) {
 		p.side = sideContent
 	} else if !content {
 		p.side = sideNouns
+		if w, _ := p.host.Size(); w < 60 && p.kind != "" {
+			p.host.Focus(p.kind)
+		}
 	}
 }
 
@@ -322,132 +358,96 @@ func (p *Page) column(step int) {
 	case p.side == sideNouns:
 		p.toSide(step > 0)
 	case p.stop == stopPages:
-		next := p.pageIdx + step
-		if next >= 0 && next < len(p.det.pageList()) {
+		if next := p.pageIdx + step; next >= 0 && next < len(p.det.pageList()) {
 			p.pageIdx = next
 		} else if next < 0 {
-			p.side = sideNouns
+			p.toSide(false)
 		}
 	case p.stop == stopActions:
-		i := slices.Index(modeFilterOrder, p.modeFilter)
-		if i < 0 {
-			i = 0
-		}
-		next := i + step
-		if next < 0 {
-			p.side = sideNouns
-			return
-		}
-		if next < len(modeFilterOrder) {
-			p.modeFilter = modeFilterOrder[next]
-			p.actions.Reset()
+		if next := max(0, slices.Index(modeFilterOrder, p.modeFilter)) + step; next < 0 {
+			p.toSide(false)
+		} else if next < len(modeFilterOrder) {
+			p.modeFilter, p.actMode = modeFilterOrder[next], modeFilterOrder[next]
+			p.actionsHost.Reset()
 		}
 	case step < 0:
-		p.side = sideNouns
+		p.toSide(false)
 	}
 }
 
-func (p *Page) move(step int) {
-	sections := p.det.sections()
-	stepSection := func(dir int) {
-		idx := slices.Index(sections, p.stop)
-		if idx < 0 {
-			idx = 0
-		}
-		nextIdx := idx + dir
-		if nextIdx < 0 || nextIdx >= len(sections) {
-			return
-		}
-		p.stop = sections[nextIdx]
-		switch p.stop {
-		case stopProps:
-			if dir < 0 {
-				p.propIdx = propCount - 1
-			} else {
-				p.propIdx = 0
-			}
-		case stopActions:
-			if n := len(p.shownActions()); n > 0 {
-				if dir < 0 {
-					p.actions.Select(n-1, n)
-				} else {
-					p.actions.Select(0, n)
-				}
-			}
-		case stopMissing:
-			n := len(p.det.missingList()) + 1
-			if dir < 0 {
-				p.missing.Select(n-1, n)
-			} else {
-				p.missing.Select(0, n)
-			}
-		}
-	}
-
-	switch p.stop {
-	case stopProps:
-		next := p.propIdx + step
-		if next >= 0 && next < propCount {
+func (p *Page) move(step int, s page.Snapshot) {
+	if p.stop == stopProps {
+		if next := p.propIdx + step; next >= 0 && next < propCount {
 			p.propIdx = next
 			return
 		}
-		stepSection(step)
-	case stopPages:
-		stepSection(step)
-	case stopActions:
-		n := len(p.shownActions())
-		if n > 0 {
-			cur := p.actions.At(n)
-			if next := cur + step; next >= 0 && next < n {
-				p.actions.Select(next, n)
-				return
-			}
-		}
-		stepSection(step)
-	case stopMissing:
-		n := len(p.det.missingList()) + 1
-		cur := p.missing.At(n)
-		if next := cur + step; next >= 0 && next < n {
-			p.missing.Select(next, n)
+	} else if h, n := p.subHost(); h != nil {
+		if cur, _ := h.Current(); n > 0 && cur+step >= 0 && cur+step < n {
+			h.Do(page.Select{Index: cur + step}, s)
 			return
 		}
-		stepSection(step)
+	}
+	sections := p.det.sections()
+	nextIdx := max(0, slices.Index(sections, p.stop)) + step
+	if nextIdx < 0 || nextIdx >= len(sections) {
+		return
+	}
+	p.stop = sections[nextIdx]
+	end := func(n int) int { return pick(step < 0, max(0, n-1), 0) }
+	if p.stop == stopProps {
+		p.propIdx = end(propCount)
+	} else if h, n := p.subHost(); h != nil && n > 0 {
+		h.Do(page.Select{Index: end(n)}, s)
 	}
 }
 
 func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
+	focusSub := func(stop string, h *declarative.Host) {
+		p.side, p.stop = sideContent, stop
+		if in.ID == "" || !h.Focus(in.ID) {
+			h.Do(page.Select{Index: in.Index}, s)
+		}
+	}
 	switch in.Kind {
-	case "noun":
+	case "noun", "row":
 		p.side = sideNouns
-		p.choose(in.Index)
+		if in.ID != "" && p.host.Focus(in.ID) {
+			p.syncChosen(true)
+		} else {
+			p.host.Do(page.Select{Index: in.Index}, s)
+		}
 		if in.Double {
 			p.toSide(true)
 		}
 	case "prop":
 		p.side, p.stop, p.propIdx = sideContent, stopProps, in.Index
+		if n, err := strconv.Atoi(in.ID); err == nil {
+			p.propIdx = n
+		}
 		if in.Double {
 			return p.open(s)
 		}
 	case "page":
 		p.side, p.stop, p.pageIdx = sideContent, stopPages, in.Index
+		if i := slices.IndexFunc(p.det.pageList(), func(b pageBadge) bool { return b.id == in.ID }); i >= 0 {
+			p.pageIdx = i
+		}
 		if in.Double {
 			return p.open(s)
 		}
 	case "mode_tab":
-		p.side, p.stop, p.modeFilter = sideContent, stopActions, in.ID
-		p.actions.Reset()
+		p.side, p.stop, p.modeFilter, p.actMode = sideContent, stopActions, in.ID, in.ID
+		p.actionsHost.Reset()
 	case "sort_pill":
 		p.side, p.stop = sideContent, stopActions
 		return p.command(page.Command{Name: "toggle_sort"}, s)
 	case "action":
-		p.side, p.stop = sideContent, stopActions
-		p.actions.Select(in.Index, len(p.shownActions()))
+		focusSub(stopActions, p.actionsHost)
 		if in.Double {
 			return p.rebindSelected()
 		}
 	case "missing":
-		p.side, p.stop = sideContent, stopMissing
-		p.missing.Select(in.Index, len(p.det.missingList())+1)
+		focusSub(stopMissing, p.missingHost)
 		if in.Double {
 			return p.open(s)
 		}
@@ -457,228 +457,131 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 	return nil
 }
 
-func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
-	switch in.Name {
-	case "open":
-		return p.open(s)
-	case "inside":
-		p.toSide(true)
-		return nil
-	case "nouns":
-		p.side = sideNouns
-		return nil
-	case "move":
-		p.move(in.N)
-		return nil
-	case "toggle_sort":
-		if p.sortMode == sortWithKeysFirst {
-			p.sortMode = sortWithoutKeysFirst
-			return []page.Effect{page.Status{Text: "Actions sorted: without keys first"}}
-		}
-		p.sortMode = sortWithKeysFirst
-		return []page.Effect{page.Status{Text: "Actions sorted: with keys first"}}
-	case "cycle_mode":
-		i := slices.Index(modeFilterOrder, p.modeFilter)
-		p.modeFilter = modeFilterOrder[(i+1)%len(modeFilterOrder)]
-		p.actions.Reset()
-		return []page.Effect{page.Status{Text: "Showing mode: " + p.modeTabLabel(p.modeFilter)}}
-	}
-	if !p.det.known() {
-		return nil
-	}
-	row := p.det.noun()
-	switch in.Name {
-	case "edit_icon":
-		return []page.Effect{page.Prompt{
-			Title:   "Icon for " + row.plural,
-			Hint:    "Enter a symbol or glyph (e.g. ▸, ⎇, ◈, ✦) · Enter saves · Esc cancels",
-			Initial: row.icon,
-			Arg:     "set_icon",
-		}}
-	case "set_icon":
-		val := strings.TrimSpace(in.Arg)
-		if val == "" {
-			return []page.Effect{page.Status{Text: "Icon cannot be empty", IsErr: true}}
-		}
-		p.pendingStatus = fmt.Sprintf("%s icon -> %s", row.plural, val)
-		return []page.Effect{
-			page.Patch{Ref: domain.Ref{Kind: "noun", ID: p.kind}, Props: map[string]any{"icon": val}, Status: true, Action: "noun.set_icon"},
-		}
-	case "edit_color":
-		return p.pickColor()
-	case "set_color":
-		col := strings.TrimSpace(in.Arg)
-		if col == "" {
-			return nil
-		}
-		p.pendingStatus = fmt.Sprintf("%s color -> %s", row.plural, col)
-		return []page.Effect{
-			page.Patch{Ref: domain.Ref{Kind: "noun", ID: p.kind}, Props: map[string]any{"color": col}, Status: true, Action: "noun.set_color"},
-		}
-	case "edit_opens_on":
-		return p.pickOpensOn()
-	case "set_opens_on":
-		home := mergeOpensOnChoice(row.opensOn, in.Arg)
-		if home == "" {
-			return nil
-		}
-		p.pendingStatus = fmt.Sprintf("%s now opens on %s", row.plural, home)
-		return []page.Effect{
-			page.Patch{Ref: domain.Ref{Kind: "noun", ID: p.kind}, Props: map[string]any{domain.OpensOnProp: home}, Status: true, Action: "noun.set_opens_on"},
-		}
-	case "toggle_mode":
-		return p.toggleMinorMode()
-	case "rebind":
-		return p.rebindSelected()
-	case "apply_rebind":
-		return p.applyRebind(in.Arg)
-	case "toggle_binding":
-		return p.toggleSelectedBinding()
-	case "remove_binding":
-		return p.removeSelectedBinding()
-	case "run_action":
-		return p.runSelectedAction()
-	case "add_binding":
-		return p.pickActionToBind()
-	case "pick_bind_action":
-		return p.promptKeyForAction(in.Arg)
-	case "create_binding":
-		return p.applyCreateBinding(in.Arg)
-	case "add_wish":
-		return []page.Effect{page.Prompt{
-			Title: "Missing action for " + row.plural,
-			Body:  "Write down an action you wish " + row.plural + " had. It becomes a task under Tailor " + row.plural + " (even when done).",
-			Hint:  "Enter saves task · Esc cancels",
-			Arg:   "create_wish",
-		}}
-	case "create_wish":
-		title := strings.TrimSpace(in.Arg)
-		if title == "" {
-			return nil
-		}
-		return []page.Effect{page.Run{
-			Action: "noun.missing_action",
-			Args:   map[string]any{"kind": p.kind, "title": title},
-		}}
-	}
-	return nil
-}
-
-func (p *Page) open(s page.Snapshot) []page.Effect {
-	if !p.det.known() {
-		return nil
-	}
-	if p.side == sideNouns {
-		p.toSide(true)
-		return nil
-	}
-	switch p.stop {
-	case stopProps:
-		switch p.propIdx {
-		case propIcon:
-			return p.command(page.Command{Name: "edit_icon"}, s)
-		case propColor:
-			return p.pickColor()
-		case propOpensOn:
-			return p.pickOpensOn()
-		case propMode:
-			return p.toggleMinorMode()
-		case propTailor:
-			if t, ok := p.det.tailor(); ok {
-				return []page.Effect{page.Follow{Record: t}}
-			}
-			return []page.Effect{page.Run{Action: "noun.sync_tailors", Args: map[string]any{}}}
-		}
-	case stopPages:
-		pages := p.det.pageList()
-		if p.pageIdx >= 0 && p.pageIdx < len(pages) {
-			pg := pages[p.pageIdx]
-			if cid, ok := strings.CutPrefix(pg.id, domain.HomeCustomPrefix); ok {
-				return []page.Effect{page.Open{Ref: domain.Ref{Kind: "page", ID: cid}}}
-			}
-			return []page.Effect{page.GoTo{Page: pg.id}}
-		}
-	case stopActions:
-		return p.rebindSelected()
-	case stopMissing:
-		missing := p.det.missingList()
-		idx := p.missing.At(len(missing) + 1)
-		if idx < len(missing) {
-			return []page.Effect{page.Follow{Record: missing[idx].rec}}
-		}
-		return p.command(page.Command{Name: "add_wish"}, s)
-	}
-	return nil
-}
-
-func (p *Page) modeTabLabel(m string) string {
-	switch m {
-	case modeAll:
-		return "all"
-	case modeNormal:
-		return "normal"
-	case modeInsert:
-		return "insert"
-	case modeFilter:
-		return "filter"
-	case modeOwn:
-		if p.det.known() {
-			row := p.det.noun()
-			if row.minorMode != "" {
-				return row.minorMode
-			}
-			return "minor." + row.kind
-		}
-		return "noun mode"
-	default:
-		return m
-	}
-}
-
-func (p *Page) settle() {
-	if !p.det.known() {
-		p.side = sideNouns
-	} else if secs := p.det.sections(); !slices.Contains(secs, p.stop) {
-		p.stop = secs[0]
-	}
-	pages := p.det.pageList()
-	if len(pages) == 0 {
-		p.pageIdx = 0
-	} else {
-		p.pageIdx = max(0, min(p.pageIdx, len(pages)-1))
-	}
-	lay := p.layout()
-	if !lay.ok {
-		return
-	}
-	rows := p.data.nouns()
-	p.nouns.SettleHeightsWithScrolloff(len(rows), lay.listRows, p.nouns.Scrolloff(), func(row int, first bool) int {
-		return rowHeight(rows, row, first)
-	})
-	p.actions.Settle(len(p.shownActions()), max(1, lay.actRows))
-	p.missing.Settle(len(p.det.missingList())+1, max(1, lay.wishRows))
-}
-
-func rowHeight(rows []nounRow, row int, first bool) int {
-	switch {
-	case first:
-		return 2
-	case row > 0 && row < len(rows) && rows[row].group != rows[row-1].group:
-		return 3
-	}
-	return 1
-}
-
 // Found are the nouns that match. The search does not look at what is beside them.
 func (p *Page) Found(_ page.Snapshot, match domain.FilterMatcher) ([]int, bool) {
-	var found []int
 	if p.side != sideNouns {
 		return nil, true
 	}
+	var found []int
 	for i, r := range p.data.nouns() {
 		if matchesNounSearch(r, p.search.Text(), match) {
 			found = append(found, i)
 		}
 	}
 	return found, true
+}
+
+func (p *Page) modeTabLabel(m string) string {
+	if m != modeOwn {
+		return m
+	}
+	if p.det.known() {
+		return cmp.Or(p.det.noun().minorMode, "minor."+p.det.noun().kind)
+	}
+	return "noun mode"
+}
+
+func (p *Page) hint() string {
+	if p.side == sideNouns {
+		return "j/k noun · / filter · enter tailor · i icon · c color · o opens on · s sort · m modes · w wish"
+	}
+	return cmp.Or(stopHints[p.stop], "esc nouns · i icon · c color · o opens on · s sort · m modes · w wish")
+}
+
+// rightWidth is how wide the text of the right side is, by the tracks of view.json. 0 is not known yet.
+func (p *Page) rightWidth() int {
+	w, _ := p.host.Size()
+	switch {
+	case w <= 0:
+		return 0
+	case w < 60:
+		return max(1, w-4)
+	case w < 84:
+		return w - 7 - 24
+	case w < 110:
+		return w - 7 - 30
+	case w < 150:
+		return w - 7 - 36
+	}
+	return w - 7 - 44
+}
+
+// drawSections stacks the noun's configured right-side sections and delegates each to its declarative host.
+func (p *Page) drawSections(at declarative.Place) {
+	if !p.det.known() {
+		return
+	}
+	sections := p.det.sections()
+	pLines := countPageLines(p.det.pageList(), max(1, at.Rect.W-2))
+	actRows, wishRows := p.sectionHeights(sections, at.Rect.H-1, pLines)
+	y, limit := at.Rect.Y, at.Rect.Y+at.Rect.H
+	drawSub := func(h *declarative.Host, height int) {
+		sub := at.Canvas
+		sub.Area = at.Rect
+		sub.Area.Y, sub.Area.H = y, max(1, min(height, limit-y))
+		h.Draw(sub, at.Snapshot)
+	}
+	drawList := func(h *declarative.Host, head, rows, total int) {
+		h.Do(page.Settle{W: at.Rect.W, H: head + rows}, at.Snapshot)
+		vis := min(rows, max(1, total-h.Facts(at.Snapshot).Cursor.ViewTop))
+		drawSub(h, head+vis)
+		y += head + rows + 1
+	}
+	for _, sec := range sections {
+		if y >= limit {
+			break
+		}
+		switch sec {
+		case stopProps:
+			drawSub(p.propsHost, 1+propCount)
+			y += 2 + propCount
+		case stopPages:
+			drawSub(p.pagesHost, 1+pLines)
+			y += 2 + pLines
+		case stopActions:
+			drawList(p.actionsHost, 2, actRows, len(p.shownActions()))
+		case stopMissing:
+			drawList(p.missingHost, 1, wishRows, len(p.det.missingList())+1)
+		}
+	}
+}
+
+func (p *Page) sectionHeights(sections []string, availH, pLines int) (actRows, wishRows int) {
+	has := func(s string) bool { return slices.Contains(sections, s) }
+	avail := availH - pick(has(stopProps), 2+propCount, 0) - pick(has(stopPages), 2+pLines, 0)
+	avail = max(4, avail)
+	hasAct, hasMiss := has(stopActions), has(stopMissing)
+	switch {
+	case hasAct && hasMiss:
+		actRows = max(2, avail-min(max(3, len(p.det.missingList())+2), max(3, avail/3))-3)
+		wishRows = max(1, avail-actRows-3)
+	case hasAct:
+		actRows = max(2, avail-2)
+	case hasMiss:
+		wishRows = max(2, avail-1)
+	}
+	if p.packed {
+		if hasAct {
+			actRows = min(actRows, max(1, len(p.shownActions())))
+			if hasMiss {
+				wishRows = max(1, avail-actRows-3)
+			}
+		}
+		if hasMiss {
+			wishRows = min(wishRows, len(p.det.missingList())+1)
+		}
+	}
+	return actRows, wishRows
+}
+
+func countPageLines(badges []pageBadge, w int) int {
+	x, lines := 0, 1
+	for _, b := range badges {
+		if bw := runewidth.StringWidth(b.label) + 2; x > 0 && x+bw > w {
+			x, lines = bw+2, lines+1
+		} else {
+			x += bw + 2
+		}
+	}
+	return lines
 }

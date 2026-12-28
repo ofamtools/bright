@@ -5,135 +5,96 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
+
+	"github.com/mattn/go-runewidth"
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/declarative"
 	"bright/internal/page/keybind"
 	"bright/internal/page/searchbox"
+	"bright/internal/tui/value"
 )
 
 const (
-	groupHasHome = iota
-	groupShowFallback
+	groupHasHome, groupShowFallback                      = 0, 1
+	sortWithKeysFirst, sortWithoutKeysFirst              = "with_keys", "without_keys"
+	modeAll, modeNormal, modeInsert, modeFilter, modeOwn = "all", "normal", "insert", "filter", "own"
 )
 
-// Binding sort modes.
-const (
-	sortWithKeysFirst    = "with_keys"
-	sortWithoutKeysFirst = "without_keys"
+var (
+	text, toned, flag = declarative.Text, declarative.Toned, declarative.Flag
+	modeFilterOrder   = []string{modeAll, modeNormal, modeInsert, modeFilter, modeOwn}
+	semanticColorList = []string{
+		"cyan", "sky", "blue", "indigo", "violet", "plum", "magenta", "orchid", "pink",
+		"rose", "crimson", "orange", "amber", "gold", "lime", "emerald", "jade", "teal",
+		"slate", "zinc", "muted",
+	}
 )
 
-// Binding mode filters.
-const (
-	modeAll    = "all"
-	modeNormal = "normal"
-	modeInsert = "insert"
-	modeFilter = "filter"
-	modeOwn    = "own"
-)
-
-var modeFilterOrder = []string{modeAll, modeNormal, modeInsert, modeFilter, modeOwn}
-
-// nounRow is one row in the left-hand noun list.
 type nounRow struct {
-	schema       domain.NounSchema
-	rec          domain.Record
-	kind         string
-	plural       string
-	icon         string
-	colorName    string
-	opensOn      string
-	minorMode    string
-	count        int
-	group        int
-	openWishes   int
-	tailorStatus string
+	schema                                 domain.NounSchema
+	rec                                    domain.Record
+	kind, plural, icon, colorName, opensOn string
+	minorMode, tailorStatus                string
+	count, group, openWishes               int
 }
 
-// pageBadge is one page where the chosen noun opens or shows up.
 type pageBadge struct {
-	id     string
-	label  string
-	icon   string
-	color  string
-	isHome bool
-	custom bool
+	id, label, color string
+	isHome           bool
 }
 
-// actionEntry is one row in the Actions & Bindings section.
 type actionEntry struct {
-	actionID    string
-	title       string
-	description string
-	tier        string
-	binding     domain.Record
-	hasBinding  bool
-	key         string
-	mode        string
-	when        string
-	enabled     bool
-	bucket      string // normal, insert, filter, own, other
-	marks       string // what kind of action it is
-	shared      bool   // true for global insert/filter bindings shown when noun has none of its own
+	actionID, title, key, mode, when, bucket, marks string
+	binding                                         domain.Record
+	hasBinding, enabled, shared                     bool
 }
 
-// missingEntry is one wished-for missing action task under this noun.
 type missingEntry struct {
-	rec    domain.Record
-	title  string
-	status string
+	rec           domain.Record
+	title, status string
 }
 
-// detail holds everything shown on the right side for the chosen noun.
 type detail struct {
-	row           nounRow
-	found         bool
-	modeRec       domain.Record
-	hasMode       bool
-	tailorTask    domain.Record
-	hasTailorTask bool
-	tailorLane    domain.Record
-	hasTailorLane bool
-	pages         []pageBadge
-	entries       []actionEntry
-	sharedInsert  []actionEntry
-	sharedFilter  []actionEntry
-	missing       []missingEntry
+	row                                 nounRow
+	found                               bool
+	opensLabel                          string
+	modeRec, tailorTask, tailorLane     domain.Record
+	pages                               []pageBadge
+	entries, sharedInsert, sharedFilter []actionEntry
+	missing                             []missingEntry
 }
 
-// snapshotData holds all noun-page data indexed once per snapshot refresh.
 type snapshotData struct {
-	rows          []nounRow
-	byKind        map[string]nounRow
-	bindings      []domain.Record
-	modes         map[string]domain.Record
-	actions       []page.Action
-	actionByID    map[string]page.Action
-	pages         []page.PageTarget
-	customPages   []domain.Record
-	tailorRootID  string
-	tailorLaneID  string
-	tailorTasks   map[string]domain.Record
-	tailorLanes   map[string]domain.Record
-	missingByKind map[string][]missingEntry
-	sharedInsert  []actionEntry
-	sharedFilter  []actionEntry
+	rows                       []nounRow
+	byKind                     map[string]nounRow
+	bindings, customPages      []domain.Record
+	modes, tailorTasks, lanes  map[string]domain.Record
+	actions                    []page.Action
+	actionByID                 map[string]page.Action
+	pages                      []page.PageTarget
+	missingByKind              map[string][]missingEntry
+	sharedInsert, sharedFilter []actionEntry
+}
+
+func pick[T any](cond bool, a, b T) T {
+	if cond {
+		return a
+	}
+	return b
 }
 
 func load(s page.Snapshot, search string, match domain.FilterMatcher) snapshotData {
 	d := snapshotData{
-		byKind:        map[string]nounRow{},
-		modes:         map[string]domain.Record{},
-		actionByID:    map[string]page.Action{},
-		tailorTasks:   map[string]domain.Record{},
-		tailorLanes:   map[string]domain.Record{},
-		missingByKind: map[string][]missingEntry{},
+		byKind: map[string]nounRow{}, modes: map[string]domain.Record{}, actionByID: map[string]page.Action{},
+		tailorTasks: map[string]domain.Record{}, lanes: map[string]domain.Record{}, missingByKind: map[string][]missingEntry{},
 	}
 	if s == nil {
 		return d
 	}
-
 	if cat, ok := s.(page.ActionCatalog); ok {
 		d.actions = cat.Actions()
 		for _, a := range d.actions {
@@ -143,119 +104,43 @@ func load(s page.Snapshot, search string, match domain.FilterMatcher) snapshotDa
 	if dir, ok := s.(page.PageDirectory); ok {
 		d.pages = dir.PageTargets()
 	}
-	d.customPages = s.Latest("page", 200)
-	d.bindings = slices.Collect(s.Records("binding"))
+	d.customPages, d.bindings = s.Latest("page", 200), slices.Collect(s.Records("binding"))
 	for m := range s.Records("mode") {
 		d.modes[m.ID] = m
 	}
-
-	// Find Tailor every noun root task and lane, plus each noun's tailor task/lane.
 	tasks := slices.Collect(s.Records("task"))
-	for _, t := range tasks {
-		if domain.IsTailorRoot(t) {
-			d.tailorRootID = t.ID
-			break
-		}
-	}
-	for _, t := range tasks {
-		if d.tailorRootID != "" && t.StringProp("parentId") == d.tailorRootID {
-			if nk := strings.TrimSpace(t.StringProp(domain.TailorNounKindProp)); nk != "" {
-				d.tailorTasks[nk] = t
-			}
-		}
-	}
-	lanes := slices.Collect(s.Records("lane"))
-	for _, l := range lanes {
-		if domain.IsTailorRoot(l) {
-			d.tailorLaneID = l.ID
-			break
-		}
-	}
-	for _, l := range lanes {
-		if d.tailorLaneID != "" && l.StringProp("parentId") == d.tailorLaneID {
-			if nk := strings.TrimSpace(l.StringProp(domain.TailorNounKindProp)); nk != "" {
-				d.tailorLanes[nk] = l
-			}
-		}
-	}
-
-	// Build noun rows from schemas + full noun records.
-	schemas := s.Schemas()
-	for _, sc := range schemas {
-		rec, hasRec := s.Record(domain.Ref{Kind: "noun", ID: sc.Kind})
-		if !hasRec {
+	indexTailors(tasks, d.tailorTasks)
+	indexTailors(slices.Collect(s.Records("lane")), d.lanes)
+	for _, sc := range s.Schemas() {
+		rec, ok := s.Record(domain.Ref{Kind: "noun", ID: sc.Kind})
+		if !ok {
 			rec = domain.Record{Kind: "noun", ID: sc.Kind, Props: map[string]any{"plural": sc.Plural, "icon": sc.Icon, "color": sc.Color}}
 		}
 		opensOn := rec.OpensOn()
-		grp := groupHasHome
-		if opensOn == domain.HomeShow {
-			grp = groupShowFallback
-		}
-		plural := cmp.Or(strings.TrimSpace(sc.Plural), sc.Kind)
-		icon := cmp.Or(strings.TrimSpace(sc.Icon), "◆")
-		col := cmp.Or(strings.TrimSpace(sc.Color), "cyan")
 		minor := strings.TrimSpace(sc.MinorMode)
-		if minor == "" {
-			if _, ok := d.modes["minor."+sc.Kind]; ok {
-				minor = "minor." + sc.Kind
-			}
+		if minor == "" && !d.modes["minor."+sc.Kind].Ref().IsZero() {
+			minor = "minor." + sc.Kind
 		}
 		tt := d.tailorTasks[sc.Kind]
-		var wishes []missingEntry
-		openWishes := 0
-		for _, t := range tasks {
-			if domain.IsMissingActionTask(t, sc.Kind, tt.ID) {
-				st := cmp.Or(strings.TrimSpace(t.StringProp("status")), "todo")
-				if st != "done" && st != "cancelled" {
-					openWishes++
-				}
-				wishes = append(wishes, missingEntry{rec: t, title: cmp.Or(t.Title(), t.ID), status: st})
-			}
-		}
-		slices.SortStableFunc(wishes, func(a, b missingEntry) int {
-			doneA, doneB := a.status == "done", b.status == "done"
-			if doneA != doneB {
-				if doneA {
-					return 1
-				}
-				return -1
-			}
-			return cmp.Or(b.rec.UpdatedAt.Compare(a.rec.UpdatedAt), cmp.Compare(a.rec.ID, b.rec.ID))
-		})
+		wishes, openWishes := collectWishes(tasks, sc.Kind, tt.ID)
 		d.missingByKind[sc.Kind] = wishes
-
 		row := nounRow{
-			schema:       sc,
-			rec:          rec,
-			kind:         sc.Kind,
-			plural:       plural,
-			icon:         icon,
-			colorName:    col,
-			opensOn:      opensOn,
-			minorMode:    minor,
-			count:        s.Count(sc.Kind),
-			group:        grp,
-			openWishes:   openWishes,
-			tailorStatus: strings.TrimSpace(tt.StringProp("status")),
+			schema: sc, rec: rec, kind: sc.Kind, plural: cmp.Or(strings.TrimSpace(sc.Plural), sc.Kind),
+			icon: cmp.Or(strings.TrimSpace(sc.Icon), "◆"), colorName: cmp.Or(strings.TrimSpace(sc.Color), "cyan"),
+			opensOn: opensOn, minorMode: minor, count: s.Count(sc.Kind),
+			group:      pick(opensOn == domain.HomeShow, groupShowFallback, groupHasHome),
+			openWishes: openWishes, tailorStatus: strings.TrimSpace(tt.StringProp("status")),
 		}
 		d.byKind[sc.Kind] = row
 		if matchesNounSearch(row, search, match) {
 			d.rows = append(d.rows, row)
 		}
 	}
-
 	slices.SortStableFunc(d.rows, func(a, b nounRow) int {
-		return cmp.Or(
-			cmp.Compare(a.group, b.group),
-			cmp.Compare(strings.ToLower(a.plural), strings.ToLower(b.plural)),
-			cmp.Compare(a.kind, b.kind),
-		)
+		return cmp.Or(cmp.Compare(a.group, b.group), cmp.Compare(strings.ToLower(a.plural), strings.ToLower(b.plural)), cmp.Compare(a.kind, b.kind))
 	})
-
-	// Index shared insert & filter (picker) bindings once for the mode views.
 	for _, b := range d.bindings {
-		m := strings.ToLower(strings.TrimSpace(b.StringProp("mode")))
-		switch m {
+		switch strings.ToLower(strings.TrimSpace(b.StringProp("mode"))) {
 		case "insert":
 			d.sharedInsert = append(d.sharedInsert, d.bindingToEntry(b, modeInsert, true))
 		case "picker", "filter":
@@ -265,295 +150,253 @@ func load(s page.Snapshot, search string, match domain.FilterMatcher) snapshotDa
 	return d
 }
 
+func indexTailors(recs []domain.Record, dst map[string]domain.Record) {
+	if i := slices.IndexFunc(recs, domain.IsTailorRoot); i >= 0 {
+		for _, r := range recs {
+			if nk := strings.TrimSpace(r.StringProp(domain.TailorNounKindProp)); nk != "" && r.StringProp("parentId") == recs[i].ID {
+				dst[nk] = r
+			}
+		}
+	}
+}
+
+func collectWishes(tasks []domain.Record, kind, tailorID string) (wishes []missingEntry, open int) {
+	for _, t := range tasks {
+		if !domain.IsMissingActionTask(t, kind, tailorID) {
+			continue
+		}
+		st := cmp.Or(strings.TrimSpace(t.StringProp("status")), "todo")
+		if st != "done" && st != "cancelled" {
+			open++
+		}
+		wishes = append(wishes, missingEntry{rec: t, title: cmp.Or(t.Title(), t.ID), status: st})
+	}
+	slices.SortStableFunc(wishes, func(a, b missingEntry) int {
+		if (a.status == "done") != (b.status == "done") {
+			return pick(a.status == "done", 1, -1)
+		}
+		return cmp.Or(b.rec.UpdatedAt.Compare(a.rec.UpdatedAt), cmp.Compare(a.rec.ID, b.rec.ID))
+	})
+	return wishes, open
+}
+
 func matchesNounSearch(r nounRow, search string, match domain.FilterMatcher) bool {
 	return searchbox.Matches(match, search, r.plural, r.kind, r.opensOn, r.minorMode, r.schema.Description)
 }
 
-func (d snapshotData) nouns() []nounRow              { return d.rows }
-func (d snapshotData) catalogActions() []page.Action { return d.actions }
-func (d snapshotData) actionSpec(id string) (page.Action, bool) {
-	a, ok := d.actionByID[id]
-	return a, ok
+func (d snapshotData) nouns() []nounRow             { return d.rows }
+func (d snapshotData) allBindings() []domain.Record { return d.bindings }
+func (d snapshotData) actionLabel(id string) string {
+	if s, ok := d.actionByID[id]; ok {
+		return cmp.Or(s.ShortLabel, s.Title, id)
+	}
+	return id
 }
-func (d snapshotData) allBindings() []domain.Record    { return d.bindings }
-func (d snapshotData) pageTargets() []page.PageTarget  { return d.pages }
-func (d snapshotData) customPageList() []domain.Record { return d.customPages }
+
+func (d snapshotData) pageInfo(id string) (label, color string, custom, ok bool) {
+	if cid, cut := strings.CutPrefix(id, domain.HomeCustomPrefix); cut && cid != "" {
+		label = cid
+		if i := slices.IndexFunc(d.customPages, func(cp domain.Record) bool { return cp.ID == cid }); i >= 0 {
+			label = cmp.Or(d.customPages[i].Title(), cid)
+		}
+		return label, "violet", true, true
+	}
+	if i := slices.IndexFunc(d.pages, func(pt page.PageTarget) bool { return pt.ID == id }); i >= 0 {
+		return d.pages[i].Label, d.pages[i].Color, false, true
+	}
+	return "", "", false, false
+}
+
+func (d snapshotData) bindChoices(kind string) []page.Choice {
+	out := make([]page.Choice, 0, len(d.actions))
+	for _, a := range d.actions {
+		col := pick(a.Noun == kind, "emerald", "cyan")
+		out = append(out, page.Choice{ID: a.ID, Label: cmp.Or(a.Title, a.ID), Detail: a.ID + " · " + a.Description, Badge: a.Mode, Color: col})
+	}
+	return out
+}
+
+func (d snapshotData) opensOnChoices(row nounRow) []page.Choice {
+	current := strings.Fields(row.opensOn)
+	var out []page.Choice
+	add := func(id, label, detail, color string) {
+		badge := pick(slices.Contains(current, id), "current", id)
+		out = append(out, page.Choice{ID: id, Label: label, Detail: detail, Badge: badge, Color: color})
+	}
+	for _, pt := range d.pages {
+		add(pt.ID, cmp.Or(pt.Icon, "◈")+" "+pt.Label, "Open "+row.plural+" focused on "+pt.Label, cmp.Or(pt.Color, "cyan"))
+	}
+	for _, cp := range d.customPages {
+		add(domain.HomeCustomPrefix+cp.ID, "▤ "+cmp.Or(cp.Title(), cp.ID), "Open on custom page "+cp.ID, "violet")
+	}
+	add(domain.HomeSelf, "▤ Self", "Record is a page — open it directly", "violet")
+	add(domain.HomeSource, "↗ Source record", "Follow the record this one summarizes", "sky")
+	add(domain.HomeShow, "◇ Show page (last resort)", "Fall back to the generic record page", "amber")
+	return out
+}
 
 func (d snapshotData) bindingToEntry(b domain.Record, bucket string, shared bool) actionEntry {
 	actID := strings.TrimSpace(b.StringProp("action"))
 	spec := d.actionByID[actID]
-	title := cmp.Or(strings.TrimSpace(b.StringProp("label")), spec.Title, actID)
 	return actionEntry{
-		actionID:    actID,
-		title:       title,
-		description: spec.Description,
-		tier:        cmp.Or(spec.Tier, "atomic"),
-		marks:       marksOf(spec.Single, spec.Sends),
-		binding:     b,
-		hasBinding:  true,
-		key:         strings.TrimSpace(b.StringProp("key")),
-		mode:        strings.TrimSpace(b.StringProp("mode")),
-		when:        strings.TrimSpace(b.StringProp("when")),
-		enabled:     keybind.On(b),
-		bucket:      bucket,
-		shared:      shared,
+		actionID: actID, title: cmp.Or(strings.TrimSpace(b.StringProp("label")), spec.Title, actID),
+		marks: marksOf(spec.Single, spec.Sends), binding: b, hasBinding: true,
+		key: strings.TrimSpace(b.StringProp("key")), mode: strings.TrimSpace(b.StringProp("mode")),
+		when: strings.TrimSpace(b.StringProp("when")), enabled: keybind.On(b), bucket: bucket, shared: shared,
 	}
 }
 
 func (d snapshotData) detail(row nounRow) detail {
-	var modeRec domain.Record
-	var hasMode bool
-	if row.minorMode != "" {
-		modeRec, hasMode = d.modes[row.minorMode]
-	}
-	tailorTask, hasTailorTask := d.tailorTasks[row.kind]
-	tailorLane, hasTailorLane := d.tailorLanes[row.kind]
 	return detail{
-		row:           row,
-		found:         true,
-		modeRec:       modeRec,
-		hasMode:       hasMode,
-		tailorTask:    tailorTask,
-		hasTailorTask: hasTailorTask,
-		tailorLane:    tailorLane,
-		hasTailorLane: hasTailorLane,
-		pages:         d.pagesFor(row),
-		entries:       d.entriesFor(row),
-		sharedInsert:  d.sharedInsert,
-		sharedFilter:  d.sharedFilter,
-		missing:       d.missingByKind[row.kind],
+		row: row, found: true, opensLabel: d.opensOnLabel(row.opensOn),
+		modeRec: d.modes[row.minorMode], tailorTask: d.tailorTasks[row.kind], tailorLane: d.lanes[row.kind],
+		pages: d.pagesFor(row), entries: d.entriesFor(row),
+		sharedInsert: d.sharedInsert, sharedFilter: d.sharedFilter, missing: d.missingByKind[row.kind],
 	}
+}
+
+func (d snapshotData) opensOnLabel(opensOn string) string {
+	homes := strings.Fields(opensOn)
+	if len(homes) == 0 {
+		return "Show page (last resort)"
+	}
+	special := map[string]string{
+		"": "Show page (last resort)", domain.HomeShow: "Show page (last resort)",
+		domain.HomeSelf: "Self (opens as a custom page)", domain.HomeSource: "Source record (follows what it summarizes)",
+	}
+	parts := make([]string, len(homes))
+	for i, v := range homes {
+		if s, ok := special[v]; ok {
+			parts[i] = s
+		} else if lbl, _, custom, ok := d.pageInfo(v); ok && custom {
+			parts[i] = lbl + " (custom page)"
+		} else if ok {
+			parts[i] = fmt.Sprintf("%s (%s)", lbl, v)
+		} else {
+			parts[i] = v
+		}
+	}
+	return strings.Join(parts, " → ")
 }
 
 func (d snapshotData) pagesFor(row nounRow) []pageBadge {
 	var out []pageBadge
 	seen := map[string]bool{}
 	add := func(b pageBadge) {
-		if b.id == "" || seen[b.id] {
-			return
+		if b.id != "" && !seen[b.id] {
+			seen[b.id] = true
+			out = append(out, b)
 		}
-		seen[b.id] = true
-		out = append(out, b)
 	}
-
-	// 1. The noun's opensOn home page(s) come first (space-separated list).
 	for _, home := range strings.Fields(row.opensOn) {
-		if cid, ok := strings.CutPrefix(home, domain.HomeCustomPrefix); ok && cid != "" {
-			label := cid
-			for _, cp := range d.customPages {
-				if cp.ID == cid {
-					label = cmp.Or(cp.Title(), cid)
-					break
-				}
-			}
-			add(pageBadge{id: home, label: "★ " + label, icon: "▤", color: "violet", isHome: true, custom: true})
-		} else if home != domain.HomeShow && home != domain.HomeSelf && home != domain.HomeSource {
-			for _, pt := range d.pages {
-				if pt.ID == home {
-					add(pageBadge{id: pt.ID, label: "★ " + pt.Label, icon: pt.Icon, color: pt.Color, isHome: true})
-					break
-				}
+		if home != domain.HomeShow && home != domain.HomeSelf && home != domain.HomeSource {
+			if lbl, col, _, ok := d.pageInfo(home); ok {
+				add(pageBadge{id: home, label: "★ " + lbl, color: col, isHome: true})
 			}
 		}
 	}
-
-	// 2. Built-in pages that list or display this noun.
 	for _, pt := range d.pages {
 		if slices.Contains(pt.Kinds, row.kind) {
-			add(pageBadge{id: pt.ID, label: pt.Label, icon: pt.Icon, color: pt.Color})
+			add(pageBadge{id: pt.ID, label: pt.Label, color: pt.Color})
 		}
 	}
-
-	// 3. Custom blocks pages with a records block targeting this noun.
 	for _, cp := range d.customPages {
-		if customPageShowsKind(cp, row.kind) {
-			add(pageBadge{
-				id:     domain.HomeCustomPrefix + cp.ID,
-				label:  cmp.Or(cp.Title(), cp.ID),
-				icon:   "▤",
-				color:  "violet",
-				custom: true,
-			})
-		}
-	}
-
-	// 4. Every noun is always inspectable on Data.
-	add(pageBadge{id: "data", label: "Data", icon: "▤", color: "slate"})
-	return out
-}
-
-func customPageShowsKind(cp domain.Record, kind string) bool {
-	if cp.StringProp("pageKind") != "blocks" {
-		return false
-	}
-	raw, ok := cp.Prop("blocks")
-	if !ok || raw == nil {
-		return false
-	}
-	b, err := json.Marshal(raw)
-	if err != nil {
-		return false
-	}
-	var blocks []struct {
-		Type string `json:"type"`
-		Kind string `json:"kind"`
-	}
-	if err := json.Unmarshal(b, &blocks); err != nil {
-		return false
-	}
-	for _, blk := range blocks {
-		if blk.Type == "records" && blk.Kind == kind {
-			return true
-		}
-	}
-	return false
-}
-
-func (d snapshotData) composedKindsFor(row nounRow) []nounRow {
-	seen := map[string]bool{row.kind: true}
-	out := []nounRow{row}
-	for i := 0; i < len(out); i++ {
-		for _, also := range out[i].schema.Also {
-			also = strings.TrimSpace(also)
-			if also == "" || seen[also] {
-				continue
-			}
-			seen[also] = true
-			if sub, ok := d.byKind[also]; ok {
-				out = append(out, sub)
-			} else {
-				out = append(out, nounRow{kind: also, minorMode: "minor." + also})
+		if raw, ok := cp.Prop("blocks"); cp.StringProp("pageKind") == "blocks" && ok && raw != nil {
+			var blocks []struct{ Type, Kind string }
+			if b, err := json.Marshal(raw); err == nil && json.Unmarshal(b, &blocks) == nil &&
+				slices.ContainsFunc(blocks, func(blk struct{ Type, Kind string }) bool { return blk.Type == "records" && blk.Kind == row.kind }) {
+				add(pageBadge{id: domain.HomeCustomPrefix + cp.ID, label: cmp.Or(cp.Title(), cp.ID), color: "violet"})
 			}
 		}
 	}
+	add(pageBadge{id: "data", label: "Data", color: "slate"})
 	return out
+}
+
+func isOwnMode(mode, kind, ownMode string) bool {
+	m, pre := strings.ToLower(strings.TrimSpace(mode)), "minor."+kind
+	return (ownMode != "" && m == strings.ToLower(ownMode)) || m == pre || strings.HasPrefix(m, pre+".")
 }
 
 func (d snapshotData) entriesFor(row nounRow) []actionEntry {
-	composed := d.composedKindsFor(row)
-	nounActionIDs := map[string]bool{}
-	var nounActions []page.Action
-	for _, a := range d.actions {
-		for _, cr := range composed {
-			if actionBelongsToNoun(a, cr.kind, cr.minorMode, "minor."+cr.kind) {
-				if !nounActionIDs[a.ID] {
-					nounActionIDs[a.ID] = true
-					nounActions = append(nounActions, a)
+	seenKind, composed := map[string]bool{row.kind: true}, []nounRow{row}
+	for i := 0; i < len(composed); i++ {
+		for _, also := range composed[i].schema.Also {
+			if also = strings.TrimSpace(also); also != "" && !seenKind[also] {
+				seenKind[also] = true
+				sub, ok := d.byKind[also]
+				if !ok {
+					sub = nounRow{kind: also, minorMode: "minor." + also}
 				}
-				break
+				composed = append(composed, sub)
 			}
 		}
 	}
-
+	nounActionIDs := map[string]bool{}
+	var nounActions []page.Action
+	for _, a := range d.actions {
+		if !nounActionIDs[a.ID] && slices.ContainsFunc(composed, func(cr nounRow) bool {
+			return a.Noun == cr.kind || strings.HasPrefix(a.ID, cr.kind+".") || strings.HasPrefix(a.ID, "ui."+cr.kind+".") ||
+				isOwnMode(a.Mode, cr.kind, cr.minorMode) || (a.Noun == "ui" && slices.Contains(a.TargetKinds, cr.kind))
+		}) {
+			nounActionIDs[a.ID] = true
+			nounActions = append(nounActions, a)
+		}
+	}
 	boundActions := map[string]bool{}
-	seenBindings := map[string]bool{}
 	var out []actionEntry
 	for _, b := range d.bindings {
-		if seenBindings[b.ID] {
-			continue
-		}
-		actID := strings.TrimSpace(b.StringProp("action"))
-		m := strings.TrimSpace(b.StringProp("mode"))
-		when := strings.TrimSpace(b.StringProp("when"))
-		matched := false
-		bucket := ""
+		actID, m, when := strings.TrimSpace(b.StringProp("action")), strings.TrimSpace(b.StringProp("mode")), strings.TrimSpace(b.StringProp("when"))
+		matched, bucket := false, ""
 		for _, cr := range composed {
-			if bindingBelongsToNoun(actID, m, when, cr.kind, cr.minorMode, "minor."+cr.kind, nounActionIDs) {
-				matched = true
-				bucket = classifyModeBucket(m, cr.kind, cr.minorMode, "minor."+cr.kind)
+			if nounActionIDs[actID] || isOwnMode(m, cr.kind, cr.minorMode) || matchesFocusedKind(when, cr.kind) {
+				matched, bucket = true, classifyModeBucket(m, cr.kind, cr.minorMode)
 				if bucket == modeOwn {
 					break
 				}
 			}
 		}
-		if !matched {
-			continue
+		if matched {
+			boundActions[actID] = true
+			out = append(out, d.bindingToEntry(b, bucket, false))
 		}
-		seenBindings[b.ID] = true
-		boundActions[actID] = true
-		out = append(out, d.bindingToEntry(b, bucket, false))
 	}
-
-	// Include every catalog action for this noun (and its composed nouns) that has no binding record yet.
 	for _, a := range nounActions {
 		if boundActions[a.ID] {
 			continue
 		}
-		bucket := classifyModeBucket(a.Mode, row.kind, row.minorMode, "minor."+row.kind)
-		for _, cr := range composed[1:] {
-			if classifyModeBucket(a.Mode, cr.kind, cr.minorMode, "minor."+cr.kind) == modeOwn {
-				bucket = modeOwn
-				break
-			}
+		bucket := classifyModeBucket(a.Mode, row.kind, row.minorMode)
+		if slices.ContainsFunc(composed[1:], func(cr nounRow) bool { return isOwnMode(a.Mode, cr.kind, cr.minorMode) }) {
+			bucket = modeOwn
 		}
-		out = append(out, actionEntry{
-			actionID:    a.ID,
-			title:       cmp.Or(a.Title, a.ID),
-			description: a.Description,
-			tier:        cmp.Or(a.Tier, "atomic"),
-			marks:       marksOf(a.Single, a.Sends),
-			mode:        a.Mode,
-			when:        a.When,
-			bucket:      bucket,
-		})
+		out = append(out, actionEntry{actionID: a.ID, title: cmp.Or(a.Title, a.ID), marks: marksOf(a.Single, a.Sends), mode: a.Mode, when: a.When, bucket: bucket})
 	}
 	return out
 }
 
-func actionBelongsToNoun(a page.Action, kind, ownMode, ownPrefix string) bool {
-	if a.Noun == kind || strings.HasPrefix(a.ID, kind+".") || strings.HasPrefix(a.ID, "ui."+kind+".") {
-		return true
-	}
-	if ownMode != "" && a.Mode == ownMode {
-		return true
-	}
-	if a.Mode == ownPrefix || strings.HasPrefix(a.Mode, ownPrefix+".") {
-		return true
-	}
-	if a.Noun == "ui" && slices.Contains(a.TargetKinds, kind) {
-		return true
-	}
-	return false
-}
-
-func bindingBelongsToNoun(actID, mode, when, kind, ownMode, ownPrefix string, nounActionIDs map[string]bool) bool {
-	if nounActionIDs[actID] {
-		return true
-	}
-	if ownMode != "" && mode == ownMode {
-		return true
-	}
-	if mode == ownPrefix || strings.HasPrefix(mode, ownPrefix+".") {
-		return true
-	}
-	if strings.Contains(when, "focusedKind=="+kind) {
-		// Avoid partial prefix matches like focusedKind==task matching task_item.
-		idx := strings.Index(when, "focusedKind=="+kind)
+func matchesFocusedKind(when, kind string) bool {
+	if idx := strings.Index(when, "focusedKind=="+kind); idx >= 0 {
 		end := idx + len("focusedKind=="+kind)
-		if end == len(when) || when[end] == ' ' || when[end] == '&' || when[end] == '|' || when[end] == ')' {
-			return true
-		}
+		return end == len(when) || strings.ContainsRune(" &|)", rune(when[end]))
 	}
 	return false
 }
 
-func classifyModeBucket(mode, kind, ownMode, ownPrefix string) string {
-	m := strings.ToLower(strings.TrimSpace(mode))
-	switch {
-	case (ownMode != "" && m == strings.ToLower(ownMode)) || m == ownPrefix || strings.HasPrefix(m, ownPrefix+"."):
+func classifyModeBucket(mode, kind, ownMode string) string {
+	if isOwnMode(mode, kind, ownMode) {
 		return modeOwn
-	case m == "insert":
-		return modeInsert
-	case m == "picker" || m == "filter":
-		return modeFilter
-	case m == "normal" || m == "":
-		return modeNormal
-	default:
-		return "other"
 	}
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case "insert":
+		return modeInsert
+	case "picker", "filter":
+		return modeFilter
+	case "normal", "":
+		return modeNormal
+	}
+	return "other"
 }
 
-// filteredActions returns the Actions & Bindings rows for the active mode filter and sort order.
 func (d detail) filteredActions(wantMode, sortMode string) []actionEntry {
 	var out []actionEntry
 	for _, e := range d.entries {
@@ -561,158 +404,71 @@ func (d detail) filteredActions(wantMode, sortMode string) []actionEntry {
 			out = append(out, e)
 		}
 	}
-	// When viewing insert or filter mode and this noun has no noun-specific bindings there,
-	// show the shared insert/filter bindings so the view stays concrete and inspectable.
 	if len(out) == 0 && wantMode == modeInsert {
 		out = append(out, d.sharedInsert...)
 	} else if len(out) == 0 && wantMode == modeFilter {
 		out = append(out, d.sharedFilter...)
 	}
-
-	slices.SortStableFunc(out, func(a, b actionEntry) int {
-		rankA, rankB := entrySortRank(a, sortMode), entrySortRank(b, sortMode)
-		if rankA != rankB {
-			return cmp.Compare(rankA, rankB)
+	rank := func(e actionEntry) int {
+		r := 2
+		if e.hasBinding && e.key != "" {
+			r = pick(e.enabled, 0, 1)
 		}
-		return cmp.Or(
-			cmp.Compare(strings.ToLower(a.mode), strings.ToLower(b.mode)),
-			cmp.Compare(strings.ToLower(a.key), strings.ToLower(b.key)),
-			cmp.Compare(a.actionID, b.actionID),
-		)
+		return pick(sortMode == sortWithoutKeysFirst, -r, r)
+	}
+	slices.SortStableFunc(out, func(a, b actionEntry) int {
+		return cmp.Or(cmp.Compare(rank(a), rank(b)), cmp.Compare(strings.ToLower(a.mode), strings.ToLower(b.mode)), cmp.Compare(strings.ToLower(a.key), strings.ToLower(b.key)), cmp.Compare(a.actionID, b.actionID))
 	})
 	return out
 }
 
-func entrySortRank(e actionEntry, sortMode string) int {
-	hasActiveKey := e.hasBinding && e.key != "" && e.enabled
-	hasDisabledKey := e.hasBinding && e.key != "" && !e.enabled
-	if sortMode == sortWithoutKeysFirst {
-		switch {
-		case !hasActiveKey && !hasDisabledKey:
-			return 0
-		case hasDisabledKey:
-			return 1
-		default:
-			return 2
-		}
-	}
-	switch {
-	case hasActiveKey:
-		return 0
-	case hasDisabledKey:
-		return 1
-	default:
-		return 2
-	}
-}
-
-func (d detail) opensOnLabel(pages []page.PageTarget, customPages []domain.Record) string {
-	homes := strings.Fields(d.row.opensOn)
-	if len(homes) == 0 {
-		return "Show page (last resort)"
-	}
-	parts := make([]string, 0, len(homes))
-	for _, v := range homes {
-		parts = append(parts, formatSingleHome(v, pages, customPages))
-	}
-	return strings.Join(parts, " → ")
-}
-
-func formatSingleHome(v string, pages []page.PageTarget, customPages []domain.Record) string {
-	switch v {
-	case "", domain.HomeShow:
-		return "Show page (last resort)"
-	case domain.HomeSelf:
-		return "Self (opens as a custom page)"
-	case domain.HomeSource:
-		return "Source record (follows what it summarizes)"
-	}
-	if cid, ok := strings.CutPrefix(v, domain.HomeCustomPrefix); ok {
-		for _, cp := range customPages {
-			if cp.ID == cid {
-				return fmt.Sprintf("%s (custom page)", cmp.Or(cp.Title(), cid))
-			}
-		}
-		return cid + " (custom page)"
-	}
-	for _, pt := range pages {
-		if pt.ID == v {
-			return fmt.Sprintf("%s (%s)", pt.Label, pt.ID)
-		}
-	}
-	return v
-}
-
 func (d detail) modeLabel() string {
-	if d.row.minorMode == "" && !d.hasMode {
+	has := !d.modeRec.Ref().IsZero()
+	if d.row.minorMode == "" && !has {
 		return "none · enter adds minor." + d.row.kind
 	}
 	name := cmp.Or(d.row.minorMode, d.modeRec.ID)
-	if !d.hasMode {
+	if !has {
 		return name + " · not created yet"
 	}
-	if d.modeRec.BoolProp("enabled") {
-		return name + " · on"
-	}
-	return name + " · off"
+	return name + pick(d.modeRec.BoolProp("enabled"), " · on", " · off")
 }
 
 func (d detail) tailorLabel() string {
-	if !d.hasTailorTask {
+	if d.tailorTask.Ref().IsZero() {
 		return "not in Tailor every noun yet"
 	}
 	st := cmp.Or(d.tailorTask.StringProp("status"), "todo")
-	if d.hasTailorLane {
-		lst := cmp.Or(d.tailorLane.StringProp("laneStatus"), "planned")
-		return fmt.Sprintf("%s · task %s · lane %s", d.tailorTask.Title(), st, lst)
+	if !d.tailorLane.Ref().IsZero() {
+		return fmt.Sprintf("%s · task %s · lane %s", d.tailorTask.Title(), st, cmp.Or(d.tailorLane.StringProp("laneStatus"), "planned"))
 	}
 	return fmt.Sprintf("%s · %s", d.tailorTask.Title(), st)
 }
 
 func (d detail) known() bool                   { return d.found }
 func (d detail) noun() nounRow                 { return d.row }
-func (d detail) mode() (domain.Record, bool)   { return d.modeRec, d.hasMode }
-func (d detail) tailor() (domain.Record, bool) { return d.tailorTask, d.hasTailorTask }
+func (d detail) opensOn() string               { return d.opensLabel }
+func (d detail) mode() (domain.Record, bool)   { return d.modeRec, !d.modeRec.Ref().IsZero() }
+func (d detail) tailor() (domain.Record, bool) { return d.tailorTask, !d.tailorTask.Ref().IsZero() }
 func (d detail) pageList() []pageBadge         { return d.pages }
 func (d detail) missingList() []missingEntry   { return d.missing }
 
-// sections returns the ordered right-side section IDs for this noun from its data
-// (the "sections" property on the noun record), falling back to the full default set.
 func (d detail) sections() []string {
 	defaults := []string{stopProps, stopPages, stopActions, stopMissing}
-	raw, ok := d.row.rec.Prop("sections")
-	if !ok || raw == nil {
-		return defaults
-	}
-	b, err := json.Marshal(raw)
-	if err != nil {
-		return defaults
-	}
-	var custom []string
-	if err := json.Unmarshal(b, &custom); err != nil || len(custom) == 0 {
-		return defaults
-	}
-	valid := map[string]bool{stopProps: true, stopPages: true, stopActions: true, stopMissing: true}
-	var out []string
-	for _, s := range custom {
-		s = strings.TrimSpace(strings.ToLower(s))
-		if valid[s] && !slices.Contains(out, s) {
-			out = append(out, s)
+	var custom, out []string
+	if raw, ok := d.row.rec.Prop("sections"); ok && raw != nil {
+		if b, err := json.Marshal(raw); err == nil && json.Unmarshal(b, &custom) == nil {
+			for _, s := range custom {
+				if s = strings.TrimSpace(strings.ToLower(s)); slices.Contains(defaults, s) && !slices.Contains(out, s) {
+					out = append(out, s)
+				}
+			}
 		}
 	}
 	if len(out) == 0 {
 		return defaults
 	}
 	return out
-}
-
-// semanticColors lists the semantic color tokens offered by the in-place color picker.
-func semanticColors() []string {
-	return []string{
-		"cyan", "sky", "blue", "indigo", "violet", "plum", "magenta", "orchid", "pink",
-		"rose", "crimson", "orange", "amber", "gold", "lime", "emerald", "jade", "teal",
-		"slate", "zinc", "muted",
-	}
 }
 
 func pluralWord(n int, word string) string {
@@ -725,16 +481,152 @@ func pluralWord(n int, word string) string {
 	return fmt.Sprintf("%d %ss", n, word)
 }
 
-// marksOf says what is special about an action, as the catalog has it.
 func marksOf(single, sends bool) string {
-	text := ""
-	for _, m := range []struct {
-		on   bool
-		name string
-	}{{single, "one at a time"}, {sends, "sends"}} {
-		if m.on {
-			text += " · " + m.name
+	return pick(single, " · one at a time", "") + pick(sends, " · sends", "")
+}
+
+func groupTitle(group int) string {
+	return pick(group == groupHasHome, "HAS HOME PAGE", "FALLS BACK TO SHOW")
+}
+
+func (p *Page) readNouns(s page.Snapshot) declarative.Reading {
+	p.dataGen++
+	p.data = load(s, p.search.Text(), p.search.Matcher(s, "*"))
+	rows := p.data.nouns()
+	lines := make([]declarative.Line, len(rows))
+	for i, r := range rows {
+		lines[i] = declarative.Line{
+			Key: r.kind, Section: groupTitle(r.group), Heading: true, Record: r.rec,
+			Values: func() []value.Field {
+				wishes := pick(r.openWishes > 0, pluralWord(r.openWishes, "wish"), "")
+				return []value.Field{
+					text("groupTitle", groupTitle(r.group)), flag("hasHome", r.group == groupHasHome),
+					toned("bar", "▎", r.colorName), toned("icon", r.icon, r.colorName),
+					text("plural", r.plural), text("wishes", wishes), text("count", fmt.Sprintf("%5d", r.count)),
+				}
+			},
 		}
 	}
-	return text
+	return declarative.Reading{Lines: lines, Values: p.pageValues}
+}
+
+func (p *Page) pageValues() []value.Field {
+	w, _ := p.host.Size()
+	q := strings.TrimSpace(p.search.Text())
+	emptyText := pick(q != "", "No nouns match your filter.", "No nouns found.")
+	meta := pluralWord(len(p.data.nouns()), "noun") + pick(q != "", " · /"+q, "")
+	out := []value.Field{flag("single", w > 0 && w < 60), text("side", p.side), text("emptyText", emptyText), text("listMeta", meta), text("hint", p.hint())}
+	if !p.det.known() {
+		return out
+	}
+	row := p.det.noun()
+	hasTailor := row.tailorStatus != ""
+	rmeta := fmt.Sprintf("%s · %s", row.kind, pluralWord(row.count, "record"))
+	if len(row.schema.Also) > 0 {
+		rmeta += " · also: " + strings.Join(row.schema.Also, ", ")
+	}
+	rightW := p.rightWidth()
+	words := []declarative.Word{{Text: row.icon, Tone: row.colorName, Bold: true, Cut: true}, {Text: " "}, {Text: row.plural, Tone: "text", Bold: true}}
+	if rightW <= 0 || rightW-min(2, runewidth.StringWidth(row.icon))-1-runewidth.StringWidth(row.plural)-3-pick(hasTailor, runewidth.StringWidth("tailor: "+row.tailorStatus)+2, 0) >= 8 {
+		words = append(words, declarative.Word{Text: "   " + rmeta, Tone: "muted"})
+	}
+	return append(out, flag("hasTailor", hasTailor), declarative.Words("rightHead", words...), toned("tailorBadge", "tailor: "+row.tailorStatus, row.tailorStatus))
+}
+
+func (p *Page) readProps(_ page.Snapshot) declarative.Reading {
+	if !p.det.known() {
+		return declarative.Reading{}
+	}
+	row, onProps := p.det.noun(), p.side == sideContent && p.stop == stopProps
+	m, hasM := p.det.mode()
+	specs := [propCount][4]string{
+		{"Icon", row.icon, "i change", row.colorName},
+		{"Color", "● " + row.colorName, "c pick", row.colorName},
+		{"Opens on", p.det.opensOn(), "o pick", pick(row.opensOn == domain.HomeShow, "amber", "emerald")},
+		{"Mode", p.det.modeLabel(), "enter toggle · e edit", pick(hasM && m.BoolProp("enabled"), "emerald", "muted")},
+		{"Tailor", p.det.tailorLabel(), "enter open task", cmp.Or(row.tailorStatus, "dim")},
+	}
+	lines := make([]declarative.Line, propCount)
+	for i, sp := range specs {
+		lines[i] = declarative.Line{Key: strconv.Itoa(i), Values: func() []value.Field {
+			rightW := p.rightWidth()
+			return []value.Field{text("label", sp[0]), toned("val", sp[1], sp[3]), text("hint", sp[2]), flag("hasHint", rightW <= 0 || rightW-11 > runewidth.StringWidth(sp[2])+6), flag("sel", onProps && i == p.propIdx)}
+		}}
+	}
+	return declarative.Reading{Lines: lines, Values: func() []value.Field { return []value.Field{flag("active", onProps), text("stop", stopProps)} }}
+}
+
+func (p *Page) readPages(_ page.Snapshot) declarative.Reading {
+	if !p.det.known() {
+		return declarative.Reading{}
+	}
+	pages, onPages := p.det.pageList(), p.side == sideContent && p.stop == stopPages
+	lines := make([]declarative.Line, len(pages))
+	for i, pg := range pages {
+		lines[i] = declarative.Line{Key: pg.id, Values: func() []value.Field {
+			return []value.Field{text("label", " "+pg.label+" "), flag("isHome", pg.isHome), text("bg", strings.ToLower(strings.TrimSpace(pg.color))), flag("sel", onPages && i == p.pageIdx)}
+		}}
+	}
+	return declarative.Reading{Lines: lines, Values: func() []value.Field { return []value.Field{flag("active", onPages), text("stop", stopPages)} }}
+}
+
+func (p *Page) readActions(_ page.Snapshot) declarative.Reading {
+	acts := p.shownActions()
+	lines := make([]declarative.Line, len(acts))
+	for i, e := range acts {
+		lines[i] = declarative.Line{Key: e.actionID + "\x00" + e.binding.ID, Record: e.binding, Values: func() []value.Field {
+			keyStr, keyTone := "—", "muted"
+			if e.hasBinding && e.key != "" {
+				keyStr, keyTone = pick(e.enabled, e.key, e.key+" (off)"), pick(e.enabled, "gold", "muted")
+			}
+			modeStr, title := cmp.Or(e.mode, "normal")+pick(e.shared, " · shared", ""), e.title
+			if e.actionID != "" && !strings.EqualFold(e.title, e.actionID) {
+				title += "  " + e.actionID
+			}
+			return []value.Field{toned("key", keyStr, keyTone), text("mode", modeStr), text("title", title+e.marks), flag("disabled", e.hasBinding && !e.enabled)}
+		}}
+	}
+	return declarative.Reading{Lines: lines, Values: func() []value.Field {
+		sortLabel := pick(p.sortMode == sortWithoutKeysFirst, "without keys first", "with keys first")
+		countStr, rightW := strconv.Itoa(len(acts)), p.rightWidth()
+		out := []value.Field{
+			flag("active", p.side == sideContent && p.stop == stopActions), text("stop", stopActions),
+			text("actCount", countStr), text("sortPill", " "+sortLabel+" "),
+			flag("showSort", rightW <= 0 || 24+len(countStr)+runewidth.StringWidth(sortLabel) < rightW),
+		}
+		for i, tx := 0, 0; i < len(modeFilterOrder); i++ {
+			pill := " " + p.modeTabLabel(modeFilterOrder[i]) + " "
+			pw := runewidth.StringWidth(pill)
+			if rightW > 0 && tx+pw > rightW {
+				break
+			}
+			out = append(out, text(fmt.Sprintf("m%d", i), pill), flag(fmt.Sprintf("m%don", i), modeFilterOrder[i] == p.modeFilter))
+			if tx += pw + 1; rightW > 0 && tx >= rightW-2 {
+				break
+			}
+		}
+		return out
+	}}
+}
+
+func (p *Page) readMissing(_ page.Snapshot) declarative.Reading {
+	if !p.det.known() {
+		return declarative.Reading{}
+	}
+	row, missing := p.det.noun(), p.det.missingList()
+	lines := make([]declarative.Line, len(missing)+1)
+	for i, m := range missing {
+		lines[i] = declarative.Line{Key: m.rec.ID, Record: m.rec, Values: func() []value.Field {
+			glyph := cmp.Or(map[string]string{"done": "✓", "in_progress": "●"}[m.status], "○")
+			gtone := cmp.Or(map[string]string{"done": "emerald", "in_progress": "blue"}[m.status], "orange")
+			return []value.Field{flag("add", false), toned("glyph", glyph, gtone), text("title", m.title), flag("done", m.status == "done"), text("age", domain.AgeSince(m.rec.UpdatedAt, p.now))}
+		}}
+	}
+	lines[len(missing)] = declarative.Line{Key: "+add", Values: func() []value.Field {
+		return []value.Field{flag("add", true), text("title", "+ Write down a missing action for "+row.plural+"…")}
+	}}
+	return declarative.Reading{Lines: lines, Values: func() []value.Field {
+		note := pluralWord(len(missing), "wish") + " · w add" + pick(row.tailorStatus == "done", " (open even when done)", "")
+		return []value.Field{flag("active", p.side == sideContent && p.stop == stopMissing), text("stop", stopMissing), text("missNote", note)}
+	}}
 }

@@ -11,96 +11,195 @@ import (
 	"bright/internal/page/keybind"
 )
 
+func status(msg string, isErr bool) []page.Effect {
+	return []page.Effect{page.Status{Text: msg, IsErr: isErr}}
+}
+
+func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
+	switch in.Name {
+	case "open":
+		return p.open(s)
+	case "inside", "nouns":
+		p.toSide(in.Name == "inside")
+		return nil
+	case "move":
+		p.move(in.N, s)
+		return nil
+	case "toggle_sort":
+		without := p.sortMode == sortWithKeysFirst
+		p.sortMode = pick(without, sortWithoutKeysFirst, sortWithKeysFirst)
+		p.actSort = p.sortMode
+		p.actionsHost.Reset()
+		return status(pick(without, "Actions sorted: without keys first", "Actions sorted: with keys first"), false)
+	case "cycle_mode":
+		p.modeFilter = modeFilterOrder[(slices.Index(modeFilterOrder, p.modeFilter)+1)%len(modeFilterOrder)]
+		p.actMode = p.modeFilter
+		p.actionsHost.Reset()
+		return status("Showing mode: "+p.modeTabLabel(p.modeFilter), false)
+	}
+	if !p.det.known() {
+		return nil
+	}
+	row := p.det.noun()
+	patchNoun := func(prop, val, msg, action string) []page.Effect {
+		p.pendingMsg = msg
+		return []page.Effect{page.Patch{Ref: domain.Ref{Kind: "noun", ID: p.kind}, Props: map[string]any{prop: val}, Status: true, Action: action}}
+	}
+	switch in.Name {
+	case "edit_icon":
+		return []page.Effect{page.Prompt{Title: "Icon for " + row.plural, Hint: "Enter a symbol or glyph (e.g. ▸, ⎇, ◈, ✦) · Enter saves · Esc cancels", Initial: row.icon, Arg: "set_icon"}}
+	case "set_icon":
+		if val := strings.TrimSpace(in.Arg); val == "" {
+			return status("Icon cannot be empty", true)
+		} else {
+			return patchNoun("icon", val, fmt.Sprintf("%s icon -> %s", row.plural, val), "noun.set_icon")
+		}
+	case "edit_color":
+		return p.pickColor()
+	case "set_color":
+		if col := strings.TrimSpace(in.Arg); col != "" {
+			return patchNoun("color", col, fmt.Sprintf("%s color -> %s", row.plural, col), "noun.set_color")
+		}
+	case "edit_opens_on":
+		return []page.Effect{page.Pick{
+			Title: "Where enter goes for " + row.plural, Hint: "Space checks/unchecks pages without losing others · Enter saves · Show is last resort",
+			Choices: p.data.opensOnChoices(row), Arg: "set_opens_on", Many: true, Selected: strings.Fields(row.opensOn),
+		}}
+	case "set_opens_on":
+		if home := mergeOpensOnChoice(row.opensOn, in.Arg); home != "" {
+			return patchNoun(domain.OpensOnProp, home, fmt.Sprintf("%s now opens on %s", row.plural, home), "noun.set_opens_on")
+		}
+	case "toggle_mode":
+		return p.toggleMinorMode()
+	case "rebind":
+		return p.rebindSelected()
+	case "apply_rebind":
+		if e, ok := p.selectedAction(); ok {
+			if e.hasBinding {
+				return p.saying(keybind.Rebind(p.data.allBindings(), e.binding, in.Arg))
+			}
+			return p.bind(e.actionID, e.title, e.when, p.targetModeForEntry(e), in.Arg)
+		}
+	case "toggle_binding":
+		if e, ok := p.selectedAction(); ok {
+			if !e.hasBinding {
+				return p.rebindSelected()
+			}
+			return p.saying(keybind.Toggle(e.binding))
+		}
+	case "remove_binding":
+		e, ok := p.selectedAction()
+		if !ok || !e.hasBinding {
+			return status("This action has no binding to remove", true)
+		}
+		if e.binding.BoolProp("builtin") {
+			p.pendingMsg = "Disabled built-in binding " + e.key + " (space re-enables)"
+			return []page.Effect{page.Patch{Ref: e.binding.Ref(), Props: map[string]any{"enabled": false}, Status: true, Action: "binding.disable"}}
+		}
+		return []page.Effect{page.Delete{Ref: e.binding.Ref()}, page.Status{Text: "Removed binding " + e.key + " -> " + e.actionID}}
+	case "run_action":
+		if e, ok := p.selectedAction(); ok {
+			return []page.Effect{page.Ask{Action: e.actionID}}
+		}
+	case "add_binding":
+		return []page.Effect{page.Pick{Title: "Bind an action for " + row.plural, Hint: "Pick an action to give it a keybinding on " + row.plural, Choices: p.data.bindChoices(p.kind), Arg: "pick_bind_action"}}
+	case "pick_bind_action":
+		if actID := strings.TrimSpace(in.Arg); actID != "" {
+			p.pendingAct = actID
+			return []page.Effect{page.Prompt{Title: "Key for " + actID, Hint: fmt.Sprintf("Will bind in %s mode · Enter saves", p.targetModeForEntry(actionEntry{actionID: actID})), Arg: "create_binding"}}
+		}
+	case "create_binding":
+		actID, key := strings.TrimSpace(p.pendingAct), strings.TrimSpace(in.Arg)
+		p.pendingAct = ""
+		if key != "" && actID != "" {
+			return p.bind(actID, p.data.actionLabel(actID), "", p.targetModeForEntry(actionEntry{actionID: actID}), key)
+		}
+	case "add_wish":
+		return []page.Effect{page.Prompt{
+			Title: "Missing action for " + row.plural,
+			Body:  "Write down an action you wish " + row.plural + " had. It becomes a task under Tailor " + row.plural + " (even when done).",
+			Hint:  "Enter saves task · Esc cancels", Arg: "create_wish",
+		}}
+	case "create_wish":
+		if title := strings.TrimSpace(in.Arg); title != "" {
+			return []page.Effect{page.Run{Action: "noun.missing_action", Args: map[string]any{"kind": p.kind, "title": title}}}
+		}
+	}
+	return nil
+}
+
+func (p *Page) open(s page.Snapshot) []page.Effect {
+	if !p.det.known() {
+		return nil
+	}
+	if p.side == sideNouns {
+		p.toSide(true)
+		return nil
+	}
+	switch p.stop {
+	case stopProps:
+		switch p.propIdx {
+		case propIcon:
+			return p.command(page.Command{Name: "edit_icon"}, s)
+		case propColor:
+			return p.pickColor()
+		case propOpensOn:
+			return p.command(page.Command{Name: "edit_opens_on"}, s)
+		case propMode:
+			return p.toggleMinorMode()
+		case propTailor:
+			if t, ok := p.det.tailor(); ok {
+				return []page.Effect{page.Follow{Record: t}}
+			}
+			return []page.Effect{page.Run{Action: "noun.sync_tailors", Args: map[string]any{}}}
+		}
+	case stopPages:
+		if pages := p.det.pageList(); p.pageIdx >= 0 && p.pageIdx < len(pages) {
+			if cid, ok := strings.CutPrefix(pages[p.pageIdx].id, domain.HomeCustomPrefix); ok {
+				return []page.Effect{page.Open{Ref: domain.Ref{Kind: "page", ID: cid}}}
+			}
+			return []page.Effect{page.GoTo{Page: pages[p.pageIdx].id}}
+		}
+	case stopActions:
+		return p.rebindSelected()
+	case stopMissing:
+		missing := p.det.missingList()
+		if idx, _ := p.missingHost.Current(); idx < len(missing) {
+			return []page.Effect{page.Follow{Record: missing[idx].rec}}
+		}
+		return p.command(page.Command{Name: "add_wish"}, s)
+	}
+	return nil
+}
+
 func (p *Page) pickColor() []page.Effect {
 	row := p.det.noun()
-	choices := make([]page.Choice, 0, len(semanticColors()))
-	for _, c := range semanticColors() {
-		badge := "color"
-		if c == row.colorName {
-			badge = "current"
-		}
-		choices = append(choices, page.Choice{
-			ID: c, Label: "● " + c, Badge: badge, Detail: "Apply " + c + " to " + row.plural, Color: c,
-		})
+	choices := make([]page.Choice, len(semanticColorList))
+	for i, c := range semanticColorList {
+		choices[i] = page.Choice{ID: c, Label: "● " + c, Badge: pick(c == row.colorName, "current", "color"), Detail: "Apply " + c + " to " + row.plural, Color: c}
 	}
-	return []page.Effect{page.Pick{
-		Title:   "Color for " + row.plural,
-		Hint:    "Enter applies semantic color · / filter",
-		Choices: choices,
-		Arg:     "set_color",
-	}}
+	return []page.Effect{page.Pick{Title: "Color for " + row.plural, Hint: "Enter applies semantic color · / filter", Choices: choices, Arg: "set_color"}}
 }
 
-func (p *Page) pickOpensOn() []page.Effect {
-	row := p.det.noun()
-	current := strings.Fields(row.opensOn)
-	var choices []page.Choice
-	add := func(id, label, detail, color string) {
-		badge := id
-		if slices.Contains(current, id) {
-			badge = "current"
-		}
-		choices = append(choices, page.Choice{ID: id, Label: label, Detail: detail, Badge: badge, Color: color})
-	}
-	for _, pt := range p.data.pageTargets() {
-		add(pt.ID, cmp.Or(pt.Icon, "◈")+" "+pt.Label, "Open "+row.plural+" focused on "+pt.Label, cmp.Or(pt.Color, "cyan"))
-	}
-	for _, cp := range p.data.customPageList() {
-		id := domain.HomeCustomPrefix + cp.ID
-		add(id, "▤ "+cmp.Or(cp.Title(), cp.ID), "Open on custom page "+cp.ID, "violet")
-	}
-	add(domain.HomeSelf, "▤ Self", "Record is a page — open it directly", "violet")
-	add(domain.HomeSource, "↗ Source record", "Follow the record this one summarizes", "sky")
-	add(domain.HomeShow, "◇ Show page (last resort)", "Fall back to the generic record page", "amber")
-	return []page.Effect{page.Pick{
-		Title:    "Where enter goes for " + row.plural,
-		Hint:     "Space checks/unchecks pages without losing others · Enter saves · Show is last resort",
-		Choices:  choices,
-		Arg:      "set_opens_on",
-		Many:     true,
-		Selected: current,
-	}}
-}
-
-// mergeOpensOnChoice parses comma- or space-separated home IDs returned from the multi-picker
-// or command, keeping existing home order first so other configured homes are never lost.
 func mergeOpensOnChoice(existing, raw string) string {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return domain.HomeShow
-	}
-	tokens := strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' })
-	if len(tokens) == 0 {
-		return domain.HomeShow
-	}
-	chosen := map[string]bool{}
+	tokens := strings.FieldsFunc(strings.TrimSpace(raw), func(r rune) bool { return r == ',' || r == ' ' || r == '\t' })
+	chosen, seen := map[string]bool{}, map[string]bool{}
 	for _, tok := range tokens {
 		if tok != "" {
 			chosen[tok] = true
 		}
 	}
-	// If concrete pages are selected alongside "show", drop "show" because show is the last resort.
 	if len(chosen) > 1 {
 		delete(chosen, domain.HomeShow)
 	}
 	var out []string
-	seen := map[string]bool{}
-	for _, prev := range strings.Fields(existing) {
-		if chosen[prev] && !seen[prev] {
-			seen[prev] = true
-			out = append(out, prev)
-		}
-	}
-	for _, tok := range tokens {
+	for _, tok := range append(strings.Fields(existing), tokens...) {
 		if chosen[tok] && !seen[tok] {
 			seen[tok] = true
 			out = append(out, tok)
 		}
 	}
-	if len(out) == 0 {
-		return domain.HomeShow
-	}
-	return strings.Join(out, " ")
+	return cmp.Or(strings.Join(out, " "), domain.HomeShow)
 }
 
 func (p *Page) toggleMinorMode() []page.Effect {
@@ -109,47 +208,38 @@ func (p *Page) toggleMinorMode() []page.Effect {
 	if m, ok := p.det.mode(); ok {
 		return []page.Effect{page.Run{Action: "ui.minor_mode.toggle", Args: map[string]any{"mode": m.ID}}}
 	}
-	// Create the minor mode record with its exact ID and attach it to the noun.
-	p.pendingStatus = "Created & enabled " + modeID
+	p.pendingMsg = "Created & enabled " + modeID
 	return []page.Effect{
-		page.Run{
-			Action: "record.create",
-			Args: map[string]any{
-				"kind":  "mode",
-				"id":    modeID,
-				"title": row.plural + " Mode",
-				"props": map[string]any{
-					"targetKind":  p.kind,
-					"enabled":     true,
-					"priority":    60,
-					"description": "Minor mode for " + row.plural,
-				},
-			},
-		},
+		page.Run{Action: "record.create", Args: map[string]any{
+			"kind": "mode", "id": modeID, "title": row.plural + " Mode",
+			"props": map[string]any{"targetKind": p.kind, "enabled": true, "priority": 60, "description": "Minor mode for " + row.plural},
+		}},
 		page.Patch{Ref: domain.Ref{Kind: "noun", ID: p.kind}, Props: map[string]any{"minorMode": modeID}, Status: true, Action: "noun.set_mode"},
 	}
 }
 
 func (p *Page) selectedAction() (actionEntry, bool) {
+	if p.actSort != p.sortMode || p.actMode != p.modeFilter {
+		p.actSort, p.actMode = p.sortMode, p.modeFilter
+		p.actionsHost.Reset()
+		p.actionsHost.Refresh(nil)
+	}
 	acts := p.shownActions()
 	if len(acts) == 0 {
 		return actionEntry{}, false
 	}
-	return acts[p.actions.At(len(acts))], true
+	i, _ := p.actionsHost.Current()
+	return acts[min(i, len(acts)-1)], true
 }
 
 func (p *Page) rebindSelected() []page.Effect {
 	e, ok := p.selectedAction()
 	if !ok {
-		return p.pickActionToBind()
+		return p.command(page.Command{Name: "add_binding"}, nil)
 	}
-	mode := p.targetModeForEntry(e)
-	hint := fmt.Sprintf("Mode: %s · e.g. s, g t, ctrl+r · empty disables · Enter saves", mode)
 	return []page.Effect{page.Prompt{
-		Title:   "Key for " + e.title + " (" + e.actionID + ")",
-		Hint:    hint,
-		Initial: e.key,
-		Arg:     "apply_rebind",
+		Title: "Key for " + e.title + " (" + e.actionID + ")", Initial: e.key, Arg: "apply_rebind",
+		Hint: fmt.Sprintf("Mode: %s · e.g. s, g t, ctrl+r · empty disables · Enter saves", p.targetModeForEntry(e)),
 	}}
 }
 
@@ -157,32 +247,10 @@ func (p *Page) targetModeForEntry(e actionEntry) string {
 	if e.hasBinding && e.mode != "" {
 		return e.mode
 	}
-	switch p.modeFilter {
-	case modeNormal:
-		return "normal"
-	case modeInsert:
-		return "insert"
-	case modeFilter:
-		return "picker"
-	case modeOwn:
-		return cmp.Or(p.det.noun().minorMode, "minor."+p.kind)
-	default:
-		return cmp.Or(e.mode, p.det.noun().minorMode, "minor."+p.kind)
-	}
+	own := cmp.Or(p.det.noun().minorMode, "minor."+p.kind)
+	return cmp.Or(map[string]string{modeNormal: "normal", modeInsert: "insert", modeFilter: "picker", modeOwn: own}[p.modeFilter], e.mode, own)
 }
 
-func (p *Page) applyRebind(rawKey string) []page.Effect {
-	e, ok := p.selectedAction()
-	if !ok {
-		return nil
-	}
-	if e.hasBinding {
-		return p.saying(keybind.Rebind(p.data.allBindings(), e.binding, rawKey))
-	}
-	return p.bind(e.actionID, e.title, e.when, p.targetModeForEntry(e), rawKey)
-}
-
-// bind gives an action a key in mode. In a minor mode it works on this noun.
 func (p *Page) bind(actionID, label, when, mode, key string) []page.Effect {
 	if when == "" && strings.HasPrefix(mode, "minor.") {
 		when = "focusedKind==" + p.kind
@@ -190,95 +258,9 @@ func (p *Page) bind(actionID, label, when, mode, key string) []page.Effect {
 	return p.saying(keybind.Bind(p.data.allBindings(), page.Action{ID: actionID, Title: label, Mode: mode, When: when}, key))
 }
 
-// saying keeps what to say once the effects are done.
 func (p *Page) saying(said string, out []page.Effect) []page.Effect {
 	if said != "" {
-		p.pendingStatus = said
+		p.pendingMsg = said
 	}
 	return out
-}
-
-func (p *Page) toggleSelectedBinding() []page.Effect {
-	e, ok := p.selectedAction()
-	if !ok {
-		return nil
-	}
-	if !e.hasBinding {
-		return p.rebindSelected()
-	}
-	return p.saying(keybind.Toggle(e.binding))
-}
-
-func (p *Page) removeSelectedBinding() []page.Effect {
-	e, ok := p.selectedAction()
-	if !ok || !e.hasBinding {
-		return []page.Effect{page.Status{Text: "This action has no binding to remove", IsErr: true}}
-	}
-	if e.binding.BoolProp("builtin") {
-		p.pendingStatus = "Disabled built-in binding " + e.key + " (space re-enables)"
-		return []page.Effect{
-			page.Patch{Ref: e.binding.Ref(), Props: map[string]any{"enabled": false}, Status: true, Action: "binding.disable"},
-		}
-	}
-	return []page.Effect{
-		page.Delete{Ref: e.binding.Ref()},
-		page.Status{Text: "Removed binding " + e.key + " -> " + e.actionID},
-	}
-}
-
-func (p *Page) runSelectedAction() []page.Effect {
-	e, ok := p.selectedAction()
-	if !ok {
-		return nil
-	}
-	return []page.Effect{page.Ask{Action: e.actionID}}
-}
-
-func (p *Page) pickActionToBind() []page.Effect {
-	row := p.det.noun()
-	var choices []page.Choice
-	for _, a := range p.data.catalogActions() {
-		col := "cyan"
-		if a.Noun == p.kind {
-			col = "emerald"
-		}
-		choices = append(choices, page.Choice{
-			ID: a.ID, Label: cmp.Or(a.Title, a.ID), Detail: a.ID + " · " + a.Description, Badge: a.Mode, Color: col,
-		})
-	}
-	return []page.Effect{page.Pick{
-		Title:   "Bind an action for " + row.plural,
-		Hint:    "Pick an action to give it a keybinding on " + row.plural,
-		Choices: choices,
-		Arg:     "pick_bind_action",
-	}}
-}
-
-func (p *Page) promptKeyForAction(actionID string) []page.Effect {
-	actionID = strings.TrimSpace(actionID)
-	if actionID == "" {
-		return nil
-	}
-	p.pendingAction = actionID
-	mode := p.targetModeForEntry(actionEntry{actionID: actionID})
-	return []page.Effect{page.Prompt{
-		Title: "Key for " + actionID,
-		Hint:  fmt.Sprintf("Will bind in %s mode · Enter saves", mode),
-		Arg:   "create_binding",
-	}}
-}
-
-func (p *Page) applyCreateBinding(raw string) []page.Effect {
-	actID := strings.TrimSpace(p.pendingAction)
-	p.pendingAction = ""
-	key := strings.TrimSpace(raw)
-	if key == "" || actID == "" {
-		return nil
-	}
-	mode := p.targetModeForEntry(actionEntry{actionID: actID})
-	label := actID
-	if spec, has := p.data.actionSpec(actID); has {
-		label = cmp.Or(spec.ShortLabel, spec.Title, actID)
-	}
-	return p.bind(actID, label, "", mode, key)
 }
