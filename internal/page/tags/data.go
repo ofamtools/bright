@@ -7,9 +7,13 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/mattn/go-runewidth"
+
 	"bright/internal/domain"
 	"bright/internal/page"
-	"bright/internal/page/value"
+	"bright/internal/page/declarative"
+	pageval "bright/internal/page/value"
+	"bright/internal/tui/value"
 )
 
 // tagRow is one tag. A tag that is only on records has no record of its own yet.
@@ -17,26 +21,77 @@ type tagRow struct {
 	name string
 	rec  domain.Record
 	uses int
-	what string // what it does, in a few words
+	what string
 }
 
 func (r tagRow) title() string         { return r.name }
 func (r tagRow) saved() bool           { return r.rec.ID != "" }
 func (r tagRow) record() domain.Record { return r.rec }
-func (r tagRow) count() int            { return r.uses }
-
-// color is the name of the tag's colour.
-func (r tagRow) color() string { return cmp.Or(r.rec.StringProp("color"), "pink") }
-
-func (r tagRow) withMeta(uses int, what string) tagRow {
-	r.uses, r.what = uses, what
-	return r
+func (r tagRow) matches(m domain.FilterMatcher) bool {
+	_, ok := m.MatchText(r.name + " " + r.rec.StringProp("description"))
+	return ok
 }
 
-func (r tagRow) does() string { return r.what }
+func (r tagRow) compare(other tagRow) int {
+	idle := func(s string) int {
+		if s == "" {
+			return 1
+		}
+		return 0
+	}
+	return cmp.Or(cmp.Compare(idle(r.what), idle(other.what)), strings.Compare(strings.ToLower(r.name), strings.ToLower(other.name)))
+}
 
-// describe says in a few words what the tag does beyond being one.
-func (r tagRow) describe(s page.Snapshot) string {
+func (r tagRow) line(nameW int, showDoes bool) declarative.Line {
+	return declarative.Line{Key: r.name, Record: r.rec, Values: func() []value.Field {
+		does, cnt := "", ""
+		if showDoes {
+			does = r.what
+		}
+		if r.uses > 0 {
+			cnt = fmt.Sprintf("%*d", countW, r.uses)
+		}
+		return []value.Field{
+			declarative.Flag("starred", r.rec.BoolProp("starred")),
+			declarative.Toned("tagName", fit("#"+r.name, nameW), cmp.Or(r.rec.StringProp("color"), "pink")),
+			declarative.Text("does", does), declarative.Text("countStr", cnt),
+		}
+	}}
+}
+
+func (r tagRow) header(rightW int) (value.Field, string) {
+	text := "#" + r.name
+	title := declarative.Toned("tagTitle", text, cmp.Or(r.rec.StringProp("color"), "pink"))
+	about := cmp.Or(r.rec.StringProp("description"), r.what)
+	if rightW-1-min(max(0, rightW-1), runewidth.StringWidth(text))-2 <= 8 {
+		about = ""
+	}
+	return title, about
+}
+
+func (r tagRow) parts(s page.Snapshot, more string) []part {
+	nouns := []string{domain.TagEveryNoun}
+	add := func(kinds ...string) {
+		for _, kind := range kinds {
+			if kind = strings.TrimSpace(kind); kind != "" && !slices.Contains(nouns, kind) {
+				nouns = append(nouns, kind)
+			}
+		}
+	}
+	add(strings.Split(r.rec.StringProp(domain.TagWorksOn), ",")...)
+	add(slices.Sorted(maps.Keys(fillsInObject(r.rec)))...)
+	add("task", more)
+	out := []part{itself()}
+	if kind := r.rec.StringProp(domain.TagMakes); kind != "" {
+		out = append(out, part{kind: domain.TagMade, noun: kind, label: "Makes " + nounTitle(s, kind)})
+	}
+	for _, noun := range nouns {
+		out = append(out, fillsIn(noun, nounTitle(s, noun)))
+	}
+	return out
+}
+
+func (r tagRow) describe(s page.Snapshot) tagRow {
 	var out []string
 	if id := r.rec.StringProp(domain.TagProfile); id != "" {
 		out = append(out, s.Label(domain.Ref{Kind: "profile", ID: id}))
@@ -44,13 +99,18 @@ func (r tagRow) describe(s page.Snapshot) string {
 	if kind := r.rec.StringProp(domain.TagMakes); kind != "" {
 		out = append(out, "makes "+strings.ToLower(nounTitle(s, kind)))
 	}
-	if n := valuesIn(r.rec); n > 0 {
+	n := 0
+	for noun := range fillsInObject(r.rec) {
+		n += len(r.rec.TagPart(domain.TagFills, noun))
+	}
+	if n > 0 {
 		out = append(out, fmt.Sprintf("fills in %d", n))
 	}
 	if r.rec.BoolProp(domain.TagStrip) {
 		out = append(out, "leaves the text")
 	}
-	return strings.Join(out, " · ")
+	r.what = strings.Join(out, " · ")
+	return r
 }
 
 func fillsInObject(rec domain.Record) map[string]any {
@@ -58,22 +118,12 @@ func fillsInObject(rec domain.Record) map[string]any {
 	return obj
 }
 
-func valuesIn(rec domain.Record) (n int) {
-	for noun := range fillsInObject(rec) {
-		n += len(rec.TagPart(domain.TagFills, noun))
-	}
-	return n
-}
-
 func tagName(rec domain.Record) string {
 	return cmp.Or(domain.NormalizeTagName(rec.StringProp("name")), rec.ID)
 }
 
-// tagsInUse is an optional Snapshot capability: how many records have a tag, by its name in
-// lower case.
 type tagsInUse interface{ TagsInUse() map[string]int }
 
-// loadTags has those that do something first, then the others by name.
 func loadTags(s page.Snapshot, match domain.FilterMatcher, searching bool) []tagRow {
 	uses := map[string]int{}
 	if u, ok := s.(tagsInUse); ok {
@@ -81,52 +131,33 @@ func loadTags(s page.Snapshot, match domain.FilterMatcher, searching bool) []tag
 	}
 	var out []tagRow
 	seen := map[string]bool{}
-	add := func(r tagRow) {
-		key := strings.ToLower(r.title())
+	add := func(name string, rec domain.Record) {
+		key := strings.ToLower(name)
 		if seen[key] {
 			return
 		}
 		seen[key] = true
-		r = r.withMeta(uses[key], r.describe(s))
-		if !searching || r.matches(match) {
+		if r := (tagRow{name: name, rec: rec, uses: uses[key]}).describe(s); !searching || r.matches(match) {
 			out = append(out, r)
 		}
 	}
 	for rec := range s.Records("tag") {
-		add(tagRow{name: tagName(rec), rec: rec})
+		add(tagName(rec), rec)
 	}
 	for _, name := range slices.Sorted(maps.Keys(uses)) {
-		add(tagRow{name: name})
+		add(name, domain.Record{})
 	}
-	idle := func(r tagRow) int {
-		if r.does() == "" {
-			return 1
-		}
-		return 0
-	}
-	slices.SortStableFunc(out, func(a, b tagRow) int {
-		return cmp.Or(cmp.Compare(idle(a), idle(b)), strings.Compare(strings.ToLower(a.title()), strings.ToLower(b.title())))
-	})
+	slices.SortStableFunc(out, func(a, b tagRow) int { return a.compare(b) })
 	return out
 }
 
-func (r tagRow) matches(m domain.FilterMatcher) bool {
-	_, ok := m.MatchText(r.title() + " " + r.record().StringProp("description"))
-	return ok
-}
-
-// part is what the fields on the right are about: the tag itself, the values for a noun, or the
-// record that the tag makes.
 type part struct{ kind, noun, label string }
 
 func itself() part                    { return part{kind: domain.TagItself, label: "The tag itself"} }
 func fillsIn(noun, label string) part { return part{kind: domain.TagFills, noun: noun, label: label} }
-
-func (p part) key() string         { return strings.TrimSuffix(p.kind+":"+p.noun, ":") }
-func (p part) kindName() string    { return p.kind }
-func (p part) nounName() string    { return p.noun }
-func (p part) of(kind string) bool { return p.kind == kind }
-func (p part) title() string       { return p.label }
+func (p part) key() string            { return strings.TrimSuffix(p.kind+":"+p.noun, ":") }
+func (p part) of(kind string) bool    { return p.kind == kind }
+func (p part) title() string          { return p.label }
 
 func (p part) args(tag string, more map[string]any) map[string]any {
 	args := map[string]any{"tag": tag, "part": p.kind}
@@ -135,6 +166,33 @@ func (p part) args(tag string, more map[string]any) map[string]any {
 	}
 	maps.Copy(args, more)
 	return args
+}
+
+func (p part) fields(s page.Snapshot, row tagRow) []field {
+	schema, _ := domain.TagPartSchema(s.Schemas(), p.kind, p.noun)
+	values := row.record().TagPart(p.kind, p.noun)
+	var out []field
+	add := func(spec domain.PropertySpec) {
+		now, has := values[spec.Name]
+		has = has && domain.FormatValue(now) != ""
+		out = append(out, field{spec: spec, now: now, has: has, view: pageval.Shown(s, domain.ViewValue(spec, now, nil))})
+	}
+	for _, spec := range schema.Properties {
+		if spec.Name == "name" && p == itself() && !row.saved() {
+			values = map[string]any{"name": row.title()}
+		}
+		add(spec)
+	}
+	for _, name := range slices.Sorted(maps.Keys(values)) {
+		if _, has := schema.PropertySpec(name); !has {
+			add(domain.PropertySpec{Name: name, Type: domain.PropString})
+		}
+	}
+	if p != itself() {
+		every := p.noun == domain.TagEveryNoun
+		slices.SortStableFunc(out, func(a, b field) int { return a.compare(b, every) })
+	}
+	return out
 }
 
 func nounTitle(s page.Snapshot, kind string) string {
@@ -149,30 +207,6 @@ func nounTitle(s page.Snapshot, kind string) string {
 	return domain.HumanName(kind)
 }
 
-// partsOf are the tag, what it makes, every noun, and the nouns that it names or has values for.
-func partsOf(s page.Snapshot, row tagRow, more string) []part {
-	nouns := []string{domain.TagEveryNoun}
-	add := func(kinds ...string) {
-		for _, kind := range kinds {
-			if kind = strings.TrimSpace(kind); kind != "" && !slices.Contains(nouns, kind) {
-				nouns = append(nouns, kind)
-			}
-		}
-	}
-	add(strings.Split(row.record().StringProp(domain.TagWorksOn), ",")...)
-	add(slices.Sorted(maps.Keys(fillsInObject(row.record())))...)
-	add("task", more)
-	out := []part{itself()}
-	if kind := row.record().StringProp(domain.TagMakes); kind != "" {
-		out = append(out, part{kind: domain.TagMade, noun: kind, label: "Makes " + nounTitle(s, kind)})
-	}
-	for _, noun := range nouns {
-		out = append(out, fillsIn(noun, nounTitle(s, noun)))
-	}
-	return out
-}
-
-// field is one property of a part with the value that is filled in.
 type field struct {
 	spec domain.PropertySpec
 	now  any
@@ -180,28 +214,52 @@ type field struct {
 	view domain.ValueView
 }
 
-func (f field) name() string { return f.spec.Name }
-func (f field) label() string {
-	return cmp.Or(f.spec.Label, domain.HumanName(f.spec.Name))
-}
+func (f field) name() string            { return f.spec.Name }
+func (f field) label() string           { return cmp.Or(f.spec.Label, domain.HumanName(f.spec.Name)) }
 func (f field) help() string            { return f.spec.Description }
 func (f field) filled() bool            { return f.has }
 func (f field) isSwitch() bool          { return f.spec.Type == domain.PropBool }
 func (f field) on() bool                { return domain.Truthy(f.now) }
 func (f field) value() domain.ValueView { return f.view }
 
-// isNested is true for a value that has parts of its own.
-func (f field) isNested() bool { return f.spec.Type == domain.PropJSON }
-
-// summary is a value with parts of its own in words. It is empty for a plain value.
-func (f field) summary() string {
-	switch v := f.now.(type) {
-	case map[string]any:
-		return countOf(len(v), "entry", "entries")
-	case []any:
-		return countOf(len(v), "entry", "entries")
+func (f field) compare(other field, byName bool) int {
+	if f.has != other.has {
+		if f.has {
+			return -1
+		}
+		return 1
 	}
-	return ""
+	if byName {
+		return cmp.Or(strings.Compare(strings.ToLower(f.label()), strings.ToLower(other.label())), strings.Compare(strings.ToLower(f.spec.Name), strings.ToLower(other.spec.Name)))
+	}
+	return 0
+}
+
+func (f field) line(labelW int, isItself bool) declarative.Line {
+	return declarative.Line{Key: f.spec.Name, Values: func() []value.Field {
+		sum := ""
+		switch v := f.now.(type) {
+		case map[string]any:
+			sum = countOf(len(v), "entry", "entries")
+		case []any:
+			sum = countOf(len(v), "entry", "entries")
+		}
+		drawVal := sum == "" && (f.has || isItself && f.isSwitch())
+		emptyVal := ""
+		if sum == "" && !drawVal {
+			_, goesIn := pageval.Text(f.view)
+			if f.spec.Type == domain.PropJSON {
+				goesIn = "nothing yet"
+			}
+			emptyVal = "—  " + goesIn
+		}
+		return []value.Field{
+			declarative.Text("label", fit(f.label(), labelW)), declarative.Flag("filled", f.has),
+			declarative.Flag("hasSummary", sum != ""), declarative.Text("summary", sum),
+			declarative.Flag("drawVal", drawVal), declarative.Flag("hasEmpty", sum == "" && !drawVal),
+			declarative.Text("emptyVal", emptyVal),
+		}
+	}}
 }
 
 func countOf(n int, one, many string) string {
@@ -211,51 +269,9 @@ func countOf(n int, one, many string) string {
 	return fmt.Sprintf("%d %s", n, many)
 }
 
-// fieldsOf are the properties of a part, those with a value first unless it is the tag itself.
-func fieldsOf(s page.Snapshot, row tagRow, at part) []field {
-	schema, _ := domain.TagPartSchema(s.Schemas(), at.kindName(), at.nounName())
-	values := row.record().TagPart(at.kindName(), at.nounName())
-	var out []field
-	add := func(spec domain.PropertySpec) {
-		now, has := values[spec.Name]
-		has = has && domain.FormatValue(now) != ""
-		out = append(out, field{spec: spec, now: now, has: has, view: value.Shown(s, domain.ViewValue(spec, now, nil))})
-	}
-	for _, spec := range schema.Properties {
-		if spec.Name == "name" && at == itself() && !row.saved() {
-			values = map[string]any{"name": row.title()}
-		}
-		add(spec)
-	}
-	for _, name := range slices.Sorted(maps.Keys(values)) {
-		if _, has := schema.PropertySpec(name); !has {
-			add(domain.PropertySpec{Name: name, Type: domain.PropString})
-		}
-	}
-	if at != itself() {
-		slices.SortStableFunc(out, func(a, b field) int {
-			if a.filled() != b.filled() {
-				if a.filled() {
-					return -1
-				}
-				return 1
-			}
-			if at.nounName() == domain.TagEveryNoun {
-				return cmp.Or(
-					strings.Compare(strings.ToLower(a.label()), strings.ToLower(b.label())),
-					strings.Compare(strings.ToLower(a.name()), strings.ToLower(b.name())),
-				)
-			}
-			return 0
-		})
-	}
-	return out
-}
-
 func nounChoices(s page.Snapshot) []page.Choice {
-	schemas := s.Schemas()
-	out := make([]page.Choice, 0, len(schemas))
-	for _, sc := range schemas {
+	var out []page.Choice
+	for _, sc := range s.Schemas() {
 		if len(sc.Properties) == 0 {
 			continue
 		}
@@ -263,4 +279,11 @@ func nounChoices(s page.Snapshot) []page.Choice {
 		out = append(out, page.Choice{ID: sc.Kind, Label: strings.TrimSpace(icon + " " + nounTitle(s, sc.Kind)), Detail: countOf(len(sc.Properties), "field", "fields"), Color: color})
 	}
 	return out
+}
+
+func fit(s string, w int) string {
+	if w <= 0 || runewidth.StringWidth(s) <= w {
+		return s
+	}
+	return runewidth.Truncate(s, w, "…")
 }

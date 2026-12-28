@@ -1,41 +1,51 @@
 // Package tags is the Tags page: every tag on the left, and on the right what the chosen one
 // does. The fields there are those of the noun that a part of the tag is about, so a noun with a
-// new property has it here as well.
+// new property has it here as well. How it looks is in view.json and fields.json.
 package tags
 
 import (
+	_ "embed"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
 
+	"github.com/mattn/go-runewidth"
+
 	"bright/internal/domain"
 	"bright/internal/page"
-	"bright/internal/page/list"
+	"bright/internal/page/declarative"
 	"bright/internal/page/searchbox"
+	pageval "bright/internal/page/value"
+	"bright/internal/render"
+	"bright/internal/tui/presenter"
+	"bright/internal/tui/value"
 )
+
+//go:embed view.json
+var view []byte
+
+//go:embed fields.json
+var fieldsView []byte
 
 const (
 	sideTags   = "tags"
 	sideFields = "fields"
+	countW     = 5
 )
 
 // Page keeps the tags, the fields of the chosen part, and where the focus is.
 type Page struct {
-	tags   list.List
-	fields list.List
-	search *searchbox.Box
-
-	rows  []tagRow
-	parts []part
-	shown []field
-	stamp string
-
-	name string // the chosen tag
-	at   part   // the chosen part of it
-	more string // a noun that was picked to fill in, before it has a value
-	side string
-
-	lastW, lastH int
+	tags, fields  *declarative.Host
+	search        *searchbox.Box
+	rows          []tagRow
+	parts         []part
+	shown         []field
+	stamp         string
+	name, more    string
+	at            part
+	side          string
+	listW, rightW int
 }
 
 // Spec registers the page. KeysFirst lets esc go back to the list of tags.
@@ -43,72 +53,111 @@ func Spec() page.Spec {
 	key := func(name, when string, in page.Intent) page.Key {
 		return page.Key{Name: name, Mode: "normal", When: when, EndsCount: true, Intent: in}
 	}
-	inside := "side==fields"
+	in := "side==fields"
 	return page.Spec{
-		New: func() page.Page { return &Page{search: searchbox.New(), side: sideTags, at: itself()} },
+		New: func() page.Page { return newPage() },
 		Keys: []page.Key{
-			key("enter", "", page.Command{Name: "open"}),
-			key("esc", inside, page.Command{Name: "tags"}),
-			key("space", inside, page.Command{Name: "toggle"}),
-			key("x", inside, page.Command{Name: "clear"}),
-			key("tab", "", page.Command{Name: "part", N: 1}),
-			key("backtab", "", page.Command{Name: "part", N: -1}),
+			key("enter", "", page.Command{Name: "open"}), key("esc", in, page.Command{Name: "tags"}),
+			key("space", in, page.Command{Name: "toggle"}), key("x", in, page.Command{Name: "clear"}),
+			key("tab", "", page.Command{Name: "part", N: 1}), key("backtab", "", page.Command{Name: "part", N: -1}),
 			key("s", "", page.Command{Name: "pick_noun"}),
 		},
 		KeysFirst: true,
 	}
 }
 
-func (p *Page) Facts(page.Snapshot) page.Facts {
-	f := page.Facts{
-		Badge:   page.Badge{Text: "# Tags", Color: "pink"},
-		Search:  p.search.Facts(),
-		ModeFor: "tag",
-		NewKind: "tag",
-		Extra:   map[string]string{"side": p.side, "part": p.at.key()},
+func newPage() *Page {
+	p := &Page{search: searchbox.New(), side: sideTags, at: itself()}
+	noop := func(page.Intent, page.Snapshot) ([]page.Effect, bool) { return nil, false }
+	p.tags = declarative.New(declarative.Spec{
+		View: view, Arrange: presenter.NewList, MinW: 32, MinH: 12, Chrome: 5, Margin: true,
+		Read: p.readTags, Do: noop, Painters: map[string]declarative.Painter{"right": p.drawRight},
+	})
+	p.fields = declarative.New(declarative.Spec{
+		View: fieldsView, Arrange: presenter.NewList, Chrome: 5, Margin: true,
+		Read: p.readFields, Do: noop, Painters: map[string]declarative.Painter{"parts": p.drawParts, "val": p.drawVal},
+	})
+	return p
+}
+
+func (p *Page) Facts(s page.Snapshot) page.Facts {
+	host := p.tags
+	if p.side == sideFields {
+		host = p.fields
 	}
+	f := host.Facts(s)
+	f.Badge, f.Search = page.Badge{Text: "# Tags", Color: "pink"}, p.search.Facts()
+	f.ModeFor, f.NewKind, f.Extra = "tag", "tag", map[string]string{"side": p.side, "part": p.at.key()}
+	f.Cursor.InHistory = p.side == sideTags
 	if row, ok := p.chosen(); ok && row.saved() {
 		f.Focused, f.HasFocused = row.record(), true
+	} else {
+		f.Focused, f.HasFocused = domain.Record{}, false
 	}
-	of, n := &p.tags, len(p.rows)
-	if p.side == sideFields {
-		of, n = &p.fields, len(p.shown)
-	}
-	top, bottom := of.ViewRange(n)
-	f.Cursor = page.Cursor{At: of.At(n), Size: n, Chrome: 5, RowHeight: 1, ViewTop: top, ViewBottom: bottom, HasViewport: true, InHistory: p.side == sideTags}
 	return f
+}
+
+func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
+	p.setWidths(c.Area.W)
+	p.tags.Draw(c, s)
+}
+
+func (p *Page) setWidths(w int) {
+	switch {
+	case w >= 150:
+		p.listW, p.rightW = 52, w-59
+	case w >= 100:
+		p.listW, p.rightW = 38, w-45
+	case w >= 76:
+		p.listW, p.rightW = 24, w-31
+	default:
+		p.listW, p.rightW = max(1, w-4), max(1, w-4)
+	}
 }
 
 func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	var out []page.Effect
 	switch in := in.(type) {
 	case page.Settle:
-		p.lastW, p.lastH = in.W, in.H
-		p.tags.SetScrolloff(in.Scrolloff)
-		p.fields.SetScrolloff(in.Scrolloff)
+		p.setWidths(in.W)
+		p.refresh(s)
+		p.tags.Do(in, s)
+		p.fields.Do(page.Settle{W: p.rightW, H: max(1, in.H-2), Scrolloff: in.Scrolloff}, s)
+		return nil
 	case page.Select:
-		p.move(in.Index, s)
+		if p.side == sideFields {
+			p.fields.Do(in, s)
+		} else {
+			p.tags.Do(in, s)
+			p.follow()
+		}
 	case page.Column:
 		p.toSide(in.Step > 0)
 	case page.Window:
 		if !in.Vertical {
 			p.toSide(in.Step > 0)
 		}
-	case page.Show:
-		p.find(in.Record, s)
-	case page.Reveal:
-		p.search.Do(page.Search{Op: "clear"})
-		p.find(in.Record, s)
+	case page.Show, page.Reveal:
+		rec := domain.Record{}
+		if r, ok := in.(page.Reveal); ok {
+			p.search.Do(page.Search{Op: "clear"})
+			rec = r.Record
+		} else {
+			rec = in.(page.Show).Record
+		}
+		if rec.Kind == "tag" {
+			p.name, p.more, p.stamp, p.side = tagName(rec), "", "", sideTags
+		}
 	case page.Search:
 		p.search.Do(in)
 	case page.Click:
 		out = p.click(in, s)
 	case page.Wheel:
 		if in.Kind == "tag" {
-			p.tags.Move(in.Delta, len(p.rows))
+			p.tags.Do(in, s)
 			p.follow()
 		} else {
-			p.fields.Move(in.Delta, len(p.shown))
+			p.fields.Do(in, s)
 		}
 	case page.Command:
 		out = p.command(in, s)
@@ -118,8 +167,8 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		}
 	}
 	p.refresh(s)
-	p.tags.Settle(len(p.rows), p.listRows())
-	p.fields.Settle(len(p.shown), p.fieldRows())
+	p.tags.Refresh(s)
+	p.fields.Refresh(s)
 	return out
 }
 
@@ -127,6 +176,9 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 	row, ok := p.chosen()
 	if !ok {
 		return nil
+	}
+	save := func(v map[string]any) []page.Effect {
+		return []page.Effect{page.Run{Action: "tag.customize", Args: p.at.args(row.title(), map[string]any{"values": v})}}
 	}
 	switch in.Name {
 	case "open":
@@ -141,11 +193,10 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		i := slices.Index(p.parts, p.at)
 		p.goTo(p.parts[((i+in.N)%len(p.parts)+len(p.parts))%len(p.parts)])
 	case "toggle":
-		f, ok := p.field()
-		if !ok || !f.isSwitch() {
-			return []page.Effect{page.Status{Text: "space turns a switch on or off. enter changes this one"}}
+		if f, ok := p.field(); ok && f.isSwitch() {
+			return save(map[string]any{f.name(): !f.on()})
 		}
-		return p.save(row, map[string]any{f.name(): !f.on()})
+		return []page.Effect{page.Status{Text: "space turns a switch on or off. enter changes this one"}}
 	case "clear":
 		f, ok := p.field()
 		if !ok || !f.filled() {
@@ -154,20 +205,18 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		if f.name() == "name" && p.at == itself() {
 			return []page.Effect{page.Status{Text: "A tag needs its name", IsErr: true}}
 		}
-		return p.save(row, map[string]any{f.name(): nil})
+		return save(map[string]any{f.name(): nil})
 	case "pick_noun":
 		return []page.Effect{page.Pick{Title: "Fill in for which noun?", Hint: "What a record gets with #" + row.title(), Choices: nounChoices(s), Arg: "noun"}}
 	case "noun":
 		if in.Arg != "" {
-			p.more = in.Arg
+			p.more, p.side = in.Arg, sideFields
 			p.goTo(fillsIn(in.Arg, ""))
-			p.side = sideFields
 		}
 	}
 	return nil
 }
 
-// open changes a field in the form of its part, or goes to the part that a field stands for.
 func (p *Page) open(row tagRow) []page.Effect {
 	f, ok := p.field()
 	if !ok {
@@ -179,35 +228,35 @@ func (p *Page) open(row tagRow) []page.Effect {
 			p.goTo(fillsIn(domain.TagEveryNoun, ""))
 			return nil
 		case domain.TagMakesWith:
-			i := slices.IndexFunc(p.parts, func(at part) bool { return at.of(domain.TagMade) })
-			if i < 0 {
-				return []page.Effect{page.Status{Text: "First choose what the tag makes, one row up"}}
+			if i := slices.IndexFunc(p.parts, func(at part) bool { return at.of(domain.TagMade) }); i >= 0 {
+				p.goTo(p.parts[i])
+				return nil
 			}
-			p.goTo(p.parts[i])
-			return nil
+			return []page.Effect{page.Status{Text: "First choose what the tag makes, one row up"}}
 		}
 	}
 	return []page.Effect{page.Ask{Action: "tag.customize", Args: p.at.args(row.title(), map[string]any{"prop": f.name()})}}
-}
-
-func (p *Page) save(row tagRow, values map[string]any) []page.Effect {
-	return []page.Effect{page.Run{Action: "tag.customize", Args: p.at.args(row.title(), map[string]any{"values": values})}}
 }
 
 func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 	switch in.Kind {
 	case "tag":
 		p.side = sideTags
-		p.move(in.Index, s)
+		if in.ID == "" || !p.tags.Focus(in.ID) {
+			p.tags.Do(page.Select{Index: in.Index}, s)
+		}
+		p.follow()
 	case "part":
-		if in.Index < len(p.parts) {
+		if in.Index >= 0 && in.Index < len(p.parts) {
 			p.side = sideFields
 			p.goTo(p.parts[in.Index])
 		}
 		return nil
 	case "field":
 		p.side = sideFields
-		p.move(in.Index, s)
+		if in.ID == "" || !p.fields.Focus(in.ID) {
+			p.fields.Do(page.Select{Index: in.Index}, s)
+		}
 	}
 	if in.Double {
 		return p.command(page.Command{Name: "open"}, s)
@@ -215,22 +264,9 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 	return nil
 }
 
-func (p *Page) move(i int, s page.Snapshot) {
-	if p.side == sideFields {
-		p.fields.Select(i, len(p.shown))
-		return
-	}
-	p.tags.Select(i, len(p.rows))
-	p.follow()
-}
-
-// follow makes the row under the cursor the chosen tag.
 func (p *Page) follow() {
-	if len(p.rows) == 0 {
-		return
-	}
-	if name := p.rows[p.tags.At(len(p.rows))].title(); name != p.name {
-		p.name, p.more, p.stamp = name, "", ""
+	if row, ok := p.chosen(); ok && row.title() != p.name {
+		p.name, p.more, p.stamp = row.title(), "", ""
 	}
 }
 
@@ -247,26 +283,24 @@ func (p *Page) toSide(fields bool) {
 	}
 }
 
-func (p *Page) find(rec domain.Record, s page.Snapshot) {
-	if rec.Kind != "tag" {
-		return
-	}
-	p.name, p.more, p.stamp, p.side = tagName(rec), "", "", sideTags
-	p.refresh(s)
-}
-
 func (p *Page) chosen() (tagRow, bool) {
-	if len(p.rows) == 0 {
-		return tagRow{}, false
+	if i, ok := p.tags.Current(); ok && i < len(p.rows) {
+		return p.rows[i], true
 	}
-	return p.rows[p.tags.At(len(p.rows))], true
+	if len(p.rows) > 0 {
+		return p.rows[0], true
+	}
+	return tagRow{}, false
 }
 
 func (p *Page) field() (field, bool) {
-	if len(p.shown) == 0 {
-		return field{}, false
+	if i, ok := p.fields.Current(); ok && i < len(p.shown) {
+		return p.shown[i], true
 	}
-	return p.shown[p.fields.At(len(p.shown))], true
+	if len(p.shown) > 0 {
+		return p.shown[0], true
+	}
+	return field{}, false
 }
 
 func (p *Page) refresh(s page.Snapshot) {
@@ -279,26 +313,23 @@ func (p *Page) refresh(s page.Snapshot) {
 	}
 	p.stamp = stamp
 	p.rows = loadTags(s, p.search.Matcher(s, "tag"), strings.TrimSpace(p.search.Text()) != "")
+	p.tags.Refresh(s)
 	if i := slices.IndexFunc(p.rows, func(r tagRow) bool { return strings.EqualFold(r.title(), p.name) }); i >= 0 {
-		p.tags.Select(i, len(p.rows))
+		p.tags.Focus(p.rows[i].title())
 	}
 	row, ok := p.chosen()
 	if !ok {
 		p.parts, p.shown, p.side = []part{itself()}, nil, sideTags
+		p.fields.Refresh(s)
 		return
 	}
-	p.name = row.title()
-	p.parts = partsOf(s, row, p.more)
+	p.name, p.parts = row.title(), row.parts(s, p.more)
 	i := slices.IndexFunc(p.parts, func(at part) bool { return at.key() == p.at.key() })
 	p.at = p.parts[max(i, 0)]
-	was, had := p.field()
-	p.shown = fieldsOf(s, row, p.at)
-	if i := slices.IndexFunc(p.shown, func(f field) bool { return had && f.name() == was.name() }); i >= 0 {
-		p.fields.Select(i, len(p.shown)) // a value that is filled in moves its row
-	}
+	p.shown = p.at.fields(s, row)
+	p.fields.Refresh(s)
 }
 
-// Found are the tags that match. The search does not look at the fields beside them.
 func (p *Page) Found(_ page.Snapshot, match domain.FilterMatcher) ([]int, bool) {
 	var found []int
 	if p.side == sideFields {
@@ -310,4 +341,128 @@ func (p *Page) Found(_ page.Snapshot, match domain.FilterMatcher) ([]int, bool) 
 		}
 	}
 	return found, true
+}
+
+func (p *Page) Keep(s page.Snapshot) any {
+	p.refresh(s)
+	return p.tags.Keep(s,
+		declarative.Text("tag", p.name), declarative.Text("search", p.search.Text()),
+		declarative.Text("side", p.side), declarative.Text("part", p.at.key()), declarative.Text("more", p.more),
+		value.Field{Name: "field", Value: value.ObjectOf(p.fields.Keep(s)...)},
+	)
+}
+
+func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
+	var k struct {
+		Tag, Search, Side, Part, More string
+		Field                         json.RawMessage
+	}
+	if !page.ReadKept(raw, &k) {
+		return
+	}
+	p.search.Return(k.Search)
+	p.name, p.more, p.stamp = k.Tag, k.More, ""
+	p.tags.Resume(raw, s)
+	p.refresh(s)
+	if p.name != k.Tag || k.Tag == "" {
+		return
+	}
+	if i := slices.IndexFunc(p.parts, func(at part) bool { return at.key() == k.Part }); i >= 0 {
+		p.goTo(p.parts[i])
+		p.refresh(s)
+		p.fields.Resume(k.Field, s)
+		p.toSide(k.Side == sideFields)
+	}
+}
+
+func (p *Page) readTags(s page.Snapshot) declarative.Reading {
+	p.refresh(s)
+	nameW := 0
+	for _, r := range p.rows {
+		nameW = max(nameW, runewidth.StringWidth(r.title())+1)
+	}
+	nameW = max(1, min(nameW, 18, p.listW-countW-7))
+	showDoes := p.listW-3-nameW-1-countW-1 >= 6
+	lines := make([]declarative.Line, len(p.rows))
+	for i, r := range p.rows {
+		lines[i] = r.line(nameW, showDoes)
+	}
+	return declarative.Reading{Lines: lines, Values: func() []value.Field {
+		emptyMsg, hint := "No tags yet. n makes one, or type #word in a task.", "j/k tag · enter what it does · tab part · s fill in for a noun · n new tag · / search"
+		if strings.TrimSpace(p.search.Text()) != "" {
+			emptyMsg = "No tag matches your search."
+		}
+		if p.side == sideFields {
+			hint = "j/k field · enter change · space on/off · x clear · tab part · s another noun · esc tags"
+		}
+		return []value.Field{
+			declarative.Flag("onTags", p.side == sideTags), declarative.Text("emptyMsg", emptyMsg),
+			declarative.Text("tagCount", countOf(len(p.rows), "tag", "tags")), declarative.Text("hint", hint),
+			{Name: "nameW", Value: value.IntOf(nameW)},
+		}
+	}}
+}
+
+func (p *Page) readFields(page.Snapshot) declarative.Reading {
+	labelW := 0
+	for _, f := range p.shown {
+		labelW = max(labelW, runewidth.StringWidth(f.label()))
+	}
+	labelW = min(labelW, 26, max(8, p.rightW/3))
+	lines := make([]declarative.Line, len(p.shown))
+	for i, f := range p.shown {
+		lines[i] = f.line(labelW, p.at == itself())
+	}
+	return declarative.Reading{Lines: lines, Values: func() []value.Field {
+		row, _ := p.chosen()
+		title, about := row.header(p.rightW)
+		help := ""
+		if f, ok := p.field(); ok && p.side == sideFields {
+			help = f.help()
+		}
+		return []value.Field{
+			declarative.Flag("onFields", p.side == sideFields), title,
+			declarative.Flag("hasAbout", about != ""), declarative.Text("about", about),
+			declarative.Text("help", help), {Name: "labelW", Value: value.IntOf(labelW)},
+		}
+	}}
+}
+
+func (p *Page) drawRight(at declarative.Place) {
+	sub := at.Canvas
+	sub.Area, p.rightW = at.Rect, at.Rect.W
+	p.fields.Draw(sub, at.Snapshot)
+}
+
+func (p *Page) drawVal(at declarative.Place) {
+	if at.Line >= 0 && at.Line < len(p.shown) {
+		pageval.Draw(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, p.shown[at.Line].value(), pageval.Style{BG: at.Back, Palette: at.Canvas.Palette, Marked: -1})
+	}
+}
+
+func (p *Page) drawParts(at declarative.Place) {
+	pal, x, y, right := at.Canvas.Palette, at.Rect.X, at.Rect.Y, at.Rect.X+at.Rect.W
+	first, need, sel := 0, 0, slices.IndexFunc(p.parts, func(pt part) bool { return pt.key() == p.at.key() })
+	for i := max(0, sel); i >= 0; i-- {
+		if need += runewidth.StringWidth(p.parts[i].title()) + 3; need > at.Rect.W-2 {
+			break
+		}
+		first = i
+	}
+	for i := first; i < len(p.parts); i++ {
+		pt, w := p.parts[i], runewidth.StringWidth(p.parts[i].title())+2
+		if x+w > right {
+			at.Canvas.Screen.DrawText(right-1, y, 1, "…", pal.Muted, pal.Bg, 0)
+			return
+		}
+		fg, bg := pal.TextDim, pal.Surface
+		if i == sel {
+			fg, bg = pal.Bg, pal.Accent
+		} else if pt.of(domain.TagMade) {
+			fg = pal.Emerald
+		}
+		at.Canvas.Screen.DrawBadge(x, y, right+1, pt.title(), fg, bg, i == sel)
+		at.Canvas.Screen.AddHit(render.HitZone{Rect: render.Rect{X: x, Y: y, W: w, H: 1}, Scope: "page", Kind: "part", Index: i})
+		x += w + 1
+	}
 }

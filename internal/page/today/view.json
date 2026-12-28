@@ -1,0 +1,71 @@
+{"ID": "today", "Shape": "page", "Sources": [{"Name": "rows", "From": "rows"}],
+ "Root": {"use": "rows", "when": "!small", "args": {"tracks": [1, 1, "*"]}, "children": [
+   {"use": "box", "args": {"fill": "surface", "pad": [0, 2, 0, 2]}, "children": [
+     {"use": "line", "args": {"gap": 2}, "children": [
+       {"use": "box", "args": {"fill": {"isToday": "amber", "": "cyan"}}, "children": [
+         {"use": "text", "args": {"prop": "dayBadge", "tone": "bg", "weight": "bold", "cut": true}}]},
+       {"use": "text", "when": "multiDay", "args": {"prop": "dayCount", "tone": "dim", "maxW": 24, "cut": true}},
+       {"use": "text", "args": {"prop": "hints", "tone": "muted"}}]}]},
+   {"use": "box"},
+   {"use": "box", "args": {"pad": [0, 2, 1, 2]}, "children": [
+     {"use": "grid", "args": {"tracks": ["28/42%@67", 1, 1, "*"]}, "children": [
+       {"use": "rows", "args": {"tracks": [1, 1, "*"], "hit": "region", "hitID": "list"}, "children": [
+         {"use": "box", "children": [
+           {"use": "line", "when": "tabsOn", "args": {"gap": 1}, "children": [
+             {"use": "box", "args": {"hit": "today_tab", "hitID": "assigned", "fill": {"viewAssigned": "amber"}}, "children": [
+               {"use": "text", "args": {"prop": "tabAssigned", "tone": {"viewAssigned": "bg", "": "dim"}, "weight": {"viewAssigned": "bold"}}}]},
+             {"use": "box", "args": {"hit": "today_tab", "hitID": "created_modified", "fill": {"!viewAssigned": "amber"}}, "children": [
+               {"use": "text", "args": {"prop": "tabActivity", "tone": {"!viewAssigned": "bg", "": "dim"}, "weight": {"!viewAssigned": "bold"}}}]}]},
+           {"use": "text", "when": "!tabsOn", "args": {"prop": "listTitle", "tone": "amber", "weight": "bold"}},
+           {"use": "canvas", "args": {"name": "scroll"}}]},
+         {"use": "text", "args": {"text": "─", "tone": "border", "repeat": true}},
+         {"use": "box", "children": [
+           {"use": "box", "when": "rows.empty", "args": {"pad": [1, 0, 0, 0]}, "children": [
+             {"use": "text", "args": {"prop": "emptyMsg", "tone": "muted", "weight": "italic"}}]},
+           {"use": "list", "when": "!rows.empty", "args": {"of": "rows"}, "children": [
+             {"use": "box", "each": "rows", "when": "!partial", "args": {"hit": "row", "traits": ["record"], "fill": {"focused && live": "focusBg"}}, "children": [
+               {"use": "grid", "args": {"tracks": [1, 2, 2, "*", 3, 12]}, "children": [
+                 {"use": "text", "args": {"text": {"focused && live": "▌", "": ""}, "tone": "focus", "repeat": true, "wrap": true}},
+                 {"use": "star"},
+                 {"use": "text", "args": {"prop": "glyph", "weight": "bold", "cut": true}},
+                 {"use": "box", "children": [
+                   {"use": "text", "when": "focused && live", "args": {"prop": "body", "tone": {"starred": "amber", "": "text"}, "weight": "bold", "wrap": true}},
+                   {"use": "box", "when": "!focused", "children": [
+                     {"use": "grid", "args": {"tracks": ["*", "auto"]}, "children": [
+                       {"use": "text", "args": {"prop": "title", "tone": {"starred": "amber", "": "text"}, "weight": "bold"}},
+                       {"use": "box", "args": {"minW": "dotsW"}}]},
+                     {"use": "canvas", "args": {"name": "dots"}}]},
+                   {"use": "box", "when": "focused && !live", "children": [
+                     {"use": "grid", "args": {"tracks": ["*", "auto"]}, "children": [
+                       {"use": "text", "args": {"prop": "title", "tone": {"starred": "amber", "": "text"}, "weight": "bold"}},
+                       {"use": "box", "args": {"minW": "dotsW"}}]},
+                     {"use": "canvas", "args": {"name": "dots"}}]}]},
+                 {"use": "box"},
+                 {"use": "text", "args": {"prop": "health", "cut": true}}]}]}]}]}]},
+       {"use": "box"},
+       {"use": "text", "args": {"text": "│", "tone": "border", "repeat": true, "wrap": true}},
+       {"use": "box", "args": {"hit": "region", "hitID": "detail"}, "children": [
+         {"use": "stack", "when": "!rows.empty", "children": [
+           {"use": "canvas", "args": {"name": "richHead", "minH": 1}},
+           {"use": "line", "args": {"gap": 2}, "children": [
+             {"use": "box", "args": {"fill": "detailTone"}, "children": [
+               {"use": "text", "args": {"prop": "detailHealth", "tone": "bg", "weight": "bold", "cut": true}}]},
+             {"use": "text", "args": {"prop": "detailStatus", "tone": "text"}}]},
+           {"use": "line", "when": "hasMember", "args": {"gap": 1}, "children": [
+             {"use": "box", "when": "hasAssigned", "args": {"fill": "amber"}, "children": [
+               {"use": "text", "args": {"prop": "assignedBadge", "tone": "bg", "weight": "bold", "cut": true}}]},
+             {"use": "box", "when": "hasActivity", "args": {"fill": "cyan"}, "children": [
+               {"use": "text", "args": {"prop": "activityBadge", "tone": "bg", "weight": "bold", "cut": true}}]}]},
+           {"use": "canvas", "when": "hasDetailDots", "args": {"name": "detailDots", "minH": 1}},
+           {"use": "box", "args": {"minH": 1}},
+           {"use": "stack", "when": "hasBlocked", "children": [
+             {"use": "text", "args": {"text": "BLOCKED / WAITING ON", "tone": "rose", "weight": "bold", "cut": true}},
+             {"use": "box", "args": {"pad": [0, 0, 1, 1]}, "children": [
+               {"use": "text", "args": {"prop": "blockedText", "tone": "rose", "wrap": true}}]}]},
+           {"use": "text", "args": {"text": "WHAT YOU CAN DO  (enter: open detailed checklist)", "tone": "amber", "weight": "bold"}},
+           {"use": "box", "args": {"pad": [0, 0, 1, 1]}, "children": [
+             {"use": "text", "args": {"prop": "userActionsText", "tone": "text", "wrap": true}}]},
+           {"use": "text", "args": {"text": "WHAT AGENTS CAN DO", "tone": "cyan", "weight": "bold", "cut": true}},
+           {"use": "box", "args": {"pad": [0, 0, 0, 1]}, "children": [
+             {"use": "text", "when": "hasAgents", "args": {"prop": "agentActionsText", "tone": "dim", "wrap": true}},
+             {"use": "text", "when": "!hasAgents", "args": {"text": "• No agent panes assigned — press d to dispatch", "tone": "muted", "weight": "italic"}}]}]}]}]}]}]}}

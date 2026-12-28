@@ -1,0 +1,25 @@
+{"ID": "tags_fields", "Shape": "page", "Sources": [{"Name": "rows", "From": "rows"}],
+ "Root": {"use": "rows", "args": {"tracks": [1, 1, 1, 1, "*", 1, 1]}, "children": [
+   {"use": "box", "children": [
+     {"use": "line", "args": {"gap": 2}, "children": [
+       {"use": "box", "args": {"pad": [0, 0, 0, 1]}, "children": [{"use": "text", "args": {"prop": "tagTitle", "weight": "bold"}}]},
+       {"use": "text", "when": "hasAbout", "args": {"prop": "about", "tone": "muted"}}]},
+     {"use": "canvas", "args": {"name": "scroll"}}]},
+   {"use": "box"},
+   {"use": "box", "args": {"pad": [0, 0, 0, 1]}, "children": [{"use": "canvas", "args": {"name": "parts"}}]},
+   {"use": "box"},
+   {"use": "list", "args": {"of": "rows"}, "children": [
+     {"use": "box", "each": "rows", "when": "!partial", "args": {"hit": "field", "fill": {"focused && onFields && live": "focusBg", "focused && onFields": "surfaceHi"}}, "children": [
+       {"use": "grid", "args": {"tracks": [1, 1, "auto", 2, "*", 1]}, "children": [
+         {"use": "text", "args": {"text": {"focused && onFields && live": "▌", "": ""}, "tone": "focus"}},
+         {"use": "box"},
+         {"use": "text", "args": {"prop": "label", "minW": "labelW", "tone": {"filled": "text", "": "dim"}, "weight": {"filled": "bold"}}},
+         {"use": "box"},
+         {"use": "box", "children": [
+           {"use": "box", "when": "hasSummary", "args": {"pad": [0, 0, 0, 1]}, "children": [{"use": "text", "args": {"prop": "summary", "tone": "accent", "weight": "bold"}}]},
+           {"use": "canvas", "when": "drawVal", "args": {"name": "val"}},
+           {"use": "box", "when": "hasEmpty", "args": {"pad": [0, 0, 0, 1]}, "children": [{"use": "text", "args": {"prop": "emptyVal", "tone": "muted"}}]}]},
+         {"use": "box"}]}]}]},
+   {"use": "box"},
+   {"use": "box", "args": {"pad": [0, 0, 0, 2]}, "children": [
+     {"use": "text", "when": "onFields", "args": {"prop": "help", "tone": "muted"}}]}]}}
