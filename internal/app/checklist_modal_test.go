@@ -105,3 +105,61 @@ func TestInlineSlashCommandsInChecklistAndTaskModals(t *testing.T) {
 		t.Fatalf("expected /priority stripped from task title, got rec=%+v err=%v", rec, err)
 	}
 }
+
+// The filters of the page below are not those of the modal: it shows its own checklist, opens it
+// at its first row, and makes no item in a list that has some.
+func TestChecklistModalIgnoresTheFiltersOfThePageBelow(t *testing.T) {
+	for name, filter := range map[string]func(*App){
+		"search":  func(a *App) { a.ui.searchBuffer().InsertText("zebra") },
+		"tag":     func(a *App) { a.ui.setTagFilter("zebra") },
+		"project": func(a *App) { a.ui.setProjectFilter("proj-other") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, ctx := newInvariantsTestApp(t), context.Background()
+			add := func(kind, id string, props map[string]any) {
+				t.Helper()
+				if _, err := a.store.Create(ctx, kind, id, props); err != nil {
+					t.Fatal(err)
+				}
+			}
+			add("project", "proj-other", map[string]any{"title": "Other"})
+			add("checklist", "cl-zebra", map[string]any{"title": "zebra", "order": 1})
+			add("checklist", "cl-trip", map[string]any{"title": "Trip", "order": 2})
+			add("checklist_item", "it-second", map[string]any{"title": "Second", "checklistId": "cl-trip", "level": 1, "order": 20})
+			add("checklist_item", "it-first", map[string]any{"title": "First", "checklistId": "cl-trip", "level": 1, "order": 10})
+			below := a.ui.currentPage()
+			filter(a)
+			a.reloadCache()
+
+			at := func(step, list, item string, rows int) {
+				t.Helper()
+				a.refreshCacheIfNeeded()
+				f, _ := a.modalFacts(overlayChecklist)
+				if !a.ui.checklistModalOpen() || a.ui.currentPage() != below || f.Extra["checklistId"] != list || f.Focused.Title() != item || f.Cursor.Size != rows {
+					t.Fatalf("%s: page=%s list=%q item=%q rows=%d, want page=%s list=%q item=%q rows=%d",
+						step, a.ui.currentPage(), f.Extra["checklistId"], f.Focused.Title(), f.Cursor.Size, below, list, item, rows)
+				}
+			}
+			a.executeBoundAction("checklist.new_modal", map[string]any{"id": "cl-trip"})
+			at("opened by id", "cl-trip", "First", 2)
+
+			a.HandleKeyForTest(keymap.Key{Name: "o", Rune: 'o'})
+			typeKeysForTest(a, "Between")
+			a.HandleKeyForTest(keymap.Key{Name: "esc"})
+			at("after o", "cl-trip", "Between", 3)
+			a.HandleKeyForTest(keymap.Key{Name: "j", Rune: 'j'})
+			at("the row below the new one", "cl-trip", "Second", 3)
+			a.HandleKeyForTest(keymap.Key{Name: "esc"})
+
+			a.HandleKeyForTest(keymap.Key{Name: "alt+c"})
+			f, _ := a.modalFacts(overlayChecklist)
+			quick := f.Extra["checklistId"]
+			if quick == "" || quick == "cl-trip" || quick == "cl-zebra" {
+				t.Fatalf("alt+c shows %q, not a new checklist", quick)
+			}
+			typeKeysForTest(a, "Milk")
+			a.HandleKeyForTest(keymap.Key{Name: "esc"})
+			at("after esc", quick, "Milk", 1)
+		})
+	}
+}

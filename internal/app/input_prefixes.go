@@ -239,7 +239,7 @@ func (a *App) prefixCandidates(tgt textTarget, m domain.InputPrefixMatch) []pref
 			return a.refPrefixCandidates(query)
 		}
 		base := withRefPicker(m.Query, a.lib.commandPrefixCandidates(m.Query))
-		inline := a.inlineSlashCandidates(tgt.name, m.Query)
+		inline := a.inlineSlashCandidates(tgt.label(), m.Query)
 		if len(inline) == 0 {
 			return base
 		}

@@ -65,11 +65,8 @@ func (p *Page) anchorItem(id, gone string, s page.Snapshot) {
 
 func (p *Page) startListRename(rec domain.Record, trigger string, created bool) []page.Effect {
 	curTitle := strings.TrimSpace(rec.StringProp("title"))
-	p.editing = editListTitle
-	p.editID = rec.ID
-	p.editCreated = created
-	p.editSaved = curTitle
-	p.keepTitle = false
+	p.editing, p.editID, p.editSaved = editListTitle, rec.ID, curTitle
+	p.editCreated, p.keepTitle = created, false
 	p.editBuf.Set(curTitle)
 	if trigger == "i" {
 		p.editBuf.SetCursor(0)
@@ -105,11 +102,8 @@ func (p *Page) commitListTitle(enterPressed bool) []page.Effect {
 
 func (p *Page) startStatesEdit(rec domain.Record) []page.Effect {
 	formatted := FormatStatesInput(ParseStates(rec))
-	p.editing = editListStates
-	p.editID = rec.ID
-	p.editCreated = false
-	p.editSaved = formatted
-	p.keepTitle = false
+	p.editing, p.editID, p.editSaved = editListStates, rec.ID, formatted
+	p.editCreated, p.keepTitle = false, false
 	p.editBuf.Set(formatted)
 	return []page.Effect{
 		page.Mode{Insert: true},
@@ -405,10 +399,7 @@ func (p *Page) outdentItem(all, items []domain.Record) []page.Effect {
 }
 
 func (p *Page) clearEdit() {
-	p.editing = editNone
-	p.editID = ""
-	p.editCreated = false
-	p.editSaved = ""
-	p.keepTitle = false
+	p.editing, p.editID, p.editSaved = editNone, "", ""
+	p.editCreated, p.keepTitle = false, false
 	p.editBuf.Clear()
 }

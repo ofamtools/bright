@@ -7,6 +7,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"iter"
 	"slices"
 	"strings"
 
@@ -145,6 +146,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	active, hasList := p.activeList(lists)
 	f := page.Facts{
 		Editing: p.editing != editNone, Badge: page.Badge{Text: "☑ Checklists", Color: "emerald"}, ModeFor: "*", Extra: map[string]string{},
+	}
+	if p.modal {
+		f.ModeFor = "" // nothing filters here, so no match of the page below is marked either
 	}
 	of, panel := p.items, "checklist_item"
 	if p.isListsFocused(lists) {
@@ -454,26 +458,39 @@ func (p *Page) isListsFocused(lists []domain.Record) bool {
 	return !p.modal && (len(lists) == 0 || p.listsFocus)
 }
 
+// records are those of a noun that the page is about. The search, the tag and the project are
+// filters of the page below the modal, so the modal shows its checklist whatever they say.
+func (p *Page) records(kind string, s page.Snapshot) iter.Seq[domain.Record] {
+	if p.modal {
+		return slices.Values(s.Find(kind, ""))
+	}
+	return s.Records(kind)
+}
+
+// search is the text that filters the page. The modal has none, see records.
+func (p *Page) search(s page.Snapshot) string {
+	if p.modal {
+		return ""
+	}
+	return strings.TrimSpace(s.Search())
+}
+
 func (p *Page) visibleLists(s page.Snapshot) []domain.Record {
-	all := slices.SortedStableFunc(s.Records("checklist"), byOrder)
-	if strings.TrimSpace(s.Search()) == "" {
+	all := slices.SortedStableFunc(p.records("checklist", s), byOrder)
+	if p.search(s) == "" {
 		return all
 	}
-	allItems := slices.Collect(s.Records("checklist_item"))
 	listMatchesItem := make(map[string]bool)
-	for _, it := range allItems {
+	for it := range p.records("checklist_item", s) {
 		if itemMatchesSearch(it, s) {
 			listMatchesItem[strings.TrimSpace(it.StringProp("checklistId"))] = true
 		}
 	}
-	out := make([]domain.Record, 0, len(all))
-	for _, cl := range all {
+	return slices.DeleteFunc(all, func(cl domain.Record) bool {
 		// What is being typed or made stays, whatever it says so far.
-		if listMatchesSearch(cl, s) || listMatchesItem[cl.ID] || p.editing != editNone && cl.ID == p.selectedListID {
-			out = append(out, cl)
-		}
-	}
-	return out
+		typed := p.editing != editNone && cl.ID == p.selectedListID
+		return !typed && !listMatchesItem[cl.ID] && !listMatchesSearch(cl, s)
+	})
 }
 
 func listMatchesSearch(cl domain.Record, s page.Snapshot) bool {
@@ -523,7 +540,7 @@ func (p *Page) allItemsFor(active domain.Record, s page.Snapshot) []domain.Recor
 		return nil
 	}
 	var raw []domain.Record
-	for it := range s.Records("checklist_item") {
+	for it := range p.records("checklist_item", s) {
 		if strings.TrimSpace(it.StringProp("checklistId")) == active.ID {
 			raw = append(raw, it)
 		}
@@ -538,19 +555,13 @@ func (p *Page) baseItemsFor(active domain.Record, s page.Snapshot) []domain.Reco
 		return nil
 	}
 	ordered := p.allItemsFor(active, s)
-	q := strings.TrimSpace(s.Search())
+	q := p.search(s)
 	if q == "" || listMatchesSearch(active, s) {
 		return ordered
 	}
 	if p.editing == editItemText && p.editID != "" {
 		matcher := domain.CompileFilterMode(s.FilterMode("*"), q)
-		return domain.FilterRecordsWithImmunity(
-			ordered,
-			matcher,
-			"title",
-			"parentId",
-			domain.FilterImmunity{Editing: true, ActiveID: p.editID},
-		)
+		return domain.FilterRecordsWithImmunity(ordered, matcher, "title", "parentId", domain.FilterImmunity{Editing: true, ActiveID: p.editID})
 	}
 	return slices.DeleteFunc(ordered, func(it domain.Record) bool { return !itemMatchesSearch(it, s) })
 }
@@ -561,11 +572,8 @@ func (p *Page) progressFor(listRec domain.Record, s page.Snapshot) (done, total 
 	}
 	states := ParseStates(listRec)
 	keepSpacers := s.Flag("ui.checklists_keep_spacers", true)
-	for it := range s.Records("checklist_item") {
-		if strings.TrimSpace(it.StringProp("checklistId")) != listRec.ID {
-			continue
-		}
-		if keepSpacers && isBlank(it) {
+	for it := range p.records("checklist_item", s) {
+		if strings.TrimSpace(it.StringProp("checklistId")) != listRec.ID || keepSpacers && isBlank(it) {
 			continue
 		}
 		total++

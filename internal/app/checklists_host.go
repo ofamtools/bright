@@ -34,19 +34,17 @@ func (a *App) closeInlineModal() {
 func (a *App) openNewChecklistModalAction(args map[string]any) (dispatch.Result, bool, error) {
 	ctx, autoInsert := context.Background(), a.ui.settingBool("ui.checklist_modal_auto_insert", true)
 	a.refreshCacheIfNeeded()
-	var cl, firstItem domain.Record
-	var createdItem bool
+	var cl domain.Record
+	hasItems := false
 	var err error
 	if id := strings.TrimSpace(domain.FormatValue(args["id"])); id != "" {
 		if cl, err = a.store.Get(ctx, domain.Ref{Kind: "checklist", ID: id}); err != nil {
 			return dispatch.Result{}, true, err
 		}
-		for it := range a.lib.cachedRecords("checklist_item") {
-			if strings.TrimSpace(it.StringProp("checklistId")) == cl.ID {
-				firstItem = it
-				break
-			}
-		}
+		// Without the filters of the page below: a list whose items they hide is not empty.
+		hasItems = slices.ContainsFunc(a.search.findRecords("checklist_item", ""), func(it domain.Record) bool {
+			return strings.TrimSpace(it.StringProp("checklistId")) == cl.ID
+		})
 	} else {
 		props := map[string]any{"title": cmp.Or(strings.TrimSpace(domain.FormatValue(args["title"])), "Quick Checklist"), "states": checklists.DefaultStates()}
 		proj := a.ui.activeProjectID()
@@ -60,22 +58,23 @@ func (a *App) openNewChecklistModalAction(args map[string]any) (dispatch.Result,
 			_, _ = a.store.Relate(ctx, cl.Ref(), "in_project", domain.Ref{Kind: "project", ID: proj}, nil)
 		}
 	}
-	if firstItem.ID == "" {
-		if firstItem, err = a.store.Create(ctx, "checklist_item", "", map[string]any{
+	show, created := cl, false // a list with items opens at its first row
+	if !hasItems {
+		if show, err = a.store.Create(ctx, "checklist_item", "", map[string]any{
 			"title": "", "body": "", "checklistId": cl.ID, "parentId": "", "level": 1, "order": 10, "state": checklists.ParseStates(cl)[0],
 		}); err != nil {
 			return dispatch.Result{}, true, err
 		}
-		_, _ = a.store.Relate(ctx, firstItem.Ref(), "in_checklist", cl.Ref(), nil)
-		createdItem = true
+		_, _ = a.store.Relate(ctx, show.Ref(), "in_checklist", cl.Ref(), nil)
+		created = true
 	}
 	a.refreshCacheIfNeeded()
 	a.resetPrefixes()
-	a.openModal(overlayChecklist, page.Show{Record: firstItem})
-	if createdItem && autoInsert {
-		a.tellModal(overlayChecklist, page.Created{Record: firstItem})
+	a.openModal(overlayChecklist, page.Show{Record: show})
+	if created && autoInsert {
+		a.tellModal(overlayChecklist, page.Created{Record: show})
 	}
-	return dispatch.Result{Message: "Checklist modal · " + checklists.ChecklistTitle(cl), Data: cl}, true, nil
+	return dispatch.Result{Message: "Checklist modal · " + checklists.ChecklistTitle(cl), Done: cl}, true, nil
 }
 
 func (a *App) createRecordForPage(p page.Page, e page.Create) {
@@ -94,7 +93,8 @@ func (a *App) createRecordForPage(p page.Page, e page.Create) {
 			props["projectId"], inheritProj = activeProj, activeProj
 		}
 	}
-	existing := slices.SortedStableFunc(a.lib.cachedRecords(e.Kind), func(x, y domain.Record) int {
+	// All of them, also those that a filter hides: they keep their place beside the new one.
+	existing := slices.SortedStableFunc(slices.Values(a.search.findRecords(e.Kind, "")), func(x, y domain.Record) int {
 		return cmp.Or(cmp.Compare(x.IntProp("order"), y.IntProp("order")), x.CreatedAt.Compare(y.CreatedAt), cmp.Compare(x.ID, y.ID))
 	})
 	newRec, err := a.store.Create(ctx, e.Kind, "", props)

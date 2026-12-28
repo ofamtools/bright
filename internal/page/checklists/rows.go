@@ -53,7 +53,7 @@ func (p *Page) lookOf(active domain.Record, s page.Snapshot) look {
 	return look{
 		states: ParseStates(active), keep: s.Flag("ui.checklists_keep_spacers", true), wrap: s.Flag("ui.tasks_wrap", true),
 		outline:  strings.EqualFold(cmp.Or(setting(s, "ui.checklists_tree_layout"), setting(s, "ui.tasks_tree_layout")), "outline"),
-		folding:  s.Flag("ui.checklists_tree_folding", true) && strings.TrimSpace(s.Search()) == "",
+		folding:  s.Flag("ui.checklists_tree_folding", true) && p.search(s) == "",
 		roots:    s.Flag("ui.checklists_root_spacing", true),
 		maxLines: max(0, most), width: w, pills: refpill.For(s),
 	}
