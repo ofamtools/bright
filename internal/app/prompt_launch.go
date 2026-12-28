@@ -21,15 +21,9 @@ func (u *uiState) promptLaunchPickerEnabled() bool {
 }
 
 func (o *overlays) activeLaunchPage() (*form.Launch, bool) {
-	if o.ui.currentOverlay() != overlayForm {
-		return nil, false
-	}
-	p, ok := o.hosted.modal(overlayForm)
-	if !ok {
-		return nil, false
-	}
-	lp, ok := p.(*form.Launch)
-	return lp, ok
+	p, ok := o.openModalPage(overlayForm)
+	lp, is := p.(*form.Launch)
+	return lp, ok && is
 }
 
 func (a *App) launchOffLimitsMap() map[string]string {

@@ -286,17 +286,12 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "ui.nav.forward":
 		a.navForward()
 		return dispatch.Result{Message: "History forward"}, true, nil
-	case "ui.palette.open":
-		a.openCommandList(overlayPalette)
-		return dispatch.Result{Message: "Opened command palette"}, true, nil
-	case "ui.actions.open":
-		a.openCommandList(overlayActions)
-		return dispatch.Result{Message: "Opened contextual actions"}, true, nil
-	case "ui.help.open":
-		a.ui.setOverlay(overlayHelp)
-		a.ui.setOverlayInsert(false)
-		a.ui.resetOverlayIndex()
-		return dispatch.Result{Message: "Opened contextual help"}, true, nil
+	case "ui.palette.open", "ui.actions.open", "ui.help.open":
+		list := strings.Split(actionID, ".")[1]
+		a.openCommandList(overlayKind(list))
+		return dispatch.Result{Message: "Opened " + list}, true, nil
+	case "picker.open", "picker.cycle_start_mode", "picker.toggle_noun_view":
+		return a.pickerAction(actionID, args)
 	case "ui.sandbox.open", sandbox.BindAction:
 		return a.handleSandboxAction(actionID, args)
 	case "ui.inspector.toggle":

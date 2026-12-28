@@ -93,7 +93,15 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		}
 		sc.DrawModalPreview(x, footerY-previewH, iw, previewH, head, plines, pal)
 	}
-	sc.DrawTruncated(x, footerY, iw, p.footer(), pal.Muted, pal.Surface, 0)
+	sc.DrawTruncated(x, footerY, iw, StartLabel(p.startMode, p.insert)+p.footer(), pal.Muted, pal.Surface, 0)
+}
+
+// StartLabel is the part of a footer that names the starting mode and the key that changes it.
+func StartLabel(mode string, insert bool) string {
+	if mode == "" {
+		return ""
+	}
+	return map[bool]string{true: "alt+s", false: "S"}[insert] + " start:" + mode + " · "
 }
 
 func (p *Page) footer() string {
