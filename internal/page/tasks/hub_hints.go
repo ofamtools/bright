@@ -80,7 +80,10 @@ func (p *Page) hubHints(list hubList, w int, s page.Snapshot) []declarative.Word
 		switch r.Kind {
 		case "turn":
 			hint(enter, does)
-			hint(space, "flip")
+			if p.onThreadCard(r, s) {
+				hint(boundKey(s, "turn.cycle_view", "focusedKind==turn"), "flip")
+			}
+			hint(space, "big card")
 		case "pane":
 			hint(enter, "open "+openedBy(r, s))
 			hint(space, "expand")
@@ -122,7 +125,11 @@ func (p *Page) hubHints(list hubList, w int, s page.Snapshot) []declarative.Word
 		}
 		hint(pageKeyOf("task.hub_filter_artifacts"), "filter")
 	case threadTab:
-		hint(pageKeyOf("task.hub_filter_threads"), "filter")
+		if r, _ := list.focused(); !p.hubFocused(s) || p.paneFilterFocus || !p.onThreadCard(r, s) {
+			hint(pageKeyOf("task.hub_filter_threads"), "filter")
+		} else if p.hubIdx == 0 && p.canFocusPaneFilter(s) {
+			hint(pageKeyOf("focus_pane_filter"), "filter")
+		}
 	}
 	hint(boundKey(s, "task.hub_pick_target", here), "target")
 	hint(boundKey(s, "task.hub_cycle_tab", here), "next tab")

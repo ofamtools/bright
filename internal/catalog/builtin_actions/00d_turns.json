@@ -110,7 +110,7 @@
       "noun": "turn",
       "verb": "cycle_view",
       "title": "Cycle card view",
-      "description": "Cycle collapsed card between Summary (1/2) and Conversation Turns (2/2) — expand (space) for 3-view modal with Liveable PTY.",
+      "description": "In the Feed and on a card of Tasks > Threads: cycle the card between Summary (1/2) and Conversation Turns (2/2) — expand (space) for 3-view modal with Liveable PTY.",
       "tier": "atomic",
       "mode": "minor.turn",
       "defaultKey": "f",

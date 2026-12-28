@@ -658,38 +658,35 @@ func (p *Page) expandHubRow(s page.Snapshot) []page.Effect {
 	case "pane":
 		return []page.Effect{page.OpenModal{Kind: "card", Record: f.Focused}}
 	case "turn":
-		return p.flipThreadCard(f.Focused)
+		return p.openThreadCard(f.Focused)
 	}
 	return p.toggleHubRow(f.Focused)
 }
 
-func (p *Page) flipThreadCard(r domain.Record) []page.Effect {
-	effects := []page.Effect{page.OpenModal{Kind: "card", Record: r}}
+func (p *Page) openThreadCard(r domain.Record) []page.Effect {
+	return readNow(r, page.OpenModal{Kind: "card", Record: r})
+}
+
+// readNow adds to effects that a turn is not unread any more.
+func readNow(r domain.Record, effects ...page.Effect) []page.Effect {
 	if r.BoolProp("unread") {
-		effects = append(effects, page.Patch{
-			Ref:   r.Ref(),
-			Props: map[string]any{"unread": false},
-		})
+		effects = append(effects, page.Patch{Ref: r.Ref(), Props: map[string]any{"unread": false}})
 	}
 	return effects
 }
 
 func (p *Page) toggleHubRow(r domain.Record) []page.Effect {
-	p.expanded[r.Ref()] = !p.expanded[r.Ref()]
-	if !p.expanded[r.Ref()] {
-		return []page.Effect{page.Status{Text: "Collapsed " + r.ID}}
+	open := !p.expanded[r.Ref()]
+	p.expanded[r.Ref()] = open
+	switch {
+	case r.Kind == "turn" && open:
+		return readNow(r, page.Status{Text: "Card view -> Turns (enter summary · space big card · v open live pane)"})
+	case r.Kind == "turn":
+		return []page.Effect{page.Status{Text: "Card view -> Summary"}}
+	case open:
+		return []page.Effect{page.Status{Text: "Expanded " + r.ID + " (space collapse · enter open)"}}
 	}
-	if r.Kind == "turn" {
-		effects := []page.Effect{page.Status{Text: "Expanded " + r.ID + " (enter collapse · space flip · v open live pane)"}}
-		if r.BoolProp("unread") {
-			effects = append(effects, page.Patch{
-				Ref:   r.Ref(),
-				Props: map[string]any{"unread": false},
-			})
-		}
-		return effects
-	}
-	return []page.Effect{page.Status{Text: "Expanded " + r.ID + " (space collapse · enter open)"}}
+	return []page.Effect{page.Status{Text: "Collapsed " + r.ID}}
 }
 
 func (p *Page) hubAction(id, arg string, s page.Snapshot) []page.Effect {

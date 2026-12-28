@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"bright/internal/domain"
+	"bright/internal/page/tasks"
 )
 
 // pagedHub opens a tab of a task with 23 threads from two panes and 12 documents, 2 questions and a PR.
@@ -212,4 +213,25 @@ func TestShowingAnOlderThreadTurnsToItsPage(t *testing.T) {
 	if got := u.focused(); got != (domain.Ref{Kind: "turn", ID: "turn-02"}) {
 		t.Errorf("focused %v, want turn-02", got)
 	}
+}
+
+// f on a thread card is the card's own key. Off the cards it still chooses the panes.
+func TestFFlipsAThreadCardAndFiltersElsewhere(t *testing.T) {
+	u := pagedHub(t, "thread")
+	u.set("setting", "ui.tasks_thread_cards", "value", true)
+	u.a.refreshCacheIfNeeded()
+	u.a.tell(pageTasks, tasks.FocusHub(4))
+	if got := u.focused().Kind; got != "turn" {
+		t.Fatalf("the focus is on a %s, want a thread card", got)
+	}
+	u.press("f")
+	if u.a.ui.hasOverlay() || !strings.Contains(u.a.ui.statusMsg, "Card view -> Turns") {
+		t.Fatalf("f on a card: overlay %v, status %q", u.a.ui.hasOverlay(), u.a.ui.statusMsg)
+	}
+	u.press("f")
+	if !strings.Contains(u.a.ui.statusMsg, "Card view -> Summary") {
+		t.Fatalf("f again: status %q", u.a.ui.statusMsg)
+	}
+	u.press("k", "f") // k at the top goes to the filter
+	u.wantText("dropdown", strings.Join(frameRows(u.a), "\n"), "[✓] All Panes")
 }

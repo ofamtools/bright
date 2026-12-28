@@ -580,7 +580,7 @@
       "noun": "task",
       "verb": "hub_filter_threads",
       "title": "Filter a task's threads by pane",
-      "description": "Choose which panes the task's Thread tab lists threads from, or all of them (f on the Thread tab).",
+      "description": "Choose which panes the task's Thread tab lists threads from, or all of them (f on the Thread tab while no card has the focus; on a card, k at the top goes to the filter).",
       "tier": "mid",
       "mode": "normal",
       "shortLabel": "thread panes",
