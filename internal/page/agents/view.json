@@ -578,22 +578,33 @@
       "args": {"fill": "surface", "pad": [0, 2, 0, 2]},
       "children": [
         {
-          "use": "line",
+          "use": "stack",
           "children": [
-            {"use": "text", "args": {"text": "DOCK: ", "tone": "blue", "weight": "bold", "cut": true}},
             {
-              "use": "box",
-              "each": "rows",
+              "use": "scroll",
+              "args": {"of": "rows", "minH": 64},
               "children": [
                 {
                   "use": "line",
                   "children": [
-                    {"use": "text", "args": {"prop": "dot", "weight": "bold", "cut": true}},
-                    {"use": "text", "args": {"text": " ", "cut": true}},
-                    {"use": "text", "args": {"prop": "label", "maxW": 18, "tone": "dim"}}
+                    {"use": "text", "args": {"text": "DOCK: ", "tone": "blue", "weight": "bold", "cut": true}},
+                    {
+                      "use": "box",
+                      "each": "rows",
+                      "children": [
+                        {
+                          "use": "line",
+                          "children": [
+                            {"use": "text", "args": {"prop": "dot", "weight": "bold", "cut": true}},
+                            {"use": "text", "args": {"text": " ", "cut": true}},
+                            {"use": "text", "args": {"prop": "label", "maxW": 18, "tone": "dim"}}
+                          ]
+                        },
+                        {"use": "canvas", "args": {"name": "dock_hit"}}
+                      ]
+                    }
                   ]
-                },
-                {"use": "canvas", "args": {"name": "dock_hit"}}
+                }
               ]
             }
           ]
