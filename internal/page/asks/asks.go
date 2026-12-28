@@ -1,9 +1,11 @@
 // Package asks has the Decisions page, with what agents want the owner to decide, and the
 // My questions page, with what the owner asked and the answers. Both have a list on the left
-// and the whole text on the right.
+// and the whole text on the right. How they look is in view.json.
 package asks
 
 import (
+	_ "embed"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -11,38 +13,42 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
-	"bright/internal/page/list"
+	"bright/internal/page/declarative"
 	"bright/internal/page/refpill"
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
 	"bright/internal/textedit"
+	"bright/internal/tui/presenter"
+	"bright/internal/tui/value"
 	"bright/internal/view"
 	"bright/internal/vt"
 )
+
+//go:embed view.json
+var viewJSON []byte
 
 const (
 	scrollStep = 3
 	ageW       = 5
 )
 
+var (
+	text  = declarative.Text
+	toned = declarative.Toned
+	flag  = declarative.Flag
+)
+
 // Specs registers the Decisions page and the My questions page. Their keys go first so that
 // esc can leave the right side.
 func Specs() (decisions, mine page.Spec) {
-	decisions = page.Spec{
-		New: func() page.Page {
-			return &Decisions{view: viewOpen, drafts: map[string]draft{}, editor: textedit.New("")}
-		},
-		Keys: decisionKeys(), KeysFirst: true,
-	}
-	mine = page.Spec{New: func() page.Page { return &Mine{} }, Keys: mineKeys(), KeysFirst: true}
-	return decisions, mine
+	return page.Spec{New: func() page.Page { return openDecisions() }, Keys: decisionKeys(), KeysFirst: true},
+		page.Spec{New: func() page.Page { return openMine() }, Keys: mineKeys(), KeysFirst: true}
 }
 
 func key(name, when string, in page.Intent) page.Key {
 	return page.Key{Name: name, Mode: "normal", When: when, EndsCount: true, Intent: in}
 }
 
-// sharedKeys go between the two sides and scroll the text while it has the focus.
 func sharedKeys() []page.Key {
 	keys := []page.Key{
 		key("esc", "side==text", page.Command{Name: "list"}),
@@ -63,16 +69,14 @@ func sharedKeys() []page.Key {
 	return keys
 }
 
-// entry is one record in the list, under the heading of its group.
 type entry struct {
 	rec         domain.Record
-	group, head string // the group, and its heading
+	group, head string
 	at          time.Time
 }
 
 func entryID(e entry) string { return e.rec.Ref().String() }
 
-// matches is true when what was typed in the search is in a text of the record.
 func matches(rec domain.Record, s page.Snapshot) bool {
 	if strings.TrimSpace(s.Search()) == "" {
 		return true
@@ -84,7 +88,6 @@ func matches(rec domain.Record, s page.Snapshot) bool {
 	return searchbox.Shared(s, title(rec), more...)
 }
 
-// title is the whole question. Record.Title cuts it to one line.
 func title(rec domain.Record) string {
 	if s := strings.TrimSpace(rec.StringProp("title")); s != "" {
 		return s
@@ -92,20 +95,16 @@ func title(rec domain.Record) string {
 	return rec.Title()
 }
 
-// layout is where both sides are, counted from the corner of the page.
 type layout struct {
-	OK, Single   bool
-	ListW        int
-	X, W         int // the text
-	Top, Rows    int
-	FootY, HeadY int
+	OK, Single     bool
+	ListW, W, Rows int
 }
 
 func layoutOf(w, h int) layout {
 	if w < 30 || h < 9 {
 		return layout{}
 	}
-	lay := layout{OK: true, HeadY: 1, Top: 3, Rows: h - 5, FootY: h - 1}
+	lay := layout{OK: true, Rows: h - 5}
 	switch {
 	case w >= 150:
 		lay.ListW = 54
@@ -116,229 +115,267 @@ func layoutOf(w, h int) layout {
 	case w >= 60:
 		lay.ListW = 26
 	default:
-		lay.Single, lay.ListW = true, w-4
-		lay.X, lay.W = 3, w-5
+		lay.Single, lay.ListW, lay.W = true, w-4, w-5
 		return lay
 	}
-	lay.X = 2 + lay.ListW + 4
-	lay.W = min(w-lay.X-2, 110)
+	lay.W = min(w-lay.ListW-8, 110)
 	return lay
 }
 
-// side is the list with the text beside it, and which of the two has the focus. Both pages
-// have one.
+type look struct {
+	mark, tone, note string
+	dim, strong      bool
+}
+
+// side is the list with the text beside it, and which of the two has the focus. Both pages have one.
 type side struct {
-	rows    list.List
-	chosen  string // the entry shown, kept while others come and go
-	inText  bool
-	scroll  int
-	height  int // lines of the text
-	w, h    int
-	lay     layout
-	changed bool // another entry was chosen since the last take
+	host       *declarative.Host
+	ruler      *render.Screen
+	rows       []entry
+	chosen     string // the entry shown, to know when it is another one
+	inText     bool
+	scroll     int
+	height     int
+	lay        layout
+	changed    bool
+	smallText  string
+	load       func(page.Snapshot) []entry
+	lookOf     func(entry, page.Snapshot) look
+	pageFields func(page.Snapshot) []value.Field
+	paintBody  func(declarative.Place)
 }
 
-func (d *side) resize(in page.Settle) {
-	d.w, d.h, d.lay = in.W, in.H, layoutOf(in.W, in.H)
-	d.rows.SetScrolloff(in.Scrolloff)
+func (d *side) init(smallText string, load func(page.Snapshot) []entry, lookOf func(entry, page.Snapshot) look,
+	pageFields func(page.Snapshot) []value.Field, do func(page.Intent, page.Snapshot) ([]page.Effect, bool),
+	paintBody func(declarative.Place)) {
+	d.ruler, d.smallText = render.NewScreen(1, 1), smallText
+	d.load, d.lookOf, d.pageFields, d.paintBody = load, lookOf, pageFields, paintBody
+	d.host = declarative.New(declarative.Spec{
+		View: viewJSON, Arrange: presenter.NewList, HeadingLines: 1, Gap: 1, Sticky: true,
+		MinW: 30, MinH: 9, Chrome: 5, Margin: true,
+		Read: d.read, Do: do, Moved: d.moved,
+		Painters: map[string]declarative.Painter{
+			"detail": func(at declarative.Place) { d.paintBody(at) },
+			"rowdots": func(at declarative.Place) {
+				if at.Line >= 0 && at.Line < len(d.rows) {
+					page.DrawRightDots(at.Canvas.Screen, at.Rect.X+12, at.Rect.X+at.Rect.W-ageW-1, at.Rect.Y, d.rows[at.Line].rec, at.Back, at.Canvas.Palette, at.Snapshot)
+				}
+			},
+			"headdots": func(at declarative.Place) {
+				if e, ok := d.current(); ok {
+					page.DrawRightDots(at.Canvas.Screen, at.Rect.X, at.Rect.X+at.Rect.W, at.Rect.Y, e.rec, at.Canvas.Palette.Bg, at.Canvas.Palette, at.Snapshot)
+				}
+			},
+		},
+	})
 }
 
-func (d *side) layout() layout { return d.lay }
-func (d *side) reading() bool  { return d.inText }
-func (d *side) offset() int    { return d.scroll }
-
-func (d *side) read(on bool) { d.inText = on }
-
-// at is the place of the chosen entry. When it is gone the cursor stays where it was.
-func (d *side) at(rows []entry) int {
-	if i := slices.IndexFunc(rows, func(e entry) bool { return entryID(e) == d.chosen }); i >= 0 {
-		return i
+// moved is told after each step of the cursor, also when it stays on the same entry.
+func (d *side) moved() {
+	if key := d.currentKey(); key != d.chosen {
+		d.chosen, d.scroll, d.changed = key, 0, true
 	}
-	return d.rows.At(len(rows))
 }
 
-func (d *side) current(rows []entry) (entry, bool) {
-	if len(rows) == 0 {
-		return entry{}, false
+func (d *side) currentKey() string {
+	if e, ok := d.current(); ok {
+		return entryID(e)
 	}
-	return rows[d.at(rows)], true
+	return ""
 }
 
-func (d *side) choose(i int, rows []entry) {
-	if len(rows) == 0 {
-		return
+func (d *side) read(s page.Snapshot) declarative.Reading {
+	d.rows = d.load(s)
+	now := s.Now()
+	if len(d.rows) == 0 {
+		d.inText = false
 	}
-	d.rows.Select(i, len(rows))
-	if id := entryID(rows[d.rows.At(len(rows))]); id != d.chosen {
-		d.chosen, d.scroll, d.changed = id, 0, true
+	out := declarative.Reading{Values: func() []value.Field { return d.pageValues(s) }}
+	for _, e := range d.rows {
+		out.Lines = append(out.Lines, declarative.Line{
+			Key: entryID(e), Section: e.group, Heading: true, Record: e.rec,
+			Values: func() []value.Field { return d.rowValues(e, s, now) },
+		})
+	}
+	return out
+}
+
+func (d *side) pageValues(s page.Snapshot) []value.Field {
+	textScroll := ""
+	if above, below := d.scroll, d.height-d.lay.Rows-d.scroll; above > 0 || below > 0 {
+		suffix := "l to read"
+		if d.inText {
+			suffix = "ctrl+b ctrl+f"
+		}
+		textScroll = fmt.Sprintf("↑ %d  ↓ %d lines · %s", above, max(0, below), suffix)
+	}
+	return append([]value.Field{
+		text("smallText", d.smallText), text("textScroll", textScroll),
+		flag("inText", d.inText), flag("single", d.lay.Single), flag("singleInText", d.lay.Single && d.inText),
+	}, d.pageFields(s)...)
+}
+
+func (d *side) rowValues(e entry, s page.Snapshot, now time.Time) []value.Field {
+	l := d.lookOf(e, s)
+	note := l.note
+	if note == "" {
+		note = domain.AgeSince(e.at, now)
+	}
+	w := max(26, d.lay.ListW)
+	end := page.DrawRightDots(d.ruler, 12, w-ageW-1, -1, e.rec, 0, render.Palette{}, s)
+	return []value.Field{
+		text("head", e.head), toned("mark", l.mark, l.tone), text("title", oneLine(title(e.rec))),
+		text("note", fmt.Sprintf("%*s", ageW, note)), flag("dim", l.dim), flag("strong", l.strong),
+		{Name: "dotsW", Value: value.IntOf(max(0, w-ageW-1-end))},
 	}
 }
 
-// chooseRecord goes to a record, if it is listed.
-func (d *side) chooseRecord(rec domain.Record, rows []entry) bool {
-	i := slices.IndexFunc(rows, func(e entry) bool { return e.rec.ID == rec.ID })
-	if i >= 0 {
-		d.choose(i, rows)
-	}
-	return i >= 0
+func (d *side) draw(c page.Canvas, s page.Snapshot) {
+	d.lay = layoutOf(c.Area.W, c.Area.H)
+	d.host.Draw(c, s)
 }
 
-// chooseLater goes to an entry once the listed ones have settled.
-func (d *side) chooseLater(id string) { d.chosen, d.scroll, d.changed = id, 0, true }
+func (d *side) do(in page.Intent, s page.Snapshot) []page.Effect { return d.host.Do(in, s) }
+func (d *side) refresh(s page.Snapshot)                          { d.host.Refresh(s) }
+func (d *side) resize(in page.Settle)                            { d.lay = layoutOf(in.W, in.H) }
+func (d *side) layout() layout                                   { return d.lay }
+func (d *side) reading() bool                                    { return d.inText }
+func (d *side) readMode(on bool)                                 { d.inText = on }
+func (d *side) listed() []entry                                  { return d.rows }
+func (d *side) hidden() int                                      { return max(0, d.height-d.lay.Rows) }
+func (d *side) below(n int) bool                                 { return n >= d.scroll+d.lay.Rows }
+func (d *side) scrollBy(lines int)                               { d.scroll = max(0, min(d.scroll+lines, d.hidden())) }
+func (d *side) scrollPage(step int)                              { d.scrollBy(step * max(1, d.lay.Rows-2)) }
+func (d *side) fit(lines int)                                    { d.height = lines; d.scroll = max(0, min(d.scroll, d.hidden())) }
 
-// restart puts the cursor on the first entry, for another view.
+func (d *side) current() (entry, bool) {
+	if i, ok := d.host.Current(); ok && i >= 0 && i < len(d.rows) {
+		return d.rows[i], true
+	}
+	return entry{}, false
+}
+
+// chooseKey goes to an entry and starts it from its top, even when it is already the one shown.
+func (d *side) chooseKey(key string) {
+	d.chosen = ""
+	d.host.Focus(key)
+}
+
+func (d *side) at() int { i, _ := d.host.Current(); return i }
+
+func (d *side) choose(i int) {
+	if len(d.rows) > 0 {
+		d.host.Focus(entryID(d.rows[max(0, min(i, len(d.rows)-1))]))
+	}
+}
+
+func (d *side) chooseRecord(rec domain.Record, s page.Snapshot) bool {
+	d.host.Refresh(s)
+	if i := slices.IndexFunc(d.rows, func(e entry) bool { return e.rec.ID == rec.ID }); i >= 0 {
+		d.host.Focus(entryID(d.rows[i]))
+		return true
+	}
+	return false
+}
+
 func (d *side) restart() {
-	d.rows.Reset()
+	d.host.Reset()
 	d.chosen, d.scroll, d.inText, d.changed = "", 0, false, true
 }
 
-// takeChanged is true once after another entry was chosen.
-func (d *side) takeChanged() bool {
-	was := d.changed
-	d.changed = false
-	return was
-}
+func (d *side) takeChanged() bool { was := d.changed; d.changed = false; return was }
 
-func (d *side) settle(rows []entry) {
-	d.choose(d.at(rows), rows)
-	if len(rows) == 0 {
-		d.inText = false
-	}
-	d.rows.SettleHeights(len(rows), max(1, d.lay.Rows), func(i int, first bool) int { return rowHeight(rows, i, first) })
-}
-
-// fit says how long the text is, and keeps the scroll position inside it.
-func (d *side) fit(lines int) {
-	d.height = lines
-	d.scroll = max(0, min(d.scroll, d.hidden()))
-}
-
-func (d *side) hidden() int { return max(0, d.height-d.lay.Rows) }
-
-// below is true when line n of the text is under the end of the screen.
-func (d *side) below(n int) bool { return n >= d.scroll+d.lay.Rows }
-
-func (d *side) scrollBy(lines int) { d.scroll = max(0, min(d.scroll+lines, d.hidden())) }
-
-func (d *side) scrollPage(step int) { d.scrollBy(step * max(1, d.lay.Rows-2)) }
-
-// reveal scrolls the least that shows the lines from first to last.
 func (d *side) reveal(first, last int) {
-	d.scroll = max(d.scroll, last-d.lay.Rows+1)
-	d.scroll = min(d.scroll, first)
-	d.scroll = max(0, min(d.scroll, d.hidden()))
+	d.scroll = max(0, min(min(max(d.scroll, last-d.lay.Rows+1), first), d.hidden()))
 }
 
-func (d *side) facts(rows []entry) page.Facts {
-	f := page.Facts{ModeFor: "*", Extra: map[string]string{"side": "list"}}
-	if e, ok := d.current(rows); ok {
-		f.Focused, f.HasFocused = e.rec, true
-	}
+func (d *side) facts(s page.Snapshot) page.Facts {
+	f := d.host.Facts(s)
+	f.ModeFor, f.Extra = "*", map[string]string{"side": "list"}
 	if d.inText {
-		f.Extra["side"] = "text"
-		return f
+		f.Extra["side"], f.Cursor = "text", page.Cursor{}
 	}
-	top, bottom := d.rows.ViewRange(len(rows))
-	f.Cursor = page.Cursor{At: d.at(rows), Size: len(rows), Chrome: 5, RowHeight: 1, ViewTop: top, ViewBottom: bottom, HasViewport: true, InHistory: true}
 	return f
 }
 
-// rowHeight counts the heading above the first entry of a group, and above the first one on
-// the screen, so that it always says which group it is.
-func rowHeight(rows []entry, i int, first bool) int {
-	switch {
-	case first:
-		return 2
-	case rows[i].group != rows[i-1].group:
-		return 3
+func (d *side) inView(s page.Snapshot) []entry {
+	c := d.host.Facts(s).Cursor
+	if len(d.rows) == 0 || c.Size == 0 {
+		return nil
 	}
-	return 1
+	return d.rows[min(c.ViewTop, len(d.rows)-1):min(c.ViewBottom+1, len(d.rows))]
 }
 
-// look is how an entry is drawn in the list.
-type look struct {
-	mark, note string
-	color      vt.Color // of the mark
-	dim        bool
-	strong     bool
+func (d *side) click(in page.Click) string {
+	switch in.Kind {
+	case "row":
+		d.inText = in.Double
+		d.choose(in.Index)
+	case "stop":
+		d.inText = true
+		return in.ID
+	}
+	return ""
 }
 
-func (d *side) drawList(c page.Canvas, s page.Snapshot, rows []entry, now time.Time, lookOf func(entry) look) {
-	r, pal, lay := c.Area, c.Palette, d.lay
-	x, w := r.X+2, lay.ListW
-	y, bottom := r.Y+lay.Top, r.Y+lay.Top+lay.Rows
-	cur, top, drawn := d.at(rows), d.rows.Top(), 0
-	for i := top; i < len(rows); i++ {
-		e, height := rows[i], rowHeight(rows, i, i == top)
-		if y+height > bottom {
-			break
-		}
-		if height > 1 {
-			y += height - 2
-			c.Screen.DrawTruncated(x+1, y, w-1, e.head, pal.Cyan, pal.Bg, 0)
-			y++
-		}
-		bg, attr, fg := pal.Bg, vt.Attr(0), pal.Text
-		l := lookOf(e)
-		if l.dim {
-			fg = pal.TextDim
-		}
-		if l.strong {
-			attr = vt.AttrBold
-		}
-		if i == cur {
-			bg, attr, fg = pal.SurfaceHi, vt.AttrBold, pal.Text
-			if !d.inText && c.Live {
-				bg = pal.FocusBg
-			}
-			c.Screen.FillRect(render.Rect{X: x, Y: y, W: w, H: 1}, ' ', pal.Text, bg, 0)
-			if bg == pal.FocusBg {
-				c.Screen.SetCell(x, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
-			}
-		}
-		c.Screen.DrawText(x+2, y, 1, l.mark, l.color, bg, vt.AttrBold)
-		note := l.note
-		if note == "" {
-			note = domain.AgeSince(e.at, now)
-		}
-		titleEnd := page.DrawRightDots(c.Screen, x+12, x+w-ageW-1, y, e.rec, bg, pal, s)
-		titleW := max(4, titleEnd-(x+4))
-		c.Screen.DrawTruncated(x+4, y, titleW, render.Truncate(oneLine(title(e.rec)), titleW), fg, bg, attr)
-		c.Screen.DrawText(x+w-ageW, y, ageW, fmt.Sprintf("%*s", ageW, note), pal.TextDim, bg, 0)
-		c.Screen.MarkRecord(e.rec, render.Rect{X: x, Y: y, W: w, H: 1})
-		c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: x, Y: y, W: w, H: 1}, Scope: "page", Kind: "row", ID: entryID(e), Index: i})
-		y++
-		drawn++
+func (d *side) wheel(in page.Wheel) {
+	if in.Kind == "row" {
+		d.choose(d.at() + in.Delta)
+		return
 	}
-	c.Screen.DrawScrollBadge(x+w, r.Y+lay.FootY-1, top, drawn, len(rows), pal, pal.Bg)
+	d.scrollBy(in.Delta * scrollStep)
+}
+
+func (d *side) keep(s page.Snapshot, own ...value.Field) value.Fields {
+	if d.inText {
+		own = append(own, flag("inText", true))
+	}
+	if d.scroll > 0 {
+		own = append(own, value.Field{Name: "scroll", Value: value.IntOf(d.scroll)})
+	}
+	return d.host.Keep(s, own...)
+}
+
+// resume reports whether the entry that was read is still listed. Another one is read from its top.
+func (d *side) resume(raw json.RawMessage, s page.Snapshot) bool {
+	var k struct {
+		Row    struct{ ID string } `json:"row"`
+		InText bool                `json:"inText"`
+		Scroll int                 `json:"scroll"`
+	}
+	if !page.ReadKept(raw, &k) {
+		return false
+	}
+	d.host.Resume(raw, s)
+	d.chosen, d.inText, d.scroll, d.changed = d.currentKey(), k.InText, 0, true
+	if d.chosen == "" || d.chosen != k.Row.ID {
+		return false
+	}
+	d.scroll, d.changed = max(0, k.Scroll), false
+	return true
 }
 
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
-// line is one line of the text on the right. stop names the thing it belongs to that can
-// have the focus, and tail is a second part in a colour of its own.
 type line struct {
 	text, tail string
 	fg, tailFG vt.Color
 	attr       vt.Attr
 	md         *view.MarkdownLine
 	stop       string
-	box        bool // the line is part of a field
-	caret      int  // 1 more than the column of the caret
+	box        bool
+	caret      int
 }
 
-func wrapped(text string, w int, fg vt.Color, attr vt.Attr) []line {
-	var out []line
-	for _, t := range render.Wrap(text, max(1, w)) {
+func wrapped(s string, w int, fg vt.Color, attr vt.Attr) (out []line) {
+	for _, t := range render.Wrap(s, max(1, w)) {
 		out = append(out, line{text: t, fg: fg, attr: attr})
 	}
 	return out
 }
 
-// written lays out a text that somebody wrote.
-func written(s page.Snapshot, text string, w int, pal render.Palette) []line {
-	var out []line
-	for _, md := range view.Written(view.MarkdownOn(s), refpill.For(s), text, max(1, w), pal, pal.Text) {
+func written(s page.Snapshot, body string, w int, pal render.Palette) (out []line) {
+	for _, md := range view.Written(view.MarkdownOn(s), refpill.For(s), body, max(1, w), pal, pal.Text) {
 		out = append(out, line{text: md.Text, md: &md})
 	}
 	return out
@@ -351,12 +388,11 @@ func inStop(stop string, lines []line) []line {
 	return lines
 }
 
-// drawText draws the part of the lines that is scrolled to, with a mark at the focused stop.
-func (d *side) drawText(c page.Canvas, lines []line, focused string) {
-	r, pal, lay := c.Area, c.Palette, d.lay
-	x, w := r.X+lay.X, lay.W
-	for i := 0; i < lay.Rows && d.scroll+i < len(lines); i++ {
-		l, y := lines[d.scroll+i], r.Y+lay.Top+i
+func (d *side) drawText(at declarative.Place, lines []line, focused string) {
+	c, pal := at.Canvas, at.Canvas.Palette
+	x, y0, w, rows := at.Rect.X, at.Rect.Y, at.Rect.W, at.Rect.H
+	for i := 0; i < rows && d.scroll+i < len(lines); i++ {
+		l, y := lines[d.scroll+i], y0+i
 		bg := pal.Bg
 		if l.box {
 			bg = pal.Surface
@@ -372,45 +408,16 @@ func (d *side) drawText(c page.Canvas, lines []line, focused string) {
 			l.md.Draw(c.Screen, x, y, w, bg, pal)
 			continue
 		}
-		end := c.Screen.DrawText(x, y, w, l.text, l.fg, bg, l.attr)
+		end := c.Screen.DrawTruncated(x, y, w, l.text, l.fg, bg, l.attr)
 		if l.tail != "" {
-			c.Screen.DrawText(end+2, y, x+w-end-2, l.tail, l.tailFG, bg, vt.AttrBold)
+			c.Screen.DrawTruncated(end+2, y, x+w-end-2, l.tail, l.tailFG, bg, vt.AttrBold)
 		}
 		if l.caret > 0 {
 			c.Screen.SetCursor(x+l.caret-1, y, true)
 		}
 	}
-	if above, below := d.scroll, len(lines)-lay.Rows-d.scroll; above > 0 || below > 0 {
-		note := fmt.Sprintf("↑ %d  ↓ %d lines · ctrl+b ctrl+f", above, max(0, below))
-		if !d.inText {
-			note = fmt.Sprintf("↑ %d  ↓ %d lines · l to read", above, max(0, below))
-		}
-		c.Screen.DrawTruncated(x, r.Y+lay.FootY-1, w, note, pal.Cyan, pal.Bg, 0)
-	}
 }
 
-// click and wheel do what both pages do with the mouse. click answers the stop, if one was hit.
-func (d *side) click(in page.Click, rows []entry) (stop string) {
-	switch in.Kind {
-	case "row":
-		d.inText = in.Double
-		d.choose(in.Index, rows)
-	case "stop":
-		d.inText = true
-		return in.ID
-	}
-	return ""
-}
-
-func (d *side) wheel(in page.Wheel, rows []entry) {
-	if in.Kind == "row" {
-		d.choose(d.at(rows)+in.Delta, rows)
-		return
-	}
-	d.scrollBy(in.Delta * scrollStep)
-}
-
-// openTask and openPane go to the task and the pane of a record.
 func openTask(rec domain.Record) []page.Effect {
 	return openLinked(rec, "task", "taskId", "This has no task")
 }
@@ -420,11 +427,10 @@ func openPane(rec domain.Record) []page.Effect {
 }
 
 func openLinked(rec domain.Record, kind, prop, none string) []page.Effect {
-	id := strings.TrimSpace(rec.StringProp(prop))
-	if id == "" {
-		return []page.Effect{page.Status{Text: none, IsErr: true}}
+	if id := strings.TrimSpace(rec.StringProp(prop)); id != "" {
+		return []page.Effect{page.Open{Ref: domain.Ref{Kind: kind, ID: id}}}
 	}
-	return []page.Effect{page.Open{Ref: domain.Ref{Kind: kind, ID: id}}}
+	return []page.Effect{page.Status{Text: none, IsErr: true}}
 }
 
 func paneName(rec domain.Record, s page.Snapshot) string {
@@ -438,8 +444,7 @@ func paneName(rec domain.Record, s page.Snapshot) string {
 	return id
 }
 
-// source is the pane, the task and the time of a record, each with its name.
-func source(rec domain.Record, s page.Snapshot, w int, pal render.Palette) []line {
+func source(rec domain.Record, s page.Snapshot, w int, pal render.Palette) (out []line) {
 	parts := []string{"Pane: " + paneName(rec, s)}
 	if id := rec.StringProp("taskId"); id != "" {
 		name := oneLine(s.TaskTitle(id))
@@ -449,12 +454,12 @@ func source(rec domain.Record, s page.Snapshot, w int, pal render.Palette) []lin
 		parts = append(parts, "Task: "+name)
 	}
 	if !rec.CreatedAt.IsZero() {
-		at := rec.CreatedAt.In(s.Now().Location())
-		parts = append(parts, "Asked: "+at.Format("Mon 2 Jan 15:04"))
+		parts = append(parts, "Asked: "+rec.CreatedAt.In(s.Now().Location()).Format("Mon 2 Jan 15:04"))
 	}
-	var out []line
 	for _, part := range parts {
 		out = append(out, wrapped(part, w, pal.TextDim, 0)...)
 	}
 	return out
 }
+
+func newEditor() *textedit.Buffer { return textedit.New("") }

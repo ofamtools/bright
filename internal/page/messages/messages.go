@@ -1,52 +1,52 @@
 // Package messages is the question about the messages that wait for a pane: send them, or let
 // them wait. No key that is pressed by accident can send, and the window stays open until
-// what was okayed is really sent.
+// what was okayed is really sent. How it looks is in view.json.
 package messages
 
 import (
+	_ "embed"
+	"fmt"
+	"strings"
 	"time"
 
 	"bright/internal/domain"
 	"bright/internal/page"
-	"bright/internal/page/list"
+	"bright/internal/page/declarative"
+	"bright/internal/render"
+	"bright/internal/tui/presenter"
+	"bright/internal/tui/value"
 	"bright/internal/vt"
 )
+
+//go:embed view.json
+var view []byte
 
 // Options is what to ask. Unsent is the user's text in the pane's input box, and Unsure means
 // that nobody knows if there is some.
 type Options struct {
-	PaneID   string
-	Pane     string
-	Runs     string // what runs in the pane, in words
-	Shell    bool   // only a shell runs there, which would run a text as a command
-	Nowhere  bool   // the pane has ended or is not chosen yet
-	Messages []domain.Record
-	Unsent   string
-	Unsure   bool
-	Accent   vt.Color
-	Opened   time.Time
-	// Held and Flagged are the user's reasons to look at a message, by its id. A flagged
-	// message that was sent is only here to be read.
-	Held, Flagged map[string]string
+	PaneID, Pane, Runs string
+	Shell, Nowhere     bool
+	Messages           []domain.Record
+	Unsent             string
+	Unsure             bool
+	Accent             vt.Color
+	Opened             time.Time
+	Held, Flagged      map[string]string
 }
 
 // The answers. Only Wait, Edit and Done close the question.
 type (
-	// Send is the okay for these messages. Now means that the input box is empty.
 	Send struct {
 		Messages []domain.Record
 		Now      bool
 	}
 	Wait struct{}
-	// Move asks for another pane.
 	Move struct{ Message domain.Record }
-	// Done comes when all that was okayed is sent.
 	Done struct{ Sent int }
 	Edit struct{ Message domain.Record }
 	Drop struct{ Message domain.Record }
 )
 
-// settleTime is how long sending is off: a key can be on its way when the question opens.
 const settleTime = 500 * time.Millisecond
 
 type row struct {
@@ -55,15 +55,20 @@ type row struct {
 }
 
 type Page struct {
-	ask     Options
-	rows    []row
-	list    list.List
-	reading bool
-	top     int // first visible line of the text that is read
-	last    int // the highest top, as last drawn
-	said    string
-	bad     bool // what was said is a problem
+	host           *declarative.Host
+	ask            Options
+	rows           []row
+	reading, bad   bool
+	top, last      int
+	said           string
+	innerW, innerH int
 }
+
+var (
+	text  = declarative.Text
+	toned = declarative.Toned
+	flag  = declarative.Flag
+)
 
 func Spec(ask Options) page.Spec {
 	return page.Spec{New: func() page.Page { return newPage(ask) }, Keys: keys()}
@@ -72,113 +77,125 @@ func Spec(ask Options) page.Spec {
 func newPage(ask Options) *Page {
 	p := &Page{ask: ask}
 	for _, rec := range ask.Messages {
-		// What was held needs its own check mark, so it never goes along with the others.
 		p.rows = append(p.rows, row{rec: rec, send: ask.Held[rec.ID] == "" && !gone(rec)})
 	}
+	p.host = declarative.New(declarative.Spec{
+		View: view, Arrange: presenter.NewList, Stays: true, Read: p.read, Do: p.do,
+		Painters: map[string]declarative.Painter{"hit": p.paintHit},
+	})
 	return p
 }
 
-// gone is true for a message that was already sent.
 func gone(rec domain.Record) bool { return rec.StringProp("state") == domain.MessageSent }
 
-// live is a message as it is now: it can be sent while the window is open.
 func live(s page.Snapshot, rec domain.Record) domain.Record {
-	if now, ok := s.Record(rec.Ref()); ok {
-		return now
+	if s != nil {
+		if now, ok := s.Record(rec.Ref()); ok {
+			return now
+		}
 	}
 	return rec
 }
 
-func (p *Page) waiting(s page.Snapshot) int {
-	n := 0
-	for _, r := range p.rows {
-		if !gone(live(s, r.rec)) {
-			n++
-		}
-	}
-	return n
-}
-
-func keys() []page.Key {
-	var rows []page.Key
+func keys() (out []page.Key) {
 	for _, k := range [][2]string{
-		{"space", "check"}, {"s", "send"}, {"n", "now"}, {"t", "move"}, {"w", "wait"}, {"esc", "wait"}, {"q", "wait"},
-		{"enter", "read"}, {"e", "edit"}, {"x", "drop"},
+		{"space", "check"}, {"s", "send"}, {"n", "now"}, {"t", "move"}, {"w", "wait"},
+		{"esc", "wait"}, {"q", "wait"}, {"enter", "read"}, {"e", "edit"}, {"x", "drop"},
 	} {
-		rows = append(rows, page.Key{Name: k[0], Mode: "normal", Intent: page.Command{Name: k[1]}})
+		out = append(out, page.Key{Name: k[0], Mode: "normal", Intent: page.Command{Name: k[1]}})
 	}
-	return rows
+	return out
 }
 
-func (p *Page) current() (row, bool) {
-	if len(p.rows) == 0 {
-		return row{}, false
+func (p *Page) current() (int, row, bool) {
+	if i, ok := p.host.Current(); ok && i >= 0 && i < len(p.rows) {
+		return i, p.rows[i], true
 	}
-	return p.rows[p.list.At(len(p.rows))], true
+	return 0, row{}, false
 }
 
-func (p *Page) Facts(_ page.Snapshot) page.Facts {
-	f := page.Facts{Cursor: page.Cursor{At: p.list.At(len(p.rows)), Size: len(p.rows), RowHeight: 1}}
-	if r, ok := p.current(); ok {
-		f.Focused, f.HasFocused = r.rec, true
-	}
-	if p.reading { // j, k and the other motions scroll the text
+func (p *Page) Facts(s page.Snapshot) page.Facts {
+	f := p.host.Facts(s)
+	f.Cursor.HasViewport, f.Cursor.InHistory = false, false
+	if p.reading {
 		f.Cursor = page.Cursor{At: p.top, Size: p.last + 1, RowHeight: 1}
 	}
 	return f
 }
 
-func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
+func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect { return p.host.Do(in, s) }
+
+func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
+	p.innerW, p.innerH = max(0, c.Area.W-4), max(0, c.Area.H-2)
+	p.host.Draw(c, s)
+	if accent := p.ask.Accent; accent != 0 && accent != c.Palette.Amber {
+		c.Screen.DrawBox(c.Area, accent, c.Palette.Surface, false)
+		c.Screen.DrawBadge(c.Area.X+2, c.Area.Y+1, c.Area.X+c.Area.W-2, "✉ SEND OR WAIT", c.Palette.Bg, accent, true)
+	}
+}
+
+func (p *Page) paintHit(at declarative.Place) {
+	if at.Line < 0 || at.Line >= len(p.rows) {
+		return
+	}
+	id := p.rows[at.Line].rec.ID
+	at.Canvas.Screen.AddHit(render.HitZone{Rect: at.Rect, Scope: "modal", Kind: "message", ID: id, Index: at.Line})
+	at.Canvas.Screen.AddHit(render.HitZone{Rect: render.Rect{X: at.Rect.X + 2, Y: at.Rect.Y, W: 3, H: 1}, Scope: "modal", Kind: "message", ID: id, Index: at.Line, Sub: 1})
+}
+
+func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 	switch in := in.(type) {
+	case page.Settle:
+		p.innerW, p.innerH = max(0, in.W-4), max(0, in.H-2)
 	case page.Select:
 		if p.reading {
 			p.top = max(0, min(in.Index, p.last))
-			break
+			return nil, true
 		}
-		p.list.Select(in.Index, len(p.rows))
 		p.top = 0
 	case page.Click:
-		if in.Kind == "message" {
-			p.list.Select(in.Index, len(p.rows))
+		if in.Kind == "message" && in.Index >= 0 && in.Index < len(p.rows) {
+			p.host.Focus(p.rows[in.Index].rec.ID)
 			p.top = 0
 			if in.Sub == 1 {
 				p.check()
 			}
 		}
+		return nil, true
 	case page.Wheel:
 		if p.reading {
 			p.top = max(0, p.top+in.Delta)
 		}
+		return nil, true
 	case page.Command:
 		switch in.Name {
 		case "said", "failed":
 			p.said, p.bad = in.Arg, in.Name == "failed"
-			if p.bad { // the text can have changed: show it, so that the user can read it again
+			if p.bad {
 				for i, r := range p.rows {
 					if !gone(r.rec) {
 						p.rows[i].rec = live(s, r.rec)
 					}
 				}
 			}
-			return nil
+			return nil, true
 		case "settle":
-			return p.settle(s)
+			return p.settle(s), true
 		}
-		return p.command(in.Name, s)
+		return p.command(in.Name, s), true
 	}
-	return nil
+	return nil, false
 }
 
 func (p *Page) check() {
-	if cur, ok := p.current(); ok && !gone(cur.rec) {
-		at := p.list.At(len(p.rows))
+	if at, cur, ok := p.current(); ok && !gone(cur.rec) {
 		p.rows[at].send = !p.rows[at].send
 	}
 }
 
 func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 	p.said, p.bad = "", false
-	cur, ok := p.current()
+	at, cur, ok := p.current()
 	switch name {
 	case "wait":
 		if p.reading {
@@ -195,7 +212,7 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 			p.said, p.bad = "The window had just opened. Press the key again to send.", true
 			return nil
 		}
-		if p.ask.Nowhere { // there is nowhere to send it yet
+		if p.ask.Nowhere {
 			return p.command("move", s)
 		}
 		send := Send{Now: name == "now"}
@@ -220,12 +237,9 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 		if !ok {
 			return nil
 		}
-		at := p.list.At(len(p.rows))
-		p.rows = append(p.rows[:at:at], p.rows[at+1:]...)
-		p.reading = false
+		p.rows, p.reading = append(p.rows[:at:at], p.rows[at+1:]...), false
 		out := []page.Effect{page.Result{Value: Drop{Message: live(s, cur.rec)}}}
 		if len(p.rows) == 0 {
-			// The answer to the drop comes first, then the question has nothing left to ask.
 			out = append(out, answer(Wait{})...)
 		}
 		return out
@@ -233,8 +247,6 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 	return nil
 }
 
-// settle closes the window once every message in it is sent. Until then it stays, so that the
-// user sees what a message waits for.
 func (p *Page) settle(s page.Snapshot) []page.Effect {
 	sent := 0
 	for _, r := range p.rows {
@@ -249,3 +261,173 @@ func (p *Page) settle(s page.Snapshot) []page.Effect {
 }
 
 func answer(v any) []page.Effect { return []page.Effect{page.Close{}, page.Result{Value: v}} }
+
+func (p *Page) read(s page.Snapshot) declarative.Reading {
+	now, fromW := time.Time{}, 0
+	if s != nil {
+		now = s.Now()
+	}
+	for _, r := range p.rows {
+		fromW = max(fromW, render.StringWidth(r.rec.StringProp("from")))
+	}
+	fromW = min(fromW, max(8, p.innerW/4))
+	out := declarative.Reading{Values: func() []value.Field { return p.pageValues(s) }}
+	for _, r := range p.rows {
+		out.Lines = append(out.Lines, declarative.Line{
+			Key: r.rec.ID, Record: r.rec,
+			Values: func() []value.Field {
+				rec := live(s, r.rec)
+				box, boxTone, state, stateTone := "[ ]", "muted", "waits", "muted"
+				if r.send {
+					box, boxTone = "[x]", "emerald"
+				}
+				switch {
+				case gone(r.rec):
+					box, boxTone, state = " ! ", "amber", "flagged"
+				case gone(rec):
+					box, boxTone, state, stateTone = " ✓ ", "emerald", "sent", "emerald"
+				case rec.StringProp("state") == domain.MessageApproved:
+					state, stateTone = "okayed", "amber"
+				}
+				return []value.Field{
+					toned("box", box, boxTone), toned("state", state, stateTone),
+					text("from", render.Truncate(domain.FirstLine(rec.StringProp("from")), fromW)),
+					{Name: "fromW", Value: value.IntOf(fromW)},
+					text("text", domain.FirstLine(p.text(rec))),
+					text("age", fmt.Sprintf("%4s", domain.ShortAge(now.Sub(rec.CreatedAt)))),
+				}
+			},
+		})
+	}
+	return out
+}
+
+func (p *Page) pageValues(s page.Snapshot) []value.Field {
+	w := max(10, p.innerW)
+	hints := p.hints(s, w)
+	good, warn, said, noteLines := p.notes(s, w)
+	rowsH := min(len(p.rows), max(1, (p.innerH-4-len(hints)-noteLines-1)/2))
+	bodyH, body := p.innerH-4-len(hints)-noteLines-rowsH, ""
+	if _, cur, ok := p.current(); ok && bodyH > 0 {
+		body = p.bodyText(cur.rec, max(4, w-2), bodyH)
+	}
+	return []value.Field{
+		text("title", p.title(s)), text("runs", p.ask.Runs), flag("warnRuns", p.ask.Shell || p.ask.Nowhere),
+		flag("hasBody", body != ""), text("body", body),
+		flag("hasNotes", noteLines > 0), text("noteGood", good), text("noteWarn", warn),
+		text("said", said), flag("bad", p.bad), text("hints", strings.Join(hints, "\n")),
+	}
+}
+
+func (p *Page) title(s page.Snapshot) string {
+	n := 0
+	for _, r := range p.rows {
+		if !gone(live(s, r.rec)) {
+			n++
+		}
+	}
+	t := fmt.Sprintf("%d messages are waiting for %s", n, p.ask.Pane)
+	if n == 1 {
+		t = "1 message is waiting for " + p.ask.Pane
+	}
+	if sent := len(p.rows) - n; n == 0 {
+		return fmt.Sprintf("%d flagged for %s", sent, p.ask.Pane)
+	} else if sent > 0 {
+		t += fmt.Sprintf(" · %d sent", sent)
+	}
+	return t
+}
+
+func (p *Page) hints(s page.Snapshot, w int) []string {
+	keys := []string{"s send when free", "n type it in now", "t another pane", "w keep waiting", "x delete", "enter read", "space check", "e edit"}
+	_, cur, _ := p.current()
+	switch {
+	case gone(live(s, cur.rec)):
+		keys = []string{"already sent", "x take it off this list", "enter read", "esc close"}
+	case p.reading:
+		keys = []string{"j k scroll", "enter or esc back", "s send when free", "n type it in now", "t another pane"}
+	case p.ask.Nowhere:
+		keys = []string{"t choose a pane", "w keep waiting", "x delete", "enter read", "e edit"}
+	}
+	lines := []string{keys[0]}
+	for _, key := range keys[1:] {
+		if longer := lines[len(lines)-1] + " · " + key; render.StringWidth(longer) <= w {
+			lines[len(lines)-1] = longer
+		} else {
+			lines = append(lines, key)
+		}
+	}
+	return lines
+}
+
+func (p *Page) notes(s page.Snapshot, w int) (good, warn, said string, count int) {
+	var gl, wl, sl []string
+	add := func(dst *[]string, s string) { *dst = append(*dst, render.Wrap(s, w)...) }
+	_, cur, _ := p.current()
+	rec := live(s, cur.rec)
+	waitsFor := rec.StringProp("note")
+	paneOf := func() string {
+		if id := rec.StringProp("paneId"); id != p.ask.PaneID {
+			return s.PaneTitle(id)
+		}
+		return p.ask.Pane
+	}
+	switch state := rec.StringProp("state"); {
+	case p.ask.Flagged[rec.ID] != "":
+		add(&wl, "Flagged: "+p.ask.Flagged[rec.ID])
+	case state == domain.MessageSent:
+		add(&gl, "Sent to "+paneOf()+".")
+	case state == domain.MessageApproved:
+		add(&wl, "Not sent yet. It has your okay for "+paneOf()+". "+waitsFor+".")
+	case p.ask.Held[rec.ID] != "":
+		add(&wl, "Held: "+p.ask.Held[rec.ID])
+	case waitsFor != "":
+		add(&wl, waitsFor+".")
+	}
+	if !gone(rec) && rec.StringProp("paneId") == p.ask.PaneID && !p.ask.Nowhere {
+		if p.ask.Unsent != "" {
+			wl = append(wl, render.Truncate("Your unsent text stays: “"+domain.FirstLine(p.ask.Unsent)+"”", w))
+			add(&wl, "The messages go after you send or clear it.")
+		} else if p.ask.Unsure {
+			add(&wl, "Look at the pane first: if nothing is typed there, press n.")
+		}
+		if p.ask.Shell {
+			add(&wl, "The shell would run this text as a command. Press t to choose an agent.")
+		}
+	}
+	if p.said != "" {
+		add(&sl, p.said)
+	}
+	return strings.Join(gl, "\n"), strings.Join(wl, "\n"), strings.Join(sl, "\n"), len(gl) + len(wl) + len(sl)
+}
+
+func (p *Page) text(rec domain.Record) string {
+	t := rec.StringProp("text")
+	if p.ask.Held[rec.ID] != "" || p.ask.Flagged[rec.ID] != "" {
+		return domain.HideSecrets(t)
+	}
+	return t
+}
+
+func (p *Page) bodyText(rec domain.Record, w, h int) string {
+	lines := render.Wrap(strings.ReplaceAll(domain.ShowControls(p.text(rec)), "\t", "    "), w)
+	p.last = max(0, len(lines)-h)
+	if !p.reading {
+		p.top = 0
+	}
+	p.top = max(0, min(p.top, p.last))
+	vis := make([]string, min(h, max(0, len(lines)-p.top)))
+	for i := range vis {
+		vis[i] = lines[p.top+i]
+		if i == h-1 && p.top+h < len(lines) {
+			vis[i] = fmt.Sprintf("… %d more lines", len(lines)-p.top-h+1)
+			if !p.reading {
+				vis[i] += " · enter to read"
+			}
+		}
+	}
+	if len(vis) == 0 {
+		vis = []string{" "} // no text is still one line high
+	}
+	return strings.Join(vis, "\n") + strings.Repeat("\n", h-len(vis))
+}

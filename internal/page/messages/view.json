@@ -1,0 +1,29 @@
+{"ID": "messages", "Shape": "page", "Sources": [{"Name": "rows", "From": "rows"}],
+ "Root": {"use": "box", "args": {"border": "rounded", "tone": "amber", "fill": "surface", "pad": [0, 1, 0, 1]}, "children": [
+   {"use": "rows", "args": {"tracks": [1, 1, 1, "*", 1, "auto", "auto", "auto"]}, "children": [
+     {"use": "line", "args": {"gap": 2}, "children": [
+       {"use": "box", "args": {"fill": "amber"}, "children": [{"use": "text", "args": {"text": " ✉ SEND OR WAIT ", "tone": "bg", "weight": "bold", "cut": true}}]},
+       {"use": "text", "args": {"prop": "title", "weight": "bold"}}]},
+     {"use": "text", "args": {"prop": "runs", "tone": {"warnRuns": "amber", "": "dim"}}},
+     {"use": "box"},
+     {"use": "list", "args": {"of": "rows"}, "children": [
+       {"use": "box", "each": "rows", "when": "!partial", "args": {"fill": {"focused": "focusBg", "": "surface"}}, "children": [
+         {"use": "grid", "args": {"tracks": [2, 3, 1, 8, "auto", 2, "*", 1, 4]}, "children": [
+           {"use": "text", "args": {"text": {"focused": "▌"}, "tone": "focus", "cut": true}},
+           {"use": "text", "args": {"prop": "box", "weight": "bold", "cut": true}},
+           {"use": "box"},
+           {"use": "text", "args": {"prop": "state"}},
+           {"use": "text", "args": {"prop": "from", "tone": "cyan", "minW": "fromW"}},
+           {"use": "box"},
+           {"use": "text", "args": {"prop": "text"}},
+           {"use": "box"},
+           {"use": "text", "args": {"prop": "age", "tone": "muted", "cut": true}}]},
+         {"use": "canvas", "args": {"name": "hit"}}]}]},
+     {"use": "box"},
+     {"use": "box", "when": "hasBody", "args": {"fill": "bg", "pad": [0, 1, 0, 1]}, "children": [
+       {"use": "text", "args": {"prop": "body", "tone": "dim", "wrap": true}}]},
+     {"use": "stack", "when": "hasNotes", "children": [
+       {"use": "text", "when": "noteGood", "args": {"prop": "noteGood", "tone": "emerald", "wrap": true}},
+       {"use": "text", "when": "noteWarn", "args": {"prop": "noteWarn", "tone": "amber", "wrap": true}},
+       {"use": "text", "when": "said", "args": {"prop": "said", "tone": {"bad": "amber", "": "emerald"}, "weight": "bold", "wrap": true}}]},
+     {"use": "text", "args": {"prop": "hints", "tone": "muted", "wrap": true}}]}]}}

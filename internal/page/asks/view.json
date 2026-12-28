@@ -1,0 +1,66 @@
+{"ID": "asks", "Shape": "page", "Sources": [{"Name": "rows", "From": "rows"}],
+ "Root": {"use": "box", "children": [
+   {"use": "text", "when": "small", "args": {"prop": "smallText", "tone": "muted"}},
+   {"use": "rows", "when": "!small", "args": {"tracks": [1, 1, 1, "*", 1, 1]}, "children": [
+     {"use": "box"},
+     {"use": "box", "args": {"pad": [0, 2, 0, 3]}, "children": [
+       {"use": "grid", "args": {"tracks": ["auto", 2, "*"]}, "children": [
+         {"use": "line", "when": "isDecisions", "args": {"gap": 1}, "children": [
+           {"use": "box", "args": {"pad": [0, 1, 0, 0]}, "children": [{"use": "text", "args": {"text": "Decisions", "weight": "bold", "cut": true}}]},
+           {"use": "box", "args": {"hit": "view", "hitID": "open", "fill": {"view==open": "accent", "": "surface"}}, "children": [
+             {"use": "text", "args": {"prop": "lblOpen", "tone": {"view==open": "bg", "": "muted"}, "weight": {"view==open": "bold"}, "cut": true}}]},
+           {"use": "box", "args": {"hit": "view", "hitID": "answered", "fill": {"view==answered": "accent", "": "surface"}}, "children": [
+             {"use": "text", "args": {"prop": "lblAnswered", "tone": {"view==answered": "bg", "": "muted"}, "weight": {"view==answered": "bold"}, "cut": true}}]},
+           {"use": "box", "args": {"hit": "view", "hitID": "all", "fill": {"view==all": "accent", "": "surface"}}, "children": [
+             {"use": "text", "args": {"prop": "lblAll", "tone": {"view==all": "bg", "": "muted"}, "weight": {"view==all": "bold"}, "cut": true}}]},
+           {"use": "box", "args": {"hit": "view", "hitID": "off_screen", "fill": {"view==off_screen": "accent", "": "surface"}}, "children": [
+             {"use": "text", "args": {"prop": "lblOff", "tone": {"view==off_screen": "bg", "": "muted"}, "weight": {"view==off_screen": "bold"}, "cut": true}}]},
+           {"use": "line", "when": "newLabel", "args": {"hit": "new", "pad": [0, 0, 0, 1]}, "children": [
+             {"use": "text", "args": {"prop": "newLabel", "tone": "magenta", "weight": "bold", "cut": true}},
+             {"use": "text", "args": {"text": " · N next", "tone": "muted", "cut": true}}]}]},
+         {"use": "line", "when": "!isDecisions", "args": {"gap": 1}, "children": [
+           {"use": "box", "args": {"pad": [0, 1, 0, 0]}, "children": [{"use": "text", "args": {"text": "My questions", "weight": "bold", "cut": true}}]},
+           {"use": "box", "args": {"fill": {"!byPane": "accent", "": "surface"}}, "children": [
+             {"use": "text", "args": {"text": " By day ", "tone": {"!byPane": "bg", "": "muted"}, "weight": {"!byPane": "bold"}, "cut": true}}]},
+           {"use": "box", "args": {"fill": {"byPane": "accent", "": "surface"}}, "children": [
+             {"use": "text", "args": {"text": " By pane ", "tone": {"byPane": "bg", "": "muted"}, "weight": {"byPane": "bold"}, "cut": true}}]},
+           {"use": "box", "args": {"pad": [0, 0, 0, 1]}, "children": [{"use": "text", "args": {"prop": "mineCount", "tone": "muted"}}]}]},
+         {"use": "box"},
+         {"use": "canvas", "when": "!rows.empty && !single", "args": {"name": "headdots"}}]}]},
+     {"use": "box"},
+     {"use": "box", "children": [
+       {"use": "box", "when": "rows.empty", "args": {"pad": [0, 2, 0, 3]}, "children": [
+         {"use": "text", "args": {"prop": "emptyText", "tone": "muted"}}]},
+       {"use": "box", "when": "!rows.empty && single && inText", "args": {"pad": [0, 2, 0, 3]}, "children": [
+         {"use": "canvas", "args": {"name": "detail"}}]},
+       {"use": "grid", "when": "!rows.empty && !singleInText", "args": {"tracks": [2, "*/26@60/34@84/42@110/54@150", "0/4@60", "0/*@60", 2]}, "children": [
+         {"use": "box"},
+         {"use": "list", "args": {"of": "rows"}, "children": [
+           {"use": "stack", "each": "rows", "when": "!partial", "children": [
+             {"use": "box", "when": "begins && !first", "args": {"minH": 1}},
+             {"use": "box", "when": "begins", "args": {"pad": [0, 0, 0, 1]}, "children": [
+               {"use": "text", "args": {"prop": "head", "tone": "cyan"}}]},
+             {"use": "box", "args": {"hit": "row", "traits": ["record"], "fill": {"focused && !inText && live": "focusBg", "focused": "surfaceHi"}}, "children": [
+               {"use": "grid", "args": {"tracks": [2, 2, "*", "auto", 1, 5]}, "children": [
+                 {"use": "text", "args": {"text": {"focused && !inText && live": "▌"}, "tone": "focus", "cut": true}},
+                 {"use": "text", "args": {"prop": "mark", "weight": "bold", "cut": true}},
+                 {"use": "text", "args": {"prop": "title", "tone": {"focused": "text", "dim": "dim", "": "text"}, "weight": {"focused": "bold", "strong": "bold"}}},
+                 {"use": "box", "args": {"minW": "dotsW"}},
+                 {"use": "box"},
+                 {"use": "text", "args": {"prop": "note", "tone": "dim", "cut": true}}]},
+               {"use": "canvas", "args": {"name": "rowdots"}}]}]}]},
+         {"use": "box"},
+         {"use": "box", "args": {"maxW": 110}, "children": [{"use": "canvas", "args": {"name": "detail"}}]},
+         {"use": "box"}]}]},
+     {"use": "box", "children": [
+       {"use": "box", "when": "!rows.empty && single && inText", "args": {"pad": [0, 2, 0, 3]}, "children": [
+         {"use": "text", "when": "textScroll", "args": {"prop": "textScroll", "tone": "cyan"}}]},
+       {"use": "grid", "when": "!rows.empty && !singleInText", "args": {"tracks": [2, "*/26@60/34@84/42@110/54@150", "0/4@60", "0/*@60", 2]}, "children": [
+         {"use": "box"},
+         {"use": "canvas", "args": {"name": "scroll"}},
+         {"use": "box"},
+         {"use": "box", "args": {"maxW": 110}, "children": [
+           {"use": "text", "when": "textScroll", "args": {"prop": "textScroll", "tone": "cyan"}}]},
+         {"use": "box"}]}]},
+     {"use": "box", "args": {"pad": [0, 2, 0, 3]}, "children": [
+       {"use": "text", "when": "footer", "args": {"prop": "footer", "tone": "muted"}}]}]}]}}

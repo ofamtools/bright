@@ -1,6 +1,7 @@
 package asks
 
 import (
+	"encoding/json"
 	"fmt"
 	"iter"
 	"reflect"
@@ -245,6 +246,82 @@ func TestHeaderDotsLeaveTheViewsReadable(t *testing.T) {
 			if w >= 120 && !strings.Contains(head, "▤⌥") {
 				t.Errorf("%s at %d: no dots in the header %q", name, w, head)
 			}
+		}
+	}
+}
+
+// reloaded is the page after g U: kept as JSON, resumed in a new one, and settled.
+func reloaded(t *testing.T, p page.Page, s page.Snapshot, w, h int) (page.Page, string) {
+	t.Helper()
+	raw, err := json.Marshal(p.(page.Keeper).Keep(s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := newDecisions()
+	next.(page.Keeper).Resume(raw, s)
+	return settled(next, s, w, h), string(raw)
+}
+
+func TestReloadKeepsTheStopAndTheNote(t *testing.T) {
+	s := decisions()
+	p := settled(newDecisions(), s, 140, 40)
+	do(p, s, "text", 0)
+	do(p, s, "pick", 1)
+	p, _ = reloaded(t, p, s, 140, 40)
+	if f := p.Facts(s); f.Focused.ID != "one" || f.Extra["stop"] != "option:1" || f.Extra["side"] != "text" {
+		t.Fatalf("resumed on %q %v", f.Focused.ID, f.Extra)
+	}
+
+	do(p, s, "notes", 0) // the decision has a draft already
+	for _, r := range "later" {
+		p.Do(page.Type{Rune: r}, s)
+	}
+	p, raw := reloaded(t, p, s, 140, 40)
+	if n := strings.Count(raw, `"one":`); n != 1 {
+		t.Fatalf("the draft is kept %d times in %s", n, raw)
+	}
+	if f := p.Facts(s); !f.Editing || f.EditText != "later" || f.Caret != 5 || f.Extra["stop"] != stopNotes {
+		t.Fatalf("resumed the note as %+v", f)
+	}
+	wantText(t, frame(p, s, 140, 40), "(•) 2  Monday", "later")
+}
+
+func TestReloadStartsAtTheTopWhenTheDecisionIsGone(t *testing.T) {
+	s := decisions()
+	p := settled(newDecisions(), s, 140, 40)
+	do(p, s, "text", 0)
+	do(p, s, "pick", 1)
+	raw, err := json.Marshal(p.(page.Keeper).Keep(s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.records = s.records[1:]
+	next := newDecisions()
+	next.(page.Keeper).Resume(raw, s)
+	settled(next, s, 140, 40)
+	if f := next.Facts(s); f.Focused.ID != "two" || f.Extra["stop"] != "option:0" {
+		t.Fatalf("resumed on %q %v", f.Focused.ID, f.Extra)
+	}
+}
+
+func TestStayingOnADecisionKeepsItsStopAndScroll(t *testing.T) {
+	s := decisions()
+	s.records = s.records[:1]
+	s.records[0].Props["details"] = strings.Repeat("- point\n", 60)
+	p := settled(newDecisions(), s, 100, 24)
+	do(p, s, "text", 0)
+	do(p, s, "pick", 1)
+	want := frame(p, s, 100, 24)
+	for name, in := range map[string]page.Intent{
+		"click": page.Click{Kind: "row", Double: true}, "wheel": page.Wheel{Kind: "row", Delta: -1},
+		"select": page.Select{}, "tab": page.Command{Name: "next", N: 1},
+	} {
+		p.Do(in, s)
+		if stop := p.Facts(s).Extra["stop"]; stop != "option:1" {
+			t.Errorf("%s moved the stop to %q", name, stop)
+		}
+		if got := frame(p, s, 100, 24); got != want {
+			t.Errorf("%s changed the picture to:\n%s", name, got)
 		}
 	}
 }
