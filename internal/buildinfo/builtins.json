@@ -1,4 +1,4 @@
-{"version":"v0.3.189",
+{"version":"v0.3.190",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -193,6 +193,7 @@
 ,{"id":"spec.attachment.link_task","title":"link task","action":"attachment.link_task","key":"A","mode":"minor.attachment"}
 ,{"id":"spec.attachment.verify","title":"verify file","action":"attachment.verify","key":"S","mode":"minor.attachment"}
 ,{"id":"spec.bulk.apply","title":"bulk actions","action":"bulk.apply","key":"g B","mode":"normal"}
+,{"id":"spec.checklist.consolidate_whitespace","title":"clean whitespace","action":"checklist.consolidate_whitespace","key":"z w","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"spec.checklist.new_modal","title":"quick checklist","action":"checklist.new_modal","key":"alt+c","mode":"normal"}
 ,{"id":"spec.clipboard.capture","title":"capture clipboard","action":"clipboard.capture","key":"v","mode":"minor.clipboard"}
 ,{"id":"spec.clipboard.copy_content","title":"copy content","action":"clipboard.copy_content","key":"c","mode":"minor.clipboard"}
@@ -248,6 +249,7 @@
 ,{"id":"spec.message.wait","title":"wait","action":"message.wait","key":"w","mode":"minor.message","when":"focusedKind==message"}
 ,{"id":"spec.noun.define","title":"new noun","action":"noun.define","key":"g N","mode":"normal"}
 ,{"id":"spec.page.open","title":"custom pages","action":"page.open","key":"g v","mode":"normal"}
+,{"id":"spec.pane.archive_idle","title":"archive idle","action":"pane.archive_idle","key":"alt+a","mode":"normal","when":"page==agents"}
 ,{"id":"spec.pane.assign_task","title":"assign task","action":"pane.assign_task","key":"A","mode":"minor.pane","when":"focusedKind==pane"}
 ,{"id":"spec.pane.attach","title":"attach","action":"pane.attach","key":"enter","mode":"minor.pane","when":"focusedKind==pane && !dotFocused"}
 ,{"id":"spec.pane.copy_mode","title":"copy mode","action":"pane.copy_mode","key":"ctrl+a [","mode":"normal"}
@@ -325,6 +327,7 @@
 ,{"id":"spec.tag.set","title":"tags","action":"tag.set","key":"#","mode":"normal"}
 ,{"id":"spec.task.add_subtask","title":"subtask","action":"task.add_subtask","key":"c","mode":"minor.task","when":"focusedKind==task"}
 ,{"id":"spec.task.assign","title":"assign task","action":"task.assign","key":"g K","mode":"normal","when":"hasFocus"}
+,{"id":"spec.task.consolidate_whitespace","title":"clean whitespace","action":"task.consolidate_whitespace","key":"z w","mode":"minor.task","when":"focusedKind==task"}
 ,{"id":"spec.task.cycle_status","title":"cycle status","action":"task.cycle_status","key":"s","mode":"minor.task","when":"focusedKind==task"}
 ,{"id":"spec.task.dispatch_agent","title":"dispatch agent","action":"task.dispatch_agent","key":"a","mode":"minor.task","when":"focusedKind==task"}
 ,{"id":"spec.task.fold","title":"fold/unfold","action":"task.fold","key":"space","mode":"minor.task","when":"focusedKind==task"}
@@ -701,6 +704,7 @@
 ,{"id":"ui.tasks_lane_strip","title":"Show task lane progress","value":true}
 ,{"id":"ui.tasks_layout","title":"Tasks Page Layout","value":"lanes"}
 ,{"id":"ui.tasks_list","title":"Tasks List","value":"tree"}
+,{"id":"ui.tasks_minimal_awareness","title":"Tasks Minimal Association Awareness","value":true}
 ,{"id":"ui.tasks_modal_height_pct","title":"Tasks Modal Height (%)","value":86}
 ,{"id":"ui.tasks_modal_width_pct","title":"Tasks Modal Width (%)","value":86}
 ,{"id":"ui.tasks_notes_gutter","title":"Tasks Notes Gutter Indicator","value":true}
@@ -768,6 +772,7 @@
 ,{"id":"check_in.fresh_agent","title":"Give a step to a fresh agent"}
 ,{"id":"check_in.go_on","title":"Let a step go on"}
 ,{"id":"check_in.list","title":"List the check-ins of a run"}
+,{"id":"checklist.consolidate_whitespace","title":"Consolidate blank checklist rows","key":"z w"}
 ,{"id":"checklist.new_modal","title":"New quick checklist modal","key":"alt+c"}
 ,{"id":"checklist_item.fold","title":"Fold or unfold checklist subtree"}
 ,{"id":"cli_action.run","title":"Run CLI action"}
@@ -899,6 +904,7 @@
 ,{"id":"page.ungroup","title":"Take the head of a group away"}
 ,{"id":"page.unhide","title":"Bring a hidden page back"}
 ,{"id":"page.update","title":"Update custom page"}
+,{"id":"pane.archive_idle","title":"Archive idle panes","key":"alt+a"}
 ,{"id":"pane.assign_task","title":"Assign pane to task","key":"A"}
 ,{"id":"pane.attach","title":"Attach live terminal","key":"enter"}
 ,{"id":"pane.copy_mode","title":"Enter terminal copy mode","key":"ctrl+a ["}
@@ -1075,6 +1081,7 @@
 ,{"id":"task.add_subtask","title":"Add child subtask","key":"c"}
 ,{"id":"task.assign","title":"Assign to task","key":"g K"}
 ,{"id":"task.complete","title":"Complete task tree"}
+,{"id":"task.consolidate_whitespace","title":"Consolidate blank task rows","key":"z w"}
 ,{"id":"task.create","title":"Create task"}
 ,{"id":"task.cycle_status","title":"Cycle task status","key":"s"}
 ,{"id":"task.dispatch_agent","title":"Dispatch agent to task","key":"a"}
@@ -1113,7 +1120,7 @@
 ,{"id":"task.toggle_detail_right","title":"Toggle right-pane full body mode"}
 ,{"id":"task.toggle_gradient","title":"Toggle running-agent gradient animation"}
 ,{"id":"task.toggle_gradient_speed","title":"Toggle running-agent gradient speed","key":"z g"}
-,{"id":"task.toggle_notes","title":"Toggle inline task notes","key":"z n"}
+,{"id":"task.toggle_notes","title":"Toggle inline task notes & links","key":"z n"}
 ,{"id":"task.tree","title":"Inspect task & subtasks"}
 ,{"id":"today.open_modal","title":"Open Today modal","key":"g Y"}
 ,{"id":"today.open_page","title":"Open Today page","key":"g y"}

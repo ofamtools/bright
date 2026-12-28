@@ -46,8 +46,8 @@ func TestDefinitionsParity(t *testing.T) {
 	// 2. Verify exact catalog action count, binding count, and Surface distribution.
 	cat := NewDefault()
 	all := cat.All()
-	if len(all) != 529 {
-		t.Fatalf("catalog action count = %d, want 529", len(all))
+	if len(all) != 532 {
+		t.Fatalf("catalog action count = %d, want 532", len(all))
 	}
 	bindings := cat.DefaultBindings()
 	if len(bindings) != 185 {
@@ -82,7 +82,7 @@ func TestDefinitionsParity(t *testing.T) {
 		{"history.list", BackendOnly, ""},
 		{"history.replay", WindowWithBackendFallback, ""},
 		{"history.save_verb", BackendOnly, ""},
-		{"history.pick", WindowOnly, "alt+a"},
+		{"history.pick", WindowOnly, "alt+r"},
 	}
 	for _, tc := range checks {
 		sp, ok := cat.Get(tc.id)

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"bright/internal/actionhistory"
 	"bright/internal/actionhistory/recent"
 	"bright/internal/dispatch"
+	"bright/internal/dispatch/cleanup"
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/agents"
@@ -84,7 +86,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		directMatch := !hasSpec || spec.Noun == "" || spec.Noun == "record" || spec.Noun == "relation" || spec.Noun == rec.Kind ||
 			(spec.Noun == "slack" && rec.Kind == "slack_message")
 		composedMatch := hasSpec && !directMatch && a.ui.nounComposes(rec.Kind, spec.Noun)
-		if directMatch && actionID != "lane.archive_finished" {
+		if directMatch && actionID != "lane.archive_finished" && actionID != "pane.archive_idle" && actionID != "task.consolidate_whitespace" && actionID != "checklist.consolidate_whitespace" {
 			if _, has := args["id"]; !has {
 				args["id"] = rec.ID
 			}
@@ -510,6 +512,12 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			return
 		}
 
+	case "checklist.consolidate_whitespace":
+		f, _ := a.hostedFacts()
+		if a.ui.checklistModalOpen() { // the checklist in front, not the one of the page below
+			f, _ = a.modalFacts(overlayChecklist)
+		}
+		args["checklistId"] = cmp.Or(strings.TrimSpace(domain.FormatValue(args["checklistId"])), f.Extra["checklistId"])
 	case "pane.copy_mode":
 		pid := strings.TrimSpace(domain.FormatValue(args["id"]))
 		a.openCopyMode(pid, a.ui.inTerminal(), a.ui.showsOverlay(overlayCard))
@@ -756,8 +764,9 @@ func (a *App) showOutcome(actionID string, args map[string]any, res dispatch.Res
 		a.ui.setStatus(err.Error(), true)
 		return err
 	}
-	if actionID == "record.delete" || actionID == "pane.stop" {
-		if id, ok := args["id"].(string); ok && id == a.composer.Target() {
+	if actionID == "record.delete" || actionID == "pane.stop" || actionID == "pane.archive_idle" {
+		out, _ := res.Done.(cleanup.PaneArchiveOutcome)
+		if target := a.composer.Target(); args["id"] == target || out.Archived(target) {
 			a.composer.SetTarget("")
 		}
 		a.tell(pageAgents, agents.Pane(clampIdx(a.agentPane(), len(a.mux.List()))))

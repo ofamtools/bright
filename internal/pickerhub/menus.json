@@ -473,7 +473,7 @@
       {
         "id": "history:",
         "label": "[Recent Actions — History & Replay]",
-        "detail": "Inspect and replay recently called actions (alt+a)",
+        "detail": "Inspect and replay recently called actions (alt+r)",
         "color": "amber",
         "does": "bound",
         "with": "history.pick"

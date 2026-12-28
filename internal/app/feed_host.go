@@ -333,28 +333,6 @@ func (l *library) feedSignalFallback() []domain.Record {
 	return out
 }
 
-func wrapText(s string, width int) []string {
-	if width < 8 || len(s) <= width {
-		return []string{s}
-	}
-	var out []string
-	words := strings.Fields(s)
-	if len(words) == 0 {
-		return []string{""}
-	}
-	cur := words[0]
-	for _, w := range words[1:] {
-		if len(cur)+1+len(w) <= width {
-			cur += " " + w
-		} else {
-			out = append(out, cur)
-			cur = w
-		}
-	}
-	out = append(out, cur)
-	return out
-}
-
 func splitNonEmpty(s string) []string {
 	if strings.TrimSpace(s) == "" {
 		return nil

@@ -1,5 +1,70 @@
 [
 {
+  "version": "v0.3.190",
+  "date": "2026-12-28",
+  "summary": "[[Archive Idle Panes]] cleans up quiet panes on Agents with `alt+a`, [[Consolidate Blank Spacer Rows]] trims extra blanks with `z w`, and [[Richer Task Expansion]] shows comments, thoughts, and linked items on `z n`",
+  "changes": [
+    {
+      "text": "[[Archive Idle Panes]] closes live PTYs and archives quiet panes outside `ui.panes_active_window` on Agents with `alt+a`, skipping active, pinned, and starred panes",
+      "where": "Agents ({page:agents})",
+      "open": "agents",
+      "steps": [
+        {
+          "key": "alt+a",
+          "does": "opens the archive confirmation modal listing idle panes outside `ui.panes_active_window` (or says `No idle panes to archive` when none match)"
+        },
+        {
+          "key": "enter",
+          "does": "closes eligible live PTYs and archives those panes in one batch (skips running/waiting, fresh, unsent-input, pinned, starred, active-run, and unfinished-turn panes)"
+        },
+        {
+          "key": "u",
+          "does": "brings the archived pane records back at once (closed programs do not restart)"
+        }
+      ],
+      "expect": "Idle panes outside `ui.panes_active_window` archive cleanly in one step while active, pinned, and starred panes stay untouched; `pane.archive_idle` also supports `window`, `includePinned`, `includeStarred`, and `dryRun`.",
+      "setting": "ui.panes_active_window",
+      "feature": "Agents"
+    },
+    {
+      "text": "[[Consolidate Blank Spacer Rows]] collapses runs of childless blank rows to one and trims leading/trailing spacers with `z w` on Tasks and Checklists",
+      "where": "Tasks ({page:tasks}), Checklists ({page:checklists}), or the `alt+c` checklist modal",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "z w",
+          "does": "archives extra consecutive, leading, and trailing childless blank rows per sibling group in one batch"
+        },
+        {
+          "key": "u",
+          "does": "restores every cleaned blank row at once"
+        }
+      ],
+      "expect": "Single spacers between items stay intact while redundant blank rows disappear cleanly; passing `removeAll` to `task.consolidate_whitespace` or `checklist.consolidate_whitespace` removes all childless blank rows.",
+      "feature": "Cleanup"
+    },
+    {
+      "text": "[[Richer Task Expansion]] lets `z n` expand notes, comments, linked notes/contexts, and a linked-items summary strip, with compact row indicators (`ui.tasks_minimal_awareness`)",
+      "where": "Tasks ({page:tasks}) or the Tasks modal (`T`)",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "z n",
+          "does": "expands the focused task's notes, comments (unread highlighted first), linked `note`/`context` records, and a compact strip of linked panes, lanes, runs, docs, decisions, PRs, links, snippets, services, and turns"
+        },
+        {
+          "key": "z n",
+          "does": "collapses the inline block back to compact row badges"
+        }
+      ],
+      "expect": "Tasks with linked thoughts or artifacts show presence badges even with the Task Hub closed or in narrow/modal layouts; turning `ui.tasks_minimal_awareness` off hides those extra indicators, and `ui.tasks_inline_notes` expands them globally.",
+      "setting": "ui.tasks_minimal_awareness",
+      "feature": "Tasks"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.189",
   "date": "2026-12-28",
   "summary": "[[Quick Checklist Modal]] opens a fresh checklist anywhere with `alt+c`, [[Inline Slash Commands]] run pickers with `/` inside task and checklist editors, and [[Action Badges on Record Views]] add focusable, clickable buttons to Record Show pages",

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"bright/internal/buildinfo"
+	"bright/internal/dispatch/cleanup"
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/mux"
@@ -38,6 +39,7 @@ func init() {
 	add((*Dispatcher).dispatchProviderUsageAction, "usage.refresh", "usage.summary", "integration.check")
 	add((*Dispatcher).dispatchExtensionAction, "extension.discover", "extension.run", "cli_action.run")
 	add((*Dispatcher).DispatchLaneVerb, "lane.create", "lane.sublane", "lane.claim", "lane.status", "lane.attach", "lane.archive_finished")
+	add((*Dispatcher).dispatchCleanupAction, "pane.archive_idle", "task.consolidate_whitespace", "checklist.consolidate_whitespace")
 	add((*Dispatcher).dispatchCoordination, "coordination.check", "coordination.report", "coordination.done", "coordination.claim_release", "coordination.release_done", "coordination.free_release")
 	add((*Dispatcher).dispatchTurnOfOne, "coordination.take_turn", "coordination.end_turn", "coordination.free_turn")
 	add((*Dispatcher).dispatchQueue, "queue.add", "queue.take", "queue.give_back", "queue.done", "queue.put_back", "queue.use_commit", "queue.close", "queue.hold", "queue.start")
@@ -53,9 +55,7 @@ func init() {
 	add((*Dispatcher).dispatchSystem, "system.status", "system.list", "system.history_steps", "system.stop", "system.free", "system.trim", "system.allow", "system.revoke")
 	add((*Dispatcher).dispatchAudio, "audio.status", "audio.devices", "audio.set_output", "audio.set_input", "audio.volume", "audio.mute", "media.list", "media.control", "dictation.open", "dictation.status", "dictation.save", "dictation.route", "dictation.transcribe")
 	add((*Dispatcher).dispatchHelper, "helper.list", "helper.show", "helper.stop")
-	add(func(d *Dispatcher, ctx context.Context, _ string, _ map[string]any) (Result, error) {
-		return d.dispatchBindingGaps(ctx)
-	}, "binding.gaps")
+	add((*Dispatcher).dispatchBindingGaps, "binding.gaps")
 	add((*Dispatcher).dispatchOffLimits, "offlimits.list", "offlimits.add", "offlimits.remove", "record.toggle_off_limits")
 	add((*Dispatcher).dispatchConnector, "runlayer.find", "runlayer.run", "connector.sync", "slack.send_reply")
 	add((*Dispatcher).dispatchChange, "change.check", "change.mark")
@@ -81,6 +81,11 @@ func init() {
 	add(func(d *Dispatcher, ctx context.Context, actionID string, args map[string]any) (Result, error) {
 		return d.dispatchSummaryAndServiceAction(d.forSender(ctx), actionID, args)
 	}, "service.create", "service.stop", "service.ask_stop", "summary.refresh", "summary.toggle_read", "summary.mark_read", "summary.dont_care", "summary.care", "today.sweep")
+}
+
+func (d *Dispatcher) dispatchCleanupAction(ctx context.Context, id string, args map[string]any) (Result, error) {
+	msg, done, err := cleanup.Run(ctx, d.store, d.mux, id, args)
+	return Result{ActionID: id, Message: msg, Done: done}, err
 }
 
 func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args map[string]any) (Result, error) {
