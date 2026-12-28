@@ -66,6 +66,7 @@ func TestRefPickersCreateAndAssignAcrossSurfaces(t *testing.T) {
 	if a.ui.overlay != overlayPicker || !a.over.dialogOpen() {
 		t.Fatalf("expected picker for pane.assign_task, got overlay=%q", a.ui.overlay)
 	}
+	a.HandleKeyForTest(keymap.Key{Name: "/", Rune: '/'})
 	typeKeys(a, "Ship Auth Flow")
 	if got := a.filteredPickerItems(); len(got) != 0 {
 		t.Fatalf("expected non-matching filter to stay clean (0 matches), got %+v", got)
@@ -91,9 +92,8 @@ func TestRefPickersCreateAndAssignAcrossSurfaces(t *testing.T) {
 		t.Fatalf("expected created task 'Ship Auth Flow', got rec=%+v err=%v", createdTask, err)
 	}
 
-	// 2. pane.assign_task: Esc -> n (Normal mode) with empty filter opens title prompt, then creates & assigns
+	// 2. pane.assign_task: n (Normal mode) with empty filter opens title prompt, then creates & assigns
 	a.executeActionForTarget("pane.assign_task", nil, updatedPane, true)
-	a.HandleKeyForTest(keymap.Key{Name: "esc"})
 	a.HandleKeyForTest(keymap.Key{Name: "n", Rune: 'n'})
 	if a.ui.overlay != overlayInput || !a.over.dialogOpen() {
 		t.Fatalf("expected input dialog for Normal n create, got overlay=%q", a.ui.overlay)
@@ -136,6 +136,7 @@ func TestRefPickersCreateAndAssignAcrossSurfaces(t *testing.T) {
 
 	// 4. Feed prompt task picker: ctrl+s creates task & sets composer task
 	a.openTaskPickerForFeed()
+	a.HandleKeyForTest(keymap.Key{Name: "/", Rune: '/'})
 	typeKeys(a, "Feed Created Task")
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+s"})
 	if a.composer.Task() == "" {
@@ -147,6 +148,7 @@ func TestRefPickersCreateAndAssignAcrossSurfaces(t *testing.T) {
 
 	// 5. Today add task picker: ctrl+s creates task & marks it for Today
 	a.tell(pageToday, page.Command{Name: "add"})
+	a.HandleKeyForTest(keymap.Key{Name: "/", Rune: '/'})
 	typeKeys(a, "Today Created Task")
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+s"})
 	tasks, _ := st.List(ctx, domain.Query{Kind: "task", Limit: 100})
@@ -181,6 +183,7 @@ func TestRefPickersCreateAndAssignAcrossSurfaces(t *testing.T) {
 		t.Fatalf("expected taskId PropRef field on document form")
 	}
 	a.openFieldDropdown(taskFieldIdx, fp.Fields()[taskFieldIdx], false)
+	a.HandleKeyForTest(keymap.Key{Name: "/", Rune: '/'})
 	typeKeys(a, "Form Created Task")
 	a.HandleKeyForTest(keymap.Key{Name: "alt+n"})
 	reloadedDoc, _ := st.Get(ctx, docRec.Ref())
@@ -214,6 +217,7 @@ func TestRefPickersCreateAndAssignAcrossSurfaces(t *testing.T) {
 	if _, ok := dropdownPage(a); a.ui.overlay != overlayForm || !ok {
 		t.Fatalf("expected context attach multi-select dropdown")
 	}
+	a.HandleKeyForTest(keymap.Key{Name: "/", Rune: '/'})
 	typeKeys(a, "Brand New Project")
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+s"})
 	// Opens 2-choice kind selector ("+ Create project: \"Brand New Project\"" first) -> Enter creates & selects it

@@ -31,6 +31,7 @@ func TestRulePickerGuidedFourStepFlow(t *testing.T) {
 	if !strings.Contains(scr3, "New Rule (3/4)") || !strings.Contains(scr3, "blocked") {
 		t.Fatalf("expected Step 3 Value picker with enum option blocked:\n%s", scr3)
 	}
+	h.press("/")
 	h.text("blocked")
 	pickFocused(h.a)
 
@@ -74,6 +75,7 @@ func TestRulePickerBoolAndCustomValue(t *testing.T) {
 		t.Fatalf("expected bool options true/false in Step 3:\n%s", scr3)
 	}
 	// Choose custom value input instead to test custom value path.
+	h.press("/")
 	h.text("Custom value")
 	pickFocused(h.a)
 	h.text("true")

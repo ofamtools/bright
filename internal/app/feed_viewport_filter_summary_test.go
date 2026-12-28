@@ -246,6 +246,7 @@ func TestModalThreeModeFilteringFuzzySubstringRegex(t *testing.T) {
 	}
 
 	// Fuzzy query "aou" matches "Alpha Outliner" as subsequence
+	a.HandleKeyForTest(keymap.Key{Name: "/", Rune: '/'})
 	typeText(a, "aou")
 	if items := a.filteredPickerItems(); len(items) == 0 || !strings.Contains(items[0].Label, "Alpha Outliner") {
 		t.Fatalf("fuzzy mode must match 'aou' -> Alpha Outliner, got %+v", items)

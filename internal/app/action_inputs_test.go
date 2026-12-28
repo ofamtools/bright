@@ -173,6 +173,7 @@ func TestActionInputsEnumAndBoolPickersChain(t *testing.T) {
 	if !strings.Contains(scrEnum, "in_progress") || !strings.Contains(scrEnum, "blocked") {
 		t.Fatalf("expected enum picker choices in_progress/blocked, got:\n%s", scrEnum)
 	}
+	h.press("/")
 	h.text("blocked")
 	pickFocused(h.a)
 	h.screen()

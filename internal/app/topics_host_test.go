@@ -58,7 +58,7 @@ func TestTopicsPage(t *testing.T) {
 	}
 
 	// c, then a name that does not exist yet, makes that topic and moves the exchange there.
-	u.press("c")
+	u.press("c", "/")
 	for _, r := range "Zip" {
 		u.press(string(r))
 	}
@@ -110,7 +110,7 @@ func TestByPaneShowsOneTopic(t *testing.T) {
 			t.Fatalf("the pane shows its topics:\n%s", u.screen())
 		}
 	}
-	u.press("o")
+	u.press("o", "/")
 	for _, r := range "foot" {
 		u.press(string(r))
 	}

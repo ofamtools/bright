@@ -62,9 +62,10 @@ func TestProjectAssignMultiSelectAndCreateFlow(t *testing.T) {
 		t.Fatalf("expected multi-select project picker overlay after '@', got overlay=%q", a.ui.overlay)
 	}
 
-	// Toggle first two projects (Alpha & Beta) via Tab (insert-mode multi-select toggle),
+	// Toggle first two projects (Alpha & Beta) via Tab (multi-select toggle),
 	// then type a brand-new project name and press enter to create it, then enter to confirm.
 	sendKeys(a, "tab", "down", "tab")
+	sendKeys(a, "/")
 	typeKeys(a, "Gamma")
 	pickFocused(a)       // creates + selects Gamma
 	sendKeys(a, "enter") // confirms all 3 projects
@@ -104,6 +105,7 @@ func TestContextAttachPickerAndManyToManyTasksHub(t *testing.T) {
 	if a.ui.overlay != overlayForm || !ok {
 		t.Fatalf("expected context attach picker after 'g c'")
 	}
+	sendKeys(a, "/")
 	typeKeys(a, "Protocol")
 	if got := len(dd.Filtered(newPageSnapshot(a))); got != 1 {
 		t.Fatalf("expected filter 'Protocol' to narrow to 1 item, got %d", got)

@@ -69,7 +69,7 @@ func TestAboutShowsWhatAnUpdateBringsOverTheWhatsNewList(t *testing.T) {
 	if u.a.ui.overlay != overlayPicker {
 		t.Fatalf("the update is offered, got overlay %q", u.a.ui.overlay)
 	}
-	u.press("esc", "esc")
+	u.press("esc")
 	if u.a.ui.overlay != overlayAbout {
 		t.Fatalf("after the question: overlay %q", u.a.ui.overlay)
 	}
