@@ -40,6 +40,9 @@ func openTags(t *testing.T, tags ...string) *uiHarness {
 	}
 	h.focus(ref.Kind, ref.ID)
 	h.press("#")
+	if _, typing, _ := h.a.typedFilter(); !typing { // a short list starts in normal mode
+		h.press("/")
+	}
 	h.wantDropdown(true)
 	return h
 }
@@ -391,6 +394,8 @@ func TestDraftMultiSelectCommitsToTheForm(t *testing.T) {
 	h.fill("My gizmo", "title")
 	h.toField("parts")
 	h.press("enter")
+	h.wantDropdown(false)
+	h.press("/")
 	h.wantDropdown(true)
 	h.text("spring")
 	h.press("tab", "ctrl+u")

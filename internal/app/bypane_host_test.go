@@ -146,3 +146,30 @@ func TestCodeFilesExcludedFromArtifactAndDocumentListsWithOptOut(t *testing.T) {
 		t.Fatalf("opt-out artifactsForPaneOrTask len = %d, want 3 (%+v)", len(artsOpt), artsOpt)
 	}
 }
+
+func TestByPaneTurnCardExpandsWithSpace(t *testing.T) {
+	u := newHub(t, 132, 40)
+	u.mux.add("pane-a", "Alpha", "", "idle")
+	u.add("turn", "turn-1", map[string]any{"paneId": "pane-a", "prompt": "Ship it", "response": "Done."})
+	u.a.refreshCacheIfNeeded()
+
+	u.press("g", "2")
+	if u.a.ui.page != pageByPane {
+		t.Fatalf("expected pageByPane, got %q", u.a.ui.page)
+	}
+	// Enter right-hand conversation (stopTalk focuses turn-1).
+	u.press("enter")
+	u.wantFocused("turn", "turn-1")
+
+	// Space opens the 70x70 expanded Card modal for the focused turn.
+	u.press("space")
+	if u.a.ui.overlay != overlayCard || u.a.cardModalRef() != (domain.Ref{Kind: "turn", ID: "turn-1"}) {
+		t.Fatalf("expected space on By pane turn to open overlayCard for turn-1, got overlay=%q ref=%s", u.a.ui.overlay, u.a.cardModalRef())
+	}
+
+	// Space again collapses the card modal back to By pane.
+	u.press("space")
+	if u.a.ui.overlay != overlayNone || u.a.ui.page != pageByPane {
+		t.Fatalf("expected space to collapse card modal back to By pane, got overlay=%q page=%q", u.a.ui.overlay, u.a.ui.page)
+	}
+}

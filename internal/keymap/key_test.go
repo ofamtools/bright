@@ -52,6 +52,11 @@ func TestDecodeShiftEnterAndAltEnterEncodings(t *testing.T) {
 		{"kitty ctrl+underscore direct", []byte("\x1b[95;5u"), "ctrl+_", 0},
 		{"modifyOtherKeys ctrl+underscore", []byte("\x1b[27;6;95~"), "ctrl+_", 0},
 		{"kitty space capslock keeps rune", []byte("\x1b[32;65u"), "space", ' '},
+		{"kitty shift+space inserts space", []byte("\x1b[32;2u"), "shift+space", ' '},
+		{"kitty shift+space press inserts space", []byte("\x1b[32;2:1u"), "shift+space", ' '},
+		{"kitty shift+space capslock inserts space", []byte("\x1b[32;66u"), "shift+space", ' '},
+		{"modifyOtherKeys shift+space inserts space", []byte("\x1b[27;2;32~"), "shift+space", ' '},
+		{"kitty shift+space release drops rune", []byte("\x1b[32;2:3u"), "release:shift+space", 0},
 	}
 
 	for _, tc := range cases {
@@ -116,6 +121,8 @@ func TestKeyLegacyRawForPTYMultiplexing(t *testing.T) {
 		{"modifyOtherKeys ctrl+c -> 0x03", []byte("\x1b[27;5;99~"), []byte{0x03}},
 		{"kitty ctrl+a -> 0x01", []byte("\x1b[97;5u"), []byte{0x01}},
 		{"kitty ctrl+space -> 0x00", []byte("\x1b[32;5u"), []byte{0x00}},
+		{"kitty shift+space -> space", []byte("\x1b[32;2u"), []byte{' '}},
+		{"modifyOtherKeys shift+space -> space", []byte("\x1b[27;2;32~"), []byte{' '}},
 		{"kitty ctrl+_ -> 0x1f", []byte("\x1b[45:95;6u"), []byte{0x1f}},
 		{"kitty alt+enter -> ESC CR", []byte("\x1b[13;3u"), []byte{0x1b, '\r'}},
 		{"kitty alt+b -> ESC b", []byte("\x1b[98;3u"), []byte{0x1b, 'b'}},

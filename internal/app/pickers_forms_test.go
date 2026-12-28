@@ -287,6 +287,9 @@ func pickFocused(a *App) {
 func (h *uiHarness) choose(filter, want string) {
 	h.t.Helper()
 	h.choices()
+	if !h.a.ui.isOverlayInsert() && filter != "" {
+		h.press("/")
+	}
 	h.text(filter)
 	got := h.choices()
 	if len(got) == 0 || !strings.Contains(got[0].Label, want) {
@@ -355,8 +358,8 @@ func TestEditJSONObjectIsStructured(t *testing.T) {
 		h.wantChoice(want)
 	}
 
-	// Two esc presses unwind to the same field.
-	h.press("esc", "esc")
+	// One esc press unwinds to the same field.
+	h.press("esc")
 	h.wantForm()
 	fp, _ := formPage(h.a)
 	if h.childOpen() || fp.Fields()[fp.FieldIndex()].Name != "args" {
@@ -712,6 +715,7 @@ func TestPickerWithoutMatchesIsSafe(t *testing.T) {
 	h.press("t")
 	h.choices()
 	before := h.st.Epoch()
+	h.press("/")
 	h.text("zzqqxx")
 	if got := h.choices(); len(got) != 0 {
 		t.Fatalf("nonsense filter matched %+v", got)

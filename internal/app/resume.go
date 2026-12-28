@@ -45,20 +45,19 @@ type keptPlace struct {
 }
 
 type keptShell struct {
-	Page         string            `json:"page"`
-	Back         []keptPlace       `json:"back,omitempty"`
-	BackAt       int               `json:"backAt,omitempty"`
-	Search       string            `json:"search,omitempty"`
-	SearchCaret  int               `json:"searchCaret,omitempty"`
-	Searching    bool              `json:"searching,omitempty"`
-	Tag          string            `json:"tag,omitempty"`
-	Project      string            `json:"project,omitempty"`
-	Inspector    *bool             `json:"inspector,omitempty"`
-	Pinned       bool              `json:"pinned,omitempty"`
-	PinnedOn     domain.Ref        `json:"pinnedOn"`
-	Layout       string            `json:"layout,omitempty"`
-	FeedExpanded map[string]bool   `json:"feedExpanded,omitempty"`
-	Drafts       map[string]string `json:"drafts,omitempty"` // of prompts, by their title
+	Page        string            `json:"page"`
+	Back        []keptPlace       `json:"back,omitempty"`
+	BackAt      int               `json:"backAt,omitempty"`
+	Search      string            `json:"search,omitempty"`
+	SearchCaret int               `json:"searchCaret,omitempty"`
+	Searching   bool              `json:"searching,omitempty"`
+	Tag         string            `json:"tag,omitempty"`
+	Project     string            `json:"project,omitempty"`
+	Inspector   *bool             `json:"inspector,omitempty"`
+	Pinned      bool              `json:"pinned,omitempty"`
+	PinnedOn    domain.Ref        `json:"pinnedOn"`
+	Layout      string            `json:"layout,omitempty"`
+	Drafts      map[string]string `json:"drafts,omitempty"` // of prompts, by their title
 }
 
 type keptMode struct {
@@ -86,7 +85,7 @@ func (u *uiState) keep() keptShell {
 		Search: u.searchBuf.String(), SearchCaret: u.searchBuf.Cursor(), Searching: u.searchEditing,
 		Tag: u.activeTagFilter, Project: u.activeProjectFilter,
 		Inspector: &open, Pinned: u.inspectorPinned, PinnedOn: u.inspectorPinRef, Layout: u.muxLayout,
-		FeedExpanded: u.feedExpanded, Drafts: u.overlayDrafts,
+		Drafts: u.overlayDrafts,
 	}
 	return k
 }
@@ -103,7 +102,6 @@ func (u *uiState) resume(k keptShell) {
 	if isValidScopeLayout(k.Layout) {
 		u.muxLayout = k.Layout
 	}
-	maps.Copy(u.feedExpanded, k.FeedExpanded)
 	maps.Copy(u.overlayDrafts, k.Drafts)
 }
 

@@ -197,8 +197,28 @@ func (a *App) closeModal() {
 	if a.over.dialogOpen() {
 		a.ui.setOverlay(a.hosted.popDialog())
 		a.syncDialogInsert()
+		a.refreshRevealedPicker()
 	} else {
 		a.ui.clearOverlay()
+	}
+}
+
+func (a *App) shouldAutoFilter(n int) bool {
+	min := a.ui.settingInt("ui.picker_auto_filter_min", 11)
+	return min <= 0 || n >= min
+}
+
+func (a *App) refreshRevealedPicker() {
+	if a.ui.currentOverlay() == overlayPicker && a.over.dialogOpen() {
+		a.refreshCacheIfNeeded()
+		a.tellOpenModal(picker.Refresh())
+	}
+}
+
+func (a *App) openCommandList(kind overlayKind) {
+	a.ui.openCommandList(kind)
+	if !a.shouldAutoFilter(len(a.overlayActionsList(a.currentFacts()))) {
+		a.ui.setOverlayInsert(false)
 	}
 }
 
@@ -259,7 +279,7 @@ func (a *App) openPicker(title, hint string, items []picker.Item, onSelect func(
 	a.openKeyedPicker(picker.Ask{Title: title, Hint: hint, Items: items, Insert: true}, false, false, onSelect, nil)
 }
 func (a *App) openNestedPicker(title, hint string, items []picker.Item, onSelect func(picker.Item)) {
-	a.openKeyedPicker(picker.Ask{Title: title, Hint: hint, Items: items, Insert: true}, true, false, onSelect, nil)
+	a.openKeyedPicker(picker.Ask{Title: title, Hint: hint, Items: items, Insert: true}, true, true, onSelect, nil)
 }
 func (a *App) openDrillPicker(title, hint string, items []picker.Item, onDrill func(picker.Item)) {
 	a.openKeyedPicker(picker.Ask{Title: title, Hint: hint, Items: items, CanDrill: true, Insert: true}, false, false, onDrill, nil)
@@ -274,14 +294,24 @@ func (a *App) openPickerWith(ask picker.Ask, nest, popOne bool, onSelect func(pi
 // openKeyedPicker also passes the list's own row keys (Ask.RowKeys) to onKey, by name. The
 // list stays open.
 func (a *App) openKeyedPicker(ask picker.Ask, nest, popOne bool, onSelect func(picker.Item), onKey func(picker.Item, string)) {
+	if ask.Insert && !a.shouldAutoFilter(len(ask.Items)) {
+		ask.Insert = false
+	}
 	open := a.openDialog
 	if nest {
 		open = a.pushDialog
 	}
+	pop := func() {
+		if popOne {
+			a.closeModal()
+		} else {
+			a.closePicker()
+		}
+	}
 	open(overlayPicker, picker.Spec(ask), func(answer any) {
 		switch answer := answer.(type) {
 		case picker.Closed:
-			a.closePicker()
+			pop()
 		case picker.Back:
 			a.tellOpenModal(page.Command{Name: "normal"})
 		case picker.Drilled:
@@ -290,10 +320,8 @@ func (a *App) openKeyedPicker(ask picker.Ask, nest, popOne bool, onSelect func(p
 				onSelect(answer.Item)
 			}
 		case picker.Picked:
-			if popOne {
-				a.closeModal()
-			} else {
-				a.closePicker()
+			if !ask.KeepOpen {
+				pop()
 			}
 			if onSelect != nil {
 				onSelect(answer.Item)
@@ -344,6 +372,8 @@ func (a *App) openFormDialog(ask form.Ask, nest bool, onSubmit func(map[string]a
 			if msg, isErr := a.ui.status(); isErr {
 				a.showDialog(popped, true)
 				a.tellOpenModal(form.SetError(msg))
+			} else {
+				a.refreshRevealedPicker()
 			}
 		case form.OpenDropdown:
 			a.openFieldDropdown(answer.FieldIdx, answer.Field, answer.Multi)
@@ -370,6 +400,9 @@ func (a *App) openDropdownDialog(ask form.DropdownAsk, nest bool, onConfirm func
 }
 
 func (a *App) openTreeDropdownDialog(ask form.DropdownAsk, nest bool, onConfirm func([]string), onSingle func(string), onCancel func(), onDrill func(string)) {
+	if !ask.NormalStart && !a.shouldAutoFilter(len(ask.Items)) {
+		ask.NormalStart = true
+	}
 	open := a.openDialog
 	if nest {
 		open = a.pushDialog

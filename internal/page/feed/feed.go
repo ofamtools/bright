@@ -714,6 +714,10 @@ func (p *Page) pageTurn(rec domain.Record, delta int, s page.Snapshot) (domain.R
 		return rec, "", false
 	}
 	turns, cur := p.paneTurns(rec, s)
+	if cur = slices.IndexFunc(turns, func(t domain.Record) bool { return t.ID == rec.ID }); cur < 0 {
+		turns = turnsForCard(rec, s)
+		cur = max(0, slices.IndexFunc(turns, func(t domain.Record) bool { return t.ID == rec.ID }))
+	}
 	if len(turns) <= 1 {
 		return rec, "", false
 	}

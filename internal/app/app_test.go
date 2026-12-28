@@ -483,6 +483,7 @@ func TestUniversalTypedRecordFormAllWidgets(t *testing.T) {
 	if dd, ok := dropdownPage(a); !ok || dd.MultiSelect() {
 		t.Fatalf("expected single-select fuzzy dropdown open")
 	}
+	a.HandleKeyForTest(keymap.Key{Name: "/", Rune: '/'}) // a short list starts in normal mode
 	for _, r := range "foc" {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
@@ -508,6 +509,7 @@ func TestUniversalTypedRecordFormAllWidgets(t *testing.T) {
 	if _, ok := dropdownPage(a); !ok {
 		t.Fatalf("expected ref picker dropdown open for harness")
 	}
+	a.HandleKeyForTest(keymap.Key{Name: "/", Rune: '/'}) // a short list starts in normal mode
 	for _, r := range "codex" {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
@@ -912,6 +914,7 @@ func TestPickersForAllCyclingActions(t *testing.T) {
 	if a.ui.overlay != overlayPicker {
 		t.Fatalf("expected S to open task status picker")
 	}
+	a.HandleKeyForTest(keymap.Key{Name: "/", Rune: '/'}) // a short list starts in normal mode
 	for _, r := range "blocked" {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
@@ -926,6 +929,7 @@ func TestPickersForAllCyclingActions(t *testing.T) {
 	if a.ui.overlay != overlayPicker {
 		t.Fatalf("expected P to open task priority picker")
 	}
+	a.HandleKeyForTest(keymap.Key{Name: "/", Rune: '/'}) // a short list starts in normal mode
 	for _, r := range "p0" {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
@@ -941,6 +945,7 @@ func TestPickersForAllCyclingActions(t *testing.T) {
 	if a.ui.overlay != overlayPicker {
 		t.Fatalf("expected g l to open layout picker")
 	}
+	a.HandleKeyForTest(keymap.Key{Name: "/", Rune: '/'}) // a short list starts in normal mode
 	for _, r := range "columns" {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
@@ -955,6 +960,7 @@ func TestPickersForAllCyclingActions(t *testing.T) {
 	if a.ui.overlay != overlayPicker {
 		t.Fatalf("expected g T to open theme picker")
 	}
+	a.HandleKeyForTest(keymap.Key{Name: "/", Rune: '/'}) // a short list starts in normal mode
 	for _, r := range "emerald" {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
@@ -984,6 +990,7 @@ func TestPickersForAllCyclingActions(t *testing.T) {
 	if a.ui.overlay != overlayPicker {
 		t.Fatalf("expected g P to open pomodoro picker")
 	}
+	a.HandleKeyForTest(keymap.Key{Name: "/", Rune: '/'}) // a short list starts in normal mode
 	for _, r := range "Break" {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}

@@ -80,10 +80,11 @@ func (p *Page) hubHints(list hubList, w int, s page.Snapshot) []declarative.Word
 		switch r.Kind {
 		case "turn":
 			hint(enter, does)
-			if p.hubTab == threadTab && threadCardsEnabled(s) {
-				hint(space, "flip")
-			}
-		case "lane", "run", "pane":
+			hint(space, "flip")
+		case "pane":
+			hint(enter, "open "+openedBy(r, s))
+			hint(space, "expand")
+		case "lane", "run":
 			hint(enter, "open "+openedBy(r, s))
 		default:
 			hint(enter, "open "+strings.ReplaceAll(r.Kind, "_", " "))

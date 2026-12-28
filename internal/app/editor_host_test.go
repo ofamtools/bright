@@ -143,11 +143,11 @@ func TestEditorKeepsWhatSomebodyElseSavedWhenJSONIsBroken(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.tell(pageEditor, page.Command{Name: "command_line", Arg: "wq"})
-	press("down", "enter", "enter") // save it as it is
+	press("down", "enter") // save it as it is
 	if got := onDisk(t, path); got != "other\n" || a.ui.overlay == overlayNone || a.ui.page != pageEditor {
 		t.Fatalf("the file is %q, overlay %v, page %s", got, a.ui.overlay, a.ui.page)
 	}
-	press("down", "enter", "enter") // and over the other one
+	press("down", "enter") // and over the other one
 	if got := onDisk(t, path); got != "}\n" || a.ui.page == pageEditor {
 		t.Fatalf("after both answers the file is %q on page %s", got, a.ui.page)
 	}

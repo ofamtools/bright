@@ -141,7 +141,7 @@ func TestFolderListGetsAPickedFolder(t *testing.T) {
 	root := fileTree(t)
 	ref := openFormOn(t, a, st, "project", map[string]any{"title": "P", "cwd": filepath.Join(root, "alpha"), "dirs": []any{filepath.Join(root, "alpha")}}, "dirs")
 	pressAll(a, "enter")
-	pressAll(a, "esc", "enter") // the first entry
+	pressAll(a, "enter") // the first entry
 	fp, ok := a.over.activeFormPage()
 	if !ok || !fp.IsDraft() || fp.Fields()[0].Type != domain.PropDir {
 		t.Fatalf("no form for a folder: %s %+v", a.ui.overlay, fp)

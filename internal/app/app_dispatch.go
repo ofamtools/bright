@@ -287,10 +287,10 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		a.navForward()
 		return dispatch.Result{Message: "History forward"}, true, nil
 	case "ui.palette.open":
-		a.ui.openCommandList(overlayPalette)
+		a.openCommandList(overlayPalette)
 		return dispatch.Result{Message: "Opened command palette"}, true, nil
 	case "ui.actions.open":
-		a.ui.openCommandList(overlayActions)
+		a.openCommandList(overlayActions)
 		return dispatch.Result{Message: "Opened contextual actions"}, true, nil
 	case "ui.help.open":
 		a.ui.setOverlay(overlayHelp)
@@ -606,18 +606,10 @@ func (a *App) toggleFeedExpand(rec domain.Record, ok bool) {
 	if !ok || (rec.Kind != "turn" && rec.Kind != "pane") {
 		return
 	}
-	if a.ui.onPage(pageFeed) || rec.Kind == "pane" {
-		if a.ui.showsOverlay(overlayCard) && a.cardModalRef() == rec.Ref() {
-			a.closeCardModal()
-			a.ui.setStatus("Collapsed "+rec.ID, false)
-			return
-		}
-		a.openCardModal(rec)
+	if a.ui.showsOverlay(overlayCard) && a.cardModalRef() == rec.Ref() {
+		a.closeCardModal()
+		a.ui.setStatus("Collapsed "+rec.ID, false)
 		return
 	}
-	if a.ui.toggleExpanded(rec.ID) {
-		a.ui.setStatus("Expanded "+rec.ID+" (space/enter collapse · v open live pane)", false)
-	} else {
-		a.ui.setStatus("Collapsed "+rec.ID, false)
-	}
+	a.openCardModal(rec)
 }
