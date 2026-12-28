@@ -72,3 +72,17 @@ func TestProjectReviewLeavesKeysToDotsAndSearch(t *testing.T) {
 		t.Fatalf("esc leaves when nothing else wants it:\n%s", u.screen())
 	}
 }
+
+// Opening a project closes the quick checklist, as opening any other record does.
+func TestProjectReviewClosesTheChecklistModal(t *testing.T) {
+	u, ref := openReviewPage(t)
+	u.a.switchPage(pageTasks)
+	u.a.executeBoundAction("checklist.new_modal", nil)
+	if !u.a.ui.checklistModalOpen() {
+		t.Fatal("the checklist modal opens")
+	}
+	u.a.openRecordShow(ref)
+	if u.a.ui.checklistModalOpen() || !u.a.ui.onPage(pageProject) {
+		t.Fatalf("the project shows without the modal over it:\n%s", u.screen())
+	}
+}

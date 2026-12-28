@@ -38,9 +38,7 @@ func (a *App) openRecordShowWithView(ref domain.Ref, viewOverride string) {
 			from = string(pageFocus)
 		}
 	}
-	if a.ui.tasksModalOpen() {
-		a.closeTasksModal()
-	}
+	a.closeInlineModal()
 
 	ov := strings.TrimSpace(viewOverride)
 	if nounShowView := a.lib.nounShowView(ref.Kind); nounShowView != "" || a.store != nil {
@@ -397,17 +395,10 @@ func (a *App) openRelatePicker(from domain.Record) {
 		recs := a.relateRecordsForKind(toKind, from.Ref())
 		recItems := make([]picker.Item, 0, len(recs))
 		for _, r := range recs {
-			badge := r.StringProp("status")
-			if badge == "" {
-				badge = r.StringProp("runStatus")
-			}
-			if badge == "" {
-				badge = r.Kind
-			}
 			recItems = append(recItems, picker.Item{
 				ID:     r.ID,
 				Label:  r.Title(),
-				Badge:  badge,
+				Badge:  cmp.Or(r.StringProp("status"), r.StringProp("runStatus"), r.Kind),
 				Detail: showRecordSummary(r),
 				Color:  a.ui.nounColorName(r.Kind),
 			})
@@ -454,10 +445,7 @@ func (u *uiState) nounColorName(kind string) string {
 }
 
 func (a *App) showRef() domain.Ref {
-	f, ok := a.factsOf(pageShow)
-	if !ok {
-		return domain.Ref{}
-	}
+	f, _ := a.factsOf(pageShow)
 	return domain.Ref{Kind: f.Extra["refKind"], ID: f.Extra["refId"]}
 }
 
@@ -487,9 +475,7 @@ func (a *App) openProjectReview(id string) dispatch.Result {
 		a.openRecordShow(ref)
 		return dispatch.Result{Message: "Opened project record"}
 	}
-	if a.ui.tasksModalOpen() {
-		a.closeTasksModal()
-	}
+	a.closeInlineModal()
 	a.pushNavHistory()
 	a.openHostedPage(pageProject, page.OpenRecord{Ref: ref, From: string(a.ui.currentPage())})
 	return dispatch.Result{Message: "Page -> Project Review"}

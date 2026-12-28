@@ -1,5 +1,82 @@
 [
 {
+  "version": "v0.3.189",
+  "date": "2026-12-28",
+  "summary": "[[Quick Checklist Modal]] opens a fresh checklist anywhere with `alt+c`, [[Inline Slash Commands]] run pickers with `/` inside task and checklist editors, and [[Action Badges on Record Views]] add focusable, clickable buttons to Record Show pages",
+  "changes": [
+    {
+      "text": "[[Quick Checklist Modal]] opens a fresh, noise-free checklist anywhere with `alt+c` directly in insert mode (`ui.checklist_modal_auto_insert`) without changing or inheriting filters from the page below",
+      "where": "Any page (for example Tasks {page:tasks} or Checklists {page:checklists})",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "alt+c",
+          "does": "opens a new checklist modal in insert mode on its first item (`enter` adds the next item, `tab`/`shift+tab` indents)"
+        },
+        {
+          "key": "esc",
+          "does": "commits the item into normal mode (`space` cycles state, `s` picks state, `S` edits custom states, `r` renames the title)"
+        },
+        {
+          "key": "esc",
+          "does": "closes the modal and leaves the page below untouched (`q` or `alt+c` also closes it)"
+        }
+      ],
+      "expect": "A new checklist opens in an overlay that ignores the search, tag, and project filters of the page below; turning `ui.checklist_modal_auto_insert` off opens it in normal mode, and `checklist.new_modal` with an `id` opens an existing list at its first row.",
+      "setting": "ui.checklist_modal_auto_insert",
+      "feature": "Checklists"
+    },
+    {
+      "text": "[[Inline Slash Commands]] lets you type `/` inside Tasks or Checklists inline editors to run `/status`, `/states`, `/priority`, `/today`, `/tags`, `/project`, `/title`, or `/fields` (`ui.input_prefixes`)",
+      "where": "Inline editors on Tasks ({page:tasks}), the Tasks modal, Checklists ({page:checklists}), or the `alt+c` checklist modal",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "A",
+          "does": "starts editing the focused task inline (or press `alt+c` to edit a new checklist item)"
+        },
+        {
+          "does": "type `/` followed by a command (`/status`, `/priority`, `/today`, `/tags`, `/project`, or `/fields`; checklists also support `/state`, `/states`, and `/title`)"
+        },
+        {
+          "key": "enter",
+          "does": "strips the `/command` token, saves the text, and opens the picker or toggles Today"
+        }
+      ],
+      "expect": "The slash command runs immediately without leaving `/…` in the title, and closing the opened picker returns you to the list or modal.",
+      "setting": "ui.input_prefixes",
+      "feature": "Slash Commands"
+    },
+    {
+      "text": "[[Action Badges on Record Views]] shows keyboard-focusable and mouse-clickable action buttons on Record Show pages (`ui.action_badges`) for generic records, tasks, files, repos, and worktrees",
+      "where": "Any Record Show page (`g o` from Tasks {page:tasks}, Files {page:files}, Repos {page:repos}, Worktrees {page:worktrees}, or Data {page:data})",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "g o",
+          "does": "opens the focused task's Show page with its row of action badges (`s Cycle Status`, `+ Subtask`, `t d Today`, `a Agent`, `e Edit`, `@ Projects`, `# Tags`, `; Actions…`)"
+        },
+        {
+          "key": "k",
+          "does": "from the top row, steps into the dot strip if shown; press `k` again to focus the action badges"
+        },
+        {
+          "key": "l",
+          "does": "moves across badges (`h` moves left)"
+        },
+        {
+          "key": "enter",
+          "does": "runs the focused badge (`space` or clicking any badge also runs it; `j` or `esc` leaves the bar)"
+        }
+      ],
+      "expect": "Action badges focus cleanly with keyboard or mouse and run their bound actions on the shown record; turning `ui.action_badges` off falls back to muted key hints.",
+      "setting": "ui.action_badges",
+      "feature": "Action Badges"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.188",
   "date": "2026-12-28",
   "summary": "[[t Cycle Menu]] cycles pages (`t t`), subtabs (`t s`), views (`t v`), and cards (`t f`) on every page, and moves single-key `t` actions to `t …` chords",

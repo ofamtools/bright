@@ -125,7 +125,7 @@ func (a *App) pushDialog(kind overlayKind, spec page.Spec, answer func(any)) {
 }
 
 func isPreservedModal(kind overlayKind) bool {
-	return kind == overlayAbout || kind == overlayTasks || kind == overlayToday
+	return kind == overlayAbout || kind == overlayTasks || kind == overlayToday || kind == overlayChecklist
 }
 
 func (a *App) showDialog(d dialog, nest bool) {

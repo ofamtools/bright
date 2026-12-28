@@ -670,7 +670,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	case "insert_above":
 		return p.insertRelative(true, s)
 	case "commit":
-		return p.b.commitEditWithTrim(p.visible(s), true)
+		return p.b.commitEditWithTrim(p.visible(s), c.Arg != "keep")
 	case "edit_space":
 		p.b.insertSpace()
 	case "commit_and_new":

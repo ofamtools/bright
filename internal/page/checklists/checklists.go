@@ -7,6 +7,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"iter"
 	"slices"
 	"strings"
 
@@ -22,6 +23,8 @@ import (
 var (
 	//go:embed views/frame.json
 	frameView []byte
+	//go:embed views/modal.json
+	modalView []byte
 	//go:embed views/lists.json
 	listsView []byte
 	//go:embed views/items.json
@@ -40,7 +43,7 @@ const (
 // Page holds the Checklists page's strictly private state.
 type Page struct {
 	frame, lists, items *declarative.Host // the page around the two panels, the sidebar, and the items
-	listsFocus          bool
+	modal, listsFocus   bool
 	selectedListID      string
 	scrolloff           int
 	texts               []declarative.Painter // of the last reading of items, one for each line
@@ -55,20 +58,27 @@ type Page struct {
 	pendingAbove   bool
 }
 
-// Spec registers the Checklists page and its page-local keys with the shell.
-func Spec() page.Spec { return page.Spec{New: newPage, Keys: pageKeys()} }
+// Spec registers the full Checklists page with the shell.
+func Spec() page.Spec { full, _ := Specs(); return full }
 
-func newPage() page.Page {
-	p := &Page{listsFocus: true, editBuf: textedit.New("")}
+// Specs returns the full Checklists page and the noise-free Checklist modal.
+func Specs() (full, modal page.Spec) {
+	return page.Spec{New: func() page.Page { return newPage(false) }, Keys: pageKeys()},
+		page.Spec{New: func() page.Page { return newPage(true) }, Keys: modalKeys()}
+}
+
+func newPage(modal bool) page.Page {
+	p := &Page{modal: modal, listsFocus: !modal, editBuf: textedit.New("")}
 	p.assemble()
 	return p
 }
 
 func (p *Page) assemble() {
-	p.frame = declarative.New(declarative.Spec{
-		View: frameView, Arrange: presenter.NewList, Read: p.readFrame,
-		Painters: map[string]declarative.Painter{"lists": inside(&p.lists), "items": inside(&p.items), "hints": p.drawHints},
-	})
+	view, painters := frameView, map[string]declarative.Painter{"lists": inside(&p.lists), "items": inside(&p.items), "hints": p.drawHints}
+	if p.modal {
+		view, painters = modalView, map[string]declarative.Painter{"items": inside(&p.items), "field": p.drawField}
+	}
+	p.frame = declarative.New(declarative.Spec{View: view, Arrange: presenter.NewList, Read: p.readFrame, Painters: painters})
 	p.lists = declarative.New(declarative.Spec{
 		View: listsView, Arrange: presenter.NewList, Read: p.readLists, Chrome: 4, Margin: true, Stays: true,
 		Painters: map[string]declarative.Painter{"title": p.drawTitle},
@@ -80,14 +90,32 @@ func (p *Page) assemble() {
 	})
 }
 
-func pageKeys() []page.Key {
+func sharedKeys() []page.Key {
+	cmd := func(name, mode, when, act, arg string) page.Key {
+		return page.Key{Name: name, Mode: mode, When: when, EndsCount: mode == "normal", Intent: page.Command{Name: act, Arg: arg}}
+	}
 	return []page.Key{
-		// Normal mode: page-wide checklist actions
-		{Name: "N", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "new_list"}},
-		{Name: "S", Mode: "normal", When: "hasList", EndsCount: true, Intent: page.Command{Name: "edit_states"}},
-		{Name: "E", Mode: "normal", When: "hasList", EndsCount: true, Intent: page.Command{Name: "edit_states"}},
+		cmd("S", "normal", "hasList", "edit_states", ""), cmd("E", "normal", "hasList", "edit_states", ""),
+		cmd("o", "normal", "!listsFocus && hasList", "insert_item_below", ""), cmd("O", "normal", "!listsFocus && hasList", "insert_item_above", ""),
+		cmd("i", "normal", "!listsFocus && hasList", "edit_item", "i"), cmd("A", "normal", "!listsFocus && hasList", "edit_item", "A"),
+		cmd("enter", "normal", "!listsFocus && hasList", "edit_item", "enter"),
+		cmd("tab", "normal", "!listsFocus && hasItem", "indent_item", ""), cmd("backtab", "normal", "!listsFocus && hasItem", "outdent_item", ""),
+		{Name: "space", Mode: "normal", When: "!listsFocus && hasItem", EndsCount: true, Intent: page.Command{Name: "cycle_state", N: 1}},
+		{Name: "x", Mode: "normal", When: "!listsFocus && hasItem", EndsCount: true, Intent: page.Command{Name: "cycle_state", N: 1}},
+		{Name: "X", Mode: "normal", When: "!listsFocus && hasItem", EndsCount: true, Intent: page.Command{Name: "cycle_state", N: -1}},
+		cmd("s", "normal", "!listsFocus && hasItem", "pick_state", ""),
+		cmd(">", "normal", "!listsFocus && hasItem", "indent_item", ""), cmd("<", "normal", "!listsFocus && hasItem", "outdent_item", ""),
+		cmd("esc", "insert", "listEditing", "commit_list", ""), cmd("enter", "insert", "listEditing", "commit_list_enter", ""),
+		cmd("esc", "insert", "statesEditing", "cancel_states", ""), cmd("enter", "insert", "statesEditing", "commit_states", ""),
+		cmd("esc", "insert", "itemEditing", "commit_item", ""),
+		cmd("enter", "insert", "itemEditing && pasting", "edit_space", ""), cmd("enter", "insert", "itemEditing && !pasting", "commit_item_and_new", ""),
+		cmd("tab", "insert", "itemEditing", "indent_item", ""), cmd("backtab", "insert", "itemEditing", "outdent_item", ""),
+	}
+}
 
-		// Normal mode: Checklists sidebar focused
+func pageKeys() []page.Key {
+	return append([]page.Key{
+		{Name: "N", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "new_list"}},
 		{Name: "tab", Mode: "normal", When: "listsFocus && hasList", EndsCount: true, Intent: page.Command{Name: "switch_panel"}},
 		{Name: "n", Mode: "normal", When: "listsFocus", EndsCount: true, Intent: page.Command{Name: "new_list"}},
 		{Name: "r", Mode: "normal", When: "listsFocus && hasList", EndsCount: true, Intent: page.Command{Name: "rename_list", Arg: "A"}},
@@ -95,38 +123,21 @@ func pageKeys() []page.Key {
 		{Name: "A", Mode: "normal", When: "listsFocus && hasList", EndsCount: true, Intent: page.Command{Name: "rename_list", Arg: "A"}},
 		{Name: "enter", Mode: "normal", When: "listsFocus && hasList", EndsCount: true, Intent: page.Command{Name: "focus_items"}},
 		{Name: "d", Mode: "normal", When: "listsFocus && hasList", EndsCount: true, Intent: page.Command{Name: "delete_focused"}},
-
-		// Normal mode: Items outliner focused (matches Tasks tree: tab/backtab indent/outdent!)
-		{Name: "o", Mode: "normal", When: "!listsFocus && hasList", EndsCount: true, Intent: page.Command{Name: "insert_item_below"}},
-		{Name: "O", Mode: "normal", When: "!listsFocus && hasList", EndsCount: true, Intent: page.Command{Name: "insert_item_above"}},
-		{Name: "i", Mode: "normal", When: "!listsFocus && hasList", EndsCount: true, Intent: page.Command{Name: "edit_item", Arg: "i"}},
-		{Name: "A", Mode: "normal", When: "!listsFocus && hasList", EndsCount: true, Intent: page.Command{Name: "edit_item", Arg: "A"}},
-		{Name: "enter", Mode: "normal", When: "!listsFocus && hasList", EndsCount: true, Intent: page.Command{Name: "edit_item", Arg: "enter"}},
-		{Name: "tab", Mode: "normal", When: "!listsFocus && hasItem", EndsCount: true, Intent: page.Command{Name: "indent_item"}},
-		{Name: "backtab", Mode: "normal", When: "!listsFocus && hasItem", EndsCount: true, Intent: page.Command{Name: "outdent_item"}},
 		{Name: "tab", Mode: "normal", When: "!listsFocus && hasList && !hasItem", EndsCount: true, Intent: page.Command{Name: "switch_panel"}},
-		{Name: "space", Mode: "normal", When: "!listsFocus && hasItem", EndsCount: true, Intent: page.Command{Name: "cycle_state", N: 1}},
-		{Name: "x", Mode: "normal", When: "!listsFocus && hasItem", EndsCount: true, Intent: page.Command{Name: "cycle_state", N: 1}},
-		{Name: "X", Mode: "normal", When: "!listsFocus && hasItem", EndsCount: true, Intent: page.Command{Name: "cycle_state", N: -1}},
-		{Name: "s", Mode: "normal", When: "!listsFocus && hasItem", EndsCount: true, Intent: page.Command{Name: "pick_state"}},
-		{Name: ">", Mode: "normal", When: "!listsFocus && hasItem", EndsCount: true, Intent: page.Command{Name: "indent_item"}},
-		{Name: "<", Mode: "normal", When: "!listsFocus && hasItem", EndsCount: true, Intent: page.Command{Name: "outdent_item"}},
+	}, sharedKeys()...)
+}
 
-		// Insert mode: inline checklist rename
-		{Name: "esc", Mode: "insert", When: "listEditing", Intent: page.Command{Name: "commit_list"}},
-		{Name: "enter", Mode: "insert", When: "listEditing", Intent: page.Command{Name: "commit_list_enter"}},
-
-		// Insert mode: inline custom states editor
-		{Name: "esc", Mode: "insert", When: "statesEditing", Intent: page.Command{Name: "cancel_states"}},
-		{Name: "enter", Mode: "insert", When: "statesEditing", Intent: page.Command{Name: "commit_states"}},
-
-		// Insert mode: inline item text outliner editing (exact Tasks tree parity)
-		{Name: "esc", Mode: "insert", When: "itemEditing", Intent: page.Command{Name: "commit_item"}},
-		{Name: "enter", Mode: "insert", When: "itemEditing && pasting", Intent: page.Command{Name: "edit_space"}},
-		{Name: "enter", Mode: "insert", When: "itemEditing && !pasting", Intent: page.Command{Name: "commit_item_and_new"}},
-		{Name: "tab", Mode: "insert", When: "itemEditing", Intent: page.Command{Name: "indent_item"}},
-		{Name: "backtab", Mode: "insert", When: "itemEditing", Intent: page.Command{Name: "outdent_item"}},
+func modalKeys() []page.Key {
+	bound := func(name, act string) page.Key {
+		return page.Key{Name: name, Mode: "normal", Intent: page.Command{Name: "bound", Arg: act}}
 	}
+	return append([]page.Key{
+		{Name: "esc", Mode: "normal", Intent: page.Command{Name: "close"}}, {Name: "q", Mode: "normal", Intent: page.Command{Name: "close"}},
+		{Name: "alt+c", Mode: "normal", Intent: page.Command{Name: "close"}},
+		{Name: "r", Mode: "normal", When: "hasList", EndsCount: true, Intent: page.Command{Name: "rename_list", Arg: "A"}},
+		bound("e", "record.set"), bound("d", "record.delete"), bound("*", "record.toggle_star"),
+		bound(";", "ui.actions.open"), bound(":", "ui.palette.open"), bound("?", "ui.help.open"),
+	}, sharedKeys()...)
 }
 
 // Facts describes the Checklists page's live state for the shell.
@@ -135,6 +146,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	active, hasList := p.activeList(lists)
 	f := page.Facts{
 		Editing: p.editing != editNone, Badge: page.Badge{Text: "☑ Checklists", Color: "emerald"}, ModeFor: "*", Extra: map[string]string{},
+	}
+	if p.modal {
+		f.ModeFor = "" // nothing filters here, so no match of the page below is marked either
 	}
 	of, panel := p.items, "checklist_item"
 	if p.isListsFocused(lists) {
@@ -224,6 +238,10 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	active, hasList := p.activeList(lists)
 	items := p.visibleItems(s)
 	switch c.Name {
+	case "close":
+		return append(p.commitCurrentEdit(lists, items, false, s), page.Close{})
+	case "bound":
+		return []page.Effect{page.Bound{Action: c.Arg}}
 	case "new_list":
 		effects := p.commitCurrentEdit(lists, items, false, s)
 		p.pendingAbove = false
@@ -243,7 +261,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		}
 		return nil
 	case "commit_item":
-		return p.commitItemEdit(items, true, s)
+		return p.commitItemEdit(items, c.Arg != "keep", s)
 	case "commit_item_and_new":
 		if !s.Flag("ui.checklists_keep_spacers", true) && p.editing == editItemText && p.editCreated && strings.TrimSpace(p.editBuf.String()) == "" {
 			return p.commitItemEdit(items, true, s)
@@ -375,8 +393,8 @@ func (p *Page) jumpRoot(delta int, s page.Snapshot) {
 
 func (p *Page) stepPanel(step int, s page.Snapshot) []page.Effect {
 	lists := p.visibleLists(s)
-	if len(lists) == 0 || step == 0 {
-		p.listsFocus = p.listsFocus || len(lists) == 0
+	if p.modal || len(lists) == 0 || step == 0 {
+		p.listsFocus = !p.modal && (p.listsFocus || len(lists) == 0)
 		return nil
 	}
 	p.listsFocus = step < 0
@@ -391,7 +409,7 @@ func (p *Page) stepPanel(step int, s page.Snapshot) []page.Effect {
 func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 	lists := p.visibleLists(s)
 	switch {
-	case in.Kind == "list_row":
+	case !p.modal && in.Kind == "list_row":
 		p.listsFocus = true
 		p.turnTo(max(0, min(in.Index, len(lists)-1)), s)
 		p.settle(s)
@@ -404,7 +422,7 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 		if in.Double {
 			return p.command(page.Command{Name: "cycle_state", N: 1}, s)
 		}
-	case in.Kind == "region" && in.ID == "lists":
+	case !p.modal && in.Kind == "region" && in.ID == "lists":
 		p.listsFocus = true
 	case in.Kind == "region" && in.ID == "items" && len(lists) > 0:
 		p.listsFocus = false
@@ -416,9 +434,10 @@ func (p *Page) show(rec domain.Record, s page.Snapshot) {
 	if rec.Ref().IsZero() {
 		return
 	}
+	p.clearEdit()
 	lists := p.visibleLists(s)
 	if i := indexOf(lists, rec.ID); rec.Kind == "checklist" && i >= 0 {
-		p.listsFocus = true
+		p.listsFocus = !p.modal
 		p.turnTo(i, s)
 	}
 	cid := strings.TrimSpace(rec.StringProp("checklistId"))
@@ -435,28 +454,43 @@ func (p *Page) show(rec domain.Record, s page.Snapshot) {
 	p.settle(s)
 }
 
-func (p *Page) isListsFocused(lists []domain.Record) bool { return len(lists) == 0 || p.listsFocus }
+func (p *Page) isListsFocused(lists []domain.Record) bool {
+	return !p.modal && (len(lists) == 0 || p.listsFocus)
+}
+
+// records are those of a noun that the page is about. The search, the tag and the project are
+// filters of the page below the modal, so the modal shows its checklist whatever they say.
+func (p *Page) records(kind string, s page.Snapshot) iter.Seq[domain.Record] {
+	if p.modal {
+		return slices.Values(s.Find(kind, ""))
+	}
+	return s.Records(kind)
+}
+
+// search is the text that filters the page. The modal has none, see records.
+func (p *Page) search(s page.Snapshot) string {
+	if p.modal {
+		return ""
+	}
+	return strings.TrimSpace(s.Search())
+}
 
 func (p *Page) visibleLists(s page.Snapshot) []domain.Record {
-	all := slices.SortedStableFunc(s.Records("checklist"), byOrder)
-	if strings.TrimSpace(s.Search()) == "" {
+	all := slices.SortedStableFunc(p.records("checklist", s), byOrder)
+	if p.search(s) == "" {
 		return all
 	}
-	allItems := slices.Collect(s.Records("checklist_item"))
 	listMatchesItem := make(map[string]bool)
-	for _, it := range allItems {
+	for it := range p.records("checklist_item", s) {
 		if itemMatchesSearch(it, s) {
 			listMatchesItem[strings.TrimSpace(it.StringProp("checklistId"))] = true
 		}
 	}
-	out := make([]domain.Record, 0, len(all))
-	for _, cl := range all {
+	return slices.DeleteFunc(all, func(cl domain.Record) bool {
 		// What is being typed or made stays, whatever it says so far.
-		if listMatchesSearch(cl, s) || listMatchesItem[cl.ID] || p.editing != editNone && cl.ID == p.selectedListID {
-			out = append(out, cl)
-		}
-	}
-	return out
+		typed := p.editing != editNone && cl.ID == p.selectedListID
+		return !typed && !listMatchesItem[cl.ID] && !listMatchesSearch(cl, s)
+	})
 }
 
 func listMatchesSearch(cl domain.Record, s page.Snapshot) bool {
@@ -506,7 +540,7 @@ func (p *Page) allItemsFor(active domain.Record, s page.Snapshot) []domain.Recor
 		return nil
 	}
 	var raw []domain.Record
-	for it := range s.Records("checklist_item") {
+	for it := range p.records("checklist_item", s) {
 		if strings.TrimSpace(it.StringProp("checklistId")) == active.ID {
 			raw = append(raw, it)
 		}
@@ -521,19 +555,13 @@ func (p *Page) baseItemsFor(active domain.Record, s page.Snapshot) []domain.Reco
 		return nil
 	}
 	ordered := p.allItemsFor(active, s)
-	q := strings.TrimSpace(s.Search())
+	q := p.search(s)
 	if q == "" || listMatchesSearch(active, s) {
 		return ordered
 	}
 	if p.editing == editItemText && p.editID != "" {
 		matcher := domain.CompileFilterMode(s.FilterMode("*"), q)
-		return domain.FilterRecordsWithImmunity(
-			ordered,
-			matcher,
-			"title",
-			"parentId",
-			domain.FilterImmunity{Editing: true, ActiveID: p.editID},
-		)
+		return domain.FilterRecordsWithImmunity(ordered, matcher, "title", "parentId", domain.FilterImmunity{Editing: true, ActiveID: p.editID})
 	}
 	return slices.DeleteFunc(ordered, func(it domain.Record) bool { return !itemMatchesSearch(it, s) })
 }
@@ -544,11 +572,8 @@ func (p *Page) progressFor(listRec domain.Record, s page.Snapshot) (done, total 
 	}
 	states := ParseStates(listRec)
 	keepSpacers := s.Flag("ui.checklists_keep_spacers", true)
-	for it := range s.Records("checklist_item") {
-		if strings.TrimSpace(it.StringProp("checklistId")) != listRec.ID {
-			continue
-		}
-		if keepSpacers && isBlank(it) {
+	for it := range p.records("checklist_item", s) {
+		if strings.TrimSpace(it.StringProp("checklistId")) != listRec.ID || keepSpacers && isBlank(it) {
 			continue
 		}
 		total++
@@ -571,7 +596,7 @@ func (p *Page) settle(s page.Snapshot) {
 	} else if len(lists) > 0 {
 		p.selectedListID = lists[p.lists.At()].ID
 	} else {
-		p.selectedListID, p.listsFocus = "", true
+		p.selectedListID, p.listsFocus = "", !p.modal
 	}
 	if p.pendingFocusID != "" && len(lists) > 0 {
 		p.expandAncestors(p.pendingFocusID, s)

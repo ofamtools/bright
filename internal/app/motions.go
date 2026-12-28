@@ -213,8 +213,8 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 	case overlayHelp:
 		n := len(a.helpBindings(facts))
 		return list(a.ui.overlayCursor(), n, overlayVisibleRows(boxH, n, 3))
-	case overlayTasks:
-		return a.modalMotion(overlayTasks, tasks.ModalBox(render.Rect{X: 0, Y: 1, W: sw, H: body}, newPageSnapshot(a)).H)
+	case overlayTasks, overlayChecklist:
+		return a.modalMotion(a.ui.currentOverlay(), tasks.ModalBox(render.Rect{X: 0, Y: 1, W: sw, H: body}, newPageSnapshot(a)).H)
 	}
 	if a.ui.onPage(pagePrototypes) {
 		return a.prototypeTarget(body)

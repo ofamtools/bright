@@ -51,12 +51,9 @@ func (a *App) applyNavEntry(e navEntry) {
 		if !e.showRef.IsZero() {
 			a.tell(pageShow, page.OpenRecord{Ref: e.showRef, Restore: true})
 		}
-	case pageRelease:
-		a.tell(pageRelease, page.OpenRecord{Ref: e.showRef, Restore: true})
-		a.tell(pageRelease, page.Select{Index: e.idx})
-	case pageProject:
-		a.tell(pageProject, page.OpenRecord{Ref: e.showRef, Restore: true})
-		a.tell(pageProject, page.Select{Index: e.idx})
+	case pageRelease, pageProject:
+		a.tell(e.page, page.OpenRecord{Ref: e.showRef, Restore: true})
+		a.tell(e.page, page.Select{Index: e.idx})
 	case pageCustom:
 		if e.customPageID != "" {
 			if rec, ok := a.lib.storedRecord(domain.Ref{Kind: "page", ID: e.customPageID}); ok {

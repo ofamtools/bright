@@ -1,0 +1,16 @@
+{"ID": "checklists.modal", "Shape": "page",
+ "Root": {"use": "box", "args": {"border": "rounded", "tone": "focus", "fill": "surface"}, "children": [
+   {"use": "rows", "args": {"tracks": ["auto", "*", 1]}, "children": [
+     {"use": "box", "children": [
+       {"use": "box", "when": "titleEditing && live", "args": {"fill": "surfaceHi", "minH": 2, "pad": [0, 1, 0, 1]}, "children": [
+         {"use": "grid", "args": {"tracks": [1, "*"]}, "children": [{"use": "text", "args": {"text": "▌", "tone": "focus", "repeat": true, "wrap": true}}]},
+         {"use": "rows", "args": {"tracks": [1, 1], "pad": [0, 1, 0, 2]}, "children": [
+           {"use": "grid", "args": {"tracks": ["auto", "*"]}, "children": [
+             {"use": "text", "args": {"text": "Title: ", "tone": "emerald", "weight": "bold"}},
+             {"use": "canvas", "args": {"name": "field"}}]},
+           {"use": "text", "args": {"text": "enter save · esc done", "tone": "muted", "weight": "italic"}}]}]}]},
+     {"use": "box", "args": {"pad": [0, 1, 0, 1]}, "children": [
+       {"use": "canvas", "args": {"name": "items"}}]},
+     {"use": "box", "args": {"pad": [0, 1, 0, 1]}, "children": [
+       {"use": "text", "when": "editing", "args": {"text": "enter add item · tab/S-tab indent · / commands · esc normal", "tone": "muted"}},
+       {"use": "text", "when": "!editing", "args": {"text": "o/enter edit · space cycle · s state · S states · r rename · tab/S-tab indent · esc close", "tone": "muted"}}]}]}]}}

@@ -19,6 +19,7 @@ import (
 	"bright/internal/page/list"
 	"bright/internal/page/navstage"
 	"bright/internal/page/searchbox"
+	"bright/internal/page/show/actionbar"
 	"bright/internal/render"
 	"bright/internal/tui/presenter"
 	"bright/internal/tui/value"
@@ -47,26 +48,27 @@ type Page struct {
 	nounShowViews   map[string]string
 	cursor          list.List
 	search          *searchbox.Box
-	dotBar          bool          // the dots in the head have the focus
+	head            actionbar.Bar // head containers: action badges and dot strip
 	rail            navstage.Rail // the list of sections, with a view of the template nav
 	kept            []int         // where the spots that pass the filter are among all of them
 
-	graph             page.Graph
-	bound             view.Bound
-	crumb             string
-	resolvedSource    string
-	viewCache         view.Cache
-	schemas           []domain.NounSchema
-	schemasByKind     map[string]domain.NounSchema
-	schemasEpoch      int64
-	schemasLoaded     bool
-	loadedRef         domain.Ref
-	loadedEpoch       int64
-	loadedDepth       int
-	loadedNounDefault bool
-	loadedFilter      string
-	loadedDirty       int64
-	loaded            bool
+	graph              page.Graph
+	bound              view.Bound
+	crumb              string
+	resolvedSource     string
+	viewCache          view.Cache
+	schemas            []domain.NounSchema
+	schemasByKind      map[string]domain.NounSchema
+	schemasEpoch       int64
+	schemasLoaded      bool
+	loadedRef          domain.Ref
+	loadedEpoch        int64
+	loadedDepth        int
+	loadedNounDefault  bool
+	loadedActionBadges bool
+	loadedFilter       string
+	loadedDirty        int64
+	loaded             bool
 
 	drawGraph    page.Graph
 	drawBound    view.Bound
@@ -80,14 +82,19 @@ type Page struct {
 func Spec() page.Spec {
 	keys := []page.Key{
 		{Name: "enter", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "activate"}},
+		{Name: "space", Mode: "normal", When: "inActionBar", EndsCount: true, Intent: page.Command{Name: "activate"}},
 	}
 	for _, name := range []string{"k", "up"} {
 		keys = append(keys,
 			page.Key{Name: name, Mode: "normal", When: "atDotEdge && !counting", Intent: page.Command{Name: "reach_dots"}},
-			page.Key{Name: name, Mode: "normal", When: "inDotBar", EndsCount: true, Intent: page.Command{Name: "stay_in_dots"}})
+			page.Key{Name: name, Mode: "normal", When: "atActionEdge && !counting", Intent: page.Command{Name: "reach_actions"}},
+			page.Key{Name: name, Mode: "normal", When: "inDotBar", EndsCount: true, Intent: page.Command{Name: "stay_in_dots"}},
+			page.Key{Name: name, Mode: "normal", When: "inActionBar", EndsCount: true, Intent: page.Command{Name: "stay_in_actions"}})
 	}
 	for _, name := range []string{"j", "down"} {
-		keys = append(keys, page.Key{Name: name, Mode: "normal", When: "inDotBar", EndsCount: true, Intent: page.Command{Name: "leave_dots"}})
+		keys = append(keys,
+			page.Key{Name: name, Mode: "normal", When: "inDotBar", EndsCount: true, Intent: page.Command{Name: "leave_dots"}},
+			page.Key{Name: name, Mode: "normal", When: "inActionBar", EndsCount: true, Intent: page.Command{Name: "leave_actions"}})
 	}
 	for _, name := range []string{"backspace", "ctrl+o", "alt+o", "ctrl+shift+o"} {
 		keys = append(keys, page.Key{Name: name, Mode: "normal", EndsCount: true, Intent: page.Command{Name: "back"}})
@@ -112,9 +119,9 @@ func (p *Page) initHost() {
 		Do:    func(page.Intent, page.Snapshot) ([]page.Effect, bool) { return nil, true },
 		Painters: map[string]declarative.Painter{
 			"rail": func(at declarative.Place) {
-				onBar := p.dotBar && hasDotBar(at.Snapshot, p.drawGraph.Root, p.drawBound)
+				onDots, onActions, _ := p.head.DrawState(at.Snapshot, p.drawGraph.Root, p.drawBound)
 				if secs := p.drawBound.Sections(); p.rail.Shown() && len(secs) > 0 {
-					p.rail.Draw(at.Canvas.Screen, at.Rect, navItems(secs, at.Canvas.Palette), sectionAt(secs, p.cursor.At(p.drawBound.Len())), at.Canvas.Live && !onBar, at.Canvas.Palette)
+					p.rail.Draw(at.Canvas.Screen, at.Rect, navItems(secs, at.Canvas.Palette), sectionAt(secs, p.cursor.At(p.drawBound.Len())), at.Canvas.Live && !onDots && !onActions, at.Canvas.Palette)
 				}
 			},
 			"body": p.drawBody,
@@ -169,11 +176,12 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 
 func (p *Page) drawBody(at declarative.Place) {
 	c, s, g, b, pal := at.Canvas, at.Snapshot, p.drawGraph, p.drawBound, at.Canvas.Palette
-	onBar := p.dotBar && hasDotBar(s, g.Root, b)
+	onBar, onActions, actionIdx := p.head.DrawState(s, g.Root, b)
 	dots, opts := s.Dots(g.Root)
 	f := view.Frame{
 		Screen: c.Screen, Area: at.Rect, Palette: pal, Cursor: p.cursor.At(b.Len()),
-		Live: c.Live && !onBar && !p.rail.Focused(), DotBar: c.Live && onBar, Inset: c.Inset, Dots: dots, DotOptions: opts,
+		Live: c.Live && !onBar && !onActions && !p.rail.Focused(), DotBar: c.Live && onBar,
+		Actions: view.ActionFocus{Active: c.Live && onActions, Index: actionIdx}, Inset: c.Inset, Dots: dots, DotOptions: opts,
 	}
 	if dot, ok := s.FocusedDot(); ok {
 		f.FocusedDot = &dot
@@ -306,6 +314,7 @@ func (p *Page) fresh(s page.Snapshot) bool {
 		p.loadedEpoch == s.Epoch() &&
 		p.loadedDepth == p.depth(s) &&
 		p.loadedNounDefault == p.nounDefaultEnabled(s) &&
+		p.loadedActionBadges == s.Flag(actionbar.SettingActionBadges, true) &&
 		p.loadedFilter == p.filter(s) &&
 		p.loadedDirty == dirtyIn(s, p.ref).Stamp
 }
@@ -325,7 +334,7 @@ func (p *Page) refresh(s page.Snapshot) {
 	if at := p.cursor.At(p.bound.Len()); same && at >= files && at > 0 {
 		p.cursor.Select(at+len(filesOf(p.bound))-files, p.bound.Len()) // the files are above it
 	}
-	p.loadedRef, p.loadedEpoch, p.loadedDepth, p.loadedNounDefault, p.loaded = p.ref, ep, d, nd, true
+	p.loadedRef, p.loadedEpoch, p.loadedDepth, p.loadedNounDefault, p.loadedActionBadges, p.loaded = p.ref, ep, d, nd, s.Flag(actionbar.SettingActionBadges, true), true
 }
 
 // current is what refresh would keep, without keeping it.
@@ -446,10 +455,12 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			p.refresh(s)
 			p.rail.Reset()
 			p.toSection(in.Index)
-			return p.leaveDots()
+			return p.head.Leave()
 		case "row":
 			p.rail.Enter()
 			return p.selectRow(in.Index, s)
+		case "action":
+			return p.clickAction(in.Index, s)
 		case "crumb":
 			if in.ID == "back" {
 				return p.pop(s)
@@ -491,8 +502,8 @@ func (p *Page) open(in page.OpenRecord, s page.Snapshot) []page.Effect {
 		if !in.Ref.IsZero() {
 			p.ref = in.Ref
 		}
-		p.dotBar = false
 		p.loaded = false
+		p.head.Reset()
 		p.refresh(s)
 		return nil
 	}
@@ -513,7 +524,8 @@ func (p *Page) open(in page.OpenRecord, s page.Snapshot) []page.Effect {
 	if p.ref != in.Ref {
 		p.search.Do(page.Search{Op: "clear"})
 	}
-	p.ref, p.dotBar, p.loaded = in.Ref, false, false
+	p.ref, p.loaded = in.Ref, false
+	p.head.Reset()
 	p.rail.Reset()
 	p.cursor.Reset()
 	p.refresh(s)
@@ -575,7 +587,8 @@ func (p *Page) pop(s page.Snapshot) []page.Effect {
 			m := len(p.stackOverrides) - 1
 			p.viewOverride, p.stackOverrides = p.stackOverrides[m], p.stackOverrides[:m]
 		}
-		p.dotBar, p.loaded = false, false
+		p.loaded = false
+		p.head.Reset()
 		p.rail.Reset()
 		p.search.Do(page.Search{Op: "clear"})
 		p.cursor.Reset()

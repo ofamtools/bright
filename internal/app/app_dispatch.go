@@ -94,92 +94,68 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 				return dispatch.Result{Message: "Page -> " + label}, true, nil
 			}
 		}
-		if target == string(pageFiles) {
+		switch pageID(target) {
+		case pageFiles:
 			a.switchPage(pageFiles)
 			return dispatch.Result{Message: "Page -> File Picker Prototypes"}, true, nil
-		}
-		if target == string(pageEditor) {
+		case pageEditor:
 			a.switchPage(pageEditor)
 			return dispatch.Result{Message: "Page -> Editor"}, true, nil
-		}
-		if target == string(pageReplay) {
+		case pageReplay:
 			a.switchPage(pageReplay)
 			return dispatch.Result{Message: "Page -> Replay Player & Editor"}, true, nil
-		}
-		if target == string(pageActivity) {
+		case pageActivity:
 			a.switchPage(pageActivity)
 			return dispatch.Result{Message: "Page -> Activity & Background History"}, true, nil
-		}
-		if target == string(pagePrompts) {
+		case pagePrompts:
 			a.switchPage(pagePrompts)
 			return dispatch.Result{Message: "Page -> Saved Prompts"}, true, nil
-		}
-		if target == string(pageToday) {
+		case pageToday:
 			a.switchPage(pageToday)
 			return dispatch.Result{Message: "Page -> Today"}, true, nil
-		}
-		if target == string(pageLanes) {
+		case pageLanes:
 			return a.openPipelineTab(pageLanes), true, nil
-		}
-		if target == string(pageCoordination) {
+		case pageCoordination:
 			return a.openWorkTab(pageCoordination), true, nil
-		}
-		if target == string(pageQueues) || target == string(pageDirty) || target == string(pageWorktrees) || target == string(pageRepos) {
+		case pageQueues, pageDirty, pageWorktrees, pageRepos:
 			return a.openWorkTab(pageID(target)), true, nil
-		}
-		if target == string(pageWhatsNew) {
+		case pageWhatsNew:
 			return a.openWhatsNew(), true, nil
-		}
-		if target == string(pageMyQuestions) {
+		case pageMyQuestions:
 			a.switchPage(pageMyQuestions)
 			return dispatch.Result{Message: "Page -> My questions"}, true, nil
-		}
-		if target == string(pageByPane) {
+		case pageByPane:
 			return a.openByPane(), true, nil
-		}
-		if target == string(pagePulls) {
+		case pagePulls:
 			return a.openPulls(), true, nil
-		}
-		if target == string(pageNoise) {
+		case pageNoise:
 			return a.openNoise(), true, nil
-		}
-		if target == string(pageNouns) {
+		case pageNouns:
 			return a.openNouns(), true, nil
-		}
-		if target == string(pageTags) {
+		case pageTags:
 			return a.openTags(), true, nil
-		}
-		if target == string(pageResult) {
+		case pageResult:
 			a.switchPage(pageResult)
 			a.openKept()
 			return dispatch.Result{Message: "Page -> Result"}, true, nil
-		}
-		if target == string(pageSystem) {
+		case pageSystem:
 			return a.openSystem(""), true, nil
-		}
-		if target == string(pageAudio) {
+		case pageAudio:
 			return a.openAudio(""), true, nil
-		}
-		if target == string(pageHelpers) {
+		case pageHelpers:
 			return a.openHelpers(), true, nil
-		}
-		if target == string(pageReleases) {
+		case pageReleases:
 			return a.openReleases(), true, nil
-		}
-		if target == string(pageProject) {
+		case pageProject:
 			return a.openProjectReview(domain.FormatValue(args["id"])), true, nil
-		}
-		if target == string(pageBranches) {
+		case pageBranches:
 			return a.openBranches(nil), true, nil
-		}
-		if target == string(pageTopics) {
+		case pageTopics:
 			return a.openTopics(), true, nil
-		}
-		if target == string(pageSchedules) {
+		case pageSchedules:
 			a.switchPage(pageSchedules)
 			return dispatch.Result{Message: "Page -> Schedules"}, true, nil
-		}
-		if target == string(pageChecklists) {
+		case pageChecklists:
 			a.switchPage(pageChecklists)
 			return dispatch.Result{Message: "Page -> Checklists (N new · S states · o item · space cycle)"}, true, nil
 		}
@@ -278,6 +254,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "ui.page.checklists", "checklist.open_page":
 		a.switchPage(pageChecklists)
 		return dispatch.Result{Message: "Page -> Checklists (N new · S states · o item · space cycle)"}, true, nil
+	case "checklist.new_modal":
+		return a.openNewChecklistModalAction(args)
 	case "ui.page.pin":
 		_, msg, err := a.togglePinPage(domain.FormatValue(args["page"]))
 		return dispatch.Result{Message: msg}, true, err
@@ -567,7 +545,11 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "checklist_item.fold":
 		state := strings.TrimSpace(domain.FormatValue(args["state"]))
 		itemID := strings.TrimSpace(domain.FormatValue(args["id"]))
-		a.tell(pageChecklists, checklists.Fold(state, itemID))
+		if a.ui.checklistModalOpen() {
+			a.tellModal(overlayChecklist, checklists.Fold(state, itemID))
+		} else {
+			a.tell(pageChecklists, checklists.Fold(state, itemID))
+		}
 		return dispatch.Result{}, true, nil
 	case "feed.toggle_signals":
 		a.tell(pageFeed, feed.Filter("signals"))

@@ -42,6 +42,29 @@
       ],
       "single": true,
       "surface": "window"
+    },
+    {
+      "id": "checklist.new_modal",
+      "noun": "checklist",
+      "verb": "new_modal",
+      "title": "New quick checklist modal",
+      "description": "Create an empty quick checklist (or open an existing one by id) in a noise-free modal ready for immediate typing.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "alt+c",
+      "shortLabel": "quick checklist",
+      "params": [
+        {
+          "targetKind": "checklist",
+          "name": "id",
+          "type": "ref"
+        },
+        {
+          "name": "title",
+          "type": "string"
+        }
+      ],
+      "surface": "window"
     }
   ]
 }

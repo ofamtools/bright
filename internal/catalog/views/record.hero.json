@@ -2,7 +2,7 @@
   "id": "record.hero",
   "title": "Record heading",
   "shape": "part",
-  "description": "The top of a record page: noun badge, title, status, link counts, projects, tags and the dot strip.",
+  "description": "The top of a record page: noun badge, title, status, link counts, projects, tags, focusable action badges, and the dot strip.",
   "layout": { "show": "stack", "parts": [
     { "name": "heading", "show": "line", "style": { "gap": 2 }, "parts": [
       { "name": "noun", "show": "badge", "text": "{icon|@icon} {kind}", "style": { "color": "{color|@color}", "bold": true, "upper": true } },
@@ -11,11 +11,22 @@
       { "name": "dirty", "show": "badge", "when": "{@dirty}", "text": "{@dirty} DIRTY", "style": { "color": "orange", "bold": true } }
     ]},
     { "name": "links", "show": "line", "style": { "gap": 2 }, "parts": [
-      { "name": "counts", "show": "text", "text": "{@linked} direct · {@nearby} 2-hop  │  e edit · @ projects · g c context · # tags · g r relate", "style": { "color": "muted" } },
+      { "name": "counts", "show": "text", "when": "!{@actionBadges}", "text": "{@linked} direct · {@nearby} 2-hop  │  e edit · @ projects · g c context · # tags · g r relate", "style": { "color": "muted" } },
+      { "name": "countsOnly", "show": "text", "when": "{@actionBadges}", "text": "{@linked} direct · {@nearby} 2-hop", "style": { "color": "muted" } },
       { "name": "badges", "show": "line", "parts": [
         { "name": "project", "show": "badge", "each": { "of": "projects" }, "text": "{icon|@icon} {@label}", "style": { "color": "{color|@color}", "bold": true, "max": 19 } },
         { "name": "tag", "show": "badge", "each": { "of": "tags" }, "text": "#{@name}", "style": { "color": "{@color}" } }
       ]}
+    ]},
+    { "name": "actions", "show": "line", "when": "{@actionBadges}", "style": { "gap": 1 }, "parts": [
+      { "name": "edit", "show": "button", "text": "e Edit", "on": { "enter": "record.set" }, "style": { "color": "cyan" } },
+      { "name": "projects", "show": "button", "text": "@ Projects", "on": { "enter": "project.assign" }, "style": { "color": "violet" } },
+      { "name": "context", "show": "button", "text": "g c Context", "on": { "enter": "context.attach" }, "style": { "color": "teal" } },
+      { "name": "tags", "show": "button", "text": "# Tags", "on": { "enter": "tag.set" }, "style": { "color": "amber" } },
+      { "name": "relate", "show": "button", "text": "g r Relate", "on": { "enter": "relation.add" }, "style": { "color": "blue" } },
+      { "name": "star", "show": "button", "text": "★ Star", "on": { "enter": "record.toggle_star" }, "style": { "color": "gold" } },
+      { "name": "pin", "show": "button", "text": "◈ Pin", "on": { "enter": "record.toggle_pin" }, "style": { "color": "emerald" } },
+      { "name": "more", "show": "button", "text": "; Actions…", "on": { "enter": "ui.actions.open" }, "style": { "color": "muted" } }
     ]},
     { "name": "dots", "show": "dots" }
   ]}
