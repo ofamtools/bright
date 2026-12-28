@@ -2,15 +2,19 @@ package branches
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/declarative"
 	"bright/internal/page/filelist"
 	"bright/internal/page/list"
 	"bright/internal/page/searchbox"
+	"bright/internal/render"
 )
 
 // The actions that this page asks the shell for.
@@ -40,9 +44,7 @@ func Spec() page.Spec {
 			keys = append(keys, key(name, "graph && !locked", page.Command{Name: walks[command]}))
 		}
 	}
-	return page.Spec{New: func() page.Page {
-		return &Page{walks: map[string]*Walker{}, search: searchbox.New()}
-	}, KeysFirst: true, Keys: append(keys,
+	return page.Spec{New: func() page.Page { return newPage() }, KeysFirst: true, Keys: append(keys,
 		key("esc", "!counting", page.Command{Name: "back"}),
 		key("0", "graph && !locked && !counting", page.Command{Name: "first"}),
 		key("w", "graph", page.Command{Name: "next large"}),
@@ -78,6 +80,10 @@ type wanted struct{ Source, Path, Label string }
 // Page keeps where you are in each repo that you looked at, and what the two lists show. It asks
 // git nothing: Facts say what it wants to have, and the shell hands it over.
 type Page struct {
+	host, commitsHost, filesHost, diffHost *declarative.Host
+	drawArea                               render.Rect
+	drawLive                               bool
+
 	in    page.ShowGraph
 	walks map[string]*Walker // by repo: you find each one as you left it
 	walk  *Walker
@@ -453,20 +459,97 @@ func (p *Page) click(in page.Click) []page.Effect {
 			p.walk.Pin()
 		}
 	case "commit", "row":
+		idx, sub := in.Index, in.Sub
+		if in.Kind == "commit" && in.ID != "" {
+			if a, b, ok := strings.Cut(in.ID, ":"); ok {
+				idx, _ = strconv.Atoi(a)
+				sub, _ = strconv.Atoi(b)
+			}
+		}
 		if !p.locked() {
-			if in.Kind == "commit" && len(p.walk.Pins()) == 0 && slices.Contains(commits, in.Sub) {
-				p.walk.GoTo(in.Sub)
+			if in.Kind == "commit" && len(p.walk.Pins()) == 0 && slices.Contains(commits, sub) {
+				p.walk.GoTo(sub)
 			}
 			return nil
 		}
 		if p.onFiles = in.Kind == "row"; p.onFiles {
-			p.fileRows.Do(page.Select{Index: in.Index}, p.rows())
+			p.fileRows.Do(page.Select{Index: idx}, p.rows())
 		} else {
-			p.commits.Select(in.Index, len(commits))
+			p.commits.Select(idx, len(commits))
 		}
 		if in.Double {
 			p.openDiff()
 		}
 	}
 	return nil
+}
+
+type kept struct {
+	Search string                     `json:"search,omitempty"`
+	Walks  map[string]json.RawMessage `json:"walks"`
+}
+
+func (p *Page) Keep(page.Snapshot) any {
+	k := kept{Search: p.search.Text(), Walks: maps.Clone(p.kept)}
+	if k.Walks == nil {
+		k.Walks = map[string]json.RawMessage{}
+	}
+	for repo, walk := range p.walks {
+		w := walk.keep()
+		if walk == p.walk {
+			w.Commits, w.OnFiles, w.DiffOpen = p.commits.Keep(0, nil).At, p.onFiles, p.open != (wanted{})
+			if r, ok := p.fileRows.Current(p.rows()); ok {
+				f, _ := r.File()
+				w.File = f.Path
+			}
+		}
+		if raw, err := json.Marshal(w); err == nil {
+			k.Walks[repo] = raw
+		}
+	}
+	return k
+}
+
+func (p *Page) Resume(raw json.RawMessage, _ page.Snapshot) {
+	var k kept
+	if !page.ReadKept(raw, &k) {
+		return
+	}
+	p.search.Return(k.Search)
+	p.kept = k.Walks
+}
+
+// goBack puts the walk through this repo where it was before the update, once its commits are read.
+func (p *Page) goBack() {
+	raw, ok := p.kept[p.in.RepoID]
+	if !ok || p.walk == nil {
+		return
+	}
+	delete(p.kept, p.in.RepoID)
+	var k keptWalk
+	if !page.ReadKept(raw, &k) {
+		return
+	}
+	p.walk.resume(k)
+	p.refresh()
+	p.commits.Return(list.Kept{At: k.Commits}, len(p.selection.Range.Commits), nil)
+	p.onFiles = k.OnFiles && p.locked()
+	p.keptFile, p.keptDiff = k.File, k.DiffOpen && p.locked()
+	if p.keptDiff && !p.onFiles {
+		p.keptDiff = false
+		p.openDiff()
+	}
+	p.settle()
+}
+
+// backToFile does the same for the list of files, which is read later.
+func (p *Page) backToFile() {
+	if p.keptFile == "" {
+		return
+	}
+	p.fileRows.Find(p.rows(), p.files.Source, p.keptFile)
+	if p.keptDiff {
+		p.openDiff()
+	}
+	p.keptFile, p.keptDiff = "", false
 }

@@ -291,3 +291,51 @@ func TestAnEmptyLineSaysWhereItsCommitsAre(t *testing.T) {
 		}
 	})
 }
+
+type stubSnap struct {
+	page.Snapshot
+	now time.Time
+}
+
+func (s stubSnap) Now() time.Time { return s.now }
+
+func (s stubSnap) Record(domain.Ref) (domain.Record, bool) { return domain.Record{}, false }
+
+func TestDeclarativePageDrawLoadedAndCommitClick(t *testing.T) {
+	p := newPage()
+	snap := stubSnap{now: time.Date(2026, 3, 20, 12, 0, 0, 0, time.UTC)}
+	pal := render.DefaultPalette()
+
+	p.Do(page.Settle{W: 120, H: 36}, snap)
+	p.Do(page.ShowGraph{
+		RepoID: "repo-1", Repo: "bright", Place: 1, Repos: 2, Folder: "/r",
+		Graph: repo(t, 0), Lines: 8, Comparisons: domain.ParseComparisons(""),
+	}, snap)
+	// Choose a comparison and drop a second pin to lock commits + files lists.
+	p.Do(page.Command{Name: "compare", N: 1}, snap)
+	p.Do(page.Command{Name: "pin"}, snap)
+
+	scr := render.NewScreen(120, 36)
+	scr.BeginFrame(pal.Bg)
+	p.Draw(page.Canvas{Screen: scr, Area: render.Rect{W: 120, H: 36}, Palette: pal, Live: true}, snap)
+
+	var commitHits int
+	for y := range 36 {
+		if hz, ok := scr.HitAt(4, y); ok && hz.Kind == "commit" {
+			commitHits++
+			if commitHits == 2 {
+				p.Do(page.Click{Kind: hz.Kind, ID: hz.ID, Index: hz.Index, Sub: hz.Sub}, snap)
+			}
+		}
+	}
+	if commitHits < 2 {
+		t.Fatalf("expected multiple declarative commit hit zones on locked commits list, got %d", commitHits)
+	}
+	if p.commits.At(len(p.selection.Range.Commits)) != 1 {
+		t.Fatalf("clicking 2nd commit row selected index %d, want 1", p.commits.At(len(p.selection.Range.Commits)))
+	}
+	// Open diff panel and verify it renders cleanly too.
+	p.Do(page.Command{Name: "open"}, snap)
+	scr.BeginFrame(pal.Bg)
+	p.Draw(page.Canvas{Screen: scr, Area: render.Rect{W: 120, H: 36}, Palette: pal, Live: true}, snap)
+}

@@ -435,3 +435,45 @@ func (w *Walker) match(text string) int {
 	}
 	return none
 }
+
+// keptWalk names commits by their hash. What is not saved has none, so there the walk starts
+// again at the folder.
+type keptWalk struct {
+	At       string   `json:"at,omitempty"`
+	Pins     []string `json:"pins,omitempty"`
+	Turned   bool     `json:"turned,omitempty"`
+	All      bool     `json:"all,omitempty"`
+	Commits  int      `json:"commits,omitempty"` // the row in the list of commits
+	OnFiles  bool     `json:"onFiles,omitempty"`
+	File     string   `json:"file,omitempty"`
+	DiffOpen bool     `json:"diffOpen,omitempty"`
+}
+
+func (w *Walker) keep() keptWalk {
+	k := keptWalk{At: w.graph.Commit(w.cursor).Hash, Turned: w.turned, All: w.all}
+	for _, pin := range w.pins {
+		k.Pins = append(k.Pins, w.graph.Commit(pin).Hash)
+	}
+	return k
+}
+
+func (w *Walker) resume(k keptWalk) {
+	if k.All != w.all {
+		w.All()
+	}
+	var pins []int
+	for _, hash := range k.Pins {
+		at := w.graph.Find(hash)
+		if hash == "" || at == domain.NoCommit || !w.GoTo(at) {
+			break // the range is not there any more
+		}
+		pins = append(pins, at)
+	}
+	if at := w.graph.Find(k.At); k.At != "" && at != domain.NoCommit {
+		w.GoTo(at)
+	}
+	if w.note = ""; len(pins) == len(k.Pins) {
+		w.pins, w.turned = pins, k.Turned
+		w.follow()
+	}
+}
