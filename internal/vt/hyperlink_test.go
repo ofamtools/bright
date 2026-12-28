@@ -113,18 +113,36 @@ func TestTerminalOSC8ScrollbackStateAndSplitUpgrade(t *testing.T) {
 	}
 }
 
+// Dead links are swept only when the table grows past its threshold, so between two sweeps
+// it may hold up to that many. It must never hold more, and a sweep must keep live links.
 func TestTerminalOSC8CompactsDeadLinks(t *testing.T) {
+	const threshold = 1024
 	term := New(20, 2)
 	term.maxScroll = 5
-	for i := 0; i < 1100; i++ {
-		_, _ = term.Write([]byte(fmt.Sprintf("\x1b]8;;https://dead.example/%d\x1b\\L%d\x1b]8;;\x1b\\\r\n", i, i)))
+	uri := func(i int) string { return fmt.Sprintf("https://dead.example/%d", i) }
+	sweeps, before := 0, 0
+	for i := range 3 * threshold {
+		_, _ = term.Write([]byte(fmt.Sprintf("\x1b]8;;%s\x1b\\L%d\x1b]8;;\x1b\\\r\n", uri(i), i)))
+		n := term.links.Len()
+		if n > threshold {
+			t.Fatalf("after link %d: table len=%d, want at most %d", i, n, threshold)
+		}
+		if n < before {
+			sweeps++
+		}
+		before = n
+		if i == 0 {
+			continue
+		}
+		// The row before was written before this link's sweep, and sits in the scrollback now.
+		snap := term.SnapshotAt(1, nil)
+		for y, want := range []string{uri(i - 1), uri(i)} {
+			if l, ok := snap.LinkAt(0, y); !ok || l.URI != want {
+				t.Fatalf("after link %d: row %d link = %+v ok=%v, want %s", i, y, l, ok, want)
+			}
+		}
 	}
-	_, _ = term.Write([]byte("\x1b]8;;https://alive.example\x1b\\LIVE\x1b]8;;\x1b\\"))
-	if term.links.Len() > 50 {
-		t.Fatalf("expected dead links to be compacted, got table len=%d", term.links.Len())
-	}
-	snap := term.Snapshot(nil)
-	if l, ok := snap.LinkAt(0, 1); !ok || l.URI != "https://alive.example" {
-		t.Fatalf("live link after compaction = %+v ok=%v", l, ok)
+	if sweeps < 2 {
+		t.Fatalf("expected repeated sweeps of dead links, got %d", sweeps)
 	}
 }
