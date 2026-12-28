@@ -1216,14 +1216,13 @@ func TestTargetPickerRoutesPrompts(t *testing.T) {
 		t.Fatalf("picker order = %q, want the task's live panes, New, then other live panes", order)
 	}
 
-	// Two esc presses leave everything as it was.
-	u.press("esc")
+	// A short list starts in normal mode: one esc leaves everything as it was.
 	if u.a.ui.overlay != overlayPicker || u.a.ui.overlayInsert {
-		t.Fatalf("first esc: overlay=%q insert=%v", u.a.ui.overlay, u.a.ui.overlayInsert)
+		t.Fatalf("after W: overlay=%q insert=%v", u.a.ui.overlay, u.a.ui.overlayInsert)
 	}
 	u.press("j", "esc")
 	if u.a.ui.overlay != overlayNone {
-		t.Fatal("second esc must close the picker")
+		t.Fatal("esc must close the picker")
 	}
 	u.wantText("target after cancel", target(), "Reviewer", "auto")
 

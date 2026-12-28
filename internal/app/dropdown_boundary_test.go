@@ -40,8 +40,9 @@ func openTags(t *testing.T, tags ...string) *uiHarness {
 	}
 	h.focus(ref.Kind, ref.ID)
 	h.press("#")
-	h.wantDropdown(false)
-	h.press("/")
+	if _, typing, _ := h.a.typedFilter(); !typing { // a short list starts in normal mode
+		h.press("/")
+	}
 	h.wantDropdown(true)
 	return h
 }
