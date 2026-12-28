@@ -722,6 +722,9 @@ func (p *Decisions) Keep(s page.Snapshot) any {
 		drafts = append(drafts, value.Field{Name: id, Value: value.ObjectOf(value.Field{Name: "picked", Value: value.ListOf(list...)}, text("notes", notes))})
 	}
 	for id, d := range p.drafts {
+		if p.editing && id == p.noted.ID {
+			continue // it follows below, with what is typed now
+		}
 		addDraft(id, d.picked, d.notes)
 	}
 	own := []value.Field{text("view", p.view), text("stop", p.stop)}

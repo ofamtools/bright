@@ -263,7 +263,10 @@ func (p *Page) settle(s page.Snapshot) []page.Effect {
 func answer(v any) []page.Effect { return []page.Effect{page.Close{}, page.Result{Value: v}} }
 
 func (p *Page) read(s page.Snapshot) declarative.Reading {
-	now, fromW := s.Now(), 0
+	now, fromW := time.Time{}, 0
+	if s != nil {
+		now = s.Now()
+	}
 	for _, r := range p.rows {
 		fromW = max(fromW, render.StringWidth(r.rec.StringProp("from")))
 	}
@@ -422,6 +425,9 @@ func (p *Page) bodyText(rec domain.Record, w, h int) string {
 				vis[i] += " · enter to read"
 			}
 		}
+	}
+	if len(vis) == 0 {
+		vis = []string{" "} // no text is still one line high
 	}
 	return strings.Join(vis, "\n") + strings.Repeat("\n", h-len(vis))
 }

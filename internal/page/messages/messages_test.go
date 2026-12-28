@@ -66,3 +66,24 @@ func TestMessagesDeclarativeDrawAndActions(t *testing.T) {
 		t.Fatalf("expected only m1 checked after unchecking m2, got %+v", res.Messages)
 	}
 }
+
+func TestMessageWithoutTextLeavesRoomForTheList(t *testing.T) {
+	now := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+	m := domain.Record{Kind: "message", ID: "m1", CreatedAt: now, Props: map[string]any{"paneId": "p1", "from": "Agent", "state": domain.MessageWaiting}}
+	s := snap{now: now, recs: map[string]domain.Record{"m1": m}}
+	p := Spec(Options{PaneID: "p1", Pane: "Worker", Messages: []domain.Record{m}}).New()
+	if f := p.Facts(nil); f.Cursor.Size != 1 {
+		t.Fatalf("without a snapshot: %+v", f)
+	}
+	for h := 10; h <= 24; h++ {
+		p.Do(page.Settle{W: 90, H: h}, s)
+		sc, pal := render.NewScreen(90, h), render.DefaultPalette()
+		p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 90, H: h}, Palette: pal, Live: true}, s)
+		if hit, ok := sc.HitAt(4, 4); !ok || hit.ID != "m1" {
+			t.Errorf("height %d: the message is not listed", h)
+		}
+		if bg := sc.CellAt(4, 6).BG; bg != pal.Bg {
+			t.Errorf("height %d: no box for the text", h)
+		}
+	}
+}

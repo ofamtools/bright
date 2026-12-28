@@ -132,6 +132,7 @@ type side struct {
 	host       *declarative.Host
 	ruler      *render.Screen
 	rows       []entry
+	chosen     string // the entry shown, to know when it is another one
 	inText     bool
 	scroll     int
 	height     int
@@ -152,7 +153,7 @@ func (d *side) init(smallText string, load func(page.Snapshot) []entry, lookOf f
 	d.host = declarative.New(declarative.Spec{
 		View: viewJSON, Arrange: presenter.NewList, HeadingLines: 1, Gap: 1, Sticky: true,
 		MinW: 30, MinH: 9, Chrome: 5, Margin: true,
-		Read: d.read, Do: do, Moved: func() { d.scroll, d.changed = 0, true },
+		Read: d.read, Do: do, Moved: d.moved,
 		Painters: map[string]declarative.Painter{
 			"detail": func(at declarative.Place) { d.paintBody(at) },
 			"rowdots": func(at declarative.Place) {
@@ -167,6 +168,20 @@ func (d *side) init(smallText string, load func(page.Snapshot) []entry, lookOf f
 			},
 		},
 	})
+}
+
+// moved is told after each step of the cursor, also when it stays on the same entry.
+func (d *side) moved() {
+	if key := d.currentKey(); key != d.chosen {
+		d.chosen, d.scroll, d.changed = key, 0, true
+	}
+}
+
+func (d *side) currentKey() string {
+	if e, ok := d.current(); ok {
+		return entryID(e)
+	}
+	return ""
 }
 
 func (d *side) read(s page.Snapshot) declarative.Reading {
@@ -227,7 +242,6 @@ func (d *side) layout() layout                                   { return d.lay 
 func (d *side) reading() bool                                    { return d.inText }
 func (d *side) readMode(on bool)                                 { d.inText = on }
 func (d *side) listed() []entry                                  { return d.rows }
-func (d *side) chooseKey(key string)                             { d.host.Focus(key) }
 func (d *side) hidden() int                                      { return max(0, d.height-d.lay.Rows) }
 func (d *side) below(n int) bool                                 { return n >= d.scroll+d.lay.Rows }
 func (d *side) scrollBy(lines int)                               { d.scroll = max(0, min(d.scroll+lines, d.hidden())) }
@@ -239,6 +253,12 @@ func (d *side) current() (entry, bool) {
 		return d.rows[i], true
 	}
 	return entry{}, false
+}
+
+// chooseKey goes to an entry and starts it from its top, even when it is already the one shown.
+func (d *side) chooseKey(key string) {
+	d.chosen = ""
+	d.host.Focus(key)
 }
 
 func (d *side) at() int { i, _ := d.host.Current(); return i }
@@ -258,7 +278,11 @@ func (d *side) chooseRecord(rec domain.Record, s page.Snapshot) bool {
 	return false
 }
 
-func (d *side) restart()          { d.host.Reset(); d.scroll, d.inText, d.changed = 0, false, true }
+func (d *side) restart() {
+	d.host.Reset()
+	d.chosen, d.scroll, d.inText, d.changed = "", 0, false, true
+}
+
 func (d *side) takeChanged() bool { was := d.changed; d.changed = false; return was }
 
 func (d *side) reveal(first, last int) {
@@ -312,6 +336,7 @@ func (d *side) keep(s page.Snapshot, own ...value.Field) value.Fields {
 	return d.host.Keep(s, own...)
 }
 
+// resume reports whether the entry that was read is still listed. Another one is read from its top.
 func (d *side) resume(raw json.RawMessage, s page.Snapshot) bool {
 	var k struct {
 		Row    struct{ ID string } `json:"row"`
@@ -322,8 +347,12 @@ func (d *side) resume(raw json.RawMessage, s page.Snapshot) bool {
 		return false
 	}
 	d.host.Resume(raw, s)
-	d.inText, d.scroll = k.InText, max(0, k.Scroll)
-	return slices.ContainsFunc(d.rows, func(e entry) bool { return entryID(e) == k.Row.ID })
+	d.chosen, d.inText, d.scroll, d.changed = d.currentKey(), k.InText, 0, true
+	if d.chosen == "" || d.chosen != k.Row.ID {
+		return false
+	}
+	d.scroll, d.changed = max(0, k.Scroll), false
+	return true
 }
 
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
