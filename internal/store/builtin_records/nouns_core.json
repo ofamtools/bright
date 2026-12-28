@@ -196,6 +196,22 @@
         {
           "name": "sourceProp",
           "type": "string"
+        },
+        {
+          "name": "contentHash",
+          "type": "string"
+        },
+        {
+          "name": "reviewStatus",
+          "type": "enum",
+          "options": [
+            "unreviewed",
+            "added",
+            "context",
+            "dismissed",
+            "ignored"
+          ],
+          "default": "unreviewed"
         }
       ]
     },
@@ -880,6 +896,22 @@
           "name": "repoId",
           "type": "ref",
           "targetKind": "repo"
+        },
+        {
+          "name": "contentHash",
+          "type": "string"
+        },
+        {
+          "name": "reviewStatus",
+          "type": "enum",
+          "options": [
+            "unreviewed",
+            "added",
+            "context",
+            "dismissed",
+            "ignored"
+          ],
+          "default": "unreviewed"
         }
       ]
     },
@@ -1555,6 +1587,22 @@
           "name": "repoId",
           "type": "ref",
           "targetKind": "repo"
+        },
+        {
+          "name": "contentHash",
+          "type": "string"
+        },
+        {
+          "name": "reviewStatus",
+          "type": "enum",
+          "options": [
+            "unreviewed",
+            "added",
+            "context",
+            "dismissed",
+            "ignored"
+          ],
+          "default": "unreviewed"
         }
       ]
     },
@@ -2319,6 +2367,22 @@
         {
           "name": "summary",
           "type": "text"
+        },
+        {
+          "name": "contentHash",
+          "type": "string"
+        },
+        {
+          "name": "reviewStatus",
+          "type": "enum",
+          "options": [
+            "unreviewed",
+            "added",
+            "context",
+            "dismissed",
+            "ignored"
+          ],
+          "default": "unreviewed"
         }
       ]
     },
@@ -2402,6 +2466,22 @@
           "name": "showViews",
           "type": "json",
           "description": "Optional per-noun Show view overrides from this page, e.g. {\"task\": \"record.show\"}."
+        },
+        {
+          "name": "contentHash",
+          "type": "string"
+        },
+        {
+          "name": "reviewStatus",
+          "type": "enum",
+          "options": [
+            "unreviewed",
+            "added",
+            "context",
+            "dismissed",
+            "ignored"
+          ],
+          "default": "unreviewed"
         }
       ]
     },
@@ -3469,6 +3549,61 @@
         {
           "name": "tags",
           "type": "tags"
+        }
+      ]
+    },
+    {
+      "labelProp": "title",
+      "kind": "ignore_rule",
+      "plural": "Ignore Rules",
+      "icon": "⊘",
+      "color": "rose",
+      "description": "Hash, regex, and glob rules that drop noisy repeated captures before they enter the store.",
+      "minorMode": "minor.ignore_rule",
+      "columns": [
+        "title",
+        "matchKind",
+        "pattern",
+        "targetKind",
+        "projectId",
+        "enabled"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "matchKind",
+          "type": "enum",
+          "options": [
+            "hash",
+            "regex",
+            "glob"
+          ],
+          "default": "glob"
+        },
+        {
+          "name": "pattern",
+          "type": "string"
+        },
+        {
+          "name": "targetKind",
+          "type": "string"
+        },
+        {
+          "name": "projectId",
+          "type": "ref",
+          "targetKind": "project"
+        },
+        {
+          "name": "enabled",
+          "type": "bool",
+          "default": true
+        },
+        {
+          "name": "reason",
+          "type": "string"
         }
       ]
     }

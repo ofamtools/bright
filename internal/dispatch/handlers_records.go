@@ -9,7 +9,9 @@ import (
 	"strings"
 	"time"
 
+	"bright/internal/dedup"
 	"bright/internal/domain"
+	"bright/internal/review"
 	"bright/internal/store"
 )
 
@@ -47,7 +49,19 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 		if pid := strings.TrimSpace(strArg(args, "projectId")); pid != "" {
 			explicitProjs = append(explicitProjs, pid)
 		}
-		rec, known, err := d.createRecord(ctx, domain.FiledAs(kind, strArg(args, "id"), props), strArg(args, "id"), props)
+		filedKind := domain.FiledAs(kind, strArg(args, "id"), props)
+		if dedup.IsReviewableKind(filedKind) {
+			chk := review.CheckCapture(ctx, d.store, filedKind, props, explicitProjs)
+			if chk.Ignored {
+				return Result{ActionID: actionID, Message: "Dropped by ignore rule: " + chk.MatchedRule.Title}, true, nil
+			}
+			if chk.Duplicate && chk.Existing.ID != "" && chk.Existing.ID != strArg(args, "id") {
+				d.applyInheritedProjects(ctx, chk.Existing, explicitProjs)
+				return Result{ActionID: actionID, Message: fmt.Sprintf("Reused %s (content-hash dedup)", chk.Existing.Ref()), Done: chk.Existing}, true, nil
+			}
+			review.StampCapture(filedKind, props, chk.ContentHash)
+		}
+		rec, known, err := d.createRecord(ctx, filedKind, strArg(args, "id"), props)
 		if err != nil {
 			return Result{}, true, err
 		}

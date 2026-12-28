@@ -126,5 +126,59 @@
         "title": "Code Diff Review"
       }
     }
+  },
+  "fields": {
+    "context": [
+      {"name": "contentHash", "type": "string"},
+      {"name": "reviewStatus", "type": "enum", "options": ["unreviewed", "added", "context", "dismissed", "ignored"], "default": "unreviewed"}
+    ],
+    "document": [
+      {"name": "contentHash", "type": "string"},
+      {"name": "reviewStatus", "type": "enum", "options": ["unreviewed", "added", "context", "dismissed", "ignored"], "default": "unreviewed"}
+    ],
+    "code_file": [
+      {"name": "contentHash", "type": "string"},
+      {"name": "reviewStatus", "type": "enum", "options": ["unreviewed", "added", "context", "dismissed", "ignored"], "default": "unreviewed"}
+    ],
+    "link": [
+      {"name": "contentHash", "type": "string"},
+      {"name": "reviewStatus", "type": "enum", "options": ["unreviewed", "added", "context", "dismissed", "ignored"], "default": "unreviewed"}
+    ],
+    "snippet": [
+      {"name": "contentHash", "type": "string"},
+      {"name": "reviewStatus", "type": "enum", "options": ["unreviewed", "added", "context", "dismissed", "ignored"], "default": "unreviewed"}
+    ],
+    "page": [
+      {"name": "contentHash", "type": "string"},
+      {"name": "reviewStatus", "type": "enum", "options": ["unreviewed", "added", "context", "dismissed", "ignored"], "default": "unreviewed"}
+    ]
+  },
+  "records": {
+    "ignore_rule": {
+      "ignore-bright-runs": {
+        "title": "Bright Pipeline Run Artifacts",
+        "matchKind": "glob",
+        "pattern": "**/.local/share/bright/runs/**",
+        "targetKind": "",
+        "enabled": true,
+        "reason": "Avoid flooding projects with generated pipeline run reports and manifests"
+      },
+      "ignore-bright-release-cache": {
+        "title": "Bright Release Cache Files",
+        "matchKind": "glob",
+        "pattern": "**/.cache/bright-release/**",
+        "targetKind": "",
+        "enabled": true,
+        "reason": "Skip temporary release build and staging cache outputs"
+      },
+      "ignore-private-tmp": {
+        "title": "macOS Private Temp Files",
+        "matchKind": "glob",
+        "pattern": "/private/tmp/**",
+        "targetKind": "",
+        "enabled": true,
+        "reason": "Skip transient scratch files under /private/tmp"
+      }
+    }
   }
 }

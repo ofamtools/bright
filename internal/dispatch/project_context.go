@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"bright/internal/domain"
+	"bright/internal/review"
 )
 
 // ProjectContextItem is one hydrated saved context item or attached artifact
@@ -384,22 +385,11 @@ func (d *Dispatcher) dispatchProjectAddDir(ctx context.Context, actionID string,
 	if err != nil {
 		return Result{}, err
 	}
-	dirRec, err := d.assignDirToProject(
-		ctx,
-		proj.Ref(),
-		strArg(args, "path"),
-		strArg(args, "title"),
-		strArg(args, "description"),
-		boolArg(args, "setCwd", false),
-	)
+	dirRec, err := d.assignDirToProject(ctx, proj.Ref(), strArg(args, "path"), strArg(args, "title"), strArg(args, "description"), boolArg(args, "setCwd", false))
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{
-		ActionID: actionID,
-		Message:  fmt.Sprintf("Assigned dir %s -> %s", dirRec.StringProp("path"), proj.Title()),
-		Done:     dirRec,
-	}, nil
+	return Result{ActionID: actionID, Message: fmt.Sprintf("Assigned dir %s -> %s", dirRec.StringProp("path"), proj.Title()), Done: dirRec}, nil
 }
 
 func (d *Dispatcher) dispatchProjectAddContext(ctx context.Context, actionID string, args map[string]any) (Result, error) {
@@ -419,11 +409,7 @@ func (d *Dispatcher) dispatchProjectAddContext(ctx context.Context, actionID str
 			return Result{}, err
 		}
 		d.onAttachedToProject(ctx, ref, proj.Ref())
-		return Result{
-			ActionID: actionID,
-			Message:  fmt.Sprintf("Saved %s as context on %s", target.Title(), proj.Title()),
-			Done:     target,
-		}, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Saved %s as context on %s", target.Title(), proj.Title()), Done: target}, nil
 	}
 
 	title := strings.TrimSpace(strArg(args, "title"))
@@ -472,9 +458,18 @@ func (d *Dispatcher) dispatchProjectAddContext(ctx context.Context, actionID str
 	if paneID != "" {
 		props["paneId"] = paneID
 	}
-	rec, err := d.store.Create(ctx, "context", "", props)
-	if err != nil {
-		return Result{}, err
+	chk := review.CheckCapture(ctx, d.store, "context", props, []string{proj.ID})
+	if chk.Ignored {
+		return Result{ActionID: actionID, Message: "Dropped by ignore rule: " + chk.MatchedRule.Title}, nil
+	}
+	var rec domain.Record
+	if chk.Duplicate && chk.Existing.ID != "" {
+		rec = chk.Existing
+	} else {
+		review.StampCapture("context", props, chk.ContentHash)
+		if rec, err = d.store.Create(ctx, "context", "", props); err != nil {
+			return Result{}, err
+		}
 	}
 	_, _ = d.store.Relate(ctx, rec.Ref(), EdgeInProject, proj.Ref(), nil)
 	if tid != "" {
@@ -484,11 +479,7 @@ func (d *Dispatcher) dispatchProjectAddContext(ctx context.Context, actionID str
 		_, _ = d.store.Relate(ctx, domain.Ref{Kind: "pane", ID: paneID}, "captured", rec.Ref(), nil)
 		d.relatePaneArtifact(ctx, paneID, rec.Ref())
 	}
-	return Result{
-		ActionID: actionID,
-		Message:  fmt.Sprintf("Saved context %q on %s", rec.Title(), proj.Title()),
-		Done:     rec,
-	}, nil
+	return Result{ActionID: actionID, Message: fmt.Sprintf("Saved context %q on %s", rec.Title(), proj.Title()), Done: rec}, nil
 }
 
 func (d *Dispatcher) projectDirs(ctx context.Context, proj domain.Record) []string {
@@ -544,6 +535,7 @@ func (d *Dispatcher) dispatchProjectContext(ctx context.Context, actionID string
 	var tasks []domain.Record
 
 	showCodeFiles := d.settingText(ctx, domain.CodeFileInArtifactsSetting) == "true"
+	includeDismissed := boolArg(args, "includeDismissed", false) || boolArg(args, "all", false)
 	for _, rel := range rels {
 		if rel.Edge != EdgeInProject && rel.Edge != "projectId" {
 			continue
@@ -557,7 +549,7 @@ func (d *Dispatcher) dispatchProjectContext(ctx context.Context, actionID string
 		}
 		seen[other] = true
 		rec, gerr := d.store.Get(ctx, other)
-		if gerr != nil || rec.BoolProp("archived") {
+		if gerr != nil || rec.BoolProp("archived") || review.ExcludeFromProjectContext(rec, includeDismissed) {
 			continue
 		}
 		switch rec.Kind {
@@ -600,36 +592,19 @@ func (d *Dispatcher) dispatchProjectContext(ctx context.Context, actionID string
 	})
 
 	md := formatProjectContextMarkdown(proj, dirs, ctxItems, tasks)
-	bundle := ProjectContextBundle{
-		Project:      proj,
-		Dirs:         dirs,
-		ContextItems: ctxItems,
-		Tasks:        tasks,
-		Markdown:     md,
-	}
-	return Result{
-		ActionID: actionID,
-		Message:  fmt.Sprintf("%s: %d context item(s), %d dir(s), %d task(s)", proj.Title(), len(ctxItems), len(dirs), len(tasks)),
-		Data:     bundle,
-	}, nil
+	bundle := ProjectContextBundle{Project: proj, Dirs: dirs, ContextItems: ctxItems, Tasks: tasks, Markdown: md}
+	return Result{ActionID: actionID, Message: fmt.Sprintf("%s: %d context item(s), %d dir(s), %d task(s)", proj.Title(), len(ctxItems), len(dirs), len(tasks)), Data: bundle}, nil
 }
 
 func toProjectContextItem(rec domain.Record) ProjectContextItem {
-	it := ProjectContextItem{
-		Kind:        rec.Kind,
-		ID:          rec.ID,
-		Title:       rec.Title(),
-		ContextKind: rec.StringProp("contextKind"),
-		Body:        cmp.Or(rec.StringProp("body"), rec.StringProp("code"), rec.StringProp("answer"), rec.StringProp("details")),
-		Path:        rec.StringProp("path"),
-		URL:         rec.StringProp("url"),
-		Command:     rec.StringProp("command"),
-		Summary:     cmp.Or(rec.StringProp("summary"), rec.StringProp("description")),
-		Pinned:      rec.BoolProp("pinned") || rec.BoolProp("starred"),
-		SourceRef:   rec.StringProp("sourceRef"),
-		SourceProp:  rec.StringProp("sourceProp"),
+	return ProjectContextItem{
+		Kind: rec.Kind, ID: rec.ID, Title: rec.Title(), ContextKind: rec.StringProp("contextKind"),
+		Body: cmp.Or(rec.StringProp("body"), rec.StringProp("code"), rec.StringProp("answer"), rec.StringProp("details")),
+		Path: rec.StringProp("path"), URL: rec.StringProp("url"), Command: rec.StringProp("command"),
+		Summary:   cmp.Or(rec.StringProp("summary"), rec.StringProp("description")),
+		Pinned:    rec.BoolProp("pinned") || rec.BoolProp("starred"),
+		SourceRef: rec.StringProp("sourceRef"), SourceProp: rec.StringProp("sourceProp"),
 	}
-	return it
 }
 
 func formatProjectContextMarkdown(proj domain.Record, dirs []string, items []ProjectContextItem, tasks []domain.Record) string {
@@ -785,7 +760,16 @@ func (d *Dispatcher) dispatchProjectCapture(ctx context.Context, actionID string
 				ctxProps["contextKind"] = "note"
 				ctxProps["body"] = valStr
 			}
-			if ctxRec, cerr := d.store.Create(ctx, "context", "", ctxProps); cerr == nil {
+			chk := review.CheckCapture(ctx, d.store, "context", ctxProps, []string{proj.ID})
+			if chk.Ignored {
+				continue
+			}
+			ctxRec, cerr := chk.Existing, error(nil)
+			if !chk.Duplicate || ctxRec.ID == "" {
+				review.StampCapture("context", ctxProps, chk.ContentHash)
+				ctxRec, cerr = d.store.Create(ctx, "context", "", ctxProps)
+			}
+			if cerr == nil {
 				_, _ = d.store.Relate(ctx, ctxRec.Ref(), EdgeInProject, proj.Ref(), nil)
 				_, _ = d.store.Relate(ctx, ctxRec.Ref(), "derived_from", rec.Ref(), nil)
 				added = append(added, ctxRec.Ref().String())
@@ -793,9 +777,5 @@ func (d *Dispatcher) dispatchProjectCapture(ctx context.Context, actionID string
 		}
 	}
 
-	return Result{
-		ActionID: actionID,
-		Message:  fmt.Sprintf("Added %d item(s) to %s", len(added), proj.Title()),
-		Done:     map[string]any{"project": proj, "added": added},
-	}, nil
+	return Result{ActionID: actionID, Message: fmt.Sprintf("Added %d item(s) to %s", len(added), proj.Title()), Done: map[string]any{"project": proj, "added": added}}, nil
 }

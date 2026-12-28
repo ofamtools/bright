@@ -232,7 +232,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			pid = a.ui.activeProjectID()
 		}
 		if pid != "" {
-			a.openRecordShow(domain.Ref{Kind: "project", ID: pid})
+			a.openProjectReview(pid)
 			return
 		}
 		a.openProjectFilterPicker()

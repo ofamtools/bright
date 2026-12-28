@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"bright/internal/domain"
+	"bright/internal/review"
 	"bright/internal/store"
 )
 
@@ -454,6 +455,21 @@ func (e *Extractor) persistSignalOpts(
 	if coalesce && opts.typing.isHalf(value) {
 		return CapturedItem{}, false
 	}
+	chk := review.CheckCapture(ctx, e.store, kind, props, e.resolveProjectIDs(ctx, paneID, taskID))
+	if chk.Ignored {
+		return CapturedItem{}, false
+	}
+	if chk.Duplicate && chk.Existing.ID != "" && (chk.Existing.ID != defaultID || props["source"] != "hook") {
+		e.mu.Lock()
+		e.seen[seenKey] = struct{}{}
+		e.mu.Unlock()
+		if opts.fromUserPrompt && opts.promote {
+			rec, changed, err := e.promoteExistingArtifact(ctx, chk.Existing, paneID, taskID)
+			return CapturedItem{Ref: rec.Ref(), Kind: rec.Kind, ID: rec.ID, Value: value, UpdateID: rec.ID, Coalesced: true, Source: "user_prompt"}, err == nil && changed
+		}
+		return CapturedItem{Ref: chk.Existing.Ref(), Kind: chk.Existing.Kind, ID: chk.Existing.ID, Value: value, UpdateID: chk.Existing.ID, Coalesced: true}, e.wire(ctx, chk.Existing.Ref(), paneID, taskID)
+	}
+	review.StampCapture(kind, props, chk.ContentHash)
 	now := e.now()
 	win := opts.window
 	if win <= 0 {

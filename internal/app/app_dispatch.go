@@ -21,6 +21,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	switch actionID {
 	case "ui.message.review":
 		return a.reviewMessages(domain.FormatValue(args["paneId"]))
+	case "project.open_review":
+		return a.openProjectReview(domain.FormatValue(args["id"])), true, nil
 	case "ui.view.change_slot", "ui.view.try_on", "view.edit", "view.open":
 		return a.viewAction(actionID, args)
 	case "dot.next", "dot.prev":
@@ -163,6 +165,9 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		}
 		if target == string(pageReleases) {
 			return a.openReleases(), true, nil
+		}
+		if target == string(pageProject) {
+			return a.openProjectReview(domain.FormatValue(args["id"])), true, nil
 		}
 		if target == string(pageBranches) {
 			return a.openBranches(nil), true, nil

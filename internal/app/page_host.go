@@ -37,6 +37,7 @@ import (
 	"bright/internal/page/nouns"
 	"bright/internal/page/onerelease"
 	"bright/internal/page/pipelines"
+	"bright/internal/page/project"
 	"bright/internal/page/prompts"
 	"bright/internal/page/prs"
 	"bright/internal/page/pull"
@@ -132,6 +133,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageLanes:        pipelines.LanesSpec(),
 		pageReleases:     releases.Spec(),
 		pageRelease:      onerelease.Spec(),
+		pageProject:      project.Spec(),
 
 		pagePipelinesBefore: pipelines.Spec(),
 	} {

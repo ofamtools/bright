@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"bright/internal/domain"
+	"bright/internal/review"
 )
 
 const (
@@ -127,6 +128,9 @@ func (d *Dispatcher) dispatchProjectAction(ctx context.Context, actionID string,
 		return d.dispatchProjectCapture(ctx, actionID, args)
 	case "context.attach":
 		return d.dispatchContextAttach(ctx, actionID, args)
+	case "project.review_item", "ignore_rule.create", "ignore_rule.list":
+		msg, done, data, err := review.DispatchAction(ctx, d.store, actionID, args)
+		return Result{ActionID: actionID, Message: msg, Done: done, Data: data}, err
 	}
 	return Result{}, fmt.Errorf("unknown project action %q", actionID)
 }

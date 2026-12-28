@@ -30,6 +30,8 @@ func (a *App) currentNavEntry() navEntry {
 		sr = a.showRef()
 	} else if a.ui.onPage(pageRelease) {
 		sr = a.shownRelease()
+	} else if a.ui.onPage(pageProject) {
+		sr = a.shownProject()
 	}
 	cid := a.activeCustomPageID()
 	return navEntry{page: a.ui.currentPage(), ref: rec.Ref(), idx: idx, showRef: sr, customPageID: cid}
@@ -52,6 +54,9 @@ func (a *App) applyNavEntry(e navEntry) {
 	case pageRelease:
 		a.tell(pageRelease, page.OpenRecord{Ref: e.showRef, Restore: true})
 		a.tell(pageRelease, page.Select{Index: e.idx})
+	case pageProject:
+		a.tell(pageProject, page.OpenRecord{Ref: e.showRef, Restore: true})
+		a.tell(pageProject, page.Select{Index: e.idx})
 	case pageCustom:
 		if e.customPageID != "" {
 			if rec, ok := a.lib.storedRecord(domain.Ref{Kind: "page", ID: e.customPageID}); ok {

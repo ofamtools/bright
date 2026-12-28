@@ -76,7 +76,7 @@ func init() {
 	add((*Dispatcher).showInFinder, "record.show_in_finder")
 	add((*Dispatcher).useView, "view.use")
 	add((*Dispatcher).dispatchViewAction, "view.list", "view.slots", "view.set", "view.add_slot", "view.move_slot", "view.remove_slot", "view.reset", "view.export", "view.apply", "view.edit", "view.open")
-	add((*Dispatcher).dispatchProjectAction, "project.create", "project.assign", "project.items", "project.add_dir", "project.context", "project.add_context", "project.capture", "context.attach")
+	add((*Dispatcher).dispatchProjectAction, "project.create", "project.assign", "project.items", "project.add_dir", "project.context", "project.add_context", "project.capture", "context.attach", "project.review_item", "ignore_rule.create", "ignore_rule.list")
 	add(func(d *Dispatcher, ctx context.Context, actionID string, args map[string]any) (Result, error) {
 		return d.dispatchSummaryAndServiceAction(d.forSender(ctx), actionID, args)
 	}, "service.create", "service.stop", "service.ask_stop", "summary.refresh", "summary.toggle_read", "summary.mark_read", "summary.dont_care", "summary.care", "today.sweep")

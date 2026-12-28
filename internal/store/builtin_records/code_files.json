@@ -114,6 +114,22 @@
         {
           "name": "tags",
           "type": "tags"
+        },
+        {
+          "name": "contentHash",
+          "type": "string"
+        },
+        {
+          "name": "reviewStatus",
+          "type": "enum",
+          "options": [
+            "unreviewed",
+            "added",
+            "context",
+            "dismissed",
+            "ignored"
+          ],
+          "default": "unreviewed"
         }
       ]
     }
