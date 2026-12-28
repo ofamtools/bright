@@ -1,0 +1,11 @@
+{
+  "settings": {
+    "ui.terminal_links": {
+      "category": "ui",
+      "description": "Pass OSC 8 clickable terminal hyperlinks from panes and Bright text through to the host terminal. Turn off for terminals that do not support OSC 8.",
+      "title": "Terminal Links (OSC 8)",
+      "value": true,
+      "valueType": "bool"
+    }
+  }
+}

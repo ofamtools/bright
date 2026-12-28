@@ -47,6 +47,7 @@ type copyModeState struct {
 	title         string
 	ed            *modal.Editor
 	styled        [][]vt.Cell
+	links         []vt.Link
 	viewRows      int
 	searchEditing bool
 	searchBack    bool
@@ -112,19 +113,19 @@ func (a *App) resolveCopyModePaneID(explicitID string) string {
 	return ""
 }
 
-func (a *App) loadPaneCopyHistory(paneID string) (lines []string, styled [][]vt.Cell, curX, curY, scrollback int, ok bool) {
+func (a *App) loadPaneCopyHistory(paneID string) (lines []string, styled [][]vt.Cell, links []vt.Link, curX, curY, scrollback int, ok bool) {
 	if hist, found := mux.SnapshotCopyHistory(a.mux, paneID); found {
-		return hist.Lines, hist.Styled, hist.CurX, hist.CurY, hist.Scrollback, true
+		return hist.Lines, hist.Styled, hist.Links, hist.CurX, hist.CurY, hist.Scrollback, true
 	}
 	if a.store != nil && paneID != "" {
 		if rec, err := a.store.Get(context.Background(), domain.Ref{Kind: "pane", ID: paneID}); err == nil {
 			if out := rec.StringProp("lastOutput"); out != "" {
 				ls := strings.Split(strings.ReplaceAll(out, "\r\n", "\n"), "\n")
-				return ls, nil, 0, len(ls) - 1, 0, true
+				return ls, nil, nil, 0, len(ls) - 1, 0, true
 			}
 		}
 	}
-	return nil, nil, 0, 0, 0, false
+	return nil, nil, nil, 0, 0, 0, false
 }
 
 func (a *App) openCopyMode(paneID string, returnToLive, returnToCard bool) {
@@ -133,10 +134,10 @@ func (a *App) openCopyMode(paneID string, returnToLive, returnToCard bool) {
 		a.ui.setStatus("No terminal pane focused for copy mode", true)
 		return
 	}
-	lines, styled, curX, curY, scrollback, ok := a.loadPaneCopyHistory(pid)
+	lines, styled, links, curX, curY, scrollback, ok := a.loadPaneCopyHistory(pid)
 	if !ok || len(lines) == 0 {
 		lines = []string{""}
-		styled = nil
+		styled, links = nil, nil
 		curX, curY, scrollback = 0, 0, 0
 	}
 
@@ -194,6 +195,7 @@ func (a *App) openCopyMode(paneID string, returnToLive, returnToCard bool) {
 		returnToLive,
 		returnToCard,
 	)
+	a.copyMode.setLinks(links)
 	a.ui.setStatus("COPY MODE · hjkl move · v/V select · /? search · y/enter yank · q/esc exit", false)
 }
 
@@ -305,6 +307,8 @@ func (a *App) drawCopyMode(r render.Rect, pal render.Palette) {
 }
 
 // --- Strictly encapsulated copyModeState methods ---
+
+func (cm *copyModeState) setLinks(links []vt.Link) { cm.links = links }
 
 func (cm *copyModeState) exitTargets() (paneID string, returnLive, returnCard bool) {
 	return cm.paneID, cm.returnToLive, cm.returnToCard
@@ -612,12 +616,15 @@ func (cm *copyModeState) renderRow(screen *render.Screen, x, y, iw, lineIdx int,
 				break
 			}
 			styled, isCur := cm.styleCell(lineIdx, runeIdx, c, matches, cur, hasSel, lineSel, selFrom, selTo, pal)
+			if c.Link != 0 && int(c.Link) <= len(cm.links) {
+				styled.Link = screen.InternLink(cm.links[c.Link-1])
+			}
 			if isCur {
 				curX, hasCur = x+vx, true
 			}
 			screen.SetCell(x+vx, y, styled)
 			if w == 2 && vx+1 < iw {
-				screen.SetCell(x+vx+1, y, vt.Cell{Rune: 0, FG: styled.FG, BG: styled.BG, Attrs: styled.Attrs, Width: 0})
+				screen.SetCell(x+vx+1, y, vt.Cell{Rune: 0, FG: styled.FG, BG: styled.BG, Attrs: styled.Attrs, Width: 0, Link: styled.Link})
 			}
 			vx += w
 			runeIdx++

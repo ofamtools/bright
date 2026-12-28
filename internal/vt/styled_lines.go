@@ -26,6 +26,13 @@ func RowPlainText(cells []Cell) string {
 // for all scrollback rows followed by the active visible grid, along with terminal
 // dimensions, cursor coordinates (curY offset into the returned slices), and scrollback count.
 func (t *Terminal) StyledHistoryLines() (styled [][]Cell, lines []string, cols, rows, curX, curY, scrollback int) {
+	styled, lines, _, cols, rows, curX, curY, scrollback = t.StyledHistoryWithLinks()
+	return styled, lines, cols, rows, curX, curY, scrollback
+}
+
+// StyledHistoryWithLinks returns deep-copied styled cell rows, plain-text lines, and the
+// compact 1-based OSC 8 link table referenced by those rows.
+func (t *Terminal) StyledHistoryWithLinks() (styled [][]Cell, lines []string, links []Link, cols, rows, curX, curY, scrollback int) {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
 
@@ -57,7 +64,12 @@ func (t *Terminal) StyledHistoryLines() (styled [][]Cell, lines []string, cols, 
 		styled = append(styled, cp)
 		lines = append(lines, RowPlainText(cp))
 	}
-	return styled, lines, cols, rows, curX, curY, scrollback
+	links = t.links.Extract(func(remap func(uint32) uint32) {
+		for _, row := range styled {
+			remapCells(row, remap)
+		}
+	})
+	return styled, lines, links, cols, rows, curX, curY, scrollback
 }
 
 // StyledLines returns a deep copy of all scrollback rows followed by active screen rows,

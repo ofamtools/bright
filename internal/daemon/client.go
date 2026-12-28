@@ -672,6 +672,11 @@ func (c *Client) SnapshotCellsAt(paneID string, scrollOffset int, dst []vt.Cell)
 	if err != nil {
 		return vt.Snapshot{}, err
 	}
+	if wire.CellLinksB64 != "" && len(wire.Links) > 0 {
+		if err := vt.DecodeCellLinks(wire.CellLinksB64, cells); err != nil {
+			return vt.Snapshot{}, err
+		}
+	}
 	snap := vt.Snapshot{
 		Cols:          wire.Cols,
 		Rows:          wire.Rows,
@@ -683,6 +688,7 @@ func (c *Client) SnapshotCellsAt(paneID string, scrollOffset int, dst []vt.Cell)
 		Scrollback:    wire.Scrollback,
 		ScrollOffset:  wire.ScrollOffset,
 		Cells:         cells,
+		Links:         wire.Links,
 	}
 	c.cacheMu.Lock()
 	c.snaps[paneID] = snap

@@ -330,7 +330,7 @@ func (a *App) Run(ctx context.Context) error {
 		if kbProtocolEnabled {
 			kbOff = keymap.KeyboardProtocolDisable
 		}
-		_, _ = os.Stdout.WriteString(mouseDisableSeq + kbOff + "\x1b[?2004l\x1b[?25h\x1b[?1049l\x1b[0m")
+		_, _ = os.Stdout.WriteString(mouseDisableSeq + kbOff + "\x1b]8;;\x1b\\\x1b[?2004l\x1b[?25h\x1b[?1049l\x1b[0m")
 		_ = term.Restore(fd, oldState)
 		a.StopPaneArchiver()
 		a.branches.stop()

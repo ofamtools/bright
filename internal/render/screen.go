@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"bright/internal/vt"
+	"bright/internal/vt/hyperlink"
 
 	"github.com/mattn/go-runewidth"
 )
@@ -38,6 +39,9 @@ type Screen struct {
 	recordingPaused       bool
 	compositeDepth        int
 	highlightIndicatorKey string
+	links                 hyperlink.Table
+	linksDisabled         bool
+	linkRemap             []uint32
 }
 
 // NewScreen allocates a double-buffered Screen of dimensions w x h.
@@ -89,6 +93,42 @@ func (s *Screen) BeginFrame(bg vt.Color) {
 	s.ownerStack = s.ownerStack[:0]
 	s.recordingPaused = false
 	s.compositeDepth = 0
+	if s.links.Len() > 4096 {
+		s.links.Reset()
+		s.fullRedraw = true
+	}
+}
+
+// SetLinksEnabled toggles OSC 8 hyperlink emission during Flush (enabled by default).
+func (s *Screen) SetLinksEnabled(on bool) {
+	if disabled := !on; disabled != s.linksDisabled {
+		s.linksDisabled = disabled
+		s.fullRedraw = true
+	}
+}
+
+// InternLink registers l in the screen's link table and returns its 1-based cell Link ID.
+func (s *Screen) InternLink(l vt.Link) uint32 { return s.links.Intern(l) }
+
+// LinkAt returns the OSC 8 hyperlink attached to back-buffer cell (x, y), if any.
+func (s *Screen) LinkAt(x, y int) (vt.Link, bool) { return s.links.Lookup(s.CellAt(x, y).Link) }
+
+// SetLinkRange attaches l to cells [x0, x1) on row y.
+func (s *Screen) SetLinkRange(x0, x1, y int, l vt.Link) {
+	if y < 0 || y >= s.height {
+		return
+	}
+	id := s.links.Intern(l)
+	for x := max(x0, 0); x < min(x1, s.width); x++ {
+		s.back[y*s.width+x].Link = id
+	}
+}
+
+// DrawLink draws text clipped to maxWidth cells and attaches an OSC 8 hyperlink to the drawn cells.
+func (s *Screen) DrawLink(x, y, maxWidth int, text string, link vt.Link, fg, bg vt.Color, attrs vt.Attr) int {
+	end := s.DrawText(x, y, maxWidth, text, fg, bg, attrs)
+	s.SetLinkRange(x, end, y, link)
+	return end
 }
 
 // Clear resets the back buffer and frame-local rendered indicator tracking for a new frame.
@@ -215,45 +255,32 @@ func (s *Screen) DrawBadge(x, y, maxX int, label string, fg, bg vt.Color, bold b
 
 // DrawBox draws a clean rounded box border around rect r and optionally fills its interior.
 func (s *Screen) DrawBox(r Rect, borderFG, fillBG vt.Color, fill bool) {
-	if r.W < 2 || r.H < 2 {
-		return
-	}
-	if fill {
-		s.FillRect(r, ' ', vt.ColorDefault, fillBG, 0)
-	}
-	s.SetCell(r.X, r.Y, vt.Cell{Rune: '╭', FG: borderFG, BG: fillBG, Width: 1})
-	s.SetCell(r.X+r.W-1, r.Y, vt.Cell{Rune: '╮', FG: borderFG, BG: fillBG, Width: 1})
-	s.SetCell(r.X, r.Y+r.H-1, vt.Cell{Rune: '╰', FG: borderFG, BG: fillBG, Width: 1})
-	s.SetCell(r.X+r.W-1, r.Y+r.H-1, vt.Cell{Rune: '╯', FG: borderFG, BG: fillBG, Width: 1})
-	for x := r.X + 1; x < r.X+r.W-1; x++ {
-		s.SetCell(x, r.Y, vt.Cell{Rune: '─', FG: borderFG, BG: fillBG, Width: 1})
-		s.SetCell(x, r.Y+r.H-1, vt.Cell{Rune: '─', FG: borderFG, BG: fillBG, Width: 1})
-	}
-	for y := r.Y + 1; y < r.Y+r.H-1; y++ {
-		s.SetCell(r.X, y, vt.Cell{Rune: '│', FG: borderFG, BG: fillBG, Width: 1})
-		s.SetCell(r.X+r.W-1, y, vt.Cell{Rune: '│', FG: borderFG, BG: fillBG, Width: 1})
-	}
+	s.drawBorder(r, [6]rune{'╭', '╮', '╰', '╯', '─', '│'}, borderFG, fillBG, 0, fill)
 }
 
 // DrawHeavyBox draws a bold heavy-line box border around rect r and optionally fills its interior.
 func (s *Screen) DrawHeavyBox(r Rect, borderFG, fillBG vt.Color, fill bool) {
+	s.drawBorder(r, [6]rune{'┏', '┓', '┗', '┛', '━', '┃'}, borderFG, fillBG, vt.AttrBold, fill)
+}
+
+func (s *Screen) drawBorder(r Rect, g [6]rune, fg, bg vt.Color, attrs vt.Attr, fill bool) {
 	if r.W < 2 || r.H < 2 {
 		return
 	}
 	if fill {
-		s.FillRect(r, ' ', vt.ColorDefault, fillBG, 0)
+		s.FillRect(r, ' ', vt.ColorDefault, bg, 0)
 	}
-	s.SetCell(r.X, r.Y, vt.Cell{Rune: '┏', FG: borderFG, BG: fillBG, Attrs: vt.AttrBold, Width: 1})
-	s.SetCell(r.X+r.W-1, r.Y, vt.Cell{Rune: '┓', FG: borderFG, BG: fillBG, Attrs: vt.AttrBold, Width: 1})
-	s.SetCell(r.X, r.Y+r.H-1, vt.Cell{Rune: '┗', FG: borderFG, BG: fillBG, Attrs: vt.AttrBold, Width: 1})
-	s.SetCell(r.X+r.W-1, r.Y+r.H-1, vt.Cell{Rune: '┛', FG: borderFG, BG: fillBG, Attrs: vt.AttrBold, Width: 1})
+	s.SetCell(r.X, r.Y, vt.Cell{Rune: g[0], FG: fg, BG: bg, Attrs: attrs, Width: 1})
+	s.SetCell(r.X+r.W-1, r.Y, vt.Cell{Rune: g[1], FG: fg, BG: bg, Attrs: attrs, Width: 1})
+	s.SetCell(r.X, r.Y+r.H-1, vt.Cell{Rune: g[2], FG: fg, BG: bg, Attrs: attrs, Width: 1})
+	s.SetCell(r.X+r.W-1, r.Y+r.H-1, vt.Cell{Rune: g[3], FG: fg, BG: bg, Attrs: attrs, Width: 1})
 	for x := r.X + 1; x < r.X+r.W-1; x++ {
-		s.SetCell(x, r.Y, vt.Cell{Rune: '━', FG: borderFG, BG: fillBG, Attrs: vt.AttrBold, Width: 1})
-		s.SetCell(x, r.Y+r.H-1, vt.Cell{Rune: '━', FG: borderFG, BG: fillBG, Attrs: vt.AttrBold, Width: 1})
+		s.SetCell(x, r.Y, vt.Cell{Rune: g[4], FG: fg, BG: bg, Attrs: attrs, Width: 1})
+		s.SetCell(x, r.Y+r.H-1, vt.Cell{Rune: g[4], FG: fg, BG: bg, Attrs: attrs, Width: 1})
 	}
 	for y := r.Y + 1; y < r.Y+r.H-1; y++ {
-		s.SetCell(r.X, y, vt.Cell{Rune: '┃', FG: borderFG, BG: fillBG, Attrs: vt.AttrBold, Width: 1})
-		s.SetCell(r.X+r.W-1, y, vt.Cell{Rune: '┃', FG: borderFG, BG: fillBG, Attrs: vt.AttrBold, Width: 1})
+		s.SetCell(r.X, y, vt.Cell{Rune: g[5], FG: fg, BG: bg, Attrs: attrs, Width: 1})
+		s.SetCell(r.X+r.W-1, y, vt.Cell{Rune: g[5], FG: fg, BG: bg, Attrs: attrs, Width: 1})
 	}
 }
 
@@ -282,12 +309,17 @@ func (s *Screen) BlitVTClipped(full, clip Rect, snap vt.Snapshot, defaultFG, def
 	if full.W <= 0 || full.H <= 0 || clip.W <= 0 || clip.H <= 0 || len(snap.Cells) == 0 {
 		return
 	}
-	x0 := maxInt(maxInt(full.X, clip.X), 0)
-	y0 := maxInt(maxInt(full.Y, clip.Y), 0)
-	x1 := minInt(minInt(full.X+full.W, clip.X+clip.W), s.width)
-	y1 := minInt(minInt(full.Y+full.H, clip.Y+clip.H), s.height)
+	x0 := max(max(full.X, clip.X), 0)
+	y0 := max(max(full.Y, clip.Y), 0)
+	x1 := min(min(full.X+full.W, clip.X+clip.W), s.width)
+	y1 := min(min(full.Y+full.H, clip.Y+clip.H), s.height)
 	if x0 >= x1 || y0 >= y1 {
 		return
+	}
+	var remap []uint32
+	if len(snap.Links) > 0 {
+		s.linkRemap = s.links.RemapInto(s.linkRemap, snap.Links)
+		remap = s.linkRemap
 	}
 	for dstY := y0; dstY < y1; dstY++ {
 		srcY := dstY - full.Y
@@ -306,6 +338,13 @@ func (s *Screen) BlitVTClipped(full, clip Rect, snap vt.Snapshot, defaultFG, def
 				c = vt.Cell{Rune: ' ', Width: 1}
 			} else if c.Width == 2 && dstX+1 >= x1 {
 				c = vt.Cell{Rune: ' ', Width: 1}
+			}
+			if c.Link != 0 {
+				if int(c.Link) < len(remap) {
+					c.Link = remap[c.Link]
+				} else {
+					c.Link = 0
+				}
 			}
 			if c.FG.IsDefault() {
 				c.FG = defaultFG
@@ -385,6 +424,7 @@ func (s *Screen) Flush(w io.Writer) (int, int, error) {
 	lastX, lastY := -1, -1
 	var curFG, curBG vt.Color = vt.ColorDefault, vt.ColorDefault
 	var curAttrs vt.Attr = 0
+	var curLink uint32
 	styleInit := false
 
 	for y := 0; y < s.height; y++ {
@@ -392,6 +432,9 @@ func (s *Screen) Flush(w io.Writer) (int, int, error) {
 		for x := 0; x < s.width; x++ {
 			idx := rowOff + x
 			cell := s.back[idx]
+			if s.linksDisabled {
+				cell.Link = 0
+			}
 			if !s.fullRedraw && cell == s.front[idx] {
 				continue
 			}
@@ -411,6 +454,11 @@ func (s *Screen) Flush(w io.Writer) (int, int, error) {
 				curFG, curBG, curAttrs = cell.FG, cell.BG, cell.Attrs
 				styleInit = true
 			}
+			if cell.Link != curLink {
+				lnk, _ := s.links.Lookup(cell.Link)
+				hyperlink.WriteOSC8(&s.buf, lnk)
+				curLink = cell.Link
+			}
 			r := cell.Rune
 			if r == 0 {
 				r = ' '
@@ -423,6 +471,9 @@ func (s *Screen) Flush(w io.Writer) (int, int, error) {
 			lastX = x + step
 			lastY = y
 		}
+	}
+	if curLink != 0 {
+		hyperlink.WriteOSC8(&s.buf, vt.Link{})
 	}
 
 	s.fullRedraw = false
@@ -469,31 +520,24 @@ func writeSGR(b *bytes.Buffer, fg, bg vt.Color, attrs vt.Attr) {
 	if attrs&vt.AttrStrike != 0 {
 		b.WriteString(";9")
 	}
-	if fg.IsRGB() {
-		r, g, bl := fg.Components()
-		b.WriteString(";38;2;")
-		writeUint(b, int(r))
-		b.WriteByte(';')
-		writeUint(b, int(g))
-		b.WriteByte(';')
-		writeUint(b, int(bl))
-	} else if fg.IsIndexed() {
-		b.WriteString(";38;5;")
-		writeUint(b, int(fg.Index()))
-	}
-	if bg.IsRGB() {
-		r, g, bl := bg.Components()
-		b.WriteString(";48;2;")
-		writeUint(b, int(r))
-		b.WriteByte(';')
-		writeUint(b, int(g))
-		b.WriteByte(';')
-		writeUint(b, int(bl))
-	} else if bg.IsIndexed() {
-		b.WriteString(";48;5;")
-		writeUint(b, int(bg.Index()))
-	}
+	writeColorSGR(b, ";38", fg)
+	writeColorSGR(b, ";48", bg)
 	b.WriteByte('m')
+}
+
+func writeColorSGR(b *bytes.Buffer, code string, c vt.Color) {
+	if c.IsRGB() {
+		r, g, bl := c.Components()
+		b.WriteString(code + ";2;")
+		writeUint(b, int(r))
+		b.WriteByte(';')
+		writeUint(b, int(g))
+		b.WriteByte(';')
+		writeUint(b, int(bl))
+	} else if c.IsIndexed() {
+		b.WriteString(code + ";5;")
+		writeUint(b, int(c.Index()))
+	}
 }
 
 func writeUint(b *bytes.Buffer, n int) {
@@ -502,26 +546,6 @@ func writeUint(b *bytes.Buffer, n int) {
 	b.Write(out)
 }
 
-func minInt(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
-}
-
-func maxInt(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
-}
-
-func clampInt(v, lo, hi int) int {
-	if v < lo {
-		return lo
-	}
-	if v > hi {
-		return hi
-	}
-	return v
-}
+func minInt(a, b int) int        { return min(a, b) }
+func maxInt(a, b int) int        { return max(a, b) }
+func clampInt(v, lo, hi int) int { return max(lo, min(v, hi)) }

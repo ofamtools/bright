@@ -611,6 +611,8 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 			Scrollback:    snap.Scrollback,
 			ScrollOffset:  snap.ScrollOffset,
 			CellsB64:      EncodeCells(snap.Cells),
+			Links:         snap.Links,
+			CellLinksB64:  encodeCellLinks(snap.Cells),
 		})
 
 	case "mux.snapshot_history":

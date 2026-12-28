@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"bright/internal/vt"
+	"bright/internal/vt/hyperlink"
 )
 
 // StyledPaneHistory holds an atomic copy-mode snapshot of a pane's full scrollback
@@ -11,6 +12,7 @@ import (
 type StyledPaneHistory struct {
 	Styled     [][]vt.Cell
 	Lines      []string
+	Links      []vt.Link
 	Cols       int
 	Rows       int
 	CurX       int
@@ -43,10 +45,11 @@ func (s *paneSession) snapshotStyledLines() [][]vt.Cell {
 }
 
 func (s *paneSession) snapshotStyledHistory() StyledPaneHistory {
-	styled, lines, cols, rows, curX, curY, sb := s.term.StyledHistoryLines()
+	styled, lines, links, cols, rows, curX, curY, sb := s.term.StyledHistoryWithLinks()
 	return StyledPaneHistory{
 		Styled:     styled,
 		Lines:      lines,
+		Links:      links,
 		Cols:       cols,
 		Rows:       rows,
 		CurX:       curX,
@@ -116,6 +119,7 @@ func SnapshotCopyHistory(b Backend, paneID string) (StyledPaneHistory, bool) {
 			return StyledPaneHistory{
 				Styled: st,
 				Lines:  ls,
+				Links:  snap.Links,
 				Cols:   snap.Cols,
 				Rows:   snap.Rows,
 				CurX:   snap.CursorX,
@@ -142,28 +146,43 @@ func snapshotStyledFromCellsAt(sbSnap interface {
 	sbCount := sbLen - startVirt
 	allStyled := make([][]vt.Cell, 0, sbCount+snap0.Rows)
 	allLines := make([]string, 0, sbCount+snap0.Rows)
+	var linkTable hyperlink.Table
+	var remap []uint32
+	remapRows := func(rows [][]vt.Cell, src []vt.Link) {
+		if len(src) == 0 {
+			return
+		}
+		remap = linkTable.RemapInto(remap, src)
+		for _, row := range rows {
+			for i := range row {
+				if id := row[i].Link; id != 0 && int(id) < len(remap) {
+					row[i].Link = remap[id]
+				} else {
+					row[i].Link = 0
+				}
+			}
+		}
+	}
 	for virt := startVirt; virt < sbLen; virt += snap0.Rows {
 		pageSnap, err := sbSnap.SnapshotCellsAt(paneID, sbLen-virt, nil)
 		st, ls := vt.SnapshotRows(pageSnap, sbLen-virt)
 		if err != nil || len(ls) == 0 {
 			return StyledPaneHistory{}, false
 		}
+		remapRows(st, pageSnap.Links)
 		allStyled = append(allStyled, st...)
 		allLines = append(allLines, ls...)
 	}
 	st0, ls0 := vt.SnapshotRows(snap0, snap0.Rows)
+	remapRows(st0, snap0.Links)
 	allStyled = append(allStyled, st0...)
 	allLines = append(allLines, ls0...)
 	if len(allLines) == 0 {
 		return StyledPaneHistory{}, false
 	}
 	return StyledPaneHistory{
-		Styled:     allStyled,
-		Lines:      allLines,
-		Cols:       snap0.Cols,
-		Rows:       snap0.Rows,
-		CurX:       snap0.CursorX,
-		CurY:       sbCount + snap0.CursorY,
-		Scrollback: sbCount,
+		Styled: allStyled, Lines: allLines, Links: linkTable.All(),
+		Cols: snap0.Cols, Rows: snap0.Rows,
+		CurX: snap0.CursorX, CurY: sbCount + snap0.CursorY, Scrollback: sbCount,
 	}, true
 }
