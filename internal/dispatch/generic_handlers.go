@@ -60,7 +60,7 @@ type linkPropSpec struct {
 type listActionSpec struct {
 	kind            string // empty => args["kind"]
 	sortBy          string
-	filterArg       string // optional single filter key (arg name == filter key)
+	filterArg       string // optional filter keys, separated by spaces (arg name == filter key)
 	searchArg       bool
 	tagArg          bool
 	limitArg        bool
@@ -178,6 +178,7 @@ var listActionSpecs = map[string]listActionSpec{
 	"pipeline.list":  {kind: "pipeline", nounLabel: "pipeline(s)"},
 	"service.list":   {kind: "service", nounLabel: "service(s)"},
 	"query.list":     {kind: "query", filterArg: "targetKind", nounLabel: "saved query record(s)"},
+	"picker.list":    {kind: "picker", sortBy: "title", filterArg: "targetKind pickerKind", nounLabel: "picker(s)"},
 	"dictation.list": {kind: domain.DictationKind, searchArg: true, limitArg: true, defaultLimit: 30, nounLabel: "saved dictation(s)"},
 }
 
@@ -359,10 +360,10 @@ func (d *Dispatcher) execLinkPropAction(ctx context.Context, actionID string, sp
 }
 
 func (d *Dispatcher) execListAction(ctx context.Context, actionID string, spec listActionSpec, args map[string]any) (Result, error) {
-	q := domain.Query{Kind: cmp.Or(spec.kind, strArg(args, "kind")), SortBy: spec.sortBy}
-	if spec.filterArg != "" {
-		if v := strings.TrimSpace(strArg(args, spec.filterArg)); v != "" {
-			q.Filters = map[string]string{spec.filterArg: v}
+	q := domain.Query{Kind: cmp.Or(spec.kind, strArg(args, "kind")), SortBy: spec.sortBy, Filters: map[string]string{}}
+	for _, key := range strings.Fields(spec.filterArg) {
+		if v := strings.TrimSpace(strArg(args, key)); v != "" {
+			q.Filters[key] = v
 		}
 	}
 	if spec.searchArg {

@@ -2,15 +2,19 @@ package app
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"strings"
 
+	"bright/internal/catalog"
+	"bright/internal/dispatch"
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/agents"
 	"bright/internal/page/config"
 	"bright/internal/page/data"
 	"bright/internal/page/picker"
+	"bright/internal/pickerhub"
 )
 
 // Universal pickers corresponding to every cycling action in bright:
@@ -485,4 +489,33 @@ func (a *App) openAttachStepPicker(pipe domain.Record) {
 		})
 	})
 	a.enablePickerCreate("step")
+}
+
+// pickerHub lends the pickers of nouns and records what this window can show and do.
+func (a *App) pickerHub() pickerhub.Hub {
+	ctx := context.Background()
+	return pickerhub.New(pickerhub.Host{
+		Schemas: a.ui.cachedSchemas, Count: a.ui.countOf, Pages: newPageSnapshot(a).PageTargets, Fields: a.ui.recordFields, Values: a.fieldItems,
+		Record: a.lib.storedRecord, Register: a.resolveRegisterEntry, Spec: a.actionSpec,
+		Records: func(q domain.Query) []domain.Record { recs, _ := a.store.List(ctx, q); return recs },
+		Actions: func() []catalog.ActionSpec { return a.dispatcher.AllActionSpecs(ctx) },
+		Keys:    func() map[string]string { return a.liveActionKeys(a.currentFacts()) },
+		Pick:    a.openKeyedPicker, Form: a.openFormDialog, Refresh: a.refreshRevealedPicker, Close: a.closePicker,
+		Started: func(mode string) { a.tellOpenModal(page.Command{Name: "start_mode", Arg: mode}) },
+		Flat:    func(list string) { a.openFlatList(overlayKind(list)) },
+		Goto:    func(place string) { a.switchPage(a.ui.shownPage(pageID(place))) },
+		Table:   func(noun int) { a.openHostedPage(pageData, data.Noun(noun)) },
+		Custom:  a.openCustomPage, Home: a.openHome, Relate: a.openRelatePicker, Create: a.createForm, Yank: a.performYank,
+		Act: a.paletteAction, ActOn: a.paletteActionForTarget, Ask: a.askOrRun, Do: a.runAction, Bound: a.executeBoundAction,
+	})
+}
+
+func (a *App) pickerAction(actionID string, args map[string]any) (dispatch.Result, bool, error) {
+	at := pickerhub.Place{Overlay: string(a.ui.currentOverlay())}
+	at.Focused, _ = a.focusedRecord()
+	if open, ok := a.over.activePickerPage(); ok {
+		at.PickerID, at.Title = open.PickerID(), open.Title()
+	}
+	msg, err := a.pickerHub().Run(context.Background(), a.store, actionID, args, at)
+	return dispatch.Result{Message: msg}, true, err
 }

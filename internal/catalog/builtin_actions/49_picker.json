@@ -1,0 +1,131 @@
+{
+  "actions": [
+    {
+      "id": "picker.open",
+      "noun": "picker",
+      "verb": "open",
+      "title": "Open universal picker",
+      "description": "Open the picker of all nouns and drill into the records, actions, keys, pages, properties or schema of one. Give a picker to open that one, or a noun to begin at its hub or at one section of it.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "universal picker",
+      "surface": "window",
+      "params": [
+        {
+          "targetKind": "picker",
+          "name": "id",
+          "type": "ref",
+          "description": "Picker to open; without one, the picker of all nouns"
+        },
+        {
+          "targetKind": "noun",
+          "name": "targetKind",
+          "type": "ref",
+          "description": "Noun to begin at"
+        },
+        {
+          "name": "section",
+          "type": "string",
+          "description": "Section of the noun to begin at; empty is its hub",
+          "enum": [
+            "",
+            "bindings",
+            "actions",
+            "records",
+            "props",
+            "schema",
+            "list",
+            "pages"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "picker.cycle_start_mode",
+      "noun": "picker",
+      "verb": "cycle_start_mode",
+      "title": "Cycle picker starting mode",
+      "description": "Change how a picker starts and save it at once: auto (typing in the filter when the list is long), normal, or filter. It is for the open picker, or else for the picker in focus or the given one.",
+      "tier": "atomic",
+      "mode": "picker",
+      "shortLabel": "starting mode",
+      "surface": "window",
+      "params": [
+        {
+          "targetKind": "picker",
+          "name": "id",
+          "type": "ref",
+          "description": "Picker to change; without one, the default for all pickers"
+        },
+        {
+          "name": "mode",
+          "type": "string",
+          "description": "Starting mode to set; without one, the next of the three",
+          "enum": [
+            "auto",
+            "normal",
+            "filter"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "picker.toggle_noun_view",
+      "noun": "picker",
+      "verb": "toggle_noun_view",
+      "title": "Toggle noun-first view",
+      "description": "Switch the command palette, the contextual actions or the binding help between the flat list and the nouns first. In a window it is for the list that is open. Without a window it saves the view that the list opens with.",
+      "tier": "atomic",
+      "mode": "picker",
+      "shortLabel": "by noun",
+      "surface": "window",
+      "params": [
+        {
+          "name": "scope",
+          "type": "string",
+          "description": "List to switch; without one, the open list or the palette",
+          "enum": [
+            "palette",
+            "actions",
+            "help"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "picker.list",
+      "noun": "picker",
+      "verb": "list",
+      "title": "List pickers",
+      "description": "List picker records: how each one starts, what it lists and for which noun.",
+      "tier": "atomic",
+      "mode": "normal",
+      "params": [
+        {
+          "targetKind": "noun",
+          "name": "targetKind",
+          "type": "ref",
+          "description": "Only pickers for this noun"
+        },
+        {
+          "name": "pickerKind",
+          "type": "string",
+          "description": "Only pickers that list this",
+          "enum": [
+            "nouns",
+            "noun_hub",
+            "records",
+            "actions",
+            "bindings",
+            "props",
+            "schema",
+            "pages",
+            "palette",
+            "help",
+            "custom"
+          ]
+        }
+      ]
+    }
+  ]
+}

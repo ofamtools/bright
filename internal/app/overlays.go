@@ -8,6 +8,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/page"
+	"bright/internal/page/picker"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
@@ -261,6 +262,7 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 	}
 	frame := a.chrome.openModalFrame(r, pal)
 	x, iw := frame.innerX(), frame.innerW()
+	startMode := a.pickerConfig("picker." + string(curOverlay)).StartMode()
 
 	switch curOverlay {
 	case overlayPalette, overlayActions:
@@ -328,9 +330,9 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			frame.drawPreview(previewH, head, plines)
 		}
 		if a.ui.isOverlayInsert() {
-			frame.drawFooter("↑↓/ctrl+n/p move · ctrl+r mode (fuzzy/substr/regex) · enter/esc normal, then enter run")
+			frame.drawFooter(picker.StartLabel(startMode, true) + "↑↓/ctrl+n/p move · ctrl+r mode (fuzzy/substr/regex) · enter/esc normal, then enter run")
 		} else {
-			frame.drawFooter("j/k/gg/G move · i or / filter · m/ctrl+r mode · enter run · esc close")
+			frame.drawFooter(picker.StartLabel(startMode, false) + "tab by noun · j/k/gg/G move · i or / filter · m/ctrl+r mode · enter run · esc close")
 		}
 
 	case overlayHelp:
@@ -363,7 +365,7 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			}
 			frame.drawPreview(previewH, head, render.Wrap(desc, iw))
 		}
-		frame.drawFooter("j/k/gg/G/ctrl+d/u scroll · esc close")
+		frame.drawFooter(picker.StartLabel(startMode, false) + "tab by noun · j/k/gg/G/ctrl+d/u scroll · esc close")
 	}
 	a.drawPrefix(frame.rect(), pal)
 }

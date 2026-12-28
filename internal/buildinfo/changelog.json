@@ -1,5 +1,99 @@
 [
 {
+  "version": "v0.3.187",
+  "date": "2026-12-28",
+  "summary": "[[Flip Thread Card on Tasks]] flips thread cards with `f`, [[Universal Noun Picker]] opens all nouns with `g :` or `alt+p`, [[Picker Records & Saved Start Mode]] saves picker start modes with `S`/`alt+s`, and [[Noun-First Command Lists]] switches `:`, `;`, and `?` to nouns with `tab`",
+  "changes": [
+    {
+      "text": "[[Flip Thread Card on Tasks]] lets `f` switch a thread card on Tasks > Threads between its summary and all its turns (`ui.tasks_thread_cards`), while `f` off a card still opens the pane filter",
+      "where": "Tasks ({page:tasks}) > Threads tab",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "g h t",
+          "does": "opens the Threads tab on the focused task"
+        },
+        {
+          "key": "f",
+          "does": "flips the focused thread card between Summary and all Turns (`enter` collapses back, `space` opens the big card)"
+        },
+        {
+          "key": "k",
+          "does": "moves off the top card to the pane filter bar (where `f` still opens the pane filter)"
+        }
+      ],
+      "expect": "Pressing `f` on a thread card flips it in place between Summary and Turns and clears unread; off the cards `f` still chooses which panes to show.",
+      "setting": "ui.tasks_thread_cards",
+      "feature": "Tasks Threads"
+    },
+    {
+      "text": "[[Universal Noun Picker]] opens all nouns with `g :` or `alt+p` to drill into records (with Now What? actions), actions, binding help, pages, properties, schema, list, and custom pickers",
+      "where": "Any page (for example Tasks {page:tasks})",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "g :",
+          "does": "opens the universal picker of all nouns (`alt+p` does the same)"
+        },
+        {
+          "key": "enter",
+          "does": "opens the chosen noun's hub: Records, Palette / Actions, Binding Help, Pages (with Show and Edit record pickers), Properties, Schema, Open Its List, and custom pickers"
+        },
+        {
+          "key": "enter",
+          "does": "on a record opens its Now What? menu (`Show`, `Edit`, `Actions to Perform ON It`, `Actions It Can Perform ON Other Things`, `Edit Actions`, `Yank into Register`; `h` goes back)"
+        }
+      ],
+      "expect": "You can jump to any noun's records, actions, bindings, pages, properties, schema, or custom pickers from one picker and act on any record from its Now What? menu.",
+      "feature": "Universal Picker"
+    },
+    {
+      "text": "[[Picker Records & Saved Start Mode]] turns pickers into `picker` records and lets `S` (normal) or `alt+s` (insert or normal) cycle and save each picker's start mode (`auto`, `normal`, `filter`)",
+      "where": "Any open picker (`g :`, `:`, `;`, `?`) or Pickers on Data ({page:data})",
+      "open": "data",
+      "steps": [
+        {
+          "key": "g :",
+          "does": "opens a picker and shows `start:auto` (or its saved mode) in the footer"
+        },
+        {
+          "key": "S",
+          "does": "cycles and saves the picker's starting mode through `auto`, `normal`, and `filter` (`alt+s` works in both insert and normal mode)"
+        },
+        {
+          "key": "o",
+          "does": "on a `picker` record in Data ({page:data}) opens that picker (`S` cycles its saved starting mode)"
+        }
+      ],
+      "expect": "The footer updates immediately, the choice saves on the `picker` record (under `auto`, `autoFilterMin` or `ui.picker_auto_filter_min` sets the filter threshold), and custom `picker` records with a `targetKind` appear in that noun's hub.",
+      "setting": "ui.picker_auto_filter_min",
+      "feature": "Picker Records"
+    },
+    {
+      "text": "[[Noun-First Command Lists]] lets `tab` switch the command palette (`:`), contextual actions (`;`), and binding help (`?`) to a noun-first view",
+      "where": "Command palette (`:`), contextual actions (`;`), or binding help (`?`) from any page",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": ":",
+          "does": "opens the command palette (`;` opens contextual actions, `?` opens binding help)"
+        },
+        {
+          "key": "tab",
+          "does": "switches from the flat list to choosing a noun first (press `esc` first if typing in the filter)"
+        },
+        {
+          "key": "enter",
+          "does": "shows only that noun's actions or bindings, or pick `[All / Flat view]` to return to the flat list"
+        }
+      ],
+      "expect": "Palette, contextual actions, and binding help can switch to noun-first browsing with `tab`, or set `defaultView` to `by_noun` on `picker.palette`, `picker.actions`, or `picker.help` to open that way by default.",
+      "feature": "Command Lists"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.186",
   "date": "2026-12-28",
   "summary": "[[Contextual Settings Return]] stays open in normal mode, [[Short Pickers in Normal Mode]] skip auto-filter under 11 items with `Shift+Space` working in inputs, and [[Card Expand on By Pane & Tasks]] opens turn and pane cards with `space`",

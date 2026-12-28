@@ -1,4 +1,4 @@
-{"version":"v0.3.186",
+{"version":"v0.3.187",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -98,6 +98,14 @@
 ,{"id":"bind.pane.live.detach","title":"detach","action":"pane.detach","key":"ctrl+a d","mode":"minor.pane.live","when":"liveAttach"}
 ,{"id":"bind.pane.live.detach_f14","title":"detach","action":"pane.detach","key":"f14","mode":"minor.pane.live","when":"liveAttach"}
 ,{"id":"bind.pane.live.zoom","title":"zoom/unzoom","action":"pane.zoom","key":"ctrl+a z","mode":"minor.pane.live","when":"liveAttach"}
+,{"id":"bind.picker.noun_view","title":"by noun","action":"picker.toggle_noun_view","key":"tab","mode":"picker","when":"overlayKind==palette || overlayKind==actions || overlayKind==help"}
+,{"id":"bind.picker.open","title":"universal picker","action":"picker.open","key":"g :","mode":"normal"}
+,{"id":"bind.picker.open.record","title":"open picker","action":"picker.open","key":"o","mode":"minor.picker","when":"focusedKind==picker"}
+,{"id":"bind.picker.open_alt","title":"universal picker","action":"picker.open","key":"alt+p","mode":"normal"}
+,{"id":"bind.picker.start_mode.insert","title":"starting mode","action":"picker.cycle_start_mode","key":"alt+s","mode":"insert","when":"overlayKind==picker || overlayKind==palette || overlayKind==actions || overlayKind==help"}
+,{"id":"bind.picker.start_mode.picker","title":"starting mode","action":"picker.cycle_start_mode","key":"S","mode":"picker","when":"overlayKind==picker || overlayKind==palette || overlayKind==actions || overlayKind==help"}
+,{"id":"bind.picker.start_mode.picker_alt","title":"starting mode","action":"picker.cycle_start_mode","key":"alt+s","mode":"picker","when":"overlayKind==picker || overlayKind==palette || overlayKind==actions || overlayKind==help"}
+,{"id":"bind.picker.start_mode.record","title":"starting mode","action":"picker.cycle_start_mode","key":"S","mode":"minor.picker","when":"focusedKind==picker"}
 ,{"id":"bind.prototype.leave","title":"back to browsing","action":"ui.prototype.live","key":"ctrl+g","mode":"live"}
 ,{"id":"bind.prototype.model_next","title":"next model","action":"ui.motion","key":"L","mode":"normal","when":"page==prototypes && !hasFocus"}
 ,{"id":"bind.prototype.model_prev","title":"prev model","action":"ui.motion","key":"H","mode":"normal","when":"page==prototypes && !hasFocus"}
@@ -899,6 +907,10 @@
 ,{"id":"pane.toggle_active_scope","title":"Show only active panes","key":"F a"}
 ,{"id":"pane.toggle_expand","title":"Expand / collapse pane modal","key":"space"}
 ,{"id":"pane.zoom","title":"Toggle pane zoom","key":"z"}
+,{"id":"picker.cycle_start_mode","title":"Cycle picker starting mode"}
+,{"id":"picker.list","title":"List pickers"}
+,{"id":"picker.open","title":"Open universal picker"}
+,{"id":"picker.toggle_noun_view","title":"Toggle noun-first view"}
 ,{"id":"pipeline.add_step","title":"Add pipeline step"}
 ,{"id":"pipeline.advance","title":"Approve / advance pipeline step","key":"a"}
 ,{"id":"pipeline.attach_step","title":"Attach reusable step to pipeline","key":"A"}
@@ -1302,6 +1314,7 @@
 ,{"id":"noun","title":"Noun Schemas"}
 ,{"id":"page","title":"Custom Pages"}
 ,{"id":"pane","title":"Agent Panes"}
+,{"id":"picker","title":"Pickers"}
 ,{"id":"pipeline","title":"Pipelines"}
 ,{"id":"pomodoro","title":"Pomodoros"}
 ,{"id":"pr","title":"Pull Requests"}

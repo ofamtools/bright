@@ -1,0 +1,490 @@
+{
+  "hub": {
+    "picker": "picker.noun_hub",
+    "title": "${noun} — Noun Hub",
+    "hint": "l opens, h goes back",
+    "rows": [
+      {
+        "id": "records",
+        "label": "Records (${count})",
+        "detail": "Choose one, then what to do with it. n makes a new one",
+        "color": "cyan",
+        "does": "records"
+      },
+      {
+        "id": "actions",
+        "label": "Palette / Actions",
+        "detail": "All that can be done with this noun",
+        "color": "cyan",
+        "does": "open",
+        "with": "actions"
+      },
+      {
+        "id": "bindings",
+        "label": "Binding Help",
+        "detail": "The keys for this noun: run, change or switch them off",
+        "color": "cyan",
+        "does": "open",
+        "with": "bindings"
+      },
+      {
+        "id": "pages",
+        "label": "Pages It Shows Up On",
+        "detail": "Go to a page that shows it",
+        "color": "cyan",
+        "does": "open",
+        "with": "pages"
+      },
+      {
+        "id": "props",
+        "label": "Properties (${propCount})",
+        "detail": "What a record holds",
+        "color": "cyan",
+        "does": "open",
+        "with": "props"
+      },
+      {
+        "id": "schema",
+        "label": "Schema",
+        "detail": "Show or edit the noun, choose its view, make a record",
+        "color": "cyan",
+        "does": "open",
+        "with": "schema"
+      },
+      {
+        "id": "list",
+        "label": "Open Its List",
+        "badge": "${home}",
+        "detail": "Straight to the page that lists it",
+        "color": "cyan",
+        "does": "goto"
+      }
+    ],
+    "kind": "picker",
+    "filter": "targetKind",
+    "sort": "title",
+    "pick": {
+      "does": "picker",
+      "badge": "pickerKind"
+    }
+  },
+  "palette": {
+    "picker": "picker.palette",
+    "title": "${noun} — Actions",
+    "hint": "enter runs it"
+  },
+  "actions": {
+    "picker": "picker.actions",
+    "title": "${noun} — Actions",
+    "hint": "enter runs it"
+  },
+  "bindings": {
+    "picker": "picker.help",
+    "title": "${noun} — Binding Help",
+    "hint": "enter: run, edit, switch on or off"
+  },
+  "help": {
+    "picker": "picker.help",
+    "title": "${noun} — Binding Help",
+    "hint": "enter: run, edit, switch on or off"
+  },
+  "pages": {
+    "picker": "picker.pages",
+    "title": "${noun} — Pages It Shows Up On",
+    "hint": "enter goes there",
+    "rows": [
+      {
+        "id": "show:",
+        "label": "Show Page (pick a record)",
+        "detail": "Opens the page of one record",
+        "color": "cyan",
+        "does": "open",
+        "with": "pick_show"
+      },
+      {
+        "id": "edit:",
+        "label": "Edit Page / Form (pick a record)",
+        "detail": "Opens the form of one record",
+        "color": "cyan",
+        "does": "open",
+        "with": "pick_edit"
+      }
+    ]
+  },
+  "pick_show": {
+    "picker": "picker.records",
+    "title": "${noun} — Show",
+    "hint": "Choose the record to show",
+    "pick": {
+      "does": "bound",
+      "with": "record.show"
+    }
+  },
+  "pick_edit": {
+    "picker": "picker.records",
+    "title": "${noun} — Edit",
+    "hint": "Choose the record to edit",
+    "pick": {
+      "does": "act",
+      "with": "record.set"
+    }
+  },
+  "props": {
+    "picker": "picker.props",
+    "title": "${noun} — Properties",
+    "hint": "l opens, h goes back"
+  },
+  "property": {
+    "picker": "picker.property",
+    "title": "${noun} · ${property}",
+    "hint": "What to do with this property",
+    "rows": [
+      {
+        "id": "view",
+        "label": "View / Filter records by this property",
+        "detail": "Every record with its value; type a value to filter",
+        "color": "cyan",
+        "does": "open",
+        "with": "by_value"
+      },
+      {
+        "id": "edit",
+        "label": "Edit noun schema",
+        "detail": "The form of the noun ${kind}",
+        "color": "cyan",
+        "does": "act",
+        "with": "record.set"
+      },
+      {
+        "id": "yank",
+        "label": "Yank property name",
+        "badge": "${property}",
+        "detail": "Into the unnamed register; p pastes it",
+        "color": "cyan",
+        "does": "yank_name"
+      }
+    ]
+  },
+  "by_value": {
+    "picker": "picker.records",
+    "title": "${noun} · ${property}",
+    "hint": "Type a value to filter",
+    "sort": "${property}",
+    "pick": {
+      "does": "open",
+      "with": "record",
+      "badge": "${property}"
+    }
+  },
+  "schema": {
+    "picker": "picker.schema",
+    "title": "${noun} — Schema",
+    "hint": "l opens, h goes back",
+    "rows": [
+      {
+        "id": "show",
+        "label": "Show noun",
+        "detail": "The page of the noun ${kind}",
+        "color": "cyan",
+        "does": "bound",
+        "with": "record.show"
+      },
+      {
+        "id": "edit",
+        "label": "Edit noun",
+        "detail": "Its properties, columns, icon, color and home",
+        "color": "cyan",
+        "does": "act",
+        "with": "record.set"
+      },
+      {
+        "id": "nouns",
+        "label": "Open on the Nouns page",
+        "detail": "With this noun in focus",
+        "color": "cyan",
+        "does": "home"
+      },
+      {
+        "id": "view",
+        "label": "Choose Show view",
+        "badge": "${showView}",
+        "detail": "The view that draws its record pages",
+        "color": "cyan",
+        "does": "open",
+        "with": "views"
+      },
+      {
+        "id": "create",
+        "label": "Create new ${kind}",
+        "detail": "Opens an empty form",
+        "color": "cyan",
+        "does": "create"
+      }
+    ]
+  },
+  "views": {
+    "picker": "picker.views",
+    "title": "${noun} — Show View",
+    "hint": "Choose the view for its record pages",
+    "kind": "view",
+    "filter": "noun",
+    "sort": "title",
+    "pick": {
+      "does": "view",
+      "badge": "shape"
+    }
+  },
+  "binding": {
+    "picker": "picker.binding",
+    "title": "Binding ${key} — Now What?",
+    "hint": "l opens, h goes back",
+    "rows": [
+      {
+        "id": "run",
+        "label": "Run action",
+        "badge": "${key}",
+        "detail": "${action}",
+        "color": "cyan",
+        "does": "key"
+      },
+      {
+        "id": "edit",
+        "label": "Edit binding",
+        "detail": "Its key, mode, condition and arguments",
+        "color": "cyan",
+        "does": "act",
+        "with": "record.set"
+      },
+      {
+        "id": "toggle",
+        "label": "Toggle enabled",
+        "badge": "enabled: ${enabled}",
+        "detail": "On or off, saved at once",
+        "color": "cyan",
+        "does": "set",
+        "with": "enabled"
+      }
+    ]
+  },
+  "record": {
+    "picker": "picker.record_actions",
+    "title": "${icon} ${title} — Now What?",
+    "hint": "l opens, h goes back",
+    "rows": [
+      {
+        "id": "show",
+        "label": "Show",
+        "detail": "Open its page",
+        "color": "cyan",
+        "does": "bound",
+        "with": "record.show"
+      },
+      {
+        "id": "home",
+        "label": "Open on Home Page",
+        "badge": "${home}",
+        "detail": "Where this noun is worked on",
+        "color": "cyan",
+        "when": "home",
+        "does": "home"
+      },
+      {
+        "id": "edit",
+        "label": "Edit",
+        "detail": "Open its form",
+        "color": "cyan",
+        "does": "act",
+        "with": "record.set"
+      },
+      {
+        "id": "delete",
+        "label": "Delete",
+        "detail": "record.delete",
+        "color": "red",
+        "does": "ask",
+        "with": "record.delete"
+      },
+      {
+        "id": "on_it",
+        "label": "Actions to Perform ON It",
+        "detail": "All that can be done with this record",
+        "color": "cyan",
+        "does": "open",
+        "with": "on_it"
+      },
+      {
+        "id": "by_it",
+        "label": "Actions It Can Perform ON Other Things",
+        "detail": "Assign, link or filter other records by it",
+        "color": "cyan",
+        "does": "open",
+        "with": "by_it"
+      },
+      {
+        "id": "edits",
+        "label": "Edit Actions",
+        "detail": "One property, tags, name, star, pin, mark, copy",
+        "color": "cyan",
+        "does": "open",
+        "with": "edits"
+      },
+      {
+        "id": "yank",
+        "label": "Yank into Register",
+        "detail": "Choose the register",
+        "color": "cyan",
+        "does": "open",
+        "with": "registers"
+      }
+    ]
+  },
+  "on_it": {
+    "picker": "picker.record_on_it",
+    "title": "${title} — Actions to Perform ON It",
+    "hint": "enter runs it on this record"
+  },
+  "by_it": {
+    "picker": "picker.record_by_it",
+    "title": "${title} — Actions It Can Perform ON Other Things",
+    "hint": "enter asks for the other thing",
+    "rows": [
+      {
+        "id": "relate:",
+        "label": "Relate to another record",
+        "detail": "relation.add",
+        "color": "cyan",
+        "does": "relate"
+      }
+    ]
+  },
+  "edits": {
+    "picker": "picker.record_edits",
+    "title": "${title} — Edit Actions",
+    "hint": "l opens, h goes back",
+    "rows": [
+      {
+        "id": "full",
+        "label": "Edit full form",
+        "detail": "Every property",
+        "color": "cyan",
+        "does": "act",
+        "with": "record.set"
+      },
+      {
+        "id": "property",
+        "label": "Edit a single property",
+        "detail": "Choose it by name or by its value",
+        "color": "cyan",
+        "does": "open",
+        "with": "values"
+      },
+      {
+        "id": "rename",
+        "label": "Rename",
+        "detail": "Give it another ID",
+        "color": "cyan",
+        "does": "ask",
+        "with": "record.rename"
+      },
+      {
+        "id": "add",
+        "label": "Add custom property",
+        "detail": "A name and a value",
+        "color": "cyan",
+        "does": "ask",
+        "with": "record.set"
+      },
+      {
+        "id": "tags",
+        "label": "Edit tags",
+        "detail": "${tags}",
+        "color": "cyan",
+        "does": "act",
+        "with": "tag.set"
+      },
+      {
+        "id": "star",
+        "label": "Toggle Star",
+        "badge": "starred: ${starred}",
+        "detail": "Saved at once",
+        "color": "cyan",
+        "does": "do",
+        "with": "record.toggle_star"
+      },
+      {
+        "id": "pin",
+        "label": "Toggle Pin",
+        "badge": "pinned: ${pinned}",
+        "detail": "Saved at once",
+        "color": "cyan",
+        "does": "do",
+        "with": "record.toggle_pin"
+      },
+      {
+        "id": "mark",
+        "label": "Toggle Mark",
+        "badge": "marked: ${marked}",
+        "detail": "Saved at once",
+        "color": "cyan",
+        "does": "do",
+        "with": "record.toggle_mark"
+      },
+      {
+        "id": "duplicate",
+        "label": "Duplicate",
+        "detail": "A copy with a new ID",
+        "color": "cyan",
+        "does": "ask",
+        "with": "record.duplicate"
+      }
+    ]
+  },
+  "values": {
+    "picker": "picker.record_property",
+    "title": "${title} — Properties",
+    "hint": "enter changes it"
+  },
+  "registers": {
+    "picker": "picker.registers",
+    "title": "${title} — Yank into Register",
+    "hint": "Choose the register"
+  },
+  "pick_act": {
+    "picker": "picker.records",
+    "title": "${noun} — ${property}",
+    "hint": "Choose the record to do it on",
+    "pick": {
+      "does": "act",
+      "with": "${property}"
+    }
+  },
+  "nouns": {
+    "picker": "${id}",
+    "title": "⌕ Nouns — Universal Picker",
+    "hint": "Choose a noun",
+    "rows": [
+      {
+        "id": "manage:",
+        "label": "[Pickers — Manage & Configure Pickers]",
+        "detail": "How each picker starts and what it lists",
+        "color": "cyan",
+        "does": "pickers"
+      }
+    ]
+  },
+  "nouns_for": {
+    "picker": "${id}",
+    "title": "⌕ Nouns — ${property}",
+    "hint": "Choose a noun, then see only what is for it",
+    "rows": [
+      {
+        "id": "flat:",
+        "label": "[All / Flat view]",
+        "detail": "One list, without the nouns",
+        "color": "muted",
+        "does": "flat",
+        "when": "flat"
+      }
+    ]
+  }
+}

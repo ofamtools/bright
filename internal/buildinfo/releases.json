@@ -1,4 +1,24 @@
 [
+{"version":"v0.3.187","since":"v0.3.186",
+"keys":[
+{"what":"new","now":{"id":"bind.picker.noun_view","title":"by noun","action":"picker.toggle_noun_view","key":"tab","mode":"picker","when":"overlayKind==palette || overlayKind==actions || overlayKind==help"}}
+,{"what":"new","now":{"id":"bind.picker.open","title":"universal picker","action":"picker.open","key":"g :","mode":"normal"}}
+,{"what":"new","now":{"id":"bind.picker.open.record","title":"open picker","action":"picker.open","key":"o","mode":"minor.picker","when":"focusedKind==picker"}}
+,{"what":"new","now":{"id":"bind.picker.open_alt","title":"universal picker","action":"picker.open","key":"alt+p","mode":"normal"}}
+,{"what":"new","now":{"id":"bind.picker.start_mode.insert","title":"starting mode","action":"picker.cycle_start_mode","key":"alt+s","mode":"insert","when":"overlayKind==picker || overlayKind==palette || overlayKind==actions || overlayKind==help"}}
+,{"what":"new","now":{"id":"bind.picker.start_mode.picker","title":"starting mode","action":"picker.cycle_start_mode","key":"S","mode":"picker","when":"overlayKind==picker || overlayKind==palette || overlayKind==actions || overlayKind==help"}}
+,{"what":"new","now":{"id":"bind.picker.start_mode.picker_alt","title":"starting mode","action":"picker.cycle_start_mode","key":"alt+s","mode":"picker","when":"overlayKind==picker || overlayKind==palette || overlayKind==actions || overlayKind==help"}}
+,{"what":"new","now":{"id":"bind.picker.start_mode.record","title":"starting mode","action":"picker.cycle_start_mode","key":"S","mode":"minor.picker","when":"focusedKind==picker"}}
+],
+"actions":[
+{"what":"new","now":{"id":"picker.cycle_start_mode","title":"Cycle picker starting mode"}}
+,{"what":"new","now":{"id":"picker.list","title":"List pickers"}}
+,{"what":"new","now":{"id":"picker.open","title":"Open universal picker"}}
+,{"what":"new","now":{"id":"picker.toggle_noun_view","title":"Toggle noun-first view"}}
+],
+"nouns":[
+{"what":"new","now":{"id":"picker","title":"Pickers"}}
+]},
 {"version":"v0.3.186","since":"v0.3.185",
 "settings":[
 {"what":"new","now":{"id":"ui.picker_auto_filter_min","title":"Picker Auto-Filter Minimum Items","value":11}}

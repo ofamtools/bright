@@ -1,0 +1,238 @@
+{
+  "nouns": [
+    {
+      "labelProp": "title",
+      "kind": "picker",
+      "plural": "Pickers",
+      "icon": "⌕",
+      "color": "cyan",
+      "description": "The choice lists of Bright: how each one starts (typing in its filter or in normal mode), how it groups its rows, and what it lists. Make your own for a noun, and it shows in the hub of that noun.",
+      "minorMode": "minor.picker",
+      "showInDotBar": "never",
+      "columns": [
+        "title",
+        "pickerKind",
+        "startMode",
+        "autoFilterMin",
+        "targetKind",
+        "defaultView"
+      ],
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "hint",
+          "type": "string"
+        },
+        {
+          "name": "description",
+          "type": "text"
+        },
+        {
+          "name": "pickerKind",
+          "type": "enum",
+          "label": "Lists",
+          "options": [
+            "nouns",
+            "noun_hub",
+            "records",
+            "actions",
+            "bindings",
+            "props",
+            "schema",
+            "pages",
+            "palette",
+            "help",
+            "custom"
+          ],
+          "default": "custom",
+          "description": "What the picker lists."
+        },
+        {
+          "name": "targetKind",
+          "type": "ref",
+          "label": "Noun",
+          "targetKind": "noun",
+          "description": "The noun that it is about. Without one the nouns come first."
+        },
+        {
+          "name": "startMode",
+          "type": "enum",
+          "label": "Starts In",
+          "options": [
+            "auto",
+            "normal",
+            "filter"
+          ],
+          "default": "auto",
+          "description": "auto: typing in the filter when the list is long. normal: moving with j and k. filter: always typing."
+        },
+        {
+          "name": "autoFilterMin",
+          "type": "int",
+          "label": "Filter From",
+          "default": 0,
+          "description": "With auto, the number of rows from which it starts in the filter. 0 takes the setting ui.picker_auto_filter_min."
+        },
+        {
+          "name": "defaultView",
+          "type": "enum",
+          "label": "View",
+          "options": [
+            "flat",
+            "by_noun"
+          ],
+          "default": "flat",
+          "description": "by_noun asks for the noun first, for the palette, the actions and the help."
+        },
+        {
+          "name": "canDrill",
+          "type": "bool",
+          "label": "Now What",
+          "default": false,
+          "description": "Choosing a record of your own picker asks what to do with it. Off opens the record."
+        },
+        {
+          "name": "keepOpen",
+          "type": "bool",
+          "label": "Stays Open",
+          "default": false,
+          "description": "Your own picker stays open when a record is chosen and opened."
+        },
+        {
+          "name": "nextPicker",
+          "type": "ref",
+          "label": "Next Picker",
+          "targetKind": "picker",
+          "description": "The picker that opens for the noun of the chosen record."
+        },
+        {
+          "name": "query",
+          "type": "json",
+          "label": "Filters",
+          "description": "Which records it lists, such as {\"conditions\": [{\"field\": \"status\", \"op\": \"=\", \"value\": \"open\"}]}."
+        },
+        {
+          "name": "tags",
+          "type": "tags"
+        }
+      ]
+    }
+  ],
+  "modes": {
+    "minor.picker": {
+      "title": "Picker Minor Mode",
+      "description": "Actions on picker definition records: open picker, cycle starting mode.",
+      "enabled": true,
+      "kind": "minor",
+      "targetKind": "picker",
+      "priority": 68
+    }
+  },
+  "ensureRecords": {
+    "picker": {
+      "picker.default": {
+        "title": "Default Picker",
+        "pickerKind": "custom",
+        "startMode": "auto",
+        "autoFilterMin": 0,
+        "defaultView": "flat",
+        "canDrill": false,
+        "keepOpen": false,
+        "description": "How every picker starts that does not say it itself."
+      },
+      "picker.nouns": {
+        "title": "Nouns — Universal Picker",
+        "pickerKind": "nouns",
+        "startMode": "auto",
+        "autoFilterMin": 0,
+        "defaultView": "flat",
+        "canDrill": true,
+        "keepOpen": false,
+        "description": "Every noun, and from there its records, actions, keys, pages, properties and schema."
+      },
+      "picker.palette": {
+        "title": "Command Palette",
+        "pickerKind": "palette",
+        "startMode": "auto",
+        "autoFilterMin": 0,
+        "defaultView": "flat",
+        "canDrill": false,
+        "keepOpen": false,
+        "description": "All actions (:)."
+      },
+      "picker.actions": {
+        "title": "Contextual Actions",
+        "pickerKind": "actions",
+        "startMode": "auto",
+        "autoFilterMin": 0,
+        "defaultView": "flat",
+        "canDrill": false,
+        "keepOpen": false,
+        "description": "The actions for what has the focus (;)."
+      },
+      "picker.help": {
+        "title": "Binding Help",
+        "pickerKind": "help",
+        "startMode": "normal",
+        "autoFilterMin": 0,
+        "defaultView": "flat",
+        "canDrill": false,
+        "keepOpen": false,
+        "description": "The keys that work here (?)."
+      },
+      "picker.records": {
+        "title": "Records Picker",
+        "pickerKind": "records",
+        "startMode": "auto",
+        "autoFilterMin": 0,
+        "defaultView": "flat",
+        "canDrill": true,
+        "keepOpen": false,
+        "description": "The records of a noun."
+      },
+      "picker.record_actions": {
+        "title": "Record — Now What?",
+        "pickerKind": "custom",
+        "startMode": "auto",
+        "autoFilterMin": 0,
+        "defaultView": "flat",
+        "canDrill": true,
+        "keepOpen": false,
+        "description": "What can be done with a chosen record."
+      },
+      "picker.pages": {
+        "title": "Noun Pages Picker",
+        "pickerKind": "pages",
+        "startMode": "auto",
+        "autoFilterMin": 0,
+        "defaultView": "flat",
+        "canDrill": false,
+        "keepOpen": false,
+        "description": "The pages that a noun shows up on."
+      },
+      "picker.props": {
+        "title": "Noun Properties Picker",
+        "pickerKind": "props",
+        "startMode": "auto",
+        "autoFilterMin": 0,
+        "defaultView": "flat",
+        "canDrill": false,
+        "keepOpen": false,
+        "description": "The properties of a noun."
+      },
+      "picker.schema": {
+        "title": "Noun Schema Picker",
+        "pickerKind": "schema",
+        "startMode": "auto",
+        "autoFilterMin": 0,
+        "defaultView": "flat",
+        "canDrill": false,
+        "keepOpen": false,
+        "description": "The schema of a noun: show it, edit it, choose its view."
+      }
+    }
+  }
+}
