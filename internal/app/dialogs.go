@@ -9,6 +9,7 @@ import (
 	"bright/internal/page/form"
 	"bright/internal/page/input"
 	"bright/internal/page/picker"
+	"bright/internal/page/picker/flow"
 	"bright/internal/pickerhub"
 )
 
@@ -21,6 +22,7 @@ type dialog struct {
 	keyRows  []page.Key
 	first    bool // its keys win over the shell's counts and motions
 	onResult func(any)
+	saved    func() // what follows once this form has saved
 }
 
 func (d dialog) kind() overlayKind { return d.overlay }
@@ -29,12 +31,28 @@ func (d dialog) keys() []page.Key  { return d.keyRows }
 func (d dialog) keysFirst() bool   { return d.first }
 func (d dialog) answer() func(any) { return d.onResult }
 
+// withSaved is the dialog with what follows once its form has saved.
+func (d dialog) withSaved(after func()) dialog {
+	d.saved = after
+	return d
+}
+
+func (d dialog) runSaved() {
+	if d.saved != nil {
+		d.saved()
+	}
+}
+
 // dialogStack is the open dialogs. ui.overlay says whether the last one shows: a stack left
 // behind by another overlay is dropped when the next dialog opens.
 type dialogStack struct {
 	open  []dialog
 	under overlayKind // what shows again after the last one: About, or nothing
+	next  flow.Pending
 }
+
+func (s *dialogStack) pending() *flow.Pending { return &s.next }
+func (h *pageHost) nextForm() *flow.Pending   { return h.dialogs.pending() }
 
 func (s *dialogStack) top(shown overlayKind) (dialog, bool) {
 	if n := len(s.open); n > 0 && s.open[n-1].kind() == shown {
@@ -134,6 +152,11 @@ func (a *App) showDialog(d dialog, nest bool) {
 		a.hosted.dialogsOver(cur)
 	} else if !a.over.dialogOpen() {
 		a.hosted.dialogsOver(overlayNone)
+	}
+	if d.kind() == overlayForm {
+		if saved := a.hosted.nextForm().Take(); saved != nil {
+			d, nest = d.withSaved(saved), true
+		}
 	}
 	if nest {
 		a.hosted.pushDialog(d, cur)
@@ -316,6 +339,7 @@ func (a *App) openKeyedPicker(ask picker.Ask, nest, popOne bool, onSelect func(p
 	ask.PickerID = cmp.Or(ask.PickerID, pickerhub.IDFor(ask.Title))
 	ask.StartMode = a.pickerConfig(ask.PickerID).StartMode()
 	ask.Insert = a.startsInFilter(ask.PickerID, ask.Insert, len(ask.Items))
+	inline := flow.Open(a.pickerFlowHost(), &ask)
 	open := a.openDialog
 	if nest {
 		open = a.pushDialog
@@ -327,8 +351,18 @@ func (a *App) openKeyedPicker(ask picker.Ask, nest, popOne bool, onSelect func(p
 			a.closePicker()
 		}
 	}
+	chosen := func(it picker.Item) {
+		if !ask.KeepOpen && !ask.CanDrill {
+			pop()
+		}
+		if onSelect != nil {
+			onSelect(it)
+		}
+	}
 	open(overlayPicker, picker.Spec(ask), func(answer any) {
 		switch answer := answer.(type) {
+		case picker.CreateRecord, picker.EditRecord:
+			inline.Answer(answer, chosen)
 		case picker.Closed:
 			pop()
 		case picker.Back:
@@ -339,12 +373,7 @@ func (a *App) openKeyedPicker(ask picker.Ask, nest, popOne bool, onSelect func(p
 				onSelect(answer.Item)
 			}
 		case picker.Picked:
-			if !ask.KeepOpen {
-				pop()
-			}
-			if onSelect != nil {
-				onSelect(answer.Item)
-			}
+			chosen(answer.Item)
 		case picker.RowKeyed:
 			if onKey != nil {
 				onKey(answer.Item, answer.Name)
@@ -389,6 +418,7 @@ func (a *App) openFormDialog(ask form.Ask, nest bool, onSubmit func(map[string]a
 				a.tellOpenModal(form.SetError(msg))
 			} else {
 				a.refreshRevealedPicker()
+				popped.runSaved()
 			}
 		case form.OpenDropdown:
 			a.openFieldDropdown(answer.FieldIdx, answer.Field, answer.Multi)

@@ -82,6 +82,9 @@ func (u *pipeUI) open() {
 	u.t.Helper()
 	u.screen()
 	u.press("g", "k")
+	if !u.a.ui.overlayInsert { // a short list starts in normal mode, where e edits
+		u.press("i")
+	}
 	u.text(pipeFlowTitle)
 	pickFocused(u.a)
 	u.screen()
