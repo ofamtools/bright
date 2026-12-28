@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"bright/internal/actionhistory"
 	"bright/internal/catalog"
 	"bright/internal/dispatch"
 	"bright/internal/domain"
@@ -518,4 +519,27 @@ func (a *App) pickerAction(actionID string, args map[string]any) (dispatch.Resul
 	}
 	msg, err := a.pickerHub().Run(context.Background(), a.store, actionID, args, at)
 	return dispatch.Result{Message: msg}, true, err
+}
+
+func (a *App) openActionHistoryPicker() {
+	entries, err := a.store.ListActionHistory(context.Background(), "", 100)
+	if err != nil {
+		a.ui.setStatus("Load action history failed: "+err.Error(), true)
+		return
+	}
+	if len(entries) == 0 {
+		a.ui.setStatus("No recent actions recorded yet", false)
+		return
+	}
+	items := actionhistory.PickerItems(entries, func(id string) string { sp, _ := a.actionSpec(id); return sp.Title })
+	a.openPicker("Recent Actions", "Enter replays immediately · fuzzy filter by action, args, or message", items, func(it picker.Item) { _, _ = a.replayHistoryEntry(map[string]any{"id": it.ID}, "picker") })
+}
+
+func (a *App) replayHistoryEntry(args map[string]any, surface string) (string, error) {
+	entry, replayArgs, err := actionhistory.ResolveReplay(context.Background(), a.store, args)
+	if err != nil {
+		a.ui.setStatus(err.Error(), true)
+		return "", err
+	}
+	return "Replayed " + entry.ActionID, a.runActionWithSurface(entry.ActionID, replayArgs, surface)
 }

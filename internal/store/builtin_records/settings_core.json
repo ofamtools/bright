@@ -36,6 +36,27 @@
       "value": 30,
       "valueType": "int"
     },
+    "history.include_navigation": {
+      "category": "automation",
+      "description": "Also record cursor, scroll, input, and picker navigation actions in action history (disabled by default to keep recent actions high-signal).",
+      "title": "Include Navigation in Action History",
+      "value": false,
+      "valueType": "bool"
+    },
+    "history.max_entries": {
+      "category": "automation",
+      "description": "Maximum number of recorded action history entries kept in SQLite before pruning the oldest rows.",
+      "title": "Max Action History Entries",
+      "value": 1000,
+      "valueType": "int"
+    },
+    "history.track_actions": {
+      "category": "automation",
+      "description": "Automatically record executed actions, arguments, and context in SQLite action history for replay, promotion to verbs, and the Recent Actions picker.",
+      "title": "Track Action History",
+      "value": true,
+      "valueType": "bool"
+    },
     "input.chord_timeout_ms": {
       "category": "input",
       "description": "Milliseconds before an in-progress key chord cancels (0 = no timer; press Esc to cancel).",

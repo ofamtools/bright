@@ -13,7 +13,7 @@ import (
 
 // surfaceBefore is what the two long conditions of perform said before Surface replaced them.
 func surfaceBefore(id string) catalog.Surface {
-	if slices.Contains([]string{"app.about", "app.send", "scope.pick", "view.edit", "view.open", "task.toggle_notes", "dictation.open"}, id) {
+	if slices.Contains([]string{"app.about", "app.send", "scope.pick", "view.edit", "view.open", "task.toggle_notes", "dictation.open", "history.replay"}, id) {
 		return catalog.WindowWithBackendFallback
 	}
 	for _, prefix := range []string{"ui.", "feed.", "input."} {
@@ -27,7 +27,7 @@ func surfaceBefore(id string) catalog.Surface {
 		"turn.toggle_expand", "turn.cycle_view", "turn.toggle_replies", "summary.toggle_replies", "turn.open_pane",
 		"app.upgrade", "today.open_page", "today.open_modal",
 		"task.fold", "task.open_list", "task.leave_list", "checklist_item.fold",
-		"picker.open", "picker.cycle_start_mode", "picker.toggle_noun_view",
+		"picker.open", "picker.cycle_start_mode", "picker.toggle_noun_view", "history.pick",
 	}, id) {
 		return catalog.WindowOnly
 	}
@@ -44,7 +44,7 @@ func TestEveryActionKeepsItsSurface(t *testing.T) {
 			t.Errorf("%s runs on %s, want %s", spec.ID, spec.Surface, want)
 		}
 	}
-	if seen[catalog.WindowWithBackendFallback] != 7 || seen[catalog.WindowOnly] < 24 || seen[catalog.BackendOnly] == 0 {
+	if seen[catalog.WindowWithBackendFallback] != 8 || seen[catalog.WindowOnly] < 24 || seen[catalog.BackendOnly] == 0 {
 		t.Errorf("surfaces in use: %v", seen)
 	}
 }

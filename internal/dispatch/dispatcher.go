@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"bright/internal/actionhistory"
 	"bright/internal/audio"
 	"bright/internal/callerpane"
 	"bright/internal/catalog"
@@ -169,9 +170,7 @@ func (d *Dispatcher) SetFocusProvider(fn func() any) {
 }
 
 // Catalog returns the catalog backing this dispatcher.
-func (d *Dispatcher) Catalog() *catalog.Catalog {
-	return d.catalog
-}
+func (d *Dispatcher) Catalog() *catalog.Catalog { return d.catalog }
 
 // Execute validates and executes any registered catalog action or live dynamic verb record by ID.
 func (d *Dispatcher) Execute(ctx context.Context, actionID string, args map[string]any) (Result, error) {
@@ -179,7 +178,7 @@ func (d *Dispatcher) Execute(ctx context.Context, actionID string, args map[stri
 	return res.told(), err
 }
 
-func (d *Dispatcher) execute(ctx context.Context, actionID string, args map[string]any) (Result, error) {
+func (d *Dispatcher) execute(ctx context.Context, actionID string, args map[string]any) (res Result, err error) {
 	spec, ok := d.catalog.Get(actionID)
 	var dynSteps []pipeline.StepSpec
 	isDynamic := false
@@ -225,7 +224,8 @@ func (d *Dispatcher) execute(ctx context.Context, actionID string, args map[stri
 	if err != nil {
 		return Result{}, err
 	}
-	res, err := d.perform(ctx, spec, dynSteps, isDynamic, merged)
+	defer actionhistory.Track(ctx, d.store, actionID, merged, d.ownersHand(ctx), &res.Message, &err)()
+	res, err = d.perform(ctx, spec, dynSteps, isDynamic, merged)
 	made := fromPane.Close()
 	if err == nil {
 		for _, rec := range made {
@@ -236,6 +236,12 @@ func (d *Dispatcher) execute(ctx context.Context, actionID string, args map[stri
 		}
 	}
 	return res, err
+}
+
+func (d *Dispatcher) dispatchHistory(ctx context.Context, id string, args map[string]any) (Result, error) {
+	return actionhistory.Handle(ctx, d.store, d.catalog, id, args, d.execute, func(id, m string, v, x any) Result {
+		return Result{ActionID: id, Message: m, Data: v, Done: x}
+	})
 }
 
 // perform runs an action whose parameters are complete and looked up.

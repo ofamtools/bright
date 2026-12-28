@@ -294,6 +294,12 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return dispatch.Result{Message: "Opened " + list}, true, nil
 	case "picker.open", "picker.cycle_start_mode", "picker.toggle_noun_view":
 		return a.pickerAction(actionID, args)
+	case "history.pick":
+		a.openActionHistoryPicker()
+		return dispatch.Result{Message: "Recent actions picker"}, true, nil
+	case "history.replay":
+		msg, err := a.replayHistoryEntry(args, "tui")
+		return dispatch.Result{Message: msg}, true, err
 	case "ui.sandbox.open", sandbox.BindAction:
 		return a.handleSandboxAction(actionID, args)
 	case "ui.inspector.toggle":

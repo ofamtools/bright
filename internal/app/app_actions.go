@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"bright/internal/actionhistory"
 	"bright/internal/dispatch"
 	"bright/internal/domain"
 	"bright/internal/page"
@@ -20,7 +21,11 @@ import (
 )
 
 func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
-	if a.sideTabTakes(actionID, staticArgs) || a.hubAction(actionID, staticArgs) {
+	if a.sideTabTakes(actionID, staticArgs) {
+		return
+	}
+	if a.hubAction(actionID, staticArgs) {
+		a.recordLocalAction(actionID, staticArgs, nil, "")
 		return
 	}
 	rec, ok := a.focusedRecord()
@@ -133,6 +138,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		viewOverride := domain.FormatValue(args["view"])
 		if k, id := domain.FormatValue(args["kind"]), domain.FormatValue(args["id"]); k != "" && id != "" {
 			a.openRecordShowWithView(domain.Ref{Kind: k, ID: id}, viewOverride)
+			a.recordLocalAction(actionID, map[string]any{"kind": k, "id": id, "view": viewOverride}, nil, "")
 			return
 		}
 		if !ok {
@@ -140,6 +146,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			return
 		}
 		a.openRecordShowWithView(rec.Ref(), viewOverride)
+		a.recordLocalAction(actionID, map[string]any{"kind": rec.Kind, "id": rec.ID, "view": viewOverride}, nil, "")
 		return
 
 	case showInFinder, readFile:
@@ -652,7 +659,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			}
 		}
 		if actionID == "pipeline.open_pane" {
-			res, err := a.dispatcher.Execute(context.Background(), actionID, args)
+			res, err := a.dispatcher.Execute(actionhistory.WithSurface(context.Background(), "tui"), actionID, args)
 			if err != nil {
 				a.ui.setStatus(err.Error(), true)
 				return
@@ -681,7 +688,12 @@ func (a *App) askOrRun(actionID string, args map[string]any) {
 }
 
 func (a *App) runAction(actionID string, args map[string]any) error {
+	return a.runActionWithSurface(actionID, args, "tui")
+}
+
+func (a *App) runActionWithSurface(actionID string, args map[string]any, surface string) error {
 	if handled, err := a.HandleSafePaneArchive(actionID, args); handled {
+		a.recordLocalAction(actionID, args, err, "")
 		return err
 	}
 	if td := a.activeTodayFilterDate(); td != "" {
@@ -731,7 +743,7 @@ func (a *App) runAction(actionID string, args map[string]any) error {
 		a.runAway(actionID, args, time.Hour)
 		return nil
 	}
-	res, err := a.dispatcher.Execute(context.Background(), actionID, args)
+	res, err := a.dispatcher.Execute(actionhistory.WithSurface(context.Background(), surface), actionID, args)
 	if err == nil && (actionID == "task.create" || actionID == "task.add_subtask" || actionID == "record.create") {
 		if created, ok := res.Done.(domain.Record); ok && created.Kind == "task" {
 			a.applyActiveScopeToTaskRecord(context.Background(), created)
@@ -828,4 +840,12 @@ func (a *App) scanUserPromptText(paneID, taskID, text string) {
 		return
 	}
 	a.signals.ScanUserPrompt(context.Background(), strings.TrimSpace(paneID), strings.TrimSpace(taskID), text)
+}
+
+func (a *App) recordLocalAction(actionID string, args map[string]any, err error, msg string) {
+	taskID := ""
+	if rec, ok := a.focusedRecord(); ok && rec.Kind == "task" {
+		taskID = rec.ID
+	}
+	actionhistory.RecordCall(context.Background(), a.store, actionID, args, "tui", err, msg, time.Time{}, a.ui.attachedPane(), taskID, a.ui.activeProjectID())
 }
