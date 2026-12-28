@@ -245,14 +245,15 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 		s.mu.Unlock()
 		return domain.Record{}, err
 	}
+	var schema domain.NounSchema
+	if nRec, err := s.getLocked(ctx, domain.Ref{Kind: "noun", ID: kind}); err == nil {
+		schema = s.nounSchemaLocked(ctx, nRec)
+	}
+	stampCallerPane(ctx, kind, schema, cleanProps)
 	raw, err := s.prepareCreateLocked(ctx, db, kind, cleanProps)
 	if err != nil {
 		s.mu.Unlock()
 		return domain.Record{}, err
-	}
-	var schema domain.NounSchema
-	if nRec, err := s.getLocked(ctx, domain.Ref{Kind: "noun", ID: kind}); err == nil {
-		schema = s.nounSchemaLocked(ctx, nRec)
 	}
 	ep := s.moveEpochLocked(wrote(domain.Ref{Kind: kind, ID: id}))
 	tx, err := db.BeginTx(ctx, nil)
@@ -269,14 +270,7 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 		s.mu.Unlock()
 		return domain.Record{}, fmt.Errorf("insert %s:%s: %w", kind, id, err)
 	}
-	rec := domain.Record{
-		ID:        id,
-		Kind:      kind,
-		Props:     cleanProps,
-		CreatedAt: head.CreatedAt,
-		UpdatedAt: head.UpdatedAt,
-		Epoch:     ep,
-	}
+	rec := domain.Record{ID: id, Kind: kind, Props: cleanProps, CreatedAt: head.CreatedAt, UpdatedAt: head.UpdatedAt, Epoch: ep}
 	if err := syncRefRelationsTx(ctx, tx, rec, schema, now); err != nil {
 		_ = tx.Rollback()
 		s.mu.Unlock()
@@ -307,13 +301,13 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 		s.notify(link)
 	}
 	if paneID := rec.StringProp("paneId"); kind == "turn" && paneID != "" {
-		// The turn is saved; a failure here is corrected by the next pane update.
 		_, _ = s.SettleTurns(ctx, paneID)
 	}
 	if kind == "noun" {
 		_, _, _ = s.EnsureNounTailor(ctx, rec)
 	}
 	s.makeByTags(ctx, tagged, rec)
+	notePaneCreated(ctx, rec, schema)
 	return rec.Clone(), nil
 }
 

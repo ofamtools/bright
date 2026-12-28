@@ -34,7 +34,7 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 		if taskID != "" {
 			_, _ = d.store.Relate(ctx, rec.Ref(), "attached_to", domain.Ref{Kind: "task", ID: taskID}, nil)
 		}
-		d.applyInheritedProjects(ctx, rec, parseStringListArg(strArg(args, "projectId")), domain.Ref{Kind: "task", ID: taskID})
+		d.applyInheritedProjects(ctx, rec, parseStringListArg(strArg(args, "projectId")), domain.Ref{Kind: "task", ID: taskID}, domain.Ref{Kind: "pane", ID: rec.StringProp("paneId")})
 		if fresh, ferr := d.store.Get(ctx, rec.Ref()); ferr == nil {
 			rec = fresh
 		}

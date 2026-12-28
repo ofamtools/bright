@@ -64,11 +64,8 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 				parentRefs = append(parentRefs, domain.Ref{Kind: spec[1], ID: id})
 			}
 		}
-		if paneID := strings.TrimSpace(rec.StringProp("paneId")); paneID != "" {
-			switch rec.Kind {
-			case "document", "page", "link", "pr", "context", "decision", "question", "service", "summary_report", "checklist":
-				d.relatePaneArtifact(ctx, paneID, rec.Ref())
-			}
+		if paneID := strings.TrimSpace(rec.StringProp("paneId")); paneID != "" && rec.Kind != "lane" && rec.Kind != "turn" && rec.Kind != "pane" {
+			d.relatePaneArtifact(ctx, paneID, rec.Ref())
 		}
 		for _, pid := range d.applyInheritedProjects(ctx, rec, explicitProjs, parentRefs...) {
 			if rec.Kind == "dir" {

@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -197,8 +198,12 @@ func (d *Dispatcher) execute(ctx context.Context, actionID string, args map[stri
 	if args == nil {
 		args = map[string]any{}
 	}
+	var paneCreated []domain.Record
 	if !d.ownersHand(ctx) {
 		ctx = store.ByAgent(ctx)
+		if paneID := cmp.Or(store.CallerPane(ctx), d.currentStorePaneID(ctx)); paneID != "" {
+			ctx = store.FromPane(ctx, paneID, &paneCreated)
+		}
 	}
 	ctx = withStartGate(ctx, d.store)
 	// Apply defaults from ParamSpecs.
@@ -219,8 +224,15 @@ func (d *Dispatcher) execute(ctx context.Context, actionID string, args map[stri
 		return Result{}, err
 	}
 	res, err := d.perform(ctx, spec, dynSteps, isDynamic, merged)
-	if err == nil && len(gone) > 0 {
-		res.Message += ", without what is not there any more: " + strings.Join(gone, ", ")
+	if err == nil {
+		for _, rec := range paneCreated {
+			if paneID := strings.TrimSpace(rec.StringProp("paneId")); paneID != "" {
+				d.relatePaneArtifact(ctx, paneID, rec.Ref())
+			}
+		}
+		if len(gone) > 0 {
+			res.Message += ", without what is not there any more: " + strings.Join(gone, ", ")
+		}
 	}
 	return res, err
 }

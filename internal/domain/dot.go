@@ -8,6 +8,17 @@ import (
 	"unicode"
 )
 
+var skipAutoPaneKinds = map[string]bool{
+	"pane": true, "lane": true, "task": true, "turn": true, "message": true, "check_in": true,
+	"schedule": true, "project": true, "repo": true, "worktree": true, "step": true, "release_part": true, "queue_entry": true,
+}
+
+// AutoPaneRecord reports whether a newly created record of kind should automatically
+// inherit the calling pane's paneId when created by an agent/MCP/CLI call in a Bright pane.
+func AutoPaneRecord(kind string, schema NounSchema) bool {
+	return kind != "" && !skipAutoPaneKinds[kind] && schema.DotBar() != DotBarNever
+}
+
 // standardRefTargets maps universal cross-noun reference property names to their target noun kind
 // so even schemaless or user-defined records automatically join the connected graph.
 var standardRefTargets = map[string]string{
