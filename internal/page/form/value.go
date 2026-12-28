@@ -2,173 +2,15 @@ package form
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/composer"
 	"bright/internal/render"
-	"bright/internal/textedit"
 	"bright/internal/vt"
 )
-
-func compactFieldsEnabled(s page.Snapshot) bool {
-	if s == nil {
-		return true
-	}
-	return s.Flag("ui.multiline_compact_fields", true)
-}
-
-func visualLinesEnabled(s page.Snapshot) bool {
-	if s == nil {
-		return true
-	}
-	return s.Flag("ui.readline_visual_lines", true)
-}
-
-func isTextField(fld Field) bool {
-	if fld.IsAddRow || Structured(fld) {
-		return false
-	}
-	switch fld.Type {
-	case domain.PropBool, domain.PropInt, domain.PropRef, domain.PropEnum, domain.PropMultiEnum, domain.PropTags, domain.PropColor, domain.PropJSON:
-		return false
-	default:
-		return true
-	}
-}
-
-func (p *Page) fieldExpanded(idx int, s page.Snapshot) bool {
-	if idx < 0 || idx >= len(p.fields) {
-		return false
-	}
-	fld := p.displayField(p.fields[idx], s)
-	if !isTextField(fld) {
-		return false
-	}
-	focused := idx == clamp(p.fieldIdx, len(p.fields))
-	if !compactFieldsEnabled(s) {
-		return true
-	}
-	switch p.fieldExpandMode(p.fields[idx]) {
-	case ExpandAlways:
-		return true
-	case ExpandFocus:
-		return focused
-	default:
-		return focused && p.editingText
-	}
-}
-
-// valueRows is how many rows the value of a field takes in a column of valW, most at the most.
-func (p *Page) valueRows(idx, valW, most int, s page.Snapshot) int {
-	if idx < 0 || idx >= len(p.fields) || !p.fieldExpanded(idx, s) {
-		return 1
-	}
-	text, cur := domain.FormatValue(p.displayField(p.fields[idx], s).Value), 0
-	if p.editingAt(idx) {
-		text, cur = p.editBuf.String(), p.editBuf.Cursor()
-	}
-	if text == "" {
-		return 1
-	}
-	wrapped, _, _ := composer.WrapRichInput(text, cur, max(valW-2, 4), composer.PillsFor(s))
-	return max(1, min(most, len(wrapped)))
-}
-
-// wrapEditor makes the keys for lines go by the lines on the screen.
-func (p *Page) wrapEditor(w int, s page.Snapshot) {
-	p.editBuf.SetWrapWidth(w)
-	p.editBuf.SetWrapMode(textedit.WrapInput)
-	p.editBuf.SetVisualLines(visualLinesEnabled(s))
-}
-
-func compactPreview(text string) (first string, extra int) {
-	norm := strings.ReplaceAll(text, "\r\n", "\n")
-	lines := strings.Split(norm, "\n")
-	if len(lines) <= 1 {
-		return norm, 0
-	}
-	return lines[0], len(lines) - 1
-}
-
-func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
-	if p.flip {
-		p.drawFlip(c, s)
-		return
-	}
-	sc, pal, box := c.Screen, c.Palette, c.Area
-	sc.DrawBox(box, pal.Focus, pal.Surface, true)
-	x, iw, y := box.X+2, box.W-4, box.Y+1
-
-	hIcon, hColName := styleFor(s, p.rec.Kind)
-	hCol := pal.SemanticColor(hColName)
-	heading := p.rec.Title()
-	if !p.draft {
-		heading = "Edit " + heading
-	}
-	hx := sc.DrawTruncated(x, y, iw-20, heading, pal.Accent, pal.Surface, vt.AttrBold) + 1
-	sc.DrawBadge(hx, y, x+iw, hIcon+" "+p.rec.Kind, pal.Bg, hCol, true)
-	y++
-
-	modeLabel, modeBG := "FORM NAV", pal.Cyan
-	subHint := "alt+v layout: " + Layout(s) + " · e edit · j/k/tab field · space/h/l adjust · esc close"
-	if p.editingText {
-		modeLabel, modeBG = "INSERT", pal.Emerald
-		subHint = "enter save field · shift+enter newline · esc done editing · Readline (ctrl+a/e/w/u/k/y, ctrl+_ undo)"
-	}
-	mx := sc.DrawBadge(x, y, x+iw, modeLabel, pal.Bg, modeBG, true) + 1
-	sc.DrawTruncated(mx, y, x+iw-mx, subHint, pal.Muted, pal.Surface, 0)
-	y++
-	sc.DrawHLine(x, y, iw, pal.Border, pal.Surface)
-
-	footerY := box.Y + box.H - 2
-	pl := p.plan(box, s)
-	top := p.firstField(pl, s)
-	rendered := 0
-	y = pl.y
-	for i, end := top, pl.y+pl.rows; i < len(p.fields) && y < end; i++ {
-		h := p.fieldHeight(i, pl, s)
-		rows := h - p.spaceBelow(i, pl, s)
-		if y+rows > end && i > top && i != clamp(p.fieldIdx, len(p.fields)) {
-			break
-		}
-		p.drawField(sc, s, pl, i, y, min(rows, end-y), pal)
-		y += h
-		rendered++
-	}
-	sc.DrawScrollBadge(x+iw, box.Y+1, top, rendered, len(p.fields), pal, pal.Surface)
-	if pl.bar > 0 {
-		p.drawBar(sc, s, pl, footerY-pl.bar, pal)
-	}
-
-	if p.draft {
-		msg, fg := p.placeHint(s)+"ctrl+s submit · enter edit/pick · esc back", pal.Muted
-		if p.errMsg != "" {
-			msg, fg = p.errMsg, pal.Rose
-		}
-		sc.FillRect(render.Rect{X: x, Y: footerY, W: iw, H: 1}, ' ', fg, pal.Surface, 0)
-		sc.DrawTruncated(x, footerY, iw, msg, fg, pal.Surface, 0)
-		return
-	}
-	foot := p.placeHint(s) + "j/k or tab move · space/h/l toggle/cycle/step · enter pick/edit · esc close"
-	if p.editingText {
-		foot = "INSERT · enter save · shift+enter newline · esc back to fields · ctrl+_ undo"
-	}
-	sc.DrawTruncated(x, footerY, iw, foot, pal.Muted, pal.Surface, 0)
-}
-
-func drawExpandedTextField(sc *render.Screen, x, y, w, h int, valStr string, rowBG vt.Color, pal render.Palette, pills composer.Pills) {
-	edW := max(w-2, 4)
-	wrapped, _, _ := composer.WrapRichInput(valStr, 0, edW, pills)
-	for row := 0; row < h && row < len(wrapped); row++ {
-		if row == h-1 && len(wrapped) > h {
-			composer.DrawCompactRichOverflow(sc, x, y+row, w, wrapped[row], len(wrapped)-h, pal.Text, pal.Muted, rowBG, 0, pal)
-			continue
-		}
-		composer.DrawRichLine(sc, x, y+row, w, wrapped[row], pal.Text, rowBG, 0, pal)
-	}
-}
 
 func (p *Page) displayField(field Field, s page.Snapshot) Field {
 	if p.draft && p.required[field.Name] {
@@ -183,6 +25,31 @@ func (p *Page) displayField(field Field, s page.Snapshot) Field {
 		field.Value = Summary(field.Value)
 	}
 	return field
+}
+
+// chosenOnly is a field for reading: of its options, it has only the chosen ones.
+func chosenOnly(fld Field) Field {
+	switch fld.Type {
+	case domain.PropEnum:
+		fld.Options = slices.DeleteFunc(slices.Clone(fld.Options), func(opt string) bool {
+			return !slices.Contains(domain.Strings(fld.Value), opt) && opt != domain.FormatValue(fld.Value)
+		})
+	case domain.PropMultiEnum, domain.PropTags:
+		fld.Options = domain.Strings(fld.Value)
+	}
+	return fld
+}
+
+func drawExpandedTextField(sc *render.Screen, x, y, w, h int, valStr string, rowBG vt.Color, pal render.Palette, pills composer.Pills) {
+	edW := max(w-2, 4)
+	wrapped, _, _ := composer.WrapRichInput(valStr, 0, edW, pills)
+	for row := 0; row < h && row < len(wrapped); row++ {
+		if row == h-1 && len(wrapped) > h {
+			composer.DrawCompactRichOverflow(sc, x, y+row, w, wrapped[row], len(wrapped)-h, pal.Text, pal.Muted, rowBG, 0, pal)
+			continue
+		}
+		composer.DrawRichLine(sc, x, y+row, w, wrapped[row], pal.Text, rowBG, 0, pal)
+	}
 }
 
 func drawFieldWidget(sc *render.Screen, s page.Snapshot, x, y, w int, fld Field, enumStyle string, focused bool, rowBG vt.Color, pal render.Palette, pills composer.Pills) {

@@ -1,17 +1,20 @@
 // Package custom is the Custom page: a Markdown or JSON blocks page written by the owner or
 // an agent. The owner can tick its checkboxes, switch its tabs, fold its sections, open its
-// links and records, and run what it offers.
+// links and records, and run what it offers. How it looks is in view.json.
 package custom
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/declarative"
 	"bright/internal/page/list"
 	"bright/internal/page/navstage"
 	"bright/internal/render"
+	"bright/internal/tui/presenter"
 )
 
 // KeysSetting turns the keys of a page off. Then it only scrolls, and shows all tabs and
@@ -30,6 +33,30 @@ type Page struct {
 	rail   navstage.Rail // the list of parts, with the template nav
 	folded map[string]bool
 	tab    map[string]int
+	host   *declarative.Host // it draws what is in sight, as view.json says
+	sight  *sight
+}
+
+func newPage() *Page {
+	p := &Page{sight: &sight{ruler: render.NewScreen(1, 1)}}
+	p.host = declarative.New(declarative.Spec{View: viewRecord, Arrange: presenter.NewList, Read: p.read, Painters: p.painters()})
+	return p
+}
+
+type kept struct {
+	ID    string     `json:"id"`
+	Found domain.Ref `json:"found"`
+	Line  list.Kept  `json:"line"`
+}
+
+func (p *Page) Keep(page.Snapshot) any { return kept{p.id, p.found, p.scroll.Keep(0, nil)} }
+
+func (p *Page) Resume(raw json.RawMessage, _ page.Snapshot) {
+	var k kept
+	if page.ReadKept(raw, &k) {
+		p.id, p.found = k.ID, k.Found
+		p.scroll.Return(k.Line, 0, nil)
+	}
 }
 
 // Spec registers the page. The shell sends h and l as page.Column.
@@ -38,7 +65,7 @@ func Spec() page.Spec {
 		return page.Key{Name: name, Mode: "normal", When: "takesKeys==true", EndsCount: true, Intent: page.Command{Name: command}}
 	}
 	return page.Spec{
-		New: func() page.Page { return &Page{} },
+		New: func() page.Page { return newPage() },
 		Keys: []page.Key{
 			key("enter", "open"),
 			key("space", "tick"),
@@ -52,8 +79,8 @@ func Spec() page.Spec {
 
 func takesKeys(s page.Snapshot) bool { return s.Flag(KeysSetting, true) }
 
-func (p *Page) lines(rec domain.Record, width int, pal render.Palette, s page.Snapshot) []line {
-	return pageLines(rec, width, pal, s, folds{closed: p.folded, tab: p.tab, all: !takesKeys(s)})
+func (p *Page) lines(rec domain.Record, width int, s page.Snapshot) []line {
+	return pageLines(rec, width, s, folds{closed: p.folded, tab: p.tab, all: !takesKeys(s)})
 }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
@@ -61,7 +88,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	if !ok {
 		return page.Facts{}
 	}
-	lines := p.lines(rec, p.width, render.Palette{}, s)
+	lines := p.lines(rec, p.width, s)
 	n := max(1, len(lines))
 	f := page.Facts{Focused: rec, HasFocused: true, Cursor: page.Cursor{At: p.scroll.At(n), Size: n, Chrome: 4, RowHeight: 1}, Extra: map[string]string{}}
 	if takesKeys(s) {
@@ -89,15 +116,15 @@ func (p *Page) reveal(rec domain.Record, s page.Snapshot) {
 		text := wholeText(l)
 		return l.act.ref == rec.Ref() || strings.Contains(text, rec.ID) || title != "" && strings.Contains(text, title)
 	}
-	if takesKeys(s) && !slices.ContainsFunc(p.lines(open, p.width, render.Palette{}, s), names) {
-		all := pageLines(open, p.width, render.Palette{}, s, folds{all: true})
+	if takesKeys(s) && !slices.ContainsFunc(p.lines(open, p.width, s), names) {
+		all := pageLines(open, p.width, s, folds{all: true})
 		if at := slices.IndexFunc(all, names); at >= 0 {
 			for _, in := range all[at].inside {
 				p.show(in)
 			}
 		}
 	}
-	lines := p.lines(open, p.width, render.Palette{}, s)
+	lines := p.lines(open, p.width, s)
 	if at := slices.IndexFunc(lines, names); at >= 0 {
 		p.rail.Enter()
 		p.moveTo(at, lines)
@@ -160,7 +187,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			return nil
 		}
 		if rec, ok := p.open(s); ok && takesKeys(s) {
-			p.moveTo(in.Index, p.lines(rec, p.width, render.Palette{}, s))
+			p.moveTo(in.Index, p.lines(rec, p.width, s))
 		} else {
 			p.scroll.Select(in.Index, in.Index+1)
 		}
@@ -171,7 +198,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			return nil
 		}
 		p.fit(render.Rect{W: in.W, H: in.H}, rec, s)
-		lines := p.lines(rec, p.width, render.Palette{}, s)
+		lines := p.lines(rec, p.width, s)
 		if takesKeys(s) {
 			p.follow(lines)
 			p.scroll.SettleWithScrolloff(len(lines), p.height, in.Scrolloff)
@@ -219,7 +246,7 @@ func (p *Page) act(s page.Snapshot, do func(rec domain.Record, lines []line, at 
 	if !ok || !takesKeys(s) {
 		return nil
 	}
-	lines := p.lines(rec, p.width, render.Palette{}, s)
+	lines := p.lines(rec, p.width, s)
 	if len(lines) == 0 {
 		return nil
 	}

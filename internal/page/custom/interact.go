@@ -122,15 +122,6 @@ func boxOf(trim string) (label string, done, ok bool) {
 	return "", false, false
 }
 
-func ticked(all []check) (done, total int) {
-	for _, c := range all {
-		if c.done {
-			done++
-		}
-	}
-	return done, len(all)
-}
-
 // tick turns a checkbox over from what the owner saw. The page is read again when it is saved,
 // so what others changed stays; the box is found by its place, or by its label when it moved.
 func tick(rec domain.Record, a action) page.Change {

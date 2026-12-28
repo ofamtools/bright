@@ -11,16 +11,16 @@ import (
 )
 
 // headingLines lays out a heading, which is also a part in the list of the template nav.
-func headingLines(text string, level, width int, pal render.Palette) []line {
-	fg := pal.Accent
+func headingLines(text string, level, width int) []line {
+	tone := "accent"
 	if level <= 1 {
-		fg = pal.Amber
+		tone = "amber"
 	} else if level >= 3 {
-		fg = pal.Cyan
+		tone = "cyan"
 	}
 	var out []line
 	for i, wl := range render.Wrap(text, width) {
-		l := line{text: wl, fg: fg, bg: pal.Bg, attrs: vt.AttrBold}
+		l := line{text: wl, tone: tone, weight: "bold"}
 		if i == 0 {
 			l.nav, l.depth = strings.TrimSpace(text), level-1
 		}
@@ -40,7 +40,7 @@ func navLines(lines []line) []int {
 	return out
 }
 
-func navItems(lines []line) []navstage.Item {
+func navItems(lines []line, pal render.Palette) []navstage.Item {
 	var out []navstage.Item
 	least := -1
 	for _, i := range navLines(lines) {
@@ -52,12 +52,20 @@ func navItems(lines []line) []navstage.Item {
 		if least < 0 || depth < least {
 			least = depth
 		}
-		out = append(out, navstage.Item{Title: l.nav, Depth: depth, Color: l.fg})
+		out = append(out, navstage.Item{Title: l.nav, Depth: depth, Color: colorOf(l.tone, pal)})
 	}
 	for i := range out {
 		out[i].Depth -= least
 	}
 	return out
+}
+
+// colorOf is what the view makes of the tone of a heading.
+func colorOf(tone string, pal render.Palette) vt.Color {
+	if tone == "accent" && pal.Accent != pal.Focus && pal.Accent != pal.FocusBg {
+		return pal.Accent
+	}
+	return pal.SemanticColor(tone)
 }
 
 // partAt is the part that line at is in.
@@ -76,7 +84,7 @@ func (p *Page) fit(area render.Rect, rec domain.Record, s page.Snapshot) {
 	wanted := takesKeys(s) && rec.Template() == domain.TemplateNav
 	parts := 0
 	if wanted {
-		parts = len(navLines(p.lines(rec, textWidth(area.W), render.Palette{}, s)))
+		parts = len(navLines(p.lines(rec, textWidth(area.W), s)))
 	}
 	p.rail.Fit(area.W, wanted, parts)
 	_, stage := p.rail.Split(area)
@@ -88,7 +96,7 @@ func (p *Page) toPart(i int, s page.Snapshot) {
 	if !ok {
 		return
 	}
-	lines := p.lines(rec, p.width, render.Palette{}, s)
+	lines := p.lines(rec, p.width, s)
 	if starts := navLines(lines); len(starts) > 0 {
 		at := starts[max(0, min(i, len(starts)-1))]
 		p.moveTo(at, lines)
