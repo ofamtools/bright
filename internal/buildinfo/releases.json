@@ -1,4 +1,25 @@
 [
+{"version":"v0.3.188","since":"v0.3.187",
+"keys":[
+{"what":"new","now":{"id":"bind.cycle.card_back","title":"flip card","action":"ui.card.flip","key":"t F","mode":"normal"}}
+,{"what":"new","now":{"id":"bind.cycle.card_next","title":"flip card","action":"ui.card.flip","key":"t f","mode":"normal"}}
+,{"what":"new","now":{"id":"bind.cycle.page_back","title":"previous page","action":"ui.page.prev","key":"t T","mode":"normal"}}
+,{"what":"new","now":{"id":"bind.cycle.page_next","title":"next page","action":"ui.page.next","key":"t t","mode":"normal"}}
+,{"what":"new","now":{"id":"bind.cycle.subtab_back","title":"previous subtab","action":"ui.subtab.cycle","key":"t S","mode":"normal"}}
+,{"what":"new","now":{"id":"bind.cycle.subtab_next","title":"next subtab","action":"ui.subtab.cycle","key":"t s","mode":"normal"}}
+,{"what":"new","now":{"id":"bind.cycle.view_back","title":"previous view","action":"ui.view.cycle","key":"t V","mode":"normal"}}
+,{"what":"new","now":{"id":"bind.cycle.view_next","title":"next view","action":"ui.view.cycle","key":"t v","mode":"normal"}}
+,{"what":"changed","now":{"id":"bind.feed.empty.pick_target","title":"pick target","action":"feed.pick_target","key":"t p","mode":"normal","when":"page==feed && !hasFocus"},"was":{"id":"bind.feed.empty.pick_target","title":"pick target","action":"feed.pick_target","key":"t","mode":"normal","when":"page==feed && !hasFocus"}}
+,{"what":"changed","now":{"id":"spec.feed.pick_target","title":"pick target","action":"feed.pick_target","key":"t p","mode":"normal","when":"page==feed && focusedKind==turn"},"was":{"id":"spec.feed.pick_target","title":"pick target","action":"feed.pick_target","key":"t","mode":"normal","when":"page==feed && focusedKind==turn"}}
+,{"what":"changed","now":{"id":"spec.link.attach_task","title":"attach task","action":"link.attach_task","key":"t a","mode":"minor.link","when":"focusedKind==link"},"was":{"id":"spec.link.attach_task","title":"attach task","action":"link.attach_task","key":"t","mode":"minor.link","when":"focusedKind==link"}}
+,{"what":"changed","now":{"id":"spec.slack.promote_task","title":"-> task","action":"slack.promote_task","key":"t a","mode":"minor.slack_message","when":"focusedKind==slack_message"},"was":{"id":"spec.slack.promote_task","title":"-> task","action":"slack.promote_task","key":"t","mode":"minor.slack_message","when":"focusedKind==slack_message"}}
+,{"what":"changed","now":{"id":"spec.task.mark_today","title":"today","action":"task.mark_today","key":"t d","mode":"minor.task","when":"focusedKind==task"},"was":{"id":"spec.task.mark_today","title":"today","action":"task.mark_today","key":"t","mode":"minor.task","when":"focusedKind==task"}}
+],
+"actions":[
+{"what":"new","now":{"id":"ui.card.flip","title":"Flip the focused card"}}
+,{"what":"new","now":{"id":"ui.subtab.cycle","title":"Next or previous subtab"}}
+,{"what":"new","now":{"id":"ui.view.cycle","title":"Next or previous view"}}
+]},
 {"version":"v0.3.187","since":"v0.3.186",
 "keys":[
 {"what":"new","now":{"id":"bind.picker.noun_view","title":"by noun","action":"picker.toggle_noun_view","key":"tab","mode":"picker","when":"overlayKind==palette || overlayKind==actions || overlayKind==help"}}

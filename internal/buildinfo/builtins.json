@@ -1,13 +1,21 @@
-{"version":"v0.3.187",
+{"version":"v0.3.188",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_open","title":"expand tree","action":"checklist_item.fold","key":"z o","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_open_all","title":"expand all","action":"checklist_item.fold","key":"z R","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_toggle","title":"toggle fold","action":"checklist_item.fold","key":"z a","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
+,{"id":"bind.cycle.card_back","title":"flip card","action":"ui.card.flip","key":"t F","mode":"normal"}
+,{"id":"bind.cycle.card_next","title":"flip card","action":"ui.card.flip","key":"t f","mode":"normal"}
+,{"id":"bind.cycle.page_back","title":"previous page","action":"ui.page.prev","key":"t T","mode":"normal"}
+,{"id":"bind.cycle.page_next","title":"next page","action":"ui.page.next","key":"t t","mode":"normal"}
+,{"id":"bind.cycle.subtab_back","title":"previous subtab","action":"ui.subtab.cycle","key":"t S","mode":"normal"}
+,{"id":"bind.cycle.subtab_next","title":"next subtab","action":"ui.subtab.cycle","key":"t s","mode":"normal"}
+,{"id":"bind.cycle.view_back","title":"previous view","action":"ui.view.cycle","key":"t V","mode":"normal"}
+,{"id":"bind.cycle.view_next","title":"next view","action":"ui.view.cycle","key":"t v","mode":"normal"}
 ,{"id":"bind.dot.open.enter","title":"open dot","action":"dot.open","key":"enter","mode":"normal","when":"dotFocused"}
 ,{"id":"bind.feed.empty.pick_profile","title":"pick profile","action":"feed.pick_profile","key":"m","mode":"normal","when":"page==feed && !hasFocus"}
-,{"id":"bind.feed.empty.pick_target","title":"pick target","action":"feed.pick_target","key":"t","mode":"normal","when":"page==feed && !hasFocus"}
+,{"id":"bind.feed.empty.pick_target","title":"pick target","action":"feed.pick_target","key":"t p","mode":"normal","when":"page==feed && !hasFocus"}
 ,{"id":"bind.feed.empty.pick_task","title":"pick task","action":"feed.pick_task","key":"K","mode":"normal","when":"page==feed && !hasFocus"}
 ,{"id":"bind.filter.mode.normal","title":"filter mode","action":"ui.filter_mode.cycle","key":"ctrl+r","mode":"normal","when":"filterByMode"}
 ,{"id":"bind.input.submode.insert","title":"insert actions","action":"input.submode","key":"ctrl+x","mode":"insert"}
@@ -215,7 +223,7 @@
 ,{"id":"spec.feed.filter_task","title":"filter task","action":"feed.filter_task","key":"F k","mode":"normal","when":"page==feed"}
 ,{"id":"spec.feed.filter_unread","title":"filter unread","action":"feed.filter_unread","key":"F u","mode":"normal","when":"page==feed"}
 ,{"id":"spec.feed.pick_profile","title":"pick profile","action":"feed.pick_profile","key":"m","mode":"normal","when":"page==feed && focusedKind==turn"}
-,{"id":"spec.feed.pick_target","title":"pick target","action":"feed.pick_target","key":"t","mode":"normal","when":"page==feed && focusedKind==turn"}
+,{"id":"spec.feed.pick_target","title":"pick target","action":"feed.pick_target","key":"t p","mode":"normal","when":"page==feed && focusedKind==turn"}
 ,{"id":"spec.feed.pick_task","title":"pick task","action":"feed.pick_task","key":"K","mode":"normal","when":"page==feed && focusedKind==turn"}
 ,{"id":"spec.feed.toggle_signals","title":"signals/Q&A","action":"feed.toggle_signals","key":"Q","mode":"normal","when":"page==feed"}
 ,{"id":"spec.file.copy_basename","title":"copy basename","action":"file.copy_basename","key":"B","mode":"minor.file"}
@@ -230,7 +238,7 @@
 ,{"id":"spec.image.copy_markdown","title":"copy md image","action":"image.copy_markdown","key":"P","mode":"minor.image"}
 ,{"id":"spec.image.inspect","title":"inspect image","action":"image.inspect","key":"N","mode":"minor.image"}
 ,{"id":"spec.lane.archive_finished","title":"archive merged","action":"lane.archive_finished","key":"A","mode":"minor.lane","when":"page==pipelines"}
-,{"id":"spec.link.attach_task","title":"attach task","action":"link.attach_task","key":"t","mode":"minor.link","when":"focusedKind==link"}
+,{"id":"spec.link.attach_task","title":"attach task","action":"link.attach_task","key":"t a","mode":"minor.link","when":"focusedKind==link"}
 ,{"id":"spec.link.open","title":"open link","action":"link.open","key":"o","mode":"minor.link","when":"focusedKind==link"}
 ,{"id":"spec.link.summarize","title":"summarize link","action":"link.summarize","key":"s","mode":"minor.link","when":"focusedKind==link"}
 ,{"id":"spec.message.approve","title":"send","action":"message.approve","key":"S","mode":"minor.message","when":"focusedKind==message"}
@@ -304,7 +312,7 @@
 ,{"id":"spec.service.ask_stop","title":"ask stop","action":"service.ask_stop","key":"X","mode":"minor.service","when":"focusedKind==service"}
 ,{"id":"spec.service.open","title":"open url","action":"service.open","key":"o","mode":"minor.service","when":"focusedKind==service"}
 ,{"id":"spec.service.stop","title":"stop svc","action":"service.stop","key":"x","mode":"minor.service","when":"focusedKind==service"}
-,{"id":"spec.slack.promote_task","title":"-> task","action":"slack.promote_task","key":"t","mode":"minor.slack_message","when":"focusedKind==slack_message"}
+,{"id":"spec.slack.promote_task","title":"-> task","action":"slack.promote_task","key":"t a","mode":"minor.slack_message","when":"focusedKind==slack_message"}
 ,{"id":"spec.slack.reply","title":"reply Slack","action":"slack.reply","key":"r","mode":"minor.slack_message","when":"focusedKind==slack_message"}
 ,{"id":"spec.slack.resolve","title":"resolve","action":"slack.resolve","key":"x","mode":"minor.slack_message","when":"focusedKind==slack_message"}
 ,{"id":"spec.snippet.copy","title":"copy code","action":"snippet.copy","key":"c","mode":"minor.snippet","when":"focusedKind==snippet"}
@@ -327,7 +335,7 @@
 ,{"id":"spec.task.hub_toggle_dock","title":"toggle dock","action":"task.hub_toggle_dock","key":"g h d","mode":"normal","when":"page==tasks"}
 ,{"id":"spec.task.hub_toggle_split","title":"toggle hub","action":"task.hub_toggle_split","key":"g H","mode":"normal","when":"page==tasks"}
 ,{"id":"spec.task.indent","title":"indent","action":"task.indent","key":">","mode":"minor.task","when":"focusedKind==task"}
-,{"id":"spec.task.mark_today","title":"today","action":"task.mark_today","key":"t","mode":"minor.task","when":"focusedKind==task"}
+,{"id":"spec.task.mark_today","title":"today","action":"task.mark_today","key":"t d","mode":"minor.task","when":"focusedKind==task"}
 ,{"id":"spec.task.move","title":"move in tree","action":"task.move","key":"alt+m","mode":"minor.task","when":"focusedKind==task"}
 ,{"id":"spec.task.move_done","title":"move to done","action":"task.move_done","key":"D","mode":"minor.task","when":"focusedKind==task"}
 ,{"id":"spec.task.move_down","title":"move down","action":"task.move_down","key":"J","mode":"minor.task","when":"focusedKind==task"}
@@ -817,7 +825,7 @@
 ,{"id":"feed.filter_task","title":"Filter Feed: This Task","key":"F k"}
 ,{"id":"feed.filter_unread","title":"Filter Feed: Unread only","key":"F u"}
 ,{"id":"feed.pick_profile","title":"Pick model profile","key":"m"}
-,{"id":"feed.pick_target","title":"Pick target pane","key":"t"}
+,{"id":"feed.pick_target","title":"Pick target pane","key":"t p"}
 ,{"id":"feed.pick_task","title":"Pick task for prompt","key":"K"}
 ,{"id":"feed.toggle_signals","title":"Toggle Signals & Q&A view","key":"Q"}
 ,{"id":"file.add_texts","title":"Put texts into a file"}
@@ -853,7 +861,7 @@
 ,{"id":"lane.create","title":"Create lane"}
 ,{"id":"lane.status","title":"Update lane status"}
 ,{"id":"lane.sublane","title":"Create child sublane"}
-,{"id":"link.attach_task","title":"Attach link to task","key":"t"}
+,{"id":"link.attach_task","title":"Attach link to task","key":"t a"}
 ,{"id":"link.open","title":"Open link","key":"o"}
 ,{"id":"link.summarize","title":"Summarize link with agent","key":"s"}
 ,{"id":"media.control","title":"Control media playback"}
@@ -1031,7 +1039,7 @@
 ,{"id":"service.stop","title":"Stop service","key":"x"}
 ,{"id":"shell.output","title":"Run a command and get its output"}
 ,{"id":"shell.run","title":"Run shell command (mode-aware)"}
-,{"id":"slack.promote_task","title":"Promote Slack message to task","key":"t"}
+,{"id":"slack.promote_task","title":"Promote Slack message to task","key":"t a"}
 ,{"id":"slack.reply","title":"Reply to Slack message","key":"r"}
 ,{"id":"slack.resolve","title":"Resolve Slack thread","key":"x"}
 ,{"id":"slack.send_reply","title":"Send a reply to Slack"}
@@ -1084,7 +1092,7 @@
 ,{"id":"task.indent","title":"Indent into subtask","key":">"}
 ,{"id":"task.leave_list","title":"Back to all root tasks"}
 ,{"id":"task.list","title":"List tasks"}
-,{"id":"task.mark_today","title":"Toggle task for Today","key":"t"}
+,{"id":"task.mark_today","title":"Toggle task for Today","key":"t d"}
 ,{"id":"task.move","title":"Move task in tree","key":"alt+m"}
 ,{"id":"task.move_bottom","title":"Move task to bottom (before done)"}
 ,{"id":"task.move_done","title":"Move task to done list","key":"D"}
@@ -1133,6 +1141,7 @@
 ,{"id":"ui.branches.copy_command","title":"Copy the range as a git command","key":"y g"}
 ,{"id":"ui.branches.copy_files","title":"Copy the names of the files of the range","key":"y f"}
 ,{"id":"ui.branches.step_repo","title":"Show the next repo on Branches"}
+,{"id":"ui.card.flip","title":"Flip the focused card"}
 ,{"id":"ui.change.steps_close","title":"Close the steps strip","key":"_"}
 ,{"id":"ui.change.try","title":"Take me there"}
 ,{"id":"ui.contextual_settings","title":"Contextual settings","key":"g ,"}
@@ -1193,6 +1202,7 @@
 ,{"id":"ui.search.open","title":"Search / filter","key":"/"}
 ,{"id":"ui.search.step","title":"Go to the next match"}
 ,{"id":"ui.search_style.toggle","title":"Search or filter"}
+,{"id":"ui.subtab.cycle","title":"Next or previous subtab"}
 ,{"id":"ui.system.measure","title":"Measure the computer again"}
 ,{"id":"ui.tabs.close","title":"Close a tab of the list","key":"x"}
 ,{"id":"ui.tabs.focus","title":"Go to the list of pages","key":"g \\"}
@@ -1211,6 +1221,7 @@
 ,{"id":"ui.theme.pick","title":"Pick theme","key":"g T"}
 ,{"id":"ui.time_overlay.pick","title":"Record time overlay"}
 ,{"id":"ui.view.change_slot","title":"Change a slot"}
+,{"id":"ui.view.cycle","title":"Next or previous view"}
 ,{"id":"ui.view.try_on","title":"Show a record with a view"}
 ,{"id":"ui.work.next_tab","title":"Next Work tab","key":")"}
 ,{"id":"ui.work.prev_tab","title":"Previous Work tab","key":"("}

@@ -1,5 +1,63 @@
 [
 {
+  "version": "v0.3.188",
+  "date": "2026-12-28",
+  "summary": "[[t Cycle Menu]] cycles pages (`t t`), subtabs (`t s`), views (`t v`), and cards (`t f`) on every page, and moves single-key `t` actions to `t …` chords",
+  "changes": [
+    {
+      "text": "[[t Cycle Menu]] lets `t t`, `t s`, `t v`, and `t f` cycle main pages, subtabs, views, and focused cards from any page, with capitals (`t T`, `t S`, `t V`, `t F`) going back",
+      "where": "Any page (for example Tasks {page:tasks}, Today {page:today}, or Files {page:files})",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "t t",
+          "does": "moves to the next main page (`t T` goes back)"
+        },
+        {
+          "key": "t s",
+          "does": "cycles subtabs, such as task hub tabs on Tasks ({page:tasks}) or tabs inside Work (`t S` goes back)"
+        },
+        {
+          "key": "t v",
+          "does": "cycles views on pages that have them, such as Tasks ({page:tasks}), Today ({page:today}), or Files ({page:files}) (`t V` goes back)"
+        },
+        {
+          "key": "t f",
+          "does": "flips the focused turn or pane card (`t F` flips back)"
+        }
+      ],
+      "expect": "Pages, subtabs, views, and cards cycle with the same `t` chords everywhere, and pages without a subtab, view, or focused card say so in the status line.",
+      "feature": "Cycle Menu"
+    },
+    {
+      "text": "[[Moved t Actions]] moves every normal-mode `t` shortcut to a two-key chord: `t d` Today, `t k` go to task, `t p` pick target, `t g` lane tag, `t a` attach to task, `t y` try, and `t r` trim",
+      "where": "Tasks ({page:tasks}), Today ({page:today}), Feed ({page:feed}), By pane ({page:by_pane}), Decisions ({page:questions}), Worktrees ({page:worktrees}), What's new ({page:whatsnew}), and System ({page:system})",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "t d",
+          "does": "toggles Today on the focused task on Tasks ({page:tasks}) or Today ({page:today})"
+        },
+        {
+          "key": "t g",
+          "does": "cycles the lane tag filter on Tasks ({page:tasks}) > Lanes"
+        },
+        {
+          "key": "t k",
+          "does": "jumps to the linked task on By pane ({page:by_pane}), Decisions ({page:questions}), My questions ({page:my_questions}), Worktrees ({page:worktrees}), Dirty ({page:dirty}), or Coordination ({page:coordination})"
+        },
+        {
+          "key": "t y",
+          "does": "tries a change or updates Bright on What's new ({page:whatsnew}) (`t p` picks a target on Feed {page:feed}, `t a` attaches a link or Slack message to a task, and `t r` trims or revokes on System {page:system})"
+        }
+      ],
+      "expect": "Plain `t` no longer collides with page actions; each moved action runs on its two-key `t …` chord while modal lists (Today modal and About's What's new) still accept single `t`.",
+      "feature": "Keybindings"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.187",
   "date": "2026-12-28",
   "summary": "[[Flip Thread Card on Tasks]] flips thread cards with `f`, [[Universal Noun Picker]] opens all nouns with `g :` or `alt+p`, [[Picker Records & Saved Start Mode]] saves picker start modes with `S`/`alt+s`, and [[Noun-First Command Lists]] switches `:`, `;`, and `?` to nouns with `tab`",
