@@ -1,0 +1,76 @@
+{
+  "ID": "queues",
+  "Shape": "page",
+  "Sources": [{"Name": "rows", "From": "rows"}],
+  "Root": {
+    "use": "box",
+    "children": [
+      {"use": "text", "when": "small", "args": {"text": "Queues needs more room", "tone": "muted"}},
+      {"use": "rows", "when": "!small", "args": {"tracks": [1, "*", "auto", 1, 1]}, "children": [
+        {"use": "box", "args": {"pad": [0, 3, 0, 3]}, "children": [
+          {"use": "canvas", "args": {"name": "dots"}}
+        ]},
+        {"use": "box", "args": {"hit": "region", "hitID": "list"}, "children": [
+          {"use": "list", "args": {"of": "rows"}, "children": [
+            {"use": "box", "each": "rows", "when": "!partial", "children": [
+              {"use": "box", "when": "isRule", "args": {"pad": [0, 3, 0, 3]}, "children": [
+                {"use": "text", "args": {"text": "─", "tone": "border", "repeat": true}}
+              ]},
+              {"use": "line", "when": "isTabs", "args": {"pad": [0, 3, 0, 3], "gap": 3}, "children": [
+                {"use": "box", "when": "t0", "args": {"hit": "queue", "hitID": "t0id"}, "children": [{"use": "text", "args": {"prop": "t0", "weight": {"t0on": "bold"}, "cut": true}}]},
+                {"use": "box", "when": "t1", "args": {"hit": "queue", "hitID": "t1id"}, "children": [{"use": "text", "args": {"prop": "t1", "weight": {"t1on": "bold"}, "cut": true}}]},
+                {"use": "box", "when": "t2", "args": {"hit": "queue", "hitID": "t2id"}, "children": [{"use": "text", "args": {"prop": "t2", "weight": {"t2on": "bold"}, "cut": true}}]},
+                {"use": "box", "when": "t3", "args": {"hit": "queue", "hitID": "t3id"}, "children": [{"use": "text", "args": {"prop": "t3", "weight": {"t3on": "bold"}, "cut": true}}]},
+                {"use": "box", "when": "t4", "args": {"hit": "queue", "hitID": "t4id"}, "children": [{"use": "text", "args": {"prop": "t4", "weight": {"t4on": "bold"}, "cut": true}}]},
+                {"use": "box", "when": "t5", "args": {"hit": "queue", "hitID": "t5id"}, "children": [{"use": "text", "args": {"prop": "t5", "weight": {"t5on": "bold"}, "cut": true}}]},
+                {"use": "box", "when": "t6", "args": {"hit": "queue", "hitID": "t6id"}, "children": [{"use": "text", "args": {"prop": "t6", "weight": {"t6on": "bold"}, "cut": true}}]},
+                {"use": "box", "when": "t7", "args": {"hit": "queue", "hitID": "t7id"}, "children": [{"use": "text", "args": {"prop": "t7", "weight": {"t7on": "bold"}, "cut": true}}]}
+              ]},
+              {"use": "line", "when": "!isRule && !isTabs && isMarked", "args": {"gap": 0}, "children": [
+                {"use": "box", "when": "hasPre", "args": {"hit": {"preKind==step": "step", "preKind==key": "key", "preKind==queue_entry": "queue_entry", "preKind==run": "run", "preKind==made": "made", "preKind==do": "do"}, "hitID": "preID"}, "children": [
+                  {"use": "text", "args": {"prop": "pre"}}
+                ]},
+                {"use": "text", "when": "live", "args": {"text": "▌", "tone": "focus", "cut": true}},
+                {"use": "text", "when": "!live", "args": {"text": " ", "cut": true}},
+                {"use": "box", "args": {"fill": {"live": "focusBg", "": "surface"}, "hit": {"midKind==queue_entry": "queue_entry", "midKind==run": "run", "midKind==step": "step", "midKind==made": "made", "midKind==do": "do", "midKind==key": "key", "midKind==text": "text"}, "hitID": "midID"}, "children": [
+                  {"use": "text", "args": {"prop": "mid"}}
+                ]},
+                {"use": "box", "when": "hasPost", "args": {"hit": {"postKind==step": "step", "postKind==key": "key", "postKind==queue_entry": "queue_entry", "postKind==run": "run", "postKind==made": "made", "postKind==do": "do"}, "hitID": "postID"}, "children": [
+                  {"use": "text", "args": {"prop": "post"}}
+                ]}
+              ]},
+              {"use": "box", "when": "!isRule && !isTabs && !isMarked && !twoSpots", "args": {"hit": {"midKind==queue_entry": "queue_entry", "midKind==run": "run", "midKind==step": "step", "midKind==made": "made", "midKind==do": "do", "midKind==key": "key", "midKind==text": "text"}, "hitID": "midID"}, "children": [
+                {"use": "text", "args": {"prop": "words"}}
+              ]},
+              {"use": "line", "when": "!isRule && !isTabs && !isMarked && twoSpots", "args": {"gap": 0}, "children": [
+                {"use": "box", "args": {"hit": {"preKind==step": "step", "preKind==key": "key", "preKind==queue_entry": "queue_entry", "preKind==run": "run", "preKind==made": "made", "preKind==do": "do"}, "hitID": "preID"}, "children": [
+                  {"use": "text", "args": {"prop": "pre"}}
+                ]},
+                {"use": "box", "args": {"hit": {"postKind==step": "step", "postKind==key": "key", "postKind==queue_entry": "queue_entry", "postKind==run": "run", "postKind==made": "made", "postKind==do": "do"}, "hitID": "postID"}, "children": [
+                  {"use": "text", "args": {"prop": "post"}}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"use": "box", "children": [
+          {"use": "rows", "when": "hasDetail", "args": {"minH": 5, "tracks": [1, 1, 1, 1, 1]}, "children": [
+            {"use": "box", "args": {"pad": [0, 3, 0, 3]}, "children": [
+              {"use": "text", "args": {"text": "─", "tone": "border", "repeat": true}}
+            ]},
+            {"use": "text", "args": {"prop": "d0"}},
+            {"use": "text", "args": {"prop": "d1"}},
+            {"use": "text", "args": {"prop": "d2"}},
+            {"use": "text", "args": {"prop": "d3"}}
+          ]}
+        ]},
+        {"use": "box", "args": {"pad": [0, 2, 0, 0]}, "children": [
+          {"use": "canvas", "when": "!hasDetail", "args": {"name": "scroll"}}
+        ]},
+        {"use": "box", "args": {"pad": [0, 3, 0, 3]}, "children": [
+          {"use": "text", "args": {"prop": "hint", "tone": "muted"}}
+        ]}
+      ]}
+    ]
+  }
+}

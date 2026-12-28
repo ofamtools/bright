@@ -11,20 +11,19 @@ import (
 	"bright/internal/domain"
 )
 
-// Colours and cursor moves of a terminal, which mean nothing in a text.
-var escapes = regexp.MustCompile("\x1b(?:\\[[0-9;?]*[ -/]*[@-~]|\\][^\x07\x1b]*(?:\x07|\x1b\\\\)|[@-_])")
-
-var blank = regexp.MustCompile(`\{\{\s*([\w-]+)\.([\w-]+)\s*\}\}`)
+var (
+	escapes    = regexp.MustCompile("\x1b(?:\\[[0-9;?]*[ -/]*[@-~]|\\][^\x07\x1b]*(?:\x07|\x1b\\\\)|[@-_])")
+	blank      = regexp.MustCompile(`\{\{\s*([\w-]+)\.([\w-]+)\s*\}\}`)
+	commitHash = regexp.MustCompile(`^[0-9a-f]{40}$`)
+)
 
 func clean(text string) string { return domain.OthersText(escapes.ReplaceAllString(text, "")) }
 
-// field is one field of what a step gave back.
 type field struct {
 	name  string
 	value any
 }
 
-// fields reads what an action gave back, in its order. A text of a command has none.
 func fields(output string) []field {
 	dec := json.NewDecoder(strings.NewReader(output))
 	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
@@ -33,11 +32,8 @@ func fields(output string) []field {
 	var out []field
 	for dec.More() {
 		name, err := dec.Token()
-		if err != nil {
-			return out
-		}
 		var value any
-		if dec.Decode(&value) != nil {
+		if err != nil || dec.Decode(&value) != nil {
 			return out
 		}
 		out = append(out, field{fmt.Sprint(name), value})
@@ -45,11 +41,10 @@ func fields(output string) []field {
 	return out
 }
 
-// gave is what a step gave: each field of an action under its name, or the last line that a
-// command printed.
 func gave(output string, name func(field string) string) string {
 	if !strings.HasPrefix(strings.TrimSpace(output), "{") {
-		return lastLine(output)
+		lines := strings.Split(strings.TrimRight(output, " \r\n\t"), "\n")
+		return clean(lines[len(lines)-1])
 	}
 	var out []string
 	for _, f := range fields(output) {
@@ -60,7 +55,6 @@ func gave(output string, name func(field string) string) string {
 	return strings.Join(out, " · ")
 }
 
-// valueText is a value as people read it. Of a list it is how many there are.
 func valueText(value any) string {
 	switch v := value.(type) {
 	case nil, map[string]any:
@@ -71,17 +65,10 @@ func valueText(value any) string {
 	return short(clean(domain.FormatValue(value)))
 }
 
-func lastLine(text string) string {
-	lines := strings.Split(strings.TrimRight(text, " \r\n\t"), "\n")
-	return clean(lines[len(lines)-1])
-}
-
 func firstLine(text string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
 	return clean(line)
 }
-
-var commitHash = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 func short(text string) string {
 	if commitHash.MatchString(text) {
@@ -90,8 +77,6 @@ func short(text string) string {
 	return text
 }
 
-// fill puts what the steps gave into a text with places such as {{number.tag}}. It is false
-// while one of them has not come yet.
 func fill(text string, output func(step string) string) (string, bool) {
 	whole := true
 	text = blank.ReplaceAllStringFunc(text, func(place string) string {
@@ -109,7 +94,6 @@ func fill(text string, output func(step string) string) (string, bool) {
 	return strings.TrimSpace(text), whole && strings.TrimSpace(text) != ""
 }
 
-// took is a duration as a clock has it, and long the same in full words.
 func took(d time.Duration) string {
 	switch {
 	case d <= 0:

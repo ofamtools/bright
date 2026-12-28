@@ -4,9 +4,11 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"strings"
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/declarative"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
@@ -36,6 +38,7 @@ func (w window) updatedBy(key string) window {
 
 func (w window) known() bool              { return w.version != "" }
 func (w window) runs(version string) bool { return w.known() && w.version == version }
+func (w window) hasBar(ver string) bool   { return w.highlight && w.newer(ver) }
 
 // newer is true for a release that this window gets only with its next update.
 func (w window) newer(version string) bool {
@@ -90,52 +93,35 @@ func (w window) sign(newer Coming, long bool) string {
 	return fmt.Sprintf("you're running %s · %d newer", w.version, len(newer.Versions))
 }
 
-// drawBorder is the line between what this window has and what comes with its next update.
-func (w window) drawBorder(c page.Canvas, y int, newer Coming) {
-	r, pal := c.Area, c.Palette
-	for x := range r.W {
-		c.Screen.SetCell(r.X+x, y, vt.Cell{Rune: '━', FG: pal.Amber, BG: pal.Bg, Width: 1})
-	}
+func (w window) borderText(width int, newer Coming) string {
 	text := " You are on " + w.version + " "
 	long := text + "· " + counted(len(newer.Versions), "newer release") + " above, " + counted(newer.Changes, "change") + " "
 	if w.key != "" {
 		long += "· " + w.key + " to update "
 	}
-	if len([]rune(long)) <= r.W-8 {
+	if len([]rune(long)) <= width-8 {
 		text = long
 	}
-	c.Screen.DrawTruncated(r.X+4, y, r.W-5, text, pal.Amber, pal.Bg, vt.AttrBold)
+	n := len([]rune(text))
+	tail := max(0, width-4-n)
+	return "━━━━" + text + strings.Repeat("━", tail)
 }
 
-// drawHere marks the heading of the release that this window runs.
-func drawHere(c page.Canvas, x, y, right int) int {
-	return c.Screen.DrawBadge(x, y, right, "you are here", c.Palette.Bg, c.Palette.Amber, true) + 1
-}
-
-// drawVersion draws the name of a release in a heading, up to right, and gives the next column. One
-// that comes only with the next update says so.
-func (w window) drawVersion(c page.Canvas, x, y, right int, version string, col vt.Color, attr vt.Attr) int {
+func (w window) versionHeader(version string, width int) (badge string, words []declarative.Word) {
 	if !w.newer(version) {
-		return c.Screen.DrawText(x, y, right-x, version, col, c.Palette.Bg, attr) + 2
+		return "", []declarative.Word{{Text: version + "  ", Tone: "cyan", Bold: true, Cut: true}}
 	}
 	if !w.highlight {
-		return c.Screen.DrawText(x, y, right-x, version, c.Palette.TextDim, c.Palette.Bg, 0) + 2
+		return "", []declarative.Word{{Text: version + "  ", Tone: "dim", Cut: true}}
 	}
 	text := "NEW IN " + version
-	if long := text + " · pending update"; right-x >= 70 {
+	if long := text + " · pending update"; width >= 70 {
 		text = long
 	}
-	if at := c.Screen.DrawBadge(x, y, right, text, c.Palette.Bg, c.Palette.Incoming, true); at > x {
-		return at + 2
+	if len(text)+2 <= width {
+		return " " + text + " ", nil
 	}
-	return c.Screen.DrawText(x, y, right-x, version, c.Palette.Incoming, c.Palette.Bg, vt.AttrBold) + 2
-}
-
-// drawBar marks a line of a release that comes with the next update, left of its text.
-func (w window) drawBar(c page.Canvas, x, y int, version string, bg vt.Color) {
-	if w.highlight && w.newer(version) {
-		c.Screen.SetCell(x, y, vt.Cell{Rune: '┃', FG: c.Palette.Incoming, BG: bg, Width: 1})
-	}
+	return "", []declarative.Word{{Text: version + "  ", Tone: "violet", Bold: true, Cut: true}}
 }
 
 // afterUpdate is the look of an entry that nobody here has tried or marked, because this
@@ -145,20 +131,39 @@ func (w window) afterUpdate(rec domain.Record) bool {
 	return w.newer(rec.StringProp("version")) && (st == domain.ChangeNew || st == domain.ChangeSeen)
 }
 
-// textColor is the colour for the text of an entry that comes with the next update.
-func (w window) textColor(pal render.Palette) vt.Color {
+func (w window) textTone() string {
 	if w.highlight {
-		return pal.Text
+		return "text"
 	}
-	return pal.Muted
+	return "muted"
+}
+
+func stateTone(state string) (rune, string, string) {
+	switch state {
+	case domain.ChangeWorks:
+		return '✔', "works", "emerald"
+	case domain.ChangeBroken:
+		return '✖', "broken", "rose"
+	case domain.ChangeSeen:
+		return '·', "seen", "muted"
+	}
+	return '●', "new", "sky"
+}
+
+func (w window) lookTone(rec domain.Record) (rune, string, string) {
+	if w.afterUpdate(rec) {
+		if w.highlight {
+			return '⇡', "after update", "violet"
+		}
+		return '○', "after update", "muted"
+	}
+	return stateTone(stateOf(rec))
 }
 
 func (w window) look(rec domain.Record, pal render.Palette) (rune, string, vt.Color) {
-	if w.afterUpdate(rec) {
-		if w.highlight {
-			return '⇡', "after update", pal.Incoming
-		}
-		return '○', "after update", pal.Muted
+	mark, word, tone := w.lookTone(rec)
+	if w.afterUpdate(rec) && w.highlight {
+		return mark, word, pal.Incoming
 	}
-	return stateLook(stateOf(rec), pal)
+	return mark, word, pal.SemanticColor(tone)
 }

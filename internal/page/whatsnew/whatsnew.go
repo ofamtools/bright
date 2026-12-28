@@ -1,51 +1,104 @@
 // Package whatsnew is the What's new page: what each release changed, how to get there and
 // which keys to try. The entries are change records that Bright makes from the changelog.
+// How it looks is in view.json.
 package whatsnew
 
 import (
 	"cmp"
+	_ "embed"
+	"encoding/json"
 	"slices"
 	"strconv"
 	"strings"
 
 	"bright/internal/domain"
 	"bright/internal/page"
-	"bright/internal/page/list"
+	"bright/internal/page/declarative"
 	"bright/internal/render"
+	"bright/internal/tui/presenter"
+	"bright/internal/tui/value"
 )
+
+//go:embed view.json
+var viewRaw []byte
+
+const (
+	headLines = 4 // title, hint, a blank line and the column names
+	labelW    = 11
+)
+
+// LeastRows is the height below which there is no list.
+const LeastRows = headLines + 4
+
+func viewPart(name string) []byte {
+	var all map[string]json.RawMessage
+	if err := json.Unmarshal(viewRaw, &all); err != nil {
+		panic("whatsnew view.json: " + err.Error())
+	}
+	return all[name]
+}
 
 // Page keeps where the cursor is, whether an entry is open and which entries are listed.
 type Page struct {
-	cursor       list.List
-	open         bool       // the entry under the cursor is open
-	onlyToTry    bool       // list only new and broken entries
-	scroll       int        // first line of an open entry that does not fit
-	shown        domain.Ref // the entry that enter went to: listed whatever the filter
-	lastW, lastH int
-	release      releaseView // the page of one release, over the list
-	inside       bool        // the list is a part of About, which has a title and keys of its own
+	host, entryHost, relHost *declarative.Host
+	recs                     []domain.Record
+	open                     bool       // the entry under the cursor is open
+	onlyToTry                bool       // list only new and broken entries
+	scroll                   int        // first line of an open entry that does not fit
+	shown                    domain.Ref // the entry that enter went to: listed whatever the filter
+	tabbed                   bool
+	inside                   bool // the list is a part of About, which has a title and keys of its own
+	relVersion               string
+	relRows                  []releaseRow
+	relShelf                 Shelf
+	relOpen                  bool
 }
 
 // Inside is the list as a part of About.
-func Inside() *Page { return &Page{inside: true} }
+func Inside() *Page {
+	p := &Page{inside: true, relShelf: NewShelf()}
+	p.ensureHosts()
+	return p
+}
 
 // Restart goes back to the newest entry.
-func (p *Page) Restart() { *p = Page{inside: p.inside, lastW: p.lastW, lastH: p.lastH} }
+func (p *Page) Restart() {
+	inside := p.inside
+	*p = Page{inside: inside, relShelf: NewShelf()}
+	p.ensureHosts()
+}
+
+func (p *Page) ensureHosts() {
+	if p.host != nil {
+		return
+	}
+	if p.relShelf == (Shelf{}) {
+		p.relShelf = NewShelf()
+	}
+	noop := func(page.Intent, page.Snapshot) ([]page.Effect, bool) { return nil, false }
+	p.host = declarative.New(declarative.Spec{
+		View: viewPart("list"), Arrange: presenter.NewTable, HeadingLines: 1, Gap: 1, Sticky: true,
+		MinW: 40, MinH: LeastRows, Chrome: headLines + 1, Margin: true,
+		Read: p.readList, Do: p.doList,
+	})
+	p.entryHost = declarative.New(declarative.Spec{
+		View: viewPart("entry"), Arrange: presenter.NewList,
+		MinW: 20, MinH: 6, Read: p.readEntry, Do: noop,
+	})
+	p.relHost = declarative.New(declarative.Spec{
+		View: viewPart("release"), Arrange: presenter.NewTable, HeadingLines: 1, Gap: 1, Sticky: true,
+		MinW: 40, MinH: relHead + relFoot + 3, Chrome: relHead + relFoot, Margin: true,
+		Read: p.readRelease, Do: p.doReleaseHost, Moved: func() { p.relShelf.Unmark() },
+		Painters: map[string]declarative.Painter{"change": p.paintRelChange, "thing": p.paintRelThing, "about": p.paintRelAbout},
+	})
+}
 
 // search is what the list is narrowed to. About has no search of its own.
 func (p *Page) search(s page.Snapshot) string {
-	if p.inside {
+	if p.inside || s == nil {
 		return ""
 	}
 	return s.Search()
-}
-
-// scope is where a click on the list belongs.
-func (p *Page) scope() string {
-	if p.inside {
-		return "modal"
-	}
-	return "page"
 }
 
 // changesIn are the change records, with those that only the installed program has yet.
@@ -62,7 +115,11 @@ func Spec() page.Spec {
 		return page.Key{Name: name, Mode: "normal", EndsCount: true, Intent: in}
 	}
 	return page.Spec{
-		New: func() page.Page { return &Page{} },
+		New: func() page.Page {
+			p := &Page{relShelf: NewShelf()}
+			p.ensureHosts()
+			return p
+		},
 		Keys: []page.Key{
 			key("enter", page.Command{Name: "open"}),
 			key("t", page.Command{Name: "try"}),
@@ -112,102 +169,179 @@ func (p *Page) entries(s page.Snapshot) []domain.Record {
 	return recs
 }
 
-func (p *Page) focused(recs []domain.Record) (domain.Record, bool) {
-	if len(recs) == 0 {
-		return domain.Record{}, false
+func (p *Page) focused() (domain.Record, bool) {
+	if i, ok := p.host.Current(); ok && i < len(p.recs) {
+		return p.recs[i], true
 	}
-	return recs[p.cursor.At(len(recs))], true
+	return domain.Record{}, false
 }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
-	if p.release.shown() {
-		return p.release.facts(s)
+	p.ensureHosts()
+	if p.relVersion != "" {
+		return p.relFacts(s)
 	}
-	recs := p.entries(s)
-	n := len(recs)
-	top, bottom := p.cursor.ViewRange(n)
-	f := page.Facts{
-		Cursor: page.Cursor{
-			At: p.cursor.At(n), Size: n, Chrome: headLines + 1, RowHeight: 1,
-			ViewTop: top, ViewBottom: bottom, HasViewport: true, InHistory: true,
-		},
-		Badge:   page.Badge{Text: "✦ What's new", Color: "sky"},
-		ModeFor: "change",
-		Extra:   map[string]string{},
+	f := p.host.Facts(s)
+	f.Badge = page.Badge{Text: "✦ What's new", Color: "sky"}
+	f.ModeFor = "change"
+	f.Extra = map[string]string{}
+	if p.open && len(p.recs) > 0 {
+		f.Extra["drawer"] = "open"
 	}
-	if p.open && n > 0 {
-		f.Extra["drawer"] = "open" // the shell sends esc to a page that says so
-	}
-	f.Focused, f.HasFocused = p.focused(recs)
+	f.Focused, f.HasFocused = p.focused()
 	return f
 }
 
+func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
+	p.ensureHosts()
+	p.tabbed = c.Tabbed
+	if p.relVersion != "" {
+		p.drawRelease(c, s)
+		return
+	}
+	p.host.Draw(c, s)
+	if !p.open || c.Area.W < 40 || c.Area.H < LeastRows {
+		return
+	}
+	if _, ok := p.focused(); !ok {
+		return
+	}
+	dw, _, _ := entrySize(c.Area.W, c.Area.H)
+	sub := c
+	sub.Area = render.Rect{X: c.Area.X + c.Area.W - dw, Y: c.Area.Y + headLines - 1, W: dw, H: c.Area.H - headLines + 1}
+	p.entryHost.Do(page.Settle{W: sub.Area.W, H: sub.Area.H}, s)
+	p.entryHost.Draw(sub, s)
+}
+
 func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
+	p.ensureHosts()
 	_, on := releasesOn(s)
-	if _, found := in.(page.Reveal); p.release.shown() && on && !found {
+	if _, found := in.(page.Reveal); p.relVersion != "" && on && !found {
 		return p.doRelease(in, s)
 	}
-	p.release.close()
-	recs := p.entries(s)
-	n := len(recs)
-	var out []page.Effect
-	switch in := in.(type) {
-	case page.Select:
-		p.shown = domain.Ref{}
-		p.cursor.Select(in.Index, n)
-		out = p.see(recs, s)
-	case page.Reveal:
-		p.shown = in.Record.Ref()
-		recs = p.entries(s)
-		if i := slices.IndexFunc(recs, func(r domain.Record) bool { return r.ID == in.Record.ID }); i >= 0 {
-			p.cursor.Select(i, len(recs))
-		}
-	case page.Column:
-		if rec, ok := p.focused(recs); ok && in.Step > 0 {
-			p.openRelease(rec.StringProp("version"), s)
-		}
-	case page.JumpRoot:
-		p.cursor.Select(list.JumpRootIndex(p.cursor.At(n), n, in.Delta, func(i int) bool { return firstOfVersion(recs, i) }), n)
-		out = p.see(recs, s)
-	case page.Show:
-		if i := slices.IndexFunc(recs, func(r domain.Record) bool { return r.ID == in.Record.ID }); i >= 0 {
-			p.cursor.Select(i, n)
-		}
-	case page.Click:
-		if in.Kind == "version" {
-			p.openRelease(in.ID, s)
-		}
-		if in.Kind == "row" {
-			p.cursor.Select(in.Index, n)
-			if in.Double {
-				out = p.command("open", recs, s)
-			} else {
-				out = p.see(recs, s)
-			}
-		}
-	case page.Wheel:
-		p.scrollBy(in.Delta, recs, s)
-	case page.Settle:
-		p.lastW, p.lastH = in.W, in.H
-		p.cursor.SetScrolloff(in.Scrolloff)
-	case page.Command:
-		p.scrollBy(map[string]int{"down": 3, "up": -3}[in.Name], recs, s)
-		switch {
-		case in.Name == "release":
-			p.openRelease(cmp.Or(in.Arg, ownRelease(s)), s)
-		case in.Name == "update":
-			out = Update(in.Arg)
-		default:
-			out = p.command(in.Name, recs, s)
-		}
+	p.relVersion = ""
+	out := p.host.Do(in, s)
+	if len(p.recs) == 0 {
+		p.open = false
 	}
-	p.settle(len(p.entries(s)), recs, windowOf(s))
 	return out
 }
 
+func (p *Page) doList(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
+	switch in := in.(type) {
+	case page.Select:
+		p.shown = domain.Ref{}
+		return nil, false
+	case page.Reveal:
+		p.shown = in.Record.Ref()
+		p.host.Refresh(s)
+		p.host.Focus(in.Record.ID)
+		return nil, true
+	case page.Column:
+		if rec, ok := p.focused(); ok && in.Step > 0 {
+			p.openRelease(rec.StringProp("version"), s)
+		}
+		return nil, true
+	case page.Show:
+		p.host.Focus(in.Record.ID)
+		return nil, true
+	case page.Click:
+		if in.Kind == "version" {
+			p.openRelease(in.ID, s)
+			return nil, true
+		}
+		if in.Kind == "row" {
+			p.host.Do(page.Select{Index: in.Index}, s)
+			if in.Double {
+				return p.command("open", s), true
+			}
+			return p.see(s), true
+		}
+		return nil, true
+	case page.Wheel:
+		p.scrollBy(in.Delta, s)
+		return nil, true
+	case page.Command:
+		if delta := map[string]int{"down": 3, "up": -3}[in.Name]; delta != 0 {
+			p.scrollBy(delta, s)
+			return nil, true
+		}
+		switch in.Name {
+		case "release":
+			p.openRelease(cmp.Or(in.Arg, ownRelease(s)), s)
+			return nil, true
+		case "update":
+			return Update(in.Arg), true
+		default:
+			return p.command(in.Name, s), true
+		}
+	}
+	return nil, false
+}
+
+func (p *Page) Keep(s page.Snapshot) any {
+	p.ensureHosts()
+	own := []value.Field{
+		declarative.Flag("open", p.open),
+		declarative.Flag("onlyToTry", p.onlyToTry),
+		{Name: "scroll", Value: value.IntOf(p.scroll)},
+		declarative.Text("shownKind", p.shown.Kind),
+		declarative.Text("shownId", p.shown.ID),
+	}
+	if p.relVersion != "" {
+		own = append(own,
+			declarative.Text("relVersion", p.relVersion),
+			value.Field{Name: "rel", Value: value.ObjectOf(p.relHost.Keep(s)...)},
+		)
+	}
+	return p.host.Keep(s, own...)
+}
+
+func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
+	p.ensureHosts()
+	var k struct {
+		Open, OnlyToTry    bool
+		Scroll             int
+		ShownKind, ShownId string
+		RelVersion         string
+		Rel                json.RawMessage
+		Shown              domain.Ref
+		Release            *struct{ Version string }
+	}
+	if !page.ReadKept(raw, &k) {
+		return
+	}
+	p.onlyToTry = k.OnlyToTry
+	if k.ShownId != "" {
+		p.shown = domain.Ref{Kind: k.ShownKind, ID: k.ShownId}
+	} else {
+		p.shown = k.Shown
+	}
+	p.host.Resume(raw, s)
+	if k.Open && len(p.recs) > 0 {
+		p.open, p.scroll = true, max(0, k.Scroll)
+	}
+	ver := cmp.Or(k.RelVersion, "")
+	if ver == "" && k.Release != nil {
+		ver = k.Release.Version
+	}
+	if ver != "" {
+		p.relVersion, p.relShelf = ver, NewShelf()
+		p.relHost.Reset()
+		if len(k.Rel) > 0 {
+			p.relHost.Resume(k.Rel, s)
+		} else {
+			p.relHost.Refresh(s)
+		}
+		if len(p.relRows) == 0 {
+			p.relVersion = ""
+		}
+	}
+}
+
 // scrollBy moves the text of the open entry, and stops at its end.
-func (p *Page) scrollBy(delta int, recs []domain.Record, s page.Snapshot) {
-	if rec, ok := p.focused(recs); ok {
+func (p *Page) scrollBy(delta int, s page.Snapshot) {
+	if rec, ok := p.focused(); ok {
 		p.scrollEntry(delta, rec, s)
 	}
 }
@@ -216,15 +350,16 @@ func (p *Page) scrollEntry(delta int, rec domain.Record, s page.Snapshot) {
 	if !p.open || delta == 0 {
 		return
 	}
-	_, textW, bodyH := entrySize(p.lastW, p.lastH)
-	last := len(entryLines(s, rec, textW, render.Palette{})) - bodyH
+	w, h := p.host.Size()
+	_, textW, bodyH := entrySize(w, h)
+	last := len(entryLines(s, rec, textW)) - bodyH
 	p.scroll = max(0, min(p.scroll+delta, last))
 }
 
 // see marks the entry under the cursor as seen while entries are read one after the other. What
 // this window does not have yet stays new: nobody could try it.
-func (p *Page) see(recs []domain.Record, s page.Snapshot) []page.Effect {
-	rec, ok := p.focused(recs)
+func (p *Page) see(s page.Snapshot) []page.Effect {
+	rec, ok := p.focused()
 	if !ok {
 		return nil
 	}
@@ -239,20 +374,20 @@ func (p *Page) seeEntry(rec domain.Record, s page.Snapshot) []page.Effect {
 	return []page.Effect{page.Patch{Ref: rec.Ref(), Props: map[string]any{"state": domain.ChangeSeen}}}
 }
 
-func (p *Page) command(name string, recs []domain.Record, s page.Snapshot) []page.Effect {
+func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 	switch name {
 	case "filter":
 		p.onlyToTry = !p.onlyToTry
-		p.cursor.Reset()
+		p.host.Reset()
 		p.open = false
 		return nil
 	case "esc":
 		p.open = false
 		return nil
-	case "down", "up": // a long entry on a small screen
-		return nil // scrolled in Do, where the page knows how long the entry is
+	case "down", "up":
+		return nil
 	}
-	if rec, ok := p.focused(recs); ok {
+	if rec, ok := p.focused(); ok {
 		return p.entryCommand(name, rec, s)
 	}
 	return nil
@@ -308,34 +443,28 @@ func ChangeCommand(name string, rec domain.Record, s page.Snapshot, see bool) []
 	return nil
 }
 
-func (p *Page) settle(n int, recs []domain.Record, win window) {
-	if n == 0 {
-		p.open = false
+// Update does what was chosen in the dialog that says that a version is not in this window yet.
+func Update(answer string) []page.Effect {
+	switch answer {
+	case "update":
+		return []page.Effect{page.Run{Action: updateAction}}
+	case "see":
+		return []page.Effect{page.Run{Action: "app.about"}}
 	}
-	if lay, ok := layoutFor(p.lastW, p.lastH); ok {
-		border := win.border(recs)
-		p.cursor.SettleHeightsWithScrolloff(len(recs), lay.rows, p.cursor.Scrolloff(), func(row int, first bool) int {
-			return rowHeight(recs, border, row, first)
-		})
-	}
+	return nil
 }
 
-func firstOfVersion(recs []domain.Record, i int) bool {
-	return i == 0 || i < len(recs) && recs[i].StringProp("version") != recs[i-1].StringProp("version")
+func entrySize(w, h int) (width, textW, bodyH int) {
+	width = w
+	if w >= 110 {
+		width = w * 58 / 100
+	}
+	return width, width - 4 - labelW, h - headLines - 3
 }
 
-// rowHeight is one line, and more for the version heading above it and for the line between
-// what this window has, from row border on, and what it does not.
-func rowHeight(recs []domain.Record, border, row int, first bool) int {
-	switch {
-	case first && row == border:
-		return 3
-	case first:
-		return 2
-	case row == border:
-		return 5
-	case firstOfVersion(recs, row):
-		return 3
+func said(s page.Snapshot, rec domain.Record, text string) string {
+	if w, ok := s.(page.PageWords); ok {
+		return w.WithPageKeys(rec.StringProp("version"), text)
 	}
-	return 1
+	return text
 }

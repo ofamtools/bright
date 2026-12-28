@@ -1,156 +1,163 @@
 // Package audio implements the Audio & Media Control Center page and the Phase-1
-// Dictation dialog hosted on Bright's reusable modal container.
+// Dictation dialog hosted on Bright's reusable modal container. How they look is in view.json.
 package audio
 
 import (
 	"cmp"
+	_ "embed"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
 
 	"bright/internal/domain"
 	"bright/internal/page"
-	"bright/internal/page/list"
+	"bright/internal/page/declarative"
 	"bright/internal/page/searchbox"
+	"bright/internal/tui/presenter"
 )
+
+//go:embed view.json
+var viewRaw []byte
 
 const (
 	sideParts = "parts"
 	sideRows  = "rows"
 )
 
-var parts = []string{
-	domain.AudioPartMedia,
-	domain.AudioPartOutput,
-	domain.AudioPartInput,
-	domain.AudioPartBank,
+var parts = []string{domain.AudioPartMedia, domain.AudioPartOutput, domain.AudioPartInput, domain.AudioPartBank}
+
+var _ page.Keeper = (*Page)(nil)
+
+func viewPart(name string) []byte {
+	var all map[string]json.RawMessage
+	if err := json.Unmarshal(viewRaw, &all); err != nil {
+		panic("audio view.json: " + err.Error())
+	}
+	return all[name]
 }
 
-// Page is the Audio & Media Control Center page:
-//   - Now Playing / Media apps with playback controls
-//   - Output devices with switching, volume, and mute
-//   - Input devices (microphones) with switching, volume/gain, and mute
-//   - Dictation History Bank of persisted dictation records
+// Page is the Audio & Media Control Center page.
 type Page struct {
-	view   domain.AudioView
-	loaded bool
-	err    string
-
-	side  string
-	part  int
-	lists [4]list.List
-	at    [4]string
-	w, h  int
+	host    *declarative.Host
+	view    domain.AudioView
+	loaded  bool
+	err     string
+	viewSeq int
+	tabbed  bool
+	side    string
+	part    int
+	at      [4]string
+	recs    []domain.Record
 }
 
 // Spec registers the Audio & Media Control Center page with the shell.
 func Spec() page.Spec {
-	key := func(name, command, when string) page.Key {
-		return page.Key{Name: name, Mode: "normal", When: when, Intent: page.Command{Name: command}}
-	}
 	const (
-		inParts  = "side == parts"
-		inRows   = "side == rows"
-		onMedia  = "part == media"
-		onOutput = "part == output"
-		onInput  = "part == input"
-		onBank   = "part == bank"
+		inParts, inRows              = "side == parts", "side == rows"
+		onMedia, onOut, onIn, onBank = "part == media", "part == output", "part == input", "part == bank"
 	)
-	return page.Spec{
-		New:       func() page.Page { return &Page{side: sideRows} },
-		KeysFirst: true,
-		Keys: []page.Key{
-			key("l", "in", ""), key("right", "in", ""),
-			key("h", "out", ""), key("left", "out", ""),
-			key("tab", "side", ""), key("backtab", "side", ""),
-			key("enter", "in", inParts),
-			key("esc", "parts", inRows),
-
-			// Media controls
-			key("space", "play_pause", onMedia),
-			key("p", "play_pause", onMedia),
-			key("enter", "play_pause", inRows+" && "+onMedia),
-			key("n", "media_next", onMedia),
-			key("N", "media_prev", onMedia),
-			key("b", "media_prev", onMedia),
-			key("s", "media_stop", onMedia),
-
-			// Output & Input device/volume/mute controls
-			key("enter", "activate_device", inRows+" && "+onOutput),
-			key("enter", "activate_device", inRows+" && "+onInput),
-			key("+", "vol_up", onOutput), key("=", "vol_up", onOutput),
-			key("-", "vol_down", onOutput), key("_", "vol_down", onOutput),
-			key("m", "toggle_mute", onOutput),
-			key("+", "vol_up", onInput), key("=", "vol_up", onInput),
-			key("-", "vol_down", onInput), key("_", "vol_down", onInput),
-			key("m", "toggle_mute", onInput),
-
-			// Dictation invoke (available from any section on the Audio page)
-			key("d", "dictate", ""),
-
-			// Dictation History Bank controls
-			key("enter", "open_dictation", inRows+" && "+onBank),
-			key("i", "route_focused", inRows+" && "+onBank),
-			key("P", "route_pane", inRows+" && "+onBank),
-			key("y", "copy_dictation", inRows+" && "+onBank),
-			key("e", "edit_dictation", inRows+" && "+onBank),
-			key("x", "archive_dictation", inRows+" && "+onBank),
-
-			// Refresh
-			key("r", "refresh", ""),
-		},
+	var keys []page.Key
+	for _, k := range [][3]string{
+		{"l", "in", ""}, {"right", "in", ""}, {"h", "out", ""}, {"left", "out", ""},
+		{"tab", "side", ""}, {"backtab", "side", ""}, {"enter", "in", inParts}, {"esc", "parts", inRows},
+		{"space", "play_pause", onMedia}, {"p", "play_pause", onMedia}, {"enter", "play_pause", inRows + " && " + onMedia},
+		{"n", "media_next", onMedia}, {"N", "media_prev", onMedia}, {"b", "media_prev", onMedia}, {"s", "media_stop", onMedia},
+		{"enter", "activate_device", inRows + " && " + onOut}, {"enter", "activate_device", inRows + " && " + onIn},
+		{"+", "vol_up", onOut}, {"=", "vol_up", onOut}, {"-", "vol_down", onOut}, {"_", "vol_down", onOut}, {"m", "toggle_mute", onOut},
+		{"+", "vol_up", onIn}, {"=", "vol_up", onIn}, {"-", "vol_down", onIn}, {"_", "vol_down", onIn}, {"m", "toggle_mute", onIn},
+		{"d", "dictate", ""},
+		{"enter", "open_dictation", inRows + " && " + onBank}, {"i", "route_focused", inRows + " && " + onBank},
+		{"P", "route_pane", inRows + " && " + onBank}, {"y", "copy_dictation", inRows + " && " + onBank},
+		{"e", "edit_dictation", inRows + " && " + onBank}, {"x", "archive_dictation", inRows + " && " + onBank},
+		{"r", "refresh", ""},
+	} {
+		keys = append(keys, page.Key{Name: k[0], Mode: "normal", When: k[2], Intent: page.Command{Name: k[1]}})
 	}
+	return page.Spec{New: func() page.Page { return newPage() }, KeysFirst: true, Keys: keys}
+}
+
+func newPage() *Page {
+	p := &Page{side: sideRows}
+	p.host = declarative.New(declarative.Spec{
+		View: viewPart("page"), Arrange: presenter.NewList,
+		MinW: 42, MinH: 14, Chrome: 12, Margin: true,
+		Read: p.read, Do: p.do, Moved: p.remember,
+	})
+	return p
+}
+
+func (p *Page) Draw(c page.Canvas, s page.Snapshot) { p.tabbed = c.Tabbed; p.host.Draw(c, s) }
+func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
+	return p.host.Do(in, s)
 }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
+	p.host.Refresh(s)
 	part := parts[p.part]
-	extra := map[string]string{
-		"side":   p.side,
-		"part":   part,
-		"loaded": boolStr(p.loaded),
+	loaded := ""
+	if p.loaded {
+		loaded = "true"
 	}
-	f := page.Facts{
-		Extra: extra,
-		Badge: page.Badge{Text: "♪ Audio", Color: "emerald"},
-	}
+	f := p.host.Facts(s)
+	f.Extra = map[string]string{"side": p.side, "part": part, "loaded": loaded}
+	f.Badge = page.Badge{Text: "♪ Audio", Color: "emerald"}
 	if p.side == sideParts {
 		f.Cursor = page.Cursor{At: p.part, Size: len(parts), RowHeight: 1, Chrome: 2, InHistory: true}
+		f.Focused, f.HasFocused = domain.Record{}, false
 		return f
 	}
-	n := p.rowCount(s)
-	lay := p.layout()
-	cur := p.lists[p.part].At(n)
-	top, bottom := p.lists[p.part].ViewRange(n)
-	f.Cursor = page.Cursor{
-		At: cur, Size: n, RowHeight: 1, Chrome: max(0, p.h-lay.rows),
-		ViewTop: top, ViewBottom: bottom, HasViewport: n > 0, InHistory: true,
-	}
+	f.Cursor.HasViewport = f.Cursor.Size > 0
 	if part == domain.AudioPartBank {
-		recs := p.bankRecords(s)
-		if cur >= 0 && cur < len(recs) {
-			f.Focused, f.HasFocused = recs[cur], true
-			extra["hasDictation"] = "true"
+		if rec, ok := p.selectedDictation(); ok {
+			f.Focused, f.HasFocused, f.Extra["hasDictation"] = rec, true, "true"
 		}
 		f.NewKind, f.ModeFor = domain.DictationKind, "*"
 	}
 	return f
 }
 
-func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
+type keptAudio struct {
+	Part string    `json:"part,omitempty"`
+	Side string    `json:"side,omitempty"`
+	At   [4]string `json:"at,omitempty"`
+}
+
+func (p *Page) Keep(s page.Snapshot) any {
+	p.host.Refresh(s)
+	p.remember()
+	return keptAudio{Part: parts[p.part], Side: p.side, At: p.at}
+}
+
+func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
+	var k keptAudio
+	if !page.ReadKept(raw, &k) {
+		return
+	}
+	if i := slices.Index(parts, k.Part); i >= 0 {
+		p.part = i
+	}
+	if k.Side == sideParts || k.Side == sideRows {
+		p.side = k.Side
+	}
+	p.at = k.At
+	p.host.Reset()
+	p.syncCursorByID(s)
+}
+
+func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 	switch in := in.(type) {
 	case page.ShowAudio:
-		p.err = ""
+		p.err, p.viewSeq = "", p.viewSeq+1
 		if in.Err != nil {
 			p.err = in.Err.Error()
-			return nil
+			return nil, true
 		}
 		p.view, p.loaded = in.View, true
 		p.syncCursorByID(s)
 	case page.ShowAudioPart:
 		if i := slices.Index(parts, in.Part); i >= 0 {
-			p.part = i
-			p.side = sideRows
-			p.syncCursorByID(s)
+			p.setPart(i, sideRows, s)
 		}
 	case page.Show:
 		if in.Record.Kind == domain.DictationKind {
@@ -161,78 +168,76 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			p.focusDictation(in.Record.ID, s)
 		}
 	case page.Select:
-		p.choose(in.Index, s)
+		if p.side == sideParts {
+			p.setPart(max(0, min(in.Index, len(parts)-1)), sideParts, s)
+			return nil, true
+		}
+		return nil, false
 	case page.Column:
+		p.side = sideParts
 		if in.Step > 0 {
 			p.side = sideRows
-		} else {
-			p.side = sideParts
 		}
 	case page.Window:
+		p.side = sideParts
 		if in.Step > 0 {
 			p.side = sideRows
-		} else {
-			p.side = sideParts
 		}
 	case page.Command:
-		return p.command(in.Name, s)
+		return p.command(in.Name, s), true
 	case page.Click:
-		switch in.Kind {
-		case "part":
-			if in.Index >= 0 && in.Index < len(parts) {
-				p.part = in.Index
-				p.side = sideParts
-				p.syncCursorByID(s)
-			}
-		case "row":
-			p.side = sideRows
-			p.choose(in.Index, s)
-			if in.Double {
-				switch parts[p.part] {
-				case domain.AudioPartMedia:
-					return p.command("play_pause", s)
-				case domain.AudioPartOutput, domain.AudioPartInput:
-					return p.command("activate_device", s)
-				case domain.AudioPartBank:
-					return p.command("open_dictation", s)
-				}
-			}
-		case "media_op":
-			return p.mediaControl(in.ID, s)
-		case "vol_op":
-			return p.command(in.ID, s)
-		}
-	case page.Wheel:
-		n := p.rowCount(s)
-		p.lists[p.part].Move(in.Delta, n)
-		p.remember(s)
-	case page.Settle:
-		p.w, p.h = in.W, in.H
-		n := p.rowCount(s)
-		p.lists[p.part].SettleWithScrolloff(n, p.layout().rows, in.Scrolloff)
+		return p.click(in, s), true
 	case page.Finished:
 		if in.Err != nil {
-			return []page.Effect{page.Status{Text: in.Err.Error(), IsErr: true}}
+			return []page.Effect{page.Status{Text: in.Err.Error(), IsErr: true}}, true
 		}
+	default:
+		return nil, false
+	}
+	return nil, true
+}
+
+func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
+	switch in.Kind {
+	case "part":
+		if i := slices.Index(parts, in.ID); i >= 0 {
+			p.setPart(i, sideParts, s)
+		} else if in.Index >= 0 && in.Index < len(parts) {
+			p.setPart(in.Index, sideParts, s)
+		}
+	case "row":
+		p.side = sideRows
+		if in.ID != "" && p.host.Focus(in.ID) {
+			p.remember()
+		} else {
+			p.host.Do(page.Select{Index: in.Index}, s)
+		}
+		if in.Double {
+			cmd := map[string]string{
+				domain.AudioPartMedia: "play_pause", domain.AudioPartOutput: "activate_device",
+				domain.AudioPartInput: "activate_device", domain.AudioPartBank: "open_dictation",
+			}[parts[p.part]]
+			return p.command(cmd, s)
+		}
+	case "media_op":
+		return p.mediaControl(in.ID)
+	case "vol_op":
+		return p.command(in.ID, s)
 	}
 	return nil
 }
 
-func (p *Page) focusDictation(id string, s page.Snapshot) {
-	p.part = slices.Index(parts, domain.AudioPartBank)
-	p.side = sideRows
-	p.at[p.part] = id
+func (p *Page) setPart(i int, side string, s page.Snapshot) {
+	p.remember()
+	p.part, p.side = i, side
+	p.host.Reset()
 	p.syncCursorByID(s)
 }
 
-func (p *Page) choose(i int, s page.Snapshot) {
-	if p.side == sideParts {
-		p.part = max(0, min(i, len(parts)-1))
-		p.syncCursorByID(s)
-		return
-	}
-	p.lists[p.part].Select(i, p.rowCount(s))
-	p.remember(s)
+func (p *Page) focusDictation(id string, s page.Snapshot) {
+	bankIdx := slices.Index(parts, domain.AudioPartBank)
+	p.at[bankIdx] = id
+	p.setPart(bankIdx, sideRows, s)
 }
 
 func (p *Page) bankRecords(s page.Snapshot) []domain.Record {
@@ -241,13 +246,9 @@ func (p *Page) bankRecords(s page.Snapshot) []domain.Record {
 	}
 	var recs []domain.Record
 	for rec := range s.Records(domain.DictationKind) {
-		if rec.BoolProp("archived") {
-			continue
+		if !rec.BoolProp("archived") && searchbox.Shared(s, rec.Title(), bankTexts(rec)...) {
+			recs = append(recs, rec)
 		}
-		if !searchbox.Shared(s, rec.Title(), bankTexts(rec)...) {
-			continue
-		}
-		recs = append(recs, rec)
 	}
 	slices.SortStableFunc(recs, func(a, b domain.Record) int {
 		if !a.CreatedAt.Equal(b.CreatedAt) {
@@ -258,12 +259,10 @@ func (p *Page) bankRecords(s page.Snapshot) []domain.Record {
 	return recs
 }
 
-// bankTexts is what a search finds a saved dictation by, besides its title.
 func bankTexts(rec domain.Record) []string {
 	return []string{rec.StringProp("transcript"), rec.StringProp("device"), rec.StringProp("route")}
 }
 
-// Found are the saved dictations that match. Nothing else on the page is searched.
 func (p *Page) Found(s page.Snapshot, match domain.FilterMatcher) ([]int, bool) {
 	if p.side != sideRows || parts[p.part] != domain.AudioPartBank {
 		return nil, true
@@ -277,104 +276,75 @@ func (p *Page) Found(s page.Snapshot, match domain.FilterMatcher) ([]int, bool) 
 	return found, true
 }
 
-func (p *Page) rowCount(s page.Snapshot) int {
-	switch parts[p.part] {
-	case domain.AudioPartMedia:
-		return len(p.view.Media)
-	case domain.AudioPartOutput:
-		return len(p.view.Outputs)
-	case domain.AudioPartInput:
-		return len(p.view.Inputs)
-	case domain.AudioPartBank:
-		return len(p.bankRecords(s))
-	}
-	return 0
-}
-
-func (p *Page) rowIDAt(idx int, s page.Snapshot) string {
-	switch parts[p.part] {
-	case domain.AudioPartMedia:
-		if idx >= 0 && idx < len(p.view.Media) {
-			return p.view.Media[idx].ID
-		}
-	case domain.AudioPartOutput:
-		if idx >= 0 && idx < len(p.view.Outputs) {
-			return p.view.Outputs[idx].ID
-		}
-	case domain.AudioPartInput:
-		if idx >= 0 && idx < len(p.view.Inputs) {
-			return p.view.Inputs[idx].ID
-		}
-	case domain.AudioPartBank:
-		recs := p.bankRecords(s)
-		if idx >= 0 && idx < len(recs) {
-			return recs[idx].ID
-		}
-	}
-	return ""
-}
-
-func (p *Page) remember(s page.Snapshot) {
-	n := p.rowCount(s)
-	if n == 0 {
+func (p *Page) remember() {
+	i, ok := p.host.Current()
+	if !ok {
 		return
 	}
-	p.at[p.part] = p.rowIDAt(p.lists[p.part].At(n), s)
+	var id string
+	switch parts[p.part] {
+	case domain.AudioPartMedia:
+		if i < len(p.view.Media) {
+			id = p.view.Media[i].ID
+		}
+	case domain.AudioPartOutput:
+		if i < len(p.view.Outputs) {
+			id = p.view.Outputs[i].ID
+		}
+	case domain.AudioPartInput:
+		if i < len(p.view.Inputs) {
+			id = p.view.Inputs[i].ID
+		}
+	case domain.AudioPartBank:
+		if i < len(p.recs) {
+			id = p.recs[i].ID
+		}
+	}
+	if id != "" {
+		p.at[p.part] = id
+	}
 }
 
 func (p *Page) syncCursorByID(s page.Snapshot) {
-	n := p.rowCount(s)
-	if n == 0 {
-		p.lists[p.part].Select(0, 0)
+	want := p.at[p.part]
+	p.host.Refresh(s)
+	if want != "" {
+		p.host.Focus(want)
+		p.at[p.part] = want
 		return
 	}
-	want := p.at[p.part]
-	if want != "" {
-		for i := range n {
-			if p.rowIDAt(i, s) == want {
-				p.lists[p.part].Select(i, n)
-				return
-			}
-		}
-	}
-	p.lists[p.part].Select(p.lists[p.part].At(n), n)
-	p.remember(s)
+	p.remember()
 }
 
 func (p *Page) selectedMedia() (domain.MediaApp, bool) {
-	if len(p.view.Media) == 0 {
-		return domain.MediaApp{}, false
+	if i, ok := p.host.Current(); ok && parts[p.part] == domain.AudioPartMedia && i < len(p.view.Media) {
+		return p.view.Media[i], true
 	}
-	idx := p.lists[0].At(len(p.view.Media))
-	return p.view.Media[idx], true
+	return domain.MediaApp{}, false
 }
 
 func (p *Page) selectedOutput() (domain.AudioDevice, bool) {
-	if len(p.view.Outputs) == 0 {
-		return domain.AudioDevice{}, false
+	if i, ok := p.host.Current(); ok && parts[p.part] == domain.AudioPartOutput && i < len(p.view.Outputs) {
+		return p.view.Outputs[i], true
 	}
-	idx := p.lists[1].At(len(p.view.Outputs))
-	return p.view.Outputs[idx], true
+	return domain.AudioDevice{}, false
 }
 
 func (p *Page) selectedInput() (domain.AudioDevice, bool) {
-	if len(p.view.Inputs) == 0 {
-		return domain.AudioDevice{}, false
+	if i, ok := p.host.Current(); ok && parts[p.part] == domain.AudioPartInput && i < len(p.view.Inputs) {
+		return p.view.Inputs[i], true
 	}
-	idx := p.lists[2].At(len(p.view.Inputs))
-	return p.view.Inputs[idx], true
+	return domain.AudioDevice{}, false
 }
 
-func (p *Page) selectedDictation(s page.Snapshot) (domain.Record, bool) {
-	recs := p.bankRecords(s)
-	if len(recs) == 0 {
-		return domain.Record{}, false
+func (p *Page) selectedDictation() (domain.Record, bool) {
+	if i, ok := p.host.Current(); ok && parts[p.part] == domain.AudioPartBank && i < len(p.recs) {
+		return p.recs[i], true
 	}
-	idx := p.lists[3].At(len(recs))
-	return recs[idx], true
+	return domain.Record{}, false
 }
 
-func (p *Page) mediaControl(op string, _ page.Snapshot) []page.Effect {
+func (p *Page) mediaControl(op string) []page.Effect {
 	args := map[string]any{"action": op}
 	if m, ok := p.selectedMedia(); ok && m.App != "" {
 		args["app"] = m.App
@@ -391,39 +361,33 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 		} else {
 			p.side = sideParts
 		}
-	case "parts":
+	case "parts", "out":
 		p.side = sideParts
 	case "in":
 		p.side = sideRows
-	case "out":
-		p.side = sideParts
 	case "refresh":
 		return []page.Effect{page.Run{Action: "audio.status"}}
 	case "play_pause":
-		return p.mediaControl(domain.MediaOpPlayPause, s)
+		return p.mediaControl(domain.MediaOpPlayPause)
 	case "media_next":
-		return p.mediaControl(domain.MediaOpNext, s)
+		return p.mediaControl(domain.MediaOpNext)
 	case "media_prev":
-		return p.mediaControl(domain.MediaOpPrev, s)
+		return p.mediaControl(domain.MediaOpPrev)
 	case "media_stop":
-		return p.mediaControl(domain.MediaOpStop, s)
-
+		return p.mediaControl(domain.MediaOpStop)
 	case "activate_device":
 		if part == domain.AudioPartOutput {
-			dev, ok := p.selectedOutput()
-			if !ok {
-				return []page.Effect{page.Status{Text: "No output device selected"}}
+			if dev, ok := p.selectedOutput(); ok {
+				return []page.Effect{page.Run{Action: "audio.set_output", Args: map[string]any{"device": dev.Name}}}
 			}
-			return []page.Effect{page.Run{Action: "audio.set_output", Args: map[string]any{"device": dev.Name}}}
+			return []page.Effect{page.Status{Text: "No output device selected"}}
 		}
 		if part == domain.AudioPartInput {
-			dev, ok := p.selectedInput()
-			if !ok {
-				return []page.Effect{page.Status{Text: "No input device selected"}}
+			if dev, ok := p.selectedInput(); ok {
+				return []page.Effect{page.Run{Action: "audio.set_input", Args: map[string]any{"device": dev.Name}}}
 			}
-			return []page.Effect{page.Run{Action: "audio.set_input", Args: map[string]any{"device": dev.Name}}}
+			return []page.Effect{page.Status{Text: "No input device selected"}}
 		}
-
 	case "vol_up", "vol_down":
 		step := 5
 		if s != nil {
@@ -433,84 +397,56 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 				}
 			}
 		}
-		delta := step
 		if name == "vol_down" {
-			delta = -step
+			step = -step
 		}
-		kind := domain.AudioDeviceOutput
-		if part == domain.AudioPartInput {
-			kind = domain.AudioDeviceInput
-		}
-		return []page.Effect{page.Run{Action: "audio.volume", Args: map[string]any{"kind": kind, "delta": delta}}}
-
+		return []page.Effect{page.Run{Action: "audio.volume", Args: map[string]any{"kind": deviceKind(part), "delta": step}}}
 	case "toggle_mute":
-		kind := domain.AudioDeviceOutput
-		if part == domain.AudioPartInput {
-			kind = domain.AudioDeviceInput
-		}
-		return []page.Effect{page.Run{Action: "audio.mute", Args: map[string]any{"kind": kind, "state": "toggle"}}}
-
+		return []page.Effect{page.Run{Action: "audio.mute", Args: map[string]any{"kind": deviceKind(part), "state": "toggle"}}}
 	case "dictate":
 		args := map[string]any{"route": domain.DictationRouteBank}
-		if part == domain.AudioPartInput {
-			if dev, ok := p.selectedInput(); ok {
-				args["device"] = dev.Name
-			}
+		if dev, ok := p.selectedInput(); ok {
+			args["device"] = dev.Name
 		} else if dev, ok := p.view.DefaultInput(); ok {
 			args["device"] = dev.Name
 		}
 		return []page.Effect{page.Run{Action: "dictation.open", Args: args}}
+	case "open_dictation", "copy_dictation", "edit_dictation", "archive_dictation", "route_focused", "route_pane":
+		return p.bankCommand(name, s)
+	}
+	return nil
+}
 
+func deviceKind(part string) string {
+	if part == domain.AudioPartInput {
+		return domain.AudioDeviceInput
+	}
+	return domain.AudioDeviceOutput
+}
+
+func (p *Page) bankCommand(name string, s page.Snapshot) []page.Effect {
+	rec, ok := p.selectedDictation()
+	if !ok {
+		return nil
+	}
+	switch name {
 	case "open_dictation":
-		rec, ok := p.selectedDictation(s)
-		if !ok {
-			return nil
-		}
 		return []page.Effect{page.Open{Ref: rec.Ref()}}
-
 	case "copy_dictation":
-		rec, ok := p.selectedDictation(s)
-		if !ok {
-			return nil
-		}
-		text := cmp.Or(strings.TrimSpace(rec.StringProp("transcript")), rec.Title())
-		return []page.Effect{page.Copy{Text: text, What: "dictation: " + rec.Title()}}
-
+		return []page.Effect{page.Copy{Text: cmp.Or(strings.TrimSpace(rec.StringProp("transcript")), rec.Title()), What: "dictation: " + rec.Title()}}
 	case "edit_dictation":
-		rec, ok := p.selectedDictation(s)
-		if !ok {
-			return nil
-		}
 		return []page.Effect{page.Form{Record: rec}}
-
 	case "archive_dictation":
-		rec, ok := p.selectedDictation(s)
-		if !ok {
-			return nil
-		}
 		return []page.Effect{page.Run{Action: "record.archive", Args: map[string]any{"kind": rec.Kind, "id": rec.ID}}}
-
 	case "route_focused":
-		rec, ok := p.selectedDictation(s)
-		if !ok {
-			return nil
-		}
 		return []page.Effect{page.Run{Action: "dictation.route", Args: map[string]any{"id": rec.ID, "route": domain.DictationRouteFocused}}}
-
 	case "route_pane":
-		rec, ok := p.selectedDictation(s)
-		if !ok {
-			return nil
-		}
 		var choices []page.Choice
 		if s != nil {
 			for pane := range s.LivePanes() {
 				choices = append(choices, page.Choice{
-					ID:     pane.ID,
-					Label:  cmp.Or(pane.Title(), pane.ID),
-					Badge:  cmp.Or(pane.StringProp("harness"), "pane"),
-					Detail: cmp.Or(pane.StringProp("status"), "running"),
-					Color:  "violet",
+					ID: pane.ID, Label: cmp.Or(pane.Title(), pane.ID),
+					Badge: cmp.Or(pane.StringProp("harness"), "pane"), Detail: cmp.Or(pane.StringProp("status"), "running"), Color: "violet",
 				})
 			}
 		}
@@ -518,20 +454,9 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 			return []page.Effect{page.Status{Text: "No live agent panes running", IsErr: true}}
 		}
 		return []page.Effect{page.Pick{
-			Title:   fmt.Sprintf("Send dictation to pane: %s", rec.Title()),
-			Hint:    "Choose target agent pane",
-			Choices: choices,
-			Action:  "dictation.route",
-			Arg:     "paneId",
-			Args:    map[string]any{"id": rec.ID, "route": domain.DictationRoutePane},
+			Title: fmt.Sprintf("Send dictation to pane: %s", rec.Title()), Hint: "Choose target agent pane",
+			Choices: choices, Action: "dictation.route", Arg: "paneId", Args: map[string]any{"id": rec.ID, "route": domain.DictationRoutePane},
 		}}
 	}
 	return nil
-}
-
-func boolStr(b bool) string {
-	if b {
-		return "true"
-	}
-	return ""
 }
