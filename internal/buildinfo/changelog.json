@@ -1,5 +1,55 @@
 [
 {
+  "version": "v0.3.179",
+  "date": "2026-12-27",
+  "summary": "[[Declarative TUI Views]] for Queues, What's new, Audio, By pane, Worktrees, Repos, Dirty, and Show, with click, resume, and worktree-jump fixes",
+  "changes": [
+    {
+      "text": "[[Declarative Queues, What's New & Audio]] moves Queues, What's new (`ui.whatsnew_release`, `ui.changelog_rich_terms`), Audio (`ui.audio_page`), and the Dictation modal onto declarative views, fixing clicks inside About, seen marks, release scroll, word trims, and Dictation Bank jumps",
+      "where": "Queues ({page:queues}), What's new ({page:whatsnew}), About's What's new list, and Audio ({page:audio})",
+      "open": "queues",
+      "steps": [
+        {
+          "key": "tab",
+          "does": "switches queues on Queues ({page:queues}) (`enter` opens an entry or run, `H` holds, `o` views output, `d` diffs), filters What's new ({page:whatsnew}) to try, or switches parts on Audio ({page:audio})"
+        },
+        {
+          "key": "enter",
+          "does": "opens a What's new entry (`J`/`K` scroll, `w` works, `b` broken, `space` toggles a release setting) or opens a dictation from Audio's Dictation Bank"
+        },
+        {
+          "key": "d",
+          "does": "opens the Dictation modal on Audio ({page:audio}) (`space` records, `1`/`2`/`3` pick route, `enter` submits; `+`/`-`/`m` adjust volume)"
+        }
+      ],
+      "expect": "Queues keeps its layouts, clean word trims, and reload resume; clicking What's new rows inside About works again, moving with an entry open marks the next seen, and release pages scroll cleanly; Audio and Dictation keep all shortcuts and reveal dictations from the Dictation Bank.",
+      "feature": "Queues & Audio"
+    },
+    {
+      "text": "[[Declarative By Pane, Checkouts & Show]] moves By pane (`ui.by_pane_page`, `ui.by_pane_terminal_drawer`), Worktrees, Repos, Dirty (`ui.dirty_page`), and Show (`ui.show_2hop`, `ui.noun_default_show_view`, `ui.dot_container_focus`) onto declarative views, fixing neighbour resume, clean-worktree commits, and early worktree jumps",
+      "where": "By pane ({page:by_pane}), Worktrees ({page:worktrees}), Repos ({page:repos}), Dirty ({page:dirty}), and record Show",
+      "open": "by_pane",
+      "steps": [
+        {
+          "key": "l",
+          "does": "steps into the selected pane on By pane ({page:by_pane}) (`v` toggles the terminal drawer, `z` zooms, `i` attaches, `esc` returns)"
+        },
+        {
+          "key": "tab",
+          "does": "cycles views on Worktrees ({page:worktrees}) and Dirty ({page:dirty}) (`enter` opens changes, `J`/`K` scroll), or jumps repos on Repos ({page:repos}) (`space` folds, `o` toggles removed)"
+        },
+        {
+          "key": "enter",
+          "does": "opens a record in Show from Data ({page:data}) or drills into a linked item (`backspace` or `ctrl+o` goes back, `k` reaches header dots)"
+        }
+      ],
+      "expect": "By pane resumes on the neighbouring pane if the last one closed, Worktrees and Repos wait for loading or clear hiding searches before focusing a jumped worktree, Dirty shows unmerged commits on clean worktrees when wide, and Show keeps its section rail, dots, and breadcrumb stack.",
+      "feature": "By pane & Show"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.178",
   "date": "2026-12-27",
   "summary": "[[Declarative TUI Views]] for Focus, Activity, Prompts, Decisions, Config, Data, Result, Noise, Pipelines, PRs, Coordination, System, Branches, and Replay, plus the [[AppState Facade]]",
