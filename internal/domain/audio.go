@@ -3,7 +3,6 @@ package domain
 import (
 	"cmp"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"time"
 )
@@ -31,31 +30,6 @@ const (
 	AudioPartInput  = "input"
 	AudioPartBank   = "bank"
 )
-
-// Kinds of files that hold speech.
-const (
-	MediaFileAudio = "audio"
-	MediaFileVideo = "video"
-)
-
-var mediaFileKinds = map[string]string{
-	".mp3": MediaFileAudio, ".wav": MediaFileAudio, ".m4a": MediaFileAudio, ".aac": MediaFileAudio,
-	".ogg": MediaFileAudio, ".opus": MediaFileAudio, ".flac": MediaFileAudio,
-	".mp4": MediaFileVideo, ".mov": MediaFileVideo, ".webm": MediaFileVideo, ".mkv": MediaFileVideo,
-}
-
-// MediaFileKind says by its extension if a file is audio or video; "" is neither.
-func MediaFileKind(path string) string { return mediaFileKinds[strings.ToLower(filepath.Ext(path))] }
-
-// NeedsSpeechExtract says if the sound of a file is best written as WAV before it is transcribed:
-// video, and audio that not every speech backend reads.
-func NeedsSpeechExtract(path string) bool {
-	switch strings.ToLower(filepath.Ext(path)) {
-	case ".wav", ".mp3", ".flac", ".ogg":
-		return false
-	}
-	return MediaFileKind(path) != ""
-}
 
 // Device kinds.
 const (

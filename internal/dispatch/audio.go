@@ -348,16 +348,10 @@ func (d *Dispatcher) dispatchDictationTranscribe(ctx context.Context, actionID s
 	cfg := d.DictationConfig(ctx)
 	cfg.Backend = cmp.Or(strArg(args, "backend"), cfg.Backend)
 	cfg.Model = cmp.Or(strArg(args, "model"), cfg.Model)
-	heard := path
-	if domain.NeedsSpeechExtract(path) {
-		wav, remove, err := audio.ExtractSpeech(ctx, path)
-		defer remove()
-		switch {
-		case err == nil:
-			heard = wav
-		case domain.MediaFileKind(path) == domain.MediaFileVideo: // audio can still go to the backend as it is
-			return Result{}, err
-		}
+	heard, remove, err := audio.SpeechFile(ctx, path)
+	defer remove()
+	if err != nil {
+		return Result{}, err
 	}
 	transcript, backend, err := d.audioService().Transcribe(ctx, cfg, heard)
 	if err != nil {
@@ -370,16 +364,21 @@ func (d *Dispatcher) dispatchDictationTranscribe(ctx context.Context, actionID s
 			Data:     map[string]any{"transcript": transcript, "backend": backend, "path": path},
 		}, nil
 	}
+	// A file that was only browsed has the ID of its path and no record yet. A bare path does not
+	// start to track a file.
+	if file.ID == "" && fileID != "" && fileID == domain.FileRecordID(path) {
+		if file, err = d.trackFSPath(ctx, "file", path, false, false, strArg(args, "projectId"), ""); err != nil {
+			return Result{}, err
+		}
+	}
 	return d.saveTranscript(ctx, actionID, args, file, map[string]any{
 		"transcript": transcript, "backend": backend, "audioPath": path, "route": domain.DictationRouteBank,
 	})
 }
 
-// speechSource finds what to transcribe: a path, or the file of a file record. With the path comes
-// the file record to link, which may not be saved yet, or none: a bare path does not start to track
-// a file.
+// speechSource finds what to transcribe: a path, or the file of a file record. With it comes the
+// record of the file, empty when it is not tracked.
 func (d *Dispatcher) speechSource(ctx context.Context, fileID, path string) (string, domain.Record, error) {
-	path = strings.TrimSpace(path)
 	ref := domain.Ref{Kind: "file", ID: cmp.Or(fileID, domain.FileRecordID(path))}
 	if ref.ID == "" {
 		return "", domain.Record{}, errors.New("path or a file record is required")
@@ -388,31 +387,21 @@ func (d *Dispatcher) speechSource(ctx context.Context, fileID, path string) (str
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return "", domain.Record{}, err
 	}
-	path = domain.CleanFSPath(cmp.Or(path, file.StringProp("path")))
-	if path == "" {
+	if path = domain.CleanFSPath(cmp.Or(strings.TrimSpace(path), file.StringProp("path"))); path == "" {
 		return "", domain.Record{}, fmt.Errorf("the file %q is not tracked or has no path; give --path", fileID)
-	}
-	// A file that was only browsed has no record yet; its ID is the one of its path.
-	if file.ID == "" && fileID == domain.FileRecordID(path) {
-		info, err := os.Stat(path)
-		if err != nil {
-			return "", domain.Record{}, fmt.Errorf("file not found: %w", err)
-		}
-		file = domain.BuildFSRecord(path, false, info, nil)
 	}
 	return path, file, nil
 }
 
 // saveTranscript puts a transcript into the Dictation Bank and links it to its file, task and pane.
 func (d *Dispatcher) saveTranscript(ctx context.Context, actionID string, args map[string]any, file domain.Record, props map[string]any) (Result, error) {
-	paneID := cmp.Or(strArg(args, "paneId"), d.currentStorePaneID(ctx))
-	taskID := strArg(args, "taskId")
-	if taskID == "" && paneID != "" {
-		if pane, err := d.store.Get(ctx, domain.Ref{Kind: "pane", ID: paneID}); err == nil {
-			taskID = pane.StringProp("taskId")
+	pane := domain.Ref{Kind: "pane", ID: cmp.Or(strArg(args, "paneId"), d.currentStorePaneID(ctx))}
+	props["taskId"] = strArg(args, "taskId")
+	if props["taskId"] == "" && pane.ID != "" {
+		if rec, err := d.store.Get(ctx, pane); err == nil {
+			props["taskId"] = rec.StringProp("taskId")
 		}
 	}
-	props["taskId"] = taskID
 	props["projectId"] = cmp.Or(strArg(args, "projectId"), file.StringProp("projectId"))
 	res, err := d.dispatchDictationSave(ctx, actionID, props)
 	rec, saved := res.Data.(domain.Record)
@@ -420,20 +409,15 @@ func (d *Dispatcher) saveTranscript(ctx context.Context, actionID string, args m
 		return res, err
 	}
 	if file.ID != "" {
-		if _, err := d.store.Get(ctx, file.Ref()); errors.Is(err, store.ErrNotFound) {
-			if _, err := d.store.Upsert(ctx, file.Kind, file.ID, file.Props); err != nil {
-				return res, err
-			}
-		}
 		if _, err := d.store.Relate(ctx, rec.Ref(), "transcribes", file.Ref(), nil); err != nil {
 			return res, err
 		}
 	}
-	if paneID != "" {
-		if _, err := d.store.Relate(ctx, rec.Ref(), "made_in", domain.Ref{Kind: "pane", ID: paneID}, nil); err != nil {
+	if pane.ID != "" {
+		if _, err := d.store.Relate(ctx, rec.Ref(), "made_in", pane, nil); err != nil {
 			return res, err
 		}
-		d.relatePaneArtifact(ctx, paneID, rec.Ref())
+		d.relatePaneArtifact(ctx, pane.ID, rec.Ref())
 	}
 	return res, nil
 }
