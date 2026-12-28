@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"bright/internal/domain"
-	"bright/internal/page"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
@@ -49,21 +48,13 @@ func HasNotes(t domain.Record) bool {
 }
 
 // HasLinkedThoughts reports whether a task has linked note or context records.
-func HasLinkedThoughts(taskID string, g [4][]domain.Record, s page.Snapshot) bool {
-	return len(collectThoughts(taskID, g, s)) > 0
+func HasLinkedThoughts(g [4][]domain.Record) bool {
+	return slices.ContainsFunc(g[2], isThought)
 }
 
 // HasAny reports whether a task has notes, comments, thoughts, or any associated records.
-func HasAny(t domain.Record, g [4][]domain.Record, s page.Snapshot) bool {
-	if HasNotes(t) {
-		return true
-	}
-	for i := range g {
-		if len(g[i]) > 0 {
-			return true
-		}
-	}
-	return HasLinkedThoughts(t.ID, g, s)
+func HasAny(t domain.Record, g [4][]domain.Record) bool {
+	return HasNotes(t) || AssocCount(g) > 0
 }
 
 // AssocCount returns the total number of associated records across lanes/runs, panes,
@@ -77,7 +68,7 @@ func AssocCount(g [4][]domain.Record) int {
 //  2. direct and threaded comments (unread highlighted first),
 //  3. linked note/context records,
 //  4. a scannable one-line associated-items awareness strip.
-func Build(t domain.Record, g [4][]domain.Record, s page.Snapshot, w, maxNoteLines int, wrap func(string, int) []string) []Line {
+func Build(t domain.Record, g [4][]domain.Record, w, maxNoteLines int, wrap func(string, int) []string) []Line {
 	var out []Line
 
 	// 1. Task notes property first (preserves exact "more note lines" overflow text).
@@ -120,7 +111,7 @@ func Build(t domain.Record, g [4][]domain.Record, s page.Snapshot, w, maxNoteLin
 	}
 
 	// 3. Linked note & context records.
-	linked := collectThoughts(t.ID, g, s)
+	linked := collectThoughts(g)
 	if len(linked) > 0 {
 		limit := min(len(linked), maxInlineThoughts)
 		for i := 0; i < limit; i++ {
@@ -132,7 +123,7 @@ func Build(t domain.Record, g [4][]domain.Record, s page.Snapshot, w, maxNoteLin
 	}
 
 	// 4. Scannable one-line associated-items awareness strip.
-	if strip := formatAssocStrip(g, linked); strip != "" {
+	if strip := formatAssocStrip(g); strip != "" {
 		out = append(out, Line{Text: strip, Kind: KindSummary, First: true})
 	}
 
@@ -159,29 +150,17 @@ func collectComments(g [4][]domain.Record) []domain.Record {
 	return out
 }
 
-func collectThoughts(taskID string, g [4][]domain.Record, s page.Snapshot) []domain.Record {
+func isThought(r domain.Record) bool { return r.Kind == "note" || r.Kind == "context" }
+
+// collectThoughts reads the linked note and context records from g[2]. The hub index has already
+// put every noun that is linked to the task there.
+func collectThoughts(g [4][]domain.Record) []domain.Record {
 	var out []domain.Record
 	seen := map[domain.Ref]bool{}
-	add := func(r domain.Record) {
-		if r.Kind != "note" && r.Kind != "context" {
-			return
-		}
-		if seen[r.Ref()] {
-			return
-		}
-		seen[r.Ref()] = true
-		out = append(out, r)
-	}
 	for _, r := range g[2] {
-		add(r)
-	}
-	if s != nil && taskID != "" {
-		for _, kind := range []string{"note", "context"} {
-			for r := range s.Records(kind) {
-				if strings.TrimSpace(r.StringProp("taskId")) == taskID || slices.Contains(s.LinkedTasks(r.Ref()), taskID) {
-					add(r)
-				}
-			}
+		if isThought(r) && !seen[r.Ref()] {
+			seen[r.Ref()] = true
+			out = append(out, r)
 		}
 	}
 	return out
@@ -214,7 +193,7 @@ func formatThoughtSnippet(r domain.Record) string {
 	}
 }
 
-func formatAssocStrip(g [4][]domain.Record, extraThoughts []domain.Record) string {
+func formatAssocStrip(g [4][]domain.Record) string {
 	var parts []string
 	if n := len(g[1]); n > 0 {
 		parts = append(parts, fmt.Sprintf("▸%d %s", n, plural(n, "pane", "panes")))
@@ -237,7 +216,6 @@ func formatAssocStrip(g [4][]domain.Record, extraThoughts []domain.Record) strin
 	}
 
 	docs, asks, openAsks, prs, links, snippets, services, comments, notesCtx, other := 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-	seenThought := map[domain.Ref]bool{}
 	for _, r := range g[2] {
 		switch r.Kind {
 		case "document", "page", domain.CodeFileKind:
@@ -259,14 +237,8 @@ func formatAssocStrip(g [4][]domain.Record, extraThoughts []domain.Record) strin
 			comments++
 		case "note", "context":
 			notesCtx++
-			seenThought[r.Ref()] = true
 		default:
 			other++
-		}
-	}
-	for _, r := range extraThoughts {
-		if !seenThought[r.Ref()] {
-			notesCtx++
 		}
 	}
 

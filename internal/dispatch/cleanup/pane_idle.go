@@ -26,6 +26,11 @@ type PaneArchiveOutcome struct {
 	DryRun           bool     `json:"dryRun,omitempty"`
 }
 
+// Archived reports whether the action really archived this pane; a dry run archives none.
+func (o PaneArchiveOutcome) Archived(paneID string) bool {
+	return !o.DryRun && slices.Contains(o.ArchivedIDs, paneID)
+}
+
 // IdlePaneSelection holds the candidate idle panes and skip counts for preview and execution.
 type IdlePaneSelection struct {
 	Window           string
@@ -85,7 +90,7 @@ func SelectIdlePanes(ctx context.Context, st *store.Store, m mux.Backend, args m
 			sel.SkippedActive++
 			continue
 		}
-		if live, ok := liveByID[p.ID]; ok && live.Alive && isActivePaneStatus(live.Status) {
+		if live, ok := liveByID[p.ID]; ok && live.Alive && livePaneInUse(live, since) {
 			sel.SkippedActive++
 			continue
 		}
@@ -124,19 +129,14 @@ func PaneArchiveConfirmSummary(sel IdlePaneSelection) (label, meta, body string)
 		}
 		titles = append(titles, paneDisplayTitle(p))
 	}
-	shown := titles[:min(4, len(titles))]
-	titleList := strings.Join(shown, ", ")
-	if len(titles) > 4 {
-		titleList += fmt.Sprintf(" (+%d more)", len(titles)-4)
-	}
 	label = fmt.Sprintf("%d idle %s", n, paneWord)
 	meta = "window " + sel.Window
 	if liveCount > 0 {
 		meta += fmt.Sprintf(" · %d live PTY", liveCount)
 	}
 	body = fmt.Sprintf(
-		"Close live PTYs and archive %d idle %s (outside %s window): %s.\n\nActive, running, waiting, pinned, and starred panes are untouched. Press u to undo all %d at once.",
-		n, paneWord, sel.Window, titleList, n,
+		"Close live PTYs and archive %d idle %s (outside %s window): %s.\n\nActive, running, waiting, pinned, and starred panes are untouched. Press u to bring all %d back at once; closed programs are not started again.",
+		n, paneWord, sel.Window, firstTitles(titles), n,
 	)
 	return label, meta, body
 }
@@ -148,71 +148,45 @@ func ArchiveIdlePanes(ctx context.Context, st *store.Store, m mux.Backend, args 
 	if err != nil {
 		return "", PaneArchiveOutcome{}, err
 	}
+	out := PaneArchiveOutcome{SkippedActive: sel.SkippedActive, SkippedProtected: sel.SkippedProtected, Window: sel.Window, DryRun: dryRun}
 	if len(sel.Eligible) == 0 {
-		return NoIdlePanesMessage(sel), PaneArchiveOutcome{
-			SkippedActive:    sel.SkippedActive,
-			SkippedProtected: sel.SkippedProtected,
-			Window:           sel.Window,
-			DryRun:           dryRun,
-		}, nil
+		return NoIdlePanesMessage(sel), out, nil
 	}
-
-	titles := make([]string, len(sel.Eligible))
-	ids := make([]string, len(sel.Eligible))
-	refs := make([]domain.Ref, len(sel.Eligible))
-	for i, p := range sel.Eligible {
-		titles[i] = paneDisplayTitle(p)
-		ids[i] = p.ID
-		refs[i] = p.Ref()
-	}
-
-	if dryRun {
-		shown := titles[:min(4, len(titles))]
-		list := strings.Join(shown, ", ")
-		if len(titles) > 4 {
-			list += fmt.Sprintf(" (+%d more)", len(titles)-4)
-		}
-		return fmt.Sprintf("Dry run: %d idle %s would be archived (window: %s): %s", len(sel.Eligible), pluralWord(len(sel.Eligible), "pane", "panes"), sel.Window, list),
-			PaneArchiveOutcome{
-				ArchivedCount:    len(sel.Eligible),
-				ArchivedIDs:      ids,
-				ArchivedTitles:   titles,
-				SkippedActive:    sel.SkippedActive,
-				SkippedProtected: sel.SkippedProtected,
-				Window:           sel.Window,
-				DryRun:           true,
-			}, nil
-	}
-
-	closedLive := 0
-	if m != nil {
-		for _, p := range sel.Eligible {
+	panes := sel.Eligible
+	if !dryRun {
+		refs := make([]domain.Ref, len(panes))
+		for i, p := range panes {
+			refs[i] = p.Ref()
+			if m == nil {
+				continue
+			}
 			if err := m.Close(p.ID); err == nil && sel.LiveIDs[p.ID] {
-				closedLive++
+				out.ClosedLiveCount++
 			}
 		}
+		if panes, err = st.ArchiveBatch(ctx, refs); err != nil {
+			return "", PaneArchiveOutcome{}, err
+		}
 	}
+	out.ArchivedCount = len(panes)
+	for _, p := range panes {
+		out.ArchivedIDs = append(out.ArchivedIDs, p.ID)
+		out.ArchivedTitles = append(out.ArchivedTitles, paneDisplayTitle(p))
+	}
+	word := pluralWord(len(panes), "pane", "panes")
+	if dryRun {
+		return fmt.Sprintf("Dry run: %d idle %s would be archived (window: %s): %s", len(panes), word, sel.Window, firstTitles(out.ArchivedTitles)), out, nil
+	}
+	return fmt.Sprintf("Archived %d idle %s (window: %s) — u to undo", len(panes), word, sel.Window), out, nil
+}
 
-	archived, err := st.ArchiveBatch(ctx, refs)
-	if err != nil {
-		return "", PaneArchiveOutcome{}, err
+// firstTitles names the first four panes and says how many more there are.
+func firstTitles(titles []string) string {
+	list := strings.Join(titles[:min(4, len(titles))], ", ")
+	if len(titles) > 4 {
+		list += fmt.Sprintf(" (+%d more)", len(titles)-4)
 	}
-	archivedIDs := make([]string, len(archived))
-	archivedTitles := make([]string, len(archived))
-	for i, r := range archived {
-		archivedIDs[i] = r.ID
-		archivedTitles[i] = paneDisplayTitle(r)
-	}
-	outcome := PaneArchiveOutcome{
-		ArchivedCount:    len(archived),
-		ClosedLiveCount:  closedLive,
-		ArchivedIDs:      archivedIDs,
-		ArchivedTitles:   archivedTitles,
-		SkippedActive:    sel.SkippedActive,
-		SkippedProtected: sel.SkippedProtected,
-		Window:           sel.Window,
-	}
-	return fmt.Sprintf("Archived %d idle %s (window: %s) — u to undo", len(archived), pluralWord(len(archived), "pane", "panes"), sel.Window), outcome, nil
+	return list
 }
 
 func resolveActiveWindow(ctx context.Context, st *store.Store, explicit string) string {
@@ -227,6 +201,14 @@ func resolveActiveWindow(ctx context.Context, st *store.Store, explicit string) 
 		}
 	}
 	return domain.DefaultActivePanesWindow
+}
+
+// livePaneInUse says whether a running program is at work, was started inside the window, or has
+// text in its input that nobody sent yet.
+func livePaneInUse(live mux.PaneInfo, since time.Time) bool {
+	return isActivePaneStatus(live.Status) ||
+		(!live.StartedAt.IsZero() && !live.StartedAt.Before(since)) ||
+		strings.TrimSpace(live.Unsent) != ""
 }
 
 func isActivePaneStatus(status string) bool {

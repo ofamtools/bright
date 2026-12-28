@@ -60,7 +60,7 @@ func (p *Page) toggleTaskNotes(taskID string, s page.Snapshot) []page.Effect {
 		p.notesExpanded = map[string]bool{}
 	}
 	cur := p.notesInlineExpanded(taskID, s)
-	if !cur && !thoughts.HasAny(tk, p.index.of(s)[taskID], s) {
+	if !cur && !thoughts.HasAny(tk, p.index.of(s)[taskID]) {
 		return []page.Effect{page.Status{Text: "No notes, comments, or linked items on this task"}}
 	}
 	next := !cur

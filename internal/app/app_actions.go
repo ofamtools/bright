@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"bright/internal/dispatch"
+	"bright/internal/dispatch/cleanup"
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/agents"
@@ -768,6 +769,9 @@ func (a *App) showOutcome(actionID string, args map[string]any, res dispatch.Res
 	}
 	if actionID == "record.delete" || actionID == "pane.stop" || actionID == "pane.archive_idle" {
 		if id, ok := args["id"].(string); ok && id == a.composer.Target() {
+			a.composer.SetTarget("")
+		}
+		if out, ok := res.Done.(cleanup.PaneArchiveOutcome); ok && out.Archived(a.composer.Target()) {
 			a.composer.SetTarget("")
 		}
 		a.tell(pageAgents, agents.Pane(clampIdx(a.agentPane(), len(a.mux.List()))))

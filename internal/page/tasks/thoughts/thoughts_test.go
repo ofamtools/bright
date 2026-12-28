@@ -32,7 +32,7 @@ func TestBuildPreservesNotesOverflowAndRendersCommentsThoughtsAndAssoc(t *testin
 	}
 	g[3] = []domain.Record{{Kind: "turn", ID: "tr1"}, {Kind: "turn", ID: "tr2"}}
 
-	lines := Build(task, g, nil, 80, 6, func(s string, _ int) []string { return strings.Split(s, "\n") })
+	lines := Build(task, g, 80, 6, func(s string, _ int) []string { return strings.Split(s, "\n") })
 	if len(lines) < 9 {
 		t.Fatalf("expected notes + comments + thoughts + summary lines, got %d: %+v", len(lines), lines)
 	}

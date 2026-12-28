@@ -263,7 +263,7 @@ func (p *Page) layoutRow(ol outline, i int, pal render.Palette, s page.Snapshot)
 		row.lines, row.truncate, row.overflow = outlineDisplayLines(t, ol.pills, row.textW, row.selected, set.detailRight, set.wrap, set.maxLines)
 	}
 	if p.notesInlineExpanded(t.ID, s) {
-		row.noteLines = thoughts.Build(t, ol.groups[t.ID], s, row.textW, defaultInlineNotesLines, wrapText)
+		row.noteLines = thoughts.Build(t, ol.groups[t.ID], row.textW, defaultInlineNotesLines, wrapText)
 	}
 	return row
 }
@@ -352,7 +352,7 @@ func (p *Page) rowGutterBadges(t domain.Record, g hubGroups, selected bool, pal 
 			badgeW += len([]rune(txt)) + 1
 		}
 	}
-	hasNotes := hasTaskNotes(t) || (tasksMinimalAwarenessEnabled(s) && thoughts.HasLinkedThoughts(t.ID, g, s))
+	hasNotes := hasTaskNotes(t) || (tasksMinimalAwarenessEnabled(s) && thoughts.HasLinkedThoughts(g))
 	if tasksNotesGutterEnabled(s) && hasNotes {
 		exp := p.notesInlineExpanded(t.ID, s)
 		fg, tok, attr := notesGutterStyle(exp, selected, pal)

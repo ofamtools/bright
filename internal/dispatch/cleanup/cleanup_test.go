@@ -1,6 +1,7 @@
 package cleanup
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"bright/internal/domain"
+	"bright/internal/mux"
 	"bright/internal/store"
 )
 
@@ -181,5 +183,93 @@ func TestConsolidateChecklistWhitespaceScopedAndUndo(t *testing.T) {
 	}
 	if rec, err := st.Get(ctx, domain.Ref{Kind: "checklist_item", ID: "i-lead"}); err != nil || rec.BoolProp("archived") {
 		t.Fatalf("i-lead should be restored after undo")
+	}
+}
+
+type listMux struct {
+	mux.Backend
+	panes  []mux.PaneInfo
+	closed []string
+}
+
+func (m *listMux) List() []mux.PaneInfo { return m.panes }
+func (m *listMux) Close(id string) error {
+	m.closed = append(m.closed, id)
+	return nil
+}
+
+func TestArchiveIdlePanesKeepsFreshAndUnsentLivePanes(t *testing.T) {
+	ctx := context.Background()
+	st := openTestStore(t)
+	old := time.Now().Add(-2 * time.Hour)
+	m := &listMux{panes: []mux.PaneInfo{
+		{ID: "p-fresh", Alive: true, Status: "idle", StartedAt: time.Now().Add(-5 * time.Second)},
+		{ID: "p-draft", Alive: true, Status: "idle", StartedAt: old, Unsent: "half a prompt"},
+		{ID: "p-idle", Alive: true, Status: "idle", StartedAt: old},
+	}}
+	for _, p := range m.panes {
+		if _, err := st.Create(ctx, "pane", p.ID, map[string]any{"title": p.ID, "runStatus": "idle"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, out, err := ArchiveIdlePanes(ctx, st, m, map[string]any{"window": "10m"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(out.ArchivedIDs, []string{"p-idle"}) || !slices.Equal(m.closed, []string{"p-idle"}) || out.SkippedActive != 2 {
+		t.Fatalf("archived %v, closed %v, skipped %d; want only p-idle and 2 skipped", out.ArchivedIDs, m.closed, out.SkippedActive)
+	}
+}
+
+func TestConsolidateTaskWhitespaceFollowsTheOrderAndSectionsOfTheTasksPage(t *testing.T) {
+	type row struct {
+		id, title, parent, status string
+		order                     int
+	}
+	doneBetween := []row{
+		{id: "a", title: "A", order: 1}, {id: "s1", order: 2}, {id: "d", title: "D", status: "done", order: 3},
+		{id: "s2", order: 4}, {id: "b", title: "B", order: 5},
+	}
+	for _, tc := range []struct {
+		name string
+		rows []row
+		flat bool // ui.tasks_done_bottom is off
+		want []string
+	}{
+		{name: "a task without an order comes last", rows: []row{
+			{id: "a", title: "A", order: 1}, {id: "s", order: 2}, {id: "b", title: "B"},
+		}},
+		{name: "a done task between two spacers moves away", rows: doneBetween, want: []string{"s2"}},
+		{name: "without a Done section it stays between them", rows: doneBetween, flat: true},
+		{name: "a spacer right above the Done divider", rows: []row{
+			{id: "a", title: "A", order: 1}, {id: "s", order: 2}, {id: "d", title: "D", status: "done", order: 3},
+		}, want: []string{"s"}},
+		{name: "a done task with open work below it is not in the Done section", rows: []row{
+			{id: "a", title: "A", order: 1}, {id: "s", order: 2}, {id: "d", title: "D", status: "done", order: 3},
+			{id: "k", title: "K", parent: "d", order: 1},
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			st := openTestStore(t)
+			if tc.flat {
+				if _, err := st.Upsert(ctx, "setting", "ui.tasks_done_bottom", map[string]any{"value": false}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, r := range tc.rows {
+				props := map[string]any{"title": r.title, "spacer": r.title == "", "order": r.order, "parentId": r.parent, "status": cmp.Or(r.status, "todo")}
+				if _, err := st.Create(ctx, "task", r.id, props); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, out, err := ConsolidateTaskWhitespace(ctx, st, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(out.ArchivedIDs, tc.want) {
+				t.Fatalf("archived = %v, want %v", out.ArchivedIDs, tc.want)
+			}
+		})
 	}
 }

@@ -9,6 +9,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/store"
+	"bright/internal/workers"
 )
 
 // WhitespaceOutcome is the structured result returned by task/checklist whitespace cleanup.
@@ -63,39 +64,20 @@ func ConsolidateTaskWhitespace(ctx context.Context, st *store.Store, args map[st
 		groups[pid] = append(groups[pid], t)
 	}
 	slices.Sort(groupOrder)
+	doneBottom := workers.SettingBool(ctx, st, "ui.tasks_done_bottom", true)
+	unfinished := unfinishedTrees(active, byID)
 
 	var toArchive []domain.Ref
 	for _, pid := range groupOrder {
 		sibs := groups[pid]
-		slices.SortStableFunc(sibs, byRecordOrder)
-		for _, r := range selectRedundantSpacers(sibs, isBlankSpacer, hasChildren, removeAll) {
-			toArchive = append(toArchive, r.Ref())
+		slices.SortStableFunc(sibs, byTaskOrder)
+		for _, section := range taskSections(sibs, pid == "" && doneBottom, unfinished) {
+			for _, r := range selectRedundantSpacers(section, isBlankSpacer, hasChildren, removeAll) {
+				toArchive = append(toArchive, r.Ref())
+			}
 		}
 	}
-	if len(toArchive) == 0 {
-		return "No redundant blank task rows to clean up", WhitespaceOutcome{
-			GroupsScanned: len(groupOrder),
-			RemoveAll:     removeAll,
-			ScopeID:       parentFilter,
-		}, nil
-	}
-
-	archived, err := st.ArchiveBatch(ctx, toArchive)
-	if err != nil {
-		return "", WhitespaceOutcome{}, err
-	}
-	ids := make([]string, len(archived))
-	for i, r := range archived {
-		ids[i] = r.ID
-	}
-	return fmt.Sprintf("Cleaned up %d blank task %s — u to undo", len(archived), pluralWord(len(archived), "row", "rows")),
-		WhitespaceOutcome{
-			ArchivedCount: len(archived),
-			ArchivedIDs:   ids,
-			GroupsScanned: len(groupOrder),
-			RemoveAll:     removeAll,
-			ScopeID:       parentFilter,
-		}, nil
+	return archiveSpacers(ctx, st, "task", toArchive, WhitespaceOutcome{GroupsScanned: len(groupOrder), RemoveAll: removeAll, ScopeID: parentFilter})
 }
 
 // ConsolidateChecklistWhitespace collapses redundant childless blank rows in checklist sibling
@@ -160,34 +142,74 @@ func ConsolidateChecklistWhitespace(ctx context.Context, st *store.Store, args m
 			toArchive = append(toArchive, r.Ref())
 		}
 	}
-	if len(toArchive) == 0 {
-		return "No redundant blank checklist rows to clean up", WhitespaceOutcome{
-			GroupsScanned: len(groupOrder),
-			RemoveAll:     removeAll,
-			ScopeID:       checklistID,
-		}, nil
-	}
+	return archiveSpacers(ctx, st, "checklist", toArchive, WhitespaceOutcome{GroupsScanned: len(groupOrder), RemoveAll: removeAll, ScopeID: checklistID})
+}
 
-	archived, err := st.ArchiveBatch(ctx, toArchive)
+// archiveSpacers archives the rows in one step, so that one undo brings them back, and completes out.
+func archiveSpacers(ctx context.Context, st *store.Store, noun string, refs []domain.Ref, out WhitespaceOutcome) (string, WhitespaceOutcome, error) {
+	if len(refs) == 0 {
+		return fmt.Sprintf("No redundant blank %s rows to clean up", noun), out, nil
+	}
+	archived, err := st.ArchiveBatch(ctx, refs)
 	if err != nil {
 		return "", WhitespaceOutcome{}, err
 	}
-	ids := make([]string, len(archived))
-	for i, r := range archived {
-		ids[i] = r.ID
+	out.ArchivedCount = len(archived)
+	for _, r := range archived {
+		out.ArchivedIDs = append(out.ArchivedIDs, r.ID)
 	}
-	return fmt.Sprintf("Cleaned up %d blank checklist %s — u to undo", len(archived), pluralWord(len(archived), "row", "rows")),
-		WhitespaceOutcome{
-			ArchivedCount: len(archived),
-			ArchivedIDs:   ids,
-			GroupsScanned: len(groupOrder),
-			RemoveAll:     removeAll,
-			ScopeID:       checklistID,
-		}, nil
+	return fmt.Sprintf("Cleaned up %d blank %s %s — u to undo", len(archived), noun, pluralWord(len(archived), "row", "rows")), out, nil
 }
 
 func isBlankSpacer(r domain.Record) bool {
 	return r.BoolProp("spacer") || (strings.TrimSpace(r.StringProp("title")) == "" && strings.TrimSpace(r.StringProp("body")) == "")
+}
+
+// unfinishedTrees says of each task whether it, or something below it, is not done. Blank spacers do not count.
+func unfinishedTrees(tasks []domain.Record, byID map[string]domain.Record) map[string]bool {
+	unfinished := make(map[string]bool, len(tasks))
+	for _, t := range tasks {
+		if isTaskDone(t) || isBlankSpacer(t) {
+			continue
+		}
+		for up, ok := t, true; ok && !unfinished[up.ID]; up, ok = byID[strings.TrimSpace(up.StringProp("parentId"))] {
+			unfinished[up.ID] = true
+		}
+	}
+	return unfinished
+}
+
+// taskSections splits siblings the way the Tasks page shows them: with split, the trees that are done
+// with everything below them stand in a section of their own under the Done divider.
+func taskSections(ordered []domain.Record, split bool, unfinished map[string]bool) [][]domain.Record {
+	if !split {
+		return [][]domain.Record{ordered}
+	}
+	var active, done []domain.Record
+	for _, t := range ordered {
+		if isTaskDone(t) && !unfinished[t.ID] {
+			done = append(done, t)
+		} else {
+			active = append(active, t)
+		}
+	}
+	return [][]domain.Record{active, done}
+}
+
+func isTaskDone(t domain.Record) bool {
+	return strings.EqualFold(strings.TrimSpace(t.StringProp("status")), "done")
+}
+
+// byTaskOrder is the order of the task tree: tasks without an order come after those that have one.
+func byTaskOrder(a, b domain.Record) int {
+	oa, ob := a.IntProp("order"), b.IntProp("order")
+	if (oa == 0) != (ob == 0) {
+		if oa == 0 {
+			return 1
+		}
+		return -1
+	}
+	return byRecordOrder(a, b)
 }
 
 func byRecordOrder(a, b domain.Record) int {

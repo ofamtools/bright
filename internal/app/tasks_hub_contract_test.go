@@ -48,6 +48,7 @@ func (m *hubMux) SetStateChangeCallback(mux.StateChangeFunc) {}
 func (m *hubMux) IsRemote() bool                             { return false }
 func (m *hubMux) StopAll()                                   {}
 func (m *hubMux) Resize(string, int, int) error              { return nil }
+func (m *hubMux) Close(string) error                         { return nil }
 func (m *hubMux) List() []mux.PaneInfo                       { return slices.Clone(m.panes) }
 
 func (m *hubMux) Get(id string) (mux.PaneInfo, bool) {
