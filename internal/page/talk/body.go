@@ -90,6 +90,31 @@ func Body(ex Exchange, look Look, w int, pal render.Palette) []Line {
 	return out
 }
 
+// Laid keeps what Body made of each exchange, until it is about another load, look or width.
+type Laid struct {
+	of    laidFor
+	lines map[string][]Line
+}
+
+type laidFor struct {
+	load, w       int
+	chosen, where string
+	within        bool
+	pal           render.Palette
+}
+
+// Body is Body, once for each exchange. load changes with the records, the topics and the names.
+func (l *Laid) Body(ex Exchange, look Look, load, w int, pal render.Palette) []Line {
+	if of := (laidFor{load, w, look.Chosen, look.Where, look.Within, pal}); l.lines == nil || of != l.of {
+		l.of, l.lines = of, map[string][]Line{}
+	}
+	key := ex.Turn().ID + agoText(ex.Turn().CreatedAt, look.Now)
+	if _, ok := l.lines[key]; !ok {
+		l.lines[key] = Body(ex, look, w, pal)
+	}
+	return l.lines[key]
+}
+
 func (look Look) chips(turnID string, w int, pal render.Palette) []chip {
 	var out []chip
 	for _, link := range look.Topics.Of(turnID) {

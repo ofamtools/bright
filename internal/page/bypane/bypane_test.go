@@ -202,7 +202,7 @@ func TestOnlyRealQuestionsCount(t *testing.T) {
 	d.add("question", "ques-2", 0, map[string]any{"paneId": "pane-ask", "status": "open", "direction": "from_user", "title": "How does the cache work?"})
 
 	var got []string
-	for _, q := range load(d).questions["pane-ask"] {
+	for _, q := range load(d, shelf{}).questions["pane-ask"] {
 		got = append(got, q.ID)
 	}
 	if want := []string{"ques-1"}; !slices.Equal(got, want) {
@@ -346,6 +346,55 @@ func TestComingBackToAPaneThatIsGoneChoosesItsNeighbour(t *testing.T) {
 		i, _ := back.host.Current()
 		if back.paneID != want || back.data.panes()[i].rec.ID != want || back.det.pane().rec.ID != want {
 			t.Errorf("gone %v: chose %q on line %d with the details of %q, want %q", gone, back.paneID, i, back.det.pane().rec.ID, want)
+		}
+	}
+}
+
+// told also knows the version of each noun, as the app does.
+type told struct{ *data }
+
+func (d told) RecordsVersion(kind string) int64 { return int64(len(d.recs[kind])) }
+
+// A write about something else makes the page load again, but reads none of the long lists, and a
+// new turn still shows.
+func TestAnUnrelatedWriteReadsNoList(t *testing.T) {
+	d := told{shop()}
+	p := newPage()
+	settle := func() {
+		p.builtAt = time.Time{} // long enough ago
+		p.Do(page.Settle{W: 132, H: 40}, d)
+	}
+	settle()
+	load, reads := p.reloadSeq, *d.reads
+	d.add("task", "task-9", 0, map[string]any{"title": "Something else"})
+	settle()
+	if got := *d.reads - reads; p.reloadSeq != load+1 || got != 1 { // the closed panes
+		t.Fatalf("loaded %d times and read %d lists, want 1 and 1", p.reloadSeq-load, got)
+	}
+	d.add("turn", "turn-9", 9*time.Minute, map[string]any{"paneId": "pane-ask", "prompt": "And the tax?", "response": "Cached."})
+	settle()
+	if said := p.det.said(); said[len(said)-1].Turn().ID != "turn-9" {
+		t.Fatalf("the new turn is missing: %v", said)
+	}
+}
+
+// A frame in which nothing happened leaves the sight as it is, so nothing is worked out again.
+func TestAStillPageKeepsItsPicture(t *testing.T) {
+	d := talkShop()
+	p := open(d, 132, 44)
+	for _, topic := range []string{"", "topi-form"} {
+		if topic != "" {
+			p.readTopic(topic)
+		}
+		first := frame(p, d, 132, 44)
+		was := p.seen()
+		for range 5 {
+			if got := frame(p, d, 132, 44); !slices.Equal(got, first) {
+				t.Fatalf("topic %q: the picture changed by itself:\n%s", topic, strings.Join(got, "\n"))
+			}
+		}
+		if p.seen() != was {
+			t.Errorf("topic %q: five still frames changed the sight %d times", topic, p.seen()-was)
 		}
 	}
 }

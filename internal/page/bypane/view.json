@@ -59,7 +59,10 @@
                   {"use": "box", "args": {"pad": [0, 0, 0, 2]}, "children": [
                     {"use": "grid", "args": {"gap": 2, "tracks": ["*", "auto", "auto"]}, "children": [
                       {"use": "box", "children": [
-                        {"use": "text", "args": {"prop": "paneHead"}},
+                        {"use": "grid", "args": {"tracks": ["*4", "auto"]}, "children": [
+                          {"use": "text", "args": {"prop": "paneHead"}},
+                          {"use": "box", "args": {"minW": "headDotsW"}}
+                        ]},
                         {"use": "canvas", "args": {"name": "projDots"}}
                       ]},
                       {"use": "box", "when": "showToggle", "args": {"fill": "surfaceHi", "hit": "drawer_toggle", "hitID": "paneID"}, "children": [
@@ -118,7 +121,10 @@
                 {"use": "box", "args": {"pad": [0, 0, 0, 2]}, "children": [
                   {"use": "grid", "args": {"gap": 2, "tracks": ["*", "auto", "auto"]}, "children": [
                     {"use": "box", "children": [
-                      {"use": "text", "args": {"prop": "paneHead"}},
+                      {"use": "grid", "args": {"tracks": ["*4", "auto"]}, "children": [
+                        {"use": "text", "args": {"prop": "paneHead"}},
+                        {"use": "box", "args": {"minW": "headDotsW"}}
+                      ]},
                       {"use": "canvas", "args": {"name": "projDots"}}
                     ]},
                     {"use": "box", "when": "showToggle", "args": {"fill": "surfaceHi", "hit": "drawer_toggle", "hitID": "paneID"}, "children": [

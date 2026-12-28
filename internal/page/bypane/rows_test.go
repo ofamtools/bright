@@ -9,6 +9,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/bypane/worklinks"
 )
 
 func (d *data) link(from, edge, to string) {
@@ -37,10 +38,10 @@ func TestEveryLaneAndTaskOfAPane(t *testing.T) {
 	d.add("task", "task-3", time.Minute, map[string]any{"title": "Prices", "status": "done"})
 
 	p := open(d, 132, 40)
-	names := func(items []workItem) string {
+	names := func(items []worklinks.Item) string {
 		var out []string
 		for _, item := range items {
-			out = append(out, strings.TrimSpace(item.title+" "+item.part))
+			out = append(out, strings.TrimSpace(item.Name()+" "+item.Role()))
 		}
 		return strings.Join(out, ", ")
 	}

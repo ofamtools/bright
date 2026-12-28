@@ -2,11 +2,10 @@ package bypane
 
 import (
 	"slices"
-	"time"
 
 	"bright/internal/page"
+	"bright/internal/page/bypane/worklinks"
 	"bright/internal/page/talk"
-	"bright/internal/render"
 )
 
 const (
@@ -19,6 +18,9 @@ const (
 
 // caps is how many rows each list shows at most.
 type caps struct{ tasks, lanes, topics, facts int }
+
+// roomy is what they show while nothing else needs the room.
+var roomy = caps{2, 3, 5, 3}
 
 // place is something on the right side that can have the focus.
 type place struct{ stop, id string }
@@ -46,10 +48,10 @@ func (p *Page) topicIDs() []string {
 	return out
 }
 
-func workIDs(items []workItem) []string {
+func workIDs(items []worklinks.Item) []string {
 	var out []string
 	for _, item := range items {
-		out = append(out, item.id())
+		out = append(out, item.ID())
 	}
 	return out
 }
@@ -121,7 +123,7 @@ func (p *Page) share(lay layout) (caps, int) {
 	left := func(most caps) int {
 		return room - badges - p.workHeight(most) - p.topicsHeight(most) - 1 // the heading of the conversation
 	}
-	most := caps{2, 3, 5, 3}
+	most := roomy
 	for _, less := range []caps{{2, 3, 3, 3}, {2, 2, 3, 3}, {1, 2, 3, 3}, {1, 2, 2, 3}, {1, 1, 1, 2}, {1, 1, 1, 1}} {
 		if left(most) >= min(12, room/2) {
 			break
@@ -276,12 +278,6 @@ func (p *Page) toRow(i int) {
 	}
 }
 
-// body lays out one exchange for the open topic.
-func (p *Page) body(now time.Time, pal render.Palette) func(talk.Exchange) []talk.Line {
-	look, w := p.look(now), columns(p.lastW).w-storyIn
-	return func(ex talk.Exchange) []talk.Line { return talk.Body(ex, look, w, pal) }
-}
-
 // reading is the exchange that the owner reads.
 func (p *Page) reading() (talk.Exchange, bool) {
 	if p.stacked() {
@@ -301,7 +297,7 @@ func (p *Page) turn(step int) {
 
 func (p *Page) scroll(lines int) bool {
 	if p.stacked() {
-		return p.story.Scroll(p.shown(), lines, p.body(time.Time{}, render.DefaultPalette()))
+		return p.story.Scroll(p.shown(), lines, p.bodyIn(columns(p.lastW).w-storyIn))
 	}
 	return p.read.Step(lines)
 }
@@ -427,14 +423,14 @@ func (p *Page) closeTopic() {
 	}
 }
 
-func (p *Page) focusedWork() (workItem, bool) {
+func (p *Page) focusedWork() (worklinks.Item, bool) {
 	if p.stop != stopWork {
-		return workItem{}, false
+		return worklinks.Item{}, false
 	}
 	items := slices.Concat(p.det.onTasks(), p.det.inLanes())
-	i := slices.IndexFunc(items, func(item workItem) bool { return item.id() == p.row })
+	i := slices.IndexFunc(items, func(item worklinks.Item) bool { return item.ID() == p.row })
 	if i < 0 {
-		return workItem{}, false
+		return worklinks.Item{}, false
 	}
 	return items[i], true
 }
@@ -449,8 +445,8 @@ func (p *Page) openWork(s page.Snapshot) []page.Effect {
 	switch {
 	case !ok:
 		return p.command(page.Command{Name: "lane"}, s)
-	case item.record().Kind == "task":
-		return []page.Effect{page.Follow{Record: item.record()}}
+	case item.Record().Kind == "task":
+		return []page.Effect{page.Follow{Record: item.Record()}}
 	}
-	return []page.Effect{page.Open{Ref: item.record().Ref()}}
+	return []page.Effect{page.Open{Ref: item.Record().Ref()}}
 }
