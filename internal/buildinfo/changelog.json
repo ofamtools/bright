@@ -1,5 +1,97 @@
 [
 {
+  "version": "v0.3.176",
+  "date": "2026-12-27",
+  "summary": "[[Declarative TUI Views]] for Agents, Helpers, Binding Sandbox, Feed, Questions, and Files",
+  "changes": [
+    {
+      "text": "[[Declarative Agents Page]] moves Agents ({page:agents}) onto declarative JSON views and fixes the bottom dock to show every off-page pane",
+      "where": "Agents ({page:agents})",
+      "open": "agents",
+      "steps": [
+        {
+          "key": "N",
+          "does": "toggles Noise-Free view on the focused pane (`J`/`K` scroll while on)"
+        },
+        {
+          "key": "D",
+          "does": "toggles the side-pane dock when child panes are attached"
+        },
+        {
+          "key": "alt+l",
+          "does": "swaps the focused pane with the next slot (`alt+h` swaps back)"
+        }
+      ],
+      "expect": "Pane grids, sidebar artifacts, side-pane dock, and Noise-Free view render identically, and the bottom dock lists and clicks every off-page pane when more than 4 panes are open.",
+      "feature": "Agents"
+    },
+    {
+      "text": "[[Declarative Helpers & Sandbox]] moves Helpers ({page:helpers}) and Binding Sandbox (`g ;`) onto declarative JSON views with the same layouts and shortcuts",
+      "where": "Helpers ({page:helpers}) and Binding Sandbox (`g ;`)",
+      "open": "helpers",
+      "steps": [
+        {
+          "key": "f",
+          "does": "cycles Helpers between all calls, at work, and went wrong (`space` folds a group)"
+        },
+        {
+          "key": "enter",
+          "does": "opens the selected helper call (`o` shows all texts, `esc` returns)"
+        },
+        {
+          "key": "g ;",
+          "does": "opens Binding Sandbox in live Capture mode (`ctrl+g` switches to Browse mode, `enter` binds the selected key)"
+        }
+      ],
+      "expect": "Helpers keeps its grouped calls, folding, and detail view, and Binding Sandbox keeps live key/hex capture, history browsing, and binding pickers.",
+      "feature": "Helpers"
+    },
+    {
+      "text": "[[Declarative Feed Page]] moves Feed ({page:feed}) and its expanded card modal onto declarative JSON views, keeping Surface background and status chip colors",
+      "where": "Feed ({page:feed}) and the expanded card modal (`enter` on a card)",
+      "open": "feed",
+      "steps": [
+        {
+          "key": "enter",
+          "does": "opens the expanded card modal for the focused turn"
+        },
+        {
+          "key": "f",
+          "does": "cycles the opened card between Summary, Turns, and Live PTY (`z` toggles zoom)"
+        },
+        {
+          "key": "esc",
+          "does": "closes the opened card (`q` or `space` closes it too)"
+        }
+      ],
+      "expect": "Feed cards, signals view, and the prompt composer render identically, and the opened card stays on the Surface background with full status and scope chip colors.",
+      "feature": "Feed"
+    },
+    {
+      "text": "[[Declarative Files & Questions]] moves Files ({page:files}), the File Picker modal, and Questions ({page:questions}) onto declarative JSON views, honoring `ui.files_page_default_view` and `ui.files_modal_default_view`",
+      "where": "Files ({page:files}), the File Picker modal, and Questions ({page:questions})",
+      "open": "files",
+      "steps": [
+        {
+          "key": "tab",
+          "does": "cycles across the five Files views (`v` cycles forward, `1`–`5` jump directly)"
+        },
+        {
+          "key": "space",
+          "does": "marks or unmarks the focused file (`c` clears marks)"
+        },
+        {
+          "key": ".",
+          "does": "toggles hidden files (`s` cycles sort order, `J`/`K` scroll the preview)"
+        }
+      ],
+      "expect": "Files keeps all five layouts, scope chips, previews, and multi-file marks across views and the File Picker modal, and Questions ({page:questions}) keeps grouped batches, inline answering (`enter`, `1`–`9`), and batch submit (`S` or `ctrl+s`).",
+      "feature": "Files & Questions"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.175",
   "date": "2026-12-27",
   "summary": "[[Inspectable Side-Table Nouns]] with write-gated security tables, [[Declarative Nouns Page]], [[Unified Modal Frame]], and [[Unified Store Rules]] across workspace actions",
