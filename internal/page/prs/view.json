@@ -1,0 +1,98 @@
+{"ID": "prs", "Shape": "page", "Sources": [{"Name": "rows", "From": "rows"}],
+ "Root": {"use": "rows", "when": "!small", "args": {"tracks": [1, 2, "*"]}, "children": [
+   {"use": "box", "args": {"pad": [0, 1, 0, 2]}, "children": [{"use": "text", "args": {"prop": "head"}}]},
+   {"use": "canvas", "args": {"name": "readlog"}},
+   {"use": "grid", "args": {"tracks": ["*", "0/1@136", "0/1@136", "0/1@136", "0/40@136"]}, "children": [
+     {"use": "rows", "args": {"tracks": [1, "*"]}, "children": [
+       {"use": "box", "children": [
+         {"use": "grid", "when": "oneAccount", "args": {"tracks": [5, "11/14@64", 6, "*10", "16/18@64", "0/22@112", 6, "0/13@76"]}, "children": [
+           {"use": "box"},
+           {"use": "text", "args": {"text": "REPO", "tone": "muted", "pad": [0, 1, 0, 0]}},
+           {"use": "text", "args": {"text": "PR", "tone": "muted", "pad": [0, 1, 0, 0]}},
+           {"use": "text", "args": {"text": "TITLE", "tone": "muted", "pad": [0, 1, 0, 0]}},
+           {"use": "text", "args": {"text": "WHY", "tone": "muted", "pad": [0, 1, 0, 0]}},
+           {"use": "text", "args": {"text": "DETAIL", "tone": "muted", "pad": [0, 1, 0, 0]}},
+           {"use": "text", "args": {"text": "AGE", "tone": "muted", "pad": [0, 1, 0, 0]}},
+           {"use": "text", "args": {"text": "SIZE", "tone": "muted", "pad": [0, 1, 0, 0]}}]},
+         {"use": "grid", "when": "!oneAccount", "args": {"tracks": [5, "11/14@64", 6, "*10", "16/18@64", "0/22@112", "0/10@100", 6, "0/13@76"]}, "children": [
+           {"use": "box"},
+           {"use": "text", "args": {"text": "REPO", "tone": "muted", "pad": [0, 1, 0, 0]}},
+           {"use": "text", "args": {"text": "PR", "tone": "muted", "pad": [0, 1, 0, 0]}},
+           {"use": "text", "args": {"text": "TITLE", "tone": "muted", "pad": [0, 1, 0, 0]}},
+           {"use": "text", "args": {"text": "WHY", "tone": "muted", "pad": [0, 1, 0, 0]}},
+           {"use": "text", "args": {"text": "DETAIL", "tone": "muted", "pad": [0, 1, 0, 0]}},
+           {"use": "text", "args": {"text": "AS", "tone": "muted", "pad": [0, 1, 0, 0]}},
+           {"use": "text", "args": {"text": "AGE", "tone": "muted", "pad": [0, 1, 0, 0]}},
+           {"use": "text", "args": {"text": "SIZE", "tone": "muted", "pad": [0, 1, 0, 0]}}]},
+         {"use": "canvas", "args": {"name": "scroll"}}]},
+       {"use": "box", "children": [
+         {"use": "box", "when": "rows.empty", "args": {"pad": [1, 1, 0, 2]}, "children": [
+           {"use": "text", "args": {"prop": "emptyMsg", "tone": "dim"}}]},
+         {"use": "outline", "args": {"of": "rows"}, "children": [{"use": "stack", "each": "rows", "when": "!partial", "children": [
+           {"use": "box", "when": "begins && heading", "args": {"pad": [0, 0, 0, 2]}, "children": [
+             {"use": "text", "args": {"prop": "sectionHead"}}]},
+           {"use": "box", "when": "fold", "args": {"hit": "row", "fill": {"focused": "focusBg"}}, "children": [
+             {"use": "grid", "args": {"tracks": [2, "*"]}, "children": [
+               {"use": "text", "args": {"text": {"focused": "▌"}, "tone": "focus"}},
+               {"use": "text", "args": {"prop": "foldHead"}}]}]},
+           {"use": "box", "when": "!fold", "args": {"hit": "row", "fill": {"focused": "focusBg"}, "traits": ["record"]}, "children": [
+             {"use": "grid", "when": "oneAccount", "args": {"tracks": [1, 2, 2, "11/14@64", 6, "*10", "16/18@64", "0/22@112", 6, "0/13@76"]}, "children": [
+               {"use": "text", "args": {"text": {"focused": "▌"}, "tone": "focus"}},
+               {"use": "star"},
+               {"use": "text", "args": {"prop": "mark", "weight": "bold", "pad": [0, 1, 0, 0]}},
+               {"use": "text", "args": {"prop": "repo", "weight": {"focused": "bold"}, "pad": [0, 1, 0, 0]}},
+               {"use": "text", "args": {"prop": "num", "tone": "cyan", "pad": [0, 1, 0, 0]}},
+               {"use": "box", "args": {"pad": [0, 1, 0, 0]}, "children": [
+                 {"use": "grid", "args": {"tracks": ["*4", "auto"]}, "children": [
+                   {"use": "text", "args": {"prop": "title", "weight": {"focused": "bold", "isNew": "bold"}}},
+                   {"use": "box", "args": {"minW": "dotsW"}}]},
+                 {"use": "canvas", "args": {"name": "dots"}}]},
+               {"use": "text", "args": {"prop": "why", "pad": [0, 1, 0, 0]}},
+               {"use": "text", "args": {"prop": "detail", "tone": "dim", "pad": [0, 1, 0, 0]}},
+               {"use": "text", "args": {"prop": "age", "tone": "dim", "pad": [0, 1, 0, 0]}},
+               {"use": "text", "args": {"prop": "size", "tone": "dim", "pad": [0, 1, 0, 0]}}]},
+             {"use": "grid", "when": "!oneAccount", "args": {"tracks": [1, 2, 2, "11/14@64", 6, "*10", "16/18@64", "0/22@112", "0/10@100", 6, "0/13@76"]}, "children": [
+               {"use": "text", "args": {"text": {"focused": "▌"}, "tone": "focus"}},
+               {"use": "star"},
+               {"use": "text", "args": {"prop": "mark", "weight": "bold", "pad": [0, 1, 0, 0]}},
+               {"use": "text", "args": {"prop": "repo", "weight": {"focused": "bold"}, "pad": [0, 1, 0, 0]}},
+               {"use": "text", "args": {"prop": "num", "tone": "cyan", "pad": [0, 1, 0, 0]}},
+               {"use": "box", "args": {"pad": [0, 1, 0, 0]}, "children": [
+                 {"use": "grid", "args": {"tracks": ["*4", "auto"]}, "children": [
+                   {"use": "text", "args": {"prop": "title", "weight": {"focused": "bold", "isNew": "bold"}}},
+                   {"use": "box", "args": {"minW": "dotsW"}}]},
+                 {"use": "canvas", "args": {"name": "dots"}}]},
+               {"use": "text", "args": {"prop": "why", "pad": [0, 1, 0, 0]}},
+               {"use": "text", "args": {"prop": "detail", "tone": "dim", "pad": [0, 1, 0, 0]}},
+               {"use": "text", "args": {"prop": "account", "tone": "violet", "pad": [0, 1, 0, 0]}},
+               {"use": "text", "args": {"prop": "age", "tone": "dim", "pad": [0, 1, 0, 0]}},
+               {"use": "text", "args": {"prop": "size", "tone": "dim", "pad": [0, 1, 0, 0]}}]}]}]}]}]}]},
+     {"use": "box"},
+     {"use": "text", "args": {"text": "│", "tone": "border", "repeat": true, "wrap": true}},
+     {"use": "box"},
+     {"use": "box", "children": [
+       {"use": "stack", "each": "focused:rows", "when": "!fold", "children": [
+         {"use": "text", "args": {"prop": "dRepo", "tone": "cyan", "weight": "bold"}},
+         {"use": "text", "args": {"prop": "title", "weight": "bold"}},
+         {"use": "box", "when": "hasDetailDots", "args": {"minH": 1}, "children": [{"use": "canvas", "args": {"name": "detailDots"}}]},
+         {"use": "box", "args": {"minH": 1}},
+         {"use": "text", "args": {"prop": "dNeedHead", "tone": "orange", "weight": "bold"}},
+         {"use": "text", "args": {"prop": "dNeedLine"}},
+         {"use": "text", "when": "detail", "args": {"prop": "dDetail", "tone": "dim"}},
+         {"use": "box", "args": {"minH": 1}},
+         {"use": "text", "args": {"text": "FACTS", "tone": "dim", "weight": "bold"}},
+         {"use": "grid", "when": "dAuthor", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"text": "By", "tone": "dim"}}, {"use": "text", "args": {"prop": "dAuthor"}}]},
+         {"use": "grid", "when": "account", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"text": "As", "tone": "dim"}}, {"use": "text", "args": {"prop": "account", "tone": "violet"}}]},
+         {"use": "grid", "when": "dBranch", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"text": "Branch", "tone": "dim"}}, {"use": "text", "args": {"prop": "dBranch"}}]},
+         {"use": "grid", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"text": "Size", "tone": "dim"}}, {"use": "text", "args": {"prop": "dSize"}}]},
+         {"use": "grid", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"text": "Checks", "tone": "dim"}}, {"use": "text", "args": {"prop": "dChecks"}}]},
+         {"use": "grid", "when": "dReview", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"text": "Review", "tone": "dim"}}, {"use": "text", "args": {"prop": "dReview"}}]},
+         {"use": "grid", "when": "dComments", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"text": "Comments", "tone": "dim"}}, {"use": "text", "args": {"prop": "dComments", "tone": "gold"}}]},
+         {"use": "grid", "when": "dTask", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"text": "Task", "tone": "dim"}}, {"use": "text", "args": {"prop": "dTask", "tone": "cyan"}}]},
+         {"use": "box", "args": {"minH": 1}},
+         {"use": "text", "args": {"text": "READ BY BRIGHT", "tone": "dim", "weight": "bold"}},
+         {"use": "grid", "when": "dRead", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"text": "Read", "tone": "dim"}}, {"use": "text", "args": {"prop": "dRead"}}]},
+         {"use": "grid", "when": "dChanged", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"text": "Changed", "tone": "dim"}}, {"use": "text", "args": {"prop": "dChanged"}}]},
+         {"use": "box", "args": {"minH": 1}},
+         {"use": "text", "args": {"text": "enter open · o browser · D diff", "tone": "muted"}},
+         {"use": "text", "args": {"text": "d archive · z snooze · u undo", "tone": "muted"}}]}]}]}]}}

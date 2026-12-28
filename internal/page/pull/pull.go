@@ -1,392 +1,203 @@
 // Package pull is the page of one pull request: one column that scrolls as a whole, with the
-// head and its links, the files, the commits, the checks, the comments, and at the bottom the
-// changes of the file or commit that the owner opened. Files and commits are the lists that
-// every page shares. The page only reads; texts are other people's words and are drawn as data.
+// head and its links, files, commits, checks, comments, and opened diff. How it looks is in view.json.
 package pull
 
 import (
+	"cmp"
+	_ "embed"
+	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/commitlist"
+	"bright/internal/page/declarative"
 	"bright/internal/page/filelist"
 	"bright/internal/render"
+	"bright/internal/tui/presenter"
+	"bright/internal/tui/value"
 )
+
+//go:embed view.json
+var view []byte
 
 // OpenLink is the action that opens a web address in the browser.
 const OpenLink = "prs.open_link"
+
+const nameX = 5
+
+var text, toned, flag = declarative.Text, declarative.Toned, declarative.Flag
+
+func pick[T any](b bool, t, f T) T {
+	if b {
+		return t
+	}
+	return f
+}
 
 func Spec() page.Spec {
 	key := func(name string, in page.Intent) page.Key {
 		return page.Key{Name: name, Mode: "normal", EndsCount: true, Intent: in}
 	}
-	return page.Spec{New: func() page.Page { return &Page{back: -1, whole: -1} }, KeysFirst: true, Keys: []page.Key{
+	return page.Spec{New: func() page.Page { return newPage() }, KeysFirst: true, Keys: []page.Key{
 		key("enter", page.Command{Name: "open"}),
 		{Name: "esc", Mode: "normal", When: "!counting && !searching", Intent: page.Command{Name: "back"}},
-		key("backspace", page.Command{Name: "back"}),
-		key("R", page.Command{Name: "read"}),
-		key("N", page.Command{Name: "new"}),
+		key("backspace", page.Command{Name: "back"}), key("R", page.Command{Name: "read"}), key("N", page.Command{Name: "new"}),
 	}}
 }
 
-// shown is what was read of a pull request or of one commit.
-type shown struct {
-	key   string
-	in    page.ShowPull
-	views map[string]*filelist.DiffView
-}
-
-// Key is what it is of: the address of the pull request, with #<hash> for one commit.
-func (s *shown) Key() string { return s.key }
-
-// In is what was handed over last.
-func (s *shown) In() page.ShowPull { return s.in }
-
-// View is the diff of one of its files, nil when there is none.
-func (s *shown) View(path string) *filelist.DiffView { return s.views[path] }
-
-// of names the thing before anything was read of it.
-func (s *shown) of(key string) { s.key = key }
-
-func (s *shown) take(in page.ShowPull) {
-	s.key, s.in, s.views = in.Key, in, map[string]*filelist.DiffView{}
-	for path, d := range in.Diffs {
-		v := &filelist.DiffView{}
-		v.Show(d, nil)
-		s.views[path] = v
-	}
-}
-
-// Page keeps which pull request it shows, where the owner is, and what the part at the bottom
-// shows.
+// Page keeps which pull request it shows, where the owner is, and what the bottom diff shows.
 type Page struct {
-	ref     domain.Ref
-	seen    time.Time // when the owner looked last, before this time
-	at, top int
-	height  int
-	width   int
-	whole   int // the comment whose whole text is shown, -1 when none is
-	one     shown
-	commit  shown  // the commit whose files are at the bottom
-	want    string // the hash of the commit that was asked for
-	file    string // the file that is at the bottom, when it is no commit
-	back    int    // the row that esc returns to, -1 when there is none
-	jump    bool   // go to the changes as soon as they are there
-	onlyNew bool
-	fresh   int
-	held    *kept // where it was before an update, until everything is read
+	host                     *declarative.Host
+	ref                      domain.Ref
+	seen                     time.Time
+	whole, fresh, width      int
+	one, commit              page.ShowPull
+	oneKey, want, file, back string
+	oneDiffs, cmtDiffs       map[string]*filelist.DiffView
+	jump, onlyNew            bool
+	held                     json.RawMessage
+	rows                     []row
+	ruler                    *render.Screen
 }
 
-// row is one line of the page. A line with pick is one that the cursor stands on.
 type row struct {
-	kind    string // head, title, cols, file, commit, check, comment, text, diffhead, diff, blank
-	pick    bool
-	text    string
-	tone    string
-	bold    bool
-	file    domain.ChangedFile
-	commit  domain.Commit
-	check   domain.PullCheck
-	comment domain.PullComment
-	view    *filelist.DiffView
-	line    int
-	of      string // of a title: which columns stand below it
+	key, kind string
+	file      domain.ChangedFile
+	commit    domain.Commit
+	check     domain.PullCheck
+	comment   domain.PullComment
+	view      *filelist.DiffView
+	line      int
 }
 
-func (p *Page) record(s page.Snapshot) (domain.Record, bool) { return s.Record(p.ref) }
-
-// commits are the commits with the sign for new: those that came after the owner looked last.
-func (p *Page) commits() (list domain.CommitList, fresh int) {
-	list = p.one.In().Detail.Commits
-	out := make([]domain.Commit, len(list.Commits))
-	for i, c := range list.Commits {
-		c.New = !p.seen.IsZero() && c.At.After(p.seen)
-		if out[i] = c; c.New {
-			fresh++
-		}
-	}
-	list.Commits = out
-	if p.onlyNew && fresh > 0 {
-		list = list.Only(func(c domain.Commit) bool { return c.New })
-	}
-	return list, fresh
-}
-
-// bottom is what the last part shows: the files of a commit, or one file.
-func (p *Page) bottom() (title string, files []domain.ChangedFile, from *shown) {
-	switch {
-	case p.want != "" && p.commit.Key() == p.one.Key()+"#"+p.want:
-		return "commit " + p.want[:min(7, len(p.want))], p.commit.In().Detail.Files.Files, &p.commit
-	case p.want != "":
-		return "commit " + p.want[:min(7, len(p.want))], nil, nil
-	case p.file != "":
-		for _, f := range p.one.In().Detail.Files.Files {
-			if f.Path == p.file {
-				return "", []domain.ChangedFile{f}, &p.one
-			}
-		}
-	}
-	return "", nil, nil
-}
-
-func (p *Page) rows(s page.Snapshot) []row {
-	rec, ok := p.record(s)
-	if !ok {
-		return []row{{kind: "text", text: "This pull request is not in Bright any more.", tone: "muted"}}
-	}
-	d := p.one.In().Detail
-	out := p.head(s, rec)
-	title := func(text, of string) {
-		out = append(out, row{kind: "blank"}, row{kind: "title", text: text, of: of})
-		if of == "commits" { // the list of files has no names of columns when it is narrow
-			out = append(out, row{kind: "cols", of: of})
-		}
-	}
-	if !p.one.In().Known {
-		return append(out, row{kind: "blank"}, row{kind: "text", text: "Files, commits, checks and comments are being read…", tone: "muted"})
-	}
-	files := "FILES  " + strconv.Itoa(d.Files.Count) + "  " + d.Files.LinesText()
-	if len(d.Files.LeftOut) > 0 {
-		files += "   shown: " + strings.Join(d.Files.LeftOut, " · ")
-	}
-	title(files, "files")
-	for _, f := range d.Files.Files {
-		out = append(out, row{kind: "file", pick: true, file: f})
-	}
-	commits, fresh := p.commits()
-	head := "COMMITS  " + strconv.Itoa(commits.Count)
-	switch {
-	case p.onlyNew && fresh > 0:
-		head = fmt.Sprintf("COMMITS  %d new since you looked   N shows all %d", fresh, d.Commits.Count)
-	case fresh > 0:
-		head += fmt.Sprintf("   ● %d new since you looked   N shows only those", fresh)
-	}
-	if len(commits.LeftOut) > 0 {
-		head += "   shown: " + strings.Join(commits.LeftOut, " · ")
-	}
-	title(head, "commits")
-	for _, c := range commits.Commits {
-		out = append(out, row{kind: "commit", pick: true, commit: c})
-	}
-	failed, running := 0, 0
-	for _, c := range d.Checks {
-		switch c.State {
-		case domain.CheckFailed:
-			failed++
-		case domain.CheckRunning:
-			running++
-		}
-	}
-	head = "CHECKS  " + strconv.Itoa(len(d.Checks))
-	if failed > 0 {
-		head += fmt.Sprintf("   %d failed", failed)
-	}
-	if running > 0 {
-		head += fmt.Sprintf("   %d still run", running)
-	}
-	title(head, "")
-	for _, c := range d.Checks { // what failed first
-		if c.State == domain.CheckFailed {
-			out = append(out, row{kind: "check", pick: true, check: c})
-		}
-	}
-	for _, c := range d.Checks {
-		if c.State != domain.CheckFailed {
-			out = append(out, row{kind: "check", pick: true, check: c})
-		}
-	}
-	open := 0
-	for _, c := range d.Comments {
-		if c.Kind == "line" && !c.Resolved {
-			open++
-		}
-	}
-	head = "COMMENTS  " + strconv.Itoa(len(d.Comments))
-	if open > 0 {
-		head += fmt.Sprintf("   %d on lines are open", open)
-	}
-	title(head, "")
-	for i, c := range d.Comments {
-		out = append(out, row{kind: "comment", pick: true, comment: c, line: i})
-		if i == p.whole {
-			for _, line := range wholeText(c.Text, p.width-10) {
-				out = append(out, row{kind: "text", text: "      " + line})
-			}
-		} else if text := domain.OthersText(c.Text); text != "" {
-			out = append(out, row{kind: "text", text: "      " + text, tone: "dim"})
-		}
-	}
-	what, changed, from := p.bottom()
-	switch {
-	case what != "" && from == nil:
-		title("DIFF  "+what+"   its files are being read…", "")
-	case from == nil:
-		title("DIFF   enter on a file or a commit shows its changes here", "")
-	default:
-		if what == "" {
-			what = "one file"
-		}
-		title("DIFF  "+what+"   esc goes back to the row", "")
-		for _, f := range changed {
-			out = append(out, row{kind: "diffhead", pick: true, file: f})
-			v := from.View(f.Path)
-			if v == nil || v.Lines() == 0 {
-				note := "GitHub gives no lines for this file"
-				if v != nil && v.Note() != "" {
-					note = v.Note()
+func newPage() *Page {
+	p := &Page{whole: -1, ruler: render.NewScreen(1, 1)}
+	p.host = declarative.New(declarative.Spec{
+		View: view, Arrange: presenter.NewList, HeadingLines: 1, Gap: 1, MinW: 30, MinH: 4, Read: p.read, Do: p.do,
+		Painters: map[string]declarative.Painter{
+			"headDots": func(at declarative.Place) {
+				if rec, ok := at.Snapshot.Record(p.ref); ok {
+					page.DrawRightDots(at.Canvas.Screen, at.Rect.X+20, at.Rect.X+at.Rect.W, at.Rect.Y, rec, at.Back, at.Canvas.Palette, at.Snapshot)
 				}
-				out = append(out, row{kind: "text", text: "    " + note, tone: "muted"})
-				continue
-			}
-			for i := range v.Lines() {
-				out = append(out, row{kind: "diff", pick: true, view: v, line: i})
-			}
-			if note := v.Note(); note != "" {
-				out = append(out, row{kind: "text", text: "    " + note, tone: "muted"})
-			}
-		}
-	}
-	return out
+			},
+			"commitCols": func(at declarative.Place) {
+				commitlist.Heads(commitlist.Pen{Screen: at.Canvas.Screen, Palette: at.Canvas.Palette, BG: at.Back, Y: at.Rect.Y}, commitlist.Columns(at.Rect.X+nameX, at.Rect.W-nameX-2))
+			},
+			"file": func(at declarative.Place) {
+				if at.Line >= 0 && at.Line < len(p.rows) {
+					filelist.Draw(filelist.Pen{Screen: at.Canvas.Screen, Palette: at.Canvas.Palette, BG: at.Back, Y: at.Rect.Y, Selected: at.Focused}, filelist.Columns(at.Rect.X+nameX-1, at.Rect.W-nameX-1, true), p.rows[at.Line].file, at.Snapshot.Now())
+				}
+			},
+			"commit": func(at declarative.Place) {
+				if at.Line >= 0 && at.Line < len(p.rows) {
+					commitlist.Draw(commitlist.Pen{Screen: at.Canvas.Screen, Palette: at.Canvas.Palette, BG: at.Back, Y: at.Rect.Y, Selected: at.Focused}, commitlist.Columns(at.Rect.X+nameX-1, at.Rect.W-nameX-1), p.rows[at.Line].commit, at.Snapshot.Now())
+				}
+			},
+			"diff": func(at declarative.Place) {
+				if at.Line >= 0 && at.Line < len(p.rows) {
+					p.rows[at.Line].view.DrawLine(at.Canvas, render.Rect{X: at.Rect.X + 1, Y: at.Rect.Y, W: max(1, at.Rect.W-3), H: 1}, p.rows[at.Line].line, at.Rect.Y)
+				}
+			},
+		},
+	})
+	return p
 }
 
-// head is the top of the page: what it is, where it stands, its links, and what was read.
-func (p *Page) head(s page.Snapshot, rec domain.Record) []row {
-	size, _ := s.Record(domain.Ref{Kind: "setting", ID: domain.PullsSizesSetting})
-	need := domain.PullNeedOf(rec, domain.PullSizes(size.StringProp("value")))
-	out := []row{{kind: "head", bold: true, text: domain.OthersText(rec.StringProp("repo")) + " #" + rec.StringProp("number") + "  " + domain.OthersText(rec.Title())}}
-	stands := []string{}
-	if need.Why != "" {
-		stands = append(stands, need.Why)
-	} else {
-		stands = append(stands, rec.StringProp("status"))
-	}
-	if need.Detail != "" {
-		stands = append(stands, domain.OthersText(need.Detail))
-	}
-	if !need.Mine {
-		stands = append(stands, "by "+domain.OthersText(rec.StringProp("author")))
-	}
-	stands = append(stands, domain.OthersText(rec.StringProp("branch"))+" → "+domain.OthersText(rec.StringProp("base")), need.SizeTag+" "+need.Size, "as "+rec.StringProp("account"))
-	out = append(out, row{kind: "head", text: strings.Join(stands, " · "), tone: need.Tone})
-	links := []string{"o opens " + domain.OthersText(rec.StringProp("url"))}
-	if task := s.TaskTitle(rec.StringProp("taskId")); task != "" {
-		links = append(links, "task: "+task)
-	}
-	if tree := rec.StringProp("worktreeId"); tree != "" {
-		links = append(links, "worktree: "+tree)
-	}
-	out = append(out, row{kind: "head", text: strings.Join(links, "   "), tone: "cyan"})
-	in, now := p.one.In(), s.Now()
-	read := row{kind: "head", tone: "muted"}
-	switch {
-	case in.Error != "" && in.Known:
-		read.text, read.tone = "Could not read it again: "+in.Error+". Showing what was read "+domain.Since(in.At, now)+" ago.   R reads again", "crimson"
-	case in.Error != "":
-		read.text, read.tone = "Could not read it: "+in.Error+".   R reads again", "crimson"
-	case in.Asked:
-		read.text = "Reading it from GitHub…"
-	case in.Known:
-		read.text = "Read " + domain.Since(in.At, now) + " ago · only read, nothing is sent · R reads again · a approve asks first"
-		if strings.HasPrefix(read.text, "Read now ago") {
-			read.text = strings.Replace(read.text, "Read now ago", "Read just now", 1)
-		}
-	}
-	out = append(out, read)
-	if text := domain.OthersText(p.one.In().Detail.Text); text != "" {
-		out = append(out, row{kind: "blank"}, row{kind: "text", text: "  " + text, tone: "dim"})
-	}
-	return out
-}
-
-func picks(rows []row) (out []int) {
-	for i, r := range rows {
-		if r.pick {
-			out = append(out, i)
-		}
-	}
-	return out
-}
-
+func (p *Page) WakeAt() time.Time                                { return time.Now().Add(2 * time.Second) }
+func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect { return p.host.Do(in, s) }
+func (p *Page) Draw(c page.Canvas, s page.Snapshot)              { p.width = c.Area.W; p.host.Draw(c, s) }
 func (p *Page) Facts(s page.Snapshot) page.Facts {
-	rows := p.rows(s)
-	f := page.Facts{
-		Cursor: page.Cursor{At: p.at, Size: len(picks(rows)), Chrome: 0, RowHeight: 1},
-		Badge:  page.Badge{Text: "⑂ Pull request", Color: "pink"},
-		Extra:  map[string]string{"pull": p.one.Key(), "fresh": strconv.Itoa(p.fresh)},
-	}
+	f := p.host.Facts(s)
+	f.Badge, f.Extra = page.Badge{Text: "⑂ Pull request", Color: "pink"}, map[string]string{"pull": p.oneKey, "fresh": strconv.Itoa(p.fresh)}
 	if p.want != "" {
-		f.Extra["commit"] = p.one.Key() + "#" + p.want
+		f.Extra["commit"] = p.oneKey + "#" + p.want
 	}
-	if rec, ok := p.record(s); ok {
-		f.Focused, f.HasFocused = rec, true
-		f.Extra["pull"] = rec.StringProp("url")
+	if rec, ok := s.Record(p.ref); ok {
+		f.Focused, f.HasFocused, f.Extra["pull"] = rec, true, rec.StringProp("url")
 	}
-	if at := picks(rows); len(at) > 0 {
-		if r := rows[at[min(p.at, len(at)-1)]]; r.kind == "file" || r.kind == "diffhead" {
-			f.Extra["file"] = r.file.Path
-		}
+	if i, ok := p.host.Current(); ok && i < len(p.rows) && (p.rows[i].kind == "file" || p.rows[i].kind == "diffhead") {
+		f.Extra["file"] = p.rows[i].file.Path
 	}
 	return f
 }
-
-// WakeAt keeps the ages true, and takes in a read that ended meanwhile.
-func (p *Page) WakeAt() time.Time { return time.Now().Add(2 * time.Second) }
-
-func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
-	switch in := in.(type) {
-	case page.OpenRecord:
-		if in.Restore || in.Ref == p.ref {
-			return nil
-		}
-		*p = Page{ref: in.Ref, back: -1, whole: -1, width: p.width}
-		if rec, ok := p.record(s); ok {
-			p.seen = domain.PullTime(rec, "seenAt")
-			p.one.of(rec.StringProp("url"))
-			return []page.Effect{page.Patch{Ref: p.ref, Props: map[string]any{"seenAt": s.Now().UTC().Format(time.RFC3339)}}}
-		}
-	case page.ShowPull:
-		if strings.Contains(in.Key, "#") {
-			p.commit.take(in)
-			p.toDiff(s)
-			p.goBack(s)
-			return nil
-		}
-		p.one.take(in)
-		p.goBack(s)
-	case page.Settle:
-		p.height, p.width = in.H, in.W
-		p.at = max(0, min(p.at, len(picks(p.rows(s)))-1))
-	case page.Select:
-		p.held = nil
-		p.at = max(0, min(in.Index, len(picks(p.rows(s)))-1))
-	case page.Command:
-		p.held = nil
-		return p.command(in, s)
+func (p *Page) Keep(s page.Snapshot) any {
+	if p.ref.IsZero() {
+		return nil
 	}
-	return nil
+	return p.host.Keep(s, text("refKind", p.ref.Kind), text("refId", p.ref.ID), text("seen", p.seen.Format(time.RFC3339Nano)),
+		value.Field{Name: "whole", Value: value.IntOf(p.whole)}, text("commit", p.want), text("file", p.file), text("back", p.back), flag("onlyNew", p.onlyNew))
 }
-
-// toDiff moves to the first line of the part at the bottom, once it is there.
-func (p *Page) toDiff(s page.Snapshot) {
-	if !p.jump {
+func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
+	k := struct {
+		RefKind, RefID, Seen, Commit, File, Back string
+		Whole                                    int
+		OnlyNew                                  bool
+	}{Whole: -1}
+	if !page.ReadKept(raw, &k) || k.RefID == "" {
 		return
 	}
-	rows := p.rows(s)
-	for n, i := range picks(rows) {
-		if rows[i].kind == "diffhead" {
-			p.at, p.jump = n, false
-			p.top = max(0, i-1) // its title at the top of the page
-			return
-		}
+	seen, _ := time.Parse(time.RFC3339Nano, k.Seen)
+	p.ref, p.seen, p.whole, p.want, p.file, p.back, p.onlyNew, p.held = domain.Ref{Kind: k.RefKind, ID: k.RefID}, seen, k.Whole, k.Commit, k.File, k.Back, k.OnlyNew, slices.Clone(raw)
+	if rec, ok := s.Record(p.ref); ok {
+		p.oneKey = rec.StringProp("url")
 	}
+}
+func buildDiffs(in map[string]domain.FileDiff) map[string]*filelist.DiffView {
+	out := make(map[string]*filelist.DiffView, len(in))
+	for path, d := range in {
+		out[path] = &filelist.DiffView{}
+		out[path].Show(d, nil)
+	}
+	return out
+}
+func (p *Page) focusDiff(s page.Snapshot) bool {
+	p.host.Refresh(s)
+	if p.jump && p.host.Focus("diffhead:0") {
+		p.jump = false
+		return true
+	}
+	return false
+}
+
+func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
+	switch in := in.(type) {
+	case page.OpenRecord:
+		if !in.Restore && in.Ref != p.ref {
+			*p = Page{host: p.host, ruler: p.ruler, ref: in.Ref, whole: -1, width: p.width}
+			p.host.Reset()
+			if rec, ok := s.Record(p.ref); ok {
+				p.seen, p.oneKey = domain.PullTime(rec, "seenAt"), rec.StringProp("url")
+				return []page.Effect{page.Patch{Ref: p.ref, Props: map[string]any{"seenAt": s.Now().UTC().Format(time.RFC3339)}}}, true
+			}
+		}
+		return nil, true
+	case page.ShowPull:
+		if strings.Contains(in.Key, "#") {
+			p.commit, p.cmtDiffs = in, buildDiffs(in.Diffs)
+		} else {
+			p.one, p.oneKey, p.oneDiffs = in, in.Key, buildDiffs(in.Diffs)
+		}
+		p.focusDiff(s)
+		if p.held != nil && p.one.Known && (p.want == "" || p.commit.Key == p.oneKey+"#"+p.want) {
+			p.host.Resume(p.held, s)
+			p.held = nil
+		}
+		return nil, true
+	case page.Select:
+		p.held = nil
+	case page.Command:
+		p.held = nil
+		return p.command(in, s), true
+	}
+	return nil, false
 }
 
 func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
-	rows := p.rows(s)
-	at := picks(rows)
 	switch in.Name {
 	case "read":
 		p.fresh++
@@ -395,34 +206,33 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		if _, fresh := p.commits(); fresh == 0 {
 			return []page.Effect{page.Status{Text: "No commit is new since you looked last"}}
 		}
-		p.onlyNew, p.at = !p.onlyNew, 0
+		p.onlyNew = !p.onlyNew
+		p.host.Reset()
 		return nil
 	case "back":
-		if p.back >= 0 {
-			p.at, p.back = p.back, -1
+		if p.back != "" {
+			k := p.back
+			p.back = ""
+			p.host.Focus(k)
 			return nil
 		}
 		return []page.Effect{page.Back{Else: p.ref}}
 	}
-	if in.Name != "open" || len(at) == 0 {
+	i, ok := p.host.Current()
+	if in.Name != "open" || !ok || i >= len(p.rows) {
 		return nil
 	}
-	switch r := rows[at[min(p.at, len(at)-1)]]; r.kind {
-	case "file":
-		p.file, p.want, p.back, p.jump = r.file.Path, "", p.at, true
-		p.toDiff(s)
-	case "commit":
-		p.want, p.file, p.back, p.jump = r.commit.Hash, "", p.at, true
-		p.toDiff(s)
-		if p.jump {
+	switch r := p.rows[i]; r.kind {
+	case "file", "commit":
+		p.file, p.want, p.back, p.jump = pick(r.kind == "file", r.file.Path, ""), pick(r.kind == "commit", r.commit.Hash, ""), r.key, true
+		if !p.focusDiff(s) && r.kind == "commit" {
 			return []page.Effect{page.Status{Text: "Reading the files of commit " + r.commit.Short() + "…"}}
 		}
 	case "check":
-		link := strings.TrimSpace(r.check.URL)
-		if !strings.HasPrefix(link, "https://") && !strings.HasPrefix(link, "http://") {
-			return []page.Effect{page.Status{Text: domain.OthersText(r.check.Name) + ": " + r.check.State + " · GitHub gives no page for this check"}}
+		if link := strings.TrimSpace(r.check.URL); strings.HasPrefix(link, "https://") || strings.HasPrefix(link, "http://") {
+			return []page.Effect{page.Run{Action: OpenLink, Args: map[string]any{"url": link}}}
 		}
-		return []page.Effect{page.Run{Action: OpenLink, Args: map[string]any{"url": link}}}
+		return []page.Effect{page.Status{Text: domain.OthersText(r.check.Name) + ": " + r.check.State + " · GitHub gives no page for this check"}}
 	case "comment":
 		if p.whole == r.line {
 			p.whole = -1
@@ -432,20 +242,155 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 	}
 	return nil
 }
-
-// wholeText is the text of a comment with its own lines, each made safe to draw and broken to
-// the width of the page.
-func wholeText(text string, width int) (out []string) {
-	blank := false
-	for _, line := range strings.Split(text, "\n") {
-		if line = domain.OthersText(line); line == "" {
-			blank = len(out) > 0
-			continue
-		}
-		if blank {
-			out, blank = append(out, ""), false
-		}
-		out = append(out, render.Wrap(line, max(20, width))...)
+func (p *Page) commits() (list domain.CommitList, fresh int) {
+	list = p.one.Detail.Commits
+	list.Commits = slices.Clone(list.Commits)
+	for i := range list.Commits {
+		list.Commits[i].New = !p.seen.IsZero() && list.Commits[i].At.After(p.seen)
+		fresh += pick(list.Commits[i].New, 1, 0)
 	}
-	return out
+	if p.onlyNew && fresh > 0 {
+		list = list.Only(func(c domain.Commit) bool { return c.New })
+	}
+	return list, fresh
+}
+func (p *Page) bottom() (string, []domain.ChangedFile, map[string]*filelist.DiffView) {
+	if p.want != "" {
+		ready := p.commit.Key == p.oneKey+"#"+p.want
+		return "commit " + p.want[:min(7, len(p.want))], pick(ready, p.commit.Detail.Files.Files, nil), pick(ready, p.cmtDiffs, nil)
+	}
+	if i := slices.IndexFunc(p.one.Detail.Files.Files, func(f domain.ChangedFile) bool { return f.Path == p.file }); i >= 0 {
+		return "", []domain.ChangedFile{p.one.Detail.Files.Files[i]}, p.oneDiffs
+	}
+	return "", nil, nil
+}
+func (p *Page) read(s page.Snapshot) declarative.Reading {
+	rec, ok := s.Record(p.ref)
+	if !ok {
+		p.rows = nil
+		return declarative.Reading{Values: func() []value.Field { return []value.Field{flag("missing", true)} }}
+	}
+	d, now, diffHint := p.one.Detail, s.Now(), ""
+	var rows []row
+	var lines []declarative.Line
+	if p.one.Known {
+		add := func(r row, sec, head, note, nTone string, hasCols bool, h int, words []declarative.Word) {
+			rows = append(rows, r)
+			lines = append(lines, declarative.Line{Key: r.key, Section: sec, Heading: true, Height: h, Values: func() []value.Field {
+				return []value.Field{text("kind", r.kind), flag("isDiff", r.kind == "diff"), flag("hasCols", hasCols),
+					sectionWords("sectionHead", head), declarative.Words("lineText", words...), toned("note", note, nTone)}
+			}})
+		}
+		leftOut := func(xs []string) string { return pick(len(xs) > 0, "   shown: "+strings.Join(xs, " · "), "") }
+		fHead := "FILES  " + strconv.Itoa(d.Files.Count) + "  " + d.Files.LinesText() + leftOut(d.Files.LeftOut)
+		for i, f := range d.Files.Files {
+			add(row{key: fmt.Sprintf("file:%d:%s", i, f.Path), kind: "file", file: f}, "files", fHead, "", "", false, 1, nil)
+		}
+		commits, fresh := p.commits()
+		cHead := pick(p.onlyNew && fresh > 0, fmt.Sprintf("COMMITS  %d new since you looked   N shows all %d", fresh, d.Commits.Count),
+			"COMMITS  "+strconv.Itoa(commits.Count)+pick(fresh > 0, fmt.Sprintf("   ● %d new since you looked   N shows only those", fresh), "")) + leftOut(commits.LeftOut)
+		for i, c := range commits.Commits {
+			add(row{key: "commit:" + c.Hash, kind: "commit", commit: c}, "commits", cHead, "", "", i == 0, pick(i == 0, 2, 1), nil)
+		}
+		failed, running := 0, 0
+		for _, c := range d.Checks {
+			failed += pick(c.State == domain.CheckFailed, 1, 0)
+			running += pick(c.State == domain.CheckRunning, 1, 0)
+		}
+		kHead := "CHECKS  " + strconv.Itoa(len(d.Checks)) + pick(failed > 0, fmt.Sprintf("   %d failed", failed), "") + pick(running > 0, fmt.Sprintf("   %d still run", running), "")
+		for _, wantFail := range []bool{true, false} {
+			for i, c := range d.Checks {
+				if (c.State == domain.CheckFailed) == wantFail {
+					add(row{key: fmt.Sprintf("check:%d:%s", i, c.Name), kind: "check", check: c}, "checks", kHead, "", "", false, 1, checkWords(c))
+				}
+			}
+		}
+		open := 0
+		for _, c := range d.Comments {
+			open += pick(c.Kind == "line" && !c.Resolved, 1, 0)
+		}
+		mHead := "COMMENTS  " + strconv.Itoa(len(d.Comments)) + pick(open > 0, fmt.Sprintf("   %d on lines are open", open), "")
+		for i, c := range d.Comments {
+			note, nTone, h := domain.OthersText(c.Text), "dim", pick(domain.OthersText(c.Text) != "", 2, 1)
+			if i == p.whole {
+				wrapped := render.Wrap(note, max(20, p.width-10))
+				note, nTone, h = strings.Join(wrapped, "\n"), "text", 1+len(wrapped)
+			}
+			add(row{key: fmt.Sprintf("comment:%d", i), kind: "comment", comment: c, line: i}, "comments", mHead, note, nTone, false, h, commentWords(c, now))
+		}
+		what, changed, diffs := p.bottom()
+		if diffs == nil {
+			diffHint = pick(what != "", "DIFF  "+what+"   its files are being read…", "DIFF   enter on a file or a commit shows its changes here")
+		} else {
+			dHead := "DIFF  " + cmp.Or(what, "one file") + "   esc goes back to the row"
+			for fi, f := range changed {
+				v := diffs[f.Path]
+				dhWords := []declarative.Word{{Text: filelist.EndOf(f.Path, max(10, p.width-24)), Tone: "text", Bold: true}, {Text: "  " + domain.LinesText(f.Added, f.Removed), Tone: "dim"}}
+				emptyNote := ""
+				if v == nil || v.Lines() == 0 {
+					emptyNote = "GitHub gives no lines for this file"
+					if v != nil {
+						emptyNote = cmp.Or(v.Note(), emptyNote)
+					}
+				}
+				add(row{key: fmt.Sprintf("diffhead:%d", fi), kind: "diffhead", file: f}, "diff", dHead, emptyNote, "muted", false, pick(emptyNote != "", 2, 1), dhWords)
+				for li := 0; v != nil && li < v.Lines(); li++ {
+					note := pick(li == v.Lines()-1, v.Note(), "")
+					add(row{key: fmt.Sprintf("diff:%d:%d", fi, li), kind: "diff", view: v, line: li}, "diff", dHead, note, "muted", false, pick(note != "", 2, 1), nil)
+				}
+			}
+		}
+	}
+	p.rows = rows
+	return declarative.Reading{Lines: lines, Values: func() []value.Field { return p.headValues(s, rec, diffHint) }}
+}
+
+func (p *Page) headValues(s page.Snapshot, rec domain.Record, diffHint string) []value.Field {
+	size, _ := s.Record(domain.Ref{Kind: "setting", ID: domain.PullsSizesSetting})
+	need := domain.PullNeedOf(rec, domain.PullSizes(size.StringProp("value")))
+	nonEmpty := func(xs ...string) []string { return slices.DeleteFunc(xs, func(v string) bool { return v == "" }) }
+	stands := nonEmpty(cmp.Or(need.Why, rec.StringProp("status")), domain.OthersText(need.Detail),
+		pick(!need.Mine, "by "+domain.OthersText(rec.StringProp("author")), ""),
+		domain.OthersText(rec.StringProp("branch"))+" → "+domain.OthersText(rec.StringProp("base")), need.SizeTag+" "+need.Size, "as "+rec.StringProp("account"))
+	task := s.TaskTitle(rec.StringProp("taskId"))
+	links := nonEmpty("o opens "+domain.OthersText(rec.StringProp("url")), pick(task != "", "task: "+task, ""), pick(rec.StringProp("worktreeId") != "", "worktree: "+rec.StringProp("worktreeId"), ""))
+	in, now := p.one, s.Now()
+	readText, readTone := "", "muted"
+	switch {
+	case in.Error != "":
+		readText, readTone = "Could not read it"+pick(in.Known, " again: "+in.Error+". Showing what was read "+domain.Since(in.At, now)+" ago", ": "+in.Error)+".   R reads again", "crimson"
+	case in.Asked:
+		readText = "Reading it from GitHub…"
+	case in.Known:
+		readText = strings.Replace("Read "+domain.Since(in.At, now)+" ago · only read, nothing is sent · R reads again · a approve asks first", "Read now ago", "Read just now", 1)
+	}
+	end := page.DrawRightDots(p.ruler, 20, max(24, p.width-4), -1, rec, 0, render.Palette{}, s)
+	return []value.Field{
+		flag("missing", false), flag("known", in.Known),
+		text("headTitle", domain.OthersText(rec.StringProp("repo"))+" #"+rec.StringProp("number")+"  "+domain.OthersText(rec.Title())),
+		{Name: "dotsW", Value: value.IntOf(max(0, max(24, p.width-4)-end))},
+		toned("headStands", strings.Join(stands, " · "), need.Tone), text("headLinks", strings.Join(links, "   ")),
+		toned("headRead", readText, readTone), text("headBody", domain.OthersText(in.Detail.Text)), sectionWords("diffHint", diffHint),
+	}
+}
+
+func sectionWords(field, raw string) value.Field {
+	name, hint, _ := strings.Cut(raw, "   ")
+	return pick(raw == "", text(field, ""), declarative.Words(field, declarative.Word{Text: name, Tone: "orange", Bold: true}, declarative.Word{Text: pick(hint != "", "   "+hint, ""), Tone: "muted"}))
+}
+func checkWords(c domain.PullCheck) []declarative.Word {
+	sign := cmp.Or(map[string]string{domain.CheckFailed: "✗", domain.CheckRunning: "…", domain.CheckSkipped: "–"}[c.State], "✔")
+	tone := cmp.Or(map[string]string{domain.CheckFailed: "crimson", domain.CheckRunning: "cyan", domain.CheckSkipped: "dim"}[c.State], "emerald")
+	return []declarative.Word{{Text: sign + " ", Tone: tone, Bold: true}, {Text: domain.OthersText(c.Name), Tone: "text"}, {Text: "  " + c.State, Tone: tone}, {Text: pick(c.Note != "", " ("+c.Note+")", ""), Tone: "dim"}}
+}
+func commentWords(cm domain.PullComment, now time.Time) []declarative.Word {
+	sign, tone := pick(cm.Resolved, "✔", "✎"), pick(cm.Resolved, "dim", "gold")
+	out := []declarative.Word{{Text: sign + " ", Tone: tone, Bold: true}, {Text: domain.OthersText(cm.Who), Tone: "violet"}, {Text: "  " + domain.Since(cm.At, now), Tone: "dim"}}
+	if cm.Kind == "line" {
+		return append(out,
+			declarative.Word{Text: "  " + domain.OthersText(cm.Path) + pick(cm.Line > 0, ":"+strconv.Itoa(cm.Line), ""), Tone: "cyan"},
+			declarative.Word{Text: pick(cm.Replies > 0, "  "+strconv.Itoa(cm.Replies)+" more below it", ""), Tone: "dim"},
+			declarative.Word{Text: pick(cm.Resolved, "  resolved", "  open"), Tone: tone})
+	}
+	return append(out, declarative.Word{Text: "  " + cmp.Or(cm.State, cm.Kind), Tone: pick(cm.State == "approved", "emerald", pick(cm.State != "", "orange", "dim"))})
 }

@@ -1,30 +1,48 @@
 // Package coordination is the Coordination page: who works on what in each repo, which files
-// overlap and who has the release turn. The shell reads the boards in the background.
+// overlap and who has the release turn. How it looks is in view.json.
 package coordination
 
 import (
+	"cmp"
+	_ "embed"
+	"encoding/json"
+	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"bright/internal/domain"
 	"bright/internal/page"
-	"bright/internal/page/list"
+	"bright/internal/page/declarative"
+	"bright/internal/render"
+	"bright/internal/tui/presenter"
+	"bright/internal/tui/value"
 )
 
-// refreshEvery is how old a board gets while the page is on the screen.
+//go:embed view.json
+var view []byte
+
 const refreshEvery = 5 * time.Second
 
-// Page keeps the boards as they were last read, and where the cursor is.
+var text, toned, flag = declarative.Text, declarative.Toned, declarative.Flag
+
+func pick[T any](b bool, t, f T) T {
+	if b {
+		return t
+	}
+	return f
+}
+
+// Page keeps the boards as they were last read and the declarative host.
 type Page struct {
-	cursor       list.List
-	boards       []domain.WorkBoard
-	repoID       string
-	problem      string
-	loaded       bool
-	allDone      bool      // also the finished work that a board leaves out at first
-	back         list.Kept // where the cursor was before an update, until the boards are read
-	wake         time.Time
-	lastW, lastH int
+	host                    *declarative.Host
+	boards                  []domain.WorkBoard
+	repoID, problem         string
+	loaded, allDone, tabbed bool
+	width                   int
+	back                    json.RawMessage
+	wake                    time.Time
+	ruler                   *render.Screen
 }
 
 // Spec registers the page.
@@ -32,60 +50,72 @@ func Spec() page.Spec {
 	key := func(name string, in page.Intent) page.Key {
 		return page.Key{Name: name, Mode: "normal", EndsCount: true, Intent: in}
 	}
-	return page.Spec{
-		New: func() page.Page { return &Page{} },
-		Keys: []page.Key{
-			key("enter", page.Command{Name: "open"}),
-			key("a", page.Command{Name: "agent"}),
-			key("t", page.Command{Name: "task"}),
-			key("r", page.Command{Name: "refresh"}),
-			key("o", page.Command{Name: "all_done"}),
-			key("tab", page.Column{Step: 1}),
-			key("backtab", page.Column{Step: -1}),
-			// On a worktree x removes it elsewhere in Bright. This page only reads.
-			{Name: "x", Mode: "normal", When: "noLane", EndsCount: true, Intent: page.Command{Name: "only_reads"}},
-		},
-	}
+	return page.Spec{New: func() page.Page { return newPage() }, Keys: []page.Key{
+		key("enter", page.Command{Name: "open"}), key("a", page.Command{Name: "agent"}),
+		key("t", page.Command{Name: "task"}), key("r", page.Command{Name: "refresh"}),
+		key("o", page.Command{Name: "all_done"}), key("tab", page.Column{Step: 1}), key("backtab", page.Column{Step: -1}),
+		{Name: "x", Mode: "normal", When: "noLane", EndsCount: true, Intent: page.Command{Name: "only_reads"}},
+	}}
 }
 
-// board is the board of the chosen repo, or the first one.
+func newPage() *Page { p := &Page{}; p.ensure(); return p }
+
+func (p *Page) ensure() *declarative.Host {
+	if p.host != nil {
+		return p.host
+	}
+	p.ruler = render.NewScreen(1, 1)
+	p.host = declarative.New(declarative.Spec{
+		View: view, Arrange: presenter.NewList, HeadingLines: 1, Gap: 1, Sticky: true, MinW: 40, MinH: 9, Chrome: 8, Margin: true,
+		Read: p.read, Do: p.do,
+		Painters: map[string]declarative.Painter{
+			"dots": func(at declarative.Place) {
+				page.DrawRightDots(at.Canvas.Screen, at.Rect.X+10, at.Rect.X+at.Rect.W, at.Rect.Y, p.host.Record(at.Line), at.Back, at.Canvas.Palette, at.Snapshot)
+			},
+			"detailDots": func(at declarative.Place) {
+				page.DrawDetailDots(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, p.host.Record(at.Line), at.Back, at.Canvas.Palette, at.Snapshot)
+			},
+		},
+	})
+	return p.host
+}
+
+func (p *Page) WakeAt() time.Time                                { return p.wake }
+func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect { return p.ensure().Do(in, s) }
+func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
+	p.tabbed, p.width = c.Tabbed, c.Area.W
+	p.ensure().Draw(c, s)
+}
+func (p *Page) Keep(s page.Snapshot) any {
+	return p.ensure().Keep(s, text("repo", p.repoID), flag("allDone", p.allDone))
+}
+func (p *Page) Resume(raw json.RawMessage, _ page.Snapshot) {
+	var k struct {
+		Repo    string
+		AllDone bool
+	}
+	if page.ReadKept(raw, &k) {
+		p.repoID, p.allDone, p.back = k.Repo, k.AllDone, slices.Clone(raw)
+	}
+}
 func (p *Page) board() (domain.WorkBoard, int) {
-	i := max(0, slices.IndexFunc(p.boards, func(b domain.WorkBoard) bool { return b.RepoID == p.repoID }))
-	if i >= len(p.boards) {
-		return domain.WorkBoard{}, 0
+	if i := max(0, slices.IndexFunc(p.boards, func(b domain.WorkBoard) bool { return b.RepoID == p.repoID })); i < len(p.boards) {
+		return pick(p.allDone, p.boards[i], p.boards[i].ShortDone()), i
 	}
-	if p.allDone {
-		return p.boards[i], i
-	}
-	return p.boards[i].ShortDone(), i
+	return domain.WorkBoard{}, 0
 }
-
 func (p *Page) focused() (domain.WorkItem, bool) {
-	b, _ := p.board()
-	if len(b.Items) == 0 {
-		return domain.WorkItem{}, false
+	if b, _ := p.board(); len(b.Items) > 0 {
+		if i, ok := p.ensure().Current(); ok && i < len(b.Items) {
+			return b.Items[i], true
+		}
 	}
-	return b.Items[p.cursor.At(len(b.Items))], true
+	return domain.WorkItem{}, false
 }
-
-// WakeAt asks for a redraw when the boards are due again.
-func (p *Page) WakeAt() time.Time { return p.wake }
-
 func (p *Page) Facts(s page.Snapshot) page.Facts {
-	b, _ := p.board()
-	n := len(b.Items)
-	top, bottom := p.cursor.ViewRange(n)
-	f := page.Facts{
-		Cursor: page.Cursor{
-			At: p.cursor.At(n), Size: n, Chrome: 8, RowHeight: 1,
-			ViewTop: top, ViewBottom: bottom, HasViewport: true, InHistory: true,
-		},
-		Badge:   page.Badge{Text: "⇄ Coordination", Color: "cyan"},
-		NewKind: "lane",
-		Extra:   map[string]string{"repo": p.repoID},
-	}
+	f := p.ensure().Facts(s)
+	f.Badge, f.NewKind, f.Extra = page.Badge{Text: "⇄ Coordination", Color: "cyan"}, "lane", map[string]string{"repo": p.repoID}
 	if it, ok := p.focused(); ok {
-		f.Focused, f.HasFocused = s.Record(it.Ref())
 		if it.LaneID == "" {
 			f.Extra["noLane"] = "true"
 		}
@@ -94,71 +124,47 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	return f
 }
 
-func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
-	b, at := p.board()
-	n := len(b.Items)
+func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 	switch in := in.(type) {
 	case page.ReadingBoards:
 		p.wake = time.Time{}
 	case page.ShowBoards:
-		p.show(in, s.Now())
-	case page.Select:
-		p.cursor.Select(in.Index, n)
-	case page.Column:
-		if len(p.boards) > 0 {
-			p.choose(p.boards[(at+in.Step+len(p.boards))%len(p.boards)].RepoID, s.Now())
-		}
-	case page.JumpRoot:
-		p.cursor.Select(list.JumpRootIndex(p.cursor.At(n), n, in.Delta, func(i int) bool {
-			return i == 0 || b.Items[i].Group != b.Items[i-1].Group
-		}), n)
-	case page.Click:
-		switch in.Kind {
-		case "tab":
-			p.choose(in.ID, s.Now())
-		case "row":
-			p.cursor.Select(in.Index, n)
-			if in.Double {
-				return p.command("open", s)
+		p.wake, p.loaded, p.problem = s.Now().Add(refreshEvery), true, ""
+		if in.Err != nil {
+			p.problem = in.Err.Error()
+		} else {
+			p.boards = in.Boards
+			b, _ := p.board()
+			p.repoID = b.RepoID
+			if len(p.back) > 0 {
+				raw := p.back
+				p.back = nil
+				p.host.Resume(raw, s)
 			}
 		}
-	case page.Settle:
-		p.lastW, p.lastH = in.W, in.H
-		p.cursor.SetScrolloff(in.Scrolloff)
+	case page.Column:
+		if _, at := p.board(); len(p.boards) > 0 {
+			p.choose(p.boards[(at+in.Step+len(p.boards))%len(p.boards)].RepoID, s.Now())
+		}
+	case page.Click:
+		if in.Kind == "tab" {
+			p.choose(in.ID, s.Now())
+			return nil, true
+		}
+		return nil, in.Kind != "row"
 	case page.Command:
-		return p.command(in.Name, s)
+		return p.command(in.Name, s), true
+	default:
+		return nil, false
 	}
-	p.settle()
-	return nil
+	return nil, true
 }
-
-func (p *Page) show(in page.ShowBoards, now time.Time) {
-	p.wake, p.loaded, p.problem = now.Add(refreshEvery), true, ""
-	if in.Err != nil {
-		p.problem = in.Err.Error()
-		return
-	}
-	old, had := p.focused()
-	p.boards = in.Boards
-	b, _ := p.board()
-	p.repoID = b.RepoID
-	if had {
-		p.stayOn(old, b)
-	}
-	if p.back != (list.Kept{}) {
-		p.cursor.Return(p.back, len(b.Items), itemID(b))
-		p.back = list.Kept{}
-	}
-}
-
 func (p *Page) choose(repoID string, now time.Time) {
-	if repoID == p.repoID {
-		return
+	if repoID != p.repoID {
+		p.repoID, p.wake = repoID, now
+		p.host.Reset()
 	}
-	p.repoID, p.wake = repoID, now
-	p.cursor.Reset()
 }
-
 func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 	if name == "refresh" {
 		p.wake = s.Now()
@@ -168,65 +174,115 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 	if !ok {
 		return nil
 	}
-	if name == "all_done" {
-		return p.toggleDone(it)
-	}
 	switch name {
+	case "all_done":
+		was, _ := p.board()
+		p.allDone = !p.allDone
+		if b, _ := p.board(); len(b.Items) == len(was.Items) {
+			p.allDone = false
+			return []page.Effect{page.Status{Text: "All work that was finished in the last day is already shown"}}
+		}
 	case "only_reads":
 		return []page.Effect{page.Status{Text: "This page only reads: it does not change or remove worktrees"}}
 	case "open":
 		return []page.Effect{page.Open{Ref: it.Ref()}}
 	case "agent":
-		if !it.PaneOpen {
-			return []page.Effect{page.Status{Text: "This work has no open pane", IsErr: true}}
-		}
-		return []page.Effect{page.Attach{Pane: it.PaneID, OnAgents: true}}
+		return pick(it.PaneOpen, []page.Effect{page.Attach{Pane: it.PaneID, OnAgents: true}}, []page.Effect{page.Status{Text: "This work has no open pane", IsErr: true}})
 	case "task":
-		if it.TaskID == "" {
-			return []page.Effect{page.Status{Text: "This work has no task", IsErr: true}}
+		return pick(it.TaskID != "", []page.Effect{page.Follow{Record: domain.Record{Kind: "task", ID: it.TaskID}}}, []page.Effect{page.Status{Text: "This work has no task", IsErr: true}})
+	}
+	return nil
+}
+
+func (p *Page) read(s page.Snapshot) declarative.Reading {
+	b, at := p.board()
+	now := s.Now()
+	doneHint := pick(b.DoneMore > 0, "o shows all", pick(p.allDone && b.ShortDone().DoneMore > 0, "o shows fewer", ""))
+	lines := make([]declarative.Line, len(b.Items))
+	for i, it := range b.Items {
+		rec, found := s.Record(it.Ref())
+		lines[i] = declarative.Line{Key: it.Ref().String(), Section: string(it.Group), Heading: true, Record: rec,
+			Values: func() []value.Field { return p.itemValues(b, it, rec, found, doneHint, s, now) }}
+	}
+	return declarative.Reading{Lines: lines, Values: func() []value.Field { return p.pageValues(b, at, now) }}
+}
+func (p *Page) pageValues(b domain.WorkBoard, at int, now time.Time) []value.Field {
+	out := []value.Field{flag("tabbed", p.tabbed)}
+	first := pick(len(p.boards)*24 > max(1, p.width-6), at, 0)
+	for i := range min(8, len(p.boards)) {
+		tb := p.boards[(first+i)%len(p.boards)]
+		n := len(tb.Group(domain.WorkNow)) + pick(tb.RepoID == domain.NoRepo, len(tb.Group(domain.WorkPlanned))+len(tb.Group(domain.WorkNobody)), 0)
+		k := fmt.Sprintf("t%d", i)
+		out = append(out, text(k, fmt.Sprintf("%s %d", tb.Repo, n)), text(k+"ID", tb.RepoID), flag(k+"On", tb.RepoID == b.RepoID))
+	}
+	if b.RepoID == domain.NoRepo {
+		out = append(out, declarative.Words("turn", declarative.Word{Text: "No known repo. To link one, run in it: bright coordination report --lane-id ID", Tone: "muted"}))
+	} else if b.RepoID != "" {
+		col := pick(b.Release.Freeable(now), "orange", pick(b.Release.Held(), "emerald", "muted"))
+		txt := b.Release.Text(now) + pick(b.Release.Freeable(now), "  ·  bright coordination free_release frees it", "")
+		out = append(out, declarative.Words("turn", declarative.Word{Text: "Release turn  ", Tone: "muted"}, declarative.Word{Text: txt, Tone: col}))
+	}
+	empty := []string{"No agent works on code now.", "One shows up here when it runs: bright coordination report --title \"...\"", "or when it changes files in a git worktree that Bright knows."}
+	if p.problem != "" {
+		empty = []string{"Could not read the repos: " + p.problem}
+	} else if !p.loaded {
+		empty = []string{"Reading the repos…"}
+	}
+	for i, l := range empty {
+		out = append(out, text(fmt.Sprintf("empty%d", i), l))
+	}
+	return out
+}
+func (p *Page) itemValues(b domain.WorkBoard, it domain.WorkItem, rec domain.Record, found bool, doneHint string, s page.Snapshot, now time.Time) []value.Field {
+	starred, faded := found && s.Starred(rec), it.Group == domain.WorkNobody || it.Group == domain.WorkDone
+	txtTone, dimTone := pick(faded, "muted", "text"), pick(faded, "muted", "dim")
+	stTone, whoTone := pick(faded, "muted", pick(it.Releasing, "amber", it.State())), pick(it.Group == domain.WorkNobody, "orange", pick(faded, "muted", "dim"))
+	what, dotsW := []declarative.Word{{Text: it.Name(), Tone: "orange"}}, 0
+	if it.LaneID != "" {
+		what = []declarative.Word{{Text: strings.Repeat("   ", it.Depth) + it.Name(), Tone: pick(starred, "amber", txtTone), Bold: starred}, {Text: pick(it.Parent != "", "  in "+it.Parent, ""), Tone: "muted"}}
+		if found {
+			dotsW = 60 - page.DrawRightDots(p.ruler, 10, 60, -1, rec, 0, render.Palette{}, s)
 		}
-		return []page.Effect{page.Follow{Record: domain.Record{Kind: "task", ID: it.TaskID}}}
 	}
-	return nil
-}
-
-// toggleDone shows all finished work, or only the first lines of it.
-func (p *Page) toggleDone(on domain.WorkItem) []page.Effect {
-	was, _ := p.board()
-	p.allDone = !p.allDone
-	b, _ := p.board()
-	if len(b.Items) == len(was.Items) {
-		p.allDone = false
-		return []page.Effect{page.Status{Text: "All work that was finished in the last day is already shown"}}
+	files := it.FilesText()
+	filesShort, _, _ := strings.Cut(files, " ")
+	work := it.Name() + pick(it.Parent != "", "  ·  in "+it.Parent, "") + pick(it.TaskID != "", "  ·  task: "+s.TaskTitle(it.TaskID), "")
+	var overs [3]string
+	for i, o := range it.Overlaps {
+		if i == 2 && len(it.Overlaps) > 3 {
+			overs[i] = fmt.Sprintf("and %d more", len(it.Overlaps)-i)
+			break
+		}
+		if i < 3 {
+			name := pick(o.With.Kind == "lane", cmp.Or(o.Name, o.Who), o.Who)
+			overs[i] = pick(o.SameFolder, name+" works in the same folder", name+": "+domain.SomeFiles(o.Files, o.FilesN))
+		}
 	}
-	p.stayOn(on, b)
-	p.settle()
-	return nil
-}
-
-// stayOn keeps the cursor on its line when lines come and go above it.
-func (p *Page) stayOn(old domain.WorkItem, b domain.WorkBoard) {
-	if i := slices.IndexFunc(b.Items, func(it domain.WorkItem) bool { return it.Ref() == old.Ref() }); i >= 0 {
-		p.cursor.Select(i, len(b.Items))
-	}
-}
-
-func (p *Page) settle() {
-	b, _ := p.board()
-	if lay, ok := layoutFor(p.lastW, p.lastH); ok {
-		p.cursor.SettleHeightsWithScrolloff(len(b.Items), lay.rows, p.cursor.Scrolloff(), func(row int, first bool) int {
-			return rowHeight(b.Items, row, first)
-		})
+	dFiles := pick(len(it.Changed) > 0, domain.SomeFiles(it.Changed, it.ChangedN), pick(it.Group != domain.WorkDone, strings.Join(it.Declared, ", "), ""))
+	dots, dotOpts := s.Dots(rec)
+	clean := func(v string) string { return strings.Join(strings.Fields(v), " ") }
+	return []value.Field{
+		flag("starred", starred), flag("noLane", it.LaneID == ""), flag("hasDetailDots", found && len(dots) > 0 && dotOpts.Style != domain.DotStyleOff),
+		text("sectionHead", strings.ToUpper(b.Heading(it.Group))), text("doneHint", pick(it.Group == domain.WorkDone, doneHint, "")),
+		toned("who", whoCell(it, pick(p.width >= 158, 24, pick(p.width >= 118, 18, 12))), whoTone),
+		declarative.Words("what", what...), {Name: "dotsW", Value: value.IntOf(dotsW)},
+		toned("status", it.State(), stTone), toned("branch", it.Branch, dimTone), toned("files", files, dimTone), toned("filesShort", filesShort, dimTone),
+		text("overlap", it.OverlapText()), toned("age", domain.AgeSince(it.UpdatedAt, now), dimTone),
+		text("dWork", clean(work)), text("dWaits", clean(it.WaitingFor)),
+		text("dOver0", clean(overs[0])), text("dOver1", clean(overs[1])), text("dOver2", clean(overs[2])),
+		text("dNote", clean(it.Note)), text("dFiles", clean(dFiles)), text("dFolder", clean(domain.ShortCwd(it.Path))),
+		text("dRepo", clean(pick(it.RepoBy != "", "known from "+it.RepoBy, ""))),
 	}
 }
 
-// rowHeight is one line, and more for a heading above it.
-func rowHeight(items []domain.WorkItem, row int, first bool) int {
-	switch {
-	case first:
-		return 2
-	case row > 0 && row < len(items) && items[row].Group != items[row-1].Group:
-		return 3
+func whoCell(it domain.WorkItem, width int) string {
+	const closed = " (closed)"
+	name, was := strings.CutSuffix(it.Who(), closed)
+	if !was || width < 18 {
+		return name
 	}
-	return 1
+	if room := max(1, width-len(closed)); len([]rune(name)) > room {
+		name = string([]rune(name)[:room-1]) + "…"
+	}
+	return name + closed
 }
