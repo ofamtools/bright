@@ -6,8 +6,6 @@ import (
 	"strings"
 
 	"bright/internal/domain"
-	"bright/internal/render"
-	"bright/internal/vt"
 )
 
 const untitledChecklistLabel = "Untitled checklist"
@@ -166,118 +164,58 @@ func HasCustomStates(states []string) bool {
 	return !strings.EqualFold(states[0], "open") || !strings.EqualFold(states[1], "done")
 }
 
-// StateVisual computes the glyph, semantic color (never pal.Focus), and boundary flags
-// for a state based on its position in the checklist's ordered custom states.
-func StateVisual(state string, states []string, pal render.Palette) (glyph string, col vt.Color, isFinal bool, isFirst bool) {
-	if len(states) == 0 {
-		states = DefaultStates()
-	}
-	idx := StateIndex(state, states)
-	if idx == 0 && len(states) > 1 {
-		return "☐", pal.Muted, false, true
-	}
-	if (len(states) == 1 && idx == 0) || (len(states) > 1 && idx == len(states)-1) {
-		return "☑", pal.Emerald, true, false
-	}
-	if idx < 0 {
-		return "◇", pal.Amber, false, false
-	}
-	lower := strings.ToLower(strings.TrimSpace(state))
-	for _, kw := range []string{"block", "wait", "hold", "fail", "reject", "cancel", "stuck", "error"} {
-		if strings.Contains(lower, kw) {
-			return "◈", pal.Rose, false, false
-		}
-	}
-	glyphs := []string{"◐", "◑", "◈", "◇"}
-	colors := []vt.Color{pal.Cyan, pal.Amber, pal.Violet, pal.Blue}
-	slot := (idx - 1) % len(glyphs)
-	return glyphs[slot], colors[slot], false, false
+// StateGlyph is the mark of a state, and StateColorName its semantic palette token (never
+// "focus"). Both go by the position of the state in the ordered states of its checklist.
+func StateGlyph(state string, states []string) string {
+	glyph, _ := stateLook(state, states)
+	return glyph
 }
 
-// StateColorName returns the semantic palette token name for pickers (never "focus").
 func StateColorName(state string, states []string) string {
-	if len(states) == 0 {
-		states = DefaultStates()
-	}
-	idx := StateIndex(state, states)
-	if idx == 0 && len(states) > 1 {
-		return "muted"
-	}
-	if (len(states) == 1 && idx == 0) || (len(states) > 1 && idx == len(states)-1) {
-		return "emerald"
-	}
-	if idx < 0 {
-		return "amber"
-	}
-	lower := strings.ToLower(strings.TrimSpace(state))
-	for _, kw := range []string{"block", "wait", "hold", "fail", "reject", "cancel", "stuck", "error"} {
-		if strings.Contains(lower, kw) {
-			return "rose"
-		}
-	}
-	names := []string{"cyan", "amber", "violet", "blue"}
-	return names[(idx-1)%len(names)]
+	_, tone := stateLook(state, states)
+	return tone
 }
 
-// orderChecklists sorts checklists deterministically by order, then creation time, then ID.
-func orderChecklists(lists []domain.Record) []domain.Record {
-	out := slices.Clone(lists)
-	slices.SortStableFunc(out, func(a, b domain.Record) int {
-		if c := cmp.Compare(a.IntProp("order"), b.IntProp("order")); c != 0 {
-			return c
+func stateLook(state string, states []string) (glyph, tone string) {
+	idx := StateIndex(state, states)
+	switch {
+	case IsFinalState(state, states):
+		return "☑", "emerald"
+	case idx == 0:
+		return "☐", "muted"
+	case idx < 0:
+		return "◇", "amber"
+	}
+	for _, word := range []string{"block", "wait", "hold", "fail", "reject", "cancel", "stuck", "error"} {
+		if strings.Contains(strings.ToLower(state), word) {
+			return "◈", "rose"
 		}
-		if !a.CreatedAt.Equal(b.CreatedAt) {
-			if a.CreatedAt.Before(b.CreatedAt) {
-				return -1
-			}
-			return 1
+	}
+	slot := (idx - 1) % 4
+	return []string{"◐", "◑", "◈", "◇"}[slot], []string{"cyan", "amber", "violet", "blue"}[slot]
+}
+
+// byOrder sorts by order, then creation time, then ID.
+func byOrder(a, b domain.Record) int {
+	return cmp.Or(cmp.Compare(a.IntProp("order"), b.IntProp("order")), a.CreatedAt.Compare(b.CreatedAt), cmp.Compare(a.ID, b.ID))
+}
+
+// childrenOf groups items by the item that they are in, in the order of items.
+func childrenOf(items []domain.Record) map[string][]domain.Record {
+	children := make(map[string][]domain.Record, len(items))
+	for _, it := range items {
+		if pid := parentID(it); pid != "" && pid != it.ID {
+			children[pid] = append(children[pid], it)
 		}
-		return cmp.Compare(a.ID, b.ID)
-	})
-	return out
+	}
+	return children
 }
 
 // orderItemTree orders a checklist's items in depth-first tree order by parentId and order.
 func orderItemTree(items []domain.Record) []domain.Record {
-	if len(items) <= 1 {
-		return slices.Clone(items)
-	}
-	byID := make(map[string]domain.Record, len(items))
-	for _, it := range items {
-		byID[it.ID] = it
-	}
-	children := make(map[string][]domain.Record, len(items))
-	var roots []domain.Record
-	for _, it := range items {
-		pid := strings.TrimSpace(it.StringProp("parentId"))
-		if pid != "" && pid != it.ID {
-			if _, exists := byID[pid]; exists {
-				children[pid] = append(children[pid], it)
-				continue
-			}
-		}
-		roots = append(roots, it)
-	}
-	sortSiblings := func(list []domain.Record) {
-		slices.SortStableFunc(list, func(a, b domain.Record) int {
-			if c := cmp.Compare(a.IntProp("order"), b.IntProp("order")); c != 0 {
-				return c
-			}
-			if !a.CreatedAt.Equal(b.CreatedAt) {
-				if a.CreatedAt.Before(b.CreatedAt) {
-					return -1
-				}
-				return 1
-			}
-			return cmp.Compare(a.ID, b.ID)
-		})
-	}
-	sortSiblings(roots)
-	for pid := range children {
-		sortSiblings(children[pid])
-	}
-	out := make([]domain.Record, 0, len(items))
-	visited := make(map[string]bool, len(items))
+	sorted := slices.SortedStableFunc(slices.Values(items), byOrder)
+	children, byID := childrenOf(sorted), recordsByID(items)
+	out, visited := make([]domain.Record, 0, len(items)), make(map[string]bool, len(items))
 	var walk func(rec domain.Record)
 	walk = func(rec domain.Record) {
 		if visited[rec.ID] {
@@ -289,14 +227,21 @@ func orderItemTree(items []domain.Record) []domain.Record {
 			walk(ch)
 		}
 	}
-	for _, r := range roots {
-		walk(r)
-	}
-	// Append any cyclic orphans safely so nothing is ever lost.
-	for _, it := range items {
-		if !visited[it.ID] {
+	for _, it := range sorted {
+		if _, inside := byID[parentID(it)]; !inside || parentID(it) == "" || parentID(it) == it.ID {
 			walk(it)
 		}
+	}
+	for _, it := range items { // those that are in each other, so that nothing is ever lost
+		walk(it)
+	}
+	return out
+}
+
+func recordsByID(items []domain.Record) map[string]domain.Record {
+	out := make(map[string]domain.Record, len(items))
+	for _, it := range items {
+		out[it.ID] = it
 	}
 	return out
 }

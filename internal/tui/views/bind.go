@@ -12,6 +12,7 @@ import (
 // binder makes one tree.
 type binder struct {
 	reg     *registry
+	memory  *memory
 	in      BindInput
 	windows map[string]window
 	names   int
@@ -36,7 +37,7 @@ type answer struct {
 }
 
 func (r *registry) Bind(t Template, in BindInput) ViewNode {
-	b := binder{reg: r, in: in, windows: map[string]window{}, names: t.names}
+	b := binder{reg: r, memory: &r.memory, in: in, windows: map[string]window{}, names: t.names}
 	b.bind(&t.root, &scope{item: in.Item, known: r.memory.blank(t.names)})
 	if nodes := r.memory.children(0); len(nodes) != 1 {
 		return ViewNode{ID: value.NodeID(t.root.id), Kind: Box, Children: nodes}
@@ -60,7 +61,7 @@ func (b *binder) row(s *scope, item presenter.ItemPresenter) scope {
 	if s.key != "" {
 		key = s.key + "#" + key
 	}
-	return scope{item: item, facts: item.Facts(), key: key, known: b.reg.memory.blank(b.names)}
+	return scope{item: item, facts: item.Facts(), key: key, known: b.memory.blank(b.names)}
 }
 
 func (b *binder) window(name string) window {
@@ -76,13 +77,21 @@ func (b *binder) window(name string) window {
 }
 
 // each is what a part is repeated for: "rows" the rows in view, "focused:rows" the one with the cursor,
-// "rows.parts" the sides or tabs, and "edit.fields" the fields of a form.
+// "rows.pins" those that are pinned above them, "rows.parts" the sides or tabs, and "edit.fields" the fields
+// of a form.
 func (b *binder) each(from string) []presenter.ItemPresenter {
 	if name, ok := strings.CutPrefix(from, "focused:"); ok {
 		if c, ok := b.in.Collections[name]; ok {
 			if item, ok := c.Focused(); ok {
 				return []presenter.ItemPresenter{item}
 			}
+		}
+		return nil
+	}
+	if name, ok := strings.CutSuffix(from, ".pins"); ok {
+		if c, ok := b.in.Collections[name].(presenter.PinnedPresenter); ok {
+			_, items := c.Pinned(b.in.Heights[name])
+			return items
 		}
 		return nil
 	}
@@ -244,12 +253,12 @@ func (b *binder) node(p *part, s *scope) {
 	case Terminal:
 		n.Content = TerminalCells{}
 	}
-	first := b.reg.memory.waiting()
+	first := b.memory.waiting()
 	for i := range p.children {
 		b.bind(&p.children[i], s)
 	}
-	n.Children = b.reg.memory.children(first)
-	b.reg.memory.push(n)
+	n.Children = b.memory.children(first)
+	b.memory.push(n)
 }
 
 func (b *binder) canvas(name, of string) CanvasOps {
@@ -272,13 +281,13 @@ func (b *binder) runs(p *part, s *scope, style value.Style) *TextRuns {
 	prop, ok := b.arg(p, s, argProp).Text()
 	if !ok {
 		run.Text = b.word(p, s, argText)
-		return b.reg.memory.text(run)
+		return b.memory.text(run)
 	}
 	v, text, tone := b.shown(s, prop)
 	list, ok := v.List()
 	if !ok || !slices.ContainsFunc(list, func(x value.FieldValue) bool { return x.Kind() == value.Object }) {
 		run.Text, run.Style.Tone = text, cmp.Or(style.Tone, tone, "text")
-		return b.reg.memory.text(run)
+		return b.memory.text(run)
 	}
 	out := make([]TextRun, len(list))
 	for i, x := range list {
@@ -286,10 +295,8 @@ func (b *binder) runs(p *part, s *scope, style value.Style) *TextRuns {
 		out[i].Text, tone = x.AsToned()
 		out[i].Style.Tone = cmp.Or(style.Tone, tone, "text")
 		fields, _ := x.Fields()
-		if value.Find(fields, "bold").Holds() {
-			out[i].Style.Weight = "bold"
-		}
+		out[i].Style.Weight = cmp.Or(value.Find(fields, "weight").String(), style.Weight)
 		out[i].Cut = run.Cut || value.Find(fields, "cut").Holds()
 	}
-	return b.reg.memory.text(out...)
+	return b.memory.text(out...)
 }

@@ -1,0 +1,67 @@
+{"ID": "checklists.items", "Shape": "page", "Sources": [{"Name": "rows", "From": "rows"}],
+ "Root": {"use": "box", "args": {"hit": "region", "hitID": "items"}, "children": [
+   {"use": "rows", "when": "!hasList", "args": {"tracks": [1, 1, 1, 1], "pad": [0, 1, 0, 1]}, "children": [
+     {"use": "box"},
+     {"use": "text", "args": {"text": "Create your first checklist with N.", "weight": "bold"}},
+     {"use": "box"},
+     {"use": "text", "args": {"text": "Checklists can be named or left untitled, and each list defines its own custom states (press S).", "tone": "muted", "weight": "italic"}}]},
+   {"use": "rows", "when": "hasList", "args": {"tracks": [1, "auto", 1, "*"]}, "children": [
+     {"use": "grid", "args": {"tracks": ["*8", "auto"], "gap": 1, "pad": [0, 1, 0, 1]}, "children": [
+       {"use": "line", "children": [
+         {"use": "text", "when": "here && live", "args": {"text": "▸ ", "weight": "bold"}},
+         {"use": "text", "args": {"text": "☑ ", "weight": "bold"}},
+         {"use": "text", "args": {"prop": "title", "weight": "bold"}}]},
+       {"use": "text", "args": {"prop": "progress", "weight": "bold"}}]},
+     {"use": "box", "children": [
+       {"use": "box", "args": {"pad": [0, 1, 0, 1]}, "children": [{"use": "text", "args": {"prop": "states"}}]},
+       {"use": "box", "when": "statesEditing && live", "args": {"fill": "surfaceHi", "minH": 2}, "children": [
+         {"use": "grid", "args": {"tracks": [1, "*"]}, "children": [{"use": "text", "args": {"text": "▌", "tone": "focus", "repeat": true, "wrap": true}}]},
+         {"use": "rows", "args": {"tracks": [1, 1], "pad": [0, 1, 0, 2]}, "children": [
+           {"use": "canvas", "args": {"name": "field", "tone": "amber", "weight": "bold"}},
+           {"use": "text", "args": {"text": "e.g. todo, doing, blocked, done · enter save · esc cancel", "tone": "muted", "weight": "italic"}}]}]}]},
+     {"use": "text", "args": {"text": "─", "tone": "border", "repeat": true}},
+     {"use": "box", "children": [
+       {"use": "rows", "when": "rows.empty", "args": {"tracks": [1, 1, 1], "pad": [0, 1, 0, 2]}, "children": [
+         {"use": "box"},
+         {"use": "text", "args": {"text": "No items yet. Press o or enter to add an item.", "tone": "muted", "weight": "italic"}},
+         {"use": "text", "args": {"text": "Press S to customize states for this checklist (e.g. todo, doing, blocked, done).", "tone": "dim"}}]},
+       {"use": "rows", "when": "!rows.empty", "args": {"tracks": ["auto", "*"]}, "children": [
+         {"use": "stack", "children": [
+           {"use": "grid", "each": "rows.pins", "args": {"tracks": [1, 2, "auto", "auto", "auto", "*", "auto", 1], "minH": 1, "hit": "item_row", "fill": "surface"}, "children": [
+             {"use": "text", "args": {"text": "│", "tone": "cyan"}},
+             {"use": "box", "children": [{"use": "star"}]},
+             {"use": "box", "args": {"minW": "indent"}},
+             {"use": "box", "args": {"minW": "foldW"}, "children": [{"use": "text", "when": "kids && folding", "args": {"text": "▾", "tone": "muted"}}]},
+             {"use": "box", "args": {"minW": "markerW"}, "children": [{"use": "text", "args": {"prop": "marker", "weight": {"head": "bold", "!fresh": "bold"}}}]},
+             {"use": "text", "args": {"prop": "name",
+               "tone": {"starred": "amber", "kind==h1 && final": "muted", "kind==h1": "accent", "": "dim"},
+               "weight": {"starred": "bold", "kind==h1": "bold"}}},
+             {"use": "text", "when": "roomy", "args": {"text": " ⇡", "tone": "muted"}},
+             {"use": "box"}]}]},
+         {"use": "outline", "args": {"of": "rows"}, "children": [{"use": "stack", "each": "rows", "children": [
+           {"use": "box", "args": {"minH": "space"}, "children": [
+             {"use": "grid", "when": "space>=3", "args": {"tracks": ["auto", "auto", 1, "*"], "pad": [1, 1, 0, 1]}, "children": [
+               {"use": "text", "when": "divides", "args": {"text": "─── ", "tone": "cyan"}},
+               {"use": "text", "args": {"prop": "done", "tone": "cyan", "weight": "bold"}},
+               {"use": "box"},
+               {"use": "text", "when": "divides", "args": {"text": "─", "tone": "cyan", "repeat": true}}]}]},
+           {"use": "box", "args": {"minH": "lines", "hit": "item_row", "fill": {"active": "focusBg", "focused": "surface"}}, "children": [
+             {"use": "stack", "when": "!blank", "children": [{"use": "box", "args": {"minH": 1, "traits": ["record"]}}]},
+             {"use": "grid", "args": {"tracks": [1, 2, "auto", "auto", "auto", "*", "auto", "auto", 1]}, "children": [
+               {"use": "box", "children": [
+                 {"use": "text", "when": "active", "args": {"text": "▌", "tone": "focus", "repeat": true, "wrap": true}},
+                 {"use": "text", "when": "!active && gutter && !blank", "args": {"prop": "more", "weight": "dim", "repeat": true, "wrap": true}},
+                 {"use": "text", "when": "!active && gutter && !blank", "args": {"prop": "bar", "weight": {"final": "dim", "fresh": "", "": "bold"}}}]},
+               {"use": "box", "children": [{"use": "star"}]},
+               {"use": "box", "args": {"minW": "indent"}},
+               {"use": "box", "args": {"minW": "foldW"}, "children": [
+                 {"use": "text", "when": "kids && folding && folded", "args": {"text": "▸", "tone": "cyan", "weight": "bold"}},
+                 {"use": "text", "when": "kids && folding && !folded", "args": {"text": "▾", "tone": "muted"}}]},
+               {"use": "box", "args": {"minW": "markerW"}, "children": [{"use": "text", "when": "!blank", "args": {"prop": "marker", "weight": {"head": "bold", "!fresh": "bold"}}}]},
+               {"use": "box", "children": [{"use": "canvas", "when": "!blank", "args": {"name": "text",
+                 "tone": {"active && plain": "text", "final": "muted", "starred": "amber", "kind==h1": "accent", "!head && tone==rose": "rose", "": "text"},
+                 "weight": {"active && plain": "", "final && strike": "italic strike", "final": "dim", "active": "bold", "starred": "bold", "head": "bold", "fresh": "", "": "bold"}}}]},
+               {"use": "line", "when": "!blank", "children": [{"use": "text", "when": "badge", "args": {"text": " "}}, {"use": "text", "args": {"prop": "badge", "tone": "cyan", "weight": "bold"}}]},
+               {"use": "line", "when": "!blank", "children": [{"use": "text", "when": "pill", "args": {"text": " "}}, {"use": "text", "args": {"prop": "pill", "weight": {"active": "bold"}}}]},
+               {"use": "box"}]}]}]}]}]}]}]},
+   {"use": "canvas", "args": {"name": "scroll"}}]}}

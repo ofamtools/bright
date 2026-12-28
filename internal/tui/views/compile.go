@@ -131,7 +131,7 @@ func (c *compiler) compile(rec ViewRecord) (Template, []Problem) {
 		out.root = part{use: "box", id: "root", kind: Box, children: all}
 	}
 	names := map[string]int{}
-	out.root.number(names)
+	number(&out.root, names)
 	out.names = len(names)
 	return out, c.problems
 }
@@ -249,8 +249,8 @@ func (l *Layout) set(name string, v value.FieldValue) error {
 	return nil
 }
 
-// setTracks reads tracks such as 16, "auto", "40%", "*" and "*8", which shares what is left but has at least
-// 8 cells. "0/13@90" is none, and 13 in a Grid of at least 90.
+// setTracks reads tracks such as 16, "auto", "40%", "24<40%<38", "*" and "*8", which shares what is left but
+// has at least 8 cells. "0/13@90" is none, and 13 in a Grid of at least 90.
 func (l *Layout) setTracks(list []value.FieldValue) error {
 	froms, all := []int{0}, make([]map[int]Track, len(list))
 	for i, v := range list {
@@ -291,6 +291,13 @@ func (l *Layout) setTracks(list []value.FieldValue) error {
 func readTrack(word string) (Track, error) {
 	if word == "auto" {
 		return Track{Kind: Content}, nil
+	}
+	if ends := strings.Split(word, "<"); len(ends) == 3 {
+		t, err := readTrack(ends[1])
+		least, wrong := strconv.Atoi(ends[0])
+		most, bad := strconv.Atoi(ends[2])
+		t.Min, t.Max = least, most
+		return t, cmp.Or(err, wrong, bad)
 	}
 	t := Track{Kind: Fixed}
 	digits := word

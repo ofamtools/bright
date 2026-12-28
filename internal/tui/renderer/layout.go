@@ -10,18 +10,18 @@ func (*cells) Measure(node views.ViewNode, avail value.Size, _ value.Theme) valu
 }
 
 func (r *cells) Layout(root views.ViewNode, viewport value.Rect, _ value.Theme, focus value.NodeID) LayoutTree {
-	l := layouter{viewport: viewport, focus: focus, boxes: r.boxes[:0]}
-	if l.boxes == nil {
-		l.boxes = make([]placed, 0, 256)
+	memory := r.boxes[:0]
+	if memory == nil {
+		memory = make([]placed, 0, 256)
 	}
-	out := l.tree(&root)
-	r.boxes, r.lent = nil, out.boxes
-	return out
+	l := layouter{viewport: viewport, focus: focus, boxes: memory}
+	r.boxes, r.lent = nil, l.all(&root)
+	return LayoutTree{boxes: r.lent, viewport: viewport}
 }
 
-func (l *layouter) tree(root *views.ViewNode) LayoutTree {
+func (l *layouter) all(root *views.ViewNode) []placed {
 	l.place(root, l.viewport, l.viewport, 0, "")
-	return LayoutTree{boxes: l.boxes, viewport: l.viewport}
+	return l.boxes
 }
 
 // frame is what padding and border take on each side.

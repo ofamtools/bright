@@ -1,0 +1,16 @@
+{"ID": "checklists", "Shape": "page",
+ "Root": {"use": "rows", "args": {"tracks": [1, 1, "*"]}, "children": [
+   {"use": "box", "args": {"fill": "surface"}, "children": [
+     {"use": "grid", "args": {"tracks": ["auto", "auto", "*"], "gap": 2, "pad": [0, 2, 0, 2]}, "children": [
+       {"use": "box", "args": {"fill": "emerald"}, "children": [{"use": "text", "args": {"text": " ☑ CHECKLISTS ", "tone": "bg", "weight": "bold"}}]},
+       {"use": "text", "args": {"prop": "title", "weight": "bold", "maxW": 28}},
+       {"use": "canvas", "args": {"name": "hints", "tone": "muted"}}]}]},
+   {"use": "box"},
+   {"use": "box", "args": {"pad": [0, 1, 0, 1]}, "children": [
+     {"use": "canvas", "when": "!split && onLists", "args": {"name": "lists"}},
+     {"use": "canvas", "when": "!split && !onLists", "args": {"name": "items"}},
+     {"use": "grid", "when": "split", "args": {"tracks": ["24<34%<38", 1, 1, "*"]}, "children": [
+       {"use": "canvas", "args": {"name": "lists"}},
+       {"use": "box"},
+       {"use": "text", "args": {"text": "│", "tone": "border", "repeat": true, "wrap": true}},
+       {"use": "canvas", "args": {"name": "items"}}]}]}]}}

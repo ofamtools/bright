@@ -1,6 +1,9 @@
 package value
 
-import "strconv"
+import (
+	"strconv"
+	"strings"
+)
 
 type Size struct{ W, H int }
 type Rect struct{ X, Y, W, H int }
@@ -21,7 +24,7 @@ func (r Rect) Clip(o Rect) Rect {
 type Style struct {
 	Tone   string
 	Border string // rounded, heavy or empty
-	Weight string // bold, dim, italic, underline, reverse or strike
+	Weight string // bold, dim, italic, underline, reverse, strike, or several of them
 	Fill   string // the token behind the node and what is in it
 }
 
@@ -92,22 +95,26 @@ const (
 )
 
 // Attrs reads Style.Weight.
-func (s Style) Attrs() uint16 {
-	switch s.Weight {
-	case "bold":
-		return Bold
-	case "dim":
-		return Dim
-	case "italic":
-		return Italic
-	case "underline":
-		return Underline
-	case "reverse":
-		return Reverse
-	case "strike":
-		return Strike
+func (s Style) Attrs() (out uint16) {
+	for rest := s.Weight; rest != ""; {
+		word, more, _ := strings.Cut(rest, " ")
+		rest = more
+		switch word {
+		case "bold":
+			out |= Bold
+		case "dim":
+			out |= Dim
+		case "italic":
+			out |= Italic
+		case "underline":
+			out |= Underline
+		case "reverse":
+			out |= Reverse
+		case "strike":
+			out |= Strike
+		}
 	}
-	return 0
+	return out
 }
 
 // Cell is one cell. The rune is 0 in the second cell of a wide rune.

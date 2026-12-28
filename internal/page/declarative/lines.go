@@ -16,10 +16,13 @@ type Line struct {
 	Height  int  // lines that it takes; 0 is one
 	Under   int  // the number of the line that it belongs to, counted from 1; 0 is none
 	Pinned  bool // it shows although that line is closed
-	Above   int  // empty lines that it wants above it, and Below those that it wants below
-	Below   int
-	Record  domain.Record
-	Values  func() []value.Field // asked only while it is in sight
+	// These are for a Spec with Tall: empty lines that it wants above and below it, its height while the cursor
+	// is on it, and the line of a caret in it.
+	Above, Below int
+	Active       func() int
+	Caret        *int
+	Record       domain.Record
+	Values       func() []value.Field // asked only while it is in sight
 }
 
 // lines is the Dataset of a page.
@@ -71,6 +74,16 @@ func (l lines) Value(i int, property string) value.FieldValue {
 		return value.IntOf(line.Above)
 	case "below":
 		return value.IntOf(line.Below)
+	case "active":
+		if line.Active != nil {
+			return value.IntOf(line.Active())
+		}
+		return value.IntOf(line.Height)
+	case "caret":
+		if line.Caret == nil {
+			return value.FieldValue{}
+		}
+		return value.IntOf(*line.Caret)
 	}
 	return value.Find(l.fields(i), property)
 }
@@ -136,14 +149,17 @@ func Toned(name, text, tone string) value.Field {
 
 // Word is a piece of a text that has several colors.
 type Word struct {
-	Text, Tone string
-	Bold, Cut  bool // one that is cut has no "…"
+	Text, Tone, Weight string
+	Bold, Cut          bool // one that is cut has no "…"
 }
 
 func Words(name string, all ...Word) value.Field {
 	out := make([]value.FieldValue, len(all))
 	for i, w := range all {
-		out[i] = value.ObjectOf(Text("text", w.Text), Text("tone", w.Tone), Flag("bold", w.Bold), Flag("cut", w.Cut))
+		if w.Bold {
+			w.Weight = "bold"
+		}
+		out[i] = value.ObjectOf(Text("text", w.Text), Text("tone", w.Tone), Text("weight", w.Weight), Flag("cut", w.Cut))
 	}
 	return value.Field{Name: name, Value: value.ListOf(out...)}
 }

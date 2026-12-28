@@ -23,9 +23,9 @@ type tint struct {
 }
 
 func (r *cells) Paint(tree LayoutTree, region value.Rect, theme value.Theme, focus value.NodeID) value.CellGrid {
-	p := newPainter(region, theme, focus, r.grid)
-	r.grid, r.lentTo = nil, p.grid.Cells
-	return p.paint(tree.layer(0, region))
+	out := newPainter(region, theme, focus, r.grid).paint(tree.layer(0, region))
+	r.grid, r.lentTo = nil, out.Cells
+	return out
 }
 
 func (*cells) PaintLayer(tree LayoutTree, layer int, theme value.Theme, focus value.NodeID) (value.Rect, value.CellGrid) {

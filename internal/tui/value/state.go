@@ -21,17 +21,19 @@ type Order struct {
 
 // RegionState is where the owner is in one region. The host saves it once for all pages.
 type RegionState struct {
-	Cursor   NodeID
-	At       int    // the row of the cursor, for when the row itself is gone
-	Column   string // the focused cell of a table
-	Top      int    // first item in view
-	TopLine  int    // line inside that item, for tall rows
-	Tab      string // the active tab, or the active side of a split
-	Folded   []NodeID
-	Selected []Ref
-	Filter   string
-	Sort     []Order
-	Draft    []Field // unsaved input; Null, Empty and Absent stay apart
+	Cursor    NodeID
+	At        int    // the row of the cursor, for when the row itself is gone
+	Column    string // the focused cell of a table
+	Top       int    // first item in view
+	TopLine   int    // first line in view, for tall rows
+	Settled   NodeID // the row that tall rows were last scrolled for, and its number
+	SettledAt int
+	Tab       string // the active tab, or the active side of a split
+	Folded    []NodeID
+	Selected  []Ref
+	Filter    string
+	Sort      []Order
+	Draft     []Field // unsaved input; Null, Empty and Absent stay apart
 }
 
 // Clone is a copy that shares nothing.
@@ -69,7 +71,7 @@ type UIMotion struct {
 	Kind   MotionKind
 	By     int
 	To     Ref
-	Name   string // a field, a column, a tab, a side, or "section" to move by sections
+	Name   string // a field, a column, a tab, a side, "section" to move by sections, or "lines" to scroll through a tall row first
 	Value  FieldValue
 	Height int // lines the region has; 0 leaves the scroll position alone
 }

@@ -42,12 +42,16 @@ func New() Renderer { return &cells{} }
 // made in their memory. Without it, each of them has memory of its own.
 func Reuse(r Renderer) {
 	if c, ok := r.(*cells); ok {
-		if c.lent != nil {
-			c.boxes, c.lent = c.lent, nil
-		}
-		if c.lentTo != nil {
-			c.grid, c.lentTo = c.lentTo, nil
-		}
+		c.takeBack()
+	}
+}
+
+func (r *cells) takeBack() {
+	if r.lent != nil {
+		r.boxes, r.lent = r.lent, nil
+	}
+	if r.lentTo != nil {
+		r.grid, r.lentTo = r.lentTo, nil
 	}
 }
 
@@ -72,6 +76,7 @@ type Placed struct {
 	Clip   value.Rect // the part of it that shows
 	Layer  int
 	Scope  value.ScopeRef
+	Style  value.Style
 	Canvas string // the name of a Canvas
 	node   *views.ViewNode
 }
@@ -110,7 +115,7 @@ func (t LayoutTree) Boxes() iter.Seq[Placed] {
 			if b.clip.Empty() {
 				continue
 			}
-			p := Placed{node: b.node, Kind: b.node.Kind, Rect: b.rect, Clip: b.clip, Layer: b.z, Scope: b.node.Scope}
+			p := Placed{node: b.node, Kind: b.node.Kind, Rect: b.rect, Clip: b.clip, Layer: b.z, Scope: b.node.Scope, Style: b.node.Style}
 			if ops, ok := b.node.Content.(views.CanvasOps); ok {
 				p.Canvas = ops.Name
 			}

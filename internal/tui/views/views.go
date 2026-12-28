@@ -104,9 +104,11 @@ type registry struct {
 // Reuse says that nobody looks at the trees of v any more, so that the next one is made in their memory.
 func Reuse(v Views) {
 	if r, ok := v.(*registry); ok {
-		r.memory.free()
+		r.free()
 	}
 }
+
+func (r *registry) free() { r.memory.free() }
 
 // New knows the built-in templates, and no source or canvas.
 func New() Views {

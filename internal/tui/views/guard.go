@@ -17,7 +17,7 @@ type term struct {
 }
 
 // number gives each name that a guard below p asks for a number, so that a row looks it up only once.
-func (p *part) number(names map[string]int) {
+func number(p *part, names map[string]int) {
 	ask := func(g guard) {
 		for i := range g {
 			if _, ok := names[g[i].name]; !ok {
@@ -33,7 +33,7 @@ func (p *part) number(names map[string]int) {
 		}
 	}
 	for i := range p.children {
-		p.children[i].number(names)
+		number(&p.children[i], names)
 	}
 }
 
