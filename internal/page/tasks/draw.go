@@ -88,12 +88,7 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 	focused := p.focusedTask(tasks)
 	fr := p.frameOf(r, focused, s)
 	drawHub := func() {
-		c.Screen.AddHit(render.HitZone{
-			Rect:  fr.hub,
-			Scope: "page",
-			Kind:  "region",
-			ID:    "hub",
-		})
+		region(c, fr.hub, "hub")
 		if len(tasks) == 0 {
 			p.drawHubEdge(c, fr.hub, pal.Border, s)
 			p.say(c, fr.hub.X+3, fr.hub.Y+1, fr.hub.W-4, "Select or create a task to inspect its lanes, panes, artifacts and thread.", s)
@@ -108,12 +103,7 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 		drawHub()
 	}
 	r = fr.list
-	c.Screen.AddHit(render.HitZone{
-		Rect:  r,
-		Scope: "page",
-		Kind:  "region",
-		ID:    "tree",
-	})
+	region(c, r, "tree")
 	if len(tasks) == 0 {
 		msg := "No tasks yet. Press o or n to create your first task."
 		if fv.onlyRoots() && !p.todayOnly && s.Search() == "" && p.countOnScreen(views[doneViewIndex].tasks, doneViewIndex, s) > 0 && activeView == 0 {
@@ -159,4 +149,9 @@ func scopeChip(s page.Snapshot, most int) (label, fill string, ok bool) {
 // say is a line that stands where there is nothing to list.
 func (p *Page) say(c page.Canvas, x, y, w int, text string, s page.Snapshot) {
 	p.drawBar(c, x, y, w, "", newBar(w).text(text, "muted", "italic"), s)
+}
+
+// region is a part of the page that a click gives the keys to.
+func region(c page.Canvas, r render.Rect, id string) {
+	c.Screen.AddHit(render.HitZone{Rect: r, Scope: "page", Kind: "region", ID: id})
 }

@@ -371,11 +371,19 @@ func TestDoneSeparatorWhitespaceBothSidesAndStandoutColor(t *testing.T) {
 	// Colliding theme guard: even if a custom theme sets Cyan == Focus, divider never leaks Focus color.
 	customPal := render.DefaultPalette()
 	customPal.Cyan = customPal.Focus
-	scr := render.NewScreen(60, 3)
+	fullSpec, _ := Specs()
+	p, snap := fullSpec.New().(*Page), doneSectionSnap("split")
+	p.Do(page.Settle{W: 140, H: 30}, snap)
+	scr := render.NewScreen(140, 30)
 	scr.BeginFrame(customPal.Bg)
-	drawDoneSectionDivider(scr, 0, 1, 60, 4, customPal.Bg, customPal)
-	for x := range 60 {
-		c := scr.CellAt(x, 1)
+	p.Draw(page.Canvas{Screen: scr, Area: render.Rect{W: 140, H: 30}, Palette: customPal, Live: true}, snap)
+	w := tasksSplitWidth(140, snap)
+	y, _ := findRowInCols(scr, w, "Done (2)")
+	if y < 0 {
+		t.Fatalf("no divider:\n%s", screenPlain(scr))
+	}
+	for x := range w {
+		c := scr.CellAt(x, y)
 		if c.FG == customPal.Focus || c.FG == customPal.FocusBg || c.BG == customPal.Focus || c.BG == customPal.FocusBg {
 			t.Fatalf("divider leaked Focus color under colliding theme at x=%d: %+v", x, c)
 		}
