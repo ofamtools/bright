@@ -474,11 +474,11 @@ func (a *App) shownProject() domain.Ref {
 }
 
 func (a *App) openProjectReview(id string) dispatch.Result {
-	pid := cmp.Or(strings.TrimSpace(id), a.ui.activeProjectID())
+	pid := strings.TrimSpace(id)
 	if rec, ok := a.focusedRecord(); pid == "" && ok && rec.Kind == "project" {
 		pid = rec.ID
 	}
-	if pid == "" {
+	if pid = cmp.Or(pid, a.ui.activeProjectID()); pid == "" {
 		a.openProjectFilterPicker()
 		return dispatch.Result{Message: "Select a project to review"}
 	}

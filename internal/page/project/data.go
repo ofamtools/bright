@@ -31,6 +31,8 @@ type itemRow struct {
 
 type tabCounts struct{ Review, Context, Tracked, Rules, Overview int }
 
+// loadProjectItems reads every noun without the filters of the window: a project shows what is in
+// it, also while the window is filtered to another one.
 func loadProjectItems(s page.Snapshot, projID, tab string) (domain.Record, []itemRow, tabCounts) {
 	var proj domain.Record
 	if s == nil {
@@ -54,7 +56,7 @@ func loadProjectItems(s page.Snapshot, projID, tab string) (domain.Record, []ite
 	var reviewRows, ctxRows, trackedRows, dismissedRows, ruleRows, overviewRows []itemRow
 	seen := map[domain.Ref]bool{}
 	for _, kind := range reviewKinds {
-		for rec := range s.Records(kind) {
+		for _, rec := range s.Find(kind, "") {
 			if rec.BoolProp("archived") || seen[rec.Ref()] || !belongsToProject(s, rec, projID) {
 				continue
 			}
@@ -78,10 +80,13 @@ func loadProjectItems(s page.Snapshot, projID, tab string) (domain.Record, []ite
 			ruleRows = append(ruleRows, buildRuleRow(s, rec))
 		}
 	}
-	for _, spec := range [][2]string{{"dir", "DIRECTORIES"}, {"task", "TASKS"}} {
-		for rec := range s.Records(spec[0]) {
+	for _, part := range []struct {
+		section string
+		records []domain.Record
+	}{{"DIRECTORIES", s.Find("dir", "")}, {"TASKS", s.TaskTree()}} {
+		for _, rec := range part.records {
 			if !rec.BoolProp("archived") && belongsToProject(s, rec, projID) {
-				overviewRows = append(overviewRows, buildItemRow(s, rec, spec[1], false))
+				overviewRows = append(overviewRows, buildItemRow(s, rec, part.section, false))
 			}
 		}
 	}

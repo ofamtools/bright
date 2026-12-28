@@ -455,6 +455,11 @@ func (e *Extractor) persistSignalOpts(
 	if coalesce && opts.typing.isHalf(value) {
 		return CapturedItem{}, false
 	}
+	// The terminal is read again and again. What was captured from it is not checked again: that
+	// reads files and the store. A prompt and a hook can still add to a record.
+	if !opts.fromUserPrompt && props["source"] != "hook" && e.isSeen(seenKey) {
+		return CapturedItem{}, false
+	}
 	chk := review.CheckCapture(ctx, e.store, kind, props, e.resolveProjectIDs(ctx, paneID, taskID))
 	if chk.Ignored {
 		return CapturedItem{}, false
@@ -467,7 +472,7 @@ func (e *Extractor) persistSignalOpts(
 			rec, changed, err := e.promoteExistingArtifact(ctx, chk.Existing, paneID, taskID)
 			return CapturedItem{Ref: rec.Ref(), Kind: rec.Kind, ID: rec.ID, Value: value, UpdateID: rec.ID, Coalesced: true, Source: "user_prompt"}, err == nil && changed
 		}
-		return CapturedItem{Ref: chk.Existing.Ref(), Kind: chk.Existing.Kind, ID: chk.Existing.ID, Value: value, UpdateID: chk.Existing.ID, Coalesced: true}, e.wire(ctx, chk.Existing.Ref(), paneID, taskID)
+		return CapturedItem{Ref: chk.Existing.Ref(), Kind: chk.Existing.Kind, ID: chk.Existing.ID, Value: value, UpdateID: chk.Existing.ID, Coalesced: true, Source: domain.FormatValue(props["captureSource"])}, e.wire(ctx, chk.Existing.Ref(), paneID, taskID)
 	}
 	review.StampCapture(kind, props, chk.ContentHash)
 	now := e.now()

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 
 	"bright/internal/domain"
 	"bright/internal/page"
@@ -33,8 +34,13 @@ type Page struct {
 
 // Spec registers the Project Show & Review page with page-local triage keys and sub-tab cycling.
 func Spec() page.Spec {
+	// A focused dot takes the keys first. The guard goes on each side of an "||", which binds weaker.
 	key := func(name, when string, in page.Intent) page.Key {
-		return page.Key{Name: name, Mode: "normal", When: when, EndsCount: true, Intent: in}
+		sides := strings.Split(when, " || ")
+		for i, side := range sides {
+			sides[i] = strings.TrimSuffix("!dotFocused && "+side, " && ")
+		}
+		return page.Key{Name: name, Mode: "normal", When: strings.Join(sides, " || "), EndsCount: true, Intent: in}
 	}
 	tri := "tab==review || tab==context || tab==tracked"
 	return page.Spec{
@@ -47,7 +53,7 @@ func Spec() page.Spec {
 			key("r", "tab==overview", page.Command{Name: "triage_restore"}),
 			key("space", "tab==rules", page.Command{Name: "toggle_rule"}),
 			key("n", "tab==rules", page.Command{Name: "new_rule"}),
-			key("enter", "", page.Command{Name: "open"}), key("esc", "!counting", page.Command{Name: "back"}),
+			key("enter", "", page.Command{Name: "open"}), key("esc", "!counting && !searching", page.Command{Name: "back"}),
 			key("tab", "", page.Command{Name: "tab", N: 1}), key("backtab", "", page.Command{Name: "tab", N: -1}),
 			key("l", "", page.Command{Name: "tab", N: 1}), key("right", "", page.Command{Name: "tab", N: 1}),
 			key("h", "", page.Command{Name: "tab", N: -1}), key("left", "", page.Command{Name: "tab", N: -1}),
@@ -75,6 +81,14 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f := p.host.Facts(s)
 	f.Badge = page.Badge{Text: "◈ " + cmp.Or(p.project.Title(), "Project Review"), Color: cmp.Or(p.project.StringProp("color"), "cyan")}
 	f.Extra = map[string]string{"tab": p.tab, "shown": p.projectID}
+	if s != nil {
+		if strings.TrimSpace(s.Search()) != "" {
+			f.Extra["searching"] = "true"
+		}
+		if _, on := s.FocusedDot(); on {
+			f.Extra["dotFocused"] = "true"
+		}
+	}
 	if row, ok := p.selected(); ok {
 		f.Focused, f.HasFocused, f.ModeFor = row.Record, true, row.Record.Kind
 	} else if p.project.ID != "" {

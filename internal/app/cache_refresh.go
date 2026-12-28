@@ -134,10 +134,11 @@ func (g *actionGuide) applyMuxLeaderBindings(records []domain.Record) []domain.R
 
 // themeProject is the project whose theme shows: the one that is filtered by, or that is open.
 func (a *App) themeProject() string {
-	if a.ui.onPage(pageShow) {
-		if ref := a.showRef(); ref.Kind == "project" {
-			return ref.ID
-		}
+	if a.ui.onPage(pageShow) && a.showRef().Kind == "project" {
+		return a.showRef().ID
+	}
+	if a.ui.onPage(pageProject) && a.shownProject().ID != "" {
+		return a.shownProject().ID
 	}
 	return a.ui.activeProject()
 }
