@@ -1,26 +1,36 @@
 // Package agents is the Agents page: the live terminals of one task's workspace, or of all
 // tasks, with the task and artifacts of the selected pane in a sidebar. The shell owns the
-// terminals: this page only says where they go.
+// terminals: this page only says where they go. How its chrome looks is in view.json.
 package agents
 
 import (
+	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/declarative"
 	"bright/internal/page/list"
 )
 
 type Page struct {
+	host          *declarative.Host
+	emptySlotHost *declarative.Host
+	sidebarHost   *declarative.Host
+	sideDockHost  *declarative.Host
+	focusListHost *declarative.Host
+	dockHost      *declarative.Host
+
 	task string // the workspace, or "" for all panes
 	// pane and artifact are the selected rows. They keep a row that is out of range for
 	// when its list grows again.
 	pane, artifact   int
-	back             string    // the pane to select once it is listed, after an update
-	stay             string    // the selected pane, listed while it is selected even if it is not active
-	artifacts        list.List // the scroll position of the sidebar
+	back             string // the pane to select once it is listed, after an update
+	stay             string // the selected pane, listed while it is selected even if it is not active
 	lastW, lastH     int
+	scrolloff        int
 	sidebar          bool // the sidebar has the focus, not the terminals
 	zoomed           bool
 	pinnedStages     map[string]string // runId -> pinned stage paneId for single-slot stack
@@ -30,18 +40,50 @@ type Page struct {
 	sideDockOverride int               // 0 follow ui.agents_side_dock, 1 force show, -1 force hide
 	sideDockFocus    bool              // true while focus is inside the side-pane dock
 	sideDockIdx      int               // selected row inside the side-pane dock
+
+	// Per-frame declarative sub-host view state.
+	drawW, drawH     int
+	drawLive         bool
+	emptySlot        emptySlotSpec
+	sidebarPane      page.Pane
+	sidebarArts      []domain.Record
+	sidebarH         int
+	sideDockRows     []sideDockRow
+	sideDockCount    int
+	sideDockFocused  bool
+	sideDockOverflow string
+	focusListRows    []focusListRow
+	dockItems        []dockItem
+}
+
+type kept struct {
+	Task      string            `json:"task,omitempty"`
+	Pane      string            `json:"pane,omitempty"`
+	At        int               `json:"at,omitempty"`
+	Artifact  list.Kept         `json:"artifact"`
+	Sidebar   bool              `json:"sidebar,omitempty"`
+	Zoomed    bool              `json:"zoomed,omitempty"`
+	Stages    map[string]string `json:"stages,omitempty"`
+	Order     map[string]int    `json:"order,omitempty"`
+	NoiseFree map[string]bool   `json:"noiseFree,omitempty"`
+	NoiseAt   map[string]int    `json:"noiseAt,omitempty"`
+	Dock      int               `json:"dock,omitempty"`
+	DockFocus bool              `json:"dockFocus,omitempty"`
+	DockAt    int               `json:"dockAt,omitempty"`
 }
 
 // Spec registers the page and its empty-slot enter key.
 func Spec() page.Spec {
 	return page.Spec{
 		New: func() page.Page {
-			return &Page{
+			p := &Page{
 				pinnedStages:    map[string]string{},
 				paneOrder:       map[string]int{},
 				noiseFree:       map[string]bool{},
 				noiseFreeScroll: map[string]int{},
 			}
+			p.initHosts()
+			return p
 		},
 		Keys: []page.Key{
 			{Name: "enter", Mode: "normal", When: "emptySlot==true", EndsCount: true, Intent: page.Command{Name: "spawn_terminal"}},
@@ -58,6 +100,68 @@ func Spec() page.Spec {
 			{Name: "J", Mode: "normal", When: "focus==terminals && noiseFree==true", EndsCount: true, Intent: page.Command{Name: "noise_free_scroll_down"}},
 			{Name: "K", Mode: "normal", When: "focus==terminals && noiseFree==true", EndsCount: true, Intent: page.Command{Name: "noise_free_scroll_up"}},
 		},
+	}
+}
+
+func (p *Page) Keep(s page.Snapshot) any {
+	sf := p.sidebarHost.Facts(s)
+	k := kept{
+		Task: p.task, Pane: p.back, At: p.pane, Sidebar: p.sidebar, Zoomed: p.zoomed,
+		Stages: p.pinnedStages, Order: p.paneOrder, NoiseFree: p.noiseFree, NoiseAt: p.noiseFreeScroll,
+		Dock: p.sideDockOverride, DockFocus: p.sideDockFocus, DockAt: p.sideDockIdx,
+		Artifact: list.Kept{At: p.artifact, Top: sf.Cursor.ViewTop},
+	}
+	if panes := p.workspacePanes(s); len(panes) > 0 && !p.onEmptySlot(len(panes), p.effectiveLayout(s)) {
+		on := panes[clamp(p.pane, len(panes))]
+		k.Pane = on.Record.ID
+		if arts := p.paneArtifacts(on, s); len(arts) > 0 {
+			k.Artifact.ID = arts[clamp(p.artifact, len(arts))].Ref().String()
+		}
+	}
+	return k
+}
+
+func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
+	var k kept
+	if !page.ReadKept(raw, &k) {
+		return
+	}
+	p.task, p.pane, p.sidebar, p.zoomed = k.Task, max(0, k.At), k.Sidebar, k.Zoomed
+	maps.Copy(p.pinnedStages, k.Stages)
+	maps.Copy(p.paneOrder, k.Order)
+	maps.Copy(p.noiseFree, k.NoiseFree)
+	maps.Copy(p.noiseFreeScroll, k.NoiseAt)
+	p.sideDockOverride, p.sideDockFocus, p.sideDockIdx = max(-1, min(k.Dock, 1)), k.DockFocus, max(0, k.DockAt)
+	p.artifact = max(0, k.Artifact.At)
+	p.back, p.stay = k.Pane, k.Pane
+	p.goBack(s)
+	if panes := p.workspacePanes(s); k.Pane != "" && p.back == "" && len(panes) > 0 {
+		p.sidebarPane = panes[clamp(p.pane, len(panes))]
+		if rawArt, err := json.Marshal(struct {
+			Row list.Kept `json:"row"`
+		}{Row: k.Artifact}); err == nil {
+			p.sidebarHost.Resume(rawArt, s)
+			if i, ok := p.sidebarHost.Current(); ok {
+				p.artifact = i
+			}
+		}
+	}
+}
+
+// goBack selects the pane that was selected before an update. The list of panes can be empty
+// for a moment then, so the page tries until it has one.
+func (p *Page) goBack(s page.Snapshot) {
+	if p.back == "" {
+		return
+	}
+	panes := p.workspacePanes(s)
+	for i, pane := range panes {
+		if pane.Record.ID == p.back {
+			p.pane = i
+		}
+	}
+	if len(panes) > 0 {
+		p.back = ""
 	}
 }
 
@@ -211,11 +315,12 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		}
 	}
 	if p.sidebar {
+		p.sidebarPane = pane
 		arts := p.paneArtifacts(pane, s)
-		vt, vb := p.artifacts.ViewRange(len(arts))
+		sf := p.sidebarHost.Facts(s)
 		f.Cursor = page.Cursor{
 			At: p.artifact, Size: len(arts), Chrome: 10, RowHeight: 1,
-			ViewTop: vt, ViewBottom: vb, HasViewport: true,
+			ViewTop: sf.Cursor.ViewTop, ViewBottom: sf.Cursor.ViewBottom, HasViewport: true,
 		}
 		if len(arts) > 0 {
 			f.Focused = arts[clamp(p.artifact, len(arts))]
@@ -275,9 +380,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Select:
 		if p.sidebar && len(p.workspacePanes(s)) > 0 {
 			p.artifact = in.Index
-			if p.lastW > 0 && p.lastH > 0 {
-				p.settle(page.Settle{W: p.lastW, H: p.lastH, Scrolloff: p.artifacts.Scrolloff()}, s)
-			}
+			p.syncSidebar(s)
 		} else if p.sideDockFocus && p.sideDockVisible(s) && len(p.activeSideDockPanes(s)) > 0 {
 			p.sideDockIdx = in.Index
 		} else {
@@ -482,9 +585,7 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 			arts := p.paneArtifacts(pane, s)
 			if len(arts) > 0 {
 				p.artifact = clamp(in.Index, len(arts))
-				if p.lastW > 0 && p.lastH > 0 {
-					p.settle(page.Settle{W: p.lastW, H: p.lastH, Scrolloff: p.artifacts.Scrolloff()}, s)
-				}
+				p.syncSidebar(s)
 			}
 		}
 	case "term":
@@ -513,7 +614,6 @@ func (p *Page) wheel(in page.Wheel, s page.Snapshot) {
 		}
 	}
 	if in.Kind == "noise_free" || p.isNoiseFree(paneID, s) {
-		// Wheel up has negative Delta -> increase scrollback offset from bottom.
 		p.scrollNoiseFree(paneID, -in.Delta*defaultNoiseFreeScrollStep, s)
 	}
 }
@@ -547,8 +647,8 @@ func (p *Page) settle(size page.Settle, s page.Snapshot) {
 	if size.W > 0 && size.H > 0 {
 		p.lastW, p.lastH = size.W, size.H
 	}
+	p.scrolloff = size.Scrolloff
 	p.settleNoiseFreeScroll(size.W, size.H, s)
-	p.artifacts.SetScrolloff(size.Scrolloff)
 	p.goBack(s)
 	panes := p.workspacePanes(s)
 	layout := p.effectiveLayout(s)
@@ -568,24 +668,22 @@ func (p *Page) settle(size page.Settle, s page.Snapshot) {
 			p.sideDockIdx = len(kids) - 1
 		}
 	}
-	_, side, ok := p.split(size.W, size.H)
-	if !ok || side == 0 || len(panes) == 0 || p.onEmptySlot(len(panes), layout) {
+	p.syncSidebar(s)
+}
+
+func (p *Page) syncSidebar(s page.Snapshot) {
+	_, side, ok := p.split(p.lastW, p.lastH)
+	if !ok || side == 0 {
 		return
 	}
-	pane := panes[clamp(p.pane, len(panes))]
-	n := len(p.paneArtifacts(pane, s))
-	if n == 0 {
+	panes := p.workspacePanes(s)
+	if len(panes) == 0 || p.onEmptySlot(len(panes), p.effectiveLayout(s)) {
 		return
 	}
-	h := size.H - 1
-	lines, _ := taskLines(pane.Task, h, s)
-	_, first := artifactRows(len(lines), h)
-	if first >= h-1 {
-		p.artifacts.Reset()
-		return
-	}
-	p.artifacts.Select(p.artifact, n)
-	p.artifacts.Settle(n, h-1-first)
+	p.sidebarPane = panes[clamp(p.pane, len(panes))]
+	p.sidebarH = p.lastH - 1
+	p.sidebarHost.Do(page.Settle{W: side, H: p.sidebarH, Scrolloff: p.scrolloff}, s)
+	p.sidebarHost.Do(page.Select{Index: p.artifact}, s)
 }
 
 func clamp(i, n int) int { return max(0, min(i, n-1)) }

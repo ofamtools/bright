@@ -6,7 +6,9 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/declarative"
 	"bright/internal/render"
+	"bright/internal/tui/value"
 	"bright/internal/vt"
 
 	"github.com/mattn/go-runewidth"
@@ -29,6 +31,7 @@ type focusStripItem struct {
 	status    string
 	glyph     string
 	glyphW    int
+	tone      string
 	dotCol    vt.Color
 	spec      domain.IndicatorSpec
 	hasSpec   bool
@@ -38,9 +41,6 @@ type focusStripItem struct {
 }
 
 // focusStripMode resolves setting:ui.agents_focus_strip ("dots" | "list" | "off", or bool).
-// When the snapshot carries store settings (real app / seeded store), missing setting defaults
-// to "dots" unless explicitly opted out via Flag; bare layout-only stubs with zero settings
-// stay "off" unless opted in via Flag.
 func focusStripMode(s page.Snapshot) string {
 	if s == nil {
 		return focusStripModeOff
@@ -81,8 +81,6 @@ func parseFocusStripValue(raw any) string {
 			return focusStripModeOff
 		case "list", "full", "expanded":
 			return focusStripModeList
-		case "dots", "dot", "compact", "true", "1", "yes", "on", "":
-			return focusStripModeDots
 		default:
 			return focusStripModeDots
 		}
@@ -105,8 +103,7 @@ func focusStripHeight(mode string, paneCount, bodyH int) int {
 	if mode != focusStripModeList {
 		return 1
 	}
-	avail := max(1, bodyH-minPaneBoxHeight)
-	return min(paneCount, maxListStripRows, avail)
+	return min(paneCount, maxListStripRows, max(1, bodyH-minPaneBoxHeight))
 }
 
 func paneDisplayName(pane page.Pane) string {
@@ -124,75 +121,56 @@ func buildFocusStripItems(panes []page.Pane, maxNameW int, pal render.Palette) [
 	for i, pane := range panes {
 		status := strings.TrimSpace(pane.Record.StringProp("runStatus"))
 		spec, hasSpec := domain.LookupStatusIndicator(status)
-		glyph := "○"
-		dotCol := pal.Muted
+		glyph, tone, dotCol := "○", "muted", pal.Muted
 		if hasSpec {
-			glyph = spec.Glyph
-			dotCol = render.ResolveIndicatorColor(spec.ColorToken, pal)
+			glyph, tone, dotCol = spec.Glyph, spec.ColorToken, render.ResolveIndicatorColor(spec.ColorToken, pal)
 		} else if status != "" {
-			glyph = "●"
-			dotCol = pal.SemanticColor(status)
+			glyph, tone, dotCol = "●", statusTone(status), pal.SemanticColor(status)
 		}
 		if dotCol == pal.Focus || dotCol == pal.FocusBg {
-			dotCol = pal.Cyan
+			dotCol, tone = pal.Cyan, "cyan"
 		}
 		glyphW := max(1, runewidth.StringWidth(glyph))
 		name := paneDisplayName(pane)
-		shortName := render.Truncate(name, maxNameW)
-		label := fmt.Sprintf("%d:%s%s", i+1, domain.WaitingMark(pane.Record), shortName)
+		label := fmt.Sprintf("%d:%s%s", i+1, domain.WaitingMark(pane.Record), render.Truncate(name, maxNameW))
 		labelW := runewidth.StringWidth(label)
 		normStatus := strings.ToLower(status)
-		attention := normStatus == "needs_input" || normStatus == "failed" || normStatus == "error" || normStatus == "blocked"
 		items[i] = focusStripItem{
-			name:      name,
-			label:     label,
-			status:    status,
-			glyph:     glyph,
-			glyphW:    glyphW,
-			dotCol:    dotCol,
-			spec:      spec,
-			hasSpec:   hasSpec,
-			attention: attention,
-			activeW:   1 + glyphW + 1 + labelW + 1,
-			inactiveW: glyphW + 1 + labelW,
+			name: name, label: label, status: status, glyph: glyph, glyphW: glyphW, tone: tone, dotCol: dotCol,
+			spec: spec, hasSpec: hasSpec,
+			attention: normStatus == "needs_input" || normStatus == "failed" || normStatus == "error" || normStatus == "blocked",
+			activeW:   1 + glyphW + 1 + labelW + 1, inactiveW: glyphW + 1 + labelW,
 		}
 	}
 	return items
 }
 
-func (p *Page) drawFocusStrip(c page.Canvas, r render.Rect, panes []page.Pane, active int, mode string, s page.Snapshot) {
+func (p *Page) drawFocusDotsStrip(c page.Canvas, r render.Rect, panes []page.Pane, active int) {
 	if r.W <= 0 || r.H <= 0 || len(panes) == 0 {
 		return
 	}
-	if mode == focusStripModeList {
-		p.drawFocusListStrip(c, r, panes, active, s)
-		return
-	}
-	p.drawFocusDotsStrip(c, r, panes, active)
-}
-
-func (p *Page) drawFocusDotsStrip(c page.Canvas, r render.Rect, panes []page.Pane, active int) {
 	pal := c.Palette
 	stripBG := pal.Bg
 	c.Screen.FillRect(r, ' ', pal.Text, stripBG, 0)
+	put := func(x, lim int, s string, fg, bg vt.Color, a vt.Attr) int {
+		return c.Screen.DrawTruncated(x, r.Y, max(0, lim-x), s, fg, bg, a)
+	}
 
 	n := len(panes)
 	posText := fmt.Sprintf("+/%d", n)
 	if active >= 0 && active < n {
 		posText = fmt.Sprintf("%d/%d", active+1, n)
 	}
-
-	x := r.X + 1
-	maxX := r.X + r.W
+	x, maxX := r.X+1, r.X+r.W
 	if r.W >= 48 {
-		x = c.Screen.DrawText(x, r.Y, maxX-x, "PANES ", pal.Muted, stripBG, vt.AttrBold)
-		x = c.Screen.DrawText(x, r.Y, maxX-x, posText, pal.Cyan, stripBG, vt.AttrBold)
-		x = c.Screen.DrawText(x, r.Y, maxX-x, " │ ", pal.Border, stripBG, 0)
+		x = put(x, maxX, "PANES ", pal.Muted, stripBG, vt.AttrBold)
+		x = put(x, maxX, posText, pal.Cyan, stripBG, vt.AttrBold)
+		x = put(x, maxX, " │ ", pal.Border, stripBG, 0)
 	} else if r.W >= 26 {
-		x = c.Screen.DrawText(x, r.Y, maxX-x, posText, pal.Cyan, stripBG, vt.AttrBold)
-		x = c.Screen.DrawText(x, r.Y, maxX-x, " │ ", pal.Border, stripBG, 0)
+		x = put(x, maxX, posText, pal.Cyan, stripBG, vt.AttrBold)
+		x = put(x, maxX, " │ ", pal.Border, stripBG, 0)
 	} else {
-		x = c.Screen.DrawText(x, r.Y, maxX-x, posText+" ", pal.Cyan, stripBG, vt.AttrBold)
+		x = put(x, maxX, posText+" ", pal.Cyan, stripBG, vt.AttrBold)
 	}
 
 	trackMaxX := maxX - 1
@@ -203,7 +181,6 @@ func (p *Page) drawFocusDotsStrip(c page.Canvas, r render.Rect, panes []page.Pan
 	if trackW < 4 {
 		return
 	}
-
 	maxNameW := 14
 	if trackW < 45 {
 		maxNameW = 8
@@ -211,12 +188,11 @@ func (p *Page) drawFocusDotsStrip(c page.Canvas, r render.Rect, panes []page.Pan
 		maxNameW = 10
 	}
 	items := buildFocusStripItems(panes, maxNameW, pal)
-	anchor := clamp(active, n)
-	winStart, winEnd := dotsStripWindow(items, active, anchor, trackW)
+	winStart, winEnd := dotsStripWindow(items, active, clamp(active, n), trackW)
 
 	limitX := trackMaxX
 	if winStart > 0 {
-		x = c.Screen.DrawText(x, r.Y, limitX-x, "‹ ", pal.Cyan, stripBG, vt.AttrBold)
+		x = put(x, limitX, "‹ ", pal.Cyan, stripBG, vt.AttrBold)
 	}
 	hasRightOverflow := winEnd < n-1
 	if hasRightOverflow {
@@ -232,72 +208,45 @@ func (p *Page) drawFocusDotsStrip(c page.Canvas, r render.Rect, panes []page.Pan
 			x += dotsItemGap
 		}
 		it := items[i]
-		isActive := i == active
-		itemStartX := x
-		dotX := x
-
-		if isActive {
-			pillBG := pal.SurfaceHi
-			labelFG := pal.Cyan
+		itemStartX, dotX := x, x
+		if i == active {
+			pillBG, labelFG := pal.SurfaceHi, pal.Cyan
 			if terminalsFocused {
-				pillBG = pal.FocusBg
-				labelFG = pal.Focus
+				pillBG, labelFG = pal.FocusBg, pal.Focus
 			}
-			if x < limitX {
-				x = c.Screen.DrawText(x, r.Y, 1, " ", labelFG, pillBG, 0)
-			}
+			x = put(x, min(x+1, limitX), " ", labelFG, pillBG, 0)
 			dotX = x
-			if x < limitX {
-				x = c.Screen.DrawText(x, r.Y, limitX-x, it.glyph, it.dotCol, pillBG, vt.AttrBold)
-			}
-			if x < limitX {
-				x = c.Screen.DrawText(x, r.Y, 1, " ", labelFG, pillBG, 0)
-			}
+			x = put(x, limitX, it.glyph, it.dotCol, pillBG, vt.AttrBold)
+			x = put(x, min(x+1, limitX), " ", labelFG, pillBG, 0)
 			labelMax := limitX - x
-			if labelMax > 1 {
-				// Leave 1 cell for trailing pill pad when the full label fits.
-				if runewidth.StringWidth(it.label) < labelMax {
-					labelMax--
-				}
+			if labelMax > 1 && runewidth.StringWidth(it.label) < labelMax {
+				labelMax--
 			}
-			if labelMax > 0 && x < limitX {
-				x = c.Screen.DrawTruncated(x, r.Y, labelMax, it.label, labelFG, pillBG, vt.AttrBold|vt.AttrUnderline)
+			if labelMax > 0 {
+				x = put(x, x+labelMax, it.label, labelFG, pillBG, vt.AttrBold|vt.AttrUnderline)
 			}
-			if x < limitX {
-				x = c.Screen.DrawText(x, r.Y, 1, " ", labelFG, pillBG, 0)
-			}
+			x = put(x, min(x+1, limitX), " ", labelFG, pillBG, 0)
 		} else {
-			x = c.Screen.DrawText(x, r.Y, limitX-x, it.glyph, it.dotCol, stripBG, vt.AttrBold)
-			if x < limitX {
-				x = c.Screen.DrawText(x, r.Y, 1, " ", pal.TextDim, stripBG, 0)
-			}
+			x = put(x, limitX, it.glyph, it.dotCol, stripBG, vt.AttrBold)
+			x = put(x, min(x+1, limitX), " ", pal.TextDim, stripBG, 0)
 			labelFG := pal.TextDim
 			if it.attention {
 				labelFG = pal.Text
 			}
-			if x < limitX {
-				x = c.Screen.DrawTruncated(x, r.Y, limitX-x, it.label, labelFG, stripBG, 0)
-			}
+			x = put(x, limitX, it.label, labelFG, stripBG, 0)
 		}
-
 		if it.hasSpec && dotX < x {
 			c.Screen.RecordIndicator(render.RenderedIndicator{
-				Key:        it.spec.Key,
-				Label:      it.spec.Label,
-				Glyph:      it.glyph,
-				ColorToken: it.spec.ColorToken,
-				Category:   it.spec.Category,
-				Meaning:    it.spec.Meaning,
-				BadgeRect:  render.Rect{X: dotX, Y: r.Y, W: it.glyphW, H: 1},
-				OwnerRect:  render.Rect{X: itemStartX, Y: r.Y, W: max(1, x-itemStartX), H: 1},
-				OwnerRef:   panes[i].Record.Ref(),
-				OwnerLabel: it.name,
+				Key: it.spec.Key, Label: it.spec.Label, Glyph: it.glyph,
+				ColorToken: it.spec.ColorToken, Category: it.spec.Category, Meaning: it.spec.Meaning,
+				BadgeRect: render.Rect{X: dotX, Y: r.Y, W: it.glyphW, H: 1},
+				OwnerRect: render.Rect{X: itemStartX, Y: r.Y, W: max(1, x-itemStartX), H: 1},
+				OwnerRef:  panes[i].Record.Ref(), OwnerLabel: it.name,
 			})
 		}
 	}
-
 	if hasRightOverflow && trackMaxX-2 >= r.X {
-		c.Screen.DrawText(trackMaxX-2, r.Y, 2, " ›", pal.Cyan, stripBG, vt.AttrBold)
+		put(trackMaxX-2, trackMaxX, " ›", pal.Cyan, stripBG, vt.AttrBold)
 	}
 }
 
@@ -328,7 +277,6 @@ func dotsStripWindow(items []focusStripItem, active, anchor, trackW int) (start,
 		}
 		return need <= trackW
 	}
-
 	start, end = anchor, anchor
 	for {
 		grew := false
@@ -347,8 +295,7 @@ func dotsStripWindow(items []focusStripItem, active, anchor, trackW int) (start,
 	return start, end
 }
 
-func (p *Page) drawFocusListStrip(c page.Canvas, r render.Rect, panes []page.Pane, active int, s page.Snapshot) {
-	pal := c.Palette
+func (p *Page) drawFocusListRect(c page.Canvas, r render.Rect, panes []page.Pane, active int, s page.Snapshot) {
 	n := len(panes)
 	rows := min(n, r.H)
 	if rows <= 0 {
@@ -360,124 +307,78 @@ func (p *Page) drawFocusListStrip(c page.Canvas, r render.Rect, panes []page.Pan
 		winStart = max(0, n-rows)
 	}
 	winEnd := min(n, winStart+rows)
-
-	items := buildFocusStripItems(panes, max(12, r.W), pal)
+	items := buildFocusStripItems(panes, max(12, r.W), c.Palette)
 	terminalsFocused := c.Live && !p.sidebar
-
+	counter := fmt.Sprintf("+/%d", n)
+	if active >= 0 && active < n {
+		counter = fmt.Sprintf("%d/%d", active+1, n)
+	}
+	if winStart > 0 {
+		counter += " ↑"
+	}
+	if winEnd < n {
+		counter += " ↓"
+	}
+	hasOver := winStart > 0 || winEnd < n
+	p.focusListRows = make([]focusListRow, 0, winEnd-winStart)
 	for rowIdx := 0; rowIdx < winEnd-winStart; rowIdx++ {
 		i := winStart + rowIdx
-		y := r.Y + rowIdx
-		pane := panes[i]
-		it := items[i]
 		isActive := i == active
-		focused := isActive && terminalsFocused
-		starred := s.Starred(pane.Record)
-
-		bg := pal.Bg
-		switch {
-		case focused:
-			bg = pal.FocusBg
-		case isActive:
-			bg = pal.SurfaceHi
-		case starred:
-			bg = pal.SurfaceHi
-		}
-		c.Screen.FillRect(render.Rect{X: r.X, Y: y, W: r.W, H: 1}, ' ', pal.Text, bg, 0)
-
-		if focused {
-			c.Screen.SetCell(r.X, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
-		} else if isActive {
-			c.Screen.SetCell(r.X, y, vt.Cell{Rune: '▎', FG: pal.Cyan, BG: bg, Width: 1})
-		}
-
-		rightLimit := r.X + r.W - 1
+		cnt := ""
 		if rowIdx == 0 {
-			counter := fmt.Sprintf("+/%d", n)
-			if active >= 0 && active < n {
-				counter = fmt.Sprintf("%d/%d", active+1, n)
-			}
-			if winStart > 0 {
-				counter += " ↑"
-			}
-			if winEnd < n {
-				counter += " ↓"
-			}
-			counterW := runewidth.StringWidth(counter)
-			if rightLimit-counterW > r.X+12 {
-				col := pal.Muted
-				if winStart > 0 || winEnd < n {
-					col = pal.Cyan
+			cnt = counter
+		}
+		p.focusListRows = append(p.focusListRows, focusListRow{
+			pane: panes[i], idx: i, item: items[i], starred: s.Starred(panes[i].Record),
+			active: isActive, focused: isActive && terminalsFocused, counter: cnt, over: hasOver,
+		})
+	}
+	sub := c
+	sub.Area = r
+	p.focusListHost.Draw(sub, s)
+}
+
+func (p *Page) readFocusList(s page.Snapshot) declarative.Reading {
+	lines := make([]declarative.Line, len(p.focusListRows))
+	for i, row := range p.focusListRows {
+		r := row
+		lines[i] = declarative.Line{
+			Key: r.pane.Record.ID,
+			Values: func() []value.Field {
+				taskStr, statusStr := "", ""
+				if r.pane.Task != "" {
+					taskStr = "  ◆ " + s.TaskTitle(r.pane.Task)
 				}
-				c.Screen.DrawText(rightLimit-counterW, y, counterW, counter, col, bg, vt.AttrBold)
-				rightLimit -= counterW + 2
-			}
-		}
-
-		x := c.Screen.DrawStarGutter(r.X+2, y, starred, bg, pal)
-		idxCol, idxAttr := pal.Muted, vt.Attr(0)
-		if focused {
-			idxCol, idxAttr = pal.Focus, vt.AttrBold
-		} else if isActive {
-			idxCol, idxAttr = pal.Cyan, vt.AttrBold
-		}
-		x = c.Screen.DrawText(x, y, rightLimit-x, fmt.Sprintf("%d. ", i+1), idxCol, bg, idxAttr)
-
-		dotX := x
-		if x < rightLimit {
-			x = c.Screen.DrawText(x, y, rightLimit-x, it.glyph, it.dotCol, bg, vt.AttrBold)
-			if x < rightLimit {
-				x = c.Screen.DrawText(x, y, 1, " ", pal.Text, bg, 0)
-			}
-		}
-		if it.hasSpec && dotX < rightLimit {
-			c.Screen.RecordIndicator(render.RenderedIndicator{
-				Key:        it.spec.Key,
-				Label:      it.spec.Label,
-				Glyph:      it.glyph,
-				ColorToken: it.spec.ColorToken,
-				Category:   it.spec.Category,
-				Meaning:    it.spec.Meaning,
-				BadgeRect:  render.Rect{X: dotX, Y: y, W: it.glyphW, H: 1},
-				OwnerRect:  render.Rect{X: r.X, Y: y, W: r.W, H: 1},
-				OwnerRef:   pane.Record.Ref(),
-				OwnerLabel: it.name,
-			})
-		}
-
-		nameFG, nameAttr := render.StarredText(starred, pal.Text, 0, pal)
-		if focused {
-			nameFG, nameAttr = pal.Focus, vt.AttrBold
-		} else if isActive {
-			nameFG, nameAttr = pal.Cyan, vt.AttrBold
-		}
-
-		statusStr := ""
-		if it.status != "" {
-			statusStr = "  " + it.status
-		}
-		taskStr := ""
-		if pane.Task != "" {
-			taskStr = "  ◆ " + s.TaskTitle(pane.Task)
-		}
-
-		avail := rightLimit - x
-		if avail <= 0 {
-			continue
-		}
-		nameW := runewidth.StringWidth(it.name)
-		statusW := runewidth.StringWidth(statusStr)
-		// Keep full pane name dominant while preserving status and task when width allows.
-		nameCap := avail
-		if statusW > 0 && avail > statusW+10 {
-			nameCap = min(nameW, avail-statusW)
-		}
-		x = c.Screen.DrawTruncated(x, y, nameCap, it.name, nameFG, bg, nameAttr)
-
-		if statusStr != "" && x+statusW <= rightLimit {
-			x = c.Screen.DrawText(x, y, rightLimit-x, statusStr, it.dotCol, bg, 0)
-		}
-		if taskStr != "" && rightLimit-x >= 6 {
-			c.Screen.DrawTruncated(x, y, rightLimit-x, taskStr, pal.Amber, bg, 0)
+				if r.item.status != "" {
+					statusStr = "  " + r.item.status
+				}
+				return []value.Field{
+					flagField("rowFocused", r.focused), flagField("isActive", r.active), flagField("starred", r.starred),
+					textField("idx", fmt.Sprintf("%d. ", r.idx+1)), tonedField("glyph", r.item.glyph, r.item.tone),
+					textField("name", r.item.name),
+					flagField("hasStatus", statusStr != ""), tonedField("status", statusStr, r.item.tone),
+					flagField("hasTask", taskStr != ""), textField("task", taskStr),
+					flagField("hasCounter", r.counter != ""), textField("counter", r.counter), flagField("hasOverflow", r.over),
+				}
+			},
 		}
 	}
+	return declarative.Reading{Lines: lines}
+}
+
+func (p *Page) paintFocusListInd(at declarative.Place) {
+	if at.Line < 0 || at.Line >= len(p.focusListRows) {
+		return
+	}
+	r := p.focusListRows[at.Line]
+	if !r.item.hasSpec {
+		return
+	}
+	idxW := runewidth.StringWidth(fmt.Sprintf("%d. ", r.idx+1))
+	at.Canvas.Screen.RecordIndicator(render.RenderedIndicator{
+		Key: r.item.spec.Key, Label: r.item.spec.Label, Glyph: r.item.glyph,
+		ColorToken: r.item.spec.ColorToken, Category: r.item.spec.Category, Meaning: r.item.spec.Meaning,
+		BadgeRect: render.Rect{X: at.Rect.X + 4 + idxW, Y: at.Rect.Y, W: r.item.glyphW, H: 1},
+		OwnerRect: at.Rect, OwnerRef: r.pane.Record.Ref(), OwnerLabel: r.item.name,
+	})
 }

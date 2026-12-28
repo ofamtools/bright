@@ -1,10 +1,14 @@
 // Package helpers is the Helpers page: every AI call that Bright makes by itself, what it was
 // asked, what it answered and what it used. It only shows what the shell hands it.
+// How it looks is in view.json.
 package helpers
 
 import (
 	"cmp"
+	_ "embed"
+	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -12,18 +16,25 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
-	"bright/internal/page/list"
+	"bright/internal/page/declarative"
 	"bright/internal/page/searchbox"
+	"bright/internal/tui/presenter"
+	"bright/internal/tui/value"
 )
+
+//go:embed view.json
+var viewRaw []byte
 
 // The parts of the list that f shows.
 const (
 	showAll    = "all"
 	showAtWork = "at work"
 	showWrong  = "went wrong"
-)
 
-const groupBright = "bright"
+	groupBright = "bright"
+	headLines   = 3 // a blank line, the summary and a blank line
+	left        = 4
+)
 
 // row is one line of the list. A kind without a call that runs has its last call, if any. The
 // first row of a group has the title of the group above it; a hidden group has only that one.
@@ -45,15 +56,27 @@ func keyOf(r row) string {
 	return strconv.FormatInt(r.call.ID, 10)
 }
 
+type kept struct {
+	Row    string          `json:"row,omitempty"`
+	Hidden map[string]bool `json:"hidden,omitempty"`
+	Show   string          `json:"show,omitempty"`
+	Open   int64           `json:"open,omitempty"`
+	Whole  bool            `json:"whole,omitempty"`
+	Scroll int             `json:"scroll,omitempty"`
+}
+
 // Page keeps the chosen line, the hidden groups and the call that is open.
 type Page struct {
+	host     *declarative.Host
+	callHost *declarative.Host
+
 	view   domain.AIOverview
 	loaded bool
 	err    string
 
 	rows   []row
-	cursor list.List
 	at     string // the line that the cursor is on, wherever it goes
+	wantAt string // line to focus after the next refresh
 	hidden map[string]bool
 	show   string
 	search string
@@ -73,7 +96,7 @@ func Spec() page.Spec {
 		return page.Key{Name: name, Mode: "normal", When: when, EndsCount: true, Intent: page.Command{Name: command}}
 	}
 	return page.Spec{
-		New: func() page.Page { return &Page{hidden: map[string]bool{}, show: showAll} },
+		New: func() page.Page { return makePage() },
 		Keys: []page.Key{
 			key("enter", "open", inList), key("l", "open", inList), key("right", "open", inList),
 			key("space", "fold", inList), key("f", "show", inList),
@@ -83,6 +106,60 @@ func Spec() page.Spec {
 		},
 		KeysFirst: true,
 	}
+}
+
+func makePage() *Page {
+	var parts map[string]json.RawMessage
+	if err := json.Unmarshal(viewRaw, &parts); err != nil {
+		panic("helpers view.json: " + err.Error())
+	}
+	p := &Page{hidden: map[string]bool{}, show: showAll}
+	p.host = declarative.New(declarative.Spec{
+		View: parts["list"], Arrange: presenter.NewList, HeadingLines: 1, Gap: 1, Sticky: true,
+		MinW: 40, MinH: 10, Chrome: headLines + 4, Margin: true, Read: p.readList, Do: p.do,
+	})
+	p.callHost = declarative.New(declarative.Spec{
+		View: parts["call"], Arrange: presenter.NewList, MinW: 40, MinH: 10, Chrome: headLines + 2,
+		Read: p.readCall, Do: func(page.Intent, page.Snapshot) ([]page.Effect, bool) { return nil, true },
+	})
+	return p
+}
+
+func (p *Page) Keep(page.Snapshot) any {
+	k := kept{p.at, p.hidden, p.show, p.open, p.whole, p.scroll}
+	if p.back != nil {
+		k.Row, k.Scroll = p.back.Row, p.back.Scroll
+	}
+	return k
+}
+
+func (p *Page) Resume(raw json.RawMessage, _ page.Snapshot) {
+	var k kept
+	if !page.ReadKept(raw, &k) {
+		return
+	}
+	maps.Copy(p.hidden, k.Hidden)
+	if slices.Contains([]string{showAll, showAtWork, showWrong}, k.Show) {
+		p.show = k.Show
+	}
+	p.open, p.whole, p.back = max(0, k.Open), k.Whole, &k
+}
+
+// goBack goes to the row and the line of before an update, once the calls are read.
+func (p *Page) goBack() {
+	if p.back == nil || p.open > 0 && p.call.ID != p.open {
+		return
+	}
+	p.wantAt, p.scroll, p.back = p.back.Row, max(0, p.back.Scroll), nil
+}
+
+func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
+	p.w, p.h = c.Area.W, c.Area.H
+	if p.open > 0 {
+		p.callHost.Draw(c, s)
+		return
+	}
+	p.host.Draw(c, s)
 }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
@@ -98,46 +175,58 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		f.Cursor = page.Cursor{At: p.scroll, Size: p.lastScroll() + 1, RowHeight: 1, Chrome: headLines + 2}
 		return f
 	}
+	hf := p.host.Facts(s)
+	hf.Cursor.InHistory = false
 	f.ModeFor = "*"
-	n := len(p.rows)
-	top, bottom := p.cursor.ViewRange(n)
-	f.Cursor = page.Cursor{At: p.cursor.At(n), Size: n, RowHeight: 1, Chrome: headLines + 4, ViewTop: top, ViewBottom: bottom, HasViewport: true}
+	f.Cursor = hf.Cursor
 	return f
 }
 
 func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
-	var out []page.Effect
+	out := p.host.Do(in, s)
+	if p.wantAt != "" {
+		p.host.Focus(p.wantAt)
+		p.wantAt = ""
+	}
+	p.syncAt()
+	return out
+}
+
+func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 	switch in := in.(type) {
 	case page.ShowHelpers:
 		p.take(in)
+		return nil, true
 	case page.Settle:
 		p.w, p.h = in.W, in.H
-		p.cursor.SetScrolloff(in.Scrolloff)
 		p.search = strings.TrimSpace(s.Search())
 		p.match = domain.CompileFilterMode(searchbox.Mode(s, "*"), p.search)
+		p.scroll = max(0, min(p.scroll, p.lastScroll()))
+		p.callHost.Do(in, s)
 	case page.Select:
-		p.choose(in.Index)
+		if p.open > 0 {
+			p.scroll = max(0, min(in.Index, p.lastScroll()))
+			return nil, true
+		}
 	case page.JumpRoot:
-		n := len(p.rows)
-		p.choose(list.JumpRootIndex(p.cursor.At(n), n, in.Delta, func(i int) bool { return p.rows[i].first }))
+		return nil, p.open > 0
 	case page.Wheel:
 		if p.open > 0 {
-			p.choose(p.scroll + in.Delta)
-		} else {
-			p.choose(p.cursor.At(len(p.rows)) + in.Delta)
+			p.scroll = max(0, min(p.scroll+in.Delta, p.lastScroll()))
+			return nil, true
 		}
 	case page.Click:
-		if in.Kind == "row" {
-			p.choose(in.Index)
-			if in.Double {
-				out = p.command("open")
-			}
-		}
+		return nil, p.open > 0 || in.Kind != "row"
 	case page.Command:
-		out = p.command(in.Name)
+		return p.command(in.Name), true
 	}
-	p.fill(s.Now())
-	return out
+	return nil, false
+}
+
+func (p *Page) syncAt() {
+	if r, ok := p.row(); ok {
+		p.at = keyOf(r)
+	}
 }
 
 func (p *Page) take(in page.ShowHelpers) {
@@ -153,22 +242,14 @@ func (p *Page) take(in page.ShowHelpers) {
 	p.goBack()
 }
 
-func (p *Page) choose(i int) {
-	if p.open > 0 {
-		p.scroll = max(0, min(i, p.lastScroll()))
-		return
-	}
-	p.cursor.Select(i, len(p.rows))
-	if r, ok := p.row(); ok {
-		p.at = keyOf(r)
-	}
-}
-
 func (p *Page) row() (row, bool) {
 	if len(p.rows) == 0 {
 		return row{}, false
 	}
-	return p.rows[p.cursor.At(len(p.rows))], true
+	if i, ok := p.host.Current(); ok && i >= 0 && i < len(p.rows) {
+		return p.rows[i], true
+	}
+	return p.rows[0], true
 }
 
 // focused is the call that a key is about.
@@ -198,9 +279,9 @@ func (p *Page) command(name string) []page.Effect {
 	case "fold":
 		if hasRow {
 			p.hidden[r.group] = !p.hidden[r.group]
-			p.at = ""
+			p.wantAt = ""
 			if p.hidden[r.group] {
-				p.at = "group " + r.group
+				p.wantAt = "group " + r.group
 			}
 		}
 	case "show":
@@ -262,12 +343,6 @@ func (p *Page) fill(now time.Time) {
 			p.rows[i].note = strconv.Itoa(groups[r.group])
 		}
 	}
-	if i := slices.IndexFunc(p.rows, func(r row) bool { return keyOf(r) == p.at }); i >= 0 {
-		p.cursor.Select(i, len(p.rows))
-	} else if r, ok := p.row(); ok {
-		p.at = keyOf(r)
-	}
-	p.cursor.SettleHeights(len(p.rows), p.listLines(), p.rowHeight)
 	p.scroll = max(0, min(p.scroll, p.lastScroll()))
 }
 
@@ -372,4 +447,175 @@ func (p *Page) Found(_ page.Snapshot, match domain.FilterMatcher) ([]int, bool) 
 
 func wrong(c domain.AICall) bool {
 	return c.State == domain.AIFailed || c.State == domain.AIUnfinished
+}
+
+var (
+	textField  = declarative.Text
+	flagField  = declarative.Flag
+	tonedField = declarative.Toned
+)
+
+func (p *Page) readList(s page.Snapshot) declarative.Reading {
+	now := s.Now()
+	p.fill(now)
+	lines := make([]declarative.Line, len(p.rows))
+	for i, line := range p.rows {
+		lines[i] = declarative.Line{
+			Key: keyOf(line), Section: line.group, Heading: !line.hidden,
+			Values: func() []value.Field { return p.rowValues(line, now) },
+		}
+	}
+	return declarative.Reading{Lines: lines, Values: p.listValues}
+}
+
+func (p *Page) listValues() []value.Field {
+	w, _ := p.host.Size()
+	w = cmp.Or(w, p.w)
+	hints := "enter open · space hide · f show: " + p.show + " · / find · a what it is about"
+	if call, ok := p.focused(); ok && call.State == domain.AIRunning {
+		hints = "x stop · " + hints
+	}
+	return []value.Field{flagField("loaded", p.loaded), p.headField(), textField("hints", fit(hints, max(0, w-6)))}
+}
+
+func (p *Page) headField() value.Field {
+	if p.err != "" {
+		return tonedField("head", "It could not be read: "+p.err, "rose")
+	}
+	if !p.loaded {
+		return tonedField("head", "Reading…", "muted")
+	}
+	col := "muted"
+	if p.view.Running > 0 {
+		col = "amber"
+	}
+	more := fmt.Sprintf(" · %s today", plural(p.view.Today, "call"))
+	if p.view.Tokens > 0 {
+		more += " · " + domain.TokenCount(p.view.Tokens) + " tokens"
+	}
+	if p.search != "" {
+		more += " · only “" + p.search + "”"
+	}
+	return declarative.Words("head",
+		declarative.Word{Text: fmt.Sprintf("%d at work", p.view.Running), Tone: col, Bold: true, Cut: true},
+		declarative.Word{Text: more, Tone: "muted"},
+	)
+}
+
+func (p *Page) rowValues(line row, now time.Time) []value.Field {
+	out := []value.Field{
+		flagField("hidden", line.hidden), textField("groupTitle", line.title),
+		textField("groupNote", line.note), textField("groupNoteHidden", line.note+" · hidden"),
+	}
+	if line.hidden {
+		return out
+	}
+	call := line.call
+	sign, signTone := signOf(call.State)
+	name, text := call.Title(), aboutOf(call)
+	if line.kind != "" {
+		sign, signTone, text = p.kindLine(line, now)
+		name = domain.AIKindName(line.kind)
+	}
+	nameTone, textTone := "text", "dim"
+	if line.kind != "" && !p.view.Kind(line.kind).On {
+		nameTone = "muted"
+	} else if line.kind == "" && wrong(call) {
+		textTone = "rose"
+	}
+	took, tokens, started := "", "", ""
+	if line.kind == "" {
+		if d := call.Took(now); d > 0 {
+			took = fmt.Sprintf("%9s", short(d))
+		}
+		if call.Tokens() > 0 {
+			tokens = fmt.Sprintf("%10s", domain.TokenCount(call.Tokens())+" tok")
+		}
+		started = fmt.Sprintf("%8s", call.StartedAt.Local().Format("15:04"))
+	}
+	return append(out,
+		tonedField("sign", sign, signTone), tonedField("name", name, nameTone),
+		textField("model", modelOf(call)), tonedField("text", text, textTone),
+		textField("started", started), textField("tokens", tokens), textField("took", took),
+	)
+}
+
+// kindLine is what a kind of call that does not run now did last.
+func (p *Page) kindLine(line row, now time.Time) (sign, tone, text string) {
+	kind := p.view.Kind(line.kind)
+	last := line.call
+	switch {
+	case !kind.On:
+		return "○", "muted", "is off"
+	case kind.Blocked != "":
+		return "⊘", "rose", "does nothing · " + kind.Blocked
+	case last.ID == 0:
+		return "○", "muted", kind.Note + " · none yet"
+	}
+	sign, tone = signOf(last.State)
+	when := "just now"
+	if age := domain.ShortAge(now.Sub(last.StartedAt)); age != "now" {
+		when = age + " ago"
+	}
+	return sign, tone, fmt.Sprintf("%d today · last %s · %s", kind.Today, when, kind.Note)
+}
+
+// aboutOf is a call in one line: what for, and what came out.
+func aboutOf(c domain.AICall) string {
+	out := cmp.Or(domain.FirstLine(c.Error), c.Result)
+	switch {
+	case c.State == domain.AIStopped:
+		out = "you stopped it"
+	case c.State == domain.AIRunning && c.StopAsked:
+		out = "stopping…"
+	}
+	switch {
+	case out == "":
+		return c.About
+	case wrong(c): // the reason must be readable first
+		return out + " · " + c.About
+	}
+	return c.About + " · " + out
+}
+
+func signOf(state string) (string, string) {
+	switch state {
+	case domain.AIRunning:
+		return "●", "amber"
+	case domain.AIDone:
+		return "✓", "emerald"
+	case domain.AIFailed:
+		return "✗", "rose"
+	case domain.AIUnfinished:
+		return "!", "rose"
+	}
+	return "■", "muted"
+}
+
+func modelOf(c domain.AICall) string { return cmp.Or(c.Model, c.Harness) }
+
+func plural(n int, word string) string {
+	if n == 1 {
+		return "1 " + word
+	}
+	return fmt.Sprintf("%d %ss", n, word)
+}
+
+func short(d time.Duration) string {
+	if d < time.Minute {
+		return fmt.Sprintf("%ds", max(1, int(d.Seconds())))
+	}
+	return fmt.Sprintf("%dm %02ds", int(d.Minutes()), int(d.Seconds())%60)
+}
+
+// fit leaves out the last hints when there is no room for all.
+func fit(hints string, w int) string {
+	for len([]rune(hints)) > w {
+		at := strings.LastIndex(hints, " · ")
+		if at < 0 {
+			break
+		}
+		hints = hints[:at]
+	}
+	return hints
 }

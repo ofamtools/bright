@@ -4,14 +4,16 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/declarative"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"bright/internal/tui/value"
 )
 
 // allLines is more than any text has.
@@ -206,34 +208,79 @@ func (p *Page) callHints() string {
 	return hints
 }
 
-func (p *Page) drawCall(c page.Canvas, now time.Time) {
-	r, pal := c.Area, c.Palette
-	x, y, w := r.X+left, r.Y+1, r.W-left-3
-	call := p.call
-	if call.ID != p.open {
-		c.Screen.DrawTruncated(x, y, w, strings.TrimSpace("Reading… "+p.err), pal.Muted, pal.Bg, 0)
-		return
-	}
-	at := c.Screen.DrawText(x, y, w, call.Title(), pal.Text, pal.Bg, vt.AttrBold) + 3
-	at = c.Screen.DrawText(at, y, x+w-at, modelOf(call), pal.Violet, pal.Bg, 0) + 3
-	_, col := signOf(call.State, pal)
-	c.Screen.DrawTruncated(at, y, x+w-at, howItWent(call, now), col, pal.Bg, 0)
-	about := fmt.Sprintf("For %s. Started by %s, %s.", call.About, call.StartedBy, call.StartedAt.Local().Format("Jan 2 15:04"))
-	if call.Most > 0 {
-		about += fmt.Sprintf(" Helper %d of %d.", call.Nth, call.Most)
-	}
-	c.Screen.DrawTruncated(x, y+1, w, about, pal.Muted, pal.Bg, 0)
-
-	columns := p.columns()
-	top, rows, width := r.Y+headLines+1, p.callLines(), w
-	if len(columns) == 2 {
-		width = w/2 - 3
-		c.Screen.DrawVLine(x+w/2, top, rows, pal.Border, pal.Bg)
-	}
-	for i, column := range columns {
-		for n := 0; n < rows && n+p.scroll < len(column); n++ {
-			drawTextLine(c, column[n+p.scroll], x+i*(w/2+3), top+n, width)
+func (p *Page) readCall(s page.Snapshot) declarative.Reading {
+	now, waiting := s.Now(), p.call.ID != p.open
+	var lines []declarative.Line
+	twoCols := false
+	if !waiting {
+		cols, rows := p.columns(), p.callLines()
+		twoCols = len(cols) == 2
+		count := rows
+		if !twoCols {
+			count = min(rows, max(0, len(cols[0])-p.scroll))
 		}
+		lines = make([]declarative.Line, count)
+		for n := range count {
+			idx := n + p.scroll
+			var l, r textLine
+			if idx < len(cols[0]) {
+				l = cols[0][idx]
+			}
+			if twoCols && idx < len(cols[1]) {
+				r = cols[1][idx]
+			}
+			lines[n] = declarative.Line{
+				Key: strconv.Itoa(n),
+				Values: func() []value.Field {
+					out := textLineFields("l", l)
+					if twoCols {
+						out = append(out, textLineFields("r", r)...)
+					}
+					return out
+				},
+			}
+		}
+	}
+	return declarative.Reading{
+		Lines: lines,
+		Values: func() []value.Field {
+			call := p.call
+			out := []value.Field{
+				flagField("waiting", waiting), flagField("twoCols", twoCols),
+				textField("waitText", strings.TrimSpace("Reading… "+p.err)),
+				textField("hints", fit(p.callHints(), max(0, p.w-6))),
+			}
+			if waiting {
+				return out
+			}
+			_, col := signOf(call.State)
+			about := fmt.Sprintf("For %s. Started by %s, %s.", call.About, call.StartedBy, call.StartedAt.Local().Format("Jan 2 15:04"))
+			if call.Most > 0 {
+				about += fmt.Sprintf(" Helper %d of %d.", call.Nth, call.Most)
+			}
+			return append(out, textField("callTitle", call.Title()), textField("callModel", modelOf(call)),
+				tonedField("callStatus", howItWent(call, now), col), textField("callAbout", about))
+		},
+	}
+}
+
+func textLineFields(prefix string, l textLine) []value.Field {
+	kind := "plain"
+	switch {
+	case l.title != "":
+		kind = "title"
+	case l.label != "" && l.text != "":
+		kind = "kv"
+	case l.label != "":
+		kind = "label"
+	case l.bad:
+		kind = "bad"
+	case l.text == "":
+		kind = "empty"
+	}
+	return []value.Field{
+		textField(prefix+"Kind", kind), textField(prefix+"Title", l.title),
+		textField(prefix+"Note", l.note), textField(prefix+"Label", l.label), textField(prefix+"Text", l.text),
 	}
 }
 
@@ -250,22 +297,4 @@ func howItWent(c domain.AICall, now time.Time) string {
 		return "failed after " + took
 	}
 	return "never finished"
-}
-
-func drawTextLine(c page.Canvas, l textLine, x, y, w int) {
-	pal := c.Palette
-	switch {
-	case l.title != "":
-		end := c.Screen.DrawText(x, y, w, l.title, pal.Cyan, pal.Bg, vt.AttrBold)
-		c.Screen.DrawTruncated(end+2, y, x+w-end-2, l.note, pal.Muted, pal.Bg, 0)
-	case l.label != "" && l.text != "":
-		c.Screen.DrawText(x, y, 8, l.label, pal.Muted, pal.Bg, 0)
-		c.Screen.DrawTruncated(x+9, y, w-9, l.text, pal.TextDim, pal.Bg, 0)
-	case l.label != "":
-		c.Screen.DrawTruncated(x, y, w, l.label, pal.Muted, pal.Bg, 0)
-	case l.bad:
-		c.Screen.DrawTruncated(x, y, w, l.text, pal.Rose, pal.Bg, 0)
-	default:
-		c.Screen.DrawTruncated(x, y, w, l.text, pal.Text, pal.Bg, 0)
-	}
 }

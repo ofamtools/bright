@@ -179,12 +179,16 @@ func TestAgentsArtifactsScrolloffWiredInSettle(t *testing.T) {
 	p.Do(Sidebar(), s)
 	p.Do(page.Settle{W: 120, H: 24, Scrolloff: 3}, s)
 	ap := p.(*Page)
-	if got := ap.artifacts.Scrolloff(); got != 3 {
+	if got := ap.scrolloff; got != 3 {
 		t.Fatalf("artifacts scrolloff = %d, want 3", got)
 	}
-	// Select preserves scrolloff when re-settling.
+	// Select preserves scrolloff when re-settling and keeps margin below the cursor.
 	p.Do(page.Select{Index: 10}, s)
-	if got := ap.artifacts.Scrolloff(); got != 3 {
+	if got := ap.scrolloff; got != 3 {
 		t.Fatalf("artifacts scrolloff after Select = %d, want 3", got)
+	}
+	c := p.Facts(s).Cursor
+	if c.ViewBottom < 13 {
+		t.Fatalf("expected scrolloff=3 margin below index 10, got ViewTop=%d ViewBottom=%d", c.ViewTop, c.ViewBottom)
 	}
 }
