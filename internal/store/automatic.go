@@ -3,15 +3,17 @@ package store
 import (
 	"context"
 
+	"bright/internal/callerpane"
 	"bright/internal/domain"
 )
 
 type automaticKey struct{}
 
 // Automatic marks writes made with the returned context as Bright's own bookkeeping. They stay
-// in the ledger and in a record's history, but Undo steps over them.
+// in the ledger and in a record's history, but Undo steps over them,
+// and they belong to no pane.
 func Automatic(ctx context.Context) context.Context {
-	return context.WithValue(ctx, automaticKey{}, true)
+	return context.WithValue(callerpane.Without(ctx), automaticKey{}, true)
 }
 
 func markAutomatic(ctx context.Context, payload map[string]any) {

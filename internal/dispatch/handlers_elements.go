@@ -202,7 +202,7 @@ func (d *Dispatcher) createQuestionRecord(ctx context.Context, item, outer map[s
 	if err != nil {
 		return domain.Record{}, err
 	}
-	d.attachQuestionRelations(ctx, rec, taskID, paneID, "", parseStringListArg(outer["projectId"]))
+	d.attachQuestionRelations(ctx, rec, taskID, strings.TrimSpace(rec.StringProp("paneId")), "", parseStringListArg(outer["projectId"]))
 	return rec, nil
 }
 

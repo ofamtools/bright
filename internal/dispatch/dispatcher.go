@@ -1,7 +1,6 @@
 package dispatch
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,6 +11,7 @@ import (
 	"sync"
 
 	"bright/internal/audio"
+	"bright/internal/callerpane"
 	"bright/internal/catalog"
 	"bright/internal/coordination"
 	"bright/internal/domain"
@@ -198,12 +198,14 @@ func (d *Dispatcher) execute(ctx context.Context, actionID string, args map[stri
 	if args == nil {
 		args = map[string]any{}
 	}
-	var paneCreated []domain.Record
+	var fromPane *callerpane.Scope
 	if !d.ownersHand(ctx) {
 		ctx = store.ByAgent(ctx)
-		if paneID := cmp.Or(store.CallerPane(ctx), d.currentStorePaneID(ctx)); paneID != "" {
-			ctx = store.FromPane(ctx, paneID, &paneCreated)
+		paneID, known := callerpane.Of(ctx)
+		if !known {
+			paneID = d.currentStorePaneID(ctx)
 		}
+		ctx, fromPane = callerpane.In(ctx, paneID)
 	}
 	ctx = withStartGate(ctx, d.store)
 	// Apply defaults from ParamSpecs.
@@ -224,11 +226,10 @@ func (d *Dispatcher) execute(ctx context.Context, actionID string, args map[stri
 		return Result{}, err
 	}
 	res, err := d.perform(ctx, spec, dynSteps, isDynamic, merged)
+	made := fromPane.Close()
 	if err == nil {
-		for _, rec := range paneCreated {
-			if paneID := strings.TrimSpace(rec.StringProp("paneId")); paneID != "" {
-				d.relatePaneArtifact(ctx, paneID, rec.Ref())
-			}
+		for _, rec := range made {
+			d.relatePaneArtifact(ctx, rec.StringProp("paneId"), rec.Ref())
 		}
 		if len(gone) > 0 {
 			res.Message += ", without what is not there any more: " + strings.Join(gone, ", ")

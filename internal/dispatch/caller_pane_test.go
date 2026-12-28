@@ -3,9 +3,11 @@ package dispatch
 import (
 	"context"
 	"testing"
+	"time"
 
 	"bright/internal/catalog"
 	"bright/internal/domain"
+	"bright/internal/pipeline"
 	"bright/internal/store"
 )
 
@@ -193,5 +195,88 @@ func TestAutoAssociateCreatedRecordsWithCallerPane(t *testing.T) {
 	}
 	if got := hermeticRes.Done.(domain.Record).StringProp("paneId"); got != "" {
 		t.Fatalf("hermetic checklist paneId = %q, want empty", got)
+	}
+}
+
+func TestQuestionsBelongToTheCallerPane(t *testing.T) {
+	ctx := t.Context()
+	st, disp, pane, _, _ := newCallerPaneTestEnv(t)
+	t.Setenv("BRIGHT_PANE_ID", pane.ID)
+	proj, err := st.Create(ctx, "project", "proj-caller", map[string]any{"title": "Caller Project"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Relate(ctx, pane.Ref(), EdgeInProject, proj.Ref(), nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, action := range []string{"question.ask", "decision.ask"} {
+		res, err := disp.Execute(ctx, action, map[string]any{"title": "Which one?", "choices": []any{"a", "b"}})
+		if err != nil {
+			t.Fatalf("%s: %v", action, err)
+		}
+		rec := res.Done.(domain.Record)
+		rels, err := st.Related(ctx, rec.Ref(), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !hasRel(rels, pane.Ref(), "captured", rec.Ref()) {
+			t.Errorf("%s: the pane has not captured it: %+v", action, rels)
+		}
+		if !hasRel(rels, rec.Ref(), EdgeInProject, proj.Ref()) {
+			t.Errorf("%s: it is not in the project of the pane: %+v", action, rels)
+		}
+	}
+}
+
+func TestOnlyArtifactsAreLinkedToTheCallerPane(t *testing.T) {
+	ctx := t.Context()
+	st, disp, pane, lane, _ := newCallerPaneTestEnv(t)
+	t.Setenv("BRIGHT_PANE_ID", pane.ID)
+	// With a pane that is named, these keep it, and are still no artifacts of its lane.
+	for _, kind := range []string{"message", "schedule", "checklist_item", "step_signal", "draft", "run", "topic"} {
+		res, err := disp.Execute(ctx, "record.create", map[string]any{"kind": kind, "title": "Not an artifact", "props": map[string]any{"paneId": pane.ID}})
+		if err != nil {
+			t.Fatalf("create %s: %v", kind, err)
+		}
+		rec := res.Done.(domain.Record)
+		rels, err := st.Related(ctx, rec.Ref(), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if hasRel(rels, lane.Ref(), EdgeHasArtifact, rec.Ref()) {
+			t.Errorf("a %s is an artifact of the lane", kind)
+		}
+	}
+	// Bright's own bookkeeping belongs to no pane, also when it runs an action.
+	own := store.Automatic(ctx)
+	res, err := disp.Execute(own, "record.create", map[string]any{"kind": "slack_message", "title": "From outside"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := res.Done.(domain.Record).StringProp("paneId"); got != "" {
+		t.Errorf("a synced record has the pane %q", got)
+	}
+}
+
+func TestARunInTheBackgroundLeavesThePane(t *testing.T) {
+	st, _, pane, _, _ := newCallerPaneTestEnv(t)
+	t.Setenv("BRIGHT_PANE_ID", pane.ID)
+	eng := pipeline.NewEngine(st, nil, nil)
+	disp := New(st, catalog.NewDefault(), nil, eng)
+	defer eng.Stop(10 * time.Second)
+	if _, err := st.Upsert(t.Context(), "pipeline", "p", map[string]any{"title": "p", "useWorktree": false, "steps": []any{map[string]any{
+		"id": "make", "name": "make", "kind": "record", "action": "record.create", "args": map[string]any{"kind": "document", "title": "Made later"},
+	}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := disp.Execute(t.Context(), "pipeline.run", map[string]any{"id": "p", "wait": false}); err != nil {
+		t.Fatal(err)
+	}
+	var made []domain.Record
+	for end := time.Now().Add(20 * time.Second); len(made) == 0 && time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		made, _ = st.List(t.Context(), domain.Query{Kind: "document", Filters: map[string]string{"title": "Made later"}})
+	}
+	if len(made) != 1 || made[0].StringProp("paneId") != "" {
+		t.Errorf("the run should make one document without a pane: %+v", made)
 	}
 }

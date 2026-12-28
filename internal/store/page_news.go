@@ -3,47 +3,17 @@ package store
 import (
 	"context"
 	"slices"
-	"strings"
 	"time"
 
 	"bright/internal/domain"
 )
 
 type agentKey struct{}
-type paneScopeKey struct{}
-type paneScope struct {
-	id      string
-	created *[]domain.Record
-}
 
 // ByAgent marks writes made with the returned context as those of an agent, or of anything
 // else that is not the owner's hand.
-func ByAgent(ctx context.Context) context.Context { return context.WithValue(ctx, agentKey{}, true) }
-
-// FromPane marks agent writes in ctx as originating from paneID and records created artifacts.
-func FromPane(ctx context.Context, paneID string, created *[]domain.Record) context.Context {
-	if paneID = strings.TrimSpace(paneID); paneID == "" {
-		return ctx
-	}
-	return context.WithValue(ctx, paneScopeKey{}, paneScope{id: paneID, created: created})
-}
-
-// CallerPane returns the pane ID attached to ctx by FromPane, if any.
-func CallerPane(ctx context.Context) string {
-	sc, _ := ctx.Value(paneScopeKey{}).(paneScope)
-	return sc.id
-}
-
-func stampCallerPane(ctx context.Context, kind string, schema domain.NounSchema, props map[string]any) {
-	if pid := CallerPane(ctx); pid != "" && domain.AutoPaneRecord(kind, schema) && strings.TrimSpace(domain.FormatValue(props["paneId"])) == "" {
-		props["paneId"] = pid
-	}
-}
-
-func notePaneCreated(ctx context.Context, rec domain.Record, schema domain.NounSchema) {
-	if sc, ok := ctx.Value(paneScopeKey{}).(paneScope); ok && sc.created != nil && domain.AutoPaneRecord(rec.Kind, schema) && strings.TrimSpace(rec.StringProp("paneId")) != "" {
-		*sc.created = append(*sc.created, rec)
-	}
+func ByAgent(ctx context.Context) context.Context {
+	return context.WithValue(ctx, agentKey{}, true)
 }
 
 // pageContent are the properties of a page that the owner reads.

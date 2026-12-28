@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"bright/internal/callerpane"
 	"bright/internal/domain"
 
 	_ "modernc.org/sqlite"
@@ -249,7 +250,7 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 	if nRec, err := s.getLocked(ctx, domain.Ref{Kind: "noun", ID: kind}); err == nil {
 		schema = s.nounSchemaLocked(ctx, nRec)
 	}
-	stampCallerPane(ctx, kind, schema, cleanProps)
+	callerpane.Stamp(ctx, schema, kind, cleanProps)
 	raw, err := s.prepareCreateLocked(ctx, db, kind, cleanProps)
 	if err != nil {
 		s.mu.Unlock()
@@ -301,13 +302,14 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 		s.notify(link)
 	}
 	if paneID := rec.StringProp("paneId"); kind == "turn" && paneID != "" {
+		// The turn is saved; a failure here is corrected by the next pane update.
 		_, _ = s.SettleTurns(ctx, paneID)
 	}
 	if kind == "noun" {
 		_, _, _ = s.EnsureNounTailor(ctx, rec)
 	}
 	s.makeByTags(ctx, tagged, rec)
-	notePaneCreated(ctx, rec, schema)
+	callerpane.Note(ctx, schema, rec)
 	return rec.Clone(), nil
 }
 

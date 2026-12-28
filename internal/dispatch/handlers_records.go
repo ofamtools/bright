@@ -64,7 +64,7 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 				parentRefs = append(parentRefs, domain.Ref{Kind: spec[1], ID: id})
 			}
 		}
-		if paneID := strings.TrimSpace(rec.StringProp("paneId")); paneID != "" && rec.Kind != "lane" && rec.Kind != "turn" && rec.Kind != "pane" {
+		if paneID := strings.TrimSpace(rec.StringProp("paneId")); paneID != "" && domain.AutoPaneRecord(rec.Kind, d.nounSchema(ctx, rec.Kind)) {
 			d.relatePaneArtifact(ctx, paneID, rec.Ref())
 		}
 		for _, pid := range d.applyInheritedProjects(ctx, rec, explicitProjs, parentRefs...) {

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"bright/internal/callerpane"
 	"bright/internal/domain"
 	"bright/internal/store"
 )
@@ -86,7 +87,7 @@ func (e *Engine) Start(ctx context.Context, req RunRequest) (domain.Record, erro
 	}
 	defer e.end()
 	if req.NoWait {
-		ctx = context.WithoutCancel(ctx) // the run outlives the one who asked
+		ctx = callerpane.Without(context.WithoutCancel(ctx)) // the run outlives the one who asked
 	}
 	p, there, err := e.prepareOnce(ctx, req)
 	if err != nil {

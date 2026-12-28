@@ -11,6 +11,7 @@ import (
 var skipAutoPaneKinds = map[string]bool{
 	"pane": true, "lane": true, "task": true, "turn": true, "message": true, "check_in": true,
 	"schedule": true, "project": true, "repo": true, "worktree": true, "step": true, "release_part": true, "queue_entry": true,
+	"step_signal": true, "draft": true, "run": true, "pipeline": true, "queue": true, "release": true, "connector": true, "topic": true, "pomodoro": true,
 }
 
 // AutoPaneRecord reports whether a newly created record of kind should automatically
