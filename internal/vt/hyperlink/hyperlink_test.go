@@ -26,22 +26,31 @@ func TestParseAndWriteOSC8(t *testing.T) {
 		t.Fatalf("close WriteOSC8 = %q", got)
 	}
 
-	// Reject malformed payloads and control-character injection (C0, DEL, C1 ST).
+	// Reject malformed payloads and control-character injection (C0, DEL, C1 as UTF-8 and as raw bytes).
 	for _, bad := range []string{
 		"no-semicolon",
 		";https://evil.test/\x1b]0;pwn\x07",
 		"id=\n;https://evil.test/",
 		";https://evil.test/\u009c",
 		";https://evil.test/\x7f",
+		";https://evil.test/\x9c\x9b31m",
+		"id=\x9b;https://evil.test/",
 	} {
 		if _, ok := ParseOSC8(bad); ok {
 			t.Errorf("expected ParseOSC8(%q) to reject invalid payload", bad)
 		}
 	}
-	buf.Reset()
-	WriteOSC8(&buf, Link{URI: "https://evil\x1b\\"})
-	if got := buf.String(); got != "\x1b]8;;\x1b\\" {
-		t.Fatalf("invalid link must write close sequence, got %q", got)
+	for _, bad := range []Link{
+		{URI: "https://evil\x1b\\"},
+		{URI: "https://evil\x9c"},
+		{URI: "https://example.com", Params: "id=\x9b"},
+		{URI: "https://example.com", Params: "id=1;https://spoof.test"},
+	} {
+		buf.Reset()
+		WriteOSC8(&buf, bad)
+		if got := buf.String(); got != "\x1b]8;;\x1b\\" {
+			t.Errorf("invalid link %+v must write close sequence, got %q", bad, got)
+		}
 	}
 }
 

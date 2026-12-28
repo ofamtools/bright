@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"strings"
+	"unicode/utf8"
 )
 
 // Link is an immutable OSC 8 terminal hyperlink attached to one or more cells.
@@ -18,13 +19,17 @@ type Link struct {
 // Empty reports whether the link carries no URI.
 func (l Link) Empty() bool { return l.URI == "" }
 
-// Valid reports whether the link has a non-empty URI and contains no control characters
-// that could break OSC 8 framing.
+// Valid reports whether the link has a non-empty URI and contains nothing that could
+// break OSC 8 framing: no control characters, no invalid UTF-8, and no ';' in its params.
 func (l Link) Valid() bool {
-	return l.URI != "" && safeText(l.URI) && safeText(l.Params)
+	return l.URI != "" && safeText(l.URI) && safeText(l.Params) && !strings.Contains(l.Params, ";")
 }
 
+// safeText rejects invalid UTF-8 first: ranging over it would turn a raw C1 byte into U+FFFD.
 func safeText(s string) bool {
+	if !utf8.ValidString(s) {
+		return false
+	}
 	for _, r := range s {
 		if r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f) {
 			return false

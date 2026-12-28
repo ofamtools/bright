@@ -224,16 +224,11 @@ func drawPilled(l textLine, scr *render.Screen, x, y, w int, pills refpill.Set, 
 	return x
 }
 
-// tableRow and tableHead mark a line that tables has laid out. They have the same length.
-const (
-	tableRow  = "\x00r"
-	tableHead = "\x00h"
-)
-
 // tables lays out each Markdown table in lines as columns: no pipes, no rule under the
 // head, every column as wide as its widest value. Lines inside a code block are kept.
-func tables(lines []string) []string {
-	out := make([]string, 0, len(lines))
+// Only the rows of a table have spans, and of their looks only the links are kept.
+func tables(lines []string) []textLine {
+	out := make([]textLine, 0, len(lines))
 	code := false
 	for i := 0; i < len(lines); i++ {
 		trim := strings.TrimSpace(lines[i])
@@ -241,10 +236,10 @@ func tables(lines []string) []string {
 			code = !code
 		}
 		if code || !strings.HasPrefix(trim, "|") {
-			out = append(out, lines[i])
+			out = append(out, textLine{text: lines[i]})
 			continue
 		}
-		var rows [][]string
+		var rows [][][]inlineSpan
 		var widths []int
 		head := -1
 		for ; i < len(lines) && strings.HasPrefix(strings.TrimSpace(lines[i]), "|"); i++ {
@@ -253,30 +248,33 @@ func tables(lines []string) []string {
 				head = len(rows) - 1 // the rule: what is above it is the head
 				continue
 			}
-			cells := strings.Split(body, "|")
-			for c := range cells {
-				cells[c] = plainText(inlineSpans(strings.TrimSpace(cells[c])))
+			var cells [][]inlineSpan
+			for c, cell := range strings.Split(body, "|") {
+				cells = append(cells, inlineSpans(strings.TrimSpace(cell)))
 				if c == len(widths) {
 					widths = append(widths, 0)
 				}
-				widths[c] = max(widths[c], render.StringWidth(cells[c]))
+				widths[c] = max(widths[c], render.StringWidth(plainText(cells[c])))
 			}
 			rows = append(rows, cells)
 		}
 		i--
 		for r, cells := range rows {
-			var b strings.Builder
+			row := textLine{bold: r == head}
 			for c, cell := range cells {
-				b.WriteString(cell)
+				for _, sp := range cell {
+					if sp.uri == "" {
+						sp.look = ""
+					}
+					row.spans = append(row.spans, sp)
+				}
 				if c < len(cells)-1 {
-					b.WriteString(strings.Repeat(" ", widths[c]-render.StringWidth(cell)+2))
+					gap := widths[c] - render.StringWidth(plainText(cell)) + 2
+					row.spans = append(row.spans, inlineSpan{text: strings.Repeat(" ", gap)})
 				}
 			}
-			mark := tableRow
-			if r == head {
-				mark = tableHead
-			}
-			out = append(out, mark+b.String())
+			row.text = plainText(row.spans)
+			out = append(out, row)
 		}
 	}
 	return out

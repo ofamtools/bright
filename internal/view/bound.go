@@ -489,7 +489,7 @@ func paint(pal render.Palette, name string) vt.Color {
 type textLine struct {
 	text, tone string
 	bold       bool
-	spans      []inlineSpan // of text, when part of it is bold or code
+	spans      []inlineSpan // of text, when part of it has a look of its own
 }
 
 // markdown wraps a text to w columns. It is plain reading text: headings are bold, code
@@ -505,14 +505,12 @@ func markdownTop(text string, w, limit int, tight bool) []textLine {
 	}
 	var out []textLine
 	code := false
-	for _, raw := range tables(strings.Split(strings.ReplaceAll(strings.TrimSpace(text), "\r\n", "\n"), "\n")) {
+	for _, row := range tables(strings.Split(strings.ReplaceAll(strings.TrimSpace(text), "\r\n", "\n"), "\n")) {
+		raw, marked, table := row.text, row.spans, row.spans != nil
 		trim := strings.TrimSpace(raw)
-		l := textLine{}
-		table := false
+		l := textLine{bold: row.bold}
 		switch {
-		case strings.HasPrefix(raw, tableRow), strings.HasPrefix(raw, tableHead):
-			table, l.bold = true, strings.HasPrefix(raw, tableHead)
-			raw = raw[len(tableRow):]
+		case table:
 		case strings.HasPrefix(trim, "```"):
 			code = !code
 			continue
@@ -530,11 +528,11 @@ func markdownTop(text string, w, limit int, tight bool) []textLine {
 			wrapped, _, _ = render.WrapCells(strings.ReplaceAll(strings.TrimRight(raw, " \t"), "\t", "    "), 0, w)
 			indent = 0
 		} else {
-			marked := inlineSpans(raw)
+			marked = inlineSpans(raw)
 			wrapped = render.Wrap(plainText(marked), w-indent)
-			if len(marked) > 1 || (len(marked) == 1 && marked[0].look != "") {
-				spans = carryPills(spreadSpans(marked, wrapped))
-			}
+		}
+		if slices.ContainsFunc(marked, func(sp inlineSpan) bool { return sp.look != "" }) {
+			spans = carryPills(spreadSpans(marked, wrapped))
 		}
 		// After the spans have got their letters: this adds marks that the spans do not know.
 		wrapped = refpill.Carry(wrapped)
@@ -552,7 +550,7 @@ func markdownTop(text string, w, limit int, tight bool) []textLine {
 			tl := textLine{text: line, tone: l.tone, bold: l.bold}
 			if line != "" {
 				tl.text = pad + line
-				if i < len(spans) && l.tone == "" {
+				if i < len(spans) {
 					tl.spans = append([]inlineSpan{{text: pad}}, spans[i]...)
 				}
 			}
