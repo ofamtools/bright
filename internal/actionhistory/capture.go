@@ -35,7 +35,7 @@ var (
 		"picker.open", "picker.cycle_start_mode", "picker.toggle_noun_view",
 	}
 	navExcludedPrefixes = []string{"ui.cursor.", "ui.scroll.", "ui.input.", "input."}
-	sensitiveKeyParts   = []string{"secret", "token", "password", "passwd", "apikey", "api_key", "auth", "credential", "private_key", "cookie"}
+	sensitiveKeyParts   = []string{"secret", "token", "password", "passwd", "apikey", "api_key", "credential", "private_key", "cookie", "authorization", "authkey", "auth_key", "authheader", "auth_header", "bearer"}
 )
 
 func ShouldRecord(actionID string, includeNavigation bool) bool {
@@ -52,16 +52,20 @@ func ShouldRecord(actionID string, includeNavigation bool) bool {
 	return !slices.Contains(navExcludedActions, id)
 }
 
+// isSensitiveKey finds "auth" only at the end of a key: "author" is an ordinary argument.
+func isSensitiveKey(key string) bool {
+	low := strings.ToLower(strings.TrimSpace(key))
+	return strings.HasSuffix(low, "auth") || slices.ContainsFunc(sensitiveKeyParts, func(p string) bool { return strings.Contains(low, p) })
+}
+
 func sanitizeValue(v any) any {
 	switch x := v.(type) {
 	case map[string]any:
 		out := make(map[string]any, len(x))
 		for k, val := range x {
-			low := strings.ToLower(strings.TrimSpace(k))
-			if slices.ContainsFunc(sensitiveKeyParts, func(p string) bool { return strings.Contains(low, p) }) {
+			out[k] = sanitizeValue(val)
+			if isSensitiveKey(k) {
 				out[k] = "[REDACTED]"
-			} else {
-				out[k] = sanitizeValue(val)
 			}
 		}
 		return out

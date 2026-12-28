@@ -21,11 +21,7 @@ import (
 )
 
 func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
-	if a.sideTabTakes(actionID, staticArgs) {
-		return
-	}
-	if a.hubAction(actionID, staticArgs) {
-		a.recordLocalAction(actionID, staticArgs, nil, "")
+	if a.sideTabTakes(actionID, staticArgs) || a.runInWindow(actionID, staticArgs, "tui") {
 		return
 	}
 	rec, ok := a.focusedRecord()
@@ -135,20 +131,10 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		_, _ = a.SpawnCompanionPane(true)
 		return
 	case "record.show":
-		viewOverride := domain.FormatValue(args["view"])
-		if k, id := domain.FormatValue(args["kind"]), domain.FormatValue(args["id"]); k != "" && id != "" {
-			a.openRecordShowWithView(domain.Ref{Kind: k, ID: id}, viewOverride)
-			a.recordLocalAction(actionID, map[string]any{"kind": k, "id": id, "view": viewOverride}, nil, "")
-			return
-		}
-		if !ok {
+		if !a.runInWindow(actionID, args, "tui") {
 			a.ui.setStatus("No focused record to show", true)
-			return
 		}
-		a.openRecordShowWithView(rec.Ref(), viewOverride)
-		a.recordLocalAction(actionID, map[string]any{"kind": rec.Kind, "id": rec.ID, "view": viewOverride}, nil, "")
 		return
-
 	case showInFinder, readFile:
 		a.onPlaces(actionID, args, rec)
 		return
@@ -693,7 +679,7 @@ func (a *App) runAction(actionID string, args map[string]any) error {
 
 func (a *App) runActionWithSurface(actionID string, args map[string]any, surface string) error {
 	if handled, err := a.HandleSafePaneArchive(actionID, args); handled {
-		a.recordLocalAction(actionID, args, err, "")
+		a.recordLocalAction(actionID, args, surface, err)
 		return err
 	}
 	if td := a.activeTodayFilterDate(); td != "" {
@@ -842,10 +828,22 @@ func (a *App) scanUserPromptText(paneID, taskID, text string) {
 	a.signals.ScanUserPrompt(context.Background(), strings.TrimSpace(paneID), strings.TrimSpace(taskID), text)
 }
 
-func (a *App) recordLocalAction(actionID string, args map[string]any, err error, msg string) {
+// runInWindow runs and records what only the window can do: the dispatcher answers it and shows nothing.
+func (a *App) runInWindow(actionID string, args map[string]any, surface string) bool {
+	ref := domain.Ref{Kind: domain.FormatValue(args["kind"]), ID: domain.FormatValue(args["id"])}
+	if actionID == "record.show" && ref.Kind != "" && ref.ID != "" {
+		a.openRecordShowWithView(ref, domain.FormatValue(args["view"]))
+	} else if !a.hubAction(actionID, args) {
+		return false
+	}
+	a.recordLocalAction(actionID, args, surface, nil)
+	return true
+}
+
+func (a *App) recordLocalAction(actionID string, args map[string]any, surface string, err error) {
 	taskID := ""
 	if rec, ok := a.focusedRecord(); ok && rec.Kind == "task" {
 		taskID = rec.ID
 	}
-	actionhistory.RecordCall(context.Background(), a.store, actionID, args, "tui", err, msg, time.Time{}, a.ui.attachedPane(), taskID, a.ui.activeProjectID())
+	actionhistory.RecordCall(context.Background(), a.store, actionID, args, surface, err, "", time.Time{}, a.ui.attachedPane(), taskID, a.ui.activeProjectID())
 }

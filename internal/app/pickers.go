@@ -541,5 +541,8 @@ func (a *App) replayHistoryEntry(args map[string]any, surface string) (string, e
 		a.ui.setStatus(err.Error(), true)
 		return "", err
 	}
+	if a.runInWindow(entry.ActionID, replayArgs, surface) {
+		return "Replayed " + entry.ActionID, nil
+	}
 	return "Replayed " + entry.ActionID, a.runActionWithSurface(entry.ActionID, replayArgs, surface)
 }

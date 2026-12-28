@@ -1144,7 +1144,7 @@
       "description": "Open the Recent Actions picker to inspect and immediately replay recently executed actions.",
       "tier": "atomic",
       "mode": "normal",
-      "defaultKey": "alt+h",
+      "defaultKey": "alt+a",
       "shortLabel": "recent actions",
       "surface": "window"
     }

@@ -18,6 +18,7 @@ const (
 	MaxEntriesSetting        = "history.max_entries"
 	DefaultMaxEntries        = 1000
 	DefaultListLimit         = 50
+	ranAtTime                = "2006-01-02T15:04:05.000000000Z" // sorts as text
 )
 
 // Schema defines the SQLite action_history table and its lookup indexes.
@@ -94,7 +95,7 @@ func Record(ctx context.Context, exec ExecFn, maxEntries int, e domain.ActionHis
 		e.RanAt = time.Now().UTC()
 	}
 	if _, err := exec(ctx, `INSERT INTO action_history(id, action_id, args_json, surface, status, message, pane_id, task_id, project_id, ran_at, duration_ms) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
-		e.ID, e.ActionID, e.ArgsJSON, e.Surface, e.Status, e.Message, e.PaneID, e.TaskID, e.ProjectID, e.RanAt.UTC().Format(time.RFC3339Nano), e.DurationMs); err != nil {
+		e.ID, e.ActionID, e.ArgsJSON, e.Surface, e.Status, e.Message, e.PaneID, e.TaskID, e.ProjectID, e.RanAt.UTC().Format(ranAtTime), e.DurationMs); err != nil {
 		return err
 	}
 	if maxEntries <= 0 {

@@ -2,6 +2,7 @@ package actionhistory_test
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -49,6 +50,12 @@ func TestActionHistoryCaptureSanitizeAndPrune(t *testing.T) {
 		t.Fatalf("secret leaked into args json: %s", raw)
 	}
 
+	for key, secret := range map[string]bool{"author": false, "coAuthors": false, "auth": true, "basicAuth": true, "Authorization": true, "authKey": true, "bearer": true} {
+		if got, _ := actionhistory.SanitizeArgs(map[string]any{key: "v"}); (got[key] == "[REDACTED]") != secret {
+			t.Errorf("%s: %v, want secret=%v", key, got[key], secret)
+		}
+	}
+
 	// Navigation actions are excluded by default; history.* actions are always excluded.
 	if actionhistory.ShouldRecord("ui.motion", false) {
 		t.Fatal("expected ui.motion excluded when includeNavigation=false")
@@ -88,6 +95,29 @@ func TestActionHistoryCaptureSanitizeAndPrune(t *testing.T) {
 	got, ok, err := st.GetActionHistory(ctx, entries[0].ID)
 	if err != nil || !ok || got.ID != entries[0].ID {
 		t.Fatalf("GetActionHistory(%q) = (%+v, %v, %v)", entries[0].ID, got, ok, err)
+	}
+}
+
+// Times whose fraction ends in zeros sort and prune like any other.
+func TestActionHistoryOrderWithinOneSecond(t *testing.T) {
+	ctx := context.Background()
+	st, _ := openTestDispatcher(t)
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: actionhistory.MaxEntriesSetting}, "value", 3); err != nil {
+		t.Fatal(err)
+	}
+	second := time.Date(2026, 12, 28, 5, 0, 0, 0, time.UTC)
+	for _, ms := range []int{0, 100, 150, 999} {
+		e := domain.ActionHistoryEntry{ID: fmt.Sprintf("at-%d", ms), ActionID: "task.create", RanAt: second.Add(time.Duration(ms) * time.Millisecond)}
+		if err := st.RecordActionHistory(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entries, err := st.ListActionHistory(ctx, "", 10)
+	if err != nil || len(entries) != 3 || entries[0].ID != "at-999" || entries[1].ID != "at-150" || entries[2].ID != "at-100" {
+		t.Fatalf("%+v, %v", entries, err)
+	}
+	if want := second.Add(999 * time.Millisecond); !entries[0].RanAt.Equal(want) {
+		t.Errorf("read back as %v, want %v", entries[0].RanAt, want)
 	}
 }
 

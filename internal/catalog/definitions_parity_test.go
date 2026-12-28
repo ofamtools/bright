@@ -82,7 +82,7 @@ func TestDefinitionsParity(t *testing.T) {
 		{"history.list", BackendOnly, ""},
 		{"history.replay", WindowWithBackendFallback, ""},
 		{"history.save_verb", BackendOnly, ""},
-		{"history.pick", WindowOnly, "alt+h"},
+		{"history.pick", WindowOnly, "alt+a"},
 	}
 	for _, tc := range checks {
 		sp, ok := cat.Get(tc.id)
