@@ -56,6 +56,7 @@ type Page struct {
 	part                          int
 	at                            [3]string
 	rows                          []flatRow
+	held                          json.RawMessage // where it was before an update, until there are rows
 }
 
 func Spec() page.Spec {
@@ -117,7 +118,26 @@ func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 	for i := range p.at {
 		p.at[i] = k.Rows[parts[i]]
 	}
-	p.host.Resume(raw, s)
+	p.held = slices.Clone(raw)
+	p.goBack(s)
+	if !p.loaded {
+		p.held = slices.Clone(raw) // the rows are not here yet, only what was open is back
+	}
+}
+
+// goBack puts the cursor on the row that the part had it on. Reading the rows moves the cursor, which
+// remember notes, so that the row is taken first.
+func (p *Page) goBack(s page.Snapshot) {
+	want := p.at[p.part]
+	if p.held != nil {
+		p.host.Resume(p.held, s)
+		p.held = nil
+	} else {
+		p.host.Refresh(s)
+	}
+	if want == "" || !p.host.Focus(want) {
+		p.remember()
+	}
 }
 func (p *Page) current() (flatRow, bool) {
 	if i, ok := p.host.Current(); ok && i < len(p.rows) {
@@ -133,11 +153,9 @@ func (p *Page) remember() {
 func (p *Page) show(part int, s page.Snapshot) {
 	p.remember()
 	p.part = max(0, min(part, len(parts)-1))
+	p.held = nil
 	p.host.Reset()
-	p.host.Refresh(s)
-	if p.at[p.part] != "" {
-		p.host.Focus(p.at[p.part])
-	}
+	p.goBack(s)
 }
 
 func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
@@ -147,7 +165,11 @@ func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 		if in.Err != nil {
 			p.err = in.Err.Error()
 		} else {
+			first := !p.loaded
 			p.view, p.loaded = in.View, true
+			if first {
+				p.goBack(s)
+			}
 		}
 	case page.ShowSystemPart:
 		if i := slices.Index(parts, in.Part); i >= 0 {
@@ -177,7 +199,7 @@ func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 				return p.command("fold", s), true
 			}
 		}
-		return nil, false
+		return nil, in.Kind != "row"
 	case page.Command:
 		return p.command(in.Name, s), true
 	default:
@@ -202,10 +224,11 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 		}
 	case "out":
 		if p.side == sideRows {
-			if !ok || cur.depth == 0 && !p.host.Open(row.ID) {
+			open := len(row.Children) > 0 && p.host.Open(row.ID) // what was below it may be gone
+			if !ok || cur.depth == 0 && !open {
 				p.side = sideParts
 			} else {
-				target := pick(p.host.Open(row.ID), row.ID, cur.parentID)
+				target := pick(open, row.ID, cur.parentID)
 				p.host.SetOpen(target, false)
 				p.host.Focus(target)
 			}

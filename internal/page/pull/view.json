@@ -19,9 +19,10 @@
      {"use": "box", "children": [
        {"use": "box", "when": "!known", "args": {"pad": [1, 1, 0, 2]}, "children": [
          {"use": "text", "args": {"text": "Files, commits, checks and comments are being read…", "tone": "muted"}}]},
-       {"use": "list", "when": "known", "args": {"of": "rows"}, "children": [
+       {"use": "box", "when": "known", "args": {"pad": [1, 0, 0, 0]}, "children": [
+        {"use": "list", "args": {"of": "rows"}, "children": [
          {"use": "stack", "each": "rows", "when": "!partial", "children": [
-           {"use": "box", "when": "begins", "args": {"minH": 1}},
+           {"use": "box", "when": "begins && !first", "args": {"minH": 1}},
            {"use": "box", "when": "begins", "args": {"pad": [0, 1, 0, 2]}, "children": [
              {"use": "text", "args": {"prop": "sectionHead"}}]},
            {"use": "box", "when": "hasCols", "args": {"minH": 1}, "children": [
@@ -40,6 +41,7 @@
                    {"use": "text", "args": {"prop": "lineText"}}]},
                  {"use": "canvas", "when": "kind==diff", "args": {"name": "diff"}}]}]}]},
            {"use": "box", "when": "note", "args": {"pad": [0, 1, 0, 6]}, "children": [
-             {"use": "text", "args": {"prop": "note", "wrap": true}}]}]},
+             {"use": "text", "when": "!expanded", "args": {"prop": "note"}},
+             {"use": "text", "when": "expanded", "args": {"prop": "note", "wrap": true}}]}]},
          {"use": "box", "when": "rows.end && diffHint", "args": {"pad": [1, 1, 0, 2]}, "children": [
-           {"use": "text", "args": {"prop": "diffHint"}}]}]}]}]}]}}
+           {"use": "text", "args": {"prop": "diffHint"}}]}]}]}]}]}]}}

@@ -87,6 +87,9 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	p.ensure().Draw(c, s)
 }
 func (p *Page) Keep(s page.Snapshot) any {
+	if p.back != nil { // it is not back there yet
+		return p.back
+	}
 	return p.ensure().Keep(s, text("repo", p.repoID), flag("allDone", p.allDone))
 }
 func (p *Page) Resume(raw json.RawMessage, _ page.Snapshot) {
@@ -208,7 +211,7 @@ func (p *Page) read(s page.Snapshot) declarative.Reading {
 }
 func (p *Page) pageValues(b domain.WorkBoard, at int, now time.Time) []value.Field {
 	out := []value.Field{flag("tabbed", p.tabbed)}
-	first := pick(len(p.boards)*24 > max(1, p.width-6), at, 0)
+	first := pick(len(p.boards) > 8 || len(p.boards)*24 > max(1, p.width-6), at, 0)
 	for i := range min(8, len(p.boards)) {
 		tb := p.boards[(first+i)%len(p.boards)]
 		n := len(tb.Group(domain.WorkNow)) + pick(tb.RepoID == domain.NoRepo, len(tb.Group(domain.WorkPlanned))+len(tb.Group(domain.WorkNobody)), 0)
@@ -259,10 +262,10 @@ func (p *Page) itemValues(b domain.WorkBoard, it domain.WorkItem, rec domain.Rec
 		}
 	}
 	dFiles := pick(len(it.Changed) > 0, domain.SomeFiles(it.Changed, it.ChangedN), pick(it.Group != domain.WorkDone, strings.Join(it.Declared, ", "), ""))
-	dots, dotOpts := s.Dots(rec)
+	dotRows := page.DotRows(rec, s)
 	clean := func(v string) string { return strings.Join(strings.Fields(v), " ") }
 	return []value.Field{
-		flag("starred", starred), flag("noLane", it.LaneID == ""), flag("hasDetailDots", found && len(dots) > 0 && dotOpts.Style != domain.DotStyleOff),
+		flag("starred", starred), flag("noLane", it.LaneID == ""), flag("detailDots", dotRows > 0), flag("dotInFocus", dotRows > 1),
 		text("sectionHead", strings.ToUpper(b.Heading(it.Group))), text("doneHint", pick(it.Group == domain.WorkDone, doneHint, "")),
 		toned("who", whoCell(it, pick(p.width >= 158, 24, pick(p.width >= 118, 18, 12))), whoTone),
 		declarative.Words("what", what...), {Name: "dotsW", Value: value.IntOf(dotsW)},

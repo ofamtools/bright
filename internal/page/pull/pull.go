@@ -129,6 +129,9 @@ func (p *Page) Keep(s page.Snapshot) any {
 	if p.ref.IsZero() {
 		return nil
 	}
+	if p.held != nil { // it is not back there yet
+		return p.held
+	}
 	return p.host.Keep(s, text("refKind", p.ref.Kind), text("refId", p.ref.ID), text("seen", p.seen.Format(time.RFC3339Nano)),
 		value.Field{Name: "whole", Value: value.IntOf(p.whole)}, text("commit", p.want), text("file", p.file), text("back", p.back), flag("onlyNew", p.onlyNew))
 }
@@ -274,23 +277,23 @@ func (p *Page) read(s page.Snapshot) declarative.Reading {
 	var rows []row
 	var lines []declarative.Line
 	if p.one.Known {
-		add := func(r row, sec, head, note, nTone string, hasCols bool, h int, words []declarative.Word) {
+		add := func(r row, sec, head, note, nTone string, hasCols, expanded bool, h int, words []declarative.Word) {
 			rows = append(rows, r)
 			lines = append(lines, declarative.Line{Key: r.key, Section: sec, Heading: true, Height: h, Values: func() []value.Field {
-				return []value.Field{text("kind", r.kind), flag("isDiff", r.kind == "diff"), flag("hasCols", hasCols),
-					sectionWords("sectionHead", head), declarative.Words("lineText", words...), toned("note", note, nTone)}
+				return []value.Field{text("kind", r.kind), flag("isDiff", r.kind == "diff"), flag("hasCols", hasCols), flag("expanded", expanded),
+					sectionWords("sectionHead", head), declarative.Words("lineText", words...), toned("note", note, cmp.Or(nTone, "muted"))}
 			}})
 		}
 		leftOut := func(xs []string) string { return pick(len(xs) > 0, "   shown: "+strings.Join(xs, " · "), "") }
 		fHead := "FILES  " + strconv.Itoa(d.Files.Count) + "  " + d.Files.LinesText() + leftOut(d.Files.LeftOut)
 		for i, f := range d.Files.Files {
-			add(row{key: fmt.Sprintf("file:%d:%s", i, f.Path), kind: "file", file: f}, "files", fHead, "", "", false, 1, nil)
+			add(row{key: fmt.Sprintf("file:%d:%s", i, f.Path), kind: "file", file: f}, "files", fHead, "", "", false, false, 1, nil)
 		}
 		commits, fresh := p.commits()
 		cHead := pick(p.onlyNew && fresh > 0, fmt.Sprintf("COMMITS  %d new since you looked   N shows all %d", fresh, d.Commits.Count),
 			"COMMITS  "+strconv.Itoa(commits.Count)+pick(fresh > 0, fmt.Sprintf("   ● %d new since you looked   N shows only those", fresh), "")) + leftOut(commits.LeftOut)
 		for i, c := range commits.Commits {
-			add(row{key: "commit:" + c.Hash, kind: "commit", commit: c}, "commits", cHead, "", "", i == 0, pick(i == 0, 2, 1), nil)
+			add(row{key: "commit:" + c.Hash, kind: "commit", commit: c}, "commits", cHead, "", "", i == 0, false, pick(i == 0, 2, 1), nil)
 		}
 		failed, running := 0, 0
 		for _, c := range d.Checks {
@@ -301,7 +304,7 @@ func (p *Page) read(s page.Snapshot) declarative.Reading {
 		for _, wantFail := range []bool{true, false} {
 			for i, c := range d.Checks {
 				if (c.State == domain.CheckFailed) == wantFail {
-					add(row{key: fmt.Sprintf("check:%d:%s", i, c.Name), kind: "check", check: c}, "checks", kHead, "", "", false, 1, checkWords(c))
+					add(row{key: fmt.Sprintf("check:%d:%s", i, c.Name), kind: "check", check: c}, "checks", kHead, "", "", false, false, 1, checkWords(c))
 				}
 			}
 		}
@@ -313,10 +316,11 @@ func (p *Page) read(s page.Snapshot) declarative.Reading {
 		for i, c := range d.Comments {
 			note, nTone, h := domain.OthersText(c.Text), "dim", pick(domain.OthersText(c.Text) != "", 2, 1)
 			if i == p.whole {
-				wrapped := render.Wrap(note, max(20, p.width-10))
+				w, _ := p.host.Size()
+				wrapped := wholeText(c.Text, cmp.Or(w, p.width)-10) // narrower than its box, which breaks no line again
 				note, nTone, h = strings.Join(wrapped, "\n"), "text", 1+len(wrapped)
 			}
-			add(row{key: fmt.Sprintf("comment:%d", i), kind: "comment", comment: c, line: i}, "comments", mHead, note, nTone, false, h, commentWords(c, now))
+			add(row{key: fmt.Sprintf("comment:%d", i), kind: "comment", comment: c, line: i}, "comments", mHead, note, nTone, false, i == p.whole, h, commentWords(c, now))
 		}
 		what, changed, diffs := p.bottom()
 		if diffs == nil {
@@ -333,10 +337,10 @@ func (p *Page) read(s page.Snapshot) declarative.Reading {
 						emptyNote = cmp.Or(v.Note(), emptyNote)
 					}
 				}
-				add(row{key: fmt.Sprintf("diffhead:%d", fi), kind: "diffhead", file: f}, "diff", dHead, emptyNote, "muted", false, pick(emptyNote != "", 2, 1), dhWords)
+				add(row{key: fmt.Sprintf("diffhead:%d", fi), kind: "diffhead", file: f}, "diff", dHead, emptyNote, "muted", false, false, pick(emptyNote != "", 2, 1), dhWords)
 				for li := 0; v != nil && li < v.Lines(); li++ {
 					note := pick(li == v.Lines()-1, v.Note(), "")
-					add(row{key: fmt.Sprintf("diff:%d:%d", fi, li), kind: "diff", view: v, line: li}, "diff", dHead, note, "muted", false, pick(note != "", 2, 1), nil)
+					add(row{key: fmt.Sprintf("diff:%d:%d", fi, li), kind: "diff", view: v, line: li}, "diff", dHead, note, "muted", false, false, pick(note != "", 2, 1), nil)
 				}
 			}
 		}
@@ -377,6 +381,23 @@ func (p *Page) headValues(s page.Snapshot, rec domain.Record, diffHint string) [
 func sectionWords(field, raw string) value.Field {
 	name, hint, _ := strings.Cut(raw, "   ")
 	return pick(raw == "", text(field, ""), declarative.Words(field, declarative.Word{Text: name, Tone: "orange", Bold: true}, declarative.Word{Text: pick(hint != "", "   "+hint, ""), Tone: "muted"}))
+}
+
+// wholeText is the text of a comment with its own lines, each made safe to draw and broken to
+// the width of the page.
+func wholeText(text string, width int) (out []string) {
+	blank := false
+	for _, line := range strings.Split(text, "\n") {
+		if line = domain.OthersText(line); line == "" {
+			blank = len(out) > 0
+			continue
+		}
+		if blank {
+			out, blank = append(out, ""), false
+		}
+		out = append(out, render.Wrap(line, max(20, width))...)
+	}
+	return out
 }
 func checkWords(c domain.PullCheck) []declarative.Word {
 	sign := cmp.Or(map[string]string{domain.CheckFailed: "✗", domain.CheckRunning: "…", domain.CheckSkipped: "–"}[c.State], "✔")

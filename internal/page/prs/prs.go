@@ -265,9 +265,9 @@ func (p *Page) prValues(r row, section string, count int, st readlog.State, s pa
 	}
 	rd, hasRd := st.Last[rec.StringProp("account")]
 	_, short, hasSlash := strings.Cut(rec.StringProp("repo"), "/")
-	dots, dotOpts := s.Dots(rec)
+	dotRows := page.DotRows(rec, s)
 	return []value.Field{
-		flag("fold", false), flag("starred", s.Starred(rec)), flag("isNew", r.need.New), flag("hasDetailDots", len(dots) > 0 && dotOpts.Style != domain.DotStyleOff),
+		flag("fold", false), flag("starred", s.Starred(rec)), flag("isNew", r.need.New), flag("detailDots", dotRows > 0), flag("dotInFocus", dotRows > 1),
 		declarative.Words("sectionHead", declarative.Word{Text: section, Tone: "violet", Bold: true}, declarative.Word{Text: "  " + strconv.Itoa(count), Tone: "muted"}),
 		toned("mark", mark, markTone), text("repo", domain.OthersText(pick(hasSlash, short, rec.StringProp("repo")))), text("num", "#"+rec.StringProp("number")),
 		text("title", domain.OthersText(rec.Title())), {Name: "dotsW", Value: value.IntOf(60 - page.DrawRightDots(p.ruler, 10, 60, -1, rec, 0, render.Palette{}, s))},

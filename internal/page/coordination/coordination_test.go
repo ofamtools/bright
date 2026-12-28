@@ -28,7 +28,7 @@ func (d data) Record(ref domain.Ref) (domain.Record, bool) {
 	return domain.Record{Kind: ref.Kind, ID: ref.ID}, true
 }
 
-func frame(p *Page, s data, w, h int) []string {
+func frame(p *Page, s page.Snapshot, w, h int) []string {
 	p.Do(page.Settle{W: w, H: h}, s)
 	screen := render.NewScreen(w, h)
 	p.Draw(page.Canvas{Screen: screen, Area: render.Rect{W: w, H: h}, Palette: render.DefaultPalette(), Live: true}, s)
@@ -147,4 +147,26 @@ func TestPageShowsTheTreeAndAllFinishedWork(t *testing.T) {
 	}
 	p.Do(page.Column{Step: 1}, s)
 	has("in the last tab", "No known repo.")
+}
+
+type dotted struct{ data }
+
+func (dotted) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	return []domain.DotSpec{linked}, render.DotRenderOptions{Style: domain.DotStyleBlocks, FocusIdx: 0}
+}
+func (dotted) FocusedDot() (domain.DotSpec, bool) { return linked, true }
+
+var linked = domain.DotSpec{Ref: domain.Ref{Kind: "task", ID: "t"}, Kind: "task", Glyph: "o", Color: "sky", Label: "Linked task"}
+
+// The dot in focus says what it is on a line of its own.
+func TestDotInFocusHidesNoLine(t *testing.T) {
+	s := dotted{data{now: time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)}}
+	p := &Page{}
+	p.Do(page.ShowBoards{Boards: []domain.WorkBoard{{RepoID: "r", Repo: "shop", Items: []domain.WorkItem{{Group: domain.WorkNow, LaneID: "l", Title: "Cart", WaitingFor: "the queue"}}}}}, s)
+	text := strings.Join(frame(p, s, 132, 34), "\n")
+	for _, want := range []string{"Linked task", "Waits for the queue"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("no %q in\n%s", want, text)
+		}
+	}
 }

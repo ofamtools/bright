@@ -74,7 +74,8 @@
        {"use": "stack", "each": "focused:rows", "when": "!fold", "children": [
          {"use": "text", "args": {"prop": "dRepo", "tone": "cyan", "weight": "bold"}},
          {"use": "text", "args": {"prop": "title", "weight": "bold"}},
-         {"use": "box", "when": "hasDetailDots", "args": {"minH": 1}, "children": [{"use": "canvas", "args": {"name": "detailDots"}}]},
+         {"use": "box", "when": "detailDots", "args": {"minH": 1}, "children": [{"use": "canvas", "args": {"name": "detailDots"}}]},
+         {"use": "box", "when": "dotInFocus", "args": {"minH": 1}},
          {"use": "box", "args": {"minH": 1}},
          {"use": "text", "args": {"prop": "dNeedHead", "tone": "orange", "weight": "bold"}},
          {"use": "text", "args": {"prop": "dNeedLine"}},
