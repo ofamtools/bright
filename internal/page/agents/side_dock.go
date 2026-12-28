@@ -42,17 +42,11 @@ func ToggleSideDock() page.Command { return page.Command{Name: "toggle_side_dock
 // SideDock focuses the Side-Pane Dock when companion child panes are visible.
 func SideDock() page.Command { return page.Command{Name: "side_dock"} }
 
-// safeChildPanes reads child panes from s without panicking on test stubs that embed a nil Snapshot.
-func safeChildPanes(s page.Snapshot, paneID string) (kids []domain.Record) {
-	if s == nil || paneID == "" {
-		return nil
+func childPanes(s page.Snapshot, paneID string) []domain.Record {
+	if f, ok := s.(page.PaneFamily); ok && paneID != "" {
+		return f.ChildPanes(paneID)
 	}
-	defer func() {
-		if recover() != nil {
-			kids = nil
-		}
-	}()
-	return s.ChildPanes(paneID)
+	return nil
 }
 
 // safeRecentLines reads recent terminal lines from s without panicking on partial test stubs.
@@ -106,7 +100,7 @@ func (p *Page) sideDockVisible(s page.Snapshot) bool {
 }
 
 func (p *Page) sideDockPanes(parentPaneID string, s page.Snapshot) []domain.Record {
-	raw := safeChildPanes(s, parentPaneID)
+	raw := childPanes(s, parentPaneID)
 	if len(raw) == 0 {
 		return nil
 	}

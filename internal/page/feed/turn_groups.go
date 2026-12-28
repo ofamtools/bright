@@ -37,14 +37,41 @@ type groupInputs struct {
 
 type livePane struct{ id, status, task string }
 
+// TurnReads is an optional Snapshot capability that saves Feed from making its groups again.
+type TurnReads interface {
+	// AlivePanes are the IDs of all panes for which PaneAlive is true, sorted.
+	AlivePanes() []string
+	// RecordsVersion changes only when the records of one noun have: those of Records, and
+	// for "turn" also those behind PaneLatestTurn. Writes to other nouns do not move it.
+	RecordsVersion(kind string) int64
+}
+
+// coarseReads answers from what every Snapshot has, so that each write makes the groups again.
+type coarseReads struct{ page.Snapshot }
+
+func (c coarseReads) RecordsVersion(string) int64 { return c.Version() }
+func (c coarseReads) AlivePanes() []string {
+	var out []string
+	for rec := range c.LivePanes() {
+		if c.PaneAlive(rec.ID) {
+			out = append(out, rec.ID)
+		}
+	}
+	return out
+}
+
 func newGroupInputs(f turnFilter, s page.Snapshot) groupInputs {
+	reads, ok := s.(TurnReads)
+	if !ok {
+		reads = coarseReads{s}
+	}
 	sc, scoped := page.ActiveScope(s)
-	in := groupInputs{filter: f, scoped: scoped && !sc.IsEmpty(), turns: s.RecordsVersion("turn"), data: s.Version()}
+	in := groupInputs{filter: f, scoped: scoped && !sc.IsEmpty(), turns: reads.RecordsVersion("turn"), data: s.Version()}
 	if f.readsAlive() {
-		in.alive = s.AlivePanes()
+		in.alive = reads.AlivePanes()
 	}
 	if in.scoped || f.readsPanes() {
-		in.panes = s.RecordsVersion("pane")
+		in.panes = reads.RecordsVersion("pane")
 		for rec := range s.LivePanes() {
 			in.live = append(in.live, livePane{id: rec.ID, status: rec.StringProp("runStatus"), task: rec.StringProp("taskId")})
 		}
@@ -139,7 +166,7 @@ func (g *turnGroups) update(f turnFilter, s page.Snapshot) {
 	for pid, group := range g.byPane {
 		slices.SortStableFunc(group, newestFirst)
 		g.byPane[pid] = slices.Clip(group)
-		g.latest[pid] = s.PaneLatestTurn(pid)
+		g.latest[pid] = page.PaneLatestTurn(s, pid)
 		if at := group[0].CreatedAt; at.After(g.latest[pid]) {
 			g.latest[pid] = at
 		}

@@ -222,6 +222,16 @@ type pageSnapshot struct {
 	now    time.Time
 }
 
+// The page packages ask for these by type, so a method that went missing would go unnoticed.
+var _ interface {
+	page.Snapshot
+	agents.Tiling
+	page.PaneFamily
+	page.PaneTurns
+	page.StoredSteps
+	feed.TurnReads
+} = pageSnapshot{}
+
 func newPageSnapshot(a *App) pageSnapshot { return a.snapshot() }
 
 func (a *App) snapshot() pageSnapshot {
@@ -233,10 +243,6 @@ func (d pageSnapshot) Starred(rec domain.Record) bool { return d.ui.isRecordStar
 func (d pageSnapshot) TaskTitle(id string) string     { return d.ui.taskTitleByID(id) }
 func (d pageSnapshot) PaneTitle(id string) string     { return d.app.paneTitleByID(id) }
 func (d pageSnapshot) Search() string                 { return d.ui.pageSearch() }
-
-func (d pageSnapshot) ProjectTitle(rec domain.Record) string {
-	return d.lib.projectTitleOf(rec)
-}
 
 func (d pageSnapshot) ProjectMark(rec domain.Record) page.ProjectMark {
 	return d.lib.projectMark(rec)

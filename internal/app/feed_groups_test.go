@@ -59,7 +59,7 @@ func newCountedFeed(tb testing.TB) (*App, *store.Store, *countingMux) {
 // watchedSnapshot counts how often Feed goes through the turns, which it does only to work
 // its groups out again.
 type watchedSnapshot struct {
-	page.Snapshot
+	pageSnapshot
 	scans *int
 	reply domain.Ref
 }
@@ -68,7 +68,7 @@ func (s watchedSnapshot) Records(kind string) iter.Seq[domain.Record] {
 	if kind == "turn" {
 		*s.scans++
 	}
-	return s.Snapshot.Records(kind)
+	return s.pageSnapshot.Records(kind)
 }
 
 func (s watchedSnapshot) Replying() (domain.Ref, bool) { return s.reply, !s.reply.IsZero() }
@@ -78,7 +78,7 @@ func (s watchedSnapshot) Replying() (domain.Ref, bool) { return s.reply, !s.repl
 func lookAtFeed(a *App, reply domain.Ref, told ...page.Intent) (cards []string, rebuilt bool) {
 	p, _ := a.hosted.page(pageFeed)
 	scans := 0
-	s := watchedSnapshot{Snapshot: newPageSnapshot(a), scans: &scans, reply: reply}
+	s := watchedSnapshot{pageSnapshot: newPageSnapshot(a), scans: &scans, reply: reply}
 	for _, in := range told {
 		p.Do(in, s)
 	}

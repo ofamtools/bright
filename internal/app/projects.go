@@ -478,8 +478,3 @@ func (l *library) allAttachableItems(includeWork bool, exclude domain.Ref) []pic
 	}
 	return items
 }
-
-// projectTitleOf resolves the project title through the single project resolver.
-func (l *library) projectTitleOf(rec domain.Record) string {
-	return l.projectIdx.titleOf(rec)
-}

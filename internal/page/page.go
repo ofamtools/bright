@@ -4,7 +4,9 @@
 package page
 
 import (
+	"cmp"
 	"iter"
+	"strings"
 	"time"
 
 	"bright/internal/domain"
@@ -67,6 +69,35 @@ func (u Dirty) Count() int {
 		n += t.List.Count
 	}
 	return n
+}
+
+// PaneFamily is an optional Snapshot capability: the non-archived side-panes whose parent is paneID,
+// shells and live first.
+type PaneFamily interface {
+	ChildPanes(paneID string) []domain.Record
+}
+
+// PaneTurns is an optional Snapshot capability: when the newest non-archived turn of a pane began.
+type PaneTurns interface{ PaneLatestTurn(paneID string) time.Time }
+
+func PaneLatestTurn(s Snapshot, paneID string) time.Time {
+	if t, ok := s.(PaneTurns); ok {
+		return t.PaneLatestTurn(paneID)
+	}
+	return time.Time{}
+}
+
+// StoredSteps is an optional Snapshot capability: the steps of a pipeline that are records, with archived ones.
+type StoredSteps interface {
+	StepRecords(pipe domain.Record) []domain.Record
+}
+
+// ProjectTitle is the project that a record belongs to, by itself or through its task or pane.
+func ProjectTitle(s Snapshot, rec domain.Record) string {
+	if mark := s.ProjectMark(rec); mark.Assigned {
+		return mark.Title
+	}
+	return cmp.Or(strings.TrimSpace(rec.StringProp("projectId")), "Unassigned Project")
 }
 
 // DirtyFiles is an optional Snapshot capability: what git said last about the worktrees of a
@@ -139,10 +170,8 @@ type Snapshot interface {
 	Style(kind string) (icon, color string)
 	// LivePanes are the running terminals. Records("pane") are the stored ones.
 	LivePanes() iter.Seq[domain.Record]
-	// Workspace is the running terminals of a task, or all of them without one, and
-	// PaneLayout is how to tile them: grid, columns, stack or focus.
+	// Workspace is the running terminals of a task, or all of them without one.
 	Workspace(taskID string) []Pane
-	PaneLayout() string
 	// Artifacts is what a pane or its task has produced, such as questions and links.
 	Artifacts(paneID, taskID string) []domain.Record
 	// Starred also finds the star of a live pane, which its record does not carry.
@@ -150,9 +179,6 @@ type Snapshot interface {
 	Now() time.Time
 	TaskTitle(id string) string
 	PaneTitle(id string) string
-	// ProjectTitle is the project that a record belongs to, by itself or through its task or
-	// pane.
-	ProjectTitle(rec domain.Record) string
 	// ProjectMark is the resolved project badge and color for rec, including inheritance.
 	// When no project applies, Assigned is false, Title is "NO PROJECT", and Color is the
 	// warning color.
@@ -166,9 +192,8 @@ type Snapshot interface {
 	// Search is the text of the search box that pages without their own share.
 	Search() string
 	Flag(setting string, fallback bool) bool
-	// StepRecords are the stored steps of a pipeline, in order. Steps is what it runs: those
-	// that are not archived, or else the steps written in the pipeline itself.
-	StepRecords(pipe domain.Record) []domain.Record
+	// Steps is what a pipeline runs: its stored steps that are not archived, or else the steps
+	// written in the pipeline itself.
 	Steps(pipe domain.Record) []Step
 	// Run describes a pipeline run.
 	Run(run domain.Record) RunInfo
@@ -177,14 +202,8 @@ type Snapshot interface {
 	FilterMode(kind string) domain.FilterModeSpec
 	// RecentLines is the last n non-empty terminal lines of a live pane.
 	RecentLines(paneID string, n int) []string
-	// ChildPanes are the non-archived side-panes whose parent is paneID, shells and live first.
-	ChildPanes(paneID string) []domain.Record
 	// PaneAlive reports whether paneID is running (or not exited in stored state without a mux).
 	PaneAlive(paneID string) bool
-	// AlivePanes are the IDs of all panes for which PaneAlive is true, sorted.
-	AlivePanes() []string
-	// PaneLatestTurn is the newest non-archived turn creation time for paneID across all turns.
-	PaneLatestTurn(paneID string) time.Time
 	// LinkedTasks are the task IDs linked to ref by a relation edge.
 	LinkedTasks(ref domain.Ref) []string
 	// Relations are the links of one kind between any records, or all of them for "".
@@ -196,9 +215,6 @@ type Snapshot interface {
 	// Version changes whenever Records, TaskTree, TrackedTasks or LinkedTasks may answer
 	// differently. Live panes change without it.
 	Version() int64
-	// RecordsVersion changes only when the records of one noun have: those of Records, and
-	// for "turn" also those behind PaneLatestTurn. Writes to other nouns do not move it.
-	RecordsVersion(kind string) int64
 	// Epoch is the change counter of the loaded snapshot, which advances whenever the cache
 	// reloads after a write. It is never newer than the data returned by this Snapshot.
 	Epoch() int64

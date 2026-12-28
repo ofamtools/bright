@@ -92,10 +92,12 @@ func (f fakeSnap) Style(kind string) (string, string) {
 	}
 }
 
-func (f fakeSnap) TaskTitle(id string) string            { return f.tasks[id] }
-func (f fakeSnap) PaneTitle(id string) string            { return f.panes[id] }
-func (f fakeSnap) ProjectTitle(rec domain.Record) string { return f.projects[rec.Ref()] }
-func (f fakeSnap) Run(rec domain.Record) page.RunInfo    { return f.runs[rec.ID] }
+func (f fakeSnap) TaskTitle(id string) string { return f.tasks[id] }
+func (f fakeSnap) PaneTitle(id string) string { return f.panes[id] }
+func (f fakeSnap) ProjectMark(rec domain.Record) page.ProjectMark {
+	return page.ProjectMark{Title: f.projects[rec.Ref()], Assigned: true}
+}
+func (f fakeSnap) Run(rec domain.Record) page.RunInfo { return f.runs[rec.ID] }
 
 func screenText(scr *render.Screen) string {
 	w, h := scr.Size()

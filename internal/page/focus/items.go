@@ -112,7 +112,7 @@ func reportItems(f filter, ignored sources, s page.Snapshot) []item {
 	var out []item
 	for rep := range s.Records("summary_report") {
 		if f.keeps(rep.BoolProp("read"), ignored.hasReport(rep)) {
-			project := s.ProjectTitle(rep)
+			project := page.ProjectTitle(s, rep)
 			out = append(out, item{
 				section: reports + project, project: project,
 				task:   cmp.Or(s.TaskTitle(rep.StringProp("taskId")), "General"),
