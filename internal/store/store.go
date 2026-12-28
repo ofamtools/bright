@@ -67,7 +67,6 @@ func Open(path string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	s.gateSideNouns()
 	return s, nil
 }
 
@@ -226,6 +225,9 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 			id = domain.NewID(kind)
 		}
 	}
+	if err := refuseSideNouns(kind); err != nil {
+		return domain.Record{}, err
+	}
 	label := s.LabelPropForKind(ctx, kind)
 	if _, explicit := cleanProps[label]; !explicit {
 		cleanProps[label] = domain.Record{Kind: kind, ID: id, Props: cleanProps}.DerivedLabel()
@@ -330,18 +332,23 @@ func (s *Store) Upsert(ctx context.Context, kind, id string, props map[string]an
 	}
 	rec, err := s.Patch(ctx, domain.Ref{Kind: kind, ID: id}, props)
 	if errors.Is(err, ErrNotFound) { // Get knows the noun of a side table without a record
-		return s.Create(ctx, kind, id, props)
+		return s.Create(ctx, kind, id, withSideNoun(kind, id, props))
 	}
 	return rec, err
 }
 
 // Get retrieves a single record by Ref, also one of a VirtualNoun.
 func (s *Store) Get(ctx context.Context, ref domain.Ref) (domain.Record, error) {
-	if v, ok := virtualNoun(ref.Kind); ok {
-		return v.get(ctx, s, ref.ID)
-	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	return s.lookLocked(ctx, ref)
+}
+
+// lookLocked is Get for a caller that holds mu.
+func (s *Store) lookLocked(ctx context.Context, ref domain.Ref) (domain.Record, error) {
+	if v, ok := virtualNoun(ref.Kind); ok {
+		return v.getLocked(ctx, s, ref.ID)
+	}
 	rec, err := s.getLocked(ctx, ref)
 	if ref.Kind == "noun" && errors.Is(err, ErrNotFound) {
 		return sideNounRecord(ref.ID)
@@ -349,12 +356,8 @@ func (s *Store) Get(ctx context.Context, ref domain.Ref) (domain.Record, error) 
 	return rec, err
 }
 
-// getLocked reads the table of records. Whoever writes a record reads it here first, so it
-// refuses those of a VirtualNoun.
+// getLocked reads only the table of records, as whoever writes a record needs it.
 func (s *Store) getLocked(ctx context.Context, ref domain.Ref) (domain.Record, error) {
-	if v, ok := virtualNoun(ref.Kind); ok {
-		return domain.Record{}, v.refusal()
-	}
 	rec, _, err := s.readLocked(ctx, ref)
 	return rec, err
 }
@@ -378,6 +381,9 @@ func (s *Store) Unarchive(ctx context.Context, ref domain.Ref) (domain.Record, e
 
 // Delete removes a record and all incident relations atomically.
 func (s *Store) Delete(ctx context.Context, ref domain.Ref) error {
+	if err := refuseSideNouns(ref.Kind); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	before, err := s.getLocked(ctx, ref)
 	if err != nil {

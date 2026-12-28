@@ -232,7 +232,7 @@ func (s *Store) ConnectedGraph(ctx context.Context, ref domain.Ref, maxDepth int
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	root, err := s.getLocked(ctx, ref)
+	root, err := s.lookLocked(ctx, ref)
 	if err != nil {
 		return ConnectedGraph{}, err
 	}
@@ -246,7 +246,7 @@ func (s *Store) ConnectedGraph(ctx context.Context, ref domain.Ref, maxDepth int
 		if missing[target] {
 			return domain.Record{}, false
 		}
-		rec, err := s.getLocked(ctx, target)
+		rec, err := s.lookLocked(ctx, target)
 		if err != nil {
 			missing[target] = true
 			return domain.Record{}, false
@@ -434,7 +434,7 @@ func sortConnectedNodes(nodes []ConnectedNode) {
 func (s *Store) ResolveDots(ctx context.Context, ref domain.Ref, propNames []string) ([]domain.DotSpec, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	owner, err := s.getLocked(ctx, ref)
+	owner, err := s.lookLocked(ctx, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -446,7 +446,7 @@ func (s *Store) ResolveDots(ctx context.Context, ref domain.Ref, propNames []str
 		if err != nil {
 			return domain.Record{}, false
 		}
-		rec, e := s.getLocked(ctx, target)
+		rec, e := s.lookLocked(ctx, target)
 		if e != nil && !errors.Is(e, ErrNotFound) {
 			err = e
 		}

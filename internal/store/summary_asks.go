@@ -20,6 +20,10 @@ CREATE TABLE IF NOT EXISTS summary_asks (
 );
 `
 
+// summaryAskedAt is SQL for when a turn was asked for, written as summary_calls writes its times.
+// Anybody can edit the record: without a time that can be read it is empty, so every try counts.
+const summaryAskedAt = `COALESCE(strftime('%Y-%m-%dT%H:%M:%fZ', json_extract(props_json,'$.askedAt')),'')`
+
 // SummaryAsk is the wish of somebody to make a summary again.
 type SummaryAsk struct {
 	TurnID, By, PaneID string
@@ -48,7 +52,7 @@ func (s *Store) DropSummaryAsk(ctx context.Context, turnID string) error {
 // summary, somebody stopped it, or it failed as often as Bright tries.
 func (s *Store) endSummaryAsk(ctx context.Context, turnID, result string) error {
 	_, err := s.writeTelemetry(ctx, summaryAskKind, `DELETE FROM records WHERE kind=?1 AND id=?2 AND (?3 IN ('made','stopped')
-		OR (SELECT COUNT(*) FROM summary_calls c WHERE c.turn_id=?2 AND c.result='failed' AND c.called_at>=json_extract(props_json,'$.askedAt'))>=?4) RETURNING id`,
+		OR (SELECT COUNT(*) FROM summary_calls c WHERE c.turn_id=?2 AND c.result='failed' AND c.called_at>=`+summaryAskedAt+`)>=?4) RETURNING id`,
 		summaryAskKind, turnID, result, summaryTries)
 	return err
 }
@@ -60,20 +64,19 @@ func (s *Store) SummaryAsks(ctx context.Context) ([]SummaryAsk, error) {
 
 // SummaryAsksToTry is the line without those that failed a short while ago.
 func (s *Store) SummaryAsksToTry(ctx context.Context, now time.Time) ([]SummaryAsk, error) {
-	return s.summaryAsks(ctx, ` AND NOT EXISTS (SELECT 1 FROM summary_calls c WHERE c.turn_id=a.id AND c.result='failed' AND c.called_at>=json_extract(a.props_json,'$.askedAt') AND c.called_at>=?)`,
+	return s.summaryAsks(ctx, ` AND NOT EXISTS (SELECT 1 FROM summary_calls c WHERE c.turn_id=a.id AND c.result='failed' AND c.called_at>=a.asked_at AND c.called_at>=?)`,
 		now.Add(-summaryTryAgain).UTC().Format(checkTime))
 }
 
 func (s *Store) summaryAsks(ctx context.Context, which string, args ...any) ([]SummaryAsk, error) {
 	var out []SummaryAsk
-	err := s.eachRow(ctx, `SELECT a.id, json_extract(a.props_json,'$.askedAt'), COALESCE(json_extract(a.props_json,'$.by'),''), COALESCE(json_extract(a.props_json,'$.paneId'),'')
-		FROM records a JOIN records r ON r.kind='turn' AND r.id=a.id WHERE a.kind='`+summaryAskKind+`' `+which+` ORDER BY 2, a.rowid`, func(rows *sql.Rows) error {
+	err := s.eachRow(ctx, `SELECT a.id, a.asked_at, a.asked_by, a.pane_id
+		FROM (SELECT id, rowid AS place, `+summaryAskedAt+` AS asked_at, COALESCE(json_extract(props_json,'$.by'),'') AS asked_by, COALESCE(json_extract(props_json,'$.paneId'),'') AS pane_id
+			FROM records WHERE kind='`+summaryAskKind+`') a JOIN records r ON r.kind='turn' AND r.id=a.id WHERE 1 `+which+` ORDER BY a.asked_at, a.place`, func(rows *sql.Rows) error {
 		var ask SummaryAsk
 		var at string
 		err := rows.Scan(&ask.TurnID, &at, &ask.By, &ask.PaneID)
-		if err == nil {
-			ask.At, err = time.Parse(checkTime, at)
-		}
+		ask.At, _ = time.Parse(checkTime, at) // zero when the record has none
 		out = append(out, ask)
 		return err
 	}, args...)

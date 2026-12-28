@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -72,6 +73,7 @@ func (v VirtualNoun) noun() (domain.Record, error) {
 	if err := json.Unmarshal(raw, &rec.Props); err != nil {
 		return domain.Record{}, err
 	}
+	delete(rec.Props, "kind") // the kind of this record is noun; what it describes is its ID
 	rec.Props["title"] = v.spec.Noun.Plural
 	return rec, nil
 }
@@ -110,9 +112,12 @@ func snakeCase(name string) string {
 	return b.String()
 }
 
-func (v VirtualNoun) read(ctx context.Context, s *Store, rest string, args ...any) ([]domain.Record, error) {
+// rowReader is Store.eachRow, or Store.scanLocked for a caller that holds the lock.
+type rowReader func(ctx context.Context, query string, scan func(*sql.Rows) error, args ...any) error
+
+func (v VirtualNoun) read(ctx context.Context, each rowReader, rest string, args ...any) ([]domain.Record, error) {
 	var out []domain.Record
-	err := s.eachRow(ctx, v.query()+rest, func(rows *sql.Rows) error {
+	err := each(ctx, v.query()+rest, func(rows *sql.Rows) error {
 		var id, at, props string
 		if err := rows.Scan(&id, &at, &props); err != nil {
 			return err
@@ -124,8 +129,8 @@ func (v VirtualNoun) read(ctx context.Context, s *Store, rest string, args ...an
 	return out, err
 }
 
-func (v VirtualNoun) get(ctx context.Context, s *Store, id string) (domain.Record, error) {
-	recs, err := v.read(ctx, s, " WHERE "+v.spec.ID+" = ?", id)
+func (v VirtualNoun) getLocked(ctx context.Context, s *Store, id string) (domain.Record, error) {
+	recs, err := v.read(ctx, s.scanLocked, " WHERE "+v.spec.ID+" = ?", id)
 	if err == nil && len(recs) == 0 {
 		err = ErrNotFound
 	}
@@ -137,7 +142,7 @@ func (v VirtualNoun) get(ctx context.Context, s *Store, id string) (domain.Recor
 
 // list answers a query as Store.List does for a table of records.
 func (v VirtualNoun) list(ctx context.Context, s *Store, q domain.Query) ([]domain.Record, error) {
-	recs, err := v.read(ctx, s, v.orderedBy())
+	recs, err := v.read(ctx, s.eachRow, v.orderedBy())
 	if err != nil {
 		return nil, err
 	}
@@ -165,6 +170,17 @@ func virtualNoun(kind string) (VirtualNoun, bool) {
 	return sideNouns[i], true
 }
 
+// refuseSideNouns refuses to write records of these kinds when one of them has a table of its
+// own. Every generic write asks it itself, so no guard and no way of reading can get around it.
+func refuseSideNouns(kinds ...string) error {
+	for _, kind := range kinds {
+		if v, ok := virtualNoun(strings.TrimSpace(kind)); ok {
+			return v.refusal()
+		}
+	}
+	return nil
+}
+
 // sideNounRecord is the noun of a side table, for a store that has no record of it.
 func sideNounRecord(kind string) (domain.Record, error) {
 	for _, v := range sideNouns {
@@ -173,6 +189,21 @@ func sideNounRecord(kind string) (domain.Record, error) {
 		}
 	}
 	return domain.Record{}, ErrNotFound
+}
+
+// withSideNoun lays props over the noun of a side table that has no record yet, as Patch does
+// over a saved one. Without it, the first change would save a noun of only what was changed.
+func withSideNoun(kind, id string, props map[string]any) map[string]any {
+	if kind != "noun" {
+		return props
+	}
+	noun, err := sideNounRecord(id)
+	if err != nil {
+		return props
+	}
+	maps.Copy(noun.Props, props)
+	maps.DeleteFunc(noun.Props, func(_ string, value any) bool { return value == nil })
+	return noun.Props
 }
 
 // withSideNouns adds the nouns of the side tables that have no record of their own.
@@ -201,16 +232,6 @@ func (s *Store) ListKinds(ctx context.Context) ([]string, error) {
 	}
 	slices.Sort(kinds)
 	return slices.Compact(kinds), nil
-}
-
-// gateSideNouns refuses new and changed records of the side tables. Store.getLocked refuses what
-// begins with reading the record: deleting, archiving and renaming.
-func (s *Store) gateSideNouns() {
-	for _, v := range sideNouns {
-		if v.hasTable() {
-			s.GuardWrites(v.kind(), func(context.Context, domain.Record, domain.Record) error { return v.refusal() })
-		}
-	}
 }
 
 // sideSchema is every table beside the records.

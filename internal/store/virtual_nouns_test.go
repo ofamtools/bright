@@ -3,6 +3,7 @@ package store
 import (
 	"errors"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -95,6 +96,74 @@ func TestVirtualNounsShowEverySideTable(t *testing.T) {
 	if noun, err := s.Upsert(t.Context(), "noun", "ai_call", map[string]any{"plural": "Mine"}); err != nil || noun.StringProp("plural") != "Mine" {
 		t.Errorf("%+v, %v", noun, err)
 	}
+	// It keeps what was not changed, also when it is changed again.
+	for _, change := range []map[string]any{{"plural": "Mine"}, {"color": nil}} {
+		if _, err := s.Upsert(t.Context(), "noun", "topic_call", change); err != nil {
+			t.Fatal(err)
+		}
+	}
+	virtual, _ := virtualNoun("topic_call")
+	want := virtual.schema()
+	want.Plural, want.Color = "Mine", ""
+	noun, err := s.Get(t.Context(), domain.Ref{Kind: "noun", ID: "topic_call"})
+	if got := noun.NounSchema(); err != nil || noun.Kind != "noun" || noun.Props["kind"] != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("%+v, %v\nwant %+v", got, err, want)
+	}
+}
+
+// A side table can stand at the end of a relation, and be asked for its own.
+func TestVirtualNounsInTheGraph(t *testing.T) {
+	s := openStore(t, filepath.Join(t.TempDir(), "bright.db"))
+	ctx, okay := t.Context(), domain.Ref{Kind: "message_okay", ID: fillSideTables(t, s)["message_okay"]}
+	task, err := s.Create(ctx, "task", "free", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, to := range []domain.Ref{okay, {Kind: "message_check", ID: "gone"}} {
+		if _, err := s.Relate(ctx, task.Ref(), "about", to, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, ref := range []domain.Ref{task.Ref(), okay} {
+		if g, err := s.ConnectedGraph(ctx, ref, 2); err != nil || g.Root.Ref() != ref || len(g.Direct) != 1 {
+			t.Errorf("%s: %+v, %v", ref, g, err)
+		}
+		if _, err := s.ResolveDots(ctx, ref, nil); err != nil {
+			t.Errorf("%s: %v", ref, err)
+		}
+	}
+}
+
+// The line is made of records that anybody can edit, and one strange record does not stop it.
+func TestSummaryAsksWithEditedTimes(t *testing.T) {
+	s := openStore(t, filepath.Join(t.TempDir(), "bright.db"))
+	ctx, now := t.Context(), time.Now()
+	asked := map[string]any{"none": nil, "words": "soon", "zoned": now.Add(-time.Minute).In(time.FixedZone("", 7200)).Format(time.RFC3339)}
+	for id, at := range asked {
+		if _, err := s.Create(ctx, "turn", id, nil); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Create(ctx, summaryAskKind, id, map[string]any{"askedAt": at}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	asks, err := s.SummaryAsks(ctx)
+	if err != nil || len(asks) != 3 || asks[2].TurnID != "zoned" || asks[2].At.Unix() != now.Add(-time.Minute).Unix() || !asks[0].At.IsZero() {
+		t.Fatalf("%+v, %v", asks, err)
+	}
+	for try := range summaryTries {
+		for id := range asked {
+			if err := s.SaveSummaryCall(ctx, SummaryCall{TurnID: id, Result: SummaryFailed, At: now}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if asks, err := s.SummaryAsksToTry(ctx, now); err != nil || len(asks) != 0 {
+			t.Errorf("after try %d: %+v, %v", try+1, asks, err)
+		}
+	}
+	if asks, err := s.SummaryAsks(ctx); err != nil || len(asks) != 0 {
+		t.Errorf("after the last try: %+v, %v", asks, err)
+	}
 }
 
 // Reading is free, and only the action itself writes (deci-a279497e).
@@ -108,20 +177,25 @@ func TestVirtualNounWritesAreGated(t *testing.T) {
 	for _, kind := range []string{"record_signal", "message_okay", "message_check"} {
 		t.Run(kind, func(t *testing.T) {
 			ctx, ref := t.Context(), domain.Ref{Kind: kind, ID: ids[kind]}
+			s.GuardWrites(kind, nil) // nobody can take the gate off
 			before, err := s.Get(ctx, ref)
 			if err != nil {
 				t.Fatal(err)
 			}
 			patch := map[string]any{"text": "something else", "held": false}
 			for name, write := range map[string]func() error{
-				"create":    func() error { _, err := s.Create(ctx, kind, "forged", patch); return err },
-				"patch":     func() error { _, err := s.Patch(ctx, ref, patch); return err },
-				"upsert":    func() error { _, err := s.Upsert(ctx, kind, "forged", patch); return err },
-				"delete":    func() error { return s.Delete(ctx, ref) },
-				"archive":   func() error { _, err := s.ArchiveBatch(ctx, []domain.Ref{ref}); return err },
-				"rename":    func() error { _, err := s.Relink(ctx, ref, domain.Ref{Kind: kind, ID: "other"}); return err },
-				"rename to": func() error { _, err := s.Relink(ctx, task, domain.Ref{Kind: kind, ID: "forged"}); return err },
-				"change to": func() error { _, err := s.Patch(ctx, task, map[string]any{"kind": kind}); return err },
+				"create":      func() error { _, err := s.Create(ctx, kind, "forged", patch); return err },
+				"patch":       func() error { _, err := s.Patch(ctx, ref, patch); return err },
+				"upsert":      func() error { _, err := s.Upsert(ctx, kind, "forged", patch); return err },
+				"delete":      func() error { return s.Delete(ctx, ref) },
+				"archive":     func() error { _, err := s.ArchiveBatch(ctx, []domain.Ref{ref}); return err },
+				"rename":      func() error { _, err := s.Relink(ctx, ref, domain.Ref{Kind: kind, ID: "other"}); return err },
+				"rename to":   func() error { _, err := s.Relink(ctx, task, domain.Ref{Kind: kind, ID: "forged"}); return err },
+				"change to":   func() error { _, err := s.Patch(ctx, task, map[string]any{"kind": kind}); return err },
+				"padded":      func() error { _, err := s.Patch(ctx, task, map[string]any{"kind": " " + kind + "\n"}); return err },
+				"change from": func() error { _, err := s.Patch(ctx, ref, map[string]any{"kind": "task"}); return err },
+				"missing":     func() error { _, err := s.Patch(ctx, domain.Ref{Kind: kind, ID: "missing"}, patch); return err },
+				"padded new":  func() error { _, err := s.Create(ctx, " "+kind+" ", "forged", patch); return err },
 			} {
 				if err := write(); !errors.Is(err, ErrWriteGated) {
 					t.Errorf("%s: %v", name, err)

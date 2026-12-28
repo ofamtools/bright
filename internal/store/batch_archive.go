@@ -17,6 +17,11 @@ func (s *Store) ArchiveBatch(ctx context.Context, refs []domain.Ref) ([]domain.R
 	if len(refs) == 0 {
 		return nil, nil
 	}
+	for _, ref := range refs {
+		if err := refuseSideNouns(ref.Kind); err != nil {
+			return nil, err
+		}
+	}
 	now := time.Now().UTC()
 	archivedAt := now.Format(time.RFC3339)
 

@@ -336,8 +336,8 @@ func (s *Store) removeEntries(ctx context.Context, run string, ref domain.Ref, s
 			gone, bytes = gone+n, bytes+step.bytes
 		}
 	}
-	if _, err := s.telemetryTx(ctx, tx, historyRunKind, `UPDATE records SET props_json=json_set(props_json,'$.entries',json_extract(props_json,'$.entries')+?3,
-		'$.bytes',json_extract(props_json,'$.bytes')+?4) WHERE kind=?1 AND id=?2 RETURNING id`, historyRunKind, run, gone, bytes); err != nil {
+	if _, err := s.telemetryTx(ctx, tx, historyRunKind, `UPDATE records SET props_json=json_set(props_json,'$.entries',COALESCE(json_extract(props_json,'$.entries'),0)+?3,
+		'$.bytes',COALESCE(json_extract(props_json,'$.bytes'),0)+?4) WHERE kind=?1 AND id=?2 RETURNING id`, historyRunKind, run, gone, bytes); err != nil {
 		return err
 	}
 	return s.commitLocked(tx)
