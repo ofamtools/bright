@@ -4,6 +4,8 @@ package show
 
 import (
 	"cmp"
+	_ "embed"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strconv"
@@ -11,17 +13,29 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/declarative"
 	"bright/internal/page/filelist"
 	"bright/internal/page/list"
 	"bright/internal/page/navstage"
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
+	"bright/internal/tui/presenter"
+	"bright/internal/tui/value"
 	"bright/internal/view"
+)
+
+//go:embed view.json
+var viewRaw []byte
+
+const (
+	minW, minH = 24, 10
+	maxContent = 104
 )
 
 // Page owns the shown record, breadcrumb stack and cursor, and what it last bound: the
 // record's graph, its view filled in, and the breadcrumb line.
 type Page struct {
+	host            *declarative.Host
 	ref             domain.Ref
 	stack           []domain.Ref
 	stackOverrides  []string
@@ -52,6 +66,13 @@ type Page struct {
 	loadedFilter      string
 	loadedDirty       int64
 	loaded            bool
+
+	drawGraph    page.Graph
+	drawBound    view.Bound
+	drawCrumb    string
+	drawFilter   string
+	drawContentW int
+	drawEmptyPad int
 }
 
 // Spec registers the Show page and its local keys.
@@ -70,7 +91,179 @@ func Spec() page.Spec {
 	for _, name := range []string{"backspace", "ctrl+o", "alt+o", "ctrl+shift+o"} {
 		keys = append(keys, page.Key{Name: name, Mode: "normal", EndsCount: true, Intent: page.Command{Name: "back"}})
 	}
-	return page.Spec{New: func() page.Page { return &Page{search: searchbox.New()} }, Keys: keys}
+	return page.Spec{New: func() page.Page { return newPage() }, Keys: keys}
+}
+
+func newPage() *Page {
+	p := &Page{search: searchbox.New()}
+	p.initHost()
+	return p
+}
+
+func (p *Page) initHost() {
+	if p.host != nil {
+		return
+	}
+	p.host = declarative.New(declarative.Spec{
+		View: viewRaw, Arrange: presenter.NewList, MinW: minW, MinH: minH, Chrome: 8,
+		Stamp: func(page.Snapshot) string { return strconv.Itoa(p.drawEmptyPad) },
+		Read:  p.readEmpty,
+		Do:    func(page.Intent, page.Snapshot) ([]page.Effect, bool) { return nil, true },
+		Painters: map[string]declarative.Painter{
+			"rail": func(at declarative.Place) {
+				onBar := p.dotBar && hasDotBar(at.Snapshot, p.drawGraph.Root, p.drawBound)
+				if secs := p.drawBound.Sections(); p.rail.Shown() && len(secs) > 0 {
+					p.rail.Draw(at.Canvas.Screen, at.Rect, navItems(secs, at.Canvas.Palette), sectionAt(secs, p.cursor.At(p.drawBound.Len())), at.Canvas.Live && !onBar, at.Canvas.Palette)
+				}
+			},
+			"body": p.drawBody,
+		},
+	})
+}
+
+func column(x, w int) (padX, contentW int) {
+	if w-8 > maxContent {
+		return x + (w-maxContent)/2, maxContent
+	}
+	return x + 4, w - 8
+}
+
+func (p *Page) readEmpty(page.Snapshot) declarative.Reading {
+	r := declarative.Reading{Values: func() []value.Field {
+		empty := p.drawBound.Len() == 0
+		return []value.Field{
+			declarative.Flag("showRail", p.rail.Shown()), {Name: "contentW", Value: value.IntOf(p.drawContentW)},
+			declarative.Text("crumb", p.drawCrumb), declarative.Flag("missing", empty && p.drawGraph.Root.ID == ""),
+			declarative.Flag("noMatch", empty && p.drawGraph.Root.ID != "" && p.drawFilter != ""),
+		}
+	}}
+	if p.drawEmptyPad > 0 {
+		for i := range p.drawEmptyPad {
+			r.Lines = append(r.Lines, declarative.Line{Key: "p" + strconv.Itoa(i)})
+		}
+		r.Lines = append(r.Lines, declarative.Line{Key: "m", Values: func() []value.Field {
+			return []value.Field{declarative.Text("msg", "Nothing here matches. esc shows all.")}
+		}})
+	}
+	return r
+}
+
+func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
+	p.initHost()
+	_, r := p.rail.Split(c.Area)
+	if r.W < minW || r.H < minH {
+		return
+	}
+	g, b, crumb := p.current(s)
+	_, contentW := column(r.X, r.W)
+	p.drawGraph, p.drawBound, p.drawCrumb, p.drawFilter, p.drawContentW, p.drawEmptyPad = g, b, crumb, p.filter(s), contentW, 0
+	if b.Len() == 0 && g.Root.ID != "" && p.drawFilter != "" {
+		dots, opts := s.Dots(g.Root)
+		headH := b.HeadHeight(contentW, view.DotRows(dots, opts))
+		p.drawEmptyPad = headH + c.Inset.Height(g.Root.Ref(), contentW, r.H-2-headH-6) + 1
+	}
+	p.host.Refresh(s)
+	p.host.Draw(c, s)
+}
+
+func (p *Page) drawBody(at declarative.Place) {
+	c, s, g, b, pal := at.Canvas, at.Snapshot, p.drawGraph, p.drawBound, at.Canvas.Palette
+	onBar := p.dotBar && hasDotBar(s, g.Root, b)
+	dots, opts := s.Dots(g.Root)
+	f := view.Frame{
+		Screen: c.Screen, Area: at.Rect, Palette: pal, Cursor: p.cursor.At(b.Len()),
+		Live: c.Live && !onBar && !p.rail.Focused(), DotBar: c.Live && onBar, Inset: c.Inset, Dots: dots, DotOptions: opts,
+	}
+	if dot, ok := s.FocusedDot(); ok {
+		f.FocusedDot = &dot
+	}
+	if b.Len() == 0 {
+		b.Draw(f)
+		return
+	}
+	y := at.Rect.Y + b.HeadHeight(at.Rect.W, view.DotRows(dots, opts))
+	rootInset := c.Inset.Height(g.Root.Ref(), at.Rect.W, at.Rect.Y+at.Rect.H+1-y-6)
+	y += rootInset + 1
+	f.Top = p.top(c, b, at.Rect.W, max(1, at.Rect.Y+at.Rect.H-1-y), rootInset, f.Cursor)
+	drawn := b.Draw(f)
+	bottom, spotY, room := at.Rect.Y+at.Rect.H, y, max(1, at.Rect.Y+at.Rect.H-1-y)
+	for i := max(0, f.Top); i < f.Top+drawn && i < b.Len() && spotY < bottom; i++ {
+		h := b.SpotHeight(i, i == f.Top, at.Rect.W)
+		rowTop, rowH := spotY, h
+		if i > f.Top && b.SpotHeight(i, false, at.Rect.W) > b.SpotHeight(i, true, at.Rect.W) {
+			rowTop, rowH = rowTop+1, rowH-1
+		}
+		if rowTop < bottom && rowH > 0 {
+			c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: at.Rect.X - 1, Y: rowTop, W: at.Rect.W + 2, H: min(rowH, bottom-rowTop)}, Scope: "page", Kind: "row", ID: "spot", Index: i})
+		}
+		spotY += h
+		if i == f.Cursor {
+			spotY += c.Inset.Height(b.Below(i), at.Rect.W, room-3)
+		}
+	}
+	c.Screen.DrawScrollBadge(at.Rect.X+at.Rect.W, at.Rect.Y-1, f.Top, drawn, b.Len(), pal, pal.Bg)
+}
+
+func (p *Page) top(c page.Canvas, b view.Bound, contentW, avail, rootInset, at int) int {
+	scroll := p.cursor
+	if rowInset := c.Inset.Height(b.Below(at), contentW, avail-3); rootInset > 0 || rowInset > 0 {
+		scroll.ScrollHeights(b.Len(), avail, func(row int, first bool) int {
+			h := b.SpotHeight(row, first, contentW)
+			if row == at {
+				h += rowInset
+			}
+			return h
+		})
+	}
+	return scroll.Top()
+}
+
+type kept struct {
+	Ref             domain.Ref        `json:"ref"`
+	Stack           []domain.Ref      `json:"stack,omitempty"`
+	StackOverrides  []string          `json:"stackOverrides,omitempty"`
+	PrevPage        string            `json:"prevPage,omitempty"`
+	OriginView      string            `json:"originView,omitempty"`
+	ViewOverride    string            `json:"viewOverride,omitempty"`
+	OriginOverrides map[string]string `json:"originOverrides,omitempty"`
+	NounShowViews   map[string]string `json:"nounShowViews,omitempty"`
+	Search          string            `json:"search,omitempty"`
+	Row             list.Kept         `json:"row"`
+}
+
+func spotID(b view.Bound) func(int) string {
+	spots := b.Spots()
+	return func(i int) string {
+		file, _, _ := spots[i].File()
+		return spots[i].Record().Ref().String() + "\n" + spots[i].Property() + "\n" + spots[i].Opens().String() + "\n" + file.Path
+	}
+}
+
+func (p *Page) Keep(s page.Snapshot) any {
+	if p.ref.IsZero() {
+		return nil
+	}
+	p.refresh(s)
+	return kept{
+		Ref: p.ref, Stack: p.stack, StackOverrides: p.stackOverrides, PrevPage: p.prevPage, OriginView: p.originView,
+		ViewOverride: p.viewOverride, OriginOverrides: p.originOverrides, NounShowViews: p.nounShowViews,
+		Search: p.search.Text(), Row: p.cursor.Keep(p.bound.Len(), spotID(p.bound)),
+	}
+}
+
+func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
+	var k kept
+	if !page.ReadKept(raw, &k) || k.Ref.Kind == "" || k.Ref.ID == "" {
+		return
+	}
+	p.ref, p.prevPage, p.originView, p.viewOverride = k.Ref, k.PrevPage, k.OriginView, k.ViewOverride
+	if len(k.Stack) == len(k.StackOverrides) {
+		p.stack, p.stackOverrides = k.Stack, k.StackOverrides
+	}
+	p.originOverrides, p.nounShowViews = k.OriginOverrides, k.NounShowViews
+	p.search.Return(k.Search)
+	p.refresh(s)
+	p.cursor.Return(k.Row, p.bound.Len(), spotID(p.bound))
 }
 
 // Pop pops one entry from the Show breadcrumb stack (or returns to the previous page).
@@ -90,32 +283,20 @@ func (p *Page) nounDefaultEnabled(s page.Snapshot) bool {
 	return s.Flag(SettingNounDefaultShowView, true)
 }
 
-func (p *Page) syncSchemas(s page.Snapshot) {
+func (p *Page) schemasFor(s page.Snapshot, cache bool) ([]domain.NounSchema, map[string]domain.NounSchema) {
 	ep := s.Epoch()
 	if p.schemasLoaded && p.schemasEpoch == ep {
-		return
-	}
-	list := s.Schemas()
-	byKind := make(map[string]domain.NounSchema, len(list))
-	for _, sc := range list {
-		byKind[sc.Kind] = sc
-	}
-	p.schemas = list
-	p.schemasByKind = byKind
-	p.schemasEpoch = ep
-	p.schemasLoaded = true
-}
-
-func (p *Page) schemasSnapshot(s page.Snapshot) ([]domain.NounSchema, map[string]domain.NounSchema) {
-	if p.schemasLoaded && p.schemasEpoch == s.Epoch() {
 		return p.schemas, p.schemasByKind
 	}
-	list := s.Schemas()
-	byKind := make(map[string]domain.NounSchema, len(list))
-	for _, sc := range list {
+	all := s.Schemas()
+	byKind := make(map[string]domain.NounSchema, len(all))
+	for _, sc := range all {
 		byKind[sc.Kind] = sc
 	}
-	return list, byKind
+	if cache {
+		p.schemas, p.schemasByKind, p.schemasEpoch, p.schemasLoaded = all, byKind, ep, true
+	}
+	return all, byKind
 }
 
 func (p *Page) fresh(s page.Snapshot) bool {
@@ -135,9 +316,9 @@ func (p *Page) refresh(s page.Snapshot) {
 		return
 	}
 	ep, d, nd := s.Epoch(), p.depth(s), p.nounDefaultEnabled(s)
-	p.syncSchemas(s)
+	schemas, byKind := p.schemasFor(s, true)
 	files, same := len(filesOf(p.bound)), p.loaded && p.loadedRef == p.ref
-	p.graph, p.bound, p.crumb, p.resolvedSource = p.bindWith(s, p.schemas, p.schemasByKind)
+	p.graph, p.bound, p.crumb, p.resolvedSource = p.bindWith(s, schemas, byKind)
 	p.bound, p.crumb, p.kept = p.filtered(p.bound, p.crumb, s)
 	p.loadedFilter, p.loadedDirty = p.filter(s), dirtyIn(s, p.ref).Stamp
 	if at := p.cursor.At(p.bound.Len()); same && at >= files && at > 0 {
@@ -159,7 +340,7 @@ func (p *Page) currentWithSource(s page.Snapshot) (page.Graph, view.Bound, strin
 	if p.fresh(s) {
 		return p.graph, p.bound, p.crumb, p.resolvedSource
 	}
-	schemas, byKind := p.schemasSnapshot(s)
+	schemas, byKind := p.schemasFor(s, false)
 	g, b, crumb, source := p.bindWith(s, schemas, byKind)
 	b, crumb, _ = p.filtered(b, crumb, s)
 	return g, b, crumb, source
@@ -318,39 +499,25 @@ func (p *Page) open(in page.OpenRecord, s page.Snapshot) []page.Effect {
 		return nil
 	}
 	if in.From != "" {
-		p.prevPage = in.From
-		p.stack = nil
-		p.stackOverrides = nil
+		p.prevPage, p.stack, p.stackOverrides = in.From, nil, nil
 		if !originMatchesFrom(p.originView, in.From) {
-			p.originView = in.From
-			p.originOverrides = nil
-			p.viewOverride = ""
+			p.originView, p.originOverrides, p.viewOverride = in.From, nil, ""
 		}
 	} else if p.ref.Kind != "" && p.ref != in.Ref {
-		p.stack = append(p.stack, p.ref)
-		p.stackOverrides = append(p.stackOverrides, p.viewOverride)
+		p.stack, p.stackOverrides, p.viewOverride = append(p.stack, p.ref), append(p.stackOverrides, p.viewOverride), ""
 		if len(p.stack) > 32 {
-			p.stack = p.stack[len(p.stack)-32:]
-			p.stackOverrides = p.stackOverrides[len(p.stackOverrides)-32:]
+			p.stack, p.stackOverrides = p.stack[len(p.stack)-32:], p.stackOverrides[len(p.stack)-32:]
 		}
-		p.viewOverride = ""
 	}
 	if p.ref != in.Ref {
 		p.search.Do(page.Search{Op: "clear"})
 	}
-	p.ref = in.Ref
-	p.dotBar = false
+	p.ref, p.dotBar, p.loaded = in.Ref, false, false
 	p.rail.Reset()
 	p.cursor.Reset()
-	p.loaded = false
 	p.refresh(s)
-	lbl := p.graph.Root.Title()
-	if lbl == "" {
-		lbl = in.Ref.String()
-	}
-	return []page.Effect{page.Status{
-		Text: fmt.Sprintf("Show %s: %s (%d direct · %d 2-hop)", in.Ref.Kind, lbl, len(p.graph.Direct), len(p.graph.Indirect)),
-	}}
+	lbl := cmp.Or(p.graph.Root.Title(), in.Ref.String())
+	return []page.Effect{page.Status{Text: fmt.Sprintf("Show %s: %s (%d direct · %d 2-hop)", in.Ref.Kind, lbl, len(p.graph.Direct), len(p.graph.Indirect))}}
 }
 
 func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
@@ -365,43 +532,34 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		return p.pop(s)
 	case "activate":
 		return p.activate(s)
-	case "pick_view":
-		return p.pickView(s, false)
-	case "pick_origin_view":
-		return p.pickView(s, true)
+	case "pick_view", "pick_origin_view":
+		return p.pickView(s, in.Name == "pick_origin_view")
 	case "use_view":
-		p.viewOverride = ""
+		p.viewOverride, p.loaded = "", false
 		if p.nounShowViews != nil {
 			p.nounShowViews[p.ref.Kind] = in.Arg
 		}
-		p.loaded = false
 		return []page.Effect{page.Run{Action: "view.use", Args: map[string]any{"kind": p.ref.Kind, "shape": "show", "view": in.Arg}}}
 	case "use_origin_view":
-		p.viewOverride = ""
-		p.loaded = false
+		p.viewOverride, p.loaded = "", false
 		shape := "show"
 		if origins := originCandidates(p.originView, p.prevPage); len(origins) > 0 {
 			shape = "show:" + origins[0]
 		}
 		return []page.Effect{page.Run{Action: "view.use", Args: map[string]any{"kind": p.ref.Kind, "shape": shape, "view": in.Arg}}}
 	case "set_origin_view":
-		p.originView = strings.TrimSpace(in.Arg)
-		p.loaded = false
+		p.originView, p.loaded = strings.TrimSpace(in.Arg), false
 	case "set_view_override":
-		p.viewOverride = strings.TrimSpace(in.Arg)
-		p.loaded = false
+		p.viewOverride, p.loaded = strings.TrimSpace(in.Arg), false
 	case "set_origin_overrides":
-		p.originOverrides = parseOriginOverrides(in.Arg)
-		p.loaded = false
+		p.originOverrides, p.loaded = parseOriginOverrides(in.Arg), false
 	case "set_noun_show_view":
 		if kind, vid, ok := strings.Cut(in.Arg, "="); ok {
-			kind = strings.TrimSpace(kind)
-			if kind != "" {
+			if kind = strings.TrimSpace(kind); kind != "" {
 				if p.nounShowViews == nil {
 					p.nounShowViews = map[string]string{}
 				}
-				p.nounShowViews[kind] = strings.TrimSpace(vid)
-				p.loaded = false
+				p.nounShowViews[kind], p.loaded = strings.TrimSpace(vid), false
 			}
 		}
 	}
@@ -410,20 +568,16 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 
 func (p *Page) pop(s page.Snapshot) []page.Effect {
 	if len(p.stack) > 0 {
-		prev := p.stack[len(p.stack)-1]
-		p.stack = p.stack[:len(p.stack)-1]
+		n := len(p.stack) - 1
+		p.ref, p.stack, p.viewOverride = p.stack[n], p.stack[:n], ""
 		if len(p.stackOverrides) > 0 {
-			p.viewOverride = p.stackOverrides[len(p.stackOverrides)-1]
-			p.stackOverrides = p.stackOverrides[:len(p.stackOverrides)-1]
-		} else {
-			p.viewOverride = ""
+			m := len(p.stackOverrides) - 1
+			p.viewOverride, p.stackOverrides = p.stackOverrides[m], p.stackOverrides[:m]
 		}
-		p.ref = prev
-		p.dotBar = false
+		p.dotBar, p.loaded = false, false
 		p.rail.Reset()
 		p.search.Do(page.Search{Op: "clear"})
 		p.cursor.Reset()
-		p.loaded = false
 		p.refresh(s)
 		return []page.Effect{page.Status{Text: "Back -> " + p.graph.Root.Title()}}
 	}
@@ -431,12 +585,8 @@ func (p *Page) pop(s page.Snapshot) []page.Effect {
 	if back == "" || back == "show" {
 		back = "focus"
 	}
-	p.viewOverride = ""
-	p.originOverrides = nil
-	return []page.Effect{
-		page.Back{Page: back},
-		page.Status{Text: "Returned to " + back},
-	}
+	p.viewOverride, p.originOverrides = "", nil
+	return []page.Effect{page.Back{Page: back}, page.Status{Text: "Returned to " + back}}
 }
 
 // activate is enter on the spot with the cursor: what its layout says, or else the change
@@ -473,7 +623,7 @@ func (p *Page) pickView(s page.Snapshot, forOrigin bool) []page.Effect {
 	if p.ref.Kind == "" {
 		return nil
 	}
-	_, byKind := p.schemasSnapshot(s)
+	_, byKind := p.schemasFor(s, false)
 	now, _ := p.resolveShowView(s, p.ref.Kind, byKind)
 	views := slices.Collect(s.Records("view"))
 	if !slices.ContainsFunc(views, func(v domain.Record) bool { return v.ID == view.Generic }) {

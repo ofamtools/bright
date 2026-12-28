@@ -1,9 +1,11 @@
 // Package bypane is the By pane page: the panes on the left, and on the right what the chosen
 // pane works on, the conversation with it one exchange at a time, and badges that open the
-// page for what waits there. It only reads.
+// page for what waits there. How it looks is in view.json.
 package bypane
 
 import (
+	_ "embed"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -11,10 +13,15 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
-	"bright/internal/page/list"
+	"bright/internal/page/declarative"
 	"bright/internal/page/talk"
 	"bright/internal/render"
+	"bright/internal/tui/presenter"
+	"bright/internal/tui/value"
 )
+
+//go:embed view.json
+var viewRaw []byte
 
 const (
 	sidePanes   = "panes"
@@ -26,36 +33,36 @@ const (
 	stopTalk   = "talk"
 
 	scrollStep = 3
-	// sortEvery is the shortest time between two sorts of the records, however fast they change.
-	sortEvery = 300 * time.Millisecond
+	sortEvery  = 300 * time.Millisecond
 )
 
 // Page keeps the sorted records, and where the owner reads.
 type Page struct {
-	panes   list.List
-	data    records
-	det     detail
-	stamp   string
-	builtAt time.Time
-	wake    time.Time
-	loaded  bool
+	host, workHost, badgesHost, topicsHost, talkHost, drawerHost *declarative.Host
+	data                                                         records
+	det                                                          detail
+	stamp                                                        string
+	builtAt                                                      time.Time
+	wake                                                         time.Time
+	loaded                                                       bool
+	reloadSeq                                                    int
 
-	paneID  string // the chosen pane, kept while panes come and go
+	paneID  string
 	side    string
 	stop    string
-	badge   string // kind of the badge in focus
-	message string // the message that enter went to, while its pane is in front
+	badge   string
+	message string
 	read    talk.Reader
-	topic   string     // only the exchanges about this one; as a row, the one that is open
-	story   talk.Stack // where the owner reads in the open row
-	chip    string     // the topic in focus
-	row     string     // the task or lane in focus
-	more    string     // the list that shows all of its rows: moreTasks, moreLanes or chipMore
-	uses    []talk.Use // the topics of the exchanges that f leaves
-	loose   talk.Use   // those of them without a topic
-	counted string     // what uses and loose were counted for
+	topic   string
+	story   talk.Stack
+	chip    string
+	row     string
+	more    string
+	uses    []talk.Use
+	loose   talk.Use
+	counted string
 	fix     talk.Fix
-	mine    bool // leave out the texts that the owner did not send
+	mine    bool
 
 	drawerOpen    bool
 	drawerZoom    bool
@@ -63,6 +70,11 @@ type Page struct {
 	prevSide      string
 
 	lastW, lastH int
+	pal          render.Palette
+	ruler        *render.Screen
+	now          time.Time
+	storyLines   []talk.Placed
+	talkLines    []talk.Line
 }
 
 // Spec registers the page. Its keys go first so that esc can leave the right side.
@@ -98,7 +110,6 @@ func Spec() page.Spec {
 		keys = append(keys, page.Key{Name: name, Mode: "normal", When: inside, Intent: page.Command{Name: "move", N: step}})
 		keys = append(keys, page.Key{Name: name, Mode: "normal", When: inTerm, Intent: page.Command{Name: "drawer_scroll", N: step}})
 	}
-	// The shell sends h and l only to a page with a cursor, and the badges have none.
 	for name, step := range map[string]int{"l": 1, "right": 1, "h": -1, "left": -1} {
 		keys = append(keys, page.Key{Name: name, Mode: "normal", When: inside, Intent: page.Column{Step: step}})
 	}
@@ -106,13 +117,62 @@ func Spec() page.Spec {
 		keys = append(keys, page.Key{Name: name, Mode: "normal", When: "side==content && stop==talk", Intent: page.Command{Name: "scroll", N: step}})
 		keys = append(keys, page.Key{Name: name, Mode: "normal", When: "side==terminal", Intent: page.Command{Name: "drawer_scroll", N: step}})
 	}
-	return page.Spec{New: func() page.Page { return &Page{side: sidePanes, stop: stopTalk, drawerAllowed: true} }, Keys: keys, KeysFirst: true}
+	return page.Spec{New: func() page.Page { return newPage() }, Keys: keys, KeysFirst: true}
 }
 
-// WakeAt asks for a redraw when records changed that were not sorted yet.
+func newPage() *Page {
+	var parts map[string]json.RawMessage
+	if err := json.Unmarshal(viewRaw, &parts); err != nil {
+		panic("bypane view.json: " + err.Error())
+	}
+	noop := func(page.Intent, page.Snapshot) ([]page.Effect, bool) { return nil, true }
+	p := &Page{side: sidePanes, stop: stopTalk, drawerAllowed: true, pal: render.DefaultPalette(), ruler: render.NewScreen(1, 1)}
+	p.host = declarative.New(declarative.Spec{
+		View: parts["page"], Arrange: presenter.NewList, HeadingLines: 1, Gap: 1, Sticky: true,
+		MinW: 30, MinH: 10, Chrome: 5, Margin: true,
+		Stamp: func(s page.Snapshot) string { return fmt.Sprintf("%d %s", p.reloadSeq, p.stamp) },
+		Read:  p.readPanes, Do: p.do,
+		Painters: map[string]declarative.Painter{
+			"paneDots": func(at declarative.Place) {
+				rec := p.host.Record(at.Line)
+				page.DrawRightDots(at.Canvas.Screen, at.Rect.X+10, at.Rect.X+at.Rect.W, at.Rect.Y, rec, at.Back, at.Canvas.Palette, at.Snapshot)
+			},
+			"projDots": func(at declarative.Place) {
+				if p.det.known() {
+					page.DrawRightDots(at.Canvas.Screen, at.Rect.X+11, at.Rect.X+at.Rect.W, at.Rect.Y, p.det.pane().rec, at.Back, at.Canvas.Palette, at.Snapshot)
+				}
+			},
+			"right": p.drawRight,
+		},
+	})
+	p.workHost = declarative.New(declarative.Spec{
+		View: parts["work"], Arrange: presenter.NewList, Read: p.readWork, Do: noop,
+		Painters: map[string]declarative.Painter{
+			"workDots": func(at declarative.Place) {
+				if rec := p.workHost.Record(at.Line); rec.ID != "" {
+					page.DrawRightDots(at.Canvas.Screen, at.Rect.X+10, at.Rect.X+at.Rect.W, at.Rect.Y, rec, at.Back, at.Canvas.Palette, at.Snapshot)
+				}
+			},
+		},
+	})
+	p.badgesHost = declarative.New(declarative.Spec{View: parts["badges"], Arrange: presenter.NewList, Read: p.readBadges, Do: noop})
+	p.topicsHost = declarative.New(declarative.Spec{
+		View: parts["topics"], Arrange: presenter.NewList, Read: p.readTopics, Do: noop,
+		Painters: map[string]declarative.Painter{"storyLine": p.drawStoryLine},
+	})
+	p.talkHost = declarative.New(declarative.Spec{
+		View: parts["talk"], Arrange: presenter.NewList, Read: p.readTalk, Do: noop,
+		Painters: map[string]declarative.Painter{"talkScroll": p.drawTalkScroll, "talkBody": p.drawTalkBody},
+	})
+	p.drawerHost = declarative.New(declarative.Spec{
+		View: parts["drawer"], Arrange: presenter.NewList, Read: p.readDrawer, Do: noop,
+		Painters: map[string]declarative.Painter{"term": p.drawTerm},
+	})
+	return p
+}
+
 func (p *Page) WakeAt() time.Time { return p.wake }
 
-// mineOnly is the exchanges that f leaves, and shown the ones about the chosen topic.
 func (p *Page) mineOnly() []talk.Exchange {
 	if p.mine {
 		return talk.Mine(p.det.said())
@@ -136,12 +196,10 @@ func (p *Page) focusedBadge() (badge, int) {
 }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
-	n := len(p.data.panes())
-	f := page.Facts{
-		Badge:   page.Badge{Text: "◫ By pane", Color: "cyan"},
-		ModeFor: "*",
-		Extra:   map[string]string{"side": p.side, "stop": p.stop, "topic": p.topic},
-	}
+	f := p.host.Facts(s)
+	f.Badge = page.Badge{Text: "◫ By pane", Color: "cyan"}
+	f.ModeFor = "*"
+	f.Extra = map[string]string{"side": p.side, "stop": p.stop, "topic": p.topic}
 	if page.NewActivePanes(s).Only() {
 		f.Badge.Text += " · only active (F a)"
 	}
@@ -161,13 +219,13 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		f.Focused, f.HasFocused = p.det.pane().rec, true
 	}
 	if p.side == sideTerminal {
+		f.Cursor = page.Cursor{}
 		return f
 	}
 	if p.side == sidePanes {
-		top, bottom := p.panes.ViewRange(n)
-		f.Cursor = page.Cursor{At: p.panes.At(n), Size: n, Chrome: 5, RowHeight: 1, ViewTop: top, ViewBottom: bottom, HasViewport: true, InHistory: true}
 		return f
 	}
+	f.Cursor = page.Cursor{}
 	if p.opens() {
 		f.Extra["opens"] = "yes"
 	}
@@ -183,18 +241,35 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	return f
 }
 
+func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
+	p.pal = c.Palette
+	if s != nil {
+		p.now = s.Now()
+	}
+	p.host.Draw(c, s)
+}
+
 func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
+	if s != nil {
+		p.now = s.Now()
+	}
 	if !p.loaded && s != nil {
 		p.refresh(s)
 	}
-	var out []page.Effect
+	out := p.host.Do(in, s)
+	p.settle()
+	return out
+}
+
+func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 	switch in := in.(type) {
 	case page.Settle:
 		p.lastW, p.lastH = in.W, in.H
-		p.panes.SetScrolloff(in.Scrolloff)
 		p.refresh(s)
+		return nil, false
 	case page.Reveal:
 		p.reveal(in.Record, s)
+		return nil, true
 	case page.Select:
 		p.message = ""
 		if p.side == sidePanes {
@@ -202,50 +277,117 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		} else {
 			p.toRow(in.Index)
 		}
+		return nil, true
 	case page.Column:
 		p.column(in.Step)
+		return nil, true
 	case page.Window:
-		if in.Vertical {
-			if in.Step > 0 && p.drawerVisible() && p.side != sideTerminal {
-				p.prevSide = p.side
-				p.side = sideTerminal
-			} else if in.Step < 0 && p.side == sideTerminal {
-				if p.drawerZoom {
-					p.side = sidePanes
-				} else {
-					p.side = sideContent
-				}
-			}
-		} else {
-			if in.Step < 0 && p.side == sideTerminal {
-				p.side = sidePanes
-			} else if in.Step > 0 && p.side == sidePanes && p.drawerVisible() && p.drawerZoom {
-				p.side = sideTerminal
-			} else {
-				p.toSide(in.Step > 0)
-			}
-		}
+		p.window(in)
+		return nil, true
 	case page.Show:
 		if i := slices.IndexFunc(p.data.panes(), func(r paneRow) bool { return r.rec.ID == in.Record.ID }); i >= 0 {
 			p.choose(i, s)
 		}
+		return nil, true
 	case page.Click:
-		out = p.click(in, s)
+		return p.click(in, s), true
 	case page.Wheel:
 		if in.Kind == "pane" {
-			p.choose(p.panes.At(len(p.data.panes()))+in.Delta, s)
+			cur, _ := p.host.Current()
+			p.choose(cur+in.Delta, s)
 		} else {
 			p.scroll(in.Delta * scrollStep)
 		}
+		return nil, true
 	case page.Command:
-		out = p.command(in, s)
+		return p.command(in, s), true
 	}
-	p.settle()
-	return out
+	return nil, false
 }
 
-// refresh sorts the records again when they changed, and stays on the same pane.
+func (p *Page) window(in page.Window) {
+	if in.Vertical {
+		if in.Step > 0 && p.drawerVisible() && p.side != sideTerminal {
+			p.prevSide, p.side = p.side, sideTerminal
+		} else if in.Step < 0 && p.side == sideTerminal {
+			if p.drawerZoom {
+				p.side = sidePanes
+			} else {
+				p.side = sideContent
+			}
+		}
+		return
+	}
+	if in.Step < 0 && p.side == sideTerminal {
+		p.side = sidePanes
+	} else if in.Step > 0 && p.side == sidePanes && p.drawerVisible() && p.drawerZoom {
+		p.side = sideTerminal
+	} else {
+		p.toSide(in.Step > 0)
+	}
+}
+
+func (p *Page) Keep(s page.Snapshot) any {
+	own := []value.Field{
+		declarative.Text("pane", p.paneID), declarative.Text("side", p.side),
+		declarative.Text("badge", p.badge), declarative.Text("topic", p.topic),
+		declarative.Text("chip", p.chip), declarative.Text("focus", p.row),
+		declarative.Text("more", p.more), declarative.Flag("mine", p.mine),
+		declarative.Flag("drawer", p.drawerOpen), declarative.Flag("drawerZoom", p.drawerZoom),
+		declarative.Text("before", p.prevSide),
+		keptField("read", p.read.Keep()), keptField("story", p.story.Keep()),
+	}
+	if p.side == sideContent {
+		own = append(own, declarative.Text("stop", p.stop))
+	}
+	return p.host.Keep(s, own...)
+}
+
+func keptField(name string, v any) value.Field {
+	var fv value.FieldValue
+	if raw, err := json.Marshal(v); err == nil {
+		_ = fv.UnmarshalJSON(raw)
+	}
+	return value.Field{Name: name, Value: fv}
+}
+
+func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
+	var k struct {
+		Pane, Side, Stop, Badge, Topic, Chip, Focus, More, Before string
+		Read, Story                                               talk.Kept
+		Mine, Drawer, DrawerZoom                                  bool
+	}
+	if !page.ReadKept(raw, &k) {
+		return
+	}
+	p.mine, p.paneID = k.Mine, k.Pane
+	p.refresh(s)
+	p.host.Resume(raw, s)
+	if p.paneID != "" {
+		p.host.Focus(p.paneID)
+	}
+	if p.paneID != k.Pane || !p.det.known() {
+		return
+	}
+	if k.Side == sideContent {
+		p.side, p.stop = sideContent, k.Stop
+	}
+	if k.Drawer && p.drawerAllowed {
+		p.drawerOpen, p.drawerZoom, p.prevSide = true, k.DrawerZoom, k.Before
+		if k.Side == sideTerminal {
+			p.side = sideTerminal
+		}
+	}
+	p.badge, p.topic, p.chip, p.row, p.more = k.Badge, k.Topic, k.Chip, k.Focus, k.More
+	p.read.Return(k.Read)
+	p.story.Return(k.Story)
+	p.settle()
+}
+
 func (p *Page) refresh(s page.Snapshot) {
+	if s == nil {
+		return
+	}
 	p.drawerAllowed = s.Flag(domain.ByPaneTerminalDrawerSetting, true)
 	if !p.drawerAllowed && p.drawerOpen {
 		p.closeDrawer()
@@ -257,7 +399,7 @@ func (p *Page) refresh(s page.Snapshot) {
 	stamp := fmt.Sprintf("%d %d %q %s %s", s.Epoch(), s.Version(), s.Search(), s.FilterMode("*").ID, live.String())
 	now := s.Now()
 	if page.NewActivePanes(s).Only() {
-		stamp += now.Format(" 15:04") // a pane stops being active without any change of a record
+		stamp += now.Format(" 15:04")
 	}
 	switch {
 	case stamp == p.stamp:
@@ -268,13 +410,15 @@ func (p *Page) refresh(s page.Snapshot) {
 		return
 	}
 	p.data, p.stamp, p.builtAt, p.loaded, p.wake = load(s).onlyActive(s, p.paneID), stamp, now, true, time.Time{}
-	n := len(p.data.panes())
-	if i := slices.IndexFunc(p.data.panes(), func(r paneRow) bool { return r.rec.ID == p.paneID }); i >= 0 {
-		p.panes.Select(i, n)
+	p.reloadSeq++
+	p.host.Refresh(s)
+	rows := p.data.panes()
+	if p.paneID != "" {
+		p.host.Focus(p.paneID)
 	}
 	p.det = detail{}
-	if n > 0 {
-		row := p.data.panes()[p.panes.At(n)]
+	if i, ok := p.host.Current(); ok && i < len(rows) {
+		row := rows[i]
 		if row.rec.ID != p.paneID {
 			p.moveTo(row.rec.ID)
 		}
@@ -283,12 +427,13 @@ func (p *Page) refresh(s page.Snapshot) {
 }
 
 func (p *Page) choose(i int, s page.Snapshot) {
-	n := len(p.data.panes())
-	if n == 0 {
+	rows := p.data.panes()
+	if len(rows) == 0 {
 		return
 	}
-	p.panes.Select(i, n)
-	row := p.data.panes()[p.panes.At(n)]
+	idx := max(0, min(i, len(rows)-1))
+	p.host.Focus(rows[idx].rec.ID)
+	row := rows[idx]
 	if row.rec.ID == p.paneID && p.det.known() {
 		return
 	}
@@ -296,13 +441,11 @@ func (p *Page) choose(i int, s page.Snapshot) {
 	p.det = p.data.detail(s, row)
 }
 
-// moveTo starts on another pane: at its newest exchange, about any topic.
 func (p *Page) moveTo(paneID string) {
 	p.paneID, p.badge, p.topic, p.chip, p.row, p.more = paneID, "", "", "", "", ""
 	p.read.Stay("")
 }
 
-// toSide moves the focus to the right side, where it starts on the conversation, or back.
 func (p *Page) toSide(content bool) {
 	if content && p.det.known() && p.side == sidePanes {
 		p.side, p.stop = sideContent, stopTalk
@@ -311,7 +454,6 @@ func (p *Page) toSide(content bool) {
 	}
 }
 
-// column is h and l: between exchanges, between badges, and out to the panes on the left.
 func (p *Page) column(step int) {
 	switch {
 	case p.side == sidePanes:
@@ -336,7 +478,15 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 	switch in.Kind {
 	case "pane":
 		p.side = sidePanes
-		p.choose(in.Index, s)
+		if in.ID != "" {
+			if i := slices.IndexFunc(p.data.panes(), func(r paneRow) bool { return r.rec.ID == in.ID }); i >= 0 {
+				p.choose(i, s)
+			} else {
+				p.choose(in.Index, s)
+			}
+		} else {
+			p.choose(in.Index, s)
+		}
 		if in.Double {
 			p.toSide(true)
 		}
@@ -348,7 +498,7 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 	case "topic":
 		p.side, p.stop, p.chip = sideContent, stopTopics, in.ID
 		if in.Double && p.asRows() {
-			return nil // the first click opened it
+			return nil
 		}
 		return p.openTopic()
 	case "work":
@@ -455,7 +605,6 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 	return nil
 }
 
-// open is enter: it goes to the right side, or opens the page for the thing in focus.
 func (p *Page) open(s page.Snapshot) []page.Effect {
 	if !p.det.known() {
 		return nil
@@ -491,7 +640,6 @@ func (p *Page) open(s page.Snapshot) []page.Effect {
 			if len(groups) == 1 {
 				return []page.Effect{page.Follow{Record: b.recs[0]}}
 			}
-			// Decisions shows one group at a time, so the owner picks which one.
 			pick := page.Pick{Title: b.label + " of " + p.det.pane().title, Hint: "enter opens that group in Decisions", Arg: "question"}
 			for _, g := range groups {
 				pick.Choices = append(pick.Choices, page.Choice{
@@ -515,7 +663,6 @@ func (p *Page) open(s page.Snapshot) []page.Effect {
 	return nil
 }
 
-// settle brings the focus and the scroll positions back into range.
 func (p *Page) settle() {
 	p.settleTopics()
 	p.settleFocus()
@@ -529,10 +676,6 @@ func (p *Page) settle() {
 	if !lay.ok {
 		return
 	}
-	rows := p.data.panes()
-	p.panes.SettleHeightsWithScrolloff(len(rows), lay.listRows, p.panes.Scrolloff(), func(row int, first bool) int {
-		return rowHeight(rows, row, first)
-	})
 	if p.stacked() {
 		p.story.Settle(p.shown(), max(1, lay.talkRows-1), p.body(time.Time{}, render.DefaultPalette()))
 		return
@@ -542,15 +685,4 @@ func (p *Page) settle() {
 		lines = talk.Body(ex, p.look(time.Time{}), lay.w, render.DefaultPalette())
 	}
 	p.read.Settle(lines, lay.talkRows)
-}
-
-// rowHeight is one line, and more for the heading of a group above it.
-func rowHeight(rows []paneRow, row int, first bool) int {
-	switch {
-	case first:
-		return 2
-	case row > 0 && row < len(rows) && rows[row].group != rows[row-1].group:
-		return 3
-	}
-	return 1
 }

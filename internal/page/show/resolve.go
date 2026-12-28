@@ -207,15 +207,11 @@ func (s schemaLinkSource) Schemas() []domain.NounSchema                { return 
 func (s schemaLinkSource) Style(kind string) (string, string)          { return s.base.Style(kind) }
 func (s schemaLinkSource) Label(ref domain.Ref) string                 { return s.base.Label(ref) }
 func (s schemaLinkSource) Projects(ref domain.Ref) []domain.Record     { return s.base.Projects(ref) }
-func (s schemaLinkSource) Graph(ref domain.Ref, depth int) page.Graph {
-	return s.base.Graph(ref, depth)
-}
-func (s schemaLinkSource) Flag(setting string, fallback bool) bool {
-	return s.base.Flag(setting, fallback)
-}
-func (s schemaLinkSource) Dirty(ref domain.Ref) page.Dirty      { return s.base.Dirty(ref) }
-func (s schemaLinkSource) OutIn(ref domain.Ref) page.OutIn      { return s.base.OutIn(ref) }
-func (s schemaLinkSource) OutInShort(ref domain.Ref) string     { return s.base.OutInShort(ref) }
-func (s schemaLinkSource) TrackedTasks(ref domain.Ref) []string { return s.base.TrackedTasks(ref) }
-func (s schemaLinkSource) LinkedTasks(ref domain.Ref) []string  { return s.base.LinkedTasks(ref) }
-func (s schemaLinkSource) Links(rec domain.Record) []view.Link  { return s.links.Links(rec) }
+func (s schemaLinkSource) Graph(ref domain.Ref, d int) page.Graph      { return s.base.Graph(ref, d) }
+func (s schemaLinkSource) Flag(set string, fb bool) bool               { return s.base.Flag(set, fb) }
+func (s schemaLinkSource) Dirty(ref domain.Ref) page.Dirty             { return s.base.Dirty(ref) }
+func (s schemaLinkSource) OutIn(ref domain.Ref) page.OutIn             { return s.base.OutIn(ref) }
+func (s schemaLinkSource) OutInShort(ref domain.Ref) string            { return s.base.OutInShort(ref) }
+func (s schemaLinkSource) TrackedTasks(ref domain.Ref) []string        { return s.base.TrackedTasks(ref) }
+func (s schemaLinkSource) LinkedTasks(ref domain.Ref) []string         { return s.base.LinkedTasks(ref) }
+func (s schemaLinkSource) Links(rec domain.Record) []view.Link         { return s.links.Links(rec) }

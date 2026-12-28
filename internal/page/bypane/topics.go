@@ -7,8 +7,6 @@ import (
 
 	"bright/internal/page"
 	"bright/internal/page/talk"
-	"bright/internal/render"
-	"bright/internal/vt"
 
 	"github.com/mattn/go-runewidth"
 )
@@ -192,28 +190,5 @@ func (p *Page) settleTopics() {
 	}
 	if p.topic != "" && (len(p.shown()) == 0 || p.topic == noTopic && !p.asRows()) {
 		p.topic, p.chip = "", ""
-	}
-}
-
-func (p *Page) drawTopics(c page.Canvas, lay layout) {
-	chips := p.chips()
-	if len(chips) == 0 {
-		return
-	}
-	pal, about := c.Palette, p.det.about()
-	x, y := c.Area.X+lay.x, c.Area.Y+lay.topicY
-	p.focusOn(c, lay, stopTopics, y, 1)
-	c.Screen.DrawText(x, y, len(topicLabel), topicLabel, pal.Cyan, pal.Bg, vt.AttrBold)
-	focused := p.chipAt(chips)
-	for i, chip := range chips {
-		fg, bg, bold := pal.Text, pal.SurfaceHi, false
-		if chip.id == p.topic || chip.id == chipAll && p.topic == "" {
-			fg, bg, bold = pal.Bg, about.Color(p.topic, pal), true
-		}
-		if p.side == sideContent && p.stop == stopTopics && c.Live && i == focused {
-			fg, bg, bold = pal.Bg, pal.Focus, true
-		}
-		c.Screen.DrawBadge(x+chip.x, y, x+lay.w+1, chip.label, fg, bg, bold)
-		c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: x + chip.x, Y: y, W: chip.w, H: 1}, Scope: "page", Kind: "topic", ID: chip.id, Index: i})
 	}
 }
