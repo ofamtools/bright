@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"bright/internal/page"
+	"bright/internal/page/list"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
@@ -58,21 +59,14 @@ func (p *indicatorsModalPage) refreshGroups() {
 	if p.screen == nil {
 		return
 	}
-	live := p.screen.AggregateCapturedIndicators()
-	if len(live) > 0 || len(p.groups) == 0 {
+	if live := p.screen.AggregateCapturedIndicators(); len(live) > 0 || len(p.groups) == 0 {
 		p.groups = live
 	}
 	if len(p.groups) == 0 {
-		p.cursor = 0
-		p.scroll = 0
+		p.cursor, p.scroll = 0, 0
 		return
 	}
-	if p.cursor >= len(p.groups) {
-		p.cursor = len(p.groups) - 1
-	}
-	if p.cursor < 0 {
-		p.cursor = 0
-	}
+	p.cursor = clampIdx(p.cursor, len(p.groups))
 }
 
 func (p *indicatorsModalPage) listRows(boxH int) int {
@@ -90,18 +84,7 @@ func (p *indicatorsModalPage) settleScroll(boxH, scrolloff int) (int, int) {
 		return 0, 0
 	}
 	vis := p.listRows(boxH)
-	if vis >= n {
-		p.scroll = 0
-		return 0, n - 1
-	}
-	so := max(0, min(scrolloff, vis/2))
-	if p.cursor-so < p.scroll {
-		p.scroll = max(0, p.cursor-so)
-	}
-	if p.cursor+so >= p.scroll+vis {
-		p.scroll = min(n-vis, p.cursor+so-vis+1)
-	}
-	p.scroll = max(0, min(p.scroll, n-vis))
+	p.scroll = list.ClampTop(p.scroll, p.cursor, n, vis, scrolloff)
 	return p.scroll, min(n-1, p.scroll+vis-1)
 }
 
@@ -136,11 +119,7 @@ func (p *indicatorsModalPage) Do(in page.Intent, _ page.Snapshot) []page.Effect 
 		p.settleScroll(msg.H, msg.Scrolloff)
 		return nil
 	case page.Select:
-		if len(p.groups) == 0 {
-			p.cursor = 0
-			return nil
-		}
-		p.cursor = max(0, min(msg.Index, len(p.groups)-1))
+		p.cursor = clampIdx(msg.Index, len(p.groups))
 		p.settleScroll(max(12, p.viewH), 2)
 		return nil
 	case page.Column:
@@ -196,11 +175,9 @@ func (p *indicatorsModalPage) Draw(c page.Canvas, _ page.Snapshot) {
 	p.viewW = box.W
 	p.viewH = box.H
 
-	scr.DrawBox(box, pal.Focus, pal.Surface, true)
-	x := box.X + 2
-	iw := box.W - 4
-	y := box.Y + 1
-	footerY := box.Y + box.H - 2
+	frame := newModalFrame(scr, box, pal)
+	frame.drawBox(pal.Focus)
+	x, iw := frame.innerX(), frame.innerW()
 
 	totalRendered := 0
 	for _, g := range p.groups {
@@ -208,12 +185,12 @@ func (p *indicatorsModalPage) Draw(c page.Canvas, _ page.Snapshot) {
 	}
 
 	// Header row
-	hx := scr.DrawTruncated(x, y, max(12, iw-24), "◉ Rendered Indicators Help (g ?)", pal.Accent, pal.Surface, vt.AttrBold)
+	titleY := frame.cursorY()
+	hx := frame.drawTitle("◉ Rendered Indicators Help (g ?)", 24)
 	summary := fmt.Sprintf("%d types · %d on screen", len(p.groups), totalRendered)
 	if hx+2+len(summary) < x+iw {
-		scr.DrawBadge(hx+2, y, x+iw, summary, pal.Text, pal.SurfaceHi, false)
+		scr.DrawBadge(hx+2, titleY, x+iw, summary, pal.Text, pal.SurfaceHi, false)
 	}
-	y++
 
 	// Subtitle + active highlight banner (non-Focus semantic accent)
 	activeKey := ""
@@ -221,85 +198,54 @@ func (p *indicatorsModalPage) Draw(c page.Canvas, _ page.Snapshot) {
 		activeKey = p.screen.HighlightIndicatorKey()
 	}
 	if activeKey != "" {
-		activeLbl := activeKey
-		activeTok := "cyan"
-		activeCnt := 0
+		activeLbl, activeTok, activeCnt := activeKey, "cyan", 0
 		for _, g := range p.groups {
 			if g.Spec.Key == activeKey {
-				activeLbl = g.Spec.Label
-				activeTok = g.Spec.ColorToken
-				activeCnt = g.Count
+				activeLbl, activeTok, activeCnt = g.Spec.Label, g.Spec.ColorToken, g.Count
 				break
 			}
 		}
 		pill := fmt.Sprintf("✦ HIGHLIGHTING: %s ×%d", activeLbl, activeCnt)
 		col := render.ResolveIndicatorColor(activeTok, pal)
-		px := scr.DrawBadge(x, y, x+iw, pill, pal.Bg, col, true)
+		subY := frame.cursorY()
+		px := scr.DrawBadge(x, subY, x+iw, pill, pal.Bg, col, true)
 		if px+2 < x+iw {
-			scr.DrawTruncated(px+2, y, x+iw-(px+2), "c clear · esc keep lit & browse", pal.TextDim, pal.Surface, 0)
+			scr.DrawTruncated(px+2, subY, x+iw-(px+2), "c clear · esc keep lit & browse", pal.TextDim, pal.Surface, 0)
 		}
+		frame.advance(1)
 	} else {
-		scr.DrawTruncated(x, y, iw, "Only indicators rendered on this frame (including items covered by overlays)", pal.TextDim, pal.Surface, 0)
+		frame.drawSubtitle("Only indicators rendered on this frame (including items covered by overlays)", pal.TextDim)
 	}
-	y++
-	scr.DrawHLine(x, y, iw, pal.Border, pal.Surface)
-	y++
+	frame.drawRule()
 
 	if len(p.groups) == 0 {
-		scr.DrawTruncated(x, y+1, iw, "No status, priority, badge, or dot indicators are rendered on this screen.", pal.Muted, pal.Surface, vt.AttrItalic)
-		scr.DrawTruncated(x, footerY, iw, "esc / q close", pal.Muted, pal.Surface, 0)
+		scr.DrawTruncated(x, frame.cursorY()+1, iw, "No status, priority, badge, or dot indicators are rendered on this screen.", pal.Muted, pal.Surface, vt.AttrItalic)
+		frame.drawFooter("esc / q close")
 		return
 	}
 
-	previewH := 0
-	if box.H >= 14 {
-		previewH = min(7, max(4, box.H/3))
-	}
-	maxRows := max(1, footerY-y-previewH)
-	start, _ := p.settleScroll(box.H, 2)
+	previewH := frame.previewHeight(len(p.groups), 14, min(7, max(4, box.H/3)))
+	maxRows := frame.bodyRows(previewH)
+	start, _ := frame.clampScroll(p.scroll, p.cursor, len(p.groups), maxRows, 2)
+	p.scroll = start
 
-	rendered := 0
-	for i := start; i < len(p.groups) && rendered < maxRows; i++ {
+	frame.drawRows(start, len(p.groups), p.cursor, maxRows, func(i, _, _, y int, bg vt.Color) {
 		grp := p.groups[i]
-		focused := i == p.cursor
-		bg := pal.Surface
-		if focused {
-			bg = pal.FocusBg
-			scr.FillRect(render.Rect{X: x, Y: y, W: iw, H: 1}, ' ', pal.Text, bg, 0)
-			scr.SetCell(x, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
-		}
-
 		indCol := render.ResolveIndicatorColor(grp.Spec.ColorToken, pal)
 		cx := x + 2
-		// Colored swatch glyph + label
-		swatch := grp.Spec.Glyph + " " + grp.Spec.Label
-		cx = scr.DrawText(cx, y, min(22, x+iw-cx), swatch, indCol, bg, vt.AttrBold)
+		cx = scr.DrawText(cx, y, min(22, x+iw-cx), grp.Spec.Glyph+" "+grp.Spec.Label, indCol, bg, vt.AttrBold)
 		cx = max(cx+1, x+22)
-
-		// Live rendered count (×N)
-		cntTxt := fmt.Sprintf("×%d", grp.Count)
-		cx = scr.DrawText(cx, y, min(6, x+iw-cx), cntTxt, pal.Text, bg, vt.AttrBold)
+		cx = scr.DrawText(cx, y, min(6, x+iw-cx), fmt.Sprintf("×%d", grp.Count), pal.Text, bg, vt.AttrBold)
 		cx = max(cx+1, x+28)
-
-		// Category tag
-		catTxt := "[" + grp.Spec.Category + "]"
-		cx = scr.DrawText(cx, y, min(12, x+iw-cx), catTxt, pal.Muted, bg, 0)
+		cx = scr.DrawText(cx, y, min(12, x+iw-cx), "["+grp.Spec.Category+"]", pal.Muted, bg, 0)
 		cx = max(cx+1, x+39)
-
-		// Highlighted state marker
 		if grp.Spec.Key == activeKey && cx+6 < x+iw {
 			cx = scr.DrawText(cx, y, min(8, x+iw-cx), "✦ LIT ", indCol, bg, vt.AttrBold)
 		}
-
-		// Plain-English meaning preview
 		if rem := x + iw - cx; rem > 4 {
 			scr.DrawTruncated(cx, y, rem, grp.Spec.Meaning, pal.TextDim, bg, 0)
 		}
-		y++
-		rendered++
-	}
-
-	scr.DrawScrollBadge(x+iw, box.Y+1, start, rendered, len(p.groups), pal, pal.Surface)
+	})
 
 	if previewH > 0 && p.cursor >= 0 && p.cursor < len(p.groups) {
 		grp := p.groups[p.cursor]
@@ -308,12 +254,11 @@ func (p *indicatorsModalPage) Draw(c page.Canvas, _ page.Snapshot) {
 		if grp.Spec.Meaning != "" {
 			lines = append(lines, render.Wrap(grp.Spec.Meaning, iw)...)
 		}
-		ownerLines := formatIndicatorOwnerLines(grp, iw)
-		lines = append(lines, ownerLines...)
-		scr.DrawModalPreview(x, footerY-previewH, iw, previewH, heading, lines, pal)
+		lines = append(lines, formatIndicatorOwnerLines(grp, iw)...)
+		frame.drawPreview(previewH, heading, lines)
 	}
 
-	scr.DrawTruncated(x, footerY, iw, "j/k move · space/h/enter highlight owners · c clear · esc close", pal.Muted, pal.Surface, 0)
+	frame.drawFooter("j/k move · space/h/enter highlight owners · c clear · esc close")
 }
 
 func formatIndicatorOwnerLines(grp render.IndicatorGroup, width int) []string {
@@ -323,7 +268,7 @@ func formatIndicatorOwnerLines(grp render.IndicatorGroup, width int) []string {
 	seen := map[string]bool{}
 	var parts []string
 	for _, own := range grp.Owners {
-		var entry string
+		entry := fmt.Sprintf("row %d col %d", own.OwnerRect.Y+1, own.OwnerRect.X+1)
 		switch {
 		case own.Label != "" && !own.Ref.IsZero():
 			entry = fmt.Sprintf("%s (%s)", own.Label, own.Ref.String())
@@ -331,14 +276,11 @@ func formatIndicatorOwnerLines(grp render.IndicatorGroup, width int) []string {
 			entry = own.Label
 		case !own.Ref.IsZero():
 			entry = own.Ref.String()
-		default:
-			entry = fmt.Sprintf("row %d col %d", own.OwnerRect.Y+1, own.OwnerRect.X+1)
 		}
-		if seen[entry] {
-			continue
+		if !seen[entry] {
+			seen[entry] = true
+			parts = append(parts, entry)
 		}
-		seen[entry] = true
-		parts = append(parts, entry)
 	}
 	if len(parts) == 0 {
 		return nil

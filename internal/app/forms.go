@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -15,8 +16,6 @@ import (
 )
 
 func formFieldInt(v any) int { return form.IntValue(v) }
-
-func extractStringSlice(raw any) []string { return domain.Strings(raw) }
 
 func effectiveFieldType(ps domain.PropertySpec, val any) domain.PropertyType {
 	return form.EffectiveFieldType(ps, val)
@@ -92,13 +91,7 @@ func (a *App) formRefPickerItems(targetKind string) []picker.Item {
 		Color:  "muted",
 	})
 	for _, r := range recs {
-		detail := r.StringProp("description")
-		if detail == "" {
-			detail = r.StringProp("status")
-		}
-		if detail == "" {
-			detail = r.StringProp("model")
-		}
+		detail := cmp.Or(r.StringProp("description"), r.StringProp("status"), r.StringProp("model"))
 		items = append(items, picker.Item{
 			ID:     r.ID,
 			Label:  r.Title(),
@@ -112,40 +105,25 @@ func (a *App) formRefPickerItems(targetKind string) []picker.Item {
 
 // recordFields are all properties of a record as fields, and the row that adds one.
 func (a *App) recordFields(rec domain.Record) []form.Field {
-	var schema domain.NounSchema
-	hasSchema := false
-	for _, sc := range a.ui.cachedSchemas() {
-		if sc.Kind == rec.Kind {
-			schema = sc
-			hasSchema = true
-			break
-		}
-	}
-
+	schema := a.schemaFor(rec.Kind)
 	fields := make([]form.Field, 0, len(schema.Properties)+len(rec.Props)+5)
 	seen := map[string]bool{}
-	if hasSchema {
-		for _, ps := range schema.Properties {
-			ps = domain.ValueSpec(rec, ps)
-			val, _ := rec.Prop(ps.Name)
-			if val == nil && ps.Default != nil {
-				val = ps.Default
-			}
-			label := ps.Label
-			if label == "" {
-				label = ps.Name
-			}
-			fields = append(fields, form.Field{
-				Name:       ps.Name,
-				Label:      label,
-				Type:       effectiveFieldType(ps, val),
-				Options:    ps.Options,
-				TargetKind: ps.TargetKind,
-				ListOf:     ps.ListOf,
-				Value:      val,
-			})
-			seen[ps.Name] = true
+	for _, ps := range schema.Properties {
+		ps = domain.ValueSpec(rec, ps)
+		val, _ := rec.Prop(ps.Name)
+		if val == nil && ps.Default != nil {
+			val = ps.Default
 		}
+		fields = append(fields, form.Field{
+			Name:       ps.Name,
+			Label:      cmp.Or(ps.Label, ps.Name),
+			Type:       effectiveFieldType(ps, val),
+			Options:    ps.Options,
+			TargetKind: ps.TargetKind,
+			ListOf:     ps.ListOf,
+			Value:      val,
+		})
+		seen[ps.Name] = true
 	}
 
 	extraKeys := make([]string, 0, len(rec.Props))
@@ -202,24 +180,12 @@ func (a *App) openRecordForm(rec domain.Record) {
 		rec = fresh
 	}
 	fields := a.recordFields(rec)
-
 	startIdx := 0
-	if rec.Kind == "setting" {
-		for i, f := range fields {
-			if f.Name == "value" {
-				startIdx = i
-				break
-			}
-		}
-	} else if rec.Kind == "binding" {
-		for i, f := range fields {
-			if f.Name == "key" {
-				startIdx = i
-				break
-			}
+	if target := map[string]string{"setting": "value", "binding": "key"}[rec.Kind]; target != "" {
+		if idx := slices.IndexFunc(fields, func(f form.Field) bool { return f.Name == target }); idx >= 0 {
+			startIdx = idx
 		}
 	}
-
 	a.openFormDialog(form.Ask{Record: rec, Fields: fields, StartIdx: startIdx}, false, nil)
 }
 
@@ -235,21 +201,16 @@ func (a *App) openFieldDropdown(fieldIdx int, fld form.Field, multi bool) {
 	} else {
 		opts := fld.Options
 		if len(opts) == 0 {
-			opts = extractStringSlice(fld.Value)
+			opts = domain.Strings(fld.Value)
 		}
 		for _, opt := range opts {
-			items = append(items, picker.Item{
-				ID:    opt,
-				Label: opt,
-				Badge: string(fld.Type),
-				Color: opt,
-			})
+			items = append(items, picker.Item{ID: opt, Label: opt, Badge: string(fld.Type), Color: opt})
 		}
 	}
 
 	sel := map[string]bool{}
 	if multi {
-		for _, v := range extractStringSlice(fld.Value) {
+		for _, v := range domain.Strings(fld.Value) {
 			sel[v] = true
 		}
 	} else if cur := strings.TrimSpace(domain.FormatValue(fld.Value)); cur != "" {
@@ -259,11 +220,8 @@ func (a *App) openFieldDropdown(fieldIdx int, fld form.Field, multi bool) {
 	startIdx := 0
 	if !multi {
 		cur := strings.TrimSpace(domain.FormatValue(fld.Value))
-		for i, it := range items {
-			if it.ID == cur {
-				startIdx = i
-				break
-			}
+		if idx := slices.IndexFunc(items, func(it picker.Item) bool { return it.ID == cur }); idx >= 0 {
+			startIdx = idx
 		}
 	}
 
@@ -343,7 +301,7 @@ func (a *App) answerQuestion(rec domain.Record) {
 		a.openInputDialogWithContext(title, details, "Enter answer (g q opens the whole explanation)", rec.StringProp("answer"), send)
 	}
 	var items []picker.Item
-	for _, s := range extractStringSlice(rec.Props["choices"]) {
+	for _, s := range domain.Strings(rec.Props["choices"]) {
 		items = append(items, picker.Item{ID: s, Label: s, Detail: details})
 	}
 	if len(items) == 0 {
@@ -375,7 +333,7 @@ func (a *App) paletteAction(sp catalog.ActionSpec) {
 }
 
 func (a *App) paletteActionForTarget(sp catalog.ActionSpec, rec domain.Record, ok bool) {
-	a.ui.overlayInsert = false
+	a.ui.setOverlayInsert(false)
 	if sp.ID == "record.create" {
 		a.openPicker(sp.Title, "Choose noun", a.referenceItems("noun", true), func(it picker.Item) { a.createForm(it.ID) })
 		return
@@ -414,7 +372,7 @@ func (a *App) paletteActionForTarget(sp catalog.ActionSpec, rec domain.Record, o
 
 func (a *App) pickRecord() {
 	a.openDrillPicker("Edit record", "Choose noun (l/enter open)", a.referenceItems("noun", true), func(noun picker.Item) {
-		a.pushPicker(noun.Label, "Choose record (h back to nouns)", a.referenceItems(noun.ID, true), false, a.ui.overlayInsert, func(it picker.Item) {
+		a.pushPicker(noun.Label, "Choose record (h back to nouns)", a.referenceItems(noun.ID, true), false, a.ui.isOverlayInsert(), func(it picker.Item) {
 			rec, err := a.store.Get(context.Background(), domain.Ref{Kind: noun.ID, ID: it.ID})
 			if err != nil {
 				a.setStatus(err.Error(), true)
@@ -472,7 +430,7 @@ func (a *App) beginDraftOn(rec domain.Record, startIdx int, fields []form.Field,
 		Draft:    true,
 		Required: required,
 		Depends:  depends,
-	}, a.ui.overlay == overlayForm, submit)
+	}, a.ui.currentOverlay() == overlayForm, submit)
 }
 
 func (a *App) createForm(kind string) {
@@ -518,10 +476,7 @@ func (a *App) createFormWith(kind, lead string, preset map[string]any, onCreated
 		if projAuto != "" && p.Name == "projectId" && domain.FormatValue(defVal) == "" {
 			defVal = projAuto
 		}
-		f := form.Field{Name: p.Name, Label: p.Label, Type: effectiveFieldType(p, defVal), TargetKind: p.TargetKind, ListOf: p.ListOf, Options: p.Options, Value: defVal}
-		if f.Label == "" {
-			f.Label = f.Name
-		}
+		f := form.Field{Name: p.Name, Label: cmp.Or(p.Label, p.Name), Type: effectiveFieldType(p, defVal), TargetKind: p.TargetKind, ListOf: p.ListOf, Options: p.Options, Value: defVal}
 		if p.Name == label {
 			fields[0] = f
 		} else {
@@ -664,7 +619,7 @@ func (a *App) customProperty() {
 	a.beginDraft("New property", []form.Field{textField("key", "Property Name", ""), textField("value", "Value", "")}, map[string]bool{"key": true}, nil, func(v map[string]any) {
 		rec := a.ensureFocusedFSRecord(rec)
 		a.runAction("record.set", map[string]any{"kind": rec.Kind, "id": rec.ID, "key": v["key"], "value": v["value"]})
-		if !a.ui.statusIsErr {
+		if _, isErr := a.ui.status(); !isErr {
 			a.openRecordForm(rec)
 		}
 	})

@@ -411,3 +411,8 @@ type Key struct {
 	EndsCount        bool
 	Intent           Intent
 }
+
+// Update delivers a typed page-specific command value from the shell to an open page or dialog.
+type Update struct{ Value any }
+
+func (Update) intent() {}

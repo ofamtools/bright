@@ -71,30 +71,34 @@ func actionHaystack(sp catalog.ActionSpec, key string) string {
 	return sp.ID + " " + sp.Title + " " + sp.Description + " " + sp.Mode + " " + key
 }
 
-func filterActionsWithMode(specs []catalog.ActionSpec, mode domain.FilterModeSpec, query string) []catalog.ActionSpec {
+func rankFilterMatches[T any](items []T, mode domain.FilterModeSpec, query string, fields func(T) (string, string, string)) []T {
 	matcher := domain.CompileFilterMode(mode, query)
 	if matcher.IsEmpty() {
-		return specs
+		return items
 	}
 	type scored struct {
-		spec  catalog.ActionSpec
+		item  T
 		score int
 	}
 	var hits []scored
-	for _, sp := range specs {
-		hay := actionHaystack(sp, sp.DefaultKey)
-		if sc, ok := matcher.MatchFields(sp.Title, sp.ID, hay); ok {
-			hits = append(hits, scored{spec: sp, score: sc})
+	for _, it := range items {
+		t, id, hay := fields(it)
+		if sc, ok := matcher.MatchFields(t, id, hay); ok {
+			hits = append(hits, scored{item: it, score: sc})
 		}
 	}
-	sort.SliceStable(hits, func(i, j int) bool {
-		return hits[i].score > hits[j].score
-	})
-	out := make([]catalog.ActionSpec, len(hits))
+	sort.SliceStable(hits, func(i, j int) bool { return hits[i].score > hits[j].score })
+	out := make([]T, len(hits))
 	for i, h := range hits {
-		out[i] = h.spec
+		out[i] = h.item
 	}
 	return out
+}
+
+func filterActionsWithMode(specs []catalog.ActionSpec, mode domain.FilterModeSpec, query string) []catalog.ActionSpec {
+	return rankFilterMatches(specs, mode, query, func(sp catalog.ActionSpec) (string, string, string) {
+		return sp.Title, sp.ID, actionHaystack(sp, sp.DefaultKey)
+	})
 }
 
 func filterActionEntriesInPlace(entries []overlayActionItem, mode domain.FilterModeSpec, query string) []overlayActionItem {
@@ -104,9 +108,7 @@ func filterActionEntriesInPlace(entries []overlayActionItem, mode domain.FilterM
 	}
 	var out []overlayActionItem
 	for _, e := range entries {
-		sp := e.spec
-		hay := actionHaystack(sp, e.key)
-		if _, ok := matcher.MatchFields(sp.Title, sp.ID, hay); ok {
+		if _, ok := matcher.MatchFields(e.spec.Title, e.spec.ID, actionHaystack(e.spec, e.key)); ok {
 			out = append(out, e)
 		}
 	}
@@ -114,30 +116,9 @@ func filterActionEntriesInPlace(entries []overlayActionItem, mode domain.FilterM
 }
 
 func filterActionEntriesWithMode(entries []overlayActionItem, mode domain.FilterModeSpec, query string) []overlayActionItem {
-	matcher := domain.CompileFilterMode(mode, query)
-	if matcher.IsEmpty() {
-		return entries
-	}
-	type scored struct {
-		entry overlayActionItem
-		score int
-	}
-	var hits []scored
-	for _, e := range entries {
-		sp := e.spec
-		hay := actionHaystack(sp, e.key)
-		if sc, ok := matcher.MatchFields(sp.Title, sp.ID, hay); ok {
-			hits = append(hits, scored{entry: e, score: sc})
-		}
-	}
-	sort.SliceStable(hits, func(i, j int) bool {
-		return hits[i].score > hits[j].score
+	return rankFilterMatches(entries, mode, query, func(e overlayActionItem) (string, string, string) {
+		return e.spec.Title, e.spec.ID, actionHaystack(e.spec, e.key)
 	})
-	out := make([]overlayActionItem, len(hits))
-	for i, h := range hits {
-		out[i] = h.entry
-	}
-	return out
 }
 
 func (a *App) applicableFilterModes(targetKind string) []domain.FilterModeSpec {
@@ -200,7 +181,7 @@ func (a *App) setModalFilterMode(mode filterMode) filterMode {
 
 // filterChanged lets what is open begin at its first row: other rows may match now.
 func (a *App) filterChanged() {
-	a.ui.overlayIdx = 0
+	a.ui.resetOverlayIndex()
 	if _, on := a.filterKind(); !on {
 		return
 	}
