@@ -13,6 +13,7 @@ import (
 	"bright/internal/store"
 	"bright/internal/turns"
 	"bright/internal/turntext"
+	"bright/internal/workers"
 )
 
 func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID string, args map[string]any) (Result, bool, error) {
@@ -187,7 +188,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		}
 		d.applyInheritedProjects(ctx, turnRec, nil, domain.Ref{Kind: "pane", ID: id}, domain.Ref{Kind: "task", ID: paneRec.StringProp("taskId")})
 		d.scanUserPrompt(ctx, id, paneRec.StringProp("taskId"), text)
-		AutoTagAndSummarizeOutgoing(ctx, d.store, turnRec.ID, paneRec.StringProp("taskId"), id)
+		workers.AutoTagAndSummarizeOutgoing(ctx, d.store, turnRec.ID, paneRec.StringProp("taskId"), id)
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Sent prompt to %s", id), Done: turnRec}, true, nil
 
 	case "pane.snapshot":
@@ -310,7 +311,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		if !spawnedNew {
 			d.scanUserPrompt(ctx, paneID, orig.StringProp("taskId"), text)
 		}
-		AutoTagAndSummarizeOutgoing(ctx, d.store, replyRec.ID, orig.StringProp("taskId"), paneID)
+		workers.AutoTagAndSummarizeOutgoing(ctx, d.store, replyRec.ID, orig.StringProp("taskId"), paneID)
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Replied to %s -> %s", id, replyRec.ID), Done: replyRec}, true, nil
 
 	case "turn.answer":
@@ -331,9 +332,9 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		if err != nil {
 			return Result{}, true, err
 		}
-		summary := turnSummaryWithoutModel(ctx, d.store, turntext.Whole(ctx, d.store, rec))
+		summary := workers.TurnSummaryWithoutModel(ctx, d.store, turntext.Whole(ctx, d.store, rec))
 		if summary == "" {
-			return Result{ActionID: actionID, Message: nothingToSummarize, Done: rec}, true, nil
+			return Result{ActionID: actionID, Message: workers.NothingToSummarize, Done: rec}, true, nil
 		}
 		updated, err := turns.For(d.store).SetProperty(ctx, rec, "summary", summary)
 		if err != nil {

@@ -12,6 +12,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/store"
 	"bright/internal/turntext"
+	"bright/internal/workers"
 )
 
 func (d *Dispatcher) dispatchTopic(ctx context.Context, actionID string, args map[string]any) (Result, error) {
@@ -67,6 +68,18 @@ func missingTopicArg(actionID string, args map[string]any) string {
 		}
 	}
 	return ""
+}
+
+// topicList is every topic, also the archived ones.
+type topicList []domain.Record
+
+func (l topicList) byName(name string) (domain.Record, bool) {
+	for _, rec := range l {
+		if slices.ContainsFunc(domain.TopicNames(rec), func(has string) bool { return domain.SameTopicName(has, name) }) {
+			return rec, true
+		}
+	}
+	return domain.Record{}, false
 }
 
 // topicBook reads and changes topics and what is linked to them.
@@ -251,7 +264,7 @@ func (b topicBook) ensure(ctx context.Context, title string) (domain.Record, boo
 			return rec, false, err
 		}
 	}
-	rec, err := b.store.Create(ctx, "topic", "", map[string]any{"title": title, "madeBy": domain.TopicByOwner, "color": topicColor(title)})
+	rec, err := b.store.Create(ctx, "topic", "", map[string]any{"title": title, "madeBy": domain.TopicByOwner, "color": workers.TopicColor(title)})
 	return rec, true, err
 }
 
@@ -333,7 +346,7 @@ func (b topicBook) merge(ctx context.Context, from, into domain.Ref) (Result, er
 func (b topicBook) moveLink(ctx context.Context, rel domain.Relation, from, into domain.Ref) (int, error) {
 	link, isTurn := domain.ReadTopicLink(rel)
 	if isTurn {
-		if old, has := topicLink(ctx, b.store, link.TurnID, into.ID); has {
+		if old, has := workers.TopicLink(ctx, b.store, link.TurnID, into.ID); has {
 			by := link.By
 			if link = old.With(link.Parts); by != domain.TopicByModel {
 				link.By = by
@@ -404,7 +417,7 @@ func (b topicBook) save(ctx context.Context, turn domain.Record, name string, pa
 		return Result{}, err
 	}
 	link := domain.TopicLink{Parts: parts}
-	old, has := topicLink(ctx, b.store, turn.ID, topic.ID)
+	old, has := workers.TopicLink(ctx, b.store, turn.ID, topic.ID)
 	if has {
 		link = old.With(parts)
 	}
@@ -418,7 +431,7 @@ func (b topicBook) save(ctx context.Context, turn domain.Record, name string, pa
 
 // takeOff removes a link, or the parts of it that hold the words, and returns these parts.
 func (b topicBook) takeOff(ctx context.Context, turn domain.Record, topic domain.Record, words string) ([]domain.TopicPart, error) {
-	link, has := topicLink(ctx, b.store, turn.ID, topic.ID)
+	link, has := workers.TopicLink(ctx, b.store, turn.ID, topic.ID)
 	if !has {
 		return nil, fmt.Errorf("this exchange is not linked to %s", topic.Title())
 	}
@@ -507,7 +520,7 @@ func (b topicBook) sortOlder(ctx context.Context, args map[string]any) (Result, 
 		return pane != "" && turn.StringProp("paneId") != pane || domain.UnfinishedStatus(turn.StringProp("status")) ||
 			turn.BoolProp("archived") || domain.SaidText(turn) == ""
 	})
-	calls, perHour := topicCallsFor(older), topicCallsPerHour(ctx, b.store)
+	calls, perHour := workers.TopicCallsFor(older), workers.TopicCallsPerHour(ctx, b.store)
 	plan := fmt.Sprintf("%d older exchange(s), about %d model call(s)", len(older), calls)
 	if perHour > 0 && calls > perHour {
 		plan += fmt.Sprintf(", about %d hours at %d calls per hour", (calls+perHour-1)/perHour, perHour)
@@ -544,7 +557,7 @@ func (b topicBook) status(ctx context.Context) (Result, error) {
 		text = "Sorting by topic is off"
 	}
 	text += fmt.Sprintf(" · %d older exchange(s) wait · %d of %d calls this hour · %d exchange(s) in %d calls today, $%.2f at API prices",
-		asked, hour.Calls, topicCallsPerHour(ctx, b.store), day.Turns, day.Calls, day.Cost)
+		asked, hour.Calls, workers.TopicCallsPerHour(ctx, b.store), day.Turns, day.Calls, day.Cost)
 	if day.LastNote != "" {
 		text += " · last problem: " + day.LastNote
 	}

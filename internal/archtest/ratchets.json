@@ -2,16 +2,14 @@
   "note": "Measured at v0.3.171 (fe07fd1d). A number may only go down. After code went out, BRIGHT_TIGHTEN_RATCHETS=1 go test -run TestRatchets ./internal/archtest writes the smaller numbers here. A new package needs an entry only above headroom.newPackage lines. Seeds are data now: new ones go to internal/store/builtin_records, not into Go.",
   "godFiles": {
     "internal/catalog/builtins.go": 2372,
-    "internal/domain/provider_usage.go": 1403,
     "internal/store/seed.go": 2983,
-    "internal/store/store.go": 1138,
-    "internal/vt/terminal.go": 1151
+    "internal/store/store.go": 836,
+    "internal/vt/terminal.go": 751
   },
   "snapshotMethods": 45,
   "testingBranches": {
     "internal/app/sysstats_bar.go": 1,
     "internal/dispatch/handlers.go": 1,
-    "internal/dispatch/summary_service.go": 1,
     "internal/watch/github/github.go": 1,
     "internal/web/server.go": 1
   },
@@ -49,8 +47,8 @@
     "internal/daemon": 3998,
     "internal/defs": 575,
     "internal/defs/fieldval": 297,
-    "internal/dispatch": 28619,
-    "internal/domain": 22319,
+    "internal/dispatch": 24054,
+    "internal/domain": 20635,
     "internal/ghcli": 180,
     "internal/gitkit": 578,
     "internal/gittrack": 5667,
@@ -130,6 +128,7 @@
     "internal/proto/neon": 11102,
     "internal/proto/opus": 11985,
     "internal/proto/prototest": 460,
+    "internal/providerusage": 1410,
     "internal/queue": 1560,
     "internal/release": 2209,
     "internal/render": 2459,
@@ -156,6 +155,7 @@
     "internal/vt": 1836,
     "internal/watch": 358,
     "internal/watch/github": 799,
-    "internal/web": 645
+    "internal/web": 645,
+    "internal/workers": 2924
   }
 }

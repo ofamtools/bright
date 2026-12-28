@@ -12,13 +12,13 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"bright/internal/buildinfo"
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/mux"
+	"bright/internal/workers"
 )
 
 type actionHandlerFunc func(d *Dispatcher, ctx context.Context, actionID string, args map[string]any) (Result, error)
@@ -203,23 +203,13 @@ func ParseAppSendArgs(args map[string]any) ([]keymap.Key, error) {
 	return keymap.ParseKeySequence(tokens, text)
 }
 
-var execAllowed atomic.Bool
-
 // AllowExec lets this process run external OS commands. Only main of cmd/bright calls it, so
 // the tests of every package leave the real machine alone.
-func AllowExec() { execAllowed.Store(true) }
+func AllowExec() { workers.AllowExec() }
 
 // noExec reports whether external OS commands (open/xdg-open/gh) must be suppressed:
 // BRIGHT_NO_EXEC decides with 1 or 0, and without it only a process that called AllowExec may.
-func noExec() bool {
-	switch strings.TrimSpace(os.Getenv("BRIGHT_NO_EXEC")) {
-	case "1":
-		return true
-	case "0":
-		return false
-	}
-	return !execAllowed.Load()
-}
+func noExec() bool { return workers.NoExec() }
 
 func openOSAsync(target string) {
 	if target == "" || noExec() {

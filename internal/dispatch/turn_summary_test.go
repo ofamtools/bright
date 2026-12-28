@@ -11,11 +11,12 @@ import (
 	"bright/internal/domain"
 	"bright/internal/store"
 	"bright/internal/transcript/faketalk"
+	"bright/internal/workers"
 )
 
 type summaryRig struct {
 	*messageRig
-	asked []AgentSummaryRequest
+	asked []workers.AgentSummaryRequest
 	reply func() (string, error)
 }
 
@@ -24,10 +25,10 @@ func newSummaryRig(t *testing.T) *summaryRig {
 	r.reply = func() (string, error) {
 		return `{"is_error":false,"total_cost_usd":0.002,"result":"{\"headline\":\"The export makes a zip\",\"tags\":[\"export\"]}"}`, nil
 	}
-	t.Cleanup(SetSummaryAgentRunner(func(_ context.Context, req AgentSummaryRequest) (AgentSummaryResponse, error) {
+	t.Cleanup(workers.SetSummaryAgentRunner(func(_ context.Context, req workers.AgentSummaryRequest) (workers.AgentSummaryResponse, error) {
 		r.asked = append(r.asked, req)
 		out, err := r.reply()
-		return AgentSummaryResponse{Stdout: out}, err
+		return workers.AgentSummaryResponse{Stdout: out}, err
 	}))
 	r.set("setting", "summary.mode", "value", "agent")
 	r.set("setting", "summary.harness", "value", "claude")
@@ -51,7 +52,7 @@ func (r *summaryRig) turn(id string, more map[string]any) domain.Record {
 func (r *summaryRig) after(wait time.Duration) {
 	ctx, now := store.Automatic(r.t.Context()), time.Now().Add(wait)
 	for range 10 {
-		if did, _ := r.courier.sums.round(ctx, now); !did {
+		if did, _ := r.courier.sums.Round(ctx, now); !did {
 			return
 		}
 	}
@@ -134,7 +135,7 @@ func TestSummariesRestAndHaveALimit(t *testing.T) {
 	}
 
 	r.reply = good
-	r.courier.sums.rests = time.Time{}
+	r.courier.sums.ResetRest()
 	r.turn("two", nil)
 	r.turn("three", nil)
 	r.set("setting", domain.SummariesPerHourSetting, "value", 5) // four were used

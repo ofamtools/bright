@@ -10,6 +10,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/mux"
 	"bright/internal/store"
+	"bright/internal/workers"
 )
 
 func hasEdge(t *testing.T, st *store.Store, from domain.Ref, edge string, to domain.Ref) bool {
@@ -187,7 +188,7 @@ func TestLaneOrchestratorAndManyToManyPaneRollup(t *testing.T) {
 	}
 
 	// Summary/turn helpers see lanes from orchestratorPaneId too.
-	activeForOrch := dispatch.FindActiveLanesForTurn(ctx, st, "", orchPane.ID, "")
+	activeForOrch := workers.FindActiveLanesForTurn(ctx, st, "", orchPane.ID, "")
 	if len(activeForOrch) != 3 {
 		t.Fatalf("FindActiveLanesForTurn(orch) = %v, want all 3 lanes", activeForOrch)
 	}

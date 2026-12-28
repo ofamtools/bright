@@ -1,4 +1,4 @@
-package dispatch
+package workers
 
 import (
 	"cmp"
@@ -20,7 +20,8 @@ type OutgoingAutoTagResult struct {
 	Skipped       bool
 }
 
-func settingBool(ctx context.Context, st *store.Store, id string, defaultVal bool) bool {
+// SettingBool reads a boolean setting from st with defaultVal fallback.
+func SettingBool(ctx context.Context, st *store.Store, id string, defaultVal bool) bool {
 	if st == nil {
 		return defaultVal
 	}
@@ -52,7 +53,7 @@ func IsSummaryIgnored(ctx context.Context, st *store.Store, sourceKind, sourceID
 
 func settingCSVSet(ctx context.Context, st *store.Store, id string) map[string]bool {
 	out := map[string]bool{}
-	val, ok := settingString(ctx, st, id)
+	val, ok := SettingString(ctx, st, id)
 	if !ok {
 		return out
 	}
@@ -64,7 +65,8 @@ func settingCSVSet(ctx context.Context, st *store.Store, id string) map[string]b
 	return out
 }
 
-func updateSettingCSV(ctx context.Context, st *store.Store, id, item string, add bool) ([]string, error) {
+// UpdateSettingCSV adds or removes item in a comma-separated summary setting.
+func UpdateSettingCSV(ctx context.Context, st *store.Store, id, item string, add bool) ([]string, error) {
 	item = strings.ToLower(strings.TrimSpace(item))
 	set := settingCSVSet(ctx, st, id)
 	if add && item != "" {
@@ -86,11 +88,25 @@ func updateSettingCSV(ctx context.Context, st *store.Store, id, item string, add
 	return list, nil
 }
 
+// TagSlugID returns the canonical slug ID for a tag name.
+func TagSlugID(name string) string {
+	var b strings.Builder
+	b.WriteString("tag-")
+	for _, r := range strings.ToLower(strings.TrimSpace(name)) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+		} else {
+			b.WriteRune('-')
+		}
+	}
+	return strings.TrimRight(b.String(), "-")
+}
+
 func collectExistingTagNames(ctx context.Context, st *store.Store) []string {
 	if st == nil {
 		return nil
 	}
-	recs := listKind(ctx, st, "tag")
+	recs := ListKind(ctx, st, "tag")
 	out := make([]string, 0, len(recs))
 	for _, r := range recs {
 		if name := domain.NormalizeTagName(cmp.Or(r.StringProp("name"), r.ID)); name != "" {
@@ -114,8 +130,8 @@ func ensureTagRecordInStore(ctx context.Context, st *store.Store, name string) (
 	if norm == "" {
 		return domain.Record{}, nil
 	}
-	slug := tagSlugID(norm)
-	for _, tg := range listKind(ctx, st, "tag") {
+	slug := TagSlugID(norm)
+	for _, tg := range ListKind(ctx, st, "tag") {
 		if strings.EqualFold(tg.StringProp("name"), norm) || strings.EqualFold(tg.ID, norm) || strings.EqualFold(tg.ID, slug) {
 			return tg, nil
 		}
@@ -126,8 +142,6 @@ func ensureTagRecordInStore(ctx context.Context, st *store.Store, name string) (
 	})
 }
 
-// mergeTagsIntoRecord appends new unique tags to ref without removing any existing tags,
-// ensuring each new semantic tag also has a canonical tag record and tagged edge.
 func mergeTagsIntoRecord(ctx context.Context, st *store.Store, ref domain.Ref, tags []string) ([]string, bool) {
 	if st == nil || ref.IsZero() || len(tags) == 0 {
 		return nil, false
@@ -160,7 +174,6 @@ func mergeTagsIntoRecord(ctx context.Context, st *store.Store, ref domain.Ref, t
 	return merged, true
 }
 
-// removeTagsFromRecord takes tags off a record, with their edges.
 func removeTagsFromRecord(ctx context.Context, st *store.Store, ref domain.Ref, tags []string) {
 	rec, err := st.Get(ctx, ref)
 	if err != nil || len(tags) == 0 {
@@ -205,7 +218,7 @@ func FindActiveLanesForTurn(ctx context.Context, st *store.Store, taskID, paneID
 		out = append(out, lane.ID)
 	}
 
-	allLanes := listKind(ctx, st, "lane")
+	allLanes := ListKind(ctx, st, "lane")
 	byID := make(map[string]domain.Record, len(allLanes))
 	for _, l := range allLanes {
 		byID[l.ID] = l
@@ -281,11 +294,11 @@ func collectLaneScope(ctx context.Context, st *store.Store, targetID string) (sc
 	if primaryPaneID != "" {
 		refCandidates = append(refCandidates, domain.Ref{Kind: "pane", ID: primaryPaneID})
 	}
-	projID, projTitle := projectForRefs(ctx, st, refCandidates...)
+	projID, projTitle := ProjectForRefs(ctx, st, refCandidates...)
 	in := domain.AssembleLaneSummaryInput(lane, projTitle, linkedTasks, linkedPanes,
-		listKind(ctx, st, "lane"), listKind(ctx, st, "task"), listKind(ctx, st, "pane"),
-		listKind(ctx, st, "turn"), listKind(ctx, st, "document"), listKind(ctx, st, "link"), listKind(ctx, st, "service"))
-	in.Turns = wholeTurns(ctx, st, in.Turns)
+		ListKind(ctx, st, "lane"), ListKind(ctx, st, "task"), ListKind(ctx, st, "pane"),
+		ListKind(ctx, st, "turn"), ListKind(ctx, st, "document"), ListKind(ctx, st, "link"), ListKind(ctx, st, "service"))
+	in.Turns = WholeTurns(ctx, st, in.Turns)
 	cwd := strings.TrimSpace(lane.StringProp("cwd"))
 	if cwd == "" && len(in.Panes) > 0 {
 		cwd = in.Panes[0].StringProp("cwd")
@@ -296,8 +309,6 @@ func collectLaneScope(ctx context.Context, st *store.Store, targetID string) (sc
 	return scopeFromSubject(domain.SummarySubjectForLane(in), primaryPaneID, primaryTaskID, lane.ID, projID, cwd, in.RunningServices, false), nil
 }
 
-// applySummaryAutoTags non-destructively merges semantic tags onto the summary report,
-// the summarized target record, and (for turn/pane scopes) linked task and active lanes.
 func applySummaryAutoTags(ctx context.Context, st *store.Store, reportRef domain.Ref, sd scopeData, tags []string) []string {
 	semantic := domain.FilterSemanticTags(tags)
 	if st == nil || len(semantic) == 0 {
@@ -325,9 +336,6 @@ func applySummaryAutoTags(ctx context.Context, st *store.Store, reportRef domain
 
 // AutoTagAndSummarizeOutgoing runs a fast, non-blocking heuristic pass whenever an outgoing
 // prompt is sent to an agent (via task.send_prompt, pane.send, or turn.reply).
-// It records a concise promptSummary on the outgoing turn (without clobbering turn.summary so
-// incoming turn-completion auto-summarization still fires) and non-destructively merges
-// inferred semantic tags onto the turn, linked task, and active lanes.
 func AutoTagAndSummarizeOutgoing(ctx context.Context, st *store.Store, turnID, taskID, paneID string) OutgoingAutoTagResult {
 	if st == nil {
 		return OutgoingAutoTagResult{Skipped: true}

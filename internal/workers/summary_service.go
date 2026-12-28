@@ -1,4 +1,4 @@
-package dispatch
+package workers
 
 import (
 	"bytes"
@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"bright/internal/domain"
@@ -96,17 +95,20 @@ func resolveSummaryAgentRunner(override AgentRunner) AgentRunner {
 	return ExecSummaryAgent
 }
 
-func listKind(ctx context.Context, st *store.Store, kind string) []domain.Record {
+// ListKind returns all records of kind from st, ignoring errors.
+func ListKind(ctx context.Context, st *store.Store, kind string) []domain.Record {
 	rows, _ := st.List(ctx, domain.Query{Kind: kind})
 	return rows
 }
 
-func listByPane(ctx context.Context, st *store.Store, kind, paneID string) []domain.Record {
+// ListByPane returns all records of kind filtered by paneId from st.
+func ListByPane(ctx context.Context, st *store.Store, kind, paneID string) []domain.Record {
 	rows, _ := st.List(ctx, domain.Query{Kind: kind, Filters: map[string]string{"paneId": paneID}})
 	return rows
 }
 
-func settingString(ctx context.Context, st *store.Store, id string) (string, bool) {
+// SettingString returns the trimmed string value of setting id from st.
+func SettingString(ctx context.Context, st *store.Store, id string) (string, bool) {
 	rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: id})
 	if err != nil {
 		return "", false
@@ -124,18 +126,18 @@ func LoadSummaryConfig(ctx context.Context, st *store.Store) SummaryConfig {
 	if st == nil {
 		return cfg
 	}
-	if v, ok := settingString(ctx, st, "summary.mode"); ok {
+	if v, ok := SettingString(ctx, st, "summary.mode"); ok {
 		cfg.Mode = cmp.Or(domain.NormalizeSummaryMode(v), cfg.Mode)
 	}
-	if v, ok := settingString(ctx, st, "summary.harness"); ok && v != "" {
+	if v, ok := SettingString(ctx, st, "summary.harness"); ok && v != "" {
 		cfg.Harness = v
-	} else if defH, ok := settingString(ctx, st, "agent.default_harness"); ok && defH != "" {
+	} else if defH, ok := SettingString(ctx, st, "agent.default_harness"); ok && defH != "" {
 		cfg.Harness = defH
 	}
-	if v, ok := settingString(ctx, st, "summary.model"); ok {
+	if v, ok := SettingString(ctx, st, "summary.model"); ok {
 		cfg.Model = v
 	}
-	if v, ok := settingString(ctx, st, "summary.write_mode"); ok {
+	if v, ok := SettingString(ctx, st, "summary.write_mode"); ok {
 		cfg.WriteMode = domain.NormalizeSummaryWriteMode(v)
 	}
 	if rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: "summary.timeout_sec"}); err == nil {
@@ -145,8 +147,8 @@ func LoadSummaryConfig(ctx context.Context, st *store.Store) SummaryConfig {
 			cfg.Timeout = time.Duration(parsed) * time.Second
 		}
 	}
-	cfg.AutoTag = settingBool(ctx, st, "summary.auto_tag", true)
-	cfg.AutoSummarize = settingBool(ctx, st, "summary.auto_summarize", true)
+	cfg.AutoTag = SettingBool(ctx, st, "summary.auto_tag", true)
+	cfg.AutoSummarize = SettingBool(ctx, st, "summary.auto_summarize", true)
 	cfg.QuestionFirst = questionFirst(ctx, st)
 	return cfg
 }
@@ -157,12 +159,12 @@ func ExecSummaryAgent(ctx context.Context, req AgentSummaryRequest) (AgentSummar
 	if os.Getenv("BRIGHT_NO_EXEC") == "1" {
 		return AgentSummaryResponse{Harness: req.Harness, Model: req.Model}, errors.New("headless summary agent disabled (BRIGHT_NO_EXEC=1)")
 	}
-	if os.Getenv("BRIGHT_TEST_EXEC_SUMMARY") != "1" && noExec() {
+	if os.Getenv("BRIGHT_TEST_EXEC_SUMMARY") != "1" && NoExec() {
 		return AgentSummaryResponse{Harness: req.Harness, Model: req.Model}, errors.New("headless summary agent disabled during go test (set BRIGHT_TEST_EXEC_SUMMARY=1 to enable)")
 	}
 	req.Harness = strings.ToLower(strings.TrimSpace(req.Harness))
 	harness := req.Harness
-	if anyProgram(harness) {
+	if AnyProgram(harness) {
 		return AgentSummaryResponse{Harness: domain.AnyProgram, Model: req.Model}, errors.New("no program of the setting “Helpers: Order of Programs” can do this")
 	}
 	bin, args, err := req.command()
@@ -173,7 +175,7 @@ func ExecSummaryAgent(ctx context.Context, req AgentSummaryRequest) (AgentSummar
 	if err != nil {
 		return AgentSummaryResponse{Harness: harness, Model: req.Model}, fmt.Errorf("summary harness binary %q not found: %w", bin, err)
 	}
-	if err := mayStart(ctx, domain.ProgramStart{Harness: harness, Binary: resolvedBin, Args: args, Model: req.Model}); err != nil {
+	if err := MayStart(ctx, domain.ProgramStart{Harness: harness, Binary: resolvedBin, Args: args, Model: req.Model}); err != nil {
 		return AgentSummaryResponse{Harness: harness, Model: req.Model}, err
 	}
 	timeout := cmp.Or(max(0, req.Timeout), defaultSummaryTimeout)
@@ -210,8 +212,8 @@ func ExecSummaryAgent(ctx context.Context, req AgentSummaryRequest) (AgentSummar
 	return resp, nil
 }
 
-// projectForRefs resolves the primary project ID and title attached to any of the candidate refs.
-func projectForRefs(ctx context.Context, st *store.Store, refs ...domain.Ref) (string, string) {
+// ProjectForRefs resolves the primary project ID and title attached to any of the candidate refs.
+func ProjectForRefs(ctx context.Context, st *store.Store, refs ...domain.Ref) (string, string) {
 	lookup := func(pid string) (string, string) {
 		if proj, err := st.Get(ctx, domain.Ref{Kind: "project", ID: pid}); err == nil {
 			return proj.ID, proj.Title()
@@ -275,7 +277,7 @@ func resolveSummaryPrompt(ctx context.Context, st *store.Store, scope string, ta
 			return p
 		}
 	}
-	if p, ok := domain.SelectSummaryPrompt(scope, projID, listKind(ctx, st, "prompt")); ok {
+	if p, ok := domain.SelectSummaryPrompt(scope, projID, ListKind(ctx, st, "prompt")); ok {
 		return p
 	}
 	return domain.SavedSummaryPrompt{}
@@ -291,7 +293,6 @@ type scopeData struct {
 	asked                                                        *domain.Record
 }
 
-// scopeFromSubject projects one pure SummarySubject into scopeData (report + LLM context).
 func scopeFromSubject(subj domain.SummarySubject, paneID, taskID, laneID, projID, cwd string, svcs []domain.Record, empty bool) scopeData {
 	h := subj.Heading()
 	return scopeData{
@@ -328,8 +329,8 @@ func collectSummaryScope(ctx context.Context, st *store.Store, scope, targetID s
 			paneRec = domain.Record{ID: targetID, Kind: "pane", Props: map[string]any{"title": targetID, "runStatus": "idle"}}
 		}
 		in, empty := domain.AssemblePaneSummaryInput(paneRec, "", "",
-			wholeTurns(ctx, st, listByPane(ctx, st, "turn", targetID)), listByPane(ctx, st, "document", targetID),
-			listByPane(ctx, st, "link", targetID), listByPane(ctx, st, "service", targetID))
+			WholeTurns(ctx, st, ListByPane(ctx, st, "turn", targetID)), ListByPane(ctx, st, "document", targetID),
+			ListByPane(ctx, st, "link", targetID), ListByPane(ctx, st, "service", targetID))
 		taskID := paneRec.StringProp("taskId")
 		if taskID == "" && len(in.Turns) > 0 {
 			taskID = in.Turns[0].StringProp("taskId")
@@ -337,7 +338,7 @@ func collectSummaryScope(ctx context.Context, st *store.Store, scope, targetID s
 		if tk, terr := st.Get(ctx, domain.Ref{Kind: "task", ID: taskID}); taskID != "" && terr == nil {
 			in.TaskTitle = tk.Title()
 		}
-		projID, projTitle := projectForRefs(ctx, st, paneRec.Ref(), domain.Ref{Kind: "task", ID: taskID})
+		projID, projTitle := ProjectForRefs(ctx, st, paneRec.Ref(), domain.Ref{Kind: "task", ID: taskID})
 		in.ProjectTitle = projTitle
 		return scopeFromSubject(domain.SummarySubjectForPane(in), targetID, taskID, paneRec.StringProp("laneId"), projID, paneRec.StringProp("cwd"), in.RunningServices, empty), nil
 
@@ -346,10 +347,10 @@ func collectSummaryScope(ctx context.Context, st *store.Store, scope, targetID s
 		if err != nil {
 			return scopeData{}, err
 		}
-		projID, projTitle := projectForRefs(ctx, st, tk.Ref())
-		in := domain.AssembleTaskSummaryInput(tk, projTitle, listKind(ctx, st, "task"), listKind(ctx, st, "pane"), listKind(ctx, st, "turn"),
-			append(listKind(ctx, st, "question"), listKind(ctx, st, "decision")...), listKind(ctx, st, "document"), listKind(ctx, st, "link"), listKind(ctx, st, "service"))
-		in.Turns = wholeTurns(ctx, st, in.Turns)
+		projID, projTitle := ProjectForRefs(ctx, st, tk.Ref())
+		in := domain.AssembleTaskSummaryInput(tk, projTitle, ListKind(ctx, st, "task"), ListKind(ctx, st, "pane"), ListKind(ctx, st, "turn"),
+			append(ListKind(ctx, st, "question"), ListKind(ctx, st, "decision")...), ListKind(ctx, st, "document"), ListKind(ctx, st, "link"), ListKind(ctx, st, "service"))
+		in.Turns = WholeTurns(ctx, st, in.Turns)
 		return scopeFromSubject(domain.SummarySubjectForTask(in), "", tk.ID, "", projID, tk.StringProp("cwd"), in.RunningServices, false), nil
 
 	case domain.SummaryScopeLane:
@@ -360,8 +361,8 @@ func collectSummaryScope(ctx context.Context, st *store.Store, scope, targetID s
 		if err != nil {
 			return scopeData{}, err
 		}
-		in := domain.AssembleProjectSummaryInput(proj, listKind(ctx, st, "task"), listKind(ctx, st, "pane"), listKind(ctx, st, "turn"),
-			listKind(ctx, st, "document"), listKind(ctx, st, "link"), listKind(ctx, st, "service"))
+		in := domain.AssembleProjectSummaryInput(proj, ListKind(ctx, st, "task"), ListKind(ctx, st, "pane"), ListKind(ctx, st, "turn"),
+			ListKind(ctx, st, "document"), ListKind(ctx, st, "link"), ListKind(ctx, st, "service"))
 		return scopeFromSubject(domain.SummarySubjectForProject(in), "", "", "", proj.ID, proj.StringProp("cwd"), in.RunningServices, false), nil
 
 	default:
@@ -370,7 +371,7 @@ func collectSummaryScope(ctx context.Context, st *store.Store, scope, targetID s
 }
 
 func upsertUnreadSummaryReport(ctx context.Context, st *store.Store, sourceKind, sourceID string, props map[string]any) (domain.Record, error) {
-	for _, r := range listKind(ctx, st, "summary_report") {
+	for _, r := range ListKind(ctx, st, "summary_report") {
 		if r.StringProp("sourceKind") == sourceKind && r.StringProp("sourceId") == sourceID && !r.BoolProp("read") {
 			props["updatedCount"] = r.IntProp("updatedCount") + 1
 			return st.Patch(ctx, r.Ref(), props)
@@ -516,9 +517,9 @@ func runSummaryExecution(
 			CustomTemplate: savedPrompt.Template, ContextBlock: sd.contextText, ExistingTags: existingTags, AnswerOnly: cfg.QuestionFirst,
 		}),
 	}
-	resp, runErr := askAI(ctx, st, runner, ask, aiCall{
-		kind: domain.AISummary, about: summaryAbout(ctx, st, scope, sd), refs: []domain.Ref{sd.targetRef, reportRef},
-		read: func(resp AgentSummaryResponse) (string, error) {
+	resp, runErr := AskAI(ctx, st, runner, ask, AICall{
+		Kind: domain.AISummary, About: summaryAbout(ctx, st, scope, sd), Refs: []domain.Ref{sd.targetRef, reportRef},
+		Read: func(resp AgentSummaryResponse) (string, error) {
 			if _, err := domain.ParseAgentSummaryJSON(resp.Stdout); err != nil && cfg.WriteMode != domain.SummaryWriteMCP {
 				return "", err
 			}
@@ -578,7 +579,7 @@ func persistScopeSummaryText(ctx context.Context, st *store.Store, cfg SummaryCo
 
 func summaryAbout(ctx context.Context, st *store.Store, scope string, sd scopeData) string {
 	if scope == domain.SummaryScopeTurn {
-		return inPane(ctx, st, "a turn", sd.paneID)
+		return InPane(ctx, st, "a turn", sd.paneID)
 	}
 	return fmt.Sprintf("the %s “%s”", scope, sd.targetTitle)
 }
@@ -610,7 +611,7 @@ func UpsertRecordSummaryReport(ctx context.Context, st *store.Store, rec domain.
 	if tk, err := st.Get(ctx, domain.Ref{Kind: "task", ID: taskID}); taskID != "" && err == nil {
 		taskTitle = tk.Title()
 	}
-	projID, projTitle := projectForRefs(ctx, st, rec.Ref(), domain.Ref{Kind: "task", ID: taskID})
+	projID, projTitle := ProjectForRefs(ctx, st, rec.Ref(), domain.Ref{Kind: "task", ID: taskID})
 	out := domain.SummarySubjectForRecord(rec, projTitle, taskTitle).Report()
 	saved, err := upsertUnreadSummaryReport(ctx, st, rec.Kind, rec.ID, map[string]any{
 		"title": out.Title, "scope": rec.Kind, "targetKind": rec.Kind, "targetId": rec.ID,
@@ -658,7 +659,7 @@ func MarkSummaryRead(ctx context.Context, st *store.Store, reportID string, read
 			}
 		}
 		if pid != "" && rec.StringProp("sourceKind") == "pane" {
-			for _, t := range listByPane(ctx, st, "turn", pid) {
+			for _, t := range ListByPane(ctx, st, "turn", pid) {
 				if !seen[t.ID] && t.BoolProp("unread") && !t.CreatedAt.After(updated.UpdatedAt.Add(time.Second)) {
 					if _, perr := turnOwner.SetProperty(ctx, t, "unread", false); perr == nil {
 						turnsMarked++
@@ -678,7 +679,7 @@ func RunTodaySweep(ctx context.Context, st *store.Store, now time.Time) (map[str
 	}
 	today := now.Local().Format("2006-01-02")
 	dayStart := time.Date(now.Local().Year(), now.Local().Month(), now.Local().Day(), 0, 0, 0, 0, now.Local().Location())
-	allTurns, turnOwner := listKind(ctx, st, "turn"), turns.For(st)
+	allTurns, turnOwner := ListKind(ctx, st, "turn"), turns.For(st)
 	panesTouched := map[string]bool{}
 	sweptTurns, skippedAlreadySwept := 0, 0
 
@@ -705,8 +706,8 @@ func RunTodaySweep(ctx context.Context, st *store.Store, now time.Time) (map[str
 			reportsUpdated++
 		}
 	}
-	allTasks, allPanes := listKind(ctx, st, "task"), listKind(ctx, st, "pane")
-	allQuestions, allServices := append(listKind(ctx, st, "question"), listKind(ctx, st, "decision")...), listKind(ctx, st, "service")
+	allTasks, allPanes := ListKind(ctx, st, "task"), ListKind(ctx, st, "pane")
+	allQuestions, allServices := append(ListKind(ctx, st, "question"), ListKind(ctx, st, "decision")...), ListKind(ctx, st, "service")
 	todayTasksUpdated := 0
 	for _, tk := range allTasks {
 		if tk.StringProp("todayDate") != today {
@@ -732,184 +733,4 @@ func RunTodaySweep(ctx context.Context, st *store.Store, now time.Time) (map[str
 		"date": today, "sweptTurns": sweptTurns, "skippedAlreadySwept": skippedAlreadySwept,
 		"reportsUpdated": reportsUpdated, "todayTasksUpdated": todayTasksUpdated,
 	}, nil
-}
-
-func (d *Dispatcher) requireRecordByID(ctx context.Context, kind string, args map[string]any) (domain.Record, error) {
-	id := strArg(args, "id")
-	if id == "" {
-		return domain.Record{}, errors.New("id is required")
-	}
-	return d.store.Get(ctx, domain.Ref{Kind: kind, ID: id})
-}
-
-func (d *Dispatcher) dispatchSummaryAndServiceAction(ctx context.Context, actionID string, args map[string]any) (Result, error) {
-	switch actionID {
-	case "service.create":
-		title, url, port, pid := strArg(args, "title"), strArg(args, "url"), intArg(args, "port"), intArg(args, "pid")
-		if title == "" {
-			if port > 0 {
-				title = fmt.Sprintf("Service :%d", port)
-			} else {
-				title = cmp.Or(url, "Local Service")
-			}
-		}
-		paneID, taskID, projID := strArg(args, "paneId"), strArg(args, "taskId"), strArg(args, "projectId")
-		rec, err := d.store.Create(ctx, "service", strArg(args, "id"), map[string]any{
-			"title": title, "url": url, "port": port, "pid": pid, "command": strArg(args, "command"),
-			"status": cmp.Or(strArg(args, "status"), "running"), "paneId": paneID, "taskId": taskID, "projectId": projID,
-		})
-		if err != nil {
-			return Result{}, err
-		}
-		if paneID != "" {
-			_, _ = d.store.Relate(ctx, domain.Ref{Kind: "pane", ID: paneID}, "runs_service", rec.Ref(), nil)
-			_, _, _ = UpsertPaneSummaryReport(ctx, d.store, paneID)
-		}
-		if taskID != "" {
-			_, _ = d.store.Relate(ctx, domain.Ref{Kind: "task", ID: taskID}, "has_artifact", rec.Ref(), nil)
-		}
-		d.applyInheritedProjects(ctx, rec, parseStringListArg(projID), domain.Ref{Kind: "task", ID: taskID}, domain.Ref{Kind: "pane", ID: paneID})
-		if fresh, ferr := d.store.Get(ctx, rec.Ref()); ferr == nil {
-			rec = fresh
-		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Registered service %s (%s)", rec.Title(), cmp.Or(url, "running")), Done: rec}, nil
-
-	case "service.stop":
-		rec, err := d.requireRecordByID(ctx, "service", args)
-		if err != nil {
-			return Result{}, err
-		}
-		if pid := rec.IntProp("pid"); pid > 1 {
-			_ = syscall.Kill(pid, syscall.SIGTERM)
-		}
-		updated, err := d.store.SetProperty(ctx, rec.Ref(), "status", "stopped")
-		if err != nil {
-			return Result{}, err
-		}
-		if paneID := rec.StringProp("paneId"); paneID != "" {
-			_, _, _ = UpsertPaneSummaryReport(ctx, d.store, paneID)
-		}
-		return Result{ActionID: actionID, Message: "Stopped service " + updated.Title(), Done: updated}, nil
-
-	case "service.ask_stop":
-		rec, err := d.requireRecordByID(ctx, "service", args)
-		if err != nil {
-			return Result{}, err
-		}
-		paneID := rec.StringProp("paneId")
-		if paneID == "" {
-			return Result{}, fmt.Errorf("service %s has no owning pane", rec.Title())
-		}
-		prompt := fmt.Sprintf("Please stop the running service %s (%s) and confirm once it has stopped.", rec.Title(), cmp.Or(rec.StringProp("url"), rec.StringProp("command")))
-		if d.mux != nil {
-			sending, err := d.SendToPane(ctx, PaneText{PaneID: paneID, Text: prompt})
-			if err != nil {
-				return Result{}, fmt.Errorf("send stop request to %s: %w", d.paneName(ctx, paneID), err)
-			}
-			if !sending.Sent {
-				return sending.result(actionID), nil
-			}
-		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Asked pane %s to stop %s", paneID, rec.Title()), Done: rec}, nil
-
-	case "summary.refresh":
-		return d.dispatchSummaryRefresh(ctx, actionID, args)
-
-	case "summary.mark_read", "summary.toggle_read":
-		rec, err := d.requireRecordByID(ctx, "summary_report", args)
-		if err != nil {
-			return Result{}, err
-		}
-		targetRead := actionID != "summary.toggle_read" || !rec.BoolProp("read")
-		updated, turnsMarked, err := MarkSummaryRead(ctx, d.store, rec.ID, targetRead)
-		if err != nil {
-			return Result{}, err
-		}
-		if targetRead {
-			return Result{ActionID: actionID, Message: fmt.Sprintf("Marked read: %s (%d turn(s) marked read)", updated.Title(), turnsMarked), Done: updated}, nil
-		}
-		return Result{ActionID: actionID, Message: "Marked unread: " + updated.Title(), Done: updated}, nil
-
-	case "summary.dont_care", "summary.care":
-		addIgnore := actionID == "summary.dont_care"
-		scope, sourceKind, sourceID := strings.ToLower(strings.TrimSpace(strArg(args, "scope"))), strings.ToLower(strings.TrimSpace(strArg(args, "sourceKind"))), strings.TrimSpace(strArg(args, "sourceId"))
-		if id := strArg(args, "id"); id != "" && sourceKind == "" {
-			if rec, err := d.store.Get(ctx, domain.Ref{Kind: "summary_report", ID: id}); err == nil {
-				sourceKind, sourceID = rec.StringProp("sourceKind"), rec.StringProp("sourceId")
-			}
-		}
-		if sourceKind == "" {
-			return Result{}, errors.New("sourceKind or id is required")
-		}
-		settingID, val := "summary.ignored_types", sourceKind
-		if scope == "source" && sourceID != "" {
-			settingID, val = "summary.ignored_sources", sourceKind+":"+sourceID
-		}
-		list, err := updateSettingCSV(ctx, d.store, settingID, val, addIgnore)
-		if err != nil {
-			return Result{}, err
-		}
-		verb := "Re-enabled"
-		if addIgnore {
-			verb = "Ignored (don't care)"
-		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("%s %s in summaries", verb, val), Done: list}, nil
-
-	case "today.sweep":
-		res, err := RunTodaySweep(ctx, d.store, time.Now())
-		if err != nil {
-			return Result{}, err
-		}
-		return Result{
-			ActionID: actionID,
-			Message:  fmt.Sprintf("Today sweep: %d turn(s) swept, %d skipped, %d report(s), %d Today task(s) updated", res["sweptTurns"], res["skippedAlreadySwept"], res["reportsUpdated"], res["todayTasksUpdated"]),
-			Done:     res,
-		}, nil
-	}
-	return Result{}, fmt.Errorf("unknown summary/service action %q", actionID)
-}
-
-func (d *Dispatcher) dispatchSummaryRefresh(ctx context.Context, actionID string, args map[string]any) (Result, error) {
-	scope, targetID := domain.NormalizeSummaryScope(strArg(args, "scope")), cmp.Or(strArg(args, "targetId"), strArg(args, "id"))
-	if scope == "" {
-		for _, cand := range [][2]string{{domain.SummaryScopeTurn, "turnId"}, {domain.SummaryScopeTask, "taskId"}, {domain.SummaryScopeLane, "laneId"}, {domain.SummaryScopeProject, "projectId"}, {domain.SummaryScopePane, "paneId"}} {
-			if v := strArg(args, cand[1]); v != "" {
-				scope, targetID = cand[0], v
-				break
-			}
-		}
-	} else if targetID == "" {
-		targetID = cmp.Or(strArg(args, "paneId"), strArg(args, "turnId"), strArg(args, "taskId"), strArg(args, "laneId"), strArg(args, "projectId"))
-	}
-	if scope != "" && targetID != "" {
-		res, err := Summarize(ctx, d.store, SummaryRequest{
-			Scope: scope, TargetID: targetID, Mode: strArg(args, "mode"), Harness: strArg(args, "harness"),
-			Model: strArg(args, "model"), WriteMode: strArg(args, "writeMode"), PromptID: strArg(args, "promptId"),
-			SkipIfEmpty: scope == domain.SummaryScopePane && strArg(args, "scope") == "",
-		})
-		if err != nil {
-			return Result{}, err
-		}
-		if res.Skipped && scope == domain.SummaryScopeTurn {
-			return Result{ActionID: actionID, Message: nothingToSummarize}, nil
-		}
-		if res.Skipped {
-			return Result{ActionID: actionID, Message: fmt.Sprintf("No unread summary updates for %s %s", scope, targetID)}, nil
-		}
-		return Result{ActionID: actionID, Message: "Updated summary report " + res.Report.Title(), Done: res.Report}, nil
-	}
-	count := 0
-	for _, p := range listKind(ctx, d.store, "pane") {
-		if _, ok, _ := UpsertPaneSummaryReport(ctx, d.store, p.ID); ok {
-			count++
-		}
-	}
-	for _, pr := range listKind(ctx, d.store, "pr") {
-		if pr.StringProp("status") == "open" {
-			if _, ok, _ := UpsertRecordSummaryReport(ctx, d.store, pr); ok {
-				count++
-			}
-		}
-	}
-	return Result{ActionID: actionID, Message: fmt.Sprintf("Refreshed %d summary report(s)", count)}, nil
 }

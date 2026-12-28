@@ -3,46 +3,25 @@ package dispatch
 import (
 	"cmp"
 	"context"
-	"errors"
 	"strings"
-	"time"
 
 	"bright/internal/domain"
 	"bright/internal/mux"
 	"bright/internal/setup"
 	"bright/internal/store"
-)
-
-// blockedRest is how long a helper waits before it looks again whether its model is still off
-// limits.
-const blockedRest = 20 * time.Second
-
-type (
-	startGateKey struct{}
-	startGate    struct{ rules *store.Store }
+	"bright/internal/workers"
 )
 
 // withStartGate lets what runs with the context start programs, as far as the list of what is
 // off limits allows it.
 func withStartGate(ctx context.Context, rules *store.Store) context.Context {
-	return context.WithValue(ctx, startGateKey{}, startGate{rules})
+	return workers.WithStartGate(ctx, rules)
 }
 
 // mayStart is asked right before a program starts. Without a gate nothing starts, so a new way
 // to start one cannot get around the list.
 func mayStart(ctx context.Context, start domain.ProgramStart) error {
-	gate, ok := ctx.Value(startGateKey{}).(startGate)
-	if !ok {
-		return errors.New("nothing was started: nobody asked whether this program is off limits")
-	}
-	return gate.mayStart(ctx, start)
-}
-
-func (g startGate) mayStart(ctx context.Context, start domain.ProgramStart) error {
-	if g.rules == nil {
-		return nil // without a store there is no list
-	}
-	return g.rules.MayStart(ctx, start)
+	return workers.MayStart(ctx, start)
 }
 
 // guardStarts puts the list in front of the panes. A pane that a daemon starts is checked there.

@@ -12,6 +12,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/store"
 	"bright/internal/turns"
+	"bright/internal/workers"
 )
 
 // PaneText is a text for the program in a pane.
@@ -430,7 +431,7 @@ func (d *Dispatcher) recordTurn(ctx context.Context, t PaneText) (domain.Record,
 	}
 	d.applyInheritedProjects(ctx, turn, nil, parents...)
 	if t.BatchID == "" {
-		AutoTagAndSummarizeOutgoing(ctx, d.store, turn.ID, turn.StringProp("taskId"), t.PaneID)
+		workers.AutoTagAndSummarizeOutgoing(ctx, d.store, turn.ID, turn.StringProp("taskId"), t.PaneID)
 	}
 	return turn, nil
 }

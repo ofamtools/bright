@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"bright/internal/domain"
+	"bright/internal/workers"
 )
 
 func TestHelpersTakeOnlyAnAllowedProgram(t *testing.T) {
@@ -21,9 +22,9 @@ func TestHelpersTakeOnlyAnAllowedProgram(t *testing.T) {
 	t.Setenv("PATH", bin)
 	r.set("setting", domain.HelperOrderSetting, "value", "claude,codex")
 	asked := ""
-	run := func(_ context.Context, req AgentSummaryRequest) (AgentSummaryResponse, error) {
+	run := func(_ context.Context, req workers.AgentSummaryRequest) (workers.AgentSummaryResponse, error) {
 		asked = req.Harness
-		return AgentSummaryResponse{}, nil
+		return workers.AgentSummaryResponse{}, nil
 	}
 	for _, tc := range []struct{ list, harness, asked string }{
 		{"", "auto", "claude"},
@@ -34,7 +35,7 @@ func TestHelpersTakeOnlyAnAllowedProgram(t *testing.T) {
 		r.set("setting", domain.OffLimitsSetting, "value", tc.list)
 		asked = ""
 		before, _ := r.st.AICalls(t.Context(), 100)
-		_, err := askAI(t.Context(), r.st, run, AgentSummaryRequest{Harness: tc.harness}, aiCall{kind: domain.AISummary})
+		_, err := workers.AskAI(t.Context(), r.st, run, workers.AgentSummaryRequest{Harness: tc.harness}, workers.AICall{Kind: domain.AISummary})
 		after, _ := r.st.AICalls(t.Context(), 100)
 		if asked != tc.asked || domain.IsOffLimits(err) != (tc.asked == "") || (len(after) > len(before)) != (tc.asked != "") {
 			t.Errorf("list %q, %s: asked %q, %d calls more, %v", tc.list, tc.harness, asked, len(after)-len(before), err)

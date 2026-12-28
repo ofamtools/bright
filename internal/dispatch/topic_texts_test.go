@@ -7,6 +7,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/transcript/faketalk"
+	"bright/internal/workers"
 )
 
 // The record has the end of an answer, off the screen; the agent's file has all of it.
@@ -33,7 +34,7 @@ func TestTopicsAreSortedInTheTextOfTheFile(t *testing.T) {
 	}
 
 	r.round("") // the model has no answer, so the turn waits
-	r.sorter.rests = r.sorter.rests.AddDate(-1, 0, 0)
+	r.sorter.ResetRest()
 	if n := r.round(`{"exchanges":[{"n":1,"parts":[{"topic":"a","first":"do the export","answer":[1]}]}],"new":[{"id":"a","title":"Project export","about":"a zip"}]}`); n != 1 {
 		t.Fatalf("took %d turns", n)
 	}
@@ -41,7 +42,7 @@ func TestTopicsAreSortedInTheTextOfTheFile(t *testing.T) {
 		t.Errorf("the model got: %s", in)
 	}
 	found := map[string]string{}
-	for _, link := range topicLinksOf(t.Context(), r.st, turn.ID) {
+	for _, link := range workers.TopicLinksOf(t.Context(), r.st, turn.ID) {
 		for _, part := range link.Parts {
 			if from, to, ok := part.Find(whole); ok && part.In == "response" {
 				found[link.By] = whole[from:to]
