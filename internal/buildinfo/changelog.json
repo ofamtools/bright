@@ -1,5 +1,105 @@
 [
 {
+  "version": "v0.3.177",
+  "date": "2026-12-27",
+  "summary": "[[Declarative TUI Views]] for Today, Tags, Topics, and Checklists, with [[Tall Outline Rows]] and reused-memory frame rendering",
+  "changes": [
+    {
+      "text": "[[Declarative Today Page & Modal]] moves Today ({page:today}) and the Today modal (`g Y`) onto declarative views, keeps Assigned and Created & Modified tabs clickable (`ui.tasks_today_views`), and gives the detail panel room for multi-line titles and focused dots",
+      "where": "Today ({page:today}) and Today modal (`g Y`)",
+      "open": "today",
+      "steps": [
+        {
+          "key": "alt+y",
+          "does": "switches between Assigned and Created & Modified views"
+        },
+        {
+          "key": "h",
+          "does": "steps to an older day (`l` steps forward, `R` rolls over, `S` sweeps)"
+        },
+        {
+          "key": "g Y",
+          "does": "opens the Today modal with clickable Assigned and Created & Modified tabs (`esc`, `q`, or `space` closes)"
+        }
+      ],
+      "expect": "Today and its modal keep all shortcuts, multi-line task titles and focused dots fit cleanly in the detail panel, and clicking either tab in the modal switches views.",
+      "feature": "Today"
+    },
+    {
+      "text": "[[Declarative Tags Page]] moves Tags ({page:tags}, `ui.tags_page`) onto declarative views and shows the neighbour's fields when returning after a tag is removed",
+      "where": "Tags ({page:tags})",
+      "open": "tags",
+      "steps": [
+        {
+          "key": "enter",
+          "does": "moves into the selected tag's fields on the right (or edits the focused field)"
+        },
+        {
+          "key": "tab",
+          "does": "cycles through the tag's parts (`backtab` goes back, `s` picks the noun)"
+        },
+        {
+          "key": "space",
+          "does": "toggles the focused field (`x` clears it, `esc` returns to the tag list)"
+        }
+      ],
+      "expect": "Tags keeps its split layout, search, and field editing, and returning to the page after deleting a tag immediately loads its neighbour's fields.",
+      "feature": "Tags"
+    },
+    {
+      "text": "[[Declarative Topics Page]] moves Topics ({page:topics}, `ui.topics_page`) onto declarative views while keeping topic navigation, linked badges, and spacing above the bottom hint",
+      "where": "Topics ({page:topics})",
+      "open": "topics",
+      "steps": [
+        {
+          "key": "l",
+          "does": "moves from the topic list into the right-side conversation and badges (`esc` returns)"
+        },
+        {
+          "key": "f",
+          "does": "toggles between all messages and yours only"
+        },
+        {
+          "key": "Z",
+          "does": "opens or closes earlier replies on the selected exchange"
+        }
+      ],
+      "expect": "Topics keeps its tree, search, linked badges, and conversation scrolling, with an empty breathing line preserved above the bottom hint.",
+      "feature": "Topics"
+    },
+    {
+      "text": "[[Declarative Checklists & Tall Rows]] moves Checklists ({page:checklists}) onto declarative views on the tall-row outline engine with line-by-line scrolling and sticky parent headers (`ui.checklists_sticky_ancestors`)",
+      "where": "Checklists ({page:checklists})",
+      "open": "checklists",
+      "steps": [
+        {
+          "key": "enter",
+          "does": "moves from the checklists sidebar into the items outliner (`tab` switches panels)"
+        },
+        {
+          "key": "o",
+          "does": "inserts a new item below in inline edit mode (`tab`/`backtab` indents or outdents, `esc` saves)"
+        },
+        {
+          "key": "space",
+          "does": "cycles the focused item's state (`s` picks a state, `S` edits custom list states)"
+        }
+      ],
+      "expect": "Wrapped multi-line items scroll line by line while keeping the cursor and parent headers in sight, and all checklist keys and inline editing work as before.",
+      "feature": "Checklists"
+    },
+    {
+      "text": "[[Reused-Memory Frame Rendering]] reuses buffers when binding, laying out, and painting declarative views to cut per-frame allocations",
+      "where": "Any declarative page such as Releases ({page:releases}), Checklists ({page:checklists}), or Today ({page:today})",
+      "open": "releases",
+      "look": "Scroll quickly through Releases ({page:releases}), Checklists ({page:checklists}), or Today ({page:today}) with `j`/`k` or the mouse wheel.",
+      "expect": "Declarative pages bind, lay out, and redraw smoothly with the same visual output and fewer per-frame allocations.",
+      "feature": "Performance"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.176",
   "date": "2026-12-27",
   "summary": "[[Declarative TUI Views]] for Agents, Helpers, Binding Sandbox, Feed, Questions, and Files",
