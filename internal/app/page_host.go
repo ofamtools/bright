@@ -84,6 +84,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 	todayPage, todayModal := today.Specs()
 	feedPage, cardModal := feed.Specs(comp)
 	tasksPage, tasksModal := tasks.Specs()
+	checklistsPage, checklistModal := checklists.Specs()
 	filesPage, filesModal := files.Specs()
 	worktreesPage, reposPage := checkouts.Specs()
 	decisionsPage, minePage := asks.Specs()
@@ -105,7 +106,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageSandbox:    sandbox.Spec(),
 		pageActivity:   activity.Spec(),
 		pagePrompts:    prompts.Spec(),
-		pageChecklists: checklists.Spec(),
+		pageChecklists: checklistsPage,
 		pagePipelines:  runs.Spec(),
 		pageShow:       show.Spec(),
 
@@ -138,11 +139,12 @@ func newPageHost(comp *composer.Box) *pageHost {
 		h.pages[id], h.keys[id], h.first[id], h.specs[id] = spec.New(), spec.Keys, spec.KeysFirst, spec
 	}
 	for kind, spec := range map[overlayKind]page.Spec{
-		overlayCard:    cardModal,
-		overlaySummary: summaryModal,
-		overlayTasks:   tasksModal,
-		overlayToday:   todayModal,
-		overlayFiles:   filesModal,
+		overlayCard:      cardModal,
+		overlaySummary:   summaryModal,
+		overlayTasks:     tasksModal,
+		overlayChecklist: checklistModal,
+		overlayToday:     todayModal,
+		overlayFiles:     filesModal,
 	} {
 		h.modals[kind], h.modalKeys[kind] = spec.New(), spec.Keys
 	}
@@ -408,7 +410,7 @@ func (a *App) do(p page.Page, in page.Intent) {
 			a.goBack(e.Else)
 		case page.Mode:
 			a.ui.setInsert(e.Insert)
-			if a.ui.tasksModalOpen() {
+			if a.ui.inlineModalOpen() {
 				a.ui.setOverlayInsert(e.Insert)
 			}
 		case page.Each:
@@ -546,7 +548,7 @@ func (a *App) openModal(kind overlayKind, start page.Show) {
 // or for modals that use shell bindings.
 func (a *App) modalKey(name, mode string) bool {
 	kind := a.ui.currentOverlay()
-	if a.replyFocused() || kind == overlayTasks {
+	if a.replyFocused() || kind == overlayTasks || kind == overlayChecklist {
 		return false
 	}
 	p, ok := a.hosted.modal(kind)
@@ -609,7 +611,7 @@ func (a *App) drawHostedModal(r render.Rect, pal render.Palette) bool {
 		return false
 	}
 	box := a.cardModalBox(r)
-	if kind == overlayTasks {
+	if kind == overlayTasks || kind == overlayChecklist {
 		box = tasks.ModalBox(r, newPageSnapshot(a))
 	} else if a.over.dialogOpen() {
 		box = a.over.formBox(r, a.ui.dialogBox(r))
@@ -727,8 +729,8 @@ func (a *App) pageType(r rune) {
 		a.tellOpenModal(page.Type{Rune: r})
 		return
 	}
-	if a.ui.showsOverlay(overlayTasks) {
-		a.tellModal(overlayTasks, page.Type{Rune: r})
+	if kind := a.ui.inlineModal(); kind != overlayNone {
+		a.tellModal(kind, page.Type{Rune: r})
 		return
 	}
 	if a.pageSearching() {
@@ -743,8 +745,8 @@ func (a *App) pageEdit(op string) {
 		a.tellOpenModal(page.Edit{Op: op})
 		return
 	}
-	if a.ui.showsOverlay(overlayTasks) {
-		a.tellModal(overlayTasks, page.Edit{Op: op})
+	if kind := a.ui.inlineModal(); kind != overlayNone {
+		a.tellModal(kind, page.Edit{Op: op})
 		return
 	}
 	if a.pageSearching() {
@@ -759,8 +761,8 @@ func (a *App) pageCaret() (at, size int, ok bool) {
 	if f, open := a.dialogFacts(); open {
 		return f.Caret, f.TextLen, f.Editing || f.CaretMotions
 	}
-	if a.ui.showsOverlay(overlayTasks) {
-		if f, has := a.modalFacts(overlayTasks); has && f.Editing {
+	if kind := a.ui.inlineModal(); kind != overlayNone {
+		if f, has := a.modalFacts(kind); has && f.Editing {
 			return f.Caret, f.TextLen, true
 		}
 		return 0, 0, false
@@ -817,10 +819,10 @@ func (a *App) drawHostedPage(r render.Rect, pal render.Palette) {
 	a.feedHelpers(now)
 	r, tabbed := a.drawWorkTabs(r, pal)
 	if p, ok := a.hosted.page(a.ui.currentPage()); ok {
-		a.tellShown(page.Settle{W: r.W, H: r.H, Covered: a.ui.tasksModalOpen(), Scrolloff: a.ui.scrolloff()})
+		a.tellShown(page.Settle{W: r.W, H: r.H, Covered: a.ui.inlineModalOpen(), Scrolloff: a.ui.scrolloff()})
 		var terminals []render.Rect
 		p.Draw(page.Canvas{
-			Screen: a.screen, Area: r, Palette: pal, Live: !a.ui.tasksModalOpen(), Tabbed: tabbed,
+			Screen: a.screen, Area: r, Palette: pal, Live: !a.ui.inlineModalOpen(), Tabbed: tabbed,
 			Terminal: leftOut(&terminals, func(t page.Terminal) { a.drawPageTerminal(t, pal) }),
 			Inset:    a.replyInset(string(a.ui.currentPage()), pal),
 		}, newPageSnapshot(a))

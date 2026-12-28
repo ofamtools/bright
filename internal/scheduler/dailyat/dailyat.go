@@ -2,7 +2,9 @@
 package dailyat
 
 import (
+	"cmp"
 	"context"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -25,6 +27,17 @@ func Next(atTime string, now time.Time) (time.Time, bool) {
 		cand = time.Date(loc.Year(), loc.Month(), loc.Day()+1, h, m, 0, 0, loc.Location())
 	}
 	return cand.UTC(), true
+}
+
+// FirstRun is when a schedule runs next: at atTime, or without one after everySeconds (300 if that is not set).
+func FirstRun(atTime string, everySeconds int, now time.Time) (time.Time, error) {
+	if at := strings.TrimSpace(atTime); at != "" {
+		if t, ok := Next(at, now); ok {
+			return t, nil
+		}
+		return time.Time{}, fmt.Errorf("invalid atTime %q (expected HH:MM)", at)
+	}
+	return now.UTC().Add(time.Duration(cmp.Or(max(0, everySeconds), 300)) * time.Second), nil
 }
 
 // Is reports whether t is a run of atTime on its day. It asks Next, because on the

@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"bright/internal/view/nearest"
 )
 
 // Whole is the address of the outermost node, unless a slot has that name.
@@ -173,7 +175,7 @@ type NoSlot struct {
 func (e NoSlot) Address() string { return e.address }
 
 func (e NoSlot) Error() string {
-	return fmt.Sprintf("there is no slot %q. %s", e.address, possible(e.address, e.names))
+	return fmt.Sprintf("there is no slot %q. %s", e.address, nearest.Possible(e.address, e.names))
 }
 
 // at is the one spot that has the address.

@@ -81,7 +81,7 @@ func (v View) bind(b *binder) (Bound, error) {
 	if err := b.failure(); err != nil {
 		return Bound{}, err
 	}
-	return Bound{view: v.id, template: v.template, root: b.whole().rec, head: out.head, rows: out.rows, sections: out.sections, dots: out.dots, hasDots: out.hasDots}, nil
+	return Bound{view: v.id, template: v.template, root: b.whole().rec, head: out.head, rows: out.rows, sections: out.sections, dots: out.dots, hasDots: out.hasDots, actions: b.boundActions()}, nil
 }
 
 // Fallback is the generic view for one shape: `record.<shape>` when that view exists, or

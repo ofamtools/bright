@@ -31,9 +31,7 @@ func (a *App) openRecordShowWithView(ref domain.Ref, viewOverride string) {
 			from = string(pageFocus)
 		}
 	}
-	if a.ui.tasksModalOpen() {
-		a.closeTasksModal()
-	}
+	a.closeInlineModal()
 
 	ov := strings.TrimSpace(viewOverride)
 	if nounShowView := a.lib.nounShowView(ref.Kind); nounShowView != "" || a.store != nil {

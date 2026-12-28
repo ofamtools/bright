@@ -9,7 +9,7 @@ import (
 )
 
 // sharedWith are the pages whose state a modal shows, so that they come back before it opens.
-var sharedWith = map[overlayKind]pageID{overlayTasks: pageTasks, overlayToday: pageToday, overlayFiles: pageFiles, overlayCard: pageFeed, overlaySummary: pageFocus}
+var sharedWith = map[overlayKind]pageID{overlayTasks: pageTasks, overlayChecklist: pageChecklists, overlayToday: pageToday, overlayFiles: pageFiles, overlayCard: pageFeed, overlaySummary: pageFocus}
 
 // keptPages gives each page its own part of what was kept before an update, when somebody needs
 // the page for the first time. The pages that nobody opened keep theirs for the next update.

@@ -59,23 +59,24 @@ func mainPages() []mainPage {
 type overlayKind string
 
 const (
-	overlayNone     overlayKind = ""
-	overlayPalette  overlayKind = "palette"
-	overlayActions  overlayKind = "actions"
-	overlayHelp     overlayKind = "help"
-	overlayInput    overlayKind = "input"
-	overlayPicker   overlayKind = "picker"
-	overlayForm     overlayKind = "form"
-	overlayConfirm  overlayKind = "confirm"
-	overlayCard     overlayKind = "card"
-	overlaySummary  overlayKind = "summary"
-	overlayToday    overlayKind = "today"
-	overlayAbout    overlayKind = "about"
-	overlayTasks    overlayKind = "tasks"
-	overlayFiles    overlayKind = "files"
-	overlayReader   overlayKind = "reader"
-	overlayCopyMode overlayKind = "copy_mode"
-	overlayMessages overlayKind = "messages"
+	overlayNone      overlayKind = ""
+	overlayPalette   overlayKind = "palette"
+	overlayActions   overlayKind = "actions"
+	overlayHelp      overlayKind = "help"
+	overlayInput     overlayKind = "input"
+	overlayPicker    overlayKind = "picker"
+	overlayForm      overlayKind = "form"
+	overlayConfirm   overlayKind = "confirm"
+	overlayCard      overlayKind = "card"
+	overlaySummary   overlayKind = "summary"
+	overlayToday     overlayKind = "today"
+	overlayAbout     overlayKind = "about"
+	overlayTasks     overlayKind = "tasks"
+	overlayChecklist overlayKind = "checklist"
+	overlayFiles     overlayKind = "files"
+	overlayReader    overlayKind = "reader"
+	overlayCopyMode  overlayKind = "copy_mode"
+	overlayMessages  overlayKind = "messages"
 )
 
 type dataCache struct {
@@ -317,7 +318,7 @@ func (u *uiState) focusModal() (overlayKind, bool) {
 	if u.showsCommandList() {
 		kind = u.overlayUnder()
 	}
-	return kind, kind == overlayTasks || kind == overlayToday || kind == overlaySummary
+	return kind, kind == overlayTasks || kind == overlayToday || kind == overlaySummary || kind == overlayChecklist
 }
 func (u *uiState) takeOverlayUnder() overlayKind {
 	k := u.overlayUnder()

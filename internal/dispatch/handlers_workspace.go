@@ -243,7 +243,7 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 			return Result{}, true, errors.New("title is required")
 		}
 		every, atTime := cmp.Or(max(0, intArg(args, "everySeconds")), 300), strings.TrimSpace(strArg(args, "atTime"))
-		nextRun, err := nextScheduleRun(atTime, every)
+		nextRun, err := dailyat.FirstRun(atTime, every, time.Now())
 		if err != nil {
 			return Result{}, true, err
 		}
@@ -272,7 +272,7 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 		next := !rec.BoolProp("enabled")
 		patch := map[string]any{"enabled": next}
 		if next && rec.StringProp("nextRunAt") == "" {
-			if nextRun, err := nextScheduleRun(rec.StringProp("atTime"), rec.IntProp("everySeconds")); err == nil {
+			if nextRun, err := dailyat.FirstRun(rec.StringProp("atTime"), rec.IntProp("everySeconds"), time.Now()); err == nil {
 				patch["nextRunAt"] = nextRun.Format(time.RFC3339)
 			}
 		}
@@ -304,16 +304,6 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 		return res, true, err
 	}
 	return Result{}, false, nil
-}
-
-func nextScheduleRun(atTime string, everySeconds int) (time.Time, error) {
-	if at := strings.TrimSpace(atTime); at != "" {
-		if t, ok := dailyat.Next(at, time.Now()); ok {
-			return t, nil
-		}
-		return time.Time{}, fmt.Errorf("invalid atTime %q (expected HH:MM)", at)
-	}
-	return time.Now().UTC().Add(time.Duration(cmp.Or(max(0, everySeconds), 300)) * time.Second), nil
 }
 
 func (d *Dispatcher) dispatchPomodoro(ctx context.Context, actionID string, args map[string]any) (Result, error) {

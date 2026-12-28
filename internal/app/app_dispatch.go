@@ -273,6 +273,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "ui.page.checklists", "checklist.open_page":
 		a.switchPage(pageChecklists)
 		return dispatch.Result{Message: "Page -> Checklists (N new · S states · o item · space cycle)"}, true, nil
+	case "checklist.new_modal":
+		return a.openNewChecklistModalAction(args)
 	case "ui.page.pin":
 		_, msg, err := a.togglePinPage(domain.FormatValue(args["page"]))
 		return dispatch.Result{Message: msg}, true, err
@@ -562,7 +564,11 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "checklist_item.fold":
 		state := strings.TrimSpace(domain.FormatValue(args["state"]))
 		itemID := strings.TrimSpace(domain.FormatValue(args["id"]))
-		a.tell(pageChecklists, checklists.Fold(state, itemID))
+		if a.ui.checklistModalOpen() {
+			a.tellModal(overlayChecklist, checklists.Fold(state, itemID))
+		} else {
+			a.tell(pageChecklists, checklists.Fold(state, itemID))
+		}
 		return dispatch.Result{}, true, nil
 	case "feed.toggle_signals":
 		a.tell(pageFeed, feed.Filter("signals"))
