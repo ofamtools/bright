@@ -37,14 +37,15 @@ func TestAThreadCardFlips(t *testing.T) {
 		}
 		t.Fatalf("the status does not name %q", label)
 	}
+	// The summary names the first turn in its digest too, so only the speaker line tells the views apart.
 	shows := func(first, second bool) {
 		t.Helper()
 		s.version++
 		text := screenPlain(renderScreen(p, s, 140, 38))
-		if got := strings.Contains(text, "Answer to FIRST-ASK"); got != first {
+		if got := strings.Contains(text, "[You] FIRST-ASK"); got != first {
 			t.Errorf("shows the first turn = %v, want %v:\n%s", got, first, text)
 		}
-		if got := strings.Contains(text, "Answer to SECOND-ASK"); got != second {
+		if got := strings.Contains(text, "[You] SECOND-ASK"); got != second {
 			t.Errorf("shows the second turn = %v, want %v:\n%s", got, second, text)
 		}
 	}
