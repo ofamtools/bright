@@ -45,6 +45,7 @@
             "pages",
             "palette",
             "help",
+            "pickers",
             "custom"
           ],
           "default": "custom",
@@ -152,6 +153,16 @@
         "canDrill": true,
         "keepOpen": false,
         "description": "Every noun, and from there its records, actions, keys, pages, properties and schema."
+      },
+      "picker.pickers": {
+        "title": "Picker Picker",
+        "pickerKind": "pickers",
+        "startMode": "auto",
+        "autoFilterMin": 0,
+        "defaultView": "flat",
+        "canDrill": true,
+        "keepOpen": false,
+        "description": "Every picker: choose one to open it, or configure it."
       },
       "picker.palette": {
         "title": "Command Palette",

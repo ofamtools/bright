@@ -396,8 +396,8 @@
       "id": "dictation.transcribe",
       "noun": "dictation",
       "verb": "transcribe",
-      "title": "Transcribe audio file",
-      "description": "Transcribe an audio file using the configured local or API speech-to-text backend and optionally save it to the Dictation Bank.",
+      "title": "Transcribe audio or video file",
+      "description": "Transcribe an audio or video file (by path or file record) with the local or API speech-to-text backend, and save it to the Dictation Bank, linked to the file and the current task and pane. Video needs ffmpeg.",
       "tier": "atomic",
       "mode": "normal",
       "shortLabel": "transcribe audio",
@@ -405,8 +405,26 @@
         {
           "name": "path",
           "type": "file",
-          "required": true,
-          "description": "Path to the audio file to transcribe"
+          "description": "Path of the audio or video file; needed without fileId"
+        },
+        {
+          "targetKind": "file",
+          "allowNew": true,
+          "name": "fileId",
+          "type": "ref",
+          "description": "File record to transcribe"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref",
+          "description": "Task to link the transcript to; without one, the task of the pane"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Pane to link the transcript to; without one, the calling pane"
         },
         {
           "name": "backend",
@@ -431,6 +449,30 @@
           "type": "bool",
           "description": "Save the resulting transcript to the Dictation History Bank",
           "default": true
+        }
+      ]
+    },
+    {
+      "id": "file.transcribe",
+      "noun": "file",
+      "verb": "transcribe",
+      "title": "Transcribe audio or video",
+      "description": "Transcribe the sound of this audio or video file, and save the transcript to the Dictation Bank, linked to the file. Video needs ffmpeg.",
+      "tier": "mid",
+      "mode": "minor.file",
+      "shortLabel": "transcribe",
+      "params": [
+        {
+          "targetKind": "file",
+          "allowNew": true,
+          "name": "id",
+          "type": "ref",
+          "description": "Tracked file ID"
+        },
+        {
+          "name": "path",
+          "type": "file",
+          "description": "Filesystem path (supports ~)"
         }
       ]
     }

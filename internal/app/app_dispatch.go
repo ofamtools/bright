@@ -292,7 +292,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		list := strings.Split(actionID, ".")[1]
 		a.openCommandList(overlayKind(list))
 		return dispatch.Result{Message: "Opened " + list}, true, nil
-	case "picker.open", "picker.cycle_start_mode", "picker.toggle_noun_view":
+	case "picker.open", "picker.pick", "picker.cycle_start_mode", "picker.toggle_noun_view":
 		return a.pickerAction(actionID, args)
 	case "ui.sandbox.open", sandbox.BindAction:
 		return a.handleSandboxAction(actionID, args)

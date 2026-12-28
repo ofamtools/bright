@@ -138,7 +138,7 @@ func (h Hub) found(list string, s subject) []row {
 			})
 	}
 	if rows := map[string]func(subject) []row{"nouns": h.nounRows, "nouns_for": h.nounRows, "bindings": h.bindingRows, "help": h.bindingRows,
-		"pages": h.pageRows, "props": h.propRows, "values": h.valueRows, "registers": h.registerRows}[list]; rows != nil {
+		"pages": h.pageRows, "pickers": h.pickerRows, "props": h.propRows, "values": h.valueRows, "registers": h.registerRows}[list]; rows != nil {
 		return rows(s)
 	}
 	return nil
@@ -204,6 +204,20 @@ func (h Hub) pageRows(s subject) (out []row) {
 		if place := domain.HomeCustomPrefix + rec.ID; about || place == home {
 			add(place, "◫ "+rec.Title(), "custom", rec.StringProp("summary"), "violet")
 		}
+	}
+	return out
+}
+
+// pickerRows are all pickers there are. Choosing one opens it over this list.
+func (h Hub) pickerRows(subject) (out []row) {
+	fallback, _ := h.host.Record(pickerRef(defaultID))
+	for _, rec := range h.host.Records(domain.Query{Kind: "picker", SortBy: "title"}) {
+		kind := cmp.Or(rec.StringProp("pickerKind"), "custom")
+		facts := []string{"noun " + cmp.Or(rec.StringProp("targetKind"), "any"), "starts " + StartMode(&rec, &fallback)}
+		if about := short(rec.StringProp("description")); about != "" {
+			facts = append(facts, about)
+		}
+		out = append(out, line(rec.ID, cmp.Or(rec.Title(), rec.ID), kind, strings.Join(facts, " · "), "cyan", func() { _ = h.open(rec.ID, "", true) }))
 	}
 	return out
 }

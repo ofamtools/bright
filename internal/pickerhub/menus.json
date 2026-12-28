@@ -465,10 +465,11 @@
     "rows": [
       {
         "id": "manage:",
-        "label": "[Pickers — Manage & Configure Pickers]",
+        "label": "[Pickers — Open & Configure Pickers]",
         "detail": "How each picker starts and what it lists",
         "color": "cyan",
-        "does": "pickers"
+        "does": "open",
+        "with": "pickers"
       }
     ]
   },
@@ -484,6 +485,20 @@
         "color": "muted",
         "does": "flat",
         "when": "flat"
+      }
+    ]
+  },
+  "pickers": {
+    "picker": "picker.pickers",
+    "title": "⌕ Pickers — Open a Picker",
+    "hint": "enter opens it",
+    "rows": [
+      {
+        "id": "configure:",
+        "label": "[Configure a Picker…]",
+        "detail": "Choose a picker, then edit it or change how it starts",
+        "color": "cyan",
+        "does": "pickers"
       }
     ]
   }

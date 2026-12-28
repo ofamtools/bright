@@ -41,6 +41,17 @@
       ]
     },
     {
+      "id": "picker.pick",
+      "noun": "picker",
+      "verb": "pick",
+      "title": "Pick a picker",
+      "description": "Open the Picker picker: every picker with what it lists, its noun and how it starts. Choosing one opens it, and its first row configures one instead.",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "picker picker",
+      "surface": "window"
+    },
+    {
       "id": "picker.cycle_start_mode",
       "noun": "picker",
       "verb": "cycle_start_mode",
@@ -122,6 +133,7 @@
             "pages",
             "palette",
             "help",
+            "pickers",
             "custom"
           ]
         }
