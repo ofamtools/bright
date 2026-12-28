@@ -4,24 +4,26 @@ import (
 	"cmp"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"bright/internal/dispatch"
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/files"
 	"bright/internal/page/form"
+	"bright/internal/page/picker"
 	"bright/internal/page/reader"
 	"bright/internal/render"
 )
 
-const (
-	readFile = "record.read_file"
-	pickFile = "file.pick"
-	// readerBytes is the most that the reader takes from one file.
-	readerBytes = 4 << 20
-)
+const readFile, pickFile, readerBytes = "record.read_file", "file.pick", 4 << 20
 
-// pickFormPlace opens the file picker over a form, for a field that holds a file or a folder.
+var dirScopeChips = map[[2]bool][2]string{
+	{true, true}: {"★ tracked", "amber"}, {true, false}: {"★ dir", "amber"},
+	{false, true}: {"● tracked", "blue"}, {false, false}: {"dir", "muted"},
+}
+
 func (a *App) pickFormPlace(ask form.PickPlace) {
 	rec := domain.Record{Props: map[string]any{}}
 	if fp, ok := a.over.activeFormPage(); ok {
@@ -37,11 +39,8 @@ func (a *App) pickFormPlace(ask form.PickPlace) {
 	})
 }
 
-// placeStart is where the picker opens: at the value there is, or else at another place that
-// the form or the record names, or in the folder of the project.
 func (o *overlays) placeStart(rec domain.Record, prop, value string) string {
-	value = domain.ResolveCwd(value)
-	if filepath.IsAbs(value) {
+	if value = domain.ResolveCwd(value); filepath.IsAbs(value) {
 		return value
 	}
 	near := o.placeNear(rec, prop)
@@ -49,7 +48,7 @@ func (o *overlays) placeStart(rec domain.Record, prop, value string) string {
 		return near
 	}
 	if info, err := os.Stat(near); err == nil && !info.IsDir() {
-		near = filepath.Dir(near)
+		return filepath.Join(filepath.Dir(near), value)
 	}
 	return filepath.Join(near, value)
 }
@@ -58,12 +57,10 @@ func (o *overlays) placeNear(rec domain.Record, prop string) string {
 	project := ""
 	if fp, ok := o.activeFormPage(); ok {
 		for _, f := range fp.Fields() {
-			value := domain.FormatValue(f.Value)
-			if f.Type.IsPlace() && f.Name != prop && filepath.IsAbs(domain.ResolveCwd(value)) {
-				return domain.ResolveCwd(value)
-			}
-			if f.TargetKind == "project" && project == "" {
-				project = value
+			if v := domain.FormatValue(f.Value); f.Type.IsPlace() && f.Name != prop && filepath.IsAbs(domain.ResolveCwd(v)) {
+				return domain.ResolveCwd(v)
+			} else if f.TargetKind == "project" && project == "" {
+				project = v
 			}
 		}
 	}
@@ -72,34 +69,35 @@ func (o *overlays) placeNear(rec domain.Record, prop string) string {
 			return place.Path
 		}
 	}
-	project = cmp.Or(project, rec.StringProp("projectId"), o.ui.activeProjectID())
-	if p, ok := o.lib.storedRecord(domain.Ref{Kind: "project", ID: project}); ok {
-		if dir := domain.ResolveCwd(p.StringProp("cwd")); filepath.IsAbs(dir) {
-			return dir
+	for _, ref := range [][3]string{{"dir", strings.TrimSpace(rec.StringProp("dirId")), "path"}, {"project", cmp.Or(project, rec.StringProp("projectId"), o.ui.activeProjectID()), "cwd"}} {
+		if r, ok := o.lib.storedRecord(domain.Ref{Kind: ref[0], ID: ref[1]}); ok {
+			if dir := domain.ResolveCwd(r.StringProp(ref[2])); filepath.IsAbs(dir) {
+				return dir
+			}
 		}
 	}
 	dir, _ := os.Getwd()
 	return dir
 }
 
-// openFilePicker answers file.pick. With a property of a record, what is picked goes into it.
-// Without one it is a way to a file: its page opens.
+// openFilePicker answers file.pick. With a record property it fills that field; otherwise it
+// opens the picker scoped to an explicit, picked (scope=pick), or focused dir record.
 func (a *App) openFilePicker(args map[string]any) (dispatch.Result, bool, error) {
 	key, path := domain.FormatValue(args["key"]), domain.CleanFSPath(domain.FormatValue(args["path"]))
 	if key == "" {
-		if info, err := os.Stat(path); err == nil && !info.IsDir() {
-			path = filepath.Dir(path)
+		if sc := strings.ToLower(strings.TrimSpace(domain.FormatValue(args["scope"]))); sc == "pick" || sc == "dirs" {
+			a.openDirScopePicker(path)
+			return dispatch.Result{Message: "File picker · Dir scopes"}, true, nil
 		}
-		a.lookForFile(path)
-		return dispatch.Result{Message: "File picker"}, true, nil
+		dirPath, dirRec := a.resolveFilePickerDir(args, path)
+		return dispatch.Result{Message: a.openScopedFilePicker(dirRec, dirPath)}, true, nil
 	}
 	rec, err := a.store.Get(a.ctxBG(), domain.Ref{Kind: domain.FormatValue(args["kind"]), ID: domain.FormatValue(args["id"])})
 	if err != nil {
 		return dispatch.Result{}, true, err
 	}
 	spec, _ := a.ui.schemaFor(rec.Kind).PropertySpec(key)
-	spec = domain.ValueSpec(rec, spec)
-	want := spec.Type
+	want := cmp.Or(domain.ValueSpec(rec, spec).Type, domain.PropPath)
 	if !want.IsPlace() {
 		want = domain.PropPath
 	}
@@ -115,18 +113,13 @@ func (a *App) openFilePicker(args map[string]any) (dispatch.Result, bool, error)
 	return dispatch.Result{Message: "Pick a place for " + key}, true, nil
 }
 
-// lookForFile opens the picker that shares its folder, filter and marks with the Files page.
 func (a *App) lookForFile(dir string) {
 	a.openDialog(overlayFiles, a.hosted.modalSpec(overlayFiles), func(answer any) {
-		picked, ok := answer.(files.Picked)
-		if !ok {
-			return
+		if picked, ok := answer.(files.Picked); ok && len(picked.Paths) > 1 {
+			a.openHostedPage(pageFiles, page.Show{})
+		} else if ok {
+			_ = a.runAction("file.open_bright", map[string]any{"path": picked.Path})
 		}
-		if len(picked.Paths) > 1 {
-			a.openHostedPage(pageFiles, page.Show{}) // it has the same marks
-			return
-		}
-		_ = a.runAction("file.open_bright", map[string]any{"path": picked.Path})
 	})
 	start := page.Show{}
 	if dir != "" {
@@ -135,29 +128,87 @@ func (a *App) lookForFile(dir string) {
 	a.tellOpenModal(start)
 }
 
-// modalSpec is a modal of the shell as a dialog, so that it has an answer.
-func (h *pageHost) modalSpec(kind overlayKind) page.Spec {
-	return page.Spec{New: func() page.Page {
-		p, _ := h.standingModal(kind)
-		return p
-	}, Keys: h.modalKeys[kind]}
+func (a *App) dirScopeChip(rec domain.Record) [2]string {
+	v, has := rec.Prop("tracked")
+	return dirScopeChips[[2]bool{a.ui.isRecordStarred(rec), !has || v == nil || domain.Truthy(v)}]
 }
 
-// openReader shows a whole file. A folder opens on the Files page instead.
+func (a *App) openScopedFilePicker(rec domain.Record, dirPath string) string {
+	if a.lookForFile(dirPath); rec.Kind != "dir" {
+		return "File picker"
+	}
+	msg := "File picker · ⊞ " + cmp.Or(rec.Title(), filepath.Base(dirPath)) + " (" + a.dirScopeChip(rec)[0] + ")"
+	a.ui.setStatus(msg, false)
+	return msg
+}
+
+func (a *App) resolveFilePickerDir(args map[string]any, rawPath string) (string, domain.Record) {
+	if rawPath != "" {
+		if info, err := os.Stat(rawPath); err == nil && !info.IsDir() {
+			rawPath = filepath.Dir(rawPath)
+		}
+		rec, _ := a.lib.storedRecord(domain.Ref{Kind: "dir", ID: domain.DirRecordID(rawPath)})
+		return rawPath, rec
+	}
+	id := cmp.Or(domain.FormatValue(args["dirId"]), domain.FormatValue(args["scope"]))
+	if id == "" && strings.EqualFold(domain.FormatValue(args["kind"]), "dir") {
+		id = domain.FormatValue(args["id"])
+	}
+	if id = strings.TrimSpace(id); id != "" {
+		if rec, ok := a.recordByRef(domain.Ref{Kind: "dir", ID: id}); ok {
+			return domain.CleanFSPath(rec.StringProp("path")), rec
+		}
+	}
+	if rec, ok := a.focusedRecord(); ok && rec.Kind == "dir" {
+		return domain.CleanFSPath(rec.StringProp("path")), rec
+	}
+	return "", domain.Record{}
+}
+
+func (a *App) openDirScopePicker(current string) {
+	dirs, starRank, starPrefix := slices.Clone(a.ui.cachedDirs()), map[bool]int{true: 0, false: 1}, map[bool]string{true: "★ "}
+	slices.SortStableFunc(dirs, func(x, y domain.Record) int {
+		return cmp.Or(cmp.Compare(starRank[a.ui.isRecordStarred(x)], starRank[a.ui.isRecordStarred(y)]), cmp.Compare(y.IntProp("useCount"), x.IntProp("useCount")), strings.Compare(strings.ToLower(x.Title()), strings.ToLower(y.Title())))
+	})
+	seen, byID, items := map[string]bool{}, map[string]domain.Record{}, make([]picker.Item, 0, len(dirs)+1)
+	if current != "" {
+		items = append(items, picker.Item{ID: "", Label: "(Current folder)", Detail: domain.ShortCwd(current), Badge: "all", Color: "cyan"})
+	}
+	for _, r := range dirs {
+		p := domain.CleanFSPath(r.StringProp("path"))
+		if info, err := os.Stat(p); r.BoolProp("archived") || p == "" || seen[p] || err != nil || !info.IsDir() {
+			continue
+		}
+		seen[p], byID[r.ID] = true, r
+		detail, chip := domain.ShortCwd(p), a.dirScopeChip(r)
+		if proj, ok := a.lib.storedRecord(domain.Ref{Kind: "project", ID: strings.TrimSpace(r.StringProp("projectId"))}); ok && proj.Title() != "" {
+			detail += " · " + proj.Title()
+		}
+		items = append(items, picker.Item{ID: r.ID, Label: starPrefix[a.ui.isRecordStarred(r)] + cmp.Or(strings.TrimSpace(r.Title()), filepath.Base(p)), Detail: detail, Badge: chip[0], Color: chip[1]})
+	}
+	a.openPicker("File Picker · Dir Scopes", "Choose a tracked or starred directory scope (Enter open · Esc cancel)", items, func(it picker.Item) {
+		if rec, ok := byID[it.ID]; ok {
+			a.openScopedFilePicker(rec, domain.CleanFSPath(rec.StringProp("path")))
+		} else {
+			a.lookForFile(current)
+		}
+	})
+}
+
+func (h *pageHost) modalSpec(kind overlayKind) page.Spec {
+	return page.Spec{New: func() page.Page { p, _ := h.standingModal(kind); return p }, Keys: h.modalKeys[kind]}
+}
+
 func (a *App) openReader(path string) {
 	if info, err := os.Stat(path); err == nil && info.IsDir() {
 		a.openDirInFilesPage(path)
-		return
-	}
-	text, cut, err := domain.ReadFSText(path, readerBytes)
-	if err != nil {
+	} else if text, cut, err := domain.ReadFSText(path, readerBytes); err != nil {
 		a.ui.setStatus(domain.ShortCwd(path)+": "+err.Error(), true)
-		return
+	} else {
+		a.openDialog(overlayReader, reader.Spec(reader.File{Path: path, Text: text, Cut: cut}), nil)
 	}
-	a.openDialog(overlayReader, reader.Spec(reader.File{Path: path, Text: text, Cut: cut}), nil)
 }
 
-// dialogBox is the room of an open dialog. A file to read gets more of it.
 func (u *uiState) dialogBox(r render.Rect) render.Rect {
 	if u.currentOverlay() == overlayReader {
 		return render.Rect{X: r.X + r.W/20, Y: r.Y + 1, W: r.W - 2*(r.W/20), H: r.H - 2}

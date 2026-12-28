@@ -188,6 +188,17 @@
       "value": true,
       "valueType": "bool"
     },
+    "ui.agents_dock_scope": {
+      "category": "agents",
+      "description": "Which panes appear in the Agents page dock: all_active lists all active panes across workspaces (default); side_panes restricts the dock to companion child shells and editors of the focused pane.",
+      "options": [
+        "all_active",
+        "side_panes"
+      ],
+      "title": "Agents Dock Scope",
+      "value": "all_active",
+      "valueType": "enum"
+    },
     "ui.agents_focus_strip": {
       "category": "agents",
       "description": "Show a compact pane list or dot strip on Agents in focus/zoom mode.",
@@ -209,7 +220,7 @@
     },
     "ui.agents_side_dock": {
       "category": "agents",
-      "description": "Show the toggleable companion side-pane dock on Agents when a pane has child shells or editors.",
+      "description": "Show the toggleable pane dock on Agents (lists all active panes by default, or companion side panes when ui.agents_dock_scope is side_panes).",
       "title": "Agents Side-Pane Dock",
       "value": true,
       "valueType": "bool"

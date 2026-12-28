@@ -249,3 +249,94 @@ func TestPageOfAFileShowsItLaidOutUnlessPlain(t *testing.T) {
 		t.Errorf("plain still lays it out:\n%s", got)
 	}
 }
+
+func TestDirRecordScopesFilePickerAndIndependentStarredTracked(t *testing.T) {
+	a, st, _ := newFeedTestRig(t)
+	root := fileTree(t)
+	alphaPath := filepath.Join(root, "alpha")
+	betaPath := filepath.Join(root, "beta")
+
+	// Verify dir noun schema declares tracked with a clear description.
+	dirSchema := a.ui.schemaFor("dir")
+	trackedSpec, hasTracked := dirSchema.PropertySpec("tracked")
+	if !hasTracked || trackedSpec.Type != domain.PropBool || !strings.Contains(strings.ToLower(trackedSpec.Description), "file picker") {
+		t.Fatalf("dir schema tracked spec = %+v (has=%v), want bool explaining file picker scope", trackedSpec, hasTracked)
+	}
+
+	alphaRec, err := st.Create(a.ctxBG(), "dir", domain.DirRecordID(alphaPath), map[string]any{
+		"title": "Alpha Dir", "path": alphaPath, "tracked": true, "starred": false,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	betaRec, err := st.Create(a.ctxBG(), "dir", domain.DirRecordID(betaPath), map[string]any{
+		"title": "Beta Dir", "path": betaPath, "tracked": true, "starred": true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.reloadCache()
+
+	// Independent starred/tracked: toggling starred leaves tracked intact, and vice versa.
+	if err := a.runAction("record.set", map[string]any{"kind": "dir", "id": alphaRec.ID, "key": "starred", "value": true}); err != nil {
+		t.Fatal(err)
+	}
+	reloaded, err := st.Get(a.ctxBG(), alphaRec.Ref())
+	if err != nil || !reloaded.BoolProp("starred") || !reloaded.BoolProp("tracked") {
+		t.Fatalf("starring dir must preserve tracked: %+v err=%v", reloaded.Props, err)
+	}
+	if err := a.runAction("record.set", map[string]any{"kind": "dir", "id": alphaRec.ID, "key": "starred", "value": false}); err != nil {
+		t.Fatal(err)
+	}
+	a.reloadCache()
+
+	// dir.show renders TRACKED badge and explains what tracking does.
+	a.openRecordShow(alphaRec.Ref())
+	a.RenderFrame(io.Discard)
+	showFrame := screenText(a)
+	if !strings.Contains(showFrame, "TRACKED") || !strings.Contains(showFrame, "file picker scope") {
+		t.Fatalf("dir.show missing tracked badge or scope explanation:\n%s", showFrame)
+	}
+
+	// Opening file picker (g /) from a focused dir record scopes directly to that dir.
+	pressAll(a, "g", "/")
+	if a.ui.overlay != overlayFiles {
+		t.Fatalf("g / on focused dir opened %q, want %q", a.ui.overlay, overlayFiles)
+	}
+	if p := a.hosted.dialogs.open[0].page().(*files.Page); p.Dir() != filepath.Clean(alphaPath) {
+		t.Fatalf("file picker dir = %q, want %q", p.Dir(), filepath.Clean(alphaPath))
+	}
+	if !strings.Contains(a.ui.statusMsg, "tracked") {
+		t.Fatalf("expected tracked chip in file picker status, got %q", a.ui.statusMsg)
+	}
+	pressAll(a, "esc")
+
+	// Opening dir scope picker (file.pick scope=pick) lists starred dir first with ★ tracked chip and tracked dir with ● tracked chip.
+	if err := a.runAction(pickFile, map[string]any{"scope": "pick"}); err != nil {
+		t.Fatal(err)
+	}
+	if a.ui.overlay != overlayPicker {
+		t.Fatalf("file.pick scope=pick opened %q, want %q", a.ui.overlay, overlayPicker)
+	}
+	items := pickerItems(a)
+	if len(items) < 2 || items[0].ID != betaRec.ID || items[0].Badge != "★ tracked" || items[1].ID != alphaRec.ID || items[1].Badge != "● tracked" {
+		t.Fatalf("unexpected dir scope picker items: %+v", items)
+	}
+	// Picking the first item (Beta Dir) opens the file picker scoped directly to beta.
+	pressAll(a, "enter")
+	if a.ui.overlay != overlayFiles {
+		t.Fatalf("selecting dir scope opened %q, want %q", a.ui.overlay, overlayFiles)
+	}
+	if p := a.hosted.dialogs.open[0].page().(*files.Page); p.Dir() != filepath.Clean(betaPath) {
+		t.Fatalf("selected dir scope opened %q, want %q", p.Dir(), filepath.Clean(betaPath))
+	}
+	pressAll(a, "esc")
+
+	// Explicit scope=<dirId> opens file picker directly rooted in that dir.
+	if err := a.runAction(pickFile, map[string]any{"scope": alphaRec.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if p := a.hosted.dialogs.open[0].page().(*files.Page); p.Dir() != filepath.Clean(alphaPath) {
+		t.Fatalf("file.pick scope=alpha opened %q, want %q", p.Dir(), filepath.Clean(alphaPath))
+	}
+}

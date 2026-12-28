@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"encoding/json"
 	"iter"
 	"slices"
 	"strings"
@@ -125,9 +126,9 @@ func TestSideDockRendersChildrenToggleAndOptOut(t *testing.T) {
 		t.Fatalf("expected main terminal height reduced by 3-row side dock (H=17), got %+v", terms[0].Area)
 	}
 	full := screenLines(sc)
-	for _, want := range []string{"SIDE PANES (2)", "Companion Shell", "Editor · nvim", "shell·zsh", "shell·nvim", "$ git status -s", "NORMAL main.go", "★"} {
+	for _, want := range []string{"ACTIVE PANES (2)", "Companion Shell", "Editor · nvim", "shell·zsh", "shell·nvim", "$ git status -s", "NORMAL main.go", "★"} {
 		if !strings.Contains(full, want) {
-			t.Fatalf("side dock output missing %q:\n%s", want, full)
+			t.Fatalf("dock output missing %q:\n%s", want, full)
 		}
 	}
 	// Unfocused dock must NEVER paint pal.Focus or pal.FocusBg.
@@ -137,16 +138,19 @@ func TestSideDockRendersChildrenToggleAndOptOut(t *testing.T) {
 		}
 	}
 
-	// Verify page-local key `D` exists and toggles the side dock off & back on.
+	// Verify page-local keys `D` (visibility) and `alt+d` (scope) exist.
 	spec := Spec()
-	foundD := false
+	foundD, foundAltD := false, false
 	for _, k := range spec.Keys {
 		if k.Name == "D" && k.Mode == "normal" && k.When == "focus!=sidebar" {
 			foundD = true
 		}
+		if k.Name == "alt+d" && k.Mode == "normal" && k.When == "focus!=sidebar" {
+			foundAltD = true
+		}
 	}
-	if !foundD {
-		t.Fatalf("expected page-local key D (mode=normal, when=focus!=sidebar) in Spec().Keys")
+	if !foundD || !foundAltD {
+		t.Fatalf("expected page-local keys D (%v) and alt+d (%v) in Spec().Keys", foundD, foundAltD)
 	}
 
 	effs := p.Do(ToggleSideDock(), s)
@@ -157,8 +161,8 @@ func TestSideDockRendersChildrenToggleAndOptOut(t *testing.T) {
 	if termsHidden[0].Area.H != 20 {
 		t.Fatalf("hiding side dock must restore full terminal height (H=20), got %+v", termsHidden[0].Area)
 	}
-	if strings.Contains(screenLines(scHidden), "SIDE PANES (2)") {
-		t.Fatalf("hidden side dock must not render SIDE PANES panel")
+	if strings.Contains(screenLines(scHidden), "ACTIVE PANES (2)") {
+		t.Fatalf("hidden dock must not render ACTIVE PANES panel")
 	}
 	if !strings.Contains(renderAgentsRow(scHidden, 0), "DOCK HIDDEN (2 · D)") {
 		t.Fatalf("expected DOCK HIDDEN badge in top strip, got %q", renderAgentsRow(scHidden, 0))
@@ -167,8 +171,8 @@ func TestSideDockRendersChildrenToggleAndOptOut(t *testing.T) {
 	// Toggle back on with D.
 	p.Do(ToggleSideDock(), s)
 	scShown, _ := draw(p, s, 96, 24)
-	if !strings.Contains(screenLines(scShown), "SIDE PANES (2)") {
-		t.Fatalf("toggling D again must re-show side dock")
+	if !strings.Contains(screenLines(scShown), "ACTIVE PANES (2)") {
+		t.Fatalf("toggling D again must re-show dock")
 	}
 
 	// Opt-out via setting ui.agents_side_dock=false hides dock by default.
@@ -176,8 +180,8 @@ func TestSideDockRendersChildrenToggleAndOptOut(t *testing.T) {
 	sOff.flags = map[string]bool{settingSideDock: false}
 	pOff := Spec().New()
 	scOff, termsOff := draw(pOff, sOff, 96, 24)
-	if termsOff[0].Area.H != 20 || strings.Contains(screenLines(scOff), "SIDE PANES (2)") {
-		t.Fatalf("ui.agents_side_dock=false must hide side dock by default, terms=%+v", termsOff)
+	if termsOff[0].Area.H != 20 || strings.Contains(screenLines(scOff), "ACTIVE PANES (2)") {
+		t.Fatalf("ui.agents_side_dock=false must hide dock by default, terms=%+v", termsOff)
 	}
 }
 
@@ -261,5 +265,89 @@ func TestPendingArchivePaneHiddenOnAgents(t *testing.T) {
 	f := p.Facts(s)
 	if f.Cursor.Size != 1 || f.Focused.ID != "p-1" {
 		t.Fatalf("pending-archive pane p-2 must be hidden from Agents workspace, got %+v", f)
+	}
+}
+
+func TestAgentsDockAllActiveDefaultAndScopeSwitching(t *testing.T) {
+	s := sideDockWorld{
+		layout: "focus",
+		panes: []page.Pane{
+			makeTestPane("p-main", "Main Agent", "running", "t-1"),
+			makeTestPane("p-work", "Worker Pane", "running", "t-2"),
+			makeTestPane("p-rev", "Reviewer Pane", "needs_input", "t-2"),
+			makeTestPane("p-exit", "Exited Shell", "exited", "t-2"),
+			makeTestPane("p-arch", "Archived Pane", "running", "t-2"),
+		},
+		children: map[string][]domain.Record{
+			"p-main": {
+				makeChildPane("p-sh", "p-main", "Companion Shell", "shell", "zsh", "idle"),
+			},
+		},
+		stored: map[domain.Ref]domain.Record{
+			{Kind: "pane", ID: "p-arch"}: {Kind: "pane", ID: "p-arch", Props: map[string]any{"archived": true}},
+		},
+		flags: map[string]bool{settingSideDock: true},
+	}
+
+	p := Spec().New()
+	sc, _ := draw(p, s, 100, 24)
+	full := screenLines(sc)
+	for _, want := range []string{"ACTIVE PANES (3)", "Worker Pane", "Reviewer Pane", "Companion Shell"} {
+		if !strings.Contains(full, want) {
+			t.Fatalf("default all_active dock missing %q:\n%s", want, full)
+		}
+	}
+	for _, unwanted := range []string{"Exited Shell", "Archived Pane"} {
+		if strings.Contains(full, unwanted) {
+			t.Fatalf("default all_active dock must exclude %q:\n%s", unwanted, full)
+		}
+	}
+	if f := p.Facts(s); f.Extra["dockScope"] != dockScopeAll {
+		t.Fatalf("default dockScope = %q, want %q", f.Extra["dockScope"], dockScopeAll)
+	}
+
+	// Focus dock and verify it selects active workspace panes too.
+	p.Do(page.Window{Vertical: true, Step: 1}, s)
+	if f := p.Facts(s); f.Extra["focus"] != "side_dock" || f.Focused.ID != "p-work" || f.Cursor.Size != 3 {
+		t.Fatalf("expected all_active dock focus on p-work (size 3), got %+v", f)
+	}
+
+	// Toggle scope to side_panes via alt+d command: only companion child shell remains.
+	if effs := p.Do(ToggleSideDockScope(), s); len(effs) == 0 {
+		t.Fatal("expected status effect on ToggleSideDockScope")
+	}
+	scSide, _ := draw(p, s, 100, 24)
+	sideFull := screenLines(scSide)
+	if !strings.Contains(sideFull, "SIDE PANES (1)") || !strings.Contains(sideFull, "Companion Shell") {
+		t.Fatalf("side_panes scope must show SIDE PANES (1) with Companion Shell:\n%s", sideFull)
+	}
+	if strings.Contains(sideFull, "Worker Pane") {
+		t.Fatalf("side_panes scope must exclude non-child workspace panes:\n%s", sideFull)
+	}
+	if f := p.Facts(s); f.Extra["dockScope"] != dockScopeChildren || f.Focused.ID != "p-sh" {
+		t.Fatalf("expected side_panes dockScope focused on p-sh, got %+v", f)
+	}
+
+	// Keep/Resume preserves dock scope override.
+	raw, err := json.Marshal(p.(*Page).Keep(s))
+	if err != nil {
+		t.Fatalf("marshal kept: %v", err)
+	}
+	pResumed := Spec().New()
+	pResumed.(*Page).Resume(raw, s)
+	if got := pResumed.Facts(s).Extra["dockScope"]; got != dockScopeChildren {
+		t.Fatalf("resumed dockScope = %q, want %q", got, dockScopeChildren)
+	}
+
+	// Setting ui.agents_dock_scope=side_panes opts into side panes by default.
+	sSetting := s
+	sSetting.stored = map[domain.Ref]domain.Record{
+		{Kind: "pane", ID: "p-arch"}:            {Kind: "pane", ID: "p-arch", Props: map[string]any{"archived": true}},
+		{Kind: "setting", ID: settingDockScope}: {Kind: "setting", ID: settingDockScope, Props: map[string]any{"value": dockScopeChildren}},
+	}
+	pSetting := Spec().New()
+	scSetting, _ := draw(pSetting, sSetting, 100, 24)
+	if !strings.Contains(screenLines(scSetting), "SIDE PANES (1)") {
+		t.Fatalf("setting ui.agents_dock_scope=side_panes must render SIDE PANES (1):\n%s", screenLines(scSetting))
 	}
 }

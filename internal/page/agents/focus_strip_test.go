@@ -53,6 +53,9 @@ func (w stripWorld) Flag(name string, fallback bool) bool {
 	if v, ok := w.flags[name]; ok {
 		return v
 	}
+	if name == settingSideDock {
+		return false
+	}
 	return fallback
 }
 func (w stripWorld) TaskTitle(id string) string {

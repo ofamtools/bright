@@ -84,11 +84,12 @@
       "plural": "Directories",
       "icon": "⊞",
       "color": "amber",
-      "description": "Working directories and filesystem folders assigned to projects (including inherited pane working directories).",
+      "description": "Working directories and filesystem folders usable as file picker scopes. Tracking a directory saves it as a Bright record so it appears as a quick scope in the file picker and Files page, indexes its tracked files, and persists metadata independently of starring.",
       "minorMode": "minor.dir",
       "columns": [
         "title",
         "path",
+        "tracked",
         "projectId"
       ],
       "properties": [
@@ -99,6 +100,12 @@
         {
           "name": "path",
           "type": "dir"
+        },
+        {
+          "name": "tracked",
+          "type": "bool",
+          "default": false,
+          "description": "Saved as a Bright directory record: keeps this folder available as a quick scope in the file picker and Files page, indexes its tracked files, and persists links/metadata independently of starring."
         },
         {
           "name": "description",

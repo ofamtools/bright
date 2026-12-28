@@ -68,6 +68,12 @@
           "default": false
         },
         {
+          "name": "tracked",
+          "type": "bool",
+          "default": false,
+          "description": "Saved as a Bright file record so marks, stars, tags, notes, and directory/project links persist across sessions."
+        },
+        {
           "name": "description",
           "type": "text"
         },
@@ -110,6 +116,12 @@
       {
         "default": false,
         "name": "marked",
+        "type": "bool"
+      },
+      {
+        "default": false,
+        "description": "Saved as a Bright directory record: keeps this folder available as a quick scope in the file picker and Files page, indexes its tracked files, and persists links/metadata independently of starring.",
+        "name": "tracked",
         "type": "bool"
       }
     ]
