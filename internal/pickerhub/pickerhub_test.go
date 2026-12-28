@@ -212,7 +212,7 @@ func TestWhichPickerChangesItsMode(t *testing.T) {
 func TestTheHubOfANoun(t *testing.T) {
 	w := newWindow()
 	w.hub().Nouns("")
-	w.wantRows(t, "manage:", "project", "task")
+	w.wantRows(t, "manage:", "history:", "project", "task")
 	w.choose(t, "task")
 	w.wantRows(t, "records", "actions", "bindings", "pages", "props", "schema", "list", "picker.mine")
 	if !w.asks[1].HasParent || !w.asks[1].CanDrill {

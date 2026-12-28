@@ -11,7 +11,7 @@ import (
 	"bright/internal/domain"
 )
 
-// fillSideTables writes one row into each of the eleven, each by its own action. It returns the
+// fillSideTables writes one row into each of the twelve, each by its own action. It returns the
 // ID that the row has as a record.
 func fillSideTables(t *testing.T, s *Store) map[string]string {
 	t.Helper()
@@ -34,9 +34,10 @@ func fillSideTables(t *testing.T, s *Store) map[string]string {
 	must(s.RememberSteps(ctx, domain.HistorySteps{Rule: "old", Entries: 7}, now))
 	must(s.AskForSummary(ctx, SummaryAsk{TurnID: "t1", By: "you", At: now}))
 	must(s.AddSourceRead(ctx, domain.SourceRead{Source: "github", At: now, Items: 4}))
+	must(s.RecordActionHistory(ctx, domain.ActionHistoryEntry{ID: "a1", ActionID: "task.create", ArgsJSON: `{"title":"x"}`, RanAt: now}))
 	return map[string]string{
 		"record_signal": "*:*", "message_okay": "m1", "message_check": "m1", "ai_call": "1", "summary_call": "1", "topic_sort": "t1", "topic_call": "1",
-		"source_detail": "github:o/r#1", "history_run": "1", "summary_ask": "t1", "source_read": "1",
+		"source_detail": "github:o/r#1", "history_run": "1", "summary_ask": "t1", "source_read": "1", "action_history": "a1",
 	}
 }
 
@@ -48,7 +49,7 @@ func TestVirtualNounsShowEverySideTable(t *testing.T) {
 		t.Fatal(err)
 	}
 	schemas, err := s.NounSchemas(t.Context())
-	if err != nil || len(ids) != 11 {
+	if err != nil || len(ids) != 12 {
 		t.Fatal(len(ids), err)
 	}
 	for kind, id := range ids {

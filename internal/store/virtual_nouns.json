@@ -296,5 +296,35 @@
     "at": "at",
     "title": "source || ' read'",
     "writer": "is written only by the reader of that source"
+  },
+  {
+    "noun": {
+      "labelProp": "title",
+      "kind": "action_history",
+      "plural": "Recent Actions",
+      "icon": "↺",
+      "color": "muted",
+      "description": "One action that was called, with its arguments, to replay it or to save it as a verb.",
+      "columns": ["title", "surface", "status", "ranAt"],
+      "properties": [
+        {"name": "title", "label": "Title", "type": "string"},
+        {"name": "actionId", "label": "Action", "type": "string"},
+        {"name": "args", "label": "Arguments", "type": "json"},
+        {"name": "surface", "label": "Called From", "type": "string"},
+        {"name": "status", "label": "Status", "type": "string"},
+        {"name": "message", "label": "Message", "type": "text"},
+        {"name": "paneId", "label": "Pane", "type": "ref", "targetKind": "pane"},
+        {"name": "taskId", "label": "Task", "type": "ref", "targetKind": "task"},
+        {"name": "projectId", "label": "Project", "type": "ref", "targetKind": "project"},
+        {"name": "ranAt", "label": "Called", "type": "datetime"},
+        {"name": "durationMs", "label": "Took Milliseconds", "type": "int"}
+      ]
+    },
+    "table": "action_history",
+    "id": "id",
+    "at": "ran_at",
+    "title": "action_id || iif(message = '', '', ' · ' || message)",
+    "columns": {"args": "args_json"},
+    "writer": "is written only by Bright when an action is called"
   }
 ]

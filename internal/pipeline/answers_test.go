@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"bright/internal/domain"
 )
@@ -191,6 +192,38 @@ func TestACommandIsNotRunTwiceForTheSameFiles(t *testing.T) {
 	write("clean, not committed")
 	git("commit", "-qam", "two")
 	runs("files", 0, "passed") // other commit, same files
+}
+
+// TestFilesOfTheSameSizeAndTimeAreNotTakenForTheSame writes other words of the same length at the time
+// that the index of git has. Git reads such a file again only when its index is not newer.
+func TestFilesOfTheSameSizeAndTimeAreNotTakenForTheSame(t *testing.T) {
+	r, repo := newRig(t), t.TempDir()
+	file, at := filepath.Join(repo, "shirt"), time.Now().Add(-time.Hour).Truncate(time.Second)
+	git := func(args ...string) {
+		t.Helper()
+		if out, err := defaultGitRunner(r.ctx, repo, args...); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	write := func(text string) {
+		t.Helper()
+		if err := errors.Join(os.WriteFile(file, []byte(text), 0o600), os.Chtimes(file, at, at)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git("init", "-q")
+	git("config", "core.trustctime", "false")
+	write("clean")
+	git("add", ".")
+	git("-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-qm", "one")
+	before := r.eng.workState(r.ctx, domain.RememberFiles, repo)
+	write("dirty")
+	if err := os.Chtimes(filepath.Join(repo, ".git", "index"), at, at); err != nil {
+		t.Fatal(err)
+	}
+	if now := r.eng.workState(r.ctx, domain.RememberFiles, repo); before == "" || now == "" || now == before {
+		t.Errorf("the files were %q and are %q", before, now)
+	}
 }
 
 func TestSequenceEndsAfterAStepThatPassed(t *testing.T) {

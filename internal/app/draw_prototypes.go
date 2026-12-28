@@ -470,7 +470,7 @@ func (p *prototypesPage) drawEmptyStage(s *render.Screen, r render.Rect, modelAc
 		headFG = modelAccent
 	}
 	s.DrawTruncated(x, y, w, head, headFG, pal.Bg, vt.AttrBold)
-	for i, l := range wrapText(note, w) {
+	for i, l := range render.Wrap(note, w) {
 		if y+2+i < r.Y+r.H {
 			s.DrawTruncated(x, y+2+i, w, l, pal.TextDim, pal.Bg, 0)
 		}

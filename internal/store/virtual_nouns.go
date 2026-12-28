@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 
+	"bright/internal/actionhistory"
 	"bright/internal/domain"
 )
 
@@ -22,8 +23,9 @@ var ErrWriteGated = errors.New("write-gated")
 //go:embed virtual_nouns.json
 var virtualNounsFile []byte
 
-// sideNouns are the eleven side tables. Three prove or signal something and stay apart from the
-// records. Six stay because of what telemetry_bench_test.go measured. The other two are folded.
+// sideNouns are the twelve side tables. Three prove or signal something and stay apart from the
+// records. Six stay because of what telemetry_bench_test.go measured. Two are folded. The recent
+// actions stay because every call of an action writes one.
 var sideNouns = readSideNouns()
 
 func readSideNouns() []VirtualNoun {
@@ -236,7 +238,7 @@ func (s *Store) ListKinds(ctx context.Context) ([]string, error) {
 
 // sideSchema is every table beside the records.
 const sideSchema = signalSchema + messageSchema + checkSchema + topicSortSchema + summaryCallSchema + summaryAskSchema +
-	aiCallSchema + historyRunSchema + sourceReadSchema + sourceDetailSchema
+	aiCallSchema + historyRunSchema + sourceReadSchema + sourceDetailSchema + actionhistory.Schema
 
 // updateSideTables brings the side tables of an older database up to date.
 func updateSideTables(db *sql.DB) error {

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"bright/internal/actionhistory"
+	"bright/internal/actionhistory/recent"
 	"bright/internal/dispatch"
 	"bright/internal/dispatch/cleanup"
 	"bright/internal/domain"
@@ -22,7 +24,7 @@ import (
 )
 
 func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
-	if a.sideTabTakes(actionID, staticArgs) || a.hubAction(actionID, staticArgs) {
+	if a.sideTabTakes(actionID, staticArgs) || a.history().RunLocal(actionID, staticArgs, "tui") {
 		return
 	}
 	rec, ok := a.focusedRecord()
@@ -132,18 +134,10 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		_, _ = a.SpawnCompanionPane(true)
 		return
 	case "record.show":
-		viewOverride := domain.FormatValue(args["view"])
-		if k, id := domain.FormatValue(args["kind"]), domain.FormatValue(args["id"]); k != "" && id != "" {
-			a.openRecordShowWithView(domain.Ref{Kind: k, ID: id}, viewOverride)
-			return
-		}
-		if !ok {
+		if !a.history().RunLocal(actionID, args, "tui") {
 			a.ui.setStatus("No focused record to show", true)
-			return
 		}
-		a.openRecordShowWithView(rec.Ref(), viewOverride)
 		return
-
 	case showInFinder, readFile:
 		a.onPlaces(actionID, args, rec)
 		return
@@ -660,7 +654,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			}
 		}
 		if actionID == "pipeline.open_pane" {
-			res, err := a.dispatcher.Execute(context.Background(), actionID, args)
+			res, err := a.dispatcher.Execute(actionhistory.WithSurface(context.Background(), "tui"), actionID, args)
 			if err != nil {
 				a.ui.setStatus(err.Error(), true)
 				return
@@ -689,7 +683,12 @@ func (a *App) askOrRun(actionID string, args map[string]any) {
 }
 
 func (a *App) runAction(actionID string, args map[string]any) error {
+	return a.runActionWithSurface(actionID, args, "tui")
+}
+
+func (a *App) runActionWithSurface(actionID string, args map[string]any, surface string) error {
 	if handled, err := a.HandleSafePaneArchive(actionID, args); handled {
+		a.history().Record(actionID, args, surface, err)
 		return err
 	}
 	if td := a.activeTodayFilterDate(); td != "" {
@@ -739,7 +738,7 @@ func (a *App) runAction(actionID string, args map[string]any) error {
 		a.runAway(actionID, args, time.Hour)
 		return nil
 	}
-	res, err := a.dispatcher.Execute(context.Background(), actionID, args)
+	res, err := a.dispatcher.Execute(actionhistory.WithSurface(context.Background(), surface), actionID, args)
 	if err == nil && (actionID == "task.create" || actionID == "task.add_subtask" || actionID == "record.create") {
 		if created, ok := res.Done.(domain.Record); ok && created.Kind == "task" {
 			a.applyActiveScopeToTaskRecord(context.Background(), created)
@@ -837,4 +836,21 @@ func (a *App) scanUserPromptText(paneID, taskID, text string) {
 		return
 	}
 	a.signals.ScanUserPrompt(context.Background(), strings.TrimSpace(paneID), strings.TrimSpace(taskID), text)
+}
+
+func (a *App) history() recent.Actions {
+	return recent.New(a.store, recent.Window{
+		Open: a.openPicker, Status: a.ui.setStatus, Local: a.doInWindow, Run: a.runActionWithSurface,
+		TitleOf: func(id string) string { sp, _ := a.actionSpec(id); return sp.Title },
+		PaneID:  a.ui.attachedPane, ProjectID: a.ui.activeProjectID, Focused: a.focusedRecord,
+	})
+}
+
+func (a *App) doInWindow(actionID string, args map[string]any) bool {
+	ref := domain.Ref{Kind: domain.FormatValue(args["kind"]), ID: domain.FormatValue(args["id"])}
+	if actionID != "record.show" || ref.Kind == "" || ref.ID == "" {
+		return a.hubAction(actionID, args)
+	}
+	a.openRecordShowWithView(ref, domain.FormatValue(args["view"]))
+	return true
 }

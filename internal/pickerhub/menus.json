@@ -469,6 +469,14 @@
         "detail": "How each picker starts and what it lists",
         "color": "cyan",
         "does": "pickers"
+      },
+      {
+        "id": "history:",
+        "label": "[Recent Actions — History & Replay]",
+        "detail": "Inspect and replay recently called actions (alt+r)",
+        "color": "amber",
+        "does": "bound",
+        "with": "history.pick"
       }
     ]
   },

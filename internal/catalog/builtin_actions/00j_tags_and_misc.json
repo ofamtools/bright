@@ -1051,6 +1051,102 @@
         }
       ],
       "surface": "window_or_backend"
+    },
+    {
+      "id": "history.list",
+      "noun": "history",
+      "verb": "list",
+      "title": "List recent actions",
+      "description": "List recently executed actions with their arguments, surface, status, and timestamp.",
+      "tier": "atomic",
+      "mode": "normal",
+      "params": [
+        {
+          "name": "query",
+          "type": "string",
+          "description": "Optional substring filter matching action ID, arguments, or message"
+        },
+        {
+          "name": "limit",
+          "type": "int",
+          "default": 50,
+          "description": "Maximum number of recent actions to return"
+        }
+      ]
+    },
+    {
+      "id": "history.replay",
+      "noun": "history",
+      "verb": "replay",
+      "title": "Replay recent action",
+      "description": "Replay a recorded action by history ID (or the most recent action when omitted), with optional JSON argument overrides.",
+      "tier": "mid",
+      "mode": "normal",
+      "surface": "window_or_backend",
+      "params": [
+        {
+          "targetKind": "action_history",
+          "allowNew": true,
+          "name": "id",
+          "type": "ref",
+          "description": "Action history entry ID to replay (defaults to most recent)"
+        },
+        {
+          "name": "args",
+          "type": "json",
+          "description": "Optional JSON object overriding saved arguments"
+        }
+      ]
+    },
+    {
+      "id": "history.save_verb",
+      "noun": "history",
+      "verb": "save_verb",
+      "title": "Save history as verb",
+      "description": "Promote one or more recorded action history entries into a reusable composed verb record (and optional keybinding).",
+      "tier": "high",
+      "mode": "normal",
+      "params": [
+        {
+          "name": "ids",
+          "type": "string",
+          "description": "Comma-separated or JSON array of history entry IDs to compose in order"
+        },
+        {
+          "targetKind": "action_history",
+          "allowNew": true,
+          "name": "id",
+          "type": "ref",
+          "description": "Single history entry ID to save (defaults to most recent when ids is empty)"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Human-readable title for the saved verb"
+        },
+        {
+          "name": "slug",
+          "type": "string",
+          "description": "Short verb slug or full noun.verb action ID"
+        },
+        {
+          "name": "key",
+          "type": "string",
+          "description": "Optional normal-mode keybinding to bind to the saved verb"
+        }
+      ]
+    },
+    {
+      "id": "history.pick",
+      "noun": "history",
+      "verb": "pick",
+      "title": "Pick recent action to replay",
+      "description": "Open the Recent Actions picker to inspect and immediately replay recently executed actions.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "alt+r",
+      "shortLabel": "recent actions",
+      "surface": "window"
     }
   ]
 }

@@ -257,16 +257,9 @@ func tagSlugID(name string) string {
 }
 
 func priorityRank(p string) int {
-	switch strings.ToLower(strings.TrimSpace(p)) {
-	case "p0":
-		return 0
-	case "p1":
-		return 1
-	case "p2":
-		return 2
-	case "p3":
-		return 3
-	default:
-		return 4
+	ranks := []string{"p0", "p1", "p2", "p3"}
+	if i := slices.Index(ranks, strings.ToLower(strings.TrimSpace(p))); i >= 0 {
+		return i
 	}
+	return len(ranks)
 }
