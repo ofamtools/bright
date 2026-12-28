@@ -51,6 +51,36 @@ func TestTaskNotesToggleActsOnTheFocusedTask(t *testing.T) {
 	}
 }
 
+// The linked records come from the index of the page, which knows every noun.
+func TestTaskNotesShowALinkedContextRecord(t *testing.T) {
+	u := newHub(t, 160, 50)
+	u.task("one", "Task one", "in_progress")
+	u.add("context", "ctx", map[string]any{"title": "Endpoint facts", "contextType": "note", "taskId": "one"})
+	u.set("setting", "ui.tasks_hub_notes", "value", false)
+	u.selectTask("one")
+	u.press("z", "n")
+	if got := u.region(0, u.w); !strings.Contains(got, "◈ Endpoint facts") {
+		t.Fatalf("z n does not show the linked context record:\n%s", got)
+	}
+}
+
+func TestArchivingIdlePanesLetsGoOfTheComposerTarget(t *testing.T) {
+	u := newHub(t, 160, 50)
+	u.add("pane", "idle", map[string]any{"title": "Idle", "runStatus": "idle"})
+	u.a.composer.SetTarget("idle")
+	for _, step := range []struct {
+		dryRun bool
+		want   string
+	}{{true, "idle"}, {false, ""}} {
+		if err := u.a.runAction("pane.archive_idle", map[string]any{"dryRun": step.dryRun}); err != nil {
+			t.Fatal(err)
+		}
+		if got := u.a.composer.Target(); got != step.want {
+			t.Fatalf("dryRun=%v: the target is %q, want %q", step.dryRun, got, step.want)
+		}
+	}
+}
+
 // The gradient moves by itself in the Tasks modal too: the main loop asks the modal when to
 // redraw. A shell that runs a command is not an agent and wakes nothing.
 func TestTasksModalWakesTheLoopForARunningAgent(t *testing.T) {

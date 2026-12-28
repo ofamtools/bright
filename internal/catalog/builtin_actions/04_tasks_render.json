@@ -4,8 +4,8 @@
       "id": "task.toggle_notes",
       "noun": "task",
       "verb": "toggle_notes",
-      "title": "Toggle inline task notes",
-      "description": "Expand or collapse a task's notes inline on the Tasks list (or toggle the global ui.tasks_inline_notes default with --global).",
+      "title": "Toggle inline task notes & links",
+      "description": "Expand or collapse a task's notes, comments, thoughts, and linked-items summary inline on the Tasks list (or toggle the global ui.tasks_inline_notes default with --global).",
       "tier": "atomic",
       "mode": "minor.task",
       "defaultKey": "z n",
@@ -25,6 +25,32 @@
         }
       ],
       "surface": "window_or_backend"
+    },
+    {
+      "id": "task.consolidate_whitespace",
+      "noun": "task",
+      "verb": "consolidate_whitespace",
+      "title": "Consolidate blank task rows",
+      "description": "Collapse consecutive childless blank spacer rows down to 1 and trim leading/trailing spacers per sibling group (undoable with u).",
+      "tier": "mid",
+      "mode": "minor.task",
+      "defaultKey": "z w",
+      "shortLabel": "clean whitespace",
+      "when": "focusedKind==task",
+      "params": [
+        {
+          "targetKind": "task",
+          "name": "parentId",
+          "type": "ref",
+          "description": "Optional parent task ID to scope consolidation to one sibling group (omit for all groups)"
+        },
+        {
+          "name": "removeAll",
+          "type": "bool",
+          "default": false,
+          "description": "Remove all childless blank spacer rows instead of keeping single spacers"
+        }
+      ]
     },
     {
       "id": "task.toggle_gradient_speed",

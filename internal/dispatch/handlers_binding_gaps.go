@@ -9,7 +9,7 @@ import (
 	"bright/internal/keymap"
 )
 
-func (d *Dispatcher) dispatchBindingGaps(ctx context.Context) (Result, error) {
+func (d *Dispatcher) dispatchBindingGaps(ctx context.Context, _ string, _ map[string]any) (Result, error) {
 	var saved []domain.Record
 	if d.store != nil {
 		var err error

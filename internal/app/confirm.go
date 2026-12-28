@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"bright/internal/catalog"
+	"bright/internal/dispatch/cleanup"
 	"bright/internal/domain"
 	"bright/internal/gittrack"
 	"bright/internal/page"
@@ -41,6 +42,14 @@ func (a *App) confirmOrRunAction(actionID string, args map[string]any) {
 			a.ui.setStatus(msg, false)
 			return
 		}
+	}
+	if ok && sp.ID == "pane.archive_idle" && domain.Truthy(args["dryRun"]) {
+		a.runAction(actionID, args)
+		return
+	}
+	if ok && sp.ID == "pane.archive_idle" && cleanup.NothingIdle(context.Background(), a.store, a.mux, args) {
+		a.ui.setStatus(cleanup.NoIdlePanesMessage, false)
+		return
 	}
 	if ok && sp.Destructive && a.ui.settingBool("ui.confirm_destructive", true) {
 		a.openConfirmForAction(sp, args)
@@ -169,6 +178,10 @@ func (a *App) confirmOptions(sp catalog.ActionSpec, args map[string]any, targetK
 		targetIcon = "⎇"
 		targetColor = "teal"
 		targetLabel, targetMeta, body = a.ui.laneArchiveConfirmSummary(args)
+	case "pane.archive_idle":
+		title, badge, confirmLabel, targetIcon, targetColor = "Archive Idle Panes", "ARCHIVE", "Archive Idle", "▸", "cyan"
+		sel, _ := cleanup.SelectIdlePanes(context.Background(), a.store, a.mux, args)
+		targetLabel, targetMeta, body = cleanup.PaneArchiveConfirmSummary(sel)
 	}
 
 	return confirm.Options{

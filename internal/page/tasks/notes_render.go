@@ -1,11 +1,9 @@
 package tasks
 
 import (
-	"fmt"
-	"strings"
-
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/tasks/thoughts"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
@@ -15,35 +13,22 @@ const (
 	defaultInlineNotesLines = 6
 )
 
-func hasTaskNotes(t domain.Record) bool {
-	return strings.TrimSpace(t.StringProp("notes")) != ""
-}
-
+func hasTaskNotes(t domain.Record) bool { return thoughts.HasNotes(t) }
 func tasksNotesGutterEnabled(s page.Snapshot) bool {
-	if s == nil {
-		return true
-	}
-	return s.Flag("ui.tasks_notes_gutter", true)
+	return s == nil || s.Flag("ui.tasks_notes_gutter", true)
 }
-
 func tasksInlineNotesDefault(s page.Snapshot) bool {
-	if s == nil {
-		return false
-	}
-	return s.Flag("ui.tasks_inline_notes", false)
+	return s != nil && s.Flag("ui.tasks_inline_notes", false)
 }
-
 func tasksHubNotesEnabled(s page.Snapshot) bool {
-	if s == nil {
-		return true
-	}
-	return s.Flag("ui.tasks_hub_notes", true)
+	return s == nil || s.Flag("ui.tasks_hub_notes", true)
+}
+func tasksMinimalAwarenessEnabled(s page.Snapshot) bool {
+	return s == nil || s.Flag("ui.tasks_minimal_awareness", true)
 }
 
-// ToggleNotes toggles inline notes expansion for taskID (or the focused task when empty).
-func ToggleNotes(taskID string) page.Intent {
-	return page.Command{Name: "toggle_notes", Arg: taskID}
-}
+// ToggleNotes toggles inline notes/thoughts/links expansion for taskID (or the focused task).
+func ToggleNotes(taskID string) page.Intent { return page.Command{Name: "toggle_notes", Arg: taskID} }
 
 func (p *Page) notesInlineExpanded(taskID string, s page.Snapshot) bool {
 	if v, ok := p.notesExpanded[taskID]; ok {
@@ -53,9 +38,19 @@ func (p *Page) notesInlineExpanded(taskID string, s page.Snapshot) bool {
 }
 
 func (p *Page) toggleTaskNotes(taskID string, s page.Snapshot) []page.Effect {
+	var tk domain.Record
 	if taskID == "" {
-		if tk, ok := p.hubTask(s); ok {
-			taskID = tk.ID
+		if cur, ok := p.hubTask(s); ok {
+			tk, taskID = cur, cur.ID
+		}
+	} else if rec, ok := s.Record(domain.Ref{Kind: "task", ID: taskID}); ok {
+		tk = rec
+	} else {
+		for _, cand := range p.visible(s) {
+			if cand.ID == taskID {
+				tk = cand
+				break
+			}
 		}
 	}
 	if taskID == "" {
@@ -64,36 +59,16 @@ func (p *Page) toggleTaskNotes(taskID string, s page.Snapshot) []page.Effect {
 	if p.notesExpanded == nil {
 		p.notesExpanded = map[string]bool{}
 	}
-	next := !p.notesInlineExpanded(taskID, s)
+	cur := p.notesInlineExpanded(taskID, s)
+	if !cur && !thoughts.HasAny(tk, p.index.of(s)[taskID]) {
+		return []page.Effect{page.Status{Text: "No notes, comments, or linked items on this task"}}
+	}
+	next := !cur
 	p.notesExpanded[taskID] = next
 	if next {
-		return []page.Effect{page.Status{Text: "Expanded task notes inline (z n collapse)"}}
+		return []page.Effect{page.Status{Text: "Expanded task thoughts & links inline (z n collapse)"}}
 	}
-	return []page.Effect{page.Status{Text: "Collapsed inline task notes (z n expand)"}}
-}
-
-// inlineNoteLines wraps t's non-empty notes for inline display in the Tasks list.
-func inlineNoteLines(t domain.Record, w, maxLines int) ([]string, bool) {
-	raw := strings.TrimSpace(t.StringProp("notes"))
-	if raw == "" {
-		return nil, false
-	}
-	if maxLines <= 0 {
-		maxLines = defaultInlineNotesLines
-	}
-	wrapped := wrapText(raw, max(8, w-4))
-	if len(wrapped) <= maxLines {
-		return wrapped, false
-	}
-	if maxLines == 1 {
-		return wrapped[:1], true
-	}
-	shown := maxLines - 1
-	hidden := len(wrapped) - shown
-	out := make([]string, maxLines)
-	copy(out, wrapped[:shown])
-	out[shown] = fmt.Sprintf("… (+%d more note lines)", hidden)
-	return out, true
+	return []page.Effect{page.Status{Text: "Collapsed task thoughts & links inline (z n expand)"}}
 }
 
 func notesGutterStyle(expanded, selected bool, pal render.Palette) (vt.Color, string, vt.Attr) {
@@ -103,26 +78,20 @@ func notesGutterStyle(expanded, selected bool, pal render.Palette) (vt.Color, st
 	return nonFocusGutterColor(pal.TextDim, pal), "textDim", 0
 }
 
-// drawInlineNoteLine draws one wrapped inline note row beneath a task with a subtle amber rail.
-func drawInlineNoteLine(scr *render.Screen, x, y, w int, line string, first, overflow bool, bg vt.Color, pal render.Palette) {
+// drawInlineNoteLine draws one inline note, comment, thought, or association summary row beneath a task.
+func drawInlineNoteLine(scr *render.Screen, x, y, w int, il thoughts.Line, bg vt.Color, pal render.Palette) {
 	if w <= 2 {
 		return
 	}
-	railCol := nonFocusGutterColor(pal.Amber, pal)
+	railCol, glyph, textCol, textAttr, glyphAttr := thoughts.LineStyle(il, pal)
 	scr.DrawText(x, y, 2, "▎ ", railCol, bg, 0)
-	tx := x + 2
-	tw := w - 2
-	if first && tw > 3 {
-		scr.DrawText(tx, y, 2, notesGutterGlyph+" ", railCol, bg, vt.AttrBold)
-		tx += 2
-		tw -= 2
-	} else if !first && tw > 3 {
+	tx, tw := x+2, w-2
+	if il.First && glyph != "" && tw > 3 {
+		scr.DrawText(tx, y, 2, glyph+" ", railCol, bg, glyphAttr)
+	}
+	if tw > 3 {
 		tx += 2
 		tw -= 2
 	}
-	if overflow {
-		scr.DrawTruncated(tx, y, max(0, tw), line, pal.Muted, bg, vt.AttrItalic)
-		return
-	}
-	scr.DrawTruncated(tx, y, max(0, tw), line, pal.TextDim, bg, 0)
+	scr.DrawTruncated(tx, y, max(0, tw), il.Text, textCol, bg, textAttr)
 }

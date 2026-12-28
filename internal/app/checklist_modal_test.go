@@ -163,3 +163,36 @@ func TestChecklistModalIgnoresTheFiltersOfThePageBelow(t *testing.T) {
 		})
 	}
 }
+
+// Cleaning blank rows from the modal, for instance with its command line, keeps to the checklist it shows.
+func TestChecklistModalWhitespaceKeepsToItsOwnChecklist(t *testing.T) {
+	a, ctx := newInvariantsTestApp(t), context.Background()
+	add := func(kind, id string, props map[string]any) {
+		t.Helper()
+		if _, err := a.store.Create(ctx, kind, id, props); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, cl := range []string{"cl-shown", "cl-other"} {
+		add("checklist", cl, map[string]any{"title": cl})
+		for i, title := range []string{"First", "", "", "Last"} {
+			add("checklist_item", cl+"-"+string(rune('a'+i)), map[string]any{"title": title, "checklistId": cl, "level": 1, "order": 10 * (i + 1)})
+		}
+	}
+	a.reloadCache()
+	a.executeBoundAction("checklist.new_modal", map[string]any{"id": "cl-shown"})
+	a.executeBoundAction("checklist.consolidate_whitespace", nil)
+	items, err := a.store.List(ctx, domain.Query{Kind: "checklist_item", Limit: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	left := map[string]int{}
+	for _, it := range items {
+		if !it.BoolProp("archived") {
+			left[it.StringProp("checklistId")]++
+		}
+	}
+	if left["cl-shown"] != 3 || left["cl-other"] != 4 {
+		t.Fatalf("rows left = %v, want 3 in cl-shown and 4 in cl-other", left)
+	}
+}

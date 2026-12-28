@@ -254,7 +254,7 @@ func (p *Page) paintText(ol outline, row shownRow, at declarative.Place) {
 	for i := range row.main {
 		y, n := at.Rect.Y+i, row.skip+i
 		if note := n - len(row.laid.lines); note >= 0 {
-			drawInlineNoteLine(scr, x, y, max(0, ol.size.W-1-row.laid.textX), row.laid.noteLines[note], note == 0, row.laid.noteOverflow && note == len(row.laid.noteLines)-1, at.Back, pal)
+			drawInlineNoteLine(scr, x, y, max(0, ol.size.W-1-row.laid.textX), row.laid.noteLines[note], at.Back, pal)
 			continue
 		}
 		line, fg, attr := row.laid.lines[n], row.title.fg, row.title.attr

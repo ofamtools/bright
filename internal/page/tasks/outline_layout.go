@@ -9,6 +9,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/refpill"
+	"bright/internal/page/tasks/thoughts"
 	"bright/internal/render"
 	"bright/internal/tui/value"
 	"bright/internal/view"
@@ -45,21 +46,22 @@ type outlineSettings struct {
 
 // outlineRow is where the parts of one task are, and what it says.
 type outlineRow struct {
-	kind                             outlineNodeKind
-	selected, editing                bool
-	above, start, end                int // empty lines above it, and its lines among all lines
-	indent, foldW, markerW, textX    int
-	textW                            int
-	markW                            int // of the Today marker before the title
-	markAfter, folded                bool
-	statusW, prioW, tagsW, badgeW    int
-	badges                           []outlineBadge
-	lines, noteLines                 []string
-	noteOverflow, truncate, overflow bool
-	curRow, curCol                   int
-	strip                            view.Bound
-	hasStrip, hasCmds                bool
-	dotRows                          int
+	kind                          outlineNodeKind
+	selected, editing             bool
+	above, start, end             int // empty lines above it, and its lines among all lines
+	indent, foldW, markerW, textX int
+	textW                         int
+	markW                         int // of the Today marker before the title
+	markAfter, folded             bool
+	statusW, prioW, tagsW, badgeW int
+	badges                        []outlineBadge
+	lines                         []string
+	noteLines                     []thoughts.Line
+	truncate, overflow            bool
+	curRow, curCol                int
+	strip                         view.Bound
+	hasStrip, hasCmds             bool
+	dotRows                       int
 }
 
 func textLines(r outlineRow) int { return len(r.lines) + len(r.noteLines) }
@@ -197,7 +199,7 @@ func (p *Page) layoutRow(ol outline, i int, pal render.Palette, s page.Snapshot)
 		row.lines, row.curRow, row.curCol = render.WrapCells(p.b.editText(), caret, row.textW)
 		return row
 	}
-	gutter, gutterW := p.rowGutterBadges(t, row.selected, pal, s)
+	gutter, gutterW := p.rowGutterBadges(t, ol.groups[t.ID], row.selected, pal, s)
 	hidden := ""
 	if n := ol.fv.descendantCount(t.ID); ol.folding && n > 0 && row.folded {
 		hidden = fmt.Sprintf("(+%d)", n)
@@ -221,17 +223,24 @@ func (p *Page) layoutRow(ol outline, i int, pal render.Palette, s page.Snapshot)
 		if max(least, end-row.badgeW-row.textX)-gutterW >= least {
 			row.badges, row.badgeW = append(gutter, row.badges...), row.badgeW+gutterW
 		}
+		if tasksMinimalAwarenessEnabled(s) {
+			assoc := p.assocBadges(ol.groups[t.ID], pal)
+			if addW := badgesWidth(assoc); addW > 0 && end-row.badgeW-addW-row.textX >= least+6 {
+				row.badges, row.badgeW = append(row.badges, assoc...), row.badgeW+addW
+			} else if n := thoughts.AssocCount(ol.groups[t.ID]); n > 0 {
+				compact := outlineBadge{text: fmt.Sprintf("↳%d", n), col: pal.TextDim}
+				if cw := len([]rune(compact.text)) + 1; end-row.badgeW-cw-row.textX >= least+4 {
+					row.badges, row.badgeW = append(row.badges, compact), row.badgeW+cw
+				}
+			}
+		}
 	default:
 		if row.prioW = 4; ol.size.W >= 66 {
 			row.statusW = 12
 		}
 		end -= row.statusW
-		badges := p.countBadges(ol, t, hidden, gutter, pal)
-		w := 0
-		for _, b := range badges {
-			w += len([]rune(b.text)) + 1
-		}
-		if w > 0 && end-w-4 > row.textX+8 {
+		badges := p.countBadges(ol, t, hidden, gutter, pal, s)
+		if w := badgesWidth(badges); w > 0 && end-w-4 > row.textX+8 {
 			row.badges, row.badgeW = badges, w
 		}
 		end -= row.prioW
@@ -253,14 +262,14 @@ func (p *Page) layoutRow(ol outline, i int, pal render.Palette, s page.Snapshot)
 	default:
 		row.lines, row.truncate, row.overflow = outlineDisplayLines(t, ol.pills, row.textW, row.selected, set.detailRight, set.wrap, set.maxLines)
 	}
-	if hasTaskNotes(t) && p.notesInlineExpanded(t.ID, s) {
-		row.noteLines, row.noteOverflow = inlineNoteLines(t, row.textW, defaultInlineNotesLines)
+	if p.notesInlineExpanded(t.ID, s) {
+		row.noteLines = thoughts.Build(t, ol.groups[t.ID], row.textW, defaultInlineNotesLines, wrapText)
 	}
 	return row
 }
 
 // countBadges are the badges of the split layout: how many tasks are folded away and what is linked.
-func (p *Page) countBadges(ol outline, t domain.Record, hidden string, gutter []outlineBadge, pal render.Palette) (out []outlineBadge) {
+func (p *Page) countBadges(ol outline, t domain.Record, hidden string, gutter []outlineBadge, pal render.Palette, s page.Snapshot) (out []outlineBadge) {
 	if ol.fv.onlyRoots() {
 		label, col := p.rootCount(t, ol.fv, pal)
 		out = append(out, outlineBadge{text: fmt.Sprintf("%*s", lanesDoneW, label), col: col}) // the same width on every row
@@ -270,30 +279,31 @@ func (p *Page) countBadges(ol outline, t domain.Record, hidden string, gutter []
 	}
 	out = append(out, gutter...)
 	if ol.size.W < 43 {
+		if tasksMinimalAwarenessEnabled(s) {
+			if n := thoughts.AssocCount(ol.groups[t.ID]); n > 0 {
+				out = append(out, outlineBadge{text: fmt.Sprintf("↳%d", n), col: pal.TextDim})
+			}
+		}
 		return out
 	}
-	g, open := ol.groups[t.ID], 0
-	for _, rec := range g[2] {
-		if domain.NeedsAnswer(rec) {
-			open++
-		}
-	}
-	for _, b := range []struct {
-		n int
-		outlineBadge
-	}{
-		{len(g[1]), outlineBadge{text: "▸", col: pal.Cyan}},
-		{len(g[0]), outlineBadge{text: "⟳", col: pal.Blue}},
-		{len(g[2]), outlineBadge{text: "▤", col: pal.Emerald}},
-		{len(g[3]), outlineBadge{text: "≡", col: pal.TextDim}},
-		{open, outlineBadge{text: "?", col: pal.Amber, bold: true}},
-	} {
-		if b.n > 0 {
-			b.text += strconv.Itoa(b.n)
-			out = append(out, b.outlineBadge)
-		}
+	return append(out, p.assocBadges(ol.groups[t.ID], pal)...)
+}
+
+func (p *Page) assocBadges(g hubGroups, pal render.Palette) []outlineBadge {
+	raw := thoughts.AssocBadges(g, pal)
+	out := make([]outlineBadge, len(raw))
+	for i, b := range raw {
+		out[i] = outlineBadge{text: b.Text, col: b.Col, bold: b.Bold}
 	}
 	return out
+}
+
+func badgesWidth(badges []outlineBadge) int {
+	w := 0
+	for _, b := range badges {
+		w += len([]rune(b.text)) + 1
+	}
+	return w
 }
 
 // hasTodayMark says whether the row of t has a Today marker before its title: its own day,
@@ -319,7 +329,7 @@ type outlineBadge struct {
 	meaning        string
 }
 
-func (p *Page) rowGutterBadges(t domain.Record, selected bool, pal render.Palette, s page.Snapshot) ([]outlineBadge, int) {
+func (p *Page) rowGutterBadges(t domain.Record, g hubGroups, selected bool, pal render.Palette, s page.Snapshot) ([]outlineBadge, int) {
 	var badges []outlineBadge
 	badgeW := 0
 	if tasksCommentGutterEnabled(s) {
@@ -342,7 +352,8 @@ func (p *Page) rowGutterBadges(t domain.Record, selected bool, pal render.Palett
 			badgeW += len([]rune(txt)) + 1
 		}
 	}
-	if tasksNotesGutterEnabled(s) && hasTaskNotes(t) {
+	hasNotes := hasTaskNotes(t) || (tasksMinimalAwarenessEnabled(s) && thoughts.HasLinkedThoughts(g))
+	if tasksNotesGutterEnabled(s) && hasNotes {
 		exp := p.notesInlineExpanded(t.ID, s)
 		fg, tok, attr := notesGutterStyle(exp, selected, pal)
 		badges = append(badges, outlineBadge{
@@ -353,7 +364,7 @@ func (p *Page) rowGutterBadges(t domain.Record, selected bool, pal render.Palett
 			indicatorLabel: "Task notes",
 			glyph:          notesGutterGlyph,
 			colorTok:       tok,
-			meaning:        "Task has notes (z n toggle inline; shown in Task Hub overview)",
+			meaning:        "Task has notes or linked thoughts (z n toggle inline; shown in Task Hub overview)",
 		})
 		badgeW += len([]rune(notesGutterGlyph)) + 1
 	}
