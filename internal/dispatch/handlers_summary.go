@@ -91,6 +91,7 @@ func (d *Dispatcher) dispatchSummaryAndServiceAction(ctx context.Context, action
 		if err != nil {
 			return Result{}, err
 		}
+		paneID = strings.TrimSpace(rec.StringProp("paneId"))
 		if paneID != "" {
 			_, _ = d.store.Relate(ctx, domain.Ref{Kind: "pane", ID: paneID}, "runs_service", rec.Ref(), nil)
 			_, _, _ = workers.UpsertPaneSummaryReport(ctx, d.store, paneID)

@@ -75,6 +75,7 @@ func StatefulStructs() map[string][]string {
 		"internal/app/term_viewports.go":         {"termViewportState"},
 		"internal/app/replay_host.go":            {"replayHost"},
 		"internal/app/state.go":                  {"uiState", "dataCache"},
+		"internal/callerpane/scope.go":           {"Scope"},
 		"internal/cache/epoch_cache.go":          {"EpochCache"},
 		"internal/cache/entry.go":                {"entry", "flight"},
 		"internal/app/frame_clock.go":            {"frameClock"},

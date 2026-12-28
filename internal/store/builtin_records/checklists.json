@@ -96,6 +96,11 @@
           "targetKind": "task"
         },
         {
+          "name": "paneId",
+          "type": "ref",
+          "targetKind": "pane"
+        },
+        {
           "name": "starred",
           "type": "bool",
           "default": false
