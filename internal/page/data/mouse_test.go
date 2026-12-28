@@ -44,10 +44,10 @@ func TestMouseHitZonesAndClickFocus(t *testing.T) {
 	if z, ok := scr.HitAt(2, 1); !ok || z.Scope != "page" || z.Kind != "region" || z.ID != "nouns" {
 		t.Fatalf("nouns region hit = %+v (ok=%v), want region/nouns", z, ok)
 	}
-	// Noun rows hit Kind "noun" with Index 0 and 1.
+	// Noun rows hit Kind "noun" with the noun's ID.
 	zNoun1, ok := scr.HitAt(4, nounsTop+1)
-	if !ok || zNoun1.Scope != "page" || zNoun1.Kind != "noun" || zNoun1.Index != 1 {
-		t.Fatalf("noun 1 hit = %+v (ok=%v), want noun index 1", zNoun1, ok)
+	if !ok || zNoun1.Scope != "page" || zNoun1.Kind != "noun" || zNoun1.ID != "link" {
+		t.Fatalf("noun 1 hit = %+v (ok=%v), want noun id link", zNoun1, ok)
 	}
 
 	// Right table header hits region "table".

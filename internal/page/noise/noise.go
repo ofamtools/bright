@@ -1,24 +1,33 @@
 // Package noise is the page for what other people want from the owner: the noise goes in, and
 // what matters stands out. A row is a domain.Want from any source; reviews of pull requests are
 // the first. Its second tab shows every read that Bright made of those sources by itself. The
-// title of the page is a setting. The page only reads.
+// title of the page is a setting. How it looks is in view.json.
 package noise
 
 import (
 	"cmp"
+	_ "embed"
+	"encoding/json"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/mattn/go-runewidth"
+
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/declarative"
 	"bright/internal/page/prs"
 	"bright/internal/page/readlog"
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"bright/internal/tui/presenter"
+	"bright/internal/tui/value"
 )
+
+//go:embed view.json
+var view []byte
 
 const (
 	tabWants = iota
@@ -31,7 +40,7 @@ func Spec() page.Spec {
 	key := func(name string, in page.Intent) page.Key {
 		return page.Key{Name: name, Mode: "normal", EndsCount: true, Intent: in}
 	}
-	return page.Spec{New: func() page.Page { return &Page{} }, Keys: append([]page.Key{
+	return page.Spec{New: func() page.Page { return newPage() }, Keys: append([]page.Key{
 		key("tab", page.Command{Name: "tab", N: 1}),
 		key("backtab", page.Command{Name: "tab", N: -1}),
 		key("enter", page.Command{Name: "open"}),
@@ -41,11 +50,36 @@ func Spec() page.Spec {
 
 // Page keeps where the owner is: the tab, the row of each tab, and which folded groups are open.
 type Page struct {
-	tab      int
-	at       [tabs]int
-	open     prs.Folds
-	archived []domain.Record
-	log      readlog.Log
+	host      *declarative.Host
+	tab       int
+	readingAt int
+	open      prs.Folds
+	archived  []domain.Record
+	log       readlog.Log
+	items     []item
+	width     int
+	ruler     *render.Screen
+}
+
+type item struct {
+	fold string
+	want domain.Want
+}
+
+func newPage() *Page {
+	p := &Page{ruler: render.NewScreen(1, 1)}
+	p.host = declarative.New(declarative.Spec{
+		View: view, Arrange: presenter.NewList, HeadingLines: 1, MinW: 30, MinH: headLines + 2, Chrome: headLines + 2,
+		Read: p.read, Do: p.do,
+		Painters: map[string]declarative.Painter{
+			"summary": func(at declarative.Place) { p.log.Summary(at.Canvas, at.Snapshot) },
+			"reading": func(at declarative.Place) { p.log.Table(at.Canvas, at.Snapshot, at.Rect, p.readingAt) },
+			"dots": func(at declarative.Place) {
+				page.DrawRightDots(at.Canvas.Screen, at.Rect.X+10, at.Rect.X+at.Rect.W, at.Rect.Y, p.host.Record(at.Line), at.Back, at.Canvas.Palette, at.Snapshot)
+			},
+		},
+	})
+	return p
 }
 
 // Title is the name of the page as the owner set it.
@@ -54,15 +88,6 @@ func Title(s page.Snapshot) string {
 	return cmp.Or(strings.TrimSpace(rec.StringProp("value")), domain.NoiseTitle)
 }
 
-// line is one line of the list: the head of a group, a folded group, or a want.
-type line struct {
-	head, note string
-	fold       string // the head of a group that enter opens and closes
-	count      int
-	want       domain.Want
-}
-
-// wants are what the sources have for the owner now. Only pull requests fill it yet.
 func (p *Page) wants(s page.Snapshot) []domain.Want {
 	var pulls []domain.Record
 	for rec := range s.Records("pr") {
@@ -72,113 +97,58 @@ func (p *Page) wants(s page.Snapshot) []domain.Want {
 	}
 	pulls = append(pulls, p.archived...)
 	size, _ := s.Record(domain.Ref{Kind: "setting", ID: domain.PullsSizesSetting})
-	all := domain.PullWants(pulls, domain.PullSizes(size.StringProp("value")), s.Now())
-	return slices.DeleteFunc(all, func(w domain.Want) bool {
+	return slices.DeleteFunc(domain.PullWants(pulls, domain.PullSizes(size.StringProp("value")), s.Now()), func(w domain.Want) bool {
 		return !searchbox.Shared(s, w.What, w.Who, w.Where, w.Wants)
 	})
 }
 
-// lines are the groups that have something, each with its head.
-func (p *Page) lines(s page.Snapshot) (out []line, picks []int) {
-	all := p.wants(s)
-	for _, g := range domain.WantGroups() {
-		n := len(out)
-		for _, w := range all {
-			if w.Group == g[0] && w.Away == "" {
-				out = append(out, line{want: w})
-			}
-		}
-		if len(out) > n {
-			out = slices.Insert(out, n, line{head: g[1], count: len(out) - n})
-		}
-	}
-	for _, how := range []string{domain.PullSnoozed, domain.PullArchived} {
-		var in []line
-		var recs []domain.Record
-		for _, w := range all {
-			if w.Away == how {
-				rec, _ := p.record(s, w.Opens)
-				in, recs = append(in, line{want: w}), append(recs, rec)
-			}
-		}
-		if len(in) == 0 {
-			continue
-		}
-		out = append(out, line{head: strings.ToUpper(how), fold: how, count: len(in), note: prs.FoldNote(how, recs, p.open.Has(how), s.Now())})
-		if p.open.Has(how) {
-			out = append(out, in...)
-		}
-	}
-	for i, l := range out {
-		if l.head == "" || l.fold != "" {
-			picks = append(picks, i)
-		}
-	}
-	return out, picks
-}
-
-// record finds a record that a row opens, also when the owner archived it.
 func (p *Page) record(s page.Snapshot, ref domain.Ref) (domain.Record, bool) {
-	for _, rec := range p.archived {
-		if rec.Ref() == ref {
-			return rec, true
-		}
+	if i := slices.IndexFunc(p.archived, func(rec domain.Record) bool { return rec.Ref() == ref }); i >= 0 {
+		return p.archived[i], true
 	}
 	return s.Record(ref)
 }
 
-func (p *Page) size(s page.Snapshot) int {
-	if p.tab == tabReading {
-		return p.log.Len()
-	}
-	_, picks := p.lines(s)
-	return len(picks)
-}
-
-func (p *Page) focused(s page.Snapshot) (line, bool) {
-	lines, picks := p.lines(s)
-	if p.tab != tabWants || len(picks) == 0 {
-		return line{}, false
-	}
-	return lines[picks[min(p.at[tabWants], len(picks)-1)]], true
-}
-
 func (p *Page) Facts(s page.Snapshot) page.Facts {
-	f := page.Facts{
-		Cursor: page.Cursor{At: p.at[p.tab], Size: p.size(s), Chrome: headLines + 2, RowHeight: 1},
-		Badge:  page.Badge{Text: "◉ " + Title(s), Color: "orange"},
-		Extra:  map[string]string{"tab": []string{"wants", "reading"}[p.tab]},
-	}
-	if p.tab == 0 {
-		f.ModeFor = "*" // the search is only over what others want
+	f := p.host.Facts(s)
+	f.Badge = page.Badge{Text: "◉ " + Title(s), Color: "orange"}
+	f.Extra = map[string]string{"tab": []string{"wants", "reading"}[p.tab]}
+	if p.tab == tabWants {
+		f.ModeFor = "*"
+	} else {
+		f.Cursor = page.Cursor{At: p.readingAt, Size: p.log.Len(), Chrome: headLines + 2, RowHeight: 1}
+		f.Focused, f.HasFocused = domain.Record{}, false
 	}
 	if p.log.Loaded() {
 		f.Extra["loaded"] = "true"
-	}
-	if l, ok := p.focused(s); ok && l.fold == "" {
-		if rec, found := p.record(s, l.want.Opens); found {
-			f.Focused, f.HasFocused = rec, true
-		}
 	}
 	return f
 }
 
 // WakeAt keeps "2 min ago" true, and takes in a read that ended meanwhile.
-func (p *Page) WakeAt() time.Time { return time.Now().Add(5 * time.Second) }
+func (p *Page) WakeAt() time.Time                                { return time.Now().Add(5 * time.Second) }
+func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect { return p.host.Do(in, s) }
+func (p *Page) Draw(c page.Canvas, s page.Snapshot)              { p.width = c.Area.W; p.host.Draw(c, s) }
 
-func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
+func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 	switch in := in.(type) {
 	case page.ShowReads:
 		p.log.Show(in)
 		p.archived = in.Archived
+		return nil, true
 	case page.Settle:
-		p.at[p.tab] = max(0, min(p.at[p.tab], p.size(s)-1))
+		p.readingAt = max(0, min(p.readingAt, p.log.Len()-1))
 	case page.Select:
-		p.at[p.tab] = max(0, min(in.Index, p.size(s)-1))
+		if p.tab == tabReading {
+			p.readingAt = max(0, min(in.Index, p.log.Len()-1))
+			return nil, true
+		}
+	case page.Click, page.Wheel:
+		return nil, true
 	case page.Command:
-		return p.command(in, s)
+		return p.command(in, s), true
 	}
-	return nil
+	return nil, false
 }
 
 func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
@@ -188,27 +158,27 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 	case "read":
 		return []page.Effect{page.Run{Action: "prs.read_now"}}
 	case "open", "mark", "archive", "snooze":
-		l, ok := p.focused(s)
-		if !ok {
+		i, ok := p.host.Current()
+		if p.tab != tabWants || !ok || i >= len(p.items) {
 			return nil
 		}
-		if l.fold != "" {
+		it := p.items[i]
+		if it.fold != "" {
 			if in.Name == "open" {
-				p.open.Toggle(l.fold)
+				p.open.Toggle(it.fold)
 			}
 			return nil
 		}
 		if in.Name == "open" {
-			return []page.Effect{page.Run{Action: prs.OpenOne, Args: map[string]any{"id": l.want.Opens.ID}}}
+			return []page.Effect{page.Run{Action: prs.OpenOne, Args: map[string]any{"id": it.want.Opens.ID}}}
 		}
-		focus, found := p.record(s, l.want.Opens)
+		focus, found := p.record(s, it.want.Opens)
 		if !found {
 			return nil
 		}
 		var marked []domain.Record
-		lines, _ := p.lines(s)
-		for _, o := range lines {
-			if rec, ok := p.record(s, o.want.Opens); ok && o.head == "" && o.want.Marked {
+		for _, o := range p.items {
+			if rec, ok := p.record(s, o.want.Opens); ok && o.fold == "" && o.want.Marked {
 				marked = append(marked, rec)
 			}
 		}
@@ -217,139 +187,157 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 	return nil
 }
 
-func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
-	pal, a := c.Palette, c.Area
-	c.Screen.FillRect(a, ' ', pal.Text, pal.Bg, 0)
-	if a.H < headLines+2 || a.W < 30 {
-		return
-	}
-	lines, picks := p.lines(s)
-	needs, fresh := 0, 0
-	for _, l := range lines {
-		if l.head == "" && l.want.Group == domain.WantNeedsYou && l.want.Away == "" {
+func (p *Page) read(s page.Snapshot) declarative.Reading {
+	all, needs, fresh := p.wants(s), 0, 0
+	for _, w := range all {
+		if w.Group == domain.WantNeedsYou && w.Away == "" {
 			needs++
-			if l.want.New {
+			if w.New {
 				fresh++
 			}
 		}
 	}
-	w := &readlog.Pen{Screen: c.Screen, X: a.X + 2, Y: a.Y, End: a.X + a.W - 1, Bg: pal.Bg}
-	w.Text(Title(s)+"   ", pal.Text, true)
-	for i, label := range []string{"For you " + strconv.Itoa(needs), "Reading"} {
-		if i == p.tab {
-			w.X = c.Screen.DrawBadge(w.X, w.Y, w.End, label, pal.Bg, pal.Cyan, true) + 1
-		} else {
-			w.Text(" "+label+" ", pal.TextDim, false)
-		}
-		if i == 0 && fresh > 0 {
-			w.Text("● "+strconv.Itoa(fresh)+" new", pal.Orange, true)
-		}
-		w.Text("  ", pal.Text, false)
+	multi := len(readlog.Accounts(p.log.Reads(), s)) > 1
+	p.items = nil
+	var lines []declarative.Line
+	addWant := func(w domain.Want, sec string, heading bool, groupHead []declarative.Word) {
+		rec, _ := p.record(s, w.Opens)
+		p.items = append(p.items, item{want: w})
+		lines = append(lines, declarative.Line{
+			Key: w.Opens.String(), Section: sec, Heading: heading, Record: rec,
+			Values: func() []value.Field { return p.wantFields(w, rec, groupHead, multi, s) },
+		})
 	}
-	if hint := "tab next · d archive · z snooze · space mark · R read"; w.End-w.X > len(hint)+2 {
-		w.Text(hint, pal.Muted, false)
-	}
-	p.log.Summary(c, s)
-	body := render.Rect{X: a.X, Y: a.Y + headLines, W: a.W, H: a.H - headLines}
-	if p.tab == tabReading {
-		p.log.Table(c, s, body, p.at[tabReading])
-		return
-	}
-	p.drawWants(c, s, body, lines, picks)
-}
-
-func (p *Page) drawWants(c page.Canvas, s page.Snapshot, r render.Rect, lines []line, picks []int) {
-	pal, now := c.Palette, s.Now()
-	who, where, wants, since, size, why, from, as := 10, 22, 18, 7, 0, 0, 0, 0
-	if r.W < 70 {
-		where, wants = 0, 16
-	}
-	if r.W >= 96 {
-		size, from = 15, 8
-	}
-	if r.W >= 108 && len(readlog.Accounts(p.log.Reads(), s)) > 1 {
-		as = 10
-	}
-	if r.W >= 130 {
-		why = 32
-	}
-	what := max(10, r.W-5-from-who-where-wants-since-size-why-as)
-	head := &readlog.Pen{Screen: c.Screen, X: r.X + 5, Y: r.Y, End: r.X + r.W, Bg: pal.Bg}
-	cell := func(w *readlog.Pen, text string, width int, fg vt.Color, bold bool) {
-		if width > 0 {
-			w.Cell(text, width, fg, bold)
-		}
-	}
-	for _, col := range []struct {
-		name string
-		w    int
-	}{{"FROM", from}, {"WHO", who}, {"WHERE", where}, {"WHAT", what}, {"WANTS", wants}, {"AS", as}, {"SINCE", since}, {"SIZE", size}, {"WHY IT IS HERE", why}} {
-		cell(head, col.name, col.w, pal.Muted, false)
-	}
-	if len(lines) == 0 {
-		msg := "Nobody wants anything from you just now."
-		if p.log.Len() == 0 {
-			msg = "Nothing was read yet, so there is nothing to show."
-		}
-		c.Screen.DrawTruncated(r.X+2, r.Y+2, r.W-3, msg, pal.TextDim, pal.Bg, 0)
-		return
-	}
-	cursor := -1
-	if len(picks) > 0 {
-		cursor = picks[min(p.at[tabWants], len(picks)-1)]
-	}
-	room, top := r.H-1, 0
-	if cursor >= room {
-		top = cursor - room + 1
-	}
-	for i := top; i < len(lines) && i-top < room; i++ {
-		l, y := lines[i], r.Y+1+i-top
-		bg, focus, want := pal.Bg, i == cursor, l.want
-		if focus {
-			bg = pal.FocusBg
-			c.Screen.FillRect(render.Rect{X: r.X, Y: y, W: r.W, H: 1}, ' ', pal.Text, bg, 0)
-			c.Screen.DrawText(r.X, y, 1, "▌", pal.Focus, bg, 0)
-		}
-		if l.head != "" {
-			tone, sign := map[string]vt.Color{"NEEDS YOU": pal.Orange, "WORTH KNOWING": pal.Cyan}[l.head], ""
-			if l.fold != "" {
-				tone, sign = pal.TextDim, map[bool]string{true: "▾ ", false: "▸ "}[p.open.Has(l.fold)]
+	for _, g := range domain.WantGroups() {
+		var in []domain.Want
+		for _, w := range all {
+			if w.Group == g[0] && w.Away == "" {
+				in = append(in, w)
 			}
-			(&readlog.Pen{Screen: c.Screen, X: r.X + 2, Y: y, End: r.X + r.W, Bg: bg}).Text(sign+l.head, tone, true).Text("  "+strconv.Itoa(l.count), pal.Muted, false).Text("   "+l.note, pal.Muted, false)
+		}
+		if len(in) == 0 {
 			continue
 		}
-		rec, _ := p.record(s, want.Opens)
-		c.Screen.MarkRecord(rec, render.Rect{X: r.X, Y: y, W: r.W, H: 1})
-		c.Screen.DrawStarGutter(r.X+1, y, s.Starred(rec), bg, pal)
-		w := &readlog.Pen{Screen: c.Screen, X: r.X + 3, Y: y, End: r.X + r.W, Bg: bg}
-		tone := pal.SemanticColor(want.Tone)
-		switch {
-		case want.Marked:
-			w.Cell("☑", 2, pal.Focus, true)
-		case want.Away != "":
-			tone = pal.TextDim
-			w.Cell(map[bool]string{true: "●", false: " "}[want.News], 2, pal.Orange, true)
-		default:
-			w.Cell(want.Mark, 2, tone, true)
+		tone := map[string]string{"NEEDS YOU": "orange", "WORTH KNOWING": "cyan"}[g[1]]
+		head := []declarative.Word{{Text: g[1], Tone: tone, Bold: true}, {Text: "  " + strconv.Itoa(len(in)), Tone: "muted"}}
+		for _, w := range in {
+			addWant(w, g[1], true, head)
 		}
-		cell(w, map[string]string{domain.PullsSource: "GitHub"}[want.Source], from, pal.TextDim, false)
-		cell(w, want.Who, who, pal.Text, false)
-		cell(w, want.Where, where, pal.Cyan, false)
-		whatX := w.X
-		whatEnd := page.DrawRightDots(c.Screen, whatX+10, whatX+what-1, y, rec, bg, pal, s)
-		cell(w, want.What, max(4, whatEnd-whatX), pal.Text, focus || want.New)
-		w.X = whatX + what
-		cell(w, want.Wants, wants, tone, false)
-		cell(w, want.Account, as, pal.Violet, false)
-		if want.Away == domain.PullSnoozed {
-			cell(w, "z "+want.Until.Local().Format("Mon"), since, pal.TextDim, false)
+	}
+	for _, how := range []string{domain.PullSnoozed, domain.PullArchived} {
+		var in []domain.Want
+		var recs []domain.Record
+		for _, w := range all {
+			if w.Away == how {
+				rec, _ := p.record(s, w.Opens)
+				in, recs = append(in, w), append(recs, rec)
+			}
+		}
+		if len(in) == 0 {
+			continue
+		}
+		head := []declarative.Word{
+			{Text: map[bool]string{true: "▾ ", false: "▸ "}[p.open.Has(how)] + strings.ToUpper(how), Tone: "dim", Bold: true},
+			{Text: "  " + strconv.Itoa(len(in)), Tone: "muted"},
+			{Text: "   " + prs.FoldNote(how, recs, p.open.Has(how), s.Now()), Tone: "muted"},
+		}
+		p.items = append(p.items, item{fold: how})
+		lines = append(lines, declarative.Line{
+			Key: "fold:" + how, Section: "fold:" + how,
+			Values: func() []value.Field {
+				return []value.Field{declarative.Flag("isFold", true), declarative.Words("foldHead", head...)}
+			},
+		})
+		if p.open.Has(how) {
+			for _, w := range in {
+				addWant(w, "fold:"+how, false, nil)
+			}
+		}
+	}
+	return declarative.Reading{Lines: lines, Values: func() []value.Field { return p.pageValues(s, needs, fresh, multi) }}
+}
+
+func (p *Page) pageValues(s page.Snapshot, needs, fresh int, multi bool) []value.Field {
+	title, wantsTab, freshText := Title(s)+"   ", " For you "+strconv.Itoa(needs)+" ", ""
+	if fresh > 0 {
+		freshText = "● " + strconv.Itoa(fresh) + " new"
+	}
+	hint := "tab next · d archive · z snooze · space mark · R read"
+	used := runewidth.StringWidth(title) + runewidth.StringWidth(wantsTab) + 1 + runewidth.StringWidth(freshText) + 2 + len(" Reading ") + 2
+	if p.width-3-used <= len(hint)+2 {
+		hint = ""
+	}
+	empty := "Nobody wants anything from you just now."
+	if p.log.Len() == 0 {
+		empty = "Nothing was read yet, so there is nothing to show."
+	}
+	return []value.Field{
+		declarative.Text("title", title), declarative.Text("wantsTab", wantsTab), declarative.Text("fresh", freshText),
+		declarative.Text("hint", hint), declarative.Text("tab", []string{"wants", "reading"}[p.tab]),
+		declarative.Flag("multiAccount", multi), declarative.Text("empty", empty),
+	}
+}
+
+func (p *Page) wantFields(w domain.Want, rec domain.Record, groupHead []declarative.Word, multi bool, s page.Snapshot) []value.Field {
+	tone, mark, markTone := w.Tone, w.Mark, w.Tone
+	switch {
+	case w.Marked:
+		mark, markTone = "☑", "focus"
+	case w.Away != "":
+		tone, mark, markTone = "dim", map[bool]string{true: "●", false: " "}[w.News], "orange"
+	}
+	since := domain.Since(w.Since, s.Now())
+	if w.Away == domain.PullSnoozed {
+		since = "z " + w.Until.Local().Format("Mon")
+	}
+	whatW := p.whatWidth(multi)
+	end := page.DrawRightDots(p.ruler, 10, whatW-1, -1, rec, 0, render.Palette{}, s)
+	return []value.Field{
+		declarative.Words("groupHead", groupHead...), declarative.Flag("starred", s.Starred(rec)), declarative.Flag("isNew", w.New),
+		declarative.Toned("mark", mark, cmp.Or(markTone, "text")), declarative.Text("from", map[string]string{domain.PullsSource: "GitHub"}[w.Source]),
+		declarative.Text("who", w.Who), declarative.Text("where", w.Where), declarative.Text("what", w.What),
+		{Name: "dotsW", Value: value.IntOf(max(0, whatW-1-end))}, declarative.Toned("wants", w.Wants, cmp.Or(tone, "text")),
+		declarative.Text("account", w.Account), declarative.Text("since", since), declarative.Text("size", w.Size), declarative.Text("reason", w.Reason),
+	}
+}
+
+func (p *Page) whatWidth(multi bool) int {
+	w, who, where, wants, since, size, why, from, as := p.width, 10, 22, 18, 7, 0, 0, 0, 0
+	if w < 70 {
+		where, wants = 0, 16
+	}
+	if w >= 96 {
+		size, from = 15, 8
+	}
+	if w >= 108 && multi {
+		as = 10
+	}
+	if w >= 130 {
+		why = 32
+	}
+	return max(10, w-5-from-who-where-wants-since-size-why-as)
+}
+
+func (p *Page) Keep(s page.Snapshot) any {
+	return p.host.Keep(s,
+		value.Field{Name: "tab", Value: value.IntOf(p.tab)},
+		value.Field{Name: "reading", Value: value.IntOf(p.readingAt)},
+		value.Field{Name: "folds", Value: value.TextOf(strings.Join(p.open.Names(), ","))},
+	)
+}
+
+func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
+	var k struct {
+		Tab, Reading int
+		Folds        string
+	}
+	if page.ReadKept(raw, &k) {
+		p.tab, p.readingAt = max(0, min(k.Tab, tabs-1)), max(0, k.Reading)
+		if k.Folds != "" {
+			p.open.OpenOnly(strings.Split(k.Folds, ","))
 		} else {
-			cell(w, domain.Since(want.Since, now), since, pal.TextDim, false)
+			p.open.OpenOnly(nil)
 		}
-		cell(w, want.Size, size, pal.TextDim, false)
-		cell(w, want.Reason, why, pal.TextDim, false)
 	}
-	if len(lines) > room {
-		c.Screen.DrawScrollBadge(r.X+r.W-1, r.Y, top, min(room, len(lines)-top), len(lines), pal, pal.Bg)
-	}
+	p.host.Resume(raw, s)
 }

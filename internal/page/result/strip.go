@@ -6,8 +6,6 @@ import (
 	"strings"
 
 	"bright/internal/page"
-	"bright/internal/render"
-	"bright/internal/vt"
 
 	"github.com/mattn/go-runewidth"
 )
@@ -91,23 +89,14 @@ func (t strip) sentence(target string) string {
 	return text
 }
 
-func (t strip) draw(c page.Canvas, x, y int, target string) {
-	pal, w := c.Palette, t.w
-	end := c.Screen.DrawTruncated(x, y, w, "DO WITH "+target+" ", pal.Cyan, pal.Bg, vt.AttrBold)
-	c.Screen.DrawHLine(end, y, x+w-end, pal.Border, pal.Bg)
-	cx := x
-	for i := range t.chips() + 1 {
-		label, on := allActions, i == t.at && t.focus && c.Live
-		if i < t.chips() {
-			label = t.fits[i].Label
-		}
-		fg, bg := pal.Text, pal.SurfaceHi
-		if on {
-			fg, bg = pal.Bg, pal.Focus
-		}
-		next := c.Screen.DrawBadge(cx, y+1, x+w+1, label, fg, bg, on)
-		c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: cx, Y: y + 1, W: next - cx, H: 1}, Scope: "page", Kind: "act", Index: i})
-		cx = next + 1
+func (t strip) isActive(i int) bool { return i == t.at && t.focus }
+
+func (t strip) labels() []string {
+	n := t.chips()
+	out := make([]string, n+1)
+	for i := range n {
+		out[i] = t.fits[i].Label
 	}
-	c.Screen.DrawTruncated(x, y+2, w, t.sentence(target), pal.TextDim, pal.Bg, 0)
+	out[n] = allActions
+	return out
 }

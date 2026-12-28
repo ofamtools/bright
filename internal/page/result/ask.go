@@ -35,11 +35,21 @@ func (k ask) height(room int) int { return min(k.in.Rows+formAround, room) }
 // FormBox is where the open form goes: under the words about its action, or under the rows
 // that it is for.
 func (p *Page) FormBox(area render.Rect) (render.Rect, bool) {
-	lay := p.layout()
-	if lay.formH == 0 {
+	if p.lastW < 30 || p.lastH < 10 || !p.ask.isOpen() {
 		return area, false
 	}
-	return render.Rect{X: area.X + lay.x, Y: area.Y + lay.formY, W: lay.w, H: lay.formH}, true
+	w, footer := p.lastW-2*margin, p.lastH-1
+	top := 2 + len(p.header(w)) + 1
+	if p.ask.alone() {
+		return render.Rect{X: area.X + margin, Y: area.Y + top, W: w, H: p.ask.height(footer - top)}, true
+	}
+	fh := p.formHeight(p.lastH)
+	return render.Rect{X: area.X + margin, Y: area.Y + footer - fh, W: w, H: fh}, true
+}
+
+func (p *Page) formHeight(h int) int {
+	footer := h - 1
+	return min(p.ask.height(footer*2/3), footer-2)
 }
 
 // endAsk goes back to where the form was opened from, when it closes without an answer.
