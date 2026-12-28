@@ -15,17 +15,18 @@ import (
 
 // Ask configures a picker modal.
 type Ask struct {
-	Title, Hint string
-	Items       []Item
-	CanDrill    bool
-	HasParent   bool
-	Insert      bool
-	CreateKinds []string
-	RefFormat   bool
-	RowKeys     []RowKey
-	EnterLabel  string        // what enter does, in the footer of a list with row keys
-	Reload      func() []Item // the current rows, for Refresh
-	KeepOpen    bool          // shell leaves the picker open when an item is picked
+	Title, Hint         string
+	Items               []Item
+	CanDrill            bool
+	HasParent           bool
+	Insert              bool
+	CreateKinds         []string
+	RefFormat           bool
+	RowKeys             []RowKey
+	EnterLabel          string        // what enter does, in the footer of a list with row keys
+	Reload              func() []Item // the current rows, for Refresh
+	KeepOpen            bool          // shell leaves the picker open when an item is picked
+	PickerID, StartMode string        // its picker record, and how that one starts
 }
 
 // RowKey is an extra NORMAL mode key of one list. It answers with RowKeyed and leaves the
@@ -67,20 +68,21 @@ func AllowCreate(kinds []string, refFormat bool) page.Command {
 func Refresh() page.Command { return page.Command{Name: "refresh"} }
 
 type Page struct {
-	title, hint string
-	items       []Item
-	canDrill    bool
-	hasParent   bool
-	createKinds []string
-	refFormat   bool
-	buf         *textedit.Buffer
-	rows        list.List
-	lastW       int
-	lastH       int
-	insert      bool
-	rowKeys     []RowKey
-	enterLabel  string
-	reload      func() []Item
+	title, hint         string
+	items               []Item
+	canDrill            bool
+	hasParent           bool
+	createKinds         []string
+	refFormat           bool
+	buf                 *textedit.Buffer
+	rows                list.List
+	lastW               int
+	lastH               int
+	insert              bool
+	rowKeys             []RowKey
+	enterLabel          string
+	reload              func() []Item
+	pickerID, startMode string
 }
 
 func Spec(ask Ask) page.Spec {
@@ -99,6 +101,7 @@ func Spec(ask Ask) page.Spec {
 				rowKeys:     slices.Clone(ask.RowKeys),
 				enterLabel:  ask.EnterLabel,
 				reload:      ask.Reload,
+				pickerID:    ask.PickerID, startMode: ask.StartMode,
 			}
 		},
 		Keys: keys(ask.RowKeys),
@@ -134,6 +137,7 @@ func keys(rowKeys []RowKey) []page.Key {
 }
 
 func (p *Page) Title() string                   { return p.title }
+func (p *Page) PickerID() string                { return p.pickerID }
 func (p *Page) Items() []Item                   { return p.items }
 func (p *Page) Filtered(s page.Snapshot) []Item { return p.filtered(s) }
 
@@ -153,9 +157,7 @@ func (p *Page) visibleRows(boxW, boxH, n int) int {
 		return max(1, n)
 	}
 	iw := boxW - 4
-	title := fmt.Sprintf("%s  (%d / %d)", p.title, n, len(p.items))
-	titleLines := render.Wrap(title, max(iw-14, 16))
-	titleH := min(len(titleLines), 2)
+	titleH := min(len(render.Wrap(fmt.Sprintf("%s  (%d / %d)", p.title, n, len(p.items)), max(iw-14, 16))), 2)
 	previewH := 0
 	if boxH >= 15 && n > 0 {
 		previewH = 4
@@ -278,6 +280,10 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		if raw, ok := strings.CutPrefix(in.Name, "allow_create:"); ok {
 			p.createKinds = SanitizeCreateKinds(strings.Split(raw, ","))
 			p.refFormat = in.N != 0
+			return nil
+		}
+		if in.Name == "start_mode" {
+			p.startMode = in.Arg
 			return nil
 		}
 		if in.Name == "row_key" {

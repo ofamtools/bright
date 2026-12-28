@@ -668,6 +668,11 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		}
 	}
 
+	a.askOrRun(actionID, args)
+}
+
+// askOrRun opens the form of an action when something that it needs is missing.
+func (a *App) askOrRun(actionID string, args map[string]any) {
 	if sp, ok := a.catalog.Get(actionID); ok && needsInput(sp, args) {
 		a.actionForm(actionID, args)
 		return

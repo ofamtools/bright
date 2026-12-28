@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"maps"
 	"strings"
 
@@ -8,6 +9,7 @@ import (
 	"bright/internal/page/form"
 	"bright/internal/page/input"
 	"bright/internal/page/picker"
+	"bright/internal/pickerhub"
 )
 
 // A dialog is a modal that is made each time it opens. Unlike the other hosted modals it
@@ -203,9 +205,13 @@ func (a *App) closeModal() {
 	}
 }
 
-func (a *App) shouldAutoFilter(n int) bool {
-	min := a.ui.settingInt("ui.picker_auto_filter_min", 11)
-	return min <= 0 || n >= min
+func (a *App) pickerConfig(id string) pickerhub.Config {
+	return pickerhub.ConfigOf(a.lib.storedRecord, id)
+}
+
+// startsInFilter says if a list with n rows starts in its filter, as its picker record says.
+func (a *App) startsInFilter(id string, asked bool, n int) bool {
+	return a.pickerConfig(id).Starts(asked, a.ui.settingInt("ui.picker_auto_filter_min", 11), n)
 }
 
 func (a *App) refreshRevealedPicker() {
@@ -215,11 +221,24 @@ func (a *App) refreshRevealedPicker() {
 	}
 }
 
+// openCommandList opens the palette, the actions or the help, or the nouns first.
 func (a *App) openCommandList(kind overlayKind) {
-	a.ui.openCommandList(kind)
-	if !a.shouldAutoFilter(len(a.overlayActionsList(a.currentFacts()))) {
-		a.ui.setOverlayInsert(false)
+	if a.pickerConfig("picker." + string(kind)).ByNoun() {
+		a.pickerHub().Nouns(string(kind))
+		return
 	}
+	a.openFlatList(kind)
+}
+
+func (a *App) openFlatList(kind overlayKind) {
+	if kind == overlayHelp {
+		a.ui.setOverlay(overlayHelp)
+		a.ui.setOverlayInsert(false)
+		a.ui.resetOverlayIndex()
+		return
+	}
+	a.ui.openCommandList(kind)
+	a.ui.setOverlayInsert(a.startsInFilter("picker."+string(kind), true, len(a.overlayActionsList(a.currentFacts()))))
 }
 
 // dialogMode is the mode of a modal's keys.
@@ -294,9 +313,9 @@ func (a *App) openPickerWith(ask picker.Ask, nest, popOne bool, onSelect func(pi
 // openKeyedPicker also passes the list's own row keys (Ask.RowKeys) to onKey, by name. The
 // list stays open.
 func (a *App) openKeyedPicker(ask picker.Ask, nest, popOne bool, onSelect func(picker.Item), onKey func(picker.Item, string)) {
-	if ask.Insert && !a.shouldAutoFilter(len(ask.Items)) {
-		ask.Insert = false
-	}
+	ask.PickerID = cmp.Or(ask.PickerID, pickerhub.IDFor(ask.Title))
+	ask.StartMode = a.pickerConfig(ask.PickerID).StartMode()
+	ask.Insert = a.startsInFilter(ask.PickerID, ask.Insert, len(ask.Items))
 	open := a.openDialog
 	if nest {
 		open = a.pushDialog
@@ -343,11 +362,7 @@ func (a *App) closePicker() {
 }
 
 func (a *App) filteredPickerItems() []picker.Item {
-	p, ok := a.hosted.modal(overlayPicker)
-	if !ok || a.ui.currentOverlay() != overlayPicker {
-		return nil
-	}
-	if pk, ok := p.(*picker.Page); ok {
+	if pk, ok := a.over.activePickerPage(); ok {
 		return pk.Filtered(newPageSnapshot(a))
 	}
 	return nil
@@ -400,9 +415,7 @@ func (a *App) openDropdownDialog(ask form.DropdownAsk, nest bool, onConfirm func
 }
 
 func (a *App) openTreeDropdownDialog(ask form.DropdownAsk, nest bool, onConfirm func([]string), onSingle func(string), onCancel func(), onDrill func(string)) {
-	if !ask.NormalStart && !a.shouldAutoFilter(len(ask.Items)) {
-		ask.NormalStart = true
-	}
+	ask.NormalStart = !a.startsInFilter(pickerhub.IDFor(ask.Title), !ask.NormalStart, len(ask.Items))
 	open := a.openDialog
 	if nest {
 		open = a.pushDialog
@@ -454,4 +467,10 @@ func (o *overlays) activeDropdownPage() (*form.Dropdown, bool) {
 	p, ok := o.openModalPage(overlayForm)
 	dd, is := p.(*form.Dropdown)
 	return dd, ok && is
+}
+
+func (o *overlays) activePickerPage() (*picker.Page, bool) {
+	p, ok := o.openModalPage(overlayPicker)
+	pk, is := p.(*picker.Page)
+	return pk, ok && is
 }

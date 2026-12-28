@@ -18,6 +18,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/mux"
+	"bright/internal/pickerhub"
 	"bright/internal/workers"
 )
 
@@ -353,6 +354,11 @@ func (d *Dispatcher) handleUIHeadless(ctx context.Context, actionID string, args
 			return Result{}, err
 		}
 		return Result{ActionID: actionID, Message: actionID + " validated (no active UI)", Done: args}, nil
+	case "picker.open":
+		return Result{}, errors.New("the picker opens in a window of Bright, and none is open here")
+	case "picker.cycle_start_mode", "picker.toggle_noun_view":
+		rec, msg, err := pickerhub.Change(ctx, d.store, actionID, "", args)
+		return Result{ActionID: actionID, Message: msg, Done: rec}, err
 	case "file.pick":
 		return Result{}, errors.New("the file picker opens in a window of Bright, and none is open. Give the path itself, with record.set")
 
