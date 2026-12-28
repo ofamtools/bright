@@ -11,16 +11,10 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/composer"
+	"bright/internal/page/form/strip"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
-
-type stripGlyph struct {
-	id       string
-	glyph    rune
-	color    vt.Color
-	selected bool
-}
 
 type detailKV struct {
 	key string
@@ -60,21 +54,26 @@ func (p *Launch) Draw(c page.Canvas, s page.Snapshot) {
 	labelW, stripAvail := launchColumns(box.W)
 	stripX := x + labelW + 1
 
-	// Row 0: Profile horizontal noun icons (no spaces) + `+`
+	row := func(idx int, label, hitKind string, glyphs []strip.Glyph, cursor int, summary string) {
+		strip.Row{X: x, Y: y, W: iw, LabelW: labelW, StripW: stripAvail, Label: label, Summary: summary, HitKind: hitKind,
+			Glyphs: glyphs, Cursor: cursor, Active: !p.editingPrompt && p.rowIdx == idx}.Draw(sc, pal)
+	}
+
+	// Row 0: Profile horizontal noun icons (no spaces), then a space and `+`
 	pGlyphs, pSummary := buildProfileStrip(profs, p.profileID, p.offLimits, profIcon, profColName, pal)
-	p.drawStripRow(sc, x, y, iw, labelW, stripX, stripAvail, launchRowProfile, "Profile", "launch_profile", pGlyphs, p.profileCur, pSummary, pal)
+	row(launchRowProfile, "Profile", "launch_profile", pGlyphs, p.profileCur, pSummary)
 	y++
 
-	// Row 1: Project horizontal noun icons (no spaces) + `+`
+	// Row 1: Project horizontal noun icons (no spaces), then a space and `+`
 	projIcon, projColName := styleFor(s, "project")
 	projGlyphs, projSummary, selProjCol := buildProjectStrip(projs, p.projectID, projIcon, projColName, pal)
-	p.drawStripRow(sc, x, y, iw, labelW, stripX, stripAvail, launchRowProject, "Project", "launch_project", projGlyphs, p.projectCur, projSummary, pal)
+	row(launchRowProject, "Project", "launch_project", projGlyphs, p.projectCur, projSummary)
 	y++
 
-	// Row 2: Directory (cwd) horizontal noun icons (no spaces) + `+`
+	// Row 2: Directory (cwd) horizontal noun icons (no spaces), then a space and `+`
 	dirIcon, dirColName := styleFor(s, "dir")
 	dirGlyphs, dirSummary := buildCwdStrip(cwds, p.cwd, dirIcon, dirColName, selProjCol, pal)
-	p.drawStripRow(sc, x, y, iw, labelW, stripX, stripAvail, launchRowCwd, "Directory", "launch_cwd", dirGlyphs, p.cwdCur, dirSummary, pal)
+	row(launchRowCwd, "Directory", "launch_cwd", dirGlyphs, p.cwdCur, dirSummary)
 	y++
 
 	// Optional Row 3: Prompt text
@@ -134,99 +133,6 @@ func (p *Launch) onAddSlot(profs, projs []domain.Record, cwds []domain.CwdCandid
 		return p.cwdCur >= len(cwds)
 	}
 	return false
-}
-
-func (p *Launch) drawStripRow(
-	sc *render.Screen,
-	x, y, iw, labelW, stripX, stripAvail, rowIdx int,
-	label, hitKind string,
-	glyphs []stripGlyph,
-	cursor int,
-	summary string,
-	pal render.Palette,
-) {
-	activeRow := !p.editingPrompt && p.rowIdx == rowIdx
-	rowBG := pal.Surface
-	if activeRow {
-		rowBG = pal.FocusBg
-	}
-	sc.FillRect(render.Rect{X: x - 1, Y: y, W: iw + 2, H: 1}, ' ', pal.Text, rowBG, 0)
-	if activeRow {
-		sc.SetCell(x-1, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: rowBG, Width: 1})
-	}
-
-	lblFG := pal.TextDim
-	if activeRow {
-		lblFG = pal.Text
-	}
-	sc.DrawTruncated(x+1, y, labelW-1, label, lblFG, rowBG, vt.AttrBold)
-
-	// Window the zero-gap icon strip + trailing `+` to fit nicely while leaving room for summary.
-	total := len(glyphs) + 1 // all icons + trailing `+`
-	maxStripW := max(4, min(total, stripAvail))
-	if stripAvail > 16 {
-		maxStripW = min(total, max(10, stripAvail/2))
-	}
-	start, end := stripWindow(total, cursor, maxStripW)
-	cx := stripX
-	right := stripX + stripAvail
-	if start > 0 && cx < right {
-		cx = sc.DrawText(cx, y, 1, "‹", pal.Muted, rowBG, 0)
-	}
-	for i := start; i < end && cx < right; i++ {
-		isAdd := i == len(glyphs)
-		isFocused := activeRow && i == cursor
-		var ch rune
-		var fg, bg vt.Color
-		if isAdd {
-			ch = '+'
-			if isFocused {
-				fg, bg = pal.Bg, pal.Focus
-			} else {
-				fg, bg = pal.Emerald, rowBG
-			}
-		} else {
-			g := glyphs[i]
-			ch = g.glyph
-			switch {
-			case isFocused:
-				fg, bg = pal.Bg, pal.Focus
-			case g.selected:
-				fg, bg = pal.Bg, g.color
-			default:
-				fg, bg = g.color, rowBG
-			}
-		}
-		sc.SetCell(cx, y, vt.Cell{Rune: ch, FG: fg, BG: bg, Attrs: vt.AttrBold, Width: 1})
-		hitID := "+"
-		if !isAdd {
-			hitID = glyphs[i].id
-		}
-		sc.AddHit(render.HitZone{
-			Rect:  render.Rect{X: cx, Y: y, W: 1, H: 1},
-			Scope: "modal",
-			Kind:  hitKind,
-			ID:    hitID,
-			Index: i,
-		})
-		cx++
-	}
-	if end < total && cx < right {
-		cx = sc.DrawText(cx, y, 1, "›", pal.Muted, rowBG, 0)
-	}
-
-	if cx+2 < right {
-		sumX := cx + 2
-		sumFG := pal.TextDim
-		sumAttrs := vt.Attr(0)
-		if summary == "(none)" {
-			sumFG = pal.Muted
-			sumAttrs = vt.AttrItalic
-		} else if activeRow {
-			sumFG = pal.Text
-		}
-		sc.DrawTruncated(sumX, y, right-sumX, summary, sumFG, rowBG, sumAttrs)
-	}
 }
 
 // drawPromptRow draws the prompt on one line, and on more while it is written, most at the most.
@@ -510,33 +416,33 @@ func cwdDetailRows(cand domain.CwdCandidate, s page.Snapshot, pal render.Palette
 	return rows
 }
 
-func buildProfileStrip(profs []domain.Record, selectedID string, offLimits map[string]string, nounIcon, nounCol string, pal render.Palette) ([]stripGlyph, string) {
+func buildProfileStrip(profs []domain.Record, selectedID string, offLimits map[string]string, nounIcon, nounCol string, pal render.Palette) ([]strip.Glyph, string) {
 	out, summary, _ := buildProjectStrip(profs, selectedID, nounIcon, nounCol, pal)
 	for i := range out {
 		if offLimits[profs[i].ID] != "" {
-			out[i].color = pal.Rose
+			out[i].Color = pal.Rose
 		}
 	}
 	return out, summary
 }
 
-func buildProjectStrip(projs []domain.Record, selectedID, nounIcon, nounCol string, pal render.Palette) ([]stripGlyph, string, vt.Color) {
-	out, summary, selCol := make([]stripGlyph, len(projs)), "(none)", pal.SemanticColor(nounCol)
+func buildProjectStrip(projs []domain.Record, selectedID, nounIcon, nounCol string, pal render.Palette) ([]strip.Glyph, string, vt.Color) {
+	out, summary, selCol := make([]strip.Glyph, len(projs)), "(none)", pal.SemanticColor(nounCol)
 	for i, rec := range projs {
-		g := stripGlyph{
-			id: rec.ID, glyph: render.DotGlyphRune(cmp.Or(rec.StringProp("icon"), nounIcon)),
-			color: pal.SemanticColor(cmp.Or(rec.StringProp("color"), nounCol)), selected: rec.ID == selectedID,
+		g := strip.Glyph{
+			ID: rec.ID, Rune: render.DotGlyphRune(cmp.Or(rec.StringProp("icon"), nounIcon)),
+			Color: pal.SemanticColor(cmp.Or(rec.StringProp("color"), nounCol)), Selected: rec.ID == selectedID,
 		}
-		if g.selected {
-			summary, selCol = rec.Title(), g.color
+		if g.Selected {
+			summary, selCol = rec.Title(), g.Color
 		}
 		out[i] = g
 	}
 	return out, summary, selCol
 }
 
-func buildCwdStrip(cwds []domain.CwdCandidate, selectedPath, nounIcon, nounCol string, projCol vt.Color, pal render.Palette) ([]stripGlyph, string) {
-	out := make([]stripGlyph, len(cwds))
+func buildCwdStrip(cwds []domain.CwdCandidate, selectedPath, nounIcon, nounCol string, projCol vt.Color, pal render.Palette) ([]strip.Glyph, string) {
+	out := make([]strip.Glyph, len(cwds))
 	summary := "(none)"
 	if selectedPath != "" {
 		summary = shortenHomePath(selectedPath)
@@ -555,34 +461,14 @@ func buildCwdStrip(cwds []domain.CwdCandidate, selectedPath, nounIcon, nounCol s
 		if sel {
 			summary = shortenHomePath(c.Path)
 		}
-		out[i] = stripGlyph{
-			id:       c.Path,
-			glyph:    glyph,
-			color:    col,
-			selected: sel,
+		out[i] = strip.Glyph{
+			ID:       c.Path,
+			Rune:     glyph,
+			Color:    col,
+			Selected: sel,
 		}
 	}
 	return out, summary
-}
-
-func stripWindow(total, cursor, maxW int) (int, int) {
-	if total <= maxW || maxW <= 0 {
-		return 0, total
-	}
-	if cursor < 0 {
-		cursor = 0
-	}
-	if cursor >= total {
-		cursor = total - 1
-	}
-	// Reserve up to 2 cells for ‹ and › indicators when scrolling.
-	vis := max(1, maxW-2)
-	start := max(0, cursor-vis/2)
-	end := min(total, start+vis)
-	if end-start < vis {
-		start = max(0, end-vis)
-	}
-	return start, end
 }
 
 func shortenHomePath(p string) string {

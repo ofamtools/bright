@@ -127,6 +127,9 @@ func (p *Page) prose(idx int, pl plan, s page.Snapshot) []view.RichLine {
 
 // fieldHeight is the height of a field with the empty line below it, if it has one (see spaceBelow).
 func (p *Page) fieldHeight(idx int, pl plan, s page.Snapshot) int {
+	if p.shown.Out(idx) {
+		return 0
+	}
 	if p.fields[idx].IsAddRow {
 		return 1
 	}
@@ -149,7 +152,7 @@ func (p *Page) fieldHeight(idx int, pl plan, s page.Snapshot) int {
 // spaceBelow is how many empty lines fieldHeight has at the end of a field.
 func (p *Page) spaceBelow(idx int, pl plan, s page.Snapshot) int {
 	switch {
-	case p.fields[idx].IsAddRow:
+	case p.fields[idx].IsAddRow, p.shown.Out(idx):
 		return 0
 	case pl.layout == LayoutEditorial && (p.editingAt(idx) || len(p.prose(idx, pl, s)) > 0):
 		return 1
@@ -187,6 +190,9 @@ func (p *Page) firstField(pl plan, s page.Snapshot) int {
 func (p *Page) lastField(top int, pl plan, s page.Snapshot) int {
 	last, used := top, 0
 	for i := top; i < len(p.fields); i++ {
+		if p.shown.Out(i) {
+			continue
+		}
 		space := p.spaceBelow(i, pl, s)
 		if used += p.fieldHeight(i, pl, s) - space; used > pl.rows {
 			break
@@ -199,7 +205,7 @@ func (p *Page) lastField(top int, pl plan, s page.Snapshot) int {
 
 // settle keeps the focused field in view.
 func (p *Page) settle(s page.Snapshot) {
-	p.fieldIdx = clamp(p.fieldIdx, len(p.fields))
+	p.fieldIdx = p.shown.Index(p.shown.At(clamp(p.fieldIdx, len(p.fields))))
 	if p.lastH > 0 {
 		p.scroll = p.firstField(p.plan(render.Rect{W: p.lastW, H: p.lastH}, s), s)
 	}
