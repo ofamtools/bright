@@ -143,22 +143,18 @@ func howAsked(rec domain.Record) string {
 }
 
 // howItGoes stands beside step i.
-func (r run) howItGoes(c page.Canvas, s page.Snapshot, i, x, w int) []block {
+func (r run) howItGoes(s page.Snapshot, i int) (string, [][2]string) {
 	asked := readGoings(r.rec, s).of(r.part(i).ID)
-	if r.state() == lost { // nobody asks then
+	if r.state() == lost {
 		asked = asked.past()
 	}
 	lines := asked.lines(s.Now())
 	if len(lines) == 0 {
-		return nil
+		return "", nil
 	}
 	more := ""
 	if st := r.part(i).Status; st == "running" || st == "needs_input" {
 		more = "running for " + long(r.ranFor(i))
 	}
-	out := []block{heading(c, x, w, "HOW IT GOES", more)}
-	for _, line := range lines {
-		out = append(out, labelled(c, x, w, line[0], line[1], 3)...)
-	}
-	return append(out, blank())
+	return more, lines
 }

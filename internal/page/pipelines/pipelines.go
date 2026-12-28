@@ -1,37 +1,45 @@
-// Package pipelines is the Pipelines page: a tab per pipeline, a matrix of its runs, and
-// the steps of the selected run.
+// Package pipelines is the Pipelines (classic) and Lanes pages. How they look is in view.json.
 package pipelines
 
 import (
 	"cmp"
+	_ "embed"
+	"encoding/json"
+	"maps"
 	"slices"
 	"time"
 
 	"bright/internal/domain"
 	"bright/internal/page"
-	"bright/internal/page/list"
+	"bright/internal/page/declarative"
+	"bright/internal/render"
+	"bright/internal/tui/presenter"
+	"bright/internal/tui/value"
 )
 
-// Page holds the state. A search can hide rows for a while, so pipe, run and step stay as
-// chosen and are only fitted to the rows when read. The lists hold the scroll positions.
+//go:embed view.json
+var viewRaw []byte
+
+const (
+	runsTop  = 6
+	belowRun = 10
+)
+
+// Page holds the declarative hosts and focus state for the classic Pipelines and Lanes pages.
 type Page struct {
-	pipe, run, step, lane       int
-	stepsFocus                  bool
-	runsFocus                   bool // true when explicitly focused on pipeline runs while lanes are visible
-	expanded                    map[string]bool
-	laneRows, runRows, stepRows list.List
-	lastW, lastH                int
-	wake                        time.Time
-	lanesOnly                   bool // the Lanes tab: no pipelines, runs or steps
+	host, tabsHost, lanesHost, runsHost, stepsHost *declarative.Host
+	pipe                                           int
+	stepsFocus, runsFocus                          bool
+	expanded                                       map[string]bool
+	lastW, lastH, scrolloff                        int
+	wake                                           time.Time
+	lanesOnly                                      bool
 }
 
-// WakeAt asks for a redraw while the duration of a running step is on the screen.
-func (p *Page) WakeAt() time.Time { return p.wake }
-
-// Spec registers the page.
+// Spec registers the classic Pipelines page (`pipelines_before`).
 func Spec() page.Spec {
 	return page.Spec{
-		New: func() page.Page { return &Page{expanded: map[string]bool{}} },
+		New: func() page.Page { return newPage(false) },
 		Keys: []page.Key{
 			{Name: "tab", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "focus"}},
 			{Name: "space", Mode: "normal", When: "focus==lanes", EndsCount: true, Intent: page.Command{Name: "toggle_lane"}},
@@ -49,7 +57,7 @@ func Spec() page.Spec {
 // LanesSpec registers the lanes as a page of their own.
 func LanesSpec() page.Spec {
 	return page.Spec{
-		New: func() page.Page { return &Page{expanded: map[string]bool{}, lanesOnly: true} },
+		New: func() page.Page { return newPage(true) },
 		Keys: []page.Key{
 			{Name: "space", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "toggle_lane"}},
 			{Name: "enter", Mode: "normal", When: "laneHasChildren==true", EndsCount: true, Intent: page.Command{Name: "toggle_lane"}},
@@ -57,78 +65,119 @@ func LanesSpec() page.Spec {
 	}
 }
 
-func (p *Page) lanesFocusActive(s page.Snapshot) bool {
-	if !p.lanesFirstEnabled(s) || p.stepsFocus || p.runsFocus {
-		return false
+func newPage(lanesOnly bool) *Page {
+	var parts map[string]json.RawMessage
+	if err := json.Unmarshal(viewRaw, &parts); err != nil {
+		panic("pipelines view.json: " + err.Error())
 	}
-	return len(p.buildLaneRows(s)) > 0
+	noop := func(page.Intent, page.Snapshot) ([]page.Effect, bool) { return nil, false }
+	p := &Page{expanded: map[string]bool{}, lanesOnly: lanesOnly}
+	laneView := parts["lanes"]
+	if lanesOnly {
+		laneView = parts["lanes_only"]
+	}
+	p.lanesHost = declarative.New(declarative.Spec{
+		View: laneView, Arrange: presenter.NewList, MinW: 30, MinH: 10, Chrome: lanesAround, Margin: lanesOnly,
+		Read: p.readLanes, Do: noop,
+		Painters: map[string]declarative.Painter{"lane_dots": func(at declarative.Place) {
+			rec := p.lanesHost.Record(at.Line)
+			page.DrawRightDots(at.Canvas.Screen, at.Rect.X+12, at.Rect.X+at.Rect.W, at.Rect.Y, rec, at.Back, at.Canvas.Palette, at.Snapshot)
+		}},
+	})
+	if lanesOnly {
+		p.host = p.lanesHost
+		return p
+	}
+	p.tabsHost = declarative.New(declarative.Spec{
+		View: parts["tabs"], Arrange: presenter.NewList, Read: p.readTabs, Do: noop,
+		Painters: map[string]declarative.Painter{"tab_hit": func(at declarative.Place) {
+			if pipes := pipelines(at.Snapshot); at.Line >= 0 && at.Line < len(pipes) {
+				at.Canvas.Screen.AddHit(render.HitZone{Rect: at.Rect, Scope: "page", Kind: "tab", ID: pipes[at.Line].ID, Index: at.Line})
+			}
+		}},
+	})
+	p.runsHost = declarative.New(declarative.Spec{
+		View: parts["runs"], Arrange: presenter.NewList, Chrome: 2, Read: p.readRuns, Do: noop,
+		Painters: map[string]declarative.Painter{"run_dots": func(at declarative.Place) {
+			if runs := p.runs(at.Snapshot); at.Line >= 0 && at.Line < len(runs) {
+				run := runs[at.Line]
+				at.Canvas.Screen.MarkRecord(run, render.Rect{X: at.Canvas.Area.X + 3, Y: at.Rect.Y, W: at.Canvas.Area.W - 6, H: 1})
+				page.DrawRightDots(at.Canvas.Screen, at.Rect.X+10, at.Rect.X+at.Rect.W-1, at.Rect.Y, run, at.Back, at.Canvas.Palette, at.Snapshot)
+			}
+		}},
+	})
+	p.stepsHost = declarative.New(declarative.Spec{View: parts["steps"], Arrange: presenter.NewList, Chrome: 3, Read: p.readSteps, Do: noop})
+	p.host = declarative.New(declarative.Spec{
+		View: parts["page"], Arrange: presenter.NewList, MinW: 30, MinH: 10, Chrome: 12, Read: p.readPage, Do: noop,
+		Painters: map[string]declarative.Painter{"tabs": p.drawTabs, "sections": p.drawSections},
+	})
+	return p
 }
 
-// AddStep is the command that asks for a new step of the selected pipeline.
-func AddStep() page.Command { return page.Command{Name: "add"} }
+func (p *Page) WakeAt() time.Time { return p.wake }
+func AddStep() page.Command       { return page.Command{Name: "add"} }
+func PickStepKind() page.Command  { return page.Command{Name: "pick_step_kind"} }
+func EditStep() page.Command      { return page.Command{Name: "edit_step"} }
+func TogglePause() page.Command   { return page.Command{Name: "pause_toggle"} }
+func Switch(index int) page.Command {
+	return page.Command{Name: "pipeline", N: index}
+}
 
-// PickStepKind opens the guided visual step-kind picker (agent, shell, gate, record)
-// so users can add steps without ever editing raw JSON.
-func PickStepKind() page.Command { return page.Command{Name: "pick_step_kind"} }
+func fits(w, h int) bool { return w >= 30 && h >= 10 }
 
-// EditStep opens the structured record form for the focused step (zero raw JSON).
-func EditStep() page.Command { return page.Command{Name: "edit_step"} }
+func (p *Page) lanesFocusActive(s page.Snapshot) bool {
+	return (p.lanesOnly || (p.lanesFirstEnabled(s) && !p.stepsFocus && !p.runsFocus)) && len(p.buildLaneRows(s)) > 0
+}
 
-// TogglePause pauses a running pipeline run or resumes a paused one.
-func TogglePause() page.Command { return page.Command{Name: "pause_toggle"} }
+func hostIdx(h *declarative.Host, n int) int {
+	if h != nil {
+		if i, ok := h.Current(); ok {
+			return at(i, n)
+		}
+	}
+	return 0
+}
 
-// Switch is the command that selects the pipeline at index and keeps the rest as it is.
-// Show also goes to its first run.
-func Switch(index int) page.Command { return page.Command{Name: "pipeline", N: index} }
-
-// Facts names the selected pipeline and run in Extra, for the shell's own actions.
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	if p.lanesOnly {
 		return p.laneFacts(s)
 	}
-	pipes := pipelines(s)
-	runs := p.runs(s)
-	f := page.Facts{ModeFor: "*", Extra: map[string]string{}}
+	p.lanesHost.Refresh(s)
+	p.runsHost.Refresh(s)
+	p.stepsHost.Refresh(s)
+	pipes, runs, lanes := pipelines(s), p.runs(s), p.buildLaneRows(s)
+	f := page.Facts{ModeFor: "*", Extra: map[string]string{}, Cursor: page.Cursor{Chrome: 12, RowHeight: 1, HasViewport: true}}
 	if len(pipes) > 0 {
 		f.Focused, f.HasFocused = pipes[at(p.pipe, len(pipes))], true
 		f.Extra["pipeline"] = f.Focused.ID
 	}
 	if len(runs) > 0 {
-		f.Extra["run"] = runs[at(p.run, len(runs))].ID
+		f.Extra["run"] = runs[hostIdx(p.runsHost, len(runs))].ID
 	}
-	f.Cursor = page.Cursor{Chrome: 12, RowHeight: 1, HasViewport: true}
-	lanes := p.buildLaneRows(s)
 	switch {
 	case p.stepsFocus:
-		steps := p.stepRecords(s)
+		steps, cur := p.stepRecords(s), p.stepsHost.Facts(s).Cursor
 		if len(steps) > 0 {
-			f.Focused = steps[at(p.step, len(steps))]
+			f.Focused = steps[at(cur.At, len(steps))]
 		}
 		f.Extra["focus"] = "steps"
-		vt, vb := p.stepRows.ViewRange(len(steps))
-		f.Cursor.At, f.Cursor.Size = p.step, len(steps)
-		f.Cursor.ViewTop, f.Cursor.ViewBottom = vt, vb
+		f.Cursor.At, f.Cursor.Size, f.Cursor.ViewTop, f.Cursor.ViewBottom = cur.At, len(steps), cur.ViewTop, cur.ViewBottom
 	case p.lanesFirstEnabled(s) && len(lanes) > 0 && !p.runsFocus:
-		idx := at(p.lane, len(lanes))
-		cur := lanes[idx]
-		f.Focused, f.HasFocused = cur.lane, true
-		f.Extra["focus"] = "lanes"
-		if cur.hasChildren {
+		cur := p.lanesHost.Facts(s).Cursor
+		idx := at(cur.At, len(lanes))
+		f.Focused, f.HasFocused, f.Extra["focus"] = lanes[idx].lane, true, "lanes"
+		if lanes[idx].hasChildren {
 			f.Extra["laneHasChildren"] = "true"
 		}
-		vt, vb := p.laneRows.ViewRange(len(lanes))
-		f.Cursor.At, f.Cursor.Size = idx, len(lanes)
-		f.Cursor.ViewTop, f.Cursor.ViewBottom = vt, vb
+		f.Cursor.At, f.Cursor.Size, f.Cursor.ViewTop, f.Cursor.ViewBottom = idx, len(lanes), cur.ViewTop, cur.ViewBottom
 	case len(runs) > 0:
+		cur := p.runsHost.Facts(s).Cursor
 		f.Extra["focus"] = "runs"
-		vt, vb := p.runRows.ViewRange(len(runs))
-		f.Cursor.At, f.Cursor.Size = p.run, len(runs)
-		f.Cursor.ViewTop, f.Cursor.ViewBottom = vt, vb
+		f.Cursor.At, f.Cursor.Size, f.Cursor.ViewTop, f.Cursor.ViewBottom = cur.At, len(runs), cur.ViewTop, cur.ViewBottom
 	default:
-		f.Extra["focus"] = "pipelines"
-		f.Cursor.At, f.Cursor.Size = p.pipe, len(pipes)
+		f.Extra["focus"], f.Cursor.At, f.Cursor.Size = "pipelines", p.pipe, len(pipes)
 		if len(pipes) > 0 {
-			f.Cursor.ViewTop, f.Cursor.ViewBottom = 0, len(pipes)-1
+			f.Cursor.ViewBottom = len(pipes) - 1
 		}
 	}
 	if !p.stepsFocus {
@@ -143,102 +192,30 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		return p.command(in, s)
 	case page.Select:
 		switch {
+		case p.lanesOnly || p.lanesFocusActive(s):
+			p.lanesHost.Do(in, s)
 		case p.stepsFocus:
-			p.step = in.Index
-		case p.lanesFocusActive(s):
-			p.lane = in.Index
+			p.stepsHost.Do(in, s)
 		case len(p.runs(s)) > 0:
-			p.run = in.Index
+			p.runsHost.Do(in, s)
 		default:
 			p.pipe = in.Index
 		}
-		if fits(p.lastW, p.lastH) {
-			p.settle(page.Settle{W: p.lastW, H: p.lastH}, s)
-		}
+		p.resettle(s)
 	case page.JumpRoot:
-		if p.lanesFocusActive(s) {
-			lanes := p.buildLaneRows(s)
-			if len(lanes) > 0 {
-				p.lane = list.JumpRootIndex(at(p.lane, len(lanes)), len(lanes), in.Delta, func(i int) bool {
-					return lanes[i].depth == 0
-				})
-				if fits(p.lastW, p.lastH) {
-					p.settle(page.Settle{W: p.lastW, H: p.lastH}, s)
-				}
-			}
+		if lanes := p.buildLaneRows(s); (p.lanesOnly || p.lanesFocusActive(s)) && len(lanes) > 0 {
+			next := jumpRoot(hostIdx(p.lanesHost, len(lanes)), len(lanes), in.Delta, func(i int) bool { return lanes[i].depth == 0 })
+			p.lanesHost.Do(page.Select{Index: next}, s)
+			p.resettle(s)
 		}
 	case page.Column:
 		if p.lanesOnly {
 			p.foldLane(in.Step > 0, s)
-			return nil
-		}
-		if n := len(pipelines(s)); n > 0 {
+		} else if n := len(pipelines(s)); n > 0 {
 			p.selectPipeline(((p.pipe+in.Step)%n + n) % n)
 		}
 	case page.Click:
-		switch in.Kind {
-		case "tab":
-			if n := len(pipelines(s)); n > 0 && in.Index >= 0 && in.Index < n {
-				p.stepsFocus = false
-				p.selectPipeline(in.Index)
-				if fits(p.lastW, p.lastH) {
-					p.settle(page.Settle{W: p.lastW, H: p.lastH}, s)
-				}
-			}
-		case "region":
-			switch in.ID {
-			case "steps":
-				p.stepsFocus = true
-				p.runsFocus = false
-			case "lanes":
-				p.stepsFocus = false
-				p.runsFocus = false
-			case "runs":
-				p.stepsFocus = false
-				p.runsFocus = true
-			case "pipelines":
-				p.stepsFocus = false
-			}
-		case "lane_toggle":
-			p.stepsFocus = false
-			p.runsFocus = false
-			lanes := p.buildLaneRows(s)
-			if len(lanes) > 0 {
-				p.lane = at(in.Index, len(lanes))
-				p.toggleLaneAt(lanes, p.lane)
-			}
-			if fits(p.lastW, p.lastH) {
-				p.settle(page.Settle{W: p.lastW, H: p.lastH}, s)
-			}
-		case "row":
-			switch in.ID {
-			case "lane":
-				p.stepsFocus = false
-				p.runsFocus = false
-				lanes := p.buildLaneRows(s)
-				if len(lanes) > 0 {
-					p.lane = at(in.Index, len(lanes))
-					if in.Double {
-						p.toggleLaneAt(lanes, p.lane)
-					}
-				}
-			case "step":
-				p.stepsFocus = true
-				p.runsFocus = false
-				if steps := p.stepRecords(s); len(steps) > 0 {
-					p.step = at(in.Index, len(steps))
-				}
-			case "run":
-				p.stepsFocus = false
-				p.runsFocus = true
-				if runs := p.runs(s); len(runs) > 0 {
-					p.run = at(in.Index, len(runs))
-				}
-			}
-			if fits(p.lastW, p.lastH) {
-				p.settle(page.Settle{W: p.lastW, H: p.lastH}, s)
-			}
-		}
+		p.click(in, s)
 	case page.Show:
 		p.stepsFocus = false
 		if i := slices.IndexFunc(pipelines(s), func(r domain.Record) bool { return r.ID == in.Record.ID }); i >= 0 {
@@ -252,8 +229,62 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	return nil
 }
 
-// reveal selects a pipeline, or the pipeline of a run or a step with that run or step. A
-// lane is selected in the lanes above them.
+func (p *Page) resettle(s page.Snapshot) {
+	if fits(p.lastW, p.lastH) {
+		p.settle(page.Settle{W: p.lastW, H: p.lastH, Scrolloff: p.scrolloff}, s)
+	}
+}
+
+func (p *Page) click(in page.Click, s page.Snapshot) {
+	switch in.Kind {
+	case "tab":
+		if n := len(pipelines(s)); n > 0 && in.Index >= 0 && in.Index < n {
+			p.stepsFocus = false
+			p.selectPipeline(in.Index)
+		}
+	case "region":
+		p.stepsFocus = in.ID == "steps"
+		if in.ID != "pipelines" {
+			p.runsFocus = in.ID == "runs"
+		}
+	case "lane_toggle":
+		p.stepsFocus, p.runsFocus = false, false
+		if lanes := p.buildLaneRows(s); len(lanes) > 0 {
+			idx := findLaneIdx(lanes, in.ID, in.Index)
+			p.lanesHost.Do(page.Select{Index: idx}, s)
+			p.toggleLaneAt(lanes, idx)
+		}
+	case "row":
+		switch in.ID {
+		case "step":
+			p.stepsFocus, p.runsFocus = true, false
+			p.stepsHost.Do(page.Select{Index: in.Index}, s)
+		case "run":
+			p.stepsFocus, p.runsFocus = false, true
+			p.runsHost.Do(page.Select{Index: in.Index}, s)
+		default:
+			p.stepsFocus, p.runsFocus = false, false
+			if lanes := p.buildLaneRows(s); len(lanes) > 0 {
+				idx := findLaneIdx(lanes, in.ID, in.Index)
+				p.lanesHost.Do(page.Select{Index: idx}, s)
+				if in.Double {
+					p.toggleLaneAt(lanes, idx)
+				}
+			}
+		}
+	}
+	p.resettle(s)
+}
+
+func findLaneIdx(lanes []laneRow, id string, index int) int {
+	if id != "" && id != "lane" {
+		if found := slices.IndexFunc(lanes, func(r laneRow) bool { return r.lane.ID == id }); found >= 0 {
+			return found
+		}
+	}
+	return at(index, len(lanes))
+}
+
 func (p *Page) reveal(rec domain.Record, s page.Snapshot) {
 	if rec.Kind == "lane" {
 		p.revealLane(rec, s)
@@ -268,13 +299,14 @@ func (p *Page) reveal(rec domain.Record, s page.Snapshot) {
 				return
 			}
 		case "run":
-			if at := slices.IndexFunc(p.runs(s), func(r domain.Record) bool { return r.ID == rec.ID }); at >= 0 {
-				p.run = at
+			if idx := slices.IndexFunc(p.runs(s), func(r domain.Record) bool { return r.ID == rec.ID }); idx >= 0 {
+				p.runsHost.Do(page.Select{Index: idx}, s)
 				return
 			}
 		case "step":
-			if at := slices.IndexFunc(p.stepRecords(s), func(r domain.Record) bool { return r.ID == rec.ID }); at >= 0 {
-				p.step, p.stepsFocus = at, true
+			if idx := slices.IndexFunc(p.stepRecords(s), func(r domain.Record) bool { return r.ID == rec.ID }); idx >= 0 {
+				p.stepsFocus = true
+				p.stepsHost.Do(page.Select{Index: idx}, s)
 				return
 			}
 		}
@@ -283,17 +315,13 @@ func (p *Page) reveal(rec domain.Record, s page.Snapshot) {
 }
 
 func (p *Page) toggleLaneAt(lanes []laneRow, idx int) {
-	if idx < 0 || idx >= len(lanes) {
-		return
-	}
-	lr := lanes[idx]
-	if !lr.hasChildren {
+	if idx < 0 || idx >= len(lanes) || !lanes[idx].hasChildren {
 		return
 	}
 	if p.expanded == nil {
 		p.expanded = map[string]bool{}
 	}
-	p.expanded[lr.lane.ID] = !p.expanded[lr.lane.ID]
+	p.expanded[lanes[idx].lane.ID] = !p.expanded[lanes[idx].lane.ID]
 }
 
 func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
@@ -311,12 +339,9 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		}
 		return []page.Effect{page.Status{Text: "Pipelines -> Runs Matrix (P pause/resume · r run · a approve · v pane · x cancel)"}}
 	case "toggle_lane":
-		lanes := p.buildLaneRows(s)
-		if len(lanes) > 0 {
-			p.toggleLaneAt(lanes, at(p.lane, len(lanes)))
-			if fits(p.lastW, p.lastH) {
-				p.settle(page.Settle{W: p.lastW, H: p.lastH}, s)
-			}
+		if lanes := p.buildLaneRows(s); len(lanes) > 0 {
+			p.toggleLaneAt(lanes, hostIdx(p.lanesHost, len(lanes)))
+			p.resettle(s)
 		}
 	case "pipeline":
 		p.pipe = c.N
@@ -327,9 +352,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	case "pick_step_kind":
 		if pipe, ok := p.selected(s); ok {
 			return []page.Effect{page.Pick{
-				Title: "Add Step to " + pipe.Title(),
-				Hint:  "Choose step kind (no JSON editing required)",
-				Arg:   "add_kind",
+				Title: "Add Step to " + pipe.Title(), Hint: "Choose step kind (no JSON editing required)", Arg: "add_kind",
 				Choices: []page.Choice{
 					{ID: "agent", Label: "Agent Stage", Badge: "agent", Detail: "Spawn an AI agent harness (claude, codex, antigravity, omp) with a prompt", Color: "violet"},
 					{ID: "shell", Label: "Shell Command", Badge: "shell", Detail: "Run a deterministic shell command (tests, build, lint, script)", Color: "blue"},
@@ -340,10 +363,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		}
 	case "add_kind":
 		if pipe, ok := p.selected(s); ok {
-			kind := c.Arg
-			if kind == "" {
-				kind = "agent"
-			}
+			kind := cmp.Or(c.Arg, "agent")
 			args := map[string]any{"pipelineId": pipe.ID, "stepKind": kind}
 			if kind == "gate" {
 				args["expect"] = "APPROVE"
@@ -351,10 +371,8 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 			return []page.Effect{page.Ask{Action: "pipeline.add_step", Args: args}}
 		}
 	case "edit_step":
-		steps := p.stepRecords(s)
-		if len(steps) > 0 {
-			step := steps[at(p.step, len(steps))]
-			return []page.Effect{page.Form{Record: step}}
+		if steps := p.stepRecords(s); len(steps) > 0 {
+			return []page.Effect{page.Form{Record: steps[hostIdx(p.stepsHost, len(steps))]}}
 		}
 		if pipe, ok := p.selected(s); ok {
 			return []page.Effect{page.Ask{Action: "pipeline.add_step", Args: map[string]any{"pipelineId": pipe.ID}}}
@@ -372,55 +390,109 @@ func (p *Page) togglePauseRun(s page.Snapshot) []page.Effect {
 	if len(runs) == 0 {
 		return []page.Effect{page.Status{Text: "No pipeline run selected to pause or resume", IsErr: true}}
 	}
-	run := runs[at(p.run, len(runs))]
+	run := runs[hostIdx(p.runsHost, len(runs))]
+	action := "pipeline.pause"
 	if run.StringProp("status") == "paused" {
-		return []page.Effect{page.Run{Action: "pipeline.resume", Args: map[string]any{"runId": run.ID}}}
+		action = "pipeline.resume"
 	}
-	return []page.Effect{page.Run{Action: "pipeline.pause", Args: map[string]any{"runId": run.ID}}}
+	return []page.Effect{page.Run{Action: action, Args: map[string]any{"runId": run.ID}}}
 }
 
-// moveStep reorders the focused step, and the cursor follows it.
 func (p *Page) moveStep(delta int, s page.Snapshot) []page.Effect {
 	steps := p.stepRecords(s)
 	if len(steps) == 0 {
 		return nil
 	}
 	pipe, _ := p.selected(s)
-	step := steps[at(p.step, len(steps))]
-	p.step = at(p.step+delta, len(steps))
-	direction := "down"
+	cur := hostIdx(p.stepsHost, len(steps))
+	p.stepsHost.Do(page.Select{Index: at(cur+delta, len(steps))}, s)
+	dir := "down"
 	if delta < 0 {
-		direction = "up"
+		dir = "up"
 	}
-	return []page.Effect{page.Run{Action: "step.move", Args: map[string]any{"id": step.ID, "direction": direction, "pipelineId": pipe.ID}}}
+	return []page.Effect{page.Run{Action: "step.move", Args: map[string]any{"id": steps[cur].ID, "direction": dir, "pipelineId": pipe.ID}}}
 }
 
-func (p *Page) selectPipeline(index int) { p.pipe, p.run, p.step = index, 0, 0 }
+func (p *Page) selectPipeline(index int) {
+	p.pipe = index
+	if p.runsHost != nil {
+		p.runsHost.Reset()
+	}
+	if p.stepsHost != nil {
+		p.stepsHost.Reset()
+	}
+}
 
 func (p *Page) settle(in page.Settle, s page.Snapshot) {
-	p.lastW, p.lastH = in.W, in.H
+	p.lastW, p.lastH, p.scrolloff = in.W, in.H, in.Scrolloff
 	if p.lanesOnly {
-		rows := p.buildLaneRows(s)
-		p.lane = at(p.lane, len(rows))
-		p.laneRows.Select(p.lane, len(rows))
-		p.laneRows.SettleWithScrolloff(len(rows), max(1, in.H-lanesAround), in.Scrolloff)
+		p.lanesHost.Do(in, s)
 		return
 	}
-	pipe, ok := p.selected(s)
-	if !ok || !fits(in.W, in.H) {
+	p.host.Do(in, s)
+	if _, ok := p.selected(s); !ok || !fits(in.W, in.H) {
 		return
 	}
-	lanes := p.buildLaneRows(s)
-	runs, steps := len(p.runs(s)), len(s.Steps(pipe))
-	lay := p.layoutMetrics(in.H, len(lanes), runs, p.lanesFirstEnabled(s))
-	if len(lanes) > 0 && lay.laneRows > 0 {
-		p.laneRows.Select(p.lane, len(lanes))
-		p.laneRows.Settle(len(lanes), max(1, lay.laneRows))
+	lanes, runs := p.buildLaneRows(s), p.runs(s)
+	lay := p.layoutMetrics(s, in.H, len(lanes), len(runs), p.lanesFirstEnabled(s))
+	if lay.showLanes && lay.laneRows > 0 {
+		p.lanesHost.Do(page.Settle{W: in.W, H: lay.laneRows + 2}, s)
 	}
-	p.runRows.Select(p.run, runs)
-	p.runRows.Settle(runs, max(1, lay.runRows))
-	p.stepRows.Select(p.step, steps)
-	p.stepRows.Settle(steps, max(1, lay.stepRows))
+	if len(runs) > 0 && lay.runRows > 0 {
+		p.runsHost.Do(page.Settle{W: in.W, H: lay.runRows + 2}, s)
+	}
+	p.stepsHost.Do(page.Settle{W: in.W, H: max(4, in.H-lay.stepsHdrY)}, s)
+}
+
+func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
+	p.lastW, p.lastH = c.Area.W, c.Area.H
+	p.host.Draw(c, s)
+}
+
+func (p *Page) Keep(s page.Snapshot) any {
+	var exp []value.Field
+	for k, v := range p.expanded {
+		if v {
+			exp = append(exp, declarative.Flag(k, true))
+		}
+	}
+	out := p.lanesHost.Keep(s, value.Field{Name: "expanded", Value: value.ObjectOf(exp...)})
+	if p.lanesOnly {
+		return out
+	}
+	pipeID := ""
+	if sel, ok := p.selected(s); ok {
+		pipeID = sel.ID
+	}
+	return append(out,
+		declarative.Text("pipe", pipeID), declarative.Flag("onSteps", p.stepsFocus), declarative.Flag("onRuns", p.runsFocus),
+		value.Field{Name: "runs", Value: value.ObjectOf(p.runsHost.Keep(s)...)},
+		value.Field{Name: "steps", Value: value.ObjectOf(p.stepsHost.Keep(s)...)},
+	)
+}
+
+func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
+	var k struct {
+		Pipe        string          `json:"pipe"`
+		OnSteps     bool            `json:"onSteps"`
+		OnRuns      bool            `json:"onRuns"`
+		Expanded    map[string]bool `json:"expanded"`
+		Runs, Steps json.RawMessage
+	}
+	if !page.ReadKept(raw, &k) {
+		return
+	}
+	maps.Copy(p.expanded, k.Expanded)
+	p.lanesHost.Resume(raw, s)
+	if p.lanesOnly {
+		return
+	}
+	if i := slices.IndexFunc(pipelines(s), func(r domain.Record) bool { return r.ID == k.Pipe }); i >= 0 {
+		p.pipe = i
+	}
+	p.runsHost.Resume(k.Runs, s)
+	p.stepsHost.Resume(k.Steps, s)
+	p.stepsFocus, p.runsFocus = k.OnSteps, k.OnRuns
 }
 
 func (p *Page) selected(s page.Snapshot) (domain.Record, bool) {
@@ -431,7 +503,6 @@ func (p *Page) selected(s page.Snapshot) (domain.Record, bool) {
 	return pipes[at(p.pipe, len(pipes))], true
 }
 
-// runs are the selected pipeline's runs, in ID order.
 func (p *Page) runs(s page.Snapshot) []domain.Record {
 	pipe, ok := p.selected(s)
 	if !ok {
@@ -448,14 +519,25 @@ func (p *Page) runs(s page.Snapshot) []domain.Record {
 }
 
 func (p *Page) stepRecords(s page.Snapshot) []domain.Record {
-	pipe, ok := p.selected(s)
-	if !ok {
-		return nil
+	if pipe, ok := p.selected(s); ok {
+		return s.StepRecords(pipe)
 	}
-	return s.StepRecords(pipe)
+	return nil
 }
 
 func pipelines(s page.Snapshot) []domain.Record { return slices.Collect(s.Records("pipeline")) }
+func at(i, n int) int                           { return max(0, min(i, n-1)) }
 
-// at is row i of n, or the nearest one.
-func at(i, n int) int { return max(0, min(i, n-1)) }
+func jumpRoot(cur, n, delta int, isRoot func(int) bool) int {
+	step := 1
+	if delta < 0 {
+		step, delta = -1, -delta
+	}
+	for i := cur + step; i >= 0 && i < n && delta > 0; i += step {
+		if isRoot(i) {
+			cur = i
+			delta--
+		}
+	}
+	return cur
+}

@@ -36,7 +36,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 			}
 			return nil
 		}
-		p.toSide(p.side == sideSteps)
+		p.toSide(p.side == sideSteps, s)
 	case "change":
 		if target, ok := p.onPipe(); ok {
 			p.openChange(target.id(), s)
@@ -53,7 +53,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		return start(p.asked, id)
 	case "output":
 		if r, ok := p.onRun(); ok {
-			p.showOutput(p.parts.At(len(r.parts())))
+			p.showOutput(p.partIdx(r))
 		}
 	case "pipeline": // the shell picked one by its place in the list
 		if target, ok := p.data.pipeAt(c.N); ok {
@@ -82,7 +82,7 @@ func (p *Page) enter(s page.Snapshot) []page.Effect {
 			return []page.Effect{page.Open{Ref: g.about().Record().Ref()}}
 		}
 		if r, ok := l.ofRun(); ok {
-			p.openRun(r.id())
+			p.openRun(r.id(), s)
 		} else if target, ok := l.ofPipe(); ok {
 			p.openChange(target.id(), s)
 		} else {
@@ -93,7 +93,7 @@ func (p *Page) enter(s page.Snapshot) []page.Effect {
 		if choices := r.choices(); p.side == sideRight && p.marked < len(choices) {
 			return p.command(page.Command{Name: choices[p.marked].id()}, s)
 		}
-		p.showOutput(p.parts.At(len(r.parts())))
+		p.showOutput(p.partIdx(r))
 	}
 	return nil
 }

@@ -96,12 +96,14 @@ func newPage(t *testing.T, d *store) (*Page, func(page.Intent) []page.Effect) {
 
 func screen(p *Page, d *store) string { return screenOf(p, d) }
 
-func screenOf(p *Page, d page.Snapshot) string {
-	scr := render.NewScreen(140, 40)
-	p.Draw(page.Canvas{Screen: scr, Area: render.Rect{W: 140, H: 40}, Palette: render.DefaultPalette(), Live: true}, d)
+func screenOf(p *Page, d page.Snapshot) string { return screenAt(p, d, 140, 40) }
+
+func screenAt(p *Page, d page.Snapshot, w, h int) string {
+	scr := render.NewScreen(w, h)
+	p.Draw(page.Canvas{Screen: scr, Area: render.Rect{W: w, H: h}, Palette: render.DefaultPalette(), Live: true}, d)
 	var out strings.Builder
-	for y := range 40 {
-		for x := range 140 {
+	for y := range h {
+		for x := range w {
 			if cell := scr.CellAt(x, y); cell.Rune != 0 {
 				out.WriteRune(cell.Rune)
 			} else {

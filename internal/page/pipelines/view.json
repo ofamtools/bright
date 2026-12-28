@@ -1,0 +1,369 @@
+{
+  "page": {
+    "ID": "pipelines_before",
+    "Shape": "page",
+    "Sources": [{"Name": "rows", "From": "rows"}],
+    "Root": {
+      "use": "box",
+      "children": [
+        {"use": "box", "when": "!small && noPipes", "args": {"pad": [1, 3, 0, 3]}, "children": [
+          {"use": "text", "args": {"text": "No pipelines defined yet.", "tone": "muted", "cut": true}}
+        ]},
+        {"use": "rows", "when": "!small && !noPipes", "args": {"tracks": [1, 1, 1, 1, "*"]}, "children": [
+          {"use": "box"},
+          {"use": "box", "args": {"hit": "region", "hitID": "pipelines", "pad": [0, 0, 0, 3]}, "children": [
+            {"use": "canvas", "args": {"name": "tabs"}}
+          ]},
+          {"use": "box", "args": {"pad": [0, 3, 0, 3]}, "children": [
+            {"use": "text", "args": {"prop": "desc", "tone": "muted", "weight": "italic"}}
+          ]},
+          {"use": "box"},
+          {"use": "canvas", "args": {"name": "sections"}}
+        ]}
+      ]
+    }
+  },
+  "tabs": {
+    "ID": "pipelines_before.tabs",
+    "Shape": "card",
+    "Sources": [{"Name": "rows", "From": "rows"}],
+    "Root": {
+      "use": "stack",
+      "children": [
+        {"use": "scroll", "args": {"of": "rows", "minH": 64}, "children": [
+          {"use": "line", "args": {"gap": 1}, "children": [
+            {"use": "box", "each": "rows", "children": [
+              {"use": "box", "when": "active", "args": {"pad": [0, 1, 0, 0]}, "children": [
+                {"use": "box", "args": {
+                  "fill": {
+                    "col==emerald": "emerald", "col==cyan": "cyan", "col==violet": "violet",
+                    "col==blue": "blue", "col==amber": "amber", "col==orange": "orange",
+                    "col==rose": "rose", "col==teal": "teal", "col==sky": "sky",
+                    "col==indigo": "indigo", "col==lime": "lime", "col==gold": "gold",
+                    "": "cyan"
+                  }
+                }, "children": [
+                  {"use": "text", "args": {"prop": "pill", "tone": "bg", "weight": "bold", "cut": true}},
+                  {"use": "canvas", "args": {"name": "tab_hit"}}
+                ]}
+              ]},
+              {"use": "box", "when": "!active", "children": [
+                {"use": "text", "args": {"prop": "label", "tone": "muted", "cut": true}},
+                {"use": "canvas", "args": {"name": "tab_hit"}}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]
+    }
+  },
+  "lanes_only": {
+    "ID": "lanes",
+    "Shape": "page",
+    "Sources": [{"Name": "rows", "From": "rows"}],
+    "Root": {
+      "use": "box",
+      "children": [
+        {"use": "box", "when": "!small && rows.empty", "args": {"pad": [1, 3, 0, 3]}, "children": [
+          {"use": "text", "args": {"prop": "emptyText", "tone": "muted"}}
+        ]},
+        {"use": "rows", "when": "!small && !rows.empty", "args": {"tracks": [1, "*", 1]}, "children": [
+          {"use": "box"},
+          {"use": "box", "args": {"hit": "region", "hitID": "lanes", "pad": [0, 3, 0, 3]}, "children": [
+            {"use": "rows", "args": {"tracks": [1, 1, "*"]}, "children": [
+              {"use": "box", "children": [
+                {"use": "line", "when": "lanesFocused", "args": {"gap": 1}, "children": [
+                  {"use": "box", "args": {"fill": "focus"}, "children": [
+                    {"use": "text", "args": {"text": " LANES · FOCUSED ", "tone": "bg", "weight": "bold", "cut": true}}
+                  ]},
+                  {"use": "box", "when": "hasReady", "args": {"fill": "merged"}, "children": [
+                    {"use": "text", "args": {"prop": "readyBadge", "tone": "bg", "weight": "bold", "cut": true}}
+                  ]},
+                  {"use": "text", "args": {"prop": "headText", "tone": "text", "weight": "bold"}}
+                ]},
+                {"use": "line", "when": "!lanesFocused", "args": {"gap": 2}, "children": [
+                  {"use": "text", "args": {"prop": "headText", "tone": "cyan", "weight": "bold"}},
+                  {"use": "box", "when": "hasReady", "args": {"fill": "merged"}, "children": [
+                    {"use": "text", "args": {"prop": "readyBadge", "tone": "bg", "weight": "bold", "cut": true}}
+                  ]}
+                ]},
+                {"use": "canvas", "args": {"name": "scroll"}}
+              ]},
+              {"use": "box", "args": {"fill": "surface"}, "children": [
+                {"use": "grid", "args": {"tracks": [3, "*", 2, "auto", 1, 7]}, "children": [
+                  {"use": "box"},
+                  {"use": "text", "args": {"text": "LANE / DESCRIPTION", "tone": "cyan", "weight": "bold", "cut": true}},
+                  {"use": "box"},
+                  {"use": "box", "args": {"minW": "barW"}, "children": [
+                    {"use": "text", "args": {"text": "PROGRESS (SEGMENTS BY SUBLANE STATUS)", "tone": "blue", "weight": "bold", "cut": true}}
+                  ]},
+                  {"use": "box"},
+                  {"use": "text", "args": {"text": "DONE", "tone": "emerald", "weight": "bold", "cut": true}}
+                ]}
+              ]},
+              {"use": "list", "args": {"of": "rows"}, "children": [
+                {"use": "stack", "each": "rows", "when": "!partial", "children": [
+                  {"use": "box", "args": {"fill": {"focused && lanesFocused": "focusBg", "odd": "surface", "": "bg"}, "hit": "row", "traits": ["record"]}, "children": [
+                    {"use": "grid", "when": "root", "args": {"tracks": [1, 2, "*", 2, "auto", 1, 7]}, "children": [
+                      {"use": "text", "args": {"text": {"focused && lanesFocused": "▌"}, "tone": "focus", "cut": true}},
+                      {"use": "star"},
+                      {"use": "box", "children": [
+                        {"use": "grid", "args": {"tracks": [2, "*"]}, "children": [
+                          {"use": "box", "when": "hasChildren", "args": {"hit": "lane_toggle"}, "children": [
+                            {"use": "text", "args": {"prop": "chev", "weight": "bold", "cut": true}}
+                          ]},
+                          {"use": "text", "when": "!hasChildren", "args": {"prop": "chev", "weight": "bold", "cut": true}},
+                          {"use": "text", "args": {"prop": "title", "tone": {"starred": "amber"}, "weight": "bold"}}
+                        ]},
+                        {"use": "canvas", "args": {"name": "lane_dots"}}
+                      ]},
+                      {"use": "box"},
+                      {"use": "box", "args": {"minW": "barW"}, "children": [
+                        {"use": "text", "args": {"prop": "bar", "cut": true}}
+                      ]},
+                      {"use": "box"},
+                      {"use": "text", "args": {"prop": "ratio", "weight": "bold", "cut": true}}
+                    ]},
+                    {"use": "grid", "when": "!root", "args": {"tracks": [1, 2, "*"]}, "children": [
+                      {"use": "text", "args": {"text": {"focused && lanesFocused": "▌"}, "tone": "focus", "cut": true}},
+                      {"use": "star"},
+                      {"use": "box", "children": [
+                        {"use": "line", "children": [
+                          {"use": "text", "args": {"prop": "branch", "tone": "border", "cut": true}},
+                          {"use": "box", "when": "hasChildren", "args": {"hit": "lane_toggle"}, "children": [
+                            {"use": "text", "args": {"prop": "chev", "tone": "cyan", "weight": "bold", "cut": true}}
+                          ]},
+                          {"use": "text", "args": {"prop": "statusGlyph", "weight": "bold", "cut": true}},
+                          {"use": "text", "args": {"prop": "statusLabel", "weight": "bold", "cut": true}},
+                          {"use": "text", "args": {"prop": "name", "tone": {"starred": "amber"}, "weight": {"starred": "bold"}}},
+                          {"use": "text", "when": "hasPane", "args": {"prop": "pane", "tone": "violet"}}
+                        ]},
+                        {"use": "canvas", "args": {"name": "lane_dots"}}
+                      ]}
+                    ]}
+                  ]},
+                  {"use": "box", "when": "hasDossier", "args": {"fill": {"focused && lanesFocused": "focusBg", "": "surface"}, "hit": "row"}, "children": [
+                    {"use": "grid", "args": {"tracks": [1, "auto", "*"]}, "children": [
+                      {"use": "text", "args": {"text": {"focused && lanesFocused": "▌"}, "tone": "focus", "cut": true}},
+                      {"use": "box", "args": {"minW": "dossierIndent"}},
+                      {"use": "line", "children": [
+                        {"use": "box", "args": {"maxW": 32}, "children": [
+                          {"use": "text", "args": {"prop": "dossierLabel", "tone": "emerald", "weight": "bold"}}
+                        ]},
+                        {"use": "text", "when": "hasDossierBody", "args": {"text": " · ", "tone": "muted", "cut": true}},
+                        {"use": "text", "when": "hasDossierBody", "args": {"prop": "dossierBody", "tone": "dim", "weight": "italic"}}
+                      ]}
+                    ]}
+                  ]}
+                ]}
+              ]}
+            ]}
+          ]},
+          {"use": "box"}
+        ]}
+      ]
+    }
+  },
+  "lanes": {
+    "ID": "pipelines_before.lanes",
+    "Shape": "card",
+    "Sources": [{"Name": "rows", "From": "rows"}],
+    "Root": {
+      "use": "box",
+      "args": {"hit": "region", "hitID": "lanes", "pad": [0, 3, 0, 3]},
+      "children": [
+        {"use": "rows", "args": {"tracks": [1, 1, "*"]}, "children": [
+          {"use": "box", "children": [
+            {"use": "line", "when": "lanesFocused", "args": {"gap": 1}, "children": [
+              {"use": "box", "args": {"fill": "focus"}, "children": [
+                {"use": "text", "args": {"text": " LANES · FOCUSED ", "tone": "bg", "weight": "bold", "cut": true}}
+              ]},
+              {"use": "box", "when": "hasReady", "args": {"fill": "merged"}, "children": [
+                {"use": "text", "args": {"prop": "readyBadge", "tone": "bg", "weight": "bold", "cut": true}}
+              ]},
+              {"use": "text", "args": {"prop": "headText", "tone": "text", "weight": "bold"}}
+            ]},
+            {"use": "line", "when": "!lanesFocused", "args": {"gap": 2}, "children": [
+              {"use": "text", "args": {"prop": "headText", "tone": "cyan", "weight": "bold"}},
+              {"use": "box", "when": "hasReady", "args": {"fill": "merged"}, "children": [
+                {"use": "text", "args": {"prop": "readyBadge", "tone": "bg", "weight": "bold", "cut": true}}
+              ]}
+            ]},
+            {"use": "canvas", "args": {"name": "scroll"}}
+          ]},
+          {"use": "box", "args": {"fill": "surface"}, "children": [
+            {"use": "grid", "args": {"tracks": [3, "*", 2, "auto", 1, 7]}, "children": [
+              {"use": "box"},
+              {"use": "text", "args": {"text": "LANE / DESCRIPTION", "tone": "cyan", "weight": "bold", "cut": true}},
+              {"use": "box"},
+              {"use": "box", "args": {"minW": "barW"}, "children": [
+                {"use": "text", "args": {"text": "PROGRESS (SEGMENTS BY SUBLANE STATUS)", "tone": "blue", "weight": "bold", "cut": true}}
+              ]},
+              {"use": "box"},
+              {"use": "text", "args": {"text": "DONE", "tone": "emerald", "weight": "bold", "cut": true}}
+            ]}
+          ]},
+          {"use": "list", "args": {"of": "rows"}, "children": [
+            {"use": "stack", "each": "rows", "when": "!partial", "children": [
+              {"use": "box", "args": {"fill": {"focused && lanesFocused": "focusBg", "odd": "surface", "": "bg"}, "hit": "row", "traits": ["record"]}, "children": [
+                {"use": "grid", "when": "root", "args": {"tracks": [1, 2, "*", 2, "auto", 1, 7]}, "children": [
+                  {"use": "text", "args": {"text": {"focused && lanesFocused": "▌"}, "tone": "focus", "cut": true}},
+                  {"use": "star"},
+                  {"use": "box", "children": [
+                    {"use": "grid", "args": {"tracks": [2, "*"]}, "children": [
+                      {"use": "box", "when": "hasChildren", "args": {"hit": "lane_toggle"}, "children": [
+                        {"use": "text", "args": {"prop": "chev", "weight": "bold", "cut": true}}
+                      ]},
+                      {"use": "text", "when": "!hasChildren", "args": {"prop": "chev", "weight": "bold", "cut": true}},
+                      {"use": "text", "args": {"prop": "title", "tone": {"starred": "amber"}, "weight": "bold"}}
+                    ]},
+                    {"use": "canvas", "args": {"name": "lane_dots"}}
+                  ]},
+                  {"use": "box"},
+                  {"use": "box", "args": {"minW": "barW"}, "children": [
+                    {"use": "text", "args": {"prop": "bar", "cut": true}}
+                  ]},
+                  {"use": "box"},
+                  {"use": "text", "args": {"prop": "ratio", "weight": "bold", "cut": true}}
+                ]},
+                {"use": "grid", "when": "!root", "args": {"tracks": [1, 2, "*"]}, "children": [
+                  {"use": "text", "args": {"text": {"focused && lanesFocused": "▌"}, "tone": "focus", "cut": true}},
+                  {"use": "star"},
+                  {"use": "box", "children": [
+                    {"use": "line", "children": [
+                      {"use": "text", "args": {"prop": "branch", "tone": "border", "cut": true}},
+                      {"use": "box", "when": "hasChildren", "args": {"hit": "lane_toggle"}, "children": [
+                        {"use": "text", "args": {"prop": "chev", "tone": "cyan", "weight": "bold", "cut": true}}
+                      ]},
+                      {"use": "text", "args": {"prop": "statusGlyph", "weight": "bold", "cut": true}},
+                      {"use": "text", "args": {"prop": "statusLabel", "weight": "bold", "cut": true}},
+                      {"use": "text", "args": {"prop": "name", "tone": {"starred": "amber"}, "weight": {"starred": "bold"}}},
+                      {"use": "text", "when": "hasPane", "args": {"prop": "pane", "tone": "violet"}}
+                    ]},
+                    {"use": "canvas", "args": {"name": "lane_dots"}}
+                  ]}
+                ]}
+              ]},
+              {"use": "box", "when": "hasDossier", "args": {"fill": {"focused && lanesFocused": "focusBg", "": "surface"}, "hit": "row"}, "children": [
+                {"use": "grid", "args": {"tracks": [1, "auto", "*"]}, "children": [
+                  {"use": "text", "args": {"text": {"focused && lanesFocused": "▌"}, "tone": "focus", "cut": true}},
+                  {"use": "box", "args": {"minW": "dossierIndent"}},
+                  {"use": "line", "children": [
+                    {"use": "box", "args": {"maxW": 32}, "children": [
+                      {"use": "text", "args": {"prop": "dossierLabel", "tone": "emerald", "weight": "bold"}}
+                    ]},
+                    {"use": "text", "when": "hasDossierBody", "args": {"text": " · ", "tone": "muted", "cut": true}},
+                    {"use": "text", "when": "hasDossierBody", "args": {"prop": "dossierBody", "tone": "dim", "weight": "italic"}}
+                  ]}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]
+    }
+  },
+  "runs": {
+    "ID": "pipelines_before.runs",
+    "Shape": "card",
+    "Sources": [{"Name": "rows", "From": "rows"}],
+    "Root": {
+      "use": "box",
+      "args": {"hit": "region", "hitID": "runs", "pad": [0, 3, 0, 3]},
+      "children": [
+        {"use": "rows", "args": {"tracks": [1, 1, "*"]}, "children": [
+          {"use": "box", "children": [
+            {"use": "line", "when": "runsFocused", "args": {"gap": 1}, "children": [
+              {"use": "box", "args": {"fill": "focus"}, "children": [
+                {"use": "text", "args": {"text": " FOCUSED ", "tone": "bg", "weight": "bold", "cut": true}}
+              ]},
+              {"use": "text", "args": {"prop": "headText", "tone": "text", "weight": "bold"}}
+            ]},
+            {"use": "text", "when": "!runsFocused", "args": {"prop": "headText", "tone": "muted", "weight": "bold"}},
+            {"use": "canvas", "args": {"name": "scroll"}}
+          ]},
+          {"use": "box", "args": {"fill": "surface"}, "children": [
+            {"use": "grid", "args": {"tracks": [3, "21/31@95", 10, "*"]}, "children": [
+              {"use": "box"},
+              {"use": "text", "args": {"text": "TASK", "tone": "blue", "weight": "bold", "cut": true}},
+              {"use": "text", "args": {"text": "STATE", "tone": "blue", "weight": "bold", "cut": true}},
+              {"use": "text", "args": {"prop": "stagesHead", "tone": "cyan", "weight": "bold", "cut": true}}
+            ]}
+          ]},
+          {"use": "list", "args": {"of": "rows"}, "children": [
+            {"use": "box", "each": "rows", "when": "!partial", "args": {"fill": {"focused && runsFocused": "focusBg", "odd": "surface", "": "bg"}, "hit": "row"}, "children": [
+              {"use": "grid", "args": {"tracks": [1, 2, "21/31@95", 10, "*"]}, "children": [
+                {"use": "text", "args": {"text": {"focused && runsFocused": "▌"}, "tone": "focus", "cut": true}},
+                {"use": "star"},
+                {"use": "box", "children": [
+                  {"use": "text", "args": {"prop": "task", "tone": {"starred": "amber"}, "weight": "bold"}},
+                  {"use": "canvas", "args": {"name": "run_dots"}}
+                ]},
+                {"use": "text", "args": {"prop": "state", "weight": "bold", "cut": true}},
+                {"use": "text", "args": {"prop": "stages", "weight": "bold", "cut": true}}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]
+    }
+  },
+  "steps": {
+    "ID": "pipelines_before.steps",
+    "Shape": "card",
+    "Sources": [{"Name": "rows", "From": "rows"}],
+    "Root": {
+      "use": "box",
+      "args": {"hit": "region", "hitID": "steps", "pad": [0, 3, 0, 3]},
+      "children": [
+        {"use": "rows", "args": {"tracks": [1, 1, "*", "auto", 1]}, "children": [
+          {"use": "box", "children": [
+            {"use": "line", "when": "stepsFocused", "args": {"gap": 1}, "children": [
+              {"use": "box", "args": {"fill": "focus"}, "children": [
+                {"use": "text", "args": {"prop": "focusBadge", "tone": "bg", "weight": "bold", "cut": true}}
+              ]},
+              {"use": "text", "args": {"text": "a add step · enter/e edit · J/K reorder · A attach · x detach · d del · tab lanes", "tone": "text", "weight": "bold"}}
+            ]},
+            {"use": "text", "when": "!stepsFocused", "args": {"prop": "runHead", "weight": "bold"}}
+          ]},
+          {"use": "text", "args": {"text": "─", "tone": {"stepsFocused": "focus", "": "border"}, "repeat": true}},
+          {"use": "box", "children": [
+            {"use": "text", "when": "rows.empty", "args": {"text": "No steps configured yet — press tab then a (or o) to add a step visually.", "tone": "muted", "weight": "italic"}},
+            {"use": "list", "when": "!rows.empty", "args": {"of": "rows"}, "children": [
+              {"use": "box", "each": "rows", "when": "!partial", "args": {"fill": {"focused && stepsFocused": "focusBg"}, "hit": "row"}, "children": [
+                {"use": "grid", "args": {"tracks": [1, 2, "*"]}, "children": [
+                  {"use": "text", "args": {"text": {"focused && stepsFocused": "▌"}, "tone": "focus", "cut": true}},
+                  {"use": "star"},
+                  {"use": "line", "children": [
+                    {"use": "text", "args": {"prop": "glyph", "weight": "bold", "cut": true}},
+                    {"use": "text", "args": {"text": " ", "cut": true}},
+                    {"use": "text", "args": {"prop": "num", "tone": "muted", "weight": "bold", "cut": true}},
+                    {"use": "box", "args": {
+                      "fill": {"kindCol==violet": "violet", "kindCol==amber": "amber", "kindCol==emerald": "emerald", "": "blue"}
+                    }, "children": [
+                      {"use": "text", "args": {"prop": "badge", "tone": "bg", "weight": "bold", "cut": true}}
+                    ]},
+                    {"use": "text", "args": {"text": " ", "cut": true}},
+                    {"use": "box", "args": {"maxW": 28}, "children": [
+                      {"use": "text", "args": {"prop": "name", "tone": {"starred": "amber"}, "weight": "bold"}}
+                    ]},
+                    {"use": "text", "args": {"text": " ", "cut": true}},
+                    {"use": "text", "when": "hasDur", "args": {"prop": "dur", "tone": "muted", "cut": true}},
+                    {"use": "text", "args": {"prop": "detail", "tone": "dim"}}
+                  ]}
+                ]}
+              ]}
+            ]}
+          ]},
+          {"use": "stack", "when": "showPreview", "children": [
+            {"use": "box", "args": {"minH": 1}},
+            {"use": "text", "args": {"text": "─", "tone": "border", "repeat": true}},
+            {"use": "text", "args": {"prop": "previewMeta", "tone": "text", "weight": "bold"}},
+            {"use": "text", "when": "showPreviewDetail", "args": {"prop": "previewDetail", "tone": "dim"}}
+          ]},
+          {"use": "box", "children": [{"use": "canvas", "args": {"name": "scroll"}}]}
+        ]}
+      ]
+    }
+  }
+}
