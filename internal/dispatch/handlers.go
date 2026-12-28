@@ -53,7 +53,7 @@ func init() {
 	add((*Dispatcher).dispatchChangedFile, "changed_file.list", "changed_file.diff")
 	add((*Dispatcher).dispatchTopic, "topic.list", "topic.create", "topic.rename", "topic.merge", "topic.move", "topic.link", "topic.unlink", "topic.change", "topic.turns", "topic.sort", "topic.sort_older", "topic.status")
 	add((*Dispatcher).dispatchSystem, "system.status", "system.list", "system.history_steps", "system.stop", "system.free", "system.trim", "system.allow", "system.revoke")
-	add((*Dispatcher).dispatchAudio, "audio.status", "audio.devices", "audio.set_output", "audio.set_input", "audio.volume", "audio.mute", "media.list", "media.control", "dictation.open", "dictation.status", "dictation.save", "dictation.route", "dictation.transcribe")
+	add((*Dispatcher).dispatchAudio, "audio.status", "audio.devices", "audio.set_output", "audio.set_input", "audio.volume", "audio.mute", "media.list", "media.control", "dictation.open", "dictation.status", "dictation.save", "dictation.route", "dictation.transcribe", "file.transcribe")
 	add((*Dispatcher).dispatchHelper, "helper.list", "helper.show", "helper.stop")
 	add((*Dispatcher).dispatchBindingGaps, "binding.gaps")
 	add((*Dispatcher).dispatchOffLimits, "offlimits.list", "offlimits.add", "offlimits.remove", "record.toggle_off_limits")
@@ -361,7 +361,7 @@ func (d *Dispatcher) handleUIHeadless(ctx context.Context, actionID string, args
 			return Result{}, err
 		}
 		return Result{ActionID: actionID, Message: actionID + " validated (no active UI)", Done: args}, nil
-	case "picker.open", "history.pick":
+	case "picker.open", "picker.pick", "history.pick":
 		return Result{}, errors.New("the picker opens in a window of Bright, and none is open here")
 	case "picker.cycle_start_mode", "picker.toggle_noun_view":
 		rec, msg, err := pickerhub.Change(ctx, d.store, actionID, "", args)

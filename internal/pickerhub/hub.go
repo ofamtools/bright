@@ -76,6 +76,8 @@ func (h Hub) Run(ctx context.Context, st *store.Store, actionID string, args map
 		open, list = "picker."+at.Overlay, at.Overlay
 	}
 	switch {
+	case actionID == pickPicker:
+		return "", h.open("picker.pickers", "", false)
 	case actionID == toggleNounView:
 		h.Nouns(cmp.Or(arg("scope"), list, "palette"))
 	case actionID == cycleStartMode:
@@ -105,6 +107,8 @@ func (h Hub) open(id, kind string, nested bool) error {
 	}
 	kind = cmp.Or(rec.StringProp("targetKind"), kind)
 	switch what := cmp.Or(rec.StringProp("pickerKind"), "custom"); {
+	case what == "pickers":
+		h.list("pickers", subject{rec: rec}, nested)
 	case kind == "" && slices.Contains(flatLists, what):
 		h.host.Close()
 		h.host.Flat(what)

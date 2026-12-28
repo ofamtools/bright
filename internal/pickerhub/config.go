@@ -20,7 +20,7 @@ import (
 // How a picker starts: typing in its filter, moving in normal mode, or by the number of rows.
 const StartAuto, StartNormal, StartFilter = "auto", "normal", "filter"
 
-const defaultID, dataPage, byNoun, toggleNounView, cycleStartMode = "picker.default", "data", "by_noun", "picker.toggle_noun_view", "picker.cycle_start_mode"
+const defaultID, dataPage, byNoun, toggleNounView, cycleStartMode, pickPicker = "picker.default", "data", "by_noun", "picker.toggle_noun_view", "picker.cycle_start_mode", "picker.pick"
 
 func pickerRef(id string) domain.Ref { return domain.Ref{Kind: "picker", ID: id} }
 
