@@ -17,6 +17,7 @@ import (
 	"bright/internal/store"
 	"bright/internal/turns"
 	"bright/internal/turntext"
+	"bright/internal/workers/panesum"
 )
 
 const defaultSummaryTimeout = 45 * time.Second
@@ -568,6 +569,14 @@ func persistScopeSummaryText(ctx context.Context, st *store.Store, cfg SummaryCo
 			_, _ = turns.For(st).SetPropertyByID(ctx, targetID, sd.paneID, "summary", turnSum)
 		}
 		_ = st.SaveSummaryCall(ctx, store.SummaryCall{TurnID: targetID, Result: store.SummaryByHand, At: time.Now()})
+	case domain.SummaryScopePane:
+		if paneSum := cmp.Or(domain.FormatAgentTurnSummary(outcome.out), strings.TrimSpace(outcome.out.Summary), sd.heuristic.Outline); paneSum != "" && !outcome.fallback { // after a failure the next run tries again
+			patch := map[string]any{"summarizedAt": time.Now().UTC().Format(time.RFC3339Nano)}
+			if existing, perr := st.Get(ctx, sd.targetRef); cfg.Mode != domain.SummaryModeHeuristic || perr != nil || strings.TrimSpace(existing.StringProp("summary")) == "" {
+				patch["summary"] = paneSum
+			}
+			_, _ = st.Patch(ctx, sd.targetRef, patch)
+		}
 	case domain.SummaryScopeLane:
 		if freshLane, lerr := st.Get(ctx, sd.targetRef); lerr == nil && strings.TrimSpace(freshLane.StringProp("summary")) == "" {
 			if laneSum := cmp.Or(domain.FormatAgentTurnSummary(outcome.out), sd.heuristic.Outline); laneSum != "" {
@@ -584,6 +593,12 @@ func summaryAbout(ctx context.Context, st *store.Store, scope string, sd scopeDa
 	return fmt.Sprintf("the %s “%s”", scope, sd.targetTitle)
 }
 
+// PaneSummaryFresh returns a reusable pane summary without invoking an LLM when
+// an existing pane/report summary covers all turns or every turn has its own summary.
+func PaneSummaryFresh(pane domain.Record, turns []domain.Record, existingReport *domain.Record) (string, bool) {
+	return panesum.Fresh(pane, turns, existingReport)
+}
+
 // UpsertPaneSummaryReport enforces the single-unread-report-per-pane invariant.
 func UpsertPaneSummaryReport(ctx context.Context, st *store.Store, paneID string) (domain.Record, bool, error) {
 	return upsertPaneSummary(ctx, st, paneID, "")
@@ -595,6 +610,14 @@ func UpsertPaneSummaryReportHeuristic(ctx context.Context, st *store.Store, pane
 }
 
 func upsertPaneSummary(ctx context.Context, st *store.Store, paneID, mode string) (domain.Record, bool, error) {
+	if mode == "" && st != nil && LoadSummaryConfig(ctx, st).Mode != domain.SummaryModeOff && !IsSummaryIgnored(ctx, st, domain.SummaryScopePane, paneID) {
+		if pane, err := st.Get(ctx, domain.Ref{Kind: "pane", ID: paneID}); err == nil {
+			var kept *domain.Record
+			if kept, mode = panesum.Reuse(pane, ListByPane(ctx, st, "turn", paneID), panesum.LatestReport(ListKind(ctx, st, "summary_report"), paneID)); kept != nil {
+				return *kept, true, nil
+			}
+		}
+	}
 	res, err := Summarize(ctx, st, SummaryRequest{Scope: domain.SummaryScopePane, TargetID: paneID, Mode: mode, SkipIfEmpty: true})
 	if err != nil || res.Skipped || res.Report.ID == "" {
 		return domain.Record{}, false, err

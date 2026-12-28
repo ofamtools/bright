@@ -180,6 +180,7 @@ func TestWakeupDueScheduleFiresOnTime(t *testing.T) {
 	case <-time.After(1500 * time.Millisecond):
 		t.Fatalf("timed schedule did not fire on time")
 	}
+	eng.StopWithin(time.Second) // the action has begun; the run is saved at the end of the tick
 
 	rec, err := st.Get(ctx, domain.Ref{Kind: "schedule", ID: "sched-timed"})
 	if err != nil {

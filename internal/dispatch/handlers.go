@@ -81,6 +81,7 @@ func init() {
 	add(func(d *Dispatcher, ctx context.Context, actionID string, args map[string]any) (Result, error) {
 		return d.dispatchSummaryAndServiceAction(d.forSender(ctx), actionID, args)
 	}, "service.create", "service.stop", "service.ask_stop", "summary.refresh", "summary.toggle_read", "summary.mark_read", "summary.dont_care", "summary.care", "today.sweep")
+	add((*Dispatcher).dispatchDailySessions, "report.daily_sessions", "pane.archive_done")
 }
 
 func (d *Dispatcher) dispatchCleanupAction(ctx context.Context, id string, args map[string]any) (Result, error) {

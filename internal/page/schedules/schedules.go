@@ -153,8 +153,12 @@ func detail(rec domain.Record, s page.Snapshot) string {
 		if rec.BoolProp("enabled") {
 			en = "ON"
 		}
-		return fmt.Sprintf("[%s] every %ds · %s · runs=%d · last=%s",
-			en, rec.IntProp("everySeconds"), rec.StringProp("action"), rec.IntProp("runCount"), cmp.Or(rec.StringProp("lastStatus"), "idle"))
+		cadence := fmt.Sprintf("every %ds", rec.IntProp("everySeconds"))
+		if at := strings.TrimSpace(rec.StringProp("atTime")); at != "" {
+			cadence = "daily at " + at
+		}
+		return fmt.Sprintf("[%s] %s · %s · runs=%d · last=%s",
+			en, cadence, rec.StringProp("action"), rec.IntProp("runCount"), cmp.Or(rec.StringProp("lastStatus"), "idle"))
 	case "service":
 		return fmt.Sprintf("[%s] %s · pane=%s · o open · x stop · X ask",
 			strings.ToUpper(rec.StringProp("status")), cmp.Or(rec.StringProp("url"), rec.StringProp("command")), s.PaneTitle(rec.StringProp("paneId")))

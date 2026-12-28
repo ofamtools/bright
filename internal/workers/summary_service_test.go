@@ -589,3 +589,63 @@ func TestSummaryOutgoingAutoTagAndSummarize(t *testing.T) {
 		t.Fatalf("expected skipped when summary.mode=off, got %+v", offRes)
 	}
 }
+
+func TestPaneSummaryKeepsTheReportOfTheModelAndTriesAgainAfterAFailure(t *testing.T) {
+	ctx := context.Background()
+	st := openSummaryTestStore(t)
+	setSummarySetting(t, st, "summary.mode", "agent")
+	calls, fail := 0, true
+	defer SetSummaryAgentRunner(func(context.Context, AgentSummaryRequest) (AgentSummaryResponse, error) {
+		calls++
+		if fail {
+			return AgentSummaryResponse{}, errors.New("no model")
+		}
+		return AgentSummaryResponse{Stdout: `{"title":"From the model","headline":"From the model","summary":"The model wrote this","outline":"The model wrote this","status":"done"}`}, nil
+	})()
+	pane, _ := st.Create(ctx, "pane", "pane-keep", map[string]any{"title": "Keep", "harness": "claude", "runStatus": "idle"})
+	addTurn := func(id string) {
+		_, _ = st.Create(ctx, "turn", id, agentTurn(map[string]any{"prompt": "Do " + id, "response": "Done", "summary": "Did " + id, "paneId": pane.ID, "status": "done", "unread": true}))
+	}
+	upsert := func() domain.Record {
+		t.Helper()
+		rep, ok, err := UpsertPaneSummaryReport(ctx, st, pane.ID)
+		if err != nil || !ok {
+			t.Fatalf("upsert: ok=%v err=%v", ok, err)
+		}
+		return rep
+	}
+	addTurn("one")
+
+	if _, err := Summarize(ctx, st, SummaryRequest{Scope: domain.SummaryScopePane, TargetID: pane.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if now, _ := st.Get(ctx, pane.Ref()); now.StringProp("summary") != "" || now.StringProp("summarizedAt") != "" {
+		t.Fatalf("a failed run wrote onto the pane: %+v", now.Props)
+	}
+
+	fail = false
+	first := upsert()
+	if calls != 2 || !strings.Contains(first.StringProp("summary"), "The model wrote this") {
+		t.Fatalf("after a failure the model must be asked again: calls=%d report=%+v", calls, first.Props)
+	}
+	if again := upsert(); calls != 2 || again.ID != first.ID || again.StringProp("summary") != first.StringProp("summary") || again.StringProp("mode") != "agent" {
+		t.Fatalf("a report that covers all turns must stay as it is: calls=%d report=%+v", calls, again.Props)
+	}
+	if _, _, err := MarkSummaryRead(ctx, st, first.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if again := upsert(); again.ID != first.ID || calls != 2 {
+		t.Fatalf("a read report got a second one without a new turn: %s, calls=%d", again.ID, calls)
+	}
+
+	time.Sleep(1100 * time.Millisecond) // times in a report have whole seconds
+	addTurn("two")
+	if next := upsert(); next.ID == first.ID || next.IntProp("turnCount") != 1 {
+		t.Fatalf("a new turn needs a new report: %+v", next.Props)
+	}
+
+	setSummarySetting(t, st, "summary.mode", "off")
+	if _, ok, _ := UpsertPaneSummaryReport(ctx, st, pane.ID); ok {
+		t.Fatal("with summaries off no report is made")
+	}
+}

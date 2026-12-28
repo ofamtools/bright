@@ -141,15 +141,17 @@ func ParseHookMap(m map[string]any) (HookEvent, error) {
 		return HookEvent{}, errors.New("empty hook payload")
 	}
 	ev := HookEvent{
-		PaneID:   firstString(m, "paneId", "pane_id", "pane"),
-		TaskID:   firstString(m, "taskId", "task_id", "task"),
-		LaneID:   firstString(m, "laneId", "lane_id", "lane"),
-		Harness:  firstString(m, "harness", "agent"),
-		Event:    firstString(m, "event", "hook_event_name", "hookEvent", "type"),
-		State:    strings.ToLower(firstString(m, "state", "status")),
-		Summary:  firstString(m, "summary", "last_assistant_message", "last-assistant-message", "message"),
-		Response: firstString(m, "response", "output", "assistant_response"),
-		Prompt:   firstString(m, "prompt", "user_prompt"),
+		PaneID:         firstString(m, "paneId", "pane_id", "pane"),
+		TaskID:         firstString(m, "taskId", "task_id", "task"),
+		LaneID:         firstString(m, "laneId", "lane_id", "lane"),
+		Harness:        firstString(m, "harness", "agent"),
+		Event:          firstString(m, "event", "hook_event_name", "hookEvent", "type"),
+		State:          strings.ToLower(firstString(m, "state", "status")),
+		Summary:        firstString(m, "summary", "last_assistant_message", "last-assistant-message", "message"),
+		Response:       firstString(m, "response", "output", "assistant_response"),
+		Prompt:         firstString(m, "prompt", "user_prompt"),
+		SessionID:      firstString(m, "sessionId", "session_id", "conversationId"),
+		TranscriptPath: firstString(m, "transcriptPath", "transcript_path"),
 	}
 
 	if ts := firstString(m, "timestamp", "time"); ts != "" {

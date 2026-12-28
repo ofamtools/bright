@@ -48,6 +48,7 @@ func (e *Extractor) answerInFile(ctx context.Context, turns []domain.Record, tur
 			for key, value := range found.Pointer() {
 				patch[key] = value
 			}
+			e.mirrorPaneSession(ctx, turn.StringProp("paneId"), patch)
 			if newOwners(finder, turns).of(turn, patch["sessionId"].(string), x) != "" {
 				return "", found.Last()
 			}

@@ -262,8 +262,7 @@ func refsSection(heading string, recs []Record, limit int, statusOf func(Record)
 	return SummarySection{Heading: heading, Lines: lines}
 }
 
-func nonEmptySections(candidates ...SummarySection) []SummarySection {
-	var out []SummarySection
+func nonEmptySections(candidates ...SummarySection) (out []SummarySection) {
 	for _, sec := range candidates {
 		if len(sec.Lines) > 0 {
 			out = append(out, sec)
@@ -277,6 +276,18 @@ func othersLine(others int) string {
 		return ""
 	}
 	return fmt.Sprintf("- %d more turn(s) without an answer from the agent", others)
+}
+
+// PaneSessionInfo resolves sessionId and transcriptPath from pane or its newest turn.
+func PaneSessionInfo(pane Record, turns []Record) (sid, path string) {
+	sid, path = strings.TrimSpace(pane.StringProp("sessionId")), strings.TrimSpace(pane.StringProp("transcriptPath"))
+	for _, tr := range sortTurnsNewest(turns) {
+		if sid != "" && path != "" {
+			return sid, path
+		}
+		sid, path = cmp.Or(sid, strings.TrimSpace(tr.StringProp("sessionId"))), cmp.Or(path, strings.TrimSpace(tr.StringProp("transcriptPath")))
+	}
+	return sid, path
 }
 
 // SummarySubjectForPane models a pane and its recent turns/services/artifacts as a pure SummarySubject.
@@ -303,6 +314,9 @@ func SummarySubjectForPane(in PaneSummaryInput) SummarySubject {
 	}
 
 	meta := []string{fmt.Sprintf("- **Pane:** %s (`pane:%s`) · **Status:** %s", paneTitle, in.Pane.ID, paneStatus)}
+	if sid, tp := PaneSessionInfo(in.Pane, turns); sid != "" || tp != "" {
+		meta = append(meta, fmt.Sprintf("- **Session:** %s · **Transcript:** %s", cmp.Or(sid, "—"), cmp.Or(tp, "—")))
+	}
 	if in.ProjectTitle != "" || in.TaskTitle != "" {
 		meta = append(meta, fmt.Sprintf("- **Context:** Project=%s · Task=%s", cmp.Or(in.ProjectTitle, "Unassigned"), cmp.Or(in.TaskTitle, "Unassigned")))
 	}
@@ -352,8 +366,7 @@ func SummarySubjectForPane(in PaneSummaryInput) SummarySubject {
 	return NewSummarySubject(
 		SummaryHeading{Ref: in.Pane.Ref(), Title: title, SubjectTitle: paneTitle, Status: paneStatus, SectionTitle: "Activity Summary", Outline: outline, Meta: meta},
 		SummaryProgress{TurnIDs: turnIDsOf(turns), DocCount: len(in.Documents), LinkCount: len(in.Links), ServiceCount: len(in.RunningServices)},
-		SummaryEvidence{Sections: sections, Links: links},
-		SummaryOpen{},
+		SummaryEvidence{Sections: sections, Links: links}, SummaryOpen{},
 	)
 }
 
@@ -675,8 +688,7 @@ func BuildTodayTaskProgress(task Record, panes, turns, questions, services []Rec
 	return TodayTaskProgress{Health: health, StatusLine: statusLine, BlockedOn: blocked, UserActions: userActions, AgentActions: agentActions, ChecklistMarkdown: strings.TrimSpace(md.String())}
 }
 
-func filterRecords(recs []Record, keep func(Record) bool) []Record {
-	var out []Record
+func filterRecords(recs []Record, keep func(Record) bool) (out []Record) {
 	for _, r := range recs {
 		if keep(r) {
 			out = append(out, r)

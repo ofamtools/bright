@@ -591,6 +591,76 @@
       ]
     },
     {
+      "id": "pane.archive_done",
+      "noun": "pane",
+      "verb": "archive_done",
+      "title": "Archive done panes & generate daily report",
+      "description": "Safely shut down and archive panes that are done working, stamping session metadata and reusing summaries, then optionally generate the Daily Sessions report.",
+      "tier": "high",
+      "mode": "minor.pane",
+      "params": [
+        {
+          "name": "idleMinutes",
+          "type": "int",
+          "description": "Minimum idle minutes since last work, hook, or output (defaults to panes.nightly_archive_idle_minutes)"
+        },
+        {
+          "name": "keepPinned",
+          "type": "bool",
+          "description": "Keep pinned panes open (defaults to panes.nightly_archive_keep_pinned)"
+        },
+        {
+          "name": "includeShells",
+          "type": "bool",
+          "description": "Also archive plain shell panes (defaults to panes.nightly_archive_include_shells)"
+        },
+        {
+          "name": "generateReport",
+          "type": "bool",
+          "description": "Generate the Daily Sessions report page (defaults to panes.nightly_daily_report)"
+        },
+        {
+          "name": "dryRun",
+          "type": "bool",
+          "default": false,
+          "description": "Evaluate eligibility without closing or archiving any panes"
+        },
+        {
+          "name": "force",
+          "type": "bool",
+          "default": false,
+          "description": "Run even when panes.nightly_archive_enabled is false"
+        }
+      ]
+    },
+    {
+      "id": "report.daily_sessions",
+      "noun": "report",
+      "verb": "daily_sessions",
+      "title": "Generate daily sessions report",
+      "description": "Generate a daily Markdown page summarizing all panes active or archived on a date, grouped by project and task, reusing existing summaries.",
+      "tier": "high",
+      "mode": "normal",
+      "params": [
+        {
+          "name": "date",
+          "type": "string",
+          "description": "Local date YYYY-MM-DD (defaults to today)"
+        },
+        {
+          "name": "summarizeMissing",
+          "type": "bool",
+          "default": true,
+          "description": "Summarize panes lacking a fresh summary while reusing existing summaries"
+        },
+        {
+          "name": "slug",
+          "type": "string",
+          "description": "Optional page slug override (defaults to daily-sessions-YYYY-MM-DD)"
+        }
+      ]
+    },
+    {
       "id": "agent.event",
       "noun": "agent",
       "verb": "event",

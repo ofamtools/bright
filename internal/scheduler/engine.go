@@ -1,6 +1,7 @@
 package scheduler
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"bright/internal/domain"
+	"bright/internal/scheduler/dailyat"
 	"bright/internal/store"
 )
 
@@ -207,6 +209,7 @@ func (e *Engine) tickSchedules(ctx context.Context, now time.Time) (changed bool
 		return false, nextDelay
 	}
 	for _, sc := range scheds {
+		sc = dailyat.FollowSetting(ctx, e.store, sc, now)
 		if !sc.BoolProp("enabled") {
 			continue
 		}
@@ -218,9 +221,19 @@ func (e *Engine) tickSchedules(ctx context.Context, now time.Time) (changed bool
 		}
 		due := false
 		if nextStr := sc.StringProp("nextRunAt"); nextStr == "" {
+			if next, ok := dailyat.Next(sc.StringProp("atTime"), now); ok {
+				_, _ = e.store.SetProperty(ctx, sc.Ref(), "nextRunAt", next.Format(time.RFC3339))
+				nextDelay = min(nextDelay, max(time.Millisecond, next.Sub(now)))
+				changed = true
+				continue
+			}
 			due = true
 		} else if t, err := time.Parse(time.RFC3339, nextStr); err == nil {
-			if !now.Before(t) {
+			if next, ok := dailyat.Next(sc.StringProp("atTime"), now); ok && !dailyat.Is(sc.StringProp("atTime"), t) {
+				_, _ = e.store.SetProperty(ctx, sc.Ref(), "nextRunAt", next.Format(time.RFC3339))
+				nextDelay = min(nextDelay, max(time.Millisecond, next.Sub(now)))
+				changed = true
+			} else if !now.Before(t) {
 				due = true
 			} else {
 				nextDelay = min(nextDelay, max(time.Millisecond, t.Sub(now)))
@@ -232,11 +245,7 @@ func (e *Engine) tickSchedules(ctx context.Context, now time.Time) (changed bool
 		e.FireSchedule(ctx, sc, now)
 		changed = true
 		if maxRuns == 0 || runCount+1 < maxRuns {
-			interval := sc.IntProp("everySeconds")
-			if interval <= 0 {
-				interval = 300
-			}
-			nextDelay = min(nextDelay, time.Duration(interval)*time.Second)
+			nextDelay = min(nextDelay, max(time.Millisecond, nextRunAt(sc, now).Sub(now)))
 		}
 	}
 	return changed, nextDelay
@@ -271,9 +280,8 @@ func (e *Engine) FireSchedule(ctx context.Context, sc domain.Record, now time.Ti
 	setDefault("id", sc.StringProp("paneId"))
 
 	_, execErr := e.invoke(domain.WithOrigin(ctx, "Schedule: "+sc.Title()), action, args)
-	intervalSec := sc.IntProp("everySeconds")
-	if intervalSec <= 0 {
-		intervalSec = 300
+	if fresh, err := e.store.Get(ctx, sc.Ref()); err == nil {
+		sc = fresh // the action, or someone while it ran, can have changed the schedule
 	}
 	runCount, maxRuns := sc.IntProp("runCount")+1, sc.IntProp("maxRuns")
 	enabled := sc.BoolProp("enabled") && (maxRuns <= 0 || runCount < maxRuns)
@@ -285,10 +293,17 @@ func (e *Engine) FireSchedule(ctx context.Context, sc domain.Record, now time.Ti
 		"runCount":   runCount,
 		"enabled":    enabled,
 		"lastRunAt":  now.UTC().Format(time.RFC3339),
-		"nextRunAt":  now.UTC().Add(time.Duration(intervalSec) * time.Second).Format(time.RFC3339),
+		"nextRunAt":  nextRunAt(sc, now).Format(time.RFC3339),
 		"lastStatus": lastStatus,
 	})
 	return lastStatus, execErr
+}
+
+func nextRunAt(sc domain.Record, now time.Time) time.Time {
+	if t, ok := dailyat.Next(sc.StringProp("atTime"), now); ok {
+		return t
+	}
+	return now.UTC().Add(time.Duration(cmp.Or(max(0, sc.IntProp("everySeconds")), 300)) * time.Second)
 }
 
 func (e *Engine) invoke(ctx context.Context, actionID string, args map[string]any) (any, error) {
