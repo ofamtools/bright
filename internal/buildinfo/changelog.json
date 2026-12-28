@@ -1,5 +1,87 @@
 [
 {
+  "version": "v0.3.175",
+  "date": "2026-12-27",
+  "summary": "[[Inspectable Side-Table Nouns]] with write-gated security tables, [[Declarative Nouns Page]], [[Unified Modal Frame]], and [[Unified Store Rules]] across workspace actions",
+  "changes": [
+    {
+      "text": "[[Inspectable Side-Table Nouns]] exposes all 11 side tables as nouns you can browse, filter, and link, and folds `history_run` and `summary_ask` into ordinary records",
+      "where": "Data ({page:data}), Nouns ({page:nouns}), or `bright record list --kind ai_call`",
+      "open": "data",
+      "look": "Open Data ({page:data}) or Nouns ({page:nouns}) and inspect `ai_call`, `summary_call`, `topic_sort`, `topic_call`, `source_read`, `source_detail`, `history_run`, `summary_ask`, `message_okay`, `message_check`, or `record_signal`.",
+      "expect": "All 11 side tables appear as inspectable nouns with readable labels and linked graph views, and `history_run` and `summary_ask` rows migrate into ordinary editable records on startup.",
+      "feature": "Side Tables"
+    },
+    {
+      "text": "[[Write-Gated Security Tables]] lets you read `message_okay`, `message_check`, and `record_signal` freely while blocking manual create, edit, or delete writes",
+      "where": "Data ({page:data}) on `message_okay`, `message_check`, or `record_signal`, or via `bright record`",
+      "open": "data",
+      "look": "Inspect a `message_okay`, `message_check`, or `record_signal` record on Data ({page:data}) or run `bright record create --kind message_okay`.",
+      "expect": "Reading and graph links work everywhere, while generic create, patch, delete, relink, or batch-archive writes are refused with a `write-gated` error so only their owning actions (such as `message.approve` and `message.let_through`) can write them.",
+      "feature": "Security"
+    },
+    {
+      "text": "[[Declarative Nouns Page]] renders Nouns ({page:nouns}) through the declarative JSON view engine while keeping its layout, sections, and shortcuts",
+      "where": "Nouns ({page:nouns})",
+      "open": "nouns",
+      "steps": [
+        {
+          "key": "l",
+          "does": "moves focus from the nouns list into the right-side detail sections (`LOOK & HOME`, `SHOWS UP ON`, `ACTIONS & BINDINGS`, `MISSING ACTIONS`)"
+        },
+        {
+          "key": "s",
+          "does": "toggles action sorting between with-keys-first and without-keys-first"
+        },
+        {
+          "key": "m",
+          "does": "cycles the mode filter (`all`, `normal`, `insert`, `filter`, `own`)"
+        },
+        {
+          "key": "esc",
+          "does": "returns focus from the right side back to the nouns list"
+        }
+      ],
+      "expect": "Nouns renders at full width right away, reloads once after edits without stale snapshots, updates wish ages, and keeps your section and position across reloads.",
+      "feature": "Nouns"
+    },
+    {
+      "text": "[[Unified Modal Frame]] draws overlays through one shared container using `ui.modal_width_pct` and `ui.modal_height_pct`, and moves form and dropdown updates to typed intents",
+      "where": "Command Palette (`:`), Contextual Actions (`;`), Help (`?`), and record edit forms (`e`)",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": ":",
+          "does": "opens the Command Palette inside the shared centered modal frame"
+        },
+        {
+          "key": "esc",
+          "does": "leaves filter typing and enters modal normal mode without closing"
+        },
+        {
+          "key": "[",
+          "does": "stays trapped inside the modal instead of switching the page underneath (`]` stays trapped too)"
+        },
+        {
+          "key": "esc",
+          "does": "closes the modal"
+        }
+      ],
+      "expect": "Command Palette, Contextual Actions, Help, and Indicators share consistent sizing, scroll badges, and key trapping, while forms and dropdown pickers update dependent fields and drill-down levels without synthetic `__form` or `__dropdown` records.",
+      "feature": "Modals & Forms"
+    },
+    {
+      "text": "[[Unified Store Rules]] routes workspace and element actions through store property rules so `before` and `after` rules fire consistently",
+      "where": "Data ({page:data}) on `rule` records and workspace actions (`schedule.toggle`, `pomodoro.start`, `page.update`, `link.attach_task`, `slack.reply`, `question.answer_batch`)",
+      "open": "data",
+      "look": "Create a `rule` on Data ({page:data}) for a `schedule`, `pomodoro`, `page`, `link`, `slack_message`, or `question` property, then run the matching action (such as `schedule.toggle`, `pomodoro.start`, `page.update`, or `link.attach_task`).",
+      "expect": "Matching `after` rules run and blocking `before` rules (`stopOnError: true`) cancel the write cleanly without leaving partial links; `task.add_subtask` also rejects a missing parent ID instead of creating a root task.",
+      "feature": "Rules"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.174",
   "date": "2026-12-27",
   "summary": "[[Shared Vim Copy Mode]] on `o-edit` motions and text objects, plus [[Editable Timestamps on Forms]] (`createdAt`, `updatedAt`)",
