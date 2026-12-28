@@ -260,3 +260,29 @@ func TestRowKeysActInNormalAndTypeInInsert(t *testing.T) {
 		t.Fatalf("after refresh rows = %+v at %d, want the same order and cursor", got, p.Facts(s).Cursor.At)
 	}
 }
+
+func TestEnteringFilterPutsCaretAtEndForEveryKey(t *testing.T) {
+	items := []Item{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}
+	s := snap{mode: "fuzzy"}
+	for _, key := range []string{"i", "a", "A", "/"} {
+		for _, leave := range []string{"esc", "enter"} {
+			p, press := open(Ask{Title: "Pick", Items: items, Insert: true})
+			for _, r := range "alp" {
+				p.Do(page.Type{Rune: r}, s)
+			}
+			press("insert", s, leave)
+			if p.Facts(s).Editing {
+				t.Fatalf("leave=%s: expected normal mode", leave)
+			}
+			press("normal", s, key)
+			f := p.Facts(s)
+			if !f.Editing || f.Caret != len("alp") {
+				t.Fatalf("leave=%s key=%s: editing=%v caret=%d, want true and %d", leave, key, f.Editing, f.Caret, len("alp"))
+			}
+			p.Do(page.Type{Rune: 'h'}, s)
+			if got := p.Facts(s).EditText; got != "alph" {
+				t.Fatalf("leave=%s key=%s: typing after re-enter gave %q, want %q", leave, key, got, "alph")
+			}
+		}
+	}
+}

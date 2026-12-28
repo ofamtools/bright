@@ -166,3 +166,28 @@ func TestDictationBankIsSearched(t *testing.T) {
 		t.Error("n searches among the media, where it is the next track")
 	}
 }
+
+func TestPaletteFilterEnterPutsCaretAtEndForEveryKey(t *testing.T) {
+	for _, key := range []string{"i", "a", "A", "/"} {
+		for _, leave := range []string{"esc", "enter"} {
+			h := newUI(t)
+			h.press(":")
+			h.text("alp")
+			h.press(leave)
+			if h.a.ui.isOverlayInsert() {
+				t.Fatalf("leave=%s: expected normal mode", leave)
+			}
+			h.press(key)
+			if !h.a.ui.isOverlayInsert() {
+				t.Fatalf("leave=%s key=%s: expected insert mode", leave, key)
+			}
+			if got := h.a.ui.overlayBuffer().Cursor(); got != len("alp") {
+				t.Fatalf("leave=%s key=%s: caret=%d, want %d", leave, key, got, len("alp"))
+			}
+			h.text("h")
+			if got := h.a.ui.overlayBuffer().String(); got != "alph" {
+				t.Fatalf("leave=%s key=%s: text=%q, want %q", leave, key, got, "alph")
+			}
+		}
+	}
+}
