@@ -51,12 +51,7 @@ func isProjectAssignableKind(kind string) bool {
 }
 
 func (d *Dispatcher) projectInheritPaneCwdEnabled(ctx context.Context) bool {
-	s, err := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: "project.inherit_pane_cwd"})
-	if err != nil {
-		return true
-	}
-	v := strings.ToLower(strings.TrimSpace(s.StringProp("value")))
-	return v != "false" && v != "0" && v != "no" && v != "off"
+	return settingBool(ctx, d.store, "project.inherit_pane_cwd", true)
 }
 
 func (d *Dispatcher) activeProjectSettingID(ctx context.Context) string {
@@ -142,18 +137,6 @@ func (d *Dispatcher) resolveInheritedProjects(ctx context.Context, explicit []st
 	return out
 }
 
-func (d *Dispatcher) recordSupportsProjectIDProp(ctx context.Context, rec domain.Record) bool {
-	if _, has := rec.Props["projectId"]; has {
-		return true
-	}
-	if nounRec, err := d.store.Get(ctx, domain.Ref{Kind: "noun", ID: rec.Kind}); err == nil {
-		if _, ok := nounRec.NounSchema().PropertySpec("projectId"); ok {
-			return true
-		}
-	}
-	return false
-}
-
 // applyInheritedProjects attaches rec to its resolved projects via `in_project` edges,
 // populates `projectId` if declared on the schema and empty, and inherits pane cwd into the project.
 func (d *Dispatcher) applyInheritedProjects(ctx context.Context, rec domain.Record, explicit []string, parentRefs ...domain.Ref) []string {
@@ -167,7 +150,7 @@ func (d *Dispatcher) applyInheritedProjects(ctx context.Context, rec domain.Reco
 	if len(projIDs) == 0 {
 		return nil
 	}
-	if rec.StringProp("projectId") == "" && d.recordSupportsProjectIDProp(ctx, rec) {
+	if rec.StringProp("projectId") == "" && d.recordSupportsProp(ctx, rec, "projectId") {
 		if updated, err := d.store.SetProperty(ctx, rec.Ref(), "projectId", projIDs[0]); err == nil {
 			rec = updated
 		}
@@ -435,13 +418,7 @@ func (d *Dispatcher) dispatchProjectAddContext(ctx context.Context, actionID str
 		if _, err := d.store.Relate(ctx, ref, EdgeInProject, proj.Ref(), nil); err != nil {
 			return Result{}, err
 		}
-		if ref.Kind == "dir" {
-			if p := target.StringProp("path"); p != "" {
-				_, _ = d.assignDirToProject(ctx, proj.Ref(), p, target.Title(), target.StringProp("description"), false)
-			}
-		} else if ref.Kind == "pane" {
-			d.inheritPaneCwdToProject(ctx, target, proj.Ref())
-		}
+		d.onAttachedToProject(ctx, ref, proj.Ref())
 		return Result{
 			ActionID: actionID,
 			Message:  fmt.Sprintf("Saved %s as context on %s", target.Title(), proj.Title()),
@@ -739,16 +716,11 @@ func (d *Dispatcher) dispatchProjectCapture(ctx context.Context, actionID string
 				continue
 			}
 			ref := domain.Ref{Kind: k, ID: id}
-			rec, gerr := d.store.Get(ctx, ref)
-			if gerr != nil {
+			if _, gerr := d.store.Get(ctx, ref); gerr != nil {
 				continue
 			}
 			if _, err := d.store.Relate(ctx, ref, EdgeInProject, proj.Ref(), nil); err == nil {
-				if ref.Kind == "pane" {
-					d.inheritPaneCwdToProject(ctx, rec, proj.Ref())
-				} else if ref.Kind == "dir" && rec.StringProp("path") != "" {
-					_, _ = d.assignDirToProject(ctx, proj.Ref(), rec.StringProp("path"), rec.Title(), rec.StringProp("description"), false)
-				}
+				d.onAttachedToProject(ctx, ref, proj.Ref())
 				added = append(added, ref.String())
 			}
 
@@ -767,11 +739,7 @@ func (d *Dispatcher) dispatchProjectCapture(ctx context.Context, actionID string
 			}
 			if propName == "id" {
 				if _, err := d.store.Relate(ctx, ref, EdgeInProject, proj.Ref(), nil); err == nil {
-					if ref.Kind == "pane" {
-						d.inheritPaneCwdToProject(ctx, rec, proj.Ref())
-					} else if ref.Kind == "dir" && rec.StringProp("path") != "" {
-						_, _ = d.assignDirToProject(ctx, proj.Ref(), rec.StringProp("path"), rec.Title(), rec.StringProp("description"), false)
-					}
+					d.onAttachedToProject(ctx, ref, proj.Ref())
 					added = append(added, ref.String())
 				}
 				continue

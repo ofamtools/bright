@@ -17,41 +17,24 @@ import (
 func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID string, args map[string]any) (Result, bool, error) {
 	switch actionID {
 	case "command.create":
-		title := strings.TrimSpace(strArg(args, "title"))
-		cmdText := strings.TrimSpace(strArg(args, "command"))
+		title, cmdText := strings.TrimSpace(strArg(args, "title")), strings.TrimSpace(strArg(args, "command"))
 		if title == "" {
 			return Result{}, true, errors.New("title is required")
 		}
 		if cmdText == "" {
 			return Result{}, true, errors.New("command is required")
 		}
-		props := map[string]any{
-			"title":   title,
-			"command": cmdText,
-			"starred": boolArg(args, "starred", false),
-		}
-		if cwd := strings.TrimSpace(strArg(args, "cwd")); cwd != "" {
-			props["cwd"] = cwd
-		}
-		if desc := strings.TrimSpace(strArg(args, "description")); desc != "" {
-			props["description"] = desc
-		}
-		taskID := strings.TrimSpace(strArg(args, "taskId"))
-		if taskID != "" {
-			props["taskId"] = taskID
-		}
-		projectID := strings.TrimSpace(strArg(args, "projectId"))
-		if projectID != "" {
-			props["projectId"] = projectID
-		}
+		props := map[string]any{"title": title, "command": cmdText, "starred": boolArg(args, "starred", false)}
+		copyNonEmptyArgs(props, args, "cwd", "description", "taskId", "projectId")
 		rec, err := d.store.Create(ctx, "command", "", props)
 		if err != nil {
 			return Result{}, true, err
 		}
+		taskID := strings.TrimSpace(strArg(args, "taskId"))
 		if taskID != "" {
 			_, _ = d.store.Relate(ctx, rec.Ref(), "attached_to", domain.Ref{Kind: "task", ID: taskID}, nil)
 		}
-		d.applyInheritedProjects(ctx, rec, parseStringListArg(projectID), domain.Ref{Kind: "task", ID: taskID})
+		d.applyInheritedProjects(ctx, rec, parseStringListArg(strArg(args, "projectId")), domain.Ref{Kind: "task", ID: taskID})
 		if fresh, ferr := d.store.Get(ctx, rec.Ref()); ferr == nil {
 			rec = fresh
 		}
@@ -63,16 +46,9 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 			return Result{}, true, err
 		}
 		starredOnly := actionID == "command.pick" || boolArg(args, "starredOnly", false)
-		out := make([]domain.Record, 0, len(recs))
-		for _, rec := range recs {
-			if rec.BoolProp("archived") {
-				continue
-			}
-			if starredOnly && !rec.BoolProp("starred") {
-				continue
-			}
-			out = append(out, rec)
-		}
+		out := slices.DeleteFunc(recs, func(rec domain.Record) bool {
+			return rec.BoolProp("archived") || (starredOnly && !rec.BoolProp("starred"))
+		})
 		return Result{ActionID: actionID, Message: fmt.Sprintf("%d command(s)", len(out)), Data: out}, true, nil
 
 	case "command.run":
@@ -88,24 +64,18 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 		if cmdText == "" {
 			return Result{}, true, fmt.Errorf("command %q has empty command text", rec.Title())
 		}
-		runArgs := map[string]any{
-			"command": cmdText,
-			"title":   rec.Title(),
+		runArgs := map[string]any{"command": cmdText, "title": rec.Title()}
+		for _, k := range []string{"cwd", "taskId", "projectId"} {
+			if v := cmp.Or(strings.TrimSpace(strArg(args, k)), strings.TrimSpace(rec.StringProp(k))); v != "" {
+				runArgs[k] = v
+			}
 		}
-		if cwd := cmp.Or(strings.TrimSpace(strArg(args, "cwd")), strings.TrimSpace(rec.StringProp("cwd"))); cwd != "" {
-			runArgs["cwd"] = cwd
+		if runArgs["projectId"] == nil {
+			if pids := d.projectsOfRecord(ctx, rec.Ref()); len(pids) > 0 {
+				runArgs["projectId"] = pids[0]
+			}
 		}
-		if taskID := cmp.Or(strings.TrimSpace(strArg(args, "taskId")), strings.TrimSpace(rec.StringProp("taskId"))); taskID != "" {
-			runArgs["taskId"] = taskID
-		}
-		if projectID := cmp.Or(strings.TrimSpace(strArg(args, "projectId")), strings.TrimSpace(rec.StringProp("projectId"))); projectID != "" {
-			runArgs["projectId"] = projectID
-		} else if pids := d.projectsOfRecord(ctx, rec.Ref()); len(pids) > 0 {
-			runArgs["projectId"] = pids[0]
-		}
-		if parentID := strings.TrimSpace(strArg(args, "parentId")); parentID != "" {
-			runArgs["parentId"] = parentID
-		}
+		copyNonEmptyArgs(runArgs, args, "parentId")
 		res, err := d.Execute(ctx, "pane.run_shell", runArgs)
 		if err != nil {
 			return Result{}, true, err
@@ -129,36 +99,23 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 		if pageKind != "markdown" && pageKind != "blocks" {
 			return Result{}, true, fmt.Errorf("unsupported page kind %q (expected markdown or blocks)", pageKind)
 		}
-		props := map[string]any{
-			"title":    title,
-			"pageKind": pageKind,
-			"body":     strArg(args, "body"),
-		}
-		// A page that is written again under its slug keeps its summary and its pin.
-		if summary := strings.TrimSpace(strArg(args, "summary")); summary != "" {
-			props["summary"] = summary
-		}
+		props := map[string]any{"title": title, "pageKind": pageKind, "body": strArg(args, "body")}
+		copyNonEmptyArgs(props, args, "summary", "slug", "projectId")
 		if _, has := args["pinned"]; has {
 			props["pinned"] = boolArg(args, "pinned", false)
 		}
 		if rawBlocks, has := args["blocks"]; has && rawBlocks != nil {
 			props["blocks"] = parseBlocksArg(rawBlocks)
 		}
-		slug := strings.TrimSpace(strArg(args, "slug"))
-		if slug != "" {
-			props["slug"] = slug
-		}
 		taskID := cmp.Or(strings.TrimSpace(strArg(args, "taskId")), strings.TrimSpace(os.Getenv("BRIGHT_TASK_ID")))
 		if taskID != "" {
 			props["taskId"] = taskID
-		}
-		if projectID := strings.TrimSpace(strArg(args, "projectId")); projectID != "" {
-			props["projectId"] = projectID
 		}
 		paneID := cmp.Or(strings.TrimSpace(strArg(args, "paneId")), strings.TrimSpace(os.Getenv("BRIGHT_PANE_ID")))
 		if paneID != "" {
 			props["paneId"] = paneID
 		}
+		slug := strings.TrimSpace(strArg(args, "slug"))
 		var (
 			rec domain.Record
 			err error
@@ -178,10 +135,7 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 			_, _ = d.store.Relate(ctx, rec.Ref(), "produced_by", domain.Ref{Kind: "pane", ID: paneID}, nil)
 			d.relatePaneArtifact(ctx, paneID, rec.Ref())
 		}
-		d.applyInheritedProjects(ctx, rec, parseStringListArg(args["projectId"]),
-			domain.Ref{Kind: "task", ID: taskID},
-			domain.Ref{Kind: "pane", ID: paneID},
-		)
+		d.applyInheritedProjects(ctx, rec, parseStringListArg(args["projectId"]), domain.Ref{Kind: "task", ID: taskID}, domain.Ref{Kind: "pane", ID: paneID})
 		if fresh, ferr := d.store.Get(ctx, rec.Ref()); ferr == nil {
 			rec = fresh
 		}
@@ -209,7 +163,7 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 				patch[k] = boolArg(args, k, false)
 			}
 		}
-		rec, err := d.store.Patch(ctx, domain.Ref{Kind: "page", ID: id}, patch)
+		rec, err := d.patchWithRules(ctx, domain.Ref{Kind: "page", ID: id}, patch)
 		if err != nil {
 			return Result{}, true, err
 		}
@@ -220,25 +174,12 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 		if err != nil {
 			return Result{}, true, err
 		}
-		taskFilter := strings.TrimSpace(strArg(args, "taskId"))
-		projFilter := strings.TrimSpace(strArg(args, "projectId"))
-		pinnedOnly := boolArg(args, "pinnedOnly", false)
-		out := make([]domain.Record, 0, len(recs))
-		for _, rec := range recs {
-			if rec.BoolProp("archived") {
-				continue
-			}
-			if pinnedOnly && !rec.BoolProp("pinned") {
-				continue
-			}
-			if taskFilter != "" && rec.StringProp("taskId") != taskFilter {
-				continue
-			}
-			if projFilter != "" && rec.StringProp("projectId") != projFilter {
-				continue
-			}
-			out = append(out, rec)
-		}
+		taskFilter, projFilter, pinnedOnly := strings.TrimSpace(strArg(args, "taskId")), strings.TrimSpace(strArg(args, "projectId")), boolArg(args, "pinnedOnly", false)
+		out := slices.DeleteFunc(recs, func(rec domain.Record) bool {
+			return rec.BoolProp("archived") || (pinnedOnly && !rec.BoolProp("pinned")) ||
+				(taskFilter != "" && rec.StringProp("taskId") != taskFilter) ||
+				(projFilter != "" && rec.StringProp("projectId") != projFilter)
+		})
 		return Result{ActionID: actionID, Message: fmt.Sprintf("%d page(s)", len(out)), Data: out}, true, nil
 
 	case "page.open":
@@ -292,23 +233,22 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 		} else if !slices.Contains(domain.Templates(), next) {
 			return Result{}, true, fmt.Errorf("there is no template %q. Possible: %s", next, strings.Join(domain.Templates(), ", "))
 		}
-		after, err := d.store.SetProperty(ctx, rec.Ref(), domain.TemplateProp, next)
+		after, err := d.setPropertyWithRules(ctx, rec.Ref(), domain.TemplateProp, next)
 		if err != nil {
 			return Result{}, true, err
 		}
 		return Result{ActionID: actionID, Message: rec.Title() + " has the template " + next, Done: after}, true, nil
 
 	case "web.open":
-		url := strings.TrimSpace(strArg(args, "url"))
-		if url == "" && d.mux != nil {
-			type webURLProvider interface{ WebURL() string }
-			if wp, ok := d.mux.(webURLProvider); ok {
-				url = strings.TrimSpace(wp.WebURL())
+		u := strings.TrimSpace(strArg(args, "url"))
+		if u == "" && d.mux != nil {
+			if wp, ok := d.mux.(interface{ WebURL() string }); ok {
+				u = strings.TrimSpace(wp.WebURL())
 			}
 		}
-		if url != "" {
-			openExternalAsync(url)
-			return Result{ActionID: actionID, Message: "Opened Web UI -> " + url, Done: map[string]any{"url": url}, UIEffect: "web.open"}, true, nil
+		if u != "" {
+			openExternalAsync(u)
+			return Result{ActionID: actionID, Message: "Opened Web UI -> " + u, Done: map[string]any{"url": u}, UIEffect: "web.open"}, true, nil
 		}
 		return Result{ActionID: actionID, Message: "Web UI not running (run `bright web open` or `bright web serve`)", UIEffect: "web.open"}, true, nil
 
@@ -317,25 +257,13 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 		if title == "" {
 			return Result{}, true, errors.New("title is required")
 		}
-		every := intArg(args, "everySeconds")
-		if every <= 0 {
-			every = 300
-		}
-		harness := strArg(args, "harness")
-		if harness == "" {
-			harness = d.store.DefaultHarness(ctx)
-		}
+		every := cmp.Or(max(0, intArg(args, "everySeconds")), 300)
+		harness := cmp.Or(strArg(args, "harness"), d.store.DefaultHarness(ctx))
 		rec, err := d.store.Create(ctx, "schedule", "", map[string]any{
-			"title":        title,
-			"enabled":      boolArg(args, "enabled", true),
-			"everySeconds": every,
-			"maxRuns":      intArg(args, "maxRuns"),
-			"runCount":     0,
-			"action":       strArg(args, "action"),
-			"harness":      harness,
-			"prompt":       strArg(args, "prompt"),
-			"taskId":       strArg(args, "taskId"),
-			"nextRunAt":    time.Now().UTC().Add(time.Duration(every) * time.Second).Format(time.RFC3339),
+			"title": title, "enabled": boolArg(args, "enabled", true), "everySeconds": every,
+			"maxRuns": intArg(args, "maxRuns"), "runCount": 0, "action": strArg(args, "action"),
+			"harness": harness, "prompt": strArg(args, "prompt"), "taskId": strArg(args, "taskId"),
+			"nextRunAt": time.Now().UTC().Add(time.Duration(every) * time.Second).Format(time.RFC3339),
 		})
 		if err != nil {
 			return Result{}, true, err
@@ -352,21 +280,17 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 		next := !rec.BoolProp("enabled")
 		patch := map[string]any{"enabled": next}
 		if next && rec.StringProp("nextRunAt") == "" {
-			every := rec.IntProp("everySeconds")
-			if every <= 0 {
-				every = 300
-			}
+			every := cmp.Or(max(0, rec.IntProp("everySeconds")), 300)
 			patch["nextRunAt"] = time.Now().UTC().Add(time.Duration(every) * time.Second).Format(time.RFC3339)
 		}
-		updated, err := d.store.Patch(ctx, ref, patch)
+		updated, err := d.patchWithRules(ctx, ref, patch)
 		if err != nil {
 			return Result{}, true, err
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Schedule %s enabled=%v", rec.Title(), next), Done: updated}, true, nil
 
 	case "schedule.run_now":
-		ref := domain.Ref{Kind: "schedule", ID: strArg(args, "id")}
-		rec, err := d.store.Get(ctx, ref)
+		rec, err := d.store.Get(ctx, domain.Ref{Kind: "schedule", ID: strArg(args, "id")})
 		if err != nil {
 			return Result{}, true, err
 		}
@@ -382,123 +306,83 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Triggered %s -> %s", rec.Title(), st)}, true, nil
 
-	case "pomodoro.start":
-		res, err := d.updatePomodoro(ctx, strArg(args, "id"), "focus")
+	case "pomodoro.start", "pomodoro.pause", "pomodoro.stop", "pomodoro.reset", "pomodoro.toggle", "pomodoro.pick":
+		res, err := d.dispatchPomodoro(ctx, actionID, args)
 		return res, true, err
-	case "pomodoro.pause":
-		res, err := d.updatePomodoro(ctx, strArg(args, "id"), "paused")
-		return res, true, err
-	case "pomodoro.stop":
-		res, err := d.updatePomodoro(ctx, strArg(args, "id"), "stopped")
-		return res, true, err
-	case "pomodoro.reset":
-		res, err := d.updatePomodoro(ctx, strArg(args, "id"), "reset")
-		return res, true, err
-	case "pomodoro.toggle":
-		rec, err := d.resolvePomodoro(ctx, strArg(args, "id"))
-		if err != nil {
-			return Result{}, true, err
-		}
-		st := rec.StringProp("state")
-		if st == "focus" || st == "break" {
-			res, err := d.updatePomodoro(ctx, rec.ID, "paused")
-			return res, true, err
-		}
-		res, err := d.updatePomodoro(ctx, rec.ID, "focus")
-		return res, true, err
-
-	case "pomodoro.pick":
-		id := strArg(args, "id")
-		if id == "" {
-			id = "pomo-default"
-		}
-		state := strArg(args, "state")
-		if state == "" {
-			return Result{ActionID: actionID, Message: "Open Pomodoro picker", UIEffect: actionID, Meta: args}, true, nil
-		}
-		rec, err := d.store.Get(ctx, domain.Ref{Kind: "pomodoro", ID: id})
-		if err != nil {
-			return Result{}, true, err
-		}
-		patch := map[string]any{"state": state}
-		switch state {
-		case "focus":
-			mins := rec.IntProp("focusMinutes")
-			if mins <= 0 {
-				mins = 25
-			}
-			if rec.IntProp("remainingSec") <= 0 || rec.StringProp("state") == "stopped" || rec.StringProp("state") == "break" {
-				patch["remainingSec"] = mins * 60
-			}
-		case "break":
-			mins := rec.IntProp("breakMinutes")
-			if mins <= 0 {
-				mins = 5
-			}
-			patch["remainingSec"] = mins * 60
-		case "stopped":
-			mins := rec.IntProp("focusMinutes")
-			if mins <= 0 {
-				mins = 25
-			}
-			patch["remainingSec"] = mins * 60
-		}
-		updated, err := d.store.Patch(ctx, rec.Ref(), patch)
-		if err != nil {
-			return Result{}, true, err
-		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Pomodoro %s -> %s", updated.Title(), state), Done: updated}, true, nil
 	}
 	return Result{}, false, nil
 }
 
-func (d *Dispatcher) resolvePomodoro(ctx context.Context, id string) (domain.Record, error) {
-	if id != "" {
-		if rec, err := d.store.Get(ctx, domain.Ref{Kind: "pomodoro", ID: id}); err == nil {
-			return rec, nil
+func (d *Dispatcher) dispatchPomodoro(ctx context.Context, actionID string, args map[string]any) (Result, error) {
+	id := strArg(args, "id")
+	if actionID == "pomodoro.pick" {
+		state := strArg(args, "state")
+		if state == "" {
+			return Result{ActionID: actionID, Message: "Open Pomodoro picker", UIEffect: actionID, Meta: args}, nil
 		}
+		rec, err := d.store.Get(ctx, domain.Ref{Kind: "pomodoro", ID: cmp.Or(id, "pomo-default")})
+		if err != nil {
+			return Result{}, err
+		}
+		return d.applyPomodoroState(ctx, actionID, rec, state)
 	}
-	if rec, err := d.store.Get(ctx, domain.Ref{Kind: "pomodoro", ID: "pomo-default"}); err == nil {
-		return rec, nil
-	}
-	list, err := d.store.List(ctx, domain.Query{Kind: "pomodoro", Limit: 1})
-	if err == nil && len(list) > 0 {
-		return list[0], nil
-	}
-	return domain.Record{}, errors.New("no pomodoro timer configured")
-}
-
-func (d *Dispatcher) updatePomodoro(ctx context.Context, id, target string) (Result, error) {
 	rec, err := d.resolvePomodoro(ctx, id)
 	if err != nil {
 		return Result{}, err
 	}
-	ref := rec.Ref()
-	mins := rec.IntProp("focusMinutes")
-	if mins <= 0 {
-		mins = 25
+	target := map[string]string{
+		"pomodoro.start": "focus",
+		"pomodoro.pause": "paused",
+		"pomodoro.stop":  "stopped",
+		"pomodoro.reset": "reset",
+	}[actionID]
+	if actionID == "pomodoro.toggle" {
+		if st := rec.StringProp("state"); st == "focus" || st == "break" {
+			target = "paused"
+		} else {
+			target = "focus"
+		}
 	}
-	patch := map[string]any{}
+	return d.applyPomodoroState(ctx, "pomodoro."+target, rec, target)
+}
+
+func (d *Dispatcher) applyPomodoroState(ctx context.Context, actionID string, rec domain.Record, target string) (Result, error) {
+	focusMins := cmp.Or(max(0, rec.IntProp("focusMinutes")), 25)
+	breakMins := cmp.Or(max(0, rec.IntProp("breakMinutes")), 5)
+	state := target
+	if target == "reset" {
+		state = "stopped"
+	}
+	patch := map[string]any{"state": state}
 	switch target {
 	case "focus":
-		patch["state"] = "focus"
-		if rec.IntProp("remainingSec") <= 0 || rec.StringProp("state") == "stopped" {
-			patch["remainingSec"] = mins * 60
+		if rec.IntProp("remainingSec") <= 0 || rec.StringProp("state") == "stopped" || rec.StringProp("state") == "break" {
+			patch["remainingSec"] = focusMins * 60
 		}
-	case "paused":
-		patch["state"] = "paused"
-	case "stopped":
-		patch["state"] = "stopped"
-		patch["remainingSec"] = mins * 60
-	case "reset":
-		patch["state"] = "stopped"
-		patch["remainingSec"] = mins * 60
+	case "break":
+		patch["remainingSec"] = breakMins * 60
+	case "stopped", "reset":
+		patch["remainingSec"] = focusMins * 60
 	}
-	updated, err := d.store.Patch(ctx, ref, patch)
+	updated, err := d.patchWithRules(ctx, rec.Ref(), patch)
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{ActionID: "pomodoro." + target, Message: fmt.Sprintf("Pomodoro %s -> %s", updated.Title(), updated.StringProp("state")), Done: updated}, nil
+	return Result{ActionID: actionID, Message: fmt.Sprintf("Pomodoro %s -> %s", updated.Title(), updated.StringProp("state")), Done: updated}, nil
+}
+
+func (d *Dispatcher) resolvePomodoro(ctx context.Context, id string) (domain.Record, error) {
+	for _, cand := range []string{id, "pomo-default"} {
+		if cand != "" {
+			if rec, err := d.store.Get(ctx, domain.Ref{Kind: "pomodoro", ID: cand}); err == nil {
+				return rec, nil
+			}
+		}
+	}
+	if list, err := d.store.List(ctx, domain.Query{Kind: "pomodoro", Limit: 1}); err == nil && len(list) > 0 {
+		return list[0], nil
+	}
+	return domain.Record{}, errors.New("no pomodoro timer configured")
 }
 
 func parseBlocksArg(raw any) any {

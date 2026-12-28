@@ -12,12 +12,12 @@ import (
 )
 
 func (d *Dispatcher) dispatchFileAction(ctx context.Context, actionID string, args map[string]any) (Result, bool, error) {
-	switch actionID {
-	case "file.track", "dir.track":
-		kind := "file"
-		if actionID == "dir.track" {
-			kind = "dir"
-		}
+	kind, verb, ok := strings.Cut(actionID, ".")
+	if !ok || (kind != "file" && kind != "dir") {
+		return Result{}, false, nil
+	}
+	switch verb {
+	case "track":
 		rawPath := strArg(args, "path")
 		if rawPath == "" {
 			return Result{}, true, errors.New("path is required")
@@ -28,30 +28,21 @@ func (d *Dispatcher) dispatchFileAction(ctx context.Context, actionID string, ar
 		if err != nil {
 			return Result{}, true, err
 		}
-		verb := "Tracked"
+		label := "Tracked"
 		if hasMarked {
 			if marked {
-				verb = "Marked & tracked"
+				label = "Marked & tracked"
 			} else {
-				verb = "Unmarked"
+				label = "Unmarked"
 			}
 		}
-		return Result{
-			ActionID: actionID,
-			Message:  fmt.Sprintf("%s %s %s", verb, rec.Kind, rec.StringProp("basename")),
-			Done:     rec,
-		}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("%s %s %s", label, rec.Kind, rec.StringProp("basename")), Done: rec}, true, nil
 
-	case "file.open_bright", "dir.open_bright":
-		kind := "file"
-		if actionID == "dir.open_bright" {
-			kind = "dir"
-		}
-		fullPath, existing, err := d.resolveFSPath(ctx, kind, args)
+	case "open_bright":
+		fullPath, rec, err := d.resolveFSPath(ctx, kind, args)
 		if err != nil {
 			return Result{}, true, err
 		}
-		rec := existing
 		if rec.Ref().IsZero() {
 			info, statErr := os.Stat(fullPath)
 			if statErr != nil {
@@ -59,111 +50,46 @@ func (d *Dispatcher) dispatchFileAction(ctx context.Context, actionID string, ar
 			}
 			rec = domain.BuildFSRecord(fullPath, kind == "dir", info, nil)
 		}
-		return Result{
-			ActionID: actionID,
-			Message:  fmt.Sprintf("Opened %s in Bright: %s", rec.Kind, rec.StringProp("basename")),
-			Done:     rec,
-			UIEffect: "record.show",
-		}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Opened %s in Bright: %s", rec.Kind, rec.StringProp("basename")), Done: rec, UIEffect: "record.show"}, true, nil
 
-	case "dir.open_files":
+	case "open_files":
+		if kind != "dir" {
+			return Result{}, false, nil
+		}
 		fullPath, existing, err := d.resolveFSPath(ctx, "dir", args)
 		if err != nil {
 			return Result{}, true, err
 		}
-		data := any(fullPath)
+		var data any = fullPath
 		if !existing.Ref().IsZero() {
 			data = existing
 		}
-		return Result{
-			ActionID: actionID,
-			Message:  "Opened in Files: " + fullPath,
-			Done:     data,
-			UIEffect: "files.open_dir",
-			Meta:     map[string]any{"path": fullPath},
-		}, true, nil
+		return Result{ActionID: actionID, Message: "Opened in Files: " + fullPath, Done: data, UIEffect: "files.open_dir", Meta: map[string]any{"path": fullPath}}, true, nil
 
-	case "file.open_os", "dir.open_os":
-		kind := "file"
-		if actionID == "dir.open_os" {
-			kind = "dir"
-		}
+	case "open_os", "reveal", "copy_path", "copy_dirname", "copy_basename":
 		fullPath, _, err := d.resolveFSPath(ctx, kind, args)
 		if err != nil {
 			return Result{}, true, err
 		}
-		openOSAsync(fullPath)
-		return Result{
-			ActionID: actionID,
-			Message:  "Opened in OS: " + fullPath,
-			Done:     fullPath,
-		}, true, nil
-
-	case "file.reveal", "dir.reveal":
-		kind := "file"
-		if actionID == "dir.reveal" {
-			kind = "dir"
+		_, dirName, baseName, _ := domain.FSPathParts(fullPath, kind == "dir")
+		val, prefix := fullPath, "Copied path: "
+		switch verb {
+		case "open_os":
+			openOSAsync(fullPath)
+			prefix = "Opened in OS: "
+		case "reveal":
+			revealExternalAsync(fullPath)
+			prefix = "Revealed in OS: "
+		case "copy_path":
+			copyClipboardAsync(fullPath)
+		case "copy_dirname":
+			val, prefix = dirName, "Copied dirname: "
+			copyClipboardAsync(val)
+		case "copy_basename":
+			val, prefix = baseName, "Copied basename: "
+			copyClipboardAsync(val)
 		}
-		fullPath, _, err := d.resolveFSPath(ctx, kind, args)
-		if err != nil {
-			return Result{}, true, err
-		}
-		revealExternalAsync(fullPath)
-		return Result{
-			ActionID: actionID,
-			Message:  "Revealed in OS: " + fullPath,
-			Done:     fullPath,
-		}, true, nil
-
-	case "file.copy_path", "dir.copy_path":
-		kind := "file"
-		if actionID == "dir.copy_path" {
-			kind = "dir"
-		}
-		fullPath, _, err := d.resolveFSPath(ctx, kind, args)
-		if err != nil {
-			return Result{}, true, err
-		}
-		copyClipboardAsync(fullPath)
-		return Result{
-			ActionID: actionID,
-			Message:  "Copied path: " + fullPath,
-			Done:     fullPath,
-		}, true, nil
-
-	case "file.copy_dirname", "dir.copy_dirname":
-		kind := "file"
-		if actionID == "dir.copy_dirname" {
-			kind = "dir"
-		}
-		fullPath, _, err := d.resolveFSPath(ctx, kind, args)
-		if err != nil {
-			return Result{}, true, err
-		}
-		_, dirName, _, _ := domain.FSPathParts(fullPath, kind == "dir")
-		copyClipboardAsync(dirName)
-		return Result{
-			ActionID: actionID,
-			Message:  "Copied dirname: " + dirName,
-			Done:     dirName,
-		}, true, nil
-
-	case "file.copy_basename", "dir.copy_basename":
-		kind := "file"
-		if actionID == "dir.copy_basename" {
-			kind = "dir"
-		}
-		fullPath, _, err := d.resolveFSPath(ctx, kind, args)
-		if err != nil {
-			return Result{}, true, err
-		}
-		_, _, baseName, _ := domain.FSPathParts(fullPath, kind == "dir")
-		copyClipboardAsync(baseName)
-		return Result{
-			ActionID: actionID,
-			Message:  "Copied basename: " + baseName,
-			Done:     baseName,
-		}, true, nil
+		return Result{ActionID: actionID, Message: prefix + val, Done: val}, true, nil
 	}
 	return Result{}, false, nil
 }
@@ -189,11 +115,9 @@ func (d *Dispatcher) resolveFSPath(ctx context.Context, kind string, args map[st
 	if rawPath == "" {
 		return "", domain.Record{}, errors.New("id or path is required")
 	}
-	var recID string
+	recID := domain.FileRecordID(rawPath)
 	if kind == "dir" {
 		recID = domain.DirRecordID(rawPath)
-	} else {
-		recID = domain.FileRecordID(rawPath)
 	}
 	if rec, err := d.store.Get(ctx, domain.Ref{Kind: kind, ID: recID}); err == nil {
 		return rawPath, rec, nil
@@ -210,28 +134,25 @@ func (d *Dispatcher) trackFSPath(ctx context.Context, kind, rawPath string, hasM
 	isDir := kind == "dir"
 	if statErr == nil {
 		isDir = info.IsDir()
+		kind = "file"
 		if isDir {
 			kind = "dir"
-		} else {
-			kind = "file"
 		}
 	}
 	id := domain.FileRecordID(cleanPath)
 	if isDir {
 		id = domain.DirRecordID(cleanPath)
 	}
-
 	props := domain.FSRecordProps(cleanPath, isDir, info)
-	existing, getErr := d.store.Get(ctx, domain.Ref{Kind: kind, ID: id})
-	if getErr == nil {
-		if existingTitle := strings.TrimSpace(existing.StringProp("title")); existingTitle != "" {
-			props["title"] = existingTitle
+	if existing, err := d.store.Get(ctx, domain.Ref{Kind: kind, ID: id}); err == nil {
+		if t := strings.TrimSpace(existing.StringProp("title")); t != "" {
+			props["title"] = t
 		}
-		if existingDesc := strings.TrimSpace(existing.StringProp("description")); existingDesc != "" && desc == "" {
-			desc = existingDesc
+		if d0 := strings.TrimSpace(existing.StringProp("description")); d0 != "" && desc == "" {
+			desc = d0
 		}
-		if existingProj := strings.TrimSpace(existing.StringProp("projectId")); existingProj != "" && projectID == "" {
-			projectID = existingProj
+		if p0 := strings.TrimSpace(existing.StringProp("projectId")); p0 != "" && projectID == "" {
+			projectID = p0
 		}
 		if !hasMarked {
 			props["marked"] = existing.BoolProp("marked")
@@ -249,12 +170,9 @@ func (d *Dispatcher) trackFSPath(ctx context.Context, kind, rawPath string, hasM
 		props["projectId"] = projectID
 	}
 
-	// Link tracked files to their tracked parent directory when one exists.
 	var parentDirRef domain.Ref
 	if !isDir {
-		parentPath := filepath.Dir(cleanPath)
-		parentID := domain.DirRecordID(parentPath)
-		if parentRec, err := d.store.Get(ctx, domain.Ref{Kind: "dir", ID: parentID}); err == nil {
+		if parentRec, err := d.store.Get(ctx, domain.Ref{Kind: "dir", ID: domain.DirRecordID(filepath.Dir(cleanPath))}); err == nil {
 			props["dirId"] = parentRec.ID
 			parentDirRef = parentRec.Ref()
 			if projectID == "" {
@@ -265,7 +183,6 @@ func (d *Dispatcher) trackFSPath(ctx context.Context, kind, rawPath string, hasM
 			}
 		}
 	}
-
 	rec, err := d.store.Upsert(ctx, kind, id, props)
 	if err != nil {
 		return domain.Record{}, err

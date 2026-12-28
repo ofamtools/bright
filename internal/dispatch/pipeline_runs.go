@@ -6,13 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"bright/internal/domain"
 	"bright/internal/pipeline"
 )
 
-// valuesArg are the values for a run. A text that is no JSON object is an error, not no values.
 func valuesArg(args map[string]any) (map[string]any, error) {
 	values := jsonMapArg(args, "values")
 	if raw, given := args["values"]; len(values) == 0 && given && raw != nil {
@@ -33,19 +33,70 @@ func (d *Dispatcher) startPipeline(ctx context.Context, req pipeline.RunRequest)
 	return d.pipeline.RunForTask(ctx, req.PipelineID, req.TaskID)
 }
 
+func (d *Dispatcher) findRunByStatuses(ctx context.Context, explicitID string, limit int, statuses ...string) string {
+	if explicitID != "" {
+		return explicitID
+	}
+	if runs, err := d.store.List(ctx, domain.Query{Kind: "run", Limit: limit}); err == nil {
+		for _, r := range runs {
+			if len(statuses) == 0 || slices.Contains(statuses, r.StringProp("status")) {
+				return r.ID
+			}
+		}
+	}
+	return ""
+}
+
+func (d *Dispatcher) controlPipelinePause(ctx context.Context, actionID string, args map[string]any, pause bool) (Result, error) {
+	wantStatuses := []string{"paused"}
+	emptyErr, verb, nextStatus, summary := "no paused pipeline run to resume", "Resumed", "running", "Resumed pipeline run..."
+	if pause {
+		wantStatuses = []string{"running", "needs_input", "queued"}
+		emptyErr, verb, nextStatus, summary = "no active pipeline run to pause", "Paused", "paused", "Paused — press P or run pipeline.resume to continue"
+	}
+	runID := d.findRunByStatuses(ctx, strArg(args, "runId"), 20, wantStatuses...)
+	if runID == "" {
+		return Result{}, errors.New(emptyErr)
+	}
+	handled := false
+	if pauser, ok := d.pipeline.(pipeline.Pauser); ok && pauser != nil {
+		if pause {
+			handled = pauser.Pause(runID)
+		} else {
+			handled = pauser.Resume(runID)
+		}
+	}
+	runRec, err := d.store.Get(ctx, domain.Ref{Kind: "run", ID: runID})
+	if err != nil {
+		if handled {
+			return Result{ActionID: actionID, Message: verb + " pipeline run " + runID}, nil
+		}
+		return Result{}, err
+	}
+	if !handled {
+		st := runRec.StringProp("status")
+		if pause {
+			if !slices.Contains([]string{"running", "needs_input", "queued", "paused"}, st) {
+				return Result{}, fmt.Errorf("run %s cannot be paused from status %q", runID, st)
+			}
+		} else if st != "paused" {
+			return Result{}, fmt.Errorf("run %s is not paused (status=%q)", runID, st)
+		}
+		if st != nextStatus {
+			runRec, err = d.store.Patch(ctx, runRec.Ref(), map[string]any{"status": nextStatus, "summary": summary})
+			if err != nil {
+				return Result{}, err
+			}
+		}
+	}
+	return Result{ActionID: actionID, Message: verb + " pipeline run " + runID, Done: runRec}, nil
+}
+
 // dispatchPipelineRuns starts, stops and shows the runs of pipelines.
 func (d *Dispatcher) dispatchPipelineRuns(ctx context.Context, actionID string, args map[string]any) (Result, bool, error) {
 	switch actionID {
-	case "pipeline.list":
-		recs, err := d.store.List(ctx, domain.Query{Kind: "pipeline"})
-		if err != nil {
-			return Result{}, true, err
-		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("%d pipeline(s)", len(recs)), Data: recs}, true, nil
-
 	case "pipeline.run":
-		id := strArg(args, "id")
-		taskID := strArg(args, "taskId")
+		id, taskID := strArg(args, "id"), strArg(args, "taskId")
 		if d.pipeline == nil {
 			return Result{}, true, errors.New("pipeline engine not configured")
 		}
@@ -60,7 +111,7 @@ func (d *Dispatcher) dispatchPipelineRuns(ctx context.Context, actionID string, 
 		}
 		d.applyInheritedProjects(ctx, runRec, nil, domain.Ref{Kind: "task", ID: taskID}, domain.Ref{Kind: "pipeline", ID: id})
 		res := Result{ActionID: actionID, Message: fmt.Sprintf("Pipeline %s -> %s (%s)", id, runRec.StringProp("status"), runRec.ID), Done: runRec}
-		if status := runRec.StringProp("status"); wait && status != "passed" { // whoever waited must not take it for a yes
+		if status := runRec.StringProp("status"); wait && status != "passed" {
 			return res, true, fmt.Errorf("the run of %q ended as %s: %s", cmp.Or(runRec.Title(), id), status, runRec.StringProp("summary"))
 		}
 		return res, true, nil
@@ -76,18 +127,7 @@ func (d *Dispatcher) dispatchPipelineRuns(ctx context.Context, actionID string, 
 		if d.pipeline == nil {
 			return Result{}, true, errors.New("pipeline engine not configured")
 		}
-		runID := strArg(args, "runId")
-		if runID == "" {
-			if runs, err := d.store.List(ctx, domain.Query{Kind: "run", Limit: 10}); err == nil {
-				for _, r := range runs {
-					st := r.StringProp("status")
-					if st == "running" || st == "needs_input" || st == "paused" || st == "queued" {
-						runID = r.ID
-						break
-					}
-				}
-			}
-		}
+		runID := d.findRunByStatuses(ctx, strArg(args, "runId"), 10, "running", "needs_input", "paused", "queued")
 		if runID == "" {
 			return Result{}, true, errors.New("no active pipeline run to cancel")
 		}
@@ -96,97 +136,12 @@ func (d *Dispatcher) dispatchPipelineRuns(ctx context.Context, actionID string, 
 		}
 		return Result{ActionID: actionID, Message: "Cancelled pipeline run " + runID}, true, nil
 
-	case "pipeline.pause":
-		runID := strArg(args, "runId")
-		if runID == "" {
-			if runs, err := d.store.List(ctx, domain.Query{Kind: "run", Limit: 20}); err == nil {
-				for _, r := range runs {
-					st := r.StringProp("status")
-					if st == "running" || st == "needs_input" || st == "queued" {
-						runID = r.ID
-						break
-					}
-				}
-			}
-		}
-		if runID == "" {
-			return Result{}, true, errors.New("no active pipeline run to pause")
-		}
-		paused := false
-		if pauser, ok := d.pipeline.(pipeline.Pauser); ok && pauser != nil {
-			paused = pauser.Pause(runID)
-		}
-		runRec, err := d.store.Get(ctx, domain.Ref{Kind: "run", ID: runID})
-		if err != nil {
-			if paused {
-				return Result{ActionID: actionID, Message: "Paused pipeline run " + runID}, true, nil
-			}
-			return Result{}, true, err
-		}
-		if !paused {
-			st := runRec.StringProp("status")
-			if st != "running" && st != "needs_input" && st != "queued" && st != "paused" {
-				return Result{}, true, fmt.Errorf("run %s cannot be paused from status %q", runID, st)
-			}
-			if st != "paused" {
-				runRec, err = d.store.Patch(ctx, runRec.Ref(), map[string]any{
-					"status":  "paused",
-					"summary": "Paused — press P or run pipeline.resume to continue",
-				})
-				if err != nil {
-					return Result{}, true, err
-				}
-			}
-		}
-		return Result{ActionID: actionID, Message: "Paused pipeline run " + runID, Done: runRec}, true, nil
-
-	case "pipeline.resume":
-		runID := strArg(args, "runId")
-		if runID == "" {
-			if runs, err := d.store.List(ctx, domain.Query{Kind: "run", Limit: 20}); err == nil {
-				for _, r := range runs {
-					if r.StringProp("status") == "paused" {
-						runID = r.ID
-						break
-					}
-				}
-			}
-		}
-		if runID == "" {
-			return Result{}, true, errors.New("no paused pipeline run to resume")
-		}
-		resumed := false
-		if pauser, ok := d.pipeline.(pipeline.Pauser); ok && pauser != nil {
-			resumed = pauser.Resume(runID)
-		}
-		runRec, err := d.store.Get(ctx, domain.Ref{Kind: "run", ID: runID})
-		if err != nil {
-			if resumed {
-				return Result{ActionID: actionID, Message: "Resumed pipeline run " + runID}, true, nil
-			}
-			return Result{}, true, err
-		}
-		if !resumed {
-			if st := runRec.StringProp("status"); st != "paused" {
-				return Result{}, true, fmt.Errorf("run %s is not paused (status=%q)", runID, st)
-			}
-			runRec, err = d.store.Patch(ctx, runRec.Ref(), map[string]any{
-				"status":  "running",
-				"summary": "Resumed pipeline run...",
-			})
-			if err != nil {
-				return Result{}, true, err
-			}
-		}
-		return Result{ActionID: actionID, Message: "Resumed pipeline run " + runID, Done: runRec}, true, nil
+	case "pipeline.pause", "pipeline.resume":
+		res, err := d.controlPipelinePause(ctx, actionID, args, actionID == "pipeline.pause")
+		return res, true, err
 
 	case "pipeline.open_pane":
-		runID := strArg(args, "runId")
-		if runID == "" {
-			if runs, err := d.store.List(ctx, domain.Query{Kind: "run", Limit: 1}); err == nil && len(runs) > 0 {
-				runID = runs[0].ID
-			}
-		}
+		runID := d.findRunByStatuses(ctx, strArg(args, "runId"), 1)
 		if runID == "" {
 			return Result{}, true, errors.New("no pipeline run selected")
 		}
@@ -208,20 +163,13 @@ func (d *Dispatcher) dispatchPipelineRuns(ctx context.Context, actionID string, 
 			return Result{}, true, fmt.Errorf("run %s has no live agent pane yet", runID)
 		}
 		return Result{
-			ActionID: actionID,
-			Message:  "Opened pipeline pane " + paneID,
-			Done:     map[string]any{"paneId": paneID, "runId": runID},
-			UIEffect: "focus_agents",
+			ActionID: actionID, Message: "Opened pipeline pane " + paneID,
+			Done: map[string]any{"paneId": paneID, "runId": runID}, UIEffect: "focus_agents",
 		}, true, nil
-
-	case "pipeline.pick":
-		return Result{ActionID: actionID, Message: "Open picker: " + actionID, UIEffect: actionID, Meta: args}, true, nil
 	}
 	return Result{}, false, nil
 }
 
-// runOfCaller is the run that a call is about, or that it comes from. An agent that outlived a restart
-// has the ID of the run from before.
 func (d *Dispatcher) runOfCaller(ctx context.Context, args map[string]any) string {
 	id := cmp.Or(strArg(args, "runId"), strings.TrimSpace(os.Getenv("BRIGHT_RUN_ID")))
 	if id == "" {

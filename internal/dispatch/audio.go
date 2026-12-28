@@ -35,9 +35,7 @@ func (d *Dispatcher) audioService() *audio.Service {
 func (d *Dispatcher) AudioService() *audio.Service { return d.audioService() }
 
 // UseAudioBackend injects a custom audio.Backend (for tests or alternate platforms).
-func (d *Dispatcher) UseAudioBackend(b audio.Backend) {
-	d.audioService().SetBackend(b)
-}
+func (d *Dispatcher) UseAudioBackend(b audio.Backend) { d.audioService().SetBackend(b) }
 
 // DictationConfig reads the active dictation settings from the store.
 func (d *Dispatcher) DictationConfig(ctx context.Context) audio.DictationConfig {
@@ -67,6 +65,46 @@ func (d *Dispatcher) DictationCapability(ctx context.Context) domain.DictationCa
 	return d.audioService().DetectDictation(d.DictationConfig(ctx))
 }
 
+// audioDirection parameterizes audio input vs output device, volume, and mute operations.
+type audioDirection string
+
+func resolveAudioDirection(kind string) audioDirection {
+	if strings.EqualFold(strings.TrimSpace(kind), domain.AudioDeviceInput) {
+		return audioDirection(domain.AudioDeviceInput)
+	}
+	return audioDirection(domain.AudioDeviceOutput)
+}
+
+func (dir audioDirection) kind() string { return string(dir) }
+
+func (dir audioDirection) label() string {
+	if dir == domain.AudioDeviceInput {
+		return "Input"
+	}
+	return "Output"
+}
+
+func (dir audioDirection) devices(view domain.AudioView) []domain.AudioDevice {
+	if dir == domain.AudioDeviceInput {
+		return view.Inputs
+	}
+	return view.Outputs
+}
+
+func (dir audioDirection) volume(v domain.AudioVolume) int {
+	if dir == domain.AudioDeviceInput {
+		return v.InputVolume
+	}
+	return v.OutputVolume
+}
+
+func (dir audioDirection) muted(v domain.AudioVolume) bool {
+	if dir == domain.AudioDeviceInput {
+		return v.InputMuted
+	}
+	return v.OutputMuted
+}
+
 func (d *Dispatcher) dispatchAudio(ctx context.Context, actionID string, args map[string]any) (Result, error) {
 	svc := d.audioService()
 	cfg := d.DictationConfig(ctx)
@@ -77,8 +115,12 @@ func (d *Dispatcher) dispatchAudio(ctx context.Context, actionID string, args ma
 		if err != nil {
 			return Result{}, err
 		}
-		msg := fmt.Sprintf("Audio (%s): %d media · %d out · %d in", view.Platform, len(view.Media), len(view.Outputs), len(view.Inputs))
-		return Result{ActionID: actionID, Message: msg, Data: view, Warnings: view.Problems}, nil
+		return Result{
+			ActionID: actionID,
+			Message:  fmt.Sprintf("Audio (%s): %d media · %d out · %d in", view.Platform, len(view.Media), len(view.Outputs), len(view.Inputs)),
+			Data:     view,
+			Warnings: view.Problems,
+		}, nil
 
 	case "audio.devices":
 		view, err := svc.Snapshot(ctx, cfg)
@@ -87,12 +129,9 @@ func (d *Dispatcher) dispatchAudio(ctx context.Context, actionID string, args ma
 		}
 		kind := cmp.Or(strings.ToLower(strArg(args, "kind")), "all")
 		var devs []domain.AudioDevice
-		switch kind {
-		case domain.AudioDeviceOutput:
-			devs = view.Outputs
-		case domain.AudioDeviceInput:
-			devs = view.Inputs
-		default:
+		if kind == domain.AudioDeviceOutput || kind == domain.AudioDeviceInput {
+			devs = resolveAudioDirection(kind).devices(view)
+		} else {
 			devs = append(append([]domain.AudioDevice{}, view.Outputs...), view.Inputs...)
 		}
 		return Result{
@@ -102,28 +141,19 @@ func (d *Dispatcher) dispatchAudio(ctx context.Context, actionID string, args ma
 			Warnings: view.Problems,
 		}, nil
 
-	case "audio.set_output":
+	case "audio.set_output", "audio.set_input":
+		dir := resolveAudioDirection(strings.TrimPrefix(actionID, "audio.set_"))
 		dev := strArg(args, "device")
 		if dev == "" {
 			return Result{}, errors.New("device is required")
 		}
-		if err := svc.SetDefaultDevice(ctx, domain.AudioDeviceOutput, dev); err != nil {
+		if err := svc.SetDefaultDevice(ctx, dir.kind(), dev); err != nil {
 			return Result{}, err
 		}
-		return Result{ActionID: actionID, Message: "Output device -> " + dev, Done: map[string]any{"kind": "output", "device": dev}}, nil
-
-	case "audio.set_input":
-		dev := strArg(args, "device")
-		if dev == "" {
-			return Result{}, errors.New("device is required")
-		}
-		if err := svc.SetDefaultDevice(ctx, domain.AudioDeviceInput, dev); err != nil {
-			return Result{}, err
-		}
-		return Result{ActionID: actionID, Message: "Input device -> " + dev, Done: map[string]any{"kind": "input", "device": dev}}, nil
+		return Result{ActionID: actionID, Message: dir.label() + " device -> " + dev, Done: map[string]any{"kind": dir.kind(), "device": dev}}, nil
 
 	case "audio.volume":
-		kind := cmp.Or(strings.ToLower(strArg(args, "kind")), domain.AudioDeviceOutput)
+		dir := resolveAudioDirection(strArg(args, "kind"))
 		_, hasLevel := args["level"]
 		_, hasDelta := args["delta"]
 		if !hasLevel && !hasDelta {
@@ -135,54 +165,36 @@ func (d *Dispatcher) dispatchAudio(ctx context.Context, actionID string, args ma
 			if err != nil {
 				return Result{}, err
 			}
-			base := view.Volume.OutputVolume
-			if kind == domain.AudioDeviceInput {
-				base = view.Volume.InputVolume
-			}
-			target = base + intArg(args, "delta")
+			target = dir.volume(view.Volume) + intArg(args, "delta")
 		}
-		target = max(0, min(100, target))
-		vol, err := svc.SetVolume(ctx, kind, target)
+		vol, err := svc.SetVolume(ctx, dir.kind(), max(0, min(100, target)))
 		if err != nil {
 			return Result{}, err
 		}
-		label := "Output"
-		shown := vol.OutputVolume
-		if kind == domain.AudioDeviceInput {
-			label = "Input"
-			shown = vol.InputVolume
-		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("%s volume -> %d%%", label, shown), Data: vol}, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("%s volume -> %d%%", dir.label(), dir.volume(vol)), Data: vol}, nil
 
 	case "audio.mute":
-		kind := cmp.Or(strings.ToLower(strArg(args, "kind")), domain.AudioDeviceOutput)
-		state := cmp.Or(strings.ToLower(strArg(args, "state")), "toggle")
+		dir := resolveAudioDirection(strArg(args, "kind"))
 		var (
 			vol domain.AudioVolume
 			err error
 		)
-		switch state {
+		switch strings.ToLower(strArg(args, "state")) {
 		case "on":
-			vol, err = svc.SetMute(ctx, kind, true)
+			vol, err = svc.SetMute(ctx, dir.kind(), true)
 		case "off":
-			vol, err = svc.SetMute(ctx, kind, false)
+			vol, err = svc.SetMute(ctx, dir.kind(), false)
 		default:
-			vol, err = svc.ToggleMute(ctx, kind)
+			vol, err = svc.ToggleMute(ctx, dir.kind())
 		}
 		if err != nil {
 			return Result{}, err
 		}
-		muted := vol.OutputMuted
-		label := "Output"
-		if kind == domain.AudioDeviceInput {
-			muted = vol.InputMuted
-			label = "Input"
-		}
 		word := "unmuted"
-		if muted {
+		if dir.muted(vol) {
 			word = "muted"
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("%s %s", label, word), Data: vol}, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("%s %s", dir.label(), word), Data: vol}, nil
 
 	case "media.list":
 		view, err := svc.Snapshot(ctx, cfg)
@@ -206,12 +218,10 @@ func (d *Dispatcher) dispatchAudio(ctx context.Context, actionID string, args ma
 		return Result{ActionID: actionID, Message: msg, Done: map[string]any{"app": app, "action": op}}, nil
 
 	case "dictation.open":
-		// Headless fallback (TUI calls are handled in audio_host.go via askWindow).
-		cap := svc.DetectDictation(cfg)
 		return Result{
 			ActionID: actionID,
 			Message:  "Dictation modal requires an active Bright TUI; showing local dictation backend status",
-			Data:     cap,
+			Data:     svc.DetectDictation(cfg),
 		}, nil
 
 	case "dictation.status":
@@ -222,24 +232,10 @@ func (d *Dispatcher) dispatchAudio(ctx context.Context, actionID string, args ma
 		}
 		return Result{ActionID: actionID, Message: msg, Data: cap}, nil
 
-	case "dictation.list":
-		limit := cmp.Or(intArg(args, "limit"), 30)
-		recs, err := d.store.List(ctx, domain.Query{
-			Kind:   domain.DictationKind,
-			Search: strArg(args, "search"),
-			Limit:  limit,
-		})
-		if err != nil {
-			return Result{}, err
-		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("%d saved dictation(s)", len(recs)), Data: recs}, nil
-
 	case "dictation.save":
 		return d.dispatchDictationSave(ctx, actionID, args)
-
 	case "dictation.route":
 		return d.dispatchDictationRoute(ctx, actionID, args)
-
 	case "dictation.transcribe":
 		return d.dispatchDictationTranscribe(ctx, actionID, args)
 	}
@@ -251,52 +247,33 @@ func (d *Dispatcher) dispatchDictationSave(ctx context.Context, actionID string,
 	if transcript == "" {
 		return Result{}, errors.New("transcript is required")
 	}
-	title := cmp.Or(strings.TrimSpace(strArg(args, "title")), domain.DictationTitle(transcript))
 	route := domain.NormalizeDictationRoute(strArg(args, "route"))
 	status := domain.DictationReady
 	if route == domain.DictationRouteFocused || route == domain.DictationRoutePane {
 		status = domain.DictationRouted
 	}
 	props := map[string]any{
-		"title":      title,
+		"title":      cmp.Or(strings.TrimSpace(strArg(args, "title")), domain.DictationTitle(transcript)),
 		"transcript": transcript,
 		"status":     status,
 		"route":      route,
 		"backend":    cmp.Or(strArg(args, "backend"), "manual"),
 	}
-	if v := strArg(args, "targetLabel"); v != "" {
-		props["targetLabel"] = v
-	}
+	copyNonEmptyArgs(props, args, "targetLabel", "taskId", "projectId", "device", "audioPath")
 	if v := strArg(args, "paneId"); v != "" {
 		props["targetPaneId"] = v
 	}
-	if v := strArg(args, "taskId"); v != "" {
-		props["taskId"] = v
-	}
-	if v := strArg(args, "projectId"); v != "" {
-		props["projectId"] = v
-	}
-	if v := strArg(args, "device"); v != "" {
-		props["device"] = v
-	}
 	if v := intArg(args, "durationSec"); v > 0 {
 		props["durationSec"] = v
-	}
-	if v := strArg(args, "audioPath"); v != "" {
-		props["audioPath"] = v
 	}
 	rec, err := d.store.Create(ctx, domain.DictationKind, "", props)
 	if err != nil {
 		return Result{}, err
 	}
-	if pid := strArg(args, "paneId"); pid != "" {
-		_, _ = d.store.Relate(ctx, rec.Ref(), "routed_to", domain.Ref{Kind: "pane", ID: pid}, nil)
-	}
-	if tid := strArg(args, "taskId"); tid != "" {
-		_, _ = d.store.Relate(ctx, rec.Ref(), "belongs_to", domain.Ref{Kind: "task", ID: tid}, nil)
-	}
-	if prj := strArg(args, "projectId"); prj != "" {
-		_, _ = d.store.Relate(ctx, rec.Ref(), "belongs_to", domain.Ref{Kind: "project", ID: prj}, nil)
+	for _, rel := range [][3]string{{"paneId", "routed_to", "pane"}, {"taskId", "belongs_to", "task"}, {"projectId", "belongs_to", "project"}} {
+		if id := strArg(args, rel[0]); id != "" {
+			_, _ = d.store.Relate(ctx, rec.Ref(), rel[1], domain.Ref{Kind: rel[2], ID: id}, nil)
+		}
 	}
 	return Result{ActionID: actionID, Message: "Saved dictation: " + rec.Title(), Data: rec, Done: rec}, nil
 }
@@ -310,25 +287,19 @@ func (d *Dispatcher) dispatchDictationRoute(ctx context.Context, actionID string
 			return Result{}, err
 		}
 		rec = found
-		if transcript == "" {
-			transcript = strings.TrimSpace(cmp.Or(found.StringProp("transcript"), found.Title()))
-		}
+		transcript = cmp.Or(transcript, strings.TrimSpace(cmp.Or(found.StringProp("transcript"), found.Title())))
 	}
 	if transcript == "" {
 		return Result{}, errors.New("provide --id of a saved dictation or --transcript text")
 	}
 
-	route := strings.ToLower(cmp.Or(strArg(args, "route"), domain.DictationRouteBank))
-	switch route {
+	switch strings.ToLower(cmp.Or(strArg(args, "route"), domain.DictationRouteBank)) {
 	case "clipboard":
 		copyClipboardAsync(transcript)
 		return Result{ActionID: actionID, Message: "Copied dictation to clipboard", Done: map[string]any{"route": "clipboard", "transcript": transcript}}, nil
 
 	case domain.DictationRoutePane:
-		paneID := strArg(args, "paneId")
-		if paneID == "" {
-			paneID = d.currentStorePaneID(ctx)
-		}
+		paneID := cmp.Or(strArg(args, "paneId"), d.currentStorePaneID(ctx))
 		if paneID == "" {
 			return Result{}, errors.New("paneId is required when routing dictation to a pane")
 		}
@@ -341,18 +312,15 @@ func (d *Dispatcher) dispatchDictationRoute(ctx context.Context, actionID string
 			label = cmp.Or(pane.Title(), paneID)
 		}
 		if !rec.Ref().IsZero() {
-			_, _ = d.store.Patch(ctx, rec.Ref(), map[string]any{
-				"status":       domain.DictationRouted,
-				"route":        domain.DictationRoutePane,
-				"targetPaneId": paneID,
-				"targetLabel":  label,
+			_, _ = d.patchWithRules(ctx, rec.Ref(), map[string]any{
+				"status": domain.DictationRouted, "route": domain.DictationRoutePane,
+				"targetPaneId": paneID, "targetLabel": label,
 			})
 			_, _ = d.store.Relate(ctx, rec.Ref(), "routed_to", domain.Ref{Kind: "pane", ID: paneID}, nil)
 		}
 		return Result{ActionID: actionID, Message: "Routed dictation to pane " + label, Done: res.Data}, nil
 
 	case domain.DictationRouteFocused:
-		// If TUI is attached, forward to TUI focused target insertion; otherwise store in register + bank.
 		if res, handled, err := d.askWindow(ctx, "ui.dictation.insert_focused", map[string]any{"text": transcript, "id": rec.ID}); handled || err != nil {
 			return res, err
 		}
@@ -373,22 +341,15 @@ func (d *Dispatcher) dispatchDictationTranscribe(ctx context.Context, actionID s
 		return Result{}, errors.New("path is required")
 	}
 	cfg := d.DictationConfig(ctx)
-	if v := strArg(args, "backend"); v != "" {
-		cfg.Backend = v
-	}
-	if v := strArg(args, "model"); v != "" {
-		cfg.Model = v
-	}
+	cfg.Backend = cmp.Or(strArg(args, "backend"), cfg.Backend)
+	cfg.Model = cmp.Or(strArg(args, "model"), cfg.Model)
 	transcript, backend, err := d.audioService().Transcribe(ctx, cfg, path)
 	if err != nil {
 		return Result{}, err
 	}
 	if boolArg(args, "save", true) && transcript != "" {
 		return d.dispatchDictationSave(ctx, actionID, map[string]any{
-			"transcript": transcript,
-			"backend":    backend,
-			"audioPath":  path,
-			"route":      domain.DictationRouteBank,
+			"transcript": transcript, "backend": backend, "audioPath": path, "route": domain.DictationRouteBank,
 		})
 	}
 	return Result{

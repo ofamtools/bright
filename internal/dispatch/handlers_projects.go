@@ -17,24 +17,13 @@ const (
 	EdgeHasArtifact = "has_artifact"
 )
 
+var (
+	taskContextEdges = []string{EdgeHasArtifact, "references", "tracks", "asks"}
+	taskAssignEdges  = []string{EdgeHasArtifact, "works_on", "references", "tracks", "asks", "attached_to"}
+)
+
 func (d *Dispatcher) dispatchProjectAction(ctx context.Context, actionID string, args map[string]any) (Result, error) {
 	switch actionID {
-	case "project.list":
-		filters := map[string]string{}
-		if st := strArg(args, "status"); st != "" {
-			filters["status"] = st
-		}
-		projects, err := d.store.List(ctx, domain.Query{
-			Kind:            "project",
-			Filters:         filters,
-			SortBy:          "title",
-			IncludeArchived: boolArg(args, "includeArchived", false),
-		})
-		if err != nil {
-			return Result{}, err
-		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("%d project(s)", len(projects)), Data: projects}, nil
-
 	case "project.create":
 		title := strings.TrimSpace(strArg(args, "title"))
 		if title == "" {
@@ -45,18 +34,7 @@ func (d *Dispatcher) dispatchProjectAction(ctx context.Context, actionID string,
 			"icon":   cmp.Or(strings.TrimSpace(strArg(args, "icon")), "◈"),
 			"status": cmp.Or(strings.TrimSpace(strArg(args, "status")), "active"),
 		}
-		if col := strings.TrimSpace(strArg(args, "color")); col != "" {
-			props["color"] = col
-		}
-		if themeID := strings.TrimSpace(strArg(args, "themeId")); themeID != "" {
-			props["themeId"] = themeID
-		}
-		if desc := strings.TrimSpace(strArg(args, "description")); desc != "" {
-			props["description"] = desc
-		}
-		if cwd := strings.TrimSpace(strArg(args, "cwd")); cwd != "" {
-			props["cwd"] = cwd
-		}
+		copyNonEmptyArgs(props, args, "color", "themeId", "description", "cwd")
 		rec, err := d.store.Create(ctx, "project", "", props)
 		if err != nil {
 			return Result{}, err
@@ -81,29 +59,18 @@ func (d *Dispatcher) dispatchProjectAction(ctx context.Context, actionID string,
 			if err != nil {
 				return Result{}, err
 			}
-			if rec.Kind == "pane" {
-				d.inheritPaneCwdToProject(ctx, rec, proj.Ref())
-			} else if rec.Kind == "dir" && rec.StringProp("path") != "" {
-				_, _ = d.assignDirToProject(ctx, proj.Ref(), rec.StringProp("path"), rec.Title(), rec.StringProp("description"), false)
-			}
+			d.onAttachedToProject(ctx, rec.Ref(), proj.Ref())
 			return Result{ActionID: actionID, Message: fmt.Sprintf("Assigned %s -> %s", rec.Title(), proj.Title()), Done: rel}, nil
 		}
 		if remID := strArg(args, "remove"); remID != "" {
-			projRef := domain.Ref{Kind: "project", ID: remID}
-			_ = d.store.Unrelate(ctx, rec.Ref(), EdgeInProject, projRef)
-			_ = d.store.Unrelate(ctx, projRef, EdgeInProject, rec.Ref())
+			d.unrelateBoth(ctx, rec.Ref(), domain.Ref{Kind: "project", ID: remID}, EdgeInProject)
 			return Result{ActionID: actionID, Message: fmt.Sprintf("Removed %s from project %s", rec.Title(), remID)}, nil
 		}
-		rawProjects := parseStringListArg(args["projects"])
-		projects, err := d.syncRecordProjects(ctx, rec, rawProjects)
+		projects, err := d.syncRecordProjects(ctx, rec, parseStringListArg(args["projects"]))
 		if err != nil {
 			return Result{}, err
 		}
-		return Result{
-			ActionID: actionID,
-			Message:  fmt.Sprintf("Assigned %s to %d project(s)", rec.Title(), len(projects)),
-			Done:     projects,
-		}, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Assigned %s to %d project(s)", rec.Title(), len(projects)), Done: projects}, nil
 
 	case "project.items":
 		projID := strArg(args, "id")
@@ -115,8 +82,7 @@ func (d *Dispatcher) dispatchProjectAction(ctx context.Context, actionID string,
 		if err != nil {
 			return Result{}, err
 		}
-		kindFilter := strings.TrimSpace(strArg(args, "kind"))
-		needle := strings.ToLower(strings.TrimSpace(strArg(args, "search")))
+		kindFilter, needle := strings.TrimSpace(strArg(args, "kind")), strings.ToLower(strings.TrimSpace(strArg(args, "search")))
 		rels, err := d.store.Related(ctx, projRef, "")
 		if err != nil {
 			return Result{}, err
@@ -127,24 +93,17 @@ func (d *Dispatcher) dispatchProjectAction(ctx context.Context, actionID string,
 			if rel.Edge != EdgeInProject && rel.Edge != "projectId" {
 				continue
 			}
-			other := rel.To
-			if other == projRef {
-				other = rel.From
-			}
-			if seen[other] {
+			other := otherEnd(rel, projRef)
+			if seen[other] || (kindFilter != "" && other.Kind != kindFilter) {
 				continue
 			}
 			seen[other] = true
-			if kindFilter != "" && other.Kind != kindFilter {
-				continue
-			}
 			rec, err := d.store.Get(ctx, other)
 			if err != nil || rec.BoolProp("archived") {
 				continue
 			}
 			if needle != "" {
-				lbl := d.store.LabelPropForKind(ctx, rec.Kind)
-				if _, ok := domain.MatchRecord(rec, lbl, needle); !ok {
+				if _, ok := domain.MatchRecord(rec, d.store.LabelPropForKind(ctx, rec.Kind), needle); !ok {
 					continue
 				}
 			}
@@ -156,28 +115,44 @@ func (d *Dispatcher) dispatchProjectAction(ctx context.Context, actionID string,
 			}
 			return strings.ToLower(out[i].Title()) < strings.ToLower(out[j].Title())
 		})
-		return Result{
-			ActionID: actionID,
-			Message:  fmt.Sprintf("%d item(s) in %s", len(out), proj.Title()),
-			Data:     out,
-		}, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("%d item(s) in %s", len(out), proj.Title()), Data: out}, nil
 
 	case "project.add_dir":
 		return d.dispatchProjectAddDir(ctx, actionID, args)
-
 	case "project.context":
 		return d.dispatchProjectContext(ctx, actionID, args)
-
 	case "project.add_context":
 		return d.dispatchProjectAddContext(ctx, actionID, args)
-
 	case "project.capture":
 		return d.dispatchProjectCapture(ctx, actionID, args)
-
 	case "context.attach":
 		return d.dispatchContextAttach(ctx, actionID, args)
 	}
 	return Result{}, fmt.Errorf("unknown project action %q", actionID)
+}
+
+func (d *Dispatcher) unrelateBoth(ctx context.Context, a, b domain.Ref, edges ...string) {
+	for _, edge := range edges {
+		_ = d.store.Unrelate(ctx, a, edge, b)
+		_ = d.store.Unrelate(ctx, b, edge, a)
+	}
+}
+
+func (d *Dispatcher) resolveExistingRefs(ctx context.Context, raw any, exclude domain.Ref) []domain.Ref {
+	rawRefs := parseRefListArg(raw)
+	want := make([]domain.Ref, 0, len(rawRefs))
+	seen := map[domain.Ref]bool{exclude: true}
+	for _, r := range rawRefs {
+		if r.IsZero() || seen[r] {
+			continue
+		}
+		if _, err := d.store.Get(ctx, r); err != nil {
+			continue
+		}
+		seen[r] = true
+		want = append(want, r)
+	}
+	return want
 }
 
 func (d *Dispatcher) dispatchContextAttach(ctx context.Context, actionID string, args map[string]any) (Result, error) {
@@ -189,8 +164,6 @@ func (d *Dispatcher) dispatchContextAttach(ctx context.Context, actionID string,
 	if err != nil {
 		return Result{}, err
 	}
-
-	// Incremental add/remove support for CLI/MCP convenience.
 	if addKind, addID := strArg(args, "addKind"), strArg(args, "addId"); addKind != "" && addID != "" {
 		itemRef := domain.Ref{Kind: addKind, ID: addID}
 		if _, err := d.store.Get(ctx, itemRef); err != nil {
@@ -207,29 +180,11 @@ func (d *Dispatcher) dispatchContextAttach(ctx context.Context, actionID string,
 		d.detachPair(ctx, target, itemRef)
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Detached %s from %s", itemRef, targetRec.Title())}, nil
 	}
-
-	rawRefs := parseRefListArg(args["items"])
-	want := make([]domain.Ref, 0, len(rawRefs))
-	seen := map[domain.Ref]bool{target: true}
-	for _, r := range rawRefs {
-		if r.IsZero() || seen[r] {
-			continue
-		}
-		if _, err := d.store.Get(ctx, r); err != nil {
-			continue
-		}
-		seen[r] = true
-		want = append(want, r)
-	}
-
+	want := d.resolveExistingRefs(ctx, args["items"], target)
 	if err := d.syncContextAttachments(ctx, target, want); err != nil {
 		return Result{}, err
 	}
-	return Result{
-		ActionID: actionID,
-		Message:  fmt.Sprintf("Synced %d linked item(s) on %s", len(want), targetRec.Title()),
-		Done:     want,
-	}, nil
+	return Result{ActionID: actionID, Message: fmt.Sprintf("Synced %d linked item(s) on %s", len(want), targetRec.Title()), Done: want}, nil
 }
 
 func (d *Dispatcher) attachPair(ctx context.Context, target, item domain.Ref) (domain.Relation, error) {
@@ -257,25 +212,12 @@ func (d *Dispatcher) attachPair(ctx context.Context, target, item domain.Ref) (d
 
 func (d *Dispatcher) detachPair(ctx context.Context, target, item domain.Ref) {
 	switch {
-	case target.Kind == "project":
-		_ = d.store.Unrelate(ctx, item, EdgeInProject, target)
-		_ = d.store.Unrelate(ctx, target, EdgeInProject, item)
-	case item.Kind == "project":
-		_ = d.store.Unrelate(ctx, target, EdgeInProject, item)
-		_ = d.store.Unrelate(ctx, item, EdgeInProject, target)
-	case target.Kind == "task":
-		for _, edge := range []string{EdgeHasArtifact, "references", "tracks", "asks"} {
-			_ = d.store.Unrelate(ctx, target, edge, item)
-			_ = d.store.Unrelate(ctx, item, edge, target)
-		}
-	case item.Kind == "task":
-		for _, edge := range []string{EdgeHasArtifact, "references", "tracks", "asks"} {
-			_ = d.store.Unrelate(ctx, item, edge, target)
-			_ = d.store.Unrelate(ctx, target, edge, item)
-		}
+	case target.Kind == "project" || item.Kind == "project":
+		d.unrelateBoth(ctx, target, item, EdgeInProject)
+	case target.Kind == "task" || item.Kind == "task":
+		d.unrelateBoth(ctx, target, item, taskContextEdges...)
 	default:
-		_ = d.store.Unrelate(ctx, target, "references", item)
-		_ = d.store.Unrelate(ctx, item, "references", target)
+		d.unrelateBoth(ctx, target, item, "references")
 	}
 }
 
@@ -297,32 +239,13 @@ func (d *Dispatcher) dispatchTaskAssign(ctx context.Context, actionID string, ar
 	if err != nil {
 		return Result{}, err
 	}
-
-	// From the task side: sync arbitrary kind:id items onto this task.
 	if rec.Kind == "task" && args["items"] != nil {
-		rawRefs := parseRefListArg(args["items"])
-		want := make([]domain.Ref, 0, len(rawRefs))
-		seen := map[domain.Ref]bool{ref: true}
-		for _, r := range rawRefs {
-			if r.IsZero() || seen[r] {
-				continue
-			}
-			if _, err := d.store.Get(ctx, r); err != nil {
-				continue
-			}
-			seen[r] = true
-			want = append(want, r)
-		}
+		want := d.resolveExistingRefs(ctx, args["items"], ref)
 		if err := d.syncTaskAssignedItems(ctx, rec, want); err != nil {
 			return Result{}, err
 		}
-		return Result{
-			ActionID: actionID,
-			Message:  fmt.Sprintf("Assigned %d item(s) to %s", len(want), rec.Title()),
-			Done:     want,
-		}, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Assigned %d item(s) to %s", len(want), rec.Title()), Done: want}, nil
 	}
-
 	if addID := strArg(args, "add"); addID != "" {
 		taskRec, err := d.ensureTaskRecord(ctx, addID)
 		if err != nil {
@@ -337,23 +260,29 @@ func (d *Dispatcher) dispatchTaskAssign(ctx context.Context, actionID string, ar
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Assigned %s -> %s", rec.Title(), taskRec.Title()), Done: rel}, nil
 	}
-
 	if remID := strArg(args, "remove"); remID != "" {
-		taskRef := domain.Ref{Kind: "task", ID: remID}
-		d.detachRecordFromTask(ctx, rec, taskRef)
+		d.detachRecordFromTask(ctx, rec, domain.Ref{Kind: "task", ID: remID})
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Removed %s from task %s", rec.Title(), remID)}, nil
 	}
-
-	rawTasks := parseStringListArg(args["tasks"])
-	tasks, err := d.syncRecordTasks(ctx, rec, rawTasks)
+	tasks, err := d.syncRecordTasks(ctx, rec, parseStringListArg(args["tasks"]))
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{
-		ActionID: actionID,
-		Message:  fmt.Sprintf("Assigned %s to %d task(s)", rec.Title(), len(tasks)),
-		Done:     tasks,
-	}, nil
+	return Result{ActionID: actionID, Message: fmt.Sprintf("Assigned %s to %d task(s)", rec.Title(), len(tasks)), Done: tasks}, nil
+}
+
+func (d *Dispatcher) findRecordByIDOrTitle(ctx context.Context, kind, name string) (domain.Record, bool) {
+	if rec, err := d.store.Get(ctx, domain.Ref{Kind: kind, ID: name}); err == nil {
+		return rec, true
+	}
+	if all, err := d.store.List(ctx, domain.Query{Kind: kind}); err == nil {
+		for _, r := range all {
+			if strings.EqualFold(r.Title(), name) || strings.EqualFold(r.ID, name) {
+				return r, true
+			}
+		}
+	}
+	return domain.Record{}, false
 }
 
 func (d *Dispatcher) ensureTaskRecord(ctx context.Context, raw string) (domain.Record, error) {
@@ -361,15 +290,8 @@ func (d *Dispatcher) ensureTaskRecord(ctx context.Context, raw string) (domain.R
 	if name == "" {
 		return domain.Record{}, errors.New("empty task identifier")
 	}
-	if rec, err := d.store.Get(ctx, domain.Ref{Kind: "task", ID: name}); err == nil {
+	if rec, ok := d.findRecordByIDOrTitle(ctx, "task", name); ok {
 		return rec, nil
-	}
-	if all, err := d.store.List(ctx, domain.Query{Kind: "task"}); err == nil {
-		for _, tk := range all {
-			if strings.EqualFold(tk.Title(), name) || strings.EqualFold(tk.ID, name) {
-				return tk, nil
-			}
-		}
 	}
 	res, err := d.Execute(ctx, "task.create", map[string]any{"title": name, "priority": "p2"})
 	if err != nil {
@@ -378,14 +300,13 @@ func (d *Dispatcher) ensureTaskRecord(ctx context.Context, raw string) (domain.R
 	return res.Data.(domain.Record), nil
 }
 
-func (d *Dispatcher) recordSupportsTaskIDProp(ctx context.Context, rec domain.Record) bool {
-	if _, has := rec.Props["taskId"]; has {
+func (d *Dispatcher) recordSupportsProp(ctx context.Context, rec domain.Record, prop string) bool {
+	if _, has := rec.Props[prop]; has {
 		return true
 	}
 	if nounRec, err := d.store.Get(ctx, domain.Ref{Kind: "noun", ID: rec.Kind}); err == nil {
-		if _, ok := nounRec.NounSchema().PropertySpec("taskId"); ok {
-			return true
-		}
+		_, ok := nounRec.NounSchema().PropertySpec(prop)
+		return ok
 	}
 	return false
 }
@@ -406,21 +327,22 @@ func (d *Dispatcher) attachRecordToTask(ctx context.Context, rec, taskRec domain
 	if rec.Kind == "task" {
 		return d.store.Relate(ctx, rec.Ref(), "relates_to", taskRec.Ref(), nil)
 	}
-	if rec.StringProp("taskId") == "" && d.recordSupportsTaskIDProp(ctx, rec) {
+	if rec.StringProp("taskId") == "" && d.recordSupportsProp(ctx, rec, "taskId") {
 		_, _ = d.store.SetProperty(ctx, rec.Ref(), "taskId", taskRec.ID)
 	}
 	return d.store.Relate(ctx, taskRec.Ref(), EdgeHasArtifact, rec.Ref(), nil)
 }
 
+func taskEdgesForKind(kind string) []string {
+	if kind == "task" {
+		return append(slices.Clone(taskAssignEdges), "relates_to")
+	}
+	return taskAssignEdges
+}
+
 func (d *Dispatcher) detachRecordFromTask(ctx context.Context, rec domain.Record, taskRef domain.Ref) {
-	edges := []string{EdgeHasArtifact, "works_on", "references", "tracks", "asks", "attached_to"}
-	if rec.Kind == "task" {
-		edges = append(edges, "relates_to")
-	}
-	for _, edge := range edges {
-		_ = d.store.Unrelate(ctx, taskRef, edge, rec.Ref())
-		_ = d.store.Unrelate(ctx, rec.Ref(), edge, taskRef)
-	}
+	edges := taskEdgesForKind(rec.Kind)
+	d.unrelateBoth(ctx, taskRef, rec.Ref(), edges...)
 	if rec.StringProp("taskId") == taskRef.ID {
 		nextTaskID := ""
 		if rels, err := d.store.Related(ctx, rec.Ref(), ""); err == nil {
@@ -428,11 +350,7 @@ func (d *Dispatcher) detachRecordFromTask(ctx context.Context, rec domain.Record
 				if !slices.Contains(edges, rel.Edge) {
 					continue
 				}
-				other := rel.To
-				if other == rec.Ref() {
-					other = rel.From
-				}
-				if other.Kind == "task" && other != taskRef && other != rec.Ref() {
+				if other := otherEnd(rel, rec.Ref()); other.Kind == "task" && other != taskRef && other != rec.Ref() {
 					nextTaskID = other.ID
 					break
 				}
@@ -453,33 +371,22 @@ func (d *Dispatcher) syncRecordTasks(ctx context.Context, rec domain.Record, raw
 		if err != nil {
 			return nil, err
 		}
-		if tk.Ref() == rec.Ref() || seen[tk.Ref()] {
-			continue
+		if tk.Ref() != rec.Ref() && !seen[tk.Ref()] {
+			seen[tk.Ref()] = true
+			targets = append(targets, tk)
 		}
-		seen[tk.Ref()] = true
-		targets = append(targets, tk)
 	}
-
-	edges := []string{EdgeHasArtifact, "works_on", "references", "tracks", "asks", "attached_to"}
-	if rec.Kind == "task" {
-		edges = append(edges, "relates_to")
-	}
+	edges := taskEdgesForKind(rec.Kind)
 	if existing, err := d.store.Related(ctx, rec.Ref(), ""); err == nil {
 		for _, rel := range existing {
-			if !slices.Contains(edges, rel.Edge) {
-				continue
-			}
-			other := rel.To
-			if other == rec.Ref() {
-				other = rel.From
-			}
-			if other.Kind == "task" && !seen[other] {
-				_ = d.store.Unrelate(ctx, rel.From, rel.Edge, rel.To)
+			if slices.Contains(edges, rel.Edge) {
+				if other := otherEnd(rel, rec.Ref()); other.Kind == "task" && !seen[other] {
+					_ = d.store.Unrelate(ctx, rel.From, rel.Edge, rel.To)
+				}
 			}
 		}
 	}
-
-	if d.recordSupportsTaskIDProp(ctx, rec) {
+	if d.recordSupportsProp(ctx, rec, "taskId") {
 		primary := ""
 		if len(targets) > 0 {
 			primary = targets[0].ID
@@ -490,7 +397,6 @@ func (d *Dispatcher) syncRecordTasks(ctx context.Context, rec domain.Record, raw
 			}
 		}
 	}
-
 	for _, tk := range targets {
 		if _, err := d.attachRecordToTask(ctx, rec, tk); err != nil {
 			return nil, err
@@ -504,19 +410,15 @@ func (d *Dispatcher) syncTaskAssignedItems(ctx context.Context, taskRec domain.R
 	for _, r := range want {
 		wantSet[r] = true
 	}
-	edges := []string{EdgeHasArtifact, "works_on", "references", "tracks", "asks", "attached_to"}
 	existing, err := d.store.Related(ctx, taskRec.Ref(), "")
 	if err != nil {
 		return err
 	}
 	for _, rel := range existing {
-		if !slices.Contains(edges, rel.Edge) && rel.Edge != "taskId" {
+		if !slices.Contains(taskAssignEdges, rel.Edge) && rel.Edge != "taskId" {
 			continue
 		}
-		other := rel.To
-		if other == taskRec.Ref() {
-			other = rel.From
-		}
+		other := otherEnd(rel, taskRec.Ref())
 		if other.Kind == "task" || other.Kind == "project" || wantSet[other] {
 			continue
 		}
@@ -527,12 +429,10 @@ func (d *Dispatcher) syncTaskAssignedItems(ctx context.Context, taskRec domain.R
 		}
 	}
 	for _, r := range want {
-		itemRec, gerr := d.store.Get(ctx, r)
-		if gerr != nil {
-			continue
-		}
-		if _, err := d.attachRecordToTask(ctx, itemRec, taskRec); err != nil {
-			return err
+		if itemRec, gerr := d.store.Get(ctx, r); gerr == nil {
+			if _, err := d.attachRecordToTask(ctx, itemRec, taskRec); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -543,24 +443,14 @@ func (d *Dispatcher) syncContextAttachments(ctx context.Context, target domain.R
 	for _, r := range want {
 		wantSet[r] = true
 	}
-
 	existing, err := d.store.Related(ctx, target, "")
 	if err != nil {
 		return err
 	}
-
 	switch target.Kind {
 	case "project":
-		// Sync all `in_project` items for this project.
 		for _, rel := range existing {
-			if rel.Edge != EdgeInProject {
-				continue
-			}
-			other := rel.To
-			if other == target {
-				other = rel.From
-			}
-			if !wantSet[other] {
+			if rel.Edge == EdgeInProject && !wantSet[otherEnd(rel, target)] {
 				_ = d.store.Unrelate(ctx, rel.From, EdgeInProject, rel.To)
 			}
 		}
@@ -570,24 +460,10 @@ func (d *Dispatcher) syncContextAttachments(ctx context.Context, target domain.R
 			}
 			d.onAttachedToProject(ctx, r, target)
 		}
-		return nil
-
 	case "task":
-		// Sync M:N context/artifact relations (`has_artifact`, `references`, `tracks`, `asks`)
-		// for context-attachable kinds on this task without touching non-context edges (like panes/lanes/projects).
-		artifactEdges := []string{EdgeHasArtifact, "references", "tracks", "asks"}
 		for _, rel := range existing {
-			if !slices.Contains(artifactEdges, rel.Edge) {
-				continue
-			}
-			other := rel.To
-			if other == target {
-				other = rel.From
-			}
-			if !isContextAttachableKind(other.Kind) {
-				continue
-			}
-			if !wantSet[other] {
+			other := otherEnd(rel, target)
+			if slices.Contains(taskContextEdges, rel.Edge) && isContextAttachableKind(other.Kind) && !wantSet[other] {
 				_ = d.store.Unrelate(ctx, rel.From, rel.Edge, rel.To)
 			}
 		}
@@ -596,20 +472,10 @@ func (d *Dispatcher) syncContextAttachments(ctx context.Context, target domain.R
 				return err
 			}
 		}
-		return nil
-
 	default:
-		// Reverse direction: a context/dot item synced onto many Projects AND many Tasks at once!
-		artifactEdges := []string{EdgeHasArtifact, "references", "tracks", "asks"}
 		for _, rel := range existing {
-			other := rel.To
-			if other == target {
-				other = rel.From
-			}
-			if other.Kind == "project" && rel.Edge == EdgeInProject && !wantSet[other] {
-				_ = d.store.Unrelate(ctx, rel.From, EdgeInProject, rel.To)
-			}
-			if other.Kind == "task" && slices.Contains(artifactEdges, rel.Edge) && !wantSet[other] {
+			other := otherEnd(rel, target)
+			if ((other.Kind == "project" && rel.Edge == EdgeInProject) || (other.Kind == "task" && slices.Contains(taskContextEdges, rel.Edge))) && !wantSet[other] {
 				_ = d.store.Unrelate(ctx, rel.From, rel.Edge, rel.To)
 			}
 		}
@@ -618,8 +484,8 @@ func (d *Dispatcher) syncContextAttachments(ctx context.Context, target domain.R
 				return err
 			}
 		}
-		return nil
 	}
+	return nil
 }
 
 func (d *Dispatcher) ensureProjectRecord(ctx context.Context, raw string) (domain.Record, error) {
@@ -627,21 +493,10 @@ func (d *Dispatcher) ensureProjectRecord(ctx context.Context, raw string) (domai
 	if name == "" {
 		return domain.Record{}, errors.New("empty project identifier")
 	}
-	if rec, err := d.store.Get(ctx, domain.Ref{Kind: "project", ID: name}); err == nil {
+	if rec, ok := d.findRecordByIDOrTitle(ctx, "project", name); ok {
 		return rec, nil
 	}
-	if all, err := d.store.List(ctx, domain.Query{Kind: "project"}); err == nil {
-		for _, p := range all {
-			if strings.EqualFold(p.Title(), name) || strings.EqualFold(p.ID, name) {
-				return p, nil
-			}
-		}
-	}
-	return d.store.Create(ctx, "project", domain.ProjectSlugID(name), map[string]any{
-		"title":  name,
-		"icon":   "◈",
-		"status": "active",
-	})
+	return d.store.Create(ctx, "project", domain.ProjectSlugID(name), map[string]any{"title": name, "icon": "◈", "status": "active"})
 }
 
 func (d *Dispatcher) syncRecordProjects(ctx context.Context, rec domain.Record, rawProjects []string) ([]domain.Record, error) {
@@ -655,20 +510,14 @@ func (d *Dispatcher) syncRecordProjects(ctx context.Context, rec domain.Record, 
 		if err != nil {
 			return nil, err
 		}
-		if proj.Ref() == rec.Ref() || seen[proj.Ref()] {
-			continue
+		if proj.Ref() != rec.Ref() && !seen[proj.Ref()] {
+			seen[proj.Ref()] = true
+			targets = append(targets, proj)
 		}
-		seen[proj.Ref()] = true
-		targets = append(targets, proj)
 	}
-
 	if existing, err := d.store.Related(ctx, rec.Ref(), EdgeInProject); err == nil {
 		for _, rel := range existing {
-			other := rel.To
-			if other == rec.Ref() {
-				other = rel.From
-			}
-			if other.Kind == "project" && !seen[other] {
+			if other := otherEnd(rel, rec.Ref()); other.Kind == "project" && !seen[other] {
 				_ = d.store.Unrelate(ctx, rel.From, EdgeInProject, rel.To)
 			}
 		}
@@ -677,11 +526,7 @@ func (d *Dispatcher) syncRecordProjects(ctx context.Context, rec domain.Record, 
 		if _, err := d.store.Relate(ctx, rec.Ref(), EdgeInProject, proj.Ref(), nil); err != nil {
 			return nil, err
 		}
-		if rec.Kind == "pane" {
-			d.inheritPaneCwdToProject(ctx, rec, proj.Ref())
-		} else if rec.Kind == "dir" && rec.StringProp("path") != "" {
-			_, _ = d.assignDirToProject(ctx, proj.Ref(), rec.StringProp("path"), rec.Title(), rec.StringProp("description"), false)
-		}
+		d.onAttachedToProject(ctx, rec.Ref(), proj.Ref())
 	}
 	return targets, nil
 }
@@ -689,13 +534,7 @@ func (d *Dispatcher) syncRecordProjects(ctx context.Context, rec domain.Record, 
 func parseStringListArg(raw any) []string {
 	switch t := raw.(type) {
 	case []string:
-		out := make([]string, 0, len(t))
-		for _, s := range t {
-			if s = strings.TrimSpace(s); s != "" {
-				out = append(out, s)
-			}
-		}
-		return out
+		return normalizeUniqueStrings(t, nil, false)
 	case []any:
 		out := make([]string, 0, len(t))
 		for _, v := range t {
@@ -724,13 +563,10 @@ func parseRefListArg(raw any) []domain.Ref {
 	items := parseStringListArg(raw)
 	out := make([]domain.Ref, 0, len(items))
 	for _, s := range items {
-		k, id, ok := strings.Cut(s, ":")
-		if !ok {
-			continue
-		}
-		k, id = strings.TrimSpace(k), strings.TrimSpace(id)
-		if k != "" && id != "" {
-			out = append(out, domain.Ref{Kind: k, ID: id})
+		if k, id, ok := strings.Cut(s, ":"); ok {
+			if k, id = strings.TrimSpace(k), strings.TrimSpace(id); k != "" && id != "" {
+				out = append(out, domain.Ref{Kind: k, ID: id})
+			}
 		}
 	}
 	return out

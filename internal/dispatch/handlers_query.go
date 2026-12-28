@@ -74,21 +74,6 @@ func (d *Dispatcher) dispatchQueryAction(ctx context.Context, actionID string, a
 			Done:     rec,
 		}, true, nil
 
-	case "query.list":
-		q := domain.Query{Kind: "query"}
-		if tk := strings.TrimSpace(strArg(args, "targetKind")); tk != "" {
-			q.Filters = map[string]string{"targetKind": tk}
-		}
-		recs, err := d.store.List(ctx, q)
-		if err != nil {
-			return Result{}, true, err
-		}
-		return Result{
-			ActionID: actionID,
-			Message:  fmt.Sprintf("%d saved query record(s)", len(recs)),
-			Data:     recs,
-		}, true, nil
-
 	case "query.open":
 		id := strings.TrimSpace(strArg(args, "id"))
 		if id == "" {

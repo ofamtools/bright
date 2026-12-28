@@ -18,7 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"testing"
+	"sync/atomic"
 	"time"
 
 	"bright/internal/buildinfo"
@@ -178,21 +178,20 @@ func (s *Server) URL() string {
 	return u
 }
 
+var execAllowed atomic.Bool
+
+// AllowExec lets OpenBrowser start the real browser. Only main of cmd/bright calls it.
+func AllowExec() { execAllowed.Store(true) }
+
 // OpenBrowser launches targetURL in the OS default browser (no-op when BRIGHT_NO_EXEC=1
-// or inside `go test` unless BRIGHT_NO_EXEC=0).
+// or when AllowExec was not called and BRIGHT_NO_EXEC is not "0").
 func OpenBrowser(targetURL string) error {
 	targetURL = strings.TrimSpace(targetURL)
 	if targetURL == "" {
 		return errors.New("web URL is empty")
 	}
-	switch strings.TrimSpace(os.Getenv("BRIGHT_NO_EXEC")) {
-	case "1":
+	if env := strings.TrimSpace(os.Getenv("BRIGHT_NO_EXEC")); env == "1" || (env != "0" && !execAllowed.Load()) {
 		return nil
-	case "0":
-	default:
-		if testing.Testing() {
-			return nil
-		}
 	}
 	var cmd *exec.Cmd
 	switch runtime.GOOS {

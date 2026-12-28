@@ -774,13 +774,6 @@ func (d *Dispatcher) dispatchSummaryAndServiceAction(ctx context.Context, action
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Registered service %s (%s)", rec.Title(), cmp.Or(url, "running")), Done: rec}, nil
 
-	case "service.list":
-		rows, err := d.store.List(ctx, domain.Query{Kind: "service"})
-		if err != nil {
-			return Result{}, err
-		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("%d service(s)", len(rows)), Data: rows}, nil
-
 	case "service.stop":
 		rec, err := d.requireRecordByID(ctx, "service", args)
 		if err != nil {
@@ -818,18 +811,6 @@ func (d *Dispatcher) dispatchSummaryAndServiceAction(ctx context.Context, action
 			}
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Asked pane %s to stop %s", paneID, rec.Title()), Done: rec}, nil
-
-	case "service.open":
-		rec, err := d.store.Get(ctx, domain.Ref{Kind: "service", ID: strArg(args, "id")})
-		if err != nil {
-			return Result{}, err
-		}
-		url := strings.TrimSpace(rec.StringProp("url"))
-		if url == "" {
-			return Result{}, fmt.Errorf("service %s has no URL", rec.Title())
-		}
-		openExternalAsync(url)
-		return Result{ActionID: actionID, Message: "Opened " + url, Done: rec}, nil
 
 	case "summary.refresh":
 		return d.dispatchSummaryRefresh(ctx, actionID, args)

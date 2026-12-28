@@ -17,11 +17,9 @@ import (
 
 func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID string, args map[string]any) (Result, bool, error) {
 	switch actionID {
-	// --- Panes & Multiplexer ---
 	case "pane.list":
 		if d.mux != nil {
-			live := d.mux.List()
-			if len(live) > 0 {
+			if live := d.mux.List(); len(live) > 0 {
 				return Result{ActionID: actionID, Message: fmt.Sprintf("%d live pane(s)", len(live)), Data: live}, true, nil
 			}
 		}
@@ -34,39 +32,20 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 	case "pane.spawn":
 		profile := d.launchProfile(ctx, args)
 		profileID := cmp.Or(profile.ID, strings.TrimSpace(strArg(args, "profileId")))
-		harness := cmp.Or(strArg(args, "harness"), profile.StringProp("harness"))
-		if harness == "" {
-			harness = d.store.DefaultHarness(ctx)
-		}
+		harness := cmp.Or(strArg(args, "harness"), profile.StringProp("harness"), d.store.DefaultHarness(ctx))
 		model := cmp.Or(strArg(args, "model"), profileModel(profile))
-		title := strArg(args, "title")
-		cmdOverride := strArg(args, "command")
-		cwd := strArg(args, "cwd")
-		taskID := strArg(args, "taskId")
-		laneID := strings.TrimSpace(strArg(args, "laneId"))
-		parentID := strings.TrimSpace(strArg(args, "parentId"))
-		orchestratorPaneID := strings.TrimSpace(strArg(args, "orchestratorPaneId"))
-		if orchestratorPaneID == "" && parentID != "" {
-			orchestratorPaneID = parentID
-		}
-		if orchestratorPaneID == "" {
-			orchestratorPaneID = d.currentStorePaneID(ctx)
-		}
-		if parentID == "" && orchestratorPaneID != "" {
-			parentID = orchestratorPaneID
-		}
+		title, cmdOverride, cwd, taskID := strArg(args, "title"), strArg(args, "command"), strArg(args, "cwd"), strArg(args, "taskId")
+		laneID, parentID := strings.TrimSpace(strArg(args, "laneId")), strings.TrimSpace(strArg(args, "parentId"))
+		orchestratorPaneID := cmp.Or(strings.TrimSpace(strArg(args, "orchestratorPaneId")), parentID, d.currentStorePaneID(ctx))
+		parentID = cmp.Or(parentID, orchestratorPaneID)
 		prompt := strArg(args, "prompt")
 		skipLaneWarn := boolArg(args, "_skipLaneWarn", false)
 
 		var parentRefs []domain.Ref
-		if taskID != "" {
-			parentRefs = append(parentRefs, domain.Ref{Kind: "task", ID: taskID})
-		}
-		if laneID != "" {
-			parentRefs = append(parentRefs, domain.Ref{Kind: "lane", ID: laneID})
-		}
-		if parentID != "" {
-			parentRefs = append(parentRefs, domain.Ref{Kind: "pane", ID: parentID})
+		for _, p := range [][2]string{{"task", taskID}, {"lane", laneID}, {"pane", parentID}} {
+			if p[1] != "" {
+				parentRefs = append(parentRefs, domain.Ref{Kind: p[0], ID: p[1]})
+			}
 		}
 		noProject := boolArg(args, withoutProject, false)
 		var projIDs []string
@@ -82,89 +61,45 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		}
 		cwd = cmp.Or(cwd, strings.TrimSpace(profile.StringProp("cwd")))
 
-		var paneRec domain.Record
+		paneProps := map[string]any{"taskId": taskID}
+		for _, kv := range [][2]string{{"profileId", profileID}, {"laneId", laneID}, {"projectId", primaryProj}, {"parentId", parentID}} {
+			if kv[1] != "" {
+				paneProps[kv[0]] = kv[1]
+			}
+		}
+		var (
+			paneRec domain.Record
+			err     error
+		)
 		if d.mux != nil {
 			var hSpec *mux.HarnessSpec
-			if rec, err := d.store.Get(ctx, domain.Ref{Kind: "harness", ID: harness}); err == nil {
+			if rec, gerr := d.store.Get(ctx, domain.Ref{Kind: "harness", ID: harness}); gerr == nil {
 				hs := mux.HarnessFromRecord(rec)
 				hSpec = &hs
 			}
-			hSpec = withProfileArgs(hSpec, profile)
-			info, err := d.mux.Spawn(mux.SpawnOptions{
-				Title:         title,
-				Harness:       harness,
-				HarnessSpec:   hSpec,
-				Model:         model,
-				Command:       cmdOverride,
-				Cwd:           cwd,
-				TaskID:        taskID,
-				LaneID:        laneID,
-				ProjectID:     primaryProj,
-				InitialPrompt: prompt,
+			info, serr := d.mux.Spawn(mux.SpawnOptions{
+				Title: title, Harness: harness, HarnessSpec: withProfileArgs(hSpec, profile),
+				Model: model, Command: cmdOverride, Cwd: cwd,
+				TaskID: taskID, LaneID: laneID, ProjectID: primaryProj, InitialPrompt: prompt,
 			})
-			if err != nil {
-				return Result{}, true, err
+			if serr != nil {
+				return Result{}, true, serr
 			}
 			prompt = cmp.Or(info.Prompt, prompt)
-			paneProps := map[string]any{
-				"title":     info.Title,
-				"harness":   info.Harness,
-				"model":     info.Model,
-				"runStatus": info.Status,
-				"command":   info.Command,
-				"cwd":       info.Cwd,
-				"taskId":    taskID,
-			}
-			if profileID != "" {
-				paneProps["profileId"] = profileID
-			}
-			if laneID != "" {
-				paneProps["laneId"] = laneID
-			}
-			if primaryProj != "" {
-				paneProps["projectId"] = primaryProj
-			}
-			if parentID != "" {
-				paneProps["parentId"] = parentID
-			}
+			paneProps["title"], paneProps["harness"], paneProps["model"] = info.Title, info.Harness, info.Model
+			paneProps["runStatus"], paneProps["command"], paneProps["cwd"] = info.Status, info.Command, info.Cwd
 			paneRec, err = d.store.Upsert(ctx, "pane", info.ID, paneProps)
-			if err != nil {
-				return Result{}, true, err
-			}
 		} else {
 			h := mux.BuiltinHarness(harness)
-			if rec, err := d.store.Get(ctx, domain.Ref{Kind: "harness", ID: harness}); err == nil {
+			if rec, gerr := d.store.Get(ctx, domain.Ref{Kind: "harness", ID: harness}); gerr == nil {
 				h = mux.HarnessFromRecord(rec)
 			}
-			if title == "" {
-				title = h.Title
-			}
-			var err error
-			paneProps := map[string]any{
-				"title":     title,
-				"harness":   harness,
-				"model":     cmp.Or(model, h.Model),
-				"runStatus": "idle",
-				"command":   h.Binary,
-				"cwd":       cwd,
-				"taskId":    taskID,
-			}
-			if profileID != "" {
-				paneProps["profileId"] = profileID
-			}
-			if laneID != "" {
-				paneProps["laneId"] = laneID
-			}
-			if primaryProj != "" {
-				paneProps["projectId"] = primaryProj
-			}
-			if parentID != "" {
-				paneProps["parentId"] = parentID
-			}
+			paneProps["title"], paneProps["harness"], paneProps["model"] = cmp.Or(title, h.Title), harness, cmp.Or(model, h.Model)
+			paneProps["runStatus"], paneProps["command"], paneProps["cwd"] = "idle", h.Binary, cwd
 			paneRec, err = d.store.Create(ctx, "pane", "", paneProps)
-			if err != nil {
-				return Result{}, true, err
-			}
+		}
+		if err != nil {
+			return Result{}, true, err
 		}
 		if taskID != "" {
 			_, _ = d.store.Relate(ctx, paneRec.Ref(), EdgeWorksOn, domain.Ref{Kind: "task", ID: taskID}, nil)
@@ -176,14 +111,8 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		paneRec = d.syncPaneLaneGraph(ctx, paneRec, laneID, orchestratorPaneID)
 		if prompt != "" {
 			turnRec, err := turns.For(d.store).Begin(ctx, turns.BeginInput{
-				Role:    "user",
-				Status:  "working",
-				Harness: harness,
-				Prompt:  prompt,
-				PaneID:  paneRec.ID,
-				TaskID:  taskID,
-				LaneID:  strings.TrimSpace(paneRec.StringProp("laneId")),
-				Unread:  true,
+				Role: "user", Status: "working", Harness: harness, Prompt: prompt,
+				PaneID: paneRec.ID, TaskID: taskID, LaneID: strings.TrimSpace(paneRec.StringProp("laneId")), Unread: true,
 			})
 			if err != nil {
 				return Result{}, true, fmt.Errorf("record feed turn for %s: %w", paneRec.ID, err)
@@ -197,42 +126,13 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Spawned %s (%s)", paneRec.ID, harness), Done: paneRec, Warnings: warnings}, true, nil
 
 	case "pane.run_shell":
-		cmdText := strings.TrimSpace(strArg(args, "command"))
-		if cmdText == "" {
-			cmdText = strings.TrimSpace(strArg(args, "prompt"))
-		}
+		cmdText := cmp.Or(strings.TrimSpace(strArg(args, "command")), strings.TrimSpace(strArg(args, "prompt")))
 		if cmdText == "" {
 			return Result{}, true, errors.New("command is required")
 		}
-		title := strings.TrimSpace(strArg(args, "title"))
-		if title == "" {
-			firstLine := strings.TrimSpace(strings.SplitN(cmdText, "\n", 2)[0])
-			if r := []rune(firstLine); len(r) > 36 {
-				firstLine = string(r[:36]) + "…"
-			}
-			title = firstLine
-		}
-		spawnArgs := map[string]any{
-			"harness":       "shell",
-			"title":         title,
-			"prompt":        cmdText,
-			"_skipLaneWarn": true,
-		}
-		if cwd := strings.TrimSpace(strArg(args, "cwd")); cwd != "" {
-			spawnArgs["cwd"] = cwd
-		}
-		if taskID := strings.TrimSpace(strArg(args, "taskId")); taskID != "" {
-			spawnArgs["taskId"] = taskID
-		}
-		if laneID := strings.TrimSpace(strArg(args, "laneId")); laneID != "" {
-			spawnArgs["laneId"] = laneID
-		}
-		if projectID := strings.TrimSpace(strArg(args, "projectId")); projectID != "" {
-			spawnArgs["projectId"] = projectID
-		}
-		if parentID := strings.TrimSpace(strArg(args, "parentId")); parentID != "" {
-			spawnArgs["parentId"] = parentID
-		}
+		title := cmp.Or(strings.TrimSpace(strArg(args, "title")), shellFirstLineTitle(cmdText, 36))
+		spawnArgs := map[string]any{"harness": "shell", "title": title, "prompt": cmdText, "_skipLaneWarn": true}
+		copyNonEmptyArgs(spawnArgs, args, "cwd", "taskId", "laneId", "projectId", "parentId")
 		res, err := d.Execute(ctx, "pane.spawn", spawnArgs)
 		if err != nil {
 			return Result{}, true, err
@@ -241,9 +141,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		return res, true, nil
 
 	case "agent.event":
-		paneID := strArg(args, "pane")
-		state := strArg(args, "state")
-		summary := strArg(args, "summary")
+		paneID, state, summary := strArg(args, "pane"), strArg(args, "state"), strArg(args, "summary")
 		if paneID == "" || state == "" {
 			return Result{}, true, errors.New("pane and state are required")
 		}
@@ -257,7 +155,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 				return domain.Record{}, nil, false
 			}
 			if state == "idle" {
-				state = "done" // an agent that reports idle has finished its turn
+				state = "done"
 			}
 			patch := map[string]any{"status": domain.TurnStatus(tr.StringProp("status"), state, 0)}
 			if summary != "" {
@@ -268,13 +166,11 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Agent %s -> %s", paneID, state)}, true, nil
 
 	case "pane.send":
-		id := strArg(args, "id")
-		text := strArg(args, "text")
+		id, text := strArg(args, "id"), strArg(args, "text")
 		if id == "" || text == "" {
 			return Result{}, true, errors.New("id and text are required")
 		}
-		submit := boolArg(args, "submit", true)
-		sending, err := d.SendToPane(ctx, PaneText{PaneID: id, Text: text, NoEnter: !submit, Feed: true})
+		sending, err := d.SendToPane(ctx, PaneText{PaneID: id, Text: text, NoEnter: !boolArg(args, "submit", true), Feed: true})
 		if err != nil {
 			return Result{}, true, err
 		}
@@ -283,21 +179,13 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		}
 		paneRec, _ := d.store.Get(ctx, domain.Ref{Kind: "pane", ID: id})
 		turnRec, err := turns.For(d.store).Begin(ctx, turns.BeginInput{
-			Role:    "user",
-			Status:  "working",
-			Harness: paneRec.StringProp("harness"),
-			Prompt:  text,
-			PaneID:  id,
-			TaskID:  paneRec.StringProp("taskId"),
-			Unread:  true,
+			Role: "user", Status: "working", Harness: paneRec.StringProp("harness"),
+			Prompt: text, PaneID: id, TaskID: paneRec.StringProp("taskId"), Unread: true,
 		})
 		if err != nil {
 			return Result{}, true, fmt.Errorf("record feed turn for %s: %w", id, err)
 		}
-		d.applyInheritedProjects(ctx, turnRec, nil,
-			domain.Ref{Kind: "pane", ID: id},
-			domain.Ref{Kind: "task", ID: paneRec.StringProp("taskId")},
-		)
+		d.applyInheritedProjects(ctx, turnRec, nil, domain.Ref{Kind: "pane", ID: id}, domain.Ref{Kind: "task", ID: paneRec.StringProp("taskId")})
 		d.scanUserPrompt(ctx, id, paneRec.StringProp("taskId"), text)
 		AutoTagAndSummarizeOutgoing(ctx, d.store, turnRec.ID, paneRec.StringProp("taskId"), id)
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Sent prompt to %s", id), Done: turnRec}, true, nil
@@ -335,8 +223,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Killed & closed pane %s", id), Done: rec}, true, nil
 
 	case "pane.assign_task":
-		id := strArg(args, "id")
-		taskID := strArg(args, "taskId")
+		id, taskID := strArg(args, "id"), strArg(args, "taskId")
 		rec, err := d.store.SetProperty(ctx, domain.Ref{Kind: "pane", ID: id}, "taskId", taskID)
 		if err != nil {
 			return Result{}, true, err
@@ -352,44 +239,20 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		res, err := d.toggleActivePanes(ctx, actionID, args)
 		return res, true, err
 
-	case "pane.pick_layout":
-		layout := strArg(args, "layout")
-		if layout == "" {
-			return Result{ActionID: actionID, Message: "Open layout picker", UIEffect: actionID, Meta: args}, true, nil
-		}
-		_, _ = d.store.SetProperty(ctx, domain.Ref{Kind: "setting", ID: "mux.layout"}, "value", layout)
-		return Result{ActionID: actionID, Message: "Mux layout -> " + layout, UIEffect: actionID, Meta: map[string]any{"layout": layout}}, true, nil
-
-	case "pane.pick":
-		return Result{ActionID: actionID, Message: "Open picker: " + actionID, UIEffect: actionID, Meta: args}, true, nil
-
-	// --- Feed Turns ---
 	case "turn.create":
-		harness := strArg(args, "harness")
-		if harness == "" {
-			harness = d.store.DefaultHarness(ctx)
-		}
 		rec, err := turns.For(d.store).Begin(ctx, turns.BeginInput{
-			Role:    strArg(args, "role"),
-			Status:  strArg(args, "status"),
-			Harness: harness,
-			Prompt:  strArg(args, "prompt"),
-			PaneID:  strArg(args, "paneId"),
-			TaskID:  strArg(args, "taskId"),
-			Unread:  true,
+			Role: strArg(args, "role"), Status: strArg(args, "status"),
+			Harness: cmp.Or(strArg(args, "harness"), d.store.DefaultHarness(ctx)),
+			Prompt:  strArg(args, "prompt"), PaneID: strArg(args, "paneId"), TaskID: strArg(args, "taskId"), Unread: true,
 		})
 		if err != nil {
 			return Result{}, true, err
 		}
-		d.applyInheritedProjects(ctx, rec, parseStringListArg(args["projectId"]),
-			domain.Ref{Kind: "pane", ID: strArg(args, "paneId")},
-			domain.Ref{Kind: "task", ID: strArg(args, "taskId")},
-		)
+		d.applyInheritedProjects(ctx, rec, parseStringListArg(args["projectId"]), domain.Ref{Kind: "pane", ID: strArg(args, "paneId")}, domain.Ref{Kind: "task", ID: strArg(args, "taskId")})
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Created turn %s", rec.ID), Done: rec}, true, nil
 
 	case "turn.reply":
-		id := strArg(args, "id")
-		text := strArg(args, "text")
+		id, text := strArg(args, "id"), strArg(args, "text")
 		orig, err := d.store.Get(ctx, domain.Ref{Kind: "turn", ID: id})
 		if err != nil {
 			return Result{}, true, err
@@ -397,11 +260,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		if strings.TrimSpace(text) == "" {
 			return Result{}, true, errors.New("reply text is required (never sends fabricated filler)")
 		}
-		paneID := orig.StringProp("paneId")
-		harness := orig.StringProp("harness")
-		if harness == "" {
-			harness = d.store.DefaultHarness(ctx)
-		}
+		paneID, harness := orig.StringProp("paneId"), cmp.Or(orig.StringProp("harness"), d.store.DefaultHarness(ctx))
 		var spawnedNew bool
 		if d.mux != nil {
 			if paneID != "" {
@@ -418,38 +277,27 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 				}
 			}
 			if paneID == "" {
-				replySpawnArgs := map[string]any{
-					"harness": d.launchHarness(ctx, args, harness),
-					"taskId":  orig.StringProp("taskId"),
-					"prompt":  text,
-				}
+				replySpawnArgs := map[string]any{"harness": d.launchHarness(ctx, args, harness), "taskId": orig.StringProp("taskId"), "prompt": text}
 				passLaunchChoice(replySpawnArgs, args)
 				spRes, err := d.Execute(ctx, "pane.spawn", replySpawnArgs)
 				if err != nil {
 					return Result{}, true, err
 				}
 				if pRec, ok := spRes.Data.(domain.Record); ok {
-					paneID = pRec.ID
-					harness = cmp.Or(pRec.StringProp("harness"), harness)
-					spawnedNew = true
+					paneID, harness, spawnedNew = pRec.ID, cmp.Or(pRec.StringProp("harness"), harness), true
 				}
 			}
 		}
 		var replyRec domain.Record
 		if spawnedNew && paneID != "" {
-			if turns, lerr := d.store.List(ctx, domain.Query{Kind: "turn", Filters: map[string]string{"paneId": paneID}}); lerr == nil && len(turns) > 0 {
-				replyRec = turns[0]
+			if list, lerr := d.store.List(ctx, domain.Query{Kind: "turn", Filters: map[string]string{"paneId": paneID}}); lerr == nil && len(list) > 0 {
+				replyRec = list[0]
 			}
 		}
 		if replyRec.ID == "" {
 			replyRec, err = turns.For(d.store).Begin(ctx, turns.BeginInput{
-				Role:    "user",
-				Status:  "working",
-				Harness: harness,
-				Prompt:  text,
-				PaneID:  paneID,
-				TaskID:  orig.StringProp("taskId"),
-				Unread:  true,
+				Role: "user", Status: "working", Harness: harness, Prompt: text,
+				PaneID: paneID, TaskID: orig.StringProp("taskId"), Unread: true,
 			})
 			if err != nil {
 				return Result{}, true, err
@@ -476,32 +324,6 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 			data["answer"], data["earlierReplies"] = replies[n-1], replies[:n-1]
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Answer of %s", rec.ID), Data: data}, true, nil
-
-	case "turn.toggle_read":
-		id := strArg(args, "id")
-		rec, err := d.store.Get(ctx, domain.Ref{Kind: "turn", ID: id})
-		if err != nil {
-			return Result{}, true, err
-		}
-		next := !rec.BoolProp("unread")
-		updated, err := d.setPropertyWithRules(ctx, rec.Ref(), "unread", next)
-		if err != nil {
-			return Result{}, true, err
-		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Turn %s unread=%v", id, next), Done: updated}, true, nil
-
-	case "turn.toggle_star":
-		id := strArg(args, "id")
-		rec, err := d.store.Get(ctx, domain.Ref{Kind: "turn", ID: id})
-		if err != nil {
-			return Result{}, true, err
-		}
-		next := !rec.BoolProp("starred")
-		updated, err := d.setPropertyWithRules(ctx, rec.Ref(), "starred", next)
-		if err != nil {
-			return Result{}, true, err
-		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Turn %s starred=%v", id, next), Done: updated}, true, nil
 
 	case "turn.summarize":
 		id := strArg(args, "id")

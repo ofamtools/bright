@@ -21,9 +21,7 @@ type LaneArchiveOutcome struct {
 
 func (d *Dispatcher) execLaneArchiveFinished(ctx context.Context, actionID string, args map[string]any) (Result, error) {
 	laneID := cmp.Or(strArg(args, "id"), strArg(args, "laneId"))
-	includeCancelled := domain.Truthy(args["includeCancelled"])
-	policy := domain.LaneArchivePolicy{AllowCancelled: includeCancelled}
-
+	policy := domain.LaneArchivePolicy{AllowCancelled: domain.Truthy(args["includeCancelled"])}
 	allLanes, err := d.store.List(ctx, domain.Query{Kind: "lane", Limit: 5000})
 	if err != nil {
 		return Result{}, err
@@ -37,76 +35,61 @@ func (d *Dispatcher) execLaneArchiveFinished(ctx context.Context, actionID strin
 	forest := domain.BuildLaneForest(activeLanes)
 
 	if laneID != "" {
-		return d.archiveSingleMergedLaneTree(ctx, actionID, forest, laneID, policy)
-	}
-	return d.archiveAllMergedLaneTrees(ctx, actionID, forest, policy)
-}
-
-func (d *Dispatcher) archiveSingleMergedLaneTree(ctx context.Context, actionID string, forest domain.LaneForest, laneID string, policy domain.LaneArchivePolicy) (Result, error) {
-	tree, ok := forest.TreeFor(laneID)
-	if !ok {
-		if rec, err := d.store.Get(ctx, domain.Ref{Kind: "lane", ID: laneID}); err == nil && rec.BoolProp("archived") {
-			return Result{}, fmt.Errorf("lane %q is already archived", laneDisplayTitle(rec))
+		tree, ok := forest.TreeFor(laneID)
+		if !ok {
+			if rec, err := d.store.Get(ctx, domain.Ref{Kind: "lane", ID: laneID}); err == nil && rec.BoolProp("archived") {
+				return Result{}, fmt.Errorf("lane %q is already archived", laneDisplayTitle(rec))
+			}
+			return Result{}, fmt.Errorf("lane %q not found", laneID)
 		}
-		return Result{}, fmt.Errorf("lane %q not found", laneID)
-	}
-	rootTitle := laneDisplayTitle(tree.Root())
-	if !tree.Archivable(policy) {
-		blockers := tree.UnmergedNodes(policy)
-		if len(blockers) == 0 {
-			return Result{}, fmt.Errorf("cannot archive %q: tree has no merged lanes", rootTitle)
+		rootTitle := laneDisplayTitle(tree.Root())
+		if !tree.Archivable(policy) {
+			blockers := tree.UnmergedNodes(policy)
+			if len(blockers) == 0 {
+				return Result{}, fmt.Errorf("cannot archive %q: tree has no merged lanes", rootTitle)
+			}
+			return Result{}, fmt.Errorf("cannot archive %q: unmerged lane(s) remain (%s)", rootTitle, formatLaneBlockers(blockers, 4))
 		}
-		return Result{}, fmt.Errorf("cannot archive %q: unmerged lane(s) remain (%s)", rootTitle, formatLaneBlockers(blockers, 4))
+		outcome, err := d.archiveLaneTrees(ctx, forest, []domain.LaneTree{tree}, 0, policy)
+		if err != nil {
+			return Result{}, err
+		}
+		return Result{
+			ActionID: actionID,
+			Message:  fmt.Sprintf("Archived merged lane tree %q (%d %s) — u to undo", rootTitle, outcome.ArchivedLanes, pluralNoun(outcome.ArchivedLanes, "lane", "lanes")),
+			Done:     outcome,
+		}, nil
 	}
 
-	postOrder := forest.PostOrder(tree.Root().ID)
-	refs := make([]domain.Ref, len(postOrder))
-	for i, node := range postOrder {
-		refs[i] = node.Ref()
-	}
-	archived, err := d.store.ArchiveBatch(ctx, refs)
-	if err != nil {
-		return Result{}, err
-	}
-	ids := make([]string, len(archived))
-	for i, r := range archived {
-		ids[i] = r.ID
-	}
-	outcome := LaneArchiveOutcome{
-		ArchivedTrees:    1,
-		ArchivedLanes:    len(archived),
-		ArchivedRoots:    []string{rootTitle},
-		ArchivedIDs:      ids,
-		IncludeCancelled: policy.AllowCancelled,
-	}
-	return Result{
-		ActionID: actionID,
-		Message:  fmt.Sprintf("Archived merged lane tree %q (%d %s) — u to undo", rootTitle, len(archived), pluralNoun(len(archived), "lane", "lanes")),
-		Done:     outcome,
-	}, nil
-}
-
-func (d *Dispatcher) archiveAllMergedLaneTrees(ctx context.Context, actionID string, forest domain.LaneForest, policy domain.LaneArchivePolicy) (Result, error) {
 	ready := forest.ArchivableTrees(policy)
-	doneUnmerged := countDoneUnmergedTrees(forest, policy)
+	doneUnmerged := 0
+	for _, tr := range forest.Trees() {
+		if !tr.Archivable(policy) && tr.AllWorkDone() {
+			doneUnmerged++
+		}
+	}
 	if len(ready) == 0 {
 		msg := "No fully merged lane trees to archive"
 		if doneUnmerged > 0 {
 			msg = fmt.Sprintf("No fully merged lane trees to archive (%d done %s still unmerged)", doneUnmerged, pluralNoun(doneUnmerged, "tree", "trees"))
 		}
-		return Result{
-			ActionID: actionID,
-			Message:  msg,
-			Done: LaneArchiveOutcome{
-				UnmergedDone:     doneUnmerged,
-				IncludeCancelled: policy.AllowCancelled,
-			},
-		}, nil
+		return Result{ActionID: actionID, Message: msg, Done: LaneArchiveOutcome{UnmergedDone: doneUnmerged, IncludeCancelled: policy.AllowCancelled}}, nil
 	}
+	outcome, err := d.archiveLaneTrees(ctx, forest, ready, doneUnmerged, policy)
+	if err != nil {
+		return Result{}, err
+	}
+	return Result{
+		ActionID: actionID,
+		Message:  fmt.Sprintf("Archived %d merged lane %s (%d %s) — u to undo", len(ready), pluralNoun(len(ready), "tree", "trees"), outcome.ArchivedLanes, pluralNoun(outcome.ArchivedLanes, "lane", "lanes")),
+		Done:     outcome,
+	}, nil
+}
 
+func (d *Dispatcher) archiveLaneTrees(ctx context.Context, forest domain.LaneForest, trees []domain.LaneTree, doneUnmerged int, policy domain.LaneArchivePolicy) (LaneArchiveOutcome, error) {
 	var refs []domain.Ref
-	rootTitles := make([]string, 0, len(ready))
-	for _, tr := range ready {
+	rootTitles := make([]string, 0, len(trees))
+	for _, tr := range trees {
 		rootTitles = append(rootTitles, laneDisplayTitle(tr.Root()))
 		for _, node := range forest.PostOrder(tr.Root().ID) {
 			refs = append(refs, node.Ref())
@@ -114,35 +97,16 @@ func (d *Dispatcher) archiveAllMergedLaneTrees(ctx context.Context, actionID str
 	}
 	archived, err := d.store.ArchiveBatch(ctx, refs)
 	if err != nil {
-		return Result{}, err
+		return LaneArchiveOutcome{}, err
 	}
 	ids := make([]string, len(archived))
 	for i, r := range archived {
 		ids[i] = r.ID
 	}
-	outcome := LaneArchiveOutcome{
-		ArchivedTrees:    len(ready),
-		ArchivedLanes:    len(archived),
-		ArchivedRoots:    rootTitles,
-		ArchivedIDs:      ids,
-		UnmergedDone:     doneUnmerged,
-		IncludeCancelled: policy.AllowCancelled,
-	}
-	return Result{
-		ActionID: actionID,
-		Message:  fmt.Sprintf("Archived %d merged lane %s (%d %s) — u to undo", len(ready), pluralNoun(len(ready), "tree", "trees"), len(archived), pluralNoun(len(archived), "lane", "lanes")),
-		Done:     outcome,
+	return LaneArchiveOutcome{
+		ArchivedTrees: len(trees), ArchivedLanes: len(archived), ArchivedRoots: rootTitles,
+		ArchivedIDs: ids, UnmergedDone: doneUnmerged, IncludeCancelled: policy.AllowCancelled,
 	}, nil
-}
-
-func countDoneUnmergedTrees(forest domain.LaneForest, policy domain.LaneArchivePolicy) int {
-	count := 0
-	for _, tr := range forest.Trees() {
-		if !tr.Archivable(policy) && tr.AllWorkDone() {
-			count++
-		}
-	}
-	return count
 }
 
 func laneDisplayTitle(r domain.Record) string {

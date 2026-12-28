@@ -24,15 +24,19 @@ import (
 
 const maxClipboardTextBytes = 4 << 20 // 4 MiB safety cap for reading text files into clipboard
 
+var imageExtMIME = map[string]string{
+	".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+	".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml",
+	".bmp": "image/bmp", ".tif": "image/tiff", ".tiff": "image/tiff",
+	".heic": "image/heic", ".heif": "image/heif", ".ico": "image/x-icon",
+}
+
 func (d *Dispatcher) dispatchAttachmentAction(ctx context.Context, actionID string, args map[string]any) (Result, bool, error) {
 	switch actionID {
 	case "image.copy":
-		fullPath, rec, err := d.resolveRecordOrPath(ctx, "image", args)
+		fullPath, rec, err := d.requireRecordPath(ctx, "image", args)
 		if err != nil {
 			return Result{}, true, err
-		}
-		if fullPath == "" {
-			return Result{}, true, errors.New("image path is required")
 		}
 		mimeType := detectFileMime(fullPath, rec.StringProp("mimeType"))
 		if !isImageFile(fullPath, mimeType) {
@@ -42,30 +46,19 @@ func (d *Dispatcher) dispatchAttachmentAction(ctx context.Context, actionID stri
 			return Result{}, true, err
 		}
 		copyImageClipboardAsync(fullPath, mimeType)
-		return Result{
-			ActionID: actionID,
-			Message:  "Copied image to clipboard: " + filepath.Base(fullPath),
-			Done:     fullPath,
-		}, true, nil
+		return Result{ActionID: actionID, Message: "Copied image to clipboard: " + filepath.Base(fullPath), Done: fullPath}, true, nil
 
 	case "image.inspect":
-		fullPath, rec, err := d.resolveRecordOrPath(ctx, "image", args)
+		fullPath, rec, err := d.requireRecordPath(ctx, "image", args)
 		if err != nil {
 			return Result{}, true, err
-		}
-		if fullPath == "" {
-			return Result{}, true, errors.New("image path is required")
 		}
 		info, err := inspectImageFile(fullPath)
 		if err != nil {
 			return Result{}, true, err
 		}
 		if !rec.Ref().IsZero() {
-			patch := map[string]any{
-				"mimeType":  info.MimeType,
-				"sizeBytes": info.SizeBytes,
-				"sha256":    info.SHA256,
-			}
+			patch := map[string]any{"mimeType": info.MimeType, "sizeBytes": info.SizeBytes, "sha256": info.SHA256}
 			if info.Width > 0 {
 				patch["width"] = info.Width
 			}
@@ -75,9 +68,7 @@ func (d *Dispatcher) dispatchAttachmentAction(ctx context.Context, actionID stri
 			if info.Format != "" {
 				patch["format"] = info.Format
 			}
-			if updated, perr := d.store.Patch(ctx, rec.Ref(), patch); perr == nil {
-				rec = updated
-			}
+			_, _ = d.store.Patch(ctx, rec.Ref(), patch)
 		}
 		dim := ""
 		if info.Width > 0 && info.Height > 0 {
@@ -90,21 +81,13 @@ func (d *Dispatcher) dispatchAttachmentAction(ctx context.Context, actionID stri
 		}, true, nil
 
 	case "image.copy_markdown":
-		fullPath, rec, err := d.resolveRecordOrPath(ctx, "image", args)
+		fullPath, rec, err := d.requireRecordPath(ctx, "image", args)
 		if err != nil {
 			return Result{}, true, err
 		}
-		if fullPath == "" {
-			return Result{}, true, errors.New("image path is required")
-		}
-		alt := cmp.Or(strings.TrimSpace(rec.Title()), filepath.Base(fullPath))
-		md := fmt.Sprintf("![%s](%s)", alt, fullPath)
+		md := fmt.Sprintf("![%s](%s)", cmp.Or(strings.TrimSpace(rec.Title()), filepath.Base(fullPath)), fullPath)
 		copyClipboardAsync(md)
-		return Result{
-			ActionID: actionID,
-			Message:  "Copied Markdown image: " + md,
-			Done:     md,
-		}, true, nil
+		return Result{ActionID: actionID, Message: "Copied Markdown image: " + md, Done: md}, true, nil
 
 	case "clipboard.copy_content":
 		fullPath, rec, err := d.resolveRecordOrPath(ctx, "clipboard", args)
@@ -118,13 +101,8 @@ func (d *Dispatcher) dispatchAttachmentAction(ctx context.Context, actionID stri
 					return Result{}, true, err
 				}
 				copyImageClipboardAsync(fullPath, mimeType)
-				return Result{
-					ActionID: actionID,
-					Message:  "Copied image content to clipboard: " + filepath.Base(fullPath),
-					Done:     fullPath,
-				}, true, nil
+				return Result{ActionID: actionID, Message: "Copied image content to clipboard: " + filepath.Base(fullPath), Done: fullPath}, true, nil
 			}
-			// The size is checked before reading, so that a huge file never lands in memory.
 			info, err := os.Stat(fullPath)
 			if err != nil {
 				return Result{}, true, err
@@ -138,41 +116,25 @@ func (d *Dispatcher) dispatchAttachmentAction(ctx context.Context, actionID stri
 			}
 			text := string(raw)
 			copyClipboardAsync(text)
-			return Result{
-				ActionID: actionID,
-				Message:  fmt.Sprintf("Copied content of %s (%d B) to clipboard", filepath.Base(fullPath), len(raw)),
-				Done:     text,
-			}, true, nil
+			return Result{ActionID: actionID, Message: fmt.Sprintf("Copied content of %s (%d B) to clipboard", filepath.Base(fullPath), len(raw)), Done: text}, true, nil
 		}
-		content := rec.StringProp("content")
-		if content == "" {
-			content = rec.Title()
-		}
+		content := cmp.Or(rec.StringProp("content"), rec.Title())
 		if content == "" {
 			return Result{}, true, errors.New("record has no path or content to copy")
 		}
 		copyClipboardAsync(content)
-		return Result{
-			ActionID: actionID,
-			Message:  "Copied content to clipboard",
-			Done:     content,
-		}, true, nil
+		return Result{ActionID: actionID, Message: "Copied content to clipboard", Done: content}, true, nil
 
 	case "attachment.copy_mention":
-		fullPath, rec, err := d.resolveRecordOrPath(ctx, "attachment", args)
+		fullPath, rec, err := d.requireRecordPath(ctx, "attachment", args)
 		if err != nil {
 			return Result{}, true, err
-		}
-		if fullPath == "" {
-			return Result{}, true, errors.New("attachment path is required")
 		}
 		mention := "@" + fullPath
 		copyClipboardAsync(mention)
 		if d.registers != nil {
 			entry := domain.RegisterEntry{
-				Kind:  domain.RegisterAttachment,
-				Text:  mention,
-				Token: mention,
+				Kind: domain.RegisterAttachment, Text: mention, Token: mention,
 				Label: cmp.Or(strings.TrimSpace(rec.Title()), filepath.Base(fullPath)),
 			}
 			if !rec.Ref().IsZero() {
@@ -181,19 +143,12 @@ func (d *Dispatcher) dispatchAttachmentAction(ctx context.Context, actionID stri
 			}
 			d.registers.Store(domain.RegAttachment, entry)
 		}
-		return Result{
-			ActionID: actionID,
-			Message:  "Copied attachment mention: " + mention,
-			Done:     mention,
-		}, true, nil
+		return Result{ActionID: actionID, Message: "Copied attachment mention: " + mention, Done: mention}, true, nil
 
 	case "attachment.verify":
-		fullPath, rec, err := d.resolveRecordOrPath(ctx, "attachment", args)
+		fullPath, rec, err := d.requireRecordPath(ctx, "attachment", args)
 		if err != nil {
 			return Result{}, true, err
-		}
-		if fullPath == "" {
-			return Result{}, true, errors.New("attachment path is required")
 		}
 		raw, err := readRegular(fullPath)
 		if err != nil {
@@ -205,15 +160,9 @@ func (d *Dispatcher) dispatchAttachmentAction(ctx context.Context, actionID stri
 		prevSHA := strings.TrimSpace(rec.StringProp("sha256"))
 		changed := prevSHA != "" && prevSHA != digest
 		if !rec.Ref().IsZero() {
-			patch := map[string]any{
-				"filename":  filepath.Base(fullPath),
-				"sizeBytes": len(raw),
-				"sha256":    digest,
-				"mimeType":  mimeType,
-			}
-			if updated, perr := d.store.Patch(ctx, rec.Ref(), patch); perr == nil {
-				rec = updated
-			}
+			_, _ = d.store.Patch(ctx, rec.Ref(), map[string]any{
+				"filename": filepath.Base(fullPath), "sizeBytes": len(raw), "sha256": digest, "mimeType": mimeType,
+			})
 		}
 		status := "ok"
 		if changed {
@@ -222,47 +171,7 @@ func (d *Dispatcher) dispatchAttachmentAction(ctx context.Context, actionID stri
 		return Result{
 			ActionID: actionID,
 			Message:  fmt.Sprintf("Verified %s (%s · %d B · %s)", filepath.Base(fullPath), status, len(raw), mimeType),
-			Data: map[string]any{
-				"path":      fullPath,
-				"sizeBytes": len(raw),
-				"sha256":    digest,
-				"mimeType":  mimeType,
-				"changed":   changed,
-			},
-		}, true, nil
-
-	case "attachment.link_task":
-		id := strArg(args, "id")
-		taskID := strArg(args, "taskId")
-		if id == "" || taskID == "" {
-			return Result{}, true, errors.New("id and taskId are required")
-		}
-		rec, err := d.store.Patch(ctx, domain.Ref{Kind: "attachment", ID: id}, map[string]any{"taskId": taskID})
-		if err != nil {
-			return Result{}, true, err
-		}
-		_, _ = d.store.Relate(ctx, domain.Ref{Kind: "task", ID: taskID}, "has_attachment", rec.Ref(), nil)
-		return Result{
-			ActionID: actionID,
-			Message:  fmt.Sprintf("Linked %s to task:%s", rec.Title(), taskID),
-			Done:     rec,
-		}, true, nil
-
-	case "attachment.link_pane":
-		id := strArg(args, "id")
-		paneID := strArg(args, "paneId")
-		if id == "" || paneID == "" {
-			return Result{}, true, errors.New("id and paneId are required")
-		}
-		rec, err := d.store.Patch(ctx, domain.Ref{Kind: "attachment", ID: id}, map[string]any{"paneId": paneID})
-		if err != nil {
-			return Result{}, true, err
-		}
-		_, _ = d.store.Relate(ctx, domain.Ref{Kind: "pane", ID: paneID}, "has_attachment", rec.Ref(), nil)
-		return Result{
-			ActionID: actionID,
-			Message:  fmt.Sprintf("Linked %s to pane:%s", rec.Title(), paneID),
-			Done:     rec,
+			Data:     map[string]any{"path": fullPath, "sizeBytes": len(raw), "sha256": digest, "mimeType": mimeType, "changed": changed},
 		}, true, nil
 	}
 	return Result{}, false, nil
@@ -285,15 +194,11 @@ func inspectImageFile(fullPath string) (imageMetadata, error) {
 	}
 	sum := sha256.Sum256(raw)
 	meta := imageMetadata{
-		Path:      fullPath,
-		MimeType:  detectBytesMime(fullPath, raw),
-		SizeBytes: len(raw),
-		SHA256:    hex.EncodeToString(sum[:]),
+		Path: fullPath, MimeType: detectBytesMime(fullPath, raw),
+		SizeBytes: len(raw), SHA256: hex.EncodeToString(sum[:]),
 	}
 	if cfg, format, derr := image.DecodeConfig(bytes.NewReader(raw)); derr == nil {
-		meta.Width = cfg.Width
-		meta.Height = cfg.Height
-		meta.Format = format
+		meta.Width, meta.Height, meta.Format = cfg.Width, cfg.Height, format
 		if meta.MimeType == "" || meta.MimeType == "application/octet-stream" {
 			meta.MimeType = "image/" + format
 		}
@@ -303,20 +208,26 @@ func inspectImageFile(fullPath string) (imageMetadata, error) {
 	return meta, nil
 }
 
+func (d *Dispatcher) requireRecordPath(ctx context.Context, kind string, args map[string]any) (string, domain.Record, error) {
+	fullPath, rec, err := d.resolveRecordOrPath(ctx, kind, args)
+	if err != nil {
+		return "", domain.Record{}, err
+	}
+	if fullPath == "" {
+		return "", domain.Record{}, fmt.Errorf("%s path is required", kind)
+	}
+	return fullPath, rec, nil
+}
+
 func (d *Dispatcher) resolveRecordOrPath(ctx context.Context, defaultKind string, args map[string]any) (string, domain.Record, error) {
 	recKind := cmp.Or(strArg(args, "kind"), defaultKind)
 	id := strArg(args, "id")
 	var rec domain.Record
 	if id != "" {
-		if got, err := d.store.Get(ctx, domain.Ref{Kind: recKind, ID: id}); err == nil {
-			rec = got
-		} else if recKind != defaultKind {
-			if got, err := d.store.Get(ctx, domain.Ref{Kind: defaultKind, ID: id}); err == nil {
+		for _, k := range []string{recKind, defaultKind, "attachment"} {
+			if got, err := d.store.Get(ctx, domain.Ref{Kind: k, ID: id}); err == nil {
 				rec = got
-			}
-		} else if defaultKind != "attachment" {
-			if got, err := d.store.Get(ctx, domain.Ref{Kind: "attachment", ID: id}); err == nil {
-				rec = got
+				break
 			}
 		}
 	}
@@ -334,23 +245,8 @@ func detectFileMime(path, hint string) string {
 	if h := strings.TrimSpace(hint); h != "" {
 		return h
 	}
-	switch strings.ToLower(filepath.Ext(path)) {
-	case ".png":
-		return "image/png"
-	case ".jpg", ".jpeg":
-		return "image/jpeg"
-	case ".gif":
-		return "image/gif"
-	case ".webp":
-		return "image/webp"
-	case ".svg":
-		return "image/svg+xml"
-	case ".bmp":
-		return "image/bmp"
-	case ".tif", ".tiff":
-		return "image/tiff"
-	case ".heic":
-		return "image/heic"
+	if m, ok := imageExtMIME[strings.ToLower(filepath.Ext(path))]; ok {
+		return m
 	}
 	if f, err := os.Open(path); err == nil {
 		defer func() { _ = f.Close() }()
@@ -376,11 +272,8 @@ func isImageFile(path, mimeType string) bool {
 	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(mimeType)), "image/") {
 		return true
 	}
-	switch strings.ToLower(filepath.Ext(path)) {
-	case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tif", ".tiff", ".svg", ".heic", ".heif", ".ico":
-		return true
-	}
-	return false
+	_, ok := imageExtMIME[strings.ToLower(filepath.Ext(path))]
+	return ok
 }
 
 func copyImageClipboardAsync(path, mimeType string) {
@@ -406,14 +299,8 @@ func copyImageClipboardAsync(path, mimeType string) {
 		if err != nil {
 			return
 		}
-		if mimeType == "" {
-			mimeType = "image/png"
-		}
-		candidates := [][]string{
-			{"wl-copy", "--type", mimeType},
-			{"xclip", "-selection", "clipboard", "-t", mimeType},
-		}
-		for _, argv := range candidates {
+		mimeType = cmp.Or(mimeType, "image/png")
+		for _, argv := range [][]string{{"wl-copy", "--type", mimeType}, {"xclip", "-selection", "clipboard", "-t", mimeType}} {
 			if _, err := exec.LookPath(argv[0]); err != nil {
 				continue
 			}
