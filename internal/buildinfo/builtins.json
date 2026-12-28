@@ -1,4 +1,4 @@
-{"version":"v0.3.188",
+{"version":"v0.3.189",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -193,6 +193,7 @@
 ,{"id":"spec.attachment.link_task","title":"link task","action":"attachment.link_task","key":"A","mode":"minor.attachment"}
 ,{"id":"spec.attachment.verify","title":"verify file","action":"attachment.verify","key":"S","mode":"minor.attachment"}
 ,{"id":"spec.bulk.apply","title":"bulk actions","action":"bulk.apply","key":"g B","mode":"normal"}
+,{"id":"spec.checklist.new_modal","title":"quick checklist","action":"checklist.new_modal","key":"alt+c","mode":"normal"}
 ,{"id":"spec.clipboard.capture","title":"capture clipboard","action":"clipboard.capture","key":"v","mode":"minor.clipboard"}
 ,{"id":"spec.clipboard.copy_content","title":"copy content","action":"clipboard.copy_content","key":"c","mode":"minor.clipboard"}
 ,{"id":"spec.command.pick","title":"starred cmds","action":"command.pick","key":"g !","mode":"normal"}
@@ -522,6 +523,7 @@
 ,{"id":"topics.sort","title":"Sort Conversations by Topic","value":true}
 ,{"id":"turns.all_replies","title":"Show All Replies of a Turn","value":false}
 ,{"id":"ui.about_changelog","title":"What's New in About","value":true}
+,{"id":"ui.action_badges","title":"Action Badges on Record Views","value":true}
 ,{"id":"ui.action_results","title":"Show What Actions Answer","value":true}
 ,{"id":"ui.actions_group_by_scope","title":"Contextual Actions Ordered by Scope","value":true}
 ,{"id":"ui.actions_show_global","title":"Contextual Actions Include Global","value":true}
@@ -542,6 +544,7 @@
 ,{"id":"ui.by_pane_topic_rows","title":"Topic Rows in By Pane","value":true}
 ,{"id":"ui.by_pane_topics","title":"Topics in By Pane","value":true}
 ,{"id":"ui.changelog_rich_terms","title":"Style Key Terms in Changelog","value":true}
+,{"id":"ui.checklist_modal_auto_insert","title":"Checklist Modal Auto-Insert","value":true}
 ,{"id":"ui.checklists_done_bottom","title":"Checklists Completed Section at Bottom","value":true}
 ,{"id":"ui.checklists_gutter_styling","title":"Checklists Left-Gutter Status Bar","value":true}
 ,{"id":"ui.checklists_keep_spacers","title":"Keep Checklists Blank Spacers","value":true}
@@ -765,6 +768,7 @@
 ,{"id":"check_in.fresh_agent","title":"Give a step to a fresh agent"}
 ,{"id":"check_in.go_on","title":"Let a step go on"}
 ,{"id":"check_in.list","title":"List the check-ins of a run"}
+,{"id":"checklist.new_modal","title":"New quick checklist modal","key":"alt+c"}
 ,{"id":"checklist_item.fold","title":"Fold or unfold checklist subtree"}
 ,{"id":"cli_action.run","title":"Run CLI action"}
 ,{"id":"clipboard.capture","title":"Capture OS clipboard","key":"v"}
