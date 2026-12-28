@@ -23,7 +23,7 @@ func (p *Page) applyEdit(op string, s page.Snapshot) []page.Effect {
 			lists := p.visibleLists(s)
 			active, hasList := p.activeList(lists)
 			if hasList {
-				return p.mergeBlankItem(active, p.itemsFor(active, s), s)
+				return p.mergeBlankItem(active, p.visibleItems(s), s)
 			}
 			return nil
 		}
@@ -38,7 +38,7 @@ func (p *Page) applyEdit(op string, s page.Snapshot) []page.Effect {
 func (p *Page) configureEditWrap(s page.Snapshot) {
 	p.editBuf.SetWrapMode(textedit.WrapCells)
 	p.editBuf.SetWrapWidth(p.editTextWidth(s))
-	p.editBuf.SetVisualLines(readlineVisualLines(s))
+	p.editBuf.SetVisualLines(s.Flag("ui.readline_visual_lines", true))
 }
 
 // editTextWidth is the text width of the edited item's row, or 0 when nothing wraps.
@@ -46,30 +46,20 @@ func (p *Page) editTextWidth(s page.Snapshot) int {
 	if p.editing != editItemText {
 		return 0
 	}
-	active, hasList := p.activeList(p.visibleLists(s))
-	r := p.itemsListRect(s)
-	if !hasList || r.W <= 0 {
+	l, rows := p.tree(s)
+	at := rowOf(rows, p.editID)
+	if at < 0 || l.width <= 0 {
 		return 0
 	}
-	fv := p.foldViewFor(active, p.baseItemsFor(active, s), s)
-	it, ok := itemByID(fv.rows(), p.editID)
-	if !ok {
-		return 0
-	}
-	lay, end := itemRowGeometry(r, it, fv, isOutlineLayout(s), checklistsFoldingEnabled(s))
-	return max(1, end-lay.textX)
+	return rows[at].editW
 }
 
 // anchorItem puts the cursor on item id in the rows that show now. gone is an item that is
 // about to be deleted and no longer counts as a row, or "".
 func (p *Page) anchorItem(id, gone string, s page.Snapshot) {
-	active, hasList := p.activeList(p.visibleLists(s))
-	if !hasList || id == "" {
-		return
-	}
-	items := slices.DeleteFunc(slices.Clone(p.itemsFor(active, s)), func(r domain.Record) bool { return r.ID == gone })
-	if i := slices.IndexFunc(items, func(r domain.Record) bool { return r.ID == id }); i >= 0 {
-		p.itemCursor.Select(i, len(items))
+	items := slices.DeleteFunc(p.visibleItems(s), func(r domain.Record) bool { return r.ID == gone })
+	if i := indexOf(items, id); i >= 0 {
+		p.items.Select(i)
 	}
 }
 
@@ -150,33 +140,14 @@ func (p *Page) commitStatesEdit(active domain.Record) []page.Effect {
 
 // insertItem creates an item beside anchor, or the first item when anchor is empty.
 func (p *Page) insertItem(active, anchor domain.Record, above bool) []page.Effect {
-	states := ParseStates(active)
-	firstState := states[0]
-	parentID := ""
-	anchorID := ""
-	level := 1
-	if anchor.ID != "" {
-		parentID = strings.TrimSpace(anchor.StringProp("parentId"))
-		anchorID = anchor.ID
-		level = max(1, anchor.IntProp("level"))
-	}
-	p.pendingKind = "checklist_item"
-	p.pendingAbove = above
-	p.listsFocus = false
+	p.pendingAbove, p.listsFocus = above, false
+	parent := parentID(anchor)
 	return []page.Effect{page.Create{
 		Kind: "checklist_item",
 		Props: map[string]any{
-			"title":       "",
-			"body":        "",
-			"checklistId": active.ID,
-			"parentId":    parentID,
-			"level":       level,
-			"state":       firstState,
+			"title": "", "body": "", "checklistId": active.ID, "parentId": parent, "level": max(1, anchor.IntProp("level")), "state": ParseStates(active)[0],
 		},
-		AnchorID:  anchorID,
-		Above:     above,
-		GroupProp: "checklistId",
-		ParentID:  parentID,
+		AnchorID: anchor.ID, Above: above, GroupProp: "checklistId", ParentID: parent,
 	}}
 }
 
@@ -242,13 +213,13 @@ func (p *Page) commitItemEdit(items []domain.Record, trimEmpty bool, s page.Snap
 	effects := []page.Effect{page.Mode{Insert: false}}
 	if trimEmpty && wasCreated && strings.TrimSpace(text) == "" && id != "" {
 		neighbor := ""
-		if idx := slices.IndexFunc(items, func(r domain.Record) bool { return r.ID == id }); idx >= 0 {
+		if idx := indexOf(items, id); idx >= 0 {
 			if wasAbove && idx < len(items)-1 {
 				neighbor = items[idx+1].ID
 			} else if idx > 0 {
 				neighbor = items[idx-1].ID
 			} else {
-				p.itemCursor.Select(0, len(items))
+				p.items.Select(0)
 			}
 		}
 		p.clearEdit()
@@ -261,6 +232,14 @@ func (p *Page) commitItemEdit(items []domain.Record, trimEmpty bool, s page.Snap
 	return effects
 }
 
+// editedRow is the row of the item that is edited, or else the one with the cursor.
+func (p *Page) editedRow(items []domain.Record) int {
+	if i := indexOf(items, p.editID); i >= 0 && p.editing == editItemText {
+		return i
+	}
+	return p.items.At()
+}
+
 // mergeBlankItem mirrors Tasks board.mergeBlank: pressing backspace on an empty
 // item in insert mode removes it and continues editing at the end of the previous item.
 // An item with nested items stays, also when a fold or the search hides them.
@@ -268,19 +247,14 @@ func (p *Page) mergeBlankItem(active domain.Record, items []domain.Record, s pag
 	if p.editing != editItemText || p.editBuf.Len() != 0 {
 		return nil
 	}
-	idx := p.itemCursor.At(len(items))
-	if p.editID != "" {
-		if found := slices.IndexFunc(items, func(r domain.Record) bool { return r.ID == p.editID }); found >= 0 {
-			idx = found
-		}
-	}
+	idx := p.editedRow(items)
 	if idx <= 0 || idx >= len(items) {
 		return nil
 	}
 	delID := p.editID
 	nested := 0
 	for _, it := range p.allItemsFor(active, s) {
-		if delID != "" && it.ID != delID && strings.TrimSpace(it.StringProp("parentId")) == delID {
+		if delID != "" && it.ID != delID && parentID(it) == delID {
 			nested++
 		}
 	}
@@ -288,7 +262,7 @@ func (p *Page) mergeBlankItem(active domain.Record, items []domain.Record, s pag
 		return []page.Effect{page.Status{Text: fmt.Sprintf("Kept this item: it has %d nested %s", nested, subitemWord(nested))}}
 	}
 	prev := items[idx-1]
-	p.itemCursor.Select(idx-1, len(items))
+	p.items.Select(idx - 1)
 	p.openItemEditor(prev, false)
 	p.anchorItem(prev.ID, delID, s)
 	var effects []page.Effect
@@ -316,32 +290,26 @@ func (p *Page) onCreated(rec domain.Record, s page.Snapshot) []page.Effect {
 	lists := p.visibleLists(s)
 	switch rec.Kind {
 	case "checklist":
-		p.selectedListID = rec.ID
-		if i := slices.IndexFunc(lists, func(r domain.Record) bool { return r.ID == rec.ID }); i >= 0 {
-			p.listCursor.Select(i, len(lists))
+		if i := indexOf(lists, rec.ID); i >= 0 {
+			p.lists.Refresh(s)
+			p.lists.Select(i)
 		} else {
 			p.pendingFocusID = rec.ID
 		}
-		p.itemCursor.Reset()
-		p.oScroll.reset()
+		p.selectedListID = rec.ID
+		p.items.Reset()
 		p.settle(s)
 		return p.startListRename(rec, "A", true)
 
 	case "checklist_item":
-		cid := strings.TrimSpace(rec.StringProp("checklistId"))
-		if cid != "" {
+		if cid := strings.TrimSpace(rec.StringProp("checklistId")); cid != "" {
 			p.selectedListID = cid
 		}
-		active, hasList := p.activeList(lists)
-		if hasList {
-			base := p.baseItemsFor(active, s)
-			p.expandAncestors(rec.ID, base)
-			items := p.foldViewFor(active, base, s).rows()
-			if i := slices.IndexFunc(items, func(r domain.Record) bool { return r.ID == rec.ID }); i >= 0 {
-				p.itemCursor.Select(i, len(items))
-			} else {
-				p.pendingFocusID = rec.ID
-			}
+		p.expandAncestors(rec.ID, s)
+		if i := indexOf(p.visibleItems(s), rec.ID); i >= 0 {
+			p.items.Select(i)
+		} else if len(lists) > 0 {
+			p.pendingFocusID = rec.ID
 		}
 		p.listsFocus = false
 		p.settle(s)
@@ -353,12 +321,7 @@ func (p *Page) onCreated(rec domain.Record, s page.Snapshot) []page.Effect {
 // descendantLevelPatches recursively computes level updates for all descendants of rootID
 // when rootID moves to rootLevel, keeping subtree nesting depth consistent with Tasks tree.
 func descendantLevelPatches(base []domain.Record, rootID string, rootLevel int) []page.Effect {
-	children := make(map[string][]domain.Record)
-	for _, it := range base {
-		if pid := strings.TrimSpace(it.StringProp("parentId")); pid != "" && pid != it.ID {
-			children[pid] = append(children[pid], it)
-		}
-	}
+	children := childrenOf(base)
 	var out []page.Effect
 	seen := map[string]bool{rootID: true}
 	var walk func(pid string, parentLevel int)
@@ -382,76 +345,55 @@ func descendantLevelPatches(base []domain.Record, rootID string, rootLevel int) 
 	return out
 }
 
+// nest saves the text and puts an item with all below it into another one.
+func (p *Page) nest(it domain.Record, parent string, level int, all []domain.Record) []page.Effect {
+	effects := append(p.saveItemEditText(), page.Patch{Ref: it.Ref(), Props: map[string]any{"parentId": parent, "level": level}, Status: true})
+	return append(effects, descendantLevelPatches(all, it.ID, level)...)
+}
+
 // indentItem nests the item under its previous visible sibling. all is the complete
 // checklist, so that ancestors and descendants hidden by the search count too.
 func (p *Page) indentItem(all, items []domain.Record) []page.Effect {
-	idx := p.itemCursor.At(len(items))
-	if p.editing == editItemText && p.editID != "" {
-		if found := slices.IndexFunc(items, func(r domain.Record) bool { return r.ID == p.editID }); found >= 0 {
-			idx = found
-		}
-	}
+	idx := p.editedRow(items)
 	if idx <= 0 || idx >= len(items) {
 		return nil
 	}
 	cur := items[idx]
-	curParent := strings.TrimSpace(cur.StringProp("parentId"))
-	byID := make(map[string]domain.Record, len(all))
-	for _, it := range all {
-		byID[it.ID] = it
-	}
+	curParent := parentID(cur)
+	byID := recordsByID(all)
 	// Find the nearest preceding sibling sharing curParent so indenting nests cleanly.
-	var newParent domain.Record
-	found := false
-	for i := idx - 1; i >= 0; i-- {
-		if strings.TrimSpace(items[i].StringProp("parentId")) == curParent {
-			newParent = items[i]
-			found = true
-			break
-		}
+	i := idx - 1
+	for i >= 0 && parentID(items[i]) != curParent {
+		i--
 	}
-	if !found {
+	if i < 0 {
 		return nil
 	}
+	newParent := items[i]
 	// Auto-expand the new parent so the indented item never vanishes into a collapsed branch.
 	p.setCollapsed(newParent.ID, false)
 	p.pendingFocusID = cur.ID
 
 	newLevel := min(8, itemDepth(newParent, byID)+1)
-	effects := p.saveItemEditText()
-	effects = append(effects, page.Patch{
-		Ref:    cur.Ref(),
-		Props:  map[string]any{"parentId": newParent.ID, "level": newLevel},
-		Status: true,
-	})
-	effects = append(effects, descendantLevelPatches(all, cur.ID, newLevel)...)
-	return effects
+	return p.nest(cur, newParent.ID, newLevel, all)
 }
 
 // outdentItem moves the item one level up. all is the complete checklist, as in indentItem.
 func (p *Page) outdentItem(all, items []domain.Record) []page.Effect {
-	idx := p.itemCursor.At(len(items))
-	if p.editing == editItemText && p.editID != "" {
-		if found := slices.IndexFunc(items, func(r domain.Record) bool { return r.ID == p.editID }); found >= 0 {
-			idx = found
-		}
-	}
+	idx := p.editedRow(items)
 	if idx < 0 || idx >= len(items) {
 		return nil
 	}
 	cur := items[idx]
-	pid := strings.TrimSpace(cur.StringProp("parentId"))
+	pid := parentID(cur)
 	if pid == "" {
 		return nil
 	}
-	byID := make(map[string]domain.Record, len(all))
-	for _, it := range all {
-		byID[it.ID] = it
-	}
+	byID := recordsByID(all)
 	grandParent := ""
 	newLevel := 1
 	if parent, ok := byID[pid]; ok {
-		grandParent = strings.TrimSpace(parent.StringProp("parentId"))
+		grandParent = parentID(parent)
 		newLevel = max(1, itemDepth(parent, byID))
 	}
 	if grandParent != "" {
@@ -459,14 +401,7 @@ func (p *Page) outdentItem(all, items []domain.Record) []page.Effect {
 	}
 	p.pendingFocusID = cur.ID
 
-	effects := p.saveItemEditText()
-	effects = append(effects, page.Patch{
-		Ref:    cur.Ref(),
-		Props:  map[string]any{"parentId": grandParent, "level": newLevel},
-		Status: true,
-	})
-	effects = append(effects, descendantLevelPatches(all, cur.ID, newLevel)...)
-	return effects
+	return p.nest(cur, grandParent, newLevel, all)
 }
 
 func (p *Page) clearEdit() {

@@ -826,14 +826,16 @@ func TestExpandAllKeepsTheFoldsOfOtherChecklists(t *testing.T) {
 }
 
 func TestDoneDividerKeepsMultibyteLabels(t *testing.T) {
-	pal := render.DefaultPalette()
-	for label, want := range map[string]string{"完了": "完", "élu": "Élu (2) ─", "done": "Done (2) ─"} {
-		scr := render.NewScreen(30, 1)
-		scr.BeginFrame(pal.Bg)
-		drawDoneSectionDivider(scr, 0, 0, 30, 2, label, pal.Bg, pal)
-		out := renderText(scr)
-		if !strings.Contains(out, want) || strings.ContainsRune(out, '\uFFFD') || scr.CellAt(29, 0).Rune != '─' {
-			t.Errorf("label %q drawn as %q", label, out)
+	for label, want := range map[string]string{"完了": "─── 完 了  (2) ─", "élu": "─── Élu (2) ─", "done": "─── Done (2) ─"} {
+		s := stubSnap{lists: []domain.Record{{Kind: "checklist", ID: "c", Props: map[string]any{"title": "Trip", "states": []string{"open", label}}}}}
+		for i, state := range []string{"open", label, label} {
+			s.items = append(s.items, domain.Record{Kind: "checklist_item", ID: string(rune('a' + i)), Props: map[string]any{
+				"checklistId": "c", "title": "Item", "state": state, "order": i,
+			}})
+		}
+		scr, _ := drawPage(focusedItems(s), s, 60, 20)
+		if out := renderText(scr); !strings.Contains(out, want) || strings.ContainsRune(out, '\uFFFD') {
+			t.Errorf("label %q drawn as\n%s", label, out)
 		}
 	}
 }

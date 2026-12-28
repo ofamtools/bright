@@ -21,7 +21,13 @@ type kept struct {
 }
 
 func (p *Page) Keep(s page.Snapshot) any {
-	k := kept{Filter: p.filter, OnGroups: p.groupsFocus, Group: p.groups.Keep(0, nil), Item: p.items.Keep(0, nil), Drafts: p.drafts}
+	c := p.host.Facts(s).Cursor
+	k := kept{
+		Filter: p.filter, OnGroups: p.groupsFocus,
+		Group:  list.Kept{At: c.At, Top: c.ViewTop},
+		Item:   p.items.Keep(0, nil),
+		Drafts: p.drafts,
+	}
 	if q, ok := p.focused(s); ok {
 		k.Item.ID = q.ID
 	}
@@ -40,10 +46,14 @@ func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 		p.filter = k.Filter
 	}
 	maps.Copy(p.drafts, k.Drafts)
-	p.groups.Return(k.Group, 0, nil)
+	if groupRaw, err := json.Marshal(struct {
+		Row list.Kept `json:"row"`
+	}{Row: k.Group}); err == nil {
+		p.host.Resume(groupRaw, s)
+	}
 	p.items.Return(k.Item, 0, nil)
 	if k.Item.ID != "" {
-		p.selectRecord(k.Item.ID, groupQuestions(p.filter, s))
+		p.selectRecord(k.Item.ID, groupQuestions(p.filter, s), s)
 	}
 	p.groupsFocus = k.OnGroups
 	if k.Editing == "" {

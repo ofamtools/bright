@@ -1,11 +1,12 @@
 // Package sandbox implements the Binding Sandbox page: a live keypress inspector
 // and reverse-chronological keypress/chord history that lets users inspect raw
 // terminal bytes, decoded key names, and active bindings, then attach any
-// captured key to a mode and catalog action via pickers.
+// captured key to a mode and catalog action via pickers. How it looks is in view.json.
 package sandbox
 
 import (
 	"cmp"
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -15,8 +16,13 @@ import (
 	"unicode"
 
 	"bright/internal/page"
-	"bright/internal/page/list"
+	"bright/internal/page/declarative"
+	"bright/internal/tui/presenter"
+	"bright/internal/tui/value"
 )
+
+//go:embed view.json
+var viewRaw []byte
 
 const (
 	// BindAction is the shell action emitted when the user presses Enter on a
@@ -43,16 +49,10 @@ type KeyEvent struct {
 
 // historyEntry stores one captured key event and its capture timestamp.
 type historyEntry struct {
-	ev KeyEvent
-	at time.Time
+	seq int
+	ev  KeyEvent
+	at  time.Time
 }
-
-func newHistoryEntry(ev KeyEvent, at time.Time) historyEntry {
-	return historyEntry{ev: ev, at: at}
-}
-
-func (e historyEntry) event() KeyEvent   { return e.ev }
-func (e historyEntry) atTime() time.Time { return e.at }
 
 // bindingMatch is an immutable summary of a store `binding` record matching a captured key.
 type bindingMatch struct {
@@ -69,18 +69,27 @@ type bindingMatch struct {
 
 // Page holds all private state for the Binding Sandbox page.
 type Page struct {
+	host       *declarative.Host
 	capturing  bool
 	escPending bool
 	history    []historyEntry
-	rows       list.List
-	lastW      int
-	lastH      int
-	scrolloff  int
+	nextSeq    int
 }
 
 // New constructs a Binding Sandbox page starting in live Capture mode.
 func New() *Page {
-	return &Page{capturing: true}
+	p := &Page{capturing: true}
+	p.host = declarative.New(declarative.Spec{
+		View:    viewRaw,
+		Arrange: presenter.NewList,
+		MinW:    32,
+		MinH:    12,
+		Chrome:  17,
+		Margin:  true,
+		Read:    p.read,
+		Do:      p.do,
+	})
+	return p
 }
 
 // Keep is only whether it takes keys: the keys that were tried are gone after an update.
@@ -125,8 +134,25 @@ func StopCapture() page.Intent { return page.Command{Name: "capture_stop"} }
 // ClearHistory returns an intent that clears the recorded keypress history.
 func ClearHistory() page.Intent { return page.Command{Name: "clear"} }
 
+func inspectorHeight(h int) int {
+	if h >= 24 {
+		return 10
+	}
+	if h >= 18 {
+		return 8
+	}
+	return 7
+}
+
+func chromeHeight(h int) int { return inspectorHeight(h) + 7 }
+
+func (p *Page) Draw(c page.Canvas, s page.Snapshot) { p.host.Draw(c, s) }
+
+func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect { return p.host.Do(in, s) }
+
 // Facts describes the page's current state, mode guards, and history cursor.
-func (p *Page) Facts(_ page.Snapshot) page.Facts {
+func (p *Page) Facts(s page.Snapshot) page.Facts {
+	hf := p.host.Facts(s)
 	badge := page.Badge{Text: "⌨ Sandbox · BROWSE", Color: "cyan"}
 	mode := "browse"
 	extra := map[string]string{
@@ -142,53 +168,37 @@ func (p *Page) Facts(_ page.Snapshot) page.Facts {
 	}
 	extra["mode"] = mode
 
-	at := p.rows.At(len(p.history))
-	vt, vb := p.rows.ViewRange(len(p.history))
-	if len(p.history) > 0 {
-		extra["selectedKey"] = p.history[at].event().Name
+	if ev, ok := p.selectedEvent(); ok {
+		extra["selectedKey"] = ev.Name
 	}
-
+	_, h := p.host.Size()
+	hf.Cursor.Chrome = chromeHeight(h)
+	hf.Cursor.InHistory = false
 	return page.Facts{
-		Badge: badge,
-		Cursor: page.Cursor{
-			At:          at,
-			Size:        len(p.history),
-			Chrome:      chromeHeight(p.lastH),
-			RowHeight:   1,
-			ViewTop:     vt,
-			ViewBottom:  vb,
-			HasViewport: true,
-		},
-		Extra: extra,
+		Badge:  badge,
+		Cursor: hf.Cursor,
+		Extra:  extra,
 	}
 }
 
-// Do handles page intents and returns requested shell effects.
-func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
+func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 	switch in := in.(type) {
 	case page.Command:
-		return p.handleCommand(in, s)
-	case page.Select:
-		p.rows.Select(in.Index, len(p.history))
-		p.settleList()
+		return p.handleCommand(in, s), true
 	case page.Click:
-		if in.Kind == "row" && len(p.history) > 0 {
-			p.rows.Select(in.Index, len(p.history))
-			p.settleList()
-			if in.Double && !p.capturing {
-				return p.bindSelected()
-			}
+		if in.Kind != "row" || len(p.history) == 0 {
+			return nil, true
 		}
+		return nil, false
 	case page.Wheel:
-		if len(p.history) > 0 {
-			p.rows.Move(in.Delta, len(p.history))
-			p.settleList()
+		if len(p.history) == 0 {
+			return nil, true
 		}
-	case page.Settle:
-		p.lastW, p.lastH, p.scrolloff = in.W, in.H, in.Scrolloff
-		p.settleList()
+		return nil, false
+	case page.JumpRoot:
+		return nil, true
 	}
-	return nil
+	return nil, false
 }
 
 func (p *Page) handleCommand(cmd page.Command, s page.Snapshot) []page.Effect {
@@ -203,11 +213,15 @@ func (p *Page) handleCommand(cmd page.Command, s page.Snapshot) []page.Effect {
 		return []page.Effect{page.Status{Text: "Browse mode · j/k/gg/G navigate · enter bind · i/c capture"}}
 	case "clear":
 		p.history = nil
-		p.rows.Reset()
 		p.escPending = false
+		p.host.Reset()
 		return []page.Effect{page.Status{Text: "Cleared keypress history"}}
 	case "bind":
 		return p.bindSelected()
+	case "open":
+		if !p.capturing {
+			return p.bindSelected()
+		}
 	case "record_key":
 		var ev KeyEvent
 		if err := json.Unmarshal([]byte(cmd.Arg), &ev); err != nil {
@@ -247,13 +261,13 @@ func (p *Page) recordEvent(ev KeyEvent, s page.Snapshot) []page.Effect {
 		}
 	}
 
-	entry := newHistoryEntry(ev, now)
+	p.nextSeq++
+	entry := historyEntry{seq: p.nextSeq, ev: ev, at: now}
 	p.history = append([]historyEntry{entry}, p.history...)
 	if len(p.history) > maxHistory {
 		p.history = p.history[:maxHistory]
 	}
-	p.rows.Reset()
-	p.settleList()
+	p.host.Reset()
 
 	if p.capturing && ev.Name == "esc" {
 		p.escPending = true
@@ -285,7 +299,10 @@ func (p *Page) selectedEntry() (historyEntry, bool) {
 	if len(p.history) == 0 {
 		return historyEntry{}, false
 	}
-	return p.history[p.rows.At(len(p.history))], true
+	if i, ok := p.host.Current(); ok && i >= 0 && i < len(p.history) {
+		return p.history[i], true
+	}
+	return p.history[0], true
 }
 
 func (p *Page) selectedEvent() (KeyEvent, bool) {
@@ -293,15 +310,221 @@ func (p *Page) selectedEvent() (KeyEvent, bool) {
 	if !ok {
 		return KeyEvent{}, false
 	}
-	return ent.event(), true
+	return ent.ev, true
 }
 
-func (p *Page) settleList() {
-	if !fits(p.lastW, p.lastH) {
-		return
+func (p *Page) read(s page.Snapshot) declarative.Reading {
+	bindCache := map[string][]bindingMatch{}
+	getMatches := func(name string) []bindingMatch {
+		if m, ok := bindCache[name]; ok {
+			return m
+		}
+		m := matchingBindings(s, name)
+		bindCache[name] = m
+		return m
 	}
-	vis := max(1, p.lastH-chromeHeight(p.lastH))
-	p.rows.SettleWithScrolloff(len(p.history), vis, p.scrolloff)
+
+	lines := make([]declarative.Line, len(p.history))
+	for i, ent := range p.history {
+		ev := ent.ev
+		latest := i == 0
+		lines[i] = declarative.Line{
+			Key: strconv.Itoa(ent.seq),
+			Values: func() []value.Field {
+				hexStr := cmp.Or(FormatHex(ev.Raw), "—")
+				badgeText, badgeTone := summarizeBindingBadge(getMatches(ev.Name))
+				return []value.Field{
+					declarative.Flag("latest", latest),
+					declarative.Text("time", ent.at.Format("15:04:05")),
+					declarative.Text("key", ev.Name),
+					declarative.Text("hex", hexStr),
+					declarative.Toned("binding", badgeText, badgeTone),
+				}
+			},
+		}
+	}
+	return declarative.Reading{
+		Lines:  lines,
+		Values: func() []value.Field { return p.values(getMatches) },
+	}
+}
+
+func (p *Page) values(getMatches func(string) []bindingMatch) []value.Field {
+	w, h := p.host.Size()
+	contentW := max(20, w-6)
+
+	modeBadge := " ◆ BROWSE "
+	hint := "j/k/gg/G navigate · enter bind · i/c capture · x clear"
+	if p.capturing {
+		hint = "Press ANY key to inspect · esc esc or ctrl+g to browse"
+		if p.escPending {
+			modeBadge = " ● CAPTURE · press esc again or ctrl+g to browse "
+		} else {
+			modeBadge = " ● CAPTURE "
+		}
+	}
+	countLabel := fmt.Sprintf("%d/%d keys", len(p.history), maxHistory)
+	if len([]rune(modeBadge))+2+len(countLabel)+2+len(hint) > contentW {
+		hint = ""
+	} else if pad := len(hint) - len([]rune(hint)); pad > 0 {
+		hint += strings.Repeat(" ", pad)
+	}
+
+	inspTitle := " Live Key Inspector "
+	if !p.capturing && len(p.history) > 0 {
+		inspTitle = " Live Key Inspector (selected history entry) "
+	}
+
+	bindColX := 2 + 10 + 18 + 22
+	if contentW < 64 {
+		bindColX = 2 + 10 + 14 + 16
+	}
+	out := []value.Field{
+		declarative.Flag("capturing", p.capturing),
+		declarative.Flag("escPending", p.escPending),
+		declarative.Text("modeBadge", modeBadge),
+		declarative.Text("countLabel", countLabel),
+		declarative.Text("hint", hint),
+		declarative.Text("inspTitle", inspTitle),
+		declarative.Flag("showBindCol", contentW-bindColX > 6),
+	}
+
+	ent, ok := p.selectedEntry()
+	if !ok {
+		return out
+	}
+
+	ev := ent.ev
+	inW := max(8, contentW-4)
+	valW := max(8, inW-10)
+	ts := ent.at.Format("15:04:05.000")
+	hasTs := valW > len(ts)+4
+
+	out = append(out,
+		declarative.Text("inspKey", ev.Name),
+		declarative.Text("inspTs", ts),
+		declarative.Flag("hasTs", hasTs),
+		inspRawWords(ev),
+		inspDetailWords(ev),
+	)
+
+	matches := getMatches(ev.Name)
+	availRows := max(0, inspectorHeight(h)-5)
+	if len(matches) == 0 {
+		out = append(out,
+			declarative.Flag("hasB0", true),
+			declarative.Toned("bind0", fmt.Sprintf("None match %q · press esc esc (or ctrl+g) then Enter to bind", ev.Name), "muted"),
+		)
+		return out
+	}
+	if availRows <= 0 {
+		return out
+	}
+	showCount, overflow := len(matches), 0
+	if showCount > availRows {
+		if availRows == 1 {
+			showCount, overflow = 1, len(matches)-1
+		} else {
+			showCount, overflow = availRows-1, len(matches)-(availRows-1)
+		}
+	}
+	slot := 0
+	for i := 0; i < showCount && slot < 5; i++ {
+		out = append(out,
+			declarative.Flag(fmt.Sprintf("hasB%d", slot), true),
+			bindingLineWords(fmt.Sprintf("bind%d", slot), matches[i]),
+		)
+		slot++
+	}
+	if overflow > 0 && slot < 5 {
+		out = append(out,
+			declarative.Flag(fmt.Sprintf("hasB%d", slot), true),
+			declarative.Toned(fmt.Sprintf("bind%d", slot), fmt.Sprintf("+%d more matching binding(s)", overflow), "muted"),
+		)
+	}
+	return out
+}
+
+func inspRawWords(ev KeyEvent) value.Field {
+	hexStr := FormatHex(ev.Raw)
+	if hexStr == "" {
+		return declarative.Toned("inspRaw", "— (synthetic key without raw bytes)", "muted")
+	}
+	words := []declarative.Word{{Text: hexStr, Tone: "text", Bold: true}}
+	if escStr := FormatEscaped(ev.Raw); escStr != "" {
+		words = append(words,
+			declarative.Word{Text: "  ·  ", Tone: "muted", Cut: true},
+			declarative.Word{Text: escStr, Tone: "amber"},
+		)
+	}
+	return declarative.Words("inspRaw", words...)
+}
+
+func inspDetailWords(ev KeyEvent) value.Field {
+	runeStr := FormatRune(ev.Rune)
+	mouseStr := FormatMouse(ev)
+	switch {
+	case runeStr != "" && mouseStr != "":
+		return declarative.Words("inspDetails",
+			declarative.Word{Text: "Rune " + runeStr, Tone: "emerald"},
+			declarative.Word{Text: "  ·  ", Tone: "muted", Cut: true},
+			declarative.Word{Text: "Mouse " + mouseStr, Tone: "violet"},
+		)
+	case runeStr != "":
+		return declarative.Toned("inspDetails", "Rune "+runeStr, "emerald")
+	case mouseStr != "":
+		return declarative.Toned("inspDetails", "Mouse "+mouseStr, "violet")
+	default:
+		return declarative.Toned("inspDetails", "Special / non-printable key sequence", "dim")
+	}
+}
+
+func bindingLineWords(prop string, m bindingMatch) value.Field {
+	enText, enTone := "[ON] ", "emerald"
+	if !m.Enabled {
+		enText, enTone = "[OFF] ", "rose"
+	}
+	modeTone := "accent"
+	if strings.HasPrefix(m.Mode, "minor.") {
+		modeTone = "amber"
+	}
+	words := []declarative.Word{
+		{Text: enText, Tone: enTone, Bold: true, Cut: true},
+		{Text: m.Mode, Tone: modeTone, Bold: true},
+		{Text: " -> ", Tone: "muted", Cut: true},
+		{Text: m.Action, Tone: "text", Bold: true},
+	}
+	if !m.Exact {
+		words = append(words, declarative.Word{Text: "  (chord: " + m.Key + ")", Tone: "blue"})
+	}
+	if m.When != "" {
+		words = append(words,
+			declarative.Word{Text: "  when: ", Tone: "muted", Cut: true},
+			declarative.Word{Text: m.When, Tone: "dim"},
+		)
+	}
+	return declarative.Words(prop, words...)
+}
+
+func summarizeBindingBadge(matches []bindingMatch) (string, string) {
+	if len(matches) == 0 {
+		return "unbound", "muted"
+	}
+	first := matches[0]
+	if !first.Exact {
+		return fmt.Sprintf("chord prefix (%d)", len(matches)), "blue"
+	}
+	tone, prefix := "emerald", ""
+	if !first.Enabled {
+		tone, prefix = "rose", "[OFF] "
+	} else if strings.HasPrefix(first.Mode, "minor.") {
+		tone = "amber"
+	}
+	text := fmt.Sprintf("%s%s -> %s", prefix, first.Mode, first.Action)
+	if len(matches) > 1 {
+		text += fmt.Sprintf(" (+%d)", len(matches)-1)
+	}
+	return text, tone
 }
 
 func normalizeEventName(ev KeyEvent) string {

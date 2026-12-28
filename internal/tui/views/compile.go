@@ -49,13 +49,44 @@ func builtin() map[string]templateRecord {
 	return out
 }
 
+// arg is the number of an argument that Bind reads. Those of a Layout are read by the compiler.
+type arg int
+
+const (
+	argTone arg = iota
+	argBorder
+	argWeight
+	argFill
+	argHit
+	argHitID
+	argTraits
+	argMinW
+	argMinH
+	argOf
+	argProp
+	argText
+	argCut
+	argWrap
+	argRepeat
+	argCursor
+	argPlaceholder
+	argSecret
+	argName
+	argCount
+)
+
+var argNames = [argCount]string{
+	"tone", "border", "weight", "fill", "hit", "hitID", "traits", "minW", "minH", "of", "prop", "text", "cut", "wrap", "repeat",
+	"cursor", "placeholder", "secret", "name",
+}
+
 // part is a ViewPart that was checked and read.
 type part struct {
 	use, id, each string
 	when          guard
 	kind          NodeKind
 	layout        Layout
-	args          map[string]choice
+	args          [argCount]choice
 	children      []part
 }
 
@@ -65,7 +96,7 @@ func walk(p part, do func(part) bool) bool {
 }
 
 // fixed is an argument that does not depend on a guard.
-func fixed(p part, name string) string {
+func fixed(p part, name arg) string {
 	if c := p.args[name]; len(c) == 1 {
 		return c[0].v.String()
 	}
@@ -93,11 +124,16 @@ func (c *compiler) compile(rec ViewRecord) (Template, []Problem) {
 			c.fail("sources/"+s.Name, "there is no source "+s.From)
 		}
 	}
-	all := c.part(rec.Root, cmp.Or(rec.Root.ID, "root"), nil)
-	if len(all) != 1 {
-		return Template{id: rec.ID, root: part{use: "box", id: "root", kind: Box, children: all}}, c.problems
+	out := Template{id: rec.ID}
+	if all := c.part(rec.Root, cmp.Or(rec.Root.ID, "root"), nil); len(all) == 1 {
+		out.root = all[0]
+	} else {
+		out.root = part{use: "box", id: "root", kind: Box, children: all}
 	}
-	return Template{id: rec.ID, root: all[0]}, c.problems
+	names := map[string]int{}
+	number(&out.root, names)
+	out.names = len(names)
+	return out, c.problems
 }
 
 // part reads one part. It is none for a mistake, or for a slot that is left empty.
@@ -111,13 +147,15 @@ func (c *compiler) part(p ViewPart, path string, inside []string) []part {
 		}
 		return c.part(t.fill(p), path, append(slices.Clone(inside), p.Use))
 	}
-	out := part{use: p.Use, id: path, each: p.Each, when: readGuard(p.When), kind: prim.kind, args: map[string]choice{}}
+	out := part{use: p.Use, id: path, each: p.Each, when: readGuard(p.When), kind: prim.kind}
 	out.layout.Horizontal = prim.horizontal
 	for _, a := range p.Args {
 		if err := out.layout.set(a.Name, a.Value); err != nil {
 			c.fail(path, a.Name+": "+err.Error())
 		}
-		out.args[a.Name] = readChoice(a.Value)
+		if at := slices.Index(argNames[:], a.Name); at >= 0 {
+			out.args[at] = readChoice(a.Value)
+		}
 	}
 	for i, child := range p.Children {
 		out.children = append(out.children, c.part(child, path+"/"+cmp.Or(child.ID, strconv.Itoa(i)), inside)...)
@@ -211,8 +249,8 @@ func (l *Layout) set(name string, v value.FieldValue) error {
 	return nil
 }
 
-// setTracks reads tracks such as 16, "auto", "40%", "*" and "*8", which shares what is left but has at least
-// 8 cells. "0/13@90" is none, and 13 in a Grid of at least 90.
+// setTracks reads tracks such as 16, "auto", "40%", "24<40%<38", "*" and "*8", which shares what is left but
+// has at least 8 cells. "0/13@90" is none, and 13 in a Grid of at least 90.
 func (l *Layout) setTracks(list []value.FieldValue) error {
 	froms, all := []int{0}, make([]map[int]Track, len(list))
 	for i, v := range list {
@@ -253,6 +291,13 @@ func (l *Layout) setTracks(list []value.FieldValue) error {
 func readTrack(word string) (Track, error) {
 	if word == "auto" {
 		return Track{Kind: Content}, nil
+	}
+	if ends := strings.Split(word, "<"); len(ends) == 3 {
+		t, err := readTrack(ends[1])
+		least, wrong := strconv.Atoi(ends[0])
+		most, bad := strconv.Atoi(ends[2])
+		t.Min, t.Max = least, most
+		return t, cmp.Or(err, wrong, bad)
 	}
 	t := Track{Kind: Fixed}
 	digits := word

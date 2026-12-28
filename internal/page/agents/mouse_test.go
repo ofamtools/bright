@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"fmt"
 	"testing"
 
 	"bright/internal/page"
@@ -80,6 +81,46 @@ func TestClickPaneSlotSidebarArtifactsAndTerm(t *testing.T) {
 	clickZone(p, s, z, x, y)
 	if f := p.Facts(s); f.Extra["focus"] != "terminals" || f.Pane != 4 || f.Focused.ID != "p4" {
 		t.Fatalf("after clicking dock pane p4: got %+v", f)
+	}
+}
+
+// Every pane without a place on the screen has its own slot in the one line of the dock.
+func TestDockShowsEveryPaneOffThePage(t *testing.T) {
+	const w, h = 120, 30
+	for _, tc := range []struct {
+		name   string
+		active int
+		docked []int
+	}{
+		{"first page", 0, []int{4, 5}},
+		{"second page", 4, []int{0, 1, 2, 3}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, p := world{layout: "grid"}, Spec().New()
+			p.Do(Pane(tc.active), s)
+			sc, _ := draw(p, s, w, h)
+			after := 0
+			for _, i := range tc.docked {
+				id := fmt.Sprintf("p%d", i)
+				z, x, y, ok := findHit(sc, "page", "pane_slot", id, i)
+				if !ok {
+					t.Fatalf("the dock has no slot for %s", id)
+				}
+				if y != h-1 || z.Rect.H != 1 || x < after {
+					t.Fatalf("slot of %s at %d,%d with %+v: want its own place in the last line", id, x, y, z.Rect)
+				}
+				if got := sc.CellAt(x, y).Rune; got != '●' {
+					t.Fatalf("slot of %s begins with %q, want its dot", id, got)
+				}
+				after = z.Rect.X + z.Rect.W
+			}
+			last := tc.docked[len(tc.docked)-1]
+			z, x, y, _ := findHit(sc, "page", "pane_slot", fmt.Sprintf("p%d", last), last)
+			clickZone(p, s, z, x, y)
+			if f := p.Facts(s); f.Pane != last {
+				t.Fatalf("a click on the last slot gives pane %d, want %d", f.Pane, last)
+			}
+		})
 	}
 }
 

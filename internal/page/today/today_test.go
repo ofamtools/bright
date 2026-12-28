@@ -20,10 +20,15 @@ type data struct {
 	live          []domain.Record
 	flags         map[string]bool
 	dots          []domain.DotSpec
+	onDot         bool // the focus is on the first dot
 }
 
 func (d data) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
-	return d.dots, render.DotRenderOptions{Style: domain.DotStyleBlocks, MaxDots: 8, FocusIdx: -1}
+	opts := render.DotRenderOptions{Style: domain.DotStyleBlocks, MaxDots: 8, FocusIdx: -1}
+	if d.onDot {
+		opts.FocusIdx = 0
+	}
+	return d.dots, opts
 }
 func (d data) FocusedDot() (domain.DotSpec, bool) { return domain.DotSpec{}, false }
 
@@ -257,5 +262,41 @@ func TestDotsLeaveTheSelectedTextWhole(t *testing.T) {
 		if got := strings.Count(all.String(), "▤"); got != 3 {
 			t.Errorf("%s: dots of %d of the 3 tasks are shown", name, got)
 		}
+	}
+}
+
+func TestDetailPanelMakesRoomForTheWholeTaskAndItsDots(t *testing.T) {
+	s := sample()
+	s.records[0].Props["body"] = "first line\nsecond line\nthird line"
+	s.dots = []domain.DotSpec{{Kind: "page", Glyph: "▤", Label: "A page"}}
+	const rightX = 2 + 40 + 2 // 42% of 96 cells, the line between, and the margin
+	panel := func(h int) (lines []string) {
+		full, _ := views()
+		screen := render.NewScreen(100, h)
+		full.Do(page.Settle{W: 100, H: h}, s)
+		full.Draw(page.Canvas{Screen: screen, Area: render.Rect{W: 100, H: h}, Palette: render.DefaultPalette(), Live: true}, s)
+		for _, line := range strings.Split(screenPlain(screen), "\n")[:h] {
+			lines = append(lines, strings.TrimSpace(string([]rune(line)[rightX:])))
+		}
+		return lines
+	}
+	for onDot, dotRows := range map[bool]int{false: 1, true: 2} {
+		s.onDot = onDot
+		lines := panel(30)
+		for i, want := range []string{"◆ first line", "second line", "third line"} {
+			if lines[2+i] != want {
+				t.Errorf("focused dot %v: line %d of the task is %q, want %q", onDot, i, lines[2+i], want)
+			}
+		}
+		at := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "WHAT YOU CAN DO") })
+		if want := 2 + 3 + 2 + dotRows + 1; at != want { // the task, status and day, dots, an empty line
+			t.Errorf("focused dot %v: what you can do begins on line %d, want %d:\n%s", onDot, at, want, strings.Join(lines, "\n"))
+		}
+	}
+	s.records[0].Props["body"] = strings.Repeat("line\n", 40)
+	if lines := panel(20); lines[19] != "" || !slices.ContainsFunc(lines, func(l string) bool {
+		return strings.Contains(l, "NEEDS_YOU") || strings.Contains(l, "ACTIVE") || strings.Contains(l, "GOOD")
+	}) {
+		t.Errorf("a long task must leave room for its status and stay above the last line:\n%s", strings.Join(lines, "\n"))
 	}
 }

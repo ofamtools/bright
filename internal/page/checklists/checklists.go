@@ -1,18 +1,31 @@
 // Package checklists is the Checklists page: multiple named (or unnamed) editable
 // checklists, each with its own per-list custom state pipeline and Tasks-style outliner.
+// Its look is in the views folder; this package says what there is to show and what the keys do.
 package checklists
 
 import (
+	_ "embed"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/declarative"
 	"bright/internal/page/list"
 	"bright/internal/page/searchbox"
-	"bright/internal/render"
 	"bright/internal/textedit"
+	"bright/internal/tui/presenter"
+)
+
+var (
+	//go:embed views/frame.json
+	frameView []byte
+	//go:embed views/lists.json
+	listsView []byte
+	//go:embed views/items.json
+	itemsView []byte
 )
 
 type editMode int
@@ -26,14 +39,11 @@ const (
 
 // Page holds the Checklists page's strictly private state.
 type Page struct {
-	listsFocus     bool
-	listCursor     list.List
-	itemCursor     list.List
-	oScroll        outlineScroll
-	collapsed      map[string]bool
-	selectedListID string
-	lastW, lastH   int
-	scrolloff      int
+	frame, lists, items *declarative.Host // the page around the two panels, the sidebar, and the items
+	listsFocus          bool
+	selectedListID      string
+	scrolloff           int
+	texts               []declarative.Painter // of the last reading of items, one for each line
 
 	editing        editMode
 	editID         string
@@ -42,22 +52,32 @@ type Page struct {
 	keepTitle      bool
 	editBuf        *textedit.Buffer
 	pendingFocusID string
-	pendingKind    string
 	pendingAbove   bool
 }
 
 // Spec registers the Checklists page and its page-local keys with the shell.
-func Spec() page.Spec {
-	return page.Spec{
-		New: func() page.Page {
-			return &Page{
-				listsFocus: true,
-				collapsed:  map[string]bool{},
-				editBuf:    textedit.New(""),
-			}
-		},
-		Keys: pageKeys(),
-	}
+func Spec() page.Spec { return page.Spec{New: newPage, Keys: pageKeys()} }
+
+func newPage() page.Page {
+	p := &Page{listsFocus: true, editBuf: textedit.New("")}
+	p.assemble()
+	return p
+}
+
+func (p *Page) assemble() {
+	p.frame = declarative.New(declarative.Spec{
+		View: frameView, Arrange: presenter.NewList, Read: p.readFrame,
+		Painters: map[string]declarative.Painter{"lists": inside(&p.lists), "items": inside(&p.items), "hints": p.drawHints},
+	})
+	p.lists = declarative.New(declarative.Spec{
+		View: listsView, Arrange: presenter.NewList, Read: p.readLists, Chrome: 4, Margin: true, Stays: true,
+		Painters: map[string]declarative.Painter{"title": p.drawTitle},
+	})
+	p.items = declarative.New(declarative.Spec{
+		View: itemsView, Arrange: presenter.NewOutline, Read: p.readItems, Chrome: 6, Margin: true, Stays: true, Tall: true,
+		Outline:  presenter.OutlineRules{Pinned: "pinned"},
+		Painters: map[string]declarative.Painter{"text": func(at declarative.Place) { p.texts[at.Line](at) }, "field": p.drawStates},
+	})
 }
 
 func pageKeys() []page.Key {
@@ -109,75 +129,50 @@ func pageKeys() []page.Key {
 	}
 }
 
-// Facts describes the Checklists page's live state for the shell without mutating p.
+// Facts describes the Checklists page's live state for the shell.
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	lists := p.visibleLists(s)
 	active, hasList := p.activeList(lists)
-	items := p.itemsFor(active, s)
-	listsFocused := p.isListsFocused(lists)
-
-	extra := map[string]string{}
-	if listsFocused {
-		extra["listsFocus"] = "true"
-	}
-	if hasList {
-		extra["hasList"] = "true"
-		extra["checklistId"] = active.ID
-	}
-	if len(items) > 0 {
-		extra["hasItem"] = "true"
-	}
-	switch p.editing {
-	case editListTitle:
-		extra["listEditing"] = "true"
-		extra["editText"] = p.editBuf.String()
-	case editListStates:
-		extra["statesEditing"] = "true"
-		extra["editText"] = p.editBuf.String()
-	case editItemText:
-		extra["itemEditing"] = "true"
-		extra["editID"] = p.editID
-		extra["editText"] = p.editBuf.String()
-	}
-
 	f := page.Facts{
-		Editing: p.editing != editNone,
-		Badge:   page.Badge{Text: "☑ Checklists", Color: "emerald"},
-		NewKind: "checklist",
-		ModeFor: "*",
-		Extra:   extra,
+		Editing: p.editing != editNone, Badge: page.Badge{Text: "☑ Checklists", Color: "emerald"}, ModeFor: "*", Extra: map[string]string{},
 	}
-	if p.editing != editNone {
-		f.Caret, f.TextLen = p.editBuf.Cursor(), p.editBuf.Len()
-		f.EditText = p.editBuf.String()
+	of, panel := p.items, "checklist_item"
+	if p.isListsFocused(lists) {
+		of, panel = p.lists, "checklist"
+		f.Extra["listsFocus"] = "true"
 	}
-
-	if listsFocused {
-		at := p.listCursor.At(len(lists))
-		vt, vb := p.listCursor.ViewRange(len(lists))
-		f.Cursor = page.Cursor{
-			At: at, Size: len(lists), Chrome: 4, RowHeight: 1,
-			ViewTop: vt, ViewBottom: vb, HasViewport: true, InHistory: true,
-		}
-		if hasList {
-			f.Focused, f.HasFocused = active, true
-		}
-		return f
-	}
-
-	f.NewKind = "checklist_item"
-	at := p.itemCursor.At(len(items))
-	vt, vb := p.oScroll.viewRange(len(items))
-	f.Cursor = page.Cursor{
-		At: at, Size: len(items), Chrome: 6, RowHeight: 1,
-		ViewTop: vt, ViewBottom: vb, HasViewport: true, InHistory: true,
-	}
-	if len(items) > 0 {
-		f.Focused, f.HasFocused = items[at], true
-	} else if hasList {
+	f.NewKind = panel
+	if hasList {
+		f.Extra["hasList"], f.Extra["checklistId"] = "true", active.ID
 		f.Focused, f.HasFocused = active, true
 	}
+	if len(p.visibleItems(s)) > 0 {
+		f.Extra["hasItem"] = "true"
+	}
+	shown := of.Facts(s)
+	if f.Cursor = shown.Cursor; shown.HasFocused && panel == "checklist_item" {
+		f.Focused = shown.Focused
+	}
+	switch p.editing {
+	case editNone:
+		return f
+	case editListTitle:
+		f.Extra["listEditing"] = "true"
+	case editListStates:
+		f.Extra["statesEditing"] = "true"
+	case editItemText:
+		f.Extra["itemEditing"], f.Extra["editID"] = "true", p.editID
+	}
+	f.Caret, f.TextLen, f.EditText = p.editBuf.Cursor(), p.editBuf.Len(), p.editBuf.String()
+	f.Extra["editText"] = f.EditText
 	return f
+}
+
+// Draw is for page.Page.
+func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
+	if c.Area.W >= 20 && c.Area.H >= 6 {
+		p.frame.Draw(c, s)
+	}
 }
 
 // Do applies an intent to the Checklists page and returns plain-data Effects.
@@ -186,9 +181,11 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Command:
 		return p.command(in, s)
 	case page.Select:
-		return p.selectRow(in.Index, s)
+		p.move(in, p.isListsFocused(p.visibleLists(s)), s)
+	case page.Wheel:
+		p.move(in, in.ID == "lists" || in.ID == "" && p.isListsFocused(p.visibleLists(s)), s)
 	case page.JumpRoot:
-		return p.jumpRoot(in.Delta, s)
+		p.jumpRoot(in.Delta, s)
 	case page.Column:
 		return p.stepPanel(in.Step, s)
 	case page.Window:
@@ -197,8 +194,6 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		}
 	case page.Click:
 		return p.click(in, s)
-	case page.Wheel:
-		return p.wheel(in, s)
 	case page.Show:
 		p.show(in.Record, s)
 	case page.Reveal:
@@ -216,369 +211,204 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Created:
 		return p.onCreated(in.Record, s)
 	case page.Settle:
-		p.lastW, p.lastH, p.scrolloff = in.W, in.H, in.Scrolloff
-		p.oScroll.setScrolloff(in.Scrolloff)
+		p.scrolloff = in.Scrolloff
+		p.frame.Do(in, s)
 		p.settle(s)
 	}
 	return nil
 }
 
+// command runs a key of the page. Most need a list, and the last ones an item.
 func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	lists := p.visibleLists(s)
 	active, hasList := p.activeList(lists)
-	base := p.baseItemsFor(active, s)
-	fv := p.foldViewFor(active, base, s)
-	items := fv.rows()
-
-	if state, ok := strings.CutPrefix(c.Name, "fold:"); ok {
-		return p.foldAction(state, c.Arg, active, hasList, s)
-	}
-
+	items := p.visibleItems(s)
 	switch c.Name {
-	case "switch_panel":
-		if !hasList {
-			return nil
-		}
-		p.listsFocus = !p.isListsFocused(lists)
-		p.settle(s)
-		if p.listsFocus {
-			return []page.Effect{page.Status{Text: "Checklists sidebar · N new · r rename · S states · enter items"}}
-		}
-		return []page.Effect{page.Status{Text: ChecklistTitle(active) + " · o item · tab/S-tab indent · space cycle · za fold · S states"}}
-
-	case "focus_items":
-		if !hasList {
-			return nil
-		}
-		p.listsFocus = false
-		p.settle(s)
-		return nil
-
 	case "new_list":
-		var effects []page.Effect
-		if p.editing != editNone {
-			effects = append(effects, p.commitCurrentEdit(lists, items, false, s)...)
-		}
-		p.pendingKind = "checklist"
+		effects := p.commitCurrentEdit(lists, items, false, s)
 		p.pendingAbove = false
-		anchorID := ""
-		if hasList {
-			anchorID = active.ID
-		}
-		return append(effects, page.Create{
-			Kind: "checklist",
-			Props: map[string]any{
-				"title":  "",
-				"states": DefaultStates(),
-			},
-			AnchorID: anchorID,
-		})
-
-	case "rename_list":
-		if !hasList {
-			return nil
-		}
-		return p.startListRename(active, c.Arg, false)
-
-	case "edit_states":
-		if !hasList {
-			return nil
-		}
-		return p.startStatesEdit(active)
-
+		return append(effects, page.Create{Kind: "checklist", Props: map[string]any{"title": "", "states": DefaultStates()}, AnchorID: active.ID})
 	case "commit_list":
 		return p.commitListTitle(false)
-
 	case "commit_list_enter":
 		return p.commitListTitle(true)
-
 	case "cancel_states":
 		p.clearEdit()
-		return []page.Effect{
-			page.Mode{Insert: false},
-			page.Status{Text: "States unchanged"},
-		}
-
+		return []page.Effect{page.Mode{Insert: false}, page.Status{Text: "States unchanged"}}
 	case "commit_states":
 		return p.commitStatesEdit(active)
-
-	case "delete_focused":
-		if !hasList {
-			return nil
-		}
-		return []page.Effect{page.Bound{
-			Action: "record.delete",
-			Args:   map[string]any{"kind": "checklist", "id": active.ID},
-		}}
-
-	case "insert_item_below":
-		if !hasList {
-			return nil
-		}
-		return p.insertItem(active, p.itemAtCursor(items), false)
-
-	case "insert_item_above":
-		if !hasList {
-			return nil
-		}
-		return p.insertItem(active, p.itemAtCursor(items), true)
-
-	case "edit_item":
-		if !hasList {
-			return nil
-		}
-		if len(items) == 0 {
-			return p.insertItem(active, domain.Record{}, false)
-		}
-		cur := p.itemCursor.At(len(items))
-		return p.startItemEdit(items[cur], c.Arg, false, s)
-
 	case "edit_space":
 		if p.editing != editNone {
 			p.editBuf.InsertText(" ")
 		}
 		return nil
-
 	case "commit_item":
 		return p.commitItemEdit(items, true, s)
-
 	case "commit_item_and_new":
-		if !checklistsKeepSpacersEnabled(s) && p.editing == editItemText && p.editCreated && strings.TrimSpace(p.editBuf.String()) == "" {
+		if !s.Flag("ui.checklists_keep_spacers", true) && p.editing == editItemText && p.editCreated && strings.TrimSpace(p.editBuf.String()) == "" {
 			return p.commitItemEdit(items, true, s)
 		}
-		anchor, ok := itemByID(items, p.editID)
-		if !ok {
-			anchor = p.itemAtCursor(items)
+		anchor := p.itemAtCursor(items)
+		if i := indexOf(items, p.editID); i >= 0 {
+			anchor = items[i]
 		}
 		effects := p.commitItemEdit(items, false, s)
 		if !hasList {
 			return effects
 		}
 		return append(effects, p.insertItem(active, anchor, false)...)
-
+	}
+	if !hasList {
+		return nil
+	}
+	if state, ok := strings.CutPrefix(c.Name, "fold:"); ok {
+		return p.fold(state, c.Arg, active, s)
+	}
+	switch c.Name {
+	case "switch_panel":
+		p.listsFocus = !p.listsFocus
+		p.settle(s)
+		if p.listsFocus {
+			return status("Checklists sidebar · N new · r rename · S states · enter items")
+		}
+		return status("%s · o item · tab/S-tab indent · space cycle · za fold · S states", ChecklistTitle(active))
+	case "focus_items":
+		p.listsFocus = false
+		p.settle(s)
+		return nil
+	case "rename_list":
+		return p.startListRename(active, c.Arg, false)
+	case "edit_states":
+		return p.startStatesEdit(active)
+	case "delete_focused":
+		return []page.Effect{page.Bound{Action: "record.delete", Args: map[string]any{"kind": "checklist", "id": active.ID}}}
+	case "insert_item_below", "insert_item_above":
+		return p.insertItem(active, p.itemAtCursor(items), c.Name == "insert_item_above")
+	}
+	if len(items) == 0 {
+		if c.Name == "edit_item" {
+			return p.insertItem(active, domain.Record{}, false)
+		}
+		return nil
+	}
+	it, states := p.itemAtCursor(items), ParseStates(active)
+	switch c.Name {
+	case "edit_item":
+		return p.startItemEdit(it, c.Arg, false, s)
 	case "cycle_state":
-		if !hasList || len(items) == 0 {
-			return nil
+		step := c.N
+		if step == 0 {
+			step = 1
 		}
-		delta := c.N
-		if delta == 0 {
-			delta = 1
+		return setState(it, NextState(EffectiveState(it, states), states, step))
+	case "set_state":
+		if next := strings.TrimSpace(c.Arg); next != "" {
+			return setState(it, next)
 		}
-		cur := p.itemCursor.At(len(items))
-		it := items[cur]
-		states := ParseStates(active)
-		next := NextState(EffectiveState(it, states), states, delta)
-		return []page.Effect{
-			page.Patch{Ref: it.Ref(), Props: map[string]any{"state": next}, Status: true},
-			page.Status{Text: fmt.Sprintf("%s → %s", ItemTitle(it), next)},
-		}
-
 	case "pick_state":
-		if !hasList || len(items) == 0 {
-			return nil
-		}
-		cur := p.itemCursor.At(len(items))
-		it := items[cur]
-		states := ParseStates(active)
-		current := EffectiveState(it, states)
-		choices := make([]page.Choice, 0, len(states))
+		choices := make([]page.Choice, len(states))
 		for i, st := range states {
-			badge := fmt.Sprintf("%d/%d", i+1, len(states))
-			if strings.EqualFold(st, current) {
-				badge = "current"
+			choices[i] = page.Choice{ID: st, Label: st, Detail: ChecklistTitle(active), Badge: fmt.Sprintf("%d/%d", i+1, len(states)), Color: StateColorName(st, states)}
+			if strings.EqualFold(st, EffectiveState(it, states)) {
+				choices[i].Badge = "current"
 			}
-			choices = append(choices, page.Choice{
-				ID:     st,
-				Label:  st,
-				Detail: ChecklistTitle(active),
-				Badge:  badge,
-				Color:  StateColorName(st, states),
-			})
 		}
 		return []page.Effect{page.Pick{
-			Title:   "State · " + ItemTitle(it),
-			Hint:    "Choose any state from " + ChecklistTitle(active),
-			Choices: choices,
-			Arg:     "set_state",
+			Title: "State · " + ItemTitle(it), Hint: "Choose any state from " + ChecklistTitle(active), Choices: choices, Arg: "set_state",
 		}}
-
-	case "set_state":
-		if !hasList || len(items) == 0 || strings.TrimSpace(c.Arg) == "" {
-			return nil
-		}
-		cur := p.itemCursor.At(len(items))
-		it := items[cur]
-		next := strings.TrimSpace(c.Arg)
-		return []page.Effect{
-			page.Patch{Ref: it.Ref(), Props: map[string]any{"state": next}, Status: true},
-			page.Status{Text: fmt.Sprintf("%s → %s", ItemTitle(it), next)},
-		}
-
 	case "indent_item":
-		if !hasList || len(items) == 0 {
-			return nil
-		}
 		return p.indentItem(p.allItemsFor(active, s), items)
-
 	case "outdent_item":
-		if !hasList || len(items) == 0 {
-			return nil
-		}
 		return p.outdentItem(p.allItemsFor(active, s), items)
 	}
 	return nil
 }
 
-func (p *Page) selectRow(index int, s page.Snapshot) []page.Effect {
-	lists := p.visibleLists(s)
-	if p.isListsFocused(lists) {
-		p.listCursor.Select(index, len(lists))
-		if len(lists) > 0 {
-			p.selectedListID = lists[p.listCursor.At(len(lists))].ID
-			p.itemCursor.Reset()
-			p.oScroll.reset()
-		}
-		p.settle(s)
-		return nil
-	}
-	active, hasList := p.activeList(lists)
-	if !hasList {
-		return nil
-	}
-	base := p.baseItemsFor(active, s)
-	fv := p.foldViewFor(active, base, s)
-	items := fv.rows()
-	if len(items) > 0 && p.lastW > 0 && p.lastH > 0 {
-		cur := p.itemCursor.At(len(items))
-		ir := p.itemsListRect(s)
-		if ir.W > 0 && ir.H > 0 {
-			spans, total, _ := p.measureItemOutline(ir, active, items, cur, fv, checklistsFoldingEnabled(s), true, s)
-			if p.oScroll.trySubScroll(spans, total, cur, items[cur].ID, index, ir.H, ir.W) {
-				return nil
-			}
-		}
-	}
-	p.itemCursor.Select(index, len(items))
-	p.settle(s)
-	return nil
+func status(text string, args ...any) []page.Effect {
+	return []page.Effect{page.Status{Text: fmt.Sprintf(text, args...)}}
 }
 
-func (p *Page) jumpRoot(delta int, s page.Snapshot) []page.Effect {
-	if delta == 0 {
-		return nil
+func setState(it domain.Record, next string) []page.Effect {
+	return append([]page.Effect{page.Patch{Ref: it.Ref(), Props: map[string]any{"state": next}, Status: true}}, status("%s → %s", ItemTitle(it), next)...)
+}
+
+// move hands a step to the panel that it is for. Another list begins at its first item.
+func (p *Page) move(in page.Intent, inLists bool, s page.Snapshot) {
+	if inLists {
+		p.lists.Do(in, s)
+		p.turnTo(p.lists.At(), s)
+	} else if len(p.visibleLists(s)) > 0 {
+		p.items.Do(in, s)
 	}
-	lists := p.visibleLists(s)
-	if p.isListsFocused(lists) {
-		return nil
+	p.settle(s)
+}
+
+// turnTo shows a list from its first item on.
+func (p *Page) turnTo(at int, s page.Snapshot) {
+	p.lists.Refresh(s)
+	p.lists.Select(at)
+	if lists := p.visibleLists(s); at < len(lists) {
+		p.selectedListID = lists[at].ID
+		p.items.Reset()
 	}
-	active, hasList := p.activeList(lists)
-	if !hasList {
-		return nil
+}
+
+func (p *Page) jumpRoot(delta int, s page.Snapshot) {
+	if p.isListsFocused(p.visibleLists(s)) || delta == 0 {
+		return
 	}
-	base := p.baseItemsFor(active, s)
-	fv := p.foldViewFor(active, base, s)
-	items := fv.rows()
-	if len(items) == 0 {
-		return nil
+	step := 1
+	if delta < 0 {
+		step = -1
 	}
-	cur := p.itemCursor.At(len(items))
-	isRoot := func(i int) bool { return itemTreeDepth(items[i], fv) == 0 }
-	if delta > 0 {
-		for i := cur + 1; i < len(items); i++ {
-			if isRoot(i) {
-				p.itemCursor.Select(i, len(items))
-				p.settle(s)
-				return nil
-			}
+	p.items.Refresh(s)
+	_, rows := p.tree(s)
+	listed := p.items.Listed()
+	for i := p.items.At() + step; i >= 0 && i < len(listed); i += step {
+		if rows[listed[i]].depth == 0 {
+			p.items.Select(i)
+			break
 		}
-	} else {
-		for i := cur - 1; i >= 0; i-- {
-			if isRoot(i) {
-				p.itemCursor.Select(i, len(items))
-				p.settle(s)
-				return nil
-			}
-		}
 	}
-	return nil
+	p.settle(s)
 }
 
 func (p *Page) stepPanel(step int, s page.Snapshot) []page.Effect {
 	lists := p.visibleLists(s)
-	if len(lists) == 0 {
-		p.listsFocus = true
+	if len(lists) == 0 || step == 0 {
+		p.listsFocus = p.listsFocus || len(lists) == 0
 		return nil
 	}
-	if step < 0 {
-		p.listsFocus = true
-		p.settle(s)
-		return []page.Effect{page.Status{Text: "Checklists sidebar"}}
+	p.listsFocus = step < 0
+	p.settle(s)
+	if p.listsFocus {
+		return status("Checklists sidebar")
 	}
-	if step > 0 {
-		p.listsFocus = false
-		p.settle(s)
-		active, _ := p.activeList(lists)
-		return []page.Effect{page.Status{Text: ChecklistTitle(active) + " items"}}
-	}
-	return nil
+	active, _ := p.activeList(lists)
+	return status("%s items", ChecklistTitle(active))
 }
 
 func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 	lists := p.visibleLists(s)
-	switch in.Kind {
-	case "list_row":
+	switch {
+	case in.Kind == "list_row":
 		p.listsFocus = true
-		p.listCursor.Select(in.Index, len(lists))
-		if len(lists) > 0 {
-			p.selectedListID = lists[p.listCursor.At(len(lists))].ID
-			p.itemCursor.Reset()
-			p.oScroll.reset()
-		}
+		p.turnTo(max(0, min(in.Index, len(lists)-1)), s)
 		p.settle(s)
-		if in.Double && len(lists) > 0 {
-			p.listsFocus = false
-		}
-	case "item_row":
-		if len(lists) == 0 {
-			return nil
-		}
+		p.listsFocus = !in.Double || len(lists) == 0
+	case in.Kind == "item_row" && len(lists) > 0:
 		p.listsFocus = false
-		active, _ := p.activeList(lists)
-		items := p.itemsFor(active, s)
-		p.itemCursor.Select(in.Index, len(items))
+		p.visibleItems(s)
+		p.items.Select(in.Index)
 		p.settle(s)
-		if in.Double && len(items) > 0 {
+		if in.Double {
 			return p.command(page.Command{Name: "cycle_state", N: 1}, s)
 		}
-	case "region":
-		if in.ID == "lists" {
-			p.listsFocus = true
-		} else if in.ID == "items" && len(lists) > 0 {
-			p.listsFocus = false
-		}
+	case in.Kind == "region" && in.ID == "lists":
+		p.listsFocus = true
+	case in.Kind == "region" && in.ID == "items" && len(lists) > 0:
+		p.listsFocus = false
 	}
-	return nil
-}
-
-func (p *Page) wheel(in page.Wheel, s page.Snapshot) []page.Effect {
-	lists := p.visibleLists(s)
-	if in.ID == "lists" || (in.ID == "" && p.isListsFocused(lists)) {
-		p.listCursor.Move(in.Delta, len(lists))
-		if len(lists) > 0 {
-			p.selectedListID = lists[p.listCursor.At(len(lists))].ID
-			p.itemCursor.Reset()
-			p.oScroll.reset()
-		}
-		p.settle(s)
-		return nil
-	}
-	active, hasList := p.activeList(lists)
-	if !hasList {
-		return nil
-	}
-	items := p.itemsFor(active, s)
-	p.itemCursor.Move(in.Delta, len(items))
-	p.settle(s)
 	return nil
 }
 
@@ -587,54 +417,28 @@ func (p *Page) show(rec domain.Record, s page.Snapshot) {
 		return
 	}
 	lists := p.visibleLists(s)
-	switch rec.Kind {
-	case "checklist":
-		if i := slices.IndexFunc(lists, func(r domain.Record) bool { return r.ID == rec.ID }); i >= 0 {
-			p.listCursor.Select(i, len(lists))
-			p.selectedListID = rec.ID
-			p.listsFocus = true
-			p.itemCursor.Reset()
-			p.oScroll.reset()
-		}
-	case "checklist_item":
-		cid := strings.TrimSpace(rec.StringProp("checklistId"))
-		if i := slices.IndexFunc(lists, func(r domain.Record) bool { return r.ID == cid }); i >= 0 {
-			p.listCursor.Select(i, len(lists))
-			p.selectedListID = cid
-			base := p.baseItemsFor(lists[i], s)
-			p.expandAncestors(rec.ID, base)
-			items := p.foldViewFor(lists[i], base, s).rows()
-			if j := slices.IndexFunc(items, func(r domain.Record) bool { return r.ID == rec.ID }); j >= 0 {
-				p.itemCursor.Select(j, len(items))
-				p.listsFocus = false
-			}
+	if i := indexOf(lists, rec.ID); rec.Kind == "checklist" && i >= 0 {
+		p.listsFocus = true
+		p.turnTo(i, s)
+	}
+	cid := strings.TrimSpace(rec.StringProp("checklistId"))
+	if i := indexOf(lists, cid); rec.Kind == "checklist_item" && i >= 0 {
+		p.lists.Refresh(s)
+		p.lists.Select(i)
+		p.selectedListID = cid
+		p.expandAncestors(rec.ID, s)
+		if j := indexOf(p.visibleItems(s), rec.ID); j >= 0 {
+			p.items.Select(j)
+			p.listsFocus = false
 		}
 	}
 	p.settle(s)
 }
 
-func (p *Page) isListsFocused(lists []domain.Record) bool {
-	if len(lists) == 0 {
-		return true
-	}
-	return p.listsFocus
-}
-
-func (p *Page) canSplit(s page.Snapshot, w int) bool {
-	if w < 64 {
-		return false
-	}
-	if s == nil {
-		return true
-	}
-	return s.Flag("ui.checklists_split", true)
-}
+func (p *Page) isListsFocused(lists []domain.Record) bool { return len(lists) == 0 || p.listsFocus }
 
 func (p *Page) visibleLists(s page.Snapshot) []domain.Record {
-	if s == nil {
-		return nil
-	}
-	all := orderChecklists(slices.Collect(s.Records("checklist")))
+	all := slices.SortedStableFunc(s.Records("checklist"), byOrder)
 	if strings.TrimSpace(s.Search()) == "" {
 		return all
 	}
@@ -667,13 +471,14 @@ func (p *Page) activeList(lists []domain.Record) (domain.Record, bool) {
 	if len(lists) == 0 {
 		return domain.Record{}, false
 	}
-	if p.selectedListID != "" {
-		if i := slices.IndexFunc(lists, func(r domain.Record) bool { return r.ID == p.selectedListID }); i >= 0 {
-			return lists[i], true
-		}
+	if i := indexOf(lists, p.selectedListID); i >= 0 {
+		return lists[i], true
 	}
-	at := p.listCursor.At(len(lists))
-	return lists[at], true
+	return lists[max(0, min(p.lists.At(), len(lists)-1))], true
+}
+
+func indexOf(records []domain.Record, id string) int {
+	return slices.IndexFunc(records, func(r domain.Record) bool { return id != "" && r.ID == id })
 }
 
 // itemAtCursor is the item under the cursor, or an empty record when there is none.
@@ -681,13 +486,23 @@ func (p *Page) itemAtCursor(items []domain.Record) domain.Record {
 	if len(items) == 0 {
 		return domain.Record{}
 	}
-	return items[p.itemCursor.At(len(items))]
+	return items[p.items.At()]
+}
+
+// visibleItems are the items of the active list that no fold hides, in the order of the page.
+func (p *Page) visibleItems(s page.Snapshot) []domain.Record {
+	p.items.Refresh(s)
+	var out []domain.Record
+	for _, line := range p.items.Listed() {
+		out = append(out, p.items.Record(line))
+	}
+	return out
 }
 
 // allItemsFor returns the complete checklist in depth-first tree order, whatever the search
 // or the folds hide.
 func (p *Page) allItemsFor(active domain.Record, s page.Snapshot) []domain.Record {
-	if s == nil || active.ID == "" {
+	if active.ID == "" {
 		return nil
 	}
 	var raw []domain.Record
@@ -702,7 +517,7 @@ func (p *Page) allItemsFor(active domain.Record, s page.Snapshot) []domain.Recor
 // baseItemsFor returns the items of active in depth-first tree order, applying search
 // filtering with insert-mode immunity so an edited/created item and its ancestors stay visible.
 func (p *Page) baseItemsFor(active domain.Record, s page.Snapshot) []domain.Record {
-	if s == nil || active.ID == "" {
+	if active.ID == "" {
 		return nil
 	}
 	ordered := p.allItemsFor(active, s)
@@ -720,31 +535,20 @@ func (p *Page) baseItemsFor(active domain.Record, s page.Snapshot) []domain.Reco
 			domain.FilterImmunity{Editing: true, ActiveID: p.editID},
 		)
 	}
-	filtered := make([]domain.Record, 0, len(ordered))
-	for _, it := range ordered {
-		if itemMatchesSearch(it, s) {
-			filtered = append(filtered, it)
-		}
-	}
-	return filtered
-}
-
-func (p *Page) itemsFor(active domain.Record, s page.Snapshot) []domain.Record {
-	base := p.baseItemsFor(active, s)
-	return p.foldViewFor(active, base, s).rows()
+	return slices.DeleteFunc(ordered, func(it domain.Record) bool { return !itemMatchesSearch(it, s) })
 }
 
 func (p *Page) progressFor(listRec domain.Record, s page.Snapshot) (done, total int) {
-	if s == nil || listRec.ID == "" {
+	if listRec.ID == "" {
 		return 0, 0
 	}
 	states := ParseStates(listRec)
-	keepSpacers := checklistsKeepSpacersEnabled(s)
+	keepSpacers := s.Flag("ui.checklists_keep_spacers", true)
 	for it := range s.Records("checklist_item") {
 		if strings.TrimSpace(it.StringProp("checklistId")) != listRec.ID {
 			continue
 		}
-		if keepSpacers && isBlankSpacerItem(it) {
+		if keepSpacers && isBlank(it) {
 			continue
 		}
 		total++
@@ -755,77 +559,84 @@ func (p *Page) progressFor(listRec domain.Record, s page.Snapshot) (done, total 
 	return done, total
 }
 
-func (p *Page) itemsListRect(s page.Snapshot) render.Rect {
-	w, h := p.lastW, p.lastH
-	if w < 20 || h < 6 {
-		return render.Rect{}
-	}
-	body := render.Rect{X: 1, Y: 2, W: max(1, w-2), H: max(1, h-2)}
-	panel := body
-	if p.canSplit(s, w) {
-		leftW := max(24, min(38, body.W*34/100))
-		panel = render.Rect{X: body.X + leftW + 2, Y: body.Y, W: max(20, body.W-leftW-2), H: body.H}
-	}
-	hdrH := 3 // title + state pipeline + hline
-	if p.editing == editListStates {
-		hdrH = 4
-	}
-	return render.Rect{X: panel.X, Y: panel.Y + hdrH, W: panel.W, H: max(1, panel.H-hdrH)}
-}
-
+// settle finds the list and the item that are waited for, and scrolls both panels.
 func (p *Page) settle(s page.Snapshot) {
 	lists := p.visibleLists(s)
-	if p.pendingFocusID != "" {
-		if i := slices.IndexFunc(lists, func(r domain.Record) bool { return r.ID == p.pendingFocusID }); i >= 0 {
-			p.listCursor.Select(i, len(lists))
-			p.selectedListID = p.pendingFocusID
-			p.pendingFocusID = ""
-		}
+	p.lists.Refresh(s)
+	if i := indexOf(lists, p.pendingFocusID); i >= 0 {
+		p.selectedListID, p.pendingFocusID = p.pendingFocusID, ""
 	}
-	if len(lists) > 0 {
-		if p.selectedListID != "" {
-			if i := slices.IndexFunc(lists, func(r domain.Record) bool { return r.ID == p.selectedListID }); i >= 0 {
-				p.listCursor.Select(i, len(lists))
-			} else {
-				p.selectedListID = lists[p.listCursor.At(len(lists))].ID
-			}
-		} else {
-			p.selectedListID = lists[p.listCursor.At(len(lists))].ID
-		}
+	if i := indexOf(lists, p.selectedListID); i >= 0 {
+		p.lists.Select(i)
+	} else if len(lists) > 0 {
+		p.selectedListID = lists[p.lists.At()].ID
 	} else {
-		p.selectedListID = ""
-		p.listsFocus = true
+		p.selectedListID, p.listsFocus = "", true
 	}
-
-	active, hasList := p.activeList(lists)
-	base := p.baseItemsFor(active, s)
-	fv := p.foldViewFor(active, base, s)
-	items := fv.rows()
-	if p.pendingFocusID != "" && hasList {
-		p.expandAncestors(p.pendingFocusID, base)
-		fv = p.foldViewFor(active, base, s)
-		items = fv.rows()
-		if j := slices.IndexFunc(items, func(r domain.Record) bool { return r.ID == p.pendingFocusID }); j >= 0 {
-			p.itemCursor.Select(j, len(items))
+	if p.pendingFocusID != "" && len(lists) > 0 {
+		p.expandAncestors(p.pendingFocusID, s)
+		if j := indexOf(p.visibleItems(s), p.pendingFocusID); j >= 0 {
+			p.items.Select(j)
 			p.pendingFocusID = ""
 		}
 	}
+	p.frame.Refresh(s)
+	left, onLists := p.frame.Area("lists")
+	right, onItems := p.frame.Area("items")
+	if !onLists { // a narrow page shows one of them, in the same place
+		left = right
+	} else if !onItems {
+		right = left
+	}
+	p.lists.Do(page.Settle{W: left.W, H: left.H, Scrolloff: p.scrolloff}, s)
+	p.items.Do(page.Settle{W: right.W, H: right.H, Scrolloff: p.scrolloff}, s)
+	if len(p.items.Listed()) == 0 {
+		p.items.Reset()
+	}
+}
 
-	listVis := max(1, p.lastH-5)
-	p.listCursor.SettleWithScrolloff(len(lists), listVis, p.scrolloff)
+type keptEdit struct {
+	What    editMode `json:"what"`
+	ID      string   `json:"id"`
+	Created bool     `json:"created,omitempty"`
+	Saved   string   `json:"saved,omitempty"`
+	Title   bool     `json:"title,omitempty"` // the item has a title of its own, which stays
+	Text    string   `json:"text"`
+	Caret   int      `json:"caret"`
+}
 
-	cur := p.itemCursor.At(len(items))
-	p.itemCursor.Select(cur, len(items))
-	if len(items) == 0 {
-		p.oScroll.reset()
+type kept struct {
+	OnLists bool      `json:"onLists,omitempty"`
+	Folded  []string  `json:"folded,omitempty"`
+	List    string    `json:"list,omitempty"`
+	Lists   list.Kept `json:"lists"`
+	Item    list.Kept `json:"item"`
+	Edit    *keptEdit `json:"edit,omitempty"`
+}
+
+func (p *Page) Keep(s page.Snapshot) any {
+	k := kept{OnLists: p.listsFocus, Folded: p.items.Folded(), List: p.selectedListID, Lists: p.lists.Place(s), Item: p.items.Place(s)}
+	k.Item.Top = 0 // the view of the items comes back around the cursor
+	if p.editing != editNone {
+		k.Edit = &keptEdit{p.editing, p.editID, p.editCreated, p.editSaved, p.keepTitle, p.editBuf.String(), p.editBuf.Cursor()}
+	}
+	return k
+}
+
+func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
+	var k kept
+	if !page.ReadKept(raw, &k) {
 		return
 	}
-	ir := p.itemsListRect(s)
-	if ir.W <= 0 || ir.H <= 0 {
-		p.oScroll.settle(make([]outlineSpan, len(items)), len(items), cur, items[cur].ID, max(1, p.lastH-7), max(1, p.lastW), p.editing == editItemText, 0, nil, nil)
-		return
+	for _, id := range k.Folded {
+		p.setCollapsed(id, true)
 	}
-	spans, total, caretRow := p.measureItemOutline(ir, active, items, cur, fv, checklistsFoldingEnabled(s), !p.listsFocus, s)
-	reserve, pinned := stickyCallbacks(items, spans, fv, cur, ir.H, checklistsStickyAncestors(s))
-	p.oScroll.settle(spans, total, cur, items[cur].ID, ir.H, ir.W, p.editing == editItemText, caretRow, reserve, pinned)
+	p.listsFocus, p.selectedListID = k.OnLists, k.List
+	p.lists.Return(k.Lists, s)
+	if e := k.Edit; e != nil && e.What > editNone && e.What <= editItemText {
+		p.editing, p.editID, p.editCreated, p.editSaved, p.keepTitle = e.What, e.ID, e.Created, e.Saved, e.Title
+		p.editBuf.Set(e.Text)
+		p.editBuf.SetCursor(e.Caret)
+	}
+	p.items.Return(k.Item, s) // an open editor has a say in which rows show
 }

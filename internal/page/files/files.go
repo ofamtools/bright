@@ -2,6 +2,8 @@ package files
 
 import (
 	"cmp"
+	_ "embed"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,8 +12,21 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/declarative"
 	"bright/internal/page/list"
+	"bright/internal/tui/presenter"
 )
+
+//go:embed view.json
+var viewRaw []byte
+
+var viewParts = func() map[string]json.RawMessage {
+	var parts map[string]json.RawMessage
+	if err := json.Unmarshal(viewRaw, &parts); err != nil {
+		panic("files view.json: " + err.Error())
+	}
+	return parts
+}()
 
 // Picked is emitted via page.Result when the File Picker modal confirms a file
 // selection. Paths holds all multi-marked paths when marks exist, or []string{Path}.
@@ -24,6 +39,9 @@ type Picked struct {
 // pickerState so directory, focus, marks, filter, sort, and scroll carry over
 // across layouts and between the full Files page and File Picker modal.
 type Page struct {
+	host           *declarative.Host
+	shellHost      *declarative.Host
+	drawItems      []entry
 	st             *pickerState
 	modal          bool
 	protoIdx       int
@@ -35,24 +53,53 @@ type Page struct {
 	cursor         list.List
 	gridCols       int
 	viewportH      int
+	lastW          int
 	lastH          int
 	focusRegion    string
 	plain          bool // files are shown as they are
 	pick           pick
 }
 
+func newFilesPage(st *pickerState, modal bool, proto int, setting string, pk pick) *Page {
+	noop := func(page.Intent, page.Snapshot) ([]page.Effect, bool) { return nil, false }
+	p := &Page{
+		st:             st,
+		modal:          modal,
+		protoIdx:       proto,
+		defaultProto:   proto,
+		defaultSetting: setting,
+		gridCols:       3,
+		viewportH:      20,
+		pick:           pk,
+	}
+	p.host = declarative.New(declarative.Spec{
+		View: viewParts["page"], Arrange: presenter.NewList, MinW: 30, MinH: 10,
+		Read: p.readFrame, Do: noop,
+		Painters: map[string]declarative.Painter{"shell": p.paintShell},
+	})
+	p.shellHost = declarative.New(declarative.Spec{
+		View: viewParts["shell"], Arrange: presenter.NewList,
+		Read: p.readShell, Do: noop,
+		Painters: map[string]declarative.Painter{
+			"proto_hits":    p.paintProtoHits,
+			"list_region":   p.paintListRegion,
+			"item_hit":      p.paintItemHit,
+			"miller_parent": p.paintMillerParent,
+			"inspector":     p.paintInspector,
+			"preview":       p.paintPreview,
+			"basket":        p.paintBasket,
+			"recent":        p.paintRecent,
+			"grid_cards":    p.paintGrid,
+		},
+	})
+	return p
+}
+
 // Spec registers the backwards-compatible standalone Files page with the app shell.
 func Spec() page.Spec {
 	return page.Spec{
 		New: func() page.Page {
-			return &Page{
-				st:             newPickerState(),
-				protoIdx:       protoMiller,
-				defaultProto:   protoMiller,
-				defaultSetting: settingPageDefaultView,
-				gridCols:       3,
-				viewportH:      20,
-			}
+			return newFilesPage(newPickerState(), false, protoMiller, settingPageDefaultView, pick{})
 		},
 		Keys: keys(),
 	}
@@ -64,30 +111,11 @@ func Spec() page.Spec {
 func Specs() (full, modal page.Spec) {
 	st := newPickerState()
 	full = page.Spec{
-		New: func() page.Page {
-			return &Page{
-				st:             st,
-				protoIdx:       protoTree,
-				defaultProto:   protoTree,
-				defaultSetting: settingPageDefaultView,
-				gridCols:       3,
-				viewportH:      20,
-			}
-		},
+		New:  func() page.Page { return newFilesPage(st, false, protoTree, settingPageDefaultView, pick{}) },
 		Keys: keys(),
 	}
 	modal = page.Spec{
-		New: func() page.Page {
-			return &Page{
-				st:             st,
-				modal:          true,
-				protoIdx:       protoCommander,
-				defaultProto:   protoCommander,
-				defaultSetting: settingModalDefaultView,
-				gridCols:       3,
-				viewportH:      20,
-			}
-		},
+		New:  func() page.Page { return newFilesPage(st, true, protoCommander, settingModalDefaultView, pick{}) },
 		Keys: modalKeys(),
 	}
 	return full, modal
@@ -411,6 +439,7 @@ func (p *Page) syncFromSnapshot(s page.Snapshot) {
 			if idx, ok := protoIndexByID(raw); ok {
 				p.protoIdx = idx
 				p.appliedDefault = raw
+				p.shellHost.Reset()
 				p.st.syncSelectionForProto(p.protoIdx, p.st.searchText())
 				p.cursor.Reset()
 				p.syncCursor()
@@ -418,6 +447,7 @@ func (p *Page) syncFromSnapshot(s page.Snapshot) {
 		} else if raw == "" && p.appliedDefault != "" {
 			p.protoIdx = p.defaultProto
 			p.appliedDefault = ""
+			p.shellHost.Reset()
 			p.st.syncSelectionForProto(p.protoIdx, p.st.searchText())
 			p.cursor.Reset()
 			p.syncCursor()
@@ -546,6 +576,7 @@ func (p *Page) switchProto(nextIdx int) []page.Effect {
 	nextIdx = ((nextIdx % n) + n) % n
 	p.protoIdx = nextIdx
 	p.protoChosen = true
+	p.shellHost.Reset()
 	p.st.syncSelectionForProto(p.protoIdx, p.st.searchText())
 	p.cursor.Reset()
 	p.syncCursor()

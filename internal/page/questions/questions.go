@@ -3,22 +3,29 @@
 package questions
 
 import (
+	_ "embed"
 	"fmt"
 	"strconv"
 	"strings"
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/declarative"
 	"bright/internal/page/list"
 	"bright/internal/render"
 	"bright/internal/textedit"
+	"bright/internal/tui/presenter"
 )
+
+//go:embed view.json
+var viewRaw []byte
 
 const answerAction = "question.answer_batch"
 
 // Page holds the state. The sheet's rows are the group's questions, then a submit row.
 type Page struct {
-	groups      list.List
+	host        *declarative.Host
+	groupsData  []group
 	items       list.List
 	lastW       int
 	lastH       int
@@ -40,11 +47,23 @@ type Page struct {
 // Spec registers the page.
 func Spec() page.Spec {
 	return page.Spec{
-		New: func() page.Page {
-			return &Page{filter: "open", drafts: map[string]string{}, editor: textedit.New("")}
-		},
+		New:  func() page.Page { return newPage() },
 		Keys: keys(),
 	}
+}
+
+func newPage() *Page {
+	p := &Page{filter: "open", drafts: map[string]string{}, editor: textedit.New("")}
+	p.host = declarative.New(declarative.Spec{
+		View: viewRaw, Arrange: presenter.NewList, HeadingLines: 1, Gap: 1, Sticky: true,
+		MinW: 30, MinH: 10, Chrome: 6, Read: p.read, Do: p.do,
+		Painters: map[string]declarative.Painter{
+			"group_hit":     p.paintGroupHit,
+			"groups_scroll": p.paintGroupsScroll,
+			"cards":         p.paintCards,
+		},
+	})
+	return p
 }
 
 // keys lists the page's own keys. They are not catalog bindings because several are only
@@ -86,7 +105,8 @@ func keys() []page.Key {
 }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
-	groups := groupQuestions(p.filter, s)
+	hf := p.host.Facts(s)
+	groups := p.groupsData
 	f := page.Facts{ModeFor: "*", Editing: p.editing, Caret: p.editor.Cursor(), TextLen: p.editor.Len(), EditText: p.editor.String(), Extra: map[string]string{}}
 	grp, ok := p.active(groups)
 	at := p.items.At(len(grp.questions) + 1)
@@ -104,10 +124,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	switch {
 	case p.groupsFocus:
-		vt, vb := p.groups.ViewRange(len(groups))
 		f.Cursor = page.Cursor{
-			At: p.groups.At(len(groups)), Size: len(groups), Chrome: 6, RowHeight: 1,
-			ViewTop: vt, ViewBottom: vb, HasViewport: true,
+			At: hf.Cursor.At, Size: len(groups), Chrome: 6, RowHeight: 1,
+			ViewTop: hf.Cursor.ViewTop, ViewBottom: hf.Cursor.ViewBottom, HasViewport: true,
 		}
 		f.Extra["focus"] = "groups"
 	case ok && at == len(grp.questions):
@@ -127,15 +146,17 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	return f
 }
 
-func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
+func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect { return p.host.Do(in, s) }
+
+func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 	switch in := in.(type) {
 	case page.Command:
-		return p.command(in, s)
+		return p.command(in, s), true
 	case page.Select:
 		if p.groupsFocus {
-			p.groups.Select(in.Index, len(groupQuestions(p.filter, s)))
+			p.selectGroup(in.Index, s)
 			p.items.Reset()
-		} else if grp, ok := p.active(groupQuestions(p.filter, s)); ok {
+		} else if grp, ok := p.active(p.groupsData); ok {
 			p.items.Select(in.Index, len(grp.questions)+1)
 			p.scroll = 0
 		}
@@ -143,22 +164,19 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			p.settle(page.Settle{W: p.lastW, H: p.lastH}, s)
 		}
 	case page.Column:
-		return p.column(in.Step, s)
+		return p.column(in.Step, s), true
 	case page.Window:
-		if in.Vertical {
-			return nil
-		}
-		if left := in.Step < 0; left != p.groupsFocus {
-			return p.focusGroups(left)
+		if !in.Vertical && (in.Step < 0) != p.groupsFocus {
+			return p.focusGroups(in.Step < 0), true
 		}
 	case page.Click:
-		return p.click(in, s)
+		return p.click(in, s), true
 	case page.Wheel:
 		p.wheel(in, s)
 	case page.Show:
 		p.show(in.Record, s)
 	case page.Reveal:
-		p.show(in.Record, s) // it leaves the filter that hides the question
+		p.show(in.Record, s)
 	case page.Type:
 		p.editor.TypeRune(in.Rune)
 	case page.Edit:
@@ -167,10 +185,30 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		p.editor.ReplaceBeforeCaret(in.Back, in.Text)
 	case page.Settle:
 		p.settle(in, s)
+		return nil, false
 	case page.Finished:
 		p.finish(in)
 	}
-	return nil
+	return nil, true
+}
+
+func (p *Page) selectGroup(idx int, s page.Snapshot) {
+	p.host.Refresh(s)
+	if len(p.groupsData) == 0 {
+		return
+	}
+	idx = max(0, min(idx, len(p.groupsData)-1))
+	p.host.Focus(p.groupsData[idx].id)
+}
+
+func (p *Page) groupAt(n int) int {
+	if n == 0 {
+		return 0
+	}
+	if i, ok := p.host.Current(); ok && i < n {
+		return i
+	}
+	return 0
 }
 
 func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
@@ -187,12 +225,12 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 			p.groupsFocus = false
 		}
 	case "group":
-		groups := groupQuestions(p.filter, s)
+		groups := p.groupsData
 		p.groupsFocus = true
 		if len(groups) > 0 {
-			prev := p.groups.At(len(groups))
-			p.groups.Select(in.Index, len(groups))
-			if p.groups.At(len(groups)) != prev {
+			prev := p.groupAt(len(groups))
+			p.selectGroup(in.Index, s)
+			if p.groupAt(len(groups)) != prev {
 				p.items.Reset()
 			}
 			p.scroll = 0
@@ -200,7 +238,7 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 		}
 	case "item":
 		p.groupsFocus = false
-		if grp, ok := p.active(groupQuestions(p.filter, s)); ok {
+		if grp, ok := p.active(p.groupsData); ok {
 			p.items.Select(in.Index, len(grp.questions)+1)
 			p.scroll = 0
 			p.scrollID = ""
@@ -220,7 +258,7 @@ func (p *Page) wheel(in page.Wheel, s page.Snapshot) {
 	if in.Delta < 0 {
 		step = -1
 	}
-	groups := groupQuestions(p.filter, s)
+	groups := p.groupsData
 	if len(groups) == 0 {
 		return
 	}
@@ -228,9 +266,9 @@ func (p *Page) wheel(in page.Wheel, s page.Snapshot) {
 	overSheet := in.Kind == "item" || (in.Kind == "region" && in.ID == "sheet")
 	if overGroups || (!overSheet && p.groupsFocus) {
 		p.groupsFocus = true
-		prev := p.groups.At(len(groups))
-		p.groups.Move(step, len(groups))
-		if p.groups.At(len(groups)) != prev {
+		prev := p.groupAt(len(groups))
+		p.selectGroup(prev+step, s)
+		if p.groupAt(len(groups)) != prev {
 			p.items.Reset()
 			p.scroll = 0
 			p.scrollID = ""
@@ -271,7 +309,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		if p.filter == "" {
 			p.filter = "open"
 		}
-		p.groups.Reset()
+		p.host.Reset()
 		p.items.Reset()
 		return status("Questions filter -> " + filterLabel(p.filter))
 	case "scroll":
@@ -320,7 +358,7 @@ func (p *Page) active(groups []group) (group, bool) {
 	if len(groups) == 0 {
 		return group{}, false
 	}
-	return groups[p.groups.At(len(groups))], true
+	return groups[p.groupAt(len(groups))], true
 }
 
 // focused is the question under the cursor, but not on the submit row.
@@ -343,20 +381,20 @@ func (p *Page) focusGroups(on bool) []page.Effect {
 
 func (p *Page) show(rec domain.Record, s page.Snapshot) {
 	p.groupsFocus = false
-	if p.selectRecord(rec.ID, groupQuestions(p.filter, s)) {
+	if p.selectRecord(rec.ID, groupQuestions(p.filter, s), s) {
 		return
 	}
 	if want := showAllOf(rec); p.filter != want {
 		p.filter = want
-		p.selectRecord(rec.ID, groupQuestions(p.filter, s))
+		p.selectRecord(rec.ID, groupQuestions(p.filter, s), s)
 	}
 }
 
-func (p *Page) selectRecord(id string, groups []group) bool {
+func (p *Page) selectRecord(id string, groups []group, s page.Snapshot) bool {
 	for gi, grp := range groups {
 		for qi, q := range grp.questions {
 			if q.ID == id {
-				p.groups.Select(gi, len(groups))
+				p.selectGroup(gi, s)
 				p.items.Reset()
 				p.items.Select(qi, len(grp.questions))
 				return true
