@@ -6,9 +6,9 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/declarative"
 	"bright/internal/render"
 	"bright/internal/textedit"
-	"bright/internal/vt"
 )
 
 // composerBox is the composer at the bottom of the hub: where its lines are, and its text. A
@@ -88,6 +88,9 @@ func newComposerBox(r render.Rect, draft string, cursor int, composing, classic 
 	return b
 }
 
+func (b composerBox) left() int  { return b.x }
+func (b composerBox) width() int { return b.w }
+
 func (b composerBox) hasWidth() bool { return b.w >= 6 }
 
 func (b composerBox) textW() int { return max(4, b.w-3) }
@@ -98,77 +101,81 @@ func (b composerBox) above() int { return b.top }
 // ruleRow is the line between the list and the composer, or -1.
 func (b composerBox) ruleRow() int { return b.rule }
 
-func (b composerBox) draw(c page.Canvas, hints []hubSpan, target string) {
+// drawn hands out what the composer shows, and at which y.
+func (b composerBox) drawn(hints []declarative.Word, target string, draw func(y int, ground string, line *bar)) {
 	if b.text < 0 {
 		return
 	}
-	pal, x, w, maxX := c.Palette, b.x, b.w, b.x+b.w
 	if b.rule >= 0 {
-		col := pal.Border
+		tone := "border"
 		if b.composing {
-			col = pal.Focus
+			tone = "focus"
 		}
-		c.Screen.DrawHLine(x, b.rule, w, col, pal.Bg)
+		draw(b.rule, "", newBar(b.w).text(strings.Repeat("─", b.w), tone, ""))
 	}
 	if b.hints >= 0 {
-		drawSpans(c.Screen, x, b.hints, maxX, hints, pal.Bg)
+		draw(b.hints, "", newBar(b.w).words(hints...))
 	}
-	from := b.text
-	if b.badge >= 0 {
-		from = b.badge
-	}
-	c.Screen.FillRect(render.Rect{X: x, Y: from, W: w, H: max(b.text+b.rows, b.targetRow+1) - from}, ' ', pal.Text, pal.Surface, 0)
-	targetCol := pal.Cyan
+	tone := "cyan"
 	if strings.Contains(target, "(exited)") {
-		targetCol = pal.Rose
+		tone = "rose"
 	} else if strings.HasPrefix(target, "New ") {
-		targetCol = pal.Amber
+		tone = "amber"
 	}
 	if b.badge < 0 {
-		tx := c.Screen.DrawText(x, b.text, w, "> ", pal.Cyan, pal.Surface, vt.AttrBold)
-		drawSpans(c.Screen, tx, b.text, maxX, []hubSpan{{"Message ", pal.Muted, 0}, {target, targetCol, 0}, {"…", pal.Muted, 0}}, pal.Surface)
+		draw(b.text, "surface", newBar(b.w).text("> ", "cyan", "bold").text("Message ", "muted", "").text(target, tone, "").text("…", "muted", ""))
 		return
 	}
-	b.drawBadge(c)
+	draw(b.badge, "surface", b.badgeLine())
 	start := max(0, b.cursorRow-b.rows+1)
-	if b.draft == "" {
-		placeholder := "> Type prompt for agent… (m compose, shift+enter / alt+enter newline)"
-		if !b.classic {
-			placeholder = "> Type prompt for agent…"
-		}
-		c.Screen.DrawTruncated(x, b.text, w, placeholder, pal.Muted, pal.Surface, vt.AttrItalic)
-		if b.composing {
-			c.Screen.SetCursor(x+2, b.text, true)
-		}
-	} else {
-		for i := range b.rows {
-			pref := "  "
+	for i := range b.rows {
+		line := newBar(b.w)
+		if b.draft != "" {
+			prefix := "  "
 			if start+i == 0 {
-				pref = "> "
+				prefix = "> "
 			}
-			c.Screen.DrawText(x, b.text+i, 2, pref, pal.Cyan, pal.Surface, vt.AttrBold)
-			c.Screen.DrawTruncated(x+2, b.text+i, max(0, w-2), b.lines[start+i], pal.Text, pal.Surface, 0)
+			line.text(prefix, "cyan", "bold").text(b.lines[start+i], "text", "")
+		} else if i == 0 {
+			placeholder := "> Type prompt for agent…"
+			if b.classic {
+				placeholder += " (m compose, shift+enter / alt+enter newline)"
+			}
+			line.text(placeholder, "muted", "italic")
 		}
-		if b.composing {
-			c.Screen.SetCursor(x+2+min(b.cursorCol, max(0, b.textW()-1)), b.text+b.cursorRow-start, true)
-		}
+		draw(b.text+i, "surface", line)
 	}
-	tx := c.Screen.DrawText(x, b.targetRow, min(8, w), "Target: ", pal.Muted, pal.Surface, 0)
-	c.Screen.DrawTruncated(tx, b.targetRow, max(0, maxX-tx), target, targetCol, pal.Surface, vt.AttrBold)
+	draw(b.targetRow, "surface", newBar(b.w).cut("Target: ", "muted", "").text(target, tone, "bold"))
 }
 
-func (b composerBox) drawBadge(c page.Canvas) {
-	pal, maxX := c.Palette, b.x+b.w
-	label, fg, bg, hint, count := "NORMAL", pal.Cyan, pal.SurfaceHi, "m compose · W target", "draft (%d chars)"
+// caret is where the draft is written.
+func (b composerBox) caret() (x, y int, on bool) {
+	if b.text < 0 || b.badge < 0 || !b.composing {
+		return 0, 0, false
+	}
+	if b.draft == "" {
+		return b.x + 2, b.text, true
+	}
+	return b.x + 2 + min(b.cursorCol, max(0, b.textW()-1)), b.text + b.cursorRow - max(0, b.cursorRow-b.rows+1), true
+}
+
+func (b composerBox) badgeLine() *bar {
+	label, tone, fill, hint, count := "NORMAL", "cyan", "surfaceHi", "m compose · W target", "draft (%d chars)"
 	if b.hints >= 0 {
 		hint = ""
 	}
 	if b.composing {
-		label, fg, bg, hint, count = "INSERT · FOCUSED", pal.Bg, pal.Focus, "enter send · shift+enter / alt+enter newline · esc save draft", "%d chars"
+		label, tone, fill, hint, count = "INSERT · FOCUSED", "bg", "focus", "enter send · shift+enter / alt+enter newline · esc save draft", "%d chars"
 	}
 	if n := len([]rune(b.draft)); n > 0 {
 		hint = joinParts(fmt.Sprintf(count, n), hint)
 	}
-	x := c.Screen.DrawBadge(b.x, b.badge, maxX, label, fg, bg, true) + 1
-	c.Screen.DrawTruncated(x, b.badge, max(0, maxX-x), hint, pal.Muted, pal.Surface, 0)
+	return newBar(b.w).chip(label, tone, fill).skip(1).text(hint, "muted", "")
+}
+
+func (p *Page) drawComposer(c page.Canvas, b composerBox, hints []declarative.Word, target string, s page.Snapshot) {
+	b.drawn(hints, target, func(y int, ground string, line *bar) { p.drawBar(c, b.left(), y, b.width(), ground, line, s) })
+	if x, y, on := b.caret(); on {
+		c.Screen.SetCursor(x, y, true)
+	}
 }

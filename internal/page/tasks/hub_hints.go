@@ -5,8 +5,9 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
-	"bright/internal/render"
-	"bright/internal/vt"
+	"bright/internal/page/declarative"
+
+	"github.com/mattn/go-runewidth"
 )
 
 // pageKeyOf is the page's own key for a command.
@@ -45,18 +46,23 @@ func boundKey(s page.Snapshot, action, guard string) string {
 
 // hubHints says what the keys do for the focused row of list, and for the open tab, as far as
 // w cells go.
-func (p *Page) hubHints(list hubList, w int, pal render.Palette, s page.Snapshot) []hubSpan {
-	var spans []hubSpan
+func (p *Page) hubHints(list hubList, w int, s page.Snapshot) []declarative.Word {
+	var out []declarative.Word
+	used := 0
 	hint := func(key, does string) {
 		if key == "" {
 			return
 		}
-		add := []hubSpan{{" · ", pal.Border, 0}, {key, pal.Cyan, vt.AttrBold}, {" " + does, pal.Muted, 0}}
-		if len(spans) == 0 {
+		add := []declarative.Word{{Text: " · ", Tone: "border"}, {Text: key, Tone: "cyan", Bold: true}, {Text: " " + does, Tone: "muted"}}
+		if len(out) == 0 {
 			add = add[1:]
 		}
-		if used := spansWidth(spans) + spansWidth(add); used <= w {
-			spans = append(spans, add...)
+		more := 0
+		for _, word := range add {
+			more += runewidth.StringWidth(word.Text)
+		}
+		if used+more <= w {
+			out, used = append(out, add...), used+more
 		}
 	}
 	if p.lanesLayout(s) && p.hubFocused(s) {
@@ -119,7 +125,7 @@ func (p *Page) hubHints(list hubList, w int, pal render.Palette, s page.Snapshot
 	}
 	hint(boundKey(s, "task.hub_pick_target", here), "target")
 	hint(boundKey(s, "task.hub_cycle_tab", here), "next tab")
-	return spans
+	return out
 }
 
 // openedBy is what enter opens for a lane, run or pane: its live pane, or its record.

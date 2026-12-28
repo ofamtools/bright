@@ -1,13 +1,10 @@
 package tasks
 
 import (
-	"fmt"
 	"strings"
 
 	"bright/internal/domain"
 	"bright/internal/page"
-	"bright/internal/render"
-	"bright/internal/vt"
 )
 
 const (
@@ -29,128 +26,60 @@ func isTaskStatusDone(t domain.Record) bool {
 	return strings.EqualFold(strings.TrimSpace(t.StringProp("status")), "done")
 }
 
-// fullyDoneRootTrees computes which top-level roots in base have status=="done"
-// AND every descendant subtask (including folded descendants and any descendants
-// in fullTree) also has status=="done".
-func fullyDoneRootTrees(base, fullTree []domain.Record, fv taskFoldView) map[string]bool {
-	if len(base) == 0 {
-		return nil
+// doneTrees says of each task whether it is done, whether something in its tree is not, and what is at the
+// top of its tree. It is worked out once for a state of the store.
+type doneTrees struct {
+	done, unfinished map[string]bool
+	top              map[string]string
+}
+
+func readDoneTrees(tasks []domain.Record) doneTrees {
+	d := doneTrees{done: make(map[string]bool, len(tasks)), unfinished: make(map[string]bool, len(tasks)), top: make(map[string]string, len(tasks))}
+	parents := make(map[string]string, len(tasks))
+	for _, t := range tasks {
+		parents[t.ID] = strings.TrimSpace(t.StringProp("parentId"))
 	}
-	byID := make(map[string]domain.Record, len(base)+len(fullTree))
-	for _, t := range fullTree {
-		byID[t.ID] = t
+	for _, t := range tasks {
+		done := isTaskStatusDone(t)
+		d.done[t.ID] = done
+		for up := t.ID; !done && !isBlankSpacerTask(t) && !d.unfinished[up]; up = parents[up] {
+			if _, ok := parents[up]; !ok {
+				break
+			}
+			d.unfinished[up] = true
+		}
+		top := t.ID
+		for range tasks { // no further than that, also in a circle
+			if up := parents[top]; up == top {
+				break
+			} else if _, ok := parents[up]; !ok {
+				break
+			} else {
+				top = up
+			}
+		}
+		d.top[t.ID] = top
 	}
+	return d
+}
+
+// fullyDoneRootTrees are the top-level tasks of base that are done with everything below them, folded or
+// filtered out or not. fv may put a task under another one without a parentId.
+func fullyDoneRootTrees(base []domain.Record, d doneTrees, fv taskFoldView) map[string]bool {
+	unfinished := map[string]bool{}
 	for _, t := range base {
-		byID[t.ID] = t
-	}
-
-	children := make(map[string][]string, len(base))
-	added := make(map[string]map[string]bool)
-	addEdge := func(pid, cid string) {
-		if pid == "" || cid == "" || pid == cid {
-			return
-		}
-		if added[pid] == nil {
-			added[pid] = map[string]bool{}
-		}
-		if !added[pid][cid] {
-			added[pid][cid] = true
-			children[pid] = append(children[pid], cid)
-		}
-	}
-	for _, t := range base {
-		if pid := fv.parent(t.ID); pid != "" {
-			addEdge(pid, t.ID)
-		}
-	}
-	for _, t := range fullTree {
-		if pid := strings.TrimSpace(t.StringProp("parentId")); pid != "" {
-			if _, ok := byID[pid]; ok {
-				addEdge(pid, t.ID)
+		if up := fv.parent(t.ID); up != "" && d.unfinished[t.ID] {
+			for ; up != "" && !unfinished[up]; up = fv.parent(up) {
+				unfinished[up], unfinished[d.top[up]] = true, true
 			}
 		}
 	}
-
-	memo := make(map[string]bool, len(base))
-	state := make(map[string]uint8, len(base)) // 1=visiting, 2=done
-	var subtreeDone func(id string) bool
-	subtreeDone = func(id string) bool {
-		if state[id] == 2 {
-			return memo[id]
-		}
-		if state[id] == 1 {
-			return true
-		}
-		state[id] = 1
-		rec, ok := byID[id]
-		okDone := !ok || isTaskStatusDone(rec) || isBlankSpacerTask(rec)
-		if okDone {
-			for _, cid := range children[id] {
-				if !subtreeDone(cid) {
-					okDone = false
-					break
-				}
-			}
-		}
-		state[id] = 2
-		memo[id] = okDone
-		return okDone
-	}
-
-	// Walk up to the true root in fullTree when a filtered view omits a task's parent,
-	// so a done subtask of an unfinished root is never misclassified as a done root tree.
-	trueRootOf := func(id string) string {
-		cur := id
-		visited := map[string]bool{}
-		for !visited[cur] {
-			visited[cur] = true
-			rec, ok := byID[cur]
-			if !ok {
-				return cur
-			}
-			pid := strings.TrimSpace(rec.StringProp("parentId"))
-			if pid == "" || pid == cur {
-				return cur
-			}
-			if _, hasParent := byID[pid]; !hasParent {
-				return cur
-			}
-			cur = pid
-		}
-		return cur
-	}
-
 	out := map[string]bool{}
 	for _, t := range base {
-		if fv.parent(t.ID) != "" {
-			continue
-		}
-		rootID := trueRootOf(t.ID)
-		if rootRec, ok := byID[rootID]; ok && isTaskStatusDone(rootRec) && subtreeDone(rootID) {
+		top := d.top[t.ID] // a filtered list may leave it out, but it has to be done too
+		if fv.parent(t.ID) == "" && d.done[top] && !d.unfinished[top] && !unfinished[top] && !unfinished[t.ID] {
 			out[t.ID] = true
 		}
 	}
 	return out
-}
-
-// drawDoneSectionDivider draws a standout, high-contrast horizontal rule with
-// the done root tree count ("─── Done (N) ────"), distinct from muted done
-// tasks and strictly never using pal.Focus or pal.FocusBg.
-func drawDoneSectionDivider(scr *render.Screen, x, y, w, count int, bg vt.Color, pal render.Palette) {
-	if w <= 0 {
-		return
-	}
-	label := fmt.Sprintf("Done (%d)", count)
-	labelFG := nonFocusGutterColor(pal.Cyan, pal)
-	ruleFG := nonFocusGutterColor(pal.Cyan, pal)
-	if w < len(label)+7 {
-		scr.DrawTruncated(x, y, w, label, labelFG, bg, vt.AttrBold)
-		return
-	}
-	cx := scr.DrawText(x, y, 4, "─── ", ruleFG, bg, 0)
-	cx = scr.DrawText(cx, y, len(label), label, labelFG, bg, vt.AttrBold)
-	cx = scr.DrawText(cx, y, 1, " ", ruleFG, bg, 0)
-	if rem := x + w - cx; rem > 0 {
-		scr.DrawText(cx, y, rem, strings.Repeat("─", rem), ruleFG, bg, 0)
-	}
 }

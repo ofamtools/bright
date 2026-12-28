@@ -1,0 +1,49 @@
+{"ID": "tasks.outline", "Shape": "page", "Sources": [{"Name": "rows", "From": "rows"}],
+ "Root": {"use": "box", "args": {"fill": {"modal": "surface"}}, "children": [{"use": "outline", "args": {"of": "rows"}, "children": [{"use": "stack", "each": "rows", "children": [
+   {"use": "box", "args": {"minH": "space"}},
+   {"use": "box", "when": "is==divider", "children": [{"use": "grid", "args": {"tracks": ["auto", "auto", "auto", 1, "*", 1]}, "children": [
+     {"use": "box", "args": {"minW": "edge"}},
+     {"use": "text", "when": "ruled", "args": {"text": "─── ", "tone": "cyan"}},
+     {"use": "text", "args": {"prop": "label", "tone": "cyan", "weight": "bold"}},
+     {"use": "box"},
+     {"use": "text", "when": "ruled", "args": {"text": "─", "tone": "cyan", "repeat": true}},
+     {"use": "box"}]}]},
+   {"use": "box", "when": "is==pin", "args": {"minH": 1}, "children": [
+     {"use": "grid", "args": {"tracks": ["*", 1]}, "children": [
+       {"use": "grid", "args": {"tracks": [1, "auto", 2, "auto", "auto", "auto", "*", "auto", 1], "fill": {"modal": "surfaceHi", "": "surface"}}, "children": [
+         {"use": "text", "args": {"text": "│", "tone": "cyan"}},
+         {"use": "box", "args": {"minW": "strip"}},
+         {"use": "box", "children": [{"use": "star"}]},
+         {"use": "box", "args": {"minW": "indent"}},
+         {"use": "box", "args": {"minW": "foldW"}, "children": [{"use": "text", "args": {"prop": "arrow", "tone": "muted"}}]},
+         {"use": "canvas", "args": {"name": "marker", "minW": "markerW"}},
+         {"use": "canvas", "args": {"name": "title"}},
+         {"use": "text", "when": "roomy", "args": {"text": " ⇡", "tone": "muted"}},
+         {"use": "box"}]},
+       {"use": "box"}]},
+     {"use": "canvas", "args": {"name": "hit"}}]},
+   {"use": "box", "when": "is==task", "children": [
+     {"use": "stack", "children": [
+       {"use": "box", "when": "main>=1", "args": {"minH": "main"}, "children": [{"use": "grid", "args": {"tracks": [1, "*", 1]}, "children": [
+         {"use": "canvas", "args": {"name": "bar"}},
+         {"use": "box", "args": {"fill": {"on": "focusBg", "lit": "surfaceHi"}}, "children": [
+           {"use": "stack", "when": "head && !modal", "children": [{"use": "box", "args": {"minH": 1, "traits": ["record"]}}]},
+           {"use": "grid", "args": {"tracks": ["auto", 2, "auto", "auto", "auto", "auto", "*", "auto", "auto", "auto", "auto", "auto", "auto"]}, "children": [
+             {"use": "box", "args": {"minW": "strip"}},
+             {"use": "box", "children": [{"use": "text", "args": {"text": "  ", "tone": "muted", "repeat": true, "wrap": true}}, {"use": "star"}]},
+             {"use": "box", "args": {"minW": "indent"}},
+             {"use": "box", "args": {"minW": "foldW"}, "children": [
+               {"use": "text", "args": {"prop": "arrow", "tone": {"arrow==▾": "muted", "": "cyan"}, "weight": {"arrow!=▾": "bold"}}}]},
+             {"use": "canvas", "args": {"name": "marker", "minW": "markerW"}},
+             {"use": "canvas", "args": {"name": "today", "minW": "markW"}},
+             {"use": "canvas", "args": {"name": "text"}},
+             {"use": "canvas", "when": "modal && aside", "args": {"name": "badges", "minW": "badgeW"}},
+             {"use": "canvas", "when": "aside", "args": {"name": "tags", "minW": "tagsW"}},
+             {"use": "box", "when": "prioW>=1 && aside", "args": {"minW": 4, "maxW": 4, "pad": [0, 0, 0, 1]}, "children": [{"use": "text", "args": {"prop": "priority", "weight": "bold", "cut": true}}]},
+             {"use": "canvas", "when": "!modal && aside", "args": {"name": "badges", "minW": "badgeW"}},
+             {"use": "box", "when": "statusW>=1 && aside", "args": {"minW": 12, "maxW": 12, "pad": [0, 0, 0, 1]}, "children": [{"use": "text", "args": {"prop": "status"}}]},
+             {"use": "canvas", "when": "columns && aside", "args": {"name": "cells", "minW": "cellsW"}}]}]},
+         {"use": "box"}]}]},
+       {"use": "canvas", "args": {"name": "strip", "minH": "sub"}},
+       {"use": "canvas", "args": {"name": "dots", "minH": "dots"}}]},
+     {"use": "canvas", "args": {"name": "hit"}}]}]}]}]}}

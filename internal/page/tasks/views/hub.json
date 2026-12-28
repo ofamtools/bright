@@ -1,0 +1,8 @@
+{"ID": "tasks.hub.list", "Shape": "page", "Sources": [{"Name": "rows", "From": "rows"}],
+ "Root": {"use": "outline", "args": {"of": "rows"}, "children": [
+   {"use": "box", "each": "rows", "args": {"minH": 1, "fill": {"on": "focusBg", "": "bg"}}, "children": [
+     {"use": "grid", "args": {"tracks": [1, "auto", "*"]}, "children": [
+       {"use": "text", "args": {"text": {"on": "▌"}, "tone": "focus", "weight": "bold"}},
+       {"use": "box", "when": "owned", "children": [{"use": "star"}]},
+       {"use": "box", "when": "!owned"},
+       {"use": "canvas", "args": {"name": "line"}}]}]}]}}

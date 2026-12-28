@@ -71,6 +71,7 @@ type Page struct {
 	gradient        gradientAnim
 	screens         screens // the root tasks, or one of them with its tree
 	forest          taskForest
+	sheets          map[string]*sheet // the views that the page draws with
 }
 
 // Specs returns the full Tasks page and the Tasks modal, sharing one outliner board.
@@ -78,7 +79,7 @@ func Specs() (full, modal page.Spec) {
 	b := newBoard()
 	full = page.Spec{
 		New: func() page.Page {
-			return &Page{
+			p := &Page{
 				b:               b,
 				hubExpandedKind: map[string]bool{},
 				hubScrolls:      map[string]int{},
@@ -94,12 +95,16 @@ func Specs() (full, modal page.Spec) {
 				pages:           map[string]int{},
 				jumpBuf:         textedit.New(""),
 				notesExpanded:   map[string]bool{},
+				sheets:          newSheets(),
 			}
+			return p
 		},
 		Keys: pageKeys(),
 	}
 	modal = page.Spec{
-		New:  func() page.Page { return &Page{b: b, modal: true, notesExpanded: map[string]bool{}} },
+		New: func() page.Page {
+			return &Page{b: b, modal: true, notesExpanded: map[string]bool{}, sheets: newSheets()}
+		},
 		Keys: modalKeys(),
 	}
 	return full, modal
@@ -856,19 +861,6 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) []page.Effect {
 		return nil
 	}
 	return p.settleFull(in.W, in.H, in.Covered, s)
-}
-
-func stickyCallbacks(tasks []domain.Record, spans []outlineSpan, fv taskFoldView, curIdx, avail int, enabled bool) (reserve, pinned func(top int) int) {
-	if !enabled {
-		return nil, nil
-	}
-	reserve = func(top int) int {
-		return stickyReserveCount(tasks, spans, fv, curIdx, top, avail)
-	}
-	pinned = func(top int) int {
-		return len(computeStickyAncestors(tasks, spans, fv, curIdx, top, avail))
-	}
-	return reserve, pinned
 }
 
 func (p *Page) baseTasks(s page.Snapshot) []domain.Record {

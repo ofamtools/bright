@@ -100,65 +100,24 @@ func (l hubList) viewRange(start, avail int) (int, int) {
 	return first, last
 }
 
-// draw paints the lines from start on in area, with the inset below the focused row, and
-// returns how many it painted. active shows the focus.
-func (l hubList) draw(c page.Canvas, area render.Rect, start, insetH int, active bool, matcher domain.FilterMatcher, highlight bool, s page.Snapshot) int {
-	pal, maxX := c.Palette, area.X+area.W
-	n := max(0, min(area.H, len(l.lines)-start))
-	focused, _ := l.focused()
-	// Rows with columns all leave the same room for dots, so that the columns line up.
-	columns, columnsMaxX := l.columns, maxX
-	if dotsW := page.RightDotsWidth(l.rows, (area.W-30)/4, s); dotsW > 0 {
-		columnsMaxX -= dotsW + 2
-		columns = columnsOf(l.lines, columnsMaxX-area.X-render.StarGutterWidth)
+// shownFrom are the lines in sight, and which of them the inset starts at, or -1.
+func (l hubList) shownFrom(start, h, insetH int) (lines []hubLine, inset int) {
+	lines, inset = l.lines[start:min(len(l.lines), start+max(0, h))], l.last+1-insetH-start
+	if insetH <= 0 || inset < 0 || inset >= len(lines) {
+		inset = -1
 	}
-	marked := make(map[int]bool)
-	for i, ln := range l.lines[start : start+n] {
-		y, bg := area.Y+i, pal.Bg
-		if insetH > 0 && start+i == l.last+1-insetH {
-			c.Inset.Draw(focused.Ref(), render.Rect{X: area.X + render.StarGutterWidth, Y: y, W: area.W - render.StarGutterWidth, H: area.H - 2})
-		}
-		if active && ln.owner >= 0 && ln.owner == l.at {
-			bg = pal.FocusBg
-			c.Screen.FillRect(render.Rect{X: area.X - 1, Y: y, W: area.W + 1, H: 1}, ' ', pal.Text, bg, 0)
-			c.Screen.DrawText(area.X-1, y, 1, "▌", pal.Focus, bg, vt.AttrBold)
-		}
-		var rowRec domain.Record
-		if ln.owner >= 0 {
-			recID := ""
-			if ln.owner < len(l.rows) {
-				recID = l.rows[ln.owner].ID
-				if !marked[ln.owner] {
-					marked[ln.owner] = true
-					rowRec = l.rows[ln.owner]
-					c.Screen.MarkRecord(rowRec, render.Rect{X: area.X, Y: y, W: area.W, H: 1})
-				}
-			}
-			c.Screen.AddHit(render.HitZone{
-				Rect:  render.Rect{X: area.X - 1, Y: y, W: area.W + 1, H: 1},
-				Scope: "page",
-				Kind:  "hub_row",
-				ID:    recID,
-				Index: ln.owner,
-			})
-		}
-		lineMaxX := maxX
-		if rowRec.ID != "" {
-			dotsMinX, drawDots := area.X+22, page.DrawRightDots
-			if ln.columns {
-				dotsMinX = columnsMaxX
-			}
-			if ln.dimmed {
-				drawDots = page.DrawMutedRightDots
-			}
-			lineMaxX = drawDots(c.Screen, dotsMinX, maxX, y, rowRec, bg, pal, s)
-		}
-		if ln.columns {
-			lineMaxX = columnsMaxX
-		}
-		drawHubLine(c, ln, columns, area.X, y, lineMaxX, bg, matcher, highlight)
+	return lines, inset
+}
+
+func (l hubList) isAt(row int) bool { return row == l.at }
+
+// columnsFor are the columns in w cells, and how much of them is not for the dots at the right.
+func (l hubList) columnsFor(w, dotsW int) (hubColumns, int) {
+	if dotsW == 0 {
+		return l.columns, w
 	}
-	return n
+	w -= dotsW + 2
+	return columnsOf(l.lines, w-render.StarGutterWidth), w
 }
 
 // drawBadge shows which lines are in view, if some are not.

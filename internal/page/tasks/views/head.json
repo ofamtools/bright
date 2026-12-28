@@ -1,0 +1,12 @@
+{"ID": "tasks.hub.head", "Shape": "page", "Sources": [{"Name": "rows", "From": "rows"}],
+ "Root": {"use": "outline", "args": {"of": "rows"}, "children": [
+   {"use": "stack", "each": "rows", "children": [
+     {"use": "box", "args": {"minH": "space"}},
+     {"use": "box", "args": {"minH": 1, "fill": {"callout": "surface", "": "bg"}}, "children": [
+       {"use": "grid", "args": {"tracks": [2, "auto", "*", "auto"]}, "children": [
+         {"use": "text", "args": {"prop": "rail", "weight": "bold"}},
+         {"use": "text", "args": {"prop": "lead", "weight": {"callout": "bold"}}},
+         {"use": "box", "children": [
+           {"use": "text", "when": "more", "args": {"prop": "more", "weight": "italic"}},
+           {"use": "canvas", "when": "!more", "args": {"name": "text", "tone": {"dimmed": "dim", "": "text"}}}]},
+         {"use": "box", "when": "callout", "args": {"minW": 1}}]}]}]}]}}
