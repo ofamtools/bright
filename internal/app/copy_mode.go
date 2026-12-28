@@ -47,6 +47,7 @@ type copyModeState struct {
 	title         string
 	ed            *modal.Editor
 	styled        [][]vt.Cell
+	links         []vt.Link
 	viewRows      int
 	searchEditing bool
 	searchBack    bool
@@ -58,9 +59,6 @@ type copyModeState struct {
 }
 
 func newCopyModeState(paneID, title string, lines []string, styled [][]vt.Cell, row, col, scroll, viewRows int, returnToLive, returnToCard bool) *copyModeState {
-	if len(lines) == 0 {
-		lines = []string{""}
-	}
 	ed := modal.New(strings.Join(lines, "\n")+"\n", modal.Options{Bindings: copyModeBindingTable})
 	ed.Go(modal.Pos{Line: row, Col: col})
 	ed.Settle(max(1, viewRows), 0, nil)
@@ -112,19 +110,20 @@ func (a *App) resolveCopyModePaneID(explicitID string) string {
 	return ""
 }
 
-func (a *App) loadPaneCopyHistory(paneID string) (lines []string, styled [][]vt.Cell, curX, curY, scrollback int, ok bool) {
+// loadPaneCopyHistory is the history of a live pane, or else its last saved output, or else empty.
+func (a *App) loadPaneCopyHistory(paneID string) mux.StyledPaneHistory {
 	if hist, found := mux.SnapshotCopyHistory(a.mux, paneID); found {
-		return hist.Lines, hist.Styled, hist.CurX, hist.CurY, hist.Scrollback, true
+		return hist
 	}
 	if a.store != nil && paneID != "" {
 		if rec, err := a.store.Get(context.Background(), domain.Ref{Kind: "pane", ID: paneID}); err == nil {
 			if out := rec.StringProp("lastOutput"); out != "" {
 				ls := strings.Split(strings.ReplaceAll(out, "\r\n", "\n"), "\n")
-				return ls, nil, 0, len(ls) - 1, 0, true
+				return mux.StyledPaneHistory{Lines: ls, CurY: len(ls) - 1}
 			}
 		}
 	}
-	return nil, nil, 0, 0, 0, false
+	return mux.StyledPaneHistory{}
 }
 
 func (a *App) openCopyMode(paneID string, returnToLive, returnToCard bool) {
@@ -133,20 +132,14 @@ func (a *App) openCopyMode(paneID string, returnToLive, returnToCard bool) {
 		a.ui.setStatus("No terminal pane focused for copy mode", true)
 		return
 	}
-	lines, styled, curX, curY, scrollback, ok := a.loadPaneCopyHistory(pid)
-	if !ok || len(lines) == 0 {
-		lines = []string{""}
-		styled = nil
-		curX, curY, scrollback = 0, 0, 0
-	}
+	hist := a.loadPaneCopyHistory(pid)
+	lines, styled := hist.Lines, hist.Styled
 
 	// Trim blank trailing lines below the cursor so G lands on real terminal output.
-	lastContent := curY
+	lastContent := hist.CurY
 	for i := len(lines) - 1; i >= 0; i-- {
 		if strings.TrimSpace(lines[i]) != "" {
-			if i > lastContent {
-				lastContent = i
-			}
+			lastContent = max(lastContent, i)
 			break
 		}
 	}
@@ -165,11 +158,11 @@ func (a *App) openCopyMode(paneID string, returnToLive, returnToCard bool) {
 	}
 
 	// If the user already scrolled back while detached, start copy mode at that exact scroll view.
-	startRow := clampIdx(curY, len(lines))
+	startRow := clampIdx(hist.CurY, len(lines))
 	scroll := max(0, startRow-viewRows+1)
 	if off := a.terms.scroll(pid); off > 0 {
-		if scrollback > 0 {
-			topRow := max(0, scrollback-off)
+		if hist.Scrollback > 0 {
+			topRow := max(0, hist.Scrollback-off)
 			maxScroll := max(0, len(lines)-viewRows)
 			scroll = clampIdx(topRow, maxScroll+1)
 			startRow = clampIdx(scroll+min(viewRows-1, max(0, len(lines)-1-scroll)), len(lines))
@@ -188,12 +181,13 @@ func (a *App) openCopyMode(paneID string, returnToLive, returnToCard bool) {
 		lines,
 		styled,
 		startRow,
-		curX,
+		hist.CurX,
 		scroll,
 		viewRows,
 		returnToLive,
 		returnToCard,
 	)
+	a.copyMode.setLinks(hist.Links)
 	a.ui.setStatus("COPY MODE · hjkl move · v/V select · /? search · y/enter yank · q/esc exit", false)
 }
 
@@ -305,6 +299,8 @@ func (a *App) drawCopyMode(r render.Rect, pal render.Palette) {
 }
 
 // --- Strictly encapsulated copyModeState methods ---
+
+func (cm *copyModeState) setLinks(links []vt.Link) { cm.links = links }
 
 func (cm *copyModeState) exitTargets() (paneID string, returnLive, returnCard bool) {
 	return cm.paneID, cm.returnToLive, cm.returnToCard
@@ -596,45 +592,38 @@ func (cm *copyModeState) styleCell(lineIdx, runeIdx int, base vt.Cell, matches [
 }
 
 func (cm *copyModeState) renderRow(screen *render.Screen, x, y, iw, lineIdx int, line string, cells []vt.Cell, matches [][2]int, cur modal.Pos, hasSel, lineSel bool, selFrom, selTo modal.Pos, pal render.Palette) (curX int, hasCur bool) {
+	if len(cells) == 0 {
+		for _, r := range line {
+			cells = append(cells, vt.Cell{Rune: r, Width: 1})
+		}
+	}
 	vx, runeIdx := 0, 0
-	if len(cells) > 0 {
-		for _, c := range cells {
-			if vx >= iw {
-				break
-			}
-			if c.Width == 0 {
-				continue
-			}
-			w := max(1, int(c.Width))
-			if vx+w > iw {
-				screen.SetCell(x+vx, y, vt.Cell{Rune: ' ', FG: pal.Text, BG: pal.Bg, Width: 1})
-				vx++
-				break
-			}
-			styled, isCur := cm.styleCell(lineIdx, runeIdx, c, matches, cur, hasSel, lineSel, selFrom, selTo, pal)
-			if isCur {
-				curX, hasCur = x+vx, true
-			}
-			screen.SetCell(x+vx, y, styled)
-			if w == 2 && vx+1 < iw {
-				screen.SetCell(x+vx+1, y, vt.Cell{Rune: 0, FG: styled.FG, BG: styled.BG, Attrs: styled.Attrs, Width: 0})
-			}
-			vx += w
-			runeIdx++
+	for _, c := range cells {
+		if vx >= iw {
+			break
 		}
-	} else {
-		for _, r := range []rune(line) {
-			if vx >= iw {
-				break
-			}
-			styled, isCur := cm.styleCell(lineIdx, runeIdx, vt.Cell{Rune: r, Width: 1}, matches, cur, hasSel, lineSel, selFrom, selTo, pal)
-			if isCur {
-				curX, hasCur = x+vx, true
-			}
-			screen.SetCell(x+vx, y, styled)
+		if c.Width == 0 {
+			continue
+		}
+		w := max(1, int(c.Width))
+		if vx+w > iw {
+			screen.SetCell(x+vx, y, vt.Cell{Rune: ' ', FG: pal.Text, BG: pal.Bg, Width: 1})
 			vx++
-			runeIdx++
+			break
 		}
+		styled, isCur := cm.styleCell(lineIdx, runeIdx, c, matches, cur, hasSel, lineSel, selFrom, selTo, pal)
+		if c.Link != 0 && int(c.Link) <= len(cm.links) {
+			styled.Link = screen.InternLink(cm.links[c.Link-1])
+		}
+		if isCur {
+			curX, hasCur = x+vx, true
+		}
+		screen.SetCell(x+vx, y, styled)
+		if w == 2 && vx+1 < iw {
+			screen.SetCell(x+vx+1, y, vt.Cell{Rune: 0, FG: styled.FG, BG: styled.BG, Attrs: styled.Attrs, Width: 0, Link: styled.Link})
+		}
+		vx += w
+		runeIdx++
 	}
 	for vx < iw {
 		styled, isCur := cm.styleCell(lineIdx, runeIdx, vt.Cell{Rune: ' ', Width: 1}, matches, cur, hasSel, lineSel, selFrom, selTo, pal)

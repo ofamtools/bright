@@ -1,8 +1,6 @@
 package daemon
 
 import (
-	"encoding/base64"
-	"encoding/binary"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -92,61 +90,24 @@ type pushEvent struct {
 }
 
 type snapshotWire struct {
-	Cols          int    `json:"cols"`
-	Rows          int    `json:"rows"`
-	CursorX       int    `json:"cursorX"`
-	CursorY       int    `json:"cursorY"`
-	CursorVisible bool   `json:"cursorVisible"`
-	Title         string `json:"title,omitempty"`
-	Epoch         uint64 `json:"epoch"`
-	Scrollback    int    `json:"scrollback,omitempty"`
-	ScrollOffset  int    `json:"scrollOffset,omitempty"`
-	CellsB64      string `json:"cellsB64"`
+	Cols          int       `json:"cols"`
+	Rows          int       `json:"rows"`
+	CursorX       int       `json:"cursorX"`
+	CursorY       int       `json:"cursorY"`
+	CursorVisible bool      `json:"cursorVisible"`
+	Title         string    `json:"title,omitempty"`
+	Epoch         uint64    `json:"epoch"`
+	Scrollback    int       `json:"scrollback,omitempty"`
+	ScrollOffset  int       `json:"scrollOffset,omitempty"`
+	CellsB64      string    `json:"cellsB64"`
+	Links         []vt.Link `json:"links,omitempty"`
+	CellLinksB64  string    `json:"cellLinksB64,omitempty"`
 }
-
-const wireCellBytes = 14
 
 // EncodeCells packs a slice of vt.Cell into a compact binary base64 string (14 bytes/cell).
-func EncodeCells(cells []vt.Cell) string {
-	if len(cells) == 0 {
-		return ""
-	}
-	buf := make([]byte, len(cells)*wireCellBytes)
-	for i, c := range cells {
-		off := i * wireCellBytes
-		binary.LittleEndian.PutUint32(buf[off:], uint32(c.Rune))
-		binary.LittleEndian.PutUint32(buf[off+4:], uint32(c.FG))
-		binary.LittleEndian.PutUint32(buf[off+8:], uint32(c.BG))
-		buf[off+12] = byte(c.Attrs)
-		buf[off+13] = c.Width
-	}
-	return base64.StdEncoding.EncodeToString(buf)
-}
+func EncodeCells(cells []vt.Cell) string { return vt.EncodeCells(cells) }
 
 // DecodeCells unpacks a base64 binary cell slice into dst (reusing capacity when possible).
-func DecodeCells(b64 string, dst []vt.Cell) ([]vt.Cell, error) {
-	if b64 == "" {
-		return dst[:0], nil
-	}
-	raw, err := base64.StdEncoding.DecodeString(b64)
-	if err != nil {
-		return nil, err
-	}
-	n := len(raw) / wireCellBytes
-	if cap(dst) < n {
-		dst = make([]vt.Cell, n)
-	} else {
-		dst = dst[:n]
-	}
-	for i := 0; i < n; i++ {
-		off := i * wireCellBytes
-		dst[i] = vt.Cell{
-			Rune:  rune(binary.LittleEndian.Uint32(raw[off:])),
-			FG:    vt.Color(binary.LittleEndian.Uint32(raw[off+4:])),
-			BG:    vt.Color(binary.LittleEndian.Uint32(raw[off+8:])),
-			Attrs: vt.Attr(raw[off+12]),
-			Width: raw[off+13],
-		}
-	}
-	return dst, nil
-}
+func DecodeCells(b64 string, dst []vt.Cell) ([]vt.Cell, error) { return vt.DecodeCells(b64, dst) }
+
+func encodeCellLinks(cells []vt.Cell) string { return vt.EncodeCellLinks(cells) }

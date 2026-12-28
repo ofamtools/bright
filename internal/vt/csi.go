@@ -56,23 +56,11 @@ func (t *Terminal) applyCSI(final byte, raw string) {
 			state := 0 // 0=not recognized, 1=set, 2=reset
 			switch mode {
 			case 25:
-				if t.cursorVisible {
-					state = 1
-				} else {
-					state = 2
-				}
+				state = decModeState(t.cursorVisible)
 			case 1049, 47, 1047:
-				if t.inAlt {
-					state = 1
-				} else {
-					state = 2
-				}
+				state = decModeState(t.inAlt)
 			case 2026:
-				if t.syncMode {
-					state = 1
-				} else {
-					state = 2
-				}
+				state = decModeState(t.syncMode)
 			case 2004:
 				state = 2
 			}
@@ -142,6 +130,7 @@ func (t *Terminal) applyCSI(final byte, raw string) {
 		if inter == "!" && final == 'p' {
 			// DECSTR: soft terminal reset
 			t.fg, t.bg, t.attrs = ColorDefault, ColorDefault, 0
+			t.link = 0
 			t.scrollTop, t.scrollBot = 0, t.rows-1
 			t.cursorVisible = true
 			t.wrapPending = false
@@ -387,6 +376,13 @@ func (t *Terminal) applyCSI(final byte, raw string) {
 	case 'm':
 		t.applySGRRaw(paramStr)
 	}
+}
+
+func decModeState(on bool) int {
+	if on {
+		return 1
+	}
+	return 2
 }
 
 func parseCSIParams(s string) []int {

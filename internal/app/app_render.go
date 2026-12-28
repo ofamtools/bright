@@ -28,6 +28,7 @@ func (a *App) renderAndFlush(w io.Writer) {
 
 	sw, sh := a.screen.Size()
 	pal := a.ui.currentPalette()
+	a.screen.SetLinksEnabled(a.ui.settingBool("ui.terminal_links", true))
 	a.screen.BeginFrame(pal.Bg)
 	a.terms.reset()
 	a.brand.begin()

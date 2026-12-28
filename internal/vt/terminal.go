@@ -7,8 +7,12 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"bright/internal/vt/hyperlink"
+
 	"github.com/mattn/go-runewidth"
 )
+
+const maxOSCBuf = 4096
 
 type parseState uint8
 
@@ -35,6 +39,7 @@ type Snapshot struct {
 	Scrollback    int
 	ScrollOffset  int
 	Cells         []Cell
+	Links         []Link
 }
 
 // Terminal is a fast, thread-safe, strictly encapsulated VT100/ANSI virtual terminal
@@ -56,6 +61,9 @@ type Terminal struct {
 	fg            Color
 	bg            Color
 	attrs         Attr
+	link          uint32
+	links         hyperlink.Table
+	linkCompactAt int
 	cursorVisible bool
 	wrapPending   bool
 	lastRune      rune
@@ -74,14 +82,15 @@ type Terminal struct {
 	scrollback [][]Cell
 	maxScroll  int
 
-	state   parseState
-	csiBuf  []byte
-	oscBuf  []byte
-	utf8Buf [4]byte
-	utf8Len int
-	onReply func([]byte)
-	answers answers
-	keys    keyboard
+	state       parseState
+	csiBuf      []byte
+	oscBuf      []byte
+	oscOverflow bool
+	utf8Buf     [4]byte
+	utf8Len     int
+	onReply     func([]byte)
+	answers     answers
+	keys        keyboard
 
 	epoch atomic.Uint64
 }
@@ -102,19 +111,11 @@ func New(cols, rows int) *Terminal {
 	if rows < 1 {
 		rows = 24
 	}
-	t := &Terminal{
-		cols:          cols,
-		rows:          rows,
-		scrollTop:     0,
-		scrollBot:     rows - 1,
-		cursorVisible: true,
-		maxScroll:     2000,
-		csiBuf:        make([]byte, 0, 64),
-		oscBuf:        make([]byte, 0, 128),
+	return &Terminal{
+		cols: cols, rows: rows, scrollBot: rows - 1, cursorVisible: true, maxScroll: 2000,
+		csiBuf: make([]byte, 0, 64), oscBuf: make([]byte, 0, 128),
+		cells: makeBlankGrid(cols, rows), altCells: makeBlankGrid(cols, rows),
 	}
-	t.cells = makeBlankGrid(cols, rows)
-	t.altCells = makeBlankGrid(cols, rows)
-	return t
 }
 
 // Epoch returns the atomic mutation counter for dirty-checking without locking.
@@ -124,12 +125,7 @@ func (t *Terminal) Epoch() uint64 {
 
 // Resize resizes the virtual terminal grid while preserving existing visible content.
 func (t *Terminal) Resize(cols, rows int) {
-	if cols < 2 {
-		cols = 2
-	}
-	if rows < 2 {
-		rows = 2
-	}
+	cols, rows = max(cols, 2), max(rows, 2)
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if cols == t.cols && rows == t.rows {
@@ -137,15 +133,9 @@ func (t *Terminal) Resize(cols, rows int) {
 	}
 	t.cells = resizeGrid(t.cells, t.cols, t.rows, cols, rows)
 	t.altCells = resizeGrid(t.altCells, t.cols, t.rows, cols, rows)
-	t.cols = cols
-	t.rows = rows
-	t.scrollTop = 0
-	t.scrollBot = rows - 1
-	t.curX = clamp(t.curX, 0, cols-1)
-	t.curY = clamp(t.curY, 0, rows-1)
-	t.wrapPending = false
-	t.syncMode = false
-	t.syncCells = nil
+	t.cols, t.rows, t.scrollTop, t.scrollBot = cols, rows, 0, rows-1
+	t.curX, t.curY = clamp(t.curX, 0, cols-1), clamp(t.curY, 0, rows-1)
+	t.wrapPending, t.syncMode, t.syncCells = false, false, nil
 	t.epoch.Add(1)
 }
 
@@ -184,56 +174,25 @@ func (t *Terminal) SnapshotAt(scrollOffset int, dst []Cell) Snapshot {
 	sbLen := len(t.scrollback)
 	if scrollOffset <= 0 {
 		if t.syncMode && len(t.syncCells) == t.syncCols*t.syncRows && time.Since(t.syncStart) < 120*time.Millisecond {
-			n := len(t.syncCells)
-			if cap(dst) < n {
-				dst = make([]Cell, n)
-			} else {
-				dst = dst[:n]
-			}
+			dst = fitCells(dst, len(t.syncCells))
 			copy(dst, t.syncCells)
 			return Snapshot{
-				Cols:          t.syncCols,
-				Rows:          t.syncRows,
-				CursorX:       t.syncCurX,
-				CursorY:       t.syncCurY,
-				CursorVisible: t.syncCurVis,
-				Title:         t.title,
-				Epoch:         t.epoch.Load(),
-				Scrollback:    sbLen,
-				ScrollOffset:  0,
-				Cells:         dst,
+				Cols: t.syncCols, Rows: t.syncRows, CursorX: t.syncCurX, CursorY: t.syncCurY,
+				CursorVisible: t.syncCurVis, Title: t.title, Epoch: t.epoch.Load(),
+				Scrollback: sbLen, Cells: dst, Links: t.extractCellLinks(dst),
 			}
 		}
-		n := t.cols * t.rows
-		if cap(dst) < n {
-			dst = make([]Cell, n)
-		} else {
-			dst = dst[:n]
-		}
+		dst = fitCells(dst, t.cols*t.rows)
 		copy(dst, t.activeGrid())
 		return Snapshot{
-			Cols:          t.cols,
-			Rows:          t.rows,
-			CursorX:       t.curX,
-			CursorY:       t.curY,
-			CursorVisible: t.cursorVisible,
-			Title:         t.title,
-			Epoch:         t.epoch.Load(),
-			Scrollback:    sbLen,
-			ScrollOffset:  0,
-			Cells:         dst,
+			Cols: t.cols, Rows: t.rows, CursorX: t.curX, CursorY: t.curY,
+			CursorVisible: t.cursorVisible, Title: t.title, Epoch: t.epoch.Load(),
+			Scrollback: sbLen, Cells: dst, Links: t.extractCellLinks(dst),
 		}
 	}
 
-	if scrollOffset > sbLen {
-		scrollOffset = sbLen
-	}
-	n := t.cols * t.rows
-	if cap(dst) < n {
-		dst = make([]Cell, n)
-	} else {
-		dst = dst[:n]
-	}
+	scrollOffset = min(scrollOffset, sbLen)
+	dst = fitCells(dst, t.cols*t.rows)
 	blank := BlankCell(ColorDefault, ColorDefault, 0)
 	grid := t.activeGrid()
 	startRow := sbLen - scrollOffset
@@ -270,6 +229,7 @@ func (t *Terminal) SnapshotAt(scrollOffset int, dst []Cell) Snapshot {
 		Scrollback:    sbLen,
 		ScrollOffset:  scrollOffset,
 		Cells:         dst,
+		Links:         t.extractCellLinks(dst),
 	}
 }
 
@@ -279,34 +239,15 @@ func (t *Terminal) SnapshotAt(scrollOffset int, dst []Cell) Snapshot {
 func (t *Terminal) HistoryLines() (lines []string, cols, rows, curX, curY, scrollback int) {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
-	cols, rows = t.cols, t.rows
-	curX = t.curX
-	scrollback = len(t.scrollback)
+	cols, rows, curX, scrollback = t.cols, t.rows, t.curX, len(t.scrollback)
 	curY = scrollback + t.curY
 	lines = make([]string, 0, scrollback+rows)
-
-	rowToString := func(cells []Cell) string {
-		var sb strings.Builder
-		for _, c := range cells {
-			if c.Width == 0 {
-				continue
-			}
-			r := c.Rune
-			if r == 0 {
-				r = ' '
-			}
-			sb.WriteRune(r)
-		}
-		return strings.TrimRight(sb.String(), " ")
-	}
-
 	for _, sbRow := range t.scrollback {
-		lines = append(lines, rowToString(sbRow))
+		lines = append(lines, RowPlainText(sbRow))
 	}
 	grid := t.activeGrid()
 	for y := 0; y < rows; y++ {
-		off := y * cols
-		lines = append(lines, rowToString(grid[off:off+cols]))
+		lines = append(lines, RowPlainText(grid[y*cols:(y+1)*cols]))
 	}
 	return lines, cols, rows, curX, curY, scrollback
 }
@@ -319,20 +260,7 @@ func (t *Terminal) PlainText() string {
 	lines := make([]string, t.rows)
 	lastNonEmpty := -1
 	for y := 0; y < t.rows; y++ {
-		var sb strings.Builder
-		rowOff := y * t.cols
-		for x := 0; x < t.cols; x++ {
-			c := grid[rowOff+x]
-			if c.Width == 0 {
-				continue
-			}
-			r := c.Rune
-			if r == 0 {
-				r = ' '
-			}
-			sb.WriteRune(r)
-		}
-		trimmed := strings.TrimRight(sb.String(), " ")
+		trimmed := RowPlainText(grid[y*t.cols : (y+1)*t.cols])
 		lines[y] = trimmed
 		if trimmed != "" {
 			lastNonEmpty = y
@@ -463,6 +391,7 @@ func (t *Terminal) feedESC(b byte) {
 		t.state = stateCSI
 	case ']':
 		t.oscBuf = t.oscBuf[:0]
+		t.oscOverflow = false
 		t.state = stateOSC
 	case 'P', '_', '^', 'X':
 		// DCS, APC, PM, SOS string sequences — consume cleanly until ST (ESC \).
@@ -543,8 +472,10 @@ func (t *Terminal) feedOSC(b byte) {
 		t.state = stateOSCESC
 		return
 	}
-	if len(t.oscBuf) < 512 {
+	if len(t.oscBuf) < maxOSCBuf {
 		t.oscBuf = append(t.oscBuf, b)
+	} else {
+		t.oscOverflow = true
 	}
 }
 
@@ -562,6 +493,10 @@ func (t *Terminal) applyOSC() {
 		switch code {
 		case "0", "2":
 			t.title = val
+		case "8":
+			if !t.oscOverflow {
+				t.applyOSC8(val)
+			}
 		case "10":
 			if val == "?" {
 				t.reply([]byte("\x1b]10;rgb:e2e2/e8e8/f0f0\x1b\\"))
@@ -615,9 +550,9 @@ func (t *Terminal) putRune(r rune) {
 		if w == 2 && t.curX+1 < t.cols {
 			t.sanitizeWideOverwrite(grid, t.curX+1, t.curY, blank)
 		}
-		grid[idx] = Cell{Rune: r, FG: t.fg, BG: t.bg, Attrs: t.attrs, Width: uint8(w)}
+		grid[idx] = Cell{Rune: r, FG: t.fg, BG: t.bg, Attrs: t.attrs, Width: uint8(w), Link: t.link}
 		if w == 2 && t.curX+1 < t.cols {
-			grid[idx+1] = Cell{Rune: 0, FG: t.fg, BG: t.bg, Attrs: t.attrs, Width: 0}
+			grid[idx+1] = Cell{Rune: 0, FG: t.fg, BG: t.bg, Attrs: t.attrs, Width: 0, Link: t.link}
 		}
 	}
 	t.curX += w
@@ -703,9 +638,60 @@ func (t *Terminal) reset() {
 	t.curX, t.curY = 0, 0
 	t.scrollTop, t.scrollBot = 0, t.rows-1
 	t.fg, t.bg, t.attrs = ColorDefault, ColorDefault, 0
+	t.link = 0
 	t.cursorVisible = true
 	t.wrapPending = false
 	t.keys.clear()
+	if t.links.Len() > 0 {
+		t.compactLinks()
+	}
+}
+
+func (t *Terminal) applyOSC8(val string) {
+	l, ok := hyperlink.ParseOSC8(val)
+	if !ok {
+		return
+	}
+	if l.Empty() {
+		t.link = 0
+		return
+	}
+	t.link = t.links.Intern(l)
+	if limit := max(1024, t.linkCompactAt); t.links.Len() > limit {
+		t.compactLinks()
+		t.linkCompactAt = max(1024, t.links.Len()*2)
+	}
+}
+
+func (t *Terminal) compactLinks() {
+	t.links.Compact(func(remap func(uint32) uint32) {
+		t.link = remap(t.link)
+		remapCells(t.cells, remap)
+		remapCells(t.altCells, remap)
+		remapCells(t.syncCells, remap)
+		for _, row := range t.scrollback {
+			remapCells(row, remap)
+		}
+	})
+}
+
+func (t *Terminal) extractCellLinks(cells []Cell) []Link {
+	return t.links.Extract(func(remap func(uint32) uint32) { remapCells(cells, remap) })
+}
+
+func remapCells(cells []Cell, remap func(uint32) uint32) {
+	for i := range cells {
+		if cells[i].Link != 0 {
+			cells[i].Link = remap(cells[i].Link)
+		}
+	}
+}
+
+func fitCells(dst []Cell, n int) []Cell {
+	if cap(dst) < n {
+		return make([]Cell, n)
+	}
+	return dst[:n]
 }
 
 func makeBlankGrid(cols, rows int) []Cell {
@@ -719,14 +705,7 @@ func makeBlankGrid(cols, rows int) []Cell {
 
 func resizeGrid(old []Cell, oldCols, oldRows, newCols, newRows int) []Cell {
 	dst := makeBlankGrid(newCols, newRows)
-	copyRows := oldRows
-	if newRows < copyRows {
-		copyRows = newRows
-	}
-	copyCols := oldCols
-	if newCols < copyCols {
-		copyCols = newCols
-	}
+	copyRows, copyCols := min(oldRows, newRows), min(oldCols, newCols)
 	for y := 0; y < copyRows; y++ {
 		copy(dst[y*newCols:y*newCols+copyCols], old[y*oldCols:y*oldCols+copyCols])
 	}
@@ -740,12 +719,4 @@ func fillRow(grid []Cell, y, cols int, blank Cell) {
 	}
 }
 
-func clamp(v, lo, hi int) int {
-	if v < lo {
-		return lo
-	}
-	if v > hi {
-		return hi
-	}
-	return v
-}
+func clamp(v, lo, hi int) int { return max(lo, min(v, hi)) }
