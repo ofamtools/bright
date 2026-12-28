@@ -403,6 +403,10 @@
         {
           "name": "completedAt",
           "type": "datetime"
+        },
+        {
+          "name": "dispatchedAt",
+          "type": "datetime"
         }
       ]
     },

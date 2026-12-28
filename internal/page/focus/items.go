@@ -7,6 +7,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/dispatched"
 )
 
 const (
@@ -65,8 +66,13 @@ func items(f filter, s page.Snapshot) []item {
 			out = append(out, item{section: input, record: q})
 		}
 	}
-	out = appendRecent(out, prompts, "turn", s)
-	out = appendRecent(out, tasks, "task", s)
+	collapse := dispatched.Enabled(s)
+	var disp dispatched.Index
+	if collapse {
+		disp = dispatched.Read(s)
+	}
+	out = appendRecent(out, prompts, "turn", s, nil)
+	out = appendRecent(out, tasks, "task", s, func(r domain.Record) bool { return collapse && disp.IsSubtask(r.ID) })
 	for p := range s.LivePanes() {
 		if full, ok := s.Current(p.Ref()); ok {
 			p = full
@@ -96,9 +102,12 @@ func items(f filter, s page.Snapshot) []item {
 	return out
 }
 
-func appendRecent(out []item, section, kind string, s page.Snapshot) []item {
+func appendRecent(out []item, section, kind string, s page.Snapshot, skip func(domain.Record) bool) []item {
 	n := 0
 	for r := range s.Records(kind) {
+		if skip != nil && skip(r) {
+			continue
+		}
 		if n == recent {
 			break
 		}
@@ -110,12 +119,23 @@ func appendRecent(out []item, section, kind string, s page.Snapshot) []item {
 
 func reportItems(f filter, ignored sources, s page.Snapshot) []item {
 	var out []item
+	collapse := dispatched.Enabled(s)
+	var disp dispatched.Index
+	if collapse {
+		disp = dispatched.Read(s)
+	}
 	for rep := range s.Records("summary_report") {
 		if f.keeps(rep.BoolProp("read"), ignored.hasReport(rep)) {
 			project := page.ProjectTitle(s, rep)
+			tid := rep.StringProp("taskId")
+			if collapse && tid != "" {
+				if anc, ok := disp.Ancestor(tid); ok {
+					tid = anc
+				}
+			}
 			out = append(out, item{
 				section: reports + project, project: project,
-				task:   cmp.Or(s.TaskTitle(rep.StringProp("taskId")), "General"),
+				task:   cmp.Or(s.TaskTitle(tid), "General"),
 				record: rep,
 			})
 		}

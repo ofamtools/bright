@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"bright/internal/callerpane"
 	"bright/internal/domain"
 )
 
@@ -91,8 +92,9 @@ func (d *Dispatcher) projectsOfRecord(ctx context.Context, ref domain.Ref) []str
 // resolveInheritedProjects determines which project IDs a newly created record should belong to:
 // 1. Explicit project IDs/names
 // 2. Projects of parent/owner refs
-// 3. $BRIGHT_PROJECT_ID (when that project exists in store)
-// 4. setting:project.active (when set and exists in store)
+// 3. Projects of the pane that the action comes from
+// 4. $BRIGHT_PROJECT_ID (when that project exists in store)
+// 5. setting:project.active (when set and exists in store)
 func (d *Dispatcher) resolveInheritedProjects(ctx context.Context, explicit []string, parentRefs ...domain.Ref) []string {
 	var out []string
 	add := func(pid string) {
@@ -119,6 +121,12 @@ func (d *Dispatcher) resolveInheritedProjects(ctx context.Context, explicit []st
 		for _, pid := range d.projectsOfRecord(ctx, ref) {
 			add(pid)
 		}
+	}
+	if len(out) > 0 {
+		return out
+	}
+	if pid, _ := callerpane.Of(ctx); pid != "" {
+		out = d.projectsOfRecord(ctx, domain.Ref{Kind: "pane", ID: pid})
 	}
 	if len(out) > 0 {
 		return out
@@ -199,7 +207,7 @@ func (d *Dispatcher) resolveCurrentProject(ctx context.Context, explicit string)
 		return domain.Record{}, fmt.Errorf("project %q not found", raw)
 	}
 	var refs []domain.Ref
-	if pid := strings.TrimSpace(os.Getenv("BRIGHT_PANE_ID")); pid != "" {
+	if pid := d.callerPaneID(ctx, nil); pid != "" {
 		refs = append(refs, domain.Ref{Kind: "pane", ID: pid})
 	}
 	if tid := strings.TrimSpace(os.Getenv("BRIGHT_TASK_ID")); tid != "" {
@@ -468,7 +476,7 @@ func (d *Dispatcher) dispatchProjectAddContext(ctx context.Context, actionID str
 	if tid != "" {
 		props["taskId"] = tid
 	}
-	paneID := cmp.Or(strings.TrimSpace(strArg(args, "paneId")), strings.TrimSpace(os.Getenv("BRIGHT_PANE_ID")))
+	paneID := d.callerPaneID(ctx, args)
 	if paneID != "" {
 		props["paneId"] = paneID
 	}

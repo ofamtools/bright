@@ -37,7 +37,7 @@ func (d *Dispatcher) dispatchCommentAction(ctx context.Context, actionID string,
 }
 
 func (d *Dispatcher) createCommentRecord(ctx context.Context, args map[string]any, body, title, targetKind, targetID, taskID, projID, parentID, scope string) (domain.Record, error) {
-	paneID := cmp.Or(strings.TrimSpace(strArg(args, "paneId")), strings.TrimSpace(os.Getenv("BRIGHT_PANE_ID")))
+	paneID := d.callerPaneID(ctx, args)
 	author := strings.TrimSpace(strArg(args, "author"))
 	if author == "" && paneID != "" {
 		if pane, err := d.store.Get(ctx, domain.Ref{Kind: "pane", ID: paneID}); err == nil {

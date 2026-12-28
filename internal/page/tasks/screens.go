@@ -228,7 +228,7 @@ func (p *Page) listGuards(focused domain.Record, s page.Snapshot) map[string]str
 	}
 	guards := map[string]string{"tasksList": "one"}
 	fv := p.foldView(s)
-	if p.foldingEnabled(s) && fv.hasChildren(focused.ID) && !fv.isHeading(focused.ID) && !p.b.isCollapsed(focused.ID) {
+	if p.foldingEnabled(s) && fv.hasChildren(focused.ID) && !fv.isHeading(focused.ID) && !fv.isFolded(focused.ID) {
 		guards["taskUnfolded"] = "true"
 	}
 	return guards
@@ -280,16 +280,16 @@ func (p *Page) screenView(base []domain.Record, s page.Snapshot) taskFoldView {
 	for _, t := range rows {
 		in[t.ID] = true
 	}
-	fv := foldViewWith(rows,
+	isCollapsed := p.collapsedFn(s)
+	return foldViewWith(rows,
 		func(t domain.Record) string {
 			if t.ID == opened {
 				return ""
 			}
 			return f.parentIn(t, in)
 		},
-		func(id string) bool { return id != opened && p.b.isCollapsed(id) },
-		p.foldingEnabled(s)).withToday(day)
-	return fv.headedBy(opened)
+		func(id string) bool { return id != opened && isCollapsed(id) },
+		p.foldingEnabled(s)).withToday(day).headedBy(opened)
 }
 
 // foundUnder counts, by root task, what the search finds under it.
@@ -526,7 +526,7 @@ func (p *Page) foldOnScreen(state, taskID string, s page.Snapshot) ([]page.Effec
 		return p.leaveList(s), true
 	}
 	fv := p.foldView(s)
-	if fv.parent(taskID) == opened && (!fv.hasChildren(taskID) || state == "collapse" && p.b.isCollapsed(taskID)) {
+	if fv.parent(taskID) == opened && (!fv.hasChildren(taskID) || state == "collapse" && fv.isFolded(taskID)) {
 		return []page.Effect{page.Status{Text: "No subtasks to fold here · h goes back to all tasks"}}, true
 	}
 	return nil, false

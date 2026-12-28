@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
@@ -42,10 +41,7 @@ func (d *Dispatcher) dispatchQuestionAskBatch(ctx context.Context, actionID stri
 	}
 
 	taskID := strings.TrimSpace(strArg(args, "taskId"))
-	paneID := strings.TrimSpace(strArg(args, "paneId"))
-	if paneID == "" {
-		paneID = strings.TrimSpace(os.Getenv("BRIGHT_PANE_ID"))
-	}
+	paneID := d.callerPaneID(ctx, args)
 	laneID := strings.TrimSpace(strArg(args, "laneId"))
 	explicitProjects := parseStringListArg(args["projectId"])
 

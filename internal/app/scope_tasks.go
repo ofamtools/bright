@@ -260,10 +260,8 @@ func (a *App) dispatchTaskMoveFromUI(actionID string, args map[string]any, rec d
 		count = max(1, a.ui.currentVimCount())
 	}
 	switch {
-	case a.ui.tasksModalOpen():
-		a.tellModal(overlayTasks, tasks.Move(actionID, count))
-	case a.ui.onPage(pageTasks):
-		a.tell(pageTasks, tasks.Move(actionID, count))
+	case a.ui.tasksModalOpen() || a.ui.onPage(pageTasks):
+		a.tellTasks(tasks.Move(actionID, count))
 	default:
 		callArgs := map[string]any{"id": rec.ID}
 		for k, v := range args {
@@ -284,10 +282,8 @@ func (a *App) refocusMovedTask(taskID string) {
 		return
 	}
 	if fresh, ok := a.lib.storedRecord(domain.Ref{Kind: "task", ID: taskID}); ok {
-		if a.ui.tasksModalOpen() {
-			a.tellModal(overlayTasks, page.Show{Record: fresh})
-		} else if a.ui.onPage(pageTasks) {
-			a.tell(pageTasks, page.Show{Record: fresh})
+		if a.ui.tasksModalOpen() || a.ui.onPage(pageTasks) {
+			a.tellTasks(page.Show{Record: fresh})
 		}
 	}
 }

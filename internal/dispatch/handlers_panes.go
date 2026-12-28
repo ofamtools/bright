@@ -104,6 +104,9 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		}
 		if taskID != "" {
 			_, _ = d.store.Relate(ctx, paneRec.Ref(), EdgeWorksOn, domain.Ref{Kind: "task", ID: taskID}, nil)
+			if rootID, ok := d.store.DispatchedParentTask(ctx, taskID); ok {
+				_, _ = d.store.Relate(ctx, paneRec.Ref(), "tracks", domain.Ref{Kind: "task", ID: rootID}, nil)
+			}
 		}
 		if !noProject {
 			d.applyInheritedProjects(ctx, paneRec, projIDs)

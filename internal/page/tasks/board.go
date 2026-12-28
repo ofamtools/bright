@@ -19,6 +19,7 @@ type board struct {
 	pendingFocusID string
 	pendingAbove   bool
 	collapsed      map[string]bool
+	expanded       map[string]bool
 	pageTask       string // the task that the page stands on, when its rows differ from the modal's
 	lent           bool   // the modal has moved the cursor since the page last had it
 	scopeHeldFor   string
@@ -29,6 +30,7 @@ func newBoard() *board {
 	return &board{
 		editBuf:   newInlineText(),
 		collapsed: map[string]bool{},
+		expanded:  map[string]bool{},
 		scopeHeld: map[string]bool{},
 	}
 }
@@ -213,24 +215,23 @@ func (b *board) setPendingFocus(id string) { b.pendingFocusID = id }
 func (b *board) pendingFocus() string      { return b.pendingFocusID }
 
 func (b *board) isCollapsed(id string) bool { return b.collapsed[id] }
+func (b *board) isCollapsedFor(id string, def func(string) bool) bool {
+	return b.collapsed[id] || (!b.expanded[id] && def != nil && def(id))
+}
 
 func (b *board) setCollapsed(id string, on bool) {
 	if on {
 		b.collapsed[id] = true
+		delete(b.expanded, id)
 		return
 	}
 	delete(b.collapsed, id)
-}
-
-func (b *board) toggleCollapsed(id string) bool {
-	next := !b.collapsed[id]
-	b.setCollapsed(id, next)
-	return next
+	b.expanded[id] = true
 }
 
 func (b *board) expandIDs(ids []string) {
 	for _, id := range ids {
-		delete(b.collapsed, id)
+		b.setCollapsed(id, false)
 	}
 }
 
@@ -238,15 +239,21 @@ func (b *board) collapseAll(ids []string) int {
 	changed := 0
 	for _, id := range ids {
 		if !b.collapsed[id] {
-			b.collapsed[id] = true
 			changed++
 		}
+		b.setCollapsed(id, true)
 	}
 	return changed
 }
 
-func (b *board) expandAll() int {
+func (b *board) expandAll(parents []string, isCollapsed func(string) bool) int {
 	n := len(b.collapsed)
+	for _, id := range parents {
+		if !b.collapsed[id] && isCollapsed != nil && isCollapsed(id) {
+			n++
+		}
+		b.expanded[id] = true
+	}
 	clear(b.collapsed)
 	return n
 }

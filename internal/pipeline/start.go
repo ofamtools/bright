@@ -222,6 +222,15 @@ func (e *Engine) prepare(ctx context.Context, req RunRequest, old *domain.Record
 	if err := missingValue(steps, values); err != nil {
 		return nil, err
 	}
+	startedBy := e.startedBy(ctx, req)
+	if taskID == "" {
+		taskID = strings.TrimSpace(domain.FormatValue(values["taskId"]))
+	}
+	if taskID == "" && startedBy != "" {
+		if parentRun, perr := e.store.Get(ctx, domain.Ref{Kind: "run", ID: startedBy}); perr == nil {
+			taskID = strings.TrimSpace(parentRun.StringProp("taskId"))
+		}
+	}
 	if taskID == "" {
 		taskID = pipeRec.StringProp("taskId")
 	}
@@ -271,8 +280,8 @@ func (e *Engine) prepare(ctx context.Context, req RunRequest, old *domain.Record
 	if len(after) > 0 {
 		runProps["after"] = after
 	}
-	if by := e.startedBy(ctx, req); by != "" {
-		runProps["startedByRunId"] = by
+	if startedBy != "" {
+		runProps["startedByRunId"] = startedBy
 	}
 	if p.taskTitle != "" {
 		runProps["taskTitle"] = p.taskTitle
@@ -305,8 +314,14 @@ func (e *Engine) prepare(ctx context.Context, req RunRequest, old *domain.Record
 		"lastRunId": p.run.ID,
 	})
 	_, _ = e.store.Relate(ctx, p.run.Ref(), "executes", pipeRec.Ref(), nil)
+	if by := p.run.StringProp("startedByRunId"); by != "" {
+		_, _ = e.store.Relate(ctx, p.run.Ref(), "child_of", domain.Ref{Kind: "run", ID: by}, nil)
+	}
 	if taskID != "" {
 		_, _ = e.store.Relate(ctx, p.run.Ref(), "tracks", domain.Ref{Kind: "task", ID: taskID}, nil)
+		if rootID, ok := e.store.DispatchedParentTask(ctx, taskID); ok {
+			_, _ = e.store.Relate(ctx, p.run.Ref(), "tracks", domain.Ref{Kind: "task", ID: rootID}, nil)
+		}
 	}
 	p.projID, p.projTitle = resolveRunProject(ctx, e.store, taskID, pipelineID)
 	if p.projID != "" {

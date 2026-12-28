@@ -11,6 +11,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/declarative"
+	"bright/internal/page/dispatched"
 	"bright/internal/render"
 	"bright/internal/tui/value"
 )
@@ -266,6 +267,9 @@ func (p *Page) readList(s page.Snapshot) declarative.Reading {
 					)
 				}
 				v := rowOf(row, p.data)
+				if g, ok := row.ofBundle(); ok && g.isGroup() {
+					v.name = dispatched.FoldPrefix(p.open[row.id()]) + v.name
+				}
 				sign, signTone := lookTone(v.st)
 				unit, useGap := render.SegmentUnit(p.data.segments(), barW)
 				bar := barSpecs(v.steps, v.stepLook)
@@ -337,7 +341,7 @@ func lineRecord(l line) (domain.Record, bool) {
 		return r.record(), true
 	}
 	if g, ok := l.ofBundle(); ok {
-		return g.about().Record(), true
+		return g.meta().Record, true
 	}
 	if target, ok := l.ofPipe(); ok {
 		return target.record(), true
@@ -365,7 +369,8 @@ func rowOf(l line, b board) rowView {
 		progress := b.progress(r)
 		v.steps = progress.Steps()
 		if isGroup {
-			v.st, v.label, v.name, v.kind, v.says, v.last = g.state(), g.about().Label(), g.about().Name(), g.about().Kind(), g.sentence(progress), g.last()
+			m := g.meta()
+			v.st, v.label, v.name, v.kind, v.says, v.last = g.state(), m.Label, m.Name, m.Kind, g.sentence(progress), g.last()
 		}
 	}
 	return v

@@ -6,6 +6,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/dispatched"
 )
 
 // taskFoldView is a cycle-safe projection of a task list with collapsed subtrees hidden.
@@ -13,6 +14,7 @@ type taskFoldView struct {
 	parentOf       map[string]string
 	childrenOf     map[string][]string
 	descendants    map[string]int
+	collapsed      map[string]bool
 	hasAnyChildren bool
 	visible        []domain.Record
 	today          domain.DayTasks // for the ☀ markers
@@ -92,7 +94,11 @@ func foldViewWith(base []domain.Record, parentOf func(domain.Record) string, isC
 	}
 
 	fv.visible = make([]domain.Record, 0, len(base))
+	fv.collapsed = map[string]bool{}
 	for _, t := range base {
+		if fv.hasChildren(t.ID) && isCollapsed(t.ID) {
+			fv.collapsed[t.ID] = true
+		}
 		if !fv.hasCollapsedAncestor(t.ID, isCollapsed) {
 			fv.visible = append(fv.visible, t)
 		}
@@ -161,20 +167,16 @@ func (fv taskFoldView) withDoneBottom(base []domain.Record, trees doneTrees) tas
 func (fv taskFoldView) hasDoneDivider() bool {
 	return fv.doneSplitIdx > 0 && fv.doneSplitIdx < len(fv.visible) && fv.doneRootCount > 0
 }
-
+func (fv taskFoldView) doneCount() int { return fv.doneRootCount }
+func (fv taskFoldView) isDoneDividerBefore(i int) bool {
+	return fv.hasDoneDivider() && i == fv.doneSplitIdx
+}
+func (fv taskFoldView) isFolded(id string) bool { return fv.collapsed[id] }
 func (fv taskFoldView) doneSplitIndex() int {
 	if !fv.hasDoneDivider() {
 		return -1
 	}
 	return fv.doneSplitIdx
-}
-
-func (fv taskFoldView) doneCount() int {
-	return fv.doneRootCount
-}
-
-func (fv taskFoldView) isDoneDividerBefore(i int) bool {
-	return fv.hasDoneDivider() && i == fv.doneSplitIdx
 }
 
 // todayByParent reports whether the task is on Today only because a parent is.
@@ -207,9 +209,11 @@ func (fv taskFoldView) atTop(id string) bool {
 	return pid == "" || pid == fv.heading
 }
 
-func (fv taskFoldView) hasTree() bool {
-	return fv.hasAnyChildren
-}
+func (fv taskFoldView) hasTree() bool                 { return fv.hasAnyChildren }
+func (fv taskFoldView) rows() []domain.Record         { return fv.visible }
+func (fv taskFoldView) parent(id string) string       { return fv.parentOf[id] }
+func (fv taskFoldView) hasChildren(id string) bool    { return len(fv.childrenOf[id]) > 0 }
+func (fv taskFoldView) descendantCount(id string) int { return fv.descendants[id] }
 
 // foldWidth is the room before the status glyphs for the fold arrows, or for the arrow back that
 // the heading of an opened task has even when nothing folds.
@@ -218,22 +222,6 @@ func (fv taskFoldView) foldWidth(folding bool) int {
 		return 2
 	}
 	return 0
-}
-
-func (fv taskFoldView) rows() []domain.Record {
-	return fv.visible
-}
-
-func (fv taskFoldView) parent(id string) string {
-	return fv.parentOf[id]
-}
-
-func (fv taskFoldView) hasChildren(id string) bool {
-	return len(fv.childrenOf[id]) > 0
-}
-
-func (fv taskFoldView) descendantCount(id string) int {
-	return fv.descendants[id]
 }
 
 func (fv taskFoldView) hasCollapsedAncestor(id string, isCollapsed func(string) bool) bool {
@@ -297,6 +285,11 @@ func (p *Page) shouldGroupDoneBottom(modalOpen bool, s page.Snapshot) bool {
 	return true
 }
 
+func (p *Page) collapsedFn(s page.Snapshot) func(string) bool {
+	starts := dispatched.StartsFolded(s)
+	return func(id string) bool { return p.b.isCollapsedFor(id, starts) }
+}
+
 func (p *Page) foldViewFor(base []domain.Record, modalOpen bool, s page.Snapshot) taskFoldView {
 	if p.twoScreens(s) {
 		fv := p.screenView(base, s)
@@ -305,7 +298,7 @@ func (p *Page) foldViewFor(base []domain.Record, modalOpen bool, s page.Snapshot
 		}
 		return fv
 	}
-	fv := buildTaskFoldView(base, p.b.isCollapsed, p.foldingEnabled(s)).withToday(p.days.of(s, todayISO(s)))
+	fv := buildTaskFoldView(base, p.collapsedFn(s), p.foldingEnabled(s)).withToday(p.days.of(s, todayISO(s)))
 	if p.shouldGroupDoneBottom(modalOpen, s) {
 		fv = fv.withDoneBottom(base, p.forest.of(s).doneTrees())
 	}
@@ -352,7 +345,8 @@ func (p *Page) foldAction(state, taskID string, s page.Snapshot) []page.Effect {
 		return []page.Effect{page.Status{Text: "Task tree folding is disabled (ui.tasks_tree_folding)"}}
 	}
 	base := p.baseTasks(s)
-	fv := buildTaskFoldView(base, p.b.isCollapsed, true)
+	isCollapsed := p.collapsedFn(s)
+	fv := buildTaskFoldView(base, isCollapsed, true)
 	if p.twoScreens(s) {
 		fv = p.foldView(s)
 	} else if p.shouldGroupDoneBottom(false, s) {
@@ -374,13 +368,13 @@ func (p *Page) foldAction(state, taskID string, s page.Snapshot) []page.Effect {
 		}
 		p.b.collapseAll(parents)
 		newVis := p.visible(s)
-		if anc := fv.visibleAncestor(cur.ID, p.b.isCollapsed); anc != "" {
+		if anc := fv.visibleAncestor(cur.ID, p.collapsedFn(s)); anc != "" {
 			p.b.selectByID(newVis, anc)
 		}
 		return []page.Effect{page.Status{Text: fmt.Sprintf("Collapsed all task trees (%d)", len(parents))}}
 
 	case "expand_all":
-		n := p.b.expandAll()
+		n := p.b.expandAll(fv.parentIDs(base), isCollapsed)
 		newVis := p.visible(s)
 		if cur.ID != "" {
 			p.b.selectByID(newVis, cur.ID)
@@ -395,7 +389,7 @@ func (p *Page) foldAction(state, taskID string, s page.Snapshot) []page.Effect {
 			return nil
 		}
 		target := cur
-		if !fv.hasChildren(cur.ID) || p.b.isCollapsed(cur.ID) {
+		if !fv.hasChildren(cur.ID) || isCollapsed(cur.ID) {
 			if pid := fv.parent(cur.ID); pid != "" {
 				if parent, ok := taskByID(base, pid); ok {
 					target = parent
@@ -419,7 +413,7 @@ func (p *Page) foldAction(state, taskID string, s page.Snapshot) []page.Effect {
 		if !fv.hasChildren(cur.ID) {
 			return []page.Effect{page.Status{Text: "No subtasks to expand"}}
 		}
-		if !p.b.isCollapsed(cur.ID) {
+		if !isCollapsed(cur.ID) {
 			return []page.Effect{page.Status{Text: fmt.Sprintf("%s already expanded", foldLabel(cur))}}
 		}
 		p.b.setCollapsed(cur.ID, false)
@@ -433,7 +427,8 @@ func (p *Page) foldAction(state, taskID string, s page.Snapshot) []page.Effect {
 			return nil
 		}
 		if fv.hasChildren(cur.ID) {
-			collapsed := p.b.toggleCollapsed(cur.ID)
+			collapsed := !isCollapsed(cur.ID)
+			p.b.setCollapsed(cur.ID, collapsed)
 			newVis := p.visible(s)
 			p.b.selectByID(newVis, cur.ID)
 			n := fv.descendantCount(cur.ID)

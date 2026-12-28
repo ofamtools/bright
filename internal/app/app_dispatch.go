@@ -15,6 +15,7 @@ import (
 	"bright/internal/page/filelist"
 	"bright/internal/page/sandbox"
 	"bright/internal/page/tasks"
+	"bright/internal/page/today"
 )
 
 func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Result, bool, error) {
@@ -539,20 +540,18 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "task.fold":
 		state := strings.TrimSpace(domain.FormatValue(args["state"]))
 		taskID := strings.TrimSpace(domain.FormatValue(args["id"]))
-		if a.ui.tasksModalOpen() {
-			a.tellModal(overlayTasks, tasks.Fold(state, taskID))
-		} else {
-			a.tell(pageTasks, tasks.Fold(state, taskID))
+		switch {
+		case a.ui.showsOverlay(overlayToday):
+			a.tellModal(overlayToday, today.Fold(state, taskID))
+		case a.ui.onPage(pageToday) && !a.ui.tasksModalOpen():
+			a.tell(pageToday, today.Fold(state, taskID))
+		default:
+			a.tellTasks(tasks.Fold(state, taskID))
 		}
 		return dispatch.Result{}, true, nil
 	case "task.toggle_notes":
 		if domain.FormatValue(args["global"]) != "true" && (a.ui.tasksModalOpen() || a.ui.onPage(pageTasks)) {
-			taskID := strings.TrimSpace(domain.FormatValue(args["id"]))
-			if a.ui.tasksModalOpen() {
-				a.tellModal(overlayTasks, tasks.ToggleNotes(taskID))
-			} else {
-				a.tell(pageTasks, tasks.ToggleNotes(taskID))
-			}
+			a.tellTasks(tasks.ToggleNotes(strings.TrimSpace(domain.FormatValue(args["id"]))))
 			return dispatch.Result{}, true, nil
 		}
 	case "task.open_list":

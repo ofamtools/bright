@@ -477,11 +477,7 @@ func (a *App) finishPastedTask(pasted domain.Record) {
 		a.reloadCache()
 	}
 	a.applyActiveScopeToTaskRecord(context.Background(), pasted)
-	if a.ui.tasksModalOpen() {
-		a.tellModal(overlayTasks, page.Show{Record: pasted})
-	} else {
-		a.tell(pageTasks, page.Show{Record: pasted})
-	}
+	a.tellTasks(page.Show{Record: pasted})
 }
 
 func (a *App) openRegisterPicker(insertOnly bool) {

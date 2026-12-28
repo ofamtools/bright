@@ -458,7 +458,10 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		if err != nil {
 			return Result{}, true, err
 		}
-		_, _ = d.store.SetProperty(ctx, taskRec.Ref(), "status", "in_progress")
+		_, _ = d.store.Patch(ctx, taskRec.Ref(), map[string]any{
+			"status":       "in_progress",
+			"dispatchedAt": time.Now().UTC().Format(time.RFC3339),
+		})
 		return Result{
 			ActionID: actionID,
 			Message:  fmt.Sprintf("Dispatched %s for %s (+%d subtasks)", harness, taskRec.ID, len(tree)-1),
@@ -482,6 +485,9 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 				pipes = allPipes[:1]
 			}
 			pipeID = pipes[0].ID
+		}
+		if id != "" {
+			_, _ = d.store.SetProperty(ctx, domain.Ref{Kind: "task", ID: id}, "dispatchedAt", time.Now().UTC().Format(time.RFC3339))
 		}
 		res, err := d.Execute(ctx, "pipeline.run", map[string]any{"id": pipeID, "taskId": id})
 		return res, true, err

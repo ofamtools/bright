@@ -162,3 +162,24 @@ func TestTaskTreeFoldSearchBypassOptOutAndCycles(t *testing.T) {
 		t.Fatalf("cycle broke all rows")
 	}
 }
+
+func TestOnlyADispatchedTaskStartsFolded(t *testing.T) {
+	fullSpec, _ := Specs()
+	full := fullSpec.New()
+	s := newFakeSnap()
+	s.flags["ui.tasks_tree_folding"] = true
+	s.records["task"] = makeTreeRecords()
+	s.records["run"] = []domain.Record{rec("run", "r", map[string]any{"title": "Run", "taskId": "root1"})}
+	if got := full.Facts(s).Cursor.Size; got != 6 {
+		t.Fatalf("a linked run folded the tree: size=%d, want 6", got)
+	}
+
+	s.records["task"][0].Props["dispatchedAt"] = "2026-12-28T10:00:00Z"
+	if got := full.Facts(s).Cursor.Size; got != 3 {
+		t.Fatalf("dispatched root1: size=%d, want 3", got)
+	}
+	full.Do(Fold("expand", "root1"), s)
+	if got := full.Facts(s).Cursor.Size; got != 6 {
+		t.Fatalf("unfolded by hand: size=%d, want 6", got)
+	}
+}

@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"os"
 	"strings"
 
 	"bright/internal/domain"
@@ -43,13 +42,6 @@ func (d *Dispatcher) DispatchLaneVerb(ctx context.Context, actionID string, args
 	}
 }
 
-func (d *Dispatcher) defaultCallerPaneID(ctx context.Context) string {
-	if pid := d.currentStorePaneID(ctx); pid != "" {
-		return pid
-	}
-	return strings.TrimSpace(os.Getenv("BRIGHT_PANE_ID"))
-}
-
 func (d *Dispatcher) execLaneCreate(ctx context.Context, actionID string, args map[string]any) (Result, error) {
 	title := strArg(args, "title")
 	if title == "" {
@@ -62,7 +54,7 @@ func (d *Dispatcher) execLaneCreate(ctx context.Context, actionID string, args m
 	props["laneStatus"] = status
 	copyNonEmptyArgs(props, args, "taskId", "parentId", "paneId", "orchestratorPaneId", "worktreeId", "branch", "wave", "feature", "summary")
 	if strings.TrimSpace(domain.FormatValue(props["orchestratorPaneId"])) == "" {
-		if pid := d.defaultCallerPaneID(ctx); pid != "" {
+		if pid := d.callerPaneID(ctx, nil); pid != "" {
 			props["orchestratorPaneId"] = pid
 		}
 	}
@@ -76,6 +68,9 @@ func (d *Dispatcher) execLaneCreate(ctx context.Context, actionID string, args m
 	if taskID := strings.TrimSpace(rec.StringProp("taskId")); taskID != "" {
 		taskRef := domain.Ref{Kind: "task", ID: taskID}
 		_, _ = d.store.Relate(ctx, rec.Ref(), "tracks", taskRef, nil)
+		if rootID, ok := d.store.DispatchedParentTask(ctx, taskID); ok {
+			_, _ = d.store.Relate(ctx, rec.Ref(), "tracks", domain.Ref{Kind: "task", ID: rootID}, nil)
+		}
 		parentRefs = append(parentRefs, taskRef)
 	}
 	if parentID := strings.TrimSpace(rec.StringProp("parentId")); parentID != "" {
@@ -147,7 +142,7 @@ func (d *Dispatcher) execLaneClaim(ctx context.Context, actionID string, args ma
 	if laneID == "" {
 		return Result{}, fmt.Errorf("lane.claim requires --id")
 	}
-	paneID := cmp.Or(strArg(args, "paneId"), d.defaultCallerPaneID(ctx))
+	paneID := cmp.Or(strArg(args, "paneId"), d.callerPaneID(ctx, nil))
 	if paneID == "" {
 		return Result{}, fmt.Errorf("lane.claim requires --pane-id (or $BRIGHT_PANE_ID)")
 	}

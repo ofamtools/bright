@@ -108,18 +108,19 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 			props["blocks"] = parseBlocksArg(rawBlocks)
 		}
 		taskID := cmp.Or(strings.TrimSpace(strArg(args, "taskId")), strings.TrimSpace(os.Getenv("BRIGHT_TASK_ID")))
+		paneID, slug := d.callerPaneID(ctx, args), strings.TrimSpace(strArg(args, "slug"))
 		if taskID != "" {
 			props["taskId"] = taskID
 		}
-		paneID := cmp.Or(strings.TrimSpace(strArg(args, "paneId")), strings.TrimSpace(os.Getenv("BRIGHT_PANE_ID")))
 		if paneID != "" {
-			props["paneId"] = paneID
+			if slug == "" || strArg(args, "paneId") != "" {
+				props["paneId"] = paneID
+			} else if existing, gerr := d.store.Get(ctx, domain.Ref{Kind: "page", ID: slug}); gerr != nil || strings.TrimSpace(existing.StringProp("paneId")) == "" {
+				props["paneId"] = paneID
+			}
 		}
-		slug := strings.TrimSpace(strArg(args, "slug"))
-		var (
-			rec domain.Record
-			err error
-		)
+		var rec domain.Record
+		var err error
 		if slug != "" {
 			rec, err = d.store.Upsert(ctx, "page", slug, props)
 		} else {

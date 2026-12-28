@@ -274,6 +274,13 @@
       "value": true,
       "valueType": "bool"
     },
+    "ui.collapse_dispatched_subtasks": {
+      "category": "tasks",
+      "description": "Default-collapse subtasks, child runs, and worker panes of dispatched parent tasks behind accordions across Runs, Tasks, Today, Agents, and Focus.",
+      "title": "Collapse Dispatched Subtasks Behind Accordions",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.command_keys_first": {
       "category": "layout",
       "description": "In the command and action lists, show the key, then the name, then the ID. Turn it off to show the ID first and the key last.",

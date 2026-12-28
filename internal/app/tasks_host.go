@@ -64,6 +64,15 @@ func (u *uiState) tasksModalOpen() bool { return u.showsOverlay(overlayTasks) }
 
 func (a *App) tasksModalOpen() bool { return a.ui.tasksModalOpen() }
 
+// tellTasks sends an intent to the Tasks modal while it is open, or else to the Tasks page.
+func (a *App) tellTasks(in page.Intent) {
+	if a.ui.tasksModalOpen() {
+		a.tellModal(overlayTasks, in)
+		return
+	}
+	a.tell(pageTasks, in)
+}
+
 func (a *App) openTasksModal() {
 	a.resetPrefixes()
 	a.openModal(overlayTasks, page.Show{})
