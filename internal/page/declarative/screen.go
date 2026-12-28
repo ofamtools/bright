@@ -1,7 +1,9 @@
 package declarative
 
 import (
+	"cmp"
 	"slices"
+	"strings"
 
 	"bright/internal/domain"
 	"bright/internal/page"
@@ -22,9 +24,13 @@ type Place struct {
 	Canvas   page.Canvas
 	Snapshot page.Snapshot
 	Rect     render.Rect
+	Clip     render.Rect // the part of Rect that shows
 	Line     int
 	Focused  bool
+	Active   bool // it is focused, and the keys go there
 	Back     vt.Color
+	Fore     vt.Color // and Attrs: as the tone and the weight of the canvas say
+	Attrs    vt.Attr
 }
 
 // starGlyph is what the template star draws.
@@ -37,11 +43,23 @@ func (h *Host) tellScreen(c page.Canvas, s page.Snapshot, tree renderer.LayoutTr
 		tellSign(c.Screen, t)
 	}
 	win, items := h.rows.Window(height)
+	last := 0 // boxes come in the order of the rows
 	row := func(ref value.Ref) int {
-		return win.First + max(0, slices.IndexFunc(items, func(it presenter.ItemPresenter) bool { return it.Ref() == ref }))
+		for i := range items {
+			if at := (last + i) % len(items); items[at].Ref() == ref {
+				last = at
+				return win.First + at
+			}
+		}
+		return win.First
+	}
+	var pins []int
+	var pinned []presenter.ItemPresenter
+	if p, ok := h.rows.(presenter.PinnedPresenter); ok {
+		pins, pinned = p.Pinned(height)
 	}
 	for b := range tree.Boxes() {
-		at := render.Rect{X: b.Rect.X, Y: b.Rect.Y, W: b.Rect.W, H: b.Rect.H}
+		at := rectOf(b.Clip)
 		ref := b.Scope.Ref
 		switch b.Scope.Trait {
 		case "":
@@ -51,9 +69,17 @@ func (h *Host) tellScreen(c page.Canvas, s page.Snapshot, tree renderer.LayoutTr
 			i, _ := h.data.index(ref.ID)
 			c.Screen.AddHit(render.HitZone{Rect: at, Scope: "page", Kind: "section", ID: h.data.section(i), Index: row(ref)})
 		default:
-			c.Screen.AddHit(render.HitZone{Rect: at, Scope: "page", Kind: string(b.Scope.Trait), ID: ref.ID})
+			if strings.HasSuffix(string(b.Scope.Trait), "_row") { // a row of one of several lists
+				n := row(ref)
+				if i := slices.IndexFunc(pinned, func(it presenter.ItemPresenter) bool { return it.Ref() == ref }); i >= 0 {
+					n = pins[i]
+				}
+				c.Screen.AddHit(render.HitZone{Rect: at, Scope: "page", Kind: string(b.Scope.Trait), ID: h.idOf(ref), Index: n})
+			} else {
+				c.Screen.AddHit(render.HitZone{Rect: at, Scope: "page", Kind: string(b.Scope.Trait), ID: ref.ID})
+			}
 		}
-		if slices.Contains(b.Traits, "record") {
+		if b.Has("record") {
 			if rec, ok := h.recordOf(ref); ok {
 				c.Screen.MarkRecord(rec, at)
 			}
@@ -63,7 +89,7 @@ func (h *Host) tellScreen(c page.Canvas, s page.Snapshot, tree renderer.LayoutTr
 		if b.Kind != views.Canvas {
 			continue
 		}
-		at := render.Rect{X: b.Rect.X, Y: b.Rect.Y, W: b.Rect.W, H: b.Rect.H}
+		at := rectOf(b.Rect)
 		if b.Canvas == "scroll" {
 			c.Screen.DrawScrollBadge(at.X+at.W, at.Y, win.First, win.Total-win.After-win.First, win.Total, c.Palette, c.Palette.Bg)
 			continue
@@ -72,13 +98,20 @@ func (h *Host) tellScreen(c page.Canvas, s page.Snapshot, tree renderer.LayoutTr
 		if !ok {
 			continue
 		}
-		p := Place{Canvas: c, Snapshot: s, Rect: at, Line: -1, Back: c.Screen.CellAt(at.X, at.Y).BG}
+		clip := rectOf(b.Clip)
+		p := Place{
+			Canvas: c, Snapshot: s, Rect: at, Clip: clip, Line: -1, Back: c.Screen.CellAt(clip.X, clip.Y).BG,
+			Fore: vt.Color(h.theme.Color(cmp.Or(b.Style.Tone, "text"))), Attrs: vt.Attr(b.Style.Attrs()),
+		}
 		if i, ok := h.data.index(b.Scope.Ref.ID); ok {
 			p.Line, p.Focused = i, value.NodeID(b.Scope.Ref.ID) == h.state.Cursor
+			p.Active = p.Focused && !h.reading.Away && !h.resting
 		}
 		paint(p)
 	}
 }
+
+func rectOf(r value.Rect) render.Rect { return render.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H} }
 
 // idOf is what the shell knows a line by: the ID of its record.
 func (h *Host) idOf(ref value.Ref) string {
@@ -107,12 +140,16 @@ func tellSign(screen *render.Screen, t renderer.PlacedText) {
 // themeOf names the colors of a palette that say what a part is.
 func themeOf(pal render.Palette) value.Theme {
 	t := value.Theme{ID: "palette " + pal.Name}
+	accent := pal.Accent
+	if accent == pal.Focus || accent == pal.FocusBg {
+		accent = pal.SemanticColor("accent")
+	}
 	for _, c := range []struct {
 		name string
 		is   vt.Color
 	}{
 		{"text", pal.Text}, {"dim", pal.TextDim}, {"bg", pal.Bg}, {"surface", pal.Surface}, {"surfaceHi", pal.SurfaceHi},
-		{"border", pal.Border}, {"focus", pal.Focus}, {"focusBg", pal.FocusBg},
+		{"border", pal.Border}, {"focus", pal.Focus}, {"focusBg", pal.FocusBg}, {"accent", accent},
 	} {
 		t.Tokens = append(t.Tokens, value.Token{Name: c.name, Color: value.FormatColor(value.Color(c.is))})
 	}

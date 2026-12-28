@@ -19,7 +19,7 @@ const (
 )
 
 // Export writes a tree with all its layers as text, for tests, for the clipboard and for the web.
-func (r cells) Export(tree LayoutTree, theme value.Theme, format ExportFormat) ([]byte, error) {
+func (r *cells) Export(tree LayoutTree, theme value.Theme, format ExportFormat) ([]byte, error) {
 	if format > HTML {
 		return nil, fmt.Errorf("there is no export format %d", format)
 	}

@@ -12,7 +12,7 @@ type ItemPresenter interface {
 	Prop(name string) (PropertyView, bool)
 	AllProperties() []PropertyView // every one, id and dates included
 	Badges() []Badge
-	Facts() value.Facts // in a collection also: focused, selected, begins, first, partial, depth, folded, hasChildren
+	Facts() value.Facts // in a collection also: focused, active, selected, begins, first, partial, depth, folded, hasChildren, lines, space
 	Capabilities() []value.ActionID
 }
 
@@ -96,6 +96,7 @@ type Shape struct {
 	Sticky       bool // the first row in sight has the heading of its section again
 	Scrolloff    int  // rows to keep in sight around the cursor
 	Outline      OutlineRules
+	Tall         TallRows
 }
 
 // OutlineRules say how an outline folds.

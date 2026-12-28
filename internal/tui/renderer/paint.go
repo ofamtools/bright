@@ -3,8 +3,6 @@ package renderer
 import (
 	"iter"
 
-	"github.com/mattn/go-runewidth"
-
 	"bright/internal/tui/value"
 	"bright/internal/tui/views"
 )
@@ -13,26 +11,39 @@ import (
 type painter struct {
 	grid   value.CellGrid
 	region value.Rect
-	colors map[string]value.Color
+	colors []tint
 	theme  value.Theme
 	focus  value.NodeID
 }
 
-func (cells) Paint(tree LayoutTree, region value.Rect, theme value.Theme, focus value.NodeID) value.CellGrid {
-	return newPainter(region, theme, focus).paint(tree.layer(0, region))
+// tint is a token that was looked up. There are few, so that looking through them is quick.
+type tint struct {
+	token string
+	is    value.Color
 }
 
-func (cells) PaintLayer(tree LayoutTree, layer int, theme value.Theme, focus value.NodeID) (value.Rect, value.CellGrid) {
+func (r *cells) Paint(tree LayoutTree, region value.Rect, theme value.Theme, focus value.NodeID) value.CellGrid {
+	out := newPainter(region, theme, focus, r.grid).paint(tree.layer(0, region))
+	r.grid, r.lentTo = nil, out.Cells
+	return out
+}
+
+func (*cells) PaintLayer(tree LayoutTree, layer int, theme value.Theme, focus value.NodeID) (value.Rect, value.CellGrid) {
 	for first := range tree.layer(layer, tree.Viewport()) {
-		return first.clip, newPainter(first.clip, theme, focus).paint(tree.layer(layer, first.clip))
+		return first.clip, newPainter(first.clip, theme, focus, nil).paint(tree.layer(layer, first.clip))
 	}
 	return value.Rect{}, value.CellGrid{}
 }
 
-func newPainter(region value.Rect, theme value.Theme, focus value.NodeID) *painter {
+// newPainter draws in memory, when that is large enough.
+func newPainter(region value.Rect, theme value.Theme, focus value.NodeID, memory []value.Cell) *painter {
 	grid := value.CellGrid{W: max(0, region.W), H: max(0, region.H)}
-	grid.Cells = make([]value.Cell, grid.W*grid.H)
-	return &painter{grid: grid, region: region, colors: map[string]value.Color{}, theme: theme, focus: focus}
+	if n := grid.W * grid.H; n <= cap(memory) {
+		grid.Cells = memory[:n]
+	} else {
+		grid.Cells = make([]value.Cell, n)
+	}
+	return &painter{grid: grid, region: region, colors: make([]tint, 0, 24), theme: theme, focus: focus}
 }
 
 func (p *painter) paint(boxes iter.Seq[placed]) value.CellGrid {
@@ -50,11 +61,13 @@ func (p *painter) color(token string) value.Color {
 	if token == "" {
 		return 0
 	}
-	c, ok := p.colors[token]
-	if !ok {
-		c = p.theme.Color(token)
-		p.colors[token] = c
+	for i := range p.colors {
+		if p.colors[i].token == token {
+			return p.colors[i].is
+		}
 	}
+	c := p.theme.Color(token)
+	p.colors = append(p.colors, tint{token, c})
 	return c
 }
 
@@ -70,18 +83,21 @@ func (p *painter) box(b placed) {
 		bg = p.color(b.fill)
 	}
 	if b.node.Style.Fill != "" {
+		blank := value.Cell{Rune: ' ', Fg: p.color("text"), Bg: bg}
 		for y := b.clip.Y; y < b.clip.Y+b.clip.H; y++ {
 			for x := b.clip.X; x < b.clip.X+b.clip.W; x++ {
-				p.set(x, y, b.clip, value.Cell{Rune: ' ', Fg: p.color("text"), Bg: bg})
+				p.set(x, y, b.clip, blank)
 			}
 		}
 	}
 	p.border(b, bg)
-	switch c := b.node.Content.(type) {
-	case views.TextRuns:
-		for _, t := range flow(c.Runs, b.rect) {
+	if runs, ok := views.RunsOf(b.node.Content); ok {
+		for t := range flow(runs, b.rect) {
 			p.text(t.rect.X, t.rect.Y, t.text, t.style, bg, b.clip)
 		}
+		return
+	}
+	switch c := b.node.Content.(type) {
 	case views.InputModel:
 		text, _ := inputLine(c, b.rect.W)
 		style := value.Style{Tone: "text"}
@@ -106,7 +122,7 @@ func (p *painter) text(x, y int, text string, st value.Style, bg value.Color, cl
 		if r == '\t' {
 			r = ' '
 		}
-		w := runewidth.RuneWidth(r)
+		w := runeWidth(r)
 		if w <= 0 {
 			continue
 		}
@@ -132,7 +148,7 @@ func (p *painter) border(b placed, bg value.Color) {
 		return
 	}
 	cell := value.Cell{Fg: p.color(b.node.Style.Tone), Bg: bg, Attrs: b.node.Style.Attrs()}
-	if b.node.ID == p.focus && p.focus != "" {
+	if b.node.Is(p.focus) {
 		cell.Fg = p.color("focus")
 	}
 	put := func(x, y int, r rune) { cell.Rune = r; p.set(x, y, b.clip, cell) }

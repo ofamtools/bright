@@ -27,6 +27,8 @@ const Rows = "rows"
 type Reading struct {
 	Values func() []value.Field // of the page as a whole
 	Lines  []Line
+	Away   bool      // the keys go to another part of the page
+	Pins   int       // for a Spec with Tall: so many lines that hold the one with the cursor stay in sight
 	Wake   time.Time // when the picture changes by itself
 }
 
@@ -43,6 +45,7 @@ type Spec struct {
 	Outline           presenter.OutlineRules
 	MinW, MinH        int  // a smaller page has the value "small" and does not scroll
 	Chrome            int  // lines around the list, for the motions that go by a page
+	Tall              bool // lines may be higher than the view, which scrolls through them
 	Margin            bool // keep rows in sight around the cursor, as the setting says
 	Stays             bool // the cursor stays at its number when rows come and go, and not on its row
 	// Stamp changes when Read would answer differently. Without it the page is read at each step.
@@ -68,6 +71,8 @@ type Host struct {
 	state   value.RegionState
 	size    value.Size
 	margin  int
+	stay    int      // for a Spec with Stays: where the cursor was put, also while there are fewer rows
+	resting bool     // the picture that is drawn now is not live
 	viewEnd int      // the row after the last one in sight
 	room    struct { // the lines that the view leaves for the list; 0 is not known
 		of    value.Size
@@ -106,18 +111,25 @@ func (h *Host) Size() (w, hi int) { return h.size.W, h.size.H }
 func (h *Host) build() {
 	was := h.state.Cursor
 	if h.spec.Stays {
-		h.state.Cursor = ""
+		h.state.Cursor, h.state.At = "", h.stay
 	}
 	h.arrange()
 	if h.state.Cursor != was {
-		h.moved()
+		h.changed()
 	}
 }
 
 func (h *Host) arrange() {
 	h.room.lines = 0
+	pins := h.reading.Pins
+	if h.resting {
+		pins = 0
+	}
 	shape := presenter.Shape{
 		Lines: "lines", Group: "section", Heading: "heading", HeadingLines: h.spec.HeadingLines, Gap: h.spec.Gap, Sticky: h.spec.Sticky, Scrolloff: h.margin, Outline: h.spec.Outline,
+		Tall: presenter.TallRows{
+			On: h.spec.Tall, Above: "above", Below: "below", Active: "active", Caret: "caret", Away: h.reading.Away || h.resting, Pins: pins,
+		},
 	}
 	h.take(h.spec.Arrange(h.data.loaded(), h.state, shape))
 }
@@ -125,6 +137,11 @@ func (h *Host) arrange() {
 func (h *Host) take(next presenter.CollectionPresenter) { h.rows, h.state = next, next.State() }
 
 func (h *Host) moved() {
+	h.stay = h.state.At
+	h.changed()
+}
+
+func (h *Host) changed() {
 	h.room.lines = 0
 	if h.spec.Moved != nil {
 		h.spec.Moved()
@@ -152,8 +169,38 @@ func (h *Host) Current() (int, bool) {
 	return h.data.index(string(h.state.Cursor))
 }
 
-// Open says whether something was opened that is closed at first, and SetOpen changes that.
-func (h *Host) Open(key string) bool { return slices.Contains(h.state.Folded, value.NodeID(key)) }
+// At is the number of the row with the cursor, among those that are listed, and Select changes it.
+func (h *Host) At() int { return h.rows.State().At }
+
+func (h *Host) Select(row int) {
+	h.state.Cursor, h.state.At = "", max(0, row)
+	h.arrange()
+	h.moved()
+}
+
+// Listed are the numbers of the lines that show, whether in sight or not.
+func (h *Host) Listed() []int {
+	_, items := h.rows.Window(1 << 30)
+	out := make([]int, len(items))
+	for i, it := range items {
+		out[i], _ = h.data.index(it.Ref().ID)
+	}
+	return out
+}
+
+// Open says whether the lines below one show, and SetOpen changes that.
+func (h *Host) Open(key string) bool {
+	return slices.Contains(h.state.Folded, value.NodeID(key)) == h.spec.Outline.Closed
+}
+
+// Folded are the lines that were opened, or closed when all are open at first.
+func (h *Host) Folded() (out []string) {
+	for _, key := range h.state.Folded {
+		out = append(out, string(key))
+	}
+	slices.Sort(out)
+	return out
+}
 
 func (h *Host) SetOpen(key string, open bool) {
 	if h.Open(key) == open {
@@ -182,7 +229,7 @@ func (h *Host) Show(key, inside string, s page.Snapshot) {
 	}
 	if !try() {
 		h.SetOpen(inside, true)
-		h.state.At = at
+		h.state.At, h.stay = at, at
 		try()
 	}
 }
@@ -190,7 +237,7 @@ func (h *Host) Show(key, inside string, s page.Snapshot) {
 // Reset goes to the first line, for a page that turns to something else. What was opened stays open.
 func (h *Host) Reset() {
 	h.state, h.read = value.RegionState{Folded: h.state.Folded}, false
-	h.data, h.viewEnd = lines{}, 0
+	h.data, h.viewEnd, h.stay = lines{}, 0, 0
 	h.build()
 	h.moved()
 }
@@ -209,7 +256,11 @@ func (h *Host) move(m value.UIMotion) {
 // Do is for page.Page.
 func (h *Host) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	h.Refresh(s)
-	out, done := h.spec.Do(in, s)
+	var out []page.Effect
+	done := false
+	if h.spec.Do != nil {
+		out, done = h.spec.Do(in, s)
+	}
 	if !done {
 		out = append(out, h.step(in, s)...)
 	}
@@ -227,7 +278,7 @@ func (h *Host) step(in page.Intent, s page.Snapshot) (out []page.Effect) {
 			h.build()
 		}
 	case page.Select:
-		h.move(value.UIMotion{By: in.Index - h.state.At})
+		h.move(value.UIMotion{By: in.Index - h.state.At, Name: "lines", Height: h.scrolls()})
 	case page.Wheel:
 		h.move(value.UIMotion{By: in.Delta})
 	case page.JumpRoot:
@@ -241,6 +292,14 @@ func (h *Host) step(in page.Intent, s page.Snapshot) (out []page.Effect) {
 	return out
 }
 
+// scrolls is the height to scroll in while the cursor moves. Only tall lines need it then.
+func (h *Host) scrolls() int {
+	if !h.spec.Tall || h.small(h.size) || h.size == (value.Size{}) {
+		return 0
+	}
+	return h.listHeight(h.size)
+}
+
 func (h *Host) small(size value.Size) bool { return size.W < h.spec.MinW || size.H < h.spec.MinH }
 
 // settle scrolls until the cursor is in sight.
@@ -251,6 +310,7 @@ func (h *Host) settle() {
 	height := h.listHeight(h.size)
 	next, _, _ := h.rows.Transition(value.UIMotion{Kind: value.MotionMove, Height: height})
 	h.take(next)
+	h.stay = h.state.At
 	win, _ := h.rows.Window(height)
 	h.viewEnd = win.Total - win.After
 }
@@ -301,18 +361,27 @@ func (h *Host) listHeight(size value.Size) int {
 			h.room.lines = max(1, b.Rect.H)
 		}
 	}
+	h.forget()
 	return h.room.lines
 }
 
 // Draw is for page.Page.
 func (h *Host) Draw(c page.Canvas, s page.Snapshot) {
+	area := value.Rect{X: c.Area.X, Y: c.Area.Y, W: c.Area.W, H: c.Area.H}
+	fresh := h.size == (value.Size{})
+	if fresh {
+		h.size = area.Size()
+	}
 	if h.spec.Stamp == nil {
 		h.Refresh(s)
 	}
-	area := value.Rect{X: c.Area.X, Y: c.Area.Y, W: c.Area.W, H: c.Area.H}
-	if h.size == (value.Size{}) {
-		h.size = area.Size()
+	if fresh {
 		h.settle()
+	}
+	if !c.Live { // no row is active while the keys go to something over the page
+		h.resting = true
+		h.arrange()
+		defer func() { h.resting = false; h.arrange() }()
 	}
 	if h.theme.ID == "" || h.palette != c.Palette {
 		h.palette, h.theme = c.Palette, themeOf(c.Palette)
@@ -327,16 +396,57 @@ func (h *Host) Draw(c page.Canvas, s page.Snapshot) {
 		screen.BlitLayer(layer, at, grid)
 	}
 	h.tellScreen(c, s, tree, height)
+	h.forget()
 }
 
-// Keep is for page.Keeper, with what the page itself wants to find again.
-func (h *Host) Keep(s page.Snapshot, own ...value.Field) value.Fields {
+// forget gives the memory of the last tree back for the next one.
+func (h *Host) forget() {
+	views.Reuse(h.views)
+	renderer.Reuse(h.draw)
+}
+
+// Area is where a canvas of the view stands on a page of the size of the last Settle.
+func (h *Host) Area(canvas string) (at value.Rect, ok bool) {
+	tree := h.draw.Layout(h.bind(h.size, 0, true), value.Rect{W: h.size.W, H: h.size.H}, h.theme, "")
+	for b := range tree.Boxes() {
+		if b.Canvas == canvas {
+			at, ok = b.Rect, true
+		}
+	}
+	h.forget()
+	return at, ok
+}
+
+// Place is where the cursor is, and Return goes there again.
+func (h *Host) Place(s page.Snapshot) list.Kept {
 	h.Refresh(s)
 	row := list.Kept{At: h.state.At, Top: h.state.Top}
 	if h.rows.Count() > 0 {
 		row.ID = string(h.state.Cursor)
 	}
-	out := append(value.Fields{{Name: "row", Value: asValue(row)}}, own...)
+	return row
+}
+
+func (h *Host) Return(to list.Kept, s page.Snapshot) {
+	h.read = false
+	h.Refresh(s)
+	h.state.At = max(0, to.At)
+	if to.ID != "" && h.data.has(to.ID) {
+		h.state.Cursor = value.NodeID(to.ID)
+	} else {
+		h.state.Cursor = ""
+	}
+	at := h.state.At
+	h.viewEnd = 0
+	h.arrange()
+	h.state.Top = max(0, max(0, to.Top)+h.state.At-at)
+	h.arrange()
+	h.stay = h.state.At
+}
+
+// Keep is for page.Keeper, with what the page itself wants to find again.
+func (h *Host) Keep(s page.Snapshot, own ...value.Field) value.Fields {
+	out := append(value.Fields{{Name: "row", Value: asValue(h.Place(s))}}, own...)
 	if len(h.state.Folded) > 0 {
 		var open []value.Field
 		for _, key := range h.state.Folded {
@@ -357,24 +467,12 @@ func (h *Host) Resume(raw json.RawMessage, s page.Snapshot) {
 		return
 	}
 	for key, open := range k.Open {
-		if open && !h.Open(key) {
+		if open && !slices.Contains(h.state.Folded, value.NodeID(key)) {
 			h.state.Folded = append(h.state.Folded, value.NodeID(key))
 		}
 	}
 	slices.Sort(h.state.Folded)
-	h.read = false
-	h.Refresh(s)
-	h.state.At = max(0, k.Row.At)
-	if k.Row.ID != "" && h.data.has(k.Row.ID) {
-		h.state.Cursor = value.NodeID(k.Row.ID)
-	} else {
-		h.state.Cursor = ""
-	}
-	at := h.state.At
-	h.viewEnd = 0
-	h.arrange()
-	h.state.Top = max(0, max(0, k.Row.Top)+h.state.At-at)
-	h.arrange()
+	h.Return(k.Row, s)
 }
 
 // recordOf is the domain record behind a node, for the shell.

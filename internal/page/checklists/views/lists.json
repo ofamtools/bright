@@ -1,0 +1,25 @@
+{"ID": "checklists.lists", "Shape": "page", "Sources": [{"Name": "rows", "From": "rows"}],
+ "Root": {"use": "box", "args": {"hit": "region", "hitID": "lists"}, "children": [
+   {"use": "rows", "args": {"tracks": [1, 1, "*"]}, "children": [
+     {"use": "box", "args": {"pad": [0, 1, 0, 1]}, "children": [{"use": "line", "children": [
+       {"use": "text", "when": "here && live", "args": {"text": "▸ ", "tone": "emerald", "weight": "bold"}},
+       {"use": "text", "args": {"prop": "head", "tone": {"here && live": "emerald", "": "dim"}, "weight": "bold"}}]}]},
+     {"use": "text", "args": {"text": "─", "tone": "border", "repeat": true}},
+     {"use": "box", "children": [
+       {"use": "rows", "when": "rows.empty", "args": {"tracks": [1, 1, 1], "pad": [0, 1, 0, 1]}, "children": [
+         {"use": "box"},
+         {"use": "text", "args": {"text": "No checklists yet.", "tone": "muted", "weight": "italic"}},
+         {"use": "text", "args": {"text": "Press N to create one.", "tone": "dim"}}]},
+       {"use": "list", "when": "!rows.empty", "args": {"of": "rows"}, "children": [
+         {"use": "grid", "each": "rows", "args": {"tracks": [1, 2, 2, "*", "auto", 1], "minH": 1, "hit": "list_row", "traits": ["record"], "fill": {"active": "focusBg", "chosen": "surface"}}, "children": [
+           {"use": "text", "args": {"text": {"active": "▌", "chosen": "▸"}, "tone": {"active": "focus", "": "emerald"}}},
+           {"use": "box", "children": [{"use": "star"}]},
+           {"use": "text", "args": {"text": "☑ ", "tone": "emerald", "weight": "bold"}},
+           {"use": "canvas", "args": {"name": "title",
+             "tone": {"active": "text", "unnamed": "muted", "starred": "amber", "": "text"},
+             "weight": {"active": "bold", "unnamed && chosen": "italic bold", "unnamed": "italic", "chosen": "bold", "starred": "bold"}}},
+           {"use": "line", "children": [
+             {"use": "text", "when": "!editing && meta", "args": {"text": " "}}, {"use": "text", "when": "!editing", "args": {"prop": "meta"}},
+             {"use": "text", "when": "editing && !live && meta", "args": {"text": " "}}, {"use": "text", "when": "editing && !live", "args": {"prop": "meta"}}]},
+           {"use": "box"}]}]}]}]},
+   {"use": "canvas", "args": {"name": "scroll"}}]}}

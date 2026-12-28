@@ -23,15 +23,30 @@ const (
 
 // ViewNode is one node of a tree that is ready to be laid out.
 type ViewNode struct {
-	ID         value.NodeID
+	ID         value.NodeID // its place in the view
+	Key        string       // of the row that the place is repeated for
 	Kind       NodeKind
 	Layout     Layout
 	Style      value.Style     // names of theme tokens, never colors
-	Traits     []value.TraitID // records, open to everyone
+	Traits     []value.TraitID // records, open to everyone; never changed
 	Scope      value.ScopeRef  // what keys, clicks and actions see here
 	ThemeScope string
 	Content    Payload
 	Children   []ViewNode
+}
+
+// Name tells a node from all others: its place, and the key of its row.
+func (n *ViewNode) Name() value.NodeID {
+	if n.Key == "" {
+		return n.ID
+	}
+	return n.ID + value.NodeID("#"+n.Key)
+}
+
+// Is compares the name without making it.
+func (n *ViewNode) Is(name value.NodeID) bool {
+	path, key := splitID(name)
+	return name != "" && string(n.ID) == path && n.Key == key
 }
 
 type Layout struct {
@@ -70,6 +85,17 @@ type Insets struct{ Top, Right, Bottom, Left int }
 type Payload interface{ payload() }
 
 type TextRuns struct{ Runs []TextRun }
+
+// RunsOf is the text of a leaf, and false for a node of another kind.
+func RunsOf(p Payload) ([]TextRun, bool) {
+	switch p := p.(type) {
+	case *TextRuns: // Bind makes many at once
+		return p.Runs, true
+	case TextRuns:
+		return p.Runs, true
+	}
+	return nil, false
+}
 
 // TextRun is a piece of one line, or of more when Wrap is set. One that is too long ends with "…", or is
 // just cut. One that repeats fills the line.

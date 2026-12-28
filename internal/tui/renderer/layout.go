@@ -5,18 +5,23 @@ import (
 	"bright/internal/tui/views"
 )
 
-func (cells) Measure(node views.ViewNode, avail value.Size, _ value.Theme) value.Size {
-	return measure(&node, avail)
+func (*cells) Measure(node views.ViewNode, avail value.Size, _ value.Theme) value.Size {
+	return new(layouter).measure(&node, avail)
 }
 
-func (cells) Layout(root views.ViewNode, viewport value.Rect, _ value.Theme, focus value.NodeID) LayoutTree {
-	l := layouter{viewport: viewport, focus: focus, boxes: make([]placed, 0, 256)}
-	return l.tree(&root)
+func (r *cells) Layout(root views.ViewNode, viewport value.Rect, _ value.Theme, focus value.NodeID) LayoutTree {
+	memory := r.boxes[:0]
+	if memory == nil {
+		memory = make([]placed, 0, 256)
+	}
+	l := layouter{viewport: viewport, focus: focus, boxes: memory}
+	r.boxes, r.lent = nil, l.all(&root)
+	return LayoutTree{boxes: r.lent, viewport: viewport}
 }
 
-func (l *layouter) tree(root *views.ViewNode) LayoutTree {
+func (l *layouter) all(root *views.ViewNode) []placed {
 	l.place(root, l.viewport, l.viewport, 0, "")
-	return LayoutTree{boxes: l.boxes, viewport: l.viewport}
+	return l.boxes
 }
 
 // frame is what padding and border take on each side.
@@ -40,14 +45,16 @@ func bounded(n, least, most int) int {
 }
 
 // measure is the size that a node wants in the room that there is.
-func measure(n *views.ViewNode, avail value.Size) value.Size {
-	in, l := frame(n), n.Layout
-	room := inside(value.Rect{W: bounded(avail.W, 0, l.MaxW), H: bounded(avail.H, 0, l.MaxH)}, in).Size()
+func (l *layouter) measure(n *views.ViewNode, avail value.Size) value.Size {
+	from := len(l.spots)
+	defer func() { l.spots = l.spots[:from] }()
+	in, own := frame(n), &n.Layout
+	room := inside(value.Rect{W: bounded(avail.W, 0, own.MaxW), H: bounded(avail.H, 0, own.MaxH)}, in).Size()
 	var s value.Size
 	switch n.Kind {
 	case views.Runs:
-		runs, _ := n.Content.(views.TextRuns)
-		s = textSize(runs.Runs, room.W)
+		runs, _ := views.RunsOf(n.Content)
+		s = textSize(runs, room.W)
 	case views.Input:
 		s = value.Size{W: room.W, H: 1}
 	case views.Terminal:
@@ -59,22 +66,21 @@ func measure(n *views.ViewNode, avail value.Size) value.Size {
 	case views.Overlay: // it takes no room of what is behind it
 		return s
 	case views.Grid:
-		s = gridSize(n, room)
+		s = l.gridSize(n, room)
 	case views.Wrap:
-		rows := wrapped(n, value.Rect{W: room.W, H: room.H})
-		for _, r := range rows {
+		for _, r := range l.wrapped(n, value.Rect{W: room.W, H: room.H}) {
 			s = value.Size{W: max(s.W, r.X+r.W), H: max(s.H, r.Y+r.H)}
 		}
 	case views.Box:
 		for i := range n.Children {
 			c := &n.Children[i]
-			s = grow(s, measure(c, room))
+			s = grow(s, l.measure(c, room))
 		}
 	default: // Stack and Scroll
-		s = stackSize(n, room)
+		s = l.stackSize(n, room)
 	}
 	s = value.Size{W: s.W + in.Left + in.Right, H: s.H + in.Top + in.Bottom}
-	return value.Size{W: bounded(s.W, l.MinW, l.MaxW), H: bounded(s.H, l.MinH, l.MaxH)}
+	return value.Size{W: bounded(s.W, own.MinW, own.MaxW), H: bounded(s.H, own.MinH, own.MaxH)}
 }
 
 func grow(a, b value.Size) value.Size { return value.Size{W: max(a.W, b.W), H: max(a.H, b.H)} }
@@ -90,11 +96,11 @@ func canvasSize(p views.Payload) (s value.Size) {
 	return s
 }
 
-func stackSize(n *views.ViewNode, room value.Size) (s value.Size) {
+func (l *layouter) stackSize(n *views.ViewNode, room value.Size) (s value.Size) {
 	sideways, left := n.Layout.Horizontal, room
 	for i := range n.Children {
 		c := &n.Children[i]
-		m := measure(c, left)
+		m := l.measure(c, left)
 		if sideways {
 			if m.W > 0 && s.W > 0 {
 				m.W += n.Layout.Gap
@@ -112,19 +118,19 @@ func stackSize(n *views.ViewNode, room value.Size) (s value.Size) {
 }
 
 // gridSize is what the tracks take together, and the most that a child wants across them.
-func gridSize(n *views.ViewNode, room value.Size) (s value.Size) {
-	for i, r := range gridRects(n, value.Rect{W: room.W, H: room.H}) {
+func (l *layouter) gridSize(n *views.ViewNode, room value.Size) (s value.Size) {
+	for i, r := range l.gridRects(n, value.Rect{W: room.W, H: room.H}) {
 		if n.Layout.Horizontal {
-			s = value.Size{W: max(s.W, r.X+r.W), H: max(s.H, measure(&n.Children[i], r.Size()).H)}
+			s = value.Size{W: max(s.W, r.X+r.W), H: max(s.H, l.measure(&n.Children[i], r.Size()).H)}
 		} else {
-			s = value.Size{W: max(s.W, measure(&n.Children[i], r.Size()).W), H: max(s.H, r.Y+r.H)}
+			s = value.Size{W: max(s.W, l.measure(&n.Children[i], r.Size()).W), H: max(s.H, r.Y+r.H)}
 		}
 	}
 	return s
 }
 
 // gridRects gives every child of a Grid its tracks. One without a size takes no gap either.
-func gridRects(n *views.ViewNode, r value.Rect) []value.Rect {
+func (l *layouter) gridRects(n *views.ViewNode, r value.Rect) []value.Rect {
 	long, across := r.H, r.W
 	if n.Layout.Horizontal {
 		long, across = r.W, r.H
@@ -135,7 +141,8 @@ func gridRects(n *views.ViewNode, r value.Rect) []value.Rect {
 			tracks = b.Tracks
 		}
 	}
-	sizes := make([]int, len(tracks))
+	var few [24]int
+	sizes := append(few[:0], make([]int, len(tracks))...)
 	used, shares := 0, 0
 	take := func(i, size int) {
 		sizes[i] = size
@@ -148,15 +155,15 @@ func gridRects(n *views.ViewNode, r value.Rect) []value.Rect {
 		case views.Fixed:
 			take(i, t.Size)
 		case views.Percent:
-			take(i, long*t.Size/100)
+			take(i, bounded(long*t.Size/100, t.Min, t.Max))
 		case views.Share:
 			shares += t.Size
 			used += n.Layout.Gap
 		case views.Content:
 			if c, ok := childAt(n, i); ok && n.Layout.Horizontal {
-				take(i, bounded(measure(c, value.Size{W: max(0, long-used), H: across}).W, t.Min, t.Max))
+				take(i, bounded(l.measure(c, value.Size{W: max(0, long-used), H: across}).W, t.Min, t.Max))
 			} else if ok {
-				take(i, bounded(measure(c, value.Size{W: across, H: max(0, long-used)}).H, t.Min, t.Max))
+				take(i, bounded(l.measure(c, value.Size{W: across, H: max(0, long-used)}).H, t.Min, t.Max))
 			}
 		}
 	}
@@ -167,8 +174,7 @@ func gridRects(n *views.ViewNode, r value.Rect) []value.Rect {
 			left, shares = left-sizes[i], shares-t.Size
 		}
 	}
-	out := make([]value.Rect, 0, len(n.Children))
-	at, track := 0, 0
+	at, track, from := 0, 0, len(l.spots)
 	for i := range n.Children {
 		c := &n.Children[i]
 		size, end := 0, min(len(sizes), track+max(1, c.Layout.Span))
@@ -182,15 +188,15 @@ func gridRects(n *views.ViewNode, r value.Rect) []value.Rect {
 			size += sizes[track]
 		}
 		if n.Layout.Horizontal {
-			out = append(out, value.Rect{X: r.X + at, Y: r.Y, W: size, H: r.H})
+			l.spots = append(l.spots, value.Rect{X: r.X + at, Y: r.Y, W: size, H: r.H})
 		} else {
-			out = append(out, value.Rect{X: r.X, Y: r.Y + at, W: r.W, H: size})
+			l.spots = append(l.spots, value.Rect{X: r.X, Y: r.Y + at, W: r.W, H: size})
 		}
 		if size > 0 {
 			at += size + n.Layout.Gap
 		}
 	}
-	return out
+	return l.spots[from:]
 }
 
 // childAt is the child that a track belongs to, when it has no other.
@@ -206,22 +212,22 @@ func childAt(n *views.ViewNode, track int) (*views.ViewNode, bool) {
 	return nil, false
 }
 
-func wrapped(n *views.ViewNode, r value.Rect) []value.Rect {
-	out := make([]value.Rect, len(n.Children))
-	x, y, high := 0, 0, 0
+func (l *layouter) wrapped(n *views.ViewNode, r value.Rect) []value.Rect {
+	x, y, high, from := 0, 0, 0, len(l.spots)
 	for i := range n.Children {
 		c := &n.Children[i]
-		s := measure(c, value.Size{W: r.W, H: r.H - y})
+		s := l.measure(c, value.Size{W: r.W, H: r.H - y})
 		if x > 0 && x+s.W > r.W {
 			x, y, high = 0, y+high, 0
 		}
-		out[i] = value.Rect{X: r.X + x, Y: r.Y + y, W: s.W, H: s.H}
+		l.spots = append(l.spots, value.Rect{X: r.X + x, Y: r.Y + y, W: s.W, H: s.H})
 		x, high = x+s.W+n.Layout.Gap, max(high, s.H)
 	}
-	return out
+	return l.spots[from:]
 }
 
 type layouter struct {
+	spots    []value.Rect // the places of children that are looked at now, as a stack
 	boxes    []placed
 	viewport value.Rect
 	focus    value.NodeID
@@ -240,56 +246,58 @@ func (l *layouter) place(n *views.ViewNode, r, clip value.Rect, z int, fill stri
 	if len(n.Children) == 0 || clip.Empty() {
 		return
 	}
+	from := len(l.spots)
 	for i, at := range l.rects(n, inside(r, frame(n))) {
 		l.place(&n.Children[i], at, clip, z, fill)
 	}
+	l.spots = l.spots[:from]
 }
 
 func (l *layouter) rects(n *views.ViewNode, r value.Rect) []value.Rect {
 	switch n.Kind {
 	case views.Grid:
-		return gridRects(n, r)
+		return l.gridRects(n, r)
 	case views.Wrap:
-		return wrapped(n, r)
+		return l.wrapped(n, r)
 	case views.Stack, views.Scroll:
 		return l.stacked(n, r)
 	}
-	out := make([]value.Rect, len(n.Children))
-	for i := range out {
-		out[i] = r
+	from := len(l.spots)
+	for range n.Children {
+		l.spots = append(l.spots, r)
 	}
-	return out
+	return l.spots[from:]
 }
 
 // stacked places children one after the other. A Scroll moves up as far as the node in focus needs.
 func (l *layouter) stacked(n *views.ViewNode, r value.Rect) []value.Rect {
-	out := make([]value.Rect, len(n.Children))
-	x, y := r.X, r.Y
+	x, y, from := r.X, r.Y, len(l.spots)
 	if win, ok := n.Content.(views.Window); ok {
 		y -= win.Top
 	}
 	for i := range n.Children {
 		c := &n.Children[i]
 		if n.Layout.Horizontal {
-			w := min(measure(c, value.Size{W: max(0, r.X+r.W-x), H: r.H}).W, max(0, r.X+r.W-x))
-			out[i] = value.Rect{X: x, Y: r.Y, W: w, H: r.H}
+			w := min(l.measure(c, value.Size{W: max(0, r.X+r.W-x), H: r.H}).W, max(0, r.X+r.W-x))
+			l.spots = append(l.spots, value.Rect{X: x, Y: r.Y, W: w, H: r.H})
 			if w > 0 {
 				x += w + n.Layout.Gap
 			}
 			continue
 		}
-		h := measure(c, r.Size()).H
-		out[i] = value.Rect{X: r.X, Y: y, W: r.W, H: h}
+		h := l.measure(c, r.Size()).H
+		l.spots = append(l.spots, value.Rect{X: r.X, Y: y, W: r.W, H: h})
 		if h > 0 {
 			y += h + n.Layout.Gap
 		}
 	}
+	out := l.spots[from:]
 	if n.Kind != views.Scroll || l.focus == "" {
 		return out
 	}
 	for i := range n.Children {
 		c := &n.Children[i]
-		if up := out[i].Y + out[i].H - (r.Y + r.H); c.ID == l.focus && up > 0 {
+		if up := out[i].Y + out[i].H - (r.Y + r.H); up > 0 && c.Is(l.focus) {
 			for j := range out {
 				out[j].Y -= up
 			}
@@ -303,7 +311,7 @@ func (l *layouter) overlay(n *views.ViewNode, z int) {
 	box := *n
 	box.Kind = views.Box
 	n = &box
-	s := measure(n, l.viewport.Size())
+	s := l.measure(n, l.viewport.Size())
 	s = value.Size{W: min(s.W, l.viewport.W), H: min(s.H, l.viewport.H)}
 	r := value.Rect{X: l.viewport.X + (l.viewport.W-s.W)/2, Y: l.viewport.Y + (l.viewport.H-s.H)/2, W: s.W, H: s.H}
 	l.place(n, r, l.viewport, z, n.Style.Fill)

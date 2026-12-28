@@ -157,13 +157,17 @@ func (c collection) height(n int, first bool) int {
 	return h
 }
 
-func (c collection) wrap(n, top int, partial bool) ItemPresenter {
+func (c *collection) wrap(n, top int, partial bool) ItemPresenter {
+	return row{c.data.Item(c.visible[n]), c, n, top, partial}
+}
+
+// facts are what only the collection knows about a row.
+func (c collection) facts(n, top int, partial bool) value.Facts {
 	i := c.visible[n]
-	ref := c.data.Ref(i)
-	facts := value.Facts{
-		flag("focused", n == c.at), flag("selected", slices.Contains(c.state.Selected, ref)),
+	facts := append(make(value.Facts, 0, 12),
+		flag("focused", n == c.at), flag("active", c.active(n)), flag("selected", len(c.state.Selected) > 0 && slices.Contains(c.state.Selected, c.data.Ref(i))),
 		flag("begins", c.begins(n) || n == top && c.shape.Sticky), flag("first", n == top), flag("partial", partial),
-	}
+	)
 	if c.tree {
 		child := false
 		if i+1 < c.data.Len() {
@@ -172,7 +176,10 @@ func (c collection) wrap(n, top int, partial bool) ItemPresenter {
 		}
 		facts = append(facts, value.Field{Name: "depth", Value: value.IntOf(c.depth(i))}, flag("hasChildren", child), flag("folded", !c.open(i)))
 	}
-	return row{c.data.Item(i), facts}
+	if c.shape.Tall.On {
+		facts = append(facts, value.Field{Name: "lines", Value: value.IntOf(c.lines(n))}, value.Field{Name: "space", Value: value.IntOf(c.space(n))})
+	}
+	return facts
 }
 
 func (c collection) LoadState() value.LoadState { return c.load }
@@ -183,6 +190,9 @@ func (c collection) Count() int                 { return len(c.visible) }
 func (c collection) Window(height int) (value.ScrollWindow, []ItemPresenter) {
 	if len(c.visible) == 0 || height <= 0 {
 		return value.ScrollWindow{Total: len(c.visible), After: len(c.visible)}, nil
+	}
+	if c.shape.Tall.On {
+		return c.tallWindow(height)
 	}
 	top := c.top(height)
 	var out []ItemPresenter
@@ -249,9 +259,11 @@ func (c collection) Transition(m value.UIMotion) (CollectionPresenter, []value.O
 	c.state = c.State()
 	switch m.Kind {
 	case value.MotionMove:
-		if m.Name == "section" {
+		switch {
+		case m.Name == "section":
 			c.at = c.bySections(m.By)
-		} else {
+		case m.Name == "lines" && c.nudge(m.By, m.Height):
+		default:
 			c.at = c.clamp(c.at + m.By)
 		}
 		c.state = c.State()
@@ -271,7 +283,11 @@ func (c collection) Transition(m value.UIMotion) (CollectionPresenter, []value.O
 		c.state.Sort, c.state.Column = []value.Order{{Property: m.Name, Descending: down}}, m.Name
 		c.arrange()
 	}
-	if m.Height > 0 && len(c.visible) > 0 {
+	switch {
+	case m.Height <= 0 || len(c.visible) == 0:
+	case c.shape.Tall.On:
+		c.settle(m.Height)
+	default:
 		c.state.Top = c.top(m.Height)
 	}
 	return c, nil, nil
