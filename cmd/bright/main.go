@@ -26,6 +26,7 @@ import (
 	"bright/internal/scheduler"
 	"bright/internal/setup"
 	"bright/internal/store"
+	"bright/internal/web"
 )
 
 func main() {
@@ -34,6 +35,9 @@ func main() {
 		agenthook.Run(os.Args[2:], os.Stdin, os.Getenv)
 		return
 	}
+	// Here and not in run, so that tests that call run never open anything on the real machine.
+	dispatch.AllowExec()
+	web.AllowExec()
 	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintf(os.Stderr, "bright: %v\n", err)
 		os.Exit(1)

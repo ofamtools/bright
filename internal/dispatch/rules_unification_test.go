@@ -234,3 +234,35 @@ func TestRulesUnificationBeforeRuleBlocksMutation(t *testing.T) {
 		t.Fatalf("page.summary mutated despite blocking before-rule: got %q, want %q", got, "v1")
 	}
 }
+
+func TestLinkAttachTaskStopsAtABlockingRule(t *testing.T) {
+	ctx := context.Background()
+	st, d := newRulesTestDispatcher(t)
+	for _, r := range []struct {
+		kind, id string
+		props    map[string]any
+	}{
+		{"task", "t-1", map[string]any{"title": "Target"}},
+		{"link", "lnk-locked", map[string]any{"title": "Locked", "url": "https://example.com"}},
+		{"rule", "rule-block", map[string]any{
+			"title": "Block attaching", "enabled": true, "targetKind": "link", "property": "taskId", "toValue": "t-1",
+			"phase": domain.RulePhaseBefore, "stopOnError": true,
+			"action": "task.add_subtask", "actionArgs": map[string]any{"id": "gone", "title": "x"},
+		}},
+	} {
+		if _, err := st.Create(ctx, r.kind, r.id, r.props); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if _, err := d.Execute(ctx, "link.attach_task", map[string]any{"id": "lnk-locked", "taskId": "t-1"}); err == nil {
+		t.Fatal("expected the before-rule to block link.attach_task")
+	}
+	rels, err := st.Related(ctx, domain.Ref{Kind: "link", ID: "lnk-locked"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rels) != 0 {
+		t.Fatalf("a blocked link.attach_task left relations: %+v", rels)
+	}
+}

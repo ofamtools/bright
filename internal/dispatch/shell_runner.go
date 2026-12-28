@@ -25,8 +25,6 @@ const (
 	ShellOutputPromptSave   = "prompt_save"
 
 	SettingShellDefaultOutputMode = "shell.default_output_mode"
-
-	defaultShellExecTimeout = 30 * time.Second
 )
 
 // ShellExecResult is the immutable output of a non-interactive shell command execution.

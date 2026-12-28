@@ -271,7 +271,10 @@ func TestCLIActionRunModesCaptureSnippetInteractiveAndDisabled(t *testing.T) {
 		t.Fatalf("unexpected capture data: %+v", data)
 	}
 
-	// 2. snippet mode persists a linked snippet record.
+	// 2. snippet mode persists a linked snippet record, and a % in the title stays as it is.
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "cli_action", ID: "cli-greet"}, "title", "Greet 100% %s"); err != nil {
+		t.Fatal(err)
+	}
 	snipRes, err := disp.Execute(ctx, "cli_action.run", map[string]any{
 		"id":         "cli-greet",
 		"outputMode": "snippet",
@@ -284,6 +287,9 @@ func TestCLIActionRunModesCaptureSnippetInteractiveAndDisabled(t *testing.T) {
 	snipID, _ := snipData["snippetId"].(string)
 	if snipID == "" {
 		t.Fatalf("expected snippetId in snippet mode response: %+v", snipData)
+	}
+	if want := "Ran Greet 100% %s (exit 0) -> snippet:" + snipID; snipRes.Message != want {
+		t.Fatalf("snippet message = %q, want %q", snipRes.Message, want)
 	}
 	snipRec, err := st.Get(ctx, domain.Ref{Kind: "snippet", ID: snipID})
 	if err != nil {

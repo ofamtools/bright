@@ -353,7 +353,7 @@ type extensionRunPlan struct {
 	timeout                                                         time.Duration
 	data                                                            map[string]any
 	meta                                                            map[string]any
-	snippetMsgFmt                                                   string
+	snippetLabel                                                    string
 	okMsgPrefix                                                     string
 }
 
@@ -410,7 +410,7 @@ func (d *Dispatcher) executeExtensionPlan(ctx context.Context, p extensionRunPla
 		p.meta["snippetId"] = snippetRec.ID
 		return Result{
 			ActionID: p.actionID,
-			Message:  fmt.Sprintf(p.snippetMsgFmt, execRes.ExitCode, snippetRec.Ref()),
+			Message:  fmt.Sprintf("Ran %s (exit %d) -> %s", p.snippetLabel, execRes.ExitCode, snippetRec.Ref()),
 			Done:     p.data,
 			Meta:     p.meta,
 		}, nil
@@ -485,7 +485,7 @@ func (d *Dispatcher) handleExtensionRun(ctx context.Context, args map[string]any
 		interactiveCmd: fmt.Sprintf("%s %s %s", ShellQuote(binExec), ShellQuote(execAction), ShellQuote(argsJSON)),
 		errPrefix:      fmt.Sprintf("extension %s action %q", extSpec.Binary, execAction),
 		okMsgPrefix:    fmt.Sprintf("%s %s", extSpec.Binary, execAction),
-		snippetMsgFmt:  fmt.Sprintf("Ran %s.%s (exit %%d) -> %%s", extSpec.Name, execAction),
+		snippetLabel:   extSpec.Name + "." + execAction,
 		timeout:        resolveTimeoutArg(args, 0),
 		execReq: ExtensionExecRequest{
 			Binary: binExec, Args: []string{execAction, argsJSON}, Cwd: cwd, Stdin: argsJSON,
@@ -525,13 +525,13 @@ func (d *Dispatcher) handleCLIActionRun(ctx context.Context, args map[string]any
 		actionID: "cli_action.run", outputMode: outputMode, cwd: cwd, cwdSource: cwdSource,
 		paneID: paneID, taskID: taskID, projectID: projectID, sourceRef: rec.Ref(),
 		title: spec.Title, snippetCmd: expandedCmd, interactiveCmd: expandedCmd,
-		errPrefix:     fmt.Sprintf("cli_action %q", spec.ActionID),
-		okMsgPrefix:   spec.Title,
-		snippetMsgFmt: fmt.Sprintf("Ran %s (exit %%d) -> %%s", spec.Title),
-		timeout:       resolveTimeoutArg(args, spec.TimeoutSeconds),
-		execReq:       ExtensionExecRequest{Command: expandedCmd, Cwd: cwd, Env: map[string]string{"BRIGHT_CLI_ACTION_ID": spec.ActionID}},
-		data:          map[string]any{"id": rec.ID, "actionId": spec.ActionID, "title": spec.Title, "command": spec.Command, "expandedCommand": expandedCmd},
-		meta:          map[string]any{"cliActionId": rec.ID, "actionId": spec.ActionID, "expandedCommand": expandedCmd},
+		errPrefix:    fmt.Sprintf("cli_action %q", spec.ActionID),
+		okMsgPrefix:  spec.Title,
+		snippetLabel: spec.Title,
+		timeout:      resolveTimeoutArg(args, spec.TimeoutSeconds),
+		execReq:      ExtensionExecRequest{Command: expandedCmd, Cwd: cwd, Env: map[string]string{"BRIGHT_CLI_ACTION_ID": spec.ActionID}},
+		data:         map[string]any{"id": rec.ID, "actionId": spec.ActionID, "title": spec.Title, "command": spec.Command, "expandedCommand": expandedCmd},
+		meta:         map[string]any{"cliActionId": rec.ID, "actionId": spec.ActionID, "expandedCommand": expandedCmd},
 	})
 }
 

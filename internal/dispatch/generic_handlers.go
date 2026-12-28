@@ -336,7 +336,7 @@ func (d *Dispatcher) execLinkPropAction(ctx context.Context, actionID string, sp
 	}
 	ref := domain.Ref{Kind: spec.kind, ID: id}
 	rec, err := d.setPropertyWithRules(ctx, ref, spec.prop, targetID)
-	if err != nil && !spec.returnRel {
+	if err != nil {
 		return Result{}, err
 	}
 	targetRef := domain.Ref{Kind: spec.targetKind, ID: targetID}

@@ -203,12 +203,14 @@ func ParseAppSendArgs(args map[string]any) ([]keymap.Key, error) {
 	return keymap.ParseKeySequence(tokens, text)
 }
 
-var noExecDefault atomic.Bool
+var execAllowed atomic.Bool
 
-// SetNoExecDefault configures whether external OS commands are suppressed when BRIGHT_NO_EXEC is unset.
-func SetNoExecDefault(v bool) { noExecDefault.Store(v) }
+// AllowExec lets this process run external OS commands. Only main of cmd/bright calls it, so
+// the tests of every package leave the real machine alone.
+func AllowExec() { execAllowed.Store(true) }
 
-// noExec reports whether external OS commands (open/xdg-open/gh) must be suppressed.
+// noExec reports whether external OS commands (open/xdg-open/gh) must be suppressed:
+// BRIGHT_NO_EXEC decides with 1 or 0, and without it only a process that called AllowExec may.
 func noExec() bool {
 	switch strings.TrimSpace(os.Getenv("BRIGHT_NO_EXEC")) {
 	case "1":
@@ -216,7 +218,7 @@ func noExec() bool {
 	case "0":
 		return false
 	}
-	return noExecDefault.Load()
+	return !execAllowed.Load()
 }
 
 func openOSAsync(target string) {

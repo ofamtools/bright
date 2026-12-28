@@ -538,7 +538,7 @@ func shiftDescendantLevels(ctx context.Context, st *store.Store, rootID string, 
 func (d *Dispatcher) createTaskRecord(ctx context.Context, parentID string, requireParent bool, args map[string]any) (domain.Record, error) {
 	level := 1
 	var parent domain.Record
-	if parentID != "" {
+	if parentID != "" || requireParent {
 		p, err := d.store.Get(ctx, domain.Ref{Kind: "task", ID: parentID})
 		if err != nil {
 			if requireParent {

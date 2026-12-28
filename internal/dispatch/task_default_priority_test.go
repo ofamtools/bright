@@ -130,3 +130,22 @@ func TestTaskDefaultPriorityIsP2(t *testing.T) {
 		t.Fatal("task.assign did not create expected task")
 	}
 }
+
+func TestAddSubtaskNeedsAParent(t *testing.T) {
+	ctx := context.Background()
+	disp, st := newProjectTestDispatcher(t)
+	before, err := st.List(ctx, domain.Query{Kind: "task"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := disp.Execute(ctx, "task.add_subtask", map[string]any{"title": "Orphan"}); err == nil {
+		t.Fatal("task.add_subtask without id must fail")
+	}
+	after, err := st.List(ctx, domain.Query{Kind: "task"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(after) != len(before) {
+		t.Fatalf("task.add_subtask without id made a task: %d, want %d", len(after), len(before))
+	}
+}
