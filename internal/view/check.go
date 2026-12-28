@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"bright/internal/domain"
+	"bright/internal/view/nearest"
 )
 
 // Library is what a layout is checked against.
@@ -177,7 +178,7 @@ func (c *checker) walk(i int, here scope) {
 	n := c.all[i].node
 	for _, k := range slices.Sorted(maps.Keys(n)) {
 		if !slices.Contains(nodeKeys, k) {
-			c.wrong(i, "a slot has no %q. %s", k, possible(k, nodeKeys))
+			c.wrong(i, "a slot has no %q. %s", k, nearest.Possible(k, nodeKeys))
 		}
 	}
 	for _, k := range []string{"name", "show", "text", "use", "when"} {
@@ -213,7 +214,7 @@ func (c *checker) walk(i int, here scope) {
 	case show == "" && n["parts"] == nil && n["value"] == nil && n["text"] == nil:
 		c.wrong(i, "it shows nothing: give it a value, a text, parts, or a view to use")
 	case show != "" && !slices.Contains(components, show):
-		c.wrong(i, "unknown component %q. %s", show, possible(show, components))
+		c.wrong(i, "unknown component %q. %s", show, nearest.Possible(show, components))
 	}
 	for j, p := range parts {
 		if _, ok := p.(map[string]any); !ok {
@@ -256,7 +257,7 @@ func (c *checker) each(i int, raw any, here scope) (item, title scope) {
 	}
 	if of, _ := each["of"].(string); of != "" {
 		if !slices.Contains(sources, of) {
-			c.wrong(i, "each cannot list %q. %s Or a query, such as {\"kind\": \"task\"}", of, possible(of, sources))
+			c.wrong(i, "each cannot list %q. %s Or a query, such as {\"kind\": \"task\"}", of, nearest.Possible(of, sources))
 			return scope{}, here
 		}
 		o := offers[of]
@@ -275,7 +276,7 @@ func (c *checker) each(i int, raw any, here scope) (item, title scope) {
 		return scope{}, here
 	}
 	if q.Kind == "" {
-		c.wrong(i, `each needs {"of": ...} or a kind. %s`, possible("", sources))
+		c.wrong(i, `each needs {"of": ...} or a kind. %s`, nearest.Possible("", sources))
 		return scope{}, here
 	}
 	item = scope{kinds: []string{q.Kind}}
@@ -283,7 +284,7 @@ func (c *checker) each(i int, raw any, here scope) (item, title scope) {
 		return scope{}, here
 	}
 	if c.schemas[q.Kind].Kind == "" && !c.lib.Holds(item.kinds, "") {
-		c.wrong(i, "there is no noun %q. %s", q.Kind, possible(q.Kind, slices.Collect(maps.Keys(c.schemas))))
+		c.wrong(i, "there is no noun %q. %s", q.Kind, nearest.Possible(q.Kind, slices.Collect(maps.Keys(c.schemas))))
 		return scope{}, here
 	}
 	for _, prop := range slices.Sorted(maps.Keys(q.Filters)) {
@@ -303,7 +304,7 @@ func (c *checker) each(i int, raw any, here scope) (item, title scope) {
 // use follows the views that a view draws, to see that they are there and end.
 func (c *checker) use(i int, id string) {
 	if _, ok := c.lib.View(id); !ok && id != c.id {
-		c.wrong(i, "there is no view %q. %s", id, possible(id, c.lib.ViewIDs()))
+		c.wrong(i, "there is no view %q. %s", id, nearest.Possible(id, c.lib.ViewIDs()))
 		return
 	}
 	var circle func(id string, open []string) []string
@@ -406,7 +407,7 @@ func (c *checker) path(i int, p string, s scope) {
 		to := c.targets(kinds, name)
 		if len(to) == 0 {
 			if c.prop(i, name, kinds) {
-				c.wrong(i, "%q leads nowhere: %s is not a reference. %s", p, name, possible(name, c.references(kinds)))
+				c.wrong(i, "%q leads nowhere: %s is not a reference. %s", p, name, nearest.Possible(name, c.references(kinds)))
 			}
 			return
 		}
@@ -430,7 +431,7 @@ func (c *checker) at(i int, name string, s scope, here []string) {
 		}
 	}
 	if len(where) == 0 && name != "count" {
-		c.wrong(i, "there is no @%s. %s", name, possible("@"+name, atNames(append(all, "count"))))
+		c.wrong(i, "there is no @%s. %s", name, nearest.Possible("@"+name, atNames(append(all, "count"))))
 		return
 	}
 	if name == "count" {
@@ -468,7 +469,7 @@ func (c *checker) prop(i int, name string, kinds []string) bool {
 	if strings.ContainsAny(name, " {}") {
 		hint = " For words of your own, or several properties in one line, use text."
 	}
-	c.wrong(i, "unknown property %q of %s.%s %s", name, of, hint, possible(name, c.properties(kinds)))
+	c.wrong(i, "unknown property %q of %s.%s %s", name, of, hint, nearest.Possible(name, c.properties(kinds)))
 	return false
 }
 
@@ -549,12 +550,12 @@ func (c *checker) style(i int, raw any, s scope) {
 		text, _ := v.(string)
 		switch {
 		case !slices.Contains(styleKeys, k):
-			c.wrong(i, "style has no %q. %s", k, possible(k, styleKeys))
+			c.wrong(i, "style has no %q. %s", k, nearest.Possible(k, styleKeys))
 		case k == "color" && strings.Contains(text, "{"):
 			c.text(i, text, s)
 		case k == "color":
 			if _, isStatus := domain.LookupStatusIndicator(text); !isStatus && !slices.Contains(colours, strings.ToLower(text)) {
-				c.wrong(i, "unknown colour %q. %s", cmp.Or(text, fmt.Sprint(v)), possible(text, colours))
+				c.wrong(i, "unknown colour %q. %s", cmp.Or(text, fmt.Sprint(v)), nearest.Possible(text, colours))
 			}
 		case k == "align":
 			if text != "left" && text != "right" {
@@ -592,7 +593,7 @@ func (c *checker) keys(i int, raw any) {
 			id, _ = m["action"].(string)
 		}
 		if actions := c.lib.Actions(); !slices.Contains(actions, id) {
-			c.wrong(i, "there is no action %q. %s", id, possible(id, actions))
+			c.wrong(i, "there is no action %q. %s", id, nearest.Possible(id, actions))
 		}
 	}
 }
