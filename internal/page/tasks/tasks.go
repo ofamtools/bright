@@ -141,6 +141,9 @@ func CloseModal() page.Intent { return page.Command{Name: "close"} }
 // HubAction dispatches a task.hub_* catalog action to the Tasks page.
 func HubAction(actionID, arg string) page.Intent { return page.Command{Name: actionID, Arg: arg} }
 
+// FlipCard turns the focused thread card over: its summary, or all its turns.
+func FlipCard(turnID string) page.Intent { return page.Command{Name: "flip_card", Arg: turnID} }
+
 // FocusHub focuses the Hub on the given tab index (0=overview..4=thread).
 func FocusHub(tab int) page.Intent { return page.Command{Name: "focus_hub", N: tab} }
 
@@ -171,7 +174,7 @@ func pageKeys() []page.Key {
 		{Name: ">", Mode: "normal", When: "hubFocus && paged", Intent: page.Command{Name: "task.hub_page", Arg: "next"}},
 		{Name: "<", Mode: "normal", When: "hubFocus && paged", Intent: page.Command{Name: "task.hub_page", Arg: "prev"}},
 		{Name: "=", Mode: "normal", When: "hubFocus && paged", Intent: page.Command{Name: "task.hub_page"}},
-		{Name: "f", Mode: "normal", When: "threads && !dockFocus", Intent: page.Command{Name: "task.hub_filter_threads"}},
+		{Name: "f", Mode: "normal", When: "threads && !dockFocus && !onCard", Intent: page.Command{Name: "task.hub_filter_threads"}},
 		{Name: "f", Mode: "normal", When: "artifacts && !dockFocus", Intent: page.Command{Name: "task.hub_filter_artifacts", Arg: "next"}},
 		{Name: "F", Mode: "normal", When: "artifacts && !dockFocus", Intent: page.Command{Name: "task.hub_filter_artifacts", Arg: "prev"}},
 		{Name: "v", Mode: "normal", When: "hubFocus && lanes && !dockFocus", Intent: page.Command{Name: "task.hub_cycle_lane_scope"}},
@@ -415,6 +418,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 			if len(rows) > 0 && !paneFilterOn {
 				f.Focused = rows[hubAt]
 				f.View = p.viewOf(f.Focused, s)
+				if p.onThreadCard(f.Focused, s) {
+					extra["onCard"] = "true"
+				}
 			}
 		} else {
 			extra["hubAtTop"] = "true"
@@ -637,6 +643,11 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		p.focusHubRow(0)
 	case "hub_activate":
 		return p.activateHubRow(s)
+	case "flip_card":
+		if r := p.Facts(s).Focused; r.Kind == "turn" && r.ID == c.Arg {
+			return p.toggleHubRow(r)
+		}
+		return []page.Effect{page.Status{Text: "Put the cursor on that thread first (g h t)"}}
 	case "hub_expand":
 		return p.expandHubRow(s)
 	case "toggle_today":

@@ -508,6 +508,10 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		if !ok || rec.Kind != "turn" {
 			return dispatch.Result{}, true, fmt.Errorf("no focused turn")
 		}
+		if a.ui.onPage(pageTasks) {
+			a.tell(pageTasks, tasks.FlipCard(rec.ID)) // the page says which view it shows
+			return dispatch.Result{}, true, nil
+		}
 		a.tell(pageFeed, feed.CycleCardView(rec))
 		return dispatch.Result{Message: "Card view -> " + a.feedFacts().Extra["lastLabel"]}, true, nil
 	case "turn.toggle_replies", "summary.toggle_replies":

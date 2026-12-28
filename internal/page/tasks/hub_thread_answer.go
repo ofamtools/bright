@@ -26,7 +26,7 @@ const (
 // squares under a task. It is "" for a row that no view draws.
 func (p *Page) viewOf(rec domain.Record, s page.Snapshot) string {
 	switch {
-	case rec.Kind == "turn" && p.hubTab == threadTab && threadCardsEnabled(s):
+	case p.onThreadCard(rec, s):
 		if p.expanded[rec.Ref()] {
 			return p.index.chosenView(rec, "open", turnOpenView, s)
 		}
@@ -37,6 +37,11 @@ func (p *Page) viewOf(rec domain.Record, s page.Snapshot) string {
 		}
 	}
 	return ""
+}
+
+// onThreadCard reports whether a row is a card of the Threads tab.
+func (p *Page) onThreadCard(rec domain.Record, s page.Snapshot) bool {
+	return rec.Kind == "turn" && p.hubTab == threadTab && threadCardsEnabled(s)
 }
 
 func (m *hubMemo) chosenView(rec domain.Record, shape, fallback string, s page.Snapshot) string {
