@@ -1,9 +1,11 @@
 package scheduler
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -218,6 +220,12 @@ func (e *Engine) tickSchedules(ctx context.Context, now time.Time) (changed bool
 		}
 		due := false
 		if nextStr := sc.StringProp("nextRunAt"); nextStr == "" {
+			if next, ok := NextDailyAt(sc.StringProp("atTime"), now); ok {
+				_, _ = e.store.SetProperty(ctx, sc.Ref(), "nextRunAt", next.Format(time.RFC3339))
+				nextDelay = min(nextDelay, max(time.Millisecond, next.Sub(now)))
+				changed = true
+				continue
+			}
 			due = true
 		} else if t, err := time.Parse(time.RFC3339, nextStr); err == nil {
 			if !now.Before(t) {
@@ -232,11 +240,7 @@ func (e *Engine) tickSchedules(ctx context.Context, now time.Time) (changed bool
 		e.FireSchedule(ctx, sc, now)
 		changed = true
 		if maxRuns == 0 || runCount+1 < maxRuns {
-			interval := sc.IntProp("everySeconds")
-			if interval <= 0 {
-				interval = 300
-			}
-			nextDelay = min(nextDelay, time.Duration(interval)*time.Second)
+			nextDelay = min(nextDelay, max(time.Millisecond, nextRunAt(sc, now).Sub(now)))
 		}
 	}
 	return changed, nextDelay
@@ -271,10 +275,6 @@ func (e *Engine) FireSchedule(ctx context.Context, sc domain.Record, now time.Ti
 	setDefault("id", sc.StringProp("paneId"))
 
 	_, execErr := e.invoke(domain.WithOrigin(ctx, "Schedule: "+sc.Title()), action, args)
-	intervalSec := sc.IntProp("everySeconds")
-	if intervalSec <= 0 {
-		intervalSec = 300
-	}
 	runCount, maxRuns := sc.IntProp("runCount")+1, sc.IntProp("maxRuns")
 	enabled := sc.BoolProp("enabled") && (maxRuns <= 0 || runCount < maxRuns)
 	lastStatus := "ok"
@@ -285,10 +285,33 @@ func (e *Engine) FireSchedule(ctx context.Context, sc domain.Record, now time.Ti
 		"runCount":   runCount,
 		"enabled":    enabled,
 		"lastRunAt":  now.UTC().Format(time.RFC3339),
-		"nextRunAt":  now.UTC().Add(time.Duration(intervalSec) * time.Second).Format(time.RFC3339),
+		"nextRunAt":  nextRunAt(sc, now).Format(time.RFC3339),
 		"lastStatus": lastStatus,
 	})
 	return lastStatus, execErr
+}
+
+// NextDailyAt computes the next occurrence of local wall-clock HH:MM strictly after now, in UTC.
+func NextDailyAt(atTime string, now time.Time) (time.Time, bool) {
+	hStr, mStr, ok := strings.Cut(strings.TrimSpace(atTime), ":")
+	h, e1 := strconv.Atoi(hStr)
+	m, e2 := strconv.Atoi(mStr)
+	if !ok || e1 != nil || e2 != nil || h < 0 || h > 23 || m < 0 || m > 59 {
+		return time.Time{}, false
+	}
+	loc := now.Local()
+	cand := time.Date(loc.Year(), loc.Month(), loc.Day(), h, m, 0, 0, loc.Location())
+	if !cand.After(loc) {
+		cand = time.Date(loc.Year(), loc.Month(), loc.Day()+1, h, m, 0, 0, loc.Location())
+	}
+	return cand.UTC(), true
+}
+
+func nextRunAt(sc domain.Record, now time.Time) time.Time {
+	if t, ok := NextDailyAt(sc.StringProp("atTime"), now); ok {
+		return t
+	}
+	return now.UTC().Add(time.Duration(cmp.Or(max(0, sc.IntProp("everySeconds")), 300)) * time.Second)
 }
 
 func (e *Engine) invoke(ctx context.Context, actionID string, args map[string]any) (any, error) {

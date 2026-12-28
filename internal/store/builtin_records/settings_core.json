@@ -69,6 +69,48 @@
       "value": "ctrl+a",
       "valueType": "enum"
     },
+    "panes.nightly_archive_enabled": {
+      "category": "agents",
+      "description": "Automatically shut down and archive done panes on the nightly schedule.",
+      "title": "Nightly Pane Auto-Archive",
+      "value": true,
+      "valueType": "bool"
+    },
+    "panes.nightly_archive_idle_minutes": {
+      "category": "agents",
+      "description": "Minimum idle minutes since last work, hook, or output before a pane is eligible for nightly archive.",
+      "title": "Nightly Archive Idle Minutes",
+      "value": 30,
+      "valueType": "int"
+    },
+    "panes.nightly_archive_include_shells": {
+      "category": "agents",
+      "description": "Also close and archive idle plain shell panes during nightly archive.",
+      "title": "Nightly Archive Include Shells",
+      "value": false,
+      "valueType": "bool"
+    },
+    "panes.nightly_archive_keep_pinned": {
+      "category": "agents",
+      "description": "Keep pinned panes open during nightly archive.",
+      "title": "Nightly Archive Keep Pinned Panes",
+      "value": true,
+      "valueType": "bool"
+    },
+    "panes.nightly_archive_time": {
+      "category": "agents",
+      "description": "Local wall-clock time (HH:MM, 24-hour) for the nightly pane archive schedule.",
+      "title": "Nightly Archive Time (HH:MM)",
+      "value": "04:00",
+      "valueType": "string"
+    },
+    "panes.nightly_daily_report": {
+      "category": "agents",
+      "description": "Generate the Daily Sessions Markdown report page when nightly archive runs.",
+      "title": "Nightly Daily Sessions Report",
+      "value": true,
+      "valueType": "bool"
+    },
     "pipeline.auto_worktree": {
       "category": "pipelines",
       "description": "Automatically isolate pipeline runs into a git worktree when not already running inside one.",

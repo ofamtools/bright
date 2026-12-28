@@ -508,6 +508,18 @@
           "type": "text"
         },
         {
+          "name": "sessionId",
+          "type": "string"
+        },
+        {
+          "name": "transcriptPath",
+          "type": "file"
+        },
+        {
+          "name": "summarizedAt",
+          "type": "string"
+        },
+        {
           "name": "sweptDate",
           "type": "string"
         },
@@ -1868,6 +1880,11 @@
           "name": "everySeconds",
           "type": "int",
           "default": 300
+        },
+        {
+          "name": "atTime",
+          "type": "string",
+          "description": "Optional daily local wall-clock time (HH:MM, 24-hour)."
         },
         {
           "name": "maxRuns",

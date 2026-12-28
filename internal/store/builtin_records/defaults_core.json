@@ -77,6 +77,18 @@
         "nextRunAt": "{{in 5m}}",
         "runCount": 0,
         "title": "Today Progress & Turn Sweep"
+      },
+      "sched-nightly-pane-archive": {
+        "action": "pane.archive_done",
+        "atTime": "04:00",
+        "description": "Nightly shuts down and archives panes that are done working and generates the Daily Sessions report.",
+        "enabled": true,
+        "everySeconds": 86400,
+        "kind": "loop",
+        "lastStatus": "ready",
+        "maxRuns": 0,
+        "runCount": 0,
+        "title": "Nightly Pane Archive & Daily Report"
       }
     },
     "prompt": {

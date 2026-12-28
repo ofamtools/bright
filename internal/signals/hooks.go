@@ -98,6 +98,12 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 		if taskID != "" && (!hasExistingPane || strings.TrimSpace(existingPane.StringProp("taskId")) == "") {
 			paneProps["taskId"] = taskID
 		}
+		if ev.SessionID != "" {
+			paneProps["sessionId"] = strings.TrimSpace(ev.SessionID)
+		}
+		if ev.TranscriptPath != "" {
+			paneProps["transcriptPath"] = strings.TrimSpace(ev.TranscriptPath)
+		}
 		_, _ = e.store.Upsert(ctx, "pane", paneID, paneProps)
 	}
 

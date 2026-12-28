@@ -101,6 +101,7 @@ func (e *Extractor) settle(ctx context.Context, paneID string, end *ending) {
 		switch wentOn := err == nil && x.Done() && !beforeItWentOn(tr, x); {
 		case wentOn, open && err == nil && x.Done() && (over || quiet):
 			patch = found.Pointer()
+			e.mirrorPaneSession(ctx, paneID, patch)
 			session := patch["sessionId"].(string)
 			owners.note(session, x.ID(), tr.ID)
 			if id := owners.of(tr, session, x); id == "" {
@@ -136,6 +137,23 @@ func (e *Extractor) settle(ctx context.Context, paneID string, end *ending) {
 		}
 		if now, err := e.patchTurn(ctx, tr, patch); err == nil {
 			owners.changed(now)
+		}
+	}
+}
+
+func (e *Extractor) mirrorPaneSession(ctx context.Context, paneID string, ptr map[string]any) {
+	if e.store == nil || paneID == "" {
+		return
+	}
+	if pane, err := e.store.Get(ctx, domain.Ref{Kind: "pane", ID: paneID}); err == nil {
+		patch := map[string]any{}
+		for _, k := range []string{"sessionId", "transcriptPath"} {
+			if v, _ := ptr[k].(string); strings.TrimSpace(v) != "" && pane.StringProp(k) != strings.TrimSpace(v) {
+				patch[k] = strings.TrimSpace(v)
+			}
+		}
+		if len(patch) > 0 {
+			_, _ = e.store.Patch(ctx, pane.Ref(), patch)
 		}
 	}
 }
@@ -219,22 +237,17 @@ func (e *Extractor) CloseSupersededOpenScreenTurns(ctx context.Context, paneID, 
 		return
 	}
 	for _, tr := range turns {
-		if tr.StringProp(domain.TextStateProp) != domain.TextOpen || domain.PromptFromAgent(tr) {
+		if tr.StringProp(domain.TextStateProp) != domain.TextOpen || domain.PromptFromAgent(tr) || transcript.Saves(tr.StringProp("harness")) {
 			continue
 		}
-		if last, ok := newest[tr.StringProp("paneId")]; !ok || last.ID == tr.ID {
-			continue
+		if last, ok := newest[tr.StringProp("paneId")]; ok && last.ID != tr.ID {
+			_ = e.store.CorrectStatus(ctx, tr, domain.TextStateProp, domain.TextScreen)
 		}
-		if transcript.Saves(tr.StringProp("harness")) {
-			continue
-		}
-		_ = e.store.CorrectStatus(ctx, tr, domain.TextStateProp, domain.TextScreen)
 	}
 }
 
 // waitingPanes are the panes with a turn that was whole and waits for helpers of its agent.
-func (e *Extractor) waitingPanes(ctx context.Context) []string {
-	var out []string
+func (e *Extractor) waitingPanes(ctx context.Context) (out []string) {
 	if turntext.ScreenOnly(ctx, e.store) {
 		return nil
 	}

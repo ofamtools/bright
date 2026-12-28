@@ -816,10 +816,12 @@ func (s *Server) paneRuntimeProps(ctx context.Context, info mux.PaneInfo) (props
 	if _, hasProj := existing.Props["projectId"]; !hasProj && info.ProjectID != "" {
 		props["projectId"] = info.ProjectID
 	}
-	if info.Status != "running" && existing.StringProp("runStatus") == "running" {
+	if existing.BoolProp("archived") {
+		props["runStatus"] = "archived"
+	} else if info.Status != "running" && existing.StringProp("runStatus") == "running" {
 		props[domain.LastWorkProp] = time.Now().UTC().Format(time.RFC3339Nano)
 	}
-	statusOrMetaChanged = existing.StringProp("runStatus") != info.Status ||
+	statusOrMetaChanged = existing.StringProp("runStatus") != fmt.Sprint(props["runStatus"]) ||
 		existing.StringProp("harness") != info.Harness ||
 		existing.StringProp("model") != info.Model ||
 		existing.StringProp("command") != info.Command ||
