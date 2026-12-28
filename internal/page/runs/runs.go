@@ -1,99 +1,151 @@
 // Package runs is the Pipelines page: every run of every pipeline by what it needs, one run
 // with its steps and what can be done about it, and the choices that a pipeline is made of.
+// How it looks is in view.json.
 package runs
 
 import (
+	_ "embed"
+	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"bright/internal/domain"
 	"bright/internal/page"
-	"bright/internal/page/list"
+	"bright/internal/page/declarative"
+	"bright/internal/render"
+	"bright/internal/tui/presenter"
+	"bright/internal/tui/value"
 )
+
+//go:embed view.json
+var viewRaw []byte
 
 const (
-	viewList   = "list"
-	viewRun    = "run"
-	viewChange = "change"
-	viewOutput = "output"
-
-	sideSteps = "steps" // on the left
-	sideRight = "right" // what can be done, or the settings of a step
+	viewList, viewRun, viewChange, viewOutput = "list", "run", "change", "output"
+	sideSteps, sideRight                      = "steps", "right"
 )
 
-// Page keeps the sorted runs, and where the owner is in them.
+// Page keeps the sorted runs, the declarative hosts, and where the owner is in them.
 type Page struct {
-	data   board
-	stamp  string
-	known  reasons
-	view   string
-	came   []string // the views to go back to, the last one first to leave
-	rows   list.List
-	focus  string // the row in focus, kept while others come and go
-	open   map[string]bool
-	runID  string
-	parts  list.List // the steps of the run
-	side   string
-	wasAt  int // the step that the run was at when it was drawn last
-	marked int // the choice in focus
-	out    output
-	edit   editor
-	saved  string // the name of what was changed last
-	asked  string // the pipeline that a task is being picked for
-	wake   time.Time
-
-	lastW, lastH, scrolloff int
+	listHost, treeHost, runHost, runStepsHost, runSideHost, outputHost *declarative.Host
+	changeHost, changeHeadHost, changeStepsHost, changeSideHost        *declarative.Host
+	ruler                                                              *render.Screen
+	data                                                               board
+	stamp, view, focus, runID, side, saved, asked                      string
+	known                                                              reasons
+	came                                                               []string
+	open                                                               map[string]bool
+	wasAt, marked, lastW, lastH, scrolloff, unfoldedOf                 int
+	out                                                                output
+	edit                                                               editor
+	wake                                                               time.Time
 }
 
 // Spec registers the page. Its keys go first so that esc can leave a run.
 func Spec() page.Spec {
-	key := func(name, when, command string, n int) page.Key {
-		if when != "" {
-			when += " && "
+	var keys []page.Key
+	for _, k := range []struct {
+		name, when, cmd string
+		n               int
+	}{
+		{"enter", "!dotFocused", "enter", 0}, {"space", "view!=output", "space", 0},
+		{"esc", "view!=list && !dotFocused", "back", 0}, {"tab", "view!=output", "focus", 0},
+		{"a", "view!=change", "yes", 0}, {"r", "on!=step", "again", 0}, {"x", "on!=step", "stop", 0},
+		{"v", "on!=step", "agent", 0}, {"P", "on!=step", "pause", 0}, {"R", "on!=step", "resume", 0},
+		{"e", "view!=change", "change", 0}, {"o", "view==run", "output", 0},
+		{"a", "view==change", "add-guided", 0}, {"o", "view==change", "add", 0},
+		{"d", "focus==steps && on==step", "take-out", 0}, {"u", "view==change", "undo", 0},
+		{"J", "focus==steps && on==step", "move", 1}, {"K", "focus==steps && on==step", "move", -1},
+	} {
+		when := "!counting"
+		if k.when != "" {
+			when = k.when + " && !counting"
 		}
-		return page.Key{Name: name, Mode: "normal", When: when + "!counting", EndsCount: true, Intent: page.Command{Name: command, N: n}}
+		keys = append(keys, page.Key{Name: k.name, Mode: "normal", When: when, EndsCount: true, Intent: page.Command{Name: k.cmd, N: k.n}})
 	}
-	keys := []page.Key{
-		key("enter", "!dotFocused", "enter", 0),
-		key("space", "view!=output", "space", 0),
-		key("esc", "view!=list && !dotFocused", "back", 0),
-		key("tab", "view!=output", "focus", 0),
-		// What works on a run, wherever that run is on the screen.
-		key("a", "view!=change", "yes", 0),
-		key("r", "on!=step", "again", 0),
-		key("x", "on!=step", "stop", 0),
-		key("v", "on!=step", "agent", 0),
-		key("P", "on!=step", "pause", 0),
-		key("R", "on!=step", "resume", 0),
-		key("e", "view!=change", "change", 0),
-		key("o", "view==run", "output", 0),
-		// What works on the steps of a pipeline.
-		key("a", "view==change", "add-guided", 0),
-		key("o", "view==change", "add", 0),
-		key("d", "focus==steps && on==step", "take-out", 0),
-		key("u", "view==change", "undo", 0),
-		key("J", "focus==steps && on==step", "move", 1),
-		key("K", "focus==steps && on==step", "move", -1),
-	}
-	return page.Spec{New: func() page.Page {
-		return &Page{view: viewList, side: sideSteps, open: map[string]bool{}, known: reasons{}}
-	}, Keys: keys, KeysFirst: true}
+	return page.Spec{New: func() page.Page { return newRunsPage() }, Keys: keys, KeysFirst: true}
 }
 
-// WakeAt asks for a redraw while a step runs, since its time goes on by itself.
+func newRunsPage() *Page {
+	var parts map[string]json.RawMessage
+	if err := json.Unmarshal(viewRaw, &parts); err != nil {
+		panic("runs view.json: " + err.Error())
+	}
+	noop := func(page.Intent, page.Snapshot) ([]page.Effect, bool) { return nil, false }
+	p := &Page{ruler: render.NewScreen(1, 1), view: viewList, side: sideSteps, open: map[string]bool{}, known: reasons{}}
+	sub := func(name string, chrome int, read func(page.Snapshot) declarative.Reading, painters map[string]declarative.Painter) *declarative.Host {
+		return declarative.New(declarative.Spec{View: parts[name], Arrange: presenter.NewList, Chrome: chrome, Read: read, Do: noop, Painters: painters})
+	}
+	pageHost := func(name string, chrome int, read func(page.Snapshot) declarative.Reading, painters map[string]declarative.Painter) *declarative.Host {
+		return declarative.New(declarative.Spec{View: parts[name], Arrange: presenter.NewList, MinW: 40, MinH: 12, Chrome: chrome, Read: read, Do: noop, Painters: painters})
+	}
+	p.listHost = declarative.New(declarative.Spec{
+		View: parts["list"], Arrange: presenter.NewList, HeadingLines: 1, Gap: 1, MinW: 40, MinH: 12, Chrome: 5, Margin: true, Read: p.readList, Do: noop,
+		Painters: map[string]declarative.Painter{
+			"row_dots": func(at declarative.Place) {
+				if rec := p.listHost.Record(at.Line); !rec.Ref().IsZero() {
+					page.DrawRightDots(at.Canvas.Screen, at.Rect.X+10, at.Rect.X+at.Rect.W, at.Rect.Y, rec, at.Back, at.Canvas.Palette, at.Snapshot)
+				}
+			},
+			"unfolded": p.drawUnfolded,
+		},
+	})
+	p.treeHost = sub("tree_rows", 0, p.readTreeRows, nil)
+	p.runHost = pageHost("run", 0, p.readRunView, map[string]declarative.Painter{
+		"detail_dots": func(at declarative.Place) {
+			if r, ok := p.onRun(); ok {
+				page.DrawDetailDots(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, r.record(), at.Back, at.Canvas.Palette, at.Snapshot)
+			}
+		},
+		"run_body": p.drawRunBody,
+	})
+	p.runStepsHost = sub("run_steps", 1, p.readRunSteps, nil)
+	p.runSideHost = sub("run_side", 0, p.readRunSide, nil)
+	p.outputHost = pageHost("output", 5, p.readOutput, nil)
+	p.changeHost = pageHost("change", 0, p.readChange, map[string]declarative.Painter{"change_head": p.drawChangeHead, "change_body": p.drawChangeBody})
+	p.changeHeadHost = sub("settings", 0, p.readChangeHead, nil)
+	p.changeStepsHost = sub("change_steps", 1, p.readChangeSteps, nil)
+	p.changeSideHost = sub("settings", 0, p.readChangeSide, nil)
+	return p
+}
+
 func (p *Page) WakeAt() time.Time { return p.wake }
+
+func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
+	p.lastW, p.lastH = c.Area.W, c.Area.H-gapAbove(c.Area.H)
+	switch p.view {
+	case viewRun:
+		p.runHost.Draw(c, s)
+	case viewOutput:
+		p.outputHost.Draw(c, s)
+	case viewChange:
+		p.changeHost.Draw(c, s)
+	default:
+		p.listHost.Draw(c, s)
+	}
+}
 
 func (p *Page) current() (line, bool) {
 	rows := p.data.rows()
 	if len(rows) == 0 {
 		return line{}, false
 	}
-	return rows[p.rows.At(len(rows))], true
+	idx, _ := p.listHost.Current()
+	return rows[max(0, min(idx, len(rows)-1))], true
 }
 
-// onRun is the run that the keys work on.
+func (p *Page) partIdx(r run) int {
+	if n := len(r.parts()); n > 0 {
+		idx, _ := p.runStepsHost.Current()
+		return max(0, min(idx, n-1))
+	}
+	return 0
+}
+
 func (p *Page) onRun() (run, bool) {
 	switch p.view {
 	case viewRun, viewOutput:
@@ -110,14 +162,12 @@ func (p *Page) onRun() (run, bool) {
 	return l.ofRun()
 }
 
-// onBundle is the bundle in focus, also while the row is one for several of its runs.
 func (p *Page) onBundle() (*bundle, bool) {
 	l, _ := p.current()
 	_, isRun := l.ofRun()
 	return l.within(), l.within() != nil && !isRun && p.view == viewList
 }
 
-// onPipe is the pipeline that the keys work on: the one in focus, or the one of the run.
 func (p *Page) onPipe() (pipe, bool) {
 	if p.view == viewChange {
 		return p.data.pipeByID(p.edit.pipeline())
@@ -151,8 +201,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		f.Focused, f.HasFocused = target.record(), hasPipe
 		f.Extra["focus"], f.Extra["on"] = "steps", "pipeline"
 		if step, ok := p.edit.step(); ok {
-			f.Focused, f.HasFocused = step, true
-			f.Extra["on"] = "step"
+			f.Focused, f.HasFocused, f.Extra["on"] = step, true, "step"
 		}
 		at, n := p.edit.cursor()
 		f.Cursor = page.Cursor{At: at, Size: n, Chrome: 10, RowHeight: 1}
@@ -166,21 +215,16 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		if choices := r.choices(); p.side == sideRight && len(choices) > 0 {
 			f.Cursor = page.Cursor{At: min(p.marked, len(choices)-1), Size: len(choices), Chrome: 10, RowHeight: 1}
 		} else {
-			n := len(r.parts())
-			f.Cursor = page.Cursor{At: p.parts.At(n), Size: n, Chrome: 10, RowHeight: 1}
+			f.Cursor = page.Cursor{At: p.partIdx(r), Size: len(r.parts()), Chrome: 10, RowHeight: 1}
 		}
 	default:
-		f.ModeFor = "*" // the search is only over the list
-		n := len(p.data.rows())
-		top, bottom := p.rows.ViewRange(n)
-		f.Cursor = page.Cursor{At: p.rows.At(n), Size: n, Chrome: 5, RowHeight: 1, ViewTop: top, ViewBottom: bottom, HasViewport: true, InHistory: true}
+		f.ModeFor, f.Cursor = "*", p.listHost.Facts(s).Cursor
 		if g, ok := p.onBundle(); ok {
 			f.Focused, f.HasFocused = g.about().Record(), true
 		} else if hasRun {
 			f.Focused, f.HasFocused = r.record(), true
 		} else if hasPipe {
-			f.Focused, f.HasFocused = target.record(), true
-			f.Extra["focus"] = "pipelines"
+			f.Focused, f.HasFocused, f.Extra["focus"] = target.record(), true, "pipelines"
 		}
 	}
 	f.NewKind = "pipeline"
@@ -192,15 +236,19 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	switch in := in.(type) {
 	case page.Settle:
 		p.lastW, p.lastH, p.scrolloff = in.W, in.H-gapAbove(in.H), in.Scrolloff
+		p.listHost.Do(in, s)
 	case page.Select:
-		p.toRow(in.Index)
+		p.toRow(in.Index, s)
 	case page.JumpRoot:
-		p.jump(in.Delta)
+		if p.view == viewList {
+			p.listHost.Do(in, s)
+			p.focus = ""
+		}
 	case page.Column:
 		p.column(in.Step)
 	case page.Window:
 		if !in.Vertical {
-			p.toSide(in.Step > 0)
+			p.toSide(in.Step > 0, s)
 		}
 	case page.Show:
 		p.refresh(s)
@@ -211,7 +259,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Click:
 		out = p.click(in, s)
 	case page.Wheel:
-		p.wheel(in.Delta)
+		p.wheel(in.Delta, s)
 	case page.Command:
 		p.refresh(s)
 		out = p.command(in, s)
@@ -224,7 +272,6 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	return out
 }
 
-// refresh reads the runs again when they changed, or when time may have changed what they need.
 func (p *Page) refresh(s page.Snapshot) {
 	now := s.Now()
 	var busy []string
@@ -234,11 +281,12 @@ func (p *Page) refresh(s page.Snapshot) {
 	stamp := fmt.Sprintf("%d %d %q %s %d %v %v", s.Epoch(), s.Version(), s.Search(), s.FilterMode("*").ID, now.Unix()/5, p.open, busy)
 	if stamp != p.stamp {
 		p.data, p.stamp = readBoard(s, p.known, p.open), stamp
-		if i := p.data.index(p.focus); i >= 0 {
-			p.rows.Select(i, len(p.data.rows()))
+		p.listHost.Refresh(s)
+		if p.focus != "" {
+			p.listHost.Focus(p.focus)
 		}
 		if _, ok := p.data.runByID(p.runID); !ok && (p.view == viewRun || p.view == viewOutput) {
-			p.toList() // it was put away
+			p.toList()
 		}
 		if p.view == viewChange {
 			if target, ok := p.data.pipeByID(p.edit.pipeline()); ok {
@@ -265,7 +313,6 @@ func (p *Page) refresh(s page.Snapshot) {
 
 func (p *Page) toList() { p.view, p.came, p.side = viewList, nil, sideSteps }
 
-// enterView goes to a view and remembers the one that esc goes back to.
 func (p *Page) enterView(view string) {
 	if p.view != view {
 		p.came = append(p.came, p.view)
@@ -278,64 +325,51 @@ func (p *Page) back() {
 		p.edit.toSide(false)
 		return
 	}
-	n := len(p.came)
-	if n == 0 {
+	if n := len(p.came); n == 0 {
 		p.toList()
-		return
-	}
-	p.view, p.came, p.side = p.came[n-1], p.came[:n-1], sideSteps
-	if r, ok := p.onRun(); ok && p.view == viewRun && len(r.choices()) > 0 {
-		p.side = sideRight
+	} else {
+		p.view, p.came, p.side = p.came[n-1], p.came[:n-1], sideSteps
+		if r, ok := p.onRun(); ok && p.view == viewRun && len(r.choices()) > 0 {
+			p.side = sideRight
+		}
 	}
 }
 
-// toRow moves the cursor of whatever has the focus.
-func (p *Page) toRow(i int) {
+func (p *Page) toRow(i int, s page.Snapshot) {
 	switch p.view {
 	case viewList:
-		p.rows.Select(i, len(p.data.rows()))
+		p.listHost.Do(page.Select{Index: i}, s)
 		p.focus = ""
 	case viewOutput:
 		p.out.scrollTo(i)
+		p.outputHost.Do(page.Select{Index: p.out.first()}, s)
 	case viewChange:
 		p.edit.toRow(i)
 	case viewRun:
-		r, _ := p.onRun()
-		if n := len(r.choices()); p.side == sideRight && n > 0 {
-			p.marked = max(0, min(i, n-1))
-			return
+		if r, _ := p.onRun(); p.side == sideRight && len(r.choices()) > 0 {
+			p.marked = max(0, min(i, len(r.choices())-1))
+		} else {
+			p.runStepsHost.Do(page.Select{Index: i}, s)
 		}
-		p.parts.Select(i, len(r.parts()))
 	}
 }
 
-func (p *Page) jump(delta int) {
-	rows := p.data.rows()
-	if p.view != viewList || len(rows) == 0 {
-		return
-	}
-	p.toRow(list.JumpRootIndex(p.rows.At(len(rows)), len(rows), delta, func(i int) bool {
-		return i == 0 || rows[i].section() != rows[i-1].section()
-	}))
-}
-
-func (p *Page) wheel(delta int) {
+func (p *Page) wheel(delta int, s page.Snapshot) {
 	switch p.view {
 	case viewList:
-		p.toRow(p.rows.At(len(p.data.rows())) + delta)
+		p.listHost.Do(page.Wheel{Delta: delta}, s)
+		p.focus = ""
 	case viewOutput:
 		p.out.scrollBy(delta * 3)
+		p.outputHost.Do(page.Select{Index: p.out.first()}, s)
 	case viewChange:
 		at, _ := p.edit.cursor()
 		p.edit.toRow(at + delta)
 	case viewRun:
-		r, _ := p.onRun()
-		p.parts.Move(delta, len(r.parts()))
+		p.runStepsHost.Do(page.Wheel{Delta: delta}, s)
 	}
 }
 
-// column is h and l: they fold and unfold in the list, go along the choices of a setting, and
-// change sides in the other views.
 func (p *Page) column(step int) {
 	switch p.view {
 	case viewList:
@@ -345,29 +379,26 @@ func (p *Page) column(step int) {
 		}
 		if parent := l.parent(); step < 0 && parent != "" && !p.open[l.id()] {
 			p.focus, p.stamp = parent, ""
-			return
-		}
-		if p.open[l.id()] != (step > 0) {
+		} else if p.open[l.id()] != (step > 0) {
 			p.open[l.id()] = step > 0
 		}
 	case viewChange:
 		if !p.edit.along(step) {
-			p.toSide(step > 0)
+			p.toSide(step > 0, nil)
 		}
 	case viewRun:
-		p.toSide(step > 0)
+		p.toSide(step > 0, nil)
 	}
 }
 
-func (p *Page) toSide(right bool) {
+func (p *Page) toSide(right bool, s page.Snapshot) {
 	switch p.view {
 	case viewRun:
-		r, _ := p.onRun()
-		if right {
+		if r, _ := p.onRun(); right {
 			if len(r.choices()) == 0 {
 				return
 			}
-			p.parts.Select(r.at(), len(r.parts()))
+			p.runStepsHost.Do(page.Select{Index: r.at()}, s)
 		}
 	case viewChange:
 		p.edit.toSide(right)
@@ -381,45 +412,39 @@ func (p *Page) toSide(right bool) {
 	}
 }
 
-func (p *Page) openRun(id string) {
+func (p *Page) openRun(id string, s page.Snapshot) {
 	r, ok := p.data.runByID(id)
 	if !ok {
 		return
 	}
 	p.runID, p.marked, p.wasAt = id, 0, r.at()
 	p.enterView(viewRun)
-	p.parts.Reset()
-	p.parts.Select(r.at(), len(r.parts()))
+	p.runStepsHost.Reset()
+	p.runStepsHost.Do(page.Select{Index: r.at()}, s)
 	if len(r.choices()) > 0 {
 		p.side = sideRight
 	}
 }
 
 func (p *Page) openChange(id string, s page.Snapshot) {
-	target, ok := p.data.pipeByID(id)
-	if !ok {
-		return
+	if target, ok := p.data.pipeByID(id); ok {
+		p.edit = editor{}
+		p.edit.read(target, s)
+		p.enterView(viewChange)
 	}
-	p.edit = editor{}
-	p.edit.read(target, s)
-	p.enterView(viewChange)
 }
 
-// reveal puts the focus on a run, a pipeline or a step of one.
 func (p *Page) reveal(rec domain.Record) {
 	id := rec.Kind + ":" + rec.ID
 	if rec.Kind == "step" {
 		for _, target := range p.data.pipelines() {
-			at := slices.IndexFunc(target.steps(), func(s page.Step) bool { return s.ID == rec.ID })
-			if at < 0 {
-				continue
+			if slices.ContainsFunc(target.steps(), func(s page.Step) bool { return s.ID == rec.ID }) {
+				p.toList()
+				p.focus, p.stamp, p.edit = "pipeline:"+target.id(), "", editor{}
+				p.edit.start(target.id(), rec.ID)
+				p.enterView(viewChange)
+				return
 			}
-			p.toList()
-			p.focus, p.stamp = "pipeline:"+target.id(), ""
-			p.edit = editor{}
-			p.edit.start(target.id(), rec.ID)
-			p.enterView(viewChange)
-			return
 		}
 		return
 	}
@@ -438,26 +463,51 @@ func (p *Page) reveal(rec domain.Record) {
 }
 
 func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
+	parseIdx := func(id string, fallback int) int {
+		if n, err := strconv.Atoi(id); err == nil {
+			return n
+		}
+		return fallback
+	}
 	switch in.Kind {
 	case "row":
-		p.toRow(in.Index)
+		p.toRow(in.Index, s)
 		if in.Double {
 			p.refresh(s)
 			return p.command(page.Command{Name: "enter"}, s)
 		}
 	case "part":
 		p.side = sideSteps
-		p.toRow(in.Index)
+		p.toRow(parseIdx(in.ID, in.Index), s)
 	case "choice":
-		p.toSide(true)
-		p.toRow(in.Index)
+		p.toSide(true, s)
+		p.toRow(parseIdx(in.ID, in.Index), s)
 		if in.Double {
 			return p.command(page.Command{Name: "enter"}, s)
 		}
+	case "opt":
+		if parts := strings.Split(in.ID, ":"); len(parts) == 3 {
+			rowIdx, _ := strconv.Atoi(parts[1])
+			sub, _ := strconv.Atoi(parts[2])
+			p.edit.toSide(parts[0] == "setting")
+			p.edit.toRow(rowIdx)
+			if sub > 0 {
+				p.edit.mark(sub - 1)
+				return p.command(page.Command{Name: "enter"}, s)
+			}
+		}
+	case "set_row":
+		if kind, idxStr, ok := strings.Cut(in.ID, ":"); ok {
+			p.edit.toSide(kind == "setting")
+			p.edit.toRow(parseIdx(idxStr, in.Index))
+			if in.Double {
+				return p.command(page.Command{Name: "enter"}, s)
+			}
+		}
 	case "left", "setting":
 		p.edit.toSide(in.Kind == "setting")
-		p.edit.toRow(in.Index)
-		if in.Sub > 0 { // one of the choices, or the text beside the name
+		p.edit.toRow(parseIdx(in.ID, in.Index))
+		if in.Sub > 0 {
 			p.edit.mark(in.Sub - 1)
 		}
 		if in.Sub > 0 || in.Double {
@@ -467,22 +517,20 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 	return nil
 }
 
-// settle fits the scroll positions to the size of the page.
 func (p *Page) settle(s page.Snapshot) {
 	if !fits(p.lastW, p.lastH) {
 		return
 	}
 	switch p.view {
 	case viewList:
-		rows := p.data.rows()
-		p.rows.SettleHeightsWithScrolloff(len(rows), p.listRows(), p.scrolloff, p.rowHeight)
+		p.listHost.Do(page.Settle{W: p.lastW, H: p.lastH + gapAbove(p.lastH+1), Scrolloff: p.scrolloff}, s)
 	case viewRun:
 		if r, ok := p.onRun(); ok {
-			if p.parts.At(len(r.parts())) == p.wasAt { // the focus goes along with the run
-				p.parts.Select(r.at(), len(r.parts()))
+			if p.partIdx(r) == p.wasAt {
+				p.runStepsHost.Do(page.Select{Index: r.at()}, s)
 			}
 			p.wasAt = r.at()
-			p.out.read(r, p.parts.At(len(r.parts())), s)
+			p.out.read(r, p.partIdx(r), s)
 			p.marked = max(0, min(p.marked, len(r.choices())-1))
 			if len(r.choices()) == 0 {
 				p.side = sideSteps
@@ -492,15 +540,14 @@ func (p *Page) settle(s page.Snapshot) {
 		if r, ok := p.onRun(); ok {
 			p.out.read(r, p.out.step(), s)
 			p.out.wrap(p.lastW-8, p.outputRows())
+			p.outputHost.Do(page.Settle{W: p.lastW, H: p.lastH + gapAbove(p.lastH+1), Scrolloff: p.scrolloff}, s)
+			p.outputHost.Do(page.Select{Index: p.out.first()}, s)
 		}
 	}
 }
 
 func (p *Page) outputRows() int { return max(1, p.lastH-6) }
-
-func fits(w, h int) bool { return w >= 40 && h >= 12 }
-
-// gapAbove is the empty line under the tabs. A low window needs it for the list.
+func fits(w, h int) bool        { return w >= 40 && h >= 12 }
 func gapAbove(h int) int {
 	if h < 24 {
 		return 0
@@ -508,46 +555,87 @@ func gapAbove(h int) int {
 	return 1
 }
 
-// output is what a step printed. It is read once for each change of the run.
-type output struct {
-	key   string
-	at    int
-	text  []string
-	lines []string // text, wrapped
-	width int
-	top   int
+type keptEditor struct {
+	Pipeline string `json:"pipeline"`
+	Focus    string `json:"focus"`
+	Right    bool   `json:"right,omitempty"`
+	Row      int    `json:"row,omitempty"`
+	Option   int    `json:"option"`
 }
 
-func (o output) step() int         { return o.at }
-func (o output) all() []string     { return o.text }
-func (o output) wrapped() []string { return o.lines }
-func (o output) first() int        { return o.top }
-
-func (o output) cursor(rows int) (at, n int) {
-	n = max(1, len(o.lines)-rows+1)
-	return max(0, min(o.top, n-1)), n
+func (e editor) keep() *keptEditor {
+	return &keptEditor{Pipeline: e.id, Focus: e.focus, Right: e.right, Row: e.row, Option: e.at}
+}
+func (e *editor) resume(k keptEditor) {
+	e.id, e.focus, e.right, e.row, e.at = k.Pipeline, k.Focus, k.Right, max(0, k.Row), max(-1, k.Option)
 }
 
-func (o *output) show(step int)  { *o = output{at: step} }
-func (o *output) scrollTo(i int) { o.top = max(0, i) }
-func (o *output) scrollBy(n int) { o.scrollTo(o.top + n) }
+func (p *Page) Keep(s page.Snapshot) any {
+	p.refresh(s)
+	var open []value.Field
+	for k, v := range p.open {
+		if v {
+			open = append(open, flag(k, true))
+		}
+	}
+	came := make([]value.FieldValue, len(p.came))
+	for i, c := range p.came {
+		came[i] = value.TextOf(c)
+	}
+	extra := []value.Field{
+		text("view", p.view), {Name: "came", Value: value.ListOf(came...)}, {Name: "open", Value: value.ObjectOf(open...)},
+		text("run", p.runID), {Name: "parts", Value: value.ObjectOf(p.runStepsHost.Keep(s)...)},
+		{Name: "wasAt", Value: value.IntOf(p.wasAt)}, text("side", p.side), {Name: "marked", Value: value.IntOf(p.marked)},
+		{Name: "output", Value: value.IntOf(p.out.step())}, {Name: "top", Value: value.IntOf(p.out.first())},
+	}
+	if p.view == viewChange {
+		if raw, err := json.Marshal(p.edit.keep()); err == nil {
+			var fv value.FieldValue
+			if fv.UnmarshalJSON(raw) == nil {
+				extra = append(extra, value.Field{Name: "change", Value: fv})
+			}
+		}
+	}
+	return p.listHost.Keep(s, extra...)
+}
 
-func (o *output) read(r run, step int, s page.Snapshot) {
-	if step < 0 || step >= len(r.parts()) {
-		*o = output{}
+func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
+	var k struct {
+		View, Run, Side            string
+		Came                       []string
+		Open                       map[string]bool
+		Parts                      json.RawMessage
+		WasAt, Marked, Output, Top int
+		Change                     *keptEditor
+	}
+	if !page.ReadKept(raw, &k) {
 		return
 	}
-	key := fmt.Sprintf("%s %d %d %s", r.id(), step, len(r.part(step).Output), r.part(step).Status)
-	if key == o.key {
+	maps.Copy(p.open, k.Open)
+	p.refresh(s)
+	p.listHost.Resume(raw, s)
+	if l, ok := p.current(); ok {
+		p.focus = l.id()
+	}
+	switch k.View {
+	case viewRun, viewOutput:
+		if _, ok := p.data.runByID(k.Run); !ok {
+			return
+		}
+	case viewChange:
+		if k.Change == nil {
+			return
+		}
+		if _, ok := p.data.pipeByID(k.Change.Pipeline); !ok {
+			return
+		}
+		p.edit.resume(*k.Change)
+	default:
 		return
 	}
-	top := o.top
-	if step != o.at {
-		top = 0
-	}
-	text := outputOf(r.record(), r.parts(), step, s)
-	*o = output{key: key, at: step, top: top}
-	if text = strings.TrimRight(text, "\n "); text != "" {
-		o.text = strings.Split(text, "\n")
-	}
+	p.view, p.came, p.runID, p.side, p.marked, p.wasAt = k.View, k.Came, k.Run, k.Side, max(0, k.Marked), k.WasAt
+	p.runStepsHost.Resume(k.Parts, s)
+	p.out = output{at: max(0, k.Output), top: max(0, k.Top)}
+	p.stamp = ""
+	p.refresh(s)
 }

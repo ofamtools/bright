@@ -419,3 +419,77 @@ func (r run) choices() []choice {
 	}
 	return out
 }
+
+func (r run) standing() string {
+	n := len(r.steps)
+	switch r.st {
+	case failed:
+		return fmt.Sprintf("stopped at step %d of %d", r.on+1, n)
+	case lost:
+		return fmt.Sprintf("no sign of life for %s, in step %d of %d", long(r.silence()), r.on+1, n)
+	case asking:
+		return fmt.Sprintf("waits for you at step %d of %d", r.on+1, n)
+	case stuck:
+		if r.needs != "" {
+			return fmt.Sprintf("needs a look at step %d of %d", r.on+1, n)
+		}
+		if r.mayNotStart() {
+			return fmt.Sprintf("waits at step %d of %d, which is off limits here", r.on+1, n)
+		}
+		return fmt.Sprintf("its agent waits for you at step %d of %d", r.on+1, n)
+	case paused:
+		return fmt.Sprintf("you paused it at step %d of %d", r.on+1, n)
+	case working:
+		return fmt.Sprintf("at work on step %d of %d", r.on+1, n)
+	case queued:
+		return r.waitsFor()
+	case done:
+		return "done"
+	}
+	if r.wentOn() != "" {
+		return fmt.Sprintf("a restart cut it off at step %d of %d", r.on+1, n)
+	}
+	if r.replaced() {
+		return "a newer run took its place"
+	}
+	return fmt.Sprintf("you stopped it at step %d of %d", r.on+1, n)
+}
+
+func (r run) origin(s page.Snapshot) string {
+	out := "Started " + long(s.Now().Sub(r.rec.CreatedAt)) + " ago"
+	if r.taskID() != "" {
+		out += ", on this task"
+	} else {
+		out += ", without a task"
+	}
+	if branch := r.rec.StringProp("branch"); branch != "" && r.rec.StringProp("worktreePath") != "" {
+		out += ". It works in its own copy of the code, on branch " + branch
+	}
+	return out + "."
+}
+
+func (r run) came(i int) string {
+	p := r.steps[i]
+	switch p.Status {
+	case "passed":
+		return releasebook.Came(p, kindOf(p.Kind) == kindCommand)
+	case "failed":
+		if i == r.on {
+			return r.reason.brief()
+		}
+	case "needs_input":
+		if r.st == asking {
+			return "it waits for you"
+		}
+		if r.mayNotStart() {
+			return "off limits on this machine"
+		}
+		return "it asks you something"
+	case "running":
+		if r.st == lost {
+			return "no sign of life"
+		}
+		return cmp.Or(r.said, "at work")
+	}
+	return ""
+}

@@ -1,15 +1,53 @@
 package runs
 
 import (
+	"fmt"
 	"strings"
 
+	"bright/internal/page"
 	"bright/internal/page/releasebook"
 	"bright/internal/render"
 )
 
+type output struct {
+	key            string
+	at, width, top int
+	text, lines    []string
+}
+
+func (o output) step() int         { return o.at }
+func (o output) all() []string     { return o.text }
+func (o output) wrapped() []string { return o.lines }
+func (o output) first() int        { return o.top }
+func (o output) cursor(rows int) (at, n int) {
+	n = max(1, len(o.lines)-rows+1)
+	return max(0, min(o.top, n-1)), n
+}
+func (o *output) show(step int)  { *o = output{at: step} }
+func (o *output) scrollTo(i int) { o.top = max(0, i) }
+func (o *output) scrollBy(n int) { o.scrollTo(o.top + n) }
+
+func (o *output) read(r run, step int, s page.Snapshot) {
+	if step < 0 || step >= len(r.parts()) {
+		*o = output{}
+		return
+	}
+	key := fmt.Sprintf("%s %d %d %s", r.id(), step, len(r.part(step).Output), r.part(step).Status)
+	if key == o.key {
+		return
+	}
+	top := o.top
+	if step != o.at {
+		top = 0
+	}
+	*o = output{key: key, at: step, top: top}
+	if text := strings.TrimRight(outputOf(r.record(), r.parts(), step, s), "\n "); text != "" {
+		o.text = strings.Split(text, "\n")
+	}
+}
+
 func clean(text string) string { return releasebook.Clean(text) }
 
-// wrap breaks the lines to the width of the page, and keeps the last page in sight.
 func (o *output) wrap(width, rows int) {
 	if o.width != width || o.lines == nil {
 		o.lines, o.width = nil, width
@@ -20,7 +58,6 @@ func (o *output) wrap(width, rows int) {
 	o.top = max(0, min(o.top, len(o.lines)-rows))
 }
 
-// breakLine cuts a line where the width ends, so that columns and indents stay as printed.
 func breakLine(line string, width int) []string {
 	if render.StringWidth(line) <= width {
 		return []string{line}
@@ -40,7 +77,6 @@ func breakLine(line string, width int) []string {
 	return append(out, cur.String())
 }
 
-// tail is the last n lines that say something, and how many lines there are.
 func (o output) tail(n int) (last []string, all int) {
 	for i := len(o.text) - 1; i >= 0 && len(last) < n; i-- {
 		if strings.TrimSpace(o.text[i]) != "" {

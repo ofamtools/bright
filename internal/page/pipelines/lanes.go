@@ -8,9 +8,12 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/declarative"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"bright/internal/tui/value"
 )
+
+const lanesAround = 4
 
 type laneRow struct {
 	lane        domain.Record
@@ -18,7 +21,7 @@ type laneRow struct {
 	isLast      bool
 	hasChildren bool
 	expanded    bool
-	segments    []string // ordered leaf lane statuses (or own status if leaf)
+	segments    []string
 	doneCount   int
 	totalCount  int
 	allMerged   bool
@@ -44,8 +47,6 @@ func activeScopedLanes(s page.Snapshot) []domain.Record {
 }
 
 // buildLaneRows flattens active lanes into an expandable accordion tree.
-// Root lanes appear in EffectiveRank order (running/attention descendants bubble their root up);
-// expanded nodes reveal their child sublanes immediately underneath.
 func (p *Page) buildLaneRows(s page.Snapshot) []laneRow {
 	all := activeScopedLanes(s)
 	if len(all) == 0 {
@@ -65,16 +66,8 @@ func (p *Page) buildLaneRows(s page.Snapshot) []laneRow {
 		segs, done, total := laneProgressSegments(sub)
 		exp := p.expanded != nil && p.expanded[l.ID]
 		rows = append(rows, laneRow{
-			lane:        l,
-			depth:       depth,
-			isLast:      isLast,
-			hasChildren: len(children) > 0,
-			expanded:    exp,
-			segments:    segs,
-			doneCount:   done,
-			totalCount:  total,
-			allMerged:   sub.AllMerged(),
-			hasRunning:  sub.HasRunning(),
+			lane: l, depth: depth, isLast: isLast, hasChildren: len(children) > 0, expanded: exp,
+			segments: segs, doneCount: done, totalCount: total, allMerged: sub.AllMerged(), hasRunning: sub.HasRunning(),
 		})
 		if exp {
 			for i, ch := range children {
@@ -115,254 +108,243 @@ func laneProgressSegments(tree domain.LaneTree) (statuses []string, done, total 
 	return segs, done, len(segs)
 }
 
-func laneStatusVisual(st string, pal render.Palette) (glyph string, label string, col vt.Color) {
-	ls := domain.ParseLaneState(st)
-	label = ls.String()
-	if label == "needs_input" {
-		label = "input"
-	}
-	return ls.Glyph(), label, pal.StatusColor(ls.String())
-}
-
-func laneSegmentColor(st string, pal render.Palette) (rune, vt.Color, vt.Attr) {
+func laneSegmentStyle(st string) (string, string, bool) {
 	ls := domain.ParseLaneState(st)
 	switch {
 	case ls.Merged():
-		return '━', pal.StatusColor("merged"), vt.AttrBold
+		return "━", "merged", true
 	case ls.WorkDone():
-		return '━', pal.StatusColor("done"), vt.AttrBold
+		return "━", "done", true
 	case ls.Running():
-		return '━', pal.StatusColor("running"), vt.AttrBold
+		return "━", "running", true
 	case ls.Attention():
-		return '━', pal.StatusColor(ls.String()), vt.AttrBold
+		return "━", ls.String(), true
 	case ls.String() == "parked":
-		return '─', pal.StatusColor("parked"), 0
+		return "─", "parked", false
 	case ls.Cancelled():
-		return '┄', pal.StatusColor("cancelled"), 0
+		return "┄", "cancelled", false
 	default:
-		// Planned / unstarted: quiet thin hairline track so it never looks like a solid wall.
-		return '─', pal.Muted, 0
+		return "─", "muted", false
 	}
 }
 
-// uniformSegmentUnit computes a single consistent cell width per sublane unit across all
-// lanes in the accordion so bars left-align cleanly and end early rather than stretching.
-func uniformSegmentUnit(maxSegs, width int) (unitW int, useGap bool) {
-	return render.SegmentUnit(maxSegs, width)
-}
-
-// drawSegmentedBar renders left-aligned uniform-width horizontal sublane units across width cells.
-// Shorter lanes end early so every sublane column lines up vertically across all rows. The
-// drawing itself is render.DrawSegmentBar, which the Tasks list shares.
-func drawSegmentedBar(scr *render.Screen, x, y, width, unitW int, useGap bool, segments []string, bg vt.Color, pal render.Palette) {
-	segs := make([]render.Segment, len(segments))
+func segmentBarWords(segments []string, width, unitW int, useGap bool) []declarative.Word {
+	if width <= 0 || len(segments) == 0 {
+		return nil
+	}
+	if unitW <= 0 {
+		unitW, useGap = render.SegmentUnit(len(segments), width)
+	}
+	var out []declarative.Word
+	cx := 0
 	for i, st := range segments {
-		ch, col, attr := laneSegmentColor(st, pal)
-		segs[i] = render.Segment{Rune: ch, FG: col, Attr: attr}
+		if cx >= width {
+			break
+		}
+		ch, tone, bold := laneSegmentStyle(st)
+		segW := min(unitW, width-cx)
+		out = append(out, declarative.Word{Text: strings.Repeat(ch, segW), Tone: tone, Bold: bold, Cut: true})
+		cx += segW
+		if useGap && i < len(segments)-1 && cx < width {
+			out = append(out, declarative.Word{Text: " ", Cut: true})
+			cx++
+		}
 	}
-	scr.DrawSegmentBar(x, y, width, unitW, useGap, segs, bg)
+	return out
 }
 
-// drawLanesAccordion renders the Lanes Accordion Tree as the primary workspace of [6] Pipelines.
-// Returns the y coordinate immediately after the lanes section.
-func (p *Page) drawLanesAccordion(c page.Canvas, startY, maxRows int, rows []laneRow, s page.Snapshot) int {
-	r, pal := c.Area, c.Palette
-	padX, contentW := r.X+3, r.W-6
-	y := startY
-	focused := c.Live && !p.stepsFocus && p.lanesFocusActive(s)
+func laneBarWidth(contentW int) int {
+	if contentW < 64 {
+		return max(12, contentW/3)
+	}
+	return max(18, min(56, (contentW*45)/100))
+}
 
-	c.Screen.AddHit(render.HitZone{
-		Rect:  render.Rect{X: r.X, Y: y, W: r.W, H: max(2, maxRows+2)},
-		Scope: "page", Kind: "region", ID: "lanes",
-	})
-
-	// Section header & uniform segment unit sizing across all root lanes
+func (p *Page) readLanes(s page.Snapshot) declarative.Reading {
+	rows := p.buildLaneRows(s)
+	w, _ := p.lanesHost.Size()
+	if w <= 0 {
+		w = p.lastW
+	}
+	contentW := max(20, w-6)
+	barColW := laneBarWidth(contentW)
+	descColW := max(16, contentW-barColW-7-3)
 	rootCount, maxSegs := 0, 1
 	for _, lr := range rows {
 		if lr.depth == 0 {
 			rootCount++
-			if len(lr.segments) > maxSegs {
-				maxSegs = len(lr.segments)
-			}
+			maxSegs = max(maxSegs, len(lr.segments))
 		}
 	}
+	unitW, useGap := render.SegmentUnit(maxSegs, barColW)
 	readyCount := len(domain.BuildLaneForest(activeScopedLanes(s)).ArchivableTrees(domain.StrictMergedPolicy()))
+	focused := p.lanesOnly || (!p.stepsFocus && p.lanesFocusActive(s))
+	cur, hasCur := p.lanesHost.Current()
+	if !hasCur {
+		cur = 0
+	}
+
+	emptyText := "No lane is open. An agent makes one when it starts to work, and n makes one too."
+	if s.Search() != "" {
+		emptyText = "No lane has “" + s.Search() + "” in it."
+	}
+	tabHint := " · tab steps"
+	if p.lanesOnly {
+		tabHint = ""
+	}
+	headText := fmt.Sprintf("∥ LANES & WORKSTREAMS (%d) — click or tab to focus", rootCount)
 	if focused {
-		hx := c.Screen.DrawBadge(padX, y, padX+contentW, "LANES · FOCUSED", pal.Bg, pal.Focus, true) + 1
-		if readyCount > 0 {
-			hx = c.Screen.DrawBadge(hx, y, padX+contentW, fmt.Sprintf("%d merged ready (A)", readyCount), pal.Bg, pal.StatusColor("merged"), true) + 1
-		}
-		c.Screen.DrawTruncated(hx, y, contentW-(hx-padX), fmt.Sprintf("WORKSTREAMS (%d) — space/enter expand · j/k navigate · {/} roots%s", rootCount, p.tabHint()), pal.Text, pal.Bg, vt.AttrBold)
-	} else {
-		hx := c.Screen.DrawTruncated(padX, y, contentW, fmt.Sprintf("∥ LANES & WORKSTREAMS (%d) — click or tab to focus", rootCount), pal.Cyan, pal.Bg, vt.AttrBold)
-		if readyCount > 0 && hx+2 < padX+contentW {
-			c.Screen.DrawBadge(hx+2, y, padX+contentW, fmt.Sprintf("%d merged ready (A)", readyCount), pal.Bg, pal.StatusColor("merged"), true)
+		headText = fmt.Sprintf("WORKSTREAMS (%d) — space/enter expand · j/k navigate · {/} roots%s", rootCount, tabHint)
+	}
+	values := func() []value.Field {
+		return []value.Field{
+			declarative.Text("emptyText", emptyText),
+			declarative.Flag("lanesFocused", focused),
+			declarative.Flag("hasReady", readyCount > 0),
+			declarative.Text("readyBadge", fmt.Sprintf(" %d merged ready (A) ", readyCount)),
+			declarative.Text("headText", headText),
+			{Name: "barW", Value: value.IntOf(barColW)},
 		}
 	}
-	y++
 
-	// 2-Column header: Column 1 = Description / Tree, Column 2 = Generous Segmented Progress Bar
-	countColW := 7
-	barColW := max(18, min(56, (contentW*45)/100))
-	if contentW < 64 {
-		barColW = max(12, contentW/3)
-	}
-	descColW := max(16, contentW-barColW-countColW-3)
-	barX := padX + descColW + 2
-	countX := barX + barColW + 1
-	unitW, useGap := uniformSegmentUnit(maxSegs, barColW)
-
-	c.Screen.FillRect(render.Rect{X: padX, Y: y, W: contentW, H: 1}, ' ', pal.Text, pal.Surface, 0)
-	c.Screen.DrawText(padX+1+render.StarGutterWidth, y, descColW-1-render.StarGutterWidth, "LANE / DESCRIPTION", pal.Cyan, pal.Surface, vt.AttrBold)
-	c.Screen.DrawText(barX, y, barColW, "PROGRESS (SEGMENTS BY SUBLANE STATUS)", pal.Blue, pal.Surface, vt.AttrBold)
-	c.Screen.DrawText(countX, y, countColW, "DONE", pal.Emerald, pal.Surface, vt.AttrBold)
-	y++
-
-	cur := p.laneRows.At(len(rows))
-	top := p.laneRows.Top()
-	maxY := startY + 2 + maxRows
-	rendered := 0
-	for i := top; i < len(rows) && y < maxY; i++ {
-		lr := rows[i]
+	lines := make([]declarative.Line, len(rows))
+	for i, lr := range rows {
 		selected := focused && i == cur
-		bg := pal.Bg
-		if i%2 == 1 {
-			bg = pal.Surface
+		dossierLabel, dossierBody, hasDoc := "", "", false
+		if lr.expanded || selected {
+			dossierLabel, dossierBody, hasDoc = laneDossierPreview(lr, s)
 		}
-		if selected {
-			bg = pal.FocusBg
+		height := 1
+		if hasDoc {
+			height = 2
 		}
-		c.Screen.FillRect(render.Rect{X: padX, Y: y, W: contentW, H: 1}, ' ', pal.Text, bg, 0)
-		if selected {
-			c.Screen.SetCell(padX, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
-		}
-
-		starred := s.Starred(lr.lane)
-		c.Screen.MarkRecord(lr.lane, render.Rect{X: padX, Y: y, W: contentW, H: 1})
-		gx := c.Screen.DrawStarGutter(padX+1, y, starred, bg, pal)
-
-		if lr.depth == 0 {
-			// ROOT LANE ROW: Column 1 = Chevron + Description, Column 2 = Wide Segmented Progress Bar + Done Count
-			chev, chevCol := "· ", pal.Slate
-			if lr.hasChildren {
-				if lr.expanded {
-					chev, chevCol = "▾ ", pal.Cyan
-				} else {
-					chev, chevCol = "▸ ", pal.Accent
+		rowIdx, row := i, lr
+		lines[i] = declarative.Line{
+			Key: row.lane.ID, Height: height, Record: row.lane,
+			Values: func() []value.Field {
+				starred := s.Starred(row.lane)
+				indent := min(max(2, 4+row.depth*2), max(2, contentW-12))
+				out := []value.Field{
+					declarative.Flag("odd", rowIdx%2 == 1),
+					declarative.Flag("root", row.depth == 0),
+					declarative.Flag("starred", starred),
+					declarative.Flag("hasChildren", row.hasChildren),
+					declarative.Flag("hasDossier", hasDoc),
+					declarative.Flag("hasDossierBody", dossierBody != ""),
+					{Name: "dossierIndent", Value: value.IntOf(indent)},
+					declarative.Text("dossierLabel", dossierLabel),
+					declarative.Text("dossierBody", dossierBody),
 				}
-			}
-			cx := c.Screen.DrawText(gx, y, 2, chev, chevCol, bg, vt.AttrBold)
-			lblFG, lblAttr := render.StarredText(starred, pal.Text, vt.AttrBold, pal)
-			title := cmp.Or(lr.lane.Title(), lr.lane.ID)
-			if feat := strings.TrimSpace(lr.lane.StringProp("feature")); feat != "" && descColW >= 34 {
-				title += "  [" + feat + "]"
-			}
-			descEnd := page.DrawRightDots(c.Screen, cx+10, padX+descColW, y, lr.lane, bg, pal, s)
-			c.Screen.DrawTruncated(cx, y, max(8, descEnd-cx), title, lblFG, bg, lblAttr)
-
-			// Column 2: Left-Aligned Uniform-Unit Progress Bar
-			drawSegmentedBar(c.Screen, barX, y, barColW, unitW, useGap, lr.segments, bg, pal)
-
-			// Completion ratio
-			ratio := fmt.Sprintf("%d/%d", lr.doneCount, lr.totalCount)
-			ratioCol := pal.Cyan
-			if lr.allMerged {
-				ratioCol = pal.StatusColor("merged")
-			} else if lr.totalCount > 0 && lr.doneCount == lr.totalCount {
-				ratioCol = pal.Emerald
-			} else if lr.hasRunning {
-				ratioCol = pal.Amber
-			} else if slices.ContainsFunc(lr.segments, func(st string) bool { return domain.ParseLaneState(st).Attention() }) {
-				ratioCol = pal.Rose
-			}
-			c.Screen.DrawText(countX, y, countColW, ratio, ratioCol, bg, vt.AttrBold)
-		} else {
-			// EXPANDED CHILD SUBLANE ROW: Status on the LEFT, then Sublane / Worker Pane name!
-			indent := strings.Repeat("  ", lr.depth-1)
-			branchGlyph := "├─ "
-			if lr.isLast {
-				branchGlyph = "└─ "
-			}
-			cx := c.Screen.DrawText(gx, y, len(indent)+4, indent+branchGlyph, pal.Border, bg, 0)
-			if lr.hasChildren {
+				if row.depth == 0 {
+					chev, chevTone := "· ", "slate"
+					if row.hasChildren {
+						if row.expanded {
+							chev, chevTone = "▾ ", "cyan"
+						} else {
+							chev, chevTone = "▸ ", "accent"
+						}
+					}
+					title := cmp.Or(row.lane.Title(), row.lane.ID)
+					if feat := strings.TrimSpace(row.lane.StringProp("feature")); feat != "" && descColW >= 34 {
+						title += "  [" + feat + "]"
+					}
+					ratioTone := "cyan"
+					switch {
+					case row.allMerged:
+						ratioTone = "merged"
+					case row.totalCount > 0 && row.doneCount == row.totalCount:
+						ratioTone = "emerald"
+					case row.hasRunning:
+						ratioTone = "amber"
+					case slices.ContainsFunc(row.segments, func(st string) bool { return domain.ParseLaneState(st).Attention() }):
+						ratioTone = "rose"
+					}
+					return append(out,
+						declarative.Toned("chev", chev, chevTone),
+						declarative.Text("title", title),
+						declarative.Words("bar", segmentBarWords(row.segments, barColW, unitW, useGap)...),
+						declarative.Toned("ratio", fmt.Sprintf("%d/%d", row.doneCount, row.totalCount), ratioTone),
+					)
+				}
+				branch := strings.Repeat("  ", row.depth-1) + "├─ "
+				if row.isLast {
+					branch = strings.Repeat("  ", row.depth-1) + "└─ "
+				}
 				subChev := "▸ "
-				if lr.expanded {
+				if row.expanded {
 					subChev = "▾ "
 				}
-				cx = c.Screen.DrawText(cx, y, 2, subChev, pal.Cyan, bg, vt.AttrBold)
-			}
-
-			// Status on the LEFT (glyph + semantic colored status word)
-			stGlyph, stLabel, stCol := laneStatusVisual(domain.LaneStatus(lr.lane), pal)
-			cx = c.Screen.DrawText(cx, y, 2, stGlyph+" ", stCol, bg, vt.AttrBold)
-			cx = c.Screen.DrawText(cx, y, 10, fmt.Sprintf("%-9s", stLabel), stCol, bg, vt.AttrBold)
-			cx++
-
-			// Then the sublane / worker pane name
-			lblFG, lblAttr := render.StarredText(starred, pal.Text, 0, pal)
-			name := cmp.Or(lr.lane.Title(), lr.lane.ID)
-			paneTitle := ""
-			if pid := strings.TrimSpace(lr.lane.StringProp("paneId")); pid != "" {
-				paneTitle = strings.TrimSpace(s.PaneTitle(pid))
-			}
-			rowEnd := page.DrawRightDots(c.Screen, cx+12, padX+contentW, y, lr.lane, bg, pal, s)
-			remW := max(8, rowEnd-cx)
-			if paneTitle != "" && remW >= 26 {
-				nameW := max(12, remW-24)
-				cx = c.Screen.DrawTruncated(cx, y, nameW, name, lblFG, bg, lblAttr) + 2
-				c.Screen.DrawTruncated(cx, y, max(0, rowEnd-cx), "▸ "+paneTitle, pal.Violet, bg, 0)
-			} else {
-				c.Screen.DrawTruncated(cx, y, remW, name, lblFG, bg, lblAttr)
-			}
-		}
-
-		c.Screen.AddHit(render.HitZone{
-			Rect:  render.Rect{X: padX, Y: y, W: contentW, H: 1},
-			Scope: "page", Kind: "row", ID: "lane", Index: i,
-		})
-		if lr.hasChildren {
-			toggleX := gx
-			if lr.depth > 0 {
-				toggleX = gx + (lr.depth-1)*2 + 3
-			}
-			c.Screen.AddHit(render.HitZone{
-				Rect:  render.Rect{X: toggleX, Y: y, W: 2, H: 1},
-				Scope: "page", Kind: "lane_toggle", ID: lr.lane.ID, Index: i,
-			})
-		}
-		rendered++
-		y++
-
-		// Concise 1-line inline dossier preview when expanded or focused and a dossier/summary exists.
-		if (lr.expanded || selected) && y < maxY {
-			if label, body, ok := laneDossierPreview(lr, s); ok {
-				previewBG := pal.Surface
-				if selected {
-					previewBG = pal.FocusBg
+				ls := domain.ParseLaneState(domain.LaneStatus(row.lane))
+				stLabel := ls.String()
+				if stLabel == "needs_input" {
+					stLabel = "input"
 				}
-				c.Screen.FillRect(render.Rect{X: padX, Y: y, W: contentW, H: 1}, ' ', pal.TextDim, previewBG, 0)
-				if selected {
-					c.Screen.SetCell(padX, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: previewBG, Width: 1})
+				paneTitle := ""
+				if pid := strings.TrimSpace(row.lane.StringProp("paneId")); pid != "" {
+					paneTitle = strings.TrimSpace(s.PaneTitle(pid))
 				}
-				px := gx + 2 + lr.depth*2
-				if px > padX+contentW-12 {
-					px = gx + 2
-				}
-				px = c.Screen.DrawTruncated(px, y, max(10, min(32, padX+contentW-px)), label, pal.Emerald, previewBG, vt.AttrBold)
-				if body != "" && px+3 < padX+contentW {
-					px = c.Screen.DrawText(px, y, 3, " · ", pal.Muted, previewBG, 0)
-					c.Screen.DrawTruncated(px, y, max(0, padX+contentW-px), body, pal.TextDim, previewBG, vt.AttrItalic)
-				}
-				c.Screen.AddHit(render.HitZone{
-					Rect:  render.Rect{X: padX, Y: y, W: contentW, H: 1},
-					Scope: "page", Kind: "row", ID: "lane", Index: i,
-				})
-				y++
-			}
+				return append(out,
+					declarative.Text("branch", branch),
+					declarative.Text("chev", subChev),
+					declarative.Toned("statusGlyph", ls.Glyph()+" ", ls.String()),
+					declarative.Toned("statusLabel", fmt.Sprintf("%-9s ", stLabel), ls.String()),
+					declarative.Text("name", cmp.Or(row.lane.Title(), row.lane.ID)),
+					declarative.Flag("hasPane", paneTitle != ""),
+					declarative.Text("pane", "  ▸ "+paneTitle),
+				)
+			},
 		}
 	}
-	c.Screen.DrawScrollBadge(padX+contentW, startY, top, rendered, len(rows), pal, pal.Bg)
-	return y
+	return declarative.Reading{Values: values, Lines: lines}
+}
+
+func (p *Page) laneFacts(s page.Snapshot) page.Facts {
+	lanes := p.buildLaneRows(s)
+	f := p.lanesHost.Facts(s)
+	f.NewKind = "lane"
+	f.Extra = map[string]string{"focus": "lanes"}
+	f.Cursor.Chrome = lanesAround
+	if len(lanes) == 0 {
+		return f
+	}
+	idx := at(f.Cursor.At, len(lanes))
+	f.Cursor.At = idx
+	f.Focused, f.HasFocused = lanes[idx].lane, true
+	if lanes[idx].hasChildren {
+		f.Extra["laneHasChildren"] = "true"
+	}
+	return f
+}
+
+func (p *Page) foldLane(open bool, s page.Snapshot) {
+	lanes := p.buildLaneRows(s)
+	if len(lanes) == 0 {
+		return
+	}
+	if i := hostIdx(p.lanesHost, len(lanes)); lanes[i].hasChildren && lanes[i].expanded != open {
+		p.toggleLaneAt(lanes, i)
+	}
+}
+
+func (p *Page) revealLane(rec domain.Record, s page.Snapshot) {
+	if !p.lanesFirstEnabled(s) {
+		return
+	}
+	for id, seen := rec.StringProp("parentId"), 0; id != "" && seen < 32; seen++ {
+		if p.expanded == nil {
+			p.expanded = map[string]bool{}
+		}
+		p.expanded[id] = true
+		parent, ok := s.Record(domain.Ref{Kind: "lane", ID: id})
+		if !ok {
+			break
+		}
+		id = parent.StringProp("parentId")
+	}
+	p.lanesHost.Refresh(s)
+	if p.lanesHost.Focus(rec.ID) {
+		p.stepsFocus, p.runsFocus = false, false
+	}
 }
 
 func safeLaneGraph(s page.Snapshot, ref domain.Ref) (g page.Graph, ok bool) {
@@ -403,10 +385,7 @@ func laneDossierDoc(lr laneRow, s page.Snapshot) (domain.Record, bool) {
 		}
 	}
 	for doc := range s.Records("document") {
-		if doc.BoolProp("archived") {
-			continue
-		}
-		if strings.TrimSpace(doc.StringProp("laneId")) == lr.lane.ID {
+		if !doc.BoolProp("archived") && strings.TrimSpace(doc.StringProp("laneId")) == lr.lane.ID {
 			return doc, true
 		}
 	}
@@ -432,34 +411,10 @@ func collapseSingleLine(raw string) string {
 
 func firstSummaryLine(body string) string {
 	for _, line := range strings.Split(body, "\n") {
-		cleaned := strings.TrimSpace(line)
-		cleaned = strings.TrimLeft(cleaned, "#>*-• \t")
-		cleaned = collapseSingleLine(cleaned)
+		cleaned := collapseSingleLine(strings.TrimLeft(strings.TrimSpace(line), "#>*-• \t"))
 		if cleaned != "" {
 			return cleaned
 		}
 	}
 	return ""
-}
-
-// revealLane selects a lane in the lanes, and opens the lanes above it.
-func (p *Page) revealLane(rec domain.Record, s page.Snapshot) {
-	if !p.lanesFirstEnabled(s) {
-		return
-	}
-	for id, seen := rec.StringProp("parentId"), 0; id != "" && seen < 32; seen++ {
-		if p.expanded == nil {
-			p.expanded = map[string]bool{}
-		}
-		p.expanded[id] = true
-		parent, ok := s.Record(domain.Ref{Kind: "lane", ID: id})
-		if !ok {
-			break
-		}
-		id = parent.StringProp("parentId")
-	}
-	rows := p.buildLaneRows(s)
-	if at := slices.IndexFunc(rows, func(r laneRow) bool { return r.lane.ID == rec.ID }); at >= 0 {
-		p.lane, p.stepsFocus, p.runsFocus = at, false, false
-	}
 }
