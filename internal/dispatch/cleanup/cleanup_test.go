@@ -198,7 +198,7 @@ func (m *listMux) Close(id string) error {
 	return nil
 }
 
-func TestArchiveIdlePanesKeepsFreshAndUnsentLivePanes(t *testing.T) {
+func TestArchiveIdlePanesClosesOnlyListedPanesNotInUse(t *testing.T) {
 	ctx := context.Background()
 	st := openTestStore(t)
 	old := time.Now().Add(-2 * time.Hour)
@@ -206,9 +206,10 @@ func TestArchiveIdlePanesKeepsFreshAndUnsentLivePanes(t *testing.T) {
 		{ID: "p-fresh", Alive: true, Status: "idle", StartedAt: time.Now().Add(-5 * time.Second)},
 		{ID: "p-draft", Alive: true, Status: "idle", StartedAt: old, Unsent: "half a prompt"},
 		{ID: "p-idle", Alive: true, Status: "idle", StartedAt: old},
+		{ID: "p-exited", Status: "exited", StartedAt: old},
 	}}
-	for _, p := range m.panes {
-		if _, err := st.Create(ctx, "pane", p.ID, map[string]any{"title": p.ID, "runStatus": "idle"}); err != nil {
+	for _, id := range []string{"p-fresh", "p-draft", "p-idle", "p-exited", "p-record-only"} {
+		if _, err := st.Create(ctx, "pane", id, map[string]any{"title": id, "runStatus": "idle"}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -216,8 +217,13 @@ func TestArchiveIdlePanesKeepsFreshAndUnsentLivePanes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(out.ArchivedIDs, []string{"p-idle"}) || !slices.Equal(m.closed, []string{"p-idle"}) || out.SkippedActive != 2 {
-		t.Fatalf("archived %v, closed %v, skipped %d; want only p-idle and 2 skipped", out.ArchivedIDs, m.closed, out.SkippedActive)
+	slices.Sort(out.ArchivedIDs)
+	slices.Sort(m.closed)
+	if !slices.Equal(out.ArchivedIDs, []string{"p-exited", "p-idle", "p-record-only"}) || out.SkippedActive != 2 {
+		t.Fatalf("archived %v, skipped %d; want the three idle panes and 2 skipped", out.ArchivedIDs, out.SkippedActive)
+	}
+	if !slices.Equal(m.closed, []string{"p-exited", "p-idle"}) || out.ClosedLiveCount != 1 {
+		t.Fatalf("closed %v, %d of them live; want p-exited and p-idle, 1 live", m.closed, out.ClosedLiveCount)
 	}
 }
 

@@ -37,7 +37,7 @@ type IdlePaneSelection struct {
 	Eligible         []domain.Record
 	SkippedActive    int
 	SkippedProtected int
-	LiveIDs          map[string]bool
+	LiveIDs          map[string]bool // every pane the multiplexer lists; true while its program runs
 }
 
 // Run executes a cleanup catalog action through the unified dispatcher entry point.
@@ -72,9 +72,7 @@ func SelectIdlePanes(ctx context.Context, st *store.Store, m mux.Backend, args m
 	if m != nil {
 		for _, info := range m.List() {
 			liveByID[info.ID] = info
-			if info.Alive {
-				liveIDs[info.ID] = true
-			}
+			liveIDs[info.ID] = info.Alive
 		}
 	}
 
@@ -157,10 +155,11 @@ func ArchiveIdlePanes(ctx context.Context, st *store.Store, m mux.Backend, args 
 		refs := make([]domain.Ref, len(panes))
 		for i, p := range panes {
 			refs[i] = p.Ref()
-			if m == nil {
-				continue
+			alive, listed := sel.LiveIDs[p.ID]
+			if !listed {
+				continue // only a record is left of it: there is nothing to close
 			}
-			if err := m.Close(p.ID); err == nil && sel.LiveIDs[p.ID] {
+			if err := m.Close(p.ID); err == nil && alive {
 				out.ClosedLiveCount++
 			}
 		}
