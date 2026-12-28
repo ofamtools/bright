@@ -6,9 +6,14 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mattn/go-runewidth"
+
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/declarative"
 	"bright/internal/render"
+	"bright/internal/tui/presenter"
+	"bright/internal/tui/value"
 	"bright/internal/view"
 	"bright/internal/vt"
 )
@@ -16,6 +21,7 @@ import (
 // Card is the 70%x70% expanded card/pane modal with its independent 3-view cycle
 // (Summary / Turns / Live PTY), zoom toggle, and side-shell focus.
 type Card struct {
+	host       *declarative.Host
 	page       *Page
 	ref        domain.Ref
 	view       int
@@ -24,6 +30,21 @@ type Card struct {
 	focusShell bool
 	zoom       bool
 	leader     bool
+	lastW      int
+}
+
+func newCard(p *Page) *Card {
+	noop := func(page.Intent, page.Snapshot) ([]page.Effect, bool) { return nil, false }
+	m := &Card{page: p}
+	m.host = declarative.New(declarative.Spec{
+		View: viewParts["modal"], Arrange: presenter.NewList,
+		Read: m.readModal, Do: noop,
+		Painters: map[string]declarative.Painter{
+			"view_hits":  m.paintViewHits,
+			"modal_body": m.paintModalBody,
+		},
+	})
+	return m
 }
 
 func cardKeys() []page.Key {
@@ -370,69 +391,108 @@ func (m *Card) command(c page.Command, rec domain.Record, s page.Snapshot) []pag
 }
 
 func (m *Card) Draw(c page.Canvas, s page.Snapshot) {
-	rec, ok := m.record(s)
-	if !ok {
+	if _, ok := m.record(s); !ok {
 		return
 	}
-	box, pal := c.Area, c.Palette
-	c.Screen.DrawBox(box, pal.Focus, pal.Surface, true)
-	for ry := box.Y + 1; ry < box.Y+box.H-1; ry++ {
-		c.Screen.SetCell(box.X, ry, vt.Cell{Rune: '▌', FG: pal.Focus, BG: pal.Surface, Width: 1})
+	m.lastW = c.Area.W
+	m.host.Draw(c, s)
+}
+
+func (m *Card) readModal(s page.Snapshot) declarative.Reading {
+	return declarative.Reading{Values: func() []value.Field { return m.modalValues(s) }}
+}
+
+func (m *Card) modalValues(s page.Snapshot) []value.Field {
+	rec, ok := m.record(s)
+	if !ok {
+		return nil
 	}
-
-	x := box.X + 2
-	iw := max(12, box.W-4)
-	maxX := box.X + box.W - 2
-	y := box.Y + 1
-	footerY := box.Y + box.H - 2
-
-	viewMode := m.view
-	status := effectiveCardStatus(rec, s)
-
-	// Header row: Task badge + Pane label + Pane Status + Turn Pager + Star.
-	hx := x
+	iw, status, hx := max(12, m.lastW-4), effectiveCardStatus(rec, s), 0
+	badge := func(lbl string) string {
+		if pill := " " + lbl + " "; hx+runewidth.StringWidth(pill) <= iw {
+			hx += runewidth.StringWidth(pill) + 1
+			return pill
+		}
+		return ""
+	}
+	var taskPill, pagerPill string
 	if taskLbl := s.TaskTitle(effectiveTurnTaskID(rec, s)); taskLbl != "" {
-		hx = c.Screen.DrawBadge(hx, y, maxX, "◆ "+render.Truncate(taskLbl, 24), pal.Bg, pal.Amber, true) + 1
+		taskPill = badge("◆ " + render.Truncate(taskLbl, 24))
 	}
 	title := rec.Title()
 	if rec.Kind == "turn" {
-		if pt := s.PaneTitle(rec.StringProp("paneId")); pt != "" {
-			title = pt
-		}
+		title = cmp.Or(s.PaneTitle(rec.StringProp("paneId")), title)
 	}
-	hx = c.Screen.DrawTruncated(hx, y, max(8, maxX-hx-38), "▸ "+title, pal.Text, pal.Surface, vt.AttrBold) + 1
-	hx = c.Screen.DrawBadge(hx, y, maxX, strings.ToUpper(status), pal.Bg, pal.SemanticColor(status), true) + 1
+	titleStr := render.Truncate("▸ "+title, max(8, iw-hx-38))
+	hx += runewidth.StringWidth(titleStr) + 1
+	statusPill := badge(strings.ToUpper(status))
 	if rec.Kind == "turn" {
 		if pTurns, pOff := m.page.paneTurns(rec, s); len(pTurns) > 1 {
-			hx = c.Screen.DrawBadge(hx, y, maxX, fmt.Sprintf("‹%d/%d› h/l", len(pTurns)-pOff, len(pTurns)), pal.Bg, pal.Cyan, true) + 1
+			pagerPill = badge(fmt.Sprintf("‹%d/%d› h/l", len(pTurns)-pOff, len(pTurns)))
 		}
 	}
-	if isTurnOrPaneStarred(rec, s) {
-		c.Screen.DrawText(hx, y, 2, "★", pal.Amber, pal.Surface, vt.AttrBold)
+	statusTone := "dim"
+	if spec, ok := domain.LookupStatusIndicator(strings.ToLower(strings.TrimSpace(status))); ok {
+		statusTone = strings.ToLower(strings.TrimSpace(spec.ColorToken))
 	}
-	y++
+	vx := 0
+	fitView := func(lbl string) bool {
+		if w := runewidth.StringWidth(" " + lbl + " "); vx+w <= iw {
+			vx += w + 1
+			return true
+		}
+		return false
+	}
+	v0Show, v1Show, v2Show := fitView("1 Answer"), fitView("2 Turns"), fitView("3 PTY")
+	viewHint := ""
+	if iw-vx-1 > 0 {
+		viewHint = " f cycle view · * star · space collapse · esc close"
+	}
+	footer := "r reply · f cycle view (3) · E its view · z zoom · j/k scroll · ,/. focus dots · enter open/attach · * star · space collapse"
+	if m.view == viewPTY {
+		primaryShell, _ := m.page.childPanes(cardPaneID(rec), s)
+		sideHint, leader := "", domain.DefaultMuxLeader
+		if primaryShell != nil {
+			sideHint = "tab side shell · "
+		}
+		if srec, ok := s.Record(domain.Ref{Kind: "setting", ID: domain.MuxLeaderSetting}); ok {
+			leader = cmp.Or(strings.TrimSpace(srec.StringProp("value")), leader)
+		}
+		footer = "NON-LIVE PTY · " + sideHint + "enter/i/a live attach (" + leader + " z zoom · " + leader + " d detach) · r reply · f cycle view · * star · esc close"
+	}
+	return []value.Field{
+		declarative.Text("taskPill", taskPill), declarative.Text("title", titleStr),
+		declarative.Text("statusPill", statusPill), declarative.Text("statusTone", statusTone),
+		declarative.Text("pagerPill", pagerPill), declarative.Flag("starred", isTurnOrPaneStarred(rec, s)),
+		declarative.Flag("v0Show", v0Show), declarative.Flag("v0", m.view == 0),
+		declarative.Flag("v1Show", v1Show), declarative.Flag("v1", m.view == 1),
+		declarative.Flag("v2Show", v2Show), declarative.Flag("v2", m.view == 2),
+		declarative.Text("viewHint", viewHint), declarative.Text("footer", footer),
+	}
+}
 
-	// View switcher bar.
-	vx := x
+func (m *Card) paintViewHits(at declarative.Place) {
+	vx, maxX := at.Rect.X, at.Rect.X+at.Rect.W
 	for i, lbl := range []string{"1 Answer", "2 Turns", "3 PTY"} {
-		startX := vx
-		if i == viewMode {
-			vx = c.Screen.DrawBadge(vx, y, maxX, lbl, pal.Bg, pal.Accent, true) + 1
-		} else {
-			vx = c.Screen.DrawBadge(vx, y, maxX, lbl, pal.Muted, pal.SurfaceHi, false) + 1
+		w := runewidth.StringWidth(" " + lbl + " ")
+		if vx+w > maxX {
+			continue
 		}
-		c.Screen.AddHit(render.HitZone{
-			Rect:  render.Rect{X: startX, Y: y, W: max(0, vx-startX-1), H: 1},
-			Scope: "modal",
-			Kind:  "view",
-			ID:    lbl,
-			Index: i,
+		at.Canvas.Screen.AddHit(render.HitZone{
+			Rect: render.Rect{X: vx, Y: at.Rect.Y, W: w, H: 1}, Scope: "modal", Kind: "view", ID: lbl, Index: i,
 		})
+		vx += w + 1
 	}
-	c.Screen.DrawTruncated(vx+1, y, max(0, maxX-vx-1), "f cycle view · * star · space collapse · esc close", pal.Muted, pal.Surface, 0)
-	y++
-	c.Screen.DrawHLine(x, y, iw, pal.Border, pal.Surface)
-	y++
+}
+
+func (m *Card) paintModalBody(at declarative.Place) {
+	rec, ok := m.record(at.Snapshot)
+	if !ok {
+		return
+	}
+	c, s, pal := at.Canvas, at.Snapshot, at.Canvas.Palette
+	x, y, iw := at.Rect.X, at.Rect.Y, at.Rect.W
+	footerY := at.Rect.Y + at.Rect.H
 
 	paneID := cardPaneID(rec)
 	primaryShell, extraPanes := m.page.childPanes(paneID, s)
@@ -453,15 +513,15 @@ func (m *Card) Draw(c page.Canvas, s page.Snapshot) {
 	mainBody.H -= c.Inset.FullHeight(rec.Ref(), mainBody.W, replyRoom)
 	replyY := mainBody.Y + mainBody.H
 
-	switch viewMode {
+	switch m.view {
 	case viewSummary:
 		rowY := mainBody.Y
 		if tags := rec.Tags(); len(tags) > 0 && rowY < mainBody.Y+mainBody.H {
-			tx := c.Screen.DrawText(mainBody.X, rowY, 6, "TAGS ", pal.Blue, pal.Surface, vt.AttrBold)
+			tx := c.Screen.DrawTruncated(mainBody.X, rowY, 6, "TAGS ", pal.Blue, pal.Surface, vt.AttrBold)
 			drawTagChips(c.Screen, tx, rowY, mainBody.X+mainBody.W, tags, pal, s)
 			rowY += 2
 		}
-		c.Screen.DrawText(mainBody.X, rowY, mainBody.W, "LAST EXCHANGE", pal.Blue, pal.Surface, vt.AttrBold)
+		c.Screen.DrawTruncated(mainBody.X, rowY, mainBody.W, "LAST EXCHANGE", pal.Blue, pal.Surface, vt.AttrBold)
 		rowY++
 		for _, sl := range exchangeLines(rec, mainBody.W, s) {
 			if rowY >= mainBody.Y+mainBody.H {
@@ -486,11 +546,9 @@ func (m *Card) Draw(c page.Canvas, s page.Snapshot) {
 		lines := buildConversationLines(turns, mainBody.W, pal, s)
 		avail := max(1, mainBody.H)
 		replyY = min(replyY, mainBody.Y+len(lines)+1)
-		maxScroll := max(0, len(lines)-avail)
-		scroll := max(0, min(m.scroll, maxScroll))
+		scroll := max(0, min(m.scroll, max(0, len(lines)-avail)))
 		for row := 0; row < avail && scroll+row < len(lines); row++ {
-			ln := lines[scroll+row]
-			ln.draw(c.Screen, mainBody.X, mainBody.Y+row, mainBody.W, pal.Surface, pal)
+			lines[scroll+row].draw(c.Screen, mainBody.X, mainBody.Y+row, mainBody.W, pal.Surface, pal)
 		}
 		c.Screen.DrawScrollBadge(mainBody.X+mainBody.W, mainBody.Y, scroll, min(avail, len(lines)-scroll), len(lines), pal, pal.Surface)
 
@@ -526,20 +584,4 @@ func (m *Card) Draw(c page.Canvas, s page.Snapshot) {
 			render.DrawDotDetail(c.Screen, x, dotsY+2, iw, dot, pal, pal.Surface)
 		}
 	}
-
-	footer := "r reply · f cycle view (3) · E its view · z zoom · j/k scroll · ,/. focus dots · enter open/attach · * star · space collapse"
-	if viewMode == viewPTY {
-		sideHint := ""
-		if primaryShell != nil {
-			sideHint = "tab side shell · "
-		}
-		leader := domain.DefaultMuxLeader
-		if rec, ok := s.Record(domain.Ref{Kind: "setting", ID: domain.MuxLeaderSetting}); ok {
-			if v := strings.TrimSpace(rec.StringProp("value")); v != "" {
-				leader = v
-			}
-		}
-		footer = "NON-LIVE PTY · " + sideHint + "enter/i/a live attach (" + leader + " z zoom · " + leader + " d detach) · r reply · f cycle view · * star · esc close"
-	}
-	c.Screen.DrawTruncated(x, footerY, iw, footer, pal.Muted, pal.Surface, 0)
 }

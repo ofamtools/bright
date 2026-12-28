@@ -53,7 +53,7 @@ func (p *Page) Keep(s page.Snapshot) any {
 	}
 	top := p.scroll
 	if p.signalsView {
-		top = p.sigList.Top()
+		top = p.signalsHost.Facts(s).Cursor.ViewTop
 	}
 	var rows list.List
 	n, id := p.listed(s)
@@ -91,7 +91,11 @@ func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 	n, id := p.listed(s)
 	rows.Return(k.Row, n, id)
 	p.cursor, p.scroll = rows.At(n), rows.Top()
-	p.sigList = rows
+	if sigRaw, err := json.Marshal(struct {
+		Row list.Kept `json:"row"`
+	}{Row: list.Kept{At: p.cursor, Top: p.scroll}}); err == nil {
+		p.signalsHost.Resume(sigRaw, s)
+	}
 	if n == 0 || id(p.cursor) != k.Row.ID {
 		return // another card: the panes beside it are others, too
 	}

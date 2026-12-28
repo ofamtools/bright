@@ -1,0 +1,305 @@
+{
+  "page": {
+    "ID": "feed",
+    "Shape": "page",
+    "Sources": [{"Name": "rows", "From": "rows"}],
+    "Root": {
+      "use": "box",
+      "when": "!small",
+      "args": {"pad": [1, 3, 0, 3]},
+      "children": [
+        {
+          "use": "rows",
+          "args": {"tracks": [1, 1, "*"]},
+          "children": [
+            {
+              "use": "grid",
+              "args": {"tracks": [6, "*"]},
+              "children": [
+                {"use": "text", "args": {"text": "Feed", "weight": "bold", "cut": true}},
+                {
+                  "use": "line",
+                  "children": [
+                    {
+                      "use": "line",
+                      "args": {"gap": 1},
+                      "children": [
+                        {
+                          "use": "box",
+                          "when": "scopePill",
+                          "args": {
+                            "fill": {
+                              "scopeTone==cyan": "cyan", "scopeTone==amber": "amber", "scopeTone==emerald": "emerald",
+                              "scopeTone==blue": "blue", "scopeTone==rose": "rose", "scopeTone==crimson": "crimson",
+                              "scopeTone==orange": "orange", "scopeTone==gold": "gold", "scopeTone==lime": "lime",
+                              "scopeTone==teal": "teal", "scopeTone==sky": "sky", "scopeTone==indigo": "indigo",
+                              "scopeTone==magenta": "magenta", "scopeTone==pink": "pink", "scopeTone==plum": "plum",
+                              "scopeTone==slate": "slate", "scopeTone==jade": "jade", "": "violet"
+                            }
+                          },
+                          "children": [
+                            {"use": "text", "args": {"prop": "scopePill", "tone": "bg", "weight": "bold", "cut": true}}
+                          ]
+                        },
+                        {
+                          "use": "box",
+                          "when": "cUnread",
+                          "args": {"fill": {"unread": "accent", "": "surface"}},
+                          "children": [{"use": "text", "args": {"text": " F u Unread ", "tone": {"unread": "bg", "": "muted"}, "weight": {"unread": "bold"}, "cut": true}}]
+                        },
+                        {
+                          "use": "box",
+                          "when": "cStarred",
+                          "args": {"fill": {"starred": "accent", "": "surface"}},
+                          "children": [{"use": "text", "args": {"text": " F s Starred ", "tone": {"starred": "bg", "": "muted"}, "weight": {"starred": "bold"}, "cut": true}}]
+                        },
+                        {
+                          "use": "box",
+                          "when": "cActive",
+                          "args": {"fill": {"active": "accent", "": "surface"}},
+                          "children": [{"use": "text", "args": {"text": " F w Active ", "tone": {"active": "bg", "": "muted"}, "weight": {"active": "bold"}, "cut": true}}]
+                        },
+                        {
+                          "use": "box",
+                          "when": "cLive",
+                          "args": {"fill": {"liveOn": "accent", "": "surface"}},
+                          "children": [{"use": "text", "args": {"text": " F l Live ", "tone": {"liveOn": "bg", "": "muted"}, "weight": {"liveOn": "bold"}, "cut": true}}]
+                        },
+                        {
+                          "use": "box",
+                          "when": "cTask",
+                          "args": {"fill": {"task": "accent", "": "surface"}},
+                          "children": [{"use": "text", "args": {"text": " F k Task ", "tone": {"task": "bg", "": "muted"}, "weight": {"task": "bold"}, "cut": true}}]
+                        },
+                        {
+                          "use": "box",
+                          "when": "cSignals",
+                          "args": {"fill": {"signals": "accent", "": "surface"}},
+                          "children": [{"use": "text", "args": {"prop": "sigPill", "tone": {"signals": "bg", "": "muted"}, "weight": {"signals": "bold"}, "cut": true}}]
+                        },
+                        {
+                          "use": "box",
+                          "when": "searchPill",
+                          "args": {"fill": "accent"},
+                          "children": [{"use": "text", "args": {"prop": "searchPill", "tone": "bg", "weight": "bold", "cut": true}}]
+                        }
+                      ]
+                    },
+                    {"use": "box", "args": {"minW": "hintGap"}},
+                    {"use": "text", "when": "hint", "args": {"prop": "hint", "tone": "muted", "cut": true}}
+                  ]
+                }
+              ]
+            },
+            {"use": "box"},
+            {"use": "canvas", "args": {"name": "body"}}
+          ]
+        }
+      ]
+    }
+  },
+  "signals": {
+    "ID": "feed.signals",
+    "Shape": "page",
+    "Sources": [{"Name": "rows", "From": "rows"}],
+    "Root": {
+      "use": "rows",
+      "args": {"tracks": [1, 1, "*", 1]},
+      "children": [
+        {
+          "use": "box",
+          "children": [
+            {"use": "text", "args": {"prop": "sigHead", "tone": "emerald", "weight": "bold", "cut": true}},
+            {"use": "canvas", "args": {"name": "scroll"}}
+          ]
+        },
+        {"use": "box"},
+        {
+          "use": "box",
+          "children": [
+            {
+              "use": "text",
+              "when": "rows.empty",
+              "args": {"text": "No captured signals yet. PRs, links, docs, snippets, and agent questions appear here automatically.", "tone": "muted", "weight": "italic", "cut": true}
+            },
+            {
+              "use": "list",
+              "when": "!rows.empty",
+              "args": {"of": "rows"},
+              "children": [
+                {
+                  "use": "box",
+                  "each": "rows",
+                  "when": "!partial",
+                  "args": {"fill": {"focused && live": "focusBg"}, "traits": ["record"]},
+                  "children": [
+                    {
+                      "use": "grid",
+                      "args": {"tracks": [1, 2, "*", 1, 11]},
+                      "children": [
+                        {"use": "text", "args": {"text": {"focused && live": "▌"}, "tone": "focus", "cut": true}},
+                        {"use": "star"},
+                        {
+                          "use": "line",
+                          "args": {"gap": 1},
+                          "children": [
+                            {
+                              "use": "box",
+                              "args": {
+                                "fill": {
+                                  "kindTone==amber": "amber", "kindTone==cyan": "cyan", "kindTone==emerald": "emerald",
+                                  "kindTone==blue": "blue", "kindTone==violet": "violet", "kindTone==rose": "rose",
+                                  "kindTone==crimson": "crimson", "kindTone==orange": "orange", "kindTone==gold": "gold",
+                                  "kindTone==lime": "lime", "kindTone==teal": "teal", "kindTone==sky": "sky",
+                                  "kindTone==indigo": "indigo", "kindTone==magenta": "magenta", "kindTone==pink": "pink",
+                                  "kindTone==plum": "plum", "kindTone==slate": "slate", "kindTone==jade": "jade",
+                                  "kindTone==muted": "muted", "": "dim"
+                                }
+                              },
+                              "children": [{"use": "text", "args": {"prop": "kindPill", "tone": "bg", "weight": "bold", "cut": true}}]
+                            },
+                            {"use": "text", "when": "taskTitle", "args": {"prop": "taskTitle", "tone": "accent"}},
+                            {"use": "text", "args": {"prop": "title", "tone": {"starred": "amber"}, "weight": "bold"}}
+                          ]
+                        },
+                        {"use": "box"},
+                        {"use": "text", "args": {"prop": "status", "cut": true}}
+                      ]
+                    },
+                    {"use": "canvas", "args": {"name": "sig_hit"}}
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {"use": "box"}
+      ]
+    }
+  },
+  "turns": {
+    "ID": "feed.turns",
+    "Shape": "page",
+    "Sources": [{"Name": "rows", "From": "rows"}],
+    "Root": {
+      "use": "box",
+      "children": [
+        {
+          "use": "box",
+          "when": "emptyTurns",
+          "args": {"pad": [1, 0, 0, 0]},
+          "children": [
+            {"use": "text", "args": {"text": "No turns matching current filters. Press i to compose or Q for captured signals.", "tone": "muted", "weight": "italic", "cut": true}}
+          ]
+        },
+        {"use": "canvas", "when": "!emptyTurns", "args": {"name": "cards"}}
+      ]
+    }
+  },
+  "modal": {
+    "ID": "feed.modal",
+    "Shape": "page",
+    "Sources": [{"Name": "rows", "From": "rows"}],
+    "Root": {
+      "use": "box",
+      "children": [
+        {"use": "box", "args": {"border": "rounded", "tone": "focus", "fill": "surface"}},
+        {
+          "use": "box",
+          "args": {"pad": [1, 0, 1, 0]},
+          "children": [
+            {
+              "use": "grid",
+              "args": {"tracks": [1, "*"]},
+              "children": [
+                {"use": "text", "args": {"text": "▌", "tone": "focus", "repeat": true, "wrap": true}},
+                {"use": "box"}
+              ]
+            }
+          ]
+        },
+        {
+          "use": "box",
+          "args": {"pad": [1, 2, 1, 2]},
+          "children": [
+            {
+              "use": "rows",
+              "args": {"tracks": [1, 1, 1, "*", 1]},
+              "children": [
+                {
+                  "use": "line",
+                  "args": {"gap": 1},
+                  "children": [
+                    {
+                      "use": "box",
+                      "when": "taskPill",
+                      "args": {"fill": "amber"},
+                      "children": [{"use": "text", "args": {"prop": "taskPill", "tone": "bg", "weight": "bold", "cut": true}}]
+                    },
+                    {"use": "text", "args": {"prop": "title", "weight": "bold"}},
+                    {
+                      "use": "box",
+                      "when": "statusPill",
+                      "args": {
+                        "fill": {
+                          "statusTone==amber": "amber", "statusTone==cyan": "cyan", "statusTone==emerald": "emerald",
+                          "statusTone==blue": "blue", "statusTone==violet": "violet", "statusTone==rose": "rose",
+                          "statusTone==crimson": "crimson", "statusTone==orange": "orange", "statusTone==gold": "gold",
+                          "statusTone==lime": "lime", "statusTone==teal": "teal", "statusTone==sky": "sky",
+                          "statusTone==indigo": "indigo", "statusTone==magenta": "magenta", "statusTone==pink": "pink",
+                          "statusTone==muted": "muted", "statusTone==slate": "slate", "": "dim"
+                        }
+                      },
+                      "children": [{"use": "text", "args": {"prop": "statusPill", "tone": "bg", "weight": "bold", "cut": true}}]
+                    },
+                    {
+                      "use": "box",
+                      "when": "pagerPill",
+                      "args": {"fill": "cyan"},
+                      "children": [{"use": "text", "args": {"prop": "pagerPill", "tone": "bg", "weight": "bold", "cut": true}}]
+                    },
+                    {"use": "text", "when": "starred", "args": {"text": "★", "tone": "amber", "weight": "bold", "cut": true}}
+                  ]
+                },
+                {
+                  "use": "box",
+                  "children": [
+                    {
+                      "use": "line",
+                      "args": {"gap": 1},
+                      "children": [
+                        {
+                          "use": "box",
+                          "when": "v0Show",
+                          "args": {"fill": {"v0": "accent", "": "surfaceHi"}},
+                          "children": [{"use": "text", "args": {"text": " 1 Answer ", "tone": {"v0": "bg", "": "muted"}, "weight": {"v0": "bold"}, "cut": true}}]
+                        },
+                        {
+                          "use": "box",
+                          "when": "v1Show",
+                          "args": {"fill": {"v1": "accent", "": "surfaceHi"}},
+                          "children": [{"use": "text", "args": {"text": " 2 Turns ", "tone": {"v1": "bg", "": "muted"}, "weight": {"v1": "bold"}, "cut": true}}]
+                        },
+                        {
+                          "use": "box",
+                          "when": "v2Show",
+                          "args": {"fill": {"v2": "accent", "": "surfaceHi"}},
+                          "children": [{"use": "text", "args": {"text": " 3 PTY ", "tone": {"v2": "bg", "": "muted"}, "weight": {"v2": "bold"}, "cut": true}}]
+                        },
+                        {"use": "text", "when": "viewHint", "args": {"prop": "viewHint", "tone": "muted"}}
+                      ]
+                    },
+                    {"use": "canvas", "args": {"name": "view_hits"}}
+                  ]
+                },
+                {"use": "text", "args": {"text": "─", "tone": "border", "repeat": true}},
+                {"use": "canvas", "args": {"name": "modal_body"}},
+                {"use": "text", "args": {"prop": "footer", "tone": "muted"}}
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

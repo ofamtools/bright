@@ -4,6 +4,8 @@
 package feed
 
 import (
+	_ "embed"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strconv"
@@ -12,8 +14,20 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/composer"
-	"bright/internal/page/list"
+	"bright/internal/page/declarative"
+	"bright/internal/tui/presenter"
 )
+
+//go:embed view.json
+var viewRaw []byte
+
+var viewParts = func() map[string]json.RawMessage {
+	var parts map[string]json.RawMessage
+	if err := json.Unmarshal(viewRaw, &parts); err != nil {
+		panic("feed view.json: " + err.Error())
+	}
+	return parts
+}()
 
 const (
 	viewSummary        = 0
@@ -27,19 +41,22 @@ const (
 
 // Page holds all private Feed page state.
 type Page struct {
+	host                   *declarative.Host
+	signalsHost            *declarative.Host
+	turnsHost              *declarative.Host
 	composer               *composer.Box
 	cursor                 int
 	scroll                 int
 	viewBottom             int
 	lastW                  int
 	lastH                  int
-	sigList                list.List
 	composing              bool
 	expanded               map[string]bool
 	cardViews              map[string]int // 0=answer, 1=turns
 	cardScroll             map[string]int
 	paneTurnIdx            map[string]int // per-pane turn page offset (0 = newest)
 	groups                 *turnGroups    // the listed turns by pane, kept while nothing changes
+	sigData                []domain.Record
 	unreadOnly             bool
 	starredOnly            bool
 	activeOnly             bool
@@ -70,15 +87,35 @@ func Specs(comp *composer.Box) (full, modal page.Spec) {
 		groups:        &turnGroups{},
 		promotedChild: map[string]string{},
 	}
+	p.initHosts()
 	full = page.Spec{
 		New:  func() page.Page { return p },
 		Keys: feedKeys(),
 	}
 	modal = page.Spec{
-		New:  func() page.Page { return &Card{page: p} },
+		New:  func() page.Page { return newCard(p) },
 		Keys: cardKeys(),
 	}
 	return full, modal
+}
+
+func (p *Page) initHosts() {
+	noop := func(page.Intent, page.Snapshot) ([]page.Effect, bool) { return nil, false }
+	p.host = declarative.New(declarative.Spec{
+		View: viewParts["page"], Arrange: presenter.NewList, MinW: 30, MinH: 12,
+		Read: p.readPage, Do: noop,
+		Painters: map[string]declarative.Painter{"body": p.paintBody},
+	})
+	p.signalsHost = declarative.New(declarative.Spec{
+		View: viewParts["signals"], Arrange: presenter.NewList, Chrome: 3, Margin: true,
+		Read: p.readSignals, Do: noop,
+		Painters: map[string]declarative.Painter{"sig_hit": p.paintSignalHit},
+	})
+	p.turnsHost = declarative.New(declarative.Spec{
+		View: viewParts["turns"], Arrange: presenter.NewList,
+		Read: p.readTurns, Do: noop,
+		Painters: map[string]declarative.Painter{"cards": p.paintCards},
+	})
 }
 
 // Intent constructors used by the shell for catalog actions and cross-page navigation.
@@ -163,13 +200,13 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		extra["canUndo"] = "true"
 	}
 	if p.signalsView {
-		sigs := p.signalRecords(s)
+		sc := p.signalsHost.Facts(s).Cursor
+		sigs := p.sigData
 		cur := clamp(p.cursor, len(sigs))
-		vt, vb := p.sigList.ViewRange(len(sigs))
 		f := page.Facts{
 			Cursor: page.Cursor{
 				At: p.cursor, Size: len(sigs), Chrome: 12, RowHeight: 1,
-				ViewTop: vt, ViewBottom: vb, HasViewport: true, InHistory: true,
+				ViewTop: sc.ViewTop, ViewBottom: sc.ViewBottom, HasViewport: true, InHistory: true,
 			},
 			Editing: p.composing, Caret: at, TextLen: textLen, EditText: p.composer.Text(),
 			Extra: extra,
@@ -397,7 +434,7 @@ func (p *Page) selectRow(idx int, s page.Snapshot) {
 	if p.signalsView {
 		sigs := p.signalRecords(s)
 		p.cursor = clamp(idx, len(sigs))
-		p.sigList.Select(p.cursor, len(sigs))
+		p.signalsHost.Do(page.Select{Index: p.cursor}, s)
 	} else {
 		p.cursor = clamp(idx, len(p.filteredTurns(s)))
 	}
