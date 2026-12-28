@@ -1,5 +1,59 @@
 [
 {
+  "version": "v0.3.174",
+  "date": "2026-12-27",
+  "summary": "[[Shared Vim Copy Mode]] on `o-edit` motions and text objects, plus [[Editable Timestamps on Forms]] (`createdAt`, `updatedAt`)",
+  "changes": [
+    {
+      "text": "[[Shared Vim Copy Mode]] runs terminal copy mode on shared `o-edit` motions, text objects, marks, and view keys while staying read-only",
+      "where": "Agents ({page:agents}) or any focused or live terminal pane",
+      "open": "agents",
+      "steps": [
+        {
+          "key": "ctrl+a [",
+          "does": "enters terminal copy mode on the focused or live pane"
+        },
+        {
+          "key": "f",
+          "does": "followed by a character jumps to it on the line (`F`/`t`/`T` and `;`/`,` work too, along with `W`/`B`/`E`, `{`/`}`, `%`, `*`/`#`, `z z`, and `m`/`'`)"
+        },
+        {
+          "key": "v",
+          "does": "starts visual selection (or `space`, `V` for lines, text objects like `i w`, and `g v` to re-select)"
+        },
+        {
+          "key": "y",
+          "does": "yanks the selection to the clipboard and leaves copy mode (`q` or `esc` exits without yanking)"
+        }
+      ],
+      "expect": "Terminal copy mode supports the full read-only Vim motion and selection set without changing buffer text, and `f q` finds `q` instead of closing.",
+      "feature": "Copy Mode"
+    },
+    {
+      "text": "[[Editable Timestamps on Forms]] shows `createdAt` and `updatedAt` on every record edit form so you can inspect or update them directly",
+      "where": "Any record edit form, such as Tasks ({page:tasks}) or Data ({page:data})",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "e",
+          "does": "opens the edit form for the focused record"
+        },
+        {
+          "key": "G",
+          "does": "jumps to the end of the form where `createdAt` and `updatedAt` appear after `id` and `kind`"
+        },
+        {
+          "key": "enter",
+          "does": "edits the focused timestamp (`enter` saves it, `esc` cancels)"
+        }
+      ],
+      "expect": "Every record edit form lists `createdAt` and `updatedAt`, keeps `createdAt` unchanged when editing other fields, and saves explicit timestamp edits.",
+      "feature": "Edit Forms"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.173",
   "date": "2026-12-27",
   "summary": "[[Declarative TUI Views]] for Schedules and Releases, [[Unified Harness Definitions]] in one catalog, and [[Full JSON Built-in Definitions]]",
