@@ -81,6 +81,14 @@ func TestFileAndDirTrackOpenRevealAndCopyActions(t *testing.T) {
 		t.Fatalf("unmark lost description or kept mark: %+v", unmarked.Props)
 	}
 
+	// Tracking again turns an explicit tracked=false back on.
+	if _, err := st.Patch(ctx, dirRec.Ref(), map[string]any{"tracked": false}); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := d.Execute(ctx, "dir.track", map[string]any{"path": subDir}); err != nil || !res.Data.(domain.Record).BoolProp("tracked") {
+		t.Fatalf("dir.track left tracked off: %+v err=%v", res.Data, err)
+	}
+
 	// Copy actions work on both untracked paths and tracked record IDs.
 	untrackedPath := filepath.Join(root, "readme.txt")
 	if err := os.WriteFile(untrackedPath, []byte("hi\n"), 0o644); err != nil {

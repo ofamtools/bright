@@ -38,22 +38,24 @@ type Page struct {
 	noiseFree        map[string]bool   // per-pane explicit Noise-Free override (falls back to ui.pane_noise_free_default)
 	noiseFreeScroll  map[string]int    // per-pane lines scrolled up from bottom (0 = pinned to bottom)
 	sideDockOverride int               // 0 follow ui.agents_side_dock, 1 force show, -1 force hide
-	sideDockFocus    bool              // true while focus is inside the side-pane dock
-	sideDockIdx      int               // selected row inside the side-pane dock
+	sideDockScope    string            // "" follow ui.agents_dock_scope, "all_active", or "side_panes"
+	sideDockFocus    bool              // true while focus is inside the dock
+	sideDockIdx      int               // selected row inside the dock
 
 	// Per-frame declarative sub-host view state.
-	drawW, drawH     int
-	drawLive         bool
-	emptySlot        emptySlotSpec
-	sidebarPane      page.Pane
-	sidebarArts      []domain.Record
-	sidebarH         int
-	sideDockRows     []sideDockRow
-	sideDockCount    int
-	sideDockFocused  bool
-	sideDockOverflow string
-	focusListRows    []focusListRow
-	dockItems        []dockItem
+	drawW, drawH      int
+	drawLive          bool
+	emptySlot         emptySlotSpec
+	sidebarPane       page.Pane
+	sidebarArts       []domain.Record
+	sidebarH          int
+	sideDockRows      []sideDockRow
+	sideDockCount     int
+	sideDockFocused   bool
+	sideDockOverflow  string
+	sideDockScopeMode string
+	focusListRows     []focusListRow
+	dockItems         []dockItem
 }
 
 type kept struct {
@@ -68,6 +70,7 @@ type kept struct {
 	NoiseFree map[string]bool   `json:"noiseFree,omitempty"`
 	NoiseAt   map[string]int    `json:"noiseAt,omitempty"`
 	Dock      int               `json:"dock,omitempty"`
+	DockScope string            `json:"dockScope,omitempty"`
 	DockFocus bool              `json:"dockFocus,omitempty"`
 	DockAt    int               `json:"dockAt,omitempty"`
 }
@@ -96,6 +99,7 @@ func Spec() page.Spec {
 			{Name: "alt+l", Mode: "normal", When: "focus==terminals && emptySlot!=true", EndsCount: true, Intent: page.Command{Name: "pane_swap_next"}},
 			{Name: "alt+right", Mode: "normal", When: "focus==terminals && emptySlot!=true", EndsCount: true, Intent: page.Command{Name: "pane_swap_next"}},
 			{Name: "D", Mode: "normal", When: "focus!=sidebar", EndsCount: true, Intent: page.Command{Name: "toggle_side_dock"}},
+			{Name: "alt+d", Mode: "normal", When: "focus!=sidebar", EndsCount: true, Intent: page.Command{Name: "toggle_side_dock_scope"}},
 			{Name: "N", Mode: "normal", When: "focus==terminals && emptySlot!=true", EndsCount: true, Intent: page.Command{Name: "toggle_noise_free"}},
 			{Name: "J", Mode: "normal", When: "focus==terminals && noiseFree==true", EndsCount: true, Intent: page.Command{Name: "noise_free_scroll_down"}},
 			{Name: "K", Mode: "normal", When: "focus==terminals && noiseFree==true", EndsCount: true, Intent: page.Command{Name: "noise_free_scroll_up"}},
@@ -108,7 +112,7 @@ func (p *Page) Keep(s page.Snapshot) any {
 	k := kept{
 		Task: p.task, Pane: p.back, At: p.pane, Sidebar: p.sidebar, Zoomed: p.zoomed,
 		Stages: p.pinnedStages, Order: p.paneOrder, NoiseFree: p.noiseFree, NoiseAt: p.noiseFreeScroll,
-		Dock: p.sideDockOverride, DockFocus: p.sideDockFocus, DockAt: p.sideDockIdx,
+		Dock: p.sideDockOverride, DockScope: p.sideDockScope, DockFocus: p.sideDockFocus, DockAt: p.sideDockIdx,
 		Artifact: list.Kept{At: p.artifact, Top: sf.Cursor.ViewTop},
 	}
 	if panes := p.workspacePanes(s); len(panes) > 0 && !p.onEmptySlot(len(panes), p.effectiveLayout(s)) {
@@ -131,7 +135,7 @@ func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 	maps.Copy(p.paneOrder, k.Order)
 	maps.Copy(p.noiseFree, k.NoiseFree)
 	maps.Copy(p.noiseFreeScroll, k.NoiseAt)
-	p.sideDockOverride, p.sideDockFocus, p.sideDockIdx = max(-1, min(k.Dock, 1)), k.DockFocus, max(0, k.DockAt)
+	p.sideDockOverride, p.sideDockScope, p.sideDockFocus, p.sideDockIdx = max(-1, min(k.Dock, 1)), k.DockScope, k.DockFocus, max(0, k.DockAt)
 	p.artifact = max(0, k.Artifact.At)
 	p.back, p.stay = k.Pane, k.Pane
 	p.goBack(s)
@@ -298,6 +302,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	pane := panes[clamp(p.pane, n)]
 	f.Focused, f.HasFocused = pane.Record, true
 	f.Extra["pane"] = pane.Record.ID
+	f.Extra["dockScope"] = p.dockScope(s)
 	kids := p.sideDockPanes(pane.Record.ID, s)
 	dockVisible := p.sideDockVisible(s) && len(kids) > 0
 	if dockVisible {
@@ -437,12 +442,20 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		}
 	case "toggle_side_dock":
 		if p.sideDockVisible(s) {
-			p.sideDockOverride = -1
-			p.sideDockFocus = false
-			return []page.Effect{page.Status{Text: "Side-pane dock hidden (press D to show)"}}
+			p.sideDockOverride, p.sideDockFocus = -1, false
+			return []page.Effect{page.Status{Text: "Agents dock hidden (press D to show)"}}
 		}
 		p.sideDockOverride = 1
-		return []page.Effect{page.Status{Text: "Side-pane dock shown (press D to hide)"}}
+		return []page.Effect{page.Status{Text: "Agents dock shown (press D to hide)"}}
+	case "toggle_side_dock_scope":
+		p.sideDockIdx = 0
+		if p.dockScope(s) == dockScopeAll {
+			p.sideDockScope = dockScopeChildren
+			p.sideDockFocus = p.sideDockFocus && len(p.activeSideDockPanes(s)) > 0
+			return []page.Effect{page.Status{Text: "Agents dock -> Side panes only (alt+d switches · D hides)"}}
+		}
+		p.sideDockScope = dockScopeAll
+		return []page.Effect{page.Status{Text: "Agents dock -> All active panes (alt+d switches · D hides)"}}
 	case "toggle_noise_free":
 		panes := p.workspacePanes(s)
 		if len(panes) == 0 || p.onEmptySlot(len(panes), p.effectiveLayout(s)) {
@@ -519,7 +532,7 @@ func (p *Page) windowVertical(step int, s page.Snapshot) []page.Effect {
 	if step > 0 {
 		if !p.sidebar && !p.sideDockFocus && p.sideDockVisible(s) && len(p.activeSideDockPanes(s)) > 0 {
 			p.sideDockFocus = true
-			return []page.Effect{page.Status{Text: "Focus -> Side-Pane Dock"}}
+			return []page.Effect{page.Status{Text: "Focus -> Agents Dock"}}
 		}
 		return nil
 	}

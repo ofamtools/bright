@@ -41,7 +41,7 @@
       "noun": "file",
       "verb": "pick",
       "title": "File picker",
-      "description": "Open the file picker in the window. With kind, id and key, the picked file or folder goes into that property of the record. Without key, the page of the picked file opens.",
+      "description": "Open the file picker in the window. With kind, id and key, the picked file or folder goes into that property of the record. Without key, the page of the picked file opens, and the picker starts in the folder of path, dirId, scope or the focused dir record. scope=pick chooses among the saved dir records first.",
       "tier": "atomic",
       "mode": "normal",
       "defaultKey": "g /",
@@ -69,6 +69,17 @@
           "name": "path",
           "type": "path",
           "description": "Where the picker opens"
+        },
+        {
+          "name": "scope",
+          "type": "string",
+          "description": "pick (or dirs) lists the saved dir records to choose the folder from; the id of a dir record opens the picker in its folder. Used without key"
+        },
+        {
+          "targetKind": "dir",
+          "name": "dirId",
+          "type": "ref",
+          "description": "The dir record whose folder the picker opens in. Used without key"
         }
       ],
       "surface": "window"
