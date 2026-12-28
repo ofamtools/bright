@@ -163,6 +163,9 @@ func (d *Dispatcher) trackFSPath(ctx context.Context, kind, rawPath string, hasM
 	} else if _, has := props["marked"]; !has {
 		props["marked"] = false
 	}
+	if !hasMarked || marked {
+		props["tracked"] = true
+	}
 	if desc != "" {
 		props["description"] = desc
 	}

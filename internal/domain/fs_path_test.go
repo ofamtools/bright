@@ -90,4 +90,8 @@ func TestBuildFSRecordUntrackedAndTrackedMerge(t *testing.T) {
 	if merged.StringProp("basename") != "main.go" || merged.StringProp("dirname") != filepath.Clean(dir) {
 		t.Fatalf("missing live path props on merge: %+v", merged.Props)
 	}
+	stored.Props["tracked"] = false
+	if kept := BuildFSRecord(fp, false, info, &stored); kept.BoolProp("tracked") {
+		t.Fatalf("tracked=false was overwritten: %+v", kept.Props)
+	}
 }

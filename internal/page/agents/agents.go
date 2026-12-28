@@ -451,6 +451,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		p.sideDockIdx = 0
 		if p.dockScope(s) == dockScopeAll {
 			p.sideDockScope = dockScopeChildren
+			p.sideDockFocus = p.sideDockFocus && len(p.activeSideDockPanes(s)) > 0
 			return []page.Effect{page.Status{Text: "Agents dock -> Side panes only (alt+d switches · D hides)"}}
 		}
 		p.sideDockScope = dockScopeAll

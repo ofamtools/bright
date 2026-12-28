@@ -17,7 +17,9 @@
     ]},
     { "name": "facts", "show": "line", "style": { "gap": 2 }, "parts": [
       { "name": "dirname", "show": "text", "when": "dirname", "text": "parent: {dirname}", "style": { "color": "dim" } },
-      { "name": "mode", "show": "text", "when": "mode", "text": "{mode}", "style": { "color": "muted" } },
+      { "name": "mode", "show": "text", "when": "mode", "text": "{mode}", "style": { "color": "muted" } }
+    ]},
+    { "name": "tracking", "show": "line", "style": { "gap": 2 }, "parts": [
       { "name": "trackInfo", "show": "text", "when": "tracked==true", "text": "tracked · file picker scope & indexes tracked files", "style": { "color": "blue" } },
       { "name": "untrackedInfo", "show": "text", "when": "tracked!=true", "text": "untracked · track or star to save as a file picker scope", "style": { "color": "muted" } }
     ]},

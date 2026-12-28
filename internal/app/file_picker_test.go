@@ -339,6 +339,22 @@ func TestDirRecordScopesFilePickerAndIndependentStarredTracked(t *testing.T) {
 	if p := a.hosted.dialogs.open[0].page().(*files.Page); p.Dir() != filepath.Clean(alphaPath) {
 		t.Fatalf("file.pick scope=alpha opened %q, want %q", p.Dir(), filepath.Clean(alphaPath))
 	}
+	pressAll(a, "esc")
+
+	// A dir record without a path scopes nothing, so the status does not claim it does.
+	if msg := a.openScopedFilePicker(domain.Record{Kind: "dir", ID: "dir-empty"}, ""); msg != "File picker" {
+		t.Fatalf("dir without a path reported %q", msg)
+	}
+	pressAll(a, "esc")
+
+	// A folder that is not saved says so on its page.
+	if err := a.runAction("dir.open_bright", map[string]any{"path": root}); err != nil {
+		t.Fatal(err)
+	}
+	a.RenderFrame(io.Discard)
+	if got := screenText(a); strings.Contains(got, "● TRACKED") || !strings.Contains(got, "untracked · track or star") {
+		t.Fatalf("page of an untracked dir:\n%s", got)
+	}
 }
 
 func TestChildPanesForCachesPerEpochAndInvalidates(t *testing.T) {

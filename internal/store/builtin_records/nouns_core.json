@@ -104,7 +104,7 @@
         {
           "name": "tracked",
           "type": "bool",
-          "default": false,
+          "default": true,
           "description": "Saved as a Bright directory record: keeps this folder available as a quick scope in the file picker and Files page, indexes its tracked files, and persists links/metadata independently of starring."
         },
         {

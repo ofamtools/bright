@@ -116,8 +116,8 @@ func FSRecordProps(rawPath string, isDir bool, info os.FileInfo) map[string]any 
 
 // BuildFSRecord builds an inspectable `file` or `dir` domain.Record for rawPath.
 // When existing is non-nil, user-edited stored properties (title, description,
-// marked, starred, pinned, tags, projectId, etc.) are preserved and overlaid with
-// live canonical path and stat metadata.
+// marked, tracked, starred, pinned, tags, projectId, etc.) are preserved and overlaid
+// with live canonical path and stat metadata. A record that does not say counts as tracked.
 func BuildFSRecord(rawPath string, isDir bool, info os.FileInfo, existing *Record) Record {
 	if info != nil {
 		isDir = info.IsDir()
@@ -143,7 +143,9 @@ func BuildFSRecord(rawPath string, isDir bool, info os.FileInfo, existing *Recor
 		if strings.TrimSpace(rec.StringProp("title")) == "" {
 			rec.Props["title"] = baseName
 		}
-		rec.Props["tracked"] = true
+		if rec.Props["tracked"] == nil {
+			rec.Props["tracked"] = true
+		}
 	} else {
 		rec = Record{
 			Kind: kind,
