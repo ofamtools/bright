@@ -1,5 +1,38 @@
 [
 {
+  "version": "v0.3.182",
+  "date": "2026-12-27",
+  "summary": "[[Declarative Custom Pages & Forms]] move custom pages and forms onto declarative views, and [[Smaller App & Page Snapshot]] splits App into focused owners",
+  "changes": [
+    {
+      "text": "[[Declarative Custom Pages & Forms]] draws custom pages (`ui.custom_page_keys`) and typed record forms (`ui.form_layout`) from declarative views instead of separate Go renderers",
+      "where": "Any custom page (`g v`) or record form (`e` from Data {page:data} or Tasks {page:tasks})",
+      "open": "data",
+      "steps": [
+        {
+          "key": "e",
+          "does": "opens a record form (`alt+v` cycles `ui.form_layout` through `scaffold`, `bottom`, and `editorial`, `tab` moves fields, `esc` closes)"
+        },
+        {
+          "key": "g v",
+          "does": "opens a custom page (`J`/`K` jump between items, `space` ticks checkboxes, `tab` switches tabs, `enter` opens links or records)"
+        }
+      ],
+      "expect": "Record forms (including inline edit-in-place and dropdown pickers) and custom pages (tabs, sections, checkboxes, and footers) look and behave the same as before.",
+      "feature": "Custom & Forms"
+    },
+    {
+      "text": "[[Smaller App & Page Snapshot]] moves 289 methods off App onto focused owners and trims `page.Snapshot` from 45 to 38 methods with optional page capabilities",
+      "where": "Agents ({page:agents}), Feed ({page:feed}), Activity ({page:activity}), and Pipelines ({page:pipelines})",
+      "open": "agents",
+      "look": "Browse Agents ({page:agents}), Feed ({page:feed}), Activity ({page:activity}), and Pipelines ({page:pipelines}) to check pane side-docks, turn groups, project badges, and pipeline steps.",
+      "expect": "Nothing changes for the owner: pane docks, turn groups, project badges, search, mail, and pipeline views work the same as before.",
+      "feature": "Architecture"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.181",
   "date": "2026-12-27",
   "summary": "[[Background Workers & Provider Usage]] move into dedicated packages and [[Zero God-File Ceilings]] splits store and terminal modules under 1,000 lines",
