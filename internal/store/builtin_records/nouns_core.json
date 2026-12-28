@@ -399,7 +399,7 @@
         },
         {
           "name": "dispatchedAt",
-          "type": "string"
+          "type": "datetime"
         }
       ]
     },

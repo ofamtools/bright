@@ -300,3 +300,21 @@ func TestDetailPanelMakesRoomForTheWholeTaskAndItsDots(t *testing.T) {
 		t.Errorf("a long task must leave room for its status and stay above the last line:\n%s", strings.Join(lines, "\n"))
 	}
 }
+
+func TestFoldingFromASubtaskGoesToItsParent(t *testing.T) {
+	s := sample()
+	s.records[0].Props["dispatchedAt"] = "2026-12-23T10:00:00Z"
+	s.records[1].Props["parentId"] = "a"
+	p, _ := views()
+	p.Facts(s)
+	p.Do(Fold("expand", "a"), s)
+	p.Facts(s)
+	do(p, s, "next")
+	if got := at(p, s); got != "2026-12-23 b" {
+		t.Fatalf("the focus is on %s, not on the subtask", got)
+	}
+	p.Do(Fold("collapse", ""), s)
+	if got := at(p, s); got != "2026-12-23 a" {
+		t.Errorf("after folding the focus is on %s", got)
+	}
+}

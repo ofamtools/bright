@@ -280,16 +280,16 @@ func (p *Page) screenView(base []domain.Record, s page.Snapshot) taskFoldView {
 	for _, t := range rows {
 		in[t.ID] = true
 	}
-	fv := foldViewWith(rows,
+	isCollapsed := p.collapsedFn(s)
+	return foldViewWith(rows,
 		func(t domain.Record) string {
 			if t.ID == opened {
 				return ""
 			}
 			return f.parentIn(t, in)
 		},
-		func(id string) bool { return id != opened && p.collapsedFn(s)(id) },
-		p.foldingEnabled(s)).withToday(day)
-	return fv.headedBy(opened)
+		func(id string) bool { return id != opened && isCollapsed(id) },
+		p.foldingEnabled(s)).withToday(day).headedBy(opened)
 }
 
 // foundUnder counts, by root task, what the search finds under it.

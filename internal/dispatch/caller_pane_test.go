@@ -280,3 +280,74 @@ func TestARunInTheBackgroundLeavesThePane(t *testing.T) {
 		t.Errorf("the run should make one document without a pane: %+v", made)
 	}
 }
+
+func TestTheProjectOfTheCallerPaneGoesBeforeTheActiveOne(t *testing.T) {
+	ctx := t.Context()
+	st, disp, pane, _, _ := newCallerPaneTestEnv(t)
+	t.Setenv("BRIGHT_PANE_ID", pane.ID)
+	t.Setenv("BRIGHT_PROJECT_ID", "")
+	for _, id := range []string{"proj-caller", "proj-active"} {
+		if _, err := st.Create(ctx, "project", id, map[string]any{"title": id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	caller, active := domain.Ref{Kind: "project", ID: "proj-caller"}, domain.Ref{Kind: "project", ID: "proj-active"}
+	if _, err := st.Relate(ctx, pane.Ref(), EdgeInProject, caller, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Upsert(ctx, "setting", "project.active", map[string]any{"value": active.ID}); err != nil {
+		t.Fatal(err)
+	}
+	created := func(action string, args map[string]any, in, notIn domain.Ref) domain.Record {
+		t.Helper()
+		res, err := disp.Execute(ctx, action, args)
+		if err != nil {
+			t.Fatalf("%s: %v", action, err)
+		}
+		rec := res.Done.(domain.Record)
+		rels, err := st.Related(ctx, rec.Ref(), EdgeInProject)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !hasRel(rels, rec.Ref(), EdgeInProject, in) || hasRel(rels, rec.Ref(), EdgeInProject, notIn) {
+			t.Errorf("%s: want only %s: %+v", action, in, rels)
+		}
+		return rec
+	}
+	created("task.create", map[string]any{"title": "T"}, caller, active)
+	created("schedule.create", map[string]any{"title": "S"}, caller, active)
+	created("record.create", map[string]any{"kind": "topic", "title": "R"}, caller, active)
+	if lane := created("lane.create", map[string]any{"title": "L"}, caller, active); lane.StringProp("orchestratorPaneId") != pane.ID {
+		t.Errorf("the lane of an agent has the orchestrator %q", lane.StringProp("orchestratorPaneId"))
+	}
+	disp.SetOwner(func() bool { return true })
+	if lane := created("lane.create", map[string]any{"title": "Of the owner"}, active, caller); lane.StringProp("orchestratorPaneId") != "" {
+		t.Errorf("the lane of the owner has the orchestrator %q", lane.StringProp("orchestratorPaneId"))
+	}
+}
+
+func TestAnUpdateDoesNotTakeARecordIntoTheCallerPane(t *testing.T) {
+	ctx := t.Context()
+	st, disp, pane, _, _ := newCallerPaneTestEnv(t)
+	t.Setenv("BRIGHT_PANE_ID", pane.ID)
+	proj, err := st.Create(ctx, "project", "proj-caller", map[string]any{"title": "Caller Project"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Relate(ctx, pane.Ref(), EdgeInProject, proj.Ref(), nil); err != nil {
+		t.Fatal(err)
+	}
+	other, err := st.Create(ctx, "pane", "pane-alone", map[string]any{"title": "In no project", "cwd": t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := disp.Execute(ctx, "agent.event", map[string]any{"pane": other.ID, "state": "working"}); err != nil {
+		t.Fatal(err)
+	}
+	if rels, err := st.Related(ctx, other.Ref(), EdgeInProject); err != nil || len(rels) > 0 {
+		t.Errorf("the pane came into a project: %+v %v", rels, err)
+	}
+	if got, err := st.Get(ctx, proj.Ref()); err != nil || len(domain.Strings(got.Props["dirs"])) > 0 {
+		t.Errorf("the project got folders: %+v %v", got.Props, err)
+	}
+}

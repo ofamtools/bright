@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"slices"
+	"strings"
 
 	"bright/internal/callerpane"
 	"bright/internal/domain"
@@ -21,23 +22,19 @@ func markAutomatic(ctx context.Context, payload map[string]any) {
 	}
 }
 
-func (s *Store) noteUpserted(ctx context.Context, rec domain.Record) {
-	nRec, _ := s.Get(ctx, domain.Ref{Kind: "noun", ID: rec.Kind})
-	callerpane.NoteUpserted(ctx, s.NounSchema(ctx, nRec), rec)
-}
-
 // DispatchedParentTask returns the highest dispatched ancestor task ID for taskID, if any.
 func (s *Store) DispatchedParentTask(ctx context.Context, taskID string) (string, bool) {
 	if s == nil || taskID == "" {
 		return "", false
 	}
-	all, err := s.List(ctx, domain.Query{Kind: "task", Limit: 5000})
-	if err != nil {
-		return "", false
-	}
-	byID := make(map[string]domain.Record, len(all))
-	for _, t := range all {
-		byID[t.ID] = t
+	byID := map[string]domain.Record{}
+	for id := strings.TrimSpace(taskID); id != "" && byID[id].ID == ""; {
+		t, err := s.Get(ctx, domain.Ref{Kind: "task", ID: id})
+		if err != nil {
+			break
+		}
+		byID[id] = t
+		id = strings.TrimSpace(t.StringProp("parentId"))
 	}
 	return domain.DispatchedAncestor(taskID, byID, func(aid string) bool {
 		rels, _ := s.Related(ctx, domain.Ref{Kind: "task", ID: aid}, "")

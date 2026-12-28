@@ -303,7 +303,12 @@ func ProjectToday(s page.Snapshot, raw []domain.Record, expanded map[string]bool
 }
 
 // ApplyTodayFold updates expanded state for a fold command ("toggle:id", "expand_all:", etc.).
-func ApplyTodayFold(arg string, curIdx int, hasCur bool, rows []TodayRow, set func(id string, on bool), toggle func(id string)) {
+// It returns the parent that takes the focus when the focused row folds away with its group.
+func ApplyTodayFold(arg string, curIdx int, hasCur bool, rows []TodayRow, set func(id string, on bool), toggle func(id string)) (focus string) {
+	parent := ""
+	if hasCur && curIdx >= 0 && curIdx < len(rows) {
+		parent = rows[curIdx].ParentID
+	}
 	state, targetID, _ := strings.Cut(arg, ":")
 	if state == "expand_all" || state == "collapse_all" {
 		on := state == "expand_all"
@@ -312,22 +317,30 @@ func ApplyTodayFold(arg string, curIdx int, hasCur bool, rows []TodayRow, set fu
 				set(r.Record.ID, on)
 			}
 		}
-		return
+		if on {
+			return ""
+		}
+		return parent
 	}
 	if targetID == "" && hasCur && curIdx >= 0 && curIdx < len(rows) {
-		targetID = cmp.Or(rows[curIdx].ParentID, rows[curIdx].Record.ID)
+		targetID = cmp.Or(parent, rows[curIdx].Record.ID)
 	}
 	if targetID == "" {
-		return
+		return ""
 	}
 	switch state {
 	case "expand":
 		set(targetID, true)
+		return ""
 	case "collapse":
 		set(targetID, false)
 	default:
-		toggle(targetID)
+		toggle(targetID) // a listed subtask means that its group was open
 	}
+	if targetID != parent {
+		return ""
+	}
+	return parent
 }
 
 func itoa(n int) string {
@@ -344,8 +357,9 @@ func itoa(n int) string {
 	return string(buf[i:])
 }
 
-// CollapseAgentSlots merges child panes (via parentId) and dispatched-subtask panes into their
-// parent orchestrator pane slot, preserving the parent as active unless pinned.
+// CollapseAgentSlots merges the panes of dispatched work, found by parentId or by their subtask,
+// into the slot of their parent pane. The parent stays active unless another one is pinned, and a
+// slot of a pipeline run keeps its active stage. Child panes without dispatched work stay alone.
 func (idx Index) CollapseAgentSlots(slots []domain.PipelineSlotGroup, pinned map[string]string) []domain.PipelineSlotGroup {
 	if len(slots) < 2 {
 		return slots
@@ -372,18 +386,19 @@ func (idx Index) CollapseAgentSlots(slots []domain.PipelineSlotGroup, pinned map
 	}
 	for si, sl := range slots {
 		prim := sl.Primary()
-		// 1. Walk parentId up to the highest listed ancestor pane in a different slot.
-		target := -1
+		// 1. Walk parentId up to the highest listed ancestor pane in a different slot that shares dispatched work.
+		target, ofSubtask := -1, idx.IsSubtask(prim.StringProp("taskId"))
 		seen := map[string]bool{prim.ID: true}
 		cur := strings.TrimSpace(prim.StringProp("parentId"))
 		for hops := 0; cur != "" && !seen[cur] && hops < 8; hops++ {
 			seen[cur] = true
-			if psi, ok := paneSlot[cur]; ok && psi != si {
-				target = psi
-			}
 			pRec, ok := paneByID[cur]
 			if !ok {
 				break
+			}
+			ancTask := pRec.StringProp("taskId")
+			if psi := paneSlot[cur]; psi != si && (ofSubtask || idx.IsDispatched(ancTask) || idx.IsSubtask(ancTask)) {
+				target = psi
 			}
 			cur = strings.TrimSpace(pRec.StringProp("parentId"))
 		}
@@ -432,8 +447,9 @@ func (idx Index) CollapseAgentSlots(slots []domain.PipelineSlotGroup, pinned map
 		}
 		if changed[si] {
 			sl.RunID = cmp.Or(sl.RunID, sl.Key)
-			sl.IsPipeline = true
-			sl.ActiveIndex = 0
+			if !sl.IsPipeline {
+				sl.IsPipeline, sl.ActiveIndex = true, 0
+			}
 			if pin := pinned[sl.RunID]; pin != "" {
 				if sel, ok := sl.SelectPane(pin); ok {
 					sl = sel

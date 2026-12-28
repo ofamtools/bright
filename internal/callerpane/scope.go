@@ -67,9 +67,13 @@ func Stamp(ctx context.Context, schema domain.NounSchema, kind string, props map
 	}
 }
 
+// isBookkeepingKind reports whether records of kind are parts of Bright itself, which are neither
+// artifacts of a pane nor work in its project.
 func isBookkeepingKind(kind string) bool {
 	switch strings.ToLower(strings.TrimSpace(kind)) {
-	case "", "event", "setting", "binding", "mode", "noun", "theme", "filter_mode", "seed", "data_version", "step_signal":
+	case "", "event", "setting", "binding", "mode", "noun", "theme", "filter_mode", "seed", "data_version", "step_signal",
+		"tag", "verb", "extension", "cli_action", "provider_usage", "harness", "profile", "rule", "scope", "view",
+		"form_field", "trusted_folder", "system_source", "integration":
 		return true
 	}
 	return false
@@ -87,23 +91,6 @@ func Note(ctx context.Context, schema domain.NounSchema, rec domain.Record) {
 	s.record(cloned, isArtifact)
 }
 
-// NoteUpserted keeps an upserted record (such as page.create --slug) for the calling pane's action.
-func NoteUpserted(ctx context.Context, schema domain.NounSchema, rec domain.Record) {
-	s, _ := ctx.Value(scopeKey{}).(*Scope)
-	if s == nil || isBookkeepingKind(rec.Kind) {
-		return
-	}
-	cloned := rec.Clone()
-	isArtifact := domain.AutoPaneRecord(rec.Kind, schema)
-	if isArtifact && strings.TrimSpace(cloned.StringProp("paneId")) == "" {
-		if cloned.Props == nil {
-			cloned.Props = map[string]any{}
-		}
-		cloned.Props["paneId"] = s.PaneID()
-	}
-	s.record(cloned, isArtifact)
-}
-
 // PaneID returns the pane ID of the scope, or empty for a nil scope.
 func (s *Scope) PaneID() string {
 	if s == nil {
@@ -118,7 +105,7 @@ func (s *Scope) Close() []domain.Record {
 	return artifacts
 }
 
-// CloseAll ends the action and returns both pane-eligible artifacts and all created/upserted
+// CloseAll ends the action and returns both pane-eligible artifacts and all created
 // non-bookkeeping records. What a goroutine makes later is not kept.
 func (s *Scope) CloseAll() (artifacts, created []domain.Record) {
 	if s == nil {

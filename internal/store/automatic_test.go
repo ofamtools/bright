@@ -76,3 +76,25 @@ func TestOlderDatabaseGetsGitProperties(t *testing.T) {
 		t.Error("the setting was switched back on")
 	}
 }
+
+func TestDispatchedParentTaskIsTheHighestOne(t *testing.T) {
+	ctx := t.Context()
+	st, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	for _, task := range []struct{ id, parent, at string }{
+		{"top", "", ""}, {"root", "top", "2026-12-28T10:00:00Z"}, {"mid", "root", "2026-12-28T11:00:00Z"}, {"leaf", "mid", ""},
+		{"x", "y", ""}, {"y", "x", ""}, // a circle
+	} {
+		if _, err := st.Create(ctx, "task", task.id, map[string]any{"title": task.id, "parentId": task.parent, "dispatchedAt": task.at}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for id, want := range map[string]string{"leaf": "root", "mid": "root", "root": "", "x": "", "gone": ""} {
+		if got, ok := st.DispatchedParentTask(ctx, id); got != want || ok != (want != "") {
+			t.Errorf("%s: %q %v, want %q", id, got, ok, want)
+		}
+	}
+}

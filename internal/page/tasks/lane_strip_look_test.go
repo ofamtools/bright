@@ -132,6 +132,7 @@ func TestLaneStripKeepsTheOldLook(t *testing.T) {
 		s := laneStripFixture()
 		s.w, s.h, s.fw = tc.w, tc.h, tc.w
 		s.flags["ui.tasks_hub_split"] = tc.split
+		s.flags["ui.collapse_dispatched_subtasks"] = false // the strips of all rows are compared
 		fullSpec, _ := Specs()
 		p := fullSpec.New()
 		p.Do(SelectTask(tc.sel), s)

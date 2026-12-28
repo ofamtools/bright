@@ -257,7 +257,9 @@ func (p *Page) command(name, arg string, s page.Snapshot) []page.Effect {
 		return []page.Effect{page.Run{Action: "today.sweep"}}
 	case "fold":
 		cur, ok := p.host.Current()
-		dispatched.ApplyTodayFold(arg, cur, ok, p.rows, p.board.setExpanded, p.board.toggleExpanded)
+		if parent := dispatched.ApplyTodayFold(arg, cur, ok, p.rows, p.board.setExpanded, p.board.toggleExpanded); parent != "" {
+			p.host.Focus(parent)
+		}
 		return nil
 	}
 	i, ok := p.host.Current()
