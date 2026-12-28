@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/mattn/go-runewidth"
 
@@ -45,10 +46,12 @@ type Page struct {
 	data                                                 snapshotData
 	det                                                  detail
 	kind, side, stop                                     string
-	propIdx, pageIdx, rightW                             int
+	propIdx, pageIdx                                     int
+	reloadSeq, dataGen                                   int // reloads asked for, and readings of data so far
 	sortMode, modeFilter, actSort, actMode               string
 	pendingAct, pendingMsg                               string
-	packed, forceReload                                  bool
+	packed                                               bool
+	now                                                  time.Time
 }
 
 // Spec registers the Nouns page. KeysFirst lets esc return from the right side to the nouns list
@@ -105,6 +108,7 @@ func newPage() *Page {
 
 func (p *Page) Draw(c page.Canvas, s page.Snapshot) { p.sync(s); p.host.Draw(c, s) }
 func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
+	p.sync(s) // the host reads only the nouns again, and a command needs the chosen one and its rows too
 	out := p.host.Do(in, s)
 	p.sync(s)
 	return out
@@ -146,6 +150,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	case stopActions:
 		if acts := p.shownActions(); len(acts) > 0 {
 			at, _ := p.actionsHost.Current()
+			at = min(at, len(acts)-1)
 			if acts[at].hasBinding {
 				f.Focused, f.HasFocused = acts[at].binding, true
 			}
@@ -186,7 +191,9 @@ func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 	case page.Reveal:
 		p.selectRecord(in.Record, s, true)
 	case page.Search:
-		p.forceReload = p.search.Do(in) || p.forceReload
+		if p.search.Do(in) {
+			p.reloadSeq++
+		}
 	case page.Click:
 		return p.click(in, s), true
 	case page.Wheel:
@@ -209,7 +216,7 @@ func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 }
 
 func (p *Page) finish(err error) []page.Effect {
-	p.forceReload = true
+	p.reloadSeq++
 	msg := p.pendingMsg
 	p.pendingMsg = ""
 	if err != nil {
@@ -255,23 +262,22 @@ func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 	p.propIdx, p.pageIdx = max(0, k.Prop), max(0, k.Page)
 	p.actionsHost.Resume(k.Action, s)
 	p.missingHost.Resume(k.Missing, s)
+	p.sync(s) // the noun may have other sections or pages than when this was kept
 }
 
 func (p *Page) stampFor(s page.Snapshot, main bool, extra string) string {
+	if !main { // these rows come from data alone
+		return fmt.Sprintf("%d %s %s", p.dataGen, p.kind, extra)
+	}
 	if s == nil {
-		return p.kind + " " + extra
+		return fmt.Sprintf("%d %s", p.reloadSeq, p.kind)
 	}
-	if main {
-		if p.forceReload {
-			return fmt.Sprintf("reload %d %d %q", s.Epoch(), s.Version(), p.search.Text())
-		}
-		return fmt.Sprintf("%d %d %q %s", s.Epoch(), s.Version(), p.search.Text(), searchbox.Mode(s, "*").ID)
-	}
-	return fmt.Sprintf("%d %d %s %s", s.Epoch(), s.Version(), p.kind, extra)
+	return fmt.Sprintf("%d %d %d %q %s", p.reloadSeq, s.Epoch(), s.Version(), p.search.Text(), searchbox.Mode(s, "*").ID)
 }
 
 func (p *Page) sync(s page.Snapshot) {
 	if s != nil {
+		p.now = s.Now()
 		p.host.Refresh(s)
 	}
 	p.syncChosen(false)
@@ -314,12 +320,12 @@ func (p *Page) selectRecord(rec domain.Record, s page.Snapshot, clearFilter bool
 	if rec.Kind != "noun" || rec.ID == "" {
 		return
 	}
-	p.forceReload = true
+	p.reloadSeq++
 	p.host.Refresh(s)
 	found := p.host.Focus(rec.ID)
 	if !found && clearFilter && strings.TrimSpace(p.search.Text()) != "" {
 		p.search.Do(page.Search{Op: "clear"})
-		p.forceReload = true
+		p.reloadSeq++
 		p.host.Refresh(s)
 		found = p.host.Focus(rec.ID)
 	}
@@ -482,14 +488,31 @@ func (p *Page) hint() string {
 	return cmp.Or(stopHints[p.stop], "esc nouns · i icon · c color · o opens on · s sort · m modes · w wish")
 }
 
+// rightWidth is how wide the text of the right side is, by the tracks of view.json. 0 is not known yet.
+func (p *Page) rightWidth() int {
+	w, _ := p.host.Size()
+	switch {
+	case w <= 0:
+		return 0
+	case w < 60:
+		return max(1, w-4)
+	case w < 84:
+		return w - 7 - 24
+	case w < 110:
+		return w - 7 - 30
+	case w < 150:
+		return w - 7 - 36
+	}
+	return w - 7 - 44
+}
+
 // drawSections stacks the noun's configured right-side sections and delegates each to its declarative host.
 func (p *Page) drawSections(at declarative.Place) {
 	if !p.det.known() {
 		return
 	}
-	p.rightW = max(1, at.Rect.W-2)
 	sections := p.det.sections()
-	pLines := countPageLines(p.det.pageList(), p.rightW)
+	pLines := countPageLines(p.det.pageList(), max(1, at.Rect.W-2))
 	actRows, wishRows := p.sectionHeights(sections, at.Rect.H-1, pLines)
 	y, limit := at.Rect.Y, at.Rect.Y+at.Rect.H
 	drawSub := func(h *declarative.Host, height int) {

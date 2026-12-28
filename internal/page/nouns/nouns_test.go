@@ -363,3 +363,73 @@ func TestNounsPagePropertyRowsEmptyModesRebindClashAndMultiHome(t *testing.T) {
 		t.Fatalf("expected 'Bound z' status after Created, got %#v", afterEff[0])
 	}
 }
+
+// A dialog answers with a command of its own, and the store may have moved on since the last picture.
+func TestCommandsReadTheNewestSnapshot(t *testing.T) {
+	s := sampleSnap()
+	p := Spec().New().(*Page)
+	renderPage(p, s, 120, 36)
+	noun := s.records[domain.Ref{Kind: "noun", ID: "repo"}]
+	noun.Props = map[string]any{"title": "Git Repos", "plural": "Git Repos", domain.OpensOnProp: "repos tasks"}
+	s.records[noun.Ref()] = noun
+	s.byKind["binding"][0].Props = map[string]any{"key": "g", "mode": "minor.repo", "action": "repo.fetch", "enabled": true}
+	s.epoch++
+	eff := p.Do(page.Command{Name: "set_opens_on", Arg: "config,tasks,repos"}, s)
+	if patch, ok := eff[0].(page.Patch); !ok || patch.Props[domain.OpensOnProp] != "repos tasks config" {
+		t.Fatalf("set_opens_on lost what was saved meanwhile: %#v", eff[0])
+	}
+	s.byKind["binding"][0].Props = map[string]any{"key": "z", "mode": "minor.repo", "action": "repo.fetch", "enabled": true}
+	s.epoch++
+	if pr, ok := p.Do(page.Command{Name: "rebind"}, s)[0].(page.Prompt); !ok || pr.Initial != "z" {
+		t.Fatalf("rebind starts from an old key: %#v", pr)
+	}
+}
+
+type countingSnap struct {
+	*fakeSnap
+	loads int
+}
+
+func (c *countingSnap) Schemas() []domain.NounSchema { c.loads++; return c.fakeSnap.Schemas() }
+
+// A forced reload reads once, without a new epoch, and reaches the rows of the right side too.
+func TestForcedReloadReadsOnceAndReachesTheActions(t *testing.T) {
+	s := &countingSnap{fakeSnap: sampleSnap()}
+	p := Spec().New().(*Page)
+	renderPage(p, s, 120, 36)
+	p.side, p.stop = sideContent, stopActions
+	p.Do(page.Select{Index: 2}, s)
+	if at := p.Facts(s).Cursor.At; at != 2 {
+		t.Fatalf("the cursor is at %d, want 2", at)
+	}
+	s.actions, s.loads = s.actions[:1], 0
+	p.Do(page.Finished{}, s)
+	if s.loads != 1 {
+		t.Errorf("read %d times, want once", s.loads)
+	}
+	if c := p.Facts(s).Cursor; c.At != 0 || c.Size != 1 {
+		t.Errorf("cursor %d of %d, want 0 of 1", c.At, c.Size)
+	}
+	if out := renderPage(p, s, 120, 36); strings.Contains(out, "Open repo folder") {
+		t.Errorf("an action that is gone is still drawn:\n%s", out)
+	}
+}
+
+// The first picture at a size is the same as the next one, whatever the size was before.
+func TestFirstPictureAfterAResizeIsRight(t *testing.T) {
+	s := sampleSnap()
+	s.schemas[0].Also = []string{"note"}
+	p := Spec().New().(*Page)
+	for _, side := range []string{sideNouns, sideContent} {
+		p.side = side
+		for _, w := range []int{40, 160, 59, 60, 83, 84, 109, 110, 149, 150, 40, 200} {
+			first := renderPage(p, s, w, 36)
+			if next := renderPage(p, s, w, 36); first != next {
+				t.Errorf("%s at %d changes by itself:\n%s\n---\n%s", side, w, first, next)
+			}
+			if has := strings.Contains(first, "also: note"); w >= 150 && !has {
+				t.Errorf("%s at %d hides what fits:\n%s", side, w, first)
+			}
+		}
+	}
+}

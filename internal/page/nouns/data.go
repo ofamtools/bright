@@ -490,7 +490,7 @@ func groupTitle(group int) string {
 }
 
 func (p *Page) readNouns(s page.Snapshot) declarative.Reading {
-	p.forceReload = false
+	p.dataGen++
 	p.data = load(s, p.search.Text(), p.search.Matcher(s, "*"))
 	rows := p.data.nouns()
 	lines := make([]declarative.Line, len(rows))
@@ -525,8 +525,9 @@ func (p *Page) pageValues() []value.Field {
 	if len(row.schema.Also) > 0 {
 		rmeta += " · also: " + strings.Join(row.schema.Also, ", ")
 	}
+	rightW := p.rightWidth()
 	words := []declarative.Word{{Text: row.icon, Tone: row.colorName, Bold: true, Cut: true}, {Text: " "}, {Text: row.plural, Tone: "text", Bold: true}}
-	if p.rightW <= 0 || p.rightW-min(2, runewidth.StringWidth(row.icon))-1-runewidth.StringWidth(row.plural)-3-pick(hasTailor, runewidth.StringWidth("tailor: "+row.tailorStatus)+2, 0) >= 8 {
+	if rightW <= 0 || rightW-min(2, runewidth.StringWidth(row.icon))-1-runewidth.StringWidth(row.plural)-3-pick(hasTailor, runewidth.StringWidth("tailor: "+row.tailorStatus)+2, 0) >= 8 {
 		words = append(words, declarative.Word{Text: "   " + rmeta, Tone: "muted"})
 	}
 	return append(out, flag("hasTailor", hasTailor), declarative.Words("rightHead", words...), toned("tailorBadge", "tailor: "+row.tailorStatus, row.tailorStatus))
@@ -548,7 +549,8 @@ func (p *Page) readProps(_ page.Snapshot) declarative.Reading {
 	lines := make([]declarative.Line, propCount)
 	for i, sp := range specs {
 		lines[i] = declarative.Line{Key: strconv.Itoa(i), Values: func() []value.Field {
-			return []value.Field{text("label", sp[0]), toned("val", sp[1], sp[3]), text("hint", sp[2]), flag("hasHint", p.rightW <= 0 || p.rightW-11 > runewidth.StringWidth(sp[2])+6), flag("sel", onProps && i == p.propIdx)}
+			rightW := p.rightWidth()
+			return []value.Field{text("label", sp[0]), toned("val", sp[1], sp[3]), text("hint", sp[2]), flag("hasHint", rightW <= 0 || rightW-11 > runewidth.StringWidth(sp[2])+6), flag("sel", onProps && i == p.propIdx)}
 		}}
 	}
 	return declarative.Reading{Lines: lines, Values: func() []value.Field { return []value.Field{flag("active", onProps), text("stop", stopProps)} }}
@@ -586,20 +588,20 @@ func (p *Page) readActions(_ page.Snapshot) declarative.Reading {
 	}
 	return declarative.Reading{Lines: lines, Values: func() []value.Field {
 		sortLabel := pick(p.sortMode == sortWithoutKeysFirst, "without keys first", "with keys first")
-		countStr := strconv.Itoa(len(acts))
+		countStr, rightW := strconv.Itoa(len(acts)), p.rightWidth()
 		out := []value.Field{
 			flag("active", p.side == sideContent && p.stop == stopActions), text("stop", stopActions),
 			text("actCount", countStr), text("sortPill", " "+sortLabel+" "),
-			flag("showSort", p.rightW <= 0 || 24+len(countStr)+runewidth.StringWidth(sortLabel) < p.rightW),
+			flag("showSort", rightW <= 0 || 24+len(countStr)+runewidth.StringWidth(sortLabel) < rightW),
 		}
 		for i, tx := 0, 0; i < len(modeFilterOrder); i++ {
 			pill := " " + p.modeTabLabel(modeFilterOrder[i]) + " "
 			pw := runewidth.StringWidth(pill)
-			if p.rightW > 0 && tx+pw > p.rightW {
+			if rightW > 0 && tx+pw > rightW {
 				break
 			}
 			out = append(out, text(fmt.Sprintf("m%d", i), pill), flag(fmt.Sprintf("m%don", i), modeFilterOrder[i] == p.modeFilter))
-			if tx += pw + 1; p.rightW > 0 && tx >= p.rightW-2 {
+			if tx += pw + 1; rightW > 0 && tx >= rightW-2 {
 				break
 			}
 		}
@@ -607,7 +609,7 @@ func (p *Page) readActions(_ page.Snapshot) declarative.Reading {
 	}}
 }
 
-func (p *Page) readMissing(s page.Snapshot) declarative.Reading {
+func (p *Page) readMissing(_ page.Snapshot) declarative.Reading {
 	if !p.det.known() {
 		return declarative.Reading{}
 	}
@@ -617,7 +619,7 @@ func (p *Page) readMissing(s page.Snapshot) declarative.Reading {
 		lines[i] = declarative.Line{Key: m.rec.ID, Record: m.rec, Values: func() []value.Field {
 			glyph := cmp.Or(map[string]string{"done": "✓", "in_progress": "●"}[m.status], "○")
 			gtone := cmp.Or(map[string]string{"done": "emerald", "in_progress": "blue"}[m.status], "orange")
-			return []value.Field{flag("add", false), toned("glyph", glyph, gtone), text("title", m.title), flag("done", m.status == "done"), text("age", domain.AgeSince(m.rec.UpdatedAt, s.Now()))}
+			return []value.Field{flag("add", false), toned("glyph", glyph, gtone), text("title", m.title), flag("done", m.status == "done"), text("age", domain.AgeSince(m.rec.UpdatedAt, p.now))}
 		}}
 	}
 	lines[len(missing)] = declarative.Line{Key: "+add", Values: func() []value.Field {
