@@ -6,6 +6,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/dotstrip"
 	"bright/internal/page/refpill"
 	"bright/internal/render"
 	"bright/internal/vt"
@@ -148,7 +149,7 @@ func (b Bound) DrawInline(scr *render.Screen, x, y, w int, pal render.Palette, b
 // DotRows is the number of lines a dot strip takes: none, the strip rows, or the strip
 // rows plus the line that describes its focused dot.
 func DotRows(dots []domain.DotSpec, opts render.DotRenderOptions) int {
-	strip := render.DotStripRows(dots, opts)
+	strip := dotstrip.Rows(dots, opts)
 	if strip == 0 {
 		return 0
 	}
@@ -336,7 +337,7 @@ func (r row) draw(f Frame, x, y, right, bottom int, bg vt.Color) int {
 	scr, pal := f.Screen, f.Palette
 	switch r.kind {
 	case "dots":
-		stripRows := render.DotStripRows(f.Dots, f.DotOptions)
+		stripRows := dotstrip.Rows(f.Dots, f.DotOptions)
 		rows := DotRows(f.Dots, f.DotOptions)
 		avail := bottom - y
 		if rows == 0 || avail <= 0 {
@@ -359,8 +360,8 @@ func (r row) draw(f Frame, x, y, right, bottom int, bg vt.Color) int {
 				scr.SetCell(x-1, y+dy, vt.Cell{Rune: '▌', FG: pal.Focus, BG: pal.FocusBg, Width: 1})
 			}
 		}
-		if opts.Layout == domain.DotLayoutByType && stripRows > 1 {
-			render.DrawDotStripLines(scr, x, y, right-x, stripRows, f.Dots, pal, opts)
+		if opts.ByType && stripRows > 1 {
+			dotstrip.Draw(scr, x, y, right-x, stripRows, f.Dots, pal, opts)
 			if onBar {
 				const hint = "enter browse · esc leave"
 				if right-x > len(hint)+16 {

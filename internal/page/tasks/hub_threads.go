@@ -8,6 +8,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/dotstrip"
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
 	"bright/internal/view"
@@ -678,7 +679,7 @@ func (l threadCardList) draw(c page.Canvas, area render.Rect, start int, active 
 				dy := area.Y + (dotVY - start)
 				drawInlineDots(c.Screen, cardX, dy, cardW, visDotRows, card.rep, pal.Bg, pal, s)
 				drawn = max(drawn, (dotVY+visDotRows)-start)
-			} else if it.dotRows >= 2 && dotVY+it.dotRows-1 >= start && dotVY+it.dotRows-1 < viewEnd && page.HoldsDotFocus(card.rep, s) {
+			} else if it.dotRows >= 2 && dotVY+it.dotRows-1 >= start && dotVY+it.dotRows-1 < viewEnd && dotstrip.HoldsFocus(card.rep, s) {
 				if dot, ok := s.FocusedDot(); ok {
 					render.DrawDotDetail(c.Screen, cardX, area.Y+(dotVY+it.dotRows-1-start), cardW, dot, pal, pal.Bg)
 					drawn = max(drawn, (dotVY+it.dotRows)-start)

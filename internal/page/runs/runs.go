@@ -16,6 +16,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/declarative"
+	"bright/internal/page/dotstrip"
 	"bright/internal/render"
 	"bright/internal/tui/presenter"
 	"bright/internal/tui/value"
@@ -98,7 +99,7 @@ func newRunsPage() *Page {
 	p.runHost = pageHost("run", 0, p.readRunView, map[string]declarative.Painter{
 		"detail_dots": func(at declarative.Place) {
 			if r, ok := p.onRun(); ok {
-				page.DrawDetailDotsIn(at.Canvas.Screen, at.Clip, r.record(), at.Back, at.Canvas.Palette, at.Snapshot)
+				dotstrip.DrawRecordIn(at.Canvas.Screen, at.Clip, r.record(), at.Back, at.Canvas.Palette, at.Snapshot)
 			}
 		},
 		"run_body": p.drawRunBody,

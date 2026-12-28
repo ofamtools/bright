@@ -355,7 +355,7 @@ func TestDotsStayAboveTheBottom(t *testing.T) {
 			scr := render.NewScreen(60, 10)
 			scr.BeginFrame(pal.Bg)
 			f := Frame{Screen: scr, Palette: pal, Dots: dots, DotBar: focus < 0,
-				DotOptions: render.DotRenderOptions{Style: domain.DotStyleBlocks, Layout: domain.DotLayoutByType, FocusIdx: focus}}
+				DotOptions: render.DotRenderOptions{Style: domain.DotStyleBlocks, ByType: true, FocusIdx: focus}}
 			if focus >= 0 {
 				f.FocusedDot = &dots[focus]
 			}

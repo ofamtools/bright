@@ -17,6 +17,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/declarative"
+	"bright/internal/page/dotstrip"
 	"bright/internal/page/list"
 	"bright/internal/page/refpill"
 	"bright/internal/page/searchbox"
@@ -668,8 +669,8 @@ func (p *Page) promptPreviewFields(rec domain.Record, pw int, s page.Snapshot) [
 	if m := promptModel(rec); m != "" {
 		fields = append(fields, declarative.Text("modelBadge", " model:"+m+" "))
 	}
-	if n := page.DotRows(rec, s); n > 0 {
-		fields = append(fields, declarative.Flag("hasDetailDots", true), declarative.Text("dotsPad", page.DotPadLines(n)))
+	if n := dotstrip.RecordRows(rec, s); n > 0 {
+		fields = append(fields, declarative.Flag("hasDetailDots", true), declarative.Text("dotsPad", dotstrip.PadLines(n)))
 	}
 	return fields
 }
@@ -685,7 +686,7 @@ func (p *Page) drawDetailDots(at declarative.Place) {
 	if at.Line < 0 || at.Line >= len(p.shown) || p.shown[at.Line].kind != rowPrompt || at.Clip.W <= 0 || at.Clip.H <= 0 {
 		return
 	}
-	page.DrawDetailDotsIn(at.Canvas.Screen, at.Clip, p.shown[at.Line].rec, at.Back, at.Canvas.Palette, at.Snapshot)
+	dotstrip.DrawRecordIn(at.Canvas.Screen, at.Clip, p.shown[at.Line].rec, at.Back, at.Canvas.Palette, at.Snapshot)
 }
 
 func (p *Page) drawPromptBody(at declarative.Place) {

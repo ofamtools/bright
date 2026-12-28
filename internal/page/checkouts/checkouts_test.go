@@ -22,7 +22,7 @@ func (data) FilterMode(string) domain.FilterModeSpec { return domain.ResolveFilt
 
 func (d data) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
 	if len(d.dots) > 0 {
-		return d.dots, render.DotRenderOptions{Style: domain.DotStyleBlocks, Layout: domain.DotLayoutByType, FocusIdx: -1}
+		return d.dots, render.DotRenderOptions{Style: domain.DotStyleBlocks, ByType: true, FocusIdx: -1}
 	}
 	return nil, render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}
 }

@@ -9,6 +9,7 @@ import (
 	"unicode"
 
 	"bright/internal/domain"
+	"bright/internal/dotorder"
 )
 
 func filterExcludedDots(dots []domain.DotSpec, raw string) []domain.DotSpec {
@@ -67,24 +68,12 @@ func (d *Dispatcher) dispatchDotAction(ctx context.Context, actionID string, arg
 		if err != nil {
 			return Result{}, fmt.Errorf("resolve dots for %s: %w", ref, err)
 		}
-		if excl, err := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: "ui.dot_excluded_kinds"}); err == nil {
-			dots = filterExcludedDots(dots, excl.StringProp("value"))
-		}
-		order := domain.DotOrderQtyAsc
-		if ordRec, err := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: "ui.dot_order"}); err == nil {
-			order = domain.ParseDotOrder(ordRec.StringProp("value"))
-		}
-		layout := domain.DotLayoutByType
-		if layRec, err := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: "ui.dot_layout"}); err == nil {
-			layout = domain.ParseDotLayout(layRec.StringProp("value"))
-		}
+		dots = filterExcludedDots(dots, d.settingText(ctx, "ui.dot_excluded_kinds"))
+		order := dotorder.ParseOrder(d.settingText(ctx, "ui.dot_order"))
+		layout := dotorder.ParseLayout(d.settingText(ctx, "ui.dot_layout"))
 		if owner, err := d.store.Get(ctx, ref); err == nil {
-			var ownerSchema domain.NounSchema
-			if nounRec, err := d.store.Get(ctx, domain.Ref{Kind: "noun", ID: owner.Kind}); err == nil {
-				ownerSchema = nounRec.NounSchema()
-			}
-			pinned := domain.CountLeadingPropertyDots(owner, ownerSchema, propNames, dots)
-			domain.OrderDotSpecs(dots, pinned, order)
+			noun, _ := d.store.Get(ctx, domain.Ref{Kind: "noun", ID: owner.Kind})
+			dotorder.Sort(dots, owner, noun.NounSchema(), propNames, order)
 		}
 		notAlways := d.nounsNotAlwaysDots(ctx, dots)
 		res.Data = map[string]any{"owner": ref, "style": style, "layout": layout, "order": order, "dots": dots, "count": len(dots), "showInDotBar": notAlways}

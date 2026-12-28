@@ -11,6 +11,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/composer"
 	"bright/internal/page/declarative"
+	"bright/internal/page/dotstrip"
 	"bright/internal/page/questions"
 	"bright/internal/render"
 	"bright/internal/tui/value"
@@ -459,26 +460,7 @@ func (p *Page) paintCards(at declarative.Place) {
 			rowY++
 		}
 
-		if drawnDotRows > 0 {
-			dotsY := y + boxH
-			dots, opts := s.Dots(tr)
-			hasDetail := drawnDotRows >= 2 && opts.FocusIdx >= 0 && opts.FocusIdx < len(dots) && !opts.Loading
-			stripBudget := drawnDotRows
-			if hasDetail {
-				stripBudget--
-			}
-			drawnStrip := page.DrawInlineDotsStrip(c.Screen, mainBox.X, dotsY, mainBox.W, stripBudget, tr, pal.Bg, pal, s)
-			if hasDetail {
-				if fdot, dotFocused := s.FocusedDot(); dotFocused {
-					detailBG := pal.Bg
-					if selected {
-						detailBG = pal.FocusBg
-					}
-					c.Screen.FillRect(render.Rect{X: mainBox.X, Y: dotsY + drawnStrip, W: mainBox.W, H: 1}, ' ', pal.Text, detailBG, 0)
-					render.DrawDotDetail(c.Screen, mainBox.X+1, dotsY+drawnStrip, mainBox.W-2, fdot, pal, detailBG)
-				}
-			}
-		}
+		drawCardDots(c, mainBox, y+boxH, mainBox.W, drawnDotRows, tr, selected, s)
 		y += cardH
 		if i == curIdx {
 			replyBox.Y = y
@@ -546,7 +528,7 @@ func (p *Page) rowHeight(tr domain.Record, columns bool, cardBoxW, contentW, ava
 }
 
 func (p *Page) measureColumnRow(tr domain.Record, cardBoxW int, s page.Snapshot) (cardH int, dotRows int) {
-	dotRows = page.DotRows(tr, s)
+	dotRows = dotstrip.RecordRows(tr, s)
 	hasLeft, hasRight := p.turnPeekSides(tr, s)
 	mainBox, _, _ := cardMainRect(render.Rect{W: cardBoxW}, hasLeft, hasRight)
 	cardInnerW := max(10, mainBox.W-4)
@@ -569,7 +551,7 @@ func (p *Page) measureColumnRow(tr domain.Record, cardBoxW int, s page.Snapshot)
 }
 
 func (p *Page) measureStackedCard(tr domain.Record, contentW, availH int, s page.Snapshot) (promptLines []string, respLines []string, cardH, dotRows int) {
-	dotRows = page.DotRows(tr, s)
+	dotRows = dotstrip.RecordRows(tr, s)
 	hasLeft, hasRight := p.turnPeekSides(tr, s)
 	mainBox, _, _ := cardMainRect(render.Rect{W: contentW}, hasLeft, hasRight)
 	innerW := max(14, mainBox.W-4)
@@ -667,28 +649,28 @@ func (p *Page) drawColumnRow(c page.Canvas, rowIdx, x, y, totalW, cardH, dotRows
 		})
 	}
 
-	if drawnDotRows > 0 {
-		pal := c.Palette
-		dotsY := y + boxH
-		dots, opts := s.Dots(tr)
-		hasDetail := drawnDotRows >= 2 && opts.FocusIdx >= 0 && opts.FocusIdx < len(dots) && !opts.Loading
-		stripBudget := drawnDotRows
-		if hasDetail {
-			stripBudget--
+	drawCardDots(c, mainBox, y+boxH, max(mainBox.W, totalW-(mainBox.X-x)), drawnDotRows, tr, selected, s)
+}
+
+// drawCardDots paints the dots of a turn in rows lines from y on, below its card. The line
+// about the focused dot is detailW wide.
+func drawCardDots(c page.Canvas, card render.Rect, y, detailW, rows int, tr domain.Record, selected bool, s page.Snapshot) {
+	pal := c.Palette
+	hasDetail := rows >= 2 && dotstrip.HoldsFocus(tr, s)
+	if hasDetail {
+		rows--
+	}
+	y += dotstrip.DrawRecordStrip(c.Screen, card.X, y, card.W, rows, tr, pal.Bg, pal, s)
+	if !hasDetail {
+		return
+	}
+	if dot, ok := s.FocusedDot(); ok {
+		bg := pal.Bg
+		if selected {
+			bg = pal.FocusBg
 		}
-		drawnStrip := page.DrawInlineDotsStrip(c.Screen, mainBox.X, dotsY, mainBox.W, stripBudget, tr, pal.Bg, pal, s)
-		if hasDetail {
-			if dot, dotFocused := s.FocusedDot(); dotFocused {
-				detailX := mainBox.X
-				detailW := max(mainBox.W, totalW-(detailX-x))
-				detailBG := pal.Bg
-				if selected {
-					detailBG = pal.FocusBg
-				}
-				c.Screen.FillRect(render.Rect{X: detailX, Y: dotsY + drawnStrip, W: detailW, H: 1}, ' ', pal.Text, detailBG, 0)
-				render.DrawDotDetail(c.Screen, detailX+1, dotsY+drawnStrip, detailW-2, dot, pal, detailBG)
-			}
-		}
+		c.Screen.FillRect(render.Rect{X: card.X, Y: y, W: detailW, H: 1}, ' ', pal.Text, bg, 0)
+		render.DrawDotDetail(c.Screen, card.X+1, y, detailW-2, dot, pal, bg)
 	}
 }
 

@@ -16,6 +16,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/cycles"
 	"bright/internal/page/declarative"
+	"bright/internal/page/dotstrip"
 	"bright/internal/page/refpill"
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
@@ -387,8 +388,8 @@ func (p *Page) rowValues(idx int, e entry, s page.Snapshot) []value.Field {
 				fields = append(fields, declarative.Text("previewTitle2", tLines[1]))
 			}
 		}
-		if n := page.DotRows(e.rec, s); n > 0 {
-			fields = append(fields, declarative.Flag("hasDetailDots", true), declarative.Text("dotsPad", page.DotPadLines(n)))
+		if n := dotstrip.RecordRows(e.rec, s); n > 0 {
+			fields = append(fields, declarative.Flag("hasDetailDots", true), declarative.Text("dotsPad", dotstrip.PadLines(n)))
 		}
 		for i, mr := range entryMeta(e, s) {
 			if i > 10 {
@@ -412,7 +413,7 @@ func (p *Page) drawDots(at declarative.Place) {
 
 func (p *Page) drawDetailDots(at declarative.Place) {
 	if at.Line >= 0 && at.Line < len(p.entries) && at.Clip.W > 0 && at.Clip.H > 0 {
-		page.DrawDetailDotsIn(at.Canvas.Screen, at.Clip, p.host.Record(at.Line), at.Back, at.Canvas.Palette, at.Snapshot)
+		dotstrip.DrawRecordIn(at.Canvas.Screen, at.Clip, p.host.Record(at.Line), at.Back, at.Canvas.Palette, at.Snapshot)
 	}
 }
 

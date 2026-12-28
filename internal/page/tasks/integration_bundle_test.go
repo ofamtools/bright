@@ -753,7 +753,7 @@ func (b byTypeSnap) Dots(r domain.Record) ([]domain.DotSpec, render.DotRenderOpt
 	for _, kind := range []string{"alpha", "bravo", "charlie", "delta", "echo", "foxtrot"} {
 		dots = append(dots, domain.DotSpec{Kind: kind, Ref: domain.Ref{Kind: kind, ID: kind}, Glyph: "◆", Color: "cyan", Label: kind})
 	}
-	opts := render.DotRenderOptions{Style: domain.DotStyleBlocks, Layout: domain.DotLayoutByType, FocusIdx: -1}
+	opts := render.DotRenderOptions{Style: domain.DotStyleBlocks, ByType: true, FocusIdx: -1}
 	if r.Ref() == b.holder {
 		opts.FocusIdx = 2
 	}

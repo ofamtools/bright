@@ -241,7 +241,7 @@ func TestDotStripContainerHighlightRendersFocusChrome(t *testing.T) {
 	}
 	pal := h.a.ui.cache.palette
 	h.a.screen.BeginFrame(pal.Bg)
-	h.a.drawRecordDotStrip(4, 2, 60, h.get("task", dotsOwner.ID), true, pal.Bg, pal, "")
+	h.a.drawRecordDotStrip(4, 2, 60, 1, h.get("task", dotsOwner.ID), true, pal.Bg, pal, "")
 	bar := h.a.screen.CellAt(3, 2)
 	if bar.Rune != '▌' || bar.FG != pal.Focus || bar.BG != pal.FocusBg {
 		t.Fatalf("container focus bar cell = %+v, want ▌ with pal.Focus on pal.FocusBg", bar)

@@ -10,6 +10,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/declarative"
+	"bright/internal/page/dotstrip"
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
 	"bright/internal/tui/presenter"
@@ -69,7 +70,7 @@ func (p *Repos) init() {
 			},
 			"detailDots": func(at declarative.Place) {
 				if rec := p.host.Facts(at.Snapshot).Focused; rec.ID != "" {
-					page.DrawDetailDotsIn(at.Canvas.Screen, at.Clip, rec, at.Back, at.Canvas.Palette, at.Snapshot)
+					dotstrip.DrawRecordIn(at.Canvas.Screen, at.Clip, rec, at.Back, at.Canvas.Palette, at.Snapshot)
 				}
 			},
 		},

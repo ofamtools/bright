@@ -182,7 +182,7 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 		a.screen.DrawTruncated(x, y, w, "DOTS ("+count+")   ,/. focus · g D style", pal.Blue, pal.Surface, vt.AttrBold)
 		y++
 		dotBudget := max(1, r.Y+r.H-y-4)
-		y += a.drawRecordDotStripBlock(x, y, w, dotBudget, rec, dotsMatch, pal.Surface, pal, "No linked dots (g r to relate)")
+		y += a.drawRecordDotStrip(x, y, w, dotBudget, rec, dotsMatch, pal.Surface, pal, "No linked dots (g r to relate)")
 		if dotsMatch && dots.HasFocus() && y+1 < r.Y+r.H {
 			a.screen.DrawText(x, y, w, "FOCUSED DOT", pal.Blue, pal.Surface, vt.AttrBold)
 			y++

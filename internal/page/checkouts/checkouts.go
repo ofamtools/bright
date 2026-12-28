@@ -18,6 +18,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/cycles"
 	"bright/internal/page/declarative"
+	"bright/internal/page/dotstrip"
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
 	"bright/internal/tui/value"
@@ -378,7 +379,7 @@ func detailFields(strip, title string, badges []badgeSpec, facts []string, lines
 		declarative.Text("dTitle", title),
 		declarative.Text("dFacts", strings.Join(facts, " · ")),
 		declarative.Flag("hasDetailDots", dotRows > 0),
-		declarative.Text("dotsPad", page.DotPadLines(dotRows)),
+		declarative.Text("dotsPad", dotstrip.PadLines(dotRows)),
 		declarative.Text("hint", hint),
 	}
 	for i, b := range badges[:min(3, len(badges))] {
@@ -401,7 +402,7 @@ func detailDotsRows(s page.Snapshot, rec domain.Record) int {
 	if rec.ID == "" {
 		return 0
 	}
-	return page.DotRows(rec, s)
+	return dotstrip.RecordRows(rec, s)
 }
 
 func agentSummary(panes []domain.WorkPane) (string, string) {

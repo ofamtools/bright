@@ -67,20 +67,7 @@ func TestDotStandardRefTargetsResolveLaneAndArtifactRefs(t *testing.T) {
 	}
 }
 
-func TestDotOrderFewestFirstAndCoalesce(t *testing.T) {
-	if got := ParseDotLayout(""); got != DotLayoutByType {
-		t.Errorf("ParseDotLayout(\"\") = %q, want by_type", got)
-	}
-	if got := ParseDotLayout("line"); got != DotLayoutLine {
-		t.Errorf("ParseDotLayout(\"line\") = %q, want line", got)
-	}
-	if got := ParseDotOrder(""); got != DotOrderQtyAsc {
-		t.Errorf("ParseDotOrder(\"\") = %q, want qty_asc", got)
-	}
-	if got := ParseDotOrder("kind"); got != DotOrderKind {
-		t.Errorf("ParseDotOrder(\"kind\") = %q, want kind", got)
-	}
-
+func TestDotOrderFewestFirst(t *testing.T) {
 	owner := Record{Kind: "task", ID: "t1"}
 	recs := map[Ref]Record{
 		{Kind: "context", ID: "c1"}:  {Kind: "context", ID: "c1", Props: map[string]any{"title": "C1"}},
@@ -108,25 +95,13 @@ func TestDotOrderFewestFirstAndCoalesce(t *testing.T) {
 		t.Fatalf("qty_asc kinds = %v, want %v", gotKinds, wantKinds)
 	}
 
-	// Opt-out DotOrderKind restores HubRank + alphabetical kind order.
-	OrderDotSpecs(got, 0, DotOrderKind)
+	// ui.dot_order=kind restores HubRank + alphabetical kind order.
+	SortDots(got, 0, false)
 	wantAlpha := []string{"context", "context", "context", "document", "document", "pr", "harness"}
 	for i, d := range got {
 		gotKinds[i] = d.Kind
 	}
 	if !slices.Equal(gotKinds, wantAlpha) {
 		t.Fatalf("kind order = %v, want %v", gotKinds, wantAlpha)
-	}
-
-	// CoalesceDotKinds merges split runs while preserving first-seen kind order.
-	mixed := []DotSpec{
-		{Ref: Ref{Kind: "task", ID: "t-parent"}, Kind: "task"},
-		{Ref: Ref{Kind: "pr", ID: "pr-1"}, Kind: "pr"},
-		{Ref: Ref{Kind: "task", ID: "t-rel"}, Kind: "task"},
-	}
-	coalesced := CoalesceDotKinds(mixed)
-	groups := GroupDotsByKind(coalesced)
-	if len(groups) != 2 || groups[0].Kind != "task" || groups[0].Start != 0 || len(groups[0].Dots) != 2 || groups[1].Kind != "pr" || groups[1].Start != 2 {
-		t.Fatalf("unexpected groups after coalesce: %+v", groups)
 	}
 }
