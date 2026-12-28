@@ -226,7 +226,7 @@
       "description": "Toggle today's date on the task (adds or removes today from todayHistory while preserving past days).",
       "tier": "atomic",
       "mode": "minor.task",
-      "defaultKey": "t",
+      "defaultKey": "t d",
       "shortLabel": "today",
       "when": "focusedKind==task",
       "params": [
@@ -486,7 +486,7 @@
       "noun": "task",
       "verb": "hub_cycle_tag",
       "title": "Cycle lane tag filter",
-      "description": "Cycle or set the active feature/wave tag filter on Tasks > Lanes (t on Lanes tab).",
+      "description": "Cycle or set the active feature/wave tag filter on Tasks > Lanes (t g on Lanes tab).",
       "tier": "atomic",
       "mode": "normal",
       "shortLabel": "lane tag filter",

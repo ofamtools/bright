@@ -9,6 +9,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/cycles"
 	"bright/internal/render"
 	"bright/internal/vt"
 
@@ -357,10 +358,8 @@ func (p *Page) filterArtifacts(to string, s page.Snapshot) []page.Effect {
 	nouns := artifactNouns(p.index.of(s)[t.ID][artifactTab-1], s)
 	at := max(0, slices.IndexFunc(nouns, func(c nounCount) bool { return c.kind == p.artifactNoun[t.ID] }))
 	switch to {
-	case "", "next":
-		at = cycle(at, 1, len(nouns))
-	case "prev":
-		at = cycle(at, -1, len(nouns))
+	case "", "next", "prev":
+		at = cycle(at, cycles.Step(to), len(nouns))
 	case everything:
 		at = 0
 	default:

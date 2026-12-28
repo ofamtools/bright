@@ -1,0 +1,53 @@
+{
+  "actions": [
+    {
+      "id": "ui.subtab.cycle",
+      "noun": "ui",
+      "verb": "cycle_subtab",
+      "title": "Next or previous subtab",
+      "description": "Go to the next or previous tab inside the page on the screen: a tab of Work or Pipelines, of the task's right side, or of the page itself (t s, back with t S).",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "next subtab",
+      "params": [
+        {
+          "name": "delta",
+          "type": "int",
+          "description": "1 is the next one, -1 the previous one.",
+          "default": 1
+        }
+      ],
+      "surface": "window"
+    },
+    {
+      "id": "ui.view.cycle",
+      "noun": "ui",
+      "verb": "cycle_view",
+      "title": "Next or previous view",
+      "description": "Show the page on the screen in its next or previous view, such as Active on Tasks or the tree on Data. A record's page asks which view (t v, back with t V).",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "next view",
+      "params": [
+        {
+          "name": "delta",
+          "type": "int",
+          "description": "1 is the next one, -1 the previous one.",
+          "default": 1
+        }
+      ],
+      "surface": "window"
+    },
+    {
+      "id": "ui.card.flip",
+      "noun": "ui",
+      "verb": "flip_card",
+      "title": "Flip the focused card",
+      "description": "Show the next side of the card of a turn or pane that has the focus, such as its summary or all its turns (t f or t F).",
+      "tier": "mid",
+      "mode": "normal",
+      "shortLabel": "flip card",
+      "surface": "window"
+    }
+  ]
+}

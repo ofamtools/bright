@@ -13,6 +13,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/cycles"
 	"bright/internal/page/declarative"
 	"bright/internal/page/refpill"
 	"bright/internal/page/searchbox"
@@ -41,8 +42,9 @@ var (
 // Specs registers the Decisions page and the My questions page. Their keys go first so that
 // esc can leave the right side.
 func Specs() (decisions, mine page.Spec) {
-	return page.Spec{New: func() page.Page { return openDecisions() }, Keys: decisionKeys(), KeysFirst: true},
-		page.Spec{New: func() page.Page { return openMine() }, Keys: mineKeys(), KeysFirst: true}
+	views := cycles.All(cycles.Stepping(cycles.View, "view"))
+	return page.Spec{New: func() page.Page { return openDecisions() }, Keys: decisionKeys(), KeysFirst: true, Cycles: views},
+		page.Spec{New: func() page.Page { return openMine() }, Keys: mineKeys(), KeysFirst: true, Cycles: views}
 }
 
 func key(name, when string, in page.Intent) page.Key {
@@ -57,7 +59,7 @@ func sharedKeys() []page.Key {
 		key("l", "side==list", page.Command{Name: "text"}),
 		key("right", "side==list", page.Command{Name: "text"}),
 		key("f", "", page.Command{Name: "view"}),
-		key("t", "", page.Command{Name: "task"}),
+		key("t k", "", page.Command{Name: "task"}),
 		key("v", "", page.Command{Name: "pane"}),
 	}
 	for name, step := range map[string]int{"j": 1, "down": 1, "k": -1, "up": -1} {

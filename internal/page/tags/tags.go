@@ -14,6 +14,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/cycles"
 	"bright/internal/page/declarative"
 	"bright/internal/page/searchbox"
 	pageval "bright/internal/page/value"
@@ -55,7 +56,8 @@ func Spec() page.Spec {
 	}
 	in := "side==fields"
 	return page.Spec{
-		New: func() page.Page { return newPage() },
+		New:    func() page.Page { return newPage() },
+		Cycles: cycles.All(cycles.Stepping(cycles.Subtab, "part")),
 		Keys: []page.Key{
 			key("enter", "", page.Command{Name: "open"}), key("esc", in, page.Command{Name: "tags"}),
 			key("space", in, page.Command{Name: "toggle"}), key("x", in, page.Command{Name: "clear"}),

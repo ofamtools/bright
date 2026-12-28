@@ -146,6 +146,8 @@ type Spec struct {
 	Keys []Key
 	// KeysFirst lets the page's keys win over the shell's counts, chords and esc.
 	KeysFirst bool
+	// Cycles is what sends the page on and back through its tabs or views. See package cycles.
+	Cycles func(of string, holds func(when string) bool) (next, back Intent)
 }
 
 // Snapshot is the shared data a page may read. Records are shared: do not write to Props.

@@ -16,6 +16,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/cycles"
 	"bright/internal/page/declarative"
 	"bright/internal/page/searchbox"
 	"bright/internal/tui/presenter"
@@ -96,7 +97,8 @@ func Spec() page.Spec {
 		return page.Key{Name: name, Mode: "normal", When: when, EndsCount: true, Intent: page.Command{Name: command}}
 	}
 	return page.Spec{
-		New: func() page.Page { return makePage() },
+		New:    func() page.Page { return makePage() },
+		Cycles: cycles.All(cycles.Pair(cycles.View, "side == list", "show", "show_back")),
 		Keys: []page.Key{
 			key("enter", "open", inList), key("l", "open", inList), key("right", "open", inList),
 			key("space", "fold", inList), key("f", "show", inList),
@@ -284,8 +286,11 @@ func (p *Page) command(name string) []page.Effect {
 				p.wantAt = "group " + r.group
 			}
 		}
-	case "show":
-		p.show = map[string]string{showAll: showAtWork, showAtWork: showWrong, showWrong: showAll}[p.show]
+	case "show", "show_back":
+		to := map[string]string{showAll: showAtWork, showAtWork: showWrong, showWrong: showAll}
+		if p.show = to[p.show]; name == "show_back" {
+			p.show = to[p.show] // of three, two forward is one back
+		}
 	case "back":
 		if p.whole {
 			p.whole, p.scroll = false, 0

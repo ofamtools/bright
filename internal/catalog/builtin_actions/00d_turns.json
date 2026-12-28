@@ -221,7 +221,7 @@
       "description": "Open fuzzy autocomplete target pane picker for the Feed composer.",
       "tier": "atomic",
       "mode": "normal",
-      "defaultKey": "t",
+      "defaultKey": "t p",
       "shortLabel": "pick target",
       "when": "page==feed && focusedKind==turn",
       "surface": "window"

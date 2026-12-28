@@ -10,6 +10,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/cycles"
 	"bright/internal/page/declarative"
 	"bright/internal/page/filelist"
 	"bright/internal/page/searchbox"
@@ -26,12 +27,12 @@ func DirtySpec() page.Spec {
 		k.When = "oneTree==true && !counting"
 		return k
 	}
-	return page.Spec{New: func() page.Page { return &Dirty{} }, KeysFirst: true, Keys: []page.Key{
+	return page.Spec{New: func() page.Page { return &Dirty{} }, KeysFirst: true, Cycles: cycles.All(cycles.Columns(cycles.View)), Keys: []page.Key{
 		key("tab", page.Column{Step: 1}),
 		key("backtab", page.Column{Step: -1}),
 		key("enter", page.Command{Name: "open"}),
 		key("a", page.Command{Name: "agent"}),
-		key("t", page.Command{Name: "task"}),
+		key("t k", page.Command{Name: "task"}),
 		key("v", page.Command{Name: "lane"}),
 		key("r", page.Command{Name: "refresh"}),
 		key("x", page.Command{Name: "only_reads"}),

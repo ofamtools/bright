@@ -8,6 +8,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/cycles"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
@@ -124,7 +125,7 @@ func (p *Page) cycleTaskView(arg string, s page.Snapshot) []page.Effect {
 		}
 	}
 	if next < 0 {
-		next = cycle(p.activeViewIndex(views), 1, len(views))
+		next = cycle(p.activeViewIndex(views), cycles.Step(arg), len(views))
 	}
 	p.view = next
 	vis := p.visible(s)
@@ -369,11 +370,7 @@ func (p *Page) cycleLaneTag(arg string, s page.Snapshot) []page.Effect {
 		}
 		cur := p.laneTagFilter[tk.ID]
 		at := max(0, slices.IndexFunc(options, func(v string) bool { return strings.EqualFold(v, cur) }))
-		step := 1
-		if strings.EqualFold(arg, "prev") {
-			step = -1
-		}
-		next := options[cycle(at, step, len(options))]
+		next := options[cycle(at, cycles.Step(arg), len(options))]
 		if next == "" {
 			delete(p.laneTagFilter, tk.ID)
 			p.focusHubRow(0)

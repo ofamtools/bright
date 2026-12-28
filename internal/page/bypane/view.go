@@ -156,9 +156,9 @@ func (p *Page) hint() string {
 			drawer = " · v close terminal"
 		}
 	}
-	rest := drawer + " · a go to pane · t task · L lane · f only my texts"
+	rest := drawer + " · a go to pane · t k task · L lane · f only my texts"
 	if p.mine {
-		rest = drawer + " · a go to pane · t task · L lane · f every text"
+		rest = drawer + " · a go to pane · t k task · L lane · f every text"
 	}
 	if len(p.chips()) > 0 {
 		rest = " · o topics" + rest

@@ -14,6 +14,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/cycles"
 	"bright/internal/page/declarative"
 	"bright/internal/page/refpill"
 	"bright/internal/page/searchbox"
@@ -54,7 +55,8 @@ func Spec() page.Spec {
 		return page.Key{Name: name, Mode: "normal", EndsCount: true, Intent: in}
 	}
 	return page.Spec{
-		New: func() page.Page { return newPage() },
+		New:    func() page.Page { return newPage() },
+		Cycles: cycles.All(cycles.Columns(cycles.Subtab)),
 		Keys: []page.Key{
 			key("enter", page.Command{Name: "open"}),
 			key("f", page.Command{Name: "filter"}),

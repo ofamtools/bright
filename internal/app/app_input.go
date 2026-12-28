@@ -471,6 +471,11 @@ func (a *App) handleNormalKey(k keymap.Key) {
 		a.ui.setWinPrefix(true)
 		return
 	}
+	// The end of a chord goes to the dot and the page first, as a single key does.
+	if chord := a.keymap.Pending() + " " + k.Name; a.keymap.Pending() != "" && (a.tryFocusedDotMinorKey(chord) || a.pageKey(chord, "normal")) {
+		a.keymap.Reset()
+		return
+	}
 	if k.Name == "backtab" && a.ui.onPage(pageTasks) && a.tasksFacts().Extra["hubFocus"] != "true" && a.tasksFacts().Extra["dockFocus"] != "true" && a.pageKey(k.Name, "normal") {
 		return
 	}

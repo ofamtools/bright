@@ -181,9 +181,9 @@ func changedKey(it domain.ReleaseItem) string {
 func AboutChange(s page.Snapshot, rec domain.Record) (about, keys string) {
 	look := cmp.Or(rec.StringProp("expect"), rec.StringProp("look"))
 	if windowOf(s).newer(rec.StringProp("version")) {
-		return said(s, rec, look), "enter how to try it · t updates Bright"
+		return said(s, rec, look), "enter how to try it · t y updates Bright"
 	}
-	return said(s, rec, cmp.Or(look, "Where: "+rec.StringProp("where"))), "enter how to try it · t take me there · w works · b broken"
+	return said(s, rec, cmp.Or(look, "Where: "+rec.StringProp("where"))), "enter how to try it · t y take me there · w works · b broken"
 }
 
 // missing says why a thing is not here.

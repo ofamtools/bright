@@ -210,7 +210,7 @@ func (p *Mine) pageFields(s page.Snapshot) []value.Field {
 		if p.side.reading() {
 			hint = "j/k ctrl+f ctrl+b scroll · esc list"
 		}
-		footer = hint + " · enter where you asked it · v pane · t task · f by day, by pane · / search"
+		footer = hint + " · enter where you asked it · v pane · t k task · f by day, by pane · / search"
 	}
 	return []value.Field{
 		flag("isDecisions", false), flag("byPane", p.byPane),

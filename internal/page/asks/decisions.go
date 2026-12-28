@@ -314,7 +314,11 @@ func (p *Decisions) command(in page.Command, s page.Snapshot) []page.Effect {
 		p.side.scrollPage(in.N)
 	case "view":
 		i := slices.IndexFunc(views, func(v struct{ id, label string }) bool { return v.id == p.view })
-		next := views[(i+1)%len(views)]
+		step := 1
+		if in.N < 0 {
+			step = len(views) - 1
+		}
+		next := views[(i+step+len(views))%len(views)]
 		p.setView(next.id)
 		return status("Decisions: " + next.label)
 	case "new":
@@ -698,7 +702,7 @@ func (p *Decisions) nothing(s page.Snapshot) string {
 }
 
 func (p *Decisions) hint(rec domain.Record) string {
-	rest := " · v pane · t task · f view"
+	rest := " · v pane · t k task · f view"
 	switch {
 	case p.editing:
 		return "enter keep the note · shift+enter new line · ctrl+s send"

@@ -50,7 +50,7 @@ func Spec() page.Spec {
 		New: func() page.Page { return newPage() },
 		Keys: []page.Key{
 			key("enter", "open", ""), key("space", "toggle", ""), key("J", "older", ""), key("K", "newer", ""),
-			key("t", "try", "on==change"), key("w", "works", "on==change"), key("S", "setting", "on==change"),
+			key("t y", "try", "on==change"), key("w", "works", "on==change"), key("S", "setting", "on==change"),
 			key("b", "broken", "on==change"), key("b", "broken", "on==thing"), key("S", "setting", "on==thing"),
 			key("r", "run", "on==thing"), key("b", "give_back", "on==branch && back==true"), key("v", "agent", "atWork==true"),
 			key("esc", "leave", "!searching && search!=on"),
