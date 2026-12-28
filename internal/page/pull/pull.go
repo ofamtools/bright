@@ -113,6 +113,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect { return p.host
 func (p *Page) Draw(c page.Canvas, s page.Snapshot)              { p.width = c.Area.W; p.host.Draw(c, s) }
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f := p.host.Facts(s)
+	f.Cursor.InHistory = false // a Select on the way back would drop the place that is held until the detail is read
 	f.Badge, f.Extra = page.Badge{Text: "⑂ Pull request", Color: "pink"}, map[string]string{"pull": p.oneKey, "fresh": strconv.Itoa(p.fresh)}
 	if p.want != "" {
 		f.Extra["commit"] = p.oneKey + "#" + p.want

@@ -96,6 +96,7 @@ func (p *Page) Resume(raw json.RawMessage, s page.Snapshot)      { p.host.Resume
 func (p *Page) Draw(c page.Canvas, s page.Snapshot)              { p.width = c.Area.W; p.host.Draw(c, s) }
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f := p.host.Facts(s)
+	f.Cursor.InHistory = false // the cursor stays on its pull request, wherever that stands when the owner comes back
 	f.ModeFor, f.Badge, f.Extra = "*", page.Badge{Text: "⑂ Pull requests", Color: "pink"}, map[string]string{}
 	if p.log.Loaded() {
 		f.Extra["loaded"] = "true"

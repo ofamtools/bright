@@ -75,3 +75,12 @@ func TestEnterShowsAllOfAComment(t *testing.T) {
 		t.Errorf("the row of the cursor is cut:\n%s", strings.Join(lines, "\n"))
 	}
 }
+
+// Going back sends a Select to a page that is in the history, and that would drop the place this page
+// still has to go back to.
+func TestThePlaceThatIsHeldIsNotInTheHistory(t *testing.T) {
+	p := Spec().New()
+	if p.Facts(data{}).Cursor.InHistory {
+		t.Error("the shell would move the cursor on the way back")
+	}
+}
