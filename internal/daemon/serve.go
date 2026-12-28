@@ -11,8 +11,9 @@ import (
 
 // Serve runs the daemon until it is stopped or replaced. If the exec of an upgrade fails, this
 // process still has all panes and the program that is running, whatever is on the disk by now.
-// So it goes on itself, with a new Server around the same panes.
-func Serve(ctx context.Context, data Data, sockPath string) error {
+// So it goes on itself, with a new Server around the same panes. prepare is done to each Server
+// before it starts.
+func Serve(ctx context.Context, data Data, sockPath string, prepare ...func(*Server)) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	w, err := takenOver(sockPath)
@@ -36,6 +37,9 @@ func Serve(ctx context.Context, data Data, sockPath string) error {
 			if late != "" {
 				srv.moveLater(data, late)
 			}
+		}
+		for _, do := range prepare {
+			do(srv)
 		}
 		err := srv.Start(ctx)
 		srv.closeStore()

@@ -52,6 +52,7 @@ type Server struct {
 	courier     *dispatch.Courier
 	tidy        *historyTidy
 	sources     *watch.Watcher // reads the pull requests
+	readGitHub  bool           // see AllowGitHub
 	queues      *queue.Keeper
 	listener    net.Listener
 	subs        map[chan pushEvent]struct{}

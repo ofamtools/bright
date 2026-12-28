@@ -14,9 +14,21 @@ import (
 
 // startSourceWatch reads the owner's pull requests in the background: once for all windows.
 func (s *Server) startSourceWatch() *watch.Watcher {
-	w := watch.New(s.store, github.NewWithConfig(s.ghConfig), s.pullOptions)
+	w := watch.New(s.store, s.gitHub(), s.pullOptions)
 	w.Start()
 	return w
+}
+
+// AllowGitHub lets this Server run gh and read GitHub as the owner. Only the program itself says
+// so, see Serve: a Server that a test starts reads nothing. Call it before Start.
+func (s *Server) AllowGitHub() { s.readGitHub = true }
+
+func (s *Server) gitHub() *github.Source {
+	src := github.NewWithConfig(s.ghConfig)
+	if s.readGitHub {
+		src.AllowExec()
+	}
+	return src
 }
 
 // ghConfig reads the gh.* settings before each call, so changes take effect without a restart.

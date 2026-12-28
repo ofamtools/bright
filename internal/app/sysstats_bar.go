@@ -5,7 +5,6 @@ import (
 	"math"
 	"os"
 	"sync"
-	"testing"
 
 	"bright/internal/render"
 	"bright/internal/sysstats"
@@ -26,12 +25,26 @@ const (
 // adding fields to App or uiState. Strictly encapsulated: zero exported fields,
 // zero struct embedding.
 type sysStatsTable struct {
-	mu    sync.Mutex
-	byApp map[*App]*sysstats.Sampler
+	mu        sync.Mutex
+	byApp     map[*App]*sysstats.Sampler
+	autoStart bool
 }
 
 func newSysStatsTable() *sysStatsTable {
-	return &sysStatsTable{byApp: map[*App]*sysstats.Sampler{}}
+	return &sysStatsTable{byApp: map[*App]*sysstats.Sampler{}, autoStart: true}
+}
+
+func (t *sysStatsTable) setAutoStart(enabled bool) {
+	t.mu.Lock()
+	t.autoStart = enabled
+	t.mu.Unlock()
+}
+
+func (t *sysStatsTable) autoStartEnabled() bool {
+	t.mu.Lock()
+	enabled := t.autoStart
+	t.mu.Unlock()
+	return enabled
 }
 
 func (t *sysStatsTable) peek(a *App) *sysstats.Sampler {
@@ -183,7 +196,7 @@ func (a *App) sysStatsSnapshot() (sysstats.Snapshot, bool) {
 	if s := sysStatsSamplers.peek(a); s != nil {
 		return s.Snapshot(), true
 	}
-	if testing.Testing() || os.Getenv("BRIGHT_NO_EXEC") == "1" {
+	if !sysStatsSamplers.autoStartEnabled() || os.Getenv("BRIGHT_NO_EXEC") == "1" {
 		return sysstats.Snapshot{}, false
 	}
 	s, created := sysStatsSamplers.getOrCreate(a, func() *sysstats.Sampler {

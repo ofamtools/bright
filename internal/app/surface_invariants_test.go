@@ -137,3 +137,57 @@ func TestUniversalPropertyParityOnTheEditForm(t *testing.T) {
 		}
 	}
 }
+
+func TestEditFormTimestampsPersistAndStayUntouchedWhenUnedited(t *testing.T) {
+	a := newInvariantsTestApp(t)
+	ref := domain.Ref{Kind: "task", ID: "task-a"}
+	before, err := a.store.Get(context.Background(), ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Editing another field via the form does not overwrite createdAt.
+	a.openRecordForm(before)
+	fp, ok := a.activeFormPage()
+	if !ok {
+		t.Fatal("form did not open")
+	}
+	titleIdx, createdIdx, updatedIdx := -1, -1, -1
+	for i, f := range fp.Fields() {
+		switch f.Name {
+		case "title":
+			titleIdx = i
+		case "createdAt":
+			createdIdx = i
+		case "updatedAt":
+			updatedIdx = i
+		}
+	}
+	if titleIdx < 0 || createdIdx < 0 || updatedIdx < 0 {
+		t.Fatalf("missing expected form fields: title=%d createdAt=%d updatedAt=%d", titleIdx, createdIdx, updatedIdx)
+	}
+	a.commitFormFieldValue(titleIdx, "title", "Alpha Revised")
+	mid, err := a.store.Get(context.Background(), ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !mid.CreatedAt.Equal(before.CreatedAt) {
+		t.Fatalf("editing title changed createdAt from %v to %v", before.CreatedAt, mid.CreatedAt)
+	}
+
+	// Explicitly editing createdAt and updatedAt persists via Store.Patch.
+	wantCreated := "2025-05-01T10:20:30Z"
+	wantUpdated := "2025-06-02T11:22:33Z"
+	a.commitFormFieldValue(createdIdx, "createdAt", wantCreated)
+	a.commitFormFieldValue(updatedIdx, "updatedAt", wantUpdated)
+	after, err := a.store.Get(context.Background(), ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := after.CreatedAt.UTC().Format(time.RFC3339); got != wantCreated {
+		t.Fatalf("createdAt = %q, want %q", got, wantCreated)
+	}
+	if got := after.UpdatedAt.UTC().Format(time.RFC3339); got != wantUpdated {
+		t.Fatalf("updatedAt = %q, want %q", got, wantUpdated)
+	}
+}

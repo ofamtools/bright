@@ -122,7 +122,7 @@ func (a *App) recordFields(rec domain.Record) []form.Field {
 		}
 	}
 
-	fields := make([]form.Field, 0, len(schema.Properties)+len(rec.Props)+3)
+	fields := make([]form.Field, 0, len(schema.Properties)+len(rec.Props)+5)
 	seen := map[string]bool{}
 	if hasSchema {
 		for _, ps := range schema.Properties {
@@ -169,16 +169,24 @@ func (a *App) recordFields(rec domain.Record) []form.Field {
 		seen[k] = true
 	}
 
-	for _, coreKey := range []string{"id", "kind"} {
-		if !seen[coreKey] {
-			val, _ := rec.Prop(coreKey)
+	for _, core := range []struct {
+		name string
+		typ  domain.PropertyType
+	}{
+		{"id", domain.PropString},
+		{"kind", domain.PropString},
+		{"createdAt", domain.PropDateTime},
+		{"updatedAt", domain.PropDateTime},
+	} {
+		if !seen[core.name] {
+			val, _ := rec.Prop(core.name)
 			fields = append(fields, form.Field{
-				Name:  coreKey,
-				Label: coreKey,
-				Type:  domain.PropString,
+				Name:  core.name,
+				Label: core.name,
+				Type:  core.typ,
 				Value: val,
 			})
-			seen[coreKey] = true
+			seen[core.name] = true
 		}
 	}
 
