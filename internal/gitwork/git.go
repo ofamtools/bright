@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/gitkit"
+	"github.com/ofamtools/o-gitkit"
 )
 
 const (

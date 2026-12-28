@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/gitkit"
+	"github.com/ofamtools/o-gitkit"
 )
 
 // errNotRepo means a folder is not in a git repo, or no longer there.

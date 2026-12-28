@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/gitkit"
+	"github.com/ofamtools/o-gitkit"
 )
 
 // KeptRefs is where copies are kept in the git store of a repo. They are no branches, and a
