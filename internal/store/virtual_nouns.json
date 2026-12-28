@@ -1,0 +1,300 @@
+[
+  {
+    "noun": {
+      "labelProp": "title",
+      "kind": "record_signal",
+      "plural": "Record Signals",
+      "icon": "⌁",
+      "color": "muted",
+      "description": "The last change of a record that left no step in the history. Other processes look for it.",
+      "columns": ["title", "seq"],
+      "properties": [
+        {"name": "title", "label": "Title", "type": "string"},
+        {"name": "refKind", "label": "Noun", "type": "string"},
+        {"name": "refId", "label": "Record ID", "type": "string"},
+        {"name": "seq", "label": "Number", "type": "int"}
+      ]
+    },
+    "table": "record_signals",
+    "id": "ref_kind || ':' || ref_id",
+    "at": "''",
+    "title": "ref_kind || ' ' || ref_id",
+    "writer": "is written only by the ledger of the store, together with the change that it tells of"
+  },
+  {
+    "noun": {
+      "labelProp": "title",
+      "kind": "message_okay",
+      "plural": "Message Okays",
+      "icon": "✓",
+      "color": "muted",
+      "description": "The okay for a message, for exactly this text and pane.",
+      "columns": ["title", "paneId", "approvedAt", "sentAt"],
+      "properties": [
+        {"name": "title", "label": "Title", "type": "string"},
+        {"name": "messageId", "label": "Message", "type": "ref", "targetKind": "message"},
+        {"name": "paneId", "label": "Pane", "type": "ref", "targetKind": "pane"},
+        {"name": "text", "label": "Text", "type": "text"},
+        {"name": "urgent", "label": "Urgent", "type": "bool"},
+        {"name": "force", "label": "Force", "type": "bool"},
+        {"name": "approvedAt", "label": "Approved", "type": "datetime"},
+        {"name": "sentAt", "label": "Sent", "type": "datetime"}
+      ]
+    },
+    "table": "message_okays",
+    "id": "message_id",
+    "at": "approved_at",
+    "title": "text",
+    "writer": "is written only by the action that approves a message (message.approve), so that no edit can pass for an okay"
+  },
+  {
+    "noun": {
+      "labelProp": "title",
+      "kind": "message_check",
+      "plural": "Message Checks",
+      "icon": "⚑",
+      "color": "muted",
+      "description": "Why the checker held or flagged a message.",
+      "columns": ["title", "checkKind", "held", "seen"],
+      "properties": [
+        {"name": "title", "label": "Title", "type": "string"},
+        {"name": "messageId", "label": "Message", "type": "ref", "targetKind": "message"},
+        {"name": "checkKind", "label": "Sort", "type": "string"},
+        {"name": "reason", "label": "Reason", "type": "text"},
+        {"name": "held", "label": "Held", "type": "bool"},
+        {"name": "seen", "label": "Seen", "type": "bool"},
+        {"name": "textSum", "label": "Hash of the Text", "type": "string"},
+        {"name": "checkedAt", "label": "Checked", "type": "datetime"}
+      ]
+    },
+    "table": "message_checks",
+    "id": "message_id",
+    "at": "checked_at",
+    "title": "reason",
+    "columns": {"checkKind": "kind"},
+    "writer": "is written only by the checker of messages and by your answer to it (message.let_through)"
+  },
+  {
+    "noun": {
+      "labelProp": "title",
+      "kind": "ai_call",
+      "plural": "AI Calls",
+      "icon": "✧",
+      "color": "muted",
+      "description": "A call of a model that Bright made itself.",
+      "columns": ["title", "state", "model", "startedAt"],
+      "properties": [
+        {"name": "title", "label": "Title", "type": "string"},
+        {"name": "callKind", "label": "Sort", "type": "string"},
+        {"name": "about", "label": "About", "type": "string"},
+        {"name": "state", "label": "State", "type": "string"},
+        {"name": "harness", "label": "Harness", "type": "string"},
+        {"name": "model", "label": "Model", "type": "string"},
+        {"name": "startedBy", "label": "Started By", "type": "string"},
+        {"name": "byPane", "label": "Started by Pane", "type": "ref", "targetKind": "pane"},
+        {"name": "startedAt", "label": "Started", "type": "datetime"},
+        {"name": "endedAt", "label": "Ended", "type": "datetime"},
+        {"name": "deadline", "label": "Deadline", "type": "datetime"},
+        {"name": "stopAsked", "label": "Asked to Stop", "type": "bool"},
+        {"name": "price", "label": "Price in Dollars", "type": "string"},
+        {"name": "onPlan", "label": "Paid by a Plan", "type": "bool"},
+        {"name": "tokensIn", "label": "Tokens In", "type": "int"},
+        {"name": "tokensOut", "label": "Tokens Out", "type": "int"},
+        {"name": "result", "label": "Result", "type": "text"},
+        {"name": "error", "label": "Error", "type": "text"},
+        {"name": "textState", "label": "Texts", "type": "string"},
+        {"name": "rules", "label": "Rules", "type": "text"},
+        {"name": "question", "label": "Question", "type": "text"},
+        {"name": "answer", "label": "Answer", "type": "text"},
+        {"name": "refs", "label": "About Records", "type": "json"},
+        {"name": "runId", "label": "Run", "type": "ref", "targetKind": "run"},
+        {"name": "run", "label": "Title of the Run", "type": "string"},
+        {"name": "name", "label": "Name of the Helper", "type": "string"},
+        {"name": "size", "label": "Size", "type": "string"},
+        {"name": "nth", "label": "Number in the Run", "type": "int"},
+        {"name": "most", "label": "Most in the Run", "type": "int"},
+        {"name": "pid", "label": "Process", "type": "int"}
+      ]
+    },
+    "table": "ai_calls",
+    "id": "id",
+    "at": "started_at",
+    "title": "COALESCE(NULLIF(name, ''), NULLIF(about, ''), kind)",
+    "columns": {"callKind": "kind"},
+    "writer": "is written only by Bright when it calls a model"
+  },
+  {
+    "noun": {
+      "labelProp": "title",
+      "kind": "summary_call",
+      "plural": "Summary Calls",
+      "icon": "≡",
+      "color": "muted",
+      "description": "One try to summarize a turn.",
+      "columns": ["title", "result", "calledAt"],
+      "properties": [
+        {"name": "title", "label": "Title", "type": "string"},
+        {"name": "turnId", "label": "Turn", "type": "ref", "targetKind": "turn"},
+        {"name": "result", "label": "Result", "type": "string"},
+        {"name": "summary", "label": "Summary", "type": "text"},
+        {"name": "tags", "label": "Tags", "type": "json"},
+        {"name": "cost", "label": "Cost in Dollars", "type": "string"},
+        {"name": "note", "label": "Note", "type": "text"},
+        {"name": "session", "label": "Conversation", "type": "string"},
+        {"name": "answer", "label": "Mark of the Answer", "type": "string"},
+        {"name": "asked", "label": "Asked For", "type": "bool"},
+        {"name": "seen", "label": "Fits the Turn Of", "type": "datetime"},
+        {"name": "calledAt", "label": "Called", "type": "datetime"}
+      ]
+    },
+    "table": "summary_calls",
+    "id": "rowid",
+    "at": "called_at",
+    "title": "COALESCE(NULLIF(summary, ''), result)",
+    "writer": "is written only by Bright when it summarizes a turn"
+  },
+  {
+    "noun": {
+      "labelProp": "title",
+      "kind": "topic_sort",
+      "plural": "Topic Sorts",
+      "icon": "⇅",
+      "color": "muted",
+      "description": "How the sorting of a turn by topic went.",
+      "columns": ["title", "state", "sortedAt"],
+      "properties": [
+        {"name": "title", "label": "Title", "type": "string"},
+        {"name": "turnId", "label": "Turn", "type": "ref", "targetKind": "turn"},
+        {"name": "state", "label": "State", "type": "string"},
+        {"name": "tries", "label": "Tries", "type": "int"},
+        {"name": "note", "label": "Note", "type": "text"},
+        {"name": "sortedAt", "label": "Sorted", "type": "datetime"}
+      ]
+    },
+    "table": "topic_sorts",
+    "id": "turn_id",
+    "at": "sorted_at",
+    "title": "state || ' ' || turn_id",
+    "writer": "is written only by Bright when it sorts turns by topic"
+  },
+  {
+    "noun": {
+      "labelProp": "title",
+      "kind": "topic_call",
+      "plural": "Topic Calls",
+      "icon": "⌕",
+      "color": "muted",
+      "description": "One call of a model that sorted turns by topic.",
+      "columns": ["title", "turns", "cost", "calledAt"],
+      "properties": [
+        {"name": "title", "label": "Title", "type": "string"},
+        {"name": "turns", "label": "Turns", "type": "int"},
+        {"name": "cost", "label": "Cost in Dollars", "type": "string"},
+        {"name": "note", "label": "What Went Wrong", "type": "text"},
+        {"name": "calledAt", "label": "Called", "type": "datetime"}
+      ]
+    },
+    "table": "topic_calls",
+    "id": "rowid",
+    "at": "called_at",
+    "title": "turns || ' turns'",
+    "writer": "is written only by Bright when it sorts turns by topic"
+  },
+  {
+    "noun": {
+      "labelProp": "title",
+      "kind": "source_detail",
+      "plural": "Source Details",
+      "icon": "▤",
+      "color": "muted",
+      "description": "What Bright read last of one thing elsewhere, such as a pull request.",
+      "columns": ["title", "source", "at"],
+      "properties": [
+        {"name": "title", "label": "Title", "type": "string"},
+        {"name": "source", "label": "Source", "type": "string"},
+        {"name": "key", "label": "Key", "type": "string"},
+        {"name": "body", "label": "What Was Read", "type": "json"},
+        {"name": "error", "label": "Error", "type": "text"},
+        {"name": "asked", "label": "Asked For", "type": "bool"},
+        {"name": "at", "label": "Read", "type": "datetime"}
+      ]
+    },
+    "table": "source_details",
+    "id": "source || ':' || key",
+    "at": "at",
+    "title": "source || ' ' || key",
+    "columns": {"body": "CASE WHEN json_valid(CAST(body AS TEXT)) THEN CAST(body AS TEXT) ELSE json_quote(CAST(body AS TEXT)) END"},
+    "writer": "is written only by the reader of that source"
+  },
+  {
+    "noun": {
+      "labelProp": "title",
+      "kind": "history_run",
+      "plural": "History Runs",
+      "icon": "⌫",
+      "color": "muted",
+      "description": "One time that Bright counted or removed old steps of the history.",
+      "columns": ["title", "removes", "entries", "startedAt"],
+      "properties": [
+        {"name": "title", "label": "Title", "type": "string"},
+        {"name": "rule", "label": "Rule", "type": "string"},
+        {"name": "removes", "label": "Removes", "type": "bool"},
+        {"name": "startedAt", "label": "Started", "type": "datetime"},
+        {"name": "endedAt", "label": "Ended", "type": "datetime"},
+        {"name": "doneTo", "label": "Done up to Entry", "type": "int"},
+        {"name": "entries", "label": "Entries", "type": "int"},
+        {"name": "bytes", "label": "Bytes", "type": "int"},
+        {"name": "found", "label": "What Was Found", "type": "json"}
+      ]
+    }
+  },
+  {
+    "noun": {
+      "labelProp": "title",
+      "kind": "summary_ask",
+      "plural": "Summary Asks",
+      "icon": "?",
+      "color": "muted",
+      "description": "A turn whose summary somebody asked to make again.",
+      "columns": ["title", "by", "askedAt"],
+      "properties": [
+        {"name": "title", "label": "Title", "type": "string"},
+        {"name": "turnId", "label": "Turn", "type": "ref", "targetKind": "turn"},
+        {"name": "by", "label": "Asked By", "type": "string"},
+        {"name": "paneId", "label": "Pane", "type": "ref", "targetKind": "pane"},
+        {"name": "askedAt", "label": "Asked", "type": "datetime"}
+      ]
+    }
+  },
+  {
+    "noun": {
+      "labelProp": "title",
+      "kind": "source_read",
+      "plural": "Source Reads",
+      "icon": "↻",
+      "color": "muted",
+      "description": "One time that Bright read a source such as GitHub by itself.",
+      "columns": ["title", "account", "items", "at"],
+      "properties": [
+        {"name": "title", "label": "Title", "type": "string"},
+        {"name": "source", "label": "Source", "type": "string"},
+        {"name": "account", "label": "Account", "type": "string"},
+        {"name": "at", "label": "Read", "type": "datetime"},
+        {"name": "tookMs", "label": "Took Milliseconds", "type": "int"},
+        {"name": "items", "label": "Items", "type": "int"},
+        {"name": "changed", "label": "Changed", "type": "int"},
+        {"name": "used", "label": "Calls Used", "type": "int"},
+        {"name": "left", "label": "Calls Left", "type": "int"},
+        {"name": "most", "label": "Calls Allowed", "type": "int"},
+        {"name": "error", "label": "Error", "type": "text"},
+        {"name": "note", "label": "Note", "type": "text"},
+        {"name": "asked", "label": "Asked For", "type": "bool"}
+      ]
+    },
+    "table": "source_reads",
+    "id": "id",
+    "at": "at",
+    "title": "source || ' read'",
+    "writer": "is written only by the reader of that source"
+  }
+]

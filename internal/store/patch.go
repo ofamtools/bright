@@ -52,6 +52,9 @@ func (s *Store) SetProperty(ctx context.Context, ref domain.Ref, key string, val
 // PatchIf changes a record only when check accepts it as it is at that moment. Reading, checking
 // and writing count as one step, also when several processes do it at the same time.
 func (s *Store) PatchIf(ctx context.Context, ref domain.Ref, patch map[string]any, check func(domain.Record) error) (domain.Record, error) {
+	if err := refuseSideNouns(ref.Kind); err != nil {
+		return domain.Record{}, err
+	}
 	tagged := s.readTagsOfPatch(ctx, ref, patch)
 	patch = tagged.write()
 	if err := s.guardChange(ctx, ref, patch); err != nil {
@@ -131,6 +134,10 @@ func (s *Store) tryPatch(ctx context.Context, ref domain.Ref, patch map[string]a
 		default:
 			after.Props[k] = v
 		}
+	}
+	if err := refuseSideNouns(after.Kind); err != nil {
+		s.mu.Unlock()
+		return domain.Record{}, err
 	}
 	if after.Kind == "task" {
 		normalizePatchedTaskProps(before, patch, after.Props)

@@ -85,6 +85,9 @@ func (s *Store) Relink(ctx context.Context, oldRef, newRef domain.Ref) (RelinkRe
 	if newRef.IsZero() {
 		return RelinkResult{}, errors.New("newRef kind and id are required")
 	}
+	if err := refuseSideNouns(oldRef.Kind, newRef.Kind); err != nil {
+		return RelinkResult{}, err
+	}
 
 	s.mu.Lock()
 	db, err := s.openDBLocked()
