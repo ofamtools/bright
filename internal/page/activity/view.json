@@ -1,0 +1,112 @@
+{"ID": "activity", "Shape": "page", "Sources": [{"Name": "rows", "From": "rows"}],
+ "Root": {"use": "box", "when": "!small", "children": [
+   {"use": "box", "when": "disabled", "args": {"pad": [1, 3, 0, 3]}, "children": [
+     {"use": "stack", "children": [
+       {"use": "text", "args": {"text": "Activity & Background History", "weight": "bold", "cut": true}},
+       {"use": "text", "args": {"text": "─", "tone": "border", "repeat": true}},
+       {"use": "box", "args": {"minH": 1}},
+       {"use": "text", "args": {"text": "Activity page is disabled by setting:ui.activity_page (false).", "tone": "amber", "weight": "bold"}},
+       {"use": "text", "args": {"text": "Press enter to open setting:ui.activity_page and re-enable it, or switch pages with [ and ].", "tone": "muted", "weight": "italic"}}]}]},
+   {"use": "rows", "when": "!disabled", "args": {"tracks": [1, 1, 1, 1, "*"], "pad": [1, 3, 1, 2]}, "children": [
+     {"use": "box", "args": {"pad": [0, 0, 0, 1]}, "children": [
+       {"use": "box", "args": {"pad": [0, 16, 0, 0]}, "children": [
+         {"use": "line", "children": [
+           {"use": "text", "args": {"text": "Activity & Background History", "weight": "bold", "cut": true}},
+           {"use": "text", "args": {"prop": "summary", "tone": "muted"}}]}]},
+       {"use": "canvas", "when": "!rows.empty", "args": {"name": "scroll"}}]},
+     {"use": "box", "args": {"pad": [0, 0, 0, 1]}, "children": [
+       {"use": "line", "args": {"gap": 2}, "children": [
+         {"use": "box", "when": "searching", "args": {"fill": "amber"}, "children": [
+           {"use": "text", "args": {"prop": "filterBadge", "tone": "bg", "weight": "bold", "cut": true}}]},
+         {"use": "text", "args": {"text": "f/tab/h/l category · / search · enter show · r refresh/re-run · {/} jump day", "tone": "muted", "weight": "italic"}}]}]},
+     {"use": "box", "args": {"hit": "region", "hitID": "filters", "pad": [0, 0, 0, 1]}, "children": [
+       {"use": "line", "args": {"gap": 1}, "children": [
+         {"use": "box", "args": {"hit": "tab", "hitID": "all", "fill": {"cat==all": "accent", "": "surface"}}, "children": [
+           {"use": "text", "args": {"prop": "tabAll", "tone": {"cat==all": "bg", "": "muted"}, "weight": {"cat==all": "bold"}, "cut": true}}]},
+         {"use": "box", "args": {"hit": "tab", "hitID": "summaries", "fill": {"cat==summaries": "accent", "": "surface"}}, "children": [
+           {"use": "text", "args": {"prop": "tabSummaries", "tone": {"cat==summaries": "bg", "": "muted"}, "weight": {"cat==summaries": "bold"}, "cut": true}}]},
+         {"use": "box", "args": {"hit": "tab", "hitID": "turns", "fill": {"cat==turns": "accent", "": "surface"}}, "children": [
+           {"use": "text", "args": {"prop": "tabTurns", "tone": {"cat==turns": "bg", "": "muted"}, "weight": {"cat==turns": "bold"}, "cut": true}}]},
+         {"use": "box", "args": {"hit": "tab", "hitID": "runs", "fill": {"cat==runs": "accent", "": "surface"}}, "children": [
+           {"use": "text", "args": {"prop": "tabRuns", "tone": {"cat==runs": "bg", "": "muted"}, "weight": {"cat==runs": "bold"}, "cut": true}}]},
+         {"use": "box", "args": {"hit": "tab", "hitID": "signals", "fill": {"cat==signals": "accent", "": "surface"}}, "children": [
+           {"use": "text", "args": {"prop": "tabSignals", "tone": {"cat==signals": "bg", "": "muted"}, "weight": {"cat==signals": "bold"}, "cut": true}}]}]}]},
+     {"use": "box", "args": {"pad": [0, 0, 0, 1]}, "children": [
+       {"use": "text", "args": {"text": "─", "tone": "border", "repeat": true}}]},
+     {"use": "grid", "args": {"tracks": ["*", "0/1@93", "0/1@93", "0/1@93", "0/38%@93/51@137/52@138"]}, "children": [
+       {"use": "rows", "args": {"tracks": [1, "*"], "hit": "region", "hitID": "list"}, "children": [
+         {"use": "box", "args": {"pad": [0, 0, 0, 1]}, "children": [
+           {"use": "box", "when": "rows.empty", "args": {"fill": "surface", "pad": [0, 0, 0, 2]}, "children": [
+             {"use": "text", "args": {"text": "ACTIVITY TIMELINE", "tone": "blue", "weight": "bold", "cut": true}}]},
+           {"use": "box", "when": "!rows.empty", "args": {"fill": "surface", "pad": [0, 0, 0, 2]}, "children": [
+             {"use": "grid", "args": {"tracks": [8, 1, 12, 1, "*"]}, "children": [
+               {"use": "text", "args": {"text": "TIME", "tone": "blue", "weight": "bold", "cut": true}},
+               {"use": "box"},
+               {"use": "text", "args": {"text": "STATUS", "tone": "blue", "weight": "bold", "cut": true}},
+               {"use": "box"},
+               {"use": "text", "args": {"text": "EVENT", "tone": "blue", "weight": "bold", "cut": true}}]}]}]},
+         {"use": "box", "children": [
+           {"use": "box", "when": "rows.empty", "args": {"pad": [1, 2, 1, 3]}, "children": [
+             {"use": "text", "args": {"prop": "emptyMsg", "tone": "muted", "weight": "italic", "wrap": true}}]},
+           {"use": "list", "args": {"of": "rows"}, "children": [
+             {"use": "grid", "each": "rows", "when": "!partial", "args": {"tracks": [1, "*"], "hit": "row"}, "children": [
+               {"use": "box", "args": {"fill": {"focused && live": "focusBg"}}, "children": [
+                 {"use": "text", "when": "focused && live", "args": {"text": "▌", "tone": "focus"}}]},
+               {"use": "box", "args": {"fill": {"focused && live": "focusBg", "odd": "surface"}, "traits": ["record"]}, "children": [
+                 {"use": "grid", "args": {"tracks": [2, 8, 1, 12, 1, 2, "*", "auto"]}, "children": [
+                   {"use": "star"},
+                   {"use": "text", "args": {"prop": "when", "tone": "muted"}},
+                   {"use": "box"},
+                   {"use": "text", "args": {"prop": "status", "weight": "bold"}},
+                   {"use": "box"},
+                   {"use": "text", "args": {"prop": "icon", "weight": "bold", "cut": true}},
+                   {"use": "box", "children": [
+                     {"use": "text", "when": "!showSummary", "args": {"prop": "title", "tone": {"starred": "amber"}, "weight": "bold"}},
+                     {"use": "grid", "when": "showSummary", "args": {"tracks": ["52%", 1, "*"]}, "children": [
+                       {"use": "text", "args": {"prop": "title", "tone": {"starred": "amber"}, "weight": "bold"}},
+                       {"use": "box"},
+                       {"use": "text", "args": {"prop": "summary", "tone": "dim"}}]}]},
+                   {"use": "box", "args": {"minW": "dotsW"}}]},
+                 {"use": "canvas", "args": {"name": "dots"}}]}]}]}]}]},
+       {"use": "box"},
+       {"use": "text", "args": {"text": "│", "tone": "border", "repeat": true, "wrap": true}},
+       {"use": "box"},
+       {"use": "box", "args": {"fill": "surface", "hit": "region", "hitID": "preview"}, "children": [
+         {"use": "box", "when": "rows.empty", "args": {"pad": [1, 2, 0, 2]}, "children": [
+           {"use": "stack", "children": [
+             {"use": "text", "args": {"text": "EVENT DETAILS", "tone": "blue", "weight": "bold", "cut": true}},
+             {"use": "text", "args": {"text": "─", "tone": "border", "repeat": true}},
+             {"use": "box", "args": {"minH": 1}},
+             {"use": "text", "args": {"text": "Select an activity item to inspect metadata and payload.", "tone": "muted", "weight": "italic"}}]}]},
+         {"use": "rows", "when": "!rows.empty", "args": {"tracks": ["*", 1], "pad": [1, 2, 0, 2]}, "children": [
+           {"use": "rows", "each": "focused:rows", "args": {"tracks": ["auto", "*"]}, "children": [
+             {"use": "stack", "children": [
+               {"use": "line", "args": {"gap": 1}, "children": [
+                 {"use": "text", "args": {"prop": "icon", "weight": "bold", "cut": true}},
+                 {"use": "text", "args": {"prop": "kindLabel", "weight": "bold", "cut": true}},
+                 {"use": "box", "args": {"fill": {"statusTone==amber": "amber", "statusTone==rose": "rose", "statusTone==emerald": "emerald", "statusTone==cyan": "cyan", "statusTone==violet": "violet", "statusTone==blue": "blue", "statusTone==crimson": "crimson", "statusTone==orange": "orange", "": "muted"}}, "children": [
+                   {"use": "text", "args": {"prop": "statusBadge", "tone": "bg", "weight": "bold", "cut": true}}]}]},
+               {"use": "text", "args": {"prop": "previewTitle1", "tone": {"starred": "amber"}, "weight": "bold"}},
+               {"use": "text", "when": "previewTitle2", "args": {"prop": "previewTitle2", "tone": {"starred": "amber"}, "weight": "bold"}},
+               {"use": "canvas", "when": "detailDotsH==1", "args": {"name": "detailDots", "minH": 1}},
+               {"use": "canvas", "when": "detailDotsH>=2", "args": {"name": "detailDots", "minH": 2}},
+               {"use": "box", "args": {"minH": 1}},
+               {"use": "grid", "when": "m0k", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"prop": "m0k", "tone": "muted", "weight": "bold"}}, {"use": "text", "args": {"prop": "m0v", "weight": {"m0b": "bold"}}}]},
+               {"use": "grid", "when": "m1k", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"prop": "m1k", "tone": "muted", "weight": "bold"}}, {"use": "text", "args": {"prop": "m1v", "weight": {"m1b": "bold"}}}]},
+               {"use": "grid", "when": "m2k", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"prop": "m2k", "tone": "muted", "weight": "bold"}}, {"use": "text", "args": {"prop": "m2v", "weight": {"m2b": "bold"}}}]},
+               {"use": "grid", "when": "m3k", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"prop": "m3k", "tone": "muted", "weight": "bold"}}, {"use": "text", "args": {"prop": "m3v", "weight": {"m3b": "bold"}}}]},
+               {"use": "grid", "when": "m4k", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"prop": "m4k", "tone": "muted", "weight": "bold"}}, {"use": "text", "args": {"prop": "m4v", "weight": {"m4b": "bold"}}}]},
+               {"use": "grid", "when": "m5k", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"prop": "m5k", "tone": "muted", "weight": "bold"}}, {"use": "text", "args": {"prop": "m5v", "weight": {"m5b": "bold"}}}]},
+               {"use": "grid", "when": "m6k", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"prop": "m6k", "tone": "muted", "weight": "bold"}}, {"use": "text", "args": {"prop": "m6v", "weight": {"m6b": "bold"}}}]},
+               {"use": "grid", "when": "m7k", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"prop": "m7k", "tone": "muted", "weight": "bold"}}, {"use": "text", "args": {"prop": "m7v", "weight": {"m7b": "bold"}}}]},
+               {"use": "grid", "when": "m8k", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"prop": "m8k", "tone": "muted", "weight": "bold"}}, {"use": "text", "args": {"prop": "m8v", "weight": {"m8b": "bold"}}}]},
+               {"use": "grid", "when": "m9k", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"prop": "m9k", "tone": "muted", "weight": "bold"}}, {"use": "text", "args": {"prop": "m9v", "weight": {"m9b": "bold"}}}]},
+               {"use": "grid", "when": "m10k", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"prop": "m10k", "tone": "muted", "weight": "bold"}}, {"use": "text", "args": {"prop": "m10v", "weight": {"m10b": "bold"}}}]},
+               {"use": "box", "args": {"minH": 1}},
+               {"use": "box", "children": [
+                 {"use": "text", "args": {"text": "─", "tone": "border", "repeat": true}},
+                 {"use": "box", "args": {"pad": [0, 1, 0, 1]}, "children": [
+                   {"use": "text", "args": {"text": " PREVIEW ", "tone": "blue", "weight": "bold"}}]}]}]},
+             {"use": "box", "args": {"pad": [0, 0, 1, 0]}, "children": [
+               {"use": "canvas", "args": {"name": "previewBody"}}]}]},
+           {"use": "text", "args": {"text": "enter open show · r refresh/re-run", "tone": "muted", "weight": "italic"}}]}]}]}]}]}}

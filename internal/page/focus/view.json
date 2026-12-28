@@ -1,0 +1,124 @@
+{"ID": "focus", "Shape": "page", "Sources": [{"Name": "rows", "From": "rows"}],
+ "Root": {"use": "box", "when": "!small", "children": [
+   {"use": "grid", "args": {"tracks": ["3/*@120", "*/114@120", "3/*@120"]}, "children": [
+     {"use": "box"},
+     {"use": "rows", "args": {"tracks": [1, 1, 1, 1, 1, "*", 4]}, "children": [
+       {"use": "box"},
+       {"use": "box", "args": {"pad": [0, 1, 0, 1]}, "children": [
+         {"use": "text", "args": {"prop": "greeting", "weight": "bold", "cut": true}},
+         {"use": "canvas", "when": "!rows.empty", "args": {"name": "scroll"}}]},
+       {"use": "box", "args": {"pad": [0, 1, 0, 1]}, "children": [
+         {"use": "text", "args": {"prop": "subtitle", "tone": "muted", "weight": "italic", "cut": true}}]},
+       {"use": "box", "args": {"hit": "region", "hitID": "filter", "fill": {"live && inFilterBar": "focusBg"}}, "children": [
+         {"use": "grid", "args": {"tracks": [1, "*", 1]}, "children": [
+           {"use": "box", "children": [
+             {"use": "text", "when": "live && inFilterBar", "args": {"text": "▌", "tone": "focus"}}]},
+           {"use": "line", "args": {"gap": 1}, "children": [
+             {"use": "box", "args": {"hit": "tab", "hitID": "all", "fill": {"live && filterInside && fcur==all": "focus", "activeFilter==all": "accent", "": "surface"}}, "children": [
+               {"use": "text", "args": {"prop": "tabAll", "tone": {"live && filterInside && fcur==all": "bg", "activeFilter==all": "bg", "": "muted"}, "weight": {"live && filterInside && fcur==all": "bold", "activeFilter==all": "bold"}, "cut": true}}]},
+             {"use": "box", "args": {"hit": "tab", "hitID": "unread", "fill": {"live && filterInside && fcur==unread": "focus", "activeFilter==unread": "accent", "": "surface"}}, "children": [
+               {"use": "text", "args": {"prop": "tabUnread", "tone": {"live && filterInside && fcur==unread": "bg", "activeFilter==unread": "bg", "": "muted"}, "weight": {"live && filterInside && fcur==unread": "bold", "activeFilter==unread": "bold"}, "cut": true}}]},
+             {"use": "box", "args": {"hit": "tab", "hitID": "read", "fill": {"live && filterInside && fcur==read": "focus", "activeFilter==read": "accent", "": "surface"}}, "children": [
+               {"use": "text", "args": {"prop": "tabRead", "tone": {"live && filterInside && fcur==read": "bg", "activeFilter==read": "bg", "": "muted"}, "weight": {"live && filterInside && fcur==read": "bold", "activeFilter==read": "bold"}, "cut": true}}]},
+             {"use": "box", "args": {"hit": "tab", "hitID": "services", "fill": {"live && filterInside && fcur==services": "focus", "activeFilter==services": "accent", "": "surface"}}, "children": [
+               {"use": "text", "args": {"prop": "tabServices", "tone": {"live && filterInside && fcur==services": "bg", "activeFilter==services": "bg", "": "muted"}, "weight": {"live && filterInside && fcur==services": "bold", "activeFilter==services": "bold"}, "cut": true}}]},
+             {"use": "box", "args": {"hit": "tab", "hitID": "ignored", "fill": {"live && filterInside && fcur==ignored": "focus", "activeFilter==ignored": "accent", "": "surface"}}, "children": [
+               {"use": "text", "args": {"prop": "tabIgnored", "tone": {"live && filterInside && fcur==ignored": "bg", "activeFilter==ignored": "bg", "": "muted"}, "weight": {"live && filterInside && fcur==ignored": "bold", "activeFilter==ignored": "bold"}, "cut": true}}]},
+             {"use": "box", "args": {"pad": [0, 0, 0, 1]}, "children": [
+               {"use": "text", "args": {"prop": "filterHint", "tone": {"live && inFilterBar": "focus", "": "muted"}}}]}]},
+           {"use": "box"}]}]},
+       {"use": "box"},
+       {"use": "box", "args": {"hit": "region", "hitID": "list"}, "children": [
+         {"use": "box", "when": "rows.empty", "args": {"pad": [1, 1, 0, 1]}, "children": [
+           {"use": "text", "args": {"text": "No items in this Focus filter. Press f to switch filter or R to refresh summary reports.", "tone": "muted", "weight": "italic", "cut": true}}]},
+         {"use": "list", "args": {"of": "rows"}, "children": [
+           {"use": "stack", "each": "rows", "when": "!partial", "children": [
+             {"use": "box", "when": "begins && !first", "args": {"minH": 1}},
+             {"use": "box", "when": "begins", "args": {"hit": "section", "pad": [0, 1, 0, 1]}, "children": [
+               {"use": "text", "args": {"prop": "sectionTitle", "weight": "bold", "cut": true}}]},
+             {"use": "box", "when": "begins", "args": {"pad": [0, 1, 0, 1]}, "children": [
+               {"use": "text", "args": {"text": "─", "tone": "border", "repeat": true}}]},
+             {"use": "box", "when": "showTask", "args": {"pad": [0, 2, 0, 2]}, "children": [
+               {"use": "text", "args": {"prop": "taskLabel", "tone": "amber", "weight": "bold"}}]},
+             {"use": "box", "when": "hasTask && !showTask && first", "args": {"pad": [0, 2, 0, 2]}, "children": [
+               {"use": "text", "args": {"prop": "taskLabel", "tone": "amber", "weight": "bold"}}]},
+             {"use": "grid", "args": {"tracks": [1, "*", 1], "hit": "row", "fill": {"focused && live && !inFilterBar": "focusBg"}}, "children": [
+               {"use": "box", "children": [
+                 {"use": "text", "when": "focused && live && !inFilterBar", "args": {"text": "▌", "tone": "focus"}}]},
+               {"use": "box", "args": {"traits": ["record"]}, "children": [
+                 {"use": "grid", "when": "kind==report", "args": {"tracks": [2, 1, 1, 1, "*", "auto", "auto", "auto", 1]}, "children": [
+                   {"use": "star"},
+                   {"use": "text", "args": {"prop": "dot", "weight": "bold", "cut": true}},
+                   {"use": "text", "args": {"prop": "icon", "weight": "bold", "cut": true}},
+                   {"use": "box"},
+                   {"use": "text", "args": {"prop": "title", "tone": {"starred": "amber", "read": "dim"}, "weight": {"starred": "bold", "!read": "bold"}}},
+                   {"use": "box", "args": {"minW": "dotsW"}},
+                   {"use": "text", "args": {"prop": "meta", "tone": "cyan", "cut": true}},
+                   {"use": "text", "args": {"prop": "tag", "weight": "bold", "cut": true}},
+                   {"use": "box"}]},
+                 {"use": "grid", "when": "kind==service", "args": {"tracks": [2, 2, 20, 1, "*", "auto", 1, 23]}, "children": [
+                   {"use": "star"},
+                   {"use": "text", "args": {"text": "⚡", "tone": "emerald", "weight": "bold", "cut": true}},
+                   {"use": "text", "args": {"prop": "owner", "tone": "cyan", "weight": "bold"}},
+                   {"use": "box"},
+                   {"use": "text", "args": {"prop": "title", "tone": {"starred": "amber"}, "weight": {"starred": "bold"}}},
+                   {"use": "box", "args": {"minW": "dotsW"}},
+                   {"use": "box"},
+                   {"use": "text", "args": {"text": "o open · x stop · X ask", "tone": "emerald", "cut": true}}]},
+                 {"use": "grid", "when": "kind==question", "args": {"tracks": [2, 2, 22, 1, "*", "auto", 1, 18]}, "children": [
+                   {"use": "star"},
+                   {"use": "text", "args": {"prop": "icon", "weight": "bold", "cut": true}},
+                   {"use": "text", "args": {"prop": "owner", "tone": "cyan", "weight": "bold"}},
+                   {"use": "box"},
+                   {"use": "text", "args": {"prop": "title", "tone": {"starred": "amber"}, "weight": {"starred": "bold"}}},
+                   {"use": "box", "args": {"minW": "dotsW"}},
+                   {"use": "box"},
+                   {"use": "text", "args": {"text": "enter group · a Q", "tone": "amber", "weight": "bold", "cut": true}}]},
+                 {"use": "grid", "when": "kind==prompt", "args": {"tracks": [2, 2, 24, 1, "*", "auto", 2, 12]}, "children": [
+                   {"use": "star"},
+                   {"use": "text", "args": {"prop": "icon", "weight": "bold", "cut": true}},
+                   {"use": "text", "args": {"prop": "owner", "tone": "accent", "weight": "bold"}},
+                   {"use": "box"},
+                   {"use": "text", "args": {"prop": "title", "tone": {"starred": "amber"}, "weight": {"starred": "bold"}}},
+                   {"use": "box", "args": {"minW": "dotsW"}},
+                   {"use": "box"},
+                   {"use": "text", "args": {"prop": "status", "weight": "bold", "cut": true}}]},
+                 {"use": "grid", "when": "kind==task", "args": {"tracks": [2, 3, "*", "auto", 2, 14]}, "children": [
+                   {"use": "star"},
+                   {"use": "text", "args": {"prop": "icon", "weight": "bold", "cut": true}},
+                   {"use": "text", "args": {"prop": "title", "tone": {"done": "muted", "starred": "amber"}, "weight": {"!done && starred": "bold"}}},
+                   {"use": "box", "args": {"minW": "dotsW"}},
+                   {"use": "box"},
+                   {"use": "text", "args": {"prop": "status", "cut": true}}]},
+                 {"use": "grid", "when": "kind==pane", "args": {"tracks": [2, 3, 24, 2, "*", "auto", 2, 14]}, "children": [
+                   {"use": "star"},
+                   {"use": "text", "args": {"prop": "icon", "weight": "bold", "cut": true}},
+                   {"use": "text", "args": {"prop": "title", "tone": {"starred": "amber"}, "weight": "bold"}},
+                   {"use": "box"},
+                   {"use": "text", "args": {"prop": "about", "tone": "muted"}},
+                   {"use": "box", "args": {"minW": "dotsW"}},
+                   {"use": "box"},
+                   {"use": "text", "args": {"prop": "status", "weight": "bold", "cut": true}}]},
+                 {"use": "grid", "when": "kind==artifact", "args": {"tracks": [2, 2, 12, 1, "*", "auto", 1, 20]}, "children": [
+                   {"use": "star"},
+                   {"use": "text", "args": {"prop": "icon", "weight": "bold", "cut": true}},
+                   {"use": "text", "args": {"prop": "kindName", "weight": "bold", "cut": true}},
+                   {"use": "box"},
+                   {"use": "text", "args": {"prop": "title", "tone": {"starred": "amber"}, "weight": {"starred": "bold"}}},
+                   {"use": "box", "args": {"minW": "dotsW"}},
+                   {"use": "box"},
+                   {"use": "text", "args": {"prop": "task", "tone": "muted"}}]},
+                 {"use": "canvas", "args": {"name": "dots"}}]},
+               {"use": "box"}]},
+             {"use": "box", "when": "focused && hasInset", "args": {"pad": [0, 1, 0, 1]}, "children": [
+               {"use": "text", "args": {"prop": "insetSpacer", "wrap": true}},
+               {"use": "canvas", "args": {"name": "inset"}}]}]},
+           {"use": "box", "when": "rows.end && !rows.empty && !quickInFooter", "args": {"pad": [1, 1, 0, 1]}, "children": [
+             {"use": "stack", "children": [
+               {"use": "text", "args": {"text": "QUICK JUMP  (g y Today · g Y Today modal · g s Schedules · g A About · g U Upgrade · ctrl+o back)", "tone": "blue", "weight": "bold", "cut": true}},
+               {"use": "text", "args": {"prop": "quickJump", "cut": true}}]}]}]}]},
+       {"use": "box", "when": "rows.end && !rows.empty && quickInFooter", "args": {"pad": [1, 1, 0, 1]}, "children": [
+         {"use": "stack", "children": [
+           {"use": "text", "args": {"text": "QUICK JUMP  (g y Today · g Y Today modal · g s Schedules · g A About · g U Upgrade · ctrl+o back)", "tone": "blue", "weight": "bold", "cut": true}},
+           {"use": "text", "args": {"prop": "quickJump", "cut": true}}]}]}]},
+     {"use": "box"}]}]}}
