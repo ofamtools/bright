@@ -13,6 +13,7 @@ import (
 	"bright/internal/page/picker"
 	"bright/internal/render"
 	"bright/internal/sysmon"
+	"bright/internal/sysstats/meters"
 )
 
 const (
@@ -209,7 +210,7 @@ func (a *App) feedSystem(now time.Time) {
 	}
 	if read, ok := a.system.found(); ok {
 		if snap, known := a.sysStatsSnapshot(); known {
-			warn, high := sysStatsThresholds(a.ui.settingInt("ui.sys_stats_warn_pct", defaultSysStatsWarnPct), a.ui.settingInt("ui.sys_stats_error_pct", defaultSysStatsErrorPct))
+			warn, high := meters.Thresholds(a.ui.settingInt("ui.sys_stats_warn_pct", meters.DefaultWarnPct), a.ui.settingInt("ui.sys_stats_error_pct", meters.DefaultErrorPct))
 			read.View.Meters = sysmon.Meters(snap, warn, high)
 		}
 		a.tell(pageSystem, read)

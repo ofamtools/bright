@@ -21,7 +21,9 @@ func TestTodayKeysOnASubtaskNameTheParent(t *testing.T) {
 	press := func(key string) string {
 		a.reloadCache()
 		a.tell(pageTasks, tasks.SelectTask(1))
-		a.HandleKeyForTest(keymap.Key{Name: key, Rune: rune(key[0])})
+		for _, k := range strings.Fields(key) {
+			a.HandleKeyForTest(keymap.Key{Name: k, Rune: rune(k[0])})
+		}
 		return a.ui.statusMsg
 	}
 	get := func() domain.Record {
@@ -32,7 +34,7 @@ func TestTodayKeysOnASubtaskNameTheParent(t *testing.T) {
 		return r
 	}
 
-	for _, key := range []string{"t", "R"} {
+	for _, key := range []string{"t d", "R"} {
 		if msg := press(key); !strings.Contains(msg, "through its parent Marked Parent") {
 			t.Errorf("%s says %q, want the parent's name", key, msg)
 		}
@@ -44,8 +46,8 @@ func TestTodayKeysOnASubtaskNameTheParent(t *testing.T) {
 
 	// A subtask with its own mark loses it and is told that it stays.
 	_, _ = st.SetProperty(ctx, domain.Ref{Kind: "task", ID: "tk-sub"}, "todayDate", todayISO())
-	if msg := press("t"); !strings.Contains(msg, "stays on Today through its parent Marked Parent") || len(taskDates(get())) != 0 {
-		t.Errorf("t says %q, dates %v", msg, taskDates(get()))
+	if msg := press("t d"); !strings.Contains(msg, "stays on Today through its parent Marked Parent") || len(taskDates(get())) != 0 {
+		t.Errorf("t d says %q, dates %v", msg, taskDates(get()))
 	}
 
 	// A subtask added in the Today filter needs no mark of its own.

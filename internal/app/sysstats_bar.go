@@ -1,24 +1,13 @@
 package app
 
 import (
-	"fmt"
-	"math"
 	"os"
 	"sync"
 
 	"bright/internal/render"
 	"bright/internal/sysstats"
+	"bright/internal/sysstats/meters"
 	"bright/internal/vt"
-
-	"github.com/mattn/go-runewidth"
-)
-
-const (
-	defaultSysStatsWarnPct  = 80
-	defaultSysStatsErrorPct = 92
-
-	sysStatsSegSep = " · "
-	sysStatsEndSep = " │ "
 )
 
 // sysStatsTable binds each App to its encapsulated sysstats.Sampler without
@@ -86,99 +75,6 @@ func (t *sysStatsTable) remove(a *App) *sysstats.Sampler {
 }
 
 var sysStatsSamplers = newSysStatsTable()
-
-// sysStatsSegment is one formatted bottom-bar telemetry chunk (CPU, RAM, or Disk).
-type sysStatsSegment struct {
-	label       string
-	value       string
-	severityPct float64
-	part        int // which part of the System page shows more
-}
-
-func roundSysStatsPct(v float64) int {
-	return int(math.Round(sysstats.ClampPct(v)))
-}
-
-func formatSysStatsSegments(snap sysstats.Snapshot, diskFree bool) []sysStatsSegment {
-	segs := make([]sysStatsSegment, 0, 3)
-	if snap.HasCPU {
-		val := fmt.Sprintf("%d%%/%d%%", roundSysStatsPct(snap.AppCPUPct), roundSysStatsPct(snap.SysCPUPct))
-		if snap.CPUCores > 0 {
-			val += fmt.Sprintf(" %dc", snap.CPUCores)
-		}
-		segs = append(segs, sysStatsSegment{
-			label:       "CPU ",
-			value:       val,
-			severityPct: max(snap.AppCPUPct, snap.SysCPUPct),
-		})
-	}
-	if snap.HasRAM {
-		val := fmt.Sprintf("%d%%/%d%%", roundSysStatsPct(snap.AppRAMPct), roundSysStatsPct(snap.SysRAMPct))
-		if snap.RAMTotalBytes > 0 {
-			val += " " + sysstats.FormatBytesCompact(snap.RAMTotalBytes)
-		}
-		segs = append(segs, sysStatsSegment{
-			label:       "RAM ",
-			value:       val,
-			severityPct: max(snap.AppRAMPct, snap.SysRAMPct),
-			part:        1,
-		})
-	}
-	if snap.HasDisk {
-		var val string
-		if diskFree {
-			val = sysstats.FormatBytesCompact(snap.DiskFreeBytes) + " free"
-		} else {
-			val = fmt.Sprintf("%d%%", roundSysStatsPct(snap.DiskUsedPct))
-			if snap.DiskTotalBytes > 0 {
-				val += "/" + sysstats.FormatBytesCompact(snap.DiskTotalBytes)
-			}
-		}
-		segs = append(segs, sysStatsSegment{
-			label:       "DSK ",
-			value:       val,
-			severityPct: snap.DiskUsedPct,
-			part:        2,
-		})
-	}
-	return segs
-}
-
-// fitSysStatsSegments drops trailing segments (Disk first, then RAM, then CPU)
-// until the rendered segments plus trailing divider fit strictly within maxW.
-func fitSysStatsSegments(segs []sysStatsSegment, maxW int) []sysStatsSegment {
-	if len(segs) == 0 || maxW <= 0 {
-		return nil
-	}
-	sepW := runewidth.StringWidth(sysStatsSegSep)
-	endW := runewidth.StringWidth(sysStatsEndSep)
-	for n := len(segs); n >= 1; n-- {
-		totalW := endW
-		for i := 0; i < n; i++ {
-			if i > 0 {
-				totalW += sepW
-			}
-			totalW += runewidth.StringWidth(segs[i].label) + runewidth.StringWidth(segs[i].value)
-		}
-		if totalW <= maxW {
-			return segs[:n]
-		}
-	}
-	return nil
-}
-
-func sysStatsThresholds(warnPct, errPct int) (int, int) {
-	if warnPct <= 0 || warnPct > 100 {
-		warnPct = defaultSysStatsWarnPct
-	}
-	if errPct <= 0 || errPct > 100 {
-		errPct = defaultSysStatsErrorPct
-	}
-	if errPct < warnPct {
-		errPct = warnPct
-	}
-	return warnPct, errPct
-}
 
 // sysStatsColors selects semantic label/value colors without ever using pal.Focus.
 func sysStatsColors(pct float64, warnPct, errPct int, pal render.Palette) (labelFG, valFG vt.Color, attrs vt.Attr) {
@@ -251,30 +147,30 @@ func (a *App) drawBottomLeftSysStats(x, y, maxW int, pal render.Palette) int {
 		return x
 	}
 	diskFree := a.ui.settingBool("ui.sysstats_disk_free", true)
-	fitted := fitSysStatsSegments(formatSysStatsSegments(snap, diskFree), maxW)
+	fitted := meters.Fit(meters.Of(snap, diskFree), maxW)
 	if len(fitted) == 0 {
 		return x
 	}
 
-	warnPct, errPct := sysStatsThresholds(
-		a.ui.settingInt("ui.sys_stats_warn_pct", defaultSysStatsWarnPct),
-		a.ui.settingInt("ui.sys_stats_error_pct", defaultSysStatsErrorPct),
+	warnPct, errPct := meters.Thresholds(
+		a.ui.settingInt("ui.sys_stats_warn_pct", meters.DefaultWarnPct),
+		a.ui.settingInt("ui.sys_stats_error_pct", meters.DefaultErrorPct),
 	)
 
 	limit := x + maxW
 	cx := x
 	for i, seg := range fitted {
 		if i > 0 {
-			cx = a.screen.DrawText(cx, y, limit-cx, sysStatsSegSep, pal.Muted, pal.Surface, 0)
+			cx = a.screen.DrawText(cx, y, limit-cx, meters.Separator, pal.Muted, pal.Surface, 0)
 		}
-		labelFG, valFG, attrs := sysStatsColors(seg.severityPct, warnPct, errPct, pal)
+		labelFG, valFG, attrs := sysStatsColors(seg.Severity(), warnPct, errPct, pal)
 		start := cx
-		cx = a.screen.DrawText(cx, y, limit-cx, seg.label, labelFG, pal.Surface, attrs)
-		cx = a.screen.DrawText(cx, y, limit-cx, seg.value, valFG, pal.Surface, attrs)
+		cx = a.screen.DrawText(cx, y, limit-cx, seg.Label(), labelFG, pal.Surface, attrs)
+		cx = a.screen.DrawText(cx, y, limit-cx, seg.Value(), valFG, pal.Surface, attrs)
 		if a.ui.systemInNavigation() {
-			a.screen.AddHit(render.HitZone{Rect: render.Rect{X: start, Y: y, W: cx - start, H: 1}, Scope: "shell", Kind: "badge", ID: "meters", Index: seg.part})
+			a.screen.AddHit(render.HitZone{Rect: render.Rect{X: start, Y: y, W: cx - start, H: 1}, Scope: "shell", Kind: "badge", ID: "meters", Index: seg.Part()})
 		}
 	}
-	cx = a.screen.DrawText(cx, y, limit-cx, sysStatsEndSep, pal.Muted, pal.Surface, 0)
+	cx = a.screen.DrawText(cx, y, limit-cx, meters.End, pal.Muted, pal.Surface, 0)
 	return cx
 }

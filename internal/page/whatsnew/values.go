@@ -152,7 +152,7 @@ func (p *Page) listValues(s page.Snapshot, win window, border int, newer Coming)
 	if _, ok := releasesOn(s); ok {
 		release = " · l its release"
 	}
-	hint := "enter opens an entry" + release + " · t takes you there · w works · b broken · tab new and broken only"
+	hint := "enter opens an entry" + release + " · " + p.tryKey() + " takes you there · w works · b broken · tab new and broken only"
 	if p.open {
 		again := " · u new again"
 		if p.inside {
@@ -297,9 +297,9 @@ func (p *Page) readEntry(s page.Snapshot) declarative.Reading {
 	}
 	win := p.winOf(s)
 	mark, word, stTone := win.lookTone(rec)
-	foot := "enter or t: take me there"
+	foot := "enter or " + p.tryKey() + ": take me there"
 	if win.newer(rec.StringProp("version")) {
-		foot = win.updateHint()
+		foot = win.updateHint(p.tryKey())
 	} else if rec.StringProp("open") == "" {
 		foot = "This change has no page of its own"
 	}

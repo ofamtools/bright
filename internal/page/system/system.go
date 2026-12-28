@@ -67,7 +67,7 @@ func Spec() page.Spec {
 	return page.Spec{New: func() page.Page { return newPage() }, KeysFirst: true, Keys: []page.Key{
 		key("l", "in", ""), key("right", "in", ""), key("h", "out", ""), key("left", "out", ""),
 		key("tab", "side", ""), key("backtab", "side", ""), key("enter", "in", inParts), key("enter", "fold", rows),
-		key("esc", "parts", rows), key("x", "act", ""), key("t", "trim", ""), key("r", "measure", ""), key("f", "filter", ""), key("a", "pane", ""),
+		key("esc", "parts", rows), key("x", "act", ""), key("t r", "trim", ""), key("r", "measure", ""), key("f", "filter", ""), key("a", "pane", ""),
 	}}
 }
 
@@ -352,7 +352,7 @@ func (p *Page) hints() string {
 	}
 	out := slices.DeleteFunc([]string{
 		"j/k row", pick(ok && len(row.Children) > 0, "enter open, close", ""), actHint,
-		pick(row.Offers(domain.SystemRevoke), "t take back your yes", ""), pick(row.Offers(domain.SystemTrim), "t trim", ""),
+		pick(row.Offers(domain.SystemRevoke), "t r take back your yes", ""), pick(row.Offers(domain.SystemTrim), "t r trim", ""),
 		pick(row.PaneID != "", "a pane", ""), "f " + filter, "h parts", "r measure again",
 	}, func(v string) bool { return v == "" })
 	return strings.Join(out, " · ")

@@ -67,7 +67,8 @@ type pageHost struct {
 	keys      map[pageID][]page.Key
 	modals    map[overlayKind]page.Page
 	modalKeys map[overlayKind][]page.Key
-	first     map[pageID]bool     // pages whose keys win over the shell's
+	first     map[pageID]bool // pages whose keys win over the shell's
+	specs     map[pageID]page.Spec
 	standIn   func(pageID) pageID // the page that is drawn under this ID
 	queues    queuesHost
 	kept      keptPages
@@ -75,7 +76,7 @@ type pageHost struct {
 
 func newPageHost(comp *composer.Box) *pageHost {
 	h := &pageHost{
-		pages: map[pageID]page.Page{}, keys: map[pageID][]page.Key{}, first: map[pageID]bool{},
+		pages: map[pageID]page.Page{}, keys: map[pageID][]page.Key{}, first: map[pageID]bool{}, specs: map[pageID]page.Spec{},
 		modals: map[overlayKind]page.Page{}, modalKeys: map[overlayKind][]page.Key{},
 		standIn: func(id pageID) pageID { return id },
 	}
@@ -134,7 +135,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 
 		pagePipelinesBefore: pipelines.Spec(),
 	} {
-		h.pages[id], h.keys[id], h.first[id] = spec.New(), spec.Keys, spec.KeysFirst
+		h.pages[id], h.keys[id], h.first[id], h.specs[id] = spec.New(), spec.Keys, spec.KeysFirst, spec
 	}
 	for kind, spec := range map[overlayKind]page.Spec{
 		overlayCard:    cardModal,
@@ -169,6 +170,9 @@ func (h *pageHost) modal(kind overlayKind) (page.Page, bool) {
 
 // drawInstead sets which page takes the place of another one.
 func (h *pageHost) drawInstead(standIn func(pageID) pageID) { h.standIn = standIn }
+
+// spec is what the page that is drawn under this ID was registered with.
+func (h *pageHost) spec(id pageID) page.Spec { return h.specs[h.standIn(id)] }
 
 func (h *pageHost) keysFirst(id pageID) bool { return h.first[h.standIn(id)] }
 

@@ -10,6 +10,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/cycles"
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
 	"bright/internal/textedit"
@@ -99,7 +100,8 @@ func Specs() (full, modal page.Spec) {
 			}
 			return p
 		},
-		Keys: pageKeys(),
+		Keys:   pageKeys(),
+		Cycles: cycles.All(cycles.Stepping(cycles.Subtab, "hub_tab"), cycles.Naming(cycles.View, "task.hub_cycle_view")),
 	}
 	modal = page.Spec{
 		New: func() page.Page {
@@ -178,7 +180,7 @@ func pageKeys() []page.Key {
 		{Name: "f", Mode: "normal", When: "artifacts && !dockFocus", Intent: page.Command{Name: "task.hub_filter_artifacts", Arg: "next"}},
 		{Name: "F", Mode: "normal", When: "artifacts && !dockFocus", Intent: page.Command{Name: "task.hub_filter_artifacts", Arg: "prev"}},
 		{Name: "v", Mode: "normal", When: "hubFocus && lanes && !dockFocus", Intent: page.Command{Name: "task.hub_cycle_lane_scope"}},
-		{Name: "t", Mode: "normal", When: "hubFocus && lanes && !dockFocus", Intent: page.Command{Name: "task.hub_cycle_tag"}},
+		{Name: "t g", Mode: "normal", When: "hubFocus && lanes && !dockFocus", Intent: page.Command{Name: "task.hub_cycle_tag"}},
 
 		// Normal mode: Active Panes dock focused
 		{Name: "enter", Mode: "normal", When: "dockFocus", EndsCount: true, Intent: page.Command{Name: "dock_activate"}},
@@ -638,6 +640,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		p.todayOnly = c.Arg != ""
 		p.todayDate = c.Arg
 	case "hub_tab":
+		p.openDrawer(s)
 		p.hubTab = cycle(p.hubTab, c.N, len(taskTabs))
 		p.paneFilterFocus = false
 		p.focusHubRow(0)

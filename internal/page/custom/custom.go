@@ -10,6 +10,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/cycles"
 	"bright/internal/page/declarative"
 	"bright/internal/page/list"
 	"bright/internal/page/navstage"
@@ -63,7 +64,8 @@ func Spec() page.Spec {
 		return page.Key{Name: name, Mode: "normal", When: "takesKeys==true", EndsCount: true, Intent: page.Command{Name: command}}
 	}
 	return page.Spec{
-		New: func() page.Page { return newPage() },
+		New:    func() page.Page { return newPage() },
+		Cycles: cycles.All(cycles.Pair(cycles.Subtab, "takesKeys==true", "next_tab", "previous_tab")),
 		Keys: []page.Key{
 			key("enter", "open"),
 			key("space", "tick"),
@@ -338,7 +340,7 @@ func (p *Page) stepTab(lines []line, at, step int) []page.Effect {
 		}
 	}
 	if bar < 0 {
-		return nil
+		return []page.Effect{page.Status{Text: "This page has no subtabs"}}
 	}
 	a := lines[bar].act
 	p.setTab(a, ((a.tab+step)%a.tabs+a.tabs)%a.tabs)

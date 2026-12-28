@@ -229,7 +229,7 @@ func (p *Trees) pageValues(s page.Snapshot, rows []domain.WorkTree) []value.Fiel
 	}
 	fields = append(fields, chipFields(max(0, w-6), startX, labels, p.view)...)
 	if i, ok := p.host.Current(); ok && i < len(rows) {
-		fields = append(fields, treeDetailFields(s, p.pal, rows[i], "enter worktree · a agent · t task · v lane · tab view · o all removed · / search · r reread")...)
+		fields = append(fields, treeDetailFields(s, p.pal, rows[i], "enter worktree · a agent · t k task · v lane · tab view · o all removed · / search · r reread")...)
 	}
 	return fields
 }

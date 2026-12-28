@@ -59,9 +59,9 @@ func TestWhatsNewSaysWhichReleasesThisWindowLacks(t *testing.T) {
 	if state("v9.0.4-1") != domain.ChangeNew || state("v9.0.3-1") != domain.ChangeNew || state("v9.0.2-1") != domain.ChangeSeen {
 		t.Fatalf("only what the running app has becomes seen: %s, %s, %s", state("v9.0.4-1"), state("v9.0.3-1"), state("v9.0.2-1"))
 	}
-	u.press("g", "g", "t")
+	u.press("g", "g", "t", "y")
 	if !u.a.ui.onPage(pageWhatsNew) || !strings.Contains(u.screen(), "Update Bright now") || !strings.Contains(u.screen(), "Panes keep running.") {
-		t.Fatalf("t on a newer entry offers the update instead of going there:\n%s", u.screen())
+		t.Fatalf("t y on a newer entry offers the update instead of going there:\n%s", u.screen())
 	}
 	u.press("esc", "esc", "esc")
 	if err := u.a.runAction("ui.change.try", map[string]any{"id": "v9.0.4-1"}); err == nil {

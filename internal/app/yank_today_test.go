@@ -108,25 +108,27 @@ func TestTodayTTogglesAndRemovesTodayFromHistoryPreservingPastDays(t *testing.T)
 	a.tell(pageTasks, tasks.SelectTask(0))
 	a.refreshCacheIfNeeded()
 
-	// 1. First `t` marks task for Today (adds today to todayHistory while keeping yesterday).
+	// 1. First `t d` marks task for Today (adds today to todayHistory while keeping yesterday).
 	a.HandleKeyForTest(keymap.Key{Name: "t", Rune: 't'})
+	a.HandleKeyForTest(keymap.Key{Name: "d", Rune: 'd'})
 	rec, err := st.Get(ctx, domain.Ref{Kind: "task", ID: tk.ID})
 	if err != nil {
 		t.Fatalf("get task: %v", err)
 	}
 	if rec.StringProp("todayDate") != today || !taskOnDate(rec, today) || !taskOnDate(rec, yesterday) {
-		t.Fatalf("expected first t to mark task for today (%s) preserving yesterday (%s): props=%+v", today, yesterday, rec.Props)
+		t.Fatalf("expected first t d to mark task for today (%s) preserving yesterday (%s): props=%+v", today, yesterday, rec.Props)
 	}
 
-	// 2. Second `t` toggles Today OFF AND removes today from todayHistory (preserving yesterday!).
+	// 2. Second `t d` toggles Today OFF AND removes today from todayHistory (preserving yesterday!).
 	a.refreshCacheIfNeeded()
 	a.HandleKeyForTest(keymap.Key{Name: "t", Rune: 't'})
+	a.HandleKeyForTest(keymap.Key{Name: "d", Rune: 'd'})
 	rec, err = st.Get(ctx, domain.Ref{Kind: "task", ID: tk.ID})
 	if err != nil {
 		t.Fatalf("get task after toggle off: %v", err)
 	}
 	if taskOnDate(rec, today) {
-		t.Fatalf("expected second t to remove task from today (%s), still matched: props=%+v", today, rec.Props)
+		t.Fatalf("expected second t d to remove task from today (%s), still matched: props=%+v", today, rec.Props)
 	}
 	dates := taskDates(rec)
 	if slices.Contains(dates, today) {
@@ -139,18 +141,20 @@ func TestTodayTTogglesAndRemovesTodayFromHistoryPreservingPastDays(t *testing.T)
 		t.Fatalf("expected todayDate to fall back to %s, got %q", yesterday, rec.StringProp("todayDate"))
 	}
 
-	// 3. Also verify `t` on Today page removes today from todayHistory too!
+	// 3. Also verify `t d` on Today page removes today from todayHistory too!
 	a.refreshCacheIfNeeded()
-	a.HandleKeyForTest(keymap.Key{Name: "t", Rune: 't'}) // re-add to Today
+	a.HandleKeyForTest(keymap.Key{Name: "t", Rune: 't'})
+	a.HandleKeyForTest(keymap.Key{Name: "d", Rune: 'd'}) // re-add to Today
 	a.ui.page = pageToday
 	a.refreshCacheIfNeeded()
 	if len(a.todayTasksForDate(today)) != 1 {
 		t.Fatalf("expected 1 task on Today page before toggle")
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "t", Rune: 't'})
+	a.HandleKeyForTest(keymap.Key{Name: "d", Rune: 'd'})
 	a.refreshCacheIfNeeded()
 	if len(a.todayTasksForDate(today)) != 0 {
-		t.Fatalf("expected 0 tasks on Today page after pressing t, got %+v", a.todayTasksForDate(today))
+		t.Fatalf("expected 0 tasks on Today page after pressing t d, got %+v", a.todayTasksForDate(today))
 	}
 }
 

@@ -16,6 +16,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/cycles"
 	"bright/internal/page/declarative"
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
@@ -41,7 +42,7 @@ const (
 
 // Specs registers the Worktrees page and the Repos page.
 func Specs() (trees, repos page.Spec) {
-	trees = page.Spec{New: func() page.Page { return &Trees{} }, Keys: keys(
+	trees = page.Spec{New: func() page.Page { return &Trees{} }, Cycles: cycles.All(cycles.Columns(cycles.View)), Keys: keys(
 		key("tab", page.Column{Step: 1}),
 		key("backtab", page.Column{Step: -1}),
 	)}
@@ -61,7 +62,7 @@ func keys(more ...page.Key) []page.Key {
 	return append(more,
 		key("enter", page.Command{Name: "open"}),
 		key("a", page.Command{Name: "agent"}),
-		key("t", page.Command{Name: "task"}),
+		key("t k", page.Command{Name: "task"}),
 		key("v", page.Command{Name: "lane"}),
 		key("o", page.Command{Name: "all_removed"}),
 		key("r", page.Command{Name: "refresh"}),

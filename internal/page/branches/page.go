@@ -10,6 +10,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/cycles"
 	"bright/internal/page/declarative"
 	"bright/internal/page/filelist"
 	"bright/internal/page/list"
@@ -44,7 +45,7 @@ func Spec() page.Spec {
 			keys = append(keys, key(name, "graph && !locked", page.Command{Name: walks[command]}))
 		}
 	}
-	return page.Spec{New: func() page.Page { return newPage() }, KeysFirst: true, Keys: append(keys,
+	return page.Spec{New: func() page.Page { return newPage() }, KeysFirst: true, Cycles: cycles.All(cycles.Stepping(cycles.Subtab, "tab")), Keys: append(keys,
 		key("esc", "!counting", page.Command{Name: "back"}),
 		key("0", "graph && !locked && !counting", page.Command{Name: "first"}),
 		key("w", "graph", page.Command{Name: "next large"}),

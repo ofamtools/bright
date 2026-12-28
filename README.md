@@ -53,12 +53,13 @@ go build -o ./bright ./cmd/bright
 | `g \` then `J` `K` / `N` / `-` / `+` / `u` | In the list of pages: move a page / start a group / hide / show what is hidden / take back |
 | `<count>j` `k` / `g g` / `G` / `H` `M` `L` | Full Vim motions outside insert mode (`ctrl+d`/`u`, `ctrl+f`/`b`, `w`/`b`/`e`/`0`/`^`/`$`) |
 | `ctrl+a`/`e`, `ctrl+w`/`u`/`k`/`y`, `alt+b`/`f`/`d` | Full GNU Readline editing in every insert/input mode (Composer, Search, Palette, Dialogs) |
+| `t t` / `t s` / `t v` / `t f` | Next page / subtab / view / flip the card, on every page (`t T`, `t S`, `t V`, `t F` go back) |
 | `:` / `;` / `?` | Command Palette / Contextual Minor-Mode Actions / Live Help |
 | `I` / `T` / `g t` | Toggle Inspector / Toggle Tasks Drawer / Cycle live Theme |
 | `g L` | Cycle multi-agent mux layout (`grid` / `columns` / `stack` / `focus`) |
 | `enter` (on Agents) | Attach live PTY passthrough (`ctrl+a d` detaches; `ctrl+a <key>` mirrors outside keys) |
-| `i` / `a` / `A` / `C` (on Feed) | Enter Vim INSERT mode with Readline (`m` profile, `t` target, `esc` returns to NORMAL) |
+| `i` / `a` / `A` / `C` (on Feed) | Enter Vim INSERT mode with Readline (`m` profile, `t p` target, `esc` returns to NORMAL) |
 | `n` / `e` / `d` / `u` | Create / Edit property / Delete / Undo |
 | `g N` | Define a brand-new noun on the fly (zero migrations) |
-| `r` `a` `s` `p` `o` `x` `f` `t` | Context-sensitive single-key Emacs minor-mode actions (tailored to PR, Slack, Video, Link, Task, Pane, Turn, Pipeline) |
+| `r` `a` `s` `p` `o` `x` `f` `t …` | Context-sensitive single-key Emacs minor-mode actions (tailored to PR, Slack, Video, Link, Task, Pane, Turn, Pipeline) |
 | `ctrl+q` | Quit cleanly |

@@ -17,6 +17,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/cycles"
 	"bright/internal/page/declarative"
 	"bright/internal/page/prs"
 	"bright/internal/page/readlog"
@@ -40,7 +41,7 @@ func Spec() page.Spec {
 	key := func(name string, in page.Intent) page.Key {
 		return page.Key{Name: name, Mode: "normal", EndsCount: true, Intent: in}
 	}
-	return page.Spec{New: func() page.Page { return newPage() }, Keys: append([]page.Key{
+	return page.Spec{New: func() page.Page { return newPage() }, Cycles: cycles.All(cycles.Stepping(cycles.Subtab, "tab")), Keys: append([]page.Key{
 		key("tab", page.Command{Name: "tab", N: 1}),
 		key("backtab", page.Command{Name: "tab", N: -1}),
 		key("enter", page.Command{Name: "open"}),

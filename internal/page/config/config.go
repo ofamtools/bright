@@ -12,6 +12,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/cycles"
 	"bright/internal/page/declarative"
 	"bright/internal/page/grid"
 	"bright/internal/page/searchbox"
@@ -65,7 +66,8 @@ func tabs() []tab {
 // Spec registers the page.
 func Spec() page.Spec {
 	return page.Spec{
-		New: func() page.Page { return newPage() },
+		New:    func() page.Page { return newPage() },
+		Cycles: cycles.All(cycles.Columns(cycles.Subtab)),
 		Keys: []page.Key{
 			{Name: "tab", Mode: "normal", EndsCount: true, Intent: page.Column{Step: 1}},
 			{Name: "enter", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "activate"}},

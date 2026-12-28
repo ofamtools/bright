@@ -13,6 +13,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/cycles"
 	"bright/internal/page/declarative"
 	"bright/internal/page/list"
 	"bright/internal/render"
@@ -125,9 +126,11 @@ func Spec() page.Spec {
 			p.ensureHosts()
 			return p
 		},
+		Cycles: cycles.All(cycles.Stepping(cycles.View, "filter")),
 		Keys: []page.Key{
 			key("enter", page.Command{Name: "open"}),
-			key("t", page.Command{Name: "try"}),
+			key("t y", page.Command{Name: "try"}),
+			{Name: "t", Mode: "normal", When: "inside", EndsCount: true, Intent: page.Command{Name: "try"}},
 			key("w", page.Command{Name: "works"}),
 			key("b", page.Command{Name: "broken"}),
 			key("u", page.Command{Name: "new"}),
@@ -139,6 +142,14 @@ func Spec() page.Spec {
 			{Name: "r", Mode: "normal", When: "release", EndsCount: true, Intent: page.Command{Name: "run"}},
 		},
 	}
+}
+
+// tryKey goes to a change. About is a window that knows single keys only, so it is t there.
+func (p *Page) tryKey() string {
+	if p.inside {
+		return "t"
+	}
+	return "t y"
 }
 
 // versionParts are the numbers of a version such as v0.3.86, for sorting.
@@ -190,6 +201,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f.Badge = page.Badge{Text: "✦ What's new", Color: "sky"}
 	f.ModeFor = "change"
 	f.Extra = map[string]string{}
+	if p.inside {
+		f.Extra["inside"] = "true"
+	}
 	if p.open && len(p.recs) > 0 {
 		f.Extra["drawer"] = "open"
 	}

@@ -13,6 +13,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/cycles"
 	"bright/internal/page/declarative"
 	"bright/internal/page/filelist"
 	"bright/internal/page/list"
@@ -91,7 +92,7 @@ func Spec() page.Spec {
 	for _, name := range []string{"backspace", "ctrl+o", "alt+o", "ctrl+shift+o"} {
 		keys = append(keys, page.Key{Name: name, Mode: "normal", EndsCount: true, Intent: page.Command{Name: "back"}})
 	}
-	return page.Spec{New: func() page.Page { return newPage() }, Keys: keys}
+	return page.Spec{New: func() page.Page { return newPage() }, Keys: keys, Cycles: cycles.All(cycles.Stepping(cycles.View, "pick_view"))}
 }
 
 func newPage() *Page {

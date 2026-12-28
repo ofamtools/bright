@@ -215,7 +215,7 @@
       "description": "Create a linked task from this Slack message and relate them.",
       "tier": "high",
       "mode": "minor.slack_message",
-      "defaultKey": "t",
+      "defaultKey": "t a",
       "shortLabel": "-> task",
       "when": "focusedKind==slack_message",
       "params": [
@@ -362,7 +362,7 @@
       "description": "Relate the focused link to a task.",
       "tier": "mid",
       "mode": "minor.link",
-      "defaultKey": "t",
+      "defaultKey": "t a",
       "shortLabel": "attach task",
       "when": "focusedKind==link",
       "params": [

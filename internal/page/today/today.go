@@ -13,6 +13,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/cycles"
 	"bright/internal/page/declarative"
 	"bright/internal/page/refpill"
 	"bright/internal/render"
@@ -57,7 +58,7 @@ type Page struct {
 // Specs returns the full page and the modal, which share one board.
 func Specs() (full, modal page.Spec) {
 	b := &board{}
-	full = page.Spec{New: func() page.Page { return newPage(b, false) }, Keys: append(keys(), key("c", "checklist"))}
+	full = page.Spec{New: func() page.Page { return newPage(b, false) }, Keys: append(keys(), key("c", "checklist"), key("t d", "toggle")), Cycles: cycles.All(cycles.Stepping(cycles.View, "switch_view"))}
 	modal = page.Spec{New: func() page.Page { return newPage(b, true) }, Keys: modalKeys()}
 	return full, modal
 }
@@ -81,7 +82,7 @@ func newPage(b *board, modal bool) *Page {
 }
 
 func modalKeys() []page.Key {
-	return append(keys(),
+	return append(keys(), key("t", "toggle"),
 		key("esc", "close"), key("q", "close"), key("space", "close"),
 		key("j", "next"), key("down", "next"), key("k", "previous"), key("up", "previous"),
 		key("ctrl+n", "next_wrap"), key("ctrl+p", "previous_wrap"), key("o", "page"),
@@ -96,7 +97,7 @@ func key(name, command string) page.Key {
 func keys() []page.Key {
 	return []page.Key{
 		key("h", "older"), key("left", "older"), key("l", "newer"), key("right", "newer"),
-		key("alt+y", "switch_view"), key("a", "add"), key("t", "toggle"),
+		key("alt+y", "switch_view"), key("a", "add"),
 		key("R", "rollover"), key("S", "sweep"), key("enter", "checklist"),
 	}
 }
@@ -412,7 +413,7 @@ func (p *Page) pageValues(s page.Snapshot) []value.Field {
 	if !isToday {
 		badge = " ◌ PAST DAY · " + date + " "
 	}
-	hints := "a add task · t toggle today · R rollover · S sweep · enter checklist · g Y modal"
+	hints := "a add task · t d toggle today · R rollover · S sweep · enter checklist · g Y modal"
 	footer := "j/k move · h/l past days · a add · t toggle · R rollover · S sweep · enter checklist · o full page · esc close"
 	emptyMsg := "No tasks on " + date + ". Press a to add a task or h/l to browse past days."
 	if p.modal {

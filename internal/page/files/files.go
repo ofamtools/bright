@@ -12,6 +12,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/cycles"
 	"bright/internal/page/declarative"
 	"bright/internal/page/list"
 	"bright/internal/tui/presenter"
@@ -95,13 +96,17 @@ func newFilesPage(st *pickerState, modal bool, proto int, setting string, pk pic
 	return p
 }
 
+// views is how the t menu goes through the ways to show the files.
+var views = cycles.All(cycles.Pair(cycles.View, "", "proto_next", "proto_prev"))
+
 // Spec registers the backwards-compatible standalone Files page with the app shell.
 func Spec() page.Spec {
 	return page.Spec{
 		New: func() page.Page {
 			return newFilesPage(newPickerState(), false, protoMiller, settingPageDefaultView, pick{})
 		},
-		Keys: keys(),
+		Keys:   keys(),
+		Cycles: views,
 	}
 }
 
@@ -111,8 +116,9 @@ func Spec() page.Spec {
 func Specs() (full, modal page.Spec) {
 	st := newPickerState()
 	full = page.Spec{
-		New:  func() page.Page { return newFilesPage(st, false, protoTree, settingPageDefaultView, pick{}) },
-		Keys: keys(),
+		New:    func() page.Page { return newFilesPage(st, false, protoTree, settingPageDefaultView, pick{}) },
+		Keys:   keys(),
+		Cycles: views,
 	}
 	modal = page.Spec{
 		New:  func() page.Page { return newFilesPage(st, true, protoCommander, settingModalDefaultView, pick{}) },

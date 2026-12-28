@@ -71,4 +71,4 @@
            {"use": "grid", "when": "dFiles", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"text": "Files", "tone": "muted"}}, {"use": "text", "args": {"prop": "dFiles", "tone": "dim"}}]},
            {"use": "grid", "when": "dFolder", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"text": "Folder", "tone": "muted"}}, {"use": "text", "args": {"prop": "dFolder", "tone": "dim"}}]},
            {"use": "grid", "when": "dRepo", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"text": "Repo", "tone": "muted"}}, {"use": "text", "args": {"prop": "dRepo", "tone": "dim"}}]}]},
-         {"use": "text", "args": {"text": "enter lane · a agent · t task · e edit · o all done · tab repo · r reread", "tone": "muted"}}]}]}]}]}}
+         {"use": "text", "args": {"text": "enter lane · a agent · t k task · e edit · o all done · tab repo · r reread", "tone": "muted"}}]}]}]}]}}

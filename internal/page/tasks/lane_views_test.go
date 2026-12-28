@@ -55,18 +55,18 @@ func TestLaneViewsAutoWaveAndCycleModes(t *testing.T) {
 		t.Fatalf("expected hubFocus && lanes facts, got %+v", facts.Extra)
 	}
 
-	// Verify page-local keys v and t are registered for hubFocus && lanes && !dockFocus.
+	// Verify page-local keys v and t g are registered for hubFocus && lanes && !dockFocus.
 	var hasV, hasT bool
 	for _, k := range fullSpec.Keys {
 		if k.Name == "v" && strings.Contains(k.When, "lanes") {
 			hasV = true
 		}
-		if k.Name == "t" && strings.Contains(k.When, "lanes") {
+		if k.Name == "t g" && strings.Contains(k.When, "lanes") {
 			hasT = true
 		}
 	}
 	if !hasV || !hasT {
-		t.Fatalf("missing page-local keys on Lanes tab: v=%v t=%v", hasV, hasT)
+		t.Fatalf("missing page-local keys on Lanes tab: v=%v t g=%v", hasV, hasT)
 	}
 
 	// 1. Auto mode defaults to Wave when ANY lane is running.

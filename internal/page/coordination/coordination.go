@@ -13,6 +13,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/cycles"
 	"bright/internal/page/declarative"
 	"bright/internal/render"
 	"bright/internal/tui/presenter"
@@ -50,9 +51,9 @@ func Spec() page.Spec {
 	key := func(name string, in page.Intent) page.Key {
 		return page.Key{Name: name, Mode: "normal", EndsCount: true, Intent: in}
 	}
-	return page.Spec{New: func() page.Page { return newPage() }, Keys: []page.Key{
+	return page.Spec{New: func() page.Page { return newPage() }, Cycles: cycles.All(cycles.Columns(cycles.View)), Keys: []page.Key{
 		key("enter", page.Command{Name: "open"}), key("a", page.Command{Name: "agent"}),
-		key("t", page.Command{Name: "task"}), key("r", page.Command{Name: "refresh"}),
+		key("t k", page.Command{Name: "task"}), key("r", page.Command{Name: "refresh"}),
 		key("o", page.Command{Name: "all_done"}), key("tab", page.Column{Step: 1}), key("backtab", page.Column{Step: -1}),
 		{Name: "x", Mode: "normal", When: "noLane", EndsCount: true, Intent: page.Command{Name: "only_reads"}},
 	}}

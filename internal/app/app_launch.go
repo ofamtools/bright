@@ -447,7 +447,7 @@ func (a *App) submitFeedPrompt() {
 
 	if tgt := a.composer.Target(); tgt != "" {
 		if text == "" {
-			a.ui.setStatus("Nothing typed to send (clear Target with t to launch a blank pane)", false)
+			a.ui.setStatus("Nothing typed to send (clear Target with t p to launch a blank pane)", false)
 			return
 		}
 		res, err := a.dispatcher.Execute(context.Background(), "pane.send", map[string]any{"id": tgt, "text": text})

@@ -100,7 +100,7 @@ func Spec() page.Spec {
 		key("h", inTerm, page.Command{Name: "panes"}),
 		key("left", inTerm, page.Command{Name: "panes"}),
 		key("a", "", page.Command{Name: "pane"}),
-		key("t", "", page.Command{Name: "task"}),
+		key("t k", "", page.Command{Name: "task"}),
 		key("L", "", page.Command{Name: "lane"}),
 		key("f", "", page.Command{Name: "mine"}),
 		key(domain.RepliesKey, "side==content && stop==talk", page.Command{Name: "replies"}),
