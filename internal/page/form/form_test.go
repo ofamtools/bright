@@ -560,12 +560,16 @@ func TestFormVisualLineReadlineInlineAndPreviewModes(t *testing.T) {
 }
 
 func screenText60(p *Page, s page.Snapshot, h int) (string, *render.Screen) {
-	sc := render.NewScreen(60, h)
-	p.Do(page.Settle{W: 60, H: h}, s)
-	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 60, H: h}, Palette: render.DefaultPalette(), Live: true}, s)
+	return screenTextAt(p, s, 60, h)
+}
+
+func screenTextAt(p *Page, s page.Snapshot, w, h int) (string, *render.Screen) {
+	sc := render.NewScreen(w, h)
+	p.Do(page.Settle{W: w, H: h}, s)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: w, H: h}, Palette: render.DefaultPalette(), Live: true}, s)
 	var rows []string
 	for y := range h {
-		rows = append(rows, screenRow(sc, y, 60))
+		rows = append(rows, screenRow(sc, y, w))
 	}
 	return strings.Join(rows, "\n"), sc
 }

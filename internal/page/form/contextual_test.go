@@ -3,6 +3,7 @@ package form
 import (
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"bright/internal/domain"
 	"bright/internal/page"
@@ -36,10 +37,24 @@ func TestAFieldIsShownOnlyWhileItsRulesFit(t *testing.T) {
 			t.Errorf("%s: tab went to field %d, cursor %+v", layout, p.FieldIndex(), f.Cursor)
 		}
 		p.Do(page.Click{Kind: "all_fields"}, s)
-		if got, _ := screenText60(p, s, 24); !strings.Contains(got, "Effort (contextual)") {
+		if got, _ := screenTextAt(p, s, 80, 24); !strings.Contains(got, "Effort (contextual)") {
 			t.Errorf("%s: all fields are not back:\n%s", layout, got)
 		}
+		got, _ = screenText60(p, s, 24)
+		if at := columnOf(got, "high"); !strings.Contains(got, "Effort (context") || at < 0 || at != columnOf(got, "Mine") {
+			t.Errorf("%s: the mark moves the value in a narrow form:\n%s", layout, got)
+		}
 	}
+}
+
+// columnOf is the cell where a text begins in its row, or -1.
+func columnOf(screen, text string) int {
+	for row := range strings.SplitSeq(screen, "\n") {
+		if before, _, ok := strings.Cut(row, text); ok {
+			return utf8.RuneCountInString(before)
+		}
+	}
+	return -1
 }
 
 func TestContextualFieldsOffAndAskedFor(t *testing.T) {

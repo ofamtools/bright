@@ -151,7 +151,7 @@ func Spec(ask Ask) page.Spec {
 			}).withHost()
 			p.readRules(nil)
 			if ask.StartIdx > 0 {
-				p.goTo(p.fieldIdx) // the field that was asked for is in sight
+				p.goTo(clamp(ask.StartIdx, len(fields))) // the field that was asked for is in sight
 			}
 			p.settle(nil)
 			return p

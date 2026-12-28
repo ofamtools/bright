@@ -61,13 +61,18 @@ func (p *Page) contextLine() string {
 	return fmt.Sprintf(" %d contextual hidden · alt+a all ", n)
 }
 
-// labelText is the label of a field, marked when it is only in sight because all fields are.
+// labelText is the label of a field, marked when it is only in sight because all fields are. It is
+// never wider than w. The mark is cut first where it would leave too little of the label.
 func (p *Page) labelText(row seen, w int) string {
-	const mark = " (contextual)"
-	if !p.shown.ByRule(row.idx) {
-		return fit(row.fld.Label, w)
+	const mark, enough = " (contextual)", 8
+	label, room := row.fld.Label, w-len(mark)
+	switch {
+	case !p.shown.ByRule(row.idx):
+		return fit(label, w)
+	case room < min(enough, render.StringWidth(label)):
+		return fit(label+mark, w)
 	}
-	return fit(row.fld.Label, max(4, w-len(mark))) + mark
+	return fit(label, room) + mark
 }
 
 func clickable(at declarative.Place, kind, id string, idx int) {
