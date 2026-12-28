@@ -4,7 +4,7 @@
   "noun": "task",
   "shape": "show",
   "nounDefault": true,
-  "description": "A task as you read it: title and state, the full text, subtasks, lanes and open questions, then everything else it has.",
+  "description": "A task as you read it: title and state, action badges, the full text, subtasks, lanes and open questions, then everything else it has.",
   "layout": { "show": "stack", "parts": [
     { "name": "heading", "show": "line", "style": { "gap": 2 }, "parts": [
       { "name": "noun", "show": "badge", "text": "{icon|@icon} {kind}", "style": { "color": "{color|@color}", "bold": true, "upper": true } },
@@ -18,6 +18,16 @@
       { "name": "tags", "show": "line", "parts": [
         { "name": "tag", "show": "badge", "each": { "of": "tags" }, "text": "#{@name}", "style": { "color": "{@color}" } }
       ]}
+    ]},
+    { "name": "actions", "show": "line", "when": "{@actionBadges}", "style": { "gap": 1 }, "parts": [
+      { "name": "cycleStatus", "show": "button", "text": "s Cycle Status", "on": { "enter": "task.cycle_status" }, "style": { "color": "cyan" } },
+      { "name": "addSubtask", "show": "button", "text": "+ Subtask", "on": { "enter": "task.add_subtask" }, "style": { "color": "emerald" } },
+      { "name": "today", "show": "button", "text": "t d Today", "on": { "enter": "task.mark_today" }, "style": { "color": "amber" } },
+      { "name": "dispatch", "show": "button", "text": "a Agent", "on": { "enter": "task.dispatch_agent" }, "style": { "color": "violet" } },
+      { "name": "edit", "show": "button", "text": "e Edit", "on": { "enter": "record.set" }, "style": { "color": "blue" } },
+      { "name": "assignProjects", "show": "button", "text": "@ Projects", "on": { "enter": "project.assign" }, "style": { "color": "teal" } },
+      { "name": "setTags", "show": "button", "text": "# Tags", "on": { "enter": "tag.set" }, "style": { "color": "gold" } },
+      { "name": "moreActions", "show": "button", "text": "; Actions…", "on": { "enter": "ui.actions.open" }, "style": { "color": "muted" } }
     ]},
     { "name": "dots", "show": "dots" },
     { "name": "release", "use": "record.release" },

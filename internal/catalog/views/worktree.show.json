@@ -4,7 +4,7 @@
   "noun": "worktree",
   "shape": "show",
   "nounDefault": true,
-  "description": "A worktree: whether its work is done and whether it is merged, then its task, lanes, agents and repo, then everything else it has.",
+  "description": "A worktree: whether its work is done and whether it is merged, action badges, then its task, lanes, agents and repo, then everything else it has.",
   "layout": { "show": "stack", "parts": [
     { "name": "heading", "show": "line", "style": { "gap": 2 }, "parts": [
       { "name": "noun", "show": "badge", "text": "{icon|@icon} {kind}", "style": { "color": "{color|@color}", "bold": true, "upper": true } },
@@ -22,6 +22,15 @@
       { "name": "ahead", "show": "text", "when": "commitsAhead && commitsAhead!=0", "text": "{commitsAhead} ahead", "style": { "color": "cyan" } },
       { "name": "dirty", "show": "text", "when": "dirty==true", "text": "uncommitted files", "style": { "color": "amber" } },
       { "name": "into", "show": "text", "when": "merged==true && mergedInto", "text": "merged into {mergedInto}", "style": { "color": "teal" } }
+    ]},
+    { "name": "actions", "show": "line", "when": "{@actionBadges}", "style": { "gap": 1 }, "parts": [
+      { "name": "openDiff", "show": "button", "when": "{@dirty}", "text": "≠ Diff", "on": { "enter": { "action": "ui.files.diff", "args": { "source": "dirty:{id}" } } }, "style": { "color": "orange" } },
+      { "name": "openFiles", "show": "button", "when": "path", "text": "Files", "on": { "enter": { "action": "dir.open_files", "args": { "path": "$path" } } }, "style": { "color": "teal" } },
+      { "name": "revealDir", "show": "button", "when": "path", "text": "Finder", "on": { "enter": { "action": "record.show_in_finder", "args": { "kind": "worktree", "id": "$id" } } }, "style": { "color": "sky" } },
+      { "name": "linkWorktree", "show": "button", "text": "Link", "on": { "enter": { "action": "worktree.link", "args": { "id": "$id" } } }, "style": { "color": "cyan" } },
+      { "name": "edit", "show": "button", "text": "e Edit", "on": { "enter": "record.set" }, "style": { "color": "blue" } },
+      { "name": "assignProjects", "show": "button", "text": "@ Projects", "on": { "enter": "project.assign" }, "style": { "color": "violet" } },
+      { "name": "moreActions", "show": "button", "text": "; Actions…", "on": { "enter": "ui.actions.open" }, "style": { "color": "muted" } }
     ]},
     { "name": "dots", "show": "dots" },
     { "name": "release", "use": "record.release" },

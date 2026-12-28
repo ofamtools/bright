@@ -10,7 +10,7 @@ import (
 // the record itself for.
 var (
 	holders = []string{"line", "stack", "section"}
-	values  = []string{"text", "badge", "glyph", "count", "spots", "markdown", "rule", "dots", showsFile}
+	values  = []string{"text", "badge", "button", "glyph", "count", "spots", "markdown", "rule", "dots", showsFile}
 	sources = []string{"properties", "linked", "nearby", "history", "tags", "projects", "links", "lanes", "slots", "samples", "dirty", "release"}
 )
 

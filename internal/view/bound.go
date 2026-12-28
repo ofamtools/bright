@@ -8,6 +8,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/refpill"
 	"bright/internal/render"
+	"bright/internal/view/chip"
 	"bright/internal/vt"
 	"github.com/mattn/go-runewidth"
 )
@@ -23,8 +24,11 @@ type Bound struct {
 	sections []header
 	dots     []domain.DotSpec
 	hasDots  bool
+	actions  []chip.Item
 	problem  string
 }
+
+type ActionFocus = chip.Focus
 
 // Frame is where and how to draw a Bound this frame. Area is the content column: X and W
 // are the text, and Y+H is the first line below it. Cursor is the spot that has the cursor,
@@ -42,6 +46,7 @@ type Frame struct {
 	DotOptions render.DotRenderOptions
 	DotBar     bool // the strip as a whole has the focus
 	FocusedDot *domain.DotSpec
+	Actions    chip.Focus
 }
 
 // Spot is one place the cursor can be: its record, and what enter does there.
@@ -114,7 +119,9 @@ func (b Bound) Only(match func(text string) bool) (Bound, []int) {
 }
 
 // Len is the number of spots.
-func (b Bound) Len() int { return len(b.rows) }
+func (b Bound) Len() int                                         { return len(b.rows) }
+func (b Bound) HeadActions() int                                 { return chip.HeadCount(b.actions) }
+func (b Bound) Action(i int) (string, map[string]any, int, bool) { return chip.Lookup(b.actions, i) }
 
 // Dots are the linked records kept by a dots view, in order.
 func (b Bound) Dots() []domain.DotSpec { return slices.Clone(b.dots) }
@@ -286,6 +293,9 @@ func (r row) in() int     { return r.section }
 func (r row) empty() bool { return r.kind == "line" && len(r.cells) == 0 }
 
 func (r row) isDots() bool { return r.kind == "dots" }
+func (r row) hasAction(i int) bool {
+	return i >= 0 && slices.ContainsFunc(r.cells, func(c cell) bool { return c.isAction(i) })
+}
 
 func (r row) record() domain.Record { return r.rec }
 
@@ -377,8 +387,9 @@ func (r row) draw(f Frame, x, y, right, bottom int, bg vt.Color) int {
 		}
 		return max(1, len(lines))
 	default:
+		focusAction, bg := chip.BarFocus(scr, x, y, right, pal, bg, f.Actions, r.hasAction(f.Actions.Index))
 		for _, c := range r.cells {
-			x = c.draw(scr, x, y, right, pal, bg)
+			x = c.draw(scr, x, y, right, pal, bg, focusAction)
 		}
 	}
 	return 1
@@ -402,10 +413,13 @@ type cell struct {
 	gap   int
 	right bool
 	attrs vt.Attr
+	act   chip.Ref
 }
 
+func (c cell) isAction(i int) bool { return c.act.Action != "" && c.act.Index == i }
+
 // draw paints the cell after its gap and returns where the next one starts.
-func (c cell) draw(scr *render.Screen, x, y, right int, pal render.Palette, bg vt.Color) int {
+func (c cell) draw(scr *render.Screen, x, y, right int, pal render.Palette, bg vt.Color, focusAction int) int {
 	x += c.gap
 	room := right - x
 	box := c.width
@@ -414,12 +428,8 @@ func (c cell) draw(scr *render.Screen, x, y, right int, pal render.Palette, bg v
 	}
 	fg := paint(pal, c.color)
 	switch c.kind {
-	case "badge":
-		label := c.text
-		if c.max > 0 {
-			label = runewidth.Truncate(label, c.max, "…")
-		}
-		return scr.DrawBadge(x, y, right, label, pal.Bg, fg, c.attrs&vt.AttrBold != 0)
+	case "badge", "button":
+		return chip.Draw(scr, x, y, right, pal, chip.Style{Label: c.text, Button: c.kind == "button", Bold: c.attrs&vt.AttrBold != 0, Max: c.max, FG: fg, Ref: c.act, Focused: focusAction >= 0 && c.act.Index == focusAction})
 	case "spots":
 		for _, m := range c.marks {
 			if x >= right {
