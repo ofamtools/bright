@@ -39,7 +39,10 @@ func place(out *build) int {
 	return out.loose
 }
 
-func put(out *build, r row, sec int) {
+func put(out *build, n node, b *binder, it item) {
+	sec := place(out)
+	b.setRow(sec, len(out.rows))
+	r := n.row(b, it, sec)
 	if sec < 0 {
 		out.head = append(out.head, r)
 	} else {
@@ -67,8 +70,7 @@ func (n node) emit(b *binder, it item, out *build) {
 	case "section":
 		n.section(b, it, out)
 	case "count", "spots":
-		sec := place(out)
-		put(out, n.row(b, it, sec), sec)
+		put(out, n, b, it)
 	case "dots":
 		if n.repeats {
 			out.hasDots = true
@@ -76,12 +78,10 @@ func (n node) emit(b *binder, it item, out *build) {
 				out.dots = append(out.dots, b.dotSpec(sub))
 			}
 		}
-		sec := place(out)
-		put(out, n.row(b, it, sec), sec)
+		put(out, n, b, it)
 	default:
 		for _, sub := range n.items(b, it) {
-			sec := place(out)
-			put(out, n.row(b, sub, sec), sec)
+			put(out, n, b, sub)
 		}
 	}
 }
@@ -285,7 +285,7 @@ func (n node) cells(b *binder, it item, lead, gap int) []cell {
 				out = append(out, cell{kind: "spots", marks: marks, gap: before})
 			}
 		}
-	case "text", "badge", "glyph":
+	case "text", "badge", "button", "glyph":
 		for _, sub := range n.items(b, it) {
 			before := lead
 			if len(out) > 0 {
@@ -305,6 +305,8 @@ func (n node) cell(b *binder, it item, gap int) (cell, bool) {
 	switch n.show {
 	case "badge":
 		fallback = "status"
+	case "button":
+		fallback = "cyan"
 	case "glyph":
 		text, fallback = cmp.Or(text, b.path("@icon", it)), "noun"
 		if width == 0 {
@@ -316,7 +318,7 @@ func (n node) cell(b *binder, it item, gap int) (cell, bool) {
 	}
 	return cell{
 		kind: n.show, text: text, color: b.colour(n.color, fallback, text, it),
-		width: width, max: n.max, gap: gap, right: n.align == "right", attrs: n.attrs(),
+		width: width, max: n.max, gap: gap, right: n.align == "right", attrs: n.attrs(), act: b.addAction(n.show, text, b.act(n.on["enter"], it)),
 	}, true
 }
 

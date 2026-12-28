@@ -186,16 +186,17 @@ type Option struct {
 var alwaysSays = map[string]string{
 	"label": "its name in lists", "icon": "the icon of its noun", "color": "the colour of its noun",
 	"linked": "how many records are linked to it", "nearby": "how many records are two links away",
-	"dirty":   "how many files of its worktrees are in no commit, where that is known",
-	"release": "the release that its work went out in, or how that goes on; nothing when no branch was handed in for it",
-	"answer":  "the last part of its response: of an answer in several parts, the outcome",
-	"summary": "its summary; of a turn without the question in front, for a place that shows the prompt too",
-	"tail":    "the last lines on the screen of its pane, where the place offers them (cards of turns do)",
-	"note":    "of a turn whose text could not be read from the agent's file: why, and what is shown in its place",
-	"more":    "of a turn with several replies whose answer is one short line: '+2 earlier', for a closed card",
-	"thread":  "of a turn on the closed card of a thread with several turns: what happened in the last ones, a line each",
-	"turns":   "how many turns that thread has, where @thread is offered",
-	"earlier": "of a turn with several replies: how many came before the answer, and the key that opens them",
+	"dirty":        "how many files of its worktrees are in no commit, where that is known",
+	"release":      "the release that its work went out in, or how that goes on; nothing when no branch was handed in for it",
+	"answer":       "the last part of its response: of an answer in several parts, the outcome",
+	"summary":      "its summary; of a turn without the question in front, for a place that shows the prompt too",
+	"tail":         "the last lines on the screen of its pane, where the place offers them (cards of turns do)",
+	"note":         "of a turn whose text could not be read from the agent's file: why, and what is shown in its place",
+	"more":         "of a turn with several replies whose answer is one short line: '+2 earlier', for a closed card",
+	"thread":       "of a turn on the closed card of a thread with several turns: what happened in the last ones, a line each",
+	"turns":        "how many turns that thread has, where @thread is offered",
+	"earlier":      "of a turn with several replies: how many came before the answer, and the key that opens them",
+	"actionBadges": "true when ui.action_badges is on and record views show interactive action badges",
 }
 
 // Options lists what one slot could show: the properties of its record, those behind a

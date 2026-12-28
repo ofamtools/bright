@@ -22,6 +22,13 @@ var updateLook = flag.Bool("update-look", false, "rewrite testdata/record_show.g
 
 type lookWorld struct{ *world }
 
+func (w lookWorld) Flag(setting string, fallback bool) bool {
+	if setting == "ui.action_badges" {
+		return false
+	}
+	return w.world.Flag(setting, fallback)
+}
+
 func (w lookWorld) Schemas() []domain.NounSchema {
 	return []domain.NounSchema{
 		{Kind: "task", Plural: "tasks", Properties: []domain.PropertySpec{
