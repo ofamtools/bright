@@ -55,6 +55,7 @@ type Spec struct {
 	Do       func(page.Intent, page.Snapshot) ([]page.Effect, bool)
 	Painters map[string]Painter // what Go still draws, by the name of its canvas
 	Moved    func()             // the cursor went to another row
+	Scope    string             // where a click belongs: "modal" inside a dialog, or else the page
 }
 
 // Host is the state of one page.

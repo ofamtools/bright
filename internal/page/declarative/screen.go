@@ -43,6 +43,7 @@ func (h *Host) tellScreen(c page.Canvas, s page.Snapshot, tree renderer.LayoutTr
 		tellSign(c.Screen, t)
 	}
 	win, items := h.rows.Window(height)
+	scope := cmp.Or(h.spec.Scope, "page")
 	last := 0 // boxes come in the order of the rows
 	row := func(ref value.Ref) int {
 		for i := range items {
@@ -64,19 +65,19 @@ func (h *Host) tellScreen(c page.Canvas, s page.Snapshot, tree renderer.LayoutTr
 		switch b.Scope.Trait {
 		case "":
 		case "row":
-			c.Screen.AddHit(render.HitZone{Rect: at, Scope: "page", Kind: "row", ID: h.idOf(ref), Index: row(ref)})
+			c.Screen.AddHit(render.HitZone{Rect: at, Scope: scope, Kind: "row", ID: h.idOf(ref), Index: row(ref)})
 		case "section":
 			i, _ := h.data.index(ref.ID)
-			c.Screen.AddHit(render.HitZone{Rect: at, Scope: "page", Kind: "section", ID: h.data.section(i), Index: row(ref)})
+			c.Screen.AddHit(render.HitZone{Rect: at, Scope: scope, Kind: "section", ID: h.data.section(i), Index: row(ref)})
 		default:
 			if strings.HasSuffix(string(b.Scope.Trait), "_row") { // a row of one of several lists
 				n := row(ref)
 				if i := slices.IndexFunc(pinned, func(it presenter.ItemPresenter) bool { return it.Ref() == ref }); i >= 0 {
 					n = pins[i]
 				}
-				c.Screen.AddHit(render.HitZone{Rect: at, Scope: "page", Kind: string(b.Scope.Trait), ID: h.idOf(ref), Index: n})
+				c.Screen.AddHit(render.HitZone{Rect: at, Scope: scope, Kind: string(b.Scope.Trait), ID: h.idOf(ref), Index: n})
 			} else {
-				c.Screen.AddHit(render.HitZone{Rect: at, Scope: "page", Kind: string(b.Scope.Trait), ID: ref.ID})
+				c.Screen.AddHit(render.HitZone{Rect: at, Scope: scope, Kind: string(b.Scope.Trait), ID: ref.ID})
 			}
 		}
 		if b.Has("record") {

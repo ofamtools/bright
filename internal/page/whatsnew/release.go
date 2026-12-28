@@ -2,11 +2,16 @@ package whatsnew
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
+	"strings"
 
 	"bright/internal/domain"
 	"bright/internal/page"
-	"bright/internal/page/list"
+	"bright/internal/page/declarative"
+	pval "bright/internal/page/value"
+	"bright/internal/render"
+	"bright/internal/tui/value"
 )
 
 // The sections of a release, in their order.
@@ -17,31 +22,15 @@ const (
 	secActions  = "Actions"
 	secPages    = "Pages"
 	secNouns    = "Nouns"
+	relHead     = 4
+	relFoot     = 4
 )
-
-// releaseView is the page of one release: everything about it in sections, usable in place.
-type releaseView struct {
-	version string // "" while the list of all releases is shown
-	cursor  list.List
-	shelf   Shelf
-	w, h    int
-}
 
 func releasesOn(s page.Snapshot) (page.ReleaseHistory, bool) {
 	h, ok := s.(page.ReleaseHistory)
 	return h, ok && s.Flag(domain.WhatsNewReleaseSetting, true)
 }
 
-func (v *releaseView) shown() bool  { return v.version != "" }
-func (v *releaseView) name() string { return v.version }
-func (v *releaseView) close()       { v.version = "" }
-
-func (v *releaseView) show(version string) {
-	v.version, v.shelf = version, NewShelf()
-	v.cursor.Reset()
-}
-
-// versions are the releases with an entry, newest first.
 func versions(s page.Snapshot) []string {
 	var out []string
 	for _, rec := range changesIn(s, "") {
@@ -54,13 +43,15 @@ func versions(s page.Snapshot) []string {
 	return slices.Compact(out)
 }
 
-// beside is the next newer (-1) or older (1) release, or "".
-func (v *releaseView) beside(s page.Snapshot, step int) string {
-	all := versions(s)
-	if at := slices.Index(all, v.version) + step; at >= 0 && at < len(all) && slices.Contains(all, v.version) {
-		return all[at]
+func ownRelease(s page.Snapshot) string {
+	all, win := versions(s), windowOf(s)
+	if i := slices.IndexFunc(all, win.runs); i >= 0 {
+		return all[i]
 	}
-	return ""
+	if len(all) == 0 {
+		return ""
+	}
+	return all[0]
 }
 
 func changesOf(s page.Snapshot, version string) []domain.Record {
@@ -69,122 +60,282 @@ func changesOf(s page.Snapshot, version string) []domain.Record {
 	return recs
 }
 
-func (v *releaseView) rows(s page.Snapshot) []releaseRow {
-	var out []releaseRow
-	for _, rec := range changesOf(s, v.version) {
-		out = append(out, releaseRow{section: secChanges, rec: rec, has: true})
+func (p *Page) relBeside(s page.Snapshot, step int) string {
+	all := versions(s)
+	if at := slices.Index(all, p.relVersion) + step; at >= 0 && at < len(all) && slices.Contains(all, p.relVersion) {
+		return all[at]
 	}
-	h, ok := releasesOn(s)
-	if !ok {
-		return out
-	}
-	rel, _ := h.Release(v.version)
-	return append(out, thingRows(s, rel)...)
+	return ""
 }
 
-func (v *releaseView) focused(s page.Snapshot) (releaseRow, bool) {
-	rows := v.rows(s)
-	if len(rows) == 0 {
-		return releaseRow{}, false
+func (p *Page) relFocused() (releaseRow, bool) {
+	if i, ok := p.relHost.Current(); ok && i < len(p.relRows) {
+		return p.relRows[i], true
 	}
-	return rows[v.cursor.At(len(rows))], true
+	return releaseRow{}, false
 }
 
-// change is the change under the cursor, if one is.
-func (v *releaseView) change(s page.Snapshot) (domain.Record, bool) {
-	row, ok := v.focused(s)
+func (p *Page) relChange() (domain.Record, bool) {
+	row, ok := p.relFocused()
 	return row.rec, ok && row.section == secChanges
 }
 
-func (v *releaseView) facts(s page.Snapshot) page.Facts {
-	rows := v.rows(s)
-	n := len(rows)
-	top, bottom := v.cursor.ViewRange(n)
-	f := page.Facts{
-		Cursor: page.Cursor{
-			At: v.cursor.At(n), Size: n, Chrome: relHead + relFoot, RowHeight: 1,
-			ViewTop: top, ViewBottom: bottom, HasViewport: true, InHistory: true,
-		},
-		Badge: page.Badge{Text: "✦ " + v.version, Color: "sky"},
-		Extra: map[string]string{"drawer": "open", "release": "open"},
+func (p *Page) relCols() Columns {
+	w, _ := p.relHost.Size()
+	return relColumnsFor(0, w)
+}
+
+func (p *Page) openRelease(version string, s page.Snapshot) {
+	if _, ok := releasesOn(s); ok && slices.Contains(versions(s), version) {
+		w, h := p.size()
+		p.open = false
+		p.relVersion, p.relShelf = version, NewShelf()
+		p.relHost.Reset()
+		p.relHost.Do(page.Settle{W: w, H: h}, s)
 	}
-	if row, ok := v.focused(s); ok && row.has {
+}
+
+func (p *Page) closeRelease(s page.Snapshot) {
+	ver := p.relVersion
+	p.relVersion = ""
+	p.host.Refresh(s)
+	if rec, ok := p.focused(); !ok || rec.StringProp("version") != ver {
+		if i := slices.IndexFunc(p.recs, func(r domain.Record) bool { return r.StringProp("version") == ver }); i >= 0 {
+			p.host.Focus(p.recs[i].ID)
+		}
+	}
+}
+
+func (p *Page) relFacts(s page.Snapshot) page.Facts {
+	f := p.relHost.Facts(s)
+	f.Badge = page.Badge{Text: "✦ " + p.relVersion, Color: "sky"}
+	f.Extra = map[string]string{"drawer": "open", "release": "open"}
+	if row, ok := p.relFocused(); ok && row.has {
 		f.Focused, f.HasFocused = row.rec, true
 	}
 	return f
 }
 
-func firstOfSection(rows []releaseRow, i int) bool {
-	return i == 0 || i < len(rows) && rows[i].section != rows[i-1].section
-}
-
-func sectionHeight(rows []releaseRow, i int, first bool) int {
-	switch {
-	case first:
-		return 2
-	case firstOfSection(rows, i):
-		return 3
-	}
-	return 1
-}
-
-func (v *releaseView) do(in page.Intent, s page.Snapshot) []page.Effect {
-	rows := v.rows(s)
-	n, before := len(rows), v.cursor.At(len(rows))
-	var out []page.Effect
+func (p *Page) doRelease(in page.Intent, s page.Snapshot) []page.Effect {
+	rec, onChange := p.relChange()
 	switch in := in.(type) {
-	case page.Select:
-		v.cursor.Select(in.Index, n)
-	case page.JumpRoot:
-		v.cursor.Select(list.JumpRootIndex(before, n, in.Delta, func(i int) bool { return firstOfSection(rows, i) }), n)
-	case page.Column:
-		if row, ok := v.focused(s); ok {
-			v.shelf.Mark(in.Step, thingOf(row), v.cols())
-		}
-	case page.Click:
-		switch in.Kind {
-		case "row":
-			v.cursor.Select(in.Index, n)
-			if in.Double {
-				out = v.command("open", "", s)
-			}
-		case "beside":
-			v.show(in.ID)
-			return nil
-		}
-	case page.Settle:
-		v.w, v.h = in.W, in.H
-		v.cursor.SetScrolloff(in.Scrolloff)
-	case page.Finished:
-		out = v.shelf.Finish(in.Err)
-	case page.Created:
-		out = v.shelf.Finish(nil)
+	case page.Wheel:
+		p.scrollEntry(in.Delta, rec, s)
+		return nil
 	case page.Command:
-		switch step := map[string]int{"down": 1, "up": -1}[in.Name]; {
-		case step == 0:
-			out = v.command(in.Name, in.Arg, s)
-		case v.beside(s, step) != "":
-			v.show(v.beside(s, step))
+		switch {
+		case in.Name == "update":
+			return Update(in.Arg)
+		case in.Name == "release":
+			p.openRelease(in.Arg, s)
 			return nil
-		default:
-			return []page.Effect{page.Status{Text: map[int]string{1: "This is the oldest release", -1: "This is the newest release"}[step]}}
+		case in.Name == "esc" && p.open:
+			p.open = false
+			return nil
+		case in.Name == "esc":
+			p.closeRelease(s)
+			return nil
+		case p.open && (in.Name == "down" || in.Name == "up"):
+			p.scrollEntry(map[string]int{"down": 3, "up": -3}[in.Name], rec, s)
+			return nil
+		case onChange && slices.Contains([]string{"open", "try", "works", "broken", "new", "setting"}, in.Name):
+			return p.entryCommand(in.Name, rec, s)
 		}
 	}
-	if v.cursor.At(n) != before {
-		v.shelf.Unmark()
-	}
-	if fits(v.w, v.h) {
-		v.cursor.SettleHeightsWithScrolloff(n, v.h-relHead-relFoot, v.cursor.Scrolloff(), func(i int, first bool) int { return sectionHeight(rows, i, first) })
+	out := p.relHost.Do(in, s)
+	now, still := p.relChange()
+	if !still {
+		p.open = false
+	} else if p.open && now.ID != rec.ID {
+		out = append(out, p.seeEntry(now, s)...)
 	}
 	return out
 }
 
-func (v *releaseView) cols() Columns { return relColumnsFor(0, v.w) }
-
-func (v *releaseView) command(name, arg string, s page.Snapshot) []page.Effect {
-	row, ok := v.focused(s)
-	if !ok || row.section == secChanges { // the page knows what to do with a change
-		return nil
+func (p *Page) doReleaseHost(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
+	switch in := in.(type) {
+	case page.Column:
+		if row, ok := p.relFocused(); ok {
+			p.relShelf.Mark(in.Step, thingOf(row), p.relCols())
+		}
+		return nil, true
+	case page.Click:
+		if in.Kind == "beside" {
+			p.relVersion, p.relShelf = in.ID, NewShelf()
+			p.relHost.Reset()
+			return nil, true
+		}
+	case page.Finished:
+		return p.relShelf.Finish(in.Err), true
+	case page.Created:
+		return p.relShelf.Finish(nil), true
+	case page.Command:
+		switch step := map[string]int{"down": 1, "up": -1}[in.Name]; {
+		case step == 0:
+			if row, ok := p.relFocused(); ok && row.section != secChanges {
+				return p.relShelf.Command(in.Name, in.Arg, thingOf(row), p.relCols(), s), true
+			}
+			return nil, true
+		case p.relBeside(s, step) != "":
+			p.relVersion, p.relShelf = p.relBeside(s, step), NewShelf()
+			p.relHost.Reset()
+			return nil, true
+		default:
+			return []page.Effect{page.Status{Text: map[int]string{1: "This is the oldest release", -1: "This is the newest release"}[step]}}, true
+		}
 	}
-	return v.shelf.Command(name, arg, thingOf(row), v.cols(), s)
+	return nil, false
+}
+
+func (p *Page) drawRelease(c page.Canvas, s page.Snapshot) {
+	p.relOpen = p.open
+	under := c
+	under.Live = c.Live && !p.open
+	p.relHost.Draw(under, s)
+	if _, ok := p.relChange(); !p.open || !ok || c.Area.W < 40 || c.Area.H < relHead+relFoot+3 {
+		return
+	}
+	w, _, bodyH := entrySize(c.Area.W, c.Area.H)
+	sub := c
+	sub.Area = render.Rect{X: c.Area.X + c.Area.W - w, Y: c.Area.Y + headLines - 1, W: w, H: bodyH + 3}
+	p.entryHost.Do(page.Settle{W: sub.Area.W, H: sub.Area.H}, s)
+	p.entryHost.Draw(sub, s)
+}
+
+func (p *Page) readRelease(s page.Snapshot) declarative.Reading {
+	var rows []releaseRow
+	for _, rec := range changesOf(s, p.relVersion) {
+		rows = append(rows, releaseRow{section: secChanges, rec: rec, has: true})
+	}
+	if h, ok := releasesOn(s); ok {
+		rel, _ := h.Release(p.relVersion)
+		rows = append(rows, thingRows(s, rel)...)
+	}
+	p.relRows = rows
+	counts := map[string]int{}
+	for _, r := range rows {
+		counts[r.section]++
+	}
+	lines := make([]declarative.Line, len(rows))
+	for i, r := range rows {
+		lines[i] = declarative.Line{
+			Key:     r.section + " " + idOf(r),
+			Section: r.section,
+			Heading: true,
+			Record:  r.rec,
+			Values: func() []value.Field {
+				return []value.Field{
+					declarative.Text("secTitle", strings.ToUpper(r.section)),
+					declarative.Text("secCount", fmt.Sprint(counts[r.section])),
+					declarative.Flag("hasRec", r.has),
+					declarative.Flag("starred", r.has && s.Starred(r.rec)),
+					declarative.Flag("isChange", r.section == secChanges),
+				}
+			},
+		}
+	}
+	return declarative.Reading{
+		Lines:  lines,
+		Values: func() []value.Field { return p.relValues(s) },
+	}
+}
+
+func (p *Page) relValues(s page.Snapshot) []value.Field {
+	win := windowOf(s)
+	date, summary := "", ""
+	if len(p.relRows) > 0 && p.relRows[0].section == secChanges {
+		date, summary = p.relRows[0].rec.StringProp("releasedAt"), p.relRows[0].rec.StringProp("release")
+	}
+	w, _ := p.relHost.Size()
+	inBadge, verHead := win.versionHeader(p.relVersion, w-6)
+	var rest []declarative.Word
+	rest = append(rest, declarative.Word{Text: date + "  ", Tone: "muted", Cut: true})
+	rest = append(rest, richToWords(s, summary, "text")...)
+
+	sinceLine, notCompared := "", ""
+	if h, ok := releasesOn(s); ok {
+		if rel, known := h.Release(p.relVersion); known {
+			sinceLine = "since " + rel.Since
+			if rel.Size() == 0 {
+				sinceLine += ": no new or changed keys, settings, actions, pages or nouns"
+			} else {
+				sinceLine += " · + new  ~ changed  − gone · ≠ not default  " + pval.DefaultSign + " default"
+			}
+		} else if win.newer(p.relVersion) {
+			notCompared = "Its keys, settings and actions show here once Bright is updated"
+		} else {
+			notCompared = "Keys, settings and actions were not compared for this release"
+		}
+	}
+	olderID, newerID := p.relBeside(s, 1), p.relBeside(s, -1)
+	olderText, newerText := "", ""
+	if olderID != "" {
+		olderText = "J " + olderID
+	}
+	if newerID != "" {
+		newerText = "K " + newerID
+	}
+	keys, leave := "", " · esc all releases"
+	if p.relOpen {
+		keys, leave = "j k next and previous · w works · b broken · u new again · S its setting", " · esc release"
+	} else if row, ok := p.relFocused(); ok {
+		if row.section == secChanges {
+			_, keys = AboutChange(s, row.rec)
+		} else {
+			_, keys = p.relShelf.About(s, thingOf(row), p.relCols())
+		}
+	}
+	return []value.Field{
+		declarative.Text("inBadge", inBadge),
+		declarative.Words("verHead", verHead...),
+		declarative.Flag("isHere", win.runs(p.relVersion)),
+		declarative.Words("verRest", rest...),
+		declarative.Text("olderID", olderID),
+		declarative.Text("olderText", olderText),
+		declarative.Text("newerID", newerID),
+		declarative.Text("newerText", newerText),
+		declarative.Text("sinceLine", sinceLine),
+		declarative.Text("notCompared", notCompared),
+		declarative.Text("keysLine", keys+leave),
+	}
+}
+
+func relColsFromPlace(at declarative.Place) Columns {
+	w := at.Rect.W + 5 + render.StarGutterWidth
+	c := relColumnsFor(at.Rect.X-3-render.StarGutterWidth, w)
+	c.Mark = at.Rect.X
+	c.Title = c.Mark + 2
+	c.Sign = c.Title + c.TitleW + 1
+	c.Value = c.Sign + 2
+	c.Detail = c.Value + c.ValueW + 2
+	return c
+}
+
+func (p *Page) paintRelChange(at declarative.Place) {
+	if at.Line >= 0 && at.Line < len(p.relRows) {
+		DrawChange(at.Canvas, at.Snapshot, relColsFromPlace(at), p.relRows[at.Line].rec, at.Rect.Y, at.Back)
+	}
+}
+
+func (p *Page) paintRelThing(at declarative.Place) {
+	if at.Line >= 0 && at.Line < len(p.relRows) {
+		p.relShelf.Draw(at.Canvas, at.Snapshot, relColsFromPlace(at), thingOf(p.relRows[at.Line]), at.Rect.Y, at.Back, at.Focused)
+	}
+}
+
+func (p *Page) paintRelAbout(at declarative.Place) {
+	if p.relOpen {
+		return
+	}
+	row, ok := p.relFocused()
+	if !ok {
+		return
+	}
+	var about string
+	if row.section == secChanges {
+		about, _ = AboutChange(at.Snapshot, row.rec)
+	} else {
+		about, _ = p.relShelf.About(at.Snapshot, thingOf(row), p.relCols())
+	}
+	DrawAbout(at.Canvas, at.Snapshot, at.Rect.X, at.Rect.Y, at.Rect.W, at.Rect.H, about)
 }

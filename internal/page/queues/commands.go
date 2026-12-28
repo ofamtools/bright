@@ -31,12 +31,11 @@ func (p *Page) toQueue(id string) {
 
 func (p *Page) stepQueue(step int) []page.Effect {
 	all := p.data.allQueues()
-	n := len(all)
-	if n < manyQueues {
+	if len(all) < manyQueues {
 		return say("There is only one queue")
 	}
 	at := slices.IndexFunc(all, func(q domain.Record) bool { return q.ID == p.queue().ID })
-	p.toQueue(all[(at+step+n)%n].ID)
+	p.toQueue(all[(at+step+len(all))%len(all)].ID)
 	return nil
 }
 
@@ -62,16 +61,15 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		return p.steps()
 	}
 	e := p.entry()
-	if in.Name == "its_agent" && e.ID == "" {
-		return say("Put the cursor on an entry: a opens the agent that works on it")
-	}
 	if e.ID == "" {
+		if in.Name == "its_agent" {
+			return say("Put the cursor on an entry: a opens the agent that works on it")
+		}
 		return nil
 	}
 	return p.onEntry(in.Name, e, s)
 }
 
-// steer starts the queue now, or holds it.
 func (p *Page) steer(what string) []page.Effect {
 	q := p.queue()
 	if q.ID == "" {
@@ -83,7 +81,6 @@ func (p *Page) steer(what string) []page.Effect {
 	return []page.Effect{page.Run{Action: "queue.start", Args: map[string]any{"id": q.ID}}}
 }
 
-// steps opens the pipeline whose steps are in front, to change them.
 func (p *Page) steps() []page.Effect {
 	id := p.queue().StringProp("runPipelineId")
 	if e := p.entry(); e.ID != "" && groupOf(e) != groupTaken {
@@ -100,7 +97,6 @@ func (p *Page) steps() []page.Effect {
 	return []page.Effect{page.Open{Ref: domain.Ref{Kind: "pipeline", ID: id}}}
 }
 
-// onEntry does something with an entry.
 func (p *Page) onEntry(what string, e domain.Record, s page.Snapshot) []page.Effect {
 	switch what {
 	case "answer":
@@ -130,11 +126,10 @@ func (p *Page) onEntry(what string, e domain.Record, s page.Snapshot) []page.Eff
 		}
 		return []page.Effect{page.Run{Action: "queue.add", Args: p.again(e, s)}}
 	case "its_agent":
-		id, ok := (view{b: p.data, s: s}).agentOn(e)
-		if !ok {
-			return sorry("No agent is at work on it now")
+		if id, ok := (view{b: p.data, s: s}).agentOn(e); ok {
+			return []page.Effect{page.Attach{Pane: id, OnAgents: true}}
 		}
-		return []page.Effect{page.Attach{Pane: id, OnAgents: true}}
+		return sorry("No agent is at work on it now")
 	case "diff":
 		args := map[string]any{}
 		if repo := orElse(e.StringProp("repoId"), p.queue().StringProp("repoId")); repo != "" {
@@ -151,14 +146,12 @@ func (p *Page) onEntry(what string, e domain.Record, s page.Snapshot) []page.Eff
 	return nil
 }
 
-// folderOf is the folder that the lane of an entry works in.
 func folderOf(e domain.Record, s page.Snapshot) string {
 	lane, _ := s.Record(domain.Ref{Kind: "lane", ID: e.StringProp("laneId")})
 	tree, _ := s.Record(domain.Ref{Kind: "worktree", ID: lane.StringProp("worktreeId")})
 	return tree.StringProp("path")
 }
 
-// again is what hands the same thing in once more, with the last commit of its branch.
 func (p *Page) again(e domain.Record, s page.Snapshot) map[string]any {
 	args := map[string]any{"queueId": e.StringProp("queueId"), "title": e.Title()}
 	for _, name := range []string{"branch", "text", "handoff", "laneId", "paneId", "taskId", "values"} {
@@ -176,13 +169,10 @@ func (p *Page) again(e domain.Record, s page.Snapshot) map[string]any {
 	return args
 }
 
-// enterOn opens what the cursor is on, or does it.
 func (p *Page) enterOn(to target, s page.Snapshot) []page.Effect {
 	switch to.Kind {
-	case onEntry:
-		p.enter(place{onEntry, to.ID})
-	case onRun:
-		p.enter(place{onRun, to.ID})
+	case onEntry, onRun:
+		p.enter(place(to))
 	case onStep:
 		id, _ := cutStep(to.ID)
 		return []page.Effect{page.Open{Ref: domain.Ref{Kind: onRun, ID: id}}}
@@ -192,7 +182,7 @@ func (p *Page) enterOn(to target, s page.Snapshot) []page.Effect {
 	case onDo:
 		return p.command(page.Command{Name: to.ID}, s)
 	case onKey:
-		if i := slices.IndexFunc(p.keys, func(k startKey) bool { return k.id == to.ID }); i >= 0 {
+		if slices.ContainsFunc(p.keys, func(k startKey) bool { return k.id == to.ID }) {
 			b, _ := s.Record(domain.Ref{Kind: "binding", ID: to.ID})
 			args := map[string]any{}
 			readJSON(b, "args", &args)
@@ -202,18 +192,12 @@ func (p *Page) enterOn(to target, s page.Snapshot) []page.Effect {
 	return nil
 }
 
-// said puts what came of a request in plain words.
 func said(in page.Finished) []page.Effect {
 	if in.Err != nil {
-		return nil // the shell shows why
+		return nil
 	}
-	switch in.Action {
-	case "queue.start":
-		return say("It starts with what is ready")
-	case "queue.add":
-		return say("Handed in again")
-	case "queue.close":
-		return say("Closed. Its branch stays")
+	if msg := map[string]string{"queue.start": "It starts with what is ready", "queue.add": "Handed in again", "queue.close": "Closed. Its branch stays"}[in.Action]; msg != "" {
+		return say(msg)
 	}
 	return nil
 }

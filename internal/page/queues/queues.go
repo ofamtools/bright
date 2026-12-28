@@ -1,19 +1,28 @@
 // Package queues is the tab Queues of Work: what is in each queue, what its pipeline does with
 // it now, one entry with everything that happened to it, and one run with what it started. It
 // names nothing by itself: the names come from the queue, its pipelines and their records.
+// How it looks is in view.json.
 package queues
 
 import (
+	"cmp"
+	_ "embed"
+	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"bright/internal/domain"
 	"bright/internal/page"
-	"bright/internal/render"
-	"bright/internal/vt"
+	"bright/internal/page/declarative"
+	"bright/internal/tui/presenter"
+	"bright/internal/tui/value"
 )
+
+//go:embed view.json
+var viewRaw []byte
 
 const (
 	footLines   = 2  // a blank line and the keys
@@ -21,65 +30,67 @@ const (
 	detailFrom  = 26 // from this height on
 )
 
-// place is what the page shows: a queue, an entry or a run.
 type place struct{ Kind, ID string }
-
-// Page keeps what was found, where the owner is in it, and the way back.
-type Page struct {
-	data    *board
-	stamp   int64
-	loaded  bool
-	queueID string
-	open    place // the entry or the run that is open, or nothing
-	came    []left
-	now     sheet
-	want    domain.Ref // a record that enter went to, until it is there
-	drawn   string     // what the lines were made for
-	w, h    int
-	below   []line
-	belowOf target
-	keys    []startKey
-	wake    time.Time
-}
-
-// left is a view that esc goes back to, with its cursor.
 type left struct {
 	open place
 	at   target
 	side int
 }
 
-// Spec registers the page. Its keys go first, so that esc can leave an entry.
-func Spec() page.Spec {
-	key := func(name, when, command string) page.Key {
-		if when != "" {
-			when += " && "
-		}
-		return page.Key{Name: name, Mode: "normal", When: when + "!counting && !dotFocused", EndsCount: true, Intent: page.Command{Name: command}}
-	}
-	return page.Spec{
-		New: func() page.Page { return &Page{data: &board{}} },
-		Keys: []page.Key{
-			key("enter", "", "open"),
-			key("esc", "view!=queue", "back"),
-			key("o", "", "output"),
-			key("r", "view==queue", "start_now"),
-			key("H", "view==queue", "hold"),
-			key("b", "on==queue_entry", "give_back"),
-			key("n", "on==queue_entry", "hand_in_again"),
-			key("x", "on==queue_entry", "close_entry"),
-			key("a", "", "its_agent"),
-			key("d", "on==queue_entry", "diff"),
-			key("e", "", "steps"),
-			key("tab", "view==queue", "next_queue"),
-			key("backtab", "view==queue", "previous_queue"),
-		},
-		KeysFirst: true,
-	}
+// Page keeps what was found, where the owner is in it, and the way back.
+type Page struct {
+	host      *declarative.Host
+	data      *board
+	stamp     int64
+	loaded    bool
+	queueID   string
+	open      place
+	came      []left
+	now       sheet
+	want      domain.Ref
+	drawn     string
+	linesGen  int
+	w, h      int
+	scrolloff int
+	below     []line
+	belowOf   target
+	keys      []startKey
+	wake      time.Time
 }
 
-// WakeAt asks for a new picture while a time on it goes on.
-func (p *Page) WakeAt() time.Time { return p.wake }
+// Spec registers the page. Its keys go first, so that esc can leave an entry.
+func Spec() page.Spec {
+	var keys []page.Key
+	for _, k := range [][3]string{
+		{"enter", "", "open"}, {"esc", "view!=queue", "back"}, {"o", "", "output"},
+		{"r", "view==queue", "start_now"}, {"H", "view==queue", "hold"},
+		{"b", "on==queue_entry", "give_back"}, {"n", "on==queue_entry", "hand_in_again"},
+		{"x", "on==queue_entry", "close_entry"}, {"a", "", "its_agent"},
+		{"d", "on==queue_entry", "diff"}, {"e", "", "steps"},
+		{"tab", "view==queue", "next_queue"}, {"backtab", "view==queue", "previous_queue"},
+	} {
+		when := "!counting && !dotFocused"
+		if k[1] != "" {
+			when = k[1] + " && " + when
+		}
+		keys = append(keys, page.Key{Name: k[0], Mode: "normal", When: when, EndsCount: true, Intent: page.Command{Name: k[2]}})
+	}
+	return page.Spec{New: func() page.Page { return newPage() }, Keys: keys, KeysFirst: true}
+}
+
+func newPage() *Page {
+	p := &Page{data: &board{}}
+	noop := func(page.Intent, page.Snapshot) ([]page.Effect, bool) { return nil, false }
+	p.host = declarative.New(declarative.Spec{
+		View: viewRaw, Arrange: presenter.NewList, MinW: 30, MinH: 6, Chrome: 4, Margin: true,
+		Stamp: func(page.Snapshot) string { return strconv.Itoa(p.linesGen) },
+		Read:  p.readView, Do: noop, Painters: map[string]declarative.Painter{"dots": p.drawDots},
+	})
+	return p
+}
+
+func (p *Page) WakeAt() time.Time                   { return p.wake }
+func (p *Page) Draw(c page.Canvas, s page.Snapshot) { p.host.Draw(c, s) }
 
 func (p *Page) queue() domain.Record {
 	all := p.data.allQueues()
@@ -89,7 +100,6 @@ func (p *Page) queue() domain.Record {
 	return all[0]
 }
 
-// entry is the one that the keys work on: the one that is open, or the one under the cursor.
 func (p *Page) entry() domain.Record {
 	if p.now.on().Kind == onEntry {
 		return p.data.entry(p.now.on().ID)
@@ -100,7 +110,6 @@ func (p *Page) entry() domain.Record {
 	return domain.Record{}
 }
 
-// run is the one that the keys work on.
 func (p *Page) run() (run, bool) {
 	switch p.now.on().Kind {
 	case onStep:
@@ -110,10 +119,11 @@ func (p *Page) run() (run, bool) {
 		return p.data.run(p.now.on().ID)
 	}
 	if e := p.entry(); e.ID != "" {
-		for _, name := range []string{"readyRunId", "runId"} {
-			if groupOf(e) == groupTaken || groupOf(e) == groupBack { // the run that had it says why
-				name = map[string]string{"readyRunId": "runId", "runId": "readyRunId"}[name]
-			}
+		names := []string{"readyRunId", "runId"}
+		if g := groupOf(e); g == groupTaken || g == groupBack {
+			names = []string{"runId", "readyRunId"}
+		}
+		for _, name := range names {
 			if r, ok := p.data.run(e.StringProp(name)); ok {
 				return r, true
 			}
@@ -127,28 +137,25 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f := page.Facts{Cursor: p.now.cursor(), ModeFor: "*", NewKind: "queue", Extra: map[string]string{"view": "queue"}}
 	f.Cursor.InHistory = p.open == (place{})
 	if p.open.Kind != "" {
-		f.Extra["view"], f.ModeFor = p.open.Kind, ""
-		f.Extra[p.open.Kind] = p.open.ID
+		f.Extra["view"], f.ModeFor, f.Extra[p.open.Kind] = p.open.Kind, "", p.open.ID
 	}
 	q := p.queue()
 	f.Extra["queue"] = q.ID
 	if p.want.ID != "" {
 		f.Extra[p.want.Kind] = p.want.ID
 	}
-	e, r := p.entry(), run{}
-	switch {
+	switch e := p.entry(); {
 	case p.now.on().Kind == onMade:
 		kind, id, _ := strings.Cut(p.now.on().ID, "/")
 		f.Focused, f.HasFocused = s.Record(domain.Ref{Kind: kind, ID: id})
 	case p.now.on().Kind == onStep || p.now.on().Kind == onRun:
-		r, f.HasFocused = p.run()
-		f.Focused = r.record()
+		r, ok := p.run()
+		f.Focused, f.HasFocused = r.record(), ok
 	case e.ID != "":
-		f.Focused, f.HasFocused = e, true
-		f.Extra["on"] = onEntry
+		f.Focused, f.HasFocused, f.Extra["on"] = e, true, onEntry
 	case p.open.Kind == onRun:
-		r, f.HasFocused = p.data.run(p.open.ID)
-		f.Focused = r.record()
+		r, ok := p.data.run(p.open.ID)
+		f.Focused, f.HasFocused = r.record(), ok
 	default:
 		f.Focused, f.HasFocused = q, q.ID != ""
 	}
@@ -160,8 +167,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	var out []page.Effect
 	switch in := in.(type) {
 	case page.Settle:
-		p.w, p.h = in.W, in.H
-		p.now.off(in.Scrolloff)
+		p.w, p.h, p.scrolloff = in.W, in.H, in.Scrolloff
 	case page.Select:
 		p.now.pick(in.Index)
 	case page.Column:
@@ -185,7 +191,41 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	return out
 }
 
-// refresh takes what the shell read, when it is something else than the last time.
+type keptPlace struct {
+	Kind string `json:"kind,omitempty"`
+	ID   string `json:"id,omitempty"`
+}
+type keptView struct {
+	Open keptPlace `json:"open"`
+	At   keptPlace `json:"at"`
+	Side int       `json:"side,omitempty"`
+}
+type kept struct {
+	Queue string     `json:"queue,omitempty"`
+	Now   keptView   `json:"now"`
+	Came  []keptView `json:"came,omitempty"`
+}
+
+func (p *Page) Keep(page.Snapshot) any {
+	k := kept{Queue: p.queueID, Now: keptView{keptPlace(p.open), keptPlace(p.now.on()), p.now.column()}}
+	for _, l := range p.came {
+		k.Came = append(k.Came, keptView{keptPlace(l.open), keptPlace(l.at), l.side})
+	}
+	return k
+}
+
+func (p *Page) Resume(raw json.RawMessage, _ page.Snapshot) {
+	var k kept
+	if !page.ReadKept(raw, &k) {
+		return
+	}
+	p.queueID, p.open, p.drawn, p.came = k.Queue, place(k.Now.Open), "", nil
+	p.now.move(target(k.Now.At), k.Now.Side)
+	for _, v := range k.Came {
+		p.came = append(p.came, left{place(v.Open), target(v.At), v.Side})
+	}
+}
+
 func (p *Page) refresh(s page.Snapshot) {
 	from, ok := s.(Reader)
 	if !ok {
@@ -198,27 +238,23 @@ func (p *Page) refresh(s page.Snapshot) {
 	before := p.data
 	p.data, p.stamp, p.loaded, p.drawn = readBoard(found, s), found.Stamp, true, ""
 	if again, ok := p.data.next(p.data.entry(p.open.ID)); ok && p.open.Kind == onEntry && before.entry(again.ID).ID == "" {
-		p.open.ID = again.ID // it was handed in again just now, and goes on as that one
+		p.open.ID = again.ID
 	}
 	if p.queueID == "" {
 		p.queueID = p.queue().ID
 	}
-	if p.open.Kind == onEntry && p.data.entry(p.open.ID).ID == "" {
-		p.home()
-	} else if _, ok := p.data.run(p.open.ID); p.open.Kind == onRun && !ok {
+	if _, ok := p.data.run(p.open.ID); p.open.Kind == onEntry && p.data.entry(p.open.ID).ID == "" || p.open.Kind == onRun && !ok {
 		p.home()
 	}
-	want := p.want
-	p.want = domain.Ref{}
-	if want.ID != "" {
+	if want := p.want; want.ID != "" {
+		p.want = domain.Ref{}
 		p.reveal(want)
-		p.want = domain.Ref{} // it is not here: the page shows what it has
+		p.want = domain.Ref{}
 	}
 }
 
 func (p *Page) home() { p.open, p.came = place{}, nil }
 
-// reveal goes to a queue, an entry or a run. Before the first read it is only kept.
 func (p *Page) reveal(ref domain.Ref) {
 	if ref.ID == "" {
 		return
@@ -227,8 +263,7 @@ func (p *Page) reveal(ref domain.Ref) {
 		p.want = ref
 		return
 	}
-	p.drawn = ""
-	p.want = ref // what is not here yet comes with the next read
+	p.drawn, p.want = "", ref
 	defer func() {
 		if p.has(ref) {
 			p.want = domain.Ref{}
@@ -242,17 +277,15 @@ func (p *Page) reveal(ref domain.Ref) {
 			p.now.move(target{}, 0)
 		}
 	case onEntry:
-		e := p.data.entry(ref.ID)
-		if e.ID == "" {
-			return
+		if e := p.data.entry(ref.ID); e.ID != "" {
+			p.home()
+			p.queueID = e.StringProp("queueId")
+			if groupOf(e) == "" {
+				p.enter(place{onEntry, e.ID})
+			} else {
+				p.now.move(target{onEntry, e.ID}, 0)
+			}
 		}
-		p.home()
-		p.queueID = e.StringProp("queueId")
-		if groupOf(e) == "" { // it is over, so the list does not have it
-			p.enter(place{onEntry, e.ID})
-			return
-		}
-		p.now.move(target{onEntry, e.ID}, 0)
 	case onRun:
 		if _, ok := p.data.run(ref.ID); ok {
 			p.home()
@@ -278,8 +311,7 @@ func (p *Page) enter(to place) {
 func (p *Page) back() {
 	if n := len(p.came); n > 0 {
 		to := p.came[n-1]
-		p.came = p.came[:n-1]
-		p.open, p.drawn = to.open, ""
+		p.came, p.open, p.drawn = p.came[:n-1], to.open, ""
 		p.now.move(to.at, to.side)
 		return
 	}
@@ -287,7 +319,6 @@ func (p *Page) back() {
 	p.drawn = ""
 }
 
-// jump goes to the first stop of the next or the previous block of lines.
 func (p *Page) jump(delta int) {
 	stops := p.now.stops()
 	if len(stops) == 0 {
@@ -298,20 +329,16 @@ func (p *Page) jump(delta int) {
 		if delta < 0 {
 			step = -1
 		}
-		next := at
 		for i := at + step; i >= 0 && i < len(stops); i += step {
 			if i == 0 || stops[i].line != stops[i-1].line+1 {
-				next = i
+				at = i
 				break
 			}
 		}
-		at = next
 	}
 	p.now.pick(at)
 }
 
-// lay makes the lines again when something in them can be different, and brings the cursor in
-// sight. A key that only moves the cursor makes nothing again.
 func (p *Page) lay(s page.Snapshot) {
 	if p.w == 0 {
 		return
@@ -325,12 +352,10 @@ func (p *Page) lay(s page.Snapshot) {
 		first := func(t target) bool { return t.Kind == onEntry }
 		switch p.open.Kind {
 		case onEntry:
-			lines = v.entryLines(p.data.entry(p.open.ID))
-			first = nil
+			lines, first = v.entryLines(p.data.entry(p.open.ID)), nil
 		case onRun:
 			r, _ := p.data.run(p.open.ID)
-			lines = v.runLines(r)
-			first = v.nextKey(r)
+			lines, first = v.runLines(r), v.nextKey(r)
 		default:
 			lines = v.queueLines(p.queue())
 		}
@@ -339,6 +364,7 @@ func (p *Page) lay(s page.Snapshot) {
 		}
 		p.now.set(lines, first)
 		p.keys = p.keysHere(s)
+		p.linesGen++
 	}
 	if p.now.on() != p.belowOf || p.below == nil {
 		p.belowOf, p.below = p.now.on(), nil
@@ -346,16 +372,43 @@ func (p *Page) lay(s page.Snapshot) {
 			p.below = v.detail(p.now.on())
 		}
 	}
-	p.now.settle(p.rows())
+	p.host.Refresh(s)
+	p.host.Focus(strconv.Itoa(p.now.focusLine(p.rows())))
+	p.host.Do(page.Settle{W: p.w, H: p.h, Scrolloff: p.scrolloff}, s)
+	cur := p.host.Facts(s).Cursor
+	p.now.setView(cur.ViewTop, cur.ViewBottom)
 	p.wake = now.Add(2 * time.Second)
-	if p.data.ticking() || !p.loaded {
-		p.wake = now.Truncate(time.Second).Add(time.Second)
-	} else if _, due := v.due(p.queue()); due && p.open == (place{}) {
+	if _, due := v.due(p.queue()); p.data.ticking() || !p.loaded || due && p.open == (place{}) {
 		p.wake = now.Truncate(time.Second).Add(time.Second)
 	}
 }
 
-// keysHere are the keys that start the pipelines of this queue, and those that they started.
+func (p *Page) viewWidth() int {
+	w, _ := p.host.Size()
+	return cmp.Or(w, p.w)
+}
+
+func (p *Page) readView(page.Snapshot) declarative.Reading {
+	return declarative.Reading{Lines: p.now.declLines(p.viewWidth), Values: p.pageValues}
+}
+
+func (p *Page) pageValues() []value.Field {
+	w := p.viewWidth()
+	out := []value.Field{declarative.Flag("hasDetail", p.hasDetail()), declarative.Text("hint", p.hint())}
+	for i := range min(len(p.below), detailLines-1) {
+		out = append(out, declarative.Words(fmt.Sprintf("d%d", i), sliceWords(placedCells(p.below[i].Cells, w), 0, w, false)...))
+	}
+	return out
+}
+
+func (p *Page) drawDots(at declarative.Place) {
+	if at.Snapshot != nil {
+		if rec := p.Facts(at.Snapshot).Focused; rec.ID != "" {
+			page.DrawInlineDots(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, 1, rec, at.Canvas.Palette.Bg, at.Canvas.Palette, at.Snapshot)
+		}
+	}
+}
+
 func (p *Page) keysHere(s page.Snapshot) []startKey {
 	q := p.queue()
 	pipes := []string{q.StringProp("runPipelineId")}
@@ -381,32 +434,6 @@ func (p *Page) rows() int {
 	return max(1, rows)
 }
 
-func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
-	a, pal := c.Area, c.Palette
-	c.Screen.FillRect(a, ' ', pal.Text, pal.Bg, 0)
-	if a.W < 30 || a.H < 6 {
-		c.Screen.DrawTruncated(a.X, a.Y, a.W, "Queues needs more room", pal.Muted, pal.Bg, 0)
-		return
-	}
-	if s != nil {
-		if rec := p.Facts(s).Focused; rec.ID != "" {
-			page.DrawInlineDots(c.Screen, a.X+margin, a.Y, a.W-2*margin, 1, rec, pal.Bg, pal, s)
-		}
-	}
-	rows := p.rows()
-	c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: a.X, Y: a.Y + 1, W: a.W, H: rows}, Scope: "page", Kind: "region", ID: "list"})
-	p.now.draw(c, render.Rect{X: a.X, Y: a.Y + 1, W: a.W, H: rows})
-	if p.hasDetail() {
-		y := a.Y + 1 + rows
-		drawLine(c, a.X, y, a.W, line{Rule: true}, false, spot{})
-		for i, l := range p.below[:min(len(p.below), detailLines-1)] {
-			drawLine(c, a.X, y+1+i, a.W, l, false, spot{})
-		}
-	}
-	c.Screen.DrawTruncated(a.X+margin, a.Y+a.H-1, a.W-2*margin, p.hint(), pal.Muted, pal.Bg, vt.Attr(0))
-}
-
-// hint names the keys that do something here now.
 func (p *Page) hint() string {
 	var out []string
 	switch p.now.on().Kind {
@@ -448,6 +475,5 @@ func (p *Page) hint() string {
 	for _, k := range p.keys {
 		out = append(out, k.key+" "+k.label)
 	}
-	out = append(out, "e steps")
-	return strings.Join(out, " · ")
+	return strings.Join(append(out, "e steps"), " · ")
 }
