@@ -363,8 +363,8 @@ func (d *Dropdown) command(name string, s page.Snapshot) []page.Effect {
 	switch name {
 	case "normal":
 		d.insertMode = false
-		d.buf.ClampNormal()
 	case "insert":
+		d.buf.ApplyReadline("end")
 		d.insertMode = true
 	case "reset":
 		d.rows.Reset()

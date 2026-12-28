@@ -62,9 +62,13 @@ func (u *uiState) paletteText() (text string, typing bool) {
 	return u.overlayBuf.String(), u.overlayInsert
 }
 
+func (u *uiState) enterPaletteText() {
+	u.overlayBuf.ApplyReadline("end")
+	u.overlayInsert = true
+}
+
 func (u *uiState) leavePaletteText() {
 	u.overlayInsert = false
-	u.overlayBuf.ClampNormal()
 }
 
 func (u *uiState) leaveSearch() { u.searchEditing = false }

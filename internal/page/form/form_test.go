@@ -660,3 +660,36 @@ func TestEveryFieldInViewHasItsInputAndNoSpareLine(t *testing.T) {
 		}
 	}
 }
+
+func TestDropdownFilterEnterPutsCaretAtEndForEveryKey(t *testing.T) {
+	items := []picker.Item{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}
+	spec := DropdownSpec(DropdownAsk{Title: "Options", Items: items})
+	press := func(dd *Dropdown, mode, key string) {
+		for _, k := range spec.Keys {
+			if k.Name == key && k.Mode == mode {
+				dd.Do(k.Intent, nil)
+			}
+		}
+	}
+	for _, key := range []string{"i", "a", "/"} {
+		for _, leave := range []string{"esc", "enter"} {
+			dd := spec.New().(*Dropdown)
+			for _, r := range "alp" {
+				dd.Do(page.Type{Rune: r}, nil)
+			}
+			press(dd, "insert", leave)
+			if dd.Facts(nil).Editing {
+				t.Fatalf("leave=%s: expected normal mode", leave)
+			}
+			press(dd, "normal", key)
+			f := dd.Facts(nil)
+			if !f.Editing || f.Caret != len("alp") {
+				t.Fatalf("leave=%s key=%s: editing=%v caret=%d, want true and %d", leave, key, f.Editing, f.Caret, len("alp"))
+			}
+			dd.Do(page.Type{Rune: 'h'}, nil)
+			if got := dd.Facts(nil).EditText; got != "alph" {
+				t.Fatalf("leave=%s key=%s: typing after re-enter gave %q, want %q", leave, key, got, "alph")
+			}
+		}
+	}
+}

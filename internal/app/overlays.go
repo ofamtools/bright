@@ -459,7 +459,7 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 		}
 		switch k.Name {
 		case "i", "a", "A", "/":
-			a.ui.setOverlayInsert(true)
+			a.ui.enterPaletteText()
 		case "q":
 			a.ui.closeToOverlayUnder()
 		}

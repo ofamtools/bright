@@ -124,11 +124,8 @@ func keys(rowKeys []RowKey) []page.Key {
 			page.Key{Name: "alt+n", Mode: mode, When: "canCreate", Intent: cmd("create")},
 		)
 	}
-	for _, name := range []string{"i", "a"} {
+	for _, name := range []string{"i", "a", "A", "/"} {
 		rows = append(rows, page.Key{Name: name, Mode: "normal", Intent: cmd("insert")})
-	}
-	for _, name := range []string{"A", "/"} {
-		rows = append(rows, page.Key{Name: name, Mode: "normal", Intent: cmd("insert_end")})
 	}
 	for _, k := range rowKeys {
 		rows = append(rows, page.Key{Name: k.Key, Mode: "normal", Intent: page.Command{Name: "row_key", Arg: k.Name}})
@@ -346,11 +343,8 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 	switch name {
 	case "normal":
 		p.insert = false
-		p.buf.ClampNormal()
 		p.settleViewport(len(p.filtered(s)))
 	case "insert":
-		p.insert = true
-	case "insert_end": // leaving the filter puts the caret on its last character
 		p.buf.ApplyReadline("end")
 		p.insert = true
 	case "reset":
