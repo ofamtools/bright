@@ -1,5 +1,63 @@
 [
 {
+  "version": "v0.3.192",
+  "date": "2026-12-28",
+  "summary": "Action history & picker, Project Review & dedup, nightly pane archive, OSC 8 links, inline picker CRUD, contextual form rules, Picker picker, audio transcription, dispatched subtask accordions, dir scopes, dots by type, and By pane perf",
+  "changes": [
+    {
+      "text": "Inspect, replay, or promote recent actions in [[Recent Actions]] (`alt+r` / `history.pick`), jump to any picker via [[Picker Picker]] (`picker.pick`), and create/edit records inline from any record picker",
+      "where": "Press `alt+r` or open any record picker from Tasks ({page:tasks})",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "alt+r",
+          "does": "opens the Recent Actions picker ordered newest-first"
+        },
+        {
+          "key": "enter",
+          "does": "replays or inspects the selected action invocation"
+        }
+      ],
+      "expect": "Recent actions replay or promote cleanly, `picker.pick` lists all pickers, and inline create/edit returns straight to the picker",
+      "feature": "Pickers & history"
+    },
+    {
+      "text": "Review deduplicated project context with hash/regex/glob ignore rules on [[Project Review]] (`project.open_review`) and transcribe audio/video files with `file.transcribe`",
+      "where": "Data ({page:data}) via `project.open_review` or `file.transcribe`",
+      "open": "data",
+      "look": "Project Review page with content-hash dedup/ignore rules and Dictation Bank transcripts linked to their source files",
+      "expect": "Duplicate captures reuse existing records, ignored patterns stay hidden, and transcribed files link automatically",
+      "feature": "Project review & audio"
+    },
+    {
+      "text": "Archive finished panes nightly (`pane.archive_done`), generate [[Daily Sessions]] reports (`report.daily_sessions`) on daily `atTime` schedules, and auto-relate MCP/CLI artifacts with dispatched subtask accordions (`ui.collapse_dispatched_subtasks`)",
+      "where": "Pipelines ({page:pipelines}) and Tasks ({page:tasks})",
+      "open": "pipelines",
+      "look": "Daily `atTime` schedules, `daily-sessions-YYYY-MM-DD` report pages, and folded dispatched subtask accordions",
+      "expect": "Finished panes archive safely with session pointers, agent artifacts auto-link to caller pane/projects, and dispatched subtasks collapse cleanly",
+      "setting": "ui.collapse_dispatched_subtasks",
+      "feature": "Panes & accordions"
+    },
+    {
+      "text": "Show form fields conditionally via `fieldVisibility` rules with an inline rule editor",
+      "where": "Config ({page:config}) or record forms",
+      "open": "config",
+      "look": "Contextual field indicators and the nested `Shown when` rule editor picker",
+      "expect": "Form fields appear only when their rule groups match the current record values",
+      "feature": "Contextual forms"
+    },
+    {
+      "text": "Render OSC 8 terminal hyperlinks end-to-end, default Agents dock to all active panes, add Dir file-picker scopes (`file.pick --scope pick`), break detail dots out by type fewest-first, and eliminate idle rebuild lag on By pane",
+      "where": "Agents ({page:agents}) and By pane ({page:bypane})",
+      "open": "agents",
+      "look": "Clickable OSC 8 links in panes/copy mode/Markdown, all active panes in dock, directory scope chips, by-type dot strips, and cached idle frames",
+      "expect": "Faster By pane rendering, clearer by-type dots, directory-scoped file picking, and full OSC 8 link support",
+      "feature": "Agents, links & perf"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.191",
   "date": "2026-12-28",
   "summary": "[[Filter Cursor at End]] keeps the cursor after the last letter when re-entering filter mode in pickers, dropdowns, and palettes",

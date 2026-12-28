@@ -1,4 +1,46 @@
 [
+{"version":"v0.3.192","since":"v0.3.191",
+"keys":[
+{"what":"new","now":{"id":"spec.history.pick","title":"recent actions","action":"history.pick","key":"alt+r","mode":"normal"}}
+],
+"settings":[
+{"what":"new","now":{"id":"history.include_navigation","title":"Include Navigation in Action History","value":false}}
+,{"what":"new","now":{"id":"history.max_entries","title":"Max Action History Entries","value":1000}}
+,{"what":"new","now":{"id":"history.track_actions","title":"Track Action History","value":true}}
+,{"what":"new","now":{"id":"panes.nightly_archive_enabled","title":"Nightly Pane Auto-Archive","value":true}}
+,{"what":"new","now":{"id":"panes.nightly_archive_idle_minutes","title":"Nightly Archive Idle Minutes","value":30}}
+,{"what":"new","now":{"id":"panes.nightly_archive_include_shells","title":"Nightly Archive Include Shells","value":false}}
+,{"what":"new","now":{"id":"panes.nightly_archive_keep_pinned","title":"Nightly Archive Keep Pinned Panes","value":true}}
+,{"what":"new","now":{"id":"panes.nightly_archive_time","title":"Nightly Archive Time (HH:MM)","value":"04:00"}}
+,{"what":"new","now":{"id":"panes.nightly_daily_report","title":"Nightly Daily Sessions Report","value":true}}
+,{"what":"new","now":{"id":"signals.content_hash_dedup","title":"Content-Hash Deduplication","value":true}}
+,{"what":"new","now":{"id":"signals.ignore_rules_enabled","title":"Capture Ignore Rules","value":true}}
+,{"what":"new","now":{"id":"ui.agents_dock_scope","title":"Agents Dock Scope","value":"all_active"}}
+,{"what":"new","now":{"id":"ui.collapse_dispatched_subtasks","title":"Collapse Dispatched Subtasks Behind Accordions","value":true}}
+,{"what":"new","now":{"id":"ui.contextual_form_fields","title":"Fields That Fit","value":true}}
+,{"what":"new","now":{"id":"ui.dot_layout","title":"Dot Strip Layout","value":"by_type"}}
+,{"what":"new","now":{"id":"ui.dot_order","title":"Dot Strip Order","value":"qty_asc"}}
+,{"what":"new","now":{"id":"ui.picker_inline_crud","title":"Pickers: New and Edit in the List","value":true}}
+,{"what":"new","now":{"id":"ui.project_review_page","title":"Project Show & Review Page","value":true}}
+,{"what":"new","now":{"id":"ui.terminal_links","title":"Terminal Links (OSC 8)","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"file.transcribe","title":"Transcribe audio or video"}}
+,{"what":"new","now":{"id":"history.list","title":"List recent actions"}}
+,{"what":"new","now":{"id":"history.pick","title":"Pick recent action to replay","key":"alt+r"}}
+,{"what":"new","now":{"id":"history.replay","title":"Replay recent action"}}
+,{"what":"new","now":{"id":"history.save_verb","title":"Save history as verb"}}
+,{"what":"new","now":{"id":"ignore_rule.create","title":"Create ignore rule"}}
+,{"what":"new","now":{"id":"ignore_rule.list","title":"List ignore rules"}}
+,{"what":"new","now":{"id":"pane.archive_done","title":"Archive done panes & generate daily report"}}
+,{"what":"new","now":{"id":"picker.pick","title":"Pick a picker"}}
+,{"what":"new","now":{"id":"project.open_review","title":"Open Project Show & Review"}}
+,{"what":"new","now":{"id":"project.review_item","title":"Review project item"}}
+,{"what":"new","now":{"id":"report.daily_sessions","title":"Generate daily sessions report"}}
+],
+"nouns":[
+{"what":"new","now":{"id":"ignore_rule","title":"Ignore Rules"}}
+]},
 {"version":"v0.3.191","since":"v0.3.190"},
 {"version":"v0.3.190","since":"v0.3.189",
 "keys":[
