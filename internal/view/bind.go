@@ -11,6 +11,7 @@ import (
 	"bright/internal/keymap"
 	"bright/internal/page"
 	"bright/internal/page/refpill"
+	"bright/internal/view/chip"
 )
 
 // item is what a node is drawing right now: a record, and what an `each` said about it.
@@ -45,6 +46,13 @@ type binder struct {
 	using       []string
 	builtinOnly bool
 	err         error
+	chips       chip.Collector
+}
+
+func (b *binder) setRow(sec, row int)       { b.chips.SetRow(sec, row) }
+func (b *binder) boundActions() []chip.Item { return b.chips.Items() }
+func (b *binder) addAction(show, label string, a action) chip.Ref {
+	return b.chips.Add(show, label, a.id, a.args)
 }
 
 func newBinder(src Source, facts domain.Facts, rec domain.Record, builtinOnly bool) *binder {
@@ -188,6 +196,8 @@ func (b *binder) path(p string, it item) string {
 			return b.releaseShort(it.rec)
 		case "nearby":
 			return strconv.Itoa(len(b.graphOf(it.rec).Indirect))
+		case "actionBadges":
+			return chip.Flag(b.src.Flag("ui.action_badges", true))
 		}
 		return ""
 	}

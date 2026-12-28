@@ -14,7 +14,6 @@ import (
 
 	"bright/internal/catalog"
 	"bright/internal/domain"
-	"bright/internal/page/picker"
 	"bright/internal/render"
 )
 
@@ -72,28 +71,6 @@ func RelativeTime(t, now time.Time) string {
 	default:
 		return t.Local().Format("Jan 2")
 	}
-}
-
-func PickerItems(entries []domain.ActionHistoryEntry, titleOf func(actionID string) string) []picker.Item {
-	now, items := time.Now(), make([]picker.Item, 0, len(entries))
-	for _, e := range entries {
-		icon, color := "✓", "emerald"
-		if e.Status != "ok" {
-			icon, color = "✗", "rose"
-		}
-		label := e.ActionID
-		if titleOf != nil {
-			label = cmp.Or(strings.TrimSpace(titleOf(e.ActionID)), e.ActionID)
-		}
-		detail := e.ActionID
-		if summary := FormatArgSummary(e.ArgsJSON); summary != "" {
-			detail += " · " + summary
-		} else if e.Message != "" {
-			detail += " · " + render.Truncate(e.Message, 56)
-		}
-		items = append(items, picker.Item{ID: e.ID, Label: icon + " " + label, Badge: RelativeTime(e.RanAt, now), Detail: detail, Color: color})
-	}
-	return items
 }
 
 func ResolveReplay(ctx context.Context, st Store, args map[string]any) (domain.ActionHistoryEntry, map[string]any, error) {

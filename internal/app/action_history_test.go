@@ -19,7 +19,7 @@ func TestReplayOfWhatTheWindowDoesItself(t *testing.T) {
 	}
 	replay := func(id string) {
 		t.Helper()
-		if _, err := u.a.replayHistoryEntry(map[string]any{"id": id}, "picker"); err != nil {
+		if _, err := u.a.history().Replay(map[string]any{"id": id}, "picker"); err != nil {
 			t.Fatal(err)
 		}
 	}

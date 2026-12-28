@@ -121,7 +121,7 @@ func TestActionHistoryOrderWithinOneSecond(t *testing.T) {
 	}
 }
 
-func TestHistoryActionsReplaySaveVerbAndPickerItems(t *testing.T) {
+func TestHistoryActionsReplayAndSaveVerb(t *testing.T) {
 	ctx := context.Background()
 	st, disp := openTestDispatcher(t)
 
@@ -171,13 +171,6 @@ func TestHistoryActionsReplaySaveVerbAndPickerItems(t *testing.T) {
 	bindRec, err := st.Get(ctx, domain.Ref{Kind: "binding", ID: "bind.verb.verb_quick_original"})
 	if err != nil || bindRec.StringProp("key") != "g 0" || bindRec.StringProp("action") != "verb.quick_original" {
 		t.Fatalf("expected saved binding record, got %+v (%v)", bindRec, err)
-	}
-
-	// PickerItems formats clean key=val summaries without raw JSON braces.
-	entries, _ := st.ListActionHistory(ctx, "", 5)
-	items := actionhistory.PickerItems(entries, func(id string) string { return "Create task" })
-	if len(items) == 0 || !strings.HasPrefix(items[0].Label, "✓ ") || strings.Contains(items[0].Detail, "{") {
-		t.Fatalf("unexpected picker item: %+v", items)
 	}
 
 	// ClearActionHistory empties the table.

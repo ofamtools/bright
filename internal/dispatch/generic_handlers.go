@@ -208,6 +208,7 @@ var uiPassthroughActions = map[string]string{
 	"task.open_list":            "",
 	"task.leave_list":           "",
 	"checklist_item.fold":       "",
+	"checklist.new_modal":       "",
 	"task.hub_compose":          "",
 	"task.hub_pick_target":      "",
 	"task.hub_cycle_view":       "",

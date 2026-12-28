@@ -239,9 +239,8 @@ func (d *Dispatcher) execute(ctx context.Context, actionID string, args map[stri
 }
 
 func (d *Dispatcher) dispatchHistory(ctx context.Context, id string, args map[string]any) (Result, error) {
-	return actionhistory.Handle(ctx, d.store, d.catalog, id, args, d.execute, func(id, m string, v, x any) Result {
-		return Result{ActionID: id, Message: m, Data: v, Done: x}
-	})
+	wrap := func(id, m string, v, x any) Result { return Result{ActionID: id, Message: m, Data: v, Done: x} }
+	return actionhistory.Handle(ctx, d.store, d.catalog, id, args, d.execute, wrap)
 }
 
 // perform runs an action whose parameters are complete and looked up.

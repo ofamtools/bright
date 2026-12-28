@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"bright/internal/actionhistory"
+	"bright/internal/actionhistory/recent"
 	"bright/internal/dispatch"
 	"bright/internal/domain"
 	"bright/internal/page"
@@ -21,7 +22,7 @@ import (
 )
 
 func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
-	if a.sideTabTakes(actionID, staticArgs) || a.runInWindow(actionID, staticArgs, "tui") {
+	if a.sideTabTakes(actionID, staticArgs) || a.history().RunLocal(actionID, staticArgs, "tui") {
 		return
 	}
 	rec, ok := a.focusedRecord()
@@ -131,7 +132,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		_, _ = a.SpawnCompanionPane(true)
 		return
 	case "record.show":
-		if !a.runInWindow(actionID, args, "tui") {
+		if !a.history().RunLocal(actionID, args, "tui") {
 			a.ui.setStatus("No focused record to show", true)
 		}
 		return
@@ -139,7 +140,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		a.onPlaces(actionID, args, rec)
 		return
 
-	case "view.open":
+	case "view.open", "checklist.new_modal":
 		args = staticArgs // not the focused record: it is about what draws that
 
 	case "view.use":
@@ -679,7 +680,7 @@ func (a *App) runAction(actionID string, args map[string]any) error {
 
 func (a *App) runActionWithSurface(actionID string, args map[string]any, surface string) error {
 	if handled, err := a.HandleSafePaneArchive(actionID, args); handled {
-		a.recordLocalAction(actionID, args, surface, err)
+		a.history().Record(actionID, args, surface, err)
 		return err
 	}
 	if td := a.activeTodayFilterDate(); td != "" {
@@ -828,22 +829,19 @@ func (a *App) scanUserPromptText(paneID, taskID, text string) {
 	a.signals.ScanUserPrompt(context.Background(), strings.TrimSpace(paneID), strings.TrimSpace(taskID), text)
 }
 
-// runInWindow runs and records what only the window can do: the dispatcher answers it and shows nothing.
-func (a *App) runInWindow(actionID string, args map[string]any, surface string) bool {
-	ref := domain.Ref{Kind: domain.FormatValue(args["kind"]), ID: domain.FormatValue(args["id"])}
-	if actionID == "record.show" && ref.Kind != "" && ref.ID != "" {
-		a.openRecordShowWithView(ref, domain.FormatValue(args["view"]))
-	} else if !a.hubAction(actionID, args) {
-		return false
-	}
-	a.recordLocalAction(actionID, args, surface, nil)
-	return true
+func (a *App) history() recent.Actions {
+	return recent.New(a.store, recent.Window{
+		Open: a.openPicker, Status: a.ui.setStatus, Local: a.doInWindow, Run: a.runActionWithSurface,
+		TitleOf: func(id string) string { sp, _ := a.actionSpec(id); return sp.Title },
+		PaneID:  a.ui.attachedPane, ProjectID: a.ui.activeProjectID, Focused: a.focusedRecord,
+	})
 }
 
-func (a *App) recordLocalAction(actionID string, args map[string]any, surface string, err error) {
-	taskID := ""
-	if rec, ok := a.focusedRecord(); ok && rec.Kind == "task" {
-		taskID = rec.ID
+func (a *App) doInWindow(actionID string, args map[string]any) bool {
+	ref := domain.Ref{Kind: domain.FormatValue(args["kind"]), ID: domain.FormatValue(args["id"])}
+	if actionID != "record.show" || ref.Kind == "" || ref.ID == "" {
+		return a.hubAction(actionID, args)
 	}
-	actionhistory.RecordCall(context.Background(), a.store, actionID, args, surface, err, "", time.Time{}, a.ui.attachedPane(), taskID, a.ui.activeProjectID())
+	a.openRecordShowWithView(ref, domain.FormatValue(args["view"]))
+	return true
 }
