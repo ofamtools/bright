@@ -1,5 +1,21 @@
 [
 {
+  "version": "v0.3.180",
+  "date": "2026-12-27",
+  "summary": "[[Shared Git Runner]] switches Bright onto the published `o-gitkit` library and removes `internal/gitkit`",
+  "changes": [
+    {
+      "text": "[[Shared Git Runner]] runs Bright's git tracking, worktree actions, and pipeline git hooks on the published `o-gitkit` library instead of `internal/gitkit`",
+      "where": "Worktrees ({page:worktrees}), Dirty ({page:dirty}), Repos ({page:repos}), Branches ({page:branches}), and Pipelines ({page:pipelines})",
+      "open": "worktrees",
+      "look": "Browse Worktrees ({page:worktrees}), Dirty ({page:dirty}), Repos ({page:repos}), and Branches ({page:branches}) to inspect diffs, file lists, and worktree actions, or run a pipeline step on Pipelines ({page:pipelines}).",
+      "expect": "Git status, diffs, unmerged commits, worktree cleanup backups, and pipeline git hooks work the same as before while sharing `o-gitkit` with `o-git`.",
+      "feature": "Git"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.179",
   "date": "2026-12-27",
   "summary": "[[Declarative TUI Views]] for Queues, What's new, Audio, By pane, Worktrees, Repos, Dirty, and Show, with click, resume, and worktree-jump fixes",
