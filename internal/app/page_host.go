@@ -171,6 +171,9 @@ func (h *pageHost) modal(kind overlayKind) (page.Page, bool) {
 // drawInstead sets which page takes the place of another one.
 func (h *pageHost) drawInstead(standIn func(pageID) pageID) { h.standIn = standIn }
 
+// spec is what the page that is drawn under this ID was registered with.
+func (h *pageHost) spec(id pageID) page.Spec { return h.specs[h.standIn(id)] }
+
 func (h *pageHost) keysFirst(id pageID) bool { return h.first[h.standIn(id)] }
 
 // key finds the page's own key whose guard holds.

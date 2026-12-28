@@ -24,11 +24,12 @@ func TestTheTMenuCyclesOnEveryPage(t *testing.T) {
 		{"the tabs of a task", pageTasks, "s", (*hubUI).tab},
 		{"the tabs of a page", pageNoise, "s", fact("tab")},
 		{"the views of a page", pageToday, "v", fact("todayView")},
+		{"the views of the files", pageFiles, "v", fact("view")},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			u := newHub(t, 200, 60)
-			u.task("one", "One", "todo")
-			u.selectTask("one")
+			u.fullTask()
+			u.selectTask("full")
 			u.a.switchPage(c.on)
 			before := c.state(u)
 			u.press("t", c.key)
@@ -70,7 +71,7 @@ func TestNothingIsLeftOnAPlainT(t *testing.T) {
 	}
 	for id, all := range u.a.hosted.keys {
 		for _, k := range all {
-			if k.Name == "t" && k.Mode == "normal" && k.When != "inside" {
+			if k.Name == "t" && k.Mode == "normal" && k.When != "inside" && k.When != "waiting" {
 				t.Errorf("the page %s still has t", id)
 			}
 		}

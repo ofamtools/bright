@@ -27,7 +27,7 @@ func (a *App) cycleAction(id string, step int) (dispatch.Result, bool, error) {
 	guards := a.ui.keyGuards()
 	maps.Copy(guards, f.Extra)
 	holds := func(when string) bool { return keymap.EvalWhen(when, domain.Facts{Extra: guards}) }
-	in := cycles.Next(a.hosted.specs[a.hosted.standIn(a.ui.currentPage())], of, step, holds)
+	in := cycles.Next(a.hosted.spec(a.ui.currentPage()), of, step, holds)
 	if in == nil {
 		return dispatch.Result{Message: none}, true, nil
 	}
