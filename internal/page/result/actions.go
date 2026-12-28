@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"bright/internal/domain"
@@ -45,7 +46,9 @@ func (p *Page) pick(command string) []page.Effect {
 			return []page.Effect{page.Status{Text: "This row is no record · enter shows all of it"}}
 		}
 		p.choice.toggle(r.ref())
-		p.rows.Move(1, len(p.shown))
+		if i, ok := p.host.Current(); ok && i+1 < len(p.shown) {
+			p.host.Focus(strconv.Itoa(p.shown[i+1]))
+		}
 	case "select-all":
 		for _, at := range p.shown {
 			if r := p.body.at(at); r.isRecord() {

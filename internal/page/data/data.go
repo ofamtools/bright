@@ -9,6 +9,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/declarative"
 	"bright/internal/page/grid"
 	"bright/internal/page/list"
 	"bright/internal/page/searchbox"
@@ -21,13 +22,16 @@ const (
 )
 
 type Page struct {
-	nouns      list.List
-	rows       list.List
-	nounsFocus bool
-	nounChosen bool
-	search     *searchbox.Box
-	viewMode   map[string]string // per-noun view override: "tree" or "table"
-	collapsed  map[string]bool   // folded tree nodes by Ref().String()
+	host, queryHost *declarative.Host
+	rows            list.List
+	nounsFocus      bool
+	nounChosen      bool
+	search          *searchbox.Box
+	viewMode        map[string]string // per-noun view override: "tree" or "table"
+	collapsed       map[string]bool   // folded tree nodes by Ref().String()
+	lastW, lastH    int
+	live            bool
+	ruler           *render.Screen
 
 	scopeOverride string                     // "", "cell", "row", or "column"
 	colIdx        int                        // focused column index in active column list
@@ -55,22 +59,7 @@ type Page struct {
 // Spec registers the page.
 func Spec() page.Spec {
 	return page.Spec{
-		New: func() page.Page {
-			return &Page{
-				nounsFocus:   true,
-				search:       searchbox.New(),
-				viewMode:     map[string]string{},
-				collapsed:    map[string]bool{},
-				expandedCols: map[string]map[string]bool{},
-				customWidths: map[string]map[string]int{},
-				allCols:      map[string]bool{},
-				sortCol:      map[string]string{},
-				sortDir:      map[string]int{},
-				conditions:   map[string][]domain.QueryCondition{},
-				matchMode:    map[string]string{},
-				savedQuery:   map[string]string{},
-			}
-		},
+		New: func() page.Page { return newPage() },
 		Keys: []page.Key{
 			{Name: "tab", Mode: "normal", When: "focus==nouns", EndsCount: true, Intent: page.Command{Name: "table"}},
 			{Name: "tab", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "nouns"}},
@@ -214,6 +203,7 @@ func (p *Page) visibleRowCount(h int) int {
 }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
+	p.syncNouns(s)
 	rows, _, mode, hasTree := p.displayRows(s)
 	cols := p.activeColumns(s, rows)
 	ci := p.activeColIndex(cols)
@@ -264,12 +254,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		extra["hasTree"] = "true"
 	}
 	if p.nounsFocus {
-		n := len(kinds(s))
-		vt, vb := p.nouns.ViewRange(n)
-		f.Cursor = page.Cursor{
-			At: p.nouns.At(n), Size: n, Chrome: 4, RowHeight: 1,
-			ViewTop: vt, ViewBottom: vb, HasViewport: true,
-		}
+		c := p.host.Facts(s).Cursor
+		c.InHistory = false
+		f.Cursor = c
 		extra["focus"] = "nouns"
 	} else {
 		vt, vb := p.rows.ViewRange(len(rows))
@@ -284,15 +271,21 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 }
 
 func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
+	p.syncNouns(s)
+	return p.host.Do(in, s)
+}
+
+func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 	switch in := in.(type) {
 	case page.Command:
-		return p.command(in, s)
+		return p.command(in, s), true
 	case page.Select:
 		if p.nounsFocus {
 			p.selectNoun(in.Index, s)
 		} else {
 			p.rows.Select(in.Index, len(p.records(s)))
 		}
+		return nil, true
 	case page.JumpRoot:
 		if !p.nounsFocus {
 			_, tr, mode, _ := p.displayRows(s)
@@ -304,36 +297,42 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 				p.rows.Select(next, len(tr))
 			}
 		}
+		return nil, true
 	case page.Show:
 		rows := p.records(s)
 		if i := slices.IndexFunc(rows, func(r domain.Record) bool { return r.Ref() == in.Record.Ref() }); i >= 0 {
 			p.rows.Select(i, len(rows))
 		}
+		return nil, true
 	case page.Column:
 		p.moveColumn(in.Step, s)
+		return nil, true
 	case page.Window:
-		if in.Vertical {
-			return nil
+		if !in.Vertical {
+			p.nounsFocus = in.Step < 0
 		}
-		p.nounsFocus = in.Step < 0
+		return nil, true
 	case page.Click:
-		return p.click(in, s)
+		return p.click(in, s), true
 	case page.Wheel:
 		p.wheel(in, s)
+		return nil, true
 	case page.Search:
 		if p.search.Do(in) {
 			p.rows.Reset()
 		}
+		return nil, true
 	case page.Settle:
+		p.lastW, p.lastH = in.W, in.H
 		if _, tableW, ok := split(in.W, in.H); ok {
-			p.nouns.SettleWithScrolloff(len(kinds(s)), max(1, in.H-nounsTop-1), in.Scrolloff)
 			rows := p.records(s)
 			p.rows.SettleWithScrolloff(len(rows), p.visibleRowCount(in.H), in.Scrolloff)
 			p.lastBodyW = max(10, tableW-1-render.StarGutterWidth)
 			p.settleColumns(s, rows)
 		}
+		return nil, false
 	}
-	return nil
+	return nil, true
 }
 
 func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
@@ -353,11 +352,16 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 		}
 		curKind := p.kind(s)
 		next := grid.Clamp(in.Index, 0, len(all)-1)
+		if in.ID != "" {
+			if idx := slices.Index(all, in.ID); idx >= 0 {
+				next = idx
+			}
+		}
 		if all[next] != curKind {
 			p.selectNoun(next, s)
 		} else {
 			p.nounChosen = true
-			p.nouns.Select(next, len(all))
+			p.host.Focus(all[next])
 		}
 	case "row", "cell":
 		p.nounsFocus = false
@@ -390,7 +394,7 @@ func (p *Page) wheel(in page.Wheel, s page.Snapshot) {
 		if len(all) == 0 {
 			return
 		}
-		cur := p.nouns.At(len(all))
+		cur, _ := p.host.Current()
 		next := grid.Clamp(cur+step, 0, len(all)-1)
 		if next != cur {
 			p.selectNoun(next, s)
@@ -868,7 +872,8 @@ func (p *Page) cycleSort(s page.Snapshot) []page.Effect {
 
 func (p *Page) selectNoun(index int, s page.Snapshot) {
 	p.nounChosen = true
-	p.nouns.Select(index, len(kinds(s)))
+	all := kinds(s)
+	p.host.Focus(all[grid.Clamp(index, 0, len(all)-1)])
 	p.rows.Reset()
 	p.colIdx = 0
 	p.colOffset = 0
@@ -877,20 +882,11 @@ func (p *Page) selectNoun(index int, s page.Snapshot) {
 	p.pendingClearToken = ""
 }
 
-// kind is the selected noun. Before the user chooses a noun explicitly, if index 0
-// has no records, default to the first non-empty noun so opening Data lands on live data.
+// kind is the selected noun.
 func (p *Page) kind(s page.Snapshot) string {
 	all := kinds(s)
-	if !p.nounChosen && p.nouns.At(len(all)) == 0 && len(all) > 1 && s.Count(all[0]) == 0 {
-		for i, k := range all {
-			if s.Count(k) > 0 {
-				p.nouns.Select(i, len(all))
-				p.nounChosen = true
-				return k
-			}
-		}
-	}
-	return all[p.nouns.At(len(all))]
+	at, _ := p.host.Current()
+	return all[grid.Clamp(at, 0, len(all)-1)]
 }
 
 // isScopeExemptNoun reports whether kind is a config/meta noun that must stay

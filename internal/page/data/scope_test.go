@@ -158,7 +158,19 @@ func TestDataSettleWiresScrolloffToNounsAndRows(t *testing.T) {
 	s, p := world{n: 50}, Spec().New()
 	p.Do(page.Settle{W: 100, H: 20, Scrolloff: 3}, s)
 	dp := p.(*Page)
-	if dp.nouns.Scrolloff() != 3 || dp.rows.Scrolloff() != 3 {
-		t.Fatalf("expected nouns & rows scrolloff=3, got nouns=%d rows=%d", dp.nouns.Scrolloff(), dp.rows.Scrolloff())
+	if dp.rows.Scrolloff() != 3 {
+		t.Fatalf("expected rows scrolloff=3, got %d", dp.rows.Scrolloff())
+	}
+	// Verify nouns host honors scrolloff=3: with Scrolloff=0, cursor 4 fits on page 0 (ViewTop=0);
+	// with Scrolloff=3, ViewTop shifts down to preserve margin below cursor 4.
+	emptySchemas := treeWorld{recs: map[string][]domain.Record{}}
+	pNoMargin, pMargin := Spec().New(), Spec().New()
+	pNoMargin.Do(page.Select{Index: 4}, emptySchemas)
+	pNoMargin.Do(page.Settle{W: 80, H: 10, Scrolloff: 0}, emptySchemas)
+	pMargin.Do(page.Select{Index: 4}, emptySchemas)
+	pMargin.Do(page.Settle{W: 80, H: 10, Scrolloff: 3}, emptySchemas)
+	if pNoMargin.Facts(emptySchemas).Cursor.ViewTop != 0 || pMargin.Facts(emptySchemas).Cursor.ViewTop == 0 {
+		t.Fatalf("expected nouns scrolloff=3 to shift ViewTop above 0, got noMargin=%d margin=%d",
+			pNoMargin.Facts(emptySchemas).Cursor.ViewTop, pMargin.Facts(emptySchemas).Cursor.ViewTop)
 	}
 }
