@@ -30,7 +30,10 @@ func TestPickerCreatesThroughTheRecordForm(t *testing.T) {
 func TestPickerEditReturnsToTheList(t *testing.T) {
 	h := newUI(t)
 	h.a.openPicker("Pick a task", "", h.a.taskPickerItems(false), nil)
-	h.press("esc", "e")
+	if h.a.ui.overlayInsert {
+		h.press("esc")
+	}
+	h.press("e")
 	h.wantForm()
 	h.press("esc")
 	if h.a.ui.overlay != overlayPicker {
@@ -43,7 +46,10 @@ func TestPickerInlineCrudOff(t *testing.T) {
 	h.setSetting(flow.Setting, false)
 	h.a.openPicker("Pick a task", "", h.a.taskPickerItems(false), nil)
 	before := h.st.Epoch()
-	h.press("esc", "n", "e")
+	if h.a.ui.overlayInsert {
+		h.press("esc")
+	}
+	h.press("n", "e")
 	if h.a.ui.overlay != overlayPicker || h.st.Epoch() != before {
 		t.Fatalf("overlay %q: off, n and e do nothing", h.a.ui.overlay)
 	}

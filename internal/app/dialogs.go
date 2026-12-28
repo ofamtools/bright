@@ -31,6 +31,18 @@ func (d dialog) keys() []page.Key  { return d.keyRows }
 func (d dialog) keysFirst() bool   { return d.first }
 func (d dialog) answer() func(any) { return d.onResult }
 
+// withSaved is the dialog with what follows once its form has saved.
+func (d dialog) withSaved(after func()) dialog {
+	d.saved = after
+	return d
+}
+
+func (d dialog) runSaved() {
+	if d.saved != nil {
+		d.saved()
+	}
+}
+
 // dialogStack is the open dialogs. ui.overlay says whether the last one shows: a stack left
 // behind by another overlay is dropped when the next dialog opens.
 type dialogStack struct {
@@ -143,7 +155,7 @@ func (a *App) showDialog(d dialog, nest bool) {
 	}
 	if d.kind() == overlayForm {
 		if saved := a.hosted.nextForm().Take(); saved != nil {
-			d.saved, nest = saved, true
+			d, nest = d.withSaved(saved), true
 		}
 	}
 	if nest {
@@ -406,9 +418,7 @@ func (a *App) openFormDialog(ask form.Ask, nest bool, onSubmit func(map[string]a
 				a.tellOpenModal(form.SetError(msg))
 			} else {
 				a.refreshRevealedPicker()
-				if popped.saved != nil {
-					popped.saved()
-				}
+				popped.runSaved()
 			}
 		case form.OpenDropdown:
 			a.openFieldDropdown(answer.FieldIdx, answer.Field, answer.Multi)

@@ -89,6 +89,9 @@ func TestTopicsPage(t *testing.T) {
 
 	// m merges into another one.
 	u.press("m")
+	if !u.a.ui.overlayInsert { // a short list starts in normal mode, where e edits
+		u.press("i")
+	}
 	for _, r := range "export" {
 		u.press(string(r))
 	}

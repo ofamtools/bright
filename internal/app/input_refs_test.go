@@ -54,6 +54,9 @@ func TestRefOpensANestedPickerAndInsertsAReference(t *testing.T) {
 		}
 		typeString(a, "task")
 		pickFocused(a)
+		if !a.ui.overlayInsert { // a short list starts in normal mode, where e edits
+			press(a, "i")
+		}
 		typeString(a, "zebra")
 		pickFocused(a)
 		if got := inputText(t, a); got != "see /ref:task:task-aaaa1111 " {
