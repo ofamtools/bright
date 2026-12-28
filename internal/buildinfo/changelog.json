@@ -1,5 +1,21 @@
 [
 {
+  "version": "v0.3.185",
+  "date": "2026-12-28",
+  "summary": "[[Auto-Linked Pane Artifacts]] automatically link checklists, services, commands, documents, and custom nouns created inside a pane to that pane, its lane, turn, and projects",
+  "changes": [
+    {
+      "text": "[[Auto-Linked Pane Artifacts]] stamps `paneId` on checklists, services, commands, documents, and custom nouns created via MCP or CLI inside a Bright pane, linking them to the pane, its lane, latest turn, and projects without `--pane-id`",
+      "where": "Agents ({page:agents}), Checklists ({page:checklists}), or Data ({page:data}) after creating a record from a Bright pane",
+      "open": "agents",
+      "look": "Inside a Bright pane, create a record without `--pane-id` (for example `bright record create --kind checklist --title \"Outline\"`, `bright service create`, or `bright command create`), then check the pane on Agents ({page:agents}) or inspect the record on Data ({page:data}) or Checklists ({page:checklists}).",
+      "expect": "The record gets `paneId`, links to the pane (plus `runs_service` for services) and the pane's lane and latest turn, and inherits the pane's projects. Explicit `paneId` values stay intact, while TUI/Web UI edits, background pipeline runs, Bright bookkeeping, and non-artifact kinds (`task`, `lane`, `checklist_item`) are not stamped.",
+      "feature": "Pane Linking"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.184",
   "date": "2026-12-27",
   "summary": "[[Tighter Architecture Ratchets]] lock in lower post-refactor ceilings for page drawing, snapshots, seed code, and package sizes",
