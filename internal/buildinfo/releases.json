@@ -1,4 +1,18 @@
 [
+{"version":"v0.3.190","since":"v0.3.189",
+"keys":[
+{"what":"new","now":{"id":"spec.checklist.consolidate_whitespace","title":"clean whitespace","action":"checklist.consolidate_whitespace","key":"z w","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}}
+,{"what":"new","now":{"id":"spec.pane.archive_idle","title":"archive idle","action":"pane.archive_idle","key":"alt+a","mode":"normal","when":"page==agents"}}
+,{"what":"new","now":{"id":"spec.task.consolidate_whitespace","title":"clean whitespace","action":"task.consolidate_whitespace","key":"z w","mode":"minor.task","when":"focusedKind==task"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.tasks_minimal_awareness","title":"Tasks Minimal Association Awareness","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"checklist.consolidate_whitespace","title":"Consolidate blank checklist rows","key":"z w"}}
+,{"what":"new","now":{"id":"pane.archive_idle","title":"Archive idle panes","key":"alt+a"}}
+,{"what":"new","now":{"id":"task.consolidate_whitespace","title":"Consolidate blank task rows","key":"z w"}}
+]},
 {"version":"v0.3.189","since":"v0.3.188",
 "keys":[
 {"what":"new","now":{"id":"spec.checklist.new_modal","title":"quick checklist","action":"checklist.new_modal","key":"alt+c","mode":"normal"}}
