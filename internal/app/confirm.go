@@ -48,7 +48,7 @@ func (a *App) confirmOrRunAction(actionID string, args map[string]any) {
 	}
 	returnModal := a.ui.currentOverlay()
 	a.runAction(actionID, args)
-	if ok && sp.Destructive && (returnModal == overlayTasks || returnModal == overlayToday) && a.ui.currentOverlay() == returnModal {
+	if ok && sp.Destructive && (returnModal == overlayTasks || returnModal == overlayToday || returnModal == overlayChecklist) && a.ui.currentOverlay() == returnModal {
 		a.refreshCacheIfNeeded()
 		if f, has := a.modalFacts(returnModal); has && !f.Editing {
 			a.tellModal(returnModal, page.Select{Index: f.Cursor.At})
@@ -58,7 +58,7 @@ func (a *App) confirmOrRunAction(actionID string, args map[string]any) {
 
 func (a *App) openConfirmForAction(sp catalog.ActionSpec, args map[string]any) {
 	returnModal := a.ui.currentOverlay()
-	keepTaskModal := returnModal == overlayTasks || returnModal == overlayToday
+	keepTaskModal := returnModal == overlayTasks || returnModal == overlayToday || returnModal == overlayChecklist
 	targetKind, targetID := a.confirmTargetRef(sp, args)
 	opts := a.confirmOptions(sp, args, targetKind, targetID)
 	argsCopy := map[string]any{}
