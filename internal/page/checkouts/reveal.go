@@ -7,14 +7,19 @@ import (
 	"bright/internal/page"
 )
 
+// Both pages read their lines in the background. A record that enter went to stays wanted until its
+// line is listed. Host.Focus alone does not tell: without lines the host keeps any cursor it is given.
+
+// seek puts the cursor on the wanted worktree, and answers it when the lines are read without it.
 func (p *Trees) seek(s page.Snapshot) (lost domain.Ref) {
 	find := func() bool {
 		p.host.Refresh(s)
-		if p.host.Focus(p.want) {
-			p.want = ""
-			return true
+		listed := slices.ContainsFunc(p.rows(s), func(t domain.WorkTree) bool { return t.ID == p.want })
+		if !listed || !p.host.Focus(p.want) {
+			return false
 		}
-		return false
+		p.want = ""
+		return true
 	}
 	if p.want == "" || find() {
 		return lost
@@ -45,6 +50,7 @@ func afterRead(lost domain.Ref) []page.Effect {
 	return []page.Effect{page.Open{Ref: lost, NoHistory: true}}
 }
 
+// seek does the same for a repo or a worktree, and opens the repo that folds it away.
 func (p *Repos) seek(s page.Snapshot) (lost domain.Ref) {
 	if p.want.ID == "" {
 		return lost
@@ -57,7 +63,8 @@ func (p *Repos) seek(s page.Snapshot) (lost domain.Ref) {
 			all := p.all
 			for _, p.all = range []bool{all, true} {
 				p.host.Refresh(s)
-				if p.host.Focus(p.want.String()) {
+				listed := slices.ContainsFunc(p.rows(s), func(l line) bool { return refOf(l) == p.want })
+				if listed && p.host.Focus(p.want.String()) {
 					p.want = domain.Ref{}
 					return lost
 				}

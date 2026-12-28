@@ -261,3 +261,33 @@ func TestACleanWorktreeShowsWhatIsNotMerged(t *testing.T) {
 		}
 	}
 }
+
+// A worktree that enter went to stays wanted until its line is there: before the first read, and
+// while a search hides every line, which the shell then clears.
+func TestARevealedWorktreeIsWantedUntilItIsListed(t *testing.T) {
+	s := data{now: time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)}
+	hidden := s
+	hidden.search = "zzzz"
+	tree := page.Reveal{Record: domain.Record{Kind: "worktree", ID: "w-now"}}
+	for _, p := range []page.Page{&Trees{}, &Repos{}} {
+		p.Do(tree, s)
+		if got := p.Facts(s).Extra["worktree"]; got != "w-now" {
+			t.Errorf("%T: before the read it wants %q", p, got)
+		}
+		p.Do(sample(s.now), s)
+		if f := p.Facts(s); f.Focused.ID != "w-now" || f.Extra["worktree"] != "" {
+			t.Errorf("%T: after the read the focus is on %q, and it wants %q", p, f.Focused.ID, f.Extra["worktree"])
+		}
+	}
+	for _, p := range []page.Page{&Trees{}, &Repos{}} {
+		p.Do(sample(s.now), s)
+		p.Do(tree, hidden)
+		if f := p.Facts(hidden); f.HasFocused {
+			t.Errorf("%T: a hidden worktree has the focus: %q", p, f.Focused.ID)
+		}
+		p.Do(tree, s)
+		if f := p.Facts(s); f.Focused.ID != "w-now" {
+			t.Errorf("%T: without the search the focus is on %q", p, f.Focused.ID)
+		}
+	}
+}
