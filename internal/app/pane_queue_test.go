@@ -221,15 +221,15 @@ func TestNewMessageElsewhereIsOnlyANotice(t *testing.T) {
 func TestLetThroughEndsWhenTheUserIsBack(t *testing.T) {
 	r := newQueueRig(t)
 	r.keys("j")
-	if !r.a.messageAction("message.let_through", nil) || !r.a.lettingThrough() {
+	if !r.a.messageAction("message.let_through", nil) || !r.a.ui.lettingThrough() {
 		t.Fatal("it is not on")
 	}
 	r.a.noteUserKey(time.Now().Add(time.Minute))
-	if !r.a.lettingThrough() {
+	if !r.a.ui.lettingThrough() {
 		t.Fatal("it went off while the user was still there")
 	}
 	r.a.noteUserKey(time.Now().Add(awayTime + 2*time.Minute))
-	if r.a.lettingThrough() {
+	if r.a.ui.lettingThrough() {
 		t.Fatal("it is still on after the user came back")
 	}
 }
@@ -239,13 +239,13 @@ func TestQueueThemeSetting(t *testing.T) {
 	r.sendAsAgent("hi")
 	r.screen()
 	pal := r.a.ui.currentPalette()
-	if own, ok := r.a.queuePalette(pal); !ok || r.a.queueBg("worker", pal) != own.Bg || own.Bg == pal.Bg {
+	if own, ok := r.a.ui.queuePalette(pal); !ok || r.a.mail.queueBg("worker", pal) != own.Bg || own.Bg == pal.Bg {
 		t.Fatal("the theme does not change the pane")
 	}
 	if _, err := r.st.SetProperty(t.Context(), domain.Ref{Kind: "setting", ID: domain.PaneQueueThemeSetting}, "value", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := r.screen(); r.a.queueBg("worker", pal) != pal.Bg || !strings.Contains(got, "✉ 1 waiting") {
+	if got := r.screen(); r.a.mail.queueBg("worker", pal) != pal.Bg || !strings.Contains(got, "✉ 1 waiting") {
 		t.Fatalf("without a theme only the count stays:\n%s", got)
 	}
 }

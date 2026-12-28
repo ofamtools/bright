@@ -13,30 +13,30 @@ const pageNoise pageID = domain.NoisePage
 
 // noiseTitle is the name of the page for what others want. The owner sets it; its id, action and
 // settings keep the plain word.
-func (a *App) noiseTitle() string {
-	return cmp.Or(strings.TrimSpace(a.ui.settingValue(domain.NoiseTitleSetting, "")), domain.NoiseTitle)
+func (u *uiState) noiseTitle() string {
+	return cmp.Or(strings.TrimSpace(u.settingValue(domain.NoiseTitleSetting, "")), domain.NoiseTitle)
 }
 
 func (a *App) openNoise() dispatch.Result {
-	if !a.noiseInNavigation() {
+	if !a.ui.noiseInNavigation() {
 		return dispatch.Result{Message: "That page is off (setting " + domain.NoisePageSetting + ")"}
 	}
 	a.switchPage(pageNoise)
-	return dispatch.Result{Message: "Page -> " + a.noiseTitle()}
+	return dispatch.Result{Message: "Page -> " + a.ui.noiseTitle()}
 }
 
 // noiseInNavigation is false when a setting takes the page away. Without the reader of pull
 // requests it has nothing to show yet.
-func (a *App) noiseInNavigation() bool {
-	return a.settingBool(domain.NoisePageSetting, true) && a.pullsInNavigation()
+func (u *uiState) noiseInNavigation() bool {
+	return u.settingBool(domain.NoisePageSetting, true) && u.pullsInNavigation()
 }
 
 // wantCounts are the things that need the owner on that page, and how many of them are new.
-func (a *App) wantCounts() (waiting, fresh int) {
-	if !a.noiseInNavigation() {
+func (u *uiState) wantCounts() (waiting, fresh int) {
+	if !u.noiseInNavigation() {
 		return 0, 0
 	}
-	for _, w := range domain.PullWants(a.ui.cachedPulls(), domain.PullSizes(a.ui.settingValue(domain.PullsSizesSetting, "")), time.Now()) {
+	for _, w := range domain.PullWants(u.cachedPulls(), domain.PullSizes(u.settingValue(domain.PullsSizesSetting, "")), time.Now()) {
 		if w.Group == domain.WantNeedsYou && w.Away == "" {
 			waiting++
 			if w.New {

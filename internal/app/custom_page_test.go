@@ -96,7 +96,7 @@ func TestCustomPagesCLIMCPRoundTripAndTUIRendering(t *testing.T) {
 	a.refreshCacheIfNeeded()
 	a.HandleKeyForTest(keymap.Key{Name: "g", Rune: 'g'})
 	a.HandleKeyForTest(keymap.Key{Name: "v", Rune: 'v'})
-	if a.ui.overlay != overlayPicker || !a.dialogOpen() {
+	if a.ui.overlay != overlayPicker || !a.over.dialogOpen() {
 		t.Fatalf("expected g v to open Custom Pages picker, got overlay=%q", a.ui.overlay)
 	}
 	pickFocused(a)

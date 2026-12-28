@@ -66,16 +66,16 @@ func TestCtrlRFilterModeMigrationAndFilesModalCycling(t *testing.T) {
 	a.openDirInFilesPage(dir)
 	a.HandleKeyForTest(keymap.Key{Name: "/", Rune: '/'})
 	typeString(a, "aon") // fuzzy matches alpha_one.txt, substring does NOT!
-	if a.activeModalFilterMode() != filterModeFuzzy {
-		t.Fatalf("initial filter mode = %q, want fuzzy", a.activeModalFilterMode())
+	if a.search.activeModalFilterMode() != filterModeFuzzy {
+		t.Fatalf("initial filter mode = %q, want fuzzy", a.search.activeModalFilterMode())
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+r"})
-	if a.activeModalFilterMode() != filterModeSubstring {
-		t.Fatalf("ctrl+r in Files search did not cycle to substring, got %q", a.activeModalFilterMode())
+	if a.search.activeModalFilterMode() != filterModeSubstring {
+		t.Fatalf("ctrl+r in Files search did not cycle to substring, got %q", a.search.activeModalFilterMode())
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+r"})
-	if a.activeModalFilterMode() != filterModeRegex {
-		t.Fatalf("second ctrl+r in Files search did not cycle to regex, got %q", a.activeModalFilterMode())
+	if a.search.activeModalFilterMode() != filterModeRegex {
+		t.Fatalf("second ctrl+r in Files search did not cycle to regex, got %q", a.search.activeModalFilterMode())
 	}
 }
 
@@ -112,7 +112,7 @@ func TestUniversalInputPrefixesAcrossTextboxes(t *testing.T) {
 		t.Fatal("expected @ prefix popup to open in Input modal")
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "tab"})
-	ip, ok := a.activeInputPage()
+	ip, ok := a.over.activeInputPage()
 	if !ok {
 		t.Fatal("expected input page open")
 	}
@@ -221,7 +221,7 @@ func TestCtrlXSubModeFilePickerAndContextInsertFromModal(t *testing.T) {
 	if a.ui.currentOverlay() != overlayInput {
 		t.Fatalf("expected closing context picker to return to Input modal, got %q", a.ui.currentOverlay())
 	}
-	ip, ok := a.activeInputPage()
+	ip, ok := a.over.activeInputPage()
 	if !ok || !strings.Contains(ip.Text(), "Run scripts/deploy.sh --verify") {
 		t.Fatalf("Input modal text after ctrl+x c = %q", ip.Text())
 	}
@@ -274,7 +274,7 @@ func TestVimRegistersAttachmentPasteInModalsAndMultiRegisterYankPaste(t *testing
 		t.Fatal("expected ctrl+r in non-filter Input modal to enter register insert prompt")
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "@", Rune: '@'})
-	ip, ok := a.activeInputPage()
+	ip, ok := a.over.activeInputPage()
 	if !ok || ip.Text() != "See @"+attPath+" " {
 		t.Fatalf("Input modal after ctrl+r @ = %q, want %q", ip.Text(), "See @"+attPath+" ")
 	}
@@ -299,7 +299,7 @@ func TestVimRegistersAttachmentPasteInModalsAndMultiRegisterYankPaste(t *testing
 	a.HandleKeyForTest(keymap.Key{Name: `"`, Rune: '"'})
 	a.HandleKeyForTest(keymap.Key{Name: "@", Rune: '@'})
 	a.HandleKeyForTest(keymap.Key{Name: "p", Rune: 'p'})
-	fp, ok := a.activeFormPage()
+	fp, ok := a.over.activeFormPage()
 	if !ok {
 		t.Fatal("expected form page open")
 	}
@@ -409,7 +409,7 @@ func TestRegistersSwitchedOffLeaveOneSlot(t *testing.T) {
 	}
 	a.openInput(input.Prompt{Title: "Note", Text: ""}, false, nil, nil)
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+r"})
-	if ip, ok := a.activeInputPage(); !ok || strings.TrimSpace(ip.Text()) != "Two" {
+	if ip, ok := a.over.activeInputPage(); !ok || strings.TrimSpace(ip.Text()) != "Two" {
 		t.Fatalf("ctrl+r puts the one slot in, overlay %q", a.ui.currentOverlay())
 	}
 }

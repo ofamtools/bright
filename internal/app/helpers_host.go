@@ -71,7 +71,7 @@ func (a *App) openHelpers() dispatch.Result {
 
 // helpersInNavigation is false when the setting takes the page out of the page picker, the pins
 // and the tabs.
-func (a *App) helpersInNavigation() bool { return a.settingBool(domain.HelpersPageSetting, true) }
+func (u *uiState) helpersInNavigation() bool { return u.settingBool(domain.HelpersPageSetting, true) }
 
 // helpersTab is the name of the page with how many are at work now, for a row of tabs.
 func (a *App) helpersTab() string {
@@ -81,8 +81,8 @@ func (a *App) helpersTab() string {
 	return "Helpers"
 }
 
-func (a *App) helpersPickerItems() []picker.Item {
-	if !a.helpersInNavigation() {
+func (u *uiState) helpersPickerItems() []picker.Item {
+	if !u.helpersInNavigation() {
 		return nil
 	}
 	return []picker.Item{{
@@ -94,7 +94,7 @@ func (a *App) helpersPickerItems() []picker.Item {
 // readHelpers reads the calls again while a page shows them or their number. It asks for a new
 // frame only when there is something new to see.
 func (a *App) readHelpers(now time.Time) {
-	if a.store == nil || !a.ui.onPage(pageHelpers) && a.onPipelineTab() < 0 {
+	if a.store == nil || !a.ui.onPage(pageHelpers) && a.ui.onPipelineTab() < 0 {
 		return
 	}
 	var open int64
@@ -131,9 +131,9 @@ func (a *App) feedHelpers(now time.Time) {
 }
 
 // helperToStop says in words which call it is and what happens without it.
-func (a *App) helperToStop(call string) (label, meta, body string) {
+func (g *actionGuide) helperToStop(call string) (label, meta, body string) {
 	number, _ := strconv.ParseInt(call, 10, 64)
-	found, err := a.dispatcher.AICall(context.Background(), number)
+	found, err := g.dispatcher.AICall(context.Background(), number)
 	if err != nil {
 		return "An AI call", "", err.Error()
 	}

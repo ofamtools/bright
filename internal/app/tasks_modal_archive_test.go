@@ -19,7 +19,7 @@ func TestTasksModalArchiveKeepsModalOpenAndClampsCursor(t *testing.T) {
 
 	// Open Tasks modal with `T`.
 	a.HandleKeyForTest(keymap.Key{Name: "T", Rune: 'T'})
-	if !a.tasksModalOpen() || a.ui.overlay != overlayTasks {
+	if !a.ui.tasksModalOpen() || a.ui.overlay != overlayTasks {
 		t.Fatalf("expected Tasks modal open, got overlay=%q", a.ui.overlay)
 	}
 	a.RenderFrame(&sink)
@@ -38,7 +38,7 @@ func TestTasksModalArchiveKeepsModalOpenAndClampsCursor(t *testing.T) {
 		t.Fatalf("expected overlayConfirm on d, got %q", a.ui.overlay)
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "n", Rune: 'n'})
-	if !a.tasksModalOpen() || a.ui.overlay != overlayTasks {
+	if !a.ui.tasksModalOpen() || a.ui.overlay != overlayTasks {
 		t.Fatalf("cancelling archive confirm must keep Tasks modal open, got overlay=%q", a.ui.overlay)
 	}
 	if rec, err := a.store.Get(ctx, secondRef); err != nil || rec.BoolProp("archived") {
@@ -48,7 +48,7 @@ func TestTasksModalArchiveKeepsModalOpenAndClampsCursor(t *testing.T) {
 	// Cancelling with `esc` also keeps Tasks modal open.
 	a.HandleKeyForTest(keymap.Key{Name: "d", Rune: 'd'})
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})
-	if !a.tasksModalOpen() || a.ui.overlay != overlayTasks {
+	if !a.ui.tasksModalOpen() || a.ui.overlay != overlayTasks {
 		t.Fatalf("esc on archive confirm must keep Tasks modal open, got overlay=%q", a.ui.overlay)
 	}
 
@@ -56,7 +56,7 @@ func TestTasksModalArchiveKeepsModalOpenAndClampsCursor(t *testing.T) {
 	// keeps Tasks modal open, and moves focus cleanly to the next task ("Third task").
 	a.HandleKeyForTest(keymap.Key{Name: "d", Rune: 'd'})
 	a.HandleKeyForTest(keymap.Key{Name: "y", Rune: 'y'})
-	if !a.tasksModalOpen() || a.ui.overlay != overlayTasks {
+	if !a.ui.tasksModalOpen() || a.ui.overlay != overlayTasks {
 		t.Fatalf("archiving task inside Tasks modal must NOT close Tasks modal, got overlay=%q", a.ui.overlay)
 	}
 	archived, err := a.store.Get(ctx, secondRef)
@@ -73,7 +73,7 @@ func TestTasksModalArchiveKeepsModalOpenAndClampsCursor(t *testing.T) {
 	thirdRef := f.Focused.Ref()
 	a.HandleKeyForTest(keymap.Key{Name: "d", Rune: 'd'})
 	a.HandleKeyForTest(keymap.Key{Name: "y", Rune: 'y'})
-	if !a.tasksModalOpen() || a.ui.overlay != overlayTasks {
+	if !a.ui.tasksModalOpen() || a.ui.overlay != overlayTasks {
 		t.Fatalf("archiving last task must keep Tasks modal open, got overlay=%q", a.ui.overlay)
 	}
 	if rec, err := a.store.Get(ctx, thirdRef); err != nil || !rec.BoolProp("archived") {
@@ -87,7 +87,7 @@ func TestTasksModalArchiveKeepsModalOpenAndClampsCursor(t *testing.T) {
 	// 4. Archiving the final remaining task keeps Tasks modal open cleanly on empty state.
 	a.HandleKeyForTest(keymap.Key{Name: "d", Rune: 'd'})
 	a.HandleKeyForTest(keymap.Key{Name: "y", Rune: 'y'})
-	if !a.tasksModalOpen() || a.ui.overlay != overlayTasks {
+	if !a.ui.tasksModalOpen() || a.ui.overlay != overlayTasks {
 		t.Fatalf("archiving final task must keep Tasks modal open, got overlay=%q", a.ui.overlay)
 	}
 	sink.Reset()
@@ -98,7 +98,7 @@ func TestTasksModalArchiveKeepsModalOpenAndClampsCursor(t *testing.T) {
 
 	// Explicit `esc` closes Tasks modal normally.
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})
-	if a.tasksModalOpen() || a.ui.overlay != overlayNone {
+	if a.ui.tasksModalOpen() || a.ui.overlay != overlayNone {
 		t.Fatalf("esc should close Tasks modal, got overlay=%q", a.ui.overlay)
 	}
 }
@@ -115,7 +115,7 @@ func TestTasksModalArchiveOptOutKeepsModalOpen(t *testing.T) {
 	a.HandleKeyForTest(keymap.Key{Name: "j", Rune: 'j'}) // focus Beta (index 1)
 	a.HandleKeyForTest(keymap.Key{Name: "d", Rune: 'd'})
 
-	if !a.tasksModalOpen() || a.ui.overlay != overlayTasks {
+	if !a.ui.tasksModalOpen() || a.ui.overlay != overlayTasks {
 		t.Fatalf("opt-out archive inside Tasks modal must keep Tasks modal open, got overlay=%q", a.ui.overlay)
 	}
 	f, ok := a.modalFacts(overlayTasks)
@@ -154,7 +154,7 @@ func TestCommandListsOverTasksModalKeepItsTask(t *testing.T) {
 		}
 		key("esc")
 		key("esc")
-		if !a.tasksModalOpen() {
+		if !a.ui.tasksModalOpen() {
 			t.Fatalf("%s: esc left overlay = %q, want the Tasks modal", name, a.ui.currentOverlay())
 		}
 	}

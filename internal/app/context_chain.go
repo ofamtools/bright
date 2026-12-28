@@ -118,8 +118,8 @@ func (a *App) overlayActionItems(facts domain.Facts) []overlayActionItem {
 		evalFacts.FocusedID = dot.Ref.ID
 		evalFacts.FocusedProps = nonEmptyProps(target, targetOK)
 		evalFacts.HasFocus = true
-		evalFacts.Extra = a.withPlace(evalFacts.Extra, target, nil)
-		ownModes = a.minorModesForFacts(evalFacts)
+		evalFacts.Extra = a.ui.withPlace(evalFacts.Extra, target, nil)
+		ownModes = a.ui.minorModesForFacts(evalFacts)
 		evalFacts.MinorModes = ownModes
 	} else if rec, ok := a.focusedRecord(); ok {
 		for _, parent := range a.parentsOf(rec) {
@@ -130,9 +130,9 @@ func (a *App) overlayActionItems(facts domain.Facts) []overlayActionItem {
 	}
 
 	liveKeys := a.liveActionKeys(evalFacts)
-	showGlobal := a.settingBool("ui.actions_show_global", true)
-	showRelated := a.settingBool("ui.actions_show_related", true)
-	groupByScope := a.settingBool("ui.actions_group_by_scope", true)
+	showGlobal := a.ui.settingBool("ui.actions_show_global", true)
+	showRelated := a.ui.settingBool("ui.actions_show_related", true)
+	groupByScope := a.ui.settingBool("ui.actions_group_by_scope", true)
 
 	if !groupByScope {
 		if !isActions {
@@ -140,7 +140,7 @@ func (a *App) overlayActionItems(facts domain.Facts) []overlayActionItem {
 			for i, sp := range allSpecs {
 				raw[i] = overlayActionItem{spec: sp, scope: keymap.ScopeOther, key: liveKeys[sp.ID]}
 			}
-			return filterActionEntriesWithMode(raw, a.filterModeFor("*"), query)
+			return filterActionEntriesWithMode(raw, a.search.filterModeFor("*"), query)
 		}
 		var parentFlat []string
 		if showRelated {
@@ -164,7 +164,7 @@ func (a *App) overlayActionItems(facts domain.Facts) []overlayActionItem {
 				}
 			}
 		}
-		return filterActionEntriesWithMode(raw, a.filterModeFor("*"), query)
+		return filterActionEntriesWithMode(raw, a.search.filterModeFor("*"), query)
 	}
 
 	type ranked struct {
@@ -262,7 +262,7 @@ func (a *App) overlayActionItems(facts domain.Facts) []overlayActionItem {
 	for i, c := range candidates {
 		ordered[i] = c.item
 	}
-	return filterActionEntriesInPlace(ordered, a.filterModeFor("*"), query)
+	return filterActionEntriesInPlace(ordered, a.search.filterModeFor("*"), query)
 }
 
 func (a *App) overlayActionsList(facts domain.Facts) []catalog.ActionSpec {
@@ -281,7 +281,7 @@ func (a *App) activePageHelpBindings(pageName string) []keymap.Binding {
 	if !ok {
 		return nil
 	}
-	guards := a.keyGuards()
+	guards := a.ui.keyGuards()
 	maps.Copy(guards, f.Extra)
 	keys := a.hosted.activeKeys(pageID(pageName), "normal", guards)
 	var out []keymap.Binding

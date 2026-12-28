@@ -168,7 +168,7 @@ func resolveProjectLabel(rec domain.Record, projByID map[string]domain.Record, s
 			return pr.Title()
 		}
 	}
-	if title := strings.TrimSpace(s.ProjectTitle(rec)); title != "" {
+	if title := strings.TrimSpace(page.ProjectTitle(s, rec)); title != "" {
 		return title
 	}
 	return pid

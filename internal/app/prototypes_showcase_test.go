@@ -115,7 +115,7 @@ func TestPrototypeShowcaseRichThemeOptOut(t *testing.T) {
 	pal := render.DefaultPalette()
 
 	// Default rich theme is enabled when ui.prototypes_rich_theme is unset (true).
-	if !h.a.settingBool("ui.prototypes_rich_theme", true) {
+	if !h.a.ui.settingBool("ui.prototypes_rich_theme", true) {
 		t.Fatal("expected ui.prototypes_rich_theme to default to true")
 	}
 	h.wantScreen("◆ ", "TEMPLATES", "2 templates")
@@ -141,7 +141,7 @@ func TestPrototypeShowcaseRichThemeOptOut(t *testing.T) {
 		t.Fatalf("upsert setting: %v", err)
 	}
 	h.a.refreshCacheIfNeeded()
-	if h.a.settingBool("ui.prototypes_rich_theme", true) {
+	if h.a.ui.settingBool("ui.prototypes_rich_theme", true) {
 		t.Fatal("expected ui.prototypes_rich_theme=false after upsert")
 	}
 	_, scr, _ := strings.Cut(h.screen(), "\n") // the top row has a ◆ for new decisions

@@ -50,7 +50,7 @@ func (a *App) openAddToProjectModal(rec domain.Record) {
 		Selected:    map[string]bool{},
 	}, false, func(chosen []string) {
 		if len(chosen) == 0 {
-			a.setStatus("No properties or refs selected", false)
+			a.ui.setStatus("No properties or refs selected", false)
 			return
 		}
 		a.commitProjectCapture(rootRef, chosen)
@@ -68,7 +68,7 @@ func (a *App) openAddToProjectModal(rec domain.Record) {
 			}
 		}
 		if !found {
-			a.setStatus("Record "+target+" not found", true)
+			a.ui.setStatus("Record "+target+" not found", true)
 			return
 		}
 		nextItems := a.captureItemsForRecord(nextRec)
@@ -86,11 +86,11 @@ func (a *App) commitProjectCapture(rootRef domain.Ref, chosen []string) {
 			"selections": chosen,
 		})
 	}
-	if active := a.activeProjectID(); active != "" {
+	if active := a.ui.activeProjectID(); active != "" {
 		runInto(active)
 		return
 	}
-	projs := a.cachedProjects()
+	projs := a.ui.cachedProjects()
 	if len(projs) == 1 {
 		runInto(projs[0].ID)
 		return
@@ -130,11 +130,11 @@ func (a *App) captureItemsForRecord(rec domain.Record) []picker.Item {
 		Label:  "id · " + rec.Kind + ":" + truncateTitle(rec.Title(), 32),
 		Badge:  "REF",
 		Detail: "Attach this " + rec.Kind + " reference itself to the project",
-		Color:  a.nounColorName(rec.Kind),
+		Color:  a.ui.nounColorName(rec.Kind),
 	})
 
 	// 2. Content properties (schema order first, then extra props sorted alphabetically).
-	sc := a.schemaFor(rec.Kind)
+	sc := a.ui.schemaFor(rec.Kind)
 	refPropNames := map[string]bool{}
 	var propOrder []string
 	seenProp := map[string]bool{"id": true, "kind": true}
@@ -223,7 +223,7 @@ func (a *App) captureItemsForRecord(rec domain.Record) []picker.Item {
 			continue
 		}
 		seenRel[nb.Record.Ref()] = true
-		icon, _, colName := a.nounStyle(nb.Record.Kind, render.DefaultPalette())
+		icon, _, colName := a.ui.nounStyle(nb.Record.Kind, render.DefaultPalette())
 		items = append(items, picker.Item{
 			ID:     "__drill__:" + nb.Record.Ref().String(),
 			Label:  icon + " " + nb.Record.Title() + " (" + nb.Record.Kind + ")",

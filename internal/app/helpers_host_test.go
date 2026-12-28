@@ -15,8 +15,8 @@ func TestHelpersPage(t *testing.T) {
 	for _, on := range []bool{false, true} {
 		u.set("setting", domain.HelpersPageSetting, "value", on)
 		u.a.refreshCacheIfNeeded()
-		pins := slices.ContainsFunc(u.a.pagePinItems(), func(it picker.Item) bool { return it.ID == "helpers" })
-		if picks := len(u.a.helpersPickerItems()) == 1; pins != on || picks != on {
+		pins := slices.ContainsFunc(u.a.lib.pagePinItems(), func(it picker.Item) bool { return it.ID == "helpers" })
+		if picks := len(u.a.ui.helpersPickerItems()) == 1; pins != on || picks != on {
 			t.Errorf("setting %v: in the pins %v, in the picker %v", on, pins, picks)
 		}
 	}

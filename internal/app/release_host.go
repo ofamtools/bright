@@ -26,7 +26,7 @@ func (d pageSnapshot) Default(ref domain.Ref) (domain.Builtin, bool) { return st
 func (d pageSnapshot) Members(word string) []page.Choice {
 	switch word {
 	case "page":
-		return d.app.pinnablePages()
+		return d.lib.pinnablePages()
 	case "reference":
 		return referenceProps(d.Schemas())
 	case domain.OffLimitsWord:
@@ -49,12 +49,12 @@ func (d pageSnapshot) Members(word string) []page.Choice {
 	return out
 }
 
-func (a *App) pinnablePages() []page.Choice {
+func (l *library) pinnablePages() []page.Choice {
 	var out []page.Choice
 	for _, p := range pinnableAuxPages {
 		out = append(out, page.Choice{ID: p.token, Label: p.icon + " " + p.label, Detail: p.hint, Badge: "page", Color: p.color})
 	}
-	for _, rec := range a.latestRecords("page", 200) {
+	for _, rec := range l.latestRecords("page", 200) {
 		out = append(out, page.Choice{ID: "page:" + rec.ID, Label: rec.Title(), Badge: "own page"})
 	}
 	return out
@@ -74,7 +74,7 @@ func referenceProps(schemas []domain.NounSchema) []page.Choice {
 
 // openRelease opens the page of a release: the one asked for, or that of this window.
 func (a *App) openRelease(version string) (dispatch.Result, error) {
-	if !a.settingBool(domain.WhatsNewReleaseSetting, true) {
+	if !a.ui.settingBool(domain.WhatsNewReleaseSetting, true) {
 		return dispatch.Result{}, fmt.Errorf("release pages are off: %s turns them on", domain.WhatsNewReleaseSetting)
 	}
 	if version != "" {

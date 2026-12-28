@@ -44,10 +44,11 @@ func (p *Page) resetSideFocus() {
 }
 
 func (p *Page) baseChildPanes(parentPaneID string, s page.Snapshot) []domain.Record {
-	if parentPaneID == "" {
+	family, ok := s.(page.PaneFamily)
+	if !ok || parentPaneID == "" {
 		return nil
 	}
-	all := s.ChildPanes(parentPaneID)
+	all := family.ChildPanes(parentPaneID)
 	liveOnly := p.isLiveOnly(s)
 	var kids []domain.Record
 	for _, rec := range all {

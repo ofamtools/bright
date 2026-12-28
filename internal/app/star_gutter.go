@@ -19,8 +19,8 @@ const (
 
 // drawStarGutter renders the universal 1-char star glyph in a fixed-width gutter
 // ("★ " when starred, "  " when unstarred) and returns x + starGutterWidth.
-func (a *App) drawStarGutter(x, y int, starred bool, bg vt.Color, pal render.Palette) int {
-	return a.screen.DrawStarGutter(x, y, starred, bg, pal)
+func (c *chrome) drawStarGutter(x, y int, starred bool, bg vt.Color, pal render.Palette) int {
+	return c.screen.DrawStarGutter(x, y, starred, bg, pal)
 }
 
 // starredTextStyle returns distinct warm highlight styling for starred items
@@ -29,24 +29,12 @@ func starredTextStyle(starred bool, baseFG vt.Color, baseAttr vt.Attr, pal rende
 	return render.StarredText(starred, baseFG, baseAttr, pal)
 }
 
-func (a *App) isTaskStarred(id string) bool {
-	if id == "" {
-		return false
-	}
-	for _, t := range a.ui.cachedTasks() {
-		if t.ID == id {
-			return t.BoolProp("starred")
-		}
-	}
-	return false
-}
-
-func (a *App) isRecordStarred(rec domain.Record) bool {
+func (u *uiState) isRecordStarred(rec domain.Record) bool {
 	if rec.BoolProp("starred") {
 		return true
 	}
 	if rec.Kind == "pane" {
-		if stored, ok := a.ui.loaded(rec.Ref()); ok && stored.BoolProp("starred") {
+		if stored, ok := u.loaded(rec.Ref()); ok && stored.BoolProp("starred") {
 			return true
 		}
 	}

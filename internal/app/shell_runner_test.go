@@ -73,7 +73,7 @@ func TestShellRunnerDialogPreviewsContextualCWDAndSubmitsModes(t *testing.T) {
 	typeKeys(a, "echo hello-dialog")
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+s"})
 
-	if a.dialogOpen() {
+	if a.over.dialogOpen() {
 		t.Fatalf("expected shell runner dialog closed after submit")
 	}
 	snips, err := st.List(ctx, domain.Query{Kind: "snippet", Limit: 50})

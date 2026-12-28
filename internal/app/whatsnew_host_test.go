@@ -10,7 +10,7 @@ import (
 
 func TestTakeMeThereKeepsTheStepsInAStripThatOnlyWatches(t *testing.T) {
 	u := newHub(t, 132, 40)
-	for _, rec := range u.a.findRecords("change", "") { // the seeded ones are not this test's
+	for _, rec := range u.a.search.findRecords("change", "") { // the seeded ones are not this test's
 		u.set("change", rec.ID, "state", domain.ChangeSeen)
 	}
 	u.add("change", "v9.9.9-1", map[string]any{

@@ -46,7 +46,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 					args["path"] = recPath
 				}
 				if _, hasProj := args["projectId"]; !hasProj && isFSRecord {
-					if pid := a.activeProjectID(); pid != "" {
+					if pid := a.ui.activeProjectID(); pid != "" {
 						args["projectId"] = pid
 					}
 				}
@@ -59,7 +59,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 				case "record.delete":
 					if a.store != nil {
 						if _, err := a.store.Get(context.Background(), rec.Ref()); err != nil {
-							a.setStatus("Not tracked in Bright (in-memory only)", false)
+							a.ui.setStatus("Not tracked in Bright (in-memory only)", false)
 							return
 						}
 					}
@@ -81,7 +81,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		spec, hasSpec := a.catalog.Get(actionID)
 		directMatch := !hasSpec || spec.Noun == "" || spec.Noun == "record" || spec.Noun == "relation" || spec.Noun == rec.Kind ||
 			(spec.Noun == "slack" && rec.Kind == "slack_message")
-		composedMatch := hasSpec && !directMatch && a.nounComposes(rec.Kind, spec.Noun)
+		composedMatch := hasSpec && !directMatch && a.ui.nounComposes(rec.Kind, spec.Noun)
 		if directMatch && actionID != "lane.archive_finished" {
 			if _, has := args["id"]; !has {
 				args["id"] = rec.ID
@@ -136,7 +136,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			return
 		}
 		if !ok {
-			a.setStatus("No focused record to show", true)
+			a.ui.setStatus("No focused record to show", true)
 			return
 		}
 		a.openRecordShowWithView(rec.Ref(), viewOverride)
@@ -157,7 +157,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 
 	case "relation.add":
 		if !ok {
-			a.setStatus("No focused record to relate", true)
+			a.ui.setStatus("No focused record to relate", true)
 			return
 		}
 		a.openRelatePicker(rec)
@@ -181,7 +181,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 
 	case "tag.set":
 		if !ok {
-			a.setStatus("No focused record to tag", true)
+			a.ui.setStatus("No focused record to tag", true)
 			return
 		}
 		a.openTagMultiPicker(rec)
@@ -189,7 +189,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 
 	case "project.assign":
 		if !ok {
-			a.setStatus("No focused record to assign to projects", true)
+			a.ui.setStatus("No focused record to assign to projects", true)
 			return
 		}
 		a.openProjectAssignPicker(rec)
@@ -197,7 +197,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 
 	case "project.capture":
 		if !ok {
-			a.setStatus("No focused record to add to project", true)
+			a.ui.setStatus("No focused record to add to project", true)
 			return
 		}
 		a.openAddToProjectModal(rec)
@@ -208,7 +208,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			a.actionForm(actionID, map[string]any{"id": rec.ID})
 			return
 		}
-		if pid := a.activeProjectID(); pid != "" {
+		if pid := a.ui.activeProjectID(); pid != "" {
 			a.actionForm(actionID, map[string]any{"id": pid})
 			return
 		}
@@ -218,7 +218,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			a.actionForm(actionID, map[string]any{"id": rec.ID})
 			return
 		}
-		if pid := a.activeProjectID(); pid != "" {
+		if pid := a.ui.activeProjectID(); pid != "" {
 			a.actionForm(actionID, map[string]any{"id": pid})
 			return
 		}
@@ -229,7 +229,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			pid = rec.ID
 		}
 		if pid == "" {
-			pid = a.activeProjectID()
+			pid = a.ui.activeProjectID()
 		}
 		if pid != "" {
 			a.openRecordShow(domain.Ref{Kind: "project", ID: pid})
@@ -240,7 +240,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 
 	case "task.assign":
 		if !ok {
-			a.setStatus("No focused record to assign to tasks", true)
+			a.ui.setStatus("No focused record to assign to tasks", true)
 			return
 		}
 		a.openTaskAssignPicker(rec)
@@ -255,7 +255,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		a.reloadCache()
 		a.ui.standOn(pageTasks)
 		icon, _, _ := a.projectVisual(rec, a.ui.currentPalette())
-		a.setStatus("Scoped to "+icon+" "+rec.Title()+" (g @ to clear)", false)
+		a.ui.setStatus("Scoped to "+icon+" "+rec.Title()+" (g @ to clear)", false)
 		return
 
 	case "context.attach":
@@ -274,12 +274,12 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		a.ui.setTagFilter(name)
 		a.reloadCache()
 		a.ui.standOn(pageTasks)
-		a.setStatus("Filtered by #"+name+" (g # to clear)", false)
+		a.ui.setStatus("Filtered by #"+name+" (g # to clear)", false)
 		return
 
 	case "tag.run_action":
 		if !ok || rec.Kind != "tag" {
-			a.setStatus("Focus a tag record to run tag actions", true)
+			a.ui.setStatus("Focus a tag record to run tag actions", true)
 			return
 		}
 		a.openTagRunActionPicker(rec)
@@ -303,7 +303,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			a.ui.setMuxLayout(l)
 			a.tell(pageAgents, agents.Unzoom())
 			a.runAction("record.set", map[string]any{"kind": "setting", "id": "mux.layout", "key": "value", "value": l})
-			a.setStatus("Mux layout -> "+l, false)
+			a.ui.setStatus("Mux layout -> "+l, false)
 			return
 		}
 		a.openLayoutPicker()
@@ -371,7 +371,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		return
 	case "task.pick_status":
 		if !ok || rec.Kind != "task" {
-			a.setStatus("Focus a task to pick its status", true)
+			a.ui.setStatus("Focus a task to pick its status", true)
 			return
 		}
 		if st := domain.FormatValue(args["status"]); st != "" {
@@ -382,7 +382,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		return
 	case "task.pick_priority":
 		if !ok || rec.Kind != "task" {
-			a.setStatus("Focus a task to pick its priority", true)
+			a.ui.setStatus("Focus a task to pick its priority", true)
 			return
 		}
 		if pr := domain.FormatValue(args["priority"]); pr != "" {
@@ -405,7 +405,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		}
 		outdent := actionID == "task.outdent"
 		switch {
-		case a.tasksModalOpen():
+		case a.ui.tasksModalOpen():
 			a.tellModal(overlayTasks, tasks.Indent(outdent))
 		case a.ui.onPage(pageTasks):
 			a.tell(pageTasks, tasks.Indent(outdent))
@@ -418,7 +418,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 
 	case "task.move_up", "task.move_down", "task.move_top", "task.move_bottom", "task.move_done":
 		if !ok || rec.Kind != "task" {
-			a.setStatus("Focus a task to move it", true)
+			a.ui.setStatus("Focus a task to move it", true)
 			return
 		}
 		a.dispatchTaskMoveFromUI(actionID, args, rec)
@@ -426,7 +426,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 
 	case "task.move":
 		if !ok || rec.Kind != "task" {
-			a.setStatus("Focus a task to move it in the tree", true)
+			a.ui.setStatus("Focus a task to move it in the tree", true)
 			return
 		}
 		hasDest := strings.TrimSpace(domain.FormatValue(args["position"])) != "" ||
@@ -450,7 +450,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 	case "pipeline.attach_step":
 		selPipe, found := a.selectedPipeline()
 		if !found {
-			a.setStatus("No pipelines available", true)
+			a.ui.setStatus("No pipelines available", true)
 			return
 		}
 		a.openAttachStepPicker(selPipe)
@@ -465,7 +465,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			for i, pl := range a.ui.listOf("pipeline") {
 				if pl.ID == id {
 					a.openHostedPage(pagePipelines, pipelines.Switch(i))
-					a.setStatus("Pipeline -> "+pl.Title(), false)
+					a.ui.setStatus("Pipeline -> "+pl.Title(), false)
 					return
 				}
 			}
@@ -485,22 +485,22 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		a.openSpawnDialog()
 		return
 	case "task.dispatch_agent":
-		if ok && rec.Kind == "task" && a.promptLaunchPickerEnabled() && strings.TrimSpace(domain.FormatValue(args["profileId"])) == "" {
+		if ok && rec.Kind == "task" && a.ui.promptLaunchPickerEnabled() && strings.TrimSpace(domain.FormatValue(args["profileId"])) == "" {
 			a.launchDialogForTaskDispatch(rec, args)
 			return
 		}
 	case "task.send_prompt":
-		if a.promptLaunchPickerEnabled() && strings.TrimSpace(domain.FormatValue(args["text"])) != "" && a.taskSendPromptWillSpawn(args) {
+		if a.ui.promptLaunchPickerEnabled() && strings.TrimSpace(domain.FormatValue(args["text"])) != "" && a.taskSendPromptWillSpawn(args) {
 			a.launchDialogForTaskSendPrompt(args, nil)
 			return
 		}
 	case "pr.review":
-		if ok && rec.Kind == "pr" && a.promptLaunchPickerEnabled() && strings.TrimSpace(domain.FormatValue(args["profileId"])) == "" {
+		if ok && rec.Kind == "pr" && a.ui.promptLaunchPickerEnabled() && strings.TrimSpace(domain.FormatValue(args["profileId"])) == "" {
 			a.launchDialogForPRReview(rec, args)
 			return
 		}
 	case "link.summarize":
-		if ok && rec.Kind == "link" && a.promptLaunchPickerEnabled() && strings.TrimSpace(domain.FormatValue(args["profileId"])) == "" {
+		if ok && rec.Kind == "link" && a.ui.promptLaunchPickerEnabled() && strings.TrimSpace(domain.FormatValue(args["profileId"])) == "" {
 			a.launchDialogForLinkSummarize(rec, args)
 			return
 		}
@@ -622,9 +622,9 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			a.pipeline.RunAsyncForTask(chosen.ID, taskID)
 			if !a.stayOnTasksOnSpawn() {
 				a.ui.standOn(pagePipelines)
-				a.setStatus("Started "+chosen.Label+" on "+truncateTitle(taskTitle, 28), false)
+				a.ui.setStatus("Started "+chosen.Label+" on "+truncateTitle(taskTitle, 28), false)
 			} else {
-				a.setStatus("Started "+chosen.Label+" on "+truncateTitle(taskTitle, 28)+" ("+a.wayToPage(pagePipelines)+": Pipelines)", false)
+				a.ui.setStatus("Started "+chosen.Label+" on "+truncateTitle(taskTitle, 28)+" ("+a.wayToPage(pagePipelines)+": Pipelines)", false)
 			}
 		})
 		a.enablePickerCreate("pipeline")
@@ -635,10 +635,10 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			taskID, _ := args["taskId"].(string)
 			a.pipeline.RunAsyncForTask(id, taskID)
 			name := id
-			if pl, ok := a.storedRecord(domain.Ref{Kind: "pipeline", ID: id}); ok {
+			if pl, ok := a.lib.storedRecord(domain.Ref{Kind: "pipeline", ID: id}); ok {
 				name = pl.Title()
 			}
-			a.setStatus("Started "+name, false)
+			a.ui.setStatus("Started "+name, false)
 			return
 		}
 
@@ -654,7 +654,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		if actionID == "pipeline.open_pane" {
 			res, err := a.dispatcher.Execute(context.Background(), actionID, args)
 			if err != nil {
-				a.setStatus(err.Error(), true)
+				a.ui.setStatus(err.Error(), true)
 				return
 			}
 			if data, ok := res.Data.(map[string]any); ok {
@@ -663,7 +663,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 				}
 			}
 			a.ui.standOn(pageAgents)
-			a.setStatus(res.Message, false)
+			a.ui.setStatus(res.Message, false)
 			return
 		}
 	}
@@ -717,12 +717,12 @@ func (a *App) runAction(actionID string, args map[string]any) error {
 		return nil
 	}
 	if sp, ok := a.actionSpec(actionID); ok && sp.Slow {
-		a.setStatus(sp.Title+"…", false)
+		a.ui.setStatus(sp.Title+"…", false)
 		a.runAway(actionID, args, slowActionLimit)
 		return nil
 	}
 	if actionID == "shell.output" { // it can take long, and stops by itself
-		a.setStatus("Running…", false)
+		a.ui.setStatus("Running…", false)
 		a.runAway(actionID, args, time.Hour)
 		return nil
 	}
@@ -749,7 +749,7 @@ func (a *App) finished(actionID string, args map[string]any, res dispatch.Result
 func (a *App) showOutcome(actionID string, args map[string]any, res dispatch.Result, err error) error {
 	a.noteOutcome(actionID, args, err)
 	if err != nil {
-		a.setStatus(err.Error(), true)
+		a.ui.setStatus(err.Error(), true)
 		return err
 	}
 	if actionID == "record.delete" || actionID == "pane.stop" {
@@ -759,7 +759,7 @@ func (a *App) showOutcome(actionID string, args map[string]any, res dispatch.Res
 		a.tell(pageAgents, agents.Pane(clampIdx(a.agentPane(), len(a.mux.List()))))
 	}
 	if res.Message != "" {
-		a.setStatus(res.Message, false)
+		a.ui.setStatus(res.Message, false)
 	}
 	a.showAnswer(actionID, args, res)
 	a.chooseAsker(res)
@@ -769,7 +769,7 @@ func (a *App) showOutcome(actionID string, args map[string]any, res dispatch.Res
 		}
 		if a.stayOnTasksOnSpawn() {
 			if res.Message != "" {
-				a.setStatus(res.Message+" ("+a.wayToPage(pageAgents)+": Agents)", false)
+				a.ui.setStatus(res.Message+" ("+a.wayToPage(pageAgents)+": Agents)", false)
 			}
 		} else {
 			a.ui.standOn(pageAgents)

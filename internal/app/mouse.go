@@ -54,15 +54,15 @@ func (m *mouseState) recordClick(z render.HitZone, now time.Time) bool {
 	return false
 }
 
-func (a *App) mouseSettingEnabled() bool {
-	return a.settingBool("ui.mouse", true)
+func (u *uiState) mouseSettingEnabled() bool {
+	return u.settingBool("ui.mouse", true)
 }
 
 func (a *App) syncTerminalMouseMode(w io.Writer) {
 	if w == nil || a.mouse == nil {
 		return
 	}
-	want := a.mouseSettingEnabled()
+	want := a.ui.mouseSettingEnabled()
 	defer a.followMouse(w)
 	if want == a.mouse.isEnabled() {
 		return
@@ -76,7 +76,7 @@ func (a *App) syncTerminalMouseMode(w io.Writer) {
 }
 
 func (a *App) handleMouse(k keymap.Key) {
-	if !a.mouseSettingEnabled() {
+	if !a.ui.mouseSettingEnabled() {
 		return
 	}
 	ev := k.Mouse
@@ -136,7 +136,7 @@ func (a *App) handleLeftClick(x, y int) {
 		ov := a.ui.currentOverlay()
 		rect := a.ui.currentOverlayRect()
 		if rect.W > 0 && rect.H > 0 && !rect.Contains(x, y) {
-			a.dismissOverlayOnMouse()
+			a.over.dismissOverlayOnMouse()
 			return
 		}
 		// Prefer modal-scoped hits inside the overlay.
@@ -220,7 +220,7 @@ func (a *App) handleLeftClick(x, y int) {
 
 func (a *App) clickTopBarTab(z render.HitZone) {
 	a.mouse.resetClickTracking()
-	a.dismissOverlayOnMouse()
+	a.over.dismissOverlayOnMouse()
 	a.ui.exitTransientModes()
 	a.resetPrefixes()
 
@@ -239,42 +239,42 @@ func (a *App) clickTopBarBadge(z render.HitZone) {
 	a.mouse.resetClickTracking()
 	switch z.ID {
 	case "pins":
-		a.dismissOverlayOnMouse()
+		a.over.dismissOverlayOnMouse()
 		a.ui.exitTransientModes()
 		a.resetPrefixes()
 		a.openPagePinsEditor()
 	case "pages":
-		a.dismissOverlayOnMouse()
+		a.over.dismissOverlayOnMouse()
 		a.ui.exitTransientModes()
 		a.resetPrefixes()
 		a.openCustomPagesPicker()
 	case "whatsnew":
-		a.dismissOverlayOnMouse()
+		a.over.dismissOverlayOnMouse()
 		a.ui.exitTransientModes()
 		a.resetPrefixes()
 		a.openWhatsNew()
 	case "about":
-		a.dismissOverlayOnMouse()
+		a.over.dismissOverlayOnMouse()
 		a.ui.exitTransientModes()
 		a.resetPrefixes()
 		a.openAboutModal()
 	case "messages":
-		a.dismissOverlayOnMouse()
+		a.over.dismissOverlayOnMouse()
 		a.ui.exitTransientModes()
 		a.resetPrefixes()
 		a.runAction("ui.message.review", nil)
 	case "meters":
-		a.dismissOverlayOnMouse()
+		a.over.dismissOverlayOnMouse()
 		a.ui.exitTransientModes()
 		a.resetPrefixes()
-		a.setStatus(a.openSystem(partOfMeter(z.Index)).Message, false)
+		a.ui.setStatus(a.openSystem(partOfMeter(z.Index)).Message, false)
 	case "questions":
-		a.dismissOverlayOnMouse()
+		a.over.dismissOverlayOnMouse()
 		a.ui.exitTransientModes()
 		a.resetPrefixes()
 		a.openNewDecisions()
 	case "time_overlay":
-		a.dismissOverlayOnMouse()
+		a.over.dismissOverlayOnMouse()
 		a.ui.exitTransientModes()
 		a.resetPrefixes()
 		rec, ok := a.focusedRecord()
@@ -283,7 +283,7 @@ func (a *App) clickTopBarBadge(z render.HitZone) {
 		if _, attached := a.ui.attachedTerminal(); attached {
 			a.ui.detachTerminal()
 			a.resetPrefixes()
-			a.setStatus("Detached from terminal", false)
+			a.ui.setStatus("Detached from terminal", false)
 			return
 		}
 		a.ui.exitTransientModes()
@@ -291,18 +291,18 @@ func (a *App) clickTopBarBadge(z render.HitZone) {
 	}
 }
 
-func (a *App) dismissOverlayOnMouse() {
-	if !a.ui.hasOverlay() {
+func (o *overlays) dismissOverlayOnMouse() {
+	if !o.ui.hasOverlay() {
 		return
 	}
-	a.ui.detachTerminal()
-	for a.dialogOpen() {
-		if _, ok := a.hosted.dialogTop(a.ui.currentOverlay()); !ok {
+	o.ui.detachTerminal()
+	for o.dialogOpen() {
+		if _, ok := o.hosted.dialogTop(o.ui.currentOverlay()); !ok {
 			break
 		}
-		a.hosted.popDialog()
+		o.hosted.popDialog()
 	}
-	a.ui.clearOverlay()
+	o.ui.clearOverlay()
 }
 
 func (a *App) handleMouseWheel(x, y, delta int) {
@@ -383,11 +383,4 @@ func (a *App) stepModalCursorByWheel(ov overlayKind, delta int) {
 	}
 	next := clampIdx(f.Cursor.At+step, f.Cursor.Size)
 	a.tellModal(ov, page.Select{Index: next})
-}
-
-func absInt(v int) int {
-	if v < 0 {
-		return -v
-	}
-	return v
 }

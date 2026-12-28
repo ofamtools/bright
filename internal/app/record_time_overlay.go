@@ -14,25 +14,25 @@ import (
 	"github.com/mattn/go-runewidth"
 )
 
-func (a *App) recordTimeOverlayProp() string {
-	return strings.TrimSpace(a.ui.settingValue(domain.RecordTimePropSetting, ""))
+func (u *uiState) recordTimeOverlayProp() string {
+	return strings.TrimSpace(u.settingValue(domain.RecordTimePropSetting, ""))
 }
 
-func (a *App) recordTimeOverlayFormat() string {
-	if a.ui.settingValue(domain.RecordTimeFormatSetting, domain.RecordTimeFormatRelative) == domain.RecordTimeFormatAbsolute {
+func (u *uiState) recordTimeOverlayFormat() string {
+	if u.settingValue(domain.RecordTimeFormatSetting, domain.RecordTimeFormatRelative) == domain.RecordTimeFormatAbsolute {
 		return domain.RecordTimeFormatAbsolute
 	}
 	return domain.RecordTimeFormatRelative
 }
 
-func (a *App) recordTimeOverlayBadge(pal render.Palette) (topBadge, bool) {
-	prop := a.recordTimeOverlayProp()
+func (u *uiState) recordTimeOverlayBadge(pal render.Palette) (topBadge, bool) {
+	prop := u.recordTimeOverlayProp()
 	if prop == "" {
 		return topBadge{}, false
 	}
-	label := domain.RecordTimePropLabel(prop, a.nounSchemas())
+	label := domain.RecordTimePropLabel(prop, u.nounSchemas())
 	fmtTag := "rel"
-	if a.recordTimeOverlayFormat() == domain.RecordTimeFormatAbsolute {
+	if u.recordTimeOverlayFormat() == domain.RecordTimeFormatAbsolute {
 		zone, _ := time.Now().Local().Zone()
 		fmtTag = cmp.Or(zone, "local")
 	}
@@ -45,15 +45,15 @@ func (a *App) recordTimeOverlayBadge(pal render.Palette) (topBadge, bool) {
 }
 
 func (a *App) openRecordTimeOverlayPicker(rec domain.Record, hasRec bool) {
-	curProp := a.recordTimeOverlayProp()
-	curFmt := a.recordTimeOverlayFormat()
+	curProp := a.ui.recordTimeOverlayProp()
+	curFmt := a.ui.recordTimeOverlayFormat()
 	now := time.Now()
 	zone, _ := now.Local().Zone()
 	zone = cmp.Or(zone, "local")
 
 	var schema domain.NounSchema
 	if hasRec {
-		schema = a.schemaFor(rec.Kind)
+		schema = a.ui.schemaFor(rec.Kind)
 	}
 	props := domain.RecordDateTimeProps(schema, hasRec && len(schema.Properties) > 0)
 	items := make([]picker.Item, 0, len(props)+2)
@@ -124,7 +124,7 @@ func (a *App) openRecordTimeOverlayPicker(rec domain.Record, hasRec bool) {
 		if curFmt == domain.RecordTimeFormatAbsolute {
 			modeName = "local " + zone
 		}
-		hint = fmt.Sprintf("Current: %s (%s) · overlays rightmost edge of every record", domain.RecordTimePropLabel(curProp, a.nounSchemas()), modeName)
+		hint = fmt.Sprintf("Current: %s (%s) · overlays rightmost edge of every record", domain.RecordTimePropLabel(curProp, a.ui.nounSchemas()), modeName)
 	}
 
 	a.openPicker(title, hint, items, func(it picker.Item) {
@@ -147,18 +147,18 @@ func (a *App) openRecordTimeOverlayPicker(rec domain.Record, hasRec bool) {
 
 // drawRecordTimeOverlay paints the active datetime property right-aligned over the rightmost
 // edge of every marked record container on the current page (leaving dot strips untouched).
-func (a *App) drawRecordTimeOverlay(pal render.Palette) {
-	prop := a.recordTimeOverlayProp()
+func (c *chrome) drawRecordTimeOverlay(pal render.Palette) {
+	prop := c.ui.recordTimeOverlayProp()
 	if prop == "" {
 		return
 	}
-	slots := a.screen.RecordSlots()
+	slots := c.screen.RecordSlots()
 	if len(slots) == 0 {
 		return
 	}
-	format := a.recordTimeOverlayFormat()
+	format := c.ui.recordTimeOverlayFormat()
 	now := time.Now()
-	sw, sh := a.screen.Size()
+	sw, sh := c.screen.Size()
 
 	// Deduplicate same (ref, y) keeping the outermost right edge so nested inline views
 	// inside a full row paint once at the row container's rightmost edge.
@@ -220,7 +220,7 @@ func (a *App) drawRecordTimeOverlay(pal render.Palette) {
 		if overlaps(y, drawX, x1) {
 			continue
 		}
-		bg := a.screen.CellAt(x1-1, y).BG
+		bg := c.screen.CellAt(x1-1, y).BG
 		if bg == vt.ColorDefault {
 			bg = pal.Bg
 		}
@@ -230,7 +230,7 @@ func (a *App) drawRecordTimeOverlay(pal render.Palette) {
 			fg = pal.Cyan
 			attrs = vt.AttrBold
 		}
-		a.screen.DrawText(drawX, y, lw, label, fg, bg, attrs)
+		c.screen.DrawText(drawX, y, lw, label, fg, bg, attrs)
 		painted[y] = append(painted[y], xSpan{x0: drawX, x1: x1})
 	}
 }

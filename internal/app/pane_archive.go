@@ -245,9 +245,9 @@ func (a *App) IsPanePendingArchive(paneID string) bool {
 	return ar != nil && ar.isPending(paneID)
 }
 
-func (a *App) paneSafeArchiveSeconds() int {
-	if a.store != nil {
-		if rec, err := a.store.Get(context.Background(), domain.Ref{Kind: "setting", ID: "ui.pane_safe_archive_sec"}); err == nil {
+func (l *library) paneSafeArchiveSeconds() int {
+	if l.store != nil {
+		if rec, err := l.store.Get(context.Background(), domain.Ref{Kind: "setting", ID: "ui.pane_safe_archive_sec"}); err == nil {
 			if raw, ok := rec.Prop("value"); ok && raw != nil {
 				if strings.TrimSpace(domain.FormatValue(raw)) == "0" {
 					return 0
@@ -260,7 +260,7 @@ func (a *App) paneSafeArchiveSeconds() int {
 			}
 		}
 	}
-	sec := a.settingInt("ui.pane_safe_archive_sec", defaultPaneSafeArchiveSec)
+	sec := l.ui.settingInt("ui.pane_safe_archive_sec", defaultPaneSafeArchiveSec)
 	if sec < 0 {
 		return 0
 	}
@@ -268,7 +268,7 @@ func (a *App) paneSafeArchiveSeconds() int {
 }
 
 func (a *App) paneSafeArchiveDuration() (time.Duration, int) {
-	sec := a.paneSafeArchiveSeconds()
+	sec := a.lib.paneSafeArchiveSeconds()
 	if sec <= 0 {
 		return 0, 0
 	}
@@ -378,7 +378,7 @@ func (a *App) ArchivePaneSafe(paneID string) (bool, error) {
 		return false, nil
 	}
 	a.tell(pageAgents, page.Settle{})
-	a.setStatus(fmt.Sprintf("Archived %s — killing in %ds (press u to undo)", title, sec), false)
+	a.ui.setStatus(fmt.Sprintf("Archived %s — killing in %ds (press u to undo)", title, sec), false)
 	a.markDirty()
 	return true, nil
 }
@@ -414,14 +414,14 @@ func (a *App) UndoPendingPaneArchive() (bool, error) {
 			"runStatus":           runStatus,
 		})
 		if err != nil {
-			a.setStatus("Restore failed: "+err.Error(), true)
+			a.ui.setStatus("Restore failed: "+err.Error(), true)
 			return true, err
 		}
 	}
 	a.refreshCacheIfNeeded()
 	a.tell(pageAgents, agents.Jump(paneID))
 	a.tell(pageAgents, agents.Terminals())
-	a.setStatus("Restored "+title, false)
+	a.ui.setStatus("Restored "+title, false)
 	a.markDirty()
 	return true, nil
 }
@@ -482,13 +482,13 @@ func companionEditorLabel(cmd string) string {
 	return base
 }
 
-func (a *App) projectCwdByID(ctx context.Context, projectID string) string {
+func (l *library) projectCwdByID(ctx context.Context, projectID string) string {
 	projectID = strings.TrimSpace(projectID)
 	if projectID == "" {
 		return ""
 	}
-	if a.store != nil {
-		if proj, err := a.store.Get(ctx, domain.Ref{Kind: "project", ID: projectID}); err == nil {
+	if l.store != nil {
+		if proj, err := l.store.Get(ctx, domain.Ref{Kind: "project", ID: projectID}); err == nil {
 			if cwd := strings.TrimSpace(proj.StringProp("cwd")); cwd != "" {
 				return cwd
 			}
@@ -496,7 +496,7 @@ func (a *App) projectCwdByID(ctx context.Context, projectID string) string {
 				return strings.TrimSpace(dirs[0])
 			}
 		}
-		if rels, err := a.store.Related(ctx, domain.Ref{Kind: "project", ID: projectID}, ""); err == nil {
+		if rels, err := l.store.Related(ctx, domain.Ref{Kind: "project", ID: projectID}, ""); err == nil {
 			for _, rel := range rels {
 				other := rel.From
 				if other.Kind == "project" && other.ID == projectID {
@@ -505,7 +505,7 @@ func (a *App) projectCwdByID(ctx context.Context, projectID string) string {
 				if other.Kind != "dir" {
 					continue
 				}
-				if dirRec, derr := a.store.Get(ctx, other); derr == nil && !dirRec.BoolProp("archived") {
+				if dirRec, derr := l.store.Get(ctx, other); derr == nil && !dirRec.BoolProp("archived") {
 					if p := strings.TrimSpace(dirRec.StringProp("path")); p != "" {
 						return p
 					}
@@ -516,7 +516,7 @@ func (a *App) projectCwdByID(ctx context.Context, projectID string) string {
 			}
 		}
 	}
-	for _, proj := range a.ui.cachedProjects() {
+	for _, proj := range l.ui.cachedProjects() {
 		if proj.ID != projectID {
 			continue
 		}
@@ -527,7 +527,7 @@ func (a *App) projectCwdByID(ctx context.Context, projectID string) string {
 			return strings.TrimSpace(dirs[0])
 		}
 	}
-	for _, dirRec := range a.ui.cachedDirs() {
+	for _, dirRec := range l.ui.cachedDirs() {
 		if dirRec.StringProp("projectId") != projectID || dirRec.BoolProp("archived") {
 			continue
 		}
@@ -541,7 +541,7 @@ func (a *App) projectCwdByID(ctx context.Context, projectID string) string {
 	return ""
 }
 
-func (a *App) linkedProjectIDsFor(ctx context.Context, refs ...domain.Ref) []string {
+func (l *library) linkedProjectIDsFor(ctx context.Context, refs ...domain.Ref) []string {
 	seen := map[string]bool{}
 	var out []string
 	add := func(id string) {
@@ -560,14 +560,14 @@ func (a *App) linkedProjectIDsFor(ctx context.Context, refs ...domain.Ref) []str
 			add(ref.ID)
 			continue
 		}
-		for _, p := range a.projectsForRecord(ref) {
+		for _, p := range l.projectsForRecord(ref) {
 			add(p.ID)
 		}
-		if a.store != nil {
-			if rec, err := a.store.Get(ctx, ref); err == nil {
+		if l.store != nil {
+			if rec, err := l.store.Get(ctx, ref); err == nil {
 				add(rec.StringProp("projectId"))
 			}
-			if rels, err := a.store.Related(ctx, ref, "in_project"); err == nil {
+			if rels, err := l.store.Related(ctx, ref, "in_project"); err == nil {
 				for _, rel := range rels {
 					if rel.To.Kind == "project" {
 						add(rel.To.ID)
@@ -578,7 +578,7 @@ func (a *App) linkedProjectIDsFor(ctx context.Context, refs ...domain.Ref) []str
 			}
 		}
 	}
-	add(a.activeProjectID())
+	add(l.ui.activeProjectID())
 	return out
 }
 
@@ -678,13 +678,13 @@ func (a *App) resolveCompanionContext(target domain.Record) (parentPaneID, taskI
 	if taskID != "" {
 		refs = append(refs, domain.Ref{Kind: "task", ID: taskID})
 	}
-	projCandidates = append(projCandidates, a.linkedProjectIDsFor(ctx, refs...)...)
+	projCandidates = append(projCandidates, a.lib.linkedProjectIDsFor(ctx, refs...)...)
 	for _, pid := range projCandidates {
 		if projectID == "" {
 			projectID = pid
 		}
 		if cwd == "" {
-			if pcwd := a.projectCwdByID(ctx, pid); pcwd != "" {
+			if pcwd := a.lib.projectCwdByID(ctx, pid); pcwd != "" {
 				cwd = pcwd
 				projectID = pid
 				break
@@ -704,18 +704,10 @@ func (a *App) resolveCompanionContext(target domain.Record) (parentPaneID, taskI
 	return parentPaneID, taskID, projectID, cwd
 }
 
-func (a *App) spawnCompanionShell(paneOrTask domain.Record) (domain.Record, error) {
-	return a.spawnCompanionPaneFor(paneOrTask, false)
-}
-
-func (a *App) spawnCompanionEditor(paneOrTask domain.Record) (domain.Record, error) {
-	return a.spawnCompanionPaneFor(paneOrTask, true)
-}
-
 func (a *App) spawnCompanionPaneFor(paneOrTask domain.Record, editor bool) (domain.Record, error) {
 	if a.dispatcher == nil {
 		err := fmt.Errorf("dispatcher unavailable")
-		a.setStatus(err.Error(), true)
+		a.ui.setStatus(err.Error(), true)
 		return domain.Record{}, err
 	}
 	parentPaneID, taskID, projectID, cwd := a.resolveCompanionContext(paneOrTask)
@@ -724,7 +716,7 @@ func (a *App) spawnCompanionPaneFor(paneOrTask domain.Record, editor bool) (doma
 	if parentPaneID != "" {
 		parentLabel = strings.TrimSpace(a.paneTitleByID(parentPaneID))
 	} else if taskID != "" {
-		parentLabel = strings.TrimSpace(a.taskTitleByID(taskID))
+		parentLabel = strings.TrimSpace(a.ui.taskTitleByID(taskID))
 	}
 
 	args := map[string]any{
@@ -763,7 +755,7 @@ func (a *App) spawnCompanionPaneFor(paneOrTask domain.Record, editor bool) (doma
 
 	res, err := a.dispatcher.Execute(context.Background(), "pane.spawn", args)
 	if err != nil {
-		a.setStatus("Companion "+kindLabel+" failed: "+err.Error(), true)
+		a.ui.setStatus("Companion "+kindLabel+" failed: "+err.Error(), true)
 		return domain.Record{}, err
 	}
 	a.reloadCache()
@@ -782,7 +774,7 @@ func (a *App) spawnCompanionPaneFor(paneOrTask domain.Record, editor bool) (doma
 			a.tell(pageAgents, agents.Jump(rec.ID))
 		}
 	}
-	a.setStatus(fmt.Sprintf("Opened companion %s in %s", kindLabel, cwd), false)
+	a.ui.setStatus(fmt.Sprintf("Opened companion %s in %s", kindLabel, cwd), false)
 	a.markDirty()
 	return rec, nil
 }

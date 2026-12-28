@@ -98,21 +98,21 @@ func (a *App) normalKeyOf(action string) string {
 	return ""
 }
 
-func (a *App) whatsNewInNavigation() bool { return a.settingBool(domain.WhatsNewPageSetting, true) }
+func (u *uiState) whatsNewInNavigation() bool { return u.settingBool(domain.WhatsNewPageSetting, true) }
 
-func (a *App) whatsNewInWork() bool {
-	return domain.WhatsNewInWork(func(id string) bool { return a.settingBool(id, true) })
+func (u *uiState) whatsNewInWork() bool {
+	return domain.WhatsNewInWork(func(id string) bool { return u.settingBool(id, true) })
 }
 
 func (a *App) openWhatsNew() dispatch.Result {
-	a.leaveAbout()
+	a.ui.leaveAbout()
 	return a.openWorkTab(pageWhatsNew)
 }
 
 // newChangeCount is the number of What's new entries nobody has opened yet.
-func (a *App) newChangeCount() int {
+func (q *searching) newChangeCount() int {
 	n := 0
-	for _, rec := range a.findRecords("change", "") {
+	for _, rec := range q.findRecords("change", "") {
 		if rec.StringProp("state") == domain.ChangeNew {
 			n++
 		}
@@ -121,11 +121,11 @@ func (a *App) newChangeCount() int {
 }
 
 // whatsNewBadge is the count for the top bar, or empty.
-func (a *App) whatsNewBadge() string {
-	if !a.settingBool(domain.WhatsNewCountSetting, true) {
+func (q *searching) whatsNewBadge() string {
+	if !q.ui.settingBool(domain.WhatsNewCountSetting, true) {
 		return ""
 	}
-	if n := a.newChangeCount(); n > 0 {
+	if n := q.newChangeCount(); n > 0 {
 		return fmt.Sprintf("✦ %d", n)
 	}
 	return ""
@@ -133,16 +133,16 @@ func (a *App) whatsNewBadge() string {
 
 // tryChange opens what a change is on and puts its steps into the strip.
 func (a *App) tryChange(id string) (dispatch.Result, error) {
-	rec, ok := a.storedRecord(domain.Ref{Kind: "change", ID: id})
+	rec, ok := a.lib.storedRecord(domain.Ref{Kind: "change", ID: id})
 	if !ok {
 		return dispatch.Result{}, fmt.Errorf("no change %q", id)
 	}
-	if a.settingBool(domain.WhatsNewHereSetting, true) && buildinfo.NewerThanRunning(rec.StringProp("version")) {
+	if a.ui.settingBool(domain.WhatsNewHereSetting, true) && buildinfo.NewerThanRunning(rec.StringProp("version")) {
 		return dispatch.Result{}, fmt.Errorf("%s is not in the app you're running yet: that is %s (%s updates Bright)", rec.StringProp("version"), buildinfo.Version, a.normalKeyOf("app.upgrade"))
 	}
 	target := strings.TrimSpace(rec.StringProp("open"))
 	if target != "" {
-		a.leaveAbout()
+		a.ui.leaveAbout()
 	}
 	var err error
 	switch kind, rest, isRef := strings.Cut(target, ":"); {
@@ -159,7 +159,7 @@ func (a *App) tryChange(id string) (dispatch.Result, error) {
 		return dispatch.Result{}, err
 	}
 	steps := newPageSnapshot(a).StepsWithPageKeys(rec.StringProp("version"), domain.ChangeSteps(rec.StringProp("steps")))
-	if !a.settingBool(domain.WhatsNewStripSetting, true) || len(steps) == 0 {
+	if !a.ui.settingBool(domain.WhatsNewStripSetting, true) || len(steps) == 0 {
 		return dispatch.Result{Message: "You are there: " + rec.Title()}, nil
 	}
 	a.steps.start(rec.Title(), steps)

@@ -16,12 +16,12 @@ func (a *App) focusedAbout() *page.About {
 }
 
 // drawAbout shows a thing that is no record in the Inspector: its facts, then its keys.
-func (a *App) drawAbout(r render.Rect, pal render.Palette, about *page.About) {
+func (c *chrome) drawAbout(r render.Rect, pal render.Palette, about *page.About) {
 	const nameW = 11
 	y, end := r.Y, r.Y+r.H-1
 	line := func(x, w int, text string, col vt.Color, attr vt.Attr) {
 		if y < end {
-			a.screen.DrawTruncated(x, y, w, text, col, pal.Surface, attr)
+			c.screen.DrawTruncated(x, y, w, text, col, pal.Surface, attr)
 		}
 	}
 	line(r.X, r.W, about.Title, pal.Text, vt.AttrBold)

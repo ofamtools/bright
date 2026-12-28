@@ -31,32 +31,32 @@ func (u *uiState) setTagFilter(tag string) {
 
 // scopeEnabled reports whether first-class workspace scopes are enabled via
 // setting `ui.scope_enabled` (defaults to true).
-func (a *App) scopeEnabled() bool {
-	if rec, ok := a.storedRecord(domain.Ref{Kind: "setting", ID: "ui.scope_enabled"}); ok {
+func (l *library) scopeEnabled() bool {
+	if rec, ok := l.storedRecord(domain.Ref{Kind: "setting", ID: "ui.scope_enabled"}); ok {
 		if v, exists := rec.Prop("value"); exists && v != nil {
 			return domain.Truthy(v)
 		}
 	}
-	return a.settingBool("ui.scope_enabled", true)
+	return l.ui.settingBool("ui.scope_enabled", true)
 }
 
 // activeScopeRecord returns the currently active non-archived `scope` record, if any.
-func (a *App) activeScopeRecord() (domain.Record, bool) {
-	if !a.scopeEnabled() || a.store == nil {
+func (l *library) activeScopeRecord() (domain.Record, bool) {
+	if !l.scopeEnabled() || l.store == nil {
 		return domain.Record{}, false
 	}
 	activeID := ""
-	if setting, ok := a.storedRecord(domain.Ref{Kind: "setting", ID: "scope.active"}); ok {
+	if setting, ok := l.storedRecord(domain.Ref{Kind: "setting", ID: "scope.active"}); ok {
 		activeID = strings.TrimSpace(setting.StringProp("value"))
 	} else {
-		activeID = strings.TrimSpace(a.ui.settingString("scope.active", ""))
+		activeID = strings.TrimSpace(l.ui.settingString("scope.active", ""))
 	}
 	if activeID != "" {
-		if rec, ok := a.storedRecord(domain.Ref{Kind: "scope", ID: activeID}); ok && !rec.BoolProp("archived") {
+		if rec, ok := l.storedRecord(domain.Ref{Kind: "scope", ID: activeID}); ok && !rec.BoolProp("archived") {
 			return rec, true
 		}
 	}
-	for _, sc := range a.allScopes() {
+	for _, sc := range l.allScopes() {
 		if sc.BoolProp("active") {
 			return sc, true
 		}
@@ -65,8 +65,8 @@ func (a *App) activeScopeRecord() (domain.Record, bool) {
 }
 
 // activeScopeSpec returns the parsed pure ScopeSpec for the currently active scope.
-func (a *App) activeScopeSpec() (domain.ScopeSpec, bool) {
-	rec, ok := a.activeScopeRecord()
+func (l *library) activeScopeSpec() (domain.ScopeSpec, bool) {
+	rec, ok := l.activeScopeRecord()
 	if !ok {
 		return domain.ScopeSpec{}, false
 	}
@@ -75,12 +75,12 @@ func (a *App) activeScopeSpec() (domain.ScopeSpec, bool) {
 	return spec, true
 }
 
-func (a *App) allScopes() []domain.Record {
-	if a.store == nil {
+func (l *library) allScopes() []domain.Record {
+	if l.store == nil {
 		return nil
 	}
-	showArchived := a.settingBool("ui.show_archived", false)
-	scopes, err := a.store.List(context.Background(), domain.Query{
+	showArchived := l.ui.settingBool("ui.show_archived", false)
+	scopes, err := l.store.List(context.Background(), domain.Query{
 		Kind:            "scope",
 		IncludeArchived: showArchived,
 	})
@@ -109,12 +109,12 @@ func (a *App) allScopes() []domain.Record {
 // listing `(All / No Scope)`, every saved scope with bound counts and active badge,
 // plus inline scope creation (`ctrl+s` / `alt+n` / `+ Create new scope…`).
 func (a *App) openScopePicker() {
-	if !a.scopeEnabled() {
-		a.setStatus("Workspace scopes disabled (enable setting ui.scope_enabled)", true)
+	if !a.lib.scopeEnabled() {
+		a.ui.setStatus("Workspace scopes disabled (enable setting ui.scope_enabled)", true)
 		return
 	}
-	scopes := a.allScopes()
-	activeRec, hasActive := a.activeScopeRecord()
+	scopes := a.lib.allScopes()
+	activeRec, hasActive := a.lib.activeScopeRecord()
 
 	allBadge := "ALL"
 	allColor := "cyan"
@@ -179,7 +179,7 @@ func (a *App) openScopePicker() {
 }
 
 func (a *App) openCreateScopePrompt() {
-	for _, sc := range a.nounSchemas() {
+	for _, sc := range a.ui.nounSchemas() {
 		if sc.Kind == "scope" {
 			a.createForm("scope")
 			return
@@ -207,7 +207,7 @@ func (a *App) openCreateScopePrompt() {
 			"pinned":      false,
 		})
 		if err != nil {
-			a.setStatus("Create scope failed: "+err.Error(), true)
+			a.ui.setStatus("Create scope failed: "+err.Error(), true)
 			return
 		}
 		a.switchScope(rec.ID)
@@ -219,8 +219,8 @@ func (a *App) openCreateScopePrompt() {
 // and applies the target scope's bound state cleanly across the app.
 func (a *App) switchScope(id string) {
 	id = strings.TrimSpace(id)
-	if id != "" && !a.scopeEnabled() {
-		a.setStatus("Workspace scopes disabled (enable setting ui.scope_enabled)", true)
+	if id != "" && !a.lib.scopeEnabled() {
+		a.ui.setStatus("Workspace scopes disabled (enable setting ui.scope_enabled)", true)
 		return
 	}
 	if a.store == nil {
@@ -229,11 +229,11 @@ func (a *App) switchScope(id string) {
 
 	ctx := context.Background()
 	curPage := scopeSnapshotPage(a.ui.currentPage())
-	curLayout := strings.TrimSpace(a.paneLayout())
+	curLayout := strings.TrimSpace(a.ui.paneLayout())
 	curFilter := strings.TrimSpace(a.searchBox().Text)
 
 	// Persist outgoing scope's live workspace snapshot before switching.
-	if prev, ok := a.activeScopeRecord(); ok && prev.ID != id {
+	if prev, ok := a.lib.activeScopeRecord(); ok && prev.ID != id {
 		snap := map[string]any{"filterQuery": curFilter}
 		if curPage != "" {
 			snap["defaultPage"] = curPage
@@ -246,7 +246,7 @@ func (a *App) switchScope(id string) {
 
 	// Clearing to unscoped global view.
 	if id == "" {
-		if a.hasCatalogAction("scope.clear") {
+		if a.guide.hasCatalogAction("scope.clear") {
 			if err := a.runAction("scope.clear", map[string]any{
 				"prevPage":        curPage,
 				"prevLayout":      curLayout,
@@ -255,18 +255,18 @@ func (a *App) switchScope(id string) {
 				return
 			}
 		} else {
-			a.clearScopeInStore(ctx)
+			a.lib.clearScopeInStore(ctx)
 		}
 		a.clearSearch()
 		a.ui.setProjectFilter("")
 		a.ui.setTagFilter("")
 		a.reloadCache()
-		a.setStatus("Scope cleared — global view (g w to switch)", false)
+		a.ui.setStatus("Scope cleared — global view (g w to switch)", false)
 		return
 	}
 
 	// Activating a target scope.
-	if a.hasCatalogAction("scope.use") {
+	if a.guide.hasCatalogAction("scope.use") {
 		if err := a.runAction("scope.use", map[string]any{
 			"id":              id,
 			"prevPage":        curPage,
@@ -276,15 +276,15 @@ func (a *App) switchScope(id string) {
 			return
 		}
 	} else {
-		if err := a.activateScopeInStore(ctx, id); err != nil {
-			a.setStatus(err.Error(), true)
+		if err := a.lib.activateScopeInStore(ctx, id); err != nil {
+			a.ui.setStatus(err.Error(), true)
 			return
 		}
 	}
 
 	rec, err := a.store.Get(ctx, domain.Ref{Kind: "scope", ID: id})
 	if err != nil {
-		a.setStatus("Scope not found: "+id, true)
+		a.ui.setStatus("Scope not found: "+id, true)
 		return
 	}
 	spec := domain.ParseScope(rec)
@@ -317,73 +317,73 @@ func (a *App) switchScope(id string) {
 	}
 
 	a.reloadCache()
-	a.setStatus(fmt.Sprintf("Scope -> %s %s (%s)", spec.Icon, spec.Title, spec.Summary()), false)
+	a.ui.setStatus(fmt.Sprintf("Scope -> %s %s (%s)", spec.Icon, spec.Title, spec.Summary()), false)
 }
 
 // scopeMatches reports whether rec belongs to the currently active workspace scope
 // using the single universal domain.ScopeMatchesRecord predicate.
-func (a *App) scopeMatches(rec domain.Record) bool {
-	spec, ok := a.activeScopeSpec()
+func (l *library) scopeMatches(rec domain.Record) bool {
+	spec, ok := l.activeScopeSpec()
 	if !ok {
 		return true
 	}
-	projs := a.projectsForRecord(rec.Ref())
+	projs := l.projectsForRecord(rec.Ref())
 	linkedProjects := make([]string, 0, len(projs))
 	for _, p := range projs {
 		linkedProjects = append(linkedProjects, p.ID)
 	}
-	linkedTasks := a.linkedTaskIDs(rec.Ref())
+	linkedTasks := l.linkedTaskIDs(rec.Ref())
 	return domain.ScopeMatchesRecord(spec, rec, linkedProjects, linkedTasks)
 }
 
-func (a *App) hasCatalogAction(actionID string) bool {
-	if a.catalog == nil || a.dispatcher == nil {
+func (g *actionGuide) hasCatalogAction(actionID string) bool {
+	if g.catalog == nil || g.dispatcher == nil {
 		return false
 	}
-	_, ok := a.catalog.Get(actionID)
+	_, ok := g.catalog.Get(actionID)
 	return ok
 }
 
-func (a *App) clearScopeInStore(ctx context.Context) {
-	if scopes, err := a.store.List(ctx, domain.Query{Kind: "scope", IncludeArchived: true}); err == nil {
+func (l *library) clearScopeInStore(ctx context.Context) {
+	if scopes, err := l.store.List(ctx, domain.Query{Kind: "scope", IncludeArchived: true}); err == nil {
 		for _, sc := range scopes {
 			if sc.BoolProp("active") {
-				_, _ = a.store.Patch(ctx, sc.Ref(), map[string]any{"active": false})
+				_, _ = l.store.Patch(ctx, sc.Ref(), map[string]any{"active": false})
 			}
 		}
 	}
-	a.setScopeSettingInStore(ctx, "")
+	l.setScopeSettingInStore(ctx, "")
 }
 
-func (a *App) activateScopeInStore(ctx context.Context, id string) error {
-	target, err := a.store.Get(ctx, domain.Ref{Kind: "scope", ID: id})
+func (l *library) activateScopeInStore(ctx context.Context, id string) error {
+	target, err := l.store.Get(ctx, domain.Ref{Kind: "scope", ID: id})
 	if err != nil {
 		return fmt.Errorf("scope %q not found", id)
 	}
 	if target.BoolProp("archived") {
 		return fmt.Errorf("scope %s is archived", target.ID)
 	}
-	if scopes, err := a.store.List(ctx, domain.Query{Kind: "scope", IncludeArchived: true}); err == nil {
+	if scopes, err := l.store.List(ctx, domain.Query{Kind: "scope", IncludeArchived: true}); err == nil {
 		for _, sc := range scopes {
 			if sc.ID != target.ID && sc.BoolProp("active") {
-				_, _ = a.store.Patch(ctx, sc.Ref(), map[string]any{"active": false})
+				_, _ = l.store.Patch(ctx, sc.Ref(), map[string]any{"active": false})
 			}
 		}
 	}
-	if _, err := a.store.Patch(ctx, target.Ref(), map[string]any{"active": true}); err != nil {
+	if _, err := l.store.Patch(ctx, target.Ref(), map[string]any{"active": true}); err != nil {
 		return err
 	}
-	a.setScopeSettingInStore(ctx, target.ID)
+	l.setScopeSettingInStore(ctx, target.ID)
 	return nil
 }
 
-func (a *App) setScopeSettingInStore(ctx context.Context, scopeID string) {
+func (l *library) setScopeSettingInStore(ctx context.Context, scopeID string) {
 	ref := domain.Ref{Kind: "setting", ID: "scope.active"}
-	if _, err := a.store.Get(ctx, ref); err == nil {
-		_, _ = a.store.SetProperty(ctx, ref, "value", scopeID)
+	if _, err := l.store.Get(ctx, ref); err == nil {
+		_, _ = l.store.SetProperty(ctx, ref, "value", scopeID)
 		return
 	}
-	_, _ = a.store.Upsert(ctx, "setting", "scope.active", map[string]any{
+	_, _ = l.store.Upsert(ctx, "setting", "scope.active", map[string]any{
 		"title":       "Active Workspace Scope",
 		"value":       scopeID,
 		"valueType":   "ref",

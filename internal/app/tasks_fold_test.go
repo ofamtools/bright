@@ -110,7 +110,7 @@ func TestTaskTreeFoldKeysOnTasksPageAndModal(t *testing.T) {
 
 	// Open Tasks modal (T) -> shares collapsed state; z R expands all inside modal!
 	press("T")
-	if !a.tasksModalOpen() {
+	if !a.ui.tasksModalOpen() {
 		t.Fatalf("expected Tasks modal open")
 	}
 	scr = render()

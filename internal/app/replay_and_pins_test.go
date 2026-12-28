@@ -252,10 +252,10 @@ func TestFormatReplayPayloadAndQuestionDetection(t *testing.T) {
 	}
 
 	// Verify Replay page pin toggle through ui.page.pin action.
-	if _, ok := a.storedRecord(domain.Ref{Kind: "setting", ID: "ui.dot_scroll_margin"}); !ok {
+	if _, ok := a.lib.storedRecord(domain.Ref{Kind: "setting", ID: "ui.dot_scroll_margin"}); !ok {
 		t.Fatalf("expected seeded setting ui.dot_scroll_margin")
 	}
-	if _, ok := a.storedRecord(domain.Ref{Kind: "setting", ID: "ui.pinned_pages"}); !ok {
+	if _, ok := a.lib.storedRecord(domain.Ref{Kind: "setting", ID: "ui.pinned_pages"}); !ok {
 		t.Fatalf("expected seeded setting ui.pinned_pages")
 	}
 }

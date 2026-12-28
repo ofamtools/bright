@@ -14,9 +14,9 @@ import (
 )
 
 // tagColor resolves a tag name's declarative color token from cached `tag` records.
-func (a *App) tagColor(tagName string, pal render.Palette) (vt.Color, string) {
+func (u *uiState) tagColor(tagName string, pal render.Palette) (vt.Color, string) {
 	want := strings.ToLower(domain.NormalizeTagName(tagName))
-	for _, tg := range a.ui.cachedTags() {
+	for _, tg := range u.cachedTags() {
 		if strings.ToLower(tg.StringProp("name")) == want {
 			colName := tg.StringProp("color")
 			if colName == "" {
@@ -29,13 +29,13 @@ func (a *App) tagColor(tagName string, pal render.Palette) (vt.Color, string) {
 }
 
 // drawTagChips renders compact colored `#tag` chips up to maxX and returns the next X.
-func (a *App) drawTagChips(x, y, maxX int, tags []string, pal render.Palette) int {
+func (c *chrome) drawTagChips(x, y, maxX int, tags []string, pal render.Palette) int {
 	for _, tg := range tags {
 		if x >= maxX-5 {
 			break
 		}
-		col, _ := a.tagColor(tg, pal)
-		x = a.screen.DrawBadge(x, y, maxX, "#"+tg, pal.Bg, col, true) + 1
+		col, _ := c.ui.tagColor(tg, pal)
+		x = c.screen.DrawBadge(x, y, maxX, "#"+tg, pal.Bg, col, true) + 1
 	}
 	return x
 }
@@ -58,9 +58,9 @@ func (a *App) openTagMultiPicker(rec domain.Record) {
 		detail := tg.StringProp("description")
 		if pid := tg.StringProp("defaultPipelineId"); pid != "" {
 			if detail != "" {
-				detail = "⚡ " + a.formRefLabel("pipeline", pid) + " · " + detail
+				detail = "⚡ " + a.lib.formRefLabel("pipeline", pid) + " · " + detail
 			} else {
-				detail = "⚡ " + a.formRefLabel("pipeline", pid)
+				detail = "⚡ " + a.lib.formRefLabel("pipeline", pid)
 			}
 		}
 		items = append(items, picker.Item{
@@ -132,7 +132,7 @@ func (a *App) activeTagCounts() map[string]int {
 // Only displays tags that currently have at least one active record tagged with them
 // (controlled by `ui.tag_filter_active_only`, default true).
 func (a *App) openTagFilterPicker() {
-	activeOnly := a.settingBool("ui.tag_filter_active_only", true)
+	activeOnly := a.ui.settingBool("ui.tag_filter_active_only", true)
 	counts := a.activeTagCounts()
 	items := []picker.Item{{
 		ID:     "",
@@ -199,7 +199,7 @@ func (a *App) openTagFilterPicker() {
 		if e.has {
 			detail = e.rec.StringProp("description")
 			if pid := e.rec.StringProp("defaultPipelineId"); pid != "" {
-				detail = "⚡ " + a.formRefLabel("pipeline", pid) + " · " + detail
+				detail = "⚡ " + a.lib.formRefLabel("pipeline", pid) + " · " + detail
 			}
 			if c := strings.TrimSpace(e.rec.StringProp("color")); c != "" {
 				col = c
@@ -222,9 +222,9 @@ func (a *App) openTagFilterPicker() {
 		a.ui.forgetLoaded()
 		a.refreshCacheIfNeeded()
 		if chosen.ID == "" {
-			a.setStatus("Tag filter cleared", false)
+			a.ui.setStatus("Tag filter cleared", false)
 		} else {
-			a.setStatus("Filtered by #"+chosen.ID+" (press g # to clear)", false)
+			a.ui.setStatus("Filtered by #"+chosen.ID+" (press g # to clear)", false)
 		}
 	})
 }
@@ -238,7 +238,7 @@ func (a *App) openTagRunActionPicker(tagRec domain.Record) {
 	defPipe := tagRec.StringProp("defaultPipelineId")
 	items := make([]picker.Item, 0, 8)
 	if defPipe != "" {
-		pipeLabel := a.formRefLabel("pipeline", defPipe)
+		pipeLabel := a.lib.formRefLabel("pipeline", defPipe)
 		items = append(items,
 			picker.Item{
 				ID:     "unload_one_pipeline",
@@ -326,7 +326,7 @@ func (a *App) openTagRunActionPicker(tagRec domain.Record) {
 		case "filter_view":
 			a.ui.setTagFilter(tagName)
 			a.reloadCache()
-			a.setStatus(fmt.Sprintf("Filtered by #%s", tagName), false)
+			a.ui.setStatus(fmt.Sprintf("Filtered by #%s", tagName), false)
 		}
 	})
 }
@@ -336,10 +336,10 @@ func (a *App) openTagRunActionPicker(tagRec domain.Record) {
 func (a *App) promptProfile(prompt string) domain.Record {
 	book := a.store.TagBook(a.ctxBG())
 	id := book.Profile("turn", domain.ActingTags(prompt))
-	if task, ok := a.storedRecord(domain.Ref{Kind: "task", ID: a.composer.Task()}); ok && id == "" && a.composer.Profile() == "" {
+	if task, ok := a.lib.storedRecord(domain.Ref{Kind: "task", ID: a.composer.Task()}); ok && id == "" && a.composer.Profile() == "" {
 		id = book.Profile("task", task.ActingTags())
 	}
-	if prof, ok := a.storedRecord(domain.Ref{Kind: "profile", ID: id}); ok && id != "" {
+	if prof, ok := a.lib.storedRecord(domain.Ref{Kind: "profile", ID: id}); ok && id != "" {
 		return prof
 	}
 	return a.activeProfile()

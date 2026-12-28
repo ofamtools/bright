@@ -39,11 +39,13 @@ func (d data) Current(ref domain.Ref) (domain.Record, bool) {
 	}
 	return d.records[i], true
 }
-func (d data) LivePanes() iter.Seq[domain.Record]    { return slices.Values(d.live) }
-func (d data) TaskTitle(id string) string            { return id }
-func (d data) PaneTitle(id string) string            { return id }
-func (d data) ProjectTitle(rec domain.Record) string { return rec.StringProp("projectId") }
-func (d data) FocusedDot() (domain.DotSpec, bool)    { return d.dot, !d.dot.Ref.IsZero() }
+func (d data) LivePanes() iter.Seq[domain.Record] { return slices.Values(d.live) }
+func (d data) TaskTitle(id string) string         { return id }
+func (d data) PaneTitle(id string) string         { return id }
+func (d data) ProjectMark(rec domain.Record) page.ProjectMark {
+	return page.ProjectMark{Title: rec.StringProp("projectId"), Assigned: true}
+}
+func (d data) FocusedDot() (domain.DotSpec, bool) { return d.dot, !d.dot.Ref.IsZero() }
 func (d data) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
 	return d.dots, d.dotOpts
 }

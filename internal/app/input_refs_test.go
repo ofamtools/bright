@@ -36,7 +36,7 @@ func refTestApp(t *testing.T) (*App, *store.Store) {
 
 func inputText(t *testing.T, a *App) string {
 	t.Helper()
-	ip, ok := a.activeInputPage()
+	ip, ok := a.over.activeInputPage()
 	if !ok {
 		t.Fatalf("no input is open, but %q", a.ui.currentOverlay())
 	}

@@ -44,9 +44,9 @@ func (h *queuesHost) records() (queues.Found, bool) {
 }
 
 // QueueRecords is the queues.Reader capability.
-func (d pageSnapshot) QueueRecords() (queues.Found, bool) { return d.app.queueRecords() }
+func (d pageSnapshot) QueueRecords() (queues.Found, bool) { return d.over.queueRecords() }
 
-func (a *App) queueRecords() (queues.Found, bool) { return a.hosted.queueReads().records() }
+func (o *overlays) queueRecords() (queues.Found, bool) { return o.hosted.queueReads().records() }
 
 func (h *pageHost) queueReads() *queuesHost { return &h.queues }
 
@@ -64,7 +64,7 @@ func (a *App) feedQueues(now time.Time) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), coordinationTimeout)
 		defer cancel()
-		found, err := a.readQueues(ctx, pane)
+		found, err := a.lib.readQueues(ctx, pane)
 		if err != nil {
 			found.Problem = err.Error()
 		}
@@ -74,10 +74,10 @@ func (a *App) feedQueues(now time.Time) {
 	}()
 }
 
-func (a *App) readQueues(ctx context.Context, pane string) (queues.Found, error) {
+func (l *library) readQueues(ctx context.Context, pane string) (queues.Found, error) {
 	var out queues.Found
 	list := func(q domain.Query, into *[]domain.Record) error {
-		recs, err := a.store.List(ctx, q)
+		recs, err := l.store.List(ctx, q)
 		*into = append(*into, recs...)
 		return err
 	}

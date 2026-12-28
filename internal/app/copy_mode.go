@@ -130,7 +130,7 @@ func (a *App) loadPaneCopyHistory(paneID string) (lines []string, styled [][]vt.
 func (a *App) openCopyMode(paneID string, returnToLive, returnToCard bool) {
 	pid := a.resolveCopyModePaneID(paneID)
 	if pid == "" {
-		a.setStatus("No terminal pane focused for copy mode", true)
+		a.ui.setStatus("No terminal pane focused for copy mode", true)
 		return
 	}
 	lines, styled, curX, curY, scrollback, ok := a.loadPaneCopyHistory(pid)
@@ -194,7 +194,7 @@ func (a *App) openCopyMode(paneID string, returnToLive, returnToCard bool) {
 		returnToLive,
 		returnToCard,
 	)
-	a.setStatus("COPY MODE · hjkl move · v/V select · /? search · y/enter yank · q/esc exit", false)
+	a.ui.setStatus("COPY MODE · hjkl move · v/V select · /? search · y/enter yank · q/esc exit", false)
 }
 
 func (a *App) closeCopyMode() {
@@ -225,7 +225,7 @@ func (a *App) handleCopyModeKey(k keymap.Key) {
 	}
 	shouldClose, yanked, hasYank, errMsg := cm.handleKey(k)
 	if errMsg != "" {
-		a.setStatus(errMsg, true)
+		a.ui.setStatus(errMsg, true)
 	}
 	if hasYank {
 		a.yankCopyModeText(yanked)
@@ -246,7 +246,7 @@ func (a *App) yankCopyModeText(txt string) {
 	if txt == "" {
 		lineCount = 0
 	}
-	a.setStatus(fmt.Sprintf("Copied %d chars (%d line(s)) from terminal to clipboard & register \"\"", len([]rune(txt)), lineCount), false)
+	a.ui.setStatus(fmt.Sprintf("Copied %d chars (%d line(s)) from terminal to clipboard & register \"\"", len([]rune(txt)), lineCount), false)
 }
 
 func (a *App) copyCardModalBox(r render.Rect) render.Rect {
@@ -263,7 +263,7 @@ func (a *App) drawCopyMode(r render.Rect, pal render.Palette) {
 	}
 	sw, sh := a.screen.Size()
 	screenRect := render.Rect{X: 0, Y: 0, W: sw, H: sh}
-	inlineEnabled := a.settingBool("ui.copy_mode_inline", true)
+	inlineEnabled := a.ui.settingBool("ui.copy_mode_inline", true)
 	paneID, _, returnCard := cm.exitTargets()
 
 	var overlayBox render.Rect

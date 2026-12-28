@@ -16,8 +16,8 @@ func commandArgs(sp catalog.ActionSpec, rec domain.Record, ok bool) map[string]a
 	return commandArgsWithComposition(sp, rec, ok, false)
 }
 
-func (a *App) commandArgsFor(sp catalog.ActionSpec, rec domain.Record, ok bool) map[string]any {
-	composed := ok && !commandTakesNoun(sp, rec.Kind) && a.nounComposes(rec.Kind, sp.Noun)
+func (u *uiState) commandArgsFor(sp catalog.ActionSpec, rec domain.Record, ok bool) map[string]any {
+	composed := ok && !commandTakesNoun(sp, rec.Kind) && u.nounComposes(rec.Kind, sp.Noun)
 	return commandArgsWithComposition(sp, rec, ok, composed)
 }
 
@@ -60,12 +60,12 @@ func commandTakesNoun(sp catalog.ActionSpec, kind string) bool {
 // selected record, or else its nearest parent that the command is for. A command that picks
 // from a list never settles for a parent.
 func (a *App) commandRecord(sp catalog.ActionSpec, rec domain.Record, ok bool) (domain.Record, map[string]any) {
-	args := a.commandArgsFor(sp, rec, ok)
+	args := a.ui.commandArgsFor(sp, rec, ok)
 	if !ok || len(args) > 0 || sp.Verb == "pick" {
 		return rec, args
 	}
 	for _, parent := range a.parentsOf(rec) {
-		if args := a.commandArgsFor(sp, parent, true); len(args) > 0 {
+		if args := a.ui.commandArgsFor(sp, parent, true); len(args) > 0 {
 			return parent, args
 		}
 	}
@@ -78,7 +78,7 @@ func (a *App) parentsOf(rec domain.Record) []domain.Record {
 	seen := map[domain.Ref]bool{rec.Ref(): true}
 	queue := []domain.Record{rec}
 	for i := 0; i < len(queue); i++ {
-		for _, ref := range a.parentRefs(queue[i]) {
+		for _, ref := range a.lib.parentRefs(queue[i]) {
 			if ref.ID == "" || seen[ref] {
 				continue
 			}
@@ -91,9 +91,9 @@ func (a *App) parentsOf(rec domain.Record) []domain.Record {
 	return queue[1:]
 }
 
-func (a *App) parentRefs(rec domain.Record) []domain.Ref {
+func (l *library) parentRefs(rec domain.Record) []domain.Ref {
 	var refs []domain.Ref
-	for _, sc := range a.nounSchemas() {
+	for _, sc := range l.ui.nounSchemas() {
 		if sc.Kind != rec.Kind {
 			continue
 		}
@@ -103,7 +103,7 @@ func (a *App) parentRefs(rec domain.Record) []domain.Ref {
 			}
 		}
 	}
-	for _, project := range a.projectsForRecord(rec.Ref()) {
+	for _, project := range l.projectsForRecord(rec.Ref()) {
 		refs = append(refs, project.Ref())
 	}
 	return refs

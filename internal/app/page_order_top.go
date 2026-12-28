@@ -17,7 +17,7 @@ const ownTabName = 16 // the longest name of a page without a number in the line
 // ownTopBar is whether the line at the top is the list of pages lying down: when you have an
 // order of your own, and while the keys are in it.
 func (a *App) ownTopBar() bool {
-	return !a.sideTabsOn() && a.ownPageOrder() && (a.sideTabs.hasKeys() || a.pageOrderView().Text != "")
+	return !a.ui.sideTabsOn() && a.ui.ownPageOrder() && (a.sideTabs.hasKeys() || a.pageOrderView().Text != "")
 }
 
 // ownTab is a page or the start of a group in the line.
@@ -119,7 +119,7 @@ func (a *App) drawOwnTopBar(sw int, pal render.Palette, facts domain.Facts) {
 	l := a.pageLayout()
 	rows, current, keys, taken := a.sideRowsOf(l), a.currentSideRow(l.Rows()), a.sideTabsFocused(), a.takenNumbers()
 	if keys {
-		a.sideTabs.place(a.sideTargets(rows))
+		a.sideTabs.place(a.ui.sideTargets(rows))
 	}
 	var tabs []ownTab
 	for _, row := range rows {
@@ -154,12 +154,12 @@ func (a *App) drawOwnTopBar(sw int, pal render.Palette, facts domain.Facts) {
 	for i, t := range fit.tabs {
 		x = a.drawOwnTab(x, end, t, fit.texts[i], pal)
 	}
-	x = a.drawBarSign(x, end, moreSign(fit), "pins", pal.TextDim, 0, pal)
+	x = a.chrome.drawBarSign(x, end, moreSign(fit), "pins", pal.TextDim, 0, pal)
 	if b := bar.loose; b.label != "" {
 		x = a.screen.DrawBadge(x, 0, end, b.label, b.fg, b.bg, true) + 1
 	}
-	x = a.drawBarSign(x, end, a.pageTabs.more(), "pages", pal.Gold, vt.AttrBold, pal)
-	a.drawBarEnd(bar.badges, x, sw, pal, facts)
+	x = a.chrome.drawBarSign(x, end, a.pageTabs.more(), "pages", pal.Gold, vt.AttrBold, pal)
+	a.chrome.drawBarEnd(bar.badges, x, sw, pal, facts)
 }
 
 func (a *App) drawOwnTab(x, end int, t ownTab, text string, pal render.Palette) int {
@@ -191,7 +191,7 @@ func (a *App) drawOwnTab(x, end int, t ownTab, text string, pal render.Palette) 
 			a.runDecisionRow(r, false, pal)
 		}
 	} else {
-		a.sideHit(r, t.row.target)
+		a.chrome.sideHit(r, t.row.target)
 	}
 	return x
 }

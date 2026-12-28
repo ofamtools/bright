@@ -205,7 +205,7 @@ func matchesSearch(e entry, s page.Snapshot, match domain.FilterMatcher, query, 
 		e.cat.label(),
 		e.status,
 		e.summary,
-		s.ProjectTitle(rec),
+		page.ProjectTitle(s, rec),
 		s.TaskTitle(rec.StringProp("taskId")),
 		s.PaneTitle(rec.StringProp("paneId")),
 	}
@@ -320,7 +320,7 @@ func entrySummary(rec domain.Record, s page.Snapshot) string {
 		}
 		if outline := singleLine(rec.StringProp("outline")); outline != "" {
 			parts = append(parts, outline)
-		} else if proj := s.ProjectTitle(rec); proj != "" {
+		} else if proj := page.ProjectTitle(s, rec); proj != "" {
 			parts = append(parts, proj)
 		}
 		return strings.Join(parts, " · ")
@@ -475,7 +475,7 @@ func entryMeta(e entry, s page.Snapshot) []metaRow {
 	if model := joinNonEmpty(" / ", rec.StringProp("model"), rec.StringProp("harness"), rec.StringProp("profile")); model != "" {
 		rows = append(rows, metaRow{label: "Model", value: model, color: "violet"})
 	}
-	if proj := s.ProjectTitle(rec); proj != "" {
+	if proj := page.ProjectTitle(s, rec); proj != "" {
 		rows = append(rows, metaRow{label: "Project", value: proj})
 	}
 	if task := s.TaskTitle(rec.StringProp("taskId")); task != "" {

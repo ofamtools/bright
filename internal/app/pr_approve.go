@@ -22,27 +22,27 @@ func (a *App) askPullApproval(id string) error {
 		ConfirmLabel: "Send the Approval", CancelLabel: "Not Now", ByChoice: true,
 	}), func(answer any) {
 		if _, yes := answer.(confirm.Accepted); !yes {
-			a.setStatus("Nothing was sent", false)
+			a.ui.setStatus("Nothing was sent", false)
 			return
 		}
 		if !a.queue.byUser() { // keys that an agent sent
-			a.setStatus("Nothing was sent: only you can say yes to this", true)
+			a.ui.setStatus("Nothing was sent: only you can say yes to this", true)
 			return
 		}
 		wait, err := a.dispatcher.SendPullApproval(a.ctxBG(), plan.ID)
 		if err != nil {
-			a.setStatus(err.Error(), true)
+			a.ui.setStatus(err.Error(), true)
 			return
 		}
-		a.setStatus("Sending the approval of "+plan.Repo+" #"+plan.Number+" to GitHub…", false)
+		a.ui.setStatus("Sending the approval of "+plan.Repo+" #"+plan.Number+" to GitHub…", false)
 		go func() { // GitHub can take seconds; the result comes to the status line of any page
 			res, err := wait()
 			a.calls.hand(func() {
 				if err != nil {
-					a.setStatus(err.Error(), true)
+					a.ui.setStatus(err.Error(), true)
 					return
 				}
-				a.setStatus(res.Message, false)
+				a.ui.setStatus(res.Message, false)
 				a.refreshCacheIfNeeded()
 			}, a.markDirty)
 		}()

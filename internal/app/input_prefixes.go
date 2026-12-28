@@ -130,8 +130,8 @@ func prefixTokenKey(m domain.InputPrefixMatch) string {
 	return fmt.Sprintf("%s:%d:%s", m.Kind, m.StartRune, m.Query)
 }
 
-func (a *App) inputPrefixesEnabled() bool {
-	return a.settingBool("ui.input_prefixes", true)
+func (u *uiState) inputPrefixesEnabled() bool {
+	return u.settingBool("ui.input_prefixes", true)
 }
 
 func (a *App) closeInputPrefixPopup() {
@@ -146,7 +146,7 @@ func (a *App) syncInputPrefixPopup() {
 	if a.prefixes == nil {
 		a.prefixes = newInputPrefixState()
 	}
-	if !a.inputPrefixesEnabled() {
+	if !a.ui.inputPrefixesEnabled() {
 		a.prefixes.close()
 		return
 	}
@@ -240,7 +240,7 @@ func (a *App) acceptInputPrefixItem(tgt textTarget, drillDir bool) {
 		}
 		tgt.replaceToken(m.TokenLen, ins, false)
 	}
-	a.setStatus(fmt.Sprintf("Inserted %s (%s)", item.label, item.badge), false)
+	a.ui.setStatus(fmt.Sprintf("Inserted %s (%s)", item.label, item.badge), false)
 }
 
 func (a *App) prefixCandidates(m domain.InputPrefixMatch) []prefixItem {
@@ -251,11 +251,11 @@ func (a *App) prefixCandidates(m domain.InputPrefixMatch) []prefixItem {
 		if query, ok := strings.CutPrefix("/"+m.Query, domain.RefTokenPrefix); ok {
 			return a.refPrefixCandidates(query)
 		}
-		return withRefPicker(m.Query, a.commandPrefixCandidates(m.Query))
+		return withRefPicker(m.Query, a.lib.commandPrefixCandidates(m.Query))
 	case domain.PrefixSkill:
 		return a.skillPrefixCandidates(m.Query)
 	case domain.PrefixTag:
-		return a.tagPrefixCandidates(m.Query)
+		return a.lib.tagPrefixCandidates(m.Query)
 	default:
 		return nil
 	}
@@ -274,13 +274,13 @@ func (a *App) workspaceSearchDirs() []string {
 			dirs = append(dirs, clean)
 		}
 	}
-	if pid := a.activeProjectID(); pid != "" && a.store != nil {
+	if pid := a.ui.activeProjectID(); pid != "" && a.store != nil {
 		if proj, err := a.store.Get(a.ctxBG(), domain.Ref{Kind: "project", ID: pid}); err == nil {
 			add(proj.StringProp("dir"))
 			add(proj.StringProp("path"))
 			add(proj.StringProp("cwd"))
 		}
-		for _, d := range a.latestRecords("dir", 60) {
+		for _, d := range a.lib.latestRecords("dir", 60) {
 			if d.StringProp("projectId") == pid {
 				add(d.StringProp("path"))
 			}
@@ -340,7 +340,7 @@ func (a *App) pathPrefixCandidates(query string) []prefixItem {
 	}
 
 	// 2. Recent captured attachments from Bright store (highest priority for @!)
-	for _, att := range a.latestRecords("attachment", 40) {
+	for _, att := range a.lib.latestRecords("attachment", 40) {
 		if att.BoolProp("archived") {
 			continue
 		}
@@ -353,7 +353,7 @@ func (a *App) pathPrefixCandidates(query string) []prefixItem {
 	}
 
 	// 3. Tracked file & dir records in Bright store
-	for _, f := range a.latestRecords("file", 80) {
+	for _, f := range a.lib.latestRecords("file", 80) {
 		if f.BoolProp("archived") {
 			continue
 		}
@@ -362,7 +362,7 @@ func (a *App) pathPrefixCandidates(query string) []prefixItem {
 			addItem(p, cmp.Or(f.StringProp("basename"), filepath.Base(p)), "file", p, "cyan", false, 200)
 		}
 	}
-	for _, d := range a.latestRecords("dir", 40) {
+	for _, d := range a.lib.latestRecords("dir", 40) {
 		if d.BoolProp("archived") {
 			continue
 		}
@@ -505,7 +505,7 @@ func isFolder(path string, ent os.DirEntry) bool {
 	return err == nil && info.IsDir()
 }
 
-func (a *App) commandPrefixCandidates(query string) []prefixItem {
+func (l *library) commandPrefixCandidates(query string) []prefixItem {
 	type scored struct {
 		item  prefixItem
 		score int
@@ -541,7 +541,7 @@ func (a *App) commandPrefixCandidates(query string) []prefixItem {
 	}
 
 	// 1. Saved `command` records from Bright store
-	for _, rec := range a.latestRecords("command", 80) {
+	for _, rec := range l.latestRecords("command", 80) {
 		if rec.BoolProp("archived") {
 			continue
 		}
@@ -551,14 +551,14 @@ func (a *App) commandPrefixCandidates(query string) []prefixItem {
 			cmdText = "/" + strings.ToLower(strings.ReplaceAll(title, " ", "-"))
 		}
 		boost := 250
-		if a.isRecordStarred(rec) {
+		if l.ui.isRecordStarred(rec) {
 			boost = 350
 		}
 		add("/"+title, cmdText, "cmd", cmdText, "amber", boost)
 	}
 
 	// 2. Saved `prompt` records from Bright store
-	for _, rec := range a.latestRecords("prompt", 80) {
+	for _, rec := range l.latestRecords("prompt", 80) {
 		if rec.BoolProp("archived") {
 			continue
 		}
@@ -639,7 +639,7 @@ func (a *App) skillPrefixCandidates(query string) []prefixItem {
 		}
 		add(sk.Name, sk.Description, sk.Source, boost)
 	}
-	for _, rec := range a.latestRecords("prompt", 60) {
+	for _, rec := range a.lib.latestRecords("prompt", 60) {
 		if rec.BoolProp("archived") {
 			continue
 		}
@@ -663,7 +663,7 @@ func (a *App) skillPrefixCandidates(query string) []prefixItem {
 	return out
 }
 
-func (a *App) tagPrefixCandidates(query string) []prefixItem {
+func (l *library) tagPrefixCandidates(query string) []prefixItem {
 	type scored struct {
 		item  prefixItem
 		score int
@@ -698,14 +698,14 @@ func (a *App) tagPrefixCandidates(query string) []prefixItem {
 		})
 	}
 
-	for _, rec := range a.latestRecords("tag", 120) {
+	for _, rec := range l.latestRecords("tag", 120) {
 		if rec.BoolProp("archived") {
 			continue
 		}
 		name := cmp.Or(rec.StringProp("name"), rec.Title())
 		add(name, rec.StringProp("description"), rec.StringProp("color"), 250)
 	}
-	for _, tk := range a.latestRecords("task", 120) {
+	for _, tk := range l.latestRecords("task", 120) {
 		for _, tg := range tk.Tags() {
 			add(tg, "Used on tasks", "cyan", 120)
 		}

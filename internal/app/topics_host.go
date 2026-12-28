@@ -14,10 +14,10 @@ func (a *App) openTopics() dispatch.Result {
 }
 
 // topicsInNavigation is false when the setting takes the page out of the page picker and the pins.
-func (a *App) topicsInNavigation() bool { return a.settingBool(domain.TopicsPageSetting, true) }
+func (u *uiState) topicsInNavigation() bool { return u.settingBool(domain.TopicsPageSetting, true) }
 
-func (a *App) topicsPickerItems() []picker.Item {
-	if !a.topicsInNavigation() {
+func (u *uiState) topicsPickerItems() []picker.Item {
+	if !u.topicsInNavigation() {
 		return nil
 	}
 	return []picker.Item{{
@@ -44,5 +44,3 @@ func (c *dataCache) relations(edge string) []domain.Relation {
 }
 
 func (u *uiState) relations(edge string) []domain.Relation { return u.cache.relations(edge) }
-
-func (a *App) relations(edge string) []domain.Relation { return a.ui.relations(edge) }

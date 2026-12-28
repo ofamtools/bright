@@ -21,7 +21,7 @@ func NewActivePanes(s Snapshot) ActivePanes {
 	if s == nil || !s.Flag(domain.ActivePanesOnlySetting, false) {
 		return ActivePanes{}
 	}
-	return ActivePanes{only: true, since: domain.ActiveSince(ActivePanesWindow(s), s.Now().Local()), latest: s.PaneLatestTurn}
+	return ActivePanes{only: true, since: domain.ActiveSince(ActivePanesWindow(s), s.Now().Local()), latest: func(id string) time.Time { return PaneLatestTurn(s, id) }}
 }
 
 // ActivePanesWindow is how long a pane stays active, as the setting says it.

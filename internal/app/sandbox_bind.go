@@ -115,11 +115,11 @@ func sandboxMouseKind(k keymap.MouseKind) string {
 func (a *App) openSandboxBindFlow(capturedKey string) {
 	key := strings.Join(strings.Fields(strings.TrimSpace(capturedKey)), " ")
 	if key == "" {
-		a.setStatus("No captured key selected to bind", true)
+		a.ui.setStatus("No captured key selected to bind", true)
 		return
 	}
 	a.refreshCacheIfNeeded()
-	modes := a.loadSandboxModeRecords()
+	modes := a.lib.loadSandboxModeRecords()
 	items := sandboxModePickerItems(modes)
 	a.openPicker(
 		fmt.Sprintf("Bind %s (1/2) · Pick Mode", key),
@@ -157,7 +157,7 @@ func (a *App) upsertSandboxBinding(capturedKey, chosenMode, chosenAction string)
 	action := strings.TrimSpace(chosenAction)
 	if key == "" {
 		err := fmt.Errorf("binding key is required")
-		a.setStatus(err.Error(), true)
+		a.ui.setStatus(err.Error(), true)
 		return domain.Record{}, err
 	}
 	if mode == "" {
@@ -165,7 +165,7 @@ func (a *App) upsertSandboxBinding(capturedKey, chosenMode, chosenAction string)
 	}
 	if action == "" {
 		err := fmt.Errorf("binding action is required")
-		a.setStatus(err.Error(), true)
+		a.ui.setStatus(err.Error(), true)
 		return domain.Record{}, err
 	}
 
@@ -189,19 +189,19 @@ func (a *App) upsertSandboxBinding(capturedKey, chosenMode, chosenAction string)
 	}
 	rec, err := a.store.Upsert(context.Background(), "binding", id, props)
 	if err != nil {
-		a.setStatus("Bind failed: "+err.Error(), true)
+		a.ui.setStatus("Bind failed: "+err.Error(), true)
 		return domain.Record{}, err
 	}
 	a.reloadCache()
-	a.setStatus(fmt.Sprintf("Bound %s in %s -> %s", key, mode, action), false)
+	a.ui.setStatus(fmt.Sprintf("Bound %s in %s -> %s", key, mode, action), false)
 	return rec, nil
 }
 
-func (a *App) loadSandboxModeRecords() []domain.Record {
-	if a.store == nil {
+func (l *library) loadSandboxModeRecords() []domain.Record {
+	if l.store == nil {
 		return nil
 	}
-	recs, _ := a.store.List(context.Background(), domain.Query{Kind: "mode", SortBy: "id"})
+	recs, _ := l.store.List(context.Background(), domain.Query{Kind: "mode", SortBy: "id"})
 	return recs
 }
 

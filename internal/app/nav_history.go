@@ -6,7 +6,6 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/agents"
-	"bright/internal/page/feed"
 	"bright/internal/page/show"
 	"bright/internal/page/tasks"
 )
@@ -55,7 +54,7 @@ func (a *App) applyNavEntry(e navEntry) {
 		a.tell(pageRelease, page.Select{Index: e.idx})
 	case pageCustom:
 		if e.customPageID != "" {
-			if rec, ok := a.storedRecord(domain.Ref{Kind: "page", ID: e.customPageID}); ok {
+			if rec, ok := a.lib.storedRecord(domain.Ref{Kind: "page", ID: e.customPageID}); ok {
 				a.tell(pageCustom, page.Show{Record: rec})
 				a.tell(pageCustom, page.Select{Index: e.idx})
 			}
@@ -74,28 +73,23 @@ func (a *App) navBack() bool {
 	}
 	place, ok := a.trail.back(a.currentNavEntry)
 	if !ok {
-		a.setStatus("At start of navigation history", false)
+		a.ui.setStatus("At start of navigation history", false)
 		return false
 	}
 	a.applyNavEntry(place)
-	a.setStatus(fmt.Sprintf("History back -> %s", pageName(a.ui.currentPage())), false)
+	a.ui.setStatus(fmt.Sprintf("History back -> %s", pageName(a.ui.currentPage())), false)
 	return true
 }
 
 func (a *App) navForward() bool {
 	place, ok := a.trail.forward()
 	if !ok {
-		a.setStatus("At end of navigation history", false)
+		a.ui.setStatus("At end of navigation history", false)
 		return false
 	}
 	a.applyNavEntry(place)
-	a.setStatus(fmt.Sprintf("History forward -> %s", pageName(a.ui.currentPage())), false)
+	a.ui.setStatus(fmt.Sprintf("History forward -> %s", pageName(a.ui.currentPage())), false)
 	return true
-}
-
-func (a *App) focusFeedByPaneID(paneID string) {
-	a.refreshCacheIfNeeded()
-	a.openHostedPage(pageFeed, feed.FocusPane(paneID))
 }
 
 // deepLinkRecord goes to where a record is worked on, and remembers where it came from.

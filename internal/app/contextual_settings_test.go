@@ -199,7 +199,7 @@ func TestContextualSettingsModalToggleBoolEditFormAndShowAll(t *testing.T) {
 	if a.ui.overlay != overlayForm {
 		t.Fatalf("expected typed int setting to open universal form modal, got overlay=%q", a.ui.overlay)
 	}
-	fp, ok := a.activeFormPage()
+	fp, ok := a.over.activeFormPage()
 	if !ok || fp.Record().ID != "ui.tasks_hub_page_size" {
 		t.Fatalf("expected form for ui.tasks_hub_page_size, got ok=%v rec=%+v", ok, fp)
 	}
@@ -317,7 +317,7 @@ func TestContextualSettingsSurfacesRenderedNounSchemasAndOpensSchemaForm(t *test
 	if a.ui.overlay != overlayForm {
 		t.Fatalf("expected selecting rendered noun schema to open universal form modal, got overlay=%q", a.ui.overlay)
 	}
-	fp, ok := a.activeFormPage()
+	fp, ok := a.over.activeFormPage()
 	if !ok || fp.Record().Kind != "noun" || fp.Record().ID != "lane" {
 		t.Fatalf("expected form for noun:lane, got ok=%v rec=%+v", ok, fp)
 	}

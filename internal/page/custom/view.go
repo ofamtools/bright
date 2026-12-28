@@ -1,0 +1,149 @@
+package custom
+
+import (
+	"cmp"
+	_ "embed"
+	"strconv"
+	"strings"
+
+	"bright/internal/domain"
+	"bright/internal/page"
+	"bright/internal/page/declarative"
+	"bright/internal/page/refpill"
+	"bright/internal/render"
+	"bright/internal/tui/presenter"
+	"bright/internal/tui/value"
+)
+
+//go:embed view.json
+var viewRecord []byte
+
+var text, toned, flag = declarative.Text, declarative.Toned, declarative.Flag
+
+// sight is what one picture shows of a page.
+type sight struct {
+	rec     domain.Record
+	lines   []line
+	at, top int // of the lines: the one with the cursor, and the first one in sight
+	rows    int // so many are in sight
+}
+
+func (p *Page) withHost() *Page {
+	see := &sight{}
+	p.host = declarative.New(declarative.Spec{
+		View: viewRecord, Arrange: presenter.NewList, Painters: p.painters(see),
+		Read: func(s page.Snapshot) declarative.Reading { return p.read(see, s) },
+		Do:   func(page.Intent, page.Snapshot) ([]page.Effect, bool) { return nil, false },
+	})
+	return p
+}
+
+func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
+	*p.area = c.Area
+	p.host.Draw(c, s)
+}
+
+// read gives the host the lines in sight. The page scrolls by itself, since its cursor follows what it is on.
+func (p *Page) read(see *sight, s page.Snapshot) declarative.Reading {
+	rec, ok := p.open(s)
+	if !ok {
+		return declarative.Reading{Values: func() []value.Field { return []value.Field{flag("missing", true)} }}
+	}
+	keys, area := takesKeys(s), *p.area
+	_, stage := p.rail.Split(area)
+	lines, viewH := p.lines(rec, textWidth(stage.W), s), textHeight(area.H)
+	see.rec, see.lines, see.at = rec, lines, p.scroll.At(len(lines))
+	see.top = p.scroll.At(scrollStops(len(lines), viewH))
+	if keys {
+		see.top = min(p.scroll.Top(), scrollStops(len(lines), viewH)-1)
+	}
+	inSight := lines[see.top:min(len(lines), see.top+viewH)]
+	see.rows = len(inSight)
+	out := declarative.Reading{Values: func() []value.Field { return p.values(see, textWidth(area.W), s) }}
+	for i, l := range inSight {
+		cursor := keys && see.top+i == see.at && !p.rail.Focused()
+		out.Lines = append(out.Lines, declarative.Line{Key: strconv.Itoa(i), Values: func() []value.Field { return lineValues(l, cursor) }})
+	}
+	return out
+}
+
+func (p *Page) values(see *sight, width int, s page.Snapshot) []value.Field {
+	var meta []string
+	rec := see.rec
+	if slug := rec.StringProp("slug"); slug != "" {
+		meta = append(meta, slug)
+	}
+	if tid := rec.StringProp("taskId"); tid != "" {
+		meta = append(meta, "◆ "+s.TaskTitle(tid))
+	}
+	if sum := strings.TrimSpace(rec.StringProp("summary")); sum != "" {
+		meta = append(meta, sum)
+	}
+	var ticks progress
+	if takesKeys(s) {
+		ticks = progressOf(checksOf(rec))
+	}
+	return []value.Field{
+		text("kind", cmp.Or(rec.StringProp("pageKind"), "markdown")), flag("pinned", rec.BoolProp("pinned")),
+		text("ticks", countText(ticks)), text("ticksTone", countTone(ticks)), text("title", rec.Title()), text("meta", strings.Join(meta, " · ")),
+		{Name: "dotsW", Value: value.IntOf(width - page.DrawRightDots(p.ruler, 12, width, -1, rec, 0, render.Palette{}, s))},
+		flag("rail", p.rail.Shown()), text("keys", p.footer(see, s)),
+	}
+}
+
+// footer names the keys that work now.
+func (p *Page) footer(see *sight, s page.Snapshot) string {
+	foot := "j/k/ctrl+u/d scroll · gg/G top/bottom · e edit · g r relate · g v pages · ctrl+o back"
+	if takesKeys(s) && len(see.lines) > 0 {
+		foot = hint(see.lines[see.at]) + " · J/K next place · e edit · g v pages · ctrl+o back"
+	}
+	switch {
+	case p.rail.Focused():
+		return "j/k section · enter or l goes in · e edit · g v pages · ctrl+o back"
+	case p.rail.Shown():
+		return "esc sections · " + foot
+	}
+	return foot
+}
+
+func lineValues(l line, cursor bool) []value.Field {
+	return []value.Field{
+		flag("cursor", cursor), flag("lit", cursor && l.act.kind != actNone), flag("raised", l.raised), flag("rule", l.rule),
+		flag("rich", l.rich != nil), text("lead", l.lead), flag("tabs", len(l.tabs) > 0),
+		toned("text", l.text, l.tone), flag("bold", l.weight == "bold"), flag("italic", l.weight == "italic"),
+		text("count", countText(l.count)), text("countTone", countTone(l.count)), text("after", l.after),
+	}
+}
+
+// painters draw what a view has no words for: texts with pills in them, any number of tabs, and what the
+// pages share.
+func (p *Page) painters(see *sight) map[string]declarative.Painter {
+	return map[string]declarative.Painter{
+		"rich": func(at declarative.Place) {
+			look := refpill.Look{FG: at.Fore, BG: at.Back, Attrs: at.Attrs}
+			see.lines[see.top+at.Line].rich.Draw(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, refpill.Set{}, look, at.Canvas.Palette)
+		},
+		"tabs": func(at declarative.Place) {
+			x, pal := at.Rect.X, at.Canvas.Palette
+			for _, t := range see.lines[see.top+at.Line].tabs {
+				fg, bg := pal.TextDim, pal.SurfaceHi
+				if t.open {
+					fg, bg = pal.Bg, pal.Accent
+				} else if t.hidden {
+					fg, bg = pal.Muted, pal.Bg
+				}
+				x = at.Canvas.Screen.DrawBadge(x+1, at.Rect.Y, at.Rect.X+at.Rect.W, t.text, fg, bg, t.open)
+			}
+		},
+		"dots": func(at declarative.Place) {
+			page.DrawRightDots(at.Canvas.Screen, at.Rect.X+12, at.Rect.X+at.Rect.W, at.Rect.Y, see.rec, at.Back, at.Canvas.Palette, at.Snapshot)
+		},
+		"rail": func(at declarative.Place) {
+			pal := at.Canvas.Palette
+			p.rail.Draw(at.Canvas.Screen, at.Rect, navItems(see.lines, pal), partAt(navLines(see.lines), see.at), at.Canvas.Live, pal)
+		},
+		"position": func(at declarative.Place) {
+			at.Canvas.Screen.DrawScrollBadge(at.Rect.X+at.Rect.W, at.Rect.Y, see.top, see.rows, len(see.lines), at.Canvas.Palette, at.Canvas.Palette.Surface)
+		},
+	}
+}

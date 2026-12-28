@@ -42,7 +42,7 @@ func TestReleasePageIsUsableInPlace(t *testing.T) {
 	}
 	stored := func(kind, id, prop string) string {
 		u.a.refreshCacheIfNeeded()
-		rec, _ := u.a.storedRecord(domain.Ref{Kind: kind, ID: id})
+		rec, _ := u.a.lib.storedRecord(domain.Ref{Kind: kind, ID: id})
 		return domain.FormatValue(rec.Props[prop])
 	}
 

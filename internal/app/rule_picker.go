@@ -37,7 +37,7 @@ func (a *App) openGuidedRulePicker() {
 }
 
 func (a *App) openGuidedRulePropertyPicker(targetKind string) {
-	schema := a.schemaFor(targetKind)
+	schema := a.ui.schemaFor(targetKind)
 	items := rulePropertyPickerItems(targetKind, schema)
 	a.openPicker(
 		fmt.Sprintf("New Rule (2/4) · Property on %s", targetKind),
@@ -52,7 +52,7 @@ func (a *App) openGuidedRulePropertyPicker(targetKind string) {
 					func(val string) {
 						prop := strings.TrimSpace(val)
 						if prop == "" {
-							a.setStatus("Property name cannot be empty", true)
+							a.ui.setStatus("Property name cannot be empty", true)
 							return
 						}
 						a.openGuidedRuleValuePicker(targetKind, prop, domain.PropertySpec{Name: prop, Type: domain.PropString})
@@ -84,7 +84,7 @@ func (a *App) openGuidedRuleValuePicker(targetKind, property string, spec domain
 					func(val string) {
 						toVal := strings.TrimSpace(val)
 						if toVal == "" {
-							a.setStatus("Target value cannot be empty", true)
+							a.ui.setStatus("Target value cannot be empty", true)
 							return
 						}
 						a.openGuidedRuleActionPicker(targetKind, property, toVal)
@@ -130,11 +130,11 @@ func (a *App) finishGuidedRuleCreate(targetKind, property, toValue, actionID str
 		"priority":   50,
 	})
 	if err != nil {
-		a.setStatus("Create rule failed: "+err.Error(), true)
+		a.ui.setStatus("Create rule failed: "+err.Error(), true)
 		return
 	}
 	a.reloadCache()
-	a.setStatus(res.Message, false)
+	a.ui.setStatus(res.Message, false)
 	if rec, ok := res.Data.(domain.Record); ok && rec.Kind == "rule" && rec.ID != "" {
 		a.openRecordForm(rec)
 	}

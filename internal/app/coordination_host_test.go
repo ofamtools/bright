@@ -21,7 +21,7 @@ func TestCoordinationPageAndItsSetting(t *testing.T) {
 	u.set("setting", domain.WorkPageSetting, "value", false)
 	inNavigation := func() (pins, picks bool) {
 		u.a.refreshCacheIfNeeded()
-		pins = slices.ContainsFunc(u.a.pagePinItems(), func(it picker.Item) bool { return it.ID == "coordination" })
+		pins = slices.ContainsFunc(u.a.lib.pagePinItems(), func(it picker.Item) bool { return it.ID == "coordination" })
 		u.press("g", "j")
 		picks = slices.ContainsFunc(u.choices(), func(it picker.Item) bool { return it.ID == "page:coordination" })
 		u.press("esc", "esc") // leaves the filter, then the picker

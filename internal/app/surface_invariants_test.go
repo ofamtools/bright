@@ -59,7 +59,7 @@ func knownGaps(t *testing.T, list string) []string {
 // the page below. The page stays, and esc closes the modal and nothing else.
 func TestModalIsolationInvariantInTheApp(t *testing.T) {
 	task := domain.Ref{Kind: "task", ID: "task-a"}
-	record := func(a *App) domain.Record { rec, _ := a.storedRecord(task); return rec }
+	record := func(a *App) domain.Record { rec, _ := a.lib.storedRecord(task); return rec }
 	for name, open := range map[string]func(*App){
 		"palette": func(a *App) { a.executeBoundAction("ui.palette.open", nil) },
 		"actions": func(a *App) { a.executeBoundAction("ui.actions.open", nil) },
@@ -108,7 +108,7 @@ func TestUniversalPropertyParityOnTheEditForm(t *testing.T) {
 	a := newInvariantsTestApp(t)
 	at := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
 	missing := map[string][]string{}
-	for _, sc := range a.nounSchemas() {
+	for _, sc := range a.ui.nounSchemas() {
 		rec := domain.Record{ID: "one", Kind: sc.Kind, CreatedAt: at, UpdatedAt: at, Props: map[string]any{"nobodyDeclaredThis": "x"}}
 		for _, ps := range sc.Properties {
 			if !domain.IsCoreProperty(ps.Name) {
@@ -116,7 +116,7 @@ func TestUniversalPropertyParityOnTheEditForm(t *testing.T) {
 			}
 		}
 		fields := map[string]bool{}
-		for _, f := range a.recordFields(rec) {
+		for _, f := range a.ui.recordFields(rec) {
 			fields[f.Name] = true
 		}
 		for _, p := range rec.AllProperties() {
@@ -148,7 +148,7 @@ func TestEditFormTimestampsPersistAndStayUntouchedWhenUnedited(t *testing.T) {
 
 	// Editing another field via the form does not overwrite createdAt.
 	a.openRecordForm(before)
-	fp, ok := a.activeFormPage()
+	fp, ok := a.over.activeFormPage()
 	if !ok {
 		t.Fatal("form did not open")
 	}

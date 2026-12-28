@@ -192,9 +192,9 @@ func TestRefreshAfterWritesEqualsAFullLoad(t *testing.T) {
 			continue // several writes in one refresh
 		}
 		look(a, tag, project, search)
-		before := a.dataVersion()
+		before := a.lib.dataVersion()
 		a.refreshCacheIfNeeded()
-		if a.dataVersion() != before && a.ui.listedAt("nothing") != a.dataVersion() {
+		if a.lib.dataVersion() != before && a.ui.listedAt("nothing") != a.lib.dataVersion() {
 			partial++
 		}
 		b := New(Options{Store: mine, Catalog: cat})
@@ -206,9 +206,9 @@ func TestRefreshAfterWritesEqualsAFullLoad(t *testing.T) {
 				t.Errorf("step %d: %s is\n%.1500v\nafter a full load it is\n%.1500v", step, name, got[name], want[name])
 			}
 		}
-		archived := a.settingBool("ui.show_archived", false)
+		archived := a.ui.settingBool("ui.show_archived", false)
 		for _, kind := range []string{"task", "document", "turn", "lane", "noun", ""} {
-			q := domain.Query{Kind: kind, Search: search, Mode: a.filterModeFor("*"), Tag: tag, IncludeArchived: archived}
+			q := domain.Query{Kind: kind, Search: search, Mode: a.search.filterModeFor("*"), Tag: tag, IncludeArchived: archived}
 			if want, err := mine.List(ctx, q); err != nil || !reflect.DeepEqual(a.ui.cache.stored.List(q), want) {
 				t.Errorf("step %d: the list of %q is not the one of the store (%v)", step, kind, err)
 			}

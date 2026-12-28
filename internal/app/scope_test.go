@@ -14,7 +14,7 @@ func TestScopeEnabledSettingAndOptOut(t *testing.T) {
 	a, st := newProjectsAppHarness(t)
 
 	// Enabled by default even before ui.scope_enabled is explicitly seeded.
-	if !a.scopeEnabled() {
+	if !a.lib.scopeEnabled() {
 		t.Fatalf("expected scopeEnabled()=true by default")
 	}
 
@@ -28,7 +28,7 @@ func TestScopeEnabledSettingAndOptOut(t *testing.T) {
 		t.Fatalf("create scope: %v", err)
 	}
 	a.switchScope(sc.ID)
-	if got, ok := a.activeScopeRecord(); !ok || got.ID != sc.ID {
+	if got, ok := a.lib.activeScopeRecord(); !ok || got.ID != sc.ID {
 		t.Fatalf("expected active scope %s, got (%+v, %v)", sc.ID, got, ok)
 	}
 
@@ -43,14 +43,14 @@ func TestScopeEnabledSettingAndOptOut(t *testing.T) {
 	}
 	a.reloadCache()
 
-	if a.scopeEnabled() {
+	if a.lib.scopeEnabled() {
 		t.Fatalf("expected scopeEnabled()=false when ui.scope_enabled=false")
 	}
-	if _, ok := a.activeScopeSpec(); ok {
+	if _, ok := a.lib.activeScopeSpec(); ok {
 		t.Fatalf("expected no activeScopeSpec when ui.scope_enabled=false")
 	}
 	unrelated := domain.Record{ID: "task-unrel", Kind: "task", Props: map[string]any{"title": "Other"}}
-	if !a.scopeMatches(unrelated) {
+	if !a.lib.scopeMatches(unrelated) {
 		t.Fatalf("expected scopeMatches to return true for all records when scopes disabled")
 	}
 
@@ -95,8 +95,8 @@ func TestScopeSwitchPreservesWorkspaceState(t *testing.T) {
 	if a.ui.currentPage() != pageFeed {
 		t.Errorf("page after switching to Alpha = %q, want %q", a.ui.currentPage(), pageFeed)
 	}
-	if a.paneLayout() != "columns" {
-		t.Errorf("layout after switching to Alpha = %q, want columns", a.paneLayout())
+	if a.ui.paneLayout() != "columns" {
+		t.Errorf("layout after switching to Alpha = %q, want columns", a.ui.paneLayout())
 	}
 	if a.searchBox().Text != "oauth" {
 		t.Errorf("search after switching to Alpha = %q, want oauth", a.searchBox().Text)
@@ -116,8 +116,8 @@ func TestScopeSwitchPreservesWorkspaceState(t *testing.T) {
 	if a.ui.currentPage() != pageAgents {
 		t.Errorf("page after switching to Beta = %q, want %q", a.ui.currentPage(), pageAgents)
 	}
-	if a.paneLayout() != "stack" {
-		t.Errorf("layout after switching to Beta = %q, want stack", a.paneLayout())
+	if a.ui.paneLayout() != "stack" {
+		t.Errorf("layout after switching to Beta = %q, want stack", a.ui.paneLayout())
 	}
 	if a.searchBox().Text != "perf" {
 		t.Errorf("search after switching to Beta = %q, want perf", a.searchBox().Text)
@@ -140,14 +140,14 @@ func TestScopeSwitchPreservesWorkspaceState(t *testing.T) {
 
 	// Switch back to Alpha: restored to Tasks, focus layout, "token" filter!
 	a.switchScope(scopeA.ID)
-	if a.ui.currentPage() != pageTasks || a.paneLayout() != "focus" || a.searchBox().Text != "token" {
+	if a.ui.currentPage() != pageTasks || a.ui.paneLayout() != "focus" || a.searchBox().Text != "token" {
 		t.Errorf("restored Alpha state mismatch: page=%q layout=%q search=%q",
-			a.ui.currentPage(), a.paneLayout(), a.searchBox().Text)
+			a.ui.currentPage(), a.ui.paneLayout(), a.searchBox().Text)
 	}
 
 	// Clear scope -> unscoped global view.
 	a.switchScope("")
-	if _, ok := a.activeScopeRecord(); ok {
+	if _, ok := a.lib.activeScopeRecord(); ok {
 		t.Errorf("expected no active scope after switchScope(\"\")")
 	}
 	if a.ui.activeProject() != "" || a.searchBox().Text != "" {
@@ -195,19 +195,19 @@ func TestScopePickerAndMatches(t *testing.T) {
 	// Select Alpha Desk in picker via down + enter.
 	sendKeys(a, "down")
 	pickFocused(a)
-	spec, ok := a.activeScopeSpec()
+	spec, ok := a.lib.activeScopeSpec()
 	if !ok || spec.ID != sc.ID {
 		t.Fatalf("expected active scope %s after picker selection, got (%+v, %v)", sc.ID, spec, ok)
 	}
 
 	// Verify scopeMatches uses universal domain.ScopeMatchesRecord across direct props and project relations.
-	if !a.scopeMatches(taskIn) {
+	if !a.lib.scopeMatches(taskIn) {
 		t.Errorf("expected taskIn to match active scope")
 	}
-	if !a.scopeMatches(linkLinked) {
+	if !a.lib.scopeMatches(linkLinked) {
 		t.Errorf("expected linkLinked (via in_project relation) to match active scope")
 	}
-	if a.scopeMatches(taskOut) {
+	if a.lib.scopeMatches(taskOut) {
 		t.Errorf("expected taskOut to be excluded by active scope")
 	}
 
@@ -226,7 +226,7 @@ func TestScopePickerAndMatches(t *testing.T) {
 	}
 	// Press enter on first item (All / No Scope) to clear active scope.
 	pickFocused(a)
-	if _, ok := a.activeScopeSpec(); ok {
+	if _, ok := a.lib.activeScopeSpec(); ok {
 		t.Errorf("expected scope cleared after selecting (All / No Scope)")
 	}
 }

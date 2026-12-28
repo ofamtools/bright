@@ -30,11 +30,11 @@ func (a *App) doForEditor(p page.Page, effect page.Effect) {
 	case page.Pass:
 		a.passKeys(e.Keys)
 	case page.ReadFile:
-		a.do(p, a.readForEditor(e.Path))
+		a.do(p, a.lib.readForEditor(e.Path))
 	case page.WriteFile:
-		a.do(p, a.writeFromEditor(e))
+		a.do(p, a.guide.writeFromEditor(e))
 	case page.KeepDraft:
-		a.keepFileDraft(e)
+		a.lib.keepFileDraft(e)
 	}
 }
 
@@ -42,16 +42,16 @@ func (a *App) openFileEditor(path string) {
 	if path = domain.CleanFSPath(path); path == "" {
 		return
 	}
-	read := a.readForEditor(path)
+	read := a.lib.readForEditor(path)
 	if read.Err != nil {
-		a.setStatus(read.Err.Error(), true)
+		a.ui.setStatus(read.Err.Error(), true)
 		return
 	}
 	a.switchPage(pageEditor)
 	a.tell(pageEditor, read)
 }
 
-func (a *App) readForEditor(path string) page.FileRead {
+func (l *library) readForEditor(path string) page.FileRead {
 	out := page.FileRead{Path: path}
 	text, err := readTextFile(path)
 	switch {
@@ -62,7 +62,7 @@ func (a *App) readForEditor(path string) page.FileRead {
 	default:
 		out.Text, out.Stamp = string(text), domain.TextStamp(text)
 	}
-	if draft, ok := a.fileDraft(path); ok {
+	if draft, ok := l.fileDraft(path); ok {
 		out.HasDraft, out.Draft, out.DraftOf = true, draft.Text, draft.Of
 	}
 	return out
@@ -90,7 +90,7 @@ func readTextFile(path string) ([]byte, error) {
 	return text, nil
 }
 
-func (a *App) writeFromEditor(e page.WriteFile) page.FileWritten {
+func (g *actionGuide) writeFromEditor(e page.WriteFile) page.FileWritten {
 	args := map[string]any{"path": e.Path, "text": e.Text}
 	if !e.Force {
 		if args["expect"] = e.Of; e.Of == "" {
@@ -99,7 +99,7 @@ func (a *App) writeFromEditor(e page.WriteFile) page.FileWritten {
 	}
 	ctx, stop := context.WithTimeout(context.Background(), 3*time.Second) // others can hold the folder
 	defer stop()
-	_, err := a.dispatcher.Execute(ctx, "file.write", args)
+	_, err := g.dispatcher.Execute(ctx, "file.write", args)
 	if err != nil {
 		return page.FileWritten{Path: e.Path, Err: err, Changed: errors.Is(err, domain.ErrFileChanged)}
 	}
@@ -112,15 +112,15 @@ type fileDraft struct {
 	Path, Text, Of string
 }
 
-func (a *App) draftPath(path string) string {
-	if a.store == nil || a.store.Path() == "" || strings.Contains(a.store.Path(), ":memory:") {
+func (l *library) draftPath(path string) string {
+	if l.store == nil || l.store.Path() == "" || strings.Contains(l.store.Path(), ":memory:") {
 		return ""
 	}
-	return filepath.Join(filepath.Dir(a.store.Path()), "drafts", domain.TextStamp([]byte(path))+".json")
+	return filepath.Join(filepath.Dir(l.store.Path()), "drafts", domain.TextStamp([]byte(path))+".json")
 }
 
-func (a *App) fileDraft(path string) (fileDraft, bool) {
-	at := a.draftPath(path)
+func (l *library) fileDraft(path string) (fileDraft, bool) {
+	at := l.draftPath(path)
 	if at == "" {
 		return fileDraft{}, false
 	}
@@ -129,8 +129,8 @@ func (a *App) fileDraft(path string) (fileDraft, bool) {
 	return d, err == nil && json.Unmarshal(raw, &d) == nil && d.Path == path
 }
 
-func (a *App) keepFileDraft(e page.KeepDraft) {
-	at := a.draftPath(e.Path)
+func (l *library) keepFileDraft(e page.KeepDraft) {
+	at := l.draftPath(e.Path)
 	if at == "" {
 		return
 	}
@@ -139,7 +139,7 @@ func (a *App) keepFileDraft(e page.KeepDraft) {
 		return
 	}
 	if err := writeDraft(at, fileDraft{Path: e.Path, Text: e.Text, Of: e.Of}); err != nil {
-		a.setStatus("What you did not save yet is only in this window: "+err.Error(), true)
+		l.ui.setStatus("What you did not save yet is only in this window: "+err.Error(), true)
 	}
 }
 
@@ -193,7 +193,7 @@ func (p *pageKeys) pass(send func()) {
 
 // takesKeys is whether the keys go to the page before the shell looks at them.
 func (a *App) takesKeys() bool {
-	if !a.pageHasText() {
+	if !a.ui.pageHasText() {
 		return false
 	}
 	f, _ := a.hostedFacts()

@@ -84,7 +84,7 @@ func TestModalFilterModeCyclesBindingsSearchBoxAndCustomStoreRecords(t *testing.
 		t.Fatalf("create custom filter_mode: %v", err)
 	}
 	a.reads.forget()
-	modes := a.applicableFilterModes("binding")
+	modes := a.lib.applicableFilterModes("binding")
 	ids := make([]string, len(modes))
 	for i, m := range modes {
 		ids[i] = m.ID

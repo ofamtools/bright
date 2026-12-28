@@ -25,7 +25,7 @@ func (a *App) modalFacts(kind overlayKind) (page.Facts, bool) {
 	if !ok {
 		return page.Facts{}, false
 	}
-	return a.storedFacts(p.Facts(newPageSnapshot(a))), true
+	return a.lib.storedFacts(p.Facts(newPageSnapshot(a))), true
 }
 
 func (a *App) tellModal(kind overlayKind, in page.Intent) bool {
@@ -57,7 +57,7 @@ func (a *App) cardModalLeaderKey(kind overlayKind, name, mode string, guards map
 	if kind != overlayCard || mode != "normal" {
 		return false
 	}
-	leader := a.muxLeader()
+	leader := a.ui.muxLeader()
 	if name == leader {
 		a.tellOpenModal(page.Command{Name: "leader"})
 		return true
@@ -97,7 +97,7 @@ func (a *App) closeCardModal() {
 
 // zoomedCardBox is the frame of a zoomed card: all of r but the list of pages.
 func (a *App) zoomedCardBox(r render.Rect) render.Rect {
-	if !a.zoomCoversTabs() {
+	if !a.ui.zoomCoversTabs() {
 		side := a.sideTabsWidth(r.W)
 		r.X, r.W = r.X+side, r.W-side
 	}
@@ -109,8 +109,8 @@ func (a *App) cardModalBox(r render.Rect) render.Rect {
 	if a.cardModalZoomed() {
 		return a.zoomedCardBox(r)
 	}
-	wPct := max(40, min(95, a.settingInt("ui.expand_modal_width_pct", 70)))
-	hPct := max(40, min(95, a.settingInt("ui.expand_modal_height_pct", 70)))
+	wPct := max(40, min(95, a.ui.settingInt("ui.expand_modal_width_pct", 70)))
+	hPct := max(40, min(95, a.ui.settingInt("ui.expand_modal_height_pct", 70)))
 	maxW := max(r.W-4, 24)
 	maxH := max(r.H-2, 12)
 	w := min(maxW, max(r.W*wPct/100, min(68, maxW)))
@@ -125,15 +125,15 @@ func (a *App) cardModalBox(r render.Rect) render.Rect {
 
 func (a *App) attachLivePane(paneID string) {
 	if a.mux == nil || paneID == "" {
-		a.setStatus("No live pane to attach", true)
+		a.ui.setStatus("No live pane to attach", true)
 		return
 	}
 	if _, ok := a.mux.Get(paneID); !ok {
-		a.setStatus("Pane "+paneID+" is not running", true)
+		a.ui.setStatus("Pane "+paneID+" is not running", true)
 		return
 	}
 	a.ui.attachTerminal(paneID)
-	a.setStatus("Attached live PTY "+a.paneTitleByID(paneID)+" ("+a.muxLeader()+" d to detach)", false)
+	a.ui.setStatus("Attached live PTY "+a.paneTitleByID(paneID)+" ("+a.ui.muxLeader()+" d to detach)", false)
 }
 
 func (a *App) scrollCardPane(paneID string, delta int, full bool) {
@@ -170,7 +170,7 @@ func (a *App) drawModalTerminal(t page.Terminal, pal render.Palette) {
 	if vtRect.H < 1 {
 		hint := "NON-LIVE · enter/i/a attach"
 		if live {
-			hint = "LIVE PTY · " + a.muxLeader() + " d detach"
+			hint = "LIVE PTY · " + a.ui.muxLeader() + " d detach"
 		}
 		a.screen.DrawTruncated(inner.X, inner.Y, inner.W, hint, pal.Amber, pal.Bg, vt.AttrBold)
 		return
@@ -179,8 +179,8 @@ func (a *App) drawModalTerminal(t page.Terminal, pal render.Palette) {
 		paneID:     t.Pane,
 		rect:       vtRect,
 		headerRect: headerRect,
-		bg:         a.queueBg(t.Pane, pal),
-		headerBG:   a.queueBg(t.Pane, pal),
+		bg:         a.mail.queueBg(t.Pane, pal),
+		headerBG:   a.mail.queueBg(t.Pane, pal),
 		inOverlay:  true,
 		focused:    effFocused,
 		live:       live,
@@ -199,7 +199,7 @@ func (a *App) recentLines(paneID string, n int) []string {
 		return nil
 	}
 	pane, known := a.shownRecord(domain.Ref{Kind: "pane", ID: paneID})
-	clean := known && !domain.IsShellHarness(pane.StringProp("harness")) && a.settingBool(domain.CleanPaneTailSetting, true)
+	clean := known && !domain.IsShellHarness(pane.StringProp("harness")) && a.ui.settingBool(domain.CleanPaneTailSetting, true)
 	ask := n
 	if clean {
 		ask += toolBarLines
@@ -233,7 +233,7 @@ func (a *App) childPanesFor(parentPaneID string) []domain.Record {
 		}
 		rec := p
 		if live, ok := liveByID[p.ID]; ok {
-			rec = a.livePaneRecord(live)
+			rec = a.mail.livePaneRecord(live)
 			rec.Props["parentId"] = parentPaneID
 		}
 		seen[rec.ID] = true
@@ -278,14 +278,14 @@ func (a *App) childPanesFor(parentPaneID string) []domain.Record {
 	return kids
 }
 
-func (a *App) paneLatestTurn(paneID string) time.Time {
+func (l *library) paneLatestTurn(paneID string) time.Time {
 	if paneID == "" {
 		return time.Time{}
 	}
-	if ts, ok := a.reads.paneLatestTurn(paneID); ok {
+	if ts, ok := l.reads.paneLatestTurn(paneID); ok {
 		return ts
 	}
-	showArchived := a.settingBool("ui.show_archived", false)
+	showArchived := l.ui.settingBool("ui.show_archived", false)
 	latest := make(map[string]time.Time)
 	recordTurn := func(tr domain.Record) {
 		pid := tr.StringProp("paneId")
@@ -296,13 +296,13 @@ func (a *App) paneLatestTurn(paneID string) time.Time {
 			latest[pid] = tr.CreatedAt
 		}
 	}
-	for _, rec := range a.ui.cachedRecords("turn", func(rec domain.Record) bool { return showArchived || !rec.BoolProp("archived") }) {
+	for _, rec := range l.ui.cachedRecords("turn", func(rec domain.Record) bool { return showArchived || !rec.BoolProp("archived") }) {
 		recordTurn(rec)
 	}
-	for _, tr := range a.ui.listOf("turn") {
+	for _, tr := range l.ui.listOf("turn") {
 		recordTurn(tr)
 	}
-	a.reads.setPaneLatest(latest)
+	l.reads.setPaneLatest(latest)
 	return latest[paneID]
 }
 
@@ -314,15 +314,15 @@ func (a *App) replyingThread() (domain.Ref, bool) {
 	return t.Thread, true
 }
 
-func (a *App) feedSignalFallback() []domain.Record {
+func (l *library) feedSignalFallback() []domain.Record {
 	var out []domain.Record
-	showCodeFiles := a.settingBool(domain.CodeFileInArtifactsSetting, false)
+	showCodeFiles := l.ui.settingBool(domain.CodeFileInArtifactsSetting, false)
 	kinds := []string{"decision", "question", "pr", "document", "snippet", "link", "service"}
 	if showCodeFiles {
 		kinds = append(kinds, domain.CodeFileKind)
 	}
 	for _, kind := range kinds {
-		for rec := range a.cachedRecords(kind) {
+		for rec := range l.cachedRecords(kind) {
 			if rec.Kind == "document" && !showCodeFiles && domain.ShouldFileAsCodeFile(rec) {
 				continue
 			}
@@ -331,10 +331,6 @@ func (a *App) feedSignalFallback() []domain.Record {
 	}
 	sortPinnedStarredFirst(out)
 	return out
-}
-
-func wrapComposerText(text string, cursor, width int) ([]string, int, int) {
-	return render.WrapInput(text, cursor, width)
 }
 
 func wrapText(s string, width int) []string {

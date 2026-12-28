@@ -259,8 +259,15 @@ func (p *Page) effectiveLayout(s page.Snapshot) string {
 			return layout
 		}
 	}
-	return s.PaneLayout()
+	if t, ok := s.(Tiling); ok {
+		return t.PaneLayout()
+	}
+	return "grid"
 }
+
+// Tiling is an optional Snapshot capability: how to tile the terminals of a Workspace: grid,
+// columns, stack or focus.
+type Tiling interface{ PaneLayout() string }
 
 // Facts puts the workspace's task in Extra["workspace"], and the selected pane in
 // Extra["pane"], whichever part of the page has the focus.

@@ -19,14 +19,14 @@ const (
 
 // FindRef finds the record that a reference in a text names. See refpill.Finder.
 func (d pageSnapshot) FindRef(kind, id string) (refpill.Target, bool) {
-	if !d.app.settingBool(refPillsSetting, true) {
+	if !d.ui.settingBool(refPillsSetting, true) {
 		return refpill.Target{}, false
 	}
 	rec, ok := d.app.findRef(kind, id)
 	if !ok {
 		return refpill.Target{}, false
 	}
-	icon, _, _ := d.app.nounStyle(rec.Kind, render.Palette{})
+	icon, _, _ := d.ui.nounStyle(rec.Kind, render.Palette{})
 	return refpill.Target{Ref: rec.Ref(), Label: icon + " " + refLabel(rec)}, true
 }
 
@@ -44,7 +44,7 @@ func (a *App) findRef(kind, id string) (domain.Record, bool) {
 	if kind != "" {
 		return a.lookupDot(domain.Ref{Kind: kind, ID: id})
 	}
-	for _, sc := range a.nounSchemas() {
+	for _, sc := range a.ui.nounSchemas() {
 		if !domain.IDMayBeOf(id, sc.Kind) {
 			continue
 		}
@@ -59,7 +59,7 @@ func (a *App) findRef(kind, id string) (domain.Record, bool) {
 // dots: . and , move the focus over them and enter opens one. ui.ref_link_kinds says for which
 // nouns.
 func (a *App) mentions(rec domain.Record) []domain.Relation {
-	if !a.settingBool(refPillsSetting, true) || !slices.Contains(refLinkKinds(a.ui.settingString(refLinkKindsSetting, "task, checklist_item, document")), rec.Kind) {
+	if !a.ui.settingBool(refPillsSetting, true) || !slices.Contains(refLinkKinds(a.ui.settingString(refLinkKindsSetting, "task, checklist_item, document")), rec.Kind) {
 		return nil
 	}
 	var out []domain.Relation
@@ -85,7 +85,7 @@ func (a *App) clickRefPill(hits []render.HitZone) bool {
 	}
 	kind, id, _ := strings.Cut(hits[at].ID, ":")
 	if err := a.openDotTarget(domain.Ref{Kind: kind, ID: id}); err != nil {
-		a.setStatus(err.Error(), true)
+		a.ui.setStatus(err.Error(), true)
 	}
 	return true
 }
@@ -110,13 +110,13 @@ func withRefPicker(query string, items []prefixItem) []prefixItem {
 func (a *App) openRefPicker(back int, kind string) {
 	target, ok := a.activeTextTarget(true)
 	if !ok {
-		a.setStatus("Focus a textbox or modal input first", true)
+		a.ui.setStatus("Focus a textbox or modal input first", true)
 		return
 	}
 	insert := func(kind string) func(picker.Item) {
 		return func(it picker.Item) {
 			target.replaceToken(back, domain.Ref{Kind: kind, ID: it.ID}.Written()+" ", false)
-			a.setStatus("Inserted a reference to "+it.Label, false)
+			a.ui.setStatus("Inserted a reference to "+it.Label, false)
 		}
 	}
 	nest := a.ui.hasOverlay()
@@ -150,13 +150,13 @@ func (a *App) refPrefixCandidates(query string) []prefixItem {
 		var out []prefixItem
 		for _, it := range a.referenceItems("noun", true) {
 			if containsFold(it.ID, query) || containsFold(it.Label, query) {
-				out = append(out, prefixItem{label: it.Label, next: domain.RefTokenPrefix + it.ID + ":", badge: "noun", detail: it.Detail, color: a.nounColorName(it.ID)})
+				out = append(out, prefixItem{label: it.Label, next: domain.RefTokenPrefix + it.ID + ":", badge: "noun", detail: it.Detail, color: a.ui.nounColorName(it.ID)})
 			}
 		}
-		return append(out, a.recordCandidates(query, 20, func(rec domain.Record) bool { return containsFold(rec.ID, query) })...)
+		return append(out, a.lib.recordCandidates(query, 20, func(rec domain.Record) bool { return containsFold(rec.ID, query) })...)
 	}
 	matcher := domain.CompileFilterMode(domain.ResolveFilterMode(nil, "fuzzy"), search)
-	return a.recordsOfKind(kind, 60, func(rec domain.Record) bool {
+	return a.lib.recordsOfKind(kind, 60, func(rec domain.Record) bool {
 		if matcher.IsEmpty() {
 			return true
 		}
@@ -166,25 +166,25 @@ func (a *App) refPrefixCandidates(query string) []prefixItem {
 }
 
 // recordCandidates offers the records of any noun whose ID begins like the typed one.
-func (a *App) recordCandidates(id string, limit int, match func(domain.Record) bool) []prefixItem {
+func (l *library) recordCandidates(id string, limit int, match func(domain.Record) bool) []prefixItem {
 	var out []prefixItem
-	for _, sc := range a.nounSchemas() {
+	for _, sc := range l.ui.nounSchemas() {
 		if len(out) < limit && domain.IDMayBeOf(id, sc.Kind) {
-			out = append(out, a.recordsOfKind(sc.Kind, limit-len(out), match)...)
+			out = append(out, l.recordsOfKind(sc.Kind, limit-len(out), match)...)
 		}
 	}
 	return out
 }
 
-func (a *App) recordsOfKind(kind string, limit int, match func(domain.Record) bool) []prefixItem {
+func (l *library) recordsOfKind(kind string, limit int, match func(domain.Record) bool) []prefixItem {
 	var out []prefixItem
-	for _, rec := range a.latestRecords(kind, 500) {
+	for _, rec := range l.latestRecords(kind, 500) {
 		if len(out) == limit {
 			break
 		}
 		if match(rec) {
 			out = append(out, prefixItem{
-				label: refLabel(rec), insert: rec.Ref().Written(), badge: kind, detail: rec.ID, color: a.nounColorName(kind),
+				label: refLabel(rec), insert: rec.Ref().Written(), badge: kind, detail: rec.ID, color: l.ui.nounColorName(kind),
 			})
 		}
 	}

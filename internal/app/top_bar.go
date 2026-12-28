@@ -61,17 +61,17 @@ func badgesWidth(badges ...topBadge) (w int) {
 // planTopBar decides what gives way when there is little room: first the names of pinned pages
 // get shorter, then pinned pages go one by one, then the tabs of the pages of agents.
 func (a *App) planTopBar(sw int, open string, badges []topBadge, pal render.Palette) topBar {
-	lasting := a.lastingTabs()
-	current := a.currentTab(lasting, open)
-	coreLen := min(len(a.standardMainPages()), len(lasting))
+	lasting := a.search.lastingTabs()
+	current := a.ui.currentTab(lasting, open)
+	coreLen := min(len(a.ui.standardMainPages()), len(lasting))
 	core, pins := lasting[:coreLen], lasting[coreLen:]
 	// An open tab is a badge, which is one wider. The widest main tab counts as open, so that
 	// going to another page moves nothing.
 	fixed, active, widest := 1+badgesWidth(topBadge{label: brandLabel}), 1, 1
 	named := false
 	for i, tab := range core {
-		w := textWidth(a.topTabLabel(tab.num, tab.label, false, sw))
-		more := textWidth(a.topTabLabel(tab.num, tab.label, true, sw)) + 1 - w
+		w := textWidth(a.ui.topTabLabel(tab.num, tab.label, false, sw))
+		more := textWidth(a.ui.topTabLabel(tab.num, tab.label, true, sw)) + 1 - w
 		fixed, widest = fixed+w, max(widest, more)
 		if i == current {
 			named, active = true, more
@@ -98,7 +98,7 @@ func (a *App) planTopBar(sw int, open string, badges []topBadge, pal render.Pale
 	if !hasTab {
 		room -= badgesWidth(loose)
 	}
-	chosen, agents, waiting := a.choosePageTabs(pages, pinsWithSign(pins), room)
+	chosen, agents, waiting := a.ui.choosePageTabs(pages, pinsWithSign(pins), room)
 	if hasTab && len(chosen) > 0 {
 		loose = topBadge{}
 	}
@@ -136,18 +136,18 @@ func tabsWidth(tabs []topTab) (w int) {
 
 // choosePageTabs takes as many pages as there is room for, next to the sign for the others.
 // waiting is how many with a sign are left out, pinned how many of those there are among the pins.
-func (a *App) choosePageTabs(pages []domain.Record, pinned, room int) (ids []string, width, waiting int) {
+func (u *uiState) choosePageTabs(pages []domain.Record, pinned, room int) (ids []string, width, waiting int) {
 	for _, rec := range pages {
-		if a.pageSign(rec) != "" {
+		if u.pageSign(rec) != "" {
 			waiting++
 		}
 	}
-	most := max(0, min(len(pages), a.settingInt(domain.PageTabsMaxSetting, 3)))
+	most := max(0, min(len(pages), u.settingInt(domain.PageTabsMaxSetting, 3)))
 	for n := most; n > 0; n-- {
 		width, left := 0, waiting
 		for _, rec := range pages[:n] {
-			width += textWidth(a.pageTab(rec, false, pageTabName).label)
-			if a.pageSign(rec) != "" {
+			width += textWidth(u.pageTab(rec, false, pageTabName).label)
+			if u.pageSign(rec) != "" {
 				left--
 			}
 		}
@@ -244,13 +244,13 @@ type topBadge struct {
 }
 
 // drawBarSign draws a count of pages that are not in the bar. A click opens their list.
-func (a *App) drawBarSign(x, end int, text, id string, fg vt.Color, attr vt.Attr, pal render.Palette) int {
+func (c *chrome) drawBarSign(x, end int, text, id string, fg vt.Color, attr vt.Attr, pal render.Palette) int {
 	if text == "" {
 		return x
 	}
 	from := x
-	x = a.screen.DrawText(x, 0, end-x, text, fg, pal.Surface, attr)
-	a.screen.AddHit(render.HitZone{Rect: render.Rect{X: from, Y: 0, W: x - from, H: 1}, Scope: "shell", Kind: "badge", ID: id})
+	x = c.screen.DrawText(x, 0, end-x, text, fg, pal.Surface, attr)
+	c.screen.AddHit(render.HitZone{Rect: render.Rect{X: from, Y: 0, W: x - from, H: 1}, Scope: "shell", Kind: "badge", ID: id})
 	return x + 2
 }
 
@@ -265,14 +265,14 @@ func (a *App) untabbedPage(pal render.Palette) topBadge {
 		title := "Custom Page"
 		if id := a.openPageID(); id != "" {
 			title = id
-			if rec, ok := a.pageByID(id); ok {
+			if rec, ok := a.search.pageByID(id); ok {
 				title = cmp.Or(rec.Title(), id)
 			}
 		}
 		return topBadge{label: "▤ " + truncateTitle(title, 20), fg: pal.Bg, bg: pal.Violet}
-	case a.onWorkTab() >= 0:
+	case a.ui.onWorkTab() >= 0:
 		return topBadge{label: "⇄ Work", fg: pal.Bg, bg: pal.Cyan}
-	case a.onPipelineTab() >= 0:
+	case a.ui.onPipelineTab() >= 0:
 		return topBadge{label: "Pipelines", fg: pal.Bg, bg: pal.Cyan}
 	}
 	f, _ := a.hostedFacts()
@@ -291,7 +291,7 @@ func (a *App) topBadges(pal render.Palette, facts domain.Facts) []topBadge {
 		mode.label, mode.fg, mode.bg = "LIVE (ctrl+g)", pal.Bg, pal.Focus
 	}
 	out := []topBadge{mode}
-	if pomo, ok := a.activePomodoro(); ok {
+	if pomo, ok := a.ui.activePomodoro(); ok {
 		colors := map[string]vt.Color{"focus": pal.Emerald, "break": pal.Amber, "paused": pal.Muted}
 		state := pomo.StringProp("state")
 		if bg, runs := colors[state]; runs {
@@ -300,27 +300,27 @@ func (a *App) topBadges(pal render.Palette, facts domain.Facts) []topBadge {
 		}
 	}
 	if label := a.messageBadge(); label != "" {
-		out = append(out, topBadge{label: label, id: "messages", fg: pal.Bg, bg: a.paneQueueAccent(pal)})
+		out = append(out, topBadge{label: label, id: "messages", fg: pal.Bg, bg: a.ui.paneQueueAccent(pal)})
 	}
-	if label := a.whatsNewBadge(); label != "" {
+	if label := a.search.whatsNewBadge(); label != "" {
 		out = append(out, topBadge{label: label, id: "whatsnew", fg: pal.Bg, bg: pal.Sky})
 	}
 	if b, any := a.decisionBadge(pal); any {
 		out = append(out, b)
 	}
-	if b, any := a.recordTimeOverlayBadge(pal); any {
+	if b, any := a.ui.recordTimeOverlayBadge(pal); any {
 		out = append(out, b)
 	}
 	if a.ui.activeProject() != "" {
 		b := topBadge{label: "@ " + a.ui.activeProject(), fg: pal.Bg, bg: pal.Cyan}
-		if proj, ok := a.projectByID(a.ui.activeProject()); ok {
+		if proj, ok := a.ui.projectByID(a.ui.activeProject()); ok {
 			icon, col, _ := a.projectVisual(proj, pal)
 			b.label, b.bg = icon+" "+truncateTitle(proj.Title(), 18), col
 		}
 		out = append(out, b)
 	}
 	if a.ui.activeTag() != "" {
-		col, _ := a.tagColor(a.ui.activeTag(), pal)
+		col, _ := a.ui.tagColor(a.ui.activeTag(), pal)
 		out = append(out, topBadge{label: "#" + a.ui.activeTag(), fg: pal.Bg, bg: col})
 	}
 	return out

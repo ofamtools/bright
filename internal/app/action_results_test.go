@@ -202,7 +202,7 @@ func TestFormOnTheResultPage(t *testing.T) {
 		t.Fatalf("the new task is not a row: %v", rec)
 	}
 	h.press("N")
-	if fp, ok := h.a.activeFormPage(); !ok || fp.Fields()[0].Value != "Write the release notes" {
+	if fp, ok := h.a.over.activeFormPage(); !ok || fp.Fields()[0].Value != "Write the release notes" {
 		t.Fatal("running again does not keep the values")
 	}
 }

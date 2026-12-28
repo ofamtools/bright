@@ -41,11 +41,11 @@ func (a *App) resolveKey(k keymap.Key) bool {
 		return true
 	}
 	if res.Cancelled {
-		a.takeVimCount(0)
-		a.setStatus("No binding for "+res.Sequence, false)
+		a.ui.takeVimCount(0)
+		a.ui.setStatus("No binding for "+res.Sequence, false)
 		return true
 	}
-	count := a.takeVimCount(0)
+	count := a.ui.takeVimCount(0)
 	if res.Matched {
 		args := res.Binding.Args
 		if takesCount(res.Binding.Action) && count > 0 {
@@ -107,11 +107,11 @@ func (a *App) inputBuffer() *textedit.Buffer {
 	return nil
 }
 
-func (a *App) afterInput(buf *textedit.Buffer) {
+func (u *uiState) afterInput(buf *textedit.Buffer) {
 	switch {
-	case buf == a.ui.overlayBuffer():
-		a.ui.resetOverlayIndex()
-		a.ui.resetOverlayScroll()
+	case buf == u.overlayBuffer():
+		u.resetOverlayIndex()
+		u.resetOverlayScroll()
 	}
 }
 
@@ -150,7 +150,7 @@ func (a *App) applyReadline(op string) {
 		return
 	}
 	if buf.ApplyReadline(op) {
-		a.afterInput(buf)
+		a.ui.afterInput(buf)
 		a.syncInputPrefixPopup()
 	}
 }
@@ -195,13 +195,13 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 	sw, h := a.screen.Size()
 	body := max(4, h-2)
 	list := func(idx *int, n, rows int) motionTarget {
-		vTop, vBot := a.ui.settleOverlayScroll(*idx, n, rows, a.scrolloff())
+		vTop, vBot := a.ui.settleOverlayScroll(*idx, n, rows, a.ui.scrolloff())
 		return motionTarget{
 			index: idx, size: n, rows: max(1, rows), cols: 1,
 			viewTop: vTop, viewBottom: vBot, hasViewport: true,
 		}
 	}
-	box := a.modalBox(render.Rect{X: 0, Y: 1, W: sw, H: body})
+	box := a.ui.modalBox(render.Rect{X: 0, Y: 1, W: sw, H: body})
 	boxH := box.H
 	if f, ok := a.dialogFacts(); ok {
 		return cursorTarget(f.Cursor, boxH, func(i int) { a.tellOpenModal(page.Select{Index: i}) })
@@ -235,7 +235,7 @@ func (a *App) moveCursorReadline(delta int) {
 		return
 	}
 	pos := clampIdx(motionTargetPos(t), t.size)
-	if a.settingBool("ui.readline_wrap", true) {
+	if a.ui.settingBool("ui.readline_wrap", true) {
 		a.selectIndex(t, cycle(pos, delta, t.size))
 		return
 	}
@@ -262,7 +262,7 @@ func (a *App) selectIndex(t motionTarget, idx int) {
 func cycle(index, step, n int) int { return ((index+step)%n + n) % n }
 
 func (a *App) moveColumn(step int) {
-	if a.dialogOpen() {
+	if a.over.dialogOpen() {
 		a.tellOpenModal(page.Column{Step: step})
 		return
 	}
@@ -289,13 +289,13 @@ func (a *App) moveLineEdge(start, firstNonBlank bool) {
 		}
 	}
 	ov := a.ui.currentOverlay()
-	if a.dialogOpen() {
+	if a.over.dialogOpen() {
 		if p, ok := a.hosted.modal(ov); ok {
-			guards := a.keyGuards()
+			guards := a.ui.keyGuards()
 			maps.Copy(guards, p.Facts(newPageSnapshot(a)).Extra)
-			if k, ok := a.hosted.modalKey(ov, key, a.dialogMode(), guards); ok {
+			if k, ok := a.hosted.modalKey(ov, key, a.ui.dialogMode(), guards); ok {
 				if k.EndsCount {
-					a.takeVimCount(0)
+					a.ui.takeVimCount(0)
 				}
 				a.tellOpenModal(k.Intent)
 			}
@@ -303,7 +303,7 @@ func (a *App) moveLineEdge(start, firstNonBlank bool) {
 		return
 	}
 	if ov != overlayNone {
-		a.hostedModalKey(ov, key, a.dialogMode())
+		a.hostedModalKey(ov, key, a.ui.dialogMode())
 		return
 	}
 	a.pageKey(key, "normal")
@@ -338,7 +338,7 @@ func (a *App) applyMotion(args domain.Record) {
 	if a.sideTabsFocused() {
 		// The list goes down, the line at the top goes to the right. They have no other way.
 		none := []string{"group", "root", "column"}
-		if !a.sideTabsOn() {
+		if !a.ui.sideTabsOn() {
 			none = []string{"group", "root", "row", "item"}
 		}
 		if slices.Contains(none, unit) {
@@ -385,7 +385,7 @@ func (a *App) applyMotion(args domain.Record) {
 	next := pos
 	switch unit {
 	case "item", "row":
-		if args.BoolProp("wrap") && a.settingBool("ui.readline_wrap", true) && t.size > 0 {
+		if args.BoolProp("wrap") && a.ui.settingBool("ui.readline_wrap", true) && t.size > 0 {
 			next = cycle(pos, step, t.size)
 		} else {
 			next = pos + step

@@ -161,16 +161,6 @@ func (x *projectIndex) projectsFor(ref domain.Ref) []domain.Record {
 	return domain.ResolveProjects(rec, x.lookup())
 }
 
-func (x *projectIndex) titleOf(rec domain.Record) string {
-	if res := x.resolve(rec); res.Assigned {
-		return res.Project.Title()
-	}
-	if pid := strings.TrimSpace(rec.StringProp("projectId")); pid != "" {
-		return pid
-	}
-	return "Unassigned Project"
-}
-
 func (x *projectIndex) mark(rec domain.Record, pal render.Palette) page.ProjectMark {
 	key := projectMarkKey{
 		resolve:   resolveKeyFor(rec),

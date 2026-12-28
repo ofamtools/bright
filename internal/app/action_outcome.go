@@ -34,7 +34,7 @@ func (a *App) runAway(id string, args map[string]any, limit time.Duration) {
 		ran.Res, ran.Err = a.dispatcher.Execute(ctx, id, args)
 		a.calls.leave(func() {
 			if agents {
-				a.sayOutcome(ran)
+				a.ui.sayOutcome(ran)
 			} else {
 				a.finishedLate(ran)
 			}
@@ -42,11 +42,11 @@ func (a *App) runAway(id string, args map[string]any, limit time.Duration) {
 	}()
 }
 
-func (a *App) sayOutcome(ran ranAction) {
+func (u *uiState) sayOutcome(ran ranAction) {
 	if ran.Err != nil {
-		a.setStatus(ran.Err.Error(), true)
+		u.setStatus(ran.Err.Error(), true)
 	} else {
-		a.setStatus(ran.Res.Message, false)
+		u.setStatus(ran.Res.Message, false)
 	}
 }
 
@@ -57,14 +57,14 @@ func (a *App) finishedLate(ran ranAction) {
 		_ = a.finished(ran.ID, ran.Args, ran.Res, ran.Err)
 		return
 	}
-	a.sayOutcome(ran)
+	a.ui.sayOutcome(ran)
 	if ran.Err != nil {
 		return
 	}
-	if _, answered := ran.Res.Answer(); answered && a.settingBool(domain.ActionResultsSetting, true) {
+	if _, answered := ran.Res.Answer(); answered && a.ui.settingBool(domain.ActionResultsSetting, true) {
 		ran.Away = false
 		a.ui.keepAnswer(&ran)
-		a.setStatus(a.titleOf(ran.ID)+" has answered: "+a.wayToPage(pageResult)+" opens it", false)
+		a.ui.setStatus(a.titleOf(ran.ID)+" has answered: "+a.wayToPage(pageResult)+" opens it", false)
 	}
 	a.warn(ran.ID, ran.Res)
 }

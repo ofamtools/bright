@@ -195,7 +195,7 @@ func TestTasksModalWorksOnNarrowTerminalsAndWrapsFocusedAndInsertText(t *testing
 
 	// Opens cleanly even at 80x24 (<100 cols where old drawer refused to render!)
 	a.HandleKeyForTest(keymap.Key{Name: "T", Rune: 'T'})
-	if !a.tasksModalOpen() || a.ui.overlay != overlayTasks {
+	if !a.ui.tasksModalOpen() || a.ui.overlay != overlayTasks {
 		t.Fatalf("expected Tasks modal open on T at 80x24, got overlay=%q", a.ui.overlay)
 	}
 	var sink bytes.Buffer
@@ -265,17 +265,17 @@ func TestTasksModalWorksOnNarrowTerminalsAndWrapsFocusedAndInsertText(t *testing
 	beforeT := a.tasksFacts().Extra["editText"]
 	a.HandleKeyForTest(keymap.Key{Name: "T", Rune: 'T'})
 	afterT := a.tasksFacts().Extra["editText"]
-	if !a.tasksModalOpen() || !a.tasksEditing() || len(afterT) != len(beforeT)+1 || !strings.Contains(afterT, "T") {
-		t.Fatalf("T in insert mode should type literal T, got open=%v editing=%v buf=%q", a.tasksModalOpen(), a.tasksEditing(), afterT)
+	if !a.ui.tasksModalOpen() || !a.tasksEditing() || len(afterT) != len(beforeT)+1 || !strings.Contains(afterT, "T") {
+		t.Fatalf("T in insert mode should type literal T, got open=%v editing=%v buf=%q", a.ui.tasksModalOpen(), a.tasksEditing(), afterT)
 	}
 
 	// First esc exits insert mode into modal normal mode; second esc closes modal.
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})
-	if !a.tasksModalOpen() || a.tasksEditing() || a.ui.overlayInsert {
+	if !a.ui.tasksModalOpen() || a.tasksEditing() || a.ui.overlayInsert {
 		t.Fatalf("first esc should stay in Tasks modal normal mode")
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})
-	if a.tasksModalOpen() || a.ui.overlay != overlayNone {
+	if a.ui.tasksModalOpen() || a.ui.overlay != overlayNone {
 		t.Fatalf("second esc should close Tasks modal, got %q", a.ui.overlay)
 	}
 }
@@ -323,7 +323,7 @@ func TestTasksPageOutlineWrapsFocusedAndInsertText(t *testing.T) {
 func TestTasksModalMinorModeActionsWork(t *testing.T) {
 	a := newTasksModalTestApp(t, 120, 32, "Alpha task", "Beta task")
 	a.HandleKeyForTest(keymap.Key{Name: "T", Rune: 'T'})
-	if !a.tasksModalOpen() {
+	if !a.ui.tasksModalOpen() {
 		t.Fatalf("expected Tasks modal open")
 	}
 	// `s` cycles task status (todo -> in_progress) via minor.task!

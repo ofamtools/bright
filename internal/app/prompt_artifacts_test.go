@@ -245,7 +245,7 @@ func TestArtifactsBrowserIncludesServiceAndSortsPinnedStarredFirst(t *testing.T)
 	a.refreshCacheIfNeeded()
 
 	// 1. artifactsForPaneOrTask includes services and sorts pinned -> starred -> regular.
-	arts := a.artifactsForPaneOrTask("", subTask.ID)
+	arts := a.lib.artifactsForPaneOrTask("", subTask.ID)
 	wantOrder := []domain.Ref{pinSvc.Ref(), starLink.Ref(), regDoc.Ref(), regSvc.Ref()}
 	if len(arts) != len(wantOrder) {
 		t.Fatalf("artifactsForPaneOrTask len = %d, want %d (%+v)", len(arts), len(wantOrder), arts)
@@ -257,7 +257,7 @@ func TestArtifactsBrowserIncludesServiceAndSortsPinnedStarredFirst(t *testing.T)
 	}
 
 	// 2. feedSignalFallback includes services and floats pinned -> starred -> regular.
-	fb := a.feedSignalFallback()
+	fb := a.lib.feedSignalFallback()
 	if len(fb) < 4 {
 		t.Fatalf("feedSignalFallback len = %d, want >= 4", len(fb))
 	}
@@ -349,12 +349,12 @@ func TestProjectAndTaskAttachPickersFloatPinnedStarredFirst(t *testing.T) {
 	}
 
 	// 1. Project attach picker (includeWork=true).
-	checkOrder("allAttachableItems(project)", a.allAttachableItems(true, proj.Ref()))
+	checkOrder("allAttachableItems(project)", a.lib.allAttachableItems(true, proj.Ref()))
 
 	// 2. Task context attach picker (includeWork=false).
-	checkOrder("allAttachableItems(task)", a.allAttachableItems(false, subTask.Ref()))
+	checkOrder("allAttachableItems(task)", a.lib.allAttachableItems(false, subTask.Ref()))
 
 	// 3. Task assign picker (allTaskAssignableItems).
-	taskItems, _ := a.allTaskAssignableItems(subTask)
+	taskItems, _ := a.lib.allTaskAssignableItems(subTask)
 	checkOrder("allTaskAssignableItems", taskItems)
 }

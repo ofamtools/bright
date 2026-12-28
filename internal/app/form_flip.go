@@ -24,7 +24,7 @@ func (a *App) editRecord(rec domain.Record) {
 		a.openTailoredRecordEditor(rec)
 		return
 	}
-	fields := a.recordFields(rec)
+	fields := a.ui.recordFields(rec)
 	at := slices.IndexFunc(fields, func(f form.Field) bool { return f.Name == prop })
 	if at < 0 {
 		a.openTailoredRecordEditor(rec)

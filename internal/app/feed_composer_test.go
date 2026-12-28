@@ -68,7 +68,7 @@ func TestFeedSubmitResetsTargetAndTaskAndReplyIsOneTurnOnly(t *testing.T) {
 
 	// Empty Feed supports K (pick task), t (pick target), and m (pick profile).
 	a.HandleKeyForTest(keymap.Key{Name: "K", Rune: 'K'})
-	if a.ui.overlay != overlayPicker || !a.dialogOpen() {
+	if a.ui.overlay != overlayPicker || !a.over.dialogOpen() {
 		t.Fatalf("expected K on empty Feed to open task picker, got overlay=%s", a.ui.overlay)
 	}
 	items := pickerItems(a)
@@ -288,7 +288,7 @@ func TestTaskDispatchHonorsGlobalDefaultHarness(t *testing.T) {
 		t.Fatalf("expected outliner task harness unset so it inherits global default, got %q", h)
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "a", Rune: 'a'})
-	if _, ok := a.activeLaunchPage(); !ok {
+	if _, ok := a.over.activeLaunchPage(); !ok {
 		t.Fatalf("expected `a` on task to open prompt launch modal")
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})

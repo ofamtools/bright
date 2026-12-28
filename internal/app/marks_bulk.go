@@ -10,16 +10,16 @@ import (
 	"bright/internal/page/picker"
 )
 
-func (a *App) bulkMarksEnabled() bool {
-	return a.settingBool("ui.bulk_marks_enabled", true)
+func (u *uiState) bulkMarksEnabled() bool {
+	return u.settingBool("ui.bulk_marks_enabled", true)
 }
 
 // markedSet loads all currently marked non-archived records across every noun kind.
-func (a *App) markedSet() *domain.MarkSet {
-	if a.store == nil {
+func (l *library) markedSet() *domain.MarkSet {
+	if l.store == nil {
 		return domain.NewMarkSet()
 	}
-	recs, err := a.store.List(context.Background(), domain.Query{
+	recs, err := l.store.List(context.Background(), domain.Query{
 		Filters: map[string]string{"marked": "true"},
 	})
 	if err != nil {
@@ -29,13 +29,13 @@ func (a *App) markedSet() *domain.MarkSet {
 }
 
 // markedCount returns the number of currently marked records across all nouns.
-func (a *App) markedCount() int {
-	return a.markedSet().Count()
+func (l *library) markedCount() int {
+	return l.markedSet().Count()
 }
 
 // markedBadge returns a compact status badge when records are marked, or "" when none.
-func (a *App) markedBadge() string {
-	n := a.markedCount()
+func (l *library) markedBadge() string {
+	n := l.markedCount()
 	if n <= 0 {
 		return ""
 	}
@@ -44,13 +44,13 @@ func (a *App) markedBadge() string {
 
 // toggleFocusedMark toggles `marked` on the currently focused record across any noun.
 func (a *App) toggleFocusedMark() {
-	if !a.bulkMarksEnabled() {
-		a.setStatus("Bulk marks disabled (enable ui.bulk_marks_enabled)", true)
+	if !a.ui.bulkMarksEnabled() {
+		a.ui.setStatus("Bulk marks disabled (enable ui.bulk_marks_enabled)", true)
 		return
 	}
 	rec, ok := a.focusedRecord()
 	if !ok || rec.Ref().IsZero() {
-		a.setStatus("No focused record to mark", true)
+		a.ui.setStatus("No focused record to mark", true)
 		return
 	}
 	wasMarked := rec.BoolProp("marked")
@@ -65,18 +65,18 @@ func (a *App) toggleFocusedMark() {
 	if wasMarked {
 		verb = "Unmarked"
 	}
-	a.setStatus(fmt.Sprintf("%s %s · %s", verb, truncateTitle(rec.Title(), 32), a.markedSet().Summary()), false)
+	a.ui.setStatus(fmt.Sprintf("%s %s · %s", verb, truncateTitle(rec.Title(), 32), a.lib.markedSet().Summary()), false)
 }
 
 // openBulkActionsPicker opens a fuzzy picker of bulk actions over all currently marked records.
 func (a *App) openBulkActionsPicker() {
-	if !a.bulkMarksEnabled() {
-		a.setStatus("Bulk marks disabled (enable ui.bulk_marks_enabled)", true)
+	if !a.ui.bulkMarksEnabled() {
+		a.ui.setStatus("Bulk marks disabled (enable ui.bulk_marks_enabled)", true)
 		return
 	}
-	ms := a.markedSet()
+	ms := a.lib.markedSet()
 	if ms.Count() == 0 {
-		a.setStatus("No marked records — press g M to mark records first", true)
+		a.ui.setStatus("No marked records — press g M to mark records first", true)
 		return
 	}
 	summary := ms.Summary()
@@ -224,7 +224,7 @@ func (a *App) openBulkTagPicker(mode, summary string) {
 		Selected:    map[string]bool{},
 	}, false, func(chosen []string) {
 		if len(chosen) == 0 {
-			a.setStatus("No tags selected", true)
+			a.ui.setStatus("No tags selected", true)
 			return
 		}
 		_ = a.runAction("bulk.tag", map[string]any{

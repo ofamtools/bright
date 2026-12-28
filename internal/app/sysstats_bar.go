@@ -200,7 +200,7 @@ func (a *App) sysStatsSnapshot() (sysstats.Snapshot, bool) {
 		return sysstats.Snapshot{}, false
 	}
 	s, created := sysStatsSamplers.getOrCreate(a, func() *sysstats.Sampler {
-		sampler := sysstats.New(a.systemInterval())
+		sampler := sysstats.New(a.ui.systemInterval())
 		sampler.SetOnUpdate(a.markDirty)
 		return sampler
 	})
@@ -243,22 +243,22 @@ func (a *App) drawBottomLeftSysStats(x, y, maxW int, pal render.Palette) int {
 	if a == nil || a.screen == nil || maxW <= 0 {
 		return x
 	}
-	if !a.settingBool("ui.sys_stats", true) {
+	if !a.ui.settingBool("ui.sys_stats", true) {
 		return x
 	}
 	snap, ok := a.sysStatsSnapshot()
 	if !ok {
 		return x
 	}
-	diskFree := a.settingBool("ui.sysstats_disk_free", true)
+	diskFree := a.ui.settingBool("ui.sysstats_disk_free", true)
 	fitted := fitSysStatsSegments(formatSysStatsSegments(snap, diskFree), maxW)
 	if len(fitted) == 0 {
 		return x
 	}
 
 	warnPct, errPct := sysStatsThresholds(
-		a.settingInt("ui.sys_stats_warn_pct", defaultSysStatsWarnPct),
-		a.settingInt("ui.sys_stats_error_pct", defaultSysStatsErrorPct),
+		a.ui.settingInt("ui.sys_stats_warn_pct", defaultSysStatsWarnPct),
+		a.ui.settingInt("ui.sys_stats_error_pct", defaultSysStatsErrorPct),
 	)
 
 	limit := x + maxW
@@ -271,7 +271,7 @@ func (a *App) drawBottomLeftSysStats(x, y, maxW int, pal render.Palette) int {
 		start := cx
 		cx = a.screen.DrawText(cx, y, limit-cx, seg.label, labelFG, pal.Surface, attrs)
 		cx = a.screen.DrawText(cx, y, limit-cx, seg.value, valFG, pal.Surface, attrs)
-		if a.systemInNavigation() {
+		if a.ui.systemInNavigation() {
 			a.screen.AddHit(render.HitZone{Rect: render.Rect{X: start, Y: y, W: cx - start, H: 1}, Scope: "shell", Kind: "badge", ID: "meters", Index: seg.part})
 		}
 	}

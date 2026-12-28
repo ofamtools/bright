@@ -22,15 +22,15 @@ var pipelineTabs = []workTab{
 	{id: pageReleases, label: "Releases", setting: domain.ReleasesPageSetting},
 }
 
-func (a *App) pipelinesPageOn() bool {
-	return a.settingBool(domain.PipelinesPageSetting, true)
+func (u *uiState) pipelinesPageOn() bool {
+	return u.settingBool(domain.PipelinesPageSetting, true)
 }
 
-func (a *App) shownPipelineTabs() []workTab {
-	if !a.pipelinesPageOn() {
+func (u *uiState) shownPipelineTabs() []workTab {
+	if !u.pipelinesPageOn() {
 		return nil
 	}
-	return a.shownTabs(pipelineTabs, a.ui.settingValue(domain.PipelinesTabsSetting, domain.DefaultPipelinesTabs))
+	return u.shownTabs(pipelineTabs, u.settingValue(domain.PipelinesTabsSetting, domain.DefaultPipelinesTabs))
 }
 
 // frontTab is what opens for a page of the list of pages or its number key: the first tab of
@@ -41,7 +41,7 @@ func (a *App) frontTab(id pageID) pageID {
 		return id
 	}
 	listed := a.topBarTabs()
-	for _, tab := range a.shownPipelineTabs() {
+	for _, tab := range a.ui.shownPipelineTabs() {
 		if tab.id == id || !slices.ContainsFunc(listed, func(t topTab) bool { return t.id == tab.id }) {
 			return tab.id
 		}
@@ -49,8 +49,8 @@ func (a *App) frontTab(id pageID) pageID {
 	return id
 }
 
-func (a *App) onPipelineTab() int {
-	return slices.IndexFunc(a.shownPipelineTabs(), func(t workTab) bool { return a.ui.onPage(t.id) })
+func (u *uiState) onPipelineTab() int {
+	return slices.IndexFunc(u.shownPipelineTabs(), func(t workTab) bool { return u.onPage(t.id) })
 }
 
 // tabLabel is what stands on a tab: Helpers also says how many are at work.
@@ -62,27 +62,27 @@ func (a *App) tabLabel(t workTab) string {
 }
 
 // tabRow is the row of tabs that the page on the screen belongs to, and its place in it, or -1.
-func (a *App) tabRow() (name string, tabs []workTab, at int) {
-	if at := a.onPipelineTab(); at >= 0 {
-		return "Pipelines", a.shownPipelineTabs(), at
+func (u *uiState) tabRow() (name string, tabs []workTab, at int) {
+	if at := u.onPipelineTab(); at >= 0 {
+		return "Pipelines", u.shownPipelineTabs(), at
 	}
-	return "Work", a.shownWorkTabs(), a.onWorkTab()
+	return "Work", u.shownWorkTabs(), u.onWorkTab()
 }
 
 // homeTab is the page that a noun names as the home of its records. Lanes were on the page of
 // the pipelines, and have a tab of their own now. A release has a page of its own beside the list of them.
-func (a *App) homeTab(place string, rec domain.Record) pageID {
+func (u *uiState) homeTab(place string, rec domain.Record) pageID {
 	if rec.Kind == "lane" && pageID(place) == pagePipelines {
-		return a.shownPage(pageLanes)
+		return u.shownPage(pageLanes)
 	}
 	if rec.Kind == "release" && pageID(place) == pageReleases {
-		return a.releaseTab()
+		return u.releaseTab()
 	}
-	return a.shownPage(pageID(place))
+	return u.shownPage(pageID(place))
 }
 
 func (a *App) openPipelineTab(id pageID) dispatch.Result {
-	id = a.shownPage(id)
+	id = a.ui.shownPage(id)
 	a.switchPage(id)
 	return dispatch.Result{Message: "Page -> " + pageName(id)}
 }

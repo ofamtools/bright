@@ -216,11 +216,11 @@ func (h *branchesHost) finishPlace(read branchesPlace)  { h.place.finish(read) }
 func (h *branchesHost) finishWorkers(read branchesWork) { h.work.finish(read) }
 
 // branchesInNavigation is false when the setting takes the page away.
-func (a *App) branchesInNavigation() bool { return a.settingBool(domain.BranchesPageSetting, true) }
+func (u *uiState) branchesInNavigation() bool { return u.settingBool(domain.BranchesPageSetting, true) }
 
 // openBranches opens the page on the repo of a parameter, or of what has the focus.
 func (a *App) openBranches(args map[string]any) dispatch.Result {
-	if !a.branchesInNavigation() {
+	if !a.ui.branchesInNavigation() {
 		return dispatch.Result{Message: "The Branches page is off (setting " + domain.BranchesPageSetting + ")"}
 	}
 	ask := branchesAsk{Repo: domain.FormatValue(args["repoId"]), Dir: domain.FormatValue(args["path"])}
@@ -251,8 +251,8 @@ func (a *App) branchesCopy(command string) dispatch.Result {
 	return dispatch.Result{}
 }
 
-func (a *App) branchesPickerItems() []picker.Item {
-	if !a.branchesInNavigation() {
+func (u *uiState) branchesPickerItems() []picker.Item {
+	if !u.branchesInNavigation() {
 		return nil
 	}
 	return []picker.Item{{
@@ -277,11 +277,11 @@ func (a *App) feedBranches(now time.Time) {
 				ask.Dir = pane.StringProp("cwd")
 			}
 		}
-		a.inBackground(func(ctx context.Context) { a.branches.finishPlace(a.findBranches(ctx, ask)) })
+		a.inBackground(func(ctx context.Context) { a.branches.finishPlace(a.guide.findBranches(ctx, ask)) })
 	}
 	show := page.ShowGraph{
 		RepoID: at.Repo, Repo: at.Name, Place: at.Number, Repos: at.Of, Folder: at.Folder, Problem: at.Problem,
-		Lines:       a.settingInt(domain.BranchesLinesSetting, domain.DefaultBranchLines),
+		Lines:       a.ui.settingInt(domain.BranchesLinesSetting, domain.DefaultBranchLines),
 		NewestLeft:  a.ui.settingString(domain.BranchesDirectionSetting, domain.OldestLeft) == domain.NewestLeft,
 		Comparisons: domain.ParseComparisons(a.ui.settingString(domain.BranchesComparisonsSetting, "")),
 		Trees:       at.IDs, Folders: at.Folders,
@@ -293,7 +293,7 @@ func (a *App) feedBranches(now time.Time) {
 		}
 		who, look := a.branches.workers(at.Repo, now)
 		if show.AtWork = who; look {
-			a.inBackground(func(ctx context.Context) { a.branches.finishWorkers(a.whoIsOnBranches(ctx, at)) })
+			a.inBackground(func(ctx context.Context) { a.branches.finishWorkers(a.guide.whoIsOnBranches(ctx, at)) })
 		}
 	}
 	graph := show.Graph
@@ -372,13 +372,13 @@ func (a *App) inBackground(read func(context.Context)) {
 
 // findBranches finds the repo that somebody asked for. When nothing says which one, it is that of
 // the folder that Bright runs in, or else the one with the latest worktree.
-func (a *App) findBranches(ctx context.Context, ask branchesAsk) (out branchesPlace) {
-	recs, err := coordination.Load(ctx, a.store, a.dispatcher.PaneOpen())
+func (g *actionGuide) findBranches(ctx context.Context, ask branchesAsk) (out branchesPlace) {
+	recs, err := coordination.Load(ctx, g.store, g.dispatcher.PaneOpen())
 	if err != nil {
 		return branchesPlace{Problem: err.Error()}
 	}
-	repos, err1 := a.store.List(ctx, domain.Query{Kind: "repo"})
-	trees, err2 := a.store.List(ctx, domain.Query{Kind: "worktree"})
+	repos, err1 := g.store.List(ctx, domain.Query{Kind: "repo"})
+	trees, err2 := g.store.List(ctx, domain.Query{Kind: "worktree"})
 	if err := cmp.Or(err1, err2); err != nil {
 		return branchesPlace{Problem: err.Error()}
 	}
@@ -408,7 +408,7 @@ func (a *App) findBranches(ctx context.Context, ask branchesAsk) (out branchesPl
 			out.Folder = ""
 		}
 	} else if at = folder(ask.Dir); at < 0 {
-		at = folder(a.folderOf(ctx, recs, ask.About))
+		at = folder(g.lib.folderOf(ctx, recs, ask.About))
 	}
 	if at < 0 {
 		here, _ := os.Getwd()
@@ -435,8 +435,8 @@ func (a *App) findBranches(ctx context.Context, ask branchesAsk) (out branchesPl
 }
 
 // folderOf is the folder that a record is about.
-func (a *App) folderOf(ctx context.Context, recs *coordination.Records, about domain.Ref) string {
-	rec, err := a.store.Get(ctx, about)
+func (l *library) folderOf(ctx context.Context, recs *coordination.Records, about domain.Ref) string {
+	rec, err := l.store.Get(ctx, about)
 	if about.ID == "" || err != nil {
 		return ""
 	}
@@ -447,13 +447,13 @@ func (a *App) folderOf(ctx context.Context, recs *coordination.Records, about do
 }
 
 // whoIsOnBranches says who is at work in the worktrees of a repo, by branch.
-func (a *App) whoIsOnBranches(ctx context.Context, at branchesPlace) branchesWork {
+func (g *actionGuide) whoIsOnBranches(ctx context.Context, at branchesPlace) branchesWork {
 	out := branchesWork{Repo: at.Repo, Who: map[string]string{}}
-	recs, err := coordination.Load(ctx, a.store, a.dispatcher.PaneOpen())
+	recs, err := coordination.Load(ctx, g.store, g.dispatcher.PaneOpen())
 	if err != nil {
 		return out
 	}
-	who, _ := recs.AtWork(ctx, a.dispatcher.Whereabouts(), slices.Collect(maps.Values(at.IDs))...)
+	who, _ := recs.AtWork(ctx, g.dispatcher.Whereabouts(), slices.Collect(maps.Values(at.IDs))...)
 	for branch, id := range at.IDs {
 		if text := who[id]; text != "" {
 			out.Who[branch] = text

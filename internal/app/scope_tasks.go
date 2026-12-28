@@ -12,23 +12,23 @@ import (
 	"bright/internal/page/tasks"
 )
 
-func (a *App) scopeIncludesSubtasks() bool {
-	return a.settingBool(domain.ScopeIncludesSubtasksSetting, a.settingBool(domain.IncludeSubtasksSetting, true))
+func (u *uiState) scopeIncludesSubtasks() bool {
+	return u.settingBool(domain.ScopeIncludesSubtasksSetting, u.settingBool(domain.IncludeSubtasksSetting, true))
 }
 
-func (a *App) allCachedTasks() []domain.Record {
-	if tree := a.ui.cachedTaskTree(); len(tree) > 0 {
+func (u *uiState) allCachedTasks() []domain.Record {
+	if tree := u.cachedTaskTree(); len(tree) > 0 {
 		return tree
 	}
-	return a.ui.cachedTasks()
+	return u.cachedTasks()
 }
 
-func (a *App) taskOrAncestorMatchesScope(taskID string) bool {
+func (l *library) taskOrAncestorMatchesScope(taskID string) bool {
 	taskID = strings.TrimSpace(taskID)
 	if taskID == "" {
 		return false
 	}
-	all := a.allCachedTasks()
+	all := l.ui.allCachedTasks()
 	byID := make(map[string]domain.Record, len(all))
 	for _, t := range all {
 		byID[t.ID] = t
@@ -38,13 +38,13 @@ func (a *App) taskOrAncestorMatchesScope(taskID string) bool {
 		visited[cur] = true
 		rec, ok := byID[cur]
 		if !ok {
-			if stored, sok := a.storedRecord(domain.Ref{Kind: "task", ID: cur}); sok {
+			if stored, sok := l.storedRecord(domain.Ref{Kind: "task", ID: cur}); sok {
 				rec = stored
 			} else {
 				break
 			}
 		}
-		if a.scopeMatches(rec) {
+		if l.scopeMatches(rec) {
 			return true
 		}
 		cur = strings.TrimSpace(rec.StringProp("parentId"))
@@ -55,12 +55,12 @@ func (a *App) taskOrAncestorMatchesScope(taskID string) bool {
 // scopeNeedsMembership returns the active non-empty scope when a new or pasted
 // task under parentID needs explicit membership properties stamped onto it so
 // it stays visible inside the active scope (mirroring Today mode's markNeeded).
-func (a *App) scopeNeedsMembership(parentID string) (domain.ScopeSpec, bool) {
-	spec, ok := a.activeScopeSpec()
+func (l *library) scopeNeedsMembership(parentID string) (domain.ScopeSpec, bool) {
+	spec, ok := l.activeScopeSpec()
 	if !ok || spec.IsEmpty() {
 		return domain.ScopeSpec{}, false
 	}
-	if parentID != "" && a.scopeIncludesSubtasks() && a.taskOrAncestorMatchesScope(parentID) {
+	if parentID != "" && l.ui.scopeIncludesSubtasks() && l.taskOrAncestorMatchesScope(parentID) {
 		return domain.ScopeSpec{}, false
 	}
 	return spec, true
@@ -70,8 +70,8 @@ func (a *App) scopeNeedsMembership(parentID string) (domain.ScopeSpec, bool) {
 // task creation when an active workspace scope requires them. It returns any
 // project IDs to relate via `in_project` and an optional scope ID when the
 // scope only binds explicit taskIds.
-func (a *App) applyActiveScopeToNewTaskProps(props map[string]any, parentID string) (extraProjects []string, bindTaskScopeID string) {
-	spec, needed := a.scopeNeedsMembership(parentID)
+func (l *library) applyActiveScopeToNewTaskProps(props map[string]any, parentID string) (extraProjects []string, bindTaskScopeID string) {
+	spec, needed := l.scopeNeedsMembership(parentID)
 	if !needed {
 		return nil, ""
 	}
@@ -110,20 +110,20 @@ func (a *App) applyActiveScopeToNewTaskProps(props map[string]any, parentID stri
 	return extraProjects, bindTaskScopeID
 }
 
-func (a *App) bindTaskToScopeRecord(ctx context.Context, scopeID string, taskRef domain.Ref) {
-	if scopeID == "" || taskRef.ID == "" || a.store == nil {
+func (l *library) bindTaskToScopeRecord(ctx context.Context, scopeID string, taskRef domain.Ref) {
+	if scopeID == "" || taskRef.ID == "" || l.store == nil {
 		return
 	}
-	scRec, err := a.store.Get(ctx, domain.Ref{Kind: "scope", ID: scopeID})
+	scRec, err := l.store.Get(ctx, domain.Ref{Kind: "scope", ID: scopeID})
 	if err != nil || scRec.BoolProp("archived") {
 		return
 	}
 	spec := domain.ParseScope(scRec)
 	if !slices.Contains(spec.TaskIDs, taskRef.ID) {
 		next := append(append([]string(nil), spec.TaskIDs...), taskRef.ID)
-		_, _ = a.store.Patch(ctx, scRec.Ref(), map[string]any{"taskIds": next})
+		_, _ = l.store.Patch(ctx, scRec.Ref(), map[string]any{"taskIds": next})
 	}
-	_, _ = a.store.Relate(ctx, scRec.Ref(), "includes", taskRef, nil)
+	_, _ = l.store.Relate(ctx, scRec.Ref(), "includes", taskRef, nil)
 }
 
 // applyActiveScopeToTaskRecord ensures a newly created or pasted task belongs to
@@ -132,11 +132,11 @@ func (a *App) applyActiveScopeToTaskRecord(ctx context.Context, rec domain.Recor
 	if rec.Kind != "task" || rec.ID == "" || a.store == nil {
 		return
 	}
-	spec, needed := a.scopeNeedsMembership(rec.StringProp("parentId"))
+	spec, needed := a.lib.scopeNeedsMembership(rec.StringProp("parentId"))
 	if !needed {
 		return
 	}
-	if a.scopeMatches(rec) {
+	if a.lib.scopeMatches(rec) {
 		return
 	}
 	patch := map[string]any{}
@@ -173,7 +173,7 @@ func (a *App) applyActiveScopeToTaskRecord(ctx context.Context, rec domain.Recor
 		_, _ = a.store.Patch(ctx, rec.Ref(), patch)
 	}
 	if len(spec.TaskIDs) > 0 && len(spec.ProjectIDs) == 0 && len(spec.Tags) == 0 {
-		a.bindTaskToScopeRecord(ctx, spec.ID, rec.Ref())
+		a.lib.bindTaskToScopeRecord(ctx, spec.ID, rec.Ref())
 	}
 	a.reloadCache()
 }
@@ -182,7 +182,7 @@ func (a *App) applyActiveScopeToTaskRecord(ctx context.Context, rec domain.Recor
 // offering quick position shortcuts (up, down, top, bottom before Done, Done +
 // subtasks, top-level root) plus every valid non-descendant target parent task.
 func (a *App) openTaskMovePicker(rec domain.Record) {
-	all := a.allCachedTasks()
+	all := a.ui.allCachedTasks()
 	descendants := domain.TaskDescendantSet(all, rec.ID)
 	curParent := strings.TrimSpace(rec.StringProp("parentId"))
 
@@ -260,7 +260,7 @@ func (a *App) dispatchTaskMoveFromUI(actionID string, args map[string]any, rec d
 		count = max(1, a.ui.currentVimCount())
 	}
 	switch {
-	case a.tasksModalOpen():
+	case a.ui.tasksModalOpen():
 		a.tellModal(overlayTasks, tasks.Move(actionID, count))
 	case a.ui.onPage(pageTasks):
 		a.tell(pageTasks, tasks.Move(actionID, count))
@@ -283,8 +283,8 @@ func (a *App) refocusMovedTask(taskID string) {
 	if taskID == "" {
 		return
 	}
-	if fresh, ok := a.storedRecord(domain.Ref{Kind: "task", ID: taskID}); ok {
-		if a.tasksModalOpen() {
+	if fresh, ok := a.lib.storedRecord(domain.Ref{Kind: "task", ID: taskID}); ok {
+		if a.ui.tasksModalOpen() {
 			a.tellModal(overlayTasks, page.Show{Record: fresh})
 		} else if a.ui.onPage(pageTasks) {
 			a.tell(pageTasks, page.Show{Record: fresh})

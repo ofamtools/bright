@@ -112,10 +112,10 @@ func TestEditorRefusesWhatIsNoText(t *testing.T) {
 	if err := os.WriteFile(path, []byte("a\x00b"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := a.readForEditor(path); got.Err == nil || !strings.Contains(got.Err.Error(), "UTF-8") {
+	if got := a.lib.readForEditor(path); got.Err == nil || !strings.Contains(got.Err.Error(), "UTF-8") {
 		t.Fatalf("a binary file was read: %+v", got)
 	}
-	if got := a.readForEditor(path + ".new"); got.Err != nil || got.Stamp != "" {
+	if got := a.lib.readForEditor(path + ".new"); got.Err != nil || got.Stamp != "" {
 		t.Fatalf("a file that is not there is a new one: %+v", got)
 	}
 }

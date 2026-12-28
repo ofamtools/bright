@@ -30,7 +30,7 @@ func TestTaskNotesToggleActsOnTheFocusedTask(t *testing.T) {
 		u.selectTask("one")
 		if modal {
 			u.press("T")
-			if !u.a.tasksModalOpen() {
+			if !u.a.ui.tasksModalOpen() {
 				t.Fatal("T did not open the Tasks modal")
 			}
 		}
@@ -61,10 +61,10 @@ func TestTasksModalWakesTheLoopForARunningAgent(t *testing.T) {
 		u.press("T")
 		u.outliner()
 		later := time.Now().Add(time.Second)
-		if got := u.a.modalWakeDue(later); got != want {
+		if got := u.a.over.modalWakeDue(later); got != want {
 			t.Fatalf("%s: modalWakeDue = %v, want %v", harness, got, want)
 		}
-		if u.a.hostedWakeDue(later) {
+		if u.a.over.hostedWakeDue(later) {
 			t.Fatalf("%s: the covered page must not ask for frames", harness)
 		}
 	}

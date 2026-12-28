@@ -40,13 +40,13 @@ func (s releaseSource) StepOutput(run domain.Record, i int) string {
 func (s releaseSource) TrackedTasks(lane domain.Ref) []string { return s.tracks[lane] }
 
 func (a *App) releasePlaces() (*releasebook.Places, bool) {
-	if !a.settingBool(domain.ReleaseOnRecordsSetting, true) {
+	if !a.ui.settingBool(domain.ReleaseOnRecordsSetting, true) {
 		return nil, false
 	}
 	return a.outIn.of(a.ui.workReleased(), func() *releasebook.Places {
 		return releasebook.PlacesOf(releaseSource{
 			snap: newPageSnapshot(a), stored: a.ui.storedList,
-			tracks: domain.TracksOf(a.relations("tracks"), func(ref domain.Ref) bool { return ref.Kind == "lane" }),
+			tracks: domain.TracksOf(a.ui.relations("tracks"), func(ref domain.Ref) bool { return ref.Kind == "lane" }),
 		})
 	}), true
 }

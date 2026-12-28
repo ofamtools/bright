@@ -40,7 +40,7 @@ func (a *App) fitsFor(recs []domain.Record) []page.Fit {
 		}
 		f := ranked{Fit: page.Fit{
 			Action: sp.ID, Title: sp.Title, Label: cmp.Or(sp.ShortLabel, sp.Title, sp.ID), About: sp.Description, Key: cmp.Or(a.normalKeyOf(sp.ID), sp.DefaultKey),
-			Single: sp.Single, Confirms: a.asksFirst(sp, len(recs)),
+			Single: sp.Single, Confirms: a.ui.asksFirst(sp, len(recs)),
 		}}
 		_, first := utf8.DecodeRuneInString(f.Label)
 		f.Label = strings.ToUpper(f.Label[:first]) + f.Label[first:]
@@ -77,8 +77,8 @@ func (a *App) allActions() []catalog.ActionSpec {
 	return all
 }
 
-func (a *App) asksFirst(sp catalog.ActionSpec, records int) bool {
-	return sp.Destructive && a.settingBool("ui.confirm_destructive", true) || sp.Sends && records > 1
+func (u *uiState) asksFirst(sp catalog.ActionSpec, records int) bool {
+	return sp.Destructive && u.settingBool("ui.confirm_destructive", true) || sp.Sends && records > 1
 }
 
 // withoutRecord is the action without the arguments that name its record.
@@ -108,27 +108,27 @@ func (a *App) runEach(p page.Page, e page.Each) {
 		return
 	}
 	if sp.Single { // its question is about one thing, with all that is lost with it
-		a.setStatus(sp.Title+" works on one at a time", true)
+		a.ui.setStatus(sp.Title+" works on one at a time", true)
 		return
 	}
 	if a.run.isOn() {
-		a.stillRunning()
+		a.ui.stillRunning()
 		return
 	}
 	run := func(values map[string]any) {
-		if !a.asksFirst(sp, len(e.Records)) {
+		if !a.ui.asksFirst(sp, len(e.Records)) {
 			a.runOnAll(p, sp, e.Records, values)
 			return
 		}
 		opts := a.confirmOptions(sp, values, e.Records[0].Kind, e.Records[0].ID)
-		opts.TargetLabel = a.countOf(e.Records)
+		opts.TargetLabel = a.lib.countOf(e.Records)
 		opts.TargetMeta = titlesOf(e.Records)
 		opts.Body += fmt.Sprintf(" This is for all %d of them.", len(e.Records))
 		a.openDialog(overlayConfirm, confirm.Spec(opts), func(answer any) {
 			if _, yes := answer.(confirm.Accepted); yes {
 				a.runOnAll(p, sp, e.Records, values)
 			} else {
-				a.setStatus("Cancelled", false)
+				a.ui.setStatus("Cancelled", false)
 			}
 		})
 	}
@@ -137,7 +137,7 @@ func (a *App) runEach(p page.Page, e page.Each) {
 		return
 	}
 	asks := withoutRecord(sp)
-	asks.Title += " · " + a.countOf(e.Records)
+	asks.Title += " · " + a.lib.countOf(e.Records)
 	a.actionFormFor(asks, nil, func(fields int) { a.askOnResult(asks, nil, fields, true) }, run)
 }
 
@@ -185,12 +185,12 @@ func (a *App) noteOutcome(actionID string, args map[string]any, err error) {
 	a.tell(pageResult, page.Outcome{Action: actionID, Title: sp.Title, Did: []page.Did{{Ref: domain.Ref{Kind: kind, ID: id}, Err: err}}})
 }
 
-func (a *App) countOf(recs []domain.Record) string {
+func (l *library) countOf(recs []domain.Record) string {
 	kind := recs[0].Kind
 	if slices.ContainsFunc(recs, func(r domain.Record) bool { return r.Kind != kind }) {
 		return fmt.Sprintf("%d records", len(recs))
 	}
-	return fmt.Sprintf("%d %s", len(recs), strings.ToLower(cmp.Or(a.schemaFor(kind).Plural, kind+"s")))
+	return fmt.Sprintf("%d %s", len(recs), strings.ToLower(cmp.Or(l.ui.schemaFor(kind).Plural, kind+"s")))
 }
 
 func titlesOf(recs []domain.Record) string {

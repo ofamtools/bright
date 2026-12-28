@@ -47,9 +47,9 @@ func (c *messageChecks) flag(rec domain.Record, why string) {
 	}
 }
 
-func (a *App) loadMessageChecks(open []domain.Record) messageChecks {
+func (l *library) loadMessageChecks(open []domain.Record) messageChecks {
 	out := newMessageChecks()
-	found, err := a.store.OpenChecks(context.Background())
+	found, err := l.store.OpenChecks(context.Background())
 	if err != nil {
 		return out
 	}
@@ -64,7 +64,7 @@ func (a *App) loadMessageChecks(open []domain.Record) messageChecks {
 			}
 			continue
 		}
-		if rec, err := a.store.Get(context.Background(), domain.Ref{Kind: "message", ID: c.MessageID}); err == nil {
+		if rec, err := l.store.Get(context.Background(), domain.Ref{Kind: "message", ID: c.MessageID}); err == nil {
 			out.flag(rec, c.Reason)
 		}
 	}
@@ -72,14 +72,14 @@ func (a *App) loadMessageChecks(open []domain.Record) messageChecks {
 }
 
 // messagesToReview are the messages that wait for a pane, and then the flagged ones it got.
-func (a *App) messagesToReview(paneID string) []domain.Record {
-	waiting := a.paneMessages(paneID)
-	return append(waiting[:len(waiting):len(waiting)], a.queue.found().sentTo(paneID)...)
+func (m *mail) messagesToReview(paneID string) []domain.Record {
+	waiting := m.paneMessages(paneID)
+	return append(waiting[:len(waiting):len(waiting)], m.queue.found().sentTo(paneID)...)
 }
 
 func (a *App) forgetFlag(id string) {
 	if err := a.store.MarkCheckSeen(context.Background(), id); err != nil {
-		a.setStatus(err.Error(), true)
+		a.ui.setStatus(err.Error(), true)
 	}
 	a.refreshCacheIfNeeded()
 }

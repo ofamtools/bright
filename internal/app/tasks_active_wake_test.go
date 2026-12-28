@@ -14,10 +14,10 @@ func TestTasksPageWakesTheLoopWhenADoneTaskExpires(t *testing.T) {
 	u.outliner()
 
 	now := time.Now()
-	if u.a.hostedWakeDue(now) {
+	if u.a.over.hostedWakeDue(now) {
 		t.Fatal("nothing has expired yet, so the idle loop must not redraw")
 	}
-	if !u.a.hostedWakeDue(now.Add(31 * time.Minute)) {
+	if !u.a.over.hostedWakeDue(now.Add(31 * time.Minute)) {
 		t.Fatal("after 30 minutes the Tasks page must ask for a redraw")
 	}
 }

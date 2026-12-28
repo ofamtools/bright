@@ -54,13 +54,13 @@ func placeBeside(siblings []domain.Record, rec domain.Record, anchor string, abo
 }
 
 // renumber saves the order of siblings. Those that have their number already are not written.
-func (a *App) renumber(ctx context.Context, siblings []domain.Record) {
+func (u *uiState) renumber(ctx context.Context, siblings []domain.Record) {
 	ops := make([]value.Op, len(siblings))
 	for i, rec := range siblings {
 		ops[i] = value.OpPatch{Ref: value.Ref(rec.Ref()), Set: []value.Field{{Name: "order", Value: value.IntOf((i + 1) * 10)}}}
 	}
-	if err := a.ui.commit(ctx, "Order", ops...); err != nil {
-		a.setStatus(err.Error(), true)
+	if err := u.commit(ctx, "Order", ops...); err != nil {
+		u.setStatus(err.Error(), true)
 	}
 }
 

@@ -20,10 +20,10 @@ func (a *App) openTags() dispatch.Result {
 }
 
 // tagsInNavigation is false when the setting takes the page out of the page picker and the pins.
-func (a *App) tagsInNavigation() bool { return a.settingBool(domain.TagsPageSetting, true) }
+func (u *uiState) tagsInNavigation() bool { return u.settingBool(domain.TagsPageSetting, true) }
 
-func (a *App) tagsPickerItems() []picker.Item {
-	if !a.tagsInNavigation() {
+func (u *uiState) tagsPickerItems() []picker.Item {
+	if !u.tagsInNavigation() {
 		return nil
 	}
 	return []picker.Item{{

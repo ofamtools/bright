@@ -11,10 +11,10 @@ import (
 const showInFinder = "record.show_in_finder"
 
 // withPlace adds to the facts that the thing in focus has a place on the disk.
-func (a *App) withPlace(extra map[string]string, rec domain.Record, places []string) map[string]string {
+func (u *uiState) withPlace(extra map[string]string, rec domain.Record, places []string) map[string]string {
 	extra = maps.Clone(extra)
 	delete(extra, "hasPlace")
-	if len(places) == 0 && len(a.schemaFor(rec.Kind).PathsOf(rec)) == 0 {
+	if len(places) == 0 && len(u.schemaFor(rec.Kind).PathsOf(rec)) == 0 {
 		return extra
 	}
 	if extra == nil {
@@ -56,7 +56,7 @@ func (a *App) hearNotices() {
 	type noticer interface{ SetNoticeCallback(func(text string)) }
 	if sub, ok := a.mux.(noticer); ok {
 		sub.SetNoticeCallback(func(text string) {
-			a.system.later(func(a *App) { a.setStatus(text, false) })
+			a.system.later(func(a *App) { a.ui.setStatus(text, false) })
 			a.markDirty()
 		})
 	}

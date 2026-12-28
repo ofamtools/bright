@@ -223,7 +223,10 @@ func (e *editor) along(step int) bool {
 func (e *editor) read(target pipe, s page.Snapshot) {
 	added := e.focus == "added"
 	e.pipe, e.id = target, target.id()
-	e.recs, e.inside = s.StepRecords(target.record()), false
+	e.recs, e.inside = nil, false
+	if from, ok := s.(page.StoredSteps); ok {
+		e.recs = from.StepRecords(target.record())
+	}
 	if len(e.recs) == 0 && len(target.steps()) > 0 {
 		e.inside = true
 		for i, st := range target.steps() {

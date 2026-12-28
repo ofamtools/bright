@@ -104,7 +104,7 @@ func TestShowSchemaPrecedenceCustomNounAndOptOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.refreshCacheIfNeeded()
-	if vid, src := a.resolveRecordShowView(ref, "data", ""); vid != "record.show" || src != "fallback" {
+	if vid, src := a.lib.resolveRecordShowView(ref, "data", ""); vid != "record.show" || src != "fallback" {
 		t.Fatalf("resolveRecordShowView opt-out = (%q, %q), want (record.show, fallback)", vid, src)
 	}
 	a.openHostedPage(pageTasks, nil)

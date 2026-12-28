@@ -43,12 +43,12 @@ func (c *filterChoice) resume(k keptMode) { c.choose(filterMode(k.Mode), filterM
 // listSearch is what the lists of the shared search were loaded with.
 type listSearch struct{ text, mode string }
 
-func (a *App) listSearch() listSearch {
-	text := a.pageSearch()
-	if text == "" || a.keepsRows() {
+func (q *searching) listSearch() listSearch {
+	text := q.ui.pageSearch()
+	if text == "" || q.keepsRows() {
 		return listSearch{}
 	}
-	return listSearch{text: text, mode: a.filterModeFor("*").ID}
+	return listSearch{text: text, mode: q.filterModeFor("*").ID}
 }
 
 func parseFilterMode(raw string) filterMode {
@@ -121,8 +121,8 @@ func filterActionEntriesWithMode(entries []overlayActionItem, mode domain.Filter
 	})
 }
 
-func (a *App) applicableFilterModes(targetKind string) []domain.FilterModeSpec {
-	return domain.ApplicableFilterModes(a.latestRecords("filter_mode", 200), targetKind)
+func (l *library) applicableFilterModes(targetKind string) []domain.FilterModeSpec {
+	return domain.ApplicableFilterModes(l.latestRecords("filter_mode", 200), targetKind)
 }
 
 // filterKind is what the filter that is open filters: a kind of record, or "*" for any. It is
@@ -134,7 +134,7 @@ func (a *App) filterKind() (kind string, on bool) {
 	if on := a.ui.currentOverlay(); on == overlayPalette || on == overlayActions {
 		return "*", true
 	}
-	if a.tasksModalOpen() {
+	if a.ui.tasksModalOpen() {
 		if f, ok := a.modalFacts(overlayTasks); ok && f.ModeFor != "" {
 			return f.ModeFor, a.ui.isSearchEditing() || (!f.Editing && a.searchBox().Text != "")
 		}
@@ -155,26 +155,26 @@ func (a *App) filterKind() (kind string, on bool) {
 
 // filterModeFor is the mode in effect for a kind. A mode that is only for another kind, such as
 // the key of a binding, gives way to the first one that fits.
-func (a *App) filterModeFor(kind string) domain.FilterModeSpec {
-	mode := domain.ResolveFilterMode(a.applicableFilterModes(kind), string(a.activeModalFilterMode()))
-	if a.keepsRows() {
+func (q *searching) filterModeFor(kind string) domain.FilterModeSpec {
+	mode := domain.ResolveFilterMode(q.lib.applicableFilterModes(kind), string(q.activeModalFilterMode()))
+	if q.keepsRows() {
 		return mode.KeepingRows()
 	}
 	return mode
 }
 
 // activeModalFilterMode is the mode that the user chose last, with ctrl+r or in the settings.
-func (a *App) activeModalFilterMode() filterMode {
-	return a.chosenMode.current(a.filterModeSetting())
+func (q *searching) activeModalFilterMode() filterMode {
+	return q.chosenMode.current(q.ui.filterModeSetting())
 }
 
-func (a *App) filterModeSetting() filterMode {
-	return parseFilterMode(a.ui.settingString("ui.modal_filter_mode", string(filterModeFuzzy)))
+func (u *uiState) filterModeSetting() filterMode {
+	return parseFilterMode(u.settingString("ui.modal_filter_mode", string(filterModeFuzzy)))
 }
 
 func (a *App) setModalFilterMode(mode filterMode) filterMode {
 	mode = parseFilterMode(string(mode))
-	a.chosenMode.choose(mode, a.filterModeSetting())
+	a.chosenMode.choose(mode, a.ui.filterModeSetting())
 	a.filterChanged()
 	return mode
 }
@@ -185,7 +185,7 @@ func (a *App) filterChanged() {
 	if _, on := a.filterKind(); !on {
 		return
 	}
-	if a.dialogOpen() {
+	if a.over.dialogOpen() {
 		a.tellOpenModal(page.Command{Name: "reset"})
 	} else if _, own := a.pageSearchBox(); own && !a.ui.hasOverlay() {
 		a.tellShown(page.Search{Op: searchbox.OpModeChanged})
@@ -194,18 +194,18 @@ func (a *App) filterChanged() {
 
 func (a *App) cycleModalFilterMode() filterMode {
 	kind, _ := a.filterKind()
-	next := domain.CycleFilterMode(a.applicableFilterModes(kind), string(a.activeModalFilterMode()))
+	next := domain.CycleFilterMode(a.lib.applicableFilterModes(kind), string(a.search.activeModalFilterMode()))
 	return a.setModalFilterMode(filterMode(next.ID))
 }
 
 // filterModeMessage names the mode that filters here now.
 func (a *App) filterModeMessage() string {
 	kind, _ := a.filterKind()
-	return "Filter mode -> " + strings.ToLower(a.filterModeFor(kind).Name)
+	return "Filter mode -> " + strings.ToLower(a.search.filterModeFor(kind).Name)
 }
 
-func (a *App) drawModalFilterBar(x, y, iw int, insertTag string, insert bool, buf *textedit.Buffer, pal render.Palette) {
-	picker.DrawFilterBar(a.screen, x, y, iw, insertTag, insert, buf, a.filterModeFor("*"), pal)
+func (c *chrome) drawModalFilterBar(x, y, iw int, insertTag string, insert bool, buf *textedit.Buffer, pal render.Palette) {
+	picker.DrawFilterBar(c.screen, x, y, iw, insertTag, insert, buf, c.search.filterModeFor("*"), pal)
 }
 
 // drawSearchLine is the bottom line while a search is typed: the text, the mode that filters and
@@ -214,7 +214,7 @@ func (a *App) drawSearchLine(y, w int, pal render.Palette) {
 	box, keys := a.searchBox(), "(enter apply · esc clear · Readline)"
 	badge, color, badgeW := "", "", 0
 	if kind, on := a.filterKind(); on {
-		badge, color = domain.CompileFilterMode(a.filterModeFor(kind), box.Text).Badge()
+		badge, color = domain.CompileFilterMode(a.search.filterModeFor(kind), box.Text).Badge()
 		badgeW = runewidth.StringWidth(badge) + 3
 		keys = "(enter apply · esc clear · ctrl+r mode · alt+/ search or filter · Readline)"
 	}

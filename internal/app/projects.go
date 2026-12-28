@@ -15,8 +15,8 @@ import (
 	"bright/internal/vt"
 )
 
-func (a *App) projectByID(id string) (domain.Record, bool) {
-	for _, p := range a.ui.cachedProjects() {
+func (u *uiState) projectByID(id string) (domain.Record, bool) {
+	for _, p := range u.cachedProjects() {
 		if p.ID == id {
 			return p, true
 		}
@@ -30,17 +30,17 @@ func (a *App) projectVisual(proj domain.Record, pal render.Palette) (string, vt.
 	return icon, pal.SemanticColor(colName), colName
 }
 
-func (a *App) projectsForRecord(ref domain.Ref) []domain.Record {
-	return a.projectIdx.projectsFor(ref)
+func (l *library) projectsForRecord(ref domain.Ref) []domain.Record {
+	return l.projectIdx.projectsFor(ref)
 }
 
-func (a *App) projectMark(rec domain.Record) page.ProjectMark {
-	return a.projectIdx.mark(rec, a.ui.currentPalette())
+func (l *library) projectMark(rec domain.Record) page.ProjectMark {
+	return l.projectIdx.mark(rec, l.ui.currentPalette())
 }
 
 // drawProjectChips renders compact colored `<icon> <project>` chips up to maxX and returns next X.
 func (a *App) drawProjectChips(x, y, maxX int, ref domain.Ref, pal render.Palette) int {
-	for _, proj := range a.projectsForRecord(ref) {
+	for _, proj := range a.lib.projectsForRecord(ref) {
 		if x >= maxX-6 {
 			break
 		}
@@ -81,7 +81,7 @@ func (a *App) openProjectAssignPicker(rec domain.Record) {
 		})
 	}
 	sel := map[string]bool{}
-	for _, proj := range a.projectsForRecord(rec.Ref()) {
+	for _, proj := range a.lib.projectsForRecord(rec.Ref()) {
 		sel[proj.ID] = true
 	}
 
@@ -136,12 +136,12 @@ func (a *App) openProjectFilterPicker() {
 		a.ui.setProjectFilter(chosen.ID)
 		a.reloadCache()
 		if chosen.ID == "" {
-			a.setStatus("Project filter cleared", false)
-		} else if proj, ok := a.projectByID(chosen.ID); ok {
+			a.ui.setStatus("Project filter cleared", false)
+		} else if proj, ok := a.ui.projectByID(chosen.ID); ok {
 			icon, _, _ := a.projectVisual(proj, a.ui.currentPalette())
-			a.setStatus("Scoped to "+icon+" "+proj.Title()+" (press g @ to clear)", false)
+			a.ui.setStatus("Scoped to "+icon+" "+proj.Title()+" (press g @ to clear)", false)
 		} else {
-			a.setStatus("Scoped to project "+chosen.ID, false)
+			a.ui.setStatus("Scoped to project "+chosen.ID, false)
 		}
 	})
 }
@@ -165,7 +165,7 @@ func (a *App) openTaskAssignPicker(rec domain.Record) {
 	targetRef := rec.Ref()
 
 	if rec.Kind == "task" {
-		items, sel := a.allTaskAssignableItems(rec)
+		items, sel := a.lib.allTaskAssignableItems(rec)
 		a.openDropdownDialog(form.DropdownAsk{
 			FieldIdx:    -1,
 			Title:       "Assign Items -> " + truncateTitle(rec.Title(), 32),
@@ -184,7 +184,7 @@ func (a *App) openTaskAssignPicker(rec domain.Record) {
 		return
 	}
 
-	tasks := a.taskTreeRecords()
+	tasks := a.ui.taskTreeRecords()
 	items := make([]picker.Item, 0, len(tasks))
 	for _, tk := range tasks {
 		indent := strings.Repeat("  ", max(0, tk.IntProp("level")-1))
@@ -201,7 +201,7 @@ func (a *App) openTaskAssignPicker(rec domain.Record) {
 	if tid := strings.TrimSpace(rec.StringProp("taskId")); tid != "" {
 		sel[tid] = true
 	}
-	for _, tid := range a.linkedTaskIDs(rec.Ref()) {
+	for _, tid := range a.lib.linkedTaskIDs(rec.Ref()) {
 		sel[tid] = true
 	}
 
@@ -221,9 +221,9 @@ func (a *App) openTaskAssignPicker(rec domain.Record) {
 	}, nil, nil)
 }
 
-func (a *App) allTaskAssignableItems(taskRec domain.Record) ([]picker.Item, map[string]bool) {
+func (l *library) allTaskAssignableItems(taskRec domain.Record) ([]picker.Item, map[string]bool) {
 	ctx := context.Background()
-	showArchived := a.settingBool("ui.show_archived", false)
+	showArchived := l.ui.settingBool("ui.show_archived", false)
 	skipKind := map[string]bool{
 		"task": true, "noun": true, "setting": true, "theme": true,
 		"binding": true, "mode": true, "harness": true, "profile": true,
@@ -231,11 +231,11 @@ func (a *App) allTaskAssignableItems(taskRec domain.Record) ([]picker.Item, map[
 	}
 	var recs []domain.Record
 	seen := map[domain.Ref]bool{taskRec.Ref(): true}
-	for _, sc := range a.nounSchemas() {
+	for _, sc := range l.ui.nounSchemas() {
 		if skipKind[sc.Kind] {
 			continue
 		}
-		list, _ := a.store.List(ctx, domain.Query{Kind: sc.Kind, IncludeArchived: showArchived})
+		list, _ := l.store.List(ctx, domain.Query{Kind: sc.Kind, IncludeArchived: showArchived})
 		for _, r := range list {
 			if seen[r.Ref()] {
 				continue
@@ -260,14 +260,14 @@ func (a *App) allTaskAssignableItems(taskRec domain.Record) ([]picker.Item, map[
 		if r.StringProp("taskId") == taskRec.ID {
 			sel[r.Ref().String()] = true
 		} else {
-			for _, tid := range a.linkedTaskIDs(r.Ref()) {
+			for _, tid := range l.linkedTaskIDs(r.Ref()) {
 				if tid == taskRec.ID {
 					sel[r.Ref().String()] = true
 					break
 				}
 			}
 		}
-		icon, _, colName := a.nounStyle(r.Kind, render.DefaultPalette())
+		icon, _, colName := l.ui.nounStyle(r.Kind, render.DefaultPalette())
 		detail := cmp.Or(r.StringProp("url"), r.StringProp("path"), r.StringProp("command"), r.StringProp("status"), r.StringProp("runStatus"))
 		items = append(items, picker.Item{
 			ID:     r.Ref().String(),
@@ -300,20 +300,20 @@ func (a *App) openContextAttachPicker(rec domain.Record, hasFocus bool) {
 	case "project":
 		title = "Attach Items -> " + truncateTitle(rec.Title(), 32)
 		members := a.ui.projectMembers(rec.ID)
-		items = a.allAttachableItems(true, rec.Ref())
+		items = a.lib.allAttachableItems(true, rec.Ref())
 		for ref := range members {
 			sel[ref.String()] = true
 		}
 
 	case "task":
 		title = "Attach Context -> " + truncateTitle(rec.Title(), 30)
-		items = a.allAttachableItems(false, rec.Ref())
-		for _, r := range a.allContextRecords() {
+		items = a.lib.allAttachableItems(false, rec.Ref())
+		for _, r := range a.lib.allContextRecords() {
 			if r.StringProp("taskId") == rec.ID {
 				sel[r.Ref().String()] = true
 				continue
 			}
-			for _, tid := range a.linkedTaskIDs(r.Ref()) {
+			for _, tid := range a.lib.linkedTaskIDs(r.Ref()) {
 				if tid == rec.ID {
 					sel[r.Ref().String()] = true
 					break
@@ -348,13 +348,13 @@ func (a *App) openContextAttachPicker(rec domain.Record, hasFocus bool) {
 				Color:  "amber",
 			})
 		}
-		for _, proj := range a.projectsForRecord(rec.Ref()) {
+		for _, proj := range a.lib.projectsForRecord(rec.Ref()) {
 			sel[proj.Ref().String()] = true
 		}
 		if tid := rec.StringProp("taskId"); tid != "" {
 			sel[domain.Ref{Kind: "task", ID: tid}.String()] = true
 		}
-		for _, tid := range a.linkedTaskIDs(rec.Ref()) {
+		for _, tid := range a.lib.linkedTaskIDs(rec.Ref()) {
 			sel[domain.Ref{Kind: "task", ID: tid}.String()] = true
 		}
 	}
@@ -414,21 +414,21 @@ func (a *App) openContextTargetChooser() {
 	a.enablePickerCreateRef("project", "task")
 }
 
-func (a *App) allContextRecords() []domain.Record {
+func (l *library) allContextRecords() []domain.Record {
 	ctx := context.Background()
-	showArchived := a.settingBool("ui.show_archived", false)
+	showArchived := l.ui.settingBool("ui.show_archived", false)
 	kinds := []string{"context", "page", "link", "document", "pr", "snippet", "video", "question", "decision", "slack_message", "command", "service", "dir", "repo", "worktree"}
 	var out []domain.Record
 	for _, k := range kinds {
-		list, _ := a.store.List(ctx, domain.Query{Kind: k, IncludeArchived: showArchived})
+		list, _ := l.store.List(ctx, domain.Query{Kind: k, IncludeArchived: showArchived})
 		out = append(out, list...)
 	}
 	return out
 }
 
-func (a *App) allAttachableItems(includeWork bool, exclude domain.Ref) []picker.Item {
+func (l *library) allAttachableItems(includeWork bool, exclude domain.Ref) []picker.Item {
 	ctx := context.Background()
-	showArchived := a.settingBool("ui.show_archived", false)
+	showArchived := l.ui.settingBool("ui.show_archived", false)
 	var kinds []string
 	if includeWork {
 		// From a project, ANY non-system noun (built-in or custom, including tasks, panes, dirs, context, etc.) can be assigned!
@@ -437,7 +437,7 @@ func (a *App) allAttachableItems(includeWork bool, exclude domain.Ref) []picker.
 			"binding": true, "mode": true, "harness": true, "profile": true,
 			"step_signal": true, "tag": true,
 		}
-		for _, sc := range a.nounSchemas() {
+		for _, sc := range l.ui.nounSchemas() {
 			if !skip[sc.Kind] {
 				kinds = append(kinds, sc.Kind)
 			}
@@ -447,7 +447,7 @@ func (a *App) allAttachableItems(includeWork bool, exclude domain.Ref) []picker.
 	}
 	var recs []domain.Record
 	for _, k := range kinds {
-		list, _ := a.store.List(ctx, domain.Query{Kind: k, IncludeArchived: showArchived})
+		list, _ := l.store.List(ctx, domain.Query{Kind: k, IncludeArchived: showArchived})
 		for _, r := range list {
 			if r.Ref() != exclude {
 				recs = append(recs, r)
@@ -466,7 +466,7 @@ func (a *App) allAttachableItems(includeWork bool, exclude domain.Ref) []picker.
 	})
 	items := make([]picker.Item, 0, len(recs))
 	for _, r := range recs {
-		icon, _, colName := a.nounStyle(r.Kind, a.ui.currentPalette())
+		icon, _, colName := l.ui.nounStyle(r.Kind, l.ui.currentPalette())
 		detail := cmp.Or(r.StringProp("url"), r.StringProp("path"), r.StringProp("language"), r.StringProp("status"))
 		items = append(items, picker.Item{
 			ID:     r.Ref().String(),
@@ -477,9 +477,4 @@ func (a *App) allAttachableItems(includeWork bool, exclude domain.Ref) []picker.
 		})
 	}
 	return items
-}
-
-// projectTitleOf resolves the project title through the single project resolver.
-func (a *App) projectTitleOf(rec domain.Record) string {
-	return a.projectIdx.titleOf(rec)
 }

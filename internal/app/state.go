@@ -423,14 +423,12 @@ func (u *uiState) settleOverlayScroll(cur, n, visible, scrolloff int) (top, bott
 	return top, min(n-1, top+vis-1)
 }
 
-func (a *App) activeProjectID() string {
-	if p := strings.TrimSpace(a.ui.activeProject()); p != "" {
+func (u *uiState) activeProjectID() string {
+	if p := strings.TrimSpace(u.activeProject()); p != "" {
 		return p
 	}
-	return strings.TrimSpace(a.ui.settingString("project.active", ""))
+	return strings.TrimSpace(u.settingString("project.active", ""))
 }
-
-func (a *App) cachedProjects() []domain.Record { return a.ui.cachedProjects() }
 
 // activeSearchBuf is the search text of a page that does not keep its own: see searchBox.
 func (a *App) activeSearchBuf() *textedit.Buffer {
@@ -440,13 +438,13 @@ func (a *App) activeSearchBuf() *textedit.Buffer {
 	return a.ui.searchBuffer()
 }
 
-func (a *App) modalCapturesFocus() bool {
-	_, ok := a.ui.focusModal()
+func (u *uiState) modalCapturesFocus() bool {
+	_, ok := u.focusModal()
 	return ok
 }
 
 func (a *App) focusedRecord() (domain.Record, bool) {
-	if a.sideTabs.hasKeys() && !a.modalCapturesFocus() {
+	if a.sideTabs.hasKeys() && !a.ui.modalCapturesFocus() {
 		return a.sideTabRecord()
 	}
 	return a.pageRecord()
@@ -477,7 +475,7 @@ func (a *App) currentFacts() domain.Facts {
 		pos, n = buf.Cursor(), buf.Len()
 	} else if a.replyFocused() {
 		pos, n = a.reply.Caret()
-	} else if at, size, ok := a.pageCaret(); ok && (facts.MajorMode == "insert" || a.dialogOpen()) {
+	} else if at, size, ok := a.pageCaret(); ok && (facts.MajorMode == "insert" || a.over.dialogOpen()) {
 		pos, n = at, size
 	} else if t := a.motionTarget(facts); motionTargetHasCursor(t) {
 		pos, n = motionTargetPos(t), t.size
@@ -491,7 +489,7 @@ func (a *App) currentFacts() domain.Facts {
 func (a *App) baseFacts() domain.Facts {
 	here := a.focusFacts()
 	rec, hasFocus := here.Focused, here.HasFocused
-	if a.sideTabs.hasKeys() && !a.modalCapturesFocus() {
+	if a.sideTabs.hasKeys() && !a.ui.modalCapturesFocus() {
 		rec, hasFocus = a.sideTabRecord()
 	}
 	dot, focused := a.dots.Focused()
@@ -508,7 +506,7 @@ func (a *App) baseFacts() domain.Facts {
 		LiveAttach:   a.ui.inTerminal(),
 		Filtering:    a.searchBox().Text != "" || a.ui.isSearchEditing(),
 	}
-	if _, _, at := a.tabRow(); at >= 0 {
+	if _, _, at := a.ui.tabRow(); at >= 0 {
 		f.Extra = map[string]string{"workTab": "true"}
 	}
 	if on, ok := a.hostedFacts(); ok && on.Extra["file"] != "" {
@@ -518,7 +516,7 @@ func (a *App) baseFacts() domain.Facts {
 		}
 		f.Extra["changedFile"] = "true"
 	}
-	f.Extra = a.withPlace(f.Extra, rec, here.Places)
+	f.Extra = a.ui.withPlace(f.Extra, rec, here.Places)
 	if len(here.Guards) > 0 && !f.OverlayOpen {
 		if f.Extra == nil {
 			f.Extra = map[string]string{}
@@ -531,7 +529,7 @@ func (a *App) baseFacts() domain.Facts {
 		list := f
 		list.HasFocus, list.FocusedKind, list.FocusedID = false, "", ""
 		list.FocusedProps = nil
-		f.MinorModes = a.minorModesForFacts(list)
+		f.MinorModes = a.ui.minorModesForFacts(list)
 		return f
 	}
 	if !f.OverlayOpen && !f.Filtering {
@@ -545,7 +543,7 @@ func (a *App) baseFacts() domain.Facts {
 			f.Extra["finding"] = "true"
 		}
 	}
-	f.MinorModes = a.minorModesForFacts(f)
+	f.MinorModes = a.ui.minorModesForFacts(f)
 	return f
 }
 
@@ -564,7 +562,7 @@ func clampIdx(idx, n int) int {
 
 // minorModesOf returns the minor modes rec would have if it had the focus.
 func (a *App) minorModesOf(rec domain.Record) []string {
-	return a.minorModesForFacts(domain.Facts{
+	return a.ui.minorModesForFacts(domain.Facts{
 		Page:         string(a.ui.currentPage()),
 		MajorMode:    a.inputMode(),
 		FocusedKind:  rec.Kind,
@@ -598,12 +596,12 @@ func nonEmptyProps(rec domain.Record, hasFocus bool) []string {
 
 // composedKinds walks kind and its NounSchema.Also graph in specificity order
 // (own noun first, then composed nouns breadth-first, cycle-safe).
-func (a *App) composedKinds(kind string) []string {
+func (u *uiState) composedKinds(kind string) []string {
 	kind = strings.TrimSpace(kind)
 	if kind == "" {
 		return nil
 	}
-	schemas := a.nounSchemas()
+	schemas := u.nounSchemas()
 	byKind := make(map[string]domain.NounSchema, len(schemas))
 	for _, sc := range schemas {
 		byKind[sc.Kind] = sc
@@ -628,15 +626,15 @@ func (a *App) composedKinds(kind string) []string {
 }
 
 // nounComposes reports whether recKind is or composes targetKind via NounSchema.Also.
-func (a *App) nounComposes(recKind, targetKind string) bool {
+func (u *uiState) nounComposes(recKind, targetKind string) bool {
 	if recKind == "" || targetKind == "" {
 		return false
 	}
-	return slices.Contains(a.composedKinds(recKind), targetKind)
+	return slices.Contains(u.composedKinds(recKind), targetKind)
 }
 
-func (a *App) minorModesForFacts(f domain.Facts) []string {
-	modes := a.ui.listOf("mode")
+func (u *uiState) minorModesForFacts(f domain.Facts) []string {
+	modes := u.listOf("mode")
 	var minors []string
 	seen := map[string]bool{}
 	add := func(id string) {
@@ -646,7 +644,7 @@ func (a *App) minorModesForFacts(f domain.Facts) []string {
 		}
 	}
 	if f.HasFocus && f.FocusedKind != "" {
-		for _, kind := range a.composedKinds(f.FocusedKind) {
+		for _, kind := range u.composedKinds(f.FocusedKind) {
 			for _, m := range modes {
 				if !m.BoolProp("enabled") {
 					continue

@@ -55,7 +55,7 @@ func TestPromptLaunchDispatchSelectsProfileProjectAndCwd(t *testing.T) {
 
 	// Press `a` (task.dispatch_agent) -> opens prompt launch modal!
 	a.HandleKeyForTest(keymap.Key{Name: "a", Rune: 'a'})
-	lp, ok := a.activeLaunchPage()
+	lp, ok := a.over.activeLaunchPage()
 	if !ok {
 		t.Fatalf("expected Launch modal open on task.dispatch_agent, got overlay=%q", a.ui.overlay)
 	}
@@ -112,7 +112,7 @@ func TestPromptLaunchPlusCreatesProfileProjectAndDir(t *testing.T) {
 	a.reloadCache()
 
 	a.executeActionForTarget("task.dispatch_agent", nil, tk, true)
-	lp, ok := a.activeLaunchPage()
+	lp, ok := a.over.activeLaunchPage()
 	if !ok {
 		t.Fatalf("expected Launch modal open")
 	}
@@ -127,7 +127,7 @@ func TestPromptLaunchPlusCreatesProfileProjectAndDir(t *testing.T) {
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
 	typeText(a, "Custom Opus")
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+s"})
-	lp, ok = a.activeLaunchPage()
+	lp, ok = a.over.activeLaunchPage()
 	if !ok {
 		t.Fatalf("expected return to Launch modal after creating profile, got overlay=%q", a.ui.overlay)
 	}
@@ -145,7 +145,7 @@ func TestPromptLaunchPlusCreatesProfileProjectAndDir(t *testing.T) {
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
 	typeText(a, "Rocket")
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+s"})
-	lp, ok = a.activeLaunchPage()
+	lp, ok = a.over.activeLaunchPage()
 	if !ok {
 		t.Fatalf("expected return to Launch modal after creating project")
 	}
@@ -172,7 +172,7 @@ func TestPromptLaunchPlusCreatesProfileProjectAndDir(t *testing.T) {
 	a.HandleKeyForTest(keymap.Key{Name: "enter"}) // the path comes first
 	typeText(a, "/tmp/rocket-workspace")
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+s"})
-	lp, ok = a.activeLaunchPage()
+	lp, ok = a.over.activeLaunchPage()
 	if !ok {
 		t.Fatalf("expected return to Launch modal after creating dir")
 	}
@@ -214,7 +214,7 @@ func TestPromptLaunchCoversPRReviewLinkSummarizeAndTaskSendPrompt(t *testing.T) 
 
 	// 1. pr.review opens Launch modal.
 	a.executeActionForTarget("pr.review", nil, pr, true)
-	if _, ok := a.activeLaunchPage(); !ok {
+	if _, ok := a.over.activeLaunchPage(); !ok {
 		t.Fatalf("expected pr.review to open Launch modal")
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
@@ -224,7 +224,7 @@ func TestPromptLaunchCoversPRReviewLinkSummarizeAndTaskSendPrompt(t *testing.T) 
 
 	// 2. link.summarize opens Launch modal.
 	a.executeActionForTarget("link.summarize", nil, lnk, true)
-	if _, ok := a.activeLaunchPage(); !ok {
+	if _, ok := a.over.activeLaunchPage(); !ok {
 		t.Fatalf("expected link.summarize to open Launch modal")
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
@@ -234,7 +234,7 @@ func TestPromptLaunchCoversPRReviewLinkSummarizeAndTaskSendPrompt(t *testing.T) 
 
 	// 3. task.send_prompt when no live pane exists opens Launch modal.
 	a.executeActionForTarget("task.send_prompt", map[string]any{"id": tk.ID, "text": "Kick off work"}, tk, true)
-	if _, ok := a.activeLaunchPage(); !ok {
+	if _, ok := a.over.activeLaunchPage(); !ok {
 		t.Fatalf("expected task.send_prompt (new pane) to open Launch modal")
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
@@ -245,7 +245,7 @@ func TestPromptLaunchCoversPRReviewLinkSummarizeAndTaskSendPrompt(t *testing.T) 
 	// 4. task.send_prompt when a live pane DOES exist for the task sends directly without modal.
 	livePane, _ := m.Spawn(mux.SpawnOptions{Title: "Worker", Harness: "claude", TaskID: tk.ID})
 	a.executeActionForTarget("task.send_prompt", map[string]any{"id": tk.ID, "text": "Follow up"}, tk, true)
-	if _, ok := a.activeLaunchPage(); ok {
+	if _, ok := a.over.activeLaunchPage(); ok {
 		t.Fatalf("expected task.send_prompt targeting live pane %s to send directly without Launch modal", livePane.ID)
 	}
 }
@@ -257,7 +257,7 @@ func TestPromptLaunchEditsReachTheTaskDraft(t *testing.T) {
 	u.task("solo", "Solo task", "todo")
 	edit := func(keys ...string) {
 		t.Helper()
-		if _, ok := u.a.activeLaunchPage(); !ok {
+		if _, ok := u.a.over.activeLaunchPage(); !ok {
 			t.Fatal("the picker is not open")
 		}
 		u.press("i")
@@ -266,7 +266,7 @@ func TestPromptLaunchEditsReachTheTaskDraft(t *testing.T) {
 	u.compose("first words")
 	u.press("enter")
 	edit("ctrl+u", "ctrl+s")
-	if _, open := u.a.activeLaunchPage(); !open || len(u.mux.spawned) != 0 {
+	if _, open := u.a.over.activeLaunchPage(); !open || len(u.mux.spawned) != 0 {
 		t.Fatalf("a blank prompt was sent: open=%v spawned=%+v", open, u.mux.spawned)
 	}
 	u.mux.spawnErr = errors.New("pty went away")
@@ -304,7 +304,7 @@ func TestPromptLaunchKeepsANewerTaskStatus(t *testing.T) {
 	u.task("solo", "Solo task", "todo")
 	u.compose("last words")
 	u.press("enter")
-	if _, ok := u.a.activeLaunchPage(); !ok {
+	if _, ok := u.a.over.activeLaunchPage(); !ok {
 		t.Fatal("the picker is not open")
 	}
 	u.set("task", "solo", "status", "done")
@@ -332,12 +332,12 @@ func TestPromptLaunchHonorsClearedProjectAndPrompt(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.reloadCache()
-	if a.activeProjectID() != proj.ID {
-		t.Fatalf("active project = %q", a.activeProjectID())
+	if a.ui.activeProjectID() != proj.ID {
+		t.Fatalf("active project = %q", a.ui.activeProjectID())
 	}
 	clearAndLaunch := func() mux.SpawnOptions {
 		t.Helper()
-		lp, ok := a.activeLaunchPage()
+		lp, ok := a.over.activeLaunchPage()
 		if !ok || lp.ProjectID() != proj.ID {
 			t.Fatalf("the picker must open with the project")
 		}
@@ -402,7 +402,7 @@ func TestPromptLaunchCaretAndDollarStayOnLineAndPlus(t *testing.T) {
 
 	// Open the Launch modal and move to line 3 (Directory, row index 2).
 	a.launchDialogForSpawn(map[string]any{"projectId": proj.ID})
-	lp, ok := a.activeLaunchPage()
+	lp, ok := a.over.activeLaunchPage()
 	if !ok {
 		t.Fatalf("expected Launch modal open")
 	}

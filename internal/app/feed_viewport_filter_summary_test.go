@@ -241,8 +241,8 @@ func TestModalThreeModeFilteringFuzzySubstringRegex(t *testing.T) {
 
 	// Open Task Picker modal (`K`) -> starts in FUZZY mode
 	a.HandleKeyForTest(keymap.Key{Name: "K", Rune: 'K'})
-	if a.ui.overlay != overlayPicker || a.activeModalFilterMode() != filterModeFuzzy {
-		t.Fatalf("expected picker in fuzzy mode, overlay=%q mode=%q", a.ui.overlay, a.activeModalFilterMode())
+	if a.ui.overlay != overlayPicker || a.search.activeModalFilterMode() != filterModeFuzzy {
+		t.Fatalf("expected picker in fuzzy mode, overlay=%q mode=%q", a.ui.overlay, a.search.activeModalFilterMode())
 	}
 
 	// Fuzzy query "aou" matches "Alpha Outliner" as subsequence
@@ -258,8 +258,8 @@ func TestModalThreeModeFilteringFuzzySubstringRegex(t *testing.T) {
 
 	// Press ctrl+r -> switches to SUBSTRING mode! "aou" must NO LONGER match!
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+r"})
-	if a.activeModalFilterMode() != filterModeSubstring {
-		t.Fatalf("first ctrl+r must switch to substring mode, got %q", a.activeModalFilterMode())
+	if a.search.activeModalFilterMode() != filterModeSubstring {
+		t.Fatalf("first ctrl+r must switch to substring mode, got %q", a.search.activeModalFilterMode())
 	}
 	if items := a.filteredPickerItems(); len(items) != 0 {
 		t.Fatalf("substring mode must NOT fuzzy-match 'aou', got %+v", items)
@@ -277,8 +277,8 @@ func TestModalThreeModeFilteringFuzzySubstringRegex(t *testing.T) {
 
 	// Press ctrl+r -> switches to REGEX mode!
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+r"})
-	if a.activeModalFilterMode() != filterModeRegex {
-		t.Fatalf("second ctrl+r must switch to regex mode, got %q", a.activeModalFilterMode())
+	if a.search.activeModalFilterMode() != filterModeRegex {
+		t.Fatalf("second ctrl+r must switch to regex mode, got %q", a.search.activeModalFilterMode())
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+u"})
 	typeText(a, "gamma\\s+\\d+")
@@ -299,14 +299,14 @@ func TestModalThreeModeFilteringFuzzySubstringRegex(t *testing.T) {
 
 	// Press ctrl+r again -> wraps back to FUZZY
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+r"})
-	if a.activeModalFilterMode() != filterModeFuzzy {
-		t.Fatalf("third ctrl+r must wrap back to fuzzy, got %q", a.activeModalFilterMode())
+	if a.search.activeModalFilterMode() != filterModeFuzzy {
+		t.Fatalf("third ctrl+r must wrap back to fuzzy, got %q", a.search.activeModalFilterMode())
 	}
 	// Also test `m` in modal NORMAL mode cycles filter mode
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})
 	a.HandleKeyForTest(keymap.Key{Name: "m", Rune: 'm'})
-	if a.activeModalFilterMode() != filterModeSubstring {
-		t.Fatalf("`m` in modal NORMAL mode must cycle to substring, got %q", a.activeModalFilterMode())
+	if a.search.activeModalFilterMode() != filterModeSubstring {
+		t.Fatalf("`m` in modal NORMAL mode must cycle to substring, got %q", a.search.activeModalFilterMode())
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})
 

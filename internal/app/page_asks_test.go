@@ -45,7 +45,7 @@ func TestTicksOfTwoWritersAreBothSavedAndUndone(t *testing.T) {
 
 	// n makes a new record here, as on every page.
 	u.press("n")
-	if !u.a.dialogOpen() {
+	if !u.a.over.dialogOpen() {
 		t.Error("n opened nothing")
 	}
 }
@@ -67,7 +67,7 @@ func TestAPageNeverRunsACommandWithoutShowingItAndAYes(t *testing.T) {
 		t.Fatalf("enter does not show the command first (%d panes):\n%s", ran(), got)
 	}
 	u.press("enter") // a second enter at once is a no
-	if ran() != before || u.a.dialogOpen() {
+	if ran() != before || u.a.over.dialogOpen() {
 		t.Fatal("it ran without a yes")
 	}
 	u.press("J", "enter")

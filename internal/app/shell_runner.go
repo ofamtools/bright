@@ -22,14 +22,14 @@ func (a *App) shellRunnerContext() (paneID, taskID, projectID, cwd, cwdSource st
 		}
 	}
 	if projectID == "" {
-		projectID = a.activeProjectID()
+		projectID = a.ui.activeProjectID()
 	}
 	cwd, cwdSource = dispatch.ResolveContextualCWD(context.Background(), a.store, a.mux, "", paneID, taskID, projectID)
 	return paneID, taskID, projectID, cwd, cwdSource
 }
 
-func (a *App) defaultShellOutputMode() string {
-	mode := strings.ToLower(strings.TrimSpace(a.ui.settingString(dispatch.SettingShellDefaultOutputMode, dispatch.ShellOutputInteractive)))
+func (u *uiState) defaultShellOutputMode() string {
+	mode := strings.ToLower(strings.TrimSpace(u.settingString(dispatch.SettingShellDefaultOutputMode, dispatch.ShellOutputInteractive)))
 	switch mode {
 	case dispatch.ShellOutputInteractive, dispatch.ShellOutputTempArtifact, dispatch.ShellOutputPromptSave:
 		return mode
@@ -43,7 +43,7 @@ func (a *App) defaultShellOutputMode() string {
 // with an auto-resolved contextual CWD preview.
 func (a *App) openShellRunnerDialog() {
 	paneID, taskID, projectID, cwd, cwdSource := a.shellRunnerContext()
-	defaultMode := a.defaultShellOutputMode()
+	defaultMode := a.ui.defaultShellOutputMode()
 
 	title := fmt.Sprintf("Run Shell Command (%s) · %s", cwdSource, domain.ShortCwd(cwd))
 	fields := []form.Field{
@@ -97,17 +97,17 @@ func (a *App) openShellRunnerDialog() {
 
 func (a *App) runShellRunnerSubmission(values map[string]any, paneID, taskID, projectID string) {
 	if a.dispatcher == nil {
-		a.setStatus("Dispatcher unavailable", true)
+		a.ui.setStatus("Dispatcher unavailable", true)
 		return
 	}
 	cmdText := strings.TrimSpace(domain.FormatValue(values["command"]))
 	if cmdText == "" {
-		a.setStatus("Command is required", true)
+		a.ui.setStatus("Command is required", true)
 		return
 	}
 	outputMode := strings.TrimSpace(domain.FormatValue(values["outputMode"]))
 	if outputMode == "" {
-		outputMode = a.defaultShellOutputMode()
+		outputMode = a.ui.defaultShellOutputMode()
 	}
 	callArgs := map[string]any{
 		"command":    cmdText,
@@ -131,7 +131,7 @@ func (a *App) runShellRunnerSubmission(values map[string]any, paneID, taskID, pr
 
 	res, err := a.dispatcher.DispatchShellRun(context.Background(), callArgs)
 	if err != nil {
-		a.setStatus("Shell run failed: "+err.Error(), true)
+		a.ui.setStatus("Shell run failed: "+err.Error(), true)
 		return
 	}
 	a.reloadCache()
@@ -144,6 +144,6 @@ func (a *App) runShellRunnerSubmission(values map[string]any, paneID, taskID, pr
 			a.tell(pageAgents, agents.Terminals())
 		}
 	}
-	a.setStatus(res.Message, false)
+	a.ui.setStatus(res.Message, false)
 	a.markDirty()
 }

@@ -93,7 +93,7 @@ func TestPullRequestsAreArchivedSnoozedAndGrouped(t *testing.T) {
 	if scr = h.screen(); !strings.Contains(scr, "SNOOZED  1") || !strings.Contains(scr, "comes back in") {
 		t.Fatalf("a snoozed one is folded with the time it comes back:\n%s", scr)
 	}
-	if waiting, _ := h.a.pullCounts(); waiting != 0 {
+	if waiting, _ := h.a.ui.pullCounts(); waiting != 0 {
 		t.Fatalf("a snoozed one does not count as waiting, got %d", waiting)
 	}
 	h.press("b")
@@ -113,7 +113,7 @@ func TestTheNoiseTitleIsASettingAndWideCharactersLineUp(t *testing.T) {
 		}
 		h.press("g", "J")
 		scr := h.screen()
-		if waiting, fresh := h.a.wantCounts(); waiting != 1 || fresh != 1 {
+		if waiting, fresh := h.a.ui.wantCounts(); waiting != 1 || fresh != 1 {
 			t.Fatalf("the side list counts what needs the owner: %d waiting, %d new", waiting, fresh)
 		}
 		if !strings.Contains(scr, title[:len("Noise")]) && !strings.Contains(scr, "うるさい") {

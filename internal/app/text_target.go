@@ -88,7 +88,7 @@ func (a *App) activeTextTarget(allowModalNormal bool) (textTarget, bool) {
 	}
 
 	// 2. Input dialog (insert mode, or normal mode when allowModalNormal is true)
-	if ip, ok := a.activeInputPage(); ok {
+	if ip, ok := a.over.activeInputPage(); ok {
 		editing := ip.Facts(nil).Editing
 		if editing || allowModalNormal {
 			return a.inputPageTarget(ip, editing), true
@@ -97,7 +97,7 @@ func (a *App) activeTextTarget(allowModalNormal bool) (textTarget, bool) {
 	}
 
 	// 3. Form modal (editing text field, or focused text field in normal mode when allowModalNormal)
-	if fp, ok := a.activeFormPage(); ok {
+	if fp, ok := a.over.activeFormPage(); ok {
 		if fp.EditingText() {
 			return a.formEditingTarget(fp), true
 		}
@@ -110,7 +110,7 @@ func (a *App) activeTextTarget(allowModalNormal bool) (textTarget, bool) {
 	}
 
 	// 4. Dropdown / Picker dialogs (filter bar; slash stays literal)
-	if dd, ok := a.activeDropdownPage(); ok {
+	if dd, ok := a.over.activeDropdownPage(); ok {
 		editing := dd.Facts(nil).Editing
 		if editing || allowModalNormal {
 			return a.dialogPageTarget(dd, "dropdown", false, editing), true
@@ -133,13 +133,13 @@ func (a *App) activeTextTarget(allowModalNormal bool) (textTarget, bool) {
 	if buf := a.inputBuffer(); buf != nil {
 		editing := a.inputMode() == "insert"
 		if editing || allowModalNormal {
-			return a.bufferTarget(buf, "buffer", false, editing), true
+			return a.ui.bufferTarget(buf, "buffer", false, editing), true
 		}
 		return textTarget{}, false
 	}
 
 	// 6. Tasks modal inline editor
-	if a.tasksModalOpen() {
+	if a.ui.tasksModalOpen() {
 		if f, ok := a.modalFacts(overlayTasks); ok && f.Editing {
 			return a.modalEditTarget(overlayTasks, "tasks_modal", true), true
 		}
@@ -306,13 +306,13 @@ func (a *App) commitFormFieldValueFor(fp *form.Page, idx int, name string, newVa
 		"value": newVal,
 	})
 	if err != nil {
-		a.setStatus(err.Error(), true)
+		a.ui.setStatus(err.Error(), true)
 		return
 	}
 	if updated, ok := res.Data.(domain.Record); ok {
 		a.do(fp, form.SyncRecord(updated))
 	}
-	a.setStatus(res.Message, false)
+	a.ui.setStatus(res.Message, false)
 	a.refreshCacheIfNeeded()
 }
 
@@ -331,7 +331,7 @@ func (a *App) dialogPageTarget(p page.Page, name string, allowSlash, inInsert bo
 	}
 }
 
-func (a *App) bufferTarget(buf *textedit.Buffer, name string, allowSlash, inInsert bool) textTarget {
+func (u *uiState) bufferTarget(buf *textedit.Buffer, name string, allowSlash, inInsert bool) textTarget {
 	return textTarget{
 		name:       name,
 		allowSlash: allowSlash,
@@ -341,7 +341,7 @@ func (a *App) bufferTarget(buf *textedit.Buffer, name string, allowSlash, inInse
 		},
 		replace: func(back int, text string) {
 			buf.ReplaceBeforeCaret(back, text)
-			a.afterInput(buf)
+			u.afterInput(buf)
 		},
 	}
 }
@@ -362,11 +362,6 @@ func (a *App) modalEditTarget(kind overlayKind, name string, allowSlash bool) te
 			a.tellModal(kind, page.ReplaceText{Back: back, Text: text})
 		},
 	}
-}
-
-// isSearchOrFilterTarget reports whether the active target is a filter/search bar.
-func (t textTarget) isFilterBar() bool {
-	return !t.allowSlash
 }
 
 // tokenPrefixBeforeCaret detects an active @, /, $, or # prefix before the caret.

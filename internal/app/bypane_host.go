@@ -15,18 +15,18 @@ func (a *App) openByPane() dispatch.Result {
 }
 
 // byPaneInNavigation is false when the setting takes the page out of the page picker and the pins.
-func (a *App) byPaneInNavigation() bool {
-	return a.settingBool(domain.ByPanePageSetting, true)
+func (u *uiState) byPaneInNavigation() bool {
+	return u.settingBool(domain.ByPanePageSetting, true)
 }
 
 // byPaneStandardPage is true when By pane takes position 2 in standard navigation.
-func (a *App) byPaneStandardPage() bool {
-	return a.byPaneInNavigation() && a.settingBool(domain.ByPaneStandardPageSetting, true)
+func (u *uiState) byPaneStandardPage() bool {
+	return u.byPaneInNavigation() && u.settingBool(domain.ByPaneStandardPageSetting, true)
 }
 
 // standardMainPages returns the ordered core pages for the current settings.
-func (a *App) standardMainPages() []mainPage {
-	raw := domain.StandardMainPages(func(id string) bool { return a.settingBool(id, true) })
+func (u *uiState) standardMainPages() []mainPage {
+	raw := domain.StandardMainPages(func(id string) bool { return u.settingBool(id, true) })
 	out := make([]mainPage, 0, len(raw))
 	for _, p := range raw {
 		out = append(out, mainPage{id: pageID(p.ID), num: p.Key, label: p.Title})

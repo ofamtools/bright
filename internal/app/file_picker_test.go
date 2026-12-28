@@ -49,7 +49,7 @@ func openFormOn(t *testing.T, a *App, st *store.Store, kind string, props map[st
 	}
 	a.reloadCache()
 	a.openRecordForm(rec)
-	fp, ok := a.activeFormPage()
+	fp, ok := a.over.activeFormPage()
 	if !ok {
 		t.Fatal("no form")
 	}
@@ -87,7 +87,7 @@ func TestFolderFieldIsFilledFromThePicker(t *testing.T) {
 		t.Fatalf("the picker stands on %s", picker.FocusedPath())
 	}
 	pressAll(a, "j", "enter")
-	if _, ok := a.activeFormPage(); !ok {
+	if _, ok := a.over.activeFormPage(); !ok {
 		t.Fatalf("the form is not back: %s", a.ui.overlay)
 	}
 	if got := stored(t, a, st, ref, "cwd"); got != filepath.Join(root, "beta") {
@@ -109,7 +109,7 @@ func TestFileFieldTakesAFileAndTheSettingSaysHow(t *testing.T) {
 	root := fileTree(t)
 	ref := openFormOn(t, a, st, "document", map[string]any{"title": "D", "path": filepath.Join(root, "alpha", "gone.md")}, "path")
 	pressAll(a, "enter")
-	if fp, ok := a.activeFormPage(); !ok || !fp.EditingText() {
+	if fp, ok := a.over.activeFormPage(); !ok || !fp.EditingText() {
 		t.Fatal("enter types as before, unless the setting says so")
 	}
 	pressAll(a, "esc")
@@ -142,7 +142,7 @@ func TestFolderListGetsAPickedFolder(t *testing.T) {
 	ref := openFormOn(t, a, st, "project", map[string]any{"title": "P", "cwd": filepath.Join(root, "alpha"), "dirs": []any{filepath.Join(root, "alpha")}}, "dirs")
 	pressAll(a, "enter")
 	pressAll(a, "esc", "enter") // the first entry
-	fp, ok := a.activeFormPage()
+	fp, ok := a.over.activeFormPage()
 	if !ok || !fp.IsDraft() || fp.Fields()[0].Type != domain.PropDir {
 		t.Fatalf("no form for a folder: %s %+v", a.ui.overlay, fp)
 	}

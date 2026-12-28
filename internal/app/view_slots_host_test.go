@@ -109,7 +109,7 @@ func TestTheViewOfWhatIsInFront(t *testing.T) {
 	}
 
 	// The modals have E, because g goes to their top. What closed is not in front any more.
-	turn, _ := a.storedRecord(domain.Ref{Kind: "turn", ID: "turn-1"})
+	turn, _ := a.lib.storedRecord(domain.Ref{Kind: "turn", ID: "turn-1"})
 	for _, modal := range []overlayKind{overlayCard, overlaySummary} {
 		a.ui.page = pageFeed
 		a.openModal(modal, page.Show{Record: turn})

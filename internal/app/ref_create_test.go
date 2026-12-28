@@ -63,7 +63,7 @@ func TestRefPickersCreateAndAssignAcrossSurfaces(t *testing.T) {
 	}
 	a.refreshCacheIfNeeded()
 	a.executeActionForTarget("pane.assign_task", nil, paneRec, true)
-	if a.ui.overlay != overlayPicker || !a.dialogOpen() {
+	if a.ui.overlay != overlayPicker || !a.over.dialogOpen() {
 		t.Fatalf("expected picker for pane.assign_task, got overlay=%q", a.ui.overlay)
 	}
 	typeKeys(a, "Ship Auth Flow")
@@ -95,7 +95,7 @@ func TestRefPickersCreateAndAssignAcrossSurfaces(t *testing.T) {
 	a.executeActionForTarget("pane.assign_task", nil, updatedPane, true)
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})
 	a.HandleKeyForTest(keymap.Key{Name: "n", Rune: 'n'})
-	if a.ui.overlay != overlayInput || !a.dialogOpen() {
+	if a.ui.overlay != overlayInput || !a.over.dialogOpen() {
 		t.Fatalf("expected input dialog for Normal n create, got overlay=%q", a.ui.overlay)
 	}
 	typeKeys(a, "Prompted Task")
@@ -113,7 +113,7 @@ func TestRefPickersCreateAndAssignAcrossSurfaces(t *testing.T) {
 	a.HandleKeyForTest(keymap.Key{Name: "i", Rune: 'i'}) // the next list keeps normal mode
 	typeKeys(a, "Followup Milestone")
 	a.HandleKeyForTest(keymap.Key{Name: "alt+n"})
-	if a.ui.overlay != overlayPicker || !a.dialogOpen() || !strings.Contains(dialogTitle(a), "Followup Milestone") {
+	if a.ui.overlay != overlayPicker || !a.over.dialogOpen() || !strings.Contains(dialogTitle(a), "Followup Milestone") {
 		t.Fatalf("expected Level 3 Edge picker for 'Followup Milestone', got overlay=%q picker=%q", a.ui.overlay, dialogTitle(a))
 	}
 	pickFocused(a) // confirms default edge relates_to
@@ -217,7 +217,7 @@ func TestRefPickersCreateAndAssignAcrossSurfaces(t *testing.T) {
 	typeKeys(a, "Brand New Project")
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+s"})
 	// Opens 2-choice kind selector ("+ Create project: \"Brand New Project\"" first) -> Enter creates & selects it
-	if a.ui.overlay != overlayPicker || !a.dialogOpen() {
+	if a.ui.overlay != overlayPicker || !a.over.dialogOpen() {
 		t.Fatalf("expected kind selector picker for multi-kind context.attach, got overlay=%q", a.ui.overlay)
 	}
 	pickFocused(a)
@@ -225,7 +225,7 @@ func TestRefPickersCreateAndAssignAcrossSurfaces(t *testing.T) {
 	pickFocused(a)
 	a.ui.cache.epoch = -1
 	a.refreshCacheIfNeeded()
-	projs := a.projectsForRecord(reloadedDoc.Ref())
+	projs := a.lib.projectsForRecord(reloadedDoc.Ref())
 	foundProj := false
 	for _, pr := range projs {
 		if pr.Title() == "Brand New Project" {

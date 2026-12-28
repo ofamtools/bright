@@ -155,13 +155,15 @@ func (s *dialogStack) unsaved() []unsavedText {
 	return out
 }
 
-func (a *App) resumesAfterUpdate() bool { return a.settingBool(domain.ResumeAfterUpdateSetting, true) }
+func (u *uiState) resumesAfterUpdate() bool {
+	return u.settingBool(domain.ResumeAfterUpdateSetting, true)
+}
 
 // reloadExec ends the loop for the new program, and takes along where the owner is.
 func (a *App) reloadExec(exePath string) error {
 	out := &ErrReloadExec{ExePath: exePath}
 	a.saveOpenTexts()
-	if a.resumesAfterUpdate() {
+	if a.ui.resumesAfterUpdate() {
 		out.keep(a.keepPlace(time.Now()))
 	}
 	return out
@@ -172,7 +174,7 @@ func (e *ErrReloadExec) keep(r *Resume) { e.kept, _ = r.write() }
 // saveOpenTexts keeps what stands in the open dialogs, as if the owner had left them: the text
 // of a prompt comes back when the prompt opens again, and all of it is in the prompt history.
 func (a *App) saveOpenTexts() {
-	if !a.dialogOpen() {
+	if !a.over.dialogOpen() {
 		return
 	}
 	for _, u := range a.hosted.unsaved() {
@@ -213,7 +215,7 @@ func (a *App) keepSide() any {
 // to go back to.
 func (a *App) comeBack(now time.Time) {
 	r := a.resume.take()
-	if r == nil || !a.resumesAfterUpdate() || !r.fits(a.store.Path(), now) {
+	if r == nil || !a.ui.resumesAfterUpdate() || !r.fits(a.store.Path(), now) {
 		return
 	}
 	a.hosted.holdPages(r.pageParts(), func() page.Snapshot { return newPageSnapshot(a) })
@@ -234,12 +236,12 @@ func (a *App) comeBack(now time.Time) {
 			a.branches.want(branchesAsk{Repo: repo})
 		}
 	})
-	guarded(func() { a.comeBackTo(a.shownPage(at)) })
+	guarded(func() { a.comeBackTo(a.ui.shownPage(at)) })
 	restore(r, keptOverlayPart, a.reopen)
 	restore(r, keptReplyPart, func(k reply.Kept) { a.reply.Return(k, now) })
 	guarded(func() {
 		f, _ := a.hostedFacts()
-		a.setInsert(a.reply.Editing() || f.Editing && !a.ui.hasOverlay())
+		a.ui.setInsert(a.reply.Editing() || f.Editing && !a.ui.hasOverlay())
 	})
 }
 
@@ -272,7 +274,7 @@ func (a *App) reopen(k keptOverlay) {
 	var rec domain.Record
 	if !k.About.IsZero() {
 		var ok bool
-		if rec, ok = a.storedRecord(k.About); !ok {
+		if rec, ok = a.lib.storedRecord(k.About); !ok {
 			return
 		}
 	}

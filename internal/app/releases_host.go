@@ -13,11 +13,11 @@ const (
 
 // releaseTab is the page for a release whose home is the tab Releases: its own page, unless the setting
 // says that releases have none.
-func (a *App) releaseTab() pageID {
-	if a.settingBool(domain.WhatsNewReleaseSetting, true) {
+func (u *uiState) releaseTab() pageID {
+	if u.settingBool(domain.WhatsNewReleaseSetting, true) {
 		return pageRelease
 	}
-	return a.shownPage(pageReleases)
+	return u.shownPage(pageReleases)
 }
 
 // shownRelease is the release that its page shows.
@@ -33,10 +33,10 @@ func (a *App) openReleases() dispatch.Result {
 
 // releasesInNavigation is false when the setting takes the page out of the page picker, the pins
 // and the tabs.
-func (a *App) releasesInNavigation() bool { return a.settingBool(domain.ReleasesPageSetting, true) }
+func (u *uiState) releasesInNavigation() bool { return u.settingBool(domain.ReleasesPageSetting, true) }
 
-func (a *App) releasesPickerItems() []picker.Item {
-	if !a.releasesInNavigation() {
+func (u *uiState) releasesPickerItems() []picker.Item {
+	if !u.releasesInNavigation() {
 		return nil
 	}
 	return []picker.Item{{

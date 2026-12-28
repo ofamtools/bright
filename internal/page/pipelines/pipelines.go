@@ -519,8 +519,10 @@ func (p *Page) runs(s page.Snapshot) []domain.Record {
 }
 
 func (p *Page) stepRecords(s page.Snapshot) []domain.Record {
-	if pipe, ok := p.selected(s); ok {
-		return s.StepRecords(pipe)
+	if from, can := s.(page.StoredSteps); can {
+		if pipe, ok := p.selected(s); ok {
+			return from.StepRecords(pipe)
+		}
 	}
 	return nil
 }

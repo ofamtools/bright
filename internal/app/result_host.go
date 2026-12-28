@@ -22,7 +22,7 @@ const pageResult pageID = domain.ResultPage
 func (a *App) showAnswer(actionID string, args map[string]any, res dispatch.Result) {
 	sp, ok := a.actionSpec(actionID)
 	_, answered := res.Answer()
-	if !ok || !a.settingBool(domain.ActionResultsSetting, true) || !answered && !a.ui.onPage(pageResult) {
+	if !ok || !a.ui.settingBool(domain.ActionResultsSetting, true) || !answered && !a.ui.onPage(pageResult) {
 		return
 	}
 	if answered {
@@ -30,26 +30,26 @@ func (a *App) showAnswer(actionID string, args map[string]any, res dispatch.Resu
 		a.ui.waitingWarnings().stay()
 	}
 	a.refreshCacheIfNeeded()
-	answer := a.unanswered(sp, args)
+	answer := a.lib.unanswered(sp, args)
 	answer.Message, answer.Warnings, answer.Data, answer.Stay = res.Message, res.Warnings, res.Data, !answered
 	a.tell(pageResult, page.Answered{Answer: answer})
 }
 
 // unanswered is what the Result page says about an action before it has run.
-func (a *App) unanswered(sp catalog.ActionSpec, args map[string]any) page.Answer {
+func (l *library) unanswered(sp catalog.ActionSpec, args map[string]any) page.Answer {
 	return page.Answer{
 		Action: sp.ID, Title: sp.Title, About: sp.Description, Noun: sp.Noun,
-		Args: args, Values: a.readableArgs(sp, args), Asks: len(sp.Params) > 0,
-		At: time.Now(), Shown: a.ui.onPage(pageResult),
+		Args: args, Values: l.readableArgs(sp, args), Asks: len(sp.Params) > 0,
+		At: time.Now(), Shown: l.ui.onPage(pageResult),
 	}
 }
 
 // askOnResult makes room on the Result page for the form of an action.
 func (a *App) askOnResult(sp catalog.ActionSpec, args map[string]any, fields int, over bool) {
-	if a.ui.hasOverlay() || !a.settingBool(domain.ActionResultsSetting, true) {
+	if a.ui.hasOverlay() || !a.ui.settingBool(domain.ActionResultsSetting, true) {
 		return
 	}
-	answer := a.unanswered(sp, args)
+	answer := a.lib.unanswered(sp, args)
 	a.tell(pageResult, page.Asking{Answer: answer, Rows: form.RowsFor(fields, newPageSnapshot(a)), Over: over && answer.Shown})
 }
 
@@ -57,7 +57,7 @@ func (a *App) askOnResult(sp catalog.ActionSpec, args map[string]any, fields int
 // was asked for. The form says what was wrong.
 func (a *App) askAfter(sp catalog.ActionSpec, args map[string]any) {
 	why := a.ui.problem()
-	if why == "" || a.ui.hasOverlay() || !a.settingBool(domain.ActionResultsSetting, true) {
+	if why == "" || a.ui.hasOverlay() || !a.ui.settingBool(domain.ActionResultsSetting, true) {
 		return
 	}
 	if !slices.ContainsFunc(openValues(sp), func(p catalog.ParamSpec) bool { return domain.FormatValue(args[p.Name]) == "" }) {
@@ -67,13 +67,13 @@ func (a *App) askAfter(sp catalog.ActionSpec, args map[string]any) {
 	if a.ui.currentOverlay() == overlayForm {
 		a.tellOpenModal(form.SetError(why))
 	}
-	a.setStatus(why, true)
+	a.ui.setStatus(why, true)
 }
 
 // formBox is where a form goes: on the Result page when that made room, or in the middle.
-func (a *App) formBox(area, middle render.Rect) render.Rect {
-	if a.ui.currentOverlay() == overlayForm && a.ui.onPage(pageResult) {
-		if p, ok := a.hosted.page(pageResult); ok {
+func (o *overlays) formBox(area, middle render.Rect) render.Rect {
+	if o.ui.currentOverlay() == overlayForm && o.ui.onPage(pageResult) {
+		if p, ok := o.hosted.page(pageResult); ok {
 			if box, ok := p.(*result.Page).FormBox(area); ok {
 				return box
 			}
@@ -82,7 +82,7 @@ func (a *App) formBox(area, middle render.Rect) render.Rect {
 	return middle
 }
 
-func (d pageSnapshot) DialogOpen() bool { return d.app.dialogOpen() }
+func (d pageSnapshot) DialogOpen() bool { return d.over.dialogOpen() }
 
 func (u *uiState) problem() string {
 	if u.statusIsErr {
@@ -92,7 +92,7 @@ func (u *uiState) problem() string {
 }
 
 // readableArgs are the arguments that the action knows and that say something.
-func (a *App) readableArgs(sp catalog.ActionSpec, args map[string]any) []page.Value {
+func (l *library) readableArgs(sp catalog.ActionSpec, args map[string]any) []page.Value {
 	var out []page.Value
 	for _, p := range sp.Params {
 		if slices.ContainsFunc(sp.Params, func(of catalog.ParamSpec) bool {
@@ -113,7 +113,7 @@ func (a *App) readableArgs(sp catalog.ActionSpec, args map[string]any) []page.Va
 			if label = strings.TrimSuffix(label, " ID"); label == "ID" {
 				label = domain.HumanName(kind)
 			}
-			text = a.referenceLabel(kind, text)
+			text = l.referenceLabel(kind, text)
 		}
 		out = append(out, page.Value{Label: label, Text: strings.Join(strings.Fields(text), " ")})
 	}
@@ -121,12 +121,12 @@ func (a *App) readableArgs(sp catalog.ActionSpec, args map[string]any) []page.Va
 }
 
 // HomePage is the first page of Bright that the noun opens on.
-func (d pageSnapshot) HomePage(kind string) (id, name string) { return d.app.homePage(kind) }
+func (d pageSnapshot) HomePage(kind string) (id, name string) { return d.over.homePage(kind) }
 
-func (a *App) homePage(kind string) (id, name string) {
-	for _, place := range strings.Fields(a.homeOf(kind)) {
-		target := a.shownPage(pageID(place))
-		if _, ok := a.hosted.page(target); ok && target != pageShow && target != pageCustom {
+func (o *overlays) homePage(kind string) (id, name string) {
+	for _, place := range strings.Fields(o.lib.homeOf(kind)) {
+		target := o.ui.shownPage(pageID(place))
+		if _, ok := o.hosted.page(target); ok && target != pageShow && target != pageCustom {
 			return string(target), pageName(target)
 		}
 	}
@@ -146,8 +146,8 @@ func (a *App) actionSpec(id string) (catalog.ActionSpec, bool) {
 	return catalog.ActionSpec{}, false
 }
 
-func (a *App) resultPickerItems() []picker.Item {
-	if !a.settingBool(domain.ActionResultsSetting, true) && a.ui.waitingWarnings().isEmpty() {
+func (u *uiState) resultPickerItems() []picker.Item {
+	if !u.settingBool(domain.ActionResultsSetting, true) && u.waitingWarnings().isEmpty() {
 		return nil
 	}
 	return []picker.Item{{
@@ -159,5 +159,5 @@ func (a *App) resultPickerItems() []picker.Item {
 func (a *App) copyText(e page.Copy) {
 	a.storeRegister(domain.RegUnnamed, domain.RegisterEntry{Kind: domain.RegisterText, Text: e.Text, Label: e.What})
 	dispatch.CopyClipboard(e.Text)
-	a.setStatus("Copied "+e.What, false)
+	a.ui.setStatus("Copied "+e.What, false)
 }

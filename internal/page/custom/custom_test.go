@@ -54,7 +54,7 @@ func doc(id string, props map[string]any) domain.Record {
 func TestScrollStaysInTheTextAndResetsForAnotherPage(t *testing.T) {
 	long, short := doc("long", map[string]any{"body": strings.Repeat("word\n", 49) + "end"}), doc("short", map[string]any{"body": "one"})
 	s := data{off: true, pages: map[string]domain.Record{"long": long, "short": short}}
-	p := &Page{}
+	p := newPage()
 	if f := p.Facts(s); f.HasFocused || f.Cursor.RowHeight != 0 {
 		t.Fatalf("nothing is open, got %+v", f)
 	}
@@ -95,7 +95,7 @@ func TestBlocksPageListsLatestRecords(t *testing.T) {
 		map[string]any{"type": "records", "kind": "task", "limit": 1.0},
 	}})
 	var text []string
-	for _, l := range pageLines(rec, 60, render.Palette{}, s, folds{}) {
+	for _, l := range pageLines(rec, 60, s, folds{}) {
 		text = append(text, strings.TrimSpace(l.text))
 	}
 	if want := []string{"✓ Signed", "", "Live task records", "open         First", ""}; !slices.Equal(text, want) {
@@ -114,7 +114,7 @@ func TestAPageShowsTheLastRunAndThePipelineOfIt(t *testing.T) {
 		map[string]any{"type": "run", "pipelineId": "laundry"}, map[string]any{"type": "run", "pipelineId": "never"}, map[string]any{"type": "pipeline", "id": "laundry"},
 	}})
 	var got []string
-	for _, l := range pageLines(rec, 60, render.Palette{}, s, folds{}) {
+	for _, l := range pageLines(rec, 60, s, folds{}) {
 		if l.text != "" {
 			got = append(got, strings.Join(strings.Fields(l.text), " "))
 		}
@@ -167,7 +167,7 @@ func laundry() (*Page, data) {
 		map[string]any{"type": "actions", "items": []any{map[string]any{"label": "Start", "action": "pane.run_shell", "args": map[string]any{"command": "wash"}}}},
 	}})
 	s := data{pages: map[string]domain.Record{"laundry": rec}}
-	p := &Page{}
+	p := newPage()
 	p.Do(page.Show{Record: rec}, s)
 	p.Do(page.Settle{W: 80, H: 40}, s)
 	return p, s
@@ -257,7 +257,7 @@ func TestTheBodyOfABlocksPageWithoutBlocksCanBeTicked(t *testing.T) {
 	for _, blocks := range []any{nil, []any{}, "[]"} {
 		rec := doc("m", map[string]any{"pageKind": "blocks", "blocks": blocks, "body": "- [ ] One"})
 		s := data{pages: map[string]domain.Record{"m": rec}}
-		p := &Page{}
+		p := newPage()
 		p.Do(page.Show{Record: rec}, s)
 		p.Do(page.Settle{W: 80, H: 40}, s)
 		props, err := press(t, p, s, "tick")[0].(page.Change).Make(rec)
@@ -270,7 +270,7 @@ func TestTheBodyOfABlocksPageWithoutBlocksCanBeTicked(t *testing.T) {
 func TestALinkLeavesTheAnswerToTheActionThatOpensIt(t *testing.T) {
 	rec := doc("m", map[string]any{"body": "See https://example.com/a"})
 	s := data{pages: map[string]domain.Record{"m": rec}}
-	p := &Page{}
+	p := newPage()
 	p.Do(page.Show{Record: rec}, s)
 	p.Do(page.Settle{W: 80, H: 40}, s)
 	e := press(t, p, s, "open")
@@ -297,7 +297,7 @@ func TestTheTextInASectionIsIndented(t *testing.T) {
 		map[string]any{"type": "section", "title": "More", "blocks": []any{map[string]any{"type": "text", "text": "Inside **bold**"}}},
 	}})
 	s := data{pages: map[string]domain.Record{"notes": rec}}
-	p := &Page{}
+	p := newPage()
 	p.Do(page.Show{Record: rec}, s)
 	p.Do(page.Settle{W: 80, H: 40}, s)
 	column := func(text string) int {

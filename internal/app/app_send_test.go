@@ -65,7 +65,7 @@ func TestAppSendCommandTargetAndPalettePrompt(t *testing.T) {
 
 	// Triggering app.send with no args from palette opens the Send Keystrokes dialog.
 	a.paletteAction(sp)
-	if !a.dialogOpen() {
+	if !a.over.dialogOpen() {
 		t.Fatalf("expected input dialog to open for app.send without args")
 	}
 	for _, r := range "g 4" {
@@ -127,7 +127,7 @@ func TestAPageFromOutsideLeavesTheOwnerAtWhatHeTypes(t *testing.T) {
 			begin(a)
 			a.RenderFrame(io.Discard)
 			state := func() string {
-				return fmt.Sprint(a.ui.page, a.inputMode(), a.ui.overlay, a.ui.activeTermPaneID, a.reply.Text(), a.pageSearch(), a.ui.overlayBuf.String())
+				return fmt.Sprint(a.ui.page, a.inputMode(), a.ui.overlay, a.ui.activeTermPaneID, a.reply.Text(), a.ui.pageSearch(), a.ui.overlayBuf.String())
 			}
 			before := state()
 			if a.takesPage() || name != "live pane" && !strings.Contains(before, "he") {

@@ -16,8 +16,8 @@ func (a *App) openNouns() dispatch.Result {
 }
 
 // nounsInNavigation is false when the setting takes the page out of the page picker and the pins.
-func (a *App) nounsInNavigation() bool {
-	return a.settingBool(domain.NounsPageSetting, true)
+func (u *uiState) nounsInNavigation() bool {
+	return u.settingBool(domain.NounsPageSetting, true)
 }
 
 // Actions exposes all registered catalog actions to pages implementing ActionCatalog lookup.
@@ -25,14 +25,14 @@ func (d pageSnapshot) Actions() []page.Action {
 	if d.app == nil {
 		return nil
 	}
-	return d.app.catalogActions()
+	return d.guide.catalogActions()
 }
 
-func (a *App) catalogActions() []page.Action {
-	if a.catalog == nil {
+func (g *actionGuide) catalogActions() []page.Action {
+	if g.catalog == nil {
 		return nil
 	}
-	specs := a.catalog.All()
+	specs := g.catalog.All()
 	out := make([]page.Action, len(specs))
 	for i, sp := range specs {
 		var targets []string

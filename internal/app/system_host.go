@@ -143,16 +143,16 @@ func (h *systemHost) sized(err error) {
 	}
 }
 
-func (a *App) systemInterval() time.Duration {
-	return time.Duration(max(1, min(3600, a.settingInt(domain.SystemSecondsSetting, 3)))) * time.Second
+func (u *uiState) systemInterval() time.Duration {
+	return time.Duration(max(1, min(3600, u.settingInt(domain.SystemSecondsSetting, 3)))) * time.Second
 }
 
 // systemInNavigation is false when the setting takes the page out of the page picker, the pins
 // and the meters.
-func (a *App) systemInNavigation() bool { return a.settingBool(domain.SystemPageSetting, true) }
+func (u *uiState) systemInNavigation() bool { return u.settingBool(domain.SystemPageSetting, true) }
 
-func (a *App) systemPickerItems() []picker.Item {
-	if !a.systemInNavigation() {
+func (u *uiState) systemPickerItems() []picker.Item {
+	if !u.systemInNavigation() {
 		return nil
 	}
 	return []picker.Item{{
@@ -201,7 +201,7 @@ func (a *App) feedSystem(now time.Time) {
 		run(a)
 	}
 	open := a.ui.onPage(pageSystem)
-	if a.system.interval(a.systemInterval()) || !open && !a.settingBool("ui.sys_stats", true) {
+	if a.system.interval(a.ui.systemInterval()) || !open && !a.ui.settingBool("ui.sys_stats", true) {
 		a.dropSysStats() // the next one starts when a meter or the page asks for it
 	}
 	if !open || a.store == nil {
@@ -209,7 +209,7 @@ func (a *App) feedSystem(now time.Time) {
 	}
 	if read, ok := a.system.found(); ok {
 		if snap, known := a.sysStatsSnapshot(); known {
-			warn, high := sysStatsThresholds(a.settingInt("ui.sys_stats_warn_pct", defaultSysStatsWarnPct), a.settingInt("ui.sys_stats_error_pct", defaultSysStatsErrorPct))
+			warn, high := sysStatsThresholds(a.ui.settingInt("ui.sys_stats_warn_pct", defaultSysStatsWarnPct), a.ui.settingInt("ui.sys_stats_error_pct", defaultSysStatsErrorPct))
 			read.View.Meters = sysmon.Meters(snap, warn, high)
 		}
 		a.tell(pageSystem, read)
@@ -218,7 +218,7 @@ func (a *App) feedSystem(now time.Time) {
 		return
 	}
 	a.sysStatsSnapshot() // starts the meters, also when the ones at the bottom are off
-	every := a.systemInterval()
+	every := a.ui.systemInterval()
 	a.system.readAt(now.Add(every))
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), systemReadLimit)
@@ -246,7 +246,7 @@ func (a *App) measureSystemSizes(force bool) {
 		err := a.dispatcher.MeasureSystem(ctx, force)
 		a.system.sized(err)
 		if err != nil {
-			a.system.later(func(a *App) { a.setStatus("The disk could not be measured: "+err.Error(), true) })
+			a.system.later(func(a *App) { a.ui.setStatus("The disk could not be measured: "+err.Error(), true) })
 		}
 		a.markDirty()
 	}()
@@ -255,7 +255,7 @@ func (a *App) measureSystemSizes(force bool) {
 // planSystem looks at one thing again, and then opens the question about it. The question comes
 // every time: no setting takes it away.
 func (a *App) planSystem(ask domain.SystemAsk, question string) {
-	a.setStatus("Looking at it…", false)
+	a.ui.setStatus("Looking at it…", false)
 	from := a.ui.currentPage()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), systemSizeLimit)
@@ -278,7 +278,7 @@ func (a *App) tellConfirm(key string) {
 		if d, ok := p.(*confirm.Dialog); ok {
 			if !d.Placed() { // the key came before the first frame
 				w, h := a.screen.Size()
-				box := a.confirmBox(render.Rect{Y: 1, W: w, H: max(4, h-2)}, d)
+				box := a.ui.confirmBox(render.Rect{Y: 1, W: w, H: max(4, h-2)}, d)
 				a.do(p, page.Settle{W: box.W, H: box.H})
 			}
 			d.Pressed(key, time.Now())
@@ -298,7 +298,7 @@ func (a *App) systemAway(actionID string, args map[string]any) bool {
 	default:
 		return false
 	}
-	a.setStatus("Looking at it…", false)
+	a.ui.setStatus("Looking at it…", false)
 	a.runAway(actionID, args, systemSizeLimit)
 	return true
 }
@@ -310,7 +310,7 @@ func (a *App) askSystem(plan domain.SystemPlan, question string) {
 		domain.SystemAllow: {"Let it run these commands: ", "Allow"}, domain.SystemRevoke: {"Take back your yes to ", "Take It Back"},
 		domain.SystemFree: {"Free ", "Free " + size}, domain.SystemTrim: {"Trim ", "Trim " + size},
 	}[plan.Ask.Verb]
-	a.setStatus("", false)
+	a.ui.setStatus("", false)
 	a.openDialog(overlayConfirm, confirm.Spec(confirm.Options{
 		Title: cmp.Or(plan.Title, words[0]+plan.Row.Name+"?"), Badge: plan.Row.Safety, Body: plan.Text, TargetIcon: "▤", TargetLabel: plan.Row.Name, TargetMeta: plan.Head, ConfirmLabel: words[1], CancelLabel: "Cancel",
 		Settle: a.system.settleTime(), ByChoice: plan.Ask.Verb == domain.SystemKill,
@@ -329,7 +329,7 @@ func (a *App) askSystem(plan domain.SystemPlan, question string) {
 }
 
 func (a *App) doSystem(plan domain.SystemPlan, question string) {
-	a.setStatus(map[string]string{
+	a.ui.setStatus(map[string]string{
 		domain.SystemStop: "Asked it to end…", domain.SystemKill: "Ending it…", domain.SystemFree: "Freeing it…", domain.SystemTrim: "Trimming it…", domain.SystemAllow: "", domain.SystemRevoke: "",
 	}[plan.Ask.Verb], false)
 	go func() {
@@ -342,7 +342,7 @@ func (a *App) doSystem(plan domain.SystemPlan, question string) {
 			case err != nil:
 				a.systemResult(err.Error(), true, question)
 			case done.Again != nil && a.ui.onPage(pageSystem):
-				a.setStatus(done.Text, true)
+				a.ui.setStatus(done.Text, true)
 				a.planSystem(*done.Again, question)
 			case done.Again != nil:
 				a.systemResult(done.Text+". On the System page, x on it asks to end it by force", true, question)
@@ -356,8 +356,8 @@ func (a *App) doSystem(plan domain.SystemPlan, question string) {
 
 // systemResult says what came of it, also to the agent that asked for it.
 func (a *App) systemResult(text string, failed bool, question string) {
-	a.setStatus(text, failed)
+	a.ui.setStatus(text, failed)
 	if err := a.dispatcher.SystemAnswered(a.ctxBG(), question, text); err != nil {
-		a.setStatus(text+" (the agent could not be told: "+err.Error()+")", true)
+		a.ui.setStatus(text+" (the agent could not be told: "+err.Error()+")", true)
 	}
 }

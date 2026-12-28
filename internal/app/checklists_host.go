@@ -24,13 +24,13 @@ func (a *App) createRecordForPage(p page.Page, e page.Create) {
 	}
 	var inheritProj string
 	if e.Kind == "checklist" && strings.TrimSpace(domain.FormatValue(props["projectId"])) == "" {
-		if activeProj := a.activeProjectID(); activeProj != "" {
+		if activeProj := a.ui.activeProjectID(); activeProj != "" {
 			props["projectId"] = activeProj
 			inheritProj = activeProj
 		}
 	}
 
-	existing := slices.Collect(a.cachedRecords(e.Kind))
+	existing := slices.Collect(a.lib.cachedRecords(e.Kind))
 	slices.SortStableFunc(existing, func(x, y domain.Record) int {
 		if c := cmp.Compare(x.IntProp("order"), y.IntProp("order")); c != 0 {
 			return c
@@ -46,7 +46,7 @@ func (a *App) createRecordForPage(p page.Page, e page.Create) {
 
 	newRec, err := a.store.Create(ctx, e.Kind, "", props)
 	if err != nil {
-		a.setStatus("Create "+e.Kind+" failed: "+err.Error(), true)
+		a.ui.setStatus("Create "+e.Kind+" failed: "+err.Error(), true)
 		return
 	}
 
@@ -70,7 +70,7 @@ func (a *App) createRecordForPage(p page.Page, e page.Create) {
 		return e.GroupProp != "" && strings.TrimSpace(rec.StringProp(e.GroupProp)) != groupVal ||
 			e.Kind == "checklist_item" && strings.TrimSpace(rec.StringProp("parentId")) != e.ParentID
 	})
-	a.renumber(ctx, placeBeside(siblings, newRec, e.AnchorID, e.Above))
+	a.ui.renumber(ctx, placeBeside(siblings, newRec, e.AnchorID, e.Above))
 
 	a.refreshCacheIfNeeded()
 	if fresh, err := a.store.Get(ctx, newRec.Ref()); err == nil {

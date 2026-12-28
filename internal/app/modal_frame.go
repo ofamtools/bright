@@ -186,20 +186,22 @@ func modalTrapKey(k keymap.Key, insert bool, onLeaveInsert, onClose func()) bool
 	return true
 }
 
-func (a *App) modalBox(r render.Rect) render.Rect {
-	return centeredModalBox(r, a.settingInt("ui.modal_width_pct", 60), a.settingInt("ui.modal_height_pct", 60))
+func (u *uiState) modalBox(r render.Rect) render.Rect {
+	return centeredModalBox(r, u.settingInt("ui.modal_width_pct", 60), u.settingInt("ui.modal_height_pct", 60))
 }
 
-func (a *App) modalBounds() render.Rect {
-	w, h := a.screen.Size()
+func (a *App) modalBox(r render.Rect) render.Rect { return a.ui.modalBox(r) }
+
+func (c *chrome) modalBounds() render.Rect {
+	w, h := c.screen.Size()
 	return render.Rect{W: w, H: max(4, h-2)}
 }
 
-func (a *App) openModalFrame(r render.Rect, pal render.Palette) *ModalFrame {
-	box := a.modalBox(r)
-	a.ui.setOverlayRect(box)
-	f := newModalFrame(a.screen, box, pal)
-	if a.settingBool("ui.modal_backdrop_dim", false) {
+func (c *chrome) openModalFrame(r render.Rect, pal render.Palette) *ModalFrame {
+	box := c.ui.modalBox(r)
+	c.ui.setOverlayRect(box)
+	f := newModalFrame(c.screen, box, pal)
+	if c.ui.settingBool("ui.modal_backdrop_dim", false) {
 		f.dimBackdrop(r)
 	}
 	f.drawBox(pal.Focus)

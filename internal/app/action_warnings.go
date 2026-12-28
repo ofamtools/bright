@@ -59,7 +59,7 @@ func (a *App) warn(actionID string, res dispatch.Result) {
 	}
 	room := a.ui.roomForStatus()
 	if line := said + " · " + more[0]; len(more) == 1 && runewidth.StringWidth(line) <= room {
-		a.setStatus(line, isErr)
+		a.ui.setStatus(line, isErr)
 		return
 	}
 	did := res.Message
@@ -71,7 +71,7 @@ func (a *App) warn(actionID string, res dispatch.Result) {
 	if len(more) == 1 {
 		tail = " · 1 warning: " + a.wayToPage(pageResult) + " opens it"
 	}
-	a.setStatus(runewidth.Truncate(said, max(1, room-runewidth.StringWidth(tail)), "…")+tail, isErr)
+	a.ui.setStatus(runewidth.Truncate(said, max(1, room-runewidth.StringWidth(tail)), "…")+tail, isErr)
 }
 
 // openWarnings shows the warnings that wait on the Result page. An answer that was there is one

@@ -54,7 +54,7 @@ func (a *App) handlePrototypeKey(k keymap.Key) {
 	}
 	a.prototypes.handle(k)
 	if !a.prototypes.isLive() {
-		a.setStatus("Browsing prototypes", false)
+		a.ui.setStatus("Browsing prototypes", false)
 	}
 }
 
@@ -85,7 +85,7 @@ func (a *App) handlePrototypeAction(actionID string, args map[string]any) (dispa
 		message = "Browsing prototypes"
 		if on {
 			a.resetPrefixes()
-			if a.tasksModalOpen() {
+			if a.ui.tasksModalOpen() {
 				a.closeTasksModal()
 			}
 			message = "Keys go to the prototype"
@@ -104,23 +104,23 @@ func (a *App) handlePrototypeAction(actionID string, args map[string]any) (dispa
 
 // prototypesLeadTab is the tab that goes first on the Prototypes page: the Work pages,
 // unless ui.prototypes_work_pages_first is off.
-func (a *App) prototypesLeadTab() string {
-	if a.settingBool(prototypesWorkFirstSetting, true) {
+func (u *uiState) prototypesLeadTab() string {
+	if u.settingBool(prototypesWorkFirstSetting, true) {
 		return "work"
 	}
 	return ""
 }
 
 func (a *App) drawPrototypesPage(r render.Rect, pal render.Palette) {
-	rich := a.settingBool("ui.prototypes_rich_theme", true)
-	a.prototypes.setLead(a.prototypesLeadTab())
-	a.prototypes.draw(a.screen, r, pal, a.prototypeLive(), !a.tasksModalOpen(), rich)
+	rich := a.ui.settingBool("ui.prototypes_rich_theme", true)
+	a.prototypes.setLead(a.ui.prototypesLeadTab())
+	a.prototypes.draw(a.screen, r, pal, a.prototypeLive(), !a.ui.tasksModalOpen(), rich)
 }
 
 // topTabLabel drops the names of inactive tabs when all names do not fit.
-func (a *App) topTabLabel(num, label string, active bool, sw int) string {
+func (u *uiState) topTabLabel(num, label string, active bool, sw int) string {
 	need := 10 + 28
-	for _, p := range a.standardMainPages() {
+	for _, p := range u.standardMainPages() {
 		need += len(p.label) + 6
 	}
 	if num == "" {

@@ -66,14 +66,14 @@ func (s stubSnap) Style(kind string) (string, string) {
 	return "◆", "cyan"
 }
 
-func (s stubSnap) ProjectTitle(rec domain.Record) string {
+func (s stubSnap) ProjectMark(rec domain.Record) page.ProjectMark {
 	pid := rec.StringProp("projectId")
 	for _, pr := range s.projects {
 		if pr.ID == pid {
-			return pr.Title()
+			return page.ProjectMark{Title: pr.Title(), Assigned: true}
 		}
 	}
-	return ""
+	return page.ProjectMark{Assigned: true}
 }
 
 func (s stubSnap) Flag(setting string, fallback bool) bool {

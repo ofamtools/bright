@@ -10,6 +10,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/declarative"
 	"bright/internal/render"
 	"bright/internal/textedit"
 )
@@ -120,6 +121,8 @@ type Page struct {
 	depends     map[string]string
 	errMsg      string
 	expandMode  string
+	host        *declarative.Host
+	area        render.Rect // where it is drawn
 }
 
 func Spec(ask Ask) page.Spec {
@@ -129,7 +132,7 @@ func Spec(ask Ask) page.Spec {
 			for i := range fields {
 				fields[i].Options = slices.Clone(fields[i].Options)
 			}
-			return &Page{
+			return (&Page{
 				rec:        ask.Record.Clone(),
 				fields:     fields,
 				fieldIdx:   clamp(ask.StartIdx, len(fields)),
@@ -139,7 +142,7 @@ func Spec(ask Ask) page.Spec {
 				depends:    maps.Clone(ask.Depends),
 				expandMode: ask.ExpandMode,
 				flip:       ask.Flip,
-			}
+			}).withHost()
 		},
 		Keys: keys(),
 	}

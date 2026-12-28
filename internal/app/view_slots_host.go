@@ -52,7 +52,7 @@ func (a *App) openViewInFront(args map[string]any) (dispatch.Result, bool, error
 		a.openPicker("Which view?", "Two views draw this", []picker.Item{
 			{ID: f.View, Label: f.View, Detail: "the row"},
 			{ID: f.DetailView, Label: f.DetailView, Detail: "the detail beside it"},
-		}, func(it picker.Item) { a.setStatus(a.openViewPage(it.ID), false) })
+		}, func(it picker.Item) { a.ui.setStatus(a.openViewPage(it.ID), false) })
 		return dispatch.Result{Message: "The row and its detail have a view each"}, true, nil
 	}
 	if inModal {

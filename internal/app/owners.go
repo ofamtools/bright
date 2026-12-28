@@ -1,0 +1,74 @@
+package app
+
+import (
+	"bright/internal/catalog"
+	"bright/internal/dispatch"
+	"bright/internal/render"
+	"bright/internal/store"
+)
+
+// The parts of App that need only a few of its fields. Each has just those, so that what it can change is
+// seen at a glance; App itself is left with what has to join several of them.
+
+// library answers what is saved: records, scopes, drafts, and names of things.
+type library struct {
+	store      *store.Store
+	reads      *pageReads
+	ui         *uiState
+	taskIndex  *taskIndex
+	projectIdx *projectIndex
+}
+
+// searching finds records and lines, in the way that the owner chose.
+type searching struct {
+	store       *store.Store
+	ui          *uiState
+	lib         *library
+	chosenMode  *filterChoice
+	chosenStyle *filterChoice
+	found       *recordFinder
+}
+
+// mail knows what waits to be typed into a pane, and who wrote it.
+type mail struct {
+	store *store.Store
+	ui    *uiState
+	lib   *library
+	queue *paneQueue
+}
+
+// actionGuide knows the actions: which there are, what one is called, and what a run of it would do.
+type actionGuide struct {
+	catalog    *catalog.Catalog
+	dispatcher *dispatch.Dispatcher
+	store      *store.Store
+	ui         *uiState
+	lib        *library
+}
+
+// chrome draws what stands around the pages: bars, badges, the list at the side, and the frames of modals.
+type chrome struct {
+	screen *render.Screen
+	ui     *uiState
+	lib    *library
+	guide  *actionGuide
+	search *searching
+	brand  *brandBadge
+}
+
+// overlays finds the page that is open over the page.
+type overlays struct {
+	hosted *pageHost
+	ui     *uiState
+	lib    *library
+}
+
+// share hands each owner its parts, once App has all of them.
+func (a *App) share() {
+	a.lib = &library{store: a.store, reads: a.reads, ui: a.ui, taskIndex: &a.taskIndex, projectIdx: &a.projectIdx}
+	a.search = &searching{store: a.store, ui: a.ui, lib: a.lib, chosenMode: &a.chosenMode, chosenStyle: &a.chosenStyle, found: &a.found}
+	a.mail = &mail{store: a.store, ui: a.ui, lib: a.lib, queue: a.queue}
+	a.guide = &actionGuide{catalog: a.catalog, dispatcher: a.dispatcher, store: a.store, ui: a.ui, lib: a.lib}
+	a.chrome = &chrome{screen: a.screen, ui: a.ui, lib: a.lib, guide: a.guide, search: a.search, brand: &a.brand}
+	a.over = &overlays{hosted: a.hosted, ui: a.ui, lib: a.lib}
+}
