@@ -62,15 +62,6 @@ func (u *uiState) paletteText() (text string, typing bool) {
 	return u.overlayBuf.String(), u.overlayInsert
 }
 
-func (u *uiState) enterPaletteText() {
-	u.overlayBuf.ApplyReadline("end")
-	u.overlayInsert = true
-}
-
-func (u *uiState) leavePaletteText() {
-	u.overlayInsert = false
-}
-
 func (u *uiState) leaveSearch() { u.searchEditing = false }
 
 // typedFilter is the text of the filter that is open, and whether keys go into it now. It is
@@ -113,7 +104,7 @@ func (a *App) leaveFilter(k keymap.Key) bool {
 	case a.over.dialogOpen():
 		a.tellOpenModal(page.Command{Name: "normal"})
 	case a.ui.currentOverlay() == overlayPalette, a.ui.currentOverlay() == overlayActions:
-		a.ui.leavePaletteText()
+		a.ui.setOverlayInsert(false)
 	case a.ui.currentOverlay() == overlayFiles:
 		a.tellModal(overlayFiles, page.Command{Name: "exit_search"})
 	default:

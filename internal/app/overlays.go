@@ -425,7 +425,7 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 			a.ui.setOverlay(overlayNone)
 		}
 	case overlayPalette, overlayActions:
-		if modalTrapKey(k, a.ui.isOverlayInsert(), a.ui.leavePaletteText, a.ui.closeToOverlayUnder) {
+		if modalTrapKey(k, a.ui.isOverlayInsert(), func() { a.ui.setOverlayInsert(false) }, a.ui.closeToOverlayUnder) {
 			return
 		}
 		facts := a.currentFacts()
@@ -459,7 +459,8 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 		}
 		switch k.Name {
 		case "i", "a", "A", "/":
-			a.ui.enterPaletteText()
+			a.ui.overlayBuffer().ApplyReadline("end")
+			a.ui.setOverlayInsert(true)
 		case "q":
 			a.ui.closeToOverlayUnder()
 		}
