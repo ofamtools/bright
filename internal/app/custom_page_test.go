@@ -177,3 +177,24 @@ func TestCustomPageShowsWritesOfAnotherProcess(t *testing.T) {
 		t.Fatal("the page still shows the old text")
 	}
 }
+
+func TestDailySessionsOpensItsReport(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := store.SeedDefaults(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	cat, m := catalog.NewDefault(), mux.New(nil)
+	defer m.StopAll()
+	pipe := pipeline.NewEngine(st, m, nil)
+	a := New(Options{Store: st, Catalog: cat, Mux: m, Pipeline: pipe, Dispatcher: dispatch.New(st, cat, m, pipe)})
+	a.SetSize(110, 32)
+	a.runAction("report.daily_sessions", map[string]any{"date": "2026-12-27"})
+	if a.ui.page != pageCustom || a.activeCustomPageID() != "daily-sessions-2026-12-27" {
+		t.Fatalf("on page %q with %q, overlay %q", a.ui.page, a.activeCustomPageID(), a.ui.overlay)
+	}
+}

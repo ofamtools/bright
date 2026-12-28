@@ -2,12 +2,14 @@ package nightly
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"bright/internal/dailysessions"
 	"bright/internal/domain"
+	"bright/internal/mux"
 	"bright/internal/store"
 	"bright/internal/workers"
 )
@@ -147,5 +149,65 @@ func TestArchiveDoneRespectsDisabledSettingAndForce(t *testing.T) {
 	}
 	if resForce.SkippedDisabled {
 		t.Fatalf("expected force=true to bypass disabled setting")
+	}
+}
+
+// livePanes is a multiplexer with panes that a test can type into.
+type livePanes struct {
+	mux.Backend
+	panes  map[string]mux.PaneInfo
+	closed []string
+}
+
+func (l *livePanes) Get(id string) (mux.PaneInfo, bool) { p, ok := l.panes[id]; return p, ok }
+func (l *livePanes) Close(id string) error              { l.closed = append(l.closed, id); return nil }
+func (l *livePanes) List() []mux.PaneInfo {
+	var out []mux.PaneInfo
+	for _, p := range l.panes {
+		out = append(out, p)
+	}
+	return out
+}
+
+func TestArchiveDoneLooksAgainAfterASummaryAndKeepsPanesThatAsk(t *testing.T) {
+	ctx := context.Background()
+	st := openTestStore(t)
+	_, _ = st.Upsert(ctx, "setting", "summary.mode", map[string]any{"value": "agent"})
+	now := time.Now().UTC().Add(2 * time.Hour) // all that is created here is old by then
+	live := &livePanes{panes: map[string]mux.PaneInfo{}}
+	for _, id := range []string{"quiet", "typed", "asks", "logged"} {
+		_, _ = st.Create(ctx, "pane", id, map[string]any{"title": id, "harness": "claude", "runStatus": "idle"})
+		_, _ = st.Create(ctx, "turn", "turn-"+id, map[string]any{
+			"paneId": id, "harness": "claude", "status": "done", "prompt": "Work", "response": "Done",
+			"textState": domain.TextWhole, "overBy": domain.OverByAgent, "promptSource": "hook", "captureSource": "hook",
+		})
+		live.panes[id] = mux.PaneInfo{ID: id, Alive: true, Status: "idle", LastOutput: now.Add(-time.Hour)}
+	}
+	_, _ = st.Create(ctx, "decision", "d-open", map[string]any{"title": "Which one?", "status": "open", "direction": "from_agent", "paneId": "asks"})
+	_, _ = st.Create(ctx, "question", "q-owner", map[string]any{"title": "How?", "status": "open", "direction": "from_user", "paneId": "logged"})
+	defer workers.SetSummaryAgentRunner(func(_ context.Context, req workers.AgentSummaryRequest) (workers.AgentSummaryResponse, error) {
+		if req.TargetRef.ID == "typed" { // the owner comes back while the model writes
+			p := live.panes["typed"]
+			p.Unsent = "wait, one more thing"
+			live.panes["typed"] = p
+		}
+		return workers.AgentSummaryResponse{Stdout: `{"title":"T","summary":"S","outline":"S","status":"done"}`}, nil
+	})()
+
+	noReport := false
+	res, err := ArchiveDone(ctx, st, live, ArchiveOptions{Now: now, GenerateReport: &noReport})
+	if err != nil {
+		t.Fatal(err)
+	}
+	why := map[string]string{}
+	for _, s := range res.Skipped {
+		why[s.PaneID] = s.Reason
+	}
+	slices.Sort(live.closed)
+	if !slices.Equal(live.closed, []string{"logged", "quiet"}) || why["typed"] != "unsent_input" || why["asks"] != "waiting_for_answer" {
+		t.Fatalf("closed %v, skipped %v", live.closed, why)
+	}
+	if p, _ := st.Get(ctx, domain.Ref{Kind: "pane", ID: "typed"}); p.BoolProp("archived") {
+		t.Fatal("a pane with unsent text was archived")
 	}
 }

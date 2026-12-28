@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"bright/internal/domain"
-	"bright/internal/scheduler"
+	"bright/internal/scheduler/dailyat"
 )
 
 func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID string, args map[string]any) (Result, bool, error) {
@@ -308,7 +308,7 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 
 func nextScheduleRun(atTime string, everySeconds int) (time.Time, error) {
 	if at := strings.TrimSpace(atTime); at != "" {
-		if t, ok := scheduler.NextDailyAt(at, time.Now()); ok {
+		if t, ok := dailyat.Next(at, time.Now()); ok {
 			return t, nil
 		}
 		return time.Time{}, fmt.Errorf("invalid atTime %q (expected HH:MM)", at)

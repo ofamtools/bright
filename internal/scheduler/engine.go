@@ -5,13 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"bright/internal/domain"
+	"bright/internal/scheduler/dailyat"
 	"bright/internal/store"
 )
 
@@ -209,6 +209,7 @@ func (e *Engine) tickSchedules(ctx context.Context, now time.Time) (changed bool
 		return false, nextDelay
 	}
 	for _, sc := range scheds {
+		sc = dailyat.FollowSetting(ctx, e.store, sc, now)
 		if !sc.BoolProp("enabled") {
 			continue
 		}
@@ -220,7 +221,7 @@ func (e *Engine) tickSchedules(ctx context.Context, now time.Time) (changed bool
 		}
 		due := false
 		if nextStr := sc.StringProp("nextRunAt"); nextStr == "" {
-			if next, ok := NextDailyAt(sc.StringProp("atTime"), now); ok {
+			if next, ok := dailyat.Next(sc.StringProp("atTime"), now); ok {
 				_, _ = e.store.SetProperty(ctx, sc.Ref(), "nextRunAt", next.Format(time.RFC3339))
 				nextDelay = min(nextDelay, max(time.Millisecond, next.Sub(now)))
 				changed = true
@@ -228,7 +229,11 @@ func (e *Engine) tickSchedules(ctx context.Context, now time.Time) (changed bool
 			}
 			due = true
 		} else if t, err := time.Parse(time.RFC3339, nextStr); err == nil {
-			if !now.Before(t) {
+			if next, ok := dailyat.Next(sc.StringProp("atTime"), now); ok && !dailyat.Is(sc.StringProp("atTime"), t) {
+				_, _ = e.store.SetProperty(ctx, sc.Ref(), "nextRunAt", next.Format(time.RFC3339))
+				nextDelay = min(nextDelay, max(time.Millisecond, next.Sub(now)))
+				changed = true
+			} else if !now.Before(t) {
 				due = true
 			} else {
 				nextDelay = min(nextDelay, max(time.Millisecond, t.Sub(now)))
@@ -275,6 +280,9 @@ func (e *Engine) FireSchedule(ctx context.Context, sc domain.Record, now time.Ti
 	setDefault("id", sc.StringProp("paneId"))
 
 	_, execErr := e.invoke(domain.WithOrigin(ctx, "Schedule: "+sc.Title()), action, args)
+	if fresh, err := e.store.Get(ctx, sc.Ref()); err == nil {
+		sc = fresh // the action, or someone while it ran, can have changed the schedule
+	}
 	runCount, maxRuns := sc.IntProp("runCount")+1, sc.IntProp("maxRuns")
 	enabled := sc.BoolProp("enabled") && (maxRuns <= 0 || runCount < maxRuns)
 	lastStatus := "ok"
@@ -291,24 +299,8 @@ func (e *Engine) FireSchedule(ctx context.Context, sc domain.Record, now time.Ti
 	return lastStatus, execErr
 }
 
-// NextDailyAt computes the next occurrence of local wall-clock HH:MM strictly after now, in UTC.
-func NextDailyAt(atTime string, now time.Time) (time.Time, bool) {
-	hStr, mStr, ok := strings.Cut(strings.TrimSpace(atTime), ":")
-	h, e1 := strconv.Atoi(hStr)
-	m, e2 := strconv.Atoi(mStr)
-	if !ok || e1 != nil || e2 != nil || h < 0 || h > 23 || m < 0 || m > 59 {
-		return time.Time{}, false
-	}
-	loc := now.Local()
-	cand := time.Date(loc.Year(), loc.Month(), loc.Day(), h, m, 0, 0, loc.Location())
-	if !cand.After(loc) {
-		cand = time.Date(loc.Year(), loc.Month(), loc.Day()+1, h, m, 0, 0, loc.Location())
-	}
-	return cand.UTC(), true
-}
-
 func nextRunAt(sc domain.Record, now time.Time) time.Time {
-	if t, ok := NextDailyAt(sc.StringProp("atTime"), now); ok {
+	if t, ok := dailyat.Next(sc.StringProp("atTime"), now); ok {
 		return t
 	}
 	return now.UTC().Add(time.Duration(cmp.Or(max(0, sc.IntProp("everySeconds")), 300)) * time.Second)

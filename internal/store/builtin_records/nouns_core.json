@@ -1887,6 +1887,17 @@
           "description": "Optional daily local wall-clock time (HH:MM, 24-hour)."
         },
         {
+          "name": "atTimeSetting",
+          "type": "ref",
+          "targetKind": "setting",
+          "description": "Setting that holds the same time as atTime. A change to one of them is copied to the other."
+        },
+        {
+          "name": "atTimeSynced",
+          "type": "string",
+          "description": "The time that atTime and its setting had last. It shows which of the two was changed."
+        },
+        {
           "name": "maxRuns",
           "type": "int",
           "default": 0

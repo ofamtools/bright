@@ -12,7 +12,6 @@ import (
 	"bright/internal/dailysessions"
 	"bright/internal/domain"
 	"bright/internal/mux"
-	"bright/internal/scheduler"
 	"bright/internal/store"
 	"bright/internal/workers"
 	"bright/internal/workers/panesum"
@@ -54,8 +53,15 @@ type ArchiveResult struct {
 	Report          *dailysessions.ReportResult `json:"report,omitempty"`
 }
 
+// Outcome is what an action made, and what the window does with it.
+type Outcome struct {
+	Message, UIEffect string
+	Done              any
+	Meta              map[string]any
+}
+
 // RunAction executes report.daily_sessions or pane.archive_done from raw catalog args.
-func RunAction(ctx context.Context, st *store.Store, m mux.Backend, actionID string, args map[string]any) (msg string, done any, uiEffect string, err error) {
+func RunAction(ctx context.Context, st *store.Store, m mux.Backend, actionID string, args map[string]any) (Outcome, error) {
 	webBase := ""
 	if wp, ok := m.(interface{ WebURL() string }); ok {
 		webBase = strings.TrimSpace(wp.WebURL())
@@ -65,9 +71,12 @@ func RunAction(ctx context.Context, st *store.Store, m mux.Backend, actionID str
 			Date: strArg(args, "date"), SummarizeMissing: boolArg(args, "summarizeMissing", true), Slug: strArg(args, "slug"), WebBase: webBase,
 		})
 		if rerr != nil {
-			return "", nil, "", rerr
+			return Outcome{}, rerr
 		}
-		return fmt.Sprintf("Daily sessions report %s: %d session(s) (%d reused, %d generated)", res.Slug, res.SessionCount, res.ReusedSummaries, res.GeneratedSummaries), res, "page.open", nil
+		return Outcome{
+			Message: fmt.Sprintf("Daily sessions report %s: %d session(s) (%d reused, %d generated)", res.Slug, res.SessionCount, res.ReusedSummaries, res.GeneratedSummaries),
+			Done:    res, UIEffect: "page.open", Meta: map[string]any{"pageId": res.Page.ID},
+		}, nil
 	}
 	opts := ArchiveOptions{
 		IdleMinutes: optIntArg(args, "idleMinutes"), KeepPinned: optBoolArg(args, "keepPinned"),
@@ -76,12 +85,12 @@ func RunAction(ctx context.Context, st *store.Store, m mux.Backend, actionID str
 	}
 	res, aerr := ArchiveDone(ctx, st, m, opts)
 	if aerr != nil {
-		return "", nil, "", aerr
+		return Outcome{}, aerr
 	}
 	if res.SkippedDisabled {
-		return "Nightly pane archive disabled (panes.nightly_archive_enabled=false)", res, "", nil
+		return Outcome{Message: "Nightly pane archive disabled (panes.nightly_archive_enabled=false)", Done: res}, nil
 	}
-	return fmt.Sprintf("Archived %d pane(s), skipped %d (dryRun=%v)", len(res.Archived), len(res.Skipped), res.DryRun), res, "", nil
+	return Outcome{Message: fmt.Sprintf("Archived %d pane(s), skipped %d (dryRun=%v)", len(res.Archived), len(res.Skipped), res.DryRun), Done: res}, nil
 }
 
 // ArchiveDone evaluates every pane with strict safety checks, stamps session info and
@@ -95,7 +104,6 @@ func ArchiveDone(ctx context.Context, st *store.Store, m mux.Backend, opts Archi
 	if now.IsZero() {
 		now = time.Now()
 	}
-	syncNightlyScheduleTime(ctx, st)
 	if !opts.Force && !workers.SettingBool(ctx, st, "panes.nightly_archive_enabled", true) {
 		return ArchiveResult{DryRun: opts.DryRun, SkippedDisabled: true}, nil
 	}
@@ -112,15 +120,17 @@ func ArchiveDone(ctx context.Context, st *store.Store, m mux.Backend, opts Archi
 	allTurns, _ := st.List(ctx, domain.Query{Kind: "turn", IncludeArchived: true})
 	allReports, _ := st.List(ctx, domain.Query{Kind: "summary_report", IncludeArchived: true})
 	turnsByPane, liveByID := dailysessions.IndexTurnsByPane(allTurns), dailysessions.IndexLivePanes(m)
-	activeRunIDs, activeRunPanes := collectActivePipelineState(ctx, st)
-	runningSvcPanes := collectRunningServicePanes(ctx, st)
-	quiet, idleWindow := workers.TurnQuiet(ctx, st), time.Duration(max(0, idleMinutes))*time.Minute
+	rules := archiveRules{
+		keepPinned: keepPinned, includeShells: includeShells, now: now,
+		idleWindow: time.Duration(max(0, idleMinutes)) * time.Minute, quiet: workers.TurnQuiet(ctx, st),
+	}
+	busy := collectBusyPanes(ctx, st)
 
 	res := ArchiveResult{DryRun: opts.DryRun}
 	for _, pane := range allPanes {
 		paneTurns := turnsByPane[pane.ID]
 		live, hasLive := liveByID[pane.ID]
-		if reason := skipArchiveReason(pane, paneTurns, live, hasLive, activeRunIDs, activeRunPanes, runningSvcPanes, keepPinned, includeShells, idleWindow, quiet, now); reason != "" {
+		if reason := skipArchiveReason(pane, paneTurns, live, hasLive, busy, rules); reason != "" {
 			res.Skipped = append(res.Skipped, SkippedPane{PaneID: pane.ID, Title: pane.Title(), Reason: reason})
 			continue
 		}
@@ -132,10 +142,14 @@ func ArchiveDone(ctx context.Context, st *store.Store, m mux.Backend, opts Archi
 		}
 		if !fresh && len(paneTurns) > 0 {
 			_, _ = workers.Summarize(ctx, st, workers.SummaryRequest{Scope: domain.SummaryScopePane, TargetID: pane.ID})
-			if updated, gerr := st.Get(ctx, pane.Ref()); gerr == nil {
-				pane = updated
-			}
 		}
+		// A summary can take most of a minute, for this pane or for one before it. Look again.
+		current, reason := recheckPane(ctx, st, m, pane.Ref(), rules)
+		if reason != "" {
+			res.Skipped = append(res.Skipped, SkippedPane{PaneID: pane.ID, Title: pane.Title(), Reason: reason})
+			continue
+		}
+		pane = current
 		patch := map[string]any{"archived": true, "archivedAt": now.UTC().Format(time.RFC3339), "runStatus": "archived"}
 		if sid != "" && strings.TrimSpace(pane.StringProp("sessionId")) == "" {
 			patch["sessionId"] = sid
@@ -168,31 +182,66 @@ func ArchiveDone(ctx context.Context, st *store.Store, m mux.Backend, opts Archi
 	return res, nil
 }
 
-func skipArchiveReason(
-	pane domain.Record, paneTurns []domain.Record, live mux.PaneInfo, hasLive bool,
-	activeRunIDs, activeRunPanes, runningSvcPanes map[string]bool,
-	keepPinned, includeShells bool, idleWindow, quiet time.Duration, now time.Time,
-) string {
+// archiveRules are the settings and the time of one run.
+type archiveRules struct {
+	keepPinned, includeShells bool
+	idleWindow, quiet         time.Duration
+	now                       time.Time
+}
+
+// busyPanes are the panes that other records still need.
+type busyPanes struct {
+	runIDs, runPanes, servicePanes, askingPanes map[string]bool
+}
+
+func collectBusyPanes(ctx context.Context, st *store.Store) busyPanes {
+	runIDs, runPanes := collectActivePipelineState(ctx, st)
+	return busyPanes{runIDs: runIDs, runPanes: runPanes, servicePanes: collectRunningServicePanes(ctx, st), askingPanes: collectAskingPanes(ctx, st)}
+}
+
+// recheckPane reads all that decides about a pane again, and says why it has to stay open now.
+func recheckPane(ctx context.Context, st *store.Store, m mux.Backend, ref domain.Ref, rules archiveRules) (domain.Record, string) {
+	pane, err := st.Get(ctx, ref)
+	if err != nil {
+		return domain.Record{}, "read_error: " + err.Error()
+	}
+	paneTurns, err := st.List(ctx, domain.Query{Kind: "turn", IncludeArchived: true, Filters: map[string]string{"paneId": ref.ID}})
+	if err != nil {
+		return domain.Record{}, "read_error: " + err.Error()
+	}
+	var live mux.PaneInfo
+	hasLive := false
+	if m != nil {
+		live, hasLive = m.Get(ref.ID)
+	}
+	return pane, skipArchiveReason(pane, paneTurns, live, hasLive, collectBusyPanes(ctx, st), rules)
+}
+
+func skipArchiveReason(pane domain.Record, paneTurns []domain.Record, live mux.PaneInfo, hasLive bool, busy busyPanes, rules archiveRules) string {
+	now, idleWindow := rules.now, rules.idleWindow
 	if pane.BoolProp("archived") || strings.EqualFold(pane.StringProp("runStatus"), "archived") {
 		return "already_archived"
 	}
 	if rs := strings.ToLower(strings.TrimSpace(pane.StringProp("runStatus"))); rs == "running" || rs == "needs_input" {
 		return "status_" + rs
 	}
-	if keepPinned && pane.BoolProp("pinned") {
+	if rules.keepPinned && pane.BoolProp("pinned") {
 		return "pinned"
 	}
-	if h := strings.TrimSpace(pane.StringProp("harness")); !includeShells && (h == "" || domain.IsShellHarness(h)) {
+	if h := strings.TrimSpace(pane.StringProp("harness")); !rules.includeShells && (h == "" || domain.IsShellHarness(h)) {
 		return "shell"
 	}
-	if activeRunPanes[pane.ID] || activeRunIDs[strings.TrimSpace(pane.StringProp("runId"))] {
+	if busy.runPanes[pane.ID] || busy.runIDs[strings.TrimSpace(pane.StringProp("runId"))] {
 		return "active_pipeline"
 	}
-	if runningSvcPanes[pane.ID] {
+	if busy.servicePanes[pane.ID] {
 		return "running_service"
 	}
+	if busy.askingPanes[pane.ID] {
+		return "waiting_for_answer"
+	}
 	for _, tr := range paneTurns {
-		if !domain.TurnIsOver(tr, now, quiet) {
+		if !domain.TurnIsOver(tr, now, rules.quiet) {
 			return "turn_not_over"
 		}
 		if domain.TurnWaitsForBackground(tr, now) {
@@ -266,6 +315,21 @@ func collectRunningServicePanes(ctx context.Context, st *store.Store) map[string
 	return panes
 }
 
+// collectAskingPanes are the panes whose agent asked the owner something that is still open. The
+// answer goes back to that pane.
+func collectAskingPanes(ctx context.Context, st *store.Store) map[string]bool {
+	panes := map[string]bool{}
+	for _, kind := range []string{"decision", "question"} {
+		asks, _ := st.List(ctx, domain.Query{Kind: kind})
+		for _, q := range asks {
+			if domain.NeedsAnswer(q) && q.StringProp("direction") != "from_user" {
+				addPaneRef(panes, q.StringProp("paneId"))
+			}
+		}
+	}
+	return panes
+}
+
 func collectRelatedPanes(ctx context.Context, st *store.Store, ref domain.Ref, edge string, out map[string]bool) {
 	rels, _ := st.Related(ctx, ref, edge)
 	for _, rel := range rels {
@@ -281,16 +345,6 @@ func collectRelatedPanes(ctx context.Context, st *store.Store, ref domain.Ref, e
 func addPaneRef(out map[string]bool, pid string) {
 	if pid = strings.TrimSpace(pid); pid != "" {
 		out[pid] = true
-	}
-}
-
-func syncNightlyScheduleTime(ctx context.Context, st *store.Store) {
-	if at, ok := workers.SettingString(ctx, st, "panes.nightly_archive_time"); ok && at != "" {
-		if _, valid := scheduler.NextDailyAt(at, time.Now()); valid {
-			if sc, err := st.Get(ctx, domain.Ref{Kind: "schedule", ID: "sched-nightly-pane-archive"}); err == nil && sc.StringProp("atTime") != at {
-				_, _ = st.SetProperty(ctx, sc.Ref(), "atTime", at)
-			}
-		}
 	}
 }
 

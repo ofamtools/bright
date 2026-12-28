@@ -793,7 +793,7 @@ func (a *App) showOutcome(actionID string, args map[string]any, res dispatch.Res
 		if rec, ok := res.Data.(domain.Record); ok && rec.Kind == "page" && rec.ID != "" {
 			a.openCustomPage(rec.ID)
 		} else {
-			a.openCustomPagesPicker()
+			a.openCustomPage(domain.FormatValue(res.Meta["pageId"])) // without one it opens the picker
 		}
 	} else if res.UIEffect == "record.show" {
 		if rec, ok := res.Data.(domain.Record); ok && !rec.Ref().IsZero() {

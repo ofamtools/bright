@@ -83,6 +83,9 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 			}
 			paneProps["runStatus"] = paneStatus
 		}
+		if hasExistingPane && existingPane.BoolProp("archived") {
+			paneProps["runStatus"] = "archived" // closing the pane makes its agent send a last event
+		}
 		if ev.Harness != "" && (!hasExistingPane || strings.TrimSpace(existingPane.StringProp("harness")) == "") {
 			paneProps["harness"] = ev.Harness
 		}

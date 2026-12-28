@@ -570,7 +570,7 @@ func persistScopeSummaryText(ctx context.Context, st *store.Store, cfg SummaryCo
 		}
 		_ = st.SaveSummaryCall(ctx, store.SummaryCall{TurnID: targetID, Result: store.SummaryByHand, At: time.Now()})
 	case domain.SummaryScopePane:
-		if paneSum := cmp.Or(domain.FormatAgentTurnSummary(outcome.out), strings.TrimSpace(outcome.out.Summary), sd.heuristic.Outline); paneSum != "" {
+		if paneSum := cmp.Or(domain.FormatAgentTurnSummary(outcome.out), strings.TrimSpace(outcome.out.Summary), sd.heuristic.Outline); paneSum != "" && !outcome.fallback { // after a failure the next run tries again
 			patch := map[string]any{"summarizedAt": time.Now().UTC().Format(time.RFC3339Nano)}
 			if existing, perr := st.Get(ctx, sd.targetRef); cfg.Mode != domain.SummaryModeHeuristic || perr != nil || strings.TrimSpace(existing.StringProp("summary")) == "" {
 				patch["summary"] = paneSum
@@ -610,11 +610,11 @@ func UpsertPaneSummaryReportHeuristic(ctx context.Context, st *store.Store, pane
 }
 
 func upsertPaneSummary(ctx context.Context, st *store.Store, paneID, mode string) (domain.Record, bool, error) {
-	if mode == "" && st != nil {
+	if mode == "" && st != nil && LoadSummaryConfig(ctx, st).Mode != domain.SummaryModeOff && !IsSummaryIgnored(ctx, st, domain.SummaryScopePane, paneID) {
 		if pane, err := st.Get(ctx, domain.Ref{Kind: "pane", ID: paneID}); err == nil {
-			latest := panesum.LatestReport(ListKind(ctx, st, "summary_report"), paneID)
-			if _, fresh := panesum.Fresh(pane, ListByPane(ctx, st, "turn", paneID), latest); fresh {
-				mode = domain.SummaryModeHeuristic
+			var kept *domain.Record
+			if kept, mode = panesum.Reuse(pane, ListByPane(ctx, st, "turn", paneID), panesum.LatestReport(ListKind(ctx, st, "summary_report"), paneID)); kept != nil {
+				return *kept, true, nil
 			}
 		}
 	}
