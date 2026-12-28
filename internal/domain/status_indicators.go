@@ -528,7 +528,7 @@ func DotIndicatorSpec(kind, glyph, colorToken, status string) IndicatorSpec {
 	if k == "" {
 		k = "record"
 	}
-	human := humanizeKind(k)
+	human := HumanKind(k)
 	tok := strings.TrimSpace(colorToken)
 	if st, ok := LookupStatusIndicator(status); ok {
 		tok = st.ColorToken
@@ -550,11 +550,14 @@ func DotIndicatorSpec(kind, glyph, colorToken, status string) IndicatorSpec {
 	}
 }
 
-func humanizeKind(kind string) string {
+// HumanKind is a noun kind as people read it: "Pipeline Run", "PR".
+func HumanKind(kind string) string {
 	parts := strings.Split(kind, "_")
 	for i, part := range parts {
 		runes := []rune(part)
-		if len(runes) > 0 {
+		if len(runes) == 2 {
+			parts[i] = strings.ToUpper(part)
+		} else if len(runes) > 0 {
 			runes[0] = unicode.ToUpper(runes[0])
 			parts[i] = string(runes)
 		}

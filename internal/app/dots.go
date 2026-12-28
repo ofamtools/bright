@@ -361,14 +361,7 @@ func (a *App) dotsForRecord(rec domain.Record) []domain.DotSpec {
 	if rec.Kind == "" || rec.ID == "" {
 		return nil
 	}
-	var ownerSchema domain.NounSchema
-	for _, sc := range a.ui.cachedSchemas() {
-		if sc.Kind == rec.Kind {
-			ownerSchema = sc
-			break
-		}
-	}
-	return a.dotCache.dots(a.lib.dataVersion(), a.livePanesSig(), newPageSnapshot(a), rec, ownerSchema, a.ui.dotProps(), a.ui.dotOrder())
+	return a.dotCache.dots(a.lib.dataVersion(), a.livePanesSig(), newPageSnapshot(a), rec, a.ui.schemaFor(rec.Kind), a.ui.dotProps(), a.ui.dotOrder())
 }
 
 func (a *App) syncFocusedDots() {
@@ -447,38 +440,10 @@ func (a *App) dotStripWithContainer(rec domain.Record, isSelected bool) ([]domai
 func (a *App) drawRecordDotStrip(x, y, maxW, maxRows int, rec domain.Record, isSelected bool, rowBG vt.Color, pal render.Palette, emptyHint string) int {
 	dots, opts, containerFocused := a.dotStripWithContainer(rec, isSelected)
 	opts.RowBG, opts.EmptyHint = rowBG, emptyHint
-	rows := dotstrip.Rows(dots, opts)
-	if opts.ErrMsg != "" || opts.Loading || (len(dots) == 0 && emptyHint != "") {
-		rows = 1
-	}
-	rows = min(maxRows, rows)
-	if rows <= 0 {
-		return 0
-	}
 	if containerFocused {
-		opts.RowBG = pal.FocusBg
-		for dy := range rows {
-			a.screen.FillRect(render.Rect{X: x, Y: y + dy, W: maxW, H: 1}, ' ', pal.Text, pal.FocusBg, 0)
-			if x > 0 {
-				a.screen.SetCell(x-1, y+dy, vt.Cell{Rune: '▌', FG: pal.Focus, BG: pal.FocusBg, Width: 1})
-			}
-		}
+		return dotstrip.DrawBar(a.screen, x, y, maxW, maxRows, dots, pal, opts)
 	}
-	if opts.ByType && rows > 1 {
-		drawn := dotstrip.Draw(a.screen, x, y, maxW, rows, dots, pal, opts)
-		if containerFocused {
-			const hint = "enter browse · esc leave"
-			if maxW > len(hint)+14 {
-				a.screen.DrawTruncated(x+maxW-len(hint), y, len(hint), hint, pal.Focus, pal.FocusBg, vt.AttrBold)
-			}
-		}
-		return drawn
-	}
-	endX := render.DrawDotStrip(a.screen, x, y, maxW, dots, pal, opts)
-	if containerFocused && endX+2 < x+maxW {
-		a.screen.DrawTruncated(endX+2, y, x+maxW-(endX+2), "enter browse · esc leave", pal.Focus, pal.FocusBg, vt.AttrBold)
-	}
-	return 1
+	return dotstrip.Draw(a.screen, x, y, maxW, maxRows, dots, pal, opts)
 }
 
 func (a *App) focusedDot() (domain.DotSpec, bool) { return a.dots.Focused() }

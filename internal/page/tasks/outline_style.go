@@ -6,7 +6,6 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
-	"bright/internal/page/dotstrip"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
@@ -99,12 +98,4 @@ func drawOutlineBadges(scr *render.Screen, bx, ry int, ownerRect render.Rect, t 
 		}
 		bx = endX + 1
 	}
-}
-
-func inlineDotRows(rec domain.Record, s page.Snapshot) int {
-	return dotstrip.RecordRows(rec, s)
-}
-
-func drawInlineDots(scr *render.Screen, x, y, w, rows int, rec domain.Record, bg vt.Color, pal render.Palette, s page.Snapshot) {
-	dotstrip.DrawRecord(scr, x, y, w, rows, rec, bg, pal, s)
 }

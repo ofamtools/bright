@@ -352,27 +352,10 @@ func (r row) draw(f Frame, x, y, right, bottom int, bg vt.Color) int {
 		}
 		opts := f.DotOptions
 		opts.RowBG, opts.EmptyHint = bg, ""
-		onBar := f.DotBar && f.FocusedDot == nil
-		if onBar {
-			opts.RowBG = pal.FocusBg
-			for dy := range stripRows {
-				scr.FillRect(render.Rect{X: x - 1, Y: y + dy, W: right - x + 1, H: 1}, ' ', pal.Text, pal.FocusBg, 0)
-				scr.SetCell(x-1, y+dy, vt.Cell{Rune: '▌', FG: pal.Focus, BG: pal.FocusBg, Width: 1})
-			}
-		}
-		if opts.ByType && stripRows > 1 {
-			dotstrip.Draw(scr, x, y, right-x, stripRows, f.Dots, pal, opts)
-			if onBar {
-				const hint = "enter browse · esc leave"
-				if right-x > len(hint)+16 {
-					scr.DrawTruncated(right-len(hint), y, len(hint), hint, pal.Focus, pal.FocusBg, vt.AttrBold)
-				}
-			}
+		if f.DotBar && f.FocusedDot == nil {
+			dotstrip.DrawBar(scr, x, y, right-x, stripRows, f.Dots, pal, opts)
 		} else {
-			end := render.DrawDotStrip(scr, x, y, right-x, f.Dots, pal, opts)
-			if onBar && end+2 < right {
-				scr.DrawTruncated(end+2, y, right-end-2, "enter browse · esc leave", pal.Focus, pal.FocusBg, vt.AttrBold)
-			}
+			dotstrip.Draw(scr, x, y, right-x, stripRows, f.Dots, pal, opts)
 		}
 		if hasDetail {
 			render.DrawDotDetail(scr, x, y+stripRows, right-x, *f.FocusedDot, pal, bg)

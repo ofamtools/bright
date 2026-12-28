@@ -6,6 +6,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/dotstrip"
 	"bright/internal/render"
 	"bright/internal/tui/value"
 )
@@ -128,7 +129,7 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 			p.drawEmptyList(c, r, r.Y+ol.total+1, views[activeView].label, s)
 		}
 		if fr.dots.H > 0 {
-			drawInlineDots(c.Screen, fr.dots.X+2, fr.dots.Y, fr.dots.W-3, fr.dots.H, focused, pal.Bg, pal, s)
+			dotstrip.DrawRecord(c.Screen, fr.dots.X+2, fr.dots.Y, fr.dots.W-3, fr.dots.H, focused, pal.Bg, pal, s)
 		}
 	}
 	if fr.hasHub && fr.overlay {

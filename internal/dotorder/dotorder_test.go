@@ -30,7 +30,7 @@ func TestSortKeepsPropertyLinksInFront(t *testing.T) {
 		FewestFirst: {"t9 p1 c1 c2 t1 h1", "t9 t1 p1 c1 c2 h1"},
 		ByKind:      {"t9 c1 c2 p1 t1 h1", "t9 t1 c1 c2 p1 h1"},
 	} {
-		dots := []domain.DotSpec{dot("task", "t9"), dot("harness", "h1"), dot("context", "c2"), dot("task", "t1"), dot("context", "c1"), dot("pr", "p1")}
+		dots := []domain.DotSpec{dot("task", "t9"), dot("context", "c1"), dot("context", "c2"), dot("pr", "p1"), dot("task", "t1"), dot("harness", "h1")}
 		ids := func(dots []domain.DotSpec) string {
 			var out []string
 			for _, d := range dots {

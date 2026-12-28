@@ -3,6 +3,8 @@
 package dotorder
 
 import (
+	"cmp"
+	"slices"
 	"strings"
 
 	"bright/internal/domain"
@@ -40,10 +42,23 @@ func ParseOrder(raw string) Order {
 	return FewestFirst
 }
 
-// Sort puts dots, the dots of owner, in order. The property links at the front stay where
-// ui.dot_props (propNames) puts them.
+// Sort puts dots, the dots of owner, in order. They come as domain.BuildDotSpecs lists them,
+// which is ByKind. The property links at the front stay where ui.dot_props (propNames) puts
+// them, and metadata hubs stay last.
 func Sort(dots []domain.DotSpec, owner domain.Record, schema domain.NounSchema, propNames []string, order Order) {
-	domain.SortDots(dots, leadingProperties(dots, owner, schema, propNames), order == FewestFirst)
+	if order != FewestFirst {
+		return
+	}
+	counts := map[string]int{}
+	for _, d := range dots {
+		counts[d.Kind]++
+	}
+	slices.SortStableFunc(dots[leadingProperties(dots, owner, schema, propNames):], func(a, b domain.DotSpec) int {
+		return cmp.Or(
+			cmp.Compare(domain.HubRank(a.Kind)/2, domain.HubRank(b.Kind)/2),
+			cmp.Compare(counts[a.Kind], counts[b.Kind]),
+		)
+	})
 }
 
 // leadingProperties counts the dots at the front that are property links of owner. It counts

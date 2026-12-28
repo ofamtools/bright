@@ -108,7 +108,7 @@ func Draw(s *render.Screen, x, y, maxW, maxRows int, dots []domain.DotSpec, pal 
 	}
 	labelW := 0
 	for _, g := range groups[gStart:gEnd] {
-		labelW = max(labelW, runewidth.StringWidth(render.DotKindLabel(g.Kind)))
+		labelW = max(labelW, runewidth.StringWidth(domain.HumanKind(g.Kind)))
 	}
 	labelW = min(labelW, 12, max(4, maxW/3))
 	showLabel := maxW >= 10 && maxW-labelW-gap >= minDotsW
@@ -132,7 +132,7 @@ func Draw(s *render.Screen, x, y, maxW, maxRows int, dots []domain.DotSpec, pal 
 			if localFocus >= 0 && !opts.Muted {
 				lblFG, lblAttr = pal.Text, vt.AttrBold
 			}
-			s.DrawTruncated(x, rowY, labelW, render.DotKindLabel(g.Kind), lblFG, opts.RowBG, lblAttr)
+			s.DrawTruncated(x, rowY, labelW, domain.HumanKind(g.Kind), lblFG, opts.RowBG, lblAttr)
 			dotsX = x + labelW + gap
 		}
 		rowOpts := opts
@@ -148,6 +148,35 @@ func Draw(s *render.Screen, x, y, maxW, maxRows int, dots []domain.DotSpec, pal 
 		drawn++
 	}
 	return drawn
+}
+
+// DrawBar draws the strip as Draw does, on the bar that shows that the strip as a whole has the focus.
+func DrawBar(s *render.Screen, x, y, maxW, maxRows int, dots []domain.DotSpec, pal render.Palette, opts render.DotRenderOptions) int {
+	const hint = "enter browse · esc leave"
+	rows := Rows(dots, opts)
+	if opts.ErrMsg != "" || (len(dots) == 0 && opts.EmptyHint != "") {
+		rows = 1
+	}
+	rows = min(maxRows, rows)
+	opts.RowBG = pal.FocusBg
+	for dy := range rows {
+		s.FillRect(render.Rect{X: x, Y: y + dy, W: maxW, H: 1}, ' ', pal.Text, pal.FocusBg, 0)
+		if x > 0 {
+			s.SetCell(x-1, y+dy, vt.Cell{Rune: '▌', FG: pal.Focus, BG: pal.FocusBg, Width: 1})
+		}
+	}
+	if rows > 1 {
+		if hintW := runewidth.StringWidth(hint); maxW > hintW+16 {
+			defer s.DrawTruncated(x+maxW-hintW, y, hintW, hint, pal.Focus, pal.FocusBg, vt.AttrBold)
+		}
+		return Draw(s, x, y, maxW, rows, dots, pal, opts)
+	}
+	if rows == 1 {
+		if end := render.DrawDotStrip(s, x, y, maxW, dots, pal, opts); end+2 < x+maxW {
+			s.DrawTruncated(end+2, y, x+maxW-(end+2), hint, pal.Focus, pal.FocusBg, vt.AttrBold)
+		}
+	}
+	return max(0, rows)
 }
 
 // RecordRows reports how many vertical lines a record's inline dot strip needs:

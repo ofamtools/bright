@@ -10,6 +10,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/declarative"
+	"bright/internal/page/dotstrip"
 	"bright/internal/page/refpill"
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
@@ -194,7 +195,7 @@ func (p *Page) paintRow(name string, ol outline, row shownRow, at declarative.Pl
 		}
 	case "dots":
 		if row.laid.dotRows > 0 && row.dots == row.laid.dotRows {
-			drawInlineDots(scr, r.X+2, r.Y, r.W-3, row.laid.dotRows, t, pal.Bg, pal, s)
+			dotstrip.DrawRecord(scr, r.X+2, r.Y, r.W-3, row.laid.dotRows, t, pal.Bg, pal, s)
 		}
 	case "hit":
 		scope := "page"

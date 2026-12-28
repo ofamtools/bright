@@ -8,6 +8,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/declarative"
+	"bright/internal/page/dotstrip"
 	"bright/internal/page/refpill"
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
@@ -34,6 +35,7 @@ type hubLayout struct {
 	bottom      int
 	dotsY       int
 	dotRows     int
+	dotRule     bool // a rule stands above the dots
 	hasDivider  bool
 	filterBar   bool
 	pager       bool
@@ -101,13 +103,16 @@ func (p *Page) hubMetrics(r render.Rect, t domain.Record, pages int, s page.Snap
 	if lay.bottom <= lay.listY {
 		return lay, false
 	}
-	dotRows := inlineDotRows(t, s)
-	lay.dotsY = lay.bottom
+	dotRows := dotstrip.RecordRows(t, s)
 	// The strip gets shorter when there is little room, so that the list keeps its rows.
 	if room := lay.bottom - lay.listY - 4; dotRows > 0 && room > 0 {
 		lay.dotRows = min(dotRows, room)
 		lay.dotsY = lay.bottom - lay.dotRows
-		lay.bottom = lay.dotsY - 1
+		// Rows by type start with their names, so they take the place of the rule and not of the list.
+		lay.bottom = lay.dotsY
+		if lay.dotRule = dotstrip.Rows(s.Dots(t)) < 2; lay.dotRule {
+			lay.bottom--
+		}
 	}
 	// The rule also underlines the open tab, so it goes last when there is little room.
 	least := 4
@@ -181,10 +186,7 @@ func (p *Page) drawHub(c page.Canvas, r render.Rect, t domain.Record, groups hub
 		if y := lay.composer.ruleRow(); y >= 0 {
 			cards.drawBadge(c, maxX, y, start, drawn)
 		}
-		if lay.dotRows > 0 {
-			c.Screen.DrawHLine(x, lay.dotsY-1, w, pal.Border, pal.Bg)
-			drawInlineDots(c.Screen, x, lay.dotsY, w, lay.dotRows, t, pal.Bg, pal, s)
-		}
+		drawHubDots(c, lay, t, s)
 		return
 	}
 
@@ -211,10 +213,15 @@ func (p *Page) drawHub(c page.Canvas, r render.Rect, t domain.Record, groups hub
 	} else if y := lay.composer.ruleRow(); y >= 0 {
 		list.drawBadge(c, maxX, y, start, drawn)
 	}
-	if lay.dotRows > 0 {
-		c.Screen.DrawHLine(x, lay.dotsY-1, w, pal.Border, pal.Bg)
-		drawInlineDots(c.Screen, x, lay.dotsY, w, lay.dotRows, t, pal.Bg, pal, s)
+	drawHubDots(c, lay, t, s)
+}
+
+// drawHubDots draws the dots of the task below the list.
+func drawHubDots(c page.Canvas, lay hubLayout, t domain.Record, s page.Snapshot) {
+	if lay.dotRule {
+		c.Screen.DrawHLine(lay.x, lay.dotsY-1, lay.w, c.Palette.Border, c.Palette.Bg)
 	}
+	dotstrip.DrawRecord(c.Screen, lay.x, lay.dotsY, lay.w, lay.dotRows, t, c.Palette.Bg, c.Palette, s)
 }
 
 // drawHubList draws the lines from start on in area, with the inset below the focused row, and returns how

@@ -7,6 +7,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/dotstrip"
 	"bright/internal/page/refpill"
 	"bright/internal/render"
 	"bright/internal/view"
@@ -142,7 +143,7 @@ func (p *Page) frameOf(area render.Rect, focused domain.Record, s page.Snapshot)
 		f.list.Y++
 		f.list.H--
 	}
-	if rows := inlineDotRows(focused, s); !f.hasHub && focused.ID != "" && rows > 0 && f.list.H > 4 {
+	if rows := dotstrip.RecordRows(focused, s); !f.hasHub && focused.ID != "" && rows > 0 && f.list.H > 4 {
 		rows = min(rows, f.list.H-4) // the list keeps four rows
 		f.list.H -= rows
 		f.dots = render.Rect{X: f.list.X, Y: f.list.Y + f.list.H, W: f.list.W, H: rows}

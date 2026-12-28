@@ -175,8 +175,7 @@ func ParseDotProps(raw string) []string {
 	return names
 }
 
-// BuildDotSpecs projects property links first, then remaining direct neighbors ordered
-// from fewest to most of each type (least qty first) while keeping metadata hubs last.
+// BuildDotSpecs projects property links first, then remaining direct neighbors.
 func BuildDotSpecs(owner Record, propNames []string, rels []Relation, lookup func(Ref) (Record, bool), schemaOf func(string) (NounSchema, bool)) []DotSpec {
 	dots := []DotSpec{}
 	seen := map[Ref]bool{owner.Ref(): true}
@@ -215,25 +214,13 @@ func BuildDotSpecs(owner Record, propNames []string, rels []Relation, lookup fun
 			add(rel.From, rel.Edge)
 		}
 	}
-	SortDots(dots, n, true)
-	return dots
-}
-
-// SortDots sorts the dots after the first pinned ones by kind, with metadata hubs last. With
-// fewestFirst the kinds that have fewer dots come first.
-func SortDots(dots []DotSpec, pinned int, fewestFirst bool) {
-	counts := map[string]int{}
-	for i := 0; fewestFirst && i < len(dots); i++ {
-		counts[dots[i].Kind]++
-	}
-	slices.SortFunc(dots[pinned:], func(a, b DotSpec) int {
+	slices.SortFunc(dots[n:], func(a, b DotSpec) int {
 		return cmp.Or(
-			cmp.Compare(HubRank(a.Kind)/2, HubRank(b.Kind)/2),
-			cmp.Compare(counts[a.Kind], counts[b.Kind]),
 			cmp.Compare(HubRank(a.Kind), HubRank(b.Kind)),
 			cmp.Compare(a.Kind, b.Kind),
 			cmp.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)),
 			cmp.Compare(a.Ref.ID, b.Ref.ID),
 		)
 	})
+	return dots
 }

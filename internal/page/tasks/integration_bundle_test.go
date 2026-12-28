@@ -7,6 +7,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/dotstrip"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
@@ -772,7 +773,7 @@ func TestDotsOfATaskGetShorterWithLittleRoom(t *testing.T) {
 		base := newFakeSnap()
 		base.records["task"] = []domain.Record{task}
 		s := byTypeSnap{base, holder}
-		full := inlineDotRows(task, s)
+		full := dotstrip.RecordRows(task, s)
 		fullSpec, _ := Specs()
 		p := fullSpec.New().(*Page)
 		shorter := 0
@@ -783,6 +784,9 @@ func TestDotsOfATaskGetShorterWithLittleRoom(t *testing.T) {
 			}
 			if want := min(full, lay.composer.above()-lay.tabY-1-4); lay.dotRows != want {
 				t.Errorf("hub of %d rows: %d rows of dots, want %d", h, lay.dotRows, want)
+			}
+			if lay.dotRule || lay.bottom != lay.dotsY {
+				t.Errorf("hub of %d rows: rows by type take a line of the list for a rule", h)
 			}
 			if lay.dotRows < full {
 				shorter++
@@ -810,7 +814,7 @@ func TestScrolledCardShowsOnlyItsOwnFocusedDot(t *testing.T) {
 	turn := rec("turn", "tr1", nil)
 	for holder, want := range map[domain.Ref]bool{turn.Ref(): true, {Kind: "task", ID: "t1"}: false} {
 		s := byTypeSnap{newFakeSnap(), holder}
-		it := threadCardItem{card: threadCard{rep: turn, turns: []domain.Record{turn}}, cardH: 4, dotRows: inlineDotRows(turn, s)}
+		it := threadCardItem{card: threadCard{rep: turn, turns: []domain.Record{turn}}, cardH: 4, dotRows: dotstrip.RecordRows(turn, s)}
 		it.bottom = it.cardH + it.dotRows
 		scr, pal := render.NewScreen(60, 10), render.DefaultPalette()
 		scr.BeginFrame(pal.Bg)
