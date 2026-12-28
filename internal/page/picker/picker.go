@@ -9,6 +9,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/list"
+	"bright/internal/page/picker/crud"
 	"bright/internal/render"
 	"bright/internal/textedit"
 )
@@ -27,6 +28,9 @@ type Ask struct {
 	Reload              func() []Item // the current rows, for Refresh
 	KeepOpen            bool          // shell leaves the picker open when an item is picked
 	PickerID, StartMode string        // its picker record, and how that one starts
+	TargetKind          string        // the noun whose records are picked
+	AllowCreate         bool          // n and a badge open the form of a new one
+	AllowEdit           bool          // e and a badge open the form of the focused one
 }
 
 // RowKey is an extra NORMAL mode key of one list. It answers with RowKeyed and leaves the
@@ -44,6 +48,10 @@ type (
 		Item Item
 		Name string
 	}
+	// CreateRecord and EditRecord ask the shell for a record form on top of the list.
+	CreateRecord = crud.Create
+	EditRecord   = crud.Edit
+
 	Back   struct{}
 	Closed struct{}
 	Create struct {
@@ -83,6 +91,14 @@ type Page struct {
 	enterLabel          string
 	reload              func() []Item
 	pickerID, startMode string
+	crud                crud.Options
+}
+
+func rowKeyNames(rowKeys []RowKey) (names []string) {
+	for _, k := range rowKeys {
+		names = append(names, k.Key)
+	}
+	return names
 }
 
 func Spec(ask Ask) page.Spec {
@@ -102,6 +118,7 @@ func Spec(ask Ask) page.Spec {
 				enterLabel:  ask.EnterLabel,
 				reload:      ask.Reload,
 				pickerID:    ask.PickerID, startMode: ask.StartMode,
+				crud: crud.For(ask.TargetKind, ask.AllowCreate, ask.AllowEdit, rowKeyNames(ask.RowKeys)),
 			}
 		},
 		Keys: keys(ask.RowKeys),
@@ -110,14 +127,14 @@ func Spec(ask Ask) page.Spec {
 
 func keys(rowKeys []RowKey) []page.Key {
 	cmd := func(name string) page.Command { return page.Command{Name: name} }
-	rows := []page.Key{
+	rows := append(crud.Keys(), []page.Key{
 		{Name: "esc", Mode: "insert", Intent: cmd("normal")},
 		{Name: "enter", Mode: "insert", Intent: cmd("normal")}, // it never picks while the filter is typed
 		{Name: "enter", Mode: "normal", Intent: cmd("confirm")},
 		{Name: "esc", Mode: "normal", Intent: cmd("close")},
 		{Name: "q", Mode: "normal", Intent: cmd("close")},
 		{Name: "n", Mode: "normal", When: "canCreate", Intent: cmd("create")},
-	}
+	}...)
 	for _, mode := range []string{"insert", "normal"} {
 		rows = append(rows,
 			page.Key{Name: "ctrl+s", Mode: mode, When: "canCreate", Intent: cmd("create")},
@@ -192,6 +209,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	if len(p.createKinds) > 0 {
 		extra["canCreate"] = "true"
 	}
+	p.crud.Facts(extra, p.createKinds, p.currentID(s))
 	vt, vb := p.rows.ViewRange(len(items))
 	return page.Facts{
 		Editing:  p.insert,
@@ -252,6 +270,9 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		p.rows.Select(in.Index, n)
 		p.settleViewport(n)
 	case page.Click:
+		if in.Kind == crud.NewZone || in.Kind == crud.EditZone {
+			return p.command(in.Kind, s)
+		}
 		if in.Kind == "item" {
 			n := len(p.filtered(s))
 			if in.Index >= 0 && in.Index < n {
@@ -316,6 +337,11 @@ func (p *Page) current(s page.Snapshot) (Item, bool) {
 	return items[p.rows.At(len(items))], true
 }
 
+func (p *Page) currentID(s page.Snapshot) string {
+	it, _ := p.current(s)
+	return it.ID
+}
+
 func (p *Page) refresh(s page.Snapshot) {
 	if p.reload == nil {
 		return
@@ -344,6 +370,8 @@ func (p *Page) refresh(s page.Snapshot) {
 
 func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 	switch name {
+	default:
+		return p.crud.Do(name, p.createKinds, p.buf.String(), p.currentID(s))
 	case "normal":
 		p.insert = false
 		p.buf.ClampNormal()

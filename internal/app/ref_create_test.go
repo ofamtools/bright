@@ -11,6 +11,7 @@ import (
 	"bright/internal/keymap"
 	"bright/internal/mux"
 	"bright/internal/page"
+	"bright/internal/page/picker/flow"
 	"bright/internal/pipeline"
 	"bright/internal/store"
 )
@@ -91,6 +92,12 @@ func TestRefPickersCreateAndAssignAcrossSurfaces(t *testing.T) {
 	if err != nil || createdTask.Title() != "Ship Auth Flow" {
 		t.Fatalf("expected created task 'Ship Auth Flow', got rec=%+v err=%v", createdTask, err)
 	}
+
+	// With ui.picker_inline_crud on, n opens the whole form instead (unified_picker_form_test.go).
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: flow.Setting}, "value", false); err != nil {
+		t.Fatalf("picker inline crud off: %v", err)
+	}
+	a.reloadCache()
 
 	// 2. pane.assign_task: n (Normal mode) with empty filter opens title prompt, then creates & assigns
 	a.executeActionForTarget("pane.assign_task", nil, updatedPane, true)
