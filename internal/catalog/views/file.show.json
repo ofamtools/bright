@@ -4,7 +4,7 @@
   "noun": "file",
   "shape": "show",
   "nounDefault": true,
-  "description": "A tracked file: basename, extension, full path, dirname, live preview, linked records, and all properties.",
+  "description": "A tracked file: basename, extension, full path, dirname, action badges, live preview, linked records, and all properties.",
   "layout": { "show": "stack", "parts": [
     { "name": "head", "show": "line", "style": { "gap": 2 }, "parts": [
       { "name": "noun", "show": "badge", "text": "{icon|@icon} {kind}", "style": { "color": "{color|@color}", "bold": true, "upper": true } },
@@ -20,8 +20,17 @@
       { "name": "size", "show": "text", "when": "size", "text": "{size}", "style": { "color": "muted" } },
       { "name": "mode", "show": "text", "when": "mode", "text": "{mode}", "style": { "color": "muted" } }
     ]},
-    { "name": "keys", "show": "line", "style": { "gap": 2 }, "parts": [
+    { "name": "keys", "show": "line", "when": "!{@actionBadges}", "style": { "gap": 2 }, "parts": [
       { "name": "hints", "show": "text", "text": "O open in OS · r reveal · Y copy path · D copy dir · B copy base · e edit · g r relate", "style": { "color": "muted" } }
+    ]},
+    { "name": "actions", "show": "line", "when": "{@actionBadges}", "style": { "gap": 1 }, "parts": [
+      { "name": "editFile", "show": "button", "when": "path", "text": "i Edit File", "on": { "enter": { "action": "file.edit", "args": { "path": "$path" } } }, "style": { "color": "emerald" } },
+      { "name": "openOS", "show": "button", "when": "path", "text": "O Open OS", "on": { "enter": { "action": "file.open_os", "args": { "path": "$path" } } }, "style": { "color": "cyan" } },
+      { "name": "revealOS", "show": "button", "when": "path", "text": "r Reveal", "on": { "enter": { "action": "file.reveal", "args": { "path": "$path" } } }, "style": { "color": "teal" } },
+      { "name": "copyPath", "show": "button", "when": "path", "text": "Y Copy Path", "on": { "enter": { "action": "file.copy_path", "args": { "path": "$path" } } }, "style": { "color": "amber" } },
+      { "name": "editRecord", "show": "button", "text": "e Props", "on": { "enter": "record.set" }, "style": { "color": "blue" } },
+      { "name": "relate", "show": "button", "text": "g r Relate", "on": { "enter": "relation.add" }, "style": { "color": "violet" } },
+      { "name": "moreActions", "show": "button", "text": "; Actions…", "on": { "enter": "ui.actions.open" }, "style": { "color": "muted" } }
     ]},
     { "name": "dots", "show": "dots" },
     { "name": "content", "show": "section", "text": "CONTENT", "style": { "color": "cyan" }, "when": "content", "parts": [

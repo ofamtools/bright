@@ -1,4 +1,5 @@
-package view
+// Package nearest finds the names that are closest to a mistyped one, for error messages.
+package nearest
 
 import (
 	"cmp"
@@ -7,8 +8,8 @@ import (
 	"strings"
 )
 
-// nearest sorts names by how close they are to one that is not among them.
-func nearest(name string, names []string) []string {
+// sorted orders names by how close they are to one that is not among them.
+func sorted(name string, names []string) []string {
 	out := slices.Clone(names)
 	slices.Sort(out)
 	out = slices.Compact(out)
@@ -26,10 +27,10 @@ func nearest(name string, names []string) []string {
 	return out
 }
 
-// possible is the end of an error message: what there is, the closest names first.
-func possible(name string, names []string) string {
+// Possible is the end of an error message: what there is, the closest names first.
+func Possible(name string, names []string) string {
 	const most = 14
-	list := nearest(name, names)
+	list := sorted(name, names)
 	if len(list) == 0 {
 		return "There are none."
 	}

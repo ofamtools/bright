@@ -1,4 +1,15 @@
 [
+{"version":"v0.3.189","since":"v0.3.188",
+"keys":[
+{"what":"new","now":{"id":"spec.checklist.new_modal","title":"quick checklist","action":"checklist.new_modal","key":"alt+c","mode":"normal"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.action_badges","title":"Action Badges on Record Views","value":true}}
+,{"what":"new","now":{"id":"ui.checklist_modal_auto_insert","title":"Checklist Modal Auto-Insert","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"checklist.new_modal","title":"New quick checklist modal","key":"alt+c"}}
+]},
 {"version":"v0.3.188","since":"v0.3.187",
 "keys":[
 {"what":"new","now":{"id":"bind.cycle.card_back","title":"flip card","action":"ui.card.flip","key":"t F","mode":"normal"}}

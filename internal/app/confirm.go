@@ -43,15 +43,13 @@ func (a *App) confirmOrRunAction(actionID string, args map[string]any) {
 			return
 		}
 	}
-	if ok && sp.ID == "pane.archive_idle" {
-		if domain.Truthy(args["dryRun"]) {
-			a.runAction(actionID, args)
-			return
-		}
-		if sel, err := cleanup.SelectIdlePanes(context.Background(), a.store, a.mux, args); err == nil && len(sel.Eligible) == 0 {
-			a.ui.setStatus(cleanup.NoIdlePanesMessage(sel), false)
-			return
-		}
+	if ok && sp.ID == "pane.archive_idle" && domain.Truthy(args["dryRun"]) {
+		a.runAction(actionID, args)
+		return
+	}
+	if ok && sp.ID == "pane.archive_idle" && cleanup.NothingIdle(context.Background(), a.store, a.mux, args) {
+		a.ui.setStatus(cleanup.NoIdlePanesMessage, false)
+		return
 	}
 	if ok && sp.Destructive && a.ui.settingBool("ui.confirm_destructive", true) {
 		a.openConfirmForAction(sp, args)
@@ -59,7 +57,7 @@ func (a *App) confirmOrRunAction(actionID string, args map[string]any) {
 	}
 	returnModal := a.ui.currentOverlay()
 	a.runAction(actionID, args)
-	if ok && sp.Destructive && (returnModal == overlayTasks || returnModal == overlayToday) && a.ui.currentOverlay() == returnModal {
+	if ok && sp.Destructive && (returnModal == overlayTasks || returnModal == overlayToday || returnModal == overlayChecklist) && a.ui.currentOverlay() == returnModal {
 		a.refreshCacheIfNeeded()
 		if f, has := a.modalFacts(returnModal); has && !f.Editing {
 			a.tellModal(returnModal, page.Select{Index: f.Cursor.At})
@@ -69,7 +67,7 @@ func (a *App) confirmOrRunAction(actionID string, args map[string]any) {
 
 func (a *App) openConfirmForAction(sp catalog.ActionSpec, args map[string]any) {
 	returnModal := a.ui.currentOverlay()
-	keepTaskModal := returnModal == overlayTasks || returnModal == overlayToday
+	keepTaskModal := returnModal == overlayTasks || returnModal == overlayToday || returnModal == overlayChecklist
 	targetKind, targetID := a.confirmTargetRef(sp, args)
 	opts := a.confirmOptions(sp, args, targetKind, targetID)
 	argsCopy := map[string]any{}
@@ -181,8 +179,7 @@ func (a *App) confirmOptions(sp catalog.ActionSpec, args map[string]any, targetK
 		targetColor = "teal"
 		targetLabel, targetMeta, body = a.ui.laneArchiveConfirmSummary(args)
 	case "pane.archive_idle":
-		title, badge, confirmLabel = "Archive Idle Panes", "ARCHIVE", "Archive Idle"
-		targetIcon, targetColor = "▸", "cyan"
+		title, badge, confirmLabel, targetIcon, targetColor = "Archive Idle Panes", "ARCHIVE", "Archive Idle", "▸", "cyan"
 		sel, _ := cleanup.SelectIdlePanes(context.Background(), a.store, a.mux, args)
 		targetLabel, targetMeta, body = cleanup.PaneArchiveConfirmSummary(sel)
 	}

@@ -1,5 +1,12 @@
 {
   "settings": {
+    "ui.checklist_modal_auto_insert": {
+      "category": "ui",
+      "description": "Start typing immediately in insert mode when opening a new quick checklist modal.",
+      "title": "Checklist Modal Auto-Insert",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.checklists_done_bottom": {
       "category": "ui",
       "description": "Group fully completed root checklist trees into a separated Done section at the bottom.",

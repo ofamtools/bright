@@ -55,9 +55,7 @@ func init() {
 	add((*Dispatcher).dispatchSystem, "system.status", "system.list", "system.history_steps", "system.stop", "system.free", "system.trim", "system.allow", "system.revoke")
 	add((*Dispatcher).dispatchAudio, "audio.status", "audio.devices", "audio.set_output", "audio.set_input", "audio.volume", "audio.mute", "media.list", "media.control", "dictation.open", "dictation.status", "dictation.save", "dictation.route", "dictation.transcribe")
 	add((*Dispatcher).dispatchHelper, "helper.list", "helper.show", "helper.stop")
-	add(func(d *Dispatcher, ctx context.Context, _ string, _ map[string]any) (Result, error) {
-		return d.dispatchBindingGaps(ctx)
-	}, "binding.gaps")
+	add((*Dispatcher).dispatchBindingGaps, "binding.gaps")
 	add((*Dispatcher).dispatchOffLimits, "offlimits.list", "offlimits.add", "offlimits.remove", "record.toggle_off_limits")
 	add((*Dispatcher).dispatchConnector, "runlayer.find", "runlayer.run", "connector.sync", "slack.send_reply")
 	add((*Dispatcher).dispatchChange, "change.check", "change.mark")

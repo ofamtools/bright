@@ -20,9 +20,7 @@ import (
 func (a *App) openDiffPage(cs domain.ChangeSet) {
 	a.pushNavHistory()
 	a.ui.standOn(pageDiff)
-	if a.ui.tasksModalOpen() {
-		a.closeTasksModal()
-	}
+	a.closeInlineModal()
 	a.tellShown(page.ShowChange{Change: cs})
 }
 

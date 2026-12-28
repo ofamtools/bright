@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
@@ -147,7 +148,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		a.onPlaces(actionID, args, rec)
 		return
 
-	case "view.open":
+	case "view.open", "checklist.new_modal":
 		args = staticArgs // not the focused record: it is about what draws that
 
 	case "view.use":
@@ -518,14 +519,11 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		}
 
 	case "checklist.consolidate_whitespace":
-		if strings.TrimSpace(domain.FormatValue(args["checklistId"])) == "" {
-			if f, has := a.hostedFacts(); has {
-				if cid := strings.TrimSpace(f.Extra["checklistId"]); cid != "" {
-					args["checklistId"] = cid
-				}
-			}
+		f, _ := a.hostedFacts()
+		if a.ui.checklistModalOpen() { // the checklist in front, not the one of the page below
+			f, _ = a.modalFacts(overlayChecklist)
 		}
-
+		args["checklistId"] = cmp.Or(strings.TrimSpace(domain.FormatValue(args["checklistId"])), f.Extra["checklistId"])
 	case "pane.copy_mode":
 		pid := strings.TrimSpace(domain.FormatValue(args["id"]))
 		a.openCopyMode(pid, a.ui.inTerminal(), a.ui.showsOverlay(overlayCard))
@@ -768,10 +766,8 @@ func (a *App) showOutcome(actionID string, args map[string]any, res dispatch.Res
 		return err
 	}
 	if actionID == "record.delete" || actionID == "pane.stop" || actionID == "pane.archive_idle" {
-		if id, ok := args["id"].(string); ok && id == a.composer.Target() {
-			a.composer.SetTarget("")
-		}
-		if out, ok := res.Done.(cleanup.PaneArchiveOutcome); ok && out.Archived(a.composer.Target()) {
+		out, _ := res.Done.(cleanup.PaneArchiveOutcome)
+		if target := a.composer.Target(); args["id"] == target || out.Archived(target) {
 			a.composer.SetTarget("")
 		}
 		a.tell(pageAgents, agents.Pane(clampIdx(a.agentPane(), len(a.mux.List()))))

@@ -110,9 +110,13 @@ func SelectIdlePanes(ctx context.Context, st *store.Store, m mux.Backend, args m
 	return sel, nil
 }
 
-// NoIdlePanesMessage returns a friendly message when zero idle panes match.
-func NoIdlePanesMessage(sel IdlePaneSelection) string {
-	return "No idle panes to archive"
+// NoIdlePanesMessage is what the action says when zero idle panes match.
+const NoIdlePanesMessage = "No idle panes to archive"
+
+// NothingIdle is true when the panes could be read and none of them would be archived.
+func NothingIdle(ctx context.Context, st *store.Store, m mux.Backend, args map[string]any) bool {
+	sel, err := SelectIdlePanes(ctx, st, m, args)
+	return err == nil && len(sel.Eligible) == 0
 }
 
 // PaneArchiveConfirmSummary formats the confirmation modal summary for idle pane archiving.
@@ -148,7 +152,7 @@ func ArchiveIdlePanes(ctx context.Context, st *store.Store, m mux.Backend, args 
 	}
 	out := PaneArchiveOutcome{SkippedActive: sel.SkippedActive, SkippedProtected: sel.SkippedProtected, Window: sel.Window, DryRun: dryRun}
 	if len(sel.Eligible) == 0 {
-		return NoIdlePanesMessage(sel), out, nil
+		return NoIdlePanesMessage, out, nil
 	}
 	panes := sel.Eligible
 	if !dryRun {

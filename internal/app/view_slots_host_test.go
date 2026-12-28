@@ -84,9 +84,9 @@ func TestTheViewOfWhatIsInFront(t *testing.T) {
 		press(a, string(r))
 	}
 	press(a, "enter")
-	wants(t, frame(a), []string{"/ projectId.title  2 of ", "projectId.title"}, "SUBTASKS (")
+	wants(t, frame(a), []string{"/ projectId.title  2 of ", "projectId.title"}, "Cycle Status")
 	press(a, "esc")
-	wants(t, frame(a), []string{"SUBTASKS ("}, "esc shows all")
+	wants(t, frame(a), []string{"Cycle Status"}, "esc shows all")
 	press(a, "enter")
 	wants(t, frame(a), []string{"task.show · project"})
 	press(a, "esc", "esc")

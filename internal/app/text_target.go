@@ -138,10 +138,14 @@ func (a *App) activeTextTarget(allowModalNormal bool) (textTarget, bool) {
 		return textTarget{}, false
 	}
 
-	// 6. Tasks modal inline editor
-	if a.ui.tasksModalOpen() {
-		if f, ok := a.modalFacts(overlayTasks); ok && f.Editing {
-			return a.modalEditTarget(overlayTasks, "tasks_modal", true), true
+	// 6. Tasks / Checklist modal inline editor
+	if kind := a.ui.inlineModal(); kind != overlayNone {
+		if f, ok := a.modalFacts(kind); ok && f.Editing {
+			name := "tasks_modal"
+			if kind == overlayChecklist {
+				name = "checklist_modal"
+			}
+			return a.modalEditTarget(kind, name, true), true
 		}
 		return textTarget{}, false
 	}
