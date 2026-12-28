@@ -9,6 +9,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/bypane/worklinks"
 	"bright/internal/page/refpill"
 	"bright/internal/page/talk"
 	"bright/internal/view"
@@ -54,7 +55,7 @@ type badge struct {
 type detail struct {
 	row          paneRow
 	found        bool
-	tasks, lanes []workItem // the current one first
+	tasks, lanes []worklinks.Item // the current one first
 	branch       string
 	note, now    string          // what the lane says it does, and the last line on its screen
 	all          []talk.Exchange // oldest first
@@ -71,7 +72,7 @@ type records struct {
 	documents map[string][]domain.Record
 	prs       map[string][]domain.Record
 	services  map[string][]domain.Record
-	work      workLinks
+	work      worklinks.Links
 	senders   talk.Senders
 	topics    talk.Topics
 	topicRows bool
@@ -89,15 +90,51 @@ func byPane(recs func(yield func(domain.Record) bool), keep func(domain.Record) 
 	return out
 }
 
-func load(s page.Snapshot) records {
-	showCodeFiles := s.Flag(domain.CodeFileInArtifactsSetting, false)
+// shelf keeps lists from one load to the next, while the nouns that they are made of are the same.
+type shelf map[string]shelved
+
+type shelved struct {
+	version string
+	made    any
+}
+
+func kept[T any](k shelf, name, version string, read func() T) T {
+	if had := k[name]; version == "" || had.version != version {
+		k[name] = shelved{version, read()}
+	}
+	return k[name].made.(T)
+}
+
+// versionOf changes with the records of these nouns. It is "" when the Snapshot cannot tell.
+func versionOf(s page.Snapshot, kinds ...string) (version string) {
+	if reads, ok := s.(interface{ RecordsVersion(kind string) int64 }); ok {
+		for _, kind := range kinds {
+			version += fmt.Sprint(reads.RecordsVersion(kind), " ")
+		}
+	}
+	return version
+}
+
+func oldestFirst(lists map[string][]domain.Record) map[string][]domain.Record {
+	for _, recs := range lists {
+		slices.SortStableFunc(recs, func(a, b domain.Record) int { return a.CreatedAt.Compare(b.CreatedAt) })
+	}
+	return lists
+}
+
+func load(s page.Snapshot, k shelf) records {
+	type lists = map[string][]domain.Record
+	sorted := func(kind string, keep func(domain.Record) bool) lists {
+		return kept(k, kind, versionOf(s, kind), func() lists { return byPane(s.Records(kind), keep) })
+	}
 	r := records{
-		turns: byPane(s.Records("turn"), nil),
-		documents: byPane(s.Records("document"), func(rec domain.Record) bool {
-			return showCodeFiles || !domain.ShouldFileAsCodeFile(rec)
+		turns: kept(k, "turn", versionOf(s, "turn"), func() lists { return oldestFirst(byPane(s.Records("turn"), nil)) }),
+		questions: kept(k, "asks", versionOf(s, "decision", "question"), func() lists {
+			return oldestFirst(byPane(page.Asks(s), domain.NeedsAnswer))
 		}),
-		prs: byPane(s.Records("pr"), nil),
-		services: byPane(s.Records("service"), func(rec domain.Record) bool {
+		documents: sorted("document", func(rec domain.Record) bool { return !domain.ShouldFileAsCodeFile(rec) }),
+		prs:       sorted("pr", nil),
+		services: sorted("service", func(rec domain.Record) bool {
 			return cmp.Or(rec.StringProp("status"), "running") == "running"
 		}),
 		pills:     refpill.For(s).Names(),
@@ -105,22 +142,23 @@ func load(s page.Snapshot) records {
 		senders:   talk.LoadSenders(s),
 		topicRows: s.Flag(domain.ByPaneTopicRowsSetting, true),
 	}
-	if showCodeFiles {
-		for paneID, recs := range byPane(s.Records(domain.CodeFileKind), nil) {
-			r.documents[paneID] = append(r.documents[paneID], recs...)
-		}
+	if s.Flag(domain.CodeFileInArtifactsSetting, false) {
+		r.documents = kept(k, "files", versionOf(s, "document", domain.CodeFileKind), func() lists {
+			all := byPane(s.Records("document"), nil)
+			for paneID, recs := range byPane(s.Records(domain.CodeFileKind), nil) {
+				all[paneID] = append(all[paneID], recs...)
+			}
+			return all
+		})
 	}
 	if s.Flag(domain.ByPaneTopicsSetting, true) {
 		r.topics = talk.LoadTopics(s)
 	}
-	for _, turns := range r.turns {
-		slices.SortStableFunc(turns, func(a, b domain.Record) int { return a.CreatedAt.Compare(b.CreatedAt) })
+	links, version := s.Relations(""), versionOf(s, "lane", "turn")
+	if version != "" { // the app makes a new slice when a link changes, and worklinks holds this one
+		version += fmt.Sprintf("%p %d", links, len(links))
 	}
-	r.questions = byPane(page.Asks(s), domain.NeedsAnswer)
-	for _, qs := range r.questions {
-		slices.SortStableFunc(qs, func(a, b domain.Record) int { return a.CreatedAt.Compare(b.CreatedAt) })
-	}
-	r.work = loadWork(s, r.turns)
+	r.work = kept(k, "work", version, func() worklinks.Links { return worklinks.Load(s, r.turns, links) })
 	r.rows = r.paneRows(s)
 	return r
 }
@@ -133,6 +171,10 @@ func (r records) asWritten() bool { return r.plain }
 
 // panes gives the rows of the left side, in the order they are shown.
 func (r records) panes() []paneRow { return r.rows }
+
+func (r records) rowOf(paneID string) int {
+	return slices.IndexFunc(r.rows, func(row paneRow) bool { return row.rec.ID == paneID })
+}
 
 // onlyActive leaves out the panes that are not in use while the owner wants that, but never one
 // that waits for the owner, nor the chosen one.
@@ -213,11 +255,12 @@ func (r records) detail(s page.Snapshot, row paneRow) detail {
 	var branch, note, now string
 	var all []talk.Exchange
 	var badges []badge
-	lanes := r.work.lanesOf(s, row.rec)
-	tasks := r.work.tasksOf(s, row, lanes)
+	allWork := s.Flag(domain.ByPaneAllLanesSetting, true)
+	lanes := r.work.LanesOf(s, row.rec, allWork)
+	tasks := r.work.TasksOf(s, row.rec, row.taskID, lanes, allWork)
 	worktreeID := row.rec.StringProp("worktreeId")
 	if len(lanes) > 0 {
-		lane := lanes[0].record()
+		lane := lanes[0].Record()
 		branch = lane.StringProp("branch")
 		note, _, _ = strings.Cut(strings.TrimSpace(lane.StringProp("summary")), "\n")
 		if lane.StringProp("paneId") == id {
@@ -263,16 +306,16 @@ func (r records) detail(s page.Snapshot, row paneRow) detail {
 }
 
 // The right side reads a detail through these.
-func (d detail) known() bool           { return d.found }
-func (d detail) pane() paneRow         { return d.row }
-func (d detail) said() []talk.Exchange { return d.all }
-func (d detail) about() talk.Topics    { return d.topics }
-func (d detail) chips() []badge        { return d.badges }
-func (d detail) asRows() bool          { return d.topicRows }
-func (d detail) onTasks() []workItem   { return d.tasks }
-func (d detail) inLanes() []workItem   { return d.lanes }
-func (d detail) taskKey() string       { return firstID(d.tasks) }
-func (d detail) laneKey() string       { return firstID(d.lanes) }
+func (d detail) known() bool               { return d.found }
+func (d detail) pane() paneRow             { return d.row }
+func (d detail) said() []talk.Exchange     { return d.all }
+func (d detail) about() talk.Topics        { return d.topics }
+func (d detail) chips() []badge            { return d.badges }
+func (d detail) asRows() bool              { return d.topicRows }
+func (d detail) onTasks() []worklinks.Item { return d.tasks }
+func (d detail) inLanes() []worklinks.Item { return d.lanes }
+func (d detail) taskKey() string           { return worklinks.FirstID(d.tasks) }
+func (d detail) laneKey() string           { return worklinks.FirstID(d.lanes) }
 
 func plural(n int, word string) string {
 	if n == 1 {

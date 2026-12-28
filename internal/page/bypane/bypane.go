@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -40,6 +41,7 @@ const (
 type Page struct {
 	host, workHost, badgesHost, topicsHost, talkHost, drawerHost *declarative.Host
 	data                                                         records
+	sorted                                                       shelf
 	det                                                          detail
 	stamp                                                        string
 	builtAt                                                      time.Time
@@ -74,7 +76,17 @@ type Page struct {
 	ruler        *render.Screen
 	now          time.Time
 	storyLines   []talk.Placed
+	storyFrom    int // the row of the first of them
 	talkLines    []talk.Line
+
+	sight            sight
+	sights           int
+	placed           func() layout
+	placedAt, listAt int // the sight that placed and list are of
+	list             []talk.Exchange
+	laid             talk.Laid
+	dotRooms         map[dotPlace]int
+	linked, dotsOf   string // what dots are made of: as it is now, and for dotRooms
 }
 
 // Spec registers the page. Its keys go first so that esc can leave the right side.
@@ -126,48 +138,31 @@ func newPage() *Page {
 		panic("bypane view.json: " + err.Error())
 	}
 	noop := func(page.Intent, page.Snapshot) ([]page.Effect, bool) { return nil, true }
-	p := &Page{side: sidePanes, stop: stopTalk, drawerAllowed: true, pal: render.DefaultPalette(), ruler: render.NewScreen(1, 1)}
+	p := &Page{side: sidePanes, stop: stopTalk, drawerAllowed: true, pal: render.DefaultPalette(), ruler: render.NewScreen(1, 1), sorted: shelf{}, dotRooms: map[dotPlace]int{}}
 	p.host = declarative.New(declarative.Spec{
 		View: parts["page"], Arrange: presenter.NewList, HeadingLines: 1, Gap: 1, Sticky: true,
 		MinW: 30, MinH: 10, Chrome: 5, Margin: true,
-		Stamp: func(s page.Snapshot) string { return fmt.Sprintf("%d %s", p.reloadSeq, p.stamp) },
+		Stamp: func(s page.Snapshot) string { return strconv.Itoa(p.reloadSeq) },
 		Read:  p.readPanes, Do: p.do,
 		Painters: map[string]declarative.Painter{
-			"paneDots": func(at declarative.Place) {
-				rec := p.host.Record(at.Line)
-				page.DrawRightDots(at.Canvas.Screen, at.Rect.X+10, at.Rect.X+at.Rect.W, at.Rect.Y, rec, at.Back, at.Canvas.Palette, at.Snapshot)
-			},
-			"projDots": func(at declarative.Place) {
-				if p.det.known() {
-					page.DrawRightDots(at.Canvas.Screen, at.Rect.X+11, at.Rect.X+at.Rect.W, at.Rect.Y, p.det.pane().rec, at.Back, at.Canvas.Palette, at.Snapshot)
-				}
-			},
-			"right": p.drawRight,
+			"paneDots": func(at declarative.Place) { p.drawDots(at, p.host.Record(at.Line)) },
+			"projDots": func(at declarative.Place) { p.drawDots(at, p.det.pane().rec) },
+			"right":    p.drawRight,
 		},
 	})
-	p.workHost = declarative.New(declarative.Spec{
-		View: parts["work"], Arrange: presenter.NewList, Read: p.readWork, Do: noop,
-		Painters: map[string]declarative.Painter{
-			"workDots": func(at declarative.Place) {
-				if rec := p.workHost.Record(at.Line); rec.ID != "" {
-					page.DrawRightDots(at.Canvas.Screen, at.Rect.X+10, at.Rect.X+at.Rect.W, at.Rect.Y, rec, at.Back, at.Canvas.Palette, at.Snapshot)
-				}
-			},
-		},
+	part := func(name string, read func(page.Snapshot) declarative.Reading, painters map[string]declarative.Painter) *declarative.Host {
+		return declarative.New(declarative.Spec{
+			View: parts[name], Arrange: presenter.NewList, Read: read, Do: noop, Painters: painters,
+			Stamp: func(page.Snapshot) string { return strconv.Itoa(p.seen()) },
+		})
+	}
+	p.workHost = part("work", p.readWork, map[string]declarative.Painter{
+		"workDots": func(at declarative.Place) { p.drawDots(at, p.workHost.Record(at.Line)) },
 	})
-	p.badgesHost = declarative.New(declarative.Spec{View: parts["badges"], Arrange: presenter.NewList, Read: p.readBadges, Do: noop})
-	p.topicsHost = declarative.New(declarative.Spec{
-		View: parts["topics"], Arrange: presenter.NewList, Read: p.readTopics, Do: noop,
-		Painters: map[string]declarative.Painter{"storyLine": p.drawStoryLine},
-	})
-	p.talkHost = declarative.New(declarative.Spec{
-		View: parts["talk"], Arrange: presenter.NewList, Read: p.readTalk, Do: noop,
-		Painters: map[string]declarative.Painter{"talkScroll": p.drawTalkScroll, "talkBody": p.drawTalkBody},
-	})
-	p.drawerHost = declarative.New(declarative.Spec{
-		View: parts["drawer"], Arrange: presenter.NewList, Read: p.readDrawer, Do: noop,
-		Painters: map[string]declarative.Painter{"term": p.drawTerm},
-	})
+	p.badgesHost = part("badges", p.readBadges, nil)
+	p.topicsHost = part("topics", p.readTopics, map[string]declarative.Painter{"storyLine": p.drawStoryLine})
+	p.talkHost = part("talk", p.readTalk, map[string]declarative.Painter{"talkScroll": p.drawTalkScroll, "talkBody": p.drawTalkBody})
+	p.drawerHost = part("drawer", p.readDrawer, map[string]declarative.Painter{"term": p.drawTerm})
 	return p
 }
 
@@ -178,13 +173,6 @@ func (p *Page) mineOnly() []talk.Exchange {
 		return talk.Mine(p.det.said())
 	}
 	return p.det.said()
-}
-
-func (p *Page) shown() []talk.Exchange {
-	if p.topic == noTopic {
-		return p.det.about().Without(p.mineOnly())
-	}
-	return p.det.about().Only(p.mineOnly(), p.topic)
 }
 
 func (p *Page) focusedBadge() (badge, int) {
@@ -230,7 +218,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		f.Extra["opens"] = "yes"
 	}
 	if item, ok := p.focusedWork(); ok {
-		f.Focused = item.record()
+		f.Focused = item.Record()
 	}
 	if ex, ok := p.reading(); ok && p.stop == stopTalk {
 		f.Focused = ex.Turn()
@@ -245,6 +233,10 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	p.pal = c.Palette
 	if s != nil {
 		p.now = s.Now()
+		if dot, _ := s.FocusedDot(); p.dotsOf != p.linked+dot.Ref.String() {
+			p.dotsOf = p.linked + dot.Ref.String()
+			clear(p.dotRooms)
+		}
 	}
 	p.host.Draw(c, s)
 }
@@ -285,7 +277,7 @@ func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 		p.window(in)
 		return nil, true
 	case page.Show:
-		if i := slices.IndexFunc(p.data.panes(), func(r paneRow) bool { return r.rec.ID == in.Record.ID }); i >= 0 {
+		if i := p.data.rowOf(in.Record.ID); i >= 0 {
 			p.choose(i, s)
 		}
 		return nil, true
@@ -395,11 +387,13 @@ func (p *Page) refresh(s page.Snapshot) {
 	if !p.drawerAllowed && p.drawerOpen {
 		p.closeDrawer()
 	}
-	var live strings.Builder
+	var live, names strings.Builder
 	for rec := range s.LivePanes() {
 		live.WriteString(rec.ID + rec.StringProp("runStatus") + " ")
+		names.WriteString(rec.StringProp("taskId") + rec.StringProp("title") + " ")
 	}
 	stamp := fmt.Sprintf("%d %d %q %s %s", s.Epoch(), s.Version(), s.Search(), s.FilterMode("*").ID, live.String())
+	p.linked = stamp + names.String()
 	now := s.Now()
 	if page.NewActivePanes(s).Only() {
 		stamp += now.Format(" 15:04")
@@ -412,7 +406,7 @@ func (p *Page) refresh(s page.Snapshot) {
 		p.wake = p.builtAt.Add(sortEvery)
 		return
 	}
-	p.data, p.stamp, p.builtAt, p.loaded, p.wake = load(s).onlyActive(s, p.paneID), stamp, now, true, time.Time{}
+	p.data, p.stamp, p.builtAt, p.loaded, p.wake = load(s, p.sorted).onlyActive(s, p.paneID), stamp, now, true, time.Time{}
 	p.reloadSeq++
 	p.host.Refresh(s)
 	rows := p.data.panes()
@@ -481,15 +475,10 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 	switch in.Kind {
 	case "pane":
 		p.side = sidePanes
-		if in.ID != "" {
-			if i := slices.IndexFunc(p.data.panes(), func(r paneRow) bool { return r.rec.ID == in.ID }); i >= 0 {
-				p.choose(i, s)
-			} else {
-				p.choose(in.Index, s)
-			}
-		} else {
-			p.choose(in.Index, s)
+		if i := p.data.rowOf(in.ID); i >= 0 {
+			in.Index = i
 		}
+		p.choose(in.Index, s)
 		if in.Double {
 			p.toSide(true)
 		}
@@ -680,12 +669,12 @@ func (p *Page) settle() {
 		return
 	}
 	if p.stacked() {
-		p.story.Settle(p.shown(), max(1, lay.talkRows-1), p.body(time.Time{}, render.DefaultPalette()))
+		p.story.Settle(p.shown(), max(1, lay.talkRows-1), p.bodyIn(lay.w-storyIn))
 		return
 	}
 	var lines []talk.Line
 	if ex, ok := p.read.Current(p.shown()); ok {
-		lines = talk.Body(ex, p.look(time.Time{}), lay.w, render.DefaultPalette())
+		lines = p.bodyIn(lay.w)(ex)
 	}
 	p.read.Settle(lines, lay.talkRows)
 }

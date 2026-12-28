@@ -1,4 +1,5 @@
-package bypane
+// Package worklinks says which lanes and tasks a pane works on, or did. By pane shows them.
+package worklinks
 
 import (
 	"cmp"
@@ -16,46 +17,48 @@ const (
 	leads           // it only leads the lane
 )
 
-// workItem is a task or a lane that a pane works on, or did.
-type workItem struct {
+// Item is a task or a lane that a pane works on, or did.
+type Item struct {
 	rec    domain.Record
 	title  string
 	status string
 	part   string // "current", "last", "leads" or nothing
 }
 
-func (w workItem) id() string            { return w.rec.Ref().String() }
-func (w workItem) at() time.Time         { return w.rec.UpdatedAt }
-func (w workItem) record() domain.Record { return w.rec }
-func (w workItem) name() string          { return w.title }
-func (w workItem) state() string         { return w.status }
-func (w workItem) role() string          { return w.part }
+func (w Item) ID() string            { return w.rec.Ref().String() }
+func (w Item) At() time.Time         { return w.rec.UpdatedAt }
+func (w Item) Record() domain.Record { return w.rec }
+func (w Item) Name() string          { return w.title }
+func (w Item) State() string         { return w.status }
+func (w Item) Role() string          { return w.part }
 
-func (w workItem) as(part string) workItem {
+func (w Item) as(part string) Item {
 	w.part = part
 	return w
 }
 
-func firstID(items []workItem) string {
+// FirstID is the current one, or "".
+func FirstID(items []Item) string {
 	if len(items) == 0 {
 		return ""
 	}
-	return items[0].record().ID
+	return items[0].Record().ID
 }
 
-// workLinks is what is stored about who works on what: the panes that lanes name, the lanes
+// Links is what is stored about who works on what: the panes that lanes name, the lanes
 // and tasks that panes and turns name, and the links between them.
-type workLinks struct {
-	all       bool // list every one, not only the current one
+type Links struct {
 	recs      map[string]domain.Record
 	lanes     map[string]map[string]int  // by pane, then lane: worksIn, linkedTo or leads
 	tasks     map[string]map[string]bool // by pane
 	laneTasks map[string]map[string]bool // by lane
+	links     []domain.Relation          // held, so that no other slice gets its address
 }
 
-func loadWork(s page.Snapshot, turns map[string][]domain.Record) workLinks {
-	w := workLinks{
-		all: s.Flag(domain.ByPaneAllLanesSetting, true), recs: map[string]domain.Record{},
+// Load reads the lanes, the turns by pane, and the links between any records.
+func Load(s page.Snapshot, turns map[string][]domain.Record, links []domain.Relation) Links {
+	w := Links{
+		links: links, recs: map[string]domain.Record{},
 		lanes: map[string]map[string]int{}, tasks: map[string]map[string]bool{}, laneTasks: map[string]map[string]bool{},
 	}
 	for lane := range s.Records("lane") {
@@ -71,7 +74,7 @@ func loadWork(s page.Snapshot, turns map[string][]domain.Record) workLinks {
 		}
 	}
 	// The links also know archived lanes, and the panes that had a lane before.
-	for _, rel := range s.Relations("") {
+	for _, rel := range links {
 		from, to := rel.From, rel.To
 		if to.Kind == "pane" || to.Kind == "lane" && from.Kind == "task" {
 			from, to = to, from
@@ -105,7 +108,7 @@ func mark(in map[string]map[string]bool, key, id string) {
 	in[key][id] = true
 }
 
-func (w workLinks) lane(pane, lane string, how int) {
+func (w Links) lane(pane, lane string, how int) {
 	if pane == "" || lane == "" {
 		return
 	}
@@ -130,9 +133,10 @@ func laneRank(status string) int {
 	return 3
 }
 
-// lanesOf is the lanes of a pane: the one it says it is in, or else its closest one that is
-// worked on now, and then the others, those worked on now before the finished ones.
-func (w workLinks) lanesOf(s page.Snapshot, pane domain.Record) []workItem {
+// LanesOf is the lanes of a pane: the one it says it is in, or else its closest one that is
+// worked on now, and then the others, those worked on now before the finished ones. Without all
+// it is only the first.
+func (w Links) LanesOf(s page.Snapshot, pane domain.Record, all bool) []Item {
 	how := map[string]int{}
 	for id, h := range w.lanes[pane.ID] {
 		how[id] = h
@@ -141,7 +145,7 @@ func (w workLinks) lanesOf(s page.Snapshot, pane domain.Record) []workItem {
 	if own != "" {
 		how[own] = worksIn
 	}
-	var out []workItem
+	var out []Item
 	for id := range how {
 		rec, ok := w.recs[id]
 		if !ok {
@@ -149,35 +153,35 @@ func (w workLinks) lanesOf(s page.Snapshot, pane domain.Record) []workItem {
 				continue
 			}
 		}
-		out = append(out, workItem{rec: rec, title: rec.Title(), status: rec.StringProp("laneStatus")})
+		out = append(out, Item{rec: rec, title: rec.Title(), status: rec.StringProp("laneStatus")})
 	}
 	if len(out) == 0 {
 		return nil
 	}
-	first := slices.MinFunc(out, func(a, b workItem) int {
+	first := slices.MinFunc(out, func(a, b Item) int {
 		return cmp.Or(
-			cmp.Compare(rank(a.record().ID != own), rank(b.record().ID != own)),
-			cmp.Compare(rank(how[a.record().ID] == leads), rank(how[b.record().ID] == leads)),
-			cmp.Compare(laneRank(a.state()), laneRank(b.state())),
-			cmp.Compare(how[a.record().ID], how[b.record().ID]),
+			cmp.Compare(rank(a.Record().ID != own), rank(b.Record().ID != own)),
+			cmp.Compare(rank(how[a.Record().ID] == leads), rank(how[b.Record().ID] == leads)),
+			cmp.Compare(laneRank(a.State()), laneRank(b.State())),
+			cmp.Compare(how[a.Record().ID], how[b.Record().ID]),
 			newer(a, b))
 	})
-	slices.SortFunc(out, func(a, b workItem) int {
+	slices.SortFunc(out, func(a, b Item) int {
 		return cmp.Or(
-			cmp.Compare(rank(a.record().ID != first.record().ID), rank(b.record().ID != first.record().ID)),
-			cmp.Compare(laneRank(a.state()), laneRank(b.state())),
-			cmp.Compare(how[a.record().ID], how[b.record().ID]),
+			cmp.Compare(rank(a.Record().ID != first.Record().ID), rank(b.Record().ID != first.Record().ID)),
+			cmp.Compare(laneRank(a.State()), laneRank(b.State())),
+			cmp.Compare(how[a.Record().ID], how[b.Record().ID]),
 			newer(a, b))
 	})
 	for i := range out {
-		if how[out[i].record().ID] == leads {
+		if how[out[i].Record().ID] == leads {
 			out[i] = out[i].as("leads")
 		}
 	}
-	if out[0] = out[0].as("current"); laneRank(out[0].state()) == 3 {
+	if out[0] = out[0].as("current"); laneRank(out[0].State()) == 3 {
 		out[0] = out[0].as("last")
 	}
-	if !w.all {
+	if !all {
 		return out[:1]
 	}
 	return out
@@ -190,31 +194,31 @@ func rank(later bool) int {
 	return 0
 }
 
-func newer(a, b workItem) int {
-	return cmp.Or(b.at().Compare(a.at()), cmp.Compare(a.record().ID, b.record().ID))
+func newer(a, b Item) int {
+	return cmp.Or(b.At().Compare(a.At()), cmp.Compare(a.Record().ID, b.Record().ID))
 }
 
-// tasksOf is the tasks of a pane: the one it is on, and then those
+// TasksOf is the tasks of a pane: the one it is on, and then those
 // of its links, its turns and its lanes, the last changed first.
-func (w workLinks) tasksOf(s page.Snapshot, row paneRow, lanes []workItem) []workItem {
+func (w Links) TasksOf(s page.Snapshot, pane domain.Record, taskID string, lanes []Item, all bool) []Item {
 	ids := map[string]bool{}
-	for id := range w.tasks[row.rec.ID] {
+	for id := range w.tasks[pane.ID] {
 		ids[id] = true
 	}
 	// A live pane without a task of its own is given one of those it is linked to. The task of
 	// the lane it is in says more.
-	stored, _ := s.Record(row.rec.Ref())
+	stored, _ := s.Record(pane.Ref())
 	own := stored.StringProp("taskId")
-	if own == "" && len(lanes) > 0 && lanes[0].role() == "current" {
-		own = lanes[0].record().StringProp("taskId")
+	if own == "" && len(lanes) > 0 && lanes[0].Role() == "current" {
+		own = lanes[0].Record().StringProp("taskId")
 	}
-	own = cmp.Or(own, row.taskID)
+	own = cmp.Or(own, taskID)
 	for _, lane := range lanes {
-		for id := range w.laneTasks[lane.record().ID] {
+		for id := range w.laneTasks[lane.Record().ID] {
 			ids[id] = true
 		}
 	}
-	var out []workItem
+	var out []Item
 	add := func(id, part string) {
 		rec, ok := s.Record(domain.Ref{Kind: "task", ID: id})
 		title := rec.Title()
@@ -225,13 +229,13 @@ func (w workLinks) tasksOf(s page.Snapshot, row paneRow, lanes []workItem) []wor
 			}
 			rec = domain.Record{Kind: "task", ID: id}
 		}
-		out = append(out, workItem{rec: rec, title: title, status: rec.StringProp("status"), part: part})
+		out = append(out, Item{rec: rec, title: title, status: rec.StringProp("status"), part: part})
 	}
 	if own != "" {
 		add(own, "current")
 		delete(ids, own)
 	}
-	if !w.all {
+	if !all {
 		return out
 	}
 	at := len(out)

@@ -3,7 +3,6 @@ package bypane
 import (
 	"fmt"
 	"slices"
-	"time"
 
 	"bright/internal/page"
 	"bright/internal/page/talk"
@@ -66,12 +65,12 @@ func (p *Page) chips() []topicChip {
 }
 
 // look is how the conversation is shown: with topics, unless they are turned off.
-func (p *Page) look(now time.Time) talk.Look {
+func (p *Page) look() talk.Look {
 	chosen := p.topic
 	if chosen == noTopic {
 		chosen = ""
 	}
-	return talk.Look{Topics: p.det.about(), Chosen: chosen, Within: p.stacked(), Now: now, Pills: p.data.names(), Plain: p.data.asWritten()}
+	return talk.Look{Topics: p.det.about(), Chosen: chosen, Within: p.stacked(), Now: p.now, Pills: p.data.names(), Plain: p.data.asWritten()}
 }
 
 func (p *Page) chipAt(chips []topicChip) int {

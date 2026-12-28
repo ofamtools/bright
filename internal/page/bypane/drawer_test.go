@@ -100,3 +100,20 @@ func TestTerminalDrawerToggleAttachZoomAndOptOut(t *testing.T) {
 		t.Fatalf("opt-out should close drawer, facts=%+v", f.Extra)
 	}
 }
+
+// With the terminal over the whole right side, the open topic and the focus wait for it to go.
+func TestZoomingTheDrawerKeepsTheOpenTopic(t *testing.T) {
+	d := talkShop()
+	p := open(d, 132, 44)
+	p.readTopic("topi-form")
+	p.Do(ToggleDrawer(), d)
+	p.Do(Zoom(), d)
+	drawWithTerm(p, d, 132, 44)
+	if p.topic != "topi-form" || p.chip != "topi-form" {
+		t.Fatalf("topic %q, chip %q", p.topic, p.chip)
+	}
+	p.Do(Zoom(), d)
+	if scr, _ := drawWithTerm(p, d, 132, 44); !strings.Contains(scr, "▾ ◈ Checkout form") {
+		t.Fatalf("the topic is not open any more:\n%s", scr)
+	}
+}

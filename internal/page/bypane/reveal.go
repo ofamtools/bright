@@ -18,7 +18,7 @@ func (p *Page) reveal(rec domain.Record, s page.Snapshot) {
 		pane, turn = rec.StringProp("paneId"), rec.StringProp("turnId")
 	}
 	p.refresh(s)
-	i := slices.IndexFunc(p.data.panes(), func(r paneRow) bool { return r.rec.ID == pane })
+	i := p.data.rowOf(pane)
 	if i < 0 {
 		return
 	}

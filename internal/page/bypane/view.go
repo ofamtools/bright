@@ -10,6 +10,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/bypane/worklinks"
 	"bright/internal/page/declarative"
 	"bright/internal/page/talk"
 	"bright/internal/render"
@@ -62,13 +63,14 @@ func columns(w int) layout {
 	return lay
 }
 
-func (p *Page) layout() layout {
+// arrange says where each part of the right side stands. The caps also count while no list is on screen.
+func (p *Page) arrange() layout {
 	w, h := p.lastW, p.lastH
 	if w < 30 || h < 10 {
-		return layout{}
+		return layout{most: roomy}
 	}
 	lay := columns(w)
-	lay.ok, lay.listTop, lay.listRows, lay.workY, lay.footY = true, 3, h-5, 3, h-1
+	lay.ok, lay.listTop, lay.listRows, lay.workY, lay.footY, lay.most = true, 3, h-5, 3, h-1, roomy
 	p.placeDrawer(&lay)
 	if lay.termFull {
 		return lay
@@ -195,7 +197,7 @@ func (p *Page) hint() string {
 
 func (p *Page) readPanes(s page.Snapshot) declarative.Reading {
 	rows := p.data.panes()
-	out := declarative.Reading{Values: func() []value.Field { return p.pageValues(rows) }}
+	out := declarative.Reading{Values: func() []value.Field { return p.pageValues(s, rows) }}
 	for _, row := range rows {
 		row := row
 		out.Lines = append(out.Lines, declarative.Line{
@@ -206,7 +208,7 @@ func (p *Page) readPanes(s page.Snapshot) declarative.Reading {
 	return out
 }
 
-func (p *Page) pageValues(rows []paneRow) []value.Field {
+func (p *Page) pageValues(s page.Snapshot, rows []paneRow) []value.Field {
 	openCount := 0
 	for _, r := range rows {
 		if r.open {
@@ -234,9 +236,14 @@ func (p *Page) pageValues(rows []paneRow) []value.Field {
 		if p.drawerOpen {
 			toggle = " ▾ terminal "
 		}
+		state, showToggle := strings.ToLower(groupName(d.pane().group)), p.drawerAllowed && lay.w >= 52
+		headW := lay.w - runewidth.StringWidth(state) - 2
+		if showToggle {
+			headW -= runewidth.StringWidth(toggle) + 2
+		}
 		fields = append(fields,
-			words("paneHead", head...), toned("paneState", strings.ToLower(groupName(d.pane().group)), stateTone),
-			flag("showToggle", p.drawerAllowed && lay.w >= 52), text("toggleLabel", toggle))
+			words("paneHead", head...), toned("paneState", state, stateTone), flag("showToggle", showToggle), text("toggleLabel", toggle),
+			value.Field{Name: "headDotsW", Value: value.IntOf(p.dotRoom(d.pane().rec, headW, s))})
 	}
 	return fields
 }
@@ -248,7 +255,6 @@ func (p *Page) paneRowValues(s page.Snapshot, row paneRow) []value.Field {
 	if lay.listW >= 40 {
 		titleW -= 14
 	}
-	end := page.DrawRightDots(p.ruler, 10, max(10, titleW), -1, row.rec, 0, render.Palette{}, s)
 	mark, markTone := groupMark(row.group)
 	titleTone, dimTone := "text", "dim"
 	if row.group == groupClosed {
@@ -259,7 +265,7 @@ func (p *Page) paneRowValues(s page.Snapshot, row paneRow) []value.Field {
 	return []value.Field{
 		text("groupName", groupName(row.group)), flag("isNeedsYou", row.group == groupNeedsYou),
 		toned("bar", "▎", colorToken(row.color, p.pal)), toned("mark", mark, markTone),
-		toned("title", row.title, titleTone), {Name: "dotsW", Value: value.IntOf(max(0, titleW-end))},
+		toned("title", row.title, titleTone), {Name: "dotsW", Value: value.IntOf(p.dotRoom(row.rec, titleW, s))},
 		text("need", row.need), toned("age", fmt.Sprintf("%*s", ageW, domain.AgeSince(row.at, p.now)), dimTone),
 	}
 }
@@ -276,6 +282,7 @@ func (p *Page) drawRight(at declarative.Place) {
 		}
 		sub := at.Canvas
 		sub.Area = render.Rect{X: at.Rect.X, Y: baseY + y, W: at.Rect.W, H: height}
+		h.Refresh(at.Snapshot)
 		h.Draw(sub, at.Snapshot)
 	}
 	if lay.termFull {
@@ -294,14 +301,17 @@ func (p *Page) drawRight(at declarative.Place) {
 		th := p.topicsHeight(lay.most) - 1
 		if p.stacked() {
 			th = limit - lay.topicY
+			rows, _ := p.topicRows(lay.most)
+			p.storyLines, p.storyFrom = p.story.Shown(p.shown(), p.bodyIn(lay.w-storyIn)), slices.Index(rows, p.topic)+1
 		}
 		drawSub(p.topicsHost, lay.topicY, min(th, limit-lay.topicY))
 	}
 	if !p.stacked() && lay.talkY < limit && lay.talkRows > 0 {
 		h := min(2, limit-lay.talkY)
-		if list := p.shown(); len(list) > 0 {
-			lines := talk.Body(list[p.read.At(list)], p.look(p.now), lay.w, at.Canvas.Palette)
-			h = min(min(lay.talkRows, max(0, len(lines)-p.read.Scroll()))+1, limit-lay.talkY)
+		p.talkLines = nil
+		if ex, ok := p.read.Current(p.shown()); ok {
+			p.talkLines = p.bodyIn(lay.w)(ex)
+			h = min(min(lay.talkRows, max(0, len(p.talkLines)-p.read.Scroll()))+1, limit-lay.talkY)
 		}
 		drawSub(p.talkHost, lay.talkY, h)
 	}
@@ -327,13 +337,13 @@ func (p *Page) readWork(s page.Snapshot) declarative.Reading {
 		}}}
 		return out
 	}
-	addItems := func(label string, items []workItem, ids []string, rest int) {
+	addItems := func(label string, items []worklinks.Item, ids []string, rest int) {
 		for i, id := range ids {
 			id, lbl := id, ""
 			if i == 0 {
 				lbl = label
 			}
-			at := slices.IndexFunc(items, func(item workItem) bool { return item.id() == id })
+			at := slices.IndexFunc(items, func(item worklinks.Item) bool { return item.ID() == id })
 			if at < 0 {
 				out.Lines = append(out.Lines, declarative.Line{Key: id, Values: func() []value.Field {
 					return []value.Field{flag("isMore", true), flag("sel", p.side == sideContent && p.stop == stopWork && p.row == id), text("label", lbl), text("moreText", moreText(rest))}
@@ -341,22 +351,24 @@ func (p *Page) readWork(s page.Snapshot) declarative.Reading {
 				continue
 			}
 			item := items[at]
-			out.Lines = append(out.Lines, declarative.Line{Key: id, Record: item.record(), Values: func() []value.Field {
+			out.Lines = append(out.Lines, declarative.Line{Key: id, Record: item.Record(), Values: func() []value.Field {
 				mark, markTone, fg, primary := "·", "muted", "dim", false
-				if at == 0 && item.role() != "" {
+				if at == 0 && item.Role() != "" {
 					mark, markTone, fg, primary = "●", "emerald", "text", true
-					if item.role() == "last" {
+					if item.Role() == "last" {
 						markTone = "muted"
 					}
 				}
-				titleW := max(10, lay.w-32)
-				end := page.DrawRightDots(p.ruler, 10, titleW, -1, item.record(), 0, render.Palette{}, s)
+				titleW := lay.w - 28 // what the other columns of view.json leave
+				if lay.w >= 64 {
+					titleW -= 9
+				}
 				return []value.Field{
 					flag("isItem", true), flag("sel", p.side == sideContent && p.stop == stopWork && p.row == id), flag("isPrimary", primary),
-					text("label", lbl), toned("mark", mark, markTone), toned("title", item.name(), fg),
-					{Name: "dotsW", Value: value.IntOf(max(0, titleW-end))}, toned("role", item.role(), markTone),
-					toned("state", strings.ReplaceAll(item.state(), "_", " "), item.state()),
-					text("age", fmt.Sprintf("%*s", ageW, domain.AgeSince(item.at(), p.now))),
+					text("label", lbl), toned("mark", mark, markTone), toned("title", item.Name(), fg),
+					{Name: "dotsW", Value: value.IntOf(p.dotRoom(item.Record(), titleW, s))}, toned("role", item.Role(), markTone),
+					toned("state", strings.ReplaceAll(item.State(), "_", " "), item.State()),
+					text("age", fmt.Sprintf("%*s", ageW, domain.AgeSince(item.At(), p.now))),
 				}
 			}})
 		}
@@ -405,7 +417,6 @@ func (p *Page) readTopics(page.Snapshot) declarative.Reading {
 	}
 	uses := p.topicUses()
 	rows, rest := p.topicRows(p.layout().most)
-	p.storyLines = nil
 	out := declarative.Reading{Values: func() []value.Field {
 		return []value.Field{flag("asRows", true), text("useCount", fmt.Sprint(len(p.uses)))}
 	}}
@@ -440,9 +451,7 @@ func (p *Page) readTopics(page.Snapshot) declarative.Reading {
 			}
 		}})
 		if open {
-			list := p.shown()
-			at := p.story.At(list)
-			p.storyLines = p.story.Shown(list, p.body(p.now, p.pal))
+			at := p.story.At(p.shown())
 			for idx, placed := range p.storyLines {
 				placed := placed
 				out.Lines = append(out.Lines, declarative.Line{Key: "story:" + strconv.Itoa(idx), Values: func() []value.Field {
@@ -461,18 +470,15 @@ func (p *Page) readTopics(page.Snapshot) declarative.Reading {
 }
 
 func (p *Page) drawStoryLine(at declarative.Place) {
-	rows, _ := p.topicRows(p.layout().most)
-	openIdx := slices.Index(rows, p.topic)
-	idx := at.Line - (openIdx + 1)
-	if openIdx < 0 || idx < 0 || idx >= len(p.storyLines) {
+	idx := at.Line - p.storyFrom
+	if idx < 0 || idx >= len(p.storyLines) {
 		return
 	}
 	p.storyLines[idx].Line().Draw(at.Canvas.Screen, at.Rect.X+storyIn, at.Rect.Y, max(0, at.Rect.W-storyIn), p.det.about().Color(p.topic, at.Canvas.Palette), at.Canvas.Palette)
 }
 
 func (p *Page) readTalk(page.Snapshot) declarative.Reading {
-	lay, list, others := p.layout(), p.shown(), len(p.det.said())-len(p.mineOnly())
-	p.talkLines = nil
+	list, others := p.shown(), len(p.det.said())-len(p.mineOnly())
 	return declarative.Reading{Values: func() []value.Field {
 		head := []declarative.Word{{Text: "CONVERSATION", Tone: "cyan", Bold: true, Cut: true}}
 		if len(list) == 0 {
@@ -498,7 +504,6 @@ func (p *Page) readTalk(page.Snapshot) declarative.Reading {
 		if note != "" {
 			head = append(head, declarative.Word{Text: "   " + note, Tone: "muted"})
 		}
-		p.talkLines = talk.Body(list[at], p.look(p.now), lay.w, p.pal)
 		return []value.Field{words("talkHead", head...), text("emptyTalk", ""), flag("onTalk", p.side == sideContent && p.stop == stopTalk)}
 	}}
 }
