@@ -1,18 +1,19 @@
 package checkouts
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"time"
 
 	"bright/internal/domain"
 	"bright/internal/page"
-	"bright/internal/page/list"
+	"bright/internal/page/declarative"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"bright/internal/tui/presenter"
+	"bright/internal/tui/value"
 )
 
-// treeViews are the questions that the Worktrees page answers with one key.
 var treeViews = []struct {
 	label string
 	keep  func(t domain.WorkTree) bool
@@ -30,16 +31,41 @@ func stillOnDisk(t domain.WorkTree) bool  { return t.Merged && !t.Removed && !t.
 
 // Trees is the Worktrees page: one line for each worktree.
 type Trees struct {
+	host   *declarative.Host
 	src    source
-	cursor list.List
 	view   int
-	all    bool      // also the worktrees that were removed longer ago
-	want   string    // the worktree that enter went to, until its line is read
-	back   list.Kept // where the cursor was before an update, until the lines are read
-	w, h   int
+	all    bool
+	want   string
+	back   json.RawMessage
+	tabbed bool
+	pal    render.Palette
+	ruler  *render.Screen
 }
 
-// WakeAt asks for a redraw when the list is due again.
+func (p *Trees) init() {
+	if p.host != nil {
+		return
+	}
+	p.pal = render.DefaultPalette()
+	p.ruler = render.NewScreen(1, 1)
+	p.host = declarative.New(declarative.Spec{
+		View: viewParts["trees"], Arrange: presenter.NewList,
+		MinW: minW, MinH: minH, Chrome: 8, Margin: true,
+		Read: p.read, Do: p.do,
+		Painters: map[string]declarative.Painter{
+			"dots": func(at declarative.Place) {
+				rec := p.host.Record(at.Line)
+				page.DrawRightDots(at.Canvas.Screen, at.Rect.X+10, at.Rect.X+at.Rect.W, at.Rect.Y, rec, at.Back, at.Canvas.Palette, at.Snapshot)
+			},
+			"detailDots": func(at declarative.Place) {
+				if rec := p.host.Facts(at.Snapshot).Focused; rec.ID != "" {
+					page.DrawDetailDots(at.Canvas.Screen, at.Rect.X, at.Rect.Y, at.Rect.W, rec, at.Back, at.Canvas.Palette, at.Snapshot)
+				}
+			},
+		},
+	})
+}
+
 func (p *Trees) WakeAt() time.Time { return p.src.wakeAt() }
 
 func (p *Trees) shown(s page.Snapshot) []domain.WorkTree {
@@ -54,134 +80,135 @@ func (p *Trees) rows(s page.Snapshot) []domain.WorkTree {
 }
 
 func (p *Trees) Facts(s page.Snapshot) page.Facts {
-	rows := p.rows(s)
-	n := len(rows)
-	top, bottom := p.cursor.ViewRange(n)
-	f := page.Facts{
-		ModeFor: "*",
-		Cursor:  page.Cursor{At: p.cursor.At(n), Size: n, Chrome: 8, RowHeight: 1, ViewTop: top, ViewBottom: bottom, HasViewport: true, InHistory: true},
-		Badge:   page.Badge{Text: "⑂ Worktrees", Color: "cyan"},
-		Extra:   wanted(p.src.extra(), domain.Ref{Kind: "worktree", ID: p.want}),
-	}
-	if n > 0 {
-		f.Focused, f.HasFocused = s.Record(domain.Ref{Kind: "worktree", ID: rows[p.cursor.At(n)].ID})
-	}
+	p.init()
+	f := p.host.Facts(s)
+	f.ModeFor = "*"
+	f.Badge = page.Badge{Text: "⑂ Worktrees", Color: "cyan"}
+	f.Extra = wanted(p.src.extra(), domain.Ref{Kind: "worktree", ID: p.want})
 	return f
 }
 
 func (p *Trees) Do(in page.Intent, s page.Snapshot) []page.Effect {
-	rows := p.rows(s)
-	n := len(rows)
+	p.init()
+	return p.host.Do(in, s)
+}
+
+func (p *Trees) Draw(c page.Canvas, s page.Snapshot) {
+	p.init()
+	p.tabbed, p.pal = c.Tabbed, c.Palette
+	p.host.Draw(c, s)
+}
+
+func (p *Trees) Keep(s page.Snapshot) any {
+	p.init()
+	if !p.src.read() && len(p.back) > 0 {
+		var raw any
+		if json.Unmarshal(p.back, &raw) == nil {
+			return raw
+		}
+	}
+	return p.host.Keep(s, declarative.Text("view", treeViews[p.view].label), declarative.Flag("all", p.all))
+}
+
+func (p *Trees) Resume(raw json.RawMessage, s page.Snapshot) {
+	p.init()
+	var k struct {
+		View string `json:"view"`
+		All  bool   `json:"all"`
+	}
+	if !page.ReadKept(raw, &k) {
+		return
+	}
+	for i, v := range treeViews {
+		if v.label == k.View {
+			p.view = i
+		}
+	}
+	p.all, p.back = k.All, slices.Clone(raw)
+	if p.src.read() {
+		p.host.Resume(raw, s)
+		p.back = nil
+	}
+}
+
+func (p *Trees) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 	switch in := in.(type) {
 	case page.ReadingBoards:
 		p.src.reading()
+		return nil, true
 	case page.ShowRepos:
 		p.src.show(in, s.Now())
-		p.stayOn(rows, s)
-		p.goBack(s)
-		lost := p.seek(s)
-		if lay, ok := layoutFor(p.w, p.h); ok {
-			p.cursor.SettleWithScrolloff(len(p.rows(s)), lay.rows, p.cursor.Scrolloff())
+		p.host.Refresh(s)
+		if len(p.back) > 0 && p.src.read() {
+			p.host.Resume(p.back, s)
+			p.back = nil
 		}
-		return afterRead(lost)
+		return afterRead(p.seek(s)), true
 	case page.Reveal:
 		p.want = in.Record.ID
 		p.seek(s)
+		return nil, true
 	case page.Select:
-		p.want, p.back = "", list.Kept{}
-		p.cursor.Select(in.Index, n)
+		p.want, p.back = "", nil
+		return nil, false
 	case page.Column:
 		p.choose(p.view + in.Step)
-	case page.JumpRoot:
-		p.cursor.Select(list.JumpRootIndex(p.cursor.At(n), n, in.Delta, func(i int) bool {
-			return i == 0 || rows[i].RepoID != rows[i-1].RepoID || rows[i].Removed != rows[i-1].Removed
-		}), n)
+		return nil, true
 	case page.Click:
-		switch in.Kind {
-		case "tab":
-			p.choose(in.Index)
-		case "row":
-			p.cursor.Select(in.Index, n)
-			if in.Double {
-				return p.command("open", rows, s)
-			}
+		if in.Kind == "tab" {
+			p.choose(tabIndex(in))
+			return nil, true
 		}
-	case page.Settle:
-		p.w, p.h = in.W, in.H
-		p.cursor.SetScrolloff(in.Scrolloff)
+		return nil, in.Kind != "row"
 	case page.Command:
-		return p.command(in.Name, rows, s)
+		return p.command(in.Name, s), true
 	}
-	if lay, ok := layoutFor(p.w, p.h); ok {
-		p.cursor.SettleWithScrolloff(len(p.rows(s)), lay.rows, p.cursor.Scrolloff())
-	}
-	return nil
+	return nil, false
 }
 
 func (p *Trees) choose(view int) {
 	p.view = (view + len(treeViews)) % len(treeViews)
-	p.cursor.Reset()
+	p.host.Reset()
 }
 
-// stayOn keeps the cursor on its worktree when lines come and go above it.
-func (p *Trees) stayOn(old []domain.WorkTree, s page.Snapshot) {
-	if len(old) == 0 {
-		return
-	}
-	id, rows := old[p.cursor.At(len(old))].ID, p.rows(s)
-	if i := slices.IndexFunc(rows, func(t domain.WorkTree) bool { return t.ID == id }); i >= 0 {
-		p.cursor.Select(i, len(rows))
-	}
-}
-
-func (p *Trees) command(name string, rows []domain.WorkTree, s page.Snapshot) []page.Effect {
+func (p *Trees) command(name string, s page.Snapshot) []page.Effect {
 	switch name {
 	case "refresh":
 		p.src.reread(s.Now())
 		return []page.Effect{page.Status{Text: "Reading the worktrees again"}}
 	case "all_removed":
 		p.all = !p.all
-		p.stayOn(rows, s)
 		return nil
 	}
-	if len(rows) == 0 {
-		return nil
+	rows := p.rows(s)
+	if i, ok := p.host.Current(); ok && i < len(rows) {
+		return treeLinks(rows[i]).open(name)
 	}
-	return treeLinks(rows[p.cursor.At(len(rows))]).open(name)
+	return nil
 }
 
-func treeColumns(x, w int) columns {
-	name, lanes, agent := 20, 8, 12
-	switch {
-	case w >= 150:
-		name, lanes, agent = 32, 11, 22
-	case w >= 130:
-		name, lanes, agent = 24, 11, 18
+func (p *Trees) read(s page.Snapshot) declarative.Reading {
+	rows := p.rows(s)
+	out := declarative.Reading{Values: func() []value.Field { return p.pageValues(s, rows) }}
+	for _, t := range rows {
+		t := t
+		rec, _ := s.Record(domain.Ref{Kind: "worktree", ID: t.ID})
+		sec := t.RepoID
+		if t.Removed {
+			sec += "\x00removed"
+		}
+		out.Lines = append(out.Lines, declarative.Line{
+			Key: t.ID, Section: sec, Record: rec,
+			Values: func() []value.Field { return p.rowValues(s, t, rec) },
+		})
 	}
-	return list.FitColumns(x, w, []column{
-		{ID: "tree", Head: "WORKTREE", W: name},
-		{ID: "repo", Head: "REPO", W: 11, Need: 74},
-		{ID: "task", Head: "TASK"},
-		{ID: "lanes", Head: "LANES", W: lanes, Need: 110},
-		{ID: "agent", Head: "AGENT", W: agent, Need: 90},
-		{ID: "ahead", Head: "AHEAD", W: 5, Need: 100, Right: true},
-		{ID: "edits", Head: "EDITS", W: 5, Need: 60, Right: true},
-		{ID: "done", Head: "DONE", W: 4},
-		{ID: "merged", Head: "MERGED", W: 9},
-		{ID: "age", Head: "AGE", W: 4, Need: 54},
-	})
+	return out
 }
 
-func (p *Trees) Draw(c page.Canvas, s page.Snapshot) {
-	r, pal := c.Area, c.Palette
-	lay, ok := layoutFor(r.W, r.H)
-	if !ok {
-		c.Screen.DrawTruncated(r.X, r.Y, r.W, "Worktrees needs more room", pal.Muted, pal.Bg, 0)
-		return
-	}
-	f := frameFor(c, lay)
+func (p *Trees) pageValues(s page.Snapshot, rows []domain.WorkTree) []value.Field {
+	w, _ := p.host.Size()
 	all := p.shown(s)
-	x := f.title(c, "Worktrees")
+	labels := make([]string, len(treeViews))
 	for i, v := range treeViews {
 		n := 0
 		for _, t := range all {
@@ -189,31 +216,109 @@ func (p *Trees) Draw(c page.Canvas, s page.Snapshot) {
 				n++
 			}
 		}
-		x = f.chip(c, x, fmt.Sprintf("%s %d", v.label, n), i, i == p.view)
+		labels[i] = fmt.Sprintf("%s %d", v.label, n)
 	}
-	f.note(c, p.summary(s))
-	rows := p.rows(s)
-	if len(rows) == 0 {
-		f.empty(c, s, p.src.trouble(), "No worktree here. tab shows the next view.")
-		return
+	startX := 0
+	if !p.tabbed {
+		startX = len("Worktrees") + 3
 	}
-	cols := f.heads(c, treeColumns)
-	cur, top := p.cursor.At(len(rows)), p.cursor.Top()
-	drawn := min(lay.rows, len(rows)-top)
-	for i := top; i < top+drawn; i++ {
-		rec, _ := s.Record(domain.Ref{Kind: "worktree", ID: rows[i].ID})
-		row := f.row(c, s, i-top, rec, s.ProjectMark(rec), i, i == cur && c.Live)
-		row.tree(cols, rows[i], s)
+	fields := []value.Field{
+		declarative.Flag("tabbed", p.tabbed),
+		declarative.Text("summary", p.summary(s)),
+		declarative.Text("emptyText", emptyMsg(s, p.src.trouble(), "No worktree here. tab shows the next view.")),
 	}
-	f.scroll(c, top, drawn, len(rows))
-	if lay.detail > 0 {
-		d := f.detail(c)
-		d.tree(s, rows[cur])
-		d.hint("enter worktree · a agent · t task · v lane · tab view · o all removed · / search · r reread")
+	fields = append(fields, chipFields(max(0, w-6), startX, labels, p.view)...)
+	if i, ok := p.host.Current(); ok && i < len(rows) {
+		fields = append(fields, treeDetailFields(s, p.pal, rows[i], "enter worktree · a agent · t task · v lane · tab view · o all removed · / search · r reread")...)
+	}
+	return fields
+}
+
+func (p *Trees) rowValues(s page.Snapshot, t domain.WorkTree, rec domain.Record) []value.Field {
+	w, _ := p.host.Size()
+	innerW := max(0, w-10)
+	nameW, lanesW, agentW := 20, 8, 12
+	switch {
+	case innerW >= 150:
+		nameW, lanesW, agentW = 32, 11, 22
+	case innerW >= 130:
+		nameW, lanesW, agentW = 24, 11, 18
+	}
+	end := page.DrawRightDots(p.ruler, 10, nameW, -1, rec, 0, render.Palette{}, s)
+	dim := "dim"
+	if t.Removed {
+		dim = "muted"
+	}
+	task := declarative.Text("task", "")
+	noTaskBadge := false
+	switch {
+	case t.Main:
+		tone := "muted"
+		if t.NotMovedOn != "" {
+			tone = "orange"
+		}
+		task = declarative.Toned("task", t.MainText(), tone)
+	case t.TaskID != "":
+		task = declarative.Toned("task", s.TaskTitle(t.TaskID), dim)
+	case t.Removed:
+		task = declarative.Toned("task", "no task", "muted")
+	default:
+		noTaskBadge = true
+	}
+	ahead := declarative.Text("ahead", "")
+	if t.Ahead > 0 && !t.Main {
+		ahead = declarative.Toned("ahead", rightPad(fmt.Sprintf("↑%d", t.Ahead), 5), "cyan")
+	} else if t.Main && t.Behind > 0 {
+		ahead = declarative.Toned("ahead", rightPad(fmt.Sprintf("↓%d", t.Behind), 5), "muted")
+	}
+	edits := ""
+	if t.Edits != 0 {
+		edits = "~"
+		if t.Edits > 0 {
+			edits = fmt.Sprintf("~%d", t.Edits)
+		}
+		edits = rightPad(edits, 5)
+	}
+	done, merged := declarative.Text("done", ""), declarative.Text("merged", "")
+	if !t.Main {
+		if t.Done {
+			done = declarative.Toned("done", "✔", "emerald")
+		} else {
+			done = declarative.Toned("done", "○", "muted")
+		}
+		switch {
+		case t.Merged:
+			merged = declarative.Toned("merged", "◆ "+mergedInto(t), "teal")
+		case t.Done && !t.Removed:
+			merged = declarative.Toned("merged", "◇ waiting", "amber")
+		default:
+			merged = declarative.Toned("merged", "◇", "muted")
+		}
+	}
+	states := make([]string, len(t.Lanes))
+	for i, l := range t.Lanes {
+		states[i] = l.Status
+	}
+	return []value.Field{
+		declarative.Flag("starred", rec.ID != "" && s.Starred(rec)),
+		declarative.Toned("strip", "▎ ", stripToken(s.ProjectMark(rec), p.pal)),
+		declarative.Flag("removed", t.Removed),
+		declarative.Flag("removedWide", t.Removed && nameW >= 20),
+		declarative.Text("branch", t.Branch),
+		{Name: "dotsW", Value: value.IntOf(max(0, nameW-end))},
+		declarative.Text("repo", t.Repo),
+		declarative.Flag("noTaskBadge", noTaskBadge),
+		task,
+		segmentWords("lanes", states, lanesW),
+		agentWords("agent", t.Panes, agentW),
+		ahead,
+		declarative.Text("edits", edits),
+		done,
+		merged,
+		declarative.Text("age", domain.AgeSince(t.Since, s.Now())),
 	}
 }
 
-// summary is what is left to do, in one line.
 func (p *Trees) summary(s page.Snapshot) string {
 	if p.src.trouble() != "" {
 		return ""
@@ -244,88 +349,3 @@ func (p *Trees) summary(s page.Snapshot) string {
 	}
 	return text
 }
-
-func count(n int, what string) string {
-	if n == 1 {
-		return "1 " + what
-	}
-	return fmt.Sprintf("%d %ss", n, what)
-}
-
-// main says of the main folder what it is, or what keeps it behind.
-func (r row) main(col column, t domain.WorkTree) {
-	fg := r.pal.Muted
-	if t.NotMovedOn != "" {
-		fg = r.pal.Orange
-	}
-	r.cell(col, t.MainText(), fg)
-}
-
-// tree draws one worktree. Done and merged are two marks in two columns.
-func (r row) tree(cols columns, t domain.WorkTree, s page.Snapshot) {
-	pal := r.pal
-	name, dim := pal.Text, pal.TextDim
-	if t.Removed {
-		name, dim = pal.Muted, pal.Muted
-	}
-	if col := cols.Of("tree"); t.Removed && col.W >= 20 {
-		r.text(col.X, col.W-10, t.Branch, r.name(name), 0)
-		r.text(col.X+col.W-9, 9, "· removed", pal.Muted, 0)
-	} else {
-		fg, attr := render.StarredText(r.starred, r.name(name), r.attr(), pal)
-		endX := page.DrawRightDots(r.screen, col.X+10, col.X+col.W, r.y, r.rec, r.bg, pal, s)
-		r.text(col.X, max(4, endX-col.X), t.Branch, fg, attr)
-	}
-	r.cell(cols.Of("repo"), t.Repo, dim)
-	switch col := cols.Of("task"); {
-	case t.Main:
-		r.main(col, t)
-	case t.TaskID != "":
-		r.cell(col, s.TaskTitle(t.TaskID), dim)
-	case t.Removed:
-		r.cell(col, "no task", pal.Muted)
-	default:
-		r.badge(col, "NO TASK", pal.Bg, pal.NoProject)
-	}
-	r.bar(cols.Of("lanes"), laneStates(t.Lanes))
-	r.agents(cols.Of("agent"), t.Panes)
-	if t.Ahead > 0 && !t.Main {
-		r.cell(cols.Of("ahead"), fmt.Sprintf("↑%d", t.Ahead), pal.Cyan)
-	} else if t.Main && t.Behind > 0 {
-		r.cell(cols.Of("ahead"), fmt.Sprintf("↓%d", t.Behind), pal.Muted)
-	}
-	if t.Edits != 0 {
-		text := "~"
-		if t.Edits > 0 {
-			text = fmt.Sprintf("~%d", t.Edits)
-		}
-		r.cell(cols.Of("edits"), text, pal.Amber)
-	}
-	r.cell(cols.Of("age"), domain.AgeSince(t.Since, s.Now()), dim)
-	if t.Main {
-		return
-	}
-	if t.Done {
-		r.cell(cols.Of("done"), "✔", pal.Emerald)
-	} else {
-		r.cell(cols.Of("done"), "○", pal.Muted)
-	}
-	switch col := cols.Of("merged"); {
-	case t.Merged:
-		r.cell(col, "◆ "+mergedInto(t), pal.Teal)
-	case t.Done && !t.Removed:
-		r.cell(col, "◇ waiting", pal.Amber)
-	default:
-		r.cell(col, "◇", pal.Muted)
-	}
-}
-
-func laneStates(lanes []domain.WorkLane) []string {
-	out := make([]string, len(lanes))
-	for i, l := range lanes {
-		out[i] = l.Status
-	}
-	return out
-}
-
-var bold = vt.AttrBold

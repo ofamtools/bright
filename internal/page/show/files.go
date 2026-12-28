@@ -39,3 +39,17 @@ func onFile(b view.Bound, at int, command string) []page.Effect {
 	}
 	return filelist.Act(command, from, file, filesOf(b))
 }
+
+func outIn(s page.Snapshot, ref domain.Ref) page.OutIn {
+	if src, ok := s.(page.Releases); ok {
+		return src.OutIn(ref)
+	}
+	return page.OutIn{}
+}
+
+func outInShort(s page.Snapshot, ref domain.Ref) string {
+	if src, ok := s.(page.Releases); ok {
+		return src.OutInShort(ref)
+	}
+	return ""
+}

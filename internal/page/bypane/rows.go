@@ -115,8 +115,8 @@ func (p *Page) share(lay layout) (caps, int) {
 	}
 	room := max(0, contentEnd-lay.workY)
 	badges := 0
-	if places := placeBadges(p.det.chips(), lay.w); len(places) > 0 {
-		badges = places[len(places)-1].line + 2
+	if lines := badgeLineCount(p.det.chips(), lay.w); lines > 0 {
+		badges = lines + 1
 	}
 	left := func(most caps) int {
 		return room - badges - p.workHeight(most) - p.topicsHeight(most) - 1 // the heading of the conversation

@@ -1,15 +1,21 @@
 package checkouts
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/declarative"
 	"bright/internal/page/filelist"
 	"bright/internal/page/searchbox"
+	"bright/internal/render"
+	"bright/internal/tui/presenter"
+	"bright/internal/tui/value"
 )
 
 // DirtySpec registers the Dirty page: the files of all worktrees that are in no commit, and
@@ -37,7 +43,6 @@ func DirtySpec() page.Spec {
 	}}
 }
 
-// dirtyViews are the filters at the top.
 var dirtyViews = []struct {
 	label string
 	tree  func(domain.DirtyTree) bool
@@ -49,7 +54,6 @@ var dirtyViews = []struct {
 	{label: "Same file twice", file: func(f domain.ChangedFile) bool { return len(f.Also) > 0 }},
 }
 
-// group is one part of the list.
 type group int
 
 const (
@@ -58,53 +62,77 @@ const (
 	notPushed
 )
 
-// treeLine is a line about a whole worktree: the one above its files, or one of the last group.
 type treeLine struct {
 	tree  domain.DirtyTree
 	group group
-	stash int // which stash, from 1 on
+	stash int
 }
 
-// Dirty is the page.
+type dirtyRow struct {
+	key     string
+	section string
+	row     filelist.Row
+	line    *treeLine
+}
+
+// Dirty is the Dirty page.
 type Dirty struct {
-	board   domain.DirtyBoard
-	problem string
-	loaded  bool
-	wake    time.Time
+	host, oneHost *declarative.Host
+	board         domain.DirtyBoard
+	problem       string
+	loaded        bool
+	wake          time.Time
 
-	files filelist.List // all worktrees
-	view  int
-
-	one     domain.FileSource // the worktree that is shown alone
-	away    bool              // it was opened from another page
-	inOne   filelist.List
+	view    int
+	one     domain.FileSource
+	away    bool
 	diff    filelist.DiffView
 	commits []domain.SavedCommit
 
-	search    string        // the one that the cursors belong to
-	want      page.OpenFile // asked for before the first read
-	back      *keptDirty    // where it was before an update, until the first read
-	w, h      int
-	scrolloff int
+	want   page.OpenFile
+	back   json.RawMessage
+	tabbed bool
+	pal    render.Palette
 }
 
-// WakeAt asks for a redraw when the list is due again.
-func (p *Dirty) WakeAt() time.Time { return p.wake }
-
-func (p *Dirty) alone() bool { return p.one.ID != "" }
-
-// tree is the worktree that is shown alone. It can be clean by now.
-func (p *Dirty) tree() (domain.DirtyTree, bool) { return p.board.Tree(p.one.ID) }
-
-func (p *Dirty) rows(s page.Snapshot) []filelist.Row {
-	if p.alone() {
-		t, _ := p.tree()
-		return filelist.Files(p.searched(s, t))
+func (p *Dirty) init() {
+	if p.host != nil {
+		return
 	}
-	return p.all(s, p.view)
+	p.pal = render.DefaultPalette()
+	p.host = declarative.New(declarative.Spec{
+		View: viewParts["dirty"], Arrange: presenter.NewList,
+		HeadingLines: 1, Gap: 1, MinW: minW, MinH: minH, Chrome: 5, Margin: true,
+		Read: p.readAll, Do: p.doAll,
+	})
+	p.oneHost = declarative.New(declarative.Spec{
+		View: viewParts["dirty_tree"], Arrange: presenter.NewList,
+		MinW: minW, MinH: minH, Chrome: 5, Margin: true,
+		Read: p.readOne, Do: p.doOne,
+		Painters: map[string]declarative.Painter{
+			"diff": func(at declarative.Place) {
+				if f, ok := p.currentFile(at.Snapshot); ok {
+					p.diff.Settle(at.Rect.H)
+					p.diff.Draw(at.Canvas, at.Rect, f, "since the last commit")
+				}
+			},
+		},
+	})
 }
 
-// searched is what the search leaves of the files of a worktree.
+func (p *Dirty) WakeAt() time.Time { return p.wake }
+func (p *Dirty) alone() bool       { return p.one.ID != "" }
+func (p *Dirty) tree() (domain.DirtyTree, bool) {
+	return p.board.Tree(p.one.ID)
+}
+
+func (p *Dirty) activeHost() *declarative.Host {
+	if p.alone() {
+		return p.oneHost
+	}
+	return p.host
+}
+
 func (p *Dirty) searched(s page.Snapshot, t domain.DirtyTree) domain.FileList {
 	if strings.TrimSpace(s.Search()) == "" {
 		return t.List
@@ -118,23 +146,10 @@ func (p *Dirty) searched(s page.Snapshot, t domain.DirtyTree) domain.FileList {
 	})
 }
 
-// all are the lines of one view over all worktrees.
-func (p *Dirty) all(s page.Snapshot, view int) []filelist.Row {
-	var out []filelist.Row
+func (p *Dirty) allRows(s page.Snapshot, view int) []dirtyRow {
+	var out []dirtyRow
 	v := dirtyViews[view]
-	add := func(g group, rows []filelist.Row) {
-		if len(rows) == 0 {
-			return
-		}
-		lead := 0
-		if len(out) == 0 {
-			lead = 1
-		} else if last, ok := lastGroup(out); ok && last != g {
-			lead = 2
-		}
-		rows[0] = rows[0].Below(lead)
-		out = append(out, rows...)
-	}
+	secName := func(g group) string { return strconv.Itoa(int(g)) }
 	for _, t := range p.board.Trees {
 		if v.tree != nil && !v.tree(t) {
 			continue
@@ -152,47 +167,58 @@ func (p *Dirty) all(s page.Snapshot, view int) []filelist.Row {
 			g = workedOn
 		}
 		t.List = list
-		line := treeLine{tree: t, group: g}
-		add(g, append([]filelist.Row{filelist.Own("tree:"+t.WorktreeID, line)}, filelist.Files(list)...))
+		tl := treeLine{tree: t, group: g}
+		sec := secName(g)
+		out = append(out, dirtyRow{key: "tree:" + t.WorktreeID, section: sec, row: filelist.Own("tree:"+t.WorktreeID, tl), line: &tl})
+		for _, r := range filelist.Files(list) {
+			f, _ := r.File()
+			out = append(out, dirtyRow{key: r.Source().Name() + "\x00" + f.Path, section: sec, row: r})
+		}
 	}
 	if view > 0 {
 		return out
 	}
+	sec := secName(notPushed)
 	for _, t := range p.board.Trees {
 		if !searchbox.Shared(s, t.Branch, t.Repo, t.Path) {
 			continue
 		}
 		if t.CommitsN > 0 {
-			add(notPushed, []filelist.Row{filelist.Own("commits:"+t.WorktreeID, treeLine{tree: t, group: notPushed})})
+			tl := treeLine{tree: t, group: notPushed}
+			out = append(out, dirtyRow{key: "commits:" + t.WorktreeID, section: sec, row: filelist.Own("commits:"+t.WorktreeID, tl), line: &tl})
 		}
 		for i := range t.Stashes {
-			add(notPushed, []filelist.Row{filelist.Own(fmt.Sprintf("stash:%s:%d", t.WorktreeID, i), treeLine{tree: t, group: notPushed, stash: i + 1})})
+			tl := treeLine{tree: t, group: notPushed, stash: i + 1}
+			key := fmt.Sprintf("stash:%s:%d", t.WorktreeID, i)
+			out = append(out, dirtyRow{key: key, section: sec, row: filelist.Own(key, tl), line: &tl})
 		}
 	}
 	return out
 }
 
-func lastGroup(rows []filelist.Row) (group, bool) {
-	for _, r := range slices.Backward(rows) {
-		if line, ok := r.Line().(treeLine); ok {
-			return line.group, true
-		}
-	}
-	return 0, false
+func (p *Dirty) oneRows(s page.Snapshot) []filelist.Row {
+	t, _ := p.tree()
+	return filelist.Files(p.searched(s, t))
 }
 
-// count is how many files a view has. A file that is changed twice counts once there.
+func (p *Dirty) currentFile(s page.Snapshot) (domain.ChangedFile, bool) {
+	rows := p.oneRows(s)
+	if i, ok := p.oneHost.Current(); ok && i < len(rows) {
+		return rows[i].File()
+	}
+	return domain.ChangedFile{}, false
+}
+
 func (p *Dirty) count(s page.Snapshot, view int) int {
 	n, seen := 0, map[string]bool{}
-	for _, r := range p.all(s, view) {
-		line, isTree := r.Line().(treeLine)
-		switch f, isFile := r.File(); {
-		case dirtyViews[view].file == nil && isTree && line.group != notPushed:
-			n += line.tree.List.Count
+	for _, dr := range p.allRows(s, view) {
+		switch f, isFile := dr.row.File(); {
+		case dirtyViews[view].file == nil && dr.line != nil && dr.line.group != notPushed:
+			n += dr.line.tree.List.Count
 		case dirtyViews[view].file != nil && isFile && len(f.Also) == 0:
 			n++
 		case dirtyViews[view].file != nil && isFile:
-			t, _ := p.board.Tree(r.Source().ID)
+			t, _ := p.board.Tree(dr.row.Source().ID)
 			if key := t.RepoID + "\x00" + f.Path; !seen[key] {
 				seen[key] = true
 				n++
@@ -202,7 +228,6 @@ func (p *Dirty) count(s page.Snapshot, view int) int {
 	return n
 }
 
-// here is the worktree that the cursor is in.
 func (p *Dirty) here(s page.Snapshot) (domain.DirtyTree, bool) {
 	if p.alone() {
 		t, ok := p.tree()
@@ -211,22 +236,23 @@ func (p *Dirty) here(s page.Snapshot) (domain.DirtyTree, bool) {
 		}
 		return t, true
 	}
-	r, ok := p.files.Current(p.rows(s))
-	if !ok {
+	rows := p.allRows(s, p.view)
+	i, ok := p.host.Current()
+	if !ok || i >= len(rows) {
 		return domain.DirtyTree{}, false
 	}
-	if line, own := r.Line().(treeLine); own {
-		return line.tree, true
+	if rows[i].line != nil {
+		return rows[i].line.tree, true
 	}
-	return p.board.Tree(r.Source().ID)
+	return p.board.Tree(rows[i].row.Source().ID)
 }
 
 func (p *Dirty) Facts(s page.Snapshot) page.Facts {
-	rows, l, chrome := p.rows(s), &p.files, headLines
-	if p.alone() {
-		l = &p.inOne
-	}
-	f := page.Facts{Cursor: l.Cursor(rows, chrome), ModeFor: "*", Badge: page.Badge{Text: "~ Dirty", Color: "orange"}, Extra: map[string]string{}}
+	p.init()
+	f := p.activeHost().Facts(s)
+	f.ModeFor = "*"
+	f.Badge = page.Badge{Text: "~ Dirty", Color: "orange"}
+	f.Extra = map[string]string{}
 	if p.loaded {
 		f.Extra["loaded"] = "true"
 	}
@@ -236,28 +262,49 @@ func (p *Dirty) Facts(s page.Snapshot) page.Facts {
 	if t, ok := p.here(s); ok {
 		f.Focused, f.HasFocused = s.Record(domain.Ref{Kind: "worktree", ID: t.WorktreeID})
 	}
-	r, _ := l.Current(rows)
-	if file, ok := r.File(); ok {
-		f.Extra["file"] = file.Path
-		f.Places = []string{filelist.OnDisk(r.Source(), file)}
-	} else if t, ok := p.here(s); ok {
-		f.Places = append([]string{t.Path}, filelist.Paths(filelist.Files(t.List))...)
-	}
 	if p.alone() {
 		f.Extra["oneTree"], f.Extra["fileSource"] = "true", p.one.Name()
+		rows := p.oneRows(s)
+		if i, ok := p.oneHost.Current(); ok && i < len(rows) {
+			if file, ok := rows[i].File(); ok {
+				f.Extra["file"] = file.Path
+				f.Places = []string{filelist.OnDisk(rows[i].Source(), file)}
+			}
+		} else if t, ok := p.here(s); ok {
+			f.Places = append([]string{t.Path}, filelist.Paths(filelist.Files(t.List))...)
+		}
+		return f
+	}
+	rows := p.allRows(s, p.view)
+	if i, ok := p.host.Current(); ok && i < len(rows) {
+		if file, ok := rows[i].row.File(); ok {
+			f.Extra["file"] = file.Path
+			f.Places = []string{filelist.OnDisk(rows[i].row.Source(), file)}
+			return f
+		}
+	}
+	if t, ok := p.here(s); ok {
+		f.Places = append([]string{t.Path}, filelist.Paths(filelist.Files(t.List))...)
 	}
 	return f
 }
 
-// Found are the files, and the worktrees by their own names.
 func (p *Dirty) Found(s page.Snapshot, match domain.FilterMatcher) ([]int, bool) {
 	var found []int
-	for i, r := range p.rows(s) {
+	if p.alone() {
+		for i, r := range p.oneRows(s) {
+			if f, ok := r.File(); ok && searchbox.Matches(match, s.Search(), f.Path, f.Word(), f.By.Text()) {
+				found = append(found, i)
+			}
+		}
+		return found, true
+	}
+	for i, dr := range p.allRows(s, p.view) {
 		ok := false
-		if file, is := r.File(); is {
-			ok = searchbox.Matches(match, s.Search(), file.Path, file.Word(), file.By.Text())
-		} else if line, own := r.Line().(treeLine); own {
-			ok = searchbox.Matches(match, s.Search(), line.tree.Branch, line.tree.Repo, line.tree.Path)
+		if f, is := dr.row.File(); is {
+			ok = searchbox.Matches(match, s.Search(), f.Path, f.Word(), f.By.Text())
+		} else if dr.line != nil {
+			ok = searchbox.Matches(match, s.Search(), dr.line.tree.Branch, dr.line.tree.Repo, dr.line.tree.Path)
 		}
 		if ok {
 			found = append(found, i)
@@ -267,92 +314,174 @@ func (p *Dirty) Found(s page.Snapshot, match domain.FilterMatcher) ([]int, bool)
 }
 
 func (p *Dirty) Do(in page.Intent, s page.Snapshot) []page.Effect {
-	defer p.settle(s)
-	rows := p.rows(s)
-	l := &p.files
-	if p.alone() {
-		l = &p.inOne
+	p.init()
+	if s2, ok := in.(page.Settle); ok {
+		p.host.Do(s2, s)
+		p.oneHost.Do(s2, s)
+		return nil
 	}
-	if search := s.Search(); search != p.search {
-		p.search = search
-		l.Return(rows)
+	return p.activeHost().Do(in, s)
+}
+
+func (p *Dirty) Draw(c page.Canvas, s page.Snapshot) {
+	p.init()
+	p.tabbed, p.pal = c.Tabbed, c.Palette
+	p.activeHost().Draw(c, s)
+}
+
+func (p *Dirty) Keep(s page.Snapshot) any {
+	p.init()
+	if len(p.back) > 0 && !p.loaded {
+		var raw any
+		if json.Unmarshal(p.back, &raw) == nil {
+			return raw
+		}
 	}
+	return p.host.Keep(s,
+		declarative.Text("view", dirtyViews[p.view].label),
+		declarative.Text("tree", p.one.ID),
+		declarative.Flag("away", p.away),
+		value.Field{Name: "inOne", Value: value.ObjectOf(p.oneHost.Keep(s)...)},
+	)
+}
+
+func (p *Dirty) Resume(raw json.RawMessage, s page.Snapshot) {
+	p.init()
+	var k struct {
+		View  string          `json:"view"`
+		Tree  string          `json:"tree"`
+		Away  bool            `json:"away"`
+		InOne json.RawMessage `json:"inOne"`
+	}
+	if !page.ReadKept(raw, &k) {
+		return
+	}
+	for i, v := range dirtyViews {
+		if v.label == k.View {
+			p.view = i
+		}
+	}
+	p.back = slices.Clone(raw)
+	if p.loaded {
+		p.applyResume(s)
+	}
+}
+
+func (p *Dirty) applyResume(s page.Snapshot) {
+	if len(p.back) == 0 {
+		return
+	}
+	raw := p.back
+	p.back = nil
+	var k struct {
+		Tree  string          `json:"tree"`
+		Away  bool            `json:"away"`
+		InOne json.RawMessage `json:"inOne"`
+	}
+	if !page.ReadKept(raw, &k) {
+		return
+	}
+	p.host.Resume(raw, s)
+	if slices.ContainsFunc(p.board.Trees, func(t domain.DirtyTree) bool { return t.WorktreeID == k.Tree }) {
+		p.openTree(k.Tree, "", s)
+		p.away = k.Away
+		p.oneHost.Resume(k.InOne, s)
+	}
+}
+
+func (p *Dirty) doCommon(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 	switch in := in.(type) {
 	case page.ReadingBoards:
 		p.wake = time.Time{}
-		return nil
+		return nil, true
 	case page.ShowDirty:
-		p.show(in, rows, s)
-		return nil
+		p.wake, p.loaded, p.problem = s.Now().Add(refreshEvery), true, ""
+		if in.Err != nil {
+			p.problem = in.Err.Error()
+			return nil, true
+		}
+		p.board = in.Board
+		p.host.Refresh(s)
+		if p.want.Source.ID != "" {
+			p.back = nil
+			p.seek(s)
+		} else if len(p.back) > 0 {
+			p.applyResume(s)
+		}
+		return nil, true
 	case page.ShowDiff:
 		if in.Worktree == p.one.ID {
 			p.diff.Show(in.Diff, in.Err)
 			p.commits = in.Commits
 		}
-		return nil
+		return nil, true
 	case page.OpenFile:
 		if p.want = in; p.loaded {
 			p.seek(s)
 		}
-		return nil
+		return nil, true
 	case page.Reveal:
 		if p.want = (page.OpenFile{Source: domain.FileSource{Kind: domain.FilesDirty, ID: in.Record.ID}}); p.loaded {
 			p.seek(s)
 		}
-		return nil
-	case page.Settle:
-		p.w, p.h, p.scrolloff = in.W, in.H, in.Scrolloff
-		return nil
+		return nil, true
+	case page.Command:
+		return p.command(in, s)
+	}
+	return nil, false
+}
+
+func (p *Dirty) doAll(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
+	if out, done := p.doCommon(in, s); done {
+		return out, true
+	}
+	switch in := in.(type) {
 	case page.Column:
-		if !p.alone() {
-			p.choose(p.view + in.Step)
-		}
-		return nil
+		p.choose(p.view + in.Step)
+		return nil, true
 	case page.Click:
 		if in.Kind == "tab" {
-			p.choose(in.Index)
-			return nil
+			p.choose(tabIndex(in))
+			return nil, true
 		}
+		return nil, in.Kind != "row"
+	case page.JumpRoot:
+		rows := p.allRows(s, p.view)
+		if i, ok := p.host.Current(); ok && len(rows) > 0 {
+			step := 1
+			if in.Delta < 0 {
+				step = -1
+			}
+			for j := i + step; j >= 0 && j < len(rows); j += step {
+				if j == 0 || rows[j].line != nil {
+					p.host.Focus(rows[j].key)
+					break
+				}
+			}
+		}
+		return nil, true
+	}
+	return nil, false
+}
+
+func (p *Dirty) doOne(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
+	if out, done := p.doCommon(in, s); done {
+		return out, true
+	}
+	switch in := in.(type) {
+	case page.Column:
+		return nil, true
 	case page.Wheel:
 		if in.ID == "diff" {
 			p.diff.Scroll(in.Delta)
-			return nil
+			return nil, true
 		}
-	case page.Command:
-		if out, done := p.command(in, s); done {
-			return out
-		}
+	case page.Click:
+		return nil, in.Kind != "row"
 	}
-	if out, done := l.Do(in, rows); done {
-		return p.stayHere(out, s)
-	}
-	switch in := in.(type) {
-	case page.Click: // twice on a line of a worktree
-		if in.Double {
-			p.enter(s)
-		}
-	case page.Command:
-		if in.Name == "open" {
-			p.enter(s)
-		}
-	}
-	return nil
+	return nil, false
 }
 
-// stayHere opens the diff of a file on this page instead of going through the action.
-func (p *Dirty) stayHere(out []page.Effect, s page.Snapshot) []page.Effect {
-	for _, e := range out {
-		if run, ok := e.(page.Run); ok && run.Action == filelist.OpenDiff {
-			if !p.alone() {
-				p.enter(s)
-			}
-			return nil
-		}
-	}
-	return out
-}
-
-// command carries out what is about the page or a whole worktree.
 func (p *Dirty) command(in page.Command, s page.Snapshot) ([]page.Effect, bool) {
 	switch in.Name {
 	case "refresh":
@@ -371,13 +500,52 @@ func (p *Dirty) command(in page.Command, s page.Snapshot) ([]page.Effect, bool) 
 		}
 		return nil, true
 	case "agent", "task", "lane":
-		t, ok := p.here(s)
-		if !ok {
-			return nil, true
+		if t, ok := p.here(s); ok {
+			return dirtyLinks(t).open(in.Name), true
 		}
-		return dirtyLinks(t).open(in.Name), true
+		return nil, true
+	case "open":
+		if !p.alone() {
+			p.enter(s)
+		}
+		return nil, true
+	case filelist.CopyPath, filelist.CopyPaths, filelist.GoToAgent, filelist.GoToWorktree:
+		return p.fileCommand(in.Name, s), true
 	}
 	return nil, false
+}
+
+func (p *Dirty) fileCommand(cmd string, s page.Snapshot) []page.Effect {
+	if p.alone() {
+		rows := p.oneRows(s)
+		i, ok := p.oneHost.Current()
+		if !ok || i >= len(rows) {
+			return nil
+		}
+		if cmd == filelist.CopyPaths {
+			return filelist.Act(cmd, rows[i].Source(), domain.ChangedFile{}, filelist.Paths(rows))
+		}
+		if f, ok := rows[i].File(); ok {
+			return filelist.Act(cmd, rows[i].Source(), f, nil)
+		}
+		return nil
+	}
+	rows := p.allRows(s, p.view)
+	i, ok := p.host.Current()
+	if !ok || i >= len(rows) {
+		return nil
+	}
+	if cmd == filelist.CopyPaths {
+		frows := make([]filelist.Row, len(rows))
+		for j, dr := range rows {
+			frows[j] = dr.row
+		}
+		return filelist.Act(cmd, rows[i].row.Source(), domain.ChangedFile{}, filelist.Paths(frows))
+	}
+	if f, ok := rows[i].row.File(); ok {
+		return filelist.Act(cmd, rows[i].row.Source(), f, nil)
+	}
+	return nil
 }
 
 func dirtyLinks(t domain.DirtyTree) links {
@@ -393,18 +561,22 @@ func dirtyLinks(t domain.DirtyTree) links {
 
 func (p *Dirty) choose(view int) {
 	p.view = (view + len(dirtyViews)) % len(dirtyViews)
-	p.files.Reset()
+	p.host.Reset()
 }
 
-// enter shows the worktree of the cursor alone, with the cursor on the same file.
 func (p *Dirty) enter(s page.Snapshot) {
-	r, _ := p.files.Current(p.rows(s))
 	t, ok := p.here(s)
 	if !ok {
 		return
 	}
-	f, _ := r.File()
-	p.openTree(t.WorktreeID, f.Path, s)
+	path := ""
+	rows := p.allRows(s, p.view)
+	if i, ok := p.host.Current(); ok && i < len(rows) {
+		if f, ok := rows[i].row.File(); ok {
+			path = f.Path
+		}
+	}
+	p.openTree(t.WorktreeID, path, s)
 }
 
 func (p *Dirty) openTree(id, path string, s page.Snapshot) {
@@ -412,42 +584,23 @@ func (p *Dirty) openTree(id, path string, s page.Snapshot) {
 	if t, ok := p.tree(); ok && t.List.Source.ID != "" {
 		p.one = t.List.Source
 	}
-	p.inOne.Reset()
+	p.oneHost.Reset()
+	p.oneHost.Refresh(s)
 	if path != "" {
-		p.inOne.Find(p.rows(s), p.one, path)
+		p.oneHost.Focus(p.one.Name() + "\x00" + path)
 	}
 }
 
-// leave goes back to all worktrees, with the cursor on the file that was open.
 func (p *Dirty) leave(s page.Snapshot) {
-	r, _ := p.inOne.Current(p.rows(s))
+	f, hasFile := p.currentFile(s)
 	from := p.one
 	p.one, p.away = domain.FileSource{}, false
-	if f, ok := r.File(); ok {
-		p.files.Find(p.rows(s), from, f.Path)
+	p.host.Refresh(s)
+	if hasFile {
+		p.host.Focus(from.Name() + "\x00" + f.Path)
 	}
 }
 
-func (p *Dirty) show(in page.ShowDirty, old []filelist.Row, s page.Snapshot) {
-	p.wake, p.loaded, p.problem = s.Now().Add(refreshEvery), true, ""
-	if in.Err != nil {
-		p.problem = in.Err.Error()
-		return
-	}
-	p.board = in.Board
-	if p.want.Source.ID != "" {
-		p.back = nil
-		p.seek(s)
-	} else if p.back != nil {
-		p.goBack(s)
-	} else if p.alone() {
-		p.inOne.StayOn(old, p.rows(s))
-	} else {
-		p.files.StayOn(old, p.rows(s))
-	}
-}
-
-// seek opens what was asked for.
 func (p *Dirty) seek(s page.Snapshot) {
 	want := p.want
 	p.want = page.OpenFile{}
@@ -459,16 +612,19 @@ func (p *Dirty) seek(s page.Snapshot) {
 	p.away = want.Away
 }
 
-func (p *Dirty) settle(s page.Snapshot) {
-	if p.w == 0 {
-		return
+func (p *Dirty) trouble() string {
+	switch {
+	case p.problem != "":
+		return "Could not read the worktrees: " + p.problem
+	case !p.loaded:
+		return "Reading the worktrees…"
 	}
-	rows := p.rows(s)
-	if p.alone() {
-		at := p.placesFor(p.w, p.h, len(rows))
-		p.inOne.Settle(rows, at.list, p.scrolloff)
-		p.diff.Settle(at.diff.H)
-	} else if lay, ok := layoutFor(p.w, p.h); ok {
-		p.files.Settle(rows, lay.rows, p.scrolloff)
+	return ""
+}
+
+func (p *Dirty) nothing() string {
+	if p.view > 0 {
+		return "No file here. tab shows the next view."
 	}
+	return "Nothing is dirty in " + count(p.board.Looked, "worktree") + "."
 }

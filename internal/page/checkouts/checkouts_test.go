@@ -226,3 +226,68 @@ func TestAMainFolderThatIsStuckSaysWhy(t *testing.T) {
 		t.Error(text)
 	}
 }
+
+func TestACleanWorktreeShowsWhatIsNotMerged(t *testing.T) {
+	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+	commits := []domain.SavedCommit{{Hash: "abc1234", Subject: "One form", At: now.Add(-time.Hour)}}
+	for _, tc := range []struct {
+		name, problem string
+		w             int
+		says          string
+		commits       bool
+	}{
+		{"wide", "", 120, "Nothing in this worktree is dirty.", true},
+		{"narrow", "", 80, "Nothing in this worktree is dirty.", false},
+		{"unreadable", "no such folder", 120, "Could not be read: no such folder", false},
+	} {
+		s := data{now: now}
+		p := &Dirty{}
+		tree := domain.DirtyTree{WorktreeID: "wt-1", Branch: "feat/form", Problem: tc.problem, Commits: commits, CommitsN: 1}
+		p.Do(page.ShowDirty{Board: domain.DirtyBoard{Trees: []domain.DirtyTree{tree}, ReadAt: now}}, s)
+		p.openTree("wt-1", "", s)
+		p.Do(page.ShowDiff{Worktree: "wt-1", Commits: commits}, s)
+		lines := frameOf(p, s, tc.w, 30)
+		text := strings.Join(lines, "\n")
+		if !strings.Contains(lines[3], tc.says) {
+			t.Errorf("%s: want %q on line 3:\n%s", tc.name, tc.says, text)
+		}
+		if got := strings.Contains(lines[5], "COMMITTED, NOT MERGED  1 commit") && strings.Contains(lines[6], "abc1234  One form"); got != tc.commits {
+			t.Errorf("%s: commits shown %v, want %v:\n%s", tc.name, got, tc.commits, text)
+		}
+		for _, not := range []string{"DIRTY", "THIS FILE", "│"} {
+			if strings.Contains(text, not) {
+				t.Errorf("%s: %q is shown without a file:\n%s", tc.name, not, text)
+			}
+		}
+	}
+}
+
+// A worktree that enter went to stays wanted until its line is there: before the first read, and
+// while a search hides every line, which the shell then clears.
+func TestARevealedWorktreeIsWantedUntilItIsListed(t *testing.T) {
+	s := data{now: time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)}
+	hidden := s
+	hidden.search = "zzzz"
+	tree := page.Reveal{Record: domain.Record{Kind: "worktree", ID: "w-now"}}
+	for _, p := range []page.Page{&Trees{}, &Repos{}} {
+		p.Do(tree, s)
+		if got := p.Facts(s).Extra["worktree"]; got != "w-now" {
+			t.Errorf("%T: before the read it wants %q", p, got)
+		}
+		p.Do(sample(s.now), s)
+		if f := p.Facts(s); f.Focused.ID != "w-now" || f.Extra["worktree"] != "" {
+			t.Errorf("%T: after the read the focus is on %q, and it wants %q", p, f.Focused.ID, f.Extra["worktree"])
+		}
+	}
+	for _, p := range []page.Page{&Trees{}, &Repos{}} {
+		p.Do(sample(s.now), s)
+		p.Do(tree, hidden)
+		if f := p.Facts(hidden); f.HasFocused {
+			t.Errorf("%T: a hidden worktree has the focus: %q", p, f.Focused.ID)
+		}
+		p.Do(tree, s)
+		if f := p.Facts(s); f.Focused.ID != "w-now" {
+			t.Errorf("%T: without the search the focus is on %q", p, f.Focused.ID)
+		}
+	}
+}

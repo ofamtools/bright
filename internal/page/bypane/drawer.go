@@ -2,10 +2,9 @@ package bypane
 
 import (
 	"bright/internal/page"
+	"bright/internal/page/declarative"
 	"bright/internal/render"
-	"bright/internal/vt"
-
-	"github.com/mattn/go-runewidth"
+	"bright/internal/tui/value"
 )
 
 const (
@@ -103,80 +102,43 @@ func (p *Page) placeDrawer(lay *layout) {
 	lay.termH = drawerH
 }
 
-func (p *Page) drawDrawer(c page.Canvas, lay layout) {
-	if !lay.termOpen || lay.termH < 2 || !p.det.known() {
-		return
-	}
-	r, pal := c.Area, c.Palette
-	x, w := r.X+lay.x, lay.w
-	hy := r.Y + lay.termY
-	focused := p.side == sideTerminal && c.Live
-
-	hdrBG := pal.Surface
-	titleFG := pal.Cyan
-	if focused {
-		hdrBG = pal.FocusBg
-		titleFG = pal.Text
-	}
-	c.Screen.FillRect(render.Rect{X: x, Y: hy, W: w, H: 1}, ' ', pal.Text, hdrBG, 0)
-	if focused {
-		c.Screen.SetCell(x-2, hy, vt.Cell{Rune: '▌', FG: pal.Focus, BG: pal.Bg, Width: 1})
-		for i := 1; i < lay.termH; i++ {
-			c.Screen.SetCell(x-2, hy+i, vt.Cell{Rune: '▌', FG: pal.Focus, BG: pal.Bg, Width: 1})
+func (p *Page) readDrawer(page.Snapshot) declarative.Reading {
+	lay := p.layout()
+	return declarative.Reading{Values: func() []value.Field {
+		label := "▾ TERMINAL · " + p.det.pane().title
+		if !p.det.pane().open {
+			label += " (closed)"
 		}
-	}
-	c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: x, Y: hy, W: w, H: 1}, Scope: "page", Kind: "drawer", ID: p.paneID})
+		zoom := "[z]"
+		if p.drawerZoom {
+			zoom = "[▾]"
+		}
+		return []value.Field{
+			declarative.Text("paneID", p.paneID),
+			declarative.Flag("termFocused", p.side == sideTerminal),
+			declarative.Flag("paneOpen", p.det.pane().open),
+			declarative.Text("drawerLabel", label),
+			declarative.Text("zoomLabel", zoom),
+			declarative.Flag("showClose", lay.w > 15),
+			declarative.Flag("showZoom", lay.w > 22),
+		}
+	}}
+}
 
-	// Close & zoom controls at the right edge of the header.
-	right := x + w
-	closeLabel := "[×]"
-	closeW := runewidth.StringWidth(closeLabel)
-	if right-closeW > x+12 {
-		c.Screen.DrawText(right-closeW, hy, closeW, closeLabel, pal.Muted, hdrBG, 0)
-		c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: right - closeW, Y: hy, W: closeW, H: 1}, Scope: "page", Kind: "drawer_close", ID: p.paneID})
-		right -= closeW + 1
+func (p *Page) drawTerm(at declarative.Place) {
+	if !p.det.known() || !p.det.pane().open || at.Canvas.Terminal == nil || at.Rect.H <= 0 || at.Rect.W <= 0 {
+		return
 	}
-	zoomLabel := "[z]"
-	if p.drawerZoom {
-		zoomLabel = "[▾]"
-	}
-	zoomW := runewidth.StringWidth(zoomLabel)
-	if right-zoomW > x+16 {
-		c.Screen.DrawText(right-zoomW, hy, zoomW, zoomLabel, pal.Muted, hdrBG, 0)
-		c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: right - zoomW, Y: hy, W: zoomW, H: 1}, Scope: "page", Kind: "drawer_zoom", ID: p.paneID})
-		right -= zoomW + 2
-	}
-
-	// Reserve a right-side strip for the shell's truthful LIVE / NON-LIVE / COPY MODE header.
 	var hdrRect render.Rect
-	if p.det.pane().open && right-x >= 36 {
-		statusW := min(30, (right-x)/2)
-		hdrRect = render.Rect{X: right - statusW, Y: hy, W: statusW, H: 1}
-		right -= statusW + 2
+	right := at.Rect.X + at.Rect.W - 9
+	if right-at.Rect.X >= 36 {
+		statusW := min(30, (right-at.Rect.X)/2)
+		hdrRect = render.Rect{X: right - statusW, Y: at.Rect.Y - 1, W: statusW, H: 1}
 	}
-
-	label := "▾ TERMINAL · " + p.det.pane().title
-	if !p.det.pane().open {
-		label += " (closed)"
-	}
-	c.Screen.DrawTruncated(x+1, hy, max(0, right-(x+1)), label, titleFG, hdrBG, vt.AttrBold)
-
-	bodyRect := render.Rect{X: x, Y: hy + 1, W: w, H: lay.termH - 1}
-	if bodyRect.H <= 0 || bodyRect.W <= 0 {
-		return
-	}
-	if !p.det.pane().open {
-		c.Screen.FillRect(bodyRect, ' ', pal.Muted, pal.Bg, 0)
-		c.Screen.DrawTruncated(bodyRect.X+1, bodyRect.Y+1, max(0, bodyRect.W-2), "This pane is closed — no live terminal running. Select an open pane or press v to close.", pal.Muted, pal.Bg, vt.AttrItalic)
-		c.Screen.AddHit(render.HitZone{Rect: bodyRect, Scope: "page", Kind: "drawer", ID: p.paneID})
-		return
-	}
-	if c.Terminal != nil {
-		c.Terminal(page.Terminal{
-			Pane:    p.paneID,
-			Area:    bodyRect,
-			Header:  hdrRect,
-			Focused: focused,
-		})
-	}
+	at.Canvas.Terminal(page.Terminal{
+		Pane:    p.paneID,
+		Area:    at.Rect,
+		Header:  hdrRect,
+		Focused: p.side == sideTerminal && at.Canvas.Live,
+	})
 }

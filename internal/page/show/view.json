@@ -1,0 +1,45 @@
+{
+  "ID": "show",
+  "Shape": "page",
+  "Sources": [{"Name": "rows", "From": "rows"}],
+  "Root": {
+    "use": "box",
+    "when": "!small",
+    "children": [
+      {"use": "grid", "args": {"tracks": ["auto", "*"]}, "children": [
+        {"use": "box", "when": "showRail", "args": {"minW": 28}, "children": [
+          {"use": "canvas", "args": {"name": "rail"}}
+        ]},
+        {"use": "box", "when": "!showRail"},
+        {"use": "box", "args": {"hit": "region", "hitID": "body"}, "children": [
+          {"use": "box", "args": {"pad": [0, 4, 0, 4]}, "children": [
+            {"use": "grid", "args": {"tracks": ["*", "auto", "*"]}, "children": [
+              {"use": "box"},
+              {"use": "box", "args": {"minW": "contentW", "maxW": 104}, "children": [
+                {"use": "rows", "args": {"tracks": [1, 1, "*", 1]}, "children": [
+                  {"use": "box"},
+                  {"use": "box", "args": {"hit": "crumb", "hitID": "back"}, "children": [
+                    {"use": "text", "args": {"prop": "crumb", "tone": "muted", "weight": "italic"}}
+                  ]},
+                  {"use": "box", "children": [
+                    {"use": "box", "when": "missing", "args": {"pad": [1, 0, 0, 0]}, "children": [
+                      {"use": "text", "args": {"text": "Record not found — press backspace to go back.", "tone": "muted", "weight": "italic", "cut": true}}
+                    ]},
+                    {"use": "list", "when": "noMatch", "args": {"of": "rows"}, "children": [
+                      {"use": "box", "each": "rows", "args": {"minH": 1}, "children": [
+                        {"use": "text", "when": "msg", "args": {"prop": "msg", "tone": "muted", "weight": "italic", "cut": true}}
+                      ]}
+                    ]},
+                    {"use": "canvas", "args": {"name": "body"}}
+                  ]},
+                  {"use": "box"}
+                ]}
+              ]},
+              {"use": "box"}
+            ]}
+          ]}
+        ]}
+      ]}
+    ]
+  }
+}

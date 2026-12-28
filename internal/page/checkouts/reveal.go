@@ -7,21 +7,19 @@ import (
 	"bright/internal/page"
 )
 
-// Both pages read their lines in the background. A record that enter went to is kept as
-// wanted until its line is there, and Facts names it meanwhile.
+// Both pages read their lines in the background. A record that enter went to stays wanted until its
+// line is listed. Host.Focus alone does not tell: without lines the host keeps any cursor it is given.
 
-// seek puts the cursor on the wanted worktree. It leaves a view that does not list it, and
-// shows the removed worktrees when it is one of them. It answers the worktree when the lines
-// are read and it is not among them.
+// seek puts the cursor on the wanted worktree, and answers it when the lines are read without it.
 func (p *Trees) seek(s page.Snapshot) (lost domain.Ref) {
 	find := func() bool {
-		rows := p.rows(s)
-		i := slices.IndexFunc(rows, func(t domain.WorkTree) bool { return t.ID == p.want })
-		if i >= 0 {
-			p.cursor.Select(i, len(rows))
-			p.want = ""
+		p.host.Refresh(s)
+		listed := slices.ContainsFunc(p.rows(s), func(t domain.WorkTree) bool { return t.ID == p.want })
+		if !listed || !p.host.Focus(p.want) {
+			return false
 		}
-		return i >= 0
+		p.want = ""
+		return true
 	}
 	if p.want == "" || find() {
 		return lost
@@ -40,11 +38,11 @@ func (p *Trees) seek(s page.Snapshot) (lost domain.Ref) {
 	p.all = true
 	if !find() {
 		p.view, p.all = view, all
+		p.host.Refresh(s)
 	}
 	return lost
 }
 
-// afterRead opens a record as itself when enter went to it and the read did not bring it.
 func afterRead(lost domain.Ref) []page.Effect {
 	if lost.ID == "" {
 		return nil
@@ -52,8 +50,7 @@ func afterRead(lost domain.Ref) []page.Effect {
 	return []page.Effect{page.Open{Ref: lost, NoHistory: true}}
 }
 
-// seek puts the cursor on the wanted repo or worktree, and opens the repo that folds it away.
-// It answers the record when the lines are read and it is not among them.
+// seek does the same for a repo or a worktree, and opens the repo that folds it away.
 func (p *Repos) seek(s page.Snapshot) (lost domain.Ref) {
 	if p.want.ID == "" {
 		return lost
@@ -65,14 +62,15 @@ func (p *Repos) seek(s page.Snapshot) (lost domain.Ref) {
 			}
 			all := p.all
 			for _, p.all = range []bool{all, true} {
-				rows := p.rows(s)
-				if i := slices.IndexFunc(rows, func(l line) bool { return refOf(l) == p.want }); i >= 0 {
-					p.cursor.Select(i, len(rows))
+				p.host.Refresh(s)
+				listed := slices.ContainsFunc(p.rows(s), func(l line) bool { return refOf(l) == p.want })
+				if listed && p.host.Focus(p.want.String()) {
 					p.want = domain.Ref{}
 					return lost
 				}
 			}
 			p.all = all
+			p.host.Refresh(s)
 		}
 	}
 	if p.src.extra() != nil {
@@ -81,7 +79,6 @@ func (p *Repos) seek(s page.Snapshot) (lost domain.Ref) {
 	return lost
 }
 
-// wanted adds the record that is still looked for to the facts of a page.
 func wanted(extra map[string]string, ref domain.Ref) map[string]string {
 	if ref.ID == "" {
 		return extra
