@@ -8,7 +8,6 @@ import (
 	"bright/internal/page/form"
 	"bright/internal/page/input"
 	"bright/internal/page/picker"
-	"bright/internal/render"
 )
 
 // A dialog is a modal that is made each time it opens. Unlike the other hosted modals it
@@ -128,24 +127,24 @@ func isPreservedModal(kind overlayKind) bool {
 }
 
 func (a *App) showDialog(d dialog, nest bool) {
-	if cur := a.ui.currentOverlay(); isPreservedModal(cur) {
+	cur := a.ui.currentOverlay()
+	if isPreservedModal(cur) {
 		a.hosted.dialogsOver(cur)
 	} else if !a.dialogOpen() {
 		a.hosted.dialogsOver(overlayNone)
 	}
 	if nest {
-		a.hosted.pushDialog(d, a.ui.overlay)
+		a.hosted.pushDialog(d, cur)
 	} else {
 		a.hosted.resetDialog(d)
 	}
-	a.ui.overlay = d.kind()
-	w, h := a.screen.Size()
-	box := a.modalBox(render.Rect{W: w, H: max(4, h-2)})
+	a.ui.setOverlay(d.kind())
+	box := a.modalBox(a.modalBounds())
 	a.tellOpenModal(page.Settle{W: box.W, H: box.H, Scrolloff: a.scrolloff()})
 }
 
 func (a *App) dialogOpen() bool {
-	_, ok := a.hosted.dialogTop(a.ui.overlay)
+	_, ok := a.hosted.dialogTop(a.ui.currentOverlay())
 	return ok
 }
 
@@ -168,42 +167,42 @@ func (a *App) dialogKeyFirst(name string) bool {
 }
 
 func (a *App) dialogFacts() (page.Facts, bool) {
-	d, ok := a.hosted.dialogTop(a.ui.overlay)
+	d, ok := a.hosted.dialogTop(a.ui.currentOverlay())
 	if !ok {
 		return page.Facts{}, false
 	}
 	return a.storedFacts(d.page().Facts(newPageSnapshot(a))), true
 }
 
+func (a *App) syncDialogInsert() {
+	if f, ok := a.dialogFacts(); ok {
+		a.ui.setOverlayInsert(f.Editing)
+	} else if !a.ui.hasOverlay() {
+		a.ui.setOverlayInsert(false)
+	}
+}
+
 // tellOpenModal sends an intent to the open modal. The mode follows a dialog's page, or the
 // one that shows after it closed.
 func (a *App) tellOpenModal(in page.Intent) {
-	if p, ok := a.hosted.modal(a.ui.overlay); ok {
+	if p, ok := a.hosted.modal(a.ui.currentOverlay()); ok {
 		a.do(p, in)
 	}
-	f, open := a.dialogFacts()
-	if open || a.ui.overlay == overlayNone {
-		a.ui.overlayInsert = f.Editing
-	}
+	a.syncDialogInsert()
 }
 
 func (a *App) closeModal() {
 	if a.dialogOpen() {
-		a.ui.overlay = a.hosted.popDialog()
-		if f, ok := a.dialogFacts(); ok {
-			a.ui.overlayInsert = f.Editing
-		} else if a.ui.overlay == overlayNone {
-			a.ui.overlayInsert = false
-		}
+		a.ui.setOverlay(a.hosted.popDialog())
+		a.syncDialogInsert()
 	} else {
-		a.ui.overlay = overlayNone
-		a.ui.overlayInsert = false
+		a.ui.clearOverlay()
 	}
 }
 
 // dialogMode is the mode of a modal's keys.
 func (a *App) dialogMode() string {
-	if a.ui.overlayInsert {
+	if a.ui.isOverlayInsert() {
 		return "insert"
 	}
 	return "normal"
@@ -216,7 +215,7 @@ func (a *App) openInputDialog(title, hint, initial string, onSubmit func(string)
 // openInputDialogWithContext starts with the text that was last left behind under this title.
 func (a *App) openInputDialogWithContext(title, body, hint, initial string, onSubmit func(string)) {
 	if initial == "" {
-		initial = a.ui.overlayDrafts[title]
+		initial = a.ui.overlayDraft(title)
 	}
 	a.openInput(input.Prompt{Title: title, Body: body, Hint: hint, Text: initial}, false, onSubmit, nil)
 }
@@ -230,14 +229,14 @@ func (a *App) openInput(ask input.Prompt, nest bool, onSubmit func(string), onCa
 		switch answer := answer.(type) {
 		case input.Submitted:
 			a.keepPrompt(answer.Text)
-			delete(a.ui.overlayDrafts, ask.Title)
+			a.ui.clearOverlayDraft(ask.Title)
 			if onSubmit != nil {
 				onSubmit(answer.Text)
 			}
 		case input.Cancelled:
 			if strings.TrimSpace(answer.Text) != "" {
 				a.keepPrompt(answer.Text)
-				a.ui.overlayDrafts[ask.Title] = answer.Text
+				a.ui.keepDraft(ask.Title, answer.Text)
 			}
 			if onCancel != nil {
 				onCancel()
@@ -255,21 +254,17 @@ func (a *App) keepPrompt(text string) {
 }
 
 func (a *App) openPicker(title, hint string, items []picker.Item, onSelect func(picker.Item)) {
-	a.openPickerWith(picker.Ask{Title: title, Hint: hint, Items: items, Insert: true}, false, false, onSelect)
+	a.openKeyedPicker(picker.Ask{Title: title, Hint: hint, Items: items, Insert: true}, false, false, onSelect, nil)
 }
-
 func (a *App) openNestedPicker(title, hint string, items []picker.Item, onSelect func(picker.Item)) {
-	a.openPickerWith(picker.Ask{Title: title, Hint: hint, Items: items, Insert: true}, true, false, onSelect)
+	a.openKeyedPicker(picker.Ask{Title: title, Hint: hint, Items: items, Insert: true}, true, false, onSelect, nil)
 }
-
 func (a *App) openDrillPicker(title, hint string, items []picker.Item, onDrill func(picker.Item)) {
-	a.openPickerWith(picker.Ask{Title: title, Hint: hint, Items: items, CanDrill: true, Insert: true}, false, false, onDrill)
+	a.openKeyedPicker(picker.Ask{Title: title, Hint: hint, Items: items, CanDrill: true, Insert: true}, false, false, onDrill, nil)
 }
-
 func (a *App) pushPicker(title, hint string, items []picker.Item, canDrill, keepInsert bool, onSelect func(picker.Item)) {
-	a.openPickerWith(picker.Ask{Title: title, Hint: hint, Items: items, CanDrill: canDrill, HasParent: true, Insert: keepInsert}, true, false, onSelect)
+	a.openKeyedPicker(picker.Ask{Title: title, Hint: hint, Items: items, CanDrill: canDrill, HasParent: true, Insert: keepInsert}, true, false, onSelect, nil)
 }
-
 func (a *App) openPickerWith(ask picker.Ask, nest, popOne bool, onSelect func(picker.Item)) {
 	a.openKeyedPicker(ask, nest, popOne, onSelect, nil)
 }
@@ -288,7 +283,7 @@ func (a *App) openKeyedPicker(ask picker.Ask, nest, popOne bool, onSelect func(p
 		case picker.Back:
 			a.tellOpenModal(page.Command{Name: "normal"})
 		case picker.Drilled:
-			a.ui.overlayInsert = answer.Insert
+			a.ui.setOverlayInsert(answer.Insert)
 			if onSelect != nil {
 				onSelect(answer.Item)
 			}
@@ -312,14 +307,14 @@ func (a *App) openKeyedPicker(ask picker.Ask, nest, popOne bool, onSelect func(p
 }
 
 func (a *App) closePicker() {
-	for a.ui.overlay == overlayPicker && a.dialogOpen() {
+	for a.ui.currentOverlay() == overlayPicker && a.dialogOpen() {
 		a.closeModal()
 	}
 }
 
 func (a *App) filteredPickerItems() []picker.Item {
 	p, ok := a.hosted.modal(overlayPicker)
-	if !ok || a.ui.overlay != overlayPicker {
+	if !ok || a.ui.currentOverlay() != overlayPicker {
 		return nil
 	}
 	if pk, ok := p.(*picker.Page); ok {
@@ -339,18 +334,14 @@ func (a *App) openFormDialog(ask form.Ask, nest bool, onSubmit func(map[string]a
 			a.commitFormFieldValue(answer.Index, answer.Name, answer.Value)
 		case form.Submitted:
 			popped, next := a.hosted.popDialogEntry()
-			a.ui.overlay = next
-			if f, ok := a.dialogFacts(); ok {
-				a.ui.overlayInsert = f.Editing
-			} else if next == overlayNone {
-				a.ui.overlayInsert = false
-			}
+			a.ui.setOverlay(next)
+			a.syncDialogInsert()
 			if onSubmit != nil {
 				onSubmit(answer.Values)
 			}
-			if a.ui.statusIsErr {
+			if msg, isErr := a.ui.status(); isErr {
 				a.showDialog(popped, true)
-				a.tellOpenModal(form.SetError(a.ui.statusMsg))
+				a.tellOpenModal(form.SetError(msg))
 			}
 		case form.OpenDropdown:
 			a.openFieldDropdown(answer.FieldIdx, answer.Field, answer.Multi)
@@ -411,26 +402,21 @@ func (a *App) openTreeDropdownDialog(ask form.DropdownAsk, nest bool, onConfirm 
 	})
 }
 
+func (a *App) openModalPage(kind overlayKind) (page.Page, bool) {
+	if a.ui.currentOverlay() != kind {
+		return nil, false
+	}
+	return a.hosted.modal(kind)
+}
+
 func (a *App) activeFormPage() (*form.Page, bool) {
-	if a.ui.overlay != overlayForm {
-		return nil, false
-	}
-	p, ok := a.hosted.modal(overlayForm)
-	if !ok {
-		return nil, false
-	}
-	fp, ok := p.(*form.Page)
-	return fp, ok
+	p, ok := a.openModalPage(overlayForm)
+	fp, is := p.(*form.Page)
+	return fp, ok && is
 }
 
 func (a *App) activeDropdownPage() (*form.Dropdown, bool) {
-	if a.ui.overlay != overlayForm {
-		return nil, false
-	}
-	p, ok := a.hosted.modal(overlayForm)
-	if !ok {
-		return nil, false
-	}
-	dd, ok := p.(*form.Dropdown)
-	return dd, ok
+	p, ok := a.openModalPage(overlayForm)
+	dd, is := p.(*form.Dropdown)
+	return dd, ok && is
 }

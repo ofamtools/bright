@@ -33,7 +33,7 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 		a.screen.DrawTruncated(x, y, w, "g i unpin (live follow)", pal.Muted, pal.Surface, 0)
 		y++
 	} else {
-		hdr := "INSPECTOR  " + string(a.ui.page)
+		hdr := "INSPECTOR  " + string(a.ui.currentPage())
 		if a.sideTabs.hasKeys() {
 			hdr = "INSPECTOR  list of pages"
 		}
@@ -165,13 +165,14 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 	y++
 
 	if a.dotStyle() != domain.DotStyleOff {
-		dotsMatch := !pinned || a.ui.dots.Owner() == rec.Ref()
+		dots := a.ui.dotStrip()
+		dotsMatch := !pinned || dots.Owner() == rec.Ref()
 		count := ""
 		if dotsMatch {
-			count = fmt.Sprint(a.ui.dots.Count())
-			if a.ui.dots.IsLoading() {
+			count = fmt.Sprint(dots.Count())
+			if dots.IsLoading() {
 				count = "…"
-			} else if a.ui.dots.Error() != "" {
+			} else if dots.Error() != "" {
 				count = "!"
 			}
 		} else {
@@ -181,7 +182,7 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 		y++
 		a.drawRecordDotStrip(x, y, w, rec, dotsMatch, pal.Surface, pal, "No linked dots (g r to relate)")
 		y++
-		if dotsMatch && a.ui.dots.HasFocus() {
+		if dotsMatch && dots.HasFocus() {
 			a.screen.DrawText(x, y, w, "FOCUSED DOT", pal.Blue, pal.Surface, vt.AttrBold)
 			y++
 			a.drawDotDetail(x, y, w, pal.Surface, pal)
@@ -239,44 +240,18 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 	}
 }
 
-// drawOverlay renders the single reusable modal container (Palette, Actions, Help, Input, or Tasks).
-// Help describes active bindings in ContextChain order (this noun -> this page -> global -> other).
-func (a *App) modalBox(r render.Rect) render.Rect {
-	wPct := max(30, min(95, a.settingInt("ui.modal_width_pct", 60)))
-	hPct := max(30, min(95, a.settingInt("ui.modal_height_pct", 60)))
-	maxW := max(r.W-4, 24)
-	maxH := max(r.H-2, 10)
-	w := min(maxW, max(r.W*wPct/100, min(64, maxW)))
-	h := min(maxH, max(r.H*hPct/100, min(18, maxH)))
-	return render.Rect{
-		X: r.X + (r.W-w)/2,
-		Y: r.Y + (r.H-h)/2,
-		W: w,
-		H: h,
-	}
-}
-
-// wrapMultiline wraps multi-paragraph text to width, preserving explicit newlines
-// and breaking long unspaced tokens cleanly so modal info never clips off-screen.
-func wrapMultiline(text string, width int) []string { return render.Wrap(text, width) }
-
 // windowLine slices a single-line input buffer around its cursor so long queries
 // scroll smoothly horizontally instead of hiding characters past width.
 func windowLine(text string, cursor, width int) (string, int) {
 	return render.WindowLine(text, cursor, width)
 }
 
-// drawModalPreview draws a separated wrapped detail pane at the bottom of a modal
-// so the focused item's full text, detail, or description is always viewable.
-func (a *App) drawModalPreview(x, y, w, h int, heading string, lines []string, pal render.Palette) {
-	a.screen.DrawModalPreview(x, y, w, h, heading, lines, pal)
-}
-
 func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts) {
 	if a.drawHostedModal(r, pal) {
 		return
 	}
-	switch a.ui.overlay {
+	curOverlay := a.ui.currentOverlay()
+	switch curOverlay {
 	case overlayCopyMode:
 		a.drawCopyMode(r, pal)
 		return
@@ -284,67 +259,40 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 		a.drawAboutModal(r, pal)
 		return
 	}
-	box := a.modalBox(r)
-	a.ui.overlayRect = box
-	a.screen.DrawBox(box, pal.Focus, pal.Surface, true)
-	x := box.X + 2
-	iw := box.W - 4
-	y := box.Y + 1
-	footerY := box.Y + box.H - 2
+	frame := a.openModalFrame(r, pal)
+	x, iw := frame.innerX(), frame.innerW()
 
-	switch a.ui.overlay {
+	switch curOverlay {
 	case overlayPalette, overlayActions:
-		isActions := a.ui.overlay == overlayActions
+		isActions := curOverlay == overlayActions
 		title := "Command Palette — All Actions (:)"
 		if isActions {
 			title = "Contextual Actions — This Noun · This Page · Global (;)"
 			if !a.settingBool("ui.actions_show_global", true) {
 				title = "Contextual Actions — This Noun · This Page (;)"
 			}
-			if dot, ok := a.ui.dots.Focused(); ok {
+			if dot, ok := a.ui.dotStrip().Focused(); ok {
 				title = "Contextual Actions · " + dot.Label + " (;)"
 			}
 		}
 		entries := a.overlayActionItems(facts)
-		cur := clampIdx(a.ui.overlayIdx, len(entries))
-		a.screen.DrawTruncated(x, y, iw-14, title, pal.Accent, pal.Surface, vt.AttrBold)
-		y++
-		a.drawModalFilterBar(x, y, iw, "INSERT", a.ui.overlayInsert, a.ui.overlayBuf, pal)
+		cur := clampIdx(a.ui.overlayIndex(), len(entries))
+		frame.drawTitle(title, 14)
+		a.drawModalFilterBar(x, frame.cursorY(), iw, "INSERT", a.ui.isOverlayInsert(), a.ui.overlayBuffer(), pal)
 		if len(entries) > 0 && a.settingBool("ui.command_target", true) {
-			a.drawCommandTarget(x, y+1, iw, entries[cur].spec, pal)
+			a.drawCommandTarget(x, frame.cursorY()+1, iw, entries[cur].spec, pal)
 		}
-		y += 2
+		frame.advance(2)
 
-		previewH := 0
-		if box.H >= 15 && len(entries) > 0 {
-			previewH = 4
-		}
-		maxRows := max(1, footerY-y-previewH)
+		previewH := frame.previewHeight(len(entries), 15, 4)
+		maxRows := frame.bodyRows(previewH)
 		keysFirst := a.settingBool("ui.command_keys_first", true)
 		match := a.paletteMatcher()
 		showScopes := a.settingBool("ui.actions_group_by_scope", true) && iw >= 56
 		start, _ := a.ui.settleOverlayScroll(cur, len(entries), maxRows, a.scrolloff())
-		rendered := 0
-		for i := start; i < len(entries) && i < start+maxRows; i++ {
+		frame.drawScopedRows(start, len(entries), cur, maxRows, showScopes, func(i int) keymap.Scope { return entries[i].scope }, func(i, rowX, rowW, y int, bg vt.Color) {
 			entry := entries[i]
 			sp := entry.spec
-			rendered++
-			bg := pal.Surface
-			if i == cur {
-				bg = pal.FocusBg
-				a.screen.FillRect(render.Rect{X: x, Y: y, W: iw, H: 1}, ' ', pal.Text, bg, 0)
-				a.screen.SetCell(x, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
-			}
-			rowX := x + 1
-			rowW := iw - 1
-			if showScopes {
-				const scopeW = 10
-				if i == start || entries[i-1].scope != entry.scope {
-					a.screen.DrawTruncated(rowX, y, scopeW-1, strings.ToUpper(keymap.ScopeLabel(entry.scope)), pal.Muted, bg, vt.AttrBold)
-				}
-				rowX += scopeW
-				rowW -= scopeW
-			}
 			idW := min(26, max(16, rowW/4))
 			keyW := 12
 			if showScopes {
@@ -360,9 +308,7 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 				a.drawFound(rowX+idW+1, y, titleW, sp.Title, pal.Text, bg, 0, match, pal)
 				a.screen.DrawTruncated(rowX+rowW-keyW, y, keyW, entry.key, pal.Amber, bg, 0)
 			}
-			y++
-		}
-		a.drawScrollBadge(x+iw, box.Y+1, start, rendered, len(entries), pal, pal.Surface)
+		})
 		if previewH > 0 {
 			entry := entries[cur]
 			sp := entry.spec
@@ -375,64 +321,38 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			if entry.key != "" {
 				head += " · key " + entry.key
 			}
-			var plines []string
-			plines = append(plines, wrapMultiline(sp.Title, iw)...)
+			plines := render.Wrap(sp.Title, iw)
 			if sp.Description != "" {
-				plines = append(plines, wrapMultiline(sp.Description, iw)...)
+				plines = append(plines, render.Wrap(sp.Description, iw)...)
 			}
-			a.drawModalPreview(x, footerY-previewH, iw, previewH, head, plines, pal)
+			frame.drawPreview(previewH, head, plines)
 		}
-		if a.ui.overlayInsert {
-			a.screen.DrawTruncated(x, footerY, iw, "↑↓/ctrl+n/p move · ctrl+r mode (fuzzy/substr/regex) · enter/esc normal, then enter run", pal.Muted, pal.Surface, 0)
+		if a.ui.isOverlayInsert() {
+			frame.drawFooter("↑↓/ctrl+n/p move · ctrl+r mode (fuzzy/substr/regex) · enter/esc normal, then enter run")
 		} else {
-			a.screen.DrawTruncated(x, footerY, iw, "j/k/gg/G move · i or / filter · m/ctrl+r mode · enter run · esc close", pal.Muted, pal.Surface, 0)
+			frame.drawFooter("j/k/gg/G move · i or / filter · m/ctrl+r mode · enter run · esc close")
 		}
 
 	case overlayHelp:
-		facts.MajorMode = a.ui.majorMode
-		a.screen.DrawTruncated(x, y, iw-14, "Contextual Help — This Noun · This Page · Global (?)", pal.Accent, pal.Surface, vt.AttrBold)
-		y++
-		a.screen.DrawTruncated(x, y, iw, fmt.Sprintf("Page: %s · Major: %s · Minor: %s", facts.Page, facts.MajorMode, strings.Join(facts.MinorModes, ", ")), pal.Emerald, pal.Surface, 0)
-		y += 2
+		facts.MajorMode = a.ui.currentMajorMode()
+		frame.drawTitle("Contextual Help — This Noun · This Page · Global (?)", 14)
+		frame.drawSubtitle(fmt.Sprintf("Page: %s · Major: %s · Minor: %s", facts.Page, facts.MajorMode, strings.Join(facts.MinorModes, ", ")), pal.Emerald)
+		frame.advance(1)
 		entries := a.helpEntries(facts)
-		cur := clampIdx(a.ui.overlayIdx, len(entries))
-		previewH := 0
-		if box.H >= 15 && len(entries) > 0 {
-			previewH = 3
-		}
-		maxRows := max(1, footerY-y-previewH)
+		cur := clampIdx(a.ui.overlayIndex(), len(entries))
+		previewH := frame.previewHeight(len(entries), 15, 3)
+		maxRows := frame.bodyRows(previewH)
 		showScopes := iw >= 56
 		start, _ := a.ui.settleOverlayScroll(cur, len(entries), maxRows, a.scrolloff())
-		rendered := 0
-		for i := start; i < len(entries) && i < start+maxRows; i++ {
-			entry := entries[i]
-			b := entry.binding
-			rendered++
-			bg := pal.Surface
-			if i == cur {
-				bg = pal.FocusBg
-				a.screen.FillRect(render.Rect{X: x, Y: y, W: iw, H: 1}, ' ', pal.Text, bg, 0)
-				a.screen.SetCell(x, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
-			}
-			rowX := x + 1
-			rowW := iw - 1
-			if showScopes {
-				const scopeW = 10
-				if i == start || entries[i-1].scope != entry.scope {
-					a.screen.DrawTruncated(rowX, y, scopeW-1, strings.ToUpper(keymap.ScopeLabel(entry.scope)), pal.Muted, bg, vt.AttrBold)
-				}
-				rowX += scopeW
-				rowW -= scopeW
-			}
+		frame.drawScopedRows(start, len(entries), cur, maxRows, showScopes, func(i int) keymap.Scope { return entries[i].scope }, func(i, rowX, rowW, y int, bg vt.Color) {
+			b := entries[i].binding
 			keyW := 10
 			actW := min(24, max(16, rowW/3))
 			lblW := max(rowW-keyW-actW-2, 8)
 			a.screen.DrawTruncated(rowX, y, keyW-1, b.Key, pal.Amber, bg, vt.AttrBold)
 			a.screen.DrawTruncated(rowX+keyW, y, actW, b.Action, pal.Cyan, bg, 0)
 			a.screen.DrawTruncated(rowX+keyW+actW+1, y, lblW, fmt.Sprintf("[%s] %s", b.Mode, a.bindingLabel(b)), pal.TextDim, bg, 0)
-			y++
-		}
-		a.drawScrollBadge(x+iw, box.Y+1, start, rendered, len(entries), pal, pal.Surface)
+		})
 		if previewH > 0 {
 			entry := entries[cur]
 			b := entry.binding
@@ -441,31 +361,31 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			if sp, ok := a.catalog.Get(b.Action); ok && sp.Description != "" {
 				desc = sp.Title + " — " + sp.Description
 			}
-			a.drawModalPreview(x, footerY-previewH, iw, previewH, head, wrapMultiline(desc, iw), pal)
+			frame.drawPreview(previewH, head, render.Wrap(desc, iw))
 		}
-		a.screen.DrawTruncated(x, footerY, iw, "j/k/gg/G/ctrl+d/u scroll · esc close", pal.Muted, pal.Surface, 0)
+		frame.drawFooter("j/k/gg/G/ctrl+d/u scroll · esc close")
 	}
-	a.drawPrefix(box, pal)
+	a.drawPrefix(frame.rect(), pal)
 }
 
 // drawPrefix shows a count, chord, register prefix, or ctrl+x insert sub-mode over the footer of a modal.
 func (a *App) drawPrefix(box render.Rect, pal render.Palette) {
 	pending := a.keymap.Pending()
-	regBadge := ""
+	regBadge, trigBadge := "", ""
 	if a.regs != nil {
 		regBadge = a.regs.badgeText()
 	}
-	trigBadge := ""
 	if a.triggers != nil {
 		trigBadge = a.triggers.badgeText()
 	}
-	if a.ui.vimCount == 0 && pending == "" && regBadge == "" && trigBadge == "" {
+	cnt := a.ui.currentVimCount()
+	if cnt == 0 && pending == "" && regBadge == "" && trigBadge == "" {
 		return
 	}
 	x, y, maxX := box.X+2, box.Y+box.H-2, box.X+box.W-1
 	a.screen.FillRect(render.Rect{X: x, Y: y, W: box.W - 4, H: 1}, ' ', pal.Text, pal.Surface, 0)
-	if a.ui.vimCount > 0 {
-		x = a.screen.DrawBadge(x, y, maxX, fmt.Sprintf("COUNT: %d", a.ui.vimCount), pal.Bg, pal.Cyan, true) + 1
+	if cnt > 0 {
+		x = a.screen.DrawBadge(x, y, maxX, fmt.Sprintf("COUNT: %d", cnt), pal.Bg, pal.Cyan, true) + 1
 	}
 	if pending != "" {
 		x = a.screen.DrawBadge(x, y, maxX, "CHORD: "+pending+" …", pal.Bg, pal.Amber, true) + 1
@@ -476,11 +396,6 @@ func (a *App) drawPrefix(box render.Rect, pal render.Palette) {
 	if regBadge != "" {
 		a.screen.DrawBadge(x, y, maxX, regBadge, pal.Bg, pal.Emerald, true)
 	}
-}
-
-func fuzzySubseq(hay, needle string) bool {
-	_, ok := domain.FuzzySubseq(hay, needle)
-	return ok
 }
 
 // leaveModalOnPageChange closes the modal that a command list came back to when the command
@@ -495,43 +410,34 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 	if a.modalKey(k.Name, a.dialogMode()) {
 		return
 	}
-	switch a.ui.overlay {
+	curOverlay := a.ui.currentOverlay()
+	switch curOverlay {
 	case overlayTasks:
-		mode := "normal"
-		if a.ui.overlayInsert {
-			mode = "insert"
-		}
-		a.hostedModalKey(overlayTasks, k.Name, mode)
+		a.hostedModalKey(overlayTasks, k.Name, a.dialogMode())
 		return
 	case overlayHelp:
-		if k.Name == "esc" || k.Name == "q" || k.Name == "?" {
-			a.ui.overlay = overlayNone
+		if modalTrapKey(k, false, nil, func() { a.ui.setOverlay(overlayNone) }) {
 			return
+		}
+		if k.Name == "q" || k.Name == "?" {
+			a.ui.setOverlay(overlayNone)
 		}
 	case overlayPalette, overlayActions:
-		facts := a.currentFacts()
-		items := a.overlayActionsList(facts)
-		if k.Name == "esc" {
-			if a.ui.overlayInsert {
-				// Step 1: Escape leaves INSERT -> NORMAL inside modal so j/k/gg/G work!
-				a.ui.overlayInsert = false
-				a.ui.overlayBuf.ClampNormal()
-				return
-			}
-			// Step 2: Escape in NORMAL mode closes the modal.
-			a.ui.overlay = a.ui.takeOverlayUnder()
+		if modalTrapKey(k, a.ui.isOverlayInsert(), a.ui.leavePaletteText, a.ui.closeToOverlayUnder) {
 			return
 		}
+		facts := a.currentFacts()
+		items := a.overlayActionsList(facts)
 		if k.Name == "enter" {
 			if len(items) > 0 {
-				chosen := items[clampIdx(a.ui.overlayIdx, len(items))]
-				useDot := a.ui.overlay == overlayActions && a.ui.dots.HasFocus()
+				chosen := items[clampIdx(a.ui.overlayIndex(), len(items))]
+				useDot := curOverlay == overlayActions && a.ui.dotStrip().HasFocus()
 				under := a.ui.takeOverlayUnder()
 				nextOverlay := under
 				if strings.HasPrefix(chosen.ID, "ui.page.") || strings.HasPrefix(chosen.ID, "ui.nav.") || chosen.ID == "ui.tasks.modal" || chosen.ID == "ui.today.modal" {
 					nextOverlay = overlayNone
 				}
-				a.ui.overlay = nextOverlay
+				a.ui.setOverlay(nextOverlay)
 				defer a.leaveModalOnPageChange(nextOverlay, a.ui.currentPage())
 				if useDot {
 					target, ok := a.dotActionTarget()
@@ -546,14 +452,14 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 			}
 			return
 		}
-		if a.ui.overlayInsert {
+		if a.ui.isOverlayInsert() {
 			return
 		}
 		switch k.Name {
 		case "i", "a", "A", "/":
-			a.ui.overlayInsert = true
+			a.ui.setOverlayInsert(true)
 		case "q":
-			a.ui.overlay = a.ui.takeOverlayUnder()
+			a.ui.closeToOverlayUnder()
 		}
 	}
 }

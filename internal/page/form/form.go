@@ -78,13 +78,21 @@ type (
 	}
 )
 
+// Typed commands delivered to Page via page.Update.
+type (
+	FormSet struct {
+		Index int
+		Value any
+	}
+	FormErr struct {
+		Msg string
+	}
+)
+
 // SetField updates a field's value (index < 0 targets the focused field) and clears
 // dependent reference fields when a draft form's kind changes.
-func SetField(index int, value any) page.Show {
-	return page.Show{Record: domain.Record{
-		Kind:  "__form_set__",
-		Props: map[string]any{"index": index, "value": value},
-	}}
+func SetField(index int, value any) page.Update {
+	return page.Update{Value: FormSet{Index: index, Value: value}}
 }
 
 // SyncRecord updates the form's backing record after a live field commit.
@@ -93,8 +101,8 @@ func SyncRecord(rec domain.Record) page.Show {
 }
 
 // SetError sets or clears the footer error message of a draft form.
-func SetError(msg string) page.Show {
-	return page.Show{Record: domain.Record{Kind: "__form_err__", ID: msg}}
+func SetError(msg string) page.Update {
+	return page.Update{Value: FormErr{Msg: msg}}
 }
 
 type Page struct {
@@ -277,29 +285,24 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			return p.adjust(in.Step, s)
 		}
 	case page.Show:
-		return p.applyShow(in.Record)
+		if !in.Record.Ref().IsZero() {
+			p.rec = in.Record.Clone()
+		}
+	case page.Update:
+		switch cmd := in.Value.(type) {
+		case FormSet:
+			idx := p.fieldIdx
+			if cmd.Index >= 0 {
+				idx = cmd.Index
+			}
+			if idx >= 0 && idx < len(p.fields) {
+				p.setLocalValue(idx, cmd.Value)
+			}
+		case FormErr:
+			p.errMsg = cmd.Msg
+		}
 	case page.Command:
 		return p.command(in.Name, s)
-	}
-	return nil
-}
-
-func (p *Page) applyShow(rec domain.Record) []page.Effect {
-	switch rec.Kind {
-	case "__form_set__":
-		idx := p.fieldIdx
-		if raw, ok := rec.Props["index"].(int); ok && raw >= 0 {
-			idx = raw
-		}
-		if idx >= 0 && idx < len(p.fields) {
-			p.setLocalValue(idx, rec.Props["value"])
-		}
-	case "__form_err__":
-		p.errMsg = rec.ID
-	default:
-		if !rec.Ref().IsZero() {
-			p.rec = rec.Clone()
-		}
 	}
 	return nil
 }

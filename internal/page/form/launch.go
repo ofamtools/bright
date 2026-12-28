@@ -54,19 +54,26 @@ type LaunchCreate struct {
 // LaunchCancelled is emitted via page.Result when the user cancels the launch dialog.
 type LaunchCancelled struct{}
 
+// Typed commands delivered to Launch via page.Update.
+type (
+	LaunchSelect struct {
+		Kind  string
+		Value string
+	}
+	LaunchErr struct {
+		Msg string
+	}
+)
+
 // SelectLaunchItem tells an open Launch dialog to select and focus a newly created
 // profile, project, or directory path.
-func SelectLaunchItem(kind, idOrPath string) page.Show {
-	return page.Show{Record: domain.Record{
-		Kind:  "__launch_select__",
-		ID:    kind,
-		Props: map[string]any{"value": idOrPath},
-	}}
+func SelectLaunchItem(kind, idOrPath string) page.Update {
+	return page.Update{Value: LaunchSelect{Kind: kind, Value: idOrPath}}
 }
 
 // SetLaunchError sets or clears the footer error message on an open Launch dialog.
-func SetLaunchError(msg string) page.Show {
-	return page.Show{Record: domain.Record{Kind: "__launch_err__", ID: msg}}
+func SetLaunchError(msg string) page.Update {
+	return page.Update{Value: LaunchErr{Msg: msg}}
 }
 
 // Launch is the reusable prompt-launch dialog featuring horizontal zero-gap noun icon
@@ -218,8 +225,8 @@ func (p *Launch) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		}
 	case page.Click:
 		return p.handleClick(in, s)
-	case page.Show:
-		return p.applyShow(in.Record, s)
+	case page.Update:
+		return p.applyUpdate(in.Value, s)
 	case page.Command:
 		return p.command(in.Name, s)
 	}
@@ -278,24 +285,24 @@ func (p *Launch) handleClick(in page.Click, s page.Snapshot) []page.Effect {
 	return nil
 }
 
-func (p *Launch) applyShow(rec domain.Record, s page.Snapshot) []page.Effect {
-	switch rec.Kind {
-	case "__launch_err__":
-		p.errMsg = rec.ID
-	case "__launch_select__":
-		val := strings.TrimSpace(rec.StringProp("value"))
+func (p *Launch) applyUpdate(val any, s page.Snapshot) []page.Effect {
+	switch cmd := val.(type) {
+	case LaunchErr:
+		p.errMsg = cmd.Msg
+	case LaunchSelect:
+		v := strings.TrimSpace(cmd.Value)
 		p.errMsg = ""
-		switch rec.ID {
+		switch cmd.Kind {
 		case "profile":
-			p.profileID = val
+			p.profileID = v
 			p.rowIdx = launchRowProfile
 			p.syncProfileCursor(s)
 		case "project":
 			p.rowIdx = launchRowProject
-			p.selectProject(val, s)
+			p.selectProject(v, s)
 			p.syncProjectCursor(s)
 		case "dir":
-			clean := cleanLaunchPath(val)
+			clean := cleanLaunchPath(v)
 			p.presetCwd = clean
 			p.cwd = clean
 			p.cwdUserPicked = true

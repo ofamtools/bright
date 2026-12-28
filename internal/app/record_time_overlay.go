@@ -52,51 +52,31 @@ func (a *App) openRecordTimeOverlayPicker(rec domain.Record, hasRec bool) {
 	zone = cmp.Or(zone, "local")
 
 	var schema domain.NounSchema
-	hasSchema := false
 	if hasRec {
-		for _, sc := range a.nounSchemas() {
-			if sc.Kind == rec.Kind {
-				schema = sc
-				hasSchema = true
-				break
-			}
-		}
+		schema = a.schemaFor(rec.Kind)
 	}
-
-	props := domain.RecordDateTimeProps(schema, hasSchema)
+	props := domain.RecordDateTimeProps(schema, hasRec && len(schema.Properties) > 0)
 	items := make([]picker.Item, 0, len(props)+2)
 
-	// 1. Off option
 	offBadge, offColor := "hide", "muted"
 	if curProp == "" {
 		offBadge, offColor = "active", "emerald"
 	}
-	items = append(items, picker.Item{
-		ID:     "prop:off",
-		Label:  "Off — Hide time overlay",
-		Badge:  offBadge,
-		Detail: "Do not overlay timestamps on record views",
-		Color:  offColor,
-	})
+	items = append(items, picker.Item{ID: "prop:off", Label: "Off — Hide time overlay", Badge: offBadge, Detail: "Do not overlay timestamps on record views", Color: offColor})
 
-	// 2. Format toggle (relative vs local timezone)
-	if curFmt == domain.RecordTimeFormatRelative {
-		items = append(items, picker.Item{
-			ID:     "format:absolute",
-			Label:  fmt.Sprintf("Switch format -> Local time (%s)", zone),
-			Badge:  "format",
-			Detail: "Currently relative (e.g. 5m ago); switch to absolute time in " + zone,
-			Color:  "cyan",
-		})
-	} else {
-		items = append(items, picker.Item{
-			ID:     "format:relative",
-			Label:  "Switch format -> Relative time",
-			Badge:  "format",
-			Detail: fmt.Sprintf("Currently local time (%s); switch to relative age (e.g. 5m ago)", zone),
-			Color:  "cyan",
-		})
+	fmtItem := picker.Item{
+		ID:     "format:relative",
+		Label:  "Switch format -> Relative time",
+		Badge:  "format",
+		Detail: fmt.Sprintf("Currently local time (%s); switch to relative age (e.g. 5m ago)", zone),
+		Color:  "cyan",
 	}
+	if curFmt == domain.RecordTimeFormatRelative {
+		fmtItem.ID = "format:absolute"
+		fmtItem.Label = fmt.Sprintf("Switch format -> Local time (%s)", zone)
+		fmtItem.Detail = "Currently relative (e.g. 5m ago); switch to absolute time in " + zone
+	}
+	items = append(items, fmtItem)
 
 	// 3. DateTime props: standard updatedAt / createdAt + focused noun's DateTime schema props
 	for _, ps := range props {

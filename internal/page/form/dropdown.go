@@ -59,17 +59,23 @@ type (
 	}
 )
 
+// Typed commands delivered to Dropdown via page.Update.
+type (
+	DropdownPush struct {
+		Title string
+		Crumb string
+		Items []picker.Item
+	}
+	DropdownAdd struct {
+		Item       picker.Item
+		AutoSelect bool
+	}
+)
+
 // PushDropdownLevel drills into a child level of an open tree-walking Dropdown while
 // preserving all selections made across earlier levels.
-func PushDropdownLevel(title, crumb string, items []picker.Item) page.Show {
-	return page.Show{Record: domain.Record{
-		Kind: "__dropdown_push__",
-		ID:   crumb,
-		Props: map[string]any{
-			"title": title,
-			"items": items,
-		},
-	}}
+func PushDropdownLevel(title, crumb string, items []picker.Item) page.Update {
+	return page.Update{Value: DropdownPush{Title: title, Crumb: crumb, Items: items}}
 }
 
 type dropdownLevel struct {
@@ -81,18 +87,8 @@ type dropdownLevel struct {
 
 // AddDropdownItem appends a newly created item to an open dropdown, optionally selecting it
 // and returning the dropdown to filter/insert mode.
-func AddDropdownItem(it picker.Item, autoSelect bool) page.Show {
-	return page.Show{Record: domain.Record{
-		Kind: "__dropdown_add__",
-		ID:   it.ID,
-		Props: map[string]any{
-			"label":  it.Label,
-			"badge":  it.Badge,
-			"detail": it.Detail,
-			"color":  it.Color,
-			"select": autoSelect,
-		},
-	}}
+func AddDropdownItem(it picker.Item, autoSelect bool) page.Update {
+	return page.Update{Value: DropdownAdd{Item: it, AutoSelect: autoSelect}}
 }
 
 type Dropdown struct {
@@ -326,38 +322,29 @@ func (d *Dropdown) Do(in page.Intent, s page.Snapshot) []page.Effect {
 				return d.command("back", s)
 			}
 		}
-	case page.Show:
-		switch in.Record.Kind {
-		case "__dropdown_add__":
-			it := picker.Item{
-				ID:     in.Record.ID,
-				Label:  in.Record.StringProp("label"),
-				Badge:  in.Record.StringProp("badge"),
-				Detail: in.Record.StringProp("detail"),
-				Color:  in.Record.StringProp("color"),
-			}
-			d.items = append(d.items, it)
-			if in.Record.BoolProp("select") {
-				d.check(it.ID, true)
+	case page.Update:
+		switch cmd := in.Value.(type) {
+		case DropdownAdd:
+			d.items = append(d.items, cmd.Item)
+			if cmd.AutoSelect {
+				d.check(cmd.Item.ID, true)
 			}
 			d.buf.Clear()
 			d.rows.Reset()
 			d.settleViewport(len(d.filtered(s)))
 			d.insertMode = true
-		case "__dropdown_push__":
+		case DropdownPush:
 			d.stack = append(d.stack, dropdownLevel{
 				title: d.title,
 				items: d.items,
 				rows:  d.rows,
 				query: d.buf.String(),
 			})
-			if nextTitle := in.Record.StringProp("title"); nextTitle != "" {
-				d.title = nextTitle
+			if cmd.Title != "" {
+				d.title = cmd.Title
 			}
-			if raw, ok := in.Record.Props["items"].([]picker.Item); ok {
-				d.items = slices.Clone(raw)
-			}
-			if crumb := strings.TrimSpace(in.Record.ID); crumb != "" {
+			d.items = slices.Clone(cmd.Items)
+			if crumb := strings.TrimSpace(cmd.Crumb); crumb != "" {
 				d.trail = append(d.trail, crumb)
 			}
 			d.buf.Clear()
