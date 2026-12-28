@@ -298,7 +298,8 @@ func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 		Search  string      `json:"search"`
 		Preview int         `json:"preview"`
 	}
-	if page.ReadKept(raw, &k) {
+	ok := page.ReadKept(raw, &k)
+	if ok {
 		p.levelKinds, p.levelKeys, p.levelLabels, p.levelCursors = nil, nil, nil, nil
 		for _, l := range k.Levels {
 			p.levelKinds = append(p.levelKinds, l.Kind)
@@ -307,9 +308,11 @@ func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 			p.levelCursors = append(p.levelCursors, l.From)
 		}
 		p.search.Return(k.Search)
-		p.previewScroll = max(0, k.Preview)
 	}
 	p.host.Resume(raw, s)
+	if ok { // last, since the host starts the preview at its top when it finds the row
+		p.previewScroll = max(0, k.Preview)
+	}
 }
 
 func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {

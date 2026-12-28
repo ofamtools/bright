@@ -1,6 +1,7 @@
 package prompts
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
 	"strings"
@@ -527,6 +528,23 @@ func TestPreviewRenderingStarGutterAndFocusExclusivity(t *testing.T) {
 	}, s)
 	if strings.Contains(renderText(narrow), "PROMPT TEMPLATE") {
 		t.Fatalf("narrow layout (w=60) must omit right-hand preview pane")
+	}
+}
+
+func TestResumeKeepsTheScrollOfThePreview(t *testing.T) {
+	s, p := sampleSnap(), Spec().New()
+	p.Do(page.Settle{W: 120, H: 28}, s)
+	p.Do(page.Show{Record: s.prompts[0]}, s)
+	p.Do(page.Command{Name: "preview_down", N: 1}, s)
+	raw, err := json.Marshal(p.(page.Keeper).Keep(s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := newPage()
+	next.Resume(raw, s)
+	next.Do(page.Settle{W: 120, H: 28}, s)
+	if f := next.Facts(s); next.previewScroll != 1 || f.Focused.ID != s.prompts[0].ID {
+		t.Fatalf("came back to %q with the preview at %d, want %q at 1", f.Focused.ID, next.previewScroll, s.prompts[0].ID)
 	}
 }
 

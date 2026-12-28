@@ -137,6 +137,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	p.ensure()
 	p.width, p.height, p.inset = c.Area.W, c.Area.H, c.Inset
 	p.host.Draw(c, s)
+	p.inset = page.Inset{} // it moves the rows of this picture only, and not where the list stands
 	p.cursor = cursorTop(p.host.Facts(s).Cursor.ViewTop)
 }
 
@@ -349,7 +350,7 @@ func (p *Page) pageValues(all []item, s page.Snapshot) []value.Field {
 		declarative.Text("subtitle", fmt.Sprintf("bright · %s · %d unread reports · %d running services · %d Today tasks · %d decisions",
 			now.Format("Monday, 2 January"), repCount, runCount, today, open)),
 		declarative.Flag("inFilterBar", p.inFilterBar()), declarative.Flag("filterInside", p.filterInside),
-		declarative.Text("filter", p.filter.name()), declarative.Text("fcur", p.filterCursor.name()),
+		declarative.Text("activeFilter", p.filter.name()), declarative.Text("fcur", p.filterCursor.name()),
 		declarative.Text("tabAll", " All "), declarative.Text("tabUnread", fmt.Sprintf(" Unread (%d) ", repCount)),
 		declarative.Text("tabRead", " Read "), declarative.Text("tabServices", fmt.Sprintf(" Services (%d) ", runCount)),
 		declarative.Text("tabIgnored", " Don't Care "), declarative.Text("filterHint", hint),

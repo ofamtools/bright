@@ -14,16 +14,16 @@
            {"use": "box", "children": [
              {"use": "text", "when": "live && inFilterBar", "args": {"text": "▌", "tone": "focus"}}]},
            {"use": "line", "args": {"gap": 1}, "children": [
-             {"use": "box", "args": {"hit": "tab", "hitID": "all", "fill": {"live && filterInside && fcur==all": "focus", "filter==all": "accent", "": "surface"}}, "children": [
-               {"use": "text", "args": {"prop": "tabAll", "tone": {"live && filterInside && fcur==all": "bg", "filter==all": "bg", "": "muted"}, "weight": {"live && filterInside && fcur==all": "bold", "filter==all": "bold"}, "cut": true}}]},
-             {"use": "box", "args": {"hit": "tab", "hitID": "unread", "fill": {"live && filterInside && fcur==unread": "focus", "filter==unread": "accent", "": "surface"}}, "children": [
-               {"use": "text", "args": {"prop": "tabUnread", "tone": {"live && filterInside && fcur==unread": "bg", "filter==unread": "bg", "": "muted"}, "weight": {"live && filterInside && fcur==unread": "bold", "filter==unread": "bold"}, "cut": true}}]},
-             {"use": "box", "args": {"hit": "tab", "hitID": "read", "fill": {"live && filterInside && fcur==read": "focus", "filter==read": "accent", "": "surface"}}, "children": [
-               {"use": "text", "args": {"prop": "tabRead", "tone": {"live && filterInside && fcur==read": "bg", "filter==read": "bg", "": "muted"}, "weight": {"live && filterInside && fcur==read": "bold", "filter==read": "bold"}, "cut": true}}]},
-             {"use": "box", "args": {"hit": "tab", "hitID": "services", "fill": {"live && filterInside && fcur==services": "focus", "filter==services": "accent", "": "surface"}}, "children": [
-               {"use": "text", "args": {"prop": "tabServices", "tone": {"live && filterInside && fcur==services": "bg", "filter==services": "bg", "": "muted"}, "weight": {"live && filterInside && fcur==services": "bold", "filter==services": "bold"}, "cut": true}}]},
-             {"use": "box", "args": {"hit": "tab", "hitID": "ignored", "fill": {"live && filterInside && fcur==ignored": "focus", "filter==ignored": "accent", "": "surface"}}, "children": [
-               {"use": "text", "args": {"prop": "tabIgnored", "tone": {"live && filterInside && fcur==ignored": "bg", "filter==ignored": "bg", "": "muted"}, "weight": {"live && filterInside && fcur==ignored": "bold", "filter==ignored": "bold"}, "cut": true}}]},
+             {"use": "box", "args": {"hit": "tab", "hitID": "all", "fill": {"live && filterInside && fcur==all": "focus", "activeFilter==all": "accent", "": "surface"}}, "children": [
+               {"use": "text", "args": {"prop": "tabAll", "tone": {"live && filterInside && fcur==all": "bg", "activeFilter==all": "bg", "": "muted"}, "weight": {"live && filterInside && fcur==all": "bold", "activeFilter==all": "bold"}, "cut": true}}]},
+             {"use": "box", "args": {"hit": "tab", "hitID": "unread", "fill": {"live && filterInside && fcur==unread": "focus", "activeFilter==unread": "accent", "": "surface"}}, "children": [
+               {"use": "text", "args": {"prop": "tabUnread", "tone": {"live && filterInside && fcur==unread": "bg", "activeFilter==unread": "bg", "": "muted"}, "weight": {"live && filterInside && fcur==unread": "bold", "activeFilter==unread": "bold"}, "cut": true}}]},
+             {"use": "box", "args": {"hit": "tab", "hitID": "read", "fill": {"live && filterInside && fcur==read": "focus", "activeFilter==read": "accent", "": "surface"}}, "children": [
+               {"use": "text", "args": {"prop": "tabRead", "tone": {"live && filterInside && fcur==read": "bg", "activeFilter==read": "bg", "": "muted"}, "weight": {"live && filterInside && fcur==read": "bold", "activeFilter==read": "bold"}, "cut": true}}]},
+             {"use": "box", "args": {"hit": "tab", "hitID": "services", "fill": {"live && filterInside && fcur==services": "focus", "activeFilter==services": "accent", "": "surface"}}, "children": [
+               {"use": "text", "args": {"prop": "tabServices", "tone": {"live && filterInside && fcur==services": "bg", "activeFilter==services": "bg", "": "muted"}, "weight": {"live && filterInside && fcur==services": "bold", "activeFilter==services": "bold"}, "cut": true}}]},
+             {"use": "box", "args": {"hit": "tab", "hitID": "ignored", "fill": {"live && filterInside && fcur==ignored": "focus", "activeFilter==ignored": "accent", "": "surface"}}, "children": [
+               {"use": "text", "args": {"prop": "tabIgnored", "tone": {"live && filterInside && fcur==ignored": "bg", "activeFilter==ignored": "bg", "": "muted"}, "weight": {"live && filterInside && fcur==ignored": "bold", "activeFilter==ignored": "bold"}, "cut": true}}]},
              {"use": "box", "args": {"pad": [0, 0, 0, 1]}, "children": [
                {"use": "text", "args": {"prop": "filterHint", "tone": {"live && inFilterBar": "focus", "": "muted"}}}]}]},
            {"use": "box"}]}]},

@@ -162,6 +162,30 @@ func TestCursorStaysOnScreen(t *testing.T) {
 	}
 }
 
+func TestInsetScrollsTheListOnlyWhileItIsThere(t *testing.T) {
+	const w, h = 80, 24
+	s, p, all := sample(), &Page{}, items(showAll, sample())
+	last := len(all) - 1
+	p.Do(page.Select{Index: last}, s)
+	p.Do(page.Settle{W: w, H: h}, s)
+	top := p.Facts(s).Cursor.ViewTop
+
+	var at render.Rect
+	c := page.Canvas{Screen: render.NewScreen(w, h), Area: render.Rect{W: w, H: h}, Palette: render.DefaultPalette(), Live: true}
+	c.Inset = page.NewInset(all[last].record.Ref(),
+		func(int, int) (int, int) { return 6, 6 }, func(r render.Rect) { at = r })
+	for range 2 { // the shell sends Settle before each Draw
+		p.Draw(c, s)
+		p.Do(page.Settle{W: w, H: h}, s)
+		if at.H != 6 {
+			t.Fatalf("inset at %+v, want all 6 lines of it in sight", at)
+		}
+		if got := p.Facts(s).Cursor.ViewTop; got != top {
+			t.Fatalf("top = %d with the inset, want %d as before it", got, top)
+		}
+	}
+}
+
 func TestOpening(t *testing.T) {
 	s := sample()
 	p, v := views()
@@ -444,7 +468,7 @@ func TestClickFilterChipAndListRow(t *testing.T) {
 	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 110, H: 26}, Palette: pal, Live: true}, s)
 
 	// Clicking row 2 selects svc-1 and keeps focus out of filter bar.
-	var rowHit, tabHit render.HitZone
+	var rowHit, tabHit, barHit render.HitZone
 	for y := range 26 {
 		for x := range 110 {
 			hz, ok := sc.HitAt(x, y)
@@ -457,12 +481,15 @@ func TestClickFilterChipAndListRow(t *testing.T) {
 			if hz.Kind == "tab" && hz.ID == "services" && tabHit.Kind == "" {
 				tabHit = hz
 			}
+			if hz.Kind == "region" && hz.ID == "filter" && barHit.Kind == "" {
+				barHit = hz
+			}
 		}
 	}
-	if rowHit.Kind != "row" || tabHit.Kind != "tab" {
-		t.Fatalf("missing hits: row=%+v tab=%+v", rowHit, tabHit)
+	if rowHit.Kind != "row" || tabHit.Kind != "tab" || barHit.Kind != "region" {
+		t.Fatalf("missing hits: row=%+v tab=%+v bar=%+v", rowHit, tabHit, barHit)
 	}
-	p.Do(page.Click{Kind: "region", ID: "filter"}, s)
+	p.Do(page.Click{Kind: barHit.Kind, ID: barHit.ID, Index: barHit.Index}, s)
 	if p.Facts(s).Extra["inFilterBar"] != "true" {
 		t.Fatal("clicking filter region should focus filter bar")
 	}
