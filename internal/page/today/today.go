@@ -44,13 +44,14 @@ func (b *board) setView(v string)        { b.view = domain.NormalizeTodayView(v)
 
 // Page is one view of the board.
 type Page struct {
-	board *board
-	modal bool
-	host  *declarative.Host
-	gen   int
-	tasks []domain.Record
-	width int
-	ruler *render.Screen
+	board  *board
+	modal  bool
+	host   *declarative.Host
+	gen    int
+	tasks  []domain.Record
+	width  int
+	height int
+	ruler  *render.Screen
 }
 
 // Specs returns the full page and the modal, which share one board.
@@ -73,6 +74,7 @@ func newPage(b *board, modal bool) *Page {
 		Painters: map[string]declarative.Painter{
 			"dots": p.drawDots, "richHead": p.drawRichHead, "detailDots": p.drawDetailDots,
 			"mscroll": p.drawModalScroll, "mhit": p.drawModalHit,
+			"mtabAssigned": modalTab(0), "mtabActivity": modalTab(1),
 		},
 	})
 	return p
@@ -137,14 +139,14 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	p.sync()
 	if set, ok := in.(page.Settle); ok {
-		p.width = set.W
+		p.width, p.height = set.W, set.H
 	}
 	return p.host.Do(in, s)
 }
 
 func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	p.sync()
-	p.width = c.Area.W
+	p.width, p.height = c.Area.W, c.Area.H
 	p.host.Draw(c, s)
 }
 
@@ -458,14 +460,16 @@ func (p *Page) pageValues(s page.Snapshot) []value.Field {
 			}
 			return strings.Join(b, "\n")
 		}
-		dots, _ := s.Dots(sel)
+		member := tabsOn && (aLbl != "" || mLbl != "")
+		headLines, dotRows := p.detailRows(sel, member, s)
 		out = append(out,
 			declarative.Text("detailTone", tone), declarative.Text("detailHealth", " "+strings.ToUpper(prog.Health)+" "),
 			declarative.Text("detailStatus", prog.StatusLine),
-			declarative.Flag("hasMember", tabsOn && (aLbl != "" || mLbl != "")),
+			declarative.Flag("hasMember", member),
 			declarative.Flag("hasAssigned", aLbl != ""), declarative.Text("assignedBadge", " ☀ "+aLbl+" "),
 			declarative.Flag("hasActivity", mLbl != ""), declarative.Text("activityBadge", " ✎ "+mLbl+" "),
-			declarative.Flag("hasDetailDots", len(dots) > 0),
+			declarative.Text("headRoom", strings.Repeat("\n", headLines-1)),
+			declarative.Flag("hasDetailDots", dotRows > 0), declarative.Flag("dotFocused", dotRows > 1),
 			declarative.Flag("hasBlocked", len(prog.BlockedOn) > 0), declarative.Text("blockedText", join("• ", prog.BlockedOn)),
 			declarative.Text("userActionsText", join("☐ ", prog.UserActions)),
 			declarative.Flag("hasAgents", len(agents) > 0), declarative.Text("agentActionsText", strings.Join(agents, "\n")),
@@ -474,6 +478,22 @@ func (p *Page) pageValues(s page.Snapshot) []value.Field {
 		)
 	}
 	return out
+}
+
+// detailRows is how many lines the text of the chosen task and its dots take in the detail panel.
+// Below them stays room for the status, and dots that do not fit are left out.
+func (p *Page) detailRows(task domain.Record, member bool, s page.Snapshot) (head, dots int) {
+	bodyW, room := p.width-4, max(1, p.height-5)
+	w := max(8, bodyW-max(28, bodyW*42/100)-4)
+	head = max(1, min(room, len(view.Rich(s, refpill.For(s), cmp.Or(task.TaskBody(), task.Title()), w))))
+	above := head + 1
+	if member {
+		above++
+	}
+	if above < room {
+		dots = page.DotRows(task, s)
+	}
+	return head, dots
 }
 
 func (p *Page) drawDots(at declarative.Place) {
@@ -493,6 +513,13 @@ func (p *Page) drawDots(at declarative.Place) {
 func (p *Page) drawModalHit(at declarative.Place) {
 	if at.Line >= 0 && at.Line < len(p.tasks) {
 		at.Canvas.Screen.AddHit(render.HitZone{Rect: at.Rect, Scope: "modal", Kind: "row", ID: p.tasks[at.Line].ID, Index: at.Line})
+	}
+}
+
+// modalTab makes a tab of the modal clickable: the shell takes only clicks of the scope "modal" there.
+func modalTab(i int) declarative.Painter {
+	return func(at declarative.Place) {
+		at.Canvas.Screen.AddHit(render.HitZone{Rect: at.Rect, Scope: "modal", Kind: "today_tab", ID: domain.TodayViews()[i], Index: i})
 	}
 }
 

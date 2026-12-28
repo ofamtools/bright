@@ -149,3 +149,38 @@ func TestPopulatedTopicsTreeContentAndResume(t *testing.T) {
 		t.Fatalf("after esc got side=%q focused=%q", f.Extra["side"], f.Focused.ID)
 	}
 }
+
+func TestLongConversationStaysAboveTheEmptyLine(t *testing.T) {
+	now := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+	s := snap{
+		now: now,
+		records: []domain.Record{
+			{Kind: "topic", ID: "top-1", Props: map[string]any{"title": "Architecture", "description": "Views"}},
+			{Kind: "pane", ID: "pane-1", Props: map[string]any{"title": "Worker"}},
+			{Kind: "turn", ID: "turn-1", CreatedAt: now, Props: map[string]any{"paneId": "pane-1", "prompt": "Go", "response": strings.Repeat("a line of the answer\n\n", 60)}},
+		},
+		rels: []domain.Relation{
+			{From: domain.Ref{Kind: "turn", ID: "turn-1"}, Edge: domain.TopicEdge, To: domain.Ref{Kind: "topic", ID: "top-1"}},
+		},
+	}
+	for _, w := range []int{120, 56} { // both sides, and the content alone
+		p := Spec().New().(*Page)
+		p.Do(page.Settle{W: w, H: 30}, s)
+		p.Do(page.Command{Name: "open"}, s)
+		p.Do(page.Settle{W: w, H: 30}, s)
+		sc := render.NewScreen(w, 30)
+		p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: w, H: 30}, Palette: render.DefaultPalette(), Live: true}, s)
+		var talk render.HitZone
+		for y := range 30 {
+			if hz, ok := sc.HitAt(w-6, y); ok && hz.Kind == "stop" && hz.ID == stopTalk {
+				talk = hz
+			}
+		}
+		if _, rows := p.talkRoom(); talk.Rect.H != rows+1 { // the heading and the lines
+			t.Errorf("width %d: the conversation takes %d lines, want %d", w, talk.Rect.H, rows+1)
+		}
+		if line := strings.Split(plainText(sc), "\n")[28]; strings.TrimSpace(line) != "" {
+			t.Errorf("width %d: the line above the hint is not empty: %q", w, line)
+		}
+	}
+}

@@ -363,6 +363,7 @@ func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 	p.search.Return(k.Search)
 	p.name, p.more, p.stamp = k.Tag, k.More, ""
 	p.tags.Resume(raw, s)
+	p.follow() // the kept tag may be gone, and then the cursor is on its neighbour
 	p.refresh(s)
 	if p.name != k.Tag || k.Tag == "" {
 		return

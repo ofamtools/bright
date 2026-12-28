@@ -46,7 +46,9 @@
        {"use": "text", "args": {"text": "│", "tone": "border", "repeat": true, "wrap": true}},
        {"use": "box", "args": {"hit": "region", "hitID": "detail"}, "children": [
          {"use": "stack", "when": "!rows.empty", "children": [
-           {"use": "canvas", "args": {"name": "richHead", "minH": 1}},
+           {"use": "box", "children": [
+             {"use": "text", "args": {"prop": "headRoom", "wrap": true}},
+             {"use": "canvas", "args": {"name": "richHead"}}]},
            {"use": "line", "args": {"gap": 2}, "children": [
              {"use": "box", "args": {"fill": "detailTone"}, "children": [
                {"use": "text", "args": {"prop": "detailHealth", "tone": "bg", "weight": "bold", "cut": true}}]},
@@ -56,7 +58,8 @@
                {"use": "text", "args": {"prop": "assignedBadge", "tone": "bg", "weight": "bold", "cut": true}}]},
              {"use": "box", "when": "hasActivity", "args": {"fill": "cyan"}, "children": [
                {"use": "text", "args": {"prop": "activityBadge", "tone": "bg", "weight": "bold", "cut": true}}]}]},
-           {"use": "canvas", "when": "hasDetailDots", "args": {"name": "detailDots", "minH": 1}},
+           {"use": "canvas", "when": "hasDetailDots && !dotFocused", "args": {"name": "detailDots", "minH": 1}},
+           {"use": "canvas", "when": "hasDetailDots && dotFocused", "args": {"name": "detailDots", "minH": 2}},
            {"use": "box", "args": {"minH": 1}},
            {"use": "stack", "when": "hasBlocked", "children": [
              {"use": "text", "args": {"text": "BLOCKED / WAITING ON", "tone": "rose", "weight": "bold", "cut": true}},

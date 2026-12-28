@@ -9,10 +9,12 @@
        {"use": "canvas", "args": {"name": "mscroll"}}]},
      {"use": "box", "when": "tabsOn", "args": {"minH": 1, "pad": [0, 1, 0, 1]}, "children": [
        {"use": "line", "args": {"gap": 1}, "children": [
-         {"use": "box", "args": {"hit": "today_tab", "hitID": "assigned", "fill": {"viewAssigned": "amber"}}, "children": [
-           {"use": "text", "args": {"prop": "tabAssigned", "tone": {"viewAssigned": "bg", "": "dim"}, "weight": {"viewAssigned": "bold"}}}]},
-         {"use": "box", "args": {"hit": "today_tab", "hitID": "created_modified", "fill": {"!viewAssigned": "amber"}}, "children": [
-           {"use": "text", "args": {"prop": "tabActivity", "tone": {"!viewAssigned": "bg", "": "dim"}, "weight": {"!viewAssigned": "bold"}}}]}]}]},
+         {"use": "box", "args": {"fill": {"viewAssigned": "amber"}}, "children": [
+           {"use": "text", "args": {"prop": "tabAssigned", "tone": {"viewAssigned": "bg", "": "dim"}, "weight": {"viewAssigned": "bold"}}},
+           {"use": "canvas", "args": {"name": "mtabAssigned"}}]},
+         {"use": "box", "args": {"fill": {"!viewAssigned": "amber"}}, "children": [
+           {"use": "text", "args": {"prop": "tabActivity", "tone": {"!viewAssigned": "bg", "": "dim"}, "weight": {"!viewAssigned": "bold"}}},
+           {"use": "canvas", "args": {"name": "mtabActivity"}}]}]}]},
      {"use": "box", "when": "!tabsOn"},
      {"use": "box", "args": {"pad": [0, 1, 0, 1]}, "children": [
        {"use": "text", "args": {"text": "─", "tone": "border", "repeat": true}}]},
@@ -20,7 +22,7 @@
        {"use": "box", "when": "rows.empty", "args": {"pad": [1, 0, 0, 1]}, "children": [
          {"use": "text", "args": {"prop": "emptyMsg", "tone": "muted", "weight": "italic"}}]},
        {"use": "list", "when": "!rows.empty", "args": {"of": "rows"}, "children": [
-         {"use": "box", "each": "rows", "when": "!partial", "args": {"hit": "row", "traits": ["record"], "fill": {"focused": "focusBg"}}, "children": [
+         {"use": "box", "each": "rows", "when": "!partial", "args": {"traits": ["record"], "fill": {"focused": "focusBg"}}, "children": [
            {"use": "grid", "args": {"tracks": [1, 2, 2, "*", 1, 33]}, "children": [
              {"use": "text", "args": {"text": {"focused": "▌", "": ""}, "tone": "focus", "repeat": true, "wrap": true}},
              {"use": "star"},

@@ -117,3 +117,40 @@ func TestTagsDeclarativeNavigationClickAndResume(t *testing.T) {
 		t.Fatalf("after Resume got focused=%q extra=%+v", f.Focused.ID, f.Extra)
 	}
 }
+
+func TestResumeWithoutTheKeptTagShowsItsNeighbour(t *testing.T) {
+	tag := func(name, about string) domain.Record {
+		return domain.Record{Kind: "tag", ID: "tag-" + name, Props: map[string]any{"name": name, "description": about}}
+	}
+	s := snap{
+		records: []domain.Record{tag("alpha", "First tag"), tag("beta", "Second tag"), tag("gamma", "Third tag")},
+		schemas: []domain.NounSchema{{Kind: "tag", Plural: "Tags", Properties: []domain.PropertySpec{
+			{Name: "name", Label: "Name", Type: domain.PropString},
+			{Name: "description", Label: "Description", Type: domain.PropString},
+		}}},
+	}
+	before := Spec().New()
+	before.Do(page.Settle{W: 110, H: 24}, s)
+	before.Do(page.Select{Index: 1}, s)
+	raw, err := json.Marshal(before.(page.Keeper).Keep(s))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s.records = []domain.Record{s.records[0], s.records[2]}
+	after := Spec().New().(*Page)
+	after.Resume(raw, s)
+	after.Do(page.Settle{W: 110, H: 24}, s)
+	if f := after.Facts(s); f.Focused.ID != "tag-gamma" {
+		t.Fatalf("the cursor is on %q, want the neighbour tag-gamma", f.Focused.ID)
+	}
+	sc := render.NewScreen(110, 24)
+	after.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 110, H: 24}, Palette: render.DefaultPalette(), Live: true}, s)
+	var right strings.Builder
+	for _, line := range strings.Split(strings.TrimSuffix(plainText(sc), "\n"), "\n") {
+		right.WriteString(string([]rune(line)[43:]) + "\n")
+	}
+	if got := right.String(); !strings.Contains(got, "Third tag") || strings.Contains(got, "First tag") || strings.Contains(got, "alpha") {
+		t.Fatalf("the right side does not show the neighbour:\n%s", got)
+	}
+}

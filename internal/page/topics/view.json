@@ -36,7 +36,7 @@
                    {"use": "text", "args": {"prop": "ageStr", "tone": {"dimRow": "muted", "": "dim"}, "cut": true}}]}]}]}]},
            {"use": "box"}]},
          {"use": "box"},
-         {"use": "rows", "when": "hasChosen", "args": {"tracks": [1, 1, "auto", 1, "auto", "*"]}, "children": [
+         {"use": "rows", "when": "hasChosen", "args": {"tracks": [1, 1, "auto", 1, "auto", "*", 1]}, "children": [
            {"use": "grid", "args": {"tracks": [2, "*", "auto"]}, "children": [
              {"use": "box"},
              {"use": "box", "children": [
@@ -78,7 +78,8 @@
              {"use": "box", "children": [
                {"use": "box", "when": "!hasTalk", "args": {"pad": [0, 0, 0, 2]}, "children": [
                  {"use": "text", "args": {"prop": "talkEmpty", "tone": "muted"}}]},
-               {"use": "canvas", "when": "hasTalk", "args": {"name": "talk"}}]}]}]}]},
+               {"use": "canvas", "when": "hasTalk", "args": {"name": "talk"}}]}]},
+           {"use": "box"}]}]},
        {"use": "box", "when": "width<60", "children": [
          {"use": "rows", "when": "onTopics", "args": {"tracks": [1, 1, "*", 1]}, "children": [
            {"use": "box", "children": [
@@ -103,7 +104,7 @@
                    {"use": "box"},
                    {"use": "text", "args": {"prop": "ageStr", "tone": {"dimRow": "muted", "": "dim"}, "cut": true}}]}]}]}]},
            {"use": "box"}]},
-         {"use": "rows", "when": "!onTopics && hasChosen", "args": {"tracks": [1, 1, "auto", 1, "auto", "*"]}, "children": [
+         {"use": "rows", "when": "!onTopics && hasChosen", "args": {"tracks": [1, 1, "auto", 1, "auto", "*", 1]}, "children": [
            {"use": "grid", "args": {"tracks": ["*", "auto"]}, "children": [
              {"use": "box", "children": [
                {"use": "grid", "args": {"tracks": ["*", "auto"]}, "children": [
@@ -137,6 +138,7 @@
                {"use": "canvas", "when": "hasTalk", "args": {"name": "talkScroll"}}]},
              {"use": "box", "children": [
                {"use": "text", "when": "!hasTalk", "args": {"prop": "talkEmpty", "tone": "muted"}},
-               {"use": "canvas", "when": "hasTalk", "args": {"name": "talk"}}]}]}]}]}]},
+               {"use": "canvas", "when": "hasTalk", "args": {"name": "talk"}}]}]},
+           {"use": "box"}]}]}]},
      {"use": "box", "args": {"pad": [0, 2, 0, 2]}, "children": [
        {"use": "text", "args": {"prop": "hint", "tone": "muted"}}]}]}]}}
