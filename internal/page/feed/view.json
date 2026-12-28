@@ -34,7 +34,8 @@
                               "scopeTone==orange": "orange", "scopeTone==gold": "gold", "scopeTone==lime": "lime",
                               "scopeTone==teal": "teal", "scopeTone==sky": "sky", "scopeTone==indigo": "indigo",
                               "scopeTone==magenta": "magenta", "scopeTone==pink": "pink", "scopeTone==plum": "plum",
-                              "scopeTone==slate": "slate", "scopeTone==jade": "jade", "": "violet"
+                              "scopeTone==slate": "slate", "scopeTone==jade": "jade", "scopeTone==orchid": "orchid",
+                              "scopeTone==zinc": "zinc", "scopeTone==muted": "muted", "": "violet"
                             }
                           },
                           "children": [
@@ -153,7 +154,7 @@
                                   "kindTone==lime": "lime", "kindTone==teal": "teal", "kindTone==sky": "sky",
                                   "kindTone==indigo": "indigo", "kindTone==magenta": "magenta", "kindTone==pink": "pink",
                                   "kindTone==plum": "plum", "kindTone==slate": "slate", "kindTone==jade": "jade",
-                                  "kindTone==muted": "muted", "": "dim"
+                                  "kindTone==orchid": "orchid", "kindTone==zinc": "zinc", "kindTone==muted": "muted", "": "dim"
                                 }
                               },
                               "children": [{"use": "text", "args": {"prop": "kindPill", "tone": "bg", "weight": "bold", "cut": true}}]
@@ -202,8 +203,9 @@
     "Sources": [{"Name": "rows", "From": "rows"}],
     "Root": {
       "use": "box",
+      "args": {"fill": "surface"},
       "children": [
-        {"use": "box", "args": {"border": "rounded", "tone": "focus", "fill": "surface"}},
+        {"use": "box", "args": {"border": "rounded", "tone": "focus"}},
         {
           "use": "box",
           "args": {"pad": [1, 0, 1, 0]},
@@ -247,7 +249,8 @@
                           "statusTone==crimson": "crimson", "statusTone==orange": "orange", "statusTone==gold": "gold",
                           "statusTone==lime": "lime", "statusTone==teal": "teal", "statusTone==sky": "sky",
                           "statusTone==indigo": "indigo", "statusTone==magenta": "magenta", "statusTone==pink": "pink",
-                          "statusTone==muted": "muted", "statusTone==slate": "slate", "": "dim"
+                          "statusTone==jade": "jade", "statusTone==plum": "plum", "statusTone==orchid": "orchid",
+                          "statusTone==muted": "muted", "statusTone==slate": "slate", "statusTone==zinc": "zinc", "": "dim"
                         }
                       },
                       "children": [{"use": "text", "args": {"prop": "statusPill", "tone": "bg", "weight": "bold", "cut": true}}]

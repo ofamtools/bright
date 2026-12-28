@@ -82,7 +82,8 @@
                           "scopeTone==orange": "orange", "scopeTone==gold": "gold", "scopeTone==lime": "lime",
                           "scopeTone==teal": "teal", "scopeTone==sky": "sky", "scopeTone==indigo": "indigo",
                           "scopeTone==magenta": "magenta", "scopeTone==pink": "pink", "scopeTone==plum": "plum",
-                          "scopeTone==slate": "slate", "scopeTone==jade": "jade", "": "violet"
+                          "scopeTone==slate": "slate", "scopeTone==jade": "jade", "scopeTone==orchid": "orchid",
+                          "scopeTone==zinc": "zinc", "scopeTone==muted": "muted", "": "violet"
                         }
                       },
                       "children": [{"use": "text", "args": {"prop": "scopePill", "tone": "bg", "weight": "bold", "cut": true}}]
@@ -123,7 +124,8 @@
                           "scopeTone==orange": "orange", "scopeTone==gold": "gold", "scopeTone==lime": "lime",
                           "scopeTone==teal": "teal", "scopeTone==sky": "sky", "scopeTone==indigo": "indigo",
                           "scopeTone==magenta": "magenta", "scopeTone==pink": "pink", "scopeTone==plum": "plum",
-                          "scopeTone==slate": "slate", "scopeTone==jade": "jade", "": "violet"
+                          "scopeTone==slate": "slate", "scopeTone==jade": "jade", "scopeTone==orchid": "orchid",
+                          "scopeTone==zinc": "zinc", "scopeTone==muted": "muted", "": "violet"
                         }
                       },
                       "children": [{"use": "text", "args": {"prop": "scopePill", "tone": "bg", "weight": "bold", "cut": true}}]
