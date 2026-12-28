@@ -214,12 +214,11 @@ func (p *Page) resetColWidth(s page.Snapshot) []page.Effect {
 
 // editCell edits the focused cell directly via Bright's universal Property pipeline.
 func (p *Page) editCell(s page.Snapshot) []page.Effect {
-	rows := p.records(s)
-	if len(rows) == 0 {
+	f := p.host.Facts(s)
+	if !f.HasFocused {
 		return nil
 	}
-	t := tabs()[p.tab]
-	rec := rows[p.rows.At(len(rows))]
+	t, rec := tabs()[p.tab], f.Focused
 	col := p.colName(t, p.colIdx)
 
 	if rec.Kind == "setting" && p.colIdx == colDetails {

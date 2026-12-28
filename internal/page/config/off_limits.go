@@ -30,7 +30,7 @@ func drawOffLimitsMark(c page.Canvas, list domain.OffLimits, rec domain.Record, 
 	if list.Mark(rec) != "" {
 		text, col, attr = "⊘ off limits", c.Palette.Rose, vt.AttrBold
 	}
-	c.Screen.DrawText(at.X, at.Y, at.W, text, col, bg, attr)
+	c.Screen.DrawTruncated(at.X, at.Y, at.W, text, col, bg, attr)
 	return at.X + at.W + 2
 }
 

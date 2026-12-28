@@ -1,22 +1,33 @@
-// Package config is the Config page: one tab for each noun that sets bright up.
+// Package config is the Config page: one tab for each noun that sets bright up. How it looks is
+// in view.json.
 package config
 
 import (
+	"cmp"
+	_ "embed"
+	"encoding/json"
 	"slices"
 	"sort"
 	"strings"
 
 	"bright/internal/domain"
 	"bright/internal/page"
-	"bright/internal/page/list"
+	"bright/internal/page/declarative"
+	"bright/internal/page/grid"
 	"bright/internal/page/searchbox"
+	"bright/internal/tui/presenter"
+	"bright/internal/tui/value"
 )
 
+//go:embed view.json
+var view []byte
+
+const rowsTop = 3 // lines above the first row
+
 type Page struct {
+	host          *declarative.Host
 	tab           int
-	rows          list.List
-	lastW         int
-	lastH         int
+	lastW, lastH  int
 	search        *searchbox.Box
 	shown         domain.Ref // the record that enter went to: listed whatever the search
 	scopeOverride string
@@ -25,6 +36,11 @@ type Page struct {
 	customWidths  map[string]map[int]int
 	pendingRef    domain.Ref
 	pendingProp   string
+	rows          []domain.Record
+	widths        [numCols]int
+	matcher       domain.FilterMatcher
+	highlight     bool
+	offLimits     domain.OffLimits
 }
 
 type tab struct {
@@ -49,13 +65,7 @@ func tabs() []tab {
 // Spec registers the page.
 func Spec() page.Spec {
 	return page.Spec{
-		New: func() page.Page {
-			return &Page{
-				search:       searchbox.New(),
-				expandedCols: map[string]map[int]bool{},
-				customWidths: map[string]map[int]int{},
-			}
-		},
+		New: func() page.Page { return newPage() },
 		Keys: []page.Key{
 			{Name: "tab", Mode: "normal", EndsCount: true, Intent: page.Column{Step: 1}},
 			{Name: "enter", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "activate"}},
@@ -72,21 +82,34 @@ func Spec() page.Spec {
 	}
 }
 
+func newPage() *Page {
+	p := &Page{
+		search:       searchbox.New(),
+		expandedCols: map[string]map[int]bool{},
+		customWidths: map[string]map[int]int{},
+	}
+	p.host = declarative.New(declarative.Spec{
+		View: view, Arrange: presenter.NewList, MinW: 30, MinH: 10, Chrome: 5, Stays: true,
+		Read: p.read, Do: p.do,
+		Painters: map[string]declarative.Painter{
+			"tabs": p.paintTabs, "header": p.paintHeader, "cells": p.paintCells,
+		},
+	})
+	return p
+}
+
 // Tab is the command that shows the tab at index.
 func Tab(index int) page.Command { return page.Command{Name: "tab", N: index} }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	t := tabs()[p.tab]
-	rows := p.records(s)
-	at := p.rows.At(len(rows))
-	vt, vb := p.rows.ViewRange(len(rows))
+	f := p.host.Facts(s)
+	f.Search, f.ModeFor, f.MarksMatches = p.search.Facts(), t.kind, true
+	f.Cursor.InHistory = false
 	mode := searchbox.Mode(s, t.kind)
 	extra := map[string]string{
-		"filterTargetKind": t.kind,
-		"filterMode":       mode.ID,
-		"filterModeLabel":  mode.Name,
-		"scope":            p.activeScope(s),
-		"column":           p.colName(t, p.colIdx),
+		"filterTargetKind": t.kind, "filterMode": mode.ID, "filterModeLabel": mode.Name,
+		"scope": p.activeScope(s), "column": p.colName(t, p.colIdx),
 	}
 	if p.expandedCols[t.kind][p.colIdx] {
 		extra["colExpanded"] = "true"
@@ -94,98 +117,154 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	if strings.TrimSpace(p.search.Text()) != "" {
 		extra["filtering"] = "true"
 	}
-	f := page.Facts{
-		Search:  p.search.Facts(),
-		ModeFor: t.kind, MarksMatches: true,
-		Cursor: page.Cursor{
-			At: at, Size: len(rows), Chrome: 5, RowHeight: 1,
-			ViewTop: vt, ViewBottom: vb, HasViewport: true,
-		},
-		Extra: extra,
-	}
-	if len(rows) > 0 {
-		f.Focused, f.HasFocused = rows[at], true
-	}
+	f.Extra = extra
 	return f
 }
 
-func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
+func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect { return p.host.Do(in, s) }
+
+func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
+	p.lastW, p.lastH = c.Area.W, c.Area.H
+	p.host.Draw(c, s)
+}
+
+func (p *Page) Keep(s page.Snapshot) any {
+	own := []value.Field{declarative.Text("tab", tabs()[p.tab].kind)}
+	if txt := p.search.Text(); txt != "" {
+		own = append(own, declarative.Text("search", txt))
+	}
+	if !p.shown.IsZero() {
+		own = append(own, value.Field{Name: "shown", Value: value.ObjectOf(declarative.Text("Kind", p.shown.Kind), declarative.Text("ID", p.shown.ID))})
+	}
+	return p.host.Keep(s, own...)
+}
+
+func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
+	var k struct {
+		Tab    string     `json:"tab"`
+		Search string     `json:"search"`
+		Shown  domain.Ref `json:"shown"`
+	}
+	if !page.ReadKept(raw, &k) {
+		return
+	}
+	for i, t := range tabs() {
+		if t.kind == k.Tab {
+			p.show(i)
+			p.search.Return(k.Search)
+			p.shown = k.Shown
+			p.host.Resume(raw, s)
+			return
+		}
+	}
+}
+
+func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 	switch in := in.(type) {
 	case page.Command:
 		switch in.Name {
+		case "open":
+			return nil, true
 		case "tab":
 			p.show(in.N)
 		case "activate":
-			if rows := p.records(s); len(rows) > 0 {
-				return activate(rows[p.rows.At(len(rows))])
+			if f := p.host.Facts(s); f.HasFocused {
+				return activate(f.Focused), true
 			}
 		case "cycle_scope":
-			return p.cycleScope(s)
+			return p.cycleScope(s), true
 		case "cell_left":
-			return p.moveCell(-1, s)
+			return p.moveCell(-1, s), true
 		case "cell_right":
-			return p.moveCell(1, s)
+			return p.moveCell(1, s), true
 		case "edit_cell":
-			return p.editCell(s)
+			return p.editCell(s), true
 		case "apply_cell_pick":
-			return p.applyCellPick(in.Arg)
+			return p.applyCellPick(in.Arg), true
 		case "toggle_expand_col":
-			return p.toggleExpandCol(s)
+			return p.toggleExpandCol(s), true
 		case "widen_col":
-			return p.adjustColWidth(s, 8)
+			return p.adjustColWidth(s, 8), true
 		case "narrow_col":
-			return p.adjustColWidth(s, -8)
+			return p.adjustColWidth(s, -8), true
 		case "reset_col":
-			return p.resetColWidth(s)
+			return p.resetColWidth(s), true
 		}
+		return nil, true
 	case page.Reveal:
 		p.reveal(in.Record, s)
+		return nil, true
 	case page.Select:
 		p.shown = domain.Ref{}
-		rows := p.records(s)
-		p.rows.Select(in.Index, len(rows))
-		if fits(p.lastW, p.lastH) {
-			p.rows.Settle(len(rows), max(1, p.lastH-rowsTop-1))
-		}
 	case page.Click:
 		switch in.Kind {
 		case "tab":
 			p.show(in.Index)
 		case offLimitsMark:
-			if rows := p.records(s); in.Index < len(rows) {
-				p.rows.Select(in.Index, len(rows))
-				return switchOffLimits(rows[in.Index])
+			if in.Index >= 0 && in.Index < len(p.rows) {
+				p.host.Focus(p.rows[in.Index].ID)
+				return switchOffLimits(p.rows[in.Index]), true
 			}
 		case "row":
-			rows := p.records(s)
-			p.rows.Select(in.Index, len(rows))
 			if in.Sub >= 0 && in.Sub < numCols {
 				p.colIdx = in.Sub
 			}
-			if fits(p.lastW, p.lastH) {
-				p.rows.Settle(len(rows), max(1, p.lastH-rowsTop-1))
+			if in.Index >= 0 && in.Index < len(p.rows) {
+				p.host.Focus(p.rows[in.Index].ID)
 			}
 		}
+		return nil, true
 	case page.Column:
 		p.show(p.tab + in.Step)
+		return nil, true
 	case page.Search:
 		if p.search.Do(in) {
-			p.rows.Reset()
+			p.host.Reset()
 		}
+		return nil, true
 	case page.Settle:
 		p.lastW, p.lastH = in.W, in.H
-		if fits(in.W, in.H) {
-			p.rows.Settle(len(p.records(s)), max(1, in.H-rowsTop-1))
-		}
+	case page.Wheel:
+		return nil, true
 	}
-	return nil
+	return nil, false
+}
+
+func (p *Page) read(s page.Snapshot) declarative.Reading {
+	t := tabs()[p.tab]
+	p.rows = p.records(s)
+	p.matcher = p.search.Matcher(s, t.kind)
+	p.highlight = p.search.HighlightEnabled(s)
+	p.offLimits = domain.OffLimits{}
+	if marksOffLimits(t.kind) {
+		p.offLimits = page.OffLimits(s)
+	}
+	availW := max(24, p.lastW-6-4)
+	p.widths = p.computeWidths(s, t, p.rows, availW)
+	rowScope := p.activeScope(s) == grid.Row
+	out := declarative.Reading{Values: func() []value.Field { return []value.Field{declarative.Flag("rowScope", rowScope)} }}
+	for i, rec := range p.rows {
+		idx, r := i, rec
+		out.Lines = append(out.Lines, declarative.Line{
+			Key: r.ID, Record: r,
+			Values: func() []value.Field {
+				icon, col := s.Style(r.Kind)
+				return []value.Field{
+					declarative.Flag("starred", s.Starred(r)),
+					declarative.Flag("alt", idx%2 == 1),
+					declarative.Toned("icon", icon, cmp.Or(col, "dim")),
+				}
+			},
+		})
+	}
+	return out
 }
 
 // show goes to a tab, counting on past the last one to the first.
 func (p *Page) show(index int) {
 	n := len(tabs())
 	p.tab = (index%n + n) % n
-	p.rows.Reset()
+	p.host.Reset()
 }
 
 // reveal goes to the tab of a record and puts the cursor on it, also under a search.
@@ -196,13 +275,8 @@ func (p *Page) reveal(rec domain.Record, s page.Snapshot) {
 	}
 	p.show(tab)
 	p.shown = rec.Ref()
-	rows := p.records(s)
-	if at := slices.IndexFunc(rows, func(r domain.Record) bool { return r.Ref() == rec.Ref() }); at >= 0 {
-		p.rows.Select(at, len(rows))
-		if fits(p.lastW, p.lastH) {
-			p.rows.Settle(len(rows), max(1, p.lastH-rowsTop-1))
-		}
-	}
+	p.host.Refresh(s)
+	p.host.Focus(rec.ID)
 }
 
 // activate toggles or applies a record, or opens its form when there is nothing to toggle.
@@ -251,8 +325,7 @@ func (p *Page) records(s page.Snapshot) []domain.Record {
 		rows = slices.Collect(s.Records(t.kind))
 		if t.kind == "setting" {
 			sort.SliceStable(rows, func(i, j int) bool {
-				ti := strings.ToLower(strings.TrimSpace(rows[i].Title()))
-				tj := strings.ToLower(strings.TrimSpace(rows[j].Title()))
+				ti, tj := strings.ToLower(strings.TrimSpace(rows[i].Title())), strings.ToLower(strings.TrimSpace(rows[j].Title()))
 				if ti != tj {
 					return ti < tj
 				}
@@ -274,9 +347,7 @@ func (p *Page) records(s page.Snapshot) []domain.Record {
 			hits = append(hits, scored{rec: rec, score: sc})
 		}
 	}
-	sort.SliceStable(hits, func(i, j int) bool {
-		return hits[i].score > hits[j].score
-	})
+	sort.SliceStable(hits, func(i, j int) bool { return hits[i].score > hits[j].score })
 	out := make([]domain.Record, len(hits))
 	for i, h := range hits {
 		out[i] = h.rec

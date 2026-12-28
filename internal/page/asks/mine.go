@@ -1,6 +1,8 @@
 package asks
 
 import (
+	"cmp"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -8,7 +10,9 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/declarative"
 	"bright/internal/render"
+	"bright/internal/tui/value"
 	"bright/internal/vt"
 )
 
@@ -18,11 +22,16 @@ type Mine struct {
 	byPane bool
 }
 
+func openMine() *Mine {
+	p := &Mine{}
+	p.side.init("My questions needs more room", p.load, p.lookOf, p.pageFields, p.do, p.paintDetail)
+	return p
+}
+
 func mineKeys() []page.Key {
 	return append(sharedKeys(), key("enter", "", page.Command{Name: "place"}))
 }
 
-// load lists what the owner asked, the newest first, by day or by pane.
 func (p *Mine) load(s page.Snapshot) []entry {
 	var out []entry
 	newest := map[string]time.Time{}
@@ -42,15 +51,9 @@ func (p *Mine) load(s page.Snapshot) []entry {
 	}
 	slices.SortStableFunc(out, func(a, b entry) int {
 		if a.group != b.group {
-			if c := newest[b.group].Compare(newest[a.group]); c != 0 {
-				return c
-			}
-			return strings.Compare(a.group, b.group)
+			return cmp.Or(newest[b.group].Compare(newest[a.group]), strings.Compare(a.group, b.group))
 		}
-		if c := b.at.Compare(a.at); c != 0 {
-			return c
-		}
-		return strings.Compare(a.rec.ID, b.rec.ID)
+		return cmp.Or(b.at.Compare(a.at), strings.Compare(a.rec.ID, b.rec.ID))
 	})
 	return out
 }
@@ -69,58 +72,63 @@ func dayName(at, now time.Time) string {
 }
 
 func (p *Mine) Facts(s page.Snapshot) page.Facts {
-	f := p.side.facts(p.load(s))
+	f := p.side.facts(s)
 	f.Badge = page.Badge{Text: "? My questions", Color: "cyan"}
 	return f
 }
 
+func (p *Mine) Draw(c page.Canvas, s page.Snapshot) { p.side.draw(c, s) }
+
 func (p *Mine) Do(in page.Intent, s page.Snapshot) []page.Effect {
-	rows := p.load(s)
-	var out []page.Effect
-	switch in := in.(type) {
-	case page.Settle:
-		p.side.resize(in)
-	case page.Select:
-		p.side.choose(in.Index, rows)
-	case page.Window:
-		if !in.Vertical {
-			p.side.read(in.Step > 0)
-		}
-	case page.Show:
-		p.side.chooseRecord(in.Record, rows)
-	case page.Reveal:
-		p.side.chooseRecord(in.Record, rows)
-	case page.Click:
-		p.side.click(in, rows)
-	case page.Wheel:
-		p.side.wheel(in, rows)
-	case page.Command:
-		out = p.command(in, rows, s)
-		rows = p.load(s)
-	}
-	p.side.settle(rows)
-	if e, ok := p.side.current(rows); ok {
+	out := p.side.do(in, s)
+	if e, ok := p.side.current(); ok {
 		p.side.fit(len(p.text(e.rec, s, p.side.layout().W, render.DefaultPalette())))
 	}
 	return out
 }
 
-func (p *Mine) command(in page.Command, rows []entry, s page.Snapshot) []page.Effect {
+func (p *Mine) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
+	switch in := in.(type) {
+	case page.Settle:
+		p.side.resize(in)
+		return nil, false
+	case page.Select:
+		return nil, false
+	case page.Window:
+		if !in.Vertical {
+			p.side.readMode(in.Step > 0)
+		}
+	case page.Show:
+		p.side.chooseRecord(in.Record, s)
+	case page.Reveal:
+		p.side.chooseRecord(in.Record, s)
+	case page.Click:
+		p.side.click(in)
+	case page.Wheel:
+		p.side.wheel(in)
+	case page.Command:
+		return p.command(in, s), true
+	default:
+		return nil, false
+	}
+	return nil, true
+}
+
+func (p *Mine) command(in page.Command, s page.Snapshot) []page.Effect {
 	switch in.Name {
 	case "list":
-		p.side.read(false)
+		p.side.readMode(false)
 	case "text":
-		p.side.read(true)
+		p.side.readMode(true)
 	case "move":
 		p.side.scrollBy(in.N * scrollStep)
 	case "scroll":
 		p.side.scrollPage(in.N)
 	case "view":
 		p.byPane = !p.byPane
-		name := map[bool]string{false: "by day", true: "by pane"}[p.byPane]
-		return []page.Effect{page.Status{Text: "My questions " + name}}
+		return status("My questions " + map[bool]string{false: "by day", true: "by pane"}[p.byPane])
 	}
-	e, ok := p.side.current(rows)
+	e, ok := p.side.current()
 	if !ok {
 		return nil
 	}
@@ -138,8 +146,6 @@ func (p *Mine) command(in page.Command, rows []entry, s page.Snapshot) []page.Ef
 	return nil
 }
 
-// askedIn is the place in the conversation of its pane where the owner asked: the text with
-// the question in it, or else the last one before the question was saved.
 func askedIn(q domain.Record, s page.Snapshot) (domain.Record, bool) {
 	pane := q.StringProp("paneId")
 	if pane == "" {
@@ -164,11 +170,8 @@ func askedIn(q domain.Record, s page.Snapshot) (domain.Record, bool) {
 	return said, said.ID != ""
 }
 
-// text is everything on the right side: the question, where it was asked, and the answer.
 func (p *Mine) text(rec domain.Record, s page.Snapshot, w int, pal render.Palette) []line {
-	out := wrapped(title(rec), w, pal.Text, vt.AttrBold)
-	out = append(out, line{})
-	out = append(out, source(rec, s, w, pal)...)
+	out := append(append(wrapped(title(rec), w, pal.Text, vt.AttrBold), line{}), source(rec, s, w, pal)...)
 	if more := strings.TrimSpace(rec.StringProp("details")); more != "" {
 		out = append(out, line{}, line{text: "CONTEXT", fg: pal.Cyan, attr: vt.AttrBold})
 		out = append(out, written(s, more, w, pal)...)
@@ -180,54 +183,58 @@ func (p *Mine) text(rec domain.Record, s page.Snapshot, w int, pal render.Palett
 	return append(out, wrapped("No answer is saved. Enter opens the place where you asked.", w, pal.Muted, 0)...)
 }
 
-func (p *Mine) Draw(c page.Canvas, s page.Snapshot) {
-	r, pal, lay := c.Area, c.Palette, p.side.layout()
-	if !lay.OK {
-		c.Screen.DrawTruncated(r.X, r.Y, r.W, "My questions needs more room", pal.Muted, pal.Bg, 0)
-		return
+func (p *Mine) lookOf(e entry, _ page.Snapshot) look {
+	l := look{mark: "✓", tone: "emerald"}
+	if strings.TrimSpace(e.rec.StringProp("answer")) == "" {
+		l.mark, l.tone = "·", "muted"
 	}
-	rows := p.load(s)
-	x := c.Screen.DrawText(r.X+3, r.Y+lay.HeadY, r.W-4, "My questions", pal.Text, pal.Bg, vt.AttrBold) + 2
-	x = c.Screen.DrawFilterChip(x, r.Y+lay.HeadY, r.X+r.W, "By day", !p.byPane, pal)
-	x = c.Screen.DrawFilterChip(x, r.Y+lay.HeadY, r.X+r.W, "By pane", p.byPane, pal)
-	headEnd := c.Screen.DrawTruncated(x+1, r.Y+lay.HeadY, r.X+r.W-x-2, count(len(rows), "question"), pal.Muted, pal.Bg, 0)
-	e, ok := p.side.current(rows)
-	if !ok {
-		text := "Nothing here yet. When you ask an agent something, it saves your question with the answer."
-		if s.Search() != "" {
-			text = "No question or answer has these words."
-		}
-		c.Screen.DrawTruncated(r.X+3, r.Y+lay.Top, r.W-5, text, pal.Muted, pal.Bg, 0)
-		return
+	if !p.byPane {
+		l.note = e.at.Format("15:04")
 	}
-	if !lay.Single || !p.side.reading() {
-		p.side.drawList(c, s, rows, s.Now(), func(e entry) look {
-			l := look{mark: "✓", color: pal.Emerald}
-			if strings.TrimSpace(e.rec.StringProp("answer")) == "" {
-				l.mark, l.color = "·", pal.Muted
-			}
-			if !p.byPane {
-				l.note = e.at.Format("15:04")
-			}
-			return l
-		})
-	}
-	if !lay.Single || p.side.reading() {
-		if !lay.Single {
-			page.DrawRightDots(c.Screen, headEnd+2, r.X+r.W-2, r.Y+lay.HeadY, e.rec, pal.Bg, pal, s)
-		}
-		p.side.drawText(c, p.text(e.rec, s, lay.W, pal), "")
-	}
-	hint := "j/k question · l read"
-	if p.side.reading() {
-		hint = "j/k ctrl+f ctrl+b scroll · esc list"
-	}
-	c.Screen.DrawTruncated(r.X+3, r.Y+lay.FootY, r.W-5, hint+" · enter where you asked it · v pane · t task · f by day, by pane · / search", pal.Muted, pal.Bg, 0)
+	return l
 }
 
-func count(n int, word string) string {
+func (p *Mine) pageFields(s page.Snapshot) []value.Field {
+	n, word := len(p.side.listed()), "question"
 	if n != 1 {
 		word += "s"
 	}
-	return fmt.Sprintf("%d %s", n, word)
+	empty, footer := "", ""
+	if _, ok := p.side.current(); !ok {
+		empty = "Nothing here yet. When you ask an agent something, it saves your question with the answer."
+		if s.Search() != "" {
+			empty = "No question or answer has these words."
+		}
+	} else {
+		hint := "j/k question · l read"
+		if p.side.reading() {
+			hint = "j/k ctrl+f ctrl+b scroll · esc list"
+		}
+		footer = hint + " · enter where you asked it · v pane · t task · f by day, by pane · / search"
+	}
+	return []value.Field{
+		flag("isDecisions", false), flag("byPane", p.byPane),
+		text("mineCount", fmt.Sprintf("%d %s", n, word)), text("emptyText", empty), text("footer", footer),
+	}
+}
+
+func (p *Mine) paintDetail(at declarative.Place) {
+	if e, ok := p.side.current(); ok {
+		p.side.drawText(at, p.text(e.rec, at.Snapshot, at.Rect.W, at.Canvas.Palette), "")
+	}
+}
+
+func (p *Mine) Keep(s page.Snapshot) any {
+	if p.byPane {
+		return p.side.keep(s, flag("byPane", true))
+	}
+	return p.side.keep(s)
+}
+
+func (p *Mine) Resume(raw json.RawMessage, s page.Snapshot) {
+	var k struct{ ByPane bool }
+	if page.ReadKept(raw, &k) {
+		p.byPane = k.ByPane
+		p.side.resume(raw, s)
+	}
 }
