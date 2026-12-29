@@ -1,4 +1,4 @@
-{"version":"v0.3.193",
+{"version":"v0.3.194",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -744,6 +744,7 @@
 ,{"id":"ui.today_includes_subtasks","title":"Today Includes Subtasks","value":true}
 ,{"id":"ui.topics_page","title":"Topics Page","value":true}
 ,{"id":"ui.update_badge","title":"Update: Sign in the Top Row","value":"animated"}
+,{"id":"ui.visual_pickers","title":"Visual Field Pickers","value":true}
 ,{"id":"ui.whatsnew_count","title":"What's New Count","value":true}
 ,{"id":"ui.whatsnew_here","title":"What's New: Where You Are","value":true}
 ,{"id":"ui.whatsnew_incoming","title":"What's New: Highlight What an Update Brings","value":true}

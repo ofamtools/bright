@@ -1,4 +1,8 @@
 [
+{"version":"v0.3.194","since":"v0.3.193",
+"settings":[
+{"what":"new","now":{"id":"ui.visual_pickers","title":"Visual Field Pickers","value":true}}
+]},
 {"version":"v0.3.193","since":"v0.3.192",
 "settings":[
 {"what":"new","now":{"id":"ui.by_pane_stable_panes","title":"Stable Panes Section in By Pane","value":true}}

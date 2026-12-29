@@ -1,5 +1,95 @@
 [
 {
+  "version": "v0.3.194",
+  "date": "2026-12-28",
+  "summary": "Visual pickers for themes (2-pane live preview), colors (TrueColor swatch grid), and icons (categorized glyph table)",
+  "changes": [
+    {
+      "text": "[[Theme Picker]] opens a 2-pane dialog with color token swatches and a live miniature UI preview from `g T` or any theme field (`ui.visual_pickers`)",
+      "where": "Press `g T` anywhere, or edit a `theme` reference field on Data ({page:data})",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "g T",
+          "does": "opens the 2-pane theme picker with themes on the left and a live preview on the right"
+        },
+        {
+          "key": "j",
+          "does": "moves through themes and updates the color token swatches and miniature UI preview"
+        },
+        {
+          "key": "/",
+          "does": "filters themes by name or color"
+        },
+        {
+          "key": "enter",
+          "does": "applies the selected theme"
+        }
+      ],
+      "expect": "Each theme previews its tokens and sample rows before applying; turning off `ui.visual_pickers` restores the plain theme list.",
+      "setting": "ui.visual_pickers",
+      "feature": "Theme Picker"
+    },
+    {
+      "text": "[[Color Swatch Picker]] shows inline color swatches in forms and opens a TrueColor swatch grid for semantic palette names and `#RRGGBB` hex fields (`ui.visual_pickers`)",
+      "where": "Edit a project, topic, or theme record on Data ({page:data})",
+      "open": "data",
+      "steps": [
+        {
+          "key": "e",
+          "does": "opens the edit form showing inline color swatches on color fields"
+        },
+        {
+          "key": "enter",
+          "does": "opens the color swatch grid on the focused color field"
+        },
+        {
+          "key": "#",
+          "does": "enters custom `#RRGGBB` hex input with a live swatch preview on hex fields"
+        },
+        {
+          "key": "enter",
+          "does": "applies the chosen swatch or hex color to the field"
+        }
+      ],
+      "expect": "Semantic color fields pick palette names, hex color fields pick TrueColor swatches or custom `#RRGGBB` codes, and turning off `ui.visual_pickers` restores plain editing.",
+      "setting": "ui.visual_pickers",
+      "feature": "Color Picker"
+    },
+    {
+      "text": "[[Icon & Glyph Picker]] adds the `icon` field type and opens a categorized visual glyph table with search, codepoint preview, and custom symbol entry (`ui.visual_pickers`)",
+      "where": "Edit a project, noun, topic, or profile record on Data ({page:data})",
+      "open": "data",
+      "steps": [
+        {
+          "key": "e",
+          "does": "opens the edit form showing an inline icon badge on the `icon` field"
+        },
+        {
+          "key": "enter",
+          "does": "opens the categorized 2D glyph table on the focused icon field"
+        },
+        {
+          "key": "tab",
+          "does": "switches category tabs (All, Shapes, Status, Navigation, Code & Dev, Objects)"
+        },
+        {
+          "key": "c",
+          "does": "lets you type or paste a custom Unicode symbol or emoji"
+        },
+        {
+          "key": "enter",
+          "does": "inserts the chosen glyph into the field"
+        }
+      ],
+      "expect": "Each glyph previews its badge, Unicode codepoint, and cell width before picking; turning off `ui.visual_pickers` restores plain text editing.",
+      "setting": "ui.visual_pickers",
+      "feature": "Glyph Picker"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.193",
   "date": "2026-12-28",
   "summary": "Stable PANES list on By pane, plus agent Stage Logs, issue logging, and Coordination stage sections",
