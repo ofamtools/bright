@@ -94,6 +94,9 @@ func run(p Plan, write bool) Report {
 		return Report{Note: fmt.Sprintf("the folder %q is not a full path, so no shortcuts are made", p.Folder)}
 	}
 	rep := Report{Folder: folder}
+	if len(p.Links) == 0 {
+		return rep
+	}
 	// The first folder below home has to be there already (~/hub): not everybody has one.
 	// Outside home it is the parent of the folder.
 	anchor := filepath.Dir(folder)
