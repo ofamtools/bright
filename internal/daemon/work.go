@@ -85,6 +85,7 @@ func (s *Server) stopWork() {
 	}
 	s.stopGitWatch()
 	s.stopHistoryTidy()
+	s.stopPostUpdateHooks(time.Until(end))
 	s.dispatcher.Releases().Stop()
 	s.stopSourceWatch()
 	s.stopCourier()

@@ -1,0 +1,15 @@
+{
+  "settings": {
+    "daemon.post_update_hooks": {
+      "category": "pipelines",
+      "description": "On (default): after the daemon starts or upgrades, automatically run unapplied versioned post-update hooks (vX.Y.Z*.sh) and hash-gated scripts/release/pipelines.json sync without overwriting hand-edited pipelines. Off: skip automatic post-update hooks and pipeline sync.",
+      "pages": [
+        "system",
+        "releases"
+      ],
+      "title": "Auto-Run Versioned Post-Update Hooks & Pipeline Sync",
+      "value": true,
+      "valueType": "bool"
+    }
+  }
+}
