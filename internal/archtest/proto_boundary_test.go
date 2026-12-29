@@ -12,7 +12,8 @@ import (
 
 // TestPrototypesStayInMemory keeps template packages free of app state, I/O and goroutines.
 func TestPrototypesStayInMemory(t *testing.T) {
-	family := []string{"render", "vt", "keymap", "textedit", "domain", "proto"}
+	// proto/kit and proto/sample are for every model, and held to the same rule here.
+	family := []string{"render", "vt", "keymap", "textedit", "domain", "proto", "proto/kit", "proto/sample"}
 	banned := []string{"os", "os/exec", "net", "net/http", "syscall", "io/fs", "database/sql"}
 	err := walkPackages(filepath.Join("..", "..", "internal", "proto"), func(dir string, fset *token.FileSet, files []*ast.File) {
 		if dir == "gallery" || dir == "prototest" {
