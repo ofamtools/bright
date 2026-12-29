@@ -213,7 +213,6 @@ func TestFeedInteractiveShellProfileSubmitsPromptCommand(t *testing.T) {
 
 	a.composer.Set("echo FEED_SHELL_SUBMITTED_77")
 	a.submitFeedPrompt()
-	a.HandleKeyForTest(keymap.Key{Name: "enter"})
 
 	panes := m.List()
 	if len(panes) != 1 {

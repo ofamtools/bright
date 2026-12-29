@@ -3,6 +3,7 @@ package feed
 import (
 	"cmp"
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/mattn/go-runewidth"
@@ -194,12 +195,55 @@ func scopeChipTone(sc domain.ScopeSpec) string {
 	return "violet"
 }
 
+func (p *Page) composerProjectLabel(s page.Snapshot) string {
+	if p.composer.ProjectCleared() {
+		return "none"
+	}
+	if pid := p.composer.Project(); pid != "" {
+		if rec, ok := s.Record(domain.Ref{Kind: "project", ID: pid}); ok && rec.Title() != "" {
+			return rec.Title()
+		}
+		return pid
+	}
+	if tid := p.composer.Task(); tid != "" {
+		if rec, ok := s.Record(domain.Ref{Kind: "task", ID: tid}); ok {
+			if mark := s.ProjectMark(rec); mark.Assigned && mark.Title != "" {
+				return mark.Title
+			}
+		}
+	}
+	if sc, ok := page.ActiveScope(s); ok {
+		return cmp.Or(sc.Title, sc.ID)
+	}
+	return "auto"
+}
+
+func (p *Page) composerCwdLabel(s page.Snapshot) string {
+	cwd := p.composer.Cwd()
+	if cwd == "" {
+		if tid := p.composer.Task(); tid != "" {
+			if rec, ok := s.Record(domain.Ref{Kind: "task", ID: tid}); ok {
+				cwd = strings.TrimSpace(rec.StringProp("cwd"))
+			}
+		}
+	}
+	if cwd == "" {
+		return "auto"
+	}
+	base := filepath.Base(filepath.Clean(cwd))
+	if base == "" || base == "." {
+		return cwd
+	}
+	return base
+}
+
 func (p *Page) paintBody(at declarative.Place) {
 	c, s, pal, r := at.Canvas, at.Snapshot, at.Canvas.Palette, at.Rect
 	_, replying := s.Replying()
 	compH := p.composer.Draw(page.Canvas{Screen: c.Screen, Area: r, Palette: pal, Live: c.Live}, composer.Info{
 		Typing: c.Live && p.composing, Compact: replying, Snapshot: s,
-		TaskLabel: s.TaskTitle(p.composer.Task()), TargetLabel: s.PaneTitle(p.composer.Target()), ProfileLabel: p.activeProfile(s).Title(),
+		TaskLabel: s.TaskTitle(p.composer.Task()), TargetLabel: s.PaneTitle(p.composer.Target()),
+		ProfileLabel: p.activeProfile(s).Title(), ProjectLabel: p.composerProjectLabel(s), CwdLabel: p.composerCwdLabel(s),
 	})
 	c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: r.X, Y: r.Y, W: r.W, H: compH}, Scope: "page", Kind: "composer"})
 	y := r.Y + compH + 1

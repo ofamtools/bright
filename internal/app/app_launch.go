@@ -1,9 +1,11 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"bright/internal/domain"
@@ -313,6 +315,126 @@ func (a *App) openProfilePickerForFeed() {
 	})
 }
 
+func (a *App) openProjectPickerForFeed() {
+	items := []picker.Item{
+		{
+			ID:     "__auto__",
+			Label:  "Auto (inherit from task / active project)",
+			Badge:  "AUTO",
+			Detail: "Follow the selected task or active project scope",
+			Color:  "cyan",
+		},
+		{
+			ID:     "__none__",
+			Label:  "None (no project)",
+			Badge:  "NONE",
+			Detail: "Launch without attaching to any project",
+			Color:  "muted",
+		},
+	}
+	for _, p := range a.ui.listOf("project") {
+		if p.BoolProp("archived") {
+			continue
+		}
+		items = append(items, picker.Item{
+			ID:     p.ID,
+			Label:  p.Title(),
+			Badge:  p.StringProp("status"),
+			Detail: p.StringProp("cwd"),
+			Color:  cmp.Or(p.StringProp("color"), "blue"),
+		})
+	}
+	a.openPicker("Pick Project for Prompt", "Choose Auto, None, pick a project, or create a new project", items, func(it picker.Item) {
+		switch it.ID {
+		case "__auto__":
+			a.composer.ResetProject()
+			a.ui.setStatus("Feed project -> auto", false)
+		case "__none__":
+			a.composer.ClearProject()
+			a.ui.setStatus("Feed project -> none", false)
+		default:
+			a.composer.SetProject(it.ID)
+			a.ui.setStatus("Feed project -> "+strings.TrimSpace(it.Label), false)
+		}
+	})
+	a.enablePickerCreate("project")
+}
+
+func (a *App) feedEffectiveLaunchScope() (projID string, projCleared bool, taskRef domain.Ref, taskCwd string) {
+	if taskID := a.composer.Task(); taskID != "" {
+		taskRef = domain.Ref{Kind: "task", ID: taskID}
+		if rec, ok := a.lib.storedRecord(taskRef); ok {
+			taskCwd = strings.TrimSpace(rec.StringProp("cwd"))
+		}
+	}
+	if a.composer.ProjectCleared() {
+		return "", true, taskRef, taskCwd
+	}
+	return a.lib.resolveLaunchProjectID(a.composer.Project(), taskRef), false, taskRef, taskCwd
+}
+
+func (a *App) openCwdPickerForFeed() {
+	projID, _, _, taskCwd := a.feedEffectiveLaunchScope()
+	snap := newPageSnapshot(a)
+	var projects []domain.Record
+	for rec := range snap.Records("project") {
+		if !rec.BoolProp("archived") {
+			projects = append(projects, rec)
+		}
+	}
+	panes := append(slices.Collect(snap.Records("pane")), slices.Collect(snap.LivePanes())...)
+	cands := domain.BuildCwdCandidates(
+		projID,
+		projects,
+		slices.Collect(snap.Records("dir")),
+		panes,
+		slices.Collect(snap.Records("worktree")),
+		slices.Collect(snap.Records("task")),
+		snap.Relations(""),
+		taskCwd,
+		a.composer.Cwd(),
+	)
+	items := []picker.Item{{
+		ID:     "",
+		Label:  "Auto (inherit from task / project)",
+		Badge:  "AUTO",
+		Detail: "Use the task or project default working directory",
+		Color:  "cyan",
+	}}
+	for _, c := range cands {
+		badge := "dir"
+		color := "teal"
+		if c.InProject {
+			badge = "project"
+			color = "emerald"
+		}
+		items = append(items, picker.Item{
+			ID:     c.Path,
+			Label:  cmp.Or(c.Title, c.Path),
+			Badge:  badge,
+			Detail: c.Path,
+			Color:  color,
+		})
+	}
+	a.openPicker("Pick Directory for Prompt", "Choose Auto, pick a directory, or create a new dir", items, func(it picker.Item) {
+		cwd := it.ID
+		if cwd != "" {
+			if rec, ok := a.lib.storedRecord(domain.Ref{Kind: "dir", ID: cwd}); ok {
+				if p := strings.TrimSpace(rec.StringProp("path")); p != "" {
+					cwd = p
+				}
+			}
+		}
+		a.composer.SetCwd(cwd)
+		if cwd == "" {
+			a.ui.setStatus("Feed directory -> auto", false)
+		} else {
+			a.ui.setStatus("Feed directory -> "+cwd, false)
+		}
+	})
+	a.enablePickerCreate("dir")
+}
+
 func (a *App) openWorkspacePicker() {
 	a.openPicker("Show panes of a task", "Type to find a task · enter shows only its panes", a.taskPickerItems(true), func(it picker.Item) {
 		a.tell(pageAgents, agents.Workspace(it.ID))
@@ -466,17 +588,9 @@ func (a *App) submitFeedPrompt() {
 		return
 	}
 	prof := a.promptProfile(text)
-	if a.ui.promptLaunchPickerEnabled() {
-		taskID := a.composer.Task()
-		var taskRef domain.Ref
-		var cwd string
-		if taskID != "" {
-			taskRef = domain.Ref{Kind: "task", ID: taskID}
-			if rec, ok := a.lib.storedRecord(taskRef); ok {
-				cwd = rec.StringProp("cwd")
-			}
-		}
-		projID := a.lib.resolveLaunchProjectID("", taskRef)
+	projID, projCleared, _, taskCwd := a.feedEffectiveLaunchScope()
+	cwd := cmp.Or(a.composer.Cwd(), taskCwd)
+	if a.ui.feedPromptLaunchPickerEnabled() {
 		subtitle := "New interactive agent session"
 		if text != "" {
 			subtitle = truncateTitle(text, 60)
@@ -490,5 +604,10 @@ func (a *App) submitFeedPrompt() {
 		}, a.submitFeedPromptWith)
 		return
 	}
-	a.submitFeedPromptWith(form.LaunchConfirmed{ProfileID: prof.ID})
+	a.submitFeedPromptWith(form.LaunchConfirmed{
+		ProfileID:      prof.ID,
+		ProjectID:      projID,
+		ProjectCleared: projCleared,
+		Cwd:            cwd,
+	})
 }

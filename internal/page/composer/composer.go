@@ -13,14 +13,17 @@ const maxHistory = 50
 
 // Box holds one composer's editable prompt, routing choices, history and drafts.
 type Box struct {
-	buf     *textedit.Buffer
-	target  string
-	task    string
-	profile string
-	history []string
-	histIdx int
-	scratch string
-	drafts  map[string]string
+	buf            *textedit.Buffer
+	target         string
+	task           string
+	profile        string
+	project        string
+	projectCleared bool
+	cwd            string
+	history        []string
+	histIdx        int
+	scratch        string
+	drafts         map[string]string
 }
 
 // New creates an empty composer.
@@ -96,6 +99,24 @@ func (b *Box) SetTask(id string) { b.task = id }
 
 func (b *Box) Profile() string      { return b.profile }
 func (b *Box) SetProfile(id string) { b.profile = id }
+
+func (b *Box) Project() string      { return b.project }
+func (b *Box) ProjectCleared() bool { return b.projectCleared }
+func (b *Box) SetProject(id string) {
+	b.project = strings.TrimSpace(id)
+	b.projectCleared = false
+}
+func (b *Box) ClearProject() {
+	b.project = ""
+	b.projectCleared = true
+}
+func (b *Box) ResetProject() {
+	b.project = ""
+	b.projectCleared = false
+}
+
+func (b *Box) Cwd() string        { return b.cwd }
+func (b *Box) SetCwd(path string) { b.cwd = strings.TrimSpace(path) }
 
 // ResetAfterSubmit clears target and task, and optionally clears the prompt text.
 func (b *Box) ResetAfterSubmit(clearText bool) {

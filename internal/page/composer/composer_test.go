@@ -69,13 +69,42 @@ func TestComposerEditHistoryAndDrafts(t *testing.T) {
 	b.SetTask("t-1")
 	b.SetTarget("p-1")
 	b.SetProfile("prof-1")
+	b.SetProject("proj-1")
+	b.SetCwd("/tmp/work")
 	b.SaveDraft("t-1")
 	if b.Draft("t-1") != "saved draft" {
 		t.Fatalf("draft = %q", b.Draft("t-1"))
 	}
+	kept := b.Keep()
 	b.ResetAfterSubmit(true)
-	if b.Text() != "" || b.Task() != "" || b.Target() != "" || b.Profile() != "prof-1" {
-		t.Fatalf("after reset: text=%q task=%q target=%q profile=%q", b.Text(), b.Task(), b.Target(), b.Profile())
+	if b.Text() != "" || b.Task() != "" || b.Target() != "" || b.Profile() != "prof-1" || b.Project() != "proj-1" || b.Cwd() != "/tmp/work" {
+		t.Fatalf("after reset: text=%q task=%q target=%q profile=%q project=%q cwd=%q", b.Text(), b.Task(), b.Target(), b.Profile(), b.Project(), b.Cwd())
+	}
+	b.ClearProject()
+	if !b.ProjectCleared() || b.Project() != "" {
+		t.Fatalf("after ClearProject: cleared=%v project=%q", b.ProjectCleared(), b.Project())
+	}
+	b.Return(kept)
+	if b.Project() != "proj-1" || b.ProjectCleared() || b.Cwd() != "/tmp/work" {
+		t.Fatalf("after Return: project=%q cleared=%v cwd=%q", b.Project(), b.ProjectCleared(), b.Cwd())
+	}
+}
+
+func TestComposerDrawsProjectAndDirPills(t *testing.T) {
+	b := New()
+	scr := render.NewScreen(140, 10)
+	c := page.Canvas{Screen: scr, Area: render.Rect{X: 1, Y: 1, W: 136, H: 8}, Palette: render.DefaultPalette()}
+	b.Draw(c, Info{
+		TaskLabel:    "Ship",
+		ProfileLabel: "Claude",
+		ProjectLabel: "Bright",
+		CwdLabel:     "gemini-neon",
+	})
+	row := screenRow(scr, 4, 140)
+	for _, want := range []string{"K Task", "Ship", "t p Target", "New pane", "m Profile", "Claude", "t @ Project", "Bright", "t w Dir", "gemini-neon"} {
+		if !strings.Contains(row, want) {
+			t.Errorf("pills row missing %q:\n%s", want, row)
+		}
 	}
 }
 

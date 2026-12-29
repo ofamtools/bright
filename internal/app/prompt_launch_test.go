@@ -367,10 +367,90 @@ func TestPromptLaunchHonorsClearedProjectAndPrompt(t *testing.T) {
 	if got := clearAndLaunch(); got.ProjectID != "" || got.InitialPrompt != "" {
 		t.Errorf("spawn = %+v, want no project and no prompt", got)
 	}
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: store.SettingFeedPromptLaunchPicker}, "value", true); err != nil {
+		t.Fatal(err)
+	}
+	a.reloadCache()
 	a.composer.Set("from the feed")
 	a.submitFeedPrompt()
 	if got := clearAndLaunch(); got.ProjectID != "" || got.InitialPrompt != "from the feed" {
 		t.Errorf("feed = %+v, want no project", got)
+	}
+}
+
+func TestFeedComposerSubmitsDirectlyWithInlineProjectAndCwd(t *testing.T) {
+	ctx := context.Background()
+	a, st, m := newFeedTestRig(t)
+
+	projA, _ := st.Create(ctx, "project", "proj-feed-a", map[string]any{
+		"title": "Alpha", "status": "active", "cwd": "/tmp/feed-alpha",
+	})
+	projB, _ := st.Create(ctx, "project", "proj-feed-b", map[string]any{
+		"title": "Beta", "status": "active", "cwd": "/tmp/feed-beta",
+	})
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: "project.active"}, "value", projA.ID); err != nil {
+		t.Fatal(err)
+	}
+	tk, _ := st.Create(ctx, "task", "tk-feed-cwd", map[string]any{
+		"title": "Task with dir", "status": "todo", "projectId": projA.ID, "cwd": "/tmp/task-dir",
+	})
+	_, _ = st.Relate(ctx, tk.Ref(), "in_project", projA.Ref(), nil)
+	a.reloadCache()
+
+	// 1. Default: Feed composer submits directly without opening the Launch modal,
+	// even while ui.prompt_launch_picker=true, and preserves task project & cwd.
+	a.composer.SetTask(tk.ID)
+	a.composer.Set("direct from feed")
+	a.submitFeedPrompt()
+	if _, open := a.over.activeLaunchPage(); open {
+		t.Fatalf("expected Feed composer to submit directly by default without opening Launch modal")
+	}
+	if len(m.spawned) != 1 {
+		t.Fatalf("expected 1 spawned pane, got %d (status=%q)", len(m.spawned), a.ui.statusMsg)
+	}
+	if got := m.spawned[0]; got.ProjectID != projA.ID || got.Cwd != "/tmp/task-dir" {
+		t.Fatalf("direct submit with task = %+v, want project=%q cwd=/tmp/task-dir", got, projA.ID)
+	}
+
+	// 2. Explicit composer Project + Cwd override active project and task cwd.
+	a.composer.SetProject(projB.ID)
+	a.composer.SetCwd("/tmp/custom-cwd")
+	a.composer.Set("explicit project and cwd")
+	a.submitFeedPrompt()
+	if len(m.spawned) != 2 {
+		t.Fatalf("expected 2 spawned panes, got %d", len(m.spawned))
+	}
+	if got := m.spawned[1]; got.ProjectID != projB.ID || got.Cwd != "/tmp/custom-cwd" {
+		t.Fatalf("explicit composer settings = %+v, want project=%q cwd=/tmp/custom-cwd", got, projB.ID)
+	}
+
+	// 3. Clearing Project on the composer spawns with no project even when project.active is set.
+	a.composer.ClearProject()
+	a.composer.SetCwd("")
+	a.composer.Set("no project prompt")
+	a.submitFeedPrompt()
+	if len(m.spawned) != 3 {
+		t.Fatalf("expected 3 spawned panes, got %d", len(m.spawned))
+	}
+	if got := m.spawned[2]; got.ProjectID != "" {
+		t.Fatalf("cleared composer project still spawned in %q", got.ProjectID)
+	}
+
+	// 4. Opting in via ui.feed_prompt_launch_picker=true opens the Launch modal pre-filled from composer.
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: store.SettingFeedPromptLaunchPicker}, "value", true); err != nil {
+		t.Fatal(err)
+	}
+	a.reloadCache()
+	a.composer.SetProject(projB.ID)
+	a.composer.SetCwd("/tmp/custom-cwd")
+	a.composer.Set("opt in launch modal")
+	a.submitFeedPrompt()
+	lp, open := a.over.activeLaunchPage()
+	if !open {
+		t.Fatalf("expected Launch modal when ui.feed_prompt_launch_picker=true")
+	}
+	if lp.ProjectID() != projB.ID || lp.Cwd() != "/tmp/custom-cwd" {
+		t.Fatalf("Launch modal prefill = project:%q cwd:%q, want %q /tmp/custom-cwd", lp.ProjectID(), lp.Cwd(), projB.ID)
 	}
 }
 

@@ -240,6 +240,32 @@
       "surface": "window"
     },
     {
+      "id": "feed.pick_project",
+      "noun": "feed",
+      "verb": "pick_project",
+      "title": "Pick project for prompt",
+      "description": "Open fuzzy autocomplete project picker for the Feed composer.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "t @",
+      "shortLabel": "pick project",
+      "when": "page==feed && focusedKind==turn",
+      "surface": "window"
+    },
+    {
+      "id": "feed.pick_cwd",
+      "noun": "feed",
+      "verb": "pick_cwd",
+      "title": "Pick directory for prompt",
+      "description": "Open fuzzy autocomplete working directory picker for the Feed composer.",
+      "tier": "atomic",
+      "mode": "normal",
+      "defaultKey": "t w",
+      "shortLabel": "pick directory",
+      "when": "page==feed && focusedKind==turn",
+      "surface": "window"
+    },
+    {
       "id": "feed.expand_all",
       "noun": "feed",
       "verb": "expand_all",
