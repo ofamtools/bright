@@ -32,7 +32,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		if p.view == viewList {
 			if target, ok := p.onPipe(); ok {
 				p.openChange(target.id(), s)
-				p.edit.toSteps()
+				p.edit.toStep(0)
 			}
 			return nil
 		}
@@ -78,6 +78,17 @@ func (p *Page) enter(s page.Snapshot) []page.Effect {
 	switch p.view {
 	case viewList:
 		l, _ := p.current()
+		if idx, ok := l.ofStep(); ok {
+			if r, ok := l.stepOwnerRun(); ok {
+				p.openRunAtStep(r.id(), idx, s)
+				return nil
+			}
+			if target, ok := l.stepOwnerPipe(); ok {
+				p.openChange(target.id(), s)
+				p.edit.toStep(idx)
+				return nil
+			}
+		}
 		if g, ok := l.ofBundle(); ok {
 			return []page.Effect{page.Open{Ref: g.meta().Record.Ref()}}
 		}
@@ -100,6 +111,13 @@ func (p *Page) enter(s page.Snapshot) []page.Effect {
 
 func (p *Page) fold() {
 	if l, ok := p.current(); ok {
+		if _, isStep := l.ofStep(); isStep {
+			if parent := l.parent(); parent != "" {
+				p.open[parent] = false
+				p.focus, p.stamp = parent, ""
+			}
+			return
+		}
 		p.open[l.id()] = !p.open[l.id()]
 	}
 }

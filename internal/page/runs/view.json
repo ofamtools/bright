@@ -48,7 +48,7 @@
                           ]}
                         ]},
                         {"use": "box"},
-                        {"use": "text", "args": {"prop": "doer", "tone": "violet"}},
+                        {"use": "text", "args": {"prop": "doer"}},
                         {"use": "box"},
                         {"use": "text", "args": {"prop": "what", "tone": "dim"}},
                         {"use": "box"},
@@ -149,10 +149,6 @@
                       {"use": "box"},
                       {"use": "text", "args": {"prop": "age", "tone": "dim", "cut": true}}
                     ]}
-                  ]},
-                  {"use": "box", "when": "hasUnfolded", "args": {"pad": [0, 0, 0, 1]}, "children": [
-                    {"use": "text", "args": {"prop": "unfoldedPad", "wrap": true}},
-                    {"use": "canvas", "args": {"name": "unfolded"}}
                   ]}
                 ]}
               ]}
@@ -162,34 +158,6 @@
               {"use": "text", "args": {"prop": "hint", "tone": "muted"}}
             ]}
           ]}
-        ]}
-      ]
-    }
-  },
-  "tree_rows": {
-    "ID": "runs.tree_rows",
-    "Shape": "card",
-    "Sources": [{"Name": "rows", "From": "rows"}],
-    "Root": {
-      "use": "list",
-      "args": {"of": "rows"},
-      "children": [
-        {"use": "grid", "each": "rows", "when": "!partial", "args": {"tracks": ["auto", 2, 11, 2, "*", 1, 8]}, "children": [
-          {"use": "box", "args": {"minW": "treeNameCol"}, "children": [
-            {"use": "line", "children": [
-              {"use": "text", "args": {"prop": "arm", "tone": "border", "cut": true}},
-              {"use": "text", "args": {"text": " ", "cut": true}},
-              {"use": "text", "args": {"prop": "sign", "weight": "bold", "cut": true}},
-              {"use": "text", "args": {"text": " ", "cut": true}},
-              {"use": "text", "args": {"prop": "name", "tone": "text"}}
-            ]}
-          ]},
-          {"use": "box"},
-          {"use": "text", "args": {"prop": "doer"}},
-          {"use": "box"},
-          {"use": "text", "args": {"prop": "what", "tone": "dim"}},
-          {"use": "box"},
-          {"use": "text", "args": {"prop": "long", "tone": "muted", "cut": true}}
         ]}
       ]
     }

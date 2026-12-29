@@ -3,11 +3,14 @@ package runs
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/releasebook"
 )
 
 func failedRun(d *store, output string) {
@@ -123,4 +126,145 @@ func TestTheMarkedChoiceStaysInSight(t *testing.T) {
 	if got := screenAt(p, d, 80, 16); got != first {
 		t.Errorf("back at the first choice:\n%s\nwant:\n%s", got, first)
 	}
+}
+
+func TestExpandedRunStepsAreIndividuallyFocusable(t *testing.T) {
+	d := newStore()
+	d.add("release", "r1", time.Hour, map[string]any{
+		"version": "v1.2.0", "tag": "v1.2.0", "summary": "Night comes",
+		"state": "out", "tries": 1, "repoId": "bright", "madeBy": "queue",
+		"releasedAt": now.Add(-time.Hour).Format(time.RFC3339),
+	})
+	d.run("try1", "failed", time.Hour, "Failed at Test: exit status 1",
+		page.StepResult{ID: "build", Name: "1. Build it", Kind: "agent", Status: "passed"},
+		page.StepResult{ID: "test", Name: "Test", Kind: "shell", Status: "failed", Output: goTests},
+	)
+	d.recs["run"][0].Props["releaseId"] = "r1"
+
+	p, do := newPage(t, d)
+	do(page.Show{Record: d.recs["release"][0]})
+	// Expand the release bundle to reveal "1st try".
+	do(page.Command{Name: "space"})
+	rows := p.data.rows()
+	tryIdx := -1
+	for i, row := range rows {
+		if r, ok := row.ofRun(); ok && r.id() == "try1" {
+			tryIdx = i
+			break
+		}
+	}
+	if tryIdx < 0 {
+		t.Fatalf("expected try1 row after expanding release bundle")
+	}
+
+	// Focus "1st try" and expand its steps.
+	do(page.Select{Index: tryIdx})
+	do(page.Command{Name: "space"})
+	rows = p.data.rows()
+	if tryIdx+2 >= len(rows) {
+		t.Fatalf("expected 2 step rows under try1, got %d total rows", len(rows))
+	}
+	if idx, ok := rows[tryIdx+1].ofStep(); !ok || idx != 0 {
+		t.Fatalf("row %d: got step (%d, %v), want (0, true)", tryIdx+1, idx, ok)
+	}
+	if idx, ok := rows[tryIdx+2].ofStep(); !ok || idx != 1 {
+		t.Fatalf("row %d: got step (%d, %v), want (1, true)", tryIdx+2, idx, ok)
+	}
+
+	// Focus the second step ("Test") and press enter: should open run detail focused on step 1.
+	do(page.Select{Index: tryIdx + 2})
+	do(page.Command{Name: "enter"})
+	if p.view != viewRun {
+		t.Fatalf("enter on step row: view = %q, want %q", p.view, viewRun)
+	}
+	r, ok := p.onRun()
+	if !ok || p.partIdx(r) != 1 {
+		t.Fatalf("enter on step 1: focused step = %d (ok=%v), want 1", p.partIdx(r), ok)
+	}
+
+	// Return to list, re-focus step 1, and press h: should jump back to parent run row.
+	do(page.Command{Name: "back"})
+	do(page.Select{Index: tryIdx + 2})
+	do(page.Column{Step: -1})
+	cur, ok := p.current()
+	if !ok {
+		t.Fatalf("expected current row after h from step")
+	}
+	if gotRun, ok := cur.ofRun(); !ok || gotRun.id() != "try1" {
+		t.Fatalf("h from step: focused %q, want run:try1", cur.id())
+	}
+
+	// The first step is not where the run failed: enter still opens that one, and it stays.
+	do(page.Select{Index: tryIdx + 1})
+	do(page.Command{Name: "enter"})
+	do(page.Settle{W: 140, H: 40})
+	if r, ok := p.onRun(); !ok || r.at() != 1 || p.partIdx(r) != 0 {
+		t.Fatalf("enter on step 0: focused step = %d of a run at %d (ok=%v), want 0 of a run at 1", p.partIdx(r), r.at(), ok)
+	}
+}
+
+func TestExpandedPipelineStepsOpenInTheEditor(t *testing.T) {
+	d := newStore()
+	p, do := newPage(t, d)
+	do(page.Command{Name: "space"})
+	for i, rec := range d.recs["step"] {
+		do(page.Select{Index: 1 + i})
+		do(page.Command{Name: "enter"})
+		if got, ok := p.edit.step(); p.view != viewChange || !ok || got.ID != rec.ID {
+			t.Fatalf("enter on step %d: view %q, step %q, want %q", i, p.view, got.ID, rec.ID)
+		}
+		do(page.Command{Name: "back"})
+	}
+	do(page.Command{Name: "space"})
+	if l, _ := p.current(); l.id() != "pipeline:p" || len(p.data.rows()) != 1 {
+		t.Errorf("space on a step: on %q with %d rows, want the folded pipeline", l.id(), len(p.data.rows()))
+	}
+}
+
+func TestTheTreeOfStepsKeepsTheBarsOfWhatIsAroundIt(t *testing.T) {
+	runs := func(ids ...string) []run {
+		var out []run
+		for _, id := range ids {
+			out = append(out, run{rec: domain.Record{ID: id}, steps: make([]page.StepResult, 2)})
+		}
+		return out
+	}
+	whole, ok := wholeBundle(t)
+	if !ok {
+		t.Fatal("the release is no bundle")
+	}
+	for _, c := range []struct {
+		name        string
+		ready, more []run
+		want        []string
+	}{
+		{"tries below", runs("a", "b"), runs("c", "d"), []string{
+			"├─", "│  ├─", "│  │  ├─", "│  │  └─", "│  └─", "│     ├─", "│     └─",
+			"├─", "│  ├─", "│  └─", "└─", "   ├─", "   └─",
+		}},
+		{"nothing below", runs("a", "b"), nil, []string{
+			"└─", "   ├─", "   │  ├─", "   │  └─", "   └─", "      ├─", "      └─",
+		}},
+	} {
+		g := &bundle{of: whole, ready: c.ready, more: c.more}
+		var got []string
+		for _, l := range g.innerLines(today, map[string]bool{g.ID(): true, g.setID(): true}) {
+			got = append(got, l.arms())
+			for _, step := range l.stepLines() {
+				got = append(got, step.arms())
+			}
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s:\n%s\nwant:\n%s", c.name, strings.Join(got, "\n"), strings.Join(c.want, "\n"))
+		}
+	}
+}
+
+func wholeBundle(t *testing.T) (releasebook.Bundle, bool) {
+	t.Helper()
+	d := newStore()
+	d.add("release", "r1", time.Hour, map[string]any{"version": "v1.2.0", "tag": "v1.2.0", "state": "out", "repoId": "bright", "madeBy": "queue"})
+	d.run("try1", "passed", time.Hour, "", page.StepResult{ID: "test", Name: "Test", Kind: "shell", Status: "passed"})
+	d.recs["run"][0].Props["releaseId"] = "r1"
+	return releasebook.Read(d).BundleOf("try1")
 }

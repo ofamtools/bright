@@ -179,10 +179,10 @@ func (e *editor) toSide(right bool) {
 	}
 }
 
-// toSteps puts the focus on the first step, or where one is added.
-func (e *editor) toSteps() {
-	if len(e.recs) > 0 {
-		e.focus = "step:" + e.recs[0].ID
+// toStep puts the focus on a step by its place, or where one is added when there is none.
+func (e *editor) toStep(i int) {
+	if n := len(e.recs); n > 0 {
+		e.focus = "step:" + e.recs[max(0, min(i, n-1))].ID
 	} else {
 		e.focus = rowAdd
 	}

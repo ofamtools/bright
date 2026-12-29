@@ -32,18 +32,18 @@ const (
 
 // Page keeps the sorted runs, the declarative hosts, and where the owner is in them.
 type Page struct {
-	listHost, treeHost, runHost, runStepsHost, runSideHost, outputHost *declarative.Host
-	changeHost, changeHeadHost, changeStepsHost, changeSideHost        *declarative.Host
-	ruler                                                              *render.Screen
-	data                                                               board
-	stamp, view, focus, runID, side, saved, asked                      string
-	known                                                              reasons
-	came                                                               []string
-	open                                                               map[string]bool
-	wasAt, marked, lastW, lastH, areaH, scrolloff, unfoldedOf          int
-	out                                                                output
-	edit                                                               editor
-	wake                                                               time.Time
+	listHost, runHost, runStepsHost, runSideHost, outputHost    *declarative.Host
+	changeHost, changeHeadHost, changeStepsHost, changeSideHost *declarative.Host
+	ruler                                                       *render.Screen
+	data                                                        board
+	stamp, view, focus, runID, side, saved, asked               string
+	known                                                       reasons
+	came                                                        []string
+	open                                                        map[string]bool
+	wasAt, marked, lastW, lastH, areaH, scrolloff               int
+	out                                                         output
+	edit                                                        editor
+	wake                                                        time.Time
 }
 
 // Spec registers the page. Its keys go first so that esc can leave a run.
@@ -92,10 +92,8 @@ func newRunsPage() *Page {
 					page.DrawRightDots(at.Canvas.Screen, at.Rect.X+10, at.Rect.X+at.Rect.W, at.Rect.Y, rec, at.Back, at.Canvas.Palette, at.Snapshot)
 				}
 			},
-			"unfolded": p.drawUnfolded,
 		},
 	})
-	p.treeHost = sub("tree_rows", 0, p.readTreeRows, nil)
 	p.runHost = pageHost("run", 0, p.readRunView, map[string]declarative.Painter{
 		"detail_dots": func(at declarative.Place) {
 			if r, ok := p.onRun(); ok {
@@ -163,13 +161,17 @@ func (p *Page) onRun() (run, bool) {
 			return r, true
 		}
 	}
+	if r, ok := l.stepOwnerRun(); ok {
+		return r, true
+	}
 	return l.ofRun()
 }
 
 func (p *Page) onBundle() (*bundle, bool) {
 	l, _ := p.current()
 	_, isRun := l.ofRun()
-	return l.within(), l.within() != nil && !isRun && p.view == viewList
+	_, isStep := l.ofStep()
+	return l.within(), l.within() != nil && !isRun && !isStep && p.view == viewList
 }
 
 func (p *Page) onPipe() (pipe, bool) {
@@ -180,6 +182,9 @@ func (p *Page) onPipe() (pipe, bool) {
 		return p.data.pipeByID(r.pipelineID())
 	}
 	l, _ := p.current()
+	if target, ok := l.stepOwnerPipe(); ok {
+		return target, true
+	}
 	if g := l.within(); g != nil {
 		r, _ := g.main()
 		return p.data.pipeByID(r.pipelineID())
@@ -381,6 +386,14 @@ func (p *Page) column(step int, s page.Snapshot) {
 		if !ok {
 			return
 		}
+		if _, isStep := l.ofStep(); isStep {
+			if step < 0 {
+				if parent := l.parent(); parent != "" {
+					p.focus, p.stamp = parent, ""
+				}
+			}
+			return
+		}
 		if parent := l.parent(); step < 0 && parent != "" && !p.open[l.id()] {
 			p.focus, p.stamp = parent, ""
 		} else if p.open[l.id()] != (step > 0) {
@@ -428,6 +441,19 @@ func (p *Page) openRun(id string, s page.Snapshot) {
 	if len(r.choices()) > 0 {
 		p.side = sideRight
 	}
+}
+
+func (p *Page) openRunAtStep(id string, stepIdx int, s page.Snapshot) {
+	r, ok := p.data.runByID(id)
+	if !ok {
+		return
+	}
+	idx := max(0, min(stepIdx, max(0, len(r.parts())-1)))
+	p.runID, p.marked, p.wasAt = id, 0, r.at() // so that settle leaves the picked step alone
+	p.enterView(viewRun)
+	p.runStepsHost.Reset()
+	p.runStepsHost.Do(page.Select{Index: idx}, s)
+	p.side = sideSteps
 }
 
 func (p *Page) openChange(id string, s page.Snapshot) {
