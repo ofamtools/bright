@@ -82,7 +82,7 @@ func (e Entry) add(ctx context.Context, st *store.Store) (domain.Record, error) 
 	if err != nil {
 		return domain.Record{}, err
 	}
-	earlier := slices.DeleteFunc(all, func(r domain.Record) bool {
+	earlier := slices.DeleteFunc(slices.Clone(all), func(r domain.Record) bool {
 		return r.StringProp("branch") != e.Branch || r.StringProp("repoId") != e.RepoID
 	})
 	last := ""
@@ -116,8 +116,24 @@ func (e Entry) add(ctx context.Context, st *store.Store) (domain.Record, error) 
 		if _, there := st.Get(ctx, domain.Ref{Kind: kind, ID: id}); there == nil {
 			err = errAgain
 		}
+		return rec, err
 	}
-	return rec, err
+	return rec, e.closeMistaken(ctx, st, all)
+}
+
+// closeMistaken closes what was handed in for the same work from another branch and was stopped. A
+// person would wait for nothing there. The same work has the same lane, repo and title.
+func (e Entry) closeMistaken(ctx context.Context, st *store.Store, all []domain.Record) error {
+	for _, r := range all {
+		same := e.LaneID != "" && r.StringProp("laneId") == e.LaneID && r.StringProp("repoId") == e.RepoID && r.StringProp("title") == e.Title && r.StringProp("branch") != e.Branch
+		if !same || r.StringProp("state") != domain.EntryStopped {
+			continue
+		}
+		if err := Close(ctx, st, r.ID); err != nil && !errors.As(err, new(*StateError)) {
+			return err
+		}
+	}
+	return nil
 }
 
 // given is what the caller said, without what he left out.

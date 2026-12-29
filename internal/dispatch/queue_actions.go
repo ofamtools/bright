@@ -193,6 +193,9 @@ func (d *Dispatcher) queueAdd(ctx context.Context, actionID string, args map[str
 		if e.Branch = cmp.Or(e.Branch, here); e.Branch == "" {
 			return Result{}, errors.Join(errors.New("no branch is checked out here: name one with branch"), err)
 		}
+		if e.Branch == w.repoRecord().StringProp("defaultBranch") {
+			return Result{}, fmt.Errorf("%s is the branch that all others go into, so it cannot be handed in: go to the folder of your own branch, or name it with branch", e.Branch)
+		}
 		head := "refs/heads/" + e.Branch
 		if e.Commit, err = gitSays(ctx, w.folder(), "rev-parse", "--verify", cmp.Or(strArg(args, "commit"), head)+"^{commit}"); err != nil {
 			return Result{}, err
