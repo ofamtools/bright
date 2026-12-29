@@ -1,5 +1,20 @@
 [
 {
+  "version": "v0.3.215",
+  "date": "2026-12-29",
+  "summary": "Respect PATH directory order when resolving the installed binary",
+  "changes": [
+    {
+      "text": "[[PATH Binary Precedence]] walks absolute `PATH` directories in order (`mab`, `mabuchii`, then `bright` in each) and skips empty or relative entries",
+      "where": "Update checks, daemon upgrades, and `PATH` executable lookup",
+      "look": "Place a dev `bright` or `mabuchii` binary in a `PATH` directory ahead of `~/bin/mab` when testing upgrades or update checks, or include `.` or an empty entry in `PATH`.",
+      "expect": "Earlier `PATH` directories win over later `~/bin/mab`, `mab` > `mabuchii` > `bright` applies within each directory, and relative or empty `PATH` entries are skipped.",
+      "feature": "CLI"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.214",
   "date": "2026-12-29",
   "summary": "Cut over the release pipeline to ~/bin/mab with compat symlinks and update RepoURL to ofamtools/mabuchii",
