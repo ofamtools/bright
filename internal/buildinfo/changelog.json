@@ -1,5 +1,21 @@
 [
 {
+  "version": "v0.3.199",
+  "date": "2026-12-28",
+  "summary": "Faster release tests that run side by side without waiting for other agents",
+  "changes": [
+    {
+      "text": "[[Faster Release Tests]] run packages side by side in one heavy slot instead of waiting for every other agent, running only the 9 timing-sensitive tests in `scripts/timing-tests.txt` one by one at the end",
+      "where": "Queues ({page:queues}) when a release tests handed-in branches",
+      "open": "queues",
+      "look": "Watch the full test step of a release on Queues ({page:queues}) while other agents are working.",
+      "expect": "Release tests finish in about 3 to 4 minutes instead of 7 without waiting for every other agent to stop, and timing-sensitive tests run one by one at the end.",
+      "feature": "Releases"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.198",
   "date": "2026-12-28",
   "summary": "Sync release pipelines on re-setup and wait for all pipelines on late daemon updates",
