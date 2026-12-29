@@ -5,6 +5,7 @@ package entrydiag
 import (
 	"encoding/json"
 	"fmt"
+	"iter"
 	"strings"
 	"time"
 
@@ -184,8 +185,35 @@ func FailedStep(steps []page.StepResult, idx int, full func() string) (string, s
 	return steps[idx].Name, OutputTail(full(), 10)
 }
 
-// WaitRunAction returns the label and description for opening the run of a waiting entry.
-func WaitRunAction(e domain.Record) (name, what string) {
+// OpenDecision is the open decision that an entry waits for, if there is one.
+func OpenDecision(e domain.Record, decisions iter.Seq[domain.Record]) (domain.Record, bool) {
+	if st := e.StringProp("state"); st != domain.EntryWaitsForYou && st != domain.EntryGettingReady {
+		return domain.Record{}, false
+	}
+	for d := range decisions {
+		if MatchesDecision(e, d) {
+			return d, true
+		}
+	}
+	return domain.Record{}, false
+}
+
+// AnswerFirst reports whether the run that makes a waiting entry ready still waits for an answer.
+// Trying the entry again would leave that run behind and start a second one beside it. A run that
+// is not known counts as live while a decision is open.
+func AnswerFirst(e domain.Record, known, live, asked bool) bool {
+	if e.StringProp("state") != domain.EntryWaitsForYou || e.StringProp("readyAt") != "" || e.StringProp("readyRunId") == "" {
+		return false
+	}
+	return known && live || !known && asked
+}
+
+// WaitRunAction returns the label and description for opening what a waiting entry waits for:
+// its open decision, or else its run.
+func WaitRunAction(e domain.Record, asked bool) (name, what string) {
+	if asked {
+		return "Answer it", "opens the decision"
+	}
 	if PrioritizeBatchRun(e) {
 		return "See the failed run", "opens the run that stopped it"
 	}

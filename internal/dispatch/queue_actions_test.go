@@ -132,6 +132,19 @@ func TestAQueueOfBranches(t *testing.T) {
 	if state(sock) != domain.EntryDone || state(shirt) != domain.EntryGettingReady {
 		t.Fatalf("sock is %s, shirt is %s", state(sock), state(shirt))
 	}
+
+	// The step that put it back runs again and is no retry. Naming only the entry is one.
+	if _, err := st.Patch(ctx, domain.Ref{Kind: "queue_entry", ID: shirt}, map[string]any{"state": domain.EntryWaitsForYou, "clashTries": 9}); err != nil {
+		t.Fatal(err)
+	}
+	do("queue.put_back", map[string]any{"branches": `["shirt"]`, "runId": "dry", "reason": "It clashes"})
+	if state(shirt) != domain.EntryWaitsForYou {
+		t.Fatalf("shirt is %s after the same step again", state(shirt))
+	}
+	do("queue.put_back", map[string]any{"id": shirt})
+	if state(shirt) != domain.EntryGettingReady {
+		t.Fatalf("shirt is %s after a retry", state(shirt))
+	}
 	refused("queue.give_back", map[string]any{"id": shirt, "reason": "Torn", "tries": "often"}, "a list such as")
 	refused("queue.close", map[string]any{"id": sock}, "is done")
 }

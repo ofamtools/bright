@@ -202,14 +202,11 @@ func Done(ctx context.Context, st *store.Store, entryID string) error {
 }
 
 // PutBack says that this run does not use the entry. Batch-clash deferrals track clashTries
-// separately without charging timesAgain; a waiting entry is retried in place.
+// separately without charging timesAgain. A step that is run again after a restart changes nothing,
+// also when the entry waits for a person since.
 func PutBack(ctx context.Context, st *store.Store, entryID, reason string) error {
 	rec, err := st.Get(ctx, domain.Ref{Kind: kind, ID: entryID})
 	if err != nil {
-		return err
-	}
-	if rec.StringProp("state") == domain.EntryWaitsForYou {
-		_, err = RetryEntry(ctx, st, entryID, nil)
 		return err
 	}
 	if isOneOf(rec, domain.EntryGettingReady, domain.EntryReady, domain.EntryGivenBack) == nil {
@@ -221,11 +218,25 @@ func PutBack(ctx context.Context, st *store.Store, entryID, reason string) error
 	return move(ctx, st, entryID, again(rec, rec.StringProp("readyCommit"), reason, time.Now()), domain.EntryTaken)
 }
 
-// RetryEntry resets retry counters and stale failure state for a single waiting entry.
+// RetryEntry resets retry counters and stale failure state for a single waiting entry. It is refused
+// while the run that makes the entry ready waits for an answer: a second one would start beside it.
 func RetryEntry(ctx context.Context, st *store.Store, entryID string, head Head) (domain.Record, error) {
 	rec, err := st.Get(ctx, domain.Ref{Kind: kind, ID: entryID})
 	if err != nil {
 		return domain.Record{}, err
+	}
+	making := ""
+	if rec.StringProp("readyAt") == "" {
+		making = rec.StringProp("readyRunId")
+	}
+	if making != "" {
+		run, rerr := st.RunNow(ctx, making)
+		if rerr != nil && !errors.Is(rerr, store.ErrNotFound) {
+			return domain.Record{}, rerr
+		}
+		if rerr == nil && !domain.RunEnded(run) {
+			return domain.Record{}, fmt.Errorf("%q waits for an answer in %s, so answer that instead of trying it again", rec.Title(), run.Title())
+		}
 	}
 	commit := ""
 	if head != nil && rec.StringProp("branch") != "" {
@@ -235,7 +246,12 @@ func RetryEntry(ctx context.Context, st *store.Store, entryID string, head Head)
 			commit = c
 		}
 	}
-	return change(ctx, st, entryID, diag.RetryPatch(rec, commit, time.Now()), domain.EntryWaitsForYou)
+	return st.PatchIf(ctx, rec.Ref(), diag.RetryPatch(rec, commit, time.Now()), func(now domain.Record) error {
+		if now.StringProp("readyRunId") != rec.StringProp("readyRunId") || now.StringProp("readyAt") != rec.StringProp("readyAt") {
+			return errAgain
+		}
+		return isOneOf(now, domain.EntryWaitsForYou)
+	})
 }
 
 // GiveBack gives an entry back to the one who handed it in. tries say how it was found out. It is

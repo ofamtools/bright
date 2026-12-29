@@ -122,6 +122,9 @@ func (p *Page) onEntry(what string, e domain.Record, s page.Snapshot) []page.Eff
 		return []page.Effect{page.Run{Action: "queue.close", Args: map[string]any{"id": e.ID}}}
 	case "hand_in_again":
 		if g := p.data.group(e); g == groupWaits {
+			if (view{b: p.data, s: s}).answerFirst(e) {
+				return say("It waits for your answer. Answer the open question first")
+			}
 			return []page.Effect{page.Run{Action: "queue.put_back", Args: map[string]any{"id": e.ID}}}
 		} else if g != groupBack && g != groupStopped {
 			return say("It is in the queue already")

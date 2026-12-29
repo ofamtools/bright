@@ -72,16 +72,6 @@ func (k *Keeper) uses() (Tell, Head) {
 	return k.tell, k.head
 }
 
-// RetryEntry retries one waiting entry without waking other waiting entries in the queue.
-func (k *Keeper) RetryEntry(ctx context.Context, entryID string) (domain.Record, error) {
-	_, head := k.uses()
-	rec, err := RetryEntry(ctx, k.store, entryID, head)
-	if err == nil {
-		k.lookSoon()
-	}
-	return rec, err
-}
-
 // Start looks at the queues now, after each change, and when one is due.
 func (k *Keeper) Start() {
 	k.mu.Lock()

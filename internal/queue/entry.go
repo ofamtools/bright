@@ -154,14 +154,17 @@ func (e Entry) fresh(replaces string) map[string]any {
 // commit that comes too late for it is seen when it ends.
 func (e Entry) update(rec domain.Record) map[string]any {
 	props := e.given()
+	atWork := rec.StringProp("state") == domain.EntryGettingReady || rec.StringProp("readyRunId") != "" && rec.StringProp("readyAt") == ""
+	if atWork {
+		return props
+	}
 	if rec.StringProp("state") == domain.EntryWaitsForYou {
 		for key, value := range diag.RetryPatch(rec, e.Commit, e.At) {
 			props[key] = value
 		}
 		return props
 	}
-	atWork := rec.StringProp("state") == domain.EntryGettingReady || rec.StringProp("readyRunId") != "" && rec.StringProp("readyAt") == ""
-	if atWork || e.Commit == "" || e.Commit == cmp.Or(rec.StringProp("readyCommit"), rec.StringProp("commit")) {
+	if e.Commit == "" || e.Commit == cmp.Or(rec.StringProp("readyCommit"), rec.StringProp("commit")) {
 		return props
 	}
 	for key, value := range again(rec, e.Commit, "", e.At) {

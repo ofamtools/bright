@@ -30,12 +30,16 @@ func (v view) choicesFor(e domain.Record) []choice {
 			return []choice{{"answer", "Answer it", "opens the decision"}, back}
 		}
 	case groupWaits:
-		retry := choice{"hand_in_again", "Retry this entry", "puts only this entry back in the queue"}
+		name, what := entrydiag.WaitRunAction(e, asked)
+		out := []choice{{"answer", name, what}, back, {"back", "Leave it for later", "it stays here, and everything else goes on"}}
+		at := 0
 		if asked {
-			return []choice{{"answer", "Answer it", "opens the decision"}, retry, back, {"back", "Leave it for later", "it stays here, and everything else goes on"}}
+			at = 1 // the answer stays under the cursor
 		}
-		name, what := entrydiag.WaitRunAction(e)
-		return []choice{retry, {"answer", name, what}, back, {"back", "Leave it for later", "it stays here, and everything else goes on"}}
+		if !v.answerFirst(e) {
+			out = slices.Insert(out, at, choice{"hand_in_again", "Retry this entry", "puts only this entry back in the queue"})
+		}
+		return out
 	case groupBack, groupStopped: // the first one is under the cursor, so it changes nothing
 		if pane, ok := v.agentOn(e); ok {
 			return []choice{{"its_agent", "Open the agent that repairs it", "in the pane “" + v.s.PaneTitle(pane) + "”"}, again, shut}
@@ -78,15 +82,14 @@ func (v view) isAgent(paneID string) bool {
 // decision is the open decision that an entry waits for: one of the run that makes it ready, or
 // of its pane.
 func (v view) decision(e domain.Record) (domain.Record, bool) {
-	if st := e.StringProp("state"); st != domain.EntryWaitsForYou && st != domain.EntryGettingReady {
-		return domain.Record{}, false
-	}
-	for d := range v.s.Records("decision") {
-		if entrydiag.MatchesDecision(e, d) {
-			return d, true
-		}
-	}
-	return domain.Record{}, false
+	return entrydiag.OpenDecision(e, v.s.Records("decision"))
+}
+
+// answerFirst is true while the run that makes an entry ready waits for an answer.
+func (v view) answerFirst(e domain.Record) bool {
+	r, known := v.b.run(e.StringProp("readyRunId"))
+	_, asked := v.decision(e)
+	return entrydiag.AnswerFirst(e, known, r.live(), asked)
 }
 
 // entryLines is the page of one entry.
