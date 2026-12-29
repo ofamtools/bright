@@ -4,6 +4,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/mattn/go-runewidth"
 	"ofam.dev/o-term/vt"
 	oscreen "ofam.dev/o-tui/screen"
 )
@@ -166,12 +167,19 @@ func (s *Screen) DrawText(x, y, maxWidth int, text string, fg, bg vt.Color, attr
 	return cx
 }
 
-// DrawTruncated draws truncated text.
+// DrawTruncated draws text cut to maxWidth cells, with "…" as the last cell when it
+// was cut. It goes through DrawText so that Bright's indicators are recorded.
 func (s *Screen) DrawTruncated(x, y, maxWidth int, text string, fg, bg vt.Color, attrs vt.Attr) int {
 	if maxWidth <= 0 {
 		return x
 	}
-	return s.DrawText(x, y, maxWidth, Truncate(text, maxWidth), fg, bg, attrs)
+	if runewidth.StringWidth(text) <= maxWidth {
+		return s.DrawText(x, y, maxWidth, text, fg, bg, attrs)
+	}
+	if maxWidth == 1 {
+		return s.DrawText(x, y, 1, "…", fg, bg, attrs)
+	}
+	return s.DrawText(x, y, maxWidth, runewidth.Truncate(text, maxWidth, "…"), fg, bg, attrs)
 }
 
 // DrawBadge draws a padded pill badge and records any matching Bright indicator.

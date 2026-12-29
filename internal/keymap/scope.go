@@ -4,9 +4,12 @@ import (
 	"strings"
 
 	"bright/internal/domain"
+
 	okeymap "ofam.dev/o-tui/keymap"
 )
 
+// Scope is one ring of the ContextChain, ordered from most specific outward:
+// this noun -> related -> this page -> global -> other.
 type Scope = okeymap.Scope
 
 const (
@@ -17,31 +20,36 @@ const (
 	ScopeOther   = okeymap.ScopeOther
 )
 
-func ScopeLabel(s Scope) string         { return okeymap.ScopeLabel(s) }
+// ScopeLabel returns the human-readable name for a ContextChain ring.
+func ScopeLabel(s Scope) string { return okeymap.ScopeLabel(s) }
+
+// IsPageScopedWhen reports whether a When expression constrains the active page or work tab.
 func IsPageScopedWhen(expr string) bool { return domain.IsPageScopedWhen(expr) }
 
-func BindingScope(b Binding) Scope {
-	return okeymap.BindingScope(okeymap.Binding{
-		ID:     b.ID,
-		Key:    b.Key,
-		Mode:   b.Mode,
-		When:   b.When,
-		Action: b.Action,
-		Label:  b.Label,
-		Args:   b.Args,
-	})
-}
-
+// hasWhenToken reports whether expr contains a positive clause matching token.
 func hasWhenToken(expr, token string) bool {
 	for _, branch := range strings.Split(expr, "||") {
 		for _, clause := range strings.Split(branch, "&&") {
-			c := strings.TrimSpace(clause)
-			if c == token || c == token+"==true" {
+			if strings.TrimSpace(clause) == token {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+// BindingScope classifies a Binding into its ContextChain ring.
+func BindingScope(b Binding) Scope {
+	if strings.HasPrefix(b.Mode, "minor.") || hasWhenToken(b.When, "dotFocused") {
+		return ScopeNoun
+	}
+	if b.Mode == "" || b.Mode == "normal" || b.Mode == "global" {
+		if IsPageScopedWhen(b.When) {
+			return ScopePage
+		}
+		return ScopeGlobal
+	}
+	return ScopeOther
 }
 
 // contextChainRank returns the deterministic ContextChain resolution rank for a binding
