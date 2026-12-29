@@ -1,0 +1,376 @@
+package app
+
+import (
+	"cmp"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/mattn/go-runewidth"
+
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/render"
+	"ofam.dev/o-term/vt"
+)
+
+const (
+	pagesAccordionGroup  = "pages_accordion"
+	pagesAccordionTarget = "accordion:pages"
+	sideNavItemPrefix    = "sidenav:"
+	sideNavHeadPrefix    = "sidenav_head:"
+)
+
+func sideNavTarget(id string) string { return sideNavItemPrefix + id }
+
+func (u *uiState) unifiedSideNavOn() bool {
+	return u.sideTabsOn() && u.settingBool(domain.SideNavPagesAccordionSetting, true)
+}
+
+func (a *App) unifiedSideNavActive() bool {
+	return a.ui.unifiedSideNavOn()
+}
+
+// pagesAccordionOpen reports whether the PAGES accordion in the unified left rail is expanded.
+// It defaults to expanded and is strictly controlled by the user (never auto-collapsed).
+func (a *App) pagesAccordionOpen() bool {
+	return !a.unifiedSideNavActive() || a.sideTabs.IsOpen(pagesAccordionGroup)
+}
+
+// togglePagesAccordion flips the user-controlled PAGES accordion state.
+func (a *App) togglePagesAccordion() {
+	if !a.unifiedSideNavActive() {
+		return
+	}
+	a.sideTabs.Toggle(pagesAccordionGroup)
+	if a.sideTabs.HasKeys() {
+		a.sideTabs.GoTo(pagesAccordionTarget)
+	}
+}
+
+// activeSideNav returns the per-page SideNav sections for the committed (non-previewed) page.
+func (a *App) activeSideNav() page.SideNav {
+	if !a.unifiedSideNavActive() {
+		return page.SideNav{}
+	}
+	pid := a.ui.currentPage()
+	if origin, previews := a.sideTabs.Origin(); previews {
+		pid = origin.place.page
+	}
+	if p, ok := a.hosted.page(pid); ok {
+		if prov, ok := p.(page.SideNavProvider); ok {
+			if nav := prov.SideNav(newPageSnapshot(a)); !nav.Empty() {
+				return nav
+			}
+		}
+	}
+	return a.workOrPipelineSideNav(pid)
+}
+
+func (a *App) workOrPipelineSideNav(pid pageID) page.SideNav {
+	switch pid {
+	case pagePipelines, pagePipelinesBefore, pageLanes, pageHelpers, pageReleases:
+		items := a.pipelineSideNavItems(pid)
+		if len(items) == 0 {
+			return page.SideNav{}
+		}
+		return page.SideNav{
+			Title: "Pipelines",
+			Sections: []page.SideNavSection{
+				{ID: "pipelines", Title: "PIPELINES", Tone: "cyan", Count: len(items), Items: items},
+			},
+		}
+	}
+	if a.ui.onWorkTab() >= 0 && pid == a.ui.currentPage() || isWorkTabID(pid) && a.ui.settingBool(domain.WorkPageSetting, true) {
+		tabs := a.ui.shownWorkTabs()
+		if len(tabs) == 0 {
+			return page.SideNav{}
+		}
+		items := make([]page.SideNavItem, 0, len(tabs))
+		for _, t := range tabs {
+			items = append(items, page.SideNavItem{
+				ID:     "work:" + string(t.id),
+				Label:  a.tabLabel(t),
+				Icon:   workTabIcon(t.id),
+				Tone:   "cyan",
+				Active: t.id == pid,
+			})
+		}
+		return page.SideNav{
+			Title: "Work",
+			Sections: []page.SideNavSection{
+				{ID: "work", Title: "WORK", Tone: "cyan", Count: len(items), Items: items},
+			},
+		}
+	}
+	return page.SideNav{}
+}
+
+func isWorkTabID(pid pageID) bool {
+	for _, t := range workTabs {
+		if t.id == pid {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *App) pipelineSideNavItems(pid pageID) []page.SideNavItem {
+	type entry struct {
+		id      pageID
+		label   string
+		icon    string
+		enabled bool
+	}
+	entries := []entry{
+		{id: pagePipelines, label: "Pipelines", icon: "⚡", enabled: true},
+		{id: pageLanes, label: "Lanes", icon: "⇢", enabled: true},
+		{id: pageQueues, label: "Queues", icon: "≡", enabled: a.ui.settingBool("ui.queues_page", true)},
+		{id: pageHelpers, label: a.helpersTab(), icon: "✦", enabled: a.ui.settingBool(domain.HelpersPageSetting, true)},
+		{id: pageReleases, label: "Releases", icon: "◈", enabled: a.ui.settingBool(domain.ReleasesPageSetting, true)},
+	}
+	var items []page.SideNavItem
+	for _, e := range entries {
+		if !e.enabled {
+			continue
+		}
+		active := pid == e.id || (e.id == pagePipelines && pid == pagePipelinesBefore)
+		items = append(items, page.SideNavItem{
+			ID:     "pipe:" + string(e.id),
+			Label:  e.label,
+			Icon:   e.icon,
+			Tone:   "cyan",
+			Active: active,
+		})
+	}
+	return items
+}
+
+func workTabIcon(id pageID) string {
+	switch id {
+	case pageCoordination:
+		return "⇄"
+	case pageQueues:
+		return "≡"
+	case pageDirty:
+		return "!"
+	case pageWorktrees:
+		return "⌥"
+	case pageRepos:
+		return "▣"
+	case pageWhatsNew:
+		return "✦"
+	}
+	return "·"
+}
+
+// unifiedSideTargets returns all keyboard-navigable target IDs in the left rail.
+func (a *App) unifiedSideTargets(rows []sideRow) []string {
+	if !a.unifiedSideNavActive() {
+		return a.ui.sideTargets(rows)
+	}
+	out := make([]string, 0, len(rows)+8)
+	out = append(out, pagesAccordionTarget)
+	if a.pagesAccordionOpen() {
+		out = append(out, a.ui.sideTargets(rows)...)
+	}
+	for _, sec := range a.activeSideNav().Sections {
+		for _, item := range sec.Items {
+			out = append(out, sideNavTarget(item.ID))
+		}
+	}
+	return out
+}
+
+func (a *App) sideNavItemByID(id string) (page.SideNavItem, bool) {
+	for _, sec := range a.activeSideNav().Sections {
+		for _, item := range sec.Items {
+			if item.ID == id {
+				return item, true
+			}
+		}
+	}
+	return page.SideNavItem{}, false
+}
+
+func (a *App) activeSideNavTarget() string {
+	nav := a.activeSideNav()
+	first := ""
+	for _, sec := range nav.Sections {
+		for _, item := range sec.Items {
+			if first == "" {
+				first = sideNavTarget(item.ID)
+			}
+			if item.Active {
+				return sideNavTarget(item.ID)
+			}
+		}
+	}
+	return first
+}
+
+// focusSideTabsFromStage puts focus into the unified left rail from the main stage,
+// landing on the active page's SideNav item when one exists, otherwise on the current page.
+func (a *App) focusSideTabsFromStage() {
+	if a.unifiedSideNavActive() {
+		if target := a.activeSideNavTarget(); target != "" {
+			a.sideTabs.Enter(target)
+			return
+		}
+		if !a.pagesAccordionOpen() {
+			a.sideTabs.Enter(pagesAccordionTarget)
+			return
+		}
+	}
+	a.focusSideTabs()
+}
+
+// activateSideNavItem applies a SideNav selection (preview or commit) for the active page.
+func (a *App) activateSideNavItem(id string, preview bool) {
+	if raw, ok := strings.CutPrefix(id, "work:"); ok {
+		if preview {
+			return
+		}
+		a.openWorkTab(pageID(raw))
+		return
+	}
+	if raw, ok := strings.CutPrefix(id, "pipe:"); ok {
+		if preview {
+			return
+		}
+		target := pageID(raw)
+		if target == pageQueues {
+			a.openWorkTab(pageQueues)
+			return
+		}
+		a.openPipelineTab(target)
+		return
+	}
+	a.tellShown(page.SideNavSelect{ID: id, Preview: preview})
+}
+
+// focusMainStage ensures pages whose duplicate inner rail is hidden by the unified left rail
+// put focus into their main stage when leaving the left rail.
+func (a *App) focusMainStage() {
+	if !a.unifiedSideNavActive() {
+		return
+	}
+	f, ok := a.hostedFacts()
+	if !ok {
+		return
+	}
+	switch a.ui.currentPage() {
+	case pageByPane:
+		if f.Extra["side"] == "panes" {
+			a.tell(pageByPane, page.Command{Name: "enter_stage"})
+		}
+	case pageAgents:
+		if f.Extra["nestedFocus"] == "nav" {
+			a.tell(pageAgents, page.Command{Name: "enter_stage"})
+		}
+	case pageData:
+		if f.Extra["focus"] == "nouns" {
+			a.tell(pageData, page.Command{Name: "table"})
+		}
+	}
+}
+
+func (a *App) drawPagesAccordionHeader(r render.Rect, layout domain.PageLayout, keys bool, pal render.Palette) {
+	open := a.pagesAccordionOpen()
+	on := keys && a.sideTabs.Row() == pagesAccordionTarget
+	pageCount, waiting, hasNew := 0, 0, false
+	for _, p := range layout.Rows() {
+		if p.Kind == "task" {
+			continue
+		}
+		pageCount++
+		waiting += p.Waiting
+		if p.Sign != "" {
+			hasNew = true
+		}
+	}
+	bg, fg := pal.Surface, pal.Muted
+	if !open && hasNew {
+		fg = pal.Gold
+	}
+	if on {
+		bg, fg = pal.FocusBg, pal.Text
+	}
+	if bg != pal.Surface {
+		a.screen.FillRect(r, ' ', fg, bg, 0)
+	}
+	if on {
+		a.screen.DrawTruncated(r.X, r.Y, 1, "▌", pal.Focus, bg, 0)
+	}
+	label := "▾ PAGES"
+	if !open {
+		label = "▸ PAGES"
+	}
+	right := fmt.Sprintf("(%d)", pageCount)
+	rightFG := fg
+	if !open && waiting > 0 {
+		right = fmt.Sprintf("?%d (%d)", waiting, pageCount)
+		rightFG = pal.Amber
+	}
+	rw := runewidth.StringWidth(right)
+	a.screen.DrawTruncated(r.X+1, r.Y, max(1, r.W-rw-2), label, fg, bg, vt.AttrBold)
+	a.screen.DrawTruncated(r.X+r.W-rw-1, r.Y, rw, right, rightFG, bg, vt.AttrBold)
+	a.chrome.sideHit(r, pagesAccordionTarget)
+}
+
+func (a *App) drawSideNavHead(r render.Rect, sec page.SideNavSection, pal render.Palette) {
+	fg := pal.Muted
+	if sec.Tone != "" {
+		fg = pal.SemanticColor(sec.Tone)
+	}
+	cnt := sec.Count
+	if cnt <= 0 {
+		cnt = len(sec.Items)
+	}
+	right := strconv.Itoa(cnt)
+	rw := runewidth.StringWidth(right)
+	a.screen.DrawTruncated(r.X+1, r.Y, max(1, r.W-rw-3), strings.ToUpper(sec.Title), fg, pal.Surface, vt.AttrBold)
+	a.screen.DrawTruncated(r.X+r.W-rw-1, r.Y, rw, right, fg, pal.Surface, 0)
+}
+
+func (a *App) drawSideNavItem(r render.Rect, item page.SideNavItem, on bool, pal render.Palette) {
+	bg := pal.Surface
+	fg, attr := pal.TextDim, vt.Attr(0)
+	iconFG := pal.Muted
+	if item.Tone != "" {
+		iconFG = pal.SemanticColor(item.Tone)
+	}
+	badgeFG := pal.Muted
+	if item.BadgeTone != "" {
+		badgeFG = pal.SemanticColor(item.BadgeTone)
+	}
+	switch {
+	case on:
+		bg, fg, iconFG, attr = pal.FocusBg, pal.Text, pal.Focus, vt.AttrBold
+	case item.Active:
+		bg, fg, attr = pal.SurfaceHi, pal.Text, vt.AttrBold
+	}
+	if bg != pal.Surface {
+		a.screen.FillRect(r, ' ', fg, bg, 0)
+	}
+	if on {
+		a.screen.DrawTruncated(r.X, r.Y, 1, "▌", pal.Focus, bg, 0)
+	}
+	x, end := r.X+1, r.X+r.W-1
+	if item.BarTone != "" {
+		a.screen.DrawTruncated(x, r.Y, 1, "▎", pal.SemanticColor(item.BarTone), bg, 0)
+		x++
+	}
+	icon := cmp.Or(item.Icon, "·")
+	a.screen.DrawTruncated(x, r.Y, 2, icon, iconFG, bg, attr)
+	x += 2
+	if item.Badge != "" {
+		bw := runewidth.StringWidth(item.Badge)
+		if end-bw-1 > x {
+			a.screen.DrawTruncated(end-bw, r.Y, bw, item.Badge, badgeFG, bg, vt.AttrBold)
+			end -= bw + 1
+		}
+	}
+	a.screen.DrawTruncated(x, r.Y, max(1, end-x), item.Label, fg, bg, attr)
+	a.chrome.sideHit(r, sideNavTarget(item.ID))
+}

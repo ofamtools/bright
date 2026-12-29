@@ -365,8 +365,19 @@ func (a *App) applyMotion(args domain.Record) {
 	}
 	if a.sideTabsFocused() {
 		if a.ui.sideTabsOn() && unit == "column" {
+			row := a.sideTabs.Row()
+			if a.unifiedSideNavActive() && row == pagesAccordionTarget {
+				if open := a.pagesAccordionOpen(); step > 0 && !open || step < 0 && open { // l only opens it, h only closes it
+					a.togglePagesAccordion()
+				}
+				return
+			}
+			if step > 0 && strings.HasPrefix(row, sideNavItemPrefix) {
+				a.openSideTab(row)
+				return
+			}
 			if step > 0 && (a.ui.motionCrossBorders() || a.nestedPaneNavActive()) {
-				a.openSideTab(a.sideTabs.Row())
+				a.openSideTab(row)
 			}
 			return
 		}

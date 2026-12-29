@@ -312,7 +312,7 @@ func (p *Page) styleRow(ol outline, row *shownRow, pal render.Palette, s page.Sn
 	row.blank = !row.laid.editing && tasksKeepSpacersEnabled(s) && isBlankSpacerTask(t)
 	row.running = !row.laid.editing && written && (ol.modal || !row.blank) && tasksRunningGradientEnabled(s) && p.index.hasRunningPane(t.ID)
 	row.back = pal.Bg
-	if row.on = row.laid.selected && !p.hubFocus && !p.dockFocus; ol.modal {
+	if row.on = row.laid.selected && !p.hubFocus && !p.dockFocus && !ol.away; ol.modal {
 		row.on, row.back = row.laid.selected || row.laid.editing, pal.Surface
 	}
 	if row.on {

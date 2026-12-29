@@ -23,16 +23,16 @@ const (
 )
 
 type Page struct {
-	host, queryHost *declarative.Host
-	rows            list.List
-	nounsFocus      bool
-	nounChosen      bool
-	search          *searchbox.Box
-	viewMode        map[string]string // per-noun view override: "tree" or "table"
-	collapsed       map[string]bool   // folded tree nodes by Ref().String()
-	lastW, lastH    int
-	live            bool
-	ruler           *render.Screen
+	host, tableHost, queryHost *declarative.Host
+	rows                       list.List
+	nounsFocus                 bool
+	nounChosen                 bool
+	search                     *searchbox.Box
+	viewMode                   map[string]string // per-noun view override: "tree" or "table"
+	collapsed                  map[string]bool   // folded tree nodes by Ref().String()
+	lastW, lastH               int
+	live                       bool
+	ruler                      *render.Screen
 
 	scopeOverride string                     // "", "cell", "row", or "column"
 	colIdx        int                        // focused column index in active column list
@@ -279,6 +279,9 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 
 func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 	switch in := in.(type) {
+	case page.SideNavSelect:
+		p.selectSideNav(in, s)
+		return nil, true
 	case page.Command:
 		return p.command(in, s), true
 	case page.Select:
@@ -310,7 +313,7 @@ func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 		p.moveColumn(in.Step, s)
 		return nil, true
 	case page.Window:
-		if !in.Vertical {
+		if !in.Vertical && !page.UnifiedSideNav(s) {
 			p.nounsFocus = in.Step < 0
 		}
 		return nil, true
@@ -326,7 +329,7 @@ func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 		return nil, true
 	case page.Settle:
 		p.lastW, p.lastH = in.W, in.H
-		if _, tableW, ok := split(in.W, in.H); ok {
+		if _, tableW, ok := splitFor(in.W, in.H, page.UnifiedSideNav(s)); ok {
 			rows := p.records(s)
 			p.rows.SetScrollPastEnd(page.ScrollsPastEnd(s))
 			p.rows.SettleWithScrolloff(len(rows), p.visibleRowCount(in.H), in.Scrolloff)
@@ -427,8 +430,9 @@ func (p *Page) moveColumn(step int, s page.Snapshot) {
 
 	rows := p.records(s)
 	cols := p.activeColumns(s, rows)
+	unified := page.UnifiedSideNav(s)
 	if len(cols) == 0 {
-		if step < 0 {
+		if step < 0 && !unified {
 			p.nounsFocus = true
 		}
 		return
@@ -440,7 +444,7 @@ func (p *Page) moveColumn(step int, s page.Snapshot) {
 			if p.colOffset > 0 {
 				p.colOffset = max(0, p.colOffset+step)
 				p.colIdx = grid.Clamp(p.colIdx, p.colOffset, len(cols)-1)
-			} else {
+			} else if !unified {
 				p.nounsFocus = true
 			}
 			return
@@ -458,7 +462,9 @@ func (p *Page) moveColumn(step int, s page.Snapshot) {
 	// Cell and Column modes move across columns; moving left from column 0 returns to nouns.
 	cur := p.activeColIndex(cols)
 	if step < 0 && cur == 0 {
-		p.nounsFocus = true
+		if !unified {
+			p.nounsFocus = true
+		}
 		return
 	}
 	p.colIdx = grid.Clamp(cur+step, 0, len(cols)-1)
@@ -494,6 +500,9 @@ func (p *Page) settleColumns(s page.Snapshot, rows []domain.Record) {
 func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	switch c.Name {
 	case "nouns":
+		if page.UnifiedSideNav(s) {
+			return []page.Effect{page.FocusNav{}}
+		}
 		p.nounsFocus = true
 	case "table":
 		p.nounsFocus = false

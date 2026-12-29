@@ -85,6 +85,8 @@ func TestFocusNavEffectFocusesSideTabs(t *testing.T) {
 
 func TestNestedPaneNavGeometryAndOverlay(t *testing.T) {
 	u := newSideTabsUI(t, 180, 40)
+	u.set("setting", domain.SideNavPagesAccordionSetting, "value", false)
+	u.a.refreshCacheIfNeeded()
 
 	// Non-nested page reserves normal sideTabs width.
 	u.press("g", "1") // Focus
@@ -283,6 +285,8 @@ func TestSideTabsPreviewDoesNotClearUnreadUntilSelect(t *testing.T) {
 
 func TestSingleRailNestedNavDrillsIntoPanesOnL(t *testing.T) {
 	u := newSideTabsUI(t, 180, 40)
+	u.set("setting", domain.SideNavPagesAccordionSetting, "value", false)
+	u.a.refreshCacheIfNeeded()
 	u.mux.add("p-1", "Alpha", "", "running")
 	u.mux.add("p-2", "Beta", "", "idle")
 	u.press("g", "5") // Start on Tasks
@@ -379,6 +383,9 @@ func TestOpenSpawnDialogDoesNotPresetParentID(t *testing.T) {
 		return ""
 	}
 
+	// The pane itself is in focus on By pane while the page has its own list of panes.
+	u.set("setting", domain.SideNavPagesAccordionSetting, "value", false)
+	u.a.refreshCacheIfNeeded()
 	// Focused on pane-a on By pane: inherits taskId & projectId, NOT parentId.
 	u.press("g", "2")
 	u.screen()
@@ -473,6 +480,8 @@ func TestAgentsKeepsItsFocusWhileThePagesRailIsOpen(t *testing.T) {
 		} {
 			t.Run(name, func(t *testing.T) {
 				u := newSideTabsUI(t, width, 40)
+				u.set("setting", domain.SideNavPagesAccordionSetting, "value", false)
+				u.a.refreshCacheIfNeeded()
 				u.a.keepSideTabs(1, domain.SideTabsOpen)
 				u.a.keepSideTabs(sidetabs.Width, "40")
 				u.mux.add("p-1", "Alpha", "", "running")

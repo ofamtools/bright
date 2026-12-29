@@ -247,6 +247,7 @@ var _ interface {
 	page.PaneFamily
 	page.PaneTurns
 	page.StoredSteps
+	page.UnifiedSideNavHost
 	feed.TurnReads
 } = pageSnapshot{}
 
@@ -342,6 +343,7 @@ func (d pageSnapshot) Flag(setting string, fallback bool) bool {
 }
 
 func (d pageSnapshot) HideNestedRail() bool { return d.app.hideNestedPaneRail() }
+func (d pageSnapshot) UnifiedSideNav() bool { return d.app.unifiedSideNavActive() }
 
 func (d pageSnapshot) StepRecords(pipe domain.Record) []domain.Record { return d.lib.stepRecords(pipe) }
 func (d pageSnapshot) Steps(pipe domain.Record) []page.Step           { return d.lib.pipelineSteps(pipe) }
@@ -468,7 +470,7 @@ func (a *App) do(p page.Page, in page.Intent) {
 			a.pushNavHistory()
 			a.ui.standOn(pageID(e.Page))
 		case page.FocusNav:
-			a.focusSideTabs()
+			a.focusSideTabsFromStage()
 		case page.Close:
 			a.closeModal()
 		case page.Result:
@@ -853,7 +855,8 @@ func (a *App) drawHostedPage(r render.Rect, pal render.Palette) {
 		a.tellShown(page.Settle{W: r.W, H: r.H, Covered: a.ui.inlineModalOpen(), Scrolloff: a.ui.scrolloff()})
 		var terminals []render.Rect
 		p.Draw(page.Canvas{
-			Screen: a.screen, Area: r, Palette: pal, Live: !a.ui.inlineModalOpen(), Tabbed: tabbed,
+			Screen: a.screen, Area: r, Palette: pal, Tabbed: tabbed,
+			Live: !a.ui.inlineModalOpen() && !a.sideTabsFocused(), Covered: a.ui.inlineModalOpen(),
 			Terminal: leftOut(&terminals, func(t page.Terminal) { a.drawPageTerminal(t, pal) }),
 			Inset:    a.replyInset(string(a.ui.currentPage()), pal),
 		}, newPageSnapshot(a))

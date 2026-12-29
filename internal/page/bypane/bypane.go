@@ -291,8 +291,12 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	if !p.loaded && s != nil {
 		p.refresh(s)
 	}
+	before := p.side
 	out := p.host.Do(in, s)
 	p.settle()
+	if p.nestedOn && page.UnifiedSideNav(s) {
+		out = append(out, p.leaveHiddenRail(before, in)...)
+	}
 	return out
 }
 

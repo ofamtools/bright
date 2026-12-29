@@ -31,6 +31,19 @@
       "value": false,
       "valueType": "bool"
     },
+    "ui.side_nav_pages_accordion": {
+      "category": "navigation",
+      "description": "Combine the main PAGES list (collapsible accordion, expanded by default and strictly user-controlled) and the active page's side navigation into one unified left rail that stays visible when focusing the main stage with ctrl+w l. Off: restore the prior nested rail layout.",
+      "pages": [
+        "by_pane",
+        "agents",
+        "pipelines",
+        "config"
+      ],
+      "title": "Unified Left Rail with Collapsible Pages Accordion",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.side_tabs_preview": {
       "category": "navigation",
       "description": "Preview highlighted pages in the main content area while moving up and down the left nav without clearing unread status; select with l or Enter to open and mark read.",

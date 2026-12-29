@@ -40,9 +40,16 @@ func (a *App) drawSideTabs(w, sh int, pal render.Palette) {
 	}
 	a.chrome.sideHit(render.Rect{X: w - 4, W: 3, H: 1}, "fold")
 	bottom, layout := h, a.pageLayout()
+	if a.unifiedSideNavActive() && !folded {
+		a.drawPagesAccordionHeader(render.Rect{Y: 1, W: w - 1, H: 1}, layout, keys, pal)
+	}
 	if keys && !folded {
 		hints := []string{"j/k preview  l/enter open", "p pin  x close  esc back"}
-		if a.ui.ownPageOrder() {
+		if a.unifiedSideNavActive() && a.sideTabs.Row() == pagesAccordionTarget {
+			hints = []string{"enter/space toggle pages", "ctrl+w l stage  esc back"}
+		} else if a.unifiedSideNavActive() && strings.HasPrefix(a.sideTabs.Row(), sideNavItemPrefix) {
+			hints = []string{"j/k preview  l/enter open", "ctrl+w l stage  esc back"}
+		} else if a.ui.ownPageOrder() {
 			hints = append([]string{"J K move   N group", "- hide     + hidden"}, hints...)
 			// The first new page stays in sight: below the brand, a gap and the main pages it needs
 			// a gap, the head of its group, its own row and the row that counts the rest.
@@ -75,32 +82,59 @@ func (c *chrome) sideHit(r render.Rect, id string) {
 // they leave too little room. The last line then counts what is not in sight.
 func (a *App) drawSideRows(r render.Rect, layout domain.PageLayout, folded bool, pal render.Palette) {
 	rows := a.sideRowsOf(layout)
-	lines := make([]sideRow, 0, len(rows)+2)
+	lines := make([]sideRow, 0, len(rows)+8)
 	fixed, on := 0, -1
 	if a.sideTabsFocused() {
-		targets := a.ui.sideTargets(rows)
+		targets := a.unifiedSideTargets(rows)
 		on = a.sideTabs.Place(targets)
 	}
-	for _, row := range rows {
-		if row.head {
-			if len(lines) > 0 && !row.line {
-				lines = append(lines, sideRow{}) // a gap
+	if a.pagesAccordionOpen() || folded {
+		for _, row := range rows {
+			if row.head {
+				if len(lines) > 0 && !row.line {
+					lines = append(lines, sideRow{}) // a gap
+				}
+			} else if row.page.Group == domain.PagesMain {
+				fixed++
 			}
-		} else if row.page.Group == domain.PagesMain {
-			fixed++
+			lines = append(lines, row)
 		}
-		lines = append(lines, row)
+		if row, ok := hiddenRow(layout); ok {
+			lines = append(lines, sideRow{}, row)
+		}
 	}
-	if row, ok := hiddenRow(layout); ok {
-		lines = append(lines, sideRow{}, row)
+	hasSideNav := false
+	if a.unifiedSideNavActive() && !folded {
+		nav := a.activeSideNav()
+		for si := range nav.Sections {
+			sec := nav.Sections[si]
+			if len(sec.Items) == 0 {
+				continue
+			}
+			if !hasSideNav && len(lines) > 0 {
+				lines = append(lines, sideRow{navDivider: true})
+			} else if hasSideNav {
+				lines = append(lines, sideRow{})
+			}
+			hasSideNav = true
+			secCopy := sec
+			lines = append(lines, sideRow{head: true, target: sideNavHeadPrefix + sec.ID, navSection: &secCopy})
+			for ii := range sec.Items {
+				it := sec.Items[ii]
+				lines = append(lines, sideRow{target: sideNavTarget(it.ID), navItem: &it})
+			}
+		}
+		if !hasSideNav && !a.pagesAccordionOpen() {
+			lines = append(lines, sideRow{navHint: "enter/space expand"})
+		}
 	}
 	cursor := -1
 	if a.sideTabs.Dragging() && a.moves.moving() != "" {
 		cursor = slices.IndexFunc(lines, func(row sideRow) bool { return row.target != "" && orderedName(row) == a.moves.moving() })
-	} else if on >= 0 {
+	} else if on >= 0 && a.sideTabs.Row() != pagesAccordionTarget {
 		cursor = slices.IndexFunc(lines, func(row sideRow) bool { return row.target != "" && row.target == a.sideTabs.Row() })
 	}
-	if a.sideTabs.IsOpen(domain.PagesTask) || r.H < fixed+sideTabsFixed {
+	if hasSideNav || !a.pagesAccordionOpen() || a.sideTabs.IsOpen(domain.PagesTask) || r.H < fixed+sideTabsFixed {
 		fixed = 0
 	}
 	room, top := r.H-fixed, 0
@@ -121,10 +155,20 @@ func (a *App) drawSideRows(r render.Rect, layout domain.PageLayout, folded bool,
 		if taken[row.page.Key] && a.ui.ownPageOrder() {
 			row.page.Key = "" // this number opens something else
 		}
-		if row.target == hiddenTarget {
-			a.chrome.drawHiddenRow(render.Rect{X: r.X, Y: y, W: r.W, H: 1}, row, folded, pal)
-		} else if row.target != "" {
-			a.drawSideRow(render.Rect{X: r.X, Y: y, W: r.W, H: 1}, row, folded, row.target == current || a.showsTask(row), i == cursor, pal)
+		rowRect := render.Rect{X: r.X, Y: y, W: r.W, H: 1}
+		switch {
+		case row.navDivider:
+			a.screen.DrawTruncated(r.X+1, y, max(1, r.W-2), strings.Repeat("─", max(1, r.W-2)), pal.Border, pal.Surface, 0)
+		case row.navHint != "":
+			a.screen.DrawTruncated(r.X+2, y, max(1, r.W-3), row.navHint, pal.Muted, pal.Surface, vt.AttrItalic)
+		case row.navSection != nil:
+			a.drawSideNavHead(rowRect, *row.navSection, pal)
+		case row.navItem != nil:
+			a.drawSideNavItem(rowRect, *row.navItem, i == cursor, pal)
+		case row.target == hiddenTarget:
+			a.chrome.drawHiddenRow(rowRect, row, folded, pal)
+		case row.target != "":
+			a.drawSideRow(rowRect, row, folded, row.target == current || a.showsTask(row), i == cursor, pal)
 		}
 		y++
 	}
@@ -375,6 +419,10 @@ func (a *App) clickSideTab(z render.HitZone) {
 	a.ui.exitTransientModes()
 	a.resetPrefixes()
 	switch {
+	case z.ID == pagesAccordionTarget:
+		a.togglePagesAccordion()
+	case strings.HasPrefix(z.ID, sideNavItemPrefix):
+		a.openSideTab(z.ID)
 	case z.ID == hiddenTarget:
 		a.openHiddenPages("")
 	case z.ID == "show":
