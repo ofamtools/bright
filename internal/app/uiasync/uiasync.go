@@ -2,6 +2,7 @@ package uiasync
 
 import (
 	"iter"
+	"maps"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -11,7 +12,10 @@ import (
 	"bright/internal/mux"
 )
 
-const tailRefreshMinGap = 120 * time.Millisecond
+const (
+	tailRefreshMinGap = 120 * time.Millisecond
+	retryAfterError   = 2 * time.Second
+)
 
 type cachedPaneGetter interface {
 	CachedGet(paneID string) (mux.PaneInfo, bool)
@@ -59,26 +63,30 @@ func (s *State) RecentLines(
 }
 
 // ClosePane closes an exited pane synchronously for in-process backends and in a deduplicated
-// background goroutine for remote daemon backends.
-func (s *State) ClosePane(backend mux.Backend, paneID string, onDone func()) {
+// background goroutine for remote daemon backends. It reports whether this call closed the pane or
+// began to: not while an earlier close still runs, nor shortly after one failed.
+func (s *State) ClosePane(backend mux.Backend, paneID string, onDone func()) bool {
 	if s == nil {
-		if backend != nil && paneID != "" {
-			_ = backend.Close(paneID)
-		}
-		return
+		return backend != nil && paneID != "" && backend.Close(paneID) == nil
 	}
-	s.closes.closePane(backend, paneID, onDone)
+	return s.closes.closePane(backend, paneID, onDone)
 }
 
 // MarkSeen optimistically records ref as seen at at and persists asynchronously once per ref.
-func (s *State) MarkSeen(ref domain.Ref, at time.Time, persist func(domain.Ref, time.Time), onDone func()) bool {
+// When persist fails, ref is new again, and FailedSeen moves.
+func (s *State) MarkSeen(ref domain.Ref, at time.Time, persist func(domain.Ref, time.Time) error, onDone func()) bool {
 	if s == nil {
-		if persist != nil {
-			persist(ref, at)
-		}
-		return true
+		return persist == nil || persist(ref, at) == nil
 	}
 	return s.seen.mark(ref, at, persist, onDone)
+}
+
+// FailedSeen counts the marks that could not be saved, for caches built on Overlay.
+func (s *State) FailedSeen() uint64 {
+	if s == nil {
+		return 0
+	}
+	return s.seen.failedN()
 }
 
 // Overlay applies any pending optimistic seenAt timestamp to a decision/question record.
@@ -103,27 +111,60 @@ func (s *State) OverlaySeq(kind string, seq iter.Seq[domain.Record]) iter.Seq[do
 	}
 }
 
+// cooldown holds back what failed, so that the next frame does not try it again at once.
+// Its owner guards it.
+type cooldown[K comparable] struct {
+	until map[K]time.Time
+}
+
+func (c *cooldown[K]) start(key K, now time.Time) {
+	if c.until == nil {
+		c.until = map[K]time.Time{}
+	}
+	c.until[key] = now.Add(retryAfterError)
+}
+
+func (c *cooldown[K]) holds(key K, now time.Time) bool {
+	until, ok := c.until[key]
+	if ok && !now.Before(until) {
+		delete(c.until, key)
+		return false
+	}
+	return ok
+}
+
+// tailKey is one question for lines: surfaces of one frame ask for different counts of one pane.
+type tailKey struct {
+	pane  string
+	n     int
+	clean bool
+}
+
+func (k tailKey) of(paneID string) bool { return k.pane == paneID }
+
 type tailEntry struct {
 	epoch   uint64
-	n       int
-	clean   bool
 	lines   []string
 	fetched time.Time
 }
 
-func (e tailEntry) matches(epoch uint64, n int, clean bool) bool {
-	return e.epoch == epoch && e.n == n && e.clean == clean && !e.fetched.IsZero()
-}
+func (e tailEntry) at(epoch uint64) bool { return e.epoch == epoch && !e.fetched.IsZero() }
+func (e tailEntry) value() []string      { return e.lines }
 
-func (e tailEntry) value() []string { return e.lines }
-func (e tailEntry) recent(now time.Time) bool {
-	return !e.fetched.IsZero() && now.Sub(e.fetched) < tailRefreshMinGap
+// wait is how long until these lines may be fetched again.
+func (e tailEntry) wait(now time.Time) time.Duration {
+	if e.fetched.IsZero() {
+		return 0
+	}
+	return tailRefreshMinGap - now.Sub(e.fetched)
 }
 
 type tailCache struct {
 	mu       sync.Mutex
-	entries  map[string]tailEntry
-	inflight map[string]bool
+	entries  map[tailKey]tailEntry
+	inflight map[tailKey]bool
+	wanted   map[tailKey]uint64 // the newest epoch asked for while a fetch runs
+	timers   map[tailKey]bool   // a later look is planned
 }
 
 func (c *tailCache) get(
@@ -143,128 +184,162 @@ func (c *tailCache) get(
 		c.drop(paneID)
 		return nil
 	}
-	ask := n
-	if clean {
-		ask += askExtra
-	}
-	now := time.Now()
-	c.mu.Lock()
-	entry, has := c.entries[paneID]
-	if has && entry.matches(info.Epoch, n, clean) {
-		lines := entry.value()
-		c.mu.Unlock()
-		return lines
-	}
-	if !backend.IsRemote() {
-		c.mu.Unlock()
-		lines, err := backend.RecentLines(paneID, ask)
-		if err != nil {
-			return nil
+	key, epoch := tailKey{pane: paneID, n: n, clean: clean}, info.Epoch
+	fetch := func() ([]string, error) {
+		ask := n
+		if clean {
+			ask += askExtra
 		}
-		if clean && cleanFn != nil {
-			lines = cleanFn(lines, n)
-		}
-		c.store(paneID, tailEntry{epoch: info.Epoch, n: n, clean: clean, lines: lines, fetched: now})
-		return lines
-	}
-	stale := entry.value()
-	if c.inflight[paneID] || (has && entry.recent(now)) {
-		c.mu.Unlock()
-		return stale
-	}
-	if c.inflight == nil {
-		c.inflight = map[string]bool{}
-	}
-	c.inflight[paneID] = true
-	c.mu.Unlock()
-
-	epoch := info.Epoch
-	go func() {
 		lines, err := backend.RecentLines(paneID, ask)
 		if err == nil && clean && cleanFn != nil {
 			lines = cleanFn(lines, n)
 		}
-		changed := false
-		c.mu.Lock()
-		delete(c.inflight, paneID)
-		if err == nil {
-			prev := c.entries[paneID]
-			changed = !slices.Equal(prev.value(), lines)
-			if c.entries == nil {
-				c.entries = map[string]tailEntry{}
-			}
-			c.entries[paneID] = tailEntry{epoch: epoch, n: n, clean: clean, lines: lines, fetched: time.Now()}
-		}
+		return lines, err
+	}
+	now := time.Now()
+	c.mu.Lock()
+	entry := c.entries[key]
+	if entry.at(epoch) {
 		c.mu.Unlock()
-		if changed && onReady != nil {
-			onReady()
+		return entry.value()
+	}
+	if !backend.IsRemote() {
+		c.mu.Unlock()
+		lines, err := fetch()
+		if err != nil {
+			return nil
 		}
-	}()
-	return stale
+		c.mu.Lock()
+		c.storeLocked(key, tailEntry{epoch: epoch, lines: lines, fetched: now})
+		c.mu.Unlock()
+		return lines
+	}
+	defer c.mu.Unlock()
+	switch wait := entry.wait(now); {
+	case c.inflight[key]:
+		c.wanted[key] = epoch
+	case c.timers[key]:
+	case wait > 0:
+		c.lookLaterLocked(key, wait, onReady)
+	default:
+		if c.inflight == nil {
+			c.inflight, c.wanted = map[tailKey]bool{}, map[tailKey]uint64{}
+		}
+		c.inflight[key], c.wanted[key] = true, epoch
+		go c.refresh(key, epoch, fetch, onReady)
+	}
+	return entry.value()
 }
 
-func (c *tailCache) store(paneID string, e tailEntry) {
+// refresh fetches the lines, and plans another look when the pane went on or the fetch failed.
+func (c *tailCache) refresh(key tailKey, epoch uint64, fetch func() ([]string, error), onReady func()) {
+	lines, err := fetch()
 	c.mu.Lock()
-	if c.entries == nil {
-		c.entries = map[string]tailEntry{}
+	behind := c.wanted[key] != epoch
+	delete(c.inflight, key)
+	delete(c.wanted, key)
+	changed := false
+	if err != nil {
+		c.lookLaterLocked(key, retryAfterError, onReady)
+	} else {
+		changed = !slices.Equal(c.entries[key].value(), lines)
+		c.storeLocked(key, tailEntry{epoch: epoch, lines: lines, fetched: time.Now()})
+		if behind {
+			c.lookLaterLocked(key, tailRefreshMinGap, onReady)
+		}
 	}
-	c.entries[paneID] = e
 	c.mu.Unlock()
+	if changed && onReady != nil {
+		onReady()
+	}
+}
+
+// lookLaterLocked asks for a frame after wait, once for each key. That frame fetches what is
+// missing, also when the pane is quiet by then and nothing else asks for a frame.
+func (c *tailCache) lookLaterLocked(key tailKey, wait time.Duration, onReady func()) {
+	if c.timers[key] {
+		return
+	}
+	if c.timers == nil {
+		c.timers = map[tailKey]bool{}
+	}
+	c.timers[key] = true
+	time.AfterFunc(wait, func() {
+		c.mu.Lock()
+		delete(c.timers, key)
+		c.mu.Unlock()
+		if onReady != nil {
+			onReady()
+		}
+	})
+}
+
+func (c *tailCache) storeLocked(key tailKey, e tailEntry) {
+	if c.entries == nil {
+		c.entries = map[tailKey]tailEntry{}
+	}
+	c.entries[key] = e
 }
 
 func (c *tailCache) drop(paneID string) {
 	c.mu.Lock()
-	delete(c.entries, paneID)
+	maps.DeleteFunc(c.entries, func(key tailKey, _ tailEntry) bool { return key.of(paneID) })
 	c.mu.Unlock()
 }
 
 type closeQueue struct {
 	mu      sync.Mutex
 	pending map[string]bool
+	failed  cooldown[string]
 }
 
-func (q *closeQueue) closePane(backend mux.Backend, paneID string, onDone func()) {
+func (q *closeQueue) closePane(backend mux.Backend, paneID string, onDone func()) bool {
 	if backend == nil || paneID == "" {
-		return
+		return false
 	}
 	if !backend.IsRemote() {
-		_ = backend.Close(paneID)
-		return
+		return backend.Close(paneID) == nil
 	}
 	q.mu.Lock()
-	if q.pending[paneID] {
-		q.mu.Unlock()
-		return
+	defer q.mu.Unlock()
+	if q.pending[paneID] || q.failed.holds(paneID, time.Now()) {
+		return false
 	}
 	if q.pending == nil {
 		q.pending = map[string]bool{}
 	}
 	q.pending[paneID] = true
-	q.mu.Unlock()
 
 	go func() {
-		_ = backend.Close(paneID)
+		err := backend.Close(paneID)
 		q.mu.Lock()
 		delete(q.pending, paneID)
+		if err != nil {
+			q.failed.start(paneID, time.Now())
+		}
 		q.mu.Unlock()
-		if onDone != nil {
+		if err == nil && onDone != nil {
 			onDone()
 		}
 	}()
+	return true
 }
 
 type seenTracker struct {
-	mu      sync.Mutex
-	has     atomic.Bool
-	entries map[domain.Ref]time.Time
+	mu       sync.Mutex
+	has      atomic.Bool
+	failures atomic.Uint64
+	entries  map[domain.Ref]time.Time
+	failed   cooldown[domain.Ref]
 }
 
-func (t *seenTracker) any() bool { return t.has.Load() }
+func (t *seenTracker) any() bool       { return t.has.Load() }
+func (t *seenTracker) failedN() uint64 { return t.failures.Load() }
 
-func (t *seenTracker) mark(ref domain.Ref, at time.Time, persist func(domain.Ref, time.Time), onDone func()) bool {
+func (t *seenTracker) mark(ref domain.Ref, at time.Time, persist func(domain.Ref, time.Time) error, onDone func()) bool {
 	t.mu.Lock()
-	if _, exists := t.entries[ref]; exists {
-		t.mu.Unlock()
+	defer t.mu.Unlock()
+	if _, exists := t.entries[ref]; exists || t.failed.holds(ref, time.Now()) {
 		return false
 	}
 	if t.entries == nil {
@@ -272,17 +347,28 @@ func (t *seenTracker) mark(ref domain.Ref, at time.Time, persist func(domain.Ref
 	}
 	t.entries[ref] = at
 	t.has.Store(true)
-	t.mu.Unlock()
 
 	go func() {
 		if persist != nil {
-			persist(ref, at)
+			if err := persist(ref, at); err != nil {
+				t.forget(ref)
+			}
 		}
 		if onDone != nil {
 			onDone()
 		}
 	}()
 	return true
+}
+
+// forget makes a decision new again, because that it was seen could not be saved.
+func (t *seenTracker) forget(ref domain.Ref) {
+	t.mu.Lock()
+	delete(t.entries, ref)
+	t.has.Store(len(t.entries) > 0)
+	t.failed.start(ref, time.Now())
+	t.failures.Add(1)
+	t.mu.Unlock()
 }
 
 func (t *seenTracker) overlay(rec domain.Record) domain.Record {

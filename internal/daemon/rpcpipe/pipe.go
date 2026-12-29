@@ -199,14 +199,17 @@ func (p *Pipe) peerVersionLocked() string {
 		return ""
 	}
 	_ = p.conn.SetDeadline(time.Now().Add(2 * time.Second))
-	defer p.conn.SetDeadline(time.Time{})
-	if p.enc.Encode(reqWire{Method: "daemon.status"}) != nil {
-		return ""
+	err := p.enc.Encode(reqWire{Method: "daemon.status"})
+	var line []byte
+	if err == nil {
+		line, err = p.rdr.ReadBytes('\n')
 	}
-	line, err := p.rdr.ReadBytes('\n')
 	if err != nil {
+		// A late answer would be read as the answer to the next call.
+		p.closeLocked()
 		return ""
 	}
+	_ = p.conn.SetDeadline(time.Time{})
 	var resp respWire
 	var st struct {
 		Version string `json:"version"`

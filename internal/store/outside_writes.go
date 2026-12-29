@@ -6,22 +6,24 @@ import (
 	"errors"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"bright/internal/domain"
 )
 
-// outsideWatch tells writes of other processes from our own. All fields except checkMu are guarded by Store.mu.
+// outsideWatch tells writes of other processes from our own. All fields except checkMu and noting are guarded by Store.mu.
 type outsideWatch struct {
 	checkMu sync.Mutex // serializes CheckOutside without holding Store.mu across SQLite I/O
 	version int64      // PRAGMA data_version at the last look; moves only when another connection commits
 	events  seqWatch
 	signals seqWatch
 	staged  stagedRows
+	noting  atomic.Bool // own rows are kept from before the first look reads, so that it misses none
 	primed  bool
 }
 
-func (w *outsideWatch) lock()                             { w.checkMu.Lock() }
+func (w *outsideWatch) lock()                             { w.checkMu.Lock(); w.noting.Store(true) }
 func (w *outsideWatch) unlock()                           { w.checkMu.Unlock() }
 func (w *outsideWatch) stageEvent(tx *sql.Tx, seq int64)  { w.stagedFor(tx).addEvent(seq) }
 func (w *outsideWatch) stageSignal(tx *sql.Tx, seq int64) { w.stagedFor(tx).addSignal(seq) }
@@ -36,7 +38,7 @@ func (w *outsideWatch) stagedFor(tx *sql.Tx) *stagedRows {
 
 // finish ends a transaction. Only saved rows are ours; rolled-back numbers may go to another process.
 func (w *outsideWatch) finish(tx *sql.Tx, saved bool) {
-	if saved && w.primed && w.staged.of(tx) {
+	if saved && w.noting.Load() && w.staged.of(tx) {
 		w.events.wrote(w.staged.eventRows()...)
 		w.signals.wrote(w.staged.signalRows()...)
 	}

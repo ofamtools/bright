@@ -29,7 +29,7 @@ type Client struct {
 	sockPath string
 
 	req    rpcpipe.Pipe
-	bg     rpcpipe.Pipe // background polling RPCs (daemon.status, pipeline.active, mux.attend)
+	bg     rpcpipe.Pipe // background polling RPCs (daemon.status, pipeline.active, mux.attend, mux.recent_lines)
 	nextID atomic.Uint64
 
 	subMu   sync.Mutex
@@ -639,7 +639,7 @@ func (c *Client) RecentLines(paneID string, n int) ([]string, error) {
 	var res struct {
 		Lines []string `json:"lines"`
 	}
-	if err := c.call("mux.recent_lines", map[string]any{"id": paneID, "n": n}, &res); err != nil {
+	if err := c.callBg("mux.recent_lines", map[string]any{"id": paneID, "n": n}, &res); err != nil {
 		return nil, err
 	}
 	return res.Lines, nil

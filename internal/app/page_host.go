@@ -289,7 +289,7 @@ func namesFixedNumbers(version string) bool {
 }
 
 func (d pageSnapshot) Records(kind string) iter.Seq[domain.Record] {
-	return d.app.async.OverlaySeq(kind, d.app.withRevealed(kind, d.lib.cachedRecords(kind)))
+	return d.app.withRevealed(kind, d.lib.cachedRecords(kind))
 }
 
 func (d pageSnapshot) LivePanes() iter.Seq[domain.Record]  { return d.app.livePanes() }

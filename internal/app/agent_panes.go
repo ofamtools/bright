@@ -142,8 +142,8 @@ func (a *App) reconcileExitedPanes() {
 			if !a.ui.onPage(pageAgents) && p.ID != detachedID {
 				continue
 			}
-			if canClose {
-				a.async.ClosePane(a.mux, p.ID, a.markDirty)
+			if canClose && !a.async.ClosePane(a.mux, p.ID, a.markDirty) {
+				continue
 			}
 			removed++
 		}

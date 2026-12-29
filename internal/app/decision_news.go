@@ -93,7 +93,7 @@ func (n *decisionNews) due(now time.Time) bool {
 }
 
 func (a *App) newDecisions() *decisionNews {
-	if epoch := a.ui.cacheEpoch(); a.decisions.stale(epoch) {
+	if epoch := a.ui.cacheEpoch() + int64(a.async.FailedSeen()); a.decisions.stale(epoch) {
 		a.decisions.load(epoch)
 		for _, kind := range []string{"decision", "question"} {
 			for rec := range a.lib.cachedRecords(kind) {
@@ -217,8 +217,8 @@ func (a *App) sawDecision(rec domain.Record) {
 		seenAt = came.Add(time.Nanosecond)
 	}
 	st := a.store
-	if a.async.MarkSeen(rec.Ref(), seenAt, func(ref domain.Ref, at time.Time) {
-		_ = st.NoteOn(context.Background(), ref, domain.DecisionSeen(at))
+	if a.async.MarkSeen(rec.Ref(), seenAt, func(ref domain.Ref, at time.Time) error {
+		return st.NoteOn(context.Background(), ref, domain.DecisionSeen(at))
 	}, a.markDirty) {
 		a.decisions.invalidate()
 		a.markDirty()

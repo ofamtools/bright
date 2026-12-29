@@ -238,8 +238,10 @@ func (a *App) revealedOf(kind string) (domain.Record, bool) {
 	return a.shownCopy(rec), ok
 }
 
-// withRevealed adds the revealed record to a list of its noun that does not have it.
+// withRevealed adds the revealed record to a list of its noun that does not have it,
+// and shows decisions as seen while that is still being saved.
 func (a *App) withRevealed(kind string, recs iter.Seq[domain.Record]) iter.Seq[domain.Record] {
+	recs = a.async.OverlaySeq(kind, recs)
 	extra, ok := a.revealedOf(kind)
 	if !ok {
 		return recs

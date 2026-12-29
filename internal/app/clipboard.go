@@ -467,8 +467,9 @@ if (urls) {
     if (u.isFileURL) out.push(ObjC.unwrap(u.path));
   }
 }
+var imgType = pb.availableTypeFromArray($([$.NSPasteboardTypePNG, $.NSPasteboardTypeTIFF])); // its nil is truthy
 if (out.length > 0) { "F\n" + out.join("\n"); }
-else if (pb.availableTypeFromArray($([$.NSPasteboardTypePNG, $.NSPasteboardTypeTIFF]))) { "I"; }
+else if (imgType && !imgType.isNil()) { "I"; }
 else { ""; }`
 	out, err := exec.CommandContext(ctx, "osascript", "-l", "JavaScript", "-e", script).Output()
 	if err != nil {
