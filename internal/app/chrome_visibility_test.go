@@ -69,6 +69,11 @@ func TestChromeVisibilityOptOutSettingsAndPagesMetadata(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.refreshCacheIfNeeded()
+	for _, sw := range []int{140, 30} { // the badges give their room to the tabs, also in a small window
+		if bar := a.planTopBar(sw, "", a.topBadges(pal, facts), pal); badgesWidth(bar.badges...) != 0 {
+			t.Fatalf("hidden badges still take room at %d columns: %+v", sw, bar.badges)
+		}
+	}
 	a.screen.BeginFrame(pal.Bg)
 	a.chrome.drawBarEnd(a.topBadges(pal, facts), 10, 140, pal, facts)
 	if row := strings.TrimSpace(chromeRowText(a.screen, 0, 140)); row != "" {

@@ -22,6 +22,11 @@ func resolvedBindings(ctx context.Context, st *store.Store, cat *catalog.Catalog
 	return keymap.NewResolver(cat, saved).AllBindings(), nil
 }
 
+// boundTo reports whether rec is saved for this key in this mode, as keymap.Resolver reads it.
+func boundTo(rec domain.Record, key, mode string) bool {
+	return cmp.Or(rec.StringProp("mode"), "normal") == mode && slices.Equal(strings.Fields(rec.StringProp("key")), strings.Fields(key))
+}
+
 func runBindingBind(ctx context.Context, st *store.Store, cat *catalog.Catalog, args map[string]any) (Outcome, error) {
 	key, action := strArg(args, "key"), strArg(args, "action")
 	if key == "" || action == "" {
@@ -39,7 +44,7 @@ func runBindingBind(ctx context.Context, st *store.Store, cat *catalog.Catalog, 
 		return Outcome{}, err
 	}
 	for _, rec := range existing {
-		if rec.StringProp("mode") == mode && rec.StringProp("key") == key && rec.StringProp("when") == when {
+		if boundTo(rec, key, mode) && rec.StringProp("when") == when {
 			patch := map[string]any{"action": action, "enabled": true}
 			if label != "" {
 				patch["label"] = label
@@ -74,7 +79,7 @@ func runBindingUnbind(ctx context.Context, st *store.Store, _ *catalog.Catalog, 
 	}
 	var ids []string
 	for _, rec := range saved {
-		if rec.StringProp("mode") == mode && rec.StringProp("key") == key && rec.BoolProp("enabled") {
+		if enabled, ok := rec.Props["enabled"].(bool); boundTo(rec, key, mode) && (!ok || enabled) {
 			if _, err := st.SetProperty(ctx, rec.Ref(), "enabled", false); err != nil {
 				return Outcome{}, err
 			}
@@ -87,16 +92,16 @@ func runBindingUnbind(ctx context.Context, st *store.Store, _ *catalog.Catalog, 
 	return Outcome{Message: fmt.Sprintf("Disabled %d binding(s) for %s in %s", len(ids), key, mode), Done: ids, Data: map[string]any{"disabled": ids}}, nil
 }
 
-func runBindingReset(ctx context.Context, st *store.Store, _ *catalog.Catalog, args map[string]any) (Outcome, error) {
+func runBindingReset(ctx context.Context, st *store.Store, cat *catalog.Catalog, args map[string]any) (Outcome, error) {
 	id, err := reqArg("binding.reset", args, "id")
 	if err != nil {
 		return Outcome{}, err
 	}
-	def, ok := store.Default(domain.Ref{Kind: "binding", ID: id})
+	def, ok := cat.DefaultBinding(id)
 	if !ok {
 		return Outcome{}, fmt.Errorf("binding.reset: no built-in default for binding %q", id)
 	}
-	rec, err := st.Upsert(ctx, "binding", id, map[string]any{"key": def.Key, "mode": def.Mode, "action": def.Action, "when": def.When, "label": def.Title, "enabled": true, "builtin": true})
+	rec, err := st.Upsert(ctx, "binding", id, def.Props())
 	return Outcome{Message: fmt.Sprintf("Reset binding %s (%s -> %s)", id, def.Key, def.Action), Done: rec, Data: rec}, err
 }
 
@@ -109,15 +114,6 @@ type overlapEntry struct {
 	ActB   string `json:"actionB"`
 	WhenB  string `json:"whenB,omitempty"`
 	Reason string `json:"reason"`
-}
-
-func pageGuard(expr string) string {
-	for _, tok := range strings.FieldsFunc(expr, func(r rune) bool { return strings.ContainsRune("&| ()", r) }) {
-		if pg, ok := strings.CutPrefix(tok, "page=="); ok {
-			return strings.Trim(pg, `"'`)
-		}
-	}
-	return ""
 }
 
 func classifyOverlaps(all []keymap.Binding, modeFilter string) (clashes, safe []overlapEntry) {
@@ -134,24 +130,40 @@ func classifyOverlaps(all []keymap.Binding, modeFilter string) (clashes, safe []
 					continue
 				}
 				e := overlapEntry{Key: key, ModeA: a.Mode, ActA: a.Action, WhenA: a.When, ModeB: b.Mode, ActB: b.Action, WhenB: b.When}
-				pgA, pgB := pageGuard(a.When), pageGuard(b.When)
-				cooccur := a.Mode == b.Mode || a.Mode == "global" || b.Mode == "global" ||
-					(a.Mode == "normal" && strings.HasPrefix(b.Mode, "minor.")) ||
-					(b.Mode == "normal" && strings.HasPrefix(a.Mode, "minor."))
 				switch {
 				case a.Action == b.Action:
-					e.Reason, safe = "same action", append(safe, e)
-				case !cooccur:
-					e.Reason, safe = "disjoint modes", append(safe, e)
-				case pgA != "" && pgB != "" && pgA != pgB:
-					e.Reason, safe = "disjoint page guards", append(safe, e)
+					e.Reason = "same action"
+				case !keymap.CanMeet(keymap.Binding{Mode: a.Mode}, keymap.Binding{Mode: b.Mode}):
+					e.Reason = "disjoint modes"
+				case !keymap.CanMeet(a, b):
+					e.Reason = "disjoint guards"
 				default:
-					e.Reason, clashes = "overlapping key in co-occurring modes", append(clashes, e)
+					e.Reason = "overlapping key in co-occurring modes"
+					clashes = append(clashes, e)
+					continue
 				}
+				safe = append(safe, e)
 			}
 		}
 	}
 	return clashes, safe
+}
+
+func overlapCells(verdict string, all []overlapEntry) (rows [][]string) {
+	for _, e := range all {
+		rows = append(rows, []string{verdict, e.Key, e.ModeA, e.ActA, e.WhenA, e.ModeB, e.ActB, e.WhenB, e.Reason})
+	}
+	return rows
+}
+
+var overlapHead = [][]string{{"", "KEY", "MODE A", "ACTION A", "WHEN A", "MODE B", "ACTION B", "WHEN B", "REASON"}}
+
+func bindingCells(all []keymap.Binding) [][]string {
+	rows := [][]string{{"KEY", "MODE", "ACTION", "WHEN", "LABEL", "ID"}}
+	for _, b := range all {
+		rows = append(rows, []string{b.Key, b.Mode, b.Action, b.When, b.Label, b.ID})
+	}
+	return rows
 }
 
 func runBindingConflicts(ctx context.Context, st *store.Store, cat *catalog.Catalog, args map[string]any) (Outcome, error) {
@@ -160,10 +172,13 @@ func runBindingConflicts(ctx context.Context, st *store.Store, cat *catalog.Cata
 		return Outcome{}, err
 	}
 	clashes, _ := classifyOverlaps(all, strArg(args, "mode"))
-	gaps := keymap.AnalyzeGaps(all)
+	gaps, rows := keymap.AnalyzeGaps(all), slices.Concat(overlapHead, overlapCells("clash", clashes))
+	for _, p := range gaps.PrefixOcclusions {
+		rows = append(rows, []string{"prefix", p.ShortKey, p.ShortMode, p.ShortAction, "", p.LongMode, p.LongAction, "", "begins " + p.LongKey})
+	}
 	return Outcome{
 		Message: fmt.Sprintf("%d key conflict(s), %d prefix occlusion(s)", len(clashes), len(gaps.PrefixOcclusions)),
-		Data:    map[string]any{"count": len(clashes), "conflicts": clashes, "prefixOcclusions": gaps.PrefixOcclusions},
+		Data:    listing{map[string]any{"count": len(clashes), "conflicts": clashes, "prefixOcclusions": gaps.PrefixOcclusions}, rows},
 	}, nil
 }
 
@@ -182,7 +197,7 @@ func runBindingWhereIs(ctx context.Context, st *store.Store, cat *catalog.Catalo
 			hits = append(hits, b)
 		}
 	}
-	return Outcome{Message: fmt.Sprintf("%d matching binding(s)", len(hits)), Data: map[string]any{"count": len(hits), "bindings": hits}}, nil
+	return Outcome{Message: fmt.Sprintf("%d matching binding(s)", len(hits)), Data: listing{map[string]any{"count": len(hits), "bindings": hits}, bindingCells(hits)}}, nil
 }
 
 func modeKind(id string) string {
@@ -219,7 +234,7 @@ func runModeList(ctx context.Context, st *store.Store, cat *catalog.Catalog, arg
 			rows = append(rows, byID[id])
 		}
 	}
-	return Outcome{Message: fmt.Sprintf("%d mode(s)", len(rows)), Data: map[string]any{"count": len(rows), "modes": rows}}, nil
+	return Outcome{Message: fmt.Sprintf("%d mode(s)", len(rows)), Data: listing{map[string]any{"count": len(rows), "modes": rows}, cells(rows, "id", "kind", "targetKind", "enabled", "priority", "bindingCount", "title")}}, nil
 }
 
 func runModeInspect(ctx context.Context, st *store.Store, cat *catalog.Catalog, args map[string]any) (Outcome, error) {
@@ -246,7 +261,7 @@ func runModeInspect(ctx context.Context, st *store.Store, cat *catalog.Catalog, 
 	} else if len(bindings) == 0 {
 		return Outcome{}, fmt.Errorf("mode.inspect: mode %q not found", id)
 	}
-	return Outcome{Message: fmt.Sprintf("Mode %s · %d binding(s)", id, len(bindings)), Data: info}, nil
+	return Outcome{Message: fmt.Sprintf("Mode %s · %d binding(s)", id, len(bindings)), Data: listing{info, slices.Concat(cells([]map[string]any{info}, "id", "kind", "targetKind", "when", "enabled", "priority"), [][]string{nil}, bindingCells(bindings))}}, nil
 }
 
 func runModeToggle(ctx context.Context, st *store.Store, _ *catalog.Catalog, args map[string]any) (Outcome, error) {
@@ -272,5 +287,5 @@ func runModeAuditOverlaps(ctx context.Context, st *store.Store, cat *catalog.Cat
 		return Outcome{}, err
 	}
 	clashes, safe := classifyOverlaps(all, strArg(args, "mode"))
-	return Outcome{Message: fmt.Sprintf("Mode audit: %d clash(es), %d safe disjoint overlap(s)", len(clashes), len(safe)), Data: map[string]any{"clashCount": len(clashes), "safeCount": len(safe), "clashes": clashes, "safeOverlaps": safe}}, nil
+	return Outcome{Message: fmt.Sprintf("Mode audit: %d clash(es), %d safe disjoint overlap(s)", len(clashes), len(safe)), Data: listing{map[string]any{"clashCount": len(clashes), "safeCount": len(safe), "clashes": clashes, "safeOverlaps": safe}, slices.Concat(overlapHead, overlapCells("clash", clashes), overlapCells("safe", safe))}}, nil
 }

@@ -53,7 +53,7 @@ func changedSettings(ctx context.Context, st *store.Store, catFilter string) ([]
 	var out []domain.Record
 	defs := map[string]domain.Builtin{}
 	for _, rec := range recs {
-		if catFilter != "" && !strings.EqualFold(rec.StringProp("category"), catFilter) {
+		if catFilter != "" && domain.SettingCategoryID(rec.StringProp("category")) != domain.SettingCategoryID(catFilter) {
 			continue
 		}
 		if def, ok := store.Default(rec.Ref()); ok {
@@ -90,7 +90,7 @@ func runSettingDiff(ctx context.Context, st *store.Store, _ *catalog.Catalog, ar
 	for i, rec := range changed {
 		rows[i] = map[string]any{"id": rec.ID, "title": rec.Title(), "category": rec.StringProp("category"), "current": rec.Props["value"], "default": defs[rec.ID].Value}
 	}
-	return Outcome{Message: fmt.Sprintf("%d setting(s) differ from built-in defaults", len(rows)), Data: map[string]any{"count": len(rows), "settings": rows}}, nil
+	return Outcome{Message: fmt.Sprintf("%d setting(s) differ from built-in defaults", len(rows)), Data: listing{map[string]any{"count": len(rows), "settings": rows}, cells(rows, "id", "category", "current", "default", "title")}}, nil
 }
 
 func runSettingForPage(ctx context.Context, st *store.Store, _ *catalog.Catalog, args map[string]any) (Outcome, error) {
@@ -107,5 +107,5 @@ func runSettingForPage(ctx context.Context, st *store.Store, _ *catalog.Catalog,
 	for i, cs := range scoped {
 		rows[i] = map[string]any{"id": cs.Record.ID, "title": cs.Record.Title(), "category": cs.Record.StringProp("category"), "scope": cs.Scope, "priority": cs.Priority, "value": cs.Record.Props["value"], "pages": slices.Clone(domain.SettingDeclaredPages(cs.Record))}
 	}
-	return Outcome{Message: fmt.Sprintf("%d contextual setting(s) for page %s (%d total)", len(rows), pageID, total), Data: map[string]any{"page": pageID, "count": len(rows), "total": total, "settings": rows}}, nil
+	return Outcome{Message: fmt.Sprintf("%d contextual setting(s) for page %s (%d total)", len(rows), pageID, total), Data: listing{map[string]any{"page": pageID, "count": len(rows), "total": total, "settings": rows}, cells(rows, "id", "scope", "category", "value", "title")}}, nil
 }

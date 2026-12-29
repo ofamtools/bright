@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 
 	"ofam.dev/mabuchii/internal/catalog"
 	"ofam.dev/mabuchii/internal/domain"
@@ -81,5 +82,10 @@ func runNounInspect(ctx context.Context, st *store.Store, cat *catalog.Catalog, 
 		}
 	}
 	info := map[string]any{"kind": sc.Kind, "plural": sc.Plural, "icon": sc.Icon, "color": sc.Color, "description": sc.Description, "minorMode": sc.MinorMode, "parentProp": sc.ParentProp, "labelProp": sc.EffectiveLabelProp(), "also": sc.Also, "columns": sc.Columns, "recordCount": counts[kind], "properties": sc.Properties, "actions": actions, "views": views}
-	return Outcome{Message: fmt.Sprintf("Noun %s · %d fields · %d actions · %d views · %d record(s)", kind, len(sc.Properties), len(actions), len(views), counts[kind]), Data: info}, nil
+	table := [][]string{{"FIELD", "TYPE", "TARGET", "LABEL"}}
+	for _, p := range sc.Properties {
+		table = append(table, []string{p.Name, string(p.Type), cmp.Or(p.TargetKind, p.ListOf), p.Label})
+	}
+	table = append(table, nil, []string{"ACTIONS", strings.Join(actions, ", ")}, []string{"VIEWS", strings.Join(views, ", ")})
+	return Outcome{Message: fmt.Sprintf("Noun %s · %d fields · %d actions · %d views · %d record(s)", kind, len(sc.Properties), len(actions), len(views), counts[kind]), Data: listing{info, table}}, nil
 }

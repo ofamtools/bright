@@ -171,13 +171,6 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 
 // drawBarEnd draws the badges at the right of the top bar. x is where the rest of the bar ends.
 func (c *chrome) drawBarEnd(badges []topBadge, x, sw int, pal render.Palette, facts domain.Facts) {
-	mode := c.ui.settingValue("ui.topbar_right_stats", "full")
-	if mode == "off" {
-		return
-	}
-	if mode == "minimal" && len(badges) > 1 {
-		badges = badges[:1]
-	}
 	// Right-aligned live status (laid out right-to-left so fluctuating ms width on the
 	// leftmost side of the right cluster never shifts the stationary mode/status badges).
 	rx := sw
@@ -188,7 +181,7 @@ func (c *chrome) drawBarEnd(badges []topBadge, x, sw int, pal render.Palette, fa
 			c.screen.AddHit(render.HitZone{Rect: render.Rect{X: rx, Y: 0, W: badgeWidth(b), H: 1}, Scope: "shell", Kind: "badge", ID: b.id})
 		}
 	}
-	if mode == "minimal" {
+	if c.ui.settingValue("ui.topbar_right_stats", "full") != "full" {
 		return
 	}
 	if len(facts.MinorModes) > 0 {

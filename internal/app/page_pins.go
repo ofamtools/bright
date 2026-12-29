@@ -154,7 +154,7 @@ func (a *App) togglePinPage(token string) (bool, string, error) {
 	if _, err := a.store.Upsert(ctx, "setting", "ui.pinned_pages", map[string]any{
 		"value":       val,
 		"valueType":   "string",
-		"category":    "ui",
+		"category":    "navigation",
 		"title":       "Pinned Top-Bar Pages",
 		"description": "Comma-separated page IDs or page:<id> refs pinned permanently to the top bar",
 	}); err != nil {

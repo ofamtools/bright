@@ -126,6 +126,9 @@ func TestAnOldDatabaseKeepsWhatIsInIt(t *testing.T) {
 			// A new version says more about a program, and explains a setting in other words. What stood there stays.
 			if ref.Kind == "harness" || ref.Kind == "setting" {
 				for name, was := range old.Props {
+					if ref.Kind == "setting" && name == "category" && now.Props[name] == allSettings()[ref.ID][name] {
+						continue // it went to its place in the ten groups
+					}
 					if !reflect.DeepEqual(was, now.Props[name]) && (ref.Kind != "setting" || name != "description") {
 						t.Errorf("start %d: %s has another %s", start, ref, name)
 					}

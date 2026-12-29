@@ -1,8 +1,10 @@
 package catalog
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
+	"strings"
 
 	"ofam.dev/mabuchii/internal/defs"
 )
@@ -47,6 +49,47 @@ func (c *Catalog) DefaultBindings() []DefaultBinding {
 		out[i] = b
 	}
 	return out
+}
+
+// Binding is the default key of an action, as the binding that is saved for it.
+func (s ActionSpec) Binding() (DefaultBinding, bool) {
+	if strings.TrimSpace(s.DefaultKey) == "" {
+		return DefaultBinding{}, false
+	}
+	b := DefaultBinding{ID: "spec." + s.ID, Key: s.DefaultKey, Mode: cmp.Or(s.Mode, "normal"), Action: s.ID, Label: cmp.Or(s.ShortLabel, s.Title), When: s.When, Priority: 10}
+	if strings.HasPrefix(b.Mode, "minor.") {
+		b.Priority = 60
+	}
+	return b, true
+}
+
+// Props are the properties of the saved binding. Without args it takes away those that were there.
+func (b DefaultBinding) Props() map[string]any {
+	props := map[string]any{
+		"key": b.Key, "mode": b.Mode, "action": b.Action, "when": b.When, "label": b.Label,
+		"args": nil, "priority": b.Priority, "enabled": true, "builtin": true,
+	}
+	if len(b.Args) > 0 {
+		props["args"] = maps.Clone(b.Args)
+	}
+	return props
+}
+
+// DefaultBinding is the binding with this record ID as it comes with the catalog.
+func (c *Catalog) DefaultBinding(id string) (DefaultBinding, bool) {
+	if c == nil {
+		return DefaultBinding{}, false
+	}
+	for _, b := range c.DefaultBindings() {
+		if b.ID == id {
+			return b, true
+		}
+	}
+	spec, ok := c.Get(strings.TrimPrefix(id, "spec."))
+	if !ok || !strings.HasPrefix(id, "spec.") {
+		return DefaultBinding{}, false
+	}
+	return spec.Binding()
 }
 
 // BuiltinBindings decodes the default binding records shared with SQLite.

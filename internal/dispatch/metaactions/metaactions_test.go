@@ -2,6 +2,7 @@ package metaactions
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -50,7 +51,7 @@ func TestSettingMetaActions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("setting.diff: %v", err)
 	}
-	diffMap := diffOut.Data.(map[string]any)
+	diffMap := diffOut.Data.(listing).fields
 	if diffMap["count"].(int) < 2 {
 		t.Fatalf("expected >= 2 diffed settings, got %+v", diffMap)
 	}
@@ -82,7 +83,7 @@ func TestSettingMetaActions(t *testing.T) {
 	if !strings.Contains(fpOut.Message, "show") {
 		t.Fatalf("unexpected message: %q", fpOut.Message)
 	}
-	fpData := fpOut.Data.(map[string]any)
+	fpData := fpOut.Data.(listing).fields
 	if fpData["count"].(int) == 0 {
 		t.Fatalf("expected contextual settings for show page")
 	}
@@ -107,7 +108,7 @@ func TestBindingMetaActions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("binding.where_is action: %v", err)
 	}
-	hits := wOut.Data.(map[string]any)["bindings"].([]keymap.Binding)
+	hits := wOut.Data.(listing).fields["bindings"].([]keymap.Binding)
 	if len(hits) != 1 || hits[0].Key != "g ;" {
 		t.Fatalf("expected g ; binding, got %+v", hits)
 	}
@@ -115,7 +116,7 @@ func TestBindingMetaActions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("binding.where_is key: %v", err)
 	}
-	if wKeyOut.Data.(map[string]any)["count"].(int) != 1 {
+	if wKeyOut.Data.(listing).fields["count"].(int) != 1 {
 		t.Fatalf("expected 1 key match, got %+v", wKeyOut.Data)
 	}
 
@@ -129,7 +130,7 @@ func TestBindingMetaActions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("binding.conflicts: %v", err)
 	}
-	if cOut.Data.(map[string]any)["count"].(int) < 1 {
+	if cOut.Data.(listing).fields["count"].(int) < 1 {
 		t.Fatalf("expected >= 1 conflict on g ;, got %+v", cOut.Data)
 	}
 
@@ -167,7 +168,7 @@ func TestModeMetaActions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("mode.list: %v", err)
 	}
-	if lOut.Data.(map[string]any)["count"].(int) < 5 {
+	if lOut.Data.(listing).fields["count"].(int) < 5 {
 		t.Fatalf("expected >= 5 modes, got %+v", lOut.Data)
 	}
 
@@ -177,7 +178,7 @@ func TestModeMetaActions(t *testing.T) {
 		if err != nil {
 			t.Fatalf("mode.inspect %s: %v", id, err)
 		}
-		if iOut.Data.(map[string]any)["bindingCount"].(int) == 0 {
+		if iOut.Data.(listing).fields["bindingCount"].(int) == 0 {
 			t.Fatalf("expected bindings in mode %s", id)
 		}
 	}
@@ -196,7 +197,7 @@ func TestModeMetaActions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("mode.audit_overlaps: %v", err)
 	}
-	if _, ok := aOut.Data.(map[string]any)["safeCount"]; !ok {
+	if _, ok := aOut.Data.(listing).fields["safeCount"]; !ok {
 		t.Fatalf("missing safeCount in audit output: %+v", aOut.Data)
 	}
 }
@@ -224,7 +225,7 @@ func TestNounMetaActions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("noun.inspect: %v", err)
 	}
-	info := insOut.Data.(map[string]any)
+	info := insOut.Data.(listing).fields
 	if info["recordCount"].(int) < 1 || len(info["actions"].([]string)) == 0 {
 		t.Fatalf("unexpected noun.inspect payload: %+v", info)
 	}
@@ -236,5 +237,100 @@ func TestNounMetaActions(t *testing.T) {
 	}
 	if _, ok := remOut.Done.(domain.Record).NounSchema().PropertySpec("estimateHours"); ok {
 		t.Fatalf("expected estimateHours to be removed")
+	}
+}
+
+// A deleted or edited key comes back with everything it came with, also args and priority.
+func TestBindingResetBringsBackAllOfTheDefault(t *testing.T) {
+	ctx := context.Background()
+	st, cat := setupStore(t)
+	defs := cat.DefaultBindings()
+	withArgs := defs[slices.IndexFunc(defs, func(b keymap.Binding) bool { return len(b.Args) > 0 && b.Priority > 0 })]
+	specs := cat.All()
+	withKey := specs[slices.IndexFunc(specs, func(s catalog.ActionSpec) bool { return s.DefaultKey != "" })]
+	for _, id := range []string{withArgs.ID, "spec." + withKey.ID} {
+		ref := domain.Ref{Kind: "binding", ID: id}
+		seeded, err := st.Get(ctx, ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.Patch(ctx, ref, map[string]any{"args": map[string]any{"wrong": 1}, "priority": 999, "label": "", "enabled": false}); err != nil {
+			t.Fatal(err)
+		}
+		check := func(how string) {
+			out, err := Run(ctx, st, cat, "binding.reset", map[string]any{"id": id})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := out.Done.(domain.Record)
+			for _, prop := range []string{"key", "mode", "action", "when", "label", "args", "priority", "enabled", "builtin"} {
+				if g, w := domain.FormatValue(got.Props[prop]), domain.FormatValue(seeded.Props[prop]); g != w {
+					t.Errorf("%s %s: %s = %q, want %q", how, id, prop, g, w)
+				}
+			}
+		}
+		check("edited")
+		if err := st.Delete(ctx, ref); err != nil {
+			t.Fatal(err)
+		}
+		check("deleted")
+	}
+}
+
+func TestBindingUnbindReadsRecordsLikeTheResolver(t *testing.T) {
+	ctx := context.Background()
+	st, cat := setupStore(t)
+	rec, err := st.Create(ctx, "binding", "custom.bare", map[string]any{"key": "g ;", "action": "mode.list"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := Run(ctx, st, cat, "binding.bind", map[string]any{"key": "g ;", "action": "setting.diff"}); err != nil || out.Done.(domain.Record).ID != rec.ID {
+		t.Fatalf("bind made a second binding: %+v, %v", out, err)
+	}
+	if _, err := st.Patch(ctx, rec.Ref(), map[string]any{"enabled": nil}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Run(ctx, st, cat, "binding.unbind", map[string]any{"key": "g ;"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Each answer with rows prints them in the CLI, and keeps its fields in --json.
+func TestListingsPrintTheirRows(t *testing.T) {
+	ctx := context.Background()
+	st, cat := setupStore(t)
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: "ui.theme"}, "value", "paper"); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"mode.list", "setting.diff"} {
+		if _, err := st.Create(ctx, "binding", "", map[string]any{"key": "g ;", "action": key}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		id, row, field string
+		args           map[string]any
+	}{
+		{"setting.diff", "ui.theme", "settings", nil},
+		{"setting.for_page", "ui.tasks_hub_split", "settings", map[string]any{"page": "tasks"}},
+		{"binding.conflicts", "g ;", "conflicts", nil},
+		{"binding.where_is", "mode.list", "bindings", map[string]any{"key": "g ;"}},
+		{"mode.list", "minor.task", "modes", nil},
+		{"mode.inspect", "focusedKind==task", "bindings", map[string]any{"id": "minor.task"}},
+		{"mode.audit_overlaps", "disjoint guards", "safeOverlaps", nil},
+		{"noun.inspect", "parentId", "properties", map[string]any{"kind": "task"}},
+	} {
+		out, err := Run(ctx, st, cat, c.id, c.args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if text := out.Data.(interface{ Table() string }).Table(); !strings.Contains(text, c.row) {
+			t.Errorf("%s does not print %q:\n%s", c.id, c.row, text)
+		}
+		raw, err := json.Marshal(out.Data)
+		var fields map[string]any
+		if err != nil || json.Unmarshal(raw, &fields) != nil || fields[c.field] == nil {
+			t.Errorf("%s has no %q in its JSON: %v", c.id, c.field, err)
+		}
 	}
 }

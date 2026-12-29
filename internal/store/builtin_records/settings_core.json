@@ -1011,7 +1011,7 @@
       "valueType": "int"
     },
     "ui.tasks_hub_split": {
-      "category": "tasks",
+      "category": "layout",
       "description": "Show the task hub beside the outliner when there is room.",
       "pages": [
         "tasks"
@@ -1062,7 +1062,7 @@
       "valueType": "enum"
     },
     "ui.tasks_lane_strip": {
-      "category": "tasks",
+      "category": "layout",
       "description": "Show a lane progress strip under each task with linked work.",
       "pages": [
         "tasks"

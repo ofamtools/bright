@@ -142,6 +142,7 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 	ensureNounProp("run", map[string]any{"name": "worktreeId", "type": string(domain.PropRef), "targetKind": "worktree"})
 	ensureNounProp("run", map[string]any{"name": "worktreePath", "type": string(domain.PropDir)})
 	ensureNounProp("run", map[string]any{"name": "branch", "type": string(domain.PropString)})
+	ensureNounProp("setting", map[string]any{"name": "pages", "type": string(domain.PropJSON), "listOf": "page", "description": "Pages where this setting appears in Contextual Settings (g ,)."})
 	if locked != nil {
 		return locked
 	}
@@ -182,30 +183,13 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 	// Seed every catalog action default binding as a real inspectable/rebindable `binding` record
 	// using the exact `"spec." + spec.ID` key that keymap.Resolver deduplicates on.
 	for _, spec := range catalog.BuiltinActions() {
-		if strings.TrimSpace(spec.DefaultKey) == "" {
+		b, ok := spec.Binding()
+		if !ok {
 			continue
 		}
-		mode := spec.Mode
-		if mode == "" {
-			mode = "normal"
-		}
-		label := spec.ShortLabel
-		if label == "" {
-			label = spec.Title
-		}
-		prio := 10
-		if strings.HasPrefix(mode, "minor.") {
-			prio = 60
-		}
-		if err := ensure(ctx, s, "binding", "spec."+spec.ID, map[string]any{
-			"key":      spec.DefaultKey,
-			"mode":     mode,
-			"action":   spec.ID,
-			"when":     spec.When,
-			"label":    label,
-			"priority": prio,
-			"enabled":  true,
-			"builtin":  true,
+		if err := ensure(ctx, s, "binding", b.ID, map[string]any{
+			"key": b.Key, "mode": b.Mode, "action": b.Action, "when": b.When,
+			"label": b.Label, "priority": b.Priority, "enabled": true, "builtin": true,
 		}); err != nil {
 			return err
 		}
@@ -240,11 +224,11 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 		if err := ensure(ctx, s, "setting", id, props); err != nil {
 			return err
 		}
-		// Non-destructively attach missing UI widget/type metadata to existing settings
+		// Non-destructively attach missing UI widget/type metadata and pages to existing settings
 		// without ever overwriting the user's saved `value`.
 		if cur, err := s.Get(ctx, domain.Ref{Kind: "setting", ID: id}); err == nil {
 			patch := map[string]any{}
-			for _, metaKey := range domain.ValueSpecProps() {
+			for _, metaKey := range append(domain.ValueSpecProps(), "pages") {
 				if want, ok := props[metaKey]; ok {
 					if _, exists := cur.Props[metaKey]; !exists {
 						patch[metaKey] = want

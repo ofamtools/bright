@@ -2,10 +2,13 @@
 package metaactions
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
+	"text/tabwriter"
 
 	"ofam.dev/mabuchii/internal/catalog"
 	"ofam.dev/mabuchii/internal/domain"
@@ -17,6 +20,40 @@ type Outcome struct {
 	Message string
 	Done    any
 	Data    any
+}
+
+// listing is an answer with rows. In --json and over MCP it is its fields, the CLI prints its cells.
+type listing struct {
+	fields map[string]any
+	cells  [][]string
+}
+
+func (l listing) MarshalJSON() ([]byte, error) { return json.Marshal(l.fields) }
+
+// Table is the text the CLI prints.
+func (l listing) Table() string {
+	var b strings.Builder
+	w := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
+	for _, row := range l.cells {
+		fmt.Fprintln(w, strings.Join(row, "\t"))
+	}
+	_ = w.Flush()
+	return strings.TrimRight(b.String(), "\n")
+}
+
+func cells(rows []map[string]any, names ...string) [][]string {
+	out := [][]string{{}}
+	for _, name := range names {
+		out[0] = append(out[0], strings.ToUpper(name))
+	}
+	for _, row := range rows {
+		line := make([]string, len(names))
+		for i, name := range names {
+			line[i] = cmp.Or(strings.Join(strings.Fields(domain.FormatValue(row[name])), " "), "-")
+		}
+		out = append(out, line)
+	}
+	return out
 }
 
 // Run executes one meta-noun action against st and cat.

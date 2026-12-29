@@ -389,7 +389,7 @@ func (l *library) setScopeSettingInStore(ctx context.Context, scopeID string) {
 		"value":       scopeID,
 		"valueType":   "ref",
 		"targetKind":  "scope",
-		"category":    "workspace",
+		"category":    "tasks",
 		"description": "Currently active scope record ID (empty for global unscoped view).",
 	})
 }
