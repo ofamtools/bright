@@ -166,6 +166,8 @@ func (u *uiState) workEntry(aux auxPageMeta) (auxPageMeta, bool) {
 		return aux, u.lanesOwnPage() || u.pipelinesPageOn()
 	case pageReleases:
 		return aux, u.releasesInNavigation()
+	case pageReleaseTiming:
+		return aux, u.releaseTimingInNavigation()
 	case pageTopics:
 		return aux, u.topicsInNavigation()
 	case pageBranches:

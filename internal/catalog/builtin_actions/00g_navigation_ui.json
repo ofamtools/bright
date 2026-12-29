@@ -67,6 +67,7 @@
             "helpers",
             "lanes",
             "releases",
+            "release_timing",
             "queues",
             "audio"
           ]

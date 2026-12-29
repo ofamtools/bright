@@ -147,6 +147,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			return a.openHelpers(), true, nil
 		case pageReleases:
 			return a.openReleases(), true, nil
+		case pageReleaseTiming:
+			return a.openReleaseTiming(), true, nil
 		case pageProject:
 			return a.openProjectReview(domain.FormatValue(args["id"])), true, nil
 		case pageBranches:
