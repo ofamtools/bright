@@ -19,21 +19,15 @@ import (
 )
 
 func TestStrictEncapsulationBoundaries(t *testing.T) {
-	rootDir := os.Getenv("BRIGHT_ARCHTEST_ROOT")
-	var registry map[string][]string
-	debt := map[string]int{}
-	if rootDir == "" {
-		wd, err := os.Getwd()
-		if err != nil {
-			t.Fatalf("getwd: %v", err)
-		}
-		rootDir = filepath.Clean(filepath.Join(wd, "..", ".."))
-		registry = StatefulStructs()
-		if debt, err = AccessDebt(); err != nil {
-			t.Fatalf("read access debt: %v", err)
-		}
-	} else if raw := os.Getenv("BRIGHT_ARCHTEST_STATEFUL"); raw != "" {
-		registry = ParseStatefulSpec(raw)
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("getwd: %v", err)
+	}
+	rootDir := filepath.Clean(filepath.Join(wd, "..", ".."))
+	registry := StatefulStructs()
+	debt, err := AccessDebt()
+	if err != nil {
+		t.Fatalf("read access debt: %v", err)
 	}
 
 	structViolations, err := CheckStatefulStructs(rootDir, registry)
@@ -52,6 +46,19 @@ func TestStrictEncapsulationBoundaries(t *testing.T) {
 	sortViolations(all)
 	for _, v := range all {
 		t.Errorf("%s:%d [%s] %s", v.File, v.Line, v.Rule, v.Message)
+	}
+}
+
+func writeTree(t *testing.T, root string, files map[string]string) {
+	t.Helper()
+	for name, src := range files {
+		path := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
