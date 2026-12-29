@@ -32,6 +32,8 @@ func prototypeModelAccent(modelID string, pal render.Palette, rich bool) vt.Colo
 		return pal.Violet
 	case "fable":
 		return pal.Amber
+	case "sonnet":
+		return pal.Rose
 	case "work":
 		return pal.Sky
 	default:
@@ -136,13 +138,20 @@ func (p *prototypesPage) drawModelTabs(s *render.Screen, r render.Rect, models [
 		}
 	}
 
-	if need <= r.W {
-		x = s.DrawText(x, r.Y, len(lead), lead, pal.Muted, pal.Surface, 0) + 2
+	// When that is too wide, the tabs do without the lead word and the counts.
+	bare := 2
+	for _, m := range models {
+		bare += len(m.Label) + 5
+	}
+	if full := need <= r.W; full || bare <= r.W {
+		if full {
+			x = s.DrawText(x, r.Y, len(lead), lead, pal.Muted, pal.Surface, 0) + 2
+		}
 		for _, i := range p.tabOrder() {
 			m := models[i]
 			accent := prototypeModelAccent(m.ID, pal, rich)
 			label := m.Label
-			if rich && counts[i] > 0 {
+			if full && rich && counts[i] > 0 {
 				label = fmt.Sprintf("%s (%d)", m.Label, counts[i])
 			}
 			if i == p.modelIdx {
