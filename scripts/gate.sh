@@ -3,7 +3,7 @@
 # for each fast core; the two packages that take longest (internal/app and internal/dispatch) are cut
 # in parts. Then the tests of timing-tests.txt run one after the other, as they measure the clock:
 # they failed at random beside the others, or have a limit of a few milliseconds. See AGENTS.md.
-export HERE=$(cd "$(dirname "$0")" && pwd); cd "$1" || exit 1; mkdir -p "$2"; L=$(cd "$2" && pwd); rm -f "$L"/*.log; export GOWORK=off GOFLAGS=-trimpath L
+export HERE=$(cd "$(dirname "$0")" && pwd); cd "$1" || exit 1; mkdir -p "$2"; L=$(cd "$2" && pwd); rm -f "$L"/*.log "$L"/*.status "$L"/*.names; export GOWORK=off GOFLAGS=-trimpath L
 export ALONE=$HERE/timing-tests.txt
 # Packages, beside internal/app, with tests of that list: once without those tests, once with only them.
 export TIMED=$(awk '$1 != "internal/app" { print "./" $1 }' "$ALONE" | sort -u | while read -r p; do [ ! -d "$p" ] || echo "$p"; done)
@@ -21,13 +21,16 @@ wait
 "$HERE/app-tests.sh" part "$L" 3 4 > /dev/null
 go test -v -p=1 -run "$TIMED_TESTS" $TIMED > "$L/timed.1.log" 2>&1'
 # All but internal/app goes into rest.log, with a line for the package after its tests, as go test has it.
-for i in 0 1; do
-	cat "$L/dispatch.$i.log" 2>/dev/null
-	s=; read -r s _ 2>/dev/null <"$L/dispatch.$i.status"
-	[ "$s" = 0 ] && printf 'ok  \tbright/internal/dispatch\tpart %s\n' "$i" || printf 'exit status %s\nFAIL\tbright/internal/dispatch\tpart %s\n' "${s:-255}" "$i"
-done >>"$L/rest.log"
-cat "$L"/timed.[01].log >>"$L/rest.log" 2>/dev/null
-echo "packages ok: $(awk -F'\t' '/^ok  \t/ { ok[$2] } /^FAIL\t/ { bad[$2] } END { for (p in ok) n += !(p in bad); print n + 0 }' "$L/rest.log")"
+# Without the list of internal/dispatch no test began: then no package is named as the one that failed.
+[ ! -s "$L/dispatch.names" ] || {
+	for i in 0 1; do
+		cat "$L/dispatch.$i.log" 2>/dev/null
+		s=; read -r s _ 2>/dev/null <"$L/dispatch.$i.status"
+		[ "$s" = 0 ] && printf 'ok  \tbright/internal/dispatch\tpart %s\n' "$i" || printf 'exit status %s\nFAIL\tbright/internal/dispatch\tpart %s\n' "${s:-255}" "$i"
+	done
+	cat "$L"/timed.[01].log 2>/dev/null
+} >>"$L/rest.log"
+echo "packages ok: $([ -f "$L/rest.log" ] && awk -F'\t' '/^ok  \t/ { ok[$2] } /^FAIL\t/ { bad[$2] } END { for (p in ok) n += !(p in bad); print n + 0 }' "$L/rest.log" || echo 0)"
 cat "$L/rest.log" "$L"/app.?.log 2>/dev/null | grep -E '^--- FAIL|^panic|^FAIL.*(build|setup)' | sort
 status=0
 for p in $TIMED; do # both halves of these packages ended
