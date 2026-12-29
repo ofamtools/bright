@@ -31,27 +31,43 @@ if ! whole_out=$("$HERE/whole-branch.sh" "$base" 2>&1); then
 fi
 
 # 3. Clash check with origin/main; auto-merge via branch.bring_in if clashed (respecting mid-turn panes).
+errs=$(mktemp)
+log=$(mktemp)
+trap 'rm -f "$errs" "$log"' EXIT
 branches_json=$(jq -nc --arg b "$branch" '[$b]')
-if ! clash_out=$("$bin" branch check_clash --path "$PWD" --branches "$branches_json" --json 2>&1); then
-	printf 'infra_error: branch.check_clash failed: %s\n' "$clash_out" >&2
+if ! clash_out=$("$bin" branch check_clash --path "$PWD" --branches "$branches_json" --json 2>"$errs"); then
+	printf 'infra_error: branch.check_clash failed: %s %s\n' "$clash_out" "$(cat "$errs")" >&2
 	exit 75
 fi
-clash_ans=$(printf '%s\n' "$clash_out" | jq -r '.data.answer // ""' 2>/dev/null || true)
+clash_ans=$(jq -r '.data.answer // ""' <<<"$clash_out" 2>/dev/null || true)
+case "$clash_ans" in
+clean | clash) ;;
+*)
+	printf 'infra_error: branch.check_clash gave no answer: %s %s\n' "$clash_out" "$(cat "$errs")" >&2
+	exit 75
+	;;
+esac
 if [ "$clash_ans" = "clash" ]; then
 	brought=0
 	for attempt in 1 2 3 4 5 6; do
-		if bring_out=$("$bin" branch bring_in --path "$PWD" --json 2>&1); then
-			bring_ans=$(printf '%s\n' "$bring_out" | jq -r '.data.answer // ""' 2>/dev/null || true)
-			if [ "$bring_ans" = "marked" ]; then
-				msg=$(printf '%s\n' "$bring_out" | jq -r '.message // "Merge conflicts marked; resolve and commit"' 2>/dev/null || printf '%s' "$bring_out")
-				printf '%s\n' "$msg" >&2
+		if bring_out=$("$bin" branch bring_in --path "$PWD" --json 2>"$errs"); then
+			bring_ans=$(jq -r '.data.answer // ""' <<<"$bring_out" 2>/dev/null || true)
+			case "$bring_ans" in
+			clean) ;;
+			marked)
+				jq -r '.message // "Merge conflicts marked; resolve and commit"' <<<"$bring_out" >&2
 				exit 1
-			fi
+				;;
+			*)
+				printf 'infra_error: branch.bring_in gave no answer: %s %s\n' "$bring_out" "$(cat "$errs")" >&2
+				exit 75
+				;;
+			esac
 			brought=1
 			break
 		fi
 		if [ "$attempt" -ge 6 ]; then
-			printf 'infra_error: branch.bring_in could not run after %d attempts:\n%s\n' "$attempt" "$bring_out" >&2
+			printf 'infra_error: branch.bring_in could not run after %d attempts:\n%s\n' "$attempt" "$bring_out$(cat "$errs")" >&2
 			exit 75
 		fi
 		sleep 20
@@ -116,13 +132,11 @@ if [ -n "$all_go_changes" ]; then
 			fi
 		fi
 
-		log=$(mktemp)
-		trap 'rm -f "$log"' EXIT
-
 		# Strip BRIGHT_*, MAB_*, GIT_* inside the heavy test invocation so tests run in a clean env.
 		if ! "$HERE/limit.sh" 300 ~/bin/heavy bash -c '
 			set -euo pipefail
-			for v in $(env | awk -F= "/^(BRIGHT_|MAB_|GIT_)/ {print \$1}"); do
+			# Names only: the values of the run are in the environment too, and have several lines.
+			for v in $(compgen -v BRIGHT_ || true) $(compgen -v MAB_ || true) $(compgen -v GIT_ || true); do
 				unset "$v"
 			done
 			export GOWORK=off GOFLAGS=-trimpath

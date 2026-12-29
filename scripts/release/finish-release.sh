@@ -12,20 +12,19 @@ run_id=${BRIGHT_RUN_ID:-${MAB_RUN_ID:-}}
 
 # 1. Mark any remaining taken entries of this run chain as done (no-op if none).
 if [ -n "$run_id" ]; then
-	runs_json=$("$bin" record list --kind run --json 2>/dev/null || echo '{}')
-	run_ids_json=$(jq -nc --arg start "$run_id" --argjson runs "$runs_json" '
-		(($runs.data // []) | map({(.id): (.props.goesOnFrom // "")}) | add // {}) as $prev |
+	# The runs are far too many for an argument of jq, so both lists go through its input.
+	run_ids_json=$("$bin" record list --kind run --json | jq -c --arg start "$run_id" '
+		(.data | map({(.id): (.props.goesOnFrom // "")}) | add // {}) as $prev |
 		def walk($cur; $depth):
 			if ($cur == "" or $depth >= 12) then []
 			else [$cur] + walk(($prev[$cur] // ""); $depth + 1)
 			end;
 		walk($start; 0) | unique
-	' 2>/dev/null || jq -nc --arg id "$run_id" '[$id]')
-	entries_json=$("$bin" record list --kind queue_entry --json 2>/dev/null || echo '{}')
-	taken_branches=$(jq -c --arg q "$queue_id" --argjson rids "$run_ids_json" \
-		'[.data[]? | select(.props.queueId == $q and .props.state == "taken" and (.props.runId as $r | $rids | index($r))) | .props.branch | select(type == "string" and length > 0)] | unique' \
-		<<<"$entries_json" 2>/dev/null || echo '[]')
-	if [ "$(jq 'length' <<<"$taken_branches" 2>/dev/null || echo 0)" -gt 0 ]; then
+	') && [ -n "$run_ids_json" ] || { echo "infra_error: the runs cannot be read, so queue.done was not said" >&2; exit 75; }
+	taken_branches=$("$bin" record list --kind queue_entry --json | jq -c --arg q "$queue_id" --argjson rids "$run_ids_json" '
+		[.data[] | select(.props.queueId == $q and .props.state == "taken" and (.props.runId as $r | $rids | index($r))) | .props.branch | select(type == "string" and length > 0)] | unique
+	') && [ -n "$taken_branches" ] || { echo "infra_error: the queue entries cannot be read, so queue.done was not said" >&2; exit 75; }
+	if [ "$taken_branches" != "[]" ]; then
 		"$bin" queue done --branches "$taken_branches" --runId "$run_id" >&2
 	fi
 fi

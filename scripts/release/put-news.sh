@@ -5,10 +5,12 @@
 # When TITLES_JSON and TEXTS_JSON are provided and validation fails on a 2nd attempt in the same
 # run, automatically falls back to plain-news.sh. Caches both exact merged-tree news and per-branch
 # commit fragments (Speedup B) under $HOME/.cache/bright-release/news-parts/.
+# The full test ran before this, and nothing tests after it. So what fails here and is not the fault
+# of the news ends the release (75), with nothing committed: neither other news nor a push helps.
 # Prints pure JSON {"commit": ...} on stdout.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
-[ $# -eq 4 ] || [ $# -eq 6 ] || [ $# -eq 8 ] || { sed -n '2,8s/^# //p' "$0" >&2; exit 2; }
+[ $# -eq 4 ] || [ $# -eq 6 ] || [ $# -eq 8 ] || { sed -n '2,10s/^# //p' "$0" >&2; exit 2; }
 news=$1 tag=$2 folder=$3 commit=$4
 branches_json=${5:-} commits_json=${6:-} titles_json=${7:-} texts_json=${8:-}
 
@@ -64,8 +66,8 @@ own="internal/buildinfo/changelog.json internal/buildinfo/releases.json internal
 
 apply_and_check() {
 	local file=$1
-	git reset --quiet --hard "$commit"
-	# One that gofmt cannot read stays as it is, and the full test says so.
+	git reset --quiet --hard "$commit" || return 1
+	# One that gofmt cannot read stays as it is.
 	git ls-files -z '*.go' | xargs -0 gofmt -l 2>/dev/null | while IFS= read -r gf; do gofmt -w "$gf" 2>/dev/null || true; done
 	formatted=$(git diff --name-only)
 
@@ -79,8 +81,12 @@ apply_and_check() {
 
 	rm -f "$kept/outcome" "$kept/compare.log" "$kept/first.log" "$kept/without.log" "$kept/compare-without.log" "$kept/build.log"
 	export GOWORK=off GOFLAGS=-trimpath tag kept own
-	set +e
+	local rc=0
+	# As in the full test, nothing of Bright is in the environment: a failure here ends the release.
 	"$HERE/limit.sh" 1800 ~/bin/heavy bash -c '
+		for v in $(compgen -v BRIGHT_) $(compgen -v MAB_) $(compgen -v GIT_); do
+			unset "$v"
+		done
 		fits() {
 			go test -count=1 ./internal/buildinfo && go test -count=1 -run "TestAbout|Changelog|WhatsNew" ./internal/app
 		}
@@ -90,40 +96,32 @@ apply_and_check() {
 				exit 75
 			fi
 			if ! go build -o /dev/null ./cmd/bright >"$kept/build.log" 2>&1; then
-				git checkout --quiet -- internal/buildinfo/releases.json internal/buildinfo/builtins.json 2>/dev/null || true
 				echo build_error >"$kept/outcome"
-				exit 0
+				exit 75
 			fi
-			cp $own "$kept/"
 			git checkout --quiet -- $own
 			if go run ./cmd/bright release compare --version "$tag" >"$kept/compare-without.log" 2>&1; then
 				echo compare_news_failed >"$kept/outcome"
 				exit 1
 			fi
-			cp "$kept/changelog.json" internal/buildinfo/changelog.json
-			git checkout --quiet -- internal/buildinfo/releases.json internal/buildinfo/builtins.json 2>/dev/null || true
 			echo compare_not_news >"$kept/outcome"
-			exit 0
+			exit 75
 		fi
 		if ! fits >"$kept/first.log" 2>&1; then
 			if grep -qi "no space left on device" "$kept/first.log" 2>/dev/null; then
 				echo infra_error >"$kept/outcome"
 				exit 75
 			fi
-			cp $own "$kept/"
 			git checkout --quiet -- $own
 			if fits >"$kept/without.log" 2>&1; then
 				echo news_failed >"$kept/outcome"
 				exit 1
 			fi
-			cp "$kept"/*.json internal/buildinfo/
 			echo not_news_fault >"$kept/outcome"
-			exit 0
+			exit 75
 		fi
 		echo ok >"$kept/outcome"
-	' >"$log" 2>&1
-	local rc=$?
-	set -e
+	' >"$log" 2>&1 || rc=$?
 	local outcome
 	outcome=$(cat "$kept/outcome" 2>/dev/null || true)
 	case "$outcome" in
@@ -141,19 +139,29 @@ apply_and_check() {
 		grep -vE '^(ok|PASS|FAIL$)' "$kept/first.log" 2>/dev/null | tail -40 >&2
 		return 1
 		;;
-	build_error|compare_not_news|not_news_fault)
-		echo "put-news: $outcome" >>"$log"
-		return 0
+	# The last line is what the run shows as the reason.
+	build_error)
+		tail -40 "$kept/build.log" >&2
+		echo "put-news: build_error: the program does not build, whatever the news say" >&2
+		return 75
+		;;
+	compare_not_news)
+		tail -40 "$kept/compare.log" >&2
+		echo "put-news: compare_not_news: release compare fails without the news too" >&2
+		return 75
+		;;
+	not_news_fault)
+		grep -vE '^(ok|PASS|FAIL$)' "$kept/first.log" | tail -40 >&2
+		echo "put-news: not_news_fault: the tests of the news fail without them too" >&2
+		return 75
 		;;
 	ok)
 		return 0
 		;;
 	*)
-		if [ "$rc" != 0 ]; then
-			cat "$log" >&2
-			return "$rc"
-		fi
-		return 0
+		cat "$log" >&2
+		[ "$rc" != 0 ] || rc=1
+		return "$rc"
 		;;
 	esac
 }
@@ -166,10 +174,8 @@ if ! err_msg=$(validate_news "$use_news"); then
 	rc=1
 	printf '%s\n' "$err_msg" >&2
 else
-	set +e
-	apply_and_check "$use_news"
-	rc=$?
-	set -e
+	rc=0
+	apply_and_check "$use_news" || rc=$?
 fi
 
 if [ "$rc" -eq 75 ]; then
@@ -185,10 +191,8 @@ if [ "$rc" -ne 0 ] && [ "$attempt" -ge 2 ] && [ -n "$titles_json" ] && [ -n "$te
 		printf '%s\n' "$err_msg" >&2
 		exit 1
 	fi
-	set +e
-	apply_and_check "$use_news"
-	rc=$?
-	set -e
+	rc=0
+	apply_and_check "$use_news" || rc=$?
 	[ "$rc" -eq 0 ] || exit "$rc"
 elif [ "$rc" -ne 0 ]; then
 	exit "$rc"
