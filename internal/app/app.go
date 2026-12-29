@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"bright/internal/app/uiasync"
 	"bright/internal/appstate"
 	"bright/internal/appstate/storeport"
 	"bright/internal/catalog"
@@ -66,6 +67,7 @@ type App struct {
 	composer    *composer.Box
 	reply       *reply.Box
 	reads       *pageReads
+	async       *uiasync.State
 	versions    recordVersions
 	turnTexts   *turnTexts
 	revealed    *revealState
@@ -160,6 +162,7 @@ func New(opts Options) *App {
 		composer:    comp,
 		reply:       reply.New(),
 		reads:       newPageReads(opts.Store),
+		async:       uiasync.New(),
 		about:       newAboutState(),
 		updates:     newUpdateWatch(),
 		mouse:       newMouseState(),
@@ -564,6 +567,8 @@ func (u *uiState) focusPaneLabel() string {
 }
 
 func truncateTitle(s string, max int) string { return render.Truncate(s, max) }
+
+func (a *App) livePane(id string) (mux.PaneInfo, bool) { return uiasync.LivePane(a.mux, id) }
 
 func (a *App) setStatus(msg string, isErr bool) {
 	a.ui.setStatus(msg, isErr)

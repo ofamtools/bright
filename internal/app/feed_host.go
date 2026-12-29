@@ -158,7 +158,7 @@ func (a *App) drawModalTerminal(t page.Terminal, pal render.Palette) {
 		a.screen.DrawTruncated(inner.X, inner.Y, inner.W, "No live PTY attached to this card", pal.Muted, pal.Bg, vt.AttrItalic)
 		return
 	}
-	if _, ok := a.mux.Get(t.Pane); !ok {
+	if _, ok := a.livePane(t.Pane); !ok {
 		a.screen.DrawTruncated(inner.X, inner.Y, inner.W, "PTY pane "+t.Pane+" is not running", pal.Muted, pal.Bg, vt.AttrItalic)
 		return
 	}
@@ -191,22 +191,16 @@ func (a *App) drawModalTerminal(t page.Terminal, pal render.Palette) {
 // agent tool can take.
 const toolBarLines = 12
 
-// recentLines is the last n lines on the screen of a pane, for a place that has no text from
-// the agent itself. The agent tool's own lines are left out; a shell has none.
 func (a *App) recentLines(paneID string, n int) []string {
 	if paneID == "" || a.mux == nil || n <= 0 {
 		return nil
 	}
 	pane, known := a.shownRecord(domain.Ref{Kind: "pane", ID: paneID})
 	clean := known && !domain.IsShellHarness(pane.StringProp("harness")) && a.ui.settingBool(domain.CleanPaneTailSetting, true)
-	ask := n
-	if clean {
-		ask += toolBarLines
-	}
-	lines, err := a.mux.RecentLines(paneID, ask)
-	if err != nil || !clean {
-		return lines
-	}
+	return a.async.RecentLines(a.mux, paneID, n, clean, toolBarLines, cleanRecentLines, a.markDirty)
+}
+
+func cleanRecentLines(lines []string, n int) []string {
 	lines = strings.Split(signals.WithoutChrome(strings.Join(lines, "\n")), "\n")
 	lines = slices.DeleteFunc(lines, func(line string) bool { return strings.TrimSpace(line) == "" })
 	return lines[max(0, len(lines)-n):]
@@ -248,11 +242,9 @@ func (a *App) childPanesFor(parentPaneID string) []domain.Record {
 	}
 	kids, liveIDs, penalty := make([]domain.Record, len(raw)), map[string]bool{}, map[bool]int{true: 0, false: 1}
 	for i, rec := range raw {
-		if a.mux != nil {
-			if info, ok := a.mux.Get(rec.ID); ok {
-				liveIDs[rec.ID], rec = true, a.mail.livePaneRecord(info)
-				rec.Props["parentId"] = parentPaneID
-			}
+		if info, ok := a.livePane(rec.ID); ok {
+			liveIDs[rec.ID], rec = true, a.mail.livePaneRecord(info)
+			rec.Props["parentId"] = parentPaneID
 		}
 		kids[i] = rec
 	}

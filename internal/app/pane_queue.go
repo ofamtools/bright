@@ -236,10 +236,7 @@ func (a *App) messagesWaiting() int {
 }
 
 func (a *App) paneRuns(id string) bool {
-	if a.mux == nil {
-		return false
-	}
-	info, ok := a.mux.Get(id)
+	info, ok := a.livePane(id)
 	return ok && info.Alive
 }
 

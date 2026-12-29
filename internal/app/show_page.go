@@ -159,6 +159,7 @@ func (a *App) showGraphFor(ref domain.Ref, depth int) page.Graph {
 		return page.Graph{}
 	}
 	if a.reads != nil {
+		a.reads.syncPanes(a.livePanesSig())
 		if cached, ok := a.reads.graph(ref, depth); ok {
 			return cached
 		}
@@ -167,8 +168,8 @@ func (a *App) showGraphFor(ref domain.Ref, depth int) page.Graph {
 	g, err := a.store.ConnectedGraph(ctx, ref, depth)
 	if err != nil {
 		// Fallback for ephemeral live mux panes or in-memory file/dir records not yet persisted in SQLite.
-		if ref.Kind == "pane" && a.mux != nil {
-			if p, ok := a.mux.Get(ref.ID); ok {
+		if ref.Kind == "pane" {
+			if p, ok := a.livePane(ref.ID); ok {
 				g = store.ConnectedGraph{Root: paneToRecord(p)}
 				if p.TaskID != "" {
 					if tk, err := a.store.Get(ctx, domain.Ref{Kind: "task", ID: p.TaskID}); err == nil {

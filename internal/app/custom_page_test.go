@@ -166,6 +166,12 @@ func TestCustomPageShowsWritesOfAnotherProcess(t *testing.T) {
 		}
 		return out.String()
 	}
+	look := func() { // what the running app does by itself, every outsideEvery
+		if _, err := st.CheckOutside(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	look()
 	a.openCustomPage(rec.ID)
 	if !strings.Contains(frame(), "first text") {
 		t.Fatal("the page does not show its text")
@@ -173,6 +179,7 @@ func TestCustomPageShowsWritesOfAnotherProcess(t *testing.T) {
 	if _, err := other.Patch(ctx, rec.Ref(), map[string]any{"body": "SECOND"}); err != nil {
 		t.Fatal(err)
 	}
+	look()
 	if !strings.Contains(frame(), "SECOND") {
 		t.Fatal("the page still shows the old text")
 	}
