@@ -200,11 +200,6 @@ func StatefulStructs() map[string][]string {
 	}
 }
 
-// ParseStatefulSpec parses a compact "path/a.go=One,Two;path/b.go=Three" registry spec.
-func ParseStatefulSpec(spec string) map[string][]string {
-	return oarch.ParseRegistry(spec)
-}
-
 // CheckStatefulStructs enforces privacy on registered structs and checks
 // embedding on both registered and inferred state holders in one pass.
 func CheckStatefulStructs(rootDir string, registry map[string][]string) ([]EncapsulationViolation, error) {
