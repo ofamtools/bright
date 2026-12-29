@@ -44,21 +44,22 @@ func TestContextualActionsOrderNounPageGlobal(t *testing.T) {
 
 	items := h.a.overlayActionsList(h.a.currentFacts())
 	iNoun := actionIndex(items, "task.cycle_status")
+	iRecord := actionIndex(items, "record.set")
 	iPage := actionIndex(items, "task.hub_compose")
-	iGlobal := actionIndex(items, "record.set")
-	if iNoun < 0 || iPage < 0 || iGlobal < 0 {
-		t.Fatalf("missing expected actions: task.cycle_status=%d task.hub_compose=%d record.set=%d", iNoun, iPage, iGlobal)
+	iGlobal := actionIndex(items, "ui.inspector.toggle")
+	if iNoun < 0 || iRecord < 0 || iPage < 0 || iGlobal < 0 {
+		t.Fatalf("missing expected actions: task.cycle_status=%d record.set=%d task.hub_compose=%d ui.inspector.toggle=%d", iNoun, iRecord, iPage, iGlobal)
 	}
-	if !(iNoun < iPage && iPage < iGlobal) {
-		t.Fatalf("`;` must order this noun -> this page -> global; got noun=%d page=%d global=%d", iNoun, iPage, iGlobal)
+	if !(iNoun < iRecord && iRecord < iPage && iPage < iGlobal) {
+		t.Fatalf("`;` must order this record (noun + universal record) -> this page -> global; got noun=%d record=%d page=%d global=%d", iNoun, iRecord, iPage, iGlobal)
 	}
 	for _, otherPage := range []string{"feed.expand_all", "ui.prototype.live", "view.use", "pane.switch_workspace"} {
 		if idx := actionIndex(items, otherPage); idx >= 0 {
 			t.Errorf("`;` on tasks page must not show other-page action %q (index %d)", otherPage, idx)
 		}
 	}
-	if scr := h.screen(); !strings.Contains(scr, "THIS NOUN") {
-		t.Errorf("`;` overlay must label the THIS NOUN group:\n%s", scr)
+	if scr := h.screen(); !strings.Contains(scr, "This Record") || !strings.Contains(scr, "task") {
+		t.Errorf("`;` overlay must render the This Record header and focused record noun:\n%s", scr)
 	}
 
 	// Opt out of showing global actions in `;`.
@@ -67,11 +68,11 @@ func TestContextualActionsOrderNounPageGlobal(t *testing.T) {
 	}
 	h.a.reloadCache()
 	noGlobal := h.a.overlayActionsList(h.a.currentFacts())
-	if actionIndex(noGlobal, "task.cycle_status") < 0 || actionIndex(noGlobal, "task.hub_compose") < 0 {
-		t.Fatalf("with ui.actions_show_global=false, this noun and this page actions must remain")
+	if actionIndex(noGlobal, "task.cycle_status") < 0 || actionIndex(noGlobal, "record.set") < 0 || actionIndex(noGlobal, "task.hub_compose") < 0 {
+		t.Fatalf("with ui.actions_show_global=false, this record and this page actions must remain")
 	}
-	if idx := actionIndex(noGlobal, "record.set"); idx >= 0 {
-		t.Errorf("with ui.actions_show_global=false, global action record.set must be omitted (got %d)", idx)
+	if idx := actionIndex(noGlobal, "ui.inspector.toggle"); idx >= 0 {
+		t.Errorf("with ui.actions_show_global=false, global action ui.inspector.toggle must be omitted (got %d)", idx)
 	}
 
 	// Opt out of scope grouping in `;`: restores plain catalog order and drops scope labels.
@@ -79,7 +80,7 @@ func TestContextualActionsOrderNounPageGlobal(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.a.reloadCache()
-	if scr := h.screen(); strings.Contains(scr, "THIS NOUN") {
+	if scr := h.screen(); strings.Contains(scr, "THIS PAGE") {
 		t.Errorf("with ui.actions_group_by_scope=false, scope gutter must be hidden:\n%s", scr)
 	}
 	if _, err := h.st.SetProperty(context.Background(), domain.Ref{Kind: "setting", ID: "ui.actions_group_by_scope"}, "value", true); err != nil {
@@ -98,9 +99,10 @@ func TestContextualActionsOrderNounPageGlobal(t *testing.T) {
 	dotItems := h.a.overlayActionsList(h.a.currentFacts())
 	iDotNoun := actionIndex(dotItems, "pr.approve")
 	iDotPage := actionIndex(dotItems, "task.hub_compose")
-	iDotGlobal := actionIndex(dotItems, "record.set")
-	if !(iDotNoun >= 0 && iDotNoun < iDotPage && iDotPage < iDotGlobal) {
-		t.Fatalf("`;` on focused PR dot must order pr noun -> tasks page -> global; got pr=%d page=%d global=%d", iDotNoun, iDotPage, iDotGlobal)
+	iDotRecord := actionIndex(dotItems, "record.set")
+	iDotGlobal := actionIndex(dotItems, "ui.inspector.toggle")
+	if !(iDotNoun >= 0 && iDotNoun < iDotRecord && iDotRecord < iDotPage && iDotPage < iDotGlobal) {
+		t.Fatalf("`;` on focused PR dot must order pr noun -> any record -> tasks page -> global; got pr=%d record=%d page=%d global=%d", iDotNoun, iDotRecord, iDotPage, iDotGlobal)
 	}
 }
 
@@ -114,10 +116,11 @@ func TestContextualActionsOrderFocusedNounBeforeParentsThenPageThenGlobal(t *tes
 	iPane := actionIndex(items, "pane.send")
 	iTask := actionIndex(items, "task.cycle_status")
 	iPage := actionIndex(items, "feed.expand_all")
-	iGlobal := actionIndex(items, "record.set")
-	if !(iTurn >= 0 && iTurn < iPane && iPane < iTask && iTask < iPage && iPage < iGlobal) {
-		t.Fatalf("`;` on a turn must order turn -> parent pane -> grandparent task -> feed page -> global; got turn=%d pane=%d task=%d page=%d global=%d",
-			iTurn, iPane, iTask, iPage, iGlobal)
+	iRecord := actionIndex(items, "record.set")
+	iGlobal := actionIndex(items, "ui.inspector.toggle")
+	if !(iTurn >= 0 && iTurn < iRecord && iRecord < iPane && iPane < iTask && iTask < iPage && iPage < iGlobal) {
+		t.Fatalf("`;` on a turn must order turn -> any record -> parent pane -> grandparent task -> feed page -> global; got turn=%d record=%d pane=%d task=%d page=%d global=%d",
+			iTurn, iRecord, iPane, iTask, iPage, iGlobal)
 	}
 	if idx := actionIndex(items, "task.hub_compose"); idx >= 0 {
 		t.Errorf("`;` on feed page must not offer tasks-page action task.hub_compose (index %d)", idx)
@@ -175,18 +178,13 @@ func TestLiveBindingOverridesFlowThroughAllSurfaces(t *testing.T) {
 	}
 	h.press("esc", "esc")
 
-	// Verify `:` Command Palette uses ContextChain (this noun -> this page -> global -> other)
-	// AND shows live configured keys while preserving 100% catalog parity.
+	// Verify `:` Command Palette defaults to flat, non-contextual global catalog parity
+	// while still showing live configured keys.
 	h.press(":")
 	palEntries := h.a.overlayActionItems(h.a.currentFacts())
 	palSpecs := h.a.overlayActionsList(h.a.currentFacts())
-	iNoun := actionIndex(palSpecs, "task.cycle_status")
-	iPage := actionIndex(palSpecs, "task.hub_compose")
-	iGlobal := actionIndex(palSpecs, "record.set")
-	iOther := actionIndex(palSpecs, "pr.approve")
-	if !(iNoun >= 0 && iNoun < iPage && iPage < iGlobal && iGlobal < iOther) {
-		t.Fatalf("`:` palette must order this noun -> this page -> global -> other; got noun=%d page=%d global=%d other=%d",
-			iNoun, iPage, iGlobal, iOther)
+	if actionIndex(palSpecs, "task.cycle_status") < 0 || actionIndex(palSpecs, "pr.approve") < 0 || actionIndex(palSpecs, "record.set") < 0 {
+		t.Fatalf("flat `:` palette must include every catalog action")
 	}
 	if e, ok := findEntry(palEntries, "task.cycle_status"); !ok || e.key != "g z" {
 		t.Fatalf("`:` palette must show live rebound key 'g z', got %+v", e)
@@ -194,12 +192,32 @@ func TestLiveBindingOverridesFlowThroughAllSurfaces(t *testing.T) {
 	if e, ok := findEntry(palEntries, "record.toggle_star"); !ok || e.key != "" {
 		t.Fatalf("`:` palette must show empty key for disabled record.toggle_star, got %+v", e)
 	}
-	if scr := h.screen(); !strings.Contains(scr, "THIS NOUN") || !strings.Contains(scr, "g z") {
-		t.Errorf("`:` palette screen must render THIS NOUN gutter and live key 'g z':\n%s", scr)
+	if scr := h.screen(); strings.Contains(scr, "THIS PAGE") || !strings.Contains(scr, "Command Palette") {
+		t.Errorf("flat `:` palette must not group by contextual scope:\n%s", scr)
 	}
+
+	// Opt in to contextual Command Palette (ui.palette_contextual=true):
+	// restores ContextChain order (this record -> this page -> global -> other).
+	if _, err := h.st.SetProperty(context.Background(), domain.Ref{Kind: "setting", ID: "ui.palette_contextual"}, "value", true); err != nil {
+		t.Fatal(err)
+	}
+	h.a.reloadCache()
+	ctxSpecs := h.a.overlayActionsList(h.a.currentFacts())
+	iNoun := actionIndex(ctxSpecs, "task.cycle_status")
+	iPage := actionIndex(ctxSpecs, "task.hub_compose")
+	iGlobal := actionIndex(ctxSpecs, "ui.inspector.toggle")
+	iOther := actionIndex(ctxSpecs, "pr.approve")
+	if !(iNoun >= 0 && iNoun < iPage && iPage < iGlobal && iGlobal < iOther) {
+		t.Fatalf("contextual `:` palette must order this record -> this page -> global -> other; got noun=%d page=%d global=%d other=%d",
+			iNoun, iPage, iGlobal, iOther)
+	}
+	if _, err := h.st.SetProperty(context.Background(), domain.Ref{Kind: "setting", ID: "ui.palette_contextual"}, "value", false); err != nil {
+		t.Fatal(err)
+	}
+	h.a.reloadCache()
 	h.press("esc", "esc")
 
-	// Verify `?` Help uses ContextChain (THIS NOUN -> THIS PAGE -> GLOBAL -> OTHER),
+	// Verify `?` Help uses ContextChain (THIS RECORD -> THIS PAGE -> GLOBAL -> OTHER),
 	// includes page-local keys under THIS PAGE, and shows live keys.
 	h.press("?")
 	help := h.a.helpEntries(h.a.currentFacts())
@@ -229,8 +247,8 @@ func TestLiveBindingOverridesFlowThroughAllSurfaces(t *testing.T) {
 	if !seenNoun || !seenPage || !seenGlobal || !seenRebound {
 		t.Fatalf("`?` help missing expected entries: noun=%v page=%v global=%v rebound=%v", seenNoun, seenPage, seenGlobal, seenRebound)
 	}
-	if scr := h.screen(); !strings.Contains(scr, "THIS NOUN") {
-		t.Errorf("`?` help screen must render THIS NOUN scope gutter:\n%s", scr)
+	if scr := h.screen(); !strings.Contains(scr, "This Record") || !strings.Contains(scr, "Dots owner") {
+		t.Errorf("`?` help screen must name the focused record in the gutter:\n%s", scr)
 	}
 	h.press("esc")
 
@@ -262,7 +280,7 @@ func TestSectionEntriesGroupedByActionPrefix(t *testing.T) {
 		seen := map[string]bool{}
 		prev := ""
 		for _, id := range ids {
-			p := actionPrefix(id)
+			p := keymap.ActionPrefix(id)
 			if p != prev {
 				if seen[p] {
 					t.Fatalf("%s: prefix %q is split across non-contiguous runs (at %s)", label, p, id)
@@ -319,8 +337,8 @@ func TestFilteringPreservesScopeAndPrefixOrderInPlace(t *testing.T) {
 	h := newDotsUI(t)
 	h.on(pageTasks, dotsOwner)
 
-	// Filtering `;` with a broad query must keep THIS NOUN -> THIS PAGE -> GLOBAL intact
-	// (no score-based interleaving of GLOBAL and THIS NOUN) and keep prefixes contiguous.
+	// Filtering `;` with a broad query must keep THIS RECORD -> THIS PAGE -> GLOBAL intact
+	// (no score-based interleaving of GLOBAL and THIS RECORD) and keep prefixes contiguous.
 	h.press(";")
 	h.text("t")
 	entries := h.a.overlayActionItems(h.a.currentFacts())
@@ -335,7 +353,7 @@ func TestFilteringPreservesScopeAndPrefixOrderInPlace(t *testing.T) {
 			t.Fatalf("filtered `;` broke ContextChain order at %s: scope %d after %d", e.spec.ID, e.scope, lastScope)
 		}
 		lastScope = e.scope
-		p := actionPrefix(e.spec.ID)
+		p := keymap.ActionPrefix(e.spec.ID)
 		if seenPrefixByScope[e.scope] == nil {
 			seenPrefixByScope[e.scope] = map[string]bool{}
 		}
@@ -349,7 +367,7 @@ func TestFilteringPreservesScopeAndPrefixOrderInPlace(t *testing.T) {
 	}
 	h.press("esc", "esc")
 
-	// Filtering `:` with a broad query must also preserve THIS NOUN -> THIS PAGE -> GLOBAL -> OTHER.
+	// Filtering `:` with a broad query must also preserve THIS RECORD -> THIS PAGE -> GLOBAL -> OTHER.
 	h.press(":")
 	h.text("a")
 	palEntries := h.a.overlayActionItems(h.a.currentFacts())

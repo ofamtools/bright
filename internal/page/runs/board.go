@@ -3,6 +3,7 @@ package runs
 import (
 	"cmp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -23,35 +24,57 @@ const (
 
 var sections = []section{needsYou, atWork, today, canStart, earlier}
 
-// line is one row of the list: a run, a pipeline to start, what several runs worked for, or
-// the row that opens the earlier ones.
+// line is one row of the list: a run, a pipeline to start, what several runs worked for,
+// an individual expanded step under a run/pipeline, or the row that opens the earlier ones.
 type line struct {
-	in     section
-	run    *run
-	pipe   *pipe
-	bundle *bundle
-	set    bool // it stands for all runs that made something ready for the bundle
-	deep   int  // 0, or how far it is inside the bundle
-	ends   bool // the last one so deep
-	over   bool // something less deep comes below it
+	in      section
+	run     *run
+	pipe    *pipe
+	bundle  *bundle
+	set     bool   // it stands for all runs that made something ready for the bundle
+	deep    int    // 0, or how far it is inside the bundle/run
+	ends    bool   // the last one so deep
+	bars    string // the lines of the rows around it that go on below
+	hasStep bool   // true when this row is an individual step inside an expanded run or pipeline
+	stepIdx int    // 0-based step index when hasStep is true
 }
 
 func (l line) section() section { return l.in }
+func (l line) ofStep() (int, bool) {
+	if !l.hasStep {
+		return 0, false
+	}
+	return l.stepIdx, true
+}
+func (l line) stepOwnerRun() (run, bool) {
+	if !l.hasStep || l.run == nil {
+		return run{}, false
+	}
+	return *l.run, true
+}
+func (l line) stepOwnerPipe() (pipe, bool) {
+	if !l.hasStep || l.pipe == nil {
+		return pipe{}, false
+	}
+	return *l.pipe, true
+}
 func (l line) ofRun() (run, bool) {
-	if l.run == nil {
+	if l.run == nil || l.hasStep {
 		return run{}, false
 	}
 	return *l.run, true
 }
 func (l line) ofPipe() (pipe, bool) {
-	if l.pipe == nil {
+	if l.pipe == nil || l.hasStep {
 		return pipe{}, false
 	}
 	return *l.pipe, true
 }
 
 // ofBundle is the bundle that the row itself is, and not what is in it.
-func (l line) ofBundle() (*bundle, bool) { return l.bundle, l.bundle != nil && l.deep == 0 }
+func (l line) ofBundle() (*bundle, bool) {
+	return l.bundle, l.bundle != nil && l.deep == 0 && !l.hasStep
+}
 
 // within is the bundle that the row is or belongs to, or nil.
 func (l line) within() *bundle { return l.bundle }
@@ -60,21 +83,52 @@ func (l line) isSet() bool     { return l.set }
 
 // arms are the lines of the tree in front of the row.
 func (l line) arms() string {
-	arm := "├─"
 	if l.ends {
-		arm = "└─"
+		return l.bars + "└─"
 	}
+	return l.bars + "├─"
+}
+
+// below is what stands in front of the arms of the rows inside this one: a bar for each row
+// around them that has another one after it.
+func (l line) below() string {
 	switch {
-	case l.deep < 2:
-		return arm
-	case l.over:
-		return "│  " + arm
+	case l.deep == 0:
+		return ""
+	case l.ends:
+		return l.bars + "   "
 	}
-	return "   " + arm
+	return l.bars + "│  "
+}
+
+// stepLines is a row for each step of the run or the pipeline that this row is.
+func (l line) stepLines() []line {
+	n := 0
+	if r, ok := l.ofRun(); ok {
+		n = len(r.parts())
+	} else if target, ok := l.ofPipe(); ok {
+		n = len(target.steps())
+	}
+	out := make([]line, n)
+	for i := range out {
+		out[i] = line{
+			in: l.in, run: l.run, pipe: l.pipe, bundle: l.bundle,
+			deep: l.deep + 1, ends: i == n-1, bars: l.below(), hasStep: true, stepIdx: i,
+		}
+	}
+	return out
 }
 
 // parent is the row that this one is folded into, or "".
 func (l line) parent() string {
+	if l.hasStep {
+		if l.run != nil {
+			return "run:" + l.run.id()
+		}
+		if l.pipe != nil {
+			return "pipeline:" + l.pipe.id()
+		}
+	}
 	switch {
 	case l.deep == 0:
 		return ""
@@ -85,6 +139,9 @@ func (l line) parent() string {
 }
 
 func (l line) id() string {
+	if l.hasStep {
+		return l.parent() + ":step:" + strconv.Itoa(l.stepIdx)
+	}
 	switch {
 	case l.set:
 		return l.bundle.setID()
@@ -298,11 +355,20 @@ func (b *board) sort(s page.Snapshot, open map[string]bool) {
 				continue
 			}
 		}
+		show := func(row line) {
+			b.list = append(b.list, row)
+			if open[row.id()] {
+				b.list = append(b.list, row.stepLines()...)
+			}
+		}
 		for _, l := range in[where] {
 			if g, ok := l.ofBundle(); ok {
-				b.list = append(append(b.list, l), g.innerLines(where, open)...)
-			} else {
 				b.list = append(b.list, l)
+				for _, inner := range g.innerLines(where, open) {
+					show(inner)
+				}
+			} else {
+				show(l)
 			}
 		}
 	}

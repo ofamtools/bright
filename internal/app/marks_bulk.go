@@ -19,27 +19,21 @@ func (l *library) markedSet() *domain.MarkSet {
 	if l.store == nil {
 		return domain.NewMarkSet()
 	}
-	recs, err := l.store.List(context.Background(), domain.Query{
-		Filters: map[string]string{"marked": "true"},
-	})
+	recs, err := l.store.List(context.Background(), domain.Query{Filters: map[string]string{"marked": "true"}})
 	if err != nil {
 		return domain.NewMarkSet()
 	}
 	return domain.MarkSetFromRecords(recs)
 }
 
-// markedCount returns the number of currently marked records across all nouns.
-func (l *library) markedCount() int {
-	return l.markedSet().Count()
-}
-
-// markedBadge returns a compact status badge when records are marked, or "" when none.
-func (l *library) markedBadge() string {
-	n := l.markedCount()
-	if n <= 0 {
+// markedBadge says in the bottom bar how many records are marked, or "" when none are.
+// It asks the cache, never the store: it is drawn with every frame.
+func (u *uiState) markedBadge() string {
+	n := u.cache.markedRecords()
+	if n == 0 || !u.bulkMarksEnabled() {
 		return ""
 	}
-	return fmt.Sprintf("✓ %d marked", n)
+	return fmt.Sprintf("✓ %d marked · g B bulk · g X clear", n)
 }
 
 // toggleFocusedMark toggles `marked` on the currently focused record across any noun.

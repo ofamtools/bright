@@ -21,7 +21,10 @@ type Line struct {
 	text   string
 	fg     vt.Color
 	attr   vt.Attr
-	md     *view.MarkdownLine // a line of the answer
+	badge  string   // distinct speaker pill drawn before text (e.g. " You ", " Agent ")
+	pillBG vt.Color // background fill for speaker badge pill
+	indent int      // left indentation for prompt/response body lines
+	md     *view.MarkdownLine
 	dim    bool
 	marked bool
 	bright []bool
@@ -47,44 +50,49 @@ type Look struct {
 	Style  view.MarkdownStyle // how the answer is laid out
 }
 
-// Body lays out one exchange: who said it, its topics, the text, and the answer as Markdown.
+const bodyIndent = 2
+
+// Body lays out one exchange: who said it, its topics, the prompt as Markdown, and the answer as Markdown.
 func Body(ex Exchange, look Look, w int, pal render.Palette) []Line {
-	who, col := "You", pal.Cyan
+	label, col := "You", pal.Cyan
 	if ex.From() != "" {
-		who, col = "Not you: "+ex.From(), pal.Violet
+		label, col = "Not you: "+ex.From(), pal.Violet
 	}
-	who += agoText(ex.Turn().CreatedAt, look.Now)
+	meta := agoText(ex.Turn().CreatedAt, look.Now)
 	if look.Where != "" {
-		who += "  ·  in " + look.Where
+		meta += "  ·  in " + look.Where
 	}
-	out := []Line{{text: who, fg: col, attr: vt.AttrBold}}
+	out := []Line{{badge: " " + label + " ", pillBG: col, text: meta, fg: pal.Muted}}
 	if chips := look.chips(ex.Turn().ID, w, pal); len(chips) > 0 {
 		out = append(out, Line{chips: chips})
 	}
+	out = append(out, Line{})
 	parts, about := look.Topics.About(ex.Turn().ID, look.Chosen)
 	about = about && look.Chosen != ""
 	text, answer := domain.SaidText(ex.Turn()), strings.TrimSpace(domain.TurnText(ex.Turn(), "response"))
-	out = append(out, said(text, about && !lost(text, answer, parts), parts, w, pal)...)
+	bodyW := max(12, w-bodyIndent)
+	out = append(out, look.said(text, about && !lost(text, answer, parts), parts, bodyW, pal)...)
 	out = append(out, Line{})
 	status := ex.Turn().StringProp("status")
-	head := "Agent"
+	agentMeta := ""
 	switch {
 	case status == "working" || status == "running":
-		head += "  ·  still working"
+		agentMeta = "  ·  still working"
 	case answer == "":
-		head += "  ·  no answer recorded"
+		agentMeta = "  ·  no answer recorded"
 	}
-	out = append(out, Line{text: head, fg: pal.Emerald, attr: vt.AttrBold})
+	out = append(out, Line{badge: " Agent ", pillBG: pal.Emerald, text: agentMeta, fg: pal.Muted})
 	if earlier := ex.Turn().StringProp(domain.EarlierRepliesProp); earlier != "" {
-		out = append(out, Line{text: earlier, fg: pal.Muted})
+		out = append(out, Line{text: earlier, fg: pal.Muted, indent: bodyIndent})
 	}
 	if answer != "" {
-		out = append(out, look.answered(answer, about, parts, w, pal)...)
+		out = append(out, Line{})
+		out = append(out, look.answered(answer, about, parts, bodyW, pal)...)
 	}
 	if note := ex.Turn().StringProp(domain.TextNoteProp); note != "" {
 		out = append(out, Line{})
-		for _, line := range render.Wrap("("+note+")", w) {
-			out = append(out, Line{text: line, fg: pal.Muted})
+		for _, line := range render.Wrap("("+note+")", bodyW) {
+			out = append(out, Line{text: line, fg: pal.Muted, indent: bodyIndent})
 		}
 	}
 	return out
@@ -168,10 +176,19 @@ func lost(text, answer string, parts []domain.TopicPart) bool {
 	return len(parts) > 0 && len(spansOf(answer, "response", parts)) == 0
 }
 
-// said is the text of the owner. With a chosen topic, only the words about it are bright.
-func said(text string, about bool, parts []domain.TopicPart, w int, pal render.Palette) []Line {
+// said is the text of the owner, rendered with Markdown components when not split by per-word
+// topic highlighting. With a chosen topic, only the words about it are bright.
+func (look Look) said(text string, about bool, parts []domain.TopicPart, w int, pal render.Palette) []Line {
 	spans := spansOf(text, "prompt", parts)
 	whole := !about || len(spans) == 0
+	if whole {
+		var out []Line
+		for _, line := range view.Written(look.Style, look.Pills, text, w, pal, pal.Text) {
+			marked := about && strings.TrimSpace(line.Text) != ""
+			out = append(out, Line{text: line.Text, md: &line, marked: marked, indent: bodyIndent})
+		}
+		return out
+	}
 	var on []bool // for each letter that is no space
 	for i, r := range text {
 		if !unicode.IsSpace(r) {
@@ -181,20 +198,18 @@ func said(text string, about bool, parts []domain.TopicPart, w int, pal render.P
 	var out []Line
 	at := 0
 	for _, wrapped := range render.Wrap(text, w) {
-		marked := about && whole && wrapped != ""
+		marked := false
 		var bright []bool
-		if !whole {
-			last := false
-			for _, r := range wrapped {
-				if !unicode.IsSpace(r) && at < len(on) {
-					last = on[at]
-					at++
-				}
-				bright = append(bright, last)
-				marked = marked || last
+		last := false
+		for _, r := range wrapped {
+			if !unicode.IsSpace(r) && at < len(on) {
+				last = on[at]
+				at++
 			}
+			bright = append(bright, last)
+			marked = marked || last
 		}
-		out = append(out, Line{text: wrapped, fg: pal.Text, dim: !whole, bright: bright, marked: marked})
+		out = append(out, Line{text: wrapped, fg: pal.Text, dim: true, bright: bright, marked: marked, indent: bodyIndent})
 	}
 	return out
 }
@@ -205,7 +220,7 @@ func (look Look) answered(text string, about bool, parts []domain.TopicPart, w i
 	draw := func(text string, dim, marked bool) []Line {
 		var out []Line
 		for _, line := range view.Written(look.Style, look.Pills, text, w, pal, pal.Text) {
-			out = append(out, Line{text: line.Text, md: &line, dim: dim, marked: marked && strings.TrimSpace(line.Text) != ""})
+			out = append(out, Line{text: line.Text, md: &line, dim: dim, marked: marked && strings.TrimSpace(line.Text) != "", indent: bodyIndent})
 		}
 		return out
 	}
@@ -262,40 +277,47 @@ func paragraphs(text string, spans []span) []span {
 	return out
 }
 
-// Draw paints the line at x. The bar of a marked line stands left of it.
+// Draw paints the line at x. The bar of a marked line stands immediately left of its text.
 func (l Line) Draw(scr *render.Screen, x, y, w int, mark vt.Color, pal render.Palette) {
+	drawX := x + l.indent
+	drawW := max(0, w-l.indent)
 	if l.marked {
-		scr.SetCell(x-1, y, vt.Cell{Rune: '▎', FG: mark, BG: pal.Bg, Width: 1})
+		scr.SetCell(drawX-1, y, vt.Cell{Rune: '▎', FG: mark, BG: pal.Bg, Width: 1})
 	}
 	switch {
+	case l.badge != "":
+		end := scr.DrawText(drawX, y, drawW, l.badge, pal.Bg, l.pillBG, vt.AttrBold)
+		if l.text != "" && end < drawX+drawW {
+			scr.DrawText(end, y, drawX+drawW-end, l.text, l.fg, pal.Bg, l.attr)
+		}
 	case l.chips != nil:
-		at := x
+		at := drawX
 		for _, c := range l.chips {
 			attr := vt.Attr(0)
 			if c.bold {
 				attr = vt.AttrBold
 			}
-			at = scr.DrawText(at, y, x+w-at, c.text, c.fg, pal.Bg, attr) + 3
+			at = scr.DrawText(at, y, drawX+drawW-at, c.text, c.fg, pal.Bg, attr) + 3
 		}
 	case l.md != nil:
-		l.md.Draw(scr, x, y, w, pal.Bg, pal)
+		l.md.Draw(scr, drawX, y, drawW, pal.Bg, pal)
 		if l.dim {
-			for i := range w {
-				cell := scr.CellAt(x+i, y)
+			for i := range drawW {
+				cell := scr.CellAt(drawX+i, y)
 				cell.FG = pal.Muted
-				scr.SetCell(x+i, y, cell)
+				scr.SetCell(drawX+i, y, cell)
 			}
 		}
 	case l.dim:
-		at := x
+		at := drawX
 		for i, r := range []rune(l.text) {
 			fg := pal.Muted
 			if l.bright[i] {
 				fg = l.fg
 			}
-			at = scr.DrawText(at, y, x+w-at, string(r), fg, pal.Bg, l.attr)
+			at = scr.DrawText(at, y, drawX+drawW-at, string(r), fg, pal.Bg, l.attr)
 		}
 	default:
-		scr.DrawText(x, y, w, l.text, l.fg, pal.Bg, l.attr)
+		scr.DrawText(drawX, y, drawW, l.text, l.fg, pal.Bg, l.attr)
 	}
 }

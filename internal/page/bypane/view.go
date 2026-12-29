@@ -96,7 +96,7 @@ func badgeLineCount(badges []badge, w int) int {
 type fact struct{ label, text string }
 
 func (d detail) facts(most int) []fact {
-	out := slices.DeleteFunc([]fact{{"Branch", d.branch}, {"Note", d.note}, {"Now", d.now}}, func(f fact) bool { return f.text == "" })
+	out := slices.DeleteFunc([]fact{{"Agent", d.agent}, {"Folder", d.folder}, {"Branch", d.branch}, {"Note", d.note}, {"Now", d.now}}, func(f fact) bool { return f.text == "" })
 	return out[:min(len(out), most)]
 }
 

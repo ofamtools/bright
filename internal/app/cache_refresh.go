@@ -38,13 +38,14 @@ func (a *App) refreshCacheIfNeeded() {
 	in := listInputs{
 		search: text, mode: mode, tag: a.ui.activeTag(), project: project,
 		archived: a.ui.settingBool("ui.show_archived", false), replies: replies, repliesHarnesses: repliesHarnesses,
+		keepUnassigned: a.ui.settingBool("ui.project_filter_keep_unassigned", true),
 	}
 	c.showing(a.search.listSearch(), project, themed) // the setting for the mode may be another one now
 	stale := c.staleLists(in, changed, texts, a.lib.dataVersion())
 	c.loadProjects(stale)
 	c.indexProjects(&a.projectIdx, stale, a.lib.dataVersion(), &a.taskIndex)
 	a.turnTexts.joinAll(replies, repliesHarnesses)
-	belongs := c.belongTo(project, func(r domain.Record) bool { return a.projectIdx.belongsTo(r, project) })
+	belongs := c.belongTo(project, func(r domain.Record) bool { return a.projectIdx.belongsTo(r, project, in.keepsUnassigned()) })
 	c.loadLists(stale, belongs, a.turnTexts.shown)
 	c.loadTracks(stale)
 	a.found.forget()
@@ -152,6 +153,8 @@ type listInputs struct {
 	archived         bool
 	replies          bool   // all replies of a turn joined
 	repliesHarnesses string // harnesses that always show all intermediate replies
+
+	keepUnassigned bool // a project also shows what is in no project
 }
 
 // sameLists compares all but what is only for turns.
@@ -163,9 +166,10 @@ func (in listInputs) sameLists(other listInputs) bool {
 func (in listInputs) sameTurns(other listInputs) bool {
 	return in.replies == other.replies && in.repliesHarnesses == other.repliesHarnesses
 }
-func (in listInputs) searching() bool    { return in.search != "" }
-func (in listInputs) inProject() bool    { return in.project != "" }
-func (in listInputs) withArchived() bool { return in.archived }
+func (in listInputs) searching() bool       { return in.search != "" }
+func (in listInputs) inProject() bool       { return in.project != "" }
+func (in listInputs) withArchived() bool    { return in.archived }
+func (in listInputs) keepsUnassigned() bool { return in.keepUnassigned }
 
 // filtered is whether a list of tasks can be another than the whole tree.
 func (in listInputs) filtered() bool {
@@ -256,14 +260,16 @@ func (c *dataCache) readStore(ctx context.Context, st *store.Store) store.Change
 	c.dotRels = c.stored.Relations()
 	if changed.Whole() {
 		records := c.stored.List(domain.Query{})
-		c.dotRecords = make(map[domain.Ref]domain.Record, len(records))
+		c.dotRecords, c.marked = make(map[domain.Ref]domain.Record, len(records)), domain.MarkedAmong(records...)
 		for _, rec := range records {
 			c.dotRecords[rec.Ref()] = rec
 		}
 	}
 	for _, ref := range changed.Records() {
+		c.marked -= domain.MarkedAmong(c.dotRecords[ref])
 		if rec, ok := c.stored.Record(ref); ok && !rec.BoolProp("archived") {
 			c.dotRecords[ref] = rec
+			c.marked += domain.MarkedAmong(rec)
 		} else {
 			delete(c.dotRecords, ref)
 		}

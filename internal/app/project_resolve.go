@@ -196,14 +196,14 @@ func (x *projectIndex) mark(rec domain.Record, pal render.Palette) page.ProjectM
 	return m
 }
 
-func (x *projectIndex) belongsTo(rec domain.Record, projectID string) bool {
+// belongsTo is whether rec is in the project. With keepUnassigned, what is in no project is too.
+func (x *projectIndex) belongsTo(rec domain.Record, projectID string, keepUnassigned bool) bool {
 	if projectID == "" {
 		return true
 	}
-	for _, p := range domain.ResolveProjects(rec, x.lookup()) {
-		if p.ID == projectID {
-			return true
-		}
+	projects := domain.ResolveProjects(rec, x.lookup())
+	if len(projects) == 0 {
+		return keepUnassigned && domain.RecordHasNoProject(rec, nil)
 	}
-	return false
+	return slices.ContainsFunc(projects, func(p domain.Record) bool { return p.ID == projectID })
 }

@@ -1,5 +1,12 @@
 {
   "settings": {
+    "signals.capture_code_files": {
+      "category": "signals",
+      "description": "Capture source code and build file paths mentioned in agent panes and hooks into the store. Off (default): skip code files and rely on Git for code changes while continuing to capture Markdown, PDF, and image documents.",
+      "title": "Capture Source Code Files",
+      "value": false,
+      "valueType": "bool"
+    },
     "signals.separate_code_files": {
       "category": "signals",
       "description": "Classify captured source code and build files under the code_file noun instead of document. Off: capture code files as documents.",

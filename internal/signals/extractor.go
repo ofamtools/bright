@@ -174,15 +174,27 @@ func (e *Extractor) pinPromptArtifactsEnabled(ctx context.Context) bool {
 	return e.boolSetting(ctx, SettingPinPromptArtifacts, true)
 }
 
+// captureCodeFilesEnabled reads `setting:signals.capture_code_files` (default false).
+func (e *Extractor) captureCodeFilesEnabled(ctx context.Context) bool {
+	return e.boolSetting(ctx, domain.CodeFileCaptureSetting, false)
+}
+
 // separateCodeFilesEnabled reads `setting:signals.separate_code_files` (default true).
 func (e *Extractor) separateCodeFilesEnabled(ctx context.Context) bool {
 	return e.boolSetting(ctx, domain.CodeFileSeparateNounSetting, true)
 }
 
-// fileKindForPath classifies a captured file path as either code_file or document.
+// fileKindForPath classifies a captured file path as code_file, document, or skipped ("", "")
+// when it is a source code/build file and `signals.capture_code_files` is disabled.
 func (e *Extractor) fileKindForPath(ctx context.Context, path, format string) (kind, idPrefix string) {
-	if e.separateCodeFilesEnabled(ctx) && (domain.IsCodeFilePath(path) || domain.IsCodeFormat(format)) {
-		return domain.CodeFileKind, "code"
+	if domain.IsCodeFilePath(path) || domain.IsCodeFormat(format) {
+		if !e.captureCodeFilesEnabled(ctx) {
+			return "", ""
+		}
+		if e.separateCodeFilesEnabled(ctx) {
+			return domain.CodeFileKind, "code"
+		}
+		return "document", "doc"
 	}
 	return "document", "doc"
 }
@@ -320,6 +332,9 @@ func (e *Extractor) scan(ctx context.Context, paneID, taskID, text string, opts 
 	}
 	for _, d := range docs {
 		kind, idPrefix := e.fileKindForPath(ctx, d.Path, d.Format)
+		if kind == "" {
+			continue
+		}
 		props := map[string]any{
 			"title":  d.Title,
 			"path":   d.Path,

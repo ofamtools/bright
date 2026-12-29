@@ -74,20 +74,6 @@ func whoTone(kind string, you bool) string {
 func (p *Page) wide() bool         { return p.lastW >= wideW }
 func (p *Page) isTall(l line) bool { return !p.wide() && l.id() != string(earlier) && l.depth() == 0 }
 
-func (p *Page) unfoldedCount(l line) int {
-	if !p.open[l.id()] {
-		return 0
-	}
-	if r, ok := l.ofRun(); ok {
-		return len(r.parts())
-	}
-	if l.within() != nil {
-		return 0
-	}
-	target, _ := l.ofPipe()
-	return len(target.steps())
-}
-
 func columns(w int, grouped bool) (name, pipe, bar int) {
 	switch {
 	case w < wideW-4 && grouped:
@@ -212,7 +198,7 @@ func (p *Page) readList(s page.Snapshot) declarative.Reading {
 
 	lines := make([]declarative.Line, len(rows))
 	for i, l := range rows {
-		row, tall, unfolded := l, p.isTall(l), p.unfoldedCount(l)
+		row, tall := l, p.isTall(l)
 		h := 1
 		if tall {
 			h = 2
@@ -220,7 +206,7 @@ func (p *Page) readList(s page.Snapshot) declarative.Reading {
 		rec, marked := lineRecord(row)
 		lines[i] = declarative.Line{
 			Key: row.id(), Section: string(row.section()), Heading: row.section() != earlier,
-			Height: h + unfolded, Record: rec,
+			Height: h, Record: rec,
 			Values: func() []value.Field {
 				more := fmt.Sprint(p.data.count(row.section()))
 				if row.section() == today && p.data.grouped() {
@@ -228,7 +214,10 @@ func (p *Page) readList(s page.Snapshot) declarative.Reading {
 				}
 				base := []value.Field{
 					text("secMore", more), flag("marked", marked), flag("starred", rec.BoolProp("starred")),
-					flag("tall", tall), flag("hasUnfolded", unfolded > 0), text("unfoldedPad", padLines(unfolded)),
+					flag("tall", tall),
+				}
+				if idx, ok := row.ofStep(); ok {
+					return append(base, p.stepRowValues(row, idx, treeNameCol, s)...)
 				}
 				if row.depth() > 0 {
 					return append(base, p.insideValues(row, treeNameCol)...)
@@ -332,18 +321,60 @@ func (p *Page) insideValues(l line, treeNameCol int) []value.Field {
 	return []value.Field{
 		text("kind", "inside"), text("arm", arms), toned("sign", sign, signTone),
 		text("name", runewidth.Truncate(name+fold, max(4, treeNameCol-render.StringWidth(arms)-3), "…")),
-		text("doer", doer), text("what", what), text("long", fmt.Sprintf("%8s", took(ran))),
+		toned("doer", doer, "violet"), text("what", what), text("long", fmt.Sprintf("%8s", took(ran))),
 	}
+}
+
+func (p *Page) stepRowValues(l line, idx, treeNameCol int, s page.Snapshot) []value.Field {
+	arms := l.arms()
+	nameW := max(4, treeNameCol-render.StringWidth(arms)-3)
+	if r, ok := l.stepOwnerRun(); ok && idx >= 0 && idx < len(r.parts()) {
+		part := r.parts()[idx]
+		sign, signTone := r.stepLookTone(part)
+		doer := r.whoDoes(idx)
+		return []value.Field{
+			text("kind", "inside"), text("arm", arms), toned("sign", sign, signTone),
+			text("name", runewidth.Truncate(stepName(part.Name), nameW, "…")),
+			toned("doer", doer, whoTone(part.Kind, doer == "you")),
+			text("what", r.came(idx)), text("long", fmt.Sprintf("%8s", took(r.ranFor(idx)))),
+		}
+	}
+	if target, ok := l.stepOwnerPipe(); ok && idx >= 0 && idx < len(target.steps()) {
+		st := target.steps()[idx]
+		what := oneLine(readable(cmp.Or(st.Prompt, st.Command), ""))
+		switch kind := kindOf(st.Kind); {
+		case kind == kindBright:
+			what = brightDoes(st.Action, st.Args, s)
+		case kind == kindGate && asksOwner(st.Expect):
+			what = "waits until you say that it is good"
+		case kind == kindGate:
+			what = "looks for “" + st.Expect + "”"
+		}
+		doer := who(st.Kind, st.Harness, st.Expect)
+		return []value.Field{
+			text("kind", "inside"), text("arm", arms), toned("sign", "○", "muted"),
+			text("name", runewidth.Truncate(stepName(st.Name), nameW, "…")),
+			toned("doer", doer, whoTone(st.Kind, asksOwner(st.Expect))),
+			text("what", what), text("long", ""),
+		}
+	}
+	return []value.Field{text("kind", "inside"), text("arm", arms), text("name", "")}
 }
 
 func lineRecord(l line) (domain.Record, bool) {
 	if r, ok := l.ofRun(); ok {
 		return r.record(), true
 	}
+	if r, ok := l.stepOwnerRun(); ok {
+		return r.record(), true
+	}
 	if g, ok := l.ofBundle(); ok {
 		return g.meta().Record, true
 	}
 	if target, ok := l.ofPipe(); ok {
+		return target.record(), true
+	}
+	if target, ok := l.stepOwnerPipe(); ok {
 		return target.record(), true
 	}
 	return domain.Record{}, false
@@ -377,6 +408,9 @@ func rowOf(l line, b board) rowView {
 }
 
 func (p *Page) listHint(l line) string {
+	if _, ok := l.ofStep(); ok {
+		return "enter inspect step · space close steps · h parent · / find"
+	}
 	fold := "space its steps"
 	if p.open[l.id()] {
 		fold = "space close"
@@ -421,69 +455,4 @@ func (p *Page) listHint(l line) string {
 		return "enter change it · " + fold + " · r start it · n new · d put away · / find"
 	}
 	return "enter show or fold them"
-}
-
-func (p *Page) drawUnfolded(at declarative.Place) {
-	rows := p.data.rows()
-	if at.Line < 0 || at.Line >= len(rows) {
-		return
-	}
-	p.unfoldedOf = at.Line
-	indent := 4 + 3*rows[at.Line].depth()
-	sub := at.Canvas
-	sub.Area = render.Rect{X: at.Rect.X + indent, Y: at.Rect.Y, W: max(1, at.Rect.W-indent), H: at.Rect.H}
-	p.treeHost.Do(page.Settle{W: sub.Area.W, H: sub.Area.H}, at.Snapshot)
-	p.treeHost.Draw(sub, at.Snapshot)
-}
-
-func (p *Page) readTreeRows(s page.Snapshot) declarative.Reading {
-	rows := p.data.rows()
-	if p.unfoldedOf < 0 || p.unfoldedOf >= len(rows) {
-		return declarative.Reading{}
-	}
-	l := rows[p.unfoldedOf]
-	w, _ := p.treeHost.Size()
-	nameCol := min(34, max(10, (w-20)*2/5)) + 5
-	r, isRun := l.ofRun()
-	target, _ := l.ofPipe()
-	n := p.unfoldedCount(l)
-	lines := make([]declarative.Line, n)
-	for i := range n {
-		idx, arm := i, "├─"
-		if idx == n-1 {
-			arm = "└─"
-		}
-		lines[i] = declarative.Line{
-			Key: fmt.Sprintf("u-%d", idx),
-			Values: func() []value.Field {
-				if isRun {
-					sign, signTone := r.stepLookTone(r.parts()[idx])
-					doer := r.whoDoes(idx)
-					return []value.Field{
-						{Name: "treeNameCol", Value: value.IntOf(nameCol)}, text("arm", arm), toned("sign", sign, signTone),
-						text("name", runewidth.Truncate(stepName(r.parts()[idx].Name), max(4, nameCol-5), "…")),
-						toned("doer", doer, whoTone(r.parts()[idx].Kind, doer == "you")),
-						text("what", r.came(idx)), text("long", fmt.Sprintf("%8s", took(r.ranFor(idx)))),
-					}
-				}
-				st := target.steps()[idx]
-				what := oneLine(readable(cmp.Or(st.Prompt, st.Command), ""))
-				switch kind := kindOf(st.Kind); {
-				case kind == kindBright:
-					what = brightDoes(st.Action, st.Args, s)
-				case kind == kindGate && asksOwner(st.Expect):
-					what = "waits until you say that it is good"
-				case kind == kindGate:
-					what = "looks for “" + st.Expect + "”"
-				}
-				doer := who(st.Kind, st.Harness, st.Expect)
-				return []value.Field{
-					{Name: "treeNameCol", Value: value.IntOf(nameCol)}, text("arm", arm), toned("sign", "○", "muted"),
-					text("name", runewidth.Truncate(stepName(st.Name), max(4, nameCol-5), "…")),
-					toned("doer", doer, whoTone(st.Kind, asksOwner(st.Expect))), text("what", what), text("long", ""),
-				}
-			},
-		}
-	}
-	return declarative.Reading{Lines: lines}
 }

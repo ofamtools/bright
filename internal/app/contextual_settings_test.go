@@ -639,4 +639,21 @@ func TestShiftSpaceInsertsSpaceInInsertMode(t *testing.T) {
 	if got != "DO NOT start" {
 		t.Fatalf("typed filter = %q, want %q", got, "DO NOT start")
 	}
+	// Programmatic shift+space with Rune==0 must also insert a literal space.
+	h.a.HandleKeyForTest(keymap.Key{Name: "shift+space"})
+	h.a.HandleKeyForTest(keymap.Key{Name: "x", Rune: 'x'})
+	got, _, _ = h.a.typedFilter()
+	if got != "DO NOT start x" {
+		t.Fatalf("typed filter after empty-rune shift+space = %q, want %q", got, "DO NOT start x")
+	}
+
+	a, _, _ := newReplyRig(t, 140, 42)
+	showAt(t, a, pageFeed, "turn-7")
+	press(a, "r")
+	for _, k := range []keymap.Key{{Name: "a", Rune: 'a'}, {Name: "shift+space"}, {Name: "b", Rune: 'b'}} {
+		a.HandleKeyForTest(k)
+	}
+	if got := a.reply.Text(); got != "a b" {
+		t.Fatalf("reply text = %q, want %q", got, "a b")
+	}
 }

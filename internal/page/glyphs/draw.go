@@ -56,16 +56,18 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	cols := max(1, p.cols)
 	cellW := max(10, iw/cols)
 
+	totalRows := max(1, (len(items)+cols-1)/cols)
 	if len(items) == 0 {
+		totalRows = 0
 		sc.DrawTruncated(x+1, y, iw-2, "No matching glyphs. Press c to type a custom symbol or tab to switch category.", pal.Muted, pal.Surface, vt.AttrItalic)
 	} else {
 		for r := 0; r < gridRows; r++ {
 			rowIdx := p.topRow + r
-			if rowIdx*cols >= len(items) {
+			if rowIdx >= totalRows {
 				break
 			}
 			for col := 0; col < cols; col++ {
-				idx := rowIdx*cols + col
+				idx := col*totalRows + rowIdx
 				if idx >= len(items) {
 					break
 				}
@@ -74,7 +76,6 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		}
 	}
 
-	totalRows := (len(items) + cols - 1) / cols
 	sc.DrawScrollBadge(x+iw, box.Y+1, p.topRow, min(gridRows, max(0, totalRows-p.topRow)), totalRows, pal, pal.Surface)
 
 	if previewH > 0 {

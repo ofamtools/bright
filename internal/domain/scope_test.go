@@ -245,3 +245,43 @@ func TestScopeTagMatchAnyAndAll(t *testing.T) {
 		t.Errorf("DefaultTagViewTitle = %q, want %q", got, "#ui + #api + #tasks +1")
 	}
 }
+
+func TestScopeMatchesWithUnassigned(t *testing.T) {
+	mine := ScopeSpec{ID: "s", Active: true, ProjectIDs: []string{"p1"}}
+	with := func(change func(*ScopeSpec)) ScopeSpec {
+		sc := mine
+		change(&sc)
+		return sc
+	}
+	free := Record{Kind: "task", ID: "free", Props: map[string]any{"title": "Free"}}
+	for _, tc := range []struct {
+		name   string
+		scope  ScopeSpec
+		rec    Record
+		linked []string
+		keep   bool
+		want   bool
+	}{
+		{"no project", mine, free, nil, true, true},
+		{"no project, opted out", mine, free, nil, false, false},
+		{"linked to this project", mine, free, []string{"p1"}, false, true},
+		{"linked to another project", mine, free, []string{"p2"}, true, false},
+		{"another project by property", mine, Record{Kind: "task", ID: "t", Props: map[string]any{"projectId": "p2"}}, nil, true, false},
+		{"another project itself", mine, Record{Kind: "project", ID: "p2"}, nil, true, false},
+		{"scope with a task", with(func(s *ScopeSpec) { s.TaskIDs = []string{"t1"} }), free, nil, true, false},
+		{"scope with a pane", with(func(s *ScopeSpec) { s.SidePaneIDs = []string{"x"} }), free, nil, true, false},
+		{"scope with a tag", with(func(s *ScopeSpec) { s.Tags = []string{"ui"} }), free, nil, true, false},
+		{"query that matches", with(func(s *ScopeSpec) { s.FilterQuery = "free" }), free, nil, true, true},
+		{"query that does not", with(func(s *ScopeSpec) { s.FilterQuery = "else" }), free, nil, true, false},
+	} {
+		if got := ScopeMatchesWithUnassigned(tc.scope, tc.rec, tc.linked, nil, tc.keep); got != tc.want {
+			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+	if ScopeIsProjectOnly(ScopeSpec{ID: "s", Active: true}) {
+		t.Error("a scope without projects is not a project filter")
+	}
+	if RecordHasNoProject(Record{Kind: "project", ID: "p"}, nil) || !RecordHasNoProject(free, []string{" "}) {
+		t.Error("a project is never unassigned, and an empty link is no project")
+	}
+}

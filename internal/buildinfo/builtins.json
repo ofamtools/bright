@@ -1,4 +1,4 @@
-{"version":"v0.3.216",
+{"version":"v0.3.218",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -510,6 +510,7 @@
 ,{"id":"setup.links_folder","title":"Shortcuts: Folder","value":"~/hub/ai/cli"}
 ,{"id":"setup.links_tag","title":"Shortcuts: Tag","value":"hub-ai"}
 ,{"id":"shell.default_output_mode","title":"Default Shell Output Mode","value":"interactive"}
+,{"id":"signals.capture_code_files","title":"Capture Source Code Files","value":false}
 ,{"id":"signals.coalesce_continuations","title":"Coalesce Rapid Signal Continuations","value":true}
 ,{"id":"signals.coalesce_seconds","title":"Seconds in Which an Edit Updates a Capture","value":15}
 ,{"id":"signals.content_hash_dedup","title":"Content-Hash Deduplication","value":true}
@@ -565,6 +566,7 @@
 ,{"id":"ui.brand_icon","title":"Brand Lantern Icon","value":"auto"}
 ,{"id":"ui.bulk_marks_enabled","title":"Enable Universal Bulk Marks","value":true}
 ,{"id":"ui.by_pane_all_lanes","title":"All Lanes in By Pane","value":true}
+,{"id":"ui.by_pane_full_info","title":"By Pane Full Pane Info","value":true}
 ,{"id":"ui.by_pane_page","title":"By Pane Page","value":true}
 ,{"id":"ui.by_pane_stable_panes","title":"Stable Panes Section in By Pane","value":true}
 ,{"id":"ui.by_pane_standard_page","title":"By Pane at Position 2 in Navigation","value":true}
@@ -643,6 +645,7 @@
 ,{"id":"ui.motion_cross_borders","title":"Motions Cross Borders","value":true}
 ,{"id":"ui.mouse","title":"Mouse Support (Click & Scroll)","value":true}
 ,{"id":"ui.multiline_compact_fields","title":"Compact Multi-Line Text Fields","value":true}
+,{"id":"ui.nested_nav_brand","title":"Brand Badge on Nested Left Navs","value":true}
 ,{"id":"ui.nested_pane_nav","title":"Nested Pane Navigation","value":true}
 ,{"id":"ui.nested_pane_nav_dual_rail","title":"Dual Rail In Nested Pane Nav","value":false}
 ,{"id":"ui.noise_page","title":"Noise Page","value":true}
@@ -658,6 +661,7 @@
 ,{"id":"ui.page_tabs_max","title":"Tabs for the Pages of Agents: How Many","value":3}
 ,{"id":"ui.page_tabs_new","title":"Tabs for the Pages of Agents","value":true}
 ,{"id":"ui.pages_opened","title":"New Pages of Bright That You Opened","value":""}
+,{"id":"ui.palette_contextual","title":"Contextual Command Palette Grouping","value":false}
 ,{"id":"ui.pane_noise_free_artifacts","title":"Noise-Free: Show Artifacts","value":false}
 ,{"id":"ui.pane_noise_free_default","title":"Noise-Free Pane View Default","value":false}
 ,{"id":"ui.pane_noise_free_input_rows","title":"Noise-Free: Terminal Rows While Attached","value":8}
@@ -680,6 +684,7 @@
 ,{"id":"ui.pipelines_page","title":"New Pipelines Page","value":true}
 ,{"id":"ui.pipelines_tabs","title":"Order of the Pipelines Tabs","value":"pipelines, helpers"}
 ,{"id":"ui.project_colors","title":"Project Colors on Panes & Tasks","value":true}
+,{"id":"ui.project_filter_keep_unassigned","title":"Keep Unassigned Items Under Project Filter","value":true}
 ,{"id":"ui.project_review_page","title":"Project Show & Review Page","value":true}
 ,{"id":"ui.project_theme","title":"Apply Active Project Theme","value":true}
 ,{"id":"ui.prompt_launch_picker","title":"Prompt Launch Profile/Project/Cwd Picker","value":true}

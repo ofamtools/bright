@@ -552,3 +552,25 @@ func TestAStillPageKeepsItsPicture(t *testing.T) {
 		}
 	}
 }
+
+func TestByPaneOverviewShowsFullPaneMetadataAndOptOut(t *testing.T) {
+	d := shop()
+	ask := d.live[2].Props // pane-ask needs the owner, so the page opens on it
+	ask["harness"], ask["model"] = "antigravity", "gemini-neon"
+	ask["cwd"], ask["parentId"] = "/Users/tester/proj/mabuchii", "pane-boss"
+	p := open(d, 132, 44)
+	got := strings.Join(frame(p, d, 132, 44), "\n")
+	for _, want := range []string{"Agent", "antigravity", "gemini-neon", "3 turns", "parent: orchestrator", "Folder", "mabuchii"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("full pane info missing %q in:\n%s", want, got)
+		}
+	}
+	d.disable(FullPaneInfoSetting)
+	p.builtAt = time.Time{} // past the pause between two sorts
+	off := strings.Join(frame(p, d, 132, 44), "\n")
+	for _, gone := range []string{"gemini-neon", "parent: orchestrator", "Folder"} {
+		if strings.Contains(off, gone) {
+			t.Errorf("opt-out %s=false still shows %q:\n%s", FullPaneInfoSetting, gone, off)
+		}
+	}
+}

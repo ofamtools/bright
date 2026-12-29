@@ -13,20 +13,13 @@ import (
 	"ofam.dev/mabuchii/internal/page"
 )
 
-func actionPrefix(id string) string {
-	if p, _, ok := strings.Cut(id, "."); ok && p != "" {
-		return p
-	}
-	return id
-}
-
 func sortHelpGroup(rows []helpBindingItem, byMode bool) {
 	sort.SliceStable(rows, func(i, j int) bool {
 		bi, bj := rows[i].binding, rows[j].binding
 		if byMode && bi.Mode != bj.Mode {
 			return bi.Mode < bj.Mode
 		}
-		pi, pj := actionPrefix(bi.Action), actionPrefix(bj.Action)
+		pi, pj := keymap.ActionPrefix(bi.Action), keymap.ActionPrefix(bj.Action)
 		if pi != pj {
 			return pi < pj
 		}
@@ -43,7 +36,7 @@ func sortHelpGroup(rows []helpBindingItem, byMode bool) {
 
 func sortBindingsByPrefix(rows []keymap.Binding) {
 	sort.SliceStable(rows, func(i, j int) bool {
-		pi, pj := actionPrefix(rows[i].Action), actionPrefix(rows[j].Action)
+		pi, pj := keymap.ActionPrefix(rows[i].Action), keymap.ActionPrefix(rows[j].Action)
 		if pi != pj {
 			return pi < pj
 		}
@@ -133,136 +126,39 @@ func (a *App) overlayActionItems(facts domain.Facts) []overlayActionItem {
 	showGlobal := a.ui.settingBool("ui.actions_show_global", true)
 	showRelated := a.ui.settingBool("ui.actions_show_related", true)
 	groupByScope := a.ui.settingBool("ui.actions_group_by_scope", true)
+	paletteContextual := a.ui.settingBool("ui.palette_contextual", false)
 
-	if !groupByScope {
-		if !isActions {
-			raw := make([]overlayActionItem, len(allSpecs))
-			for i, sp := range allSpecs {
-				raw[i] = overlayActionItem{spec: sp, scope: keymap.ScopeOther, key: liveKeys[sp.ID]}
-			}
-			return filterActionEntriesWithMode(raw, a.search.filterModeFor("*"), query)
+	// Command Palette (`:`) defaults to a flat, non-contextual global catalog list
+	// so every command is searchable and runnable regardless of focus/page.
+	if !isActions && (!groupByScope || !paletteContextual) {
+		raw := make([]overlayActionItem, len(allSpecs))
+		for i, sp := range allSpecs {
+			raw[i] = overlayActionItem{spec: sp, scope: keymap.ScopeOther, key: liveKeys[sp.ID]}
 		}
-		var parentFlat []string
-		if showRelated {
-			for _, pm := range parentModes {
-				parentFlat = append(parentFlat, pm...)
-			}
-		}
-		var raw []overlayActionItem
-		for _, sp := range allSpecs {
-			if slices.Contains(ownModes, sp.Mode) {
-				raw = append(raw, overlayActionItem{spec: sp, scope: keymap.ScopeNoun, key: liveKeys[sp.ID]})
-			} else if showRelated && slices.Contains(parentFlat, sp.Mode) {
-				raw = append(raw, overlayActionItem{spec: sp, scope: keymap.ScopeRelated, key: liveKeys[sp.ID]})
-			} else if sp.Mode == "normal" {
-				if keymap.IsPageScopedWhen(sp.When) {
-					if keymap.EvalWhen(sp.When, evalFacts) {
-						raw = append(raw, overlayActionItem{spec: sp, scope: keymap.ScopePage, key: liveKeys[sp.ID]})
-					}
-				} else if showGlobal {
-					raw = append(raw, overlayActionItem{spec: sp, scope: keymap.ScopeGlobal, key: liveKeys[sp.ID]})
-				}
-			}
-		}
+		sort.SliceStable(raw, func(i, j int) bool {
+			return raw[i].spec.ID < raw[j].spec.ID
+		})
 		return filterActionEntriesWithMode(raw, a.search.filterModeFor("*"), query)
 	}
 
-	type ranked struct {
-		item    overlayActionItem
-		subrank int
-		bound   bool
+	if !showRelated {
+		parentModes = nil
 	}
-	var candidates []ranked
-	for _, sp := range allSpecs {
-		liveKey := liveKeys[sp.ID]
-		bound := liveKey != ""
-
-		if idx := slices.Index(ownModes, sp.Mode); idx >= 0 {
-			candidates = append(candidates, ranked{
-				item:    overlayActionItem{spec: sp, scope: keymap.ScopeNoun, key: liveKey},
-				subrank: idx,
-				bound:   bound,
-			})
-			continue
-		}
-		if showRelated {
-			if idx := slices.IndexFunc(parentModes, func(pm []string) bool { return slices.Contains(pm, sp.Mode) }); idx >= 0 {
-				candidates = append(candidates, ranked{
-					item:    overlayActionItem{spec: sp, scope: keymap.ScopeRelated, key: liveKey},
-					subrank: idx,
-					bound:   bound,
-				})
-				continue
-			}
-		}
-		if sp.Mode == "normal" && (sp.When == "" || keymap.EvalWhen(sp.When, evalFacts)) {
-			if keymap.IsPageScopedWhen(sp.When) {
-				candidates = append(candidates, ranked{
-					item:  overlayActionItem{spec: sp, scope: keymap.ScopePage, key: liveKey},
-					bound: bound,
-				})
-				continue
-			}
-			if !isActions || showGlobal {
-				candidates = append(candidates, ranked{
-					item:  overlayActionItem{spec: sp, scope: keymap.ScopeGlobal, key: liveKey},
-					bound: bound,
-				})
-				continue
-			}
-		}
-		if !isActions {
-			// Command Palette (`:`) preserves 100% catalog parity under OTHER.
-			candidates = append(candidates, ranked{
-				item:  overlayActionItem{spec: sp, scope: keymap.ScopeOther, key: liveKey},
-				bound: bound,
-			})
-		}
+	rows := keymap.ActionContext{
+		Facts: evalFacts, OwnModes: ownModes, ParentModes: parentModes,
+		Global: showGlobal || !isActions, Others: !isActions, Unguarded: !groupByScope,
+	}.Place(allSpecs, liveKeys)
+	if groupByScope {
+		keymap.SortPlaced(rows)
 	}
-
-	type groupKey struct {
-		scope   keymap.Scope
-		subrank int
-		prefix  string
+	items := make([]overlayActionItem, len(rows))
+	for i, r := range rows {
+		items[i] = overlayActionItem{spec: r.Spec, scope: r.Scope, key: r.Key}
 	}
-	prefixHasBound := map[groupKey]bool{}
-	for _, c := range candidates {
-		if c.bound {
-			prefixHasBound[groupKey{scope: c.item.scope, subrank: c.subrank, prefix: actionPrefix(c.item.spec.ID)}] = true
-		}
+	if !groupByScope {
+		return filterActionEntriesWithMode(items, a.search.filterModeFor("*"), query)
 	}
-
-	sort.SliceStable(candidates, func(i, j int) bool {
-		if candidates[i].item.scope != candidates[j].item.scope {
-			return candidates[i].item.scope < candidates[j].item.scope
-		}
-		if candidates[i].subrank != candidates[j].subrank {
-			return candidates[i].subrank < candidates[j].subrank
-		}
-		pi, pj := actionPrefix(candidates[i].item.spec.ID), actionPrefix(candidates[j].item.spec.ID)
-		if pi != pj {
-			bi := prefixHasBound[groupKey{scope: candidates[i].item.scope, subrank: candidates[i].subrank, prefix: pi}]
-			bj := prefixHasBound[groupKey{scope: candidates[j].item.scope, subrank: candidates[j].subrank, prefix: pj}]
-			if bi != bj {
-				return bi
-			}
-			return pi < pj
-		}
-		if candidates[i].bound != candidates[j].bound {
-			return candidates[i].bound
-		}
-		mi, mj := candidates[i].item.spec.ID == "ui.motion", candidates[j].item.spec.ID == "ui.motion"
-		if mi != mj {
-			return !mi
-		}
-		return candidates[i].item.spec.ID < candidates[j].item.spec.ID
-	})
-
-	ordered := make([]overlayActionItem, len(candidates))
-	for i, c := range candidates {
-		ordered[i] = c.item
-	}
-	return filterActionEntriesInPlace(ordered, a.search.filterModeFor("*"), query)
+	return filterActionEntriesInPlace(items, a.search.filterModeFor("*"), query)
 }
 
 func (a *App) overlayActionsList(facts domain.Facts) []catalog.ActionSpec {

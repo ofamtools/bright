@@ -238,6 +238,9 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 		}
 		format := docFormat(clean)
 		kind, idPrefix := e.fileKindForPath(ctx, clean, format)
+		if kind == "" {
+			continue
+		}
 		props := map[string]any{
 			"title":  filepath.Base(clean),
 			"path":   clean,
@@ -411,9 +414,14 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 			if strings.TrimSpace(art.Body) == "" && (art.Path != "" || format != "" || art.Title != "") {
 				checkPath := cmp.Or(strings.TrimSpace(art.Path), strings.TrimSpace(art.Title))
 				kind, _ = e.fileKindForPath(ctx, checkPath, format)
+				if kind == "" {
+					continue
+				}
 			} else {
 				kind = "document"
 			}
+		} else if kind == domain.CodeFileKind && !e.captureCodeFilesEnabled(ctx) {
+			continue
 		}
 		val := cmp.Or(strings.TrimSpace(art.Path), strings.TrimSpace(art.URL), strings.TrimSpace(art.Title))
 		if val == "" {

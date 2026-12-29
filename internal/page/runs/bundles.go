@@ -223,10 +223,11 @@ func (g *bundle) innerLines(where section, open map[string]bool) []line {
 	}
 	var out []line
 	if set := g.begun(); len(set) > 1 && g.whole() {
-		out = append(out, line{in: where, bundle: g, set: true, deep: 1})
+		ready := line{in: where, bundle: g, set: true, deep: 1, ends: len(g.more) == 0}
+		out = append(out, ready)
 		for i := range set {
 			if open[g.setID()] {
-				out = append(out, line{in: where, bundle: g, run: &set[i], deep: 2, ends: i == len(set)-1, over: len(g.more) > 0})
+				out = append(out, line{in: where, bundle: g, run: &set[i], deep: 2, ends: i == len(set)-1, bars: ready.below()})
 			}
 		}
 	} else {

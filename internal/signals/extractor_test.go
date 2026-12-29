@@ -129,6 +129,7 @@ func TestCoalescingRapidFilePathPRAndQuestionTyping(t *testing.T) {
 	ctx := context.Background()
 	st := openTestStore(t)
 	_, _ = st.Patch(ctx, domain.Ref{Kind: "setting", ID: domain.ScreenQuestionsSetting}, map[string]any{"value": true})
+	_, _ = st.Upsert(ctx, "setting", domain.CodeFileCaptureSetting, map[string]any{"value": true})
 
 	now := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
 	ext := NewExtractor(st)
@@ -358,6 +359,7 @@ func TestCleanTerminalCaptureStripsANSIAndChrome(t *testing.T) {
 func TestHookPayloadParsingAndIngestion(t *testing.T) {
 	ctx := context.Background()
 	st := openTestStore(t)
+	_, _ = st.Upsert(ctx, "setting", domain.CodeFileCaptureSetting, map[string]any{"value": true})
 
 	proj, _ := st.Create(ctx, "project", "proj-h", map[string]any{"title": "Hook Project"})
 	tk, _ := st.Create(ctx, "task", "task-h", map[string]any{"title": "Hook Task", "projectId": proj.ID})

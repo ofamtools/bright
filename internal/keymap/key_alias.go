@@ -26,6 +26,15 @@ func DecodeKeys(buf []byte) []Key        { return okey.DecodeKeys(buf) }
 func MouseClick(x, y int) Key            { return okey.MouseClick(x, y) }
 func MouseWheel(x, y int, up bool) Key   { return okey.MouseWheel(x, y, up) }
 func ParseKey(token string) (Key, error) { return okey.ParseKey(token) }
+
+// Typed is the key as typed text sees it: shift+space is a space, also when no letter came with it.
+func Typed(k Key) Key {
+	if k.Rune == 0 && k.Name == "shift+space" {
+		k.Rune = ' '
+	}
+	return k
+}
+
 func ParseKeySequence(tokens []string, text string) ([]Key, error) {
 	return okey.ParseKeySequence(tokens, text)
 }

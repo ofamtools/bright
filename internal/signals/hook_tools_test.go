@@ -228,6 +228,7 @@ func TestHookIgnoresAnAgentRunByTheAgent(t *testing.T) {
 func TestFilesOfOneHookStayApart(t *testing.T) {
 	p := newHookPane(t)
 	ctx := context.Background()
+	_, _ = p.st.Upsert(ctx, "setting", domain.CodeFileCaptureSetting, map[string]any{"value": true})
 	if _, err := p.st.Upsert(ctx, "pane", "p", map[string]any{"title": "Pane"}); err != nil {
 		t.Fatal(err)
 	}
@@ -251,6 +252,7 @@ func TestFilesOfOneHookStayApart(t *testing.T) {
 func TestTypingAPathFurtherKeepsWhatIsThere(t *testing.T) {
 	p := newHookPane(t)
 	ctx := context.Background()
+	_, _ = p.st.Upsert(ctx, "setting", domain.CodeFileCaptureSetting, map[string]any{"value": true})
 	note := domain.Ref{Kind: "note", ID: "n"}
 	if _, err := p.st.Create(ctx, note.Kind, note.ID, map[string]any{"title": "Note"}); err != nil {
 		t.Fatal(err)
