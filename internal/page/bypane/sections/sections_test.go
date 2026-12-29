@@ -142,3 +142,20 @@ func TestOpenBadgeAndPluralKind(t *testing.T) {
 		t.Fatalf("RowsForBadge(link) = %+v", rows)
 	}
 }
+
+// The setting takes the names that its description gives, although some kinds are singular.
+func TestDefaultBadgeAtTakesKindsAndTheirNames(t *testing.T) {
+	var badges []Badge
+	for _, kind := range []string{"questions", "topics", "files", "documents", "prs", "link", "page", "attachment", "file", "queue_entry"} {
+		badges = append(badges, Badge{kind: kind})
+	}
+	for name, want := range map[string]string{
+		"topics": "topics", "documents": "documents", "Document": "documents", "links": "link", "link": "link", "pages": "page",
+		"attachments": "attachment", "questions": "questions", "decisions": "questions", "PRs": "prs", "queue entries": "queue_entry",
+		"files": "files", "file": "file", "changed files": "files", "first": "questions", "": "questions", "videos": "questions",
+	} {
+		if got := badges[DefaultBadgeAt(badges, name)].Kind(); got != want {
+			t.Errorf("%q selects %q, want %q", name, got, want)
+		}
+	}
+}

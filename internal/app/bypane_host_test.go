@@ -7,19 +7,52 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page/bypane"
+	"ofam.dev/mabuchii/internal/page/bypane/sections"
 	"ofam.dev/mabuchii/internal/page/picker"
 )
 
-// The setting takes the By pane page out of the page picker and the pins. Its command opens
-// it either way, the hints name no key that the page takes, and enter on the questions badge
-// lands on the Decisions page, on that decision.
-func TestByPanePageItsSettingAndTheQuestionsBadge(t *testing.T) {
+// cartHub has one pane with an exchange, two documents and an open decision.
+func cartHub(t *testing.T) *hubUI {
+	t.Helper()
 	u := newHub(t, 132, 40)
 	u.mux.add("pane-a", "Alpha", "", "idle")
 	u.add("turn", "turn-1", map[string]any{"paneId": "pane-a", "prompt": "Make the cart.", "response": "The cart is made."})
 	u.add("document", "doc-1", map[string]any{"title": "Cart notes", "paneId": "pane-a"})
 	u.add("document", "doc-2", map[string]any{"title": "Cart plan", "paneId": "pane-a"})
 	u.add("question", "ques-1", map[string]any{"title": "Ship it today?", "status": "open", "direction": "from_agent", "paneId": "pane-a"})
+	return u
+}
+
+// By default a badge shows its records in the page: enter goes into them and opens no picker.
+func TestByPaneBadgesShowTheirRecordsInThePage(t *testing.T) {
+	u := cartHub(t)
+	if err := u.a.runAction("ui.page.by_pane", nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := u.screen(); !strings.Contains(got, "DECISIONS") || !strings.Contains(got, "Ship it today?") {
+		t.Fatalf("without topics the first badge shows its decision:\n%s", got)
+	}
+	// Up from the talk: past the decision to the badges, then to the documents and into them.
+	u.press("enter", "k", "k", "l", "enter")
+	if got := u.screen(); u.a.ui.page != pageByPane || u.childOpen() || !strings.Contains(got, "DOCUMENTS") || !strings.Contains(got, "Cart notes") || !strings.Contains(got, "Cart plan") {
+		t.Fatalf("l and enter show the two documents in the page: page %q, picker open %v\n%s", u.a.ui.page, u.childOpen(), got)
+	}
+	if f, _ := u.a.factsOf(pageByPane); f.Extra["stop"] != "docs" || f.Focused.Kind != "document" {
+		t.Fatalf("enter goes to the first document: facts %v, focused %v", f.Extra, f.Focused.Ref())
+	}
+	u.press("k", "h", "enter", "enter")
+	if u.a.ui.page != pageQuestions {
+		t.Fatalf("enter on the decision opened %q:\n%s", u.a.ui.page, u.screen())
+	}
+	u.wantFocused("question", "ques-1")
+}
+
+// The setting takes the By pane page out of the page picker and the pins. Its command opens
+// it either way, the hints name no key that the page takes, and with the inline badge section off
+// enter on the questions badge lands on the Decisions page, on that decision.
+func TestByPanePageItsSettingAndTheQuestionsBadge(t *testing.T) {
+	u := cartHub(t)
+	u.set("setting", sections.BadgeSectionSetting, "value", false)
 
 	for _, on := range []bool{false, true} {
 		u.set("setting", domain.ByPanePageSetting, "value", on)

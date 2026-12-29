@@ -193,11 +193,8 @@ func (p *Page) focusedBadge() (sections.Badge, int) {
 		}
 	}
 	if p.det.badgeSectionOn() {
-		if def := p.det.defaultBadgeKind(); def != "" && def != "first" {
-			if i := slices.IndexFunc(badges, func(b sections.Badge) bool { return b.Kind() == def }); i >= 0 {
-				return badges[i], i
-			}
-		}
+		i := sections.DefaultBadgeAt(badges, p.det.defaultBadgeKind())
+		return badges[i], i
 	}
 	return badges[0], 0
 }
@@ -211,7 +208,8 @@ func (p *Page) selectBadge(kind string) {
 	if p.more == moreDocs || p.more == chipMore {
 		p.more = ""
 	}
-	if p.det.badgeSectionOn() && kind != sections.TopicsBadgeKind && p.stacked() {
+	// Not stacked(): that asks for the selected badge, which is the new one by now.
+	if p.det.badgeSectionOn() && kind != sections.TopicsBadgeKind && p.det.asRows() {
 		p.topic = ""
 	}
 }

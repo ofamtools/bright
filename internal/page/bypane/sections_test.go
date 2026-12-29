@@ -262,3 +262,34 @@ func TestDocumentsAndLinksRowsNavigationExpandAndOptOut(t *testing.T) {
 		t.Fatalf("opt-out should still render TOPICS and CONVERSATION:\n%s", off)
 	}
 }
+
+// ui.by_pane_default_badge selects the badge that a pane starts on, by the names in its description.
+func TestDefaultBadgeSettingSelectsTheBadge(t *testing.T) {
+	for value, want := range map[string]string{"documents": "DOCUMENTS", "links": "LINKS", "pages": "PAGES", "first": "DECISIONS"} {
+		d := richSectionsShop()
+		d.add("setting", sections.DefaultBadgeSetting, 0, map[string]any{"value": value})
+		scr := strings.Join(frame(open(d, 150, 44), d, 150, 44), "\n")
+		if !strings.Contains(scr, want) || strings.Contains(scr, "TOPICS") {
+			t.Errorf("default badge %q should show %s:\n%s", value, want, scr)
+		}
+	}
+}
+
+// An open topic closes with its section, so the conversation is whole again and esc goes to the panes.
+func TestLeavingTheTopicsBadgeClosesTheOpenTopic(t *testing.T) {
+	d := richSectionsShop()
+	p := open(d, 150, 44)
+	all := len(p.shown())
+	p.Do(page.Command{Name: "topic", Arg: "topi-form"}, d)
+	if !p.stacked() || len(p.shown()) >= all {
+		t.Fatalf("the topic should be open: stacked %v, %d of %d exchanges", p.stacked(), len(p.shown()), all)
+	}
+	p.Do(page.Click{Kind: "badge", ID: "documents"}, d)
+	if f := p.Facts(d); p.topic != "" || f.Extra["chosen"] != "" || len(p.shown()) != all {
+		t.Fatalf("topic %q, chosen %q, %d of %d exchanges", p.topic, f.Extra["chosen"], len(p.shown()), all)
+	}
+	p.Do(page.Click{Kind: "badge", ID: sections.TopicsBadgeKind}, d)
+	if p.stacked() {
+		t.Fatal("the topic opened again with its badge")
+	}
+}
