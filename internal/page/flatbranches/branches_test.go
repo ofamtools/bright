@@ -23,9 +23,11 @@ type stubSnap struct {
 	starred map[domain.Ref]bool
 }
 
-func (s stubSnap) Now() time.Time                 { return s.now }
-func (s stubSnap) Search() string                 { return s.search }
-func (s stubSnap) Starred(rec domain.Record) bool { return s.starred[rec.Ref()] }
+func (s stubSnap) Now() time.Time                        { return s.now }
+func (s stubSnap) Search() string                        { return s.search }
+func (stubSnap) FilterMode(string) domain.FilterModeSpec { return domain.ResolveFilterMode(nil, "") }
+func (stubSnap) Flag(_ string, fallback bool) bool       { return fallback }
+func (s stubSnap) Starred(rec domain.Record) bool        { return s.starred[rec.Ref()] }
 func (s stubSnap) Record(ref domain.Ref) (domain.Record, bool) {
 	rec, ok := s.records[ref]
 	return rec, ok

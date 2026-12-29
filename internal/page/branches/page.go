@@ -180,6 +180,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		p.show(in)
 		p.refresh()
 		p.goBack()
+		p.focusBranch(in)
 		return nil
 	case page.Settle:
 		p.w, p.h, p.scrolloff = in.W, in.H, in.Scrolloff
@@ -260,12 +261,20 @@ func (p *Page) show(in page.ShowGraph) {
 		p.walk.SetGraph(in.Graph)
 		p.walk.SetOptions(options)
 	}
-	if in.FocusBranch != "" && in.FocusSeq != p.lastFocusSeq {
-		if p.walk.FocusBranch(in.FocusBranch) {
-			p.lastFocusSeq = in.FocusSeq
-		}
-	}
 	p.settle()
+}
+
+// focusBranch jumps to the branch that somebody asked for, once for each time they asked. It comes
+// after goBack, so that a fresh jump wins over the place from before an update.
+func (p *Page) focusBranch(in page.ShowGraph) {
+	if in.Graph == nil || in.FocusBranch == "" || in.FocusSeq == p.lastFocusSeq {
+		return
+	}
+	p.lastFocusSeq = in.FocusSeq
+	if p.walk.FocusBranch(in.FocusBranch) {
+		p.keptFile, p.keptDiff = "", false
+		p.refresh()
+	}
 }
 
 // refresh works out what is selected now. Another range starts at the top of the lists.
