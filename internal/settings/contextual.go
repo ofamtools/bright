@@ -38,6 +38,7 @@ var pagePrefixes = map[string][]string{
 	"flat_branches": {"ui.flat_branches_"},
 	"prs":           {"ui.prs_", "prs.", "gh."},
 	"noise":         {"ui.noise_", "noise.", "prs.", "gh."},
+	"usage":         {"ui.usage_", "usage."},
 }
 
 var pageCategories = map[string][]string{

@@ -68,7 +68,8 @@
             "lanes",
             "releases",
             "queues",
-            "audio"
+            "audio",
+            "usage"
           ]
         }
       ],

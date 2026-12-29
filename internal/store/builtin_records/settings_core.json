@@ -1194,6 +1194,9 @@
     "usage.providers_enabled": {
       "category": "agents",
       "description": "Comma-separated AI providers tracked by usage.refresh.",
+      "pages": [
+        "usage"
+      ],
       "title": "Tracked Usage Providers",
       "value": "google,anthropic,openai",
       "valueType": "string"

@@ -1,0 +1,24 @@
+{
+  "settings": {
+    "ui.usage_dashboard_page": {
+      "category": "navigation",
+      "description": "Show the Usage web dashboard page (KPI cards, provider quota progress bars, and full inspector) in the page picker and page pins. Off: only the command palette opens it.",
+      "pages": [
+        "usage"
+      ],
+      "title": "Usage Dashboard Page",
+      "value": true,
+      "valueType": "bool"
+    },
+    "usage.refresh_interval_minutes": {
+      "category": "agents",
+      "description": "How often the background daemon automatically refreshes cached provider_usage records in SQLite (in minutes). Set to 0 to disable periodic background auto-refresh.",
+      "pages": [
+        "usage"
+      ],
+      "title": "Usage Auto-Refresh Interval (Minutes)",
+      "value": 5,
+      "valueType": "int"
+    }
+  }
+}

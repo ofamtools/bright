@@ -94,6 +94,7 @@ func (d pageSnapshot) PageTargets() []page.PageTarget {
 		{ID: string(pageResult), Label: "Result", Icon: "≡", Color: "cyan"},
 		{ID: string(pageEditor), Label: "Editor", Icon: "✎", Color: "amber", Kinds: []string{"file"}},
 		{ID: string(pageAudio), Label: "Audio", Icon: "♪", Color: "emerald", Kinds: []string{"dictation"}},
+		{ID: string(pageUsage), Label: "Usage", Icon: "◔", Color: "cyan", Kinds: []string{"provider_usage"}},
 		{ID: string(pageData), Label: "Data", Icon: "▤", Color: "slate"},
 	}
 }

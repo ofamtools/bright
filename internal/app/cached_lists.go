@@ -70,7 +70,7 @@ const (
 )
 
 // unfilteredKinds are nouns that pages get as they are stored, whatever the filters.
-var unfilteredKinds = []string{"release", "release_part", "queue", "queue_entry", "repo", "dictation", "query", "ignore_rule", "page"}
+var unfilteredKinds = []string{"release", "release_part", "queue", "queue_entry", "repo", "dictation", "query", "ignore_rule", "page", "provider_usage"}
 
 // listKeys are all lists that a window holds.
 func listKeys() []cache.CacheKey {

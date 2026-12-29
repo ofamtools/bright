@@ -82,23 +82,30 @@ func (d *Dispatcher) handleUsageRefresh(ctx context.Context, args map[string]any
 	var exhausted []string
 
 	for _, prov := range targets {
-		collected := providerusage.CollectProviderUsage(ctx, prov, opts, activities[prov])
+		collected, props := providerusage.CollectEnriched(ctx, prov, opts, activities[prov])
 		recID := providerusage.ProviderRecordID(prov)
 
-		// Preserve existing user-edited accountLabel/plan if collector returned empty.
+		// Preserve existing user-edited accountLabel/plan/title if collector returned empty.
 		if existing, err := d.store.Get(ctx, domain.Ref{Kind: "provider_usage", ID: recID}); err == nil {
 			if collected.AccountLabel == "" {
-				collected.AccountLabel = strings.TrimSpace(existing.StringProp("accountLabel"))
+				if acc := strings.TrimSpace(existing.StringProp("accountLabel")); acc != "" {
+					collected.AccountLabel = acc
+					props["accountLabel"] = acc
+				}
 			}
 			if collected.Plan == "" {
-				collected.Plan = strings.TrimSpace(existing.StringProp("plan"))
+				if pl := strings.TrimSpace(existing.StringProp("plan")); pl != "" {
+					collected.Plan = pl
+					props["plan"] = pl
+				}
 			}
 			if existingTitle := strings.TrimSpace(existing.StringProp("title")); existingTitle != "" {
 				collected.Title = existingTitle
+				props["title"] = existingTitle
 			}
 		}
 
-		saved, err := d.store.Upsert(ctx, "provider_usage", recID, collected.ToProps())
+		saved, err := d.store.Upsert(ctx, "provider_usage", recID, props)
 		if err != nil {
 			return Result{}, err
 		}
@@ -117,10 +124,7 @@ func (d *Dispatcher) handleUsageRefresh(ctx context.Context, args map[string]any
 	for _, sp := range specs {
 		lines = append(lines, providerusage.FormatUsageSummaryLine(sp))
 	}
-	msg := strings.Join(lines, " · ")
-	if msg == "" {
-		msg = "No providers refreshed"
-	}
+	msg := providerusage.FormatRefreshMessage(specs, warnings, exhausted)
 	return Result{
 		ActionID: "usage.refresh",
 		Message:  msg,

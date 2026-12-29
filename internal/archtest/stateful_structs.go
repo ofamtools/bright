@@ -186,6 +186,7 @@ func StatefulStructs() map[string][]string {
 		"internal/page/result/ask.go":                {"ask"},
 		"internal/page/result/strip.go":              {"strip"},
 		"internal/page/system/system.go":             {"Page"},
+		"internal/page/usage/usage.go":               {"Page"},
 		"internal/app/system_host.go":                {"systemHost"},
 		"internal/page/audio/audio.go":               {"Page"},
 		"internal/page/audio/dictation.go":           {"DictationPage"},
