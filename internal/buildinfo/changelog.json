@@ -1,5 +1,68 @@
 [
 {
+  "version": "v0.3.240",
+  "date": "2026-12-29",
+  "summary": "Undo tree rebuilt on Compare's exact horizontal timeline branch graph",
+  "changes": [
+    {
+      "title": "Compare horizontal timeline graph for Undo tree",
+      "text": "Undo tree now reuses Compare's horizontal timeline graph engine with a time axis across the top, horizontal branch rails stacked vertically, orthogonal colored fork connectors, clickable dots, and automatic run folding.",
+      "look": "Open Undo tree and see the horizontal branch rails and time axis matching Compare."
+    },
+    {
+      "title": "Full Compare keyboard and mouse navigation",
+      "text": "Walk along time, hop across branches, jump between forks, flip direction, fold runs, pin ranges, and click dots directly on the Undo tree graph.",
+      "steps": [
+        {
+          "keys": "h / l",
+          "does": "Walk backward and forward along time"
+        },
+        {
+          "keys": "j / k",
+          "does": "Hop up and down across branches"
+        },
+        {
+          "keys": "w / b",
+          "does": "Jump between fork points and branch tips"
+        },
+        {
+          "keys": "~ / z / space",
+          "does": "Flip time direction, fold runs, or pin a dot"
+        }
+      ]
+    },
+    {
+      "title": "Two-column Node and Property Diff split",
+      "text": "Bottom split mirrors Compare with the selected node and clickable action pills on the left and live property diffs on the right.",
+      "steps": [
+        {
+          "keys": "enter",
+          "does": "Walk Here (Undo/Redo All) along the lowest common ancestor"
+        },
+        {
+          "keys": "x / a",
+          "does": "Cherry-undo or cherry-redo just the focused node"
+        },
+        {
+          "keys": "o",
+          "does": "Open the affected record"
+        }
+      ]
+    },
+    {
+      "title": "Manual Edits and Forks filter chips",
+      "text": "Filter out background daemon churn like lastRunAt, checkedAt, sweptDate, and captureSource while keeping forks and NOW connected.",
+      "steps": [
+        {
+          "keys": "f / F",
+          "does": "Cycle All, Manual Edits, and Forks (or click the header chips)"
+        }
+      ]
+    }
+  ]
+}
+,
+{
   "version": "v0.3.239",
   "date": "2026-12-29",
   "summary": "Direct n/d CRUD for all JSON fields (no fake add/remove rows), multi-select Tag Picker for tags, live Anthropic 47%/Fable quota from usage.json, and auto-target + single record picker for comment.add",
