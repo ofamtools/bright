@@ -230,6 +230,46 @@
       ]
     }
   },
+  "docs": {
+    "ID": "bypane.docs",
+    "Shape": "card",
+    "Sources": [{"Name": "rows", "From": "rows"}],
+    "Root": {
+      "use": "rows",
+      "args": {"tracks": [1, "*"]},
+      "children": [
+        {"use": "box", "args": {"pad": [0, 0, 0, 2]}, "children": [
+          {"use": "line", "args": {"gap": 3}, "children": [
+            {"use": "text", "args": {"text": "DOCUMENTS & LINKS", "tone": "cyan", "weight": "bold", "cut": true}},
+            {"use": "text", "args": {"prop": "docCount", "tone": "muted"}}
+          ]}
+        ]},
+        {"use": "list", "args": {"of": "rows"}, "children": [
+          {"use": "box", "each": "rows", "when": "!partial", "children": [
+            {"use": "grid", "when": "isMore", "args": {"tracks": [1, "*"], "hit": "doc"}, "children": [
+              {"use": "text", "args": {"text": {"sel && live": "▌"}, "tone": "focus", "cut": true}},
+              {"use": "box", "args": {"fill": {"sel && live": "focusBg"}, "pad": [0, 0, 0, 3]}, "children": [
+                {"use": "text", "args": {"prop": "moreText", "tone": "cyan", "cut": true}}
+              ]}
+            ]},
+            {"use": "grid", "when": "isDoc", "args": {"tracks": [1, "*"], "hit": "doc"}, "children": [
+              {"use": "text", "args": {"text": {"sel && live": "▌"}, "tone": "focus", "cut": true}},
+              {"use": "box", "args": {"fill": {"sel && live": "focusBg"}, "pad": [0, 0, 0, 1]}, "children": [
+                {"use": "grid", "args": {"tracks": [2, "*", "0/1@48", "0/20@48/28@80", 1, 4]}, "children": [
+                  {"use": "text", "args": {"prop": "glyph", "weight": "bold", "cut": true}},
+                  {"use": "text", "args": {"prop": "title"}},
+                  {"use": "box"},
+                  {"use": "text", "args": {"prop": "meta", "tone": "muted"}},
+                  {"use": "box"},
+                  {"use": "text", "args": {"prop": "age", "tone": "dim", "cut": true}}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]
+    }
+  },
   "topics": {
     "ID": "bypane.topics",
     "Shape": "card",

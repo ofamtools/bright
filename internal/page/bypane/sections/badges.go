@@ -1,0 +1,183 @@
+package sections
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/mattn/go-runewidth"
+
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+)
+
+// Badge is a top-strip button that opens or picks the records it counts.
+type Badge struct {
+	kind, label string
+	urgent      bool
+	recs        []domain.Record
+}
+
+func (b Badge) Kind() string             { return b.kind }
+func (b Badge) Label() string            { return b.label }
+func (b Badge) Urgent() bool             { return b.urgent }
+func (b Badge) Records() []domain.Record { return b.recs }
+
+// BadgeLineCount returns how many wrapped lines badges occupy inside width w.
+func BadgeLineCount(badges []Badge, w, gap int) int {
+	if len(badges) == 0 {
+		return 0
+	}
+	x, lines := 0, 1
+	for _, b := range badges {
+		bw := runewidth.StringWidth(b.label) + 2
+		if x > 0 && x+bw > w {
+			x, lines = 0, lines+1
+		}
+		x += bw + gap
+	}
+	return lines
+}
+
+var structuralKinds = map[string]bool{
+	"pane": true, "task": true, "lane": true, "turn": true, "topic": true, "project": true,
+	"worktree": true, "repo": true, "tag": true, "profile": true, "harness": true,
+	"setting": true, "mode": true, "binding": true, "theme": true, "noun": true, "view": true, "scope": true,
+}
+
+var extraKindOrder = []string{"link", "page", "snippet", "attachment", "command", "context", "file", "image", "video", "checklist"}
+
+// BuildBadges builds the top badge strip for one pane. When in.AllDotBadges is false,
+// only the 6 classic badges (questions, messages, files, documents, prs, services) are emitted.
+func BuildBadges(s page.Snapshot, in PaneInput) []Badge {
+	questions, documents, prs, services := in.Questions, in.Documents, in.PRs, in.Services
+	extras := map[string][]domain.Record{}
+	if in.AllDotBadges {
+		seen := map[domain.Ref]bool{}
+		questions, documents, prs, services = nil, nil, nil, nil
+		ingest := func(rec domain.Record) {
+			if rec.Kind == "" || rec.ID == "" || rec.BoolProp("archived") || seen[rec.Ref()] {
+				return
+			}
+			switch rec.Kind {
+			case "question", "decision":
+				if domain.NeedsAnswer(rec) {
+					seen[rec.Ref()], questions = true, append(questions, rec)
+				}
+			case "document":
+				if in.IncludeCode || !domain.ShouldFileAsCodeFile(rec) {
+					seen[rec.Ref()], documents = true, append(documents, rec)
+				}
+			case domain.CodeFileKind:
+				if in.IncludeCode {
+					seen[rec.Ref()], documents = true, append(documents, rec)
+				}
+			case "pr":
+				seen[rec.Ref()], prs = true, append(prs, rec)
+			case "service":
+				if cmp.Or(rec.StringProp("status"), "running") == "running" {
+					seen[rec.Ref()], services = true, append(services, rec)
+				}
+			default:
+				if !structuralKinds[rec.Kind] {
+					seen[rec.Ref()], extras[rec.Kind] = true, append(extras[rec.Kind], rec)
+				}
+			}
+		}
+		for _, list := range [][]domain.Record{in.Questions, in.Documents, in.PRs, in.Services} {
+			for _, rec := range list {
+				ingest(rec)
+			}
+		}
+		for _, kind := range CachedExtraKinds {
+			for _, rec := range in.ExtraByPane[kind][in.Pane.ID] {
+				ingest(rec)
+			}
+			if in.TaskID != "" {
+				for _, rec := range in.ExtraByTask[kind][in.TaskID] {
+					ingest(rec)
+				}
+			}
+		}
+		for _, rec := range relatedRecords(s, in) {
+			ingest(rec)
+		}
+	}
+
+	var badges []Badge
+	add := func(kind, label string, urgent bool, recs []domain.Record) {
+		if len(recs) > 0 {
+			badges = append(badges, Badge{kind: kind, label: label, urgent: urgent, recs: recs})
+		}
+	}
+	qLabel := Plural(len(questions), "decision")
+	if n := len(QuestionGroups(questions)); n > 1 {
+		qLabel += fmt.Sprintf(" in %d groups", n)
+	}
+	add("questions", qLabel, true, questions)
+	if in.Waiting > 0 {
+		add("messages", Plural(in.Waiting, "message")+" waiting", true, []domain.Record{in.Pane})
+	}
+	if in.Worktree.BoolProp("dirty") {
+		add("files", "changed files", false, []domain.Record{in.Worktree})
+	}
+	add("documents", Plural(len(documents), "document"), false, documents)
+	add("prs", Plural(len(prs), "PR"), false, prs)
+	add("services", Plural(len(services), "running service"), false, services)
+	if !in.AllDotBadges {
+		return badges
+	}
+
+	emitted := map[string]bool{}
+	for _, kind := range extraKindOrder {
+		if recs := extras[kind]; len(recs) > 0 {
+			add(kind, PluralKind(len(recs), kind), false, recs)
+			emitted[kind] = true
+		}
+	}
+	var restKinds []string
+	for kind := range extras {
+		if !emitted[kind] {
+			restKinds = append(restKinds, kind)
+		}
+	}
+	slices.Sort(restKinds)
+	for _, kind := range restKinds {
+		add(kind, PluralKind(len(extras[kind]), kind), false, extras[kind])
+	}
+	return badges
+}
+
+// OpenBadge returns the page effects for pressing Enter / double-clicking on a badge.
+func OpenBadge(b Badge, paneTitle, paneID string, now time.Time) []page.Effect {
+	recs := b.Records()
+	switch {
+	case b.Kind() == "questions":
+		groups := QuestionGroups(recs)
+		if len(groups) == 1 {
+			return []page.Effect{page.Follow{Record: recs[0]}}
+		}
+		pick := page.Pick{Title: b.Label() + " of " + paneTitle, Hint: "enter opens that group in Decisions", Arg: "question"}
+		for _, g := range groups {
+			pick.Choices = append(pick.Choices, page.Choice{
+				ID: g[0].Ref().String(), Label: QuestionGroupTitle(g[0]), Detail: g[0].Title(), Badge: Plural(len(g), "decision"),
+			})
+		}
+		return []page.Effect{pick}
+	case b.Kind() == "messages":
+		return []page.Effect{page.Run{Action: "ui.message.review", Args: map[string]any{"paneId": paneID}}}
+	case len(recs) == 1:
+		return []page.Effect{page.Open{Ref: recs[0].Ref()}}
+	}
+	pick := page.Pick{Title: b.Label() + " of " + paneTitle, Hint: "enter opens it", Arg: "record"}
+	for _, rec := range recs {
+		pick.Choices = append(pick.Choices, page.Choice{
+			ID: rec.Kind + ":" + rec.ID, Label: rec.Title(), Detail: RecordDetail(rec), Badge: domain.AgeSince(rec.UpdatedAt, now),
+		})
+	}
+	return []page.Effect{pick}
+}
+
+// RecordDetail returns a short secondary detail string for pickers (status, host, or path).
+func RecordDetail(rec domain.Record) string { return cmp.Or(rec.StringProp("status"), HostOrPath(rec)) }

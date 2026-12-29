@@ -14,6 +14,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/bypane/sections"
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/panestage"
 	"ofam.dev/mabuchii/internal/page/talk"
@@ -26,29 +27,29 @@ import (
 var viewRaw []byte
 
 const (
-	sidePanes, sideContent                     = "panes", "content"
-	stopWork, stopBadges, stopTopics, stopTalk = "work", "badges", "topics", "talk"
-	scrollStep, sortEvery                      = 3, 300 * time.Millisecond
+	sidePanes, sideContent                               = "panes", "content"
+	stopWork, stopBadges, stopDocs, stopTopics, stopTalk = "work", "badges", "docs", "topics", "talk"
+	scrollStep, sortEvery                                = 3, 300 * time.Millisecond
 )
 
 // Page keeps the sorted records, and where the owner reads.
 type Page struct {
-	host, workHost, badgesHost, topicsHost, talkHost, drawerHost *declarative.Host
-	shell                                                        *panestage.Shell
-	data                                                         records
-	sorted                                                       shelf
-	det                                                          detail
-	stamp                                                        string
-	builtAt, wake, now                                           time.Time
-	loaded, nestedOn, hideRail, mine                             bool
-	reloadSeq, lastW, lastH, storyFrom                           int
+	host, workHost, badgesHost, docsHost, topicsHost, talkHost, drawerHost *declarative.Host
+	shell                                                                  *panestage.Shell
+	data                                                                   records
+	sorted                                                                 shelf
+	det                                                                    detail
+	stamp                                                                  string
+	builtAt, wake, now                                                     time.Time
+	loaded, nestedOn, hideRail, mine                                       bool
+	reloadSeq, lastW, lastH, storyFrom                                     int
 
-	paneID, rowKey, side, stop, badge, message, topic, chip, row, more, counted, prevSide string
-	read                                                                                  talk.Reader
-	story                                                                                 talk.Stack
-	uses                                                                                  []talk.Use
-	loose                                                                                 talk.Use
-	fix                                                                                   talk.Fix
+	paneID, rowKey, side, stop, badge, doc, message, topic, chip, row, more, counted, prevSide string
+	read                                                                                       talk.Reader
+	story                                                                                      talk.Stack
+	uses                                                                                       []talk.Use
+	loose                                                                                      talk.Use
+	fix                                                                                        talk.Fix
 
 	drawerOpen, drawerZoom, drawerAllowed bool
 	pal                                   render.Palette
@@ -142,6 +143,7 @@ func newPage() *Page {
 	}
 	p.workHost = part("work", p.readWork, map[string]declarative.Painter{"workDots": func(at declarative.Place) { p.drawDots(at, p.workHost.Record(at.Line)) }})
 	p.badgesHost = part("badges", p.readBadges, nil)
+	p.docsHost = part("docs", p.readDocs, nil)
 	p.topicsHost = part("topics", p.readTopics, map[string]declarative.Painter{"storyLine": p.drawStoryLine})
 	p.talkHost = part("talk", p.readTalk, map[string]declarative.Painter{"talkScroll": p.drawTalkScroll, "talkBody": p.drawTalkBody})
 	p.drawerHost = part("drawer", p.readDrawer, map[string]declarative.Painter{"term": p.drawTerm})
@@ -157,10 +159,10 @@ func (p *Page) mineOnly() []talk.Exchange {
 	return p.det.said()
 }
 
-func (p *Page) focusedBadge() (badge, int) {
-	i := max(0, slices.IndexFunc(p.det.chips(), func(b badge) bool { return b.kind == p.badge }))
+func (p *Page) focusedBadge() (sections.Badge, int) {
+	i := max(0, slices.IndexFunc(p.det.chips(), func(b sections.Badge) bool { return b.Kind() == p.badge }))
 	if i >= len(p.det.chips()) {
-		return badge{}, -1
+		return sections.Badge{}, -1
 	}
 	return p.det.chips()[i], i
 }
@@ -205,6 +207,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		f.Extra["opens"] = "yes"
 	}
 	if item, ok := p.focusedWork(); ok {
+		f.Focused = item.Record()
+	}
+	if item, ok := p.focusedDoc(); ok {
 		f.Focused = item.Record()
 	}
 	if ex, ok := p.reading(); ok && p.stop == stopTalk {
@@ -312,7 +317,7 @@ func (p *Page) window(in page.Window) {
 func (p *Page) Keep(s page.Snapshot) any {
 	own := []value.Field{
 		text("pane", p.paneID), text("rowKey", p.rowKey), text("navKey", p.shell.NavKey()), text("stageTab", p.activeStageTab()),
-		text("side", p.side), text("badge", p.badge), text("topic", p.topic), text("chip", p.chip), text("focus", p.row),
+		text("side", p.side), text("badge", p.badge), text("doc", p.doc), text("topic", p.topic), text("chip", p.chip), text("focus", p.row),
 		text("more", p.more), flag("mine", p.mine), flag("drawer", p.drawerOpen), flag("drawerZoom", p.drawerZoom),
 		text("before", p.prevSide), keptField("read", p.read.Keep()), keptField("story", p.story.Keep()),
 	}
@@ -332,9 +337,9 @@ func keptField(name string, v any) value.Field {
 
 func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 	var k struct {
-		Pane, RowKey, NavKey, StageTab, Side, Stop, Badge, Topic, Chip, Focus, More, Before string
-		Read, Story                                                                         talk.Kept
-		Mine, Drawer, DrawerZoom                                                            bool
+		Pane, RowKey, NavKey, StageTab, Side, Stop, Badge, Doc, Topic, Chip, Focus, More, Before string
+		Read, Story                                                                              talk.Kept
+		Mine, Drawer, DrawerZoom                                                                 bool
 	}
 	if !page.ReadKept(raw, &k) {
 		return
@@ -368,7 +373,7 @@ func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 	} else if p.nestedOn && p.activeStageTab() == tabLive && k.Side == sideTerminal {
 		p.side = sideTerminal
 	}
-	p.badge, p.topic, p.chip, p.row, p.more = k.Badge, k.Topic, k.Chip, k.Focus, k.More
+	p.badge, p.doc, p.topic, p.chip, p.row, p.more = k.Badge, k.Doc, k.Topic, k.Chip, k.Focus, k.More
 	p.read.Return(k.Read)
 	p.story.Return(k.Story)
 	p.settle()
@@ -402,7 +407,10 @@ func (p *Page) refresh(s page.Snapshot) {
 		live.WriteString(rec.ID + rec.StringProp("runStatus") + " ")
 		names.WriteString(rec.StringProp("taskId") + rec.StringProp("title") + " ")
 	}
-	stamp := fmt.Sprintf("%d %d %t %t %t %q %s|%s", s.Epoch(), s.Version(), s.Flag(StablePanesSetting, true), s.Flag(FullPaneInfoSetting, true), p.nestedOn, s.Search(), s.FilterMode("*").ID, live.String())
+	stamp := fmt.Sprintf("%d %d %t %t %t %t %t %q %s|%s",
+		s.Epoch(), s.Version(), s.Flag(StablePanesSetting, true), s.Flag(FullPaneInfoSetting, true),
+		s.Flag(sections.AllDotBadgesSetting, true), s.Flag(sections.DocRowsSetting, true), p.nestedOn,
+		s.Search(), s.FilterMode("*").ID, live.String())
 	p.linked = stamp + names.String()
 	now := s.Now()
 	if page.NewActivePanes(s).Only() {
@@ -453,7 +461,7 @@ func (p *Page) choose(i int, s page.Snapshot) {
 }
 
 func (p *Page) moveTo(paneID string) {
-	p.paneID, p.badge, p.topic, p.chip, p.row, p.more = paneID, "", "", "", "", ""
+	p.paneID, p.badge, p.doc, p.topic, p.chip, p.row, p.more = paneID, "", "", "", "", "", ""
 	p.shell.SetPaneID(paneID)
 	p.shell.SetArtIdx(0)
 	p.read.Stay("")
@@ -475,12 +483,12 @@ func (p *Page) column(step int) {
 		p.turn(step)
 	case p.stop == stopTopics && !p.asRows():
 		p.stepTopic(step)
-	case p.stop == stopTopics || p.stop == stopWork:
+	case p.stop == stopTopics || p.stop == stopWork || p.stop == stopDocs:
 		p.fold(step)
 	case p.stop == stopBadges:
 		_, i := p.focusedBadge()
 		if next := i + step; next >= 0 && next < len(p.det.chips()) {
-			p.badge = p.det.chips()[next].kind
+			p.badge = p.det.chips()[next].Kind()
 		} else if next < 0 {
 			p.side = sidePanes
 		}
@@ -511,6 +519,11 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 			return nil
 		}
 		return p.openTopic()
+	case "doc":
+		p.side, p.stop, p.doc = sideContent, stopDocs, in.ID
+		if in.Double != p.opens() {
+			return p.open(s)
+		}
 	case "work":
 		p.side, p.stop, p.row = sideContent, stopWork, in.ID
 		if in.Double != p.opens() {
@@ -571,7 +584,7 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		if !p.mine {
 			return []page.Effect{page.Status{Text: "Showing every text again"}}
 		}
-		return []page.Effect{page.Status{Text: fmt.Sprintf("Hid %s that you did not send · f shows them", plural(others, "text"))}}
+		return []page.Effect{page.Status{Text: fmt.Sprintf("Hid %s that you did not send · f shows them", sections.Plural(others, "text"))}}
 	case "question":
 		kind, id, _ := strings.Cut(in.Arg, ":")
 		if rec, ok := s.Record(domain.Ref{Kind: kind, ID: id}); ok {
@@ -629,6 +642,8 @@ func (p *Page) open(s page.Snapshot) []page.Effect {
 	switch p.stop {
 	case stopWork:
 		return p.openWork(s)
+	case stopDocs:
+		return p.openDoc()
 	case stopTalk:
 		if ex, ok := p.reading(); ok {
 			return []page.Effect{page.Follow{Record: ex.Turn()}}
@@ -636,35 +651,9 @@ func (p *Page) open(s page.Snapshot) []page.Effect {
 	case stopTopics:
 		return p.openTopic()
 	case stopBadges:
-		b, i := p.focusedBadge()
-		if i < 0 {
-			return nil
+		if b, i := p.focusedBadge(); i >= 0 {
+			return sections.OpenBadge(b, p.det.pane().title, p.paneID, s.Now())
 		}
-		switch {
-		case b.kind == "questions":
-			groups := questionGroups(b.recs)
-			if len(groups) == 1 {
-				return []page.Effect{page.Follow{Record: b.recs[0]}}
-			}
-			pick := page.Pick{Title: b.label + " of " + p.det.pane().title, Hint: "enter opens that group in Decisions", Arg: "question"}
-			for _, g := range groups {
-				pick.Choices = append(pick.Choices, page.Choice{
-					ID: g[0].Ref().String(), Label: questionGroupTitle(g[0]), Detail: g[0].Title(), Badge: plural(len(g), "decision"),
-				})
-			}
-			return []page.Effect{pick}
-		case b.kind == "messages":
-			return []page.Effect{page.Run{Action: "ui.message.review", Args: map[string]any{"paneId": p.paneID}}}
-		case len(b.recs) == 1:
-			return []page.Effect{page.Open{Ref: b.recs[0].Ref()}}
-		}
-		pick := page.Pick{Title: b.label + " of " + p.det.pane().title, Hint: "enter opens it", Arg: "record"}
-		for _, rec := range b.recs {
-			pick.Choices = append(pick.Choices, page.Choice{
-				ID: rec.Kind + ":" + rec.ID, Label: rec.Title(), Detail: rec.StringProp("status"), Badge: domain.AgeSince(rec.UpdatedAt, s.Now()),
-			})
-		}
-		return []page.Effect{pick}
 	}
 	return nil
 }
@@ -673,7 +662,7 @@ func (p *Page) settle() {
 	p.settleTopics()
 	p.settleFocus()
 	if _, i := p.focusedBadge(); i >= 0 {
-		p.badge = p.det.chips()[i].kind
+		p.badge = p.det.chips()[i].Kind()
 	}
 	if !p.det.known() {
 		p.side = sidePanes

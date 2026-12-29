@@ -10,6 +10,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/bypane/sections"
 	"ofam.dev/mabuchii/internal/page/bypane/worklinks"
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/panenav"
@@ -26,8 +27,8 @@ type layout struct {
 	ok, single                      bool
 	listX, listW, listTop, listRows int
 	x, w, workY, badgeY, badgeLines int
-	most                            caps
-	topicY, talkY, talkRows         int
+	most                            sections.Caps
+	docY, topicY, talkY, talkRows   int
 	termOpen, termFull              bool
 	termY, termH, footY             int
 }
@@ -57,40 +58,29 @@ func columns(w int) layout {
 func (p *Page) arrange() layout {
 	w, h := p.lastW, p.lastH
 	if w < 30 || h < 10 {
-		return layout{most: roomy}
+		return layout{most: sections.Roomy}
 	}
 	lay := columns(w)
 	if p.nestedOn {
 		lay = nestedColumns(w, p.hideRail)
 	}
-	lay.ok, lay.listTop, lay.listRows, lay.workY, lay.footY, lay.most = true, 3, h-5, 3, h-1, roomy
+	lay.ok, lay.listTop, lay.listRows, lay.workY, lay.footY, lay.most = true, 3, h-5, 3, h-1, sections.Roomy
 	p.placeDrawer(&lay)
 	if lay.termFull {
 		return lay
 	}
 	lay.most, lay.talkRows = p.share(lay)
 	y := lay.workY + p.workHeight(lay.most)
-	if lines := badgeLineCount(p.det.chips(), lay.w); lines > 0 {
+	if lines := sections.BadgeLineCount(p.det.chips(), lay.w, badgeGap); lines > 0 {
 		lay.badgeY, lay.badgeLines = y, lines
 		y += lines + 1
 	}
+	if dh := p.docsHeight(lay.most); dh > 0 {
+		lay.docY = y
+		y += dh
+	}
 	lay.topicY, lay.talkY = y, y+p.topicsHeight(lay.most)
 	return lay
-}
-
-func badgeLineCount(badges []badge, w int) int {
-	if len(badges) == 0 {
-		return 0
-	}
-	x, lines := 0, 1
-	for _, b := range badges {
-		bw := runewidth.StringWidth(b.label) + 2
-		if x > 0 && x+bw > w {
-			x, lines = 0, lines+1
-		}
-		x += bw + badgeGap
-	}
-	return lines
 }
 
 type fact struct{ label, text string }
@@ -98,13 +88,6 @@ type fact struct{ label, text string }
 func (d detail) facts(most int) []fact {
 	out := slices.DeleteFunc([]fact{{"Agent", d.agent}, {"Folder", d.folder}, {"Branch", d.branch}, {"Note", d.note}, {"Now", d.now}}, func(f fact) bool { return f.text == "" })
 	return out[:min(len(out), most)]
-}
-
-func moreText(rest int) string {
-	if rest == 0 {
-		return "− show fewer"
-	}
-	return fmt.Sprintf("+ %d more", rest)
 }
 
 func stateName(state int) string { return [...]string{"needs you", "working", "idle", "closed"}[state] }
@@ -261,6 +244,9 @@ func (p *Page) drawOverview(c page.Canvas, s page.Snapshot, baseY, rectX, rectW,
 	if lay.badgeY > 0 && lay.badgeY < limit {
 		drawSub(p.badgesHost, lay.badgeY, min(lay.badgeLines, limit-lay.badgeY))
 	}
+	if lay.docY > 0 && lay.docY < limit {
+		drawSub(p.docsHost, lay.docY, min(p.docsHeight(lay.most)-1, limit-lay.docY))
+	}
 	if lay.topicY < limit && (p.asRows() || len(p.chips()) > 0) {
 		th := p.topicsHeight(lay.most) - 1
 		if p.stacked() {
@@ -288,13 +274,13 @@ func (p *Page) readWork(s page.Snapshot) declarative.Reading {
 	d, lay := p.det, p.layout()
 	var counts []string
 	if n := len(d.onTasks()); n > 1 {
-		counts = append(counts, plural(n, "task"))
+		counts = append(counts, sections.Plural(n, "task"))
 	}
 	if n := len(d.inLanes()); n > 1 {
-		counts = append(counts, plural(n, "lane"))
+		counts = append(counts, sections.Plural(n, "lane"))
 	}
 	out := declarative.Reading{Values: func() []value.Field { return []value.Field{text("workCounts", strings.Join(counts, " · "))} }}
-	facts := d.facts(lay.most.facts)
+	facts := d.facts(lay.most.Facts)
 	if len(d.onTasks())+len(d.inLanes())+len(facts) == 0 {
 		out.Lines = []declarative.Line{{Key: "empty", Values: func() []value.Field {
 			return []value.Field{flag("isEmpty", true), flag("sel", p.side == sideContent && p.stop == stopWork)}
@@ -310,7 +296,7 @@ func (p *Page) readWork(s page.Snapshot) declarative.Reading {
 			at := slices.IndexFunc(items, func(item worklinks.Item) bool { return item.ID() == id })
 			if at < 0 {
 				out.Lines = append(out.Lines, declarative.Line{Key: id, Values: func() []value.Field {
-					return []value.Field{flag("isMore", true), flag("sel", p.side == sideContent && p.stop == stopWork && p.row == id), text("label", lbl), text("moreText", moreText(rest))}
+					return []value.Field{flag("isMore", true), flag("sel", p.side == sideContent && p.stop == stopWork && p.row == id), text("label", lbl), text("moreText", sections.MoreText(rest))}
 				}})
 				continue
 			}
@@ -356,9 +342,36 @@ func (p *Page) readBadges(page.Snapshot) declarative.Reading {
 	var out declarative.Reading
 	for i, b := range p.det.chips() {
 		i, b := i, b
-		out.Lines = append(out.Lines, declarative.Line{Key: b.kind, Values: func() []value.Field {
-			return []value.Field{text("label", " "+b.label+" "), flag("urgent", b.urgent), flag("sel", onBadges && i == focused)}
+		out.Lines = append(out.Lines, declarative.Line{Key: b.Kind(), Values: func() []value.Field {
+			return []value.Field{text("label", " "+b.Label()+" "), flag("urgent", b.Urgent()), flag("sel", onBadges && i == focused)}
 		}})
+	}
+	return out
+}
+
+func (p *Page) readDocs(page.Snapshot) declarative.Reading {
+	docs := p.det.docRows()
+	rows, rest := p.docRows(p.layout().most)
+	onDocs := p.side == sideContent && p.stop == stopDocs
+	out := declarative.Reading{Values: func() []value.Field { return []value.Field{text("docCount", strconv.Itoa(len(docs)))} }}
+	for _, id := range rows {
+		id := id
+		if id == moreDocs {
+			out.Lines = append(out.Lines, declarative.Line{Key: id, Values: func() []value.Field {
+				return []value.Field{flag("isMore", true), flag("sel", onDocs && p.doc == id), text("moreText", sections.MoreText(rest))}
+			}})
+			continue
+		}
+		if at := slices.IndexFunc(docs, func(d sections.DocRow) bool { return d.ID() == id }); at >= 0 {
+			item := docs[at]
+			out.Lines = append(out.Lines, declarative.Line{Key: id, Record: item.Record(), Values: func() []value.Field {
+				return []value.Field{
+					flag("isDoc", true), flag("sel", onDocs && p.doc == id),
+					toned("glyph", item.Glyph()+" ", item.Tone()), text("title", item.Title()), text("meta", item.Meta()),
+					text("age", fmt.Sprintf("%*s", ageW, domain.AgeSince(item.At(), p.now))),
+				}
+			}})
+		}
 	}
 	return out
 }
@@ -388,7 +401,7 @@ func (p *Page) readTopics(page.Snapshot) declarative.Reading {
 		id := id
 		if id == chipMore {
 			out.Lines = append(out.Lines, declarative.Line{Key: id, Values: func() []value.Field {
-				return []value.Field{flag("isMore", true), flag("sel", p.side == sideContent && p.stop == stopTopics && p.chip == id), text("moreText", moreText(rest))}
+				return []value.Field{flag("isMore", true), flag("sel", p.side == sideContent && p.stop == stopTopics && p.chip == id), text("moreText", sections.MoreText(rest))}
 			}})
 			continue
 		}
@@ -410,7 +423,7 @@ func (p *Page) readTopics(page.Snapshot) declarative.Reading {
 			return []value.Field{
 				flag("isTopic", true), flag("sel", p.side == sideContent && p.stop == stopTopics && p.chip == id),
 				text("fold", fold), words("title", tw...),
-				text("turns", fmt.Sprintf("%*s", turnsW, plural(use.Count(), "turn"))),
+				text("turns", fmt.Sprintf("%*s", turnsW, sections.Plural(use.Count(), "turn"))),
 				text("age", fmt.Sprintf("%*s", ageW, domain.AgeSince(use.Last(), p.now))),
 			}
 		}})
@@ -427,7 +440,7 @@ func (p *Page) readTopics(page.Snapshot) declarative.Reading {
 	}
 	if p.stacked() {
 		out.Lines = append(out.Lines, declarative.Line{Key: chipAll, Values: func() []value.Field {
-			return []value.Field{flag("isAll", true), flag("sel", p.side == sideContent && p.stop == stopTopics && p.chip == chipAll), text("allNote", "every topic, "+plural(len(p.mineOnly()), "turn"))}
+			return []value.Field{flag("isAll", true), flag("sel", p.side == sideContent && p.stop == stopTopics && p.chip == chipAll), text("allNote", "every topic, "+sections.Plural(len(p.mineOnly()), "turn"))}
 		}})
 	}
 	return out
@@ -448,7 +461,7 @@ func (p *Page) readTalk(page.Snapshot) declarative.Reading {
 		if len(list) == 0 {
 			msg := "Nothing was said in this pane yet."
 			if others > 0 {
-				msg = fmt.Sprintf("Only %s that you did not send. f shows them.", plural(others, "text"))
+				msg = fmt.Sprintf("Only %s that you did not send. f shows them.", sections.Plural(others, "text"))
 			}
 			return []value.Field{words("talkHead", head...), text("emptyTalk", msg), flag("onTalk", false)}
 		}
