@@ -1,4 +1,4 @@
-{"version":"v0.3.223",
+{"version":"v0.3.224",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -719,6 +719,7 @@
 ,{"id":"ui.sandbox_base_and_overlaps","title":"Base Bindings & Minor Mode Overlaps in Sandbox","value":true}
 ,{"id":"ui.scope_enabled","title":"Enable Workspace Scopes","value":true}
 ,{"id":"ui.scope_includes_subtasks","title":"Scope Includes Subtasks","value":true}
+,{"id":"ui.scroll_past_end","title":"Scroll Past End","value":true}
 ,{"id":"ui.scrolloff","title":"Scrolloff Margin","value":3}
 ,{"id":"ui.search_style","title":"Search or Filter","value":"filter"}
 ,{"id":"ui.show_2hop","title":"Show 2-Hop Connected Graph","value":true}

@@ -1,4 +1,8 @@
 [
+{"version":"v0.3.224","since":"v0.3.223",
+"settings":[
+{"what":"new","now":{"id":"ui.scroll_past_end","title":"Scroll Past End","value":true}}
+]},
 {"version":"v0.3.223","since":"v0.3.222",
 "settings":[
 {"what":"new","now":{"id":"ui.bottombar_hints","title":"Bottom Bar Key Hints","value":"contextual"}}

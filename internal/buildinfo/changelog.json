@@ -1,5 +1,31 @@
 [
 {
+  "version": "v0.3.224",
+  "date": "2026-12-29",
+  "summary": "Scroll past the last row up to scrolloff everywhere (ui.scroll_past_end)",
+  "changes": [
+    {
+      "text": "[[Scroll Past End]] lets lists, Tasks, conversations, run output, pickers, and modals scroll past the last row up to `ui.scrolloff` (`ui.scroll_past_end`)",
+      "where": "Tasks ({page:tasks}), By pane ({page:by_pane}), Data ({page:data}), Pipelines ({page:pipelines}) run output, Branches ({page:branches}), pickers, and modals",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "G",
+          "does": "jumps to the last task; scroll further down with the mouse wheel (or `j` in run output and conversations)"
+        },
+        {
+          "key": "g ,",
+          "does": "opens contextual settings to toggle `ui.scroll_past_end` (`enter` flips it, `esc` closes)"
+        }
+      ],
+      "expect": "Scrolling continues past the last row and stops right before the last item crosses the `ui.scrolloff` margin from the top; growing the view or changing rows brings fitting items back into view, and turning `ui.scroll_past_end` off stops as soon as the last item is visible.",
+      "setting": "ui.scroll_past_end",
+      "feature": "Scrolling"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.223",
   "date": "2026-12-29",
   "summary": "10-category Settings taxonomy, data-driven g , page settings, chrome visibility opt-outs, and 17 setting/binding/mode/noun actions",
