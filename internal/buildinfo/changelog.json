@@ -1,5 +1,335 @@
 [
 {
+  "version": "v0.3.197",
+  "date": "2026-12-28",
+  "summary": "Snappier UI without RPC stalls, cleaner queue hand-ins, pipeline sync and agent auto-recovery, and auto-formatted releases",
+  "changes": [
+    {
+      "text": "[[Smoother UI & Async Panes]] keeps scrolling and switching views responsive by caching live panes, splitting background daemon RPCs, using read locks for store polls, and moving render writes off the UI thread",
+      "where": "Agents ({page:agents}), Feed ({page:feed}), and Tasks ({page:tasks}) while panes and background jobs run",
+      "open": "agents",
+      "look": "Switch views, open closed panes, mark decisions seen, and copy text while several panes are active.",
+      "expect": "Navigation and pane tails stay responsive without UI freezes or per-frame rebuild stalls.",
+      "feature": "Performance"
+    },
+    {
+      "text": "[[Wrong-Branch Cleanup]] refuses handing in the default branch (`main`) and clears a stopped wrong-branch entry when the right branch for the same work arrives",
+      "where": "Queues ({page:queues}) under Needs you, or when handing in a branch",
+      "open": "queues",
+      "look": "Check Needs you on Queues ({page:queues}) after an agent hands in the right branch to replace a stopped wrong-branch hand-in.",
+      "expect": "Handing in `main` is refused, and the old stopped row closes and leaves Needs you on its own.",
+      "feature": "Queues"
+    },
+    {
+      "text": "[[Hash-Gated Pipeline Sync]] updates unmodified pipelines, steps, queues, nouns, and tags from a file with `pipeline.read_file --sync` while keeping your hand-edits",
+      "where": "Pipelines ({page:pipelines}) after running `bright pipeline read_file --path <file> --sync`",
+      "open": "pipelines",
+      "look": "Run `bright pipeline read_file --path <file> --sync` after changing a pipeline file while leaving one record hand-edited.",
+      "expect": "Unmodified records update in place, hand-edited records stay untouched, and the summary lists added, updated, unchanged, and kept-edited counts.",
+      "feature": "Pipeline Sync"
+    },
+    {
+      "text": "[[Auto-Fresh Agent Recovery]] hands off crashed or silent strict agent steps to a fresh agent via `autoFreshRetries` and `silentAutoRetrySec`, and saves `failureClass` before output is trimmed",
+      "where": "Pipelines ({page:pipelines}) when editing a step or inspecting a failed run",
+      "open": "pipelines",
+      "look": "Open a pipeline step to set `autoFreshRetries` and `silentAutoRetrySec` (default `120`), and check failed step logs for `failureClass`.",
+      "expect": "When `autoFreshRetries` is above `0`, a strict agent step whose pane exits or stays idle with no background work or user input retries in a fresh pane, and failures keep their class (`infra`, `flake`, `clash`, `agent_silent`, or `code`).",
+      "feature": "Agent Recovery"
+    },
+    {
+      "text": "[[Non-Starving Daemon Upgrade]] lets deferred daemon updates wait only for active release pipelines by default (`daemon.upgrade_waits_for_all_pipelines`) and skips redundant upgrades when already current",
+      "where": "Config ({page:config}) and Pipelines ({page:pipelines}) during an update",
+      "open": "config",
+      "look": "Find `daemon.upgrade_waits_for_all_pipelines` (Update: Wait for All Pipelines) on Config ({page:config}), off by default.",
+      "expect": "Unrelated running pipelines no longer block a daemon upgrade, turning the setting on restores waiting for all pipelines, and running an upgrade on an already-current daemon is a no-op.",
+      "setting": "daemon.upgrade_waits_for_all_pipelines",
+      "feature": "Daemon Upgrade"
+    },
+    {
+      "text": "[[Auto-Formatted Releases]] runs `gofmt` on merged Go files before release tests so formatting slips never fail a release or send a branch back",
+      "where": "Queues ({page:queues}) when a release runs",
+      "open": "queues",
+      "look": "Watch a release run on Queues ({page:queues}) when a handed-in branch has unformatted Go code.",
+      "expect": "The release formats the merged Go files in the changelog commit before testing instead of failing the release or returning the branch.",
+      "feature": "Releases"
+    }
+  ]
+}
+,
+{
+  "version": "v0.3.196",
+  "date": "2026-12-28",
+  "summary": "200-line package headroom and unlimited release news entries",
+  "changes": [
+    {
+      "text": "[[Package Headroom]] lets packages grow up to 200 lines over their limit instead of 25 so branches are not sent back for a few extra lines",
+      "where": "Queues ({page:queues}) when handed-in branches run release tests",
+      "open": "queues",
+      "look": "Watch handed-in branches on Queues ({page:queues}) that add up to 200 lines over a package's limit.",
+      "expect": "Branches within 200 lines over a package's limit pass release tests instead of being sent back.",
+      "feature": "Package Headroom"
+    },
+    {
+      "text": "[[Unlimited Release News]] removes the 3-entry limit per branch so each new change gets its own entry on What's new",
+      "where": "What's new ({page:whatsnew}) on future releases",
+      "open": "whatsnew",
+      "look": "Check multi-change branches on What's new ({page:whatsnew}) after upcoming releases.",
+      "expect": "Every distinct visible change from a branch gets its own entry instead of stopping at 3.",
+      "feature": "What's New"
+    }
+  ]
+}
+,
+{
+  "version": "v0.3.195",
+  "date": "2026-12-28",
+  "summary": "Component-based Markdown, empty-record flash, filter auto-fill, single main project, and hardened queue and release recovery",
+  "changes": [
+    {
+      "text": "[[Markdown Components]] render aligned tables, syntax-highlighted code blocks, callouts, checklists, lists, dividers, and per-level headings on Markdown views and Custom Pages (`ui.markdown_components`)",
+      "where": "Custom Pages (`g v`), Files ({page:files}), or any Markdown view",
+      "open": "files",
+      "steps": [
+        {
+          "key": "g v",
+          "does": "opens the Custom Pages picker to view a Markdown page"
+        },
+        {
+          "key": "enter",
+          "does": "renders headings, grid-fitted tables, callouts, checklists, and syntax-highlighted code blocks"
+        }
+      ],
+      "look": "Check Markdown tables, fenced code blocks, callouts, and `* [ ]` checkboxes on Custom Pages or Files ({page:files}).",
+      "expect": "Tables fit the width, code blocks highlight by language, `* [ ]` checkboxes tick cleanly while ignoring `~~~` fences, and turning off `ui.markdown_components` restores the plain Markdown layout.",
+      "setting": "ui.markdown_components",
+      "feature": "Markdown"
+    },
+    {
+      "text": "[[Empty Record Flash & Single Project]] shows a red `Editing an empty record` banner on blank tasks and checklists (`ui.empty_record_notice`), skips `s` and `t d` on blank rows, and makes `@` project assignment single-select on tasks and checklist items",
+      "where": "Tasks ({page:tasks}) or Checklists ({page:checklists})",
+      "open": "tasks",
+      "steps": [
+        {
+          "does": "focus a blank task or spacer row"
+        },
+        {
+          "key": "@",
+          "does": "opens the single-select `Project for ...` picker with the red `Editing an empty record` banner (also shown on `#`, `S`, `P`, and `e`)"
+        },
+        {
+          "key": "esc",
+          "does": "closes the picker"
+        },
+        {
+          "key": "s",
+          "does": "skips status cycling on a blank row and flashes a warning (`t d` skips Today too)"
+        }
+      ],
+      "expect": "Blank rows warn before categorizing, `@` assigns one main project on tasks and checklist items (startup normalization favors `bright`, then `video ideas`), and turning off `ui.empty_record_notice` restores silent editing.",
+      "setting": "ui.empty_record_notice",
+      "feature": "Tasks & Forms"
+    },
+    {
+      "text": "[[Filter Auto-Fill]] pre-fills active project, tag, scope, Today, and Data filters when creating records and marks pre-set fields `✦ pre-set` (`ui.filter_autofill_create`)",
+      "where": "Tasks ({page:tasks}), Checklists ({page:checklists}), or Data ({page:data}) with a filter or scope active",
+      "open": "tasks",
+      "steps": [
+        {
+          "does": "turn on a project, tag, Today, or Data filter"
+        },
+        {
+          "key": "n",
+          "does": "opens the create form with an amber `Pre-set from active filter` banner and `✦ pre-set` fields"
+        },
+        {
+          "key": "enter",
+          "does": "saves the record with those criteria so it stays visible (clearing a pre-set project saves it in no project)"
+        }
+      ],
+      "expect": "New records stay visible under your active filter; turning off `ui.filter_autofill_create` leaves create forms blank.",
+      "setting": "ui.filter_autofill_create",
+      "feature": "Filter Auto-Fill"
+    },
+    {
+      "text": "[[Queue Retry & Idle-Shell Merge]] lets `n` retry a single waiting entry, shows failed batch runs with failure tags and full output tail, keeps batch clashes off retry counts, and lets idle shell panes warn instead of blocking `branch.bring_in` (`git.block_merge_on_idle_shell`)",
+      "where": "Queues ({page:queues}) on a waiting entry, or Branches ({page:branches}) when bringing in a branch",
+      "open": "queues",
+      "steps": [
+        {
+          "key": "enter",
+          "does": "opens a waiting entry with its failure tag (`[disk]`, `[timeout]`, `[network]`, `[clash]`, `[daemon]`, `[test]`), stale mark (`>2d`), and failed-step output tail"
+        },
+        {
+          "key": "n",
+          "does": "retries only that entry in the queue when no open prep decision waits for your answer"
+        }
+      ],
+      "look": "Also bring in a branch whose worktree has an idle shell prompt open, or toggle `git.block_merge_on_idle_shell` on Config ({page:config}).",
+      "expect": "Batch clashes no longer burn retries, `See the failed run` opens the failed batch run, idle shells warn and allow merges while active commands still block, and turning on `git.block_merge_on_idle_shell` blocks idle shells too.",
+      "setting": "git.block_merge_on_idle_shell",
+      "feature": "Queues"
+    },
+    {
+      "text": "[[Hardened Release Gate]] stops a release cleanly on low disk without blaming a branch, confirms whole-test flakes before failing, and bisects breaking commits in one reusable worktree",
+      "where": "Queues ({page:queues}) and Pipelines ({page:pipelines})",
+      "open": "queues",
+      "look": "Watch release runs on Queues ({page:queues}) when several branches go out together or a test flakes.",
+      "expect": "Low disk ends the run without putting branches back, transient test flakes are re-checked before blaming a branch, and breaking-branch search reuses a single worktree.",
+      "feature": "Release Gate"
+    }
+  ]
+}
+,
+{
+  "version": "v0.3.194",
+  "date": "2026-12-28",
+  "summary": "Visual pickers for themes (2-pane live preview), colors (TrueColor swatch grid), and icons (categorized glyph table)",
+  "changes": [
+    {
+      "text": "[[Theme Picker]] opens a 2-pane dialog with color token swatches and a live miniature UI preview from `g T` or any theme field (`ui.visual_pickers`)",
+      "where": "Press `g T` anywhere, or edit a `theme` reference field on Data ({page:data})",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "g T",
+          "does": "opens the 2-pane theme picker with themes on the left and a live preview on the right"
+        },
+        {
+          "key": "j",
+          "does": "moves through themes and updates the color token swatches and miniature UI preview"
+        },
+        {
+          "key": "/",
+          "does": "filters themes by name or color"
+        },
+        {
+          "key": "enter",
+          "does": "applies the selected theme"
+        }
+      ],
+      "expect": "Each theme previews its tokens and sample rows before applying; turning off `ui.visual_pickers` restores the plain theme list.",
+      "setting": "ui.visual_pickers",
+      "feature": "Theme Picker"
+    },
+    {
+      "text": "[[Color Swatch Picker]] shows inline color swatches in forms and opens a TrueColor swatch grid for semantic palette names and `#RRGGBB` hex fields (`ui.visual_pickers`)",
+      "where": "Edit a project, topic, or theme record on Data ({page:data})",
+      "open": "data",
+      "steps": [
+        {
+          "key": "e",
+          "does": "opens the edit form showing inline color swatches on color fields"
+        },
+        {
+          "key": "enter",
+          "does": "opens the color swatch grid on the focused color field"
+        },
+        {
+          "key": "#",
+          "does": "enters custom `#RRGGBB` hex input with a live swatch preview on hex fields"
+        },
+        {
+          "key": "enter",
+          "does": "applies the chosen swatch or hex color to the field"
+        }
+      ],
+      "expect": "Semantic color fields pick palette names, hex color fields pick TrueColor swatches or custom `#RRGGBB` codes, and turning off `ui.visual_pickers` restores plain editing.",
+      "setting": "ui.visual_pickers",
+      "feature": "Color Picker"
+    },
+    {
+      "text": "[[Icon & Glyph Picker]] adds the `icon` field type and opens a categorized visual glyph table with search, codepoint preview, and custom symbol entry (`ui.visual_pickers`)",
+      "where": "Edit a project, noun, topic, or profile record on Data ({page:data})",
+      "open": "data",
+      "steps": [
+        {
+          "key": "e",
+          "does": "opens the edit form showing an inline icon badge on the `icon` field"
+        },
+        {
+          "key": "enter",
+          "does": "opens the categorized 2D glyph table on the focused icon field"
+        },
+        {
+          "key": "tab",
+          "does": "switches category tabs (All, Shapes, Status, Navigation, Code & Dev, Objects)"
+        },
+        {
+          "key": "c",
+          "does": "lets you type or paste a custom Unicode symbol or emoji"
+        },
+        {
+          "key": "enter",
+          "does": "inserts the chosen glyph into the field"
+        }
+      ],
+      "expect": "Each glyph previews its badge, Unicode codepoint, and cell width before picking; turning off `ui.visual_pickers` restores plain text editing.",
+      "setting": "ui.visual_pickers",
+      "feature": "Glyph Picker"
+    }
+  ]
+}
+,
+{
+  "version": "v0.3.193",
+  "date": "2026-12-28",
+  "summary": "Stable PANES list on By pane, plus agent Stage Logs, issue logging, and Coordination stage sections",
+  "changes": [
+    {
+      "text": "[[Stable PANES List]] on By pane ({page:by_pane}) keeps every open pane in creation order under PANES with volatile NEEDS YOU and WORKING copies above (`ui.by_pane_stable_panes`)",
+      "where": "By pane ({page:by_pane})",
+      "open": "by_pane",
+      "steps": [
+        {
+          "key": "j",
+          "does": "moves past NEEDS YOU and WORKING into the stable PANES section"
+        },
+        {
+          "key": "enter",
+          "does": "opens the focused pane's details from either a volatile copy or its PANES row"
+        }
+      ],
+      "look": "Watch the left pane list on By pane ({page:by_pane}) as panes move between working, waiting, and idle.",
+      "expect": "All open panes stay in fixed creation order under PANES with their live status marks, NEEDS YOU and WORKING show volatile copies above without double-counting open panes, and turning off `ui.by_pane_stable_panes` restores the single-copy NEEDS YOU / WORKING / IDLE list.",
+      "setting": "ui.by_pane_stable_panes",
+      "feature": "By Pane"
+    },
+    {
+      "text": "[[Coordination Stage Sections]] group active agents by process stage on Coordination ({page:coordination}) and `bright coordination check`, with an Open Issues section (`ui.coordination_stages`)",
+      "where": "Coordination ({page:coordination})",
+      "open": "coordination",
+      "steps": [
+        {
+          "key": "r",
+          "does": "rereads repo boards to refresh active stage sections and Open Issues"
+        },
+        {
+          "key": "enter",
+          "does": "opens the focused lane or `stage_log` record in Show"
+        },
+        {
+          "key": "tab",
+          "does": "cycles through repo boards"
+        }
+      ],
+      "look": "Check the section headings on Coordination ({page:coordination}) when agents have logged stages or issues.",
+      "expect": "Active agents appear under per-stage headings (such as Planning, Building, Testing, or Reviewing) with logged issues under Open Issues showing severity and stage; turning off `ui.coordination_stages` restores the flat Working now list.",
+      "setting": "ui.coordination_stages",
+      "feature": "Coordination"
+    },
+    {
+      "text": "[[Stage Logs]] add the `stage_log` noun and `coordination.stage`, `coordination.log_issue`, `coordination.resolve_issue`, and `coordination.stages` commands with automatic stage superseding",
+      "where": "Data ({page:data}) under Stage Logs, or via `bright coordination stage`, `log_issue`, `resolve_issue`, and `stages`",
+      "open": "data",
+      "look": "Run `bright coordination stage --stage building --title \"...\"`, log an issue with `bright coordination log_issue --title \"...\"`, then inspect `bright coordination stages` or Stage Logs on Data ({page:data}).",
+      "expect": "Entering a new stage automatically supersedes the agent's previous active stage, `coordination.done` closes active stages for that lane, issues inherit the active stage without leaving it, and every entry is inspectable as a `stage_log` record.",
+      "setting": "ui.coordination_stages",
+      "feature": "Stage Logs"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.192",
   "date": "2026-12-28",
   "summary": "Action history & picker, Project Review & dedup, nightly pane archive, OSC 8 links, inline picker CRUD, contextual form rules, Picker picker, audio transcription, dispatched subtask accordions, dir scopes, dots by type, and By pane perf",

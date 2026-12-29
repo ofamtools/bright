@@ -476,7 +476,7 @@ func (a *App) finishPastedTask(pasted domain.Record) {
 		})
 		a.reloadCache()
 	}
-	a.applyActiveScopeToTaskRecord(context.Background(), pasted)
+	a.applyActiveScopeToTaskRecord(context.Background(), pasted, false)
 	a.tellTasks(page.Show{Record: pasted})
 }
 

@@ -5,6 +5,7 @@ import (
 	"maps"
 	"strings"
 
+	"bright/internal/app/visualpick"
 	"bright/internal/page"
 	"bright/internal/page/form"
 	"bright/internal/page/input"
@@ -434,6 +435,12 @@ func (a *App) openFormDialog(ask form.Ask, nest bool, onSubmit func(map[string]a
 			a.editEntries(answer.FieldIdx, answer.Field)
 		case form.PickPlace:
 			a.pickFormPlace(answer)
+		case form.PickVisual:
+			a.pushDialog(overlayPicker, visualpick.Spec(answer, a.ui.listOf("theme")), func(res any) {
+				if val, ok := visualpick.Picked(res); ok {
+					a.applyFormField(answer.FieldIdx, val)
+				}
+			})
 		case form.CustomProperty:
 			a.customProperty()
 		}

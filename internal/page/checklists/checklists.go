@@ -4,6 +4,7 @@
 package checklists
 
 import (
+	"cmp"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -243,9 +244,8 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	case "bound":
 		return []page.Effect{page.Bound{Action: c.Arg}}
 	case "new_list":
-		effects := p.commitCurrentEdit(lists, items, false, s)
 		p.pendingAbove = false
-		return append(effects, page.Create{Kind: "checklist", Props: map[string]any{"title": "", "states": DefaultStates()}, AnchorID: active.ID})
+		return append(p.commitCurrentEdit(lists, items, false, s), page.Create{Kind: "checklist", Props: map[string]any{"title": "", "states": DefaultStates()}, AnchorID: active.ID})
 	case "commit_list":
 		return p.commitListTitle(false)
 	case "commit_list_enter":
@@ -314,11 +314,10 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	case "edit_item":
 		return p.startItemEdit(it, c.Arg, false, s)
 	case "cycle_state":
-		step := c.N
-		if step == 0 {
-			step = 1
+		if s.Flag("ui.empty_record_notice", true) && (it.BoolProp("spacer") || isBlank(it)) {
+			return []page.Effect{page.Status{Text: "Editing an empty record — skipped on blank row", IsErr: true}}
 		}
-		return setState(it, NextState(EffectiveState(it, states), states, step))
+		return setState(it, NextState(EffectiveState(it, states), states, cmp.Or(c.N, 1)))
 	case "set_state":
 		if next := strings.TrimSpace(c.Arg); next != "" {
 			return setState(it, next)
@@ -331,9 +330,11 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 				choices[i].Badge = "current"
 			}
 		}
-		return []page.Effect{page.Pick{
-			Title: "State · " + ItemTitle(it), Hint: "Choose any state from " + ChecklistTitle(active), Choices: choices, Arg: "set_state",
-		}}
+		pick := page.Pick{Title: "State · " + ItemTitle(it), Hint: "Choose any state from " + ChecklistTitle(active), Choices: choices, Arg: "set_state"}
+		if s.Flag("ui.empty_record_notice", true) && (it.BoolProp("spacer") || isBlank(it)) {
+			pick.Notice, pick.NoticeTone = "Editing an empty record", "rose"
+		}
+		return []page.Effect{pick}
 	case "indent_item":
 		return p.indentItem(p.allItemsFor(active, s), items)
 	case "outdent_item":
@@ -345,7 +346,6 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 func status(text string, args ...any) []page.Effect {
 	return []page.Effect{page.Status{Text: fmt.Sprintf(text, args...)}}
 }
-
 func setState(it domain.Record, next string) []page.Effect {
 	return append([]page.Effect{page.Patch{Ref: it.Ref(), Props: map[string]any{"state": next}, Status: true}}, status("%s → %s", ItemTitle(it), next)...)
 }
@@ -502,11 +502,11 @@ func itemMatchesSearch(it domain.Record, s page.Snapshot) bool {
 }
 
 func (p *Page) activeList(lists []domain.Record) (domain.Record, bool) {
-	if len(lists) == 0 {
-		return domain.Record{}, false
-	}
 	if i := indexOf(lists, p.selectedListID); i >= 0 {
 		return lists[i], true
+	}
+	if len(lists) == 0 {
+		return domain.Record{}, false
 	}
 	return lists[max(0, min(p.lists.At(), len(lists)-1))], true
 }

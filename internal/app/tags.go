@@ -86,19 +86,12 @@ func (a *App) openTagMultiPicker(rec domain.Record) {
 	}
 
 	targetRef := rec.Ref()
+	noticeMsg, noticeTone := a.emptyNotice(rec)
 	a.openDropdownDialog(form.DropdownAsk{
-		FieldIdx:    -1,
-		Title:       "Tags for " + truncateTitle(rec.Title(), 36),
-		MultiSelect: true,
-		AllowCreate: true,
-		Items:       items,
-		Selected:    sel,
+		FieldIdx: -1, Title: "Tags for " + truncateTitle(rec.Title(), 36), MultiSelect: true, AllowCreate: true,
+		Items: items, Selected: sel, Notice: noticeMsg, NoticeTone: noticeTone,
 	}, false, func(chosen []string) {
-		a.runAction("tag.set", map[string]any{
-			"kind": targetRef.Kind,
-			"id":   targetRef.ID,
-			"tags": chosen,
-		})
+		a.runAction("tag.set", map[string]any{"kind": targetRef.Kind, "id": targetRef.ID, "tags": chosen})
 	}, nil, nil)
 }
 

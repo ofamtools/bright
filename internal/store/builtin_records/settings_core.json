@@ -718,6 +718,20 @@
       "value": true,
       "valueType": "bool"
     },
+    "ui.empty_record_notice": {
+      "category": "ui",
+      "description": "Show a red flash notice when editing category fields on a blank task or checklist item, and skip direct category toggles on blank spacer rows.",
+      "title": "Empty Record Edit Warning",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.filter_autofill_create": {
+      "category": "ui",
+      "description": "Pre-populate active project, tag, scope, Today, view, and Data Explorer filter criteria when creating records so new items stay visible, highlighting pre-set fields.",
+      "title": "Auto-Fill Active Filters on Create",
+      "value": true,
+      "valueType": "bool"
+    },
     "ui.relate_top_nouns": {
       "category": "layout",
       "description": "Comma-separated list of top nouns pinned first in the Relate To (g r) modal.",

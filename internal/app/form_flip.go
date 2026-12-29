@@ -32,7 +32,8 @@ func (a *App) editRecord(rec domain.Record) {
 	}
 	fld := fields[at]
 	if form.Layout(newPageSnapshot(a)) != form.LayoutEditorial || form.Structured(fld) {
-		a.openFormDialog(form.Ask{Record: rec, Fields: fields, StartIdx: at}, false, nil)
+		noticeMsg, noticeTone := a.emptyNotice(rec)
+		a.openFormDialog(form.Ask{Record: rec, Fields: fields, StartIdx: at, Notice: noticeMsg, NoticeTone: noticeTone}, false, nil)
 		return
 	}
 	if fld.Type == domain.PropBool {

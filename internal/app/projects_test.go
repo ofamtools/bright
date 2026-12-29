@@ -44,39 +44,66 @@ func sendKeys(a *App, keys ...string) {
 	}
 }
 
-func TestProjectAssignMultiSelectAndCreateFlow(t *testing.T) {
+func TestProjectAssignSingleForTasksAndMultiSelectForLinks(t *testing.T) {
 	ctx := context.Background()
 	a, st := newProjectsAppHarness(t)
 
 	p1, _ := st.Create(ctx, "project", "proj-alpha", map[string]any{"title": "Alpha", "icon": "✦", "color": "violet", "themeId": "obsidian"})
 	p2, _ := st.Create(ctx, "project", "proj-beta", map[string]any{"title": "Beta", "icon": "⚡", "color": "emerald", "themeId": "emerald"})
 	tk, _ := st.Create(ctx, "task", "task-1", map[string]any{"title": "Build Projects"})
+	lnk, _ := st.Create(ctx, "link", "lnk-1", map[string]any{"title": "Shared Spec", "url": "https://example.com"})
 	a.refreshCacheIfNeeded()
 
+	// 1. On a task, '@' opens a SINGLE-select project picker with "(none)" clear option + inline create.
 	a.ui.page = pageTasks
 	a.tell(pageTasks, tasks.SelectTask(0))
-
-	// Press '@' to open multi-select project picker for the focused task.
 	sendKeys(a, "@")
-	if _, ok := dropdownPage(a); a.ui.overlay != overlayForm || !ok {
-		t.Fatalf("expected multi-select project picker overlay after '@', got overlay=%q", a.ui.overlay)
+	dd, ok := dropdownPage(a)
+	if a.ui.overlay != overlayForm || !ok || dd.MultiSelect() {
+		t.Fatalf("expected single-select project picker for task after '@', got overlay=%q multi=%v", a.ui.overlay, ok && dd.MultiSelect())
 	}
-
-	// Toggle first two projects (Alpha & Beta) via Tab (multi-select toggle),
-	// then type a brand-new project name and press enter to create it, then enter to confirm.
-	sendKeys(a, "tab", "down", "tab")
-	sendKeys(a, "/")
+	// Type a brand-new project name "Gamma" and confirm -> creates Gamma and assigns it as the single main project.
+	sendKeys(a, "/") // a short list opens in normal mode
 	typeKeys(a, "Gamma")
-	pickFocused(a)       // creates + selects Gamma
-	sendKeys(a, "enter") // confirms all 3 projects
-
+	pickFocused(a)
 	a.refreshCacheIfNeeded()
 	assigned := a.lib.projectsForRecord(tk.Ref())
-	if len(assigned) != 3 {
-		t.Fatalf("expected 3 assigned projects (Alpha, Beta, Gamma), got %d: %+v", len(assigned), assigned)
+	if len(assigned) != 1 || assigned[0].Title() != "Gamma" {
+		t.Fatalf("expected task assigned to single created project Gamma, got %+v", assigned)
+	}
+	freshTask, _ := st.Get(ctx, tk.Ref())
+	if freshTask.StringProp("projectId") != assigned[0].ID {
+		t.Fatalf("task props.projectId = %q, want %q", freshTask.StringProp("projectId"), assigned[0].ID)
+	}
+
+	// Reassigning task to Beta replaces Gamma (never keeps multiple projects on a task).
+	sendKeys(a, "@")
+	sendKeys(a, "/")
+	typeKeys(a, "Beta")
+	pickFocused(a)
+	a.refreshCacheIfNeeded()
+	assigned = a.lib.projectsForRecord(tk.Ref())
+	if len(assigned) != 1 || assigned[0].ID != p2.ID {
+		t.Fatalf("expected task reassigned solely to Beta, got %+v", assigned)
+	}
+
+	// 2. On a link, '@' stays multi-select and assigns multiple projects (Alpha, Beta, Gamma).
+	a.openRecordShow(lnk.Ref())
+	a.refreshCacheIfNeeded()
+	sendKeys(a, "@")
+	dd, ok = dropdownPage(a)
+	if a.ui.overlay != overlayForm || !ok || !dd.MultiSelect() {
+		t.Fatalf("expected multi-select project picker for link after '@'")
+	}
+	sendKeys(a, "tab", "down", "tab", "down", "tab")
+	pickFocused(a)
+	a.refreshCacheIfNeeded()
+	linkProjs := a.lib.projectsForRecord(lnk.Ref())
+	if len(linkProjs) != 3 {
+		t.Fatalf("expected 3 assigned projects on link (Alpha, Beta, Gamma), got %d: %+v", len(linkProjs), linkProjs)
 	}
 	var titles []string
-	for _, p := range assigned {
+	for _, p := range linkProjs {
 		titles = append(titles, p.Title())
 	}
 	for _, want := range []string{p1.Title(), p2.Title(), "Gamma"} {

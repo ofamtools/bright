@@ -273,7 +273,6 @@ func SeedDemo(ctx context.Context, s *Store) error {
 
 	// Wire semantic relations
 	_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: "task-01"}, "in_project", domain.Ref{Kind: "project", ID: "proj-bright"}, nil)
-	_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: "task-01"}, "in_project", domain.Ref{Kind: "project", ID: "proj-tui-perf"}, nil)
 	_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: "task-04"}, "in_project", domain.Ref{Kind: "project", ID: "proj-bright"}, nil)
 	_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: "task-05"}, "in_project", domain.Ref{Kind: "project", ID: "proj-bright"}, nil)
 	_, _ = s.Relate(ctx, domain.Ref{Kind: "link", ID: "lnk-01"}, "in_project", domain.Ref{Kind: "project", ID: "proj-bright"}, nil)

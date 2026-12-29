@@ -50,6 +50,7 @@ type Page struct {
 	reloadSeq                                                    int
 
 	paneID  string
+	rowKey  string
 	side    string
 	stop    string
 	badge   string
@@ -321,7 +322,7 @@ func (p *Page) window(in page.Window) {
 
 func (p *Page) Keep(s page.Snapshot) any {
 	own := []value.Field{
-		declarative.Text("pane", p.paneID), declarative.Text("side", p.side),
+		declarative.Text("pane", p.paneID), declarative.Text("rowKey", p.rowKey), declarative.Text("side", p.side),
 		declarative.Text("badge", p.badge), declarative.Text("topic", p.topic),
 		declarative.Text("chip", p.chip), declarative.Text("focus", p.row),
 		declarative.Text("more", p.more), declarative.Flag("mine", p.mine),
@@ -345,19 +346,17 @@ func keptField(name string, v any) value.Field {
 
 func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 	var k struct {
-		Pane, Side, Stop, Badge, Topic, Chip, Focus, More, Before string
-		Read, Story                                               talk.Kept
-		Mine, Drawer, DrawerZoom                                  bool
+		Pane, RowKey, Side, Stop, Badge, Topic, Chip, Focus, More, Before string
+		Read, Story                                                       talk.Kept
+		Mine, Drawer, DrawerZoom                                          bool
 	}
 	if !page.ReadKept(raw, &k) {
 		return
 	}
-	p.mine, p.paneID = k.Mine, k.Pane
+	p.mine, p.paneID, p.rowKey = k.Mine, k.Pane, k.RowKey
 	p.refresh(s)
 	p.host.Resume(raw, s)
-	if k.Pane != "" {
-		p.host.Focus(k.Pane)
-	}
+	p.focusSaved(k.RowKey, k.Pane)
 	if i, ok := p.host.Current(); ok {
 		p.choose(i, s)
 	}
@@ -379,6 +378,22 @@ func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 	p.settle()
 }
 
+func (p *Page) focusSaved(key, paneID string) {
+	rows := p.data.panes()
+	if key != "" && p.data.rowOfKey(key) >= 0 {
+		p.host.Focus(key)
+		return
+	}
+	if paneID == "" {
+		return
+	}
+	if i := p.data.panesRowOf(paneID); i >= 0 {
+		p.host.Focus(rowKey(rows[i]))
+	} else if i := p.data.rowOf(paneID); i >= 0 {
+		p.host.Focus(rowKey(rows[i]))
+	}
+}
+
 func (p *Page) refresh(s page.Snapshot) {
 	if s == nil {
 		return
@@ -392,7 +407,7 @@ func (p *Page) refresh(s page.Snapshot) {
 		live.WriteString(rec.ID + rec.StringProp("runStatus") + " ")
 		names.WriteString(rec.StringProp("taskId") + rec.StringProp("title") + " ")
 	}
-	stamp := fmt.Sprintf("%d %d %q %s %s", s.Epoch(), s.Version(), s.Search(), s.FilterMode("*").ID, live.String())
+	stamp := fmt.Sprintf("%d %d %t %q %s %s", s.Epoch(), s.Version(), s.Flag(StablePanesSetting, true), s.Search(), s.FilterMode("*").ID, live.String())
 	p.linked = stamp + names.String()
 	now := s.Now()
 	if page.NewActivePanes(s).Only() {
@@ -410,12 +425,11 @@ func (p *Page) refresh(s page.Snapshot) {
 	p.reloadSeq++
 	p.host.Refresh(s)
 	rows := p.data.panes()
-	if p.paneID != "" {
-		p.host.Focus(p.paneID)
-	}
+	p.focusSaved(p.rowKey, p.paneID)
 	p.det = detail{}
 	if i, ok := p.host.Current(); ok && i < len(rows) {
 		row := rows[i]
+		p.rowKey = rowKey(row)
 		if row.rec.ID != p.paneID {
 			p.moveTo(row.rec.ID)
 		}
@@ -429,8 +443,9 @@ func (p *Page) choose(i int, s page.Snapshot) {
 		return
 	}
 	idx := max(0, min(i, len(rows)-1))
-	p.host.Focus(rows[idx].rec.ID)
 	row := rows[idx]
+	p.rowKey = rowKey(row)
+	p.host.Focus(p.rowKey)
 	if row.rec.ID == p.paneID && p.det.known() {
 		return
 	}
@@ -475,7 +490,9 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 	switch in.Kind {
 	case "pane":
 		p.side = sidePanes
-		if i := p.data.rowOf(in.ID); i >= 0 {
+		if i := p.data.rowOfKey(in.ID); i >= 0 {
+			in.Index = i
+		} else if i := p.data.rowOf(in.ID); i >= 0 {
 			in.Index = i
 		}
 		p.choose(in.Index, s)

@@ -181,22 +181,6 @@ func wrapped(lead, text string, width int, l line, act action) []line {
 	return out
 }
 
-// written lays out a text that somebody wrote like wrapped, with its Markdown and its references.
-func written(s page.Snapshot, lead, text string, width int, l line, act action) []line {
-	in := render.StringWidth(lead)
-	rows := view.Rich(s, refpill.For(s).Names(), text, max(8, width-in))
-	if len(rows) == 0 {
-		return wrapped(lead, text, width, l, act)
-	}
-	var out []line
-	for i, row := range rows {
-		l.text, l.lead, l.rich, l.act, l.more = lead+row.Text(), lead, &row, act, i > 0
-		out = append(out, l)
-		lead = strings.Repeat(" ", in)
-	}
-	return out
-}
-
 // cell is a text of exactly w cells, cut if it is longer.
 func cell(text string, w int) string {
 	return runewidth.FillRight(runewidth.Truncate(text, w, "…"), w)
@@ -258,65 +242,36 @@ func codeHead(name string) line {
 	return line{text: "── " + cmp.Or(name, "code") + " ──", tone: "cyan", raised: true, weight: "bold"}
 }
 
-// markdownLines lays out a text. at is the place of its block, for its checkboxes.
+// markdownLines lays out Markdown using Bright's shared component renderer. at is the place
+// of its block, for interactive checkboxes.
 func markdownLines(s page.Snapshot, md string, width int, at string) []line {
-	rawLines := strings.Split(strings.ReplaceAll(md, "\r\n", "\n"), "\n")
-	var out []line
-	inCode := false
-	for idx, raw := range rawLines {
-		trim := strings.TrimSpace(raw)
-		if strings.HasPrefix(trim, "```") {
-			inCode = !inCode
-			if inCode {
-				out = append(out, codeHead(strings.TrimSpace(strings.TrimPrefix(trim, "```"))))
-			} else {
-				out = append(out, line{})
-			}
-			continue
-		}
-		if inCode {
-			for _, wl := range render.Wrap("  "+raw, width) {
-				out = append(out, line{text: wl, tone: "emerald", raised: true})
-			}
-			continue
-		}
-		switch {
-		case trim == "":
-			out = append(out, line{})
-		case trim == "---" || trim == "***" || trim == "___":
+	rows := view.MarkdownPage(s, refpill.For(s).Names(), md, width)
+	out := make([]line, 0, len(rows))
+	for _, r := range rows {
+		if r.Rule {
 			out = append(out, line{rule: true})
-		case strings.HasPrefix(trim, "### "):
-			out = append(out, headingLines(strings.TrimPrefix(trim, "### "), 3, width)...)
-		case strings.HasPrefix(trim, "## "):
-			if len(out) > 0 && out[len(out)-1].text != "" {
-				out = append(out, line{})
-			}
-			out = append(out, headingLines(strings.TrimPrefix(trim, "## "), 2, width)...)
-		case strings.HasPrefix(trim, "# "):
-			out = append(out, headingLines(strings.TrimPrefix(trim, "# "), 1, width)...)
-		case strings.HasPrefix(trim, "> "):
-			for _, wl := range render.Wrap("│ "+strings.TrimPrefix(trim, "> "), width) {
-				out = append(out, line{text: wl, tone: "amber", raised: true})
-			}
-		case isBox(trim):
-			label, done, _ := boxOf(trim)
-			out = append(out, checkLines(check{at: fmt.Sprintf("%s#%d", at, idx), label: label, done: done}, width)...)
-		case strings.HasPrefix(trim, "- ") || strings.HasPrefix(trim, "* "):
-			out = append(out, written(s, "  • ", trim[2:], width, line{}, linkIn(trim))...)
-		case strings.HasPrefix(trim, "|") && strings.HasSuffix(trim, "|"):
-			tone := "dim"
-			if strings.Contains(trim, "---") {
-				tone = "border"
-			}
-			out = append(out, line{text: render.Truncate(trim, width), tone: tone, raised: true})
-		default:
-			out = append(out, written(s, "", raw, width, line{}, linkIn(raw))...)
+			continue
 		}
+		if r.Text == "" {
+			out = append(out, line{})
+			continue
+		}
+		rl := r.Rich
+		l := line{text: r.Text, tone: r.Tone, raised: r.Raised, more: r.More, rich: &rl, nav: r.Nav, depth: r.Depth}
+		if r.Bold {
+			l.weight = "bold"
+		} else if r.Italic {
+			l.weight = "italic"
+		}
+		if r.CheckAt >= 0 {
+			l.act = action{kind: actTick, id: fmt.Sprintf("%s#%d", at, r.CheckAt), label: r.CheckLabel, done: r.Checked}
+		} else if r.LinkURL != "" {
+			l.act = action{kind: actLink, label: r.LinkURL}
+		}
+		out = append(out, l)
 	}
 	return out
 }
-
-func isBox(trim string) bool { _, _, ok := boxOf(trim); return ok }
 
 // blocks lays out a list of blocks at path. in names what they are in, for the sections and tabs
 // of the list: those go by their names, so that a new block above them does not move a fold.

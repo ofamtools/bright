@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"bright/internal/dispatch/singleproj"
 	"bright/internal/domain"
 	"bright/internal/review"
 )
@@ -56,6 +57,11 @@ func (d *Dispatcher) dispatchProjectAction(ctx context.Context, actionID string,
 			if err != nil {
 				return Result{}, err
 			}
+			if _, handled, serr := singleproj.SyncTargets(ctx, d.store, rec, []domain.Record{proj}); serr != nil {
+				return Result{}, serr
+			} else if handled {
+				return Result{ActionID: actionID, Message: fmt.Sprintf("Assigned %s -> %s", rec.Title(), proj.Title()), Done: proj}, nil
+			}
 			rel, err := d.store.Relate(ctx, rec.Ref(), EdgeInProject, proj.Ref(), nil)
 			if err != nil {
 				return Result{}, err
@@ -64,7 +70,8 @@ func (d *Dispatcher) dispatchProjectAction(ctx context.Context, actionID string,
 			return Result{ActionID: actionID, Message: fmt.Sprintf("Assigned %s -> %s", rec.Title(), proj.Title()), Done: rel}, nil
 		}
 		if remID := strArg(args, "remove"); remID != "" {
-			d.unrelateBoth(ctx, rec.Ref(), domain.Ref{Kind: "project", ID: remID}, EdgeInProject)
+			d.unrelateBoth(ctx, rec.Ref(), domain.Ref{Kind: "project", ID: remID}, EdgeInProject, "projectId")
+			singleproj.ClearIfMatches(ctx, d.store, rec.Ref(), remID)
 			return Result{ActionID: actionID, Message: fmt.Sprintf("Removed %s from project %s", rec.Title(), remID)}, nil
 		}
 		projects, err := d.syncRecordProjects(ctx, rec, parseStringListArg(args["projects"]))
@@ -192,6 +199,9 @@ func (d *Dispatcher) dispatchContextAttach(ctx context.Context, actionID string,
 }
 
 func (d *Dispatcher) attachPair(ctx context.Context, target, item domain.Ref) (domain.Relation, error) {
+	if rel, handled, err := singleproj.AttachPair(ctx, d.store, target, item); handled {
+		return rel, err
+	}
 	switch {
 	case target.Kind == "project":
 		rel, err := d.store.Relate(ctx, item, EdgeInProject, target, nil)
@@ -217,7 +227,11 @@ func (d *Dispatcher) attachPair(ctx context.Context, target, item domain.Ref) (d
 func (d *Dispatcher) detachPair(ctx context.Context, target, item domain.Ref) {
 	switch {
 	case target.Kind == "project" || item.Kind == "project":
-		d.unrelateBoth(ctx, target, item, EdgeInProject)
+		d.unrelateBoth(ctx, target, item, EdgeInProject, "projectId")
+		if target.Kind == "project" {
+			target, item = item, target
+		}
+		singleproj.ClearIfMatches(ctx, d.store, target, item.ID)
 	case target.Kind == "task" || item.Kind == "task":
 		d.unrelateBoth(ctx, target, item, taskContextEdges...)
 	default:
@@ -454,15 +468,15 @@ func (d *Dispatcher) syncContextAttachments(ctx context.Context, target domain.R
 	switch target.Kind {
 	case "project":
 		for _, rel := range existing {
-			if rel.Edge == EdgeInProject && !wantSet[otherEnd(rel, target)] {
+			if other := otherEnd(rel, target); rel.Edge == EdgeInProject && !wantSet[other] {
 				_ = d.store.Unrelate(ctx, rel.From, EdgeInProject, rel.To)
+				singleproj.ClearIfMatches(ctx, d.store, other, target.ID)
 			}
 		}
 		for _, r := range want {
-			if _, err := d.store.Relate(ctx, r, EdgeInProject, target, nil); err != nil {
+			if _, err := d.attachPair(ctx, target, r); err != nil {
 				return err
 			}
-			d.onAttachedToProject(ctx, r, target)
 		}
 	case "task":
 		for _, rel := range existing {
@@ -481,6 +495,9 @@ func (d *Dispatcher) syncContextAttachments(ctx context.Context, target domain.R
 			other := otherEnd(rel, target)
 			if ((other.Kind == "project" && rel.Edge == EdgeInProject) || (other.Kind == "task" && slices.Contains(taskContextEdges, rel.Edge))) && !wantSet[other] {
 				_ = d.store.Unrelate(ctx, rel.From, rel.Edge, rel.To)
+				if other.Kind == "project" {
+					singleproj.ClearIfMatches(ctx, d.store, target, other.ID)
+				}
 			}
 		}
 		for _, r := range want {
@@ -519,6 +536,9 @@ func (d *Dispatcher) syncRecordProjects(ctx context.Context, rec domain.Record, 
 			targets = append(targets, proj)
 		}
 	}
+	if out, handled, err := singleproj.SyncTargets(ctx, d.store, rec, targets); handled {
+		return out, err
+	}
 	if existing, err := d.store.Related(ctx, rec.Ref(), EdgeInProject); err == nil {
 		for _, rel := range existing {
 			if other := otherEnd(rel, rec.Ref()); other.Kind == "project" && !seen[other] {
@@ -535,43 +555,5 @@ func (d *Dispatcher) syncRecordProjects(ctx context.Context, rec domain.Record, 
 	return targets, nil
 }
 
-func parseStringListArg(raw any) []string {
-	switch t := raw.(type) {
-	case []string:
-		return normalizeUniqueStrings(t, nil, false)
-	case []any:
-		out := make([]string, 0, len(t))
-		for _, v := range t {
-			if s := strings.TrimSpace(domain.FormatValue(v)); s != "" {
-				out = append(out, s)
-			}
-		}
-		return out
-	case string:
-		if strings.TrimSpace(t) == "" {
-			return nil
-		}
-		parts := strings.Split(t, ",")
-		out := make([]string, 0, len(parts))
-		for _, p := range parts {
-			if s := strings.TrimSpace(p); s != "" {
-				out = append(out, s)
-			}
-		}
-		return out
-	}
-	return nil
-}
-
-func parseRefListArg(raw any) []domain.Ref {
-	items := parseStringListArg(raw)
-	out := make([]domain.Ref, 0, len(items))
-	for _, s := range items {
-		if k, id, ok := strings.Cut(s, ":"); ok {
-			if k, id = strings.TrimSpace(k), strings.TrimSpace(id); k != "" && id != "" {
-				out = append(out, domain.Ref{Kind: k, ID: id})
-			}
-		}
-	}
-	return out
-}
+func parseStringListArg(raw any) []string  { return singleproj.ParseStringList(raw) }
+func parseRefListArg(raw any) []domain.Ref { return singleproj.ParseRefList(raw) }

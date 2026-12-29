@@ -41,7 +41,7 @@ func TestAboutShowsWhatAnUpdateBringsOverTheWhatsNewList(t *testing.T) {
 	u.a.ui.overlay = overlayAbout
 	n := len(log[0].Details) + len(log[1].Details)
 	want := fmt.Sprintf("You run %s. Updating gives you %s and %s: %d changes", log[2].Version, log[1].Version, log[0].Version, n)
-	screen := drawnAbout(u.a, 180, 50)
+	screen := drawnAbout(u.a, 180, 50+2*n) // any number of entries: the card takes 70% of the height
 	at := -1
 	for _, part := range []string{want, "Harnesses", "CHANGE", log[0].Version, "You are on " + log[2].Version} {
 		i := strings.Index(screen[at+1:], part)

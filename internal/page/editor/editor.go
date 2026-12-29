@@ -13,6 +13,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/searchbox"
 	"bright/internal/structdoc"
+	markdown "bright/internal/view"
 )
 
 // Page holds the open files. It only leaves a file, and never drops what is not saved.
@@ -112,8 +113,11 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 func (p *Page) look(s page.Snapshot) {
 	p.vim = s.Flag("editor.vim_keys", false)
 	p.cur.editor().Bind(vimKeys(p.vim))
-	if text, ok := p.cur.lens().(*textLens); ok {
-		text.look(s.Flag("editor.wrap", true), s.Flag("editor.line_numbers", true))
+	switch lens := p.cur.lens().(type) {
+	case *textLens:
+		lens.look(s.Flag("editor.wrap", true), s.Flag("editor.line_numbers", true))
+	case *previewLens:
+		lens.look(markdown.ReadingStyle(s, false))
 	}
 }
 

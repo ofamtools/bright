@@ -9,8 +9,8 @@ import (
 	"bright/internal/domain"
 )
 
-// withoutProject starts a pane in no project. Without it, a pane without a projectId takes the
-// project of its task, its lane or its parent, or else the active one.
+// withoutProject starts a pane, or creates a record, in no project. Without it, one without a
+// projectId takes the project of its task, its lane or its parent, or else the active one.
 const withoutProject = "withoutProject"
 
 // launchHarness is the program to start: the one that was asked for, that of the chosen

@@ -11,6 +11,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/render"
+	"bright/internal/view"
 )
 
 type data struct {
@@ -251,6 +252,45 @@ func TestAMarkdownTickChangesOneCharacter(t *testing.T) {
 	if got, want := props()["body"], "Intro\r\n  - [x] One\r\n- [ ] Two"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
+}
+
+func TestEveryDrawnMarkdownBoxCanBeTicked(t *testing.T) {
+	rec := doc("m", map[string]any{"body": "* [ ] Star\n~~~\n- [ ] in code\n```\n~~~\n  * [X] Deep\n- [ ] Dash"})
+	for _, minimal := range []bool{false, true} {
+		s := styled{data: data{pages: map[string]domain.Record{"m": rec}}, minimal: minimal}
+		var drawn []string
+		for _, l := range markdownLines(s, rec.StringProp("body"), 60, "") {
+			if l.act.kind != actTick {
+				continue
+			}
+			drawn = append(drawn, l.act.label)
+			props, err := tick(rec, l.act).Make(rec)
+			if err != nil {
+				t.Fatalf("minimal %v: %s: %v", minimal, l.act.label, err)
+			}
+			for i, c := range checksOf(domain.Record{Props: props}) {
+				if was := checksOf(rec)[i]; (c.done != was.done) != (c.at == l.act.id) {
+					t.Errorf("minimal %v: a tick of %s left %q", minimal, l.act.label, props["body"])
+				}
+			}
+		}
+		if want := []string{"Star", "Deep", "Dash"}; !slices.Equal(drawn, want) || len(checksOf(rec)) != len(want) {
+			t.Errorf("minimal %v: drawn %q, counted %d, want %q", minimal, drawn, len(checksOf(rec)), want)
+		}
+	}
+}
+
+// styled is data with the Markdown components switched off or on.
+type styled struct {
+	data
+	minimal bool
+}
+
+func (s styled) Flag(name string, fallback bool) bool {
+	if name == view.MarkdownComponentsSetting {
+		return !s.minimal
+	}
+	return s.data.Flag(name, fallback)
 }
 
 func TestTheBodyOfABlocksPageWithoutBlocksCanBeTicked(t *testing.T) {

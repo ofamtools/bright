@@ -27,6 +27,11 @@ const (
 // LoadQuery is the command that loads a saved `query` record into Data Explorer.
 func LoadQuery(id string) page.Command { return page.Command{Name: "load_query", Arg: id} }
 
+// ActiveConditions returns a copy of the active Query Builder conditions for kind.
+func (p *Page) ActiveConditions(kind string) []domain.QueryCondition {
+	return slices.Clone(p.activeConditions(kind))
+}
+
 func (p *Page) activeConditions(kind string) []domain.QueryCondition {
 	if p.conditions == nil {
 		return nil

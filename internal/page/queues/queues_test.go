@@ -316,6 +316,27 @@ func TestKeysAskForActions(t *testing.T) {
 }
 
 // A sock that came back gets a fresh agent, and the page goes along with it.
+// TestARetryDoesNotLeaveAnOpenQuestionBehind: it is offered only when no run waits for the answer.
+func TestARetryDoesNotLeaveAnOpenQuestionBehind(t *testing.T) {
+	for status, want := range map[string]page.Effect{
+		"needs_input": page.Status{Text: "It waits for your answer. Answer the open question first"},
+		"cancelled":   page.Run{Action: "queue.put_back", Args: map[string]any{"id": "c"}},
+	} {
+		s := laundry()
+		s.found.Entries[2].Props["readyRunId"] = "i1"
+		s.found.Runs = append(s.found.Runs, rec("run", "i1", time.Minute, map[string]any{"title": "Iron", "status": status}))
+		d := open(t, s, 140, 50)
+		d.on("queue_entry", "c")
+		if got := d.do(page.Command{Name: "hand_in_again"}); !reflect.DeepEqual(got, []page.Effect{want}) {
+			t.Errorf("%s: %+v, want %+v", status, got, want)
+		}
+		d.do(page.Command{Name: "open"})
+		if offered := strings.Contains(strings.Join(d.screen(), "\n"), "Retry this entry"); offered != (status == "cancelled") {
+			t.Errorf("%s: retry offered is %v", status, offered)
+		}
+	}
+}
+
 func TestWhatCameBackIsFollowedToItsNextAgent(t *testing.T) {
 	d := open(t, laundry(), 140, 50)
 	d.on("queue_entry", "d")

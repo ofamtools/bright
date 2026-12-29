@@ -78,6 +78,11 @@ func TestAQueueOfBranches(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if _, err := st.Patch(ctx, repos[0].Ref(), map[string]any{"defaultBranch": "main"}); err != nil {
+		t.Fatal(err)
+	}
+	refused("queue.add", map[string]any{"path": repo, "branch": "main"}, "cannot be handed in")
+
 	// Nothing has to be named: queue, branch and commit are those of the folder.
 	if err := os.WriteFile(filepath.Join(repo, "open.txt"), []byte("The heel is\nnot tested.\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -131,6 +136,19 @@ func TestAQueueOfBranches(t *testing.T) {
 	do("queue.done", map[string]any{"branches": `["sock"]`, "runId": "dry"})
 	if state(sock) != domain.EntryDone || state(shirt) != domain.EntryGettingReady {
 		t.Fatalf("sock is %s, shirt is %s", state(sock), state(shirt))
+	}
+
+	// The step that put it back runs again and is no retry. Naming only the entry is one.
+	if _, err := st.Patch(ctx, domain.Ref{Kind: "queue_entry", ID: shirt}, map[string]any{"state": domain.EntryWaitsForYou, "clashTries": 9}); err != nil {
+		t.Fatal(err)
+	}
+	do("queue.put_back", map[string]any{"branches": `["shirt"]`, "runId": "dry", "reason": "It clashes"})
+	if state(shirt) != domain.EntryWaitsForYou {
+		t.Fatalf("shirt is %s after the same step again", state(shirt))
+	}
+	do("queue.put_back", map[string]any{"id": shirt})
+	if state(shirt) != domain.EntryGettingReady {
+		t.Fatalf("shirt is %s after a retry", state(shirt))
 	}
 	refused("queue.give_back", map[string]any{"id": shirt, "reason": "Torn", "tries": "often"}, "a list such as")
 	refused("queue.close", map[string]any{"id": sock}, "is done")

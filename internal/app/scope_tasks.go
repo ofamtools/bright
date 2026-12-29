@@ -6,10 +6,12 @@ import (
 	"slices"
 	"strings"
 
+	"bright/internal/app/autofill"
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/picker"
 	"bright/internal/page/tasks"
+	"bright/internal/store/projectnorm"
 )
 
 func (u *uiState) scopeIncludesSubtasks() bool {
@@ -75,39 +77,7 @@ func (l *library) applyActiveScopeToNewTaskProps(props map[string]any, parentID 
 	if !needed {
 		return nil, ""
 	}
-	if len(spec.ProjectIDs) > 0 {
-		curProj := strings.TrimSpace(domain.FormatValue(props["projectId"]))
-		if !slices.Contains(spec.ProjectIDs, curProj) {
-			props["projectId"] = spec.ProjectIDs[0]
-			extraProjects = append(extraProjects, spec.ProjectIDs[0])
-		}
-	}
-	if len(spec.Tags) > 0 {
-		tags := domain.Strings(props["tags"])
-		if strings.EqualFold(spec.TagMatch, domain.ScopeTagMatchAll) {
-			for _, tg := range spec.Tags {
-				if !slices.Contains(tags, tg) {
-					tags = append(tags, tg)
-				}
-			}
-		} else {
-			hasAny := false
-			for _, tg := range spec.Tags {
-				if slices.Contains(tags, tg) {
-					hasAny = true
-					break
-				}
-			}
-			if !hasAny {
-				tags = append(tags, spec.Tags[0])
-			}
-		}
-		props["tags"] = tags
-	}
-	if len(spec.TaskIDs) > 0 && len(spec.ProjectIDs) == 0 && len(spec.Tags) == 0 {
-		bindTaskScopeID = spec.ID
-	}
-	return extraProjects, bindTaskScopeID
+	return autofill.ApplyScopeProps(spec, props)
 }
 
 func (l *library) bindTaskToScopeRecord(ctx context.Context, scopeID string, taskRef domain.Ref) {
@@ -128,51 +98,24 @@ func (l *library) bindTaskToScopeRecord(ctx context.Context, scopeID string, tas
 
 // applyActiveScopeToTaskRecord ensures a newly created or pasted task belongs to
 // the currently active workspace scope (mirroring Today mode's auto-assignment).
-func (a *App) applyActiveScopeToTaskRecord(ctx context.Context, rec domain.Record) {
+// With withoutProject the owner chose no project for it, so the scope does not add its own.
+func (a *App) applyActiveScopeToTaskRecord(ctx context.Context, rec domain.Record, withoutProject bool) {
 	if rec.Kind != "task" || rec.ID == "" || a.store == nil {
 		return
 	}
 	spec, needed := a.lib.scopeNeedsMembership(rec.StringProp("parentId"))
-	if !needed {
+	if !needed || a.lib.scopeMatches(rec) {
 		return
 	}
-	if a.lib.scopeMatches(rec) {
-		return
-	}
-	patch := map[string]any{}
-	if len(spec.ProjectIDs) > 0 {
-		curProj := strings.TrimSpace(rec.StringProp("projectId"))
-		if !slices.Contains(spec.ProjectIDs, curProj) {
-			patch["projectId"] = spec.ProjectIDs[0]
-			_, _ = a.store.Relate(ctx, rec.Ref(), "in_project", domain.Ref{Kind: "project", ID: spec.ProjectIDs[0]}, nil)
-		}
-	}
-	if len(spec.Tags) > 0 {
-		tags := append([]string(nil), rec.Tags()...)
-		if strings.EqualFold(spec.TagMatch, domain.ScopeTagMatchAll) {
-			for _, tg := range spec.Tags {
-				if !slices.Contains(tags, tg) {
-					tags = append(tags, tg)
-				}
-			}
-		} else {
-			hasAny := false
-			for _, tg := range spec.Tags {
-				if slices.Contains(tags, tg) {
-					hasAny = true
-					break
-				}
-			}
-			if !hasAny {
-				tags = append(tags, spec.Tags[0])
-			}
-		}
-		patch["tags"] = tags
+	patch, relateProj, bindScope := autofill.ScopePatch(spec, rec)
+	delete(patch, "projectId") // the sync below writes it, together with the one in_project edge
+	if relateProj != "" && !withoutProject {
+		_, _ = projectnorm.SyncSingleProject(ctx, a.store, rec, relateProj)
 	}
 	if len(patch) > 0 {
 		_, _ = a.store.Patch(ctx, rec.Ref(), patch)
 	}
-	if len(spec.TaskIDs) > 0 && len(spec.ProjectIDs) == 0 && len(spec.Tags) == 0 {
+	if bindScope {
 		a.lib.bindTaskToScopeRecord(ctx, spec.ID, rec.Ref())
 	}
 	a.reloadCache()

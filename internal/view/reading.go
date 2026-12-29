@@ -51,10 +51,10 @@ func (r Reading) Draw(scr *render.Screen, i, x, y, w int, fg, bg vt.Color, pal r
 	drawLine(l, scr, x, y, w, fg, bg, attrs, pal)
 }
 
-// Read lays out the text of a file in w columns. The name says what it is. plain leaves the
-// text as it is in the file.
-func Read(name, text string, w int, plain bool) Reading {
-	return readAs(FormatOf(name), text, max(w, 8), plain)
+// Read lays out the text of a file in w columns. The name says what it is. AsWritten leaves
+// the text as it is in the file.
+func Read(name, text string, w int, style MarkdownStyle) Reading {
+	return readAs(FormatOf(name), text, max(w, 8), style)
 }
 
 // FormatOf is the format of a file by its name, such as "markdown", "json" or "go". It is
@@ -91,17 +91,17 @@ var formatNames = map[string]string{
 	"scss": "css", "sass": "css", "less": "css", "exs": "elixir", "ex": "elixir", "patch": "diff",
 }
 
-func readAs(format, text string, w int, plain bool) Reading {
+func readAs(format, text string, w int, style MarkdownStyle) Reading {
 	text = printable(strings.ReplaceAll(text, "\r\n", "\n"))
 	if strings.TrimSpace(text) == "" {
 		return Reading{format: format, lines: []textLine{{text: "The file is empty", tone: "muted"}}}
 	}
-	if !plain {
+	if style != AsWritten {
 		var lines []textLine
 		ok := false
 		switch format {
 		case "markdown":
-			lines, ok = markdown(text, w), true
+			lines, ok = markdown(text, w, style), true
 		case "json":
 			lines, ok = readJSON(text, w)
 		case "jsonl":
@@ -114,7 +114,7 @@ func readAs(format, text string, w int, plain bool) Reading {
 		}
 	}
 	lang := languages[format]
-	if plain {
+	if style == AsWritten {
 		lang = language{}
 	}
 	return Reading{format: format, lines: readCode(text, lang, w)}
@@ -163,28 +163,29 @@ type laidOut struct {
 	mu    sync.Mutex
 	text  string
 	w     int
+	style MarkdownStyle
 	lines []textLine
 }
 
-func (l *laidOut) of(text string, w int) ([]textLine, bool) {
+func (l *laidOut) of(text string, w int, style MarkdownStyle) ([]textLine, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.lines, l.w == w && l.text == text
+	return l.lines, l.w == w && l.style == style && l.text == text
 }
 
-func (l *laidOut) keep(text string, w int, lines []textLine) {
+func (l *laidOut) keep(text string, w int, style MarkdownStyle, lines []textLine) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.text, l.w, l.lines = text, w, lines
+	l.text, l.w, l.style, l.lines = text, w, style, lines
 }
 
 // readFileBlock lays out a text that begins with a file block. ok is false for all others.
-func readFileBlock(text string, w int) (lines []textLine, ok bool) {
+func readFileBlock(text string, w int, style MarkdownStyle) (lines []textLine, ok bool) {
 	head := fileBlock.FindStringSubmatch(text)
 	if head == nil {
 		return nil, false
 	}
-	if lines, ok := lastBlock.of(text, w); ok {
+	if lines, ok := lastBlock.of(text, w, style); ok {
 		return lines, true
 	}
 	body, rest, closed := strings.Cut(text[len(head[0]):], "\n"+head[1])
@@ -192,11 +193,15 @@ func readFileBlock(text string, w int) (lines []textLine, ok bool) {
 		return nil, false
 	}
 	limit, _ := strconv.Atoi(head[3])
-	lines = readAs(head[2], body, max(w, 8), head[4] != "").first(limit)
-	if rest = strings.TrimSpace(rest); rest != "" {
-		lines = append(lines, markdown(rest, w)...)
+	fileStyle := style
+	if head[4] != "" {
+		fileStyle = AsWritten
 	}
-	lastBlock.keep(text, w, lines)
+	lines = readAs(head[2], body, max(w, 8), fileStyle).first(limit)
+	if rest = strings.TrimSpace(rest); rest != "" {
+		lines = append(lines, markdown(rest, w, style)...)
+	}
+	lastBlock.keep(text, w, style, lines)
 	return lines, true
 }
 

@@ -14,6 +14,7 @@ import (
 	"bright/internal/coordination"
 	"bright/internal/domain"
 	"bright/internal/gittrack"
+	"bright/internal/stagelog"
 	"bright/internal/store"
 )
 
@@ -33,9 +34,9 @@ func (d *Dispatcher) dispatchCoordination(ctx context.Context, actionID string, 
 	case "coordination.claim_release":
 		return d.claimRelease(ctx, actionID, args)
 	case "coordination.release_done":
-		return d.releaseDone(ctx, actionID, args)
+		return d.clearRelease(ctx, actionID, args, false)
 	}
-	return d.freeRelease(ctx, actionID, args)
+	return d.clearRelease(ctx, actionID, args, true)
 }
 
 // PaneOpen says which panes run, as far as the terminal backend knows.
@@ -164,7 +165,7 @@ func (d *Dispatcher) coordinationCheck(ctx context.Context, actionID string, arg
 	for _, it := range board.Items {
 		if w.isMine(it) {
 			res.Warnings = append(res.Warnings, overlapSentences(it)...)
-			if it.LaneID == "" {
+			if it.LaneID == "" && it.StageLogID == "" {
 				res.Warnings = append(res.Warnings, "you changed files here but did not report what you work on: coordination report --title \"...\"")
 			}
 		}
@@ -184,8 +185,7 @@ func homelessText(recs *coordination.Records) string {
 	}
 }
 
-func overlapSentences(it domain.WorkItem) []string {
-	var out []string
+func overlapSentences(it domain.WorkItem) (out []string) {
 	for _, o := range it.Overlaps {
 		out = append(out, o.Sentence())
 	}
@@ -366,6 +366,7 @@ func (d *Dispatcher) coordinationDone(ctx context.Context, actionID string, args
 	if lane, err = d.store.Patch(ctx, lane.Ref(), patch); err != nil {
 		return Result{}, err
 	}
+	_, _ = stagelog.CloseActive(ctx, d.store, cmp.Or(lane.StringProp("paneId"), w.paneID()), lane.ID, time.Now())
 	res := Result{ActionID: actionID, Message: fmt.Sprintf("Closed %s: %s (%s)", lane.Ref(), lane.Title(), domain.LaneStatus(lane)), Done: map[string]any{"lane": lane}}
 	if w.hasTurn() {
 		res.Warnings = append(res.Warnings, "you still have the release turn: coordination release_done gives it back")
@@ -408,28 +409,18 @@ func (d *Dispatcher) claimRelease(ctx context.Context, actionID string, args map
 
 var noRelease = map[string]any{domain.ReleasePaneProp: nil, domain.ReleaseSinceProp: nil, domain.ReleaseVersionProp: nil}
 
-func (d *Dispatcher) releaseDone(ctx context.Context, actionID string, args map[string]any) (Result, error) {
+func (d *Dispatcher) clearRelease(ctx context.Context, actionID string, args map[string]any, free bool) (Result, error) {
 	w, err := d.workplaceOf(ctx, args, false)
 	if err != nil {
 		return Result{}, err
 	}
 	if _, err := d.store.PatchIf(store.Automatic(ctx), w.repoRecord().Ref(), noRelease, func(rec domain.Record) error {
-		if holder := rec.StringProp(domain.ReleasePaneProp); holder == "" || holder != w.paneID() {
-			return fmt.Errorf("you do not have the release turn of %s: %s", rec.Title(), w.records().Release(rec).Text(time.Now()))
+		if !free {
+			if holder := rec.StringProp(domain.ReleasePaneProp); holder == "" || holder != w.paneID() {
+				return fmt.Errorf("you do not have the release turn of %s: %s", rec.Title(), w.records().Release(rec).Text(time.Now()))
+			}
+			return nil
 		}
-		return nil
-	}); err != nil {
-		return Result{}, err
-	}
-	return Result{ActionID: actionID, Message: "The release turn of " + w.repoRecord().Title() + " is free"}, nil
-}
-
-func (d *Dispatcher) freeRelease(ctx context.Context, actionID string, args map[string]any) (Result, error) {
-	w, err := d.workplaceOf(ctx, args, false)
-	if err != nil {
-		return Result{}, err
-	}
-	if _, err := d.store.PatchIf(store.Automatic(ctx), w.repoRecord().Ref(), noRelease, func(rec domain.Record) error {
 		switch turn := w.records().Release(rec); {
 		case !turn.Held():
 			return fmt.Errorf("the release turn of %s is already free", rec.Title())

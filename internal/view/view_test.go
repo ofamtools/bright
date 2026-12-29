@@ -324,7 +324,7 @@ func TestItalicMarksAreDrawnAndSumsKept(t *testing.T) {
 // Bold and code that wrap to the next line lose their marks and keep their look on both lines.
 func TestMarkdownKeepsBoldAndCodeAcrossWrappedLines(t *testing.T) {
 	pal := render.DefaultPalette()
-	lines := Markdown("Then **delete the old flow** with `make clean now` please", 16, pal, pal.Text)
+	lines := Markdown("Then **delete the old flow** with `make clean now` please", 16, pal, pal.Text, WithComponents)
 	scr := render.NewScreen(16, len(lines))
 	var text []string
 	for y, l := range lines {

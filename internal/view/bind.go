@@ -72,6 +72,9 @@ func newCachedBinder(src Source, facts domain.Facts, rec domain.Record, builtinO
 	return &binder{src: src, facts: facts, root: rec, builtinOnly: builtinOnly, schemas: schemas, cache: cache}
 }
 
+// markdownStyle is how the Markdown of a view is laid out.
+func (b *binder) markdownStyle() MarkdownStyle { return ReadingStyle(b.src, false) }
+
 func (b *binder) whole() item    { return item{rec: b.root} }
 func (b *binder) failure() error { return b.err }
 

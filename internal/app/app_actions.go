@@ -9,6 +9,7 @@ import (
 
 	"bright/internal/actionhistory"
 	"bright/internal/actionhistory/recent"
+	"bright/internal/app/autofill"
 	"bright/internal/dispatch"
 	"bright/internal/dispatch/cleanup"
 	"bright/internal/domain"
@@ -365,6 +366,11 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		}
 		a.openPageJumpPicker()
 		return
+	case "task.cycle_status", "task.mark_today":
+		if ok && strings.TrimSpace(domain.FormatValue(staticArgs["id"])) == "" && a.ui.settingBool(autofill.EmptyRecordNoticeSetting, true) && autofill.IsEmptyTarget(a.lib.storedOf(rec)) {
+			a.ui.setStatus(autofill.EmptyRecordSkipStatus, true)
+			return
+		}
 	case "task.pick_status":
 		if !ok || rec.Kind != "task" {
 			a.ui.setStatus("Focus a task to pick its status", true)
@@ -739,9 +745,9 @@ func (a *App) runActionWithSurface(actionID string, args map[string]any, surface
 	res, err := a.dispatcher.Execute(actionhistory.WithSurface(context.Background(), surface), actionID, args)
 	if err == nil && (actionID == "task.create" || actionID == "task.add_subtask" || actionID == "record.create") {
 		if created, ok := res.Done.(domain.Record); ok && created.Kind == "task" {
-			a.applyActiveScopeToTaskRecord(context.Background(), created)
+			a.applyActiveScopeToTaskRecord(context.Background(), created, domain.Truthy(args["withoutProject"]))
 		} else if created, ok := res.Data.(domain.Record); ok && created.Kind == "task" {
-			a.applyActiveScopeToTaskRecord(context.Background(), created)
+			a.applyActiveScopeToTaskRecord(context.Background(), created, domain.Truthy(args["withoutProject"]))
 		}
 	}
 	return a.finished(actionID, args, res, err)

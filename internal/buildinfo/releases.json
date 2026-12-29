@@ -1,4 +1,34 @@
 [
+{"version":"v0.3.197","since":"v0.3.196",
+"settings":[
+{"what":"new","now":{"id":"daemon.upgrade_waits_for_all_pipelines","title":"Update: Wait for All Pipelines","value":false}}
+]},
+{"version":"v0.3.196","since":"v0.3.195"},
+{"version":"v0.3.195","since":"v0.3.194",
+"settings":[
+{"what":"new","now":{"id":"git.block_merge_on_idle_shell","title":"Block Merge on Idle Shell","value":false}}
+,{"what":"new","now":{"id":"ui.empty_record_notice","title":"Empty Record Edit Warning","value":true}}
+,{"what":"new","now":{"id":"ui.filter_autofill_create","title":"Auto-Fill Active Filters on Create","value":true}}
+,{"what":"new","now":{"id":"ui.markdown_components","title":"Rich Markdown Components","value":true}}
+]},
+{"version":"v0.3.194","since":"v0.3.193",
+"settings":[
+{"what":"new","now":{"id":"ui.visual_pickers","title":"Visual Field Pickers","value":true}}
+]},
+{"version":"v0.3.193","since":"v0.3.192",
+"settings":[
+{"what":"new","now":{"id":"ui.by_pane_stable_panes","title":"Stable Panes Section in By Pane","value":true}}
+,{"what":"new","now":{"id":"ui.coordination_stages","title":"Coordination Stage Sections","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"coordination.log_issue","title":"Log a coordination issue"}}
+,{"what":"new","now":{"id":"coordination.resolve_issue","title":"Resolve a coordination issue"}}
+,{"what":"new","now":{"id":"coordination.stage","title":"Enter a process stage"}}
+,{"what":"new","now":{"id":"coordination.stages","title":"Show process stage board"}}
+],
+"nouns":[
+{"what":"new","now":{"id":"stage_log","title":"Stage Logs"}}
+]},
 {"version":"v0.3.192","since":"v0.3.191",
 "keys":[
 {"what":"new","now":{"id":"spec.history.pick","title":"recent actions","action":"history.pick","key":"alt+r","mode":"normal"}}

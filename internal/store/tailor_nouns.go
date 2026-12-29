@@ -9,6 +9,7 @@ import (
 	"unicode"
 
 	"bright/internal/domain"
+	"bright/internal/store/projectnorm"
 )
 
 // EnsureTailorRoot returns the active root task and root lane for "Tailor every noun",
@@ -315,9 +316,8 @@ func (s *Store) AddMissingAction(ctx context.Context, nounKind, title, details s
 }
 
 func splitMissingActionText(rawTitle, details, nounKind string) (title, body string) {
-	first, rest, multi := strings.Cut(rawTitle, "\n")
-	title = strings.TrimSpace(first)
-	if len([]rune(title)) > 96 {
+	first, _, multi := strings.Cut(rawTitle, "\n")
+	if title = strings.TrimSpace(first); len([]rune(title)) > 96 {
 		title = strings.TrimSpace(string([]rune(title)[:95])) + "…"
 	}
 	switch {
@@ -330,7 +330,6 @@ func splitMissingActionText(rawTitle, details, nounKind string) (title, body str
 	case len([]rune(rawTitle)) > 96:
 		body = rawTitle
 	default:
-		_ = rest
 		body = fmt.Sprintf("Missing action for noun `%s`.", nounKind)
 	}
 	return title, body
@@ -340,16 +339,16 @@ func (s *Store) finishSeedDefaults(ctx context.Context) error {
 	if err := s.BackfillPipelineStepRelations(ctx); err != nil {
 		return err
 	}
+	if _, err := ApplySeedBatchOnce(Automatic(ctx), s, "single-main-project-v1", "Single Main Project on Tasks & Checklist Items", "1", func() (int, error) { return projectnorm.NormalizeAll(Automatic(ctx), s) }); err != nil {
+		return err
+	}
 	_, err := s.SyncAllNounTailors(ctx, false, "")
 	return err
 }
 
 func nounPluralTitle(rec domain.Record) string {
-	if p := strings.TrimSpace(rec.StringProp("plural")); p != "" {
+	if p := cmp.Or(strings.TrimSpace(rec.StringProp("plural")), strings.TrimSpace(rec.StringProp("title"))); p != "" {
 		return p
-	}
-	if t := strings.TrimSpace(rec.StringProp("title")); t != "" {
-		return t
 	}
 	id := strings.ReplaceAll(strings.TrimSpace(rec.ID), "_", " ")
 	if id == "" {

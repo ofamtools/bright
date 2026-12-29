@@ -7,11 +7,13 @@ import (
 	"sort"
 	"strings"
 
+	"bright/internal/app/autofill"
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/form"
 	"bright/internal/page/picker"
 	"bright/internal/render"
+	"bright/internal/store/projectnorm"
 	"bright/internal/vt"
 )
 
@@ -80,29 +82,22 @@ func (a *App) openProjectAssignPicker(rec domain.Record) {
 			Color:  colName,
 		})
 	}
-	sel := map[string]bool{}
+	var assignedIDs []string
 	for _, proj := range a.lib.projectsForRecord(rec.Ref()) {
-		sel[proj.ID] = true
+		assignedIDs = append(assignedIDs, proj.ID)
 	}
-
+	single := projectnorm.IsSingleProjectKind(rec.Kind)
+	titlePrefix := "Projects for "
+	if single {
+		titlePrefix = "Project for "
+	}
+	noticeMsg, noticeTone := a.emptyNotice(rec)
+	ask := autofill.ProjectAssignAsk(rec, titlePrefix+truncateTitle(rec.Title(), 36), single, items, assignedIDs, noticeMsg, noticeTone)
 	targetRef := rec.Ref()
-	a.openDropdownDialog(form.DropdownAsk{
-		FieldIdx:     -1,
-		Title:        "Projects for " + truncateTitle(rec.Title(), 36),
-		MultiSelect:  true,
-		AllowCreate:  true,
-		CreatePrefix: "@",
-		CreateBadge:  "project",
-		CreateColor:  "cyan",
-		Items:        items,
-		Selected:     sel,
-	}, false, func(chosen []string) {
-		a.runAction("project.assign", map[string]any{
-			"kind":     targetRef.Kind,
-			"id":       targetRef.ID,
-			"projects": chosen,
-		})
-	}, nil, nil)
+	assign := func(chosen []string) {
+		a.runAction("project.assign", map[string]any{"kind": targetRef.Kind, "id": targetRef.ID, "projects": chosen})
+	}
+	a.openDropdownDialog(ask, false, assign, func(chosen string) { assign(autofill.ParseSingleProjectChoice(chosen)) }, nil)
 }
 
 // openProjectFilterPicker opens the global project filter picker (`g @`) to scope views

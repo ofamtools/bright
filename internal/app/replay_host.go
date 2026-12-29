@@ -272,7 +272,7 @@ func (a *App) pollReplayPane() {
 	if !ok {
 		return
 	}
-	info, exists := a.mux.Get(paneID)
+	info, exists := a.livePane(paneID)
 	if !exists {
 		return
 	}

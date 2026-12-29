@@ -1,0 +1,192 @@
+{
+  "actions": [
+    {
+      "id": "coordination.stage",
+      "noun": "coordination",
+      "verb": "stage",
+      "title": "Enter a process stage",
+      "description": "Record the process stage this agent is currently in (such as planning, building, testing, gating, reviewing, repairing, merging, releasing, blocked, or idle). Automatically supersedes any prior active stage for the same agent so you never have to close the previous step by hand.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "enter stage",
+      "params": [
+        {
+          "name": "stage",
+          "type": "string",
+          "required": true,
+          "description": "Process stage name (e.g. planning, building, testing, gating, reviewing, repairing, merging, releasing, blocked, idle)"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "description": "Concise summary of what you are doing in this stage"
+        },
+        {
+          "name": "body",
+          "type": "string",
+          "description": "Detailed markdown notes, command output, or context"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Agent pane (default: $BRIGHT_PANE_ID)"
+        },
+        {
+          "targetKind": "lane",
+          "name": "laneId",
+          "type": "ref",
+          "description": "Linked lane (default: inferred from your pane)"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref",
+          "description": "Linked task (default: inferred from your pane or lane)"
+        },
+        {
+          "targetKind": "project",
+          "name": "projectId",
+          "type": "ref",
+          "description": "Linked project (default: inferred from your pane, task, or repo)"
+        },
+        {
+          "name": "path",
+          "type": "dir",
+          "description": "A folder in the repo (default: the folder you are in)"
+        }
+      ]
+    },
+    {
+      "id": "coordination.log_issue",
+      "noun": "coordination",
+      "verb": "log_issue",
+      "title": "Log a coordination issue",
+      "description": "Log an issue encountered during work without leaving your current process stage. Inherits your active stage automatically when --stage is omitted.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "log issue",
+      "params": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "Concise summary of the issue"
+        },
+        {
+          "name": "severity",
+          "type": "string",
+          "description": "Issue severity",
+          "enum": [
+            "info",
+            "warn",
+            "error",
+            "blocker"
+          ],
+          "default": "error"
+        },
+        {
+          "name": "stage",
+          "type": "string",
+          "description": "Process stage where the issue occurred (default: your current active stage)"
+        },
+        {
+          "name": "body",
+          "type": "string",
+          "description": "Detailed markdown notes, error excerpts, or findings"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Agent pane (default: $BRIGHT_PANE_ID)"
+        },
+        {
+          "targetKind": "lane",
+          "name": "laneId",
+          "type": "ref",
+          "description": "Linked lane (default: inferred from your pane)"
+        },
+        {
+          "targetKind": "task",
+          "name": "taskId",
+          "type": "ref",
+          "description": "Linked task (default: inferred from your pane or lane)"
+        },
+        {
+          "targetKind": "project",
+          "name": "projectId",
+          "type": "ref",
+          "description": "Linked project (default: inferred from your pane, task, or repo)"
+        },
+        {
+          "name": "path",
+          "type": "dir",
+          "description": "A folder in the repo (default: the folder you are in)"
+        }
+      ]
+    },
+    {
+      "id": "coordination.resolve_issue",
+      "noun": "coordination",
+      "verb": "resolve_issue",
+      "title": "Resolve a coordination issue",
+      "description": "Mark an open stage_log issue as resolved and optionally append a resolution note.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "resolve issue",
+      "params": [
+        {
+          "targetKind": "stage_log",
+          "name": "id",
+          "type": "ref",
+          "required": true,
+          "description": "Issue stage_log record to resolve"
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "description": "Optional resolution note appended to the issue body"
+        }
+      ]
+    },
+    {
+      "id": "coordination.stages",
+      "noun": "coordination",
+      "verb": "stages",
+      "title": "Show process stage board",
+      "description": "Show agents grouped by their active process stage along with open issues logged across stages.",
+      "tier": "atomic",
+      "mode": "normal",
+      "shortLabel": "stage board",
+      "params": [
+        {
+          "name": "stage",
+          "type": "string",
+          "description": "Filter to one process stage"
+        },
+        {
+          "name": "kind",
+          "type": "string",
+          "description": "Filter by log kind",
+          "enum": [
+            "stage",
+            "issue",
+            "note"
+          ]
+        },
+        {
+          "name": "path",
+          "type": "dir",
+          "description": "Filter to the repo containing this folder"
+        },
+        {
+          "name": "all",
+          "type": "bool",
+          "description": "Include superseded, done, and resolved entries",
+          "default": false
+        }
+      ]
+    }
+  ]
+}

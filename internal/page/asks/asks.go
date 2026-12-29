@@ -377,7 +377,7 @@ func wrapped(s string, w int, fg vt.Color, attr vt.Attr) (out []line) {
 }
 
 func written(s page.Snapshot, body string, w int, pal render.Palette) (out []line) {
-	for _, md := range view.Written(view.MarkdownOn(s), refpill.For(s), body, max(1, w), pal, pal.Text) {
+	for _, md := range view.Written(view.StyleOf(s), refpill.For(s), body, max(1, w), pal, pal.Text) {
 		out = append(out, line{text: md.Text, md: &md})
 	}
 	return out

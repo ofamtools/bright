@@ -12,6 +12,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"bright/internal/gitwork/bisect"
 )
 
 // outputKept is how much of the end of each failed try is kept.
@@ -54,32 +56,30 @@ type Place struct {
 	Commit string `json:"commit"`
 }
 
-// trial tries a command with some of the branches on the base, each time in a new folder.
+// trial tries a command with subsets of branches on the base, reusing one scratch worktree.
 type trial struct {
-	repo    *Repo
-	bench   *bench
-	base    point
-	list    []point
-	top     *point // goes on all of them together
-	command string
-	gate    Gate
-	dir     string // holds the folders
-	out     io.Writer
-	limit   time.Duration // of each try
-	known   map[string]outcome
-	open    []string // the tries that took too long
-	got     Broken
+	repo     *Repo
+	bench    *bench
+	base     point
+	list     []point
+	top      *point // goes on all of them together
+	command  string
+	gate     Gate
+	dir      string // holds base and the single reusable try worktree
+	tryReady bool
+	out      io.Writer
+	limit    time.Duration // of each try
+	known    map[string]outcome
+	open     []string // the tries that took too long
+	got      Broken
 }
 
 // ShowOutput sends what a command writes there too, while it runs.
 func (r *Repo) ShowOutput(to io.Writer) { r.out = to }
 
-// FindBreaking finds the branch with which a command fails: first none of them, then each one
-// alone, then all, then all without one. When all pass, there is none, and what failed before was
-// an accident. An error says that no single branch is to blame; the tries are given back with it.
-//
-// onTop, if any, is a commit that was made on all of them together and that no branch has. It is
-// tried last, on all of them, when they pass without it. When that fails, no branch is to blame.
+// FindBreaking finds the branch with which a command fails: first all (+ onTop if any) so a flake
+// ends in 1 try, then all without onTop so an onTop break ends in 2 tries, then base alone, then
+// binary search over branches (narrowing pair interactions when both halves pass alone).
 //
 // The command gets MERGED_FOLDER, where it runs, and BASE_FOLDER, which has the base alone: a
 // script that judges the branches is taken from there. It gets no value of Bright. A try that
@@ -138,63 +138,44 @@ func (r *Repo) onTop(ctx context.Context, name string) (*point, error) {
 func (t *trial) result() Broken { return t.got }
 
 func (t *trial) baseFolder() string { return filepath.Join(t.dir, "base") }
-
-func (t *trial) blame(name string) { t.got.Breaking = append(t.got.Breaking, name) }
+func (t *trial) tryFolder() string  { return filepath.Join(t.dir, "try") }
+func (t *trial) blame(name string)  { t.got.Breaking = append(t.got.Breaking, name) }
 
 func (t *trial) search(ctx context.Context) error {
-	got, err := t.try(ctx, "only "+t.base.name, nil)
+	names := make([]string, len(t.list))
+	for i, b := range t.list {
+		names[i] = b.name
+	}
+	topName := ""
+	if t.top != nil {
+		topName = t.top.name
+		t.list = append(t.list, *t.top)
+	}
+	blamed, onTop, baseFailed, undecided, err := bisect.Find(t.base.name, names, topName, func(what string, with []int) (bisect.Outcome, error) {
+		got, err := t.try(ctx, what, with)
+		switch got {
+		case failed:
+			return bisect.Failed, err
+		case tooLong:
+			return bisect.TooLong, err
+		default:
+			return bisect.Passed, err
+		}
+	})
 	switch {
 	case err != nil:
 		return err
-	case got == tooLong:
-		return t.undecided()
-	case got == failed:
+	case baseFailed:
 		t.got.FailsOn = Place{Name: t.base.name, Commit: t.base.commit}
 		return fmt.Errorf("it fails on %s too, so no branch is to blame", t.base.name)
-	}
-	var all []int
-	for i, b := range t.list {
-		if got, err = t.try(ctx, "with "+b.name, []int{i}); err != nil {
-			return err
-		}
-		if got == failed {
-			t.blame(b.name)
-		}
-		all = append(all, i)
-	}
-	if len(t.result().Breaking) > 0 {
-		return nil
-	}
-	if got, err = t.try(ctx, "with all of them", all); err != nil {
-		return err
-	}
-	if got == passed && t.top != nil {
-		t.list = append(t.list, *t.top)
-		if got, err = t.try(ctx, fmt.Sprintf("with all of them and %q", t.top.name), append(slices.Clone(all), len(all))); err != nil {
-			return err
-		}
-		if got == failed {
-			t.got.OnTop = t.top.name
-			return nil
-		}
-	}
-	if got != failed {
+	case undecided:
 		return t.undecided()
+	case onTop:
+		t.got.OnTop = topName
+	case blamed != "":
+		t.blame(blamed)
 	}
-	for i := len(all) - 1; i >= 0; i-- { // who came last waits
-		name := t.list[i].name
-		if got, err = t.try(ctx, "without "+name, slices.Delete(slices.Clone(all), i, i+1)); err != nil {
-			return err
-		}
-		if got == passed {
-			t.blame(name)
-			return nil
-		}
-	}
-	if err := t.undecided(); err != nil {
-		return err
-	}
-	return errors.New("each branch passes alone, all of them together fail, and leaving out one does not help")
+	return nil
 }
 
 // undecided is an error when a try took too long: then nobody can say that no branch is to blame.
@@ -213,7 +194,6 @@ func (t *trial) try(ctx context.Context, what string, with []int) (outcome, erro
 	}
 	folder, commit := t.baseFolder(), t.base.commit
 	if len(with) > 0 {
-		folder = filepath.Join(t.dir, fmt.Sprintf("try-%d", len(t.got.Tries)))
 		for _, i := range with {
 			next, k, err := t.bench.join(ctx, commit, t.list[i])
 			if err != nil {
@@ -224,10 +204,10 @@ func (t *trial) try(ctx context.Context, what string, with []int) (outcome, erro
 			}
 			commit = next
 		}
-		if err := t.addFolder(ctx, folder, commit); err != nil {
+		var err error
+		if folder, err = t.prepareTry(ctx, commit); err != nil {
 			return failed, err
 		}
-		defer t.removeFolder(context.WithoutCancel(ctx), folder)
 	}
 	begun := time.Now()
 	limited, cancel := context.WithTimeout(ctx, t.limit)
@@ -287,6 +267,25 @@ func runGroup(cmd *exec.Cmd) error {
 		return nil
 	}
 	return err
+}
+
+func (t *trial) prepareTry(ctx context.Context, commit string) (string, error) {
+	folder := t.tryFolder()
+	if !t.tryReady {
+		if err := t.addFolder(ctx, folder, commit); err != nil {
+			return "", err
+		}
+		t.tryReady = true
+		return folder, nil
+	}
+	wt := t.repo.at(folder)
+	if _, err := wt.git(ctx, "clean", "-ffdx", "-q"); err != nil {
+		return "", err
+	}
+	if _, err := wt.git(ctx, "-c", noHooks, "checkout", "--quiet", "--detach", "--force", commit); err != nil {
+		return "", err
+	}
+	return folder, nil
 }
 
 func (t *trial) addFolder(ctx context.Context, folder, commit string) error {

@@ -8,11 +8,25 @@ import (
 	"unicode/utf8"
 )
 
-// WorkGroupTitle is the heading of a group.
+// StageTitle formats a process stage identifier as a human heading.
+func StageTitle(s string) string {
+	words := strings.FieldsFunc(s, func(r rune) bool { return r == '_' || r == '-' || r == ' ' })
+	for i, w := range words {
+		r, n := utf8.DecodeRuneInString(w)
+		words[i] = strings.ToUpper(string(r)) + strings.ToLower(w[n:])
+	}
+	return strings.Join(words, " ")
+}
+
 func WorkGroupTitle(g WorkGroup) string {
+	if stage, ok := g.StageName(); ok {
+		return StageTitle(stage)
+	}
 	switch g {
 	case WorkNow:
 		return "Working now"
+	case WorkIssues:
+		return "Open Issues"
 	case WorkPlanned:
 		return "Planned"
 	case WorkNobody:
@@ -21,7 +35,6 @@ func WorkGroupTitle(g WorkGroup) string {
 	return "Done in the last day"
 }
 
-// Heading is the title of a group on this board. It says when finished work is left out.
 func (b WorkBoard) Heading(g WorkGroup) string {
 	if shown := len(b.Group(g)); g == WorkDone && b.DoneMore > 0 {
 		return fmt.Sprintf("%s (%d of %d)", WorkGroupTitle(g), shown, shown+b.DoneMore)
@@ -29,7 +42,6 @@ func (b WorkBoard) Heading(g WorkGroup) string {
 	return WorkGroupTitle(g)
 }
 
-// Text says who has the release turn.
 func (r ReleaseTurn) Text(now time.Time) string {
 	if !r.Held() {
 		return "free"
@@ -52,10 +64,9 @@ func (r ReleaseTurn) Text(now time.Time) string {
 	return s
 }
 
-// FilesText counts the files: changed ones, or else the ones the agent said it will change.
 func (w WorkItem) FilesText() string {
 	switch {
-	case w.Group == WorkDone:
+	case w.Group == WorkDone || w.Group == WorkIssues:
 		return ""
 	case w.ChangedN > 0:
 		return fmt.Sprint(w.ChangedN)
@@ -65,20 +76,17 @@ func (w WorkItem) FilesText() string {
 	return "-"
 }
 
-// OverlapText names the first overlap and counts the others.
 func (w WorkItem) OverlapText() string {
 	if len(w.Overlaps) == 0 {
 		return ""
 	}
-	o := w.Overlaps[0]
-	s := o.Label()
+	s := w.Overlaps[0].Label()
 	if n := len(w.Overlaps) - 1; n > 0 {
 		s += fmt.Sprintf(" +%d", n)
 	}
 	return s
 }
 
-// Label is the other lane, or its agent when there is no lane, with the number of files.
 func (o WorkOverlap) Label() string {
 	name := o.Name
 	if o.With.Kind != "lane" {
@@ -90,7 +98,6 @@ func (o WorkOverlap) Label() string {
 	return fmt.Sprintf("%d: %s", o.FilesN, name)
 }
 
-// Sentence says who the overlap is with and names some of the files.
 func (o WorkOverlap) Sentence() string {
 	who := o.Who
 	if o.With.Kind == "lane" {
@@ -102,7 +109,6 @@ func (o WorkOverlap) Sentence() string {
 	return "you and " + who + " both touch " + SomeFiles(o.Files, o.FilesN)
 }
 
-// CountFiles is a number of files in words.
 func CountFiles(n int) string {
 	if n == 1 {
 		return "1 file"
@@ -110,7 +116,6 @@ func CountFiles(n int) string {
 	return fmt.Sprintf("%d files", n)
 }
 
-// SomeFiles names up to five files and counts the rest.
 func SomeFiles(files []string, total int) string {
 	n := min(5, len(files))
 	s := strings.Join(files[:n], ", ")
@@ -120,10 +125,8 @@ func SomeFiles(files []string, total int) string {
 	return s
 }
 
-// Table is the board as text for the command line.
 func (b WorkBoard) Table() string { return b.Lines(0) }
 
-// Lines is the board as text with at most limit rows; 0 means all.
 func (b WorkBoard) Lines(limit int) string {
 	b = b.ShortDone()
 	var out strings.Builder

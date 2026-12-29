@@ -104,7 +104,7 @@ func TestATryThatTakesTooLongBlamesNobody(t *testing.T) {
 	r.AskFirst(anyStart)
 	got, err := r.FindBreaking(ctx, "", []string{"slow"}, "", command, 500*time.Millisecond)
 	l.refused(err, "the try with slow took too long")
-	if len(got.Breaking) != 0 || len(got.Tries) != 2 || got.Tries[1].Result != "took too long" || got.Tries[1].OK {
+	if len(got.Breaking) != 0 || len(got.Tries) != 1 || got.Tries[0].Result != "took too long" || got.Tries[0].OK {
 		t.Errorf("%+v", got)
 	}
 	got, err = r.FindBreaking(ctx, "", []string{"slow", "bad"}, "", command, 500*time.Millisecond)

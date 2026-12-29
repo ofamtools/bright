@@ -122,6 +122,21 @@ func TestStateLeavesNoHistoryAndOtherProcessesSeeIt(t *testing.T) {
 	}
 }
 
+func TestOwnWriteDuringTheFirstLookIsNotFromOutside(t *testing.T) {
+	st, _ := ledgerStore(t)
+	st.outside.lock()
+	_, _, version, event, signal, _, _, _, _, err := st.readOutside(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	save(t, st, domain.Ref{Kind: "task", ID: "task-mine"}, map[string]any{"title": "Mine"})
+	st.outside.advance(version, event, signal)
+	st.outside.unlock()
+	if last := number(t, st, `SELECT MAX(seq) FROM events`); int64(last) <= event || !st.outside.ownEvent(int64(last)) {
+		t.Errorf("event %d after %d is not known as our own", last, event)
+	}
+}
+
 func TestAnEditOfAPaneIsKeptAndUndoneWithoutItsState(t *testing.T) {
 	st, _ := ledgerStore(t)
 	pane := domain.Ref{Kind: "pane", ID: "pane-1"}

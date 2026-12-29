@@ -27,7 +27,9 @@ func (r *Records) tree(items []domain.WorkItem, created map[string]time.Time) []
 			children[it.ParentID] = append(children[it.ParentID], it)
 			continue
 		}
-		it.Parent = titles[it.ParentID]
+		if it.ParentID != "" { // an issue names its stage here instead
+			it.Parent = titles[it.ParentID]
+		}
 		tops = append(tops, it)
 	}
 	out, placed := make([]domain.WorkItem, 0, len(items)), map[string]bool{}

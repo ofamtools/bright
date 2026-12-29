@@ -291,7 +291,7 @@ func (p *Page) findText(s page.Snapshot) {
 		return
 	}
 	match := domain.CompileFilterMode(searchbox.Mode(s, "").Narrowing(), p.search.Text())
-	for i, line := range p.textLines(max(1, p.lastW-2*margin), render.DefaultPalette()) {
+	for i, line := range p.textLines(max(1, p.lastW-2*margin), render.DefaultPalette(), s) {
 		if _, ok := match.MatchText(line.Text); ok && !match.IsEmpty() {
 			p.scroll = i
 			return
@@ -405,7 +405,7 @@ func (p *Page) words() string {
 func (p *Page) settle(s page.Snapshot) {
 	p.offer(s)
 	if p.lastW >= 30 && p.lastH >= 10 && p.reading() {
-		p.scroll = max(0, min(p.scroll, len(p.textLines(p.lastW-2*margin, render.DefaultPalette()))-p.textRows()))
+		p.scroll = max(0, min(p.scroll, len(p.textLines(p.lastW-2*margin, render.DefaultPalette(), s))-p.textRows()))
 	}
 }
 
@@ -462,7 +462,7 @@ func (p *Page) textRows() int {
 	return max(1, h-2-top)
 }
 
-func (p *Page) textLines(w int, pal render.Palette) []view.MarkdownLine {
+func (p *Page) textLines(w int, pal render.Palette, s page.Snapshot) []view.MarkdownLine {
 	if p.view == viewText && p.body.isPlain() {
 		var out []view.MarkdownLine
 		for _, line := range strings.Split(strings.TrimRight(p.body.words(), "\n"), "\n") {
@@ -480,7 +480,7 @@ func (p *Page) textLines(w int, pal render.Palette) []view.MarkdownLine {
 			}
 		}
 	}
-	return view.Markdown(text, max(1, w), pal, pal.Text)
+	return view.Markdown(text, max(1, w), pal, pal.Text, view.ReadingStyle(s, false))
 }
 
 func rank(c column) int {
@@ -722,7 +722,7 @@ func (p *Page) readStrip(page.Snapshot) declarative.Reading {
 }
 
 func (p *Page) paintText(at declarative.Place) {
-	pal, lines := at.Canvas.Palette, p.textLines(at.Rect.W, at.Canvas.Palette)
+	pal, lines := at.Canvas.Palette, p.textLines(at.Rect.W, at.Canvas.Palette, at.Snapshot)
 	shown, match := min(at.Rect.H, len(lines)-p.scroll), p.search.Matcher(at.Snapshot, "")
 	for i := range max(0, shown) {
 		line, y := lines[p.scroll+i], at.Rect.Y+i

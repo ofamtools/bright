@@ -15,7 +15,7 @@
            {"use": "box", "when": "!editing", "args": {"pad": [0, 1, 0, 1]}, "children": [{"use": "canvas", "args": {"name": "value"}}]}]}]}]}]},
    {"use": "box", "when": "!flip", "args": {"fill": "surface"}, "children": [
      {"use": "box", "args": {"border": "rounded", "tone": "focus"}},
-     {"use": "box", "args": {"pad": [1, 1, 1, 1]}, "children": [{"use": "rows", "args": {"tracks": [1, 1, 1, "*", "auto", 1]}, "children": [
+     {"use": "box", "args": {"pad": [1, 1, 1, 1]}, "children": [{"use": "rows", "args": {"tracks": [1, 1, "auto", 1, "*", "auto", 1]}, "children": [
        {"use": "box", "args": {"pad": [0, 1, 0, 1]}, "children": [
          {"use": "grid", "args": {"tracks": ["auto", "*"], "gap": 1}, "children": [
            {"use": "text", "args": {"prop": "heading", "tone": "accent", "weight": "bold"}},
@@ -24,9 +24,12 @@
        {"use": "box", "args": {"pad": [0, 1, 0, 1]}, "children": [{"use": "line", "args": {"gap": 1}, "children": [
          {"use": "box", "args": {"fill": {"editing": "emerald", "": "cyan"}}, "children": [{"use": "text", "args": {"prop": "mode", "tone": "bg", "weight": "bold"}}]},
          {"use": "text", "args": {"prop": "hint", "tone": "muted"}}]}]},
+       {"use": "box", "args": {"minH": "noticeH", "pad": [0, 1, 0, 1]}, "children": [
+         {"use": "box", "when": "hasNotice", "args": {"fill": {"noticeRose": "rose", "noticeCyan": "cyan", "": "amber"}}, "children": [
+           {"use": "text", "args": {"prop": "notice", "tone": "bg", "weight": "bold"}}]}]},
        {"use": "box", "args": {"pad": [0, 1, 0, 1]}, "children": [{"use": "text", "args": {"text": "─", "tone": "border", "repeat": true}}]},
        {"use": "list", "args": {"of": "rows"}, "children": [
-         {"use": "box", "each": "rows", "args": {"minH": "h", "fill": {"here": "focusBg"}}, "children": [
+         {"use": "box", "each": "rows", "args": {"minH": "h", "fill": {"here": "focusBg", "!here && preset": "surfaceHi"}}, "children": [
            {"use": "canvas", "when": "clicks", "args": {"name": "field"}},
            {"use": "grid", "args": {"tracks": [1, "*", 1]}, "children": [
              {"use": "box", "children": [{"use": "text", "when": "here", "args": {"prop": "rail", "tone": "focus", "wrap": true}}]},
@@ -35,17 +38,17 @@
                  {"use": "text", "args": {"prop": "addLabel", "tone": {"here": "focus", "": "emerald"}, "weight": "bold"}}]},
                {"use": "rows", "when": "field && twoPart", "args": {"tracks": [1, "auto"]}, "children": [
                  {"use": "grid", "args": {"tracks": ["auto", "auto", "*", "auto"]}, "children": [
-                   {"use": "box", "args": {"minW": "labelW", "pad": [0, 1, 0, 1]}, "children": [{"use": "text", "args": {"prop": "label", "tone": {"here": "text", "": "dim"}, "weight": "bold"}}]},
-                   {"use": "box", "args": {"minW": "typeW"}, "children": [{"use": "text", "args": {"prop": "type", "tone": "muted"}}]},
-                   {"use": "box"},
+                   {"use": "box", "args": {"minW": "labelW", "pad": [0, 1, 0, 1]}, "children": [{"use": "text", "args": {"prop": "label", "tone": {"here": "text", "!here && preset": "amber", "": "dim"}, "weight": "bold"}}]},
+                   {"use": "box", "args": {"minW": "typeW"}, "children": [{"use": "text", "args": {"prop": "type", "tone": {"preset": "amber", "": "muted"}}}]},
+                   {"use": "box", "children": [{"use": "text", "when": "preset", "args": {"text": "✦ pre-set", "tone": "amber", "weight": "bold"}}]},
                    {"use": "text", "args": {"prop": "count", "tone": "muted"}}]},
                  {"use": "box", "args": {"minH": "inputH", "fill": {"well": "bg"}}, "children": [
                    {"use": "canvas", "when": "editor", "args": {"name": "editor"}},
                    {"use": "box", "when": "prose", "args": {"pad": [0, 1, 0, 2]}, "children": [{"use": "canvas", "args": {"name": "prose"}}]},
                    {"use": "box", "when": "!editor && !prose", "args": {"pad": [0, 1, 0, 1]}, "children": [{"use": "canvas", "args": {"name": "value"}}]}]}]},
                {"use": "grid", "when": "field && !twoPart", "args": {"tracks": ["auto", "auto", "*"]}, "children": [
-                 {"use": "box", "args": {"minW": "labelW", "pad": [0, 1, 0, 1]}, "children": [{"use": "text", "args": {"prop": "label", "tone": {"here": "text", "": "dim"}, "weight": "bold"}}]},
-                 {"use": "box", "args": {"minW": "typeW"}, "children": [{"use": "text", "args": {"prop": "type", "tone": "muted"}}]},
+                 {"use": "box", "args": {"minW": "labelW", "pad": [0, 1, 0, 1]}, "children": [{"use": "text", "args": {"prop": "label", "tone": {"here": "text", "!here && preset": "amber", "": "dim"}, "weight": "bold"}}]},
+                 {"use": "box", "args": {"minW": "typeW"}, "children": [{"use": "text", "args": {"prop": "type", "tone": {"preset": "amber", "": "muted"}}}]},
                  {"use": "box", "args": {"fill": {"editor": "bg"}}, "children": [
                    {"use": "canvas", "when": "editor", "args": {"name": "editor"}},
                    {"use": "canvas", "when": "!editor", "args": {"name": "value"}}]}]}]},

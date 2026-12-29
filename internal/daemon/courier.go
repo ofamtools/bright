@@ -53,5 +53,5 @@ func (c *Client) Deliver(paneID, text string, submit, force bool) (bool, error) 
 
 // Attend tells the daemon that the user is in a pane.
 func (c *Client) Attend(paneID string) error {
-	return c.call("mux.attend", map[string]any{"id": paneID}, nil)
+	return c.callBg("mux.attend", map[string]any{"id": paneID}, nil)
 }

@@ -121,7 +121,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f := p.ensure().Facts(s)
 	f.Badge, f.NewKind, f.Extra = page.Badge{Text: "⇄ Coordination", Color: "cyan"}, "lane", map[string]string{"repo": p.repoID}
 	if it, ok := p.focused(); ok {
-		if it.LaneID == "" {
+		if it.LaneID == "" && it.StageLogID == "" {
 			f.Extra["noLane"] = "true"
 		}
 		f.Places = it.Places()
@@ -240,10 +240,11 @@ func (p *Page) pageValues(b domain.WorkBoard, at int, now time.Time) []value.Fie
 }
 func (p *Page) itemValues(b domain.WorkBoard, it domain.WorkItem, rec domain.Record, found bool, doneHint string, s page.Snapshot, now time.Time) []value.Field {
 	starred, faded := found && s.Starred(rec), it.Group == domain.WorkNobody || it.Group == domain.WorkDone
+	hasRec := it.LaneID != "" || it.StageLogID != ""
 	txtTone, dimTone := pick(faded, "muted", "text"), pick(faded, "muted", "dim")
-	stTone, whoTone := pick(faded, "muted", pick(it.Releasing, "amber", it.State())), pick(it.Group == domain.WorkNobody, "orange", pick(faded, "muted", "dim"))
+	stTone, whoTone := statusTone(it, faded), pick(it.Group == domain.WorkNobody, "orange", pick(faded, "muted", "dim"))
 	what, dotsW := []declarative.Word{{Text: it.Name(), Tone: "orange"}}, 0
-	if it.LaneID != "" {
+	if hasRec {
 		what = []declarative.Word{{Text: strings.Repeat("   ", it.Depth) + it.Name(), Tone: pick(starred, "amber", txtTone), Bold: starred}, {Text: pick(it.Parent != "", "  in "+it.Parent, ""), Tone: "muted"}}
 		if found {
 			dotsW = 60 - page.DrawRightDots(p.ruler, 10, 60, -1, rec, 0, render.Palette{}, s)
@@ -267,8 +268,8 @@ func (p *Page) itemValues(b domain.WorkBoard, it domain.WorkItem, rec domain.Rec
 	dotRows := dotstrip.RecordRows(rec, s)
 	clean := func(v string) string { return strings.Join(strings.Fields(v), " ") }
 	return []value.Field{
-		flag("starred", starred), flag("noLane", it.LaneID == ""), flag("detailDots", dotRows > 0), text("dotsPad", dotstrip.PadLines(dotRows)),
-		text("sectionHead", strings.ToUpper(b.Heading(it.Group))), text("doneHint", pick(it.Group == domain.WorkDone, doneHint, "")),
+		flag("starred", starred), flag("noLane", !hasRec), flag("detailDots", dotRows > 0), text("dotsPad", dotstrip.PadLines(dotRows)),
+		toned("sectionHead", strings.ToUpper(b.Heading(it.Group)), pick(it.Group == domain.WorkIssues, "amber", "cyan")), text("doneHint", pick(it.Group == domain.WorkDone, doneHint, "")),
 		toned("who", whoCell(it, pick(p.width >= 158, 24, pick(p.width >= 118, 18, 12))), whoTone),
 		declarative.Words("what", what...), {Name: "dotsW", Value: value.IntOf(dotsW)},
 		toned("status", it.State(), stTone), toned("branch", it.Branch, dimTone), toned("files", files, dimTone), toned("filesShort", filesShort, dimTone),
@@ -278,6 +279,19 @@ func (p *Page) itemValues(b domain.WorkBoard, it domain.WorkItem, rec domain.Rec
 		text("dNote", clean(it.Note)), text("dFiles", clean(dFiles)), text("dFolder", clean(domain.ShortCwd(it.Path))),
 		text("dRepo", clean(pick(it.RepoBy != "", "known from "+it.RepoBy, ""))),
 	}
+}
+
+func statusTone(it domain.WorkItem, faded bool) string {
+	if faded {
+		return "muted"
+	}
+	if it.Releasing {
+		return "amber"
+	}
+	if it.Group == domain.WorkIssues {
+		return pick(it.State() == "blocker" || it.State() == "error", "rose", pick(it.State() == "warn", "amber", "cyan"))
+	}
+	return it.State()
 }
 
 func whoCell(it domain.WorkItem, width int) string {

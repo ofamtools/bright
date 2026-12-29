@@ -1,0 +1,37 @@
+{
+  "id": "stage_log.show",
+  "title": "Stage Log page",
+  "noun": "stage_log",
+  "shape": "show",
+  "nounDefault": true,
+  "description": "A process stage transition, issue, or coordination note: kind, stage, state, severity, linked agent, lane, task and project, markdown details, and all properties.",
+  "layout": { "show": "stack", "parts": [
+    { "name": "heading", "show": "line", "style": { "gap": 2 }, "parts": [
+      { "name": "noun", "show": "badge", "text": "{icon|@icon} {kind}", "style": { "color": "{color|@color}", "bold": true, "upper": true } },
+      { "name": "title", "show": "text", "value": "title", "style": { "bold": true } }
+    ]},
+    { "name": "statusLine", "show": "line", "style": { "gap": 2 }, "parts": [
+      { "name": "logKind", "show": "badge", "value": "logKind", "style": { "color": "cyan", "bold": true } },
+      { "name": "stage", "show": "badge", "when": "stage", "value": "stage", "style": { "color": "blue", "bold": true } },
+      { "name": "state", "show": "badge", "value": "state", "style": { "color": "status", "bold": true } },
+      { "name": "severity", "show": "badge", "when": "severity", "value": "severity", "style": { "color": "amber" } },
+      { "name": "repo", "show": "badge", "when": "repo", "value": "repo", "style": { "color": "dim" } }
+    ]},
+    { "name": "links", "show": "line", "style": { "gap": 2 }, "parts": [
+      { "name": "pane", "show": "text", "when": "paneId", "text": "pane: {paneId.title|paneId}", "style": { "color": "violet" } },
+      { "name": "lane", "show": "text", "when": "laneId", "text": "lane: {laneId.title|laneId}", "style": { "color": "cyan" } },
+      { "name": "task", "show": "text", "when": "taskId", "text": "task: {taskId.title|taskId}", "style": { "color": "amber" } },
+      { "name": "project", "show": "text", "when": "projectId", "text": "project: {projectId.title|projectId}", "style": { "color": "emerald" } }
+    ]},
+    { "name": "timing", "show": "line", "style": { "gap": 2 }, "parts": [
+      { "name": "started", "show": "text", "when": "startedAt", "text": "started: {startedAt}", "style": { "color": "muted" } },
+      { "name": "ended", "show": "text", "when": "endedAt", "text": "ended: {endedAt}", "style": { "color": "muted" } },
+      { "name": "superseded", "show": "text", "when": "supersededBy", "text": "superseded by: {supersededBy.title|supersededBy}", "style": { "color": "dim" } }
+    ]},
+    { "name": "dots", "show": "dots" },
+    { "name": "bodySection", "show": "section", "text": "DETAILS", "style": { "color": "cyan" }, "when": "body", "parts": [
+      { "name": "body", "show": "markdown", "value": "body" }
+    ]},
+    { "name": "details", "use": "record.details" }
+  ]}
+}

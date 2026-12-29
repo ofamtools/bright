@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"bright/internal/app/visualpick"
 	"bright/internal/catalog"
 	"bright/internal/dispatch"
 	"bright/internal/domain"
@@ -61,31 +62,16 @@ func (a *App) openLayoutPicker() {
 }
 
 func (a *App) openThemePicker() {
-	cur := "obsidian"
-	for _, s := range a.ui.listOf(settingsKey) {
-		if s.ID == "ui.theme" && s.StringProp("value") != "" {
-			cur = s.StringProp("value")
-			break
-		}
-	}
-	items := make([]picker.Item, 0, len(a.ui.listOf("theme")))
-	for _, th := range a.ui.listOf("theme") {
-		badge := "theme"
-		col := "magenta"
-		if th.ID == cur {
-			badge = "active"
-			col = "emerald"
-		}
-		detail := fmt.Sprintf("bg=%s accent=%s focus=%s", th.StringProp("bg"), th.StringProp("accent"), th.StringProp("focus"))
-		items = append(items, picker.Item{
-			ID:     th.ID,
-			Label:  th.Title(),
-			Badge:  badge,
-			Detail: detail,
-			Color:  col,
+	cur, themes := a.ui.settingString("ui.theme", "obsidian"), a.ui.listOf("theme")
+	if a.ui.settingBool(visualpick.Setting, true) {
+		a.openDialog(overlayPicker, visualpick.ThemeSpec(themes, cur, false, a.startsInFilter("picker.theme", false, len(themes))), func(res any) {
+			if val, ok := visualpick.Picked(res); ok {
+				a.runAction("ui.theme.pick", map[string]any{"theme": val})
+			}
 		})
+		return
 	}
-	a.openPicker("Pick Color Theme", "Choose theme directly (g t cycles)", items, func(it picker.Item) {
+	a.openPicker("Pick Color Theme", "Choose theme directly (g t cycles)", visualpick.FallbackThemeItems(themes, cur), func(it picker.Item) {
 		a.runAction("ui.theme.pick", map[string]any{"theme": it.ID})
 	})
 }
@@ -115,7 +101,8 @@ func (a *App) openTaskStatusPicker(rec domain.Record) {
 			Color:  st.color,
 		})
 	}
-	a.openPicker("Set Status · "+rec.Title(), "Pick exact status directly (s cycles)", items, func(it picker.Item) {
+	noticeMsg, noticeTone := a.emptyNotice(rec)
+	a.openPickerWith(picker.Ask{Title: "Set Status · " + rec.Title(), Hint: "Pick exact status directly (s cycles)", Notice: noticeMsg, NoticeTone: noticeTone, Items: items, Insert: true}, false, false, func(it picker.Item) {
 		a.runAction("task.pick_status", map[string]any{"id": rec.ID, "status": it.ID})
 	})
 }
@@ -144,7 +131,8 @@ func (a *App) openTaskPriorityPicker(rec domain.Record) {
 			Color:  p.color,
 		})
 	}
-	a.openPicker("Set Priority · "+rec.Title(), "Pick task priority directly", items, func(it picker.Item) {
+	noticeMsg, noticeTone := a.emptyNotice(rec)
+	a.openPickerWith(picker.Ask{Title: "Set Priority · " + rec.Title(), Hint: "Pick task priority directly", Notice: noticeMsg, NoticeTone: noticeTone, Items: items, Insert: true}, false, false, func(it picker.Item) {
 		a.runAction("task.pick_priority", map[string]any{"id": rec.ID, "priority": it.ID})
 	})
 }

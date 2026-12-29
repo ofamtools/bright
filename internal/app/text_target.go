@@ -7,7 +7,6 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/form"
 	"bright/internal/page/input"
-	"bright/internal/page/picker"
 	"bright/internal/textedit"
 )
 
@@ -119,11 +118,9 @@ func (a *App) activeTextTarget(allowModalNormal bool) (textTarget, bool) {
 	}
 	if a.ui.currentOverlay() == overlayPicker {
 		if p, ok := a.hosted.modal(overlayPicker); ok {
-			if pk, okP := p.(*picker.Page); okP {
-				editing := pk.Facts(nil).Editing
-				if editing || allowModalNormal {
-					return a.dialogPageTarget(pk, "picker", false, editing), true
-				}
+			editing := p.Facts(newPageSnapshot(a)).Editing
+			if editing || allowModalNormal {
+				return a.dialogPageTarget(p, "picker", false, editing), true
 			}
 		}
 		return textTarget{}, false

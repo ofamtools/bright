@@ -13,13 +13,18 @@ import (
 	"bright/internal/domain"
 	"bright/internal/review"
 	"bright/internal/store"
+	"bright/internal/store/projectnorm"
 )
 
 // linkCapture gives rec the pane and the projects of a capture: rec itself, or one with the same
 // content as rec. The projects come first, as the one that rec names would hide those of the parents.
-func (d *Dispatcher) linkCapture(ctx context.Context, rec, capture domain.Record, explicit []string) []string {
+// With noProject it gets the pane only.
+func (d *Dispatcher) linkCapture(ctx context.Context, rec, capture domain.Record, explicit []string, noProject bool) []string {
 	if domain.AutoPaneRecord(rec.Kind, d.nounSchema(ctx, rec.Kind)) {
 		d.relatePaneArtifact(ctx, capture.StringProp("paneId"), rec.Ref())
+	}
+	if noProject {
+		return nil
 	}
 	var parents []domain.Ref
 	for _, spec := range [][2]string{
@@ -68,6 +73,11 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 		if pid := strings.TrimSpace(strArg(args, "projectId")); pid != "" {
 			explicitProjs = append(explicitProjs, pid)
 		}
+		noProject := boolArg(args, withoutProject, false)
+		if noProject {
+			explicitProjs = nil
+			delete(props, "projectId")
+		}
 		filedKind := domain.FiledAs(kind, strArg(args, "id"), props)
 		if dedup.IsReviewableKind(filedKind) {
 			chk := review.CheckCapture(ctx, d.store, filedKind, props, explicitProjs)
@@ -75,7 +85,7 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 				return Result{ActionID: actionID, Message: "Dropped by ignore rule: " + chk.MatchedRule.Title}, true, nil
 			}
 			if chk.Duplicate && chk.Existing.ID != "" && strings.TrimSpace(strArg(args, "id")) == "" {
-				d.linkCapture(ctx, chk.Existing, domain.Record{Kind: kind, Props: props}, explicitProjs)
+				d.linkCapture(ctx, chk.Existing, domain.Record{Kind: kind, Props: props}, explicitProjs, noProject)
 				return Result{ActionID: actionID, Message: fmt.Sprintf("Reused %s (content-hash dedup)", chk.Existing.Ref()), Done: chk.Existing}, true, nil
 			}
 			review.StampCapture(filedKind, props, chk.ContentHash)
@@ -88,7 +98,7 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 			res, err := d.reuseFolder(ctx, rec, append(explicitProjs, domain.FormatValue(props["projectId"])))
 			return res, true, err
 		}
-		for _, pid := range d.linkCapture(ctx, rec, domain.Record{Kind: kind, Props: rec.Props}, explicitProjs) {
+		for _, pid := range d.linkCapture(ctx, rec, domain.Record{Kind: kind, Props: rec.Props}, explicitProjs, noProject) {
 			if rec.Kind == "dir" {
 				d.onAttachedToProject(ctx, rec.Ref(), domain.Ref{Kind: "project", ID: pid})
 			}
@@ -124,6 +134,11 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 		rec, err := d.setPropertyWithRules(ctx, ref, key, props[key])
 		if err != nil {
 			return Result{}, true, err
+		}
+		if key == "projectId" && projectnorm.IsSingleProjectKind(ref.Kind) {
+			if synced, serr := projectnorm.SyncSingleProject(ctx, d.store, rec, rec.StringProp("projectId")); serr == nil {
+				rec = synced
+			}
 		}
 		var warnings []string
 		switch ref.Kind {

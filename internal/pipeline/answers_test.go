@@ -96,6 +96,15 @@ func TestAnswersOfCommandsAndActions(t *testing.T) {
 	if run := r.run("p2", ""); run.StringProp("status") != "failed" || !strings.Contains(run.StringProp("summary"), `"Dirty"`) {
 		t.Errorf("an answer that the step does not have: %s, %s", run.StringProp("status"), run.StringProp("summary"))
 	}
+
+	// A command that could not do its work, as on a full disk, has not failed: nobody is sent to.
+	order = nil
+	full := shellStep("full", "Full", "echo no room; exit 75")
+	full["answers"] = map[string]any{"failed": map[string]any{"go": "on", "to": "soak"}}
+	r.pipeline("p3", full, soak)
+	if run := r.run("p3", ""); run.StringProp("status") != "failed" || !strings.Contains(run.StringProp("summary"), "no room") || len(order) != 0 {
+		t.Errorf("a command that could not do its work: %s, %s, then %q", run.StringProp("status"), run.StringProp("summary"), order)
+	}
 }
 
 func TestStepsThatSendToEachOtherEnd(t *testing.T) {

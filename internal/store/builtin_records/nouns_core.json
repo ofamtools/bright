@@ -22,7 +22,7 @@
         },
         {
           "name": "icon",
-          "type": "string",
+          "type": "icon",
           "default": "◈"
         },
         {
@@ -1368,7 +1368,7 @@
         },
         {
           "name": "icon",
-          "type": "string",
+          "type": "icon",
           "default": "◎"
         },
         {
@@ -1890,7 +1890,7 @@
         },
         {
           "name": "icon",
-          "type": "string"
+          "type": "icon"
         },
         {
           "name": "color",
@@ -3120,7 +3120,7 @@
         },
         {
           "name": "icon",
-          "type": "string"
+          "type": "icon"
         },
         {
           "name": "color",

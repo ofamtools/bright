@@ -1,0 +1,35 @@
+{
+  "settings": {
+    "git.block_merge_on_idle_shell": {
+      "category": "git",
+      "description": "Block branch.bring_in merges when an idle shell pane (no active foreground process) is open in the target worktree. Off: idle shells emit a warning and allow merges to proceed; shells running a foreground program still block.",
+      "title": "Block Merge on Idle Shell",
+      "value": false,
+      "valueType": "bool"
+    }
+  },
+  "fields": {
+    "queue_entry": [
+      {
+        "description": "How many times this entry was put back because another branch clashed during a batch merge",
+        "label": "Batch Clash Retries",
+        "name": "clashTries",
+        "type": "int"
+      },
+      {
+        "description": "Classified cause of the last failure so infrastructure failures stand apart from code failures",
+        "label": "Failure Class",
+        "name": "failClass",
+        "options": [
+          "disk",
+          "timeout",
+          "network",
+          "clash",
+          "daemon",
+          "code"
+        ],
+        "type": "enum"
+      }
+    ]
+  }
+}

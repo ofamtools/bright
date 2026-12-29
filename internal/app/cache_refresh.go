@@ -184,12 +184,12 @@ func (s staleLists) of(kinds ...string) bool       { return s.all || s.changed.K
 func (s staleLists) linkedBy(edges ...string) bool { return s.all || s.changed.LinkedBy(edges...) }
 func (s staleLists) turnCopies() bool              { return s.turns || s.of("turn") }
 
-// staleLists compares with what the lists were made of. With a project chosen every list is made
-// again: a record can belong to it through others, by links and by what they say.
+// staleLists compares with what the lists were made of. With an unchanged project filter, only
+// kinds that can propagate project membership (or any link change) require rebuilding all lists.
 func (c *dataCache) staleLists(in listInputs, changed store.Changes, texts bool, load int64) staleLists {
+	projRebuild := in.inProject() && (changed.Kind("project", "task", "pane", "repo", "worktree", "checklist") || len(changed.Links()) > 0)
 	stale := staleLists{
-		all: changed.Whole() || !in.sameLists(c.from) || in.inProject() ||
-			in.searching() && changed.Kind("noun"), // a noun says which property a search reads first
+		all:     changed.Whole() || !in.sameLists(c.from) || projRebuild || in.searching() && changed.Kind("noun"),
 		turns:   texts || !in.sameTurns(c.from),
 		changed: changed,
 	}

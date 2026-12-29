@@ -136,13 +136,14 @@ func resolveProjectRec(rec Record, depth int, visited map[Ref]bool, src ProjectL
 		}
 	}
 
-	// 4. Task (following the same rule).
+	// 4. Checklist / Task / Pane (following the same rule).
+	if res := resolveViaRef(rec, stored, "checklistId", "checklist", depth, visited, src); res.Assigned {
+		return res
+	}
 	if res := resolveViaTask(rec, stored, ref, depth, visited, src); res.Assigned {
 		return res
 	}
-
-	// 5. Pane (following the same rule).
-	if res := resolveViaPane(rec, stored, depth, visited, src); res.Assigned {
+	if res := resolveViaRef(rec, stored, "paneId", "pane", depth, visited, src); res.Assigned {
 		return res
 	}
 
@@ -163,7 +164,7 @@ func resolveProjectRec(rec Record, depth int, visited map[Ref]bool, src ProjectL
 		if res := resolveViaTask(anc, anc, ancRef, depth+1, visited, src); res.Assigned {
 			return res
 		}
-		if res := resolveViaPane(anc, anc, depth+1, visited, src); res.Assigned {
+		if res := resolveViaRef(anc, anc, "paneId", "pane", depth+1, visited, src); res.Assigned {
 			return res
 		}
 	}
@@ -192,15 +193,12 @@ func resolveViaTask(rec, stored Record, ref Ref, depth int, visited map[Ref]bool
 	return ResolvedProject{}
 }
 
-func resolveViaPane(rec, stored Record, depth int, visited map[Ref]bool, src ProjectLookup) ResolvedProject {
-	paneID := mergedProp(rec, stored, "paneId")
-	if paneID == "" {
-		return ResolvedProject{}
-	}
-	paneRec := recordOrStub(Ref{Kind: "pane", ID: paneID}, src)
-	if res := resolveProjectRec(paneRec, depth+1, visited, src); res.Assigned {
-		res.Inherited = true
-		return res
+func resolveViaRef(rec, stored Record, prop, kind string, depth int, visited map[Ref]bool, src ProjectLookup) ResolvedProject {
+	if id := mergedProp(rec, stored, prop); id != "" {
+		if res := resolveProjectRec(recordOrStub(Ref{Kind: kind, ID: id}, src), depth+1, visited, src); res.Assigned {
+			res.Inherited = true
+			return res
+		}
 	}
 	return ResolvedProject{}
 }
