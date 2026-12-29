@@ -1,10 +1,10 @@
 package tasks
 
 import (
+	"embed"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/render"
-	"embed"
 	"ofam.dev/o-tui/presenter"
 	"ofam.dev/o-tui/value"
 )

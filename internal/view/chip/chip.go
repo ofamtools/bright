@@ -3,8 +3,8 @@
 package chip
 
 import (
-	"ofam.dev/mabuchii/internal/render"
 	"github.com/mattn/go-runewidth"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 )
 

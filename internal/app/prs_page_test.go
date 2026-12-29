@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mattn/go-runewidth"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
-	"github.com/mattn/go-runewidth"
 )
 
 func seedPulls(t *testing.T, h *uiHarness) {

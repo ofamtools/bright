@@ -4,13 +4,13 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/mattn/go-runewidth"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/mdcomp"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/mabuchii/internal/view/chip"
-	"github.com/mattn/go-runewidth"
 	"ofam.dev/o-term/vt"
 )
 

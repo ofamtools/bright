@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"ofam.dev/mabuchii/internal/domain"
 	"github.com/ofamtools/o-gitkit"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 const (

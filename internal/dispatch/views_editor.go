@@ -13,11 +13,11 @@ import (
 	"slices"
 	"strings"
 
+	"golang.org/x/term"
 	"ofam.dev/mabuchii/internal/catalog"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/store"
 	"ofam.dev/mabuchii/internal/view"
-	"golang.org/x/term"
 )
 
 // exportView is a view as JSON that applyView reads. The mark says which state it was made

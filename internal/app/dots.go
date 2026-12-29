@@ -1,10 +1,10 @@
 package app
 
 import (
-	"ofam.dev/mabuchii/internal/dotorder"
-	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"context"
 	"fmt"
+	"ofam.dev/mabuchii/internal/dotorder"
+	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"slices"
 	"strings"
 	"unicode"

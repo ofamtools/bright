@@ -5,8 +5,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"ofam.dev/mabuchii/internal/domain"
 	"github.com/mattn/go-runewidth"
+	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/o-term/vt"
 )
 

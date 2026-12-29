@@ -1,5 +1,20 @@
 [
 {
+  "version": "v0.3.211",
+  "date": "2026-12-29",
+  "summary": "Rename Go module to ofam.dev/mabuchii and add cmd/mab and root entrypoints",
+  "changes": [
+    {
+      "text": "[[Mabuchii Module & mab Entrypoint]] renames the Go module to `ofam.dev/mabuchii` and adds `cmd/mab` and root `main.go` entrypoints while keeping `cmd/bright` as a compatibility shim over `internal/entry`",
+      "where": "No UI change — CLI install and build paths (`go.mod`, `cmd/mab`, `main.go`, `cmd/bright`)",
+      "look": "Install with `go install ofam.dev/mabuchii/cmd/mab@latest` or `go install ofam.dev/mabuchii@latest`, or run `go run ./cmd/mab`, `go run .`, or `go run ./cmd/bright`; all three delegate to `internal/entry.Main()`.",
+      "expect": "`mab`, `mabuchii`, and `bright` all build and run the same TUI and CLI with no change to existing `bright` behavior.",
+      "feature": "CLI"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.210",
   "date": "2026-12-29",
   "summary": "Read Go module path from go.mod in release build and test gate scripts",

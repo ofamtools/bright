@@ -7,10 +7,10 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/mattn/go-runewidth"
 	"ofam.dev/mabuchii/internal/catalog"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/view"
-	"github.com/mattn/go-runewidth"
 )
 
 // columns lays rows out so that every field starts at the same column in each of them.

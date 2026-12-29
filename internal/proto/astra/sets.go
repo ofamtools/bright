@@ -5,10 +5,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mattn/go-runewidth"
 	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/proto"
 	"ofam.dev/mabuchii/internal/render"
-	"github.com/mattn/go-runewidth"
 	"ofam.dev/o-edit/textedit"
 	"ofam.dev/o-term/vt"
 )

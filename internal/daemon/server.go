@@ -1,7 +1,6 @@
 package daemon
 
 import (
-	"ofam.dev/mabuchii/internal/watch"
 	"bufio"
 	"context"
 	"encoding/base64"
@@ -10,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"ofam.dev/mabuchii/internal/watch"
 	"os"
 	"strconv"
 	"strings"
