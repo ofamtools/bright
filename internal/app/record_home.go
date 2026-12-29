@@ -50,7 +50,7 @@ func (a *App) openHome(rec domain.Record) {
 	for _, place := range places {
 		id := a.ui.homeTab(place, rec)
 		if place == domain.HomeSelf && rec.Kind == "page" {
-			id = pageCustom
+			id = a.ui.pageFor(rec)
 		}
 		if a.ui.onPage(id) && !a.ui.hasOverlay() {
 			if f, _ := a.factsOf(id); f.HasFocused && f.Focused.Ref() == rec.Ref() {

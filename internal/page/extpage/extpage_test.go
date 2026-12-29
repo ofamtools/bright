@@ -268,6 +268,36 @@ func TestExtensionPageWindowedReadCanvasFactsEffectsAndLiveRemap(t *testing.T) {
 	if len(p.Clashes()) != 0 {
 		t.Fatalf("expected 0 clashes after remap to open key %q, got %+v", pr.Initial, p.Clashes())
 	}
+
+	// 7. A stored remap survives opening the page again, under whatever ID, and the next remap changes that record.
+	stored := domain.Record{Kind: "binding", ID: "catalog.id", Props: map[string]any{"key": "alt+z", "mode": "minor.tool.o-mmd-v3", "action": "mmd.close", "enabled": true}}
+	snap.records[stored.Ref()] = stored
+	p.AttachClient(newKeyClient(t, &syncedBindings), snap)
+	if syncedBindings["mmd.close"] != "alt+z" || len(p.Clashes()) != 0 {
+		t.Fatalf("kept remap: synced %+v, clashes %+v", syncedBindings, p.Clashes())
+	}
+	stored.Props["key"] = "q" // the key of the tool again: that is no remap, and it clashes
+	if p.AttachClient(newKeyClient(t, &syncedBindings), snap); len(p.Clashes()) != 1 {
+		t.Fatalf("own binding counted twice or not at all: %+v", p.Clashes())
+	}
+	p.Do(page.Command{Name: "remap_clash"}, snap)
+	if fx := p.Do(page.Command{Name: "apply_remap", Arg: "alt+y"}, snap); fx[0].(page.Patch).Ref != stored.Ref() || len(p.Clashes()) != 0 {
+		t.Fatalf("remap with the old record still loaded: %+v, clashes %+v", fx, p.Clashes())
+	}
+}
+
+func newKeyClient(t *testing.T, synced *map[string]string) *extrpc.Client {
+	return makePipeRPC(t, func(req extrpc.RPCRequest) extrpc.RPCResponse {
+		switch req.Method {
+		case "page.spec":
+			return extrpc.RPCResponse{Data: rawJSON(t, extrpc.PageSpec{ID: "o-mmd-v3", Title: "Mermaid", Bindings: []okeymap.Binding{{Key: "q", Action: "mmd.close"}}})}
+		case "host.sync":
+			var msg extrpc.HostSyncMessage
+			_ = json.Unmarshal(req.Params, &msg)
+			*synced = msg.Bindings
+		}
+		return extrpc.RPCResponse{}
+	})
 }
 
 func TestPTYFallbackPageSpawnTerminalExitRestartAndSideband(t *testing.T) {
@@ -328,8 +358,10 @@ func TestPTYFallbackPageSpawnTerminalExitRestartAndSideband(t *testing.T) {
 	_ = enc.Encode(extrpc.SidebandMessage{Method: "tool.effect", Effect: &extrpc.EffectSpec{Kind: "status", Text: "Signal sent"}})
 
 	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		if f := p.Facts(snap); f.HasFocused && f.Focused.ID == "pid-99" {
+	var drained []page.Effect
+	for time.Now().Before(deadline) { // one frame after the other, until all three came in
+		drained = append(drained, p.Do(page.Settle{W: 100, H: 30}, snap)...)
+		if f := p.Facts(snap); f.HasFocused && f.Focused.ID == "pid-99" && len(drained) > 0 {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
@@ -338,7 +370,6 @@ func TestPTYFallbackPageSpawnTerminalExitRestartAndSideband(t *testing.T) {
 	if !f.HasFocused || f.Focused.ID != "pid-99" || !slices.Contains(f.MinorModes, "minor.tool.htop") {
 		t.Fatalf("expected sideband facts for pid-99 + minor.tool.htop, got focused=%+v minors=%v", f.Focused, f.MinorModes)
 	}
-	drained := p.Do(page.Settle{W: 100, H: 30}, snap)
 	if len(drained) != 1 || !strings.Contains(fmt.Sprint(drained[0]), "Signal sent") {
 		t.Fatalf("expected drained sideband status effect, got %#v", drained)
 	}

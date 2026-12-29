@@ -113,6 +113,7 @@ type dataCache struct {
 type uiState struct {
 	session             appstate.AppState // focus, scope, regions and what is open over the page
 	page                pageID
+	leaveTool           func() // ends the program and the socket of the extension page
 	majorMode           string // normal, insert, terminal, command, search
 	inspectorOpen       bool
 	inspectorPinned     bool

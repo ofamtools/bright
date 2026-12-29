@@ -199,6 +199,7 @@ func New(opts Options) *App {
 	a.share()
 	a.turnTexts = newTurnTexts(opts.Store, keepTurnTexts, a.markDirty)
 	a.hosted.drawInstead(a.standIn)
+	a.ui.onLeaveTool(a.leaveTool)
 	if opts.Notice != "" {
 		a.setStatus(opts.Notice, true)
 	}
@@ -332,6 +333,7 @@ func (a *App) Run(ctx context.Context) error {
 	kbProtocolEnabled := false
 	defer func() {
 		a.saveComposerDraft()
+		a.leaveTool()
 		kbOff := ""
 		if kbProtocolEnabled {
 			kbOff = keymap.KeyboardProtocolDisable

@@ -3,11 +3,13 @@ package app
 import (
 	"maps"
 	"slices"
+	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/motion"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/extpage"
 	"ofam.dev/mabuchii/internal/page/tasks"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-edit/textedit"
@@ -56,6 +58,9 @@ func (a *App) resolveKey(k keymap.Key) bool {
 			}
 			args["count"] = count
 			args["hasCount"] = true
+		}
+		if a.ui.onPage(pageExtension) && strings.HasPrefix(res.Binding.Mode, "minor.tool.") {
+			return a.tellShown(page.Update{Value: extpage.ToolActionRequest{Action: res.Binding.Action, Args: args}})
 		}
 		a.executeBoundAction(res.Binding.Action, args)
 	}

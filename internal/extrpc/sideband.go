@@ -42,6 +42,8 @@ func ListenSideband(socketPath string) (*Sideband, error) {
 			return nil, err
 		}
 		socketPath = filepath.Join(dir, "sideband.sock")
+	} else if os.Mkdir(filepath.Dir(socketPath), 0o700) == nil {
+		owned = true // the folder of an earlier sideband, which took it away when it closed
 	} else {
 		_ = os.Remove(socketPath)
 	}

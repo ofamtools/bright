@@ -62,7 +62,7 @@ func (a *App) openRecordShowWithView(ref domain.Ref, viewOverride string) {
 // overrides declared on the active view (such as a custom page's `showViews` or `showView`).
 func (a *App) activeShowOrigin(from string) (string, map[string]string) {
 	switch from {
-	case string(pageCustom):
+	case string(pageCustom), string(pageExtension):
 		cid := a.activeCustomPageID()
 		if cid == "" {
 			return from, nil

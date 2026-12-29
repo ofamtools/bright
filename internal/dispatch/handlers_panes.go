@@ -63,7 +63,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		cwd = cmp.Or(cwd, strings.TrimSpace(profile.StringProp("cwd")))
 
 		paneProps := map[string]any{"taskId": taskID}
-		for _, kv := range [][2]string{{"profileId", profileID}, {"laneId", laneID}, {"projectId", primaryProj}, {"parentId", parentID}} {
+		for _, kv := range [][2]string{{"profileId", profileID}, {"laneId", laneID}, {"projectId", primaryProj}, {"parentId", parentID}, {"pageId", strings.TrimSpace(strArg(args, "pageId"))}} {
 			if kv[1] != "" {
 				paneProps[kv[0]] = kv[1]
 			}
@@ -81,7 +81,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 			info, serr := d.mux.Spawn(mux.SpawnOptions{
 				Title: title, Harness: harness, HarnessSpec: withProfileArgs(hSpec, profile),
 				Model: model, Command: cmdOverride, Cwd: cwd,
-				TaskID: taskID, LaneID: laneID, ProjectID: primaryProj, InitialPrompt: prompt,
+				TaskID: taskID, LaneID: laneID, ProjectID: primaryProj, InitialPrompt: prompt, Env: envArg(args),
 			})
 			if serr != nil {
 				return Result{}, true, serr

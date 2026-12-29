@@ -55,7 +55,9 @@ type Page struct {
 	windowOffset, windowLimit, totalRows             int
 	sortSpec, status, lastErr, ptyPaneID             string
 	panX, panY, lastW, lastH                         int
-	ptySpawned, ptyExited                            bool
+	ptySpawned, ptyExited, left, greeted             bool
+	wake                                             time.Time
+	sockets                                          map[string]string // by page, so that a pane that is still running finds its socket again
 	clashes                                          []ClashItem
 	remapped                                         map[string]string
 	pendingClash                                     *ClashItem
@@ -68,11 +70,11 @@ func Spec() page.Spec {
 	}
 	return page.Spec{
 		New: func() page.Page {
-			p := &Page{search: searchbox.New(), windowLimit: defaultWindowLimit, remapped: map[string]string{}}
+			p := &Page{search: searchbox.New(), windowLimit: defaultWindowLimit, remapped: map[string]string{}, sockets: map[string]string{}}
 			p.rebuildHost(defaultViewJSON, "")
 			return p
 		},
-		Keys: []page.Key{k("enter", "open", "pageKind==extension"), k("space", "toggle_fold", "pageKind==extension"), k("r", "restart", ""), k("R", "remap_clash", ""), k("s", "sort", "pageKind==extension")},
+		Keys: []page.Key{k("enter", "open", "pageKind==extension"), k("enter", "attach", "pageKind==pane && ptyExited!=true"), k("space", "toggle_fold", "pageKind==extension"), k("r", "restart", ""), k("R", "remap_clash", ""), k("s", "sort", "pageKind==extension")},
 	}
 }
 
@@ -96,11 +98,14 @@ func (p *Page) Close() {
 	}
 	p.AttachSideband(nil)
 }
-func (p *Page) WakeAt() time.Time {
-	if p.pageKind == KindPane && p.sideband != nil && p.sideband.State().Connected {
-		return time.Now().Add(250 * time.Millisecond)
+
+// WakeAt is set once per frame, in Settle. A time counted from each call would never come.
+func (p *Page) WakeAt() time.Time { return p.wake }
+
+func (p *Page) setWake() {
+	if p.wake = (time.Time{}); p.pageKind == KindPane && p.sideband != nil && !p.ptyExited {
+		p.wake = time.Now().Add(map[bool]time.Duration{true: 250 * time.Millisecond, false: time.Second}[p.sideband.State().Connected])
 	}
-	return time.Time{}
 }
 func (p *Page) rebuildHost(viewRaw []byte, arrange string) {
 	raw, arr := defaultViewJSON, presenter.NewList
@@ -144,10 +149,19 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) (fx []page.Effect) {
 		fx = p.openPage(in.Record, s)
 	case page.Leave:
 		p.Close()
+		p.left, p.wake = p.pageID != "", time.Time{}
 	case page.Settle:
+		if p.left && s != nil { // back on the screen by a way that shows no record
+			if rec, ok := s.Record(domain.Ref{Kind: "page", ID: p.pageID}); ok {
+				row, _ := p.focusedRow()
+				fx = p.openPage(rec, s)
+				p.host.Focus(row.ID)
+			}
+		}
 		p.lastW, p.lastH = in.W, in.H
 		p.host.Do(in, s)
 		p.syncPTYPane(s)
+		p.setWake()
 		if s != nil && s.Version() != p.snapVer {
 			p.snapVer = s.Version()
 			p.analyzeClashes(s)
@@ -195,27 +209,42 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) (fx []page.Effect) {
 		fx = p.host.Do(in, s)
 	}
 	if p.sideband != nil {
-		if st := p.sideband.State(); st.ToolID != "" && p.toolID != st.ToolID {
+		st := p.sideband.State()
+		if st.ToolID != "" && st.Connected && (!p.greeted || p.toolID != st.ToolID) {
 			p.toolID = st.ToolID
+			if p.hydrateRemaps(s); len(p.remapped) > 0 {
+				_ = p.sideband.SendSync(extrpc.HostSyncMessage{Bindings: maps.Clone(p.remapped)})
+			}
 			p.analyzeClashes(s)
 		}
-		p.title = cmp.Or(p.sideband.State().Title, p.title)
+		p.greeted = st.ToolID != "" && st.Connected
+		p.title = cmp.Or(st.Title, p.title)
 		fx = append(fx, translateEffects(p.sideband.DrainEffects())...)
 	}
 	return fx
 }
 func (p *Page) openPage(rec domain.Record, s page.Snapshot) []page.Effect {
 	p.Close()
+	p.left, p.greeted, p.pendingClash, p.spec, p.result = false, false, nil, extrpc.PageSpec{}, extrpc.ReadResult{}
 	p.pageID, p.pageKind = rec.ID, cmp.Or(strings.TrimSpace(rec.StringProp("pageKind")), KindExtension)
 	p.title, p.binary, p.command, p.args = cmp.Or(strings.TrimSpace(rec.Title()), rec.ID), strings.TrimSpace(rec.StringProp("binary")), strings.TrimSpace(rec.StringProp("command")), domain.Strings(rec.Props["args"])
 	p.toolID = strings.TrimPrefix(cmp.Or(strings.TrimSpace(rec.StringProp("extensionId")), domain.ExtensionNameFromBinary(cmp.Or(p.binary, rec.ID))), "ext-")
 	p.windowOffset, p.totalRows, p.panX, p.panY, p.rows, p.visible, p.clashes = 0, 0, 0, 0, nil, nil, nil
 	p.ptyPaneID, p.ptySpawned, p.ptyExited, p.lastErr, p.status = strings.TrimSpace(rec.StringProp("paneId")), false, false, "", ""
 	p.search.Return("")
+	p.hydrateRemaps(s)
 	if p.pageKind == KindPane {
+		if s != nil && !s.PaneAlive(p.ptyPaneID) {
+			p.ptyPaneID = "" // look for the one that this page started later
+		}
+		if p.syncPTYPane(s); p.ptyPaneID != "" && s != nil && s.PaneAlive(p.ptyPaneID) && p.sockets[p.pageID] != "" {
+			p.sideband, _ = extrpc.ListenSideband(p.sockets[p.pageID])
+		}
 		return p.startPTYPage(s)
 	}
-	cl, err := extrpc.Start(context.Background(), extrpc.ClientConfig{Binary: p.binary, Args: p.args})
+	cl, err := extrpc.Start(context.Background(), extrpc.ClientConfig{Binary: p.binary, Args: p.args, Gate: func(_ context.Context, binary string, args []string) error {
+		return page.OffLimits(s).Check(domain.ProgramStart{Binary: binary, Args: args})
+	}})
 	if err != nil {
 		p.host.Refresh(s)
 		return p.fail("Extension start failed: " + err.Error())
@@ -230,6 +259,7 @@ func (p *Page) bootstrapRPC(s page.Snapshot) []page.Effect {
 	}
 	p.spec, p.toolID, p.title = spec, cmp.Or(strings.TrimPrefix(spec.ID, "ext-"), p.toolID), cmp.Or(spec.Title, p.title)
 	p.rebuildHost(spec.ViewRecord, spec.Arrange)
+	p.hydrateRemaps(s)
 	if len(p.remapped) > 0 {
 		_ = p.client.Sync(context.Background(), extrpc.HostSyncMessage{Bindings: maps.Clone(p.remapped)})
 	}
@@ -270,8 +300,9 @@ func (p *Page) startPTYPage(s page.Snapshot) []page.Effect {
 	env := map[string]string{}
 	if p.sideband != nil {
 		sp := p.sideband.State().SocketPath
-		env["MAB_SIDEBAND"], env["BRIGHT_SIDEBAND"] = sp, sp
+		env["MAB_SIDEBAND"], env["BRIGHT_SIDEBAND"], p.sockets[p.pageID] = sp, sp, sp
 	}
+	p.ptyPaneID = "" // the new one is found when it has started
 	return []page.Effect{page.Run{Action: "pane.spawn", Args: map[string]any{"harness": "shell", "title": cmp.Or(p.title, p.pageID), "command": cmd, "pageId": p.pageID, "env": env}}}
 }
 func (p *Page) syncPTYPane(s page.Snapshot) {
@@ -282,11 +313,15 @@ func (p *Page) syncPTYPane(s page.Snapshot) {
 		p.ptyExited = p.ptySpawned && !s.PaneAlive(p.ptyPaneID)
 		return
 	}
+	var newest domain.Record // after a restart the pane before can still be listed
 	for r := range s.LivePanes() {
-		if r.StringProp("pageId") == p.pageID || (p.title != "" && r.Title() == p.title) {
-			p.ptyPaneID, p.ptyExited = r.ID, !s.PaneAlive(r.ID)
-			return
+		saved, _ := s.Record(r.Ref()) // what runs does not know its page, only the record does
+		if p.pageID != "" && cmp.Or(saved.StringProp("pageId"), r.StringProp("pageId")) == p.pageID && !r.CreatedAt.Before(newest.CreatedAt) {
+			newest = r
 		}
+	}
+	if newest.ID != "" {
+		p.ptyPaneID, p.ptyExited = newest.ID, !s.PaneAlive(newest.ID)
 	}
 }
 func (p *Page) handleCommand(in page.Command, s page.Snapshot) []page.Effect {
@@ -308,6 +343,10 @@ func (p *Page) handleCommand(in page.Command, s page.Snapshot) []page.Effect {
 			}
 			return p.DoToolAction("open", nil, s)
 		}
+	case "attach":
+		if p.ptyPaneID != "" {
+			return []page.Effect{page.Attach{Pane: p.ptyPaneID}}
+		}
 	case "toggle_fold":
 		if row, ok := p.focusedRow(); ok {
 			p.host.SetOpen(row.ID, !p.host.Open(row.ID))
@@ -318,7 +357,7 @@ func (p *Page) handleCommand(in page.Command, s page.Snapshot) []page.Effect {
 		p.fetchWindow(s)
 	case "remap_clash":
 		if p.analyzeClashes(s); len(p.clashes) == 0 {
-			return []page.Effect{page.Status{Text: "No keybinding clashes for minor.tool." + p.toolName()}}
+			return []page.Effect{page.Status{Text: "No keybinding clashes for " + p.toolMode()}}
 		}
 		c := p.clashes[0]
 		p.pendingClash = &c
@@ -394,23 +433,35 @@ func translateEffects(specs []extrpc.EffectSpec) (out []page.Effect) {
 	return out
 }
 
-func (p *Page) analyzeClashes(s page.Snapshot) {
-	var existing, tool []keymap.Binding
-	if s != nil {
-		for _, r := range s.Find("binding", "") {
-			if r.BoolProp("enabled") {
-				existing = append(existing, keymap.Binding{ID: r.ID, Key: r.StringProp("key"), Mode: r.StringProp("mode"), Action: r.StringProp("action"), When: r.StringProp("when")})
-			}
+func (p *Page) toolMode() string { return "minor.tool." + p.toolName() }
+
+// hydrateRemaps takes the keys that the owner gave to actions of this tool from the bindings.
+func (p *Page) hydrateRemaps(s page.Snapshot) {
+	p.remapped = keymap.ToolRemaps(p.toolMode(), storedBindings(s), p.toolBindings())
+}
+func storedBindings(s page.Snapshot) (out []keymap.Binding) {
+	if s == nil {
+		return nil
+	}
+	for _, r := range s.Find("binding", "") {
+		if r.BoolProp("enabled") {
+			out = append(out, keymap.Binding{ID: r.ID, Key: r.StringProp("key"), Mode: r.StringProp("mode"), Action: r.StringProp("action"), When: r.StringProp("when")})
 		}
 	}
+	return out
+}
+func (p *Page) toolBindings() (out []keymap.Binding) {
 	tbs := p.spec.Bindings
 	if len(tbs) == 0 && p.sideband != nil {
 		tbs = p.sideband.State().Bindings
 	}
 	for _, tb := range tbs {
-		tool = append(tool, keymap.Binding{ID: tb.ID, Key: tb.Key, Mode: tb.Mode, Action: tb.Action, When: tb.When, Label: tb.Label})
+		out = append(out, keymap.Binding{ID: tb.ID, Key: tb.Key, Mode: tb.Mode, Action: tb.Action, When: tb.When, Label: tb.Label})
 	}
-	p.clashes = keymap.AnalyzeToolClashes("minor.tool."+p.toolName(), existing, tool, p.remapped)
+	return out
+}
+func (p *Page) analyzeClashes(s page.Snapshot) {
+	p.clashes = keymap.AnalyzeToolClashes(p.toolMode(), storedBindings(s), p.toolBindings(), p.remapped)
 }
 func (p *Page) applyRemap(newKey string, s page.Snapshot) []page.Effect {
 	if newKey = strings.TrimSpace(newKey); newKey == "" || p.pendingClash == nil {
@@ -429,8 +480,10 @@ func (p *Page) applyRemap(newKey string, s page.Snapshot) []page.Effect {
 	bindID := "ext." + p.toolName() + "." + strings.ReplaceAll(c.Action, ".", "-")
 	var persist page.Effect = page.Run{Action: "record.create", Args: map[string]any{"kind": "binding", "id": bindID, "props": map[string]any{"key": newKey, "mode": c.Mode, "action": c.Action, "enabled": true}}}
 	if s != nil {
-		if _, ok := s.Record(domain.Ref{Kind: "binding", ID: bindID}); ok {
-			persist = page.Patch{Ref: domain.Ref{Kind: "binding", ID: bindID}, Props: map[string]any{"key": newKey, "enabled": true}}
+		for _, r := range s.Find("binding", "") { // the catalog of the tool may have given it another ID
+			if r.ID == bindID || r.StringProp("mode") == c.Mode && r.StringProp("action") == c.Action {
+				persist = page.Patch{Ref: r.Ref(), Props: map[string]any{"key": newKey, "enabled": true}}
+			}
 		}
 	}
 	return []page.Effect{persist, page.Status{Text: fmt.Sprintf("Remapped %s: %s -> %s (synced live)", c.Action, c.Key, newKey)}}
@@ -458,7 +511,7 @@ func (p *Page) readDeclarative(s page.Snapshot) declarative.Reading {
 			return []value.Field{declarative.Text("title", row.Title), declarative.Text("badges", strings.Join(row.Badges, " · "))}
 		}}
 	}
-	return declarative.Reading{Lines: lines, Wake: p.WakeAt(), Values: func() []value.Field {
+	return declarative.Reading{Lines: lines, Values: func() []value.Field {
 		clash, win := "", ""
 		if len(p.clashes) > 0 {
 			clash = fmt.Sprintf("⚠ %d clash · R remap", len(p.clashes))
@@ -468,9 +521,9 @@ func (p *Page) readDeclarative(s page.Snapshot) declarative.Reading {
 		}
 		return []value.Field{
 			declarative.Text("badge", map[bool]string{true: "PTY", false: "EXT"}[p.pageKind == KindPane]), declarative.Text("mode", p.result.Mode), declarative.Text("clashBadge", clash),
-			declarative.Text("title", cmp.Or(p.result.Header, p.title, p.pageID)), declarative.Text("subtitle", "minor.tool."+p.toolName()),
+			declarative.Text("title", cmp.Or(p.result.Header, p.title, p.pageID)), declarative.Text("subtitle", p.toolMode()),
 			declarative.Flag("isPane", p.pageKind == KindPane), declarative.Flag("ptyExited", p.ptyExited), declarative.Text("exitTitle", cmp.Or(p.title, "Tool")+" exited"),
-			declarative.Flag("hasCanvas", len(p.result.Canvases) > 0), declarative.Text("footer", cmp.Or(p.lastErr, p.result.Footer, p.status, "j/k move · / search · space fold · R remap · r restart")), declarative.Text("window", win),
+			declarative.Flag("hasCanvas", len(p.result.Canvases) > 0), declarative.Text("footer", cmp.Or(p.lastErr, p.result.Footer, p.status, map[bool]string{true: "enter type in the tool · R remap · r restart", false: "j/k move · / search · space fold · R remap · r restart"}[p.pageKind == KindPane])), declarative.Text("window", win),
 		}
 	}}
 }
@@ -515,7 +568,7 @@ func (p *Page) rowRecord(row extrpc.Row, s page.Snapshot) domain.Record {
 	return domain.Record{Kind: cmp.Or(strings.TrimSpace(row.Kind), "ext_item"), ID: cmp.Or(strings.TrimSpace(row.ID), p.pageID), Props: props}
 }
 func (p *Page) minorModes() []string {
-	out := []string{"minor.tool." + p.toolName()}
+	out := []string{p.toolMode()}
 	add := func(ms []string) {
 		for _, m := range ms {
 			if m != "" && !slices.Contains(out, m) {

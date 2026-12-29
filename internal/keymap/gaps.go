@@ -316,10 +316,24 @@ type ToolClash struct {
 	Mode, Key, Action, Conflicts, Suggested string
 }
 
+// ToolRemaps are the keys that stored bindings of toolMode give to actions of a tool, where the
+// tool itself has other ones.
+func ToolRemaps(toolMode string, stored, toolBindings []Binding) map[string]string {
+	out := map[string]string{}
+	for _, b := range stored {
+		if b.Mode == toolMode && b.Action != "" && b.Key != "" &&
+			!slices.ContainsFunc(toolBindings, func(own Binding) bool { return own.Action == b.Action && own.Key == b.Key }) {
+			out[b.Action] = b.Key
+		}
+	}
+	return out
+}
+
 // AnalyzeToolClashes runs AnalyzeGaps against existing bindings plus toolBindings
 // normalized into toolMode (applying remapped overrides) and returns conflicts with suggested open keys.
+// Stored bindings of toolMode itself do not count as existing: they are the same keys, or older ones.
 func AnalyzeToolClashes(toolMode string, existing, toolBindings []Binding, remapped map[string]string) []ToolClash {
-	all := slices.Clone(existing)
+	all := slices.DeleteFunc(slices.Clone(existing), func(b Binding) bool { return b.Mode == toolMode })
 	for _, tb := range toolBindings {
 		mode := tb.Mode
 		if mode == "" || mode == "normal" {
@@ -340,9 +354,9 @@ func AnalyzeToolClashes(toolMode string, existing, toolBindings []Binding, remap
 		return ""
 	}
 	var out []ToolClash
-	for i, e := range rep.MinorEncroachments {
+	for _, e := range rep.MinorEncroachments {
 		if e.Mode == toolMode {
-			out = append(out, ToolClash{Mode: e.Mode, Key: e.Key, Action: e.Action, Conflicts: e.Conflicts, Suggested: pick(i)})
+			out = append(out, ToolClash{Mode: e.Mode, Key: e.Key, Action: e.Action, Conflicts: e.Conflicts, Suggested: pick(len(out))})
 		}
 	}
 	for _, o := range rep.PrefixOcclusions {

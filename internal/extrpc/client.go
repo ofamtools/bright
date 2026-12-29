@@ -198,7 +198,9 @@ func (c *Client) startProcess(ctx context.Context, bin string, fullArgs []string
 
 func (c *Client) mayStart(ctx context.Context, binary string, args []string) error {
 	if c.gate != nil {
-		return c.gate(ctx, binary, args)
+		if err := c.gate(ctx, binary, args); err != nil {
+			return err
+		}
 	}
 	if domain.Env("NO_EXEC") == "1" {
 		return fmt.Errorf("extrpc: %s blocked by BRIGHT_NO_EXEC=1", binary)

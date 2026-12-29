@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -494,6 +495,23 @@ func jsonMapArg(args map[string]any, key string) map[string]any {
 		return out
 	}
 	return map[string]any{}
+}
+
+// envArg is the env argument of an action as KEY=VALUE, sorted.
+func envArg(args map[string]any) []string {
+	vars := jsonMapArg(args, "env")
+	if typed, ok := args["env"].(map[string]string); ok {
+		for k, v := range typed {
+			vars[k] = v
+		}
+	}
+	var out []string
+	for _, k := range slices.Sorted(maps.Keys(vars)) {
+		if k != "" && !strings.ContainsAny(k, "=\x00") {
+			out = append(out, k+"="+domain.FormatValue(vars[k]))
+		}
+	}
+	return out
 }
 
 func parseTypedValue(raw string) any {

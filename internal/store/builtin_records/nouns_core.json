@@ -516,6 +516,12 @@
           "targetKind": "pane"
         },
         {
+          "name": "pageId",
+          "type": "ref",
+          "targetKind": "page",
+          "description": "The page that shows this pane (a page of kind pane)."
+        },
+        {
           "name": "unread",
           "type": "bool",
           "default": false

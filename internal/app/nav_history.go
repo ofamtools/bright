@@ -60,11 +60,8 @@ func (a *App) applyNavEntry(e navEntry) {
 		a.tell(e.page, page.OpenRecord{Ref: e.showRef, Restore: true})
 		a.tell(e.page, page.Select{Index: e.idx})
 	case pageCustom, pageExtension:
-		if e.customPageID != "" {
-			if rec, ok := a.lib.storedRecord(domain.Ref{Kind: "page", ID: e.customPageID}); ok {
-				a.tell(e.page, page.Show{Record: rec})
-				a.tell(e.page, page.Select{Index: e.idx})
-			}
+		if a.showPageAgain(e.customPageID) {
+			a.tellShown(page.Select{Index: e.idx})
 		}
 	default:
 		if f, _ := a.hostedFacts(); f.Cursor.InHistory {

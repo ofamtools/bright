@@ -53,6 +53,10 @@ func auxPages() []auxPageMeta {
 }
 
 func (a *App) activeCustomPageID() string {
+	if a.ui.onPage(pageExtension) { // its focus is on a row of the tool
+		f, _ := a.hostedFacts()
+		return f.Extra["pageId"]
+	}
 	if !a.ui.onPage(pageCustom) {
 		return ""
 	}
@@ -63,22 +67,13 @@ func (a *App) activeCustomPageID() string {
 }
 
 func (a *App) currentPinToken() (token, label string) {
-	cur := a.ui.currentPage()
-	switch cur {
-	case pageCustom:
-		if cid := a.activeCustomPageID(); cid != "" {
-			title := cid
-			if rec, ok := a.lib.storedRecord(domain.Ref{Kind: "page", ID: cid}); ok && rec.Title() != "" {
-				title = rec.Title()
-			}
-			return "page:" + cid, title
-		}
-		return "", ""
-	default:
-		for _, aux := range pinnableAuxPages {
-			if cur == aux.id {
-				return aux.token, aux.label
-			}
+	if cid := a.activeCustomPageID(); cid != "" {
+		rec, _ := a.lib.storedRecord(domain.Ref{Kind: "page", ID: cid})
+		return "page:" + cid, cmp.Or(rec.Title(), cid)
+	}
+	for _, aux := range pinnableAuxPages {
+		if a.ui.onPage(aux.id) {
+			return aux.token, aux.label
 		}
 	}
 	return "", ""
@@ -222,7 +217,7 @@ func (q *searching) lastingTabs() []topTab {
 // from it asks here. open is the page made in Bright that is on the screen.
 func (u *uiState) currentTab(tabs []topTab, open string) int {
 	own := slices.IndexFunc(tabs, func(t topTab) bool {
-		return u.onPage(t.id) && (t.id != pageCustom || t.customID != "" && t.customID == open)
+		return t.customID != "" && t.customID == open || t.id != pageCustom && u.onPage(t.id)
 	})
 	if own >= 0 {
 		return own
