@@ -7,6 +7,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/tries"
 )
 
 // Attempt is one try of a release: its run, how long that took, and the branches that it had.
@@ -41,7 +42,7 @@ func (b *Book) triesOf(s Source, runID string) int {
 	return n
 }
 
-func stepOfTries(run domain.Record, results []page.StepResult) (tries int, stepID string) {
+func stepOfTries(run domain.Record, results []page.StepResult) (n int, stepID string) {
 	attempts, again := map[string]int{}, false
 	for _, st := range results {
 		attempts[st.ID] = max(st.Attempts, len(st.History))
@@ -50,7 +51,7 @@ func stepOfTries(run domain.Record, results []page.StepResult) (tries int, stepI
 	if !again { // so it is for most runs, and their steps need not be read
 		return 1, ""
 	}
-	return domain.TriesInRun(domain.TryStepsOf(run), func(id string) int { return attempts[id] })
+	return tries.InRun(tries.StepsOf(run), func(id string) int { return attempts[id] })
 }
 
 // ranStep is one time that a step ran.

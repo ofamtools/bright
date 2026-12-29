@@ -1,4 +1,4 @@
-package domain
+package tries
 
 import "testing"
 
@@ -19,7 +19,7 @@ func TestTriesOfReleases(t *testing.T) {
 		"parts without a run are of the run": {[]part{{"a", 0}, {"", 1}, {"", 2}}, nil, 2},
 		"a part without a run is before it":  {[]part{{"", 1}, {"b", 2}}, map[string]int{"b": 2}, 3},
 	} {
-		var tally TryTally
+		var tally Tally
 		for _, p := range c.parts {
 			tally.Add(p.run, p.try)
 		}

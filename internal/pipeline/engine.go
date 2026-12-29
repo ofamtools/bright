@@ -48,14 +48,6 @@ type StepAttempt struct {
 	Summary   string    `json:"summary,omitempty"`
 }
 
-// Took is how long this attempt ran.
-func (a StepAttempt) Took() time.Duration {
-	if a.StartedAt.IsZero() || a.EndedAt.IsZero() {
-		return time.Duration(a.WaitMs+a.WorkMs) * time.Millisecond
-	}
-	return max(0, a.EndedAt.Sub(a.StartedAt))
-}
-
 // StepResult captures the outcome of a single executed step.
 type StepResult struct {
 	ID           string        `json:"id"`
@@ -83,21 +75,6 @@ func (r StepResult) Took(now time.Time) time.Duration {
 		now = r.EndedAt
 	}
 	return max(0, now.Sub(r.StartedAt))
-}
-
-// TotalTook is how long all recorded attempts of the step ran, plus any in-flight attempt at now.
-func (r StepResult) TotalTook(now time.Time) time.Duration {
-	if len(r.History) == 0 {
-		return r.Took(now)
-	}
-	var sum time.Duration
-	for _, h := range r.History {
-		sum += h.Took()
-	}
-	if !r.StartedAt.IsZero() && r.EndedAt.IsZero() {
-		sum += max(0, now.Sub(r.StartedAt))
-	}
-	return sum
 }
 
 // ActionInvoker abstracts catalog action execution so pipeline has zero cyclic imports.

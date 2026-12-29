@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -207,47 +206,6 @@ func (o *liveOutput) waited() time.Duration {
 		o.heavyWaitStart = time.Time{}
 	}
 	return o.heavyWait
-}
-
-var (
-	heavyTimingRe = regexp.MustCompile(`waited\s+(\d+)(ms|s)\s+ran\s+(\d+)(ms|s)`)
-	waitMsRe      = regexp.MustCompile(`(?i)\bwait_?ms[=:]\s*(\d+)`)
-	workMsRe      = regexp.MustCompile(`(?i)\bwork_?ms[=:]\s*(\d+)`)
-)
-
-// parseStepTiming splits total attempt duration into waitMs (heavy/gate lock wait) and workMs.
-func parseStepTiming(output string, total, observedWait time.Duration) (waitMs, workMs int64) {
-	totalMs := max(int64(0), total.Milliseconds())
-	toMs := func(raw, unit string) int64 {
-		n, _ := strconv.ParseInt(raw, 10, 64)
-		if unit == "s" {
-			return n * 1000
-		}
-		return n
-	}
-	if m := heavyTimingRe.FindStringSubmatch(output); len(m) == 5 {
-		return toMs(m[1], m[2]), toMs(m[3], m[4])
-	}
-	wm, rm := waitMsRe.FindStringSubmatch(output), workMsRe.FindStringSubmatch(output)
-	if len(wm) == 2 || len(rm) == 2 {
-		if len(wm) == 2 {
-			waitMs = toMs(wm[1], "ms")
-		}
-		if len(rm) == 2 {
-			workMs = toMs(rm[1], "ms")
-		}
-		if len(rm) != 2 && totalMs > 0 {
-			workMs = max(int64(0), totalMs-waitMs)
-		} else if len(wm) != 2 && totalMs > 0 {
-			waitMs = max(int64(0), totalMs-workMs)
-		}
-		return max(int64(0), waitMs), max(int64(0), workMs)
-	}
-	waitMs = min(max(int64(0), observedWait.Milliseconds()), max(totalMs, int64(0)))
-	if totalMs == 0 {
-		waitMs = max(int64(0), observedWait.Milliseconds())
-	}
-	return waitMs, max(int64(0), totalMs-waitMs)
 }
 
 // tellTo tells the first output at once, and more of it every outputEvery.

@@ -146,14 +146,8 @@ func (p Part) Record() domain.Record { return p.rec }
 func (p Part) Title() string {
 	return cmp.Or(FirstLine(p.rec.StringProp("title")), p.branch(), "A branch")
 }
-func (p *Part) setTry(n int) { p.tryOverride = n }
-
-func (p Part) Try() int {
-	if p.tryOverride > 0 {
-		return p.tryOverride
-	}
-	return max(1, p.rec.IntProp("try"))
-}
+func (p *Part) setTry(n int)   { p.tryOverride = n }
+func (p Part) Try() int        { return max(1, cmp.Or(p.tryOverride, p.rec.IntProp("try"))) }
 func (p Part) Outcome() string { return p.rec.StringProp("outcome") }
 func (p Part) Reason() string  { return FirstLine(p.rec.StringProp("reason")) }
 func (p Part) entry() string   { return p.rec.StringProp("entryId") }

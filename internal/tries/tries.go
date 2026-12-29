@@ -1,24 +1,37 @@
-package domain
+// Package tries counts how often a release was tried, for the release book that writes it down and for
+// the pages that show it.
+package tries
 
-// TryStep is what the tries of a release are counted from: a step as the pipeline has it. Its ID and
+import (
+	"encoding/json"
+
+	"ofam.dev/mabuchii/internal/domain"
+)
+
+// Step is what the tries of a release are counted from: a step as the pipeline has it. Its ID and
 // name belong to the owner, so only what it does and where it sends the work say what it is for.
-type TryStep struct {
-	ID      string                `json:"id"`
-	Action  string                `json:"action"`
-	Answers map[string]StepAnswer `json:"answers"`
+type Step struct {
+	ID      string                       `json:"id"`
+	Action  string                       `json:"action"`
+	Answers map[string]domain.StepAnswer `json:"answers"`
 }
 
-// TryStepsOf are the steps that a run began with.
-func TryStepsOf(run Record) []TryStep {
-	var steps []TryStep
-	readProp(run, "steps", &steps)
+// StepsOf are the steps that a run began with.
+func StepsOf(run domain.Record) []Step {
+	raw, isText := run.Props["steps"].(string)
+	text := []byte(raw)
+	if !isText {
+		text, _ = json.Marshal(run.Props["steps"])
+	}
+	var steps []Step
+	_ = json.Unmarshal(text, &steps)
 	return steps
 }
 
-// TriesInRun is how many tries of a release one run made, and the step that began each of them. Such a
+// InRun is how many tries of a release one run made, and the step that began each of them. Such a
 // step merges the branches, or it is the test after which the breaking branch is looked for. To take
 // from the queue counts only where nothing is merged: a take that finds nothing is no try.
-func TriesInRun(steps []TryStep, attempts func(stepID string) int) (tries int, stepID string) {
+func InRun(steps []Step, attempts func(stepID string) int) (tries int, stepID string) {
 	finds, merges := map[string]bool{}, false
 	for _, s := range steps {
 		finds[s.ID] = s.Action == "branch.find_breaking"
@@ -34,15 +47,15 @@ func TriesInRun(steps []TryStep, attempts func(stepID string) int) (tries int, s
 	return tries, stepID
 }
 
-// TryTally counts the tries of a release from its parts and runs. The same parts and runs give the same
+// Tally counts the tries of a release from its parts and runs. The same parts and runs give the same
 // number, however often it is counted.
-type TryTally struct {
+type Tally struct {
 	seen   map[string]map[int]bool // the first run of each chain, and the tries that its parts name
 	chains []string
 }
 
 // Add notes a part of a try, or with try 0 only its run. Without a run the chain is empty.
-func (t *TryTally) Add(chain string, try int) {
+func (t *Tally) Add(chain string, try int) {
 	if t.seen == nil {
 		t.seen = map[string]map[int]bool{}
 	}
@@ -58,7 +71,7 @@ func (t *TryTally) Add(chain string, try int) {
 }
 
 // Total is the least number of tries that there were. made is how many the runs of a chain made.
-func (t *TryTally) Total(made func(chain string) int) int {
+func (t *Tally) Total(made func(chain string) int) int {
 	total, loose := 0, 0
 	for try := range t.seen[""] {
 		if !t.inChain(try) {
@@ -75,7 +88,7 @@ func (t *TryTally) Total(made func(chain string) int) int {
 	return total + max(0, loose)
 }
 
-func (t *TryTally) inChain(try int) bool {
+func (t *Tally) inChain(try int) bool {
 	for _, chain := range t.chains {
 		if t.seen[chain][try] {
 			return true

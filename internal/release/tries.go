@@ -12,6 +12,7 @@ import (
 	"ofam.dev/mabuchii/internal/gitwork"
 	"ofam.dev/mabuchii/internal/pipeline"
 	"ofam.dev/mabuchii/internal/store"
+	"ofam.dev/mabuchii/internal/tries"
 )
 
 // triesRead is the mark that all runs of before were read. After that only those of entries without a
@@ -224,15 +225,15 @@ func (b *Book) whatDid(ctx context.Context, run domain.Record) (d did, tries int
 
 // triesIn counts how many tries ran inside one run.
 func triesIn(steps []pipeline.StepSpec, logs []pipeline.StepResult) int {
-	try := make([]domain.TryStep, len(steps))
+	try := make([]tries.Step, len(steps))
 	for i, s := range steps {
-		try[i] = domain.TryStep{ID: s.ID, Action: s.Action, Answers: s.Answers}
+		try[i] = tries.Step{ID: s.ID, Action: s.Action, Answers: s.Answers}
 	}
 	attempts := map[string]int{}
 	for _, l := range logs {
 		attempts[l.ID] = max(l.Attempts, len(l.History))
 	}
-	n, _ := domain.TriesInRun(try, func(id string) int { return attempts[id] })
+	n, _ := tries.InRun(try, func(id string) int { return attempts[id] })
 	return n
 }
 
@@ -259,7 +260,7 @@ func (b *Book) countRetries(ctx context.Context, rel domain.Record) error {
 	if err != nil || len(runs) == 0 {
 		return err
 	}
-	var tally domain.TryTally
+	var tally tries.Tally
 	made := map[string]int{}
 	add := func(runID string, try int) error {
 		chain, first, err := b.chainNow(ctx, runID)
@@ -285,11 +286,11 @@ func (b *Book) countRetries(ctx context.Context, rel domain.Record) error {
 			return err
 		}
 	}
-	tries := tally.Total(func(chain string) int { return made[chain] })
-	if tries <= max(1, rel.IntProp("tries")) {
+	total := tally.Total(func(chain string) int { return made[chain] })
+	if total <= max(1, rel.IntProp("tries")) {
 		return nil
 	}
-	if _, err = b.patch(ctx, rel, map[string]any{"tries": tries}); err != nil {
+	if _, err = b.patch(ctx, rel, map[string]any{"tries": total}); err != nil {
 		return err
 	}
 	// What this run brings out went along with its last try.
@@ -297,7 +298,7 @@ func (b *Book) countRetries(ctx context.Context, rel domain.Record) error {
 	for _, p := range parts {
 		out := p.StringProp("outcome") == domain.PartWentOut || p.StringProp("outcome") == domain.PartTaken
 		if out && isIn(runs, p.StringProp("runId")) {
-			_, err := b.patch(ctx, p, map[string]any{"try": tries})
+			_, err := b.patch(ctx, p, map[string]any{"try": total})
 			failed = append(failed, err)
 		}
 	}

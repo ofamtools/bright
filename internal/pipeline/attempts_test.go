@@ -96,17 +96,7 @@ func TestFailedAttemptNotMisreportedAsPassedAndHistoryPreserved(t *testing.T) {
 	}
 }
 
-func TestStepTimingParsingAndHeavyWait(t *testing.T) {
-	if w, r := parseStepTiming("2026-12-29 10:00:00  waited    12s  ran    45s  exit   0", 57*time.Second, 0); w != 12000 || r != 45000 {
-		t.Errorf("heavy log format: got %d/%d", w, r)
-	}
-	if w, r := parseStepTiming("waitMs=3500 workMs=1500", 5*time.Second, 0); w != 3500 || r != 1500 {
-		t.Errorf("waitMs/workMs markers: got %d/%d", w, r)
-	}
-	if w, r := parseStepTiming("plain output", 10*time.Second, 3*time.Second); w != 3000 || r != 7000 {
-		t.Errorf("observed wait fallback: got %d/%d", w, r)
-	}
-
+func TestHeavyWaitIsObserved(t *testing.T) {
 	out := newLiveOutput(nil)
 	_, _ = out.Write([]byte("waiting for the heavy-check lock (held by: other), place 1 in the queue\n"))
 	time.Sleep(25 * time.Millisecond)
@@ -128,8 +118,8 @@ func TestStepResultBackwardCompatibility(t *testing.T) {
 	if len(logs) != 1 || logs[0].DurationMs != 1500 || len(logs[0].History) != 0 {
 		t.Fatalf("legacy parse failed: %+v", logs)
 	}
-	if got := logs[0].TotalTook(time.Now()); got != 1500*time.Millisecond {
-		t.Fatalf("legacy TotalTook = %v, want 1.5s", got)
+	if got := logs[0].Took(time.Now()); got != 1500*time.Millisecond {
+		t.Fatalf("legacy Took = %v, want 1.5s", got)
 	}
 	_ = context.Background()
 }

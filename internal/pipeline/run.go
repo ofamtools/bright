@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/steptime"
 	"ofam.dev/mabuchii/internal/store"
 	"ofam.dev/o-agentkit/recover"
 )
@@ -391,7 +392,7 @@ func recordAttempt(log *StepResult, status string, waited time.Duration, err err
 	if !log.StartedAt.IsZero() && !log.EndedAt.IsZero() {
 		total = max(0, log.EndedAt.Sub(log.StartedAt))
 	}
-	waitMs, workMs := parseStepTiming(log.Output, total, waited)
+	waitMs, workMs := steptime.Split(log.Output, total, waited)
 	errText := ""
 	if err != nil {
 		errText = truncate(strings.TrimSpace(err.Error()), 300)
