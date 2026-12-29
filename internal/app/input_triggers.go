@@ -261,11 +261,15 @@ func (l *library) contextInsertPickerItems() ([]picker.Item, map[string]domain.R
 		if l.ui.isRecordStarred(rec) {
 			badge = "★ " + badge
 		}
+		detail := cmp.Or(preview, rec.Kind)
+		if !asAttach && !strings.HasPrefix(detail, "/") && !strings.HasPrefix(detail, "~/") && !strings.HasPrefix(detail, "http://") && !strings.HasPrefix(detail, "https://") {
+			detail = truncateTitle(detail, 180)
+		}
 		items = append(items, picker.Item{
 			ID:     id,
 			Label:  icon + " " + rec.Title(),
 			Badge:  badge,
-			Detail: truncateTitle(cmp.Or(preview, rec.Kind), 58),
+			Detail: detail,
 			Color:  col,
 		})
 	}

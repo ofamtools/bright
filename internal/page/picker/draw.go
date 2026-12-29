@@ -2,7 +2,11 @@ package picker
 
 import (
 	"fmt"
+	"net/url"
+	"os"
+	"strings"
 
+	"github.com/mattn/go-runewidth"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/notice"
@@ -48,6 +52,20 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		}
 		sc.DrawTruncated(x+1, y, iw-2, msg, pal.Muted, pal.Surface, vt.AttrItalic)
 	}
+	// Size label vs detail columns from visible content so paths/details use available width
+	// instead of wasting dead empty space in the middle of the table.
+	maxBadgeW, maxLblW, anyDetail := 0, 0, false
+	for i := start; i < len(filtered) && i < start+maxRows; i++ {
+		it := filtered[i]
+		if it.Badge != "" {
+			maxBadgeW = max(maxBadgeW, min(16, runewidth.StringWidth(it.Badge)+1))
+		}
+		maxLblW = max(maxLblW, runewidth.StringWidth(it.Label))
+		if it.Detail != "" {
+			anyDetail = true
+		}
+	}
+	home, _ := os.UserHomeDir()
 	match, marked := p.matcher(s), searchbox.Highlights(s)
 	rendered := 0
 	hit := func(r render.Rect, kind, id string, i int) {
@@ -68,14 +86,26 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		if it.Badge != "" {
 			lx = sc.DrawText(lx, y, 16, it.Badge+" ", col, bg, vt.AttrBold)
 		}
-		detailW := 0
-		if it.Detail != "" {
-			detailW = min(36, iw/3)
+		avail := max(10, iw-(lx-x))
+		lblW, detailW := avail, 0
+		if anyDetail && it.Detail != "" && avail > 24 {
+			capLbl := max(16, (iw-maxBadgeW-2)*45/100)
+			lblW = min(max(16, maxLblW+2), capLbl)
+			detailW = max(0, avail-lblW-1)
 		}
-		lblW := max(iw-(lx-x)-detailW-1, 10)
 		searchbox.DrawHighlighted(sc, lx, y, lblW, it.Label, pal.Text, bg, vt.AttrBold, match.Spans(it.Label), pal, marked)
 		if detailW > 0 {
-			searchbox.DrawHighlighted(sc, x+iw-detailW, y, detailW, it.Detail, pal.Muted, bg, 0, match.LiteralSpans(it.Detail), pal, marked)
+			det := formatDetailPath(it.Detail, detailW, home)
+			linkURI := detailLinkURI(it)
+			detFG, detAttr := pal.Muted, vt.Attr(0)
+			if linkURI != "" {
+				detFG, detAttr = pal.Sky, vt.AttrUnderline
+			}
+			dx := x + iw - detailW
+			endX := searchbox.DrawHighlighted(sc, dx, y, detailW, det, detFG, bg, detAttr, match.LiteralSpans(det), pal, marked)
+			if linkURI != "" && endX > dx {
+				sc.SetLinkRange(dx, endX, y, vt.Link{URI: linkURI})
+			}
 		}
 		y++
 	}
@@ -88,14 +118,104 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		}
 		var plines []string
 		plines = append(plines, render.Wrap(it.Label, iw)...)
+		detailStart := len(plines)
 		if it.Detail != "" {
 			plines = append(plines, render.Wrap(it.Detail, iw)...)
 		}
-		sc.DrawModalPreview(x, footerY-previewH, iw, previewH, head, plines, pal)
+		py := footerY - previewH
+		sc.DrawModalPreview(x, py, iw, previewH, head, plines, pal)
+		if linkURI := detailLinkURI(it); linkURI != "" && it.Detail != "" {
+			for li := detailStart; li < len(plines) && li < previewH-1; li++ {
+				rowY := py + 1 + li
+				w := min(iw, runewidth.StringWidth(plines[li]))
+				if w > 0 {
+					sc.SetLinkRange(x, x+w, rowY, vt.Link{URI: linkURI})
+				}
+			}
+		}
 	}
 	sc.DrawTruncated(x, footerY, iw, StartLabel(p.startMode, p.insert)+p.footer(s), pal.Muted, pal.Surface, 0)
 	_, canEdit := p.crud.Target(p.createKinds, p.currentID(s))
 	crud.Draw(sc, box, pal, p.crud.NewKind(p.createKinds), canEdit, p.insert, func(r render.Rect, zone string) { hit(r, zone, "", 0) })
+}
+
+// detailLinkURI returns a clickable OSC-8 terminal URI for it.Link or path/URL details.
+func detailLinkURI(it Item) string {
+	if s := strings.TrimSpace(it.Link); s != "" {
+		return s
+	}
+	raw := strings.TrimSpace(it.Detail)
+	if raw == "" {
+		return ""
+	}
+	if strings.HasPrefix(raw, "https://") || strings.HasPrefix(raw, "http://") || strings.HasPrefix(raw, "file://") {
+		if fields := strings.Fields(raw); len(fields) > 0 {
+			return fields[0]
+		}
+		return raw
+	}
+	path := strings.TrimPrefix(raw, "@")
+	if strings.HasPrefix(path, "~/") {
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			path = home + strings.TrimPrefix(path, "~")
+		}
+	}
+	if strings.HasPrefix(path, "/") {
+		return (&url.URL{Scheme: "file", Path: path}).String()
+	}
+	return ""
+}
+
+// formatDetailPath shortens long filesystem paths while preserving the trailing filename
+// and parent directory so attachment and file rows remain distinguishable.
+func formatDetailPath(detail string, width int, home string) string {
+	if width <= 0 || runewidth.StringWidth(detail) <= width {
+		return detail
+	}
+	prefix := ""
+	p := detail
+	if strings.HasPrefix(p, "@") {
+		prefix, p = "@", p[1:]
+	}
+	if !strings.HasPrefix(p, "/") && !strings.HasPrefix(p, "~/") {
+		return detail
+	}
+	if home != "" && strings.HasPrefix(p, home+"/") {
+		p = "~" + strings.TrimPrefix(p, home)
+	}
+	full := prefix + p
+	if runewidth.StringWidth(full) <= width {
+		return full
+	}
+	head := prefix
+	if strings.HasPrefix(p, "~/") {
+		head += "~/…/"
+	} else {
+		head += "/…/"
+	}
+	avail := width - runewidth.StringWidth(head)
+	if avail <= 2 {
+		return runewidth.Truncate(full, width, "…")
+	}
+	// Preserve as many trailing path segments (filename, then parent dir) as fit.
+	segs := strings.Split(strings.Trim(p, "/"), "/")
+	tail := segs[len(segs)-1]
+	for i := len(segs) - 2; i >= 0; i-- {
+		cand := segs[i] + "/" + tail
+		if runewidth.StringWidth(cand) <= avail {
+			tail = cand
+		} else {
+			break
+		}
+	}
+	if runewidth.StringWidth(tail) > avail {
+		rs := []rune(tail)
+		for len(rs) > 1 && runewidth.StringWidth(string(rs)) > avail {
+			rs = rs[1:]
+		}
+		return head + string(rs)
+	}
+	return head + tail
 }
 
 // StartLabel is the part of a footer that names the starting mode and the key that changes it.

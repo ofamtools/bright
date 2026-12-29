@@ -432,7 +432,7 @@ func (ix keyIndex) prefixCards(filter Filter, mods Mods) []Card {
 		}
 		cards = append(cards, Card{
 			ID: "prefix:" + pref, Title: "Prefix", Prefix: pref, ModTag: modTag,
-			RightText: fmt.Sprintf("%d/%d free", freeN, freeN+usedN),
+			RightText: fmt.Sprintf("%d/%d free", freeN, len(keys)),
 			UsedCount: usedN, FreeLowerCount: freeN, Pills: pills,
 		})
 	}
@@ -469,7 +469,7 @@ func BuildCardsWithMods(all []audit.Binding, ctx audit.SimContext, filter Filter
 		}
 		cards = append(cards, Card{
 			ID: id, Title: title, ModTag: modTag,
-			RightText: fmt.Sprintf("%d/%d free", freeN, freeN+usedN),
+			RightText: fmt.Sprintf("%d/%d free", freeN, len(keys)),
 			UsedCount: usedN, FreeLowerCount: freeN, Pills: pills,
 		})
 	}
