@@ -116,8 +116,21 @@ func (d *DictationPage) do(in page.Intent, _ page.Snapshot) ([]page.Effect, bool
 		d.session.Device, d.session.AudioPath, d.session.DurationSec = cmp.Or(in.Device, d.session.Device), in.AudioPath, in.DurationSec
 		d.session.RecordID = cmp.Or(in.RecordID, d.session.RecordID)
 		if in.Transcript != "" {
-			d.buf.Set(in.Transcript)
-			d.session.Transcript, d.loaded = in.Transcript, ""
+			if existing := d.buf.String(); strings.TrimSpace(existing) != "" {
+				runes := []rune(existing)
+				cur := min(max(d.buf.Cursor(), 0), len(runes))
+				sep := ""
+				if cur > 0 {
+					prev := runes[cur-1]
+					if prev != ' ' && prev != '\n' && prev != '\t' {
+						sep = " "
+					}
+				}
+				d.buf.ReplaceBeforeCaret(0, sep+in.Transcript)
+			} else {
+				d.buf.Set(in.Transcript)
+			}
+			d.session.Transcript, d.loaded = d.buf.String(), ""
 		}
 	case page.DictationPaneChosen:
 		d.session.TargetPaneID, d.session.TargetPane = in.PaneID, in.Title
@@ -137,10 +150,8 @@ func (d *DictationPage) do(in page.Intent, _ page.Snapshot) ([]page.Effect, bool
 			d.session.Transcript = d.buf.String()
 		}
 	case page.ReplaceText:
-		if d.editing {
-			d.buf.ReplaceBeforeCaret(in.Back, in.Text)
-			d.session.Transcript = d.buf.String()
-		}
+		d.buf.ReplaceBeforeCaret(in.Back, in.Text)
+		d.session.Transcript = d.buf.String()
 	case page.Click:
 		if in.Kind == "route" {
 			d.setRoute(in.ID)

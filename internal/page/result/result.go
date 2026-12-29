@@ -131,8 +131,14 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f.NewKind = p.body.kind()
 	if i, ok := p.host.Current(); ok && i < len(p.shown) {
 		p.body.refresh(p.shown[i], s)
-		if r := p.body.at(p.shown[i]); r.isRecord() && !r.isGone() {
-			f.Focused, f.HasFocused = r.record(), true
+		if r := p.body.at(p.shown[i]); !r.isGone() {
+			if r.isRecord() {
+				f.Focused, f.HasFocused = r.record(), true
+			} else if rec, ok := r.inspectRecord(p.shown[i], p.body.kind()); ok {
+				f.Focused, f.HasFocused = rec, true
+			} else {
+				f.Focused, f.HasFocused = domain.Record{}, false
+			}
 		} else {
 			f.Focused, f.HasFocused = domain.Record{}, false
 		}

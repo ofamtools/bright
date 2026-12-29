@@ -20,6 +20,11 @@ const pageResult pageID = domain.ResultPage
 // showAnswer opens the answer of an action. What an action did shows only on the page that
 // asked for its values.
 func (a *App) showAnswer(actionID string, args map[string]any, res dispatch.Result) {
+	if actionID == "usage.summary" && a.ui.usageInNavigation() {
+		a.refreshCacheIfNeeded()
+		a.switchPage(pageUsage)
+		return
+	}
 	sp, ok := a.actionSpec(actionID)
 	_, answered := res.Answer()
 	if !ok || !a.ui.settingBool(domain.ActionResultsSetting, true) || !answered && !a.ui.onPage(pageResult) {

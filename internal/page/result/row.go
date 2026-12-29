@@ -2,6 +2,7 @@ package result
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
@@ -94,10 +95,34 @@ func snake(name string) string {
 
 func (r row) isRecord() bool        { return r.rec.Kind != "" }
 func (r row) record() domain.Record { return r.rec }
-func (r row) ref() domain.Ref       { return r.rec.Ref() }
-func (r row) isGone() bool          { return r.gone }
-func (r row) branch() string        { return r.prefix }
-func (r row) words() string         { return r.from.markdown() }
+
+// inspectRecord projects a non-record result row (plain map/struct) as a readable
+// record so the Inspector never goes blank when a Result row is focused.
+func (r row) inspectRecord(idx int, fallbackKind string) (domain.Record, bool) {
+	if r.title == "" && len(r.fields) == 0 {
+		return domain.Record{}, false
+	}
+	kind := fallbackKind
+	if kind == "" {
+		kind = "result"
+	}
+	props := make(map[string]any, len(r.fields)+1)
+	if r.title != "" {
+		props["title"] = r.title
+	}
+	for _, f := range r.fields {
+		props[f.name] = f.val.text()
+	}
+	id := r.from.get("id").text()
+	if id == "" {
+		id = "row-" + strconv.Itoa(idx+1)
+	}
+	return domain.Record{Kind: kind, ID: id, Props: props}, true
+}
+func (r row) ref() domain.Ref { return r.rec.Ref() }
+func (r row) isGone() bool    { return r.gone }
+func (r row) branch() string  { return r.prefix }
+func (r row) words() string   { return r.from.markdown() }
 
 // bare is true for a record that comes without fields of its own.
 func (r row) bare() bool { return r.isRecord() && len(r.fields) == 0 }

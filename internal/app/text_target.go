@@ -95,6 +95,17 @@ func (a *App) activeTextTarget(allowModalNormal bool) (textTarget, bool) {
 		return textTarget{}, false
 	}
 
+	// 2b. Dictation dialog transcript textbox (insert mode, or normal mode when allowModalNormal is true)
+	if a.ui.currentOverlay() == overlayDictation {
+		if dp, ok := a.hosted.dialogOf(overlayDictation); ok {
+			editing := dp.Facts(nil).Editing
+			if editing || allowModalNormal {
+				return a.dialogPageTarget(dp, "dictation", true, editing), true
+			}
+		}
+		return textTarget{}, false
+	}
+
 	// 3. Form modal (editing text field, or focused text field in normal mode when allowModalNormal)
 	if fp, ok := a.over.activeFormPage(); ok {
 		if fp.EditingText() {

@@ -3,9 +3,11 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"ofam.dev/mabuchii/internal/dispatch"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/store"
@@ -155,5 +157,66 @@ func TestARecordingStopsByItself(t *testing.T) {
 	a.drainAudioEvents()
 	if a.microphoneOnForTest() {
 		t.Error("the microphone is on without its modal")
+	}
+}
+
+func TestDictationPreservesTypedTextAndSupportsRegisterInsert(t *testing.T) {
+	a, _ := newDictationApp(t)
+	a.openDictationModal(map[string]any{"route": domain.DictationRouteBank})
+
+	// 1. Register insert inside Dictation [INSERT] textbox must succeed (never "No active textbox").
+	a.storeRegister("a", domain.RegisterEntry{
+		Kind: domain.RegisterText,
+		Text: "/tmp/shot.png",
+	})
+	pressKeys(a, "i", "h", "i")
+	a.insertRegisterIntoActiveTarget("a")
+	if strings.Contains(a.ui.statusMsg, "No active textbox") {
+		t.Fatalf("dictation insert textbox rejected register insert: %q", a.ui.statusMsg)
+	}
+	if got := dictationShown(t, a).EditText; got != "hi/tmp/shot.png" {
+		t.Fatalf("after register insert in dictation = %q, want %q", got, "hi/tmp/shot.png")
+	}
+
+	// 2. Subsequent dictation transcription must APPEND/INSERT at caret — NEVER wipe out typed text!
+	pressKeys(a, "esc", "r")
+	waitForDictation(t, a, domain.DictationRecording)
+	pressKeys(a, "r")
+	got := waitForDictation(t, a, domain.DictationReady).EditText
+	if got != "hi/tmp/shot.png hello world" {
+		t.Fatalf("transcription wiped out existing text: got %q, want %q", got, "hi/tmp/shot.png hello world")
+	}
+}
+
+func TestUsageSummaryRoutesToUsageDashboardWhenEnabled(t *testing.T) {
+	a, _ := newDictationApp(t)
+	a.switchPage(pageTasks)
+	a.showAnswer("usage.summary", nil, dispatch.Result{ActionID: "usage.summary", Message: "ok"})
+	if a.ui.currentPage() != pageUsage {
+		t.Fatalf("usage.summary with ui.usage_dashboard_page=true landed on %q, want %q", a.ui.currentPage(), pageUsage)
+	}
+}
+
+func TestResultPlainObjectRowPopulatesInspector(t *testing.T) {
+	a, _ := newDictationApp(t)
+	a.SetSize(180, 40)
+	a.ui.inspectorOpen = true
+	a.tell(pageResult, page.Answered{Answer: page.Answer{
+		Action: "custom.report",
+		Title:  "Custom summary",
+		Data: map[string]any{
+			"rows": []map[string]any{
+				{"title": "Google · Gemini", "status": "ok", "tokensUsed": 2154939},
+				{"title": "Anthropic · Claude", "status": "ok", "tokensUsed": 71848400764},
+			},
+		},
+	}})
+	a.switchPage(pageResult)
+	rec, ok := a.focusedRecord()
+	if !ok {
+		t.Fatal("expected plain Result row to populate focusedRecord so Inspector is never blank")
+	}
+	if rec.Title() != "Google · Gemini" || rec.StringProp("status") != "ok" {
+		t.Fatalf("unexpected focused Result record: title=%q props=%+v", rec.Title(), rec.Props)
 	}
 }
