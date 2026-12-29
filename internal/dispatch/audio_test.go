@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"bright/internal/audio"
 	"bright/internal/domain"
 	"bright/internal/mux"
+	"ofam.dev/o-hostkit/audio"
 )
 
 func TestARoutedDictationNamesItsPane(t *testing.T) {

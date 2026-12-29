@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"bright/internal/domain"
-	"bright/internal/ghcli"
+	"ofam.dev/o-agentkit/ghcli"
 )
 
 // An approval is seen by other people, so it goes out only after the owner said yes to a question

@@ -10,7 +10,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/gittrack"
-	"bright/internal/transcript"
+	"ofam.dev/o-agentkit/transcript"
 )
 
 const (

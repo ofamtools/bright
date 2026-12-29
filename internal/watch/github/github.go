@@ -16,8 +16,8 @@ import (
 	"time"
 
 	"bright/internal/domain"
-	"bright/internal/ghcli"
 	"bright/internal/watch"
+	"ofam.dev/o-agentkit/ghcli"
 )
 
 const endpoint = "https://api.github.com/graphql"

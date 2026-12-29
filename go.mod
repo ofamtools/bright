@@ -10,12 +10,12 @@ require (
 	golang.org/x/sys v0.49.0
 	golang.org/x/term v0.47.0
 	modernc.org/sqlite v1.60.1
-	ofam.dev/o-agentkit v0.1.0
+	ofam.dev/o-agentkit v0.2.0
 	ofam.dev/o-archtest v0.1.0
 	ofam.dev/o-edit v0.1.0
-	ofam.dev/o-hostkit v0.1.0
+	ofam.dev/o-hostkit v0.2.1
 	ofam.dev/o-term v0.1.0
-	ofam.dev/o-tui v0.1.0
+	ofam.dev/o-tui v0.2.0
 	pgregory.net/rapid v1.3.0
 )
 

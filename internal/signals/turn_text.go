@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"bright/internal/domain"
-	"bright/internal/transcript"
 	"bright/internal/turntext"
+	"ofam.dev/o-agentkit/transcript"
 )
 
 const followFrom = 10 * time.Minute

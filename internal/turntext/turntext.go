@@ -11,7 +11,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/store"
-	"bright/internal/transcript"
+	"ofam.dev/o-agentkit/transcript"
 )
 
 // NoteProp is on the copy of a turn whose text could not be read, and says why. It is never

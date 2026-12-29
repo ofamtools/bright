@@ -17,7 +17,7 @@ import (
 	"time"
 	"unicode"
 
-	"bright/internal/defs/harnesses"
+	"ofam.dev/o-agentkit/harnesses"
 )
 
 // SettingHooks turns the installation of agent hooks by setup on or off.

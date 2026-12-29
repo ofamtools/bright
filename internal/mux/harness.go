@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/defs/harnesses"
 	"bright/internal/domain"
+	"ofam.dev/o-agentkit/harnesses"
 )
 
 // HarnessSpec describes how to launch one of the supported CLI AI agents or shell.

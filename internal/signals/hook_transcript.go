@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"bright/internal/domain"
-	"bright/internal/transcript"
 	"bright/internal/turntext"
+	"ofam.dev/o-agentkit/transcript"
 )
 
 // The file of a tool can be a moment behind its event.

@@ -7,9 +7,9 @@ import (
 	"time"
 
 	"bright/internal/domain"
-	"bright/internal/ghcli"
 	"bright/internal/watch"
 	"bright/internal/watch/github"
+	"ofam.dev/o-agentkit/ghcli"
 )
 
 // startSourceWatch reads the owner's pull requests in the background: once for all windows.

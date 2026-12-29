@@ -10,9 +10,9 @@ import (
 	"strings"
 
 	"bright/internal/buildinfo"
-	"bright/internal/defs/harnesses"
 	"bright/internal/domain"
 	"bright/internal/store"
+	"ofam.dev/o-agentkit/harnesses"
 	"ofam.dev/o-hostkit/shortcuts"
 )
 

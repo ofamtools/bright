@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"bright/internal/domain"
-	"bright/internal/ghcli"
+	"ofam.dev/o-agentkit/ghcli"
 )
 
 func (d *Dispatcher) ghConfig(ctx context.Context) ghcli.Config {

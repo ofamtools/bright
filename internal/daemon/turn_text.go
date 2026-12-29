@@ -7,8 +7,8 @@ import (
 	"bright/internal/domain"
 	"bright/internal/mux"
 	"bright/internal/signals"
-	"bright/internal/transcript"
 	"bright/internal/turns"
+	"ofam.dev/o-agentkit/transcript"
 )
 
 // recentHook is how long an answer of a hook keeps its status against the screen.

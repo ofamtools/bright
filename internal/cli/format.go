@@ -78,6 +78,8 @@ func formatDataTable(data any) (string, bool) {
 		return formatDotSpecs(v), true
 	case []domain.PageRow:
 		return formatPageRows(v), true
+	case domain.AudioView:
+		return formatAudioView(v), true
 	case store.ConnectedGraph:
 		return formatConnectedGraph(v), true
 	case *store.ConnectedGraph:
@@ -401,4 +403,52 @@ func formatMapSlice(items []map[string]any) string {
 		rows = append(rows, row)
 	}
 	return formatColumns(rows)
+}
+
+// formatAudioView shows volumes, media apps, devices and dictation readiness.
+func formatAudioView(v domain.AudioView) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "AUDIO & MEDIA (%s)\n", cmp.Or(v.Platform, "unknown"))
+	if v.Volume.Known {
+		outMute := "on"
+		if v.Volume.OutputMuted {
+			outMute = "muted"
+		}
+		inMute := "on"
+		if v.Volume.InputMuted {
+			inMute = "muted"
+		}
+		fmt.Fprintf(&b, "  Output volume: %3d%% (%s)   Input volume: %3d%% (%s)\n",
+			v.Volume.OutputVolume, outMute, v.Volume.InputVolume, inMute)
+	}
+	fmt.Fprintf(&b, "\nNOW PLAYING (%d)\n", len(v.Media))
+	if len(v.Media) == 0 {
+		fmt.Fprintln(&b, "  (no active media apps)")
+	}
+	for _, m := range v.Media {
+		fmt.Fprintf(&b, "  %-16s %-9s %s\n", m.App, m.State, m.TrackLabel())
+	}
+	fmt.Fprintf(&b, "\nOUTPUT DEVICES (%d)\n", len(v.Outputs))
+	for _, d := range v.Outputs {
+		mark := " "
+		if d.Default {
+			mark = "*"
+		}
+		fmt.Fprintf(&b, "  %s %-30s %-10s %dch %dHz\n", mark, d.Name, cmp.Or(d.Transport, "-"), d.Channels, d.SampleRate)
+	}
+	fmt.Fprintf(&b, "\nINPUT DEVICES (%d)\n", len(v.Inputs))
+	for _, d := range v.Inputs {
+		mark := " "
+		if d.Default {
+			mark = "*"
+		}
+		fmt.Fprintf(&b, "  %s %-30s %-10s %dch %dHz\n", mark, d.Name, cmp.Or(d.Transport, "-"), d.Channels, d.SampleRate)
+	}
+	fmt.Fprintf(&b, "\nDICTATION\n")
+	if v.Dictation.Available {
+		fmt.Fprintf(&b, "  Ready: recorder=%s stt=%s model=%s\n", v.Dictation.Recorder, v.Dictation.STTBackend, cmp.Or(v.Dictation.Model, "default"))
+	} else {
+		fmt.Fprintf(&b, "  Setup needed: %s\n", cmp.Or(v.Dictation.SetupHint, "no recorder or STT backend detected"))
+	}
+	return strings.TrimRight(b.String(), "\n")
 }

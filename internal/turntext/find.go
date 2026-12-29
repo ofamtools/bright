@@ -9,7 +9,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/store"
-	"bright/internal/transcript"
+	"ofam.dev/o-agentkit/transcript"
 )
 
 const (
