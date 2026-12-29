@@ -1,5 +1,37 @@
 [
 {
+  "version": "v0.3.237",
+  "date": "2026-12-29",
+  "summary": "Dictation no longer wipes out typed text on transcription, registers its textbox for ctrl+r/ctrl+x inserts, usage.summary opens the Usage dashboard, and Result rows populate the Inspector",
+  "changes": [
+    {
+      "text": "[[Dictation Preserves Existing Text & Supports Register/Context Insert]] inserts new speech transcriptions at the caret instead of wiping out text already typed or pasted in the Dictation box, and registers the Dictation modal in `activeTextTarget` so `ctrl+r`, `ctrl+x c`, `ctrl+x f`, and `/` commands work inside the transcript box instead of reporting `No active textbox for register insert`",
+      "feature": "Dictation & Audio",
+      "where": "Dictation modal (`g '`)",
+      "steps": [
+        {
+          "keys": "g '",
+          "does": "press `i` to type or `ctrl+r` to paste a register, then press `esc` and `r` to dictate — new speech inserts cleanly at the cursor without wiping out your text"
+        }
+      ],
+      "expect": "Register/context inserts work inside Dictation, and dictating more text appends/inserts at caret instead of overwriting."
+    },
+    {
+      "text": "[[Usage Summary Dashboard Routing & Non-Blank Result Inspector]] routes `usage.summary` directly to the web-style Usage dashboard ({page:usage}) when `ui.usage_dashboard_page` is enabled, and projects plain map/struct rows on the Result page ({page:result}) into inspectable records so the Inspector never shows `No focused item` on a selected row",
+      "feature": "Usage & Result",
+      "where": "Usage ({page:usage}) and Result ({page:result})",
+      "steps": [
+        {
+          "keys": ":",
+          "does": "run `Provider usage summary` — opens the Usage dashboard directly; any plain-row Result table also populates the right-hand Inspector"
+        }
+      ],
+      "expect": "Zero raw `-1` tables for `usage.summary` and zero blank `No focused item` Inspector on highlighted Result rows."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.236",
   "date": "2026-12-29",
   "summary": "Fix reply box staying open on 3s mux.deliver timeout, rank Contextual Actions matches by relevance within each scope, keep Inspector TOP ACTIONS visible while modals are open, and list all 5 filter modes",
