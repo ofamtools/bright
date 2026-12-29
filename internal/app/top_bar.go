@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	brandLabel   = "bright"
+	brandLabel   = "🏮 mabuchii"
 	ptyModeLabel = "LIVE PTY (ctrl+a d)"
 	ptyModeShort = "ctrl+a d"
 	shortTab     = 9 // the least a name is cut to, with its mark

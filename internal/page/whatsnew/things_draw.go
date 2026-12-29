@@ -181,7 +181,7 @@ func changedKey(it domain.ReleaseItem) string {
 func AboutChange(s page.Snapshot, rec domain.Record) (about, keys string) {
 	look := cmp.Or(rec.StringProp("expect"), rec.StringProp("look"))
 	if windowOf(s).newer(rec.StringProp("version")) {
-		return said(s, rec, look), "enter how to try it · t y updates Bright"
+		return said(s, rec, look), "enter how to try it · t y updates Mabuchii"
 	}
 	return said(s, rec, cmp.Or(look, "Where: "+rec.StringProp("where"))), "enter how to try it · t y take me there · w works · b broken"
 }
@@ -192,7 +192,7 @@ func (v *Shelf) missing(row releaseRow) string {
 	if v.coming != "" && row.item.What != domain.ReleaseRemoved {
 		return name + " comes with " + v.coming
 	}
-	return name + " is not in Bright any more"
+	return name + " is not in Mabuchii any more"
 }
 
 // About is what a thing is, and the keys that work on it.
@@ -231,7 +231,7 @@ func (v *Shelf) About(s page.Snapshot, t Thing, cols Columns) (about, keys strin
 		}
 		if h, ok := releasesOn(s); ok && row.differs {
 			if def, ok := h.Default(row.rec.Ref()); ok {
-				about = "Bright comes with " + def.Key + " for this. " + about
+				about = "Mabuchii comes with " + def.Key + " for this. " + about
 			}
 		}
 		if row.action.Description != "" {

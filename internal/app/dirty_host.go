@@ -205,7 +205,7 @@ func (a *App) dirtyAction(actionID string, args map[string]any) (dispatch.Result
 			return dispatch.Result{}, err
 		}
 		if from.Kind != domain.FilesDirty {
-			return dispatch.Result{}, errors.New("Bright cannot show the files of " + from.Name() + " yet")
+			return dispatch.Result{}, errors.New("Mabuchii cannot show the files of " + from.Name() + " yet")
 		}
 		want.Source = from
 	}

@@ -103,7 +103,7 @@ func (a *App) openInputActionsMenu() {
 		{ID: "@", Label: "@ Path / Attachment Autocomplete", Badge: "@", Detail: "Inline autocomplete for workspace files, tracked files, and attachments", Color: "cyan"},
 		{ID: "/", Label: "/ Command & Saved Prompt Autocomplete", Badge: "/", Detail: "Inline autocomplete for saved commands, prompts, and slash commands", Color: "amber"},
 		{ID: "$", Label: "$ Skill Autocomplete", Badge: "$", Detail: "Inline autocomplete for installed AI CLI skills", Color: "violet"},
-		{ID: "#", Label: "# Tag Autocomplete", Badge: "#", Detail: "Inline autocomplete for Bright tags", Color: "emerald"},
+		{ID: "#", Label: "# Tag Autocomplete", Badge: "#", Detail: "Inline autocomplete for Mabuchii tags", Color: "emerald"},
 	}
 	nest := a.ui.hasOverlay()
 	a.openPickerWith(picker.Ask{

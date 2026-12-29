@@ -76,7 +76,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 				case "record.delete":
 					if a.store != nil {
 						if _, err := a.store.Get(context.Background(), rec.Ref()); err != nil {
-							a.ui.setStatus("Not tracked in Bright (in-memory only)", false)
+							a.ui.setStatus("Not tracked in Mabuchii (in-memory only)", false)
 							return
 						}
 					}

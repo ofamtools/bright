@@ -38,7 +38,7 @@ func RunTurnsCommand(ctx context.Context, dbPath string, args []string) error {
 	found, err := turntext.NewFinder(ctx, st, 0).Find(turn)
 	if err != nil {
 		printTexts(turn.StringProp("prompt"), turn.StringProp("response"))
-		return fmt.Errorf("%w This is what Bright stored.", err)
+		return fmt.Errorf("%w This is what Mabuchii stored.", err)
 	}
 	x := found.Exchange()
 	printTexts(append(append([]string{x.Prompt()}, x.Said()...), x.Answer())...)

@@ -59,7 +59,7 @@ func TestWebServerEndpointsAndActions(t *testing.T) {
 	}
 	htmlBytes, _ := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
-	if resp.StatusCode != 200 || !strings.Contains(string(htmlBytes), "bright") {
+	if resp.StatusCode != 200 || !strings.Contains(string(htmlBytes), "mabuchii") {
 		t.Fatalf("unexpected GET /: status=%d", resp.StatusCode)
 	}
 

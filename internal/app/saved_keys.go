@@ -108,7 +108,7 @@ func (g *actionGuide) withoutUnknownKeys(ctx context.Context, saved []domain.Rec
 	if len(keys) == 0 {
 		return saved, ""
 	}
-	return out, "Keys of a newer Bright, here as this window knows them: " + few(keys)
+	return out, "Keys of a newer Mabuchii, here as this window knows them: " + few(keys)
 }
 
 // withNewKeys leaves out the own keys that are not saved yet and that are taken, or that the

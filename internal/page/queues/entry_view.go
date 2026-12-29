@@ -191,7 +191,7 @@ func (v view) notTold(e domain.Record) string {
 		return ""
 	}
 	if again := domain.EntryTime(e, "tellAgainAt"); !again.IsZero() {
-		say += ". Bright tries it again at " + again.Local().Format("15:04")
+		say += ". Mabuchii tries it again at " + again.Local().Format("15:04")
 	}
 	return say
 }

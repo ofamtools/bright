@@ -677,7 +677,7 @@ func (l *library) tagPrefixCandidates(query string) []prefixItem {
 			sc += ms
 		}
 		seen[norm] = true
-		hits = append(hits, scoredPrefix{item: prefixItem{label: "#" + norm, insert: "#" + norm, badge: "tag", detail: cmp.Or(desc, "Bright tag"), color: cmp.Or(color, "emerald")}, score: sc})
+		hits = append(hits, scoredPrefix{item: prefixItem{label: "#" + norm, insert: "#" + norm, badge: "tag", detail: cmp.Or(desc, "Mabuchii tag"), color: cmp.Or(color, "emerald")}, score: sc})
 	}
 
 	for _, rec := range l.latestRecords("tag", 120) {

@@ -343,7 +343,7 @@ func (a *App) outOfSight() []picker.Item {
 			add("page:"+rec.ID, "no pin", "▤", cmp.Or(rec.Title(), rec.ID), strings.TrimSpace(rec.StringProp("summary")), "violet")
 		}
 	}
-	add(ownOrderRow, "order", "↺", "Back to Bright's own order", "takes your moves, groups and hidden pages away; pins stay; u brings them back", "emerald")
+	add(ownOrderRow, "order", "↺", "Back to Mabuchii's own order", "takes your moves, groups and hidden pages away; pins stay; u brings them back", "emerald")
 	return items
 }
 

@@ -40,7 +40,9 @@ func backgrounds(cells []vt.Cell) int {
 
 func text(cells []vt.Cell) (s string) {
 	for _, c := range cells {
-		s += string(c.Rune)
+		if c.Rune != 0 {
+			s += string(c.Rune)
+		}
 	}
 	return s
 }
@@ -51,7 +53,7 @@ func TestTheNameShowsAnUpdateInEveryLayout(t *testing.T) {
 		open  func() *pageTabsUI
 		label string
 	}{
-		{"top", func() *pageTabsUI { return newPageTabsUI(t, 160) }, " bright "},
+		{"top", func() *pageTabsUI { return newPageTabsUI(t, 160) }, " 🏮 mabuchii "},
 		{"own order at the top", func() *pageTabsUI {
 			u := newPageTabsUI(t, 160)
 			u.set("setting", domain.PageOrderSetting, "value", "tasks\nfeed\nfocus")
@@ -59,15 +61,15 @@ func TestTheNameShowsAnUpdateInEveryLayout(t *testing.T) {
 				t.Fatal("the pages have no order of their own")
 			}
 			return u
-		}, " bright "},
-		{"side", func() *pageTabsUI { return newSideTabsUI(t, 160, 40) }, " bright "},
+		}, " 🏮 mabuchii "},
+		{"side", func() *pageTabsUI { return newSideTabsUI(t, 160, 40) }, " 🏮 mabuchii "},
 		{"side, folded", func() *pageTabsUI {
 			u := newSideTabsUI(t, 160, 40)
 			if err := u.a.runAction("ui.tabs.fold", nil); err != nil {
 				t.Fatal(err)
 			}
 			return u
-		}, "br"},
+		}, "🏮"},
 	} {
 		t.Run(layout.name, func(t *testing.T) {
 			u := layout.open()
@@ -97,14 +99,15 @@ func TestTheNameFollowsItsSetting(t *testing.T) {
 	u := newPageTabsUI(t, 160)
 	u.outdated(true, false)
 	pal := u.a.ui.currentPalette()
+	brandW := render.StringWidth(brandLabel) + 2
 	for _, want := range []struct {
 		value  string
 		colors int
 		first  vt.Color
 		moves  bool
 	}{
-		{domain.UpdateBadgeAnimated, 8, vt.ColorDefault, true},
-		{domain.UpdateBadgeGradient, 8, pal.Amber, false},
+		{domain.UpdateBadgeAnimated, brandW, vt.ColorDefault, true},
+		{domain.UpdateBadgeGradient, brandW, pal.Amber, false},
 		{domain.UpdateBadgePlain, 1, pal.Amber, false},
 		{domain.UpdateBadgeOff, 1, pal.Accent, false},
 	} {
@@ -185,12 +188,13 @@ func TestTheNameIsReadableAllAroundTheLoop(t *testing.T) {
 	u.outdated(true, false)
 	for _, theme := range themes {
 		pal, least := render.PaletteFromRecord(theme), 99.0
-		s := render.NewScreen(8, 1)
+		w := render.StringWidth(brandLabel) + 2
+		s := render.NewScreen(w, 1)
 		for at := time.UnixMilli(0); at.Before(time.UnixMilli(brandLoop.Milliseconds())); at = at.Add(20 * time.Millisecond) {
-			look, _ := u.a.brandLook(8, pal, at)
-			s.DrawBadge(0, 0, 8, brandLabel, pal.Bg, pal.Accent, true)
-			s.FillEdge(render.Rect{W: 8, H: 1}, look, pal.Bg, pal.Text)
-			for x := range 8 {
+			look, _ := u.a.brandLook(w, pal, at)
+			s.DrawBadge(0, 0, w, brandLabel, pal.Bg, pal.Accent, true)
+			s.FillEdge(render.Rect{W: w, H: 1}, look, pal.Bg, pal.Text)
+			for x := range w {
 				c := s.CellAt(x, 0)
 				if c.BG == pal.Focus || c.BG == pal.FocusBg {
 					t.Errorf("%s: the colour of the focus is in the name", theme.ID)

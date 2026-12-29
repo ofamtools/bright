@@ -106,7 +106,7 @@ func (p *Page) set(s page.Snapshot) []page.Effect {
 	case "by":
 		return p.setDoer(value, step)
 	case "agent":
-		choices := []page.Choice{{ID: "usual", Label: "The usual one", Detail: "What Bright starts when nothing is said", Color: "muted"}}
+		choices := []page.Choice{{ID: "usual", Label: "The usual one", Detail: "What Mabuchii starts when nothing is said", Color: "muted"}}
 		list := page.OffLimits(s)
 		for _, h := range s.Find("harness", "") {
 			choice := page.Choice{ID: h.ID, Label: upper(h.Title()), Color: "violet"}
@@ -132,7 +132,7 @@ func (p *Page) set(s page.Snapshot) []page.Effect {
 }
 
 func pickAction(arg, hint string) []page.Effect {
-	out := page.Pick{Title: "What should Bright do?", Hint: hint, Arg: arg}
+	out := page.Pick{Title: "What should Mabuchii do?", Hint: hint, Arg: arg}
 	for _, can := range brightCan {
 		out.Choices = append(out.Choices, page.Choice{ID: can.id, Label: can.label, Detail: can.detail, Color: "emerald"})
 	}
@@ -268,7 +268,7 @@ func (p *Page) addStep(c page.Command, target pipe) []page.Effect {
 		return []page.Effect{page.Pick{Title: "Who does the new step?", Hint: target.name(), Arg: "add-kind", Choices: []page.Choice{
 			{ID: kindAgent, Label: "An agent", Detail: "Gets the task and what the steps before it gave", Color: "violet"},
 			{ID: kindCommand, Label: "A command", Detail: "Such as the tests", Color: "blue"},
-			{ID: kindBright, Label: "Bright", Detail: "Marks the task, or opens a pull request", Color: "emerald"},
+			{ID: kindBright, Label: "Mabuchii", Detail: "Marks the task, or opens a pull request", Color: "emerald"},
 			{ID: byYou, Label: "You", Detail: "It waits until you say that it is good", Color: "amber"},
 			{ID: byCheck, Label: "A check", Detail: "Looks for a text in what came out before", Color: "cyan"},
 		}}}

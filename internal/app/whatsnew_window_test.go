@@ -60,7 +60,7 @@ func TestWhatsNewSaysWhichReleasesThisWindowLacks(t *testing.T) {
 		t.Fatalf("only what the running app has becomes seen: %s, %s, %s", state("v9.0.4-1"), state("v9.0.3-1"), state("v9.0.2-1"))
 	}
 	u.press("g", "g", "t", "y")
-	if !u.a.ui.onPage(pageWhatsNew) || !strings.Contains(u.screen(), "Update Bright now") || !strings.Contains(u.screen(), "Panes keep running.") {
+	if !u.a.ui.onPage(pageWhatsNew) || !strings.Contains(u.screen(), "Update Mabuchii now") || !strings.Contains(u.screen(), "Panes keep running.") {
 		t.Fatalf("t y on a newer entry offers the update instead of going there:\n%s", u.screen())
 	}
 	u.press("esc", "esc", "esc")

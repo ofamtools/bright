@@ -59,7 +59,7 @@ func (l Log) Summary(c page.Canvas, s page.Snapshot) {
 	case l.problem != "":
 		w.Text("The list of reads could not be read: "+l.problem, pal.Crimson, false)
 	case len(st.Last) == 0:
-		w.Text("Nothing was read yet.", pal.Gold, false).Text(" The Bright daemon reads; R asks it to read now.", pal.Muted, false)
+		w.Text("Nothing was read yet.", pal.Gold, false).Text(" The Mabuchii daemon reads; R asks it to read now.", pal.Muted, false)
 	default:
 		var newest domain.SourceRead
 		for _, r := range st.Last {
@@ -137,7 +137,7 @@ func (l Log) Table(c page.Canvas, s page.Snapshot, r render.Rect, at int) {
 	}
 	head.Cell("RESULT", 40, pal.Muted, false)
 	if len(l.reads) == 0 {
-		c.Screen.DrawTruncated(r.X+2, r.Y+2, r.W-3, "Nothing was read yet. The Bright daemon reads your pull requests; R asks it to read now.", pal.TextDim, pal.Bg, 0)
+		c.Screen.DrawTruncated(r.X+2, r.Y+2, r.W-3, "Nothing was read yet. The Mabuchii daemon reads your pull requests; R asks it to read now.", pal.TextDim, pal.Bg, 0)
 		return
 	}
 	room, top := r.H-1, 0

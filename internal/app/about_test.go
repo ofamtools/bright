@@ -62,7 +62,7 @@ func TestAboutShowsWhatAnUpdateBringsOverTheWhatsNewList(t *testing.T) {
 		t.Fatalf("g: cursor at %d", cursor())
 	}
 	key("enter")
-	if screen := drawnAbout(u.a, 180, 50); !strings.Contains(screen, "CHANGED") || !strings.Contains(screen, "enter or t updates Bright") {
+	if screen := drawnAbout(u.a, 180, 50); !strings.Contains(screen, "CHANGED") || !strings.Contains(screen, "enter or t updates Mabuchii") {
 		t.Fatalf("enter opens the entry:\n%s", screen)
 	}
 	key("enter") // it is not in the running app yet: a question, and About is there again after it

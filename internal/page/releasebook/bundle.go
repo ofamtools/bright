@@ -190,9 +190,9 @@ func (x Bundle) DidOf(runID, name string, over, passed bool) Did {
 		}
 		return Did{name: "Make ready", who: "1 branch", what: what}
 	case n == 0 && passed:
-		return Did{name: name, who: "Bright", what: "done"}
+		return Did{name: name, who: "Mabuchii", what: "done"}
 	case n == 0:
-		return Did{name: name, who: "Bright"}
+		return Did{name: name, who: "Mabuchii"}
 	}
 	parts := x.rel.OfTry(n)
 	what, bad := "", false

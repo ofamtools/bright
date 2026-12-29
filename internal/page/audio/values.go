@@ -295,7 +295,7 @@ func (p *Page) emptyMsg() string {
 		}
 		return "No " + parts[p.part] + " audio devices reported."
 	case domain.AudioPartBank:
-		return "No saved dictations yet. Press d (or g ' anywhere in Bright) to dictate and save or route text."
+		return "No saved dictations yet. Press d (or g ' anywhere in Mabuchii) to dictate and save or route text."
 	}
 	return ""
 }

@@ -56,7 +56,7 @@ func TestCLICatalogParity(t *testing.T) {
 		if err := runner.Execute(ctx, args, nil, &out); err != nil {
 			t.Fatalf("%v: %v", args, err)
 		}
-		if !strings.Contains(out.String(), "bright ") {
+		if !strings.Contains(out.String(), "mabuchii ") {
 			t.Fatalf("%v unexpected output: %q", args, out.String())
 		}
 	}

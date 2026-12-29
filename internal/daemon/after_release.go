@@ -16,8 +16,8 @@ import (
 // updates Bright, so it is seen on the Pipelines page, is there once, and outlives every window.
 
 const (
-	followsAfterRelease = "Bright's background program follows after the release that is running"
-	followsAfterAll     = "Bright's background program follows after all pipelines that are running"
+	followsAfterRelease = "Mabuchii's background program follows after the release that is running"
+	followsAfterAll     = "Mabuchii's background program follows after all pipelines that are running"
 
 	waitForAllSetting = "daemon.upgrade_waits_for_all_pipelines"
 )
@@ -85,7 +85,7 @@ func (s *Server) waitForRelease(ctx context.Context) string {
 		_, err = s.pipeline.Start(ctx, pipeline.RunRequest{PipelineID: s.updatePipeline(ctx), NoWait: true, After: after})
 	}
 	if err != nil {
-		return fmt.Sprintf("Bright's background program stays on %s while %s runs. Update it after that, because it cannot follow by itself: %v", buildinfo.Current().Version, release, err)
+		return fmt.Sprintf("Mabuchii's background program stays on %s while %s runs. Update it after that, because it cannot follow by itself: %v", buildinfo.Current().Version, release, err)
 	}
 	return follows
 }

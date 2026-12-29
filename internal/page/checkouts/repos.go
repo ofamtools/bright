@@ -257,7 +257,7 @@ func (p *Repos) pageValues(s page.Snapshot, rows []line) []value.Field {
 	fields := []value.Field{
 		declarative.Flag("tabbed", p.tabbed),
 		declarative.Text("summary", p.summary()),
-		declarative.Text("emptyText", emptyMsg(s, p.src.trouble(), "Bright knows no repo yet. It learns one when an agent works in it.")),
+		declarative.Text("emptyText", emptyMsg(s, p.src.trouble(), "Mabuchii knows no repo yet. It learns one when an agent works in it.")),
 	}
 	if at, ok := p.host.Current(); ok && at < len(rows) {
 		hint := "enter record · a agent · t k task · v lane · tab repo · space h l fold · o all removed · / search · r reread"

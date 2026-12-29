@@ -18,7 +18,7 @@ func (a *App) askPullApproval(id string) error {
 	a.openDialog(overlayConfirm, confirm.Spec(confirm.Options{
 		Title: "Approve this pull request?", Badge: "OTHERS SEE IT",
 		TargetIcon: "⑂", TargetColor: "amber", TargetLabel: plan.Repo + " #" + plan.Number, TargetMeta: plan.Title,
-		Body:         "This sends an approval to GitHub. Others see it at once, and Bright cannot take it back. " + as,
+		Body:         "This sends an approval to GitHub. Others see it at once, and Mabuchii cannot take it back. " + as,
 		ConfirmLabel: "Send the Approval", CancelLabel: "Not Now", ByChoice: true,
 	}), func(answer any) {
 		if _, yes := answer.(confirm.Accepted); !yes {

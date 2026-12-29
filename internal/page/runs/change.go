@@ -340,7 +340,7 @@ func recordArgs(step domain.Record) map[string]any {
 func stepSettings(steps []domain.Record, at int, s page.Snapshot) []setting {
 	step := steps[at]
 	kind, expect := kindOf(step.StringProp("stepKind")), step.StringProp("expect")
-	does := []option{{kindAgent, "an agent"}, {kindCommand, "a command"}, {kindBright, "Bright"}, {byYou, "you"}, {byCheck, "a check"}}
+	does := []option{{kindAgent, "an agent"}, {kindCommand, "a command"}, {kindBright, "Mabuchii"}, {byYou, "you"}, {byCheck, "a check"}}
 	by := kind
 	if kind == kindGate {
 		if by = byCheck; asksOwner(expect) {
@@ -465,7 +465,7 @@ func (e editor) story(s page.Snapshot) string {
 		case kind == kindGate:
 			text = fmt.Sprintf("it goes on only if “%s” came out", expect)
 		default:
-			text = "Bright " + brightDoes(step.StringProp("action"), recordArgs(step), s)
+			text = "Mabuchii " + brightDoes(step.StringProp("action"), recordArgs(step), s)
 		}
 		if i > 0 {
 			text = "then " + text
