@@ -76,7 +76,11 @@ func TestSideTabsFollowTheSizeOfTheWindow(t *testing.T) {
 	u.wantSide(6, "1", "9", "●Au", "Ro")
 	u.resize(80, 26)
 	u.wantWidth(0)
-	u.want("» Tasks  +2 new")
+	u.want("mabuchii   » Tasks  +2 new")
+	u.set("setting", "ui.nested_nav_brand", "value", false)
+	if got := u.screen(); strings.Contains(got, "mabuchii") || !strings.Contains(got, "» Tasks  +2 new") {
+		t.Fatalf("the name stayed with ui.nested_nav_brand off:\n%s", got)
+	}
 
 	u.press("g", "\\")
 	u.wantWidth(0) // it lies over the page

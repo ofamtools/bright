@@ -299,8 +299,9 @@ func (c *chrome) drawHiddenRow(r render.Rect, row sideRow, folded bool, pal rend
 func (a *App) drawQuietBar(x, sw int, pal render.Palette, facts domain.Facts) {
 	a.screen.FillRect(render.Rect{X: x, W: sw - x, H: 1}, ' ', pal.Text, pal.Surface, 0)
 	_, ends := a.pagesForTabs()
-	waiting, hidden := 0, x == 0
+	waiting, hidden, used := 0, x == 0, x
 	if hidden {
+		used += 2 // the sign that shows the list
 		for _, p := range a.pageRows() {
 			if p.Sign != "" {
 				waiting++
@@ -310,17 +311,20 @@ func (a *App) drawQuietBar(x, sw int, pal render.Palette, facts domain.Facts) {
 	a.pageTabs.place(nil, waiting, ends)
 	name := a.openPageBadge(pal)
 	name.fg, name.bg = pal.Text, pal.Surface
-	used := x + textWidth(a.pageTabs.more())
-	if hidden {
-		used += 2
+	showBrand := hidden && a.ui.settingBool("ui.nested_nav_brand", true)
+	if showBrand {
+		used += 1 + badgesWidth(topBadge{label: brandLabel})
 	}
-	bar := squeeze(topBar{badges: a.topBadges(pal, facts), loose: name, noBrand: true}, used, sw)
+	bar := squeeze(topBar{badges: a.topBadges(pal, facts), loose: name, noBrand: !showBrand}, used+textWidth(a.pageTabs.more()), sw)
+	end := sw - badgesWidth(bar.badges...)
+	if !bar.noBrand {
+		x = a.drawBrand(1, 0, end, pal) + 1
+	}
 	if hidden {
 		a.screen.DrawText(x+1, 0, 1, "»", pal.TextDim, pal.Surface, 0)
 		a.chrome.sideHit(render.Rect{X: x, W: 3, H: 1}, "show")
 		x += 2
 	}
-	end := sw - badgesWidth(bar.badges...)
 	x = a.screen.DrawBadge(x, 0, end, bar.loose.label, bar.loose.fg, bar.loose.bg, true) + 1
 	x = a.chrome.drawBarSign(x, end, a.pageTabs.more(), "pages", pal.Gold, vt.AttrBold, pal)
 	a.chrome.drawBarEnd(bar.badges, x, sw, pal, facts)

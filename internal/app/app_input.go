@@ -131,6 +131,7 @@ func (a *App) handleKey(k keymap.Key) {
 		} else if a.resolveKey(k) {
 			return
 		}
+		k = keymap.Typed(k)
 		if a.replyFocused() {
 			a.replyKey(k)
 			if !a.ui.isPasting() && k.Rune != 0 {

@@ -69,8 +69,8 @@ func TestTheRestIsDim(t *testing.T) {
 	pal, screen := render.DefaultPalette(), render.NewScreen(132, 40)
 	p.Draw(page.Canvas{Screen: screen, Area: render.Rect{W: 132, H: 40}, Palette: pal, Live: true}, d)
 	lay := p.layout()
-	y := lay.talkY + 3 // below who said it and its topics
-	if a, b := screen.CellAt(lay.x, y), screen.CellAt(lay.x+len("The button is too small and "), y); a.FG != pal.Text || b.FG != pal.Muted || b.Rune != 'p' {
+	y := lay.talkY + 4 // below who said it, its topics and a blank line
+	if a, b := screen.CellAt(lay.x+2, y), screen.CellAt(lay.x+2+len("The button is too small and "), y); a.FG != pal.Text || b.FG != pal.Muted || b.Rune != 'p' {
 		t.Fatalf("got %+v and %+v", a, b)
 	}
 }
