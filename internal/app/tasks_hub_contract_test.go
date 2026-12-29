@@ -37,7 +37,6 @@ type hubMux struct {
 	panes       []mux.PaneInfo
 	recent      map[string][]string
 	sent        []string // "pane|text"
-	noEnter     []string // the panes that got text without enter
 	written     []string // panes that received raw keys
 	spawned     []mux.SpawnOptions
 	sendErr     error
@@ -65,12 +64,9 @@ func (m *hubMux) Write(id string, _ []byte) error {
 	return nil
 }
 
-func (m *hubMux) SendLine(id, text string, submit bool) error {
+func (m *hubMux) SendLine(id, text string, _ bool) error {
 	if m.sendErr != nil {
 		return m.sendErr
-	}
-	if !submit {
-		m.noEnter = append(m.noEnter, id)
 	}
 	m.sent = append(m.sent, id+"|"+text)
 	return nil

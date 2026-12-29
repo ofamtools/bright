@@ -7,10 +7,13 @@ import (
 	"strings"
 	"testing"
 
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/dispatch"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/mux"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/pipeline"
 )
 
 // pickByFilter types into the filter of the open picker, leaves the filter and picks the first row.
@@ -210,8 +213,27 @@ func TestTextFromTheBankIsNotSavedAgain(t *testing.T) {
 	}
 }
 
+// noEnterMux is a hubMux that also records which panes got text without enter.
+type noEnterMux struct {
+	*hubMux
+	noEnter []string
+}
+
+func (m *noEnterMux) SendLine(id, text string, submit bool) error {
+	err := m.hubMux.SendLine(id, text, submit)
+	if err == nil && !submit {
+		m.noEnter = append(m.noEnter, id)
+	}
+	return err
+}
+
 func TestPromptSendToANamedPane(t *testing.T) {
-	a, st, m := newFeedTestRig(t)
+	_, st, hub := newFeedTestRig(t)
+	m := &noEnterMux{hubMux: hub}
+	cat := catalog.NewDefault()
+	pipe := pipeline.NewEngine(st, m, nil)
+	a := New(Options{Store: st, Catalog: cat, Mux: m, Pipeline: pipe, Dispatcher: dispatch.New(st, cat, m, pipe)})
+	a.SetSize(140, 42)
 	ctx := t.Context()
 	_, _ = st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: domain.MessageQueueSetting}, "value", domain.QueueOff)
 	_, _ = st.Create(ctx, "pane", "pane-one", map[string]any{"title": "Worker One", "harness": "claude"})
