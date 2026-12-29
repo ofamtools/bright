@@ -402,7 +402,7 @@ func (p *Page) refresh(s page.Snapshot) {
 		live.WriteString(rec.ID + rec.StringProp("runStatus") + " ")
 		names.WriteString(rec.StringProp("taskId") + rec.StringProp("title") + " ")
 	}
-	stamp := fmt.Sprintf("%d %d %t %t %q %s|%s", s.Epoch(), s.Version(), s.Flag(StablePanesSetting, true), p.nestedOn, s.Search(), s.FilterMode("*").ID, live.String())
+	stamp := fmt.Sprintf("%d %d %t %t %t %q %s|%s", s.Epoch(), s.Version(), s.Flag(StablePanesSetting, true), s.Flag(FullPaneInfoSetting, true), p.nestedOn, s.Search(), s.FilterMode("*").ID, live.String())
 	p.linked = stamp + names.String()
 	now := s.Now()
 	if page.NewActivePanes(s).Only() {

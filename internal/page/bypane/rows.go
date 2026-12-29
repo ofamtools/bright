@@ -14,7 +14,7 @@ const noTopic, moreTasks, moreLanes, leastRead = "+none", "+tasks", "+lanes", 5
 type caps struct{ tasks, lanes, topics, facts int }
 
 // roomy is what they show while nothing else needs the room.
-var roomy = caps{2, 3, 5, 3}
+var roomy = caps{2, 3, 5, 5}
 
 // place is something on the right side that can have the focus.
 type place struct{ stop, id string }
