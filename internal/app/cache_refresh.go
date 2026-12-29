@@ -66,9 +66,11 @@ func (g *actionGuide) applyMuxLeaderBindings(records []domain.Record) []domain.R
 	}
 	const oldPrefix = domain.DefaultMuxLeader + " "
 	liveIDs := map[string]bool{
-		"bind.pane.live.zoom":      true,
-		"bind.pane.live.detach":    true,
-		"bind.pane.live.copy_mode": true,
+		"bind.pane.live.zoom":        true,
+		"bind.pane.live.detach":      true,
+		"bind.pane.live.copy_mode":   true,
+		"bind.pane.live.dictate":     true,
+		"bind.pane.live.prompt_send": true,
 	}
 	// Only rewrite normal-mode `spec.pane.copy_mode` when the leader is not a standard
 	// normal-mode motion (e.g. ctrl+b is page-up in normal mode).

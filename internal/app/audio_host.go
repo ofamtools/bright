@@ -61,6 +61,11 @@ func (h *audioHost) due(now time.Time) bool {
 	return !now.Before(h.next)
 }
 func (h *audioHost) readAt(at time.Time) { h.mu.Lock(); h.next = at; h.mu.Unlock() }
+func (h *audioHost) startReading(now time.Time) bool {
+	return h.due(now) && h.views.begin(0, true, now)
+}
+func (h *audioHost) read(show page.ShowAudio)      { h.views.finish(show) }
+func (h *audioHost) found() (page.ShowAudio, bool) { return h.views.take() }
 func (h *audioHost) beginRun() context.Context {
 	h.endRun()
 	h.mu.Lock()
@@ -237,10 +242,10 @@ func (a *App) feedAudio(now time.Time) {
 	if !a.ui.onPage(pageAudio) || a.dispatcher == nil {
 		return
 	}
-	if read, ok := a.audio.views.take(); ok {
+	if read, ok := a.audio.found(); ok {
 		a.tell(pageAudio, read)
 	}
-	if !a.audio.due(now) || !a.audio.views.begin(0, true, now) {
+	if !a.audio.startReading(now) {
 		return
 	}
 	every := a.ui.audioInterval()
@@ -252,7 +257,7 @@ func (a *App) feedAudio(now time.Time) {
 		if err != nil {
 			a.audio.readAt(time.Now().Add(max(every, audioAfterError)))
 		}
-		a.audio.views.finish(page.ShowAudio{View: view, Err: err})
+		a.audio.read(page.ShowAudio{View: view, Err: err})
 		a.markDirty()
 	}()
 }
@@ -470,11 +475,7 @@ func (a *App) pickDictationFromBank() {
 	}
 	a.openPickerWith(picker.Ask{Title: "Pull from Prompts & Dictation Bank", Hint: "Select a saved dictation or prompt to load into the modal", Items: items, Insert: true}, true, true, func(chosen picker.Item) {
 		if rec, ok := byID[chosen.ID]; ok {
-			recID := ""
-			if rec.Kind == domain.DictationKind {
-				recID = rec.ID
-			}
-			a.tellDictation(page.DictationLoaded{RecordID: recID, Title: rec.Title(), Transcript: domain.PromptText(rec)})
+			a.tellDictation(page.DictationLoaded{RecordID: promptbank.DictationID(rec), Title: rec.Title(), Transcript: domain.PromptText(rec)})
 			a.ui.setStatus("Loaded from Bank: "+rec.Title(), false)
 		}
 	})
@@ -519,16 +520,19 @@ func (a *App) completeDictationSubmit(ans audio.DictationSubmit) {
 	}
 
 	if a.dispatcher != nil {
+		props, kept := map[string]any{"route": route, "targetLabel": targetLabel, "targetPaneId": targetPaneID, "status": domain.DictationRouted}, ans.FromBank
+		if !ans.FromBank { // text as it came from the bank is saved already, under the title it has there
+			props["transcript"], props["title"] = txt, domain.DictationTitle(txt)
+		}
 		if ans.RecordID != "" && a.store != nil {
-			title := domain.DictationTitle(txt)
-			if patched, err := a.store.Patch(a.ctxBG(), domain.Ref{Kind: domain.DictationKind, ID: ans.RecordID}, map[string]any{
-				"transcript": txt, "title": title, "route": route, "targetLabel": targetLabel, "targetPaneId": targetPaneID, "status": domain.DictationRouted,
-			}); err == nil {
-				if pid := strings.TrimSpace(patched.StringProp("promptId")); pid != "" {
-					_, _ = a.store.Patch(a.ctxBG(), domain.Ref{Kind: "prompt", ID: pid}, map[string]any{"title": title, "body": txt})
+			if patched, err := a.store.Patch(a.ctxBG(), domain.Ref{Kind: domain.DictationKind, ID: ans.RecordID}, props); err == nil {
+				kept = true
+				if pid := strings.TrimSpace(patched.StringProp("promptId")); pid != "" && !ans.FromBank {
+					_, _ = a.store.Patch(a.ctxBG(), domain.Ref{Kind: "prompt", ID: pid}, map[string]any{"title": props["title"], "body": txt})
 				}
 			}
-		} else {
+		}
+		if !kept {
 			a.saveDictationToBank(txt, route, targetLabel, targetPaneID, ans.Device, ans.Backend, ans.AudioPath, ans.DurationSec)
 		}
 		a.refreshCacheIfNeeded()
@@ -540,7 +544,11 @@ func (a *App) completeDictationSubmit(ans audio.DictationSubmit) {
 	case domain.DictationRoutePane:
 		a.ui.setStatus("Sent dictation to pane "+cmp.Or(targetLabel, targetPaneID)+" (also saved to Bank)", false)
 	default:
-		a.ui.setStatus("Saved dictation to History Bank: "+domain.DictationTitle(txt), false)
+		what := "Saved dictation to History Bank: "
+		if ans.FromBank {
+			what = "Already in the bank: "
+		}
+		a.ui.setStatus(what+domain.DictationTitle(txt), false)
 	}
 }
 
@@ -591,84 +599,74 @@ func (a *App) handlePromptSendAction(args map[string]any) (dispatch.Result, bool
 		return dispatch.Result{}, false, nil
 	}
 	tgt, hasText := a.activeTextTarget(true)
-	paneID := cmp.Or(strings.TrimSpace(domain.FormatValue(args["paneId"])), a.focusedPaneID())
-	return dispatch.Result{Message: a.deliverSavedPrompt(txt, label, strings.ToLower(strings.TrimSpace(domain.FormatValue(args["target"]))), paneID, tgt, hasText)}, true, nil
+	msg, err := a.deliverSavedPrompt(txt, label, promptbank.DeliveryOf(args, a.focusedPaneID(), hasText), tgt)
+	return dispatch.Result{Message: msg}, true, err
 }
 
 func (a *App) openPromptSendPicker(args map[string]any) {
 	tgt, hasText := a.activeTextTarget(true)
-	paneID := cmp.Or(strings.TrimSpace(domain.FormatValue(args["paneId"])), a.focusedPaneID())
-	targetMode := strings.ToLower(strings.TrimSpace(domain.FormatValue(args["target"])))
+	to := promptbank.DeliveryOf(args, a.focusedPaneID(), hasText)
 	items, byID := promptbank.PickerItems(a.lib.latestRecords("prompt", 120), a.lib.latestRecords(domain.DictationKind, 80), a.ui.isRecordStarred, true)
 	textLbl, paneLbl := "", ""
-	if hasText {
+	if to.ToTextbox() {
 		textLbl = tgt.label()
-	} else if paneID != "" {
-		paneLbl = cmp.Or(a.paneTitleByID(paneID), paneID)
+	} else if to.ToPane() {
+		paneLbl = cmp.Or(a.paneTitleByID(to.PaneID), to.PaneID)
 	}
 	nest := a.ui.hasOverlay()
 	a.openPickerWith(picker.Ask{Title: "Saved Prompts & Dictations", Hint: promptbank.SendHint(textLbl, paneLbl), Items: items, Insert: true}, nest, nest, func(chosen picker.Item) {
 		if chosen.ID == promptbank.RecordActionID {
-			dArgs := map[string]any{}
-			if paneID != "" && !hasText {
-				dArgs["paneId"], dArgs["route"] = paneID, domain.DictationRoutePane
-			} else if hasText {
-				dArgs["route"] = domain.DictationRouteFocused
-			}
-			a.openDictationModal(dArgs)
-			return
-		}
-		if rec, ok := byID[chosen.ID]; ok {
-			if txt := domain.PromptText(rec); txt != "" {
-				if msg := a.deliverSavedPrompt(txt, rec.Title(), targetMode, paneID, tgt, hasText); msg != "" {
-					a.ui.setStatus(msg, false)
-				}
-			}
+			a.openDictationModal(to.DictationArgs())
+		} else if rec, ok := byID[chosen.ID]; ok {
+			a.showDelivery(a.deliverSavedPrompt(domain.PromptText(rec), rec.Title(), to, tgt))
 		}
 	})
 }
 
-func (a *App) sendTextToPane(paneID, txt, label string) string {
-	if a.dispatcher == nil {
-		return ""
+func (a *App) showDelivery(msg string, err error) {
+	if err != nil {
+		a.ui.setStatus(err.Error(), true)
+	} else if msg != "" {
+		a.ui.setStatus(msg, false)
 	}
-	if _, err := a.dispatcher.Execute(a.ctxBG(), "pane.send", map[string]any{"id": paneID, "text": txt, "submit": true}); err != nil {
-		a.ui.setStatus("Could not send to pane: "+err.Error(), true)
-		return ""
-	}
-	return "Sent " + label + " to pane " + cmp.Or(a.paneTitleByID(paneID), paneID)
 }
 
-func (a *App) deliverSavedPrompt(txt, label, targetMode, paneID string, tgt textTarget, hasText bool) string {
+func (a *App) sendTextToPane(paneID, txt, label string, submit bool) (string, error) {
+	if a.dispatcher == nil {
+		return "", errors.New("could not send to pane: nothing runs actions here")
+	}
+	if _, err := a.dispatcher.Execute(a.ctxBG(), "pane.send", map[string]any{"id": paneID, "text": txt, "submit": submit}); err != nil {
+		return "", fmt.Errorf("could not send to pane: %w", err)
+	}
+	return "Sent " + label + " to pane " + cmp.Or(a.paneTitleByID(paneID), paneID), nil
+}
+
+func (a *App) deliverSavedPrompt(txt, label string, to promptbank.Delivery, tgt textTarget) (string, error) {
 	a.storeRegister(domain.RegUnnamed, domain.RegisterEntry{Kind: domain.RegisterText, Text: txt, Label: label})
 	switch {
-	case targetMode == "clipboard":
+	case to.Target == "clipboard":
 		dispatch.CopyClipboard(txt)
-		return "Copied to clipboard: " + label
-	case targetMode == "register":
-		return "Stored in register: " + label
-	case targetMode == "pane" && paneID != "":
-		return a.sendTextToPane(paneID, txt, label)
-	case (targetMode == "" || targetMode == "auto" || targetMode == "focused") && hasText:
+		return "Copied to clipboard: " + label, nil
+	case to.Target == "register":
+		return "Stored in register: " + label, nil
+	case to.ToTextbox():
 		tgt.insert(txt, false)
-		return "Inserted " + label + " into " + tgt.label()
-	case (targetMode == "" || targetMode == "auto") && paneID != "":
-		return a.sendTextToPane(paneID, txt, label)
+		return "Inserted " + label + " into " + tgt.label(), nil
+	case to.ToPane():
+		return a.sendTextToPane(to.PaneID, txt, label, to.Submit)
 	}
 	live := a.livePaneOptions()
 	if len(live) == 0 {
 		dispatch.CopyClipboard(txt)
-		return "Copied to clipboard & register: " + label
+		return "Copied to clipboard & register: " + label, nil
 	}
 	a.openPicker("Send "+truncateTitle(label, 36)+" To", "Choose a live pane or copy to clipboard", promptbank.DestinationItems(live), func(dst picker.Item) {
 		if pid, ok := strings.CutPrefix(dst.ID, "pane:"); ok {
-			if msg := a.sendTextToPane(pid, txt, label); msg != "" {
-				a.ui.setStatus(msg, false)
-			}
+			a.showDelivery(a.sendTextToPane(pid, txt, label, to.Submit))
 			return
 		}
 		dispatch.CopyClipboard(txt)
 		a.ui.setStatus("Copied to clipboard & register: "+label, false)
 	})
-	return ""
+	return "", nil
 }

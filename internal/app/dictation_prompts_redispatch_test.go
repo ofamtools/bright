@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -11,6 +12,15 @@ import (
 	"ofam.dev/mabuchii/internal/mux"
 	"ofam.dev/mabuchii/internal/page"
 )
+
+// pickByFilter types into the filter of the open picker, leaves the filter and picks the first row.
+func pickByFilter(a *App, text string) {
+	if !a.ui.overlayInsert {
+		pressKeys(a, "/")
+	}
+	typeText(a, text)
+	pressKeys(a, "enter", "enter")
+}
 
 func TestPromptSendWorksOnFocusedPaneLiveOrDetachedAndInTextbox(t *testing.T) {
 	ctx := context.Background()
@@ -31,7 +41,14 @@ func TestPromptSendWorksOnFocusedPaneLiveOrDetachedAndInTextbox(t *testing.T) {
 	a.reloadCache()
 	var sink bytes.Buffer
 	a.RenderFrame(&sink)
-	a.tell(pageAgents, page.Select{Index: 1}) // focus Worker Two (non-live)
+	for i := range 2 { // focus Worker Two (non-live), wherever the list has it
+		if a.tell(pageAgents, page.Select{Index: i}); a.focusedPaneID() == p2.ID {
+			break
+		}
+	}
+	if rec, _ := a.focusedRecord(); rec.ID != p2.ID {
+		t.Fatalf("the page has %s focused, want %s", rec.ID, p2.ID)
+	}
 	a.HandleKeyForTest(keymap.Key{Name: "alt+'"})
 	if a.ui.overlay != overlayPicker {
 		t.Fatalf("expected alt+' to open Saved Prompts & Dictations picker, got overlay=%q", a.ui.overlay)
@@ -41,8 +58,7 @@ func TestPromptSendWorksOnFocusedPaneLiveOrDetachedAndInTextbox(t *testing.T) {
 		t.Fatalf("expected Record + prompt + dictation in picker, got %+v", items)
 	}
 	// Pick "Voice Fix" (filter & enter).
-	typeText(a, "Voice Fix")
-	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	pickByFilter(a, "Voice Fix")
 	if len(m.sent) != 1 || m.sent[0] != "pane-two|Fix the flake" {
 		t.Fatalf("expected dictation sent to focused non-live pane-two, got %+v", m.sent)
 	}
@@ -54,8 +70,7 @@ func TestPromptSendWorksOnFocusedPaneLiveOrDetachedAndInTextbox(t *testing.T) {
 	if a.ui.overlay != overlayPicker {
 		t.Fatalf("expected ctrl+a p from live PTY to open picker, got overlay=%q", a.ui.overlay)
 	}
-	typeText(a, "Check Build")
-	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	pickByFilter(a, "Check Build")
 	if len(m.sent) != 2 || m.sent[1] != "pane-two|Run go build now" {
 		t.Fatalf("expected prompt sent to live focused pane-two, got %+v", m.sent)
 	}
@@ -76,13 +91,13 @@ func TestPromptSendWorksOnFocusedPaneLiveOrDetachedAndInTextbox(t *testing.T) {
 	a.ui.page = pageFeed
 	a.reloadCache()
 	a.RenderFrame(&sink)
+	pressKeys(a, "i")
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+x"})
 	a.HandleKeyForTest(keymap.Key{Name: "p", Rune: 'p'})
 	if a.ui.overlay != overlayPicker {
 		t.Fatalf("expected ctrl+x p to open Saved Prompts & Dictations picker, got overlay=%q", a.ui.overlay)
 	}
-	typeText(a, "Voice Fix")
-	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	pickByFilter(a, "Voice Fix")
 	if got := a.composer.Text(); !strings.Contains(got, "Fix the flake") {
 		t.Fatalf("expected dictation inserted into composer, got %q", got)
 	}
@@ -104,6 +119,120 @@ func TestRecordingAutoSavesDictationAndMirrorsAsPrompt(t *testing.T) {
 	}
 	if pid := dicts[0].StringProp("promptId"); pid == "" {
 		t.Fatalf("expected auto-saved dictation mirrored as prompt, props=%+v", dicts[0].Props)
+	}
+}
+
+// The page below the live pane has another pane focused: the text still goes to the live one.
+func TestLivePaneKeysSendToTheLivePane(t *testing.T) {
+	a, st, m := newFeedTestRig(t)
+	_, _ = st.SetProperty(t.Context(), domain.Ref{Kind: "setting", ID: domain.MessageQueueSetting}, "value", domain.QueueOff)
+	for _, id := range []string{"pane-live", "pane-focused"} {
+		_, _ = st.Create(t.Context(), "pane", id, map[string]any{"title": id, "harness": "claude"})
+		m.add(id, id, "", "running")
+	}
+	_, _ = st.Create(t.Context(), "prompt", "pr-1", map[string]any{"title": "Check Build", "body": "Run go build now"})
+	for _, id := range []pageID{pageAgents, pageFeed} { // the feed has a textbox as well
+		for _, key := range []string{"p", "'"} {
+			m.sent = nil
+			a.ui.page = id
+			a.reloadCache()
+			a.RenderFrame(&bytes.Buffer{})
+			live := "pane-live"
+			if a.focusedPaneID() == live {
+				live = "pane-focused"
+			}
+			a.ui.attachTerminal(live)
+			pressKeys(a, "ctrl+a", key)
+			if key == "p" {
+				pickByFilter(a, "Check Build")
+			} else {
+				a.tellDictation(page.DictationLoaded{Transcript: "Run go build now"})
+				pressKeys(a, "enter")
+			}
+			if len(m.sent) != 1 || m.sent[0] != live+"|Run go build now" {
+				t.Errorf("%s, ctrl+a %s: sent %q, want it in %s", id, key, m.sent, live)
+			}
+		}
+	}
+}
+
+func TestTextFromTheBankIsNotSavedAgain(t *testing.T) {
+	a, st, _ := newFeedTestRig(t)
+	ctx := t.Context()
+	if _, err := a.dispatcher.Execute(ctx, "dictation.save", map[string]any{"transcript": "Fix the flake"}); err != nil {
+		t.Fatal(err)
+	}
+	voice, _ := st.List(ctx, domain.Query{Kind: domain.DictationKind})
+	mirror := domain.Ref{Kind: "prompt", ID: voice[0].StringProp("promptId")}
+	_, _ = st.Patch(ctx, mirror, map[string]any{"title": "My flake prompt"})
+	_, _ = st.Create(ctx, "prompt", "pr-1", map[string]any{"title": "Check Build", "body": "Run go build now"})
+	count := func(kind string) int {
+		recs, err := st.List(ctx, domain.Query{Kind: kind})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(recs)
+	}
+	prompts := count("prompt")
+	reuse := func(title string, edit ...string) {
+		t.Helper()
+		a.reloadCache()
+		a.openDictationModal(map[string]any{"route": domain.DictationRouteBank})
+		pressKeys(a, "b")
+		pickByFilter(a, title)
+		if dictationShown(t, a).EditText == "" {
+			t.Fatalf("%q was not loaded", title)
+		}
+		pressKeys(a, append(edit, "enter")...)
+	}
+	check := func(what string, dictations, more int) {
+		t.Helper()
+		if d, p := count(domain.DictationKind), count("prompt"); d != dictations || p != prompts+more {
+			t.Fatalf("%s: %d dictations and %d prompts, want %d and %d", what, d, p, dictations, prompts+more)
+		}
+	}
+	reuse("My flake prompt")
+	reuse("Check Build")
+	check("sent as they were", 1, 0)
+	if rec, _ := st.Get(ctx, mirror); rec.Title() != "My flake prompt" {
+		t.Errorf("sending it again renamed the prompt to %q", rec.Title())
+	}
+
+	reuse("My flake prompt", "i", "!", "esc")
+	check("a changed dictation", 1, 0)
+	if rec, _ := st.Get(ctx, mirror); rec.StringProp("body") != "Fix the flake!" {
+		t.Errorf("the change did not reach the prompt: %q", rec.StringProp("body"))
+	}
+	reuse("Check Build", "i", "!", "esc")
+	check("a changed prompt is a new text", 2, 1)
+	if rec, _ := st.Get(ctx, domain.Ref{Kind: "prompt", ID: "pr-1"}); rec.StringProp("body") != "Run go build now" {
+		t.Errorf("the saved prompt was changed to %q", rec.StringProp("body"))
+	}
+}
+
+func TestPromptSendToANamedPane(t *testing.T) {
+	a, st, m := newFeedTestRig(t)
+	ctx := t.Context()
+	_, _ = st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: domain.MessageQueueSetting}, "value", domain.QueueOff)
+	_, _ = st.Create(ctx, "pane", "pane-one", map[string]any{"title": "Worker One", "harness": "claude"})
+	m.add("pane-one", "Worker One", "", "running")
+	a.ui.page = pageFeed
+	a.reloadCache()
+	a.RenderFrame(&bytes.Buffer{})
+	a.HandleKeyForTest(keymap.Key{Name: "i", Rune: 'i'})
+	if _, ok := a.activeTextTarget(true); !ok {
+		t.Fatal("no textbox is focused")
+	}
+	args := map[string]any{"text": "Run it", "paneId": "pane-one", "submit": false}
+	if _, handled, err := a.handleUIAction("prompt.send", args); !handled || err != nil {
+		t.Fatalf("handled %v, %v", handled, err)
+	}
+	if len(m.sent) != 1 || m.sent[0] != "pane-one|Run it" || len(m.noEnter) != 1 || a.composer.Text() != "" {
+		t.Fatalf("sent %q, without enter %q, composer %q", m.sent, m.noEnter, a.composer.Text())
+	}
+	m.sendErr = errors.New("the pane is gone")
+	if _, handled, err := a.handleUIAction("prompt.send", args); !handled || !errors.Is(err, m.sendErr) {
+		t.Fatalf("handled %v, err = %v, want the error of the pane", handled, err)
 	}
 }
 
@@ -143,8 +272,7 @@ func TestTaskRedispatchPickerOffersNotifyAndSpawn(t *testing.T) {
 
 	// Trigger again and pick row 1 (spawn): opens launch dialog, enter spawns peer + notifies original.
 	a.executeActionForTarget("task.dispatch_agent", nil, tk, true)
-	typeText(a, "spawn")
-	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	pickByFilter(a, "spawn")
 	if _, ok := a.over.activeLaunchPage(); !ok {
 		t.Fatalf("expected Launch modal after picking spawn, got overlay=%q", a.ui.overlay)
 	}

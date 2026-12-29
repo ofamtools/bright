@@ -85,7 +85,12 @@ func promptModel(rec domain.Record) string {
 }
 
 func promptBody(rec domain.Record) string {
-	return domain.PromptText(rec)
+	for _, key := range []string{"body", "prompt", "transcript"} {
+		if s := rec.StringProp(key); strings.TrimSpace(s) != "" {
+			return s
+		}
+	}
+	return "" // not the title: the page says that the body is empty
 }
 
 func isDictationPrompt(rec domain.Record) bool {

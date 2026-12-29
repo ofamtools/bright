@@ -318,6 +318,9 @@ func (d *Dispatcher) dispatchPromptSend(ctx context.Context, actionID string, ar
 	if target == "clipboard" {
 		return Result{ActionID: actionID, Message: "Copied to clipboard: " + label, Done: map[string]any{"target": "clipboard", "source": src.Ref().String(), "text": text}}, nil
 	}
+	if target == "auto" {
+		return Result{ActionID: actionID, Message: "No pane is active; copied to clipboard & register: " + label, Done: map[string]any{"target": "clipboard", "source": src.Ref().String(), "text": text}}, nil
+	}
 	return Result{ActionID: actionID, Message: "Stored in register: " + label, Done: map[string]any{"target": "register", "source": src.Ref().String(), "text": text}}, nil
 }
 
