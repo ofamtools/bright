@@ -1,5 +1,80 @@
 [
 {
+  "version": "v0.3.217",
+  "date": "2026-12-29",
+  "summary": "Mabuchii badge on nested left navs, shift+space typing, styled conversation Markdown, and skipping code file capture by default",
+  "changes": [
+    {
+      "text": "[[Nested Nav Brand Badge]] shows the Mabuchii brand badge in the top-left corner on nested or collapsed left navigation rails (`ui.nested_nav_brand`)",
+      "where": "Top bar on By pane ({page:by_pane}), Agents ({page:agents}), or any page with the left Pages rail hidden",
+      "open": "by_pane",
+      "steps": [
+        {
+          "key": "g |",
+          "does": "cycles or collapses the left Pages rail while keeping the Mabuchii badge beside `»` in the top-left corner"
+        },
+        {
+          "key": "g ,",
+          "does": "opens contextual settings where `ui.nested_nav_brand` can turn the badge off (`esc` closes it)"
+        }
+      ],
+      "look": "Check the top-left corner of the bar on By pane ({page:by_pane}) or Agents ({page:agents}) in single-rail mode, or in a narrow window where the Pages rail hides.",
+      "expect": "`🏮 mabuchii` appears to the left of `»` and the page name on quiet bars, and disappears when `ui.nested_nav_brand` is turned off.",
+      "setting": "ui.nested_nav_brand",
+      "feature": "Navigation"
+    },
+    {
+      "text": "[[Shift+Space Typing]] normalizes `shift+space` to a literal space across insert mode, reply boxes, inline search, and picker filters",
+      "where": "Inline search (`/`), reply boxes (`r`), picker filters, or any insert-mode field (for example on Tasks {page:tasks})",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "/",
+          "does": "opens the inline search input"
+        },
+        {
+          "key": "shift+space",
+          "does": "inserts a normal space even while holding Shift"
+        },
+        {
+          "key": "esc",
+          "does": "leaves search mode"
+        }
+      ],
+      "expect": "Pressing `shift+space` while typing uppercase words or in terminals sending CSI-u/modifyOtherKeys inserts a literal space instead of dropping it.",
+      "feature": "Input"
+    },
+    {
+      "text": "[[Styled Conversation Markdown]] renders user prompts and agent responses with distinct `You`/`Agent` badge pills, spacing, 2-column indentation, and Markdown components",
+      "where": "Conversation exchanges on By pane ({page:by_pane}) and Topics ({page:topics})",
+      "open": "by_pane",
+      "steps": [
+        {
+          "key": "enter",
+          "does": "moves focus into the selected pane's conversation view"
+        },
+        {
+          "key": "j",
+          "does": "scrolls down through the exchanges (`k` scrolls up, `esc` returns to the pane list)"
+        }
+      ],
+      "look": "Check an exchange in By pane ({page:by_pane}) or Topics ({page:topics}) for colored `You` and `Agent` badge pills, blank-line padding, indented bodies, and formatted prompt Markdown.",
+      "expect": "Both user prompts and agent replies render with colored `You`/`Agent` pills, clear whitespace, 2-column indentation, and Markdown formatting (such as bold, inline code, and lists) instead of raw syntax.",
+      "feature": "By pane"
+    },
+    {
+      "text": "[[Skip Code File Capture by Default]] adds `signals.capture_code_files` (off by default) so source code and build files are skipped during signal and hook capture instead of creating `code_file` or `document` records",
+      "where": "Settings in Config ({page:config}) and Documents in Data ({page:data})",
+      "open": "config",
+      "look": "Open Settings in Config ({page:config}) to confirm `signals.capture_code_files` is OFF, then check Documents in Data ({page:data}) after an agent edits both source code and Markdown files.",
+      "expect": "Source code and build files are skipped (relying on Git) without downgrading to `document`, while Markdown, PDF, and image documents keep capturing normally; turn `signals.capture_code_files` on to restore code file capture.",
+      "setting": "signals.capture_code_files",
+      "feature": "Signals"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.216",
   "date": "2026-12-29",
   "summary": "Standalone Lanes page, Pipelines opening on Pipelines first, A archive fix, and Mabuchii README with animated lantern logos",

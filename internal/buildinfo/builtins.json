@@ -1,4 +1,4 @@
-{"version":"v0.3.216",
+{"version":"v0.3.217",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -510,6 +510,7 @@
 ,{"id":"setup.links_folder","title":"Shortcuts: Folder","value":"~/hub/ai/cli"}
 ,{"id":"setup.links_tag","title":"Shortcuts: Tag","value":"hub-ai"}
 ,{"id":"shell.default_output_mode","title":"Default Shell Output Mode","value":"interactive"}
+,{"id":"signals.capture_code_files","title":"Capture Source Code Files","value":false}
 ,{"id":"signals.coalesce_continuations","title":"Coalesce Rapid Signal Continuations","value":true}
 ,{"id":"signals.coalesce_seconds","title":"Seconds in Which an Edit Updates a Capture","value":15}
 ,{"id":"signals.content_hash_dedup","title":"Content-Hash Deduplication","value":true}
@@ -643,6 +644,7 @@
 ,{"id":"ui.motion_cross_borders","title":"Motions Cross Borders","value":true}
 ,{"id":"ui.mouse","title":"Mouse Support (Click & Scroll)","value":true}
 ,{"id":"ui.multiline_compact_fields","title":"Compact Multi-Line Text Fields","value":true}
+,{"id":"ui.nested_nav_brand","title":"Brand Badge on Nested Left Navs","value":true}
 ,{"id":"ui.nested_pane_nav","title":"Nested Pane Navigation","value":true}
 ,{"id":"ui.nested_pane_nav_dual_rail","title":"Dual Rail In Nested Pane Nav","value":false}
 ,{"id":"ui.noise_page","title":"Noise Page","value":true}
