@@ -121,8 +121,7 @@ func keys() []page.Key {
 	for _, k := range []struct{ name, cmd string }{
 		{"i", "capture_start"}, {"c", "capture_start"}, {"enter", "bind"}, {"x", "clear"}, {"C", "clear"},
 		{"tab", "view_next"}, {"backtab", "view_prev"}, {"l", "group_next"}, {"h", "group_prev"},
-		{"]", "group_next"}, {"[", "group_prev"}, {"f", "filter_cycle"},
-		{"p", "sim_page"}, {"n", "sim_noun"}, {"m", "sim_mode"}, {"u", "unset_toggle"},
+		{"f", "filter_cycle"}, {"p", "sim_page"}, {"n", "sim_noun"}, {"m", "sim_mode"}, {"u", "unset_toggle"},
 	} {
 		out = append(out, page.Key{Name: k.name, Mode: "normal", When: "!capturing", EndsCount: true, Intent: page.Command{Name: k.cmd}})
 	}
@@ -197,12 +196,12 @@ func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 	case page.Command:
 		return p.handleCommand(in, s), true
 	case page.Click:
-		if in.Kind != "row" || len(p.history) == 0 {
+		if in.Kind != "row" || p.noRows() {
 			return nil, true
 		}
 		return nil, false
 	case page.Wheel:
-		if len(p.history) == 0 {
+		if p.noRows() {
 			return nil, true
 		}
 		return nil, false
@@ -211,6 +210,9 @@ func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 	}
 	return nil, false
 }
+
+// noRows is true when the key history is on screen and empty. The other views always have rows.
+func (p *Page) noRows() bool { return (p.capturing || p.view == 0) && len(p.history) == 0 }
 
 func (p *Page) handleCommand(cmd page.Command, s page.Snapshot) []page.Effect {
 	switch cmd.Name {
@@ -464,9 +466,9 @@ func (p *Page) read(s page.Snapshot) declarative.Reading {
 				badgeText, badgeTone := summarizeBindingBadge(getMatches(ev.Name))
 				return []value.Field{
 					declarative.Flag("latest", latest),
-					declarative.Text("time", ent.at.Format("15:04:05")),
-					declarative.Text("key", ev.Name),
-					declarative.Text("hex", hexStr),
+					declarative.Toned("time", ent.at.Format("15:04:05"), "muted"),
+					declarative.Toned("key", ev.Name, "cyan"),
+					declarative.Toned("hex", hexStr, "dim"),
 					declarative.Toned("binding", badgeText, badgeTone),
 				}
 			},

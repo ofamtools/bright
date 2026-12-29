@@ -179,3 +179,18 @@ func TestHistoryActionsReplayAndSaveVerb(t *testing.T) {
 		t.Fatalf("ClearActionHistory = (%d, %v)", cleared, err)
 	}
 }
+
+func TestMarkIsRecordedOnce(t *testing.T) {
+	ctx := context.Background()
+	st, disp := openTestDispatcher(t)
+	if _, err := disp.Execute(ctx, "history.mark", map[string]any{"note": "odd jump"}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.ListActionHistory(ctx, "", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].ActionID != "history.mark" || got[0].Status != "mark" {
+		t.Fatalf("one mark gives one marked row, got %+v", got)
+	}
+}

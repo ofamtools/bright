@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"bright/internal/domain"
-	"bright/internal/keymap"
 	"bright/internal/page"
 )
 
@@ -173,7 +172,7 @@ func compareBindings(a, b Binding) int {
 	return cmp.Or(cmp.Compare(a.Mode, b.Mode), cmp.Compare(a.Action, b.Action), cmp.Compare(a.ID, b.ID))
 }
 
-// Facts builds domain.Facts matching SimContext for keymap.EvalWhen simulation.
+// Facts builds domain.Facts matching SimContext for domain.EvalWhen simulation.
 func (c SimContext) Facts() domain.Facts {
 	major := cmp.Or(strings.TrimSpace(c.Mode), "normal")
 	f := domain.Facts{
@@ -206,10 +205,10 @@ func ActiveFor(all []Binding, ctx SimContext) []Binding {
 			if !modeMatches(b.Mode, f) {
 				continue
 			}
-			if ctx.Page != "" && b.When != "" && !keymap.EvalWhen(b.When, f) {
+			if ctx.Page != "" && b.When != "" && !domain.EvalWhen(b.When, f) {
 				continue
 			}
-			if ctx.Page == "" && ctx.Noun != "" && b.When != "" && !keymap.IsPageScopedWhen(b.When) && !keymap.EvalWhen(b.When, f) {
+			if ctx.Page == "" && ctx.Noun != "" && b.When != "" && !domain.IsPageScopedWhen(b.When) && !domain.EvalWhen(b.When, f) {
 				continue
 			}
 		} else if ctx.Mode != "" && !modeMatches(b.Mode, f) {

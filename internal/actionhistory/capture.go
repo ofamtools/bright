@@ -43,9 +43,6 @@ func ShouldRecord(actionID string, includeNavigation bool) bool {
 	if id == "" {
 		return false
 	}
-	if id == "history.mark" {
-		return true
-	}
 	if strings.HasPrefix(id, "history.") {
 		return false
 	}
