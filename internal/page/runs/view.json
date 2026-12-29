@@ -48,7 +48,7 @@
                           ]}
                         ]},
                         {"use": "box"},
-                        {"use": "text", "args": {"prop": "doer", "tone": "violet"}},
+                        {"use": "text", "args": {"prop": "doer"}},
                         {"use": "box"},
                         {"use": "text", "args": {"prop": "what", "tone": "dim"}},
                         {"use": "box"},

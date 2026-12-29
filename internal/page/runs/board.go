@@ -31,12 +31,12 @@ type line struct {
 	run     *run
 	pipe    *pipe
 	bundle  *bundle
-	set     bool // it stands for all runs that made something ready for the bundle
-	deep    int  // 0, or how far it is inside the bundle/run
-	ends    bool // the last one so deep
-	over    bool // something less deep comes below it
-	hasStep bool // true when this row is an individual step inside an expanded run or pipeline
-	stepIdx int  // 0-based step index when hasStep is true
+	set     bool   // it stands for all runs that made something ready for the bundle
+	deep    int    // 0, or how far it is inside the bundle/run
+	ends    bool   // the last one so deep
+	bars    string // the lines of the rows around it that go on below
+	hasStep bool   // true when this row is an individual step inside an expanded run or pipeline
+	stepIdx int    // 0-based step index when hasStep is true
 }
 
 func (l line) section() section { return l.in }
@@ -83,18 +83,40 @@ func (l line) isSet() bool     { return l.set }
 
 // arms are the lines of the tree in front of the row.
 func (l line) arms() string {
-	arm := "├─"
 	if l.ends {
-		arm = "└─"
+		return l.bars + "└─"
 	}
-	if l.deep < 2 {
-		return arm
+	return l.bars + "├─"
+}
+
+// below is what stands in front of the arms of the rows inside this one: a bar for each row
+// around them that has another one after it.
+func (l line) below() string {
+	switch {
+	case l.deep == 0:
+		return ""
+	case l.ends:
+		return l.bars + "   "
 	}
-	prefix := strings.Repeat("   ", l.deep-2)
-	if l.over {
-		return prefix + "│  " + arm
+	return l.bars + "│  "
+}
+
+// stepLines is a row for each step of the run or the pipeline that this row is.
+func (l line) stepLines() []line {
+	n := 0
+	if r, ok := l.ofRun(); ok {
+		n = len(r.parts())
+	} else if target, ok := l.ofPipe(); ok {
+		n = len(target.steps())
 	}
-	return prefix + "   " + arm
+	out := make([]line, n)
+	for i := range out {
+		out[i] = line{
+			in: l.in, run: l.run, pipe: l.pipe, bundle: l.bundle,
+			deep: l.deep + 1, ends: i == n-1, bars: l.below(), hasStep: true, stepIdx: i,
+		}
+	}
+	return out
 }
 
 // parent is the row that this one is folded into, or "".
@@ -333,41 +355,20 @@ func (b *board) sort(s page.Snapshot, open map[string]bool) {
 				continue
 			}
 		}
-		appendWithSteps := func(row line) {
+		show := func(row line) {
 			b.list = append(b.list, row)
-			if !open[row.id()] {
-				return
-			}
-			if r, ok := row.ofRun(); ok {
-				parts := r.parts()
-				for i := range parts {
-					b.list = append(b.list, line{
-						in: row.in, run: row.run, bundle: row.bundle,
-						deep: row.deep + 1, ends: i == len(parts)-1, over: row.over,
-						hasStep: true, stepIdx: i,
-					})
-				}
-				return
-			}
-			if target, ok := row.ofPipe(); ok && row.within() == nil {
-				steps := target.steps()
-				for i := range steps {
-					b.list = append(b.list, line{
-						in: row.in, pipe: row.pipe,
-						deep: row.deep + 1, ends: i == len(steps)-1,
-						hasStep: true, stepIdx: i,
-					})
-				}
+			if open[row.id()] {
+				b.list = append(b.list, row.stepLines()...)
 			}
 		}
 		for _, l := range in[where] {
 			if g, ok := l.ofBundle(); ok {
 				b.list = append(b.list, l)
 				for _, inner := range g.innerLines(where, open) {
-					appendWithSteps(inner)
+					show(inner)
 				}
 			} else {
-				appendWithSteps(l)
+				show(l)
 			}
 		}
 	}

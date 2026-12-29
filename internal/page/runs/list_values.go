@@ -321,7 +321,7 @@ func (p *Page) insideValues(l line, treeNameCol int) []value.Field {
 	return []value.Field{
 		text("kind", "inside"), text("arm", arms), toned("sign", sign, signTone),
 		text("name", runewidth.Truncate(name+fold, max(4, treeNameCol-render.StringWidth(arms)-3), "…")),
-		text("doer", doer), text("what", what), text("long", fmt.Sprintf("%8s", took(ran))),
+		toned("doer", doer, "violet"), text("what", what), text("long", fmt.Sprintf("%8s", took(ran))),
 	}
 }
 

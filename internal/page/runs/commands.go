@@ -32,7 +32,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		if p.view == viewList {
 			if target, ok := p.onPipe(); ok {
 				p.openChange(target.id(), s)
-				p.edit.toSteps()
+				p.edit.toStep(0)
 			}
 			return nil
 		}
@@ -85,8 +85,7 @@ func (p *Page) enter(s page.Snapshot) []page.Effect {
 			}
 			if target, ok := l.stepOwnerPipe(); ok {
 				p.openChange(target.id(), s)
-				p.edit.toSteps()
-				p.edit.toRow(idx)
+				p.edit.toStep(idx)
 				return nil
 			}
 		}

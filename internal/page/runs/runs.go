@@ -449,7 +449,7 @@ func (p *Page) openRunAtStep(id string, stepIdx int, s page.Snapshot) {
 		return
 	}
 	idx := max(0, min(stepIdx, max(0, len(r.parts())-1)))
-	p.runID, p.marked, p.wasAt = id, 0, idx
+	p.runID, p.marked, p.wasAt = id, 0, r.at() // so that settle leaves the picked step alone
 	p.enterView(viewRun)
 	p.runStepsHost.Reset()
 	p.runStepsHost.Do(page.Select{Index: idx}, s)
