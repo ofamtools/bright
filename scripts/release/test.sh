@@ -89,7 +89,7 @@ new=
 # them once sequentially inside heavy --alone before triggering out-find. Only when every test ran
 # to its end: a part of internal/app that died or was ended by the limit says nothing about the rest.
 if [ "$status" = 1 ] && [ -s "$logs/failed" ] && grep -q '^app tests: .* ran$' "$logs/said" &&
-	! grep -qE '^app tests: (PART |DID NOT RUN|RAN ONCE TOO OFTEN)' "$logs/said" && ! grep -qv '^test ' "$logs/failed" &&
+	! grep -qE '^(app|dispatch|timing) tests: .*(PART |DID NOT RUN|RAN ONCE TOO OFTEN)' "$logs/said" && ! grep -qv '^test ' "$logs/failed" &&
 	! grep -qE '^(panic|fatal error|signal): |^exit status ([2-9]|1[0-9])' "$logs/rest.log" "$logs"/app.?.log 2>/dev/null; then
 	targets=$(awk '$1 == "test" { t = $3; sub(/\/.*/, "", t); print $2, t }' "$logs/failed" | sort -u)
 	count=$(awk 'NF { c++ } END { print c + 0 }' <<<"$targets")
