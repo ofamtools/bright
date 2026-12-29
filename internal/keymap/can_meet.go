@@ -10,7 +10,11 @@ import (
 // `||` branches it builds the state that both ask for, and lets EvalWhen judge it.
 func CanMeet(a, b Binding) bool {
 	if strings.HasPrefix(a.Mode, "minor.") && strings.HasPrefix(b.Mode, "minor.") && a.Mode != b.Mode {
-		return false // each noun has its own minor mode
+		// Two distinct noun minor modes or two distinct page minor modes cannot meet;
+		// a page minor mode and a noun minor mode CAN meet on that page.
+		if IsPageMinorMode(a.Mode) == IsPageMinorMode(b.Mode) {
+			return false
+		}
 	}
 	for _, x := range strings.Split(a.When, "||") {
 		for _, y := range strings.Split(b.When, "||") {
@@ -28,7 +32,10 @@ func CanMeet(a, b Binding) bool {
 func factsFor(clauses string, modes ...string) domain.Facts {
 	f := domain.Facts{MajorMode: "normal", Extra: map[string]string{}}
 	for _, mode := range modes {
-		if kind, minor := strings.CutPrefix(mode, "minor."); minor {
+		if pageID, ok := strings.CutPrefix(mode, "minor.page."); ok {
+			f.MinorModes = append(f.MinorModes, mode)
+			f.Page = pageID
+		} else if kind, minor := strings.CutPrefix(mode, "minor."); minor {
 			f.MinorModes = append(f.MinorModes, mode)
 			f.FocusedKind, _, _ = strings.Cut(kind, ".")
 		} else if mode != "" && mode != "global" && mode != "normal" {
@@ -55,7 +62,7 @@ func factsFor(clauses string, modes ...string) domain.Facts {
 		case isProp:
 			f.FocusedProps = append(f.FocusedProps, prop)
 		case known && equals:
-			if name != "focusedKind" || len(f.MinorModes) == 0 { // a minor mode has its noun
+			if (name != "focusedKind" || f.FocusedKind == "") && (name != "page" || f.Page == "") {
 				*field = want
 			}
 		case known:

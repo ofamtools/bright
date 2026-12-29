@@ -43,8 +43,17 @@ func hasWhenToken(expr, token string) bool {
 	return false
 }
 
+// IsPageMinorMode reports whether mode is a per-page minor mode (`minor.page.<pageId>`),
+// distinct from the `minor.page` noun minor mode for custom `page` records.
+func IsPageMinorMode(mode string) bool {
+	return strings.HasPrefix(mode, "minor.page.")
+}
+
 // BindingScope classifies a Binding into its ContextChain ring.
 func BindingScope(b Binding) Scope {
+	if IsPageMinorMode(b.Mode) {
+		return ScopePage
+	}
 	if strings.HasPrefix(b.Mode, "minor.") || hasWhenToken(b.When, "dotFocused") {
 		return ScopeNoun
 	}
@@ -66,6 +75,9 @@ func contextChainRank(b Binding, custom bool) int {
 	}
 	if hasWhenToken(b.When, "dotFocused") || hasWhenToken(b.When, "liveAttach") || hasWhenToken(b.When, "finding") || b.Mode == "minor.pane.live" {
 		return 1
+	}
+	if IsPageMinorMode(b.Mode) {
+		return 3
 	}
 	if strings.HasPrefix(b.Mode, "minor.") {
 		return 2

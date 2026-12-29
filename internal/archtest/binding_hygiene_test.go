@@ -197,3 +197,105 @@ func TestComposedMinorModeOverlapHygiene(t *testing.T) {
 		t.Fatalf("expected exactly 1 clash on key 'o' (and 0 on disjoint 'r'), got %v", got)
 	}
 }
+
+// TestSeededPageMinorModesExist verifies every canonical pageID in internal/app has a
+// corresponding seeded `mode` record `minor.page.<pageId>` with `when: "page==<pageId>"`.
+func TestSeededPageMinorModesExist(t *testing.T) {
+	st := seededStore(t)
+	modes, err := st.List(context.Background(), domain.Query{Kind: "mode"})
+	if err != nil {
+		t.Fatalf("list modes: %v", err)
+	}
+	byID := make(map[string]domain.Record, len(modes))
+	for _, m := range modes {
+		byID[m.ID] = m
+	}
+	seen := map[string]bool{}
+	for name, pageID := range appIDs(t, "pageID") {
+		if pageID == "" || seen[pageID] {
+			continue
+		}
+		seen[pageID] = true
+		modeID := "minor.page." + pageID
+		m, ok := byID[modeID]
+		if !ok {
+			t.Errorf("pageID %s (%q) is missing seeded mode record %q", name, pageID, modeID)
+			continue
+		}
+		if got := strings.TrimSpace(m.StringProp("when")); got != "page=="+pageID {
+			t.Errorf("mode %q has when=%q, want %q", modeID, got, "page=="+pageID)
+		}
+		if !m.BoolProp("enabled") {
+			t.Errorf("mode %q must default to enabled=true", modeID)
+		}
+	}
+}
+
+var motionKeyTokens = map[string]bool{
+	"h": true, "j": true, "k": true, "l": true,
+	"left": true, "right": true, "up": true, "down": true,
+	"g g": true, "gg": true, "G": true,
+	"ctrl+d": true, "ctrl+u": true, "pgup": true, "pgdn": true,
+	"{": true, "}": true,
+}
+
+// isMajorModeSwitchAction reports whether action switches the user out of normal mode
+// (e.g. normal -> terminal, normal -> insert, normal -> live, or copy mode).
+func isMajorModeSwitchAction(action string) bool {
+	a := strings.ToLower(strings.TrimSpace(action))
+	if a == "" {
+		return false
+	}
+	switch a {
+	case "pane.attach", "pane.copy_mode", "ui.prototype.live", "task.hub_compose", "dictation.open":
+		return true
+	}
+	_, verb, hasDot := strings.Cut(a, ".")
+	if !hasDot {
+		verb = a
+	}
+	for _, tok := range strings.FieldsFunc(verb, func(r rune) bool { return r == '_' || r == '.' }) {
+		switch tok {
+		case "attach", "terminal", "insert", "edit", "compose", "reply", "dictate":
+			return true
+		}
+	}
+	return false
+}
+
+func motionMajorModeViolations(bindings []keymap.Binding) []string {
+	var out []string
+	for _, b := range bindings {
+		mode := strings.TrimSpace(b.Mode)
+		if mode != "" && mode != "normal" && mode != "global" && !strings.HasPrefix(mode, "minor.") {
+			continue
+		}
+		if !motionKeyTokens[b.Key] {
+			continue
+		}
+		if isMajorModeSwitchAction(b.Action) {
+			out = append(out, fmt.Sprintf("%s (%s) binds motion key %q to major-mode-switching action %q", b.ID, mode, b.Key, b.Action))
+		}
+	}
+	return out
+}
+
+// TestMotionKeysNeverSwitchMajorMode enforces the owner rule: no motion key
+// (h/j/k/l, arrows, gg/G, ctrl+d/ctrl+u, pgup/pgdn, {/}) in normal or any minor.*
+// mode may ever bind to an action that switches major mode (e.g. attach/terminal/insert/edit).
+func TestMotionKeysNeverSwitchMajorMode(t *testing.T) {
+	all := keymap.NewResolver(catalog.NewDefault(), nil).AllBindings()
+	for _, v := range motionMajorModeViolations(all) {
+		t.Errorf("MOTION KEY MAJOR-MODE VIOLATION: %s", v)
+	}
+
+	// Self-check: ensure synthetic violations in normal and minor.page.* are caught.
+	bad := []keymap.Binding{
+		{ID: "bad.attach", Key: "l", Mode: "minor.page.by_pane", Action: "pane.attach"},
+		{ID: "bad.edit", Key: "h", Mode: "normal", Action: "record.edit"},
+		{ID: "good.fold", Key: "l", Mode: "minor.page.tasks", Action: "task.fold"},
+	}
+	if got := motionMajorModeViolations(bad); len(got) != 2 {
+		t.Fatalf("expected 2 synthetic motion-key violations, got %v", got)
+	}
+}

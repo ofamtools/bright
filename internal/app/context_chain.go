@@ -182,6 +182,9 @@ func (a *App) activePageHelpBindings(pageName string) []keymap.Binding {
 	keys := a.hosted.activeKeys(pageID(pageName), "normal", guards)
 	var out []keymap.Binding
 	for _, k := range keys {
+		if a.pageMinorOverride(pageID(pageName), k.Name) != pageMinorNone {
+			continue
+		}
 		action, label := describePageKey(k)
 		if label == "" {
 			continue

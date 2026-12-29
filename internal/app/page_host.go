@@ -671,6 +671,14 @@ func (a *App) pageKey(name, mode string) bool {
 	if !ok {
 		return false
 	}
+	if mode == "normal" {
+		switch a.pageMinorOverride(a.ui.currentPage(), name) {
+		case pageMinorEnabled:
+			return false // yield to minor.page.<id> store binding in keymap resolver
+		case pageMinorDisabled:
+			return true // explicitly disabled in minor.page.<id>: suppress hardcoded Spec().Keys
+		}
+	}
 	in := k.Intent
 	if k.EndsCount {
 		cnt := a.ui.takeVimCount(0)
@@ -693,6 +701,9 @@ func (a *App) hintBindings(facts domain.Facts) []keymap.Binding {
 	guards := a.ui.keyGuards()
 	maps.Copy(guards, f.Extra)
 	return slices.DeleteFunc(all, func(b keymap.Binding) bool {
+		if keymap.IsPageMinorMode(b.Mode) {
+			return false
+		}
 		_, taken := a.hosted.key(pageID(facts.Page), b.Key, "normal", guards)
 		return taken
 	})

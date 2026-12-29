@@ -543,6 +543,14 @@ func (a *App) baseFacts() domain.Facts {
 			f.Extra["finding"] = "true"
 		}
 	}
+	if a.ui.settingBool(store.PageMinorModesSetting, true) {
+		if modeID := "minor.page." + f.Page; a.ui.isPageMinorModeDisabled(modeID) {
+			if f.Extra == nil {
+				f.Extra = map[string]string{}
+			}
+			f.Extra["pageModeOff"] = modeID
+		}
+	}
 	f.MinorModes = a.ui.minorModesForFacts(f)
 	f.AddMinorModes(here.MinorModes...)
 	return f
@@ -649,9 +657,15 @@ func (u *uiState) minorModesForFacts(f domain.Facts) []string {
 			}
 		}
 	}
+	pageModesOn := u.settingBool(store.PageMinorModesSetting, true)
 	for _, m := range modes {
 		if !m.BoolProp("enabled") {
 			continue
+		}
+		if keymap.IsPageMinorMode(m.ID) {
+			if !pageModesOn || f.LiveAttach || f.OverlayOpen || (f.MajorMode != "" && f.MajorMode != "normal") {
+				continue
+			}
 		}
 		if strings.TrimSpace(m.StringProp("targetKind")) != "" {
 			continue

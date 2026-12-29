@@ -273,6 +273,9 @@ func sandboxModePickerItems(modeRecords []domain.Record) []picker.Item {
 		if isExplicitlyDisabled(rec) {
 			badge = "OFF"
 			color = "rose"
+		} else if keymap.IsPageMinorMode(rec.ID) {
+			badge = "page"
+			color = "cyan"
 		} else if !strings.HasPrefix(rec.ID, "minor.") {
 			badge = "mode"
 			color = "cyan"

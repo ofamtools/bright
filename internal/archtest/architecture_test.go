@@ -141,16 +141,17 @@ func TestNoBindingClashes(t *testing.T) {
 
 	for _, page := range pages {
 		for _, kind := range kinds {
+			pageMode := "minor.page." + page
 			facts := domain.Facts{
 				Page:        page,
 				MajorMode:   "normal",
-				MinorModes:  []string{"minor." + kind},
+				MinorModes:  []string{"minor." + kind, pageMode},
 				FocusedKind: kind,
 				HasFocus:    kind != "",
 			}
 			seen := map[string]string{}
 			for _, b := range all {
-				if b.Mode != "normal" && b.Mode != "global" && b.Mode != "minor."+kind {
+				if b.Mode != "normal" && b.Mode != "global" && b.Mode != "minor."+kind && b.Mode != pageMode {
 					continue
 				}
 				if !keymap.EvalWhen(b.When, facts) {
