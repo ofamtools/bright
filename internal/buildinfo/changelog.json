@@ -1,5 +1,42 @@
 [
 {
+  "version": "v0.3.213",
+  "date": "2026-12-29",
+  "summary": "Custom glowing lantern PNG icon in the top-left badge and MAB_* env, DB, and mab binary support",
+  "changes": [
+    {
+      "text": "[[Custom Lantern Icon]] draws the glowing chōchin lantern PNG in the top-left badge via Kitty Graphics on Ghostty, Kitty, and WezTerm, falling back to `🏮` elsewhere (`ui.brand_icon`)",
+      "where": "Top-left brand badge on any page (for example Tasks {page:tasks}) in Ghostty, Kitty, or WezTerm",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "g |",
+          "does": "folds the left Pages rail so the custom lantern icon stays in the top-left corner (press `g |` again to expand)"
+        }
+      ],
+      "look": "Check the top-left brand badge in Ghostty, Kitty, or WezTerm; the custom lantern PNG replaces `🏮`, while tmux, nested panes, and other terminals keep `🏮`.",
+      "expect": "The glowing lantern PNG renders cleanly across open and folded rails and redraws on resize; set `ui.brand_icon` to `emoji` to always use `🏮` or `image` to force Kitty Graphics.",
+      "setting": "ui.brand_icon",
+      "feature": "Brand Icon"
+    },
+    {
+      "text": "[[MAB_* Environment Variables]] reads `MAB_*` vars with `BRIGHT_*` fallback (`MAB_DB`, `MAB_SOCKET`, `MAB_WEB_ADDR`, `MAB_NO_WEB`, `MAB_NO_EXEC`, and pane/run vars) and exports both into spawned panes and pipeline steps",
+      "where": "CLI invocations, spawned panes, and pipeline runs",
+      "look": "Run `env | grep -E '^(MAB|BRIGHT)_'` inside a spawned pane or pipeline step, or start the CLI with `MAB_DB`, `MAB_WEB_ADDR`, or `MAB_NO_EXEC=1`.",
+      "expect": "Spawned panes and pipeline steps receive matching `MAB_*` and `BRIGHT_*` variables (including `MAB_PANE_ID`, `MAB_BIN`, and `MAB_RUN_ID`), `MAB_*` takes precedence over `BRIGHT_*`, and clean-env steps strip both.",
+      "feature": "Environment"
+    },
+    {
+      "text": "[[Mabuchii DB & Binary Lookup]] stores fresh installs in `~/.local/share/mabuchii/mabuchii.db` while keeping an existing `~/.local/share/bright/bright.db`, and resolves `mab`, `mabuchii`, then `bright` on `PATH`",
+      "where": "CLI startup and daemon/update binary resolution",
+      "look": "Start `mab` with a fresh `HOME` to see `~/.local/share/mabuchii/mabuchii.db` created, or on an existing setup to confirm `~/.local/share/bright/bright.db` is preserved; `PATH` lookup checks `mab`, `mabuchii`, then `bright`.",
+      "expect": "Existing `bright.db` data stays intact automatically, fresh installs default to `mabuchii.db`, and executable lookup finds `mab` or `mabuchii` before falling back to `bright`.",
+      "feature": "CLI"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.212",
   "date": "2026-12-29",
   "summary": "Rebrand the TUI and Web UI to Mabuchii with the glowing lantern icon",

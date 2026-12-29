@@ -1,4 +1,8 @@
 [
+{"version":"v0.3.213","since":"v0.3.212",
+"settings":[
+{"what":"new","now":{"id":"ui.brand_icon","title":"Brand Lantern Icon","value":"auto"}}
+]},
 {"version":"v0.3.212","since":"v0.3.211"},
 {"version":"v0.3.211","since":"v0.3.210"},
 {"version":"v0.3.210","since":"v0.3.209"},
