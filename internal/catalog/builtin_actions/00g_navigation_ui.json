@@ -111,11 +111,34 @@
         {
           "name": "kind",
           "type": "enum",
-          "description": "Page renderer: markdown (default) or blocks (declarative JSON blocks)",
+          "description": "Page renderer: markdown (default), blocks, extension (JSON-RPC --bright-api), or pane (universal PTY fallback)",
           "enum": [
             "markdown",
-            "blocks"
+            "blocks",
+            "extension",
+            "pane"
           ]
+        },
+        {
+          "name": "binary",
+          "type": "string",
+          "description": "Executable name on PATH or path for kind=extension or kind=pane"
+        },
+        {
+          "name": "args",
+          "type": "json",
+          "description": "Optional command-line arguments array for kind=extension or kind=pane"
+        },
+        {
+          "name": "command",
+          "type": "string",
+          "description": "Optional shell command string for kind=pane"
+        },
+        {
+          "targetKind": "extension",
+          "name": "extensionId",
+          "type": "ref",
+          "description": "Optional extension record linked to this page"
         },
         {
           "name": "body",

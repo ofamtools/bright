@@ -34,6 +34,15 @@ func (f Facts) HasMinorMode(name string) bool {
 	return false
 }
 
+// AddMinorModes appends any non-empty minor modes not already present on f.
+func (f *Facts) AddMinorModes(modes ...string) {
+	for _, m := range modes {
+		if m != "" && !f.HasMinorMode(m) {
+			f.MinorModes = append(f.MinorModes, m)
+		}
+	}
+}
+
 // HasProp reports whether the focused record carries a non-empty value for prop.
 func (f Facts) HasProp(name string) bool {
 	for _, p := range f.FocusedProps {

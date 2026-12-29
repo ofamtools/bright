@@ -28,6 +28,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/data"
 	"ofam.dev/mabuchii/internal/page/diff"
 	"ofam.dev/mabuchii/internal/page/editor"
+	"ofam.dev/mabuchii/internal/page/extpage"
 	"ofam.dev/mabuchii/internal/page/feed"
 	"ofam.dev/mabuchii/internal/page/files"
 	"ofam.dev/mabuchii/internal/page/flatbranches"
@@ -102,6 +103,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageToday:      todayPage,
 		pageSchedules:  schedules.Spec(),
 		pageCustom:     custom.Spec(),
+		pageExtension:  extpage.Spec(),
 		pageDiff:       diff.Spec(),
 		pageEditor:     editor.Spec(),
 		pageFiles:      filesPage,

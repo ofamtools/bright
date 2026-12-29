@@ -263,15 +263,10 @@ func (a *App) untabbedPage(pal render.Palette) topBadge {
 		return topBadge{label: "☀ Today", fg: pal.Bg, bg: pal.Amber}
 	case cur == pageSchedules:
 		return topBadge{label: "⏱ Schedules", fg: pal.Bg, bg: pal.Cyan}
-	case cur == pageCustom:
-		title := "Custom Page"
-		if id := a.openPageID(); id != "" {
-			title = id
-			if rec, ok := a.search.pageByID(id); ok {
-				title = cmp.Or(rec.Title(), id)
-			}
-		}
-		return topBadge{label: "▤ " + truncateTitle(title, 20), fg: pal.Bg, bg: pal.Violet}
+	case cur == pageCustom || cur == pageExtension:
+		id := a.openPageID()
+		rec, _ := a.search.pageByID(id)
+		return topBadge{label: "▤ " + truncateTitle(cmp.Or(rec.Title(), id, "Custom Page"), 20), fg: pal.Bg, bg: pal.Violet}
 	case a.ui.onWorkTab() >= 0:
 		return topBadge{label: "⇄ Work", fg: pal.Bg, bg: pal.Cyan}
 	case a.ui.onPipelineTab() >= 0:

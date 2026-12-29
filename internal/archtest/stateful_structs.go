@@ -200,6 +200,9 @@ func StatefulStructs() map[string][]string {
 		"internal/page/editor/outline.go":            {"headLens"},
 		"internal/page/editor/text.go":               {"textLens"},
 		"internal/page/editor/preview.go":            {"previewLens"},
+		"internal/page/extpage/extpage.go":           {"Page"},
+		"internal/extrpc/client.go":                  {"Client"},
+		"internal/extrpc/sideband.go":                {"Sideband"},
 	}
 }
 

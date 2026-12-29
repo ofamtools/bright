@@ -10,6 +10,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/extpage"
 	"ofam.dev/mabuchii/internal/page/picker"
 )
 
@@ -53,12 +54,23 @@ func (a *App) openCustomPage(pageIDStr string) {
 		a.pageTabs.opened(rec.ID)
 		a.lib.sawPage(rec.ID)
 	}
-	if shown, _ := a.hostedFacts(); !a.ui.onPage(pageCustom) || shown.Focused.ID != rec.ID {
+	target := a.ui.pageFor(rec)
+	if !a.ui.onPage(target) || a.openPageID() != rec.ID {
 		a.pushNavHistory()
 	}
-	a.ui.standOn(pageCustom)
+	a.ui.standOn(target)
 	a.tellShown(page.Show{Record: rec})
 }
+
+// pageFor is the page of Bright that shows a page record: the host of its tool, or the reader.
+func (u *uiState) pageFor(rec domain.Record) pageID {
+	if extpage.HandlesKind(rec.StringProp("pageKind")) && u.settingBool(extpage.SettingEnabled, true) {
+		return pageExtension
+	}
+	return pageCustom
+}
+
+func (a *App) leaveTool() { a.tell(pageExtension, page.Leave{}) }
 
 func (a *App) openCustomPagesPicker() {
 	pages := a.lib.customPagesList()

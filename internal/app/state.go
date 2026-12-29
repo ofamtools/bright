@@ -33,6 +33,7 @@ const (
 	pageSchedules  pageID = "schedules"
 	pageShow       pageID = "show"
 	pageCustom     pageID = "custom_page"
+	pageExtension  pageID = "extension_page"
 	pageDiff       pageID = "diff"
 	pageFiles      pageID = "files"
 	pageReplay     pageID = "replay"
@@ -112,6 +113,7 @@ type dataCache struct {
 type uiState struct {
 	session             appstate.AppState // focus, scope, regions and what is open over the page
 	page                pageID
+	leaveTool           func() // ends the program and the socket of the extension page
 	majorMode           string // normal, insert, terminal, command, search
 	inspectorOpen       bool
 	inspectorPinned     bool
@@ -542,6 +544,7 @@ func (a *App) baseFacts() domain.Facts {
 		}
 	}
 	f.MinorModes = a.ui.minorModesForFacts(f)
+	f.AddMinorModes(here.MinorModes...)
 	return f
 }
 

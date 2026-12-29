@@ -310,3 +310,59 @@ func sortedBoolKeys(m map[string]bool) []string {
 	slices.Sort(out)
 	return out
 }
+
+// ToolClash describes one non-blocking keybinding conflict for a tool minor mode.
+type ToolClash struct {
+	Mode, Key, Action, Conflicts, Suggested string
+}
+
+// ToolRemaps are the keys that stored bindings of toolMode give to actions of a tool, where the
+// tool itself has other ones.
+func ToolRemaps(toolMode string, stored, toolBindings []Binding) map[string]string {
+	out := map[string]string{}
+	for _, b := range stored {
+		if b.Mode == toolMode && b.Action != "" && b.Key != "" &&
+			!slices.ContainsFunc(toolBindings, func(own Binding) bool { return own.Action == b.Action && own.Key == b.Key }) {
+			out[b.Action] = b.Key
+		}
+	}
+	return out
+}
+
+// AnalyzeToolClashes runs AnalyzeGaps against existing bindings plus toolBindings
+// normalized into toolMode (applying remapped overrides) and returns conflicts with suggested open keys.
+// Stored bindings of toolMode itself do not count as existing: they are the same keys, or older ones.
+func AnalyzeToolClashes(toolMode string, existing, toolBindings []Binding, remapped map[string]string) []ToolClash {
+	all := slices.DeleteFunc(slices.Clone(existing), func(b Binding) bool { return b.Mode == toolMode })
+	for _, tb := range toolBindings {
+		mode := tb.Mode
+		if mode == "" || mode == "normal" {
+			mode = toolMode
+		}
+		key := tb.Key
+		if ov := remapped[tb.Action]; ov != "" {
+			key = ov
+		}
+		all = append(all, Binding{ID: tb.ID, Key: key, Mode: mode, Action: tb.Action, When: tb.When, Label: tb.Label})
+	}
+	rep := AnalyzeGaps(all)
+	open := slices.Concat(rep.OpenLower, rep.OpenUpper, rep.OpenAlt, rep.OpenFunction)
+	pick := func(i int) string {
+		if i < len(open) {
+			return open[i]
+		}
+		return ""
+	}
+	var out []ToolClash
+	for _, e := range rep.MinorEncroachments {
+		if e.Mode == toolMode {
+			out = append(out, ToolClash{Mode: e.Mode, Key: e.Key, Action: e.Action, Conflicts: e.Conflicts, Suggested: pick(len(out))})
+		}
+	}
+	for _, o := range rep.PrefixOcclusions {
+		if o.ShortMode == toolMode {
+			out = append(out, ToolClash{Mode: o.ShortMode, Key: o.ShortKey, Action: o.ShortAction, Conflicts: "occludes " + o.LongKey + " (" + o.LongAction + ")", Suggested: pick(len(out))})
+		}
+	}
+	return out
+}

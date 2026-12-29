@@ -420,7 +420,7 @@ func workspaceOf(id string) page.Intent {
 func (a *App) showPageAgain(id string) bool {
 	rec, ok := a.lib.storedRecord(domain.Ref{Kind: "page", ID: id})
 	if ok {
-		a.ui.standOn(pageCustom)
+		a.ui.standOn(a.ui.pageFor(rec))
 		a.tellShown(page.Show{Record: rec})
 	}
 	return ok

@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -106,7 +108,7 @@ func DiscoverPATHExtensions(ctx context.Context, pathDirs []string, runner Exten
 	return discoverPATHExtensionsWithTimeout(ctx, pathDirs, runner, defaultExtensionDiscoveryTimeout)
 }
 
-func discoverPATHExtensionsWithTimeout(ctx context.Context, pathDirs []string, runner ExtensionExecRunner, perExtTimeout time.Duration) (ExtensionDiscoveryReport, error) {
+func discoverPATHExtensionsWithTimeout(ctx context.Context, pathDirs []string, runner ExtensionExecRunner, perExtTimeout time.Duration, extraBins ...string) (ExtensionDiscoveryReport, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -154,7 +156,9 @@ func discoverPATHExtensionsWithTimeout(ctx context.Context, pathDirs []string, r
 		}
 		slices.Sort(names)
 		for _, name := range names {
-			if !strings.HasPrefix(name, domain.ExtensionBinaryPrefix) || len(name) <= len(domain.ExtensionBinaryPrefix) || seenBins[name] {
+			isPrefixed := (strings.HasPrefix(name, domain.ExtensionBinaryPrefix) && len(name) > len(domain.ExtensionBinaryPrefix)) ||
+				(strings.HasPrefix(name, "o-") && len(name) > 2)
+			if !isPrefixed || seenBins[name] {
 				continue
 			}
 			fullPath := filepath.Join(cleanDir, name)
@@ -164,6 +168,12 @@ func discoverPATHExtensionsWithTimeout(ctx context.Context, pathDirs []string, r
 			}
 			seenBins[name] = true
 			candidates = append(candidates, candidate{binary: name, path: fullPath})
+		}
+	}
+	for _, rawBin := range extraBins {
+		if resolved, binName := resolveExtraExtensionBinary(rawBin, pathDirs); resolved != "" && !seenBins[binName] {
+			seenBins[binName] = true
+			candidates = append(candidates, candidate{binary: binName, path: resolved})
 		}
 	}
 
@@ -252,8 +262,15 @@ func (d *Dispatcher) SyncDiscoveredExtensions(ctx context.Context, pathDirs []st
 	return d.syncDiscoveredExtensionsWithTimeout(ctx, pathDirs, runner, syncActions, defaultExtensionDiscoveryTimeout)
 }
 
-func (d *Dispatcher) syncDiscoveredExtensionsWithTimeout(ctx context.Context, pathDirs []string, runner ExtensionExecRunner, syncActions bool, timeout time.Duration) (ExtensionDiscoveryReport, []domain.Record, []domain.Record, error) {
-	report, err := discoverPATHExtensionsWithTimeout(ctx, pathDirs, runner, timeout)
+func (d *Dispatcher) syncDiscoveredExtensionsWithTimeout(ctx context.Context, pathDirs []string, runner ExtensionExecRunner, syncActions bool, timeout time.Duration, extraBins ...string) (ExtensionDiscoveryReport, []domain.Record, []domain.Record, error) {
+	if d.store != nil {
+		if recs, err := d.store.List(ctx, domain.Query{Kind: "extension"}); err == nil {
+			for _, r := range recs {
+				extraBins = append(extraBins, cmp.Or(strings.TrimSpace(r.StringProp("path")), strings.TrimSpace(r.StringProp("binary"))))
+			}
+		}
+	}
+	report, err := discoverPATHExtensionsWithTimeout(ctx, pathDirs, runner, timeout, extraBins...)
 	if err != nil {
 		return report, nil, nil, err
 	}
@@ -279,6 +296,7 @@ func (d *Dispatcher) syncDiscoveredExtensionsWithTimeout(ctx context.Context, pa
 			return report, extRecords, nil, uerr
 		}
 		extRecords = append(extRecords, saved)
+		d.syncExtensionCatalogArtifacts(ctx, ext, saved.Ref())
 	}
 
 	var cliRecords []domain.Record
@@ -328,7 +346,7 @@ func (d *Dispatcher) handleExtensionDiscover(ctx context.Context, args map[strin
 	if ms := intArg(args, "timeoutMs"); ms > 0 {
 		timeout = time.Duration(ms) * time.Millisecond
 	}
-	report, extRecs, cliRecs, err := d.syncDiscoveredExtensionsWithTimeout(ctx, parsePathDirsArg(args["pathDirs"]), nil, boolArg(args, "syncActions", true), timeout)
+	report, extRecs, cliRecs, err := d.syncDiscoveredExtensionsWithTimeout(ctx, parsePathDirsArg(args["pathDirs"]), nil, boolArg(args, "syncActions", true), timeout, parseStringListArg(args["binaries"])...)
 	if err != nil {
 		return Result{}, err
 	}
@@ -379,9 +397,7 @@ func (d *Dispatcher) executeExtensionPlan(ctx context.Context, p extensionRunPla
 			if res.Meta == nil {
 				res.Meta = map[string]any{}
 			}
-			for k, v := range p.meta {
-				res.Meta[k] = v
-			}
+			maps.Copy(res.Meta, p.meta)
 			res.Meta["outputMode"] = domain.CLIActionOutputInteractive
 		}
 		return res, nil
@@ -677,4 +693,40 @@ func tryParseJSON(raw string) (any, bool) {
 		return nil, false
 	}
 	return out, true
+}
+
+// resolveExtraExtensionBinary finds a named program: a path as it stands, then pathDirs, then PATH.
+func resolveExtraExtensionBinary(raw string, pathDirs []string) (string, string) {
+	raw = strings.TrimSpace(raw)
+	found, err := exec.LookPath(raw)
+	if err != nil || !strings.ContainsRune(raw, filepath.Separator) {
+		for _, dir := range pathDirs {
+			if cand, err := exec.LookPath(filepath.Join(strings.TrimSpace(dir), raw)); err == nil {
+				return cand, raw
+			}
+		}
+	}
+	if err != nil {
+		return "", ""
+	}
+	return found, filepath.Base(found)
+}
+
+func (d *Dispatcher) syncExtensionCatalogArtifacts(ctx context.Context, ext domain.ExtensionSpec, extRef domain.Ref) {
+	for _, pg := range ext.Pages {
+		if saved, err := d.store.Upsert(ctx, "page", pg.ID, map[string]any{"title": pg.Title, "slug": pg.Slug, "pageKind": pg.PageKind, "binary": pg.Binary, "extensionId": ext.ID, "summary": pg.Summary, "command": pg.Command, "args": pg.Args}); err == nil {
+			_, _ = d.store.Relate(ctx, extRef, edgeProvidesAction, saved.Ref(), nil)
+		}
+	}
+	if len(ext.Bindings) > 0 {
+		_, _ = d.store.Upsert(ctx, "mode", "minor.tool."+ext.Name, map[string]any{"title": ext.Title + " Mode", "enabled": ext.Enabled})
+		for _, b := range ext.Bindings {
+			if _, err := d.store.Get(ctx, domain.Ref{Kind: "binding", ID: b.ID}); err != nil {
+				_, _ = d.store.Upsert(ctx, "binding", b.ID, map[string]any{"key": b.Key, "mode": b.Mode, "action": b.Action, "label": cmp.Or(b.Label, b.Action), "when": b.When, "enabled": ext.Enabled})
+			}
+		}
+	}
+	for _, n := range ext.Nouns {
+		_, _ = d.store.Upsert(ctx, "noun", n.Kind, map[string]any{"title": n.Plural, "plural": n.Plural, "icon": cmp.Or(n.Icon, "◆"), "color": cmp.Or(n.Color, "cyan"), "description": n.Description, "minorMode": n.MinorMode, "columns": n.Columns, "properties": n.Properties})
+	}
 }

@@ -516,6 +516,12 @@
           "targetKind": "pane"
         },
         {
+          "name": "pageId",
+          "type": "ref",
+          "targetKind": "page",
+          "description": "The page that shows this pane (a page of kind pane)."
+        },
+        {
           "name": "unread",
           "type": "bool",
           "default": false
@@ -2461,9 +2467,28 @@
           "type": "enum",
           "options": [
             "markdown",
-            "blocks"
+            "blocks",
+            "extension",
+            "pane"
           ],
           "default": "markdown"
+        },
+        {
+          "name": "binary",
+          "type": "string"
+        },
+        {
+          "name": "args",
+          "type": "json"
+        },
+        {
+          "name": "command",
+          "type": "string"
+        },
+        {
+          "name": "extensionId",
+          "type": "ref",
+          "targetKind": "extension"
         },
         {
           "name": "summary",
@@ -3516,6 +3541,18 @@
         },
         {
           "name": "actions",
+          "type": "json"
+        },
+        {
+          "name": "pages",
+          "type": "json"
+        },
+        {
+          "name": "bindings",
+          "type": "json"
+        },
+        {
+          "name": "nouns",
           "type": "json"
         },
         {

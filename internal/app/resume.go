@@ -100,7 +100,13 @@ func (u *uiState) resume(k keptShell) {
 func (u *uiState) keepDraft(title, text string) { u.overlayDrafts[title] = text }
 
 // standOn goes to a page without a new step in the history.
-func (u *uiState) standOn(id pageID) { u.page = id }
+func (u *uiState) onLeaveTool(do func()) { u.leaveTool = do }
+func (u *uiState) standOn(id pageID) {
+	if u.page == pageExtension && id != u.page {
+		u.leaveTool()
+	}
+	u.page = id
+}
 
 func (t *pageTabs) keep() keptTabs    { return keptTabs{IDs: t.ids, News: t.news} }
 func (t *pageTabs) resume(k keptTabs) { t.ids, t.news = k.IDs, k.News }

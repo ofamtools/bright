@@ -71,6 +71,17 @@
           "description": "Optional orchestrator pane coordinating this pane and its lane"
         },
         {
+          "targetKind": "page",
+          "name": "pageId",
+          "type": "ref",
+          "description": "Optional page that shows this pane (a page of kind pane)"
+        },
+        {
+          "name": "env",
+          "type": "json",
+          "description": "Optional environment variables for the program, as a JSON object of names and values"
+        },
+        {
           "name": "prompt",
           "type": "string"
         }
