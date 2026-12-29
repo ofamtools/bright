@@ -1,4 +1,4 @@
-{"version":"v0.3.211",
+{"version":"v0.3.212",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -777,7 +777,7 @@
 ],
 "actions":[
 {"id":"agent.event","title":"Report agent lifecycle event"}
-,{"id":"app.about","title":"About bright","key":"g A"}
+,{"id":"app.about","title":"About mabuchii","key":"g A"}
 ,{"id":"app.send","title":"Send keystrokes to app"}
 ,{"id":"app.upgrade","title":"Upgrade local bright instance","key":"g U"}
 ,{"id":"app.version","title":"Show version"}

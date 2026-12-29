@@ -1,5 +1,63 @@
 [
 {
+  "version": "v0.3.212",
+  "date": "2026-12-29",
+  "summary": "Rebrand the TUI and Web UI to Mabuchii with the glowing lantern icon",
+  "changes": [
+    {
+      "text": "[[Mabuchii Brand & Lantern Icon]] replaces the top bar and side rail label with `🏮 mabuchii` and shows `🏮` on the folded side rail, keeping the update glow (`ui.update_badge`)",
+      "where": "Top bar or left Pages rail on any page (for example Tasks {page:tasks})",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "g |",
+          "does": "folds the left Pages rail so the top corner shows `🏮` instead of `br` (press `g |` again to expand back to `🏮 mabuchii`)"
+        }
+      ],
+      "look": "Check the brand badge in the top-left corner of the top bar or expanded side rail (`🏮 mabuchii`) and the folded rail (`🏮`).",
+      "expect": "The brand badge reads `🏮 mabuchii` when open and `🏮` when folded, and still highlights across its full width when an update is ready (`ui.update_badge`).",
+      "feature": "Brand"
+    },
+    {
+      "text": "[[About Mabuchii]] updates the About modal heading, status line, action label, and CLI version output from `bright` to `mabuchii`",
+      "where": "About modal (`g A`) from any page, or CLI version output",
+      "open": "whatsnew",
+      "steps": [
+        {
+          "key": "g A",
+          "does": "opens the About mabuchii modal (`esc` closes it)"
+        }
+      ],
+      "look": "Check the About modal heading (`About mabuchii`) and status line, or run `mab version` / `bright version`.",
+      "expect": "About shows `About mabuchii` in its title and status bar, and version output reports `mabuchii`.",
+      "feature": "About"
+    },
+    {
+      "text": "[[Web UI Mabuchii Brand]] adds a glowing lantern SVG favicon and sidebar logo to the Web UI and updates the page title, footer, and custom-page hints to `mabuchii` and `mab`",
+      "where": "Web UI in your browser (`g W`)",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "g W",
+          "does": "opens the Mabuchii live studio Web UI in your browser"
+        }
+      ],
+      "look": "Check the browser tab (`mabuchii · live studio` with the glowing lantern favicon), the sidebar logo (`mabuchii`), the sidebar footer (`mabuchii web`), and the Pages empty hint (`mab page create`).",
+      "expect": "The browser tab and sidebar display the glowing lantern SVG icon with `mabuchii`, and custom-page hints reference `mab page create`.",
+      "feature": "Web UI"
+    },
+    {
+      "text": "[[Mabuchii TUI Copy]] renames user-facing `Bright` labels, empty hints, prompts, and status notices to `Mabuchii` (and `mab` CLI hints) across What's new, Files, Topics, Branches, Pipelines, Queues, Helpers, and dialogs",
+      "where": "Files ({page:files}), What's new ({page:whatsnew}), Topics ({page:topics}), Pipelines ({page:pipelines}), and Queues ({page:queues})",
+      "open": "files",
+      "look": "Check the footer and Inspector on Files ({page:files}) (`o mabuchii`, `Marks are tracked in Mabuchii!`), empty hints on Topics ({page:topics}) (`mab topic sort_older`) and Branches ({page:branches}) (`mab repo sync`), step labels on Pipelines ({page:pipelines}), and update prompts on What's new ({page:whatsnew}).",
+      "expect": "TUI pages, pickers, empty states, confirm dialogs, and daemon or turn notices refer to `Mabuchii` and `mab` instead of `Bright`.",
+      "feature": "Copy"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.211",
   "date": "2026-12-29",
   "summary": "Rename Go module to ofam.dev/mabuchii and add cmd/mab and root entrypoints",
