@@ -1,5 +1,20 @@
 [
 {
+  "version": "v0.3.207",
+  "date": "2026-12-29",
+  "summary": "Move audio, keys, transcripts, harnesses, and usage into ofam.dev/* libraries (-8.5k LOC)",
+  "changes": [
+    {
+      "text": "[[Shared ofam.dev Libraries: Wave 2a]] moves audio/dictation (`ofam.dev/o-hostkit` v0.2.1), secrets, GitHub CLI, checker, harnesses, transcripts, and provider usage (`ofam.dev/o-agentkit` v0.2.0), and key parsing (`ofam.dev/o-tui` v0.2.0) into shared modules, removing ~8.5k lines from Bright",
+      "where": "No UI change — see `go.mod` and `internal/archtest/library_boundary_test.go`",
+      "look": "No user-facing behavior changes; audio (`bright audio status`), keybindings, agent harnesses, transcripts, and usage tracking run on the updated `ofam.dev/*` modules while `TestExtractedLibrariesAreNotDuplicatedLocally` and `internal/archtest/ratchets.json` block re-duplicating them locally.",
+      "expect": "Bright works the same as before, with ~8.5k fewer lines in the repo and the extracted packages shared across ofam tools.",
+      "feature": "Architecture"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.206",
   "date": "2026-12-29",
   "summary": "Keep main left nav open beside the Live Panes rail on Agents and By pane by default",
