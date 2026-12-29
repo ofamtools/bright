@@ -108,11 +108,32 @@ else
 			cd "$1" || exit 1
 			L="$2"
 			PKGS="$3"
+			CHANGED="$4"
 			go build ./... >"$L/build.log" 2>&1 && echo "build ok" || { echo "build FAILED"; cat "$L/build.log"; exit 1; }
 			if [ -n "$PKGS" ]; then
 				go vet $PKGS >"$L/vet.log" 2>&1 && echo "vet ok" || { echo "vet FAILED"; cat "$L/vet.log"; exit 1; }
-				go test -v -count=1 -p=2 $PKGS >"$L/rest.log" 2>&1
-				rc=$?
+				# Split giant monolith packages (internal/app, internal/dispatch) to only Test* functions
+				# in changed *_test.go files locally — GitHub Actions runs the full suite after push.
+				SMALL_PKGS=$(printf "%s\n" "$PKGS" | grep -vE "^\./internal/(app|dispatch)$" || true)
+				: >"$L/rest.log"
+				rc=0
+				if [ -n "$SMALL_PKGS" ]; then
+					go test -v -count=1 -p=2 $SMALL_PKGS >>"$L/rest.log" 2>&1 || rc=$?
+				fi
+				for big in ./internal/app ./internal/dispatch; do
+					printf "%s\n" "$PKGS" | grep -qx "$big" || continue
+					tfiles=$(printf "%s\n" "$CHANGED" | grep "^${big#./}/.*_test\.go$" || true)
+					if [ -n "$tfiles" ]; then
+						tnames=$(for tf in $tfiles; do [ -f "$tf" ] && sed -n "s/^func \(Test[A-Za-z0-9_]*\)(.*/\1/p" "$tf"; done | sort -u | paste -sd "|" -)
+						if [ -n "$tnames" ]; then
+							go test -v -count=1 -run "^(${tnames})$" "$big" >>"$L/rest.log" 2>&1 || rc=$?
+						else
+							go test -c -o /dev/null "$big" >>"$L/rest.log" 2>&1 || rc=$?
+						fi
+					else
+						go test -c -o /dev/null "$big" >>"$L/rest.log" 2>&1 || rc=$?
+					fi
+				done
 				grep -E "^(ok  |FAIL|--- FAIL:|panic:)" "$L/rest.log" | tail -n 80
 				exit $rc
 			else
@@ -120,7 +141,7 @@ else
 				echo "no Go packages changed; skipping targeted go test"
 				: >"$L/rest.log"
 			fi
-		' _ "$1" "$logs" "$pkgs"
+		' _ "$1" "$logs" "$pkgs" "$changed"
 	} 2>&1 | tee "$logs/said"
 	status=${PIPESTATUS[0]}
 fi
