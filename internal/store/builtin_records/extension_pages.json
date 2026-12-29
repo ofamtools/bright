@@ -1,7 +1,7 @@
 {
   "settings": {
     "ui.extension_pages": {
-      "category": "display",
+      "category": "navigation",
       "description": "Host data-only extension pages (pageKind=extension) via JSON-RPC stdio and universal PTY tool pages (pageKind=pane) with optional sideband sync. Off: open extension/pane records in the standard custom page viewer.",
       "title": "Native Extension & PTY Pages",
       "value": true,
