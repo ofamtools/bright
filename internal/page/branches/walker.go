@@ -416,8 +416,12 @@ func (w *Walker) Find(text string) bool {
 	return w.FindWithMatcher(domain.CompileFilterMode(domain.ResolveFilterMode(nil, "substring"), text))
 }
 
-// FindWithMatcher jumps to the first branch, tag or commit matching matcher.
+// FindWithMatcher jumps to the first branch, tag or commit matching matcher. A search that keeps
+// all rows lets every text through, so the jump asks its narrowing form what matches.
 func (w *Walker) FindWithMatcher(matcher domain.FilterMatcher) bool {
+	if matcher.KeepsRows() {
+		matcher = domain.CompileFilterMode(matcher.Spec().Narrowing(), matcher.Query())
+	}
 	w.note = ""
 	if w.foundIn >= 0 {
 		delete(w.opened, w.foundIn)

@@ -217,6 +217,10 @@ func (a *App) filterChanged() {
 
 func (a *App) cycleModalFilterMode() filterMode {
 	kind, _ := a.filterKind()
+	return a.cycleFilterModeOf(kind)
+}
+
+func (a *App) cycleFilterModeOf(kind string) filterMode {
 	next := domain.CycleFilterMode(a.search.applicableFilterModes(kind), string(a.search.activeModalFilterMode()))
 	return a.setModalFilterMode(filterMode(next.ID))
 }
@@ -224,6 +228,10 @@ func (a *App) cycleModalFilterMode() filterMode {
 // filterModeMessage names the mode that filters here now.
 func (a *App) filterModeMessage() string {
 	kind, _ := a.filterKind()
+	return a.filterModeMessageOf(kind)
+}
+
+func (a *App) filterModeMessageOf(kind string) string {
 	return "Filter mode -> " + strings.ToLower(a.search.filterModeFor(kind).Name)
 }
 

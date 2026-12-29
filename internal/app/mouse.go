@@ -237,9 +237,13 @@ func (a *App) clickFilterModeHit(z render.HitZone) {
 		a.ui.setStatus(a.filterModeMessage(), false)
 		return
 	}
-	if _, on := a.filterKind(); on {
-		a.cycleModalFilterMode()
-		a.ui.setStatus(a.filterModeMessage(), false)
+	kind, on := a.filterKind()
+	if f, ok := a.hostedFacts(); !on && z.Scope == "page" && ok {
+		kind, on = f.ModeFor, f.ModeFor != "" // a page may show its pill before anything is typed
+	}
+	if on {
+		a.cycleFilterModeOf(kind)
+		a.ui.setStatus(a.filterModeMessageOf(kind), false)
 	}
 }
 

@@ -5,6 +5,7 @@ package panenav
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -342,17 +343,24 @@ func makePaneItem(s page.Snapshot, rec domain.Record, wp page.Pane, askCount int
 	}
 }
 
+// matchesSearch asks once, about the record together with what its row shows beside it. A second
+// look at the plain text would let in what !key:val or key:val has just ruled out.
 func matchesSearch(it Item, matcher domain.FilterMatcher) bool {
-	if matcher.IsEmpty() {
-		return true
+	if it.Record.ID == "" {
+		_, ok := matcher.MatchFields(it.Title, it.PaneID, it.Title+" "+it.Project+" "+it.Need)
+		return ok
 	}
-	if it.Record.ID != "" {
-		if _, ok := matcher.MatchRecord(it.Record, "title"); ok {
-			return true
+	rec := it.Record
+	rec.Props = maps.Clone(rec.Props)
+	if rec.Props == nil {
+		rec.Props = map[string]any{}
+	}
+	for name, shown := range map[string]string{"projectTitle": it.Project, "need": it.Need} {
+		if shown != "" {
+			rec.Props[name] = shown
 		}
 	}
-	hay := it.Title + " " + it.Project + " " + it.Record.StringProp("harness") + " " + it.Need
-	_, ok := matcher.MatchFields(it.Title, it.PaneID, hay)
+	_, ok := matcher.MatchRecord(rec, "title")
 	return ok
 }
 

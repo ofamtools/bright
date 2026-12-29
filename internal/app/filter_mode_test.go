@@ -284,3 +284,22 @@ func TestUnifiedFilterModesAcrossSurfacesAndMouseClick(t *testing.T) {
 		t.Fatalf("with ui.unified_filter_modes=false, regex must skip exact/facet and wrap, got %q", got)
 	}
 }
+
+// Config shows its pill also with nothing typed, once the mode is not fuzzy. A click has to work.
+func TestTheModePillOfConfigWorksWithoutAText(t *testing.T) {
+	u := newHub(t, 170, 40)
+	u.press("g", "8")
+	u.a.setModalFilterMode(filterModeSubstring)
+	u.screen()
+	z, ok := u.a.screen.FindHit("page", "filter_mode", "cycle", 0)
+	if !ok {
+		t.Fatalf("Config shows no pill:\n%s", u.screen())
+	}
+	u.a.HandleKeyForTest(keymap.Key{
+		Name:  "mouse:press",
+		Mouse: keymap.MouseEvent{Kind: keymap.MousePress, Button: 0, X: z.Rect.X + 1, Y: z.Rect.Y},
+	})
+	if got := u.screen(); u.a.search.activeModalFilterMode() != filterModeRegex || !strings.Contains(got, "REGEX") || !strings.Contains(got, "Filter mode -> regex") {
+		t.Fatalf("the click did not change the mode to regex:\n%s", got)
+	}
+}
