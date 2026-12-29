@@ -33,8 +33,8 @@ func TestSeedNewUISettings(t *testing.T) {
 	if margin.StringProp("valueType") != "int" {
 		t.Errorf("ui.dot_scroll_margin valueType = %q, want int", margin.StringProp("valueType"))
 	}
-	if margin.StringProp("category") != "ui" {
-		t.Errorf("ui.dot_scroll_margin category = %q, want ui", margin.StringProp("category"))
+	if margin.StringProp("category") != "appearance" {
+		t.Errorf("ui.dot_scroll_margin category = %q, want appearance", margin.StringProp("category"))
 	}
 	if margin.StringProp("title") != "Dot Stepper Scroll Margin" {
 		t.Errorf("ui.dot_scroll_margin title = %q", margin.StringProp("title"))
@@ -50,8 +50,8 @@ func TestSeedNewUISettings(t *testing.T) {
 	if pinned.StringProp("valueType") != "string" {
 		t.Errorf("ui.pinned_pages valueType = %q, want string", pinned.StringProp("valueType"))
 	}
-	if pinned.StringProp("category") != "ui" {
-		t.Errorf("ui.pinned_pages category = %q, want ui", pinned.StringProp("category"))
+	if pinned.StringProp("category") != "navigation" {
+		t.Errorf("ui.pinned_pages category = %q, want navigation", pinned.StringProp("category"))
 	}
 	if pinned.StringProp("title") != "Pinned Top-Bar Pages" {
 		t.Errorf("ui.pinned_pages title = %q", pinned.StringProp("title"))

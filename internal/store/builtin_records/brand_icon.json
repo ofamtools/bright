@@ -1,7 +1,7 @@
 {
   "settings": {
     "ui.brand_icon": {
-      "category": "ui",
+      "category": "appearance",
       "description": "How to render the Mabuchii lantern icon in the top-left badge. auto: render the custom lantern PNG via Kitty Graphics Protocol on Ghostty, Kitty, and WezTerm, falling back to 🏮 elsewhere. image: always emit Kitty Graphics. emoji: always use 🏮.",
       "options": [
         "auto",

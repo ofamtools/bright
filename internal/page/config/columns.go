@@ -53,7 +53,7 @@ func (p *Page) colHeader(t tab, ci int) string {
 		return "ID"
 	default:
 		if t.kind == "setting" {
-			return "VALUE · DESCRIPTION"
+			return "VALUE · CATEGORY · DESCRIPTION"
 		}
 		return "DETAILS"
 	}

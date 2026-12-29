@@ -1,21 +1,7 @@
 {
-  "settings": {
-    "ui.coordination_stages": {
-      "category": "display",
-      "description": "Group active agents on the Coordination page and coordination check output into sections by their current process stage, with an Open Issues section for logged issues. Off: show the flat Working now list without stage sections.",
-      "title": "Coordination Stage Sections",
-      "value": true,
-      "valueType": "bool"
-    }
-  },
   "nouns": [
     {
-      "labelProp": "title",
-      "kind": "stage_log",
-      "plural": "Stage Logs",
-      "icon": "◎",
       "color": "cyan",
-      "description": "Process stage transitions, issues, and coordination notes logged by agents. Each agent holds at most one active stage at a time; entering a new stage automatically supersedes the previous one.",
       "columns": [
         "title",
         "logKind",
@@ -24,28 +10,34 @@
         "severity",
         "paneId"
       ],
+      "description": "Process stage transitions, issues, and coordination notes logged by agents. Each agent holds at most one active stage at a time; entering a new stage automatically supersedes the previous one.",
+      "icon": "◎",
+      "kind": "stage_log",
+      "labelProp": "title",
+      "plural": "Stage Logs",
       "properties": [
         {
+          "description": "Concise summary of what the agent is doing or what issue occurred",
           "name": "title",
-          "type": "string",
-          "description": "Concise summary of what the agent is doing or what issue occurred"
+          "type": "string"
         },
         {
-          "name": "logKind",
+          "default": "stage",
+          "description": "Distinguishes a process stage transition from an issue report or coordination note",
           "label": "Log Kind",
-          "type": "enum",
+          "name": "logKind",
           "options": [
             "stage",
             "issue",
             "note"
           ],
-          "default": "stage",
-          "description": "Distinguishes a process stage transition from an issue report or coordination note"
+          "type": "enum"
         },
         {
-          "name": "stage",
+          "default": "building",
+          "description": "Process stage the agent is in or where the issue occurred",
           "label": "Stage",
-          "type": "enum",
+          "name": "stage",
           "options": [
             "planning",
             "building",
@@ -58,13 +50,13 @@
             "blocked",
             "idle"
           ],
-          "default": "building",
-          "description": "Process stage the agent is in or where the issue occurred"
+          "type": "enum"
         },
         {
-          "name": "state",
+          "default": "active",
+          "description": "Stage logs move from active to superseded or done automatically; issues move from open to resolved",
           "label": "State",
-          "type": "enum",
+          "name": "state",
           "options": [
             "active",
             "superseded",
@@ -72,74 +64,85 @@
             "open",
             "resolved"
           ],
-          "default": "active",
-          "description": "Stage logs move from active to superseded or done automatically; issues move from open to resolved"
+          "type": "enum"
         },
         {
-          "name": "severity",
+          "default": "info",
+          "description": "Severity level for logged issues and notes",
           "label": "Severity",
-          "type": "enum",
+          "name": "severity",
           "options": [
             "info",
             "warn",
             "error",
             "blocker"
           ],
-          "default": "info",
-          "description": "Severity level for logged issues and notes"
+          "type": "enum"
         },
         {
-          "name": "body",
+          "description": "Detailed notes, error excerpts, or findings",
           "label": "Details",
-          "type": "markdown",
-          "description": "Detailed notes, error excerpts, or findings"
+          "name": "body",
+          "type": "markdown"
         },
         {
-          "name": "paneId",
           "label": "Agent Pane",
-          "type": "ref",
-          "targetKind": "pane"
+          "name": "paneId",
+          "targetKind": "pane",
+          "type": "ref"
         },
         {
-          "name": "laneId",
           "label": "Lane",
-          "type": "ref",
-          "targetKind": "lane"
+          "name": "laneId",
+          "targetKind": "lane",
+          "type": "ref"
         },
         {
-          "name": "taskId",
           "label": "Task",
-          "type": "ref",
-          "targetKind": "task"
+          "name": "taskId",
+          "targetKind": "task",
+          "type": "ref"
         },
         {
-          "name": "projectId",
           "label": "Project",
-          "type": "ref",
-          "targetKind": "project"
+          "name": "projectId",
+          "targetKind": "project",
+          "type": "ref"
         },
         {
-          "name": "repo",
           "label": "Repo",
+          "name": "repo",
           "type": "string"
         },
         {
-          "name": "startedAt",
           "label": "Started At",
+          "name": "startedAt",
           "type": "datetime"
         },
         {
-          "name": "endedAt",
           "label": "Ended At",
+          "name": "endedAt",
           "type": "datetime"
         },
         {
-          "name": "supersededBy",
           "label": "Superseded By",
-          "type": "ref",
-          "targetKind": "stage_log"
+          "name": "supersededBy",
+          "targetKind": "stage_log",
+          "type": "ref"
         }
       ]
     }
-  ]
+  ],
+  "settings": {
+    "ui.coordination_stages": {
+      "category": "pipelines",
+      "description": "Group active agents on the Coordination page and coordination check output into sections by their current process stage, with an Open Issues section for logged issues. Off: show the flat Working now list without stage sections.",
+      "pages": [
+        "coordination"
+      ],
+      "title": "Coordination Stage Sections",
+      "value": true,
+      "valueType": "bool"
+    }
+  }
 }

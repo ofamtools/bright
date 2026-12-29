@@ -525,7 +525,7 @@ func TestLaneNounAndHubSettingsAreSeeded(t *testing.T) {
 	}
 	for _, id := range []string{"ui.tasks_hub_split", "ui.tasks_lane_strip"} {
 		s := u.get("setting", id)
-		if v, ok := s.Prop("value"); !ok || v != true || s.StringProp("valueType") != "bool" || s.StringProp("category") != "layout" || s.StringProp("description") == "" {
+		if v, ok := s.Prop("value"); !ok || v != true || s.StringProp("valueType") != "bool" || s.StringProp("category") != "tasks" || s.StringProp("description") == "" {
 			t.Errorf("setting %s = %+v", id, s.Props)
 		}
 	}

@@ -1,20 +1,4 @@
 {
-  "settings": {
-    "ui.prompt_launch_picker": {
-      "category": "ui",
-      "description": "Show the horizontal noun-icon picker for profile, project, and working directory before any user-invoked action kicks off a prompt.",
-      "title": "Prompt Launch Profile/Project/Cwd Picker",
-      "value": true,
-      "valueType": "bool"
-    },
-    "ui.feed_prompt_launch_picker": {
-      "category": "feed",
-      "description": "Also open the Prompt Launch modal when submitting from the Feed composer (off by default because the Feed composer has inline pills for Task, Target, Profile, Project, and Directory).",
-      "title": "Feed Composer Prompt Launch Modal",
-      "value": false,
-      "valueType": "bool"
-    }
-  },
   "fields": {
     "dir": [
       {
@@ -63,5 +47,24 @@
         "type": "enum"
       }
     ]
+  },
+  "settings": {
+    "ui.feed_prompt_launch_picker": {
+      "category": "input",
+      "description": "Also open the Prompt Launch modal when submitting from the Feed composer (off by default because the Feed composer has inline pills for Task, Target, Profile, Project, and Directory).",
+      "pages": [
+        "feed"
+      ],
+      "title": "Feed Composer Prompt Launch Modal",
+      "value": false,
+      "valueType": "bool"
+    },
+    "ui.prompt_launch_picker": {
+      "category": "input",
+      "description": "Show the horizontal noun-icon picker for profile, project, and working directory before any user-invoked action kicks off a prompt.",
+      "title": "Prompt Launch Profile/Project/Cwd Picker",
+      "value": true,
+      "valueType": "bool"
+    }
   }
 }

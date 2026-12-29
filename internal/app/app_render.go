@@ -171,6 +171,13 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 
 // drawBarEnd draws the badges at the right of the top bar. x is where the rest of the bar ends.
 func (c *chrome) drawBarEnd(badges []topBadge, x, sw int, pal render.Palette, facts domain.Facts) {
+	mode := c.ui.settingValue("ui.topbar_right_stats", "full")
+	if mode == "off" {
+		return
+	}
+	if mode == "minimal" && len(badges) > 1 {
+		badges = badges[:1]
+	}
 	// Right-aligned live status (laid out right-to-left so fluctuating ms width on the
 	// leftmost side of the right cluster never shifts the stationary mode/status badges).
 	rx := sw
@@ -180,6 +187,9 @@ func (c *chrome) drawBarEnd(badges []topBadge, x, sw int, pal render.Palette, fa
 		if b.id != "" {
 			c.screen.AddHit(render.HitZone{Rect: render.Rect{X: rx, Y: 0, W: badgeWidth(b), H: 1}, Scope: "shell", Kind: "badge", ID: b.id})
 		}
+	}
+	if mode == "minimal" {
+		return
 	}
 	if len(facts.MinorModes) > 0 {
 		minorTxt := "λ " + strings.Join(facts.MinorModes, ",")
@@ -205,7 +215,9 @@ func (a *App) drawBottomBar(sw, y int, pal render.Palette, facts domain.Facts) {
 		a.drawSearchLine(y, sw, pal)
 		return
 	}
-	x = a.drawBottomLeftSysStats(x, y, max(0, sw-x-24), pal)
+	if a.ui.settingBool("ui.bottombar_sys_stats", true) {
+		x = a.drawBottomLeftSysStats(x, y, max(0, sw-x-24), pal)
+	}
 	a.ui.setStatusRoom(min(sw/2, sw-x))
 	if a.ui.currentVimCount() > 0 {
 		x = a.screen.DrawBadge(x, y, sw, fmt.Sprintf("COUNT: %d", a.ui.currentVimCount()), pal.Bg, pal.Cyan, true) + 2
@@ -239,7 +251,14 @@ func (a *App) drawBottomBar(sw, y int, pal render.Palette, facts domain.Facts) {
 		x = a.screen.DrawTruncated(x, y, sw/2, msg+"  │  ", fg, pal.Surface, vt.AttrBold)
 	}
 
+	hintsMode := a.ui.settingValue("ui.bottombar_hints", "contextual")
+	if hintsMode == "off" {
+		return
+	}
 	bindings := a.hintBindings(facts)
+	if hintsMode == "compact" && len(bindings) > 4 {
+		bindings = bindings[:4]
+	}
 	for _, b := range bindings {
 		if x >= sw-4 {
 			break

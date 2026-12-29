@@ -1,11 +1,11 @@
 {
   "settings": {
     "ui.picker_inline_crud": {
+      "category": "navigation",
+      "description": "In every picker of records, n (or the + New badge) opens the form of a new one, filled with what the filter holds, and picks it once saved. e (or the edit badge) opens the form of the focused one on top of the list. Off: pickers only pick, and n creates from a title alone where that was possible.",
       "title": "Pickers: New and Edit in the List",
       "value": true,
-      "valueType": "bool",
-      "category": "ui",
-      "description": "In every picker of records, n (or the + New badge) opens the form of a new one, filled with what the filter holds, and picks it once saved. e (or the edit badge) opens the form of the focused one on top of the list. Off: pickers only pick, and n creates from a title alone where that was possible."
+      "valueType": "bool"
     }
   }
 }

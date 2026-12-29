@@ -1,35 +1,7 @@
 {
-  "settings": {
-    "signals.capture_code_files": {
-      "category": "signals",
-      "description": "Capture source code and build file paths mentioned in agent panes and hooks into the store. Off (default): skip code files and rely on Git for code changes while continuing to capture Markdown, PDF, and image documents.",
-      "title": "Capture Source Code Files",
-      "value": false,
-      "valueType": "bool"
-    },
-    "signals.separate_code_files": {
-      "category": "signals",
-      "description": "Classify captured source code and build files under the code_file noun instead of document. Off: capture code files as documents.",
-      "title": "Separate Code Files Noun",
-      "value": true,
-      "valueType": "bool"
-    },
-    "ui.code_files_in_artifacts": {
-      "category": "display",
-      "description": "Include code_file records (and unmigrated code-file documents) in Artifact/Document lists on Tasks, By pane, Feed, and project context. Off: keep code files separate from artifacts and documents (browse them under Code Files in Data).",
-      "title": "Show Code Files in Artifact/Document Lists",
-      "value": false,
-      "valueType": "bool"
-    }
-  },
   "nouns": [
     {
-      "labelProp": "title",
-      "kind": "code_file",
-      "plural": "Code Files",
-      "icon": "⌗",
       "color": "sky",
-      "description": "Source code and build files referenced by agents, panes, or tasks, kept separate from documents and artifacts.",
       "columns": [
         "title",
         "language",
@@ -38,6 +10,11 @@
         "taskId",
         "paneId"
       ],
+      "description": "Source code and build files referenced by agents, panes, or tasks, kept separate from documents and artifacts.",
+      "icon": "⌗",
+      "kind": "code_file",
+      "labelProp": "title",
+      "plural": "Code Files",
       "properties": [
         {
           "name": "title",
@@ -60,59 +37,59 @@
           "type": "string"
         },
         {
+          "default": "captured",
           "name": "status",
-          "type": "enum",
           "options": [
             "captured",
             "draft",
             "final"
           ],
-          "default": "captured"
+          "type": "enum"
         },
         {
           "name": "taskId",
-          "type": "ref",
-          "targetKind": "task"
+          "targetKind": "task",
+          "type": "ref"
         },
         {
           "name": "paneId",
-          "type": "ref",
-          "targetKind": "pane"
+          "targetKind": "pane",
+          "type": "ref"
         },
         {
           "name": "runId",
-          "type": "ref",
-          "targetKind": "run"
+          "targetKind": "run",
+          "type": "ref"
         },
         {
           "name": "worktreeId",
-          "type": "ref",
-          "targetKind": "worktree"
+          "targetKind": "worktree",
+          "type": "ref"
         },
         {
           "name": "repoId",
-          "type": "ref",
-          "targetKind": "repo"
+          "targetKind": "repo",
+          "type": "ref"
         },
         {
           "name": "projectId",
-          "type": "ref",
-          "targetKind": "project"
+          "targetKind": "project",
+          "type": "ref"
         },
         {
+          "default": false,
           "name": "starred",
-          "type": "bool",
-          "default": false
+          "type": "bool"
         },
         {
+          "default": false,
           "name": "pinned",
-          "type": "bool",
-          "default": false
+          "type": "bool"
         },
         {
+          "default": false,
           "name": "fromUserPrompt",
-          "type": "bool",
-          "default": false
+          "type": "bool"
         },
         {
           "name": "captureSource",
@@ -127,8 +104,8 @@
           "type": "string"
         },
         {
+          "default": "unreviewed",
           "name": "reviewStatus",
-          "type": "enum",
           "options": [
             "unreviewed",
             "added",
@@ -136,9 +113,32 @@
             "dismissed",
             "ignored"
           ],
-          "default": "unreviewed"
+          "type": "enum"
         }
       ]
     }
-  ]
+  ],
+  "settings": {
+    "signals.capture_code_files": {
+      "category": "automation",
+      "description": "Capture source code and build file paths mentioned in agent panes and hooks into the store. Off (default): skip code files and rely on Git for code changes while continuing to capture Markdown, PDF, and image documents.",
+      "title": "Capture Source Code Files",
+      "value": false,
+      "valueType": "bool"
+    },
+    "signals.separate_code_files": {
+      "category": "automation",
+      "description": "Classify captured source code and build files under the code_file noun instead of document. Off: capture code files as documents.",
+      "title": "Separate Code Files Noun",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.code_files_in_artifacts": {
+      "category": "navigation",
+      "description": "Include code_file records (and unmigrated code-file documents) in Artifact/Document lists on Tasks, By pane, Feed, and project context. Off: keep code files separate from artifacts and documents (browse them under Code Files in Data).",
+      "title": "Show Code Files in Artifact/Document Lists",
+      "value": false,
+      "valueType": "bool"
+    }
+  }
 }

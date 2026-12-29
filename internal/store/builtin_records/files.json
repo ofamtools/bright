@@ -1,22 +1,47 @@
 {
-  "settings": {
-    "files.track_marks": {
-      "category": "files",
-      "description": "Save files and directories you mark on the Files page as persisted file/dir records in Bright. Off (default): browsed and marked files stay in-memory only until you take a real action (star, pin, tag, edit, relate, add to project, or track).",
-      "title": "Track Marked Files \u0026 Directories",
-      "value": false,
-      "valueType": "bool"
+  "fields": {
+    "dir": [
+      {
+        "name": "dirname",
+        "type": "dir"
+      },
+      {
+        "name": "basename",
+        "type": "string"
+      },
+      {
+        "name": "modifiedAt",
+        "type": "string"
+      },
+      {
+        "name": "mode",
+        "type": "string"
+      },
+      {
+        "default": false,
+        "name": "marked",
+        "type": "bool"
+      },
+      {
+        "default": true,
+        "description": "Saved as a Bright directory record: keeps this folder available as a quick scope in the file picker and Files page, indexes its tracked files, and persists links/metadata independently of starring.",
+        "name": "tracked",
+        "type": "bool"
+      }
+    ]
+  },
+  "modes": {
+    "minor.file": {
+      "description": "File actions: open in Bright, open in OS, reveal in OS, copy full path / dirname / basename, mark & track.",
+      "enabled": true,
+      "kind": "minor",
+      "targetKind": "file",
+      "title": "File Minor Mode"
     }
   },
   "nouns": [
     {
-      "labelProp": "title",
-      "kind": "file",
-      "plural": "Files",
-      "icon": "▤",
       "color": "cyan",
-      "description": "Tracked filesystem files with full path, dirname, basename, extension, size, marks, and links to projects, tasks, and directories.",
-      "minorMode": "minor.file",
       "columns": [
         "title",
         "dirname",
@@ -25,6 +50,12 @@
         "marked",
         "projectId"
       ],
+      "description": "Tracked filesystem files with full path, dirname, basename, extension, size, marks, and links to projects, tasks, and directories.",
+      "icon": "▤",
+      "kind": "file",
+      "labelProp": "title",
+      "minorMode": "minor.file",
+      "plural": "Files",
       "properties": [
         {
           "name": "title",
@@ -63,76 +94,48 @@
           "type": "string"
         },
         {
+          "default": false,
           "name": "marked",
-          "type": "bool",
-          "default": false
+          "type": "bool"
         },
         {
-          "name": "tracked",
-          "type": "bool",
           "default": true,
-          "description": "Saved as a Bright file record so marks, stars, tags, notes, and directory/project links persist across sessions."
+          "description": "Saved as a Bright file record so marks, stars, tags, notes, and directory/project links persist across sessions.",
+          "name": "tracked",
+          "type": "bool"
         },
         {
           "name": "description",
           "type": "text"
         },
         {
+          "description": "The beginning of the file, read from the disk when its page is shown",
           "name": "content",
-          "type": "text",
-          "description": "The beginning of the file, read from the disk when its page is shown"
+          "type": "text"
         },
         {
           "name": "projectId",
-          "type": "ref",
-          "targetKind": "project"
+          "targetKind": "project",
+          "type": "ref"
         },
         {
           "name": "dirId",
-          "type": "ref",
-          "targetKind": "dir"
+          "targetKind": "dir",
+          "type": "ref"
         }
       ]
     }
   ],
-  "fields": {
-    "dir": [
-      {
-        "name": "dirname",
-        "type": "dir"
-      },
-      {
-        "name": "basename",
-        "type": "string"
-      },
-      {
-        "name": "modifiedAt",
-        "type": "string"
-      },
-      {
-        "name": "mode",
-        "type": "string"
-      },
-      {
-        "default": false,
-        "name": "marked",
-        "type": "bool"
-      },
-      {
-        "default": true,
-        "description": "Saved as a Bright directory record: keeps this folder available as a quick scope in the file picker and Files page, indexes its tracked files, and persists links/metadata independently of starring.",
-        "name": "tracked",
-        "type": "bool"
-      }
-    ]
-  },
-  "modes": {
-    "minor.file": {
-      "description": "File actions: open in Bright, open in OS, reveal in OS, copy full path / dirname / basename, mark \u0026 track.",
-      "enabled": true,
-      "kind": "minor",
-      "targetKind": "file",
-      "title": "File Minor Mode"
+  "settings": {
+    "files.track_marks": {
+      "category": "git",
+      "description": "Save files and directories you mark on the Files page as persisted file/dir records in Bright. Off (default): browsed and marked files stay in-memory only until you take a real action (star, pin, tag, edit, relate, add to project, or track).",
+      "pages": [
+        "files"
+      ],
+      "title": "Track Marked Files & Directories",
+      "value": false,
+      "valueType": "bool"
     }
   }
 }

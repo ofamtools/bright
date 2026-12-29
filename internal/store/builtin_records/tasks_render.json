@@ -1,8 +1,11 @@
 {
   "settings": {
     "ui.tasks_comment_gutter": {
-      "category": "ui",
+      "category": "tasks",
       "description": "Show the comment noun's glyph in a task's gutter colored by aggregate unread status across direct and threaded comments.",
+      "pages": [
+        "tasks"
+      ],
       "title": "Tasks Comment Unread Gutter",
       "value": true,
       "valueType": "bool"
@@ -14,41 +17,59 @@
         "frame",
         "half_sec"
       ],
+      "pages": [
+        "tasks"
+      ],
       "title": "Tasks Gradient Stepping Speed",
       "value": "frame",
       "valueType": "enum"
     },
     "ui.tasks_hub_notes": {
-      "category": "layout",
+      "category": "tasks",
       "description": "Display a task's notes in the right-hand Task Hub details/overview header and drawer.",
+      "pages": [
+        "tasks"
+      ],
       "title": "Show Task Notes in Hub Overview",
       "value": true,
       "valueType": "bool"
     },
     "ui.tasks_inline_notes": {
-      "category": "layout",
+      "category": "tasks",
       "description": "Expand non-empty task notes inline below rows in the Tasks list by default (toggle per task with z n).",
+      "pages": [
+        "tasks"
+      ],
       "title": "Expand Task Notes Inline",
       "value": false,
       "valueType": "bool"
     },
     "ui.tasks_minimal_awareness": {
-      "category": "ui",
+      "category": "tasks",
       "description": "Show minimal presence awareness indicators for notes, thoughts, comments, and associated items on task rows even when the Task Hub is closed or in the Tasks modal.",
+      "pages": [
+        "tasks"
+      ],
       "title": "Tasks Minimal Association Awareness",
       "value": true,
       "valueType": "bool"
     },
     "ui.tasks_modal_height_pct": {
-      "category": "ui",
+      "category": "tasks",
       "description": "Height percentage of the Tasks modal (50-95).",
+      "pages": [
+        "tasks"
+      ],
       "title": "Tasks Modal Height (%)",
       "value": 86,
       "valueType": "int"
     },
     "ui.tasks_notes_gutter": {
-      "category": "ui",
+      "category": "tasks",
       "description": "Show a subtle note glyph on Tasks list rows when a task has non-empty notes.",
+      "pages": [
+        "tasks"
+      ],
       "title": "Tasks Notes Gutter Indicator",
       "value": true,
       "valueType": "bool"
@@ -56,6 +77,9 @@
     "ui.tasks_running_gradient": {
       "category": "appearance",
       "description": "Animate text of tasks with a running agent pane using a synchronized 40-color column-locked gradient.",
+      "pages": [
+        "tasks"
+      ],
       "title": "Tasks Running-Agent Gradient Animation",
       "value": true,
       "valueType": "bool"

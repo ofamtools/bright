@@ -1,95 +1,221 @@
 {
-  "settings": {
-    "ui.audio_page": {
-      "title": "Audio & Media Control Center Page",
-      "value": true,
-      "valueType": "bool",
-      "category": "display",
-      "description": "Show the Audio & Media Control Center page (Now Playing, output/input devices, volume/mute, and Dictation Bank) in the page picker and page pins. Off: only the palette and its key open it."
-    },
-    "audio.poll_seconds": {
-      "title": "Audio: Refresh Every Seconds",
-      "value": 2,
-      "valueType": "int",
-      "category": "display",
-      "description": "How often the Audio & Media Control Center refreshes Now Playing apps, audio devices, and volume while the page is open."
-    },
-    "audio.volume_step": {
-      "title": "Audio: Volume Step (%)",
-      "value": 5,
-      "valueType": "int",
-      "category": "display",
-      "description": "How many percentage points + / - change output or input volume on the Audio page."
-    },
-    "audio.dictation_backend": {
-      "title": "Dictation: Speech-to-Text Backend",
-      "value": "auto",
-      "valueType": "enum",
-      "options": ["auto", "mlx_whisper", "whisper-cli", "whisper", "elevenlabs", "openai"],
-      "category": "display",
-      "description": "Which speech-to-text backend Phase-1 Dictation uses. auto picks the fastest installed local or API backend."
-    },
-    "audio.dictation_model": {
-      "title": "Dictation: STT Model",
-      "value": "base.en",
-      "valueType": "string",
-      "category": "display",
-      "description": "Model name (e.g. base.en, tiny.en, large-v3-turbo) or full path to a whisper.cpp ggml .bin file."
-    },
-    "audio.dictation_language": {
-      "title": "Dictation: Language Code",
-      "value": "en",
-      "valueType": "string",
-      "category": "display",
-      "description": "ISO-639-1 language hint passed to speech-to-text (e.g. en, ja, es; leave empty for auto-detect)."
-    },
-    "audio.dictation_default_route": {
-      "title": "Dictation: Default Destination",
-      "value": "focused",
-      "valueType": "enum",
-      "options": ["focused", "pane", "bank"],
-      "category": "display",
-      "description": "Default routing destination when opening dictation: focused element, active agent pane, or dictation history bank."
-    },
-    "audio.dictation_prompt": {
-      "title": "Dictation: Vocabulary Hint",
-      "value": "",
-      "valueType": "string",
-      "category": "display",
-      "description": "Optional initial prompt or technical vocabulary words passed to Whisper to improve recognition."
-    },
-    "audio.dictation_max_seconds": {
-      "title": "Dictation: Max Recording Seconds",
-      "value": 120,
-      "valueType": "int",
-      "category": "display",
-      "description": "Maximum duration of a single dictation recording before it stops automatically."
-    }
-  },
   "nouns": [
     {
+      "color": "emerald",
+      "columns": [
+        "title",
+        "status",
+        "route",
+        "device",
+        "backend"
+      ],
+      "description": "Recorded and transcribed voice dictations saved in the Dictation History Bank so they can be inspected, copied, or routed to any focused element or agent pane.",
+      "icon": "♪",
       "kind": "dictation",
       "labelProp": "title",
       "plural": "Dictations",
-      "icon": "♪",
-      "color": "emerald",
-      "description": "Recorded and transcribed voice dictations saved in the Dictation History Bank so they can be inspected, copied, or routed to any focused element or agent pane.",
-      "columns": ["title", "status", "route", "device", "backend"],
       "properties": [
-        {"name": "title", "label": "Title", "type": "string", "description": "Short single-line summary derived from the transcript"},
-        {"name": "transcript", "label": "Transcript", "type": "text", "description": "Full transcribed dictation text"},
-        {"name": "status", "label": "Status", "type": "enum", "options": ["recording", "transcribing", "ready", "routed", "failed"], "default": "ready", "description": "Lifecycle state of the dictation"},
-        {"name": "route", "label": "Route", "type": "enum", "options": ["bank", "focused", "pane"], "default": "bank", "description": "Destination where this dictation was routed"},
-        {"name": "targetLabel", "label": "Routed To", "type": "string", "description": "Human-readable name of the target element or pane"},
-        {"name": "targetPaneId", "label": "Target Pane", "type": "ref", "targetKind": "pane", "description": "Agent pane this dictation was sent to"},
-        {"name": "device", "label": "Input Device", "type": "string", "description": "Microphone device used for capture"},
-        {"name": "backend", "label": "STT Backend", "type": "string", "description": "Speech-to-text backend that produced the transcript"},
-        {"name": "durationSec", "label": "Duration (s)", "type": "int", "description": "Length of the audio recording in seconds"},
-        {"name": "audioPath", "label": "Audio File", "type": "file", "description": "Path to the recorded WAV clip, if retained"},
-        {"name": "taskId", "label": "Task", "type": "ref", "targetKind": "task", "description": "Task active when this dictation was recorded"},
-        {"name": "projectId", "label": "Project", "type": "ref", "targetKind": "project", "description": "Project active when this dictation was recorded"},
-        {"name": "error", "label": "Error", "type": "string", "description": "Last error message if recording or transcription failed"}
+        {
+          "description": "Short single-line summary derived from the transcript",
+          "label": "Title",
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "description": "Full transcribed dictation text",
+          "label": "Transcript",
+          "name": "transcript",
+          "type": "text"
+        },
+        {
+          "default": "ready",
+          "description": "Lifecycle state of the dictation",
+          "label": "Status",
+          "name": "status",
+          "options": [
+            "recording",
+            "transcribing",
+            "ready",
+            "routed",
+            "failed"
+          ],
+          "type": "enum"
+        },
+        {
+          "default": "bank",
+          "description": "Destination where this dictation was routed",
+          "label": "Route",
+          "name": "route",
+          "options": [
+            "bank",
+            "focused",
+            "pane"
+          ],
+          "type": "enum"
+        },
+        {
+          "description": "Human-readable name of the target element or pane",
+          "label": "Routed To",
+          "name": "targetLabel",
+          "type": "string"
+        },
+        {
+          "description": "Agent pane this dictation was sent to",
+          "label": "Target Pane",
+          "name": "targetPaneId",
+          "targetKind": "pane",
+          "type": "ref"
+        },
+        {
+          "description": "Microphone device used for capture",
+          "label": "Input Device",
+          "name": "device",
+          "type": "string"
+        },
+        {
+          "description": "Speech-to-text backend that produced the transcript",
+          "label": "STT Backend",
+          "name": "backend",
+          "type": "string"
+        },
+        {
+          "description": "Length of the audio recording in seconds",
+          "label": "Duration (s)",
+          "name": "durationSec",
+          "type": "int"
+        },
+        {
+          "description": "Path to the recorded WAV clip, if retained",
+          "label": "Audio File",
+          "name": "audioPath",
+          "type": "file"
+        },
+        {
+          "description": "Task active when this dictation was recorded",
+          "label": "Task",
+          "name": "taskId",
+          "targetKind": "task",
+          "type": "ref"
+        },
+        {
+          "description": "Project active when this dictation was recorded",
+          "label": "Project",
+          "name": "projectId",
+          "targetKind": "project",
+          "type": "ref"
+        },
+        {
+          "description": "Last error message if recording or transcription failed",
+          "label": "Error",
+          "name": "error",
+          "type": "string"
+        }
       ]
     }
-  ]
+  ],
+  "settings": {
+    "audio.dictation_backend": {
+      "category": "agents",
+      "description": "Which speech-to-text backend Phase-1 Dictation uses. auto picks the fastest installed local or API backend.",
+      "options": [
+        "auto",
+        "mlx_whisper",
+        "whisper-cli",
+        "whisper",
+        "elevenlabs",
+        "openai"
+      ],
+      "pages": [
+        "audio"
+      ],
+      "title": "Dictation: Speech-to-Text Backend",
+      "value": "auto",
+      "valueType": "enum"
+    },
+    "audio.dictation_default_route": {
+      "category": "agents",
+      "description": "Default routing destination when opening dictation: focused element, active agent pane, or dictation history bank.",
+      "options": [
+        "focused",
+        "pane",
+        "bank"
+      ],
+      "pages": [
+        "audio"
+      ],
+      "title": "Dictation: Default Destination",
+      "value": "focused",
+      "valueType": "enum"
+    },
+    "audio.dictation_language": {
+      "category": "agents",
+      "description": "ISO-639-1 language hint passed to speech-to-text (e.g. en, ja, es; leave empty for auto-detect).",
+      "pages": [
+        "audio"
+      ],
+      "title": "Dictation: Language Code",
+      "value": "en",
+      "valueType": "string"
+    },
+    "audio.dictation_max_seconds": {
+      "category": "agents",
+      "description": "Maximum duration of a single dictation recording before it stops automatically.",
+      "pages": [
+        "audio"
+      ],
+      "title": "Dictation: Max Recording Seconds",
+      "value": 120,
+      "valueType": "int"
+    },
+    "audio.dictation_model": {
+      "category": "agents",
+      "description": "Model name (e.g. base.en, tiny.en, large-v3-turbo) or full path to a whisper.cpp ggml .bin file.",
+      "pages": [
+        "audio"
+      ],
+      "title": "Dictation: STT Model",
+      "value": "base.en",
+      "valueType": "string"
+    },
+    "audio.dictation_prompt": {
+      "category": "agents",
+      "description": "Optional initial prompt or technical vocabulary words passed to Whisper to improve recognition.",
+      "pages": [
+        "audio"
+      ],
+      "title": "Dictation: Vocabulary Hint",
+      "value": "",
+      "valueType": "string"
+    },
+    "audio.poll_seconds": {
+      "category": "agents",
+      "description": "How often the Audio & Media Control Center refreshes Now Playing apps, audio devices, and volume while the page is open.",
+      "pages": [
+        "audio"
+      ],
+      "title": "Audio: Refresh Every Seconds",
+      "value": 2,
+      "valueType": "int"
+    },
+    "audio.volume_step": {
+      "category": "agents",
+      "description": "How many percentage points + / - change output or input volume on the Audio page.",
+      "pages": [
+        "audio"
+      ],
+      "title": "Audio: Volume Step (%)",
+      "value": 5,
+      "valueType": "int"
+    },
+    "ui.audio_page": {
+      "category": "navigation",
+      "description": "Show the Audio & Media Control Center page (Now Playing, output/input devices, volume/mute, and Dictation Bank) in the page picker and page pins. Off: only the palette and its key open it.",
+      "pages": [
+        "audio"
+      ],
+      "title": "Audio & Media Control Center Page",
+      "value": true,
+      "valueType": "bool"
+    }
+  }
 }

@@ -48,7 +48,7 @@ func TestSeedNounSchemaAndWave4CSettings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get setting ui.tag_filter_active_only: %v", err)
 	}
-	if !tagSetting.BoolProp("value") || tagSetting.StringProp("valueType") != "bool" || tagSetting.StringProp("category") != "ui" {
+	if !tagSetting.BoolProp("value") || tagSetting.StringProp("valueType") != "bool" || tagSetting.StringProp("category") != "tasks" {
 		t.Errorf("ui.tag_filter_active_only unexpected props: %#v", tagSetting.Props)
 	}
 

@@ -1,29 +1,7 @@
 {
-  "settings": {
-    "signals.screen_questions": {
-      "category": "signals",
-      "description": "Off: only real questions are saved, those an agent asks with a tool or a hook. On: lines on a terminal that look like questions are saved too, under Read off the screen on the Decisions page. What was collected before stays there.",
-      "title": "Collect Questions From the Screen",
-      "value": false,
-      "valueType": "bool"
-    },
-    "ui.decisions_page": {
-      "category": "display",
-      "description": "What agents ask you is on the Decisions page (8), what you asked is on the My questions page (g Q). Off: both are on the one Questions page (8), as before.",
-      "title": "Decisions and My Questions Pages",
-      "value": true,
-      "valueType": "bool"
-    }
-  },
   "nouns": [
     {
-      "labelProp": "title",
-      "kind": "decision",
-      "plural": "Decisions",
-      "icon": "?",
       "color": "amber",
-      "description": "What an agent wants you to decide: a short explanation, the options, and the one it suggests.",
-      "minorMode": "minor.decision",
       "columns": [
         "title",
         "status",
@@ -31,92 +9,98 @@
         "taskId",
         "paneId"
       ],
+      "description": "What an agent wants you to decide: a short explanation, the options, and the one it suggests.",
+      "icon": "?",
+      "kind": "decision",
+      "labelProp": "title",
+      "minorMode": "minor.decision",
+      "plural": "Decisions",
       "properties": [
         {
           "name": "title",
           "type": "string"
         },
         {
-          "name": "details",
           "label": "Explanation",
+          "name": "details",
           "type": "text"
         },
         {
-          "name": "choices",
           "label": "Options",
+          "name": "choices",
           "type": "json"
         },
         {
-          "name": "recommended",
           "label": "Suggested",
+          "name": "recommended",
           "type": "string"
         },
         {
-          "name": "several",
+          "default": false,
           "label": "More Than One May Be Picked",
-          "type": "bool",
-          "default": false
+          "name": "several",
+          "type": "bool"
         },
         {
+          "default": "open",
           "name": "status",
-          "type": "enum",
           "options": [
             "open",
             "answered",
             "dismissed"
           ],
-          "default": "open"
+          "type": "enum"
         },
         {
           "name": "answer",
           "type": "text"
         },
         {
-          "name": "picked",
           "label": "Picked Options",
+          "name": "picked",
           "type": "json"
         },
         {
-          "name": "notes",
           "label": "Your Notes",
+          "name": "notes",
           "type": "text"
         },
         {
           "name": "paneId",
-          "type": "ref",
-          "targetKind": "pane"
+          "targetKind": "pane",
+          "type": "ref"
         },
         {
           "name": "taskId",
-          "type": "ref",
-          "targetKind": "task"
+          "targetKind": "task",
+          "type": "ref"
         },
         {
           "name": "laneId",
-          "type": "ref",
-          "targetKind": "lane"
+          "targetKind": "lane",
+          "type": "ref"
         },
         {
           "name": "projectId",
-          "type": "ref",
-          "targetKind": "project"
+          "targetKind": "project",
+          "type": "ref"
         },
         {
           "name": "runId",
-          "type": "ref",
-          "targetKind": "run"
+          "targetKind": "run",
+          "type": "ref"
         },
         {
-          "name": "queueEntryId",
+          "description": "What waits in a queue until this is decided",
           "label": "Waits in the Queue",
-          "type": "ref",
+          "name": "queueEntryId",
           "targetKind": "queue_entry",
-          "description": "What waits in a queue until this is decided"
+          "type": "ref"
         },
         {
           "name": "worktreeId",
-          "type": "ref",
-          "targetKind": "worktree"
+          "targetKind": "worktree",
+          "type": "ref"
         },
         {
           "name": "groupId",
@@ -155,14 +139,14 @@
           "type": "string"
         },
         {
+          "default": false,
           "name": "required",
-          "type": "bool",
-          "default": false
+          "type": "bool"
         },
         {
+          "default": false,
           "name": "unread",
-          "type": "bool",
-          "default": false
+          "type": "bool"
         },
         {
           "name": "batchSubmittedAt",
@@ -177,35 +161,35 @@
           "type": "string"
         },
         {
-          "name": "wants",
+          "description": "What an agent wants to do with a program or a place on the disk: stop, kill, free or trim, or allow or revoke the commands of a tool",
           "label": "Wants To",
-          "type": "string",
-          "description": "What an agent wants to do with a program or a place on the disk: stop, kill, free or trim, or allow or revoke the commands of a tool"
-        },
-        {
-          "name": "programId",
-          "label": "Program Number",
-          "type": "int"
-        },
-        {
-          "name": "programStarted",
-          "label": "Program Started",
-          "type": "datetime"
-        },
-        {
-          "name": "placeId",
-          "label": "Place on the Disk",
+          "name": "wants",
           "type": "string"
         },
         {
-          "name": "starred",
-          "type": "bool",
-          "default": false
+          "label": "Program Number",
+          "name": "programId",
+          "type": "int"
         },
         {
+          "label": "Program Started",
+          "name": "programStarted",
+          "type": "datetime"
+        },
+        {
+          "label": "Place on the Disk",
+          "name": "placeId",
+          "type": "string"
+        },
+        {
+          "default": false,
+          "name": "starred",
+          "type": "bool"
+        },
+        {
+          "default": false,
           "name": "pinned",
-          "type": "bool",
-          "default": false
+          "type": "bool"
         },
         {
           "name": "tags",
@@ -213,5 +197,24 @@
         }
       ]
     }
-  ]
+  ],
+  "settings": {
+    "signals.screen_questions": {
+      "category": "automation",
+      "description": "Off: only real questions are saved, those an agent asks with a tool or a hook. On: lines on a terminal that look like questions are saved too, under Read off the screen on the Decisions page. What was collected before stays there.",
+      "title": "Collect Questions From the Screen",
+      "value": false,
+      "valueType": "bool"
+    },
+    "ui.decisions_page": {
+      "category": "navigation",
+      "description": "What agents ask you is on the Decisions page (8), what you asked is on the My questions page (g Q). Off: both are on the one Questions page (8), as before.",
+      "pages": [
+        "questions"
+      ],
+      "title": "Decisions and My Questions Pages",
+      "value": true,
+      "valueType": "bool"
+    }
+  }
 }

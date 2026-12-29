@@ -1,13 +1,4 @@
 {
-  "settings": {
-    "ui.enter_opens_home": {
-      "category": "display",
-      "description": "Enter on a record goes to the page its noun names in opensOn (a task to Tasks, a setting to Config, a worktree to Worktrees) and puts the focus on it there. g o still opens the record as itself. Off: only panes, turns, questions and tasks have a page, as before.",
-      "title": "Enter Opens a Record Where You Work on It",
-      "value": true,
-      "valueType": "bool"
-    }
-  },
   "fields": {
     "noun": [
       {
@@ -57,5 +48,14 @@
         "type": "enum"
       }
     ]
+  },
+  "settings": {
+    "ui.enter_opens_home": {
+      "category": "navigation",
+      "description": "Enter on a record goes to the page its noun names in opensOn (a task to Tasks, a setting to Config, a worktree to Worktrees) and puts the focus on it there. g o still opens the record as itself. Off: only panes, turns, questions and tasks have a page, as before.",
+      "title": "Enter Opens a Record Where You Work on It",
+      "value": true,
+      "valueType": "bool"
+    }
   }
 }

@@ -1,195 +1,4 @@
 {
-  "settings": {
-    "ui.checklist_modal_auto_insert": {
-      "category": "ui",
-      "description": "Start typing immediately in insert mode when opening a new quick checklist modal.",
-      "title": "Checklist Modal Auto-Insert",
-      "value": true,
-      "valueType": "bool"
-    },
-    "ui.checklists_done_bottom": {
-      "category": "ui",
-      "description": "Group fully completed root checklist trees into a separated Done section at the bottom.",
-      "title": "Checklists Completed Section at Bottom",
-      "value": true,
-      "valueType": "bool"
-    },
-    "ui.checklists_gutter_styling": {
-      "category": "ui",
-      "description": "Show a semantic left-gutter state bar on unfocused checklist items.",
-      "title": "Checklists Left-Gutter Status Bar",
-      "value": true,
-      "valueType": "bool"
-    },
-    "ui.checklists_keep_spacers": {
-      "category": "ui",
-      "description": "Keep blank spacer rows created with Enter in the Checklists tree while trimming trailing blank rows on Escape.",
-      "title": "Keep Checklists Blank Spacers",
-      "value": true,
-      "valueType": "bool"
-    },
-    "ui.checklists_root_spacing": {
-      "category": "layout",
-      "description": "Add a blank breathing row above non-first root items on the Checklists tree.",
-      "title": "Checklists Root Group Spacing",
-      "value": true,
-      "valueType": "bool"
-    },
-    "ui.checklists_split": {
-      "category": "layout",
-      "description": "Show checklist selector beside items on the Checklists page.",
-      "title": "Checklists Split Sidebar",
-      "value": true,
-      "valueType": "bool"
-    },
-    "ui.checklists_sticky_ancestors": {
-      "category": "ui",
-      "description": "Pin scrolled-off ancestor checklist items at the top of the viewport.",
-      "title": "Checklists Sticky Ancestor Headers",
-      "value": true,
-      "valueType": "bool"
-    },
-    "ui.checklists_tree_folding": {
-      "category": "ui",
-      "description": "Enable collapsing and expanding nested checklist item subtrees (z a/c/o/M/R).",
-      "title": "Checklists Tree Folding",
-      "value": true,
-      "valueType": "bool"
-    }
-  },
-  "nouns": [
-    {
-      "labelProp": "title",
-      "kind": "checklist",
-      "plural": "Checklists",
-      "icon": "☑",
-      "color": "emerald",
-      "description": "Custom named (or unnamed) editable checklists with per-list custom item states.",
-      "minorMode": "minor.checklist",
-      "columns": [
-        "title",
-        "states",
-        "projectId",
-        "taskId",
-        "starred"
-      ],
-      "properties": [
-        {
-          "name": "title",
-          "type": "string",
-          "description": "Optional checklist name (blank displays as Untitled checklist)"
-        },
-        {
-          "name": "states",
-          "type": "json",
-          "default": [
-            "open",
-            "done"
-          ],
-          "description": "Ordered list of custom state names defined per checklist"
-        },
-        {
-          "name": "description",
-          "type": "text"
-        },
-        {
-          "name": "projectId",
-          "type": "ref",
-          "targetKind": "project"
-        },
-        {
-          "name": "taskId",
-          "type": "ref",
-          "targetKind": "task"
-        },
-        {
-          "name": "paneId",
-          "type": "ref",
-          "targetKind": "pane"
-        },
-        {
-          "name": "starred",
-          "type": "bool",
-          "default": false
-        },
-        {
-          "name": "tags",
-          "type": "tags"
-        },
-        {
-          "name": "order",
-          "type": "int",
-          "default": 0
-        }
-      ]
-    },
-    {
-      "labelProp": "title",
-      "kind": "checklist_item",
-      "plural": "Checklist Items",
-      "icon": "☐",
-      "color": "cyan",
-      "description": "Hierarchical editable items inside a checklist, cycling through that checklist's custom states.",
-      "minorMode": "minor.checklist_item",
-      "parentProp": "parentId",
-      "columns": [
-        "title",
-        "state",
-        "checklistId",
-        "level",
-        "starred"
-      ],
-      "properties": [
-        {
-          "name": "title",
-          "type": "string"
-        },
-        {
-          "name": "body",
-          "type": "text"
-        },
-        {
-          "name": "checklistId",
-          "type": "ref",
-          "targetKind": "checklist"
-        },
-        {
-          "name": "projectId",
-          "type": "ref",
-          "targetKind": "project"
-        },
-        {
-          "name": "parentId",
-          "type": "ref",
-          "targetKind": "checklist_item"
-        },
-        {
-          "name": "level",
-          "type": "int",
-          "default": 1
-        },
-        {
-          "name": "order",
-          "type": "int",
-          "default": 0
-        },
-        {
-          "name": "state",
-          "type": "string",
-          "default": "open"
-        },
-        {
-          "name": "starred",
-          "type": "bool",
-          "default": false
-        },
-        {
-          "name": "tags",
-          "type": "tags"
-        }
-      ]
-    }
-  ],
   "modes": {
     "minor.checklist": {
       "description": "Contextual controls for custom checklists: rename, customize per-list states, and manage items.",
@@ -204,6 +13,221 @@
       "priority": 60,
       "targetKind": "checklist_item",
       "title": "Checklist Item Mode"
+    }
+  },
+  "nouns": [
+    {
+      "color": "emerald",
+      "columns": [
+        "title",
+        "states",
+        "projectId",
+        "taskId",
+        "starred"
+      ],
+      "description": "Custom named (or unnamed) editable checklists with per-list custom item states.",
+      "icon": "☑",
+      "kind": "checklist",
+      "labelProp": "title",
+      "minorMode": "minor.checklist",
+      "plural": "Checklists",
+      "properties": [
+        {
+          "description": "Optional checklist name (blank displays as Untitled checklist)",
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "default": [
+            "open",
+            "done"
+          ],
+          "description": "Ordered list of custom state names defined per checklist",
+          "name": "states",
+          "type": "json"
+        },
+        {
+          "name": "description",
+          "type": "text"
+        },
+        {
+          "name": "projectId",
+          "targetKind": "project",
+          "type": "ref"
+        },
+        {
+          "name": "taskId",
+          "targetKind": "task",
+          "type": "ref"
+        },
+        {
+          "name": "paneId",
+          "targetKind": "pane",
+          "type": "ref"
+        },
+        {
+          "default": false,
+          "name": "starred",
+          "type": "bool"
+        },
+        {
+          "name": "tags",
+          "type": "tags"
+        },
+        {
+          "default": 0,
+          "name": "order",
+          "type": "int"
+        }
+      ]
+    },
+    {
+      "color": "cyan",
+      "columns": [
+        "title",
+        "state",
+        "checklistId",
+        "level",
+        "starred"
+      ],
+      "description": "Hierarchical editable items inside a checklist, cycling through that checklist's custom states.",
+      "icon": "☐",
+      "kind": "checklist_item",
+      "labelProp": "title",
+      "minorMode": "minor.checklist_item",
+      "parentProp": "parentId",
+      "plural": "Checklist Items",
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "body",
+          "type": "text"
+        },
+        {
+          "name": "checklistId",
+          "targetKind": "checklist",
+          "type": "ref"
+        },
+        {
+          "name": "projectId",
+          "targetKind": "project",
+          "type": "ref"
+        },
+        {
+          "name": "parentId",
+          "targetKind": "checklist_item",
+          "type": "ref"
+        },
+        {
+          "default": 1,
+          "name": "level",
+          "type": "int"
+        },
+        {
+          "default": 0,
+          "name": "order",
+          "type": "int"
+        },
+        {
+          "default": "open",
+          "name": "state",
+          "type": "string"
+        },
+        {
+          "default": false,
+          "name": "starred",
+          "type": "bool"
+        },
+        {
+          "name": "tags",
+          "type": "tags"
+        }
+      ]
+    }
+  ],
+  "settings": {
+    "ui.checklist_modal_auto_insert": {
+      "category": "tasks",
+      "description": "Start typing immediately in insert mode when opening a new quick checklist modal.",
+      "pages": [
+        "checklists"
+      ],
+      "title": "Checklist Modal Auto-Insert",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.checklists_done_bottom": {
+      "category": "tasks",
+      "description": "Group fully completed root checklist trees into a separated Done section at the bottom.",
+      "pages": [
+        "checklists"
+      ],
+      "title": "Checklists Completed Section at Bottom",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.checklists_gutter_styling": {
+      "category": "appearance",
+      "description": "Show a semantic left-gutter state bar on unfocused checklist items.",
+      "pages": [
+        "checklists"
+      ],
+      "title": "Checklists Left-Gutter Status Bar",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.checklists_keep_spacers": {
+      "category": "tasks",
+      "description": "Keep blank spacer rows created with Enter in the Checklists tree while trimming trailing blank rows on Escape.",
+      "pages": [
+        "checklists"
+      ],
+      "title": "Keep Checklists Blank Spacers",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.checklists_root_spacing": {
+      "category": "tasks",
+      "description": "Add a blank breathing row above non-first root items on the Checklists tree.",
+      "pages": [
+        "checklists"
+      ],
+      "title": "Checklists Root Group Spacing",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.checklists_split": {
+      "category": "tasks",
+      "description": "Show checklist selector beside items on the Checklists page.",
+      "pages": [
+        "checklists"
+      ],
+      "title": "Checklists Split Sidebar",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.checklists_sticky_ancestors": {
+      "category": "tasks",
+      "description": "Pin scrolled-off ancestor checklist items at the top of the viewport.",
+      "pages": [
+        "checklists"
+      ],
+      "title": "Checklists Sticky Ancestor Headers",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.checklists_tree_folding": {
+      "category": "tasks",
+      "description": "Enable collapsing and expanding nested checklist item subtrees (z a/c/o/M/R).",
+      "pages": [
+        "checklists"
+      ],
+      "title": "Checklists Tree Folding",
+      "value": true,
+      "valueType": "bool"
     }
   }
 }

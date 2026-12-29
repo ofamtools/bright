@@ -1,27 +1,4 @@
 {
-  "settings": {
-    "helpers.keep_text_days": {
-      "category": "agents",
-      "description": "How long Bright keeps the full question and answer of its own AI calls. After that only who, when, model, tokens and result stay. 0 keeps no texts. The text of a message that was checked is never kept.",
-      "title": "Helpers: Keep Texts for Days",
-      "value": 30,
-      "valueType": "int"
-    },
-    "helpers.programs": {
-      "category": "agents",
-      "description": "Which program a helper asks when its own setting says auto: the first that is installed, can do it and is not off limits. One that has the model of the setting comes first. Empty: the usual order.",
-      "title": "Helpers: Order of Programs",
-      "value": "claude,gemini,antigravity,omp",
-      "valueType": "string"
-    },
-    "ui.helpers_page": {
-      "category": "display",
-      "description": "Show the Helpers page (every AI call that Bright makes by itself) in the page picker, the page pins and the tabs. Off: only the palette opens it.",
-      "title": "Helpers Page",
-      "value": true,
-      "valueType": "bool"
-    }
-  },
   "fields": {
     "harness": [
       {
@@ -43,5 +20,28 @@
         "type": "string"
       }
     ]
+  },
+  "settings": {
+    "helpers.keep_text_days": {
+      "category": "agents",
+      "description": "How long Bright keeps the full question and answer of its own AI calls. After that only who, when, model, tokens and result stay. 0 keeps no texts. The text of a message that was checked is never kept.",
+      "title": "Helpers: Keep Texts for Days",
+      "value": 30,
+      "valueType": "int"
+    },
+    "helpers.programs": {
+      "category": "agents",
+      "description": "Which program a helper asks when its own setting says auto: the first that is installed, can do it and is not off limits. One that has the model of the setting comes first. Empty: the usual order.",
+      "title": "Helpers: Order of Programs",
+      "value": "claude,gemini,antigravity,omp",
+      "valueType": "string"
+    },
+    "ui.helpers_page": {
+      "category": "navigation",
+      "description": "Show the Helpers page (every AI call that Bright makes by itself) in the page picker, the page pins and the tabs. Off: only the palette opens it.",
+      "title": "Helpers Page",
+      "value": true,
+      "valueType": "bool"
+    }
   }
 }

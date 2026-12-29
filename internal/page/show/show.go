@@ -66,6 +66,7 @@ type Page struct {
 	loadedDepth        int
 	loadedNounDefault  bool
 	loadedActionBadges bool
+	loadedCompactProps bool
 	loadedFilter       string
 	loadedDirty        int64
 	loaded             bool
@@ -308,6 +309,10 @@ func (p *Page) schemasFor(s page.Snapshot, cache bool) ([]domain.NounSchema, map
 	return all, byKind
 }
 
+func (p *Page) compactProps(s page.Snapshot) bool {
+	return s.Flag("ui.show_hide_empty_props", false)
+}
+
 func (p *Page) fresh(s page.Snapshot) bool {
 	return p.loaded &&
 		p.loadedRef == p.ref &&
@@ -315,6 +320,7 @@ func (p *Page) fresh(s page.Snapshot) bool {
 		p.loadedDepth == p.depth(s) &&
 		p.loadedNounDefault == p.nounDefaultEnabled(s) &&
 		p.loadedActionBadges == s.Flag(actionbar.SettingActionBadges, true) &&
+		p.loadedCompactProps == p.compactProps(s) &&
 		p.loadedFilter == p.filter(s) &&
 		p.loadedDirty == dirtyIn(s, p.ref).Stamp
 }
@@ -325,16 +331,19 @@ func (p *Page) refresh(s page.Snapshot) {
 	if p.ref.Kind == "" || p.ref.ID == "" || p.fresh(s) {
 		return
 	}
-	ep, d, nd := s.Epoch(), p.depth(s), p.nounDefaultEnabled(s)
+	ep, d, nd, cp := s.Epoch(), p.depth(s), p.nounDefaultEnabled(s), p.compactProps(s)
 	schemas, byKind := p.schemasFor(s, true)
 	files, same := len(filesOf(p.bound)), p.loaded && p.loadedRef == p.ref
 	p.graph, p.bound, p.crumb, p.resolvedSource = p.bindWith(s, schemas, byKind)
+	if cp {
+		p.bound = p.bound.WithoutEmptyProperties()
+	}
 	p.bound, p.crumb, p.kept = p.filtered(p.bound, p.crumb, s)
 	p.loadedFilter, p.loadedDirty = p.filter(s), dirtyIn(s, p.ref).Stamp
 	if at := p.cursor.At(p.bound.Len()); same && at >= files && at > 0 {
 		p.cursor.Select(at+len(filesOf(p.bound))-files, p.bound.Len()) // the files are above it
 	}
-	p.loadedRef, p.loadedEpoch, p.loadedDepth, p.loadedNounDefault, p.loadedActionBadges, p.loaded = p.ref, ep, d, nd, s.Flag(actionbar.SettingActionBadges, true), true
+	p.loadedRef, p.loadedEpoch, p.loadedDepth, p.loadedNounDefault, p.loadedActionBadges, p.loadedCompactProps, p.loaded = p.ref, ep, d, nd, s.Flag(actionbar.SettingActionBadges, true), cp, true
 }
 
 // current is what refresh would keep, without keeping it.
@@ -352,6 +361,9 @@ func (p *Page) currentWithSource(s page.Snapshot) (page.Graph, view.Bound, strin
 	}
 	schemas, byKind := p.schemasFor(s, false)
 	g, b, crumb, source := p.bindWith(s, schemas, byKind)
+	if p.compactProps(s) {
+		b = b.WithoutEmptyProperties()
+	}
 	b, crumb, _ = p.filtered(b, crumb, s)
 	return g, b, crumb, source
 }

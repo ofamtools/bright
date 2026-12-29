@@ -1,173 +1,4 @@
 {
-  "settings": {
-    "system.keep_paths": {
-      "category": "display",
-      "description": "Nothing in these folders is ever offered to be freed, also not through a link. Separated by commas. When it is empty or has something that is no folder, Bright frees nothing at all. /Volumes/yaba is always kept.",
-      "title": "System: Folders to Keep",
-      "value": "/Volumes/yaba",
-      "valueType": "string"
-    },
-    "system.leftover_minutes": {
-      "category": "display",
-      "description": "A program whose parent is gone is a safe leftover only when it is older than this, seems to do nothing and has nothing open to others.",
-      "title": "System: Leftover After Minutes",
-      "value": 60,
-      "valueType": "int"
-    },
-    "system.leftover_paths": {
-      "category": "display",
-      "description": "A program that was started from one of these folders and whose parent is gone is a leftover. Separated by commas.",
-      "title": "System: Folders for Temporary Work",
-      "value": "/tmp,/var/tmp,$TMPDIR,~/.claude/jobs",
-      "valueType": "string"
-    },
-    "system.measure_seconds": {
-      "category": "display",
-      "description": "How often the meters at the bottom and the System page measure. The meters measure while they are shown, the programs only while the page is open.",
-      "title": "System: Measure Every Seconds",
-      "value": 3,
-      "valueType": "int"
-    },
-    "system.quiet_minutes": {
-      "category": "display",
-      "description": "A place on the disk that was used more recently than this is careful, not safe.",
-      "title": "System: Quiet for Minutes",
-      "value": 10,
-      "valueType": "int"
-    },
-    "system.stop_wait_seconds": {
-      "category": "display",
-      "description": "How long a program has to end after it was asked, before Bright offers to end it by force.",
-      "title": "System: Wait Seconds for a Stop",
-      "value": 8,
-      "valueType": "int"
-    },
-    "system.system_paths": {
-      "category": "display",
-      "description": "Programs from these folders are a part of the system and are never offered to be stopped. Separated by commas.",
-      "title": "System: Folders of the System",
-      "value": "/System/Library,/usr/libexec,/usr/sbin,/sbin,/Library/Apple,/usr/lib/systemd,/lib/systemd",
-      "valueType": "string"
-    },
-    "system.waiting_programs": {
-      "category": "display",
-      "description": "A leftover with one of these is careful, never safe: a shell or a script can do nothing and still wait for something. Separated by commas.",
-      "title": "System: Programs That Wait on Purpose",
-      "value": "sh,bash,zsh,dash,ksh,fish,csh,tcsh,sleep,tail,caffeinate,watch,node,bun,deno,python,ruby,perl,osascript,screen,tmux,ssh,nc",
-      "valueType": "string"
-    },
-    "ui.system_page": {
-      "category": "display",
-      "description": "Show the System page (what uses the processor, the memory and the disk, and what is safe to stop or free) in the page picker and the page pins, and open it with a click on the meters at the bottom. Off: only the palette and its key open it.",
-      "title": "System Page",
-      "value": true,
-      "valueType": "bool"
-    }
-  },
-  "nouns": [
-    {
-      "labelProp": "title",
-      "kind": "system_source",
-      "plural": "System Sources",
-      "icon": "▤",
-      "color": "sky",
-      "description": "Tools that add rows to the System page. A command is a list of words; {id} in it is the ID of the row. Bright runs it without a shell.",
-      "columns": [
-        "title",
-        "part",
-        "enabled",
-        "list",
-        "everyMinutes"
-      ],
-      "properties": [
-        {
-          "name": "title",
-          "type": "string"
-        },
-        {
-          "name": "part",
-          "type": "enum",
-          "options": [
-            "cpu",
-            "memory",
-            "disk"
-          ],
-          "default": "disk",
-          "description": "Where its rows go"
-        },
-        {
-          "name": "enabled",
-          "type": "bool",
-          "default": true
-        },
-        {
-          "name": "list",
-          "type": "json",
-          "description": "Answers JSON with every row"
-        },
-        {
-          "name": "one",
-          "type": "json",
-          "description": "Answers JSON with one row, measured now. Without it nothing can be freed"
-        },
-        {
-          "name": "rowsAt",
-          "label": "Rows At",
-          "type": "string",
-          "description": "Where the rows are in the answer of list: names with dots between them, [] for each item"
-        },
-        {
-          "name": "fields",
-          "type": "json",
-          "description": "Where each fact is in a row: id, name, purpose, paths, bytes, cpu, used, rebuildable (true or false), advice (delete means that it can go), rebuild, note, trims. a|b takes the first that is there, [state=present] only the items that say so"
-        },
-        {
-          "name": "free",
-          "type": "json",
-          "description": "Clears a row"
-        },
-        {
-          "name": "plan",
-          "type": "json",
-          "description": "Says what trim would remove, and removes nothing"
-        },
-        {
-          "name": "planFields",
-          "label": "Plan Fields",
-          "type": "json",
-          "description": "Where paths and bytes are in the answer of plan"
-        },
-        {
-          "name": "trim",
-          "type": "json",
-          "description": "Removes only what is too old"
-        },
-        {
-          "name": "busy",
-          "type": "json",
-          "description": "By row: programs, separated by commas. While one runs, the row is in use and careful"
-        },
-        {
-          "name": "careIf",
-          "label": "Careful If Note Says",
-          "type": "string",
-          "description": "A row is careful while its note has this word, such as first in: quit the browser first"
-        },
-        {
-          "name": "everyMinutes",
-          "label": "Every Minutes",
-          "type": "int",
-          "default": 10
-        },
-        {
-          "name": "timeoutSeconds",
-          "label": "Time Limit in Seconds",
-          "type": "int",
-          "default": 120
-        }
-      ]
-    }
-  ],
   "ensureRecords": {
     "system_source": {
       "o-df": {
@@ -238,6 +69,202 @@
           "--yes"
         ]
       }
+    }
+  },
+  "nouns": [
+    {
+      "color": "sky",
+      "columns": [
+        "title",
+        "part",
+        "enabled",
+        "list",
+        "everyMinutes"
+      ],
+      "description": "Tools that add rows to the System page. A command is a list of words; {id} in it is the ID of the row. Bright runs it without a shell.",
+      "icon": "▤",
+      "kind": "system_source",
+      "labelProp": "title",
+      "plural": "System Sources",
+      "properties": [
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "default": "disk",
+          "description": "Where its rows go",
+          "name": "part",
+          "options": [
+            "cpu",
+            "memory",
+            "disk"
+          ],
+          "type": "enum"
+        },
+        {
+          "default": true,
+          "name": "enabled",
+          "type": "bool"
+        },
+        {
+          "description": "Answers JSON with every row",
+          "name": "list",
+          "type": "json"
+        },
+        {
+          "description": "Answers JSON with one row, measured now. Without it nothing can be freed",
+          "name": "one",
+          "type": "json"
+        },
+        {
+          "description": "Where the rows are in the answer of list: names with dots between them, [] for each item",
+          "label": "Rows At",
+          "name": "rowsAt",
+          "type": "string"
+        },
+        {
+          "description": "Where each fact is in a row: id, name, purpose, paths, bytes, cpu, used, rebuildable (true or false), advice (delete means that it can go), rebuild, note, trims. a|b takes the first that is there, [state=present] only the items that say so",
+          "name": "fields",
+          "type": "json"
+        },
+        {
+          "description": "Clears a row",
+          "name": "free",
+          "type": "json"
+        },
+        {
+          "description": "Says what trim would remove, and removes nothing",
+          "name": "plan",
+          "type": "json"
+        },
+        {
+          "description": "Where paths and bytes are in the answer of plan",
+          "label": "Plan Fields",
+          "name": "planFields",
+          "type": "json"
+        },
+        {
+          "description": "Removes only what is too old",
+          "name": "trim",
+          "type": "json"
+        },
+        {
+          "description": "By row: programs, separated by commas. While one runs, the row is in use and careful",
+          "name": "busy",
+          "type": "json"
+        },
+        {
+          "description": "A row is careful while its note has this word, such as first in: quit the browser first",
+          "label": "Careful If Note Says",
+          "name": "careIf",
+          "type": "string"
+        },
+        {
+          "default": 10,
+          "label": "Every Minutes",
+          "name": "everyMinutes",
+          "type": "int"
+        },
+        {
+          "default": 120,
+          "label": "Time Limit in Seconds",
+          "name": "timeoutSeconds",
+          "type": "int"
+        }
+      ]
+    }
+  ],
+  "settings": {
+    "system.keep_paths": {
+      "category": "system",
+      "description": "Nothing in these folders is ever offered to be freed, also not through a link. Separated by commas. When it is empty or has something that is no folder, Bright frees nothing at all. /Volumes/yaba is always kept.",
+      "pages": [
+        "system"
+      ],
+      "title": "System: Folders to Keep",
+      "value": "/Volumes/yaba",
+      "valueType": "string"
+    },
+    "system.leftover_minutes": {
+      "category": "system",
+      "description": "A program whose parent is gone is a safe leftover only when it is older than this, seems to do nothing and has nothing open to others.",
+      "pages": [
+        "system"
+      ],
+      "title": "System: Leftover After Minutes",
+      "value": 60,
+      "valueType": "int"
+    },
+    "system.leftover_paths": {
+      "category": "system",
+      "description": "A program that was started from one of these folders and whose parent is gone is a leftover. Separated by commas.",
+      "pages": [
+        "system"
+      ],
+      "title": "System: Folders for Temporary Work",
+      "value": "/tmp,/var/tmp,$TMPDIR,~/.claude/jobs",
+      "valueType": "string"
+    },
+    "system.measure_seconds": {
+      "category": "system",
+      "description": "How often the meters at the bottom and the System page measure. The meters measure while they are shown, the programs only while the page is open.",
+      "pages": [
+        "system"
+      ],
+      "title": "System: Measure Every Seconds",
+      "value": 3,
+      "valueType": "int"
+    },
+    "system.quiet_minutes": {
+      "category": "system",
+      "description": "A place on the disk that was used more recently than this is careful, not safe.",
+      "pages": [
+        "system"
+      ],
+      "title": "System: Quiet for Minutes",
+      "value": 10,
+      "valueType": "int"
+    },
+    "system.stop_wait_seconds": {
+      "category": "system",
+      "description": "How long a program has to end after it was asked, before Bright offers to end it by force.",
+      "pages": [
+        "system"
+      ],
+      "title": "System: Wait Seconds for a Stop",
+      "value": 8,
+      "valueType": "int"
+    },
+    "system.system_paths": {
+      "category": "system",
+      "description": "Programs from these folders are a part of the system and are never offered to be stopped. Separated by commas.",
+      "pages": [
+        "system"
+      ],
+      "title": "System: Folders of the System",
+      "value": "/System/Library,/usr/libexec,/usr/sbin,/sbin,/Library/Apple,/usr/lib/systemd,/lib/systemd",
+      "valueType": "string"
+    },
+    "system.waiting_programs": {
+      "category": "system",
+      "description": "A leftover with one of these is careful, never safe: a shell or a script can do nothing and still wait for something. Separated by commas.",
+      "pages": [
+        "system"
+      ],
+      "title": "System: Programs That Wait on Purpose",
+      "value": "sh,bash,zsh,dash,ksh,fish,csh,tcsh,sleep,tail,caffeinate,watch,node,bun,deno,python,ruby,perl,osascript,screen,tmux,ssh,nc",
+      "valueType": "string"
+    },
+    "ui.system_page": {
+      "category": "navigation",
+      "description": "Show the System page (what uses the processor, the memory and the disk, and what is safe to stop or free) in the page picker and the page pins, and open it with a click on the meters at the bottom. Off: only the palette and its key open it.",
+      "pages": [
+        "system"
+      ],
+      "title": "System Page",
+      "value": true,
+      "valueType": "bool"
     }
   }
 }

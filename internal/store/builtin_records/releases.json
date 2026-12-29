@@ -1,111 +1,313 @@
 {
-  "settings": {
-    "daemon.wait_for_release": {
-      "title": "Update: Wait for a Release",
-      "value": true,
-      "valueType": "bool",
-      "category": "behavior",
-      "description": "While a release runs, an update (g U or bright daemon upgrade) loads the window at once, and Bright's background program follows right after the release, before the next one begins. Nothing else holds it up. Off: it restarts at once, and the release is cut off."
-    },
-    "daemon.update_pipeline": {
-      "title": "Update: Pipeline After a Release",
-      "value": "update-what-runs",
-      "valueType": "ref",
-      "targetKind": "pipeline",
-      "category": "behavior",
-      "description": "The pipeline that updates Bright's background program. An update that waits for a release starts it, and its run waits on the Pipelines page."
-    },
-    "releases.record": {
-      "title": "Releases: Keep a Record of Each",
-      "value": true,
-      "valueType": "bool",
-      "category": "git",
-      "description": "Bright writes down each version of a repo that has a queue: which branches were in it, each try, what did not go out and why. Old versions are taken over from the tags. Off: nothing new is written, and what is there stays."
-    },
-    "ui.releases_page": {
-      "title": "Releases: Tab beside Pipelines",
-      "value": true,
-      "valueType": "bool",
-      "category": "pipelines",
-      "description": "Show the tab Releases (each version with what it brought, how far the next one is, and what is not out yet and why) beside Pipelines, in the page picker and in the page pins. Off: only the palette and its key open it."
-    },
-    "ui.release_on_records": {
-      "title": "Records: Say Which Release",
-      "value": true,
-      "valueType": "bool",
-      "category": "ui",
-      "description": "The page of a task, lane, pane, worktree or entry of a queue says in which release its work went out, or why it is not out yet, with the tries before. Enter goes to that release. Lists of lanes and subtasks say it in a few words. Records for which no branch was handed in say nothing. Off: none of them says it."
-    },
-    "ui.pipelines_group_releases": {
-      "title": "Pipelines: One Row for Each Release",
-      "value": true,
-      "valueType": "bool",
-      "category": "pipelines",
-      "description": "On the Pipelines page all runs for the same version are one row, with what it brought: making its branches ready, each try, the install and the update. A run that goes on after a restart is one with the run before. Space shows the runs. Off: a row for each run."
-    }
+  "fields": {
+    "change": [
+      {
+        "label": "Release",
+        "name": "releaseId",
+        "targetKind": "release",
+        "type": "ref"
+      }
+    ],
+    "queue_entry": [
+      {
+        "description": "The last release that took it",
+        "label": "Release",
+        "name": "releaseId",
+        "targetKind": "release",
+        "type": "ref"
+      }
+    ],
+    "run": [
+      {
+        "description": "The release that it tried to make",
+        "label": "Release",
+        "name": "releaseId",
+        "targetKind": "release",
+        "type": "ref"
+      },
+      {
+        "description": "The pipelines that it waits for. It begins as soon as none of them is at work, whatever else runs, and they wait for it",
+        "label": "Waits Only For",
+        "name": "after",
+        "type": "json"
+      }
+    ]
   },
   "nouns": [
     {
+      "color": "sky",
+      "columns": [
+        "title",
+        "state",
+        "releasedAt",
+        "tries",
+        "repoId"
+      ],
+      "description": "One version of a repo, however many tries it takes. The steps that make it write it down.",
+      "icon": "⬢",
       "kind": "release",
       "labelProp": "title",
       "plural": "Releases",
-      "icon": "⬢",
-      "color": "sky",
-      "description": "One version of a repo, however many tries it takes. The steps that make it write it down.",
-      "columns": ["title", "state", "releasedAt", "tries", "repoId"],
       "properties": [
-        {"name": "title", "type": "string"},
-        {"name": "version", "type": "string", "description": "It can change until the release is out"},
-        {"name": "state", "type": "enum", "options": ["planned", "at_work", "waits", "out", "given_up"], "default": "planned", "description": "waits: the last try brought nothing out, and the next one goes on with it. out: main and the tag are pushed"},
-        {"name": "reason", "type": "text", "description": "Why it waits, or why it was given up"},
-        {"name": "summary", "type": "string", "description": "What it is about, in one line"},
-        {"name": "news", "type": "text", "label": "What Changed"},
-        {"name": "brings", "type": "text", "label": "What It Brings", "description": "One line for each setting, key, action, page and noun that is new, changed or gone: what it is, its name, its ID, and the value before and after"},
-        {"name": "releasedAt", "type": "datetime", "label": "Released"},
-        {"name": "tries", "type": "int", "description": "How often a run tried to make it"},
-        {"name": "madeBy", "type": "enum", "label": "Made By", "options": ["queue", "by_hand", "tag", "copy"], "description": "tag: found by its tag afterwards. copy: known only from the program that came with it"},
-        {"name": "repoId", "type": "ref", "targetKind": "repo"},
-        {"name": "queueId", "type": "ref", "targetKind": "queue"},
-        {"name": "runId", "type": "ref", "targetKind": "run", "label": "Last Run"},
-        {"name": "base", "type": "string", "description": "The commit of main that it began with"},
-        {"name": "tag", "type": "string"},
-        {"name": "commit", "type": "string"},
-        {"name": "program", "type": "file", "label": "Program File"},
-        {"name": "checksum", "type": "string", "label": "Checksum of the Program"},
-        {"name": "installedAt", "type": "datetime", "label": "Installed Here"},
-        {"name": "runsSince", "type": "datetime", "label": "Runs Here Since"},
-        {"name": "copySum", "type": "string", "label": "Checksum of the Copy", "description": "Of the title, the summary, the news and what it brings, as Bright wrote them last. While it fits, a newer copy in the program may change them. After an edit it does not fit, and they stay"}
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "description": "It can change until the release is out",
+          "name": "version",
+          "type": "string"
+        },
+        {
+          "default": "planned",
+          "description": "waits: the last try brought nothing out, and the next one goes on with it. out: main and the tag are pushed",
+          "name": "state",
+          "options": [
+            "planned",
+            "at_work",
+            "waits",
+            "out",
+            "given_up"
+          ],
+          "type": "enum"
+        },
+        {
+          "description": "Why it waits, or why it was given up",
+          "name": "reason",
+          "type": "text"
+        },
+        {
+          "description": "What it is about, in one line",
+          "name": "summary",
+          "type": "string"
+        },
+        {
+          "label": "What Changed",
+          "name": "news",
+          "type": "text"
+        },
+        {
+          "description": "One line for each setting, key, action, page and noun that is new, changed or gone: what it is, its name, its ID, and the value before and after",
+          "label": "What It Brings",
+          "name": "brings",
+          "type": "text"
+        },
+        {
+          "label": "Released",
+          "name": "releasedAt",
+          "type": "datetime"
+        },
+        {
+          "description": "How often a run tried to make it",
+          "name": "tries",
+          "type": "int"
+        },
+        {
+          "description": "tag: found by its tag afterwards. copy: known only from the program that came with it",
+          "label": "Made By",
+          "name": "madeBy",
+          "options": [
+            "queue",
+            "by_hand",
+            "tag",
+            "copy"
+          ],
+          "type": "enum"
+        },
+        {
+          "name": "repoId",
+          "targetKind": "repo",
+          "type": "ref"
+        },
+        {
+          "name": "queueId",
+          "targetKind": "queue",
+          "type": "ref"
+        },
+        {
+          "label": "Last Run",
+          "name": "runId",
+          "targetKind": "run",
+          "type": "ref"
+        },
+        {
+          "description": "The commit of main that it began with",
+          "name": "base",
+          "type": "string"
+        },
+        {
+          "name": "tag",
+          "type": "string"
+        },
+        {
+          "name": "commit",
+          "type": "string"
+        },
+        {
+          "label": "Program File",
+          "name": "program",
+          "type": "file"
+        },
+        {
+          "label": "Checksum of the Program",
+          "name": "checksum",
+          "type": "string"
+        },
+        {
+          "label": "Installed Here",
+          "name": "installedAt",
+          "type": "datetime"
+        },
+        {
+          "label": "Runs Here Since",
+          "name": "runsSince",
+          "type": "datetime"
+        },
+        {
+          "description": "Of the title, the summary, the news and what it brings, as Bright wrote them last. While it fits, a newer copy in the program may change them. After an edit it does not fit, and they stay",
+          "label": "Checksum of the Copy",
+          "name": "copySum",
+          "type": "string"
+        }
       ]
     },
     {
+      "color": "sky",
+      "columns": [
+        "title",
+        "outcome",
+        "releaseId",
+        "try",
+        "reason"
+      ],
+      "description": "One branch in one try of a release, and what became of it.",
+      "icon": "⬡",
       "kind": "release_part",
       "labelProp": "title",
       "plural": "Release Parts",
-      "icon": "⬡",
-      "color": "sky",
-      "description": "One branch in one try of a release, and what became of it.",
-      "columns": ["title", "outcome", "releaseId", "try", "reason"],
       "properties": [
-        {"name": "title", "type": "string"},
-        {"name": "releaseId", "type": "ref", "targetKind": "release"},
-        {"name": "try", "type": "int", "default": 1},
-        {"name": "outcome", "type": "enum", "options": ["taken", "went_out", "left_out", "went_back", "stopped"], "default": "taken", "description": "left_out: it waits for the next one. went_back: somebody has to repair it. stopped: the try ended, and not because of this one"},
-        {"name": "reason", "type": "text"},
-        {"name": "branch", "type": "string"},
-        {"name": "commit", "type": "string"},
-        {"name": "entryId", "type": "ref", "targetKind": "queue_entry", "label": "Queue Entry"},
-        {"name": "runId", "type": "ref", "targetKind": "run"},
-        {"name": "taskId", "type": "ref", "targetKind": "task"},
-        {"name": "laneId", "type": "ref", "targetKind": "lane"},
-        {"name": "paneId", "type": "ref", "targetKind": "pane"},
-        {"name": "worktreeId", "type": "ref", "targetKind": "worktree"}
+        {
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "name": "releaseId",
+          "targetKind": "release",
+          "type": "ref"
+        },
+        {
+          "default": 1,
+          "name": "try",
+          "type": "int"
+        },
+        {
+          "default": "taken",
+          "description": "left_out: it waits for the next one. went_back: somebody has to repair it. stopped: the try ended, and not because of this one",
+          "name": "outcome",
+          "options": [
+            "taken",
+            "went_out",
+            "left_out",
+            "went_back",
+            "stopped"
+          ],
+          "type": "enum"
+        },
+        {
+          "name": "reason",
+          "type": "text"
+        },
+        {
+          "name": "branch",
+          "type": "string"
+        },
+        {
+          "name": "commit",
+          "type": "string"
+        },
+        {
+          "label": "Queue Entry",
+          "name": "entryId",
+          "targetKind": "queue_entry",
+          "type": "ref"
+        },
+        {
+          "name": "runId",
+          "targetKind": "run",
+          "type": "ref"
+        },
+        {
+          "name": "taskId",
+          "targetKind": "task",
+          "type": "ref"
+        },
+        {
+          "name": "laneId",
+          "targetKind": "lane",
+          "type": "ref"
+        },
+        {
+          "name": "paneId",
+          "targetKind": "pane",
+          "type": "ref"
+        },
+        {
+          "name": "worktreeId",
+          "targetKind": "worktree",
+          "type": "ref"
+        }
       ]
     }
   ],
-  "fields": {
-    "run": [{"name": "releaseId", "type": "ref", "label": "Release", "targetKind": "release", "description": "The release that it tried to make"},
-            {"name": "after", "type": "json", "label": "Waits Only For", "description": "The pipelines that it waits for. It begins as soon as none of them is at work, whatever else runs, and they wait for it"}],
-    "queue_entry": [{"name": "releaseId", "type": "ref", "label": "Release", "targetKind": "release", "description": "The last release that took it"}],
-    "change": [{"name": "releaseId", "type": "ref", "label": "Release", "targetKind": "release"}]
+  "settings": {
+    "daemon.update_pipeline": {
+      "category": "pipelines",
+      "description": "The pipeline that updates Bright's background program. An update that waits for a release starts it, and its run waits on the Pipelines page.",
+      "targetKind": "pipeline",
+      "title": "Update: Pipeline After a Release",
+      "value": "update-what-runs",
+      "valueType": "ref"
+    },
+    "daemon.wait_for_release": {
+      "category": "pipelines",
+      "description": "While a release runs, an update (g U or bright daemon upgrade) loads the window at once, and Bright's background program follows right after the release, before the next one begins. Nothing else holds it up. Off: it restarts at once, and the release is cut off.",
+      "title": "Update: Wait for a Release",
+      "value": true,
+      "valueType": "bool"
+    },
+    "releases.record": {
+      "category": "pipelines",
+      "description": "Bright writes down each version of a repo that has a queue: which branches were in it, each try, what did not go out and why. Old versions are taken over from the tags. Off: nothing new is written, and what is there stays.",
+      "title": "Releases: Keep a Record of Each",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.pipelines_group_releases": {
+      "category": "pipelines",
+      "description": "On the Pipelines page all runs for the same version are one row, with what it brought: making its branches ready, each try, the install and the update. A run that goes on after a restart is one with the run before. Space shows the runs. Off: a row for each run.",
+      "pages": [
+        "pipelines"
+      ],
+      "title": "Pipelines: One Row for Each Release",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.release_on_records": {
+      "category": "pipelines",
+      "description": "The page of a task, lane, pane, worktree or entry of a queue says in which release its work went out, or why it is not out yet, with the tries before. Enter goes to that release. Lists of lanes and subtasks say it in a few words. Records for which no branch was handed in say nothing. Off: none of them says it.",
+      "pages": [
+        "show"
+      ],
+      "title": "Records: Say Which Release",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.releases_page": {
+      "category": "pipelines",
+      "description": "Show the tab Releases (each version with what it brought, how far the next one is, and what is not out yet and why) beside Pipelines, in the page picker and in the page pins. Off: only the palette and its key open it.",
+      "title": "Releases: Tab beside Pipelines",
+      "value": true,
+      "valueType": "bool"
+    }
   }
 }

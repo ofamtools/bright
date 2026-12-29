@@ -128,8 +128,13 @@ func (p *Page) paintCells(at declarative.Place) {
 			st.Found = len(st.Find(domain.FormatValue(rec.Props["value"]))) > 0
 		}
 		sumX = drawSettingValue(c, s, rec, sumX, y, right, st)
-		sumText = rec.StringProp("description")
-		sumSpans = p.matcher.SpansForField("description", sumText)
+		desc := rec.StringProp("description")
+		sumText, sumSpans = desc, p.matcher.SpansForField("description", desc)
+		if cat := strings.TrimSpace(rec.StringProp("category")); cat != "" {
+			prefix := "[" + domain.SettingCategoryLabel(cat) + "] "
+			sumText = prefix + desc
+			sumSpans = shiftSpans(sumSpans, utf8.RuneCountInString(prefix))
+		}
 	}
 	if rec.Kind != "setting" || sumX+8 <= right {
 		searchbox.DrawHighlighted(c.Screen, sumX, y, max(8, right-sumX), sumText, pal.TextDim, detBG, detExtra, sumSpans, pal, p.highlight)

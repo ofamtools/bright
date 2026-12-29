@@ -98,15 +98,15 @@ func pageNewsProps() map[string][]map[string]any {
 func pageTabSettings() map[string]map[string]any {
 	return map[string]map[string]any{
 		domain.PageTabsSetting: {
-			"title": "Tabs for the Pages of Agents", "value": true, "valueType": "bool", "category": "ui",
+			"title": "Tabs for the Pages of Agents", "value": true, "valueType": "bool", "category": "navigation",
 			"description": "A page that an agent makes or changes gets a tab in the top bar by itself, with ● (new) or ↻ (updated) until you have looked at it. Off: only pinned pages have a tab.",
 		},
 		domain.PageTabsMaxSetting: {
-			"title": "Tabs for the Pages of Agents: How Many", "value": 3, "valueType": "int", "category": "ui",
+			"title": "Tabs for the Pages of Agents: How Many", "value": 3, "valueType": "int", "category": "navigation",
 			"description": "How many of these tabs there are at most. The others are counted as +N new, which opens the list of pages. 0: only the count.",
 		},
 		domain.PageTabsKeepSetting: {
-			"title": "Tabs for the Pages of Agents: Keep (minutes)", "value": 60, "valueType": "int", "category": "ui",
+			"title": "Tabs for the Pages of Agents: Keep (minutes)", "value": 60, "valueType": "int", "category": "navigation",
 			"description": "How long such a tab stays after you left the page. g b on the page keeps it for good. 0: it goes at once.",
 		},
 	}

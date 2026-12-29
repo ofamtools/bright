@@ -1,25 +1,38 @@
 {
-  "settings": {
-    "ui.actions_show_related": {
-      "category": "layout",
-      "description": "Include actions for related parent records (under RELATED) after THIS NOUN in the ; contextual actions list. Turn it off to show only this noun, this page, and global.",
-      "title": "Contextual Actions Include Related Records",
-      "value": true,
-      "valueType": "bool"
+  "fields": {
+    "noun": [
+      {
+        "description": "Other nouns this noun composes actions, modes, and capabilities from (e.g. [\"file\", \"image\", \"clipboard\"]).",
+        "listOf": "noun",
+        "name": "also",
+        "type": "json"
+      }
+    ]
+  },
+  "modes": {
+    "minor.clipboard": {
+      "description": "Clipboard actions: copy record content to clipboard and capture current clipboard.",
+      "enabled": true,
+      "kind": "minor",
+      "priority": 62,
+      "targetKind": "clipboard",
+      "title": "Clipboard Mode"
+    },
+    "minor.image": {
+      "description": "Image actions: copy image to clipboard, inspect dimensions/format, and copy Markdown image embed.",
+      "enabled": true,
+      "kind": "minor",
+      "priority": 64,
+      "targetKind": "image",
+      "title": "Image Mode"
     }
   },
   "nouns": [
     {
-      "labelProp": "title",
-      "kind": "image",
-      "plural": "Images",
-      "icon": "🖼",
-      "color": "magenta",
-      "description": "Image files and screenshots with dimensions, format, MIME type, clipboard copy, and Markdown embed helpers.",
-      "minorMode": "minor.image",
       "also": [
         "file"
       ],
+      "color": "magenta",
       "columns": [
         "title",
         "format",
@@ -29,6 +42,12 @@
         "sizeBytes",
         "path"
       ],
+      "description": "Image files and screenshots with dimensions, format, MIME type, clipboard copy, and Markdown embed helpers.",
+      "icon": "🖼",
+      "kind": "image",
+      "labelProp": "title",
+      "minorMode": "minor.image",
+      "plural": "Images",
       "properties": [
         {
           "name": "title",
@@ -68,24 +87,18 @@
         },
         {
           "name": "projectId",
-          "type": "ref",
-          "targetKind": "project"
+          "targetKind": "project",
+          "type": "ref"
         },
         {
           "name": "taskId",
-          "type": "ref",
-          "targetKind": "task"
+          "targetKind": "task",
+          "type": "ref"
         }
       ]
     },
     {
-      "labelProp": "title",
-      "kind": "clipboard",
-      "plural": "Clipboard",
-      "icon": "📋",
       "color": "amber",
-      "description": "Clipboard payloads and captures supporting content copy, capture, and attachment workflows.",
-      "minorMode": "minor.clipboard",
       "columns": [
         "title",
         "source",
@@ -93,6 +106,12 @@
         "sizeBytes",
         "path"
       ],
+      "description": "Clipboard payloads and captures supporting content copy, capture, and attachment workflows.",
+      "icon": "📋",
+      "kind": "clipboard",
+      "labelProp": "title",
+      "minorMode": "minor.clipboard",
+      "plural": "Clipboard",
       "properties": [
         {
           "name": "title",
@@ -125,32 +144,13 @@
       ]
     }
   ],
-  "fields": {
-    "noun": [
-      {
-        "description": "Other nouns this noun composes actions, modes, and capabilities from (e.g. [\"file\", \"image\", \"clipboard\"]).",
-        "listOf": "noun",
-        "name": "also",
-        "type": "json"
-      }
-    ]
-  },
-  "modes": {
-    "minor.clipboard": {
-      "description": "Clipboard actions: copy record content to clipboard and capture current clipboard.",
-      "enabled": true,
-      "kind": "minor",
-      "priority": 62,
-      "targetKind": "clipboard",
-      "title": "Clipboard Mode"
-    },
-    "minor.image": {
-      "description": "Image actions: copy image to clipboard, inspect dimensions/format, and copy Markdown image embed.",
-      "enabled": true,
-      "kind": "minor",
-      "priority": 64,
-      "targetKind": "image",
-      "title": "Image Mode"
+  "settings": {
+    "ui.actions_show_related": {
+      "category": "navigation",
+      "description": "Include actions for related parent records (under RELATED) after THIS NOUN in the ; contextual actions list. Turn it off to show only this noun, this page, and global.",
+      "title": "Contextual Actions Include Related Records",
+      "value": true,
+      "valueType": "bool"
     }
   }
 }

@@ -1,35 +1,35 @@
 {
   "settings": {
     "summary.again_per_turn": {
-      "category": "summary",
+      "category": "feed",
       "description": "When an agent goes on with a turn after its summary was written, Bright makes the summary again, at most this many times for one turn. It never replaces a summary that you wrote or asked for. 0: never again.",
       "title": "Summaries Made Again per Turn",
       "value": 2,
       "valueType": "int"
     },
     "summary.auto_summarize": {
-      "category": "summary",
+      "category": "feed",
       "description": "Summarize each finished turn once, from your prompt and the answer of the agent only, never from the screen. Older turns are left alone. Also tags the prompts that Bright sends.",
-      "title": "Auto-Summarize Prompts \u0026 Completions",
+      "title": "Auto-Summarize Prompts & Completions",
       "value": true,
       "valueType": "bool"
     },
     "summary.auto_tag": {
-      "category": "summary",
+      "category": "feed",
       "description": "Apply the tags that a summary suggests. An automatic summary of a turn tags that turn only. A summary that you start by hand also tags its target and, for a turn or a pane, the task and the active lanes.",
       "title": "Auto-Apply Summarizer Tags",
       "value": true,
       "valueType": "bool"
     },
     "summary.calls_per_hour": {
-      "category": "summary",
+      "category": "feed",
       "description": "At most this many model calls in an hour for the summaries that Bright makes by itself. More turns than that wait. 0 stops the calls.",
       "title": "Summary Calls per Hour",
       "value": 60,
       "valueType": "int"
     },
     "summary.harness": {
-      "category": "summary",
+      "category": "feed",
       "description": "The program that writes summaries. auto: the first that may do it, in the order of the setting Helpers: Order of Programs.",
       "options": [
         "auto",
@@ -44,7 +44,7 @@
       "valueType": "enum"
     },
     "summary.mode": {
-      "category": "summary",
+      "category": "feed",
       "description": "Use a headless AI agent CLI (agent), deterministic local summarizer (heuristic opt-out/fallback), or disable auto-summaries (off).",
       "options": [
         "agent",
@@ -56,28 +56,28 @@
       "valueType": "enum"
     },
     "summary.model": {
-      "category": "summary",
+      "category": "feed",
       "description": "Model that writes summaries (e.g. haiku, sonnet, flash). Empty, or one of another brand than the program: the small model of the program for a turn, else its own choice.",
       "title": "Summarization Model Override",
       "value": "",
       "valueType": "string"
     },
     "summary.question_first": {
-      "category": "summary",
+      "category": "feed",
       "description": "The summary of a turn begins with what you asked, in your words, then a blank line, then the answer and how it ended. Off: only the answer. Summaries that are there already stay as they are.",
       "title": "Question First in Summaries of Turns",
       "value": true,
       "valueType": "bool"
     },
     "summary.timeout_sec": {
-      "category": "summary",
+      "category": "feed",
       "description": "Maximum seconds allowed for a headless summary agent invocation before timing out and falling back to heuristic.",
       "title": "Summarization Timeout (sec)",
       "value": 45,
       "valueType": "int"
     },
     "summary.write_mode": {
-      "category": "summary",
+      "category": "feed",
       "description": "How summary agents persist output: json (parse structured JSON stdout) or mcp (agent writes directly via bright MCP).",
       "options": [
         "json",
