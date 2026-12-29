@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -47,6 +48,16 @@ func (a *App) handleKey(k keymap.Key) {
 	// Global clipboard paste/attachment capture across live panes, insert textboxes, and normal mode.
 	if a.handleClipboardAttach(k) {
 		return
+	}
+
+	// Global action-history marker (`alt+k` by default) works from ANY mode/surface (even live PTY & insert).
+	if k.Name != "" && !k.IsMouse() {
+		if res := a.keymap.ActiveBindings(domain.Facts{MajorMode: "global"}); slices.ContainsFunc(res, func(b keymap.Binding) bool {
+			return b.Mode == "global" && b.Action == "history.mark" && b.Key == k.Name
+		}) {
+			_, _ = a.history().Mark(map[string]any{"lastKey": k.Name}, "tui")
+			return
+		}
 	}
 
 	// 1. Live PTY passthrough mode (with universal ctrl+a leader mirroring outside keys!)

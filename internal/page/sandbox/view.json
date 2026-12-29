@@ -232,11 +232,11 @@
                             }
                           },
                           {"use": "box"},
-                          {"use": "text", "args": {"prop": "time", "tone": "muted"}},
+                          {"use": "text", "args": {"prop": "time"}},
                           {"use": "box"},
-                          {"use": "text", "args": {"prop": "key", "tone": "cyan", "weight": "bold"}},
+                          {"use": "text", "args": {"prop": "key", "weight": "bold"}},
                           {"use": "box"},
-                          {"use": "text", "args": {"prop": "hex", "tone": "dim"}},
+                          {"use": "text", "args": {"prop": "hex"}},
                           {"use": "box"},
                           {"use": "text", "args": {"prop": "binding"}},
                           {"use": "box"}

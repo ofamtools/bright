@@ -1,6 +1,10 @@
 package keymap
 
-import "strings"
+import (
+	"strings"
+
+	"bright/internal/domain"
+)
 
 // Scope is one ring of the ContextChain, ordered from most specific outward:
 // this noun -> related -> this page -> global -> other.
@@ -33,17 +37,7 @@ func ScopeLabel(s Scope) string {
 }
 
 // IsPageScopedWhen reports whether a When expression constrains the active page or work tab.
-func IsPageScopedWhen(expr string) bool {
-	for _, branch := range strings.Split(expr, "||") {
-		for _, clause := range strings.Split(branch, "&&") {
-			c := strings.TrimSpace(clause)
-			if strings.HasPrefix(c, "page==") || strings.HasPrefix(c, "workTab==") {
-				return true
-			}
-		}
-	}
-	return false
-}
+func IsPageScopedWhen(expr string) bool { return domain.IsPageScopedWhen(expr) }
 
 // hasWhenToken reports whether expr contains a positive clause matching token.
 func hasWhenToken(expr, token string) bool {
