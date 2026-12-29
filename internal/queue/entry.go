@@ -197,10 +197,18 @@ const newerCommit = "The branch has a newer commit than the one that was ready"
 
 // again is a patch that has an entry made ready again, with the commit that it has now.
 func again(e domain.Record, commit, reason string, at time.Time) map[string]any {
+	return againWith(e, commit, reason, at, timesAgain)
+}
+
+// againWith is like again but honors a queue's maxRetries property (falling back to timesAgain when limit <= 0).
+func againWith(e domain.Record, commit, reason string, at time.Time, limit int) map[string]any {
+	if limit <= 0 {
+		limit = timesAgain
+	}
 	times := e.IntProp("timesAgain") + 1
 	props := to(domain.EntryGettingReady, reason, at)
-	if times > timesAgain {
-		props = to(domain.EntryWaitsForYou, strings.TrimSpace(fmt.Sprintf("Made ready again %d times already\n%s", timesAgain, reason)), at)
+	if times > limit {
+		props = to(domain.EntryWaitsForYou, strings.TrimSpace(fmt.Sprintf("Made ready again %d times already\n%s", limit, reason)), at)
 	}
 	if commit != "" {
 		props["commit"] = commit

@@ -50,6 +50,10 @@ type releaseQueueSpec struct {
 	ID              string         `json:"id"`
 	ReadyPipelineID string         `json:"readyPipelineId"`
 	RunPipelineID   string         `json:"runPipelineId"`
+	MaxReady        int            `json:"maxReady"`
+	MaxBatch        int            `json:"maxBatch"`
+	MaxRetries      int            `json:"maxRetries"`
+	ClashLimit      int            `json:"clashLimit"`
 	Page            map[string]any `json:"page"`
 }
 
@@ -100,29 +104,16 @@ func TestReleasePipelinesContract(t *testing.T) {
 		byID[p.ID] = p
 	}
 
-	// 2. All 4 core release pipelines and bright-goes-out queue must exist with reduced step counts.
-	corePipelines := []string{
-		"ready-for-release",
-		"release-what-is-ready",
-		"install-a-version",
-		"update-what-runs",
+	// 2. Single 6-step serial release pipeline + standalone update helper must exist.
+	relPipe, ok := byID["release-what-is-ready"]
+	if !ok {
+		t.Fatalf("missing required pipeline %q", "release-what-is-ready")
 	}
-	totalCoreSteps := 0
-	for _, id := range corePipelines {
-		p, ok := byID[id]
-		if !ok {
-			t.Fatalf("missing required pipeline %q", id)
-		}
-		totalCoreSteps += len(p.Steps)
+	if got := len(relPipe.Steps); got != 6 {
+		t.Errorf("release-what-is-ready steps = %d, want 6 (single serial pipeline)", got)
 	}
-	if totalCoreSteps > 26 {
-		t.Errorf("total steps across the 4 release pipelines = %d, want <= 26", totalCoreSteps)
-	}
-	if got := len(byID["release-what-is-ready"].Steps); got > 14 {
-		t.Errorf("release-what-is-ready steps = %d, want <= 14", got)
-	}
-	if got := len(byID["install-a-version"].Steps); got > 3 {
-		t.Errorf("install-a-version steps = %d, want <= 3", got)
+	if _, ok := byID["update-what-runs"]; !ok {
+		t.Fatalf("missing required pipeline %q", "update-what-runs")
 	}
 	if got := len(byID["update-what-runs"].Steps); got > 2 {
 		t.Errorf("update-what-runs steps = %d, want <= 2", got)
@@ -140,19 +131,16 @@ func TestReleasePipelinesContract(t *testing.T) {
 	if !foundQueue {
 		t.Fatalf("missing required queue %q", "bright-goes-out")
 	}
-	if queue.ReadyPipelineID != "ready-for-release" || queue.RunPipelineID != "release-what-is-ready" {
-		t.Errorf("queue bright-goes-out pipelines = (%q, %q), want (ready-for-release, release-what-is-ready)",
+	if queue.ReadyPipelineID != "" || queue.RunPipelineID != "release-what-is-ready" {
+		t.Errorf("queue bright-goes-out pipelines = (%q, %q), want (\"\", \"release-what-is-ready\") for single serial pipeline",
 			queue.ReadyPipelineID, queue.RunPipelineID)
 	}
-
-	// Queue-supplied optional values available to ready-for-release via queue.valuesOf.
-	knownQueueInputs := map[string]map[string]bool{
-		"ready-for-release": {
-			"title": true, "branch": true, "commit": true, "text": true, "handoff": true,
-			"path": true, "paneId": true, "laneId": true, "taskId": true, "repoId": true,
-			"queueId": true, "entryId": true, "earlierReason": true, "earlierHandoff": true, "earlierCommit": true,
-		},
+	if queue.MaxReady != 1 || queue.MaxBatch != 1 || queue.MaxRetries != 1 || queue.ClashLimit != 1 {
+		t.Errorf("queue bright-goes-out serial limits = (maxReady=%d, maxBatch=%d, maxRetries=%d, clashLimit=%d), want (1, 1, 1, 1)",
+			queue.MaxReady, queue.MaxBatch, queue.MaxRetries, queue.ClashLimit)
 	}
+
+	knownQueueInputs := map[string]map[string]bool{}
 
 	// 3. Validate step references, placeholder reachability, and script files across all pipelines.
 	for _, p := range spec.Pipelines {
@@ -266,21 +254,20 @@ func TestReleasePipelinesContract(t *testing.T) {
 		}
 	}
 
-	// 4. Speedup A invariant: out-test MUST precede out-write-news and out-put-news in release-what-is-ready.
-	relPipe := byID["release-what-is-ready"]
+	// 4. Speedup A invariant: out-test MUST precede out-write-news and out-ship in release-what-is-ready.
 	relIdx := func(id string) int {
 		return slices.IndexFunc(relPipe.Steps, func(s releaseStepSpecJSON) bool { return s.ID == id })
 	}
 	testIdx := relIdx("out-test")
 	writeNewsIdx := relIdx("out-write-news")
-	putNewsIdx := relIdx("out-put-news")
-	if testIdx < 0 || writeNewsIdx < 0 || putNewsIdx < 0 {
-		t.Fatalf("release-what-is-ready missing expected steps: out-test=%d out-write-news=%d out-put-news=%d",
-			testIdx, writeNewsIdx, putNewsIdx)
+	shipIdx := relIdx("out-ship")
+	if testIdx < 0 || writeNewsIdx < 0 || shipIdx < 0 {
+		t.Fatalf("release-what-is-ready missing expected steps: out-test=%d out-write-news=%d out-ship=%d",
+			testIdx, writeNewsIdx, shipIdx)
 	}
-	if !(testIdx < writeNewsIdx && testIdx < putNewsIdx) {
-		t.Errorf("Speedup A violated: out-test (idx %d) must precede out-write-news (idx %d) and out-put-news (idx %d)",
-			testIdx, writeNewsIdx, putNewsIdx)
+	if !(testIdx < writeNewsIdx && writeNewsIdx < shipIdx) {
+		t.Errorf("Speedup A violated: out-test (idx %d) must precede out-write-news (idx %d) and out-ship (idx %d)",
+			testIdx, writeNewsIdx, shipIdx)
 	}
 
 	// 5. Queue page templates must reference valid step IDs in release-what-is-ready.

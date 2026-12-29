@@ -214,13 +214,22 @@ func Tail(text string, maxLines int) string {
 
 // ClashPatch puts an entry back after a batch clash without charging timesAgain.
 func ClashPatch(e domain.Record, commit, reason string, at time.Time) map[string]any {
+	return ClashPatchWithLimit(e, commit, reason, at, ClashLimit)
+}
+
+// ClashPatchWithLimit puts an entry back after a batch clash, transitioning to waits_for_you
+// once clashTries exceeds limit (defaulting to ClashLimit when limit <= 0).
+func ClashPatchWithLimit(e domain.Record, commit, reason string, at time.Time, limit int) map[string]any {
+	if limit <= 0 {
+		limit = ClashLimit
+	}
 	tries := e.IntProp("clashTries") + 1
 	stamp := at.UTC().Format(time.RFC3339Nano)
 	state := domain.EntryGettingReady
 	why := reason
-	if tries > ClashLimit {
+	if tries > limit {
 		state = domain.EntryWaitsForYou
-		why = strings.TrimSpace(fmt.Sprintf("Left out by batch clashes %d times already\n%s", ClashLimit, reason))
+		why = strings.TrimSpace(fmt.Sprintf("Left out by batch clashes %d times already\n%s", limit, reason))
 	}
 	props := map[string]any{
 		"state": state, "stateSince": stamp, "reason": nil, "sendingAt": nil,

@@ -108,6 +108,10 @@ $R/check-program.sh $TAG && bright file replace --path ~/bin/bright --with ~/.ca
 - **Separate Data from Behavior:** Keep Go code focused on generic engines, renderers, and atomic actions. Express noun schemas, pages, views, bindings, themes, and settings as data loaded through one universal pipeline—built-in and user/MCP instances must follow the exact same path.
 - **Universal `Property` Pipeline:** Every value on a record (including `id`, `kind`, timestamps, status flags, declared fields, extra fields, and relations) is an ordinary editable `Property` presented through one shared pipeline across Show, Edit forms, Index tables, and Settings.
 - **Zero Special-Case Modal Wrappers:** Compose modals and overlays through the single reusable modal/view container rather than adding bespoke per-feature `*_modal.go` wrappers.
+- **No Magic Policy Numbers or Magic UI Strings (3-Bucket Rule, 2026-12-29):**
+  1. **Policy numbers & behavioral knobs -> Settings or owning Noun Properties:** Never hardcode retry limits, concurrency caps, batch sizes, timeouts, polling intervals, or thresholds as Go constants without backing them by a `setting` or owning noun property (e.g., `queue.maxReady`, `queue.maxBatch`, `queue.maxRetries`, `queue.clashLimit`); Go holds only the fallback default.
+  2. **Key hints, noun labels, icons, statuses -> Live Keymap / Catalog / Schema lookups:** Never hardcode key strings (`^r`, `ctrl+m`, `g ;`) or noun labels in UI rendering (`TestNoNewHardcodedUIKeyHints` enforces this statically).
+  3. **Human UI copy & labels -> Data-driven Copy / Translations table (not Settings):** Keep `Settings` strictly for behavioral knobs; route user-facing prose/labels into data files rather than bloating Settings.
 
 ## UI & Data Hygiene
 

@@ -16,7 +16,7 @@ import (
 )
 
 // settle brings an entry to where its run is.
-func (k *Keeper) settle(ctx context.Context, e domain.Record, runs *runBook, now time.Time) (domain.Record, error) {
+func (k *Keeper) settle(ctx context.Context, q, e domain.Record, runs *runBook, now time.Time) (domain.Record, error) {
 	switch e.StringProp("state") {
 	case domain.EntryTaken:
 		return k.settleTaken(ctx, e, runs, now)
@@ -33,9 +33,9 @@ func (k *Keeper) settle(ctx context.Context, e domain.Record, runs *runBook, now
 	case !ok:
 		return e, nil
 	case runs.lost(run):
-		return k.write(ctx, e, again(e, "", runs.trouble(run), now))
+		return k.write(ctx, e, againWith(e, "", runs.trouble(run), now, q.IntProp("maxRetries")))
 	case run.StringProp("status") == "passed":
-		return k.isReady(ctx, e, run.ID, now)
+		return k.isReady(ctx, q, e, run.ID, now)
 	case domain.RunEnded(run):
 		why, class := runs.troubleInfo(run)
 		props := to(domain.EntryStopped, why, now)
@@ -54,7 +54,7 @@ func (k *Keeper) settle(ctx context.Context, e domain.Record, runs *runBook, now
 // isReady is for an entry with which nothing more has to be done. It is ready for the commit that
 // the pipeline named, or else for the one that was handed in. When the branch has another one now,
 // nobody said yes to that, so the entry is made ready again.
-func (k *Keeper) isReady(ctx context.Context, e domain.Record, runID string, now time.Time) (domain.Record, error) {
+func (k *Keeper) isReady(ctx context.Context, q, e domain.Record, runID string, now time.Time) (domain.Record, error) {
 	_, head := k.uses()
 	props := to(domain.EntryReady, "", now)
 	props["readyAt"], props["offeredAt"] = stamp(now), nil
@@ -75,7 +75,7 @@ func (k *Keeper) isReady(ctx context.Context, e domain.Record, runID string, now
 		}
 		named := cmp.Or(e.StringProp("readyCommit"), e.StringProp("commit"), has)
 		if props["readyCommit"] = named; has != "" && head != nil && named != has {
-			props = again(e, has, newerCommit, now)
+			props = againWith(e, has, newerCommit, now, q.IntProp("maxRetries"))
 		}
 	}
 	return k.write(ctx, e, props)

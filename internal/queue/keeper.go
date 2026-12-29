@@ -194,7 +194,7 @@ func (k *Keeper) lookAt(ctx context.Context, q domain.Record, runs *runBook, sta
 		if run, ok := runs.makes(entries[i]); ok && domain.EntryWaits(entries[i].StringProp("state")) && starting[entries[i].ID] == "" && runs.unsure(run) {
 			k.askFor(run)
 		}
-		if entries[i], err = k.settle(ctx, entries[i], runs, now); err != nil {
+		if entries[i], err = k.settle(ctx, q, entries[i], runs, now); err != nil {
 			return time.Time{}, err
 		}
 		if entries[i], err = k.notFromTomorrow(ctx, entries[i], now); err != nil {
@@ -241,23 +241,37 @@ func (k *Keeper) lookAt(ctx context.Context, q domain.Record, runs *runBook, sta
 	return time.Time{}, k.startWith(ctx, q, entries, runs, now)
 }
 
-// makeReady starts the pipeline that makes an entry ready, for each one that has no run yet.
+// makeReady starts the pipeline that makes an entry ready, honoring q's maxReady concurrency cap
+// (1 = strictly serial, 0 = unlimited). When readyPipelineId is empty, entries become ready at once.
 func (k *Keeper) makeReady(ctx context.Context, q domain.Record, entries []domain.Record, runs *runBook, starting map[string]string, now time.Time) (err error) {
 	pipe := q.StringProp("readyPipelineId")
+	maxReady := q.IntProp("maxReady")
+	active := 0
+	if pipe != "" && maxReady > 0 {
+		for _, e := range entries {
+			if _, made := runs.makes(e); made || starting[e.ID] != "" {
+				active++
+			}
+		}
+	}
 	for i, e := range entries {
 		if _, made := runs.makes(e); made || e.StringProp("state") != domain.EntryGettingReady || starting[e.ID] != "" {
 			continue
 		}
 		if pipe == "" { // nothing has to be done for it
-			if entries[i], err = k.isReady(ctx, e, "", now); err != nil {
+			if entries[i], err = k.isReady(ctx, q, e, "", now); err != nil {
 				return err
 			}
 			continue
+		}
+		if maxReady > 0 && active >= maxReady {
+			break
 		}
 		earlier, err := k.store.Get(ctx, domain.Ref{Kind: kind, ID: e.StringProp("replacesId")})
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			return err
 		}
+		active++
 		k.begin(e.ID, pipeline.RunRequest{PipelineID: pipe, Values: valuesOf(e, earlier)}, runs, func(err error) {
 			_, _ = k.write(context.Background(), e, to(domain.EntryWaitsForYou, "It could not be started\n"+err.Error(), now))
 		})
@@ -270,10 +284,11 @@ func (k *Keeper) makeReady(ctx context.Context, q domain.Record, entries []domai
 // nobody can read just now does not hold them up.
 func (k *Keeper) startWith(ctx context.Context, q domain.Record, entries []domain.Record, runs *runBook, now time.Time) error {
 	_, head := k.uses()
+	maxRetries, maxBatch := q.IntProp("maxRetries"), q.IntProp("maxBatch")
 	var with []domain.Record
 	for _, e := range entries {
 		if e.StringProp("state") == domain.EntryReady {
-			props, unsure, err := newer(ctx, e, head, now)
+			props, unsure, err := newerWith(ctx, e, head, now, maxRetries)
 			if err != nil {
 				return err
 			}
@@ -295,9 +310,12 @@ func (k *Keeper) startWith(ctx context.Context, q domain.Record, entries []domai
 	if at, due := domain.QueueStartsAt(q, with, runs.goesOnIn(q)); !due || at.After(now) && !q.BoolProp("startNow") {
 		return nil
 	}
-	offered := stamp(now)
+	offered, offeredCount := stamp(now), 0
 	for i, e := range with {
 		if e.StringProp("state") == domain.EntryReady {
+			if maxBatch > 0 && offeredCount >= maxBatch {
+				break
+			}
 			props := map[string]any{offerValue: offered}
 			if !e.BoolProp("goesAlong") {
 				props["reason"] = nil // git could be asked again
@@ -307,6 +325,7 @@ func (k *Keeper) startWith(ctx context.Context, q domain.Record, entries []domai
 				return err
 			}
 			with[i] = rec
+			offeredCount++
 		}
 	}
 	values := map[string]any{"queueId": q.ID, offerValue: offered, startValue: q.StringProp(startValue)}

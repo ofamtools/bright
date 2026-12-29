@@ -48,6 +48,34 @@
           "unit": "seconds"
         },
         {
+          "name": "maxReady",
+          "label": "Max Ready At Once",
+          "type": "int",
+          "default": 1,
+          "description": "Maximum entries making ready at the same time (1 = strictly serial, 0 = unlimited)"
+        },
+        {
+          "name": "maxBatch",
+          "label": "Max Batch Size",
+          "type": "int",
+          "default": 1,
+          "description": "Maximum ready entries taken by one run (1 = strictly one branch at a time, 0 = unlimited)"
+        },
+        {
+          "name": "maxRetries",
+          "label": "Max Auto Retries",
+          "type": "int",
+          "default": 1,
+          "description": "Automatic retries before waiting for a person or agent (1 = one-shot, 0 = default 3)"
+        },
+        {
+          "name": "clashLimit",
+          "label": "Max Clash Deferrals",
+          "type": "int",
+          "default": 1,
+          "description": "Batch-clash deferrals tolerated before waiting for a person or agent (0 = default 8)"
+        },
+        {
           "name": "readyPipelineId",
           "label": "Makes an Entry Ready",
           "type": "ref",

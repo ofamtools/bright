@@ -62,11 +62,18 @@ func Take(ctx context.Context, st *store.Store, queueID, runID string, head Head
 	if len(got) > 0 {
 		return listed(got), nil
 	}
+	var maxBatch, maxRetries int
+	if q, qerr := st.Get(ctx, domain.Ref{Kind: "queue", ID: queueID}); qerr == nil {
+		maxBatch, maxRetries = q.IntProp("maxBatch"), q.IntProp("maxRetries")
+	}
 	for _, e := range entries {
+		if maxBatch > 0 && len(got) >= maxBatch {
+			break
+		}
 		if e.StringProp("state") != domain.EntryReady {
 			continue
 		}
-		props, unsure, err := newer(ctx, e, head, time.Now())
+		props, unsure, err := newerWith(ctx, e, head, time.Now(), maxRetries)
 		if err != nil {
 			return Taken{}, err
 		}
@@ -95,6 +102,10 @@ func Take(ctx context.Context, st *store.Store, queueID, runID string, head Head
 // or nil when it is still right. unsure is true when nobody can say it at this moment: then the entry
 // stays as it is and says why.
 func newer(ctx context.Context, e domain.Record, head Head, now time.Time) (props map[string]any, unsure bool, err error) {
+	return newerWith(ctx, e, head, now, timesAgain)
+}
+
+func newerWith(ctx context.Context, e domain.Record, head Head, now time.Time, maxRetries int) (props map[string]any, unsure bool, err error) {
 	if head == nil || e.StringProp("branch") == "" {
 		return nil, false, nil
 	}
@@ -107,7 +118,7 @@ func newer(ctx context.Context, e domain.Record, head Head, now time.Time) (prop
 	case err != nil:
 		return lookLater(err), true, nil
 	case commit != e.StringProp("readyCommit"):
-		return again(e, commit, newerCommit, now), false, nil
+		return againWith(e, commit, newerCommit, now, maxRetries), false, nil
 	}
 	return nil, false, nil
 }
@@ -212,10 +223,14 @@ func PutBack(ctx context.Context, st *store.Store, entryID, reason string) error
 	if isOneOf(rec, domain.EntryGettingReady, domain.EntryReady, domain.EntryGivenBack) == nil {
 		return nil
 	}
-	if diag.IsBatchClash(reason) {
-		return move(ctx, st, entryID, diag.ClashPatch(rec, rec.StringProp("readyCommit"), reason, time.Now()), domain.EntryTaken)
+	var maxRetries, clashLimit int
+	if q, qerr := st.Get(ctx, domain.Ref{Kind: "queue", ID: rec.StringProp("queueId")}); qerr == nil {
+		maxRetries, clashLimit = q.IntProp("maxRetries"), q.IntProp("clashLimit")
 	}
-	return move(ctx, st, entryID, again(rec, rec.StringProp("readyCommit"), reason, time.Now()), domain.EntryTaken)
+	if diag.IsBatchClash(reason) {
+		return move(ctx, st, entryID, diag.ClashPatchWithLimit(rec, rec.StringProp("readyCommit"), reason, time.Now(), clashLimit), domain.EntryTaken)
+	}
+	return move(ctx, st, entryID, againWith(rec, rec.StringProp("readyCommit"), reason, time.Now(), maxRetries), domain.EntryTaken)
 }
 
 // RetryEntry resets retry counters and stale failure state for a single waiting entry. It is refused
