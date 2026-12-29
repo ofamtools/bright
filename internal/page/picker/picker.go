@@ -37,8 +37,11 @@ type Ask struct {
 }
 
 // RowKey is an extra NORMAL mode key of one list. It answers with RowKeyed and leaves the
-// list open. A key that every picker has keeps its usual meaning.
-type RowKey struct{ Key, Label, Name string }
+// list open. Set Empty to allow firing even when the list has zero items (e.g. `n` to add).
+type RowKey struct {
+	Key, Label, Name string
+	Empty            bool
+}
 
 // Results emitted via page.Result.
 type (
@@ -320,6 +323,11 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		if in.Name == "row_key" {
 			if it, ok := p.current(s); ok {
 				return []page.Effect{page.Result{Value: RowKeyed{Item: it, Name: in.Arg}}}
+			}
+			for _, rk := range p.rowKeys {
+				if rk.Name == in.Arg && rk.Empty {
+					return []page.Effect{page.Result{Value: RowKeyed{Name: in.Arg}}}
+				}
 			}
 			return nil
 		}

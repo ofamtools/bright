@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"ofam.dev/mabuchii/internal/app/visualpick"
+	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/form"
 	"ofam.dev/mabuchii/internal/page/input"
@@ -424,6 +425,26 @@ func (a *App) openFormDialog(ask form.Ask, nest bool, onSubmit func(map[string]a
 		case form.OpenDropdown:
 			a.openFieldDropdown(answer.FieldIdx, answer.Field, answer.Multi)
 		case form.PickField:
+			if answer.Field.Type == domain.PropRef && answer.Field.TargetKind == "" && answer.DependsField != "" {
+				parentForm, _ := a.over.activeFormPage()
+				items := a.allRecordTargetPickerItems()
+				a.openNestedPicker("Pick Target Record", "Search any record — sets both kind and id", items, func(it picker.Item) {
+					kind, id, ok := strings.Cut(it.ID, ":")
+					if !ok || kind == "" || id == "" {
+						return
+					}
+					if parentForm != nil {
+						for i, f := range parentForm.Fields() {
+							if f.Name == answer.DependsField {
+								a.applyFieldToForm(parentForm, i, kind)
+								break
+							}
+						}
+						a.applyFieldToForm(parentForm, answer.FieldIdx, id)
+					}
+				})
+				return
+			}
 			items := a.fieldItems(answer.Field, answer.Required)
 			a.openNestedPicker(answer.Field.Label, "Choose value", items, func(it picker.Item) {
 				a.applyFormField(answer.FieldIdx, it.ID)

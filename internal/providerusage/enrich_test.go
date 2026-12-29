@@ -136,3 +136,41 @@ func TestFormatRefreshMessage(t *testing.T) {
 		t.Fatalf("empty got %q", empty)
 	}
 }
+
+func TestCollectEnrichedAnthropicUsageCachePopulatesQuotaAndReset(t *testing.T) {
+	home := t.TempDir()
+	cacheDir := filepath.Join(home, ".claude", "cache")
+	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	usageJSON := `{
+		"five_hour": {"utilization": 18.0, "resets_at": "2026-12-29T23:00:00+00:00"},
+		"seven_day": {"utilization": 47.0, "utilization_precise": 46.2, "resets_at": "2026-12-30T08:00:00+00:00"},
+		"limits": [
+			{"kind": "weekly_all", "percent": 47, "resets_at": "2026-12-30T08:00:00+00:00"},
+			{"kind": "weekly_scoped", "percent": 20, "resets_at": "2026-12-30T08:00:00+00:00", "scope": {"model": {"display_name": "Fable"}}}
+		]
+	}`
+	if err := os.WriteFile(filepath.Join(cacheDir, "usage.json"), []byte(usageJSON), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	opts := ProviderUsageCollectOptions{
+		HomeDir: home,
+		Now:     time.Date(2026, 12, 29, 22, 0, 0, 0, time.UTC),
+	}
+	spec, props := CollectEnriched(context.Background(), ProviderAnthropic, opts, StoreActivity{TurnCount: 10, TodayTurnCount: 3})
+	if spec.SessionUsedPct != 18 || spec.WeeklyUsedPct != 47 {
+		t.Fatalf("expected session=18 weekly=47, got session=%v weekly=%v", spec.SessionUsedPct, spec.WeeklyUsedPct)
+	}
+	if props["sessionUsedPct"] != float64(18) || props["weeklyUsedPct"] != float64(47) {
+		t.Fatalf("unexpected props pct: session=%v weekly=%v", props["sessionUsedPct"], props["weeklyUsedPct"])
+	}
+	if spec.ResetAt != "2026-12-29T23:00:00Z" {
+		t.Fatalf("expected earliest resetAt 2026-12-29T23:00:00Z, got %q", spec.ResetAt)
+	}
+	buckets, _ := props["quotaBuckets"].(string)
+	if !strings.Contains(buckets, "weekly all: 47%") || !strings.Contains(buckets, "weekly/Fable: 20%") {
+		t.Fatalf("expected quotaBuckets to include weekly all & Fable limits, got:\n%s", buckets)
+	}
+}

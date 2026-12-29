@@ -71,9 +71,10 @@ type (
 		Multi    bool
 	}
 	PickField struct {
-		FieldIdx int
-		Field    Field
-		Required bool
+		FieldIdx     int
+		Field        Field
+		DependsField string
+		Required     bool
 	}
 	EditEntries struct {
 		FieldIdx int
@@ -473,11 +474,12 @@ func (p *Page) activate(key string, s page.Snapshot) []page.Effect {
 		case domain.PropMultiEnum, domain.PropTags:
 			return []page.Effect{page.Result{Value: OpenDropdown{FieldIdx: idx, Field: fld, Multi: true}}}
 		case domain.PropRef, domain.PropEnum:
-			if fld.Type == domain.PropRef && fld.TargetKind == "" {
-				p.errMsg = "Choose " + p.depends[fld.Name] + " first"
-				return []page.Effect{page.Status{Text: p.errMsg, IsErr: true}}
-			}
-			return []page.Effect{page.Result{Value: PickField{FieldIdx: idx, Field: fld, Required: p.required[fld.Name]}}}
+			return []page.Effect{page.Result{Value: PickField{
+				FieldIdx:     idx,
+				Field:        fld,
+				DependsField: p.depends[fld.Name],
+				Required:     p.required[fld.Name],
+			}}}
 		default:
 			p.editingText = true
 			p.editBuf.Set(domain.FormatValue(fld.Value))
@@ -631,7 +633,7 @@ func (p *Page) submitDraft() []page.Effect {
 
 // Structured reports whether a field holds a JSON object or free-form list edited via entry sub-forms.
 func Structured(field Field) bool {
-	if (field.Type == domain.PropMultiEnum || field.Type == domain.PropTags) && len(field.Options) == 0 {
+	if field.Type == domain.PropMultiEnum && len(field.Options) == 0 {
 		return true
 	}
 	if field.Type == domain.PropJSON {
@@ -677,6 +679,9 @@ func IntValue(v any) int {
 
 // EffectiveFieldType infers a field's PropertyType from its schema spec and current value.
 func EffectiveFieldType(ps domain.PropertySpec, val any) domain.PropertyType {
+	if ps.Name == "tags" {
+		return domain.PropTags
+	}
 	if ps.Type != "" && ps.Type != domain.PropString {
 		return ps.Type
 	}

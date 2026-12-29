@@ -239,11 +239,16 @@ func (a *App) openFieldDropdown(fieldIdx int, fld form.Field, multi bool) {
 	var items []picker.Item
 	title := "Select " + fld.Label
 	var createKinds []string
+	allowCreate := false
 	if fld.Type == domain.PropRef && fld.TargetKind != "" {
 		items = a.formRefPickerItems(fld.TargetKind)
 		a.lib.labelChoices(fld.TargetKind, items)
 		title = "Pick " + fld.TargetKind + " for " + fld.Label
 		createKinds = []string{fld.TargetKind}
+	} else if fld.Type == domain.PropTags {
+		items = a.tagDropdownItems(domain.Strings(fld.Value))
+		title = "Tags"
+		allowCreate = true
 	} else {
 		opts := fld.Options
 		if len(opts) == 0 {
@@ -275,6 +280,7 @@ func (a *App) openFieldDropdown(fieldIdx int, fld form.Field, multi bool) {
 		FieldIdx:    fieldIdx,
 		Title:       title,
 		MultiSelect: multi,
+		AllowCreate: allowCreate,
 		CreateKinds: createKinds,
 		Items:       items,
 		Selected:    sel,
@@ -318,16 +324,49 @@ func (a *App) applyFormField(idx int, v any) {
 	if !ok {
 		return
 	}
+	a.applyFieldToForm(fp, idx, v)
+}
+
+func (a *App) applyFieldToForm(fp *form.Page, idx int, v any) {
+	if fp == nil {
+		return
+	}
 	if idx < 0 {
 		idx = fp.FieldIndex()
 	}
-	a.tellOpenModal(form.SetField(idx, v))
+	a.do(fp, form.SetField(idx, v))
 	if !fp.IsDraft() {
 		fields := fp.Fields()
 		if idx >= 0 && idx < len(fields) {
-			a.commitFormFieldValue(idx, fields[idx].Name, v)
+			a.commitFormFieldValueFor(fp, idx, fields[idx].Name, v)
 		}
 	}
+}
+
+func (a *App) allRecordTargetPickerItems() []picker.Item {
+	if a.store == nil {
+		return nil
+	}
+	rows, err := a.store.List(a.ctxBG(), domain.Query{IncludeArchived: false, Limit: 500})
+	if err != nil {
+		return nil
+	}
+	items := make([]picker.Item, 0, len(rows))
+	for _, r := range rows {
+		if r.Kind == "" || r.ID == "" {
+			continue
+		}
+		lbl := cmp.Or(strings.TrimSpace(r.Title()), r.ID)
+		sc := a.ui.schemaFor(r.Kind)
+		items = append(items, picker.Item{
+			ID:     r.Kind + ":" + r.ID,
+			Label:  lbl,
+			Badge:  r.Kind,
+			Detail: r.ID,
+			Color:  sc.Color,
+		})
+	}
+	return items
 }
 
 func (a *App) answerQuestion(rec domain.Record) {
@@ -634,51 +673,81 @@ func (a *App) customProperty() {
 }
 
 // editEntries works on copies, so cancellation never changes the parent.
+// Entries are edited directly with enter, added with n, and removed with d (no fake action rows).
 func (a *App) editEntries(fieldIdx int, field form.Field) {
+	parentForm, _ := a.over.activeFormPage()
 	field, isRules := a.ruleField(field)
 	props := a.ui.schemaFor(field.Of).Properties
 	if isRules {
-		a.editRules(ruleform.New(field.Label, props, field.Value), func(rules []any) { a.applyFormField(fieldIdx, rules) })
+		a.editRules(ruleform.New(field.Label, props, field.Value), func(rules []any) { a.applyFieldToForm(parentForm, fieldIdx, rules) })
 		return
 	}
-	obj, list, existing := entries.Read(field)
-	items := entries.WithRules(field, obj, props, existing)
-	items = append(items, picker.Item{Label: "+ Add entry…", Badge: "add"})
-	if len(existing) > 0 {
-		items = append(items, picker.Item{Label: "✕ Remove entry…", Badge: "remove"})
+	obj, list, _ := entries.Read(field)
+	buildItems := func() []picker.Item {
+		cur := field
+		if list != nil {
+			cur.Value = list
+		} else {
+			cur.Value = obj
+		}
+		_, _, rows := entries.Read(cur)
+		return entries.WithRules(field, obj, props, rows)
 	}
-	a.openNestedPicker(field.Label, "Choose an entry", items, func(it picker.Item) {
-		if it.Badge == "remove" {
-			a.openNestedPicker(field.Label, "Remove entry", existing, func(remove picker.Item) {
-				if list != nil {
-					i, _ := strconv.Atoi(remove.ID)
-					a.applyFormField(fieldIdx, append(list[:i], list[i+1:]...))
-				} else {
-					delete(obj, remove.ID)
-					a.applyFormField(fieldIdx, obj)
+	save := func() {
+		if list != nil {
+			a.applyFieldToForm(parentForm, fieldIdx, slices.Clone(list))
+		} else {
+			cp := make(map[string]any, len(obj))
+			for k, v := range obj {
+				cp[k] = v
+			}
+			a.applyFieldToForm(parentForm, fieldIdx, cp)
+		}
+		a.tellOpenModal(picker.Refresh())
+	}
+	listNoun := ""
+	if list != nil && field.ListOf != "" && field.ListOf != domain.ListOfFolders {
+		if sc := a.ui.schemaFor(field.ListOf); sc.Kind != "" {
+			listNoun = sc.Kind
+		}
+	}
+	openEntryDraft := func(it picker.Item, isAdd bool) {
+		if list != nil && listNoun != "" && isAdd {
+			recItems := a.referenceItems(listNoun, true)
+			a.openNestedPicker("Add "+listNoun, "Choose "+listNoun+" to append", recItems, func(chosen picker.Item) {
+				if chosen.ID != "" {
+					list = append(list, chosen.ID)
+					save()
 				}
 			})
 			return
 		}
-		if field.Of != "" && it.ID == ruleform.Prop {
+		if field.Of != "" && !isAdd && it.ID == ruleform.Prop {
 			a.editRules(ruleform.New(domain.FormatValue(obj["name"]), props, obj[it.ID]), func(rules []any) {
 				if obj[it.ID] = rules; len(rules) == 0 {
 					delete(obj, it.ID)
 				}
-				a.applyFormField(fieldIdx, obj)
+				save()
 			})
 			return
 		}
 		var fields []form.Field
 		var req map[string]bool
-		value := obj[it.ID]
+		var value any
 		idx := len(list)
 		if list == nil {
-			fields = append(fields, textField("key", "Key", it.ID))
+			keyVal := ""
+			if !isAdd {
+				keyVal = it.ID
+				value = obj[it.ID]
+			}
+			fields = append(fields, textField("key", "Key", keyVal))
 			req = map[string]bool{"key": true}
-		} else if it.Badge != "add" {
+		} else if !isAdd {
 			idx, _ = strconv.Atoi(it.ID)
-			value = list[idx]
+			if idx >= 0 && idx < len(list) {
+				value = list[idx]
+			}
 		}
 		val := textField("value", "Value", value)
 		val.Of = field.Of
@@ -686,25 +755,67 @@ func (a *App) editEntries(fieldIdx int, field form.Field) {
 			val.Type = domain.PropJSON
 		} else if field.ListOf == domain.ListOfFolders {
 			val.Type = domain.PropDir
+		} else if listNoun != "" {
+			val.Type = domain.PropRef
+			val.TargetKind = listNoun
 		}
 		fields = append(fields, val)
-		a.beginDraft("Entry", fields, req, nil, func(v map[string]any) {
+		title := "Edit Entry"
+		if isAdd {
+			title = "Add Entry"
+		}
+		draftFields := append(fields, form.Field{IsAddRow: true, Label: "✓ Submit"})
+		a.ui.setStatus("", false)
+		a.openFormDialog(form.Ask{
+			Record: domain.Record{Props: map[string]any{"title": title}}, Fields: draftFields, StartIdx: 0, Draft: true, Required: req,
+		}, true, func(v map[string]any) {
 			next := v["value"]
-			if s, ok := next.(string); ok && !val.Type.IsPlace() {
+			if s, ok := next.(string); ok && !val.Type.IsPlace() && val.Type != domain.PropRef {
 				next = entries.Scalar(s)
 			}
 			if list != nil {
-				if idx == len(list) {
+				if isAdd || idx >= len(list) {
 					list = append(list, next)
 				} else {
 					list[idx] = next
 				}
-				a.applyFormField(fieldIdx, list)
 			} else {
-				delete(obj, it.ID)
+				if !isAdd {
+					delete(obj, it.ID)
+				}
 				obj[domain.FormatValue(v["key"])] = next
-				a.applyFormField(fieldIdx, obj)
 			}
+			save()
 		})
+	}
+
+	a.openKeyedPicker(picker.Ask{
+		Title:      field.Label,
+		Hint:       "enter edit · n add · d remove · / filter · esc done",
+		Items:      buildItems(),
+		Reload:     buildItems,
+		EnterLabel: "edit",
+		KeepOpen:   true,
+		RowKeys: []picker.RowKey{
+			{Key: "n", Label: "add", Name: "add", Empty: true},
+			{Key: "d", Label: "remove", Name: "remove"},
+		},
+	}, true, true, func(it picker.Item) {
+		openEntryDraft(it, false)
+	}, func(it picker.Item, action string) {
+		switch action {
+		case "add":
+			openEntryDraft(picker.Item{}, true)
+		case "remove":
+			if list != nil {
+				if i, err := strconv.Atoi(it.ID); err == nil && i >= 0 && i < len(list) {
+					list = append(list[:i], list[i+1:]...)
+					save()
+				}
+			} else if it.ID != "" {
+				delete(obj, it.ID)
+				save()
+			}
+		}
 	})
 }

@@ -40,8 +40,16 @@ func commandArgsWithComposition(sp catalog.ActionSpec, rec domain.Record, ok, co
 		return args
 	}
 	needsKind := false
+	hasTargetPair := false
 	for _, p := range sp.Params {
 		needsKind = needsKind || p.Name == "kind" && p.Type == "ref" && p.Required
+		if p.Name == "targetId" && p.Type == "ref" && p.TargetKindFrom == "targetKind" {
+			hasTargetPair = true
+		}
+	}
+	if hasTargetPair && rec.Kind != "" && rec.ID != "" {
+		args["targetKind"] = rec.Kind
+		args["targetId"] = rec.ID
 	}
 	direct := commandTakesNoun(sp, rec.Kind)
 	if !direct && !composed && !needsKind {

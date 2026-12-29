@@ -42,12 +42,9 @@ func (c *chrome) drawTagChips(x, y, maxX int, tags []string, pal render.Palette)
 
 // openTagMultiPicker opens a multi-select fuzzy tag picker for ANY focused record (`#`).
 // Users toggle tags with Space/Tab, type to filter or create a brand-new tag, and press Enter to save.
-func (a *App) openTagMultiPicker(rec domain.Record) {
-	if fresh, err := a.store.Get(context.Background(), rec.Ref()); err == nil {
-		rec = fresh
-	}
+func (a *App) tagDropdownItems(existing []string) []picker.Item {
 	tags := a.ui.cachedTags()
-	items := make([]picker.Item, 0, len(tags))
+	items := make([]picker.Item, 0, len(tags)+len(existing))
 	seen := map[string]bool{}
 	for _, tg := range tags {
 		name := tg.StringProp("name")
@@ -71,18 +68,30 @@ func (a *App) openTagMultiPicker(rec domain.Record) {
 			Color:  tg.StringProp("color"),
 		})
 	}
-	// Include any ad-hoc tags already on the record that aren't in cache yet.
-	sel := map[string]bool{}
-	for _, existing := range rec.Tags() {
-		sel[existing] = true
-		if !seen[strings.ToLower(existing)] {
-			items = append(items, picker.Item{
-				ID:    existing,
-				Label: "#" + existing,
-				Badge: "tag",
-				Color: "pink",
-			})
+	for _, cur := range existing {
+		if cur == "" || seen[strings.ToLower(cur)] {
+			continue
 		}
+		seen[strings.ToLower(cur)] = true
+		items = append(items, picker.Item{
+			ID:    cur,
+			Label: "#" + cur,
+			Badge: "tag",
+			Color: "pink",
+		})
+	}
+	return items
+}
+
+func (a *App) openTagMultiPicker(rec domain.Record) {
+	if fresh, err := a.store.Get(context.Background(), rec.Ref()); err == nil {
+		rec = fresh
+	}
+	existing := rec.Tags()
+	items := a.tagDropdownItems(existing)
+	sel := map[string]bool{}
+	for _, cur := range existing {
+		sel[cur] = true
 	}
 
 	targetRef := rec.Ref()

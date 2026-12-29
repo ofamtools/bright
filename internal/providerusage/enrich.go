@@ -67,7 +67,7 @@ func CollectEnriched(ctx context.Context, provider string, opts ProviderUsageCol
 	case ProviderGoogle:
 		enrichGoogle(spec, agyRaw, agyOK, opts, &extra)
 	case ProviderAnthropic:
-		enrichAnthropic(opts, &extra)
+		enrichAnthropic(opts, &spec, &extra)
 	case ProviderOpenAI:
 		enrichOpenAI(opts, &extra)
 	}
@@ -273,11 +273,119 @@ func enrichGoogle(spec ProviderUsageSpec, agyRaw []byte, agyOK bool, opts Provid
 	}
 }
 
-func enrichAnthropic(opts ProviderUsageCollectOptions, extra *enrichedMetrics) {
+func enrichAnthropic(opts ProviderUsageCollectOptions, spec *ProviderUsageSpec, extra *enrichedMetrics) {
 	if opts.HomeDir == "" {
 		return
 	}
 	claudeDir := filepath.Join(opts.HomeDir, ".claude")
+	var quotaLines []string
+	if raw, err := readCapped(filepath.Join(claudeDir, "cache", "usage.json"), 512*1024); err == nil && len(raw) > 0 {
+		type usageWin struct {
+			Utilization        *float64 `json:"utilization"`
+			UtilizationPrecise *float64 `json:"utilization_precise"`
+			ResetsAt           string   `json:"resets_at"`
+		}
+		var cache struct {
+			FiveHour *usageWin `json:"five_hour"`
+			SevenDay *usageWin `json:"seven_day"`
+			Limits   []struct {
+				Kind           string   `json:"kind"`
+				Percent        *float64 `json:"percent"`
+				PercentPrecise *float64 `json:"percent_precise"`
+				ResetsAt       string   `json:"resets_at"`
+				ScopeKey       string   `json:"scope_key"`
+				Scope          *struct {
+					Model *struct {
+						DisplayName string `json:"display_name"`
+					} `json:"model"`
+					Surface string `json:"surface"`
+				} `json:"scope"`
+			} `json:"limits"`
+		}
+		if json.Unmarshal(raw, &cache) == nil {
+			pickPct := func(p, fallback *float64) (float64, bool) {
+				if fallback != nil {
+					return math.Round(*fallback*10) / 10, true
+				}
+				if p != nil {
+					return math.Round(*p*10) / 10, true
+				}
+				return 0, false
+			}
+			var earliestReset time.Time
+			considerReset := func(ts string) {
+				if parsed, ok := parseAnyTime(ts); ok && (earliestReset.IsZero() || parsed.Before(earliestReset)) {
+					earliestReset = parsed
+				}
+			}
+			gotQuota := false
+			if cache.FiveHour != nil {
+				if pct, ok := pickPct(cache.FiveHour.UtilizationPrecise, cache.FiveHour.Utilization); ok {
+					spec.SessionUsedPct = pct
+					extra.hasSession = true
+					gotQuota = true
+				}
+				considerReset(cache.FiveHour.ResetsAt)
+			}
+			if cache.SevenDay != nil {
+				if pct, ok := pickPct(cache.SevenDay.UtilizationPrecise, cache.SevenDay.Utilization); ok {
+					spec.WeeklyUsedPct = pct
+					extra.hasWeekly = true
+					gotQuota = true
+				}
+				considerReset(cache.SevenDay.ResetsAt)
+			}
+			for _, lim := range cache.Limits {
+				pct, ok := pickPct(lim.PercentPrecise, lim.Percent)
+				if !ok {
+					continue
+				}
+				considerReset(lim.ResetsAt)
+				switch lim.Kind {
+				case "five_hour":
+					if !extra.hasSession {
+						spec.SessionUsedPct = pct
+						extra.hasSession = true
+						gotQuota = true
+					}
+					quotaLines = append(quotaLines, fmt.Sprintf("session 5h: %.0f%%", pct))
+				case "weekly_all":
+					if !extra.hasWeekly {
+						spec.WeeklyUsedPct = pct
+						extra.hasWeekly = true
+						gotQuota = true
+					}
+					quotaLines = append(quotaLines, fmt.Sprintf("weekly all: %.0f%%", pct))
+				default:
+					lbl := lim.Kind
+					if lim.Scope != nil && lim.Scope.Model != nil && strings.TrimSpace(lim.Scope.Model.DisplayName) != "" {
+						lbl = "weekly/" + strings.TrimSpace(lim.Scope.Model.DisplayName)
+					} else if lim.Scope != nil && strings.TrimSpace(lim.Scope.Surface) != "" {
+						lbl = "weekly/" + strings.TrimSpace(lim.Scope.Surface)
+					} else if strings.TrimSpace(lim.ScopeKey) != "" {
+						lbl = "weekly/" + strings.TrimSpace(lim.ScopeKey)
+					}
+					quotaLines = append(quotaLines, fmt.Sprintf("%s: %.0f%%", lbl, pct))
+				}
+			}
+			if !earliestReset.IsZero() && spec.ResetAt == "" {
+				spec.ResetAt = earliestReset.UTC().Format(time.RFC3339)
+			}
+			if gotQuota {
+				if !strings.Contains(spec.Source, "usage-cache") {
+					if spec.Source == "" {
+						spec.Source = "claude-usage-cache"
+					} else {
+						spec.Source = "claude-usage-cache+" + spec.Source
+					}
+				}
+				spec.Status = ComputeUsageStatus(spec.DailyUsedPct, spec.WeeklyUsedPct, spec.SessionUsedPct, true, spec.TokensUsed > 0 || spec.TurnCount > 0 || extra.messagesCount > 0)
+			}
+		}
+	}
+	if len(quotaLines) > 0 {
+		extra.quotaBuckets = append(quotaLines, extra.quotaBuckets...)
+	}
 	if raw, err := readCapped(filepath.Join(claudeDir, "stats-cache.json"), 2*1024*1024); err == nil && len(raw) > 0 {
 		var stats struct {
 			TotalSessions int `json:"totalSessions"`

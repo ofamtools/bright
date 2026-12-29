@@ -354,8 +354,11 @@ func TestEditJSONObjectIsStructured(t *testing.T) {
 		t.Error("form renders a raw Go map for args")
 	}
 	h.press("enter")
-	for _, want := range []string{"unit", "delta", "+ Add entry"} {
+	for _, want := range []string{"unit", "delta"} {
 		h.wantChoice(want)
+	}
+	if scr := h.screen(); strings.Contains(scr, "+ Add entry") || strings.Contains(scr, "Remove entry") {
+		t.Fatalf("JSON entry picker must not inject fake add/remove rows:\n%s", scr)
 	}
 
 	// One esc press unwinds to the same field.
@@ -366,8 +369,9 @@ func TestEditJSONObjectIsStructured(t *testing.T) {
 		t.Fatal("esc must return from the entry list to the args field")
 	}
 
+	// `n` adds an entry directly; `d` removes an entry directly.
 	h.press("enter")
-	h.choose("add entry", "+ Add entry")
+	h.press("n")
 	h.fill("count", "key")
 	h.fill("5", "value")
 	h.press("ctrl+s")
@@ -378,6 +382,12 @@ func TestEditJSONObjectIsStructured(t *testing.T) {
 	if args["unit"] != "row" || domain.FormatValue(args["delta"]) != "1" || args["count"] != float64(5) {
 		t.Errorf("args = %#v, want unit and delta kept and count=5 as a number", args)
 	}
+	// Delete the focused entry directly with `d`.
+	h.press("d")
+	argsAfter, _ := h.get("binding", id).Props["args"].(map[string]any)
+	if len(argsAfter) != len(args)-1 {
+		t.Errorf("d should remove 1 entry directly, before=%d after=%d (%#v)", len(args), len(argsAfter), argsAfter)
+	}
 }
 
 func TestEditJSONListIsStructured(t *testing.T) {
@@ -387,12 +397,49 @@ func TestEditJSONListIsStructured(t *testing.T) {
 	h.toField("choices")
 	h.press("enter")
 	h.wantChoice("Run immediately via gh CLI")
-	h.choose("add entry", "+ Add entry")
+	if scr := h.screen(); strings.Contains(scr, "+ Add entry") || strings.Contains(scr, "Remove entry") {
+		t.Fatalf("JSON list picker must not inject fake add/remove rows:\n%s", scr)
+	}
+	h.press("n")
 	h.fill("Defer to tomorrow", "value")
 	h.press("ctrl+s")
 	got, _ := h.get("question", "qst-agent-01").Props["choices"].([]any)
 	if len(got) != 3 || got[0] != "Run immediately via gh CLI" || got[2] != "Defer to tomorrow" {
 		t.Errorf("choices = %#v, want the new entry appended", got)
+	}
+	h.press("d")
+	afterDel, _ := h.get("question", "qst-agent-01").Props["choices"].([]any)
+	if len(afterDel) != 2 {
+		t.Errorf("d should delete focused list entry, got %#v", afterDel)
+	}
+}
+
+func TestEditTagsOpensMultiSelectTagDropdownAndCommentAddAutoTargets(t *testing.T) {
+	h := newUI(t)
+	h.focus("task", "task-01")
+	h.press("e")
+	h.toField("tags")
+	h.press("enter")
+	if scr := h.screen(); strings.Contains(scr, "+ Add entry") || strings.Contains(scr, "Remove entry") {
+		t.Fatalf("tags field must open multi-select Tag Dropdown, not raw JSON entries:\n%s", scr)
+	}
+	if _, ok := h.a.over.activeDropdownPage(); !ok {
+		t.Fatalf("expected active dropdown modal for PropTags field")
+	}
+	h.press("esc", "esc")
+
+	// Invoking comment.add while focused on task-01 must auto-fill targetKind + targetId.
+	sp, ok := h.a.catalog.Get("comment.add")
+	if !ok {
+		t.Fatal("comment.add missing from catalog")
+	}
+	rec, okRec := h.a.focusedRecord()
+	if !okRec {
+		t.Fatal("expected focused record")
+	}
+	_, args := h.a.commandRecord(sp, rec, true)
+	if args["targetKind"] != rec.Kind || args["targetId"] != rec.ID {
+		t.Fatalf("comment.add commandRecord = %#v, want targetKind=%q targetId=%q", args, rec.Kind, rec.ID)
 	}
 }
 
