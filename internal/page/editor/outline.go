@@ -57,9 +57,15 @@ func (t *headLens) settle(search string) {
 	t.goal = 0
 }
 
-func (t *headLens) size(_, h, scrolloff int)            { t.rows.SettleWithScrolloff(len(t.shown), h, scrolloff) }
-func (t *headLens) choose(row int)                      { t.rows.Select(row, len(t.shown)) }
-func (t *headLens) wheel(delta int)                     { t.choose(t.rows.At(len(t.shown)) + delta) }
+func (t *headLens) size(_, h, scrolloff int, pastEnd bool) {
+	t.rows.SetScrollPastEnd(pastEnd)
+	t.rows.SettleWithScrolloff(len(t.shown), h, scrolloff)
+}
+func (t *headLens) choose(row int) { t.rows.Select(row, len(t.shown)) }
+func (t *headLens) wheel(delta int) {
+	t.rows.ScrollPast(delta, len(t.shown))
+	t.choose(t.rows.At(len(t.shown)) + delta)
+}
 func (t *headLens) click(in page.Click)                 { t.choose(in.Index) }
 func (t *headLens) column(int)                          {}
 func (t *headLens) answer(string, string) []page.Effect { return nil }

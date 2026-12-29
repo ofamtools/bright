@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"ofam.dev/mabuchii/internal/page/list"
 	"ofam.dev/o-tui/presenter"
 	"ofam.dev/o-tui/value"
 )
@@ -13,11 +14,15 @@ type outlineScroll struct {
 	viewTop int
 	viewBot int
 	margin  int
+	pastEnd bool
+	rows    int // how many there were at the last layout
 }
 
-func (o *outlineScroll) reset() { *o = outlineScroll{margin: o.margin} }
+func (o *outlineScroll) reset() { *o = outlineScroll{margin: o.margin, pastEnd: o.pastEnd} }
 
-func (o *outlineScroll) setScrolloff(n int) { o.margin = max(0, n) }
+func (o *outlineScroll) setScroll(scrolloff int, pastEnd bool) {
+	o.margin, o.pastEnd = max(0, scrolloff), pastEnd
+}
 
 func (o outlineScroll) topLine() int { return o.state.TopLine }
 
@@ -41,14 +46,19 @@ func (o outlineScroll) present(rows outlineLines, pins int) presenter.Collection
 	st := o.state
 	st.Cursor, st.At = "", rows.at()
 	return presenter.NewOutline(value.Loaded[presenter.Dataset]{Value: rows, State: value.Ready}, st, presenter.Shape{
-		Lines: "lines", Scrolloff: o.margin, Tall: presenter.TallRows{On: true, Above: "above", Caret: "caret", Pins: pins},
+		Lines: "lines", Scrolloff: o.margin, ScrollPastEnd: o.pastEnd, Tall: presenter.TallRows{On: true, Above: "above", Caret: "caret", Pins: pins},
 	})
 }
 
 // settle brings the task under the cursor into sight.
 func (o *outlineScroll) settle(rows outlineLines, size value.Size, pins int) {
+	if o.pastEnd && (rows.Len() != o.rows || size.H != o.size.H) { // tasks that fit now are not left out of sight above
+		o.pastEnd = false
+		next, _, _ := o.present(rows, pins).Transition(value.UIMotion{Kind: value.MotionMove, Height: size.H})
+		o.state, o.pastEnd = next.State(), true
+	}
 	next, _, _ := o.present(rows, pins).Transition(value.UIMotion{Kind: value.MotionMove, Height: size.H})
-	o.state, o.size = next.State(), size
+	o.state, o.size, o.rows = next.State(), size, rows.Len()
 	if rows.isEdited() {
 		next = o.present(rows, 0)
 	}
@@ -71,6 +81,19 @@ func (o *outlineScroll) nudge(rows outlineLines, size value.Size, pins, target i
 	return true
 }
 
+// scrollPast scrolls on by some lines while the cursor is on the last task, until only that task's last
+// line and the margin, or the pinned rows above it, are in sight.
+func (o *outlineScroll) scrollPast(rows outlineLines, size value.Size, pins, lines int) {
+	if !o.pastEnd || lines <= 0 || rows.Len() == 0 || rows.at() != rows.Len()-1 {
+		return
+	}
+	keep := list.EffectiveScrolloff(size.H, o.margin)
+	if most := rows.height() - 1 - max(keep, min(rows.depth(rows.at()), pins, size.H-2)); o.state.TopLine < most {
+		o.state.TopLine = min(o.state.TopLine+lines, most)
+		o.settle(rows, size, pins)
+	}
+}
+
 // outlineLines are the heights of the rows of a list, for its presenter. The rows themselves are drawn from
 // their layout.
 type outlineLines struct {
@@ -79,7 +102,26 @@ type outlineLines struct {
 	cur, caret           int   // caret is the line of the caret in the row under the cursor, or -1
 }
 
-func (l outlineLines) at() int                          { return l.cur }
+func (l outlineLines) at() int { return l.cur }
+
+// height is the lines of all rows together, with the space between them.
+func (l outlineLines) height() (sum int) {
+	for i, n := range l.lines {
+		if sum += max(1, n); i > 0 {
+			sum += l.above[i]
+		}
+	}
+	return sum
+}
+
+// depth is how many rows hold row i.
+func (l outlineLines) depth(i int) (n int) {
+	for p, ok := l.Parent(i); ok; p, ok = l.Parent(p) {
+		n++
+	}
+	return n
+}
+
 func (l outlineLines) isEdited() bool                   { return l.caret >= 0 }
 func (l outlineLines) Len() int                         { return len(l.ids) }
 func (l outlineLines) Ref(i int) value.Ref              { return value.Ref{ID: l.ids[i]} }

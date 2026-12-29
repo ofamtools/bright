@@ -137,7 +137,7 @@ func (p *Page) do(in page.Intent, s page.Snapshot) []page.Effect {
 		if s != nil {
 			p.look(s)
 		}
-		f.lens().size(in.W, max(1, in.H-chrome), in.Scrolloff)
+		f.lens().size(in.W, max(1, in.H-chrome), in.Scrolloff, page.ScrollsPastEnd(s))
 	case page.Command:
 		return p.command(in)
 	case page.Press:

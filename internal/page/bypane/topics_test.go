@@ -1,6 +1,7 @@
 package bypane
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -104,5 +105,45 @@ func TestTopicsAreOffWithTheSetting(t *testing.T) {
 	d.off = true
 	if got := strings.Join(frame(open(d, 132, 40), d, 132, 40), "\n"); strings.Contains(got, "TOPICS") || strings.Contains(got, "topic") || strings.Contains(got, "◈") {
 		t.Fatalf("nothing about topics is shown:\n%s", got)
+	}
+}
+
+// Both ways to read a conversation scroll past the end up to the margin, and come back when the setting goes off.
+func TestAConversationScrollsPastItsEnd(t *testing.T) {
+	for _, topic := range []string{"", "topi-form"} {
+		d := talkShop()
+		d.offSettings = map[string]bool{}
+		p := open(d, 132, 40)
+		settle := func() { p.Do(page.Settle{W: 132, H: 40, Scrolloff: 3}, d) }
+		left := func() int {
+			if p.stacked() {
+				return len(p.story.Shown(p.shown(), p.bodyIn(p.layout().w-storyIn)))
+			}
+			return len(p.talkLines) - p.read.Scroll()
+		}
+		press(p, d, "open")
+		if topic != "" {
+			p.Do(page.Command{Name: "topic", Arg: topic}, d)
+		} else {
+			p.Do(page.Select{Index: slices.IndexFunc(p.shown(), func(ex talk.Exchange) bool { return ex.Turn().ID == "turn-1" })}, d)
+		}
+		settle()
+		if f := p.Facts(d); f.Extra["wheel"] != "text" {
+			t.Fatalf("topic %q: the shell must know that the wheel scrolls text: %v", topic, f.Extra)
+		}
+		for range 100 {
+			p.Do(page.Wheel{Delta: 3}, d)
+			settle()
+		}
+		frame(p, d, 132, 40)
+		settle()
+		if got := left(); got != 4 {
+			t.Errorf("topic %q: %d lines are left past the end, want 4", topic, got)
+		}
+		d.offSettings[domain.ScrollPastEndSetting] = true
+		settle()
+		if got := left(); got < p.layout().talkRows-1 {
+			t.Errorf("topic %q: with the setting off %d lines are in sight of %d", topic, got, p.layout().talkRows)
+		}
 	}
 }

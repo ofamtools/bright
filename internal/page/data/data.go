@@ -328,6 +328,7 @@ func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 		p.lastW, p.lastH = in.W, in.H
 		if _, tableW, ok := split(in.W, in.H); ok {
 			rows := p.records(s)
+			p.rows.SetScrollPastEnd(page.ScrollsPastEnd(s))
 			p.rows.SettleWithScrolloff(len(rows), p.visibleRowCount(in.H), in.Scrolloff)
 			p.lastBodyW = max(10, tableW-1-render.StarGutterWidth)
 			p.settleColumns(s, rows)
@@ -408,6 +409,7 @@ func (p *Page) wheel(in page.Wheel, s page.Snapshot) {
 	if len(rows) == 0 {
 		return
 	}
+	p.rows.ScrollPast(in.Delta, len(rows))
 	p.rows.Select(p.rows.At(len(rows))+step, len(rows))
 }
 

@@ -1,0 +1,11 @@
+{
+  "settings": {
+    "ui.scroll_past_end": {
+      "category": "navigation",
+      "description": "Allow scrolling past the last row until the last item reaches the scrolloff margin from the top of the viewport. Turn off to stop scrolling as soon as the last item is visible.",
+      "title": "Scroll Past End",
+      "value": true,
+      "valueType": "bool"
+    }
+  }
+}

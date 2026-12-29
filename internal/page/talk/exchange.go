@@ -8,6 +8,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/list"
 )
 
 const (
@@ -74,11 +75,19 @@ func Mine(list []Exchange) []Exchange {
 
 // Reader is where the owner reads in a conversation: which exchange, and how far down.
 type Reader struct {
-	turnID string // empty follows the newest
-	scroll int
-	lines  int
-	rows   int
-	seek   bool // go down to the first marked line
+	turnID    string // empty follows the newest
+	scroll    int
+	lines     int
+	rows      int
+	scrolloff int
+	pastEnd   bool
+	seek      bool // go down to the first marked line
+}
+
+// SetScroll configures the scrolloff margin and scroll-past-end behavior.
+func (r *Reader) SetScroll(scrolloff int, pastEnd bool) {
+	r.scrolloff = max(0, scrolloff)
+	r.pastEnd = pastEnd
 }
 
 // At is the place of the exchange on screen in list.
@@ -125,7 +134,12 @@ func (r *Reader) Leave(list []Exchange) {
 
 func (r *Reader) Scroll() int { return r.scroll }
 
-func (r *Reader) hidden() int { return max(0, r.lines-r.rows) }
+func (r *Reader) hidden() int {
+	if r.pastEnd {
+		return list.MaxTopPastEnd(r.lines, r.rows, r.scrolloff)
+	}
+	return max(0, r.lines-r.rows)
+}
 
 func (r *Reader) ScrollBy(lines int) { r.scroll = max(0, min(r.scroll+lines, r.hidden())) }
 

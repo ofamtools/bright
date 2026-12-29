@@ -478,6 +478,8 @@ func (p *Page) react(in page.Intent, s page.Snapshot) []page.Effect {
 			p.selectOutline(in.Index, s)
 			p.moveOffDone(s)
 		}
+	case page.Wheel:
+		p.wheelPast(in.Delta, s)
 	case page.JumpRoot:
 		p.paneFilterFocus = false
 		p.jumpRoot(in.Delta, s)
@@ -869,7 +871,7 @@ func (p *Page) finished(in page.Finished, s page.Snapshot) []page.Effect {
 }
 
 func (p *Page) settle(in page.Settle, s page.Snapshot) []page.Effect {
-	p.oScroll.setScrolloff(in.Scrolloff)
+	p.oScroll.setScroll(in.Scrolloff, page.ScrollsPastEnd(s))
 	if p.modal {
 		p.settleModal(in.W, in.H, s)
 		return nil

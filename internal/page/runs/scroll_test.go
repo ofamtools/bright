@@ -60,6 +60,45 @@ func TestTheOutputScrollsByItsFirstLine(t *testing.T) {
 	}
 }
 
+func TestOutputScrollsPastEndUpToScrolloff(t *testing.T) {
+	d := newStore()
+	var said []string
+	for i := range 100 {
+		said = append(said, fmt.Sprintf("line-%03d", i))
+	}
+	failedRun(d, strings.Join(said, "\n"))
+
+	p, do := newPage(t, d)
+	do(page.Settle{W: 140, H: 24, Scrolloff: 3})
+	do(page.Show{Record: d.recs["run"][0]})
+	do(page.Command{Name: "enter"})
+	do(page.Command{Name: "output"})
+
+	// Wheel down past the last screen stops at last - scrolloff (99 - 3 = 96).
+	do(page.Wheel{Delta: 50})
+	if got := p.out.first(); got != 96 {
+		t.Fatalf("wheel past end with scrolloff=3: top=%d, want 96", got)
+	}
+	got := screenAt(p, d, 140, 24)
+	if !strings.Contains(got, "line-096") || !strings.Contains(got, "line-099") || strings.Contains(got, "line-095") {
+		t.Fatalf("expected lines 096..099 visible at maxTop, got:\n%s", got)
+	}
+
+	// With scrolloff=0, wheel down stops at 99 (last line still visible at top row).
+	do(page.Settle{W: 140, H: 24, Scrolloff: 0})
+	do(page.Wheel{Delta: 10})
+	if got := p.out.first(); got != 99 {
+		t.Fatalf("wheel past end with scrolloff=0: top=%d, want 99", got)
+	}
+
+	// Opting out via ui.scroll_past_end=false clamps back to 100 - rows.
+	d.off = domain.ScrollPastEndSetting
+	do(page.Settle{W: 140, H: 24, Scrolloff: 3})
+	if want := 100 - p.outputRows(); p.out.first() != want {
+		t.Fatalf("scroll_past_end=false: top=%d, want %d", p.out.first(), want)
+	}
+}
+
 func TestWhatWasClosedStaysClosedAfterAnUpdate(t *testing.T) {
 	d := newStore()
 	failedRun(d, "no")
@@ -267,4 +306,31 @@ func wholeBundle(t *testing.T) (releasebook.Bundle, bool) {
 	d.run("try1", "passed", time.Hour, "", page.StepResult{ID: "test", Name: "Test", Kind: "shell", Status: "passed"})
 	d.recs["run"][0].Props["releaseId"] = "r1"
 	return releasebook.Read(d).BundleOf("try1")
+}
+
+// j and the wheel go on past the last full screen, k comes back line by line, and G stops at a full screen.
+func TestStepsInTheOutputGoPastTheEndAndBack(t *testing.T) {
+	d := newStore()
+	failedRun(d, strings.TrimSuffix(strings.Repeat("a line\n", 100), "\n"))
+	p, do := newPage(t, d)
+	do(page.Settle{W: 140, H: 24, Scrolloff: 3})
+	do(page.Show{Record: d.recs["run"][0]})
+	do(page.Command{Name: "enter"})
+	do(page.Command{Name: "output"})
+	at := func(when string, want int) {
+		t.Helper()
+		if c := p.Facts(d).Cursor; c.At != want || c.ViewTop != want || !c.HasViewport || c.Size != 97 {
+			t.Fatalf("%s: %+v, want line %d of 97 at the top", when, c, want)
+		}
+	}
+	step := func(by int) { do(page.Select{Index: p.Facts(d).Cursor.At + by}) }
+	full := 100 - p.outputRows()
+	do(page.Select{Index: p.Facts(d).Cursor.Size - 1})
+	at("G", full)
+	step(1)
+	at("j", full+1)
+	do(page.Wheel{Delta: 50})
+	at("the wheel", 96)
+	step(-1)
+	at("k", 95)
 }

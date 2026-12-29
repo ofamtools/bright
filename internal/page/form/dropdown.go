@@ -295,6 +295,10 @@ func (d *Dropdown) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		n := len(d.filtered(s))
 		d.rows.Select(in.Index, n)
 		d.settleViewport(n)
+	case page.Wheel:
+		n := len(d.filtered(s))
+		d.rows.ScrollPast(in.Delta, n)
+		d.settleViewport(n)
 	case page.Click:
 		if in.Kind == "option" {
 			n := len(d.filtered(s))
@@ -305,6 +309,8 @@ func (d *Dropdown) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		}
 	case page.Settle:
 		d.lastH = in.H
+		d.rows.SetScrolloff(in.Scrolloff)
+		d.rows.SetScrollPastEnd(page.ScrollsPastEnd(s))
 		d.settleViewport(len(d.filtered(s)))
 	case page.Column:
 		if !d.insertMode {

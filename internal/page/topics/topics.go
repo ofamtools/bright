@@ -130,6 +130,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 			if ex, ok := p.read.Current(list); ok {
 				f.Focused = ex.Turn()
 				f.Cursor = page.Cursor{At: p.read.At(list), Size: len(list), Chrome: 1, RowHeight: 1}
+				f.Extra["wheel"] = "text"
 			}
 		}
 	}
@@ -146,6 +147,7 @@ func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 	switch in := in.(type) {
 	case page.Settle:
 		p.lastW, p.lastH = in.W, in.H
+		p.read.SetScroll(in.Scrolloff, page.ScrollsPastEnd(s))
 		p.refresh(s, false)
 		return nil, false
 	case page.Search:

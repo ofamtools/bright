@@ -151,6 +151,9 @@ func (l *List) Do(in page.Intent, rows []Row) (out []page.Effect, done bool) {
 	case page.Select:
 		l.cursor.Select(in.Index, len(rows))
 		return nil, true
+	case page.Wheel:
+		l.cursor.ScrollPast(in.Delta, len(rows))
+		return nil, true
 	case page.JumpRoot:
 		l.cursor.Select(list.JumpRootIndex(l.cursor.At(len(rows)), len(rows), in.Delta, func(i int) bool {
 			return i == 0 || !rows[i].isFile()
@@ -226,6 +229,9 @@ func (l *List) StayOn(old, rows []Row) {
 // Return puts the cursor back on the row that it was on at the last Settle, for a search that
 // changed which rows there are.
 func (l *List) Return(rows []Row) { l.goTo(rows, l.on) }
+
+// SetScrollPastEnd lets the list scroll on past its last row.
+func (l *List) SetScrollPastEnd(on bool) { l.cursor.SetScrollPastEnd(on) }
 
 // Settle fits the list into lines, with the cursor in sight.
 func (l *List) Settle(rows []Row, lines, scrolloff int) {

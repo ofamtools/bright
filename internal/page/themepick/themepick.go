@@ -200,6 +200,8 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	switch in := in.(type) {
 	case page.Settle:
 		p.lastW, p.lastH = in.W, in.H
+		p.rows.SetScrolloff(in.Scrolloff)
+		p.rows.SetScrollPastEnd(page.ScrollsPastEnd(s))
 		p.settle(len(items))
 	case page.Type:
 		if p.insert {
@@ -232,6 +234,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		p.rows.Select(in.Index, len(items))
 		p.settle(len(items))
 	case page.Wheel:
+		p.rows.ScrollPast(in.Delta, len(items))
 		p.rows.Move(in.Delta, len(items))
 		p.settle(len(items))
 	case page.Command:

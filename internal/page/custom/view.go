@@ -55,7 +55,10 @@ func (p *Page) read(see *sight, s page.Snapshot) declarative.Reading {
 	see.rec, see.lines, see.at = rec, lines, p.scroll.At(len(lines))
 	see.top = p.scroll.At(scrollStops(len(lines), viewH))
 	if keys {
-		see.top = min(p.scroll.Top(), scrollStops(len(lines), viewH)-1)
+		see.top = min(p.scroll.Top(), max(0, len(lines)-1))
+		if !p.scroll.ScrollPastEnd() {
+			see.top = min(see.top, scrollStops(len(lines), viewH)-1)
+		}
 	}
 	inSight := lines[see.top:min(len(lines), see.top+viewH)]
 	see.rows = len(inSight)

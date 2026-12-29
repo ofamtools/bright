@@ -16,6 +16,8 @@ type data struct {
 	search string
 }
 
+func (data) Flag(_ string, fallback bool) bool { return fallback }
+
 func (data) FilterMode(string) domain.FilterModeSpec { return domain.ResolveFilterMode(nil, "") }
 
 var now = time.Date(2026, 12, 26, 15, 0, 0, 0, time.Local)

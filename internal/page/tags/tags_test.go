@@ -18,6 +18,8 @@ type snap struct {
 	uses    map[string]int
 }
 
+func (snap) Flag(_ string, fallback bool) bool { return fallback }
+
 func (s snap) Epoch() int64                            { return 1 }
 func (s snap) Version() int64                          { return 1 }
 func (s snap) FilterMode(string) domain.FilterModeSpec { return domain.FilterModeSpec{ID: "all"} }

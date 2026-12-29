@@ -18,6 +18,8 @@ type data struct {
 	dots   []domain.DotSpec
 }
 
+func (data) Flag(_ string, fallback bool) bool { return fallback }
+
 func (data) FilterMode(string) domain.FilterModeSpec { return domain.ResolveFilterMode(nil, "") }
 
 func (d data) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {

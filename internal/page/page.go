@@ -410,6 +410,11 @@ type SearchBox struct {
 	Caret int
 }
 
+// ScrollsPastEnd says whether lists scroll on past their last row, up to the scrolloff margin.
+func ScrollsPastEnd(s Snapshot) bool {
+	return s != nil && s.Flag(domain.ScrollPastEndSetting, true)
+}
+
 // Cursor describes the list that motions move through. Chrome is the number of lines
 // around the list, and RowHeight the lines per row, so the shell can size a page motion.
 // Columns is how many rows are side by side, if more than one. ViewTop and ViewBottom

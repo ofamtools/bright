@@ -15,6 +15,8 @@ type data struct {
 	records       []domain.Record
 }
 
+func (data) Flag(_ string, fallback bool) bool { return fallback }
+
 func (data) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
 	return nil, render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}
 }

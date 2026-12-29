@@ -59,6 +59,8 @@ type Page struct {
 
 	sight                    sight
 	sights, placedAt, listAt int
+	scrolloff                int
+	pastEnd                  bool
 	placed                   func() layout
 	list                     []talk.Exchange
 	laid                     talk.Laid
@@ -213,7 +215,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		f.Focused = item.Record()
 	}
 	if ex, ok := p.reading(); ok && p.stop == stopTalk {
-		f.Focused = ex.Turn()
+		f.Focused, f.Extra["wheel"] = ex.Turn(), "text"
 	}
 	if at, n := p.cursor(); n > 0 {
 		f.Cursor = page.Cursor{At: at, Size: n, Chrome: 1, RowHeight: 1}
@@ -256,6 +258,7 @@ func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 	switch in := in.(type) {
 	case page.Settle:
 		p.lastW, p.lastH = in.W, in.H
+		p.scrolloff, p.pastEnd = in.Scrolloff, page.ScrollsPastEnd(s)
 		p.refresh(s)
 		return nil, false
 	case page.Reveal:
@@ -659,6 +662,8 @@ func (p *Page) open(s page.Snapshot) []page.Effect {
 }
 
 func (p *Page) settle() {
+	p.read.SetScroll(p.scrolloff, p.pastEnd)
+	p.story.SetScroll(p.scrolloff, p.pastEnd)
 	p.settleTopics()
 	p.settleFocus()
 	if _, i := p.focusedBadge(); i >= 0 {

@@ -97,7 +97,7 @@ func (t *textLens) numbersWidth() int {
 	return max(3, len(fmt.Sprint(t.file.editor().Lines()))) + 2
 }
 
-func (t *textLens) size(w, h, scrolloff int) {
+func (t *textLens) size(w, h, scrolloff int, _ bool) {
 	ed := t.file.editor()
 	w = max(1, w-t.numbersWidth()-1)
 	if t.wrap {

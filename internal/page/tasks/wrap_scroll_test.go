@@ -453,3 +453,35 @@ func TestRightColumnFullDetailModeAndCompactTree(t *testing.T) {
 		t.Fatalf("narrow screen (no right column) should fall back to inline expansion:\n%s", scrNarrow)
 	}
 }
+
+func TestTheWheelScrollsPastTheLastTask(t *testing.T) {
+	s := newFakeSnap()
+	s.flags = map[string]bool{}
+	for i := range 30 {
+		s.records["task"] = append(s.records["task"], rec("task", fmt.Sprintf("t%02d", i), map[string]any{"title": "Task", "status": "todo", "level": 1, "order": i}))
+	}
+	first := map[string]int{"page": 28, "modal": 26} // the margin counts lines, and the page has a blank one between tasks
+	full, modal := Specs()
+	for name, p := range map[string]page.Page{"page": full.New(), "modal": modal.New()} {
+		do := func(in page.Intent) page.Cursor {
+			p.Do(in, s)
+			p.Do(page.Settle{W: 90, H: 20, Scrolloff: 3}, s)
+			return p.Facts(s).Cursor
+		}
+		s.flags[domain.ScrollPastEndSetting] = true
+		do(page.Select{Index: 0})
+		do(page.Select{Index: 29})
+		if c := do(page.Wheel{Delta: 100}); c.At != 29 || c.ViewTop != first[name] || c.ViewBottom != 29 {
+			t.Errorf("%s: past the end the view is %d..%d at %d, want %d..29 at 29", name, c.ViewTop, c.ViewBottom, c.At, first[name])
+		}
+		if c := do(page.Select{Index: 28}); c.ViewTop != first[name]-1 {
+			t.Errorf("%s: a step back shows %d first, want %d", name, c.ViewTop, first[name]-1)
+		}
+		do(page.Select{Index: 29})
+		s.flags[domain.ScrollPastEndSetting] = false
+		full := do(page.Wheel{Delta: 100})
+		if again := do(page.Wheel{Delta: 100}); full.ViewTop >= 25 || again != full {
+			t.Errorf("%s: with the setting off the view is %+v, then %+v", name, full, again)
+		}
+	}
+}

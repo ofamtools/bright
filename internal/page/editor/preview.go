@@ -18,7 +18,7 @@ func (t *previewLens) open(int) string                     { return "" }
 func (t *previewLens) place() int                          { return t.file.editor().Offset(t.file.editor().Cursor()) }
 func (t *previewLens) look(style markdown.MarkdownStyle)   { t.style = style }
 func (t *previewLens) settle(string)                       {}
-func (t *previewLens) size(int, int, int)                  {}
+func (t *previewLens) size(int, int, int, bool)            {}
 func (t *previewLens) command(page.Command) []page.Effect  { return nil }
 func (t *previewLens) answer(string, string) []page.Effect { return nil }
 func (t *previewLens) choose(row int)                      { t.top = max(0, row) }

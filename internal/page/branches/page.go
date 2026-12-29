@@ -184,6 +184,8 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		return nil
 	case page.Settle:
 		p.w, p.h, p.scrolloff = in.W, in.H, in.Scrolloff
+		p.commits.SetScrollPastEnd(page.ScrollsPastEnd(s))
+		p.fileRows.SetScrollPastEnd(page.ScrollsPastEnd(s))
 		if now := s.Now(); !now.Before(p.wake) {
 			p.wake = now.Add(wakeEvery)
 		}
@@ -233,8 +235,13 @@ func (p *Page) do(in page.Intent) []page.Effect {
 	case page.Click:
 		return p.click(in)
 	case page.Wheel:
-		if in.ID == "diff" {
+		switch {
+		case in.ID == "diff":
 			p.diff.Scroll(in.Delta)
+		case p.locked() && p.onFiles:
+			p.fileRows.Do(in, p.rows())
+		case p.locked():
+			p.commits.ScrollPast(in.Delta, len(p.selection.Range.Commits))
 		}
 	case page.Command:
 		if p.locked() && !waiting {

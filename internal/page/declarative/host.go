@@ -72,6 +72,8 @@ type Host struct {
 	state   value.RegionState
 	size    value.Size
 	margin  int
+	pastEnd bool
+	fitted  fit      // at the last settle
 	stay    int      // for a Spec with Stays: where the cursor was put, also while there are fewer rows
 	resting bool     // the picture that is drawn now is not live
 	viewEnd int      // the row after the last one in sight
@@ -127,7 +129,7 @@ func (h *Host) arrange() {
 		pins = 0
 	}
 	shape := presenter.Shape{
-		Lines: "lines", Group: "section", Heading: "heading", HeadingLines: h.spec.HeadingLines, Gap: h.spec.Gap, Sticky: h.spec.Sticky, Scrolloff: h.margin, Outline: h.spec.Outline,
+		Lines: "lines", Group: "section", Heading: "heading", HeadingLines: h.spec.HeadingLines, Gap: h.spec.Gap, Sticky: h.spec.Sticky, Scrolloff: h.margin, ScrollPastEnd: h.pastEnd, Outline: h.spec.Outline,
 		Tall: presenter.TallRows{
 			On: h.spec.Tall, Above: "above", Below: "below", Active: "active", Caret: "caret", Away: h.reading.Away || h.resting, Pins: pins,
 		},
@@ -151,6 +153,14 @@ func (h *Host) changed() {
 
 // Refresh reads the page again when something changed.
 func (h *Host) Refresh(s page.Snapshot) {
+	if s != nil {
+		if pastEnd := s.Flag(domain.ScrollPastEndSetting, true); pastEnd != h.pastEnd {
+			h.pastEnd = pastEnd
+			if h.read {
+				h.arrange()
+			}
+		}
+	}
 	stamp := ""
 	if h.spec.Stamp != nil {
 		if stamp = h.spec.Stamp(s); h.read && stamp == h.stamp {
@@ -274,14 +284,24 @@ func (h *Host) step(in page.Intent, s page.Snapshot) (out []page.Effect) {
 	switch in := in.(type) {
 	case page.Settle:
 		h.size = value.Size{W: in.W, H: in.H}
-		if h.spec.Margin && in.Scrolloff != h.margin {
-			h.margin = in.Scrolloff
+		changed := false
+		if s != nil {
+			if pastEnd := s.Flag(domain.ScrollPastEndSetting, true); pastEnd != h.pastEnd {
+				h.pastEnd = pastEnd
+				changed = true
+			}
+		}
+		if m := max(0, in.Scrolloff); m != h.margin {
+			h.margin = m
+			changed = true
+		}
+		if changed {
 			h.build()
 		}
 	case page.Select:
 		h.move(value.UIMotion{By: in.Index - h.state.At, Name: "lines", Height: h.scrolls()})
 	case page.Wheel:
-		h.move(value.UIMotion{By: in.Delta})
+		h.move(value.UIMotion{By: in.Delta, Name: "wheel", Height: h.wheelHeight()})
 	case page.JumpRoot:
 		h.move(value.UIMotion{By: in.Delta, Name: "section"})
 	case page.Click:
@@ -291,6 +311,25 @@ func (h *Host) step(in page.Intent, s page.Snapshot) (out []page.Effect) {
 		}
 	}
 	return out
+}
+
+// wheelHeight is the list height used for wheel scrolling past the end.
+func (h *Host) wheelHeight() int {
+	if h.small(h.size) || h.size == (value.Size{}) {
+		return 0
+	}
+	return h.listHeight(h.size)
+}
+
+// ScrollTop positions the first visible row directly (used by line-viewport hosts such as runs output).
+func (h *Host) ScrollTop(top int) {
+	if h.rows.Count() == 0 {
+		return
+	}
+	top = max(0, min(top, h.rows.Count()-1))
+	h.state.Top, h.state.At, h.state.Cursor = top, top, ""
+	h.arrange()
+	h.settle()
 }
 
 // scrolls is the height to scroll in while the cursor moves. Only tall lines need it then.
@@ -303,12 +342,26 @@ func (h *Host) scrolls() int {
 
 func (h *Host) small(size value.Size) bool { return size.W < h.spec.MinW || size.H < h.spec.MinH }
 
+// fit is the room of a list and its rows.
+type fit struct{ lines, rows int }
+
 // settle scrolls until the cursor is in sight.
 func (h *Host) settle() {
 	if h.small(h.size) {
 		return
 	}
 	height := h.listHeight(h.size)
+	if now := (fit{height, h.rows.Count()}); now != h.fitted {
+		h.fitted = now
+		if h.pastEnd { // rows that fit now are not left out of sight above
+			h.pastEnd = false
+			h.arrange()
+			next, _, _ := h.rows.Transition(value.UIMotion{Kind: value.MotionMove, Height: height})
+			h.take(next)
+			h.pastEnd = true
+			h.arrange()
+		}
+	}
 	next, _, _ := h.rows.Transition(value.UIMotion{Kind: value.MotionMove, Height: height})
 	h.take(next)
 	h.stay = h.state.At

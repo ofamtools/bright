@@ -16,6 +16,8 @@ type audioWorld struct {
 	dictations []domain.Record
 }
 
+func (audioWorld) Flag(_ string, fallback bool) bool { return fallback }
+
 func (w audioWorld) Records(kind string) iter.Seq[domain.Record] {
 	if kind == domain.DictationKind {
 		return slices.Values(w.dictations)

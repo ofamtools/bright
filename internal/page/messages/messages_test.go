@@ -16,6 +16,8 @@ type snap struct {
 	recs map[string]domain.Record
 }
 
+func (snap) Flag(_ string, fallback bool) bool { return fallback }
+
 func (s snap) Now() time.Time             { return s.now }
 func (s snap) PaneTitle(id string) string { return "Pane " + id }
 func (s snap) Record(ref domain.Ref) (domain.Record, bool) {

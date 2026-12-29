@@ -357,7 +357,9 @@ func (a *App) handleMouseWheel(x, y, delta int) {
 	before, hasFacts := a.hostedFacts()
 	a.tell(cur, page.Wheel{Delta: delta, Kind: hitKind, ID: hitID, X: x, Y: y})
 	if hasFacts && before.Cursor.Size > 1 {
-		if after, ok := a.hostedFacts(); ok && after.Cursor.At == before.Cursor.At {
+		after, ok := a.hostedFacts()
+		scrolled := after.Extra["wheel"] == "text" || after.Cursor.HasViewport && after.Cursor.ViewTop != before.Cursor.ViewTop
+		if ok && !scrolled && after.Cursor.At == before.Cursor.At {
 			step := 1
 			if delta < 0 {
 				step = -1

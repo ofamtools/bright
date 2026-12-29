@@ -194,6 +194,10 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		} else {
 			p.scroll.Select(in.Index, in.Index+1)
 		}
+	case page.Wheel:
+		if rec, ok := p.open(s); ok && takesKeys(s) && !p.rail.Focused() {
+			p.scroll.ScrollPast(in.Delta, len(p.lines(rec, p.width, s)))
+		}
 	case page.Settle:
 		rec, ok := p.open(s)
 		if !ok {
@@ -204,6 +208,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		lines := p.lines(rec, p.width, s)
 		if takesKeys(s) {
 			p.follow(lines)
+			p.scroll.SetScrollPastEnd(page.ScrollsPastEnd(s))
 			p.scroll.SettleWithScrolloff(len(lines), p.height, in.Scrolloff)
 		} else {
 			p.scroll.Move(0, scrollStops(len(lines), p.height))

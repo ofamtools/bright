@@ -198,13 +198,17 @@ func (t *sheetLens) list(search string) {
 	}
 }
 
-func (t *sheetLens) size(w, h, scrolloff int) {
+func (t *sheetLens) size(w, h, scrolloff int, pastEnd bool) {
+	t.rows.SetScrollPastEnd(pastEnd)
 	t.body = max(grid.MinWidth, w-grid.Gutter)
 	t.rows.SettleWithScrolloff(len(t.shown), max(1, h-1), scrolloff)
 }
 
-func (t *sheetLens) choose(row int)  { t.rows.Select(row, len(t.shown)) }
-func (t *sheetLens) wheel(delta int) { t.choose(t.rows.At(len(t.shown)) + delta) }
+func (t *sheetLens) choose(row int) { t.rows.Select(row, len(t.shown)) }
+func (t *sheetLens) wheel(delta int) {
+	t.rows.ScrollPast(delta, len(t.shown))
+	t.choose(t.rows.At(len(t.shown)) + delta)
+}
 func (t *sheetLens) column(step int) {
 	if s := t.sheet(); s != nil {
 		t.col = grid.Clamp(t.col+step, 0, max(0, len(s.columns())-1))
