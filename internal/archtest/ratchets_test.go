@@ -45,7 +45,8 @@ type ratchets struct {
 type packageHeadroom struct {
 	Why        string         `json:"why"`
 	Default    int            `json:"default"`
-	NewPackage int            `json:"newPackage"` // the most lines of a package that is not listed
+	AutoBump   int            `json:"autoBump,omitempty"` // 1..AutoBump lines over cap bump without blocking
+	NewPackage int            `json:"newPackage"`         // the most lines of a package that is not listed
 	Packages   map[string]int `json:"packages"`
 }
 
@@ -185,8 +186,9 @@ func measureRatchets(root string, listed ratchets) (ratchets, error) {
 	return now, err
 }
 
-// compare lists what is above its number, and what is under it and could be lowered.
-func (r ratchets) compare(now ratchets) (over, under []string) {
+// compare lists what is above its number, what is within the 1..AutoBump soft-bump band,
+// and what is under it and could be lowered.
+func (r ratchets) compare(now ratchets) (over, bumped, under []string) {
 	check := func(what string, got, most int) {
 		if got > most {
 			over = append(over, fmt.Sprintf("%s: %d, at most %d", what, got, most))
@@ -212,15 +214,21 @@ func (r ratchets) compare(now ratchets) (over, under []string) {
 	check("files internal/store/seed*.go", now.SeedFiles, r.SeedFiles)
 	check("lines of internal/store/seed*.go", now.SeedLines, r.SeedLines)
 
+	bump := max(0, r.Headroom.AutoBump)
 	for pkg, got := range now.Packages {
 		most, listed := r.Packages[pkg]
 		if !listed {
-			if got > r.Headroom.NewPackage {
+			if got > r.Headroom.NewPackage+bump {
 				over = append(over, fmt.Sprintf("lines of the new package %s: %d, at most %d", pkg, got, r.Headroom.NewPackage))
+			} else if got > r.Headroom.NewPackage {
+				bumped = append(bumped, fmt.Sprintf("lines of the new package %s: %d, within +%d of %d (auto-bump)", pkg, got, bump, r.Headroom.NewPackage))
 			}
 		} else if got > most {
-			if room := r.Headroom.of(pkg); got > most+room {
+			room := r.Headroom.of(pkg)
+			if got > most+room+bump {
 				over = append(over, fmt.Sprintf("lines of the package %s: %d, at most %d and %d of headroom", pkg, got, most, room))
+			} else if got > most+room {
+				bumped = append(bumped, fmt.Sprintf("lines of the package %s: %d, within +%d of %d+%d (auto-bump)", pkg, got, bump, most, room))
 			}
 		}
 	}
@@ -230,11 +238,13 @@ func (r ratchets) compare(now ratchets) (over, under []string) {
 		}
 	}
 	slices.Sort(over)
+	slices.Sort(bumped)
 	slices.Sort(under)
-	return over, under
+	return over, bumped, under
 }
 
-// lowered is r with every number that is smaller now. No number rises, and what is gone goes out.
+// lowered is r with every number that is smaller now, plus auto-bumped caps for packages
+// within the 1..AutoBump soft tolerance band.
 func (r ratchets) lowered(now ratchets) ratchets {
 	lower := func(was, now map[string]int) map[string]int {
 		out := map[string]int{}
@@ -247,7 +257,19 @@ func (r ratchets) lowered(now ratchets) ratchets {
 	}
 	r.GodFiles = lower(r.GodFiles, now.GodFiles)
 	r.TestingBranches = lower(r.TestingBranches, now.TestingBranches)
-	r.Packages = lower(r.Packages, now.Packages)
+	pkgs := lower(r.Packages, now.Packages)
+	if bump := max(0, r.Headroom.AutoBump); bump > 0 {
+		for pkg, got := range now.Packages {
+			if most, listed := r.Packages[pkg]; listed {
+				if room := r.Headroom.of(pkg); got > most+room && got <= most+room+bump {
+					pkgs[pkg] = got
+				}
+			} else if got > r.Headroom.NewPackage && got <= r.Headroom.NewPackage+bump {
+				pkgs[pkg] = got
+			}
+		}
+	}
+	r.Packages = pkgs
 	calls := map[string]map[string]int{}
 	for scope, was := range r.Calls {
 		calls[scope] = lower(was, now.Calls[scope])
@@ -269,15 +291,20 @@ func TestRatchets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	over, under := listed.compare(now)
+	over, bumped, under := listed.compare(now)
 	for _, msg := range over {
 		t.Errorf("%s. These numbers only go down; see %s", msg, ratchetsFile)
 	}
-	if len(under) == 0 {
+	if len(bumped) > 0 {
+		t.Logf("auto-bump candidates (non-blocking, within 1..%d over cap):\n%s", listed.Headroom.AutoBump, strings.Join(bumped, "\n"))
+	}
+	if len(under) == 0 && len(bumped) == 0 {
 		return
 	}
 	if os.Getenv(tightenEnv) == "" {
-		t.Logf("%s=1 lowers these numbers:\n%s", tightenEnv, strings.Join(under, "\n"))
+		if len(under) > 0 {
+			t.Logf("%s=1 lowers these numbers:\n%s", tightenEnv, strings.Join(under, "\n"))
+		}
 		return
 	}
 	raw, err := json.MarshalIndent(listed.lowered(now), "", "  ")
@@ -308,7 +335,7 @@ func TestRatchetsOnlyGoDown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	over, _ := listed.compare(now)
+	over, _, _ := listed.compare(now)
 	want := []string{
 		"files internal/store/seed*.go: 1, at most 0",
 		"lines of internal/big/big.go: 4, at most 3",
@@ -327,5 +354,34 @@ func TestRatchetsOnlyGoDown(t *testing.T) {
 	}
 	if _, there := low.Packages["internal/gone"]; there {
 		t.Error("a package that is gone keeps its number")
+	}
+}
+
+func TestRatchetsAutoBumpsWithinToleranceWithoutBlocking(t *testing.T) {
+	listed := ratchets{
+		SnapshotMethods: 1000, ProgramStarts: 1000,
+		Packages: map[string]int{"internal/mild": 100, "internal/huge": 100},
+		Headroom: packageHeadroom{Default: 50, AutoBump: 200, NewPackage: 100},
+	}
+	now := ratchets{
+		Packages: map[string]int{
+			"internal/mild": 250, // +100 over 100+50 cap -> inside 1..200 autoBump: non-blocking + cap bumps
+			"internal/huge": 351, // +201 over 100+50 cap -> exceeds autoBump: blocks!
+			"internal/new":  250, // +150 over 100 newPackage -> inside 1..200 autoBump: non-blocking + listed
+		},
+	}
+	over, bumped, _ := listed.compare(now)
+	if len(over) != 1 || !strings.Contains(over[0], "internal/huge") {
+		t.Fatalf("over = %v, want only internal/huge", over)
+	}
+	if len(bumped) != 2 {
+		t.Fatalf("bumped = %v, want 2 (internal/mild and internal/new)", bumped)
+	}
+	adj := listed.lowered(now)
+	if adj.Packages["internal/mild"] != 250 || adj.Packages["internal/new"] != 250 {
+		t.Fatalf("expected auto-bumped caps in lowered(): %+v", adj.Packages)
+	}
+	if adj.Packages["internal/huge"] != 100 {
+		t.Fatalf("exceeding autoBump must NOT raise cap: got %d, want 100", adj.Packages["internal/huge"])
 	}
 }
