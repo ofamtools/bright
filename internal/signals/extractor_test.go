@@ -29,6 +29,7 @@ func TestExtractorCapturesPRLinkDocSnippetAndQuestion(t *testing.T) {
 	ctx := context.Background()
 	st := openTestStore(t)
 	_, _ = st.Patch(ctx, domain.Ref{Kind: "setting", ID: domain.ScreenQuestionsSetting}, map[string]any{"value": true})
+	_, _ = st.Upsert(ctx, "setting", domain.CodeFileCaptureSetting, map[string]any{"value": true})
 
 	ext := NewExtractor(st)
 	sample := `
@@ -129,6 +130,7 @@ func TestCoalescingRapidFilePathPRAndQuestionTyping(t *testing.T) {
 	ctx := context.Background()
 	st := openTestStore(t)
 	_, _ = st.Patch(ctx, domain.Ref{Kind: "setting", ID: domain.ScreenQuestionsSetting}, map[string]any{"value": true})
+	_, _ = st.Upsert(ctx, "setting", domain.CodeFileCaptureSetting, map[string]any{"value": true})
 
 	now := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
 	ext := NewExtractor(st)

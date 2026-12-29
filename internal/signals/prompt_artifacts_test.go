@@ -89,6 +89,7 @@ func TestUserPromptHooksStarPinAndAttachToProjectAndAncestorTasks(t *testing.T) 
 	})
 
 	ext := NewExtractor(st)
+	_, _ = st.Upsert(ctx, "setting", domain.CodeFileCaptureSetting, map[string]any{"value": true})
 
 	// 1. Claude Code UserPromptSubmit carrying URL, file path, and PR URL.
 	claudePayload := json.RawMessage(`{
@@ -331,6 +332,7 @@ func TestOptOutSettingDisablesAutoStarAndPinWhileStillScanning(t *testing.T) {
 	if err != nil {
 		t.Fatalf("set opt-out setting: %v", err)
 	}
+	_, _ = st.Upsert(ctx, "setting", domain.CodeFileCaptureSetting, map[string]any{"value": true})
 
 	ext := NewExtractor(st)
 
@@ -403,6 +405,7 @@ func TestProjectIDWrittenOnCapturedArtifactRecords(t *testing.T) {
 	_, _ = st.Relate(ctx, tk.Ref(), "in_project", proj.Ref(), nil)
 
 	ext := NewExtractor(st)
+	_, _ = st.Upsert(ctx, "setting", domain.CodeFileCaptureSetting, map[string]any{"value": true})
 	prompt := "Check https://github.com/acme/bright/pull/512, https://docs.example.com/spec, internal/signals/parse.go, listening on http://localhost:4321\n```go\nfunc WireProj() int { return 1 }\n```"
 	rep := ext.ScanUserPrompt(ctx, "pane-prop", tk.ID, prompt)
 	if rep.Created != 5 {
@@ -593,6 +596,7 @@ func TestProjectResolutionByCwdAndLaneID(t *testing.T) {
 	_, _ = st.Upsert(ctx, "setting", "project.active", map[string]any{"value": projActive.ID})
 
 	ext := NewExtractor(st)
+	_, _ = st.Upsert(ctx, "setting", domain.CodeFileCaptureSetting, map[string]any{"value": true})
 
 	// 1. Longest prefix wins: /tmp/ws/bright/internal matches proj-child, NOT proj-parent or proj-active.
 	_, _ = st.Create(ctx, "pane", "pane-sub", map[string]any{

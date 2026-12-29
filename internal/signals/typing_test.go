@@ -69,6 +69,7 @@ func TestTheNextPromptKeepsWhatWasSent(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			st := openTestStore(t)
+			_, _ = st.Upsert(ctx, "setting", domain.CodeFileCaptureSetting, map[string]any{"value": true})
 			now := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
 			ext := NewExtractor(st)
 			ext.SetNowFunc(func() time.Time { return now })
