@@ -10,6 +10,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/render"
 )
 
@@ -201,7 +202,7 @@ func TestFilterChipsSortModesAndLiveSearch(t *testing.T) {
 		want []string
 	}{
 		{"retried", []string{"rel-225"}},
-		{"failed", []string{"rel-225", "rel-226"}},
+		{"failed", []string{"rel-226", "rel-225"}},
 		{"24h", []string{"rel-227", "rel-226"}},
 		{"7d", []string{"rel-227", "rel-226", "rel-225"}},
 		{"slowest", []string{"rel-225", "rel-224"}},
@@ -282,7 +283,7 @@ func TestRenderHitZonesAndDrillDownActions(t *testing.T) {
 		{"card", "median"}, {"card", "wait"}, {"filter", "retried"}, {"sort", "wait"},
 		{"action", "open_release"}, {"action", "open_run"}, {"action", "open_record"},
 	} {
-		if _, ok := scr.FindHit("page", hz.kind, hz.id, -1); !ok {
+		if _, ok := scr.FindHit("page", hz.kind, hz.id, 0); !ok {
 			t.Errorf("missing hit zone kind=%q id=%q", hz.kind, hz.id)
 		}
 	}
@@ -334,5 +335,66 @@ func TestRenderHitZonesAndDrillDownActions(t *testing.T) {
 	p2.Resume(raw, f)
 	if p2.filter != filterRetried || p2.sortBy != sortWait {
 		t.Errorf("Resume got filter=%d sort=%d, want %d/%d", p2.filter, p2.sortBy, filterRetried, sortWait)
+	}
+}
+
+func TestOnlyAStepAtWorkIsTimedByTheClock(t *testing.T) {
+	st := page.StepResult{ID: "a", Status: "passed", Attempts: 1, DurationMs: 90_000, Started: testNow.Add(-5 * 24 * time.Hour)}
+	if got := measureStep(st, testNow).totalMs; got != 90_000 {
+		t.Errorf("a finished step without history took %dms, want 90000", got)
+	}
+	for _, status := range []string{"running", "needs_input"} {
+		st = page.StepResult{ID: "a", Status: status, Started: testNow.Add(-2 * time.Minute)}
+		if got := measureStep(st, testNow).totalMs; got != 120_000 {
+			t.Errorf("a step that is %s took %dms, want 120000", status, got)
+		}
+	}
+}
+
+func TestARunThatWasCutOffCountsOnce(t *testing.T) {
+	f := newFixture()
+	f.add("run", "run-227-on", 30*time.Minute, map[string]any{"status": "passed", "goesOnFrom": "run-227"})
+	f.runs["run-227-on"] = f.runs["run-227"] // the steps before the cut are carried over
+	p := Spec().New().(*Page)
+	p.Do(page.Settle{W: 140, H: 40}, f)
+	e, ok := p.current()
+	if !ok || e.rel.ID() != "rel-227" {
+		t.Fatalf("current = %v %v", e.rel.ID(), ok)
+	}
+	if e.run.ID != "run-227-on" || len(e.steps) != 4 || e.totalMs != 120_000 {
+		t.Errorf("run %s, %d steps, %dms; want run-227-on, 4 steps, 120000ms", e.run.ID, len(e.steps), e.totalMs)
+	}
+}
+
+func TestDetailSaysHowManyStepsDoNotFit(t *testing.T) {
+	f := newFixture()
+	p := Spec().New().(*Page)
+	p.Do(page.Settle{W: 140, H: 40}, f)
+	for h, want := range map[int]string{6: "+4 more steps", 8: "+2 more steps", 9: ""} { // 5 rows stand above the steps
+		scr := render.NewScreen(60, h)
+		p.drawDetail(declarative.Place{Rect: render.Rect{W: 60, H: h}, Canvas: page.Canvas{Screen: scr, Palette: render.DefaultPalette()}})
+		var b strings.Builder
+		for x := range 60 {
+			if c := scr.CellAt(x, h-1); c.Rune != 0 {
+				b.WriteRune(c.Rune)
+			}
+		}
+		last := strings.TrimSpace(b.String())
+		if want == "" && !strings.Contains(last, "Build it") || want != "" && last != want+" · enter opens Release page" {
+			t.Errorf("height %d ends with %q, want %q", h, last, want)
+		}
+	}
+}
+
+func TestShowingAReleaseOfAnotherRepoLeavesTheRepoFilter(t *testing.T) {
+	f := newFixture()
+	f.add("release", "rel-x", time.Hour, map[string]any{"version": "v1", "state": "out", "repoId": "repo-x"})
+	p := Spec().New().(*Page)
+	p.Do(page.Settle{W: 140, H: 40}, f)
+	p.Do(page.Command{Name: "set_repo", Arg: "repo-x"}, f)
+	rec, _ := f.Record(domain.Ref{Kind: "release", ID: "rel-225"})
+	p.Do(page.Show{Record: rec}, f)
+	if e, _ := p.current(); e.rel.ID() != "rel-225" {
+		t.Errorf("current = %s, want rel-225", e.rel.ID())
 	}
 }

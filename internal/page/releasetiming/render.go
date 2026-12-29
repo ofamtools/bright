@@ -22,14 +22,39 @@ var (
 )
 
 func (p *Page) pageValues(allCount int, sum summaryMetrics, s page.Snapshot) []value.Field {
+	empty := "No releases recorded yet. Releases run through Bright queues appear here with timing history."
+	if allCount > 0 {
+		empty = pickStr(s.Search() != "", fmt.Sprintf("No release matches %q under %s filter · f cycle · esc clear", s.Search(), filterLabels[p.filter]), fmt.Sprintf("No releases match %s filter · press f or click All (%d total)", filterLabels[p.filter], allCount))
+	}
+	return append(sum.cardFields(),
+		declarative.Words("head", sum.headWords(cmp.Or(p.book.Repo(p.repo), p.repo, "All repos"))...),
+		declarative.Words("legend",
+			declarative.Word{Text: "━ ", Tone: "sky", Bold: true}, declarative.Word{Text: "Review / Prep   ", Tone: "dim"},
+			declarative.Word{Text: "━ ", Tone: "amber", Bold: true}, declarative.Word{Text: "Full Test   ", Tone: "dim"},
+			declarative.Word{Text: "━ ", Tone: "violet", Bold: true}, declarative.Word{Text: "News   ", Tone: "dim"},
+			declarative.Word{Text: "━ ", Tone: "emerald", Bold: true}, declarative.Word{Text: "Build & Sign   ", Tone: "dim"},
+			declarative.Word{Text: "─ ", Tone: "muted"}, declarative.Word{Text: "Wait (lock/queue)", Tone: "muted"},
+		),
+		text("activeFilter", filterIDs[p.filter]), text("activeSort", sortIDs[p.sortBy]), text("empty", empty),
+		text("hints", "j/k select · enter release · r run · o record · f filter · s sort · / search"+pickStr(len(p.book.Repos()) > 1, " · R repo", "")),
+	)
+}
+
+// headWords is the line on top: whose releases these are, how many, and the slowest phase.
+func (sum summaryMetrics) headWords(repo string) []declarative.Word {
 	head := []declarative.Word{
 		{Text: "⏱ Release & Test Timing", Tone: "amber", Bold: true},
-		{Text: " · " + cmp.Or(p.book.Repo(p.repo), p.repo, "All repos"), Tone: "dim"},
+		{Text: " · " + repo, Tone: "dim"},
 		{Text: fmt.Sprintf(" · %d/%d shown", sum.shown, sum.total), Tone: "muted"},
 	}
 	if sum.slowestPhase != "" {
 		head = append(head, declarative.Word{Text: " · bottleneck: ", Tone: "muted"}, declarative.Word{Text: sum.slowestPhase, Tone: "amber", Bold: true})
 	}
+	return head
+}
+
+// cardFields are the values of the six cards.
+func (sum summaryMetrics) cardFields() []value.Field {
 	medSub, medTone := trendWords(sum.hasMedianDelta, sum.medianDeltaMs, "no baseline", func(v int64) string { return fmtMs(v) + " vs prev" })
 	testSub, testTone := trendWords(sum.hasTestDelta, int64(sum.testDeltaPct), pickStr(sum.testAvgMs > 0, "avg full-test", "no test runs"), func(v int64) string { return fmt.Sprintf("%d%% vs prev", v) })
 	waitVal, waitTone, waitSub := "–", "dim", "no wait data"
@@ -41,30 +66,18 @@ func (p *Page) pageValues(allCount int, sum summaryMetrics, s page.Snapshot) []v
 		passVal, passTone, passSub = fmt.Sprintf("%d%%", sum.firstTryPassPct), bandTone(sum.firstTryPassPct, 85, 60), fmt.Sprintf("%d of %d on 1st try", sum.firstTryPassed, sum.doneN)
 	}
 	slowVal, slowSub := cmp.Or(sum.slowestPhase, "–"), pickStr(sum.slowestPhase != "", fmt.Sprintf("%s avg (%d%%)", fmtMs(sum.slowestPhaseAvgMs), sum.slowestPhasePct), "no step data")
-	empty := "No releases recorded yet. Releases run through Bright queues appear here with timing history."
-	if allCount > 0 {
-		empty = pickStr(s.Search() != "", fmt.Sprintf("No release matches %q under %s filter · f cycle · esc clear", s.Search(), filterLabels[p.filter]), fmt.Sprintf("No releases match %s filter · press f or click All (%d total)", filterLabels[p.filter], allCount))
-	}
 	return []value.Field{
-		declarative.Words("head", head...),
-		declarative.Words("legend",
-			declarative.Word{Text: "━ ", Tone: "sky", Bold: true}, declarative.Word{Text: "Review / Prep   ", Tone: "dim"},
-			declarative.Word{Text: "━ ", Tone: "amber", Bold: true}, declarative.Word{Text: "Full Test   ", Tone: "dim"},
-			declarative.Word{Text: "━ ", Tone: "violet", Bold: true}, declarative.Word{Text: "News   ", Tone: "dim"},
-			declarative.Word{Text: "━ ", Tone: "emerald", Bold: true}, declarative.Word{Text: "Build & Sign   ", Tone: "dim"},
-			declarative.Word{Text: "─ ", Tone: "muted"}, declarative.Word{Text: "Wait (lock/queue)", Tone: "muted"},
-		),
 		text("m0Val", fmtMs(sum.medianMs)), toned("m0Sub", medSub, medTone),
 		toned("m1Val", fmtMs(sum.testAvgMs), "amber"), toned("m1Sub", testSub, testTone),
 		toned("m2Val", waitVal, waitTone), text("m2Sub", waitSub),
 		toned("m3Val", passVal, passTone), text("m3Sub", passSub),
 		toned("m4Val", slowVal, "violet"), text("m4Sub", slowSub),
-		toned("m5Val", fmt.Sprintf("%d / %d", sum.shown, allCount), "cyan"),
+		toned("m5Val", fmt.Sprintf("%d / %d", sum.shown, sum.total), "cyan"),
 		text("m5Sub", fmt.Sprintf("%d ok · %d err · %d retry", sum.passed, sum.failed, sum.retried)),
-		text("activeFilter", filterIDs[p.filter]), text("activeSort", sortIDs[p.sortBy]), text("empty", empty),
-		text("hints", "j/k select · enter release · r run · o record · f filter · s sort · / search"+pickStr(len(p.book.Repos()) > 1, " · R repo", "")),
 	}
 }
+
+func (sum summaryMetrics) longest() int64 { return sum.maxTotalMs }
 
 func pickStr(cond bool, a, b string) string {
 	if cond {
@@ -170,7 +183,7 @@ func (p *Page) drawWaterfallBar(at declarative.Place) {
 	if at.Line < 0 || at.Line >= len(p.entries) || at.Rect.W <= 0 {
 		return
 	}
-	if segs := waterfallSegments(p.entries[at.Line], p.summary.maxTotalMs, at.Rect.W, at.Canvas.Palette); len(segs) > 0 {
+	if segs := waterfallSegments(p.entries[at.Line], p.summary.longest(), at.Rect.W, at.Canvas.Palette); len(segs) > 0 {
 		at.Canvas.Screen.DrawSegmentBar(at.Rect.X, at.Rect.Y, len(segs), 1, false, segs, at.Back)
 	} else {
 		at.Canvas.Screen.DrawTruncated(at.Rect.X, at.Rect.Y, at.Rect.W, "no timing recorded", at.Canvas.Palette.Muted, at.Back, 0)
@@ -212,8 +225,12 @@ func (p *Page) drawDetail(at declarative.Place) {
 		return
 	}
 	phaseCols, shown := [5]vt.Color{pal.Sky, pal.Amber, pal.Violet, pal.Emerald, pal.Muted}, 0
-	for _, st := range e.steps {
-		if y >= maxY {
+	for i, st := range e.steps {
+		limit := maxY
+		if i < len(e.steps)-1 {
+			limit-- // the last row says how many more there are
+		}
+		if y >= limit {
 			break
 		}
 		shown++
@@ -230,7 +247,7 @@ func (p *Page) drawDetail(at declarative.Place) {
 		}
 		y++
 		for ai, att := range st.attempts {
-			if (len(st.attempts) <= 1 && st.status != "failed") || y >= maxY {
+			if (len(st.attempts) <= 1 && st.status != "failed") || y >= limit {
 				break
 			}
 			ag, ac := stepGlyph(att.Status, pal)

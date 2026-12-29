@@ -112,6 +112,9 @@ func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 func (p *Page) reveal(rec domain.Record, s page.Snapshot) {
 	if rec.Kind == "release" && rec.ID != "" {
 		p.filter = filterAll
+		if p.repo != rec.StringProp("repoId") {
+			p.repo = ""
+		}
 		p.host.Show(rec.ID, "", s)
 	}
 }

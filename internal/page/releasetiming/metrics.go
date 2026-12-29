@@ -45,7 +45,7 @@ var (
 	filterIDs    = [filterCount]string{"all", "slowest", "retried", "failed", "24h", "7d"}
 	filterLabels = [filterCount]string{"All", "Slowest", "Retried", "Failed", "Last 24h", "Last 7d"}
 	sortIDs      = [sortCount]string{"newest", "slowest", "test", "wait", "retries"}
-	buildWords   = []string{"build", "sign", "push", "install", "place-", "load-", "tidy", "newest", "out-done"}
+	buildWords   = []string{"build", "sign", "push", "install", "place-", "load-", "tidy", "newest", "done"}
 	statusByRel  = map[string]string{domain.ReleaseOut: "passed", domain.ReleaseAtWork: "running", domain.ReleaseGivenUp: "failed", domain.ReleaseWaits: "failed"}
 )
 
@@ -112,8 +112,8 @@ func buildReleaseEntry(s page.Snapshot, book *releasebook.Book, rel releasebook.
 	}
 	attempts, seen, runs := book.Attempts(s, rel), map[string]bool{}, []domain.Record(nil)
 	addRun := func(rec domain.Record) {
-		if rec.ID != "" && !seen[rec.ID] {
-			seen[rec.ID], e.run, e.hasRun, runs = true, rec, true, append(runs, rec)
+		if first := book.First(rec.ID); rec.ID != "" && !seen[first] { // a run that goes on for one that was cut off has its steps too
+			seen[first], e.run, e.hasRun, runs = true, rec, true, append(runs, rec)
 		}
 	}
 	for _, a := range attempts {
@@ -121,7 +121,7 @@ func buildReleaseEntry(s page.Snapshot, book *releasebook.Book, rel releasebook.
 			addRun(run)
 		}
 	}
-	if run, ok := s.Record(domain.Ref{Kind: "run", ID: rel.Record().StringProp("runId")}); ok {
+	if run, ok := s.Record(domain.Ref{Kind: "run", ID: book.Last(rel.Record().StringProp("runId"))}); ok {
 		addRun(run)
 	}
 	maxStepTries, stepNames := 0, []string(nil)
@@ -158,7 +158,7 @@ func buildReleaseEntry(s page.Snapshot, book *releasebook.Book, rel releasebook.
 
 func measureStep(st page.StepResult, now time.Time) stepMetric {
 	sm, hist, dur := stepMetric{id: st.ID, name: cmp.Or(releasebook.StepName(st.Name), st.ID), status: st.Status, phase: classifyPhase(st.ID, st.Name)}, slices.Clone(st.History), st.DurationMs
-	if !st.Started.IsZero() && !now.IsZero() {
+	if (st.Status == "running" || st.Status == "needs_input") && !st.Started.IsZero() && !now.IsZero() {
 		dur = max(dur, max(0, now.Sub(st.Started).Milliseconds()))
 	}
 	if len(hist) == 0 && st.Status != "pending" {
