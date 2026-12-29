@@ -27,7 +27,7 @@ func (a *App) refreshCacheIfNeeded() {
 	a.taskIndex.load(c.relations(""), changed)
 	c.takeSettings(changed)
 
-	text, replies, repliesHarnesses := a.ui.pageSearch(), a.ui.settingBool(domain.AllRepliesSetting, false), a.ui.settingString(domain.AllRepliesHarnessesSetting, domain.DefaultAllRepliesHarnesses)
+	text, replies, repliesHarnesses := a.ui.pageSearch(), a.ui.settingBool(domain.AllRepliesSetting, false), a.ui.settingValue(domain.AllRepliesHarnessesSetting, domain.DefaultAllRepliesHarnesses)
 	var mode domain.FilterModeSpec
 	if a.search.keepsRows() {
 		text = "" // a search marks its matches and hides no row

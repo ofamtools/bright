@@ -135,3 +135,37 @@ func TestPagesGetTheLastReplyAsTheAnswer(t *testing.T) {
 		t.Errorf("the old way: %v", got.Props)
 	}
 }
+
+// The harnesses in the setting keep all replies on the pages. An empty setting is a choice:
+// then every harness shows only the answer.
+func TestAnEmptyListOfHarnessesShowsOnlyTheAnswer(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	st, err := store.Open(filepath.Join(home, "bright.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	response := domain.JoinAnswers("I start the build.", "Done.")
+	if _, err := st.Create(t.Context(), "turn", "t1", map[string]any{"harness": "antigravity", "paneId": "p", "status": "done",
+		"captureSource": "hook", "prompt": "Build it", "response": response}); err != nil {
+		t.Fatal(err)
+	}
+	a := newTestAppWithStore(t, st)
+	shown := func() string {
+		a.refreshCacheIfNeeded()
+		for turn := range newPageSnapshot(a).Records("turn") {
+			return turn.StringProp("response")
+		}
+		return ""
+	}
+	if got := shown(); got != response {
+		t.Errorf("by default: %q", got)
+	}
+	if _, err := st.Upsert(t.Context(), "setting", domain.AllRepliesHarnessesSetting, map[string]any{"value": ""}); err != nil {
+		t.Fatal(err)
+	}
+	if got := shown(); got != "Done." {
+		t.Errorf("with an empty list: %q", got)
+	}
+}
