@@ -67,12 +67,13 @@ func (s *Settler) Watch() {
 }
 
 // Due reports whether the turn of a pane needs a look: always when the pane changed how it
-// is, and now and then while it runs. It keeps a busy screen from costing much.
+// is, and at most once per runningEvery while its status stays the same (including needs_input
+// and idle, where animated spinners or subagent clocks repaint the screen every few hundred ms).
 func (s *Settler) Due(paneID, status string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	last, now := s.sights[paneID], time.Now()
-	if status == "running" && last.status == status && now.Sub(last.at) < runningEvery {
+	if last.status != "" && last.status == status && now.Sub(last.at) < runningEvery {
 		return false
 	}
 	s.sights[paneID] = paneSight{status: status, at: now}

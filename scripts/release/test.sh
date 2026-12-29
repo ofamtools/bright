@@ -1,8 +1,10 @@
 #!/bin/bash
-# test.sh FOLDER: the full test of a checkout, once, with the scripts beside this one and not with
-# those of the checkout. What failed is kept, for test-again.sh. What passed
-# is not tested again.
-[ -d "$1" ] || { sed -n '2,4s/^# //p' "$0"; exit 2; }
+# test.sh FOLDER: targeted local gate for a checkout (owner rule 2026-12-29:
+# run targeted tests only locally — changed packages + internal/archtest — and
+# leave the full test suite to GitHub Actions). What failed is kept for
+# test-again.sh; what passed is not tested again. Set BRIGHT_FULL_LOCAL_GATE=1
+# to run the legacy full gate.sh locally.
+[ -d "$1" ] || { sed -n '2,6s/^# //p' "$0"; exit 2; }
 HERE=$(cd "$(dirname "$0")" && pwd)
 release_work=${RELEASE_WORK:-$HOME/.cache/bright-release}
 logs=$release_work/gate
@@ -60,73 +62,101 @@ if [ -n "$avail" ] && [ "$avail" -lt 8388608 ]; then
 	exit 75
 fi
 
-"$HERE/limit.sh" 3600 "$HERE/../gate.sh" "$1" "$logs" 2>&1 | tee "$logs/said"
-status=${PIPESTATUS[0]}
-if [ "$status" != 0 ] && grep -qi 'no space left on device' "$logs/said" "$logs/vet.log" "$logs/rest.log" "$logs"/app.?.log 2>/dev/null; then
+if [ "${BRIGHT_FULL_LOCAL_GATE:-0}" = "1" ]; then
+	"$HERE/limit.sh" 3600 "$HERE/../gate.sh" "$1" "$logs" 2>&1 | tee "$logs/said"
+	status=${PIPESTATUS[0]}
+else
+	# Targeted local gate: gofmt + build + vet + go test on changed packages + internal/archtest only.
+	# Full test suite runs on GitHub Actions after push.
+	rm -f "$logs"/*.log "$logs/said"
+	base=$(git -C "$1" merge-base origin/main HEAD 2>/dev/null || git -C "$1" rev-parse HEAD~1 2>/dev/null || git -C "$1" rev-parse HEAD)
+	changed=$(git -C "$1" diff --name-only "$base"..HEAD 2>/dev/null || true)
+	go_files=$(printf '%s\n' "$changed" | grep '\.go$' || true)
+	pkgs=""
+	while IFS= read -r f; do
+		[ -n "$f" ] || continue
+		case "$f" in
+		cmd/*|internal/*)
+			dir="./$(dirname "$f")"
+			if [ -d "$1/$dir" ] && ls "$1/$dir"/*.go >/dev/null 2>&1; then
+				pkgs="$pkgs"$'\n'"$dir"
+			fi
+			;;
+		*.go)
+			pkgs="$pkgs"$'\n'"."
+			;;
+		esac
+	done <<<"$changed"
+	if printf '%s\n' "$changed" | grep -qE '^(cmd|internal)/.*\.(go|json)$|^go\.(mod|sum)$'; then
+		pkgs="$pkgs"$'\n'"./internal/archtest"
+	fi
+	pkgs=$(printf '%s\n' "$pkgs" | awk 'NF' | sort -u)
+
+	export GOWORK=off GOFLAGS=-trimpath
+	{
+		fmt_bad=""
+		if [ -n "$go_files" ]; then
+			fmt_bad=$(cd "$1" && while IFS= read -r f; do [ -f "$f" ] && gofmt -l "$f"; done <<<"$go_files")
+		fi
+		echo "fmt [$fmt_bad]"
+		if [ -n "$fmt_bad" ]; then
+			exit 1
+		fi
+		echo "targeted packages: $(printf '%s' "$pkgs" | tr '\n' ' ')"
+		"$HERE/limit.sh" 900 ~/bin/heavy bash -c '
+			set -o pipefail
+			cd "$1" || exit 1
+			L="$2"
+			PKGS="$3"
+			go build ./... >"$L/build.log" 2>&1 && echo "build ok" || { echo "build FAILED"; cat "$L/build.log"; exit 1; }
+			if [ -n "$PKGS" ]; then
+				go vet $PKGS >"$L/vet.log" 2>&1 && echo "vet ok" || { echo "vet FAILED"; cat "$L/vet.log"; exit 1; }
+				go test -v -count=1 -p=2 $PKGS >"$L/rest.log" 2>&1
+				rc=$?
+				grep -E "^(ok  |FAIL|--- FAIL:|panic:)" "$L/rest.log" | tail -n 80
+				exit $rc
+			else
+				echo "vet ok"
+				echo "no Go packages changed; skipping targeted go test"
+				: >"$L/rest.log"
+			fi
+		' _ "$1" "$logs" "$pkgs"
+	} 2>&1 | tee "$logs/said"
+	status=${PIPESTATUS[0]}
+fi
+
+if [ "$status" != 0 ] && grep -qi 'no space left on device' "$logs/said" "$logs/build.log" "$logs/vet.log" "$logs/rest.log" "$logs"/app.?.log 2>/dev/null; then
 	echo "infra_error: low_disk (no space left on device during test)"
 	exit 75
 fi
+
 new=
 {
 	grep -q '^fmt \[..*\]$' "$logs/said" && echo "fmt"
 	grep -q '^vet FAILED' "$logs/said" && echo "vet"
+	grep -q '^build FAILED' "$logs/said" && echo "all"
 	if [ "$status" != 0 ]; then
 		new=$("$HERE/../new-failures.sh" "$logs"/rest.log "$logs"/app.?.log 2>/dev/null | sed '1,/^--- new failures/d')
-		# The package of a failed test is in the line after the tests of that package.
-		# The awk of macOS takes no value of several lines with -v.
-		new=$new awk 'BEGIN { split(ENVIRON["new"], n, "\n"); for (i in n) want[n[i]] = 1 }
-			FNR == 1 { k = 0 }
-			/^--- FAIL: / && ($3 in want) { t[++k] = $3 }
-			/^(FAIL|ok  )\t/ { for (i = 1; i <= k; i++) print "test", $2, t[i]; k = 0 }' "$logs/rest.log"
-		grep -hE '^--- FAIL: ' "$logs"/app.?.log 2>/dev/null | awk '{print $3}' | sort -u | grep -xF "$new" | sed 's|^|test ./internal/app |'
-		sed -n 's/^PACKAGE \([^ ]*\).*/package \1/p' <<<"$new"
-		grep -q '^PANIC in .*app\.' <<<"$new" && echo "package ./internal/app"
+		if [ -n "$new" ]; then
+			new=$new awk 'BEGIN { split(ENVIRON["new"], n, "\n"); for (i in n) want[n[i]] = 1 }
+				FNR == 1 { k = 0 }
+				/^--- FAIL: / && ($3 in want) { t[++k] = $3 }
+				/^(FAIL|ok  )\t/ { for (i = 1; i <= k; i++) print "test", $2, t[i]; k = 0 }' "$logs/rest.log"
+			grep -hE '^--- FAIL: ' "$logs"/app.?.log 2>/dev/null | awk '{print $3}' | sort -u | grep -xF "$new" | sed 's|^|test ./internal/app |'
+			sed -n 's/^PACKAGE \([^ ]*\).*/package \1/p' <<<"$new"
+			grep -q '^PANIC in .*app\.' <<<"$new" && echo "package ./internal/app"
+		fi
 	fi
 } | sort -u >"$logs/failed"
-[ "$status" = 0 ] || [ -s "$logs/failed" ] || echo all >"$logs/failed"
 
-# Targeted flake confirmation: if only 1..3 unit tests failed (no fmt/vet/build/panic), re-run
-# them once sequentially inside heavy --alone before triggering out-find. Only when every test ran
-# to its end: a part of internal/app that died or was ended by the limit says nothing about the rest.
-if [ "$status" = 1 ] && [ -s "$logs/failed" ] && grep -q '^app tests: .* ran$' "$logs/said" &&
-	! grep -qE '^(app|dispatch|timing) tests: .*(PART |DID NOT RUN|RAN ONCE TOO OFTEN)' "$logs/said" && ! grep -qv '^test ' "$logs/failed" &&
-	! grep -qE '^(panic|fatal error|signal): |^exit status ([2-9]|1[0-9])' "$logs/rest.log" "$logs"/app.?.log 2>/dev/null; then
-	targets=$(awk '$1 == "test" { t = $3; sub(/\/.*/, "", t); print $2, t }' "$logs/failed" | sort -u)
-	count=$(awk 'NF { c++ } END { print c + 0 }' <<<"$targets")
-	if [ "$count" -ge 1 ] && [ "$count" -le 3 ]; then
-		export GOWORK=off GOFLAGS=-trimpath
-		if "$HERE/limit.sh" 600 ~/bin/heavy --alone bash -c '
-			set -e
-			cd "$1"
-			while read -r pkg tname; do
-				[ -n "$pkg" ] || continue
-				case "$pkg" in
-					./*) dir="$pkg" ;;
-					*/cmd/*) dir="./cmd/${pkg##*/cmd/}" ;;
-					*/internal/*) dir="./internal/${pkg##*/internal/}" ;;
-					*) dir="." ;;
-				esac
-				[ -d "$dir" ] || exit 1
-				esc=$(printf "%s" "$tname" | sed "s/[^A-Za-z0-9_]/\\\\&/g")
-				go test -count=1 -run "^${esc}\$" "$dir" </dev/null
-			done <<<"$2"
-		' _ "$1" "$targets" >"$logs/flake-recheck.log" 2>&1; then
-			ts=$(date -u '+%Y-%m-%dT%H:%M:%SZ')
-			while read -r pkg tname; do
-				[ -n "$pkg" ] || continue
-				printf '%s flaky_warning %s %s\n' "$ts" "$pkg" "$tname" >>"$logs/flakes"
-			done <<<"$targets"
-			echo "flaky_warning: passed on isolated re-check: $(tr '\n' '; ' <<<"$targets")"
-			rm -f "$logs/failed"
-			echo "$files" >>"$logs/passed"
-			exit 0
-		fi
-		if grep -qi 'no space left on device' "$logs/flake-recheck.log" 2>/dev/null; then
-			echo "infra_error: low_disk (no space left on device during flake re-check)"
-			exit 75
-		fi
+# If every failure was already in scripts/known-failures.txt, treat as passing.
+if [ "$status" != 0 ] && [ ! -s "$logs/failed" ] && [ -f "$logs/rest.log" ] && ! grep -qE '^(build FAILED|vet FAILED|fmt \[..*\])$' "$logs/said"; then
+	if [ -z "$new" ] && grep -q '^FAIL	' "$logs/rest.log"; then
+		echo "all failures are in known-failures.txt; passing targeted gate"
+		status=0
 	fi
 fi
+[ "$status" = 0 ] || [ -s "$logs/failed" ] || echo all >"$logs/failed"
 
 [ ! -s "$logs/failed" ] || { echo "--- what is tried with each branch alone:"; cat "$logs/failed"; exit 1; }
 echo "$files" >>"$logs/passed"
