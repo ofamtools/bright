@@ -81,6 +81,7 @@ func (a *App) renderAndFlush(w io.Writer) {
 	// 2b. Snapshot all rendered indicators before overlays/modals cover them, and apply any active highlight.
 	a.captureRenderedIndicators()
 	a.applyIndicatorHighlight(pal)
+	a.chrome.drawMarkedOverlay(pal)
 	a.chrome.drawRecordTimeOverlay(pal)
 
 	// 3. Universal Reusable Overlay (Palette / Actions / Help / Input)
@@ -221,6 +222,11 @@ func (a *App) drawBottomBar(sw, y int, pal render.Palette, facts domain.Facts) {
 	}
 	if a.regs != nil && a.regs.hasPending() {
 		x = a.screen.DrawBadge(x, y, sw, a.regs.badgeText(), pal.Bg, pal.Emerald, true) + 2
+	}
+	if a.ui.bulkMarksEnabled() {
+		if mb := a.lib.cachedMarkedBadge(); mb != "" && x < sw-2 {
+			x = a.screen.DrawBadge(x, y, sw, mb, pal.Bg, pal.Emerald, true) + 2
+		}
 	}
 	if a.dots.HasFocus() {
 		x = a.screen.DrawTruncated(x, y, sw-x, a.dots.Summary(), pal.Bg, pal.Focus, vt.AttrBold) + 2

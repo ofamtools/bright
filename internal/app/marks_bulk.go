@@ -8,6 +8,8 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page/form"
 	"ofam.dev/mabuchii/internal/page/picker"
+	"ofam.dev/mabuchii/internal/render"
+	"ofam.dev/o-term/vt"
 )
 
 func (u *uiState) bulkMarksEnabled() bool {
@@ -40,6 +42,72 @@ func (l *library) markedBadge() string {
 		return ""
 	}
 	return fmt.Sprintf("✓ %d marked", n)
+}
+
+// cachedMarkedBadge returns the bottom-bar badge using epoch-cached store reads so 60fps
+// frames never hit SQLite repeatedly.
+func (l *library) cachedMarkedBadge() string {
+	n := 0
+	if l.reads != nil {
+		n = l.reads.markedCount()
+	} else {
+		n = l.markedCount()
+	}
+	if n <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("✓ %d marked · g B bulk · g X clear", n)
+}
+
+// drawMarkedOverlay paints a universal mark indicator (`✓`) on every rendered record row
+// whose record currently has marked=true, preserving the row's background and star gutter.
+func (c *chrome) drawMarkedOverlay(pal render.Palette) {
+	if !c.ui.bulkMarksEnabled() {
+		return
+	}
+	slots := c.screen.RecordSlots()
+	if len(slots) == 0 {
+		return
+	}
+	sw, sh := c.screen.Size()
+	seen := make(map[domain.Ref]bool, len(slots))
+	for _, sl := range slots {
+		if !sl.Record.BoolProp("marked") {
+			continue
+		}
+		ref := sl.Record.Ref()
+		if seen[ref] {
+			continue
+		}
+		y := sl.Rect.Y
+		if y < 0 || y >= sh {
+			continue
+		}
+		x0 := max(0, sl.Rect.X)
+		x1 := min(sw, sl.Rect.X+sl.Rect.W)
+		if x1 <= x0 {
+			continue
+		}
+		seen[ref] = true
+		px := -1
+		if cell := c.screen.CellAt(x0, y); cell.Rune == 0 || cell.Rune == ' ' {
+			px = x0
+		} else if x0+1 < x1 {
+			if next := c.screen.CellAt(x0+1, y); next.Rune == 0 || next.Rune == ' ' {
+				px = x0 + 1
+			}
+		}
+		if px < 0 {
+			if last := c.screen.CellAt(x1-1, y); last.Rune == 0 || last.Rune == ' ' {
+				px = x1 - 1
+			}
+		}
+		if px < 0 {
+			continue
+		}
+		bg := c.screen.CellAt(px, y).BG
+		c.screen.DrawTruncated(px, y, 1, "✓", pal.Emerald, bg, vt.AttrBold)
+	}
 }
 
 // toggleFocusedMark toggles `marked` on the currently focused record across any noun.

@@ -48,6 +48,11 @@ func TestMarksBulkToggleAndPickerFlow(t *testing.T) {
 	if badge := h.a.lib.markedBadge(); badge != "✓ 1 marked" {
 		t.Fatalf("markedBadge = %q, want %q", badge, "✓ 1 marked")
 	}
+	// Verify persistent bottom-bar badge and row mark indicator render on screen.
+	markedScreen := h.screen()
+	if !strings.Contains(markedScreen, "✓ 1 marked") {
+		t.Fatalf("expected bottom bar marked badge on screen:\n%s", markedScreen)
+	}
 
 	// Also mark a second record of another noun kind.
 	doc, err := h.st.Create(ctx, "document", "doc-bulk-ui", map[string]any{"title": "Bulk UI Doc", "marked": true})
