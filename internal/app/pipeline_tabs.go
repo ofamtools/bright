@@ -22,15 +22,15 @@ var pipelineTabs = []workTab{
 	{id: pageReleases, label: "Releases", setting: domain.ReleasesPageSetting},
 }
 
-func (u *uiState) pipelinesPageOn() bool {
-	return u.settingBool(domain.PipelinesPageSetting, true)
-}
+func (u *uiState) pipelinesPageOn() bool { return u.settingBool(domain.PipelinesPageSetting, true) }
+func (u *uiState) lanesOwnPage() bool    { return u.settingBool(domain.LanesOwnPageSetting, true) }
 
 func (u *uiState) shownPipelineTabs() []workTab {
 	if !u.pipelinesPageOn() {
 		return nil
 	}
-	return u.shownTabs(pipelineTabs, u.settingValue(domain.PipelinesTabsSetting, domain.DefaultPipelinesTabs))
+	tabs := u.shownTabs(pipelineTabs, u.settingValue(domain.PipelinesTabsSetting, domain.DefaultPipelinesTabs))
+	return slices.DeleteFunc(tabs, func(t workTab) bool { return t.id == pageLanes && u.lanesOwnPage() })
 }
 
 // frontTab is what opens for a page of the list of pages or its number key: the first tab of
@@ -72,7 +72,7 @@ func (u *uiState) tabRow() (name string, tabs []workTab, at int) {
 // homeTab is the page that a noun names as the home of its records. Lanes were on the page of
 // the pipelines, and have a tab of their own now. A release has a page of its own beside the list of them.
 func (u *uiState) homeTab(place string, rec domain.Record) pageID {
-	if rec.Kind == "lane" && pageID(place) == pagePipelines {
+	if rec.Kind == "lane" && (pageID(place) == pagePipelines || pageID(place) == pageLanes) {
 		return u.shownPage(pageLanes)
 	}
 	if rec.Kind == "release" && pageID(place) == pageReleases {

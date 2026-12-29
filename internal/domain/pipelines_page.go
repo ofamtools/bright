@@ -9,11 +9,15 @@ import (
 // top of its runs.
 const PipelinesPageSetting = "ui.pipelines_page"
 
+// LanesOwnPageSetting keeps Lanes as its own page in the navigation rail and page picker.
+// Off: Lanes returns as a tab inside Pipelines.
+const LanesOwnPageSetting = "ui.lanes_own_page"
+
 // PipelinesTabsSetting is the order of the tabs on the page behind g 5. The first one is what
 // g 5 opens.
 const (
 	PipelinesTabsSetting = "ui.pipelines_tabs"
-	DefaultPipelinesTabs = "lanes, helpers, pipelines"
+	DefaultPipelinesTabs = "pipelines, helpers"
 )
 
 // InOrder sorts names as a setting says. Names that it does not have come at the end, as they

@@ -23,7 +23,7 @@ func (u *uiState) shownPage(id pageID) pageID {
 	if id == "decisions" || id == pageMyQuestions && !u.decisionsPageOn() {
 		return pageQuestions
 	}
-	if id == pageLanes && !u.pipelinesPageOn() {
+	if id == pageLanes && !u.pipelinesPageOn() && !u.lanesOwnPage() {
 		return pagePipelines
 	}
 	return id
@@ -34,7 +34,7 @@ func (u *uiState) standIn(id pageID) pageID {
 	if id == pageQuestions && !u.decisionsPageOn() {
 		return pageAsksBefore
 	}
-	if (id == pagePipelines || id == pageLanes) && !u.pipelinesPageOn() {
+	if (id == pagePipelines || id == pageLanes && !u.lanesOwnPage()) && !u.pipelinesPageOn() {
 		return pagePipelinesBefore
 	}
 	return id

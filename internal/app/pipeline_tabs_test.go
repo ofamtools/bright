@@ -1,10 +1,12 @@
 package app
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/picker"
 )
 
 func TestTheListOfPagesCountsTheRunsThatNeedYou(t *testing.T) {
@@ -54,9 +56,10 @@ func TestPipelineTabs(t *testing.T) {
 	if err := u.a.runAction("ui.page.goto", map[string]any{"page": "pipelines"}); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []pageID{pageReleases, pageLanes, pageHelpers, pagePipelines} {
-		if got := row(); !strings.Contains(got, "Lanes   Helpers   Pipelines   Releases") {
-			t.Fatalf("the tabs: %q", got)
+	// By default (ui.lanes_own_page=true), Lanes is its own standalone page, not a tab of Pipelines.
+	for _, want := range []pageID{pageHelpers, pageReleases, pagePipelines} {
+		if got := row(); !strings.Contains(got, "Pipelines   Helpers   Releases") || strings.Contains(got, "Lanes") {
+			t.Fatalf("the tabs with lanes own page: %q", got)
 		}
 		u.press(")")
 		if !u.a.ui.onPage(want) {
@@ -65,6 +68,25 @@ func TestPipelineTabs(t *testing.T) {
 		if top := strings.Split(u.screen(), "\n")[0]; !strings.Contains(top, "Pipelines") {
 			t.Errorf("the top line on %s: %q", want, top)
 		}
+	}
+	// Standalone Lanes page has no Pipelines tab row and stays independent.
+	if err := u.a.runAction("ui.page.goto", map[string]any{"page": "lanes"}); err != nil {
+		t.Fatal(err)
+	}
+	if !u.a.ui.onPage(pageLanes) {
+		t.Fatalf("expected standalone pageLanes, got %s", u.a.ui.page)
+	}
+	if got := row(); strings.Contains(got, "Helpers   Releases") {
+		t.Fatalf("standalone Lanes should not draw Pipelines tabs: %q", got)
+	}
+	// Opt-out (ui.lanes_own_page=false) brings Lanes back as a tab of Pipelines.
+	u.set("setting", domain.LanesOwnPageSetting, "value", false)
+	u.a.refreshCacheIfNeeded()
+	if err := u.a.runAction("ui.page.goto", map[string]any{"page": "pipelines"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := row(); !strings.Contains(got, "Pipelines   Helpers   Lanes   Releases") {
+		t.Fatalf("the tabs with lanes opt-out: %q", got)
 	}
 	u.set("setting", domain.HelpersPageSetting, "value", false)
 	u.a.refreshCacheIfNeeded()
@@ -87,7 +109,10 @@ func TestPipelineTabs(t *testing.T) {
 		t.Errorf("the page as it was:\n%s", got)
 	}
 	if u.a.ui.shownPage(pageLanes) != pagePipelines {
-		t.Error("the lanes are on Pipelines again")
+		t.Error("the lanes are on Pipelines again when both settings are off")
+	}
+	if slices.ContainsFunc(u.a.lib.pagePinItems(), func(it picker.Item) bool { return it.ID == "lanes" }) {
+		t.Error("the page pins still have Lanes when both settings are off")
 	}
 }
 
@@ -113,16 +138,19 @@ func TestTheOrderOfThePipelineTabs(t *testing.T) {
 		t.Errorf("no tab %s to click", tab)
 	}
 	u.press("g", "6")
-	on("g 6", pageLanes)
+	on("g 6", pagePipelines)
 	u.press("g", "1")
 	u.a.openSideTab(string(pagePipelines))
-	on("the row in the list of pages", pageLanes)
+	on("the row in the list of pages", pagePipelines)
+	click(pageHelpers)
 	click(pagePipelines)
 	click(pageHelpers)
 	run, _ := u.a.lib.storedRecord(domain.Ref{Kind: "run", ID: "run-link"})
 	u.a.openHome(run)
 	on("a link to a run", pagePipelines)
 
+	u.set("setting", domain.LanesOwnPageSetting, "value", false)
+	u.a.refreshCacheIfNeeded()
 	for value, want := range map[string]string{
 		"pipelines, helpers, lanes":        "pipelines helpers lanes releases",
 		"Helpers, nothing, helpers, lanes": "helpers lanes pipelines releases",

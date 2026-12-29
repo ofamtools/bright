@@ -74,13 +74,17 @@ func TestSideTabsFollowTheSizeOfTheWindow(t *testing.T) {
 	u.resize(132, 40)
 	u.wantWidth(foldedTabs)
 	u.wantSide(6, "1", "9", "●Au", "Ro")
-	u.resize(80, 25)
+	u.resize(80, 26)
 	u.wantWidth(0)
 	u.want("» Tasks  +2 new")
 
 	u.press("g", "\\")
 	u.wantWidth(0) // it lies over the page
-	u.wantSide(22, "1 Focus", "● Audit")
+	for h := 26; h <= 29; h++ {
+		u.resize(80, h)
+		u.a.screen.Invalidate()
+		u.wantSide(22, "1 Focus", "● Audit")
+	}
 	u.press("esc")
 	if strings.Contains(u.screen(), "1 Focus") {
 		t.Fatalf("the list stayed over the page:\n%s", u.screen())

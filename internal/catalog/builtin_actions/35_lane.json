@@ -10,7 +10,7 @@
       "mode": "minor.lane",
       "defaultKey": "A",
       "shortLabel": "archive merged",
-      "when": "page==pipelines",
+      "when": "page==lanes || page==pipelines",
       "params": [
         {
           "targetKind": "lane",

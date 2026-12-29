@@ -162,6 +162,8 @@ func (u *uiState) workEntry(aux auxPageMeta) (auxPageMeta, bool) {
 		return aux, u.audioInNavigation()
 	case pageHelpers:
 		return aux, u.helpersInNavigation()
+	case pageLanes:
+		return aux, u.lanesOwnPage() || u.pipelinesPageOn()
 	case pageReleases:
 		return aux, u.releasesInNavigation()
 	case pageTopics:

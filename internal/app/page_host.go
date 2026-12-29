@@ -33,6 +33,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/focus"
 	"ofam.dev/mabuchii/internal/page/form"
 	"ofam.dev/mabuchii/internal/page/helpers"
+	"ofam.dev/mabuchii/internal/page/lanes"
 	"ofam.dev/mabuchii/internal/page/noise"
 	"ofam.dev/mabuchii/internal/page/nouns"
 	"ofam.dev/mabuchii/internal/page/onerelease"
@@ -131,7 +132,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageSystem:       system.Spec(),
 		pageAudio:        audio.Spec(),
 		pageBranches:     branches.Spec(),
-		pageLanes:        pipelines.LanesSpec(),
+		pageLanes:        lanes.Spec(),
 		pageReleases:     releases.Spec(),
 		pageRelease:      onerelease.Spec(),
 		pageProject:      project.Spec(),

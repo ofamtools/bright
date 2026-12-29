@@ -1,0 +1,107 @@
+{
+  "ID": "lanes",
+  "Shape": "page",
+  "Sources": [{"Name": "rows", "From": "rows"}],
+  "Root": {
+    "use": "box",
+    "children": [
+      {"use": "box", "when": "!small && rows.empty", "args": {"pad": [1, 3, 0, 3]}, "children": [
+        {"use": "text", "args": {"prop": "emptyText", "tone": "muted"}}
+      ]},
+      {"use": "rows", "when": "!small && !rows.empty", "args": {"tracks": [1, "*", 1]}, "children": [
+        {"use": "box"},
+        {"use": "box", "args": {"hit": "region", "hitID": "lanes", "pad": [0, 3, 0, 3]}, "children": [
+          {"use": "rows", "args": {"tracks": [1, 1, "*"]}, "children": [
+            {"use": "box", "children": [
+              {"use": "line", "when": "lanesFocused", "args": {"gap": 1}, "children": [
+                {"use": "box", "args": {"fill": "focus"}, "children": [
+                  {"use": "text", "args": {"text": " LANES · FOCUSED ", "tone": "bg", "weight": "bold", "cut": true}}
+                ]},
+                {"use": "box", "when": "hasReady", "args": {"fill": "merged"}, "children": [
+                  {"use": "text", "args": {"prop": "readyBadge", "tone": "bg", "weight": "bold", "cut": true}}
+                ]},
+                {"use": "text", "args": {"prop": "headText", "tone": "text", "weight": "bold"}}
+              ]},
+              {"use": "line", "when": "!lanesFocused", "args": {"gap": 2}, "children": [
+                {"use": "text", "args": {"prop": "headText", "tone": "cyan", "weight": "bold"}},
+                {"use": "box", "when": "hasReady", "args": {"fill": "merged"}, "children": [
+                  {"use": "text", "args": {"prop": "readyBadge", "tone": "bg", "weight": "bold", "cut": true}}
+                ]}
+              ]},
+              {"use": "canvas", "args": {"name": "scroll"}}
+            ]},
+            {"use": "box", "args": {"fill": "surface"}, "children": [
+              {"use": "grid", "args": {"tracks": [3, "*", 2, "auto", 1, 7]}, "children": [
+                {"use": "box"},
+                {"use": "text", "args": {"text": "LANE / DESCRIPTION", "tone": "cyan", "weight": "bold", "cut": true}},
+                {"use": "box"},
+                {"use": "box", "args": {"minW": "barW"}, "children": [
+                  {"use": "text", "args": {"text": "PROGRESS (SEGMENTS BY SUBLANE STATUS)", "tone": "blue", "weight": "bold", "cut": true}}
+                ]},
+                {"use": "box"},
+                {"use": "text", "args": {"text": "DONE", "tone": "emerald", "weight": "bold", "cut": true}}
+              ]}
+            ]},
+            {"use": "list", "args": {"of": "rows"}, "children": [
+              {"use": "stack", "each": "rows", "when": "!partial", "children": [
+                {"use": "box", "args": {"fill": {"focused && lanesFocused": "focusBg", "odd": "surface", "": "bg"}, "hit": "row", "traits": ["record"]}, "children": [
+                  {"use": "grid", "when": "root", "args": {"tracks": [1, 2, "*", 2, "auto", 1, 7]}, "children": [
+                    {"use": "text", "args": {"text": {"focused && lanesFocused": "▌"}, "tone": "focus", "cut": true}},
+                    {"use": "star"},
+                    {"use": "box", "children": [
+                      {"use": "grid", "args": {"tracks": [2, "*"]}, "children": [
+                        {"use": "box", "when": "hasChildren", "args": {"hit": "lane_toggle"}, "children": [
+                          {"use": "text", "args": {"prop": "chev", "weight": "bold", "cut": true}}
+                        ]},
+                        {"use": "text", "when": "!hasChildren", "args": {"prop": "chev", "weight": "bold", "cut": true}},
+                        {"use": "text", "args": {"prop": "title", "tone": {"starred": "amber"}, "weight": "bold"}}
+                      ]},
+                      {"use": "canvas", "args": {"name": "lane_dots"}}
+                    ]},
+                    {"use": "box"},
+                    {"use": "box", "args": {"minW": "barW"}, "children": [
+                      {"use": "text", "args": {"prop": "bar", "cut": true}}
+                    ]},
+                    {"use": "box"},
+                    {"use": "text", "args": {"prop": "ratio", "weight": "bold", "cut": true}}
+                  ]},
+                  {"use": "grid", "when": "!root", "args": {"tracks": [1, 2, "*"]}, "children": [
+                    {"use": "text", "args": {"text": {"focused && lanesFocused": "▌"}, "tone": "focus", "cut": true}},
+                    {"use": "star"},
+                    {"use": "box", "children": [
+                      {"use": "line", "children": [
+                        {"use": "text", "args": {"prop": "branch", "tone": "border", "cut": true}},
+                        {"use": "box", "when": "hasChildren", "args": {"hit": "lane_toggle"}, "children": [
+                          {"use": "text", "args": {"prop": "chev", "tone": "cyan", "weight": "bold", "cut": true}}
+                        ]},
+                        {"use": "text", "args": {"prop": "statusGlyph", "weight": "bold", "cut": true}},
+                        {"use": "text", "args": {"prop": "statusLabel", "weight": "bold", "cut": true}},
+                        {"use": "text", "args": {"prop": "name", "tone": {"starred": "amber"}, "weight": {"starred": "bold"}}},
+                        {"use": "text", "when": "hasPane", "args": {"prop": "pane", "tone": "violet"}}
+                      ]},
+                      {"use": "canvas", "args": {"name": "lane_dots"}}
+                    ]}
+                  ]}
+                ]},
+                {"use": "box", "when": "hasDossier", "args": {"fill": {"focused && lanesFocused": "focusBg", "": "surface"}, "hit": "row"}, "children": [
+                  {"use": "grid", "args": {"tracks": [1, "auto", "*"]}, "children": [
+                    {"use": "text", "args": {"text": {"focused && lanesFocused": "▌"}, "tone": "focus", "cut": true}},
+                    {"use": "box", "args": {"minW": "dossierIndent"}},
+                    {"use": "line", "children": [
+                      {"use": "box", "args": {"maxW": 32}, "children": [
+                        {"use": "text", "args": {"prop": "dossierLabel", "tone": "emerald", "weight": "bold"}}
+                      ]},
+                      {"use": "text", "when": "hasDossierBody", "args": {"text": " · ", "tone": "muted", "cut": true}},
+                      {"use": "text", "when": "hasDossierBody", "args": {"prop": "dossierBody", "tone": "dim", "weight": "italic"}}
+                    ]}
+                  ]}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"use": "box"}
+      ]}
+    ]
+  }
+}
