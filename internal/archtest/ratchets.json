@@ -21,8 +21,9 @@
     }
   },
   "headroom": {
-    "why": "While several feature branches go out side by side, a listed package may grow by up to 500 lines over its baseline (bumped +300 from 200 by owner, 2026-12-29) so clean feature branches do not bounce each other. A new package may have newPackage lines before it needs an entry.",
+    "why": "While several feature branches go out side by side, a listed package may grow by up to 500 lines over its baseline (bumped +300 from 200 by owner, 2026-12-29), and any package landing within 1..200 lines above its cap auto-bumps without blocking releases (owner, 2026-12-29). A new package may have newPackage lines before it needs an entry.",
     "default": 500,
+    "autoBump": 200,
     "newPackage": 600,
     "packages": {}
   },
