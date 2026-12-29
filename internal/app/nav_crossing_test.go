@@ -97,7 +97,8 @@ func TestNestedPaneNavGeometryAndOverlay(t *testing.T) {
 		t.Fatalf("sideTabsOverWidth on Focus = %d, want 0", over)
 	}
 
-	// By pane and Agents hand column 0 to nested pane nav and overlay Level 0 on focus.
+	// Default (ui.nested_pane_nav_collapse_main=false): By pane and Agents keep nested pane nav
+	// active while keeping the main left nav open side-by-side (no overlay).
 	for _, tc := range []struct {
 		name string
 		key  string
@@ -106,7 +107,7 @@ func TestNestedPaneNavGeometryAndOverlay(t *testing.T) {
 		{"By pane", "2", pageByPane},
 		{"Agents", "4", pageAgents},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(tc.name+"/side_by_side_default", func(t *testing.T) {
 			u.press("g", tc.key)
 			u.screen()
 			if u.a.ui.currentPage() != tc.want {
@@ -115,8 +116,43 @@ func TestNestedPaneNavGeometryAndOverlay(t *testing.T) {
 			if !u.a.nestedPaneNavActive() {
 				t.Fatalf("nestedPaneNavActive should be true on %s", tc.name)
 			}
+			if w := u.a.sideTabsWidth(180); w <= 0 {
+				t.Fatalf("default sideTabsWidth on %s = %d, want > 0", tc.name, w)
+			}
+			if over := u.a.sideTabsOverWidth(180); over != 0 {
+				t.Fatalf("unfocused sideTabsOverWidth on %s = %d, want 0", tc.name, over)
+			}
+			u.a.focusSideTabs()
+			if over := u.a.sideTabsOverWidth(180); over != 0 {
+				t.Fatalf("focused sideTabsOverWidth when open on %s = %d, want 0", tc.name, over)
+			}
+			u.press("l")
+			if u.a.sideTabsFocused() {
+				t.Fatalf("l should move focus from main nav into nested rail on %s", tc.name)
+			}
+		})
+	}
+
+	// Opt-in (ui.nested_pane_nav_collapse_main=true): hand column 0 to nested pane nav and
+	// overlay Level 0 on focus without resizing panes.
+	u.set("setting", domain.NestedPaneNavCollapseMainSetting, "value", true)
+	u.a.refreshCacheIfNeeded()
+	for _, tc := range []struct {
+		name string
+		key  string
+		want pageID
+	}{
+		{"By pane", "2", pageByPane},
+		{"Agents", "4", pageAgents},
+	} {
+		t.Run(tc.name+"/collapse_main_opt_in", func(t *testing.T) {
+			u.press("g", tc.key)
+			u.screen()
+			if !u.a.nestedPaneNavActive() {
+				t.Fatalf("nestedPaneNavActive should be true on %s", tc.name)
+			}
 			if w := u.a.sideTabsWidth(180); w != 0 {
-				t.Fatalf("sideTabsWidth on %s = %d, want 0", tc.name, w)
+				t.Fatalf("collapsed sideTabsWidth on %s = %d, want 0", tc.name, w)
 			}
 			if over := u.a.sideTabsOverWidth(180); over != 0 {
 				t.Fatalf("unfocused sideTabsOverWidth on %s = %d, want 0", tc.name, over)
