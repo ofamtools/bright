@@ -4,47 +4,37 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
-	"strings"
 
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/declarative"
+	"bright/internal/page/here"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
 
-const updateAction = "app.upgrade"
-
-// window is the version that this window runs and the key that updates it. Bright's daemon
-// updates first and makes the entries, so the list can hold releases this window does not have
-// yet. Without a version (a development build, or the setting is off) nothing counts as newer.
+// window is the version that this window runs, as here.Window says, with how What's new shows it.
 type window struct {
-	version, key string
-	highlight    bool // what is newer has a look of its own
+	at        here.Window
+	highlight bool // what is newer has a look of its own
 }
 
 func windowOf(s page.Snapshot) window {
-	w, ok := s.(page.RunningWindow)
-	if !ok || !s.Flag(domain.WhatsNewHereSetting, true) {
-		return window{}
-	}
-	return window{version: w.RunningVersion(), key: w.KeyFor(updateAction), highlight: s.Flag(domain.WhatsNewIncomingSetting, true)}
+	at := here.Of(s)
+	return window{at: at, highlight: at.Known() && s.Flag(domain.WhatsNewIncomingSetting, true)}
 }
 
 func (w window) updatedBy(key string) window {
-	w.key = key
+	w.at = w.at.UpdatedBy(key)
 	return w
 }
 
-func (w window) known() bool              { return w.version != "" }
-func (w window) runs(version string) bool { return w.known() && w.version == version }
-func (w window) hasBar(ver string) bool   { return w.highlight && w.newer(ver) }
-
-// newer is true for a release that this window gets only with its next update.
-func (w window) newer(version string) bool {
-	a, b := versionParts(version), versionParts(w.version)
-	return w.known() && slices.Compare(a[:], b[:]) > 0
-}
+func (w window) version() string           { return w.at.Version() }
+func (w window) key() string               { return w.at.Key() }
+func (w window) known() bool               { return w.at.Known() }
+func (w window) runs(version string) bool  { return w.at.Runs(version) }
+func (w window) newer(version string) bool { return w.at.Newer(version) }
+func (w window) hasBar(ver string) bool    { return w.highlight && w.newer(ver) }
 
 // border is the first row that this window has, below the newer ones; len(recs) when it has
 // none of them, and -1 when nothing listed is newer.
@@ -63,48 +53,38 @@ func (w window) border(recs []domain.Record) int {
 func (w window) updateFirst(version string, recs []domain.Record, see bool) []page.Effect {
 	newer := w.coming(recs)
 	choices := []page.Choice{
-		{ID: "update", Label: "Update Bright now", Badge: cmp.Or(w.key, "update"), Detail: "Restarts this app, and the daemon if needed. Panes keep running.", Color: "emerald"},
+		{ID: "update", Label: "Update Bright now", Badge: cmp.Or(w.key(), "update"), Detail: "Restarts this app, and the daemon if needed. Panes keep running.", Color: "emerald"},
 		{ID: "see", Label: "See what you get", Badge: "list", Detail: "All that is new, in About", Color: "sky"},
-		{ID: "stay", Label: "Stay on " + w.version, Badge: "later", Detail: "Nothing changes", Color: "slate"},
+		{ID: "stay", Label: "Stay on " + w.version(), Badge: "later", Detail: "Nothing changes", Color: "slate"},
 	}
 	if !see {
 		choices = slices.Delete(choices, 1, 2)
 	}
 	return []page.Effect{page.Pick{
 		Title:   version + " is not in the app you're running yet",
-		Hint:    "You're running " + w.version + ". Updating gives you " + newer.Gives() + ".",
+		Hint:    "You're running " + w.version() + ". Updating gives you " + newer.Gives() + ".",
 		Choices: choices,
 		Arg:     "update",
 	}}
 }
 
 func (w window) updateHint(key string) string {
-	return "You're running " + w.version + ": enter or " + key + " updates Bright"
+	return "You're running " + w.version() + ": enter or " + key + " updates Bright"
 }
 
 // sign is the version for the top line of the page.
 func (w window) sign(newer Coming, long bool) string {
 	switch {
 	case len(newer.Versions) == 0:
-		return "you're running " + w.version
+		return "you're running " + w.version()
 	case long:
-		return fmt.Sprintf("you're running %s · %d newer, %s", w.version, len(newer.Versions), counted(newer.Changes, "change"))
+		return fmt.Sprintf("you're running %s · %d newer, %s", w.version(), len(newer.Versions), counted(newer.Changes, "change"))
 	}
-	return fmt.Sprintf("you're running %s · %d newer", w.version, len(newer.Versions))
+	return fmt.Sprintf("you're running %s · %d newer", w.version(), len(newer.Versions))
 }
 
 func (w window) borderText(width int, newer Coming) string {
-	text := " You are on " + w.version + " "
-	long := text + "· " + counted(len(newer.Versions), "newer release") + " above, " + counted(newer.Changes, "change") + " "
-	if w.key != "" {
-		long += "· " + w.key + " to update "
-	}
-	if len([]rune(long)) <= width-8 {
-		text = long
-	}
-	n := len([]rune(text))
-	tail := max(0, width-4-n)
-	return "━━━━" + text + strings.Repeat("━", tail)
+	return w.at.Line(width, "", counted(len(newer.Versions), "newer release")+" above, "+counted(newer.Changes, "change"), true)
 }
 
 func (w window) versionHeader(version string, width int) (badge string, words []declarative.Word) {

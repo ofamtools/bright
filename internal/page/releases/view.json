@@ -26,6 +26,9 @@
        {"use": "text", "args": {"text": "   OUT", "tone": "muted"}}]}]},
      {"use": "outline", "args": {"of": "rows"}, "children": [{"use": "stack", "each": "rows", "children": [
        {"use": "box", "when": "begins && !first", "args": {"minH": 1}},
+       {"use": "box", "when": "lineAbove && lineMidway && !first", "args": {"minH": 1}},
+       {"use": "box", "when": "lineAbove", "children": [{"use": "text", "args": {"prop": "lineText", "tone": "amber", "weight": "bold", "cut": true}}]},
+       {"use": "box", "when": "lineAbove", "args": {"minH": 1}},
        {"use": "box", "when": "begins && heading", "args": {"pad": [0, 0, 0, 1]}, "children": [{"use": "line", "args": {"gap": 2}, "children": [
          {"use": "text", "args": {"prop": "section", "tone": "cyan", "weight": "bold", "cut": true}}, {"use": "text", "args": {"prop": "count", "tone": "muted"}}]}]},
        {"use": "row", "when": "!partial && !earlier", "children": [{"use": "stack", "children": [
@@ -53,6 +56,8 @@
        {"use": "row", "when": "!partial && earlier", "children": [{"use": "grid", "args": {"tracks": [2, 1, 1, "*"]}, "children": [
          {"use": "box"}, {"use": "text", "args": {"text": {"folded && !searching": "▸", "": "▾"}, "tone": "muted"}}, {"use": "box"},
          {"use": "line", "args": {"gap": 2}, "children": [
-           {"use": "text", "args": {"prop": "section", "tone": "cyan", "weight": "bold", "cut": true}}, {"use": "text", "args": {"prop": "count", "tone": "muted"}}]}]}]}]}]},
+           {"use": "text", "args": {"prop": "section", "tone": "cyan", "weight": "bold", "cut": true}}, {"use": "text", "args": {"prop": "count", "tone": "muted"}}]}]}]},
+       {"use": "box", "when": "lineBelow", "args": {"minH": 1}},
+       {"use": "box", "when": "lineBelow", "children": [{"use": "text", "args": {"prop": "lineText", "tone": "amber", "weight": "bold", "cut": true}}]}]}]},
      {"use": "box"},
      {"use": "box", "args": {"pad": [0, 0, 0, 1]}, "children": [{"use": "text", "args": {"prop": "hint", "tone": "muted"}}]}]}]}]}}

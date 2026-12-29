@@ -15,6 +15,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/cycles"
 	"bright/internal/page/declarative"
+	"bright/internal/page/here"
 	"bright/internal/page/list"
 	"bright/internal/render"
 	"bright/internal/tui/presenter"
@@ -152,15 +153,6 @@ func (p *Page) tryKey() string {
 	return "t y"
 }
 
-// versionParts are the numbers of a version such as v0.3.86, for sorting.
-func versionParts(v string) [3]int {
-	var out [3]int
-	for i, part := range strings.SplitN(strings.TrimPrefix(v, "v"), ".", 3) {
-		out[i], _ = strconv.Atoi(part)
-	}
-	return out
-}
-
 // place is where a change stands in its release: the number at the end of its ID.
 func place(rec domain.Record) int {
 	n, _ := strconv.Atoi(rec.ID[strings.LastIndexByte(rec.ID, '-')+1:])
@@ -179,7 +171,7 @@ func (p *Page) entries(s page.Snapshot) []domain.Record {
 		})
 	}
 	slices.SortStableFunc(recs, func(a, b domain.Record) int {
-		va, vb := versionParts(a.StringProp("version")), versionParts(b.StringProp("version"))
+		va, vb := here.Parts(a.StringProp("version")), here.Parts(b.StringProp("version"))
 		return cmp.Or(slices.Compare(vb[:], va[:]), cmp.Compare(place(a), place(b)), cmp.Compare(a.ID, b.ID))
 	})
 	return recs
@@ -479,7 +471,7 @@ func ChangeCommand(name string, rec domain.Record, s page.Snapshot, see bool) []
 func Update(answer string) []page.Effect {
 	switch answer {
 	case "update":
-		return []page.Effect{page.Run{Action: updateAction}}
+		return []page.Effect{page.Run{Action: here.UpdateAction}}
 	case "see":
 		return []page.Effect{page.Run{Action: "app.about"}}
 	}

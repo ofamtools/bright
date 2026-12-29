@@ -17,15 +17,22 @@ var now = time.Date(2026, 12, 26, 15, 0, 0, 0, time.Local)
 // store is the little of a snapshot that the page reads.
 type store struct {
 	page.Snapshot
-	recs   map[string][]domain.Record
-	search string
+	recs    map[string][]domain.Record
+	search  string
+	runs    string // the version of the window
+	noLines bool   // the setting is off
 }
 
 func (d *store) Now() time.Time         { return now }
 func (d *store) Epoch() int64           { return 1 }
 func (d *store) Version() int64         { return 1 }
 func (d *store) Search() string         { return d.search }
-func (d *store) Flag(string, bool) bool { return true }
+func (d *store) Flag(string, bool) bool { return !d.noLines }
+func (d *store) RunningVersion() string { return d.runs }
+func (d *store) KeyFor(string) string   { return "g U" }
+func (d *store) OwnRepo(repo domain.Record) bool {
+	return repo.ID == "one"
+}
 func (d *store) FilterMode(kind string) domain.FilterModeSpec {
 	return domain.ResolveFilterMode(domain.ApplicableFilterModes(nil, kind), "")
 }
@@ -152,5 +159,43 @@ func TestARepoWithoutReleasesIsLeft(t *testing.T) {
 	p.Resume([]byte(`{"repo":"gone"}`), d)
 	if p.repo != "one" {
 		t.Errorf("on the repo %q, want the one with the newest release", p.repo)
+	}
+}
+
+func TestTheLineStandsBelowWhatTheWindowDoesNotHave(t *testing.T) {
+	for _, c := range []struct {
+		name, runs, search, repo string
+		off, newer               bool
+		want                     []string // in this order; none means no line
+	}{
+		{name: "behind", runs: "v1.2.0", newer: true, want: []string{"OUT TODAY", "v1.2.5", "You are on v1.2.0 · 1 newer release above · g U to update", "v1.2.0  "}},
+		{name: "newest, branches coming", runs: "v1.2.0", want: []string{"Red buttons", "You are on v1.2.0, the newest · 2 branches are coming ━", "OUT TODAY", "Night comes"}},
+		{name: "in the closed earlier ones", runs: "v1.1.0", want: []string{"Night comes", "You are on v1.1.0 · 1 newer release above", "EARLIER"}},
+		{name: "older than all that is listed", runs: "v1.0.0", search: "night comes", want: []string{"Night comes", "You are on v1.0.0 · 2 newer releases above"}},
+		{name: "nothing above", runs: "v1.2.0", search: "night comes"},
+		{name: "another repo", runs: "v1.2.0", repo: "two"},
+		{name: "the setting is off", runs: "v1.2.0", off: true},
+		{name: "a development build"},
+	} {
+		d := newStore()
+		d.runs, d.noLines = c.runs, c.off
+		if c.newer {
+			d.release("v1.2.5", "one", "out", time.Hour, "Newer still")
+		}
+		_, do, screen := open(d)
+		if c.repo != "" {
+			do(page.Command{Name: "show repo", Arg: c.repo})
+		}
+		d.search = c.search
+		do(page.Settle{W: 140, H: 40})
+		got := screen()
+		t.Log(c.name + "\n" + got)
+		if len(c.want) == 0 {
+			if strings.Contains(got, "You are on") {
+				t.Errorf("%s: there is a line:\n%s", c.name, got)
+			}
+			continue
+		}
+		inOrder(t, got, c.want...)
 	}
 }
