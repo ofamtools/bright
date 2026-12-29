@@ -5,6 +5,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/dispatch"
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/picker"
 )
 
 const (
@@ -26,11 +27,23 @@ func (u *uiState) pipelinesPageOn() bool {
 	return u.settingBool(domain.PipelinesPageSetting, true)
 }
 
+func (u *uiState) lanesOwnPage() bool {
+	return u.settingBool(domain.LanesOwnPageSetting, true)
+}
+
+func (u *uiState) lanesInPipelines() bool {
+	return domain.LanesInPipelines(func(id string) bool { return u.settingBool(id, true) })
+}
+
 func (u *uiState) shownPipelineTabs() []workTab {
 	if !u.pipelinesPageOn() {
 		return nil
 	}
-	return u.shownTabs(pipelineTabs, u.settingValue(domain.PipelinesTabsSetting, domain.DefaultPipelinesTabs))
+	tabs := u.shownTabs(pipelineTabs, u.settingValue(domain.PipelinesTabsSetting, domain.DefaultPipelinesTabs))
+	if !u.lanesInPipelines() {
+		tabs = slices.DeleteFunc(tabs, func(t workTab) bool { return t.id == pageLanes })
+	}
+	return tabs
 }
 
 // frontTab is what opens for a page of the list of pages or its number key: the first tab of
@@ -72,13 +85,26 @@ func (u *uiState) tabRow() (name string, tabs []workTab, at int) {
 // homeTab is the page that a noun names as the home of its records. Lanes were on the page of
 // the pipelines, and have a tab of their own now. A release has a page of its own beside the list of them.
 func (u *uiState) homeTab(place string, rec domain.Record) pageID {
-	if rec.Kind == "lane" && pageID(place) == pagePipelines {
+	if rec.Kind == "lane" && (pageID(place) == pagePipelines || pageID(place) == pageLanes) {
 		return u.shownPage(pageLanes)
 	}
 	if rec.Kind == "release" && pageID(place) == pageReleases {
 		return u.releaseTab()
 	}
 	return u.shownPage(pageID(place))
+}
+
+func (u *uiState) lanesPickerItems() []picker.Item {
+	if !u.lanesOwnPage() {
+		return nil
+	}
+	return []picker.Item{{
+		ID:     "page:" + string(pageLanes),
+		Label:  "═ Lanes (Workstreams & Progress Bars)",
+		Badge:  "page",
+		Detail: "Active workstream lane trees, segmented status progress bars, linked panes, and dossiers",
+		Color:  "emerald",
+	}}
 }
 
 func (a *App) openPipelineTab(id pageID) dispatch.Result {

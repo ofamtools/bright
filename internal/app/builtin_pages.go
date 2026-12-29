@@ -1,10 +1,6 @@
 package app
 
-import (
-	"slices"
-
-	"ofam.dev/mabuchii/internal/domain"
-)
+import "ofam.dev/mabuchii/internal/domain"
 
 // BuiltinPages are the pages that come with this build: the numbered ones, those of the page
 // menu and the tabs of Work and Pipelines.
@@ -23,7 +19,7 @@ func BuiltinPages() []domain.Builtin {
 	for _, p := range pinnableAuxPages {
 		add(p.id, p.label)
 	}
-	for _, t := range append(slices.Clone(workTabs), workTab{id: pageLanes, label: "Lanes"}) {
+	for _, t := range workTabs {
 		add(t.id, t.label)
 	}
 	return out

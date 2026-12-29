@@ -215,6 +215,7 @@ func (a *App) openPageJumpPicker() {
 	items = append(items, a.ui.branchesPickerItems()...)
 	items = append(items, a.ui.topicsPickerItems()...)
 	items = append(items, a.ui.helpersPickerItems()...)
+	items = append(items, a.ui.lanesPickerItems()...)
 	items = append(items, a.ui.releasesPickerItems()...)
 	items = append(items, a.ui.resultPickerItems()...)
 	items = append(items, a.ui.systemPickerItems()...)
