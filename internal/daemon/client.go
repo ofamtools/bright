@@ -6,14 +6,13 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net"
-	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"bright/internal/daemon/rpcpipe"
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/mux"
@@ -29,12 +28,9 @@ import (
 type Client struct {
 	sockPath string
 
-	reqMu   sync.Mutex
-	reqConn net.Conn
-	reqRdr  *bufio.Reader
-	reqEnc  *json.Encoder
-	nextID  atomic.Uint64
-	peer    daemonPeer // under reqMu
+	req    rpcpipe.Pipe
+	bg     rpcpipe.Pipe // background polling RPCs (daemon.status, pipeline.active, mux.attend)
+	nextID atomic.Uint64
 
 	subMu   sync.Mutex
 	subConn net.Conn
@@ -61,12 +57,10 @@ func Dial(sockPath string) (*Client, error) {
 	}
 	c := &Client{
 		sockPath: sockPath,
-		reqConn:  conn,
-		reqRdr:   bufio.NewReaderSize(conn, 64*1024),
-		reqEnc:   json.NewEncoder(conn),
 		snaps:    make(map[string]vt.Snapshot),
 	}
-	if err := c.greetLocked(); err != nil {
+	c.req.Attach(conn)
+	if err := c.req.Greet(sockPath, firstAnswerWithin, ErrNoAnswer); err != nil {
 		return nil, err
 	}
 	// Prime local pane list immediately so first TUI frame is 0-RTT.
@@ -85,24 +79,6 @@ var ErrNoAnswer = errors.New("the bright daemon does not answer")
 // firstAnswerWithin is for the first call on a connection. Later ones can take long, for example
 // one that waits for a pipeline.
 var firstAnswerWithin = 10 * time.Second
-
-// greetLocked is the first call on a connection.
-func (c *Client) greetLocked() error {
-	_ = c.reqConn.SetDeadline(time.Now().Add(firstAnswerWithin))
-	err := c.reqEnc.Encode(rpcReq{Method: "daemon.ping"})
-	if err == nil {
-		_, err = c.reqRdr.ReadBytes('\n')
-	}
-	if err == nil {
-		return c.reqConn.SetDeadline(time.Time{})
-	}
-	_ = c.reqConn.Close()
-	c.reqConn = nil
-	if errors.Is(err, os.ErrDeadlineExceeded) {
-		return fmt.Errorf("%w within %s (%s)", ErrNoAnswer, firstAnswerWithin, c.sockPath)
-	}
-	return err
-}
 
 func (c *Client) startSubscriber() {
 	go func() {
@@ -175,41 +151,18 @@ func (c *Client) startSubscriber() {
 	}()
 }
 
-func (c *Client) reconnectReqLocked() error {
-	if c.reqConn != nil {
-		_ = c.reqConn.Close()
-		c.reqConn = nil
+func rpcCallTimeout(method string) time.Duration {
+	switch method {
+	case "daemon.upgrade", "daemon.move_data", "daemon.stop", "pipeline.start", "pipeline.run":
+		return 0
+	case "mux.spawn", "mux.stop", "mux.close":
+		return 5 * time.Second
+	default:
+		return 3 * time.Second
 	}
-	deadline := time.Now().Add(1500 * time.Millisecond)
-	backoff := 25 * time.Millisecond
-	var lastErr error
-	for time.Now().Before(deadline) {
-		if c.closed.Load() {
-			return errors.New("daemon client detached")
-		}
-		conn, err := net.DialTimeout("unix", c.sockPath, 500*time.Millisecond)
-		if err == nil {
-			c.reqConn = conn
-			c.reqRdr = bufio.NewReaderSize(conn, 64*1024)
-			c.reqEnc = json.NewEncoder(conn)
-			err = c.greetLocked()
-		}
-		if err == nil || errors.Is(err, ErrNoAnswer) {
-			return err
-		}
-		lastErr = err
-		time.Sleep(backoff)
-		if backoff < 100*time.Millisecond {
-			backoff += 25 * time.Millisecond
-		}
-	}
-	if lastErr != nil {
-		return lastErr
-	}
-	return errors.New("daemon connection closed")
 }
 
-func (c *Client) call(method string, params any, out any) error {
+func (c *Client) callOn(pipe *rpcpipe.Pipe, method string, params any, out any) error {
 	if c.closed.Load() {
 		return errors.New("daemon client detached")
 	}
@@ -221,57 +174,21 @@ func (c *Client) call(method string, params any, out any) error {
 		}
 		rawParams = b
 	}
-	id := c.nextID.Add(1)
+	return pipe.Call(c.sockPath, &c.closed, firstAnswerWithin, ErrNoAnswer, c.nextID.Add(1), method, rawParams, rpcCallTimeout(method), out, refusedError)
+}
 
-	c.reqMu.Lock()
-	defer c.reqMu.Unlock()
+func (c *Client) call(method string, params any, out any) error {
+	return c.callOn(&c.req, method, params, out)
+}
 
-	canRetry := method != "daemon.stop" && method != "daemon.upgrade"
-	for attempt := 0; attempt < 2; attempt++ {
-		if c.reqConn == nil {
-			if !canRetry || attempt > 0 {
-				return errors.New("daemon connection closed")
-			}
-			if err := c.reconnectReqLocked(); err != nil {
-				return err
-			}
-		}
-		if err := c.reqEnc.Encode(rpcReq{ID: id, Method: method, Params: rawParams}); err != nil {
-			if canRetry && attempt == 0 && !c.closed.Load() {
-				if rerr := c.reconnectReqLocked(); rerr == nil {
-					continue
-				}
-			}
-			return err
-		}
-		line, err := c.reqRdr.ReadBytes('\n')
-		if err != nil {
-			if canRetry && attempt == 0 && !c.closed.Load() {
-				if rerr := c.reconnectReqLocked(); rerr == nil {
-					continue
-				}
-			}
-			return err
-		}
-		var resp rpcResp
-		if err := json.Unmarshal(line, &resp); err != nil {
-			return err
-		}
-		if resp.Error != "" {
-			return c.refused(resp.Error)
-		}
-		if out != nil && len(resp.Data) > 0 {
-			return json.Unmarshal(resp.Data, out)
-		}
-		return nil
-	}
-	return errors.New("daemon call failed")
+func (c *Client) callBg(method string, params any, out any) error {
+	return c.callOn(&c.bg, method, params, out)
 }
 
 // Status queries daemon runtime status, PID, pane count, and active runs.
 func (c *Client) Status() (Status, error) {
 	var st Status
-	err := c.call("daemon.status", nil, &st)
+	err := c.callBg("daemon.status", nil, &st)
 	return st, err
 }
 
@@ -481,12 +398,8 @@ func (c *Client) IsRemote() bool { return true }
 // Detach closes the client's Unix socket connections without stopping ANY daemon panes or runs.
 func (c *Client) Detach() error {
 	c.closed.Store(true)
-	c.reqMu.Lock()
-	if c.reqConn != nil {
-		_ = c.reqConn.Close()
-		c.reqConn = nil
-	}
-	c.reqMu.Unlock()
+	c.req.Close()
+	c.bg.Close()
 
 	c.subMu.Lock()
 	if c.subConn != nil {
@@ -534,7 +447,8 @@ func (c *Client) List() []mux.PaneInfo {
 	return out
 }
 
-func (c *Client) Get(paneID string) (mux.PaneInfo, bool) {
+// CachedGet returns paneID from the push-cached pane list without making a daemon RPC.
+func (c *Client) CachedGet(paneID string) (mux.PaneInfo, bool) {
 	c.cacheMu.RLock()
 	for _, p := range c.panes {
 		if p.ID == paneID {
@@ -543,6 +457,13 @@ func (c *Client) Get(paneID string) (mux.PaneInfo, bool) {
 		}
 	}
 	c.cacheMu.RUnlock()
+	return mux.PaneInfo{}, false
+}
+
+func (c *Client) Get(paneID string) (mux.PaneInfo, bool) {
+	if p, ok := c.CachedGet(paneID); ok {
+		return p, true
+	}
 	var res struct {
 		Found bool         `json:"found"`
 		Pane  mux.PaneInfo `json:"pane"`
@@ -593,7 +514,7 @@ func (c *Client) SendLine(paneID, text string, submit bool) error {
 }
 
 func (c *Client) Resize(paneID string, cols, rows int) error {
-	if p, ok := c.Get(paneID); ok && p.Cols == cols && p.Rows == rows {
+	if p, ok := c.CachedGet(paneID); ok && p.Cols == cols && p.Rows == rows {
 		return nil
 	}
 	if err := c.call("mux.resize", map[string]any{
@@ -650,7 +571,7 @@ func (c *Client) SnapshotCellsAt(paneID string, scrollOffset int, dst []vt.Cell)
 	// Zero-network fast path: reuse cached snapshot only when epoch, dimensions, AND scrollOffset match!
 	var liveEpoch uint64
 	var liveCols, liveRows int
-	if p, ok := c.Get(paneID); ok {
+	if p, ok := c.CachedGet(paneID); ok {
 		liveEpoch = p.Epoch
 		liveCols = p.Cols
 		liveRows = p.Rows
@@ -758,7 +679,7 @@ func (c *Client) Resume(runID string) bool { return c.steerRun("pipeline.resume"
 // answers an error.
 func (c *Client) Active() ([]string, error) {
 	var ids []string
-	err := c.call("pipeline.active", nil, &ids)
+	err := c.callBg("pipeline.active", nil, &ids)
 	return ids, err
 }
 

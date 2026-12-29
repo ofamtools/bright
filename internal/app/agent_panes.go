@@ -113,7 +113,7 @@ func (a *App) reconcileExitedPanes() {
 	mode := a.ui.settingString("ui.pane_on_exit", "remove")
 	detachedID := ""
 	if pid, attached := a.ui.attachedTerminal(); attached && pid != "" {
-		if info, ok := a.mux.Get(pid); !ok || info.Status == "exited" {
+		if info, ok := a.livePane(pid); !ok || info.Status == "exited" {
 			a.ui.detachTerminal()
 			detachedID = pid
 		}
@@ -125,16 +125,10 @@ func (a *App) reconcileExitedPanes() {
 		return
 	}
 
-	// Only reap exited PTY sessions on backends that implement full terminal sessions
-	// (real mux.Multiplexer or daemon.Client), and only while on Agents or for the pane
-	// that just auto-detached, so Feed/Tasks history views keep their records intact.
 	type liveSessionBackend interface {
 		SnapshotHistory(paneID string) (mux.PaneHistory, error)
 	}
-	canClose := false
-	if _, ok := a.mux.(liveSessionBackend); ok {
-		canClose = true
-	}
+	_, canClose := a.mux.(liveSessionBackend)
 
 	removed := 0
 	if a.ui.onPage(pageAgents) || detachedID != "" {
@@ -149,7 +143,7 @@ func (a *App) reconcileExitedPanes() {
 				continue
 			}
 			if canClose {
-				_ = a.mux.Close(p.ID)
+				a.async.ClosePane(a.mux, p.ID, a.markDirty)
 			}
 			removed++
 		}

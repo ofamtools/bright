@@ -428,26 +428,20 @@ func readMacOSClipboard() (ClipboardPayload, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 
-	// 1. Check for Finder-copied file URLs via AppKit NSPasteboard.
-	if files := readMacOSFileURLs(ctx); len(files) > 0 {
-		return ClipboardPayload{
-			Kind:   ClipboardFile,
-			Files:  files,
-			Source: "clipboard_file",
-		}, nil
+	// 1. Check Finder-copied file URLs and image-type presence in a single JXA call.
+	files, hasImage := readMacOSFileURLs(ctx)
+	if len(files) > 0 {
+		return ClipboardPayload{Kind: ClipboardFile, Files: files, Source: "clipboard_file"}, nil
 	}
 
-	// 2. Check for clipboard image via pngpaste (fast path) or AppKit PNG/TIFF fallback.
-	if img, ok := readMacOSImage(ctx); ok {
-		return ClipboardPayload{
-			Kind:     ClipboardImage,
-			Data:     img,
-			MimeType: "image/png",
-			Source:   "clipboard_image",
-		}, nil
+	// 2. Read clipboard image only when NSPasteboard actually advertises PNG/TIFF data.
+	if hasImage {
+		if img, ok := readMacOSImage(ctx); ok {
+			return ClipboardPayload{Kind: ClipboardImage, Data: img, MimeType: "image/png", Source: "clipboard_image"}, nil
+		}
 	}
 
-	// 3. Fallback to plain text / file:// URL / local path via pbpaste.
+	// 3. Plain text / file:// URL / local path via pbpaste.
 	out, err := exec.CommandContext(ctx, "pbpaste").Output()
 	if err != nil {
 		return ClipboardPayload{}, err
@@ -457,24 +451,15 @@ func readMacOSClipboard() (ClipboardPayload, error) {
 		return ClipboardPayload{Kind: ClipboardEmpty}, nil
 	}
 	if files := parseClipboardFilePaths(text); len(files) > 0 {
-		return ClipboardPayload{
-			Kind:   ClipboardFile,
-			Files:  files,
-			Source: "clipboard_path",
-		}, nil
+		return ClipboardPayload{Kind: ClipboardFile, Files: files, Source: "clipboard_path"}, nil
 	}
-	return ClipboardPayload{
-		Kind:   ClipboardText,
-		Text:   text,
-		Source: "clipboard_text",
-	}, nil
+	return ClipboardPayload{Kind: ClipboardText, Text: text, Source: "clipboard_text"}, nil
 }
 
-func readMacOSFileURLs(ctx context.Context) []string {
+func readMacOSFileURLs(ctx context.Context) ([]string, bool) {
 	script := `ObjC.import('AppKit');
 var pb = $.NSPasteboard.generalPasteboard;
-var opts = $({NSPasteboardURLReadingFileURLsOnlyKey: true});
-var urls = pb.readObjectsForClassesOptions($([$.NSURL]), opts);
+var urls = pb.readObjectsForClassesOptions($([$.NSURL]), $({NSPasteboardURLReadingFileURLsOnlyKey: true}));
 var out = [];
 if (urls) {
   for (var i = 0; i < urls.count; i++) {
@@ -482,12 +467,18 @@ if (urls) {
     if (u.isFileURL) out.push(ObjC.unwrap(u.path));
   }
 }
-out.join("\n");`
+if (out.length > 0) { "F\n" + out.join("\n"); }
+else if (pb.availableTypeFromArray($([$.NSPasteboardTypePNG, $.NSPasteboardTypeTIFF]))) { "I"; }
+else { ""; }`
 	out, err := exec.CommandContext(ctx, "osascript", "-l", "JavaScript", "-e", script).Output()
 	if err != nil {
-		return nil
+		return nil, true
 	}
-	return parseClipboardFilePaths(string(out))
+	raw := strings.TrimSpace(string(out))
+	if rest, ok := strings.CutPrefix(raw, "F\n"); ok {
+		return parseClipboardFilePaths(rest), false
+	}
+	return nil, raw == "I"
 }
 
 func readMacOSImage(ctx context.Context) ([]byte, bool) {

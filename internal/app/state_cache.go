@@ -216,8 +216,8 @@ func (u *uiState) pinnedInspectorRef() (domain.Ref, bool) {
 // or the currently focused record when live-following.
 func (a *App) inspectorRecord() (domain.Record, bool, bool) {
 	if pin, pinned := a.ui.pinnedInspectorRef(); pinned {
-		if pin.Kind == "pane" && a.mux != nil {
-			if p, ok := a.mux.Get(pin.ID); ok {
+		if pin.Kind == "pane" {
+			if p, ok := a.livePane(pin.ID); ok {
 				return a.mail.livePaneRecord(p), true, true
 			}
 		}
@@ -287,10 +287,8 @@ func (a *App) paneTitleByID(id string) string {
 			return title
 		}
 	}
-	if a.mux != nil {
-		if p, ok := a.mux.Get(id); ok && strings.TrimSpace(p.Title) != "" {
-			return p.Title
-		}
+	if p, ok := a.livePane(id); ok && strings.TrimSpace(p.Title) != "" {
+		return p.Title
 	}
 	return id
 }

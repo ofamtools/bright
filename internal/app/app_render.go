@@ -20,7 +20,6 @@ func (a *App) renderAndFlush(w io.Writer) {
 	defer a.frame.end()
 	a.followRun()
 	a.refreshCacheIfNeeded()
-	a.reads.forget()
 	a.pollReplayPane()
 	a.reconcileExitedPanes()
 	a.settleReply()

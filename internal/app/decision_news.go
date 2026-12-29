@@ -41,6 +41,7 @@ type decisionNews struct {
 }
 
 func (n *decisionNews) stale(epoch int64) bool { return !n.loaded || n.epoch != epoch }
+func (n *decisionNews) invalidate()            { n.loaded = false }
 
 func (n *decisionNews) load(epoch int64) {
 	n.loaded, n.epoch, n.count, n.first, n.last = true, epoch, 0, domain.Record{}, time.Time{}
@@ -63,21 +64,15 @@ func (n *decisionNews) add(rec domain.Record) {
 	}
 }
 
-func (n *decisionNews) many() int { return n.count }
-
-// oldest is the one to look at first.
+func (n *decisionNews) many() int                     { return n.count }
 func (n *decisionNews) oldest() (domain.Record, bool) { return n.first, n.count > 0 }
-
 func (n *decisionNews) askedAt(pane string) (time.Time, bool) {
 	at, ok := n.panes[pane]
 	return at, ok
 }
-
 func (n *decisionNews) lastAt() time.Time { return n.last }
-
-func (n *decisionNews) showRow() { n.row = true }
-
-func (n *decisionNews) rowShown() bool { return n.row }
+func (n *decisionNews) showRow()          { n.row = true }
+func (n *decisionNews) rowShown() bool    { return n.row }
 
 // visit begins a frame, and notes which page the owner is on.
 func (n *decisionNews) visit(id pageID, now time.Time) {
@@ -102,6 +97,7 @@ func (a *App) newDecisions() *decisionNews {
 		a.decisions.load(epoch)
 		for _, kind := range []string{"decision", "question"} {
 			for rec := range a.lib.cachedRecords(kind) {
+				rec = a.async.Overlay(rec)
 				if domain.NeedsAnswer(rec) {
 					a.decisions.add(rec)
 				}
@@ -211,16 +207,22 @@ func (a *App) recordsInSight() []domain.Record {
 	return nil
 }
 
-// sawDecision keeps, for all windows, that the owner had a decision on the screen.
+// sawDecision records seenAt optimistically and writes to SQLite off the UI thread.
 func (a *App) sawDecision(rec domain.Record) {
-	if !a.queue.byUser() || !domain.IsNewDecision(rec) {
+	if !a.queue.byUser() || !domain.IsNewDecision(rec) || a.store == nil {
 		return
 	}
-	if err := a.store.NoteOn(context.Background(), rec.Ref(), domain.DecisionSeen(time.Now())); err != nil {
-		a.ui.setStatus(err.Error(), true)
-		return
+	seenAt := time.Now()
+	if came := a.decisions.cameAt(); !came.IsZero() && !seenAt.After(came) {
+		seenAt = came.Add(time.Nanosecond)
 	}
-	a.markDirty()
+	st := a.store
+	if a.async.MarkSeen(rec.Ref(), seenAt, func(ref domain.Ref, at time.Time) {
+		_ = st.NoteOn(context.Background(), ref, domain.DecisionSeen(at))
+	}, a.markDirty) {
+		a.decisions.invalidate()
+		a.markDirty()
+	}
 }
 
 // decisionBadge is the sign in the top row: loud while a decision is new, and quiet after that.

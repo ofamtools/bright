@@ -130,38 +130,12 @@ func EnsureRunningWithExe(dbPath, sockPath, exePath string) (*Client, error) {
 	}
 }
 
-// daemonPeer knows the version of the daemon at the other end of a connection.
-type daemonPeer struct {
-	conn    net.Conn
-	version string
-}
-
-// at asks once for each connection: an upgrade closes it.
-func (p *daemonPeer) at(conn net.Conn, ask func() string) string {
-	if p.conn != conn {
-		p.conn, p.version = conn, ask()
-	}
-	return p.version
-}
-
-// refused is the error of a call. A daemon that is older than this program does not know all
-// of its calls, and then the error says so. The caller holds reqMu.
-func (c *Client) refused(text string) error {
+// refusedError formats an RPC error, adding version guidance when an older daemon lacks a method.
+func refusedError(text string, askPeerVersion func() string) error {
 	if !strings.HasPrefix(text, unknownMethod) {
 		return errors.New(text)
 	}
-	its := c.peer.at(c.reqConn, func() string {
-		var resp rpcResp
-		var st Status
-		if c.reqEnc.Encode(rpcReq{Method: "daemon.status"}) != nil {
-			return ""
-		}
-		line, err := c.reqRdr.ReadBytes('\n')
-		if err != nil || json.Unmarshal(line, &resp) != nil || json.Unmarshal(resp.Data, &st) != nil {
-			return ""
-		}
-		return st.Version
-	})
+	its := askPeerVersion()
 	here := buildinfo.Current().Release()
 	if !buildinfo.Newer(here, its) {
 		return errors.New(text)

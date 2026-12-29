@@ -295,8 +295,8 @@ func applyDotNounGlyphStyle(spec domain.DotSpec, rec domain.Record, enabled bool
 }
 
 func (a *App) lookupDot(ref domain.Ref) (domain.Record, bool) {
-	if a.mux != nil && ref.Kind == "pane" {
-		if p, ok := a.mux.Get(ref.ID); ok && p.Alive {
+	if ref.Kind == "pane" {
+		if p, ok := a.livePane(ref.ID); ok && p.Alive {
 			return a.mail.livePaneRecord(p), true
 		}
 	}
@@ -346,8 +346,8 @@ func (a *App) rawLinks(rec domain.Record) []view.Link {
 		}
 		target, _ := a.lookupDot(sp.Ref)
 		live := false
-		if a.mux != nil && sp.Kind == "pane" {
-			if p, ok := a.mux.Get(sp.Ref.ID); ok && p.Alive {
+		if sp.Kind == "pane" {
+			if p, ok := a.livePane(sp.Ref.ID); ok && p.Alive {
 				live = true
 			}
 		}
@@ -382,8 +382,8 @@ func (a *App) syncFocusedDots() {
 
 func (a *App) openDotTarget(ref domain.Ref) error {
 	a.dots.ClearFocus()
-	if a.mux != nil && ref.Kind == "pane" {
-		if p, ok := a.mux.Get(ref.ID); ok && p.Alive {
+	if ref.Kind == "pane" {
+		if p, ok := a.livePane(ref.ID); ok && p.Alive {
 			if a.agentsFacts().Extra["workspace"] != p.TaskID {
 				a.tell(pageAgents, agents.Workspace(""))
 			}
