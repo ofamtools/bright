@@ -5,7 +5,6 @@ import (
 
 	"ofam.dev/mabuchii/internal/dispatch"
 	"ofam.dev/mabuchii/internal/domain"
-	"ofam.dev/mabuchii/internal/page/picker"
 )
 
 const (
@@ -23,27 +22,15 @@ var pipelineTabs = []workTab{
 	{id: pageReleases, label: "Releases", setting: domain.ReleasesPageSetting},
 }
 
-func (u *uiState) pipelinesPageOn() bool {
-	return u.settingBool(domain.PipelinesPageSetting, true)
-}
-
-func (u *uiState) lanesOwnPage() bool {
-	return u.settingBool(domain.LanesOwnPageSetting, true)
-}
-
-func (u *uiState) lanesInPipelines() bool {
-	return domain.LanesInPipelines(func(id string) bool { return u.settingBool(id, true) })
-}
+func (u *uiState) pipelinesPageOn() bool { return u.settingBool(domain.PipelinesPageSetting, true) }
+func (u *uiState) lanesOwnPage() bool    { return u.settingBool(domain.LanesOwnPageSetting, true) }
 
 func (u *uiState) shownPipelineTabs() []workTab {
 	if !u.pipelinesPageOn() {
 		return nil
 	}
 	tabs := u.shownTabs(pipelineTabs, u.settingValue(domain.PipelinesTabsSetting, domain.DefaultPipelinesTabs))
-	if !u.lanesInPipelines() {
-		tabs = slices.DeleteFunc(tabs, func(t workTab) bool { return t.id == pageLanes })
-	}
-	return tabs
+	return slices.DeleteFunc(tabs, func(t workTab) bool { return t.id == pageLanes && u.lanesOwnPage() })
 }
 
 // frontTab is what opens for a page of the list of pages or its number key: the first tab of
@@ -92,19 +79,6 @@ func (u *uiState) homeTab(place string, rec domain.Record) pageID {
 		return u.releaseTab()
 	}
 	return u.shownPage(pageID(place))
-}
-
-func (u *uiState) lanesPickerItems() []picker.Item {
-	if !u.lanesOwnPage() {
-		return nil
-	}
-	return []picker.Item{{
-		ID:     "page:" + string(pageLanes),
-		Label:  "═ Lanes (Workstreams & Progress Bars)",
-		Badge:  "page",
-		Detail: "Active workstream lane trees, segmented status progress bars, linked panes, and dossiers",
-		Color:  "emerald",
-	}}
 }
 
 func (a *App) openPipelineTab(id pageID) dispatch.Result {

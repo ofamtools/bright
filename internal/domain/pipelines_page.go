@@ -13,11 +13,6 @@ const PipelinesPageSetting = "ui.pipelines_page"
 // Off: Lanes returns as a tab inside Pipelines.
 const LanesOwnPageSetting = "ui.lanes_own_page"
 
-// LanesInPipelines reports whether Lanes lives as a tab of Pipelines instead of its own page.
-func LanesInPipelines(on func(setting string) bool) bool {
-	return on(PipelinesPageSetting) && !on(LanesOwnPageSetting)
-}
-
 // PipelinesTabsSetting is the order of the tabs on the page behind g 5. The first one is what
 // g 5 opens.
 const (

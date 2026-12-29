@@ -232,22 +232,17 @@ func findLaneIdx(rows []laneRow, id string, index int) int {
 }
 
 func jumpRoot(cur, n, delta int, isRoot func(int) bool) int {
-	if n == 0 {
-		return 0
-	}
 	step := 1
 	if delta < 0 {
-		step = -1
+		step, delta = -1, -delta
 	}
-	for i := cur + step; i >= 0 && i < n; i += step {
+	for i := cur + step; i >= 0 && i < n && delta > 0; i += step {
 		if isRoot(i) {
-			return i
+			cur = i
+			delta--
 		}
 	}
-	if delta < 0 {
-		return 0
-	}
-	return n - 1
+	return cur
 }
 
 func activeScopedLanes(s page.Snapshot) []domain.Record {

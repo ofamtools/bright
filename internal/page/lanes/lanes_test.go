@@ -118,3 +118,12 @@ func TestStandaloneLanesAccordionExpandRevealAndKeep(t *testing.T) {
 		t.Fatalf("Reveal focused = %+v, want child-1", f.Focused)
 	}
 }
+
+func TestJumpRootCountsAndStaysOnARoot(t *testing.T) {
+	roots := []bool{true, false, true, true, false}
+	for _, c := range []struct{ cur, delta, want int }{{0, 1, 2}, {0, 2, 3}, {3, 1, 3}, {0, 9, 3}, {4, -2, 2}, {0, -1, 0}} {
+		if got := jumpRoot(c.cur, len(roots), c.delta, func(i int) bool { return roots[i] }); got != c.want {
+			t.Errorf("from %d by %d: %d, want %d", c.cur, c.delta, got, c.want)
+		}
+	}
+}

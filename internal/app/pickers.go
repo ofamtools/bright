@@ -215,7 +215,12 @@ func (a *App) openPageJumpPicker() {
 	items = append(items, a.ui.branchesPickerItems()...)
 	items = append(items, a.ui.topicsPickerItems()...)
 	items = append(items, a.ui.helpersPickerItems()...)
-	items = append(items, a.ui.lanesPickerItems()...)
+	if a.ui.lanesOwnPage() {
+		items = append(items, picker.Item{
+			ID: "page:" + string(pageLanes), Label: "═ Lanes (Workstreams & Progress Bars)", Badge: "page",
+			Detail: "Active workstream lane trees, segmented status progress bars, linked panes, and dossiers", Color: "emerald",
+		})
+	}
 	items = append(items, a.ui.releasesPickerItems()...)
 	items = append(items, a.ui.resultPickerItems()...)
 	items = append(items, a.ui.systemPickerItems()...)

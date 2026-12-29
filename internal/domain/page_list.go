@@ -78,7 +78,7 @@ func MorePages() []BuiltinPage {
 		{Token: "tags", ID: "tags", Title: "Tags", Icon: "#", Color: "pink", Hint: "What each tag does: the values it fills in, the agent it starts, what it makes, and if it leaves the text", Setting: TagsPageSetting},
 		{Token: "system", ID: "system", Title: "System", Icon: "▤", Color: "sky", Hint: "What uses the processor, the memory and the disk, and what is safe to stop or free", Setting: SystemPageSetting},
 		{Token: "audio", ID: "audio", Title: "Audio", Icon: "♪", Color: "emerald", Hint: "Now Playing media controls, output/input audio devices, volume/mute, and Dictation Bank (g &)", Setting: AudioPageSetting},
-		{Token: "helpers", ID: "helpers", Title: "Helpers", Icon: "●", Color: "violet", Hint: "Every AI call that Mabuchii makes by itself: what it was asked, what it answered, how many tokens it used", Setting: HelpersPageSetting},
+		{Token: "helpers", ID: "helpers", Title: "Helpers", Icon: "●", Color: "violet", Hint: "Every AI call that Bright makes by itself: what it was asked, what it answered, how many tokens it used", Setting: HelpersPageSetting},
 		{Token: "lanes", ID: "lanes", Title: "Lanes", Icon: "═", Color: "emerald", Hint: "Active workstream lane trees, segmented status progress bars, linked panes, and dossiers"},
 		{Token: "releases", ID: "releases", Title: "Releases", Icon: "⬢", Color: "sky", Hint: "Each version with what it brought, how far the next one is, and what is not out yet and why (g Z)", Setting: ReleasesPageSetting},
 		{Token: "topics", ID: "topics", Title: "Topics", Icon: "◈", Color: "teal", Hint: "What you said about each thing, across all panes", Setting: TopicsPageSetting},
@@ -158,6 +158,9 @@ func ListedPages(pins []string, on func(setting string) bool) (main, pinned []Bu
 			continue
 		}
 		shown := p.Setting == "" || on(p.Setting)
+		if p.ID == "lanes" && !on(PipelinesPageSetting) && !on(LanesOwnPageSetting) {
+			shown = false // the page as it was has the lanes above its runs
+		}
 		if p.ID == "coordination" && on(WorkPageSetting) {
 			p.Title = "Work"
 			if !shown {
@@ -169,7 +172,7 @@ func ListedPages(pins []string, on func(setting string) bool) (main, pinned []Bu
 		case !shown:
 		case p.Token == "today" || p.Token == "coordination" || p.Token == "branches" || p.Token == "prs" || p.Token == "noise" && on(PullsPageSetting):
 			main = append(main, p)
-		case p.Token == "lanes" && !LanesInPipelines(on):
+		case p.Token == "lanes" && on(LanesOwnPageSetting):
 			main = append(main, p)
 		case slices.Contains(pins, p.Token):
 			pinned = append(pinned, p)

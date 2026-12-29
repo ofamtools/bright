@@ -44,7 +44,7 @@ func (a *App) drawSideTabs(w, sh int, pal render.Palette) {
 		hints := []string{"j/k preview  l/enter open", "p pin  x close  esc back"}
 		if a.ui.ownPageOrder() {
 			hints = append([]string{"J K move   N group", "- hide     + hidden"}, hints...)
-			if h < 15+len(a.ui.standardMainPages()) { // the first new page stays in sight
+			if h < 17+len(a.ui.standardMainPages()) { // the first new page stays in sight
 				hints = hints[:2]
 			}
 		}

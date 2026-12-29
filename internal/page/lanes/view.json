@@ -30,7 +30,7 @@
               ]},
               {"use": "canvas", "args": {"name": "scroll"}}
             ]},
-            {"use": "box", "children": [
+            {"use": "box", "args": {"fill": "surface"}, "children": [
               {"use": "grid", "args": {"tracks": [3, "*", 2, "auto", 1, 7]}, "children": [
                 {"use": "box"},
                 {"use": "text", "args": {"text": "LANE / DESCRIPTION", "tone": "cyan", "weight": "bold", "cut": true}},

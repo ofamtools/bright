@@ -1,10 +1,12 @@
 package app
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/picker"
 )
 
 func TestTheListOfPagesCountsTheRunsThatNeedYou(t *testing.T) {
@@ -109,6 +111,9 @@ func TestPipelineTabs(t *testing.T) {
 	if u.a.ui.shownPage(pageLanes) != pagePipelines {
 		t.Error("the lanes are on Pipelines again when both settings are off")
 	}
+	if slices.ContainsFunc(u.a.lib.pagePinItems(), func(it picker.Item) bool { return it.ID == "lanes" }) {
+		t.Error("the page pins still have Lanes when both settings are off")
+	}
 }
 
 func TestTheOrderOfThePipelineTabs(t *testing.T) {
@@ -139,6 +144,7 @@ func TestTheOrderOfThePipelineTabs(t *testing.T) {
 	on("the row in the list of pages", pagePipelines)
 	click(pageHelpers)
 	click(pagePipelines)
+	click(pageHelpers)
 	run, _ := u.a.lib.storedRecord(domain.Ref{Kind: "run", ID: "run-link"})
 	u.a.openHome(run)
 	on("a link to a run", pagePipelines)

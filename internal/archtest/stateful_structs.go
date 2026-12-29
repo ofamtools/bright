@@ -81,6 +81,7 @@ func StatefulStructs() map[string][]string {
 		"internal/app/runs_host.go":              {"runsHost"},
 		"internal/workers/ai_plan.go":            {"planAnswers"},
 		"internal/page/helpers/helpers.go":       {"Page"},
+		"internal/page/lanes/lanes.go":           {"Page"},
 		"internal/page/releases/releases.go":     {"Page"},
 		"internal/page/onerelease/onerelease.go": {"Page"},
 		"internal/page/releasebook/book.go":      {"Book"},
