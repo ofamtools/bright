@@ -28,8 +28,8 @@ func TestMarksBulkToggleAndPickerFlow(t *testing.T) {
 		}
 	}
 
-	if got := h.a.lib.markedCount(); got != 0 {
-		t.Fatalf("initial markedCount = %d, want 0", got)
+	if got := h.a.lib.markedSet().Count(); got != 0 {
+		t.Fatalf("initial marked count = %d, want 0", got)
 	}
 
 	// Switch to Tasks so focusedRecord is a task, and toggleFocusedMark twice.
@@ -42,20 +42,30 @@ func TestMarksBulkToggleAndPickerFlow(t *testing.T) {
 	}
 
 	h.a.toggleFocusedMark()
-	if got := h.a.lib.markedCount(); got != 1 {
-		t.Fatalf("markedCount after toggleFocusedMark = %d, want 1", got)
+	if got := h.a.lib.markedSet().Count(); got != 1 {
+		t.Fatalf("marked count after toggleFocusedMark = %d, want 1", got)
 	}
-	if badge := h.a.lib.markedBadge(); badge != "✓ 1 marked" {
-		t.Fatalf("markedBadge = %q, want %q", badge, "✓ 1 marked")
+	const badge = "✓ 1 marked · g B bulk · g X clear"
+	if scr := h.screen(); !strings.Contains(scr, badge) {
+		t.Fatalf("the bottom bar does not say %q:\n%s", badge, scr)
 	}
+	requireRowMark(t, h, rec.Ref())
+
+	// On the Data page the focused row of a starred record has only one free cell in its gutter.
+	if _, err := h.st.Patch(ctx, rec.Ref(), map[string]any{"starred": true}); err != nil {
+		t.Fatal(err)
+	}
+	h.focus(rec.Kind, rec.ID)
+	h.screen()
+	requireRowMark(t, h, rec.Ref())
 
 	// Also mark a second record of another noun kind.
 	doc, err := h.st.Create(ctx, "document", "doc-bulk-ui", map[string]any{"title": "Bulk UI Doc", "marked": true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := h.a.lib.markedCount(); got != 2 {
-		t.Fatalf("markedCount with 2 marked records = %d, want 2", got)
+	if got := h.a.lib.markedSet().Count(); got != 2 {
+		t.Fatalf("marked count with 2 marked records = %d, want 2", got)
 	}
 
 	// Open Bulk Actions picker and verify all 8 actions appear.
@@ -82,8 +92,8 @@ func TestMarksBulkToggleAndPickerFlow(t *testing.T) {
 	pickFocused(h.a)
 	h.screen()
 
-	if got := h.a.lib.markedCount(); got != 0 {
-		t.Fatalf("markedCount after Star All = %d, want 0", got)
+	if got := h.a.lib.markedSet().Count(); got != 0 {
+		t.Fatalf("marked count after Star All = %d, want 0", got)
 	}
 	for _, ref := range []domain.Ref{rec.Ref(), doc.Ref()} {
 		updated, err := h.st.Get(ctx, ref)
@@ -104,7 +114,20 @@ func TestMarksBulkToggleAndPickerFlow(t *testing.T) {
 	}
 	h.a.refreshCacheIfNeeded()
 	h.a.toggleFocusedMark()
-	if got := h.a.lib.markedCount(); got != 0 {
+	if got := h.a.lib.markedSet().Count(); got != 0 {
 		t.Fatalf("expected toggleFocusedMark to respect ui.bulk_marks_enabled=false, count=%d", got)
 	}
+}
+
+// requireRowMark wants a ✓ in the left gutter of a line of the record that is on screen.
+func requireRowMark(t *testing.T, h *uiHarness, ref domain.Ref) {
+	t.Helper()
+	for _, sl := range h.a.screen.RecordSlots() {
+		for x := sl.Rect.X; sl.Record.Ref() == ref && x < sl.Rect.X+3; x++ {
+			if h.a.screen.CellAt(x, sl.Rect.Y).Rune == '✓' {
+				return
+			}
+		}
+	}
+	t.Fatalf("no ✓ in the gutter of %s:\n%s", ref, h.screen())
 }

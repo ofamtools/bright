@@ -87,6 +87,7 @@ type dataCache struct {
 	listed         map[string]int64 // the load that last made the list of a noun, "" for all
 	keys           []domain.Record  // what the keymap has
 	dotRecords     map[domain.Ref]domain.Record
+	marked         int // how many of dotRecords are marked
 	dotRels        []domain.Relation
 	dotLoadErr     string
 	epoch          int64
@@ -200,6 +201,7 @@ func (c *dataCache) setting(id string) (domain.Record, bool) { return c.find(set
 func (c *dataCache) theme(id string) (domain.Record, bool)   { return c.find("theme", id) }
 
 func (c *dataCache) loadedEpoch() int64 { return c.epoch }
+func (c *dataCache) markedRecords() int { return c.marked }
 
 func (c *dataCache) records(kind string, keep func(domain.Record) bool) []domain.Record {
 	var out []domain.Record

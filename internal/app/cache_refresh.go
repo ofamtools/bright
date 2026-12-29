@@ -257,14 +257,16 @@ func (c *dataCache) readStore(ctx context.Context, st *store.Store) store.Change
 	c.dotRels = c.stored.Relations()
 	if changed.Whole() {
 		records := c.stored.List(domain.Query{})
-		c.dotRecords = make(map[domain.Ref]domain.Record, len(records))
+		c.dotRecords, c.marked = make(map[domain.Ref]domain.Record, len(records)), domain.MarkedAmong(records...)
 		for _, rec := range records {
 			c.dotRecords[rec.Ref()] = rec
 		}
 	}
 	for _, ref := range changed.Records() {
+		c.marked -= domain.MarkedAmong(c.dotRecords[ref])
 		if rec, ok := c.stored.Record(ref); ok && !rec.BoolProp("archived") {
 			c.dotRecords[ref] = rec
+			c.marked += domain.MarkedAmong(rec)
 		} else {
 			delete(c.dotRecords, ref)
 		}

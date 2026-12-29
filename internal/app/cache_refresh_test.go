@@ -80,7 +80,7 @@ func TestRefreshAfterWritesEqualsAFullLoad(t *testing.T) {
 			"parentId": id(kind), "paneId": id("pane"), "laneId": id("lane"), "pipelineId": id("pipeline"), "checklistId": id("checklist"),
 			"tags": []string{pick("red", "blue")}, "order": r.IntN(4), "status": pick("todo", "done", "running"), "response": pick("one", "two"),
 			"captureSource": "hook", "key": pick("x", "g x", "z z"), "action": "ui.page.goto", "mode": pick("normal", "insert"), "color": "red",
-			"labelProp": pick("title", "body"), "themeId": id("theme"), "prompt": "say",
+			"labelProp": pick("title", "body"), "themeId": id("theme"), "prompt": "say", "marked": r.IntN(2) == 0,
 		}
 		if kind == "task" || kind == "project" {
 			delete(all, "parentId") // a circle is no tree
