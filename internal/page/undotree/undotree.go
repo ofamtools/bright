@@ -1,4 +1,4 @@
-// Package undotree implements the Compare-style Visual Undo Tree page.
+// Package undotree implements the Compare-style horizontal branching Undo Tree page.
 package undotree
 
 import (
@@ -6,12 +6,15 @@ import (
 	_ "embed"
 	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/branches"
 	"ofam.dev/mabuchii/internal/page/cycles"
 	"ofam.dev/mabuchii/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-tui/presenter"
 	"ofam.dev/o-tui/value"
 )
@@ -20,81 +23,189 @@ import (
 var viewJSON []byte
 
 const (
-	minW, minH = 44, 10
-	chromeRows = 6
+	minW, minH = 56, 16
 )
 
-// Page holds the strictly encapsulated UI state for the Undo tree page.
+// Page holds the strictly encapsulated state for the horizontal Compare-style Undo tree page.
 type Page struct {
-	host   *declarative.Host
-	filter int
-	rows   []graphRow
-	tree   domain.UndoTreeSnapshot
+	host     *declarative.Host
+	drawArea render.Rect
+	drawLive bool
+	filter   int
+	mirrored bool
+	tree     domain.UndoTreeSnapshot
+	idx      undoIndex
+	walk     *branches.Walker
+	builtKey string
+	lastW    int
+	lastH    int
 }
 
-// Spec registers the Undo tree page and its normal-mode keys.
+// Spec registers the Undo tree page with Compare-identical navigation keys plus undo/redo actions.
 func Spec() page.Spec {
-	key := func(name string, in page.Intent) page.Key {
-		return page.Key{Name: name, Mode: "normal", EndsCount: true, Intent: in}
+	key := func(name, when string, in page.Intent) page.Key {
+		return page.Key{Name: name, Mode: "normal", When: when, EndsCount: true, Intent: in}
+	}
+	cmd := func(name string) page.Intent { return page.Command{Name: name} }
+	keys := []page.Key{
+		key("l", "", cmd("right")), key("right", "", cmd("right")),
+		key("h", "", cmd("left")), key("left", "", cmd("left")),
+		key("j", "", cmd("down")), key("down", "", cmd("down")),
+		key("k", "", cmd("up")), key("up", "", cmd("up")),
+		key("$", "", cmd("last")), key("end", "", cmd("last")),
+		key("home", "", cmd("first")), key("0", "!counting", cmd("first")),
+		key("ctrl+f", "", cmd("screen right")), key("pgdn", "", cmd("screen right")),
+		key("ctrl+b", "", cmd("screen left")), key("pgup", "", cmd("screen left")),
+		key("ctrl+d", "", cmd("half right")),
+		key("ctrl+u", "", cmd("half left")),
+		key("w", "", cmd("next large")),
+		key("b", "", cmd("last large")),
+		key("space", "", cmd("pin")),
+		key("%", "", cmd("other pin")),
+		key("~", "", cmd("flip")),
+		key("z", "", cmd("fold")),
+		key("Z", "", cmd("all")),
+		key("enter", "", cmd("walk")),
+		key("x", "", cmd("undo_node")),
+		key("a", "", cmd("redo_node")),
+		key("o", "", cmd("open_record")),
+		key("f", "", page.Command{Name: "filter", N: 1}),
+		key("F", "", page.Command{Name: "filter", N: -1}),
 	}
 	return page.Spec{
-		New:    func() page.Page { return newPage() },
-		Cycles: cycles.All(cycles.Stepping(cycles.View, "filter")),
-		Keys: []page.Key{
-			key("enter", page.Command{Name: "walk"}),
-			key("x", page.Command{Name: "undo_node"}),
-			key("a", page.Command{Name: "redo_node"}),
-			key("o", page.Command{Name: "open_record"}),
-			key("h", page.Command{Name: "sibling", N: -1}),
-			key("left", page.Command{Name: "sibling", N: -1}),
-			key("l", page.Command{Name: "sibling", N: 1}),
-			key("right", page.Command{Name: "sibling", N: 1}),
-			key("{", page.Command{Name: "fork", N: -1}),
-			key("}", page.Command{Name: "fork", N: 1}),
-			key("f", page.Command{Name: "filter", N: 1}),
-			key("F", page.Command{Name: "filter", N: -1}),
-		},
+		New:       func() page.Page { return newPage() },
+		KeysFirst: true,
+		Cycles:    cycles.All(cycles.Stepping(cycles.View, "filter")),
+		Keys:      keys,
 	}
 }
 
 func newPage() *Page {
 	p := &Page{filter: filterAll}
 	p.host = declarative.New(declarative.Spec{
-		View: viewJSON, Arrange: presenter.NewList, MinW: minW, MinH: minH, Chrome: chromeRows,
-		Margin: true, Read: p.read, Do: p.do,
-		Painters: map[string]declarative.Painter{"diffBody": p.drawDiffBody},
+		View: viewJSON, Arrange: presenter.NewList, MinW: minW, MinH: minH,
+		Read: p.read, Do: p.do,
+		Painters: map[string]declarative.Painter{"workspace": p.drawWorkspace},
 	})
 	return p
 }
 
-func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect { return p.host.Do(in, s) }
-func (p *Page) Draw(c page.Canvas, s page.Snapshot)              { p.host.Draw(c, s) }
+func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
+	if s != nil {
+		p.syncGraph(s)
+	}
+	return p.host.Do(in, s)
+}
+
+func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
+	p.drawArea, p.drawLive = c.Area, c.Live
+	p.lastW, p.lastH = c.Area.W, c.Area.H
+	if s != nil {
+		p.syncGraph(s)
+	}
+	p.resizeWalker(c.Area)
+	p.host.Draw(c, s)
+}
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
+	if s != nil {
+		p.syncGraph(s)
+	}
 	f := p.host.Facts(s)
 	f.Badge = page.Badge{Text: "⎇ Undo tree", Color: "violet"}
-	f.Extra = map[string]string{"filter": filterKeys[p.filter]}
-	if r, ok := p.focusedRow(); ok {
-		f.Extra["nodeId"] = r.node.ID
-		f.SetAcross(r.lane)
-		if !r.isRoot && !r.node.Ref.IsZero() {
-			if rec, found := s.Record(r.node.Ref); found {
-				f.Focused, f.HasFocused = rec, true
+	f.Extra = map[string]string{"filter": filterKeys[p.filter], "graph": "true"}
+	if node, isRoot, ok := p.focusedNode(); ok {
+		if !isRoot {
+			f.Extra["nodeId"] = node.ID
+			if !node.Ref.IsZero() && s != nil {
+				if rec, found := s.Record(node.Ref); found {
+					f.Focused, f.HasFocused = rec, true
+				}
 			}
+		}
+		if p.walk != nil {
+			f.SetAcross(p.walk.Line())
 		}
 	}
 	return f
 }
 
-func (p *Page) focusedRow() (graphRow, bool) {
-	if i, ok := p.host.Current(); ok && i >= 0 && i < len(p.rows) {
-		return p.rows[i], true
+func (p *Page) syncGraph(s page.Snapshot) {
+	tree := page.UndoTreeOf(s)
+	key := buildSyncKey(tree, p.filter)
+	if key == p.builtKey && (p.walk != nil || len(tree.Nodes) == 0) {
+		return
 	}
-	return graphRow{}, false
+	p.tree = tree
+	p.builtKey = key
+	prevHash := p.focusedHash()
+	p.idx = buildUndoGraph(tree, p.filter)
+	if p.idx.graph == nil {
+		p.walk = nil
+		return
+	}
+	opts := branches.Options{Folder: "now", Lines: 12, NewestLeft: p.mirrored}
+	if p.walk == nil {
+		p.walk = branches.NewWalker(p.idx.graph, opts)
+	} else {
+		p.walk.SetOptions(opts)
+		p.walk.SetGraph(p.idx.graph)
+	}
+	if prevHash != "" {
+		if at := p.idx.graph.Find(prevHash); at != domain.NoCommit {
+			p.walk.GoTo(at)
+		}
+	} else if cur := p.idx.graph.Find(p.idx.currentHash); cur != domain.NoCommit {
+		p.walk.GoTo(cur)
+	}
+	if p.lastW > 0 && p.lastH > 0 {
+		p.resizeWalker(render.Rect{W: p.lastW, H: p.lastH})
+	}
+}
+
+func buildSyncKey(tree domain.UndoTreeSnapshot, filter int) string {
+	lastID := ""
+	if n := len(tree.Nodes); n > 0 {
+		lastID = tree.Nodes[n-1].ID
+	}
+	return tree.CurrentID + "|" + lastID + "|" + strconv.Itoa(filter) + "|" + strconv.Itoa(tree.Total) + "|" + strconv.Itoa(len(tree.Nodes))
+}
+
+func (p *Page) resizeWalker(r render.Rect) {
+	if p.walk == nil || r.W < minW || r.H < minH {
+		return
+	}
+	w := r.W - 4
+	namesW := branches.NamesWidth(p.walk, w)
+	treeH := max(5, (r.H-5)*55/100)
+	p.walk.Resize(max(20, w-namesW-3), max(3, treeH-1))
+}
+
+func (p *Page) focusedHash() string {
+	if p.walk == nil || p.idx.graph == nil {
+		return ""
+	}
+	return p.walk.Commit(p.walk.Cursor()).Hash
+}
+
+func (p *Page) focusedNode() (node domain.UndoNode, isRoot bool, ok bool) {
+	hash := p.focusedHash()
+	if hash == "" {
+		return domain.UndoNode{}, false, false
+	}
+	if hash == rootCommitHash {
+		return domain.UndoNode{ID: "", Summary: "Origin (initial state)"}, true, true
+	}
+	n, found := p.idx.byHash[hash]
+	return n, false, found
 }
 
 func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 	switch in := in.(type) {
+	case page.Settle:
+		p.lastW, p.lastH = in.W, in.H
+		p.resizeWalker(render.Rect{W: in.W, H: in.H})
+		return nil, true
 	case page.Click:
 		return p.click(in, s), true
 	case page.Command:
@@ -103,6 +214,10 @@ func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 		if in.Err != nil {
 			return []page.Effect{page.Status{Text: in.Action + ": " + in.Err.Error(), IsErr: true}}, true
 		}
+		p.builtKey = ""
+		if s != nil {
+			p.syncGraph(s)
+		}
 		return nil, true
 	}
 	return nil, false
@@ -110,15 +225,18 @@ func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 
 func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 	switch in.Kind {
+	case "dot":
+		if p.walk != nil {
+			p.walk.GoTo(in.Index)
+			if in.Double {
+				p.walk.Pin()
+			}
+		}
 	case "filter":
 		if idx := slices.Index(filterKeys[:], strings.ToLower(in.ID)); idx >= 0 {
 			p.filter = idx
-			p.host.Reset()
-		}
-	case "row":
-		p.host.Do(page.Select{Index: in.Index}, s)
-		if in.Double {
-			return p.command(page.Command{Name: "walk"}, s)
+			p.builtKey = ""
+			p.syncGraph(s)
 		}
 	case "action":
 		return p.command(page.Command{Name: in.ID}, s)
@@ -130,69 +248,115 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 	switch in.Name {
 	case "filter":
 		p.filter = ((p.filter+cmp.Or(in.N, 1))%filterCount + filterCount) % filterCount
-		p.host.Reset()
-	case "sibling":
-		step := cmp.Or(in.N, 1)
-		if cur, ok := p.host.Current(); ok {
-			if next := siblingRowIndex(p.rows, cur, step); next >= 0 {
-				p.host.Select(next)
-				return nil
-			}
-		}
-		if step < 0 {
-			return []page.Effect{page.FocusNav{}}
-		}
-	case "fork":
-		if cur, ok := p.host.Current(); ok {
-			if next := forkRowIndex(p.rows, cur, cmp.Or(in.N, 1)); next >= 0 {
-				p.host.Select(next)
-			}
-		}
+		p.builtKey = ""
+		p.syncGraph(s)
+		return nil
 	case "walk":
-		if r, ok := p.focusedRow(); ok {
-			return []page.Effect{page.Run{Action: "record.undo_goto", Args: map[string]any{"nodeId": cmp.Or(r.node.ID, "root")}}}
+		if node, isRoot, ok := p.focusedNode(); ok {
+			target := node.ID
+			if isRoot || target == "" {
+				target = "root"
+			}
+			return []page.Effect{page.Run{Action: "record.undo_goto", Args: map[string]any{"nodeId": target}}}
 		}
 	case "undo_node":
-		r, ok := p.focusedRow()
-		if !ok || r.isRoot {
+		node, isRoot, ok := p.focusedNode()
+		if !ok || isRoot {
 			return []page.Effect{page.Status{Text: "Select a change node to undo individually"}}
 		}
-		return []page.Effect{page.Run{Action: "record.undo_node", Args: map[string]any{"nodeId": r.node.ID}}}
+		return []page.Effect{page.Run{Action: "record.undo_node", Args: map[string]any{"nodeId": node.ID}}}
 	case "redo_node":
-		r, ok := p.focusedRow()
-		if !ok || r.isRoot {
+		node, isRoot, ok := p.focusedNode()
+		if !ok || isRoot {
 			return []page.Effect{page.Status{Text: "Select a change node to re-apply individually"}}
 		}
-		return []page.Effect{page.Run{Action: "record.redo_node", Args: map[string]any{"nodeId": r.node.ID}}}
+		return []page.Effect{page.Run{Action: "record.redo_node", Args: map[string]any{"nodeId": node.ID}}}
 	case "step_undo":
 		return []page.Effect{page.Run{Action: "record.undo"}}
 	case "step_redo":
 		return []page.Effect{page.Run{Action: "record.redo"}}
 	case "open_record":
-		r, ok := p.focusedRow()
-		if !ok || r.isRoot || r.node.Ref.IsZero() {
+		node, isRoot, ok := p.focusedNode()
+		if !ok || isRoot || node.Ref.IsZero() {
 			return []page.Effect{page.Status{Text: "No affected record on this node"}}
 		}
-		if rec, found := s.Record(r.node.Ref); found {
-			return []page.Effect{page.Follow{Record: rec}}
+		if s != nil {
+			if rec, found := s.Record(node.Ref); found {
+				return []page.Effect{page.Follow{Record: rec}}
+			}
 		}
-		return []page.Effect{page.Open{Ref: r.node.Ref}}
+		return []page.Effect{page.Open{Ref: node.Ref}}
+	}
+
+	if p.walk == nil {
+		if in.Name == "left" {
+			return []page.Effect{page.FocusNav{}}
+		}
+		return nil
+	}
+	step := max(1, in.N)
+	switch in.Name {
+	case "right":
+		p.walk.Side(step)
+	case "left":
+		before := p.walk.Cursor()
+		p.walk.Side(-step)
+		sx, _ := p.walk.Scroll()
+		if p.walk.Cursor() == before && sx == 0 {
+			return []page.Effect{page.FocusNav{}}
+		}
+	case "down":
+		p.walk.Down(step)
+	case "up":
+		p.walk.Down(-step)
+	case "next large":
+		p.walk.Jump(step)
+	case "last large":
+		p.walk.Jump(-step)
+	case "first":
+		p.walk.End(-1)
+	case "last":
+		p.walk.End(1)
+	case "screen right":
+		p.walk.Page(1)
+	case "screen left":
+		p.walk.Page(-1)
+	case "half right":
+		p.walk.Page(0.5)
+	case "half left":
+		p.walk.Page(-0.5)
+	case "pin":
+		p.walk.Pin()
+	case "other pin":
+		p.walk.OtherPin()
+	case "flip":
+		p.walk.Flip()
+		p.mirrored = p.walk.Mirrored()
+	case "fold":
+		p.walk.Fold()
+	case "all":
+		p.walk.All()
 	}
 	return nil
 }
 
 func (p *Page) Keep(s page.Snapshot) any {
-	return p.host.Keep(s, value.Field{Name: "filter", Value: value.TextOf(filterKeys[p.filter])})
+	return p.host.Keep(s,
+		value.Field{Name: "filter", Value: value.TextOf(filterKeys[p.filter])},
+		value.Field{Name: "mirrored", Value: value.BoolOf(p.mirrored)},
+	)
 }
 
 func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 	var k struct {
-		Filter string `json:"filter"`
+		Filter   string `json:"filter"`
+		Mirrored bool   `json:"mirrored"`
 	}
 	if page.ReadKept(raw, &k) {
 		if idx := slices.Index(filterKeys[:], strings.ToLower(k.Filter)); idx >= 0 {
 			p.filter = idx
 		}
+		p.mirrored = k.Mirrored
 	}
 	p.host.Resume(raw, s)
 }

@@ -50,6 +50,40 @@ func newPicture(c page.Canvas, w *Walker, atWork map[string]string, letters map[
 	return p
 }
 
+// NamesWidth returns the left label column width for w inside a workspace of width totalW.
+func NamesWidth(w *Walker, totalW int) int {
+	if w == nil {
+		return 11
+	}
+	names := 0
+	for _, l := range w.Lines().Shown {
+		names = max(names, runewidth.StringWidth(l.Name))
+	}
+	return max(11, min(names, 30, totalW/4))
+}
+
+// ShownRows returns how many terminal rows the branch lines of w occupy inside maxH rows.
+func ShownRows(w *Walker, maxH int) int {
+	if w == nil {
+		return 0
+	}
+	lines := w.Lines().Shown
+	rows := 2
+	if len(lines)*2+1 > maxH {
+		rows = 1
+	}
+	return min(maxH, len(lines)*rows+rows-1)
+}
+
+// DrawTree renders a Walker's horizontal branch timeline inside area using Compare's exact picture.
+func DrawTree(c page.Canvas, w *Walker, area render.Rect, namesW, shownRows int) {
+	if w == nil || area.W < 20 || area.H < 3 {
+		return
+	}
+	at := plan{tree: area, names: namesW, shown: shownRows}
+	newPicture(c, w, nil, nil, at).draw()
+}
+
 func (p *picture) draw() {
 	p.axis()
 	for i := len(p.lines.Shown) - 1; i > 0; i-- { // the nearest ones last, over the others

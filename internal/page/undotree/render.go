@@ -7,183 +7,236 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/branches"
 	"ofam.dev/mabuchii/internal/page/declarative"
-	"ofam.dev/mabuchii/internal/page/searchbox"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 	"ofam.dev/o-tui/value"
 )
 
 func (p *Page) read(s page.Snapshot) declarative.Reading {
-	p.tree = page.UndoTreeOf(s)
-	allRows := buildGraph(p.tree)
-	activeN, forksN := 0, 0
-	for _, r := range allRows {
-		if r.node.OnActivePath {
-			activeN++
-		}
-		if r.isFork || r.isRoot {
-			forksN++
-		}
-	}
-	p.rows = p.rows[:0]
-	var lines []declarative.Line
-	for _, r := range allRows {
-		if !p.matchesFilter(r) || !matchesSearch(s, r) {
-			continue
-		}
-		idx := len(p.rows)
-		p.rows = append(p.rows, r)
-		row := r
-		var rec domain.Record
-		if !row.isRoot && !row.node.Ref.IsZero() {
-			rec, _ = s.Record(row.node.Ref)
-		}
-		key := cmp.Or(row.node.ID, "__root__")
-		lines = append(lines, declarative.Line{
-			Key: key, Record: rec,
-			Values: func() []value.Field { return rowFields(row, idx, s) },
-		})
-	}
 	return declarative.Reading{
-		Lines:  lines,
-		Values: func() []value.Field { return p.pageValues(s, len(allRows), activeN, forksN) },
+		Values: func() []value.Field {
+			return []value.Field{
+				declarative.Flag("small", p.drawArea.W < minW || p.drawArea.H < minH),
+			}
+		},
 	}
 }
 
-func (p *Page) matchesFilter(r graphRow) bool {
-	switch p.filter {
-	case filterActive:
-		return r.node.OnActivePath || r.isRoot
-	case filterForks:
-		return r.isFork || r.isCurrent || r.isRoot || len(r.node.Children) == 0
-	default:
-		return true
-	}
-}
-
-func matchesSearch(s page.Snapshot, r graphRow) bool {
-	parts := []string{r.node.RecordTitle, r.node.Ref.Kind, r.node.Ref.ID, r.badge, r.branchLabel, r.distText}
-	for _, fc := range r.node.Changes {
-		parts = append(parts, fc.Field, domain.FormatValue(fc.Before), domain.FormatValue(fc.After))
-	}
-	return searchbox.Shared(s, r.node.Summary, parts...)
-}
-
-func rowFields(r graphRow, idx int, s page.Snapshot) []value.Field {
-	refPill, branchTag, age := "", "", ""
-	if !r.isRoot && !r.node.Ref.IsZero() {
-		refPill = "[" + r.node.Ref.Kind + ": " + cmp.Or(strings.TrimSpace(r.node.RecordTitle), r.node.Ref.ID) + "]"
-	}
-	if r.lane > 0 {
-		branchTag = "⎇ " + r.branchLabel
-	}
-	if !r.isRoot && !r.node.CreatedAt.IsZero() {
-		age = domain.AgeSince(r.node.CreatedAt, s.Now())
-	} else if r.isRoot {
-		age = "origin"
-	}
-	return []value.Field{
-		declarative.Flag("odd", idx%2 == 1), declarative.Flag("isCurrent", r.isCurrent),
-		declarative.Flag("onActive", r.node.OnActivePath), declarative.Flag("hasRefPill", refPill != ""),
-		declarative.Flag("hasBranchTag", branchTag != ""), declarative.Words("rail", r.rail...),
-		declarative.Toned("badge", r.badge, r.badgeTone), declarative.Text("summary", r.node.Summary),
-		declarative.Text("refPill", refPill), declarative.Text("branchTag", branchTag), declarative.Text("age", age),
-	}
-}
-
-func (p *Page) pageValues(s page.Snapshot, allN, activeN, forksN int) []value.Field {
-	nodes := fmt.Sprint(len(p.tree.Nodes))
-	if p.tree.Total > len(p.tree.Nodes) {
-		nodes += fmt.Sprintf(" of %d", p.tree.Total)
-	}
-	metrics := fmt.Sprintf("  %s nodes · %d branches · %d steps from root", nodes, p.tree.BranchCount, p.tree.Depth)
-	if p.tree.ForkCount > 0 {
-		metrics += fmt.Sprintf(" · %d forks", p.tree.ForkCount)
-	}
-	searchQ := strings.TrimSpace(s.Search())
-	emptyText := "No recorded mutations yet. Create, edit, archive, or delete any record to populate the branching undo tree."
-	if len(p.tree.Nodes) > 0 {
-		emptyText = "No undo nodes match the current filter or search (press f to switch filter)."
-	}
-	fields := []value.Field{
-		declarative.Text("metrics", metrics), declarative.Text("filter", filterKeys[p.filter]),
-		declarative.Text("chipAll", fmt.Sprintf(" All Branches %d ", allN)),
-		declarative.Text("chipActive", fmt.Sprintf(" Active Path %d ", activeN)),
-		declarative.Text("chipForks", fmt.Sprintf(" Forks Only %d ", forksN)),
-		declarative.Flag("searching", searchQ != ""), declarative.Text("searchBadge", " / "+searchQ+" "),
-		declarative.Text("graphHint", "◉ current · ● active · ○ branch · ◆ fork"),
-		declarative.Text("emptyText", emptyText),
-		declarative.Text("foot", "j/k move · h/l sibling branch · {/} forks · enter walk here · x undo node · a redo node · u/^r step · o open · f filter · / search"),
-	}
-	if r, ok := p.focusedRow(); ok {
-		recText, whenText, diffHead := "Initial root state", "origin", fmt.Sprintf("PROPERTY DIFF (%d)", len(r.node.Changes))
-		if !r.isRoot && !r.node.Ref.IsZero() {
-			recText = r.node.Ref.Kind + " · " + cmp.Or(strings.TrimSpace(r.node.RecordTitle), s.Label(r.node.Ref))
-		}
-		branchInfo := fmt.Sprintf("%s (lane %d)", r.branchLabel, r.lane)
-		if r.isFork {
-			branchInfo += fmt.Sprintf(" · %d branches", len(r.node.Children))
-		}
-		if !r.isRoot && !r.node.CreatedAt.IsZero() {
-			whenText = r.node.CreatedAt.Local().Format("Jan 2 15:04:05") + " (" + domain.AgeSince(r.node.CreatedAt, s.Now()) + ")"
-		}
-		if r.isRoot {
-			diffHead = "STATE"
-		}
-		fields = append(fields,
-			declarative.Toned("insBadge", r.badge, r.badgeTone), declarative.Flag("insCurrent", r.isCurrent),
-			declarative.Flag("insIsRoot", r.isRoot), declarative.Flag("insCanOpen", !r.isRoot && !r.node.Ref.IsZero()),
-			declarative.Text("insDist", r.distText), declarative.Text("insSummary", r.node.Summary),
-			declarative.Text("insRecord", recText), declarative.Text("insBranch", branchInfo),
-			declarative.Text("insWhen", whenText), declarative.Text("insDiffHead", diffHead),
-		)
-	}
-	return fields
-}
-
-func (p *Page) drawDiffBody(at declarative.Place) {
-	r, ok := p.focusedRow()
-	if !ok || at.Rect.W < 8 || at.Rect.H < 1 {
+func (p *Page) drawWorkspace(at declarative.Place) {
+	c, s := at.Canvas, at.Snapshot
+	scr, pal := c.Screen, c.Palette
+	area := at.Rect
+	if area.W < minW || area.H < minH {
+		scr.DrawTruncated(area.X+2, area.Y+1, max(10, area.W-4), "Undo tree needs more room", pal.Muted, pal.Bg, 0)
 		return
 	}
-	scr, pal, bg := at.Canvas.Screen, at.Canvas.Palette, at.Back
-	y, maxY := at.Rect.Y, at.Rect.Y+at.Rect.H
-	if r.isRoot {
-		scr.DrawTruncated(at.Rect.X, y, at.Rect.W, "Walk here to undo all recorded changes back to root.", pal.Muted, bg, vt.AttrItalic)
+
+	namesW := branches.NamesWidth(p.walk, area.W-4)
+	treeH := max(5, (area.H-5)*55/100)
+	shownRows := branches.ShownRows(p.walk, max(3, treeH-1))
+	pl := computePlan(area, namesW, shownRows)
+
+	p.drawHeader(scr, pal, s, pl)
+	if p.walk == nil {
+		scr.DrawTruncated(pl.tree.X, pl.tree.Y+1, pl.tree.W,
+			"No recorded mutations yet. Create, edit, archive, or delete any record to populate the branching undo tree.",
+			pal.Muted, pal.Bg, vt.AttrItalic)
+		p.drawFooter(scr, pal, s, pl)
 		return
 	}
-	if len(r.node.Changes) == 0 {
-		scr.DrawTruncated(at.Rect.X, y, at.Rect.W, "No individual property changes captured for this step.", pal.Muted, bg, vt.AttrItalic)
-		return
+
+	branches.DrawTree(c, p.walk, pl.tree, pl.names, pl.shown)
+	p.drawBottomSplit(scr, pal, s, pl)
+	p.drawFooter(scr, pal, s, pl)
+}
+
+func (p *Page) drawHeader(scr *render.Screen, pal render.Palette, s page.Snapshot, pl undoPlan) {
+	x, y := pl.x, pl.top
+	right := pl.x + pl.w
+
+	// Line 1: Title + clickable filter chips + summary counters (exact Compare top-bar rhythm).
+	cur := scr.DrawText(x, y, right-x, "⎇ Undo tree", pal.Text, pal.Bg, vt.AttrBold)
+	cur = scr.DrawText(cur, y, right-cur, "  ", pal.Muted, pal.Bg, 0)
+	for i := range filterCount {
+		bg, fg := pal.Surface, pal.TextDim
+		bold := false
+		if i == p.filter {
+			bg, fg, bold = pal.Violet, pal.Bg, true
+		}
+		cur = scr.DrawBadgeHit(cur, y, right-36, filterLabels[i], fg, bg, bold, render.HitZone{
+			Scope: "page", Kind: "filter", ID: filterKeys[i],
+		}) + 1
 	}
-	for i, fc := range r.node.Changes {
-		if y >= maxY {
-			break
-		}
-		if y == maxY-1 && i < len(r.node.Changes)-1 {
-			scr.DrawTruncated(at.Rect.X, y, at.Rect.W, fmt.Sprintf("… +%d more properties", len(r.node.Changes)-i), pal.Muted, bg, vt.AttrItalic)
-			break
-		}
-		x := scr.DrawTruncated(at.Rect.X, y, min(14, at.Rect.W/3), fc.Field+": ", pal.TextDim, bg, vt.AttrBold)
-		if rem := at.Rect.X + at.Rect.W - x; rem > 1 {
-			switch {
-			case fc.Added:
-				scr.DrawTruncated(x, y, rem, "+ "+compactVal(fc.After), pal.Emerald, bg, 0)
-			case fc.Removed:
-				scr.DrawTruncated(x, y, rem, "- "+compactVal(fc.Before), pal.Rose, bg, 0)
-			default:
-				cx := scr.DrawTruncated(x, y, max(4, (rem-3)/2), compactVal(fc.Before), pal.Rose, bg, 0)
-				cx = scr.DrawTruncated(cx, y, max(0, at.Rect.X+at.Rect.W-cx), " → ", pal.Muted, bg, 0)
-				scr.DrawTruncated(cx, y, max(0, at.Rect.X+at.Rect.W-cx), compactVal(fc.After), pal.Emerald, bg, 0)
+	stats := fmt.Sprintf("%d of %d nodes · %d branches · %d forks", p.idx.shownNodes, p.idx.totalNodes, p.tree.BranchCount, p.tree.ForkCount)
+	if p.idx.totalNodes <= p.idx.shownNodes {
+		stats = fmt.Sprintf("%d nodes · %d branches · %d forks", p.idx.shownNodes, p.tree.BranchCount, p.tree.ForkCount)
+	}
+	statsX := max(cur+2, right-len(stats))
+	scr.DrawTruncated(statsX, y, max(0, right-statsX), stats, pal.Muted, pal.Bg, 0)
+
+	// Line 2: Current cursor summary ("On active <short> · <summary> · <age> · space drops a pin").
+	y++
+	if node, isRoot, ok := p.focusedNode(); ok {
+		br := cmp.Or(p.idx.branchOf[node.ID], "active")
+		short := "root"
+		if !isRoot && node.ID != "" {
+			short = node.ID
+			if len(short) > 8 {
+				short = short[:8]
 			}
 		}
-		y++
+		at := scr.DrawText(x, y, right-x, "On ", pal.Muted, pal.Bg, 0)
+		at = scr.DrawText(at, y, right-at, br+" ", pal.Cyan, pal.Bg, vt.AttrBold)
+		at = scr.DrawText(at, y, right-at, short+" · ", pal.Amber, pal.Bg, 0)
+		sum := cmp.Or(strings.TrimSpace(node.Summary), "Origin (initial state)")
+		age := "origin"
+		if !isRoot && !node.CreatedAt.IsZero() && s != nil {
+			age = domain.AgeSince(node.CreatedAt, s.Now())
+		}
+		tail := " · " + age + " · " + p.idx.distanceText(p.focusedHash())
+		room := max(12, right-at-len(tail)-2)
+		at = scr.DrawTruncated(at, y, room, sum, pal.Text, pal.Bg, 0)
+		scr.DrawTruncated(at, y, max(0, right-at), tail, pal.Muted, pal.Bg, 0)
 	}
 }
 
-func compactVal(v any) string {
-	if s := strings.TrimSpace(domain.FormatValue(v)); s != "" {
-		return strings.ReplaceAll(s, "\n", " ↵ ")
+func (p *Page) drawBottomSplit(scr *render.Screen, pal render.Palette, s page.Snapshot, pl undoPlan) {
+	if pl.left.H < 3 {
+		return
 	}
-	return "∅"
+	scr.DrawHLine(pl.x, pl.left.Y-1, pl.w, pal.Border, pal.Bg)
+
+	node, isRoot, ok := p.focusedNode()
+	if !ok {
+		return
+	}
+
+	// Bottom-left: Selected Node summary + clickable actions (Compare's COMMITS column).
+	lx, ly, lw, maxY := pl.left.X, pl.left.Y, pl.left.W, pl.left.Y+pl.left.H
+	badge, tone := nodeBadge(node, isRoot)
+	bx := scr.DrawText(lx, ly, lw, "NODE  ", pal.Blue, pal.Bg, vt.AttrBold)
+	bx = scr.DrawBadge(bx, ly, lx+lw, badge, pal.Bg, pal.SemanticColor(tone), true) + 1
+	if p.focusedHash() == p.idx.currentHash {
+		bx = scr.DrawBadge(bx, ly, lx+lw, "NOW", pal.Bg, pal.Emerald, true) + 1
+	}
+	scr.DrawTruncated(bx, ly, max(0, lx+lw-bx), p.idx.distanceText(p.focusedHash()), pal.Muted, pal.Bg, 0)
+	ly++
+
+	if ly < maxY {
+		scr.DrawTruncated(lx, ly, lw, cmp.Or(node.Summary, "Origin"), pal.Text, pal.Bg, vt.AttrBold)
+		ly++
+	}
+	if ly < maxY {
+		recLbl := "Initial root state"
+		if !isRoot && !node.Ref.IsZero() {
+			title := strings.TrimSpace(node.RecordTitle)
+			if title == "" && s != nil {
+				title = s.Label(node.Ref)
+			}
+			recLbl = node.Ref.Kind + " · " + cmp.Or(title, node.Ref.ID)
+		}
+		at := scr.DrawText(lx, ly, min(10, lw), "Record  ", pal.Muted, pal.Bg, 0)
+		scr.DrawTruncated(at, ly, max(0, lx+lw-at), recLbl, pal.Cyan, pal.Bg, 0)
+		ly++
+	}
+	if ly < maxY {
+		when := "origin"
+		if !isRoot && !node.CreatedAt.IsZero() {
+			when = node.CreatedAt.Local().Format("Jan 2 15:04:05")
+			if s != nil {
+				when += " (" + domain.AgeSince(node.CreatedAt, s.Now()) + ")"
+			}
+		}
+		at := scr.DrawText(lx, ly, min(10, lw), "When    ", pal.Muted, pal.Bg, 0)
+		scr.DrawTruncated(at, ly, max(0, lx+lw-at), when, pal.TextDim, pal.Bg, 0)
+		ly += 2
+	}
+
+	// Clickable action pills on the bottom-left.
+	if ly < maxY {
+		ax := scr.DrawBadgeHit(lx, ly, lx+lw, "enter Walk Here (All)", pal.Bg, pal.Cyan, true, render.HitZone{
+			Scope: "page", Kind: "action", ID: "walk",
+		}) + 1
+		if !isRoot {
+			ax = scr.DrawBadgeHit(ax, ly, lx+lw, "x Undo Node", pal.Rose, pal.Surface, true, render.HitZone{
+				Scope: "page", Kind: "action", ID: "undo_node",
+			}) + 1
+			scr.DrawBadgeHit(ax, ly, lx+lw, "a Redo Node", pal.Emerald, pal.Surface, true, render.HitZone{
+				Scope: "page", Kind: "action", ID: "redo_node",
+			})
+		}
+		ly++
+	}
+	if ly < maxY && !isRoot && !node.Ref.IsZero() {
+		scr.DrawBadgeHit(lx, ly, lx+lw, "o Open Record", pal.Cyan, pal.Surface, false, render.HitZone{
+			Scope: "page", Kind: "action", ID: "open_record",
+		})
+	}
+
+	// Bottom-right: Property Diff (Compare's FILES column).
+	rx, ry, rw := pl.right.X, pl.right.Y, pl.right.W
+	head := fmt.Sprintf("PROPERTY DIFF  %d", len(node.Changes))
+	if isRoot {
+		head = "ORIGIN STATE"
+	}
+	scr.DrawTruncated(rx, ry, rw, head, pal.Blue, pal.Bg, vt.AttrBold)
+	ry++
+
+	if isRoot {
+		if ry < maxY {
+			scr.DrawTruncated(rx, ry, rw, "Press enter to walk all recorded changes back to root.", pal.Muted, pal.Bg, vt.AttrItalic)
+		}
+		return
+	}
+	if len(node.Changes) == 0 {
+		if ry < maxY {
+			scr.DrawTruncated(rx, ry, rw, "No property diff recorded for this node.", pal.Muted, pal.Bg, vt.AttrItalic)
+		}
+		return
+	}
+	for i, fc := range node.Changes {
+		if ry >= maxY {
+			break
+		}
+		if ry == maxY-1 && i < len(node.Changes)-1 {
+			scr.DrawTruncated(rx, ry, rw, fmt.Sprintf("… +%d more properties", len(node.Changes)-i), pal.Muted, pal.Bg, vt.AttrItalic)
+			break
+		}
+		fx := scr.DrawTruncated(rx, ry, min(16, rw/3), fc.Field+" ", pal.TextDim, pal.Bg, vt.AttrBold)
+		rem := rx + rw - fx
+		if rem > 1 {
+			switch {
+			case fc.Added:
+				scr.DrawTruncated(fx, ry, rem, "+ "+compactVal(fc.After), pal.Emerald, pal.Bg, 0)
+			case fc.Removed:
+				scr.DrawTruncated(fx, ry, rem, "- "+compactVal(fc.Before), pal.Rose, pal.Bg, 0)
+			default:
+				cx := scr.DrawTruncated(fx, ry, max(4, (rem-3)/2), compactVal(fc.Before), pal.Rose, pal.Bg, 0)
+				cx = scr.DrawTruncated(cx, ry, max(0, rx+rw-cx), " → ", pal.Muted, pal.Bg, 0)
+				scr.DrawTruncated(cx, ry, max(0, rx+rw-cx), compactVal(fc.After), pal.Emerald, pal.Bg, 0)
+			}
+		}
+		ry++
+	}
+}
+
+func (p *Page) drawFooter(scr *render.Screen, pal render.Palette, s page.Snapshot, pl undoPlan) {
+	hint := page.FormatKeyHint(s, " · ",
+		page.KeyHint{Key: "h l", Label: "node"},
+		page.KeyHint{Key: "j k", Label: "branch"},
+		page.KeyHint{Key: "w b", Label: "fork"},
+		page.KeyHint{Key: "0 $", Label: "ends"},
+		page.KeyHint{Key: "space", Label: "pin"},
+		page.KeyHint{Key: "~", Label: "flip"},
+		page.KeyHint{Key: "enter", Label: "walk here"},
+		page.KeyHint{Key: "x", Label: "undo node"},
+		page.KeyHint{Key: "a", Label: "redo node"},
+		page.KeyHint{Key: "o", Label: "open"},
+		page.KeyHint{Key: "f", Label: "filter"},
+		page.KeyHint{Action: "record.undo", Mode: "normal", Label: "undo"},
+		page.KeyHint{Action: "record.redo", Mode: "normal", Label: "redo"},
+	)
+	scr.DrawTruncated(pl.x, pl.foot, pl.w, hint, pal.Muted, pal.Bg, 0)
 }
