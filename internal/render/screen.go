@@ -134,6 +134,26 @@ func (s *Screen) DrawScrollBadge(rightX, y, start, rendered, total int, pal Pale
 func (s *Screen) DrawFilterChip(x, y, maxX int, label string, active bool, pal Palette) int {
 	return s.core.DrawFilterChip(x, y, maxX, label, active, oscreen.Palette(pal))
 }
+
+// DrawFilterChipHit draws a filter chip and registers its clickable HitZone when zone.Kind != "".
+func (s *Screen) DrawFilterChipHit(x, y, maxX int, label string, active bool, pal Palette, zone HitZone) int {
+	endX := s.DrawFilterChip(x, y, maxX, label, active, pal)
+	if endX > x && zone.Kind != "" {
+		zone.Rect = Rect{X: x, Y: y, W: endX - x, H: 1}
+		s.AddHit(zone)
+	}
+	return endX
+}
+
+// DrawBadgeHit draws a padded pill badge and registers its clickable HitZone when zone.Kind != "".
+func (s *Screen) DrawBadgeHit(x, y, maxX int, label string, fg, bg vt.Color, bold bool, zone HitZone) int {
+	endX := s.DrawBadge(x, y, maxX, label, fg, bg, bold)
+	if endX > x && zone.Kind != "" {
+		zone.Rect = Rect{X: x, Y: y, W: endX - x, H: 1}
+		s.AddHit(zone)
+	}
+	return endX
+}
 func (s *Screen) DrawModalPreview(x, y, w, h int, heading string, lines []string, pal Palette) {
 	s.core.DrawModalPreview(x, y, w, h, heading, lines, oscreen.Palette(pal))
 }

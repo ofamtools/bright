@@ -7,6 +7,7 @@ import (
 
 	"github.com/mattn/go-runewidth"
 
+	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/picker"
 	"ofam.dev/mabuchii/internal/render"
@@ -29,7 +30,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	if p.custom {
 		p.drawCustomBar(sc, x, y, iw, pal)
 	} else {
-		picker.DrawFilterBar(sc, x, y, iw, "FILTER", p.editing, p.buf, p.filterMode(s), pal)
+		picker.DrawFilterBarRich(sc, x, y, iw, "FILTER", p.editing, p.buf, p.filterMode(s), len(items), len(p.all), s == nil || s.Flag(domain.UnifiedFilterModesSetting, true), pal)
 	}
 	y++
 

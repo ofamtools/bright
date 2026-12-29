@@ -544,7 +544,7 @@
       "noun": "ui",
       "verb": "cycle_filter_mode",
       "title": "Cycle filter mode",
-      "description": "Cycle active filter mode across applicable filter_mode records (fuzzy, substring, regex, exact, and noun-specific modes).",
+      "description": "Cycle active filter mode across applicable filter_mode records (fuzzy, substring, regex, exact, facet, and noun-specific modes).",
       "tier": "atomic",
       "mode": "insert",
       "shortLabel": "filter mode",
@@ -553,7 +553,7 @@
         {
           "name": "mode",
           "type": "string",
-          "description": "Optional explicit filter_mode ID or match type (fuzzy, substring, regex, exact, binding.key, binding.action)"
+          "description": "Optional explicit filter_mode ID or match type (fuzzy, substring, regex, exact, facet, binding.key, binding.action)"
         }
       ],
       "surface": "window"

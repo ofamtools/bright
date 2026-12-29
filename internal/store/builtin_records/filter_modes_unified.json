@@ -1,0 +1,11 @@
+{
+  "settings": {
+    "ui.unified_filter_modes": {
+      "category": "navigation",
+      "description": "Use the unified filter mode set (Fuzzy, Substring, Regex, Exact, Facet key:val/#tag/!exclude) with clickable filter-mode pills, active facet chips, and live match counts across every search bar, picker, and modal. Off: fall back to the legacy fuzzy/substring/regex badge bar.",
+      "title": "Unified Filter Modes & Facet Query Bar",
+      "value": true,
+      "valueType": "bool"
+    }
+  }
+}

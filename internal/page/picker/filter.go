@@ -59,6 +59,13 @@ func FilterItems(items []Item, mode domain.FilterModeSpec, query string) []Item 
 
 // DrawFilterBar draws the shared filter input row used by pickers, dropdowns and palettes.
 func DrawFilterBar(s *render.Screen, x, y, iw int, insertTag string, insert bool, buf *textedit.Buffer, mode domain.FilterModeSpec, pal render.Palette) {
+	DrawFilterBarRich(s, x, y, iw, insertTag, insert, buf, mode, -1, -1, true, pal)
+}
+
+// DrawFilterBarRich draws the shared filter input row with a clickable filter-mode pill,
+// optional active facet chips (#tag, key:val, !exclude), and live match count (matched / total).
+// When unified is false, it falls back to the legacy plain mode badge.
+func DrawFilterBarRich(s *render.Screen, x, y, iw int, insertTag string, insert bool, buf *textedit.Buffer, mode domain.FilterModeSpec, matched, total int, unified bool, pal render.Palette) {
 	s.FillRect(render.Rect{X: x, Y: y, W: iw, H: 1}, ' ', pal.Text, pal.Bg, 0)
 	modeTag := "NORMAL"
 	tagFG, tagBG := pal.Cyan, pal.SurfaceHi
@@ -71,15 +78,49 @@ func DrawFilterBar(s *render.Screen, x, y, iw int, insertTag string, insert bool
 	}
 	tx := s.DrawBadge(x, y, x+iw, modeTag, tagFG, tagBG, true) + 1
 
-	fLabel, fColToken := domain.CompileFilterMode(mode, buf.String()).Badge()
+	matcher := domain.CompileFilterMode(mode, buf.String())
+	fLabel, fColToken := matcher.Badge()
+	if unified {
+		fLabel, fColToken = matcher.PillBadge()
+	}
+	rightX := x + iw
 	fBadgeW := runewidth.StringWidth(fLabel) + 2
-	rightReserve := 0
-	if iw-(tx-x) >= fBadgeW+10 {
-		rightReserve = fBadgeW + 1
-		s.DrawBadge(x+iw-fBadgeW, y, x+iw, fLabel, pal.Bg, pal.SemanticColor(fColToken), true)
+	if rightX-tx >= fBadgeW+8 {
+		rightX -= fBadgeW
+		s.DrawBadgeHit(rightX, y, rightX+fBadgeW, fLabel, pal.Bg, pal.SemanticColor(fColToken), true, render.HitZone{
+			Scope: "modal", Kind: "filter_mode", ID: "cycle",
+		})
+		rightX--
 	}
 
-	filterW := max(iw-(tx-x)-rightReserve-3, 6)
+	if unified && matched >= 0 && total >= 0 {
+		cntLbl := fmt.Sprintf("%d / %d", matched, total)
+		cntW := runewidth.StringWidth(cntLbl) + 2
+		if rightX-tx >= cntW+12 {
+			rightX -= cntW
+			cntFG := pal.TextDim
+			if matched == 0 && total > 0 && !matcher.IsEmpty() {
+				cntFG = pal.Rose
+			}
+			s.DrawBadge(rightX, y, rightX+cntW, cntLbl, cntFG, pal.SurfaceHi, false)
+			rightX--
+		}
+	}
+
+	if unified {
+		pills := matcher.FacetPills()
+		for i := len(pills) - 1; i >= 0; i-- {
+			pw := runewidth.StringWidth(pills[i].Label) + 2
+			if rightX-tx < pw+14 {
+				break
+			}
+			rightX -= pw
+			s.DrawBadge(rightX, y, rightX+pw, pills[i].Label, pal.Bg, pal.SemanticColor(pills[i].Color), true)
+			rightX--
+		}
+	}
+
+	filterW := max(rightX-tx-2, 6)
 	visFilter, visCur := render.WindowLine(buf.String(), buf.Cursor(), filterW)
 	s.DrawText(tx, y, filterW+2, "> "+visFilter, pal.Amber, pal.Bg, vt.AttrBold)
 	if insert {

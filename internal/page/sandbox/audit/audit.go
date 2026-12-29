@@ -98,19 +98,32 @@ func NormalizeKey(seq string) string {
 	return strings.Join(strings.Fields(strings.TrimSpace(seq)), " ")
 }
 
-// MatchesQuery reports whether all whitespace-separated query tokens appear case-insensitively in parts.
+// MatchesQuery reports whether query matches parts using the default filter mode.
 func MatchesQuery(query string, parts ...string) bool {
+	return MatchesFilter(nil, "binding", query, parts...)
+}
+
+// MatchesFilter evaluates query against parts using the active canonical FilterModeSpec from s.
+func MatchesFilter(s page.Snapshot, kind, query string, parts ...string) bool {
 	q := strings.TrimSpace(query)
 	if q == "" {
 		return true
 	}
-	hay := strings.ToLower(strings.Join(parts, " "))
-	for _, tok := range strings.Fields(strings.ToLower(q)) {
-		if !strings.Contains(hay, tok) {
-			return false
-		}
+	spec := domain.ResolveFilterMode(nil, "fuzzy")
+	if s != nil {
+		spec = s.FilterMode(kind)
 	}
-	return true
+	matcher := domain.CompileFilterMode(spec, q)
+	if matcher.IsEmpty() {
+		return true
+	}
+	primary := ""
+	if len(parts) > 0 {
+		primary = parts[0]
+	}
+	hay := strings.Join(parts, " ")
+	_, ok := matcher.MatchFields(primary, primary, hay)
+	return ok
 }
 
 // LoadBindings extracts all non-archived `binding` records from s.

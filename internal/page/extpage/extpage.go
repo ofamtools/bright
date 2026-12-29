@@ -134,7 +134,7 @@ func (p *Page) rebuildHost(viewRaw []byte, arrange string) {
 }
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f := p.host.Facts(s)
-	f.Search, f.Badge, f.MinorModes = p.search.Facts(), page.Badge{Text: map[bool]string{true: "PTY", false: "EXT"}[p.pageKind == KindPane], Color: "cyan"}, p.minorModes()
+	f.Search, f.ModeFor, f.Badge, f.MinorModes = p.search.Facts(), "*", page.Badge{Text: map[bool]string{true: "PTY", false: "EXT"}[p.pageKind == KindPane], Color: "cyan"}, p.minorModes()
 	f.Extra = map[string]string{"pageKind": p.pageKind, "toolId": p.toolName(), "pageId": p.pageID, "hasClashes": fmt.Sprint(len(p.clashes) > 0), "ptyExited": fmt.Sprint(p.ptyExited)}
 	if row, ok := p.focusedRow(); ok {
 		f.Focused, f.HasFocused = p.rowRecord(row, s), true
@@ -169,7 +169,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) (fx []page.Effect) {
 	case page.Search:
 		if p.search.Do(in) || in.Op == "clear" || in.Paste != "" {
 			p.windowOffset = 0
-			p.refilter()
+			p.refilter(s)
 			p.fetchWindow(s)
 			p.host.Reset()
 			p.host.Refresh(s)
@@ -277,7 +277,7 @@ func (p *Page) fetchWindow(s page.Snapshot) {
 		return
 	}
 	p.lastErr, p.result, p.rows, p.windowOffset, p.totalRows, p.status = "", res, res.Rows, res.Offset, max(res.Total, len(res.Rows)), cmp.Or(res.Status, p.status)
-	p.refilter()
+	p.refilter(s)
 	p.host.Refresh(s)
 	if res.FocusedID != "" {
 		p.host.Focus(res.FocusedID)
@@ -488,12 +488,14 @@ func (p *Page) applyRemap(newKey string, s page.Snapshot) []page.Effect {
 	}
 	return []page.Effect{persist, page.Status{Text: fmt.Sprintf("Remapped %s: %s -> %s (synced live)", c.Action, c.Key, newKey)}}
 }
-func (p *Page) refilter() {
-	if q := strings.ToLower(strings.TrimSpace(p.search.Text())); q == "" {
+func (p *Page) refilter(s page.Snapshot) {
+	matcher := p.search.Matcher(s, "*")
+	if matcher.IsEmpty() {
 		p.visible = p.rows
 	} else {
 		p.visible = slices.DeleteFunc(slices.Clone(p.rows), func(r extrpc.Row) bool {
-			return !strings.Contains(strings.ToLower(r.Title), q) && !strings.Contains(strings.ToLower(r.ID), q)
+			_, ok := matcher.MatchFields(r.Title, r.ID, r.Title+" "+r.ID+" "+strings.Join(r.Badges, " "))
+			return !ok
 		})
 	}
 }

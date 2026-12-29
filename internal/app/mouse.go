@@ -129,6 +129,10 @@ func (a *App) handleLeftClick(x, y int) {
 			a.clickTopBarBadge(z)
 			return
 		}
+		if z.Scope == "shell" && z.Kind == "filter_mode" {
+			a.clickFilterModeHit(z)
+			return
+		}
 	}
 
 	// 2. Active overlay / modal intercepts clicks inside, and closes on click outside.
@@ -141,6 +145,10 @@ func (a *App) handleLeftClick(x, y int) {
 		}
 		// Prefer modal-scoped hits inside the overlay.
 		for _, z := range hits {
+			if z.Scope == "modal" && z.Kind == "filter_mode" {
+				a.clickFilterModeHit(z)
+				return
+			}
 			if z.Scope == "modal" {
 				dbl := a.mouse.recordClick(z, time.Now())
 				if ov == overlayAbout {
@@ -202,6 +210,10 @@ func (a *App) handleLeftClick(x, y int) {
 		if z.Scope != "page" {
 			continue
 		}
+		if z.Kind == "filter_mode" {
+			a.clickFilterModeHit(z)
+			return
+		}
 		dbl := a.mouse.recordClick(z, time.Now())
 		if id, attached := a.ui.attachedTerminal(); z.Kind == "noise_free" && attached && id == z.ID {
 			return // the chat of the pane that the keys go to
@@ -215,6 +227,19 @@ func (a *App) handleLeftClick(x, y int) {
 			Kind: z.Kind, ID: z.ID, Index: z.Index, Sub: z.Sub, X: x, Y: y, Double: dbl,
 		})
 		return
+	}
+}
+
+func (a *App) clickFilterModeHit(z render.HitZone) {
+	a.mouse.resetClickTracking()
+	if z.ID != "" && z.ID != "cycle" {
+		a.setModalFilterMode(parseFilterMode(z.ID))
+		a.ui.setStatus(a.filterModeMessage(), false)
+		return
+	}
+	if _, on := a.filterKind(); on {
+		a.cycleModalFilterMode()
+		a.ui.setStatus(a.filterModeMessage(), false)
 	}
 }
 

@@ -468,7 +468,7 @@ func (p *Page) selectedAction(s page.Snapshot) (audit.ActionRow, bool) {
 }
 
 func (p *Page) selectedBase(s page.Snapshot) (basekeys.Row, bool) {
-	_, rows := basekeys.Filter(audit.LoadBindings(s), p.baseBucketIdx, p.filter, queryOf(s))
+	_, rows := basekeys.Filter(s, audit.LoadBindings(s), p.baseBucketIdx, p.filter, queryOf(s))
 	if len(rows) == 0 {
 		return basekeys.Row{}, false
 	}
@@ -586,7 +586,7 @@ func (p *Page) readActions(s page.Snapshot) declarative.Reading {
 
 func (p *Page) readBase(s page.Snapshot) declarative.Reading {
 	q := queryOf(s)
-	bk, rows := basekeys.Filter(audit.LoadBindings(s), p.baseBucketIdx, p.filter, q)
+	bk, rows := basekeys.Filter(s, audit.LoadBindings(s), p.baseBucketIdx, p.filter, q)
 	lines := make([]declarative.Line, len(rows))
 	for i, r := range rows {
 		lines[i] = declarative.Line{Key: "base:" + r.Bucket + ":" + r.Key, Values: func() []value.Field { return basekeys.LineValues(r) }}

@@ -40,7 +40,7 @@ func TestModalFilterModeCyclesBindingsSearchBoxAndCustomStoreRecords(t *testing.
 		t.Fatal("inline page search editing must be recognized as filterable for ctrl+r mode cycling")
 	}
 
-	wantCycle := []filterMode{"substring", "regex", "binding.key", "binding.action", "fuzzy"}
+	wantCycle := []filterMode{"substring", "regex", "exact", "facet", "binding.key", "binding.action", "fuzzy"}
 	for _, want := range wantCycle {
 		got := a.cycleModalFilterMode()
 		if got != want {

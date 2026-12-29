@@ -3,9 +3,9 @@ package app
 import (
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
+	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/proto"
 	"ofam.dev/mabuchii/internal/render"
@@ -87,9 +87,13 @@ func (s *prototypeSlot) draw(scr *render.Screen, r render.Rect, pal render.Palet
 	}
 }
 
-func (s *prototypeSlot) matches(needle string) bool {
+func (s *prototypeSlot) matches(matcher domain.FilterMatcher) bool {
+	if matcher.IsEmpty() {
+		return true
+	}
 	kind, title, blurb := s.describe()
-	return strings.Contains(strings.ToLower(string(kind)+" "+title+" "+blurb), needle)
+	_, ok := matcher.MatchFields(title, string(kind), string(kind)+" "+title+" "+blurb)
+	return ok
 }
 
 // prototypeShelf is one model and skill tab: its slots in kind order and the pick.
@@ -121,13 +125,13 @@ func (sh *prototypeShelf) heading() (title, thesis string) { return sh.title, sh
 func (sh *prototypeShelf) count() int { return len(sh.slots) }
 
 func (sh *prototypeShelf) visible(filter string) []*prototypeSlot {
-	needle := strings.ToLower(strings.TrimSpace(filter))
-	if needle == "" {
+	matcher := domain.CompileFilterMode(domain.ResolveFilterMode(nil, "fuzzy"), filter)
+	if matcher.IsEmpty() {
 		return sh.slots
 	}
 	var out []*prototypeSlot
 	for _, s := range sh.slots {
-		if s.matches(needle) {
+		if s.matches(matcher) {
 			out = append(out, s)
 		}
 	}

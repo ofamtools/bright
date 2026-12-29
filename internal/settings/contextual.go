@@ -56,7 +56,7 @@ var pageExtras = map[string][]string{
 	"questions": {"ui.artifacts_by_kind"},
 	"focus":     {"ui.dot_style", "ui.dot_layout", "ui.dot_order", "ui.dot_props", "ui.dot_max", "ui.dot_scroll_margin"},
 	"show":      {"ui.form_layout", "ui.dot_style", "ui.dot_layout", "ui.dot_order", "ui.dot_props", "ui.dot_max", "ui.project_theme", "ui.artifacts_by_kind", "ui.show_archived", domain.ReleaseOnRecordsSetting},
-	"config":    {"ui.theme", "ui.enum_widget", "ui.form_layout", "ui.modal_filter_mode", "ui.search_style", "ui.filter_highlight", "ui.contextual_settings", "ui.table_auto_expand_col"},
+	"config":    {"ui.theme", "ui.enum_widget", "ui.form_layout", "ui.modal_filter_mode", "ui.unified_filter_modes", "ui.search_style", "ui.filter_highlight", "ui.contextual_settings", "ui.table_auto_expand_col"},
 }
 
 // CategoryID returns the ID of the group that a setting category belongs to.

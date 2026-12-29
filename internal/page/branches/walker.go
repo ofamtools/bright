@@ -413,18 +413,23 @@ func (w *Walker) StartFind() { w.from, w.foundIn = w.cursor, none }
 // that is typed: a fold that an earlier letter opened is closed again, and without a text you are
 // back where the search began.
 func (w *Walker) Find(text string) bool {
+	return w.FindWithMatcher(domain.CompileFilterMode(domain.ResolveFilterMode(nil, "substring"), text))
+}
+
+// FindWithMatcher jumps to the first branch, tag or commit matching matcher.
+func (w *Walker) FindWithMatcher(matcher domain.FilterMatcher) bool {
 	w.note = ""
 	if w.foundIn >= 0 {
 		delete(w.opened, w.foundIn)
 		w.foundIn = none
 		w.refold()
 	}
-	if text = strings.ToLower(strings.TrimSpace(text)); text == "" {
+	if matcher.IsEmpty() {
 		return w.from >= 0 && w.GoTo(w.from)
 	}
-	at := w.match(text)
+	at := w.matchWith(matcher)
 	if at < 0 {
-		w.note = "Nothing here is called " + text
+		w.note = "Nothing here is called " + matcher.Query()
 		if w.lines.Older+w.lines.Folded > 0 {
 			w.note += ". Z shows the folded branches"
 		}
@@ -436,20 +441,25 @@ func (w *Walker) Find(text string) bool {
 	return w.GoTo(at)
 }
 
-func (w *Walker) match(text string) int {
+func (w *Walker) matchWith(matcher domain.FilterMatcher) int {
 	for i, l := range w.lines.Shown {
-		if strings.Contains(strings.ToLower(l.Name), text) {
+		if _, ok := matcher.MatchText(l.Name); ok {
 			return w.tip(i)
 		}
 	}
 	for _, b := range w.graph.Branches() {
-		if at := w.graph.Find(b.Hash); strings.Contains(strings.ToLower(b.Name), text) && w.shown(at) {
-			return at
+		if at := w.graph.Find(b.Hash); w.shown(at) {
+			if _, ok := matcher.MatchText(b.Name); ok {
+				return at
+			}
 		}
 	}
 	for at := w.graph.Len() - 1; at >= 0; at-- {
 		c := w.graph.Commit(at)
-		if (strings.HasPrefix(c.Hash, text) || strings.Contains(strings.ToLower(c.Subject), text) || slices.Contains(c.Names, text)) && w.shown(at) {
+		if !w.shown(at) {
+			continue
+		}
+		if _, ok := matcher.MatchFields(c.Subject, c.Hash, c.Hash+" "+c.Subject+" "+strings.Join(c.Names, " ")); ok {
 			return at
 		}
 	}
