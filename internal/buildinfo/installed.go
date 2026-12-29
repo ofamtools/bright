@@ -70,12 +70,22 @@ func ResolveExecutablePath() (string, error) {
 			}
 		}
 	}
-	for _, bin := range []string{"mab", "mabuchii", "bright"} {
-		if lp, err := exec.LookPath(bin); err == nil && lp != "" {
-			if resolved, rerr := filepath.EvalSymlinks(lp); rerr == nil && resolved != "" {
+	// Walk PATH directories in order so an earlier directory (e.g. a dev override or test stub)
+	// wins over a later directory, while preferring mab > mabuchii > bright within each directory.
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		if dir == "" {
+			dir = "."
+		}
+		for _, bin := range []string{"mab", "mabuchii", "bright"} {
+			cand := filepath.Join(dir, bin)
+			info, err := os.Stat(cand)
+			if err != nil || info.IsDir() || info.Mode()&0o111 == 0 {
+				continue
+			}
+			if resolved, rerr := filepath.EvalSymlinks(cand); rerr == nil && resolved != "" {
 				return resolved, nil
 			}
-			return lp, nil
+			return cand, nil
 		}
 	}
 	return "", fmt.Errorf("resolve mabuchii executable: not found via os.Executable or PATH")
