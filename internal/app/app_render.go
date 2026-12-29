@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"ofam.dev/mabuchii/internal/brandicon"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
@@ -31,6 +32,7 @@ func (a *App) renderAndFlush(w io.Writer) {
 	a.screen.BeginFrame(pal.Bg)
 	a.terms.reset()
 	a.brand.begin()
+	a.brandIcon.Begin(w == os.Stdout && brandicon.Wanted(a.ui.settingValue("ui.brand_icon", "auto"), os.Getenv))
 	a.ui.setOverlayRect(render.Rect{})
 
 	a.decisions.visit(a.ui.currentPage(), a.navPreviewing(), start)
@@ -103,7 +105,8 @@ func (a *App) renderAndFlush(w io.Writer) {
 	if w == os.Stdout {
 		a.syncTerminalMouseMode(w)
 	}
-	_, _, _ = a.screen.Flush(w)
+	flushed, _, _ := a.screen.Flush(w)
+	a.brandIcon.Sync(w, a.screen, flushed)
 	a.ui.countFrame(time.Since(start))
 }
 

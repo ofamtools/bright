@@ -14,6 +14,7 @@ import (
 	"ofam.dev/mabuchii/internal/app/uiasync"
 	"ofam.dev/mabuchii/internal/appstate"
 	"ofam.dev/mabuchii/internal/appstate/storeport"
+	"ofam.dev/mabuchii/internal/brandicon"
 	"ofam.dev/mabuchii/internal/catalog"
 	"ofam.dev/mabuchii/internal/dispatch"
 	"ofam.dev/mabuchii/internal/domain"
@@ -102,6 +103,7 @@ type App struct {
 	run         *actionRun
 	resume      resumeHost
 	brand       brandBadge
+	brandIcon   brandicon.Icon
 	updates     *updateWatch
 	calls       *windowCalls
 	regs        *registerState
@@ -334,6 +336,7 @@ func (a *App) Run(ctx context.Context) error {
 		if kbProtocolEnabled {
 			kbOff = keymap.KeyboardProtocolDisable
 		}
+		a.brandIcon.Cleanup(os.Stdout)
 		_, _ = os.Stdout.WriteString(mouseDisableSeq + kbOff + "\x1b]8;;\x1b\\\x1b[?2004l\x1b[?25h\x1b[?1049l\x1b[0m")
 		_ = term.Restore(fd, oldState)
 		a.StopPaneArchiver()
@@ -428,6 +431,7 @@ func (a *App) Run(ctx context.Context) error {
 		case <-winchCh:
 			if w, h, err := term.GetSize(int(os.Stdout.Fd())); err == nil {
 				a.screen.Resize(w, h)
+				a.brandIcon.Invalidate()
 				a.renderAndFlush(os.Stdout)
 				needsRender = false
 			}
