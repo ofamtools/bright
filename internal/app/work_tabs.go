@@ -170,6 +170,8 @@ func (u *uiState) workEntry(aux auxPageMeta) (auxPageMeta, bool) {
 		return aux, u.topicsInNavigation()
 	case pageBranches:
 		return aux, u.branchesInNavigation()
+	case pageFlatBranches:
+		return aux, u.flatBranchesInNavigation()
 	default:
 		return aux, true
 	}

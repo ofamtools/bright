@@ -101,15 +101,16 @@ type Page struct {
 	diff     filelist.DiffView
 	open     wanted
 
-	kept      map[string]json.RawMessage // by repo: where it was before an update, until its commits are read
-	keptFile  string                     // the same for the file with the cursor, and whether its diff was open
-	keptDiff  bool
-	waiting   bool // for the letter of a dot
-	search    *searchbox.Box
-	note      string
-	w, h      int
-	scrolloff int
-	wake      time.Time
+	kept         map[string]json.RawMessage // by repo: where it was before an update, until its commits are read
+	keptFile     string                     // the same for the file with the cursor, and whether its diff was open
+	keptDiff     bool
+	lastFocusSeq int
+	waiting      bool // for the letter of a dot
+	search       *searchbox.Box
+	note         string
+	w, h         int
+	scrolloff    int
+	wake         time.Time
 }
 
 // wakeEvery is how often the page looks at what is not saved and at who works.
@@ -127,7 +128,7 @@ func (p *Page) rows() []filelist.Row { return filelist.Files(p.files) }
 func (p *Page) reading() bool { return p.files.Source.Name() != p.source }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
-	f := page.Facts{Badge: page.Badge{Text: "⑃ Branches", Color: "blue"}, Search: p.search.Facts(), Extra: map[string]string{}}
+	f := page.Facts{Badge: page.Badge{Text: "⑃ Compare", Color: "blue"}, Search: p.search.Facts(), Extra: map[string]string{}}
 	if p.walk == nil {
 		return f
 	}
@@ -258,6 +259,11 @@ func (p *Page) show(in page.ShowGraph) {
 	} else {
 		p.walk.SetGraph(in.Graph)
 		p.walk.SetOptions(options)
+	}
+	if in.FocusBranch != "" && in.FocusSeq != p.lastFocusSeq {
+		if p.walk.FocusBranch(in.FocusBranch) {
+			p.lastFocusSeq = in.FocusSeq
+		}
 	}
 	p.settle()
 }

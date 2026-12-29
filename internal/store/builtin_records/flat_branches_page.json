@@ -1,0 +1,11 @@
+{
+  "settings": {
+    "ui.flat_branches_page": {
+      "category": "display",
+      "description": "Show the Branches page (flat inspectable list of local and remote branches with Local, Remote, and Both filters) in the list of pages, the page picker, and the page pins. Off: the page is hidden.",
+      "title": "Branches Page",
+      "value": true,
+      "valueType": "bool"
+    }
+  }
+}

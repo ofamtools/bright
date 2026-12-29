@@ -148,6 +148,7 @@ func StatefulStructs() map[string][]string {
 		"internal/app/branches_host.go":              {"branchesHost"},
 		"internal/page/branches/page.go":             {"Page"},
 		"internal/page/branches/tree.go":             {"picture"},
+		"internal/page/flatbranches/branches.go":     {"Page"},
 		"internal/app/background_read.go":            {"backgroundRead"},
 		"internal/app/action_run.go":                 {"actionRun", "windowCalls"},
 		"internal/app/registers.go":                  {"registerState"},

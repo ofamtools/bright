@@ -339,3 +339,29 @@ func TestDeclarativePageDrawLoadedAndCommitClick(t *testing.T) {
 	scr.BeginFrame(pal.Bg)
 	p.Draw(page.Canvas{Screen: scr, Area: render.Rect{W: 120, H: 36}, Palette: pal, Live: true}, snap)
 }
+
+func TestCompareRenameAndFocusBranch(t *testing.T) {
+	p := newPage()
+	snap := stubSnap{now: time.Date(2026, 3, 20, 12, 0, 0, 0, time.UTC)}
+	if got := p.Facts(snap).Badge.Text; got != "⑃ Compare" {
+		t.Fatalf("badge = %q, want %q", got, "⑃ Compare")
+	}
+	p.Do(page.Settle{W: 120, H: 36}, snap)
+	p.Do(page.ShowGraph{
+		RepoID: "repo-1", Repo: "bright", Place: 1, Repos: 1, Folder: "/r",
+		Graph: repo(t, 0), Lines: 8, Comparisons: domain.ParseComparisons(""),
+		FocusBranch: "feat/b", FocusSeq: 1,
+	}, snap)
+	if hash(p.walk) != "b2" {
+		t.Fatalf("FocusBranch(feat/b) landed on %q, want b2", hash(p.walk))
+	}
+	// Remote branch on main line also resolves cleanly.
+	p.Do(page.ShowGraph{
+		RepoID: "repo-1", Repo: "bright", Place: 1, Repos: 1, Folder: "/r",
+		Graph: repo(t, 0), Lines: 8, Comparisons: domain.ParseComparisons(""),
+		FocusBranch: "origin/main", FocusSeq: 2,
+	}, snap)
+	if hash(p.walk) != "m90" {
+		t.Fatalf("FocusBranch(origin/main) landed on %q, want m90", hash(p.walk))
+	}
+}

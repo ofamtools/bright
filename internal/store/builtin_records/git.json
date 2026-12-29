@@ -55,8 +55,8 @@
     },
     "ui.branches_page": {
       "category": "display",
-      "description": "Show the Branches page (the commits of a repo as lines of dots) in the list of pages, the page picker and the page pins. g G opens it. Off: the page is gone.",
-      "title": "Branches Page",
+      "description": "Show the Compare page (the commits of a repo as lines of dots) in the list of pages, the page picker and the page pins. g G opens it. Off: the page is gone.",
+      "title": "Compare Page",
       "value": true,
       "valueType": "bool"
     }

@@ -59,6 +59,7 @@
             "worktrees",
             "repos",
             "branches",
+            "flat_branches",
             "whatsnew",
             "by_pane",
             "topics",

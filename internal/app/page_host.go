@@ -30,6 +30,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/editor"
 	"ofam.dev/mabuchii/internal/page/feed"
 	"ofam.dev/mabuchii/internal/page/files"
+	"ofam.dev/mabuchii/internal/page/flatbranches"
 	"ofam.dev/mabuchii/internal/page/focus"
 	"ofam.dev/mabuchii/internal/page/form"
 	"ofam.dev/mabuchii/internal/page/helpers"
@@ -132,6 +133,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageSystem:       system.Spec(),
 		pageAudio:        audio.Spec(),
 		pageBranches:     branches.Spec(),
+		pageFlatBranches: flatbranches.Spec(),
 		pageLanes:        lanes.Spec(),
 		pageReleases:     releases.Spec(),
 		pageRelease:      onerelease.Spec(),

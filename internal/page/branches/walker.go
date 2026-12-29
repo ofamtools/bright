@@ -371,6 +371,26 @@ func (w *Walker) GoTo(node int) bool {
 	return true
 }
 
+// FocusBranch jumps to a named local or remote branch, expanding folded lines if needed.
+func (w *Walker) FocusBranch(name string) bool {
+	b, ok := w.graph.Branch(name)
+	if !ok {
+		return false
+	}
+	at := w.graph.Find(b.Hash)
+	if at < 0 {
+		return false
+	}
+	if !w.shown(at) && !w.all {
+		w.All()
+	}
+	if !w.shown(at) {
+		return false
+	}
+	w.pins, w.turned, w.chosen = nil, false, none
+	return w.GoTo(at)
+}
+
 // Letter goes to a dot by its letter.
 func (w *Walker) Letter(letter string) {
 	node, ok := w.Letters()[letter]
