@@ -1,4 +1,4 @@
-{"version":"v0.3.194",
+{"version":"v0.3.195",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -460,6 +460,7 @@
 ,{"id":"gh.config_dir","title":"GitHub CLI Config Folder","value":""}
 ,{"id":"gh.cwd","title":"GitHub CLI Working Folder","value":""}
 ,{"id":"gh.host","title":"GitHub CLI Host","value":""}
+,{"id":"git.block_merge_on_idle_shell","title":"Block Merge on Idle Shell","value":false}
 ,{"id":"git.create_projects","title":"Create Projects for Repos","value":true}
 ,{"id":"git.ignore_paths","title":"Ignored Git Folders","value":""}
 ,{"id":"git.main_folder_notice","title":"Ask About a Main Folder That Is Stuck","value":true}
@@ -602,6 +603,7 @@
 ,{"id":"ui.dot_scroll_margin","title":"Dot Stepper Scroll Margin","value":3}
 ,{"id":"ui.dot_style","title":"Dot Strip Style","value":"blocks"}
 ,{"id":"ui.dynamic_verbs","title":"Expose Live Composed Verbs","value":true}
+,{"id":"ui.empty_record_notice","title":"Empty Record Edit Warning","value":true}
 ,{"id":"ui.enter_opens_home","title":"Enter Opens a Record Where You Work on It","value":true}
 ,{"id":"ui.enum_widget","title":"Enum Field Style","value":"radio"}
 ,{"id":"ui.expand_modal_height_pct","title":"Expanded Card Modal Height (%)","value":70}
@@ -611,6 +613,7 @@
 ,{"id":"ui.file_reader","title":"How Files Are Read","value":"rich"}
 ,{"id":"ui.files_modal_default_view","title":"File Picker Modal Default View","value":"commander"}
 ,{"id":"ui.files_page_default_view","title":"Files Page Default View","value":"tree"}
+,{"id":"ui.filter_autofill_create","title":"Auto-Fill Active Filters on Create","value":true}
 ,{"id":"ui.filter_highlight","title":"Highlight Filter Matches","value":true}
 ,{"id":"ui.form_layout","title":"Form Layout","value":"scaffold"}
 ,{"id":"ui.fps_cap","title":"Frame Rate Cap (Hz)","value":60}
@@ -620,6 +623,7 @@
 ,{"id":"ui.input_command_timeout_sec","title":"Time for a Command in a Textbox","value":20}
 ,{"id":"ui.input_prefixes","title":"Sigils (@ / $ #)","value":true}
 ,{"id":"ui.inspector","title":"Show Inspector Drawer","value":true}
+,{"id":"ui.markdown_components","title":"Rich Markdown Components","value":true}
 ,{"id":"ui.markdown_text","title":"Show Texts as Markdown","value":true}
 ,{"id":"ui.modal_filter_mode","title":"Modal Filter Mode","value":"fuzzy"}
 ,{"id":"ui.modal_height_pct","title":"Modal Height (%)","value":60}

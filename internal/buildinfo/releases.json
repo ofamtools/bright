@@ -1,4 +1,11 @@
 [
+{"version":"v0.3.195","since":"v0.3.194",
+"settings":[
+{"what":"new","now":{"id":"git.block_merge_on_idle_shell","title":"Block Merge on Idle Shell","value":false}}
+,{"what":"new","now":{"id":"ui.empty_record_notice","title":"Empty Record Edit Warning","value":true}}
+,{"what":"new","now":{"id":"ui.filter_autofill_create","title":"Auto-Fill Active Filters on Create","value":true}}
+,{"what":"new","now":{"id":"ui.markdown_components","title":"Rich Markdown Components","value":true}}
+]},
 {"version":"v0.3.194","since":"v0.3.193",
 "settings":[
 {"what":"new","now":{"id":"ui.visual_pickers","title":"Visual Field Pickers","value":true}}

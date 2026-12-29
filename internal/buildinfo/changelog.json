@@ -1,5 +1,105 @@
 [
 {
+  "version": "v0.3.195",
+  "date": "2026-12-28",
+  "summary": "Component-based Markdown, empty-record flash, filter auto-fill, single main project, and hardened queue and release recovery",
+  "changes": [
+    {
+      "text": "[[Markdown Components]] render aligned tables, syntax-highlighted code blocks, callouts, checklists, lists, dividers, and per-level headings on Markdown views and Custom Pages (`ui.markdown_components`)",
+      "where": "Custom Pages (`g v`), Files ({page:files}), or any Markdown view",
+      "open": "files",
+      "steps": [
+        {
+          "key": "g v",
+          "does": "opens the Custom Pages picker to view a Markdown page"
+        },
+        {
+          "key": "enter",
+          "does": "renders headings, grid-fitted tables, callouts, checklists, and syntax-highlighted code blocks"
+        }
+      ],
+      "look": "Check Markdown tables, fenced code blocks, callouts, and `* [ ]` checkboxes on Custom Pages or Files ({page:files}).",
+      "expect": "Tables fit the width, code blocks highlight by language, `* [ ]` checkboxes tick cleanly while ignoring `~~~` fences, and turning off `ui.markdown_components` restores the plain Markdown layout.",
+      "setting": "ui.markdown_components",
+      "feature": "Markdown"
+    },
+    {
+      "text": "[[Empty Record Flash & Single Project]] shows a red `Editing an empty record` banner on blank tasks and checklists (`ui.empty_record_notice`), skips `s` and `t d` on blank rows, and makes `@` project assignment single-select on tasks and checklist items",
+      "where": "Tasks ({page:tasks}) or Checklists ({page:checklists})",
+      "open": "tasks",
+      "steps": [
+        {
+          "does": "focus a blank task or spacer row"
+        },
+        {
+          "key": "@",
+          "does": "opens the single-select `Project for ...` picker with the red `Editing an empty record` banner (also shown on `#`, `S`, `P`, and `e`)"
+        },
+        {
+          "key": "esc",
+          "does": "closes the picker"
+        },
+        {
+          "key": "s",
+          "does": "skips status cycling on a blank row and flashes a warning (`t d` skips Today too)"
+        }
+      ],
+      "expect": "Blank rows warn before categorizing, `@` assigns one main project on tasks and checklist items (startup normalization favors `bright`, then `video ideas`), and turning off `ui.empty_record_notice` restores silent editing.",
+      "setting": "ui.empty_record_notice",
+      "feature": "Tasks & Forms"
+    },
+    {
+      "text": "[[Filter Auto-Fill]] pre-fills active project, tag, scope, Today, and Data filters when creating records and marks pre-set fields `✦ pre-set` (`ui.filter_autofill_create`)",
+      "where": "Tasks ({page:tasks}), Checklists ({page:checklists}), or Data ({page:data}) with a filter or scope active",
+      "open": "tasks",
+      "steps": [
+        {
+          "does": "turn on a project, tag, Today, or Data filter"
+        },
+        {
+          "key": "n",
+          "does": "opens the create form with an amber `Pre-set from active filter` banner and `✦ pre-set` fields"
+        },
+        {
+          "key": "enter",
+          "does": "saves the record with those criteria so it stays visible (clearing a pre-set project saves it in no project)"
+        }
+      ],
+      "expect": "New records stay visible under your active filter; turning off `ui.filter_autofill_create` leaves create forms blank.",
+      "setting": "ui.filter_autofill_create",
+      "feature": "Filter Auto-Fill"
+    },
+    {
+      "text": "[[Queue Retry & Idle-Shell Merge]] lets `n` retry a single waiting entry, shows failed batch runs with failure tags and full output tail, keeps batch clashes off retry counts, and lets idle shell panes warn instead of blocking `branch.bring_in` (`git.block_merge_on_idle_shell`)",
+      "where": "Queues ({page:queues}) on a waiting entry, or Branches ({page:branches}) when bringing in a branch",
+      "open": "queues",
+      "steps": [
+        {
+          "key": "enter",
+          "does": "opens a waiting entry with its failure tag (`[disk]`, `[timeout]`, `[network]`, `[clash]`, `[daemon]`, `[test]`), stale mark (`>2d`), and failed-step output tail"
+        },
+        {
+          "key": "n",
+          "does": "retries only that entry in the queue when no open prep decision waits for your answer"
+        }
+      ],
+      "look": "Also bring in a branch whose worktree has an idle shell prompt open, or toggle `git.block_merge_on_idle_shell` on Config ({page:config}).",
+      "expect": "Batch clashes no longer burn retries, `See the failed run` opens the failed batch run, idle shells warn and allow merges while active commands still block, and turning on `git.block_merge_on_idle_shell` blocks idle shells too.",
+      "setting": "git.block_merge_on_idle_shell",
+      "feature": "Queues"
+    },
+    {
+      "text": "[[Hardened Release Gate]] stops a release cleanly on low disk without blaming a branch, confirms whole-test flakes before failing, and bisects breaking commits in one reusable worktree",
+      "where": "Queues ({page:queues}) and Pipelines ({page:pipelines})",
+      "open": "queues",
+      "look": "Watch release runs on Queues ({page:queues}) when several branches go out together or a test flakes.",
+      "expect": "Low disk ends the run without putting branches back, transient test flakes are re-checked before blaming a branch, and breaking-branch search reuses a single worktree.",
+      "feature": "Release Gate"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.194",
   "date": "2026-12-28",
   "summary": "Visual pickers for themes (2-pane live preview), colors (TrueColor swatch grid), and icons (categorized glyph table)",
