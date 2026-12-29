@@ -1,5 +1,77 @@
 [
 {
+  "version": "v0.3.230",
+  "date": "2026-12-29",
+  "summary": "Web-style Provider Usage dashboard & auto-cache, Key Boxes card grid, 48 page minor modes, shared answers in both turns, 125% TUI CPU fix, and faster release pipeline",
+  "changes": [
+    {
+      "text": "[[Provider Usage Web Dashboard & Auto-Cache]] replaces the zero-filled Provider Usage table with a web-style card grid, visual quota bars, persistent scrollable inspector, crisp status messages, and automatic 5-minute daemon background caching (`ui.usage_dashboard_page`, `usage.refresh_interval_minutes`)",
+      "feature": "Usage",
+      "where": "Usage page (`{page:usage}`), or opening Provider Usage from Data/Nav",
+      "steps": [
+        {
+          "keys": "r",
+          "does": "refreshes the focused provider usage card (R refreshes all providers)"
+        },
+        {
+          "keys": "h j k l",
+          "does": "navigates across provider cards with live inspector details on the right/bottom"
+        },
+        {
+          "keys": "n e d",
+          "does": "creates, edits, or archives provider usage records directly"
+        }
+      ],
+      "expect": "Provider Usage opens a multi-column bordered card grid with cached tokens, quota progress bars, reset countdowns, and full unclipped inspector details that auto-refresh in the background."
+    },
+    {
+      "text": "[[Binding Sandbox Key Boxes Card Grid]] rebuilds Key Boxes in `g ;` into a responsive 5-column bordered card grid of interactive wrapped keycap pills with clickable top tabs, filter chips, live `/` search, and 2D navigation (`ui.sandbox_keybox_grid`)",
+      "feature": "Bindings",
+      "where": "Binding Sandbox (`g ;`) -> Key Boxes tab",
+      "steps": [
+        {
+          "keys": "g ;",
+          "does": "opens Binding Sandbox with clickable Capture, Key Boxes, Actions, Base Bindings, and Minor Modes tabs"
+        },
+        {
+          "keys": "h j k l",
+          "does": "moves between keycap pills and cards (`{` / `}` jumps card-to-card; enter or b binds the exact key)"
+        }
+      ],
+      "expect": "Key Boxes displays a multi-column bordered box grid matching the web mockup with clickable filter chips and 1-key bind/unbind/reset."
+    },
+    {
+      "text": "[[48 Page Minor Modes & Safe Motion Keys]] migrates single-page bindings into `minor.page.<id>` modes inspectable in `g ;` and enforces that motion keys never switch major mode",
+      "feature": "Bindings",
+      "where": "Binding Sandbox (`g ;`) -> Minor Modes and all pages",
+      "look": "Open `g ;` -> Minor Modes to inspect and rebind per-page minor mode bindings cleanly without polluting global normal mode.",
+      "expect": "Single-page bindings live under their own `minor.page.<id>` mode and motion keys stay strictly inside normal/minor mode."
+    },
+    {
+      "text": "[[Show Shared Answer on Both Turns]] displays the full answer on both turns when two queued messages are answered together instead of 'no answer recorded' (`turns.show_shared_answer`)",
+      "feature": "By Pane",
+      "where": "By pane (`{page:by_pane}`) Conversation and Feed (`{page:feed}`)",
+      "look": "Inspect consecutive queued user turns in By pane Conversation — both turns now display the answer instead of pointing you to the other turn.",
+      "expect": "Queued messages answered together show the full response on both turns by default (opt out via `turns.show_shared_answer=false`)."
+    },
+    {
+      "text": "[[TUI Artifacts Cache Fix]] memoizes `artifactsForPaneOrTask` per cache epoch so the Agents page stops rescanning 14k+ documents every frame",
+      "feature": "Performance",
+      "where": "Agents page (`{page:agents}`) and artifact sidebars",
+      "look": "Stay on Agents with many documents in the store — TUI CPU stays low instead of pegging 125%+.",
+      "expect": "Eliminates the per-frame document scan hotspot on Agents."
+    },
+    {
+      "text": "[[Release Pipeline Simplification & Fast Local Test Gate]] simplifies the release pipeline from 47 to 26 steps with Speedups A/B/C and narrows local `internal/app` & `internal/dispatch` release tests to changed `*_test.go` files only (full suite runs on GitHub Actions)",
+      "feature": "Releases",
+      "where": "Pipelines (`{page:pipelines}`) and Queues (`{page:queues}`)",
+      "look": "Subsequent releases run in seconds locally instead of blocking 10 minutes on the full `internal/app` monolith.",
+      "expect": "Automatic releases stay fast locally while GitHub Actions runs full test gates after push."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.229",
   "date": "2026-12-29",
   "summary": "Release timing history page, unified 5-mode and facet filtering with clickable pills, and automatic daemon post-update hooks & pipelines.json sync",
