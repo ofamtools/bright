@@ -60,6 +60,25 @@ type helpBindingItem struct {
 	scope   keymap.Scope
 }
 
+// factsWithoutOverlay returns facts as they are in normal mode once the overlay is closed.
+// The minor modes are asked for again, because some (all of minor.page.*) are off under an
+// overlay. The modes that facts already has stay: a page can add its own.
+func (a *App) factsWithoutOverlay(facts domain.Facts) domain.Facts {
+	facts.OverlayOpen = false
+	facts.OverlayKind = ""
+	if facts.MajorMode == "" || facts.MajorMode == "picker" || facts.MajorMode == "insert" {
+		facts.MajorMode = "normal"
+	}
+	had := facts.MinorModes
+	place := facts
+	if place.Page == sideTabsPage { // the list has only its own mode, as in baseFacts
+		place.HasFocus, place.FocusedKind, place.FocusedID, place.FocusedProps = false, "", "", nil
+	}
+	facts.MinorModes = a.ui.minorModesForFacts(place)
+	facts.AddMinorModes(had...)
+	return facts
+}
+
 // liveActionKeys resolves the actual configured key for every action ID from the live keymap
 // (respecting user overrides, custom bindings, and disabled/cleared bindings — never falling back
 // to stale static DefaultKey when a binding has been removed or disabled).
@@ -86,13 +105,7 @@ func (a *App) liveActionKeys(evalFacts domain.Facts) map[string]string {
 		}
 	}
 
-	activeFacts := evalFacts
-	activeFacts.OverlayOpen = false
-	activeFacts.OverlayKind = ""
-	if activeFacts.MajorMode == "insert" || activeFacts.MajorMode == "picker" || activeFacts.MajorMode == "" {
-		activeFacts.MajorMode = "normal"
-	}
-	record(a.keymap.ActiveBindings(activeFacts))
+	record(a.keymap.ActiveBindings(a.factsWithoutOverlay(evalFacts)))
 	record(a.keymap.AllBindings())
 	return keys
 }
@@ -171,8 +184,10 @@ func (a *App) overlayActionsList(facts domain.Facts) []catalog.ActionSpec {
 }
 
 // activePageHelpBindings converts the current page's live page.Keys into Binding rows
-// so `?` Help shows page-local keys right under THIS PAGE.
-func (a *App) activePageHelpBindings(pageName string) []keymap.Binding {
+// so `?` Help shows page-local keys right under THIS PAGE. facts are those of the page
+// without the overlay: the guards of minor.page.* overrides are judged against them.
+func (a *App) activePageHelpBindings(facts domain.Facts) []keymap.Binding {
+	pageName := facts.Page
 	f, ok := a.hostedFacts()
 	if !ok {
 		return nil
@@ -182,7 +197,7 @@ func (a *App) activePageHelpBindings(pageName string) []keymap.Binding {
 	keys := a.hosted.activeKeys(pageID(pageName), "normal", guards)
 	var out []keymap.Binding
 	for _, k := range keys {
-		if a.pageMinorOverride(pageID(pageName), k.Name) != pageMinorNone {
+		if a.pageMinorOverride(pageID(pageName), k.Name, func() domain.Facts { return facts }) != pageMinorNone {
 			continue
 		}
 		action, label := describePageKey(k)
@@ -224,16 +239,11 @@ func describePageKey(k page.Key) (action, label string) {
 // helpEntries returns every binding for the `?` Help overlay ordered by ContextChain:
 // THIS NOUN -> THIS PAGE (keymap page bindings + page-local keys) -> GLOBAL -> OTHER (other modes).
 func (a *App) helpEntries(facts domain.Facts) []helpBindingItem {
-	baseFacts := facts
-	baseFacts.OverlayOpen = false
-	baseFacts.OverlayKind = ""
-	if baseFacts.MajorMode == "" || baseFacts.MajorMode == "picker" || baseFacts.MajorMode == "insert" {
-		baseFacts.MajorMode = "normal"
-	}
+	baseFacts := a.factsWithoutOverlay(facts)
 
 	var nounRows, pageRows, globalRows, otherRows []helpBindingItem
 	seenPageKey := map[string]bool{}
-	pageKeys := a.activePageHelpBindings(baseFacts.Page)
+	pageKeys := a.activePageHelpBindings(baseFacts)
 	pageTaken := map[string]bool{}
 	for _, pb := range pageKeys {
 		if !a.keymap.HasCustomMatch(pb.Key, baseFacts) {

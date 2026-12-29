@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -91,6 +92,17 @@ func TestAnOldDatabaseKeepsWhatIsInIt(t *testing.T) {
 	for _, v := range catalog.BuiltinViews() {
 		builtin[v.ID] = v.Mark()
 	}
+	pageKeys := map[string]catalog.DefaultBinding{}
+	for _, b := range catalog.BuiltinBindings() {
+		if strings.HasPrefix(b.Mode, "minor.page.") {
+			pageKeys[b.ID] = b
+		}
+	}
+	for _, spec := range catalog.BuiltinActions() {
+		if b, ok := spec.Binding(); ok && strings.HasPrefix(b.Mode, "minor.page.") {
+			pageKeys[b.ID] = b
+		}
+	}
 	for start := 1; start <= 2; start++ {
 		s = startBright(t, path)
 		after := allRecords(t, s)
@@ -146,6 +158,19 @@ func TestAnOldDatabaseKeepsWhatIsInIt(t *testing.T) {
 			}
 			// What the model is told about a turn is new too, where nobody wrote another text.
 			if ref.ID == "prompt-summary-turn" && old.StringProp("body") == turnPromptTextOld && now.StringProp("body") == turnPromptText {
+				continue
+			}
+			// A built-in key of one page went from normal into the mode of that page. Only its mode and
+			// its rank may differ, and only by what this version ships.
+			if b, ok := pageKeys[ref.ID]; ok && there && ref.Kind == "binding" && old.BoolProp("builtin") && old.StringProp("mode") == "normal" {
+				want := maps.Clone(old.Props)
+				want["mode"] = b.Mode
+				if now.IntProp("priority") == b.Priority {
+					want["priority"] = now.Props["priority"]
+				}
+				if !reflect.DeepEqual(want, now.Props) {
+					t.Errorf("start %d: %s has %v, want %v", start, ref, now.Props, want)
+				}
 				continue
 			}
 			if !there || !reflect.DeepEqual(old.Props, now.Props) || !old.UpdatedAt.Equal(now.UpdatedAt) {

@@ -146,7 +146,7 @@ func TestPageMinorModeOverridesAndDisablesHostedPageKeys(t *testing.T) {
 		t.Fatalf("upsert disable: %v", err)
 	}
 	a.reloadCache()
-	if got := a.pageMinorOverride(pageByPane, "f"); got != pageMinorDisabled {
+	if got := a.pageMinorOverride(pageByPane, "f", a.baseFacts); got != pageMinorDisabled {
 		t.Fatalf("pageMinorOverride(by_pane, f) = %v, want pageMinorDisabled", got)
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "f", Rune: 'f'})
@@ -155,10 +155,58 @@ func TestPageMinorModeOverridesAndDisablesHostedPageKeys(t *testing.T) {
 		t.Fatalf("disabled minor.page.by_pane key `f` still fired Spec().Keys: before=%v after=%v", beforeFacts.Extra, afterFacts.Extra)
 	}
 	// Disabled Spec().Keys entry must also be omitted from `?` Help THIS PAGE.
-	for _, b := range a.activePageHelpBindings("by_pane") {
+	for _, b := range a.activePageHelpBindings(a.currentFacts()) {
 		if b.Key == "f" {
 			t.Errorf("disabled page key `f` should not appear in activePageHelpBindings")
 		}
+	}
+}
+
+// With `?` Help or `;` Actions open, the page's own minor mode is off in the facts. Both must
+// still name the keys of the page below, custom ones and guarded ones included.
+func TestCustomPageMinorBindingsShowInHelpAndActions(t *testing.T) {
+	ctx := context.Background()
+	a, st, _ := newFeedTestRig(t)
+	a.ui.page = pageByPane
+	for key, props := range map[string]map[string]any{
+		"o":      {"action": "ui.help.open"}, // overrides a key of Spec().Keys
+		"f":      {"action": "record.edit", "when": "!overlayOpen && majorMode==normal"},
+		"ctrl+9": {"action": "feed.expand_all"}, // the page has no such key
+	} {
+		props["key"], props["mode"], props["label"] = key, "minor.page.by_pane", "custom "+key
+		props["enabled"], props["builtin"], props["priority"] = true, false, 100
+		if _, err := st.Upsert(ctx, "binding", "sandbox.minor.page.by_pane."+key, props); err != nil {
+			t.Fatalf("upsert %s: %v", key, err)
+		}
+	}
+	a.reloadCache()
+
+	a.HandleKeyForTest(keymap.Key{Name: "?", Rune: '?'})
+	facts := a.currentFacts()
+	if a.ui.currentOverlay() != overlayHelp || !facts.OverlayOpen {
+		t.Fatalf("Help is not open: overlay=%q", a.ui.currentOverlay())
+	}
+	want := map[string]string{"o": "ui.help.open", "f": "record.edit", "ctrl+9": "feed.expand_all"}
+	got := map[string][]string{}
+	for _, e := range a.helpEntries(facts) {
+		if e.scope == keymap.ScopePage && want[e.binding.Key] != "" {
+			got[e.binding.Key] = append(got[e.binding.Key], e.binding.Action)
+		}
+	}
+	for key, action := range want {
+		if !slices.Equal(got[key], []string{action}) {
+			t.Errorf("THIS PAGE of Help has %v on %q, want only %s", got[key], key, action)
+		}
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+
+	a.HandleKeyForTest(keymap.Key{Name: ";", Rune: ';'})
+	facts = a.currentFacts()
+	if a.ui.currentOverlay() != overlayActions || !facts.OverlayOpen {
+		t.Fatalf("Actions is not open: overlay=%q", a.ui.currentOverlay())
+	}
+	if key := a.liveActionKeys(facts)["feed.expand_all"]; key != "ctrl+9" {
+		t.Errorf("Actions names %q for feed.expand_all, want the page's custom ctrl+9", key)
 	}
 }
 

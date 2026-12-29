@@ -20,7 +20,8 @@ const (
 // `binding` record in `minor.page.<id>` matching keyName in normal mode.
 // Used by pageKey and help projection so user overrides and disables in `minor.page.<id>`
 // take precedence over hardcoded hosted Spec().Keys (including KeysFirst: true pages).
-func (a *App) pageMinorOverride(id pageID, keyName string) pageMinorState {
+// `when` guards are judged against factsNow, which is only called when a record has one.
+func (a *App) pageMinorOverride(id pageID, keyName string, factsNow func() domain.Facts) pageMinorState {
 	if id == "" || keyName == "" || !a.ui.settingBool(store.PageMinorModesSetting, true) {
 		return pageMinorNone
 	}
@@ -50,7 +51,7 @@ func (a *App) pageMinorOverride(id pageID, keyName string) pageMinorState {
 		}
 		if when := strings.TrimSpace(rec.StringProp("when")); when != "" {
 			if !factsLoaded {
-				facts = a.baseFacts()
+				facts = factsNow()
 				factsLoaded = true
 			}
 			if !keymap.EvalWhen(when, facts) {
