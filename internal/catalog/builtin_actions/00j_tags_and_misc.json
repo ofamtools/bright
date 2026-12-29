@@ -1147,6 +1147,25 @@
       "defaultKey": "alt+r",
       "shortLabel": "recent actions",
       "surface": "window"
+    },
+    {
+      "id": "history.mark",
+      "noun": "history",
+      "verb": "mark",
+      "title": "Mark moment in action history",
+      "description": "Drop a highlighted marker entry in action history with the active page, mode, focused record, and preceding action so you can easily find moments you didn't like later.",
+      "tier": "atomic",
+      "mode": "global",
+      "defaultKey": "alt+k",
+      "shortLabel": "mark action",
+      "surface": "window_or_backend",
+      "params": [
+        {
+          "name": "note",
+          "type": "string",
+          "description": "Optional short note describing what happened or why you marked this moment"
+        }
+      ]
     }
   ]
 }

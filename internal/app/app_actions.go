@@ -857,6 +857,7 @@ func (a *App) history() recent.Actions {
 		Open: a.openPicker, Status: a.ui.setStatus, Local: a.doInWindow, Run: a.runActionWithSurface,
 		TitleOf: func(id string) string { sp, _ := a.actionSpec(id); return sp.Title },
 		PaneID:  a.ui.attachedPane, ProjectID: a.ui.activeProjectID, Focused: a.focusedRecord,
+		Page: func() string { return string(a.ui.currentPage()) }, Mode: a.inputMode,
 	})
 }
 

@@ -15,8 +15,10 @@ import (
 	"time"
 	"unicode"
 
+	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/declarative"
+	"bright/internal/page/sandbox/audit"
 	"bright/internal/tui/presenter"
 	"bright/internal/tui/value"
 )
@@ -67,13 +69,19 @@ type bindingMatch struct {
 	Exact    bool
 }
 
-// Page holds all private state for the Binding Sandbox page.
+// Page holds all private state for the Binding Sandbox & Auditor page.
 type Page struct {
 	host       *declarative.Host
 	capturing  bool
 	escPending bool
 	history    []historyEntry
 	nextSeq    int
+	view       int // 0=Capture/History, 1=Key Boxes, 2=Actions
+	groupIdx   int // active Prefix/Keyspace group in Key Boxes view
+	filter     int // 0=All, 1=Available/Unbound, 2=Used/Bound, 3=Issues
+	simPageIdx int
+	simNounIdx int
+	simModeIdx int
 }
 
 // New constructs a Binding Sandbox page starting in live Capture mode.
@@ -109,13 +117,16 @@ func Spec() page.Spec {
 }
 
 func keys() []page.Key {
-	return []page.Key{
-		{Name: "i", Mode: "normal", When: "!capturing", EndsCount: true, Intent: page.Command{Name: "capture_start"}},
-		{Name: "c", Mode: "normal", When: "!capturing", EndsCount: true, Intent: page.Command{Name: "capture_start"}},
-		{Name: "enter", Mode: "normal", When: "!capturing", EndsCount: true, Intent: page.Command{Name: "bind"}},
-		{Name: "x", Mode: "normal", When: "!capturing", EndsCount: true, Intent: page.Command{Name: "clear"}},
-		{Name: "C", Mode: "normal", When: "!capturing", EndsCount: true, Intent: page.Command{Name: "clear"}},
+	var out []page.Key
+	for _, k := range []struct{ name, cmd string }{
+		{"i", "capture_start"}, {"c", "capture_start"}, {"enter", "bind"}, {"x", "clear"}, {"C", "clear"},
+		{"tab", "view_next"}, {"backtab", "view_prev"}, {"l", "group_next"}, {"h", "group_prev"},
+		{"]", "group_next"}, {"[", "group_prev"}, {"f", "filter_cycle"},
+		{"p", "sim_page"}, {"n", "sim_noun"}, {"m", "sim_mode"}, {"u", "unset_toggle"},
+	} {
+		out = append(out, page.Key{Name: k.name, Mode: "normal", When: "!capturing", EndsCount: true, Intent: page.Command{Name: k.cmd}})
 	}
+	return out
 }
 
 // RecordKey creates an intent that feeds a decoded terminal KeyEvent (including
@@ -206,22 +217,54 @@ func (p *Page) handleCommand(cmd page.Command, s page.Snapshot) []page.Effect {
 	case "capture_start":
 		p.capturing = true
 		p.escPending = false
+		p.view = 0
 		return []page.Effect{page.Status{Text: "Capture mode · press ANY key to inspect · esc esc (or ctrl+g) to browse"}}
 	case "capture_stop":
 		p.capturing = false
 		p.escPending = false
-		return []page.Effect{page.Status{Text: "Browse mode · j/k/gg/G navigate · enter bind · i/c capture"}}
+		return []page.Effect{page.Status{Text: "Browse mode · tab switch view (Capture/Boxes/Actions) · enter bind · u unset · p/n/m simulate"}}
 	case "clear":
 		p.history = nil
 		p.escPending = false
 		p.host.Reset()
 		return []page.Effect{page.Status{Text: "Cleared keypress history"}}
 	case "bind":
-		return p.bindSelected()
+		return p.bindSelected(s)
 	case "open":
 		if !p.capturing {
-			return p.bindSelected()
+			return p.bindSelected(s)
 		}
+	case "view_next", "view_prev":
+		p.view = (p.view + stepDelta(cmd.Name, "view_prev") + 3) % 3
+		p.host.Reset()
+		return []page.Effect{page.Status{Text: "Sandbox view -> " + []string{"Capture / History", "Key Boxes (Colorful=Available)", "Action View"}[p.view]}}
+	case "group_next", "group_prev":
+		if p.view != 1 {
+			return nil
+		}
+		groups := audit.BuildGroups(audit.LoadBindings(s), p.simContext())
+		if len(groups) == 0 {
+			return nil
+		}
+		p.groupIdx = (p.groupIdx + stepDelta(cmd.Name, "group_prev") + len(groups)) % len(groups)
+		p.host.Reset()
+		g := groups[p.groupIdx]
+		return []page.Effect{page.Status{Text: fmt.Sprintf("%s · %d available / %d used", g.Label, g.Free, g.Used)}}
+	case "filter_cycle":
+		p.filter = (p.filter + 1) % 4
+		p.host.Reset()
+		return []page.Effect{page.Status{Text: "Filter -> " + []string{"All", "Available / Unbound", "Used / Bound", "Clashes / Warns"}[p.filter]}}
+	case "sim_page":
+		p.simPageIdx = (p.simPageIdx + 1) % len(audit.SimPages)
+		return []page.Effect{page.Status{Text: "Simulate page -> " + cmp.Or(audit.SimPages[p.simPageIdx], "all")}}
+	case "sim_noun":
+		p.simNounIdx = (p.simNounIdx + 1) % len(audit.SimNouns)
+		return []page.Effect{page.Status{Text: "Simulate noun -> " + cmp.Or(audit.SimNouns[p.simNounIdx], "any")}}
+	case "sim_mode":
+		p.simModeIdx = (p.simModeIdx + 1) % len(audit.SimModes)
+		return []page.Effect{page.Status{Text: "Simulate mode -> " + cmp.Or(audit.SimModes[p.simModeIdx], "all")}}
+	case "unset_toggle":
+		return p.unsetSelected(s)
 	case "record_key":
 		var ev KeyEvent
 		if err := json.Unmarshal([]byte(cmd.Arg), &ev); err != nil {
@@ -282,17 +325,97 @@ func (p *Page) recordEvent(ev KeyEvent, s page.Snapshot) []page.Effect {
 	return []page.Effect{page.Status{Text: fmt.Sprintf("Captured %s · esc esc or ctrl+g to browse", ev.Name)}}
 }
 
-func (p *Page) bindSelected() []page.Effect {
-	ev, ok := p.selectedEvent()
-	if !ok {
-		return []page.Effect{page.Status{Text: "No captured key selected · press i or c to capture", IsErr: true}}
+func stepDelta(name, back string) int {
+	if name == back {
+		return -1
+	}
+	return 1
+}
+
+func (p *Page) simContext() audit.SimContext {
+	return audit.SimContext{
+		Page: audit.SimPages[p.simPageIdx%len(audit.SimPages)],
+		Noun: audit.SimNouns[p.simNounIdx%len(audit.SimNouns)],
+		Mode: audit.SimModes[p.simModeIdx%len(audit.SimModes)],
+	}
+}
+
+func (p *Page) simLabel() string { return p.simContext().Label() }
+
+func (p *Page) bindSelected(s page.Snapshot) []page.Effect {
+	switch p.view {
+	case 1:
+		if sl, ok := p.selectedSlot(s); ok {
+			return []page.Effect{page.Bound{Action: BindAction, Args: map[string]any{"key": sl.Key}}}
+		}
+		return []page.Effect{page.Status{Text: "No slot selected", IsErr: true}}
+	case 2:
+		if act, ok := p.selectedAction(s); ok {
+			return []page.Effect{page.Bound{Action: BindAction, Args: map[string]any{"action": act.ID, "mode": act.Mode}}}
+		}
+		return []page.Effect{page.Status{Text: "No action selected", IsErr: true}}
+	default:
+		ev, ok := p.selectedEvent()
+		if !ok {
+			return []page.Effect{page.Status{Text: "No captured key selected · press i or c to capture", IsErr: true}}
+		}
+		return []page.Effect{page.Bound{Action: BindAction, Args: map[string]any{"key": ev.Name}}}
+	}
+}
+
+func (p *Page) unsetSelected(s page.Snapshot) []page.Effect {
+	var targetID, targetKey, targetAction string
+	enabled := true
+	switch p.view {
+	case 1:
+		if sl, ok := p.selectedSlot(s); ok && len(sl.Matches) > 0 {
+			b := sl.Matches[0]
+			targetID, targetKey, targetAction, enabled = b.ID, b.Key, b.Action, b.Enabled
+		}
+	case 2:
+		if act, ok := p.selectedAction(s); ok && len(act.BindingIDs) > 0 {
+			targetID, targetKey, targetAction = act.BindingIDs[0], strings.Join(act.Keys, ","), act.ID
+		}
+	default:
+		if ev, ok := p.selectedEvent(); ok {
+			if ms := matchingBindings(s, ev.Name); len(ms) > 0 {
+				targetID, targetKey, targetAction, enabled = ms[0].ID, ms[0].Key, ms[0].Action, ms[0].Enabled
+			}
+		}
+	}
+	if targetID == "" {
+		return []page.Effect{page.Status{Text: "Slot is already unbound"}}
+	}
+	next, verb := !enabled, "Unset"
+	if next {
+		verb = "Re-enabled"
 	}
 	return []page.Effect{
-		page.Bound{
-			Action: BindAction,
-			Args:   map[string]any{"key": ev.Name},
-		},
+		page.Patch{Ref: domain.Ref{Kind: "binding", ID: targetID}, Props: map[string]any{"enabled": next}, Status: true, Action: "binding.toggle"},
+		page.Status{Text: fmt.Sprintf("%s %s (%s)", verb, targetKey, targetAction)},
 	}
+}
+
+func (p *Page) selectedSlot(s page.Snapshot) (audit.Slot, bool) {
+	_, slots := audit.FilterSlots(s, p.simContext(), p.groupIdx, p.filter)
+	if len(slots) == 0 {
+		return audit.Slot{}, false
+	}
+	if i, ok := p.host.Current(); ok && i >= 0 && i < len(slots) {
+		return slots[i], true
+	}
+	return slots[0], true
+}
+
+func (p *Page) selectedAction(s page.Snapshot) (audit.ActionRow, bool) {
+	rows := audit.FilterActions(s, p.filter)
+	if len(rows) == 0 {
+		return audit.ActionRow{}, false
+	}
+	if i, ok := p.host.Current(); ok && i >= 0 && i < len(rows) {
+		return rows[i], true
+	}
+	return rows[0], true
 }
 
 func (p *Page) selectedEntry() (historyEntry, bool) {
@@ -314,6 +437,12 @@ func (p *Page) selectedEvent() (KeyEvent, bool) {
 }
 
 func (p *Page) read(s page.Snapshot) declarative.Reading {
+	if !p.capturing && p.view == 1 {
+		return p.readBoxes(s)
+	}
+	if !p.capturing && p.view == 2 {
+		return p.readActions(s)
+	}
 	bindCache := map[string][]bindingMatch{}
 	getMatches := func(name string) []bindingMatch {
 		if m, ok := bindCache[name]; ok {
@@ -345,16 +474,67 @@ func (p *Page) read(s page.Snapshot) declarative.Reading {
 	}
 	return declarative.Reading{
 		Lines:  lines,
-		Values: func() []value.Field { return p.values(getMatches) },
+		Values: func() []value.Field { return p.values(s, getMatches) },
 	}
 }
 
-func (p *Page) values(getMatches func(string) []bindingMatch) []value.Field {
+func (p *Page) readBoxes(s page.Snapshot) declarative.Reading {
+	g, slots := audit.FilterSlots(s, p.simContext(), p.groupIdx, p.filter)
+	lines := make([]declarative.Line, len(slots))
+	for i, sl := range slots {
+		lines[i] = declarative.Line{Key: "slot:" + sl.Key, Values: func() []value.Field { return audit.SlotLineValues(sl) }}
+	}
+	return declarative.Reading{
+		Lines: lines,
+		Values: func() []value.Field {
+			out := audit.BoxHeaderValues(g, p.simLabel())
+			sl, ok := p.selectedSlot(s)
+			if !ok {
+				return out
+			}
+			ev := audit.Simulate(audit.LoadBindings(s), sl.Key, p.simContext())
+			out = append(out,
+				declarative.Text("inspKey", sl.Key), declarative.Flag("hasTs", false),
+				declarative.Toned("inspRaw", ev.StatusText, audit.EvalTone(ev)),
+				declarative.Toned("inspDetails", fmt.Sprintf("Context %s · enter set/rebind · u unset/toggle", cmp.Or(p.simLabel(), "all")), "dim"),
+			)
+			for i := 0; i < len(sl.Matches) && i < 5; i++ {
+				m := sl.Matches[i]
+				out = append(out, declarative.Flag(fmt.Sprintf("hasB%d", i), true),
+					bindingLineWords(fmt.Sprintf("bind%d", i), bindingMatch{ID: m.ID, Key: m.Key, Mode: m.Mode, Action: m.Action, When: m.When, Enabled: m.Enabled, Exact: true}))
+			}
+			if len(sl.Matches) == 0 {
+				out = append(out, declarative.Flag("hasB0", true), declarative.Toned("bind0", "✦ AVAILABLE slot — press Enter to bind an action here", "emerald"))
+			}
+			return out
+		},
+	}
+}
+
+func (p *Page) readActions(s page.Snapshot) declarative.Reading {
+	rows := audit.FilterActions(s, p.filter)
+	lines := make([]declarative.Line, len(rows))
+	for i, r := range rows {
+		lines[i] = declarative.Line{Key: "act:" + r.ID, Values: func() []value.Field { return audit.ActionLineValues(r) }}
+	}
+	return declarative.Reading{
+		Lines: lines,
+		Values: func() []value.Field {
+			act, ok := p.selectedAction(s)
+			return audit.ActionHeaderValues(len(rows), act, ok)
+		},
+	}
+}
+
+func (p *Page) values(s page.Snapshot, getMatches func(string) []bindingMatch) []value.Field {
 	w, h := p.host.Size()
 	contentW := max(20, w-6)
 
 	modeBadge := " ◆ BROWSE "
-	hint := "j/k/gg/G navigate · enter bind · i/c capture · x clear"
+	hint := "tab Boxes/Actions · enter bind · u unset · p/n/m sim · i capture"
+	if sim := p.simLabel(); sim != "" {
+		modeBadge = " ◆ BROWSE · " + sim + " "
+	}
 	if p.capturing {
 		hint = "Press ANY key to inspect · esc esc or ctrl+g to browse"
 		if p.escPending {
@@ -405,7 +585,7 @@ func (p *Page) values(getMatches func(string) []bindingMatch) []value.Field {
 		declarative.Text("inspTs", ts),
 		declarative.Flag("hasTs", hasTs),
 		inspRawWords(ev),
-		inspDetailWords(ev),
+		p.inspDetailWithSim(ev, s),
 	)
 
 	matches := getMatches(ev.Name)
@@ -458,6 +638,17 @@ func inspRawWords(ev KeyEvent) value.Field {
 		)
 	}
 	return declarative.Words("inspRaw", words...)
+}
+
+func (p *Page) inspDetailWithSim(ev KeyEvent, s page.Snapshot) value.Field {
+	if sim := p.simLabel(); sim != "" {
+		res := audit.Simulate(audit.LoadBindings(s), ev.Name, p.simContext())
+		return declarative.Words("inspDetails",
+			declarative.Word{Text: sim + " would run: ", Tone: "muted", Cut: true},
+			declarative.Word{Text: res.StatusText, Tone: audit.EvalTone(res), Bold: true},
+		)
+	}
+	return inspDetailWords(ev)
 }
 
 func inspDetailWords(ev KeyEvent) value.Field {

@@ -68,6 +68,20 @@ func (a *App) handleSandboxAction(actionID string, args map[string]any) (dispatc
 				Data:    rec,
 			}, true, nil
 		}
+		if key == "" && action != "" {
+			chosenMode := cmp.Or(mode, "normal")
+			a.openInputDialog(
+				fmt.Sprintf("Bind %s (%s)", action, chosenMode),
+				"Type key or chord (e.g. ctrl+w s, g K, alt+j) · enter saves",
+				"",
+				func(val string) {
+					if k := strings.TrimSpace(val); k != "" {
+						_, _ = a.upsertSandboxBinding(k, chosenMode, action)
+					}
+				},
+			)
+			return dispatch.Result{Message: "Enter key to bind " + action}, true, nil
+		}
 		a.openSandboxBindFlow(key)
 		return dispatch.Result{Message: "Select mode & action for " + key}, true, nil
 	}

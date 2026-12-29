@@ -106,7 +106,7 @@ func loadEntryOrLatest(ctx context.Context, st Store, id string) (domain.ActionH
 	return entry, nil
 }
 
-// Handle dispatches backend history.* actions (history.list, history.replay, history.save_verb).
+// Handle dispatches backend history.* actions (history.list, history.replay, history.save_verb, history.mark).
 func Handle[R any](ctx context.Context, st Store, cat *catalog.Catalog, actionID string, args map[string]any, exec func(context.Context, string, map[string]any) (R, error), wrap func(id, msg string, data, done any) R) (R, error) {
 	var zero R
 	if st == nil {
@@ -149,7 +149,9 @@ func handleList(ctx context.Context, st Store, args map[string]any) (string, []E
 			RanAt: e.RanAt.UTC().Format(time.RFC3339Nano), DurationMs: e.DurationMs,
 		})
 		mark := "✓"
-		if e.Status != "ok" {
+		if e.Status == "mark" || e.ActionID == "history.mark" {
+			mark = "⚑"
+		} else if e.Status != "ok" {
 			mark = "✗"
 		}
 		line := fmt.Sprintf("  %s %s  %s", mark, e.ID, e.ActionID)
