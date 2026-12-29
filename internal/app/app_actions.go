@@ -32,10 +32,19 @@ func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
 	a.executeActionForTarget(actionID, staticArgs, rec, ok)
 }
 
+// presentActionID is the ID that an action has now. A binding can still name the old one.
+func (a *App) presentActionID(actionID string) string {
+	if spec, ok := a.catalog.Get(actionID); ok {
+		return spec.ID
+	}
+	return actionID
+}
+
 func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any, rec domain.Record, ok bool) {
 	if a.sideTabTakes(actionID, staticArgs) {
 		return
 	}
+	actionID = a.presentActionID(actionID)
 	args := map[string]any{}
 	for k, v := range staticArgs {
 		args[k] = v
@@ -691,6 +700,7 @@ func (a *App) runAction(actionID string, args map[string]any) error {
 }
 
 func (a *App) runActionWithSurface(actionID string, args map[string]any, surface string) error {
+	actionID = a.presentActionID(actionID)
 	if handled, err := a.HandleSafePaneArchive(actionID, args); handled {
 		a.history().Record(actionID, args, surface, err)
 		return err

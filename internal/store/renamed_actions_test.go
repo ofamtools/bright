@@ -66,3 +66,27 @@ func TestRenamedActionMovesSavedRecordsOnce(t *testing.T) {
 		}
 	}
 }
+
+func TestRenamedActionLeavesOneDefaultBindingWhenBothExist(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	for id, key := range map[string]string{"pane.archive_idle": "alt+a", "pane.stop_idle": "alt+z"} {
+		if _, err := s.Create(ctx, "binding", "spec."+id, map[string]any{"action": id, "key": key, "builtin": true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := renameActions(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	left, err := s.List(ctx, domain.Query{Kind: "binding"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(left) != 1 || left[0].ID != "spec.pane.stop_idle" || left[0].StringProp("key") != "alt+z" {
+		t.Fatalf("bindings = %v", left)
+	}
+}

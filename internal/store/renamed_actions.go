@@ -26,7 +26,10 @@ func renameActions(ctx context.Context, s *Store) error {
 	for _, r := range catalog.RenamedActions() {
 		was := domain.Ref{Kind: "binding", ID: "spec." + r.Was}
 		_, err := s.Relink(ctx, was, domain.Ref{Kind: "binding", ID: "spec." + r.Now})
-		if err != nil && !errors.Is(err, ErrNotFound) && !errors.Is(err, ErrAlreadyExists) {
+		if errors.Is(err, ErrAlreadyExists) { // the new default binding counts, and one is enough
+			err = s.Delete(ctx, was)
+		}
+		if err != nil && !errors.Is(err, ErrNotFound) {
 			return err
 		}
 		if err := relabelRenamed(ctx, s, r); err != nil {
