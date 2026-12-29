@@ -12,6 +12,11 @@ import (
 const (
 	// AllRepliesSetting on shows all replies of a turn joined, as before.
 	AllRepliesSetting = "turns.all_replies"
+	// AllRepliesHarnessesSetting lists comma-separated harnesses (default "antigravity") whose
+	// intermediate replies are shown automatically even while turns.all_replies is false.
+	AllRepliesHarnessesSetting = "turns.all_replies_harnesses"
+	// DefaultAllRepliesHarnesses keeps Neon/Antigravity's concise progress updates visible.
+	DefaultAllRepliesHarnesses = "antigravity"
 	// EarlierRepliesProp is on the copy of a turn for reading: how many replies came before
 	// the answer, in words. It is never stored.
 	EarlierRepliesProp = "earlierReplies"
@@ -34,6 +39,30 @@ func Replies(response string) []string {
 
 // SeveralReplies reports whether a response holds more than one reply.
 func SeveralReplies(response string) bool { return strings.Contains(response, answerGoesOn) }
+
+// MatchesHarnessList reports whether harness matches any comma/space-separated entry in list
+// (case-insensitive; "*" or "all" matches every harness; "agy" aliases "antigravity").
+func MatchesHarnessList(harness, list string) bool {
+	h := normalizeHarnessAlias(harness)
+	if h == "" || strings.TrimSpace(list) == "" {
+		return false
+	}
+	for _, raw := range strings.FieldsFunc(list, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == ';' }) {
+		tok := normalizeHarnessAlias(raw)
+		if tok == "*" || tok == "all" || tok == h {
+			return true
+		}
+	}
+	return false
+}
+
+func normalizeHarnessAlias(s string) string {
+	v := strings.ToLower(strings.TrimSpace(s))
+	if v == "agy" {
+		return "antigravity"
+	}
+	return v
+}
 
 // LastReply is the answer of a turn: the last of the replies in its response.
 func LastReply(response string) string {

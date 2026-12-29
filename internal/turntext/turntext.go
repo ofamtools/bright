@@ -73,8 +73,12 @@ func Answered(ctx context.Context, st *store.Store, turns []domain.Record) []dom
 	if rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: domain.AllRepliesSetting}); err == nil && rec.BoolProp("value") {
 		return out
 	}
+	allowHarnesses := domain.DefaultAllRepliesHarnesses
+	if rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: domain.AllRepliesHarnessesSetting}); err == nil {
+		allowHarnesses = rec.StringProp("value")
+	}
 	for i, turn := range out {
-		if domain.SeveralReplies(turn.StringProp("response")) {
+		if domain.SeveralReplies(turn.StringProp("response")) && !domain.MatchesHarnessList(turn.StringProp("harness"), allowHarnesses) {
 			if &out[0] == &turns[0] { // not the slice of the caller
 				out = append([]domain.Record(nil), out...)
 			}

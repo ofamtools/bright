@@ -130,7 +130,7 @@ func TestPagesGetTheLastReplyAsTheAnswer(t *testing.T) {
 		t.Errorf("opened: %q", shown().StringProp("response"))
 	}
 	texts.toggleReplies("a")
-	texts.joinAll(true)
+	texts.joinAll(true, "")
 	if got := shown(); got.StringProp("response") != response || got.StringProp(domain.EarlierRepliesProp) != "" {
 		t.Errorf("the old way: %v", got.Props)
 	}
