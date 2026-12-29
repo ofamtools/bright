@@ -10,6 +10,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/extpage"
 	"ofam.dev/mabuchii/internal/page/picker"
 )
 
@@ -53,10 +54,14 @@ func (a *App) openCustomPage(pageIDStr string) {
 		a.pageTabs.opened(rec.ID)
 		a.lib.sawPage(rec.ID)
 	}
-	if shown, _ := a.hostedFacts(); !a.ui.onPage(pageCustom) || shown.Focused.ID != rec.ID {
+	target := pageCustom
+	if extpage.HandlesKind(rec.StringProp("pageKind")) && a.ui.settingBool(extpage.SettingEnabled, true) {
+		target = pageExtension
+	}
+	if shown, _ := a.hostedFacts(); !a.ui.onPage(target) || shown.Focused.ID != rec.ID {
 		a.pushNavHistory()
 	}
-	a.ui.standOn(pageCustom)
+	a.ui.standOn(target)
 	a.tellShown(page.Show{Record: rec})
 }
 

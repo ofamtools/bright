@@ -46,21 +46,47 @@ type ExtensionActionSpec struct {
 	Tags        []string            `json:"tags,omitempty"`
 }
 
-// ExtensionSpec is the pure value object for a discovered or configured `bright-*` CLI extension.
+// ExtensionPageSpec describes one extension or PTY page declared by `<bin> catalog`.
+type ExtensionPageSpec struct {
+	ID       string   `json:"id"`
+	Slug     string   `json:"slug,omitempty"`
+	Title    string   `json:"title"`
+	PageKind string   `json:"pageKind,omitempty"`
+	Binary   string   `json:"binary,omitempty"`
+	Args     []string `json:"args,omitempty"`
+	Summary  string   `json:"summary,omitempty"`
+	Command  string   `json:"command,omitempty"`
+}
+
+// ExtensionBindingSpec describes one keybinding declared by `<bin> catalog`.
+type ExtensionBindingSpec struct {
+	ID     string         `json:"id,omitempty"`
+	Key    string         `json:"key"`
+	Mode   string         `json:"mode,omitempty"`
+	Action string         `json:"action"`
+	Label  string         `json:"label,omitempty"`
+	When   string         `json:"when,omitempty"`
+	Args   map[string]any `json:"args,omitempty"`
+}
+
+// ExtensionSpec is the pure value object for a discovered or configured CLI extension.
 type ExtensionSpec struct {
-	ID               string                `json:"id"`
-	Name             string                `json:"name"`
-	Title            string                `json:"title"`
-	Binary           string                `json:"binary"`
-	Path             string                `json:"path,omitempty"`
-	Version          string                `json:"version,omitempty"`
-	Description      string                `json:"description,omitempty"`
-	Enabled          bool                  `json:"enabled"`
-	Status           string                `json:"status"`
-	ActionCount      int                   `json:"actionCount"`
-	Actions          []ExtensionActionSpec `json:"actions,omitempty"`
-	LastDiscoveredAt string                `json:"lastDiscoveredAt,omitempty"`
-	LastError        string                `json:"lastError,omitempty"`
+	ID               string                 `json:"id"`
+	Name             string                 `json:"name"`
+	Title            string                 `json:"title"`
+	Binary           string                 `json:"binary"`
+	Path             string                 `json:"path,omitempty"`
+	Version          string                 `json:"version,omitempty"`
+	Description      string                 `json:"description,omitempty"`
+	Enabled          bool                   `json:"enabled"`
+	Status           string                 `json:"status"`
+	ActionCount      int                    `json:"actionCount"`
+	Actions          []ExtensionActionSpec  `json:"actions,omitempty"`
+	Pages            []ExtensionPageSpec    `json:"pages,omitempty"`
+	Bindings         []ExtensionBindingSpec `json:"bindings,omitempty"`
+	Nouns            []NounSchema           `json:"nouns,omitempty"`
+	LastDiscoveredAt string                 `json:"lastDiscoveredAt,omitempty"`
+	LastError        string                 `json:"lastError,omitempty"`
 }
 
 // CLIActionSpec is the pure value object parsed from a first-class `cli_action` record.
@@ -173,11 +199,14 @@ func ParseExtensionCatalogJSON(binary, binPath string, raw []byte) (ExtensionSpe
 	}
 
 	type catalogEnvelope struct {
-		Name        string                `json:"name"`
-		Title       string                `json:"title"`
-		Version     string                `json:"version"`
-		Description string                `json:"description"`
-		Actions     []ExtensionActionSpec `json:"actions"`
+		Name        string                 `json:"name"`
+		Title       string                 `json:"title"`
+		Version     string                 `json:"version"`
+		Description string                 `json:"description"`
+		Actions     []ExtensionActionSpec  `json:"actions"`
+		Pages       []ExtensionPageSpec    `json:"pages"`
+		Bindings    []ExtensionBindingSpec `json:"bindings"`
+		Nouns       []NounSchema           `json:"nouns"`
 	}
 
 	var env catalogEnvelope
@@ -222,6 +251,28 @@ func ParseExtensionCatalogJSON(binary, binPath string, raw []byte) (ExtensionSpe
 		actions = append(actions, act)
 	}
 
+	var pages []ExtensionPageSpec
+	for _, pg := range env.Pages {
+		pg.ID = cmp.Or(strings.TrimSpace(pg.ID), strings.TrimSpace(pg.Slug), "ext-"+extName+"-page")
+		pg.Slug, pg.Title = cmp.Or(strings.TrimSpace(pg.Slug), pg.ID), cmp.Or(strings.TrimSpace(pg.Title), title)
+		pg.PageKind, pg.Binary = cmp.Or(strings.TrimSpace(pg.PageKind), "extension"), cmp.Or(strings.TrimSpace(pg.Binary), strings.TrimSpace(binPath), binName)
+		pages = append(pages, pg)
+	}
+	var bindings []ExtensionBindingSpec
+	for _, b := range env.Bindings {
+		if strings.TrimSpace(b.Key) != "" && strings.TrimSpace(b.Action) != "" {
+			b.Mode, b.ID = cmp.Or(strings.TrimSpace(b.Mode), "minor.tool."+extName), cmp.Or(strings.TrimSpace(b.ID), "ext."+extName+"."+sanitizeExtensionSlug(b.Action))
+			bindings = append(bindings, b)
+		}
+	}
+	var nouns []NounSchema
+	for _, n := range env.Nouns {
+		if strings.TrimSpace(n.Kind) != "" {
+			n.Plural, n.MinorMode = cmp.Or(strings.TrimSpace(n.Plural), humanizeExtensionTitle(n.Kind)), cmp.Or(strings.TrimSpace(n.MinorMode), "minor."+n.Kind)
+			nouns = append(nouns, n)
+		}
+	}
+
 	return ExtensionSpec{
 		ID:          ExtensionRecordID(extName),
 		Name:        extName,
@@ -234,6 +285,9 @@ func ParseExtensionCatalogJSON(binary, binPath string, raw []byte) (ExtensionSpe
 		Status:      ExtensionStatusReady,
 		ActionCount: len(actions),
 		Actions:     actions,
+		Pages:       pages,
+		Bindings:    bindings,
+		Nouns:       nouns,
 	}, nil
 }
 
@@ -369,6 +423,9 @@ func ParseExtension(rec Record) ExtensionSpec {
 		Status:           status,
 		ActionCount:      actionCount,
 		Actions:          actions,
+		Pages:            parseJSONSliceProp[ExtensionPageSpec](rec.Props["pages"]),
+		Bindings:         parseJSONSliceProp[ExtensionBindingSpec](rec.Props["bindings"]),
+		Nouns:            parseJSONSliceProp[NounSchema](rec.Props["nouns"]),
 		LastDiscoveredAt: strings.TrimSpace(rec.StringProp("lastDiscoveredAt")),
 		LastError:        strings.TrimSpace(rec.StringProp("lastError")),
 	}
@@ -399,6 +456,15 @@ func (s ExtensionSpec) ToProps() map[string]any {
 		"status":      status,
 		"actionCount": actionCount,
 		"actions":     s.Actions,
+	}
+	if len(s.Pages) > 0 {
+		props["pages"] = s.Pages
+	}
+	if len(s.Bindings) > 0 {
+		props["bindings"] = s.Bindings
+	}
+	if len(s.Nouns) > 0 {
+		props["nouns"] = s.Nouns
 	}
 	if s.LastDiscoveredAt != "" {
 		props["lastDiscoveredAt"] = s.LastDiscoveredAt
@@ -583,10 +649,14 @@ func ParseCLIActionParams(raw any) []catalog.ParamSpec {
 }
 
 func parseExtensionActionsProp(raw any) []ExtensionActionSpec {
+	return parseJSONSliceProp[ExtensionActionSpec](raw)
+}
+
+func parseJSONSliceProp[T any](raw any) []T {
 	if raw == nil {
 		return nil
 	}
-	if typed, ok := raw.([]ExtensionActionSpec); ok {
+	if typed, ok := raw.([]T); ok {
 		return slices.Clone(typed)
 	}
 	if s, ok := raw.(string); ok {
@@ -594,7 +664,7 @@ func parseExtensionActionsProp(raw any) []ExtensionActionSpec {
 		if s == "" {
 			return nil
 		}
-		var out []ExtensionActionSpec
+		var out []T
 		if err := json.Unmarshal([]byte(s), &out); err == nil {
 			return out
 		}
@@ -604,7 +674,7 @@ func parseExtensionActionsProp(raw any) []ExtensionActionSpec {
 	if err != nil {
 		return nil
 	}
-	var out []ExtensionActionSpec
+	var out []T
 	if err := json.Unmarshal(b, &out); err != nil {
 		return nil
 	}

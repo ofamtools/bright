@@ -71,6 +71,28 @@ func TestExtensionCatalogJSONParsing(t *testing.T) {
 	if _, err := ParseExtensionCatalogJSON("bright-empty", "/bin/bright-empty", []byte(`   `)); err == nil {
 		t.Fatal("expected error for empty JSON")
 	}
+
+	// Non-bright-* binary (e.g. o-json-v3) with pages, bindings, and nouns.
+	rich, err := ParseExtensionCatalogJSON("o-json-v3", "/usr/local/bin/o-json-v3", []byte(`{
+		"name": "o-json-v3",
+		"title": "JSON Studio",
+		"actions": [{"id": "format", "title": "Format JSON"}],
+		"pages": [{"id": "pg-json", "title": "JSON Studio", "pageKind": "extension", "args": ["--readonly"]}],
+		"bindings": [{"key": "F", "action": "json.flatten", "label": "Flatten"}],
+		"nouns": [{"kind": "json_schema", "plural": "JSON Nodes", "icon": "{}"}]
+	}`))
+	if err != nil {
+		t.Fatalf("ParseExtensionCatalogJSON o-json-v3: %v", err)
+	}
+	if rich.ID != "ext-o-json-v3" || len(rich.Pages) != 1 || rich.Pages[0].Binary != "/usr/local/bin/o-json-v3" {
+		t.Fatalf("unexpected rich pages: %+v", rich)
+	}
+	if len(rich.Bindings) != 1 || rich.Bindings[0].Mode != "minor.tool.o-json-v3" {
+		t.Fatalf("unexpected rich bindings: %+v", rich.Bindings)
+	}
+	if len(rich.Nouns) != 1 || rich.Nouns[0].Kind != "json_schema" || rich.Nouns[0].MinorMode != "minor.json_schema" {
+		t.Fatalf("unexpected rich nouns: %+v", rich.Nouns)
+	}
 }
 
 func TestCLIActionParseAndRoundTrip(t *testing.T) {

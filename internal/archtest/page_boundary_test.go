@@ -19,7 +19,7 @@ func TestPagePackagesStayIndependent(t *testing.T) {
 	// internal/modal and internal/structdoc know nothing of Bright: text with Vim keys, and the
 	// structure of JSON, CSV and Markdown.
 	// internal/tui knows nothing of Bright either: it turns lines and a view that is data into cells.
-	allowed := []string{"ofam.dev/o-tui/fb", "ofam.dev/o-tui/presenter", "ofam.dev/o-tui/renderer", "ofam.dev/o-tui/value", "ofam.dev/o-tui/views", "ofam.dev/mabuchii/internal/domain", "ofam.dev/o-edit/modal", "ofam.dev/o-edit/structdoc", "ofam.dev/mabuchii/internal/render", "ofam.dev/o-edit/textedit", "ofam.dev/mabuchii/internal/view", "ofam.dev/o-term/vt"}
+	allowed := []string{"ofam.dev/o-tui/fb", "ofam.dev/o-tui/presenter", "ofam.dev/o-tui/renderer", "ofam.dev/o-tui/value", "ofam.dev/o-tui/views", "ofam.dev/mabuchii/internal/domain", "ofam.dev/mabuchii/internal/extrpc", "ofam.dev/mabuchii/internal/keymap", "ofam.dev/o-edit/modal", "ofam.dev/o-edit/structdoc", "ofam.dev/mabuchii/internal/render", "ofam.dev/o-edit/textedit", "ofam.dev/mabuchii/internal/view", "ofam.dev/o-term/vt"}
 	seen := 0
 	err := filepath.WalkDir(filepath.Join("..", "page"), func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {

@@ -324,3 +324,74 @@ func TestCLIActionRunModesCaptureSnippetInteractiveAndDisabled(t *testing.T) {
 		t.Fatalf("expected disabled error when extensions.enabled=false, got %v", err)
 	}
 }
+
+func TestExtensionDiscoverSyncsPagesBindingsNounsAndArbitraryBinaries(t *testing.T) {
+	ctx := context.Background()
+	disp, st := newExtensionTestDispatcher(t)
+
+	// Opt-out setting ui.extension_pages is seeded true.
+	if rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: "ui.extension_pages"}); err != nil || !rec.BoolProp("value") {
+		t.Fatalf("expected seeded setting:ui.extension_pages=true, got %+v err=%v", rec, err)
+	}
+
+	dir := t.TempDir()
+	jsonBin := writeFakeExecutable(t, dir, "o-json-v3", 0o755)
+	customBin := writeFakeExecutable(t, dir, "my-viewer", 0o755)
+
+	// Pre-seed a user-remapped binding to ensure discovery never overwrites user overrides.
+	if _, err := st.Upsert(ctx, "binding", "ext.o-json-v3.json-flatten", map[string]any{
+		"key": "alt+f", "mode": "minor.tool.o-json-v3", "action": "json.flatten", "enabled": true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	restore := SetExtensionExecRunner(func(_ context.Context, req ExtensionExecRequest) (ExtensionExecResult, error) {
+		switch req.Binary {
+		case jsonBin:
+			return ExtensionExecResult{
+				Stdout: `{
+					"name": "o-json-v3", "title": "JSON Studio",
+					"pages": [{"id": "pg-o-json", "title": "JSON Studio", "pageKind": "extension"}],
+					"bindings": [{"key": "F", "action": "json.flatten", "label": "Flatten"}],
+					"nouns": [{"kind": "json_schema", "plural": "JSON Nodes"}]
+				}`,
+			}, nil
+		case customBin:
+			return ExtensionExecResult{
+				Stdout: `{"name": "my-viewer", "title": "My Viewer", "pages": [{"id": "pg-viewer", "title": "Viewer", "pageKind": "pane", "command": "my-viewer"}]}`,
+			}, nil
+		default:
+			return ExtensionExecResult{ExitCode: 1, Stderr: "unexpected " + req.Binary}, nil
+		}
+	})
+	defer restore()
+
+	if _, err := disp.Execute(ctx, "extension.discover", map[string]any{
+		"pathDirs": dir,
+		"binaries": []string{customBin},
+	}); err != nil {
+		t.Fatalf("extension.discover: %v", err)
+	}
+
+	pg, err := st.Get(ctx, domain.Ref{Kind: "page", ID: "pg-o-json"})
+	if err != nil || pg.StringProp("pageKind") != "extension" || pg.StringProp("binary") != jsonBin {
+		t.Fatalf("expected synced extension page pg-o-json, got %+v err=%v", pg, err)
+	}
+	if _, err := st.Get(ctx, domain.Ref{Kind: "page", ID: "pg-viewer"}); err != nil {
+		t.Fatalf("expected explicit binary page pg-viewer, got %v", err)
+	}
+	if _, err := st.Get(ctx, domain.Ref{Kind: "noun", ID: "json_schema"}); err != nil {
+		t.Fatalf("expected synced noun json_schema, got %v", err)
+	}
+	bindRec, err := st.Get(ctx, domain.Ref{Kind: "binding", ID: "ext.o-json-v3.json-flatten"})
+	if err != nil || bindRec.StringProp("key") != "alt+f" {
+		t.Fatalf("expected preserved user key remap alt+f, got %+v err=%v", bindRec, err)
+	}
+
+	// page.create also supports kind=extension and kind=pane.
+	if _, err := disp.Execute(ctx, "page.create", map[string]any{
+		"title": "CSV Sheet", "slug": "csv-sheet", "kind": "extension", "binary": "o-csv-v3", "args": []string{"sales.csv"},
+	}); err != nil {
+		t.Fatalf("page.create kind=extension: %v", err)
+	}
+}

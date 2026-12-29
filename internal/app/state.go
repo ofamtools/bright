@@ -33,6 +33,7 @@ const (
 	pageSchedules  pageID = "schedules"
 	pageShow       pageID = "show"
 	pageCustom     pageID = "custom_page"
+	pageExtension  pageID = "extension_page"
 	pageDiff       pageID = "diff"
 	pageFiles      pageID = "files"
 	pageReplay     pageID = "replay"
@@ -540,6 +541,7 @@ func (a *App) baseFacts() domain.Facts {
 		}
 	}
 	f.MinorModes = a.ui.minorModesForFacts(f)
+	f.AddMinorModes(here.MinorModes...)
 	return f
 }
 

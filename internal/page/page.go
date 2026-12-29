@@ -340,6 +340,8 @@ type Facts struct {
 	// Extra holds the page's own guard names for Key.When. A page whose h and l step along
 	// something that no other fact shows tells the place with SetAcross.
 	Extra map[string]string
+	// MinorModes are additional Emacs-style minor modes exposed by this page (e.g. minor.tool.<id>).
+	MinorModes []string
 }
 
 // SetAcross tells the shell where h and l stand in the focused row. While it changes, the

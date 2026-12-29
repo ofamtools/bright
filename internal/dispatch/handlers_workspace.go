@@ -89,11 +89,14 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 				pageKind = "blocks"
 			}
 		}
-		if pageKind != "markdown" && pageKind != "blocks" {
-			return Result{}, true, fmt.Errorf("unsupported page kind %q (expected markdown or blocks)", pageKind)
+		if pageKind != "markdown" && pageKind != "blocks" && pageKind != "extension" && pageKind != "pane" {
+			return Result{}, true, fmt.Errorf("unsupported page kind %q (expected markdown, blocks, extension, or pane)", pageKind)
 		}
 		props := map[string]any{"title": title, "pageKind": pageKind, "body": strArg(args, "body")}
-		copyNonEmptyArgs(props, args, "summary", "slug", "projectId")
+		copyNonEmptyArgs(props, args, "summary", "slug", "projectId", "binary", "command", "extensionId")
+		if rawArgs := parseStringListArg(args["args"]); len(rawArgs) > 0 {
+			props["args"] = rawArgs
+		}
 		if _, has := args["pinned"]; has {
 			props["pinned"] = boolArg(args, "pinned", false)
 		}

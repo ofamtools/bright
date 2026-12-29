@@ -406,7 +406,7 @@ func (a *App) openTailoredRecordEditor(rec domain.Record) {
 			{Name: "pinned", Label: "Pinned to Top Bar", Type: domain.PropBool, Value: rec.BoolProp("pinned")},
 			{Name: "title", Label: "Title", Type: domain.PropString, Value: rec.StringProp("title")},
 			{Name: "summary", Label: "Summary", Type: domain.PropString, Value: rec.StringProp("summary")},
-			{Name: "pageKind", Label: "Page Kind", Type: domain.PropEnum, Options: []string{"markdown", "blocks"}, Value: cmp.Or(rec.StringProp("pageKind"), "markdown")},
+			{Name: "pageKind", Label: "Page Kind", Type: domain.PropEnum, Options: []string{"markdown", "blocks", "extension", "pane"}, Value: cmp.Or(rec.StringProp("pageKind"), "markdown")},
 			{Name: "body", Label: "Markdown Body", Type: domain.PropMarkdown, Value: rec.StringProp("body")},
 			{Name: "taskId", Label: "Task", Type: domain.PropRef, TargetKind: "task", Value: rec.StringProp("taskId")},
 			{Name: "projectId", Label: "Project", Type: domain.PropRef, TargetKind: "project", Value: rec.StringProp("projectId")},

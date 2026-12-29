@@ -5,7 +5,7 @@
       "noun": "extension",
       "verb": "discover",
       "title": "Discover PATH extensions",
-      "description": "Scan PATH directories for executable bright-* binaries, invoke '<bin> catalog', and sync extension and cli_action records.",
+      "description": "Scan PATH directories for executable bright-* and o-* binaries (plus explicit binaries or configured extension records), invoke '<bin> catalog', and sync extension, cli_action, page, binding, and noun records.",
       "tier": "mid",
       "mode": "normal",
       "shortLabel": "discover extensions",
@@ -14,6 +14,11 @@
           "name": "pathDirs",
           "type": "string",
           "description": "Optional PATH directory list override (colon-separated on Unix; defaults to $PATH)"
+        },
+        {
+          "name": "binaries",
+          "type": "json",
+          "description": "Optional list of binary names on $PATH or explicit executable paths to probe with '<bin> catalog'"
         },
         {
           "name": "timeoutMs",
