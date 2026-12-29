@@ -1,7 +1,6 @@
 package app
 
 import (
-	"cmp"
 	"context"
 	"slices"
 	"strconv"
@@ -134,34 +133,9 @@ func (a *App) hubAction(id string, args map[string]any) bool {
 func (a *App) insertTaskForPage(p page.Page, e page.InsertTask) {
 	ctx := context.Background()
 	a.refreshCacheIfNeeded()
-	props := map[string]any{
-		"title":    "",
-		"status":   "todo",
-		"priority": "p2",
-		"level":    max(1, e.Level),
-		"parentId": e.ParentID,
-	}
-	td := cmp.Or(e.TodayDate, a.activeTodayFilterDate())
-	if a.markNeeded(td, e.ParentID) {
-		props["todayDate"] = td
-		props["todayHistory"] = []string{td}
-	}
-	var inheritProjs []string
-	if e.ParentID == "" {
-		if activeProj := a.ui.activeProjectID(); activeProj != "" {
-			inheritProjs = append(inheritProjs, activeProj)
-		}
-	}
-	if len(inheritProjs) > 0 {
-		props["projectId"] = inheritProjs[0]
-	}
-	scopeProjs, bindScopeID := a.lib.applyActiveScopeToNewTaskProps(props, e.ParentID)
-	for _, sp := range scopeProjs {
-		if !slices.Contains(inheritProjs, sp) {
-			inheritProjs = append(inheritProjs, sp)
-		}
-	}
-	newRec, err := a.store.Create(ctx, "task", "", props)
+	base := map[string]any{"title": "", "status": "todo", "priority": "p2", "level": max(1, e.Level), "parentId": e.ParentID}
+	af := a.computeAutofill("task", e.ParentID, e.TodayDate, base)
+	newRec, err := a.store.Create(ctx, "task", "", af.Values)
 	if err != nil {
 		a.ui.setStatus("Create task failed: "+err.Error(), true)
 		return
@@ -169,18 +143,21 @@ func (a *App) insertTaskForPage(p page.Page, e page.InsertTask) {
 	if e.ParentID != "" {
 		_, _ = a.store.Relate(ctx, newRec.Ref(), "child_of", domain.Ref{Kind: "task", ID: e.ParentID}, nil)
 	}
-	for _, pid := range inheritProjs {
-		_, _ = a.store.Relate(ctx, newRec.Ref(), "in_project", domain.Ref{Kind: "project", ID: pid}, nil)
+	if af.ProjectID != "" {
+		_, _ = a.store.Relate(ctx, newRec.Ref(), "in_project", domain.Ref{Kind: "project", ID: af.ProjectID}, nil)
 	}
-	if bindScopeID != "" {
-		a.lib.bindTaskToScopeRecord(ctx, bindScopeID, newRec.Ref())
+	if af.BindScopeID != "" {
+		a.lib.bindTaskToScopeRecord(ctx, af.BindScopeID, newRec.Ref())
 	}
-	allSibs := a.ui.taskTreeRecords()
-	if len(allSibs) == 0 {
-		allSibs = a.ui.cachedTasks()
+	sibPool := a.ui.taskTreeRecords()
+	if len(sibPool) == 0 {
+		sibPool = a.ui.cachedTasks()
 	}
-	siblings := slices.DeleteFunc(slices.Clone(allSibs), func(t domain.Record) bool { return t.StringProp("parentId") != e.ParentID })
+	siblings := slices.DeleteFunc(slices.Clone(sibPool), func(t domain.Record) bool { return t.StringProp("parentId") != e.ParentID })
 	a.ui.renumber(ctx, placeBeside(siblings, newRec, e.AnchorID, e.Above))
 	a.refreshCacheIfNeeded()
+	if msg := af.StatusText(); msg != "" {
+		a.ui.setStatus(msg, false)
+	}
 	a.do(p, page.Created{Record: newRec})
 }

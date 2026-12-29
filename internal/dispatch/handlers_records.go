@@ -13,6 +13,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/review"
 	"bright/internal/store"
+	"bright/internal/store/projectnorm"
 )
 
 // linkCapture gives rec the pane and the projects of a capture: rec itself, or one with the same
@@ -124,6 +125,11 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 		rec, err := d.setPropertyWithRules(ctx, ref, key, props[key])
 		if err != nil {
 			return Result{}, true, err
+		}
+		if key == "projectId" && projectnorm.IsSingleProjectKind(ref.Kind) {
+			if synced, serr := projectnorm.SyncSingleProject(ctx, d.store, rec, rec.StringProp("projectId")); serr == nil {
+				rec = synced
+			}
 		}
 		var warnings []string
 		switch ref.Kind {

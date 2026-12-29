@@ -7,6 +7,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/composer"
+	"bright/internal/page/notice"
 	"bright/internal/page/refpill"
 	"bright/internal/render"
 	"bright/internal/textedit"
@@ -96,7 +97,7 @@ func (p *Page) plan(box render.Rect, s page.Snapshot) plan {
 			pl.bar = 1 + max(4, min(len(lines), (box.H-6)/2))
 		}
 	}
-	pl.rows = max(1, box.H-6-pl.bar)
+	pl.rows = max(1, box.H-6-pl.bar-notice.Height(p.notice))
 	return pl
 }
 

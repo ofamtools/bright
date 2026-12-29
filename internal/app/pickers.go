@@ -115,7 +115,8 @@ func (a *App) openTaskStatusPicker(rec domain.Record) {
 			Color:  st.color,
 		})
 	}
-	a.openPicker("Set Status · "+rec.Title(), "Pick exact status directly (s cycles)", items, func(it picker.Item) {
+	noticeMsg, noticeTone := a.emptyNotice(rec)
+	a.openPickerWith(picker.Ask{Title: "Set Status · " + rec.Title(), Hint: "Pick exact status directly (s cycles)", Notice: noticeMsg, NoticeTone: noticeTone, Items: items, Insert: true}, false, false, func(it picker.Item) {
 		a.runAction("task.pick_status", map[string]any{"id": rec.ID, "status": it.ID})
 	})
 }
@@ -144,7 +145,8 @@ func (a *App) openTaskPriorityPicker(rec domain.Record) {
 			Color:  p.color,
 		})
 	}
-	a.openPicker("Set Priority · "+rec.Title(), "Pick task priority directly", items, func(it picker.Item) {
+	noticeMsg, noticeTone := a.emptyNotice(rec)
+	a.openPickerWith(picker.Ask{Title: "Set Priority · " + rec.Title(), Hint: "Pick task priority directly", Notice: noticeMsg, NoticeTone: noticeTone, Items: items, Insert: true}, false, false, func(it picker.Item) {
 		a.runAction("task.pick_priority", map[string]any{"id": rec.ID, "priority": it.ID})
 	})
 }

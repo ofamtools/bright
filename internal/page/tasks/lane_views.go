@@ -99,6 +99,16 @@ func allTaskViews(all []domain.Record, idx map[string]hubGroups, s page.Snapshot
 	return out
 }
 
+// ActiveView returns the active Tasks work view ID and custom tag view scope, if any.
+func (p *Page) ActiveView(s page.Snapshot) (id string, customScope domain.ScopeSpec, isCustom bool) {
+	views := allTaskViews(filterTasksByScope(allTasks(s), s, "", nil), p.index.of(s), s, p.active.picker(s))
+	if len(views) == 0 {
+		return "", domain.ScopeSpec{}, false
+	}
+	v := views[p.activeViewIndex(views)]
+	return v.id, v.scope, v.custom
+}
+
 func (p *Page) activeViewIndex(views []taskViewEntry) int {
 	if len(views) == 0 {
 		return 0

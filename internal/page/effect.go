@@ -62,11 +62,12 @@ type Form struct{ Record domain.Record }
 // Pick opens a picker, then runs Action with the chosen ID as Arg. Create is the noun that
 // typing a new title creates.
 type Pick struct {
-	Title, Hint string
-	Choices     []Choice
-	Create      string
-	Action, Arg string
-	Args        map[string]any
+	Title, Hint        string
+	Notice, NoticeTone string
+	Choices            []Choice
+	Create             string
+	Action, Arg        string
+	Args               map[string]any
 	// Many lets people check several choices, starting with Selected; the chosen IDs arrive
 	// joined by commas. Everything is the choice that stands for all of them, if there is one.
 	Many       bool

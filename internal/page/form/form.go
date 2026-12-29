@@ -12,6 +12,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/declarative"
 	"bright/internal/page/form/fieldrule"
+	"bright/internal/page/notice"
 	"bright/internal/render"
 	"bright/internal/textedit"
 )
@@ -33,6 +34,7 @@ type Field struct {
 	ListOf     string // what the entries of a list are, as in the schema
 	Value      any
 	IsAddRow   bool
+	Preset     bool
 	ExpandMode string // "insert" (default), "focus", or "always"
 	Of         string // the noun whose properties the value describes, if it does
 
@@ -42,14 +44,15 @@ type Field struct {
 
 // Ask configures a live record form or a local draft form.
 type Ask struct {
-	Record     domain.Record
-	Fields     []Field
-	StartIdx   int
-	Draft      bool
-	Required   map[string]bool
-	Depends    map[string]string
-	ExpandMode string // default ExpandMode for text fields when Field.ExpandMode is empty
-	Flip       bool   // the one field is drawn where it stands on a page, and closes when it is saved
+	Record             domain.Record
+	Fields             []Field
+	StartIdx           int
+	Draft              bool
+	Required           map[string]bool
+	Depends            map[string]string
+	ExpandMode         string // default ExpandMode for text fields when Field.ExpandMode is empty
+	Flip               bool   // the one field is drawn where it stands on a page, and closes when it is saved
+	Notice, NoticeTone string
 }
 
 // Results emitted by Page via page.Result.
@@ -112,23 +115,24 @@ func SetError(msg string) page.Update {
 }
 
 type Page struct {
-	rec         domain.Record
-	fields      []Field
-	fieldIdx    int
-	scroll      int
-	lastW       int
-	lastH       int
-	flip        bool
-	editingText bool
-	editBuf     *textedit.Buffer
-	draft       bool
-	required    map[string]bool
-	depends     map[string]string
-	errMsg      string
-	expandMode  string
-	host        *declarative.Host
-	area        render.Rect // where it is drawn
-	shown       fieldrule.Shown
+	rec                domain.Record
+	fields             []Field
+	fieldIdx           int
+	scroll             int
+	lastW              int
+	lastH              int
+	flip               bool
+	editingText        bool
+	editBuf            *textedit.Buffer
+	draft              bool
+	required           map[string]bool
+	depends            map[string]string
+	errMsg             string
+	notice, noticeTone string
+	expandMode         string
+	host               *declarative.Host
+	area               render.Rect // where it is drawn
+	shown              fieldrule.Shown
 }
 
 func Spec(ask Ask) page.Spec {
@@ -139,13 +143,14 @@ func Spec(ask Ask) page.Spec {
 				fields[i].Options = slices.Clone(fields[i].Options)
 			}
 			p := (&Page{
-				rec:        ask.Record.Clone(),
-				fields:     fields,
-				fieldIdx:   clamp(ask.StartIdx, len(fields)),
-				editBuf:    textedit.New(""),
-				draft:      ask.Draft,
-				required:   maps.Clone(ask.Required),
-				depends:    maps.Clone(ask.Depends),
+				rec:      ask.Record.Clone(),
+				fields:   fields,
+				fieldIdx: clamp(ask.StartIdx, len(fields)),
+				editBuf:  textedit.New(""),
+				draft:    ask.Draft,
+				required: maps.Clone(ask.Required),
+				depends:  maps.Clone(ask.Depends),
+				notice:   ask.Notice, noticeTone: ask.NoticeTone,
 				expandMode: ask.ExpandMode,
 				flip:       ask.Flip,
 			}).withHost()
@@ -245,11 +250,11 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	if !p.editingText {
 		n := p.shown.Count()
-		top, bottom, rowH, chrome := 0, max(0, n-1), 1, 6
+		top, bottom, rowH, chrome := 0, max(0, n-1), 1, 6+notice.Height(p.notice)
 		if p.lastH > 0 && n > 0 {
 			pl := p.plan(render.Rect{W: p.lastW, H: p.lastH}, s)
 			first := clamp(p.scroll, len(p.fields))
-			top, bottom, chrome = clamp(p.shown.At(first), n), p.shown.At(p.lastField(first, pl, s)), 6+pl.bar
+			top, bottom, chrome = clamp(p.shown.At(first), n), p.shown.At(p.lastField(first, pl, s)), 6+pl.bar+notice.Height(p.notice)
 			if pl.layout == LayoutScaffold {
 				rowH = 2 + pl.gap
 			}

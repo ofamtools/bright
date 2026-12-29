@@ -141,10 +141,10 @@ func (a *App) openPagePicker(p page.Page, e page.Pick) {
 		for _, id := range e.Selected {
 			selected[id] = true
 		}
-		ask := form.DropdownAsk{FieldIdx: -1, Title: e.Title, MultiSelect: true, Items: items, Selected: selected, Everything: e.Everything}
+		ask := form.DropdownAsk{FieldIdx: -1, Title: e.Title, MultiSelect: true, Items: items, Selected: selected, Everything: e.Everything, Notice: e.Notice, NoticeTone: e.NoticeTone}
 		a.openDropdownDialog(ask, false, func(ids []string) { choose(strings.Join(ids, ",")) }, nil, nil)
 		return
 	}
-	a.openPicker(e.Title, e.Hint, items, func(item picker.Item) { choose(item.ID) })
+	a.openPickerWith(picker.Ask{Title: e.Title, Hint: e.Hint, Notice: e.Notice, NoticeTone: e.NoticeTone, Items: items, Insert: true}, false, false, func(item picker.Item) { choose(item.ID) })
 	a.enablePickerCreate(e.Create)
 }

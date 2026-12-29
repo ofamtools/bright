@@ -9,6 +9,7 @@ import (
 
 	"bright/internal/actionhistory"
 	"bright/internal/actionhistory/recent"
+	"bright/internal/app/autofill"
 	"bright/internal/dispatch"
 	"bright/internal/dispatch/cleanup"
 	"bright/internal/domain"
@@ -365,6 +366,11 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		}
 		a.openPageJumpPicker()
 		return
+	case "task.cycle_status", "task.mark_today":
+		if ok && strings.TrimSpace(domain.FormatValue(staticArgs["id"])) == "" && a.ui.settingBool(autofill.EmptyRecordNoticeSetting, true) && autofill.IsEmptyTarget(a.lib.storedOf(rec)) {
+			a.ui.setStatus(autofill.EmptyRecordSkipStatus, true)
+			return
+		}
 	case "task.pick_status":
 		if !ok || rec.Kind != "task" {
 			a.ui.setStatus("Focus a task to pick its status", true)

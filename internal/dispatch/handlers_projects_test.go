@@ -81,23 +81,31 @@ func TestProjectCRUDAndManyToManyAssignment(t *testing.T) {
 		t.Fatalf("project.assign link: %v", err)
 	}
 
-	// Both projects report both items; kind filter narrows cleanly.
-	for _, pid := range []string{alpha.ID, beta.ID} {
-		res, err := disp.Execute(ctx, "project.items", map[string]any{"id": pid})
+	// Tasks keep at most 1 main project (first/priority winner = alpha) and sync props.projectId;
+	// links remain M:N and appear in both projects.
+	freshTask, _ := st.Get(ctx, taskRec.Ref())
+	if freshTask.StringProp("projectId") != alpha.ID {
+		t.Fatalf("task projectId = %q, want %q", freshTask.StringProp("projectId"), alpha.ID)
+	}
+	for _, tc := range []struct {
+		pid  string
+		want int
+	}{{alpha.ID, 2}, {beta.ID, 1}} {
+		res, err := disp.Execute(ctx, "project.items", map[string]any{"id": tc.pid})
 		if err != nil {
-			t.Fatalf("project.items %s: %v", pid, err)
+			t.Fatalf("project.items %s: %v", tc.pid, err)
 		}
 		items := res.Data.([]domain.Record)
-		if len(items) != 2 {
-			t.Fatalf("project %s items = %d, want 2", pid, len(items))
+		if len(items) != tc.want {
+			t.Fatalf("project %s items = %d, want %d", tc.pid, len(items), tc.want)
 		}
-		resLinks, err := disp.Execute(ctx, "project.items", map[string]any{"id": pid, "kind": "link", "search": "Graph"})
+		resLinks, err := disp.Execute(ctx, "project.items", map[string]any{"id": tc.pid, "kind": "link", "search": "Graph"})
 		if err != nil {
-			t.Fatalf("project.items filtered %s: %v", pid, err)
+			t.Fatalf("project.items filtered %s: %v", tc.pid, err)
 		}
 		linkItems := resLinks.Data.([]domain.Record)
 		if len(linkItems) != 1 || linkItems[0].ID != linkRec.ID {
-			t.Fatalf("filtered links in %s = %+v, want [%s]", pid, linkItems, linkRec.ID)
+			t.Fatalf("filtered links in %s = %+v, want [%s]", tc.pid, linkItems, linkRec.ID)
 		}
 	}
 
@@ -133,8 +141,8 @@ func TestProjectCRUDAndManyToManyAssignment(t *testing.T) {
 	if len(alphaItems) != 1 || alphaItems[0].Ref() != taskRec.Ref() {
 		t.Fatalf("alpha items after remove = %+v, want only task", alphaItems)
 	}
-	if len(betaItems) != 2 {
-		t.Fatalf("beta items after remove = %d, want 2", len(betaItems))
+	if len(betaItems) != 1 || betaItems[0].Ref() != linkRec.Ref() {
+		t.Fatalf("beta items after remove = %+v, want only link", betaItems)
 	}
 }
 

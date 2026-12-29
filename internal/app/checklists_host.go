@@ -87,23 +87,18 @@ func (a *App) createRecordForPage(p page.Page, e page.Create) {
 	if props == nil {
 		props = map[string]any{}
 	}
-	var inheritProj string
-	if e.Kind == "checklist" && strings.TrimSpace(domain.FormatValue(props["projectId"])) == "" {
-		if activeProj := a.ui.activeProjectID(); activeProj != "" {
-			props["projectId"], inheritProj = activeProj, activeProj
-		}
-	}
+	af := a.computeAutofill(e.Kind, e.ParentID, "", props)
 	// All of them, also those that a filter hides: they keep their place beside the new one.
 	existing := slices.SortedStableFunc(slices.Values(a.search.findRecords(e.Kind, "")), func(x, y domain.Record) int {
 		return cmp.Or(cmp.Compare(x.IntProp("order"), y.IntProp("order")), x.CreatedAt.Compare(y.CreatedAt), cmp.Compare(x.ID, y.ID))
 	})
-	newRec, err := a.store.Create(ctx, e.Kind, "", props)
+	newRec, err := a.store.Create(ctx, e.Kind, "", af.Values)
 	if err != nil {
 		a.ui.setStatus("Create "+e.Kind+" failed: "+err.Error(), true)
 		return
 	}
-	if inheritProj != "" {
-		_, _ = a.store.Relate(ctx, newRec.Ref(), "in_project", domain.Ref{Kind: "project", ID: inheritProj}, nil)
+	if af.ProjectID != "" {
+		_, _ = a.store.Relate(ctx, newRec.Ref(), "in_project", domain.Ref{Kind: "project", ID: af.ProjectID}, nil)
 	}
 	if e.Kind == "checklist_item" {
 		if cid := strings.TrimSpace(newRec.StringProp("checklistId")); cid != "" {
@@ -125,6 +120,9 @@ func (a *App) createRecordForPage(p page.Page, e page.Create) {
 	a.refreshCacheIfNeeded()
 	if fresh, err := a.store.Get(ctx, newRec.Ref()); err == nil {
 		newRec = fresh
+	}
+	if msg := af.StatusText(); msg != "" {
+		a.ui.setStatus(msg, false)
 	}
 	a.do(p, page.Created{Record: newRec})
 }

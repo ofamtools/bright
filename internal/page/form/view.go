@@ -12,6 +12,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/composer"
 	"bright/internal/page/declarative"
+	"bright/internal/page/notice"
 	"bright/internal/page/refpill"
 	"bright/internal/render"
 	"bright/internal/tui/presenter"
@@ -142,6 +143,7 @@ func (p *Page) frameValues(see *sight, s page.Snapshot) []value.Field {
 	out := []value.Field{
 		text("heading", fit(heading, p.area.W-24)), text("mode", mode), text("hint", hint), text("foot", foot),
 		flag("editing", p.editingText), flag("failed", failed), number("barH", see.pl.bar), number("barInputH", see.pl.bar-1),
+		text("notice", notice.Text(p.notice, p.noticeTone)), number("noticeH", notice.Height(p.notice)), flag("hasNotice", notice.Height(p.notice) > 0), flag("noticeRose", p.noticeTone == notice.ToneRose), flag("noticeCyan", p.noticeTone == notice.ToneCyan),
 		text("contextual", p.contextLine()), flag("hasContextual", !p.editingText && p.contextLine() != ""),
 	}
 	if see.pl.bar > 0 {
@@ -164,7 +166,7 @@ func (p *Page) rowValues(pl plan, row seen, s page.Snapshot) []value.Field {
 		number("h", row.h), number("inputH", row.h-1), flag("field", !row.fld.IsAddRow), flag("add", row.fld.IsAddRow), flag("here", row.focused),
 		text("rail", strings.Repeat("▌\n", row.h-1)+"▌"), text("label", p.labelText(row, pl.labelW-2)), number("labelW", pl.labelW),
 		text("type", fit(string(row.fld.Type), pl.typeW-1)), number("typeW", pl.typeW),
-		flag("twoPart", stacked || below), flag("clicks", true), flag("well", editor || stacked && !row.focused), flag("editor", editor), flag("prose", len(row.prose) > 0),
+		flag("twoPart", stacked || below), flag("clicks", true), flag("well", editor || stacked && !row.focused), flag("editor", editor), flag("prose", len(row.prose) > 0), flag("preset", row.fld.Preset),
 	}
 	if row.fld.IsAddRow {
 		out = append(out, text("addLabel", row.fld.Label+"  (press Enter)"))

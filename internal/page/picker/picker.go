@@ -9,6 +9,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/list"
+	"bright/internal/page/notice"
 	"bright/internal/page/picker/crud"
 	"bright/internal/render"
 	"bright/internal/textedit"
@@ -17,6 +18,7 @@ import (
 // Ask configures a picker modal.
 type Ask struct {
 	Title, Hint         string
+	Notice, NoticeTone  string
 	Items               []Item
 	CanDrill            bool
 	HasParent           bool
@@ -77,6 +79,7 @@ func Refresh() page.Command { return page.Command{Name: "refresh"} }
 
 type Page struct {
 	title, hint         string
+	notice, noticeTone  string
 	items               []Item
 	canDrill            bool
 	hasParent           bool
@@ -105,8 +108,7 @@ func Spec(ask Ask) page.Spec {
 	return page.Spec{
 		New: func() page.Page {
 			return &Page{
-				title:       ask.Title,
-				hint:        ask.Hint,
+				title: ask.Title, hint: ask.Hint, notice: ask.Notice, noticeTone: ask.NoticeTone,
 				items:       slices.Clone(ask.Items),
 				canDrill:    ask.CanDrill,
 				hasParent:   ask.HasParent,
@@ -176,7 +178,7 @@ func (p *Page) visibleRows(boxW, boxH, n int) int {
 	if boxH >= 15 && n > 0 {
 		previewH = 4
 	}
-	return max(1, boxH-5-titleH-previewH)
+	return max(1, boxH-5-titleH-previewH-notice.Height(p.notice))
 }
 
 func (p *Page) settleViewport(n int) {

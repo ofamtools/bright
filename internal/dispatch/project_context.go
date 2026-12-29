@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"bright/internal/callerpane"
+	"bright/internal/dispatch/singleproj"
 	"bright/internal/domain"
 	"bright/internal/review"
 )
@@ -158,6 +159,9 @@ func (d *Dispatcher) applyInheritedProjects(ctx context.Context, rec domain.Reco
 	projIDs := d.resolveInheritedProjects(ctx, explicit, parentRefs...)
 	if len(projIDs) == 0 {
 		return nil
+	}
+	if out, handled := singleproj.ApplyInherited(ctx, d.store, rec, projIDs); handled {
+		return out
 	}
 	if rec.StringProp("projectId") == "" && d.recordSupportsProp(ctx, rec, "projectId") {
 		if updated, err := d.store.SetProperty(ctx, rec.Ref(), "projectId", projIDs[0]); err == nil {

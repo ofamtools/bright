@@ -64,15 +64,19 @@ func (p *Page) contextLine() string {
 // labelText is the label of a field, marked when it is only in sight because all fields are. It is
 // never wider than w. The mark is cut first where it would leave too little of the label.
 func (p *Page) labelText(row seen, w int) string {
-	const mark, enough = " (contextual)", 8
-	label, room := row.fld.Label, w-len(mark)
-	switch {
-	case !p.shown.ByRule(row.idx):
-		return fit(label, w)
-	case room < min(enough, render.StringWidth(label)):
-		return fit(label+mark, w)
+	var mark string
+	if p.shown.ByRule(row.idx) {
+		mark = " (contextual)"
+	} else if row.fld.Preset {
+		mark = " (pre-set)"
 	}
-	return fit(label, room) + mark
+	if mark == "" {
+		return fit(row.fld.Label, w)
+	}
+	if room := w - len(mark); room >= min(8, render.StringWidth(row.fld.Label)) {
+		return fit(row.fld.Label, room) + mark
+	}
+	return fit(row.fld.Label+mark, w)
 }
 
 func clickable(at declarative.Place, kind, id string, idx int) {
