@@ -46,10 +46,70 @@ func (p *Page) nestedRailShown() bool {
 // nestedFocus is the part with the focus. It stays as it is while the list of pages hides the rail.
 func (p *Page) nestedFocus(s page.Snapshot, list panenav.List, panes []page.Pane) string {
 	f := cmp.Or(p.shell.Focus(), panestage.FocusNav)
+	if page.UnifiedSideNav(s) && f == panestage.FocusNav {
+		return panestage.FocusStage
+	}
 	if !panestage.HideRail(s) && (!p.nestedRailShown() && f != panestage.FocusTabBar || !p.shell.Initialized() && list.OpenCount == 0 && len(panes) == 0) {
 		return panestage.FocusStage
 	}
 	return f
+}
+
+// SideNav exposes Agents' grouped live and closed panes to the shell's unified left rail.
+func (p *Page) SideNav(s page.Snapshot) page.SideNav {
+	if !nestedNavEnabled(s) {
+		return page.SideNav{}
+	}
+	pal := render.DefaultPalette()
+	list := p.nestedList(s, pal)
+	_, _, sel, _ := p.resolveNested(list, p.workspacePanes(s))
+	activeID := cmp.Or(p.shell.PaneID(), sel.Record.ID)
+	stable := s != nil && s.Flag("ui.by_pane_stable_panes", true)
+	order := []panenav.Section{panenav.SecNeedsYou, panenav.SecWorking, panenav.SecPanes, panenav.SecClosed}
+	tones := map[panenav.Section]string{
+		panenav.SecNeedsYou: "orange",
+		panenav.SecWorking:  "emerald",
+		panenav.SecPanes:    "cyan",
+		panenav.SecClosed:   "muted",
+	}
+	bySec := map[panenav.Section][]page.SideNavItem{}
+	for _, it := range list.Items {
+		if it.IsPage() {
+			continue
+		}
+		mark, markTone := panenav.StateTone(it.State)
+		badge, badgeTone := it.Need, "orange"
+		if badge == "" {
+			badgeTone = "muted"
+		}
+		bySec[it.Section] = append(bySec[it.Section], page.SideNavItem{
+			ID:        it.Key,
+			Label:     it.Title,
+			Icon:      mark,
+			Tone:      markTone,
+			BarTone:   panenav.ColorTone(it.Color, pal),
+			Badge:     badge,
+			BadgeTone: badgeTone,
+			Active:    it.PaneID != "" && it.PaneID == activeID,
+			Record:    it.Record,
+		})
+	}
+	out := page.SideNav{Title: "Live Panes"}
+	for _, sec := range order {
+		items := bySec[sec]
+		if len(items) == 0 {
+			continue
+		}
+		name := panenav.SectionName(sec, stable)
+		out.Sections = append(out.Sections, page.SideNavSection{
+			ID:    strings.ToLower(strings.ReplaceAll(name, " ", "_")),
+			Title: name,
+			Tone:  tones[sec],
+			Count: len(items),
+			Items: items,
+		})
+	}
+	return out
 }
 
 func (p *Page) resolveNested(list panenav.List, panes []page.Pane) (int, int, page.Pane, bool) {
@@ -167,7 +227,7 @@ func (p *Page) nestedDo(in page.Intent, s page.Snapshot) []page.Effect {
 	rowIdx, _, sel, hasPane := p.resolveNested(list, panes)
 	setFocus := func(f string) { p.shell.SetFocus(f); p.shell.MarkInitialized() }
 	leave := func() []page.Effect {
-		if p.nestedRailShown() {
+		if p.nestedRailShown() && !panestage.HideRail(s) {
 			setFocus(panestage.FocusNav)
 			return nil
 		}
@@ -220,6 +280,9 @@ func (p *Page) nestedDo(in page.Intent, s page.Snapshot) []page.Effect {
 		case "nested_nav_focus":
 			p.zoomed, p.sidebar, p.sideDockFocus = false, false, false
 			setFocus(panestage.FocusNav)
+		case "enter_stage":
+			p.sidebar, p.sideDockFocus = false, false
+			setFocus(panestage.FocusStage)
 		case "stage_tab_next", "stage_tab_prev":
 			p.shell.StepTab(map[bool]int{true: 1, false: -1}[in.Name == "stage_tab_next"])
 		case "nested_left", "nested_right":
@@ -263,6 +326,20 @@ func (p *Page) nestedDo(in page.Intent, s page.Snapshot) []page.Effect {
 			syncFromPane()
 			return effs
 		}
+	case page.SideNavSelect:
+		idx := list.RowOfKey(in.ID)
+		if idx < 0 {
+			idx = list.RowOfPane(in.ID)
+		}
+		if idx >= 0 {
+			if it, ok := p.shell.SelectIndex(idx, list); ok && !it.IsPage() {
+				p.syncNavToPane(it.PaneID, s)
+			}
+		}
+		if !in.Preview {
+			setFocus(panestage.FocusStage)
+		}
+		return nil
 	case page.Select:
 		switch {
 		case focus == panestage.FocusNav:

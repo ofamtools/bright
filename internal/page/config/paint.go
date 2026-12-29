@@ -34,6 +34,9 @@ func (p *Page) paintTabs(at declarative.Place) {
 			c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: startX, Y: y, W: endX - startX, H: 1}, Scope: "page", Kind: "tab", ID: tb.kind, Index: i})
 		}
 	}
+	if t.kind == "setting" && p.categoryFilter != "" {
+		tx = c.Screen.DrawBadge(tx+1, y, right, domain.SettingCategoryLabel(p.categoryFilter), pal.Bg, pal.Violet, true) + 1
+	}
 	filter := strings.TrimSpace(p.search.Text())
 	if filter != "" || p.matcher.Spec().ID != "fuzzy" {
 		bLabel, bCol := p.matcher.Badge()

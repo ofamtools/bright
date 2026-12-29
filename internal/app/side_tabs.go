@@ -33,14 +33,18 @@ type sideOrigin struct {
 	workspace string // the task of Agents: a row of a task previews its own
 }
 
-// sideRow is a line of the list: a page, a task, or the head of a group.
+// sideRow is a line of the list: a page, a task, the head of a group, or a page side-nav row.
 type sideRow struct {
-	page   domain.PageRow
-	target string
-	head   bool
-	rows   int  // of the group of a head
-	closed bool // the group shows only its head
-	line   bool // the group has no name
+	page       domain.PageRow
+	target     string
+	head       bool
+	rows       int  // of the group of a head
+	closed     bool // the group shows only its head
+	line       bool // the group has no name
+	navDivider bool
+	navHint    string
+	navSection *page.SideNavSection
+	navItem    *page.SideNavItem
 }
 
 func sideTarget(p domain.PageRow) string {
@@ -107,10 +111,12 @@ func (a *App) nestedPaneNavSingleRail() bool {
 	return a.nestedPaneNavActive() && !a.ui.settingBool(domain.NestedPaneNavDualRailSetting, false)
 }
 
-// hideNestedPaneRail is true while single-rail mode is active and Level 0 (sideTabs) is
-// currently occupying the single left rail slot, so By pane and Agents hide their Level 1
-// rail and show only their stage preview.
+// hideNestedPaneRail is true while the shell's unified left rail owns the pane list on By pane
+// and Agents, OR while legacy single-rail mode is active and Level 0 (sideTabs) is focused.
 func (a *App) hideNestedPaneRail() bool {
+	if a.unifiedSideNavActive() && a.nestedPaneNavActive() {
+		return true
+	}
 	return a.nestedPaneNavSingleRail() && a.sideTabsFocused()
 }
 
@@ -138,20 +144,21 @@ func (a *App) navPreviewing() bool {
 	return a.sideTabsFocused() || a.nestedPaneRailFocused()
 }
 
-// sideTabsWidth is the room that the list takes from the page. In single-rail nested pane nav,
-// Level 0 yields column 0 to the Level 1 pane rail whenever Level 0 is not focused.
+// sideTabsWidth is the room that the list takes from the page. With unified left rail active,
+// the left rail stays visible on every page (including By pane and Agents). In legacy single-rail
+// nested pane nav, Level 0 yields column 0 to the Level 1 pane rail whenever Level 0 is not focused.
 func (a *App) sideTabsWidth(sw int) int {
 	if !a.ui.sideTabsOn() {
 		return 0
 	}
-	if a.nestedPaneNavSingleRail() && !a.sideTabsFocused() {
+	if !a.unifiedSideNavActive() && a.nestedPaneNavSingleRail() && !a.sideTabsFocused() {
 		return 0
 	}
 	switch a.sideTabsState(sw) {
 	case domain.SideTabsOpen:
 		return min(a.sideTabs.Width(), sw/2)
 	case domain.SideTabsFolded:
-		if a.nestedPaneNavSingleRail() {
+		if !a.unifiedSideNavActive() && a.nestedPaneNavSingleRail() {
 			return 0
 		}
 		return foldedTabs
@@ -309,7 +316,7 @@ func (a *App) showsTask(row sideRow) bool {
 }
 
 func (a *App) sideTabsMotion() motionTarget {
-	targets := a.ui.sideTargets(a.sideRows())
+	targets := a.unifiedSideTargets(a.sideRows())
 	w, h := a.screen.Size()
 	if !a.ui.sideTabsOn() { // a line of tabs: h and l go along it
 		return motionTarget{
@@ -341,8 +348,10 @@ func (a *App) sideTabsFacts() map[string]string {
 	if a.ui.ownPageOrder() {
 		facts["ownOrder"] = "true"
 	}
-	if target := a.sideTabs.Row(); strings.HasPrefix(target, groupTarget) {
+	if target := a.sideTabs.Row(); target == pagesAccordionTarget || strings.HasPrefix(target, groupTarget) {
 		facts["tabsRow"] = "head"
+	} else if strings.HasPrefix(target, sideNavItemPrefix) {
+		facts["tabsRow"] = "sidenav"
 	} else if strings.HasPrefix(target, taskTarget) {
 		facts["tabsRow"] = "task"
 	}
@@ -350,9 +359,15 @@ func (a *App) sideTabsFacts() map[string]string {
 }
 
 // sideTabRecord is the record that the row with the keys stands for: a page that was made in
-// Bright, or a task. The pages of Bright itself have none.
+// Bright, a task, or a page side-nav item's record. The pages of Bright itself have none.
 func (a *App) sideTabRecord() (domain.Record, bool) {
 	target := a.sideTabs.Row()
+	if id, ok := strings.CutPrefix(target, sideNavItemPrefix); ok {
+		if item, found := a.sideNavItemByID(id); found && !item.Record.Ref().IsZero() {
+			return item.Record, true
+		}
+		return domain.Record{}, false
+	}
 	if id, ok := strings.CutPrefix(target, "page:"); ok {
 		return a.search.pageByID(id)
 	}
@@ -385,13 +400,33 @@ func (a *App) sideTabTakes(actionID string, args map[string]any) bool {
 	return true
 }
 
-// focusSideTabs puts the keys on the row of the page that is open.
-func (a *App) focusSideTabs() { a.sideTabs.Enter(a.currentSideRow(a.pageRows())) }
+// focusSideTabs puts the keys on the row of the page that is open (or on the PAGES accordion
+// header when collapsed in unified left-rail mode).
+func (a *App) focusSideTabs() {
+	if a.unifiedSideNavActive() && !a.pagesAccordionOpen() {
+		a.sideTabs.Enter(pagesAccordionTarget)
+		return
+	}
+	a.sideTabs.Enter(a.currentSideRow(a.pageRows()))
+}
 
 // previewSideTab shows what a row stands for while the keys stay in the list. That is no visit:
 // it is not in the history, and what is unread stays unread.
 func (a *App) previewSideTab(target string) {
-	if !a.ui.settingBool(domain.SideTabsPreviewSetting, true) || target == "" || strings.HasPrefix(target, groupTarget) {
+	if target == "" || target == pagesAccordionTarget || strings.HasPrefix(target, groupTarget) {
+		return
+	}
+	if id, ok := strings.CutPrefix(target, sideNavItemPrefix); ok {
+		if origin, previews := a.sideTabs.Origin(); previews {
+			a.ui.standOn(origin.place.page)
+			if cid := origin.place.customPageID; cid != "" && a.openPageID() != cid {
+				a.showPageAgain(cid)
+			}
+		}
+		a.activateSideNavItem(id, true)
+		return
+	}
+	if !a.ui.settingBool(domain.SideTabsPreviewSetting, true) {
 		return
 	}
 	origin := sideOrigin{place: a.currentNavEntry(), workspace: a.agentsFacts().Extra["workspace"]}
@@ -449,10 +484,14 @@ func (a *App) sideTabsKey(k keymap.Key) {
 	case a.ui.isWinPrefixPending():
 		a.resetPrefixes()
 		if slices.Contains([]string{"l", "right", "w", "ctrl+w"}, k.Name) {
-			if _, previews := a.sideTabs.Origin(); previews {
-				a.openSideTab(a.sideTabs.Row())
+			row := a.sideTabs.Row()
+			if _, previews := a.sideTabs.Origin(); previews && row != pagesAccordionTarget && !strings.HasPrefix(row, sideNavItemPrefix) {
+				a.openSideTab(row)
 			} else {
 				a.sideTabs.Leave()
+				if a.unifiedSideNavActive() {
+					a.focusMainStage()
+				}
 			}
 		}
 	case k.Name == "esc":
@@ -476,7 +515,7 @@ func (a *App) sideTabsKey(k keymap.Key) {
 // go into the list.
 func (a *App) windowLeft() {
 	if !a.tellMoves(page.Window{Step: -1}) && a.ui.sideTabsOn() {
-		a.focusSideTabs()
+		a.focusSideTabsFromStage()
 	}
 }
 
@@ -504,7 +543,7 @@ func (a *App) settleSideTabs(saved [4]string, shown string) {
 	case a.inputMode() != "normal":
 		a.sideTabs.Leave()
 	default:
-		a.sideTabs.Place(a.ui.sideTargets(a.sideRows()))
+		a.sideTabs.Place(a.unifiedSideTargets(a.sideRows()))
 	}
 }
 
@@ -542,7 +581,7 @@ func (a *App) sideTabsAction(actionID string, args map[string]any) dispatch.Resu
 	}
 	tab := strings.TrimSpace(domain.FormatValue(args["tab"]))
 	if tab == "" {
-		a.sideTabs.Place(a.ui.sideTargets(a.sideRows()))
+		a.sideTabs.Place(a.unifiedSideTargets(a.sideRows()))
 		tab = a.sideTabs.Row()
 	}
 	switch actionID {
@@ -581,9 +620,20 @@ func (a *App) sideTabsAction(actionID string, args map[string]any) dispatch.Resu
 }
 
 // openSideTab opens what a row stands for and gives the keys back to the page: on By pane and
-// Agents with nested pane nav to their list of panes. It starts from the page that was open
-// before a preview, so that the history gets that one and never a previewed page.
+// Agents with legacy nested pane nav to their list of panes, or with unified left rail to the
+// main stage. It starts from the page that was open before a preview, so that the history gets
+// that one and never a previewed page.
 func (a *App) openSideTab(target string) {
+	if target == pagesAccordionTarget {
+		a.togglePagesAccordion()
+		return
+	}
+	if id, ok := strings.CutPrefix(target, sideNavItemPrefix); ok {
+		a.cancelSideTabs()
+		a.activateSideNavItem(id, false)
+		a.focusMainStage()
+		return
+	}
 	if strings.HasPrefix(target, groupTarget) {
 		a.toggleSideGroup(target)
 		return
@@ -599,13 +649,20 @@ func (a *App) openSideTab(target string) {
 	} else if target != "" {
 		a.switchPage(a.frontTab(pageID(target)))
 	}
-	if target != "" && a.nestedPaneNavActive() {
+	if target != "" && a.nestedPaneNavActive() && !a.unifiedSideNavActive() {
 		a.tellShown(page.Command{Name: "nested_nav_focus"})
 	}
 }
 
 // toggleSideGroup shows or hides the group of a row. On Agents these are its tasks.
 func (a *App) toggleSideGroup(target string) dispatch.Result {
+	if target == pagesAccordionTarget {
+		a.togglePagesAccordion()
+		return dispatch.Result{}
+	}
+	if strings.HasPrefix(target, sideNavItemPrefix) {
+		return dispatch.Result{}
+	}
 	row, _ := a.sideRowOf(target)
 	key := row.page.Group
 	if target == string(pageAgents) || key == domain.PagesTask {

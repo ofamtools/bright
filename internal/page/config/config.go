@@ -26,22 +26,23 @@ var view []byte
 const rowsTop = 3 // lines above the first row
 
 type Page struct {
-	host          *declarative.Host
-	tab           int
-	lastW, lastH  int
-	search        *searchbox.Box
-	shown         domain.Ref // the record that enter went to: listed whatever the search
-	scopeOverride string
-	colIdx        int
-	expandedCols  map[string]map[int]bool
-	customWidths  map[string]map[int]int
-	pendingRef    domain.Ref
-	pendingProp   string
-	rows          []domain.Record
-	widths        [numCols]int
-	matcher       domain.FilterMatcher
-	highlight     bool
-	offLimits     domain.OffLimits
+	host           *declarative.Host
+	tab            int
+	lastW, lastH   int
+	search         *searchbox.Box
+	shown          domain.Ref // the record that enter went to: listed whatever the search
+	categoryFilter string     // optional Settings category filter from unified left rail
+	scopeOverride  string
+	colIdx         int
+	expandedCols   map[string]map[int]bool
+	customWidths   map[string]map[int]int
+	pendingRef     domain.Ref
+	pendingProp    string
+	rows           []domain.Record
+	widths         [numCols]int
+	matcher        domain.FilterMatcher
+	highlight      bool
+	offLimits      domain.OffLimits
 }
 
 type tab struct {
@@ -193,6 +194,9 @@ func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 			return p.resetColWidth(s), true
 		}
 		return nil, true
+	case page.SideNavSelect:
+		p.selectSideNav(in)
+		return nil, true
 	case page.Reveal:
 		p.reveal(in.Record, s)
 		return nil, true
@@ -266,6 +270,7 @@ func (p *Page) read(s page.Snapshot) declarative.Reading {
 func (p *Page) show(index int) {
 	n := len(tabs())
 	p.tab = (index%n + n) % n
+	p.categoryFilter = ""
 	p.host.Reset()
 }
 
@@ -326,6 +331,12 @@ func (p *Page) records(s page.Snapshot) []domain.Record {
 	} else if s != nil {
 		rows = slices.Collect(s.Records(t.kind))
 		if t.kind == "setting" {
+			if p.categoryFilter != "" {
+				wantOrder := domain.SettingCategoryOrder(p.categoryFilter)
+				rows = slices.DeleteFunc(rows, func(r domain.Record) bool {
+					return domain.SettingCategoryOrder(r.StringProp("category")) != wantOrder
+				})
+			}
 			sort.SliceStable(rows, func(i, j int) bool {
 				oi, oj := domain.SettingCategoryOrder(rows[i].StringProp("category")), domain.SettingCategoryOrder(rows[j].StringProp("category"))
 				if oi != oj {

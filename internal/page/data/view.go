@@ -49,6 +49,20 @@ func newPage() *Page {
 		View: parts["page"], Arrange: presenter.NewList, MinW: 40, MinH: 10, Chrome: 4, Margin: true,
 		Read: p.readNouns, Do: p.do,
 		Painters: map[string]declarative.Painter{
+			"tableArea": func(at declarative.Place) {
+				sub := at.Canvas
+				sub.Area = at.Rect
+				p.tableHost.Draw(sub, at.Snapshot)
+			},
+		},
+	})
+	p.tableHost = declarative.New(declarative.Spec{
+		View: parts["table"], Arrange: presenter.NewList,
+		Read: func(s page.Snapshot) declarative.Reading {
+			return declarative.Reading{Values: func() []value.Field { return p.pageValues(s) }}
+		},
+		Do: noop,
+		Painters: map[string]declarative.Painter{
 			"tableGrid": p.paintTableGrid, "dots": p.paintDots,
 			"queryBar": func(at declarative.Place) {
 				p.queryHost.Draw(page.Canvas{Screen: at.Canvas.Screen, Area: at.Rect, Palette: at.Canvas.Palette, Live: at.Canvas.Live}, at.Snapshot)
@@ -60,6 +74,9 @@ func newPage() *Page {
 }
 
 func (p *Page) syncNouns(s page.Snapshot) {
+	if page.UnifiedSideNav(s) {
+		p.nounsFocus = false
+	}
 	p.host.Refresh(s)
 	if !p.nounChosen {
 		all := kinds(s)
@@ -123,7 +140,8 @@ func (p *Page) readNouns(s page.Snapshot) declarative.Reading {
 }
 
 func (p *Page) pageValues(s page.Snapshot) []value.Field {
-	sideW, tblW, _ := split(p.lastW, p.lastH)
+	unified := page.UnifiedSideNav(s)
+	sideW, tblW, _ := splitFor(p.lastW, p.lastH, unified)
 	if tblW <= 0 {
 		tblW = max(20, p.lastW-sideW-4)
 	}
@@ -186,6 +204,7 @@ func (p *Page) pageValues(s page.Snapshot) []value.Field {
 	showInspector := hasFocusedRec && len(cols) > 0 && !p.schemaOpen && peekExtra > 0
 	showPeek := hasFocusedRec && len(cols) > 0 && peekExtra == 0
 	fields := []value.Field{
+		declarative.Flag("unifiedSideNav", unified),
 		declarative.Flag("nounsFocused", nounsFocused), declarative.Flag("tableFocused", tableFocused),
 		declarative.Flag("hasLeadBadge", leadBadge != ""), declarative.Text("leadBadge", leadBadge),
 		declarative.Flag("hasScope", hasActiveScope), declarative.Text("scopeBadge", scopeBadge), declarative.Text("scopeColor", scopeColor),

@@ -139,6 +139,7 @@ func TestSideTabsKeepWhatThisWindowChose(t *testing.T) {
 
 func TestSideTabsKeys(t *testing.T) {
 	u := newSideTabsUI(t, 180, 40)
+	u.set("setting", domain.SideNavPagesAccordionSetting, "value", false)
 	u.add("task", "t-1", map[string]any{"title": "Ship it", "status": "todo"})
 	u.mux.add("p-1", "One", "t-1", "needs_input")
 	u.make("Audit", "Notes")

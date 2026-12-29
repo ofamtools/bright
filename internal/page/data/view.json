@@ -6,7 +6,7 @@
     "Root": {
       "use": "box",
       "children": [
-        {"use": "grid", "when": "!small", "args": {"tracks": ["18/24@70", 2, "*", 2]}, "children": [
+        {"use": "grid", "when": "!small && !unifiedSideNav", "args": {"tracks": ["18/24@70", 2, "*", 2]}, "children": [
           {"use": "box", "args": {"fill": "surface", "hit": "region", "hitID": "nouns"}, "children": [
             {"use": "grid", "args": {"tracks": ["*", 1]}, "children": [
               {"use": "rows", "args": {"tracks": [1, 1, 1, "*", 1]}, "children": [
@@ -44,7 +44,22 @@
             ]}
           ]},
           {"use": "box"},
-          {"use": "box", "args": {"hit": "region", "hitID": "table"}, "children": [
+          {"use": "canvas", "args": {"name": "tableArea"}},
+          {"use": "box"}
+        ]},
+        {"use": "grid", "when": "!small && unifiedSideNav", "args": {"tracks": [2, "*", 2]}, "children": [
+          {"use": "box"},
+          {"use": "canvas", "args": {"name": "tableArea"}},
+          {"use": "box"}
+        ]}
+      ]
+    }
+  },
+  "table": {
+    "ID": "data.table",
+    "Shape": "card",
+    "Sources": [],
+    "Root": {"use": "box", "args": {"hit": "region", "hitID": "table"}, "children": [
             {"use": "rows", "args": {"tracks": [1, 1, 1, 1, "*", "auto"]}, "children": [
               {"use": "box"},
               {"use": "line", "children": [
@@ -138,11 +153,7 @@
                 ]}
               ]}
             ]}
-          ]},
-          {"use": "box"}
-        ]}
-      ]
-    }
+          ]}
   },
   "query": {
     "ID": "data.query",

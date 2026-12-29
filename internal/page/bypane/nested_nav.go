@@ -163,6 +163,19 @@ func (p *Page) nestedDo(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 		}
 	}
 	switch in := in.(type) {
+	case page.SideNavSelect:
+		nav := p.navList(s)
+		idx := nav.RowOfKey(in.ID)
+		if idx < 0 {
+			idx = nav.RowOfPane(in.ID)
+		}
+		if idx >= 0 {
+			p.selectNavIndex(idx, nav, s)
+		}
+		if !in.Preview {
+			p.enterStage()
+		}
+		return nil, true
 	case page.Select:
 		p.message = ""
 		if p.side == sidePanes {
@@ -184,9 +197,15 @@ func (p *Page) nestedDo(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 			p.enterStage()
 		case p.side == sideTabBar:
 			if p.shell.StepTabBar(in.Step) {
+				if page.UnifiedSideNav(s) {
+					return []page.Effect{page.FocusNav{}}, true
+				}
 				p.side = sidePanes
 			}
 		case p.side == sideTerminal && in.Step < 0, onArts && in.Step < 0:
+			if page.UnifiedSideNav(s) {
+				return []page.Effect{page.FocusNav{}}, true
+			}
 			p.side = sidePanes
 		case onArts:
 		default:
@@ -194,6 +213,9 @@ func (p *Page) nestedDo(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 		}
 		return nil, true
 	case page.Window:
+		if !in.Vertical && in.Step < 0 && page.UnifiedSideNav(s) {
+			return []page.Effect{page.FocusNav{}}, true
+		}
 		if !in.Vertical && (p.side == sidePanes || p.side == sideTabBar && in.Step < 0) {
 			return p.nestedDo(page.Column{Step: in.Step}, s)
 		}
@@ -241,6 +263,10 @@ func (p *Page) nestedDo(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 			return nil, true
 		case "focus_nav":
 			return []page.Effect{page.FocusNav{}}, true
+		case "panes":
+			if p.nestedOn && page.UnifiedSideNav(s) {
+				return []page.Effect{page.FocusNav{}}, true
+			}
 		case "stage_tab":
 			if tab := p.shell.StepTab(in.N); p.side == sideContent || p.side == sideTerminal {
 				p.side = map[bool]string{true: sideTerminal, false: sideContent}[tab == tabLive]
@@ -285,6 +311,66 @@ func (p *Page) nestedDo(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 
 func (d detail) subtitle() string {
 	return strings.Join(slices.DeleteFunc([]string{d.branch, d.note}, func(v string) bool { return v == "" }), " · ")
+}
+
+// SideNav exposes By pane's grouped live and closed panes to the shell's unified left rail.
+func (p *Page) SideNav(s page.Snapshot) page.SideNav {
+	if s == nil || !s.Flag(domain.NestedPaneNavSetting, true) {
+		return page.SideNav{}
+	}
+	if !p.loaded {
+		p.refresh(s)
+	}
+	nav := p.navList(s)
+	return paneSideNav("By Pane", nav, p.paneID, p.data.stable(), p.pal)
+}
+
+func paneSideNav(title string, list panenav.List, activePaneID string, stable bool, pal render.Palette) page.SideNav {
+	order := []panenav.Section{panenav.SecNeedsYou, panenav.SecWorking, panenav.SecPanes, panenav.SecClosed}
+	tones := map[panenav.Section]string{
+		panenav.SecNeedsYou: "orange",
+		panenav.SecWorking:  "emerald",
+		panenav.SecPanes:    "cyan",
+		panenav.SecClosed:   "muted",
+	}
+	bySec := map[panenav.Section][]page.SideNavItem{}
+	for _, it := range list.Items {
+		if it.IsPage() {
+			continue
+		}
+		mark, markTone := panenav.StateTone(it.State)
+		badge, badgeTone := it.Need, "orange"
+		if badge == "" {
+			badge, badgeTone = "", "muted"
+		}
+		bySec[it.Section] = append(bySec[it.Section], page.SideNavItem{
+			ID:        it.Key,
+			Label:     it.Title,
+			Icon:      mark,
+			Tone:      markTone,
+			BarTone:   panenav.ColorTone(it.Color, pal),
+			Badge:     badge,
+			BadgeTone: badgeTone,
+			Active:    it.PaneID != "" && it.PaneID == activePaneID,
+			Record:    it.Record,
+		})
+	}
+	out := page.SideNav{Title: title}
+	for _, sec := range order {
+		items := bySec[sec]
+		if len(items) == 0 {
+			continue
+		}
+		name := panenav.SectionName(sec, stable)
+		out.Sections = append(out.Sections, page.SideNavSection{
+			ID:    strings.ToLower(strings.ReplaceAll(name, " ", "_")),
+			Title: name,
+			Tone:  tones[sec],
+			Count: len(items),
+			Items: items,
+		})
+	}
+	return out
 }
 
 func (p *Page) drawNested(c page.Canvas, s page.Snapshot) {

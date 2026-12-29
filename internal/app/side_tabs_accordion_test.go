@@ -1,0 +1,333 @@
+package app
+
+import (
+	"strings"
+	"testing"
+
+	"ofam.dev/mabuchii/internal/domain"
+)
+
+func TestUnifiedLeftRailCtrlWLKeepsNavVisibleAndReturnsWithCtrlWH(t *testing.T) {
+	u := newSideTabsUI(t, 180, 40)
+	u.add("task", "t-1", map[string]any{"title": "Unified rail", "status": "todo"})
+	u.mux.add("p-1", "Alpha", "t-1", "running")
+	u.mux.add("p-2", "Beta", "t-1", "idle")
+	u.add("turn", "turn-1", map[string]any{"paneId": "p-1", "taskId": "t-1", "prompt": "Hi", "response": "Done"})
+	u.a.refreshCacheIfNeeded()
+
+	for _, tc := range []struct {
+		name string
+		page pageID
+	}{
+		{"Focus", pageFocus},
+		{"By pane", pageByPane},
+		{"Agents", pageAgents},
+		{"Tasks", pageTasks},
+		{"Pipelines", pagePipelines},
+		{"Data", pageData},
+		{"Config", pageConfig},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			u.a.switchPage(tc.page)
+			u.screen()
+
+			if !u.a.unifiedSideNavActive() {
+				t.Fatal("unifiedSideNavActive should be true by default")
+			}
+			if w := u.a.sideTabsWidth(180); w <= 0 {
+				t.Fatalf("sideTabsWidth on %s = %d, want > 0", tc.name, w)
+			}
+
+			// Enter left rail via g \ then move right into main stage with ctrl+w l.
+			u.press("g", "\\")
+			u.screen()
+			if !u.a.sideTabsFocused() {
+				t.Fatalf("g \\ should focus unified left rail on %s", tc.name)
+			}
+			u.press("ctrl+w", "l")
+			scr := u.screen()
+			if u.a.sideTabsFocused() {
+				t.Fatalf("ctrl+w l should leave left rail into main stage on %s", tc.name)
+			}
+			if w := u.a.sideTabsWidth(180); w <= 0 {
+				t.Fatalf("ctrl+w l hid left rail on %s (sideTabsWidth=%d)", tc.name, w)
+			}
+			if !strings.Contains(u.side(22), "PAGES") {
+				t.Fatalf("ctrl+w l left rail missing PAGES header on %s:\n%s", tc.name, scr)
+			}
+			if u.a.inputMode() != "normal" {
+				t.Fatalf("ctrl+w l switched major mode to %q on %s", u.a.inputMode(), tc.name)
+			}
+			switch tc.page {
+			case pageByPane:
+				if f, _ := u.a.hostedFacts(); f.Extra["side"] == "panes" {
+					t.Fatalf("ctrl+w l left By pane stuck on hidden panes rail: %+v", f.Extra)
+				}
+			case pageAgents:
+				if f, _ := u.a.hostedFacts(); f.Extra["nestedFocus"] != "stage" {
+					t.Fatalf("ctrl+w l on Agents should focus stage, got %+v", f.Extra)
+				}
+			case pageData:
+				if f, _ := u.a.hostedFacts(); f.Extra["focus"] != "table" {
+					t.Fatalf("ctrl+w l on Data should focus table, got %+v", f.Extra)
+				}
+			}
+
+			// ctrl+w h returns focus straight back into the unified left rail.
+			u.press("ctrl+w", "h")
+			u.screen()
+			if !u.a.sideTabsFocused() {
+				t.Fatalf("ctrl+w h from main stage should return to unified left rail on %s", tc.name)
+			}
+			if u.a.inputMode() != "normal" {
+				t.Fatalf("ctrl+w h switched major mode to %q on %s", u.a.inputMode(), tc.name)
+			}
+			u.press("esc")
+		})
+	}
+}
+
+func TestUnifiedLeftRailPagesAccordionIsUserControlledNeverAutoCollapses(t *testing.T) {
+	u := newSideTabsUI(t, 180, 40)
+	u.mux.add("p-1", "Alpha", "", "running")
+	u.a.refreshCacheIfNeeded()
+
+	// Expanded by default on every page — switching pages NEVER auto-collapses PAGES.
+	for _, pid := range []pageID{pageTasks, pageByPane, pageAgents, pagePipelines, pageConfig, pageData, pageFocus} {
+		u.a.switchPage(pid)
+		side := u.side(22)
+		if !u.a.pagesAccordionOpen() {
+			t.Fatalf("PAGES accordion auto-collapsed when switching to %s", pid)
+		}
+		if !strings.Contains(side, "▾ PAGES") || !strings.Contains(side, "1 Focus") {
+			t.Fatalf("expanded PAGES header or rows missing on %s:\n%s", pid, side)
+		}
+	}
+
+	// User collapses PAGES via enter on accordion header.
+	u.a.switchPage(pageByPane)
+	u.screen()
+	u.press("g", "\\")
+	u.a.sideTabs.GoTo(pagesAccordionTarget)
+	u.screen()
+	u.press("enter")
+	side := u.side(22)
+	if u.a.pagesAccordionOpen() {
+		t.Fatal("enter on ▾ PAGES should collapse accordion")
+	}
+	if !strings.Contains(side, "▸ PAGES") {
+		t.Fatalf("collapsed rail should show ▸ PAGES:\n%s", side)
+	}
+	if strings.Contains(side, "1 Focus") {
+		t.Fatalf("collapsed PAGES should hide page rows:\n%s", side)
+	}
+	if !strings.Contains(side, "Alpha") {
+		t.Fatalf("active page SideNav (Alpha) should remain visible under collapsed ▸ PAGES:\n%s", side)
+	}
+
+	// Switching pages while collapsed preserves the user's collapsed state.
+	u.press("esc")
+	u.a.switchPage(pageAgents)
+	u.screen()
+	if u.a.pagesAccordionOpen() {
+		t.Fatal("switching to Agents should preserve user-collapsed PAGES state")
+	}
+	u.a.switchPage(pageTasks)
+	u.screen()
+	if u.a.pagesAccordionOpen() {
+		t.Fatal("switching to Tasks should preserve user-collapsed PAGES state")
+	}
+
+	// Space expands PAGES again; h collapses when open; l expands when closed; click toggles.
+	u.press("g", "\\")
+	if u.a.sideTabs.Row() != pagesAccordionTarget {
+		t.Fatalf("g \\ with collapsed PAGES should focus accordion header, got %q", u.a.sideTabs.Row())
+	}
+	u.press("space")
+	if !u.a.pagesAccordionOpen() {
+		t.Fatal("space on ▸ PAGES should expand accordion")
+	}
+	u.press("h")
+	if u.a.pagesAccordionOpen() {
+		t.Fatal("h on ▾ PAGES should collapse accordion")
+	}
+	u.press("l")
+	if !u.a.pagesAccordionOpen() {
+		t.Fatal("l on ▸ PAGES should expand accordion")
+	}
+	u.press("esc")
+
+	// Mouse click on PAGES accordion header toggles cleanly.
+	u.screen()
+	clickHitCenter(u.a, findHitZone(t, u.a, "shell", sideZone, pagesAccordionTarget, -1))
+	if u.a.pagesAccordionOpen() {
+		t.Fatal("clicking ▾ PAGES should collapse accordion")
+	}
+	u.screen()
+	clickHitCenter(u.a, findHitZone(t, u.a, "shell", sideZone, pagesAccordionTarget, -1))
+	if !u.a.pagesAccordionOpen() {
+		t.Fatal("clicking ▸ PAGES should expand accordion")
+	}
+}
+
+func TestUnifiedLeftRailActivePageSideNavProviders(t *testing.T) {
+	t.Run("ByPane_and_Agents_single_rail", func(t *testing.T) {
+		u := newSideTabsUI(t, 180, 44)
+		u.mux.add("p-1", "Alpha", "", "running")
+		u.mux.add("p-2", "Beta", "", "idle")
+		u.a.refreshCacheIfNeeded()
+
+		for _, pid := range []pageID{pageByPane, pageAgents} {
+			u.a.switchPage(pid)
+			scr := u.screen()
+			if !u.a.hideNestedPaneRail() {
+				t.Fatalf("%s must hide duplicate nested rail when unified left rail is active", pid)
+			}
+			if strings.Contains(scr, "‹ Pages") {
+				t.Fatalf("%s rendered duplicate second rail:\n%s", pid, scr)
+			}
+			nav := u.a.activeSideNav()
+			if nav.Empty() {
+				t.Fatalf("%s exposed empty SideNav", pid)
+			}
+			// Collapse PAGES so both pane rows are guaranteed visible in the rail, then click Beta.
+			u.a.togglePagesAccordion()
+			u.screen()
+			clickHitCenter(u.a, findHitZone(t, u.a, "shell", sideZone, sideNavTarget("panes:p-2"), -1))
+			u.screen()
+			if f, _ := u.a.hostedFacts(); f.Focused.ID != "p-2" && f.Extra["pane"] != "p-2" {
+				t.Fatalf("%s clicking Beta in unified rail did not select p-2: focused=%s extra=%+v", pid, f.Focused.ID, f.Extra)
+			}
+			u.a.togglePagesAccordion()
+		}
+	})
+
+	t.Run("Work_and_Pipelines_tabs", func(t *testing.T) {
+		u := newSideTabsUI(t, 180, 44)
+		u.a.switchPage(pagePipelines)
+		u.a.togglePagesAccordion() // keep rail focused on PIPELINES section
+		side := u.side(22)
+		for _, want := range []string{"PIPELINES", "Pipelines", "Lanes", "Queues", "Helpers"} {
+			if !strings.Contains(side, want) {
+				t.Fatalf("Pipelines SideNav missing %q:\n%s", want, side)
+			}
+		}
+		clickHitCenter(u.a, findHitZone(t, u.a, "shell", sideZone, sideNavTarget("pipe:lanes"), -1))
+		if u.a.ui.currentPage() != pageLanes {
+			t.Fatalf("clicking Lanes opened %q, want %q", u.a.ui.currentPage(), pageLanes)
+		}
+		u.screen()
+		clickHitCenter(u.a, findHitZone(t, u.a, "shell", sideZone, sideNavTarget("pipe:queues"), -1))
+		if u.a.ui.currentPage() != pageQueues {
+			t.Fatalf("clicking Queues opened %q, want %q", u.a.ui.currentPage(), pageQueues)
+		}
+		// Now on Queues (a Work tab), WORK section lists Work tabs.
+		u.screen()
+		if !strings.Contains(u.side(22), "WORK") {
+			t.Fatalf("Queues should show WORK section in unified rail:\n%s", u.side(22))
+		}
+		clickHitCenter(u.a, findHitZone(t, u.a, "shell", sideZone, sideNavTarget("work:repos"), -1))
+		if u.a.ui.currentPage() != pageRepos {
+			t.Fatalf("clicking Repos opened %q, want %q", u.a.ui.currentPage(), pageRepos)
+		}
+	})
+
+	t.Run("Config_tabs_and_ten_categories", func(t *testing.T) {
+		u := newSideTabsUI(t, 180, 50)
+		u.a.switchPage(pageConfig)
+		u.a.togglePagesAccordion()
+		side := u.side(24)
+		for _, want := range []string{"CONFIG", "Bindings", "Settings", "SETTINGS", "Appearance"} {
+			if !strings.Contains(side, want) {
+				t.Fatalf("Config SideNav missing %q:\n%s", want, side)
+			}
+		}
+		clickHitCenter(u.a, findHitZone(t, u.a, "shell", sideZone, sideNavTarget("tab:binding"), -1))
+		u.screen()
+		if f, _ := u.a.hostedFacts(); f.Extra["filterTargetKind"] != "binding" {
+			t.Fatalf("clicking Bindings did not switch Config tab: %+v", f.Extra)
+		}
+		clickHitCenter(u.a, findHitZone(t, u.a, "shell", sideZone, sideNavTarget("cat:navigation"), -1))
+		scr := u.screen()
+		if f, _ := u.a.hostedFacts(); f.Extra["filterTargetKind"] != "setting" {
+			t.Fatalf("clicking Navigation category did not switch to Settings: %+v", f.Extra)
+		}
+		if !strings.Contains(scr, "Navigation & Chrome") {
+			t.Fatalf("Settings category badge missing after clicking Navigation category:\n%s", scr)
+		}
+	})
+
+	t.Run("Data_Explorer_nouns_without_duplicate_sidebar", func(t *testing.T) {
+		u := newSideTabsUI(t, 180, 70)
+		u.add("task", "t-1", map[string]any{"title": "Inspect data", "status": "todo"})
+		u.a.switchPage(pageData)
+		u.a.togglePagesAccordion()
+		scr := u.screen()
+		if strings.Contains(scr, "NOUNS  (h focus)") || strings.Contains(scr, "NOUNS · FOCUSED") {
+			t.Fatalf("Data Explorer rendered duplicate inner NOUNS sidebar:\n%s", scr)
+		}
+		if !strings.Contains(u.side(22), "NOUNS") {
+			t.Fatalf("Data Explorer unified rail missing NOUNS section:\n%s", u.side(22))
+		}
+		clickHitCenter(u.a, findHitZone(t, u.a, "shell", sideZone, sideNavTarget("noun:task"), -1))
+		u.screen()
+		if f, _ := u.a.hostedFacts(); f.ModeFor != "task" || f.Extra["focus"] != "table" {
+			t.Fatalf("clicking task noun in unified rail gave modeFor=%q extra=%+v", f.ModeFor, f.Extra)
+		}
+	})
+}
+
+func TestUnifiedLeftRailOptOutRestoresPriorBehavior(t *testing.T) {
+	u := newSideTabsUI(t, 180, 40)
+	u.mux.add("p-1", "Alpha", "", "running")
+	u.set("setting", domain.SideNavPagesAccordionSetting, "value", false)
+	u.a.refreshCacheIfNeeded()
+
+	if u.a.unifiedSideNavActive() {
+		t.Fatal("unifiedSideNavActive should be false when ui.side_nav_pages_accordion is false")
+	}
+
+	u.a.switchPage(pageByPane)
+	scr := u.screen()
+	if w := u.a.sideTabsWidth(180); w != 0 {
+		t.Fatalf("opt-out By pane sideTabsWidth = %d, want 0", w)
+	}
+	if !strings.Contains(scr, "By Pane") {
+		t.Fatalf("opt-out By pane should render its own nested rail:\n%s", scr)
+	}
+
+	u.a.switchPage(pageData)
+	scrData := u.screen()
+	if strings.Contains(u.side(22), "▾ PAGES") {
+		t.Fatalf("opt-out should not draw PAGES accordion header:\n%s", u.side(22))
+	}
+	if !strings.Contains(scrData, "NOUNS") {
+		t.Fatalf("opt-out Data Explorer should restore its inner NOUNS sidebar:\n%s", scrData)
+	}
+}
+
+func TestUnifiedLeftRailMotionsNeverSwitchMajorMode(t *testing.T) {
+	u := newSideTabsUI(t, 180, 44)
+	u.mux.add("p-1", "Alpha", "", "running")
+	u.a.refreshCacheIfNeeded()
+
+	for _, pid := range []pageID{pageByPane, pageAgents, pageConfig, pageData, pagePipelines, pageTasks} {
+		u.a.switchPage(pid)
+		u.screen()
+		for _, seq := range [][]string{
+			{"ctrl+w", "h"},
+			{"j"},
+			{"k"},
+			{"h"},
+			{"l"},
+			{"ctrl+w", "l"},
+			{"ctrl+w", "h"},
+			{"esc"},
+		} {
+			u.press(seq...)
+			if got := u.a.inputMode(); got != "normal" {
+				t.Fatalf("on %s after %v: major mode switched to %q, want normal", pid, seq, got)
+			}
+		}
+	}
+}
