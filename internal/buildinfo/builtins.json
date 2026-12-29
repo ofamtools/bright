@@ -1,4 +1,4 @@
-{"version":"v0.3.224",
+{"version":"v0.3.225",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -629,6 +629,7 @@
 ,{"id":"ui.enum_widget","title":"Enum Field Style","value":"radio"}
 ,{"id":"ui.expand_modal_height_pct","title":"Expanded Card Modal Height (%)","value":70}
 ,{"id":"ui.expand_modal_width_pct","title":"Expanded Card Modal Width (%)","value":70}
+,{"id":"ui.extension_pages","title":"Native Extension & PTY Pages","value":true}
 ,{"id":"ui.feed_layout","title":"Feed Card Layout","value":"columns"}
 ,{"id":"ui.feed_prompt_launch_picker","title":"Feed Composer Prompt Launch Modal","value":false}
 ,{"id":"ui.feed_side_focus","title":"Feed Interactive Side Terminals","value":true}

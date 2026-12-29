@@ -1,5 +1,91 @@
 [
 {
+  "version": "v0.3.225",
+  "date": "2026-12-29",
+  "summary": "Data-only extension pages, PTY tool pages with sideband sync, 1-key clash remap, and o-* discovery",
+  "changes": [
+    {
+      "text": "[[Extension Pages]] mount `--bright-api` tools as native Bright tabs (`pageKind: extension`) with live scrolling, search, fold, sort, CanvasOps, and Inspector (`ui.extension_pages`)",
+      "where": "Custom Pages picker (`g v`) from any page, or create one via `ui.page.create` / Data ({page:data})",
+      "open": "data",
+      "steps": [
+        {
+          "key": "g v",
+          "does": "opens the Custom Pages picker; press `enter` on an `extension` page to launch the tool natively"
+        },
+        {
+          "key": "/",
+          "does": "filters rows locally (`space` folds/unfolds, `s` toggles sort, `enter` opens a row, `I` shows it in the Inspector, `r` restarts the tool)"
+        },
+        {
+          "key": "g ,",
+          "does": "opens contextual settings to toggle `ui.extension_pages` (off opens extension pages in the standard custom page viewer)"
+        }
+      ],
+      "expect": "The tool runs inside a normal Bright tab with pinning, history, and side-tab previews, checks the off-limits list before starting, stops its process when you leave the page, and shows rows alongside any CanvasOps drawing.",
+      "setting": "ui.extension_pages",
+      "feature": "Extension Pages"
+    },
+    {
+      "text": "[[PTY Tool Pages]] run any interactive terminal TUI inside a Bright tab (`pageKind: pane`) with optional `MAB_SIDEBAND` / `BRIGHT_SIDEBAND` live sync (`ui.extension_pages`)",
+      "where": "Custom Pages picker (`g v`), or create a `pane` page with `command` or `binary` via `ui.page.create` / Data ({page:data})",
+      "open": "data",
+      "steps": [
+        {
+          "key": "g v",
+          "does": "opens the Custom Pages picker; press `enter` on a `pane` page to start or reattach its tool pane"
+        },
+        {
+          "key": "enter",
+          "does": "attaches directly to type in the running terminal tool"
+        },
+        {
+          "key": "r",
+          "does": "restarts the tool in a fresh pane if it exits or needs a reset"
+        }
+      ],
+      "expect": "The tool runs in a linked shell pane with `MAB_SIDEBAND` and `BRIGHT_SIDEBAND` set so sideband-aware tools can sync their title, focused row for the Inspector (`I`), bindings, and effects; leaving cleans up the socket and returning reattaches to the running pane.",
+      "setting": "ui.extension_pages",
+      "feature": "PTY Pages"
+    },
+    {
+      "text": "[[One-Key Tool Clash Remap]] flags clashing `minor.tool.*` bindings in the page header and lets you remap and live-sync them with `R`",
+      "where": "Any open `extension` or `pane` page when a tool key clashes with an existing Bright binding",
+      "open": "config",
+      "steps": [
+        {
+          "key": "g v",
+          "does": "opens an `extension` or `pane` page whose header shows `⚠ N clash · R remap` when a tool key collides"
+        },
+        {
+          "key": "R",
+          "does": "prompts for a new key pre-filled with the first suggested open key; press `enter` to save the `binding` record and sync it live to the running tool"
+        }
+      ],
+      "expect": "The clashing key moves to your chosen key immediately without restarting the tool, stays saved in Config ({page:config}) bindings across restarts, and drops from the clash count.",
+      "feature": "Keybindings"
+    },
+    {
+      "text": "[[o-* Extension Discovery]] scans `$PATH` for `o-*` alongside `bright-*` (plus explicit `binaries` and saved extensions) and syncs their `pages`, `bindings`, and `nouns`",
+      "where": "Command Palette (`:`) via `extension.discover`, CLI, or MCP; synced records appear in Data ({page:data})",
+      "open": "data",
+      "steps": [
+        {
+          "key": ":",
+          "does": "opens the Command Palette; run `extension.discover` (optionally passing `binaries` to probe specific tools)"
+        },
+        {
+          "key": "g v",
+          "does": "opens the Custom Pages picker to see any `extension` or `pane` pages synced from discovered tools"
+        }
+      ],
+      "expect": "Each tool's `<bin> catalog` syncs its `extension`, `cli_action`, `page`, `binding` (under `minor.tool.<name>`, keeping existing remaps), and `noun` records into Data ({page:data}).",
+      "feature": "Extensions"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.224",
   "date": "2026-12-29",
   "summary": "Scroll past the last row up to scrolloff everywhere (ui.scroll_past_end)",

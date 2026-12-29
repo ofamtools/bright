@@ -1,4 +1,8 @@
 [
+{"version":"v0.3.225","since":"v0.3.224",
+"settings":[
+{"what":"new","now":{"id":"ui.extension_pages","title":"Native Extension & PTY Pages","value":true}}
+]},
 {"version":"v0.3.224","since":"v0.3.223",
 "settings":[
 {"what":"new","now":{"id":"ui.scroll_past_end","title":"Scroll Past End","value":true}}
