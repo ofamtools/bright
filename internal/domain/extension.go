@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -343,14 +344,6 @@ func normalizeExtensionAction(extName string, act ExtensionActionSpec) (Extensio
 		title = humanizeExtensionTitle(name)
 	}
 
-	params := make([]catalog.ParamSpec, len(act.Params))
-	for i, p := range act.Params {
-		if strings.TrimSpace(p.Type) == "" {
-			p.Type = "string"
-		}
-		params[i] = p
-	}
-
 	return ExtensionActionSpec{
 		ID:          id,
 		Name:        name,
@@ -360,7 +353,7 @@ func normalizeExtensionAction(extName string, act ExtensionActionSpec) (Extensio
 		Description: strings.TrimSpace(act.Description),
 		Command:     strings.TrimSpace(act.Command),
 		OutputMode:  NormalizeCLIActionOutputMode(act.OutputMode),
-		Params:      params,
+		Params:      withParamTypes(slices.Clone(act.Params)),
 		Destructive: act.Destructive,
 		Single:      act.Single,
 		Sends:       act.Sends,
@@ -387,30 +380,33 @@ func humanizeExtensionTitle(raw string) string {
 	return strings.Join(parts, " ")
 }
 
+// extensionRecordEnabled is the enabled property of an extension or cli_action record: on
+// unless it says otherwise, and never on for an archived one.
+func extensionRecordEnabled(rec Record) bool {
+	raw := rec.Props["enabled"]
+	return (raw == nil || Truthy(raw)) && !rec.BoolProp("archived")
+}
+
+// extensionStatusOr is raw, or the status that follows from enabled when raw is blank.
+func extensionStatusOr(raw string, enabled bool) string {
+	if status := strings.TrimSpace(raw); status != "" {
+		return status
+	}
+	if enabled {
+		return ExtensionStatusReady
+	}
+	return ExtensionStatusDisabled
+}
+
 // ParseExtension converts a first-class kind="extension" record into an ExtensionSpec.
 func ParseExtension(rec Record) ExtensionSpec {
-	enabled := !rec.BoolProp("archived")
-	if raw, ok := rec.Props["enabled"]; ok && raw != nil {
-		enabled = Truthy(raw) && !rec.BoolProp("archived")
-	}
+	enabled := extensionRecordEnabled(rec)
 	binary := strings.TrimSpace(rec.StringProp("binary"))
 	name := strings.TrimSpace(rec.StringProp("name"))
 	if name == "" {
 		name = ExtensionNameFromBinary(cmp.Or(binary, rec.ID))
 	}
-	actions := parseExtensionActionsProp(rec.Props["actions"])
-	actionCount := rec.IntProp("actionCount")
-	if actionCount == 0 && len(actions) > 0 {
-		actionCount = len(actions)
-	}
-	status := strings.TrimSpace(rec.StringProp("status"))
-	if status == "" {
-		if enabled {
-			status = ExtensionStatusReady
-		} else {
-			status = ExtensionStatusDisabled
-		}
-	}
+	actions := parseJSONSliceProp[ExtensionActionSpec](rec.Props["actions"])
 	return ExtensionSpec{
 		ID:               cmp.Or(rec.ID, ExtensionRecordID(cmp.Or(name, binary))),
 		Name:             name,
@@ -420,8 +416,8 @@ func ParseExtension(rec Record) ExtensionSpec {
 		Version:          strings.TrimSpace(rec.StringProp("version")),
 		Description:      strings.TrimSpace(rec.StringProp("description")),
 		Enabled:          enabled,
-		Status:           status,
-		ActionCount:      actionCount,
+		Status:           extensionStatusOr(rec.StringProp("status"), enabled),
+		ActionCount:      cmp.Or(rec.IntProp("actionCount"), len(actions)),
 		Actions:          actions,
 		Pages:            parseJSONSliceProp[ExtensionPageSpec](rec.Props["pages"]),
 		Bindings:         parseJSONSliceProp[ExtensionBindingSpec](rec.Props["bindings"]),
@@ -433,18 +429,6 @@ func ParseExtension(rec Record) ExtensionSpec {
 
 // ToProps converts an ExtensionSpec into record properties for SQLite persistence.
 func (s ExtensionSpec) ToProps() map[string]any {
-	status := strings.TrimSpace(s.Status)
-	if status == "" {
-		if s.Enabled {
-			status = ExtensionStatusReady
-		} else {
-			status = ExtensionStatusDisabled
-		}
-	}
-	actionCount := s.ActionCount
-	if actionCount == 0 && len(s.Actions) > 0 {
-		actionCount = len(s.Actions)
-	}
 	props := map[string]any{
 		"title":       cmp.Or(strings.TrimSpace(s.Title), humanizeExtensionTitle(s.Name), s.Binary),
 		"name":        s.Name,
@@ -453,9 +437,10 @@ func (s ExtensionSpec) ToProps() map[string]any {
 		"version":     s.Version,
 		"description": s.Description,
 		"enabled":     s.Enabled,
-		"status":      status,
-		"actionCount": actionCount,
+		"status":      extensionStatusOr(s.Status, s.Enabled),
+		"actionCount": cmp.Or(s.ActionCount, len(s.Actions)),
 		"actions":     s.Actions,
+		"lastError":   s.LastError,
 	}
 	if len(s.Pages) > 0 {
 		props["pages"] = s.Pages
@@ -468,11 +453,6 @@ func (s ExtensionSpec) ToProps() map[string]any {
 	}
 	if s.LastDiscoveredAt != "" {
 		props["lastDiscoveredAt"] = s.LastDiscoveredAt
-	}
-	if s.LastError != "" {
-		props["lastError"] = s.LastError
-	} else {
-		props["lastError"] = ""
 	}
 	return props
 }
@@ -507,10 +487,7 @@ func (a ExtensionActionSpec) ToCLIActionSpec(ext ExtensionSpec) CLIActionSpec {
 
 // ParseCLIAction parses a first-class kind="cli_action" record into a normalized CLIActionSpec.
 func ParseCLIAction(rec Record) CLIActionSpec {
-	enabled := !rec.BoolProp("archived")
-	if raw, ok := rec.Props["enabled"]; ok && raw != nil {
-		enabled = Truthy(raw) && !rec.BoolProp("archived")
-	}
+	enabled := extensionRecordEnabled(rec)
 	actionID := strings.TrimSpace(rec.StringProp("actionId"))
 	if actionID == "" {
 		actionID = strings.TrimSpace(rec.ID)
@@ -593,86 +570,45 @@ func (c CLIActionSpec) ToActionSpec() catalog.ActionSpec {
 // ParseCLIActionParams decodes a `params` property (JSON string, []ParamSpec,
 // []any, or shorthand map[name]type) into typed catalog.ParamSpecs.
 func ParseCLIActionParams(raw any) []catalog.ParamSpec {
-	if raw == nil {
-		return nil
-	}
-	if typed, ok := raw.([]catalog.ParamSpec); ok {
-		out := slices.Clone(typed)
-		for i := range out {
-			if strings.TrimSpace(out[i].Type) == "" {
-				out[i].Type = "string"
-			}
-		}
-		return out
-	}
 	if s, ok := raw.(string); ok {
-		s = strings.TrimSpace(s)
-		if s == "" {
-			return nil
-		}
 		var decoded any
 		if err := json.Unmarshal([]byte(s), &decoded); err != nil {
 			return nil
 		}
 		raw = decoded
 	}
-	if m, ok := raw.(map[string]any); ok {
-		keys := make([]string, 0, len(m))
-		for k := range m {
-			keys = append(keys, k)
-		}
-		slices.Sort(keys)
-		out := make([]catalog.ParamSpec, 0, len(keys))
-		for _, k := range keys {
-			p := catalog.ParamSpec{Name: k, Type: "string"}
-			if typ, ok := m[k].(string); ok && strings.TrimSpace(typ) != "" {
-				p.Type = strings.TrimSpace(typ)
-			}
-			out = append(out, p)
-		}
-		return out
+	m, ok := raw.(map[string]any)
+	if !ok {
+		return withParamTypes(parseJSONSliceProp[catalog.ParamSpec](raw))
 	}
-	b, err := json.Marshal(raw)
-	if err != nil {
-		return nil
+	out := make([]catalog.ParamSpec, 0, len(m))
+	for _, k := range slices.Sorted(maps.Keys(m)) {
+		typ, _ := m[k].(string)
+		out = append(out, catalog.ParamSpec{Name: k, Type: strings.TrimSpace(typ)})
 	}
-	var out []catalog.ParamSpec
-	if err := json.Unmarshal(b, &out); err != nil {
-		return nil
-	}
-	for i := range out {
-		if strings.TrimSpace(out[i].Type) == "" {
-			out[i].Type = "string"
-		}
-	}
-	return out
+	return withParamTypes(out)
 }
 
-func parseExtensionActionsProp(raw any) []ExtensionActionSpec {
-	return parseJSONSliceProp[ExtensionActionSpec](raw)
+// withParamTypes makes every param without a type a string, in place.
+func withParamTypes(params []catalog.ParamSpec) []catalog.ParamSpec {
+	for i := range params {
+		if strings.TrimSpace(params[i].Type) == "" {
+			params[i].Type = "string"
+		}
+	}
+	return params
 }
 
+// parseJSONSliceProp decodes a list property: a []T, a JSON string, or loose JSON values.
 func parseJSONSliceProp[T any](raw any) []T {
-	if raw == nil {
-		return nil
-	}
 	if typed, ok := raw.([]T); ok {
 		return slices.Clone(typed)
 	}
+	var b []byte
 	if s, ok := raw.(string); ok {
-		s = strings.TrimSpace(s)
-		if s == "" {
-			return nil
-		}
-		var out []T
-		if err := json.Unmarshal([]byte(s), &out); err == nil {
-			return out
-		}
-		return nil
-	}
-	b, err := json.Marshal(raw)
-	if err != nil {
-		return nil
+		b = []byte(s)
+	} else {
+		b, _ = json.Marshal(raw) // on an error b is empty, which does not decode either
 	}
 	var out []T
 	if err := json.Unmarshal(b, &out); err != nil {
