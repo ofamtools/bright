@@ -1,5 +1,57 @@
 [
 {
+  "version": "v0.3.226",
+  "date": "2026-12-29",
+  "summary": "By pane shows the selected badge's items inline instead of modals, with a configurable default badge",
+  "changes": [
+    {
+      "text": "[[Selected Badge Inline Section]] puts Topics in the By pane ({page:by_pane}) badge strip and shows the selected badge's items inline instead of badge modals or stacked Documents & Links + Topics (`ui.by_pane_badge_section`)",
+      "where": "By pane ({page:by_pane}) Overview, in the badge strip and section below Working On",
+      "open": "by_pane",
+      "steps": [
+        {
+          "key": "l",
+          "does": "enters the right Overview (`k` moves up to the badge strip)"
+        },
+        {
+          "key": "h or l",
+          "does": "steps across badges (or click one) to swap the inline section below without opening a modal"
+        },
+        {
+          "key": "enter",
+          "does": "moves into the selected badge's inline rows; press `enter` on a row to open the item (or review messages / follow a decision)"
+        },
+        {
+          "key": "g ,",
+          "does": "opens contextual settings to turn `ui.by_pane_badge_section` off (`esc` closes)"
+        }
+      ],
+      "expect": "Topics appears in the badge strip and one inline section (`TOPICS`, `DECISIONS`, `DOCUMENTS`, `LINKS`, `PAGES`, `ATTACHMENTS`, `MESSAGES WAITING`, `CHANGED FILES`, `PRS`, `RUNNING SERVICES`, etc.) updates live as you step or click badges, closing any open topic when leaving Topics while keeping Conversation visible below; turning `ui.by_pane_badge_section` off restores stacked Documents & Links + Topics and badge picker modals.",
+      "setting": "ui.by_pane_badge_section",
+      "feature": "By Pane"
+    },
+    {
+      "text": "[[Default Selected Badge]] lets you choose which badge By pane ({page:by_pane}) selects first on each pane (`ui.by_pane_default_badge`, default `topics`)",
+      "where": "Contextual settings (`g ,`) on By pane ({page:by_pane}), or Config ({page:config}) Settings",
+      "open": "by_pane",
+      "steps": [
+        {
+          "key": "g ,",
+          "does": "opens By pane's contextual settings"
+        },
+        {
+          "key": "enter",
+          "does": "edits `ui.by_pane_default_badge` to a badge name such as `topics`, `documents`, `links`, `pages`, `decisions`, `questions`, or `first` (`esc` closes)"
+        }
+      ],
+      "expect": "Each pane starts with the named badge selected (matching kind or heading, singular or plural, case-insensitive) and shows its items inline, falling back to the first available badge when a pane does not have that one.",
+      "setting": "ui.by_pane_default_badge",
+      "feature": "By Pane"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.225",
   "date": "2026-12-29",
   "summary": "Data-only extension pages, PTY tool pages with sideband sync, 1-key clash remap, and o-* discovery",

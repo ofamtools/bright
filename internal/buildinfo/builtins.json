@@ -1,4 +1,4 @@
-{"version":"v0.3.225",
+{"version":"v0.3.226",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -574,6 +574,8 @@
 ,{"id":"ui.bulk_marks_enabled","title":"Enable Universal Bulk Marks","value":true}
 ,{"id":"ui.by_pane_all_dot_badges","title":"All-Dots Badges in By Pane","value":true}
 ,{"id":"ui.by_pane_all_lanes","title":"All Lanes in By Pane","value":true}
+,{"id":"ui.by_pane_badge_section","title":"Selected Badge Inline Section in By Pane","value":true}
+,{"id":"ui.by_pane_default_badge","title":"Default Selected Badge in By Pane","value":"topics"}
 ,{"id":"ui.by_pane_doc_rows","title":"Documents & Links Rows in By Pane","value":true}
 ,{"id":"ui.by_pane_full_info","title":"By Pane Full Pane Info","value":true}
 ,{"id":"ui.by_pane_page","title":"By Pane Page","value":true}
