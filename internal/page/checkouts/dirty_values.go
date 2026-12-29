@@ -11,7 +11,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/declarative"
 	"bright/internal/page/filelist"
-	"bright/internal/tui/value"
+	"ofam.dev/o-tui/value"
 )
 
 func (p *Dirty) readAll(s page.Snapshot) declarative.Reading {

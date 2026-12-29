@@ -4,8 +4,8 @@ import (
 	"slices"
 
 	"bright/internal/domain"
-	"bright/internal/tui/presenter"
-	"bright/internal/tui/value"
+	"ofam.dev/o-tui/presenter"
+	"ofam.dev/o-tui/value"
 )
 
 // Line is one row of a page. Its Key tells it from the others and stays the same after an update.

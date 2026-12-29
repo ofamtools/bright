@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // Swatch is one selectable color entry in the visual color picker.

@@ -15,7 +15,7 @@ import (
 	"bright/internal/page/panenav"
 	"bright/internal/page/talk"
 	"bright/internal/render"
-	"bright/internal/tui/value"
+	"ofam.dev/o-tui/value"
 )
 
 const badgeGap, ageW, turnsW, storyIn = 2, 4, 9, 2

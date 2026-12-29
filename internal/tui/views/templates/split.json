@@ -1,3 +1,0 @@
-{"id": "split", "params": [{"name": "left", "default": "40%"}, {"name": "right", "default": "*"}],
- "root": {"use": "grid", "args": {"tracks": ["$left", 1, "$right"], "traits": ["split"]}, "children": [
-   {"use": "slot", "id": "left"}, {"use": "text", "args": {"text": "│", "tone": "border", "repeat": true, "wrap": true}}, {"use": "slot", "id": "right"}]}}

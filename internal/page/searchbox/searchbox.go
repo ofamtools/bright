@@ -7,7 +7,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
-	"bright/internal/textedit"
+	"ofam.dev/o-edit/textedit"
 )
 
 // OpModeChanged tells a page that its search now filters by another mode.

@@ -6,8 +6,8 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/composer"
 	"bright/internal/render"
-	"bright/internal/textedit"
-	"bright/internal/vt"
+	"ofam.dev/o-edit/textedit"
+	"ofam.dev/o-term/vt"
 )
 
 func compactFieldsEnabled(snap page.Snapshot) bool {

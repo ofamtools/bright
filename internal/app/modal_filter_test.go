@@ -14,7 +14,7 @@ import (
 	"bright/internal/page/config"
 	"bright/internal/page/picker"
 	"bright/internal/store"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 func TestModalFilterModeCyclesBindingsSearchBoxAndCustomStoreRecords(t *testing.T) {

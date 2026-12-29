@@ -14,7 +14,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/declarative"
 	"bright/internal/page/searchbox"
-	"bright/internal/tui/presenter"
+	"ofam.dev/o-tui/presenter"
 )
 
 //go:embed view.json

@@ -15,8 +15,8 @@ import (
 	"bright/internal/page/dotstrip"
 	"bright/internal/page/questions"
 	"bright/internal/render"
-	"bright/internal/tui/value"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
+	"ofam.dev/o-tui/value"
 )
 
 // RowCols holds the 4 horizontal zones of a columns-layout Feed row.

@@ -19,7 +19,7 @@ import (
 	"bright/internal/page/agents"
 	"bright/internal/pipeline"
 	"bright/internal/store"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // Contract for task-06f1cb45 + task-edf532c6 (AC-1, AC-2, AC-4..AC-10). Locked in step 2:

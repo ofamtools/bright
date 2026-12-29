@@ -10,7 +10,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/render"
 	"bright/internal/view"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // File is what to read. Cut says that the file on the disk goes on after Text.

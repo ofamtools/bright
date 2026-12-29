@@ -13,10 +13,10 @@ import (
 	"bright/internal/page/list"
 	"bright/internal/render"
 	"bright/internal/tui/fb"
-	"bright/internal/tui/presenter"
-	"bright/internal/tui/renderer"
-	"bright/internal/tui/value"
-	"bright/internal/tui/views"
+	"ofam.dev/o-tui/presenter"
+	"ofam.dev/o-tui/renderer"
+	"ofam.dev/o-tui/value"
+	"ofam.dev/o-tui/views"
 )
 
 // Rows is the name that the lines of a page have in its view.

@@ -5,7 +5,7 @@ import (
 	"math"
 	"slices"
 
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // edgeSteps is how many colours a gradient has. That many still look smooth, and neighbours

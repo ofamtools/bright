@@ -7,7 +7,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/navstage"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // headingLines lays out a heading, which is also a part in the list of the template nav.

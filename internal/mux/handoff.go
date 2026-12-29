@@ -12,7 +12,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // HandoffPane describes one multiplexed PTY pane passed across a zero-loss

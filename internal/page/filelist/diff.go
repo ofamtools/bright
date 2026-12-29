@@ -8,7 +8,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // DiffView shows what is different in one file, and how far it is scrolled.

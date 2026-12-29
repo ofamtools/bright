@@ -9,7 +9,7 @@ import (
 	"bright/internal/page/form"
 	"bright/internal/page/picker"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 func TestCenteredModalBoxClampsAndCenters(t *testing.T) {

@@ -17,7 +17,7 @@ import (
 	"bright/internal/page/picker"
 	"bright/internal/pipeline"
 	"bright/internal/store"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // Contract for task-758ed592 (AC-3, AC-4, AC-5 and display hygiene).

@@ -5,8 +5,8 @@ import (
 	"io"
 	"strconv"
 
-	"bright/internal/vt"
-	"bright/internal/vt/hyperlink"
+	"ofam.dev/o-term/vt"
+	"ofam.dev/o-term/vt/hyperlink"
 
 	"github.com/mattn/go-runewidth"
 )

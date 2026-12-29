@@ -13,7 +13,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/declarative"
 	pageval "bright/internal/page/value"
-	"bright/internal/tui/value"
+	"ofam.dev/o-tui/value"
 )
 
 // tagRow is one tag. A tag that is only on records has no record of its own yet.

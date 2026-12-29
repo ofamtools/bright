@@ -5,7 +5,7 @@ import (
 
 	"bright/internal/proto/fable/pageton/ui"
 	"bright/internal/proto/kit"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 var cols = []ui.Col{

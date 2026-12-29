@@ -7,7 +7,7 @@ import (
 
 	"bright/internal/keymap"
 	"bright/internal/proto"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // One filter for every list. Two steps: pick what to filter by, then a checklist of the

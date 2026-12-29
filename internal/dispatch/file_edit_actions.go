@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"bright/internal/domain"
-	"bright/internal/structdoc"
+	"ofam.dev/o-edit/structdoc"
 )
 
 type textWritten struct {

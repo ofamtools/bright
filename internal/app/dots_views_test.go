@@ -12,7 +12,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // TestTasksPageWithManyLanesStaysInsideTheFrameBudget mirrors TestDotsStayInsideTheFrameBudget

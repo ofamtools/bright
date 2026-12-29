@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"bright/internal/domain"
-	"bright/internal/shortcuts"
 	"bright/internal/store"
+	"ofam.dev/o-hostkit/shortcuts"
 )
 
 // The settings that say which Links are shortcuts and where those are. An empty one turns the

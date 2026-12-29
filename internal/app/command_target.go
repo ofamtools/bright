@@ -7,7 +7,7 @@ import (
 	"bright/internal/catalog"
 	"bright/internal/domain"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // commandArgs is what choosing a command from a list fills in from the selected record: its

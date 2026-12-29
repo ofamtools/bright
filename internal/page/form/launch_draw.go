@@ -13,7 +13,7 @@ import (
 	"bright/internal/page/composer"
 	"bright/internal/page/form/strip"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 type detailKV struct {

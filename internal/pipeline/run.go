@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"bright/internal/domain"
-	"bright/internal/pipeline/recover"
 	"bright/internal/store"
+	"ofam.dev/o-agentkit/recover"
 )
 
 // execute runs the steps and answers when the run has ended.

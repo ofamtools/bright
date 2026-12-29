@@ -3,7 +3,7 @@ package page
 import (
 	"bright/internal/domain"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // minRightDots is the least room that a right-aligned dot strip needs.

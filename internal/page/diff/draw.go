@@ -5,7 +5,7 @@ import (
 
 	"bright/internal/page"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // Draw shows each field's old and new value.

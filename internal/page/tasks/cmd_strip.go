@@ -9,8 +9,8 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/render"
-	"bright/internal/vt"
 	"github.com/mattn/go-runewidth"
+	"ofam.dev/o-term/vt"
 )
 
 type cmdStripMode uint8

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 func TestReadBox(t *testing.T) {

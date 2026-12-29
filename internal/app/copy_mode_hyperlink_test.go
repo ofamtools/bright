@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 func TestCopyModePreservesOSC8Hyperlinks(t *testing.T) {

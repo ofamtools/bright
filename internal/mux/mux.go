@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"bright/internal/domain"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 
 	"github.com/creack/pty"
 )

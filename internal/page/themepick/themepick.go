@@ -10,7 +10,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/list"
-	"bright/internal/textedit"
+	"ofam.dev/o-edit/textedit"
 )
 
 // Ask configures a 2-pane theme picker dialog.

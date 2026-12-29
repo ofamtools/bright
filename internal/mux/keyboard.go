@@ -12,7 +12,7 @@ import (
 	"unsafe"
 
 	"bright/internal/keymap"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // ErrPlainKeysOnly is the answer of a daemon that is too old to know what a program asked for.

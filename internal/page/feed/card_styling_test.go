@@ -10,7 +10,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/composer"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 func findPatchEffect(effs []page.Effect) (page.Patch, bool) {

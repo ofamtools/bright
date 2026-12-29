@@ -5,8 +5,8 @@ import (
 	"strings"
 	"unicode"
 
-	"bright/internal/modal"
 	"bright/internal/render"
+	"ofam.dev/o-edit/modal"
 )
 
 const (

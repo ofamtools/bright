@@ -12,9 +12,9 @@ import (
 	"bright/internal/page/refpill"
 	"bright/internal/page/tasks/thoughts"
 	"bright/internal/render"
-	"bright/internal/tui/value"
 	"bright/internal/view"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
+	"ofam.dev/o-tui/value"
 )
 
 // outline is the list of tasks laid out for one size, on the page or in the modal. Columns count from the

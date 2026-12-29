@@ -7,7 +7,7 @@ import (
 
 	"bright/internal/proto/kit"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // State is a status as a word. What is fine stays quiet; what needs the

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 func TestWriteSGRAttrStrikeEmissionAndRoundTrip(t *testing.T) {

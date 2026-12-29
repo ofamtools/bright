@@ -10,7 +10,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/cycles"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // taskViewEntry represents one work view in the Tasks view bar:

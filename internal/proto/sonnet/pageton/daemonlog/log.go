@@ -12,7 +12,7 @@ import (
 	"bright/internal/proto/kit"
 	"bright/internal/proto/sonnet/pageton/logfeed"
 	"bright/internal/proto/sonnet/pageton/shell"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 const (

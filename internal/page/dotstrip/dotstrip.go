@@ -9,8 +9,8 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/render"
-	"bright/internal/vt"
 	"github.com/mattn/go-runewidth"
+	"ofam.dev/o-term/vt"
 )
 
 // group is a run of dots of one kind. Start is the place of its first dot in the whole strip,

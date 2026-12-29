@@ -8,7 +8,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/filelist"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // showsFile is the component that draws one changed file, as every list of files does.

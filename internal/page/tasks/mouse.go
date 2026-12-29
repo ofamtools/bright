@@ -6,7 +6,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
-	"bright/internal/tui/value"
+	"ofam.dev/o-tui/value"
 )
 
 func (p *Page) leaveInputsForClick() []page.Effect {

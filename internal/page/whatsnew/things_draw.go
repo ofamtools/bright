@@ -10,7 +10,7 @@ import (
 	"bright/internal/page/keybind"
 	"bright/internal/page/value"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 
 	"github.com/mattn/go-runewidth"
 )

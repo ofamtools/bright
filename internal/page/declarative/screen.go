@@ -8,11 +8,11 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/render"
-	"bright/internal/tui/presenter"
-	"bright/internal/tui/renderer"
-	"bright/internal/tui/value"
-	"bright/internal/tui/views"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
+	"ofam.dev/o-tui/presenter"
+	"ofam.dev/o-tui/renderer"
+	"ofam.dev/o-tui/value"
+	"ofam.dev/o-tui/views"
 )
 
 // Painter draws what Go still draws by itself, such as the things of What's new, where the view has a canvas

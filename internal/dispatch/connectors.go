@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"bright/internal/domain"
-	"bright/internal/runlayer"
 	"bright/internal/store"
+	"ofam.dev/o-agentkit/runlayer"
 )
 
 // connectorLimit is for one action: the schedule waits for a sync, and so do the other schedules.

@@ -7,7 +7,7 @@ import (
 	"bright/internal/proto/kit"
 	"bright/internal/proto/sample"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 var checkColumns = []sheet.Col{

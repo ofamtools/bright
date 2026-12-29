@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // Tone names supported by flash notices.

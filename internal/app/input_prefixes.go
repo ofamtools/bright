@@ -13,7 +13,7 @@ import (
 	"bright/internal/keymap"
 	"bright/internal/page"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // prefixItem is one completion candidate shown in the floating sigil popup.

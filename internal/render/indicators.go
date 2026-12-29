@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"bright/internal/domain"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // RenderedIndicator captures one indicator drawn into the current Screen frame,

@@ -9,7 +9,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/dotstrip"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 func TestPanesDropdownDirectionalFocusContract(t *testing.T) {

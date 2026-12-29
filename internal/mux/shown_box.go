@@ -4,7 +4,7 @@ import (
 	"strings"
 	"unicode"
 
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 const (

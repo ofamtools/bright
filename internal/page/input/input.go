@@ -8,7 +8,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/composer"
 	"bright/internal/render"
-	"bright/internal/textedit"
+	"ofam.dev/o-edit/textedit"
 )
 
 // ExpandMode controls when the editor expands beyond 1 compact line.

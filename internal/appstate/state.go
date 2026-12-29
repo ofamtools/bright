@@ -9,7 +9,7 @@ import (
 	"slices"
 	"sync"
 
-	"bright/internal/tui/value"
+	"ofam.dev/o-tui/value"
 )
 
 // State is the one AppState of a window. The session may be read and changed from any goroutine; the ports

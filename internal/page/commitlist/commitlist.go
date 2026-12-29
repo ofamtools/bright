@@ -12,7 +12,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page/list"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // signWidth is the place of the sign for new before the hash.

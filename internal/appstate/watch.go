@@ -4,7 +4,7 @@ import (
 	"context"
 	"slices"
 
-	"bright/internal/tui/value"
+	"ofam.dev/o-tui/value"
 )
 
 // watcher has room for one change. What happens before that is received is added to it, so nobody waits for

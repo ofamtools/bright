@@ -13,7 +13,7 @@ import (
 	"bright/internal/page/cycles"
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
-	"bright/internal/textedit"
+	"ofam.dev/o-edit/textedit"
 )
 
 // Page is one view of Tasks: either the full Tasks + Hub page, or the Tasks modal.

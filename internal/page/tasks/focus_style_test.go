@@ -7,7 +7,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 func assertPlainTextSpan(t *testing.T, scr *render.Screen, maxCol int, label string, pal render.Palette) (int, string) {

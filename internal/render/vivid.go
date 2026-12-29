@@ -3,7 +3,7 @@ package render
 import (
 	"math"
 
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // tone is a colour as the eye sees it (OKLCH): how light it is, how strong, and which hue.

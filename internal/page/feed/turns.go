@@ -11,7 +11,7 @@ import (
 	"bright/internal/page/refpill"
 	"bright/internal/render"
 	"bright/internal/view"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 func feedLayoutMode(s page.Snapshot) string {

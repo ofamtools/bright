@@ -13,7 +13,7 @@ import (
 	"bright/internal/page/refpill"
 	"bright/internal/page/talk"
 	"bright/internal/view"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // StablePanesSetting shows every open pane in a stable PANES section, with copies of active

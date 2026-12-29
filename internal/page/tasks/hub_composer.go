@@ -8,7 +8,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/declarative"
 	"bright/internal/render"
-	"bright/internal/textedit"
+	"ofam.dev/o-edit/textedit"
 )
 
 // composerBox is the composer at the bottom of the hub: where its lines are, and its text. A

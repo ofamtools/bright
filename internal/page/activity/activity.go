@@ -20,9 +20,9 @@ import (
 	"bright/internal/page/refpill"
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
-	"bright/internal/tui/presenter"
-	"bright/internal/tui/value"
 	"bright/internal/view"
+	"ofam.dev/o-tui/presenter"
+	"ofam.dev/o-tui/value"
 )
 
 //go:embed view.json

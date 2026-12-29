@@ -2,22 +2,13 @@ package archtest
 
 import (
 	"cmp"
-	"fmt"
-	"go/ast"
-	"go/token"
-	"go/types"
-	"maps"
 	"slices"
-	"strings"
+
+	oarch "ofam.dev/o-archtest"
 )
 
-type EncapsulationViolation struct {
-	File    string
-	Line    int
-	Rule    string
-	Message string
-	Struct  string // owner of the private field, for access violations
-}
+// EncapsulationViolation describes one structural rule violation found in a Go source file.
+type EncapsulationViolation = oarch.EncapsulationViolation
 
 func sortViolations(v []EncapsulationViolation) {
 	slices.SortFunc(v, func(a, b EncapsulationViolation) int {
@@ -34,7 +25,6 @@ func StatefulStructs() map[string][]string {
 		"internal/store/changes.go":              {"changeLog", "touch"},
 		"internal/catalog/catalog.go":            {"Catalog"},
 		"internal/keymap/keymap.go":              {"Resolver"},
-		"internal/vt/terminal.go":                {"Terminal"},
 		"internal/mux/mux.go":                    {"Multiplexer", "paneSession"},
 		"internal/dispatch/courier.go":           {"Courier"},
 		"internal/dispatch/message_checker.go":   {"messageChecker"},
@@ -45,14 +35,12 @@ func StatefulStructs() map[string][]string {
 		"internal/mux/input_box.go":              {"inputBox"},
 		"internal/mux/keyboard.go":               {"paneKeys"},
 		"internal/mux/gone.go":                   {"leaving"},
-		"internal/vt/keyboard.go":                {"keyboard", "answers"},
 		"internal/mux/deliver.go":                {"attendance"},
 		"internal/daemon/server.go":              {"Server"},
 		"internal/daemon/client.go":              {"Client"},
 		"internal/pipeline/engine.go":            {"Engine"},
 		"internal/signals/extractor.go":          {"Extractor"},
 		"internal/scheduler/engine.go":           {"Engine"},
-		"internal/runlayer/client.go":            {"Client"},
 		"internal/gittrack/tracker.go":           {"Tracker", "worker"},
 		"internal/gittrack/trace.go":             {"Listener"},
 		"internal/gittrack/reconcile.go":         {"Reconciler", "repoRun"},
@@ -68,7 +56,6 @@ func StatefulStructs() map[string][]string {
 		"internal/dispatch/dispatcher.go":        {"Dispatcher"},
 		"internal/setup/trust.go":                {"Trust"},
 		"internal/render/screen.go":              {"Screen"},
-		"internal/textedit/buffer.go":            {"Buffer"},
 		"internal/cli/cli.go":                    {"Runner"},
 		"internal/mcp/server.go":                 {"Server"},
 		"internal/app/app.go":                    {"App"},
@@ -206,13 +193,6 @@ func StatefulStructs() map[string][]string {
 		"internal/sysmon/monitor.go":                 {"Monitor"},
 		"internal/dispatch/system.go":                {"systemDesk"},
 		"internal/app/editor_host.go":                {"pageKeys"},
-		"internal/modal/editor.go":                   {"Editor"},
-		"internal/modal/text.go":                     {"document"},
-		"internal/modal/clipboard.go":                {"clipboard"},
-		"internal/modal/bindings.go":                 {"keyTable"},
-		"internal/structdoc/json.go":                 {"JSON", "Node"},
-		"internal/structdoc/table.go":                {"Table"},
-		"internal/structdoc/markdown.go":             {"Outline"},
 		"internal/page/editor/editor.go":             {"Page"},
 		"internal/page/editor/file.go":               {"file"},
 		"internal/page/editor/tree.go":               {"treeLens"},
@@ -223,140 +203,13 @@ func StatefulStructs() map[string][]string {
 	}
 }
 
-// ParseStatefulSpec reads "a.go=One,Two;sub/b.go=Three".
-func ParseStatefulSpec(raw string) map[string][]string {
-	registry := map[string][]string{}
-	for entry := range strings.SplitSeq(raw, ";") {
-		path, names, ok := strings.Cut(entry, "=")
-		path = strings.TrimSpace(path)
-		if !ok || path == "" {
-			continue
-		}
-		for name := range strings.SplitSeq(names, ",") {
-			if name = strings.TrimSpace(name); name != "" {
-				registry[path] = append(registry[path], name)
-			}
-		}
-	}
-	return registry
-}
-
-func uninstantiated(expr ast.Expr) ast.Expr {
-	switch x := ast.Unparen(expr).(type) {
-	case *ast.IndexExpr:
-		return x.X
-	case *ast.IndexListExpr:
-		return x.X
-	default:
-		return x
-	}
-}
-
-func pointerReceivers(files []*ast.File) map[string]bool {
-	names := map[string]bool{}
-	for _, file := range files {
-		for _, decl := range file.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Recv == nil || len(fn.Recv.List) == 0 {
-				continue
-			}
-			if ptr, ok := ast.Unparen(fn.Recv.List[0].Type).(*ast.StarExpr); ok {
-				if id, ok := uninstantiated(ptr.X).(*ast.Ident); ok {
-					names[id.Name] = true
-				}
-			}
-		}
-	}
-	return names
-}
-
-func hasState(st *ast.StructType) bool {
-	for _, field := range st.Fields.List {
-		for _, id := range field.Names {
-			if !id.IsExported() {
-				return true
-			}
-		}
-		if len(field.Names) > 0 {
-			continue
-		}
-		expr := field.Type
-		if ptr, ok := expr.(*ast.StarExpr); ok {
-			expr = ptr.X
-		}
-		switch typ := uninstantiated(expr).(type) {
-		case *ast.Ident:
-			if !typ.IsExported() {
-				return true
-			}
-		case *ast.SelectorExpr:
-			if pkg, ok := typ.X.(*ast.Ident); ok && (pkg.Name == "sync" || pkg.Name == "atomic") {
-				return true
-			}
-		}
-	}
-	return false
+// ParseStatefulSpec parses a compact "path/a.go=One,Two;path/b.go=Three" registry spec.
+func ParseStatefulSpec(spec string) map[string][]string {
+	return oarch.ParseRegistry(spec)
 }
 
 // CheckStatefulStructs enforces privacy on registered structs and checks
 // embedding on both registered and inferred state holders in one pass.
 func CheckStatefulStructs(rootDir string, registry map[string][]string) ([]EncapsulationViolation, error) {
-	var out []EncapsulationViolation
-	seen := map[string]bool{}
-	err := walkPackages(rootDir, func(dir string, fset *token.FileSet, files []*ast.File) {
-		pointers := pointerReceivers(files)
-		for _, file := range files {
-			path := sourcePath(dir, fset, file)
-			seen[path] = true
-			found := map[string]bool{}
-			for _, decl := range file.Decls {
-				gen, ok := decl.(*ast.GenDecl)
-				if !ok || gen.Tok != token.TYPE {
-					continue
-				}
-				for _, spec := range gen.Specs {
-					ts := spec.(*ast.TypeSpec)
-					st, ok := ts.Type.(*ast.StructType)
-					if !ok {
-						continue
-					}
-					name := ts.Name.Name
-					found[name] = true
-					registered := slices.Contains(registry[path], name)
-					if !registered && !pointers[name] && !hasState(st) {
-						continue
-					}
-					for _, field := range st.Fields.List {
-						if len(field.Names) == 0 {
-							msg := fmt.Sprintf("EMBEDDING VIOLATION: %s.%s uses anonymous struct embedding %q; use an explicit private field", path, name, types.ExprString(field.Type))
-							out = append(out, EncapsulationViolation{File: path, Line: fset.Position(field.Pos()).Line, Rule: "struct_embedding", Message: msg})
-						}
-						if registered {
-							for _, id := range field.Names {
-								if id.IsExported() {
-									msg := fmt.Sprintf("ENCAPSULATION VIOLATION: %s.%s exposes exported field %q", path, name, id.Name)
-									out = append(out, EncapsulationViolation{File: path, Line: fset.Position(id.Pos()).Line, Rule: "exported_field", Message: msg})
-								}
-							}
-						}
-					}
-				}
-			}
-			for _, name := range registry[path] {
-				if !found[name] {
-					out = append(out, EncapsulationViolation{File: path, Line: 1, Rule: "missing_struct", Message: fmt.Sprintf("expected struct %s in %s not found", name, path)})
-				}
-			}
-		}
-	})
-	if err != nil {
-		return nil, err
-	}
-	for _, path := range slices.Sorted(maps.Keys(registry)) {
-		if !seen[path] {
-			return nil, fmt.Errorf("registered file %s not found under %s", path, rootDir)
-		}
-	}
-	sortViolations(out)
-	return slices.Compact(out), nil
+	return oarch.CheckStatefulStructs(rootDir, registry)
 }

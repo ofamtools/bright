@@ -9,7 +9,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/refpill"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 type commentTestSnap struct {

@@ -5,7 +5,7 @@ import (
 	"bright/internal/page/declarative"
 	"bright/internal/page/refpill"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // inside draws one panel on its canvas in the frame.

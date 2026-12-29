@@ -6,7 +6,7 @@ import (
 
 	"bright/internal/proto"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // titled draws a labelled separator and returns the region below it. The line

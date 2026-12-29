@@ -5,7 +5,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // HasNav is true when the view that was drawn wants its sections in a list beside them.

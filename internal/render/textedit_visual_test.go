@@ -1,10 +1,11 @@
-package textedit
+package render_test
 
 import (
 	"testing"
 
 	"bright/internal/keymap"
 	"bright/internal/render"
+	"ofam.dev/o-edit/textedit"
 	"pgregory.net/rapid"
 )
 
@@ -20,7 +21,7 @@ func TestVisualLineSingleParagraphNoNewlines(t *testing.T) {
 	}
 
 	t.Run("first visual line", func(t *testing.T) {
-		b := New(text)
+		b := textedit.New(text)
 		b.SetWrapWidth(20)
 		b.SetCursor(8) // inside "beta" on line 0
 
@@ -65,7 +66,7 @@ func TestVisualLineSingleParagraphNoNewlines(t *testing.T) {
 	})
 
 	t.Run("middle visual line", func(t *testing.T) {
-		b := New(text)
+		b := textedit.New(text)
 		b.SetWrapWidth(20)
 		b.SetCursor(25) // inside "epsilon" on line 1 [17, 36)
 
@@ -121,7 +122,7 @@ func TestVisualLineSingleParagraphNoNewlines(t *testing.T) {
 	})
 
 	t.Run("last visual line", func(t *testing.T) {
-		b := New(text)
+		b := textedit.New(text)
 		b.SetWrapWidth(20)
 		// Cursor starts at EOF (50), on line 2 [36, 50)
 
@@ -165,7 +166,7 @@ func TestLogicalLinesWithNewlinesUnwrappedAndWrapped(t *testing.T) {
 	const multi = "first line\nsecond line here\nthird line"
 
 	t.Run("unwrapped wrapWidth=0 never wipes whole multi-line prompt", func(t *testing.T) {
-		b := New(multi)
+		b := textedit.New(multi)
 		if b.WrapWidth() != 0 {
 			t.Fatalf("default WrapWidth=%d want 0", b.WrapWidth())
 		}
@@ -211,7 +212,7 @@ func TestLogicalLinesWithNewlinesUnwrappedAndWrapped(t *testing.T) {
 	})
 
 	t.Run("wrapped multi-line mixes hard newlines and soft wraps", func(t *testing.T) {
-		b := New(multi)
+		b := textedit.New(multi)
 		b.SetWrapWidth(12)
 		// Visual lines at width 12:
 		// 0: "first line"    [0, 10)  (hard '\n' at 10)
@@ -236,7 +237,7 @@ func TestLogicalLinesWithNewlinesUnwrappedAndWrapped(t *testing.T) {
 
 func TestVisualLinesOptOut(t *testing.T) {
 	const text = "alpha beta gamma delta epsilon"
-	b := New(text)
+	b := textedit.New(text)
 	b.SetWrapWidth(12)
 	if !b.VisualLines() {
 		t.Fatalf("VisualLines should default to true")
@@ -272,7 +273,7 @@ func TestWideRunesEmojiCJKAndTrailingSpaces(t *testing.T) {
 			t.Fatalf("unexpected WrapCells for CJK/emoji: %q", lines)
 		}
 
-		b := New(text)
+		b := textedit.New(text)
 		b.SetWrapWidth(8)
 
 		// Cursor at end (8) -> Ctrl+A lands at rune 4 ('ス')
@@ -316,7 +317,7 @@ func TestWideRunesEmojiCJKAndTrailingSpaces(t *testing.T) {
 	t.Run("trailing spaces before soft wrap", func(t *testing.T) {
 		// Width 10: Row 0 = "hello   " [0, 8), Row 1 = "world" [8, 13)
 		const text = "hello   world"
-		b := New(text)
+		b := textedit.New(text)
 		b.SetWrapWidth(10)
 		b.SetCursor(2)
 		b.HandleReadline(keymap.Key{Name: "ctrl+e"})
@@ -329,37 +330,37 @@ func TestWideRunesEmojiCJKAndTrailingSpaces(t *testing.T) {
 		}
 	})
 
-	t.Run("WrapInput fixed rune wrap mode", func(t *testing.T) {
-		// Width 6 in WrapInput mode:
+	t.Run("textedit.WrapInput fixed rune wrap mode", func(t *testing.T) {
+		// Width 6 in textedit.WrapInput mode:
 		// Row 0: "hello " [0, 6)
 		// Row 1: "world!" [6, 12)
 		// Row 2: "123"    [12, 15)
 		const text = "hello world!123"
-		b := New(text)
-		b.SetWrapMode(WrapInput)
+		b := textedit.New(text)
+		b.SetWrapMode(textedit.WrapInput)
 		b.SetWrapWidth(6)
-		if b.WrapMode() != WrapInput {
-			t.Fatalf("WrapMode=%v want WrapInput", b.WrapMode())
+		if b.WrapMode() != textedit.WrapInput {
+			t.Fatalf("textedit.WrapMode=%v want textedit.WrapInput", b.WrapMode())
 		}
 
 		b.SetCursor(9) // on Row 1 ("wor|ld!")
 		b.HandleReadline(keymap.Key{Name: "ctrl+a"})
 		if b.Cursor() != 6 {
-			t.Fatalf("WrapInput row 1 ctrl+a cursor=%d want 6", b.Cursor())
+			t.Fatalf("textedit.WrapInput row 1 ctrl+a cursor=%d want 6", b.Cursor())
 		}
 		b.HandleReadline(keymap.Key{Name: "ctrl+e"})
 		if b.Cursor() != 11 {
-			t.Fatalf("WrapInput row 1 ctrl+e cursor=%d want 11", b.Cursor())
+			t.Fatalf("textedit.WrapInput row 1 ctrl+e cursor=%d want 11", b.Cursor())
 		}
 		b.SetCursor(9)
 		b.HandleReadline(keymap.Key{Name: "ctrl+u"})
 		if got, want := b.String(), "hello ld!123"; got != want || b.Cursor() != 6 {
-			t.Fatalf("WrapInput row 1 ctrl+u got (%q, cur=%d), want (%q, 6)", got, b.Cursor(), want)
+			t.Fatalf("textedit.WrapInput row 1 ctrl+u got (%q, cur=%d), want (%q, 6)", got, b.Cursor(), want)
 		}
 	})
 
 	t.Run("previous and next remain unhandled by Buffer", func(t *testing.T) {
-		b := New("alpha\nbeta")
+		b := textedit.New("alpha\nbeta")
 		b.SetWrapWidth(4)
 		if b.ApplyReadline("previous") {
 			t.Fatalf("ApplyReadline(previous) must return false so callers handle history/navigation")
@@ -380,7 +381,7 @@ func TestVisualLineMatchesRenderWrapCellsRapid(t *testing.T) {
 		_, rowBefore, _ := render.WrapCells(text, cur, width)
 
 		// Ctrl+A (start) must keep cursor on exact same visual row at col 0.
-		b := New(text)
+		b := textedit.New(text)
 		b.SetWrapWidth(width)
 		b.SetCursor(cur)
 		b.ApplyReadline("start")

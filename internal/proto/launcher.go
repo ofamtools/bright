@@ -7,7 +7,7 @@ import (
 
 	"bright/internal/keymap"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // Gallery is the narrow 5-method facade over a collection of prototype sets.

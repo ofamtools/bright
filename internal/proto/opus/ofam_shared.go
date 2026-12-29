@@ -6,7 +6,7 @@ import (
 	"bright/internal/keymap"
 	"bright/internal/proto"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // thing is one whole record. Views draw a card, a line or a two-cell dot of

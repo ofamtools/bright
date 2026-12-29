@@ -3,7 +3,7 @@ package app
 import (
 	"bright/internal/page"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // focusedAbout is what the page says of a thing with the focus that is no record.

@@ -12,8 +12,8 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/declarative"
 	"bright/internal/render"
-	"bright/internal/tui/value"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
+	"ofam.dev/o-tui/value"
 )
 
 // Mine is the My questions page. It only reads.

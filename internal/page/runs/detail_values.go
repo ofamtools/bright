@@ -13,7 +13,7 @@ import (
 	"bright/internal/page/declarative"
 	"bright/internal/page/dotstrip"
 	"bright/internal/render"
-	"bright/internal/tui/value"
+	"ofam.dev/o-tui/value"
 )
 
 // drawSubHost draws a part of the page. With a line in focus it scrolls from the top, and only as far as

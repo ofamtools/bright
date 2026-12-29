@@ -12,9 +12,9 @@ import (
 	"bright/internal/page/refpill"
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
-	"bright/internal/tui/value"
 	"bright/internal/view"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
+	"ofam.dev/o-tui/value"
 
 	"github.com/mattn/go-runewidth"
 )

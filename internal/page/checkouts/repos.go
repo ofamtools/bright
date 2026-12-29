@@ -13,8 +13,8 @@ import (
 	"bright/internal/page/dotstrip"
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
-	"bright/internal/tui/presenter"
-	"bright/internal/tui/value"
+	"ofam.dev/o-tui/presenter"
+	"ofam.dev/o-tui/value"
 )
 
 type line struct {

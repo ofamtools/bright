@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"bright/internal/proto"
-	"bright/internal/textedit"
+	"ofam.dev/o-edit/textedit"
 )
 
 func gfargoSet() proto.Set {

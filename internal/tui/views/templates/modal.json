@@ -1,4 +1,0 @@
-{"id": "modal", "params": [{"name": "title"}, {"name": "minW", "default": 40}, {"name": "maxW", "default": 100}],
- "root": {"use": "overlay", "args": {"traits": ["overlay"]}, "children": [
-   {"use": "box", "args": {"border": "rounded", "tone": "border", "fill": "surface", "pad": [0, 1, 0, 1], "minW": "$minW", "maxW": "$maxW"}, "children": [
-     {"use": "stack", "children": [{"use": "text", "args": {"text": "$title", "weight": "bold"}}, {"use": "slot"}]}]}]}}

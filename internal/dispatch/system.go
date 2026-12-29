@@ -18,7 +18,7 @@ import (
 	"bright/internal/pipeline"
 	"bright/internal/store"
 	"bright/internal/sysmon"
-	"bright/internal/sysstats"
+	"ofam.dev/o-hostkit/sysstats"
 )
 
 const (

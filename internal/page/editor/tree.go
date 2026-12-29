@@ -7,7 +7,7 @@ import (
 
 	"bright/internal/page"
 	"bright/internal/page/list"
-	"bright/internal/structdoc"
+	"ofam.dev/o-edit/structdoc"
 )
 
 // treeLens shows JSON as a tree, one value on each row.

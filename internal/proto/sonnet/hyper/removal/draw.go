@@ -4,7 +4,7 @@ import (
 	"strconv"
 
 	"bright/internal/proto/kit"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 func riskInk(p kit.Pen, risk int) vt.Color {

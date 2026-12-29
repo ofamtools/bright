@@ -3,7 +3,7 @@ package grid
 import (
 	"bright/internal/page"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // Look is a table on the screen: where it is, which columns are in view and what has the focus.

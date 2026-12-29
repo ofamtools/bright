@@ -3,7 +3,7 @@ package view
 import (
 	"bright/internal/page/refpill"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // MarkdownSetting shows what people and agents write as Markdown. Off: the text as it is.

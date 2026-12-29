@@ -11,7 +11,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // The golden file was written by the Go lane-strip drawing before task.lanes replaced it.

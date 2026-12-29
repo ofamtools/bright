@@ -8,7 +8,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
-	"bright/internal/textedit"
+	"ofam.dev/o-edit/textedit"
 )
 
 func (p *Page) applyEdit(op string, s page.Snapshot) []page.Effect {

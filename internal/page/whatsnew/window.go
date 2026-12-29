@@ -10,7 +10,7 @@ import (
 	"bright/internal/page/declarative"
 	"bright/internal/page/here"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // window is the version that this window runs, as here.Window says, with how What's new shows it.

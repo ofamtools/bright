@@ -12,13 +12,13 @@ import (
 	"sync/atomic"
 	"time"
 
-	"bright/internal/daemon/rpcpipe"
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/mux"
 	"bright/internal/pipeline"
 	"bright/internal/signals"
-	"bright/internal/vt"
+	"ofam.dev/o-hostkit/rpcpipe"
+	"ofam.dev/o-term/vt"
 )
 
 // Client connects to a detached bright daemon over a Unix domain socket.

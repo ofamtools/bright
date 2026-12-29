@@ -10,8 +10,8 @@ import (
 	"bright/internal/mux"
 	"bright/internal/render"
 	"bright/internal/store"
-	"bright/internal/sysstats"
-	"bright/internal/vt"
+	"ofam.dev/o-hostkit/sysstats"
+	"ofam.dev/o-term/vt"
 )
 
 func init() {

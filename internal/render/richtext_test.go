@@ -3,7 +3,7 @@ package render
 import (
 	"testing"
 
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 func TestParseRichTextAndDrawHighlightsTermsSettingsAndKeys(t *testing.T) {

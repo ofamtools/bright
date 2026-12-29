@@ -3,7 +3,7 @@ package tasks
 import (
 	"bright/internal/page"
 	"bright/internal/render"
-	"bright/internal/tui/value"
+	"ofam.dev/o-tui/value"
 )
 
 func (p *Page) settleFull(w, h int, modalOpen bool, s page.Snapshot) []page.Effect {

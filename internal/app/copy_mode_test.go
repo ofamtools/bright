@@ -16,7 +16,7 @@ import (
 	"bright/internal/pipeline"
 	"bright/internal/render"
 	"bright/internal/store"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 func TestTerminalCopyModeLiveAndDetachedWithCtrlABracket(t *testing.T) {

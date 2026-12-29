@@ -16,7 +16,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/mux"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 func (u *hubUI) outdated(client, daemon bool) {

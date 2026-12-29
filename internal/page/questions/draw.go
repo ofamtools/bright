@@ -13,10 +13,10 @@ import (
 	"bright/internal/page/declarative"
 	"bright/internal/page/refpill"
 	"bright/internal/render"
-	"bright/internal/textedit"
-	"bright/internal/tui/value"
 	"bright/internal/view"
-	"bright/internal/vt"
+	"ofam.dev/o-edit/textedit"
+	"ofam.dev/o-term/vt"
+	"ofam.dev/o-tui/value"
 )
 
 const (

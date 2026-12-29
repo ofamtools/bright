@@ -719,14 +719,12 @@ var statefulStructs = map[string][]string{
 	"internal/store/store.go":         {"Store"},
 	"internal/catalog/catalog.go":     {"Catalog"},
 	"internal/keymap/keymap.go":       {"Resolver"},
-	"internal/vt/terminal.go":         {"Terminal"},
 	"internal/mux/mux.go":             {"Multiplexer", "paneSession"},
 	"internal/pipeline/engine.go":     {"Engine"},
 	"internal/signals/extractor.go":   {"Extractor"},
 	"internal/scheduler/engine.go":    {"Engine"},
 	"internal/dispatch/dispatcher.go": {"Dispatcher"},
 	"internal/render/screen.go":       {"Screen"},
-	"internal/textedit/buffer.go":     {"Buffer"},
 	"internal/cli/cli.go":             {"Runner"},
 	"internal/mcp/server.go":          {"Server"},
 	"internal/app/app.go":             {"App"},
@@ -796,8 +794,8 @@ func TestGateRegistryCoversEveryStatefulStruct(t *testing.T) {
 		}
 		files[name] = src
 	}
-	if total != 19 || len(statefulStructs) != 17 {
-		t.Fatalf("contract lists %d structs in %d files, want 19 in 17", total, len(statefulStructs))
+	if total != 17 || len(statefulStructs) != 15 {
+		t.Fatalf("contract lists %d structs in %d files, want 17 in 15", total, len(statefulStructs))
 	}
 
 	root := t.TempDir()

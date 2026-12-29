@@ -4,8 +4,8 @@ package chip
 
 import (
 	"bright/internal/render"
-	"bright/internal/vt"
 	"github.com/mattn/go-runewidth"
+	"ofam.dev/o-term/vt"
 )
 
 // Item is one interactive action badge or button collected from a bound view.

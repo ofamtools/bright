@@ -3,7 +3,7 @@ package render
 import (
 	"fmt"
 
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 const (

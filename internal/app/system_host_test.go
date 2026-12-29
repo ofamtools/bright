@@ -18,7 +18,7 @@ import (
 	"bright/internal/page/picker"
 	"bright/internal/render"
 	"bright/internal/sysmon"
-	"bright/internal/sysstats"
+	"ofam.dev/o-hostkit/sysstats"
 )
 
 // madeUpComputer has programs and a disk tool that do not exist. It writes down what is done.

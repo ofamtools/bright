@@ -2,7 +2,7 @@ package app
 
 import (
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // viewportShown is where a viewport is on the screen.

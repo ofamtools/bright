@@ -10,8 +10,8 @@ import (
 
 	"bright/internal/catalog"
 	"bright/internal/domain"
-	"bright/internal/runlayer"
 	"bright/internal/store"
+	"ofam.dev/o-agentkit/runlayer"
 )
 
 // fakeProxy answers like Runlayer: it runs only tools that were searched for in the session.

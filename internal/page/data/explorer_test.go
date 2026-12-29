@@ -10,7 +10,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/grid"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 type explorerWorld struct {

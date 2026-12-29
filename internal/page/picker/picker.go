@@ -12,7 +12,7 @@ import (
 	"bright/internal/page/notice"
 	"bright/internal/page/picker/crud"
 	"bright/internal/render"
-	"bright/internal/textedit"
+	"ofam.dev/o-edit/textedit"
 )
 
 // Ask configures a picker modal.

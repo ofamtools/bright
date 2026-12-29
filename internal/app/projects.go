@@ -14,7 +14,7 @@ import (
 	"bright/internal/page/picker"
 	"bright/internal/render"
 	"bright/internal/store/projectnorm"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 func (u *uiState) projectByID(id string) (domain.Record, bool) {

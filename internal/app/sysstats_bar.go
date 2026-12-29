@@ -5,9 +5,9 @@ import (
 	"sync"
 
 	"bright/internal/render"
-	"bright/internal/sysstats"
-	"bright/internal/sysstats/meters"
-	"bright/internal/vt"
+	"ofam.dev/o-hostkit/sysstats"
+	"ofam.dev/o-hostkit/sysstats/meters"
+	"ofam.dev/o-term/vt"
 )
 
 // sysStatsTable binds each App to its encapsulated sysstats.Sampler without

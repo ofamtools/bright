@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // line is one row of a transcript. A band row sits on the input background.

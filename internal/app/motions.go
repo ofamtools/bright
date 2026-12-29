@@ -10,7 +10,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/tasks"
 	"bright/internal/render"
-	"bright/internal/textedit"
+	"ofam.dev/o-edit/textedit"
 )
 
 const maxCount = 999999

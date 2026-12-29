@@ -1,7 +1,0 @@
-{"id": "tabs", "params": [{"name": "of"}],
- "root": {"use": "rows", "args": {"tracks": [1, "*"], "traits": ["tabs"]}, "children": [
-   {"use": "line", "args": {"gap": 2}, "children": [
-     {"use": "line", "each": "$of", "args": {"gap": 1, "hit": "tab"}, "children": [
-       {"use": "text", "args": {"prop": "title", "weight": {"active": "bold"}, "tone": {"active": "cyan", "": "dim"}}},
-       {"use": "text", "args": {"prop": "count", "tone": "muted"}}]}]},
-   {"use": "slot"}]}}

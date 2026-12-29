@@ -2,7 +2,7 @@ package ui
 
 import (
 	"bright/internal/proto/kit"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // Col is one column of a table. Every row draws through the same slots, so

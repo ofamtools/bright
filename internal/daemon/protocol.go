@@ -9,7 +9,7 @@ import (
 
 	"bright/internal/keymap"
 	"bright/internal/mux"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // DefaultSocketPath resolves the Unix domain socket path paired with dbPath.

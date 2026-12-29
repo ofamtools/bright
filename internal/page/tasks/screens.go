@@ -9,7 +9,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // With ui.tasks_list = "roots" the list of the Tasks page has two screens in the same place:
