@@ -36,7 +36,7 @@ func Render(sc *render.Screen, area render.Rect, pal render.Palette, lay GridLay
 		if live && pc.CardIdx == focusCard {
 			borderFG = pal.Cyan
 		}
-		sc.DrawCardBoxHit(cardRect, area, borderFG, pal.Surface, "page", "keybox_card", pc.Card.ID, pc.CardIdx)
+		sc.DrawCardBoxHitClipped(cardRect, area, borderFG, pal.Surface, "page", "keybox_card", pc.Card.ID, pc.CardIdx)
 
 		if headY := topY + 1; headY >= area.Y && headY < areaBot && headY < botY {
 			drawCardHeader(sc, cardRect.X+2, headY, cardRect.W-4, pc.Card, pal)
@@ -58,7 +58,7 @@ func Render(sc *render.Screen, area render.Rect, pal render.Palette, lay GridLay
 				continue
 			}
 			fg, bg, bold := pillColors(pp.Pill, live && pp.Pill.FlatIdx == focusFlat, pal)
-			sc.DrawBadgeHit(area.X+pp.Rect.X, py, cardRight, pp.Pill.Label, fg, bg, bold, "page", "keybox_pill", pp.Pill.Key, pp.Pill.FlatIdx)
+			sc.DrawBadgeHitZone(area.X+pp.Rect.X, py, cardRight, pp.Pill.Label, fg, bg, bold, "page", "keybox_pill", pp.Pill.Key, pp.Pill.FlatIdx)
 		}
 	}
 }

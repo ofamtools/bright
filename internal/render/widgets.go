@@ -18,26 +18,6 @@ func (s *Screen) DrawCardBoxHit(r Rect, borderFG, fillBG vt.Color, fill bool, hi
 	}
 }
 
-// DrawFilterChipHit draws a filter/sort chip and registers hit across its exact rendered bounds.
-func (s *Screen) DrawFilterChipHit(x, y, maxX int, label string, active bool, pal Palette, hit HitZone) int {
-	endX := s.DrawFilterChip(x, y, maxX, label, active, pal)
-	if endX > x && hit.Kind != "" {
-		hit.Rect = Rect{X: x, Y: y, W: endX - x, H: 1}
-		s.AddHit(hit)
-	}
-	return endX
-}
-
-// DrawBadgeHit draws a padded badge/button pill and registers hit across its exact rendered bounds.
-func (s *Screen) DrawBadgeHit(x, y, maxX int, label string, fg, bg vt.Color, bold bool, hit HitZone) int {
-	endX := s.DrawBadge(x, y, maxX, label, fg, bg, bold)
-	if endX > x && hit.Kind != "" {
-		hit.Rect = Rect{X: x, Y: y, W: endX - x, H: 1}
-		s.AddHit(hit)
-	}
-	return endX
-}
-
 // DrawTextHit draws truncated text and registers hit across its rendered bounds when hit.Kind is non-empty.
 func (s *Screen) DrawTextHit(x, y, maxW int, text string, fg, bg vt.Color, attrs vt.Attr, hit HitZone) int {
 	endX := s.DrawTruncated(x, y, maxW, text, fg, bg, attrs)

@@ -239,7 +239,7 @@ func (p *Page) paintTabs(at declarative.Place) {
 				bg = pal.Emerald
 			}
 		}
-		x = sc.DrawBadgeHit(x, y, maxX, text, fg, bg, bold, "page", "sandbox_tab", tb.id, tb.idx) + 1
+		x = sc.DrawBadgeHitZone(x, y, maxX, text, fg, bg, bold, "page", "sandbox_tab", tb.id, tb.idx) + 1
 	}
 }
 
@@ -264,14 +264,14 @@ func (p *Page) paintFilters(at declarative.Place) {
 			if x >= maxX-2 {
 				break
 			}
-			x = sc.DrawFilterChipHit(x, y, maxX, sp.Label, p.gridFilter == sp.Filter, pal, "page", "sandbox_filter", sp.ID, i) + 1
+			x = sc.DrawFilterChipHitZone(x, y, maxX, sp.Label, p.gridFilter == sp.Filter, pal, "page", "sandbox_filter", sp.ID, i) + 1
 		}
 	} else if p.activeView(s) > 0 {
 		for i, sp := range listFilters {
 			if x >= maxX-2 {
 				break
 			}
-			x = sc.DrawFilterChipHit(x, y, maxX, sp.label, p.filter == i, pal, "page", "sandbox_filter", sp.id, i) + 1
+			x = sc.DrawFilterChipHitZone(x, y, maxX, sp.label, p.filter == i, pal, "page", "sandbox_filter", sp.id, i) + 1
 		}
 	}
 	if q := queryOf(s); q != "" && x < maxX-4 {

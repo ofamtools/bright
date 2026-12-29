@@ -211,8 +211,8 @@ func (s *Screen) DrawBadge(x, y, maxX int, label string, fg, bg vt.Color, bold b
 	return endX
 }
 
-// DrawBadgeHit draws a padded pill badge and registers a clickable HitZone over its bounds.
-func (s *Screen) DrawBadgeHit(x, y, maxX int, label string, fg, bg vt.Color, bold bool, scope, kind, id string, index int) int {
+// DrawBadgeHitZone draws a padded pill badge and registers a clickable HitZone over its bounds.
+func (s *Screen) DrawBadgeHitZone(x, y, maxX int, label string, fg, bg vt.Color, bold bool, scope, kind, id string, index int) int {
 	endX := s.DrawBadge(x, y, maxX, label, fg, bg, bold)
 	if endX > x {
 		s.core.AddHit(HitZone{Rect: Rect{X: x, Y: y, W: endX - x, H: 1}, Scope: scope, Kind: kind, ID: id, Index: index})
@@ -220,8 +220,8 @@ func (s *Screen) DrawBadgeHit(x, y, maxX int, label string, fg, bg vt.Color, bol
 	return endX
 }
 
-// DrawFilterChipHit draws a filter chip and registers a clickable HitZone over its bounds.
-func (s *Screen) DrawFilterChipHit(x, y, maxX int, label string, active bool, pal Palette, scope, kind, id string, index int) int {
+// DrawFilterChipHitZone draws a filter chip and registers a clickable HitZone over its bounds.
+func (s *Screen) DrawFilterChipHitZone(x, y, maxX int, label string, active bool, pal Palette, scope, kind, id string, index int) int {
 	endX := s.DrawFilterChip(x, y, maxX, label, active, pal)
 	if endX > x {
 		s.core.AddHit(HitZone{Rect: Rect{X: x, Y: y, W: endX - x, H: 1}, Scope: scope, Kind: kind, ID: id, Index: index})
@@ -229,9 +229,9 @@ func (s *Screen) DrawFilterChipHit(x, y, maxX int, label string, active bool, pa
 	return endX
 }
 
-// DrawCardBoxHit draws a rounded card box clipped to clip and registers a clickable HitZone
+// DrawCardBoxHitClipped draws a rounded card box clipped to clip and registers a clickable HitZone
 // over the visible intersection.
-func (s *Screen) DrawCardBoxHit(r, clip Rect, borderFG, fillBG vt.Color, scope, kind, id string, index int) {
+func (s *Screen) DrawCardBoxHitClipped(r, clip Rect, borderFG, fillBG vt.Color, scope, kind, id string, index int) {
 	if r.W < 2 || r.H < 2 || clip.W <= 0 || clip.H <= 0 {
 		return
 	}
