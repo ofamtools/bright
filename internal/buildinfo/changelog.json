@@ -1,5 +1,20 @@
 [
 {
+  "version": "v0.3.210",
+  "date": "2026-12-29",
+  "summary": "Read Go module path from go.mod in release build and test gate scripts",
+  "changes": [
+    {
+      "text": "[[Dynamic Module Path]] reads the Go module path from `go.mod` in `scripts/release/build.sh` and `scripts/gate.sh` (falling back to `bright`) so renaming the module stamps version info and reports test shards cleanly",
+      "where": "No UI change — see `scripts/release/build.sh` and `scripts/gate.sh`",
+      "look": "No user-facing behavior changes; `scripts/release/build.sh` stamps `Version`, `Commit`, and `BuildDate` using the module path from `go.mod`, and `scripts/gate.sh` prints that module path on dispatch shard test lines.",
+      "expect": "Bright runs the same as before, and releases keep stamping version metadata and reporting gate shards cleanly after renaming the Go module.",
+      "feature": "Release"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.209",
   "date": "2026-12-29",
   "summary": "Delegate rendering, framebuffer, and keymap types onto ofam.dev/o-tui v0.3.1 (-2k LOC)",
