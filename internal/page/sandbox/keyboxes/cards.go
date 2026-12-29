@@ -111,21 +111,25 @@ var (
 )
 
 type keyIndex struct {
+	otherMajor   bool // simulating insert, picker, terminal, ...: every active key is that mode's own
 	globalTaken  map[string]bool
 	globalSingle map[string]string
 	minorByKey   map[string][]audit.Binding
 	byKey        map[string][]audit.Binding
-	subCount     map[string]int
+	subChords    map[string][]audit.Binding
 	prefixes     map[string]map[string]bool
 	prefixChords map[string]map[string]bool
 	shellSub     map[string]bool
 }
 
+// indexBindings indexes what is active in ctx. Without a simulated mode it covers normal mode
+// and the minor modes: keys of insert, picker, ... are another keyspace, seen by simulating it.
 func indexBindings(all []audit.Binding, ctx audit.SimContext) keyIndex {
 	ix := keyIndex{
+		otherMajor:  !audit.IsNormalMode(ctx.Mode),
 		globalTaken: map[string]bool{}, globalSingle: map[string]string{},
 		minorByKey: map[string][]audit.Binding{}, byKey: map[string][]audit.Binding{},
-		subCount: map[string]int{}, prefixes: map[string]map[string]bool{},
+		subChords: map[string][]audit.Binding{}, prefixes: map[string]map[string]bool{},
 		prefixChords: map[string]map[string]bool{}, shellSub: map[string]bool{},
 	}
 	ensurePref := func(p string) {
@@ -136,7 +140,7 @@ func indexBindings(all []audit.Binding, ctx audit.SimContext) keyIndex {
 	for _, p := range corePrefixes {
 		ensurePref(p)
 	}
-	if ctx.Mode == "" || ctx.Mode == "normal" || ctx.Mode == "global" {
+	if !ix.otherMajor {
 		for _, k := range shellGlobalKeys {
 			ix.globalTaken[k], ix.globalSingle[k] = true, "shell built-in"
 		}
@@ -149,17 +153,23 @@ func indexBindings(all []audit.Binding, ctx audit.SimContext) keyIndex {
 		ix.globalTaken["ctrl+a"] = true
 	}
 	for _, b := range audit.ActiveFor(all, ctx) {
+		isMinor := strings.HasPrefix(b.Mode, "minor.")
+		if !ix.otherMajor && !isMinor && !audit.IsNormalMode(b.Mode) {
+			continue
+		}
 		ix.byKey[b.Key] = append(ix.byKey[b.Key], b)
 		toks := strings.Fields(b.Key)
 		if len(toks) == 0 {
 			continue
 		}
 		for i := 1; i < len(toks); i++ {
-			ix.subCount[strings.Join(toks[:i], " ")]++
+			pre := strings.Join(toks[:i], " ")
+			ix.subChords[pre] = append(ix.subChords[pre], b)
 		}
 		first := toks[0]
-		isBase := (b.Mode == "" || b.Mode == "normal" || b.Mode == "global") && !domain.IsPageScopedWhen(b.When)
-		if len(toks) >= 2 && (b.Mode == "" || b.Mode == "normal" || b.Mode == "global" || strings.HasPrefix(b.Mode, "minor.")) {
+		// A page-scoped key is only taken globally once its page (or another major mode) is simulated.
+		isBase := ix.otherMajor || (!isMinor && (ctx.Page != "" || !domain.IsPageScopedWhen(b.When)))
+		if len(toks) >= 2 {
 			ensurePref(first)
 			ix.prefixes[first][toks[1]], ix.prefixChords[first][b.Key] = true, true
 		}
@@ -170,7 +180,7 @@ func indexBindings(all []audit.Binding, ctx audit.SimContext) keyIndex {
 					ix.globalSingle[first] = b.Action
 				}
 			}
-		} else if strings.HasPrefix(b.Mode, "minor.") {
+		} else if isMinor {
 			ix.minorByKey[first] = append(ix.minorByKey[first], b)
 		}
 	}
@@ -178,13 +188,14 @@ func indexBindings(all []audit.Binding, ctx audit.SimContext) keyIndex {
 }
 
 func (ix keyIndex) classifyBase(key string, upper bool) Pill {
-	ms, subs := ix.byKey[key], ix.subCount[key]
+	ms, subs := ix.byKey[key], len(ix.subChords[key])
+	occluder, lost := audit.Occlusion(ix.byKey[key], ix.subChords[key])
 	p := Pill{Key: key, Label: key, Upper: upper, Matches: ms}
 	switch {
 	case hasClash(ms):
 		p.Status, p.Summary = PillClash, "CLASH: "+ms[0].Action+" | "+ms[1].Action
-	case len(ms) > 0 && subs > 0 && ms[0].Action != "input.submode":
-		p.Status, p.Summary = PillWarn, fmt.Sprintf("OCCLUDED: %s (%d chords)", ms[0].Action, subs)
+	case lost > 0:
+		p.Status, p.Summary = PillWarn, fmt.Sprintf("OCCLUDED: %s (%d chords)", occluder.Action, lost)
 	case ix.globalTaken[key]:
 		for _, mb := range ix.minorByKey[key] {
 			if mb.Mode != "minor.pane.live" && len(strings.Fields(mb.Key)) == 1 {
@@ -212,16 +223,17 @@ func (ix keyIndex) classifyBase(key string, upper bool) Pill {
 
 func (ix keyIndex) classifyChord(prefix, sub string, upper bool) Pill {
 	seq := prefix + " " + sub
-	ms, subs := ix.byKey[seq], ix.subCount[seq]
+	ms, subs := ix.byKey[seq], len(ix.subChords[seq])
+	occluder, lost := audit.Occlusion(ix.byKey[seq], ix.subChords[seq])
 	p := Pill{Key: seq, Label: sub, Upper: upper, Matches: ms}
 	switch {
 	case hasClash(ms):
 		p.Status, p.Summary = PillClash, "CLASH: "+ms[0].Action+" | "+ms[1].Action
-	case len(ms) > 0 && subs > 0 && ms[0].Action != "input.submode":
-		p.Status, p.Summary = PillWarn, fmt.Sprintf("OCCLUDED: %s (%d chords)", ms[0].Action, subs)
+	case lost > 0:
+		p.Status, p.Summary = PillWarn, fmt.Sprintf("OCCLUDED: %s (%d chords)", occluder.Action, lost)
 	case len(ms) > 0:
 		p.Status, p.Summary = PillUsed, ms[0].Mode+" -> "+ms[0].Action
-		if !slices.ContainsFunc(ms, func(b audit.Binding) bool { return !strings.HasPrefix(b.Mode, "minor.") }) {
+		if !ix.otherMajor && !slices.ContainsFunc(ms, func(b audit.Binding) bool { return !strings.HasPrefix(b.Mode, "minor.") }) {
 			p.Status = PillMinorOnly
 		}
 	case subs > 0:
@@ -273,52 +285,9 @@ func keepByFilter(f Filter, st PillStatus) bool {
 	}
 }
 
-// BuildCards constructs the ordered Key Box cards filtered by filter and live search query.
-func BuildCards(all []audit.Binding, ctx audit.SimContext, filter Filter, query string) []Card {
-	ix := indexBindings(all, ctx)
+// prefixCards builds one budget card per chord prefix, in alphabetical order.
+func (ix keyIndex) prefixCards(filter Filter) []Card {
 	var cards []Card
-	addBase := func(id, title string, keys []string, upper bool, keep func(PillStatus) bool) {
-		var pills []Pill
-		for _, k := range keys {
-			if pl := ix.classifyBase(k, upper); keep(pl.Status) {
-				pills = append(pills, pl)
-			}
-		}
-		if filter == FilterClashes && len(pills) == 0 {
-			return
-		}
-		cards = append(cards, Card{ID: id, Title: title, RightText: strconv.Itoa(len(pills)), Pills: pills})
-	}
-	if filter == FilterOpen {
-		isOpen, isMinor := func(s PillStatus) bool { return s == PillOpen }, func(s PillStatus) bool { return s == PillMinorOnly }
-		addBase("open:lower", "Open Lowercase (Global)", audit.LowerKeys, false, isOpen)
-		addBase("minor:lower", "Minor-Only Lowercase", audit.LowerKeys, false, isMinor)
-		addBase("open:upper", "Open Uppercase (Global)", audit.UpperKeys, true, isOpen)
-		addBase("minor:upper", "Minor-Only Uppercase", audit.UpperKeys, true, isMinor)
-		addBase("open:symbols", "Open Symbols", audit.SymbolKeys, false, isOpen)
-		addBase("open:ctrl", "Open Ctrl+Keys", ctrlOpenPool, false, isOpen)
-		addBase("open:alt", "Open Alt+Keys", altLowerPool, false, isOpen)
-		addBase("open:fn", "Open Function Keys", fnPool, false, isOpen)
-	} else if filter != FilterPrefixes {
-		keep := func(s PillStatus) bool { return keepByFilter(filter, s) }
-		pref := map[Filter]string{FilterMinorOnly: "Minor-Only ", FilterUsed: "Used ", FilterClashes: "Issues: "}[filter]
-		ctrlPool := ctrlOpenPool
-		if filter == FilterUsed || filter == FilterClashes {
-			ctrlPool = audit.CtrlKeys
-		}
-		for _, s := range []struct {
-			id, lbl string
-			keys    []string
-			upper   bool
-		}{
-			{"lower", "Lowercase", audit.LowerKeys, false}, {"upper", "Uppercase", audit.UpperKeys, true},
-			{"symbols", "Symbols", audit.SymbolKeys, false}, {"ctrl", "Ctrl+Keys", ctrlPool, false},
-			{"alt", "Alt+Keys", altLowerPool, false}, {"fn", "Function Keys", fnPool, false},
-		} {
-			addBase(s.id, pref+s.lbl, s.keys, s.upper, keep)
-		}
-	}
-
 	prefs := make([]string, 0, len(ix.prefixes))
 	for p := range ix.prefixes {
 		prefs = append(prefs, p)
@@ -365,6 +334,56 @@ func BuildCards(all []audit.Binding, ctx audit.SimContext, filter Filter, query 
 			UsedCount: usedN, FreeLowerCount: freeLower, Pills: pills,
 		})
 	}
+	return cards
+}
+
+// BuildCards constructs the ordered Key Box cards filtered by filter and live search query.
+func BuildCards(all []audit.Binding, ctx audit.SimContext, filter Filter, query string) []Card {
+	ix := indexBindings(all, ctx)
+	var cards []Card
+	addBase := func(id, title string, keys []string, upper bool, keep func(PillStatus) bool) {
+		var pills []Pill
+		for _, k := range keys {
+			if pl := ix.classifyBase(k, upper); keep(pl.Status) {
+				pills = append(pills, pl)
+			}
+		}
+		if filter == FilterClashes && len(pills) == 0 {
+			return
+		}
+		cards = append(cards, Card{ID: id, Title: title, RightText: strconv.Itoa(len(pills)), Pills: pills})
+	}
+	if filter == FilterOpen {
+		isOpen, isMinor := func(s PillStatus) bool { return s == PillOpen }, func(s PillStatus) bool { return s == PillMinorOnly }
+		addBase("open:lower", "Open Lowercase (Global)", audit.LowerKeys, false, isOpen)
+		addBase("minor:lower", "Minor-Only Lowercase", audit.LowerKeys, false, isMinor)
+		addBase("open:upper", "Open Uppercase (Global)", audit.UpperKeys, true, isOpen)
+		addBase("minor:upper", "Minor-Only Uppercase", audit.UpperKeys, true, isMinor)
+		addBase("open:symbols", "Open Symbols", audit.SymbolKeys, false, isOpen)
+		addBase("open:ctrl", "Open Ctrl+Keys", ctrlOpenPool, false, isOpen)
+		addBase("open:alt", "Open Alt+Keys", altLowerPool, false, isOpen)
+		addBase("open:fn", "Open Function Keys", fnPool, false, isOpen)
+	} else if filter != FilterPrefixes {
+		keep := func(s PillStatus) bool { return keepByFilter(filter, s) }
+		pref := map[Filter]string{FilterMinorOnly: "Minor-Only ", FilterUsed: "Used ", FilterClashes: "Issues: "}[filter]
+		ctrlPool := ctrlOpenPool
+		if filter == FilterUsed || filter == FilterClashes {
+			ctrlPool = audit.CtrlKeys
+		}
+		for _, s := range []struct {
+			id, lbl string
+			keys    []string
+			upper   bool
+		}{
+			{"lower", "Lowercase", audit.LowerKeys, false}, {"upper", "Uppercase", audit.UpperKeys, true},
+			{"symbols", "Symbols", audit.SymbolKeys, false}, {"ctrl", "Ctrl+Keys", ctrlPool, false},
+			{"alt", "Alt+Keys", altLowerPool, false}, {"fn", "Function Keys", fnPool, false},
+		} {
+			addBase(s.id, pref+s.lbl, s.keys, s.upper, keep)
+		}
+	}
+
+	cards = append(cards, ix.prefixCards(filter)...)
 	if q := strings.TrimSpace(query); q != "" {
 		cards = filterByQuery(cards, q)
 	}

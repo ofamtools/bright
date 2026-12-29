@@ -204,3 +204,54 @@ func TestRenderRegistersHitsAndExclusiveFocus(t *testing.T) {
 		t.Errorf("expected HitZone for first card %q", lay.Cards[0].Card.ID)
 	}
 }
+
+func pillFor(t *testing.T, bs []audit.Binding, ctx audit.SimContext, key string) Pill {
+	t.Helper()
+	for _, c := range BuildCards(bs, ctx, FilterAll, "") {
+		for _, pl := range c.Pills {
+			if pl.Key == key {
+				return pl
+			}
+		}
+	}
+	t.Fatalf("no pill for %q in %+v", key, ctx)
+	return Pill{}
+}
+
+func TestPillsFollowTheSimulatedModeAndPage(t *testing.T) {
+	bs := []audit.Binding{
+		{ID: "rl.start", Key: "ctrl+a", Mode: "insert", Action: "ui.readline", Enabled: true},
+		{ID: "rl.word", Key: "alt+f", Mode: "insert", Action: "ui.readline", Enabled: true},
+		{ID: "live.zoom", Key: "ctrl+a z", Mode: "minor.pane.live", Action: "pane.zoom", Enabled: true},
+		{ID: "live.detach", Key: "f14", Mode: "minor.pane.live", Action: "pane.detach", Enabled: true},
+		{ID: "normal.tab", Key: "ctrl+a n", Mode: "normal", Action: "ui.tab", Enabled: true},
+		{ID: "pick.first", Key: "g g", Mode: "picker", Action: "ui.motion", Enabled: true},
+		{ID: "pick.down", Key: "j", Mode: "picker", Action: "ui.motion", Enabled: true},
+		{ID: "feed.K", Key: "K", Mode: "normal", Action: "feed.kill", When: "page==feed && !hasFocus", Enabled: true},
+		{ID: "task.x", Key: "x", Mode: "normal", Action: "ui.cut", Enabled: true},
+		{ID: "task.xx", Key: "x p", Mode: "minor.task", Action: "task.paste", Enabled: true},
+	}
+	for _, tc := range []struct {
+		ctx  audit.SimContext
+		key  string
+		want PillStatus
+	}{
+		{audit.SimContext{}, "ctrl+a", PillUsed}, // insert readline never meets the leader chords
+		{audit.SimContext{}, "alt+f", PillOpen},
+		{audit.SimContext{}, "K", PillOpen},
+		{audit.SimContext{}, "x", PillWarn}, // normal and its minor modes do meet
+		{audit.SimContext{Mode: "insert"}, "ctrl+a", PillUsed},
+		{audit.SimContext{Mode: "insert"}, "alt+f", PillUsed},
+		{audit.SimContext{Mode: "insert"}, "j", PillOpen},
+		{audit.SimContext{Mode: "picker"}, "j", PillUsed},
+		{audit.SimContext{Mode: "picker"}, "g g", PillUsed},
+		{audit.SimContext{Mode: "terminal"}, "f14", PillUsed},
+		{audit.SimContext{Mode: "terminal"}, "ctrl+a z", PillUsed},
+		{audit.SimContext{Page: "feed"}, "K", PillUsed},
+		{audit.SimContext{Page: "work"}, "K", PillOpen},
+	} {
+		if got := pillFor(t, bs, tc.ctx, tc.key); got.Status != tc.want {
+			t.Errorf("%+v %q = status %d (%s), want %d", tc.ctx, tc.key, got.Status, got.Summary, tc.want)
+		}
+	}
+}
