@@ -1,5 +1,95 @@
 [
 {
+  "version": "v0.3.222",
+  "date": "2026-12-29",
+  "summary": "Immediate What's New after g U, honest release tries with per-attempt step history, and By Pane all-dots badges & Documents/Links rows",
+  "changes": [
+    {
+      "text": "[[Immediate What's New]] shows the running binary's changelog right after `g U` before the daemon updates, noting daemon lag in the header",
+      "where": "What's new ({page:whatsnew}) right after reloading the window with `g U` while the daemon is still on an older version",
+      "open": "whatsnew",
+      "steps": [
+        {
+          "key": "g U",
+          "does": "reloads the window to the new binary while a running pipeline keeps the daemon on the older version"
+        },
+        {
+          "key": "enter",
+          "does": "opens a change entry or release view from the running binary's embedded changelog immediately"
+        },
+        {
+          "key": "t y",
+          "does": "takes you to try an unsaved running-binary change even before the daemon moves data on"
+        }
+      ],
+      "expect": "What's new immediately lists the running binary's new releases with `you're running <ver> · daemon on <older>` in the header (with no duplicates once the daemon catches up), `t y` works on unsaved entries, and marking with `w` explains that saved data are still on the older daemon until it moves them on.",
+      "feature": "What's New"
+    },
+    {
+      "text": "[[Honest Release Tries]] counts every in-run retry in Releases ({page:releases}) and shows per-try duration, sent-back branches, and failure reasons",
+      "where": "Releases ({page:releases}) and any release detail page",
+      "open": "releases",
+      "steps": [
+        {
+          "key": "space",
+          "does": "unfolds a release row to show which try each branch went out or went back on"
+        },
+        {
+          "key": "enter",
+          "does": "opens the release detail page with its `TRIES` section (`enter` on a try row opens its run)"
+        }
+      ],
+      "expect": "In-run retries (such as a failed full test followed by bisect and retry) count as separate tries instead of 1, each try row shows its own duration plus which branch went back and why, and went-out branches report the try they actually shipped on.",
+      "feature": "Releases"
+    },
+    {
+      "text": "[[Per-Attempt Step History]] records every attempt's start, end, lock-wait vs work time, and true failed/passed status on retried pipeline steps",
+      "where": "Pipelines ({page:pipelines}) runs whose steps retry or route on failure",
+      "open": "pipelines",
+      "look": "Inspect a retried pipeline run (such as a release run where tests failed on the first try) in Pipelines ({page:pipelines}) or its run record.",
+      "expect": "Each step keeps a full `history` list with per-attempt `startedAt`, `endedAt`, `waitMs` (gate or heavy-lock wait), `workMs`, `status`, `error`, and `summary`, and failed attempts that route onward (such as to bisect) record `failed` instead of `passed`.",
+      "feature": "Pipelines"
+    },
+    {
+      "text": "[[All-Dots Badge Strip]] shows every linked dot and artifact kind as a clickable badge in By pane ({page:by_pane}) (`ui.by_pane_all_dot_badges`)",
+      "where": "By pane ({page:by_pane}) Overview, in the badge strip below Working On",
+      "open": "by_pane",
+      "steps": [
+        {
+          "key": "l",
+          "does": "enters the right Overview (`j`/`k` moves to the badge strip; `h`/`l` steps across badges)"
+        },
+        {
+          "key": "enter",
+          "does": "opens a single linked record directly or opens a picker when a badge holds multiple items"
+        }
+      ],
+      "expect": "Every non-empty artifact or linked dot kind (links, pages, snippets, attachments, commands, contexts, files, images, videos, checklists, plus decisions, messages, documents, PRs, and services) appears as a wrapped badge button; turn `ui.by_pane_all_dot_badges` off in Config ({page:config}) to show only the 6 classic badges.",
+      "setting": "ui.by_pane_all_dot_badges",
+      "feature": "By Pane"
+    },
+    {
+      "text": "[[Documents & Links Rows]] adds a collapsible, clickable `DOCUMENTS & LINKS` section above Topics and Conversation in By pane ({page:by_pane}) (`ui.by_pane_doc_rows`)",
+      "where": "By pane ({page:by_pane}) Overview, between the badge strip and Topics/Conversation",
+      "open": "by_pane",
+      "steps": [
+        {
+          "key": "l",
+          "does": "enters the right Overview (`j`/`k` steps through `DOCUMENTS & LINKS` rows)"
+        },
+        {
+          "key": "enter",
+          "does": "opens the focused document, link, or page directly (or expands/collapses `+ N more` / `− show fewer`; `l`/`h` also expands and collapses)"
+        }
+      ],
+      "expect": "Documents (`▤`), links (`↗`), and pages (`◫`) linked to the pane or its task appear newest-first with host, path, or slug metadata (titleless rows fall back to slug or path) and shrink gracefully to keep Conversation visible; turn `ui.by_pane_doc_rows` off in Config ({page:config}) to keep them only in the top badges.",
+      "setting": "ui.by_pane_doc_rows",
+      "feature": "By Pane"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.221",
   "date": "2026-12-29",
   "summary": "Unified dictations in Saved Prompts, quick prompt/dictation send to any pane, task re-dispatch picker, and trailing JSON step output",

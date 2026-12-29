@@ -1,4 +1,9 @@
 [
+{"version":"v0.3.222","since":"v0.3.221",
+"settings":[
+{"what":"new","now":{"id":"ui.by_pane_all_dot_badges","title":"All-Dots Badges in By Pane","value":true}}
+,{"what":"new","now":{"id":"ui.by_pane_doc_rows","title":"Documents & Links Rows in By Pane","value":true}}
+]},
 {"version":"v0.3.221","since":"v0.3.220",
 "keys":[
 {"what":"new","now":{"id":"bind.pane.live.dictate","title":"dictate","action":"dictation.open","key":"ctrl+a '","mode":"minor.pane.live","when":"liveAttach"}}
