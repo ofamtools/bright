@@ -1,5 +1,61 @@
 [
 {
+  "version": "v0.3.208",
+  "date": "2026-12-29",
+  "summary": "Single-rail nested nav on Agents and By pane with unread-preserving page preview",
+  "changes": [
+    {
+      "text": "[[Single-Rail Nested Nav]] keeps one left rail at a time on Agents ({page:agents}) and By pane ({page:by_pane}): `h` swaps to the main Pages rail, `l` or `enter` drills back into the pane list, and `ui.nested_pane_nav_dual_rail` restores two side-by-side rails",
+      "where": "Agents ({page:agents}) or By pane ({page:by_pane}) with side tabs and `ui.nested_pane_nav` on",
+      "open": "agents",
+      "steps": [
+        {
+          "key": "h",
+          "does": "from the Live Panes rail, swaps the single left rail to the main Pages list and hides the pane rail"
+        },
+        {
+          "key": "l or enter",
+          "does": "on Agents or By pane, drills the single left rail back into the Level 1 pane list"
+        },
+        {
+          "key": "l",
+          "does": "from the pane list, moves focus into the right stage (`h` steps back to the pane list, then to Pages)"
+        }
+      ],
+      "expect": "Only one left rail shows at a time while moving between Pages and panes, Agents keeps its pane focus while Pages is open, and turning on `ui.nested_pane_nav_dual_rail` shows both rails side-by-side again.",
+      "setting": "ui.nested_pane_nav_dual_rail",
+      "feature": "Nested Pane Nav"
+    },
+    {
+      "text": "[[Unread-Preserving Nav Preview]] previews each page in the main area as `j`/`k` moves through the left Pages rail without clearing unread badges, marking new decisions seen, or adding previews to history (`ui.side_tabs_preview`)",
+      "where": "Left Pages rail from any page (for example Tasks {page:tasks})",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "h",
+          "does": "at the left edge (or `g \\`), focuses the left Pages rail"
+        },
+        {
+          "key": "j",
+          "does": "previews the next page in the main area while keeping unread badges and new decisions untouched"
+        },
+        {
+          "key": "k",
+          "does": "previews the previous page without adding the previewed page to navigation history"
+        },
+        {
+          "key": "l or enter",
+          "does": "selects the highlighted page, moves focus into it, and marks it read (`esc` cancels the preview back to where you started)"
+        }
+      ],
+      "expect": "Moving `j`/`k` in the Pages rail previews pages live without clearing unread status or polluting back history; `l` or `enter` opens the highlighted row, and turning off `ui.side_tabs_preview` disables live previews.",
+      "setting": "ui.side_tabs_preview",
+      "feature": "Navigation"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.207",
   "date": "2026-12-29",
   "summary": "Move audio, keys, transcripts, harnesses, and usage into ofam.dev/* libraries (-8.5k LOC)",

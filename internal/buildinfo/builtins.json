@@ -1,4 +1,4 @@
-{"version":"v0.3.207",
+{"version":"v0.3.208",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -642,7 +642,7 @@
 ,{"id":"ui.mouse","title":"Mouse Support (Click & Scroll)","value":true}
 ,{"id":"ui.multiline_compact_fields","title":"Compact Multi-Line Text Fields","value":true}
 ,{"id":"ui.nested_pane_nav","title":"Nested Pane Navigation","value":true}
-,{"id":"ui.nested_pane_nav_collapse_main","title":"Collapse Main Nav In Nested Pane Nav","value":false}
+,{"id":"ui.nested_pane_nav_dual_rail","title":"Dual Rail In Nested Pane Nav","value":false}
 ,{"id":"ui.noise_page","title":"Noise Page","value":true}
 ,{"id":"ui.noise_title","title":"Title of the Noise Page","value":"うるさい"}
 ,{"id":"ui.noun_default_show_view","title":"Use Per-Noun Default Show View","value":true}
@@ -708,6 +708,7 @@
 ,{"id":"ui.side_tabs_fold_from","title":"Tabs at the Side: Middle Window From","value":100}
 ,{"id":"ui.side_tabs_middle","title":"Tabs at the Side: Middle Window","value":"folded"}
 ,{"id":"ui.side_tabs_open_from","title":"Tabs at the Side: Wide Window From","value":150}
+,{"id":"ui.side_tabs_preview","title":"Preview Pages While Traversing Left Nav","value":true}
 ,{"id":"ui.side_tabs_small","title":"Tabs at the Side: Small Window","value":"hidden"}
 ,{"id":"ui.side_tabs_wide","title":"Tabs at the Side: Wide Window","value":"open"}
 ,{"id":"ui.side_tabs_width","title":"Tabs at the Side: Width","value":22}

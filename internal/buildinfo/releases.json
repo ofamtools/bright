@@ -1,4 +1,10 @@
 [
+{"version":"v0.3.208","since":"v0.3.207",
+"settings":[
+{"what":"new","now":{"id":"ui.nested_pane_nav_dual_rail","title":"Dual Rail In Nested Pane Nav","value":false}}
+,{"what":"new","now":{"id":"ui.side_tabs_preview","title":"Preview Pages While Traversing Left Nav","value":true}}
+,{"what":"removed","now":{"id":"ui.nested_pane_nav_collapse_main","title":"Collapse Main Nav In Nested Pane Nav","value":false}}
+]},
 {"version":"v0.3.207","since":"v0.3.206"},
 {"version":"v0.3.206","since":"v0.3.205",
 "settings":[
