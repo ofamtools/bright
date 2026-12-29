@@ -138,13 +138,17 @@ func (a *App) handleKey(k keymap.Key) {
 			}
 			return
 		}
-		if mode == "insert" && k.Rune != 0 {
+		if mode == "insert" && (k.Rune != 0 || k.Name == "shift+space") {
+			r := k.Rune
+			if r == 0 && k.Name == "shift+space" {
+				r = ' '
+			}
 			if buf := a.inputBuffer(); buf != nil {
 				// Only pass literal text. A disabled binding must stay disabled.
-				buf.HandleReadline(keymap.Key{Rune: k.Rune})
+				buf.HandleReadline(keymap.Key{Rune: r})
 				a.ui.afterInput(buf)
 			} else {
-				a.pageType(k.Rune)
+				a.pageType(r)
 			}
 			if !a.ui.isPasting() {
 				a.syncInputPrefixPopup()
