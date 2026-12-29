@@ -53,6 +53,9 @@ type OpenModal struct {
 // GoTo switches to the page with this ID.
 type GoTo struct{ Page string }
 
+// FocusNav moves keyboard focus to the shell's main page navigation rail (Level 0).
+type FocusNav struct{}
+
 // Close closes the modal.
 type Close struct{}
 
@@ -231,6 +234,7 @@ func (Mode) effect()           {}
 func (Status) effect()         {}
 func (Open) effect()           {}
 func (GoTo) effect()           {}
+func (FocusNav) effect()       {}
 func (Close) effect()          {}
 func (Form) effect()           {}
 func (Pick) effect()           {}

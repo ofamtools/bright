@@ -376,6 +376,7 @@ func TestSideTabsMouse(t *testing.T) {
 // A pane gets one new size when the list folds, and none while you go through the pages.
 func TestSideTabsResizeAPaneOnce(t *testing.T) {
 	u := newSideTabsUI(t, 180, 40)
+	u.set("setting", domain.NestedPaneNavSetting, "value", false)
 	m := &trackingMux{hubMux: *u.mux}
 	m.add("p-1", "One", "", "running")
 	u.a.mux = m

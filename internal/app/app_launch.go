@@ -27,15 +27,7 @@ func (a *App) openSpawnDialog() {
 		preset[k] = v
 	}
 	if rec, ok := a.focusedRecord(); ok {
-		parentPaneID := ""
-		switch rec.Kind {
-		case "pane":
-			parentPaneID = rec.ID
-		case "turn":
-			parentPaneID = rec.StringProp("paneId")
-		}
-		if parentPaneID != "" {
-			setPreset("parentId", parentPaneID)
+		if rec.Kind == "pane" || rec.Kind == "turn" {
 			if tid := rec.StringProp("taskId"); tid != "" {
 				setPreset("taskId", tid)
 			}
@@ -44,6 +36,10 @@ func (a *App) openSpawnDialog() {
 			setPreset("projectId", rec.ID)
 		} else if projs := a.lib.projectsForRecord(rec.Ref()); len(projs) > 0 {
 			setPreset("projectId", projs[0].ID)
+		} else if tid := rec.StringProp("taskId"); tid != "" {
+			if projs := a.lib.projectsForRecord(domain.Ref{Kind: "task", ID: tid}); len(projs) > 0 {
+				setPreset("projectId", projs[0].ID)
+			}
 		}
 	}
 	if preset["projectId"] == nil {

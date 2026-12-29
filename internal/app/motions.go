@@ -261,6 +261,10 @@ func (a *App) selectIndex(t motionTarget, idx int) {
 
 func cycle(index, step, n int) int { return ((index+step)%n + n) % n }
 
+func (u *uiState) motionCrossBorders() bool {
+	return u.settingBool(domain.MotionCrossBordersSetting, true)
+}
+
 func (a *App) moveColumn(step int) {
 	if a.over.dialogOpen() {
 		a.tellOpenModal(page.Column{Step: step})
@@ -273,7 +277,22 @@ func (a *App) moveColumn(step int) {
 	case pagePrototypes:
 		a.prototypes.stepSkill(step)
 	default:
+		if a.sideTabsFocused() || !a.ui.motionCrossBorders() {
+			a.tellShown(page.Column{Step: step})
+			return
+		}
+		before, ok := a.hostedFacts()
 		a.tellShown(page.Column{Step: step})
+		if !ok || a.ui.hasOverlay() || a.sideTabsFocused() {
+			return
+		}
+		if after, _ := a.hostedFacts(); !movedInPage(before, after) {
+			if step < 0 {
+				a.windowLeft()
+			} else if step > 0 {
+				a.tellShown(page.Window{Step: 1})
+			}
+		}
 	}
 }
 
@@ -336,8 +355,14 @@ func (a *App) applyMotion(args domain.Record) {
 		}
 	}
 	if a.sideTabsFocused() {
+		if a.ui.sideTabsOn() && unit == "column" {
+			if step > 0 && a.ui.motionCrossBorders() {
+				a.sideTabs.leave()
+			}
+			return
+		}
 		// The list goes down, the line at the top goes to the right. They have no other way.
-		none := []string{"group", "root", "column"}
+		none := []string{"group", "root"}
 		if !a.ui.sideTabsOn() {
 			none = []string{"group", "root", "row", "item"}
 		}
@@ -377,6 +402,16 @@ func (a *App) applyMotion(args domain.Record) {
 	}
 	t := a.motionTarget(a.baseFacts())
 	if !motionTargetHasCursor(t) {
+		if !a.ui.hasOverlay() && !a.sideTabsFocused() {
+			switch unit {
+			case "column":
+				a.moveColumn(step)
+			case "item", "row":
+				if a.ui.motionCrossBorders() {
+					a.tellShown(page.Window{Step: step, Vertical: true})
+				}
+			}
+		}
 		return
 	}
 	pos := clampIdx(motionTargetPos(t), t.size)
@@ -388,6 +423,22 @@ func (a *App) applyMotion(args domain.Record) {
 		if args.BoolProp("wrap") && a.ui.settingBool("ui.readline_wrap", true) && t.size > 0 {
 			next = cycle(pos, step, t.size)
 		} else {
+			if !args.BoolProp("wrap") && !a.ui.hasOverlay() && !a.sideTabsFocused() && a.ui.motionCrossBorders() {
+				atTop := step < 0 && (t.size == 0 || (t.cols <= 1 && pos == 0) || (t.cols > 1 && pos/t.cols == 0))
+				atBottom := step > 0 && (t.size == 0 || (t.cols <= 1 && pos >= t.size-1) || (t.cols > 1 && pos/t.cols >= (t.size-1)/t.cols))
+				if atTop || atBottom {
+					before, ok := a.hostedFacts()
+					a.tellShown(page.Window{Step: step, Vertical: true})
+					if a.sideTabsFocused() {
+						return
+					}
+					if ok {
+						if after, _ := a.hostedFacts(); movedInPage(before, after) {
+							return
+						}
+					}
+				}
+			}
 			next = pos + step
 			if t.cols > 1 && a.ui.paneLayout() == "grid" {
 				row := clampIdx(pos/t.cols+step, (t.size+t.cols-1)/t.cols)
@@ -398,6 +449,16 @@ func (a *App) applyMotion(args domain.Record) {
 		if t.cols == 1 {
 			a.moveColumn(step)
 			return
+		}
+		if !a.ui.hasOverlay() && !a.sideTabsFocused() && a.ui.motionCrossBorders() {
+			if step < 0 && (t.size == 0 || pos == rowStart) {
+				a.windowLeft()
+				return
+			}
+			if step > 0 && (t.size == 0 || pos == rowEnd) {
+				a.tellShown(page.Window{Step: 1})
+				return
+			}
 		}
 		next = max(rowStart, min(rowEnd, pos+step))
 	case "first", "last":

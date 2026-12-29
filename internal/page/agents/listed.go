@@ -28,7 +28,7 @@ func (p *Page) runSlots(taskID string, s page.Snapshot) (slots []domain.Pipeline
 			slots = append(slots, domain.PipelineSlotGroup{Key: rec.ID, Panes: []domain.Record{rec}})
 		}
 	}
-	if dispatched.Enabled(s) {
+	if s != nil && dispatched.Enabled(s) && s.Flag(domain.AgentsCollapseDispatchedPanesSetting, false) {
 		slots = dispatched.Read(s).CollapseAgentSlots(slots, p.pinnedStages)
 	}
 	for i, slot := range slots {

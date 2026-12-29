@@ -70,6 +70,9 @@ func (p *Page) arrange() layout {
 		return layout{most: roomy}
 	}
 	lay := columns(w)
+	if p.nestedOn {
+		lay = nestedColumns(w)
+	}
 	lay.ok, lay.listTop, lay.listRows, lay.workY, lay.footY, lay.most = true, 3, h-5, 3, h-1, roomy
 	p.placeDrawer(&lay)
 	if lay.termFull {
@@ -157,6 +160,16 @@ func colorToken(c vt.Color, pal render.Palette) string {
 }
 
 func (p *Page) hint() string {
+	if p.nestedOn {
+		switch {
+		case p.side == sideTabBar:
+			return "h/l tab · j/enter body · tab cycle · esc rail"
+		case p.side == sideTerminal && p.activeStageTab() == tabLive:
+			return "enter/i attach · [ copy mode · j/k scroll · tab switch · h/esc rail"
+		case p.side == sideContent && p.activeStageTab() == tabArtifacts:
+			return "j/k select · enter open · tab switch · h/esc rail"
+		}
+	}
 	if p.side == sideTerminal {
 		return "enter/i attach · [ copy mode · j/k scroll · z zoom · v close · esc panes"
 	}
@@ -282,19 +295,30 @@ func (p *Page) paneRowValues(s page.Snapshot, row paneRow) []value.Field {
 }
 
 func (p *Page) drawRight(at declarative.Place) {
+	p.drawOverview(at.Canvas, at.Snapshot, at.Rect.Y-2, at.Rect.X, at.Rect.W, at.Rect.Y)
+}
+
+func (p *Page) drawOverview(c page.Canvas, s page.Snapshot, baseY, rectX, rectW, minY int) {
 	lay := p.layout()
 	if !p.det.known() || !lay.ok {
 		return
 	}
-	baseY := at.Rect.Y - 2
 	drawSub := func(h *declarative.Host, y, height int) {
 		if height <= 0 {
 			return
 		}
-		sub := at.Canvas
-		sub.Area = render.Rect{X: at.Rect.X, Y: baseY + y, W: at.Rect.W, H: height}
-		h.Refresh(at.Snapshot)
-		h.Draw(sub, at.Snapshot)
+		top := baseY + y
+		if top < minY {
+			height -= minY - top
+			top = minY
+		}
+		if height <= 0 {
+			return
+		}
+		sub := c
+		sub.Area = render.Rect{X: rectX, Y: top, W: rectW, H: height}
+		h.Refresh(s)
+		h.Draw(sub, s)
 	}
 	if lay.termFull {
 		drawSub(p.drawerHost, lay.termY, lay.termH)

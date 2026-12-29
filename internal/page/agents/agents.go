@@ -42,6 +42,15 @@ type Page struct {
 	sideDockFocus    bool              // true while focus is inside the dock
 	sideDockIdx      int               // selected row inside the dock
 
+	// Nested pane navigation state (active when ui.nested_pane_nav is enabled).
+	nestedFocus    string // "", "nav", "tabbar", "stage"
+	stageTab       string // "", "live", "overview", "artifacts", "grid"
+	navKey         string // selected panenav.Item.Key in the left rail
+	navPaneID      string // selected pane ID shown in the Focus stage
+	navScroll      int    // left rail scroll offset
+	includeClosed  bool   // include closed panes in the left rail
+	overviewScroll int    // scroll offset in the Overview stage tab
+
 	// Per-frame declarative sub-host view state.
 	drawW, drawH      int
 	drawLive          bool
@@ -73,6 +82,8 @@ type kept struct {
 	DockScope string            `json:"dockScope,omitempty"`
 	DockFocus bool              `json:"dockFocus,omitempty"`
 	DockAt    int               `json:"dockAt,omitempty"`
+	StageTab  string            `json:"stageTab,omitempty"`
+	NavKey    string            `json:"navKey,omitempty"`
 }
 
 // Spec registers the page and its empty-slot enter key.
@@ -103,6 +114,35 @@ func Spec() page.Spec {
 			{Name: "N", Mode: "normal", When: "focus==terminals && emptySlot!=true", EndsCount: true, Intent: page.Command{Name: "toggle_noise_free"}},
 			{Name: "J", Mode: "normal", When: "focus==terminals && noiseFree==true", EndsCount: true, Intent: page.Command{Name: "noise_free_scroll_down"}},
 			{Name: "K", Mode: "normal", When: "focus==terminals && noiseFree==true", EndsCount: true, Intent: page.Command{Name: "noise_free_scroll_up"}},
+			// Nested Live Panes rail + Focus Stage keys (active only when ui.nested_pane_nav == true).
+			{Name: "tab", Mode: "normal", When: "nestedNav==true", EndsCount: true, Intent: page.Command{Name: "stage_tab_next"}},
+			{Name: "backtab", Mode: "normal", When: "nestedNav==true", EndsCount: true, Intent: page.Command{Name: "stage_tab_prev"}},
+			{Name: "esc", Mode: "normal", When: "nestedNav==true", EndsCount: true, Intent: page.Command{Name: "esc"}},
+			{Name: "enter", Mode: "normal", When: "nestedNav==true && nestedFocus==nav", EndsCount: true, Intent: page.Command{Name: "nested_enter"}},
+			{Name: "h", Mode: "normal", When: "nestedNav==true && nestedFocus==nav", EndsCount: true, Intent: page.Command{Name: "nested_left"}},
+			{Name: "left", Mode: "normal", When: "nestedNav==true && nestedFocus==nav", EndsCount: true, Intent: page.Command{Name: "nested_left"}},
+			{Name: "l", Mode: "normal", When: "nestedNav==true && nestedFocus==nav", EndsCount: true, Intent: page.Command{Name: "nested_right"}},
+			{Name: "right", Mode: "normal", When: "nestedNav==true && nestedFocus==nav", EndsCount: true, Intent: page.Command{Name: "nested_right"}},
+			{Name: "h", Mode: "normal", When: "nestedNav==true && nestedFocus==tabbar", EndsCount: true, Intent: page.Command{Name: "nested_left"}},
+			{Name: "left", Mode: "normal", When: "nestedNav==true && nestedFocus==tabbar", EndsCount: true, Intent: page.Command{Name: "nested_left"}},
+			{Name: "l", Mode: "normal", When: "nestedNav==true && nestedFocus==tabbar", EndsCount: true, Intent: page.Command{Name: "nested_right"}},
+			{Name: "right", Mode: "normal", When: "nestedNav==true && nestedFocus==tabbar", EndsCount: true, Intent: page.Command{Name: "nested_right"}},
+			{Name: "j", Mode: "normal", When: "nestedNav==true && nestedFocus==tabbar", EndsCount: true, Intent: page.Command{Name: "nested_down"}},
+			{Name: "down", Mode: "normal", When: "nestedNav==true && nestedFocus==tabbar", EndsCount: true, Intent: page.Command{Name: "nested_down"}},
+			{Name: "enter", Mode: "normal", When: "nestedNav==true && nestedFocus==tabbar", EndsCount: true, Intent: page.Command{Name: "nested_down"}},
+			{Name: "h", Mode: "normal", When: "nestedNav==true && nestedFocus==stage && stageTab!=grid", EndsCount: true, Intent: page.Command{Name: "nested_left"}},
+			{Name: "left", Mode: "normal", When: "nestedNav==true && nestedFocus==stage && stageTab!=grid", EndsCount: true, Intent: page.Command{Name: "nested_left"}},
+			{Name: "h", Mode: "normal", When: "nestedNav==true && nestedFocus==stage && stageTab==grid && gridAtLeft==true", EndsCount: true, Intent: page.Command{Name: "nested_left"}},
+			{Name: "left", Mode: "normal", When: "nestedNav==true && nestedFocus==stage && stageTab==grid && gridAtLeft==true", EndsCount: true, Intent: page.Command{Name: "nested_left"}},
+			{Name: "k", Mode: "normal", When: "nestedNav==true && nestedFocus==stage && stageTab==live", EndsCount: true, Intent: page.Command{Name: "nested_up"}},
+			{Name: "up", Mode: "normal", When: "nestedNav==true && nestedFocus==stage && stageTab==live", EndsCount: true, Intent: page.Command{Name: "nested_up"}},
+			{Name: "k", Mode: "normal", When: "nestedNav==true && nestedFocus==stage && stageTab==overview && overviewAtTop==true", EndsCount: true, Intent: page.Command{Name: "nested_up"}},
+			{Name: "up", Mode: "normal", When: "nestedNav==true && nestedFocus==stage && stageTab==overview && overviewAtTop==true", EndsCount: true, Intent: page.Command{Name: "nested_up"}},
+			{Name: "k", Mode: "normal", When: "nestedNav==true && nestedFocus==stage && stageTab==artifacts && artifactsAtTop==true", EndsCount: true, Intent: page.Command{Name: "nested_up"}},
+			{Name: "up", Mode: "normal", When: "nestedNav==true && nestedFocus==stage && stageTab==artifacts && artifactsAtTop==true", EndsCount: true, Intent: page.Command{Name: "nested_up"}},
+			{Name: "k", Mode: "normal", When: "nestedNav==true && nestedFocus==stage && stageTab==grid && gridAtTop==true", EndsCount: true, Intent: page.Command{Name: "nested_up"}},
+			{Name: "up", Mode: "normal", When: "nestedNav==true && nestedFocus==stage && stageTab==grid && gridAtTop==true", EndsCount: true, Intent: page.Command{Name: "nested_up"}},
+			{Name: "enter", Mode: "normal", When: "nestedNav==true && nestedFocus==stage && stageTab==live && emptySlot!=true", EndsCount: true, Intent: page.Command{Name: "stage_attach"}},
 		},
 	}
 }
@@ -113,6 +153,7 @@ func (p *Page) Keep(s page.Snapshot) any {
 		Task: p.task, Pane: p.back, At: p.pane, Sidebar: p.sidebar, Zoomed: p.zoomed,
 		Stages: p.pinnedStages, Order: p.paneOrder, NoiseFree: p.noiseFree, NoiseAt: p.noiseFreeScroll,
 		Dock: p.sideDockOverride, DockScope: p.sideDockScope, DockFocus: p.sideDockFocus, DockAt: p.sideDockIdx,
+		StageTab: p.stageTab, NavKey: p.navKey,
 		Artifact: list.Kept{At: p.artifact, Top: sf.Cursor.ViewTop},
 	}
 	if panes := p.workspacePanes(s); len(panes) > 0 && !p.onEmptySlot(len(panes), p.effectiveLayout(s)) {
@@ -121,6 +162,9 @@ func (p *Page) Keep(s page.Snapshot) any {
 		if arts := p.paneArtifacts(on, s); len(arts) > 0 {
 			k.Artifact.ID = arts[clamp(p.artifact, len(arts))].Ref().String()
 		}
+	}
+	if nestedNavEnabled(s) && p.navPaneID != "" {
+		k.Pane = p.navPaneID
 	}
 	return k
 }
@@ -136,6 +180,7 @@ func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 	maps.Copy(p.noiseFree, k.NoiseFree)
 	maps.Copy(p.noiseFreeScroll, k.NoiseAt)
 	p.sideDockOverride, p.sideDockScope, p.sideDockFocus, p.sideDockIdx = max(-1, min(k.Dock, 1)), k.DockScope, k.DockFocus, max(0, k.DockAt)
+	p.stageTab, p.navKey, p.navPaneID = normalizeStageTab(k.StageTab), k.NavKey, k.Pane
 	p.artifact = max(0, k.Artifact.At)
 	p.back, p.stay = k.Pane, k.Pane
 	p.goBack(s)
@@ -276,6 +321,9 @@ type Tiling interface{ PaneLayout() string }
 // Facts puts the workspace's task in Extra["workspace"], and the selected pane in
 // Extra["pane"], whichever part of the page has the focus.
 func (p *Page) Facts(s page.Snapshot) page.Facts {
+	if nestedNavEnabled(s) {
+		return p.nestedFacts(s)
+	}
 	panes := p.workspacePanes(s)
 	n := len(panes)
 	layout := p.effectiveLayout(s)
@@ -386,6 +434,9 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	}
 	p.follow(s)
 	defer p.note(s)
+	if nestedNavEnabled(s) {
+		return p.nestedDo(in, s)
+	}
 	switch in := in.(type) {
 	case page.Command:
 		return p.command(in, s)
@@ -692,6 +743,10 @@ func (p *Page) settle(size page.Settle, s page.Snapshot) {
 }
 
 func (p *Page) syncSidebar(s page.Snapshot) {
+	if nestedNavEnabled(s) {
+		p.syncNestedSidebar(s)
+		return
+	}
 	_, side, ok := p.split(p.lastW, p.lastH)
 	if !ok || side == 0 {
 		return

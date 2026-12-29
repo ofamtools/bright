@@ -237,7 +237,12 @@ func (p *Page) move(step int) {
 		return
 	}
 	places := p.places()
-	if next := slices.Index(places, p.here()) + step; next >= 0 && next < len(places) {
+	next := slices.Index(places, p.here()) + step
+	if next < 0 && p.nestedOn {
+		p.side = sideTabBar
+		return
+	}
+	if next >= 0 && next < len(places) {
 		p.goTo(places[next])
 	}
 }
@@ -286,18 +291,26 @@ func (p *Page) reading() (talk.Exchange, bool) {
 	return p.read.Current(p.shown())
 }
 
-// turn goes to a newer exchange, or to an older one.
 func (p *Page) turn(step int) {
+	shown := p.shown()
+	at := p.read.At(shown)
 	if p.stacked() {
-		p.story.Show(p.shown(), p.story.At(p.shown())+step)
+		at = p.story.At(shown)
+	}
+	if step < 0 && p.nestedOn && (len(shown) == 0 || at <= 0) {
+		p.side = sidePanes
 		return
 	}
-	p.read.Show(p.shown(), p.read.At(p.shown())+step)
+	if p.stacked() {
+		p.story.Show(shown, at+step)
+		return
+	}
+	p.read.Show(shown, at+step)
 }
 
 func (p *Page) scroll(lines int) bool {
 	if p.stacked() {
-		return p.story.Scroll(p.shown(), lines, p.bodyIn(columns(p.lastW).w-storyIn))
+		return p.story.Scroll(p.shown(), lines, p.bodyIn(p.contentW()-storyIn))
 	}
 	return p.read.Step(lines)
 }

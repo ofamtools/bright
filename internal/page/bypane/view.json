@@ -374,5 +374,45 @@
         ]}
       ]
     }
+  },
+  "artifacts": {
+    "ID": "bypane.artifacts",
+    "Shape": "card",
+    "Sources": [{"Name": "rows", "From": "rows"}],
+    "Root": {
+      "use": "rows",
+      "args": {"tracks": [1, "*"]},
+      "children": [
+        {"use": "box", "args": {"pad": [0, 0, 0, 2]}, "children": [
+          {"use": "line", "args": {"gap": 3}, "children": [
+            {"use": "text", "args": {"text": "ARTIFACTS", "tone": "cyan", "weight": "bold", "cut": true}},
+            {"use": "text", "args": {"prop": "artCount", "tone": "muted"}}
+          ]}
+        ]},
+        {"use": "list", "args": {"of": "rows"}, "children": [
+          {"use": "box", "each": "rows", "when": "!partial", "children": [
+            {"use": "box", "when": "isEmpty", "args": {"pad": [1, 0, 0, 2]}, "children": [
+              {"use": "text", "args": {"text": "No linked artifacts for this pane yet.", "tone": "muted"}}
+            ]},
+            {"use": "grid", "when": "!isEmpty", "args": {"tracks": [1, "*"], "hit": "artifact", "traits": ["record"]}, "children": [
+              {"use": "text", "args": {"text": {"sel && live": "▌"}, "tone": "focus", "cut": true}},
+              {"use": "box", "args": {"fill": {"sel && live": "focusBg", "sel": "surfaceHi"}, "pad": [0, 1, 0, 1]}, "children": [
+                {"use": "grid", "args": {"tracks": [2, 1, 10, 1, "*", 1, 12, 1, 4]}, "children": [
+                  {"use": "text", "args": {"prop": "icon", "cut": true}},
+                  {"use": "box"},
+                  {"use": "text", "args": {"prop": "kindLabel", "tone": "muted", "cut": true}},
+                  {"use": "box"},
+                  {"use": "text", "args": {"prop": "title", "weight": {"sel": "bold"}}},
+                  {"use": "box"},
+                  {"use": "text", "args": {"prop": "status", "tone": "dim"}},
+                  {"use": "box"},
+                  {"use": "text", "args": {"prop": "age", "tone": "dim", "cut": true}}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]
+    }
   }
 }

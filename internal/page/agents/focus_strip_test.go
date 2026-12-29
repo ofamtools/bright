@@ -53,7 +53,7 @@ func (w stripWorld) Flag(name string, fallback bool) bool {
 	if v, ok := w.flags[name]; ok {
 		return v
 	}
-	if name == settingSideDock {
+	if name == settingSideDock || name == domain.NestedPaneNavSetting {
 		return false
 	}
 	return fallback

@@ -37,7 +37,7 @@ func (p *Page) chips() []topicChip {
 		chosen := uses[i]
 		uses = slices.Insert(slices.Delete(uses, i, i+1), 0, chosen)
 	}
-	x, room := len(topicLabel)+3, columns(p.lastW).w
+	x, room := len(topicLabel)+3, p.contentW()
 	var out []topicChip
 	add := func(id, label string, keep int) bool {
 		w := runewidth.StringWidth(label) + 2

@@ -230,9 +230,6 @@ func (r records) paneRows(s page.Snapshot) []paneRow {
 	for _, p := range s.Workspace("") {
 		rec := p.Record
 		live[rec.ID] = true
-		if rec.StringProp("parentId") != "" && len(r.turns[rec.ID]) == 0 {
-			continue // a side shell
-		}
 		row := r.row(s, rec, cmp.Or(p.Task, rec.StringProp("taskId")))
 		row.open = rec.StringProp("runStatus") != "exited"
 		row.waiting = max(p.Waiting.Count, rec.IntProp("waitingMessages"))

@@ -135,6 +135,9 @@ func (p *Page) noiseFreeMaxOffset(paneID string, w, h int, s page.Snapshot) int 
 }
 
 func (p *Page) paneInnerRect(paneID string, w, h int, s page.Snapshot) (page.Pane, render.Rect, bool) {
+	if nestedNavEnabled(s) && p.activeStageTab() == stageTabLive {
+		return p.nestedPaneInnerRect(paneID, w, h, s)
+	}
 	termW, _, ok := p.split(w, h)
 	if !ok {
 		return page.Pane{}, render.Rect{}, false

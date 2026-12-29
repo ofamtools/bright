@@ -45,7 +45,7 @@ func (w *reorderWorld) Flag(setting string, fallback bool) bool {
 	if v, ok := w.flags[setting]; ok {
 		return v
 	}
-	return fallback
+	return w.world.Flag(setting, fallback)
 }
 
 func (w *reorderWorld) applyPatches(effs []page.Effect) map[string]int {

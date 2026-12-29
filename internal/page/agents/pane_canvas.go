@@ -133,6 +133,10 @@ func (p *Page) split(w, h int) (terminals, side int, ok bool) {
 
 func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	p.drawW, p.drawH, p.drawLive = c.Area.W, c.Area.H, c.Live
+	if nestedNavEnabled(s) {
+		p.drawNested(c, s)
+		return
+	}
 	if _, _, ok := p.split(c.Area.W, c.Area.H); !ok {
 		return
 	}
@@ -249,8 +253,8 @@ func (p *Page) drawEmptySlotRect(c page.Canvas, r render.Rect, slotIdx int, acti
 	p.emptySlotHost.Draw(sub, s)
 }
 
-func (p *Page) readEmptySlot(_ page.Snapshot) declarative.Reading {
-	return p.emptySlot.reading(p.sidebar, p.sideDockFocus)
+func (p *Page) readEmptySlot(s page.Snapshot) declarative.Reading {
+	return p.emptySlot.reading(!nestedNavEnabled(s) && p.sidebar, p.sideDockFocus)
 }
 
 func (sp emptySlotSpec) slotIdx() int { return sp.idx }
@@ -369,7 +373,7 @@ func (p *Page) readSidebar(s page.Snapshot) declarative.Reading {
 		Lines: lines,
 		Values: func() []value.Field {
 			out := []value.Field{
-				flagField("sidebarFocused", p.sidebar),
+				flagField("sidebarFocused", p.isSidebarFocused(s)),
 				flagField("hasTask", pane.Task != ""),
 				textField("artHeading", fmt.Sprintf("CAPTURED ARTIFACTS (%d)", len(arts))),
 			}
@@ -486,6 +490,9 @@ func (p *Page) tiled(n int, s page.Snapshot) (layout string, active, start, end 
 
 // InSight are the panes that have a place on the screen.
 func (p *Page) InSight(s page.Snapshot) []domain.Record {
+	if nestedNavEnabled(s) {
+		return p.nestedInSight(s)
+	}
 	panes := p.workspacePanes(s)
 	if len(panes) == 0 {
 		return nil
