@@ -596,11 +596,12 @@ func (a *App) submitFeedPrompt() {
 			subtitle = truncateTitle(text, 60)
 		}
 		a.openPromptLaunchDialog(form.LaunchAsk{
-			Title:     "Launch Prompt",
-			Subtitle:  subtitle,
-			ProfileID: a.defaultLaunchProfileID(prof.ID, ""),
-			ProjectID: projID,
-			Cwd:       cwd,
+			Title:          "Launch Prompt",
+			Subtitle:       subtitle,
+			ProfileID:      a.defaultLaunchProfileID(prof.ID, ""),
+			ProjectID:      projID,
+			ProjectCleared: projCleared,
+			Cwd:            cwd,
 		}, a.submitFeedPromptWith)
 		return
 	}

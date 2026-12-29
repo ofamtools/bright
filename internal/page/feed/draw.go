@@ -200,10 +200,7 @@ func (p *Page) composerProjectLabel(s page.Snapshot) string {
 		return "none"
 	}
 	if pid := p.composer.Project(); pid != "" {
-		if rec, ok := s.Record(domain.Ref{Kind: "project", ID: pid}); ok && rec.Title() != "" {
-			return rec.Title()
-		}
-		return pid
+		return projectTitle(s, pid)
 	}
 	if tid := p.composer.Task(); tid != "" {
 		if rec, ok := s.Record(domain.Ref{Kind: "task", ID: tid}); ok {
@@ -212,10 +209,15 @@ func (p *Page) composerProjectLabel(s page.Snapshot) string {
 			}
 		}
 	}
-	if sc, ok := page.ActiveScope(s); ok {
-		return cmp.Or(sc.Title, sc.ID)
+	if pid := page.DefaultProjectID(s); pid != "" {
+		return projectTitle(s, pid)
 	}
 	return "auto"
+}
+
+func projectTitle(s page.Snapshot, id string) string {
+	rec, _ := s.Record(domain.Ref{Kind: "project", ID: id})
+	return cmp.Or(rec.Title(), id)
 }
 
 func (p *Page) composerCwdLabel(s page.Snapshot) string {

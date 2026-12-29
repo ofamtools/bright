@@ -100,7 +100,6 @@ func TestFeedSubmitResetsTargetAndTaskAndReplyIsOneTurnOnly(t *testing.T) {
 	a.HandleKeyForTest(keymap.Key{Name: "i", Rune: 'i'})
 	typeText(a, "first prompt")
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
-	a.HandleKeyForTest(keymap.Key{Name: "enter"}) // confirm Launch modal
 
 	if len(m.spawned) != 1 || m.spawned[0].TaskID != "task-alpha" {
 		t.Fatalf("expected 1 spawned pane anchored to task-alpha, got %+v", m.spawned)
@@ -116,7 +115,6 @@ func TestFeedSubmitResetsTargetAndTaskAndReplyIsOneTurnOnly(t *testing.T) {
 	a.HandleKeyForTest(keymap.Key{Name: "i", Rune: 'i'})
 	typeText(a, "second prompt")
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
-	a.HandleKeyForTest(keymap.Key{Name: "enter"}) // confirm Launch modal
 	if len(m.spawned) != 2 || len(m.sent) != 0 {
 		t.Fatalf("expected second prompt to spawn fresh pane, spawned=%d sent=%v", len(m.spawned), m.sent)
 	}
@@ -151,7 +149,6 @@ func TestFeedSubmitResetsTargetAndTaskAndReplyIsOneTurnOnly(t *testing.T) {
 	a.HandleKeyForTest(keymap.Key{Name: "i", Rune: 'i'})
 	typeText(a, "fresh after reply")
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
-	a.HandleKeyForTest(keymap.Key{Name: "enter"}) // confirm Launch modal
 	if len(m.spawned) != 3 {
 		t.Fatalf("expected prompt after reply to spawn new pane (#3), got %d spawned", len(m.spawned))
 	}

@@ -452,6 +452,18 @@ func TestFeedComposerSubmitsDirectlyWithInlineProjectAndCwd(t *testing.T) {
 	if lp.ProjectID() != projB.ID || lp.Cwd() != "/tmp/custom-cwd" {
 		t.Fatalf("Launch modal prefill = project:%q cwd:%q, want %q /tmp/custom-cwd", lp.ProjectID(), lp.Cwd(), projB.ID)
 	}
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+
+	// 5. "None" on the composer stays none through the Launch modal, also with a task of a project.
+	a.composer.SetTask(tk.ID)
+	a.composer.ClearProject()
+	a.composer.Set("no project through the modal")
+	a.submitFeedPrompt()
+	before := len(m.spawned)
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+s"})
+	if len(m.spawned) != before+1 || m.spawned[before].ProjectID != "" {
+		t.Fatalf("cleared project through the modal = %+v, want one more pane without a project", m.spawned[before:])
+	}
 }
 
 func TestPromptLaunchCaretAndDollarStayOnLineAndPlus(t *testing.T) {
