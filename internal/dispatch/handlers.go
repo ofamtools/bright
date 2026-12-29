@@ -16,6 +16,7 @@ import (
 
 	"bright/internal/buildinfo"
 	"bright/internal/dispatch/cleanup"
+	dispatchstage "bright/internal/dispatch/stagelog"
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/mux"
@@ -41,6 +42,7 @@ func init() {
 	add((*Dispatcher).DispatchLaneVerb, "lane.create", "lane.sublane", "lane.claim", "lane.status", "lane.attach", "lane.archive_finished")
 	add((*Dispatcher).dispatchCleanupAction, "pane.archive_idle", "task.consolidate_whitespace", "checklist.consolidate_whitespace")
 	add((*Dispatcher).dispatchCoordination, "coordination.check", "coordination.report", "coordination.done", "coordination.claim_release", "coordination.release_done", "coordination.free_release")
+	add((*Dispatcher).dispatchStageLog, "coordination.stage", "coordination.log_issue", "coordination.resolve_issue", "coordination.stages")
 	add((*Dispatcher).dispatchTurnOfOne, "coordination.take_turn", "coordination.end_turn", "coordination.free_turn")
 	add((*Dispatcher).dispatchQueue, "queue.add", "queue.take", "queue.give_back", "queue.done", "queue.put_back", "queue.use_commit", "queue.close", "queue.hold", "queue.start")
 	add((*Dispatcher).dispatchRelease, "release.open", "release.add_part", "release.drop_part", "release.set_outcome", "release.take_tag", "release.give_up", "record.find_release", "record.why_not_out", "release.start", "release.take_over_old")
@@ -82,6 +84,11 @@ func init() {
 		return d.dispatchSummaryAndServiceAction(d.forSender(ctx), actionID, args)
 	}, "service.create", "service.stop", "service.ask_stop", "summary.refresh", "summary.toggle_read", "summary.mark_read", "summary.dont_care", "summary.care", "today.sweep")
 	add((*Dispatcher).dispatchDailySessions, "report.daily_sessions", "pane.archive_done")
+}
+
+func (d *Dispatcher) dispatchStageLog(ctx context.Context, id string, args map[string]any) (Result, error) {
+	out, err := dispatchstage.Run(ctx, d.store, d.currentStorePaneID(ctx), id, args)
+	return Result{ActionID: id, Message: out.Message, Done: out.Done, Data: out.Data, Warnings: out.Warnings}, err
 }
 
 func (d *Dispatcher) dispatchCleanupAction(ctx context.Context, id string, args map[string]any) (Result, error) {

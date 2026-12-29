@@ -37,7 +37,7 @@
            {"use": "box", "when": "begins && !first", "args": {"minH": 1}},
            {"use": "box", "when": "begins", "args": {"pad": [0, 3, 0, 5]}, "children": [
              {"use": "line", "args": {"gap": 2}, "children": [
-               {"use": "text", "args": {"prop": "sectionHead", "tone": "cyan", "weight": "bold"}},
+               {"use": "text", "args": {"prop": "sectionHead", "weight": "bold"}},
                {"use": "text", "when": "doneHint", "args": {"prop": "doneHint", "tone": "muted"}}]}]},
            {"use": "box", "args": {"pad": [0, 2, 0, 2]}, "children": [
              {"use": "box", "args": {"hit": "row", "fill": {"focused && live": "focusBg"}, "traits": ["record"]}, "children": [
@@ -72,4 +72,4 @@
            {"use": "grid", "when": "dFiles", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"text": "Files", "tone": "muted"}}, {"use": "text", "args": {"prop": "dFiles", "tone": "dim"}}]},
            {"use": "grid", "when": "dFolder", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"text": "Folder", "tone": "muted"}}, {"use": "text", "args": {"prop": "dFolder", "tone": "dim"}}]},
            {"use": "grid", "when": "dRepo", "args": {"tracks": [10, "*"]}, "children": [{"use": "text", "args": {"text": "Repo", "tone": "muted"}}, {"use": "text", "args": {"prop": "dRepo", "tone": "dim"}}]}]},
-         {"use": "text", "args": {"text": "enter lane · a agent · t k task · e edit · o all done · tab repo · r reread", "tone": "muted"}}]}]}]}]}}
+         {"use": "text", "args": {"text": "enter open · a agent · t k task · e edit · o all done · tab repo · r reread", "tone": "muted"}}]}]}]}]}}

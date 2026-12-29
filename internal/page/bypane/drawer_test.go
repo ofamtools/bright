@@ -80,14 +80,14 @@ func TestTerminalDrawerToggleAttachZoomAndOptOut(t *testing.T) {
 
 	// esc returns focus to panes while keeping drawer open; choosing pane-2 updates drawer pane.
 	p.Do(page.Command{Name: "panes"}, d)
-	p.Do(page.Select{Index: 1}, d)
+	p.Do(page.Select{Index: 2}, d)
 	_, switched := drawWithTerm(p, d, 132, 40)
 	if len(switched) != 1 || switched[0].Pane != "pane-2" || switched[0].Focused {
 		t.Fatalf("switching pane should update unfocused drawer to pane-2, got %+v", switched)
 	}
 
 	// Closed pane renders notice instead of requesting a live terminal.
-	p.Do(page.Select{Index: 2}, d)
+	p.Do(page.Select{Index: 3}, d)
 	scrClosed, closedTerms := drawWithTerm(p, d, 132, 40)
 	if len(closedTerms) != 0 || !strings.Contains(scrClosed, "This pane is closed") {
 		t.Fatalf("closed pane drawer got terms=%+v screen:\n%s", closedTerms, scrClosed)

@@ -8,43 +8,42 @@ import (
 	"time"
 )
 
-// The release turn of a repo, on the repo record.
+// The release turn of a repo, on the repo record, and coordination board constants.
 const (
-	ReleasePaneProp    = "releasePaneId"
-	ReleaseSinceProp   = "releaseSince"
-	ReleaseVersionProp = "releaseVersion"
+	ReleasePaneProp         = "releasePaneId"
+	ReleaseSinceProp        = "releaseSince"
+	ReleaseVersionProp      = "releaseVersion"
+	CoordinationPageSetting = "ui.coordination_page"
+	NoRepo                  = "no-repo"
+	doneShown               = 8
+	ReleaseTurnTime         = 45 * time.Minute
 )
-
-// CoordinationPageSetting shows the Coordination page in the page picker and the pins.
-const CoordinationPageSetting = "ui.coordination_page"
 
 // WorkGroup says where on the board a line belongs.
 type WorkGroup string
 
 const (
-	WorkNow     WorkGroup = "now"
-	WorkPlanned WorkGroup = "planned"
-	WorkNobody  WorkGroup = "nobody" // open, but no agent is on it
-	WorkDone    WorkGroup = "done"
+	WorkNow         WorkGroup = "now"
+	WorkIssues      WorkGroup = "issues"
+	WorkPlanned     WorkGroup = "planned"
+	WorkNobody      WorkGroup = "nobody"
+	WorkDone        WorkGroup = "done"
+	WorkStagePrefix           = "stage:"
 )
 
-// NoRepo is the RepoID of the board with the lanes that Bright cannot place in a repo.
-const NoRepo = "no-repo"
+func WorkStage(stage string) WorkGroup        { return WorkGroup(WorkStagePrefix + stage) }
+func (g WorkGroup) StageName() (string, bool) { return strings.CutPrefix(string(g), WorkStagePrefix) }
+func (g WorkGroup) IsStage() bool             { return strings.HasPrefix(string(g), WorkStagePrefix) }
 
-// doneShown is how much finished work a board shows at first.
-const doneShown = 8
-
-// WorkBoard is who works on what in one repo at one moment. Within a group the lines are a tree:
-// a lane comes before its child lanes.
+// WorkBoard is who works on what in one repo at one moment.
 type WorkBoard struct {
-	RepoID  string      `json:"repoId"`
-	Repo    string      `json:"repo"`
-	Path    string      `json:"path"`
-	Release ReleaseTurn `json:"release"`
-	Items   []WorkItem  `json:"items"`
-	// DoneMore counts finished lines that ShortDone left out.
-	DoneMore int       `json:"doneMore,omitempty"`
-	ReadAt   time.Time `json:"readAt"`
+	RepoID   string      `json:"repoId"`
+	Repo     string      `json:"repo"`
+	Path     string      `json:"path"`
+	Release  ReleaseTurn `json:"release"`
+	Items    []WorkItem  `json:"items"`
+	DoneMore int         `json:"doneMore,omitempty"`
+	ReadAt   time.Time   `json:"readAt"`
 }
 
 // ReleaseTurn is who may release now. Without a PaneID it is free.
@@ -56,23 +55,17 @@ type ReleaseTurn struct {
 	Version  string    `json:"version,omitempty"`
 }
 
-// Held reports whether somebody has the turn.
 func (r ReleaseTurn) Held() bool { return r.PaneID != "" }
-
-// ReleaseTurnTime is how long an open pane can keep the turn to itself.
-const ReleaseTurnTime = 45 * time.Minute
-
-// Freeable reports whether anyone may free the turn: its pane is closed, or has had it for so
-// long that it is probably stuck. A stuck agent must not stop the releases of a whole night.
 func (r ReleaseTurn) Freeable(now time.Time) bool {
 	return r.Held() && (!r.PaneOpen || now.Sub(r.Since) > ReleaseTurnTime)
 }
 
-// WorkItem is one line of the board: a lane, or without a LaneID a worktree with changes and an
-// open pane that no open lane belongs to.
+// WorkItem is one line of the board: a lane, a stage log/issue, or a changed worktree with an open pane.
 type WorkItem struct {
 	Group      WorkGroup     `json:"group"`
 	LaneID     string        `json:"laneId,omitempty"`
+	StageLogID string        `json:"stageLogId,omitempty"`
+	Stage      string        `json:"stage,omitempty"`
 	ParentID   string        `json:"parentId,omitempty"`
 	Parent     string        `json:"parent,omitempty"` // title of the parent lane when it is not in this group
 	Depth      int           `json:"depth,omitempty"`  // how deep below other lanes of this group
@@ -96,17 +89,20 @@ type WorkItem struct {
 	UpdatedAt  time.Time     `json:"updatedAt"`
 }
 
-// Ref is the record of the line: its lane, or its worktree when there is no lane yet.
+// Ref is the record of the line: its lane, its stage log, or its worktree.
 func (w WorkItem) Ref() Ref {
 	if w.LaneID != "" {
 		return Ref{Kind: "lane", ID: w.LaneID}
+	}
+	if w.StageLogID != "" {
+		return Ref{Kind: "stage_log", ID: w.StageLogID}
 	}
 	return Ref{Kind: "worktree", ID: w.WorktreeID}
 }
 
 // Name is the title as people read it.
 func (w WorkItem) Name() string {
-	if w.LaneID == "" {
+	if w.LaneID == "" && w.StageLogID == "" {
 		return "no lane yet"
 	}
 	return cmp.Or(w.Title, "(lane without a title)")
@@ -114,20 +110,24 @@ func (w WorkItem) Name() string {
 
 // Who is the agent as people read it.
 func (w WorkItem) Who() string {
-	switch {
-	case w.PaneID == "":
+	if w.PaneID == "" {
 		return "nobody"
-	case !w.PaneOpen:
+	}
+	if !w.PaneOpen {
 		return cmp.Or(w.Pane, "agent") + " (closed)"
 	}
 	return cmp.Or(w.Pane, "agent")
 }
 
-// State is the lane status, or releasing for the agent that has the release turn.
+// State is the lane status, process stage, issue severity, or releasing for the release turn holder.
 func (w WorkItem) State() string {
 	switch {
 	case w.Releasing:
 		return "releasing"
+	case w.Group == WorkIssues:
+		return cmp.Or(w.Status, "error")
+	case w.Stage != "":
+		return w.Stage
 	case w.LaneID == "":
 		return "-"
 	}
@@ -146,9 +146,7 @@ type WorkOverlap struct {
 }
 
 // OpenLaneStatus reports whether a lane with this status is still open work.
-func OpenLaneStatus(status string) bool {
-	return ParseLaneState(status).Open()
-}
+func OpenLaneStatus(status string) bool { return ParseLaneState(status).Open() }
 
 // ParsePaths reads the files property: paths split by commas or lines, below top when they are
 // absolute. "none" is the empty list.
@@ -209,8 +207,6 @@ func SharedPaths(declaredA, changedA, declaredB, changedB []string) []string {
 	return slices.Compact(out)
 }
 
-// competes reports whether a line takes part in overlaps. Work that nobody is on counts only
-// when it waits to be merged, and a plan only when it names files.
 func (w WorkItem) competes() bool {
 	switch w.Group {
 	case WorkNow:
@@ -220,7 +216,7 @@ func (w WorkItem) competes() bool {
 	case WorkPlanned:
 		return len(w.Declared) > 0
 	}
-	return false
+	return w.Group.IsStage()
 }
 
 // MarkOverlaps fills in the overlaps between all lines. One pane can have several lines, for its
@@ -257,7 +253,6 @@ func (w WorkItem) overlapFor(files []string, same bool) WorkOverlap {
 	return WorkOverlap{With: w.Ref(), Name: w.Name(), PaneID: w.PaneID, Who: w.Who(), Files: files, FilesN: len(files), SameFolder: same}
 }
 
-// ShortDone leaves out all finished lines but the first few, and counts them.
 func (b WorkBoard) ShortDone() WorkBoard {
 	first := slices.IndexFunc(b.Items, func(it WorkItem) bool { return it.Group == WorkDone })
 	if first < 0 || len(b.Items) <= first+doneShown {
@@ -268,7 +263,6 @@ func (b WorkBoard) ShortDone() WorkBoard {
 	return b
 }
 
-// Trim shortens the finished work and long file lists for reading. The counts stay.
 func (b WorkBoard) Trim(limit int) WorkBoard {
 	b = b.ShortDone()
 	cut := func(files []string) []string { return files[:min(limit, len(files))] }
@@ -284,18 +278,15 @@ func (b WorkBoard) Trim(limit int) WorkBoard {
 	return b
 }
 
-// Group returns the lines of one group.
-func (b WorkBoard) Group(g WorkGroup) []WorkItem {
-	var out []WorkItem
+func (b WorkBoard) Group(g WorkGroup) (out []WorkItem) {
 	for _, it := range b.Items {
-		if it.Group == g {
+		if it.Group == g || g == WorkNow && it.Group.IsStage() {
 			out = append(out, it)
 		}
 	}
 	return out
 }
 
-// AgeSince is how long ago a time was, and nothing for a time that is not known.
 func AgeSince(since, now time.Time) string {
 	if since.IsZero() {
 		return ""

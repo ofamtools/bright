@@ -1,5 +1,64 @@
 [
 {
+  "version": "v0.3.193",
+  "date": "2026-12-28",
+  "summary": "Stable PANES list on By pane, plus agent Stage Logs, issue logging, and Coordination stage sections",
+  "changes": [
+    {
+      "text": "[[Stable PANES List]] on By pane ({page:by_pane}) keeps every open pane in creation order under PANES with volatile NEEDS YOU and WORKING copies above (`ui.by_pane_stable_panes`)",
+      "where": "By pane ({page:by_pane})",
+      "open": "by_pane",
+      "steps": [
+        {
+          "key": "j",
+          "does": "moves past NEEDS YOU and WORKING into the stable PANES section"
+        },
+        {
+          "key": "enter",
+          "does": "opens the focused pane's details from either a volatile copy or its PANES row"
+        }
+      ],
+      "look": "Watch the left pane list on By pane ({page:by_pane}) as panes move between working, waiting, and idle.",
+      "expect": "All open panes stay in fixed creation order under PANES with their live status marks, NEEDS YOU and WORKING show volatile copies above without double-counting open panes, and turning off `ui.by_pane_stable_panes` restores the single-copy NEEDS YOU / WORKING / IDLE list.",
+      "setting": "ui.by_pane_stable_panes",
+      "feature": "By Pane"
+    },
+    {
+      "text": "[[Coordination Stage Sections]] group active agents by process stage on Coordination ({page:coordination}) and `bright coordination check`, with an Open Issues section (`ui.coordination_stages`)",
+      "where": "Coordination ({page:coordination})",
+      "open": "coordination",
+      "steps": [
+        {
+          "key": "r",
+          "does": "rereads repo boards to refresh active stage sections and Open Issues"
+        },
+        {
+          "key": "enter",
+          "does": "opens the focused lane or `stage_log` record in Show"
+        },
+        {
+          "key": "tab",
+          "does": "cycles through repo boards"
+        }
+      ],
+      "look": "Check the section headings on Coordination ({page:coordination}) when agents have logged stages or issues.",
+      "expect": "Active agents appear under per-stage headings (such as Planning, Building, Testing, or Reviewing) with logged issues under Open Issues showing severity and stage; turning off `ui.coordination_stages` restores the flat Working now list.",
+      "setting": "ui.coordination_stages",
+      "feature": "Coordination"
+    },
+    {
+      "text": "[[Stage Logs]] add the `stage_log` noun and `coordination.stage`, `coordination.log_issue`, `coordination.resolve_issue`, and `coordination.stages` commands with automatic stage superseding",
+      "where": "Data ({page:data}) under Stage Logs, or via `bright coordination stage`, `log_issue`, `resolve_issue`, and `stages`",
+      "open": "data",
+      "look": "Run `bright coordination stage --stage building --title \"...\"`, log an issue with `bright coordination log_issue --title \"...\"`, then inspect `bright coordination stages` or Stage Logs on Data ({page:data}).",
+      "expect": "Entering a new stage automatically supersedes the agent's previous active stage, `coordination.done` closes active stages for that lane, issues inherit the active stage without leaving it, and every entry is inspectable as a `stage_log` record.",
+      "setting": "ui.coordination_stages",
+      "feature": "Stage Logs"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.192",
   "date": "2026-12-28",
   "summary": "Action history & picker, Project Review & dedup, nightly pane archive, OSC 8 links, inline picker CRUD, contextual form rules, Picker picker, audio transcription, dispatched subtask accordions, dir scopes, dots by type, and By pane perf",

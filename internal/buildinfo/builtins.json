@@ -1,4 +1,4 @@
-{"version":"v0.3.192",
+{"version":"v0.3.193",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -555,6 +555,7 @@
 ,{"id":"ui.bulk_marks_enabled","title":"Enable Universal Bulk Marks","value":true}
 ,{"id":"ui.by_pane_all_lanes","title":"All Lanes in By Pane","value":true}
 ,{"id":"ui.by_pane_page","title":"By Pane Page","value":true}
+,{"id":"ui.by_pane_stable_panes","title":"Stable Panes Section in By Pane","value":true}
 ,{"id":"ui.by_pane_standard_page","title":"By Pane at Position 2 in Navigation","value":true}
 ,{"id":"ui.by_pane_terminal_drawer","title":"Live Terminal Drawer in By Pane","value":true}
 ,{"id":"ui.by_pane_topic_rows","title":"Topic Rows in By Pane","value":true}
@@ -577,6 +578,7 @@
 ,{"id":"ui.contextual_form_fields","title":"Fields That Fit","value":true}
 ,{"id":"ui.contextual_settings","title":"Scope Contextual Settings Modal (g ,)","value":true}
 ,{"id":"ui.coordination_page","title":"Coordination Page","value":true}
+,{"id":"ui.coordination_stages","title":"Coordination Stage Sections","value":true}
 ,{"id":"ui.copy_mode_inline","title":"Inline Terminal Copy Mode","value":true}
 ,{"id":"ui.custom_page_keys","title":"Custom Pages Take Keys","value":true}
 ,{"id":"ui.custom_tag_views","title":"Tasks Custom Multi-Tag Views","value":true}
@@ -816,8 +818,12 @@
 ,{"id":"coordination.end_turn","title":"Not built yet: End your turn"}
 ,{"id":"coordination.free_release","title":"Free a left release turn"}
 ,{"id":"coordination.free_turn","title":"Not built yet: Free a turn"}
+,{"id":"coordination.log_issue","title":"Log a coordination issue"}
 ,{"id":"coordination.release_done","title":"Give the release turn back"}
 ,{"id":"coordination.report","title":"Report your work"}
+,{"id":"coordination.resolve_issue","title":"Resolve a coordination issue"}
+,{"id":"coordination.stage","title":"Enter a process stage"}
+,{"id":"coordination.stages","title":"Show process stage board"}
 ,{"id":"coordination.take_turn","title":"Not built yet: Take a turn"}
 ,{"id":"decision.answer","title":"Answer a decision","key":"a"}
 ,{"id":"decision.ask","title":"Ask the owner to decide"}
@@ -1393,6 +1399,7 @@
 ,{"id":"setting","title":"Settings"}
 ,{"id":"slack_message","title":"Slack Messages"}
 ,{"id":"snippet","title":"Code Snippets"}
+,{"id":"stage_log","title":"Stage Logs"}
 ,{"id":"step","title":"Pipeline Steps"}
 ,{"id":"summary_report","title":"Summary Reports"}
 ,{"id":"system_source","title":"System Sources"}

@@ -16,12 +16,24 @@ import (
 	"bright/internal/vt"
 )
 
-// The groups of the pane list, in the order they are shown.
+// StablePanesSetting shows every open pane in a stable PANES section, with copies of active
+// panes in NEEDS YOU and WORKING above it.
+const StablePanesSetting = "ui.by_pane_stable_panes"
+
+// The sections of the pane list, in the order they are shown.
 const (
 	groupNeedsYou = iota
 	groupWorking
-	groupIdle
+	groupPanes // stable list of all open panes (or legacy IDLE when StablePanesSetting is off)
 	groupClosed
+)
+
+// The live status of a pane, shown by its glyph and header regardless of which section it sits in.
+const (
+	stateNeedsYou = iota
+	stateWorking
+	stateIdle
+	stateClosed
 )
 
 const (
@@ -33,6 +45,7 @@ type paneRow struct {
 	rec      domain.Record
 	title    string
 	group    int
+	state    int
 	open     bool
 	need     string // why it needs the owner, such as "2 questions"
 	color    vt.Color
@@ -41,6 +54,10 @@ type paneRow struct {
 	at       time.Time // the last thing that happened in it
 	taskID   string
 	waiting  int
+}
+
+func rowKey(r paneRow) string {
+	return [...]string{"needs:", "working:", "panes:", "closed:"}[r.group] + r.rec.ID
 }
 
 // badge is a count that opens the page for the things it counts.
@@ -66,18 +83,19 @@ type detail struct {
 
 // records is every list sorted by pane. It is built once after the data changed.
 type records struct {
-	rows      []paneRow
-	turns     map[string][]domain.Record // oldest first
-	questions map[string][]domain.Record // the ones that count
-	documents map[string][]domain.Record
-	prs       map[string][]domain.Record
-	services  map[string][]domain.Record
-	work      worklinks.Links
-	senders   talk.Senders
-	topics    talk.Topics
-	topicRows bool
-	pills     refpill.Set
-	style     view.MarkdownStyle
+	rows        []paneRow
+	turns       map[string][]domain.Record // oldest first
+	questions   map[string][]domain.Record // the ones that count
+	documents   map[string][]domain.Record
+	prs         map[string][]domain.Record
+	services    map[string][]domain.Record
+	work        worklinks.Links
+	senders     talk.Senders
+	topics      talk.Topics
+	topicRows   bool
+	stablePanes bool
+	pills       refpill.Set
+	style       view.MarkdownStyle
 }
 
 func byPane(recs func(yield func(domain.Record) bool), keep func(domain.Record) bool) map[string][]domain.Record {
@@ -137,10 +155,11 @@ func load(s page.Snapshot, k shelf) records {
 		services: sorted("service", func(rec domain.Record) bool {
 			return cmp.Or(rec.StringProp("status"), "running") == "running"
 		}),
-		pills:     refpill.For(s).Names(),
-		style:     view.StyleOf(s),
-		senders:   talk.LoadSenders(s),
-		topicRows: s.Flag(domain.ByPaneTopicRowsSetting, true),
+		pills:       refpill.For(s).Names(),
+		style:       view.StyleOf(s),
+		senders:     talk.LoadSenders(s),
+		topicRows:   s.Flag(domain.ByPaneTopicRowsSetting, true),
+		stablePanes: s.Flag(StablePanesSetting, true),
 	}
 	if s.Flag(domain.CodeFileInArtifactsSetting, false) {
 		r.documents = kept(k, "files", versionOf(s, "document", domain.CodeFileKind), func() lists {
@@ -169,6 +188,9 @@ func (r records) names() refpill.Set { return r.pills }
 // writtenIn is how what was said is laid out.
 func (r records) writtenIn() view.MarkdownStyle { return r.style }
 
+// stable is true when the PANES section holds a stable copy of every open pane.
+func (r records) stable() bool { return r.stablePanes }
+
 // panes gives the rows of the left side, in the order they are shown.
 func (r records) panes() []paneRow { return r.rows }
 
@@ -176,12 +198,20 @@ func (r records) rowOf(paneID string) int {
 	return slices.IndexFunc(r.rows, func(row paneRow) bool { return row.rec.ID == paneID })
 }
 
+func (r records) rowOfKey(key string) int {
+	return slices.IndexFunc(r.rows, func(row paneRow) bool { return rowKey(row) == key })
+}
+
+func (r records) panesRowOf(paneID string) int {
+	return slices.IndexFunc(r.rows, func(row paneRow) bool { return row.group == groupPanes && row.rec.ID == paneID })
+}
+
 // onlyActive leaves out the panes that are not in use while the owner wants that, but never one
 // that waits for the owner, nor the chosen one.
 func (r records) onlyActive(s page.Snapshot, chosen string) records {
 	if active := page.NewActivePanes(s); active.Only() {
 		r.rows = slices.DeleteFunc(slices.Clone(r.rows), func(row paneRow) bool {
-			return row.group != groupNeedsYou && row.rec.ID != chosen && !active.Shows(row.rec)
+			return row.state != stateNeedsYou && row.rec.ID != chosen && !active.Shows(row.rec)
 		})
 	}
 	return r
@@ -206,34 +236,59 @@ func (r records) paneRows(s page.Snapshot) []paneRow {
 		row := r.row(s, rec, cmp.Or(p.Task, rec.StringProp("taskId")))
 		row.open = rec.StringProp("runStatus") != "exited"
 		row.waiting = max(p.Waiting.Count, rec.IntProp("waitingMessages"))
-		row.group = groupIdle
+		row.state = stateIdle
 		switch {
 		case !row.open:
-			row.group = groupClosed
+			row.state = stateClosed
 		case rec.StringProp("runStatus") == "needs_input" && !domain.IsShellHarness(rec.StringProp("harness")):
-			row.group, row.need = groupNeedsYou, "waits for you"
+			row.state, row.need = stateNeedsYou, "waits for you"
 		case rec.StringProp("runStatus") == "running":
-			row.group = groupWorking
+			row.state = stateWorking
 		}
 		if n := len(r.questions[rec.ID]); row.open && n > 0 {
-			row.group, row.need = groupNeedsYou, plural(n, "decision")
+			row.state, row.need = stateNeedsYou, plural(n, "decision")
 		} else if row.open && row.waiting > 0 {
-			row.group, row.need = groupNeedsYou, plural(row.waiting, "message")
+			row.state, row.need = stateNeedsYou, plural(row.waiting, "message")
 		}
-		rows = append(rows, row)
+		if r.stablePanes && row.open {
+			inPanes := row
+			inPanes.group = groupPanes
+			rows = append(rows, inPanes)
+			if row.state == stateNeedsYou {
+				row.group = groupNeedsYou
+				rows = append(rows, row)
+			} else if row.state == stateWorking {
+				row.group = groupWorking
+				rows = append(rows, row)
+			}
+		} else {
+			row.group = row.state
+			rows = append(rows, row)
+		}
 	}
 	var closed []paneRow
 	for rec := range s.Records("pane") {
 		if !live[rec.ID] && len(r.turns[rec.ID]) > 0 {
 			row := r.row(s, rec, rec.StringProp("taskId"))
-			row.group = groupClosed
+			row.state, row.group = stateClosed, groupClosed
 			closed = append(closed, row)
 		}
 	}
 	newest := func(a, b paneRow) int { return cmp.Or(b.at.Compare(a.at), cmp.Compare(a.rec.ID, b.rec.ID)) }
+	stable := func(a, b paneRow) int {
+		return cmp.Or(a.rec.CreatedAt.Compare(b.rec.CreatedAt), cmp.Compare(a.rec.ID, b.rec.ID))
+	}
 	slices.SortStableFunc(closed, newest)
 	rows = append(rows, closed[:min(len(closed), closedShown)]...)
-	slices.SortStableFunc(rows, func(a, b paneRow) int { return cmp.Or(cmp.Compare(a.group, b.group), newest(a, b)) })
+	slices.SortStableFunc(rows, func(a, b paneRow) int {
+		if c := cmp.Compare(a.group, b.group); c != 0 {
+			return c
+		}
+		if r.stablePanes && a.group == groupPanes {
+			return stable(a, b)
+		}
+		return newest(a, b)
+	})
 	return rows
 }
 
@@ -275,7 +330,7 @@ func (r records) detail(s page.Snapshot, row paneRow) detail {
 	for _, turn := range r.turns[id] {
 		all = append(all, r.senders.Exchange(s, turn))
 	}
-	if row.group == groupWorking {
+	if row.state == stateWorking {
 		if lines := s.RecentLines(id, 1); len(lines) > 0 {
 			now = oneLine(lines[len(lines)-1])
 		}

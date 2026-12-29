@@ -12,6 +12,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/gittrack"
+	"bright/internal/stagelog"
 	"bright/internal/store"
 )
 
@@ -34,6 +35,7 @@ type Records struct {
 	worktrees map[string]domain.Record
 	links     map[string]links // by worktree
 	places    map[string]place // by lane
+	stages    *stagelog.Index
 }
 
 // links are the records that say they use a worktree.
@@ -73,6 +75,9 @@ func Load(ctx context.Context, st *store.Store, paneOpen PaneOpen) (*Records, er
 			l.tasks = append(l.tasks, rel.From.ID)
 		}
 		r.links[rel.To.ID] = l
+	}
+	if r.stages, err = stagelog.LoadIndex(ctx, st); err != nil {
+		return nil, err
 	}
 	return r, r.placeLanes(ctx)
 }
@@ -164,7 +169,7 @@ func (r *Records) Board(ctx context.Context, repo domain.Record) domain.WorkBoar
 	b := r.outline(repo, true)
 	changed := r.changedFiles(ctx, repo, b.Items)
 	b.Items = slices.DeleteFunc(b.Items, func(it domain.WorkItem) bool {
-		return it.LaneID == "" && len(changed[it.WorktreeID]) == 0
+		return it.LaneID == "" && it.StageLogID == "" && len(changed[it.WorktreeID]) == 0
 	})
 	for i := range b.Items {
 		if it := &b.Items[i]; it.Group != domain.WorkDone {
@@ -223,13 +228,22 @@ func (r *Records) outline(repo domain.Record, all bool) domain.WorkBoard {
 	slices.SortStableFunc(b.Items, func(x, y domain.WorkItem) int {
 		return cmp.Or(cmp.Compare(rank(x), rank(y)), created[y.LaneID].Compare(created[x.LaneID]), cmp.Compare(x.LaneID+x.WorktreeID, y.LaneID+y.WorktreeID))
 	})
+	if r.stages != nil {
+		b.Items = r.stages.ApplyToBoard(b.Items, stagelog.BoardContext{
+			Repo: repo, Repos: r.repos, Panes: r.panes, Worktrees: r.worktrees, Lanes: r.lanes,
+			LaneRepo: func(id string) string { return r.places[id].repoID }, PaneOpen: r.IsOpen, PaneName: r.paneName,
+		})
+	}
 	b.Items = r.tree(b.Items, created)
 	return b
 }
 
-// rank orders the lines: working now, planned, open without an agent, done.
+// rank orders the lines: process stages, working now, open issues, planned, open without an agent, done.
 func rank(it domain.WorkItem) int {
-	group := slices.Index([]domain.WorkGroup{domain.WorkNow, domain.WorkPlanned, domain.WorkNobody, domain.WorkDone}, it.Group)
+	group := 0
+	if !it.Group.IsStage() {
+		group = 1 + slices.Index([]domain.WorkGroup{domain.WorkNow, domain.WorkIssues, domain.WorkPlanned, domain.WorkNobody, domain.WorkDone}, it.Group)
+	}
 	status := slices.Index([]string{"running", "blocked", "failed", "review"}, it.Status)
 	if status < 0 {
 		status = 9

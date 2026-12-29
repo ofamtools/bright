@@ -114,15 +114,24 @@ func moreText(rest int) string {
 	return fmt.Sprintf("+ %d more", rest)
 }
 
-func groupName(group int) string { return [...]string{"NEEDS YOU", "WORKING", "IDLE", "CLOSED"}[group] }
+func sectionName(group int, stablePanes bool) string {
+	if group == groupPanes && stablePanes {
+		return "PANES"
+	}
+	return [...]string{"NEEDS YOU", "WORKING", "IDLE", "CLOSED"}[group]
+}
 
-func groupMark(group int) (string, string) {
-	switch group {
-	case groupNeedsYou:
+func stateName(state int) string {
+	return [...]string{"needs you", "working", "idle", "closed"}[state]
+}
+
+func stateMark(state int) (string, string) {
+	switch state {
+	case stateNeedsYou:
 		return "?", "orange"
-	case groupWorking:
+	case stateWorking:
 		return "●", "emerald"
-	case groupIdle:
+	case stateIdle:
 		return "○", "slate"
 	}
 	return "·", "zinc"
@@ -197,11 +206,12 @@ func (p *Page) hint() string {
 
 func (p *Page) readPanes(s page.Snapshot) declarative.Reading {
 	rows := p.data.panes()
+	stable := p.data.stable()
 	out := declarative.Reading{Values: func() []value.Field { return p.pageValues(s, rows) }}
 	for _, row := range rows {
 		row := row
 		out.Lines = append(out.Lines, declarative.Line{
-			Key: row.rec.ID, Section: groupName(row.group), Heading: true, Record: row.rec,
+			Key: rowKey(row), Section: sectionName(row.group, stable), Heading: true, Record: row.rec,
 			Values: func() []value.Field { return p.paneRowValues(s, row) },
 		})
 	}
@@ -209,12 +219,13 @@ func (p *Page) readPanes(s page.Snapshot) declarative.Reading {
 }
 
 func (p *Page) pageValues(s page.Snapshot, rows []paneRow) []value.Field {
-	openCount := 0
+	openIDs := map[string]struct{}{}
 	for _, r := range rows {
 		if r.open {
-			openCount++
+			openIDs[r.rec.ID] = struct{}{}
 		}
 	}
+	openCount := len(openIDs)
 	emptyText := "No pane is open, and no closed pane has a conversation."
 	if !p.loaded {
 		emptyText = "Reading the panes…"
@@ -227,7 +238,7 @@ func (p *Page) pageValues(s page.Snapshot, rows []paneRow) []value.Field {
 	}
 	if p.det.known() {
 		d := p.det
-		_, stateTone := groupMark(d.pane().group)
+		_, stateTone := stateMark(d.pane().state)
 		head := []declarative.Word{{Text: d.pane().title, Tone: "text", Bold: true}}
 		if d.pane().project != "" {
 			head = append(head, declarative.Word{Text: "   ◆ " + d.pane().project, Tone: colorToken(d.pane().color, p.pal)})
@@ -236,7 +247,7 @@ func (p *Page) pageValues(s page.Snapshot, rows []paneRow) []value.Field {
 		if p.drawerOpen {
 			toggle = " ▾ terminal "
 		}
-		state, showToggle := strings.ToLower(groupName(d.pane().group)), p.drawerAllowed && lay.w >= 52
+		state, showToggle := stateName(d.pane().state), p.drawerAllowed && lay.w >= 52
 		headW := lay.w - runewidth.StringWidth(state) - 2
 		if showToggle {
 			headW -= runewidth.StringWidth(toggle) + 2
@@ -255,15 +266,15 @@ func (p *Page) paneRowValues(s page.Snapshot, row paneRow) []value.Field {
 	if lay.listW >= 40 {
 		titleW -= 14
 	}
-	mark, markTone := groupMark(row.group)
+	mark, markTone := stateMark(row.state)
 	titleTone, dimTone := "text", "dim"
-	if row.group == groupClosed {
+	if row.state == stateClosed {
 		titleTone, dimTone = "muted", "muted"
 	} else if row.assigned {
 		titleTone = colorToken(row.color, p.pal)
 	}
 	return []value.Field{
-		text("groupName", groupName(row.group)), flag("isNeedsYou", row.group == groupNeedsYou),
+		text("groupName", sectionName(row.group, p.data.stable())), flag("isNeedsYou", row.group == groupNeedsYou),
 		toned("bar", "▎", colorToken(row.color, p.pal)), toned("mark", mark, markTone),
 		toned("title", row.title, titleTone), {Name: "dotsW", Value: value.IntOf(p.dotRoom(row.rec, titleW, s))},
 		text("need", row.need), toned("age", fmt.Sprintf("%*s", ageW, domain.AgeSince(row.at, p.now)), dimTone),
