@@ -1,5 +1,58 @@
 [
 {
+  "version": "v0.3.219",
+  "date": "2026-12-29",
+  "summary": "Compare page rename and new flat Branches page with Local/Remote/Both filters",
+  "changes": [
+    {
+      "text": "[[Compare Page]] renames the commit graph from Branches to Compare while keeping `g G` unchanged (`ui.branches_page`)",
+      "where": "Compare ({page:branches}), or press `g G` from any page",
+      "open": "branches",
+      "steps": [
+        {
+          "key": "g j",
+          "does": "opens the page picker showing `⑃ Compare (Commits & Branch Graph)` with `g G` (`esc` closes)"
+        },
+        {
+          "key": "g ,",
+          "does": "opens contextual settings where `ui.branches_page` turns Compare off (`esc` closes)"
+        }
+      ],
+      "look": "Check the `Compare` header and `⑃ Compare` badge on the commit graph; `g G` still opens it from anywhere.",
+      "expect": "The commit graph is named Compare in its header, badge, pages list, and page picker, `g G` still opens it, and `ui.branches_page` hides it when turned off.",
+      "setting": "ui.branches_page",
+      "feature": "Compare"
+    },
+    {
+      "text": "[[Flat Branches Page]] lists local and remote branches with `Local`, `Remote`, and `Both` filters and opens any branch in Compare (`ui.flat_branches_page`)",
+      "where": "Branches ({page:flat_branches}) in the pages list or page picker (`g j`)",
+      "open": "flat_branches",
+      "steps": [
+        {
+          "key": "f",
+          "does": "cycles `Local`, `Remote`, and `Both` (`F` cycles back; `L`, `R`, `B` jump directly)"
+        },
+        {
+          "key": "tab",
+          "does": "switches to the next repo when multiple repos are known (`backtab` goes back)"
+        },
+        {
+          "key": "/",
+          "does": "filters branches by name, scope, commit, subject, author, or link (`esc` clears)"
+        },
+        {
+          "key": "enter",
+          "does": "opens the selected branch directly in Compare without changing any worktree"
+        }
+      ],
+      "expect": "Rows show branch name, `local`/`remote` scope, ahead/behind sync against main, commit, subject, age, and linked lane or worktree; `enter` jumps Compare straight to that branch, `x`/`d` leave worktrees untouched, and `ui.flat_branches_page` hides the page when off.",
+      "setting": "ui.flat_branches_page",
+      "feature": "Branches"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.218",
   "date": "2026-12-29",
   "summary": "Vertical A-Z icon picker, flat Command Palette, This Record gutter, unassigned items under project filter, focusable run steps, visible mark badges, and full By pane metadata",

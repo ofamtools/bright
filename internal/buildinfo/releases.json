@@ -1,4 +1,11 @@
 [
+{"version":"v0.3.219","since":"v0.3.218",
+"settings":[
+{"what":"new","now":{"id":"ui.flat_branches_page","title":"Branches Page","value":true}}
+],
+"pages":[
+{"what":"new","now":{"id":"flat_branches","title":"Branches"}}
+]},
 {"version":"v0.3.218","since":"v0.3.217",
 "settings":[
 {"what":"new","now":{"id":"ui.by_pane_full_info","title":"By Pane Full Pane Info","value":true}}

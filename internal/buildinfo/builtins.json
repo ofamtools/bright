@@ -1,4 +1,4 @@
-{"version":"v0.3.218",
+{"version":"v0.3.219",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -384,7 +384,7 @@
 ,{"id":"spec.ui.nav.forward","title":"nav fwd","action":"ui.nav.forward","key":"g >","mode":"normal"}
 ,{"id":"spec.ui.page.activity","title":"activity","action":"ui.page.activity","key":"g x","mode":"normal"}
 ,{"id":"spec.ui.page.audio","title":"audio","action":"ui.page.audio","key":"g &","mode":"normal"}
-,{"id":"spec.ui.page.branches","title":"branches","action":"ui.page.branches","key":"g G","mode":"normal"}
+,{"id":"spec.ui.page.branches","title":"compare","action":"ui.page.branches","key":"g G","mode":"normal"}
 ,{"id":"spec.ui.page.coordination","title":"work","action":"ui.page.coordination","key":"g u","mode":"normal"}
 ,{"id":"spec.ui.page.dirty","title":"dirty files","action":"ui.page.dirty","key":"g ~","mode":"normal"}
 ,{"id":"spec.ui.page.files","title":"files","action":"ui.page.files","key":"g f","mode":"normal"}
@@ -562,7 +562,7 @@
 ,{"id":"ui.artifacts_by_kind","title":"Separate Artifact Sections by Type","value":true}
 ,{"id":"ui.attachment_pills","title":"Compact Attachment Pills","value":true}
 ,{"id":"ui.audio_page","title":"Audio & Media Control Center Page","value":true}
-,{"id":"ui.branches_page","title":"Branches Page","value":true}
+,{"id":"ui.branches_page","title":"Compare Page","value":true}
 ,{"id":"ui.brand_icon","title":"Brand Lantern Icon","value":"auto"}
 ,{"id":"ui.bulk_marks_enabled","title":"Enable Universal Bulk Marks","value":true}
 ,{"id":"ui.by_pane_all_lanes","title":"All Lanes in By Pane","value":true}
@@ -628,6 +628,7 @@
 ,{"id":"ui.files_page_default_view","title":"Files Page Default View","value":"tree"}
 ,{"id":"ui.filter_autofill_create","title":"Auto-Fill Active Filters on Create","value":true}
 ,{"id":"ui.filter_highlight","title":"Highlight Filter Matches","value":true}
+,{"id":"ui.flat_branches_page","title":"Branches Page","value":true}
 ,{"id":"ui.form_layout","title":"Form Layout","value":"scaffold"}
 ,{"id":"ui.fps_cap","title":"Frame Rate Cap (Hz)","value":60}
 ,{"id":"ui.helpers_page","title":"Helpers Page","value":true}
@@ -1240,7 +1241,7 @@
 ,{"id":"ui.nav.forward","title":"Navigate history forward","key":"g >"}
 ,{"id":"ui.page.activity","title":"Open Activity & Background History","key":"g x"}
 ,{"id":"ui.page.audio","title":"Open Audio & Media Control Center","key":"g &"}
-,{"id":"ui.page.branches","title":"Open Branches","key":"g G"}
+,{"id":"ui.page.branches","title":"Open Compare","key":"g G"}
 ,{"id":"ui.page.by_pane","title":"Open By pane"}
 ,{"id":"ui.page.checklists","title":"Open Checklists page"}
 ,{"id":"ui.page.coordination","title":"Open Work","key":"g u"}
@@ -1362,7 +1363,8 @@
 ,{"id":"topics","title":"Topics"}
 ,{"id":"prs","title":"Pull requests"}
 ,{"id":"noise","title":"うるさい"}
-,{"id":"branches","title":"Branches"}
+,{"id":"branches","title":"Compare"}
+,{"id":"flat_branches","title":"Branches"}
 ,{"id":"my_questions","title":"My questions"}
 ,{"id":"queues","title":"Queues"}
 ,{"id":"dirty","title":"Dirty"}
