@@ -20,6 +20,13 @@
       "title": "Nested Pane Navigation",
       "value": true,
       "valueType": "bool"
+    },
+    "ui.nested_pane_nav_collapse_main": {
+      "category": "display",
+      "description": "Collapse the main left page navigation into an overlay on Agents and By Pane while Nested Pane Navigation is on. Off (default): keep the main left nav open side-by-side next to the Live Panes rail.",
+      "title": "Collapse Main Nav In Nested Pane Nav",
+      "value": false,
+      "valueType": "bool"
     }
   }
 }

@@ -193,18 +193,23 @@ func (a *App) sideTabsState(sw int) string {
 	return cmp.Or(a.sideTabs.keptFor(a.ui.windowSize(sw)), domain.SideTabsOpen)
 }
 
-// nestedPaneNavActive is true on By pane and Agents when side tabs and nested pane nav are on,
-// handing column 0 to the page's own nested Live Panes rail while Level 0 overlays on focus.
+// nestedPaneNavActive is true on By pane and Agents when side tabs and nested pane nav are on.
 func (a *App) nestedPaneNavActive() bool {
 	return a.ui.sideTabsOn() &&
 		a.ui.settingBool(domain.NestedPaneNavSetting, true) &&
 		(a.ui.onPage(pageByPane) || a.ui.onPage(pageAgents))
 }
 
+// nestedPaneNavCollapsesMain is true when nested pane nav should collapse Level 0 into an
+// overlay on focus instead of keeping it open side-by-side beside the Live Panes rail.
+func (a *App) nestedPaneNavCollapsesMain() bool {
+	return a.nestedPaneNavActive() && a.ui.settingBool(domain.NestedPaneNavCollapseMainSetting, false)
+}
+
 // sideTabsWidth is the room that the list takes from the page. It is the same on every page and
 // while the list lies over the page, so that no pane changes its size for that.
 func (a *App) sideTabsWidth(sw int) int {
-	if !a.ui.sideTabsOn() || a.nestedPaneNavActive() {
+	if !a.ui.sideTabsOn() || a.nestedPaneNavCollapsesMain() {
 		return 0
 	}
 	switch a.sideTabsState(sw) {
@@ -222,7 +227,7 @@ func (a *App) sideTabsOverWidth(sw int) int {
 	if !a.ui.sideTabsOn() || !a.sideTabsFocused() {
 		return 0
 	}
-	if a.nestedPaneNavActive() {
+	if a.nestedPaneNavCollapsesMain() {
 		return min(max(a.sideTabs.width(), 28), max(0, sw-1))
 	}
 	if a.sideTabsState(sw) != domain.SideTabsOpen {
