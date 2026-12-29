@@ -22,8 +22,8 @@
     }
   },
   "headroom": {
-    "why": "While several branches of the refactoring go out side by side, a listed package may grow by a few lines of glue, so that they do not fail each other. Set default to 0 when they are out. A new package may have newPackage lines before it needs an entry.",
-    "default": 25,
+    "why": "While several branches of the refactoring go out side by side, a listed package may grow by a few lines of glue, so that they do not fail each other. Up to 200 lines over its number is fine (owner, 2026-12-28). A new package may have newPackage lines before it needs an entry.",
+    "default": 200,
     "newPackage": 600,
     "packages": {}
   },
