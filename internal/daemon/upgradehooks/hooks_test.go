@@ -325,7 +325,7 @@ func TestAutomaticHashGatedPipelinesJSONSync(t *testing.T) {
 
 	v1 := `{
   "pipelines": [
-    {"id": "pipe-auto", "title": "Auto V1", "steps": [{"id": "step-auto-1", "name": "Build V1", "kind": "shell", "command": "echo v1"}]},
+    {"id": "pipe-auto", "title": "Auto V1", "steps": [{"id": "step-auto-1", "name": "Build V1", "stepKind": "shell", "command": "echo v1"}]},
     {"id": "pipe-hand", "title": "Hand V1", "steps": []}
   ],
   "queues": [
@@ -374,7 +374,7 @@ func TestAutomaticHashGatedPipelinesJSONSync(t *testing.T) {
 	}
 	v2 := `{
   "pipelines": [
-    {"id": "pipe-auto", "title": "Auto V2", "steps": [{"id": "step-auto-1", "name": "Build V2", "kind": "shell", "command": "echo v2"}]},
+    {"id": "pipe-auto", "title": "Auto V2", "steps": [{"id": "step-auto-1", "name": "Build V2", "stepKind": "shell", "command": "echo v2"}]},
     {"id": "pipe-hand", "title": "Hand V2", "steps": []}
   ],
   "queues": [
