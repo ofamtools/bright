@@ -1,4 +1,4 @@
-{"version":"v0.3.227",
+{"version":"v0.3.229",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -455,6 +455,7 @@
 ,{"id":"branches.comparisons","title":"Branches: Comparisons","value":"fork point, main, main has more, origin/main, origin/main has more"}
 ,{"id":"branches.direction","title":"Branches: Direction","value":"oldest left"}
 ,{"id":"branches.lines","title":"Branches: Lines","value":8}
+,{"id":"daemon.post_update_hooks","title":"Auto-Run Versioned Post-Update Hooks & Pipeline Sync","value":true}
 ,{"id":"daemon.update_pipeline","title":"Update: Pipeline After a Release","value":"update-what-runs"}
 ,{"id":"daemon.upgrade_waits_for_all_pipelines","title":"Update: Wait for All Pipelines","value":false}
 ,{"id":"daemon.wait_for_release","title":"Update: Wait for a Release","value":true}
@@ -716,6 +717,7 @@
 ,{"id":"ui.registers_enabled","title":"Vim Registers & Multi-Register Yank/Paste","value":true}
 ,{"id":"ui.relate_top_nouns","title":"Relate Picker Top Nouns","value":"task,project,pane,lane,document,pr,question,command"}
 ,{"id":"ui.release_on_records","title":"Records: Say Which Release","value":true}
+,{"id":"ui.release_timing_page","title":"Release Timing History Page","value":true}
 ,{"id":"ui.releases_page","title":"Releases: Tab beside Pipelines","value":true}
 ,{"id":"ui.reply_slide","title":"Slide the Reply Box Out","value":true}
 ,{"id":"ui.resume_after_update","title":"Update: Come Back to the Same Place","value":true}
@@ -786,6 +788,7 @@
 ,{"id":"ui.today_includes_subtasks","title":"Today Includes Subtasks","value":true}
 ,{"id":"ui.topbar_right_stats","title":"Top Bar Right Stats","value":"full"}
 ,{"id":"ui.topics_page","title":"Topics Page","value":true}
+,{"id":"ui.unified_filter_modes","title":"Unified Filter Modes & Facet Query Bar","value":true}
 ,{"id":"ui.update_badge","title":"Update: Sign in the Top Row","value":"animated"}
 ,{"id":"ui.visual_pickers","title":"Visual Field Pickers","value":true}
 ,{"id":"ui.whatsnew_count","title":"What's New Count","value":true}
@@ -1395,6 +1398,7 @@
 ,{"id":"helpers","title":"Helpers"}
 ,{"id":"lanes","title":"Lanes"}
 ,{"id":"releases","title":"Releases"}
+,{"id":"release_timing","title":"Release timing"}
 ,{"id":"topics","title":"Topics"}
 ,{"id":"prs","title":"Pull requests"}
 ,{"id":"noise","title":"うるさい"}
