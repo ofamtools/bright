@@ -1,8 +1,8 @@
 package form
 
 import (
-	"bright/internal/page"
-	"bright/internal/page/form/visual"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/form/visual"
 )
 
 // PickVisual asks for a visual color, theme, or icon/glyph picker.

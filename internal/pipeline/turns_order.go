@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // inTheWay are the runs that have to end before this one begins. One that waits itself for the end of

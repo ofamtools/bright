@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // ApplySeedBatchOnce runs fn at most once per store, tracked by the first-class

@@ -4,8 +4,8 @@ import (
 	"cmp"
 	"slices"
 
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // needsGroup is the group of the rows that wait for the owner. The groups before it are

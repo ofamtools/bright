@@ -1,7 +1,7 @@
 package astra
 
 import (
-	"bright/internal/proto"
+	"ofam.dev/mabuchii/internal/proto"
 	"strings"
 	"testing"
 	"time"

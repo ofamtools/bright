@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/list"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/list"
 )
 
 // OpenDiff is the action that enter on a file runs, on every page.

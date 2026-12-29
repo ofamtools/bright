@@ -2,10 +2,10 @@
 package sonnet
 
 import (
-	"bright/internal/proto"
-	"bright/internal/proto/sonnet/gfargo"
-	"bright/internal/proto/sonnet/hyper"
-	"bright/internal/proto/sonnet/pageton"
+	"ofam.dev/mabuchii/internal/proto"
+	"ofam.dev/mabuchii/internal/proto/sonnet/gfargo"
+	"ofam.dev/mabuchii/internal/proto/sonnet/hyper"
+	"ofam.dev/mabuchii/internal/proto/sonnet/pageton"
 )
 
 // Sets returns one set per design skill.

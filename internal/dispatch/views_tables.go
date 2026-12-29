@@ -7,9 +7,9 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/catalog"
-	"bright/internal/domain"
-	"bright/internal/view"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/view"
 	"github.com/mattn/go-runewidth"
 )
 

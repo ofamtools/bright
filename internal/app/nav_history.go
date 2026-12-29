@@ -3,11 +3,11 @@ package app
 import (
 	"fmt"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/agents"
-	"bright/internal/page/show"
-	"bright/internal/page/tasks"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/agents"
+	"ofam.dev/mabuchii/internal/page/show"
+	"ofam.dev/mabuchii/internal/page/tasks"
 )
 
 // --- Deep-Link Navigation & Dedicated History Stack ---

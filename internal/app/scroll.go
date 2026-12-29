@@ -1,6 +1,6 @@
 package app
 
-import "bright/internal/page/list"
+import "ofam.dev/mabuchii/internal/page/list"
 
 // scrolloff returns the configured Vim-style vertical scrolloff margin from setting
 // "ui.scrolloff" (default 3; 0 opts out; negative values clamp to 0).

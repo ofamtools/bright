@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"testing"
 
-	"bright/internal/keymap"
-	"bright/internal/mux"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/mux"
 )
 
 func TestHandleTerminalKeyForwardsLegacyRawForKittySequences(t *testing.T) {

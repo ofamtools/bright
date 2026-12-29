@@ -1,6 +1,6 @@
 package render
 
-import "bright/internal/domain"
+import "ofam.dev/mabuchii/internal/domain"
 
 // RecordSlot records one rendered record container's rectangle during the current frame
 // (never dot strips) so page-wide overlays can paint over its right edge regardless of

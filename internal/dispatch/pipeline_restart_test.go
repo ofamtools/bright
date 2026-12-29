@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/catalog"
-	"bright/internal/domain"
-	"bright/internal/pipeline"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/pipeline"
 )
 
 // daemon is a Bright that begins and finds the panes of the one before it.

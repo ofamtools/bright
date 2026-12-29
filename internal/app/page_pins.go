@@ -7,10 +7,10 @@ import (
 	"sort"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/form"
-	"bright/internal/page/picker"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/form"
+	"ofam.dev/mabuchii/internal/page/picker"
 )
 
 // topTab represents one persistent tab in the top bar (either a core page, a pinned

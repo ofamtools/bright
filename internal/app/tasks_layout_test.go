@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // useTasksLayout sets ui.tasks_layout. Tests that describe the split Tasks page pin it to

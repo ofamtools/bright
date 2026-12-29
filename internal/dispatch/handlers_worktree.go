@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/gittrack"
-	"bright/internal/gitwork"
-	"bright/internal/pipeline"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/gittrack"
+	"ofam.dev/mabuchii/internal/gitwork"
+	"ofam.dev/mabuchii/internal/pipeline"
 )
 
 func (d *Dispatcher) dispatchWorktreeAction(ctx context.Context, actionID string, args map[string]any) (Result, error) {

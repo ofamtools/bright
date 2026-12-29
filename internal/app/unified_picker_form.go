@@ -1,9 +1,9 @@
 package app
 
 import (
-	"bright/internal/domain"
-	"bright/internal/page/picker"
-	"bright/internal/page/picker/flow"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/picker"
+	"ofam.dev/mabuchii/internal/page/picker/flow"
 )
 
 // pickerFlowHost lends the pickers the record forms of this window.

@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/pipeline"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/pipeline"
 )
 
 // redialFor is how long a start waits for the next daemon. An upgrade answers within 5 seconds.

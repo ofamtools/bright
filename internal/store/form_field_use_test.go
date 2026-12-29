@@ -3,7 +3,7 @@ package store
 import (
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // A property whose type is an own form field works like one of the type it is based on.

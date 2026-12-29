@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/workers"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/workers"
 )
 
 func TestHelpersTakeOnlyAnAllowedProgram(t *testing.T) {

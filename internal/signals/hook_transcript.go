@@ -5,8 +5,8 @@ import (
 	"context"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/turntext"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/turntext"
 	"ofam.dev/o-agentkit/transcript"
 )
 

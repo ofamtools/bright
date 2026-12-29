@@ -9,7 +9,7 @@ import (
 	"strings"
 	"unicode"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // Scope holds the typed variable roots available during unified step expansion:

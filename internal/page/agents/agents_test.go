@@ -7,9 +7,9 @@ import (
 	"slices"
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 // world has six panes, p0 to p5: the even ones in task a, the others in task b. Each pane

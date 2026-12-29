@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // seedCodeFileDefaults ensures the code_file noun exists and migrates legacy captured

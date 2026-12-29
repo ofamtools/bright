@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // ageHistory makes the entries of a record this old, each one second after the one before. After

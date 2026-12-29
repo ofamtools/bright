@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/page/tasks"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/tasks"
 )
 
 // pagedHub opens a tab of a task with 23 threads from two panes and 12 documents, 2 questions and a PR.

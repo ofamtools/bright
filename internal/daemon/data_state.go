@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"bright/internal/buildinfo"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // Data is how a daemon gets at its saved data.

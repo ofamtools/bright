@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // summaryJob is one turn to summarize, as it was when Bright looked.

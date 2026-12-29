@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // TaskTree returns the requested task followed by all recursive descendant subtasks

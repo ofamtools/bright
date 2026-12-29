@@ -2,13 +2,13 @@
 package pageton
 
 import (
-	"bright/internal/proto"
-	"bright/internal/proto/sonnet/pageton/cleanup"
-	"bright/internal/proto/sonnet/pageton/daemonlink"
-	"bright/internal/proto/sonnet/pageton/daemonlog"
-	"bright/internal/proto/sonnet/pageton/newpipeline"
-	"bright/internal/proto/sonnet/pageton/pipelinerun"
-	"bright/internal/proto/sonnet/pageton/taskstore"
+	"ofam.dev/mabuchii/internal/proto"
+	"ofam.dev/mabuchii/internal/proto/sonnet/pageton/cleanup"
+	"ofam.dev/mabuchii/internal/proto/sonnet/pageton/daemonlink"
+	"ofam.dev/mabuchii/internal/proto/sonnet/pageton/daemonlog"
+	"ofam.dev/mabuchii/internal/proto/sonnet/pageton/newpipeline"
+	"ofam.dev/mabuchii/internal/proto/sonnet/pageton/pipelinerun"
+	"ofam.dev/mabuchii/internal/proto/sonnet/pageton/taskstore"
 )
 
 // Set returns the six components.

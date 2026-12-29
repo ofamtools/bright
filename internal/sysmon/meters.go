@@ -3,7 +3,7 @@ package sysmon
 import (
 	"fmt"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/o-hostkit/sysstats"
 )
 

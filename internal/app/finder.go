@@ -4,8 +4,8 @@ import (
 	"maps"
 	"path/filepath"
 
-	"bright/internal/domain"
-	"bright/internal/page/picker"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/picker"
 )
 
 const showInFinder = "record.show_in_finder"

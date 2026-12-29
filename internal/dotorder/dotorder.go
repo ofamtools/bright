@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // Layout is the value of ui.dot_layout.

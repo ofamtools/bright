@@ -1,6 +1,6 @@
 package page
 
-import "bright/internal/domain"
+import "ofam.dev/mabuchii/internal/domain"
 
 // Change changes a record from what it is at that moment. Make gets it freshly read and answers
 // the properties to write; when somebody else writes those in between, Make is asked again, so

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"syscall"
 
-	"bright/internal/gittrack"
+	"ofam.dev/mabuchii/internal/gittrack"
 )
 
 // checkout is one folder with a checkout of the repo, as git knows it.

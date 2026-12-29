@@ -11,7 +11,7 @@ import (
 	"time"
 	"unsafe"
 
-	"bright/internal/keymap"
+	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/o-term/vt"
 )
 

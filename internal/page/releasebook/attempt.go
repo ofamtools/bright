@@ -4,7 +4,7 @@ import (
 	"slices"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // Attempt is one try of a release: its run, how long that took, and the branches that it had.

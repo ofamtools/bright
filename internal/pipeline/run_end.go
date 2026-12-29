@@ -8,8 +8,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // runEnd is how a run ended. It is in the folder of the run before it is in the record, so that no

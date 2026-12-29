@@ -9,9 +9,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/gittrack"
-	"bright/internal/pipeline"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/gittrack"
+	"ofam.dev/mabuchii/internal/pipeline"
 )
 
 // handleWorktreeRegister records a worktree for a pipeline run or an agent. Git says what the

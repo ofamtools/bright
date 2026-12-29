@@ -3,7 +3,7 @@ package domain
 import (
 	"strings"
 
-	"bright/internal/catalog"
+	"ofam.dev/mabuchii/internal/catalog"
 )
 
 // ProjectAutoColors returns the automatic project color choices in selection order.

@@ -5,10 +5,10 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/searchbox"
-	"bright/internal/view"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/searchbox"
+	"ofam.dev/mabuchii/internal/view"
 )
 
 // filter is the text of the page's own search box and its mode, "" without a text.

@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // ledgerStore is a store with the defaults, in a file that a second one can open.

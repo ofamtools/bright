@@ -8,13 +8,13 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/dispatch"
-	"bright/internal/domain"
-	"bright/internal/keymap"
-	"bright/internal/page"
-	"bright/internal/page/form"
-	"bright/internal/page/input"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/form"
+	"ofam.dev/mabuchii/internal/page/input"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 func typeString(a *App, s string) {

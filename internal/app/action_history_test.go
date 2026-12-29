@@ -3,7 +3,7 @@ package app
 import (
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // What the window does itself, without the dispatcher, is done again by a replay too.

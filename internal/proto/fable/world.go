@@ -1,6 +1,6 @@
 package fable
 
-import "bright/internal/proto/sample"
+import "ofam.dev/mabuchii/internal/proto/sample"
 
 // The rows of this package's sets, filled from the shared sample records.
 

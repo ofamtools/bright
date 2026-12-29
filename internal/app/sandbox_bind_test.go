@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/keymap"
-	"bright/internal/page/sandbox"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/page/sandbox"
 )
 
 func TestSandboxBindTwoStepPickerUpsertsAndReloadsKeymap(t *testing.T) {

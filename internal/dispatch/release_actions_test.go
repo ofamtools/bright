@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // makesVersions gives the run of the lab the steps by which Bright knows that it makes a release.

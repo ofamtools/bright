@@ -1,9 +1,9 @@
 package editor
 
 import (
-	"bright/internal/page"
-	"bright/internal/render"
-	markdown "bright/internal/view"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/render"
+	markdown "ofam.dev/mabuchii/internal/view"
 )
 
 // previewLens shows Markdown as Bright shows it everywhere.

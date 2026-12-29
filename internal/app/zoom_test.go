@@ -5,10 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/keymap"
-	"bright/internal/page"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 // sizedMux keeps the size that each program was given last.

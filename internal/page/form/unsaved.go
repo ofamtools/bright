@@ -3,7 +3,7 @@ package form
 import (
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // Unsaved is the text of the form that is in no record yet: the field that is being written, and

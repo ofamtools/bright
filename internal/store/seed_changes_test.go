@@ -4,8 +4,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"bright/internal/buildinfo"
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func TestChangesComeFromTheChangelogOnceAndOnlyTheLastOnesAreNew(t *testing.T) {

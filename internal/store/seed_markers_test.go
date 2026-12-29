@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func TestSeedNounSchemaAndWave4CSettings(t *testing.T) {

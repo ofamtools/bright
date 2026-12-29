@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func openTailorTestStore(t *testing.T) *Store {

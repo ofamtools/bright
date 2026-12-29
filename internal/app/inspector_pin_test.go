@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/keymap"
-	"bright/internal/page/tasks"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/page/tasks"
 )
 
 func TestInspectorPinFreezesTargetAcrossNavigationAndUnpins(t *testing.T) {

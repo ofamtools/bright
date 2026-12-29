@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/page/list"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/list"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 const (

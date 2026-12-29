@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/store"
-	"bright/internal/turntext"
-	"bright/internal/workers"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
+	"ofam.dev/mabuchii/internal/turntext"
+	"ofam.dev/mabuchii/internal/workers"
 )
 
 func (d *Dispatcher) dispatchTopic(ctx context.Context, actionID string, args map[string]any) (Result, error) {

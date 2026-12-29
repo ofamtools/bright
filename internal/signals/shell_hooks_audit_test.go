@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func TestShellPaneScreenScanSkipsQuestionsDocsAndLinks(t *testing.T) {

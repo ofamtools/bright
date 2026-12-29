@@ -5,8 +5,8 @@ import (
 	"iter"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // homesBefore is where enter went before a noun could say it: the way that the setting

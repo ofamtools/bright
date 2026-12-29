@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/keymap"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
 )
 
 // titles is the list from top to bottom, with a head in brackets.

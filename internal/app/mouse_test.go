@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/keymap"
-	"bright/internal/mux"
-	"bright/internal/page/agents"
-	"bright/internal/page/picker"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/page/agents"
+	"ofam.dev/mabuchii/internal/page/picker"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 func renderFrameForMouse(a *App) {

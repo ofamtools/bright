@@ -4,7 +4,7 @@ import (
 	"maps"
 	"slices"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // touch names a record that a write may have changed. The relations that start at a record

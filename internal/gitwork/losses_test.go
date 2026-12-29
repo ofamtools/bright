@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/gittrack"
+	"ofam.dev/mabuchii/internal/gittrack"
 )
 
 // takenApart makes a branch that moves half of a folder here and half there, and one that adds a

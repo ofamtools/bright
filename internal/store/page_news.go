@@ -5,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 type agentKey struct{}

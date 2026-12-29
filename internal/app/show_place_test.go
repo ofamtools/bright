@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // A link goes to the page that the noun names, and showPages changes that for one page.

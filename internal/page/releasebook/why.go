@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // Cause is why a try brought nothing out, as far as its steps know it. The record of a try names only the

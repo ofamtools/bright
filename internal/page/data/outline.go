@@ -1,6 +1,6 @@
 package data
 
-import "bright/internal/domain"
+import "ofam.dev/mabuchii/internal/domain"
 
 // Outline puts records that belong to each other in tree order, with the lines to draw
 // before each title. It is false when none belongs to another one in the list.

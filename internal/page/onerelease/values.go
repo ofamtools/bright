@@ -7,13 +7,13 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/declarative"
-	"bright/internal/page/releasebook"
-	pagevalue "bright/internal/page/value"
-	"bright/internal/page/whatsnew"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/page/releasebook"
+	pagevalue "ofam.dev/mabuchii/internal/page/value"
+	"ofam.dev/mabuchii/internal/page/whatsnew"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-tui/value"
 )
 

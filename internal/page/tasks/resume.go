@@ -6,8 +6,8 @@ import (
 	"slices"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // keptEdit is a text that was being written.

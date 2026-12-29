@@ -5,13 +5,13 @@ import (
 	"context"
 	"fmt"
 
-	"bright/internal/buildinfo"
-	"bright/internal/domain"
-	"bright/internal/keymap"
-	"bright/internal/mux"
-	"bright/internal/page"
-	"bright/internal/page/whatsnew"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/whatsnew"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 )
 

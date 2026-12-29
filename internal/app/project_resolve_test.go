@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/mux"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 func TestProjectResolverOrderInheritanceAndCycles(t *testing.T) {

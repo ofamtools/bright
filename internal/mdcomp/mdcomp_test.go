@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/mdcomp/parse"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/mdcomp/parse"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 func TestParseTypedBlockComponents(t *testing.T) {

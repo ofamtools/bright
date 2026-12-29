@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func (d data) Epoch() int64                            { return 1 }

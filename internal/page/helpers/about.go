@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // about is the call or the kind that has the focus, for the Inspector.

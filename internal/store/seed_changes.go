@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"bright/internal/buildinfo"
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // seedChanges makes a change record for every changelog line that has none. It does nothing

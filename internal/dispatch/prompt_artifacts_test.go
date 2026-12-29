@@ -4,10 +4,10 @@ import (
 	"context"
 	"testing"
 
-	"bright/internal/dispatch"
-	"bright/internal/domain"
-	"bright/internal/mux"
-	"bright/internal/signals"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/signals"
 )
 
 func assertPromptArtifactCaptured(t *testing.T, f *promptFixture, kind, prop, val, wantTask, wantProj string) domain.Record {

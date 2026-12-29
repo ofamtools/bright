@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // HookLink is a structured URL reported by an agent hook.

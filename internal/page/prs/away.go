@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // Folds are the folded groups that the owner opened.

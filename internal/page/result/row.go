@@ -4,8 +4,8 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // row is one line of the list: a record, or anything else with fields.

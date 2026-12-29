@@ -3,7 +3,7 @@ package page
 import (
 	"iter"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // Asks is everything that somebody asked: what agents want decided and what the owner asked.

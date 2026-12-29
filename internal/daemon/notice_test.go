@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 func TestNoticeReachesTheOpenWindows(t *testing.T) {

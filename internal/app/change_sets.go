@@ -10,10 +10,10 @@ import (
 	"sort"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/form"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/form"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // openDiffPage opens the Diff page for a change set.

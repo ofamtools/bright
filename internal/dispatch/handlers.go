@@ -14,14 +14,14 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/buildinfo"
-	"bright/internal/dispatch/cleanup"
-	dispatchstage "bright/internal/dispatch/stagelog"
-	"bright/internal/domain"
-	"bright/internal/keymap"
-	"bright/internal/mux"
-	"bright/internal/pickerhub"
-	"bright/internal/workers"
+	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/dispatch/cleanup"
+	dispatchstage "ofam.dev/mabuchii/internal/dispatch/stagelog"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/pickerhub"
+	"ofam.dev/mabuchii/internal/workers"
 )
 
 type actionHandlerFunc func(d *Dispatcher, ctx context.Context, actionID string, args map[string]any) (Result, error)

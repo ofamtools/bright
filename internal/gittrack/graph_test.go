@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // graphLab has a branch that parted from main, which both have moved on since.

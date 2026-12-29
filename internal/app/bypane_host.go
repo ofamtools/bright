@@ -3,8 +3,8 @@ package app
 import (
 	"slices"
 
-	"bright/internal/dispatch"
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 const pageByPane pageID = "by_pane"

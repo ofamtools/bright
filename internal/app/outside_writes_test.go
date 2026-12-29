@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/keymap"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // A write by another process shows in an open app within a second, and a title being typed

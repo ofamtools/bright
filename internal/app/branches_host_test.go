@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // newBranches is a repo with a branch of two commits on main, and work that is not saved.

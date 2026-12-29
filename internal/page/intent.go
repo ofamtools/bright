@@ -1,6 +1,6 @@
 package page
 
-import "bright/internal/domain"
+import "ofam.dev/mabuchii/internal/domain"
 
 // Intent is something that happened which the page may react to.
 type Intent interface{ intent() }

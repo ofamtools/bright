@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // openerWait is how long an opener has to say what went wrong. Some of them keep running.

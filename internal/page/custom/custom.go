@@ -8,13 +8,13 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/cycles"
-	"bright/internal/page/declarative"
-	"bright/internal/page/list"
-	"bright/internal/page/navstage"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/cycles"
+	"ofam.dev/mabuchii/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/page/list"
+	"ofam.dev/mabuchii/internal/page/navstage"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 // KeysSetting turns the keys of a page off. Then it only scrolls, and shows all tabs and

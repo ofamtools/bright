@@ -3,9 +3,9 @@ package view
 import (
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/page/refpill"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/refpill"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 )
 

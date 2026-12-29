@@ -6,11 +6,11 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/mux"
-	"bright/internal/page"
-	"bright/internal/page/agents"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/agents"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 // The Agents page selects panes. The shell keeps the terminals themselves: their layout,

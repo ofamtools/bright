@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/page/picker"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/picker"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 
 	"github.com/mattn/go-runewidth"

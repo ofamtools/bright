@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"iter"
 
-	"bright/internal/catalog"
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // Generic is the built-in view that draws a record of any noun.

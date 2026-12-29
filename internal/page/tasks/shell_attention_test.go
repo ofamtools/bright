@@ -3,7 +3,7 @@ package tasks
 import (
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func TestShellTurnsAndPanesNeverTriggerNeedsOwnerOrUnreadAttention(t *testing.T) {

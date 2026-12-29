@@ -3,7 +3,7 @@ package app
 import (
 	"slices"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // BuiltinPages are the pages that come with this build: the numbered ones, those of the page

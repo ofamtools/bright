@@ -1,4 +1,4 @@
-package main
+package launch
 
 import (
 	"cmp"
@@ -10,10 +10,10 @@ import (
 	"syscall"
 	"time"
 
-	"bright/internal/buildinfo"
-	"bright/internal/daemon"
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/daemon"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // Keys, settings and nouns of Bright are saved, and a newer version adds its own to them. Only
@@ -23,9 +23,9 @@ import (
 const memory = ":memory:"
 
 // openSaved opens the saved data for a command or a window. dc is the daemon that answers, or nil.
-func openSaved(ctx context.Context, path string, dc *daemon.Client) (*store.Store, error) {
+func OpenSaved(ctx context.Context, path string, dc *daemon.Client) (*store.Store, error) {
 	if path == memory {
-		return openAndMoveOn(ctx, path)
+		return OpenAndMoveOn(ctx, path)
 	}
 	if dc != nil && keeps(dc, path) {
 		return store.Open(path)
@@ -44,10 +44,10 @@ func openSaved(ctx context.Context, path string, dc *daemon.Client) (*store.Stor
 		}
 		_ = st.Close() // nothing is in it yet, so nobody can be disturbed
 	}
-	return openAndMoveOn(ctx, path)
+	return OpenAndMoveOn(ctx, path)
 }
 
-func openAndMoveOn(ctx context.Context, path string) (*store.Store, error) {
+func OpenAndMoveOn(ctx context.Context, path string) (*store.Store, error) {
 	st, err := store.Open(path)
 	if err != nil {
 		return nil, err
@@ -111,24 +111,27 @@ func lockMove(ctx context.Context, path string) (unlock func()) {
 	return func() { _ = f.Close() }
 }
 
-// daemonData is how the daemon opens the saved data and moves them on.
-type daemonData struct{ path string }
+// DaemonData is how the daemon opens the saved data and moves them on.
+type DaemonData struct{ path string }
 
-func (d daemonData) Path() string { return d.path }
+// NewDaemonData binds a database path to a daemon data opener.
+func NewDaemonData(path string) DaemonData { return DaemonData{path: path} }
 
-func (d daemonData) Open(ctx context.Context) (*store.Store, error) {
+func (d DaemonData) Path() string { return d.path }
+
+func (d DaemonData) Open(ctx context.Context) (*store.Store, error) {
 	defer lockMove(ctx, d.path)()
 	return store.Open(d.path)
 }
 
-func (d daemonData) MoveOn(ctx context.Context, st *store.Store) error {
+func (d DaemonData) MoveOn(ctx context.Context, st *store.Store) error {
 	defer lockMove(ctx, d.path)()
 	return st.MoveOn(ctx)
 }
 
 // daemonForWindow gives the daemon that runs, or starts one. An older one goes on: it can be in
 // the middle of a pipeline, so the window says how it follows.
-func daemonForWindow(dbPath, sockPath string) (dc *daemon.Client, notice string) {
+func DaemonForWindow(dbPath, sockPath string) (dc *daemon.Client, notice string) {
 	exe, _ := os.Executable()
 	dc, err := daemon.EnsureRunningWithExe(dbPath, sockPath, exe)
 	if err != nil {

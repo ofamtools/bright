@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/store"
-	"bright/internal/sysmon"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
+	"ofam.dev/mabuchii/internal/sysmon"
 )
 
 // systemAllowed is the file, next to the database, with the sources whose commands the owner

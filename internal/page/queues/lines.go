@@ -9,10 +9,10 @@ import (
 
 	"github.com/mattn/go-runewidth"
 
-	"bright/internal/page"
-	"bright/internal/page/declarative"
-	"bright/internal/page/list"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/page/list"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-tui/value"
 )
 

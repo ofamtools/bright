@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/catalog"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // surfaceBefore is what the two long conditions of perform said before Surface replaced them.

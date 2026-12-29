@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/watch"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/watch"
 	"ofam.dev/o-agentkit/ghcli"
 )
 

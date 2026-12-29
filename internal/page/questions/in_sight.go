@@ -1,8 +1,8 @@
 package questions
 
 import (
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // InSight are the questions of the open group that are on the screen.

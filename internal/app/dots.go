@@ -1,19 +1,19 @@
 package app
 
 import (
-	"bright/internal/dotorder"
-	"bright/internal/page/dotstrip"
+	"ofam.dev/mabuchii/internal/dotorder"
+	"ofam.dev/mabuchii/internal/page/dotstrip"
 	"context"
 	"fmt"
 	"slices"
 	"strings"
 	"unicode"
 
-	"bright/internal/domain"
-	"bright/internal/mux"
-	"bright/internal/page/agents"
-	"bright/internal/render"
-	"bright/internal/view"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/page/agents"
+	"ofam.dev/mabuchii/internal/render"
+	"ofam.dev/mabuchii/internal/view"
 	"ofam.dev/o-term/vt"
 )
 

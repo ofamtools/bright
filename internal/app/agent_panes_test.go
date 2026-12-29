@@ -5,9 +5,9 @@ import (
 	"context"
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/keymap"
-	"bright/internal/page/agents"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/page/agents"
 )
 
 func TestSwitchWorkspaceKeyOpensThePicker(t *testing.T) {

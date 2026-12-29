@@ -4,9 +4,9 @@ import (
 	"cmp"
 	"fmt"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/dispatched"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/dispatched"
 )
 
 // taskFoldView is a cycle-safe projection of a task list with collapsed subtrees hidden.

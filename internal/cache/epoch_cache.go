@@ -7,7 +7,7 @@ import (
 	"slices"
 	"sync"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 type (

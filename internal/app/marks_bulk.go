@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/page/form"
-	"bright/internal/page/picker"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/form"
+	"ofam.dev/mabuchii/internal/page/picker"
 )
 
 func (u *uiState) bulkMarksEnabled() bool {

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // TestWhatIsKeptIsWhatIsThere after each kind of change.

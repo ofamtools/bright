@@ -5,10 +5,10 @@ import (
 	"slices"
 	"time"
 
-	"bright/internal/dispatch"
-	"bright/internal/domain"
-	"bright/internal/page/picker"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/picker"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 )
 

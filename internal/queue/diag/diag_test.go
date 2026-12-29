@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/pipeline"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/pipeline"
 )
 
 func TestClashPatchDoesNotChargeTimesAgain(t *testing.T) {

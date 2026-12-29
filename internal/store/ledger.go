@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // KeepAllHistorySetting keeps history rows also for properties of which only the latest value counts.

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // What the checker thinks of a message is kept apart from the message: agents read messages,

@@ -9,9 +9,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"bright/internal/page"
-	"bright/internal/page/searchbox"
-	markdown "bright/internal/view"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/searchbox"
+	markdown "ofam.dev/mabuchii/internal/view"
 	"ofam.dev/o-edit/modal"
 	"ofam.dev/o-edit/structdoc"
 )

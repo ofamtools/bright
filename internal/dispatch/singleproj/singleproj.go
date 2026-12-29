@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/store/projectnorm"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store/projectnorm"
 )
 
 const edgeInProject = "in_project"

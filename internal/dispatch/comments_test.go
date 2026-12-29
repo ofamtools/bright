@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"bright/internal/catalog"
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 func TestUniversalCommentsDirectThreadedAndReadStatus(t *testing.T) {

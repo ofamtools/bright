@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/mux"
+	"ofam.dev/mabuchii/internal/mux"
 )
 
 // TestRealBinaryExecUpgradePreservesLivePTYs compiles two distinct versions of
@@ -277,7 +277,7 @@ func buildBrightBinary(t *testing.T, outPath, version, commit string) {
 	if err != nil {
 		t.Fatalf("resolve repo root: %v", err)
 	}
-	ldflags := fmt.Sprintf("-X bright/internal/buildinfo.Version=%s -X bright/internal/buildinfo.Commit=%s", version, commit)
+	ldflags := fmt.Sprintf("-X ofam.dev/mabuchii/internal/buildinfo.Version=%s -X ofam.dev/mabuchii/internal/buildinfo.Commit=%s", version, commit)
 	cmd := exec.Command("go", "build", "-ldflags", ldflags, "-o", outPath, "./cmd/bright")
 	cmd.Dir = repoRoot
 	cmd.Env = append(os.Environ(), "GOWORK=off")

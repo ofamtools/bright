@@ -5,7 +5,7 @@ import (
 	"maps"
 	"slices"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // runsHelp says what the field runs of a pipeline means, and runsHelpOld is how it was said first.

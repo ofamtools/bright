@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // Pause pauses an active pipeline run cleanly between steps until Resume or Cancel is called.

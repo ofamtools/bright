@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/page/composer"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/composer"
 )
 
 func (f fakeSnap) Schemas() []domain.NounSchema { return nil }

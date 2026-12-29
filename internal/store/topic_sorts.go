@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // topicSortSchema remembers which turns were sorted by topic, so each is sorted once, and

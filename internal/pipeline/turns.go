@@ -8,8 +8,8 @@ import (
 	"strings"
 	"sync"
 
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // turnKeeper says which runs are at work and which wait, as the field runs of their pipelines

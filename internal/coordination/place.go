@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/gittrack"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/gittrack"
 )
 
 // place is the repo of a lane, and what told it when that was not a worktree.

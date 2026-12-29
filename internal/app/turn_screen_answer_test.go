@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // An answer that was read from the screen reaches the pages without the rules and status

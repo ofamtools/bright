@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func (d *Dispatcher) dispatchTasksRenderAction(ctx context.Context, actionID string, args map[string]any) (Result, bool, error) {

@@ -1,4 +1,4 @@
-package main
+package entry
 
 import (
 	"bufio"
@@ -11,10 +11,11 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/buildinfo"
-	"bright/internal/daemon"
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/daemon"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/entry/launch"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // TestMain is also the other program that has a database open.
@@ -101,7 +102,7 @@ func TestOnlyTheDaemonMovesTheSavedDataOn(t *testing.T) {
 	serving, stop := context.WithCancel(ctx)
 	done := make(chan error, 1)
 	go func() { done <- daemon.NewServer(st, sock).Start(serving) }()
-	dc, notice := daemonForWindow(path, sock)
+	dc, notice := launch.DaemonForWindow(path, sock)
 	if dc == nil {
 		t.Fatal(notice)
 	}

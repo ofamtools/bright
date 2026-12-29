@@ -7,13 +7,13 @@ import (
 	"sort"
 	"strings"
 
-	"bright/internal/dedup"
-	"bright/internal/dispatch"
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/picker"
-	"bright/internal/page/show"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/dedup"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/picker"
+	"ofam.dev/mabuchii/internal/page/show"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // openRecordShow navigates to the Focus-style dynamic Show page for any record,

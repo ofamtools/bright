@@ -10,12 +10,12 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/cycles"
-	"bright/internal/page/declarative"
-	"bright/internal/page/list"
-	"bright/internal/view"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/cycles"
+	"ofam.dev/mabuchii/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/page/list"
+	"ofam.dev/mabuchii/internal/view"
 	"ofam.dev/o-tui/presenter"
 )
 

@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/catalog"
-	"bright/internal/domain"
-	"bright/internal/keymap"
-	"bright/internal/page/form"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/page/form"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // hidingProp is a name that says that a property is left out of some surface.

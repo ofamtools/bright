@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func TestOlderDatabaseLearnsWhichPathsAreFilesAndFolders(t *testing.T) {

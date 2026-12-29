@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 const oneAnswer = `{"data":{"rateLimit":{"cost":1,"remaining":4980,"limit":5000},"resource":{

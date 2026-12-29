@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 // dayMemo keeps the tasks of each shown day until a record or the setting changes.

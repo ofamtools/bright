@@ -1,6 +1,6 @@
 package filelist
 
-import "bright/internal/page/list"
+import "ofam.dev/mabuchii/internal/page/list"
 
 // Keep is the place of the cursor for the next run of Bright.
 func (l *List) Keep(rows []Row) list.Kept {

@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // Slot is one spot of a view, as people read it.

@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // A release whose step waits for an install that waits for its own turn is still at work.

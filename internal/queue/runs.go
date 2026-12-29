@@ -7,10 +7,10 @@ import (
 	"slices"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/pipeline"
-	"bright/internal/queue/diag"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/pipeline"
+	"ofam.dev/mabuchii/internal/queue/diag"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // runBook is what the saved runs say about the queues. A run is found by the values it was

@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // silentFor is how long an agent is silent before its step waits for the owner.

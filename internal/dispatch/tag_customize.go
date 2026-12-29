@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // customizeTag fills in one part of a tag, by the fields of the noun that the part is about.

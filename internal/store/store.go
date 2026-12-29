@@ -15,8 +15,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"bright/internal/callerpane"
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/callerpane"
+	"ofam.dev/mabuchii/internal/domain"
 
 	_ "modernc.org/sqlite"
 )

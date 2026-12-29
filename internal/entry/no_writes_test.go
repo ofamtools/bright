@@ -1,11 +1,11 @@
-package main
+package entry
 
 import (
 	"os"
 	"path/filepath"
 	"testing"
 
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 func TestHelpAndAPlanWriteNothing(t *testing.T) {

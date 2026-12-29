@@ -5,11 +5,11 @@ import (
 	"context"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/mux"
-	"bright/internal/setup"
-	"bright/internal/store"
-	"bright/internal/workers"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/setup"
+	"ofam.dev/mabuchii/internal/store"
+	"ofam.dev/mabuchii/internal/workers"
 )
 
 // withStartGate lets what runs with the context start programs, as far as the list of what is

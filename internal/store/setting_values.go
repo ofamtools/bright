@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"maps"
 
-	"bright/internal/providerusage"
+	"ofam.dev/mabuchii/internal/providerusage"
 )
 
 // describeSettingValues adds to each setting what its value is, where the type alone does not

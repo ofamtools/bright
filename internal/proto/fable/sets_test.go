@@ -3,7 +3,7 @@ package fable
 import (
 	"testing"
 
-	"bright/internal/proto/prototest"
+	"ofam.dev/mabuchii/internal/proto/prototest"
 )
 
 // Switch to prototest.CheckComplete when all five sets are finished.

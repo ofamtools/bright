@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/keymap"
-	"bright/internal/mux"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/mux"
 )
 
 func TestPasteGoesInOnePieceToThePaneItBeganIn(t *testing.T) {

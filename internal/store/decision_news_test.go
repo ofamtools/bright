@@ -3,7 +3,7 @@ package store
 import (
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // What was open before an update is not new, and what comes in after it is.

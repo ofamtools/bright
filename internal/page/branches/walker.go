@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // Options are what the settings say, and whose HEAD it is.

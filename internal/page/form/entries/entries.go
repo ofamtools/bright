@@ -8,10 +8,10 @@ import (
 	"strconv"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/page/form"
-	"bright/internal/page/form/ruleform"
-	"bright/internal/page/picker"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/form"
+	"ofam.dev/mabuchii/internal/page/form/ruleform"
+	"ofam.dev/mabuchii/internal/page/picker"
 )
 
 // Read copies the value of a field, so that an edit that is given up changes nothing. A list is

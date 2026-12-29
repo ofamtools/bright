@@ -10,12 +10,12 @@ import (
 	"strconv"
 	"strings"
 
-	"bright/internal/buildinfo"
-	"bright/internal/catalog"
-	"bright/internal/dispatch"
-	"bright/internal/domain"
-	"bright/internal/mcp"
-	"bright/internal/mux"
+	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/mcp"
+	"ofam.dev/mabuchii/internal/mux"
 )
 
 // Runner dispatches CLI subcommands directly from the universal Catalog —

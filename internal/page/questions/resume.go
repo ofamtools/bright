@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"maps"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/list"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/list"
 )
 
 type kept struct {

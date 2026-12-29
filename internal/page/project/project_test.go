@@ -3,7 +3,7 @@ package project
 import (
 	"testing"
 
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 func TestSpecAndCommands(t *testing.T) {

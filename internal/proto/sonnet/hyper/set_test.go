@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/keymap"
-	"bright/internal/proto"
-	"bright/internal/proto/prototest"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/proto"
+	"ofam.dev/mabuchii/internal/proto/prototest"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 func TestSet(t *testing.T) { prototest.Check(t, []proto.Set{Set()}) }

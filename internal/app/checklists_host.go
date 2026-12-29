@@ -7,10 +7,10 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/dispatch"
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/checklists"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/checklists"
 )
 
 func (u *uiState) checklistModalOpen() bool { return u.showsOverlay(overlayChecklist) }

@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/catalog"
-	"bright/internal/domain"
-	"bright/internal/queue"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/queue"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // TestAQueueOfBranches goes the way of two branches through the actions, in a real repo.

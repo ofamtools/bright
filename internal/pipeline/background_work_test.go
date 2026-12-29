@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/mux"
-	"bright/internal/signals"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/signals"
 )
 
 // resting is an agent that ends its turn when the test says so.

@@ -18,10 +18,10 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"bright/internal/buildinfo"
-	"bright/internal/domain"
-	"bright/internal/gittrack"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/gittrack"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // trustPatience is how long a start waits at most for one of these files.

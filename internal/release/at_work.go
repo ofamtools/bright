@@ -4,8 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/pipeline"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/pipeline"
 )
 
 // AmongRuns are those of the runs that make a release.

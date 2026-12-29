@@ -7,10 +7,10 @@ import (
 	"sort"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/page/agents"
-	"bright/internal/page/input"
-	"bright/internal/page/picker"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/agents"
+	"ofam.dev/mabuchii/internal/page/input"
+	"ofam.dev/mabuchii/internal/page/picker"
 )
 
 // Encapsulated uiState setters owned by *uiState so scope switching never

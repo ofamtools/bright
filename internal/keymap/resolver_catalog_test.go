@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"bright/internal/catalog"
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func TestShiftEnterResolvesIdenticallyToAltEnterInInsertMode(t *testing.T) {

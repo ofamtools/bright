@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/store"
-	"bright/internal/transcript/faketalk"
-	"bright/internal/workers"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
+	"ofam.dev/mabuchii/internal/transcript/faketalk"
+	"ofam.dev/mabuchii/internal/workers"
 )
 
 type summaryRig struct {

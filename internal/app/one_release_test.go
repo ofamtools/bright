@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // Enter on Releases opens the page of the release, and a setting that it brought is changed there. The

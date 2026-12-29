@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // The records of all files are made, and one that the owner deletes does not come back.

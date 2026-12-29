@@ -3,7 +3,7 @@
 package strip
 
 import (
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 )
 

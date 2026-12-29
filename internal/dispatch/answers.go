@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/mux"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // An answer has to reach the agent that asked. The pane of a question is only where it was

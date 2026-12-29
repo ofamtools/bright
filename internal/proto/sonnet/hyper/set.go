@@ -3,13 +3,13 @@
 package hyper
 
 import (
-	"bright/internal/proto"
-	"bright/internal/proto/sonnet/hyper/alertrule"
-	"bright/internal/proto/sonnet/hyper/drill"
-	"bright/internal/proto/sonnet/hyper/eventlog"
-	"bright/internal/proto/sonnet/hyper/laneboard"
-	"bright/internal/proto/sonnet/hyper/removal"
-	"bright/internal/proto/sonnet/hyper/signals"
+	"ofam.dev/mabuchii/internal/proto"
+	"ofam.dev/mabuchii/internal/proto/sonnet/hyper/alertrule"
+	"ofam.dev/mabuchii/internal/proto/sonnet/hyper/drill"
+	"ofam.dev/mabuchii/internal/proto/sonnet/hyper/eventlog"
+	"ofam.dev/mabuchii/internal/proto/sonnet/hyper/laneboard"
+	"ofam.dev/mabuchii/internal/proto/sonnet/hyper/removal"
+	"ofam.dev/mabuchii/internal/proto/sonnet/hyper/signals"
 )
 
 // Set returns the set.

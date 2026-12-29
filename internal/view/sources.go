@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 // each lists what a node repeats for: the records a query finds, or something the record

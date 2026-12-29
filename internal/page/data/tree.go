@@ -5,9 +5,9 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/page/grid"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/grid"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 // treeRow is one flattened row of a hierarchical noun rendered in Tree view.

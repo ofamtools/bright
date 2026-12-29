@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"bright/internal/catalog"
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // Seeding installs the built-in views and makes task.show the task noun's page. After

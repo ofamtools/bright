@@ -6,7 +6,7 @@ import (
 	"os"
 	"time"
 
-	"bright/internal/gittrack"
+	"ofam.dev/mabuchii/internal/gittrack"
 )
 
 // outsideEvery is how often the daemon looks for writes by the CLI, MCP and open apps.

@@ -7,9 +7,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"bright/internal/page"
-	"bright/internal/page/refpill"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/refpill"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 
 	"github.com/mattn/go-runewidth"

@@ -7,7 +7,7 @@ import (
 	"cmp"
 	"slices"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 const none = domain.NoCommit

@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // sourceReadSchema is the list of the times that Bright read a source such as GitHub by itself.

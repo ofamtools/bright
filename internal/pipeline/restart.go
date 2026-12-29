@@ -13,8 +13,8 @@ import (
 	"syscall"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // againTimes is how often a run starts again when its pipeline does not say it, so that a version

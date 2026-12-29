@@ -4,10 +4,10 @@ package formrules
 import (
 	"context"
 
-	"bright/internal/domain"
-	"bright/internal/page/form"
-	"bright/internal/page/form/ruleform"
-	"bright/internal/page/picker"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/form"
+	"ofam.dev/mabuchii/internal/page/form/ruleform"
+	"ofam.dev/mabuchii/internal/page/picker"
 )
 
 // RuleField attaches the target noun ID to a rule-typed field and reports whether it holds rules.

@@ -9,9 +9,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"bright/internal/domain"
-	"bright/internal/stagelog"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/stagelog"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // BoardFilter selects which stage logs appear in BuildBoard.

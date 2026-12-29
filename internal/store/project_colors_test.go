@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 func TestUniqueProjectColorsOnCreate(t *testing.T) {

@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"bright/internal/dispatch"
-	"bright/internal/keymap"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/keymap"
 )
 
 // EnqueueKeys queues decoded keystrokes for execution on the main TUI event loop.

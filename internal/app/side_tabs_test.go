@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/catalog"
-	"bright/internal/dispatch"
-	"bright/internal/domain"
-	"bright/internal/keymap"
-	"bright/internal/pipeline"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/pipeline"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 // tabsAtTop is for tests that look at the tabs in the top bar, or at fixed columns of a page.

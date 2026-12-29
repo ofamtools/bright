@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // Kept has all records of a kind, for somebody who asks for them again and again: it reads only those

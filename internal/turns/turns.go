@@ -7,8 +7,8 @@ import (
 	"strings"
 	"sync"
 
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // ErrNoStore is returned when a Turns owner has no backing store.

@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // Bundle is what several runs worked for: a release, or a branch that was handed in and is in none.

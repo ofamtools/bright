@@ -7,9 +7,9 @@ import (
 
 	"github.com/mattn/go-runewidth"
 
-	"bright/internal/page"
-	"bright/internal/page/searchbox"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/searchbox"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-edit/modal"
 	"ofam.dev/o-term/vt"
 )

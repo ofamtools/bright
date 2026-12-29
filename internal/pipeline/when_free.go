@@ -5,7 +5,7 @@ import (
 	"os"
 	"time"
 
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // longestPause is between two tries to use a database that another program has.

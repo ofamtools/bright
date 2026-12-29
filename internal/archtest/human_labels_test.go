@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/catalog"
+	"ofam.dev/mabuchii/internal/catalog"
 )
 
 // Contract for AC-7: static gates that keep raw syntax and unannotated references out.

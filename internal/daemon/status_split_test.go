@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/mux"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/mux"
 )
 
 func TestPaneSchemaExposesTermStatusAsFirstClassProperty(t *testing.T) {

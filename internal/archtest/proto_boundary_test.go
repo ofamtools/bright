@@ -24,7 +24,7 @@ func TestPrototypesStayInMemory(t *testing.T) {
 			path := sourcePath(dir, fset, file)
 			for _, imp := range file.Imports {
 				name, _ := strconv.Unquote(imp.Path.Value)
-				local, ours := strings.CutPrefix(name, "bright/internal/")
+				local, ours := strings.CutPrefix(name, "ofam.dev/mabuchii/internal/")
 				own := strings.HasPrefix(local+"/", "proto/"+owner+"/")
 				if slices.Contains(banned, name) || (ours && !own && !slices.Contains(family, local)) {
 					t.Errorf("internal/proto/%s must not import %s", path, name)

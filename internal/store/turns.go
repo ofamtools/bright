@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // SettleTurns marks every unfinished turn that is not the newest of its pane as

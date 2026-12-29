@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // What reading one worktree may cost. More than that is counted, and said, but not read.

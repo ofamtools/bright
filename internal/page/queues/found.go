@@ -1,6 +1,6 @@
 package queues
 
-import "bright/internal/domain"
+import "ofam.dev/mabuchii/internal/domain"
 
 // Found is what the shell read for the page, in the background. Stamp changes when something in
 // it did, so the page reads nothing again while it is the same.

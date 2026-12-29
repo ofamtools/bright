@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"bright/internal/proto/sample"
+	"ofam.dev/mabuchii/internal/proto/sample"
 )
 
 // option is one value a slot can take, with a note that helps to choose.

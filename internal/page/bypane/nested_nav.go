@@ -6,11 +6,11 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/panenav"
-	"bright/internal/page/panestage"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/panenav"
+	"ofam.dev/mabuchii/internal/page/panestage"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 const sideTabBar, tabOverview, tabLive, tabArtifacts = "tabbar", "overview", "live", "artifacts"

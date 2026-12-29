@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/buildinfo"
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // The daemon updates first and makes the entries, while an open window still runs its older

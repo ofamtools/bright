@@ -1,9 +1,9 @@
 package app
 
 import (
-	"bright/internal/app/formrules"
-	"bright/internal/page/form"
-	"bright/internal/page/form/ruleform"
+	"ofam.dev/mabuchii/internal/app/formrules"
+	"ofam.dev/mabuchii/internal/page/form"
+	"ofam.dev/mabuchii/internal/page/form/ruleform"
 )
 
 func (a *App) ruleField(field form.Field) (form.Field, bool) {

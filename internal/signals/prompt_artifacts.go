@@ -7,8 +7,8 @@ import (
 	"sort"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/review"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/review"
 )
 
 // ScanUserPrompt parses text submitted by the user (via agent hooks or Bright's

@@ -19,7 +19,7 @@ import (
 	"runtime"
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 const maxClipboardTextBytes = 4 << 20 // 4 MiB safety cap for reading text files into clipboard

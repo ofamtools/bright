@@ -5,7 +5,7 @@ import (
 	"context"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 	opu "ofam.dev/o-agentkit/providerusage"
 )
 

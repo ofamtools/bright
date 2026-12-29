@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"slices"
 
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // PickAsk asks for one place on the disk. Want is path, file or dir. Start is where the picker

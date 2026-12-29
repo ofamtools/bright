@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/catalog"
-	"bright/internal/cli"
-	"bright/internal/dispatch"
-	"bright/internal/keymap"
-	"bright/internal/mcp"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/cli"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/mcp"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 func TestDaemonAppSendRelay(t *testing.T) {

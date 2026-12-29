@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // System is all that the model is told. The texts come apart from it, as data.

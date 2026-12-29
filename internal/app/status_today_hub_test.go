@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/dispatch"
-	"bright/internal/domain"
-	"bright/internal/keymap"
-	"bright/internal/page"
-	"bright/internal/page/tasks"
-	"bright/internal/signals"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/tasks"
+	"ofam.dev/mabuchii/internal/signals"
 )
 
 func TestSeparateCollapsedExpandedAndLivePaneMinorModes(t *testing.T) {

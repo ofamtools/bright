@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/dispatch"
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func TestFileAndDirTrackOpenRevealAndCopyActions(t *testing.T) {

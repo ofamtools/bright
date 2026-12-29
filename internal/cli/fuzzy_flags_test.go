@@ -8,12 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/catalog"
-	"bright/internal/dispatch"
-	"bright/internal/domain"
-	"bright/internal/mcp"
-	"bright/internal/pipeline"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/mcp"
+	"ofam.dev/mabuchii/internal/pipeline"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // Contract for task-c4a5623e (AC-6): no CLI flag ever requires a raw ID or JSON.

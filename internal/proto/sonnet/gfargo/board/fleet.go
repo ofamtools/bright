@@ -5,10 +5,10 @@ import (
 	"strconv"
 	"time"
 
-	"bright/internal/keymap"
-	"bright/internal/proto"
-	"bright/internal/proto/kit"
-	"bright/internal/proto/sample"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/proto"
+	"ofam.dev/mabuchii/internal/proto/kit"
+	"ofam.dev/mabuchii/internal/proto/sample"
 )
 
 type agent struct {

@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"strings"
 
-	"bright/internal/coordination"
-	"bright/internal/domain"
-	"bright/internal/gitwork"
-	"bright/internal/pipeline"
-	"bright/internal/release"
+	"ofam.dev/mabuchii/internal/coordination"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/gitwork"
+	"ofam.dev/mabuchii/internal/pipeline"
+	"ofam.dev/mabuchii/internal/release"
 )
 
 // Releases is the book of the releases, for the daemon that looks after it.

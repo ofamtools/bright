@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // farBehind is from how many commits on the branch main here and origin/main count as far apart.

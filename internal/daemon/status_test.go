@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 func TestStatusCountsOnlyTheRunsThatTheEngineFollows(t *testing.T) {

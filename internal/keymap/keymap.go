@@ -8,8 +8,8 @@ import (
 	"strings"
 	"sync"
 
-	"bright/internal/catalog"
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // Binding maps a key sequence in a major or minor mode (optionally guarded by a `when`

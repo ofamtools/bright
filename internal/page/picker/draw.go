@@ -3,11 +3,11 @@ package picker
 import (
 	"fmt"
 
-	"bright/internal/page"
-	"bright/internal/page/notice"
-	"bright/internal/page/picker/crud"
-	"bright/internal/page/searchbox"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/notice"
+	"ofam.dev/mabuchii/internal/page/picker/crud"
+	"ofam.dev/mabuchii/internal/page/searchbox"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 )
 

@@ -4,10 +4,10 @@ import (
 	"context"
 	"slices"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/form"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/form"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 // editRecord edits the property that has the focus, or the whole record. In the editorial layout

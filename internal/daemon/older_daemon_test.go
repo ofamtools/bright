@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/buildinfo"
-	"bright/internal/mux"
+	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/mux"
 )
 
 // TestACallThatTheDaemonDoesNotKnow asks a daemon of the same version, and then an older one.

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // Scrolling goes from the newest exchange on into the older ones, stops at the end, and lays

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // Use the actual seeded records and the same linked steps the page and runner load.

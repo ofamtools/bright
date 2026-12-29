@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func TestArchiveBatchPreservesOrderAndSingleUndoRestoresAll(t *testing.T) {

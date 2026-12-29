@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/defs"
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/defs"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // Exported built-in setting and theme identifiers backed by builtin_records/*.json.

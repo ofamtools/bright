@@ -3,7 +3,7 @@ package view
 import (
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // Shaped binds a record with the view that its noun names for a shape, or with fallback

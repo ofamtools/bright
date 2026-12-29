@@ -14,13 +14,13 @@ import (
 
 	"github.com/mattn/go-runewidth"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/cycles"
-	"bright/internal/page/declarative"
-	"bright/internal/page/dotstrip"
-	"bright/internal/page/searchbox"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/cycles"
+	"ofam.dev/mabuchii/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/page/dotstrip"
+	"ofam.dev/mabuchii/internal/page/searchbox"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 	"ofam.dev/o-tui/value"
 )

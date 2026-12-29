@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	"bright/internal/defs/fieldval"
+	"ofam.dev/mabuchii/internal/defs/fieldval"
 )
 
 type (

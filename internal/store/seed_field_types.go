@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // seedFieldTypes gives the properties that were plain text the form field that says what they

@@ -15,13 +15,13 @@
 package gfargo
 
 import (
-	"bright/internal/proto"
-	"bright/internal/proto/fable/gfargo/fleet"
-	"bright/internal/proto/fable/gfargo/palette"
-	"bright/internal/proto/fable/gfargo/pullreq"
-	"bright/internal/proto/fable/gfargo/release"
-	"bright/internal/proto/fable/gfargo/runform"
-	"bright/internal/proto/fable/gfargo/tasklist"
+	"ofam.dev/mabuchii/internal/proto"
+	"ofam.dev/mabuchii/internal/proto/fable/gfargo/fleet"
+	"ofam.dev/mabuchii/internal/proto/fable/gfargo/palette"
+	"ofam.dev/mabuchii/internal/proto/fable/gfargo/pullreq"
+	"ofam.dev/mabuchii/internal/proto/fable/gfargo/release"
+	"ofam.dev/mabuchii/internal/proto/fable/gfargo/runform"
+	"ofam.dev/mabuchii/internal/proto/fable/gfargo/tasklist"
 )
 
 // Set returns the six components of the set.

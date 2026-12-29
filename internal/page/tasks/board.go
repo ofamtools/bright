@@ -3,8 +3,8 @@ package tasks
 import (
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // board holds the outliner cursor and inline editor shared by the Tasks page and modal.

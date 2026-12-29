@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // prepareCreateLocked fills automatic project colors (when omitted) under Store.mu

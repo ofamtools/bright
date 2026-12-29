@@ -1,6 +1,6 @@
 package page
 
-import "bright/internal/domain"
+import "ofam.dev/mabuchii/internal/domain"
 
 // OffLimits is the list of what must not be started on this machine, with what the loaded
 // records say about programs and models.

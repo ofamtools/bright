@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/queues/entrydiag"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/queues/entrydiag"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 // signOf is the mark of a step, and its colour.

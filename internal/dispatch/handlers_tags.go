@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func (d *Dispatcher) dispatchTagAction(ctx context.Context, actionID string, args map[string]any) (Result, error) {

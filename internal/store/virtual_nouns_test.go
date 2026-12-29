@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // fillSideTables writes one row into each of the twelve, each by its own action. It returns the

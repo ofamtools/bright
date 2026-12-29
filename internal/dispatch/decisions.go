@@ -6,7 +6,7 @@ import (
 	"maps"
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // dispatchDecisionAction runs the actions of the noun decision. Asking, answering and

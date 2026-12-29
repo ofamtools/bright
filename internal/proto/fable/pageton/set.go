@@ -3,13 +3,13 @@
 package pageton
 
 import (
-	"bright/internal/proto"
-	"bright/internal/proto/fable/pageton/browse"
-	"bright/internal/proto/fable/pageton/detail"
-	"bright/internal/proto/fable/pageton/entry"
-	"bright/internal/proto/fable/pageton/overview"
-	"bright/internal/proto/fable/pageton/palette"
-	"bright/internal/proto/fable/pageton/states"
+	"ofam.dev/mabuchii/internal/proto"
+	"ofam.dev/mabuchii/internal/proto/fable/pageton/browse"
+	"ofam.dev/mabuchii/internal/proto/fable/pageton/detail"
+	"ofam.dev/mabuchii/internal/proto/fable/pageton/entry"
+	"ofam.dev/mabuchii/internal/proto/fable/pageton/overview"
+	"ofam.dev/mabuchii/internal/proto/fable/pageton/palette"
+	"ofam.dev/mabuchii/internal/proto/fable/pageton/states"
 )
 
 // Set returns the six components, one per kind.

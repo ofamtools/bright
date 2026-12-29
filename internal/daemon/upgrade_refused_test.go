@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/mux"
+	"ofam.dev/mabuchii/internal/mux"
 )
 
 // Whatever is wrong with the new binary, the programs in the panes go on, and the owner reads

@@ -3,8 +3,8 @@ package result
 import (
 	"slices"
 
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // choice is the selected rows, and what the last action did to its rows.

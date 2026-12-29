@@ -1,8 +1,8 @@
 package talk
 
 import (
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // The commands that a page sends on to Fix, as names of page.Command.

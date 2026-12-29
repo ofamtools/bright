@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // policy is the user's choice of what to track.

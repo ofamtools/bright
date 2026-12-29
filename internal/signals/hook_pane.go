@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/turntext"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/turntext"
 )
 
 // typedLately is how long ago a prompt can have been typed that a tool takes in only now,

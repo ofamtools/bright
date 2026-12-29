@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/callerpane"
-	"bright/internal/dispatch/singleproj"
-	"bright/internal/domain"
-	"bright/internal/review"
+	"ofam.dev/mabuchii/internal/callerpane"
+	"ofam.dev/mabuchii/internal/dispatch/singleproj"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/review"
 )
 
 // ProjectContextItem is one hydrated saved context item or attached artifact

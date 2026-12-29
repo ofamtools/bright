@@ -3,9 +3,9 @@ package bypane
 import (
 	"slices"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/talk"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/talk"
 )
 
 // reveal chooses a pane, or the pane of a turn or a message with that exchange in front.

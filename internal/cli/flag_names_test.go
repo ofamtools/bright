@@ -3,7 +3,7 @@ package cli
 import (
 	"testing"
 
-	"bright/internal/catalog"
+	"ofam.dev/mabuchii/internal/catalog"
 )
 
 // The agent playbook writes flags as --task-id and --lane-id.

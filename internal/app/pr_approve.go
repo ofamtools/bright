@@ -1,7 +1,7 @@
 package app
 
 import (
-	"bright/internal/page/confirm"
+	"ofam.dev/mabuchii/internal/page/confirm"
 )
 
 // askPullApproval opens the question before an approval goes to GitHub. "Not now" is chosen

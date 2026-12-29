@@ -4,7 +4,7 @@ import (
 	"context"
 	"slices"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func gitNounProps() map[string][]map[string]any { return readBuiltinFile("git.json").Fields }

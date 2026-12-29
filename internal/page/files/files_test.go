@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/page"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 func setupTestTree(t *testing.T) string {

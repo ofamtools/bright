@@ -1,7 +1,7 @@
 package daemon
 
 import (
-	"bright/internal/watch"
+	"ofam.dev/mabuchii/internal/watch"
 	"bufio"
 	"context"
 	"encoding/base64"
@@ -17,18 +17,18 @@ import (
 	"sync/atomic"
 	"time"
 
-	"bright/internal/buildinfo"
-	"bright/internal/catalog"
-	"bright/internal/dispatch"
-	"bright/internal/domain"
-	"bright/internal/keymap"
-	"bright/internal/mux"
-	"bright/internal/pipeline"
-	"bright/internal/queue"
-	"bright/internal/scheduler"
-	"bright/internal/signals"
-	"bright/internal/store"
-	"bright/internal/web"
+	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/pipeline"
+	"ofam.dev/mabuchii/internal/queue"
+	"ofam.dev/mabuchii/internal/scheduler"
+	"ofam.dev/mabuchii/internal/signals"
+	"ofam.dev/mabuchii/internal/store"
+	"ofam.dev/mabuchii/internal/web"
 )
 
 // Server is the detached background multiplexer, pipeline, scheduler, and signal-capture host.

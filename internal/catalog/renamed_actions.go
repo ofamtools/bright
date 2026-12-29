@@ -3,7 +3,7 @@ package catalog
 import (
 	_ "embed"
 
-	"bright/internal/defs"
+	"ofam.dev/mabuchii/internal/defs"
 )
 
 // RenamedAction is an action that had another ID before. The old ID still calls it, and

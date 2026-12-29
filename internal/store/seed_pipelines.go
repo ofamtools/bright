@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"slices"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // pipelinesOfBright are the pipelines, steps and tags that come with Bright. They are only a

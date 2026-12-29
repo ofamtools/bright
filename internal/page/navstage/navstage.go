@@ -6,7 +6,7 @@ package navstage
 import (
 	"fmt"
 
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 )
 

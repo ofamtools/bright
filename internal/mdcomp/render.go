@@ -8,9 +8,9 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/mdcomp/parse"
-	"bright/internal/page/refpill"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/mdcomp/parse"
+	"ofam.dev/mabuchii/internal/page/refpill"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 type (

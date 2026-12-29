@@ -7,11 +7,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/keymap"
-	"bright/internal/mux"
-	"bright/internal/page"
-	"bright/internal/page/replay"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/replay"
 )
 
 func TestReplayPageEndToEndSetupStepAndChecklist(t *testing.T) {

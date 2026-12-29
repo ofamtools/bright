@@ -7,9 +7,9 @@ import (
 	"sort"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/render"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/render"
+	"ofam.dev/mabuchii/internal/store"
 	"ofam.dev/o-term/vt"
 )
 

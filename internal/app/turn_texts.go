@@ -7,11 +7,11 @@ import (
 	"sync"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/signals"
-	"bright/internal/store"
-	"bright/internal/turntext"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/signals"
+	"ofam.dev/mabuchii/internal/store"
+	"ofam.dev/mabuchii/internal/turntext"
 )
 
 // keepTurnTexts bounds the texts that the app holds in memory, in bytes.

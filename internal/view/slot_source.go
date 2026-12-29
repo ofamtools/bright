@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // samplesShown is how many records a view's page offers to try the view on.

@@ -7,12 +7,12 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/bypane/worklinks"
-	"bright/internal/page/refpill"
-	"bright/internal/page/talk"
-	"bright/internal/view"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/bypane/worklinks"
+	"ofam.dev/mabuchii/internal/page/refpill"
+	"ofam.dev/mabuchii/internal/page/talk"
+	"ofam.dev/mabuchii/internal/view"
 	"ofam.dev/o-term/vt"
 )
 

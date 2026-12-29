@@ -9,9 +9,9 @@ import (
 	"sort"
 	"strings"
 
-	"bright/internal/dispatch/singleproj"
-	"bright/internal/domain"
-	"bright/internal/review"
+	"ofam.dev/mabuchii/internal/dispatch/singleproj"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/review"
 )
 
 const (

@@ -3,7 +3,7 @@ package daemon
 import (
 	"time"
 
-	"bright/internal/queue"
+	"ofam.dev/mabuchii/internal/queue"
 )
 
 // startQueues begins to watch the queues. The daemon calls it when it can answer.

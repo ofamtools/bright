@@ -8,12 +8,12 @@ import (
 	"strconv"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/declarative"
-	"bright/internal/page/form/fieldrule"
-	"bright/internal/page/notice"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/page/form/fieldrule"
+	"ofam.dev/mabuchii/internal/page/notice"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-edit/textedit"
 )
 

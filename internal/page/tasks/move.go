@@ -3,8 +3,8 @@ package tasks
 import (
 	"cmp"
 
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // Move dispatches a task reorder/move catalog action with visible-sibling context.

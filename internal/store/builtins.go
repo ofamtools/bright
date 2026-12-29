@@ -6,8 +6,8 @@ import (
 	"slices"
 	"sync"
 
-	"bright/internal/catalog"
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // Builtins is what comes with this build: the records of a new, empty database, and the

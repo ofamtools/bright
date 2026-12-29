@@ -9,9 +9,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"bright/internal/buildinfo"
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 	"ofam.dev/o-agentkit/harnesses"
 	"ofam.dev/o-hostkit/shortcuts"
 )

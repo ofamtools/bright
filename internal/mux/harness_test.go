@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func TestAProgramWithANameOfItsOwnGetsItsPrompt(t *testing.T) {

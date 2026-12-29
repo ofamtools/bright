@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/defs"
+	"ofam.dev/mabuchii/internal/defs"
 )
 
 func TestDefinitionsParity(t *testing.T) {

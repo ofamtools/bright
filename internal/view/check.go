@@ -10,8 +10,8 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/view/nearest"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/view/nearest"
 )
 
 // Library is what a layout is checked against.

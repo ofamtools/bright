@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/catalog"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // An agent orders the pages by name, and gets an answer it can use when a name is wrong.

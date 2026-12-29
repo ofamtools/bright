@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/keymap"
-	"bright/internal/page/files"
-	"bright/internal/page/form"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/page/files"
+	"ofam.dev/mabuchii/internal/page/form"
 )
 
 func TestFilesPageOpensAndCyclesPrototypesPreservingState(t *testing.T) {

@@ -4,10 +4,10 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/sidetabs"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/sidetabs"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 type focusNavStubPage struct{}

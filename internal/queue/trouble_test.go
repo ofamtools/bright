@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // TestWhatNobodyHandedInIsNotReady: the yes was for one commit, and the branch has another one.

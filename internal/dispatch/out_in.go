@@ -7,10 +7,10 @@ import (
 	"slices"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/releasebook"
-	"bright/internal/pipeline"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/releasebook"
+	"ofam.dev/mabuchii/internal/pipeline"
 )
 
 // StepResults are the steps of a run as pages show them. ticking is true while one of them runs.

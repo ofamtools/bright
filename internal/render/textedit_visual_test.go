@@ -3,8 +3,8 @@ package render_test
 import (
 	"testing"
 
-	"bright/internal/keymap"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-edit/textedit"
 	"pgregory.net/rapid"
 )

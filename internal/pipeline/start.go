@@ -9,9 +9,9 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/callerpane"
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/callerpane"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // ErrLeftBehind says that a restart cut a run off and that nothing goes on with it.

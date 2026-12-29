@@ -5,8 +5,8 @@ import (
 	"strings"
 	"unicode"
 
-	"bright/internal/proto/kit"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/proto/kit"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 )
 

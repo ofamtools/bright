@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/gittrack"
+	"ofam.dev/mabuchii/internal/gittrack"
 )
 
 const folderWait = 2 * time.Minute // for another one that makes or removes the same folder

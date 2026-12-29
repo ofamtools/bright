@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/store"
-	"bright/internal/store/projectnorm"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
+	"ofam.dev/mabuchii/internal/store/projectnorm"
 )
 
 func TestPickWinnerPriorityOrder(t *testing.T) {

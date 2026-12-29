@@ -6,10 +6,10 @@ import (
 	"slices"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/dispatched"
-	"bright/internal/page/releasebook"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/dispatched"
+	"ofam.dev/mabuchii/internal/page/releasebook"
 )
 
 // bundle is what several runs worked for, with these runs. They are one row of the list.

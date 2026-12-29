@@ -1,8 +1,8 @@
 package checklists
 
 import (
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // Fold collapses or expands a checklist item's subtree (toggle, collapse, expand, collapse_all, expand_all).

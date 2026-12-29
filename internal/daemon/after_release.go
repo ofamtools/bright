@@ -6,10 +6,10 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/buildinfo"
-	"bright/internal/domain"
-	"bright/internal/pipeline"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/pipeline"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // An update that comes while a release runs does not cut it off. It is a run of the pipeline that

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func TestSeedNewUISettings(t *testing.T) {

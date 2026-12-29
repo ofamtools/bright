@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // Rows is how many rows a line has: two, with the names above the dots, or one when there are too

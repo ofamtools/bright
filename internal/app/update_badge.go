@@ -6,10 +6,10 @@ import (
 	"sync"
 	"time"
 
-	"bright/internal/buildinfo"
-	"bright/internal/daemon"
-	"bright/internal/domain"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/daemon"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 )
 

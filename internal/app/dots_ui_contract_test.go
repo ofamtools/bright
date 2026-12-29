@@ -13,16 +13,16 @@ import (
 
 	"github.com/mattn/go-runewidth"
 
-	"bright/internal/catalog"
-	"bright/internal/dispatch"
-	"bright/internal/domain"
-	"bright/internal/mux"
-	uipage "bright/internal/page"
-	"bright/internal/page/agents"
-	"bright/internal/page/tasks"
-	"bright/internal/pipeline"
-	"bright/internal/render"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/mux"
+	uipage "ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/agents"
+	"ofam.dev/mabuchii/internal/page/tasks"
+	"ofam.dev/mabuchii/internal/pipeline"
+	"ofam.dev/mabuchii/internal/render"
+	"ofam.dev/mabuchii/internal/store"
 	"ofam.dev/o-term/vt"
 )
 

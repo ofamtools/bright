@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 
-	"bright/internal/catalog"
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // Change is one saved change of a record that was not taken back.

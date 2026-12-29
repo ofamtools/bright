@@ -3,7 +3,7 @@ package dispatch
 import (
 	"context"
 
-	"bright/internal/dailysessions/nightly"
+	"ofam.dev/mabuchii/internal/dailysessions/nightly"
 )
 
 func (d *Dispatcher) dispatchDailySessions(ctx context.Context, actionID string, args map[string]any) (Result, error) {

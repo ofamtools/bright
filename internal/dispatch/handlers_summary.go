@@ -9,9 +9,9 @@ import (
 	"syscall"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/store"
-	"bright/internal/workers"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
+	"ofam.dev/mabuchii/internal/workers"
 )
 
 func listKind(ctx context.Context, st *store.Store, kind string) []domain.Record {

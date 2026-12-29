@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // LatestReport returns the most recently updated summary_report for sourceKind="pane" and paneID.

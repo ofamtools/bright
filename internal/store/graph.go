@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // ConnectedNode represents one record connected to a root record through a typed relation edge.

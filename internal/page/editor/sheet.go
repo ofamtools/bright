@@ -8,9 +8,9 @@ import (
 
 	"github.com/mattn/go-runewidth"
 
-	"bright/internal/page"
-	"bright/internal/page/grid"
-	"bright/internal/page/list"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/grid"
+	"ofam.dev/mabuchii/internal/page/list"
 	"ofam.dev/o-edit/structdoc"
 )
 

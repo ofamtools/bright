@@ -4,9 +4,9 @@ import (
 	"strconv"
 	"time"
 
-	"bright/internal/keymap"
-	"bright/internal/proto"
-	"bright/internal/proto/kit"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/proto"
+	"ofam.dev/mabuchii/internal/proto/kit"
 )
 
 // Screen is a view that also says when it is taking text. While it does, every

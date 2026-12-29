@@ -3,8 +3,8 @@ package feed
 import (
 	"slices"
 
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // reveal puts the cursor on the card of a pane, or on one turn of it. It leaves the views

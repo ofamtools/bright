@@ -5,7 +5,7 @@ package monitor
 import (
 	"strconv"
 
-	"bright/internal/proto/fable/hyper/look"
+	"ofam.dev/mabuchii/internal/proto/fable/hyper/look"
 )
 
 const (

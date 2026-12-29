@@ -11,10 +11,10 @@ import (
 	"regexp"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/pipeline"
-	"bright/internal/store"
-	"bright/internal/store/pipesync"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/pipeline"
+	"ofam.dev/mabuchii/internal/store"
+	"ofam.dev/mabuchii/internal/store/pipesync"
 )
 
 func (d *Dispatcher) readPipelineFile(ctx context.Context, actionID string, args map[string]any) (Result, error) {

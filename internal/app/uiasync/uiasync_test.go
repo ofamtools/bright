@@ -9,8 +9,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/mux"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/mux"
 )
 
 // remote is a daemon with one pane. Its lines say of which epoch they are, and how many were asked.

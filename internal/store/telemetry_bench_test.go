@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // These benchmarks compare the telemetry tables with the same rows as records. Row counts and

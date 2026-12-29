@@ -8,12 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/catalog"
-	"bright/internal/cli"
-	"bright/internal/dispatch"
-	"bright/internal/domain"
-	"bright/internal/mcp"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/cli"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/mcp"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // Contract for task-9134db53 (AC-1, AC-3, AC-4, AC-7, AC-10). Locked in step 2: do not edit.

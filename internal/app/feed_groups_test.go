@@ -10,14 +10,14 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/dispatch"
-	"bright/internal/domain"
-	"bright/internal/mux"
-	"bright/internal/page"
-	"bright/internal/page/feed"
-	"bright/internal/pipeline"
-	"bright/internal/render"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/feed"
+	"ofam.dev/mabuchii/internal/pipeline"
+	"ofam.dev/mabuchii/internal/render"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // countingMux counts what a frame asks of the panes. missed are the Gets for panes that are

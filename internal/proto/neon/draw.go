@@ -3,8 +3,8 @@ package neon
 import (
 	"strings"
 
-	"bright/internal/proto"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/proto"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-edit/textedit"
 	"ofam.dev/o-term/vt"
 

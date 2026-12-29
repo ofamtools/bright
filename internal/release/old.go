@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/buildinfo"
-	"bright/internal/domain"
-	"bright/internal/gitwork"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/gitwork"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 var isVersion = regexp.MustCompile(`^\D{0,20}\d+\.\d+\.\d+$`)

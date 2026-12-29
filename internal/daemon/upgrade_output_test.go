@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/mux"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // While the old daemon waits for a slow request, panes go on printing and the owner goes on

@@ -3,8 +3,8 @@ package store
 import (
 	"context"
 
-	"bright/internal/actionhistory"
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/actionhistory"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func (s *Store) RecordActionHistory(ctx context.Context, entry domain.ActionHistoryEntry) error {

@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // Two of the side tables are few rows that are rarely written, so their rows are records:

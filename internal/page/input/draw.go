@@ -3,9 +3,9 @@ package input
 import (
 	"fmt"
 
-	"bright/internal/page"
-	"bright/internal/page/composer"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/composer"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-edit/textedit"
 	"ofam.dev/o-term/vt"
 )

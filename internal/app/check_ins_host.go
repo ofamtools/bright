@@ -1,6 +1,6 @@
 package app
 
-import "bright/internal/domain"
+import "ofam.dev/mabuchii/internal/domain"
 
 // recentCheckIns is how far back a run on the screen can look.
 const recentCheckIns = 500

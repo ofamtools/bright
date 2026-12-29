@@ -5,9 +5,9 @@ import (
 	"slices"
 	"time"
 
-	"bright/internal/coordination"
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/coordination"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 const (

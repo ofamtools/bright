@@ -3,8 +3,8 @@ package checkouts
 import (
 	"slices"
 
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // Both pages read their lines in the background. A record that enter went to stays wanted until its

@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func hasProjectEdge(t *testing.T, ctx context.Context, ext *Extractor, ref domain.Ref, projectID string) bool {

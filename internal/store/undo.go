@@ -8,7 +8,7 @@ import (
 	"slices"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // Undo walks cleanly backward through the event ledger (multi-step, zero ping-pong).

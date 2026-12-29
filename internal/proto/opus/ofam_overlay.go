@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/keymap"
-	"bright/internal/proto"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/proto"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 // anything is the dot menu in full: every change to one record in one flat,

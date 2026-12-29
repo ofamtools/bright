@@ -7,9 +7,9 @@ import (
 	"slices"
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 // world has pipelines p0 and p1. Only p0 has runs, and each has the same steps.

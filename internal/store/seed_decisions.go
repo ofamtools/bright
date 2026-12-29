@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func decisionNoun() domain.NounSchema { return nounInFiles("decision") }

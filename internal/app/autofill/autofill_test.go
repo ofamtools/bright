@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/page/notice"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/notice"
 )
 
 func TestComputeAppliesAllActiveFiltersAndOptOut(t *testing.T) {

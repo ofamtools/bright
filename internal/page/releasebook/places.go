@@ -4,7 +4,7 @@ import (
 	"cmp"
 	"slices"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // work is one branch as it was handed in: its entry as it stands now, those that it was handed in

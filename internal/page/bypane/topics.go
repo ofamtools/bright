@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"slices"
 
-	"bright/internal/page"
-	"bright/internal/page/talk"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/talk"
 
 	"github.com/mattn/go-runewidth"
 )

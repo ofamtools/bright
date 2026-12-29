@@ -1,11 +1,11 @@
 package bypane
 
 import (
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/declarative"
-	"bright/internal/page/talk"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/page/talk"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 // sight is all that the right side is made of, besides the time. While it is the same, what was worked out

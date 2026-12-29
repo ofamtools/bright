@@ -7,10 +7,10 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/buildinfo"
-	"bright/internal/domain"
-	"bright/internal/keymap"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // savedKeys is what this window knows of the daemon that saved the keys. Only the loop of the

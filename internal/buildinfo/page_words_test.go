@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // The owner can move the pages, so a new note names a page and not its number.

@@ -8,7 +8,7 @@
     "xdg-open": "Linux opens a file or a page"
   },
   "functions": {
-    "cmd/bright/main.go run": "Bright's own program, after an update",
+    "internal/entry/entry.go run": "Bright's own program, after an update",
     "internal/app/clipboard.go readGenericClipboard": "one of the clipboard tools that stand in the function",
     "internal/app/clipboard.go readMacOSImage": "pngpaste, found on the PATH",
     "internal/buildinfo/coming.go InstalledChanges": "Bright's own program, asked for its changes",

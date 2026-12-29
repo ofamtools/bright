@@ -8,8 +8,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // BlockedRest is how long a helper waits before it looks again whether its model is still off

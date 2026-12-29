@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/keymap"
-	"bright/internal/page/data"
-	"bright/internal/page/feed"
-	"bright/internal/page/reply"
-	"bright/internal/page/tasks"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/page/data"
+	"ofam.dev/mabuchii/internal/page/feed"
+	"ofam.dev/mabuchii/internal/page/reply"
+	"ofam.dev/mabuchii/internal/page/tasks"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // newReplyRig has one task with eight threads, each in its own live pane, newest last.

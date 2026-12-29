@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // PaneIDSource makes IDs for new panes, such as (*store.Store).NewPaneID.

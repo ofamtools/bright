@@ -5,13 +5,13 @@ import (
 	"maps"
 	"strings"
 
-	"bright/internal/app/visualpick"
-	"bright/internal/page"
-	"bright/internal/page/form"
-	"bright/internal/page/input"
-	"bright/internal/page/picker"
-	"bright/internal/page/picker/flow"
-	"bright/internal/pickerhub"
+	"ofam.dev/mabuchii/internal/app/visualpick"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/form"
+	"ofam.dev/mabuchii/internal/page/input"
+	"ofam.dev/mabuchii/internal/page/picker"
+	"ofam.dev/mabuchii/internal/page/picker/flow"
+	"ofam.dev/mabuchii/internal/pickerhub"
 )
 
 // A dialog is a modal that is made each time it opens. Unlike the other hosted modals it

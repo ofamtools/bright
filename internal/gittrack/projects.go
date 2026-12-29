@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // projectsOf are the IDs of the projects a record is linked to.

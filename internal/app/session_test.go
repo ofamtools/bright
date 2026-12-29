@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/keymap"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/o-tui/value"
 )
 

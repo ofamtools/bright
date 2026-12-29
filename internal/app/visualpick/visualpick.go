@@ -5,14 +5,14 @@ package visualpick
 import (
 	"fmt"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/colorpick"
-	"bright/internal/page/form"
-	"bright/internal/page/form/visual"
-	"bright/internal/page/glyphs"
-	"bright/internal/page/picker"
-	"bright/internal/page/themepick"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/colorpick"
+	"ofam.dev/mabuchii/internal/page/form"
+	"ofam.dev/mabuchii/internal/page/form/visual"
+	"ofam.dev/mabuchii/internal/page/glyphs"
+	"ofam.dev/mabuchii/internal/page/picker"
+	"ofam.dev/mabuchii/internal/page/themepick"
 )
 
 // Setting is the opt-out boolean setting ID for visual field pickers.

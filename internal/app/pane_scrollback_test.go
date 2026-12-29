@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/keymap"
-	"bright/internal/mux"
-	"bright/internal/page/agents"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/page/agents"
 )
 
 func TestDetachedPaneScrollbackWithPgUpPgDnAndCtrlBFUD(t *testing.T) {

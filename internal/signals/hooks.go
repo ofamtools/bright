@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // IngestHook persists structured agent hook data into the store with high-signal

@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"strings"
 
-	"bright/internal/dispatch/stopidle"
-	"bright/internal/domain"
-	"bright/internal/mux"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/dispatch/stopidle"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // Run executes a cleanup catalog action through the unified dispatcher entry point.

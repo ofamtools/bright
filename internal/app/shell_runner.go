@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"strings"
 
-	"bright/internal/dispatch"
-	"bright/internal/domain"
-	"bright/internal/page/agents"
-	"bright/internal/page/form"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/agents"
+	"ofam.dev/mabuchii/internal/page/form"
 )
 
 func (a *App) shellRunnerContext() (paneID, taskID, projectID, cwd, cwdSource string) {

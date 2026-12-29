@@ -3,7 +3,7 @@ package store
 import (
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // What was saved before there were decisions is put right once: the owner's questions get

@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // draftAway is how long the user has to be out of the app before a draft of theirs is moved

@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // value is any data as JSON has it, with the fields of an object in their own order.

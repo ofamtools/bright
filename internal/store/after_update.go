@@ -1,6 +1,6 @@
 package store
 
-import "bright/internal/domain"
+import "ofam.dev/mabuchii/internal/domain"
 
 func updateSettings() map[string]map[string]any {
 	return map[string]map[string]any{

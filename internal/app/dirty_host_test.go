@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/gittrack"
-	"bright/internal/page/filelist"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/gittrack"
+	"ofam.dev/mabuchii/internal/page/filelist"
 )
 
 // newDirty is a repo with three dirty files, and nobody at work.

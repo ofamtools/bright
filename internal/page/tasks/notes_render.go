@@ -1,10 +1,10 @@
 package tasks
 
 import (
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/tasks/thoughts"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/tasks/thoughts"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 )
 

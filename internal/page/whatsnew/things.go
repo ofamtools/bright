@@ -6,10 +6,10 @@ import (
 	"strconv"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/keybind"
-	"bright/internal/page/value"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/keybind"
+	"ofam.dev/mabuchii/internal/page/value"
 )
 
 // ownText is the choice of a picker that asks for a text instead.

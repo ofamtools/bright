@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/keymap"
-	"bright/internal/page/data"
-	"bright/internal/page/tasks"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/page/data"
+	"ofam.dev/mabuchii/internal/page/tasks"
 )
 
 func renderApp(a *App) {

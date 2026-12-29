@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // historyRunSchema is where an older Bright remembered when old steps were counted or removed, and

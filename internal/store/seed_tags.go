@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // seedTagPrograms gives the first tags something to do, once. A tag that is there already keeps

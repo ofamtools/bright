@@ -2,10 +2,10 @@
 package fable
 
 import (
-	"bright/internal/proto"
-	"bright/internal/proto/fable/gfargo"
-	"bright/internal/proto/fable/hyper"
-	"bright/internal/proto/fable/pageton"
+	"ofam.dev/mabuchii/internal/proto"
+	"ofam.dev/mabuchii/internal/proto/fable/gfargo"
+	"ofam.dev/mabuchii/internal/proto/fable/hyper"
+	"ofam.dev/mabuchii/internal/proto/fable/pageton"
 )
 
 func set(skill, label, title, thesis string, build ...func() proto.Component) proto.Set {

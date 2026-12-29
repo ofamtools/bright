@@ -4,10 +4,10 @@ import (
 	"strconv"
 	"time"
 
-	"bright/internal/keymap"
-	"bright/internal/proto"
-	"bright/internal/proto/fable/pageton/ui"
-	"bright/internal/proto/kit"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/proto"
+	"ofam.dev/mabuchii/internal/proto/fable/pageton/ui"
+	"ofam.dev/mabuchii/internal/proto/kit"
 )
 
 var tabs = []string{"Summary", "Checks", "Files"}

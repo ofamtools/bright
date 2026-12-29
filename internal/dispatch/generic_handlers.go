@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // boolPropSpec defines a declarative boolean property toggle or set action routed through rules.

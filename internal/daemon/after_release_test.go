@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/buildinfo"
-	"bright/internal/domain"
-	"bright/internal/pipeline"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/pipeline"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // atRelease is a daemon with a release at work, the run out-1, and its client. The pipeline renew

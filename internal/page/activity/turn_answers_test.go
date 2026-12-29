@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func (f fakeSnap) Epoch() int64                     { return int64(len(f.records)) }

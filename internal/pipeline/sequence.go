@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // DefaultMaxCallDepth bounds nested composed-verb and pipeline invocation depth

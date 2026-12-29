@@ -10,8 +10,8 @@ import (
 	"sync"
 	"testing"
 
-	"bright/internal/catalog"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 func filesDispatcher(t *testing.T) *Dispatcher {

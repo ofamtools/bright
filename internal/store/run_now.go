@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // RunNow is a run, or the one that goes on from it after a restart. An agent that outlived the

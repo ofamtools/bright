@@ -3,7 +3,7 @@ package keymap
 import (
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 
 	okeymap "ofam.dev/o-tui/keymap"
 )

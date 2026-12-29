@@ -14,8 +14,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"bright/internal/mux"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/store"
 	"ofam.dev/o-term/vt"
 )
 

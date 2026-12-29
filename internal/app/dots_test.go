@@ -3,7 +3,7 @@ package app
 import (
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func TestDotStripLoading(t *testing.T) {

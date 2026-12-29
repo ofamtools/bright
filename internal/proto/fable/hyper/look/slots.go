@@ -4,7 +4,7 @@
 package look
 
 import (
-	"bright/internal/proto/kit"
+	"ofam.dev/mabuchii/internal/proto/kit"
 	"ofam.dev/o-term/vt"
 )
 

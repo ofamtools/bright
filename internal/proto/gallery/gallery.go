@@ -4,12 +4,12 @@ package gallery
 import (
 	"slices"
 
-	"bright/internal/proto"
-	"bright/internal/proto/astra"
-	"bright/internal/proto/fable"
-	"bright/internal/proto/neon"
-	"bright/internal/proto/opus"
-	"bright/internal/proto/sonnet"
+	"ofam.dev/mabuchii/internal/proto"
+	"ofam.dev/mabuchii/internal/proto/astra"
+	"ofam.dev/mabuchii/internal/proto/fable"
+	"ofam.dev/mabuchii/internal/proto/neon"
+	"ofam.dev/mabuchii/internal/proto/opus"
+	"ofam.dev/mabuchii/internal/proto/sonnet"
 )
 
 // All returns the Work pages section, then every set in model tab order.

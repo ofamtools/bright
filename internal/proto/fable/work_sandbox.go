@@ -1,7 +1,7 @@
 package fable
 
 import (
-	"bright/internal/keymap"
+	"ofam.dev/mabuchii/internal/keymap"
 )
 
 // The sandbox of a review entry: a small Tasks list in the lanes layout that takes the

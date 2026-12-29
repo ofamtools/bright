@@ -3,8 +3,8 @@ package app
 import (
 	"errors"
 
-	"bright/internal/dispatch"
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // toggleReplies opens or closes the earlier replies of a turn, in every place that shows it.

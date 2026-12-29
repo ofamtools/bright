@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/transcript/faketalk"
-	"bright/internal/turntext"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/transcript/faketalk"
+	"ofam.dev/mabuchii/internal/turntext"
 )
 
 // claudeTalk is a pane with Claude: its hooks, and the file that it writes.

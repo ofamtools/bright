@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"bright/internal/page"
-	"bright/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/o-tui/value"
 )
 

@@ -3,8 +3,8 @@ package domain_test
 import (
 	"testing"
 
-	"bright/internal/catalog"
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func TestActionInputsClassificationAndMissing(t *testing.T) {

@@ -12,11 +12,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/keymap"
-	"bright/internal/mux"
-	"bright/internal/pipeline"
-	"bright/internal/signals"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/pipeline"
+	"ofam.dev/mabuchii/internal/signals"
 	"ofam.dev/o-hostkit/rpcpipe"
 	"ofam.dev/o-term/vt"
 )

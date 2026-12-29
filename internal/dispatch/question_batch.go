@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/turns"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/turns"
 )
 
 func (d *Dispatcher) dispatchQuestionBatchAction(ctx context.Context, actionID string, args map[string]any) (Result, bool, error) {

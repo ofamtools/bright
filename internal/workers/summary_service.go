@@ -13,11 +13,11 @@ import (
 	"sync"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/store"
-	"bright/internal/turns"
-	"bright/internal/turntext"
-	"bright/internal/workers/panesum"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
+	"ofam.dev/mabuchii/internal/turns"
+	"ofam.dev/mabuchii/internal/turntext"
+	"ofam.dev/mabuchii/internal/workers/panesum"
 )
 
 const defaultSummaryTimeout = 45 * time.Second

@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strconv"
 
-	"bright/internal/domain"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 // Width is the place of the width in what a window keeps. The three before it are the state of

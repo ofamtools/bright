@@ -9,10 +9,10 @@ import (
 	"slices"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/gitwork"
-	"bright/internal/pipeline"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/gitwork"
+	"ofam.dev/mabuchii/internal/pipeline"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 const (

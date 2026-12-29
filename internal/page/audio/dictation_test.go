@@ -3,8 +3,8 @@ package audio
 import (
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 func TestDictationKeepsTheTextAndRouteThePersonChose(t *testing.T) {

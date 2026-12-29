@@ -11,10 +11,10 @@ import (
 	"strconv"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/composer"
-	"bright/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/composer"
+	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/o-tui/presenter"
 )
 

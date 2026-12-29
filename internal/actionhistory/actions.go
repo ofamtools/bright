@@ -12,9 +12,9 @@ import (
 	"time"
 	"unicode"
 
-	"bright/internal/catalog"
-	"bright/internal/domain"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 // EntryView is the JSON projection returned by history.list.

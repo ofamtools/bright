@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 func TestMarkdownDrawsOSC8Hyperlinks(t *testing.T) {

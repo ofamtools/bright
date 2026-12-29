@@ -3,7 +3,7 @@ package page
 import (
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // InSight is for a page that can say which of its records are on the screen now, so that the

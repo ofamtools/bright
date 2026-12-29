@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/catalog"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 func TestVideoTranscribeAndExtractFramesFailHonestlyWithoutMutatingRecord(t *testing.T) {

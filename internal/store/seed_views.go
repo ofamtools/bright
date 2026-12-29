@@ -5,8 +5,8 @@ import (
 	"errors"
 	"maps"
 
-	"bright/internal/catalog"
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // seedViews installs the built-in views. A copy that still holds what an older version

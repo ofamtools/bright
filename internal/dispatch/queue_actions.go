@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/queue"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/queue"
 )
 
 // dispatchQueue gathers entries and starts a pipeline with them.

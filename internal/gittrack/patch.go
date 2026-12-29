@@ -1,6 +1,6 @@
 package gittrack
 
-import "bright/internal/domain"
+import "ofam.dev/mabuchii/internal/domain"
 
 // PatchDiff reads the changes of one file from a patch that somebody else made, such as the one
 // GitHub gives for a file of a pull request: only the parts that start with @@, no head. The

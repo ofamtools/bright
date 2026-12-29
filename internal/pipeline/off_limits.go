@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // allowedLook is how often a step that waits looks whether its program is allowed again.

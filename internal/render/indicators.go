@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/o-term/vt"
 )
 

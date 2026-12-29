@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"bright/internal/catalog"
-	"bright/internal/defs"
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/defs"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func TestDefinitionsParity(t *testing.T) {

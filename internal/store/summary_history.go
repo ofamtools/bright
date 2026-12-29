@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // byHandWithin is the most time between a summary that somebody asked for and the note of it.

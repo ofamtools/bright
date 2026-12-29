@@ -20,7 +20,7 @@ func (l *lab) moveOn() string {
 func (l *lab) newFolder() (b Begin, at string) {
 	l.Helper()
 	folder := filepath.Join(l.dir, "new")
-	b, err := In(l.repo, "").NewFolder(l.Context(), folder, "bright/new")
+	b, err := In(l.repo, "").NewFolder(l.Context(), folder, "ofam.dev/mabuchii/new")
 	l.must(err)
 	at = l.git(folder, "rev-parse", "HEAD")
 	if b.Commit != at {

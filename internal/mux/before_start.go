@@ -3,7 +3,7 @@ package mux
 import (
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // BeforeStart hears of a program right before it starts in a folder, with the environment that

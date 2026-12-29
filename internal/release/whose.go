@@ -4,7 +4,7 @@ import (
 	"cmp"
 	"context"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // whose finds what a part is for, where the part does not say it: over the links that its other records

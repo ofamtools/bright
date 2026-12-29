@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"bright/internal/proto/sample"
+	"ofam.dev/mabuchii/internal/proto/sample"
 )
 
 // check is one CI check of a pull request.

@@ -3,7 +3,7 @@ package dispatch_test
 import (
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // With collecting from the screen off, what is asked through an action is saved as before.

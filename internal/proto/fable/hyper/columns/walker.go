@@ -5,10 +5,10 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/keymap"
-	"bright/internal/proto"
-	"bright/internal/proto/fable/hyper/look"
-	"bright/internal/proto/kit"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/proto"
+	"ofam.dev/mabuchii/internal/proto/fable/hyper/look"
+	"ofam.dev/mabuchii/internal/proto/kit"
 )
 
 // walker is a position in the tree: the open columns from the root down, and

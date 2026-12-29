@@ -9,8 +9,8 @@ import (
 	"sort"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // EdgeScopeIncludes is the canonical directed relation from a `scope` record to each bound entity.

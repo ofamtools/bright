@@ -5,11 +5,11 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/keymap"
-	"bright/internal/page/picker"
-	"bright/internal/render"
-	"bright/internal/signals"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/page/picker"
+	"ofam.dev/mabuchii/internal/render"
+	"ofam.dev/mabuchii/internal/signals"
 )
 
 func TestModalDefault60PctAndConfigurableSettings(t *testing.T) {

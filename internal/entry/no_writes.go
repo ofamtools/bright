@@ -1,10 +1,10 @@
-package main
+package entry
 
 import (
 	"slices"
 	"strings"
 
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // opener is how a command opens the database. Help needs none, and a command that only says

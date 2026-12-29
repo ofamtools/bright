@@ -7,12 +7,12 @@ import (
 
 	"github.com/mattn/go-runewidth"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/queues"
-	"bright/internal/page/refpill"
-	"bright/internal/render"
-	"bright/internal/view"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/queues"
+	"ofam.dev/mabuchii/internal/page/refpill"
+	"ofam.dev/mabuchii/internal/render"
+	"ofam.dev/mabuchii/internal/view"
 )
 
 type actionKind int

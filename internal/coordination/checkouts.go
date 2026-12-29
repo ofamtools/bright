@@ -6,8 +6,8 @@ import (
 	"slices"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/gittrack"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/gittrack"
 )
 
 // Checkouts are all repos with their worktrees, the busiest repo first. It uses the same rules as

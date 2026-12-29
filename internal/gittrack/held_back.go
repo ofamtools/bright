@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // HeldBack is how far the main folder of a repo is behind, and what keeps it there.

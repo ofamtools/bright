@@ -1,6 +1,6 @@
 package domain
 
-import "bright/internal/dedup"
+import "ofam.dev/mabuchii/internal/dedup"
 
 type IgnoreMatcher = dedup.IgnoreMatcher
 

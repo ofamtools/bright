@@ -3,7 +3,7 @@ package store
 import (
 	"context"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 const checkInSchema = `

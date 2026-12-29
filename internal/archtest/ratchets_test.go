@@ -17,7 +17,7 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 const (

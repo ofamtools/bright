@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/actionhistory"
-	"bright/internal/domain"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/actionhistory"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 // Record writes a highlighted marker entry capturing the active context and the

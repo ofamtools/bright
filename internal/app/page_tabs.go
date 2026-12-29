@@ -7,7 +7,7 @@ import (
 	"slices"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 const pageTabName = 12 // longest name of a page in its own tab

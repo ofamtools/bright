@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // contract is all that the cache offers, no more and no less.

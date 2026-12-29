@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/coordination"
-	"bright/internal/domain"
-	"bright/internal/gittrack"
+	"ofam.dev/mabuchii/internal/coordination"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/gittrack"
 )
 
 // dispatchChangedFile answers with lists of changed files and with the diff of one. It only reads.

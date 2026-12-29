@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/gittrack"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/gittrack"
 	"ofam.dev/o-agentkit/transcript"
 )
 

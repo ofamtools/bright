@@ -2,11 +2,11 @@
 package gfargo
 
 import (
-	"bright/internal/proto"
-	"bright/internal/proto/sonnet/gfargo/act"
-	"bright/internal/proto/sonnet/gfargo/board"
-	"bright/internal/proto/sonnet/gfargo/browse"
-	"bright/internal/proto/sonnet/gfargo/live"
+	"ofam.dev/mabuchii/internal/proto"
+	"ofam.dev/mabuchii/internal/proto/sonnet/gfargo/act"
+	"ofam.dev/mabuchii/internal/proto/sonnet/gfargo/board"
+	"ofam.dev/mabuchii/internal/proto/sonnet/gfargo/browse"
+	"ofam.dev/mabuchii/internal/proto/sonnet/gfargo/live"
 )
 
 // Set returns the six components.

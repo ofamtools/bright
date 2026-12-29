@@ -11,14 +11,14 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/coordination"
-	"bright/internal/dispatch/branchquiet"
-	"bright/internal/domain"
-	"bright/internal/gittrack"
-	"bright/internal/gitwork"
-	"bright/internal/pipeline"
-	"bright/internal/queue"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/coordination"
+	"ofam.dev/mabuchii/internal/dispatch/branchquiet"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/gittrack"
+	"ofam.dev/mabuchii/internal/gitwork"
+	"ofam.dev/mabuchii/internal/pipeline"
+	"ofam.dev/mabuchii/internal/queue"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // branchWork is the repo that a branch action is about, with what Bright knows of it.
