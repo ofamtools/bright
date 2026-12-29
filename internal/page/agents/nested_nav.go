@@ -94,6 +94,9 @@ func (p *Page) nestedFacts(s page.Snapshot) page.Facts {
 		p.sidebar = false
 		f := p.classicFacts(s)
 		f.Extra["nestedNav"], f.Extra["nestedFocus"], f.Extra["stageTab"] = "true", focus, tab
+		if f.Extra["focus"] == "side_dock" { // k and j go through its rows, and from the first one back to the terminals
+			return f
+		}
 		cols, pos := max(1, f.Cursor.Columns), clamp(p.pane, max(1, f.Cursor.Size))
 		if cols <= 1 || pos%cols == 0 {
 			f.Extra["gridAtLeft"], f.Extra["canLeft"] = "true", "true"

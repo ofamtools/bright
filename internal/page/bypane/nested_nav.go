@@ -135,7 +135,12 @@ func (p *Page) nestedFacts(s page.Snapshot, f page.Facts) page.Facts {
 	f.Extra["nested"], f.Cursor = "true", page.Cursor{}
 	if p.side == sidePanes {
 		nav := p.navList(s)
-		f.Cursor = page.Cursor{At: max(0, nav.RowOfKey(p.shell.NavKey())), Size: len(nav.Items), Chrome: 4, RowHeight: 1}
+		row := nav.RowOfKey(p.shell.NavKey())
+		f.Cursor = page.Cursor{At: max(0, row), Size: len(nav.Items), Chrome: 4, RowHeight: 1}
+		if row >= 0 && nav.Items[row].IsPage() {
+			title := nav.Items[row].Title
+			f.Focused, f.HasFocused, f.About = domain.Record{}, false, &page.About{Title: title, Line: "Jump to " + title + " page", Color: "cyan"}
+		}
 	} else if p.side == sideContent && p.shell.Tab() == tabArtifacts {
 		if arts := p.artifacts(s); len(arts) > 0 {
 			idx := min(p.shell.ArtIdx(), len(arts)-1)
@@ -285,9 +290,6 @@ func (p *Page) drawNested(c page.Canvas, s page.Snapshot) {
 	if p.det.known() {
 		pane := p.det.pane()
 		hdr.PaneTitle, hdr.Project, hdr.ProjectColor, hdr.State, hdr.Subtitle = pane.title, pane.project, pane.color, panenav.State(pane.state), p.det.subtitle()
-		if pane.state == stateNeedsYou {
-			hdr.Tabs[1].DotTone = "orange"
-		}
 	}
 	body, _ := p.shell.DrawChrome(c, s, p.navList(s), "By Pane", p.data.stable(), hdr, false)
 	if body.H <= 0 {

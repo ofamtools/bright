@@ -200,3 +200,55 @@ func TestOpenSpawnDialogDoesNotPresetParentID(t *testing.T) {
 		t.Fatalf("turn focus: openSpawnDialog taskId=%q, want t-1", got)
 	}
 }
+
+// h and l that still move something in the page must not cross into the next region.
+func TestMotionInsideThePageDoesNotCross(t *testing.T) {
+	t.Run("caret of the Feed composer", func(t *testing.T) {
+		u := newSideTabsUI(t, 180, 40)
+		u.a.ui.page = pageFeed
+		u.screen()
+		u.press("i")
+		u.text("abc")
+		u.press("esc")
+		caret := func() int { f, _ := u.a.hostedFacts(); return f.Caret }
+		if caret() == 0 {
+			t.Fatal("the caret should stand behind the text")
+		}
+		for caret() > 0 {
+			before := caret()
+			u.press("h")
+			if u.a.sideTabsFocused() || caret() >= before {
+				t.Fatalf("h at caret %d went to %d, sideTabs focused: %t", before, caret(), u.a.sideTabsFocused())
+			}
+		}
+		u.press("h")
+		if !u.a.sideTabsFocused() {
+			t.Fatal("h at the start of the text should cross into sideTabs")
+		}
+	})
+	t.Run("linked records of a record page", func(t *testing.T) {
+		u := newSideTabsUI(t, 180, 40)
+		u.add("task", "t-1", map[string]any{"title": "Ship nav", "status": "todo"})
+		for _, id := range []string{"d-1", "d-2", "d-3"} {
+			u.add("document", id, map[string]any{"title": id, "taskId": "t-1"})
+		}
+		u.a.refreshCacheIfNeeded()
+		u.a.openRecordShow(domain.Ref{Kind: "task", ID: "t-1"})
+		u.screen()
+		u.press("k", "enter") // to the strip, and into it
+		u.screen()
+		at := u.a.dots.FocusIndex()
+		if at != 0 {
+			t.Fatalf("enter should be on the first linked record, got %d:\n%s", at, u.screen())
+		}
+		for _, step := range []struct {
+			key  string
+			want int
+		}{{"l", 1}, {"h", 0}} {
+			u.press(step.key)
+			if got := u.a.dots.FocusIndex(); got != step.want || u.a.sideTabsFocused() {
+				t.Fatalf("%s went to linked record %d, want %d; sideTabs focused: %t", step.key, got, step.want, u.a.sideTabsFocused())
+			}
+		}
+	})
+}

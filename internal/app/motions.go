@@ -282,8 +282,9 @@ func (a *App) moveColumn(step int) {
 			return
 		}
 		before, ok := a.hostedFacts()
+		dot := a.dots.FocusIndex()
 		a.tellShown(page.Column{Step: step})
-		if !ok || a.ui.hasOverlay() || a.sideTabsFocused() {
+		if !ok || a.ui.hasOverlay() || a.sideTabsFocused() || a.dots.FocusIndex() != dot {
 			return
 		}
 		if after, _ := a.hostedFacts(); !movedInPage(before, after) {
@@ -356,7 +357,7 @@ func (a *App) applyMotion(args domain.Record) {
 	}
 	if a.sideTabsFocused() {
 		if a.ui.sideTabsOn() && unit == "column" {
-			if step > 0 && a.ui.motionCrossBorders() {
+			if step > 0 && (a.ui.motionCrossBorders() || a.nestedPaneNavActive()) {
 				a.sideTabs.leave()
 			}
 			return

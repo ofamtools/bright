@@ -310,8 +310,8 @@ func TestMinorPaneAttachNonLiveDefaultAndSpawnParentId(t *testing.T) {
 	}
 
 	// Spawning a new pane while focused on pane-parent-1 opens the prompt launch picker
-	// and preserves parentId when confirmed; opting out via ui.prompt_launch_picker=false
-	// preserves parentId in the raw pane.spawn form as well.
+	// without a preset parentId; opting out via ui.prompt_launch_picker=false
+	// opens the raw pane.spawn form without one as well.
 	a.HandleKeyForTest(keymap.Key{Name: "s", Rune: 's'})
 	if lp, ok := a.over.activeLaunchPage(); a.ui.overlay != overlayForm || !ok || lp == nil {
 		t.Fatalf("`s` on Agents must open prompt launch modal, got overlay=%q", a.ui.overlay)

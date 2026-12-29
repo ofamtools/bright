@@ -221,6 +221,7 @@ func (t *sheetLens) click(in page.Click) {
 func (t *sheetLens) facts(out *page.Facts) {
 	top, bottom := t.rows.ViewRange(len(t.shown))
 	out.Extra["scope"] = t.scope
+	out.SetAcross(t.col)
 	out.Cursor = cursorOf(t.rows.At(len(t.shown)), len(t.shown), top, bottom, chrome+1)
 }
 

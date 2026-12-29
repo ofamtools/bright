@@ -134,6 +134,7 @@ func (p *Page) run() (run, bool) {
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f := page.Facts{Cursor: p.now.cursor(), ModeFor: "*", NewKind: "queue", Extra: map[string]string{"view": "queue"}}
 	f.Cursor.InHistory = p.open == (place{})
+	f.SetAcross(p.now.column())
 	if p.open.Kind != "" {
 		f.Extra["view"], f.ModeFor, f.Extra[p.open.Kind] = p.open.Kind, "", p.open.ID
 	}

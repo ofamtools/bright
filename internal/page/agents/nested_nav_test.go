@@ -10,6 +10,8 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/panenav"
+	"bright/internal/page/panestage"
 	"bright/internal/render"
 )
 
@@ -21,6 +23,7 @@ type nestedWorld struct {
 	artifacts map[string][]domain.Record
 	pages     [][2]string
 	flags     map[string]bool
+	linked    map[string][]string
 	now       time.Time
 }
 
@@ -93,12 +96,13 @@ func (w nestedWorld) PaneLayout() string {
 	return "grid"
 }
 
-func (w nestedWorld) Search() string                   { return "" }
-func (w nestedWorld) TaskTitle(id string) string       { return "Task " + id }
-func (w nestedWorld) Starred(domain.Record) bool       { return false }
-func (w nestedWorld) Style(string) (string, string)    { return "◆", "cyan" }
-func (w nestedWorld) RecentLines(string, int) []string { return nil }
-func (w nestedWorld) Schemas() []domain.NounSchema     { return nil }
+func (w nestedWorld) LinkedTasks(ref domain.Ref) []string { return w.linked[ref.ID] }
+func (w nestedWorld) Search() string                      { return "" }
+func (w nestedWorld) TaskTitle(id string) string          { return "Task " + id }
+func (w nestedWorld) Starred(domain.Record) bool          { return false }
+func (w nestedWorld) Style(string) (string, string)       { return "◆", "cyan" }
+func (w nestedWorld) RecentLines(string, int) []string    { return nil }
+func (w nestedWorld) Schemas() []domain.NounSchema        { return nil }
 func (w nestedWorld) Now() time.Time {
 	if !w.now.IsZero() {
 		return w.now
@@ -501,5 +505,46 @@ func TestNestedNavOptOutZoomEmptyAndKeepResume(t *testing.T) {
 	pResumed.Resume(raw, s)
 	if f := pResumed.Facts(s); f.Extra["stageTab"] != "overview" || f.Focused.ID != "p2" {
 		t.Fatalf("resumed nested state = %+v, want stageTab=overview focused=p2", f)
+	}
+}
+
+func TestClosedPanesOfATaskLeaveOutLiveAndForeignOnes(t *testing.T) {
+	s := sampleNestedWorld()
+	gone := func(id, task string) domain.Record {
+		return domain.Record{Kind: "pane", ID: id, Props: map[string]any{"title": id, "runStatus": "exited", "taskId": task}}
+	}
+	s.records["pane"] = []domain.Record{s.panes[0].Record, s.panes[1].Record, gone("mine", "t1"), gone("linked", ""), gone("foreign", "t2")}
+	s.linked = map[string][]string{"linked": {"t1"}}
+	p := Spec().New().(*Page)
+	p.task, p.includeClosed = "t1", true
+	var closed []string
+	for _, it := range p.nestedList(s, render.DefaultPalette()).Items {
+		if it.Section == panenav.SecClosed {
+			closed = append(closed, it.PaneID)
+		}
+	}
+	slices.Sort(closed)
+	if !slices.Equal(closed, []string{"linked", "mine"}) {
+		t.Fatalf("CLOSED of t1 = %v, want linked and mine: p2 is live and foreign is of t2", closed)
+	}
+}
+
+func TestNestedGridDockKeepsUpInItsRows(t *testing.T) {
+	s := sampleNestedWorld()
+	p := Spec().New().(*Page)
+	draw(p, s, 120, 30)
+	p.shell.SetTab("grid")
+	p.shell.SetFocus(panestage.FocusStage)
+	p.shell.MarkInitialized()
+	if f := p.Facts(s); f.Extra["stageAtTop"] != "true" {
+		t.Fatalf("the first terminal is at the top of the stage: %v", f.Extra)
+	}
+	p.Do(page.Window{Step: 1, Vertical: true}, s)
+	if f := p.Facts(s); f.Extra["focus"] != "side_dock" || f.Extra["stageAtTop"] != "" {
+		t.Fatalf("in the dock k must not go to the tabs: %v", f.Extra)
+	}
+	p.Do(page.Window{Step: -1, Vertical: true}, s)
+	if f := p.Facts(s); f.Extra["focus"] != "terminals" || f.Extra["nestedFocus"] != panestage.FocusStage {
+		t.Fatalf("up from the first dock row must go back to the terminals: %v", f.Extra)
 	}
 }

@@ -135,6 +135,9 @@ func (v *Shelf) Of(s page.Snapshot, version string, out bool) {
 	}
 }
 
+// Marked is the choice that h and l are on, or -1.
+func (v *Shelf) Marked() int { return v.marked }
+
 // Unmark is for a cursor that went on to another row.
 func (v *Shelf) Unmark() { v.marked = -1 }
 

@@ -247,3 +247,25 @@ func TestNestedNavOptOutRendersClassicLayout(t *testing.T) {
 		t.Fatalf("opt-out must not render nested rail chrome:\n%s", scr)
 	}
 }
+
+// 5. With ui.pane_on_exit=detach an exited pane stays in the Workspace: it goes to CLOSED.
+func TestExitedWorkspacePaneIsListedAsClosed(t *testing.T) {
+	d := nestedShop()
+	d.pane("pane-gone", "finished worker", "exited")
+	p := open(d, 132, 36)
+	nav := p.navList(d)
+	i := nav.RowOfKey("closed:pane-gone")
+	if i < 0 || nav.Items[i].Open || nav.RowOfKey("panes:pane-gone") >= 0 {
+		t.Fatalf("exited pane must be under CLOSED only, got row %d of %+v", i, nav.Items)
+	}
+}
+
+// 6. A page row has no record, so the keys of a pane do nothing on it.
+func TestEverywhereRowFocusesNoPane(t *testing.T) {
+	d := nestedShop()
+	p := open(d, 132, 36)
+	p.Do(page.Select{Index: p.navList(d).RowOfKey("page:tasks")}, d)
+	if f := p.Facts(d); f.HasFocused || f.Focused.ID != "" || f.About == nil || f.About.Title != "Tasks" {
+		t.Fatalf("on the row Tasks: focused=%v %v about=%+v", f.HasFocused, f.Focused.Ref(), f.About)
+	}
+}

@@ -483,7 +483,7 @@ func (a *App) windowLeft() {
 
 // movedInPage is whether the page put its focus somewhere else.
 func movedInPage(before, after page.Facts) bool {
-	if before.Cursor != after.Cursor || before.Pane != after.Pane || before.Focused.Ref() != after.Focused.Ref() || before.Editing != after.Editing || len(before.Extra) != len(after.Extra) {
+	if before.Cursor != after.Cursor || before.Pane != after.Pane || before.Focused.Ref() != after.Focused.Ref() || before.Editing != after.Editing || before.Caret != after.Caret || len(before.Extra) != len(after.Extra) {
 		return true
 	}
 	for name, value := range before.Extra {

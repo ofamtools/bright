@@ -86,6 +86,7 @@ func (p *Trees) Facts(s page.Snapshot) page.Facts {
 	f.ModeFor = "*"
 	f.Badge = page.Badge{Text: "⑂ Worktrees", Color: "cyan"}
 	f.Extra = wanted(p.src.extra(), domain.Ref{Kind: "worktree", ID: p.want})
+	f.SetAcross(p.view)
 	return f
 }
 

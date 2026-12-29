@@ -179,6 +179,11 @@ const people = "name,city\nAda,\"London, UK\"\nBob,Oslo\n"
 
 func TestTableEditsCSV(t *testing.T) {
 	d := open(t, "people.csv", people).view(viewTable).shows("name", "city", "London, UK", "Oslo")
+	d.do(page.Column{Step: 1})
+	if at := d.p.Facts(nil).Extra["across"]; at != "1" {
+		t.Fatalf("the shell must see the step to column 1, got across=%q", at)
+	}
+	d.do(page.Column{Step: -1})
 	d.do(page.Column{Step: 1}).cmd("edit").answer(`a "b"`).want("name,city\nAda,\"a \"\"b\"\"\"\nBob,Oslo\n").cmd("undo")
 	d.cmd("add").want("name,city\nAda,\"London, UK\"\n,\nBob,Oslo\n").cmd("undo")
 	d.do(page.Select{}).cmd("down").want("name,city\nBob,Oslo\nAda,\"London, UK\"\n").cmd("undo")

@@ -33,15 +33,14 @@ var viewParts = func() map[string]json.RawMessage {
 type RailConfig struct {
 	Title, SelectedTitle, SelectedKey, ActivePaneID string
 	StablePanes, Focused, Live                      bool
-	Scroll                                          int
 	Now                                             time.Time
 }
 
 // Tab describes one view tab in the Focus stage header.
 type Tab struct {
-	ID, Label, DotTone string
-	Dot                bool
-	Count              int
+	ID, Label string
+	Dot       bool
+	Count     int
 }
 
 // StageHeader configures the 3-row Focus header and tab strip drawn above the stage content.
@@ -139,7 +138,6 @@ func buildRailReading(list List, cfg RailConfig, pal render.Palette) declarative
 		}
 	}}
 	for _, it := range list.Items {
-		it := it
 		secName := SectionName(it.Section, cfg.StablePanes)
 		secTone := map[Section]string{SecNeedsYou: "orange", SecWorking: "emerald", SecPanes: "cyan"}[it.Section]
 		if secTone == "" {
@@ -202,7 +200,6 @@ func buildStageReading(hdr StageHeader, pal render.Palette) declarative.Reading 
 		}
 	}}
 	for i, tab := range hdr.Tabs {
-		i, tab := i, tab
 		label := tab.Label
 		if tab.Dot {
 			label = "● " + label

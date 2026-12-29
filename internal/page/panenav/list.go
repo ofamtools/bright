@@ -119,19 +119,6 @@ func StateLabel(st State) string {
 	return [...]string{"NEEDS YOU", "LIVE", "IDLE", "CLOSED"}[max(0, min(int(st), 3))]
 }
 
-// StateMark returns the status glyph and palette color for a pane state.
-func StateMark(st State, pal render.Palette) (string, vt.Color) {
-	switch st {
-	case StateNeedsYou:
-		return "?", pal.Orange
-	case StateWorking:
-		return "●", pal.Emerald
-	case StateIdle:
-		return "○", pal.Slate
-	}
-	return "·", pal.Zinc
-}
-
 // StateTone returns the status glyph and declarative tone token for a pane state.
 func StateTone(st State) (string, string) {
 	switch st {
@@ -233,13 +220,24 @@ func Build(s page.Snapshot, opts Options, pal render.Palette) List {
 		if !open && !opts.IncludeClosed {
 			continue
 		}
-		if it := makePaneItem(s, rec, wp, asksByPane[rec.ID], pal); open && (!activeOnly.Only() || it.State == StateNeedsYou || activeOnly.Shows(rec)) && (searchText == "" || matchesSearch(it, searchText)) {
+		it := makePaneItem(s, rec, wp, asksByPane[rec.ID], pal)
+		if !open {
+			if searchText == "" || matchesSearch(it, searchText) {
+				closedItems = append(closedItems, it)
+			}
+			continue
+		}
+		if (!activeOnly.Only() || it.State == StateNeedsYou || activeOnly.Shows(rec)) && (searchText == "" || matchesSearch(it, searchText)) {
 			openItems = append(openItems, it)
 		}
 	}
 	if opts.IncludeClosed {
+		live := map[string]bool{}
+		for rec := range s.LivePanes() {
+			live[rec.ID] = rec.StringProp("runStatus") != "exited"
+		}
 		for rec := range s.Records("pane") {
-			if seen[rec.ID] || isHidden(rec) {
+			if seen[rec.ID] || live[rec.ID] || isHidden(rec) || !onTask(s, rec, opts.TaskFilter) {
 				continue
 			}
 			it := makePaneItem(s, rec, page.Pane{Record: rec}, asksByPane[rec.ID], pal)
@@ -301,6 +299,11 @@ func Build(s page.Snapshot, opts Options, pal render.Palette) List {
 		out.SectionCounts[SecPages] = len(pages)
 	}
 	return out
+}
+
+// onTask is whether a pane belongs to a task, as Snapshot.Workspace decides it. Without a task every pane does.
+func onTask(s page.Snapshot, rec domain.Record, taskID string) bool {
+	return taskID == "" || rec.StringProp("taskId") == taskID || slices.Contains(s.LinkedTasks(rec.Ref()), taskID)
 }
 
 func makePaneItem(s page.Snapshot, rec domain.Record, wp page.Pane, askCount int, pal render.Palette) Item {

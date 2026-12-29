@@ -85,7 +85,7 @@ func (b *Bar) onActions(v view.Bound) bool {
 
 // ApplyFacts writes head-container focus facts and returns true if a head container owns focus.
 func (b Bar) ApplyFacts(f *page.Facts, root domain.Record, v view.Bound, s page.Snapshot) bool {
-	onDots, onActions, _ := b.DrawState(s, root, v)
+	onDots, onActions, at := b.DrawState(s, root, v)
 	switch {
 	case onDots:
 		f.Extra["inDotBar"], f.Extra["hubFocus"] = "true", "true"
@@ -94,6 +94,7 @@ func (b Bar) ApplyFacts(f *page.Facts, root domain.Record, v view.Bound, s page.
 		return true
 	case onActions:
 		f.Extra["inActionBar"], f.Extra["hubFocus"] = "true", "true"
+		f.SetAcross(at)
 		f.Focused, f.HasFocused = root, true
 		delete(f.Extra, "property")
 		return true
