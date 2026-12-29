@@ -202,7 +202,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return a.whatsNewAction(actionID, args)
 	case "ui.page.system", "ui.system.measure", "system.ask":
 		return a.systemAction(actionID, args)
-	case "ui.page.audio", "dictation.open", "ui.dictation.insert_focused":
+	case "ui.page.audio", "dictation.open", "ui.dictation.insert_focused", "prompt.send":
 		return a.audioAction(actionID, args)
 	case "pr.approve.ask":
 		return dispatch.Result{}, true, a.askPullApproval(domain.FormatValue(args["id"]))

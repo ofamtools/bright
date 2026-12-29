@@ -55,7 +55,7 @@ func init() {
 	add((*Dispatcher).dispatchChangedFile, "changed_file.list", "changed_file.diff")
 	add((*Dispatcher).dispatchTopic, "topic.list", "topic.create", "topic.rename", "topic.merge", "topic.move", "topic.link", "topic.unlink", "topic.change", "topic.turns", "topic.sort", "topic.sort_older", "topic.status")
 	add((*Dispatcher).dispatchSystem, "system.status", "system.list", "system.history_steps", "system.stop", "system.free", "system.trim", "system.allow", "system.revoke")
-	add((*Dispatcher).dispatchAudio, "audio.status", "audio.devices", "audio.set_output", "audio.set_input", "audio.volume", "audio.mute", "media.list", "media.control", "dictation.open", "dictation.status", "dictation.save", "dictation.route", "dictation.transcribe", "file.transcribe")
+	add((*Dispatcher).dispatchAudio, "audio.status", "audio.devices", "audio.set_output", "audio.set_input", "audio.volume", "audio.mute", "media.list", "media.control", "dictation.open", "dictation.status", "dictation.save", "dictation.route", "dictation.transcribe", "file.transcribe", "prompt.send")
 	add((*Dispatcher).dispatchHelper, "helper.list", "helper.show", "helper.stop")
 	add((*Dispatcher).dispatchBindingGaps, "binding.gaps")
 	add((*Dispatcher).dispatchOffLimits, "offlimits.list", "offlimits.add", "offlimits.remove", "record.toggle_off_limits")

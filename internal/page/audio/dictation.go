@@ -112,6 +112,7 @@ func (d *DictationPage) do(in page.Intent, _ page.Snapshot) ([]page.Effect, bool
 	case page.DictationTranscribed:
 		d.session.State, d.session.Error, d.session.Backend = domain.DictationReady, "", in.Backend
 		d.session.Device, d.session.AudioPath, d.session.DurationSec = cmp.Or(in.Device, d.session.Device), in.AudioPath, in.DurationSec
+		d.session.RecordID = cmp.Or(in.RecordID, d.session.RecordID)
 		if in.Transcript != "" {
 			d.buf.Set(in.Transcript)
 			d.session.Transcript = in.Transcript

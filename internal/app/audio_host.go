@@ -14,46 +14,40 @@ import (
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/audio"
 	"ofam.dev/mabuchii/internal/page/picker"
+	"ofam.dev/mabuchii/internal/promptbank"
 )
 
 const (
-	pageAudio        pageID      = "audio"
-	overlayDictation overlayKind = "dictation"
-
-	audioReadLimit       = 10 * time.Second
-	audioAfterError      = 15 * time.Second
-	dictationMaxLimit    = 180 * time.Second
-	dictationTickSpacing = 250 * time.Millisecond
+	pageAudio            pageID      = "audio"
+	overlayDictation     overlayKind = "dictation"
+	audioReadLimit                   = 10 * time.Second
+	audioAfterError                  = 15 * time.Second
+	dictationMaxLimit                = 180 * time.Second
+	dictationTickSpacing             = 250 * time.Millisecond
 )
 
 // audioHost coordinates background Audio/Media snapshots and live Phase-1 Dictation
-// recording/transcription state without ever touching uiState private fields.
-// Strictly encapsulated: zero exported fields.
+// recording/transcription state without touching uiState private fields.
 type audioHost struct {
-	views backgroundRead[page.ShowAudio]
-
+	views       backgroundRead[page.ShowAudio]
 	mu          sync.Mutex
 	next        time.Time
 	ready       []func(*App)
 	lastTick    time.Time
 	savedTarget *textTarget
-
-	// One run is a recording and its transcription. An answer of an earlier run is dropped.
-	run    int
-	cancel context.CancelFunc
-	state  string    // of the run: recording, transcribing, or idle
-	stopAt time.Time // when the recording stops by itself
-	runCtx context.Context
+	run         int
+	cancel      context.CancelFunc
+	state       string
+	stopAt      time.Time
+	runCtx      context.Context
 }
 
 func newAudioHost() *audioHost { return &audioHost{} }
-
 func (h *audioHost) later(fn func(*App)) {
 	h.mu.Lock()
 	h.ready = append(h.ready, fn)
 	h.mu.Unlock()
 }
-
 func (h *audioHost) take() []func(*App) {
 	h.mu.Lock()
 	out := h.ready
@@ -61,28 +55,12 @@ func (h *audioHost) take() []func(*App) {
 	h.mu.Unlock()
 	return out
 }
-
 func (h *audioHost) due(now time.Time) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return !now.Before(h.next)
 }
-
-func (h *audioHost) readAt(at time.Time) {
-	h.mu.Lock()
-	h.next = at
-	h.mu.Unlock()
-}
-
-func (h *audioHost) startReading(now time.Time) bool {
-	return h.due(now) && h.views.begin(0, true, now)
-}
-
-func (h *audioHost) read(show page.ShowAudio) { h.views.finish(show) }
-
-func (h *audioHost) found() (page.ShowAudio, bool) { return h.views.take() }
-
-// beginRun starts a new recording run and ends the one before it.
+func (h *audioHost) readAt(at time.Time) { h.mu.Lock(); h.next = at; h.mu.Unlock() }
 func (h *audioHost) beginRun() context.Context {
 	h.endRun()
 	h.mu.Lock()
@@ -90,16 +68,12 @@ func (h *audioHost) beginRun() context.Context {
 	h.runCtx, h.cancel = context.WithCancel(context.Background())
 	return h.runCtx
 }
-
-// recording says that the microphone of this run is on, and when it goes off by itself.
 func (h *audioHost) recording(stopAt time.Time) {
 	h.mu.Lock()
 	h.state, h.stopAt = domain.DictationRecording, stopAt
 	h.mu.Unlock()
 }
-
-// transcribing moves a recording on to its transcription. It is false when nothing records.
-func (h *audioHost) transcribing() (ctx context.Context, run int, ok bool) {
+func (h *audioHost) transcribing() (context.Context, int, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.state != domain.DictationRecording {
@@ -108,8 +82,6 @@ func (h *audioHost) transcribing() (ctx context.Context, run int, ok bool) {
 	h.state = domain.DictationTranscribing
 	return h.runCtx, h.run, true
 }
-
-// finishRun ends a run whose answer is in. It is false when that run was ended before.
 func (h *audioHost) finishRun(run int) bool {
 	h.mu.Lock()
 	current := h.run == run
@@ -119,8 +91,6 @@ func (h *audioHost) finishRun(run int) bool {
 	}
 	return current
 }
-
-// endRun stops what the run still does. Its answer is dropped when it comes.
 func (h *audioHost) endRun() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -128,38 +98,18 @@ func (h *audioHost) endRun() {
 		h.cancel()
 	}
 	h.run++
-	h.runCtx, h.cancel = nil, nil
-	h.state, h.stopAt = domain.DictationIdle, time.Time{}
+	h.runCtx, h.cancel, h.state, h.stopAt = nil, nil, domain.DictationIdle, time.Time{}
 }
-
-func (h *audioHost) runningLocked() bool {
-	return h.state == domain.DictationRecording || h.state == domain.DictationTranscribing
+func (h *audioHost) runState() (string, time.Time) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.state, h.stopAt
 }
-
 func (h *audioHost) running() bool {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	return h.runningLocked()
+	st, _ := h.runState()
+	return st == domain.DictationRecording || st == domain.DictationTranscribing
 }
-
-func (h *audioHost) isTranscribing() bool {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	return h.state == domain.DictationTranscribing
-}
-
-func (h *audioHost) recordedEnough(now time.Time) bool {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	return h.state == domain.DictationRecording && !now.Before(h.stopAt)
-}
-
-func (h *audioHost) setTarget(tgt *textTarget) {
-	h.mu.Lock()
-	h.savedTarget = tgt
-	h.mu.Unlock()
-}
-
+func (h *audioHost) setTarget(tgt *textTarget) { h.mu.Lock(); h.savedTarget = tgt; h.mu.Unlock() }
 func (h *audioHost) getTarget() (textTarget, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -168,14 +118,11 @@ func (h *audioHost) getTarget() (textTarget, bool) {
 	}
 	return *h.savedTarget, true
 }
-
 func (h *audioHost) ticking(now time.Time) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if !h.runningLocked() {
-		return false
-	}
-	if now.Sub(h.lastTick) < dictationTickSpacing {
+	active := h.state == domain.DictationRecording || h.state == domain.DictationTranscribing
+	if !active || now.Sub(h.lastTick) < dictationTickSpacing {
 		return false
 	}
 	h.lastTick = now
@@ -185,22 +132,55 @@ func (h *audioHost) ticking(now time.Time) bool {
 func (u *uiState) audioInterval() time.Duration {
 	return time.Duration(max(1, min(60, u.settingInt(domain.AudioPollSecondsSetting, 2)))) * time.Second
 }
-
-func (u *uiState) audioInNavigation() bool {
-	return u.settingBool(domain.AudioPageSetting, true)
-}
-
+func (u *uiState) audioInNavigation() bool { return u.settingBool(domain.AudioPageSetting, true) }
 func (u *uiState) audioPickerItems() []picker.Item {
 	if !u.audioInNavigation() {
 		return nil
 	}
 	return []picker.Item{{
-		ID:     "page:" + string(pageAudio),
-		Label:  "♪ Audio (Now Playing, Devices, Volume & Dictation)",
-		Badge:  "g &",
-		Detail: "Control playing media apps, switch output/input audio devices, adjust volume/mute, and browse Dictation Bank",
-		Color:  "emerald",
+		ID: "page:" + string(pageAudio), Label: "♪ Audio (Now Playing, Devices, Volume & Dictation)", Badge: "g &",
+		Detail: "Control playing media apps, switch output/input audio devices, adjust volume/mute, and browse Dictation Bank", Color: "emerald",
 	}}
+}
+
+// focusedPaneID returns the currently focused pane ID across live PTY, card modal,
+// Agents, By Pane, and any page focused on a pane or turn record.
+func (a *App) focusedPaneID() string {
+	if a.ui.inTerminal() && a.ui.attachedPane() != "" {
+		return a.ui.attachedPane()
+	}
+	if a.ui.showsOverlay(overlayCard) {
+		if pid := a.cardModalTargetPane(); pid != "" {
+			return pid
+		}
+	}
+	if a.ui.onPage(pageAgents) {
+		if pid, _, ok := a.focusedDetachedAgentPane(); ok {
+			return pid
+		}
+	}
+	if rec, ok := a.focusedRecord(); ok {
+		if rec.Kind == "pane" {
+			return rec.ID
+		}
+		if pid := rec.StringProp("paneId"); pid != "" {
+			return pid
+		}
+	}
+	return ""
+}
+
+func (a *App) livePaneOptions() []promptbank.PaneOption {
+	if a.mux == nil {
+		return nil
+	}
+	var out []promptbank.PaneOption
+	for _, p := range a.mux.List() {
+		if p.Alive {
+			out = append(out, promptbank.PaneOption{ID: p.ID, Title: cmp.Or(a.paneTitleByID(p.ID), p.Title, p.ID), Harness: p.Harness, Status: p.Status})
+		}
+	}
+	return out
 }
 
 func (a *App) openAudio(part string) dispatch.Result {
@@ -218,6 +198,8 @@ func (a *App) audioAction(actionID string, args map[string]any) (dispatch.Result
 		return a.openAudio(domain.FormatValue(args["part"])), true, nil
 	case "dictation.open":
 		return a.openDictationModal(args), true, nil
+	case "prompt.send":
+		return a.handlePromptSendAction(args)
 	case "ui.dictation.insert_focused":
 		text := strings.TrimSpace(domain.FormatValue(args["text"]))
 		if text == "" {
@@ -227,28 +209,16 @@ func (a *App) audioAction(actionID string, args map[string]any) (dispatch.Result
 			tgt.insert(text, false)
 			return dispatch.Result{Message: "Inserted dictation into " + tgt.label()}, true, nil
 		}
-		a.storeRegister(domain.RegUnnamed, domain.RegisterEntry{
-			Kind:  domain.RegisterText,
-			Text:  text,
-			Label: domain.DictationTitle(text),
-		})
+		a.storeRegister(domain.RegUnnamed, domain.RegisterEntry{Kind: domain.RegisterText, Text: text, Label: domain.DictationTitle(text)})
 		return dispatch.Result{Message: "No textbox focused; stored dictation in unnamed register"}, true, nil
 	}
 	return dispatch.Result{}, false, nil
 }
 
-// audioDue reports whether the Audio page or active Dictation modal needs a frame redraw.
 func (a *App) audioDue(now time.Time) bool {
-	if a.audio == nil {
-		return false
-	}
-	if a.ui.currentOverlay() == overlayDictation && a.audio.ticking(now) {
-		return true
-	}
-	return a.ui.onPage(pageAudio) && a.audio.due(now)
+	return a.audio != nil && ((a.ui.currentOverlay() == overlayDictation && a.audio.ticking(now)) || (a.ui.onPage(pageAudio) && a.audio.due(now)))
 }
 
-// drainAudioEvents applies completed async audio/dictation callbacks on the UI thread.
 func (a *App) drainAudioEvents() {
 	if a.audio == nil {
 		return
@@ -259,7 +229,6 @@ func (a *App) drainAudioEvents() {
 	a.watchDictation(time.Now())
 }
 
-// feedAudio runs before each frame on hosted pages to refresh Audio page snapshots when open.
 func (a *App) feedAudio(now time.Time) {
 	if a.audio == nil {
 		return
@@ -268,10 +237,10 @@ func (a *App) feedAudio(now time.Time) {
 	if !a.ui.onPage(pageAudio) || a.dispatcher == nil {
 		return
 	}
-	if read, ok := a.audio.found(); ok {
+	if read, ok := a.audio.views.take(); ok {
 		a.tell(pageAudio, read)
 	}
-	if !a.audio.startReading(now) {
+	if !a.audio.due(now) || !a.audio.views.begin(0, true, now) {
 		return
 	}
 	every := a.ui.audioInterval()
@@ -283,12 +252,11 @@ func (a *App) feedAudio(now time.Time) {
 		if err != nil {
 			a.audio.readAt(time.Now().Add(max(every, audioAfterError)))
 		}
-		a.audio.read(page.ShowAudio{View: view, Err: err})
+		a.audio.views.finish(page.ShowAudio{View: view, Err: err})
 		a.markDirty()
 	}()
 }
 
-// triggerAudioRefreshNow triggers an immediate refresh of the Audio page after a mutation.
 func (a *App) triggerAudioRefreshNow() {
 	if a.audio != nil {
 		a.audio.readAt(time.Time{})
@@ -296,92 +264,45 @@ func (a *App) triggerAudioRefreshNow() {
 	}
 }
 
-// openDictationModal launches the global Phase-1 Dictation dialog stacked cleanly over any
-// page, insert textbox, form, or modal via Bright's reusable dialogStack.
 func (a *App) openDictationModal(args map[string]any) dispatch.Result {
 	if a.audio == nil {
 		a.audio = newAudioHost()
 	}
-	a.endDictation() // one recording at a time: an open one gives way
+	a.endDictation()
 	var captured *textTarget
-	hasFocused := false
-	targetLabel := ""
+	hasFocused, targetLabel := false, ""
 	if tgt, ok := a.activeTextTarget(true); ok {
 		copyTgt := tgt
-		captured = &copyTgt
-		hasFocused = true
-		targetLabel = tgt.label()
+		captured, hasFocused, targetLabel = &copyTgt, true, tgt.label()
 	}
 	a.audio.setTarget(captured)
-
-	// Determine target pane (explicit arg > currently focused pane > first live pane).
-	paneID := strings.TrimSpace(domain.FormatValue(args["paneId"]))
-	paneTitle := ""
+	paneID := cmp.Or(strings.TrimSpace(domain.FormatValue(args["paneId"])), a.focusedPaneID())
 	if paneID == "" {
-		if rec, ok := a.focusedRecord(); ok && rec.Kind == "pane" {
-			paneID = rec.ID
-			paneTitle = cmp.Or(rec.Title(), rec.ID)
+		if live := a.livePaneOptions(); len(live) > 0 {
+			paneID = live[0].ID
 		}
 	}
-	if paneID == "" && a.mux != nil {
-		for _, p := range a.mux.List() {
-			if p.Alive {
-				paneID = p.ID
-				paneTitle = cmp.Or(a.paneTitleByID(p.ID), p.Title, p.ID)
-				break
-			}
+	route := domain.NormalizeDictationRoute(cmp.Or(strings.TrimSpace(domain.FormatValue(args["route"])), a.ui.settingString(domain.DictationDefaultRouteSetting, domain.DictationRouteFocused)))
+	if strings.TrimSpace(domain.FormatValue(args["route"])) == "" && route == domain.DictationRouteFocused && !hasFocused {
+		route = domain.DictationRouteBank
+		if paneID != "" {
+			route = domain.DictationRoutePane
 		}
-	} else if paneID != "" && paneTitle == "" {
-		paneTitle = cmp.Or(a.paneTitleByID(paneID), paneID)
 	}
-
-	// Determine initial destination route.
-	route := strings.TrimSpace(domain.FormatValue(args["route"]))
-	if route == "" {
-		pref := a.ui.settingString(domain.DictationDefaultRouteSetting, domain.DictationRouteFocused)
-		route = domain.NormalizeDictationRoute(pref)
-		if route == domain.DictationRouteFocused && !hasFocused {
-			if paneID != "" {
-				route = domain.DictationRoutePane
-			} else {
-				route = domain.DictationRouteBank
-			}
-		}
-	} else {
-		route = domain.NormalizeDictationRoute(route)
-	}
-
-	device := strings.TrimSpace(domain.FormatValue(args["device"]))
-	cap := domain.DictationCapability{}
+	device, cap := strings.TrimSpace(domain.FormatValue(args["device"])), domain.DictationCapability{}
 	if a.dispatcher != nil {
 		cap = a.dispatcher.DictationCapability(a.ctxBG())
 	}
-
 	sess := domain.DictationSession{
-		State:        domain.DictationIdle,
-		Device:       device,
-		Route:        route,
-		HasFocused:   hasFocused,
-		TargetLabel:  targetLabel,
-		TargetPaneID: paneID,
-		TargetPane:   paneTitle,
-		Capability:   cap,
+		State: domain.DictationIdle, Device: device, Route: route, HasFocused: hasFocused,
+		TargetLabel: targetLabel, TargetPaneID: paneID, TargetPane: cmp.Or(a.paneTitleByID(paneID), paneID), Capability: cap,
 	}
-
-	nest := a.ui.hasOverlay()
 	open := a.openDialog
-	if nest {
+	if a.ui.hasOverlay() {
 		open = a.pushDialog
 	}
-	open(overlayDictation, audio.DictationSpec(sess), func(answer any) {
-		a.handleDictationDialogAnswer(answer)
-	})
-
-	autostart := false
-	if b, ok := args["autostart"].(bool); ok {
-		autostart = b
-	}
-	if autostart && cap.Available {
+	open(overlayDictation, audio.DictationSpec(sess), a.handleDictationDialogAnswer)
+	if autostart, ok := args["autostart"].(bool); ok && autostart && cap.Available {
 		a.toggleDictationRecording(device)
 	}
 	return dispatch.Result{Message: "Opened Dictation modal"}
@@ -403,22 +324,17 @@ func (a *App) handleDictationDialogAnswer(answer any) {
 	}
 }
 
-// dictationOpen is true while the Dictation modal shows, also below a picker that it opened.
 func (o *overlays) dictationOpen() bool {
 	return o.dialogOpen() && o.hosted.dialogHolds(overlayDictation)
 }
 
-// tellDictation reaches the Dictation modal also while a picker is on top of it.
 func (a *App) tellDictation(in page.Intent) {
 	if a.ui.currentOverlay() == overlayDictation {
 		a.tellOpenModal(in)
-		return
-	}
-	if !a.over.dictationOpen() {
-		return
-	}
-	if p, ok := a.hosted.dialogOf(overlayDictation); ok {
-		a.do(p, in)
+	} else if a.over.dictationOpen() {
+		if p, ok := a.hosted.dialogOf(overlayDictation); ok {
+			a.do(p, in)
+		}
 	}
 }
 
@@ -427,7 +343,6 @@ func (a *App) dictationFailed(what string, err error) {
 	a.ui.setStatus(what+": "+err.Error(), true)
 }
 
-// endDictation drops the recording or transcription that still runs, and closes the microphone.
 func (a *App) endDictation() {
 	if a.audio == nil || !a.audio.running() {
 		return
@@ -439,27 +354,27 @@ func (a *App) endDictation() {
 	a.tellDictation(page.DictationProgress{State: domain.DictationIdle})
 }
 
-// watchDictation stops a recording that is as long as the settings allow, and one whose modal
-// is gone: another overlay can take its place without closing it.
 func (a *App) watchDictation(now time.Time) {
+	st, stopAt := a.audio.runState()
 	switch {
-	case !a.audio.running():
+	case st != domain.DictationRecording && st != domain.DictationTranscribing:
 	case !a.over.dictationOpen():
 		a.endDictation()
 		a.ui.setStatus("Dictation stopped: its modal was closed", false)
 		a.markDirty()
-	case a.audio.recordedEnough(now):
+	case st == domain.DictationRecording && !now.Before(stopAt):
 		a.transcribeDictation("Reached the longest recording; transcribing dictation…")
 		a.markDirty()
 	}
 }
 
 func (a *App) toggleDictationRecording(device string) {
+	st, _ := a.audio.runState()
 	switch {
 	case a.dispatcher == nil:
-	case a.audio.isTranscribing():
+	case st == domain.DictationTranscribing:
 		a.ui.setStatus("Still transcribing… press esc to cancel", false)
-	case a.audio.running():
+	case st == domain.DictationRecording:
 		a.transcribeDictation("Transcribing dictation…")
 	default:
 		a.recordDictation(device)
@@ -484,7 +399,6 @@ func (a *App) recordDictation(device string) {
 	a.ui.setStatus("Recording audio… press space or r to stop", false)
 }
 
-// transcribeDictation stops the recording and transcribes it in the background.
 func (a *App) transcribeDictation(status string) {
 	ctx, run, ok := a.audio.transcribing()
 	if !ok {
@@ -521,43 +435,24 @@ func (a *App) transcribeDictation(status string) {
 				a.dictationFailed("Transcription failed", err)
 				return
 			}
-			a.tellDictation(page.DictationTranscribed{Transcript: transcript, Backend: backend, Device: rec.Device(), AudioPath: wavPath, DurationSec: durSec})
+			savedID := a.saveDictationToBank(transcript, domain.DictationRouteBank, "", "", rec.Device(), backend, wavPath, durSec)
+			a.tellDictation(page.DictationTranscribed{Transcript: transcript, Backend: backend, Device: rec.Device(), AudioPath: wavPath, DurationSec: durSec, RecordID: savedID})
 			if transcript == "" {
 				a.ui.setStatus("Transcription returned no speech — try again or press i to type", false)
 			} else {
-				a.ui.setStatus(fmt.Sprintf("Transcribed via %s (%ds) — press enter to route", backend, durSec), false)
+				a.ui.setStatus(fmt.Sprintf("Saved to bank via %s (%ds) — press enter to send", backend, durSec), false)
 			}
 		})
 	}()
 }
 
 func (a *App) pickDictationTargetPane() {
-	var items []picker.Item
-	if a.mux != nil {
-		for _, p := range a.mux.List() {
-			if !p.Alive {
-				continue
-			}
-			title := cmp.Or(a.paneTitleByID(p.ID), p.Title, p.ID)
-			items = append(items, picker.Item{
-				ID:     p.ID,
-				Label:  title,
-				Badge:  cmp.Or(p.Harness, "pane"),
-				Detail: cmp.Or(p.Status, "running"),
-				Color:  "violet",
-			})
-		}
-	}
+	items := promptbank.PaneItems(a.livePaneOptions(), "")
 	if len(items) == 0 {
 		a.ui.setStatus("No live agent panes running", true)
 		return
 	}
-	a.openPickerWith(picker.Ask{
-		Title:  "Dictation Target Agent Pane",
-		Hint:   "Choose which live pane receives the dictated text",
-		Items:  items,
-		Insert: true,
-	}, true, true, func(chosen picker.Item) {
+	a.openPickerWith(picker.Ask{Title: "Dictation Target Agent Pane", Hint: "Choose which live pane receives the dictated text", Items: items, Insert: true}, true, true, func(chosen picker.Item) {
 		a.tellDictation(page.DictationPaneChosen{PaneID: chosen.ID, Title: chosen.Label})
 		a.ui.setStatus("Dictation target pane -> "+chosen.Label, false)
 	})
@@ -568,36 +463,20 @@ func (a *App) pickDictationFromBank() {
 		a.ui.setStatus("Finish the recording first, then pull from the Dictation Bank", true)
 		return
 	}
-	recs := a.lib.latestRecords(domain.DictationKind, 40)
-	if len(recs) == 0 {
-		a.ui.setStatus("Dictation History Bank is empty", false)
+	items, byID := promptbank.PickerItems(a.lib.latestRecords("prompt", 120), a.lib.latestRecords(domain.DictationKind, 80), a.ui.isRecordStarred, false)
+	if len(items) == 0 {
+		a.ui.setStatus("Prompt & Dictation Bank is empty", false)
 		return
 	}
-	items := make([]picker.Item, 0, len(recs))
-	byID := make(map[string]domain.Record, len(recs))
-	for _, r := range recs {
-		byID[r.ID] = r
-		items = append(items, picker.Item{
-			ID:     r.ID,
-			Label:  r.Title(),
-			Badge:  cmp.Or(r.StringProp("route"), "bank"),
-			Detail: cmp.Or(strings.Join(strings.Fields(r.StringProp("transcript")), " "), r.Title()),
-			Color:  "emerald",
-		})
-	}
-	a.openPickerWith(picker.Ask{
-		Title:  "Pull from Dictation History Bank",
-		Hint:   "Select a saved dictation to load into the modal for editing or routing",
-		Items:  items,
-		Insert: true,
-	}, true, true, func(chosen picker.Item) {
-		rec, ok := byID[chosen.ID]
-		if !ok {
-			return
+	a.openPickerWith(picker.Ask{Title: "Pull from Prompts & Dictation Bank", Hint: "Select a saved dictation or prompt to load into the modal", Items: items, Insert: true}, true, true, func(chosen picker.Item) {
+		if rec, ok := byID[chosen.ID]; ok {
+			recID := ""
+			if rec.Kind == domain.DictationKind {
+				recID = rec.ID
+			}
+			a.tellDictation(page.DictationLoaded{RecordID: recID, Title: rec.Title(), Transcript: domain.PromptText(rec)})
+			a.ui.setStatus("Loaded from Bank: "+rec.Title(), false)
 		}
-		txt := cmp.Or(strings.TrimSpace(rec.StringProp("transcript")), rec.Title())
-		a.tellDictation(page.DictationLoaded{RecordID: rec.ID, Title: rec.Title(), Transcript: txt})
-		a.ui.setStatus("Loaded from Dictation Bank: "+rec.Title(), false)
 	})
 }
 
@@ -606,21 +485,13 @@ func (a *App) completeDictationSubmit(ans audio.DictationSubmit) {
 	if txt == "" {
 		return
 	}
-	a.endDictation() // a transcription that still runs has nowhere to go now
-	route := domain.NormalizeDictationRoute(ans.Route)
-	tgt, hasTarget := a.audio.getTarget()
+	a.endDictation()
+	route, tgt, hasTarget := domain.NormalizeDictationRoute(ans.Route), textTarget{}, false
+	tgt, hasTarget = a.audio.getTarget()
 	a.audio.setTarget(nil)
+	targetLabel, targetPaneID := "", strings.TrimSpace(ans.TargetPaneID)
 
-	targetLabel := ""
-	targetPaneID := strings.TrimSpace(ans.TargetPaneID)
-
-	// Always store in unnamed register for immediate paste reuse.
-	a.storeRegister(domain.RegUnnamed, domain.RegisterEntry{
-		Kind:  domain.RegisterText,
-		Text:  txt,
-		Label: domain.DictationTitle(txt),
-	})
-
+	a.storeRegister(domain.RegUnnamed, domain.RegisterEntry{Kind: domain.RegisterText, Text: txt, Label: domain.DictationTitle(txt)})
 	switch route {
 	case domain.DictationRouteFocused:
 		if hasTarget {
@@ -630,8 +501,7 @@ func (a *App) completeDictationSubmit(ans audio.DictationSubmit) {
 			curTgt.insert(txt, false)
 			targetLabel = curTgt.label()
 		} else {
-			route = domain.DictationRouteBank
-			targetLabel = "Dictation Bank (no element focused)"
+			route, targetLabel = domain.DictationRouteBank, "Dictation Bank (no element focused)"
 		}
 	case domain.DictationRoutePane:
 		if targetPaneID != "" && a.dispatcher != nil {
@@ -642,41 +512,24 @@ func (a *App) completeDictationSubmit(ans audio.DictationSubmit) {
 				targetLabel = cmp.Or(a.paneTitleByID(targetPaneID), targetPaneID)
 			}
 		} else {
-			route = domain.DictationRouteBank
-			targetLabel = "Dictation Bank (no pane selected)"
+			route, targetLabel = domain.DictationRouteBank, "Dictation Bank (no pane selected)"
 		}
 	default:
 		targetLabel = "Dictation History Bank"
 	}
 
-	// Always persist (or update) in the Dictation History Bank so every dictation is findable & reusable!
 	if a.dispatcher != nil {
 		if ans.RecordID != "" && a.store != nil {
-			_, _ = a.store.Patch(a.ctxBG(), domain.Ref{Kind: domain.DictationKind, ID: ans.RecordID}, map[string]any{
-				"transcript":   txt,
-				"title":        domain.DictationTitle(txt),
-				"route":        route,
-				"targetLabel":  targetLabel,
-				"targetPaneId": targetPaneID,
-				"status":       domain.DictationRouted,
-			})
+			title := domain.DictationTitle(txt)
+			if patched, err := a.store.Patch(a.ctxBG(), domain.Ref{Kind: domain.DictationKind, ID: ans.RecordID}, map[string]any{
+				"transcript": txt, "title": title, "route": route, "targetLabel": targetLabel, "targetPaneId": targetPaneID, "status": domain.DictationRouted,
+			}); err == nil {
+				if pid := strings.TrimSpace(patched.StringProp("promptId")); pid != "" {
+					_, _ = a.store.Patch(a.ctxBG(), domain.Ref{Kind: "prompt", ID: pid}, map[string]any{"title": title, "body": txt})
+				}
+			}
 		} else {
-			saveArgs := map[string]any{
-				"transcript":  txt,
-				"route":       route,
-				"targetLabel": targetLabel,
-				"device":      ans.Device,
-				"backend":     cmp.Or(ans.Backend, "manual"),
-				"durationSec": ans.DurationSec,
-				"audioPath":   ans.AudioPath,
-			}
-			if targetPaneID != "" {
-				saveArgs["paneId"] = targetPaneID
-			}
-			if projID := a.ui.activeProjectID(); projID != "" {
-				saveArgs["projectId"] = projID
-			}
-			_, _ = a.dispatcher.Execute(a.ctxBG(), "dictation.save", saveArgs)
+			a.saveDictationToBank(txt, route, targetLabel, targetPaneID, ans.Device, ans.Backend, ans.AudioPath, ans.DurationSec)
 		}
 		a.refreshCacheIfNeeded()
 	}
@@ -689,4 +542,133 @@ func (a *App) completeDictationSubmit(ans audio.DictationSubmit) {
 	default:
 		a.ui.setStatus("Saved dictation to History Bank: "+domain.DictationTitle(txt), false)
 	}
+}
+
+func (a *App) saveDictationToBank(transcript, route, targetLabel, paneID, device, backend, audioPath string, durSec int) string {
+	if strings.TrimSpace(transcript) == "" || a.dispatcher == nil {
+		return ""
+	}
+	args := map[string]any{
+		"transcript": transcript, "route": route, "targetLabel": targetLabel,
+		"device": device, "backend": cmp.Or(backend, "manual"), "durationSec": durSec, "audioPath": audioPath,
+	}
+	if paneID != "" {
+		args["paneId"] = paneID
+	}
+	if projID := a.ui.activeProjectID(); projID != "" {
+		args["projectId"] = projID
+	}
+	res, err := a.dispatcher.Execute(a.ctxBG(), "dictation.save", args)
+	if err != nil {
+		return ""
+	}
+	a.refreshCacheIfNeeded()
+	if saved, ok := res.Data.(domain.Record); ok {
+		return saved.ID
+	}
+	return ""
+}
+
+func (a *App) handlePromptSendAction(args map[string]any) (dispatch.Result, bool, error) {
+	id, dictID, txt := strings.TrimSpace(domain.FormatValue(args["id"])), strings.TrimSpace(domain.FormatValue(args["dictationId"])), strings.TrimSpace(domain.FormatValue(args["text"]))
+	if id == "" && dictID == "" && txt == "" {
+		a.openPromptSendPicker(args)
+		return dispatch.Result{Message: "Opened Saved Prompts & Dictations picker"}, true, nil
+	}
+	label := domain.DictationTitle(txt)
+	if a.store != nil {
+		for _, ref := range []domain.Ref{{Kind: "prompt", ID: id}, {Kind: domain.DictationKind, ID: dictID}} {
+			if ref.ID == "" {
+				continue
+			}
+			if rec, err := a.store.Get(a.ctxBG(), ref); err == nil {
+				txt, label = cmp.Or(txt, domain.PromptText(rec)), rec.Title()
+				break
+			}
+		}
+	}
+	if txt == "" {
+		return dispatch.Result{}, false, nil
+	}
+	tgt, hasText := a.activeTextTarget(true)
+	paneID := cmp.Or(strings.TrimSpace(domain.FormatValue(args["paneId"])), a.focusedPaneID())
+	return dispatch.Result{Message: a.deliverSavedPrompt(txt, label, strings.ToLower(strings.TrimSpace(domain.FormatValue(args["target"]))), paneID, tgt, hasText)}, true, nil
+}
+
+func (a *App) openPromptSendPicker(args map[string]any) {
+	tgt, hasText := a.activeTextTarget(true)
+	paneID := cmp.Or(strings.TrimSpace(domain.FormatValue(args["paneId"])), a.focusedPaneID())
+	targetMode := strings.ToLower(strings.TrimSpace(domain.FormatValue(args["target"])))
+	items, byID := promptbank.PickerItems(a.lib.latestRecords("prompt", 120), a.lib.latestRecords(domain.DictationKind, 80), a.ui.isRecordStarred, true)
+	textLbl, paneLbl := "", ""
+	if hasText {
+		textLbl = tgt.label()
+	} else if paneID != "" {
+		paneLbl = cmp.Or(a.paneTitleByID(paneID), paneID)
+	}
+	nest := a.ui.hasOverlay()
+	a.openPickerWith(picker.Ask{Title: "Saved Prompts & Dictations", Hint: promptbank.SendHint(textLbl, paneLbl), Items: items, Insert: true}, nest, nest, func(chosen picker.Item) {
+		if chosen.ID == promptbank.RecordActionID {
+			dArgs := map[string]any{}
+			if paneID != "" && !hasText {
+				dArgs["paneId"], dArgs["route"] = paneID, domain.DictationRoutePane
+			} else if hasText {
+				dArgs["route"] = domain.DictationRouteFocused
+			}
+			a.openDictationModal(dArgs)
+			return
+		}
+		if rec, ok := byID[chosen.ID]; ok {
+			if txt := domain.PromptText(rec); txt != "" {
+				if msg := a.deliverSavedPrompt(txt, rec.Title(), targetMode, paneID, tgt, hasText); msg != "" {
+					a.ui.setStatus(msg, false)
+				}
+			}
+		}
+	})
+}
+
+func (a *App) sendTextToPane(paneID, txt, label string) string {
+	if a.dispatcher == nil {
+		return ""
+	}
+	if _, err := a.dispatcher.Execute(a.ctxBG(), "pane.send", map[string]any{"id": paneID, "text": txt, "submit": true}); err != nil {
+		a.ui.setStatus("Could not send to pane: "+err.Error(), true)
+		return ""
+	}
+	return "Sent " + label + " to pane " + cmp.Or(a.paneTitleByID(paneID), paneID)
+}
+
+func (a *App) deliverSavedPrompt(txt, label, targetMode, paneID string, tgt textTarget, hasText bool) string {
+	a.storeRegister(domain.RegUnnamed, domain.RegisterEntry{Kind: domain.RegisterText, Text: txt, Label: label})
+	switch {
+	case targetMode == "clipboard":
+		dispatch.CopyClipboard(txt)
+		return "Copied to clipboard: " + label
+	case targetMode == "register":
+		return "Stored in register: " + label
+	case targetMode == "pane" && paneID != "":
+		return a.sendTextToPane(paneID, txt, label)
+	case (targetMode == "" || targetMode == "auto" || targetMode == "focused") && hasText:
+		tgt.insert(txt, false)
+		return "Inserted " + label + " into " + tgt.label()
+	case (targetMode == "" || targetMode == "auto") && paneID != "":
+		return a.sendTextToPane(paneID, txt, label)
+	}
+	live := a.livePaneOptions()
+	if len(live) == 0 {
+		dispatch.CopyClipboard(txt)
+		return "Copied to clipboard & register: " + label
+	}
+	a.openPicker("Send "+truncateTitle(label, 36)+" To", "Choose a live pane or copy to clipboard", promptbank.DestinationItems(live), func(dst picker.Item) {
+		if pid, ok := strings.CutPrefix(dst.ID, "pane:"); ok {
+			if msg := a.sendTextToPane(pid, txt, label); msg != "" {
+				a.ui.setStatus(msg, false)
+			}
+			return
+		}
+		dispatch.CopyClipboard(txt)
+		a.ui.setStatus("Copied to clipboard & register: "+label, false)
+	})
+	return ""
 }

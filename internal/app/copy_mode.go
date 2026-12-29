@@ -81,26 +81,8 @@ func (a *App) resolveCopyModePaneID(explicitID string) string {
 	if id := strings.TrimSpace(explicitID); id != "" {
 		return id
 	}
-	if a.ui.inTerminal() && a.ui.attachedPane() != "" {
-		return a.ui.attachedPane()
-	}
-	if a.ui.showsOverlay(overlayCard) {
-		if pid := a.cardModalTargetPane(); pid != "" {
-			return pid
-		}
-	}
-	if a.ui.onPage(pageAgents) {
-		if pid, _, ok := a.focusedDetachedAgentPane(); ok {
-			return pid
-		}
-	}
-	if rec, ok := a.focusedRecord(); ok {
-		if rec.Kind == "pane" {
-			return rec.ID
-		}
-		if pid := rec.StringProp("paneId"); pid != "" {
-			return pid
-		}
+	if pid := a.focusedPaneID(); pid != "" {
+		return pid
 	}
 	if a.mux != nil {
 		if live := a.mux.List(); len(live) > 0 {

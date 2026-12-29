@@ -23,6 +23,7 @@ const (
 	levelByCategory navLevelKind = "by_category"
 	levelCategory   navLevelKind = "category"
 	levelGeneral    navLevelKind = "general"
+	levelDictations navLevelKind = "dictations"
 	levelAll        navLevelKind = "all"
 )
 
@@ -84,13 +85,11 @@ func promptModel(rec domain.Record) string {
 }
 
 func promptBody(rec domain.Record) string {
-	if s := strings.TrimSpace(rec.StringProp("body")); s != "" {
-		return rec.StringProp("body")
-	}
-	if s := strings.TrimSpace(rec.StringProp("prompt")); s != "" {
-		return rec.StringProp("prompt")
-	}
-	return ""
+	return domain.PromptText(rec)
+}
+
+func isDictationPrompt(rec domain.Record) bool {
+	return domain.IsDictationPrompt(rec)
 }
 
 func isSummarizePrompt(rec domain.Record) bool {
@@ -134,7 +133,28 @@ func summarizeCategories(rec domain.Record) []string {
 }
 
 func allPrompts(s page.Snapshot) []domain.Record {
-	recs := slices.Clone(s.Latest("prompt", 500))
+	var recs []domain.Record
+	seenDict := map[string]bool{}
+	seenPrompt := map[string]bool{}
+	for _, r := range s.Latest("prompt", 500) {
+		if r.BoolProp("archived") {
+			continue
+		}
+		recs = append(recs, r)
+		seenPrompt[r.ID] = true
+		if did := strings.TrimSpace(r.StringProp("dictationId")); did != "" {
+			seenDict[did] = true
+		}
+	}
+	for _, d := range s.Latest(domain.DictationKind, 500) {
+		if d.BoolProp("archived") || seenDict[d.ID] {
+			continue
+		}
+		if pid := strings.TrimSpace(d.StringProp("promptId")); pid != "" && seenPrompt[pid] {
+			continue
+		}
+		recs = append(recs, d)
+	}
 	slices.SortFunc(recs, func(a, b domain.Record) int {
 		aStar, bStar := s.Starred(a), s.Starred(b)
 		if aStar != bStar {
@@ -221,13 +241,21 @@ func promptRow(rec domain.Record, section string, projByID map[string]domain.Rec
 	cat := promptCategory(rec)
 	color := "violet"
 	icon := "✦"
-	if isSummarizePrompt(rec) {
+	badge := cat
+	if isDictationPrompt(rec) {
+		color = "emerald"
+		icon = "🎙"
+		badge = "🎙 dictation"
+	} else if isSummarizePrompt(rec) {
 		color = "cyan"
 		icon = "◈"
 	} else if cat == "review" {
 		color = "amber"
 	}
 	var meta []string
+	if isDictationPrompt(rec) {
+		meta = append(meta, "🎙 dictation")
+	}
 	if tk := promptTargetKind(rec); tk != "" {
 		meta = append(meta, "kind:"+tk)
 	}
@@ -249,7 +277,7 @@ func promptRow(rec domain.Record, section string, projByID map[string]domain.Rec
 		icon:    icon,
 		color:   color,
 		label:   rec.Title(),
-		badge:   cat,
+		badge:   badge,
 		detail:  strings.Join(meta, " · "),
 		rec:     rec,
 	}
@@ -278,8 +306,11 @@ func buildRows(s page.Snapshot, level navLevelKind, key, parentLabel string, nee
 		return out
 	}
 
-	var summarize, general []domain.Record
+	var summarize, general, dictations []domain.Record
 	for _, rec := range all {
+		if isDictationPrompt(rec) {
+			dictations = append(dictations, rec)
+		}
 		if isSummarizePrompt(rec) {
 			summarize = append(summarize, rec)
 		} else {
@@ -289,7 +320,7 @@ func buildRows(s page.Snapshot, level navLevelKind, key, parentLabel string, nee
 
 	switch level {
 	case levelRoot:
-		return buildRootRows(all, summarize, general, needle, projByID, s)
+		return buildRootRows(all, summarize, general, dictations, needle, projByID, s)
 	case levelSummarize:
 		return buildSummarizeRows(summarize, projs, parentLabel, needle, projByID, s)
 	case levelByKind:
@@ -306,14 +337,16 @@ func buildRows(s page.Snapshot, level navLevelKind, key, parentLabel string, nee
 		return buildCategoryPromptsRows(summarize, key, parentLabel, needle, projByID, s)
 	case levelGeneral:
 		return buildFlatFolderRows(general, "GENERAL PROMPTS", parentLabel, needle, projByID, s)
+	case levelDictations:
+		return buildFlatFolderRows(dictations, "DICTATIONS", parentLabel, needle, projByID, s)
 	case levelAll:
 		return buildFlatFolderRows(all, "ALL PROMPTS", parentLabel, needle, projByID, s)
 	default:
-		return buildRootRows(all, summarize, general, needle, projByID, s)
+		return buildRootRows(all, summarize, general, dictations, needle, projByID, s)
 	}
 }
 
-func buildRootRows(all, summarize, general []domain.Record, needle lookup, projByID map[string]domain.Record, s page.Snapshot) []navRow {
+func buildRootRows(all, summarize, general, dictations []domain.Record, needle lookup, projByID map[string]domain.Record, s page.Snapshot) []navRow {
 	folders := []navRow{
 		{
 			kind:    rowFolder,
@@ -342,9 +375,21 @@ func buildRootRows(all, summarize, general []domain.Record, needle lookup, projB
 			color:   "emerald",
 			label:   "All Prompts",
 			badge:   fmt.Sprintf("%d", len(all)),
-			detail:  "Flat searchable list of every saved prompt",
+			detail:  "Flat searchable list of every saved prompt & dictation",
 			target:  navTarget{level: levelAll, key: "all", label: "All Prompts"},
 		},
+	}
+	if len(dictations) > 0 {
+		folders = append(folders, navRow{
+			kind:    rowFolder,
+			section: "PROMPT LIBRARY",
+			icon:    "🎙",
+			color:   "emerald",
+			label:   "Dictations",
+			badge:   fmt.Sprintf("%d", len(dictations)),
+			detail:  "Voice dictations saved in the prompt bank",
+			target:  navTarget{level: levelDictations, key: "dictations", label: "Dictations"},
+		})
 	}
 	if needle.empty() {
 		return folders

@@ -29,7 +29,7 @@ func (t *inputTriggerState) badgeText() string {
 	if !t.active() {
 		return ""
 	}
-	return "INSERT-X: f file picker · c context · r register · d dictate · ! command output · @ path · / cmd · $ skill · # tag · ? menu · esc cancel"
+	return "INSERT-X: f file picker · c context · r register · d dictate · p prompt/dictation · ! cmd output · @ / $ # · ? menu · esc cancel"
 }
 
 // filesDialogSpec constructs a stacked dialog spec for the shared File Picker modal.
@@ -68,6 +68,9 @@ func (a *App) handleInputSubmodeKey(k keymap.Key) bool {
 	case "d", "ctrl+d":
 		a.openDictationModal(map[string]any{"route": domain.DictationRouteFocused})
 		return true
+	case "p", "ctrl+p":
+		a.openPromptSendPicker(nil)
+		return true
 	case "!":
 		a.askInputCommand()
 		return true
@@ -98,6 +101,7 @@ func (a *App) openInputActionsMenu() {
 		{ID: "context", Label: "◈ Insert from Context", Badge: "ctrl+x c", Detail: "Insert a document, link, snippet, attachment, command, or context note", Color: "emerald"},
 		{ID: "register", Label: "⎘ Insert from Register", Badge: "ctrl+x r", Detail: "Pick from Vim registers (\"@ attachment, \"0 yank, \"1-9 history, \"a-z, \"+ clipboard)", Color: "violet"},
 		{ID: "dictate", Label: "♪ Dictate Voice Text", Badge: "ctrl+x d", Detail: "Open Phase-1 Dictation modal to record/transcribe and route to this textbox, a pane, or Bank", Color: "emerald"},
+		{ID: "prompt", Label: "✦ Insert Saved Prompt or Dictation", Badge: "ctrl+x p", Detail: "Pick any saved prompt or voice dictation from the bank and insert at cursor", Color: "violet"},
 		{ID: "output", Label: "! Insert the Output of a Command", Badge: "ctrl+x !", Detail: "Run a shell command and put what it writes at the cursor", Color: "amber"},
 		{ID: "ref", Label: "/ref Insert a Reference", Badge: "/ref", Detail: "Choose a noun and a record; the reference shows as a pill that opens it", Color: "cyan"},
 		{ID: "@", Label: "@ Path / Attachment Autocomplete", Badge: "@", Detail: "Inline autocomplete for workspace files, tracked files, and attachments", Color: "cyan"},
@@ -121,6 +125,8 @@ func (a *App) openInputActionsMenu() {
 			a.openRegisterPicker(true)
 		case "dictate":
 			a.openDictationModal(map[string]any{"route": domain.DictationRouteFocused})
+		case "prompt":
+			a.openPromptSendPicker(nil)
 		case "output":
 			a.askInputCommand()
 		case "ref":
