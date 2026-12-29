@@ -4,6 +4,22 @@
 
 **Bright keeps track of everything, so that it is easy to find things out later and easy to act on them.** Read `docs/purpose.md` before designing a feature: record it, link it, make it findable without knowing an ID, make it actionable where it is shown, let Bright do by itself what it can see, and keep the history.
 
+## Web-Page Visual Standard & Complete Functionality Mandate (NON-NEGOTIABLE)
+
+**Read this before building or modifying ANY page, view, or noun. Violations will be rejected.**
+
+### 1. Build Web Pages in the Terminal — NOT Endless Plain Tables
+- **The whole point of Mabuchii is NOT a barebones TUI that just dumps information in tables.** Every page must look and feel like a **rich, interactive web page**: multi-column **bordered card grids**, **wrapped keycap / tag / status pills**, **inline tab strips**, **metric tiles**, **visual boards & canvases**, **split detail/inspector panels**, and **direct manipulation** (mouse click + keyboard navigation on every card, pill, and control).
+- **NEVER downgrade a web mockup or visual layout into a flat list or table.** If a mockup, HTML report, or owner screenshot shows a multi-column grid of bordered boxes containing wrapped keycap pills (e.g., `Prefix Budgets & Open Gaps`), build that exact multi-column bordered card grid with navigable, clickable pills inside each box — never flatten it into table rows.
+- **Plain tables are the exception, not the default.** Use tables only when the data is inherently tabular/spreadsheet-like (or as an explicit opt-out/compact mode), never as the lazy default for dashboards, auditors, boards, config surfaces, or overviews.
+
+### 2. Every Noun and Every Page MUST Have Complete Functionality (Zero Display-Only Stubs)
+Never ship a "hey, here is some info to look at" page or a half-wired noun. Whenever you create or upgrade a noun or page, ship **all four** pillars by default:
+1. **Full CRUD:** create (`n`), inspect/show (`enter` / `g o`), edit every property (`e`), duplicate, delete/archive (`d`), restore, undo (`u`), plus domain-specific mutations (e.g., bind/unbind/reset on Bindings, start/retry/cancel on Pipelines).
+2. **Full Live Search (`/`):** wire live search across titles, keys, labels, properties, bodies, descriptions, and related context — never leave a page unsearchable.
+3. **Full Multi-Facet Filtering & Sorting:** every page must let the owner slice and filter **everything** cleanly (clickable/keyboard filter chips, status/category/kind/mode/tag/scope facets, sort modes, `f` quick filters) — never dump an unfilterable wall of records.
+4. **Direct Actionability Where Shown:** every card, pill, badge, keycap, and row must be directly focusable, clickable, and actionable right where it is rendered (keyboard `h`/`j`/`k`/`l` + mouse click + `enter` + 1-key domain actions + multi-mark bulk actions).
+
 ## Build, Test & Hand In
 
 Bright tests, releases and installs itself. You build, test what you changed, commit, and hand in your branch.
