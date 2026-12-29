@@ -1,5 +1,49 @@
 [
 {
+  "version": "v0.3.239",
+  "date": "2026-12-29",
+  "summary": "Direct n/d CRUD for all JSON fields (no fake add/remove rows), multi-select Tag Picker for tags, live Anthropic 47%/Fable quota from usage.json, and auto-target + single record picker for comment.add",
+  "changes": [
+    {
+      "text": "[[Direct n/d CRUD for All JSON Fields & Multi-Select Tag Picker]] removes fake `add + Add entry…` and `remove ✕ Remove entry…` rows from every JSON object/list editor (`args`, `choices`, `dirs`, `pages`, `properties`, etc.) so counts are truthful and `n` adds / `d` removes / `enter` edits directly (with typed noun pickers for `listOf` fields); `tags` fields on every noun now open the multi-select `#tag` dropdown with colors and create-new-tag support",
+      "feature": "Forms & Data",
+      "where": "Edit form (`e`) on any record with JSON or `tags` properties",
+      "steps": [
+        {
+          "keys": "e",
+          "does": "press `enter` on `tags` for the multi-select `#tag` dropdown, or on any JSON field (`args`, `choices`, `pages`) and press `n` to add, `d` to remove, `enter` to edit"
+        }
+      ],
+      "expect": "Zero fake `add`/`remove` rows, truthful entry counts (`1 / 1` not `3 / 3`), 1-key `n`/`d` CRUD, and real `#tag` checkboxes on `tags`."
+    },
+    {
+      "text": "[[Live Anthropic Quota % & Reset Time]] reads Claude Code's local `~/.claude/cache/usage.json` during `usage.refresh` so Anthropic displays live 5h/weekly utilization bars, reset countdown, and model-scoped limits (e.g. `weekly/Fable: 20%`) on the Usage dashboard ({page:usage})",
+      "feature": "Usage",
+      "where": "Usage dashboard ({page:usage})",
+      "steps": [
+        {
+          "keys": "r",
+          "does": "refreshes Anthropic usage — populates real `Week` % bar, `Reset` time, and `weekly/Fable` breakdown instead of `— (not reported)`"
+        }
+      ],
+      "expect": "Anthropic card shows real weekly/session utilization percentages and reset countdown."
+    },
+    {
+      "text": "[[Comment Auto-Target & Single Record Picker]] auto-fills `targetKind` and `targetId` from the focused record when invoking `comment.add` (or any `targetKind`/`targetId` action), and opens a single cross-noun record picker on `targetId` when `targetKind` is empty to derive both fields at once",
+      "feature": "Comments & Forms",
+      "where": "Add comment (`:` -> `comment.add`) on any record",
+      "steps": [
+        {
+          "keys": ":",
+          "does": "run `comment.add` while focused on any record — `targetKind` and `targetId` are already filled; clearing `targetKind` and pressing `enter` on `targetId` opens one unified picker across all records"
+        }
+      ],
+      "expect": "Zero manual two-step `targetKind` + `targetId` guessing when commenting on any record."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.238",
   "date": "2026-12-29",
   "summary": "Expanded Card modal (1 Answer) now uses By pane's styled Markdown renderer with colored You/Agent pills, smooth scrolling, and hides exited side-shell clutter",
