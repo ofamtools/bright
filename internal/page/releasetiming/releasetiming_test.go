@@ -269,7 +269,7 @@ func TestRenderHitZonesAndDrillDownActions(t *testing.T) {
 	scr, out := drawPage(p, f, 140, 40)
 
 	for _, want := range []string{
-		"Release & Test Timing", "MEDIAN RELEASE", "FULL TEST AVG", "AVG WAIT VS WORK",
+		"Release & Test Timing", "MEDIAN RELEASE", "FULL TEST AVG", "WAIT: HAND-IN→OUT",
 		"FIRST-TRY PASS", "SLOWEST PHASE", "RELEASES SHOWN",
 		"v0.3.227", "STEP & ATTEMPT BREAKDOWN", "Review / Prep", "Full Test",
 	} {
@@ -361,8 +361,8 @@ func TestARunThatWasCutOffCountsOnce(t *testing.T) {
 	if !ok || e.rel.ID() != "rel-227" {
 		t.Fatalf("current = %v %v", e.rel.ID(), ok)
 	}
-	if e.run.ID != "run-227-on" || len(e.steps) != 4 || e.totalMs != 120_000 {
-		t.Errorf("run %s, %d steps, %dms; want run-227-on, 4 steps, 120000ms", e.run.ID, len(e.steps), e.totalMs)
+	if e.run.ID != "run-227-on" || len(e.steps) != 4 || e.workMs != 110_000 || e.totalMs != 1_800_000 {
+		t.Errorf("run %s, %d steps, work=%dms total=%dms; want run-227-on, 4 steps, work=110000ms total=1800000ms (30m hand-in->out incl restart gap)", e.run.ID, len(e.steps), e.workMs, e.totalMs)
 	}
 }
 
@@ -396,5 +396,49 @@ func TestShowingAReleaseOfAnotherRepoLeavesTheRepoFilter(t *testing.T) {
 	p.Do(page.Show{Record: rec}, f)
 	if e, _ := p.current(); e.rel.ID() != "rel-225" {
 		t.Errorf("current = %s, want rel-225", e.rel.ID())
+	}
+}
+
+func TestHonestHandInToOutWaitIncludesQueueAndPreTestWait(t *testing.T) {
+	f := &fakeSnap{
+		recs: map[string][]domain.Record{},
+		runs: map[string][]page.StepResult{},
+	}
+	f.add("repo", "repo-bright", 2*time.Hour, map[string]any{"title": "bright"})
+	// Branch handed in 15m ago; final test started 4m ago; release went out 2m ago (13m wall time, 2m work -> 11m wait!).
+	f.add("queue_entry", "entry-1", 15*time.Minute, map[string]any{"branch": "feat/honest-wait"})
+	f.add("release", "rel-230", 2*time.Minute, map[string]any{
+		"version": "v0.3.230", "state": "out", "tries": 1, "repoId": "repo-bright",
+		"runId": "run-230", "releasedAt": testNow.Add(-2 * time.Minute).Format(time.RFC3339),
+	})
+	f.add("release_part", "part-230", 5*time.Minute, map[string]any{
+		"title": "feat/honest-wait", "releaseId": "rel-230", "entryId": "entry-1",
+		"try": 1, "outcome": "went_out", "runId": "run-230",
+	})
+	f.add("run", "run-230", 5*time.Minute, map[string]any{"status": "passed", "releaseId": "rel-230"})
+	f.runs["run-230"] = []page.StepResult{
+		{ID: "out-test", Name: "The full test, once", Status: "passed", Attempts: 1, Started: testNow.Add(-4 * time.Minute),
+			History: []page.StepAttempt{{Attempt: 1, StartedAt: testNow.Add(-4 * time.Minute), EndedAt: testNow.Add(-3 * time.Minute), Status: "passed", WorkMs: 60_000, WaitMs: 8}}},
+		{ID: "out-build", Name: "Build it", Status: "passed", Attempts: 1, Started: testNow.Add(-3 * time.Minute),
+			History: []page.StepAttempt{{Attempt: 1, StartedAt: testNow.Add(-3 * time.Minute), EndedAt: testNow.Add(-2 * time.Minute), Status: "passed", WorkMs: 60_000}}},
+	}
+
+	p := Spec().New().(*Page)
+	p.Do(page.Settle{W: 140, H: 40}, f)
+	if len(p.entries) != 1 {
+		t.Fatalf("entries = %d, want 1", len(p.entries))
+	}
+	e := p.entries[0]
+	wantTotal := int64(13 * time.Minute / time.Millisecond)
+	wantWait := int64(11 * time.Minute / time.Millisecond)
+	wantToTest := int64(11 * time.Minute / time.Millisecond)
+	if e.totalMs != wantTotal {
+		t.Errorf("totalMs = %d, want %d (13m hand-in to out)", e.totalMs, wantTotal)
+	}
+	if e.phaseMs[phaseWait] != wantWait {
+		t.Errorf("waitMs = %d, want %d (11m real wait, not 8ms!)", e.phaseMs[phaseWait], wantWait)
+	}
+	if e.handInToTestMs != wantToTest {
+		t.Errorf("handInToTestMs = %d, want %d (11m hand-in to test)", e.handInToTestMs, wantToTest)
 	}
 }

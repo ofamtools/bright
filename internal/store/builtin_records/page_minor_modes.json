@@ -383,6 +383,22 @@
       "targetKind": "",
       "title": "Worktrees Page Mode",
       "when": "page==worktrees"
+    },
+    "minor.page.release_timing": {
+      "description": "Page-scoped bindings and overrides active on the Release Timing page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Release Timing Page Mode",
+      "when": "page==release_timing"
+    },
+    "minor.page.usage": {
+      "description": "Page-scoped bindings and overrides active on the Provider Usage page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Usage Page Mode",
+      "when": "page==usage"
     }
   },
   "settings": {
