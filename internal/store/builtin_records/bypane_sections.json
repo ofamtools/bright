@@ -10,9 +10,29 @@
       "value": true,
       "valueType": "bool"
     },
+    "ui.by_pane_badge_section": {
+      "category": "feed",
+      "description": "Show the selected badge's items inline below the badge strip (with Topics as a badge), replacing separate Documents & Links and Topics sections and badge picker modals. Off: stack Documents & Links and Topics separately and open badges in a modal.",
+      "pages": [
+        "by_pane"
+      ],
+      "title": "Selected Badge Inline Section in By Pane",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.by_pane_default_badge": {
+      "category": "feed",
+      "description": "Badge selected by default on each pane when Selected Badge Inline Section is on (for example: topics, documents, links, pages, questions, or first). Falls back to the first available badge.",
+      "pages": [
+        "by_pane"
+      ],
+      "title": "Default Selected Badge in By Pane",
+      "value": "topics",
+      "valueType": "string"
+    },
     "ui.by_pane_doc_rows": {
       "category": "feed",
-      "description": "Show a broken-out, collapsible, clickable Documents & Links section above Topics and Conversation in the By pane overview. Off: keep Documents & Links only in the top badges.",
+      "description": "When Selected Badge Inline Section is off, show a broken-out, collapsible, clickable Documents & Links section above Topics and Conversation in the By pane overview. Off: keep Documents & Links only in the top badges.",
       "pages": [
         "by_pane"
       ],

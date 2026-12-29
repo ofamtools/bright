@@ -14,11 +14,41 @@ const noTopic, moreTasks, moreLanes, moreDocs, leastRead = "+none", sections.Mor
 // place is something on the right side that can have the focus.
 type place struct{ stop, id string }
 
-// docsOn says the broken-out Documents & Links section has rows to show.
-func (p *Page) docsOn() bool { return p.det.showDocs() && len(p.det.docRows()) > 0 }
+// showTopicsSection says the Topics section is currently visible in the middle slot.
+func (p *Page) showTopicsSection() bool {
+	if len(p.uses) == 0 {
+		return false
+	}
+	if p.det.badgeSectionOn() {
+		b, i := p.focusedBadge()
+		return i >= 0 && b.Kind() == sections.TopicsBadgeKind
+	}
+	return true
+}
+
+// activeSectionRows returns the rows shown in the non-topic middle section: either the selected
+// badge's items (when ui.by_pane_badge_section is on) or the classic Documents & Links rows.
+func (p *Page) activeSectionRows() []sections.DocRow {
+	if !p.det.badgeSectionOn() {
+		return p.det.docRows()
+	}
+	b, i := p.focusedBadge()
+	if i < 0 || b.Kind() == sections.TopicsBadgeKind {
+		return nil
+	}
+	return sections.RowsForBadge(b, p.paneID)
+}
+
+// docsOn says the non-topic middle section has rows to show.
+func (p *Page) docsOn() bool {
+	if p.det.badgeSectionOn() {
+		return len(p.activeSectionRows()) > 0
+	}
+	return p.det.showDocs() && len(p.det.docRows()) > 0
+}
 
 // asRows says that topics are rows that open, and not a line of badges.
-func (p *Page) asRows() bool { return p.det.asRows() && len(p.uses) > 0 }
+func (p *Page) asRows() bool { return p.det.asRows() && p.showTopicsSection() }
 
 // stacked says that a topic is open as a row. Its exchanges then stand in it, and the
 // conversation below is closed, so no text is on screen twice.
@@ -55,7 +85,7 @@ func (p *Page) laneRows(most sections.Caps) ([]string, int) {
 	return sections.Listed(workIDs(p.det.inLanes()), moreLanes, p.more, most.Lanes, p.row, "")
 }
 func (p *Page) docRows(most sections.Caps) ([]string, int) {
-	return sections.Listed(sections.DocIDs(p.det.docRows()), moreDocs, p.more, most.Docs, p.doc, "")
+	return sections.Listed(sections.DocIDs(p.activeSectionRows()), moreDocs, p.more, most.Docs, p.doc, "")
 }
 func (p *Page) topicRows(most sections.Caps) ([]string, int) {
 	return sections.Listed(p.topicIDs(), chipMore, p.more, most.Topics, p.chip, p.topic)
@@ -77,7 +107,7 @@ func (p *Page) docsHeight(most sections.Caps) int {
 
 func (p *Page) topicsHeight(most sections.Caps) int {
 	switch {
-	case len(p.uses) == 0:
+	case !p.showTopicsSection():
 		return 0
 	case !p.asRows():
 		return 2
@@ -95,7 +125,7 @@ func (p *Page) share(lay layout) (sections.Caps, int) {
 	}
 	room := max(0, contentEnd-lay.workY)
 	badges := 0
-	if lines := sections.BadgeLineCount(p.det.chips(), lay.w, badgeGap); lines > 0 {
+	if lines := sections.BadgeLineCount(p.badges(), lay.w, badgeGap); lines > 0 {
 		badges = lines + 1
 	}
 	left := func(most sections.Caps) int {
@@ -115,7 +145,7 @@ func (p *Page) share(lay layout) (sections.Caps, int) {
 		case moreLanes:
 			most.Lanes = min(most.Lanes+spare, len(p.det.inLanes()))
 		case moreDocs:
-			most.Docs = min(most.Docs+spare, len(p.det.docRows()))
+			most.Docs = min(most.Docs+spare, len(p.activeSectionRows()))
 		case chipMore:
 			most.Topics = min(most.Topics+spare, len(p.topicUses()))
 		}
@@ -136,7 +166,7 @@ func (p *Page) workSteps(most sections.Caps) []string {
 
 func (p *Page) docSteps(most sections.Caps) []string {
 	rows, _ := p.docRows(most)
-	return sections.Steps(sections.DocIDs(p.det.docRows()), rows, moreDocs, p.more)
+	return sections.Steps(sections.DocIDs(p.activeSectionRows()), rows, moreDocs, p.more)
 }
 
 func (p *Page) topicSteps(most sections.Caps) []string {
@@ -154,7 +184,7 @@ func (p *Page) places() []place {
 	if len(out) == 0 {
 		out = append(out, place{stopWork, ""})
 	}
-	if len(p.det.chips()) > 0 {
+	if len(p.badges()) > 0 {
 		out = append(out, place{stopBadges, ""})
 	}
 	if p.docsOn() {
@@ -171,7 +201,7 @@ func (p *Page) places() []place {
 		if p.topic != "" {
 			return append(out, place{stopTopics, chipAll})
 		}
-	} else if len(p.chips()) > 0 {
+	} else if p.showTopicsSection() && len(p.chips()) > 0 {
 		out = append(out, place{stopTopics, ""})
 	}
 	if len(p.shown()) > 0 {
@@ -341,7 +371,7 @@ func (p *Page) showAll(more string) {
 	case moreLanes:
 		ids, shown = workIDs(p.det.inLanes()), firstOf(p.laneRows(most))
 	case moreDocs:
-		ids, shown = sections.DocIDs(p.det.docRows()), firstOf(p.docRows(most))
+		ids, shown = sections.DocIDs(p.activeSectionRows()), firstOf(p.docRows(most))
 	default:
 		shown, p.topic = firstOf(p.topicRows(most)), ""
 	}
@@ -448,7 +478,7 @@ func (p *Page) focusedDoc() (sections.DocRow, bool) {
 	if p.stop != stopDocs {
 		return sections.DocRow{}, false
 	}
-	docs := p.det.docRows()
+	docs := p.activeSectionRows()
 	i := slices.IndexFunc(docs, func(d sections.DocRow) bool { return d.ID() == p.doc })
 	if i < 0 {
 		return sections.DocRow{}, false
@@ -462,6 +492,12 @@ func (p *Page) openDoc() []page.Effect {
 		return nil
 	}
 	if item, ok := p.focusedDoc(); ok {
+		if item.Action() != "" {
+			return []page.Effect{page.Run{Action: item.Action(), Args: item.ActionArgs()}}
+		}
+		if item.Record().Kind == "question" || item.Record().Kind == "decision" {
+			return []page.Effect{page.Follow{Record: item.Record()}}
+		}
 		return []page.Effect{page.Open{Ref: item.Record().Ref()}}
 	}
 	return nil

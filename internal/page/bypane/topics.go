@@ -26,7 +26,7 @@ func (p *Page) topicsOn() bool { return len(p.det.about().All()) > 0 }
 // and how many do not fit. The chosen one is always there.
 func (p *Page) chips() []topicChip {
 	uses := slices.Clone(p.uses)
-	if len(uses) == 0 || p.asRows() {
+	if !p.showTopicsSection() || len(uses) == 0 || p.asRows() {
 		return nil
 	}
 	if i := slices.IndexFunc(uses, func(u talk.Use) bool { return u.TopicID() == p.topic }); i > 0 {

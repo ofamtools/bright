@@ -62,6 +62,7 @@ func TestEveryLaneAndTaskOfAPane(t *testing.T) {
 // room, every one can be reached and opened, and h closes the list.
 func TestManyLanesOpenInPlace(t *testing.T) {
 	d := shop()
+	d.disable(sections.BadgeSectionSetting)
 	d.disable(sections.DocRowsSetting)
 	for i := range 60 {
 		d.add("lane", fmt.Sprintf("lane-x%02d", i), time.Duration(-i)*time.Hour, map[string]any{"title": fmt.Sprintf("Older lane %02d", i), "paneId": "pane-ask", "laneStatus": "done"})

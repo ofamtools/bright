@@ -396,6 +396,7 @@ func TestConversationShowsOneExchangeAtATime(t *testing.T) {
 // Down and up go to the next thing on the right side. Inside a long answer they scroll first.
 func TestFocusMovesThroughTheRightSide(t *testing.T) {
 	d := shop()
+	d.disable(sections.BadgeSectionSetting)
 	d.disable(sections.DocRowsSetting)
 	p := open(d, 132, 30)
 	stop := func() string { return p.Facts(d).Extra["side"] + " " + p.Facts(d).Extra["stop"] }
@@ -430,6 +431,7 @@ func TestFocusMovesThroughTheRightSide(t *testing.T) {
 // its task and its lane.
 func TestBadgesAndKeysOpenTheRightPlace(t *testing.T) {
 	d := shop()
+	d.disable(sections.BadgeSectionSetting)
 	d.disable(sections.DocRowsSetting)
 	p := open(d, 132, 30)
 	press(p, d, "open", "k")

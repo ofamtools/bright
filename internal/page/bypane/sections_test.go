@@ -37,9 +37,11 @@ func richSectionsShop() *data {
 }
 
 // All-dots badges appear for link, snippet, page, attachment, and command alongside the classic badges,
-// and Enter opens single-item badges directly or picks from multi-item badges.
+// and in classic modal mode (ui.by_pane_badge_section=false) Enter opens single-item badges directly
+// or picks from multi-item badges.
 func TestAllDotBadgesShowEveryLinkedKindAndOptOut(t *testing.T) {
 	d := richSectionsShop()
+	d.disable(sections.BadgeSectionSetting)
 	p := open(d, 150, 44)
 	got := strings.Join(frame(p, d, 150, 44), "\n")
 	for _, want := range []string{
@@ -82,11 +84,76 @@ func TestAllDotBadgesShowEveryLinkedKindAndOptOut(t *testing.T) {
 	}
 }
 
-// Broken-out clickable Documents & Links rows appear above Topics and Conversation, support j/k
-// navigation across all 5 stops, Enter opens the focused record, + N more toggles cleanly, and
-// Conversation always remains visible at the bottom.
+// Selected badge inline section (default ui.by_pane_badge_section=true) puts Topics in the badge
+// strip and replaces both Documents & Links and Topics with the selected badge's inline items—no
+// picker modal opens when clicking or pressing Enter on a badge.
+func TestSelectedBadgeInlineSectionReplacesModalAndStacks(t *testing.T) {
+	d := richSectionsShop()
+	p := open(d, 150, 44)
+	got := strings.Join(frame(p, d, 150, 44), "\n")
+	if !strings.Contains(got, "3 topics") {
+		t.Fatalf("expected topics badge in strip:\n%s", got)
+	}
+	if !strings.Contains(got, "TOPICS") || strings.Contains(got, "DOCUMENTS & LINKS") {
+		t.Fatalf("default selected badge (topics) should show TOPICS and not stacked DOCUMENTS & LINKS:\n%s", got)
+	}
+
+	// Clicking 2 attachments replaces TOPICS inline with ATTACHMENTS 2 (no modal).
+	if eff := p.Do(page.Click{Kind: "badge", ID: "attachment"}, d); len(eff) != 0 {
+		t.Fatalf("single-click on badge should switch inline without opening a modal, got %#v", eff)
+	}
+	attScr := strings.Join(frame(p, d, 150, 44), "\n")
+	if !strings.Contains(attScr, "ATTACHMENTS") || !strings.Contains(attScr, "Wireframe PNG") || !strings.Contains(attScr, "Trace log") {
+		t.Fatalf("expected ATTACHMENTS inline rows after clicking attachment badge:\n%s", attScr)
+	}
+	if strings.Contains(attScr, "TOPICS") || strings.Contains(attScr, "DOCUMENTS & LINKS") {
+		t.Fatalf("switching to attachment badge should replace TOPICS/DOCUMENTS & LINKS:\n%s", attScr)
+	}
+	if !strings.Contains(attScr, "CONVERSATION") {
+		t.Fatalf("CONVERSATION should remain visible below inline badge section:\n%s", attScr)
+	}
+
+	// Pressing Enter on the badge focuses the first inline row instead of popping a modal.
+	if eff := press(p, d, "open"); len(eff) != 0 {
+		t.Fatalf("enter on badge in inline mode must not pop a modal, got %#v", eff)
+	}
+	if p.stop != stopDocs {
+		t.Fatalf("enter on attachment badge should move focus to inline section (stopDocs), got %q", p.stop)
+	}
+	eff := press(p, d, "open")
+	if len(eff) != 1 {
+		t.Fatalf("enter on focused attachment row = %#v, want Open{attachment:att-1}", eff)
+	}
+	if op, ok := eff[0].(page.Open); !ok || op.Ref.Kind != "attachment" {
+		t.Fatalf("enter on focused attachment row = %#v, want Open{attachment:...}", eff)
+	}
+
+	// Switching to questions badge shows DECISIONS inline and Enter follows the decision.
+	p.Do(page.Click{Kind: "badge", ID: "questions", Double: true}, d)
+	qScr := strings.Join(frame(p, d, 150, 44), "\n")
+	if !strings.Contains(qScr, "DECISIONS") || p.stop != stopDocs {
+		t.Fatalf("double-click on questions badge should show DECISIONS inline and focus it:\n%s", qScr)
+	}
+	if eff := press(p, d, "open"); len(eff) != 1 {
+		t.Fatalf("enter on inline decision row = %#v, want Follow", eff)
+	} else if _, ok := eff[0].(page.Follow); !ok {
+		t.Fatalf("enter on inline decision row = %#v, want Follow", eff)
+	}
+
+	// Switching back to topics badge restores TOPICS inline.
+	p.Do(page.Click{Kind: "badge", ID: sections.TopicsBadgeKind}, d)
+	topScr := strings.Join(frame(p, d, 150, 44), "\n")
+	if !strings.Contains(topScr, "TOPICS") || strings.Contains(topScr, "DECISIONS") {
+		t.Fatalf("clicking topics badge should restore TOPICS inline:\n%s", topScr)
+	}
+}
+
+// When ui.by_pane_badge_section is off, broken-out clickable Documents & Links rows appear above
+// Topics and Conversation, support j/k navigation across all 5 stops, Enter opens the focused record,
+// + N more toggles cleanly, and Conversation always remains visible at the bottom.
 func TestDocumentsAndLinksRowsNavigationExpandAndOptOut(t *testing.T) {
 	d := richSectionsShop()
+	d.disable(sections.BadgeSectionSetting)
 	for i := range 6 {
 		d.add("link", fmt.Sprintf("lnk-extra-%d", i), time.Duration(-i)*time.Minute, map[string]any{
 			"paneId": "pane-ask", "title": fmt.Sprintf("Extra link %d", i), "url": fmt.Sprintf("https://extra%d.example.com/guide", i),
@@ -193,5 +260,36 @@ func TestDocumentsAndLinksRowsNavigationExpandAndOptOut(t *testing.T) {
 	}
 	if !strings.Contains(off, "TOPICS") || !strings.Contains(off, "CONVERSATION") {
 		t.Fatalf("opt-out should still render TOPICS and CONVERSATION:\n%s", off)
+	}
+}
+
+// ui.by_pane_default_badge selects the badge that a pane starts on, by the names in its description.
+func TestDefaultBadgeSettingSelectsTheBadge(t *testing.T) {
+	for value, want := range map[string]string{"documents": "DOCUMENTS", "links": "LINKS", "pages": "PAGES", "first": "DECISIONS"} {
+		d := richSectionsShop()
+		d.add("setting", sections.DefaultBadgeSetting, 0, map[string]any{"value": value})
+		scr := strings.Join(frame(open(d, 150, 44), d, 150, 44), "\n")
+		if !strings.Contains(scr, want) || strings.Contains(scr, "TOPICS") {
+			t.Errorf("default badge %q should show %s:\n%s", value, want, scr)
+		}
+	}
+}
+
+// An open topic closes with its section, so the conversation is whole again and esc goes to the panes.
+func TestLeavingTheTopicsBadgeClosesTheOpenTopic(t *testing.T) {
+	d := richSectionsShop()
+	p := open(d, 150, 44)
+	all := len(p.shown())
+	p.Do(page.Command{Name: "topic", Arg: "topi-form"}, d)
+	if !p.stacked() || len(p.shown()) >= all {
+		t.Fatalf("the topic should be open: stacked %v, %d of %d exchanges", p.stacked(), len(p.shown()), all)
+	}
+	p.Do(page.Click{Kind: "badge", ID: "documents"}, d)
+	if f := p.Facts(d); p.topic != "" || f.Extra["chosen"] != "" || len(p.shown()) != all {
+		t.Fatalf("topic %q, chosen %q, %d of %d exchanges", p.topic, f.Extra["chosen"], len(p.shown()), all)
+	}
+	p.Do(page.Click{Kind: "badge", ID: sections.TopicsBadgeKind}, d)
+	if p.stacked() {
+		t.Fatal("the topic opened again with its badge")
 	}
 }

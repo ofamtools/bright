@@ -71,7 +71,7 @@ func (p *Page) arrange() layout {
 	}
 	lay.most, lay.talkRows = p.share(lay)
 	y := lay.workY + p.workHeight(lay.most)
-	if lines := sections.BadgeLineCount(p.det.chips(), lay.w, badgeGap); lines > 0 {
+	if lines := sections.BadgeLineCount(p.badges(), lay.w, badgeGap); lines > 0 {
 		lay.badgeY, lay.badgeLines = y, lines
 		y += lines + 1
 	}
@@ -120,6 +120,9 @@ func (p *Page) hint() string {
 	case stopTalk:
 		return "h/l older, newer · j/k scroll · space expand" + map[bool]string{true: " · c change topic"}[p.topicsOn()] + " · enter Feed" + esc + rest
 	case stopBadges:
+		if p.det.badgeSectionOn() {
+			return "h/l switch section · enter browse · j/k up, down" + esc + rest
+		}
 		return "h/l badge · enter open it · j/k up, down" + esc + rest
 	case stopTopics:
 		if p.asRows() {
@@ -247,7 +250,7 @@ func (p *Page) drawOverview(c page.Canvas, s page.Snapshot, baseY, rectX, rectW,
 	if lay.docY > 0 && lay.docY < limit {
 		drawSub(p.docsHost, lay.docY, min(p.docsHeight(lay.most)-1, limit-lay.docY))
 	}
-	if lay.topicY < limit && (p.asRows() || len(p.chips()) > 0) {
+	if lay.topicY < limit && p.showTopicsSection() && (p.asRows() || len(p.chips()) > 0) {
 		th := p.topicsHeight(lay.most) - 1
 		if p.stacked() {
 			th = limit - lay.topicY
@@ -339,21 +342,35 @@ func (p *Page) readWork(s page.Snapshot) declarative.Reading {
 func (p *Page) readBadges(page.Snapshot) declarative.Reading {
 	_, focused := p.focusedBadge()
 	onBadges := p.side == sideContent && p.stop == stopBadges
+	badgeSec := p.det.badgeSectionOn()
 	var out declarative.Reading
-	for i, b := range p.det.chips() {
+	for i, b := range p.badges() {
 		i, b := i, b
 		out.Lines = append(out.Lines, declarative.Line{Key: b.Kind(), Values: func() []value.Field {
-			return []value.Field{text("label", " "+b.Label()+" "), flag("urgent", b.Urgent()), flag("sel", onBadges && i == focused)}
+			return []value.Field{
+				text("label", " "+b.Label()+" "),
+				flag("urgent", b.Urgent()),
+				flag("chosen", badgeSec && i == focused),
+				flag("sel", onBadges && i == focused),
+			}
 		}})
 	}
 	return out
 }
 
 func (p *Page) readDocs(page.Snapshot) declarative.Reading {
-	docs := p.det.docRows()
+	docs := p.activeSectionRows()
 	rows, rest := p.docRows(p.layout().most)
 	onDocs := p.side == sideContent && p.stop == stopDocs
-	out := declarative.Reading{Values: func() []value.Field { return []value.Field{text("docCount", strconv.Itoa(len(docs)))} }}
+	title := "DOCUMENTS & LINKS"
+	if p.det.badgeSectionOn() {
+		if b, i := p.focusedBadge(); i >= 0 {
+			title = sections.BadgeSectionHeading(b)
+		}
+	}
+	out := declarative.Reading{Values: func() []value.Field {
+		return []value.Field{text("sectionTitle", title), text("docCount", strconv.Itoa(len(docs)))}
+	}}
 	for _, id := range rows {
 		id := id
 		if id == moreDocs {
