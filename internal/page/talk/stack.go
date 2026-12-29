@@ -15,6 +15,7 @@ type Stack struct {
 	scrolloff int
 	pastEnd   bool
 	seek      bool // go down to the first marked line
+	placed    bool // an exchange was put at the top, also when little of the list follows it
 }
 
 // SetScroll configures the scrolloff margin and scroll-past-end behavior.
@@ -56,7 +57,7 @@ func (st *Stack) Show(list []Exchange, i int) {
 		return
 	}
 	i = max(0, min(i, len(list)-1))
-	st.down, st.seek = 0, true
+	st.down, st.seek, st.placed = 0, true, true
 	st.keep(list, i)
 }
 
@@ -113,10 +114,7 @@ func (st *Stack) Scroll(list []Exchange, n int, body func(Exchange) []Line) bool
 	}
 	at, down := st.At(list), st.down
 	if n > 0 {
-		keep := st.rows
-		if st.pastEnd {
-			keep = min(max(1, st.rows), 1+pagelist.EffectiveScrolloff(max(1, st.rows), st.scrolloff))
-		}
+		keep := st.least()
 		n = min(n, len(st.lines(list, keep+n, body))-keep)
 		if n <= 0 {
 			return false
@@ -134,9 +132,18 @@ func (st *Stack) Scroll(list []Exchange, n int, body func(Exchange) []Line) bool
 		down -= size
 	}
 	moved := at != st.At(list) || down != st.down
-	st.down = down
+	st.down, st.placed = down, st.placed && !moved
 	st.keep(list, at)
 	return moved
+}
+
+// least is how many lines stay on screen at the end of the list.
+func (st *Stack) least() int {
+	if !st.pastEnd {
+		return st.rows
+	}
+	rows := max(1, st.rows)
+	return min(rows, 1+pagelist.EffectiveScrolloff(rows, st.scrolloff))
 }
 
 // Settle fits the place to a screen of so many rows.
@@ -155,4 +162,7 @@ func (st *Stack) Settle(list []Exchange, rows int, body func(Exchange) []Line) {
 	}
 	st.down = max(0, min(st.down, len(lines)-1))
 	st.keep(list, at)
+	if short := st.least() - len(st.lines(list, st.least(), body)); short > 0 && !st.placed {
+		st.Scroll(list, -short, body)
+	}
 }

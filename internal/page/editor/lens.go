@@ -27,7 +27,7 @@ type lens interface {
 	open(at int) string
 	place() int // the byte of the text that it is at
 	settle(search string)
-	size(w, h, scrolloff int)
+	size(w, h, scrolloff int, pastEnd bool)
 	command(c page.Command) []page.Effect
 	answer(name, text string) []page.Effect // to a question that it asked
 	choose(row int)

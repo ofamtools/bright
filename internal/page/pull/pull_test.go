@@ -13,6 +13,8 @@ import (
 
 type data struct{ page.Snapshot }
 
+func (data) Flag(_ string, fallback bool) bool { return fallback }
+
 func (data) Now() time.Time          { return time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC) }
 func (data) TaskTitle(string) string { return "" }
 func (data) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {

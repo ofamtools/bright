@@ -218,8 +218,8 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		return f
 	case viewOutput:
 		f.Focused, f.HasFocused = r.record(), hasRun
-		at, n := p.out.cursor(p.outputRows())
-		f.Cursor = page.Cursor{At: at, Size: n, Chrome: 5, RowHeight: 1}
+		at, n := p.out.cursor()
+		f.Cursor = page.Cursor{At: at, Size: n, Chrome: 5, RowHeight: 1, ViewTop: at, ViewBottom: min(n-1, at+p.outputRows()-1), HasViewport: true}
 	case viewRun:
 		f.Focused, f.HasFocused = r.record(), hasRun
 		if choices := r.choices(); p.side == sideRight && len(choices) > 0 {
@@ -352,7 +352,7 @@ func (p *Page) toRow(i int, s page.Snapshot) {
 		p.listHost.Do(page.Select{Index: i}, s)
 		p.focus = ""
 	case viewOutput:
-		p.out.scrollTo(i)
+		p.out.toRow(i)
 	case viewChange:
 		p.edit.toRow(i)
 	case viewRun:
@@ -573,7 +573,7 @@ func (p *Page) settle(s page.Snapshot) {
 	case viewOutput:
 		if r, ok := p.onRun(); ok {
 			p.out.read(r, p.out.step(), s)
-			p.out.wrap(p.lastW-8, p.outputRows(), p.scrolloff, s != nil && s.Flag(domain.ScrollPastEndSetting, true))
+			p.out.wrap(p.lastW-8, p.outputRows(), p.scrolloff, page.ScrollsPastEnd(s))
 			p.outputHost.Do(page.Settle{W: p.lastW, H: p.areaH}, s)
 			p.scrollOutput()
 		}

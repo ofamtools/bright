@@ -11,17 +11,8 @@ import (
 	"ofam.dev/o-tui/value"
 )
 
-const simpleListView = `{
-	"ID": "test.list",
-	"Root": {
-		"Kind": "scroll",
-		"Source": "rows",
-		"Child": {
-			"Kind": "text",
-			"Text": "{{title}}"
-		}
-	}
-}`
+const simpleListView = `{"ID": "test_list", "Shape": "page", "Sources": [{"Name": "rows", "From": "rows"}],
+ "Root": {"use": "list", "args": {"of": "rows"}, "children": [{"use": "text", "each": "rows", "args": {"prop": "title"}}]}}`
 
 type flagStore struct {
 	store
@@ -91,5 +82,17 @@ func TestHostObeysScrollPastEndAndScrolloff(t *testing.T) {
 	h.Do(page.Wheel{Delta: 10}, off)
 	if got := h.Facts(off).Cursor.ViewTop; got != 20 {
 		t.Fatalf("with scroll_past_end=false: ViewTop=%d, want 20", got)
+	}
+}
+
+// Rows that fit again are in sight, also when the cursor is on the last one.
+func TestHostShowsAllRowsAgainWhenItGrows(t *testing.T) {
+	on := flagStore{flags: map[string]bool{}}
+	h := newTestHost(5)
+	h.Do(page.Settle{W: 40, H: 1}, on)
+	h.Do(page.Select{Index: 4}, on)
+	h.Do(page.Settle{W: 40, H: 10}, on)
+	if got := h.Facts(on).Cursor.ViewTop; got != 0 {
+		t.Fatalf("5 rows in 10 lines: the first in sight is %d, want 0", got)
 	}
 }

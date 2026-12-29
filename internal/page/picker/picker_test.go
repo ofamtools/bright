@@ -286,3 +286,18 @@ func TestEnteringFilterPutsCaretAtEndForEveryKey(t *testing.T) {
 		}
 	}
 }
+
+func TestTheWheelScrollsPastTheLastItem(t *testing.T) {
+	items := make([]Item, 20)
+	for i := range items {
+		items[i] = Item{ID: fmt.Sprintf("id-%02d", i), Label: fmt.Sprintf("Item %02d", i)}
+	}
+	s := snap{mode: "fuzzy"}
+	p, _ := open(Ask{Title: "Pick", Items: items})
+	p.Do(page.Settle{W: 60, H: 16, Scrolloff: 2}, s) // 6 rows
+	p.Do(page.Select{Index: 19}, s)
+	p.Do(page.Wheel{Delta: 30}, s)
+	if c := p.Facts(s).Cursor; c.At != 19 || c.ViewTop != 17 {
+		t.Fatalf("past the end: at %d, first %d, want 19 and 17", c.At, c.ViewTop)
+	}
+}

@@ -10,6 +10,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/agents"
 	"ofam.dev/mabuchii/internal/page/picker"
 	"ofam.dev/mabuchii/internal/render"
@@ -304,5 +305,37 @@ func TestMouseDisabledSettingIgnoresClicks(t *testing.T) {
 	clickHitCenter(a, dataTab)
 	if got := a.ui.currentPage(); got != pageTasks {
 		t.Fatalf("with ui.mouse=false, clicking Data tab switched page to %q, want %q", got, pageTasks)
+	}
+}
+
+// The step that the shell makes for pages without a wheel must not undo one that scrolled past the end.
+func TestTheWheelStaysPastTheEnd(t *testing.T) {
+	h := newUI(t)
+	a := h.a
+	a.SetSize(140, 40)
+	_, err := h.st.Upsert(context.Background(), "run", "run-long", map[string]any{
+		"title": "Long", "status": "failed", "pipelineId": "none",
+		"stepLogs": []map[string]any{{"id": "test", "name": "Test", "kind": "shell", "status": "failed", "output": strings.TrimSuffix(strings.Repeat("a line\n", 200), "\n")}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.refreshCacheIfNeeded()
+	a.switchPage(pagePipelines)
+	rec, _ := a.lib.storedRecord(domain.Ref{Kind: "run", ID: "run-long"})
+	a.tell(pagePipelines, page.Show{Record: rec})
+	a.tell(pagePipelines, page.Command{Name: "enter"})
+	a.tell(pagePipelines, page.Command{Name: "output"})
+	renderFrameForMouse(a)
+	if f, _ := a.hostedFacts(); f.Extra["view"] != "output" {
+		t.Fatalf("the view is %q", f.Extra["view"])
+	}
+	for range 60 {
+		a.HandleKeyForTest(keymap.MouseWheel(60, 20, false))
+		renderFrameForMouse(a)
+	}
+	want := 200 - 1 - a.ui.scrolloff()
+	if f, _ := a.hostedFacts(); f.Cursor.ViewTop != want {
+		t.Fatalf("the first line is %d, want %d", f.Cursor.ViewTop, want)
 	}
 }

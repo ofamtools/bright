@@ -298,6 +298,8 @@ type stubSnap struct {
 	now time.Time
 }
 
+func (stubSnap) Flag(_ string, fallback bool) bool { return fallback }
+
 func (s stubSnap) Now() time.Time { return s.now }
 
 func (s stubSnap) Record(domain.Ref) (domain.Record, bool) { return domain.Record{}, false }

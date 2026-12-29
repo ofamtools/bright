@@ -268,6 +268,10 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		n := len(p.filtered(s))
 		p.rows.Select(in.Index, n)
 		p.settleViewport(n)
+	case page.Wheel:
+		n := len(p.filtered(s))
+		p.rows.ScrollPast(in.Delta, n)
+		p.settleViewport(n)
 	case page.Click:
 		if in.Kind == crud.NewZone || in.Kind == crud.EditZone {
 			return p.command(in.Kind, s)
@@ -284,6 +288,8 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		}
 	case page.Settle:
 		p.lastW, p.lastH = in.W, in.H
+		p.rows.SetScrolloff(in.Scrolloff)
+		p.rows.SetScrollPastEnd(page.ScrollsPastEnd(s))
 		p.settleViewport(len(p.filtered(s)))
 	case page.Column:
 		if !p.insert {

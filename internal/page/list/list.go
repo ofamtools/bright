@@ -10,6 +10,7 @@ const DefaultScrolloff = 3
 type List struct {
 	cursor, top, viewEnd, scrolloff int
 	scrollPastEnd                   bool
+	fitRows, fitLines               int // the rows and the room at the last settle
 }
 
 // Reset goes back to the first row while keeping the configured scrolloff and scrollPastEnd.
@@ -26,6 +27,14 @@ func (l *List) SetScrollPastEnd(on bool) { l.scrollPastEnd = on }
 
 // ScrollPastEnd reports whether scrolling past the last row is enabled.
 func (l List) ScrollPastEnd() bool { return l.scrollPastEnd }
+
+// ScrollPast is for the wheel: with the cursor on the last row, the view goes on by delta rows. The
+// next Settle stops it at the scrolloff margin.
+func (l *List) ScrollPast(delta, n int) {
+	if l.scrollPastEnd && delta > 0 && n > 0 && l.At(n) == n-1 {
+		l.top += delta
+	}
+}
 
 // Select moves the cursor to row i of n, or the nearest one.
 func (l *List) Select(i, n int) { l.cursor = clamp(i, n) }
@@ -219,6 +228,14 @@ func clampVariableTop(top, cursor, total, lines, scrolloff int, pastEnd bool, he
 	return top
 }
 
+// refits says that the rows or the room changed since the last settle. Rows that fit now are then not left
+// out of sight above, also when the list was scrolled past its end.
+func (l *List) refits(n, lines int) bool {
+	was := [2]int{l.fitRows, l.fitLines}
+	l.fitRows, l.fitLines = n, lines
+	return l.scrollPastEnd && was != [2]int{n, lines}
+}
+
 // Settle fits the list to n rows with room for visible, and keeps the cursor in view
 // (respecting the configured scrolloff and scrollPastEnd settings).
 // An empty list keeps its position for when rows return.
@@ -229,6 +246,9 @@ func (l *List) Settle(n, visible int) {
 	}
 	vis := max(1, visible)
 	l.Select(l.cursor, n)
+	if l.refits(n, vis) {
+		l.top = ClampTop(l.top, l.cursor, n, vis, l.scrolloff)
+	}
 	l.top = ClampTopOpt(l.top, l.cursor, n, vis, l.scrolloff, l.scrollPastEnd)
 	l.viewEnd = min(n, l.top+vis)
 }
@@ -264,6 +284,9 @@ func (l *List) ScrollHeights(n, lines int, height func(row int, first bool) int)
 		return
 	}
 	at := l.At(n)
+	if l.refits(n, lines) {
+		l.top = ClampVariableTop(l.top, at, n, lines, l.scrolloff, height)
+	}
 	l.top = clampVariableTop(l.top, at, n, lines, l.scrolloff, l.scrollPastEnd, height)
 	// Compute inclusive visible end from l.top within lines (always including at least l.top).
 	visUsed := 0

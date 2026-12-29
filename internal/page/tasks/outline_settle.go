@@ -107,6 +107,21 @@ func (p *Page) selectOutline(target int, s page.Snapshot) {
 	p.jumpTo(target, size, fv, s)
 }
 
+// wheelPast scrolls the outline on past its last task. Any other turn of the wheel is a step of the cursor,
+// which the shell makes.
+func (p *Page) wheelPast(lines int, s page.Snapshot) {
+	w, h, ok := p.oScroll.lastSize()
+	if !ok || lines <= 0 || p.b.isEditing() || !p.modal && (p.dockFocused(s) || p.hubFocused(s)) {
+		return
+	}
+	fv := p.foldView(s)
+	if n := len(fv.rows()); n > 0 && p.b.at(n) == n-1 {
+		size := value.Size{W: w, H: h}
+		ol := p.layOut(size, fv, n-1, false, render.Palette{}, s)
+		p.oScroll.scrollPast(heightsOf(ol), size, ol.pins, lines)
+	}
+}
+
 // jumpTo puts the cursor on row target, in a list of this size.
 func (p *Page) jumpTo(target int, size value.Size, fv taskFoldView, s page.Snapshot) {
 	n := len(fv.rows())

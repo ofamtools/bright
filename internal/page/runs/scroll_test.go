@@ -307,3 +307,30 @@ func wholeBundle(t *testing.T) (releasebook.Bundle, bool) {
 	d.recs["run"][0].Props["releaseId"] = "r1"
 	return releasebook.Read(d).BundleOf("try1")
 }
+
+// j and the wheel go on past the last full screen, k comes back line by line, and G stops at a full screen.
+func TestStepsInTheOutputGoPastTheEndAndBack(t *testing.T) {
+	d := newStore()
+	failedRun(d, strings.TrimSuffix(strings.Repeat("a line\n", 100), "\n"))
+	p, do := newPage(t, d)
+	do(page.Settle{W: 140, H: 24, Scrolloff: 3})
+	do(page.Show{Record: d.recs["run"][0]})
+	do(page.Command{Name: "enter"})
+	do(page.Command{Name: "output"})
+	at := func(when string, want int) {
+		t.Helper()
+		if c := p.Facts(d).Cursor; c.At != want || c.ViewTop != want || !c.HasViewport || c.Size != 97 {
+			t.Fatalf("%s: %+v, want line %d of 97 at the top", when, c, want)
+		}
+	}
+	step := func(by int) { do(page.Select{Index: p.Facts(d).Cursor.At + by}) }
+	full := 100 - p.outputRows()
+	do(page.Select{Index: p.Facts(d).Cursor.Size - 1})
+	at("G", full)
+	step(1)
+	at("j", full+1)
+	do(page.Wheel{Delta: 50})
+	at("the wheel", 96)
+	step(-1)
+	at("k", 95)
+}

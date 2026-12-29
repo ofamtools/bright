@@ -314,3 +314,17 @@ func TestJumpRootInTreeMode(t *testing.T) {
 		t.Fatalf("} from folded r1 = %s, want r2", got)
 	}
 }
+
+func TestTheWheelScrollsTheTablePastItsEnd(t *testing.T) {
+	s, p := world{n: 50}, Spec().New()
+	settle := page.Settle{W: 80, H: 14, Scrolloff: 3}
+	p.Do(Table(), s)
+	p.Do(settle, s)
+	p.Do(page.Select{Index: 49}, s)
+	p.Do(settle, s)
+	p.Do(page.Wheel{Delta: 60, Kind: "row"}, s)
+	p.Do(settle, s)
+	if c := p.Facts(s).Cursor; c.At != 49 || c.ViewTop != 46 {
+		t.Fatalf("past the end: at %d, first %d, want 49 and 46", c.At, c.ViewTop)
+	}
+}

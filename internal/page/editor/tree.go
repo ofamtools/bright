@@ -102,10 +102,16 @@ func (t *treeLens) isClosed(n *structdoc.Node) bool {
 	return len(t.closed) > 0 && n.Holds() && t.closed[n.Path()]
 }
 
-func (t *treeLens) size(_, h, scrolloff int) { t.rows.SettleWithScrolloff(len(t.shown), h, scrolloff) }
-func (t *treeLens) choose(row int)           { t.rows.Select(row, len(t.shown)) }
-func (t *treeLens) wheel(delta int)          { t.choose(t.rows.At(len(t.shown)) + delta) }
-func (t *treeLens) click(in page.Click)      { t.choose(in.Index) }
+func (t *treeLens) size(_, h, scrolloff int, pastEnd bool) {
+	t.rows.SetScrollPastEnd(pastEnd)
+	t.rows.SettleWithScrolloff(len(t.shown), h, scrolloff)
+}
+func (t *treeLens) choose(row int) { t.rows.Select(row, len(t.shown)) }
+func (t *treeLens) wheel(delta int) {
+	t.rows.ScrollPast(delta, len(t.shown))
+	t.choose(t.rows.At(len(t.shown)) + delta)
+}
+func (t *treeLens) click(in page.Click) { t.choose(in.Index) }
 
 func (t *treeLens) facts(out *page.Facts) {
 	top, bottom := t.rows.ViewRange(len(t.shown))

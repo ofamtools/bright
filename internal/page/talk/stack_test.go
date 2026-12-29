@@ -86,3 +86,31 @@ func TestStackAndReaderScrollPastEndUpToScrolloff(t *testing.T) {
 		t.Fatalf("reader with pastEnd=false: scroll=%d, want 10", r.Scroll())
 	}
 }
+
+// With the setting off again, a stack that stands past its end goes back to a full screen. An exchange that
+// was put at the top stays there.
+func TestAStackComesBackFromPastItsEnd(t *testing.T) {
+	var list []Exchange
+	for i := range 6 {
+		list = append(list, Exchange{turn: domain.Record{ID: fmt.Sprint("turn-", i)}})
+	}
+	body := func(ex Exchange) []Line { return []Line{{text: ex.Turn().ID}, {text: "asked"}, {text: "answered"}} }
+	st := NewStack()
+	st.SetScroll(3, true)
+	st.Settle(list, 10, body)
+	st.Scroll(list, 100, body)
+	st.Settle(list, 10, body)
+	if got := len(st.Shown(list, body)); got != 4 {
+		t.Fatalf("past the end %d lines are left, want 4", got)
+	}
+	st.SetScroll(3, false)
+	st.Settle(list, 10, body)
+	if got := st.Shown(list, body); len(got) != 10 || got[9].Line().text != "answered" {
+		t.Fatalf("with the setting off %d lines are in sight, want 10", len(got))
+	}
+	st.Show(list, 0)
+	st.Settle(list, 10, body)
+	if st.At(list) != 0 {
+		t.Fatalf("the oldest was put at the top, and now %d is there", st.At(list))
+	}
+}

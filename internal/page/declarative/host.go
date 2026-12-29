@@ -73,6 +73,7 @@ type Host struct {
 	size    value.Size
 	margin  int
 	pastEnd bool
+	fitted  fit      // at the last settle
 	stay    int      // for a Spec with Stays: where the cursor was put, also while there are fewer rows
 	resting bool     // the picture that is drawn now is not live
 	viewEnd int      // the row after the last one in sight
@@ -341,12 +342,26 @@ func (h *Host) scrolls() int {
 
 func (h *Host) small(size value.Size) bool { return size.W < h.spec.MinW || size.H < h.spec.MinH }
 
+// fit is the room of a list and its rows.
+type fit struct{ lines, rows int }
+
 // settle scrolls until the cursor is in sight.
 func (h *Host) settle() {
 	if h.small(h.size) {
 		return
 	}
 	height := h.listHeight(h.size)
+	if now := (fit{height, h.rows.Count()}); now != h.fitted {
+		h.fitted = now
+		if h.pastEnd { // rows that fit now are not left out of sight above
+			h.pastEnd = false
+			h.arrange()
+			next, _, _ := h.rows.Transition(value.UIMotion{Kind: value.MotionMove, Height: height})
+			h.take(next)
+			h.pastEnd = true
+			h.arrange()
+		}
+	}
 	next, _, _ := h.rows.Transition(value.UIMotion{Kind: value.MotionMove, Height: height})
 	h.take(next)
 	h.stay = h.state.At

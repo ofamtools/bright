@@ -25,6 +25,8 @@ type stubSnapshot struct {
 	now       time.Time
 }
 
+func (stubSnapshot) Flag(_ string, fallback bool) bool { return fallback }
+
 func (s stubSnapshot) Records(kind string) iter.Seq[domain.Record] {
 	if kind == "setting" {
 		return slices.Values(s.settings)

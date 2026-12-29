@@ -13,6 +13,7 @@ import (
 type output struct {
 	key            string
 	at, width, top int
+	full, last     int // the first lines that top may be: of the last full screen, and past the end
 	text, lines    []string
 }
 
@@ -20,10 +21,18 @@ func (o output) step() int         { return o.at }
 func (o output) all() []string     { return o.text }
 func (o output) wrapped() []string { return o.lines }
 func (o output) first() int        { return o.top }
-func (o output) cursor(rows int) (at, n int) {
-	n = max(1, len(o.lines)-rows+1)
-	return max(0, min(o.top, n-1)), n
+func (o output) cursor() (at, n int) {
+	return min(o.top, o.last), o.last + 1
 }
+
+// toRow goes to line i. A step goes on past the end; a jump, such as G, stops at a full screen.
+func (o *output) toRow(i int) {
+	if i > o.top+1 {
+		i = min(i, max(o.full, o.top))
+	}
+	o.scrollTo(i)
+}
+
 func (o *output) show(step int)  { *o = output{at: step} }
 func (o *output) scrollTo(i int) { o.top = max(0, i) }
 func (o *output) scrollBy(n int) { o.scrollTo(o.top + n) }
@@ -56,11 +65,12 @@ func (o *output) wrap(width, rows, scrolloff int, pastEnd bool) {
 			o.lines = append(o.lines, breakLine(line, width)...)
 		}
 	}
-	limit := max(0, len(o.lines)-rows)
+	o.full = max(0, len(o.lines)-rows)
+	o.last = o.full
 	if pastEnd {
-		limit = list.MaxTopPastEnd(len(o.lines), rows, scrolloff)
+		o.last = list.MaxTopPastEnd(len(o.lines), rows, scrolloff)
 	}
-	o.top = max(0, min(o.top, limit))
+	o.top = max(0, min(o.top, o.last))
 }
 
 func breakLine(line string, width int) []string {

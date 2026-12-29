@@ -234,7 +234,6 @@ func (c *chrome) openModalFrame(r render.Rect, pal render.Palette) *ModalFrame {
 	box := c.ui.modalBox(r)
 	c.ui.setOverlayRect(box)
 	f := newModalFrame(c.screen, box, pal)
-	f.setScrollPastEnd(c.ui.scrollPastEnd())
 	if c.ui.settingBool("ui.modal_backdrop_dim", false) {
 		f.dimBackdrop(r)
 	}

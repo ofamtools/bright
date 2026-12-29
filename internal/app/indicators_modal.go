@@ -28,6 +28,9 @@ type indicatorsModalPage struct {
 	scroll int
 	viewW  int
 	viewH  int
+
+	scrolloff int
+	pastEnd   bool
 }
 
 func newIndicatorsModalPage(scr *render.Screen) *indicatorsModalPage {
@@ -36,8 +39,9 @@ func newIndicatorsModalPage(scr *render.Screen) *indicatorsModalPage {
 		groups = scr.AggregateCapturedIndicators()
 	}
 	return &indicatorsModalPage{
-		screen: scr,
-		groups: groups,
+		screen:    scr,
+		groups:    groups,
+		scrolloff: 2,
 	}
 }
 
@@ -77,14 +81,14 @@ func (p *indicatorsModalPage) listRows(boxH int) int {
 	return max(1, boxH-6-previewH)
 }
 
-func (p *indicatorsModalPage) settleScroll(boxH, scrolloff int) (int, int) {
+func (p *indicatorsModalPage) settleScroll(boxH int) (int, int) {
 	n := len(p.groups)
 	if n == 0 {
 		p.scroll = 0
 		return 0, 0
 	}
 	vis := p.listRows(boxH)
-	p.scroll = list.ClampTop(p.scroll, p.cursor, n, vis, scrolloff)
+	p.scroll = list.ClampTopOpt(p.scroll, p.cursor, n, vis, p.scrolloff, p.pastEnd)
 	return p.scroll, min(n-1, p.scroll+vis-1)
 }
 
@@ -94,7 +98,7 @@ func (p *indicatorsModalPage) Facts(_ page.Snapshot) page.Facts {
 	if h <= 0 {
 		h = 20
 	}
-	top, bot := p.settleScroll(h, 2)
+	top, bot := p.settleScroll(h)
 	return page.Facts{
 		Editing: false,
 		Cursor: page.Cursor{
@@ -110,17 +114,24 @@ func (p *indicatorsModalPage) Facts(_ page.Snapshot) page.Facts {
 	}
 }
 
-func (p *indicatorsModalPage) Do(in page.Intent, _ page.Snapshot) []page.Effect {
+func (p *indicatorsModalPage) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	p.refreshGroups()
 	switch msg := in.(type) {
 	case page.Settle:
 		p.viewW = msg.W
 		p.viewH = msg.H
-		p.settleScroll(msg.H, msg.Scrolloff)
+		p.scrolloff, p.pastEnd = msg.Scrolloff, page.ScrollsPastEnd(s)
+		p.settleScroll(msg.H)
 		return nil
 	case page.Select:
 		p.cursor = clampIdx(msg.Index, len(p.groups))
-		p.settleScroll(max(12, p.viewH), 2)
+		p.settleScroll(max(12, p.viewH))
+		return nil
+	case page.Wheel:
+		if p.pastEnd && msg.Delta > 0 && p.cursor == len(p.groups)-1 {
+			p.scroll += msg.Delta
+			p.settleScroll(max(12, p.viewH))
+		}
 		return nil
 	case page.Column:
 		// In picker mode, `h` routes as Column{Step: -1} -> toggle highlight on focused indicator.
@@ -176,6 +187,7 @@ func (p *indicatorsModalPage) Draw(c page.Canvas, _ page.Snapshot) {
 	p.viewH = box.H
 
 	frame := newModalFrame(scr, box, pal)
+	frame.setScrollPastEnd(p.pastEnd)
 	frame.drawBox(pal.Focus)
 	x, iw := frame.innerX(), frame.innerW()
 
@@ -226,7 +238,7 @@ func (p *indicatorsModalPage) Draw(c page.Canvas, _ page.Snapshot) {
 
 	previewH := frame.previewHeight(len(p.groups), 14, min(7, max(4, box.H/3)))
 	maxRows := frame.bodyRows(previewH)
-	start, _ := frame.clampScroll(p.scroll, p.cursor, len(p.groups), maxRows, 2)
+	start, _ := frame.clampScroll(p.scroll, p.cursor, len(p.groups), maxRows, p.scrolloff)
 	p.scroll = start
 
 	frame.drawRows(start, len(p.groups), p.cursor, maxRows, func(i, _, _, y int, bg vt.Color) {

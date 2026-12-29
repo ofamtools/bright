@@ -580,3 +580,21 @@ func TestScrollPastEndFixedAndVariableHeights(t *testing.T) {
 		t.Fatalf("after Reset: pastEnd=%v scrolloff=%d, want true, 3", vl.ScrollPastEnd(), vl.Scrolloff())
 	}
 }
+
+func TestScrollPastGoesOnOnlyFromTheLastRow(t *testing.T) {
+	for _, c := range []struct {
+		on       bool
+		at, want int
+	}{{true, 29, 26}, {true, 28, 22}, {false, 29, 20}} {
+		var l List
+		l.SetScrolloff(3)
+		l.SetScrollPastEnd(c.on)
+		l.Select(c.at, 30)
+		l.Settle(30, 10)
+		l.ScrollPast(50, 30)
+		l.Settle(30, 10)
+		if l.Top() != c.want {
+			t.Errorf("on %v, row %d: top %d, want %d", c.on, c.at, l.Top(), c.want)
+		}
+	}
+}
