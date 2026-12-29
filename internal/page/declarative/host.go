@@ -12,7 +12,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/list"
 	"bright/internal/render"
-	"bright/internal/tui/fb"
+	"ofam.dev/o-tui/fb"
 	"ofam.dev/o-tui/presenter"
 	"ofam.dev/o-tui/renderer"
 	"ofam.dev/o-tui/value"
@@ -390,7 +390,7 @@ func (h *Host) Draw(c page.Canvas, s page.Snapshot) {
 	height := h.listHeight(area.Size())
 	tree := h.draw.Layout(h.bind(area.Size(), height, c.Live), area, h.theme, "")
 	h.colorsFor(tree.Tones())
-	screen := fb.On(c.Screen)
+	screen := fb.On(c.Screen.Core())
 	screen.Blit(area, h.draw.Paint(tree, area, h.theme, ""))
 	for layer := 1; layer < tree.Layers(); layer++ {
 		at, grid := h.draw.PaintLayer(tree, layer, h.theme, "")

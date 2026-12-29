@@ -113,8 +113,9 @@ func (s *Screen) RecordIndicator(ind RenderedIndicator) {
 		ind.BadgeRect = ind.OwnerRect
 	}
 	// Ignore indicators drawn entirely outside screen bounds.
+	w, h := s.Size()
 	if ind.BadgeRect.W <= 0 || ind.BadgeRect.H <= 0 ||
-		ind.BadgeRect.X >= s.width || ind.BadgeRect.Y >= s.height ||
+		ind.BadgeRect.X >= w || ind.BadgeRect.Y >= h ||
 		ind.BadgeRect.X+ind.BadgeRect.W <= 0 || ind.BadgeRect.Y+ind.BadgeRect.H <= 0 {
 		return
 	}
@@ -412,18 +413,18 @@ func pickHighlightBadgeFG(accent vt.Color, pal Palette) vt.Color {
 }
 
 func (s *Screen) highlightOwnerRect(r Rect, accent, washBG vt.Color, pal Palette) {
-	x0 := maxInt(r.X, 0)
-	y0 := maxInt(r.Y, 0)
-	x1 := minInt(r.X+r.W, s.width)
-	y1 := minInt(r.Y+r.H, s.height)
+	w, h := s.Size()
+	x0 := max(r.X, 0)
+	y0 := max(r.Y, 0)
+	x1 := min(r.X+r.W, w)
+	y1 := min(r.Y+r.H, h)
 	if x0 >= x1 || y0 >= y1 {
 		return
 	}
 	isBox := (x1-x0) >= 4 && (y1-y0) >= 3
 	for y := y0; y < y1; y++ {
-		off := y * s.width
 		for x := x0; x < x1; x++ {
-			c := s.back[off+x]
+			c := s.CellAt(x, y)
 			onBorder := isBox && (x == x0 || x == x1-1 || y == y0 || y == y1-1)
 			if onBorder {
 				if isBoxRune(c.Rune) {
@@ -456,23 +457,23 @@ func (s *Screen) highlightOwnerRect(r Rect, accent, washBG vt.Color, pal Palette
 			if c.BG == pal.Focus || c.BG == pal.FocusBg {
 				c.BG = washBG
 			}
-			s.back[off+x] = c
+			s.SetCell(x, y, c)
 		}
 	}
 }
 
 func (s *Screen) highlightBadgeRect(r Rect, badgeFG, accent vt.Color, pal Palette) {
-	x0 := maxInt(r.X, 0)
-	y0 := maxInt(r.Y, 0)
-	x1 := minInt(r.X+r.W, s.width)
-	y1 := minInt(r.Y+r.H, s.height)
+	w, h := s.Size()
+	x0 := max(r.X, 0)
+	y0 := max(r.Y, 0)
+	x1 := min(r.X+r.W, w)
+	y1 := min(r.Y+r.H, h)
 	if x0 >= x1 || y0 >= y1 {
 		return
 	}
 	for y := y0; y < y1; y++ {
-		off := y * s.width
 		for x := x0; x < x1; x++ {
-			c := s.back[off+x]
+			c := s.CellAt(x, y)
 			c.FG = badgeFG
 			c.BG = accent
 			c.Attrs |= vt.AttrBold | vt.AttrUnderline
@@ -482,7 +483,7 @@ func (s *Screen) highlightBadgeRect(r Rect, badgeFG, accent vt.Color, pal Palett
 			if c.BG == pal.Focus || c.BG == pal.FocusBg {
 				c.BG = Hex("#38BDF8")
 			}
-			s.back[off+x] = c
+			s.SetCell(x, y, c)
 		}
 	}
 }

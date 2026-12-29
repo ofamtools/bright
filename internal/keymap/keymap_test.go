@@ -1,6 +1,7 @@
 package keymap
 
 import (
+	"slices"
 	"testing"
 
 	"bright/internal/catalog"
@@ -170,5 +171,95 @@ func TestContextChainResolutionOrder(t *testing.T) {
 	res.Reload(cat, custom)
 	if mc := res.Feed("s", tasksFacts); !mc.Matched || mc.Binding.Action != "record.toggle_star" {
 		t.Fatalf("user custom binding on s must win over minor.task, got %+v", mc)
+	}
+}
+
+func TestShiftEnterResolvesIdenticallyToAltEnterInInsertMode(t *testing.T) {
+	res := NewResolver(catalog.NewDefault(), nil)
+	facts := domain.Facts{MajorMode: "insert"}
+
+	seqs := [][]byte{
+		[]byte("\x1b[13;2u"),
+		[]byte("\x1b[13;2:1u"),
+		[]byte("\x1b[13:13;2u"),
+		[]byte("\x1b[27;2;13~"),
+		[]byte("\x1b[57414;2u"),
+		[]byte("\x1b\r"),
+		[]byte("\x1b[13;3u"),
+		[]byte("\x1b[27;3;13~"),
+	}
+	for _, seq := range seqs {
+		keys := DecodeKeys(seq)
+		if len(keys) != 1 {
+			t.Fatalf("DecodeKeys(%q) = %+v", seq, keys)
+		}
+		m := res.Feed(keys[0].Name, facts)
+		if !m.Matched || m.Binding.Action != "ui.readline" || m.Binding.Args["operation"] != "newline" {
+			t.Fatalf("seq %q (key %q) resolved to %+v, want ui.readline newline", seq, keys[0].Name, m)
+		}
+	}
+
+	rel := DecodeKeys([]byte("\x1b[13;2:3u"))
+	if m := res.Feed(rel[0].Name, facts); m.Matched {
+		t.Fatalf("key release %q unexpectedly matched %+v", rel[0].Name, m)
+	}
+}
+
+func TestFailedChordCancelsWithoutFiringTrailingKey(t *testing.T) {
+	res := NewResolver(catalog.NewDefault(), nil)
+	facts := domain.Facts{
+		Page:        "tasks",
+		MajorMode:   "normal",
+		MinorModes:  []string{"minor.task"},
+		FocusedKind: "task",
+		HasFocus:    true,
+	}
+	m1 := res.Feed("z", facts)
+	if !m1.Pending {
+		t.Fatalf("expected pending chord on z, got %+v", m1)
+	}
+	m2 := res.Feed("d", facts)
+	if m2.Matched || m2.Pending || !m2.Cancelled || m2.Sequence != "z d" {
+		t.Fatalf("expected failed chord z d to cancel without firing d, got %+v", m2)
+	}
+	if res.Pending() != "" {
+		t.Fatalf("pending chord not cleared: %q", res.Pending())
+	}
+}
+
+func TestHasCustomMatchAndAnalyzeGaps(t *testing.T) {
+	cat := catalog.NewDefault()
+	custom := []domain.Record{
+		{
+			ID:   "bind.custom.help_y",
+			Kind: "binding",
+			Props: map[string]any{
+				"key":     "Y",
+				"mode":    "normal",
+				"action":  "ui.help.open",
+				"label":   "custom help",
+				"builtin": false,
+				"enabled": true,
+			},
+		},
+	}
+	res := NewResolver(cat, custom)
+	facts := domain.Facts{Page: "tasks", MajorMode: "normal"}
+	if !res.HasCustomMatch("Y", facts) {
+		t.Fatalf("expected HasCustomMatch(Y) = true")
+	}
+	if res.HasCustomMatch("j", facts) {
+		t.Fatalf("expected HasCustomMatch(j) = false for builtin motion")
+	}
+
+	report := AnalyzeGaps(NewResolver(cat, nil).AllBindings())
+	if !slices.Contains(report.OpenLower, "q") {
+		t.Fatalf("expected q in OpenLower, got %v", report.OpenLower)
+	}
+	if !slices.Contains(report.OpenCtrl, "ctrl+x") {
+		t.Fatalf("expected ctrl+x in OpenCtrl, got %v", report.OpenCtrl)
+	}
+	if len(report.PrefixOcclusions) == 0 {
+		t.Fatalf("expected AnalyzeGaps to detect known g h -> g h * prefix occlusion")
 	}
 }

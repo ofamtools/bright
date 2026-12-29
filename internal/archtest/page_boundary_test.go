@@ -19,7 +19,7 @@ func TestPagePackagesStayIndependent(t *testing.T) {
 	// internal/modal and internal/structdoc know nothing of Bright: text with Vim keys, and the
 	// structure of JSON, CSV and Markdown.
 	// internal/tui knows nothing of Bright either: it turns lines and a view that is data into cells.
-	allowed := []string{"bright/internal/tui/fb", "ofam.dev/o-tui/presenter", "ofam.dev/o-tui/renderer", "ofam.dev/o-tui/value", "ofam.dev/o-tui/views", "bright/internal/domain", "ofam.dev/o-edit/modal", "ofam.dev/o-edit/structdoc", "bright/internal/render", "ofam.dev/o-edit/textedit", "bright/internal/view", "ofam.dev/o-term/vt"}
+	allowed := []string{"ofam.dev/o-tui/fb", "ofam.dev/o-tui/presenter", "ofam.dev/o-tui/renderer", "ofam.dev/o-tui/value", "ofam.dev/o-tui/views", "bright/internal/domain", "ofam.dev/o-edit/modal", "ofam.dev/o-edit/structdoc", "bright/internal/render", "ofam.dev/o-edit/textedit", "bright/internal/view", "ofam.dev/o-term/vt"}
 	seen := 0
 	err := filepath.WalkDir(filepath.Join("..", "page"), func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {
