@@ -1,5 +1,25 @@
 [
 {
+  "version": "v0.3.238",
+  "date": "2026-12-29",
+  "summary": "Expanded Card modal (1 Answer) now uses By pane's styled Markdown renderer with colored You/Agent pills, smooth scrolling, and hides exited side-shell clutter",
+  "changes": [
+    {
+      "text": "[[Styled Markdown & You/Agent Pills in Expanded Card Modal]] replaces the stripped flat-gray `LAST EXCHANGE` text dump in the Expanded Card modal (`space` -> `1 Answer`) with the shared `talk.Body` renderer used on By pane ({page:by_pane}) — colored `You` and `Agent` pills, bold headings, inline code styling, clickable links, ref pills, full `j`/`k`/`ctrl+d`/`ctrl+u`/`g g`/`G` scrolling, and hides exited side shells",
+      "feature": "Feed & By Pane",
+      "where": "Expanded Card modal (`space` on any turn in By pane {page:by_pane} or Feed {page:feed})",
+      "steps": [
+        {
+          "keys": "space",
+          "does": "opens the Expanded Card modal on `1 Answer` — renders the exact same styled Markdown, headings, code pills, and `You`/`Agent` badges as By pane, and scrolls smoothly with `j`/`k`"
+        }
+      ],
+      "expect": "Zero flat monochrome `[You]`/`[Agent]` text or stripped backticks in the Expanded Card modal; matches By pane styling cleanly on the modal surface."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.237",
   "date": "2026-12-29",
   "summary": "Dictation no longer wipes out typed text on transcription, registers its textbox for ctrl+r/ctrl+x inserts, usage.summary opens the Usage dashboard, and Result rows populate the Inspector",
