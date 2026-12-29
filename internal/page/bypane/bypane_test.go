@@ -555,20 +555,22 @@ func TestAStillPageKeepsItsPicture(t *testing.T) {
 
 func TestByPaneOverviewShowsFullPaneMetadataAndOptOut(t *testing.T) {
 	d := shop()
-	d.live[0].Props["harness"] = "antigravity"
-	d.live[0].Props["model"] = "gemini-neon"
-	d.live[0].Props["cwd"] = "/Users/tester/proj/mabuchii"
+	ask := d.live[2].Props // pane-ask needs the owner, so the page opens on it
+	ask["harness"], ask["model"] = "antigravity", "gemini-neon"
+	ask["cwd"], ask["parentId"] = "/Users/tester/proj/mabuchii", "pane-boss"
 	p := open(d, 132, 44)
 	got := strings.Join(frame(p, d, 132, 44), "\n")
-	for _, want := range []string{"Agent", "antigravity", "gemini-neon", "Folder", "mabuchii"} {
+	for _, want := range []string{"Agent", "antigravity", "gemini-neon", "3 turns", "parent: orchestrator", "Folder", "mabuchii"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("full pane info missing %q in:\n%s", want, got)
 		}
 	}
 	d.disable(FullPaneInfoSetting)
-	d.epoch++
+	p.builtAt = time.Time{} // past the pause between two sorts
 	off := strings.Join(frame(p, d, 132, 44), "\n")
-	if strings.Contains(off, "gemini-neon") {
-		t.Errorf("opt-out %s=false still rendered model:\n%s", FullPaneInfoSetting, off)
+	for _, gone := range []string{"gemini-neon", "parent: orchestrator", "Folder"} {
+		if strings.Contains(off, gone) {
+			t.Errorf("opt-out %s=false still shows %q:\n%s", FullPaneInfoSetting, gone, off)
+		}
 	}
 }

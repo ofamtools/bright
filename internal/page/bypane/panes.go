@@ -329,10 +329,12 @@ func (r records) detail(s page.Snapshot, row paneRow) detail {
 		if pid := strings.TrimSpace(row.rec.StringProp("parentId")); pid != "" {
 			if par, ok := s.Record(domain.Ref{Kind: "pane", ID: pid}); ok {
 				parts = append(parts, "parent: "+cmp.Or(strings.TrimSpace(par.StringProp("title")), par.StringProp("harness"), "pane"))
+			} else if title := strings.TrimSpace(s.PaneTitle(pid)); title != "" && title != pid { // open, but not saved yet
+				parts = append(parts, "parent: "+title)
 			}
 		}
 		agent = strings.Join(parts, " · ")
-		folder = domain.ShortCwd(strings.TrimSpace(cmp.Or(row.rec.StringProp("cwd"), worktree.StringProp("path"))))
+		folder = domain.ShortCwd(cmp.Or(strings.TrimSpace(row.rec.StringProp("cwd")), strings.TrimSpace(worktree.StringProp("path"))))
 	}
 	return detail{
 		row: row, found: true, tasks: tasks, lanes: lanes, agent: agent, folder: folder, branch: branch,
