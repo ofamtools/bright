@@ -89,6 +89,7 @@
           "harness": "claude",
           "prompt": "Repair the branch {{branch}} in the folder {{ready-folder.path}}. Below stands why it needs that. You are new on this branch: read what the ones before you left, then the difference `git diff origin/main...HEAD`.\n\nWhat it is for:\n{{text}}\n\nWhat the one who handed it in left for you:\n{{handoff}}\n\n- Change only what the reason asks for, and what has to change with it. AGENTS.md of the repo has the rules.\n- When a merge is open, the places that clash are marked. Keep what both sides wanted, then finish the merge with `git commit`.\n- Files that are not committed and do not belong to the branch: move them out of the repo, do not delete them.\n- Test what you changed once, with `~/bin/heavy`, and not the full test: that runs once for the whole release.\n- Commit all of it on this branch. Do not merge, push, tag or install.",
           "whenDone": "stop",
+          "autoFreshRetries": 1,
           "handoff": true,
           "onlyWhenSent": true
         },
@@ -139,6 +140,7 @@
           "stepKind": "agent",
           "prompt": "Review the branch {{branch}} in the folder {{ready-folder.path}}, and change nothing there. The difference is `git diff origin/main...HEAD`.\n\nWhat it is for:\n{{text}}\n\nWhat the one who made it says about it:\n{{handoff}}\n\n- Say revise only for what must not go out: wrong behaviour, lost or damaged data, a hole, a broken rule of AGENTS.md, a missing case that somebody will meet, or a change that nobody asked for. Each point with the file, the line and what has to be there instead.\n- Taste and small wishes are no reason. Put them into the summary.\n- Files that nobody changes without the owner, and that this branch changes: {{ready-guarded.files}}. If there are any, the handoff has to say that the owner allowed it, or that the change only keeps the old look or default. If it does not, say revise.\n- When main was merged into the branch since the last look, look at that merge with `git show --remerge-diff <commit>`, and not at all that came from main.\n- Do not run the full test: that runs once for the whole release. A single test is fine, with `~/bin/heavy`.",
           "whenDone": "stop",
+          "autoFreshRetries": 1,
           "harness": "antigravity",
           "remember": "commit",
           "notBy": [
@@ -363,6 +365,7 @@
           "stepKind": "agent",
           "prompt": "Write the news for {{out-number.tag}} of this program, for its owner, who tries each change from the What's new page. Write them as one JSON object to the file news.json in the folder $BRIGHT_ARTIFACTS_DIR. When it is there already, correct it or write it again.\n\nWhat goes out, as those who made it named it:\n{{out-take.titles}}\n\nand described it:\n{{out-take.texts}}\n\nThe code is in {{out-merge.folder}}: read it there, with `git -C`, and work in no folder of the repo. All that is new: `git -C {{out-merge.folder}} log --no-merges {{out-merge.base}}..{{out-merge.commit}}`.\n\n{\"summary\": \"one short line\", \"changes\": [{\n  \"text\": \"what is new, in one short line, with [[Key Term]] and `setting.id`\",\n  \"where\": \"how to get there, in words\", \"open\": \"the page or action that opens it\",\n  \"steps\": [{\"key\": \"enter\", \"does\": \"what happens then\"}],\n  \"look\": \"what to look at, when there are no keys\",\n  \"expect\": \"the result\", \"setting\": \"the setting that turns it off\", \"feature\": \"a word or two\"}]}\n\n- 1 to 3 changes for each branch, only what the owner can see or use. text is needed, and steps or look. Leave out what you do not know.\n- Only keys and settings that you found in the code. A page is named {page:tasks} there and not by a number. The newest entries of internal/buildinfo/changelog.json show how it is done.\n- Plain and short words. No version and no date: a script puts them in, checks the entry and commits it.",
           "whenDone": "stop",
+          "autoFreshRetries": 1,
           "answers": {
             "written": {
               "go": "on"
@@ -594,7 +597,11 @@
           "action": "pipeline.run",
           "args": {
             "id": "update-what-runs",
-            "wait": false
+            "wait": false,
+            "after": [
+              "release-what-is-ready",
+              "install-a-version"
+            ]
           }
         }
       ]
@@ -602,8 +609,12 @@
     {
       "id": "update-what-runs",
       "title": "Update what runs",
-      "description": "Waits until no other pipeline is at work. Then the daemon hands its panes to the installed program, and the owner gets a note. It needs no value.",
-      "runs": "alone",
+      "description": "Waits until no release or install pipeline is at work. Then the daemon hands its panes to the installed program, and the owner gets a note. It needs no value.",
+      "runs": "one",
+      "after": [
+        "release-what-is-ready",
+        "install-a-version"
+      ],
       "afterRestart": "again",
       "restartTimes": 3,
       "useWorktree": false,
@@ -618,7 +629,7 @@
           "id": "load-daemon",
           "name": "Hand over the panes",
           "stepKind": "shell",
-          "command": "\"{{load-scripts.folder}}\"/check-running.sh || \"$HOME/bin/bright\" daemon upgrade --force"
+          "command": "\"{{load-scripts.folder}}\"/check-running.sh || \"$HOME/bin/bright\" daemon upgrade --force || \"{{load-scripts.folder}}\"/check-running.sh"
         },
         {
           "id": "load-check",

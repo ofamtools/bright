@@ -343,9 +343,9 @@ func TestFindBreaking(t *testing.T) {
 		return text
 	}
 	for _, c := range []struct{ branches, breaking, tries string }{
-		{"good bad", "bad", "only origin/main passed; with good passed; with bad failed; "},
-		{"left right good", "right", "only origin/main passed; with left passed; with right passed; with good passed; with all of them failed; without good failed; without right passed; "},
-		{"good left", "", "only origin/main passed; with good passed; with left passed; with all of them passed; "},
+		{"good bad", "bad", "with all of them failed; only origin/main passed; with good passed; with bad failed; "},
+		{"left right good", "right", "with all of them failed; only origin/main passed; with left passed; with right, good passed; with left, right failed; without right passed; "},
+		{"good left", "", "with all of them passed; "},
 	} {
 		got, err := r.FindBreaking(ctx, "", strings.Fields(c.branches), "", `sh "$BASE_FOLDER/check.sh"`, 0)
 		if err != nil || strings.Join(got.Breaking, " ") != c.breaking || tries(got) != c.tries || (c.breaking != "") != strings.Contains(got.Output, "looking at") {
@@ -354,19 +354,21 @@ func TestFindBreaking(t *testing.T) {
 	}
 	got, err := r.FindBreaking(ctx, "", []string{"good"}, "", "exit 3", 0)
 	l.refused(err, "no branch is to blame")
-	if tries(got) != "only origin/main failed; " || got.FailsOn != (Place{"origin/main", l.git(l.repo, "rev-parse", "origin/main")}) {
+	if tries(got) != "with good failed; only origin/main failed; " || got.FailsOn != (Place{"origin/main", l.git(l.repo, "rev-parse", "origin/main")}) {
 		t.Errorf("%+v", got)
 	}
 
-	// A commit on all of them is tried last, and no branch gets the blame for it.
+	// A commit on all of them is tried first: a flake ends in 1 try, an onTop break in 2 tries.
 	set, err := r.MergeSet(ctx, "", []string{"good", "left"}, filepath.Join(t.TempDir(), "together"), Claim{})
 	l.must(err)
 	fine := l.commit(set.Folder, "words", "x\n")
 	wrong := l.commit(set.Folder, "bad", "x\n")
-	all := "only origin/main passed; with good passed; with left passed; with all of them passed; with all of them and "
-	for commit, want := range map[string][2]string{fine: {"", `"words" passed; `}, wrong: {"bad", `"bad" failed; `}} {
+	for commit, want := range map[string][2]string{
+		fine:  {"", `with all of them and "words" passed; `},
+		wrong: {"bad", `with all of them and "bad" failed; with all of them passed; `},
+	} {
 		got, err := r.FindBreaking(ctx, "", []string{"good", "left"}, commit, `sh "$BASE_FOLDER/check.sh"`, 0)
-		if err != nil || len(got.Breaking) != 0 || got.OnTop != want[0] || tries(got) != all+want[1] {
+		if err != nil || len(got.Breaking) != 0 || got.OnTop != want[0] || tries(got) != want[1] {
 			t.Errorf("on top %s: %+v, %v", want[1], got, err)
 		}
 	}
