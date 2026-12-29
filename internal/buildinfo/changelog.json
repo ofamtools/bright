@@ -1,5 +1,29 @@
 [
 {
+  "version": "v0.3.214",
+  "date": "2026-12-29",
+  "summary": "Cut over the release pipeline to ~/bin/mab with compat symlinks and update RepoURL to ofamtools/mabuchii",
+  "changes": [
+    {
+      "text": "[[Mabuchii Release Cutover]] builds `./cmd/mab`, installs `~/bin/mab` with atomic `~/bin/mabuchii` and `~/bin/bright` symlinks, and renames release pipelines and queue copy to Mabuchii",
+      "where": "Queues ({page:queues}), Pipelines ({page:pipelines}), and `~/bin` after installing a release",
+      "open": "queues",
+      "look": "Check `ls -la ~/bin/mab ~/bin/mabuchii ~/bin/bright` once a release built with these scripts installs (and re-run `scripts/release/set-up.sh` to sync `Release Mabuchii` and `Install Mabuchii` in Pipelines {page:pipelines} and Queues {page:queues}).",
+      "expect": "Releases build `./cmd/mab` (falling back to `./cmd/bright`), install `~/bin/mab` with `~/bin/mab.old` beside it, link `~/bin/mabuchii` and `~/bin/bright` to `mab`, and prefer `~/bin/mab` for daemon upgrades and version checks.",
+      "feature": "Release"
+    },
+    {
+      "text": "[[Mabuchii Repo URL]] updates the repo URL in `about` to `https://github.com/ofamtools/mabuchii` while still matching both `ofamtools/mabuchii` and `ofamtools/bright` git remotes",
+      "where": "CLI `mab about` / `bright about` output and What's new ({page:whatsnew})",
+      "open": "whatsnew",
+      "look": "Run `mab about` (or `bright about`) and check the `Repo:` line; checkouts pointing at either `ofamtools/mabuchii` or `ofamtools/bright` still match as Mabuchii's own repository.",
+      "expect": "`Repo:` displays `https://github.com/ofamtools/mabuchii`, and What's new and release helpers recognize both the old and new remotes without breaking existing clones.",
+      "feature": "About"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.213",
   "date": "2026-12-29",
   "summary": "Custom glowing lantern PNG icon in the top-left badge and MAB_* env, DB, and mab binary support",
