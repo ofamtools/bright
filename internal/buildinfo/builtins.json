@@ -1,4 +1,4 @@
-{"version":"v0.3.219",
+{"version":"v0.3.220",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -547,6 +547,7 @@
 ,{"id":"topics.model","title":"Model That Sorts by Topic","value":"haiku"}
 ,{"id":"topics.sort","title":"Sort Conversations by Topic","value":true}
 ,{"id":"turns.all_replies","title":"Show All Replies of a Turn","value":false}
+,{"id":"turns.all_replies_harnesses","title":"Show All Replies for Harnesses","value":"antigravity"}
 ,{"id":"ui.about_changelog","title":"What's New in About","value":true}
 ,{"id":"ui.action_badges","title":"Action Badges on Record Views","value":true}
 ,{"id":"ui.action_results","title":"Show What Actions Answer","value":true}
@@ -707,6 +708,7 @@
 ,{"id":"ui.releases_page","title":"Releases: Tab beside Pipelines","value":true}
 ,{"id":"ui.reply_slide","title":"Slide the Reply Box Out","value":true}
 ,{"id":"ui.resume_after_update","title":"Update: Come Back to the Same Place","value":true}
+,{"id":"ui.sandbox_base_and_overlaps","title":"Base Bindings & Minor Mode Overlaps in Sandbox","value":true}
 ,{"id":"ui.scope_enabled","title":"Enable Workspace Scopes","value":true}
 ,{"id":"ui.scope_includes_subtasks","title":"Scope Includes Subtasks","value":true}
 ,{"id":"ui.scrolloff","title":"Scrolloff Margin","value":3}
