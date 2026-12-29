@@ -1,5 +1,37 @@
 [
 {
+  "version": "v0.3.236",
+  "date": "2026-12-29",
+  "summary": "Fix reply box staying open on 3s mux.deliver timeout, rank Contextual Actions matches by relevance within each scope, keep Inspector TOP ACTIONS visible while modals are open, and list all 5 filter modes",
+  "changes": [
+    {
+      "text": "[[Fix Reply Box Staying Open on Busy Agent Panes]] raises the daemon RPC timeout for `mux.deliver`, `mux.send_line`, and `mux.attend` from 3s to 15s so the 4×880ms (`3.52s`) submit-retry window never trips a false `i/o timeout` that left the reply box open and caused duplicate sends",
+      "feature": "Reply & Messaging",
+      "where": "Turn Reply (`r`) on Feed ({page:feed}) and By pane ({page:by_pane})",
+      "steps": [
+        {
+          "keys": "r",
+          "does": "reply to a busy agent pane — waits cleanly for delivery instead of timing out at 3s and leaving the composer open"
+        }
+      ],
+      "expect": "Replies clear and close the composer cleanly without false `bright.sock: i/o timeout` errors or duplicate deliveries."
+    },
+    {
+      "text": "[[Contextual Actions Relevance Ranking, Inspector Top Actions & 5-Mode Footer]] ranks matches by score within each scope in Contextual Actions (`;`) so Title/ID matches always sort above description-only hits, keeps the right-rail Inspector `TOP ACTIONS` populated while modals are open, and lists all 5 filter modes (`fuzzy/substr/regex/exact/facet`) in the modal footer",
+      "feature": "Navigation & Search",
+      "where": "Contextual Actions (`;`) and Inspector (`i`)",
+      "steps": [
+        {
+          "keys": ";",
+          "does": "type `agent` in `SUBSTR` mode — `agent.*` and `Pick live agent pane` rank right at the top of their scope instead of being buried under 18 description-only hits"
+        }
+      ],
+      "expect": "Title/ID matches lead every scope, Inspector `TOP ACTIONS` stays visible behind open modals, and the footer lists all 5 filter modes."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.235",
   "date": "2026-12-29",
   "summary": "Fix A key on Lanes (existing DB binding migration), stop Command Palette from archiving only 1 of N merged lanes, and make the merged-ready badge live & clickable",
