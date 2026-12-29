@@ -15,6 +15,7 @@ func TestEveryFieldOfAStepComesThrough(t *testing.T) {
 	want := StepSpec{
 		ID: "s", Name: "Wash", Kind: "shell", Command: "c", Expect: "e", Harness: "h", Prompt: "p", Action: "a", Args: map[string]any{"n": "1"},
 		LoopBackTo: "x", MaxRetries: 2, RequireCleanTree: true, CommitAfterStep: true, LockedFiles: []string{"f"}, ContractSHA: "sha",
+		AutoFreshRetries: 1, SilentAutoRetrySec: 90,
 		StepFields: domain.StepFields{
 			Answers: map[string]domain.StepAnswer{"clean": {Go: "on", To: "x", NeedsReason: true, Times: 2, Then: "end", Skip: []string{"y"}}},
 			NotBy:   []string{"x"}, Remember: "commit", OnlyWhenSent: true, PaneID: "pane-1", CleanEnv: true,
