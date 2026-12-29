@@ -7,9 +7,10 @@ import (
 	"strings"
 )
 
-// Settings of the branches page.
+// Settings of the Compare and flat Branches pages.
 const (
 	BranchesPageSetting        = "ui.branches_page"
+	FlatBranchesPageSetting    = "ui.flat_branches_page"
 	BranchesLinesSetting       = "branches.lines"
 	BranchesDirectionSetting   = "branches.direction"
 	BranchesComparisonsSetting = "branches.comparisons"

@@ -109,7 +109,7 @@ func (p *Page) readPage(s page.Snapshot) declarative.Reading {
 
 func (p *Page) pageValues(s page.Snapshot) []value.Field {
 	at := p.planIn(p.drawArea)
-	head := []word{loudW("Branches"), dimW(" · " + p.in.Repo)}
+	head := []word{loudW("Compare"), dimW(" · " + p.in.Repo)}
 	if p.in.Repos > 1 {
 		head = append(head, dimW(fmt.Sprintf("   %d of %d repos, ", p.in.Place, p.in.Repos)), softW("tab"), dimW(" the next"))
 	}

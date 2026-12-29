@@ -43,12 +43,13 @@ var pageSettingPrefixes = map[string][]string{
 	"checklists": {"ui.checklists_", "checklist.", "checklists."},
 	"schedules":  {"ui.schedule_", "schedule.", "schedules."},
 
-	"coordination": {"ui.coordination_"},
-	"editor":       {"editor."},
-	"whatsnew":     {"ui.whatsnew_", "whatsnew."},
-	"branches":     {"ui.branches_", "branches."},
-	"prs":          {"ui.prs_", "prs.", "gh."},
-	"noise":        {"ui.noise_", "noise.", "prs.", "gh."},
+	"coordination":  {"ui.coordination_"},
+	"editor":        {"editor."},
+	"whatsnew":      {"ui.whatsnew_", "whatsnew."},
+	"branches":      {"ui.branches_", "branches."},
+	"flat_branches": {"ui.flat_branches_"},
+	"prs":           {"ui.prs_", "prs.", "gh."},
+	"noise":         {"ui.noise_", "noise.", "prs.", "gh."},
 }
 
 var pageSettingCategories = map[string][]string{
@@ -91,13 +92,14 @@ var pageRenderedNouns = map[string][]string{
 	"config":     {"setting", "binding", "noun", "view", "harness"},
 	"show":       {"view", "noun"},
 
-	"coordination": {"lane", "worktree", "repo", "pane"},
-	"whatsnew":     {"change"},
-	"my_questions": {"question"},
-	"dirty":        {"worktree", "repo", "lane", "pane"},
-	"worktrees":    {"worktree", "repo", "lane", "pane"},
-	"repos":        {"repo", "worktree", "lane", "pane"},
-	"branches":     {"repo", "worktree"},
+	"coordination":  {"lane", "worktree", "repo", "pane"},
+	"whatsnew":      {"change"},
+	"my_questions":  {"question"},
+	"dirty":         {"worktree", "repo", "lane", "pane"},
+	"worktrees":     {"worktree", "repo", "lane", "pane"},
+	"repos":         {"repo", "worktree", "lane", "pane"},
+	"branches":      {"repo", "worktree"},
+	"flat_branches": {"repo", "worktree", "lane"},
 }
 
 // renderedNounSchemasForPage returns the ordered, deduplicated noun schemas rendered on

@@ -151,6 +151,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			return a.openProjectReview(domain.FormatValue(args["id"])), true, nil
 		case pageBranches:
 			return a.openBranches(nil), true, nil
+		case pageFlatBranches:
+			return a.openFlatBranches(nil), true, nil
 		case pageTopics:
 			return a.openTopics(), true, nil
 		case pageSchedules:

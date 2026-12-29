@@ -84,7 +84,8 @@ func MorePages() []BuiltinPage {
 		{Token: "topics", ID: "topics", Title: "Topics", Icon: "◈", Color: "teal", Hint: "What you said about each thing, across all panes", Setting: TopicsPageSetting},
 		{Token: "prs", ID: "prs", Title: "Pull requests", Icon: "⑂", Color: "pink", Hint: "Your pull requests, what needs you first (g h)", Setting: PullsPageSetting},
 		{Token: "noise", ID: NoisePage, Title: NoiseTitle, Icon: "◉", Color: "orange", Hint: "Noise: what other people want from you, what needs you first (g J)", Setting: NoisePageSetting},
-		{Token: "branches", ID: "branches", Title: "Branches", Icon: "⑃", Color: "blue", Hint: "The commits of a repo as lines of dots: walk along them, compare branches, see the files (g G)", Setting: BranchesPageSetting},
+		{Token: "branches", ID: "branches", Title: "Compare", Icon: "⑃", Color: "blue", Hint: "Compare commits and branches as lines of dots: walk along them, pin a range, see the files (g G)", Setting: BranchesPageSetting},
+		{Token: "flat_branches", ID: "flat_branches", Title: "Branches", Icon: "⎇", Color: "cyan", Hint: "Inspect local and remote branches in a flat list with Local, Remote, and Both filters", Setting: FlatBranchesPageSetting},
 		{Token: "my_questions", ID: "my_questions", Title: "My questions", Icon: "?", Color: "cyan", Hint: "What you asked, in your own words, with the answers (g Q)", Setting: DecisionsPageSetting},
 	}
 }
@@ -170,7 +171,7 @@ func ListedPages(pins []string, on func(setting string) bool) (main, pinned []Bu
 		}
 		switch {
 		case !shown:
-		case p.Token == "today" || p.Token == "coordination" || p.Token == "branches" || p.Token == "prs" || p.Token == "noise" && on(PullsPageSetting):
+		case p.Token == "today" || p.Token == "coordination" || p.Token == "branches" || p.Token == "flat_branches" || p.Token == "prs" || p.Token == "noise" && on(PullsPageSetting):
 			main = append(main, p)
 		case p.Token == "lanes" && on(LanesOwnPageSetting):
 			main = append(main, p)

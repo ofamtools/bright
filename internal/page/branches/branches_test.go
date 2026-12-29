@@ -1,6 +1,7 @@
 package branches
 
 import (
+	"encoding/json"
 	"fmt"
 	"math/rand/v2"
 	"slices"
@@ -338,4 +339,75 @@ func TestDeclarativePageDrawLoadedAndCommitClick(t *testing.T) {
 	p.Do(page.Command{Name: "open"}, snap)
 	scr.BeginFrame(pal.Bg)
 	p.Draw(page.Canvas{Screen: scr, Area: render.Rect{W: 120, H: 36}, Palette: pal, Live: true}, snap)
+}
+
+func TestCompareRenameAndFocusBranch(t *testing.T) {
+	p := newPage()
+	snap := stubSnap{now: time.Date(2026, 3, 20, 12, 0, 0, 0, time.UTC)}
+	if got := p.Facts(snap).Badge.Text; got != "⑃ Compare" {
+		t.Fatalf("badge = %q, want %q", got, "⑃ Compare")
+	}
+	p.Do(page.Settle{W: 120, H: 36}, snap)
+	p.Do(page.ShowGraph{
+		RepoID: "repo-1", Repo: "bright", Place: 1, Repos: 1, Folder: "/r",
+		Graph: repo(t, 0), Lines: 8, Comparisons: domain.ParseComparisons(""),
+		FocusBranch: "feat/b", FocusSeq: 1,
+	}, snap)
+	if hash(p.walk) != "b2" {
+		t.Fatalf("FocusBranch(feat/b) landed on %q, want b2", hash(p.walk))
+	}
+	// Remote branch on main line also resolves cleanly.
+	p.Do(page.ShowGraph{
+		RepoID: "repo-1", Repo: "bright", Place: 1, Repos: 1, Folder: "/r",
+		Graph: repo(t, 0), Lines: 8, Comparisons: domain.ParseComparisons(""),
+		FocusBranch: "origin/main", FocusSeq: 2,
+	}, snap)
+	if hash(p.walk) != "m90" {
+		t.Fatalf("FocusBranch(origin/main) landed on %q, want m90", hash(p.walk))
+	}
+}
+
+// A request to jump counts once, also when it leads nowhere, and it wins over the place from before
+// an update.
+func TestAJumpCountsOnceAndWinsOverTheKeptPlace(t *testing.T) {
+	snap := stubSnap{now: time.Date(2026, 3, 20, 12, 0, 0, 0, time.UTC)}
+	show := func(p *Page, branch string, seq int) {
+		p.Do(page.ShowGraph{
+			RepoID: "repo-1", Repo: "bright", Place: 1, Repos: 1, Folder: "/r",
+			Graph: repo(t, 0), Lines: 8, Comparisons: domain.ParseComparisons(""),
+			FocusBranch: branch, FocusSeq: seq,
+		}, snap)
+	}
+	open := func(kept json.RawMessage) *Page {
+		p := newPage()
+		p.Do(page.Settle{W: 120, H: 36}, snap)
+		if kept != nil {
+			p.Resume(kept, snap)
+		}
+		return p
+	}
+
+	p := open(nil)
+	show(p, "feat/gone", 1)
+	was := hash(p.walk)
+	show(p, "feat/b", 1) // the same request, on a later graph that has the branch
+	if got := hash(p.walk); got != was {
+		t.Fatalf("a request that led nowhere moved the cursor later, from %q to %q", was, got)
+	}
+
+	show(p, "origin/main", 2)
+	kept, err := json.Marshal(p.Keep(snap))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p = open(kept)
+	show(p, "", 0)
+	if got := hash(p.walk); got != "m90" {
+		t.Fatalf("after an update the cursor is on %q, want m90", got)
+	}
+	p = open(kept)
+	show(p, "feat/b", 1)
+	if got := hash(p.walk); got != "b2" {
+		t.Fatalf("the kept place won over the jump: on %q, want b2", got)
+	}
 }

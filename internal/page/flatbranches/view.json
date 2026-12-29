@@ -1,0 +1,49 @@
+{"ID": "flat_branches", "Shape": "page", "Sources": [{"Name": "rows", "From": "rows"}],
+ "Root": {"use": "box", "args": {"fill": "bg"}, "children": [
+   {"use": "text", "when": "small", "args": {"text": "Branches needs more room", "tone": "muted"}},
+   {"use": "rows", "when": "!small", "args": {"tracks": [1, 1, 1, "*"]}, "children": [
+     {"use": "box", "args": {"pad": [0, 1, 0, 2]}, "children": [
+       {"use": "line", "children": [
+         {"use": "text", "args": {"prop": "head"}},
+         {"use": "text", "args": {"text": "   ", "cut": true}},
+         {"use": "box", "when": "filter==local", "args": {"fill": "cyan"}, "children": [{"use": "text", "args": {"prop": "localTab", "tone": "bg", "weight": "bold", "cut": true}}]},
+         {"use": "text", "when": "filter==local", "args": {"text": " ", "cut": true}},
+         {"use": "text", "when": "filter!=local", "args": {"prop": "localTab", "tone": "dim", "cut": true}},
+         {"use": "box", "when": "filter==remote", "args": {"fill": "cyan"}, "children": [{"use": "text", "args": {"prop": "remoteTab", "tone": "bg", "weight": "bold", "cut": true}}]},
+         {"use": "text", "when": "filter==remote", "args": {"text": " ", "cut": true}},
+         {"use": "text", "when": "filter!=remote", "args": {"prop": "remoteTab", "tone": "dim", "cut": true}},
+         {"use": "box", "when": "filter==both", "args": {"fill": "cyan"}, "children": [{"use": "text", "args": {"prop": "bothTab", "tone": "bg", "weight": "bold", "cut": true}}]},
+         {"use": "text", "when": "filter==both", "args": {"text": " ", "cut": true}},
+         {"use": "text", "when": "filter!=both", "args": {"prop": "bothTab", "tone": "dim", "cut": true}}]}]},
+     {"use": "box", "args": {"pad": [0, 1, 0, 2]}, "children": [
+       {"use": "text", "args": {"prop": "sub"}}]},
+     {"use": "box", "children": [
+       {"use": "box", "args": {"pad": [0, 1, 0, 5]}, "children": [
+         {"use": "grid", "args": {"gap": 1, "tracks": ["16/28@90", 6, "0/9@68", "0/7@80", "*10", "0/8@68", "0/20@110"]}, "children": [
+           {"use": "text", "args": {"text": "BRANCH", "tone": "muted", "cut": true}},
+           {"use": "text", "args": {"text": "SCOPE", "tone": "muted", "cut": true}},
+           {"use": "text", "args": {"text": "SYNC", "tone": "muted", "cut": true}},
+           {"use": "text", "args": {"text": "COMMIT", "tone": "muted", "cut": true}},
+           {"use": "text", "args": {"text": "SUBJECT", "tone": "muted", "cut": true}},
+           {"use": "text", "args": {"text": "AGE", "tone": "muted", "cut": true}},
+           {"use": "text", "args": {"text": "LINK", "tone": "muted", "cut": true}}]}]},
+       {"use": "canvas", "args": {"name": "scroll"}}]},
+     {"use": "box", "children": [
+       {"use": "box", "when": "rows.empty", "args": {"pad": [1, 1, 0, 2]}, "children": [
+         {"use": "text", "args": {"prop": "empty", "tone": "dim"}}]},
+       {"use": "list", "when": "!rows.empty", "args": {"of": "rows"}, "children": [
+         {"use": "box", "each": "rows", "when": "!partial", "args": {"fill": {"focused": "focusBg"}, "hit": "row", "traits": ["record"]}, "children": [
+           {"use": "grid", "args": {"tracks": [1, 2, 2, "*"]}, "children": [
+             {"use": "text", "when": "focused", "args": {"text": "▌", "tone": "focus", "cut": true}},
+             {"use": "box", "when": "!focused"},
+             {"use": "star"},
+             {"use": "text", "args": {"prop": "mark", "weight": "bold", "cut": true}},
+             {"use": "box", "args": {"pad": [0, 1, 0, 0]}, "children": [
+               {"use": "grid", "args": {"gap": 1, "tracks": ["16/28@90", 6, "0/9@68", "0/7@80", "*10", "0/8@68", "0/20@110"]}, "children": [
+                 {"use": "text", "args": {"prop": "name", "weight": {"focused": "bold", "isHead": "bold"}}},
+                 {"use": "text", "args": {"prop": "scope", "weight": {"isHead": "bold"}, "cut": true}},
+                 {"use": "text", "args": {"prop": "sync", "cut": true}},
+                 {"use": "text", "args": {"prop": "commit", "tone": "amber", "cut": true}},
+                 {"use": "text", "args": {"prop": "subject", "tone": {"isHead": "text", "": "dim"}}},
+                 {"use": "text", "args": {"prop": "age", "tone": "dim", "cut": true}},
+                 {"use": "text", "args": {"prop": "link"}}]}]}]}]}]}]}]}]}}
