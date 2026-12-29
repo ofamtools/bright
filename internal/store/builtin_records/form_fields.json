@@ -2,7 +2,8 @@
   "settings": {
     "ui.form_layout": {"title": "Form Layout", "value": "scaffold", "valueType": "enum", "options": ["scaffold", "bottom", "editorial"], "category": "ui", "description": "How a form looks. scaffold: each label with its input below it, which grows while you write. bottom: one line for each field, and you write in a bar at the bottom. editorial: like a page to read, and e turns one property into its input where it stands. alt+v in a form goes to the next one."},
     "ui.contextual_form_fields": {"title": "Fields That Fit", "value": true, "valueType": "bool", "category": "ui", "description": "A form shows a property with conditions (fieldVisibility in its noun) only when they fit the other values, such as no thinking level for a plain shell. The form says how many are left out, and alt+a brings all of them back. Off: a form always shows every property."},
-    "ui.markdown_text": {"title": "Show Texts as Markdown", "value": true, "valueType": "bool", "category": "ui", "description": "Show details, notes and prompts with their headings, lists and bold words, on pages, cards and in dialogs. Off: the text as it was written. Files and records are pills either way."}
+    "ui.markdown_text": {"title": "Show Texts as Markdown", "value": true, "valueType": "bool", "category": "ui", "description": "Show details, notes and prompts with their headings, lists and bold words, on pages, cards and in dialogs. Off: the text as it was written. Files and records are pills either way."},
+    "ui.visual_pickers": {"title": "Visual Field Pickers", "value": true, "valueType": "bool", "category": "ui", "description": "Open visual pickers when editing color, theme, and icon/glyph fields: a swatch grid for colors, a two-pane live preview for themes, and a categorized symbol table for icons. Off: plain text and dropdown editing."}
   },
   "nouns": [
     {
@@ -42,6 +43,7 @@
       "datetime": {"title": "Date and Time", "description": "A moment", "example": "2026-12-27T14:30:00Z", "builtin": true, "base": "string"},
       "date": {"title": "Date", "description": "A day without a time", "example": "2026-12-27", "builtin": true, "base": "string"},
       "color": {"title": "Color", "description": "A color, shown as a sample", "example": "#7dd3fc", "builtin": true, "base": "string"},
+      "icon": {"title": "Icon / Glyph", "description": "Visual symbol or glyph from the known glyph table", "example": "◈", "builtin": true, "base": "string"},
       "path": {"title": "File or Folder", "description": "A place on the disk, file or folder. The file picker offers both", "example": "~/notes", "mode": "any", "builtin": true, "base": "string"},
       "file": {"title": "File", "description": "A file on the disk. The file picker offers files", "example": "~/notes/today.md", "base": "path", "mode": "file", "builtin": true},
       "dir": {"title": "Folder", "description": "A folder on the disk. The file picker offers folders", "example": "~/proj", "base": "path", "mode": "dir", "builtin": true},

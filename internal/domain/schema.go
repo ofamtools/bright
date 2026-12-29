@@ -14,25 +14,25 @@ import (
 type PropertyType string
 
 const (
-	PropString    PropertyType = "string"
-	PropText      PropertyType = "text"
-	PropBool      PropertyType = "bool"
-	PropInt       PropertyType = "int"
-	PropEnum      PropertyType = "enum"
-	PropMultiEnum PropertyType = "multi_enum"
-	PropRef       PropertyType = "ref"
-	PropTags      PropertyType = "tags"
-	PropJSON      PropertyType = "json"
-	PropDateTime  PropertyType = "datetime"
-	PropColor     PropertyType = "color"
-	PropPath      PropertyType = "path" // a file or a folder
-	PropFile      PropertyType = "file"
-	PropDir       PropertyType = "dir"
-	PropURL       PropertyType = "url"
-	PropMarkdown  PropertyType = "markdown"
-	PropDate      PropertyType = "date"    // a day without a time
-	PropQuery     PropertyType = "query"   // a filter, as in a search field
-	PropCommand   PropertyType = "command" // a line for the shell
+	PropString          PropertyType = "string"
+	PropText            PropertyType = "text"
+	PropBool            PropertyType = "bool"
+	PropInt             PropertyType = "int"
+	PropEnum            PropertyType = "enum"
+	PropMultiEnum       PropertyType = "multi_enum"
+	PropRef             PropertyType = "ref"
+	PropTags            PropertyType = "tags"
+	PropJSON            PropertyType = "json"
+	PropDateTime        PropertyType = "datetime"
+	PropColor, PropIcon PropertyType = "color", "icon"
+	PropPath            PropertyType = "path" // a file or a folder
+	PropFile            PropertyType = "file"
+	PropDir             PropertyType = "dir"
+	PropURL             PropertyType = "url"
+	PropMarkdown        PropertyType = "markdown"
+	PropDate            PropertyType = "date"    // a day without a time
+	PropQuery           PropertyType = "query"   // a filter, as in a search field
+	PropCommand         PropertyType = "command" // a line for the shell
 )
 
 // PropertySpec defines metadata for a property on a noun schema.
