@@ -12,13 +12,7 @@ func ActiveScope(s Snapshot) (domain.ScopeSpec, bool) {
 	if s == nil || !s.Flag("ui.scope_enabled", true) {
 		return domain.ScopeSpec{}, false
 	}
-	var activeID string
-	for st := range s.Records("setting") {
-		if st.ID == "scope.active" {
-			activeID = strings.TrimSpace(st.StringProp("value"))
-			break
-		}
-	}
+	activeID := settingValue(s, "scope.active")
 	if activeID == "" {
 		return domain.ScopeSpec{}, false
 	}
@@ -35,6 +29,24 @@ func ActiveScope(s Snapshot) (domain.ScopeSpec, bool) {
 		}
 	}
 	return domain.ScopeSpec{}, false
+}
+
+// DefaultProjectID is the project that a new record gets when none is chosen: the one project of
+// the active scope, else setting `project.active`. A scope with no or many projects names none.
+func DefaultProjectID(s Snapshot) string {
+	if sc, ok := ActiveScope(s); ok && len(sc.ProjectIDs) == 1 {
+		return sc.ProjectIDs[0]
+	}
+	return settingValue(s, "project.active")
+}
+
+func settingValue(s Snapshot, id string) string {
+	for st := range s.Records("setting") {
+		if st.ID == id {
+			return strings.TrimSpace(st.StringProp("value"))
+		}
+	}
+	return ""
 }
 
 // ScopeMatches reports whether rec belongs to the active workspace scope (or returns true

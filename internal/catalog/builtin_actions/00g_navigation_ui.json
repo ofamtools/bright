@@ -296,7 +296,8 @@
             "neon",
             "astra",
             "opus",
-            "fable"
+            "fable",
+            "sonnet"
           ]
         },
         {

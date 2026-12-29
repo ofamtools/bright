@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 556" width="900" height="556" role="img" aria-label="Opus 5.6 · True Code Elimination by Layer (59,989 LOC Cut)">
+<defs><style>
+text { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+</style></defs>
+<rect x="0" y="0" width="900" height="556" rx="12" fill="#0f172a" stroke="#1e293b" stroke-width="1.5"/>
+<text x="24" y="34" fill="#f1f5f9" font-size="16" font-weight="700">Opus 5.6 · True Code Elimination by Layer (59,989 LOC Cut)</text>
+<text x="24" y="54" fill="#94a3b8" font-size="12">Replaced by shared engine (50,982) + Go literals converted to data (9,007)</text>
+<rect x="24" y="67" width="11" height="11" rx="3" fill="#34d399"/>
+<text x="40" y="76" fill="#94a3b8" font-size="11.5" font-weight="500">Shared Engine (51.0k)</text>
+<rect x="186" y="67" width="11" height="11" rx="3" fill="#fbbf24"/>
+<text x="202" y="76" fill="#94a3b8" font-size="11.5" font-weight="500">Go → Data (9.0k)</text>
+<line x1="251.0" y1="86" x2="251.0" y2="512" stroke="#1e293b" stroke-width="1"/>
+<text x="251.0" y="530" fill="#64748b" font-size="11" text-anchor="middle" class="mono">0</text>
+<line x1="364.0" y1="86" x2="364.0" y2="512" stroke="#1e293b" stroke-width="1"/>
+<text x="364.0" y="530" fill="#64748b" font-size="11" text-anchor="middle" class="mono">8,000</text>
+<line x1="477.0" y1="86" x2="477.0" y2="512" stroke="#1e293b" stroke-width="1"/>
+<text x="477.0" y="530" fill="#64748b" font-size="11" text-anchor="middle" class="mono">16.0k</text>
+<line x1="590.0" y1="86" x2="590.0" y2="512" stroke="#1e293b" stroke-width="1"/>
+<text x="590.0" y="530" fill="#64748b" font-size="11" text-anchor="middle" class="mono">24.0k</text>
+<line x1="703.0" y1="86" x2="703.0" y2="512" stroke="#1e293b" stroke-width="1"/>
+<text x="703.0" y="530" fill="#64748b" font-size="11" text-anchor="middle" class="mono">32.0k</text>
+<line x1="816.0" y1="86" x2="816.0" y2="512" stroke="#1e293b" stroke-width="1"/>
+<text x="816.0" y="530" fill="#64748b" font-size="11" text-anchor="middle" class="mono">40.0k</text>
+<text x="241" y="106.0" fill="#f1f5f9" font-size="12" text-anchor="end">Pages and view</text>
+<rect x="251.0" y="94" width="554.9" height="20" rx="2" fill="#34d399" fill-opacity="0.92"/>
+<text x="812.9" y="106.0" fill="#94a3b8" font-size="11.5" class="mono">39,283</text>
+<text x="241" y="136.0" fill="#f1f5f9" font-size="12" text-anchor="end">proto (prototype gallery)</text>
+<text x="258.0" y="136.0" fill="#94a3b8" font-size="11.5" class="mono">0</text>
+<text x="241" y="166.0" fill="#f1f5f9" font-size="12" text-anchor="end">app</text>
+<rect x="251.0" y="154" width="79.8" height="20" rx="2" fill="#34d399" fill-opacity="0.92"/>
+<text x="337.8" y="166.0" fill="#94a3b8" font-size="11.5" class="mono">5,650</text>
+<text x="241" y="196.0" fill="#f1f5f9" font-size="12" text-anchor="end">dispatch</text>
+<rect x="251.0" y="184" width="45.2" height="20" rx="2" fill="#34d399" fill-opacity="0.92"/>
+<text x="303.2" y="196.0" fill="#94a3b8" font-size="11.5" class="mono">3,200</text>
+<text x="241" y="226.0" fill="#f1f5f9" font-size="12" text-anchor="end">domain</text>
+<rect x="251.0" y="214" width="5.2" height="20" rx="2" fill="#34d399" fill-opacity="0.92"/>
+<text x="263.2" y="226.0" fill="#94a3b8" font-size="11.5" class="mono">369</text>
+<text x="241" y="256.0" fill="#f1f5f9" font-size="12" text-anchor="end">store</text>
+<rect x="251.0" y="244" width="1.5" height="20" rx="2" fill="#34d399" fill-opacity="0.92"/>
+<rect x="251.3" y="244" width="66.0" height="20" rx="2" fill="#fbbf24" fill-opacity="0.92"/>
+<text x="324.3" y="256.0" fill="#94a3b8" font-size="11.5" class="mono">4,691</text>
+<text x="241" y="286.0" fill="#f1f5f9" font-size="12" text-anchor="end">Pipeline, queue, scheduler</text>
+<rect x="251.0" y="274" width="15.0" height="20" rx="2" fill="#34d399" fill-opacity="0.92"/>
+<text x="273.0" y="286.0" fill="#94a3b8" font-size="11.5" class="mono">1,064</text>
+<text x="241" y="316.0" fill="#f1f5f9" font-size="12" text-anchor="end">Daemon, setup, cmd, misc</text>
+<rect x="251.0" y="304" width="5.3" height="20" rx="2" fill="#34d399" fill-opacity="0.92"/>
+<rect x="256.3" y="304" width="8.5" height="20" rx="2" fill="#fbbf24" fill-opacity="0.92"/>
+<text x="271.8" y="316.0" fill="#94a3b8" font-size="11.5" class="mono">978</text>
+<text x="241" y="346.0" fill="#f1f5f9" font-size="12" text-anchor="end">Terminal: vt, render, mux, keym…</text>
+<rect x="251.0" y="334" width="1.5" height="20" rx="2" fill="#34d399" fill-opacity="0.92"/>
+<text x="258.8" y="346.0" fill="#94a3b8" font-size="11.5" class="mono">59</text>
+<text x="241" y="376.0" fill="#f1f5f9" font-size="12" text-anchor="end">Git and GitHub</text>
+<rect x="251.0" y="364" width="7.5" height="20" rx="2" fill="#34d399" fill-opacity="0.92"/>
+<text x="265.5" y="376.0" fill="#94a3b8" font-size="11.5" class="mono">528</text>
+<text x="241" y="406.0" fill="#f1f5f9" font-size="12" text-anchor="end">mdweb, web</text>
+<rect x="251.0" y="394" width="1.9" height="20" rx="2" fill="#34d399" fill-opacity="0.92"/>
+<text x="259.9" y="406.0" fill="#94a3b8" font-size="11.5" class="mono">134</text>
+<text x="241" y="436.0" fill="#f1f5f9" font-size="12" text-anchor="end">Agent signals and transcripts</text>
+<rect x="251.0" y="424" width="1.5" height="20" rx="2" fill="#34d399" fill-opacity="0.92"/>
+<text x="259.0" y="436.0" fill="#94a3b8" font-size="11.5" class="mono">73</text>
+<text x="241" y="466.0" fill="#f1f5f9" font-size="12" text-anchor="end">Catalog, CLI, MCP</text>
+<rect x="251.0" y="454" width="3.2" height="20" rx="2" fill="#34d399" fill-opacity="0.92"/>
+<rect x="254.2" y="454" width="52.8" height="20" rx="2" fill="#fbbf24" fill-opacity="0.92"/>
+<text x="313.9" y="466.0" fill="#94a3b8" font-size="11.5" class="mono">3,960</text>
+<text x="241" y="496.0" fill="#f1f5f9" font-size="12" text-anchor="end">System monitor</text>
+<text x="258.0" y="496.0" fill="#94a3b8" font-size="11.5" class="mono">0</text>
+</svg>

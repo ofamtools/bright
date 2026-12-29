@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 616" width="900" height="616" role="img" aria-label="Astra 6.3 · Top 20 Package Directories by Test LOC">
+<defs><style>
+text { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+</style></defs>
+<rect x="0" y="0" width="900" height="616" rx="12" fill="#0f172a" stroke="#1e293b" stroke-width="1.5"/>
+<text x="24" y="34" fill="#f1f5f9" font-size="16" font-weight="700">Astra 6.3 · Top 20 Package Directories by Test LOC</text>
+<text x="24" y="54" fill="#94a3b8" font-size="12">Out of 97 directories (102,865 total test Go LOC)</text>
+<line x1="176.0" y1="66" x2="176.0" y2="572" stroke="#1e293b" stroke-width="1"/>
+<text x="176.0" y="590" fill="#64748b" font-size="11" text-anchor="middle" class="mono">0</text>
+<line x1="300.8" y1="66" x2="300.8" y2="572" stroke="#1e293b" stroke-width="1"/>
+<text x="300.8" y="590" fill="#64748b" font-size="11" text-anchor="middle" class="mono">6,000</text>
+<line x1="425.6" y1="66" x2="425.6" y2="572" stroke="#1e293b" stroke-width="1"/>
+<text x="425.6" y="590" fill="#64748b" font-size="11" text-anchor="middle" class="mono">12.0k</text>
+<line x1="550.4" y1="66" x2="550.4" y2="572" stroke="#1e293b" stroke-width="1"/>
+<text x="550.4" y="590" fill="#64748b" font-size="11" text-anchor="middle" class="mono">18.0k</text>
+<line x1="675.2" y1="66" x2="675.2" y2="572" stroke="#1e293b" stroke-width="1"/>
+<text x="675.2" y="590" fill="#64748b" font-size="11" text-anchor="middle" class="mono">24.0k</text>
+<line x1="800.0" y1="66" x2="800.0" y2="572" stroke="#1e293b" stroke-width="1"/>
+<text x="800.0" y="590" fill="#64748b" font-size="11" text-anchor="middle" class="mono">30.0k</text>
+<text x="166" y="83.5" fill="#f1f5f9" font-size="12" text-anchor="end">app</text>
+<rect x="176" y="74" width="548.7" height="15" rx="4" fill="#fb923c" fill-opacity="0.9"/>
+<text x="731.7" y="83.5" fill="#94a3b8" font-size="11.5" class="mono">26,382</text>
+<text x="166" y="108.5" fill="#f1f5f9" font-size="12" text-anchor="end">dispatch</text>
+<rect x="176" y="99" width="279.0" height="15" rx="4" fill="#fb923c" fill-opacity="0.9"/>
+<text x="462.0" y="108.5" fill="#94a3b8" font-size="11.5" class="mono">13,413</text>
+<text x="166" y="133.5" fill="#f1f5f9" font-size="12" text-anchor="end">page/tasks</text>
+<rect x="176" y="124" width="135.6" height="15" rx="4" fill="#fb923c" fill-opacity="0.9"/>
+<text x="318.6" y="133.5" fill="#94a3b8" font-size="11.5" class="mono">6,518</text>
+<text x="166" y="158.5" fill="#f1f5f9" font-size="12" text-anchor="end">pipeline</text>
+<rect x="176" y="149" width="127.5" height="15" rx="4" fill="#fb923c" fill-opacity="0.9"/>
+<text x="310.5" y="158.5" fill="#94a3b8" font-size="11.5" class="mono">6,128</text>
+<text x="166" y="183.5" fill="#f1f5f9" font-size="12" text-anchor="end">store</text>
+<rect x="176" y="174" width="99.4" height="15" rx="4" fill="#fb923c" fill-opacity="0.9"/>
+<text x="282.4" y="183.5" fill="#94a3b8" font-size="11.5" class="mono">4,781</text>
+<text x="166" y="208.5" fill="#f1f5f9" font-size="12" text-anchor="end">domain</text>
+<rect x="176" y="199" width="78.7" height="15" rx="4" fill="#fb923c" fill-opacity="0.9"/>
+<text x="261.7" y="208.5" fill="#94a3b8" font-size="11.5" class="mono">3,783</text>
+<text x="166" y="233.5" fill="#f1f5f9" font-size="12" text-anchor="end">mdweb</text>
+<rect x="176" y="224" width="76.5" height="15" rx="4" fill="#fb923c" fill-opacity="0.9"/>
+<text x="259.5" y="233.5" fill="#94a3b8" font-size="11.5" class="mono">3,679</text>
+<text x="166" y="258.5" fill="#f1f5f9" font-size="12" text-anchor="end">daemon</text>
+<rect x="176" y="249" width="46.1" height="15" rx="4" fill="#fb923c" fill-opacity="0.9"/>
+<text x="229.1" y="258.5" fill="#94a3b8" font-size="11.5" class="mono">2,218</text>
+<text x="166" y="283.5" fill="#f1f5f9" font-size="12" text-anchor="end">page/agents</text>
+<rect x="176" y="274" width="44.6" height="15" rx="4" fill="#fb923c" fill-opacity="0.9"/>
+<text x="227.6" y="283.5" fill="#94a3b8" font-size="11.5" class="mono">2,143</text>
+<text x="166" y="308.5" fill="#f1f5f9" font-size="12" text-anchor="end">archtest</text>
+<rect x="176" y="299" width="41.8" height="15" rx="4" fill="#fb923c" fill-opacity="0.9"/>
+<text x="224.8" y="308.5" fill="#94a3b8" font-size="11.5" class="mono">2,012</text>
+<text x="166" y="333.5" fill="#f1f5f9" font-size="12" text-anchor="end">signals</text>
+<rect x="176" y="324" width="41.6" height="15" rx="4" fill="#fb923c" fill-opacity="0.9"/>
+<text x="224.6" y="333.5" fill="#94a3b8" font-size="11.5" class="mono">2,000</text>
+<text x="166" y="358.5" fill="#f1f5f9" font-size="12" text-anchor="end">mux</text>
+<rect x="176" y="349" width="35.7" height="15" rx="4" fill="#fb923c" fill-opacity="0.9"/>
+<text x="218.7" y="358.5" fill="#94a3b8" font-size="11.5" class="mono">1,715</text>
+<text x="166" y="383.5" fill="#f1f5f9" font-size="12" text-anchor="end">page/feed</text>
+<rect x="176" y="374" width="31.3" height="15" rx="4" fill="#fb923c" fill-opacity="0.9"/>
+<text x="214.3" y="383.5" fill="#94a3b8" font-size="11.5" class="mono">1,503</text>
+<text x="166" y="408.5" fill="#f1f5f9" font-size="12" text-anchor="end">page/data</text>
+<rect x="176" y="399" width="25.6" height="15" rx="4" fill="#fb923c" fill-opacity="0.9"/>
+<text x="208.6" y="408.5" fill="#94a3b8" font-size="11.5" class="mono">1,231</text>
+<text x="166" y="433.5" fill="#f1f5f9" font-size="12" text-anchor="end">gittrack</text>
+<rect x="176" y="424" width="24.7" height="15" rx="4" fill="#fb923c" fill-opacity="0.9"/>
+<text x="207.7" y="433.5" fill="#94a3b8" font-size="11.5" class="mono">1,188</text>
+<text x="166" y="458.5" fill="#f1f5f9" font-size="12" text-anchor="end">cli</text>
+<rect x="176" y="449" width="19.6" height="15" rx="4" fill="#fb923c" fill-opacity="0.9"/>
+<text x="202.6" y="458.5" fill="#94a3b8" font-size="11.5" class="mono">940</text>
+<text x="166" y="483.5" fill="#f1f5f9" font-size="12" text-anchor="end">setup</text>
+<rect x="176" y="474" width="19.1" height="15" rx="4" fill="#fb923c" fill-opacity="0.9"/>
+<text x="202.1" y="483.5" fill="#94a3b8" font-size="11.5" class="mono">920</text>
+<text x="166" y="508.5" fill="#f1f5f9" font-size="12" text-anchor="end">page/files</text>
+<rect x="176" y="499" width="19.1" height="15" rx="4" fill="#fb923c" fill-opacity="0.9"/>
+<text x="202.1" y="508.5" fill="#94a3b8" font-size="11.5" class="mono">919</text>
+<text x="166" y="533.5" fill="#f1f5f9" font-size="12" text-anchor="end">page/questions</text>
+<rect x="176" y="524" width="19.1" height="15" rx="4" fill="#fb923c" fill-opacity="0.9"/>
+<text x="202.1" y="533.5" fill="#94a3b8" font-size="11.5" class="mono">917</text>
+<text x="166" y="558.5" fill="#f1f5f9" font-size="12" text-anchor="end">page/checklists</text>
+<rect x="176" y="549" width="17.3" height="15" rx="4" fill="#fb923c" fill-opacity="0.9"/>
+<text x="200.3" y="558.5" fill="#94a3b8" font-size="11.5" class="mono">834</text>
+</svg>

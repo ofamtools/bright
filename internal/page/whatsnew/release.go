@@ -9,6 +9,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/declarative"
+	"bright/internal/page/here"
 	pval "bright/internal/page/value"
 	"bright/internal/render"
 	"bright/internal/tui/value"
@@ -37,7 +38,7 @@ func versions(s page.Snapshot) []string {
 		out = append(out, rec.StringProp("version"))
 	}
 	slices.SortFunc(out, func(a, b string) int {
-		va, vb := versionParts(a), versionParts(b)
+		va, vb := here.Parts(a), here.Parts(b)
 		return slices.Compare(vb[:], va[:])
 	})
 	return slices.Compact(out)

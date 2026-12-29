@@ -137,11 +137,14 @@ func (c *Catalog) Register(spec ActionSpec) error {
 	return nil
 }
 
-// Get returns a single ActionSpec by ID.
+// Get returns a single ActionSpec by ID. The old ID of a renamed action gives it too.
 func (c *Catalog) Get(id string) (ActionSpec, bool) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	spec, ok := c.actions[id]
+	if !ok {
+		spec, ok = c.actions[renamedTo(id)]
+	}
 	return spec, ok
 }
 
@@ -158,7 +161,8 @@ func (c *Catalog) FindByNounVerb(noun, verb string) (ActionSpec, bool) {
 			return spec, true
 		}
 	}
-	return ActionSpec{}, false
+	spec, ok := c.actions[renamedTo(noun+"."+verb)]
+	return spec, ok
 }
 
 // All returns every registered ActionSpec in deterministic order.

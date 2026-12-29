@@ -171,6 +171,7 @@ func (p *Page) read(s page.Snapshot) declarative.Reading {
 	}
 	sorted := p.sort(s)
 	p.rows = sorted.all
+	sorted.here = p.place(sorted, s)
 	out := declarative.Reading{Lines: p.lines(sorted, s), Values: func() []value.Field { return p.values(sorted, s) }}
 	if sorted.counts[atWork] > 0 {
 		out.Wake = s.Now().Add(5 * time.Second)

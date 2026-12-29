@@ -8,6 +8,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/declarative"
+	"bright/internal/page/here"
 	"bright/internal/page/releasebook"
 	"bright/internal/tui/value"
 )
@@ -84,11 +85,12 @@ func (p *Page) lines(l rows, s page.Snapshot) []declarative.Line {
 			case r.branch != nil:
 				return append(fields, branchValues(*r.branch, s.Now())...)
 			case r.rel != nil:
-				return append(fields, p.releaseValues(r, s.Now())...)
+				return append(fields, p.releaseValues(r, l.here.win, s.Now())...)
 			}
 			return fields
 		})
 	}
+	p.mark(out, l.here)
 	return out
 }
 
@@ -104,7 +106,7 @@ var signs = map[string]value.Field{
 	domain.ReleasePlanned: toned("sign", "◷", "blue"), domain.ReleaseWaits: toned("sign", "◷", "blue"),
 }
 
-func (p *Page) releaseValues(r row, now time.Time) []value.Field {
+func (p *Page) releaseValues(r row, win here.Window, now time.Time) []value.Field {
 	rel := *r.rel
 	sign, ok := signs[rel.State()]
 	if !ok {
@@ -133,13 +135,16 @@ func (p *Page) releaseValues(r row, now time.Time) []value.Field {
 	} else if n > 0 {
 		tries = toned("tries", fmt.Sprint(n), "dim")
 	}
-	return append(out, branches(rel), tries, text("news", newIn(rel)), p.onThisMac(rel), ends(at), flag("far", r.isFar))
+	return append(out, branches(rel), tries, text("news", newIn(rel)), p.onThisMac(rel, win), ends(at), flag("far", r.isFar))
 }
 
-func (p *Page) onThisMac(rel releasebook.Release) value.Field {
+// onThisMac speaks of the daemon. A window that runs something else than it says whose it is.
+func (p *Page) onThisMac(rel releasebook.Release, win here.Window) value.Field {
 	switch ran, now, known := p.book.RanHere(rel); {
 	case rel.State() == domain.ReleaseAtWork:
 		return toned("mac", "not yet", "muted")
+	case known && now && win.Known() && !win.Runs(rel.Version()):
+		return toned("mac", "daemon runs", "emerald")
 	case known && now:
 		return toned("mac", "runs here", "emerald")
 	case known && ran < time.Minute:

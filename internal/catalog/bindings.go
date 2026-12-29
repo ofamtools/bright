@@ -195,6 +195,8 @@ const bindingJSON = `[
   {"id":"bind.feed.empty.pick_task","key":"K","mode":"normal","action":"feed.pick_task","label":"pick task","when":"page==feed && !hasFocus","priority":10},
   {"id":"bind.feed.empty.pick_target","key":"t p","mode":"normal","action":"feed.pick_target","label":"pick target","when":"page==feed && !hasFocus","priority":10},
   {"id":"bind.feed.empty.pick_profile","key":"m","mode":"normal","action":"feed.pick_profile","label":"pick profile","when":"page==feed && !hasFocus","priority":10},
+  {"id":"bind.feed.empty.pick_project","key":"t @","mode":"normal","action":"feed.pick_project","label":"pick project","when":"page==feed && !hasFocus","priority":10},
+  {"id":"bind.feed.empty.pick_cwd","key":"t w","mode":"normal","action":"feed.pick_cwd","label":"pick directory","when":"page==feed && !hasFocus","priority":10},
   {"id":"bind.tasks.hub_overview","key":"g h o","mode":"normal","action":"task.hub_cycle_tab","label":"hub overview","when":"page==tasks","args":{"tab":"overview"},"priority":10},
   {"id":"bind.tasks.hub_lanes","key":"g h l","mode":"normal","action":"task.hub_cycle_tab","label":"hub lanes","when":"page==tasks","args":{"tab":"lanes"},"priority":10},
   {"id":"bind.tasks.hub_panes","key":"g h p","mode":"normal","action":"task.hub_cycle_tab","label":"hub panes","when":"page==tasks","args":{"tab":"panes"},"priority":10},

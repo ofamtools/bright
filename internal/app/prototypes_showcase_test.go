@@ -122,10 +122,11 @@ func TestPrototypeShowcaseRichThemeOptOut(t *testing.T) {
 
 	// Distinct semantic accents per model in rich mode.
 	wantAccents := map[string]vt.Color{
-		"neon":  pal.Cyan,
-		"astra": pal.Emerald,
-		"opus":  pal.Violet,
-		"fable": pal.Amber,
+		"neon":   pal.Cyan,
+		"astra":  pal.Emerald,
+		"opus":   pal.Violet,
+		"fable":  pal.Amber,
+		"sonnet": pal.Rose,
 	}
 	for id, want := range wantAccents {
 		if got := prototypeModelAccent(id, pal, true); got != want {

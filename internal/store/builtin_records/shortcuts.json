@@ -1,0 +1,18 @@
+{
+  "settings": {
+    "setup.links_folder": {
+      "title": "Shortcuts: Folder",
+      "value": "~/hub/ai/cli",
+      "valueType": "string",
+      "category": "agents",
+      "description": "Where `bright setup` makes shortcuts from tagged Links. The title of a Link is the path in this folder, its URL what the shortcut points to. Missing ones are made; what is there is never replaced or removed. Nothing is made if the first folder below your home (here ~/hub) does not exist. Empty: off."
+    },
+    "setup.links_tag": {
+      "title": "Shortcuts: Tag",
+      "value": "hub-ai",
+      "valueType": "string",
+      "category": "agents",
+      "description": "Links with this tag become shortcuts in the Shortcuts folder. Taking the tag off leaves the shortcut where it is. Empty: off."
+    }
+  }
+}

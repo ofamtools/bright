@@ -1,4 +1,5 @@
-package cleanup
+// Package stopidle stops the programs of idle panes and clears those panes from the Agents page.
+package stopidle
 
 import (
 	"cmp"
@@ -14,20 +15,30 @@ import (
 	"bright/internal/workers"
 )
 
-// PaneArchiveOutcome is the structured result returned by pane.archive_idle.
-type PaneArchiveOutcome struct {
-	ArchivedCount    int      `json:"archivedCount"`
-	ClosedLiveCount  int      `json:"closedLiveCount,omitempty"`
-	ArchivedIDs      []string `json:"archivedIds,omitempty"`
-	ArchivedTitles   []string `json:"archivedTitles,omitempty"`
-	SkippedActive    int      `json:"skippedActive,omitempty"`
-	SkippedProtected int      `json:"skippedProtected,omitempty"`
-	Window           string   `json:"window"`
-	DryRun           bool     `json:"dryRun,omitempty"`
+// StopIdleOutcome is the structured result returned by pane.stop_idle. A stopped pane leaves
+// the Agents page by being archived.
+type StopIdleOutcome struct {
+	ArchivedCount    int        `json:"archivedCount"`
+	ClosedLiveCount  int        `json:"closedLiveCount,omitempty"`
+	ArchivedIDs      []string   `json:"archivedIds,omitempty"`
+	ArchivedTitles   []string   `json:"archivedTitles,omitempty"`
+	SkippedActive    int        `json:"skippedActive,omitempty"`
+	SkippedProtected int        `json:"skippedProtected,omitempty"`
+	Window           string     `json:"window"`
+	DryRun           bool       `json:"dryRun,omitempty"`
+	Kept             []KeptPane `json:"kept,omitempty"`
+}
+
+// KeptPane is a pane that was left alone, with the reason in plain words.
+type KeptPane struct {
+	ID     string `json:"id"`
+	Title  string `json:"title"`
+	Reason string `json:"reason"`
+	Live   bool   `json:"live,omitempty"` // its program still runs
 }
 
 // Archived reports whether the action really archived this pane; a dry run archives none.
-func (o PaneArchiveOutcome) Archived(paneID string) bool {
+func (o StopIdleOutcome) Archived(paneID string) bool {
 	return !o.DryRun && slices.Contains(o.ArchivedIDs, paneID)
 }
 
@@ -38,20 +49,7 @@ type IdlePaneSelection struct {
 	SkippedActive    int
 	SkippedProtected int
 	LiveIDs          map[string]bool // every pane the multiplexer lists; true while its program runs
-}
-
-// Run executes a cleanup catalog action through the unified dispatcher entry point.
-func Run(ctx context.Context, st *store.Store, m mux.Backend, actionID string, args map[string]any) (string, any, error) {
-	switch actionID {
-	case "pane.archive_idle":
-		return ArchiveIdlePanes(ctx, st, m, args)
-	case "task.consolidate_whitespace":
-		return ConsolidateTaskWhitespace(ctx, st, args)
-	case "checklist.consolidate_whitespace":
-		return ConsolidateChecklistWhitespace(ctx, st, args)
-	default:
-		return "", nil, fmt.Errorf("unknown cleanup action %q", actionID)
-	}
+	Kept             []KeptPane
 }
 
 // SelectIdlePanes evaluates all non-archived panes against the active window, live PTY
@@ -84,20 +82,38 @@ func SelectIdlePanes(ctx context.Context, st *store.Store, m mux.Backend, args m
 		if p.BoolProp("archived") {
 			continue
 		}
-		if isActivePaneStatus(p.StringProp("runStatus")) {
-			sel.SkippedActive++
+		keep := func(count *int, reason string) {
+			*count++
+			sel.Kept = append(sel.Kept, KeptPane{ID: p.ID, Title: paneDisplayTitle(p), Reason: reason, Live: liveIDs[p.ID]})
+		}
+		if status := p.StringProp("runStatus"); isActivePaneStatus(status) {
+			keep(&sel.SkippedActive, activeStatusReason(status))
 			continue
 		}
-		if live, ok := liveByID[p.ID]; ok && live.Alive && livePaneInUse(live, since) {
-			sel.SkippedActive++
+		if live, ok := liveByID[p.ID]; ok && live.Alive {
+			if reason := inUseReason(live, since, window); reason != "" {
+				keep(&sel.SkippedActive, reason)
+				continue
+			}
+		}
+		recent := domain.PaneActive(p, lastPromptByPane[p.ID], since)
+		switch {
+		case activeRunPane[p.ID]:
+			keep(&sel.SkippedActive, "a pipeline run uses it")
+			continue
+		case activeTurnPane[p.ID]:
+			keep(&sel.SkippedActive, "its turn is still open")
+			continue
+		case recent:
+			keep(&sel.SkippedActive, "was used "+withinWindow(window))
 			continue
 		}
-		if domain.PaneActive(p, lastPromptByPane[p.ID], since) || activeRunPane[p.ID] || activeTurnPane[p.ID] {
-			sel.SkippedActive++
+		if p.BoolProp("pinned") && !includePinned {
+			keep(&sel.SkippedProtected, "is pinned")
 			continue
 		}
-		if (p.BoolProp("pinned") && !includePinned) || (p.BoolProp("starred") && !includeStarred) {
-			sel.SkippedProtected++
+		if p.BoolProp("starred") && !includeStarred {
+			keep(&sel.SkippedProtected, "is starred")
 			continue
 		}
 		sel.Eligible = append(sel.Eligible, p)
@@ -111,51 +127,86 @@ func SelectIdlePanes(ctx context.Context, st *store.Store, m mux.Backend, args m
 }
 
 // NoIdlePanesMessage is what the action says when zero idle panes match.
-const NoIdlePanesMessage = "No idle panes to archive"
+const NoIdlePanesMessage = "No idle panes to stop"
 
-// NothingIdle is true when the panes could be read and none of them would be archived.
-func NothingIdle(ctx context.Context, st *store.Store, m mux.Backend, args map[string]any) bool {
+// NothingIdle is true when the panes could be read and none of them would be stopped. The
+// message then names the panes whose programs are kept.
+func NothingIdle(ctx context.Context, st *store.Store, m mux.Backend, args map[string]any) (string, bool) {
 	sel, err := SelectIdlePanes(ctx, st, m, args)
-	return err == nil && len(sel.Eligible) == 0
+	return NoIdlePanesMessage + keptNote(sel.Kept), err == nil && len(sel.Eligible) == 0
 }
 
-// PaneArchiveConfirmSummary formats the confirmation modal summary for idle pane archiving.
-func PaneArchiveConfirmSummary(sel IdlePaneSelection) (label, meta, body string) {
-	n := len(sel.Eligible)
-	paneWord := pluralWord(n, "pane", "panes")
+// StopIdleConfirmSummary formats the confirmation modal summary for stopping idle panes.
+func StopIdleConfirmSummary(sel IdlePaneSelection) (label, meta, body string) {
 	liveCount := 0
-	titles := make([]string, 0, n)
+	titles := make([]string, 0, len(sel.Eligible))
 	for _, p := range sel.Eligible {
 		if sel.LiveIDs[p.ID] {
 			liveCount++
 		}
 		titles = append(titles, paneDisplayTitle(p))
 	}
-	label = fmt.Sprintf("%d idle %s", n, paneWord)
+	label = stopAndClear(liveCount, len(titles), false)
 	meta = "window " + sel.Window
-	if liveCount > 0 {
-		meta += fmt.Sprintf(" · %d live PTY", liveCount)
-	}
 	body = fmt.Sprintf(
-		"Close live PTYs and archive %d idle %s (outside %s window): %s.\n\nActive, running, waiting, pinned, and starred panes are untouched. Press u to bring all %d back at once; closed programs are not started again.",
-		n, paneWord, sel.Window, firstTitles(titles), n,
+		"%s: %s.\n\nPanes that are working, waiting for you, hold unsent text, are pinned or starred, or have an open turn or run are kept. Press u to bring the panes back; their programs are not started again.",
+		label, firstTitles(titles),
 	)
 	return label, meta, body
 }
 
-// ArchiveIdlePanes closes eligible live PTYs and archives all eligible idle panes atomically.
-func ArchiveIdlePanes(ctx context.Context, st *store.Store, m mux.Backend, args map[string]any) (string, PaneArchiveOutcome, error) {
+// stopAndClear says how many programs end and how many panes leave the Agents page.
+func stopAndClear(programs, panes int, done bool) string {
+	stop, clearIt, andClear := "Stop", "Clear", "clear"
+	if done {
+		stop, clearIt, andClear = "Stopped", "Cleared", "cleared"
+	}
+	cleared := fmt.Sprintf("%d %s from the Agents page", panes, pluralWord(panes, "pane", "panes"))
+	if programs == 0 {
+		return clearIt + " " + cleared
+	}
+	return fmt.Sprintf("%s %d %s and %s %s", stop, programs, pluralWord(programs, "program", "programs"), andClear, cleared)
+}
+
+// keptNote names the first few kept panes whose programs still run, each with the reason.
+func keptNote(kept []KeptPane) string {
+	var live []string
+	for _, k := range kept {
+		if k.Live {
+			live = append(live, k.Title+" ("+k.Reason+")")
+		}
+	}
+	if len(live) == 0 {
+		return ""
+	}
+	note := fmt.Sprintf(". Kept %d running: %s", len(live), strings.Join(live[:min(3, len(live))], ", "))
+	if len(live) > 3 {
+		note += fmt.Sprintf(", +%d more", len(live)-3)
+	}
+	return note
+}
+
+// StopIdlePanes stops the programs of all eligible idle panes and archives those panes at
+// once, so that they leave the Agents page.
+func StopIdlePanes(ctx context.Context, st *store.Store, m mux.Backend, args map[string]any) (string, StopIdleOutcome, error) {
 	dryRun := boolArg(args, "dryRun", false)
 	sel, err := SelectIdlePanes(ctx, st, m, args)
 	if err != nil {
-		return "", PaneArchiveOutcome{}, err
+		return "", StopIdleOutcome{}, err
 	}
-	out := PaneArchiveOutcome{SkippedActive: sel.SkippedActive, SkippedProtected: sel.SkippedProtected, Window: sel.Window, DryRun: dryRun}
+	out := StopIdleOutcome{SkippedActive: sel.SkippedActive, SkippedProtected: sel.SkippedProtected, Window: sel.Window, DryRun: dryRun, Kept: sel.Kept}
 	if len(sel.Eligible) == 0 {
-		return NoIdlePanesMessage, out, nil
+		return NoIdlePanesMessage + keptNote(sel.Kept), out, nil
 	}
 	panes := sel.Eligible
-	if !dryRun {
+	programs := 0
+	if dryRun {
+		for _, p := range panes {
+			if sel.LiveIDs[p.ID] {
+				programs++
+			}
+		}
+	} else {
 		refs := make([]domain.Ref, len(panes))
 		for i, p := range panes {
 			refs[i] = p.Ref()
@@ -168,19 +219,20 @@ func ArchiveIdlePanes(ctx context.Context, st *store.Store, m mux.Backend, args 
 			}
 		}
 		if panes, err = st.ArchiveBatch(ctx, refs); err != nil {
-			return "", PaneArchiveOutcome{}, err
+			return "", StopIdleOutcome{}, err
 		}
+		programs = out.ClosedLiveCount
 	}
 	out.ArchivedCount = len(panes)
 	for _, p := range panes {
 		out.ArchivedIDs = append(out.ArchivedIDs, p.ID)
 		out.ArchivedTitles = append(out.ArchivedTitles, paneDisplayTitle(p))
 	}
-	word := pluralWord(len(panes), "pane", "panes")
+	did := stopAndClear(programs, len(panes), !dryRun)
 	if dryRun {
-		return fmt.Sprintf("Dry run: %d idle %s would be archived (window: %s): %s", len(panes), word, sel.Window, firstTitles(out.ArchivedTitles)), out, nil
+		return fmt.Sprintf("Dry run, would: %s (window: %s): %s%s", did, sel.Window, firstTitles(out.ArchivedTitles), keptNote(sel.Kept)), out, nil
 	}
-	return fmt.Sprintf("Archived %d idle %s (window: %s) — u to undo", len(panes), word, sel.Window), out, nil
+	return fmt.Sprintf("%s (u brings the panes back, not their programs)%s", did, keptNote(sel.Kept)), out, nil
 }
 
 // firstTitles names the first four panes and says how many more there are.
@@ -206,12 +258,32 @@ func resolveActiveWindow(ctx context.Context, st *store.Store, explicit string) 
 	return domain.DefaultActivePanesWindow
 }
 
-// livePaneInUse says whether a running program is at work, was started inside the window, or has
-// text in its input that nobody sent yet.
-func livePaneInUse(live mux.PaneInfo, since time.Time) bool {
-	return isActivePaneStatus(live.Status) ||
-		(!live.StartedAt.IsZero() && !live.StartedAt.Before(since)) ||
-		strings.TrimSpace(live.Unsent) != ""
+// inUseReason says why a running program is in use: it is at work, has text in its input that
+// nobody sent yet, or was started inside the window. It is "" when the program is idle.
+func inUseReason(live mux.PaneInfo, since time.Time, window string) string {
+	switch {
+	case isActivePaneStatus(live.Status):
+		return activeStatusReason(live.Status)
+	case strings.TrimSpace(live.Unsent) != "":
+		return "has unsent text"
+	case !live.StartedAt.IsZero() && !live.StartedAt.Before(since):
+		return "was started " + withinWindow(window)
+	}
+	return ""
+}
+
+func activeStatusReason(status string) string {
+	if strings.EqualFold(strings.TrimSpace(status), "needs_input") {
+		return "is waiting for you"
+	}
+	return "is still working"
+}
+
+func withinWindow(window string) string {
+	if strings.EqualFold(strings.TrimSpace(window), "today") {
+		return "today"
+	}
+	return "within the last " + window
 }
 
 func isActivePaneStatus(status string) bool {

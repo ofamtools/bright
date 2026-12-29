@@ -9,11 +9,12 @@ import (
 	"bright/internal/proto/fable"
 	"bright/internal/proto/neon"
 	"bright/internal/proto/opus"
+	"bright/internal/proto/sonnet"
 )
 
 // All returns the Work pages section, then every set in model tab order.
 func All() []proto.Set {
-	return slices.Concat(fable.WorkSets(), neon.Sets(), astra.Sets(), opus.Sets(), fable.Sets())
+	return slices.Concat(fable.WorkSets(), neon.Sets(), astra.Sets(), opus.Sets(), fable.Sets(), sonnet.Sets())
 }
 
 // New returns the complete gallery behind the narrow 5-method proto.Gallery facade.

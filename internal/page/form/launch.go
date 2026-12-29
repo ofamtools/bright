@@ -29,6 +29,7 @@ type LaunchAsk struct {
 	PromptRequired  bool // a blank prompt is not confirmed
 	ProfileID       string
 	ProjectID       string
+	ProjectCleared  bool // the user chose no project; counts only when ProjectID is empty
 	Cwd             string
 	OffLimits       map[string]string
 }
@@ -118,6 +119,7 @@ func LaunchSpec(ask LaunchAsk) page.Spec {
 				promptRequired:  ask.PromptRequired,
 				profileID:       strings.TrimSpace(ask.ProfileID),
 				projectID:       strings.TrimSpace(ask.ProjectID),
+				projectCleared:  ask.ProjectCleared && strings.TrimSpace(ask.ProjectID) == "",
 				cwd:             presetCwd,
 				presetCwd:       presetCwd,
 				offLimits:       maps.Clone(ask.OffLimits),

@@ -1,0 +1,890 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hub AI · Bright setup</title>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --surface: #ffffff;
+    --surface-2: #f1f5f9;
+    --border: #dbe3ee;
+    --border-strong: #cbd5e1;
+    --text: #0f172a;
+    --muted: #475569;
+    --faint: #64748b;
+    --accent: #4f46e5;
+    --inline-bg: #eef2f6;
+    --code-bg: #0f172a;
+    --code-fg: #e2e8f0;
+    --mark-bg: #fef08a;
+    --mark-fg: #713f12;
+    --shadow: 0 1px 2px rgba(15,23,42,.04), 0 4px 12px rgba(15,23,42,.03);
+
+    /* Semantic Keyword Pop Colors (Light) */
+    --kw-file-fg: #0f766e;   --kw-file-bg: #ccfbf1;
+    --kw-struct-fg: #6d28d9; --kw-struct-bg: #ede9fe;
+    --kw-iface-fg: #0369a1;  --kw-iface-bg: #e0f2fe;
+    --kw-func-fg: #047857;   --kw-func-bg: #d1fae5;
+    --kw-method-fg: #1d4ed8; --kw-method-bg: #dbeafe;
+    --kw-field-fg: #b45309;  --kw-field-bg: #fef3c7;
+    --kw-json-fg: #a21caf;   --kw-json-bg: #fae8ff;
+    --kw-type-fg: #4338ca;
+    --kw-err-fg: #be123c;
+  }
+  [data-theme="dark"] {
+    --bg: #0b1120;
+    --surface: #111827;
+    --surface-2: #1a2436;
+    --border: #253247;
+    --border-strong: #334155;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --faint: #64748b;
+    --accent: #818cf8;
+    --inline-bg: #1e293b;
+    --code-bg: #020617;
+    --code-fg: #e2e8f0;
+    --mark-bg: #854d0e;
+    --mark-fg: #fef9c3;
+    --shadow: 0 2px 10px rgba(0,0,0,.35);
+
+    /* Semantic Keyword Pop Colors (Dark) */
+    --kw-file-fg: #5eead4;   --kw-file-bg: rgba(20,184,166,.18);
+    --kw-struct-fg: #c4b5fd; --kw-struct-bg: rgba(139,92,246,.2);
+    --kw-iface-fg: #7dd3fc;  --kw-iface-bg: rgba(14,165,233,.2);
+    --kw-func-fg: #6ee7b7;   --kw-func-bg: rgba(16,185,129,.2);
+    --kw-method-fg: #93c5fd; --kw-method-bg: rgba(59,130,246,.22);
+    --kw-field-fg: #fcd34d;  --kw-field-bg: rgba(245,158,11,.2);
+    --kw-json-fg: #f0abfc;   --kw-json-bg: rgba(217,70,239,.2);
+    --kw-type-fg: #a5b4fc;
+    --kw-err-fg: #fda4af;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    font-size: 14px;
+  }
+  .wrap { max-width: 1060px; margin: 0 auto; padding: 26px 24px 96px; }
+
+  /* Hero */
+  .hero {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: 12px;
+    padding: 18px 22px;
+    box-shadow: var(--shadow);
+    margin-bottom: 16px;
+  }
+  .hero-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+  .hero h1 { margin: 0 0 6px; font-size: 21px; letter-spacing: -.02em; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .verdict { margin: 0 0 4px; font-weight: 600; font-size: 14.5px; }
+  .sub { margin: 0; color: var(--muted); font-size: 13px; }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+  .legend > span { display: inline-flex; align-items: center; gap: 5px; }
+
+  /* Sticky Toolbar */
+  .toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: var(--bg);
+    padding: 10px 0 12px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 20px;
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .search {
+    flex: 1;
+    min-width: 210px;
+    padding: 7px 11px;
+    border-radius: 8px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 13px;
+  }
+  .search:focus { outline: 2px solid var(--accent); border-color: var(--accent); }
+  .btn {
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 7px 11px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .match-stat { font-size: 12px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+  /* Semantic Keyword Pills (Pop Style) */
+  .kw {
+    display: inline-block;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .03em;
+    padding: 1px 6px;
+    border-radius: 4px;
+    text-transform: lowercase;
+    flex-shrink: 0;
+  }
+  .kw-file   { color: var(--kw-file-fg);   background: var(--kw-file-bg); }
+  .kw-struct { color: var(--kw-struct-fg); background: var(--kw-struct-bg); }
+  .kw-iface  { color: var(--kw-iface-fg);  background: var(--kw-iface-bg); }
+  .kw-func   { color: var(--kw-func-fg);   background: var(--kw-func-bg); }
+  .kw-method { color: var(--kw-method-fg); background: var(--kw-method-bg); }
+  .kw-field  { color: var(--kw-field-fg);  background: var(--kw-field-bg); }
+  .kw-json   { color: var(--kw-json-fg);   background: var(--kw-json-bg); }
+
+  /* Inline Badges — ALWAYS immediately after the name, NEVER far-right aligned */
+  .badges {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+    margin-left: 6px;
+  }
+  .badge {
+    display: inline-block;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    padding: 1.5px 6px;
+    border-radius: 4px;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+  .b-t1       { background: #eef2ff; color: #3730a3; border-color: #818cf8; }
+  .b-facade   { background: #ecfeff; color: #155e75; border-color: #22d3ee; }
+  .b-stateful { background: #fffbeb; color: #92400e; border-color: #f59e0b; }
+  .b-t3       { background: #f1f5f9; color: #334155; border-color: #94a3b8; }
+  .b-config   { background: #faf5ff; color: #6b21a8; border-color: #c084fc; }
+  .b-sealed   { background: #ecfdf5; color: #065f46; border-color: #34d399; }
+  .b-pure     { background: #ecfdf5; color: #047857; border-color: #10b981; }
+  .b-internal { background: #f1f5f9; color: #475569; border-color: #cbd5e1; }
+  .b-xtype    { background: #f0f9ff; color: #075985; border-color: #38bdf8; }
+  .b-xsub     { background: #fff1f2; color: #9f1239; border-color: #fb7185; }
+  .b-argless  { background: #f7fee7; color: #3f6212; border-color: #84cc16; }
+  .b-priv     { background: #f1f5f9; color: #64748b; border-color: #cbd5e1; }
+  .b-pub      { background: #ecfdf5; color: #065f46; border-color: #34d399; }
+
+  [data-theme="dark"] .b-t1       { background: rgba(99,102,241,.22); color: #c7d2fe; border-color: rgba(129,140,248,.5); }
+  [data-theme="dark"] .b-facade   { background: rgba(6,182,212,.2);   color: #a5f3fc; border-color: rgba(34,211,238,.45); }
+  [data-theme="dark"] .b-stateful { background: rgba(245,158,11,.2);  color: #fde68a; border-color: rgba(251,191,36,.45); }
+  [data-theme="dark"] .b-t3       { background: rgba(148,163,184,.18);color: #cbd5e1; border-color: rgba(148,163,184,.4); }
+  [data-theme="dark"] .b-config   { background: rgba(192,132,252,.2); color: #e9d5ff; border-color: rgba(192,132,252,.45); }
+  [data-theme="dark"] .b-sealed,
+  [data-theme="dark"] .b-pure,
+  [data-theme="dark"] .b-pub      { background: rgba(16,185,129,.2);  color: #a7f3d0; border-color: rgba(52,211,153,.45); }
+  [data-theme="dark"] .b-internal,
+  [data-theme="dark"] .b-priv     { background: rgba(100,116,139,.2); color: #cbd5e1; border-color: rgba(148,163,184,.35); }
+  [data-theme="dark"] .b-xtype    { background: rgba(14,165,233,.2);  color: #bae6fd; border-color: rgba(56,189,248,.45); }
+  [data-theme="dark"] .b-xsub     { background: rgba(244,63,94,.22);  color: #fecdd3; border-color: rgba(251,113,133,.5); }
+  [data-theme="dark"] .b-argless  { background: rgba(132,204,22,.2);  color: #d9f99d; border-color: rgba(163,230,53,.45); }
+
+  /* Syntax Highlight Tokens */
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace; }
+  .sym-name { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace; font-weight: 700; color: var(--text); }
+  .sym-recv { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace; color: var(--muted); font-size: 12.5px; }
+  .sym-params { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace; color: var(--muted); font-size: 12.5px; }
+  .sym-type { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace; color: var(--kw-type-fg); font-weight: 600; font-size: 12.5px; }
+  .sym-err { color: var(--kw-err-fg); font-weight: 600; }
+
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+    font-size: 12.5px;
+    background: var(--inline-bg);
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+  pre {
+    margin: 8px 0 0;
+    padding: 12px 14px;
+    border-radius: 8px;
+    background: var(--code-bg);
+    color: var(--code-fg);
+    overflow-x: auto;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  pre code { background: transparent; padding: 0; color: inherit; }
+
+  .sec-hd {
+    margin: 28px 0 12px;
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: -.01em;
+    padding-bottom: 6px;
+    border-bottom: 2px solid var(--border);
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .sec-hd .sub { font-weight: 400; font-size: 12.5px; }
+
+  /* 1. Nested Scannable Index */
+  .index-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 18px;
+    box-shadow: var(--shadow);
+  }
+  .idx-tree, .idx-tree ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .idx-tree ul {
+    margin-left: 16px;
+    padding-left: 14px;
+    border-left: 1.5px solid var(--border);
+    margin-top: 3px;
+    margin-bottom: 6px;
+  }
+  .idx-file { margin-bottom: 10px; }
+  .idx-file:last-child { margin-bottom: 0; }
+  .idx-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 2.5px 4px;
+    border-radius: 5px;
+  }
+  .idx-row:hover { background: var(--surface-2); }
+  .idx-row a {
+    text-decoration: none;
+    color: inherit;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .idx-row a:hover .sym-name { color: var(--accent); text-decoration: underline; }
+  .idx-note { color: var(--faint); font-size: 12px; }
+
+  /* 2. Flat Scannable Detail Sections (No Nested Accordions!) */
+  .file-sec {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--kw-file-fg);
+    border-radius: 10px;
+    padding: 16px 20px;
+    margin-bottom: 16px;
+    box-shadow: var(--shadow);
+  }
+  .file-hd {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0 0 4px;
+    font-size: 15px;
+  }
+  .type-block {
+    margin-top: 14px;
+    padding: 12px 0 0 14px;
+    border-top: 1px solid var(--border);
+    border-left: 3px solid var(--kw-struct-fg);
+  }
+  .type-block.is-json { border-left-color: var(--kw-json-fg); }
+  .type-block.is-iface { border-left-color: var(--kw-iface-fg); }
+  .type-hd {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0 0 4px;
+    font-size: 14.5px;
+  }
+  .group-label {
+    margin: 12px 0 6px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+    color: var(--faint);
+  }
+
+  .field-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+  .field-item {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 7px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: var(--surface-2);
+    font-size: 13px;
+  }
+
+  .member-list { display: flex; flex-direction: column; gap: 8px; }
+  .member-card {
+    padding: 9px 12px;
+    border-radius: 8px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--kw-method-fg);
+  }
+  .member-card.is-func { border-left-color: var(--kw-func-fg); }
+  .member-hd {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .member-desc { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+
+  .call-list {
+    list-style: none;
+    margin: 7px 0 0;
+    padding: 6px 0 0 12px;
+    border-top: 1px dashed var(--border);
+    border-left: 2px solid var(--border-strong);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .call-row {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 7px;
+    font-size: 12.5px;
+  }
+
+  .hit-highlight {
+    outline: 2px solid #f59e0b !important;
+    background: color-mix(in srgb, var(--mark-bg) 35%, var(--surface)) !important;
+  }
+  .jump-flash {
+    animation: flash 1.3s ease;
+  }
+  @keyframes flash {
+    0%   { box-shadow: 0 0 0 3px var(--accent); }
+    100% { box-shadow: none; }
+  }
+
+  /* Tables & Config */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    font-size: 13px;
+    box-shadow: var(--shadow);
+  }
+  th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { background: var(--surface-2); font-size: 11px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+  tr:last-child td { border-bottom: none; }
+
+  figure svg { display:block; max-width:100%; height:auto; margin:auto }
+  @media(min-width:850px) {
+    .field-item { display:grid; grid-template-columns:5em 9em 11em 7em 1fr }
+    .call-row { display:grid; grid-template-columns:12em 18em 1fr }
+    .call-row > :is(code,.badge), .field-item > * { justify-self:start }
+  }
+  table { overflow-wrap:anywhere }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div class="hero-top">
+      <div>
+        <h1>Hub AI <span class="kw kw-file">internal/setup</span></h1>
+        <p class="verdict">Bright keeps shortcuts to installed tools in <code>~/hub/Hub AI</code>. Your existing links and files stay yours.</p>
+        <p class="sub">Both <code>bright setup</code> and <code>bright setup sync</code> use the same inventory. An existing hub is required.</p>
+      </div>
+      <button class="btn" id="themeBtn" type="button">Dark</button>
+    </div>
+    <div class="legend">
+      <span><span class="kw kw-file">file</span> source file</span>
+      <span><span class="kw kw-struct">struct</span> type / aggregate</span>
+      <span><span class="kw kw-func">func</span> package function</span>
+      <span><span class="kw kw-method">method</span> receiver method</span>
+      <span><span class="kw kw-field">field</span> struct field</span>
+      <span><span class="badge b-pure">PURE</span> side-effect free</span>
+      <span><span class="badge b-xtype">CROSS-TYPE</span> same subsystem</span>
+      <span><span class="badge b-xsub">CROSS-SUBSYSTEM</span> peer boundary</span>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <input class="search" id="filterBox" type="search" placeholder="Filter (hides non-matching): e.g. target, Sync, HubLinks…">
+    <input class="search" id="highlightBox" type="search" placeholder="Search highlight (keeps full structure): e.g. Report, Path…">
+    <button class="btn" id="prevHit" type="button" title="Previous match">Prev</button>
+    <button class="btn" id="nextHit" type="button" title="Next match">Next</button>
+    <span class="match-stat" id="matchStat"></span>
+    <button class="btn" id="boundaryOnly" type="button">Cross-Boundary Only</button>
+  </div>
+
+  <h2 class="sec-hd">1. Symbol Index <span class="sub">Nested file, type, and member outline — click any symbol to jump to its details</span></h2>
+  <nav class="index-card" aria-label="Symbol index">
+    <ul class="idx-tree" id="indexRoot"></ul>
+  </nav>
+
+  <figure style="margin:2rem 0;background:white;border-radius:12px;overflow:auto" aria-label="Link resolution during sync"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 876.703 116.9" width="876.703" height="116.9" style="--bg:transparent;--fg:#475569;--accent:#4f46e5;background:var(--bg)">
+<style>
+  text { font-family: 'Inter', system-ui, sans-serif; }
+  svg {
+    /* Derived from --bg and --fg (overridable via --line, --accent, etc.) */
+    --_text:          var(--fg);
+    --_text-sec:      var(--muted, color-mix(in srgb, var(--fg) 60%, var(--bg)));
+    --_text-muted:    var(--muted, color-mix(in srgb, var(--fg) 40%, var(--bg)));
+    --_text-faint:    color-mix(in srgb, var(--fg) 25%, var(--bg));
+    --_line:          var(--line, color-mix(in srgb, var(--fg) 50%, var(--bg)));
+    --_arrow:         var(--accent, color-mix(in srgb, var(--fg) 85%, var(--bg)));
+    --_node-fill:     var(--surface, color-mix(in srgb, var(--fg) 3%, var(--bg)));
+    --_node-stroke:   var(--border, color-mix(in srgb, var(--fg) 20%, var(--bg)));
+    --_group-fill:    var(--bg);
+    --_group-hdr:     color-mix(in srgb, var(--fg) 5%, var(--bg));
+    --_inner-stroke:  color-mix(in srgb, var(--fg) 12%, var(--bg));
+    --_key-badge:     color-mix(in srgb, var(--fg) 10%, var(--bg));
+  }
+</style>
+<defs>
+  <marker id="arrowhead" markerWidth="8" markerHeight="5" refX="7" refY="2.5" orient="auto">
+    <polygon points="0 0, 8 2.5, 0 5" fill="var(--_arrow)" stroke="var(--_arrow)" stroke-width="0.75" stroke-linejoin="round" />
+  </marker>
+  <marker id="arrowhead-start" markerWidth="8" markerHeight="5" refX="1" refY="2.5" orient="auto-start-reverse">
+    <polygon points="8 0, 0 2.5, 8 5" fill="var(--_arrow)" stroke="var(--_arrow)" stroke-width="0.75" stroke-linejoin="round" />
+  </marker>
+</defs>
+<polyline class="edge" data-from="A" data-to="B" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="139.007,58.45 187.007,58.45" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="B" data-to="C" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="303.798,58.45 351.798,58.45" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="C" data-to="D" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="502.675,58.45 550.675,58.45" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="D" data-to="E" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="706.739,58.45 754.739,58.45" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<g class="node" data-id="A" data-label="Link table" data-shape="rectangle">
+  <rect x="40" y="40" width="99.007" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="89.5035" y="58.45" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Link table</text>
+</g>
+<g class="node" data-id="B" data-label="Check target" data-shape="rectangle">
+  <rect x="187.007" y="40" width="116.79099999999998" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="245.4025" y="58.45" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Check target</text>
+</g>
+<g class="node" data-id="C" data-label="Inspect destination" data-shape="rectangle">
+  <rect x="351.798" y="40" width="150.877" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="427.2365" y="58.45" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Inspect destination</text>
+</g>
+<g class="node" data-id="D" data-label="Preserve or create" data-shape="rectangle">
+  <rect x="550.675" y="40" width="156.06400000000002" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="628.707" y="58.45" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Preserve or create</text>
+</g>
+<g class="node" data-id="E" data-label="Report" data-shape="rectangle">
+  <rect x="754.739" y="40" width="81.964" height="36.900000000000006" rx="0" ry="0" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="795.721" y="58.45" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">Report</text>
+</g>
+</svg>
+</figure>
+  <table>
+    <thead><tr><th>Situation</th><th>Sync</th><th>Status</th><th>Purge</th></tr></thead>
+    <tbody>
+      <tr><td>Missing link, installed tool</td><td>DIFF · Create</td><td>SAME · Inspect</td><td>SAME · Leave</td></tr>
+      <tr><td>Owner file or custom link</td><td>SAME · Keep</td><td>SAME · Inspect</td><td>SAME · Keep</td></tr>
+      <tr><td>Unchanged Bright link</td><td>SAME · Keep</td><td>SAME · Inspect</td><td>DIFF · Remove</td></tr>
+    </tbody>
+  </table>
+  <h2 class="sec-hd">2. Detailed Architecture &amp; Call Graph <span class="sub">Flat scannable cards with inline badges and outgoing boundary calls</span></h2>
+  <div id="detailRoot"></div>
+
+  <h2 class="sec-hd">3. Boundary Crossings Matrix <span class="sub">Calls between types, packages and system services</span></h2>
+  <table>
+    <thead><tr><th>Caller</th><th>Boundary Target</th><th>Reason</th></tr></thead>
+    <tbody id="matrixBody"></tbody>
+  </table>
+
+</div>
+<script>
+const section = (path, summary, ...types) => ({path, summary, types});
+function group(name, desc, fields=[], funcs=[], methods=[], kw="struct") {
+  return {name,desc,kw,fields:fields.map(([name,type,note])=>({name,type,note})),funcs,methods};
+}
+const reasons = {
+  "exec.LookPath":"Find the command on PATH.",
+  "filepath.EvalSymlinks":"Resolve transient directory aliases.",
+  "filepath.Rel":"Express the target from the link’s parent.",
+  "filepath.Join":"Assemble the location from its components.",
+  "filepath.Dir":"Identify the parent directory.",
+  "os.Stat":"Test whether the target exists.",
+  "os.Lstat":"Inspect an instruction path without following a link.",
+  "root.Lstat":"Check the entry type inside the hub.",
+  "root.Readlink":"Compare the stored target with the expected value.",
+  "root.Mkdir":"Create a missing directory under the hub.",
+  "root.Symlink":"Create the link at an available path.",
+  "root.Remove":"Remove a verified Bright link.",
+  "os.OpenRoot":"Limit link operations to the hub directory.",
+  "os.ReadFile":"Load setup data.",
+  "os.MkdirAll":"Prepare directories for setup output.",
+  "os.WriteFile":"Save a skill, instruction file or setup hash.",
+  "os.Remove":"Remove an installation artifact.",
+  "json.Unmarshal":"Decode stored data.",
+  "json.Marshal":"Encode link ownership for the next run.",
+  "json.MarshalIndent":"Format the setup report for programmatic use.",
+  "fmt.Println":"Print help or the JSON response.",
+  "fmt.Printf":"Write the text report.",
+  "fmt.Errorf":"Describe an error with its context.",
+  "buildinfo.Current":"Check whether the build may change local files.",
+  "strings.TrimSpace":"Normalize the cached digest.",
+  "strings.Contains":"Look for the Bright marker.",
+  "hubLinkSpec.reconcile":"Process one inventory entry.",
+  "Report.applyHubLinks":"Include the link outcomes in the setup report.",
+  "setup.Sync":"Install missing items.",
+  "setup.Status":"Inspect the current setup.",
+  "setup.Purge":"Clean up managed items."
+};
+function member(name,params,returns,desc,internal="",external="",methods="") {
+  const calls = [];
+  for(const [kind,list] of [["INTERNAL",internal],["CROSS-SUBSYSTEM",external],["CROSS-TYPE",methods]]) {
+    for (const target of list.split(" ").filter(Boolean)) calls.push({kind,target,note:reasons[target] || ""});
+  }
+  return {name,params,returns,desc,calls};
+}
+const spec = [
+  ["Path","string","Link location relative to Hub AI."],
+  ["Target","string","Folder or file relative to the home directory."],
+  ["Command","string","Executable name to locate on the command search path."]
+];
+const DESIGN_FILES = [
+  section("internal/setup/hub_links.json","One inventory for every tool.",
+    group("Link definition","A row supplies a path and one target source. Muse/config points to ~/.config/muse. Muse/muse resolves the installed executable.",spec,[],[],"json")),
+  section("internal/setup/hub_links.go","Resolve each target, check ownership and report one outcome per entry.",
+    group("hubLinkSpec","A decoded inventory row.",spec,[],[
+      member("target","(home string)","string","Locate an existing destination and resolve transient command directories.","","exec.LookPath filepath.EvalSymlinks filepath.Rel filepath.Join os.Stat"),
+      member("reconcile","(opts, action, owned)","HubLinkReport","Inspect each path within the Hub root. Preserve a pre-existing link even if it matches exactly.","target","root.Lstat root.Readlink root.Mkdir root.Symlink root.Remove")
+    ]),
+    group("HubLinkReport","A snapshot for the setup report.",[
+      ["Path","string","Shortcut under Hub AI."],["Target","string","Resolved destination."],["State","string","Outcome for this link."],["Changed","bool","Whether the filesystem changed."],["Note","string","Explanation of a skipped entry or failure."]
+    ],[
+      member("hubLinks","(opts, action)","[]HubLinkReport","Read the catalog and ownership record. Persist ownership changes only for links managed by Bright.","replaceFile","os.OpenRoot os.ReadFile json.Unmarshal json.Marshal","hubLinkSpec.reconcile")
+    ])),
+  section("internal/setup/setup.go","One plan for explicit setup and installed startup.",
+    group("Report","Each operation includes the link outcomes.",[["HubLinks","[]HubLinkReport","Per-link results."]],[
+      member("AutoSync","(opts Options)","(Report, error)","Check links even on a cache hit. Development builds only inspect.","resolveOpts Status setupStatus hooksHash hashFilePath Sync","buildinfo.Current os.ReadFile strings.TrimSpace filepath.Join os.Stat"),
+      member("Sync","(opts Options)","(Report, error)","Create missing shortcuts in an existing hub when their destinations exist.","resolveOpts ContentHash skillTargets instructionTargets upsertMarkerBlock syncHooks hooksHash hashFilePath","os.MkdirAll os.ReadFile os.Lstat os.WriteFile filepath.Dir fmt.Errorf","Report.applyHubLinks"),
+      member("Status","(opts Options)","Report","Inspect without writing any files.","setupStatus"),
+      member("setupStatus","(opts, action)","Report","Collect setup state and apply the selected link operation.","resolveOpts ContentHash skillTargets instructionTargets hooksStatus","os.ReadFile os.Lstat strings.Contains","Report.applyHubLinks"),
+      member("Purge","(opts Options)","(Report, error)","Remove only links whose current destinations match Bright’s ownership record.","resolveOpts ContentHash skillTargets instructionTargets removeMarkerBlock purgeHooks hashFilePath","os.Stat os.Remove filepath.Dir os.Lstat os.ReadFile os.WriteFile","Report.applyHubLinks")
+    ],[member("applyHubLinks","(opts, action)","","Combine link results with setup status.","hubLinks")])),
+  section("cmd/bright/main.go","Command line entry point.",
+    group("bright","Setup defaults to sync.",[],[
+      member("runSetupCommand","(ctx, dbPath, args)","error","Dispatch the selected operation and print link outcomes in text or JSON.","hooksOnIn","setup.Sync setup.Status setup.Purge json.MarshalIndent fmt.Println fmt.Printf fmt.Errorf")
+    ],[],"file"))
+];
+const indexRoot = document.getElementById("indexRoot");
+const detailRoot = document.getElementById("detailRoot");
+const matrixBody = document.getElementById("matrixBody");
+
+function esc(s) {
+  return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+}
+function slug(s) {
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+function badge(label, cls) {
+  return `<span class="badge ${cls}">${esc(label)}</span>`;
+}
+function badgesInline(list) {
+  if (!list || !list.length) return "";
+  return `<span class="badges">${list.map(([l, c]) => badge(l, c)).join("")}</span>`;
+}
+function kwTag(kind) {
+  const map = { file: "kw-file", struct: "kw-struct", iface: "kw-iface", func: "kw-func", method: "kw-method", field: "kw-field", json: "kw-json" };
+  return `<span class="kw ${map[kind] || "kw-struct"}">${esc(kind)}</span>`;
+}
+function fmtReturns(ret) {
+  if (!ret) return "";
+  return `<span class="sym-type">${esc(ret).replace(/\berror\b/g, '<span class="sym-err">error</span>')}</span>`;
+}
+function callBadge(kind) {
+  if (kind === "CROSS-SUBSYSTEM") return badge("CROSS-SUBSYSTEM", "b-xsub");
+  if (kind === "CROSS-TYPE") return badge("CROSS-TYPE", "b-xtype");
+  return badge("INTERNAL", "b-internal");
+}
+function memberBadges(m) {
+  const out = [];
+  if (m.pure) out.push(["PURE", "b-pure"]);
+  if (m.argless) out.push(["ARGLESS", "b-argless"]);
+  if (m.badges) out.push(...m.badges);
+  const hasSub = m.calls.some(c => c.kind === "CROSS-SUBSYSTEM");
+  const hasType = m.calls.some(c => c.kind === "CROSS-TYPE");
+  if (hasSub) out.push(["CROSS-SUBSYSTEM", "b-xsub"]);
+  if (hasType) out.push(["CROSS-TYPE", "b-xtype"]);
+  else if (!hasSub && !m.pure) out.push(["INTERNAL", "b-internal"]);
+  return out;
+}
+
+function renderAll() {
+  indexRoot.innerHTML = "";
+  detailRoot.innerHTML = "";
+  const crossings = [];
+
+  DESIGN_FILES.forEach((f, fi) => {
+    const fileID = `file-${fi}-${slug(f.path)}`;
+
+    // --- 1. Index node ---
+    const idxFileLi = document.createElement("li");
+    idxFileLi.className = "idx-file";
+    idxFileLi.dataset.filterable = "file";
+    idxFileLi.innerHTML = `
+      <div class="idx-row">
+        <a href="#${fileID}">${kwTag("file")}<span class="sym-name">${esc(f.path)}</span></a>
+        ${badgesInline(f.badges)}
+      </div>`;
+    const idxTypesUl = document.createElement("ul");
+
+    // --- 2. Detail section ---
+    const fileSec = document.createElement("section");
+    fileSec.className = "file-sec";
+    fileSec.id = fileID;
+    fileSec.dataset.filterable = "file";
+    fileSec.innerHTML = `
+      <h3 class="file-hd">${kwTag("file")}<span class="sym-name">${esc(f.path)}</span>${badgesInline(f.badges)}</h3>
+      <p class="sub">${esc(f.summary)}</p>`;
+
+    f.types.forEach((t, ti) => {
+      const typeID = `${fileID}-t${ti}-${slug(t.name)}`;
+      const kw = t.kw || "struct";
+
+      // Index type node
+      const idxTypeLi = document.createElement("li");
+      idxTypeLi.dataset.filterable = "type";
+      idxTypeLi.innerHTML = `
+        <div class="idx-row">
+          <a href="#${typeID}">${kwTag(kw)}<span class="sym-name">${esc(t.name)}</span></a>
+          ${badgesInline(t.badges)}
+        </div>`;
+      const idxMembersUl = document.createElement("ul");
+
+      // Detail type block
+      const typeDiv = document.createElement("div");
+      typeDiv.className = `type-block ${kw === "json" ? "is-json" : kw === "iface" ? "is-iface" : ""}`;
+      typeDiv.id = typeID;
+      typeDiv.dataset.filterable = "type";
+      typeDiv.innerHTML = `
+        <h4 class="type-hd">${kwTag(kw)}<span class="sym-name">${esc(t.name)}</span>${badgesInline(t.badges)}</h4>
+        <p class="sub">${esc(t.desc)}</p>`;
+
+      // Fields
+      if (t.fields.length) {
+        const fl = document.createElement("div");
+        fl.innerHTML = `<div class="group-label">Fields</div>`;
+        const ul = document.createElement("ul");
+        ul.className = "field-list";
+
+        t.fields.forEach((fld, j) => {
+          const fldID = `${typeID}-fld${j}`;
+          const visBadge = fld.vis === "private" ? [["PRIVATE", "b-priv"]] : [["PUBLIC", "b-pub"]];
+
+          // Index field
+          const idxFld = document.createElement("li");
+          idxFld.dataset.filterable = "member";
+          idxFld.dataset.cross = "0";
+          idxFld.innerHTML = `
+            <div class="idx-row">
+              <a href="#${fldID}">${kwTag("field")}<span class="sym-name">${esc(fld.name)}</span><span class="sym-type">${esc(fld.type)}</span></a>
+              ${badgesInline(visBadge)}
+            </div>`;
+          idxMembersUl.appendChild(idxFld);
+
+          // Detail field
+          const li = document.createElement("li");
+          li.className = "field-item";
+          li.id = fldID;
+          li.dataset.filterable = "member";
+          li.dataset.cross = "0";
+          li.innerHTML = `${kwTag("field")}<span class="sym-name">${esc(fld.name)}</span><span class="sym-type">${esc(fld.type)}</span>${badgesInline(visBadge)}<span class="sub">${esc(fld.note)}</span>`;
+          ul.appendChild(li);
+        });
+        fl.appendChild(ul);
+        typeDiv.appendChild(fl);
+      }
+
+      // Functions & Methods helper
+      const renderMembers = (label, kwKind, list) => {
+        if (!list.length) return;
+        const wrap = document.createElement("div");
+        wrap.innerHTML = `<div class="group-label">${esc(label)}</div>`;
+        const box = document.createElement("div");
+        box.className = "member-list";
+
+        list.forEach((m, j) => {
+          const memID = `${typeID}-${kwKind}${j}-${slug(m.name)}`;
+          const hasCross = m.calls.some(c => c.kind !== "INTERNAL");
+          const mb = memberBadges(m);
+
+          m.calls.filter(c => c.kind !== "INTERNAL").forEach(c => {
+            crossings.push({ caller: kwKind === "method" ? `${t.name}.${m.name}` : m.name, target: c.target, note: c.note });
+          });
+
+          // Index member
+          const idxMem = document.createElement("li");
+          idxMem.dataset.filterable = "member";
+          idxMem.dataset.cross = hasCross ? "1" : "0";
+          idxMem.innerHTML = `
+            <div class="idx-row">
+              <a href="#${memID}">${kwTag(kwKind)}<span class="sym-name">${esc(m.name)}</span><span class="sym-params">${esc(m.params)}</span> ${fmtReturns(m.returns)}</a>
+              ${badgesInline(mb)}
+            </div>`;
+          idxMembersUl.appendChild(idxMem);
+
+          // Detail member card
+          const card = document.createElement("article");
+          card.className = `member-card ${kwKind === "func" ? "is-func" : ""}`;
+          card.id = memID;
+          card.dataset.filterable = "member";
+          card.dataset.cross = hasCross ? "1" : "0";
+
+          const recvHtml = m.recv ? `<span class="sym-recv">${esc(m.recv)}</span>` : "";
+          card.innerHTML = `
+            <div class="member-hd">
+              ${kwTag(kwKind)}
+              ${recvHtml}
+              <span class="sym-name">${esc(m.name)}</span><span class="sym-params">${esc(m.params)}</span>
+              ${fmtReturns(m.returns)}
+              ${badgesInline(mb)}
+            </div>
+            <p class="member-desc">${esc(m.desc)}</p>`;
+
+          if (m.calls.length) {
+            const cul = document.createElement("ul");
+            cul.className = "call-list";
+            m.calls.forEach(c => {
+              const cli = document.createElement("li");
+              cli.className = "call-row";
+              cli.innerHTML = `${callBadge(c.kind)}<code>${esc(c.target)}</code><span class="sub">${esc(c.note)}</span>`;
+              cul.appendChild(cli);
+            });
+            card.appendChild(cul);
+          }
+          box.appendChild(card);
+        });
+        wrap.appendChild(box);
+        typeDiv.appendChild(wrap);
+      };
+
+      renderMembers("Package functions", "func", t.funcs);
+      renderMembers("Methods", "method", t.methods);
+
+      if (idxMembersUl.children.length) idxTypeLi.appendChild(idxMembersUl);
+      idxTypesUl.appendChild(idxTypeLi);
+      fileSec.appendChild(typeDiv);
+    });
+
+    idxFileLi.appendChild(idxTypesUl);
+    indexRoot.appendChild(idxFileLi);
+    detailRoot.appendChild(fileSec);
+  });
+
+  matrixBody.innerHTML = crossings.map(c =>
+    `<tr><td><code>${esc(c.caller)}</code></td><td><code>${esc(c.target)}</code></td><td>${esc(c.note)}</td></tr>`
+  ).join("");
+}
+
+renderAll();
+
+// Smooth highlight flash when jumping from Index to Detail
+indexRoot.addEventListener("click", (e) => {
+  const link = e.target.closest("a[href^='#']");
+  if (!link) return;
+  const target = document.querySelector(link.getAttribute("href"));
+  if (!target) return;
+  target.classList.remove("jump-flash");
+  void target.offsetWidth;
+  target.classList.add("jump-flash");
+});
+
+// Theme toggle
+const root = document.documentElement;
+document.getElementById("themeBtn").onclick = () => {
+  const dark = root.getAttribute("data-theme") === "dark";
+  root.setAttribute("data-theme", dark ? "light" : "dark");
+  document.getElementById("themeBtn").textContent = dark ? "Dark" : "Light";
+};
+
+// Filter (hides non-matching) + Non-filtering Highlight Search (prev/next jump) + Cross-Boundary toggle
+const filterBox = document.getElementById("filterBox");
+const highlightBox = document.getElementById("highlightBox");
+const boundaryBtn = document.getElementById("boundaryOnly");
+const matchStat = document.getElementById("matchStat");
+let boundaryOnly = false;
+let hits = [];
+let hitIdx = -1;
+
+function applyFilter() {
+  const q = filterBox.value.trim().toLowerCase();
+  document.querySelectorAll('[data-filterable="member"]').forEach(el => {
+    const matchB = !boundaryOnly || el.dataset.cross === "1";
+    const matchQ = !q || el.textContent.toLowerCase().includes(q);
+    el.classList.toggle("hidden", !(matchB && matchQ));
+  });
+  document.querySelectorAll('[data-filterable="type"], [data-filterable="file"]').forEach(el => {
+    const hasVisibleMember = el.querySelector('[data-filterable="member"]:not(.hidden)');
+    const selfMatch = !boundaryOnly && (!q || el.textContent.toLowerCase().includes(q));
+    el.classList.toggle("hidden", !(hasVisibleMember || selfMatch));
+  });
+}
+
+function applyHighlight() {
+  const q = highlightBox.value.trim().toLowerCase();
+  hits.forEach(el => el.classList.remove("hit-highlight"));
+  hits = [];
+  hitIdx = -1;
+  if (!q) {
+    matchStat.textContent = "";
+    return;
+  }
+  document.querySelectorAll('#detailRoot [data-filterable="member"]:not(.hidden), #detailRoot .type-hd').forEach(el => {
+    if (!el.closest(".hidden") && el.textContent.toLowerCase().includes(q)) {
+      el.classList.add("hit-highlight");
+      hits.push(el);
+    }
+  });
+  matchStat.textContent = hits.length ? `0 / ${hits.length}` : "0 matches";
+}
+
+function jumpHit(delta) {
+  if (!hits.length) return;
+  hitIdx = (hitIdx + delta + hits.length) % hits.length;
+  const el = hits[hitIdx];
+  el.scrollIntoView({ behavior: "smooth", block: "center" });
+  el.classList.remove("jump-flash");
+  void el.offsetWidth;
+  el.classList.add("jump-flash");
+  matchStat.textContent = `${hitIdx + 1} / ${hits.length}`;
+}
+
+filterBox.addEventListener("input", () => { applyFilter(); applyHighlight(); });
+highlightBox.addEventListener("input", applyHighlight);
+document.getElementById("nextHit").onclick = () => jumpHit(1);
+document.getElementById("prevHit").onclick = () => jumpHit(-1);
+boundaryBtn.onclick = () => {
+  boundaryOnly = !boundaryOnly;
+  boundaryBtn.classList.toggle("active", boundaryOnly);
+  applyFilter();
+  applyHighlight();
+};
+</script>
+</body>
+</html>

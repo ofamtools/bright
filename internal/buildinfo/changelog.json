@@ -1,5 +1,281 @@
 [
 {
+  "version": "v0.3.202",
+  "date": "2026-12-28",
+  "summary": "Prototypes: Fable 5.2 adds gfargo, Hyperskills, and Pageton sets (18 screens)",
+  "changes": [
+    {
+      "text": "[[Fable 5.2: gfargo]] adds six Quiet rows screens under Fable 5.2, gfargo on Prototypes ({page:prototypes}): Agent fleet, Task list, Pull request, Start a run, Command palette, and Release run",
+      "where": "Prototypes ({page:prototypes}), Fable 5.2 tab, gfargo",
+      "open": "prototypes",
+      "steps": [
+        {
+          "key": "H",
+          "does": "steps across model tabs to Fable 5.2"
+        },
+        {
+          "key": "l",
+          "does": "moves across skill tabs to gfargo (6)"
+        },
+        {
+          "key": "j",
+          "does": "picks among the 6 screens in the list"
+        },
+        {
+          "key": "enter",
+          "does": "gives the keyboard to the screen on stage (try `s` or `z` on Agent fleet, `/` on Task list, or `:` on Command palette)"
+        },
+        {
+          "key": "ctrl+g",
+          "does": "returns to browsing the prototype list"
+        }
+      ],
+      "expect": "Fable 5.2's gfargo tab opens 6 interactive drill-down screens without outer boxes, where quiet rows speak up only when they need you and one key list drives hints, help, and the palette.",
+      "feature": "Prototypes"
+    },
+    {
+      "text": "[[Fable 5.2: Hyperskills]] adds six Layout from the work screens under Fable 5.2, Hyperskills: Fleet monitor, Pull requests and checks, Task in columns, Pipeline settings, Value picker, and Event log",
+      "where": "Prototypes ({page:prototypes}), Fable 5.2 tab, Hyperskills",
+      "open": "prototypes",
+      "steps": [
+        {
+          "key": "H",
+          "does": "steps across model tabs to Fable 5.2"
+        },
+        {
+          "key": "l",
+          "does": "moves across skill tabs to Hyperskills (6)"
+        },
+        {
+          "key": "j",
+          "does": "picks among the 6 screens in the list"
+        },
+        {
+          "key": "enter",
+          "does": "gives the keyboard to the screen on stage (try `p` on Fleet monitor, `u` on Pipeline settings, or `e` on Event log)"
+        },
+        {
+          "key": "ctrl+g",
+          "does": "returns to browsing the prototype list"
+        }
+      ],
+      "expect": "Each screen uses the layout matched to its work (dashboard, fixed panels, Miller columns, editor with results, value picker, and following log) with focus, selection, age, and pending state written out.",
+      "feature": "Prototypes"
+    },
+    {
+      "text": "[[Fable 5.2: Pageton]] adds six Quiet console screens under Fable 5.2, Pageton: Overview, Tasks, Pull request, New task, Command palette, and Sync states",
+      "where": "Prototypes ({page:prototypes}), Fable 5.2 tab, Pageton",
+      "open": "prototypes",
+      "steps": [
+        {
+          "key": "H",
+          "does": "steps across model tabs to Fable 5.2"
+        },
+        {
+          "key": "l",
+          "does": "moves across skill tabs to Pageton (6)"
+        },
+        {
+          "key": "j",
+          "does": "picks among the 6 screens in the list"
+        },
+        {
+          "key": "enter",
+          "does": "gives the keyboard to the screen on stage (try `r` on Overview, `/` on Tasks, `ctrl+p` on Command palette, or `s` on Sync states)"
+        },
+        {
+          "key": "ctrl+g",
+          "does": "returns to browsing the prototype list"
+        }
+      ],
+      "expect": "All 6 Pageton screens render a monochrome console divided by whitespace, using colour only for states that need you, with dedicated empty, loading, and failure states and undoable removals.",
+      "feature": "Prototypes"
+    }
+  ]
+}
+,
+{
+  "version": "v0.3.201",
+  "date": "2026-12-28",
+  "summary": "Prototypes: Sonnet 5.6 tab with gfargo, Hyperskills, and Pageton sets (18 screens) plus compact model tabs",
+  "changes": [
+    {
+      "text": "[[Sonnet 5.6: gfargo]] adds the rose-accented Sonnet 5.6 model tab on Prototypes ({page:prototypes}) with six Plain answers screens: Fleet board, Task tree, Pull request, Clean up worktrees, Command palette, and Release run",
+      "where": "Prototypes ({page:prototypes}), Sonnet 5.6 tab, gfargo",
+      "open": "prototypes",
+      "steps": [
+        {
+          "key": "H",
+          "does": "steps to the Sonnet 5.6 model tab"
+        },
+        {
+          "key": "l",
+          "does": "moves across skill tabs to gfargo (6)"
+        },
+        {
+          "key": "j",
+          "does": "picks among the 6 screens in the list"
+        },
+        {
+          "key": "enter",
+          "does": "gives the keyboard to the screen on stage (try `:` in Command palette or `x` on Fleet board)"
+        },
+        {
+          "key": "ctrl+g",
+          "does": "returns to browsing the prototype list"
+        }
+      ],
+      "expect": "Sonnet 5.6 appears with a rose accent and 6 interactive gfargo screens that answer in plain words with narrow fallbacks and undo.",
+      "feature": "Prototypes"
+    },
+    {
+      "text": "[[Sonnet 5.6: Hyperskills]] adds six Hold still screens under Sonnet 5.6, Hyperskills: Lane board, Event log, Task drill-down, Alert rule, Remove worktree, and Signal bench",
+      "where": "Prototypes ({page:prototypes}), Sonnet 5.6 tab, Hyperskills",
+      "open": "prototypes",
+      "steps": [
+        {
+          "key": "H",
+          "does": "steps to the Sonnet 5.6 model tab"
+        },
+        {
+          "key": "l",
+          "does": "moves across skill tabs to Hyperskills (6)"
+        },
+        {
+          "key": "enter",
+          "does": "gives the keyboard to the screen on stage (try `r` on Lane board, `k` on Event log, or `ctrl+r` on Alert rule)"
+        },
+        {
+          "key": "ctrl+g",
+          "does": "returns to browsing the prototype list"
+        }
+      ],
+      "expect": "Your selection, scroll position, and draft stay in place while rows reorder, live lines arrive, late previews drop, or colour and motion are turned off.",
+      "feature": "Prototypes"
+    },
+    {
+      "text": "[[Sonnet 5.6: Pageton]] adds six You keep your place screens under Sonnet 5.6, Pageton: Daemon log, Task store, Pipeline run, New pipeline, Worktree cleanup, and Daemon link",
+      "where": "Prototypes ({page:prototypes}), Sonnet 5.6 tab, Pageton",
+      "open": "prototypes",
+      "steps": [
+        {
+          "key": "H",
+          "does": "steps to the Sonnet 5.6 model tab"
+        },
+        {
+          "key": "l",
+          "does": "moves across skill tabs to Pageton (6)"
+        },
+        {
+          "key": "enter",
+          "does": "gives the keyboard to the screen on stage (try `/` filter chips on Task store or `d` on Daemon link)"
+        },
+        {
+          "key": "ctrl+g",
+          "does": "returns to browsing the prototype list"
+        }
+      ],
+      "expect": "All 6 Pageton screens keep your place across live logs, multi-step drafts, step-back navigation, and named destructive confirmations.",
+      "feature": "Prototypes"
+    },
+    {
+      "text": "[[Compact Model Tabs]] drops the `H/L model` lead and `(n)` counts on Prototypes ({page:prototypes}) before folding into a single-tab switcher so all six model tabs fit at medium widths",
+      "where": "Prototypes ({page:prototypes}) top model tab bar",
+      "open": "prototypes",
+      "look": "Resize the terminal to a medium width on Prototypes ({page:prototypes}) and watch the top model tab row.",
+      "expect": "The row drops the `H/L model` lead and tab counts first so all six tabs stay visible side by side, folding to a single-tab switcher only when bare names no longer fit.",
+      "feature": "Prototypes"
+    }
+  ]
+}
+,
+{
+  "version": "v0.3.200",
+  "date": "2026-12-28",
+  "summary": "Feed composer Project/Dir pills and direct submit, clearer Stop idle panes, Releases 'You are on' line, #hub-ai link shortcuts, and size audits in docs/",
+  "changes": [
+    {
+      "text": "[[Feed Project & Dir Pills]] adds inline Project (`t @`) and Dir (`t w`) pills to the Feed composer beside Task (`K`), Target (`t p`), and Profile (`m`)",
+      "where": "Feed ({page:feed})",
+      "open": "feed",
+      "steps": [
+        {
+          "key": "t @",
+          "does": "opens the project picker for the Feed composer (Auto, None, or any project)"
+        },
+        {
+          "key": "t w",
+          "does": "opens the directory picker for the Feed composer (Auto or any saved directory)"
+        }
+      ],
+      "expect": "The inline Project and Dir pills update next to Task, Target, and Profile, and inherit from the task or active project when set to Auto.",
+      "feature": "Feed Composer"
+    },
+    {
+      "text": "[[Direct Feed Submit]] submits Feed composer prompts directly using the inline pills instead of opening the Prompt Launch modal (`ui.feed_prompt_launch_picker`)",
+      "where": "Feed ({page:feed}) composer, or Config ({page:config}) for `ui.feed_prompt_launch_picker`",
+      "open": "feed",
+      "steps": [
+        {
+          "key": "i",
+          "does": "starts typing a prompt in the Feed composer"
+        },
+        {
+          "key": "enter",
+          "does": "launches the prompt directly with the inline pill choices (`ctrl+s` also submits)"
+        }
+      ],
+      "expect": "Submitting launches right away without opening the Prompt Launch modal; turning on `ui.feed_prompt_launch_picker` on Config ({page:config}) brings the modal back.",
+      "setting": "ui.feed_prompt_launch_picker",
+      "feature": "Feed Composer"
+    },
+    {
+      "text": "[[Stop Idle Panes]] renames `alt+a` on Agents ({page:agents}) to Stop idle panes, states how many programs stop and panes clear, names kept running panes with reasons, and migrates saved bindings",
+      "where": "Agents ({page:agents})",
+      "open": "agents",
+      "steps": [
+        {
+          "key": "alt+a",
+          "does": "opens the Stop Idle Panes confirmation with counts of programs to stop and panes to clear (or reports kept running panes if none are idle)"
+        },
+        {
+          "key": "enter",
+          "does": "stops the idle programs, clears those panes, and lists kept running panes with why each stayed"
+        }
+      ],
+      "expect": "The confirmation and status clearly report stopped programs, cleared panes, and kept running panes with reasons, `u` restores panes (not programs), and custom `pane.archive_idle` bindings migrate automatically.",
+      "feature": "Stop Idle Panes"
+    },
+    {
+      "text": "[[Releases Where You Are]] draws a `You are on` line on Releases ({page:releases}) between newer releases above and your window's version below (`ui.whatsnew_here`), and marks `daemon runs` in `THIS MAC` when the daemon is ahead",
+      "where": "Releases ({page:releases}) for Bright's repo, or Config ({page:config}) for `ui.whatsnew_here`",
+      "open": "releases",
+      "look": "Open Releases ({page:releases}) on Bright's repo and check the amber `You are on` line and the `THIS MAC` column.",
+      "expect": "Newer releases and coming branches appear above the line, your running version sits below it, `THIS MAC` says `daemon runs` when the daemon is on a different version, and turning off `ui.whatsnew_here` hides the line on both Releases and What's new.",
+      "setting": "ui.whatsnew_here",
+      "feature": "Releases"
+    },
+    {
+      "text": "[[Link Shortcuts in Setup]] creates missing symlinks in `~/hub/ai/cli` from Links tagged `#hub-ai` during `bright setup` and startup sync (`setup.links_folder`, `setup.links_tag`)",
+      "where": "Config ({page:config}) for `setup.links_folder` and `setup.links_tag`, or run `bright setup status` and `bright setup sync`",
+      "open": "config",
+      "look": "Tag a Link `#hub-ai` with its relative path as title and local target as URL, then run `bright setup status` or `bright setup sync` (or check `setup.links_folder` and `setup.links_tag` on Config {page:config}).",
+      "expect": "Missing symlinks are created under `~/hub/ai/cli` without replacing or removing anything already on disk; clearing either setting turns it off.",
+      "setting": "setup.links_tag",
+      "feature": "Setup"
+    },
+    {
+      "text": "[[Codebase Audits & Hub AI Designs]] adds three code-size audits with charts, the ViewNode and Composes reports, and both Hub AI design pages under `docs/`",
+      "where": "Files ({page:files}) under `docs/reports/` and `docs/designs/`",
+      "open": "files",
+      "look": "Browse `docs/reports/` (and `docs/reports/charts/`) and `docs/designs/` on Files ({page:files}).",
+      "expect": "The three codebase size audits, the ViewNode and Composes reports, and `hub-ai-design.html` and `hub-ai-design.v2.html` are readable in `docs/`.",
+      "feature": "Docs"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.199",
   "date": "2026-12-28",
   "summary": "Faster release tests that run side by side without waiting for other agents",

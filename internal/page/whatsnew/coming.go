@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"bright/internal/domain"
+	"bright/internal/page/here"
 )
 
 // Coming is what an update brings: the versions, oldest first, and how many changes they have.
@@ -17,10 +18,10 @@ type Coming struct {
 // After is what recs has after version from, up to version to, or up to the newest without one.
 func After(recs []domain.Record, from, to string) Coming {
 	var out Coming
-	low, high := versionParts(from), versionParts(to)
+	low, high := here.Parts(from), here.Parts(to)
 	for _, rec := range recs {
 		v := rec.StringProp("version")
-		at := versionParts(v)
+		at := here.Parts(v)
 		if slices.Compare(at[:], low[:]) <= 0 || to != "" && slices.Compare(at[:], high[:]) > 0 {
 			continue
 		}
@@ -30,7 +31,7 @@ func After(recs []domain.Record, from, to string) Coming {
 		}
 	}
 	slices.SortFunc(out.Versions, func(a, b string) int {
-		va, vb := versionParts(a), versionParts(b)
+		va, vb := here.Parts(a), here.Parts(b)
 		return slices.Compare(va[:], vb[:])
 	})
 	return out
@@ -40,7 +41,7 @@ func (w window) coming(recs []domain.Record) Coming {
 	if !w.known() {
 		return Coming{}
 	}
-	return After(recs, w.version, "")
+	return After(recs, w.version(), "")
 }
 
 func counted(n int, one string) string {

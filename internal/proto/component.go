@@ -79,6 +79,7 @@ func Models() []Model {
 		{ID: "astra", Label: "Astra 6.3"},
 		{ID: "opus", Label: "Opus 5.5"},
 		{ID: "fable", Label: "Fable 5.2"},
+		{ID: "sonnet", Label: "Sonnet 5.6"},
 	}
 }
 

@@ -81,21 +81,7 @@ func (b *Book) reposWithReleases(ctx context.Context) (ids []string, own string,
 
 // isOwn is true for the repo of Bright itself.
 func isOwn(repo domain.Record) bool {
-	return sameRemote(repo.StringProp("remote"), buildinfo.Current().RepoURL)
-}
-
-// sameRemote compares git@host:owner/name.git with https://host/owner/name.
-func sameRemote(a, b string) bool {
-	plain := func(url string) string {
-		if _, rest, ok := strings.Cut(url, "://"); ok {
-			url = rest
-		}
-		if _, rest, ok := strings.Cut(url, "@"); ok {
-			url = rest
-		}
-		return strings.ToLower(strings.TrimSuffix(strings.Replace(url, ":", "/", 1), ".git"))
-	}
-	return a != "" && plain(a) == plain(b)
+	return buildinfo.IsOwnRemote(repo.StringProp("remote"))
 }
 
 // tagsOf are the version tags of a repo by name. readable is false when git could not be asked.

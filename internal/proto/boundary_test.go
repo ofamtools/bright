@@ -122,7 +122,7 @@ func TestLauncherLifecycleAndPanicIsolation(t *testing.T) {
 }
 
 func TestProtoPackageHasZeroDisallowedImportsOrGoroutines(t *testing.T) {
-	allowedBright := []string{"render", "vt", "keymap", "textedit", "domain", "proto"}
+	allowedBright := []string{"render", "vt", "keymap", "textedit", "domain", "proto", "proto/kit", "proto/sample"}
 	banned := []string{"os", "os/exec", "net", "net/http", "syscall", "io/fs", "database/sql"}
 	fset := token.NewFileSet()
 	seen := 0

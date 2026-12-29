@@ -12,6 +12,7 @@ import (
 	"bright/internal/buildinfo"
 	"bright/internal/defs/harnesses"
 	"bright/internal/domain"
+	"bright/internal/shortcuts"
 	"bright/internal/store"
 )
 
@@ -26,8 +27,9 @@ type Options struct {
 	StateDir  string
 	BrightBin string
 	Force     bool
-	SkipHooks bool // the setting agent.hooks is off
-	AgyHooks  bool // install hooks for Antigravity too
+	SkipHooks bool           // the setting agent.hooks is off
+	AgyHooks  bool           // install hooks for Antigravity too
+	Shortcuts shortcuts.Plan // the tagged Links, see Saved
 
 	hookBin string // the bright that hooks run; "" when this is not an installed one
 }
@@ -42,13 +44,15 @@ type Report struct {
 	SkippedSymlinks  []string `json:"skippedSymlinks,omitempty"`
 	MCPServeCommand  string   `json:"mcpServeCommand"`
 
-	Hooks []HookReport `json:"hooks,omitempty"`
+	Hooks     []HookReport     `json:"hooks,omitempty"`
+	Shortcuts shortcuts.Report `json:"shortcuts"`
 }
 
 func resolveOpts(opts Options) Options {
 	if opts.HomeDir == "" {
 		opts.HomeDir, _ = os.UserHomeDir()
 	}
+	opts.Shortcuts.Home = opts.HomeDir
 	if opts.StateDir == "" {
 		opts.StateDir = filepath.Join(opts.HomeDir, ".local", "share", "bright")
 	}
@@ -98,7 +102,8 @@ func hashFilePath(stateDir string) string {
 }
 
 // AutoSync performs a hash-gated sync on TUI startup / daemon upgrade; it returns
-// immediately without touching disk when the current content hash is already synced.
+// after the shortcuts when the current content hash is already synced. Links change without the
+// hash, so missing shortcuts are made at each start.
 // A test or development build only looks: it must not rewrite the person's real files.
 func AutoSync(opts Options) (Report, error) {
 	opts = resolveOpts(opts)
@@ -110,7 +115,10 @@ func AutoSync(opts Options) (Report, error) {
 		// Verify primary skill file still exists before fast-returning.
 		primary := filepath.Join(opts.HomeDir, ".agents", "skills", "bright", "SKILL.md")
 		if _, serr := os.Stat(primary); serr == nil {
-			return Status(opts), nil
+			rep := status(opts)
+			rep.Shortcuts = shortcuts.Make(opts.Shortcuts)
+			rep.Changed = rep.Shortcuts.Created()
+			return rep, nil
 		}
 	}
 	return Sync(opts)
@@ -176,14 +184,22 @@ func Sync(opts Options) (Report, error) {
 	if err := os.MkdirAll(opts.StateDir, 0o755); err == nil && !refused {
 		_ = os.WriteFile(hashFilePath(opts.StateDir), []byte(hooksHash(opts)+"\n"), 0o644)
 	}
+	rep.Shortcuts = shortcuts.Make(opts.Shortcuts)
 	rep.Synced = true
-	rep.Changed = changed
+	rep.Changed = changed || rep.Shortcuts.Created()
 	return rep, nil
 }
 
 // Status reports current installation status without modifying any files.
 func Status(opts Options) Report {
 	opts = resolveOpts(opts)
+	rep := status(opts)
+	rep.Shortcuts = shortcuts.Look(opts.Shortcuts)
+	return rep
+}
+
+// status is Status without the shortcuts, for opts that are resolved.
+func status(opts Options) Report {
 	want := ContentHash()
 	rep := Report{
 		Hash:            want,
@@ -217,6 +233,7 @@ func Status(opts Options) Report {
 }
 
 // Purge removes all bright-managed SKILL.md files, marker blocks, hooks, and hash state.
+// Shortcuts stay.
 func Purge(opts Options) (Report, error) {
 	opts = resolveOpts(opts)
 	rep := Report{

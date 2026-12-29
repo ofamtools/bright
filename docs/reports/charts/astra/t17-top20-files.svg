@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 656" width="900" height="656" role="img" aria-label="Astra 6.3 · Top 20 Package Directories by File Count (Prod + Test)">
+<defs><style>
+text { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+</style></defs>
+<rect x="0" y="0" width="900" height="656" rx="12" fill="#0f172a" stroke="#1e293b" stroke-width="1.5"/>
+<text x="24" y="34" fill="#f1f5f9" font-size="16" font-weight="700">Astra 6.3 · Top 20 Package Directories by File Count (Prod + Test)</text>
+<text x="24" y="54" fill="#94a3b8" font-size="12">Out of 1,533 Go files total (1,006 production + 527 test files)</text>
+<rect x="24" y="67" width="11" height="11" rx="3" fill="#38bdf8"/>
+<text x="40" y="76" fill="#94a3b8" font-size="11.5" font-weight="500">Prod Files</text>
+<rect x="115" y="67" width="11" height="11" rx="3" fill="#fb923c"/>
+<text x="131" y="76" fill="#94a3b8" font-size="11.5" font-weight="500">Test Files</text>
+<line x1="176.0" y1="86" x2="176.0" y2="612" stroke="#1e293b" stroke-width="1"/>
+<text x="176.0" y="630" fill="#64748b" font-size="11" text-anchor="middle" class="mono">0</text>
+<line x1="304.0" y1="86" x2="304.0" y2="612" stroke="#1e293b" stroke-width="1"/>
+<text x="304.0" y="630" fill="#64748b" font-size="11" text-anchor="middle" class="mono">50</text>
+<line x1="432.0" y1="86" x2="432.0" y2="612" stroke="#1e293b" stroke-width="1"/>
+<text x="432.0" y="630" fill="#64748b" font-size="11" text-anchor="middle" class="mono">100</text>
+<line x1="560.0" y1="86" x2="560.0" y2="612" stroke="#1e293b" stroke-width="1"/>
+<text x="560.0" y="630" fill="#64748b" font-size="11" text-anchor="middle" class="mono">150</text>
+<line x1="688.0" y1="86" x2="688.0" y2="612" stroke="#1e293b" stroke-width="1"/>
+<text x="688.0" y="630" fill="#64748b" font-size="11" text-anchor="middle" class="mono">200</text>
+<line x1="816.0" y1="86" x2="816.0" y2="612" stroke="#1e293b" stroke-width="1"/>
+<text x="816.0" y="630" fill="#64748b" font-size="11" text-anchor="middle" class="mono">250</text>
+<text x="166" y="104.0" fill="#f1f5f9" font-size="12" text-anchor="end">app</text>
+<rect x="176.0" y="94" width="286.7" height="16" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<rect x="462.7" y="94" width="302.1" height="16" rx="2" fill="#fb923c" fill-opacity="0.92"/>
+<text x="771.8" y="104.0" fill="#94a3b8" font-size="11.5" class="mono">230</text>
+<text x="166" y="130.0" fill="#f1f5f9" font-size="12" text-anchor="end">dispatch</text>
+<rect x="176.0" y="120" width="194.6" height="16" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<rect x="370.6" y="120" width="176.6" height="16" rx="2" fill="#fb923c" fill-opacity="0.92"/>
+<text x="554.2" y="130.0" fill="#94a3b8" font-size="11.5" class="mono">145</text>
+<text x="166" y="156.0" fill="#f1f5f9" font-size="12" text-anchor="end">domain</text>
+<rect x="176.0" y="146" width="217.6" height="16" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<rect x="393.6" y="146" width="94.7" height="16" rx="2" fill="#fb923c" fill-opacity="0.92"/>
+<text x="495.3" y="156.0" fill="#94a3b8" font-size="11.5" class="mono">122</text>
+<text x="166" y="182.0" fill="#f1f5f9" font-size="12" text-anchor="end">store</text>
+<rect x="176.0" y="172" width="199.7" height="16" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<rect x="375.7" y="172" width="105.0" height="16" rx="2" fill="#fb923c" fill-opacity="0.92"/>
+<text x="487.6" y="182.0" fill="#94a3b8" font-size="11.5" class="mono">119</text>
+<text x="166" y="208.0" fill="#f1f5f9" font-size="12" text-anchor="end">pipeline</text>
+<rect x="176.0" y="198" width="105.0" height="16" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<rect x="281.0" y="198" width="66.6" height="16" rx="2" fill="#fb923c" fill-opacity="0.92"/>
+<text x="354.5" y="208.0" fill="#94a3b8" font-size="11.5" class="mono">67</text>
+<text x="166" y="234.0" fill="#f1f5f9" font-size="12" text-anchor="end">page/tasks</text>
+<rect x="176.0" y="224" width="79.4" height="16" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<rect x="255.4" y="224" width="56.3" height="16" rx="2" fill="#fb923c" fill-opacity="0.92"/>
+<text x="318.7" y="234.0" fill="#94a3b8" font-size="11.5" class="mono">53</text>
+<text x="166" y="260.0" fill="#f1f5f9" font-size="12" text-anchor="end">proto/opus</text>
+<rect x="176.0" y="250" width="102.4" height="16" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<rect x="278.4" y="250" width="5.1" height="16" rx="2" fill="#fb923c" fill-opacity="0.92"/>
+<text x="290.5" y="260.0" fill="#94a3b8" font-size="11.5" class="mono">42</text>
+<text x="166" y="286.0" fill="#f1f5f9" font-size="12" text-anchor="end">catalog</text>
+<rect x="176.0" y="276" width="97.3" height="16" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<rect x="273.3" y="276" width="2.6" height="16" rx="2" fill="#fb923c" fill-opacity="0.92"/>
+<text x="282.8" y="286.0" fill="#94a3b8" font-size="11.5" class="mono">39</text>
+<text x="166" y="312.0" fill="#f1f5f9" font-size="12" text-anchor="end">mux</text>
+<rect x="176.0" y="302" width="48.6" height="16" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<rect x="224.6" y="302" width="46.1" height="16" rx="2" fill="#fb923c" fill-opacity="0.92"/>
+<text x="277.7" y="312.0" fill="#94a3b8" font-size="11.5" class="mono">37</text>
+<text x="166" y="338.0" fill="#f1f5f9" font-size="12" text-anchor="end">daemon</text>
+<rect x="176.0" y="328" width="46.1" height="16" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<rect x="222.1" y="328" width="46.1" height="16" rx="2" fill="#fb923c" fill-opacity="0.92"/>
+<text x="275.2" y="338.0" fill="#94a3b8" font-size="11.5" class="mono">36</text>
+<text x="166" y="364.0" fill="#f1f5f9" font-size="12" text-anchor="end">mdweb</text>
+<rect x="176.0" y="354" width="58.9" height="16" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<rect x="234.9" y="354" width="30.7" height="16" rx="2" fill="#fb923c" fill-opacity="0.92"/>
+<text x="272.6" y="364.0" fill="#94a3b8" font-size="11.5" class="mono">35</text>
+<text x="166" y="390.0" fill="#f1f5f9" font-size="12" text-anchor="end">proto/neon</text>
+<rect x="176.0" y="380" width="81.9" height="16" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<rect x="257.9" y="380" width="5.1" height="16" rx="2" fill="#fb923c" fill-opacity="0.92"/>
+<text x="270.0" y="390.0" fill="#94a3b8" font-size="11.5" class="mono">34</text>
+<text x="166" y="416.0" fill="#f1f5f9" font-size="12" text-anchor="end">gittrack</text>
+<rect x="176.0" y="406" width="58.9" height="16" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<rect x="234.9" y="406" width="17.9" height="16" rx="2" fill="#fb923c" fill-opacity="0.92"/>
+<text x="259.8" y="416.0" fill="#94a3b8" font-size="11.5" class="mono">30</text>
+<text x="166" y="442.0" fill="#f1f5f9" font-size="12" text-anchor="end">proto/fable</text>
+<rect x="176.0" y="432" width="69.1" height="16" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<rect x="245.1" y="432" width="7.7" height="16" rx="2" fill="#fb923c" fill-opacity="0.92"/>
+<text x="259.8" y="442.0" fill="#94a3b8" font-size="11.5" class="mono">30</text>
+<text x="166" y="468.0" fill="#f1f5f9" font-size="12" text-anchor="end">signals</text>
+<rect x="176.0" y="458" width="30.7" height="16" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<rect x="206.7" y="458" width="17.9" height="16" rx="2" fill="#fb923c" fill-opacity="0.92"/>
+<text x="231.6" y="468.0" fill="#94a3b8" font-size="11.5" class="mono">19</text>
+<text x="166" y="494.0" fill="#f1f5f9" font-size="12" text-anchor="end">view</text>
+<rect x="176.0" y="484" width="41.0" height="16" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<rect x="217.0" y="484" width="5.1" height="16" rx="2" fill="#fb923c" fill-opacity="0.92"/>
+<text x="229.1" y="494.0" fill="#94a3b8" font-size="11.5" class="mono">18</text>
+<text x="166" y="520.0" fill="#f1f5f9" font-size="12" text-anchor="end">page/agents</text>
+<rect x="176.0" y="510" width="20.5" height="16" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<rect x="196.5" y="510" width="23.0" height="16" rx="2" fill="#fb923c" fill-opacity="0.92"/>
+<text x="226.5" y="520.0" fill="#94a3b8" font-size="11.5" class="mono">17</text>
+<text x="166" y="546.0" fill="#f1f5f9" font-size="12" text-anchor="end">page/runs</text>
+<rect x="176.0" y="536" width="38.4" height="16" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<rect x="214.4" y="536" width="5.1" height="16" rx="2" fill="#fb923c" fill-opacity="0.92"/>
+<text x="226.5" y="546.0" fill="#94a3b8" font-size="11.5" class="mono">17</text>
+<text x="166" y="572.0" fill="#f1f5f9" font-size="12" text-anchor="end">render</text>
+<rect x="176.0" y="562" width="25.6" height="16" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<rect x="201.6" y="562" width="15.4" height="16" rx="2" fill="#fb923c" fill-opacity="0.92"/>
+<text x="224.0" y="572.0" fill="#94a3b8" font-size="11.5" class="mono">16</text>
+<text x="166" y="598.0" fill="#f1f5f9" font-size="12" text-anchor="end">page</text>
+<rect x="176.0" y="588" width="38.4" height="16" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<text x="221.4" y="598.0" fill="#94a3b8" font-size="11.5" class="mono">15</text>
+</svg>

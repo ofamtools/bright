@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 410" width="900" height="410" role="img" aria-label="Opus 5.6 · Migration Phase Waterfall (268.6k → 60.7k LOC)">
+<defs><style>
+text { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+</style></defs>
+<rect x="0" y="0" width="900" height="410" rx="12" fill="#0f172a" stroke="#1e293b" stroke-width="1.5"/>
+<text x="24" y="34" fill="#f1f5f9" font-size="16" font-weight="700">Opus 5.6 · Migration Phase Waterfall (268.6k → 60.7k LOC)</text>
+<text x="24" y="54" fill="#94a3b8" font-size="12">Shows Phase 3 engine addition (+0.9k amber) before Phase 4 (-41k) and Phase 6 (-107.3k) cuts</text>
+<rect x="24" y="67" width="11" height="11" rx="3" fill="#f472b6"/>
+<text x="40" y="76" fill="#94a3b8" font-size="11.5" font-weight="500">Start Baseline</text>
+<rect x="141" y="67" width="11" height="11" rx="3" fill="#34d399"/>
+<text x="157" y="76" fill="#94a3b8" font-size="11.5" font-weight="500">Phase Reduction</text>
+<rect x="264" y="67" width="11" height="11" rx="3" fill="#fbbf24"/>
+<text x="280" y="76" fill="#94a3b8" font-size="11.5" font-weight="500">Phase Addition</text>
+<rect x="381" y="67" width="11" height="11" rx="3" fill="#38bdf8"/>
+<text x="397" y="76" fill="#94a3b8" font-size="11.5" font-weight="500">Final Bright Core</text>
+<line x1="72" y1="332.0" x2="866" y2="332.0" stroke="#1e293b" stroke-width="1"/>
+<text x="62" y="336.0" fill="#64748b" font-size="11" text-anchor="end" class="mono">0</text>
+<line x1="72" y1="284.8" x2="866" y2="284.8" stroke="#1e293b" stroke-width="1"/>
+<text x="62" y="288.8" fill="#64748b" font-size="11" text-anchor="end" class="mono">60.0k</text>
+<line x1="72" y1="237.6" x2="866" y2="237.6" stroke="#1e293b" stroke-width="1"/>
+<text x="62" y="241.6" fill="#64748b" font-size="11" text-anchor="end" class="mono">120.0k</text>
+<line x1="72" y1="190.4" x2="866" y2="190.4" stroke="#1e293b" stroke-width="1"/>
+<text x="62" y="194.4" fill="#64748b" font-size="11" text-anchor="end" class="mono">180.0k</text>
+<line x1="72" y1="143.2" x2="866" y2="143.2" stroke="#1e293b" stroke-width="1"/>
+<text x="62" y="147.2" fill="#64748b" font-size="11" text-anchor="end" class="mono">240.0k</text>
+<line x1="72" y1="96.0" x2="866" y2="96.0" stroke="#1e293b" stroke-width="1"/>
+<text x="62" y="100.0" fill="#64748b" font-size="11" text-anchor="end" class="mono">300.0k</text>
+<rect x="72" y="284.8" width="794" height="15.7" fill="#34d399" fill-opacity="0.14"/>
+<line x1="72" y1="284.8" x2="866" y2="284.8" stroke="#34d399" stroke-dasharray="5 3" stroke-opacity="0.75"/>
+<line x1="72" y1="300.5" x2="866" y2="300.5" stroke="#34d399" stroke-dasharray="5 3" stroke-opacity="0.75"/>
+<text x="860" y="297.8" fill="#34d399" font-size="10.5" font-weight="600" text-anchor="end">Target 40k–60k LOC</text>
+<line x1="72" y1="332" x2="866" y2="332" stroke="#334155" stroke-width="1.2"/>
+<rect x="93.6" y="120.7" width="56.0" height="211.3" rx="4" fill="#f472b6" fill-opacity="0.9"/>
+<line x1="149.6" y1="120.7" x2="192.9" y2="120.7" stroke="#334155" stroke-dasharray="3 2" stroke-width="1"/>
+<text x="121.6" y="114.7" fill="#f1f5f9" font-size="10.5" font-weight="700" text-anchor="middle" class="mono">268.6k</text>
+<text x="121.6" y="352" fill="#f1f5f9" font-size="11" font-weight="600" text-anchor="middle">P0 Base</text>
+<rect x="192.9" y="120.7" width="56.0" height="34.2" rx="4" fill="#34d399" fill-opacity="0.9"/>
+<line x1="248.9" y1="154.9" x2="292.1" y2="154.9" stroke="#334155" stroke-dasharray="3 2" stroke-width="1"/>
+<text x="220.9" y="114.7" fill="#34d399" font-size="10.5" font-weight="700" text-anchor="middle" class="mono">-43.5k</text>
+<text x="220.9" y="352" fill="#f1f5f9" font-size="11" font-weight="600" text-anchor="middle">P1</text>
+<rect x="292.1" y="154.9" width="56.0" height="7.1" rx="4" fill="#34d399" fill-opacity="0.9"/>
+<line x1="348.1" y1="162.0" x2="391.4" y2="162.0" stroke="#334155" stroke-dasharray="3 2" stroke-width="1"/>
+<text x="320.1" y="148.9" fill="#34d399" font-size="10.5" font-weight="700" text-anchor="middle" class="mono">-9,000</text>
+<text x="320.1" y="352" fill="#f1f5f9" font-size="11" font-weight="600" text-anchor="middle">P2</text>
+<rect x="391.4" y="161.3" width="56.0" height="3.0" rx="4" fill="#fbbf24" fill-opacity="0.9"/>
+<line x1="447.4" y1="161.3" x2="490.6" y2="161.3" stroke="#334155" stroke-dasharray="3 2" stroke-width="1"/>
+<text x="419.4" y="155.3" fill="#fbbf24" font-size="10.5" font-weight="700" text-anchor="middle" class="mono">+900</text>
+<text x="419.4" y="352" fill="#f1f5f9" font-size="11" font-weight="600" text-anchor="middle">P3</text>
+<rect x="490.6" y="161.3" width="56.0" height="32.3" rx="4" fill="#34d399" fill-opacity="0.9"/>
+<line x1="546.6" y1="193.5" x2="589.9" y2="193.5" stroke="#334155" stroke-dasharray="3 2" stroke-width="1"/>
+<text x="518.6" y="155.3" fill="#34d399" font-size="10.5" font-weight="700" text-anchor="middle" class="mono">-41.0k</text>
+<text x="518.6" y="352" fill="#f1f5f9" font-size="11" font-weight="600" text-anchor="middle">P4</text>
+<rect x="589.9" y="193.5" width="56.0" height="6.3" rx="4" fill="#34d399" fill-opacity="0.9"/>
+<line x1="645.9" y1="199.8" x2="689.1" y2="199.8" stroke="#334155" stroke-dasharray="3 2" stroke-width="1"/>
+<text x="617.9" y="187.5" fill="#34d399" font-size="10.5" font-weight="700" text-anchor="middle" class="mono">-8,000</text>
+<text x="617.9" y="352" fill="#f1f5f9" font-size="11" font-weight="600" text-anchor="middle">P5</text>
+<rect x="689.1" y="199.8" width="56.0" height="84.4" rx="4" fill="#34d399" fill-opacity="0.9"/>
+<line x1="745.1" y1="284.2" x2="788.4" y2="284.2" stroke="#334155" stroke-dasharray="3 2" stroke-width="1"/>
+<text x="717.1" y="193.8" fill="#34d399" font-size="10.5" font-weight="700" text-anchor="middle" class="mono">-107.3k</text>
+<text x="717.1" y="352" fill="#f1f5f9" font-size="11" font-weight="600" text-anchor="middle">P6</text>
+<rect x="788.4" y="284.2" width="56.0" height="47.8" rx="4" fill="#38bdf8" fill-opacity="0.9"/>
+<text x="816.4" y="278.2" fill="#38bdf8" font-size="10.5" font-weight="700" text-anchor="middle" class="mono">60.7k</text>
+<text x="816.4" y="352" fill="#f1f5f9" font-size="11" font-weight="600" text-anchor="middle">Final</text>
+</svg>

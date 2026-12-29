@@ -27,6 +27,8 @@ type Info struct {
 	TaskLabel    string
 	TargetLabel  string
 	ProfileLabel string
+	ProjectLabel string
+	CwdLabel     string
 }
 
 func compactFieldsEnabled(snap page.Snapshot) bool {
@@ -198,29 +200,46 @@ func (b *Box) Draw(c page.Canvas, info Info) int {
 	}
 
 	pillsY := r.Y + 2 + visLines
-	taskPill := info.TaskLabel
-	if taskPill == "" {
-		taskPill = "none"
-	}
-	if len(taskPill) > 22 {
-		taskPill = taskPill[:21] + "…"
-	}
-	tgt := "New pane"
-	tgtBG := pal.Cyan
+	taskPill := truncatePill(info.TaskLabel, "none", 16)
+	tgt, tgtBG := "New pane", pal.Cyan
 	if b.target != "" {
-		tgt = info.TargetLabel
-		if len(tgt) > 16 {
-			tgt = tgt[:15] + "…"
-		}
-		tgt = "↩ " + tgt
+		tgt = "↩ " + truncatePill(info.TargetLabel, b.target, 14)
 		tgtBG = pal.Emerald
 	}
-	px := r.X + 2
-	px = c.Screen.DrawText(px, pillsY, 8, "p Task ", pal.Amber, pal.Surface, vt.AttrBold)
-	px = c.Screen.DrawBadge(px, pillsY, r.X+r.W-2, taskPill, pal.Bg, pal.Amber, true) + 1
-	px = c.Screen.DrawText(px, pillsY, 10, "t Target ", pal.Cyan, pal.Surface, vt.AttrBold)
-	px = c.Screen.DrawBadge(px, pillsY, r.X+r.W-2, tgt, pal.Bg, tgtBG, true) + 1
-	px = c.Screen.DrawText(px, pillsY, 11, "m Profile ", pal.Violet, pal.Surface, vt.AttrBold)
-	c.Screen.DrawBadge(px, pillsY, r.X+r.W-2, info.ProfileLabel, pal.Bg, pal.Violet, true)
+	profPill := truncatePill(info.ProfileLabel, "default", 16)
+	projPill := truncatePill(info.ProjectLabel, "auto", 16)
+	cwdPill := truncatePill(info.CwdLabel, "auto", 18)
+
+	type pillItem struct {
+		label string
+		value string
+		color vt.Color
+	}
+	items := []pillItem{
+		{label: "K Task ", value: taskPill, color: pal.Amber},
+		{label: "t p Target ", value: tgt, color: tgtBG},
+		{label: "m Profile ", value: profPill, color: pal.Violet},
+		{label: "t @ Project ", value: projPill, color: pal.Blue},
+		{label: "t w Dir ", value: cwdPill, color: pal.Teal},
+	}
+	px, maxX := r.X+2, r.X+r.W-2
+	for _, it := range items {
+		if px >= maxX-2 {
+			break
+		}
+		px = c.Screen.DrawText(px, pillsY, max(0, maxX-px), it.label, it.color, pal.Surface, vt.AttrBold)
+		if px >= maxX {
+			break
+		}
+		px = c.Screen.DrawBadge(px, pillsY, maxX, it.value, pal.Bg, it.color, true) + 1
+	}
 	return compH
+}
+
+func truncatePill(s, fallback string, limit int) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return fallback
+	}
+	return render.Truncate(s, limit)
 }
