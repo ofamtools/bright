@@ -80,7 +80,7 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 			}
 		}
 	}
-	if err := renameLabels(ctx, s); err != nil {
+	if err := errors.Join(renameActions(ctx, s), renameLabels(ctx, s)); err != nil {
 		return err
 	}
 	// Non-destructively ensure existing `noun:pane` records expose `parentProp: "parentId"`.

@@ -40,7 +40,7 @@ func init() {
 	add((*Dispatcher).dispatchProviderUsageAction, "usage.refresh", "usage.summary", "integration.check")
 	add((*Dispatcher).dispatchExtensionAction, "extension.discover", "extension.run", "cli_action.run")
 	add((*Dispatcher).DispatchLaneVerb, "lane.create", "lane.sublane", "lane.claim", "lane.status", "lane.attach", "lane.archive_finished")
-	add((*Dispatcher).dispatchCleanupAction, "pane.archive_idle", "task.consolidate_whitespace", "checklist.consolidate_whitespace")
+	add((*Dispatcher).dispatchCleanupAction, "pane.stop_idle", "task.consolidate_whitespace", "checklist.consolidate_whitespace")
 	add((*Dispatcher).dispatchCoordination, "coordination.check", "coordination.report", "coordination.done", "coordination.claim_release", "coordination.release_done", "coordination.free_release")
 	add((*Dispatcher).dispatchStageLog, "coordination.stage", "coordination.log_issue", "coordination.resolve_issue", "coordination.stages")
 	add((*Dispatcher).dispatchTurnOfOne, "coordination.take_turn", "coordination.end_turn", "coordination.free_turn")

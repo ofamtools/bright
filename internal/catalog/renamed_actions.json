@@ -1,0 +1,3 @@
+[
+  { "was": "pane.archive_idle", "now": "pane.stop_idle", "wasLabel": "archive idle" }
+]

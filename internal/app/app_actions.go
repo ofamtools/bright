@@ -11,7 +11,7 @@ import (
 	"bright/internal/actionhistory/recent"
 	"bright/internal/app/autofill"
 	"bright/internal/dispatch"
-	"bright/internal/dispatch/cleanup"
+	"bright/internal/dispatch/stopidle"
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/agents"
@@ -87,7 +87,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		directMatch := !hasSpec || spec.Noun == "" || spec.Noun == "record" || spec.Noun == "relation" || spec.Noun == rec.Kind ||
 			(spec.Noun == "slack" && rec.Kind == "slack_message")
 		composedMatch := hasSpec && !directMatch && a.ui.nounComposes(rec.Kind, spec.Noun)
-		if directMatch && actionID != "lane.archive_finished" && actionID != "pane.archive_idle" && actionID != "task.consolidate_whitespace" && actionID != "checklist.consolidate_whitespace" {
+		if directMatch && actionID != "lane.archive_finished" && actionID != "pane.stop_idle" && actionID != "task.consolidate_whitespace" && actionID != "checklist.consolidate_whitespace" {
 			if _, has := args["id"]; !has {
 				args["id"] = rec.ID
 			}
@@ -768,8 +768,8 @@ func (a *App) showOutcome(actionID string, args map[string]any, res dispatch.Res
 		a.ui.setStatus(err.Error(), true)
 		return err
 	}
-	if actionID == "record.delete" || actionID == "pane.stop" || actionID == "pane.archive_idle" {
-		out, _ := res.Done.(cleanup.PaneArchiveOutcome)
+	if actionID == "record.delete" || actionID == "pane.stop" || actionID == "pane.stop_idle" {
+		out, _ := res.Done.(stopidle.StopIdleOutcome)
 		if target := a.composer.Target(); args["id"] == target || out.Archived(target) {
 			a.composer.SetTarget("")
 		}

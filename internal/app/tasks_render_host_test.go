@@ -72,7 +72,7 @@ func TestArchivingIdlePanesLetsGoOfTheComposerTarget(t *testing.T) {
 		dryRun bool
 		want   string
 	}{{true, "idle"}, {false, ""}} {
-		if err := u.a.runAction("pane.archive_idle", map[string]any{"dryRun": step.dryRun}); err != nil {
+		if err := u.a.runAction("pane.stop_idle", map[string]any{"dryRun": step.dryRun}); err != nil {
 			t.Fatal(err)
 		}
 		if got := u.a.composer.Target(); got != step.want {
