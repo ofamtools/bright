@@ -107,7 +107,7 @@ func (p *Page) filtered(s page.Snapshot) []Glyph {
 	cat := Categories[p.catIdx%len(Categories)]
 	var base []Glyph
 	if cat == "All" {
-		base = p.all
+		base = slices.Clone(p.all)
 	} else {
 		for _, g := range p.all {
 			if g.Category == cat {
@@ -115,6 +115,12 @@ func (p *Page) filtered(s page.Snapshot) []Glyph {
 			}
 		}
 	}
+	slices.SortStableFunc(base, func(a, b Glyph) int {
+		return cmp.Or(
+			strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)),
+			cmp.Compare(a.Symbol, b.Symbol),
+		)
+	})
 	q := strings.TrimSpace(p.buf.String())
 	if q == "" {
 		return base
@@ -152,6 +158,14 @@ func (p *Page) visibleGridRows(h int) int {
 	return max(1, h-11)
 }
 
+func (p *Page) totalGridRows(n int) int {
+	cols := max(1, p.cols)
+	if n <= 0 {
+		return 0
+	}
+	return (n + cols - 1) / cols
+}
+
 func (p *Page) settle(n int) {
 	if p.lastW > 0 {
 		p.cols = p.gridCols(p.lastW)
@@ -161,9 +175,9 @@ func (p *Page) settle(n int) {
 		return
 	}
 	p.cursor = max(0, min(p.cursor, n-1))
-	row := p.cursor / max(1, p.cols)
+	totalRows := max(1, p.totalGridRows(n))
+	row := p.cursor % totalRows
 	vis := p.visibleGridRows(p.lastH)
-	totalRows := (n + p.cols - 1) / p.cols
 	if row < p.topRow {
 		p.topRow = row
 	} else if row >= p.topRow+vis {
@@ -232,11 +246,11 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			return nil
 		}
 		if !p.custom && (in.Op == "previous" || in.Op == "next") {
-			step := 1
 			if in.Op == "previous" {
-				step = -1
+				p.moveVisual(0, -1, len(items))
+			} else {
+				p.moveVisual(0, 1, len(items))
 			}
-			p.moveBy(step, len(items))
 			return nil
 		}
 		if p.activeBuf().ApplyReadline(in.Op) && !p.custom {
@@ -249,19 +263,40 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			p.settle(len(items))
 		}
 	case page.Wheel:
-		p.moveBy(in.Delta*max(1, p.cols), len(items))
+		p.moveVisual(0, in.Delta, len(items))
 	case page.Command:
 		return p.command(in.Name, s, items)
 	}
 	return nil
 }
 
-func (p *Page) moveBy(delta, n int) {
+// moveVisual moves the cursor visually in the column-major grid (dCol left/right, dRow up/down).
+func (p *Page) moveVisual(dCol, dRow, n int) {
 	if n <= 0 {
 		return
 	}
-	p.cursor = max(0, min(p.cursor+delta, n-1))
-	p.settle(n)
+	totalRows := max(1, p.totalGridRows(n))
+	cur := max(0, min(p.cursor, n-1))
+	col := cur / totalRows
+	row := cur % totalRows
+
+	if dRow != 0 {
+		colStart := col * totalRows
+		colLen := min(totalRows, n-colStart)
+		nextRow := max(0, min(row+dRow, colLen-1))
+		p.cursor = colStart + nextRow
+		p.settle(n)
+		return
+	}
+	if dCol != 0 {
+		numCols := (n + totalRows - 1) / totalRows
+		nextCol := max(0, min(col+dCol, numCols-1))
+		colStart := nextCol * totalRows
+		colLen := min(totalRows, n-colStart)
+		nextRow := max(0, min(row, colLen-1))
+		p.cursor = colStart + nextRow
+		p.settle(n)
+	}
 }
 
 func (p *Page) command(name string, s page.Snapshot, items []Glyph) []page.Effect {
@@ -288,13 +323,13 @@ func (p *Page) command(name string, s page.Snapshot, items []Glyph) []page.Effec
 		p.cursor, p.topRow = 0, 0
 		p.settle(len(p.filtered(s)))
 	case "left":
-		p.moveBy(-1, len(items))
+		p.moveVisual(-1, 0, len(items))
 	case "right":
-		p.moveBy(1, len(items))
+		p.moveVisual(1, 0, len(items))
 	case "down":
-		p.moveBy(max(1, p.cols), len(items))
+		p.moveVisual(0, 1, len(items))
 	case "up":
-		p.moveBy(-max(1, p.cols), len(items))
+		p.moveVisual(0, -1, len(items))
 	case "first":
 		p.cursor = 0
 		p.settle(len(items))

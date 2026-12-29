@@ -266,6 +266,42 @@ func ScopeMatchesRecord(scope ScopeSpec, rec Record, linkedProjects []string, li
 	return false
 }
 
+// ScopeIsProjectOnly reports whether scope filters strictly by project(s) with no task, pane, or tag bindings.
+func ScopeIsProjectOnly(scope ScopeSpec) bool {
+	return len(scope.ProjectIDs) > 0 && len(scope.TaskIDs) == 0 && len(scope.AllPaneIDs()) == 0 && len(scope.Tags) == 0
+}
+
+// RecordHasNoProject reports whether rec is a non-project record with no direct or linked project.
+func RecordHasNoProject(rec Record, linkedProjects []string) bool {
+	if rec.Kind == "project" {
+		return false
+	}
+	if strings.TrimSpace(rec.StringProp("projectId")) != "" {
+		return false
+	}
+	for _, lp := range linkedProjects {
+		if strings.TrimSpace(lp) != "" {
+			return false
+		}
+	}
+	return true
+}
+
+// ScopeMatchesWithUnassigned evaluates ScopeMatchesRecord and, when keepUnassigned is true and
+// scope is a project-only filter, keeps non-project records that have no project assigned visible.
+func ScopeMatchesWithUnassigned(scope ScopeSpec, rec Record, linkedProjects []string, linkedTasks []string, keepUnassigned bool) bool {
+	if ScopeMatchesRecord(scope, rec, linkedProjects, linkedTasks) {
+		return true
+	}
+	if !keepUnassigned || strings.TrimSpace(scope.ID) == "" || !scope.Active || !ScopeIsProjectOnly(scope) {
+		return false
+	}
+	if q := strings.TrimSpace(scope.FilterQuery); q != "" && !scopeMatchesFilterQuery(rec, q) {
+		return false
+	}
+	return RecordHasNoProject(rec, linkedProjects)
+}
+
 // ScopeMatchesTags reports whether rec satisfies scope.Tags under scope.TagMatch:
 // "any" (default) matches if rec carries ANY tag in scope.Tags;
 // "all" matches only if rec carries EVERY tag in scope.Tags.

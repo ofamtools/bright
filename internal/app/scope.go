@@ -333,7 +333,8 @@ func (l *library) scopeMatches(rec domain.Record) bool {
 		linkedProjects = append(linkedProjects, p.ID)
 	}
 	linkedTasks := l.linkedTaskIDs(rec.Ref())
-	return domain.ScopeMatchesRecord(spec, rec, linkedProjects, linkedTasks)
+	keepUnassigned := l.ui.settingBool("ui.project_filter_keep_unassigned", true)
+	return domain.ScopeMatchesWithUnassigned(spec, rec, linkedProjects, linkedTasks, keepUnassigned)
 }
 
 func (g *actionGuide) hasCatalogAction(actionID string) bool {

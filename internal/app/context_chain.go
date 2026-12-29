@@ -133,15 +133,27 @@ func (a *App) overlayActionItems(facts domain.Facts) []overlayActionItem {
 	showGlobal := a.ui.settingBool("ui.actions_show_global", true)
 	showRelated := a.ui.settingBool("ui.actions_show_related", true)
 	groupByScope := a.ui.settingBool("ui.actions_group_by_scope", true)
+	paletteContextual := a.ui.settingBool("ui.palette_contextual", false)
+
+	// Command Palette (`:`) defaults to a flat, non-contextual global catalog list
+	// so every command is searchable and runnable regardless of focus/page.
+	if !isActions && (!groupByScope || !paletteContextual) {
+		raw := make([]overlayActionItem, len(allSpecs))
+		for i, sp := range allSpecs {
+			raw[i] = overlayActionItem{spec: sp, scope: keymap.ScopeOther, key: liveKeys[sp.ID]}
+		}
+		sort.SliceStable(raw, func(i, j int) bool {
+			return raw[i].spec.ID < raw[j].spec.ID
+		})
+		return filterActionEntriesWithMode(raw, a.search.filterModeFor("*"), query)
+	}
+
+	hasFocusedRecord := evalFacts.HasFocus && evalFacts.FocusedKind != ""
+	isDirectRecordAction := func(sp catalog.ActionSpec) bool {
+		return hasFocusedRecord && (sp.Noun == "record" || sp.Noun == "relation") && (sp.When == "" || keymap.EvalWhen(sp.When, evalFacts))
+	}
 
 	if !groupByScope {
-		if !isActions {
-			raw := make([]overlayActionItem, len(allSpecs))
-			for i, sp := range allSpecs {
-				raw[i] = overlayActionItem{spec: sp, scope: keymap.ScopeOther, key: liveKeys[sp.ID]}
-			}
-			return filterActionEntriesWithMode(raw, a.search.filterModeFor("*"), query)
-		}
 		var parentFlat []string
 		if showRelated {
 			for _, pm := range parentModes {
@@ -150,7 +162,7 @@ func (a *App) overlayActionItems(facts domain.Facts) []overlayActionItem {
 		}
 		var raw []overlayActionItem
 		for _, sp := range allSpecs {
-			if slices.Contains(ownModes, sp.Mode) {
+			if slices.Contains(ownModes, sp.Mode) || isDirectRecordAction(sp) {
 				raw = append(raw, overlayActionItem{spec: sp, scope: keymap.ScopeNoun, key: liveKeys[sp.ID]})
 			} else if showRelated && slices.Contains(parentFlat, sp.Mode) {
 				raw = append(raw, overlayActionItem{spec: sp, scope: keymap.ScopeRelated, key: liveKeys[sp.ID]})
@@ -181,6 +193,14 @@ func (a *App) overlayActionItems(facts domain.Facts) []overlayActionItem {
 			candidates = append(candidates, ranked{
 				item:    overlayActionItem{spec: sp, scope: keymap.ScopeNoun, key: liveKey},
 				subrank: idx,
+				bound:   bound,
+			})
+			continue
+		}
+		if isDirectRecordAction(sp) {
+			candidates = append(candidates, ranked{
+				item:    overlayActionItem{spec: sp, scope: keymap.ScopeNoun, key: liveKey},
+				subrank: len(ownModes),
 				bound:   bound,
 			})
 			continue
