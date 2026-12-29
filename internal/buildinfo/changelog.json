@@ -1,5 +1,101 @@
 [
 {
+  "version": "v0.3.223",
+  "date": "2026-12-29",
+  "summary": "10-category Settings taxonomy, data-driven g , page settings, chrome visibility opt-outs, and 17 setting/binding/mode/noun actions",
+  "changes": [
+    {
+      "text": "[[10-Category Settings Taxonomy]] groups all built-in settings into 10 ordered categories on Config ({page:config}) and migrates existing databases once while keeping your values and custom groups",
+      "where": "Config ({page:config}), Settings tab",
+      "open": "config",
+      "steps": [
+        {
+          "key": "tab",
+          "does": "steps from Modes to the Settings tab (three presses)"
+        },
+        {
+          "key": "enter",
+          "does": "edits or toggles the focused setting (editing `category` suggests the 10 group IDs)"
+        }
+      ],
+      "expect": "Settings sort by the 10 canonical groups (`Appearance & Theme`, `Navigation & Chrome`, `Input & Keybindings`, `Tasks & Work`, `Feed & Conversations`, `Agents & Panes`, `Git, Files & PRs`, `Pipelines & Releases`, `Signals & Automation`, `Performance & System`) with `[Category]` prefixes in the `VALUE · CATEGORY · DESCRIPTION` column, and older databases move into those groups once without overwriting user values or custom categories.",
+      "feature": "Settings"
+    },
+    {
+      "text": "[[Data-Driven Page Settings]] adds a `pages` field on settings (`noun:setting`) so `g ,` (`ui.contextual_settings`) and `setting.for_page` rank each page's own settings first",
+      "where": "Any page (such as Tasks {page:tasks}, Feed {page:feed}, or Config {page:config}) via `g ,`",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "g ,",
+          "does": "opens the contextual Settings modal with settings explicitly tagged for this page ranked ahead of prefix matches and global `ui.*` settings"
+        },
+        {
+          "key": "enter",
+          "does": "toggles a bool or edits an enum/value in place (`/` filters, `esc` closes)"
+        }
+      ],
+      "expect": "Explicit `pages` metadata on built-in settings drives `g ,` and `setting.for_page` consistently across pages; turn `ui.contextual_settings` off to default `g ,` to showing all settings.",
+      "setting": "ui.contextual_settings",
+      "feature": "Settings"
+    },
+    {
+      "text": "[[Chrome Visibility Opt-Outs]] lets you trim top-bar right stats (`ui.topbar_right_stats`), bottom-bar hints (`ui.bottombar_hints`), system meters (`ui.bottombar_sys_stats`), and side-tab count badges (`ui.side_tabs_badges`)",
+      "where": "Config ({page:config}) Settings tab under `[Navigation & Chrome]`, or `g ,` from any page",
+      "open": "config",
+      "steps": [
+        {
+          "key": "tab",
+          "does": "steps to the Settings tab (three presses)"
+        },
+        {
+          "key": "/",
+          "does": "filters to `topbar_right_stats`, `bottombar_hints`, `bottombar_sys_stats`, or `side_tabs_badges`"
+        },
+        {
+          "key": "enter",
+          "does": "switches `ui.topbar_right_stats` (`full`, `minimal`, `off`), `ui.bottombar_hints` (`contextual`, `compact` up to 4 hints, `off`), or toggles `ui.bottombar_sys_stats` and `ui.side_tabs_badges`"
+        }
+      ],
+      "expect": "Setting `ui.topbar_right_stats` to `minimal` or `off` drops extra top-right chrome and gives that width back to page tabs, `ui.bottombar_hints` trims or hides bottom key hints, `ui.bottombar_sys_stats` hides CPU/RAM/disk meters, and `ui.side_tabs_badges` hides side-tab count badges.",
+      "setting": "ui.topbar_right_stats",
+      "feature": "Chrome"
+    },
+    {
+      "text": "[[Hide Empty Properties on Show]] hides unset or blank property rows on record Show pages (`ui.show_hide_empty_props`, off by default)",
+      "where": "Any record Show page (`g o` from Tasks {page:tasks} or Data {page:data}); toggle via `g ,` on Show or Config ({page:config})",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "g o",
+          "does": "opens the focused record's Show page"
+        },
+        {
+          "key": "g ,",
+          "does": "opens Show's contextual settings and lets you toggle `ui.show_hide_empty_props` with `enter` (`esc` closes)"
+        }
+      ],
+      "expect": "With `ui.show_hide_empty_props` turned on, unset or blank property rows disappear from Show while populated fields (including `false` switches) and non-property rows stay visible; off by default so every property remains shown.",
+      "setting": "ui.show_hide_empty_props",
+      "feature": "Show"
+    },
+    {
+      "text": "[[17 Meta-Noun Actions]] exposes `setting.*`, `binding.*`, `mode.*`, and `noun.*` actions across Command Palette (`:`), CLI, and MCP",
+      "where": "Command Palette (`:`) on any page, CLI, or MCP (`setting.toggle`, `setting.reset`, `setting.reset_all`, `setting.diff`, `setting.for_page`, `binding.bind`, `binding.unbind`, `binding.reset`, `binding.conflicts`, `binding.where_is`, `mode.list`, `mode.inspect`, `mode.toggle`, `mode.audit_overlaps`, `noun.add_field`, `noun.remove_field`, `noun.inspect`)",
+      "open": "config",
+      "steps": [
+        {
+          "key": ":",
+          "does": "opens the Command Palette; filter for `setting.`, `binding.`, `mode.`, or `noun.` to run any of the 17 actions (`esc` closes)"
+        }
+      ],
+      "expect": "Read-only actions print aligned tables in the CLI and structured JSON over `--json` or MCP, `binding.conflicts` and `mode.audit_overlaps` evaluate `when` guards to separate real clashes from disjoint overlaps, `binding.reset` restores full built-in defaults, and `noun.add_field`/`noun.remove_field` edit noun schemas directly.",
+      "feature": "Actions"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.222",
   "date": "2026-12-29",
   "summary": "Immediate What's New after g U, honest release tries with per-attempt step history, and By Pane all-dots badges & Documents/Links rows",

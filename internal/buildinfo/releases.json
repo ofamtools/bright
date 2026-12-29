@@ -1,4 +1,31 @@
 [
+{"version":"v0.3.223","since":"v0.3.222",
+"settings":[
+{"what":"new","now":{"id":"ui.bottombar_hints","title":"Bottom Bar Key Hints","value":"contextual"}}
+,{"what":"new","now":{"id":"ui.bottombar_sys_stats","title":"Bottom Bar System Stats","value":true}}
+,{"what":"new","now":{"id":"ui.show_hide_empty_props","title":"Show Page Hide Empty Properties","value":false}}
+,{"what":"new","now":{"id":"ui.side_tabs_badges","title":"Side Tabs Status Badges","value":true}}
+,{"what":"new","now":{"id":"ui.topbar_right_stats","title":"Top Bar Right Stats","value":"full"}}
+],
+"actions":[
+{"what":"new","now":{"id":"binding.bind","title":"Bind key to action"}}
+,{"what":"new","now":{"id":"binding.conflicts","title":"Report keybinding conflicts"}}
+,{"what":"new","now":{"id":"binding.reset","title":"Reset binding to default"}}
+,{"what":"new","now":{"id":"binding.unbind","title":"Disable keybinding"}}
+,{"what":"new","now":{"id":"binding.where_is","title":"Look up key or action bindings"}}
+,{"what":"new","now":{"id":"mode.audit_overlaps","title":"Audit composed mode overlaps"}}
+,{"what":"new","now":{"id":"mode.inspect","title":"Inspect mode and bindings"}}
+,{"what":"new","now":{"id":"mode.list","title":"List major and minor modes"}}
+,{"what":"new","now":{"id":"mode.toggle","title":"Toggle minor mode enabled state"}}
+,{"what":"new","now":{"id":"noun.add_field","title":"Add property field to noun schema"}}
+,{"what":"new","now":{"id":"noun.inspect","title":"Inspect noun schema, actions, and views"}}
+,{"what":"new","now":{"id":"noun.remove_field","title":"Remove property field from noun schema"}}
+,{"what":"new","now":{"id":"setting.diff","title":"Diff changed settings"}}
+,{"what":"new","now":{"id":"setting.for_page","title":"List settings for page"}}
+,{"what":"new","now":{"id":"setting.reset","title":"Reset setting to default"}}
+,{"what":"new","now":{"id":"setting.reset_all","title":"Reset settings to defaults"}}
+,{"what":"new","now":{"id":"setting.toggle","title":"Toggle boolean setting"}}
+]},
 {"version":"v0.3.222","since":"v0.3.221",
 "settings":[
 {"what":"new","now":{"id":"ui.by_pane_all_dot_badges","title":"All-Dots Badges in By Pane","value":true}}

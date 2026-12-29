@@ -1,4 +1,4 @@
-{"version":"v0.3.222",
+{"version":"v0.3.223",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -567,6 +567,8 @@
 ,{"id":"ui.artifacts_by_kind","title":"Separate Artifact Sections by Type","value":true}
 ,{"id":"ui.attachment_pills","title":"Compact Attachment Pills","value":true}
 ,{"id":"ui.audio_page","title":"Audio & Media Control Center Page","value":true}
+,{"id":"ui.bottombar_hints","title":"Bottom Bar Key Hints","value":"contextual"}
+,{"id":"ui.bottombar_sys_stats","title":"Bottom Bar System Stats","value":true}
 ,{"id":"ui.branches_page","title":"Compare Page","value":true}
 ,{"id":"ui.brand_icon","title":"Brand Lantern Icon","value":"auto"}
 ,{"id":"ui.bulk_marks_enabled","title":"Enable Universal Bulk Marks","value":true}
@@ -721,6 +723,8 @@
 ,{"id":"ui.search_style","title":"Search or Filter","value":"filter"}
 ,{"id":"ui.show_2hop","title":"Show 2-Hop Connected Graph","value":true}
 ,{"id":"ui.show_archived","title":"Show Archived Records","value":false}
+,{"id":"ui.show_hide_empty_props","title":"Show Page Hide Empty Properties","value":false}
+,{"id":"ui.side_tabs_badges","title":"Side Tabs Status Badges","value":true}
 ,{"id":"ui.side_tabs_fold_from","title":"Tabs at the Side: Middle Window From","value":100}
 ,{"id":"ui.side_tabs_middle","title":"Tabs at the Side: Middle Window","value":"folded"}
 ,{"id":"ui.side_tabs_open_from","title":"Tabs at the Side: Wide Window From","value":150}
@@ -776,6 +780,7 @@
 ,{"id":"ui.theme","title":"Active Theme","value":"obsidian"}
 ,{"id":"ui.thread_card_summary","title":"Tasks > Threads: What Happened in the Thread First","value":true}
 ,{"id":"ui.today_includes_subtasks","title":"Today Includes Subtasks","value":true}
+,{"id":"ui.topbar_right_stats","title":"Top Bar Right Stats","value":"full"}
 ,{"id":"ui.topics_page","title":"Topics Page","value":true}
 ,{"id":"ui.update_badge","title":"Update: Sign in the Top Row","value":"animated"}
 ,{"id":"ui.visual_pickers","title":"Visual Field Pickers","value":true}
@@ -809,7 +814,12 @@
 ,{"id":"audio.set_output","title":"Switch active output audio device"}
 ,{"id":"audio.status","title":"Show audio, media and dictation status"}
 ,{"id":"audio.volume","title":"Set or adjust audio volume"}
+,{"id":"binding.bind","title":"Bind key to action"}
+,{"id":"binding.conflicts","title":"Report keybinding conflicts"}
 ,{"id":"binding.gaps","title":"Show open binding gaps"}
+,{"id":"binding.reset","title":"Reset binding to default"}
+,{"id":"binding.unbind","title":"Disable keybinding"}
+,{"id":"binding.where_is","title":"Look up key or action bindings"}
 ,{"id":"branch.bring_in","title":"Bring one branch into another"}
 ,{"id":"branch.check_clash","title":"Check branches for clashes"}
 ,{"id":"branch.find_breaking","title":"Which branch breaks it"}
@@ -954,9 +964,16 @@
 ,{"id":"message.move","title":"Send message to another pane"}
 ,{"id":"message.send","title":"Send message to pane"}
 ,{"id":"message.wait","title":"Let a message wait","key":"w"}
+,{"id":"mode.audit_overlaps","title":"Audit composed mode overlaps"}
+,{"id":"mode.inspect","title":"Inspect mode and bindings"}
+,{"id":"mode.list","title":"List major and minor modes"}
+,{"id":"mode.toggle","title":"Toggle minor mode enabled state"}
+,{"id":"noun.add_field","title":"Add property field to noun schema"}
 ,{"id":"noun.define","title":"Define new noun","key":"g N"}
+,{"id":"noun.inspect","title":"Inspect noun schema, actions, and views"}
 ,{"id":"noun.list","title":"List noun schemas"}
 ,{"id":"noun.missing_action","title":"Add missing action for noun"}
+,{"id":"noun.remove_field","title":"Remove property field from noun schema"}
 ,{"id":"noun.sync_tailors","title":"Sync tailor tasks and lanes for every noun"}
 ,{"id":"offlimits.add","title":"Put something off limits"}
 ,{"id":"offlimits.list","title":"List what is off limits"}
@@ -1124,6 +1141,11 @@
 ,{"id":"service.list","title":"List services"}
 ,{"id":"service.open","title":"Open service URL","key":"o"}
 ,{"id":"service.stop","title":"Stop service","key":"x"}
+,{"id":"setting.diff","title":"Diff changed settings"}
+,{"id":"setting.for_page","title":"List settings for page"}
+,{"id":"setting.reset","title":"Reset setting to default"}
+,{"id":"setting.reset_all","title":"Reset settings to defaults"}
+,{"id":"setting.toggle","title":"Toggle boolean setting"}
 ,{"id":"shell.output","title":"Run a command and get its output"}
 ,{"id":"shell.run","title":"Run shell command (mode-aware)"}
 ,{"id":"slack.promote_task","title":"Promote Slack message to task","key":"t a"}
