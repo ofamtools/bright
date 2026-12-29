@@ -1,4 +1,10 @@
 [
+{"version":"v0.3.204","since":"v0.3.203",
+"settings":[
+{"what":"new","now":{"id":"ui.agents_collapse_dispatched_panes","title":"Collapse Dispatched Panes Into Stages","value":false}}
+,{"what":"new","now":{"id":"ui.motion_cross_borders","title":"Motions Cross Borders","value":true}}
+,{"what":"new","now":{"id":"ui.nested_pane_nav","title":"Nested Pane Navigation","value":true}}
+]},
 {"version":"v0.3.203","since":"v0.3.202",
 "keys":[
 {"what":"new","now":{"id":"spec.history.mark","title":"mark action","action":"history.mark","key":"alt+k","mode":"global"}}
