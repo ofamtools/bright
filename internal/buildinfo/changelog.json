@@ -1,5 +1,145 @@
 [
 {
+  "version": "v0.3.218",
+  "date": "2026-12-29",
+  "summary": "Vertical A-Z icon picker, flat Command Palette, This Record gutter, unassigned items under project filter, focusable run steps, visible mark badges, and full By pane metadata",
+  "changes": [
+    {
+      "text": "[[Vertical Icon Picker]] sorts glyphs A-Z down each column, opens on the current glyph, and moves visually up/down with `ctrl+p`/`ctrl+n` in both normal and filter modes",
+      "where": "Icon field inside an Edit form (`e`) on a noun in Nouns ({page:nouns}) or any record with an icon field",
+      "open": "nouns",
+      "steps": [
+        {
+          "key": "e",
+          "does": "opens the Edit form for the focused noun"
+        },
+        {
+          "key": "enter",
+          "does": "on the `icon` field, opens the Icon Picker focused on the current glyph"
+        },
+        {
+          "key": "ctrl+n",
+          "does": "moves visually down the current A-Z column (`ctrl+p` moves visually up in both normal and filter modes; `h`/`l` switch columns; `esc` closes)"
+        }
+      ],
+      "expect": "Glyphs sort alphabetically down each column, the picker highlights the current glyph on open, and `ctrl+p`/`ctrl+n` move visually within a column without jumping across columns.",
+      "feature": "Icon Picker"
+    },
+    {
+      "text": "[[Flat Command Palette]] shows every action in one flat A-Z list by default without contextual scope grouping (`ui.palette_contextual`)",
+      "where": "Command Palette (`:`) from any page (for example Tasks {page:tasks})",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": ":",
+          "does": "opens the Command Palette with every catalog action in one flat A-Z list and no scope gutter"
+        },
+        {
+          "key": "esc",
+          "does": "closes the Command Palette"
+        }
+      ],
+      "expect": "All actions appear in one flat searchable list with no contextual scope headers; turn `ui.palette_contextual` on to restore `This Record -> This Page -> Global -> Other` grouping.",
+      "setting": "ui.palette_contextual",
+      "feature": "Command Palette"
+    },
+    {
+      "text": "[[This Record Gutter]] labels Contextual Actions (`;`) and Help (`?`) with a 2-line `<glyph> <title>` and noun gutter, and promotes direct `record.*` and `relation.*` actions into `This Record`",
+      "where": "Contextual Actions (`;`) and Contextual Help (`?`) on any focused record (for example Tasks {page:tasks})",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": ";",
+          "does": "opens Contextual Actions with `<glyph> <title>` and the noun kind in the left gutter, placing universal `record.*` and `relation.*` actions right after the noun's own actions (`esc` closes)"
+        },
+        {
+          "key": "?",
+          "does": "opens Contextual Help with the same `This Record` title and 2-line left gutter (`esc` closes)"
+        }
+      ],
+      "expect": "The top scope gutter names the focused record (`<glyph> <title>` over its noun kind) and direct record actions like `record.set` stay in `This Record` even when `ui.actions_show_global` is off.",
+      "feature": "Contextual Actions"
+    },
+    {
+      "text": "[[Keep Unassigned in Project Filter]] keeps records and live panes with no project assigned visible under project filters (`ui.project_filter_keep_unassigned`)",
+      "where": "Project filter (`g @`) on any page (for example Tasks {page:tasks})",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "g @",
+          "does": "opens the project filter picker; pick a project to keep its items and any unassigned records visible while hiding other projects (`g @` clears it)"
+        }
+      ],
+      "expect": "Records and panes with no project stay visible for triage alongside the filtered project's items, while other projects' items hide; turn `ui.project_filter_keep_unassigned` off to hide unassigned items.",
+      "setting": "ui.project_filter_keep_unassigned",
+      "feature": "Project Filter"
+    },
+    {
+      "text": "[[Focusable Expanded Run Steps]] lets you focus individual step rows under any expanded run (including `1st try` inside a release bundle) or pipeline and inspect or fold them directly",
+      "where": "Pipelines ({page:pipelines})",
+      "open": "pipelines",
+      "steps": [
+        {
+          "key": "space",
+          "does": "expands a run (including a try inside a release bundle) or pipeline into focusable step rows"
+        },
+        {
+          "key": "j",
+          "does": "moves down onto an individual step row (`k` moves up)"
+        },
+        {
+          "key": "enter",
+          "does": "opens run detail or the pipeline editor directly on that picked step (`esc` returns to the list)"
+        },
+        {
+          "key": "h",
+          "does": "returns focus to the parent run or pipeline (`space` on a step folds its parent)"
+        }
+      ],
+      "expect": "Each expanded step is its own tree row with continuous guide bars and colored doers; `enter` opens that exact step even when the run stopped elsewhere, `h` jumps to the parent, and `space` folds.",
+      "feature": "Pipelines"
+    },
+    {
+      "text": "[[Visible Marking Badge & Checkmarks]] draws a green `✓` on every marked record row across all pages and shows a `✓ N marked · g B bulk · g X clear` badge in the bottom bar (`ui.bulk_marks_enabled`)",
+      "where": "Any page with records (for example Tasks {page:tasks} or Data {page:data})",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "g M",
+          "does": "toggles the mark on the focused record, drawing a green `✓` on its row and showing `✓ N marked · g B bulk · g X clear` in the bottom bar"
+        },
+        {
+          "key": "g B",
+          "does": "opens Bulk Actions for all marked records (`esc` closes)"
+        },
+        {
+          "key": "g X",
+          "does": "clears all marks and removes the bottom-bar badge"
+        }
+      ],
+      "expect": "Marked records show a green `✓` in the first blank gutter cell (or right edge when full) on every page, and the bottom bar keeps a live count and shortcut hint while any record is marked.",
+      "setting": "ui.bulk_marks_enabled",
+      "feature": "Bulk Marks"
+    },
+    {
+      "text": "[[Full Pane Metadata on By Pane]] shows `Agent` (harness, model, turn count, parent pane) and `Folder` alongside `Branch`, `Note`, and `Now` on the By pane overview (`ui.by_pane_full_info`)",
+      "where": "Overview facts on By pane ({page:by_pane})",
+      "open": "by_pane",
+      "steps": [
+        {
+          "key": "g ,",
+          "does": "opens contextual settings where `ui.by_pane_full_info` can turn the extra pane metadata off (`esc` closes)"
+        }
+      ],
+      "look": "Check the right-hand overview panel on By pane ({page:by_pane}) for an active or spawned agent pane.",
+      "expect": "`Agent` (harness, model, turn count, and `parent: <title>`) and `Folder` appear above `Branch`, `Note`, and `Now`, and disappear immediately when `ui.by_pane_full_info` is turned off.",
+      "setting": "ui.by_pane_full_info",
+      "feature": "By pane"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.217",
   "date": "2026-12-29",
   "summary": "Mabuchii badge on nested left navs, shift+space typing, styled conversation Markdown, and skipping code file capture by default",

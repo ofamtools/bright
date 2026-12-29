@@ -1,4 +1,10 @@
 [
+{"version":"v0.3.218","since":"v0.3.217",
+"settings":[
+{"what":"new","now":{"id":"ui.by_pane_full_info","title":"By Pane Full Pane Info","value":true}}
+,{"what":"new","now":{"id":"ui.palette_contextual","title":"Contextual Command Palette Grouping","value":false}}
+,{"what":"new","now":{"id":"ui.project_filter_keep_unassigned","title":"Keep Unassigned Items Under Project Filter","value":true}}
+]},
 {"version":"v0.3.217","since":"v0.3.216",
 "settings":[
 {"what":"new","now":{"id":"signals.capture_code_files","title":"Capture Source Code Files","value":false}}
