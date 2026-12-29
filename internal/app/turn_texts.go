@@ -20,17 +20,18 @@ const keepTurnTexts = 16 << 20
 // turnTexts gives pages the whole text of turns that Bright has not stored. It reads the
 // files of the agents in the background; until then a page shows what is stored.
 type turnTexts struct {
-	mu      sync.Mutex
-	store   *store.Store
-	limit   int
-	texts   map[string]turnCopy
-	plain   map[string]plainAnswer // answers read from the screen, without the tool's own lines
-	size    int
-	busy    bool
-	arrived bool
-	redraw  func()
-	all     bool            // the setting: all replies of a turn joined, as before
-	opened  map[string]bool // turns whose earlier replies are open
+	mu           sync.Mutex
+	store        *store.Store
+	limit        int
+	texts        map[string]turnCopy
+	plain        map[string]plainAnswer // answers read from the screen, without the tool's own lines
+	size         int
+	busy         bool
+	arrived      bool
+	redraw       func()
+	all          bool            // the setting: all replies of a turn joined, as before
+	allHarnesses string          // comma-separated harnesses that always show all intermediate replies
+	opened       map[string]bool // turns whose earlier replies are open
 }
 
 // turnCopy is what was read for a turn, as the turn was then.
@@ -122,7 +123,7 @@ func (t *turnTexts) shown(turns []domain.Record) []domain.Record {
 			out[i] = out[i].Clone()
 			out[i].Props["response"] = text
 		}
-		if answered := t.answered(out[i]); len(answered.Props) != 0 && !t.all {
+		if answered := t.answered(out[i]); len(answered.Props) != 0 && !t.all && !domain.MatchesHarnessList(out[i].StringProp("harness"), t.allHarnesses) {
 			if &out[0] == &turns[0] {
 				out = slices.Clone(turns)
 			}
@@ -148,11 +149,11 @@ func (t *turnTexts) answered(turn domain.Record) domain.Record {
 	return domain.WithLastReply(turn)
 }
 
-// joinAll follows the setting that shows all replies joined.
-func (t *turnTexts) joinAll(on bool) {
+// joinAll follows the global and per-harness settings that show all replies joined.
+func (t *turnTexts) joinAll(on bool, harnesses string) {
 	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.all = on
+	t.all, t.allHarnesses = on, harnesses
+	t.mu.Unlock()
 }
 
 // toggleReplies opens or closes the earlier replies of a turn, and reports whether they are
