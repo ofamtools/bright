@@ -14,16 +14,17 @@ import (
 
 // Options configures a new confirmation Dialog.
 type Options struct {
-	Title        string
-	Badge        string
-	TargetLabel  string
-	TargetMeta   string
-	TargetIcon   string
-	TargetColor  string
-	Body         string
-	ConfirmLabel string
-	CancelLabel  string
-	HardDanger   bool
+	Title          string
+	Badge          string
+	TargetLabel    string
+	TargetMeta     string
+	TargetIcon     string
+	TargetColor    string
+	Body           string
+	ConfirmLabel   string
+	CancelLabel    string
+	HardDanger     bool
+	DefaultConfirm bool // focus Confirm initially for non-destructive confirmations
 	// Settle is how long a yes is ignored after the dialog was first drawn and after each key,
 	// so that a key meant for something else, or a held one, never says yes. 0 takes it at once.
 	Settle time.Duration
@@ -63,8 +64,13 @@ type Dialog struct {
 	drawn bool
 }
 
-// New creates a confirmation Dialog with Cancel selected by default.
+// New creates a confirmation Dialog with Cancel selected by default unless
+// DefaultConfirm is set on a non-destructive confirmation.
 func New(o Options) *Dialog {
+	sel := 0
+	if o.DefaultConfirm && !o.HardDanger {
+		sel = 1
+	}
 	return &Dialog{
 		title:        o.Title,
 		badge:        o.Badge,
@@ -76,7 +82,7 @@ func New(o Options) *Dialog {
 		confirmLabel: o.ConfirmLabel,
 		cancelLabel:  o.CancelLabel,
 		hardDanger:   o.HardDanger,
-		selected:     0,
+		selected:     sel,
 		settle:       o.Settle,
 		byChoice:     o.ByChoice,
 	}
