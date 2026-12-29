@@ -98,19 +98,32 @@ func NormalizeKey(seq string) string {
 	return strings.Join(strings.Fields(strings.TrimSpace(seq)), " ")
 }
 
-// MatchesQuery reports whether all whitespace-separated query tokens appear case-insensitively in parts.
+// MatchesQuery reports whether query matches parts using the default filter mode.
 func MatchesQuery(query string, parts ...string) bool {
+	return MatchesFilter(nil, "binding", query, parts...)
+}
+
+// MatchesFilter evaluates query against parts using the active canonical FilterModeSpec from s.
+func MatchesFilter(s page.Snapshot, kind, query string, parts ...string) bool {
 	q := strings.TrimSpace(query)
 	if q == "" {
 		return true
 	}
-	hay := strings.ToLower(strings.Join(parts, " "))
-	for _, tok := range strings.Fields(strings.ToLower(q)) {
-		if !strings.Contains(hay, tok) {
-			return false
-		}
+	spec := domain.ResolveFilterMode(nil, "fuzzy")
+	if s != nil {
+		spec = s.FilterMode(kind)
 	}
-	return true
+	matcher := domain.CompileFilterMode(spec, q)
+	if matcher.IsEmpty() {
+		return true
+	}
+	primary := ""
+	if len(parts) > 0 {
+		primary = parts[0]
+	}
+	hay := strings.Join(parts, " ")
+	_, ok := matcher.MatchFields(primary, primary, hay)
+	return ok
 }
 
 // LoadBindings extracts all non-archived `binding` records from s.
@@ -167,6 +180,9 @@ func (c SimContext) Facts() domain.Facts {
 		Page: strings.TrimSpace(c.Page), MajorMode: major,
 		FocusedKind: strings.TrimSpace(c.Noun), HasFocus: strings.TrimSpace(c.Noun) != "", LiveAttach: major == "terminal",
 	}
+	if f.Page != "" {
+		f.MinorModes = append(f.MinorModes, "minor.page."+f.Page)
+	}
 	if f.FocusedKind != "" {
 		f.MinorModes = append(f.MinorModes, "minor."+f.FocusedKind)
 	}
@@ -207,6 +223,12 @@ func modeMatches(mode string, f domain.Facts) bool {
 	if mode == "" || mode == "global" || mode == f.MajorMode {
 		return true
 	}
+	if pageID, ok := strings.CutPrefix(mode, "minor.page."); ok {
+		if f.MajorMode != "normal" {
+			return false
+		}
+		return f.Page == "" || f.Page == pageID || f.HasMinorMode(mode)
+	}
 	if strings.HasPrefix(mode, "minor.") {
 		if f.MajorMode == "terminal" && mode == "minor.pane.live" {
 			return true
@@ -216,6 +238,43 @@ func modeMatches(mode string, f domain.Facts) bool {
 		}
 	}
 	return false
+}
+
+// IsNormalMode reports whether a binding of mode belongs to the normal-mode keyspace.
+func IsNormalMode(mode string) bool { return mode == "" || mode == "normal" || mode == "global" }
+
+// majorOf names the major mode in which a binding of mode can fire; "" fires in all of them.
+func majorOf(mode string) string {
+	switch {
+	case mode == "global":
+		return ""
+	case mode == "minor.pane.live":
+		return "terminal"
+	case mode == "" || strings.HasPrefix(mode, "minor."):
+		return "normal"
+	}
+	return mode
+}
+
+// Occlusion returns the binding among exact (all on one key) that fires before the longer
+// chords can be typed, and how many chords it takes away: only those of a mode that can be
+// active together with its own.
+func Occlusion(exact, chords []Binding) (Binding, int) {
+	for _, m := range exact {
+		if m.Action == "input.submode" {
+			break
+		}
+		major, n := majorOf(m.Mode), 0
+		for _, sub := range chords {
+			if other := majorOf(sub.Mode); major == "" || other == "" || major == other {
+				n++
+			}
+		}
+		if n > 0 {
+			return m, n
+		}
+	}
+	return Binding{}, 0
 }
 
 // Simulate evaluates what WOULD happen if keySeq were pressed under ctx.

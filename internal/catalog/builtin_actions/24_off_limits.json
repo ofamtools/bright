@@ -53,7 +53,7 @@
       "title": "Switch off limits",
       "description": "Put an agent program or the model of a model profile off limits, or allow it again. When a wider entry blocks it, such as its brand, it says which.",
       "tier": "atomic",
-      "mode": "normal",
+      "mode": "minor.page.config",
       "defaultKey": "x",
       "shortLabel": "off limits",
       "when": "page==config \u0026\u0026 focusedKind==harness || page==config \u0026\u0026 focusedKind==profile",

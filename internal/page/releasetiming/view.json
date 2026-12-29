@@ -1,0 +1,410 @@
+{
+  "ID": "release_timing",
+  "Shape": "page",
+  "Sources": [{"Name": "rows", "From": "rows"}],
+  "Root": {
+    "use": "box",
+    "args": {"fill": "bg"},
+    "children": [
+      {
+        "use": "box",
+        "when": "small",
+        "args": {"pad": [1, 2, 0, 2]},
+        "children": [
+          {"use": "text", "args": {"text": "Release timing needs more room", "tone": "muted"}}
+        ]
+      },
+      {
+        "use": "rows",
+        "when": "!small",
+        "args": {"tracks": [1, 5, "auto", 1, "*", 1]},
+        "children": [
+          {
+            "use": "box",
+            "args": {"pad": [0, 2, 0, 2]},
+            "children": [
+              {"use": "text", "args": {"prop": "head"}},
+              {"use": "canvas", "args": {"name": "scroll"}}
+            ]
+          },
+          {
+            "use": "box",
+            "args": {"pad": [0, 2, 0, 2]},
+            "children": [
+              {
+                "use": "grid",
+                "when": "width>=114",
+                "args": {"gap": 1, "tracks": ["*", "*", "*", "*", "*", "*"]},
+                "children": [
+                  {
+                    "use": "box",
+                    "args": {"border": "rounded", "tone": "border", "fill": "surface", "pad": [0, 1, 0, 1], "hit": "card", "hitID": "median"},
+                    "children": [
+                      {"use": "rows", "args": {"tracks": [1, 1, 1]}, "children": [
+                        {"use": "text", "args": {"text": "MEDIAN RELEASE", "tone": "muted", "cut": true}},
+                        {"use": "text", "args": {"prop": "m0Val", "tone": "text", "weight": "bold", "cut": true}},
+                        {"use": "text", "args": {"prop": "m0Sub", "cut": true}}
+                      ]}
+                    ]
+                  },
+                  {
+                    "use": "box",
+                    "args": {"border": "rounded", "tone": "border", "fill": "surface", "pad": [0, 1, 0, 1], "hit": "card", "hitID": "test"},
+                    "children": [
+                      {"use": "rows", "args": {"tracks": [1, 1, 1]}, "children": [
+                        {"use": "text", "args": {"text": "FULL TEST AVG", "tone": "muted", "cut": true}},
+                        {"use": "text", "args": {"prop": "m1Val", "weight": "bold", "cut": true}},
+                        {"use": "text", "args": {"prop": "m1Sub", "cut": true}}
+                      ]}
+                    ]
+                  },
+                  {
+                    "use": "box",
+                    "args": {"border": "rounded", "tone": "border", "fill": "surface", "pad": [0, 1, 0, 1], "hit": "card", "hitID": "wait"},
+                    "children": [
+                      {"use": "rows", "args": {"tracks": [1, 1, 1]}, "children": [
+                        {"use": "text", "args": {"text": "AVG WAIT VS WORK", "tone": "muted", "cut": true}},
+                        {"use": "text", "args": {"prop": "m2Val", "weight": "bold", "cut": true}},
+                        {"use": "text", "args": {"prop": "m2Sub", "tone": "dim", "cut": true}}
+                      ]}
+                    ]
+                  },
+                  {
+                    "use": "box",
+                    "args": {"border": "rounded", "tone": "border", "fill": "surface", "pad": [0, 1, 0, 1], "hit": "card", "hitID": "first_try"},
+                    "children": [
+                      {"use": "rows", "args": {"tracks": [1, 1, 1]}, "children": [
+                        {"use": "text", "args": {"text": "FIRST-TRY PASS", "tone": "muted", "cut": true}},
+                        {"use": "text", "args": {"prop": "m3Val", "weight": "bold", "cut": true}},
+                        {"use": "text", "args": {"prop": "m3Sub", "tone": "dim", "cut": true}}
+                      ]}
+                    ]
+                  },
+                  {
+                    "use": "box",
+                    "args": {"border": "rounded", "tone": "border", "fill": "surface", "pad": [0, 1, 0, 1], "hit": "card", "hitID": "slowest"},
+                    "children": [
+                      {"use": "rows", "args": {"tracks": [1, 1, 1]}, "children": [
+                        {"use": "text", "args": {"text": "SLOWEST PHASE", "tone": "muted", "cut": true}},
+                        {"use": "text", "args": {"prop": "m4Val", "weight": "bold", "cut": true}},
+                        {"use": "text", "args": {"prop": "m4Sub", "tone": "dim", "cut": true}}
+                      ]}
+                    ]
+                  },
+                  {
+                    "use": "box",
+                    "args": {"border": "rounded", "tone": "border", "fill": "surface", "pad": [0, 1, 0, 1], "hit": "card", "hitID": "shown"},
+                    "children": [
+                      {"use": "rows", "args": {"tracks": [1, 1, 1]}, "children": [
+                        {"use": "text", "args": {"text": "RELEASES SHOWN", "tone": "muted", "cut": true}},
+                        {"use": "text", "args": {"prop": "m5Val", "weight": "bold", "cut": true}},
+                        {"use": "text", "args": {"prop": "m5Sub", "tone": "dim", "cut": true}}
+                      ]}
+                    ]
+                  }
+                ]
+              },
+              {
+                "use": "grid",
+                "when": "width<114",
+                "args": {"gap": 1, "tracks": ["*", "*", "*", "*"]},
+                "children": [
+                  {
+                    "use": "box",
+                    "args": {"border": "rounded", "tone": "border", "fill": "surface", "pad": [0, 1, 0, 1], "hit": "card", "hitID": "median"},
+                    "children": [
+                      {"use": "rows", "args": {"tracks": [1, 1, 1]}, "children": [
+                        {"use": "text", "args": {"text": "MEDIAN", "tone": "muted", "cut": true}},
+                        {"use": "text", "args": {"prop": "m0Val", "tone": "text", "weight": "bold", "cut": true}},
+                        {"use": "text", "args": {"prop": "m0Sub", "cut": true}}
+                      ]}
+                    ]
+                  },
+                  {
+                    "use": "box",
+                    "args": {"border": "rounded", "tone": "border", "fill": "surface", "pad": [0, 1, 0, 1], "hit": "card", "hitID": "test"},
+                    "children": [
+                      {"use": "rows", "args": {"tracks": [1, 1, 1]}, "children": [
+                        {"use": "text", "args": {"text": "FULL TEST", "tone": "muted", "cut": true}},
+                        {"use": "text", "args": {"prop": "m1Val", "weight": "bold", "cut": true}},
+                        {"use": "text", "args": {"prop": "m1Sub", "cut": true}}
+                      ]}
+                    ]
+                  },
+                  {
+                    "use": "box",
+                    "args": {"border": "rounded", "tone": "border", "fill": "surface", "pad": [0, 1, 0, 1], "hit": "card", "hitID": "wait"},
+                    "children": [
+                      {"use": "rows", "args": {"tracks": [1, 1, 1]}, "children": [
+                        {"use": "text", "args": {"text": "WAIT/WORK", "tone": "muted", "cut": true}},
+                        {"use": "text", "args": {"prop": "m2Val", "weight": "bold", "cut": true}},
+                        {"use": "text", "args": {"prop": "m2Sub", "tone": "dim", "cut": true}}
+                      ]}
+                    ]
+                  },
+                  {
+                    "use": "box",
+                    "args": {"border": "rounded", "tone": "border", "fill": "surface", "pad": [0, 1, 0, 1], "hit": "card", "hitID": "first_try"},
+                    "children": [
+                      {"use": "rows", "args": {"tracks": [1, 1, 1]}, "children": [
+                        {"use": "text", "args": {"text": "1ST TRY", "tone": "muted", "cut": true}},
+                        {"use": "text", "args": {"prop": "m3Val", "weight": "bold", "cut": true}},
+                        {"use": "text", "args": {"prop": "m3Sub", "tone": "dim", "cut": true}}
+                      ]}
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "use": "box",
+            "args": {"pad": [0, 2, 0, 2]},
+            "children": [
+              {
+                "use": "line",
+                "when": "width>=126",
+                "args": {"gap": 1},
+                "children": [
+                  {"use": "text", "args": {"text": "Filter:", "tone": "muted", "cut": true}},
+                  {"use": "box", "args": {"hit": "filter", "hitID": "all", "fill": {"activeFilter==all": "amber", "": "surface"}}, "children": [{"use": "text", "args": {"text": " All ", "tone": {"activeFilter==all": "bg", "": "dim"}, "weight": {"activeFilter==all": "bold"}, "cut": true}}]},
+                  {"use": "box", "args": {"hit": "filter", "hitID": "slowest", "fill": {"activeFilter==slowest": "amber", "": "surface"}}, "children": [{"use": "text", "args": {"text": " Slowest ", "tone": {"activeFilter==slowest": "bg", "": "dim"}, "weight": {"activeFilter==slowest": "bold"}, "cut": true}}]},
+                  {"use": "box", "args": {"hit": "filter", "hitID": "retried", "fill": {"activeFilter==retried": "amber", "": "surface"}}, "children": [{"use": "text", "args": {"text": " Retried ", "tone": {"activeFilter==retried": "bg", "": "dim"}, "weight": {"activeFilter==retried": "bold"}, "cut": true}}]},
+                  {"use": "box", "args": {"hit": "filter", "hitID": "failed", "fill": {"activeFilter==failed": "amber", "": "surface"}}, "children": [{"use": "text", "args": {"text": " Failed ", "tone": {"activeFilter==failed": "bg", "": "dim"}, "weight": {"activeFilter==failed": "bold"}, "cut": true}}]},
+                  {"use": "box", "args": {"hit": "filter", "hitID": "24h", "fill": {"activeFilter==24h": "amber", "": "surface"}}, "children": [{"use": "text", "args": {"text": " Last 24h ", "tone": {"activeFilter==24h": "bg", "": "dim"}, "weight": {"activeFilter==24h": "bold"}, "cut": true}}]},
+                  {"use": "box", "args": {"hit": "filter", "hitID": "7d", "fill": {"activeFilter==7d": "amber", "": "surface"}}, "children": [{"use": "text", "args": {"text": " Last 7d ", "tone": {"activeFilter==7d": "bg", "": "dim"}, "weight": {"activeFilter==7d": "bold"}, "cut": true}}]},
+                  {"use": "text", "args": {"text": "  Sort:", "tone": "muted", "cut": true}},
+                  {"use": "box", "args": {"hit": "sort", "hitID": "newest", "fill": {"activeSort==newest": "cyan", "": "surface"}}, "children": [{"use": "text", "args": {"text": " Newest ", "tone": {"activeSort==newest": "bg", "": "dim"}, "weight": {"activeSort==newest": "bold"}, "cut": true}}]},
+                  {"use": "box", "args": {"hit": "sort", "hitID": "slowest", "fill": {"activeSort==slowest": "cyan", "": "surface"}}, "children": [{"use": "text", "args": {"text": " Slowest ", "tone": {"activeSort==slowest": "bg", "": "dim"}, "weight": {"activeSort==slowest": "bold"}, "cut": true}}]},
+                  {"use": "box", "args": {"hit": "sort", "hitID": "test", "fill": {"activeSort==test": "cyan", "": "surface"}}, "children": [{"use": "text", "args": {"text": " Test Time ", "tone": {"activeSort==test": "bg", "": "dim"}, "weight": {"activeSort==test": "bold"}, "cut": true}}]},
+                  {"use": "box", "args": {"hit": "sort", "hitID": "wait", "fill": {"activeSort==wait": "cyan", "": "surface"}}, "children": [{"use": "text", "args": {"text": " Wait Time ", "tone": {"activeSort==wait": "bg", "": "dim"}, "weight": {"activeSort==wait": "bold"}, "cut": true}}]},
+                  {"use": "box", "args": {"hit": "sort", "hitID": "retries", "fill": {"activeSort==retries": "cyan", "": "surface"}}, "children": [{"use": "text", "args": {"text": " Most Retries ", "tone": {"activeSort==retries": "bg", "": "dim"}, "weight": {"activeSort==retries": "bold"}, "cut": true}}]}
+                ]
+              },
+              {
+                "use": "rows",
+                "when": "width<126",
+                "args": {"tracks": [1, 1]},
+                "children": [
+                  {
+                    "use": "line",
+                    "args": {"gap": 1},
+                    "children": [
+                      {"use": "text", "args": {"text": "Filter:", "tone": "muted", "cut": true}},
+                      {"use": "box", "args": {"hit": "filter", "hitID": "all", "fill": {"activeFilter==all": "amber", "": "surface"}}, "children": [{"use": "text", "args": {"text": " All ", "tone": {"activeFilter==all": "bg", "": "dim"}, "weight": {"activeFilter==all": "bold"}, "cut": true}}]},
+                      {"use": "box", "args": {"hit": "filter", "hitID": "slowest", "fill": {"activeFilter==slowest": "amber", "": "surface"}}, "children": [{"use": "text", "args": {"text": " Slowest ", "tone": {"activeFilter==slowest": "bg", "": "dim"}, "weight": {"activeFilter==slowest": "bold"}, "cut": true}}]},
+                      {"use": "box", "args": {"hit": "filter", "hitID": "retried", "fill": {"activeFilter==retried": "amber", "": "surface"}}, "children": [{"use": "text", "args": {"text": " Retried ", "tone": {"activeFilter==retried": "bg", "": "dim"}, "weight": {"activeFilter==retried": "bold"}, "cut": true}}]},
+                      {"use": "box", "args": {"hit": "filter", "hitID": "failed", "fill": {"activeFilter==failed": "amber", "": "surface"}}, "children": [{"use": "text", "args": {"text": " Failed ", "tone": {"activeFilter==failed": "bg", "": "dim"}, "weight": {"activeFilter==failed": "bold"}, "cut": true}}]},
+                      {"use": "box", "args": {"hit": "filter", "hitID": "24h", "fill": {"activeFilter==24h": "amber", "": "surface"}}, "children": [{"use": "text", "args": {"text": " Last 24h ", "tone": {"activeFilter==24h": "bg", "": "dim"}, "weight": {"activeFilter==24h": "bold"}, "cut": true}}]},
+                      {"use": "box", "args": {"hit": "filter", "hitID": "7d", "fill": {"activeFilter==7d": "amber", "": "surface"}}, "children": [{"use": "text", "args": {"text": " Last 7d ", "tone": {"activeFilter==7d": "bg", "": "dim"}, "weight": {"activeFilter==7d": "bold"}, "cut": true}}]}
+                    ]
+                  },
+                  {
+                    "use": "line",
+                    "args": {"gap": 1},
+                    "children": [
+                      {"use": "text", "args": {"text": "Sort:  ", "tone": "muted", "cut": true}},
+                      {"use": "box", "args": {"hit": "sort", "hitID": "newest", "fill": {"activeSort==newest": "cyan", "": "surface"}}, "children": [{"use": "text", "args": {"text": " Newest ", "tone": {"activeSort==newest": "bg", "": "dim"}, "weight": {"activeSort==newest": "bold"}, "cut": true}}]},
+                      {"use": "box", "args": {"hit": "sort", "hitID": "slowest", "fill": {"activeSort==slowest": "cyan", "": "surface"}}, "children": [{"use": "text", "args": {"text": " Slowest ", "tone": {"activeSort==slowest": "bg", "": "dim"}, "weight": {"activeSort==slowest": "bold"}, "cut": true}}]},
+                      {"use": "box", "args": {"hit": "sort", "hitID": "test", "fill": {"activeSort==test": "cyan", "": "surface"}}, "children": [{"use": "text", "args": {"text": " Test Time ", "tone": {"activeSort==test": "bg", "": "dim"}, "weight": {"activeSort==test": "bold"}, "cut": true}}]},
+                      {"use": "box", "args": {"hit": "sort", "hitID": "wait", "fill": {"activeSort==wait": "cyan", "": "surface"}}, "children": [{"use": "text", "args": {"text": " Wait Time ", "tone": {"activeSort==wait": "bg", "": "dim"}, "weight": {"activeSort==wait": "bold"}, "cut": true}}]},
+                      {"use": "box", "args": {"hit": "sort", "hitID": "retries", "fill": {"activeSort==retries": "cyan", "": "surface"}}, "children": [{"use": "text", "args": {"text": " Most Retries ", "tone": {"activeSort==retries": "bg", "": "dim"}, "weight": {"activeSort==retries": "bold"}, "cut": true}}]}
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "use": "box",
+            "args": {"pad": [0, 2, 0, 2]},
+            "children": [
+              {"use": "text", "args": {"prop": "legend"}}
+            ]
+          },
+          {
+            "use": "box",
+            "args": {"pad": [0, 2, 0, 2]},
+            "children": [
+              {
+                "use": "grid",
+                "when": "width>=106",
+                "args": {"tracks": ["*", 2, "42%/48@140"]},
+                "children": [
+                  {
+                    "use": "box",
+                    "children": [
+                      {"use": "box", "when": "rows.empty", "args": {"pad": [1, 1, 0, 1]}, "children": [{"use": "text", "args": {"prop": "empty", "tone": "muted"}}]},
+                      {
+                        "use": "list",
+                        "when": "!rows.empty",
+                        "args": {"of": "rows"},
+                        "children": [
+                          {
+                            "use": "box",
+                            "each": "rows",
+                            "when": "!partial",
+                            "args": {"hit": "row", "traits": ["record"], "fill": {"focused && live": "focusBg", "focused": "surfaceHi"}},
+                            "children": [
+                              {
+                                "use": "stack",
+                                "children": [
+                                  {
+                                    "use": "grid",
+                                    "args": {"tracks": [1, 2, "auto", 1, "auto", 1, "auto", 1, "auto", 1, "*"]},
+                                    "children": [
+                                      {"use": "text", "args": {"text": {"focused && live": "▌"}, "tone": "focus", "cut": true}},
+                                      {"use": "star"},
+                                      {"use": "text", "args": {"prop": "version", "tone": {"starred": "amber", "": "cyan"}, "weight": "bold", "cut": true}},
+                                      {"use": "box"},
+                                      {"use": "box", "args": {"fill": {"stTone==emerald": "emerald", "stTone==crimson": "crimson", "stTone==amber": "amber", "": "blue"}}, "children": [{"use": "text", "args": {"prop": "status", "tone": "bg", "weight": "bold", "cut": true}}]},
+                                      {"use": "box"},
+                                      {"use": "text", "args": {"prop": "total", "weight": "bold", "cut": true}},
+                                      {"use": "box"},
+                                      {"use": "text", "args": {"prop": "tries", "cut": true}},
+                                      {"use": "box"},
+                                      {"use": "text", "args": {"prop": "meta", "tone": "dim"}}
+                                    ]
+                                  },
+                                  {
+                                    "use": "grid",
+                                    "args": {"tracks": [1, 2, "*", 1, "24/32@132"]},
+                                    "children": [
+                                      {"use": "text", "args": {"text": {"focused && live": "▌"}, "tone": "focus", "cut": true}},
+                                      {"use": "box"},
+                                      {"use": "canvas", "args": {"name": "bar"}},
+                                      {"use": "box"},
+                                      {"use": "text", "args": {"prop": "sub", "tone": "dim"}}
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {"use": "box"},
+                  {
+                    "use": "box",
+                    "args": {"border": "rounded", "tone": "border", "fill": "surface", "pad": [0, 1, 0, 1]},
+                    "children": [
+                      {
+                        "use": "rows",
+                        "args": {"tracks": ["*", 1]},
+                        "children": [
+                          {"use": "canvas", "args": {"name": "detail"}},
+                          {
+                            "use": "line",
+                            "args": {"gap": 1},
+                            "children": [
+                              {"use": "box", "args": {"hit": "action", "hitID": "open_release", "fill": "surfaceHi"}, "children": [{"use": "text", "args": {"text": " enter Release ", "tone": "cyan", "weight": "bold", "cut": true}}]},
+                              {"use": "box", "args": {"hit": "action", "hitID": "open_run", "fill": "surfaceHi"}, "children": [{"use": "text", "args": {"text": " r Run ", "tone": "amber", "weight": "bold", "cut": true}}]},
+                              {"use": "box", "args": {"hit": "action", "hitID": "open_record", "fill": "surfaceHi"}, "children": [{"use": "text", "args": {"text": " o Record ", "tone": "dim", "weight": "bold", "cut": true}}]}
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "use": "rows",
+                "when": "width<106",
+                "args": {"tracks": ["*", 1, "10/13@32"]},
+                "children": [
+                  {
+                    "use": "box",
+                    "children": [
+                      {"use": "box", "when": "rows.empty", "args": {"pad": [1, 1, 0, 1]}, "children": [{"use": "text", "args": {"prop": "empty", "tone": "muted"}}]},
+                      {
+                        "use": "list",
+                        "when": "!rows.empty",
+                        "args": {"of": "rows"},
+                        "children": [
+                          {
+                            "use": "box",
+                            "each": "rows",
+                            "when": "!partial",
+                            "args": {"hit": "row", "traits": ["record"], "fill": {"focused && live": "focusBg", "focused": "surfaceHi"}},
+                            "children": [
+                              {
+                                "use": "stack",
+                                "children": [
+                                  {
+                                    "use": "grid",
+                                    "args": {"tracks": [1, 2, "auto", 1, "auto", 1, "auto", 1, "auto", 1, "*"]},
+                                    "children": [
+                                      {"use": "text", "args": {"text": {"focused && live": "▌"}, "tone": "focus", "cut": true}},
+                                      {"use": "star"},
+                                      {"use": "text", "args": {"prop": "version", "tone": {"starred": "amber", "": "cyan"}, "weight": "bold", "cut": true}},
+                                      {"use": "box"},
+                                      {"use": "box", "args": {"fill": {"stTone==emerald": "emerald", "stTone==crimson": "crimson", "stTone==amber": "amber", "": "blue"}}, "children": [{"use": "text", "args": {"prop": "status", "tone": "bg", "weight": "bold", "cut": true}}]},
+                                      {"use": "box"},
+                                      {"use": "text", "args": {"prop": "total", "weight": "bold", "cut": true}},
+                                      {"use": "box"},
+                                      {"use": "text", "args": {"prop": "tries", "cut": true}},
+                                      {"use": "box"},
+                                      {"use": "text", "args": {"prop": "meta", "tone": "dim"}}
+                                    ]
+                                  },
+                                  {
+                                    "use": "grid",
+                                    "args": {"tracks": [1, 2, "*", 1, "18/26@80"]},
+                                    "children": [
+                                      {"use": "text", "args": {"text": {"focused && live": "▌"}, "tone": "focus", "cut": true}},
+                                      {"use": "box"},
+                                      {"use": "canvas", "args": {"name": "bar"}},
+                                      {"use": "box"},
+                                      {"use": "text", "args": {"prop": "sub", "tone": "dim"}}
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {"use": "box"},
+                  {
+                    "use": "box",
+                    "args": {"border": "rounded", "tone": "border", "fill": "surface", "pad": [0, 1, 0, 1]},
+                    "children": [
+                      {
+                        "use": "rows",
+                        "args": {"tracks": ["*", 1]},
+                        "children": [
+                          {"use": "canvas", "args": {"name": "detail"}},
+                          {
+                            "use": "line",
+                            "args": {"gap": 1},
+                            "children": [
+                              {"use": "box", "args": {"hit": "action", "hitID": "open_release", "fill": "surfaceHi"}, "children": [{"use": "text", "args": {"text": " enter Release ", "tone": "cyan", "weight": "bold", "cut": true}}]},
+                              {"use": "box", "args": {"hit": "action", "hitID": "open_run", "fill": "surfaceHi"}, "children": [{"use": "text", "args": {"text": " r Run ", "tone": "amber", "weight": "bold", "cut": true}}]},
+                              {"use": "box", "args": {"hit": "action", "hitID": "open_record", "fill": "surfaceHi"}, "children": [{"use": "text", "args": {"text": " o Record ", "tone": "dim", "weight": "bold", "cut": true}}]}
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "use": "box",
+            "args": {"pad": [0, 2, 0, 2]},
+            "children": [
+              {"use": "text", "args": {"prop": "hints", "tone": "muted"}}
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

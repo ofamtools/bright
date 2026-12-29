@@ -7,6 +7,7 @@ import (
 
 	"github.com/mattn/go-runewidth"
 
+	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/searchbox"
 	"ofam.dev/mabuchii/internal/render"
@@ -62,7 +63,7 @@ type textLens struct {
 
 func (t *textLens) view() view                          { return viewText }
 func (t *textLens) look(wrap, numbers bool)             { t.wrap, t.numbers = wrap, numbers }
-func (t *textLens) settle(string)                       {}
+func (t *textLens) settle(domain.FilterMatcher)         {}
 func (t *textLens) column(int)                          {}
 func (t *textLens) wheel(delta int)                     { t.file.editor().Scroll(delta * 3) }
 func (t *textLens) choose(row int)                      { t.file.editor().Go(modal.Pos{Line: row}) }

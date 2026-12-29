@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/sandbox/audit"
 	"ofam.dev/o-tui/value"
@@ -211,7 +212,7 @@ func compareChordKeys(a, b string) int {
 }
 
 // Filter selects the active Bucket and filters rows by filter (0=All, 1=Free, 2=Claimed, 3=Custom/Issues) and query.
-func Filter(all []audit.Binding, bucketIdx, filter int, query string) (Bucket, []Row) {
+func Filter(s page.Snapshot, all []audit.Binding, bucketIdx, filter int, query string) (Bucket, []Row) {
 	buckets := BuildBuckets(all)
 	if len(buckets) == 0 {
 		return Bucket{}, nil
@@ -222,7 +223,7 @@ func Filter(all []audit.Binding, bucketIdx, filter int, query string) (Bucket, [
 		if filter == 1 && !r.Free || filter == 2 && r.Free || filter == 3 && !r.Custom && !r.Disabled && !r.Clashed {
 			continue
 		}
-		if !audit.MatchesQuery(query, r.Key, r.Bucket, r.Prefix, r.Summary) {
+		if !audit.MatchesFilter(s, "binding", query, r.Key, r.Bucket, r.Prefix, r.Summary) {
 			continue
 		}
 		out = append(out, r)

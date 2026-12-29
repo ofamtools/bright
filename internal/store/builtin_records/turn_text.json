@@ -79,6 +79,17 @@
       "title": "Show All Replies of a Turn",
       "value": false,
       "valueType": "bool"
+    },
+    "turns.show_shared_answer": {
+      "category": "feed",
+      "description": "On: when two queued messages were answered together, show the answer on both turns instead of showing 'no answer recorded'. Off: show the answer only on the primary turn with a pointer note.",
+      "pages": [
+        "feed",
+        "by_pane"
+      ],
+      "title": "Show Shared Answer on Both Turns",
+      "value": true,
+      "valueType": "bool"
     }
   }
 }

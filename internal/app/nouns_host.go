@@ -75,6 +75,7 @@ func (d pageSnapshot) PageTargets() []page.PageTarget {
 		{ID: string(pagePipelines), Label: "Pipelines", Icon: "⚙", Color: "violet", Kinds: []string{"pipeline", "step", "run"}},
 		{ID: string(pageLanes), Label: "Lanes", Icon: "═", Color: "emerald", Kinds: []string{"lane"}},
 		{ID: string(pageReleases), Label: "Releases", Icon: "⬢", Color: "sky", Kinds: []string{"release", "release_part", "queue_entry"}},
+		{ID: string(pageReleaseTiming), Label: "Release timing", Icon: "⏱", Color: "amber", Kinds: []string{"release", "release_part", "run"}},
 		{ID: string(pageSchedules), Label: "Schedules", Icon: "⏱", Color: "cyan", Kinds: []string{"schedule"}},
 		{ID: string(pagePrompts), Label: "Prompts", Icon: "✦", Color: "violet", Kinds: []string{"prompt"}},
 		{ID: string(pageCoordination), Label: "Coordination", Icon: "⇄", Color: "cyan", Kinds: []string{"lane", "pane", "worktree", "repo"}},
@@ -94,6 +95,7 @@ func (d pageSnapshot) PageTargets() []page.PageTarget {
 		{ID: string(pageResult), Label: "Result", Icon: "≡", Color: "cyan"},
 		{ID: string(pageEditor), Label: "Editor", Icon: "✎", Color: "amber", Kinds: []string{"file"}},
 		{ID: string(pageAudio), Label: "Audio", Icon: "♪", Color: "emerald", Kinds: []string{"dictation"}},
+		{ID: string(pageUsage), Label: "Usage", Icon: "◔", Color: "cyan", Kinds: []string{"provider_usage"}},
 		{ID: string(pageData), Label: "Data", Icon: "▤", Color: "slate"},
 	}
 }

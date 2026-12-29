@@ -52,16 +52,19 @@ func TestMatchSpansAcrossModes(t *testing.T) {
 
 func TestApplicableAndCycleFilterModesForBindings(t *testing.T) {
 	globalModes := ApplicableFilterModes(nil, "")
-	if len(globalModes) != 3 {
-		t.Fatalf("expected 3 default global modes (fuzzy/substring/regex), got %d: %+v", len(globalModes), globalModes)
+	if len(globalModes) != 5 {
+		t.Fatalf("expected 5 default global modes (fuzzy/substring/regex/exact/facet), got %d: %+v", len(globalModes), globalModes)
 	}
-	if globalModes[0].ID != "fuzzy" || globalModes[1].ID != "substring" || globalModes[2].ID != "regex" {
-		t.Fatalf("unexpected default global mode order: %+v", globalModes)
+	wantGlobal := []string{"fuzzy", "substring", "regex", "exact", "facet"}
+	for i, id := range wantGlobal {
+		if globalModes[i].ID != id {
+			t.Fatalf("global mode[%d] = %q, want %q (%+v)", i, globalModes[i].ID, id, globalModes)
+		}
 	}
 
 	bindingModes := ApplicableFilterModes(nil, "binding")
-	if len(bindingModes) != 5 {
-		t.Fatalf("expected 5 binding modes (3 global + key + action), got %d: %+v", len(bindingModes), bindingModes)
+	if len(bindingModes) != 7 {
+		t.Fatalf("expected 7 binding modes (5 global + key + action), got %d: %+v", len(bindingModes), bindingModes)
 	}
 	cur := bindingModes[0].ID
 	var seen []string
@@ -69,7 +72,7 @@ func TestApplicableAndCycleFilterModesForBindings(t *testing.T) {
 		seen = append(seen, cur)
 		cur = CycleFilterMode(bindingModes, cur).ID
 	}
-	wantCycle := []string{"fuzzy", "substring", "regex", "binding.key", "binding.action"}
+	wantCycle := []string{"fuzzy", "substring", "regex", "exact", "facet", "binding.key", "binding.action"}
 	if !slices.Equal(seen, wantCycle) {
 		t.Fatalf("binding cycle = %v, want %v", seen, wantCycle)
 	}
@@ -191,5 +194,167 @@ func TestKeepingRowsMarksAndHidesNothing(t *testing.T) {
 	}
 	if _, ok := CompileFilterMode(fuzzy, "beta").MatchText("Alpha"); ok {
 		t.Fatal("the filter lets a row through that does not match")
+	}
+}
+
+func TestMatchFilterAndStructuredFacetMode(t *testing.T) {
+	tasks := []Record{
+		{
+			ID:   "t-1",
+			Kind: "task",
+			Props: map[string]any{
+				"title":     "Fix login redirect crash",
+				"status":    "todo",
+				"projectId": "bright",
+				"tags":      []any{"bug", "auth"},
+			},
+		},
+		{
+			ID:   "t-2",
+			Kind: "task",
+			Props: map[string]any{
+				"title":     "Finish login cleanup",
+				"status":    "done",
+				"projectId": "bright",
+				"tags":      []any{"bug"},
+			},
+		},
+		{
+			ID:   "t-3",
+			Kind: "lane",
+			Props: map[string]any{
+				"title":      "Login performance lane",
+				"laneStatus": "running",
+				"projectId":  "other",
+				"tags":       []any{"perf"},
+			},
+		},
+	}
+
+	// Canonical MatchFilter covers Fuzzy, Contains/Substring, Exact, Regex, and Facet.
+	if _, ok := MatchFilter(ResolveFilterMode(nil, "fuzzy"), "flrc", "Fix login redirect crash"); !ok {
+		t.Fatal("fuzzy MatchFilter must match subsequence")
+	}
+	if _, ok := MatchFilter(ResolveFilterMode(nil, "contains"), "redirect", "Fix login redirect crash"); !ok {
+		t.Fatal("contains alias must normalize to substring and match")
+	}
+	if _, ok := MatchFilter(ResolveFilterMode(nil, "exact"), "fix login redirect crash", "Fix login redirect crash"); !ok {
+		t.Fatal("exact MatchFilter must match case-insensitive exact text")
+	}
+	if _, ok := MatchFilter(ResolveFilterMode(nil, "exact"), "redirect", "Fix login redirect crash"); ok {
+		t.Fatal("exact MatchFilter must reject partial match")
+	}
+	if _, ok := MatchFilter(ResolveFilterMode(nil, "regex"), `login\s+redirect`, "Fix login redirect crash"); !ok {
+		t.Fatal("regex MatchFilter must match RE2 pattern")
+	}
+
+	facetSpec := ResolveFilterMode(nil, "facet")
+	// Combined key:val + #tag + !negation + free-text term.
+	m := CompileFilterMode(facetSpec, `status:todo kind:task project:bright #bug !done login`)
+	if _, ok := m.MatchRecord(tasks[0], "title"); !ok {
+		t.Fatal("facet query must match t-1")
+	}
+	if _, ok := m.MatchRecord(tasks[1], "title"); ok {
+		t.Fatal("facet query with status:todo and !done must exclude t-2")
+	}
+	if _, ok := m.MatchRecord(tasks[2], "title"); ok {
+		t.Fatal("facet query with kind:task must exclude lane t-3")
+	}
+
+	// Negated tag & comma-OR field values.
+	mOr := CompileFilterMode(facetSpec, `status:todo,running !#perf`)
+	if _, ok := mOr.MatchRecord(tasks[0], "title"); !ok {
+		t.Fatal("status:todo,running !#perf must match t-1")
+	}
+	if _, ok := mOr.MatchRecord(tasks[1], "title"); ok {
+		t.Fatal("status:todo,running must exclude done t-2")
+	}
+	if _, ok := mOr.MatchRecord(tasks[2], "title"); ok {
+		t.Fatal("!#perf must exclude t-3")
+	}
+
+	// Pure negation query keeps non-matching items.
+	mNeg := CompileFilterMode(facetSpec, `!done`)
+	if _, ok := mNeg.MatchRecord(tasks[0], "title"); !ok {
+		t.Fatal("!done must keep todo task t-1")
+	}
+	if _, ok := mNeg.MatchRecord(tasks[1], "title"); ok {
+		t.Fatal("!done must exclude done task t-2")
+	}
+
+	// Facet pills and pill badge rendering.
+	pills := m.FacetPills()
+	wantPills := []string{"status:todo", "kind:task", "project:bright", "#bug", "!done"}
+	gotPills := make([]string, len(pills))
+	for i, p := range pills {
+		gotPills[i] = p.Label
+	}
+	if !slices.Equal(gotPills, wantPills) {
+		t.Fatalf("FacetPills() = %v, want %v", gotPills, wantPills)
+	}
+	if lbl, col := m.PillBadge("^k"); lbl != "⌕ FACET · ^k" || col != "blue" {
+		t.Fatalf("PillBadge() = (%q, %q), want (%q, %q)", lbl, col, "⌕ FACET · ^k", "blue")
+	}
+	if lbl, _ := m.PillBadge(""); lbl != "⌕ FACET" {
+		t.Fatalf("PillBadge without a key = %q", lbl)
+	}
+
+	// Spans highlight positive terms and never highlight negated exclusions.
+	spans := m.Spans("Fix login bug done")
+	if len(spans) == 0 {
+		t.Fatal("facet Spans must highlight positive terms")
+	}
+	for _, sp := range spans {
+		if sp.Start >= 14 { // "done" starts at 14
+			t.Fatalf("facet Spans must not highlight negated !done term: %+v", spans)
+		}
+	}
+
+	// MatchText / MatchFields also support facet queries for pickers and Show spots.
+	mText := CompileFilterMode(facetSpec, `login !cleanup #bug`)
+	if _, ok := mText.MatchText("Fix login #bug crash"); !ok {
+		t.Fatal("facet MatchText must match positive text + #tag without negated word")
+	}
+	if _, ok := mText.MatchText("Finish login #bug cleanup"); ok {
+		t.Fatal("facet MatchText must exclude negated word")
+	}
+}
+
+func TestCustomFilterModeRecordsCreateReorderDisable(t *testing.T) {
+	recs := append(DefaultFilterModeRecords(),
+		Record{
+			ID:   "custom.priority",
+			Kind: "filter_mode",
+			Props: map[string]any{
+				"name":       "Priority Exact",
+				"targetKind": "*",
+				"matchType":  "exact",
+				"badge":      "PRIO",
+				"color":      "rose",
+				"order":      5,
+				"enabled":    true,
+			},
+		},
+		Record{
+			ID:   "custom.disabled",
+			Kind: "filter_mode",
+			Props: map[string]any{
+				"name":       "Disabled Mode",
+				"targetKind": "*",
+				"matchType":  "substring",
+				"badge":      "OFF",
+				"order":      1,
+				"enabled":    false,
+			},
+		},
+	)
+	modes := ApplicableFilterModes(recs, "task")
+	if modes[0].ID != "custom.priority" {
+		t.Fatalf("expected custom.priority (order 5) first, got %q", modes[0].ID)
+	}
+	for _, m := range modes {
+		if m.ID == "custom.disabled" {
+			t.Fatal("disabled custom filter_mode must not appear in ApplicableFilterModes")
+		}
 	}
 }

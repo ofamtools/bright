@@ -188,8 +188,9 @@ func BuildSections(s page.Snapshot, all []audit.Binding) []Section {
 	}
 	slices.Sort(modeNames)
 
-	var modeRows []Row
+	var modeRows, pageModeRows []Row
 	var perModeSecs []Section
+	pageClashes, pageSafe := 0, 0
 	for _, m := range modeNames {
 		bs := byMode[m]
 		enabled := enabledBindings(bs)
@@ -207,13 +208,23 @@ func BuildSections(s page.Snapshot, all []audit.Binding) []Section {
 		} else if modeSafe[m] > 0 {
 			scope += fmt.Sprintf(" · %d safe", modeSafe[m])
 		}
-		modeRows = append(modeRows, Row{
+		defaultComp := "Standalone (disjoint)"
+		if pageID, isPage := strings.CutPrefix(m, "minor.page."); isPage {
+			defaultComp = "Page " + pageID + " (page-scoped)"
+		}
+		row := Row{
 			Kind: "mode", Mode: m, Key: m, Scope: scope,
 			Summary:  cmp.Or(strings.Join(keys, ", "), "(no active keys)"),
 			Detail:   cmp.Or(strings.TrimSpace(modeMeta[m].StringProp("description")), "Minor mode "+m),
-			Composed: cmp.Or(strings.Join(comp, " · "), "Standalone (disjoint)"),
+			Composed: cmp.Or(strings.Join(comp, " · "), defaultComp),
 			Overlap:  ov, Count: len(enabled), SafeCount: modeSafe[m], Clashes: modeClash[m], Bindings: bs,
-		})
+		}
+		modeRows = append(modeRows, row)
+		if strings.HasPrefix(m, "minor.page.") {
+			pageModeRows = append(pageModeRows, row)
+			pageClashes += modeClash[m]
+			pageSafe += modeSafe[m]
+		}
 		if len(bs) == 0 {
 			continue
 		}
@@ -230,18 +241,21 @@ func BuildSections(s page.Snapshot, all []audit.Binding) []Section {
 			sec.Rows = append(sec.Rows, Row{
 				Kind: "binding", Mode: b.Mode, Key: b.Key, Scope: cmp.Or(b.When, "minor scope"),
 				Summary: sum, Detail: cmp.Or(ovRow.Detail, fmt.Sprintf("%s -> %s", b.Mode, b.Action)),
-				Composed: cmp.Or(ovRow.Composed, strings.Join(comp, " · ")),
+				Composed: cmp.Or(ovRow.Composed, strings.Join(comp, " · "), defaultComp),
 				Overlap:  ovRow.Overlap, Bindings: []audit.Binding{b},
 			})
 		}
 		perModeSecs = append(perModeSecs, sec)
 	}
 
-	secs := make([]Section, 0, 2+len(perModeSecs))
+	secs := make([]Section, 0, 3+len(perModeSecs))
 	secs = append(secs,
 		Section{ID: "minor:all", Label: "All Minor Modes", Rows: modeRows, Clashes: totalClashes, Safe: totalSafe},
 		Section{ID: "minor:overlaps", Label: "Composed Overlaps", Rows: overlapRows, Clashes: totalClashes, Safe: totalSafe},
 	)
+	if len(pageModeRows) > 0 {
+		secs = append(secs, Section{ID: "minor:pages", Label: "Page Modes (minor.page.*)", Rows: pageModeRows, Clashes: pageClashes, Safe: pageSafe})
+	}
 	return append(secs, perModeSecs...)
 }
 
@@ -259,7 +273,7 @@ func Filter(s page.Snapshot, all []audit.Binding, secIdx, filter int, query stri
 			filter == 3 && r.Overlap != OverlapClash {
 			continue
 		}
-		if !audit.MatchesQuery(query, r.Key, r.Mode, r.Scope, r.Summary, r.Composed, r.Detail) {
+		if !audit.MatchesFilter(s, "binding", query, r.Key, r.Mode, r.Scope, r.Summary, r.Composed, r.Detail) {
 			continue
 		}
 		out = append(out, r)
@@ -323,29 +337,50 @@ func disjointWhen(a, b string) bool {
 	if a == "" || b == "" {
 		return false
 	}
-	if ka, oka := extractEq(a, "focusedKind=="); oka {
-		if kb, okb := extractEq(b, "focusedKind=="); okb && ka != kb {
-			return true
+	if strings.Contains(a, "||") || strings.Contains(b, "||") {
+		return false
+	}
+	clausesA := splitClauses(a)
+	clausesB := splitClauses(b)
+	for _, ca := range clausesA {
+		for _, cb := range clausesB {
+			if clausesContradict(ca, cb) {
+				return true
+			}
 		}
 	}
-	if pa, okpa := extractEq(a, "page=="); okpa {
-		if pb, okpb := extractEq(b, "page=="); okpb && pa != pb {
-			return true
-		}
-	}
-	return (a == "liveAttach" && b == "!liveAttach") || (a == "!liveAttach" && b == "liveAttach")
+	return false
 }
 
-func extractEq(expr, prefix string) (string, bool) {
-	if strings.Contains(expr, "||") {
-		return "", false
-	}
-	for _, clause := range strings.Split(expr, "&&") {
-		if val, ok := strings.CutPrefix(strings.TrimSpace(clause), prefix); ok && val != "" {
-			return val, true
+func splitClauses(expr string) []string {
+	parts := strings.Split(expr, "&&")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if t := strings.TrimSpace(p); t != "" {
+			out = append(out, t)
 		}
 	}
-	return "", false
+	return out
+}
+
+func clausesContradict(a, b string) bool {
+	if a == "!"+b || b == "!"+a {
+		return true
+	}
+	if ka, va, oka := strings.Cut(a, "=="); oka {
+		if kb, vb, okb := strings.Cut(b, "=="); okb && ka == kb && va != vb {
+			return true
+		}
+		if kb, vb, okb := strings.Cut(b, "!="); okb && ka == kb && va == vb {
+			return true
+		}
+	}
+	if ka, va, oka := strings.Cut(a, "!="); oka {
+		if kb, vb, okb := strings.Cut(b, "=="); okb && ka == kb && va == vb {
+			return true
+		}
+	}
+	return false
 }
 
 func distinctModes(bs []audit.Binding) []string {
@@ -400,6 +435,10 @@ func formatOverlapSummary(bs []audit.Binding) string {
 // LineValues renders one Row into declarative row fields.
 func LineValues(r Row) []value.Field {
 	st, tone, bTone := "MODE", "amber", "dim"
+	isPage := strings.HasPrefix(r.Mode, "minor.page.")
+	if r.Kind == "mode" && isPage {
+		st, tone = "PAGE", "cyan"
+	}
 	switch r.Overlap {
 	case OverlapClash:
 		st, tone, bTone = "⚠ CLASH", "rose", "rose"
@@ -407,6 +446,9 @@ func LineValues(r Row) []value.Field {
 		st, tone, bTone = "✓ GUARD", "cyan", "cyan"
 	case OverlapSafe:
 		st, tone, bTone = "✓ SAFE", "emerald", "emerald"
+		if r.Kind == "mode" && isPage {
+			st, tone = "PAGE ✓", "cyan"
+		}
 	default:
 		if r.Kind == "binding" {
 			st, tone = "BOUND", "muted"

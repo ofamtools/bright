@@ -333,6 +333,13 @@ func (u *uiState) savedAlivePanes() []string {
 func (l *library) linkedTaskIDs(ref domain.Ref) []string { return l.taskIndex.of(ref) }
 
 func (lib *library) artifactsForPaneOrTask(paneID, taskID string) []domain.Record {
+	showCodeFiles := lib.ui.settingBool(domain.CodeFileInArtifactsSetting, false)
+	cacheKey := paneID + "\x00" + taskID
+	if c := lib.ui.lists(); c != nil {
+		if cached, ok := c.cachedArtifacts(cacheKey, showCodeFiles); ok {
+			return cached
+		}
+	}
 	var out []domain.Record
 	match := func(r domain.Record) bool {
 		if paneID != "" && r.StringProp("paneId") == paneID {
@@ -355,7 +362,6 @@ func (lib *library) artifactsForPaneOrTask(paneID, taskID string) []domain.Recor
 			out = append(out, pr)
 		}
 	}
-	showCodeFiles := lib.ui.settingBool(domain.CodeFileInArtifactsSetting, false)
 	for _, d := range lib.ui.listOf("document") {
 		if !showCodeFiles && domain.ShouldFileAsCodeFile(d) {
 			continue
@@ -397,6 +403,9 @@ func (lib *library) artifactsForPaneOrTask(paneID, taskID string) []domain.Recor
 		}
 	}
 	sortPinnedStarredFirst(out)
+	if c := lib.ui.lists(); c != nil {
+		c.setCachedArtifacts(cacheKey, showCodeFiles, out)
+	}
 	return out
 }
 

@@ -16,6 +16,9 @@ const PipelinesGroupSetting = "ui.pipelines_group_releases"
 // ReleasesPageSetting shows the tab Releases beside Pipelines.
 const ReleasesPageSetting = "ui.releases_page"
 
+// ReleaseTimingPageSetting shows the Release timing history page in navigation, picker, and pins.
+const ReleaseTimingPageSetting = "ui.release_timing_page"
+
 // ReleaseOnRecordsSetting has a task, a lane and other records say in which release their work went
 // out, or why it is not out yet.
 const ReleaseOnRecordsSetting = "ui.release_on_records"

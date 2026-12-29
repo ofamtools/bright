@@ -3,6 +3,7 @@ package picker
 import (
 	"fmt"
 
+	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/notice"
 	"ofam.dev/mabuchii/internal/page/picker/crud"
@@ -28,7 +29,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		y++
 	}
 	y = notice.Draw(sc, x, y, iw, p.notice, p.noticeTone, pal)
-	DrawFilterBar(sc, x, y, iw, "INSERT", p.insert, p.buf, p.filterMode(s), pal)
+	DrawFilterBarRich(sc, x, y, iw, "INSERT", p.insert, p.buf, p.filterMode(s), len(filtered), len(p.items), s == nil || s.Flag(domain.UnifiedFilterModesSetting, true), FilterModeKey(s, p.insert), pal)
 	y += 2
 
 	previewH := 0

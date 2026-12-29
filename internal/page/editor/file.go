@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/o-edit/modal"
 	"ofam.dev/o-edit/structdoc"
@@ -203,7 +204,7 @@ func (f *file) toText(at modal.Pos) {
 	f.ed.Go(at)
 }
 
-func (f *file) settle(search string) {
+func (f *file) settle(matcher domain.FilterMatcher) {
 	const quick = 512 << 10 // up to here the structure is read again after each change
 	if f.inText() {
 		if f.ed.Mode() != modal.Insert && !f.parsed() && len(f.ed.Text()) <= quick {
@@ -216,7 +217,7 @@ func (f *file) settle(search string) {
 		f.toText(f.wrongAt())
 		return
 	}
-	f.now.settle(search)
+	f.now.settle(matcher)
 }
 
 // consent is what the user has agreed to: a text that is not right, or to lose what somebody

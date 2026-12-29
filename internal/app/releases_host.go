@@ -7,8 +7,9 @@ import (
 )
 
 const (
-	pageReleases pageID = "releases"
-	pageRelease  pageID = "release" // of one release, which opens from the others
+	pageReleases      pageID = "releases"
+	pageRelease       pageID = "release" // of one release, which opens from the others
+	pageReleaseTiming pageID = "release_timing"
 )
 
 // releaseTab is the page for a release whose home is the tab Releases: its own page, unless the setting
@@ -31,16 +32,35 @@ func (a *App) openReleases() dispatch.Result {
 	return dispatch.Result{Message: "Page -> Releases"}
 }
 
+func (a *App) openReleaseTiming() dispatch.Result {
+	if !a.ui.releaseTimingInNavigation() {
+		return dispatch.Result{Message: "Release timing page is turned off (ui.release_timing_page)"}
+	}
+	a.switchPage(pageReleaseTiming)
+	return dispatch.Result{Message: "Page -> Release timing"}
+}
+
 // releasesInNavigation is false when the setting takes the page out of the page picker, the pins
 // and the tabs.
 func (u *uiState) releasesInNavigation() bool { return u.settingBool(domain.ReleasesPageSetting, true) }
 
+func (u *uiState) releaseTimingInNavigation() bool {
+	return u.settingBool(domain.ReleaseTimingPageSetting, true)
+}
+
 func (u *uiState) releasesPickerItems() []picker.Item {
-	if !u.releasesInNavigation() {
-		return nil
+	var out []picker.Item
+	if u.releasesInNavigation() {
+		out = append(out, picker.Item{
+			ID: "page:" + string(pageReleases), Label: "⬢ Releases (Each Version and What It Brought)", Badge: "g Z",
+			Detail: "How far the next version is, what is not out yet and why, and all versions before", Color: "sky",
+		})
 	}
-	return []picker.Item{{
-		ID: "page:" + string(pageReleases), Label: "⬢ Releases (Each Version and What It Brought)", Badge: "g Z",
-		Detail: "How far the next version is, what is not out yet and why, and all versions before", Color: "sky",
-	}}
+	if u.releaseTimingInNavigation() {
+		out = append(out, picker.Item{
+			ID: "page:" + string(pageReleaseTiming), Label: "⏱ Release timing (Duration, Wait vs Work & Retries)", Badge: "page",
+			Detail: "Release & full-test timing history, wait vs work ratios, and step retry waterfall", Color: "amber",
+		})
+	}
+	return out
 }

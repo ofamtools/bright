@@ -24,6 +24,11 @@ const (
 // it was at work, and answered together with another one. The message has no answer of its own.
 const AnsweredWithProp = "answeredWith"
 
+// ShowSharedAnswerSetting controls whether turns answered together with another turn
+// (answeredWith) display the shared answer on both turns (true, default) or only on the
+// primary turn with a pointer note (false).
+const ShowSharedAnswerSetting = "turns.show_shared_answer"
+
 // HookOpenProp is on while the agent works on a turn, or waits for helpers that it started.
 const HookOpenProp = "hookOpen"
 

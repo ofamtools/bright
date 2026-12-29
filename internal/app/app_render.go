@@ -233,6 +233,7 @@ func (a *App) drawBottomBar(sw, y int, pal render.Palette, facts domain.Facts) {
 	if marked := a.ui.markedBadge(); marked != "" {
 		x = a.screen.DrawBadge(x, y, sw, marked, pal.Bg, pal.Emerald, true) + 2
 	}
+	x = a.drawActiveFilterBar(x, y, sw, pal)
 	if a.dots.HasFocus() {
 		x = a.screen.DrawTruncated(x, y, sw-x, a.dots.Summary(), pal.Bg, pal.Focus, vt.AttrBold) + 2
 	}

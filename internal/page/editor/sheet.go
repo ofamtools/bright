@@ -8,6 +8,7 @@ import (
 
 	"github.com/mattn/go-runewidth"
 
+	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/grid"
 	"ofam.dev/mabuchii/internal/page/list"
@@ -83,14 +84,14 @@ func (t *sheetLens) open(at int) string {
 		if !t.find(doc, n) {
 			return "There is no list of objects here to show as a table"
 		}
-		t.settle("")
+		t.settle(domain.FilterMatcher{})
 		t.goToNode(n)
 		return ""
 	}
 	if t.file.tableNow() == nil {
 		return "There is nothing yet that could be a table"
 	}
-	t.settle("")
+	t.settle(domain.FilterMatcher{})
 	row, col := t.file.tableNow().At(at)
 	t.goTo(max(0, row-1))
 	t.col = col
@@ -168,11 +169,12 @@ func (t *sheetLens) find(doc *structdoc.JSON, n *structdoc.Node) bool {
 	return false
 }
 
-func (t *sheetLens) settle(search string) {
-	if table, json := t.file.tableNow(), t.file.jsonNow(); table != t.table || json != t.json || t.at != t.madeAt || search != t.search {
-		t.table, t.json, t.madeAt, t.search = table, json, t.at, search
+func (t *sheetLens) settle(matcher domain.FilterMatcher) {
+	key := matcher.Spec().ID + "\x00" + matcher.Query()
+	if table, json := t.file.tableNow(), t.file.jsonNow(); table != t.table || json != t.json || t.at != t.madeAt || key != t.search {
+		t.table, t.json, t.madeAt, t.search = table, json, t.at, key
 		t.now = t.read()
-		t.list(strings.ToLower(search))
+		t.list(matcher)
 	}
 	if i := slices.Index(t.shown, t.goal); i >= 0 {
 		t.choose(i)
@@ -184,7 +186,7 @@ func (t *sheetLens) settle(search string) {
 	}
 }
 
-func (t *sheetLens) list(search string) {
+func (t *sheetLens) list(matcher domain.FilterMatcher) {
 	s := t.sheet()
 	t.shown = nil
 	if s == nil {
@@ -192,7 +194,10 @@ func (t *sheetLens) list(search string) {
 	}
 	cols := indexes(len(s.columns()))
 	for row := range s.size() {
-		if search == "" || slices.ContainsFunc(cols, func(c int) bool { return strings.Contains(strings.ToLower(s.cell(row, c)), search) }) {
+		if matcher.IsEmpty() || slices.ContainsFunc(cols, func(c int) bool {
+			_, ok := matcher.MatchText(s.cell(row, c))
+			return ok
+		}) {
 			t.shown = append(t.shown, row)
 		}
 	}

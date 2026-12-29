@@ -40,7 +40,7 @@ func TestModalFilterModeCyclesBindingsSearchBoxAndCustomStoreRecords(t *testing.
 		t.Fatal("inline page search editing must be recognized as filterable for filter mode cycling")
 	}
 
-	wantCycle := []filterMode{"substring", "regex", "binding.key", "binding.action", "fuzzy"}
+	wantCycle := []filterMode{"substring", "regex", "exact", "facet", "binding.key", "binding.action", "fuzzy"}
 	for _, want := range wantCycle {
 		got := a.cycleModalFilterMode()
 		if got != want {
@@ -147,22 +147,22 @@ func TestDynamicFilterModeKeyRebindUpdatesRenderedUI(t *testing.T) {
 	}
 
 	a := newTestAppWithStore(t, st)
-	a.SetSize(160, 40)
+	a.SetSize(220, 40) // wide enough for the pill beside the tabs of Config
 	render := func() string {
 		var sink bytes.Buffer
 		a.RenderFrame(&sink)
 		return screenText(a)
 	}
 
-	// Default renders ctrl+m in search line and ^m in Config FILTER pill.
+	// Default names ^m in the search line and in the mode pills.
 	a.openHostedPage(pageConfig, config.Tab(1))
 	a.refreshCacheIfNeeded()
 	a.HandleKeyForTest(keymap.Key{Name: "/", Rune: '/'})
 	for _, r := range "pane" {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
-	if txt := render(); !strings.Contains(txt, "ctrl+m mode") || !strings.Contains(txt, "^m mode") {
-		t.Fatalf("default filter UI must show ctrl+m in search line and ^m in pill:\n%s", txt)
+	if txt := render(); !strings.Contains(txt, "^m mode") || strings.Count(txt, "FUZZY · ^m") != 2 {
+		t.Fatalf("default filter UI must show ^m in the search line and both pills:\n%s", txt)
 	}
 
 	// Rebind ui.filter_mode.cycle in store -> rendered search line, pill, and palette footer update live.
@@ -172,14 +172,14 @@ func TestDynamicFilterModeKeyRebindUpdatesRenderedUI(t *testing.T) {
 		}
 	}
 	a.reloadCache()
-	if txt := render(); !strings.Contains(txt, "ctrl+k mode") || !strings.Contains(txt, "^k mode") || strings.Contains(txt, "ctrl+m mode") {
+	if txt := render(); !strings.Contains(txt, "^k mode") || strings.Count(txt, "FUZZY · ^k") != 2 || strings.Contains(txt, "^m") {
 		t.Fatalf("rebound ctrl+k must update search line and pill live:\n%s", txt)
 	}
 
 	// Open Command Palette (insert mode) and verify live rebound key appears in footer.
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
 	a.HandleKeyForTest(keymap.Key{Name: ":", Rune: ':'})
-	if txt := render(); !strings.Contains(txt, "ctrl+k mode") || strings.Contains(txt, "ctrl+r mode") {
+	if txt := render(); !strings.Contains(txt, "ctrl+k mode") || !strings.Contains(txt, "FUZZY · ^k") || strings.Contains(txt, "ctrl+r mode") {
 		t.Fatalf("palette footer must reflect rebound ctrl+k:\n%s", txt)
 	}
 
@@ -190,7 +190,7 @@ func TestDynamicFilterModeKeyRebindUpdatesRenderedUI(t *testing.T) {
 		}
 	}
 	a.reloadCache()
-	if txt := render(); !strings.Contains(txt, "alt+f mode") {
+	if txt := render(); !strings.Contains(txt, "alt+f mode") || !strings.Contains(txt, "FUZZY · alt+f") {
 		t.Fatalf("palette footer must reflect rebound alt+f:\n%s", txt)
 	}
 
@@ -199,7 +199,7 @@ func TestDynamicFilterModeKeyRebindUpdatesRenderedUI(t *testing.T) {
 		t.Fatalf("disable insert binding: %v", err)
 	}
 	a.reloadCache()
-	if txt := render(); strings.Contains(txt, "alt+f mode") || strings.Contains(txt, "ctrl+m mode") || strings.Contains(txt, "ctrl+r mode") {
+	if txt := render(); strings.Contains(txt, "alt+f mode") || strings.Count(txt, "FUZZY · alt+f") != 1 || strings.Contains(txt, "ctrl+m mode") || strings.Contains(txt, "ctrl+r mode") {
 		t.Fatalf("disabled binding must be omitted cleanly from palette footer:\n%s", txt)
 	}
 }

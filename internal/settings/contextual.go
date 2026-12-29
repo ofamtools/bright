@@ -18,26 +18,28 @@ type Contextual struct {
 }
 
 var pagePrefixes = map[string][]string{
-	"tasks":         {"ui.tasks_", "task.", "tasks."},
-	"feed":          {"ui.feed_", "feed.", "ui.reply_", "ui.expand_modal_"},
-	"data":          {"ui.data_", "data."},
-	"questions":     {"ui.questions_", "questions.", "question.", "ui.decisions_"},
-	"agents":        {"ui.agents_", "ui.pane_", "agent.", "mux."},
-	"pipelines":     {"ui.pipelines_", "pipeline.", "pipelines."},
-	"lanes":         {"ui.lanes_", "lane.", "lanes."},
-	"focus":         {"ui.focus_", "focus.", "summary."},
-	"show":          {"ui.show_", "show."},
-	"config":        {"ui.config_", "config.", "input."},
-	"today":         {"ui.today_", "today."},
-	"checklists":    {"ui.checklists_", "checklist.", "checklists."},
-	"schedules":     {"ui.schedule_", "schedule.", "schedules."},
-	"coordination":  {"ui.coordination_"},
-	"editor":        {"editor."},
-	"whatsnew":      {"ui.whatsnew_", "whatsnew."},
-	"branches":      {"ui.branches_", "branches."},
-	"flat_branches": {"ui.flat_branches_"},
-	"prs":           {"ui.prs_", "prs.", "gh."},
-	"noise":         {"ui.noise_", "noise.", "prs.", "gh."},
+	"tasks":          {"ui.tasks_", "task.", "tasks."},
+	"feed":           {"ui.feed_", "feed.", "ui.reply_", "ui.expand_modal_"},
+	"data":           {"ui.data_", "data."},
+	"questions":      {"ui.questions_", "questions.", "question.", "ui.decisions_"},
+	"agents":         {"ui.agents_", "ui.pane_", "agent.", "mux."},
+	"pipelines":      {"ui.pipelines_", "pipeline.", "pipelines."},
+	"lanes":          {"ui.lanes_", "lane.", "lanes."},
+	"focus":          {"ui.focus_", "focus.", "summary."},
+	"show":           {"ui.show_", "show."},
+	"config":         {"ui.config_", "config.", "input."},
+	"today":          {"ui.today_", "today."},
+	"checklists":     {"ui.checklists_", "checklist.", "checklists."},
+	"schedules":      {"ui.schedule_", "schedule.", "schedules."},
+	"coordination":   {"ui.coordination_"},
+	"editor":         {"editor."},
+	"whatsnew":       {"ui.whatsnew_", "whatsnew."},
+	"branches":       {"ui.branches_", "branches."},
+	"flat_branches":  {"ui.flat_branches_"},
+	"release_timing": {"ui.release_timing_"},
+	"prs":            {"ui.prs_", "prs.", "gh."},
+	"noise":          {"ui.noise_", "noise.", "prs.", "gh."},
+	"usage":          {"ui.usage_", "usage."},
 }
 
 var pageCategories = map[string][]string{
@@ -56,7 +58,7 @@ var pageExtras = map[string][]string{
 	"questions": {"ui.artifacts_by_kind"},
 	"focus":     {"ui.dot_style", "ui.dot_layout", "ui.dot_order", "ui.dot_props", "ui.dot_max", "ui.dot_scroll_margin"},
 	"show":      {"ui.form_layout", "ui.dot_style", "ui.dot_layout", "ui.dot_order", "ui.dot_props", "ui.dot_max", "ui.project_theme", "ui.artifacts_by_kind", "ui.show_archived", domain.ReleaseOnRecordsSetting},
-	"config":    {"ui.theme", "ui.enum_widget", "ui.form_layout", "ui.modal_filter_mode", "ui.search_style", "ui.filter_highlight", "ui.contextual_settings", "ui.table_auto_expand_col"},
+	"config":    {"ui.theme", "ui.enum_widget", "ui.form_layout", "ui.modal_filter_mode", "ui.unified_filter_modes", "ui.search_style", "ui.filter_highlight", "ui.contextual_settings", "ui.table_auto_expand_col"},
 }
 
 // CategoryID returns the ID of the group that a setting category belongs to.

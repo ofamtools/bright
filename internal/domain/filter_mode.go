@@ -44,7 +44,13 @@ func (s FilterModeSpec) KeepingRows() FilterModeSpec {
 	return s
 }
 
-const searchModeSuffix = "+search"
+const (
+	searchModeSuffix = "+search"
+
+	// UnifiedFilterModesSetting enables the unified 5-mode set (Fuzzy, Substring,
+	// Regex, Exact, Facet) and interactive pill / facet-chip / count filter bar.
+	UnifiedFilterModesSetting = "ui.unified_filter_modes"
+)
 
 // KeepsRows reports whether the mode only marks its matches: see KeepingRows.
 func (s FilterModeSpec) KeepsRows() bool { return s.keepRows }
@@ -56,22 +62,24 @@ func (s FilterModeSpec) Narrowing() FilterModeSpec {
 }
 
 // NormalizeMatchType normalizes a filter match type to one of:
-// "fuzzy", "substring", "regex", or "exact".
+// "fuzzy", "substring", "regex", "exact", or "facet".
 func NormalizeMatchType(raw string) string {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "substring", "substr":
+	case "substring", "substr", "contains":
 		return "substring"
 	case "regex", "regexp":
 		return "regex"
 	case "exact":
 		return "exact"
+	case "facet", "structured", "query":
+		return "facet"
 	default:
 		return "fuzzy"
 	}
 }
 
 // DefaultFilterModes returns the built-in filter mode specs matching the seeded
-// `filter_mode` records: global fuzzy/substring/regex plus Bindings key & action modes.
+// `filter_mode` records: global fuzzy/substring/regex/exact/facet plus Bindings key & action modes.
 func DefaultFilterModes() []FilterModeSpec {
 	return []FilterModeSpec{
 		{
@@ -106,6 +114,28 @@ func DefaultFilterModes() []FilterModeSpec {
 			Order:       30,
 			Enabled:     true,
 			Description: "Case-insensitive regular expression match.",
+		},
+		{
+			ID:          "exact",
+			Name:        "Exact",
+			TargetKind:  "*",
+			MatchType:   "exact",
+			Badge:       "EXACT",
+			Color:       "emerald",
+			Order:       35,
+			Enabled:     true,
+			Description: "Case-insensitive exact phrase, ID, or field value match.",
+		},
+		{
+			ID:          "facet",
+			Name:        "Facet",
+			TargetKind:  "*",
+			MatchType:   "facet",
+			Badge:       "FACET",
+			Color:       "blue",
+			Order:       38,
+			Enabled:     true,
+			Description: "Structured query (key:val, #tag, !exclude) combined with free-text terms.",
 		},
 		{
 			ID:          "binding.key",
@@ -202,6 +232,8 @@ func defaultBadgeForMatchType(mt string) string {
 		return "REGEX"
 	case "exact":
 		return "EXACT"
+	case "facet":
+		return "FACET"
 	default:
 		return "FUZZY"
 	}
@@ -215,8 +247,29 @@ func defaultColorForMatchType(mt string) string {
 		return "amber"
 	case "exact":
 		return "emerald"
+	case "facet":
+		return "blue"
 	default:
 		return "violet"
+	}
+}
+
+// Glyph returns a crisp visual symbol identifying the filter mode.
+func (s FilterModeSpec) Glyph() string {
+	if s.ID == "binding.key" {
+		return "⌨"
+	}
+	switch NormalizeMatchType(s.MatchType) {
+	case "substring":
+		return "⊂"
+	case "regex":
+		return ".*"
+	case "exact":
+		return "="
+	case "facet":
+		return "⌕"
+	default:
+		return "≈"
 	}
 }
 
@@ -310,7 +363,7 @@ func ResolveFilterMode(modes []FilterModeSpec, idOrMatchType string) FilterModeS
 	norm := NormalizeMatchType(raw)
 	// Exact alias match only when raw explicitly named a match type.
 	switch strings.ToLower(raw) {
-	case "fuzzy", "substring", "substr", "regex", "regexp", "exact":
+	case "fuzzy", "substring", "substr", "contains", "regex", "regexp", "exact", "facet", "structured", "query":
 		for _, m := range modes {
 			if len(m.Fields) == 0 && strings.EqualFold(m.MatchType, norm) {
 				return m
@@ -357,6 +410,8 @@ func MatchSpans(query, text, matchType string) []Span {
 			return []Span{{Start: 0, End: utf8.RuneCountInString(text)}}
 		}
 		return nil
+	case "facet":
+		return ParseFacetQuery(q).Spans(text)
 	case "regex":
 		re, err := regexp.Compile("(?i)" + q)
 		if err != nil {
@@ -532,6 +587,7 @@ type FilterMatcher struct {
 	lower    string
 	re       *regexp.Regexp
 	regexErr bool
+	facet    FacetQuery
 }
 
 // CompileFilterMode compiles a FilterMatcher for spec and rawQuery.
@@ -543,28 +599,56 @@ func CompileFilterMode(spec FilterModeSpec, rawQuery string) FilterMatcher {
 		query: q,
 		lower: strings.ToLower(q),
 	}
-	if spec.MatchType == "regex" && q != "" {
-		re, err := regexp.Compile("(?i)" + q)
-		if err != nil {
-			m.regexErr = true
-		} else {
-			m.re = re
+	switch spec.MatchType {
+	case "regex":
+		if q != "" {
+			re, err := regexp.Compile("(?i)" + q)
+			if err != nil {
+				m.regexErr = true
+			} else {
+				m.re = re
+			}
 		}
+	case "facet":
+		m.facet = ParseFacetQuery(q)
 	}
 	return m
 }
 
-func (m FilterMatcher) IsEmpty() bool { return m.query == "" }
+// MatchFilter evaluates query against text using spec through the canonical filter pipeline.
+func MatchFilter(spec FilterModeSpec, query, text string) (int, bool) {
+	return CompileFilterMode(spec, query).MatchText(text)
+}
+
+// MatchFilterRecord evaluates query against rec using spec through the canonical filter pipeline.
+func MatchFilterRecord(spec FilterModeSpec, query string, rec Record, labelProp string) (int, bool) {
+	return CompileFilterMode(spec, query).MatchRecord(rec, labelProp)
+}
+
+func (m FilterMatcher) IsEmpty() bool {
+	if m.spec.MatchType == "facet" {
+		return m.facet.IsEmpty()
+	}
+	return m.query == ""
+}
 
 // Fuzzy reports whether letters may stand apart in what matches.
 func (m FilterMatcher) Fuzzy() bool { return m.spec.MatchType == "fuzzy" || m.spec.MatchType == "" }
 
 // KeepsRows reports whether every text is let through: see FilterModeSpec.KeepingRows.
 func (m FilterMatcher) KeepsRows() bool      { return m.spec.KeepsRows() }
-func (m FilterMatcher) keepsAll() bool       { return m.query == "" || m.spec.KeepsRows() }
+func (m FilterMatcher) keepsAll() bool       { return m.IsEmpty() || m.spec.KeepsRows() }
 func (m FilterMatcher) RegexInvalid() bool   { return m.regexErr }
 func (m FilterMatcher) Spec() FilterModeSpec { return m.spec }
 func (m FilterMatcher) Query() string        { return m.query }
+
+// FacetPills returns active structured facet pills (key:val, #tag, !exclude) when in facet mode.
+func (m FilterMatcher) FacetPills() []FacetPill {
+	if m.spec.MatchType != "facet" {
+		return nil
+	}
+	return m.facet.Pills()
+}
 
 // Badge returns the display label and semantic color token for the matcher's mode.
 // Invalid regex queries surface "REGEX!" in "rose" (never "focus").
@@ -575,10 +659,23 @@ func (m FilterMatcher) Badge() (label, colorToken string) {
 	return m.spec.EffectiveBadge(), m.spec.EffectiveColor()
 }
 
+// PillBadge returns the rich interactive pill label (glyph + mode + key that
+// changes it) and non-Focus semantic color token. An empty key is left out.
+func (m FilterMatcher) PillBadge(key string) (label, colorToken string) {
+	label, colorToken = m.spec.Glyph()+" "+m.spec.EffectiveBadge(), m.spec.EffectiveColor()
+	if m.regexErr {
+		label, colorToken = "! REGEX!", "rose"
+	}
+	if key != "" {
+		label += " · " + key
+	}
+	return label, colorToken
+}
+
 // LiteralSpans are the spans of text that is there as it was typed, or that a regex finds. It is
 // for text of any kind, where a fuzzy subsequence would mark letters that nobody looked for.
 func (m FilterMatcher) LiteralSpans(text string) []Span {
-	if m.spec.MatchType == "regex" {
+	if m.spec.MatchType == "regex" || m.spec.MatchType == "facet" {
 		return m.Spans(text)
 	}
 	if m.query == "" || text == "" {
@@ -601,6 +698,8 @@ func (m FilterMatcher) MatchText(text string) (int, bool) {
 			return ScoreExactLabel, true
 		}
 		return 0, false
+	case "facet":
+		return m.facet.MatchText(text)
 	case "substring":
 		tl := strings.ToLower(text)
 		if tl == m.lower {
@@ -655,6 +754,9 @@ func (m FilterMatcher) MatchFields(primary, id, fullHaystack string) (int, bool)
 	if m.keepsAll() {
 		return 1, true
 	}
+	if m.spec.MatchType == "facet" {
+		return m.facet.MatchFields(primary, id, fullHaystack)
+	}
 	best := 0
 	matched := false
 	if sc, ok := m.MatchText(primary); ok {
@@ -702,6 +804,9 @@ func (m FilterMatcher) MatchRecord(rec Record, labelProp string) (int, bool) {
 	if m.spec.MatchType == "fuzzy" {
 		return MatchRecord(rec, labelProp, m.query)
 	}
+	if m.spec.MatchType == "facet" {
+		return m.facet.MatchRecord(rec, labelProp)
+	}
 	best := 0
 	matched := false
 	idTarget := strings.TrimPrefix(m.query, strings.ToLower(rec.Kind)+":")
@@ -743,6 +848,9 @@ func (m FilterMatcher) Spans(text string) []Span {
 			return nil
 		}
 		return regexSpans(m.re, text)
+	}
+	if m.spec.MatchType == "facet" {
+		return m.facet.Spans(text)
 	}
 	return MatchSpans(m.query, text, m.spec.MatchType)
 }

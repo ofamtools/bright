@@ -70,7 +70,7 @@ const (
 )
 
 // unfilteredKinds are nouns that pages get as they are stored, whatever the filters.
-var unfilteredKinds = []string{"release", "release_part", "queue", "queue_entry", "repo", "dictation", "query", "ignore_rule", "page"}
+var unfilteredKinds = []string{"release", "release_part", "queue", "queue_entry", "repo", "dictation", "query", "ignore_rule", "page", "provider_usage"}
 
 // listKeys are all lists that a window holds.
 func listKeys() []cache.CacheKey {
@@ -153,9 +153,27 @@ func (c *dataCache) list(key cache.CacheKey) []domain.Record {
 
 // expire has the lists of these nouns be made again when they are loaded next.
 func (c *dataCache) expire(kinds ...string) {
+	c.artifacts = nil
 	for _, kind := range kinds {
 		c.lists.Invalidate(cache.Scope(kind))
 	}
+}
+
+func (c *dataCache) cachedArtifacts(key string, showCodeFiles bool) ([]domain.Record, bool) {
+	if c.artifacts == nil || c.artifactsEpoch != c.epoch || c.artifactsCodeFiles != showCodeFiles {
+		return nil, false
+	}
+	recs, ok := c.artifacts[key]
+	return recs, ok
+}
+
+func (c *dataCache) setCachedArtifacts(key string, showCodeFiles bool, recs []domain.Record) {
+	if c.artifacts == nil || c.artifactsEpoch != c.epoch || c.artifactsCodeFiles != showCodeFiles {
+		c.artifacts = map[string][]domain.Record{}
+		c.artifactsEpoch = c.epoch
+		c.artifactsCodeFiles = showCodeFiles
+	}
+	c.artifacts[key] = recs
 }
 
 // load is the list that is there, or the one that read makes when the noun has expired.

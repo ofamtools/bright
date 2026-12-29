@@ -91,6 +91,9 @@ func (p *Page) Facts(page.Snapshot) page.Facts {
 		Badge: badge, Search: p.search.Facts(), Places: []string{f.at()},
 		Extra: map[string]string{"open": "true", "view": string(f.lens().view()), "form": string(f.form()), "changed": fmt.Sprint(f.dirty())},
 	}
+	if !f.inText() {
+		out.ModeFor = "*"
+	}
 	f.lens().facts(&out)
 	return out
 }
@@ -101,7 +104,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	if p.cur == nil {
 		return out
 	}
-	p.cur.settle(p.search.Text())
+	p.cur.settle(p.search.Matcher(s, "*"))
 	if p.cur != was && s != nil {
 		p.look(s)
 	}

@@ -59,7 +59,9 @@ func (r *Resolver) Reload(cat *catalog.Catalog, customRecords []domain.Record) {
 		}
 		if b.Priority <= 0 {
 			b.Priority = 10
-			if strings.HasPrefix(b.Mode, "minor.") {
+			if IsPageMinorMode(b.Mode) {
+				b.Priority = 50
+			} else if strings.HasPrefix(b.Mode, "minor.") {
 				b.Priority = 60
 			}
 		}
@@ -235,7 +237,7 @@ func (r *Resolver) HasCustomMatch(keyName string, facts domain.Facts) bool {
 	prefix := seq + " "
 	seenKey := map[string]struct{}{}
 	for i, b := range r.bindings {
-		if !modeMatches(b.Mode, facts) || !EvalWhen(b.When, facts) {
+		if !modeMatchesWithCustom(b.Mode, r.custom[i], facts) || !EvalWhen(b.When, facts) {
 			continue
 		}
 		if _, dup := seenKey[b.Key]; dup {
@@ -277,7 +279,7 @@ func (r *Resolver) activeLocked(facts domain.Facts) []Binding {
 	}
 	var hits []matched
 	for i, b := range r.bindings {
-		if !modeMatches(b.Mode, facts) {
+		if !modeMatchesWithCustom(b.Mode, r.custom[i], facts) {
 			continue
 		}
 		if !EvalWhen(b.When, facts) {
@@ -323,11 +325,27 @@ func (r *Resolver) activeLocked(facts domain.Facts) []Binding {
 }
 
 func modeMatches(mode string, facts domain.Facts) bool {
+	return modeMatchesWithCustom(mode, false, facts)
+}
+
+func modeMatchesWithCustom(mode string, custom bool, facts domain.Facts) bool {
 	if mode == "" || mode == "global" {
 		return true
 	}
 	if mode == facts.MajorMode {
 		return true
+	}
+	if pageID, ok := strings.CutPrefix(mode, "minor.page."); ok {
+		if facts.MajorMode != "normal" || facts.OverlayOpen {
+			return false
+		}
+		if facts.HasMinorMode(mode) {
+			return true
+		}
+		// Keep built-in migrated page bindings active when ui.page_minor_modes is opted out
+		// or when callers evaluate Facts{Page: ...} without populating MinorModes, unless
+		// the page's own mode record was explicitly disabled.
+		return !custom && facts.Page == pageID && facts.Extra["pageModeOff"] != mode
 	}
 	// Minor modes stack over normal mode, live-pane minor modes (when liveAttach) stack
 	// over terminal mode, and task minor modes stack inside the Tasks modal.

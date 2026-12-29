@@ -51,8 +51,11 @@ type Server struct {
 	git         *gitWatch
 	courier     *dispatch.Courier
 	tidy        *historyTidy
-	sources     *watch.Watcher // reads the pull requests
-	readGitHub  bool           // see AllowGitHub
+	usage       *usageRefresher
+	sources     *watch.Watcher    // reads the pull requests
+	readGitHub  bool              // see AllowGitHub
+	postHooks   bool              // see AllowPostUpdateHooks
+	postRun     *postUpdateRunner // runs post-update hooks & pipelines.json sync
 	queues      *queue.Keeper
 	listener    net.Listener
 	subs        map[chan pushEvent]struct{}
@@ -183,9 +186,10 @@ func (s *Server) Start(ctx context.Context) error {
 	}
 
 	watch, tidy := s.startGitWatch(), s.startHistoryTidy()
+	usage := s.startUsageRefresher()
 	s.mu.Lock()
 	s.listener = ln
-	s.git, s.tidy = watch, tidy
+	s.git, s.tidy, s.usage = watch, tidy, usage
 	s.sources = s.startSourceWatch()
 	s.mu.Unlock()
 
@@ -203,6 +207,11 @@ func (s *Server) Start(ctx context.Context) error {
 			s.webSrv = ws
 			s.mu.Unlock()
 		}
+	}
+	if pu := s.startPostUpdateHooks(ctx); pu != nil {
+		s.mu.Lock()
+		s.postRun = pu
+		s.mu.Unlock()
 	}
 
 	go func() {

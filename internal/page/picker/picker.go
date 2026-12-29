@@ -2,6 +2,7 @@
 package picker
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -94,6 +95,7 @@ type Page struct {
 	enterLabel          string
 	reload              func() []Item
 	pickerID, startMode string
+	targetKind          string
 	crud                crud.Options
 }
 
@@ -120,7 +122,8 @@ func Spec(ask Ask) page.Spec {
 				enterLabel:  ask.EnterLabel,
 				reload:      ask.Reload,
 				pickerID:    ask.PickerID, startMode: ask.StartMode,
-				crud: crud.For(ask.TargetKind, ask.AllowCreate, ask.AllowEdit, rowKeyNames(ask.RowKeys)),
+				targetKind: strings.TrimSpace(ask.TargetKind),
+				crud:       crud.For(ask.TargetKind, ask.AllowCreate, ask.AllowEdit, rowKeyNames(ask.RowKeys)),
 			}
 		},
 		Keys: keys(ask.RowKeys),
@@ -157,11 +160,13 @@ func (p *Page) PickerID() string                { return p.pickerID }
 func (p *Page) Items() []Item                   { return p.items }
 func (p *Page) Filtered(s page.Snapshot) []Item { return p.filtered(s) }
 
+func (p *Page) filterTargetKind() string { return cmp.Or(p.targetKind, "*") }
+
 func (p *Page) filterMode(s page.Snapshot) domain.FilterModeSpec {
 	if s == nil {
 		return domain.ResolveFilterMode(nil, "")
 	}
-	return s.FilterMode("*")
+	return s.FilterMode(p.filterTargetKind())
 }
 
 func (p *Page) filtered(s page.Snapshot) []Item {
@@ -212,7 +217,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	vt, vb := p.rows.ViewRange(len(items))
 	return page.Facts{
 		Editing:  p.insert,
-		ModeFor:  "*",
+		ModeFor:  p.filterTargetKind(),
 		Caret:    p.buf.Cursor(),
 		TextLen:  p.buf.Len(),
 		EditText: p.buf.String(),

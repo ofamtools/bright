@@ -298,10 +298,18 @@ func TestModalThreeModeFilteringFuzzySubstringRegex(t *testing.T) {
 		t.Fatalf("invalid regex must display REGEX! indicator")
 	}
 
-	// Press ctrl+m again -> wraps back to FUZZY
+	// Press ctrl+m -> switches to EXACT, then FACET, then wraps back to FUZZY
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+m"})
+	if a.search.activeModalFilterMode() != filterModeExact {
+		t.Fatalf("third ctrl+m must switch to exact, got %q", a.search.activeModalFilterMode())
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+m"})
+	if a.search.activeModalFilterMode() != filterModeFacet {
+		t.Fatalf("fourth ctrl+m must switch to facet, got %q", a.search.activeModalFilterMode())
+	}
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+m"})
 	if a.search.activeModalFilterMode() != filterModeFuzzy {
-		t.Fatalf("third ctrl+m must wrap back to fuzzy, got %q", a.search.activeModalFilterMode())
+		t.Fatalf("fifth ctrl+m must wrap back to fuzzy, got %q", a.search.activeModalFilterMode())
 	}
 	// Also test `m` in modal NORMAL mode cycles filter mode
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})

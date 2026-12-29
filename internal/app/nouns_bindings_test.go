@@ -25,7 +25,8 @@ func TestNounsPageSharedKeysAndSeveralHomes(t *testing.T) {
 	}
 	var shared domain.Record
 	for _, b := range bindings {
-		if !strings.HasPrefix(b.StringProp("action"), "task.") || !on(b) || b.StringProp("mode") != "normal" {
+		mode := b.StringProp("mode")
+		if !strings.HasPrefix(b.StringProp("action"), "task.") || !on(b) || (mode != "normal" && mode != "minor.page.tasks") {
 			continue
 		}
 		for _, other := range bindings {
@@ -37,8 +38,9 @@ func TestNounsPageSharedKeysAndSeveralHomes(t *testing.T) {
 	if shared.ID == "" {
 		t.Fatal("no task binding shares its key with another guard")
 	}
-	u.add("binding", "bind-same", map[string]any{"key": "f8", "mode": "normal", "when": shared.StringProp("when"), "action": "ui.help", "enabled": true})
-	u.add("binding", "bind-other", map[string]any{"key": "f9", "mode": "normal", "when": "page==feed", "action": "ui.help", "enabled": true})
+	sharedMode := shared.StringProp("mode")
+	u.add("binding", "bind-same", map[string]any{"key": "f8", "mode": sharedMode, "when": shared.StringProp("when"), "action": "ui.help", "enabled": true})
+	u.add("binding", "bind-other", map[string]any{"key": "f9", "mode": sharedMode, "when": "page==feed", "action": "ui.help", "enabled": true})
 	u.a.refreshCacheIfNeeded()
 
 	if err := u.a.runAction("ui.page.nouns", nil); err != nil {

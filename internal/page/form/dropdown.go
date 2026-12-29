@@ -580,10 +580,10 @@ func (d *Dropdown) Draw(c page.Canvas, s page.Snapshot) {
 	}
 	sc.DrawTruncated(x, y, iw, title, pal.Accent, pal.Surface, vt.AttrBold)
 	y = notice.Draw(sc, x, y+1, iw, d.notice, d.noticeTone, pal)
-	picker.DrawFilterBar(sc, x, y, iw, "FILTER", d.insertMode, d.buf, d.filterMode(s), pal)
+	items := d.filtered(s)
+	picker.DrawFilterBarRich(sc, x, y, iw, "FILTER", d.insertMode, d.buf, d.filterMode(s), len(items), len(d.items), s == nil || s.Flag(domain.UnifiedFilterModesSetting, true), picker.FilterModeKey(s, d.insertMode), pal)
 	y += 2
 
-	items := d.filtered(s)
 	footerY := box.Y + box.H - 2
 	previewH := 0
 	if box.H >= 15 && len(items) > 0 {

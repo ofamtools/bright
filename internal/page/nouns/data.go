@@ -315,6 +315,9 @@ func (d snapshotData) pagesFor(row nounRow) []pageBadge {
 
 func isOwnMode(mode, kind, ownMode string) bool {
 	m, pre := strings.ToLower(strings.TrimSpace(mode)), "minor."+kind
+	if kind == "page" && strings.HasPrefix(m, "minor.page.") {
+		return false
+	}
 	return (ownMode != "" && m == strings.ToLower(ownMode)) || m == pre || strings.HasPrefix(m, pre+".")
 }
 

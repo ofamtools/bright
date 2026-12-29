@@ -42,14 +42,16 @@ bright queue add --title "What is new, in one short line" --text "What the owner
 
 ### Who tests what, and when
 
-Owner's rule (2026-12-25 / 2026-12-27): **when Bright is running, agents and orchestrators do NOT run test suites or releases — hand off to Bright as soon as code is done (`bright queue add --handoff FILE`), and let Bright handle final code review, combined testing, and releasing.** Agents only step back in if Bright sends the branch back with an issue. (Reviewing diffs is fine; running test suites is not.) `~/bin/heavy` lets only a few checks run at a time, so redundant per-branch runs jam every other agent.
+Owner's rules (2026-12-25 / 2026-12-27 / **2026-12-29**):
+- **Targeted tests only locally — GitHub Actions runs the full gate (2026-12-29).** Never run the full `go test ./...` or `gate.sh`/`app-tests.sh` suite on the local laptop. Local release verification (`scripts/release/test.sh`) runs `gofmt`, `go build ./...`, `go vet`, and `go test` **only on packages touched by the diff plus `./internal/archtest`**. Full test gates run on GitHub Actions after push — if GitHub CI fails after release, fix forward in a follow-up commit.
+- **When Bright is running, agents and orchestrators do NOT run test suites or releases** — hand off to Bright as soon as code is done (`bright queue add --handoff FILE`), and let Bright handle final code review, targeted release testing, and releasing. Agents only run a targeted test if Bright sends the branch back with a specific failure. (Reviewing diffs is fine; running test suites is not.)
 
 | | While building | When code is done | Full test |
 |---|---|---|---|
-| **Agent that builds or repairs** | compile/vet only (no test suites) | `gofmt`, read own diff, commit, and hand off to Bright (`bright queue add`) | never |
-| **Agent that reviews** | nothing | reads the diff (no test suites) | never |
-| **Orchestrator** | nothing | reviews diffs if helpful, merges wave branches if batching, and hands off to Bright (`bright queue add`) — **no testing, no releasing** | never (Bright runs it) |
-| **Bright** | nothing | runs final review, tests all ready branches **once per release**, and releases/installs | once per release |
+| **Agent that builds or repairs** | compile/vet only (no test suites) | `gofmt`, read own diff, commit, and hand off to Bright (`bright queue add`) | never locally |
+| **Agent that reviews** | nothing | reads the diff (no test suites) | never locally |
+| **Orchestrator** | nothing | reviews diffs if helpful, merges wave branches if batching, and hands off to Bright (`bright queue add`) — **no testing, no releasing** | never locally |
+| **Bright** | nothing | runs final review, **targeted tests only** (changed packages + `archtest`), and releases/installs | GitHub Actions after push |
 
 - While building: `go build` and `go vet` of the packages you edit — **no test suites while coding**.
 - When code is done: `gofmt` touched Go files, read your diff once with fresh eyes, commit, and immediately hand off to Bright via `bright queue add --handoff FILE`. Only run a targeted test if Bright hands the branch back with a specific failure.
@@ -96,6 +98,7 @@ $R/check-program.sh $TAG && bright file replace --path ~/bin/bright --with ~/.ca
 - **List star gutter:** Every list surface reserves the fixed 2-cell left star gutter (`drawStarGutter`: `"★ "` vs `"  "`) so starred and unstarred rows stay column-aligned.
 - **Task `title` vs `body`:** Long/multi-line task text lives in `body` while `title` holds the ellipsized single-line label; unfocused/compact slots render `title`, focused/detail views and agent prompts use `TaskBody()`.
 - **Never change existing keybindings without approval:** Do not change, override, or repurpose any existing keybinding (in `internal/catalog/bindings.go`, `internal/catalog/builtins.go`, `internal/page/*` `Keys`, or seeded `binding` records) without explicit owner discussion and approval first.
+- **Motion keys never switch major mode:** Motion keys (`h`, `j`, `k`, `l`, `left`, `right`, `up`, `down`, `g g`, `G`, `ctrl+d`, `ctrl+u`, `pgup`, `pgdn`, `{`, `}`) in `normal` or any `minor.*` mode must NEVER bind to an action that switches major mode (e.g., `normal` -> `terminal` or `normal` -> `insert`). Enforced by `TestMotionKeysNeverSwitchMajorMode`.
 - **Keep insert mode & task-tree inline editing untouched by default:** Normal-mode features must stay strictly scoped to normal mode. Never modify insert-mode behavior or Tasks outliner inline editing (`enter`, `o`/`O`, `tab`/`backtab`, `esc`, `backspace`) unless the owner explicitly asks for an insert-mode change.
 
 ## Constitutional Laws & Single-System Model

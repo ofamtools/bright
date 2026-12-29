@@ -306,8 +306,15 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 		}
 		entries := a.overlayActionItems(facts)
 		cur := clampIdx(a.ui.overlayIndex(), len(entries))
+		totalActions := len(a.catalog.All())
+		if isActions && strings.TrimSpace(a.ui.overlayBuffer().String()) == "" {
+			totalActions = len(entries)
+		} else if isActions {
+			totalActions = -1
+		}
 		frame.drawTitle(title, 14)
-		a.chrome.drawModalFilterBar(x, frame.cursorY(), iw, "INSERT", a.ui.isOverlayInsert(), a.ui.overlayBuffer(), pal)
+		snap := newPageSnapshot(a)
+		a.chrome.drawModalFilterBar(x, frame.cursorY(), iw, "INSERT", a.ui.isOverlayInsert(), a.ui.overlayBuffer(), len(entries), totalActions, picker.FilterModeKey(snap, a.ui.isOverlayInsert()), pal)
 		if len(entries) > 0 && a.ui.settingBool("ui.command_target", true) {
 			a.drawCommandTarget(x, frame.cursorY()+1, iw, entries[cur].spec, pal)
 		}
@@ -357,7 +364,6 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			}
 			frame.drawPreview(previewH, head, plines)
 		}
-		snap := newPageSnapshot(a)
 		if a.ui.isOverlayInsert() {
 			frame.drawFooter(picker.StartLabel(startMode, true) + page.FormatKeyHint(snap, " · ",
 				page.KeyHint{Key: "↑↓/ctrl+n/p", Label: "move"},

@@ -454,6 +454,8 @@ func resolveScopePageID(name string) (pageID, bool) {
 		return pageBranches, true
 	case pageReleases:
 		return pageReleases, true
+	case pageReleaseTiming:
+		return pageReleaseTiming, true
 	case pageFiles:
 		return pageFiles, true
 	case pageEditor:

@@ -1,6 +1,8 @@
 package app
 
 import (
+	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -23,6 +25,7 @@ const (
 	filterModeSubstring filterMode = "substring"
 	filterModeRegex     filterMode = "regex"
 	filterModeExact     filterMode = "exact"
+	filterModeFacet     filterMode = "facet"
 )
 
 // filterChoice is the mode chosen with the filter-mode key. Changing the setting later wins over it.
@@ -56,12 +59,14 @@ func parseFilterMode(raw string) filterMode {
 	switch strings.ToLower(s) {
 	case "", "fuzzy":
 		return filterModeFuzzy
-	case "substring", "substr":
+	case "substring", "substr", "contains":
 		return filterModeSubstring
 	case "regex", "regexp":
 		return filterModeRegex
 	case "exact":
 		return filterModeExact
+	case "facet", "structured", "query":
+		return filterModeFacet
 	default:
 		return filterMode(s)
 	}
@@ -153,10 +158,28 @@ func (a *App) filterKind() (kind string, on bool) {
 	return f.ModeFor, a.ui.isSearchEditing() || !a.ui.typing() && a.searchBox().Text != ""
 }
 
+func (u *uiState) unifiedFilterModesEnabled() bool {
+	return u.settingBool(domain.UnifiedFilterModesSetting, true)
+}
+
+func (q *searching) applicableFilterModes(targetKind string) []domain.FilterModeSpec {
+	modes := q.lib.applicableFilterModes(targetKind)
+	if q.ui.unifiedFilterModesEnabled() {
+		return modes
+	}
+	legacy := slices.DeleteFunc(slices.Clone(modes), func(m domain.FilterModeSpec) bool {
+		return m.ID == "exact" || m.ID == "facet"
+	})
+	if len(legacy) == 0 {
+		return modes
+	}
+	return legacy
+}
+
 // filterModeFor is the mode in effect for a kind. A mode that is only for another kind, such as
 // the key of a binding, gives way to the first one that fits.
 func (q *searching) filterModeFor(kind string) domain.FilterModeSpec {
-	mode := domain.ResolveFilterMode(q.lib.applicableFilterModes(kind), string(q.activeModalFilterMode()))
+	mode := domain.ResolveFilterMode(q.applicableFilterModes(kind), string(q.activeModalFilterMode()))
 	if q.keepsRows() {
 		return mode.KeepingRows()
 	}
@@ -194,40 +217,160 @@ func (a *App) filterChanged() {
 
 func (a *App) cycleModalFilterMode() filterMode {
 	kind, _ := a.filterKind()
-	next := domain.CycleFilterMode(a.lib.applicableFilterModes(kind), string(a.search.activeModalFilterMode()))
+	return a.cycleFilterModeOf(kind)
+}
+
+func (a *App) cycleFilterModeOf(kind string) filterMode {
+	next := domain.CycleFilterMode(a.search.applicableFilterModes(kind), string(a.search.activeModalFilterMode()))
 	return a.setModalFilterMode(filterMode(next.ID))
 }
 
 // filterModeMessage names the mode that filters here now.
 func (a *App) filterModeMessage() string {
 	kind, _ := a.filterKind()
+	return a.filterModeMessageOf(kind)
+}
+
+func (a *App) filterModeMessageOf(kind string) string {
 	return "Filter mode -> " + strings.ToLower(a.search.filterModeFor(kind).Name)
 }
 
-func (c *chrome) drawModalFilterBar(x, y, iw int, insertTag string, insert bool, buf *textedit.Buffer, pal render.Palette) {
-	picker.DrawFilterBar(c.screen, x, y, iw, insertTag, insert, buf, c.search.filterModeFor("*"), pal)
+func (c *chrome) drawModalFilterBar(x, y, iw int, insertTag string, insert bool, buf *textedit.Buffer, matched, total int, modeKey string, pal render.Palette) {
+	picker.DrawFilterBarRich(c.screen, x, y, iw, insertTag, insert, buf, c.search.filterModeFor("*"), matched, total, c.ui.unifiedFilterModesEnabled(), modeKey, pal)
 }
 
-// drawSearchLine is the bottom line while a search is typed: the text, the mode that filters and
-// the keys. The mode stays in view beside a long text.
+func (a *App) filterMatchCounts(kind, query string) (matched, total int, ok bool) {
+	t := a.motionTarget(a.baseFacts())
+	if !motionTargetHasCursor(t) {
+		return 0, 0, false
+	}
+	if a.search.keepsRows() {
+		total = t.size
+		if strings.TrimSpace(query) == "" {
+			return total, total, total > 0
+		}
+		matcher := domain.CompileFilterMode(a.search.filterModeFor(kind).Narrowing(), query)
+		if rows, known := a.matchingRows(matcher); known {
+			return len(rows), total, true
+		}
+		return total, total, total > 0
+	}
+	matched = t.size
+	total = -1
+	if kind != "" && kind != "*" {
+		if c := a.ui.countRecords(kind); c >= matched && c > 0 {
+			total = c
+		}
+	} else if a.ui.currentPage() == pageTasks {
+		if c := len(a.ui.cachedTasks()); c >= matched && c > 0 {
+			total = c
+		}
+	}
+	return matched, total, true
+}
+
+func formatFilterCount(matched, total int) string {
+	if total >= matched && total > 0 {
+		return fmt.Sprintf("%d / %d", matched, total)
+	}
+	return fmt.Sprintf("%d", matched)
+}
+
+// drawActiveFilterBar draws a clickable filter-mode pill, active facet chips, and live match count
+// in the bottom bar when a page filter is applied in normal mode.
+func (a *App) drawActiveFilterBar(x, y, sw int, pal render.Palette) int {
+	if !a.ui.unifiedFilterModesEnabled() || a.ui.hasOverlay() {
+		return x
+	}
+	kind, on := a.filterKind()
+	if !on {
+		return x
+	}
+	query := strings.TrimSpace(a.searchBox().Text)
+	if query == "" {
+		return x
+	}
+	limit := max(x, sw-36)
+	matcher := domain.CompileFilterMode(a.search.filterModeFor(kind), query)
+	badge, color := matcher.PillBadge(page.FilterModeKey(newPageSnapshot(a), "normal"))
+	if x+runewidth.StringWidth(badge)+3 <= limit {
+		x = a.screen.DrawBadgeHit(x, y, limit, badge, pal.Bg, pal.SemanticColor(color), true, render.HitZone{
+			Scope: "shell", Kind: "filter_mode", ID: "cycle",
+		}) + 1
+	}
+	if matched, total, ok := a.filterMatchCounts(kind, query); ok {
+		cntLbl := formatFilterCount(matched, total)
+		if x+runewidth.StringWidth(cntLbl)+3 <= limit {
+			cntFG := pal.TextDim
+			if matched == 0 && total > 0 {
+				cntFG = pal.Rose
+			}
+			x = a.screen.DrawBadge(x, y, limit, cntLbl, cntFG, pal.SurfaceHi, false) + 1
+		}
+	}
+	for _, pill := range matcher.FacetPills() {
+		if x+runewidth.StringWidth(pill.Label)+3 > limit {
+			break
+		}
+		x = a.screen.DrawBadge(x, y, limit, pill.Label, pal.Bg, pal.SemanticColor(pill.Color), true) + 1
+	}
+	return x + 1
+}
+
+// drawSearchLine is the bottom line while a search is typed: the text, the clickable mode pill,
+// active facet chips, live match count, and keys. The mode stays in view beside a long text.
 func (a *App) drawSearchLine(y, w int, pal render.Palette) {
 	box, keys := a.searchBox(), "(enter apply · esc clear · Readline)"
-	badge, color, badgeW := "", "", 0
+	unified := a.ui.unifiedFilterModesEnabled()
+	badge, color, countLbl := "", "", ""
+	var pills []domain.FacetPill
+	extraW := 0
 	if kind, on := a.filterKind(); on {
-		badge, color = domain.CompileFilterMode(a.search.filterModeFor(kind), box.Text).Badge()
-		badgeW = runewidth.StringWidth(badge) + 3
-		keys = "(" + page.FormatKeyHint(newPageSnapshot(a), " · ",
-			page.KeyHint{Key: "enter", Label: "apply"},
-			page.KeyHint{Key: "esc", Label: "clear"},
-			page.KeyHint{Action: "ui.filter_mode.cycle", Mode: "insert", Label: "mode"},
-			page.KeyHint{Action: "ui.search_style.toggle", Mode: "insert", Label: "search or filter"},
-			page.KeyHint{Label: "Readline"},
-		) + ")"
+		snap := newPageSnapshot(a)
+		matcher := domain.CompileFilterMode(a.search.filterModeFor(kind), box.Text)
+		if unified {
+			badge, color = matcher.PillBadge(page.FilterModeKey(snap, "insert"))
+			pills = matcher.FacetPills()
+			if matched, total, ok := a.filterMatchCounts(kind, box.Text); ok {
+				countLbl = formatFilterCount(matched, total)
+				extraW += runewidth.StringWidth(countLbl) + 3
+			}
+			for _, p := range pills {
+				extraW += runewidth.StringWidth(p.Label) + 3
+			}
+			keys = "(" + page.FormatKeyHint(snap, " · ",
+				page.KeyHint{Key: "enter", Label: "apply"},
+				page.KeyHint{Key: "esc", Label: "clear"},
+				page.KeyHint{Action: "ui.filter_mode.cycle", Mode: "insert", Label: "mode", Compact: true},
+				page.KeyHint{Action: "ui.search_style.toggle", Mode: "insert", Label: "style"},
+			) + ")"
+		} else {
+			badge, color = matcher.Badge()
+			keys = "(" + page.FormatKeyHint(snap, " · ",
+				page.KeyHint{Key: "enter", Label: "apply"},
+				page.KeyHint{Key: "esc", Label: "clear"},
+				page.KeyHint{Action: "ui.filter_mode.cycle", Mode: "insert", Label: "mode"},
+				page.KeyHint{Action: "ui.search_style.toggle", Mode: "insert", Label: "search or filter"},
+				page.KeyHint{Label: "Readline"},
+			) + ")"
+		}
+		extraW += runewidth.StringWidth(badge) + 3
 	}
-	text, caret := windowLine(box.Text, box.Caret, max(2, w-5-badgeW))
+	text, caret := windowLine(box.Text, box.Caret, max(8, w-5-min(extraW, w/2)))
 	x := a.screen.DrawText(1, y, w-2, "/ "+text+"  ", pal.Amber, pal.Surface, vt.AttrBold)
 	if badge != "" {
-		x = a.screen.DrawBadge(x, y, w-1, badge, pal.Bg, pal.SemanticColor(color), true) + 1
+		x = a.screen.DrawBadgeHit(x, y, w-1, badge, pal.Bg, pal.SemanticColor(color), true, render.HitZone{
+			Scope: "shell", Kind: "filter_mode", ID: "cycle",
+		}) + 1
+	}
+	for _, pill := range pills {
+		if x+runewidth.StringWidth(pill.Label)+3 >= w-1 {
+			break
+		}
+		x = a.screen.DrawBadge(x, y, w-1, pill.Label, pal.Bg, pal.SemanticColor(pill.Color), true) + 1
+	}
+	if countLbl != "" && x+runewidth.StringWidth(countLbl)+3 < w-1 {
+		x = a.screen.DrawBadge(x, y, w-1, countLbl, pal.TextDim, pal.SurfaceHi, false) + 1
 	}
 	a.screen.DrawTruncated(x, y, max(0, w-1-x), keys, pal.Amber, pal.Surface, vt.AttrBold)
 	a.screen.SetCursor(3+caret, y, true)

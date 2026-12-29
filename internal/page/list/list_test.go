@@ -521,11 +521,16 @@ func TestScrollPastEndFixedAndVariableHeights(t *testing.T) {
 	var l List
 	l.SetScrolloff(3)
 	l.SetScrollPastEnd(true)
-	for cur, wantTop := range map[int]int{26: 20, 27: 21, 28: 22, 29: 23} {
-		l.Select(cur, 30)
+	for _, tc := range []struct{ cur, wantTop int }{
+		{26, 20},
+		{27, 21},
+		{28, 22},
+		{29, 23},
+	} {
+		l.Select(tc.cur, 30)
 		l.Settle(30, 10)
-		if l.Top() != wantTop {
-			t.Fatalf("cur=%d: top=%d, want %d", cur, l.Top(), wantTop)
+		if l.Top() != tc.wantTop {
+			t.Fatalf("cur=%d: top=%d, want %d", tc.cur, l.Top(), tc.wantTop)
 		}
 	}
 	// Pushing top past 23 (e.g., wheel scroll) is kept up to maxTop=26 and clamped there.

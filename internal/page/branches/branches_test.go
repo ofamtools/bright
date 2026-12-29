@@ -413,3 +413,18 @@ func TestAJumpCountsOnceAndWinsOverTheKeptPlace(t *testing.T) {
 		t.Fatalf("the kept place won over the jump: on %q, want b2", got)
 	}
 }
+
+// In the search style a matcher lets every row through, but the jump still has to find the text.
+func TestFindJumpsToTheMatchInBothSearchStyles(t *testing.T) {
+	substring := domain.ResolveFilterMode(nil, "substring")
+	for _, mode := range []domain.FilterModeSpec{substring, substring.KeepingRows()} {
+		w := walker(t, false, 100)
+		w.StartFind()
+		if !w.FindWithMatcher(domain.CompileFilterMode(mode, "work m40")) || hash(w) != "m40" {
+			t.Errorf("%s went to %s, want m40", mode.ID, hash(w))
+		}
+		if w.FindWithMatcher(domain.CompileFilterMode(mode, "no such text")) {
+			t.Errorf("%s found a text that is nowhere", mode.ID)
+		}
+	}
+}

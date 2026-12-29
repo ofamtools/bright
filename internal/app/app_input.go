@@ -330,7 +330,7 @@ func (a *App) tryFocusedDotMinorKey(keyName string) bool {
 	facts.Extra = a.ui.withPlace(maps.Clone(facts.Extra), dotRec, nil)
 	facts.MinorModes = a.ui.minorModesForFacts(facts)
 	for _, b := range a.keymap.ActiveBindings(facts) {
-		if !strings.HasPrefix(b.Mode, "minor.") || b.Mode == "minor.pane.live" {
+		if !strings.HasPrefix(b.Mode, "minor.") || b.Mode == "minor.pane.live" || keymap.IsPageMinorMode(b.Mode) {
 			continue
 		}
 		if b.Key == keyName {

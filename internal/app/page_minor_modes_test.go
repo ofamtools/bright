@@ -1,0 +1,285 @@
+package app
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"testing"
+
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/page/sandbox/audit"
+	"ofam.dev/mabuchii/internal/page/sandbox/basekeys"
+	"ofam.dev/mabuchii/internal/store"
+)
+
+func TestPageMinorModesActivatePerPageWithoutLeaking(t *testing.T) {
+	a, _, _ := newFeedTestRig(t)
+
+	canonical := []pageID{
+		pageFocus, pageByPane, pageFeed, pageTasks, pageChecklists,
+		pagePipelines, pageLanes, pageQueues, pageReleases, pageQuestions,
+		pageAgents, pageFiles, pageConfig, pageSandbox, pageBranches,
+		pageFlatBranches, pageToday, pagePulls, pageTopics, pageWhatsNew,
+		pagePrompts, pageData, pageNouns, pageSystem, pageHelpers,
+		pageMyQuestions, pageNoise, pageActivity, pageReplay, pageSchedules,
+		pageCoordination, pageAudio, pageProject, pageShow, pagePrototypes,
+	}
+	for _, pg := range canonical {
+		a.ui.page = pg
+		a.refreshCacheIfNeeded()
+		f := a.currentFacts()
+		want := "minor.page." + string(pg)
+		if !f.HasMinorMode(want) {
+			t.Errorf("page %s: expected active minor mode %q, got %v", pg, want, f.MinorModes)
+		}
+		for _, mm := range f.MinorModes {
+			if keymap.IsPageMinorMode(mm) && mm != want {
+				t.Errorf("page %s: leaked foreign page minor mode %q (got %v)", pg, mm, f.MinorModes)
+			}
+		}
+	}
+}
+
+func TestMigratedPageBindingsWorkAndStayOutOfBaseKeymap(t *testing.T) {
+	a, st, _ := newFeedTestRig(t)
+	ctx := context.Background()
+
+	// 1. Migrated page-scoped bindings must NOT appear in Base Bindings (0 Minor).
+	recs, err := st.List(ctx, domain.Query{Kind: "binding"})
+	if err != nil {
+		t.Fatalf("list bindings: %v", err)
+	}
+	var allAudit []audit.Binding
+	for _, rec := range recs {
+		allAudit = append(allAudit, audit.Binding{
+			ID: rec.ID, Key: rec.StringProp("key"), Mode: rec.StringProp("mode"),
+			Action: rec.StringProp("action"), When: rec.StringProp("when"),
+			Enabled: rec.BoolProp("enabled"), Builtin: rec.BoolProp("builtin"),
+			Priority: rec.IntProp("priority"),
+		})
+	}
+	base := basekeys.BaseBindings(allAudit)
+	for _, migratedID := range []string{
+		"bind.prototype.model_prev",
+		"bind.feed.empty.pick_task",
+		"bind.tasks.hub_overview",
+		"bind.tasks.list_open",
+		"spec.task.hub_compose",
+		"spec.task.hub_cycle_today_view",
+		"spec.feed.expand_all",
+		"spec.pane.switch_workspace",
+		"spec.ui.branches.copy_command",
+		"spec.view.use",
+		"spec.record.toggle_off_limits",
+	} {
+		if slices.ContainsFunc(base, func(b audit.Binding) bool { return b.ID == migratedID }) {
+			t.Errorf("migrated binding %q must be absent from Base Bindings (0 minor)", migratedID)
+		}
+	}
+
+	// 2. Migrated bindings resolve identically on their page and do NOT fire on other pages.
+	a.ui.page = pageTasks
+	a.refreshCacheIfNeeded()
+	if m := a.keymap.Feed("m", a.currentFacts()); !m.Matched || m.Binding.Action != "task.hub_compose" || m.Binding.Mode != "minor.page.tasks" {
+		t.Fatalf("m on tasks = %+v, want task.hub_compose in minor.page.tasks", m)
+	}
+	if m := a.keymap.Feed("alt+y", a.currentFacts()); !m.Matched || m.Binding.Action != "task.hub_cycle_today_view" {
+		t.Fatalf("alt+y on tasks = %+v, want task.hub_cycle_today_view", m)
+	}
+
+	a.ui.page = pageFeed
+	a.refreshCacheIfNeeded()
+	if m := a.keymap.Feed("E", a.currentFacts()); !m.Matched || m.Binding.Action != "feed.expand_all" || m.Binding.Mode != "minor.page.feed" {
+		t.Fatalf("E on feed = %+v, want feed.expand_all in minor.page.feed", m)
+	}
+	if m := a.keymap.Feed("alt+y", a.currentFacts()); m.Matched && m.Binding.Action == "task.hub_cycle_today_view" {
+		t.Fatalf("alt+y from minor.page.tasks leaked onto feed: %+v", m)
+	}
+
+	// 3. Existing-DB migration: legacy builtin `mode: "normal"` moves to `minor.page.*`.
+	if _, err := st.Patch(ctx, domain.Ref{Kind: "binding", ID: "spec.task.hub_compose"}, map[string]any{"mode": "normal", "priority": 10}); err != nil {
+		t.Fatalf("patch legacy binding: %v", err)
+	}
+	if err := store.SeedDefaults(ctx, st); err != nil {
+		t.Fatalf("SeedDefaults migration: %v", err)
+	}
+	got, err := st.Get(ctx, domain.Ref{Kind: "binding", ID: "spec.task.hub_compose"})
+	if err != nil || got.StringProp("mode") != "minor.page.tasks" {
+		t.Fatalf("legacy builtin binding did not migrate to minor.page.tasks: mode=%q err=%v", got.StringProp("mode"), err)
+	}
+}
+
+func TestPageMinorModeOverridesAndDisablesHostedPageKeys(t *testing.T) {
+	ctx := context.Background()
+	a, st, _ := newFeedTestRig(t)
+
+	// By pane is a KeysFirst: true hosted page with hardcoded `o` ("topics") and `f` ("mine").
+	a.ui.page = pageByPane
+	a.reloadCache()
+	if !a.hosted.keysFirst(pageByPane) {
+		t.Fatalf("expected pageByPane to be KeysFirst: true")
+	}
+
+	// 1. Enabled store override in minor.page.by_pane takes precedence over Spec().Keys (`o` -> ui.help.open).
+	if _, err := st.Upsert(ctx, "binding", "sandbox.minor.page.by_pane.o", map[string]any{
+		"key": "o", "mode": "minor.page.by_pane", "action": "ui.help.open",
+		"label": "custom help", "enabled": true, "builtin": false, "priority": 100,
+	}); err != nil {
+		t.Fatalf("upsert override: %v", err)
+	}
+	a.reloadCache()
+
+	a.HandleKeyForTest(keymap.Key{Name: "o", Rune: 'o'})
+	if a.ui.currentOverlay() != overlayHelp {
+		t.Fatalf("expected minor.page.by_pane override on `o` to open Help over KeysFirst Spec().Keys, overlay=%q", a.ui.currentOverlay())
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+
+	// 2. Disabled store binding in minor.page.by_pane (`enabled: false`) suppresses Spec().Keys (`f`).
+	beforeFacts, _ := a.hostedFacts()
+	if _, err := st.Upsert(ctx, "binding", "sandbox.minor.page.by_pane.f", map[string]any{
+		"key": "f", "mode": "minor.page.by_pane", "action": "page.mine",
+		"label": "disabled mine", "enabled": false, "builtin": false, "priority": 100,
+	}); err != nil {
+		t.Fatalf("upsert disable: %v", err)
+	}
+	a.reloadCache()
+	if got := a.pageMinorOverride(pageByPane, "f", a.baseFacts); got != pageMinorDisabled {
+		t.Fatalf("pageMinorOverride(by_pane, f) = %v, want pageMinorDisabled", got)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "f", Rune: 'f'})
+	afterFacts, _ := a.hostedFacts()
+	if afterFacts.Extra["mine"] != beforeFacts.Extra["mine"] {
+		t.Fatalf("disabled minor.page.by_pane key `f` still fired Spec().Keys: before=%v after=%v", beforeFacts.Extra, afterFacts.Extra)
+	}
+	// Disabled Spec().Keys entry must also be omitted from `?` Help THIS PAGE.
+	for _, b := range a.activePageHelpBindings(a.currentFacts()) {
+		if b.Key == "f" {
+			t.Errorf("disabled page key `f` should not appear in activePageHelpBindings")
+		}
+	}
+}
+
+// With `?` Help or `;` Actions open, the page's own minor mode is off in the facts. Both must
+// still name the keys of the page below, custom ones and guarded ones included.
+func TestCustomPageMinorBindingsShowInHelpAndActions(t *testing.T) {
+	ctx := context.Background()
+	a, st, _ := newFeedTestRig(t)
+	a.ui.page = pageByPane
+	for key, props := range map[string]map[string]any{
+		"o":      {"action": "ui.help.open"}, // overrides a key of Spec().Keys
+		"f":      {"action": "record.edit", "when": "!overlayOpen && majorMode==normal"},
+		"ctrl+9": {"action": "feed.expand_all"}, // the page has no such key
+	} {
+		props["key"], props["mode"], props["label"] = key, "minor.page.by_pane", "custom "+key
+		props["enabled"], props["builtin"], props["priority"] = true, false, 100
+		if _, err := st.Upsert(ctx, "binding", "sandbox.minor.page.by_pane."+key, props); err != nil {
+			t.Fatalf("upsert %s: %v", key, err)
+		}
+	}
+	a.reloadCache()
+
+	a.HandleKeyForTest(keymap.Key{Name: "?", Rune: '?'})
+	facts := a.currentFacts()
+	if a.ui.currentOverlay() != overlayHelp || !facts.OverlayOpen {
+		t.Fatalf("Help is not open: overlay=%q", a.ui.currentOverlay())
+	}
+	want := map[string]string{"o": "ui.help.open", "f": "record.edit", "ctrl+9": "feed.expand_all"}
+	got := map[string][]string{}
+	for _, e := range a.helpEntries(facts) {
+		if e.scope == keymap.ScopePage && want[e.binding.Key] != "" {
+			got[e.binding.Key] = append(got[e.binding.Key], e.binding.Action)
+		}
+	}
+	for key, action := range want {
+		if !slices.Equal(got[key], []string{action}) {
+			t.Errorf("THIS PAGE of Help has %v on %q, want only %s", got[key], key, action)
+		}
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+
+	a.HandleKeyForTest(keymap.Key{Name: ";", Rune: ';'})
+	facts = a.currentFacts()
+	if a.ui.currentOverlay() != overlayActions || !facts.OverlayOpen {
+		t.Fatalf("Actions is not open: overlay=%q", a.ui.currentOverlay())
+	}
+	if key := a.liveActionKeys(facts)["feed.expand_all"]; key != "ctrl+9" {
+		t.Errorf("Actions names %q for feed.expand_all, want the page's custom ctrl+9", key)
+	}
+}
+
+func TestPageMinorModesOptOutSetting(t *testing.T) {
+	ctx := context.Background()
+	a, st, _ := newFeedTestRig(t)
+
+	// Opt-out: ui.page_minor_modes=false hides minor.page.* from MinorModes while
+	// keeping built-in migrated page bindings working.
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: store.PageMinorModesSetting}, "value", false); err != nil {
+		t.Fatalf("disable ui.page_minor_modes: %v", err)
+	}
+	a.reloadCache()
+	a.ui.page = pageTasks
+	a.refreshCacheIfNeeded()
+
+	f := a.currentFacts()
+	if f.HasMinorMode("minor.page.tasks") {
+		t.Fatalf("with ui.page_minor_modes=false, MinorModes must not contain minor.page.tasks: %v", f.MinorModes)
+	}
+	if m := a.keymap.Feed("m", f); !m.Matched || m.Binding.Action != "task.hub_compose" {
+		t.Fatalf("built-in migrated page binding `m` must still work when ui.page_minor_modes=false, got %+v", m)
+	}
+
+	// Re-enable setting, then explicitly disable mode:minor.page.tasks -> turns off minor.page.tasks cleanly.
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: store.PageMinorModesSetting}, "value", true); err != nil {
+		t.Fatalf("re-enable ui.page_minor_modes: %v", err)
+	}
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "mode", ID: "minor.page.tasks"}, "enabled", false); err != nil {
+		t.Fatalf("disable mode minor.page.tasks: %v", err)
+	}
+	a.reloadCache()
+	f = a.currentFacts()
+	if f.HasMinorMode("minor.page.tasks") {
+		t.Fatalf("disabled mode:minor.page.tasks must not appear in MinorModes: %v", f.MinorModes)
+	}
+	if m := a.keymap.Feed("m", f); m.Matched && m.Binding.Action == "task.hub_compose" {
+		t.Fatalf("disabled mode:minor.page.tasks must not fire task.hub_compose: %+v", m)
+	}
+}
+
+func TestMotionKeysInPageMinorModesAndPageHostNeverSwitchMajorMode(t *testing.T) {
+	ctx := context.Background()
+	a, st, m := newFeedTestRig(t)
+	p := m.add("pane-motion", "Motion Worker", "", "running")
+	_, _ = st.Create(ctx, "pane", p.ID, map[string]any{"title": p.Title, "harness": "claude", "runStatus": "running"})
+	_, _ = st.Create(ctx, "task", "tk-motion", map[string]any{"title": "Motion Task", "status": "todo"})
+	a.reloadCache()
+
+	motionKeys := []string{"h", "j", "k", "l", "left", "right", "up", "down", "G", "ctrl+d", "ctrl+u", "pgup", "pgdn", "{", "}"}
+	for _, pg := range []pageID{pageByPane, pageTasks, pageFeed, pageAgents, pageBranches, pageFocus} {
+		a.ui.page = pg
+		a.ui.detachTerminal()
+		a.refreshCacheIfNeeded()
+		for _, kName := range motionKeys {
+			a.HandleKeyForTest(keymap.Key{Name: kName})
+			if mode := a.inputMode(); mode != "normal" {
+				t.Errorf("page %s: motion key %q switched major mode from normal to %q", pg, kName, mode)
+				a.ui.detachTerminal()
+				a.ui.setInsert(false)
+			}
+		}
+	}
+
+	// Verify no minor.page.* catalog binding maps a motion key to an attach/edit/insert/terminal action.
+	motionSet := map[string]bool{"h": true, "j": true, "k": true, "l": true, "left": true, "right": true, "up": true, "down": true, "g g": true, "G": true, "ctrl+d": true, "ctrl+u": true, "pgup": true, "pgdn": true, "{": true, "}": true}
+	for _, b := range keymap.NewResolver(catalog.NewDefault(), nil).AllBindings() {
+		if !keymap.IsPageMinorMode(b.Mode) || !motionSet[b.Key] {
+			continue
+		}
+		act := strings.ToLower(b.Action)
+		if strings.Contains(act, "attach") || strings.Contains(act, "edit") || strings.Contains(act, "insert") || strings.Contains(act, "terminal") || strings.Contains(act, "compose") {
+			t.Errorf("minor.page binding %s (%s) maps motion key %q to major-mode-switching action %q", b.ID, b.Mode, b.Key, b.Action)
+		}
+	}
+}

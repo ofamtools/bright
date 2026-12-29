@@ -82,27 +82,30 @@ const (
 )
 
 type dataCache struct {
-	lists          *cache.EpochCache // every list of records that pages show: see cachedLists
-	stored         *store.Mirror
-	from           listInputs       // what the lists were made with, besides the records
-	listed         map[string]int64 // the load that last made the list of a noun, "" for all
-	keys           []domain.Record  // what the keymap has
-	dotRecords     map[domain.Ref]domain.Record
-	marked         int // how many of dotRecords are marked
-	dotRels        []domain.Relation
-	dotLoadErr     string
-	epoch          int64
-	labels         map[domain.Ref]string
-	schemas        []domain.NounSchema
-	counts         map[string]int
-	projectSet     map[string]map[domain.Ref]bool
-	itemProjs      map[domain.Ref][]domain.Record
-	tracks         map[domain.Ref][]string
-	pipeSteps      pipeStepCache
-	mainSearch     listSearch
-	projectFilter  string
-	themeProjectID string
-	palette        render.Palette
+	lists              *cache.EpochCache // every list of records that pages show: see cachedLists
+	stored             *store.Mirror
+	from               listInputs       // what the lists were made with, besides the records
+	listed             map[string]int64 // the load that last made the list of a noun, "" for all
+	keys               []domain.Record  // what the keymap has
+	dotRecords         map[domain.Ref]domain.Record
+	marked             int // how many of dotRecords are marked
+	dotRels            []domain.Relation
+	dotLoadErr         string
+	epoch              int64
+	labels             map[domain.Ref]string
+	schemas            []domain.NounSchema
+	counts             map[string]int
+	projectSet         map[string]map[domain.Ref]bool
+	itemProjs          map[domain.Ref][]domain.Record
+	tracks             map[domain.Ref][]string
+	artifacts          map[string][]domain.Record
+	artifactsEpoch     int64
+	artifactsCodeFiles bool
+	pipeSteps          pipeStepCache
+	mainSearch         listSearch
+	projectFilter      string
+	themeProjectID     string
+	palette            render.Palette
 
 	// The lists of the same nouns. Only the locked tests read them here: everything else asks list.
 	tasks, pipelines []domain.Record
@@ -543,6 +546,14 @@ func (a *App) baseFacts() domain.Facts {
 			f.Extra["finding"] = "true"
 		}
 	}
+	if a.ui.settingBool(store.PageMinorModesSetting, true) {
+		if modeID := "minor.page." + f.Page; a.ui.isPageMinorModeDisabled(modeID) {
+			if f.Extra == nil {
+				f.Extra = map[string]string{}
+			}
+			f.Extra["pageModeOff"] = modeID
+		}
+	}
 	f.MinorModes = a.ui.minorModesForFacts(f)
 	f.AddMinorModes(here.MinorModes...)
 	return f
@@ -649,9 +660,15 @@ func (u *uiState) minorModesForFacts(f domain.Facts) []string {
 			}
 		}
 	}
+	pageModesOn := u.settingBool(store.PageMinorModesSetting, true)
 	for _, m := range modes {
 		if !m.BoolProp("enabled") {
 			continue
+		}
+		if keymap.IsPageMinorMode(m.ID) {
+			if !pageModesOn || f.LiveAttach || f.OverlayOpen || (f.MajorMode != "" && f.MajorMode != "normal") {
+				continue
+			}
 		}
 		if strings.TrimSpace(m.StringProp("targetKind")) != "" {
 			continue

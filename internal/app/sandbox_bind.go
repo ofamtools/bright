@@ -13,6 +13,7 @@ import (
 	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/page/picker"
 	"ofam.dev/mabuchii/internal/page/sandbox"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 const pageSandbox pageID = "sandbox"
@@ -43,8 +44,22 @@ func (a *App) handleSandboxKey(k keymap.Key) bool {
 	if k.IsMouse() && k.Mouse.Kind == keymap.MouseRelease {
 		return true
 	}
+	if a.clicksSandboxTab(k) {
+		return false
+	}
 	a.tell(pageSandbox, sandbox.RecordKey(sandboxKeyEvent(k)))
 	return true
+}
+
+// clicksSandboxTab reports a left click on one of the view tabs. It works in Capture mode
+// too; every other click there is recorded.
+func (a *App) clicksSandboxTab(k keymap.Key) bool {
+	if !k.IsMouse() || k.Mouse.Kind != keymap.MousePress || k.Mouse.Button != 0 {
+		return false
+	}
+	return slices.ContainsFunc(a.screen.HitsAt(k.Mouse.X, k.Mouse.Y), func(z render.HitZone) bool {
+		return z.Scope == "page" && z.Kind == "sandbox_tab"
+	})
 }
 
 // handleSandboxAction dispatches Binding Sandbox UI actions (`ui.sandbox.open`
@@ -273,6 +288,9 @@ func sandboxModePickerItems(modeRecords []domain.Record) []picker.Item {
 		if isExplicitlyDisabled(rec) {
 			badge = "OFF"
 			color = "rose"
+		} else if keymap.IsPageMinorMode(rec.ID) {
+			badge = "page"
+			color = "cyan"
 		} else if !strings.HasPrefix(rec.ID, "minor.") {
 			badge = "mode"
 			color = "cyan"

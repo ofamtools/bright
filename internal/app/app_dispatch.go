@@ -141,12 +141,16 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			return dispatch.Result{Message: "Page -> Result"}, true, nil
 		case pageSystem:
 			return a.openSystem(""), true, nil
+		case pageUsage:
+			return a.openUsage(), true, nil
 		case pageAudio:
 			return a.openAudio(""), true, nil
 		case pageHelpers:
 			return a.openHelpers(), true, nil
 		case pageReleases:
 			return a.openReleases(), true, nil
+		case pageReleaseTiming:
+			return a.openReleaseTiming(), true, nil
 		case pageProject:
 			return a.openProjectReview(domain.FormatValue(args["id"])), true, nil
 		case pageBranches:

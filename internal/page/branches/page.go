@@ -128,7 +128,7 @@ func (p *Page) rows() []filelist.Row { return filelist.Files(p.files) }
 func (p *Page) reading() bool { return p.files.Source.Name() != p.source }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
-	f := page.Facts{Badge: page.Badge{Text: "⑃ Compare", Color: "blue"}, Search: p.search.Facts(), Extra: map[string]string{}}
+	f := page.Facts{Badge: page.Badge{Text: "⑃ Compare", Color: "blue"}, Search: p.search.Facts(), ModeFor: "*", Extra: map[string]string{}}
 	if p.walk == nil {
 		return f
 	}
@@ -211,18 +211,18 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		}
 		return nil
 	}
-	out := p.do(in)
+	out := p.do(in, s)
 	p.refresh()
 	return out
 }
 
-func (p *Page) do(in page.Intent) []page.Effect {
+func (p *Page) do(in page.Intent, s page.Snapshot) []page.Effect {
 	waiting := p.waiting
 	p.waiting, p.note = false, ""
 	switch in := in.(type) {
 	case page.Search:
 		p.search.Do(in)
-		p.walk.Find(p.search.Text())
+		p.walk.FindWithMatcher(p.search.Matcher(s, "*"))
 	case page.Select:
 		switch {
 		case !p.locked():

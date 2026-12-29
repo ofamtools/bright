@@ -7,7 +7,7 @@
       "title": "Switch the Tasks Today filter view",
       "description": "Switch the Tasks page Today filter between Assigned and Created \u0026 Modified.",
       "tier": "atomic",
-      "mode": "normal",
+      "mode": "minor.page.tasks",
       "defaultKey": "alt+y",
       "shortLabel": "today view",
       "when": "page==tasks",

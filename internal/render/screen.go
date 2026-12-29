@@ -134,6 +134,26 @@ func (s *Screen) DrawScrollBadge(rightX, y, start, rendered, total int, pal Pale
 func (s *Screen) DrawFilterChip(x, y, maxX int, label string, active bool, pal Palette) int {
 	return s.core.DrawFilterChip(x, y, maxX, label, active, oscreen.Palette(pal))
 }
+
+// DrawFilterChipHit draws a filter chip and registers its clickable HitZone when zone.Kind != "".
+func (s *Screen) DrawFilterChipHit(x, y, maxX int, label string, active bool, pal Palette, zone HitZone) int {
+	endX := s.DrawFilterChip(x, y, maxX, label, active, pal)
+	if endX > x && zone.Kind != "" {
+		zone.Rect = Rect{X: x, Y: y, W: endX - x, H: 1}
+		s.AddHit(zone)
+	}
+	return endX
+}
+
+// DrawBadgeHit draws a padded pill badge and registers its clickable HitZone when zone.Kind != "".
+func (s *Screen) DrawBadgeHit(x, y, maxX int, label string, fg, bg vt.Color, bold bool, zone HitZone) int {
+	endX := s.DrawBadge(x, y, maxX, label, fg, bg, bold)
+	if endX > x && zone.Kind != "" {
+		zone.Rect = Rect{X: x, Y: y, W: endX - x, H: 1}
+		s.AddHit(zone)
+	}
+	return endX
+}
 func (s *Screen) DrawModalPreview(x, y, w, h int, heading string, lines []string, pal Palette) {
 	s.core.DrawModalPreview(x, y, w, h, heading, lines, oscreen.Palette(pal))
 }
@@ -189,6 +209,67 @@ func (s *Screen) DrawBadge(x, y, maxX int, label string, fg, bg vt.Color, bold b
 		s.maybeRecordBadgeIndicator(x, y, endX-x, label)
 	}
 	return endX
+}
+
+// DrawBadgeHitZone draws a padded pill badge and registers a clickable HitZone over its bounds.
+func (s *Screen) DrawBadgeHitZone(x, y, maxX int, label string, fg, bg vt.Color, bold bool, scope, kind, id string, index int) int {
+	endX := s.DrawBadge(x, y, maxX, label, fg, bg, bold)
+	if endX > x {
+		s.core.AddHit(HitZone{Rect: Rect{X: x, Y: y, W: endX - x, H: 1}, Scope: scope, Kind: kind, ID: id, Index: index})
+	}
+	return endX
+}
+
+// DrawFilterChipHitZone draws a filter chip and registers a clickable HitZone over its bounds.
+func (s *Screen) DrawFilterChipHitZone(x, y, maxX int, label string, active bool, pal Palette, scope, kind, id string, index int) int {
+	endX := s.DrawFilterChip(x, y, maxX, label, active, pal)
+	if endX > x {
+		s.core.AddHit(HitZone{Rect: Rect{X: x, Y: y, W: endX - x, H: 1}, Scope: scope, Kind: kind, ID: id, Index: index})
+	}
+	return endX
+}
+
+// DrawCardBoxHitClipped draws a rounded card box clipped to clip and registers a clickable HitZone
+// over the visible intersection.
+func (s *Screen) DrawCardBoxHitClipped(r, clip Rect, borderFG, fillBG vt.Color, scope, kind, id string, index int) {
+	if r.W < 2 || r.H < 2 || clip.W <= 0 || clip.H <= 0 {
+		return
+	}
+	x0, y0 := max(r.X, clip.X), max(r.Y, clip.Y)
+	x1, y1 := min(r.X+r.W, clip.X+clip.W), min(r.Y+r.H, clip.Y+clip.H)
+	if x0 >= x1 || y0 >= y1 {
+		return
+	}
+	if x0 == r.X && y0 == r.Y && x1 == r.X+r.W && y1 == r.Y+r.H {
+		s.core.DrawBox(r, borderFG, fillBG, true)
+	} else {
+		s.core.FillRect(Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}, ' ', borderFG, fillBG, 0)
+		left, right, top, bot := r.X, r.X+r.W-1, r.Y, r.Y+r.H-1
+		set := func(x, y int, ch rune) {
+			if x >= x0 && x < x1 && y >= y0 && y < y1 {
+				s.core.SetCell(x, y, vt.Cell{Rune: ch, FG: borderFG, BG: fillBG, Width: 1})
+			}
+		}
+		if top >= y0 && top < y1 {
+			set(left, top, '╭')
+			set(right, top, '╮')
+			for x := max(left+1, x0); x < min(right, x1); x++ {
+				set(x, top, '─')
+			}
+		}
+		if bot >= y0 && bot < y1 {
+			set(left, bot, '╰')
+			set(right, bot, '╯')
+			for x := max(left+1, x0); x < min(right, x1); x++ {
+				set(x, bot, '─')
+			}
+		}
+		for y := max(top+1, y0); y < min(bot, y1); y++ {
+			set(left, y, '│')
+			set(right, y, '│')
+		}
+	}
+	s.core.AddHit(HitZone{Rect: Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}, Scope: scope, Kind: kind, ID: id, Index: index})
 }
 
 // DrawStarGutter draws the 2-cell left star gutter and records Bright's star indicator.

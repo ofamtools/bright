@@ -1,0 +1,401 @@
+{
+  "modes": {
+    "minor.page.activity": {
+      "description": "Page-scoped bindings and overrides active on the Activity page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Activity Page Mode",
+      "when": "page==activity"
+    },
+    "minor.page.agents": {
+      "description": "Page-scoped bindings and overrides active on the Agents page (task workspace switch, stop idle panes).",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Agents Page Mode",
+      "when": "page==agents"
+    },
+    "minor.page.audio": {
+      "description": "Page-scoped bindings and overrides active on the Audio page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Audio Page Mode",
+      "when": "page==audio"
+    },
+    "minor.page.branches": {
+      "description": "Page-scoped bindings and overrides active on the Compare (branches) page (y g copy git command, y f copy files).",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Compare Page Mode",
+      "when": "page==branches"
+    },
+    "minor.page.by_pane": {
+      "description": "Page-scoped bindings and overrides active on the By pane page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "By Pane Page Mode",
+      "when": "page==by_pane"
+    },
+    "minor.page.checklists": {
+      "description": "Page-scoped bindings and overrides active on the Checklists page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Checklists Page Mode",
+      "when": "page==checklists"
+    },
+    "minor.page.config": {
+      "description": "Page-scoped bindings and overrides active on the Config page (x off-limits toggle on harnesses and profiles).",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Config Page Mode",
+      "when": "page==config"
+    },
+    "minor.page.coordination": {
+      "description": "Page-scoped bindings and overrides active on the Coordination (Work) page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Coordination Page Mode",
+      "when": "page==coordination"
+    },
+    "minor.page.custom_page": {
+      "description": "Page-scoped bindings and overrides active on Custom pages.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Custom Page Mode",
+      "when": "page==custom_page"
+    },
+    "minor.page.data": {
+      "description": "Page-scoped bindings and overrides active on the Data Explorer page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Data Page Mode",
+      "when": "page==data"
+    },
+    "minor.page.diff": {
+      "description": "Page-scoped bindings and overrides active on the Diff page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Diff Page Mode",
+      "when": "page==diff"
+    },
+    "minor.page.dirty": {
+      "description": "Page-scoped bindings and overrides active on the Dirty files page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Dirty Page Mode",
+      "when": "page==dirty"
+    },
+    "minor.page.editor": {
+      "description": "Page-scoped bindings and overrides active on the Editor page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Editor Page Mode",
+      "when": "page==editor"
+    },
+    "minor.page.extension_page": {
+      "description": "Page-scoped bindings and overrides active on Extension pages.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Extension Page Mode",
+      "when": "page==extension_page"
+    },
+    "minor.page.feed": {
+      "description": "Page-scoped bindings and overrides active on the Feed page (composer pickers, expand all, signals toggle, F filters).",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Feed Page Mode",
+      "when": "page==feed"
+    },
+    "minor.page.files": {
+      "description": "Page-scoped bindings and overrides active on the Files page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Files Page Mode",
+      "when": "page==files"
+    },
+    "minor.page.flat_branches": {
+      "description": "Page-scoped bindings and overrides active on the Branches list page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Branches Page Mode",
+      "when": "page==flat_branches"
+    },
+    "minor.page.focus": {
+      "description": "Page-scoped bindings and overrides active on the Focus page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Focus Page Mode",
+      "when": "page==focus"
+    },
+    "minor.page.helpers": {
+      "description": "Page-scoped bindings and overrides active on the Helpers page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Helpers Page Mode",
+      "when": "page==helpers"
+    },
+    "minor.page.lanes": {
+      "description": "Page-scoped bindings and overrides active on the Lanes page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Lanes Page Mode",
+      "when": "page==lanes"
+    },
+    "minor.page.my_questions": {
+      "description": "Page-scoped bindings and overrides active on the My Questions page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "My Questions Page Mode",
+      "when": "page==my_questions"
+    },
+    "minor.page.noise": {
+      "description": "Page-scoped bindings and overrides active on the Noise page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Noise Page Mode",
+      "when": "page==noise"
+    },
+    "minor.page.nouns": {
+      "description": "Page-scoped bindings and overrides active on the Nouns page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Nouns Page Mode",
+      "when": "page==nouns"
+    },
+    "minor.page.pipelines": {
+      "description": "Page-scoped bindings and overrides active on the Pipelines page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Pipelines Page Mode",
+      "when": "page==pipelines"
+    },
+    "minor.page.pipelines_before": {
+      "description": "Page-scoped bindings and overrides active on the legacy Pipelines page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Legacy Pipelines Page Mode",
+      "when": "page==pipelines_before"
+    },
+    "minor.page.project_review": {
+      "description": "Page-scoped bindings and overrides active on the Project Review page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Project Review Page Mode",
+      "when": "page==project_review"
+    },
+    "minor.page.prompts": {
+      "description": "Page-scoped bindings and overrides active on the Prompts page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Prompts Page Mode",
+      "when": "page==prompts"
+    },
+    "minor.page.prototypes": {
+      "description": "Page-scoped bindings and overrides active on the Prototypes page (H/L model switch, enter play, r reset, f full stage).",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Prototypes Page Mode",
+      "when": "page==prototypes"
+    },
+    "minor.page.prs": {
+      "description": "Page-scoped bindings and overrides active on the Pull Requests page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Pull Requests Page Mode",
+      "when": "page==prs"
+    },
+    "minor.page.pull": {
+      "description": "Page-scoped bindings and overrides active on the Pull Request detail page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Pull Request Detail Page Mode",
+      "when": "page==pull"
+    },
+    "minor.page.questions": {
+      "description": "Page-scoped bindings and overrides active on the Decisions (Questions) page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Decisions Page Mode",
+      "when": "page==questions"
+    },
+    "minor.page.questions_before": {
+      "description": "Page-scoped bindings and overrides active on the legacy Questions page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Legacy Questions Page Mode",
+      "when": "page==questions_before"
+    },
+    "minor.page.queues": {
+      "description": "Page-scoped bindings and overrides active on the Queues page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Queues Page Mode",
+      "when": "page==queues"
+    },
+    "minor.page.release": {
+      "description": "Page-scoped bindings and overrides active on the Release detail page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Release Detail Page Mode",
+      "when": "page==release"
+    },
+    "minor.page.releases": {
+      "description": "Page-scoped bindings and overrides active on the Releases page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Releases Page Mode",
+      "when": "page==releases"
+    },
+    "minor.page.replay": {
+      "description": "Page-scoped bindings and overrides active on the Replay page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Replay Page Mode",
+      "when": "page==replay"
+    },
+    "minor.page.repos": {
+      "description": "Page-scoped bindings and overrides active on the Repos page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Repos Page Mode",
+      "when": "page==repos"
+    },
+    "minor.page.result": {
+      "description": "Page-scoped bindings and overrides active on the Result page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Result Page Mode",
+      "when": "page==result"
+    },
+    "minor.page.sandbox": {
+      "description": "Page-scoped bindings and overrides active on the Binding Sandbox page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Binding Sandbox Page Mode",
+      "when": "page==sandbox"
+    },
+    "minor.page.schedules": {
+      "description": "Page-scoped bindings and overrides active on the Schedules page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Schedules Page Mode",
+      "when": "page==schedules"
+    },
+    "minor.page.show": {
+      "description": "Page-scoped bindings and overrides active on the Record Show page (g V view switcher).",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Record Show Page Mode",
+      "when": "page==show"
+    },
+    "minor.page.system": {
+      "description": "Page-scoped bindings and overrides active on the System page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "System Page Mode",
+      "when": "page==system"
+    },
+    "minor.page.tags": {
+      "description": "Page-scoped bindings and overrides active on the Tags page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Tags Page Mode",
+      "when": "page==tags"
+    },
+    "minor.page.tasks": {
+      "description": "Page-scoped bindings and overrides active on the Tasks page (hub tabs, compose, views, Today filter, task list navigation).",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Tasks Page Mode",
+      "when": "page==tasks"
+    },
+    "minor.page.today": {
+      "description": "Page-scoped bindings and overrides active on the Today page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Today Page Mode",
+      "when": "page==today"
+    },
+    "minor.page.topics": {
+      "description": "Page-scoped bindings and overrides active on the Topics page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Topics Page Mode",
+      "when": "page==topics"
+    },
+    "minor.page.whatsnew": {
+      "description": "Page-scoped bindings and overrides active on the What's New page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "What's New Page Mode",
+      "when": "page==whatsnew"
+    },
+    "minor.page.worktrees": {
+      "description": "Page-scoped bindings and overrides active on the Worktrees page.",
+      "enabled": true,
+      "priority": 50,
+      "targetKind": "",
+      "title": "Worktrees Page Mode",
+      "when": "page==worktrees"
+    }
+  },
+  "settings": {
+    "ui.page_minor_modes": {
+      "category": "input",
+      "description": "Activate first-class per-page minor modes (minor.page.<pageId>) on every built-in page so page-scoped bindings and overrides appear in the top bar, Inspector, and Binding Sandbox (g ;), and can override or disable hosted page keys. Turn off to hide minor.page.* modes from active MinorModes while preserving built-in page bindings.",
+      "pages": [
+        "sandbox",
+        "config"
+      ],
+      "title": "Per-Page Minor Modes (minor.page.*)",
+      "value": true,
+      "valueType": "bool"
+    }
+  }
+}

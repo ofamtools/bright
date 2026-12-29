@@ -106,8 +106,8 @@ func TestKeyForDefaultsOverridesDisableAndReload(t *testing.T) {
 		FocusedKind: "task",
 		HasFocus:    true,
 	}
-	if got := res.KeyFor("task.toggle_done", "", taskFacts); got == "" {
-		t.Fatalf("expected non-empty minor.task key for task.toggle_done")
+	if got := res.KeyFor("task.fold", "", taskFacts); got == "" {
+		t.Fatalf("expected non-empty minor.task key for task.fold")
 	}
 }
 

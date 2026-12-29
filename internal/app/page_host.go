@@ -47,6 +47,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/questions"
 	"ofam.dev/mabuchii/internal/page/queues"
 	"ofam.dev/mabuchii/internal/page/releases"
+	"ofam.dev/mabuchii/internal/page/releasetiming"
 	"ofam.dev/mabuchii/internal/page/replay"
 	"ofam.dev/mabuchii/internal/page/result"
 	"ofam.dev/mabuchii/internal/page/runs"
@@ -58,6 +59,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/tasks"
 	"ofam.dev/mabuchii/internal/page/today"
 	"ofam.dev/mabuchii/internal/page/topics"
+	"ofam.dev/mabuchii/internal/page/usage"
 	"ofam.dev/mabuchii/internal/page/whatsnew"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/mabuchii/internal/view"
@@ -115,31 +117,33 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pagePipelines:  runs.Spec(),
 		pageShow:       show.Spec(),
 
-		pageCoordination: coordination.Spec(),
-		pageWhatsNew:     whatsnew.Spec(),
-		pageWorktrees:    worktreesPage,
-		pageRepos:        reposPage,
-		pageDirty:        checkouts.DirtySpec(),
-		pageQueues:       queues.Spec(),
-		pageByPane:       bypane.Spec(),
-		pagePulls:        prs.Spec(),
-		pageNoise:        noise.Spec(),
-		pagePull:         pull.Spec(),
-		pageNouns:        nouns.Spec(),
-		pageTags:         tags.Spec(),
-		pageTopics:       topics.Spec(),
-		pageHelpers:      helpers.Spec(),
-		pageResult:       result.Spec(),
-		pageMyQuestions:  minePage,
-		pageAsksBefore:   questions.Spec(),
-		pageSystem:       system.Spec(),
-		pageAudio:        audio.Spec(),
-		pageBranches:     branches.Spec(),
-		pageFlatBranches: flatbranches.Spec(),
-		pageLanes:        lanes.Spec(),
-		pageReleases:     releases.Spec(),
-		pageRelease:      onerelease.Spec(),
-		pageProject:      project.Spec(),
+		pageCoordination:  coordination.Spec(),
+		pageWhatsNew:      whatsnew.Spec(),
+		pageWorktrees:     worktreesPage,
+		pageRepos:         reposPage,
+		pageDirty:         checkouts.DirtySpec(),
+		pageQueues:        queues.Spec(),
+		pageByPane:        bypane.Spec(),
+		pagePulls:         prs.Spec(),
+		pageNoise:         noise.Spec(),
+		pagePull:          pull.Spec(),
+		pageNouns:         nouns.Spec(),
+		pageTags:          tags.Spec(),
+		pageTopics:        topics.Spec(),
+		pageHelpers:       helpers.Spec(),
+		pageResult:        result.Spec(),
+		pageMyQuestions:   minePage,
+		pageAsksBefore:    questions.Spec(),
+		pageSystem:        system.Spec(),
+		pageUsage:         usage.Spec(),
+		pageAudio:         audio.Spec(),
+		pageBranches:      branches.Spec(),
+		pageFlatBranches:  flatbranches.Spec(),
+		pageLanes:         lanes.Spec(),
+		pageReleases:      releases.Spec(),
+		pageRelease:       onerelease.Spec(),
+		pageReleaseTiming: releasetiming.Spec(),
+		pageProject:       project.Spec(),
 
 		pagePipelinesBefore: pipelines.Spec(),
 	} {
@@ -676,6 +680,14 @@ func (a *App) pageKey(name, mode string) bool {
 	if !ok {
 		return false
 	}
+	if mode == "normal" {
+		switch a.pageMinorOverride(a.ui.currentPage(), name, a.baseFacts) {
+		case pageMinorEnabled:
+			return false // yield to minor.page.<id> store binding in keymap resolver
+		case pageMinorDisabled:
+			return true // explicitly disabled in minor.page.<id>: suppress hardcoded Spec().Keys
+		}
+	}
 	in := k.Intent
 	if k.EndsCount {
 		cnt := a.ui.takeVimCount(0)
@@ -698,6 +710,9 @@ func (a *App) hintBindings(facts domain.Facts) []keymap.Binding {
 	guards := a.ui.keyGuards()
 	maps.Copy(guards, f.Extra)
 	return slices.DeleteFunc(all, func(b keymap.Binding) bool {
+		if keymap.IsPageMinorMode(b.Mode) {
+			return false
+		}
 		_, taken := a.hosted.key(pageID(facts.Page), b.Key, "normal", guards)
 		return taken
 	})

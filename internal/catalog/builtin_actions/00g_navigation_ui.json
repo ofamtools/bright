@@ -67,8 +67,10 @@
             "helpers",
             "lanes",
             "releases",
+            "release_timing",
             "queues",
-            "audio"
+            "audio",
+            "usage"
           ]
         }
       ],
@@ -357,7 +359,7 @@
       "title": "Play with prototype",
       "description": "Give the keyboard to the prototype on stage, or take it back with live=false.",
       "tier": "atomic",
-      "mode": "normal",
+      "mode": "minor.page.prototypes",
       "defaultKey": "enter",
       "shortLabel": "play",
       "when": "page==prototypes && !hasFocus",
@@ -377,7 +379,7 @@
       "title": "Reset prototype",
       "description": "Rebuild the prototype on stage with fresh state.",
       "tier": "atomic",
-      "mode": "normal",
+      "mode": "minor.page.prototypes",
       "defaultKey": "r",
       "shortLabel": "reset",
       "when": "page==prototypes && !hasFocus",
@@ -390,7 +392,7 @@
       "title": "Toggle full stage",
       "description": "Hide or show the component list and Inspector beside the prototype stage.",
       "tier": "atomic",
-      "mode": "normal",
+      "mode": "minor.page.prototypes",
       "defaultKey": "f",
       "shortLabel": "full stage",
       "when": "page==prototypes && !hasFocus",
@@ -544,7 +546,7 @@
       "noun": "ui",
       "verb": "cycle_filter_mode",
       "title": "Cycle filter mode",
-      "description": "Cycle active filter mode across applicable filter_mode records (fuzzy, substring, regex, exact, and noun-specific modes).",
+      "description": "Cycle active filter mode across applicable filter_mode records (fuzzy, substring, regex, exact, facet, and noun-specific modes).",
       "tier": "atomic",
       "mode": "insert",
       "shortLabel": "filter mode",
@@ -553,7 +555,7 @@
         {
           "name": "mode",
           "type": "string",
-          "description": "Optional explicit filter_mode ID or match type (fuzzy, substring, regex, exact, binding.key, binding.action)"
+          "description": "Optional explicit filter_mode ID or match type (fuzzy, substring, regex, exact, facet, binding.key, binding.action)"
         }
       ],
       "surface": "window"

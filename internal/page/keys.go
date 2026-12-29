@@ -74,6 +74,11 @@ func MuxLeader(s Snapshot) string {
 	return ""
 }
 
+// FilterModeKey is the live key that changes the filter mode in mode, compact for a pill, or "" when unbound.
+func FilterModeKey(s Snapshot, mode string) string {
+	return CompactKey(KeyForMode(s, "ui.filter_mode.cycle", mode))
+}
+
 // CompactKey formats ctrl+<a..z> tokens as ^<a..z> for compact pills (`ctrl+m` -> `^m`).
 func CompactKey(key string) string {
 	tokens := strings.Fields(strings.TrimSpace(key))

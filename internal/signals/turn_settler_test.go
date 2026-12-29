@@ -152,3 +152,22 @@ func TestBackgroundSessionReportsForThePaneThatShowsIt(t *testing.T) {
 		t.Errorf("the pane it was born in has %d turns", len(turns))
 	}
 }
+
+func TestSettlerDueThrottlesUnchangedStatus(t *testing.T) {
+	s := NewSettler(nil)
+	for _, st := range []string{"running", "needs_input", "idle"} {
+		if !s.Due("p-"+st, st) {
+			t.Fatalf("first Due(%q) = false, want true", st)
+		}
+		if s.Due("p-"+st, st) {
+			t.Fatalf("immediate repeat Due(%q) = true, want false (must throttle unchanged status)", st)
+		}
+	}
+	// Transitioning to a new status is always due immediately.
+	if !s.Due("p-needs_input", "running") {
+		t.Fatalf("status transition needs_input -> running should be due immediately")
+	}
+	if !s.Due("p-needs_input", "idle") {
+		t.Fatalf("status transition running -> idle should be due immediately")
+	}
+}
