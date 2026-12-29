@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/list"
 	"ofam.dev/o-edit/structdoc"
@@ -56,10 +57,11 @@ func (t *treeLens) place() int {
 
 // settle finds the rows of the tree: all values that are not in a closed one, or with a search
 // those that match and what they are in.
-func (t *treeLens) settle(search string) {
-	if t.json() != t.made || search != t.search || t.folds != t.folded {
-		t.made, t.search, t.folded = t.json(), search, t.folds
-		t.list(search)
+func (t *treeLens) settle(matcher domain.FilterMatcher) {
+	key := matcher.Spec().ID + "\x00" + matcher.Query()
+	if t.json() != t.made || key != t.search || t.folds != t.folded {
+		t.made, t.search, t.folded = t.json(), key, t.folds
+		t.list(matcher)
 	}
 	if t.goal == "" || t.json() == nil {
 		return
@@ -73,23 +75,24 @@ func (t *treeLens) settle(search string) {
 	}
 }
 
-func (t *treeLens) list(search string) {
+func (t *treeLens) list(matcher domain.FilterMatcher) {
 	t.shown, t.depth = nil, map[*structdoc.Node]int{}
 	if t.json() == nil {
 		return
 	}
 	hits := map[*structdoc.Node]bool{}
-	if search != "" {
-		t.markHits(t.json().Root(), strings.ToLower(search), hits)
+	active := !matcher.IsEmpty()
+	if active {
+		t.markHits(t.json().Root(), matcher, hits)
 	}
 	var walk func(n *structdoc.Node, depth int)
 	walk = func(n *structdoc.Node, depth int) {
-		if search != "" && !hits[n] {
+		if active && !hits[n] {
 			return
 		}
 		t.shown = append(t.shown, n)
 		t.depth[n] = depth
-		if search != "" || !t.isClosed(n) {
+		if active || !t.isClosed(n) {
 			for _, c := range n.Children() {
 				walk(c, depth+1)
 			}
@@ -118,10 +121,13 @@ func (t *treeLens) facts(out *page.Facts) {
 	out.Cursor = cursorOf(t.rows.At(len(t.shown)), len(t.shown), top, bottom, chrome)
 }
 
-func (t *treeLens) markHits(n *structdoc.Node, search string, hits map[*structdoc.Node]bool) bool {
-	hit := strings.Contains(strings.ToLower(n.Key()), search) || !n.Holds() && strings.Contains(strings.ToLower(t.json().Value(n)), search)
+func (t *treeLens) markHits(n *structdoc.Node, matcher domain.FilterMatcher, hits map[*structdoc.Node]bool) bool {
+	_, hit := matcher.MatchText(n.Key())
+	if !hit && !n.Holds() {
+		_, hit = matcher.MatchText(t.json().Value(n))
+	}
 	for _, c := range n.Children() {
-		if t.markHits(c, search, hits) {
+		if t.markHits(c, matcher, hits) {
 			hit = true
 		}
 	}

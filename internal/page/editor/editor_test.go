@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
@@ -158,6 +159,28 @@ func TestTreeFoldsAndSearches(t *testing.T) {
 	d.do(page.Search{Paste: "done"})
 	if s := d.screen(); !strings.Contains(s, "done") || strings.Contains(s, "north") {
 		t.Fatalf("the search shows what matches, also in what is closed:\n%s", s)
+	}
+}
+
+// alt+/ changes between hiding rows and only marking them, with the same text typed.
+func TestTheRowsFollowTheSearchStyle(t *testing.T) {
+	mode := domain.ResolveFilterMode(nil, "substring")
+	filter, search := domain.CompileFilterMode(mode, "done"), domain.CompileFilterMode(mode.KeepingRows(), "done")
+	d := open(t, "orders.json", orders)
+	tree := d.p.cur.lens().(*treeLens)
+	all := len(tree.shown)
+	d.at("orders[1].state").cmd("next_view").view(viewTable)
+	table := d.p.cur.lens().(*sheetLens)
+	for _, step := range []struct {
+		matcher    domain.FilterMatcher
+		tree, rows int
+	}{{filter, 4, 1}, {search, all, 2}, {filter, 4, 1}} {
+		tree.settle(step.matcher)
+		table.settle(step.matcher)
+		if len(tree.shown) != step.tree || len(table.shown) != step.rows {
+			t.Fatalf("%s: %d rows in the tree and %d in the table, want %d and %d",
+				step.matcher.Spec().ID, len(tree.shown), len(table.shown), step.tree, step.rows)
+		}
 	}
 }
 

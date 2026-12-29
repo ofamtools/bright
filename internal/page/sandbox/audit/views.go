@@ -48,7 +48,7 @@ func FilterSlots(s page.Snapshot, ctx SimContext, groupIdx, filter int, query st
 				continue
 			}
 		}
-		if !MatchesQuery(query, sl.Key, sl.Summary, sl.WinnerMode) {
+		if !MatchesFilter(s, "binding", query, sl.Key, sl.Summary, sl.WinnerMode) {
 			continue
 		}
 		out = append(out, sl)
@@ -64,7 +64,7 @@ func FilterActions(s page.Snapshot, filter int, query string) []ActionRow {
 		if filter == 1 && r.Bound || filter == 2 && !r.Bound {
 			continue
 		}
-		if !MatchesQuery(query, r.ID, r.Title, r.Mode, r.Noun, strings.Join(r.Keys, " ")) {
+		if !MatchesFilter(s, "binding", query, r.ID, r.Title, r.Mode, r.Noun, strings.Join(r.Keys, " ")) {
 			continue
 		}
 		out = append(out, r)

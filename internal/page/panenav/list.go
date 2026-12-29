@@ -5,6 +5,7 @@ package panenav
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -183,6 +184,7 @@ func Build(s page.Snapshot, opts Options, pal render.Palette) List {
 	activeOnly := page.NewActivePanes(s)
 	_, scoped := page.ActiveScope(s)
 	searchText := strings.TrimSpace(s.Search())
+	matcher := domain.CompileFilterMode(s.FilterMode("pane"), searchText)
 
 	if opts.IncludeClosed {
 		out.Filters = append(out.Filters, "[all]")
@@ -222,12 +224,12 @@ func Build(s page.Snapshot, opts Options, pal render.Palette) List {
 		}
 		it := makePaneItem(s, rec, wp, asksByPane[rec.ID], pal)
 		if !open {
-			if searchText == "" || matchesSearch(it, searchText) {
+			if matcher.IsEmpty() || matchesSearch(it, matcher) {
 				closedItems = append(closedItems, it)
 			}
 			continue
 		}
-		if (!activeOnly.Only() || it.State == StateNeedsYou || activeOnly.Shows(rec)) && (searchText == "" || matchesSearch(it, searchText)) {
+		if (!activeOnly.Only() || it.State == StateNeedsYou || activeOnly.Shows(rec)) && (matcher.IsEmpty() || matchesSearch(it, matcher)) {
 			openItems = append(openItems, it)
 		}
 	}
@@ -242,7 +244,7 @@ func Build(s page.Snapshot, opts Options, pal render.Palette) List {
 			}
 			it := makePaneItem(s, rec, page.Pane{Record: rec}, asksByPane[rec.ID], pal)
 			it.Open, it.State = false, StateClosed
-			if searchText == "" || matchesSearch(it, searchText) {
+			if matcher.IsEmpty() || matchesSearch(it, matcher) {
 				closedItems = append(closedItems, it)
 			}
 		}
@@ -341,12 +343,25 @@ func makePaneItem(s page.Snapshot, rec domain.Record, wp page.Pane, askCount int
 	}
 }
 
-func matchesSearch(it Item, q string) bool {
-	ql := strings.ToLower(q)
-	return strings.Contains(strings.ToLower(it.Title), ql) ||
-		strings.Contains(strings.ToLower(it.Project), ql) ||
-		strings.Contains(strings.ToLower(it.Record.StringProp("harness")), ql) ||
-		strings.Contains(strings.ToLower(it.Need), ql)
+// matchesSearch asks once, about the record together with what its row shows beside it. A second
+// look at the plain text would let in what !key:val or key:val has just ruled out.
+func matchesSearch(it Item, matcher domain.FilterMatcher) bool {
+	if it.Record.ID == "" {
+		_, ok := matcher.MatchFields(it.Title, it.PaneID, it.Title+" "+it.Project+" "+it.Need)
+		return ok
+	}
+	rec := it.Record
+	rec.Props = maps.Clone(rec.Props)
+	if rec.Props == nil {
+		rec.Props = map[string]any{}
+	}
+	for name, shown := range map[string]string{"projectTitle": it.Project, "need": it.Need} {
+		if shown != "" {
+			rec.Props[name] = shown
+		}
+	}
+	_, ok := matcher.MatchRecord(rec, "title")
+	return ok
 }
 
 func buildPageItems(s page.Snapshot, currentPageID string, pal render.Palette) []Item {

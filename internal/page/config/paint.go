@@ -35,12 +35,26 @@ func (p *Page) paintTabs(at declarative.Place) {
 		}
 	}
 	filter := strings.TrimSpace(p.search.Text())
+	unified := at.Snapshot == nil || at.Snapshot.Flag(domain.UnifiedFilterModesSetting, true)
 	if filter != "" || p.matcher.Spec().ID != "fuzzy" {
 		bLabel, bCol := p.matcher.Badge()
-		tx = c.Screen.DrawBadge(tx+1, y, right, bLabel, pal.Bg, pal.SemanticColor(bCol), true) + 1
+		if unified {
+			bLabel, bCol = p.matcher.PillBadge()
+		}
+		tx = c.Screen.DrawBadgeHit(tx+1, y, right, bLabel, pal.Bg, pal.SemanticColor(bCol), true, render.HitZone{
+			Scope: "page", Kind: "filter_mode", ID: "cycle",
+		}) + 1
+	}
+	if unified && filter != "" {
+		for _, pill := range p.matcher.FacetPills() {
+			if tx+len(pill.Label)+4 >= right {
+				break
+			}
+			tx = c.Screen.DrawBadge(tx, y, right, pill.Label, pal.Bg, pal.SemanticColor(pill.Color), true) + 1
+		}
 	}
 	if filter != "" {
-		tx = c.Screen.DrawBadge(tx, y, right, fmt.Sprintf("FILTER: %s · ctrl+r mode · esc clear", filter), pal.Bg, pal.Amber, true) + 1
+		tx = c.Screen.DrawBadge(tx, y, right, fmt.Sprintf("FILTER: %s · %d · esc clear", filter, len(p.rows)), pal.Bg, pal.Amber, true) + 1
 	}
 	hint := "h/l tabs · </> cell · m mode · O edit · E expand · / filter"
 	if marksOffLimits(t.kind) {

@@ -259,7 +259,7 @@ func Filter(s page.Snapshot, all []audit.Binding, secIdx, filter int, query stri
 			filter == 3 && r.Overlap != OverlapClash {
 			continue
 		}
-		if !audit.MatchesQuery(query, r.Key, r.Mode, r.Scope, r.Summary, r.Composed, r.Detail) {
+		if !audit.MatchesFilter(s, "binding", query, r.Key, r.Mode, r.Scope, r.Summary, r.Composed, r.Detail) {
 			continue
 		}
 		out = append(out, r)

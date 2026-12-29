@@ -2,8 +2,8 @@ package editor
 
 import (
 	"slices"
-	"strings"
 
+	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/list"
 	"ofam.dev/o-edit/modal"
@@ -28,7 +28,7 @@ func (t *headLens) sections() []structdoc.Section {
 }
 
 func (t *headLens) open(at int) string {
-	t.settle("")
+	t.settle(domain.FilterMatcher{})
 	for i, s := range t.sections() {
 		if s.Span().Start <= at {
 			t.choose(i)
@@ -44,10 +44,12 @@ func (t *headLens) place() int {
 	return 0
 }
 
-func (t *headLens) settle(search string) {
+func (t *headLens) settle(matcher domain.FilterMatcher) {
 	t.shown = nil
 	for i, s := range t.sections() {
-		if strings.Contains(strings.ToLower(s.Title()), strings.ToLower(search)) {
+		if matcher.IsEmpty() {
+			t.shown = append(t.shown, i)
+		} else if _, ok := matcher.MatchText(s.Title()); ok {
 			t.shown = append(t.shown, i)
 		}
 	}

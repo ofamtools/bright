@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/page/data"
 )
 
@@ -38,15 +40,19 @@ func TestConfigFiltersByTheModeItNames(t *testing.T) {
 	check("typing", "FUZZY", "", true)
 	u.press("ctrl+r")
 	check("ctrl+r while typing", "SUBSTR", "", false)
-	if got := u.bottom(); !strings.Contains(got, "/ dcmnt   SUBSTR ") {
+	if got := u.bottom(); !strings.Contains(got, "/ dcmnt") || !strings.Contains(got, "SUBSTR") {
 		t.Fatalf("the line of the search does not name the mode: %q", got)
 	}
 	u.press("enter")
 	check("enter", "SUBSTR", "substring", false)
 	u.press("ctrl+r")
-	check("ctrl+r after enter", "REGEX", "regex", false)
+	check("ctrl+r after enter -> regex", "REGEX", "regex", false)
 	u.press("ctrl+r")
-	check("ctrl+r again", "FUZZY", "fuzzy", true)
+	check("ctrl+r -> exact", "EXACT", "exact", false)
+	u.press("ctrl+r")
+	check("ctrl+r -> facet", "FACET", "facet", false)
+	u.press("ctrl+r")
+	check("ctrl+r wraps to fuzzy", "FUZZY", "fuzzy", true)
 
 	u.press("ctrl+r", "g", ",")
 	if got := u.screen(); u.a.ui.overlay != overlayPicker || !strings.Contains(got, "INSERT  >") || strings.Count(got, "SUBSTR") != 2 {
@@ -147,4 +153,153 @@ func TestResultFollowsAModeChangedInADialog(t *testing.T) {
 	h.line(title)
 	h.press(":", "ctrl+r", "esc", "esc")
 	h.line("No row has that in it")
+}
+
+func TestUnifiedFilterModesAcrossSurfacesAndMouseClick(t *testing.T) {
+	u := newHub(t, 170, 40)
+	u.add("task", "t-bug", map[string]any{"title": "Fix login bug", "status": "todo", "projectId": "bright", "tags": []any{"bug"}})
+	u.add("task", "t-done", map[string]any{"title": "Fix login legacy", "status": "done", "projectId": "bright", "tags": []any{"bug"}})
+	u.add("task", "t-other", map[string]any{"title": "Other feature", "status": "todo", "projectId": "other", "tags": []any{"feat"}})
+
+	// 1. Main search bar: Facet mode filters with key:val + #tag + !negation and shows facet pills + count.
+	u.a.openHostedPage(pageTasks, nil)
+	u.screen()
+	u.press("/")
+	// Cycle fuzzy -> substring -> regex -> exact -> facet.
+	u.press("ctrl+r", "ctrl+r", "ctrl+r", "ctrl+r")
+	if got := u.a.search.activeModalFilterMode(); got != filterModeFacet {
+		t.Fatalf("expected facet mode after 4 ctrl+r presses, got %q", got)
+	}
+	u.typed("status:todo #bug !done")
+	scr := u.screen()
+	if !strings.Contains(scr, "Fix login bug") {
+		t.Fatalf("facet mode must match t-bug:\n%s", scr)
+	}
+	if strings.Contains(scr, "Fix login legacy") || strings.Contains(scr, "Other feature") {
+		t.Fatalf("facet mode must exclude t-done and t-other:\n%s", scr)
+	}
+	bot := u.bottom()
+	if !strings.Contains(bot, "FACET") || !strings.Contains(bot, "#bug") || !strings.Contains(bot, "!done") {
+		t.Fatalf("bottom search bar must show FACET pill and active facet chips, got %q", bot)
+	}
+
+	// 2. Mouse click on bottom-bar filter-mode pill cycles mode WITHOUT leaving search editing!
+	z, ok := u.a.screen.FindHit("shell", "filter_mode", "cycle", 0)
+	if !ok {
+		t.Fatalf("expected clickable shell filter_mode HitZone on bottom bar: %q", bot)
+	}
+	u.a.HandleKeyForTest(keymap.Key{
+		Name: "mouse:press",
+		Mouse: keymap.MouseEvent{
+			Kind:   keymap.MousePress,
+			Button: 0,
+			X:      z.Rect.X + 1,
+			Y:      z.Rect.Y,
+		},
+	})
+	if !u.a.ui.isSearchEditing() {
+		t.Fatal("clicking bottom-bar filter-mode pill must keep search editing active")
+	}
+	if got := u.a.search.activeModalFilterMode(); got != filterModeFuzzy {
+		t.Fatalf("clicking pill from facet must cycle to fuzzy, got %q", got)
+	}
+
+	// 3. Apply filter (enter) -> normal-mode bottom bar still renders clickable pill, and clicking cycles mode.
+	u.press("enter")
+	u.screen()
+	zApplied, ok := u.a.screen.FindHit("shell", "filter_mode", "cycle", 0)
+	if !ok {
+		t.Fatalf("expected clickable shell filter_mode HitZone in applied normal-mode bottom bar: %q", u.bottom())
+	}
+	u.a.HandleKeyForTest(keymap.Key{
+		Name:  "mouse:press",
+		Mouse: keymap.MouseEvent{Kind: keymap.MousePress, Button: 0, X: zApplied.Rect.X + 1, Y: zApplied.Rect.Y},
+	})
+	if got := u.a.search.activeModalFilterMode(); got != filterModeSubstring {
+		t.Fatalf("clicking applied bottom-bar pill must cycle fuzzy -> substring, got %q", got)
+	}
+	u.press("esc")
+
+	// 4. Picker modal: ctrl+r and mouse click on modal filter-mode pill both cycle without closing modal.
+	u.press("g", ",")
+	u.screen()
+	if u.a.ui.overlay != overlayPicker {
+		t.Fatalf("expected picker overlay, got %q", u.a.ui.overlay)
+	}
+	zModal, ok := u.a.screen.FindHit("modal", "filter_mode", "cycle", 0)
+	if !ok {
+		t.Fatalf("expected clickable modal filter_mode HitZone inside picker:\n%s", u.screen())
+	}
+	u.a.HandleKeyForTest(keymap.Key{
+		Name:  "mouse:press",
+		Mouse: keymap.MouseEvent{Kind: keymap.MousePress, Button: 0, X: zModal.Rect.X + 1, Y: zModal.Rect.Y},
+	})
+	if u.a.ui.overlay != overlayPicker {
+		t.Fatal("clicking modal filter-mode pill must not close picker")
+	}
+	if got := u.a.search.activeModalFilterMode(); got != filterModeRegex {
+		t.Fatalf("clicking picker pill must cycle substring -> regex, got %q", got)
+	}
+	u.press("esc", "esc")
+
+	// 5. Show page: ctrl+r cycles filter mode and shows pill in breadcrumb.
+	u.a.openRecordShow(domain.Ref{Kind: "task", ID: "t-bug"})
+	u.screen()
+	u.press("/")
+	u.typed("login")
+	u.press("ctrl+r")
+	if got := u.a.search.activeModalFilterMode(); got != filterModeExact {
+		t.Fatalf("Show page ctrl+r must cycle regex -> exact, got %q", got)
+	}
+	if scr := u.screen(); !strings.Contains(scr, "EXACT") {
+		t.Fatalf("Show page filter breadcrumb must show active mode badge:\n%s", scr)
+	}
+	u.press("esc")
+
+	// 6. Custom user-created filter_mode record appears live in ctrl+r cycle and pill badge!
+	u.add("filter_mode", "custom.strict", map[string]any{
+		"name":       "Strict Title",
+		"targetKind": "*",
+		"matchType":  "exact",
+		"badge":      "STRICT",
+		"color":      "rose",
+		"order":      1,
+		"enabled":    true,
+	})
+	u.a.reads.forget()
+	u.a.openHostedPage(pageTasks, nil)
+	u.press("/")
+	u.a.setModalFilterMode(filterMode("custom.strict"))
+	if got := u.bottom(); !strings.Contains(got, "STRICT") {
+		t.Fatalf("custom filter_mode pill must render in bottom bar, got %q", got)
+	}
+	u.press("esc")
+
+	// 7. Opt-out ui.unified_filter_modes=false falls back cleanly to legacy 3-mode cycle.
+	u.set("setting", domain.UnifiedFilterModesSetting, "value", false)
+	u.a.setModalFilterMode(filterModeRegex)
+	u.press("/")
+	u.press("ctrl+r")
+	if got := u.a.search.activeModalFilterMode(); got != filterMode("custom.strict") && got != filterModeFuzzy {
+		t.Fatalf("with ui.unified_filter_modes=false, regex must skip exact/facet and wrap, got %q", got)
+	}
+}
+
+// Config shows its pill also with nothing typed, once the mode is not fuzzy. A click has to work.
+func TestTheModePillOfConfigWorksWithoutAText(t *testing.T) {
+	u := newHub(t, 170, 40)
+	u.press("g", "8")
+	u.a.setModalFilterMode(filterModeSubstring)
+	u.screen()
+	z, ok := u.a.screen.FindHit("page", "filter_mode", "cycle", 0)
+	if !ok {
+		t.Fatalf("Config shows no pill:\n%s", u.screen())
+	}
+	u.a.HandleKeyForTest(keymap.Key{
+		Name:  "mouse:press",
+		Mouse: keymap.MouseEvent{Kind: keymap.MousePress, Button: 0, X: z.Rect.X + 1, Y: z.Rect.Y},
+	})
+	if got := u.screen(); u.a.search.activeModalFilterMode() != filterModeRegex || !strings.Contains(got, "REGEX") || !strings.Contains(got, "Filter mode -> regex") {
+		t.Fatalf("the click did not change the mode to regex:\n%s", got)
+	}
 }

@@ -3,6 +3,7 @@ package editor
 import (
 	"fmt"
 
+	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/grid"
 	"ofam.dev/mabuchii/internal/render"
@@ -26,7 +27,7 @@ type lens interface {
 	// open goes to a byte of the text, or says why there is nothing to show.
 	open(at int) string
 	place() int // the byte of the text that it is at
-	settle(search string)
+	settle(matcher domain.FilterMatcher)
 	size(w, h, scrolloff int, pastEnd bool)
 	command(c page.Command) []page.Effect
 	answer(name, text string) []page.Effect // to a question that it asked
