@@ -140,8 +140,8 @@ func (p *Page) listValues(s page.Snapshot, win window, border int, newer Coming)
 	}
 	winSign := ""
 	if win.known() {
-		allNewer := win.coming(allRecs)
-		for _, sign := range []string{win.sign(allNewer, true), win.sign(allNewer, false)} {
+		allNewer, daemon := win.coming(allRecs), daemonOf(s)
+		for _, sign := range []string{win.sign(allNewer, daemon, true), win.sign(allNewer, daemon, false)} {
 			if contentW-utf8.RuneCountInString(sign) > left+14 {
 				winSign = sign
 				break

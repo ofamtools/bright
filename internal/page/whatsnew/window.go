@@ -73,14 +73,31 @@ func (w window) updateHint(key string) string {
 }
 
 // sign is the version for the top line of the page.
-func (w window) sign(newer Coming, long bool) string {
+func (w window) sign(newer Coming, daemon string, long bool) string {
 	switch {
+	case len(newer.Versions) == 0 && long && w.aheadOf(daemon):
+		return fmt.Sprintf("you're running %s · daemon on %s", w.version(), daemon)
 	case len(newer.Versions) == 0:
 		return "you're running " + w.version()
 	case long:
 		return fmt.Sprintf("you're running %s · %d newer, %s", w.version(), len(newer.Versions), counted(newer.Changes, "change"))
 	}
 	return fmt.Sprintf("you're running %s · %d newer", w.version(), len(newer.Versions))
+}
+
+func (w window) aheadOf(daemon string) bool {
+	if !w.known() || daemon == "" {
+		return false
+	}
+	a, b := here.Parts(w.version()), here.Parts(daemon)
+	return slices.Compare(a[:], b[:]) > 0
+}
+
+func daemonOf(s page.Snapshot) string {
+	if d, ok := s.(page.DaemonVersion); ok {
+		return d.DaemonVersion()
+	}
+	return ""
 }
 
 func (w window) borderText(width int, newer Coming) string {

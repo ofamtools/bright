@@ -2,9 +2,11 @@ package releasebook
 
 import (
 	"slices"
+	"strings"
 	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // Attempt is one try of a release: its run, how long that took, and the branches that it had.
@@ -14,6 +16,7 @@ type Attempt struct {
 	began time.Time
 	took  time.Duration
 	parts []Part
+	why   string
 }
 
 func (a Attempt) N() int                     { return a.n }
@@ -21,10 +24,50 @@ func (a Attempt) Run() (domain.Record, bool) { return a.run, a.run.ID != "" }
 func (a Attempt) Began() time.Time           { return a.began }
 func (a Attempt) Took() time.Duration        { return a.took }
 func (a Attempt) Parts() []Part              { return a.parts }
+func (a Attempt) Why() string                { return a.why }
 
 // With are its branches that ended in this way.
 func (a Attempt) With(outcome string) []Part {
 	return slices.DeleteFunc(slices.Clone(a.parts), func(p Part) bool { return p.Outcome() != outcome })
+}
+
+func runReleaseTries(steps []page.StepResult) int {
+	n := 1
+	for _, st := range steps {
+		att := max(st.Attempts, len(st.History))
+		if att <= n {
+			continue
+		}
+		id, name := strings.ToLower(st.ID), strings.ToLower(st.Name)
+		if id == "out-take" || id == "out-merge" || id == "out-test" ||
+			strings.Contains(name, "take what is ready") || strings.Contains(name, "full test") {
+			n = att
+		}
+	}
+	return n
+}
+
+// attemptTiming extracts the start time, duration, and failure hint for the idx-th try inside one run.
+func attemptTiming(steps []page.StepResult, idx int, isLatest bool) (began time.Time, took time.Duration, why string, hasHist bool) {
+	for _, st := range steps {
+		if idx < len(st.History) {
+			hasHist = true
+			h := st.History[idx]
+			took += h.Took()
+			if !h.StartedAt.IsZero() && (began.IsZero() || h.StartedAt.Before(began)) {
+				began = h.StartedAt
+			}
+			if h.Status == "failed" && why == "" {
+				why = StepName(st.Name) + " failed"
+			}
+		} else if isLatest && (st.Status == "running" || st.Status == "needs_input") {
+			took += time.Duration(st.DurationMs) * time.Millisecond
+			if !st.Started.IsZero() && (began.IsZero() || st.Started.Before(began)) {
+				began = st.Started
+			}
+		}
+	}
+	return began, took, why, hasHist
 }
 
 // Attempts are the tries of a release, the first one first.
@@ -33,28 +76,74 @@ func (b *Book) Attempts(s Source, r Release) []Attempt {
 	for _, p := range r.all() {
 		last = max(last, p.Try())
 	}
-	var out []Attempt
+	runIDs := make([]string, last+1)
+	chainCounts := map[string]int{}
+	lastRunID := r.prop("runId")
+	lastRun, hasLastRun := b.runs[b.Last(lastRunID)]
+	inRunMulti := hasLastRun && runReleaseTries(s.Run(lastRun).Results) > 1
 	for n := 1; n <= last; n++ {
-		parts, runID, began := r.OfTry(n), "", time.Time{}
-		for _, p := range parts {
-			began = p.Record().CreatedAt
-			if runID = p.runID(); runID != "" {
+		for _, p := range r.OfTry(n) {
+			if runIDs[n] = p.runID(); runIDs[n] != "" {
 				break
 			}
 		}
-		if runID == "" && n == last {
-			runID = r.prop("runId")
+		if runIDs[n] == "" && (n == last || inRunMulti) {
+			runIDs[n] = lastRunID
+		}
+		if runIDs[n] != "" {
+			chainCounts[b.First(runIDs[n])]++
+		}
+	}
+	seenInChain := map[string]int{}
+	var out []Attempt
+	for n := 1; n <= last; n++ {
+		parts, runID, began := r.OfTry(n), runIDs[n], time.Time{}
+		for _, p := range parts {
+			began = p.Record().CreatedAt
+			if p.runID() != "" {
+				break
+			}
 		}
 		run, ok := b.runs[b.Last(runID)]
-		took := time.Duration(0)
+		took, why := time.Duration(0), ""
 		if ok {
-			began = b.Began(runID)
-			for _, st := range s.Run(run).Results {
-				took += time.Duration(st.DurationMs) * time.Millisecond
+			first := b.First(runID)
+			idx := seenInChain[first]
+			seenInChain[first]++
+			totalInRun := chainCounts[first]
+			steps := s.Run(run).Results
+			if totalInRun > 1 {
+				hb, ht, hw, hasHist := attemptTiming(steps, idx, idx == totalInRun-1)
+				why = hw
+				if hasHist {
+					if !hb.IsZero() {
+						began = hb
+					} else if began.IsZero() {
+						began = b.Began(runID)
+					}
+					took = ht
+				} else {
+					if began.IsZero() {
+						began = b.Began(runID)
+					}
+					if idx == totalInRun-1 {
+						for _, st := range steps {
+							took += time.Duration(st.DurationMs) * time.Millisecond
+						}
+					}
+				}
+				if why == "" && idx < totalInRun-1 {
+					why = b.causeOf(run.ID).words()
+				}
+			} else {
+				began = b.Began(runID)
+				for _, st := range steps {
+					took += time.Duration(st.DurationMs) * time.Millisecond
+				}
 			}
 		}
 		if len(parts) > 0 || ok {
-			out = append(out, Attempt{n: n, run: run, began: began, took: took, parts: parts})
+			out = append(out, Attempt{n: n, run: run, began: began, took: took, parts: parts, why: why})
 		}
 	}
 	return out

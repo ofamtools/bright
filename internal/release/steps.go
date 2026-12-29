@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -47,8 +48,17 @@ func (b *Book) took(ctx context.Context, queueID, runID string, entryIDs []strin
 			return rel, false, err
 		}
 	}
+	// A new run is a new try; so is the same run looping back to take again before anything went out.
+	// A run with goesOnFrom (different ID in the same chain) continues the same try after a restart.
+	inRunRetry := known && rel.StringProp("state") != domain.ReleaseOut && runs[0].ID == rel.StringProp("runId")
+	newTry := !known || inRunRetry
+	if inRunRetry {
+		if err := b.settleBeforeRetry(ctx, rel); err != nil {
+			return rel, false, err
+		}
+	}
 	props := map[string]any{"runId": runs[0].ID, "state": domain.ReleaseAtWork, "reason": nil}
-	if !known {
+	if newTry {
 		props["tries"] = rel.IntProp("tries") + 1
 	}
 	if rel.StringProp("state") == domain.ReleaseOut {
@@ -67,6 +77,22 @@ func (b *Book) took(ctx context.Context, queueID, runID string, entryIDs []strin
 		}
 	}
 	return rel, true, b.link(ctx, runs[0].Ref(), rel.ID)
+}
+
+// settleBeforeRetry closes any still-taken parts of the current try before an in-run retry starts the next try.
+func (b *Book) settleBeforeRetry(ctx context.Context, rel domain.Record) error {
+	parts, err := b.partsOf(ctx, rel, rel.IntProp("tries"))
+	if err != nil {
+		return err
+	}
+	why := "The try began again"
+	switch {
+	case slices.ContainsFunc(parts, func(p domain.Record) bool { return p.StringProp("outcome") == domain.PartWentBack }):
+		why = "Tried again after sending a branch back"
+	case slices.ContainsFunc(parts, func(p domain.Record) bool { return p.StringProp("outcome") == domain.PartLeftOut }):
+		why = "Tried again after a clash"
+	}
+	return b.settleParts(ctx, rel, func(domain.Record) (string, string) { return domain.PartStopped, why })
 }
 
 // nextFor is the release of a queue that is not out yet, or a new one. A queue has only one of them.
@@ -136,7 +162,12 @@ func (b *Book) takePart(ctx context.Context, rel domain.Record, firstRun string,
 		props[name] = value
 	}
 	delete(props, "createdAt")
-	part, err := b.make(ctx, kindPart, idOf(kindPart, firstRun, e.ID), props, at)
+	tryNum, _ := props["try"].(int)
+	if tryNum < 1 {
+		tryNum = max(1, rel.IntProp("tries"))
+	}
+	partID := b.partID(ctx, firstRun, e.ID, tryNum)
+	part, err := b.make(ctx, kindPart, partID, props, at)
 	if err != nil {
 		return err
 	}
@@ -149,6 +180,18 @@ func (b *Book) takePart(ctx context.Context, rel domain.Record, firstRun string,
 		}
 	}
 	return b.link(ctx, e.Ref(), rel.ID)
+}
+
+// partID keeps try-1 IDs stable and gives in-run retries distinct IDs so earlier try parts are preserved.
+func (b *Book) partID(ctx context.Context, firstRun, entryID string, tryNum int) string {
+	legacy := idOf(kindPart, firstRun, entryID)
+	if tryNum <= 1 {
+		return legacy
+	}
+	if rec, err := b.store.Get(ctx, domain.Ref{Kind: kindPart, ID: legacy}); err == nil && rec.IntProp("try") == tryNum {
+		return legacy
+	}
+	return idOf(kindPart, firstRun, strconv.Itoa(tryNum), entryID)
 }
 
 func (b *Book) exists(ctx context.Context, kind, id string) bool {
@@ -328,13 +371,17 @@ func (b *Book) isOut(ctx context.Context, rel domain.Record, tag, commit, messag
 		return err
 	}
 	// What the push took along was marked on the entries right before it.
-	return b.settleParts(ctx, rel, func(p domain.Record) (string, string) {
+	if err := b.settleParts(ctx, rel, func(p domain.Record) (string, string) {
 		e, err := b.store.Get(ctx, domain.Ref{Kind: "queue_entry", ID: p.StringProp("entryId")})
 		if err == nil && (e.StringProp("sendingAt") != "" || e.StringProp("state") == domain.EntryDone) {
 			return domain.PartWentOut, ""
 		}
 		return "", ""
-	})
+	}); err != nil {
+		return err
+	}
+	_, err = b.syncRunTries(ctx, rel, rel.StringProp("runId"))
+	return err
 }
 
 // Done says which entries are in. They went out only when the release did. Else main had them before.

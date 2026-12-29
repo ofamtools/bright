@@ -308,11 +308,9 @@ func TestARestartAfterThePushBringsNothingBack(t *testing.T) {
 	l.entry("b", "one", domain.EntryTaken)
 	l.b.Took(ctx, "basket", "one", []string{"a", "b"})
 	l.b.Left(ctx, "one", []string{"b"}, domain.PartLeftOut, "It clashes")
-	l.b.Took(ctx, "basket", "one", []string{"a", "b"}) // a loop back, before the push
-	for _, p := range l.all(kindPart) {
-		if p.StringProp("outcome") != domain.PartTaken || p.StringProp("reason") != "" {
-			t.Errorf("it is taken again, and says %v", p.Props)
-		}
+	l.b.Took(ctx, "basket", "one", []string{"a", "b"}) // a loop back inside the same run: try 2
+	if rel := l.one(); rel.IntProp("tries") != 2 || l.parts(rel) != "a1 stopped,a2 taken,b1 left_out,b2 taken" {
+		t.Fatalf("in-run retry should count as try 2 and keep try 1: %v, %s", rel.Props, l.parts(rel))
 	}
 	l.b.Left(ctx, "one", []string{"b"}, domain.PartLeftOut, "It clashes")
 	commit := l.tag("v1.0.1", "One thing")
@@ -326,7 +324,50 @@ func TestARestartAfterThePushBringsNothingBack(t *testing.T) {
 	l.b.Took(ctx, "basket", "two", []string{"a", "b"})
 	l.set("run", "two", map[string]any{"status": "failed"})
 	l.settle()
-	if rel := l.one(); rel.StringProp("state") != domain.ReleaseOut || l.parts(rel) != "a1 went_out,b1 left_out" {
+	if rel := l.one(); rel.StringProp("state") != domain.ReleaseOut || rel.IntProp("tries") != 2 || l.parts(rel) != "a1 stopped,a2 went_out,b1 left_out,b2 left_out" {
 		t.Errorf("%v, %s", rel.Props, l.parts(rel))
+	}
+}
+
+// TestInRunRetryAfterSendBackCountsBothTries verifies that sending a branch back and looping to out-take
+// inside the same run counts as 2 tries and preserves try 1's went_back part alongside try 2's went_out part.
+func TestInRunRetryAfterSendBackCountsBothTries(t *testing.T) {
+	l, ctx := newLab(t), t.Context()
+	l.run("one", nil)
+	l.entry("a", "one", domain.EntryTaken)
+	l.entry("b", "one", domain.EntryTaken)
+	l.b.Took(ctx, "basket", "one", []string{"a", "b"})
+	l.b.Numbered(ctx, "one", "v1.0.2")
+	l.b.Left(ctx, "one", []string{"b"}, domain.PartWentBack, "The test fails with it")
+	l.b.Took(ctx, "basket", "one", []string{"a"})
+	commit := l.tag("v1.0.2", "Good branch")
+	l.b.Pushing(ctx, "one", "v1.0.2", commit)
+	l.set("queue_entry", "a", map[string]any{"sendingAt": "2026-12-27T12:00:00Z"})
+	l.b.Pushed(ctx, "one", "shop", "v1.0.2", commit, "v1.0.2: Good branch")
+	rel := l.one()
+	if rel.IntProp("tries") != 2 || l.parts(rel) != "a1 stopped,a2 went_out,b1 went_back" {
+		t.Fatalf("got tries=%d parts=%s", rel.IntProp("tries"), l.parts(rel))
+	}
+}
+
+// TestInRunTestRetryWithoutSecondTakeCountsTries verifies that out-test retrying inside a run without
+// calling queue.take again (e.g. flake or news retry) still records tries: 2 when pushed.
+func TestInRunTestRetryWithoutSecondTakeCountsTries(t *testing.T) {
+	l, ctx := newLab(t), t.Context()
+	l.run("one", map[string]any{
+		"stepLogs": []map[string]any{
+			{"id": "out-take", "name": "Take what is ready", "status": "passed", "attempts": 1},
+			{"id": "out-test", "name": "The full test, once", "status": "passed", "attempts": 2},
+		},
+	})
+	l.entry("a", "one", domain.EntryTaken)
+	l.b.Took(ctx, "basket", "one", []string{"a"})
+	commit := l.tag("v1.0.3", "Flake retried")
+	l.b.Pushing(ctx, "one", "v1.0.3", commit)
+	l.set("queue_entry", "a", map[string]any{"sendingAt": "2026-12-27T12:00:00Z"})
+	l.b.Pushed(ctx, "one", "shop", "v1.0.3", commit, "v1.0.3: Flake retried")
+	rel := l.one()
+	if rel.IntProp("tries") != 2 || l.parts(rel) != "a2 went_out" {
+		t.Fatalf("got tries=%d parts=%s", rel.IntProp("tries"), l.parts(rel))
 	}
 }

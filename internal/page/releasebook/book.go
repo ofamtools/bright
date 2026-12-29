@@ -78,12 +78,14 @@ func (b *Book) readReleases(s Source) {
 	of := map[string][]Part{}
 	for rec := range s.Records("release_part") {
 		id := rec.StringProp("releaseId")
-		of[id] = append(of[id], Part{rec})
+		of[id] = append(of[id], Part{rec: rec})
 	}
 	for rec := range s.Records("release") {
 		parts := of[rec.ID]
 		slices.SortFunc(parts, Part.before)
-		b.releases = append(b.releases, Release{rec: rec, parts: parts})
+		rel := Release{rec: rec, parts: parts}
+		b.reconcileTries(s, &rel)
+		b.releases = append(b.releases, rel)
 	}
 	slices.SortFunc(b.releases, func(x, y Release) int { return y.before(x) })
 	for i, r := range b.releases {
@@ -98,6 +100,49 @@ func (b *Book) readReleases(s Source) {
 				b.parts["branch "+p.branch()] = append(b.parts["branch "+p.branch()], p)
 			}
 		}
+	}
+}
+
+// reconcileTries adds in-run retries (such as out-test/out-take looping back inside one run)
+// that older release records did not count, without double-counting tries already split on parts.
+func (b *Book) reconcileTries(s Source, rel *Release) {
+	baseTries := rel.Tries()
+	seenByRun := map[string]map[int]bool{}
+	var chains []string
+	addChain := func(runID string, try int) {
+		if runID == "" {
+			return
+		}
+		first := b.First(runID)
+		if seenByRun[first] == nil {
+			seenByRun[first] = map[int]bool{}
+			chains = append(chains, first)
+		}
+		if try > 0 {
+			seenByRun[first][try] = true
+		}
+	}
+	for _, p := range rel.all() {
+		baseTries = max(baseTries, p.Try())
+		addChain(p.runID(), p.Try())
+	}
+	addChain(rel.prop("runId"), 0)
+	extra := 0
+	for _, first := range chains {
+		run, ok := b.runs[b.Last(first)]
+		if !ok {
+			continue
+		}
+		actual := runReleaseTries(s.Run(run).Results)
+		recorded := max(1, len(seenByRun[first]))
+		if actual > recorded {
+			extra += actual - recorded
+		}
+	}
+	if extra > 0 {
+		rel.setTries(baseTries+extra, b.First(rel.prop("runId")), b.First)
+	} else {
+		rel.setTries(baseTries, "", nil)
 	}
 }
 

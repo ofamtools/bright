@@ -236,3 +236,44 @@ func TestTheOlderReleaseOpensAndComesBackAfterAnUpdate(t *testing.T) {
 		t.Error("esc goes to all releases")
 	}
 }
+
+// Even when an older release record has tries: 1 from a single run, out-test having 2 attempts
+// must display as 2 tries with per-try timing and sent-back branch details.
+func TestInRunRetryShowsHonestTryCountAndEarlierFailure(t *testing.T) {
+	d := newStore()
+	d.add("release", "v1.4.0", 30*time.Minute, map[string]any{
+		"version": "v1.4.0", "summary": "Retried in one run", "state": "out", "repoId": "one",
+		"madeBy": "queue", "tries": 1, "runId": "inrun", "releasedAt": now.Add(-30 * time.Minute).Format(time.RFC3339),
+	})
+	d.add("release_part", "ir-good", 30*time.Minute, map[string]any{
+		"title": "Good fix", "branch": "good", "releaseId": "v1.4.0", "try": 1, "outcome": "went_out", "runId": "inrun",
+	})
+	d.add("release_part", "ir-bad", 40*time.Minute, map[string]any{
+		"title": "Bad fix", "branch": "bad", "releaseId": "v1.4.0", "try": 1, "outcome": "went_back", "reason": "The test fails with it", "runId": "inrun",
+	})
+	d.add("run", "inrun", 45*time.Minute, map[string]any{"status": "passed"})
+	d.runs["inrun"] = []page.StepResult{
+		{
+			ID: "out-test", Name: "The full test, once", Status: "passed", Attempts: 2, DurationMs: 60_000,
+			History: []page.StepAttempt{
+				{Attempt: 1, StartedAt: now.Add(-45 * time.Minute), EndedAt: now.Add(-42 * time.Minute), Status: "failed", Error: "exit status 1"},
+				{Attempt: 2, StartedAt: now.Add(-32 * time.Minute), EndedAt: now.Add(-31 * time.Minute), Status: "passed"},
+			},
+		},
+	}
+
+	x := tester{t, d, Spec().New().(*Page)}
+	x.do(page.Settle{W: 140, H: 44})
+	rec, _ := x.d.Record(domain.Ref{Kind: "release", ID: "v1.4.0"})
+	x.do(page.Reveal{Record: rec})
+
+	if row := x.line("Good fix"); !strings.Contains(row, "with the 2nd try") {
+		t.Errorf("went-out branch should say 2nd try: %s", row)
+	}
+	if row := x.line("1st  "); !strings.Contains(row, "3m 00s") || !strings.Contains(row, "Bad fix: The test fails with it") || !strings.Contains(row, "went back") {
+		t.Errorf("1st try row missing duration or sent-back detail: %s", row)
+	}
+	if row := x.line("2nd  "); !strings.Contains(row, "1m 00s") || !strings.Contains(row, "1 branch went out") {
+		t.Errorf("2nd try row missing duration or went-out detail: %s", row)
+	}
+}

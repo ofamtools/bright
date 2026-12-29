@@ -36,21 +36,42 @@ type StepSpec struct {
 	ValueEnv []string `json:"-"` // the values of the run that the command names
 }
 
+// StepAttempt records one execution of a step so retries keep every earlier try's timing and outcome.
+type StepAttempt struct {
+	Attempt   int       `json:"attempt"`
+	StartedAt time.Time `json:"startedAt,omitzero"`
+	EndedAt   time.Time `json:"endedAt,omitzero"`
+	Status    string    `json:"status"` // passed, failed, cancelled
+	WaitMs    int64     `json:"waitMs,omitempty"`
+	WorkMs    int64     `json:"workMs,omitempty"`
+	Error     string    `json:"error,omitempty"`
+	Summary   string    `json:"summary,omitempty"`
+}
+
+// Took is how long this attempt ran.
+func (a StepAttempt) Took() time.Duration {
+	if a.StartedAt.IsZero() || a.EndedAt.IsZero() {
+		return time.Duration(a.WaitMs+a.WorkMs) * time.Millisecond
+	}
+	return max(0, a.EndedAt.Sub(a.StartedAt))
+}
+
 // StepResult captures the outcome of a single executed step.
 type StepResult struct {
-	ID           string    `json:"id"`
-	Name         string    `json:"name"`
-	Kind         string    `json:"kind"`
-	Status       string    `json:"status"` // pending, running, needs_input, passed, failed, cancelled
-	FailureClass string    `json:"failureClass,omitempty"`
-	Output       string    `json:"output"`
-	PaneID       string    `json:"paneId,omitempty"`
-	Token        string    `json:"token,omitempty"`
-	StartedAt    time.Time `json:"startedAt,omitzero"` // of the last attempt
-	EndedAt      time.Time `json:"endedAt,omitzero"`
-	DurationMs   int64     `json:"durationMs,omitempty"` // only in runs from before StartedAt was stored
-	Attempts     int       `json:"attempts,omitempty"`
-	AttemptLog   []string  `json:"attemptLog,omitempty"`
+	ID           string        `json:"id"`
+	Name         string        `json:"name"`
+	Kind         string        `json:"kind"`
+	Status       string        `json:"status"` // pending, running, needs_input, passed, failed, cancelled
+	FailureClass string        `json:"failureClass,omitempty"`
+	Output       string        `json:"output"`
+	PaneID       string        `json:"paneId,omitempty"`
+	Token        string        `json:"token,omitempty"`
+	StartedAt    time.Time     `json:"startedAt,omitzero"` // of the last attempt
+	EndedAt      time.Time     `json:"endedAt,omitzero"`
+	DurationMs   int64         `json:"durationMs,omitempty"` // only in runs from before StartedAt was stored
+	Attempts     int           `json:"attempts,omitempty"`
+	AttemptLog   []string      `json:"attemptLog,omitempty"`
+	History      []StepAttempt `json:"history,omitempty"`
 }
 
 // Took is how long the step ran, or has been running at now.
@@ -62,6 +83,21 @@ func (r StepResult) Took(now time.Time) time.Duration {
 		now = r.EndedAt
 	}
 	return max(0, now.Sub(r.StartedAt))
+}
+
+// TotalTook is how long all recorded attempts of the step ran, plus any in-flight attempt at now.
+func (r StepResult) TotalTook(now time.Time) time.Duration {
+	if len(r.History) == 0 {
+		return r.Took(now)
+	}
+	var sum time.Duration
+	for _, h := range r.History {
+		sum += h.Took()
+	}
+	if !r.StartedAt.IsZero() && r.EndedAt.IsZero() {
+		sum += max(0, now.Sub(r.StartedAt))
+	}
+	return sum
 }
 
 // ActionInvoker abstracts catalog action execution so pipeline has zero cyclic imports.

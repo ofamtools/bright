@@ -200,16 +200,17 @@ func (d did) clash(branch string) (why string, left bool) {
 	return "", false
 }
 
-func (b *Book) whatDid(ctx context.Context, run domain.Record) (d did, takes bool) {
+func (b *Book) whatDid(ctx context.Context, run domain.Record) (d did, tries int, takes bool) {
 	steps := pipeline.StepsOfRun(ctx, b.store, run)
 	if !makesReleases(steps) {
-		return d, false
+		return d, 0, false
 	}
 	action := map[string]string{}
 	for _, s := range steps {
 		action[s.ID] = s.Action
 	}
-	for i, log := range pipeline.ParseStepLogs(run) {
+	logs := pipeline.ParseStepLogs(run)
+	for i, log := range logs {
 		into := d.answerOf(action[log.ID], log.Status)
 		if into == nil {
 			continue
@@ -218,14 +219,80 @@ func (b *Book) whatDid(ctx context.Context, run domain.Record) (d did, takes boo
 			_ = json.Unmarshal([]byte(pipeline.ReadStepOutput(run.StringProp("artifactsDir"), i, log.ID, log.Name)), into)
 		}
 	}
-	return d, true
+	return d, releaseAttemptsInRun(steps, logs), true
+}
+
+// releaseAttemptsInRun counts how many release tries ran inside one run (e.g. out-take/out-test retries).
+func releaseAttemptsInRun(steps []pipeline.StepSpec, logs []pipeline.StepResult) int {
+	findIDs, trySteps := map[string]bool{}, map[string]bool{}
+	for _, s := range steps {
+		if s.Action == "branch.find_breaking" {
+			findIDs[s.ID] = true
+		}
+	}
+	for _, s := range steps {
+		if s.Action == "queue.take" || s.Action == "branch.merge_set" || findIDs[s.Answers["failed"].To] {
+			trySteps[s.ID] = true
+		}
+	}
+	n := 1
+	for _, l := range logs {
+		att := max(l.Attempts, len(l.History))
+		if att <= n {
+			continue
+		}
+		id, name := strings.ToLower(l.ID), strings.ToLower(l.Name)
+		if trySteps[l.ID] || id == "out-take" || id == "out-merge" || id == "out-test" ||
+			strings.Contains(name, "full test") || strings.Contains(name, "take what is ready") {
+			n = att
+		}
+	}
+	return n
+}
+
+// syncRunTries bumps rel.tries when a run retried internally (e.g. out-test looped back without calling queue.take).
+func (b *Book) syncRunTries(ctx context.Context, rel domain.Record, runID string) (domain.Record, error) {
+	runs, _, err := b.chain(ctx, runID)
+	if err != nil || len(runs) == 0 {
+		return rel, err
+	}
+	actual := releaseAttemptsInRun(pipeline.StepsOfRun(ctx, b.store, runs[0]), pipeline.ParseStepLogs(runs[0]))
+	if actual <= 1 {
+		return rel, nil
+	}
+	parts, err := b.partsOf(ctx, rel, 0)
+	if err != nil {
+		return rel, err
+	}
+	seenTries := map[int]bool{}
+	for _, p := range parts {
+		if isIn(runs, p.StringProp("runId")) {
+			seenTries[max(1, p.IntProp("try"))] = true
+		}
+	}
+	recorded := max(1, len(seenTries))
+	if actual <= recorded {
+		return rel, nil
+	}
+	newTries := rel.IntProp("tries") + (actual - recorded)
+	rel, err = b.patch(ctx, rel, map[string]any{"tries": newTries})
+	if err != nil {
+		return rel, err
+	}
+	// If parts went out in this run without a second queue.take (e.g. out-test retried), move their try number up.
+	for _, p := range parts {
+		if isIn(runs, p.StringProp("runId")) && p.StringProp("outcome") == domain.PartWentOut && p.IntProp("try") < newTries {
+			_, _ = b.patch(ctx, p, map[string]any{"try": newTries})
+		}
+	}
+	return rel, nil
 }
 
 func (b *Book) oldTry(ctx context.Context, q domain.Record, t try, all []domain.Record, tags map[string]gitwork.Tag, readable bool) error {
 	if t.written() {
 		return nil
 	}
-	d, ok := b.whatDid(ctx, t.last())
+	d, runTries, ok := b.whatDid(ctx, t.last())
 	if !ok {
 		return nil
 	}
@@ -259,7 +326,7 @@ func (b *Book) oldTry(ctx context.Context, q domain.Record, t try, all []domain.
 		} else if rel, err = b.nextFor(ctx, q, t.first(), t.began()); err != nil {
 			return err
 		}
-		props["tries"] = rel.IntProp("tries") + 1
+		props["tries"] = rel.IntProp("tries") + max(1, runTries)
 	}
 	if d.version() != "" {
 		for name, value := range (words{version: d.version()}).over(rel) {
@@ -296,6 +363,9 @@ func (b *Book) oldTry(ctx context.Context, q domain.Record, t try, all []domain.
 			more["outcome"], more["reason"] = domain.PartWentBack, firstLine(e.StringProp("reason"))
 		default:
 			more["outcome"], more["reason"] = domain.PartStopped, why
+		}
+		if runTries > 1 && (more["outcome"] == domain.PartWentBack || more["outcome"] == domain.PartLeftOut) {
+			more["try"] = max(1, rel.IntProp("tries")-runTries+1)
 		}
 		if err := b.takePart(ctx, rel, t.first(), e, more); err != nil {
 			return err

@@ -271,12 +271,23 @@ func (r reading) tries() (heading, bool, []row) {
 			x.Sign, x.SignIn, x.Value, x.ValueIn, x.End = "✗", "crimson", many, "crimson", "stopped"
 			about := a.Parts()
 			if len(back) > 0 {
-				about, x.End = back, "went back"
-			}
-			if len(about) > 0 {
-				if why := r.book.Why(about[0]); why != "" {
+				x.End = "went back"
+				names := back[0].Title()
+				if len(back) > 1 {
+					names = fmt.Sprintf("%s +%d", back[0].Title(), len(back)-1)
+				}
+				x.Value = names
+				if why := r.book.Why(back[0]); why != "" {
 					x.Value += ": " + why
 				}
+			} else if len(about) > 0 {
+				if why := r.book.Why(about[0]); why != "" {
+					x.Value += ": " + why
+				} else if why := a.Why(); why != "" {
+					x.Value += ": " + why
+				}
+			} else if why := a.Why(); why != "" {
+				x.Value = why
 			}
 		}
 		run, ok := a.Run()
