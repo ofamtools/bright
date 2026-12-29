@@ -1,5 +1,20 @@
 [
 {
+  "version": "v0.3.209",
+  "date": "2026-12-29",
+  "summary": "Delegate rendering, framebuffer, and keymap types onto ofam.dev/o-tui v0.3.1 (-2k LOC)",
+  "changes": [
+    {
+      "text": "[[Shared ofam.dev/o-tui Rendering & Keymap Types]] moves framebuffer (`ofam.dev/o-tui/fb`), screen/theme/text rendering (`ofam.dev/o-tui/screen`), and keymap scope and gap report types (`ofam.dev/o-tui/keymap`) onto `ofam.dev/o-tui` v0.3.1, removing ~2k lines across 16 deleted files",
+      "where": "No UI change — see `go.mod`, `internal/render`, `internal/keymap`, and `internal/archtest/library_boundary_test.go`",
+      "look": "No user-facing behavior changes; screen rendering, text truncation, themes, framebuffer drawing, and keybinding scope/gap checks run on `ofam.dev/o-tui` v0.3.1 while Bright keeps its own mode/page gap rules and `TestExtractedLibrariesAreNotDuplicatedLocally` blocks re-adding `internal/tui/fb`.",
+      "expect": "Bright draws and handles keys the same as before, with ~2k fewer lines in the repo and rendering shared through `ofam.dev/o-tui`.",
+      "feature": "Architecture"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.208",
   "date": "2026-12-29",
   "summary": "Single-rail nested nav on Agents and By pane with unread-preserving page preview",
