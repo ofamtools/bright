@@ -14,22 +14,13 @@ import (
 )
 
 // SimContext names the simulated Page, Noun, and MajorMode for "what would have happened?".
-type SimContext struct {
-	Page string
-	Noun string
-	Mode string // "", "normal", "insert", "picker", "terminal", "global"
-}
+type SimContext struct{ Page, Noun, Mode string }
 
 // Binding is an immutable projection of one store `binding` record.
 type Binding struct {
-	ID       string
-	Key      string
-	Mode     string
-	Action   string
-	When     string
-	Label    string
-	Enabled  bool
-	Priority int
+	ID, Key, Mode, Action, When, Label string
+	Enabled, Builtin                   bool
+	Priority                           int
 }
 
 // SlotStatus classifies one key slot in a Prefix or Base Keyspace box.
@@ -44,63 +35,46 @@ const (
 
 // Slot is one fixed alphabetical entry inside a Prefix or Base Keyspace box.
 type Slot struct {
-	Key        string
-	Display    string
-	Status     SlotStatus
-	Matches    []Binding
-	SubChords  int
-	Summary    string
-	WinnerMode string
+	Key, Display, Summary, WinnerMode string
+	Status                            SlotStatus
+	Matches                           []Binding
+	SubChords                         int
 }
 
 // Group describes one left-nav Prefix or Base Keyspace box with its fixed slot list.
 type Group struct {
-	ID       string
-	Label    string
-	Prefix   string // empty for base keyspaces
-	IsPrefix bool
-	Slots    []Slot
-	Used     int
-	Free     int
-	Clashes  int
-	Warns    int
+	ID, Label, Prefix          string
+	IsPrefix                   bool
+	Slots                      []Slot
+	Used, Free, Clashes, Warns int
 }
 
 // ActionRow is one entry in the Action View (all catalog actions with their live bindings).
 type ActionRow struct {
-	ID          string
-	Noun        string
-	Title       string
-	Description string
-	Mode        string
-	When        string
-	Keys        []string
-	BindingIDs  []string
-	Bound       bool
+	ID, Noun, Title, Description, Mode, When string
+	Keys, BindingIDs                         []string
+	Bound                                    bool
 }
 
 // EvalResult summarizes what WOULD happen for a key sequence under SimContext.
 type EvalResult struct {
-	Winner     *Binding
-	Shadowed   []Binding
-	SubChords  []Binding
-	Clashed    bool
-	Occluded   bool
-	StatusText string
+	Winner              *Binding
+	Shadowed, SubChords []Binding
+	Clashed, Occluded   bool
+	StatusText          string
 }
 
-// DefaultPrefixes are the primary chord prefixes surfaced in left-nav order.
-var DefaultPrefixes = []string{"ctrl+w", "g", "g h", "z", "t", "F", "y", "ctrl+a", "ctrl+x", `"`}
-
+// DefaultPrefixes and canonical key palettes shared across Key Boxes and Base Modifier views.
 var (
-	lowerKeys   = charsRange('a', 'z')
-	upperKeys   = charsRange('A', 'Z')
-	digitKeys   = charsRange('0', '9')
-	symbolKeys  = []string{"`", "~", "!", "@", "#", "$", "%", "^", "&", "*", "(", ")", "-", "_", "=", "+", "[", "{", "]", "}", `\`, "|", ";", ":", "'", `"`, ",", "<", ".", ">", "/", "?"}
-	ctrlKeys    = prefixAll("ctrl+", lowerKeys)
-	altKeys     = append(append(prefixAll("alt+", lowerKeys), prefixAll("alt+", digitKeys)...), "alt+/")
-	fnKeys      = []string{"esc", "tab", "backtab", "enter", "shift+enter", "space", "backspace", "delete", "left", "down", "up", "right", "home", "end", "pgup", "pgdn", "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12", "f13", "f14", "f15", "f16"}
-	prefSpecial = []string{"esc", "space", "enter", "tab", "left", "down", "up", "right", "[", "]", `"`, ":", "@", "!", "/", "$", "#", "?"}
+	DefaultPrefixes = []string{"ctrl+w", "g", "g h", "z", "t", "F", "y", "ctrl+a", "ctrl+x", `"`}
+	LowerKeys       = charsRange('a', 'z')
+	UpperKeys       = charsRange('A', 'Z')
+	DigitKeys       = charsRange('0', '9')
+	SymbolKeys      = []string{"`", "~", "!", "@", "#", "$", "%", "^", "&", "*", "(", ")", "-", "_", "=", "+", "[", "{", "]", "}", `\`, "|", ";", ":", "'", `"`, ",", "<", ".", ">", "/", "?"}
+	CtrlKeys        = prefixAll("ctrl+", LowerKeys)
+	AltKeys         = append(append(prefixAll("alt+", LowerKeys), prefixAll("alt+", DigitKeys)...), "alt+/", "alt+enter")
+	FnKeys          = []string{"esc", "tab", "backtab", "enter", "shift+enter", "space", "backspace", "delete", "left", "down", "up", "right", "home", "end", "pgup", "pgdn", "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12", "f13", "f14", "f15", "f16"}
+	prefSpecial     = []string{"esc", "space", "enter", "tab", "left", "down", "up", "right", "[", "]", `"`, ":", "@", "!", "/", "$", "#", "?"}
 )
 
 func charsRange(from, to byte) []string {
@@ -124,6 +98,21 @@ func NormalizeKey(seq string) string {
 	return strings.Join(strings.Fields(strings.TrimSpace(seq)), " ")
 }
 
+// MatchesQuery reports whether all whitespace-separated query tokens appear case-insensitively in parts.
+func MatchesQuery(query string, parts ...string) bool {
+	q := strings.TrimSpace(query)
+	if q == "" {
+		return true
+	}
+	hay := strings.ToLower(strings.Join(parts, " "))
+	for _, tok := range strings.Fields(strings.ToLower(q)) {
+		if !strings.Contains(hay, tok) {
+			return false
+		}
+	}
+	return true
+}
+
 // LoadBindings extracts all non-archived `binding` records from s.
 func LoadBindings(s page.Snapshot) []Binding {
 	if s == nil {
@@ -142,17 +131,16 @@ func LoadBindings(s page.Snapshot) []Binding {
 		if en, ok := rec.Props["enabled"].(bool); ok {
 			enabled = en
 		}
+		builtin := rec.BoolProp("builtin")
+		if _, has := rec.Props["builtin"]; !has && strings.HasPrefix(rec.ID, "bind.") {
+			builtin = true
+		}
 		mode := cmp.Or(strings.TrimSpace(rec.StringProp("mode")), "normal")
 		act := strings.TrimSpace(rec.StringProp("action"))
 		out = append(out, Binding{
-			ID:       rec.ID,
-			Key:      k,
-			Mode:     mode,
-			Action:   act,
-			When:     strings.TrimSpace(rec.StringProp("when")),
-			Label:    cmp.Or(strings.TrimSpace(rec.StringProp("label")), act),
-			Enabled:  enabled,
-			Priority: rec.IntProp("priority"),
+			ID: rec.ID, Key: k, Mode: mode, Action: act,
+			When: strings.TrimSpace(rec.StringProp("when")), Label: cmp.Or(strings.TrimSpace(rec.StringProp("label")), act),
+			Enabled: enabled, Builtin: builtin, Priority: rec.IntProp("priority"),
 		})
 	}
 	slices.SortFunc(out, compareBindings)
@@ -176,11 +164,8 @@ func compareBindings(a, b Binding) int {
 func (c SimContext) Facts() domain.Facts {
 	major := cmp.Or(strings.TrimSpace(c.Mode), "normal")
 	f := domain.Facts{
-		Page:        strings.TrimSpace(c.Page),
-		MajorMode:   major,
-		FocusedKind: strings.TrimSpace(c.Noun),
-		HasFocus:    strings.TrimSpace(c.Noun) != "",
-		LiveAttach:  major == "terminal",
+		Page: strings.TrimSpace(c.Page), MajorMode: major,
+		FocusedKind: strings.TrimSpace(c.Noun), HasFocus: strings.TrimSpace(c.Noun) != "", LiveAttach: major == "terminal",
 	}
 	if f.FocusedKind != "" {
 		f.MinorModes = append(f.MinorModes, "minor."+f.FocusedKind)
@@ -192,7 +177,6 @@ func (c SimContext) Facts() domain.Facts {
 }
 
 // ActiveFor filters all bindings down to enabled ones active in SimContext.
-// When SimContext has empty Page/Noun/Mode, all enabled bindings in normal + global + minor.* match.
 func ActiveFor(all []Binding, ctx SimContext) []Binding {
 	f := ctx.Facts()
 	anyCtx := ctx.Page == "" && ctx.Noun == "" && ctx.Mode == ""
@@ -228,10 +212,7 @@ func modeMatches(mode string, f domain.Facts) bool {
 			return true
 		}
 		if f.MajorMode == "normal" {
-			if f.FocusedKind == "" {
-				return true
-			}
-			return f.HasMinorMode(mode)
+			return f.FocusedKind == "" || f.HasMinorMode(mode)
 		}
 	}
 	return false
@@ -290,8 +271,7 @@ func Simulate(all []Binding, keySeq string, ctx SimContext) EvalResult {
 // BuildGroups builds the complete ordered list of Prefix & Base Keyspace boxes with fixed alphabetical slots.
 func BuildGroups(all []Binding, ctx SimContext) []Group {
 	active := ActiveFor(all, ctx)
-	byKey := map[string][]Binding{}
-	subCount := map[string]int{}
+	byKey, subCount := map[string][]Binding{}, map[string]int{}
 	for _, b := range active {
 		byKey[b.Key] = append(byKey[b.Key], b)
 		toks := strings.Fields(b.Key)
@@ -299,83 +279,69 @@ func BuildGroups(all []Binding, ctx SimContext) []Group {
 			subCount[strings.Join(toks[:i], " ")]++
 		}
 	}
-
 	makeSlot := func(seq, disp string) Slot {
-		ms := byKey[seq]
-		subs := subCount[seq]
+		ms, subs := byKey[seq], subCount[seq]
 		sl := Slot{Key: seq, Display: disp, Matches: ms, SubChords: subs}
 		if len(ms) == 0 && subs == 0 {
-			sl.Status = SlotAvailable
-			sl.Summary = "AVAILABLE"
+			sl.Status, sl.Summary = SlotAvailable, "AVAILABLE"
 			return sl
 		}
 		sl.Status = SlotUsed
 		if len(ms) > 0 {
 			win := ms[0]
-			sl.WinnerMode = win.Mode
-			sl.Summary = win.Action
+			sl.WinnerMode, sl.Summary = win.Mode, win.Action
 			if len(ms) > 1 && ms[1].Action != win.Action && ms[1].Mode == win.Mode && ms[1].Priority == win.Priority {
-				sl.Status = SlotClash
-				sl.Summary = "CLASH: " + win.Action + " | " + ms[1].Action
+				sl.Status, sl.Summary = SlotClash, "CLASH: "+win.Action+" | "+ms[1].Action
 			} else if subs > 0 && win.Action != "input.submode" {
-				sl.Status = SlotWarn
-				sl.Summary = "OCCLUDED: " + win.Action + " (" + strconv.Itoa(subs) + " chords)"
+				sl.Status, sl.Summary = SlotWarn, "OCCLUDED: "+win.Action+" ("+strconv.Itoa(subs)+" chords)"
 			}
 		} else {
 			sl.Summary = "prefix (" + strconv.Itoa(subs) + " chords)"
 		}
 		return sl
 	}
-
-	finishGroup := func(g Group) Group {
+	finish := func(g Group) Group {
 		for _, sl := range g.Slots {
-			switch sl.Status {
-			case SlotAvailable:
+			if sl.Status == SlotAvailable {
 				g.Free++
-			case SlotClash:
-				g.Used++
+				continue
+			}
+			g.Used++
+			if sl.Status == SlotClash {
 				g.Clashes++
-			case SlotWarn:
-				g.Used++
+			} else if sl.Status == SlotWarn {
 				g.Warns++
-			default:
-				g.Used++
 			}
 		}
 		return g
 	}
 
 	var groups []Group
+	prefKeys := make([]string, 0, len(LowerKeys)+len(UpperKeys)+len(DigitKeys)+len(prefSpecial))
+	prefKeys = append(append(append(append(prefKeys, LowerKeys...), UpperKeys...), DigitKeys...), prefSpecial...)
 	for _, p := range DefaultPrefixes {
 		g := Group{ID: "prefix:" + p, Label: "Prefix " + p, Prefix: p, IsPrefix: true}
-		keys := make([]string, 0, len(lowerKeys)+len(upperKeys)+len(digitKeys)+len(prefSpecial))
-		keys = append(keys, lowerKeys...)
-		keys = append(keys, upperKeys...)
-		keys = append(keys, digitKeys...)
-		keys = append(keys, prefSpecial...)
-		for _, k := range keys {
+		for _, k := range prefKeys {
 			g.Slots = append(g.Slots, makeSlot(p+" "+k, k))
 		}
-		groups = append(groups, finishGroup(g))
+		groups = append(groups, finish(g))
 	}
-
-	baseSpecs := []struct {
+	for _, bs := range []struct {
 		id, label string
 		keys      []string
 	}{
-		{"base:lower", "Base a–z", lowerKeys},
-		{"base:upper", "Base A–Z", upperKeys},
-		{"base:digits_sym", "Base 0–9 & Sym", append(slices.Clone(digitKeys), symbolKeys...)},
-		{"base:ctrl", "Base Ctrl+*", ctrlKeys},
-		{"base:alt", "Base Alt+*", altKeys},
-		{"base:fn", "Base Fn & Nav", fnKeys},
-	}
-	for _, bs := range baseSpecs {
+		{"base:lower", "Base a–z", LowerKeys},
+		{"base:upper", "Base A–Z", UpperKeys},
+		{"base:digits_sym", "Base 0–9 & Sym", append(slices.Clone(DigitKeys), SymbolKeys...)},
+		{"base:ctrl", "Base Ctrl+*", CtrlKeys},
+		{"base:alt", "Base Alt+*", AltKeys},
+		{"base:fn", "Base Fn & Nav", FnKeys},
+	} {
 		g := Group{ID: bs.id, Label: bs.label}
 		for _, k := range bs.keys {
 			g.Slots = append(g.Slots, makeSlot(k, k))
 		}
-		groups = append(groups, finishGroup(g))
+		groups = append(groups, finish(g))
 	}
 	return groups
 }
@@ -386,8 +352,7 @@ func BuildActionRows(s page.Snapshot, all []Binding) []ActionRow {
 	if !ok {
 		return nil
 	}
-	keysByAction := map[string][]string{}
-	idsByAction := map[string][]string{}
+	keysByAction, idsByAction := map[string][]string{}, map[string][]string{}
 	for _, b := range all {
 		if !b.Enabled {
 			continue
@@ -402,21 +367,15 @@ func BuildActionRows(s page.Snapshot, all []Binding) []ActionRow {
 	for _, sp := range specs {
 		ks := keysByAction[sp.ID]
 		out = append(out, ActionRow{
-			ID:          sp.ID,
-			Noun:        sp.Noun,
-			Title:       cmp.Or(sp.Title, sp.ShortLabel, sp.ID),
-			Description: sp.Description,
-			Mode:        cmp.Or(sp.Mode, "normal"),
-			When:        sp.When,
-			Keys:        ks,
-			BindingIDs:  idsByAction[sp.ID],
-			Bound:       len(ks) > 0,
+			ID: sp.ID, Noun: sp.Noun, Title: cmp.Or(sp.Title, sp.ShortLabel, sp.ID),
+			Description: sp.Description, Mode: cmp.Or(sp.Mode, "normal"), When: sp.When,
+			Keys: ks, BindingIDs: idsByAction[sp.ID], Bound: len(ks) > 0,
 		})
 	}
 	slices.SortFunc(out, func(a, b ActionRow) int {
 		if a.Bound != b.Bound {
 			if !a.Bound {
-				return -1 // unbound first so gaps stand out
+				return -1
 			}
 			return 1
 		}

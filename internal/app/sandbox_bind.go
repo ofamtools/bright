@@ -82,6 +82,10 @@ func (a *App) handleSandboxAction(actionID string, args map[string]any) (dispatc
 			)
 			return dispatch.Result{Message: "Enter key to bind " + action}, true, nil
 		}
+		if key != "" && mode != "" && action == "" {
+			a.openSandboxActionPicker(key, mode)
+			return dispatch.Result{Message: "Select action for " + key + " in " + mode}, true, nil
+		}
 		a.openSandboxBindFlow(key)
 		return dispatch.Result{Message: "Select mode & action for " + key}, true, nil
 	}

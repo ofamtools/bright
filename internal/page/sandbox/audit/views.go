@@ -26,7 +26,7 @@ func (c SimContext) Label() string {
 }
 
 // FilterSlots returns the active Group and its filtered Slot list (0=All, 1=Free, 2=Used, 3=Issues).
-func FilterSlots(s page.Snapshot, ctx SimContext, groupIdx, filter int) (Group, []Slot) {
+func FilterSlots(s page.Snapshot, ctx SimContext, groupIdx, filter int, query string) (Group, []Slot) {
 	groups := BuildGroups(LoadBindings(s), ctx)
 	if len(groups) == 0 {
 		return Group{}, nil
@@ -48,23 +48,23 @@ func FilterSlots(s page.Snapshot, ctx SimContext, groupIdx, filter int) (Group, 
 				continue
 			}
 		}
+		if !MatchesQuery(query, sl.Key, sl.Summary, sl.WinnerMode) {
+			continue
+		}
 		out = append(out, sl)
 	}
 	return g, out
 }
 
-// FilterActions returns catalog actions filtered by 0=All, 1=Unbound, 2=Bound.
-func FilterActions(s page.Snapshot, filter int) []ActionRow {
+// FilterActions returns catalog actions filtered by 0=All, 1=Unbound, 2=Bound and optional search query.
+func FilterActions(s page.Snapshot, filter int, query string) []ActionRow {
 	rows := BuildActionRows(s, LoadBindings(s))
-	if filter != 1 && filter != 2 {
-		return rows
-	}
 	var out []ActionRow
 	for _, r := range rows {
-		if filter == 1 && r.Bound {
+		if filter == 1 && r.Bound || filter == 2 && !r.Bound {
 			continue
 		}
-		if filter == 2 && !r.Bound {
+		if !MatchesQuery(query, r.ID, r.Title, r.Mode, r.Noun, strings.Join(r.Keys, " ")) {
 			continue
 		}
 		out = append(out, r)
@@ -76,7 +76,7 @@ func FilterActions(s page.Snapshot, filter int) []ActionRow {
 func SlotPresentation(sl Slot) (statusLabel, statusTone, bindText, bindTone string) {
 	switch sl.Status {
 	case SlotAvailable:
-		return "✦ FREE", "emerald", "AVAILABLE · enter to set", "emerald"
+		return "✦ FREE", "emerald", "AVAILABLE · enter/b to bind", "emerald"
 	case SlotClash:
 		return "CLASH", "rose", sl.Summary, "rose"
 	case SlotWarn:
@@ -116,7 +116,7 @@ func SlotLineValues(sl Slot) []value.Field {
 func ActionLineValues(r ActionRow) []value.Field {
 	st, tone, keyStr := "BOUND", "muted", strings.Join(r.Keys, ", ")
 	if !r.Bound {
-		st, tone, keyStr = "✦ FREE", "emerald", "UNBOUND · enter to bind"
+		st, tone, keyStr = "✦ FREE", "emerald", "UNBOUND · enter/b to bind"
 	}
 	return []value.Field{
 		declarative.Flag("latest", false),
@@ -133,8 +133,12 @@ func BoxHeaderValues(g Group, sim string) []value.Field {
 		declarative.Flag("capturing", false), declarative.Flag("escPending", false),
 		declarative.Text("modeBadge", fmt.Sprintf(" ⊞ BOXES · %s ", g.Label)),
 		declarative.Text("countLabel", fmt.Sprintf("%d free · %d used %s", g.Free, g.Used, sim)),
-		declarative.Text("hint", "h/l box · f filter · enter set · u unset · p/n/m sim · tab view"),
+		declarative.Text("hint", "h/l box · f filter · / search · enter/b bind · x unbind · R reset · tab view"),
 		declarative.Text("inspTitle", fmt.Sprintf(" %s (%d free / %d used) ", g.Label, g.Free, g.Used)),
+		declarative.Text("col0", "STATUS"), declarative.Text("col1", "KEY"),
+		declarative.Text("col2", "MODE"), declarative.Text("col3", "BINDING"),
+		declarative.Text("inspLbl0", "Key"), declarative.Text("inspLbl1", "Simulate"),
+		declarative.Text("inspLbl2", "Actions"), declarative.Text("inspLbl3", "Bindings"),
 		declarative.Flag("showBindCol", true),
 	}
 }
@@ -145,8 +149,13 @@ func ActionHeaderValues(count int, act ActionRow, ok bool) []value.Field {
 		declarative.Flag("capturing", false), declarative.Flag("escPending", false),
 		declarative.Text("modeBadge", " ⚡ ACTIONS "),
 		declarative.Text("countLabel", fmt.Sprintf("%d actions", count)),
-		declarative.Text("hint", "f filter · enter bind · u unset · tab view · i capture"),
-		declarative.Text("inspTitle", " Action Inspector "), declarative.Flag("showBindCol", true),
+		declarative.Text("hint", "f filter · / search · enter/b bind · x unbind · R reset · tab view"),
+		declarative.Text("inspTitle", " Action Inspector "),
+		declarative.Text("col0", "STATUS"), declarative.Text("col1", "ACTION"),
+		declarative.Text("col2", "MODE"), declarative.Text("col3", "KEYS"),
+		declarative.Text("inspLbl0", "Action"), declarative.Text("inspLbl1", "Bound"),
+		declarative.Text("inspLbl2", "Summary"), declarative.Text("inspLbl3", "Guard"),
+		declarative.Flag("showBindCol", true),
 	}
 	if !ok {
 		return out
@@ -156,6 +165,6 @@ func ActionHeaderValues(count int, act ActionRow, ok bool) []value.Field {
 		declarative.Toned("inspRaw", fmt.Sprintf("mode=%s · keys=%s", act.Mode, cmp.Or(strings.Join(act.Keys, ", "), "UNBOUND")), "cyan"),
 		declarative.Toned("inspDetails", cmp.Or(act.Description, act.Title), "dim"),
 		declarative.Flag("hasB0", true),
-		declarative.Toned("bind0", fmt.Sprintf("when: %s · enter bind key · u unset", cmp.Or(act.When, "(always)")), "muted"),
+		declarative.Toned("bind0", fmt.Sprintf("when: %s · enter/b bind · x unbind · R reset", cmp.Or(act.When, "(always)")), "muted"),
 	)
 }

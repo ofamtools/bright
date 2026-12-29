@@ -67,7 +67,7 @@
                         "when": "hasTs",
                         "args": {"tracks": [10, "*", 2, "auto"]},
                         "children": [
-                          {"use": "text", "args": {"text": "Key", "tone": "muted", "cut": true}},
+                          {"use": "text", "args": {"prop": "inspLbl0", "tone": "muted", "cut": true}},
                           {"use": "text", "args": {"prop": "inspKey", "tone": "cyan", "weight": "bold"}},
                           {"use": "box"},
                           {"use": "text", "args": {"prop": "inspTs", "tone": "muted", "cut": true}}
@@ -78,7 +78,7 @@
                         "when": "!hasTs",
                         "args": {"tracks": [10, "*"]},
                         "children": [
-                          {"use": "text", "args": {"text": "Key", "tone": "muted", "cut": true}},
+                          {"use": "text", "args": {"prop": "inspLbl0", "tone": "muted", "cut": true}},
                           {"use": "text", "args": {"prop": "inspKey", "tone": "cyan", "weight": "bold"}}
                         ]
                       },
@@ -86,7 +86,7 @@
                         "use": "grid",
                         "args": {"tracks": [10, "*"]},
                         "children": [
-                          {"use": "text", "args": {"text": "Raw Bytes", "tone": "muted", "cut": true}},
+                          {"use": "text", "args": {"prop": "inspLbl1", "tone": "muted", "cut": true}},
                           {"use": "text", "args": {"prop": "inspRaw"}}
                         ]
                       },
@@ -94,7 +94,7 @@
                         "use": "grid",
                         "args": {"tracks": [10, "*"]},
                         "children": [
-                          {"use": "text", "args": {"text": "Details", "tone": "muted", "cut": true}},
+                          {"use": "text", "args": {"prop": "inspLbl2", "tone": "muted", "cut": true}},
                           {"use": "text", "args": {"prop": "inspDetails"}}
                         ]
                       },
@@ -103,7 +103,7 @@
                         "when": "hasB0",
                         "args": {"tracks": [10, "*"]},
                         "children": [
-                          {"use": "text", "args": {"text": "Bindings", "tone": "muted", "cut": true}},
+                          {"use": "text", "args": {"prop": "inspLbl3", "tone": "muted", "cut": true}},
                           {"use": "text", "args": {"prop": "bind0"}}
                         ]
                       },
@@ -177,10 +177,10 @@
                 "args": {"tracks": [2, 10, "14/18@64", "16/22@64", "*"]},
                 "children": [
                   {"use": "box"},
-                  {"use": "text", "args": {"text": "TIME", "tone": "muted", "weight": "bold", "cut": true}},
-                  {"use": "text", "args": {"text": "KEY", "tone": "cyan", "weight": "bold", "cut": true}},
-                  {"use": "text", "args": {"text": "RAW HEX", "tone": "muted", "weight": "bold", "cut": true}},
-                  {"use": "text", "when": "showBindCol", "args": {"text": "CURRENT BINDING", "tone": "muted", "weight": "bold", "cut": true}}
+                  {"use": "text", "args": {"prop": "col0", "tone": "muted", "weight": "bold", "cut": true}},
+                  {"use": "text", "args": {"prop": "col1", "tone": "cyan", "weight": "bold", "cut": true}},
+                  {"use": "text", "args": {"prop": "col2", "tone": "muted", "weight": "bold", "cut": true}},
+                  {"use": "text", "when": "showBindCol", "args": {"prop": "col3", "tone": "muted", "weight": "bold", "cut": true}}
                 ]
               },
               {"use": "canvas", "args": {"name": "scroll"}}
