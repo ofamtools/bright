@@ -14,7 +14,7 @@ func TestMarkdownDrawsOSC8Hyperlinks(t *testing.T) {
 	scr.BeginFrame(pal.Bg)
 
 	text := "Read [Bright Guide](https://bright.dev/guide) or https://example.com/a, and `https://code.example`."
-	lines := Markdown(text, 60, pal, pal.Text)
+	lines := Markdown(text, 60, pal, pal.Text, WithComponents)
 	if len(lines) == 0 {
 		t.Fatal("expected rendered markdown lines")
 	}
@@ -60,7 +60,7 @@ func TestMarkdownLinksStayClickableInEveryKindOfLine(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			scr := render.NewScreen(80, 10)
 			scr.BeginFrame(pal.Bg)
-			lines := Markdown(c.text, c.w, pal, pal.Text)
+			lines := Markdown(c.text, c.w, pal, pal.Text, WithComponents)
 			if len(lines) != len(c.clickable) {
 				t.Fatalf("got %d lines, want %d: %+v", len(lines), len(c.clickable), lines)
 			}

@@ -765,7 +765,7 @@ func buildNoiseFreeLines(pane page.Pane, width int, pal render.Palette, s page.S
 					prefixFG:   pal.Emerald,
 					prefixAttr: vt.AttrBold,
 				})
-				for _, ml := range view.Written(view.MarkdownOn(s), refpill.For(s), resp, contentW, pal, pal.Text) {
+				for _, ml := range view.Written(view.StyleOf(s), refpill.For(s), resp, contentW, pal, pal.Text) {
 					if ml.FG == pal.Focus || ml.FG == pal.FocusBg {
 						ml.FG = pal.Text
 					}

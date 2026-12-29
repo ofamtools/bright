@@ -276,14 +276,14 @@ func wrapStyled(spans []Span, w int, firstPfx, contPfx, pfxTone, tone string, bo
 // renderSimple is the opt-out minimal Markdown mode when ui.markdown_components is false.
 func renderSimple(md string, w int, opts Options) []Line {
 	var out []Line
-	code := false
+	var fence parse.Fence
 	for idx, raw := range strings.Split(strings.ReplaceAll(md, "\r\n", "\n"), "\n") {
 		if opts.Limit > 0 && len(out) > opts.Limit {
 			break
 		}
 		trim := strings.TrimSpace(raw)
-		if strings.HasPrefix(trim, "```") {
-			code = !code
+		mark, code := fence.Next(trim)
+		if mark {
 			continue
 		}
 		if code {

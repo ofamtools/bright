@@ -10,6 +10,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/view"
 )
 
 // blockStep is one step on the way to a block: the list that it is in and its place there.
@@ -88,38 +89,19 @@ func blockChecks(blocks []any, path []blockStep) []check {
 func markdownChecks(at, text string, write func(string)) []check {
 	var all []check
 	lines := strings.Split(text, "\n")
-	inCode := false
-	for i, raw := range lines {
-		trim := strings.TrimSpace(raw)
-		if strings.HasPrefix(trim, "```") {
-			inCode = !inCode
-		}
-		label, done, ok := boxOf(trim)
-		if inCode || !ok {
-			continue
-		}
-		box := strings.Index(raw, "- [") + len("- [")
-		all = append(all, check{at: fmt.Sprintf("%s#%d", at, i), label: label, done: done, set: func(done bool) {
+	for _, c := range view.MarkdownChecks(text) {
+		raw := lines[c.Line]
+		box := strings.Index(raw, "[") + 1
+		all = append(all, check{at: fmt.Sprintf("%s#%d", at, c.Line), label: c.Label, done: c.Done, set: func(done bool) {
 			mark := " "
 			if done {
 				mark = "x"
 			}
-			lines[i] = raw[:box] + mark + raw[box+1:]
+			lines[c.Line] = raw[:box] + mark + raw[box+1:]
 			write(strings.Join(lines, "\n"))
 		}})
 	}
 	return all
-}
-
-// boxOf reads a line such as "- [x] Label".
-func boxOf(trim string) (label string, done, ok bool) {
-	if label, ok = strings.CutPrefix(trim, "- [ ] "); ok {
-		return label, false, true
-	}
-	if label, ok = strings.CutPrefix(strings.Replace(trim, "- [X] ", "- [x] ", 1), "- [x] "); ok {
-		return label, true, true
-	}
-	return "", false, false
 }
 
 // tick turns a checkbox over from what the owner saw. The page is read again when it is saved,

@@ -23,6 +23,31 @@ func MarkdownComponentsOn(s interface{ Flag(string, bool) bool }) bool {
 	return s == nil || s.Flag(MarkdownComponentsSetting, true)
 }
 
+// MarkdownStyle is how a text that somebody wrote is laid out.
+type MarkdownStyle int
+
+const (
+	WithComponents MarkdownStyle = iota // Markdown with typed block components
+	Minimal                             // Markdown without them: MarkdownComponentsSetting is off
+	AsWritten                           // the text as it is
+)
+
+// StyleOf is how the settings want a text that somebody wrote.
+func StyleOf(s interface{ Flag(string, bool) bool }) MarkdownStyle {
+	return ReadingStyle(s, !MarkdownOn(s))
+}
+
+// ReadingStyle is how the settings want the text of a file. plain leaves it as it is.
+func ReadingStyle(s interface{ Flag(string, bool) bool }, plain bool) MarkdownStyle {
+	switch {
+	case plain:
+		return AsWritten
+	case !MarkdownComponentsOn(s):
+		return Minimal
+	}
+	return WithComponents
+}
+
 // RichLine is one line of a text that somebody wrote, laid out for the screen.
 type RichLine struct{ line textLine }
 
@@ -31,8 +56,8 @@ type RichLine struct{ line textLine }
 func Rich(s interface{ Flag(string, bool) bool }, pills refpill.Set, text string, w int) []RichLine {
 	text = pills.Show(text)
 	var out []RichLine
-	if MarkdownOn(s) {
-		for _, line := range markdownWith(text, w, 0, false, MarkdownComponentsOn(s)) {
+	if style := StyleOf(s); style != AsWritten {
+		for _, line := range markdown(text, w, style) {
 			out = append(out, RichLine{line})
 		}
 		return out

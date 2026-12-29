@@ -43,8 +43,8 @@ type Look struct {
 	Within bool   // it stands below the name of the chosen topic, which it then does not repeat
 	Where  string
 	Now    time.Time
-	Pills  refpill.Set // shows the references and files in the answer
-	Plain  bool        // the answer is shown as it was written, not as Markdown
+	Pills  refpill.Set        // shows the references and files in the answer
+	Style  view.MarkdownStyle // how the answer is laid out
 }
 
 // Body lays out one exchange: who said it, its topics, the text, and the answer as Markdown.
@@ -204,7 +204,7 @@ func said(text string, about bool, parts []domain.TopicPart, w int, pal render.P
 func (look Look) answered(text string, about bool, parts []domain.TopicPart, w int, pal render.Palette) []Line {
 	draw := func(text string, dim, marked bool) []Line {
 		var out []Line
-		for _, line := range view.Written(!look.Plain, look.Pills, text, w, pal, pal.Text) {
+		for _, line := range view.Written(look.Style, look.Pills, text, w, pal, pal.Text) {
 			out = append(out, Line{text: line.Text, md: &line, dim: dim, marked: marked && strings.TrimSpace(line.Text) != ""})
 		}
 		return out

@@ -272,7 +272,7 @@ type row struct {
 	kind    string
 	name    string
 	tight   bool
-	simple  bool
+	style   MarkdownStyle
 	cells   []cell
 	text    string
 	shown   string // text, with its references as pills
@@ -319,7 +319,7 @@ func (r row) below(root domain.Ref) domain.Ref {
 }
 
 func (r row) wrapped(w int) []textLine {
-	lines := markdownWith(r.shown, w, r.lines, r.tight, !r.simple)
+	lines := markdownWith(r.shown, w, r.lines, r.tight, r.style)
 	if r.lines > 0 && len(lines) > r.lines && r.tight {
 		lines = lines[:r.lines] // a tight text ends its last line with the mark
 		last := &lines[r.lines-1]
@@ -512,13 +512,15 @@ type textLine struct {
 	spans          []inlineSpan // of text, when part of it has a look of its own
 }
 
-// markdown lays out text in w columns using Bright's typed Markdown block components.
-func markdown(text string, w int) []textLine { return markdownWith(text, w, 0, false, true) }
+// markdown lays out text in w columns as Markdown.
+func markdown(text string, w int, style MarkdownStyle) []textLine {
+	return markdownWith(text, w, 0, false, style)
+}
 
 // markdownWith lays out text stopping soon after limit lines (0: unlimited). tight omits blank
-// lines, and components=false falls back to minimal plain Markdown layout.
-func markdownWith(text string, w, limit int, tight, components bool) []textLine {
-	if lines, ok := readFileBlock(text, w); ok {
+// lines, and the style Minimal leaves the block components out.
+func markdownWith(text string, w, limit int, tight bool, style MarkdownStyle) []textLine {
+	if lines, ok := readFileBlock(text, w, style); ok {
 		return lines
 	}
 	trimmed := strings.TrimSpace(text)
@@ -529,8 +531,8 @@ func markdownWith(text string, w, limit int, tight, components bool) []textLine 
 		Width:      w,
 		Limit:      limit,
 		Tight:      tight,
-		Simple:     !components,
+		Simple:     style == Minimal,
 		Highlight:  highlightCode,
-		FileRender: renderFileBlockMD,
+		FileRender: fileBlocksIn(style),
 	}))
 }

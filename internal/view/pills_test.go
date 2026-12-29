@@ -19,7 +19,7 @@ func (pillFinder) FindRef(_, id string) (refpill.Target, bool) {
 func drawnPills(text string, w int) []string {
 	pal := render.DefaultPalette()
 	var out []string
-	lines := Markdown(refpill.For(pillFinder{}).Show(text), w, pal, pal.Text)
+	lines := Markdown(refpill.For(pillFinder{}).Show(text), w, pal, pal.Text, WithComponents)
 	scr := render.NewScreen(w, len(lines))
 	for y, l := range lines {
 		l.Draw(scr, 0, y, w, pal.Bg, pal)

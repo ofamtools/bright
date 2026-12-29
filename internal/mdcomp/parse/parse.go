@@ -281,6 +281,39 @@ func isCloseFence(trim string, ch byte, minN int) bool {
 	return true
 }
 
+// Fence follows the code fences of a text line by line, as Parse does.
+type Fence struct {
+	ch byte
+	n  int // how long the open fence is, 0 outside of code
+}
+
+// Next says of a trimmed line whether it opens or closes a fence, and whether it is code.
+func (f *Fence) Next(trim string) (mark, code bool) {
+	if f.n > 0 {
+		if isCloseFence(trim, f.ch, f.n) {
+			f.n = 0
+			return true, false
+		}
+		return false, true
+	}
+	ch, n, _, ok := openFence(trim)
+	if ok {
+		f.ch, f.n = ch, n
+	}
+	return ok, false
+}
+
+// Checks lists the checkboxes of a text.
+func Checks(md string) []ChecklistItem {
+	var out []ChecklistItem
+	for _, blk := range Parse(md) {
+		if list, ok := blk.(Checklist); ok {
+			out = append(out, list.Items...)
+		}
+	}
+	return out
+}
+
 func isDivider(trim string) bool {
 	if len(trim) < 3 {
 		return false

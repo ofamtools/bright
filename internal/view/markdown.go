@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"bright/internal/mdcomp"
+	"bright/internal/mdcomp/parse"
 	"bright/internal/page/refpill"
 	"bright/internal/render"
 	"bright/internal/vt"
@@ -28,16 +29,16 @@ type MarkdownPageLine struct {
 }
 
 // Markdown lays out a text in w columns as the record pages do. Plain text is in fg.
-func Markdown(text string, w int, pal render.Palette, fg vt.Color) []MarkdownLine {
-	return markdownLines(markdown(text, w), pal, fg)
+func Markdown(text string, w int, pal render.Palette, fg vt.Color, style MarkdownStyle) []MarkdownLine {
+	return markdownLines(markdown(text, w, style), pal, fg)
 }
 
 // Written lays out a text that somebody wrote, with its references and files as pills: as
-// Markdown, or with asMarkdown off (see MarkdownOn) as it is.
-func Written(asMarkdown bool, pills refpill.Set, text string, w int, pal render.Palette, fg vt.Color) []MarkdownLine {
+// Markdown, or as it is. StyleOf gives the style that the settings want.
+func Written(style MarkdownStyle, pills refpill.Set, text string, w int, pal render.Palette, fg vt.Color) []MarkdownLine {
 	text = pills.Show(text)
-	if asMarkdown {
-		return Markdown(text, w, pal, fg)
+	if style != AsWritten {
+		return Markdown(text, w, pal, fg, style)
 	}
 	var lines []textLine
 	for _, line := range refpill.Carry(render.Wrap(text, w)) {
@@ -49,7 +50,8 @@ func Written(asMarkdown bool, pills refpill.Set, text string, w int, pal render.
 // MarkdownPage lays out a Markdown document for a page surface using typed block components
 // while preserving 0-based checklist line indices, heading anchors, links, and ref pills.
 func MarkdownPage(s interface{ Flag(string, bool) bool }, pills refpill.Set, md string, w int) []MarkdownPageLine {
-	if !MarkdownOn(s) {
+	style := StyleOf(s)
+	if style == AsWritten {
 		raw := strings.Split(strings.ReplaceAll(pills.Show(md), "\r\n", "\n"), "\n")
 		var out []MarkdownPageLine
 		for _, line := range raw {
@@ -68,10 +70,10 @@ func MarkdownPage(s interface{ Flag(string, bool) bool }, pills refpill.Set, md 
 	}
 	lines := mdcomp.Render(md, mdcomp.Options{
 		Width:      w,
-		Simple:     !MarkdownComponentsOn(s),
+		Simple:     style == Minimal,
 		Transform:  pills.Show,
 		Highlight:  highlightCode,
-		FileRender: renderFileBlockMD,
+		FileRender: fileBlocksIn(style),
 	})
 	out := make([]MarkdownPageLine, len(lines))
 	for i, l := range lines {
@@ -81,6 +83,22 @@ func MarkdownPage(s interface{ Flag(string, bool) bool }, pills refpill.Set, md 
 			Bold: l.Bold, Italic: l.Italic, Raised: l.Raised, Rule: l.Rule, Checked: l.Checked, More: l.More,
 			Depth: l.Depth, CheckAt: l.CheckAt, Rich: RichLine{tl},
 		}
+	}
+	return out
+}
+
+// MarkdownCheck is a checkbox of a Markdown text: the 0-based line that it is on, and what it says.
+type MarkdownCheck struct {
+	Line  int
+	Label string
+	Done  bool
+}
+
+// MarkdownChecks lists the checkboxes that MarkdownPage shows of a text.
+func MarkdownChecks(md string) []MarkdownCheck {
+	var out []MarkdownCheck
+	for _, it := range parse.Checks(md) {
+		out = append(out, MarkdownCheck{Line: it.LineIdx, Label: it.Text, Done: it.Checked})
 	}
 	return out
 }
@@ -184,16 +202,19 @@ func highlightCode(langName, code string, w int) []mdcomp.Line {
 	return out
 }
 
-func renderFileBlockMD(raw string, w int) ([]mdcomp.Line, bool) {
-	lines, ok := readFileBlock(raw, w)
-	if !ok {
-		return nil, false
+// fileBlocksIn lays out the file blocks of a Markdown text in the style of that text.
+func fileBlocksIn(style MarkdownStyle) func(raw string, w int) ([]mdcomp.Line, bool) {
+	return func(raw string, w int) ([]mdcomp.Line, bool) {
+		lines, ok := readFileBlock(raw, w, style)
+		if !ok {
+			return nil, false
+		}
+		out := make([]mdcomp.Line, len(lines))
+		for i, l := range lines {
+			out[i] = mdcomp.Line{Text: l.text, Tone: l.tone, Bold: l.bold, Italic: l.italic, Raised: l.raised, Spans: toMDSpans(l.spans), CheckAt: -1}
+		}
+		return out, true
 	}
-	out := make([]mdcomp.Line, len(lines))
-	for i, l := range lines {
-		out[i] = mdcomp.Line{Text: l.text, Tone: l.tone, Bold: l.bold, Italic: l.italic, Raised: l.raised, Spans: toMDSpans(l.spans), CheckAt: -1}
-	}
-	return out, true
 }
 
 // drawLine paints the line: bold parts bold, code parts in the colour of code blocks.

@@ -16,6 +16,7 @@ import (
 	"bright/internal/page/declarative"
 	"bright/internal/page/list"
 	"bright/internal/tui/presenter"
+	"bright/internal/view"
 )
 
 //go:embed view.json
@@ -57,7 +58,7 @@ type Page struct {
 	lastW          int
 	lastH          int
 	focusRegion    string
-	plain          bool // files are shown as they are
+	reading        view.MarkdownStyle // how the preview of a file is laid out
 	pick           pick
 }
 
@@ -459,7 +460,7 @@ func (p *Page) syncFromSnapshot(s page.Snapshot) {
 			p.syncCursor()
 		}
 	}
-	p.plain = settingText(s, settingReader) == "plain"
+	p.reading = view.ReadingStyle(s, settingText(s, settingReader) == "plain")
 	if p.pick.asks() { // it stays where the question began, and marks are only for the answer
 		return
 	}

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"bright/internal/page/refpill"
 	"bright/internal/render"
 )
 
@@ -44,12 +45,12 @@ mixed  2
 		{"nothing reaches the terminal as a command", "a.txt", "a\x1b[31mb", "  1  a[31mb"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			if got := readText(Read(c.file, c.text, 60, false)); got != c.want {
+			if got := readText(Read(c.file, c.text, 60, WithComponents)); got != c.want {
 				t.Errorf("got\n%s\nwant\n%s", got, c.want)
 			}
 		})
 	}
-	if got := readText(Read("a.json", `{"a":1}`, 60, true)); got != `  1  {"a":1}` {
+	if got := readText(Read("a.json", `{"a":1}`, 60, AsWritten)); got != `  1  {"a":1}` {
 		t.Errorf("plain: %q", got)
 	}
 }
@@ -60,7 +61,7 @@ func TestReadingFitsTheWidthAndLosesNothingOfJSON(t *testing.T) {
 	csv := "a,b,c,d,e,f,g\n" + strings.TrimSuffix(strings.Repeat("a long value,", 7), ",") + "\n"
 	for name, text := range map[string]string{"a.json": json, "a.csv": csv, "a.go": "// " + long, "a.md": "# " + long} {
 		for _, w := range []int{8, 24, 41, 100} {
-			r := Read(name, text, w, false)
+			r := Read(name, text, w, WithComponents)
 			for i := range r.Len() {
 				if got := render.StringWidth(r.Text(i)); got > max(w, 24) {
 					t.Fatalf("%s in %d columns: line %d takes %d: %q", name, w, i, got, r.Text(i))
@@ -85,7 +86,7 @@ func TestCodeHasColoursAcrossLines(t *testing.T) {
 		}
 		return "not there"
 	}
-	r := Read("a.go", "/* one\ntwo */ func f() { return \"a // b\" } // end\n", 80, false)
+	r := Read("a.go", "/* one\ntwo */ func f() { return \"a // b\" } // end\n", 80, WithComponents)
 	for _, want := range []struct {
 		line       int
 		part, look string
@@ -94,18 +95,43 @@ func TestCodeHasColoursAcrossLines(t *testing.T) {
 			t.Errorf("%q looks %q, want %q", want.part, got, want.look)
 		}
 	}
-	if y := Read("a.yml", "- name: it's # why\n", 80, false); look(y, 0, "name") != lookKey || look(y, 0, "why") != lookComment {
+	if y := Read("a.yml", "- name: it's # why\n", 80, WithComponents); look(y, 0, "name") != lookKey || look(y, 0, "why") != lookComment {
 		t.Errorf("yaml %+v", y.lines[0].spans)
 	}
 }
 
 func TestFileBlockInAView(t *testing.T) {
 	block := FileBlock("a.md", "```json read=3\n{}\n```\nafter", 0, false)
-	if got := markdown(block+"\n\n_more_", 40); len(got) < 2 || got[len(got)-1].text != "more" && !strings.Contains(got[len(got)-1].text, "more") {
+	if got := markdown(block+"\n\n_more_", 40, WithComponents); len(got) < 2 || got[len(got)-1].text != "more" && !strings.Contains(got[len(got)-1].text, "more") {
 		t.Errorf("block %+v", got)
 	}
-	cut := markdown(FileBlock("a.txt", "1\n2\n3\n4", 2, false), 40)
+	cut := markdown(FileBlock("a.txt", "1\n2\n3\n4", 2, false), 40, WithComponents)
 	if len(cut) != 3 || cut[2].text != "… 2 more lines" {
 		t.Errorf("cut %+v", cut)
+	}
+}
+
+func TestMarkdownComponentsCanBeSwitchedOffEverywhere(t *testing.T) {
+	const table = "| A | B |\n|---|---|\n| 1 | 2 |"
+	pal := render.DefaultPalette()
+	file := FileBlock("a.md", table, 0, false)
+	for _, on := range []bool{true, false} {
+		s := flagSource{flags: map[string]bool{MarkdownComponentsSetting: on}}
+		texts := func(lines []MarkdownLine) (all string) {
+			for _, l := range lines {
+				all += l.Text + "\n"
+			}
+			return all
+		}
+		for name, got := range map[string]string{
+			"Written":    texts(Written(StyleOf(s), refpill.Set{}, table, 40, pal, pal.Text)),
+			"Markdown":   texts(Markdown(table, 40, pal, pal.Text, StyleOf(s))),
+			"Read":       readText(Read("a.md", table, 40, ReadingStyle(s, false))),
+			"file block": texts(Written(StyleOf(s), refpill.Set{}, file, 40, pal, pal.Text)),
+		} {
+			if raw := strings.Contains(got, "|---|"); raw == on {
+				t.Errorf("components %v: %s drew %q", on, name, got)
+			}
+		}
 	}
 }
