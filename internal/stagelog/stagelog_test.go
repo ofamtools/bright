@@ -2,6 +2,7 @@ package stagelog
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -125,5 +126,37 @@ func TestApplyToBoardRespectsOptOutSetting(t *testing.T) {
 	flat := off.ApplyToBoard(items, BoardContext{Repo: repo, Repos: []domain.Record{repo}})
 	if len(flat) != 1 || flat[0].Group != domain.WorkNow {
 		t.Fatalf("opt-out board = %+v", flat)
+	}
+}
+
+func TestOptOutSettingAsText(t *testing.T) {
+	st := openSeeded(t)
+	for value, want := range map[string]bool{"false": false, "true": true} {
+		// "bright record set" stores the value as text.
+		if _, err := st.SetProperty(t.Context(), domain.Ref{Kind: "setting", ID: SettingCoordinationStages}, "value", value); err != nil {
+			t.Fatal(err)
+		}
+		if got := StagesEnabled(t.Context(), st); got != want {
+			t.Errorf("StagesEnabled with %q = %v, want %v", value, got, want)
+		}
+	}
+}
+
+func TestCloseActiveKeepsStagesOfOtherLanes(t *testing.T) {
+	st := openSeeded(t)
+	for id, at := range map[string][2]string{
+		"mine": {"p-1", "l-1"}, "helper": {"p-2", "l-1"}, "no-lane": {"p-1", ""}, "other-lane": {"p-1", "l-2"}, "other-pane": {"p-2", ""},
+	} {
+		if _, err := st.Upsert(t.Context(), Kind, id, map[string]any{"title": id, "logKind": LogKindStage, "stage": "testing", "state": StateActive, "paneId": at[0], "laneId": at[1]}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	closed, err := CloseActive(t.Context(), st, "p-1", "l-1", time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(closed)
+	if want := []string{"helper", "mine", "no-lane"}; !slices.Equal(closed, want) {
+		t.Fatalf("closed %v, want %v", closed, want)
 	}
 }

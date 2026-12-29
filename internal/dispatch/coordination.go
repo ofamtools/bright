@@ -366,7 +366,7 @@ func (d *Dispatcher) coordinationDone(ctx context.Context, actionID string, args
 	if lane, err = d.store.Patch(ctx, lane.Ref(), patch); err != nil {
 		return Result{}, err
 	}
-	_, _ = stagelog.CloseActive(ctx, d.store, cmp.Or(w.paneID(), lane.StringProp("paneId")), lane.ID, time.Now())
+	_, _ = stagelog.CloseActive(ctx, d.store, cmp.Or(lane.StringProp("paneId"), w.paneID()), lane.ID, time.Now())
 	res := Result{ActionID: actionID, Message: fmt.Sprintf("Closed %s: %s (%s)", lane.Ref(), lane.Title(), domain.LaneStatus(lane)), Done: map[string]any{"lane": lane}}
 	if w.hasTurn() {
 		res.Warnings = append(res.Warnings, "you still have the release turn: coordination release_done gives it back")

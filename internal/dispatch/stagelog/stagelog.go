@@ -48,19 +48,41 @@ type inferredContext struct {
 	paneID, laneID, taskID, projectID, repo string
 }
 
+// inferContext fills in what the caller did not say. A named lane says more about its task than the
+// pane does, and the caller's environment counts last, and only for the caller's own work.
 func inferContext(ctx context.Context, st *store.Store, callerPaneID string, args map[string]any) inferredContext {
+	callerPaneID = strings.TrimSpace(callerPaneID)
 	c := inferredContext{
-		paneID:    cmp.Or(strArg(args, "paneId"), strings.TrimSpace(callerPaneID), strings.TrimSpace(os.Getenv("BRIGHT_PANE_ID"))),
+		paneID:    cmp.Or(strArg(args, "paneId"), callerPaneID),
 		laneID:    strArg(args, "laneId"),
-		taskID:    cmp.Or(strArg(args, "taskId"), strings.TrimSpace(os.Getenv("BRIGHT_TASK_ID"))),
-		projectID: cmp.Or(strArg(args, "projectId"), strings.TrimSpace(os.Getenv("BRIGHT_PROJECT_ID"))),
+		taskID:    strArg(args, "taskId"),
+		projectID: strArg(args, "projectId"),
+	}
+	takeFrom := func(rec domain.Record) {
+		c.taskID = cmp.Or(c.taskID, rec.StringProp("taskId"))
+		c.projectID = cmp.Or(c.projectID, rec.StringProp("projectId"))
+	}
+	takeLane := func() {
+		if lane, err := st.Get(ctx, domain.Ref{Kind: "lane", ID: c.laneID}); err == nil {
+			takeFrom(lane)
+		}
+	}
+	own := c.paneID == callerPaneID
+	if c.laneID != "" {
+		takeLane()
 	}
 	var paneDir string
 	if c.paneID != "" {
 		if pane, err := st.Get(ctx, domain.Ref{Kind: "pane", ID: c.paneID}); err == nil {
-			c.laneID = cmp.Or(c.laneID, pane.StringProp("laneId"))
-			c.taskID = cmp.Or(c.taskID, pane.StringProp("taskId"))
-			c.projectID = cmp.Or(c.projectID, pane.StringProp("projectId"))
+			paneLane := pane.StringProp("laneId")
+			own = own && (c.laneID == "" || c.laneID == paneLane)
+			if c.laneID == "" || c.laneID == paneLane || strArg(args, "paneId") != "" {
+				takeFrom(pane)
+			}
+			if c.laneID == "" && paneLane != "" {
+				c.laneID = paneLane
+				takeLane()
+			}
 			if wtID := pane.StringProp("worktreeId"); wtID != "" {
 				if wt, err := st.Get(ctx, domain.Ref{Kind: "worktree", ID: wtID}); err == nil {
 					paneDir = wt.StringProp("path")
@@ -68,13 +90,10 @@ func inferContext(ctx context.Context, st *store.Store, callerPaneID string, arg
 			}
 			paneDir = cmp.Or(paneDir, pane.StringProp("cwd"))
 		}
+	} else if c.laneID != "" {
+		own = false
 	}
-	if c.laneID != "" {
-		if lane, err := st.Get(ctx, domain.Ref{Kind: "lane", ID: c.laneID}); err == nil {
-			c.taskID = cmp.Or(c.taskID, lane.StringProp("taskId"))
-			c.projectID = cmp.Or(c.projectID, lane.StringProp("projectId"))
-		}
-	} else if c.paneID != "" {
+	if c.laneID == "" && c.paneID != "" {
 		if lanes, err := st.List(ctx, domain.Query{Kind: "lane"}); err == nil {
 			var open []domain.Record
 			for _, l := range lanes {
@@ -85,15 +104,20 @@ func inferContext(ctx context.Context, st *store.Store, callerPaneID string, arg
 			}
 			if len(open) == 1 {
 				c.laneID = open[0].ID
-				c.taskID = cmp.Or(c.taskID, open[0].StringProp("taskId"))
-				c.projectID = cmp.Or(c.projectID, open[0].StringProp("projectId"))
+				takeFrom(open[0])
 			}
 		}
+	}
+	if own {
+		c.taskID = cmp.Or(c.taskID, strings.TrimSpace(os.Getenv("BRIGHT_TASK_ID")))
 	}
 	if c.projectID == "" && c.taskID != "" {
 		if task, err := st.Get(ctx, domain.Ref{Kind: "task", ID: c.taskID}); err == nil {
 			c.projectID = task.StringProp("projectId")
 		}
+	}
+	if own {
+		c.projectID = cmp.Or(c.projectID, strings.TrimSpace(os.Getenv("BRIGHT_PROJECT_ID")))
 	}
 	dir := domain.ResolveCwd(strArg(args, "path"))
 	if dir == "" {

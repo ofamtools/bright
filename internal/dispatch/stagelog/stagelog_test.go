@@ -69,3 +69,45 @@ func TestDispatchStageLogLifecycle(t *testing.T) {
 		t.Fatalf("expected 0 open issues after resolve: %+v", after.Data)
 	}
 }
+
+func TestInferContextPrefersRecordsToEnvironment(t *testing.T) {
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	for _, r := range []struct {
+		kind, id string
+		props    map[string]any
+	}{
+		{"pane", "p-me", map[string]any{"title": "me", "taskId": "t-me", "projectId": "pr-me"}},
+		{"pane", "p-bare", map[string]any{"title": "bare"}},
+		{"lane", "l-worker", map[string]any{"title": "worker", "laneStatus": "running", "taskId": "t-worker", "projectId": "pr-worker"}},
+		{"lane", "l-bare", map[string]any{"title": "bare", "laneStatus": "running"}},
+	} {
+		if _, err := st.Upsert(t.Context(), r.kind, r.id, r.props); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("BRIGHT_PANE_ID", "p-outside")
+	t.Setenv("BRIGHT_TASK_ID", "t-env")
+	t.Setenv("BRIGHT_PROJECT_ID", "pr-env")
+	for _, tc := range []struct {
+		name, caller string
+		args         map[string]any
+		want         [4]string // pane, lane, task, project
+	}{
+		{"own pane", "p-me", nil, [4]string{"p-me", "", "t-me", "pr-me"}},
+		{"own pane that knows nothing", "p-bare", nil, [4]string{"p-bare", "", "t-env", "pr-env"}},
+		{"pane of another store", "", nil, [4]string{"", "", "t-env", "pr-env"}},
+		{"another pane", "p-me", map[string]any{"paneId": "p-bare"}, [4]string{"p-bare", "", "", ""}},
+		{"another lane", "p-me", map[string]any{"laneId": "l-worker"}, [4]string{"p-me", "l-worker", "t-worker", "pr-worker"}},
+		{"another lane that knows nothing", "p-me", map[string]any{"laneId": "l-bare"}, [4]string{"p-me", "l-bare", "", ""}},
+		{"said outright", "p-me", map[string]any{"taskId": "t-x", "projectId": "pr-x"}, [4]string{"p-me", "", "t-x", "pr-x"}},
+	} {
+		c := inferContext(t.Context(), st, tc.caller, tc.args)
+		if got := [4]string{c.paneID, c.laneID, c.taskID, c.projectID}; got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}

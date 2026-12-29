@@ -63,12 +63,14 @@ func (idx *Index) ApplyToBoard(items []domain.WorkItem, bc BoardContext) []domai
 	if idx == nil || !idx.enabled || (len(idx.active) == 0 && len(idx.issues) == 0) {
 		return items
 	}
-	laneSet := map[string]bool{}
+	laneSet, onBoard := map[string]bool{}, map[string]bool{}
 	for _, it := range items {
-		if it.LaneID != "" && it.Group == domain.WorkNow {
-			laneSet[it.LaneID] = true
+		if it.LaneID != "" {
+			onBoard[it.LaneID] = true
+			laneSet[it.LaneID] = it.Group == domain.WorkNow
 		}
 	}
+	active := idx.activeInOpenLanes(bc.Lanes)
 	used := map[string]bool{}
 	out := slices.Clone(items)
 	for i := range out {
@@ -76,7 +78,7 @@ func (idx *Index) ApplyToBoard(items []domain.WorkItem, bc BoardContext) []domai
 		if it.Group != domain.WorkNow {
 			continue
 		}
-		log, ok := idx.matchActive(*it, laneSet)
+		log, ok := matchActive(active, *it, laneSet)
 		if !ok {
 			continue
 		}
@@ -96,8 +98,9 @@ func (idx *Index) ApplyToBoard(items []domain.WorkItem, bc BoardContext) []domai
 			}
 		}
 	}
-	for _, log := range idx.active {
-		if used[log.ID] || resolveLogRepo(log, bc) != bc.Repo.ID {
+	for _, log := range active {
+		// A lane has one line: when nobody works on it, its stage does not get a second one.
+		if used[log.ID] || onBoard[log.StringProp("laneId")] || resolveLogRepo(log, bc) != bc.Repo.ID {
 			continue
 		}
 		stage := strings.ToLower(strings.TrimSpace(log.StringProp("stage")))
@@ -129,16 +132,25 @@ func (idx *Index) ApplyToBoard(items []domain.WorkItem, bc BoardContext) []domai
 	return out
 }
 
-func (idx *Index) matchActive(it domain.WorkItem, activeLanes map[string]bool) (domain.Record, bool) {
+// activeInOpenLanes leaves out the stages of lanes that were closed without closing their stage.
+func (idx *Index) activeInOpenLanes(lanes []domain.Record) []domain.Record {
+	closed := map[string]bool{}
+	for _, lane := range lanes {
+		closed[lane.ID] = !domain.OpenLaneStatus(domain.LaneStatus(lane))
+	}
+	return slices.DeleteFunc(slices.Clone(idx.active), func(log domain.Record) bool { return closed[log.StringProp("laneId")] })
+}
+
+func matchActive(active []domain.Record, it domain.WorkItem, activeLanes map[string]bool) (domain.Record, bool) {
 	if it.LaneID != "" {
-		for _, log := range idx.active {
+		for _, log := range active {
 			if log.StringProp("laneId") == it.LaneID {
 				return log, true
 			}
 		}
 	}
 	if it.PaneID != "" {
-		for _, log := range idx.active {
+		for _, log := range active {
 			if log.StringProp("paneId") != it.PaneID {
 				continue
 			}

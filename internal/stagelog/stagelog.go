@@ -96,8 +96,8 @@ func StagesEnabled(ctx context.Context, st *store.Store) bool {
 	if err != nil {
 		return true
 	}
-	if v, ok := rec.Props["value"].(bool); ok {
-		return v
+	if v, ok := rec.Prop("value"); ok && v != nil {
+		return domain.Truthy(v)
 	}
 	return true
 }
@@ -169,12 +169,16 @@ func Enter(ctx context.Context, st *store.Store, in EnterInput) (EnterResult, er
 	return EnterResult{Log: created, Superseded: superseded, Stage: stage, State: state}, nil
 }
 
-// CloseActive marks any active stage logs for paneID/laneID as done.
+// CloseActive marks the active stage logs of a lane as done, and those of its pane that name no
+// lane. Stages that the pane has in other lanes stay active.
 func CloseActive(ctx context.Context, st *store.Store, paneID, laneID string, now time.Time) ([]string, error) {
-	if st == nil || (strings.TrimSpace(paneID) == "" && strings.TrimSpace(laneID) == "") {
+	paneID, laneID = strings.TrimSpace(paneID), strings.TrimSpace(laneID)
+	if st == nil || (paneID == "" && laneID == "") {
 		return nil, nil
 	}
-	active, err := activeStagesFor(ctx, st, paneID, laneID)
+	active, err := activeStages(ctx, st, func(rp, rl string) bool {
+		return laneID != "" && rl == laneID || paneID != "" && rp == paneID && rl == ""
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -278,6 +282,16 @@ func activeStagesFor(ctx context.Context, st *store.Store, paneID, laneID string
 	if paneID == "" && laneID == "" {
 		return nil, nil
 	}
+	return activeStages(ctx, st, func(rp, rl string) bool {
+		if paneID == "" {
+			return rl == laneID
+		}
+		return rp == paneID || rp == "" && laneID != "" && rl == laneID
+	})
+}
+
+// activeStages lists the active stage logs whose pane and lane match.
+func activeStages(ctx context.Context, st *store.Store, match func(paneID, laneID string) bool) ([]domain.Record, error) {
 	all, err := st.List(ctx, domain.Query{Kind: Kind, Limit: 2000})
 	if err != nil {
 		return nil, err
@@ -287,12 +301,7 @@ func activeStagesFor(ctx context.Context, st *store.Store, paneID, laneID string
 		if rec.StringProp("logKind") != LogKindStage || rec.StringProp("state") != StateActive {
 			continue
 		}
-		rp, rl := rec.StringProp("paneId"), rec.StringProp("laneId")
-		if paneID != "" {
-			if rp == paneID || (rp == "" && laneID != "" && rl == laneID) {
-				out = append(out, rec)
-			}
-		} else if laneID != "" && rl == laneID {
+		if match(rec.StringProp("paneId"), rec.StringProp("laneId")) {
 			out = append(out, rec)
 		}
 	}
