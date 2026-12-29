@@ -245,8 +245,6 @@ func (a *App) replyKey(k keymap.Key) {
 	default:
 		if k.Rune != 0 {
 			a.reply.Type(k.Rune)
-		} else if k.Name == "shift+space" {
-			a.reply.Type(' ')
 		}
 	}
 }

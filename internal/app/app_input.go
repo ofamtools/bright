@@ -131,6 +131,7 @@ func (a *App) handleKey(k keymap.Key) {
 		} else if a.resolveKey(k) {
 			return
 		}
+		k = keymap.Typed(k)
 		if a.replyFocused() {
 			a.replyKey(k)
 			if !a.ui.isPasting() && k.Rune != 0 {
@@ -138,17 +139,13 @@ func (a *App) handleKey(k keymap.Key) {
 			}
 			return
 		}
-		if mode == "insert" && (k.Rune != 0 || k.Name == "shift+space") {
-			r := k.Rune
-			if r == 0 && k.Name == "shift+space" {
-				r = ' '
-			}
+		if mode == "insert" && k.Rune != 0 {
 			if buf := a.inputBuffer(); buf != nil {
 				// Only pass literal text. A disabled binding must stay disabled.
-				buf.HandleReadline(keymap.Key{Rune: r})
+				buf.HandleReadline(keymap.Key{Rune: k.Rune})
 				a.ui.afterInput(buf)
 			} else {
-				a.pageType(r)
+				a.pageType(k.Rune)
 			}
 			if !a.ui.isPasting() {
 				a.syncInputPrefixPopup()
