@@ -34,17 +34,22 @@ const sideWidth = 3
 // sideTabs is the list of pages at the side of this window. What it keeps is its own: folding
 // the list here changes no other open window.
 type sideTabs struct {
-	loaded bool
-	kept   [4]string
-	opened map[string]bool // groups that are not as they are at first
-	keys   bool            // the keys are in the list
-	at     int
-	on     string // the row with the keys
-	top    int
-	drags  bool
-	grip   render.HitZone // the row under the pressed button of the mouse
-	gripY  int
-	pulled bool // the pointer went to another row since
+	loaded       bool
+	kept         [4]string
+	opened       map[string]bool // groups that are not as they are at first
+	keys         bool            // the keys are in the list
+	at           int
+	on           string // the row with the keys
+	top          int
+	originPage   pageID
+	originCustom string
+	originTask   string
+	previewed    string // shownPageKey produced by our own preview
+	wasPreview   bool   // true if traversing the list previewed another page
+	drags        bool
+	grip         render.HitZone // the row under the pressed button of the mouse
+	gripY        int
+	pulled       bool // the pointer went to another row since
 }
 
 func (t *sideTabs) isLoaded() bool  { return t.loaded }
@@ -70,8 +75,31 @@ func (t *sideTabs) width() int {
 	return max(16, min(cmp.Or(n, 22), 40))
 }
 
-func (t *sideTabs) enter(row string) { t.keys, t.on, t.at = true, row, -1 }
-func (t *sideTabs) leave()           { t.keys = false }
+func (t *sideTabs) enter(row string, originPage pageID, originCustom, originTask string) {
+	t.keys, t.on, t.at = true, row, -1
+	t.originPage, t.originCustom, t.originTask = originPage, originCustom, originTask
+	t.previewed, t.wasPreview = "", false
+}
+
+func (t *sideTabs) leave() {
+	t.keys = false
+	t.originPage, t.originCustom, t.originTask = "", "", ""
+	t.previewed, t.wasPreview = "", false
+}
+
+func (t *sideTabs) markPreviewed(shownKey string) {
+	t.previewed, t.wasPreview = shownKey, true
+}
+
+func (t *sideTabs) isPreviewedKey(shownKey string) bool {
+	return t.wasPreview && t.previewed == shownKey
+}
+
+func (t *sideTabs) hasPreviewed() bool { return t.wasPreview }
+
+func (t *sideTabs) origin() (pageID, string, string) {
+	return t.originPage, t.originCustom, t.originTask
+}
 
 // isOpen is whether a group shows its rows. The tasks are closed at first, the others open.
 func (t *sideTabs) isOpen(group string) bool { return t.opened[group] == (group == domain.PagesTask) }
@@ -200,22 +228,60 @@ func (a *App) nestedPaneNavActive() bool {
 		(a.ui.onPage(pageByPane) || a.ui.onPage(pageAgents))
 }
 
-// nestedPaneNavCollapsesMain is true when nested pane nav should collapse Level 0 into an
-// overlay on focus instead of keeping it open side-by-side beside the Live Panes rail.
-func (a *App) nestedPaneNavCollapsesMain() bool {
-	return a.nestedPaneNavActive() && a.ui.settingBool(domain.NestedPaneNavCollapseMainSetting, false)
+// nestedPaneNavSingleRail is true when By pane and Agents use a single left rail
+// (Level 0 Pages rail when sideTabs is focused, Level 1 Panes rail otherwise) instead of
+// showing both rails side-by-side.
+func (a *App) nestedPaneNavSingleRail() bool {
+	return a.nestedPaneNavActive() && !a.ui.settingBool(domain.NestedPaneNavDualRailSetting, false)
 }
 
-// sideTabsWidth is the room that the list takes from the page. It is the same on every page and
-// while the list lies over the page, so that no pane changes its size for that.
+// hideNestedPaneRail is true while single-rail mode is active and Level 0 (sideTabs) is
+// currently occupying the single left rail slot, so By pane and Agents hide their Level 1
+// rail and show only their stage preview.
+func (a *App) hideNestedPaneRail() bool {
+	return a.nestedPaneNavSingleRail() && a.sideTabsFocused()
+}
+
+// nestedPaneRailFocused is true when focus is in the Level 1 pane list rail of By pane or Agents.
+func (a *App) nestedPaneRailFocused() bool {
+	if !a.nestedPaneNavActive() || a.sideTabsFocused() || a.ui.hasOverlay() {
+		return false
+	}
+	f, ok := a.hostedFacts()
+	if !ok {
+		return false
+	}
+	if a.ui.onPage(pageByPane) {
+		return f.Extra["side"] == "panes"
+	}
+	if a.ui.onPage(pageAgents) {
+		return f.Extra["nestedFocus"] == "nav"
+	}
+	return false
+}
+
+// navPreviewing is true while traversing a left navigation rail (Level 0 pages or Level 1 panes)
+// where moving j/k previews content without selecting or clearing unread status.
+func (a *App) navPreviewing() bool {
+	return a.sideTabsFocused() || a.nestedPaneRailFocused()
+}
+
+// sideTabsWidth is the room that the list takes from the page. In single-rail nested pane nav,
+// Level 0 yields column 0 to the Level 1 pane rail whenever Level 0 is not focused.
 func (a *App) sideTabsWidth(sw int) int {
-	if !a.ui.sideTabsOn() || a.nestedPaneNavCollapsesMain() {
+	if !a.ui.sideTabsOn() {
+		return 0
+	}
+	if a.nestedPaneNavSingleRail() && !a.sideTabsFocused() {
 		return 0
 	}
 	switch a.sideTabsState(sw) {
 	case domain.SideTabsOpen:
 		return min(a.sideTabs.width(), sw/2)
 	case domain.SideTabsFolded:
+		if a.nestedPaneNavSingleRail() {
+			return 0
+		}
 		return foldedTabs
 	}
 	return 0
@@ -226,9 +292,6 @@ func (a *App) sideTabsWidth(sw int) int {
 func (a *App) sideTabsOverWidth(sw int) int {
 	if !a.ui.sideTabsOn() || !a.sideTabsFocused() {
 		return 0
-	}
-	if a.nestedPaneNavCollapsesMain() {
-		return min(max(a.sideTabs.width(), 28), max(0, sw-1))
 	}
 	if a.sideTabsState(sw) != domain.SideTabsOpen {
 		return min(a.sideTabs.width(), max(0, sw-1))
@@ -242,10 +305,14 @@ func (a *App) pageRows() []domain.PageRow { return a.pageLayout().Rows() }
 // listedPages are the pages of the list in Bright's own order. The titles of the tasks are only
 // looked up while that group is open.
 func (a *App) listedPages() []domain.PageRow {
+	here := a.openPageID()
+	if a.sideTabs.hasKeys() {
+		_, here, _ = a.sideTabs.origin()
+	}
 	in := domain.PageListInput{
 		Pages: a.search.findRecords("page", ""), Asks: a.lib.openAgentQuestionCount(), NewAsks: a.newDecisions().many(), Runs: a.runsThatNeedYou(), Dirty: a.dirtyCount(),
 		Now: time.Now(), Keep: a.ui.pageTabsKeep(), NewTabs: a.ui.pageTabsOn(),
-		Here: a.openPageID(), Reading: a.pageTabs.reading(),
+		Here: here, Reading: a.pageTabs.reading(),
 	}
 	in.Pulls, in.NewPulls = a.ui.pullCounts()
 	in.Wants, in.NewWants = a.ui.wantCounts()
@@ -379,7 +446,11 @@ func (a *App) sideTabsMotion() motionTarget {
 		}
 	}
 	return motionTarget{
-		get: func() int { return a.sideTabs.place(targets) }, set: func(i int) { a.sideTabs.choose(targets, i) },
+		get: func() int { return a.sideTabs.place(targets) },
+		set: func(i int) {
+			a.sideTabs.choose(targets, i)
+			a.previewSideTab(a.sideTabs.row())
+		},
 		size: len(targets), rows: max(1, h-6), cols: 1,
 		viewTop: 0, viewBottom: max(0, len(targets)-1), hasViewport: true,
 	}
@@ -444,7 +515,72 @@ func (a *App) sideTabTakes(actionID string, args map[string]any) bool {
 
 // focusSideTabs puts the keys on the row of the page that is open.
 func (a *App) focusSideTabs() {
-	a.sideTabs.enter(a.currentSideRow(a.pageRows()))
+	originTask := ""
+	if a.ui.onPage(pageAgents) {
+		originTask = a.agentsFacts().Extra["workspace"]
+	}
+	a.sideTabs.enter(a.currentSideRow(a.pageRows()), a.ui.currentPage(), a.openPageID(), originTask)
+}
+
+// previewSideTab renders target in the main content area without committing selection, pushing
+// nav history, or clearing unread status.
+func (a *App) previewSideTab(target string) {
+	if !a.ui.sideTabsOn() || !a.ui.settingBool(domain.SideTabsPreviewSetting, true) {
+		return
+	}
+	if target == "" || strings.HasPrefix(target, groupTarget) {
+		return
+	}
+	if id, ok := strings.CutPrefix(target, "page:"); ok {
+		if a.store == nil {
+			return
+		}
+		rec, err := a.store.Get(context.Background(), domain.Ref{Kind: "page", ID: id})
+		if err != nil {
+			return
+		}
+		a.ui.standOn(pageCustom)
+		a.tellShown(page.Show{Record: rec})
+		a.sideTabs.markPreviewed(a.shownPageKey())
+		return
+	}
+	if id, ok := strings.CutPrefix(target, taskTarget); ok {
+		if target == allPanes {
+			id = ""
+		}
+		a.ui.standOn(pageAgents)
+		a.tell(pageAgents, agents.Workspace(id))
+		a.sideTabs.markPreviewed(a.shownPageKey())
+		return
+	}
+	dst := a.ui.shownPage(a.frontTab(pageID(target)))
+	a.ui.standOn(dst)
+	a.sideTabs.markPreviewed(a.shownPageKey())
+}
+
+// cancelSideTabs leaves the list and restores the committed origin page if traversing previewed
+// another page, leaving any previewed unread items untouched.
+func (a *App) cancelSideTabs() {
+	if !a.sideTabs.hasPreviewed() {
+		a.sideTabs.leave()
+		return
+	}
+	originPage, originCustom, originTask := a.sideTabs.origin()
+	a.sideTabs.leave()
+	switch {
+	case originPage == pageCustom && originCustom != "":
+		if a.store != nil {
+			if rec, err := a.store.Get(context.Background(), domain.Ref{Kind: "page", ID: originCustom}); err == nil {
+				a.ui.standOn(pageCustom)
+				a.tellShown(page.Show{Record: rec})
+			}
+		}
+	case originPage == pageAgents:
+		a.ui.standOn(pageAgents)
+		a.tell(pageAgents, agents.Workspace(originTask))
+	case originPage != "":
+		a.ui.standOn(originPage)
+	}
 }
 
 // sideTabsKey handles a key while the list has the keys. Everything but the ways out goes
@@ -454,11 +590,15 @@ func (a *App) sideTabsKey(k keymap.Key) {
 	case a.ui.isWinPrefixPending():
 		a.resetPrefixes()
 		if slices.Contains([]string{"l", "right", "w", "ctrl+w"}, k.Name) {
-			a.sideTabs.leave()
+			if a.sideTabs.hasPreviewed() {
+				a.openSideTab(a.sideTabs.row())
+			} else {
+				a.sideTabs.leave()
+			}
 		}
 	case k.Name == "esc":
 		if !a.dots.leave() && a.keymap.Pending() == "" {
-			a.sideTabs.leave()
+			a.cancelSideTabs()
 		}
 		a.resetPrefixes()
 	case k.Name == "ctrl+w":
@@ -497,7 +637,9 @@ func (a *App) settleSideTabs(saved [4]string, shown string) {
 		return
 	}
 	switch {
-	case !a.ui.sideTabsOn() && !a.ui.ownPageOrder() || a.shownPageKey() != shown:
+	case !a.ui.sideTabsOn() && !a.ui.ownPageOrder():
+		a.sideTabs.leave()
+	case a.shownPageKey() != shown && !a.sideTabs.isPreviewedKey(a.shownPageKey()):
 		a.sideTabs.leave()
 	case a.ui.hasOverlay(): // it is about the row, which must stay the same
 	case a.inputMode() != "normal":
@@ -556,7 +698,7 @@ func (a *App) sideTabsAction(actionID string, args map[string]any) dispatch.Resu
 	switch actionID {
 	case "ui.tabs.focus":
 		if a.sideTabs.hasKeys() {
-			a.sideTabs.leave()
+			a.cancelSideTabs()
 			return dispatch.Result{Message: "The keys are in the page"}
 		}
 		a.focusSideTabs()
@@ -579,23 +721,43 @@ func (a *App) sideTabsAction(actionID string, args map[string]any) dispatch.Resu
 	return dispatch.Result{}
 }
 
-// openSideTab opens what a row stands for and gives the keys back to the page.
+// openSideTab selects what a row stands for, marking unread items read on commit.
+// On By pane and Agents with nested pane nav enabled, selecting drills the single left rail
+// into Level 1 (the list of panes) instead of jumping straight into the main content area.
 func (a *App) openSideTab(target string) {
 	if strings.HasPrefix(target, groupTarget) {
 		a.toggleSideGroup(target)
 		return
 	}
+	wasPreview := a.sideTabs.hasPreviewed()
+	originPage, originCustom, _ := a.sideTabs.origin()
 	a.sideTabs.leave()
 	if id, ok := strings.CutPrefix(target, "page:"); ok {
+		if wasPreview && (originPage != pageCustom || originCustom != id) && originPage != "" {
+			a.trail.push(navEntry{page: originPage, customPageID: originCustom})
+		}
 		a.openCustomPage(id)
 	} else if id, ok := strings.CutPrefix(target, taskTarget); ok {
 		if target == allPanes {
 			id = ""
 		}
+		if wasPreview && originPage != pageAgents && originPage != "" {
+			a.trail.push(navEntry{page: originPage, customPageID: originCustom})
+		}
 		a.switchPage(pageAgents)
 		a.tell(pageAgents, agents.Workspace(id))
+		if a.nestedPaneNavActive() {
+			a.tellShown(page.Command{Name: "nested_nav_focus"})
+		}
 	} else if target != "" {
-		a.switchPage(a.frontTab(pageID(target)))
+		dst := a.ui.shownPage(a.frontTab(pageID(target)))
+		if wasPreview && (originPage != dst || originCustom != "") && originPage != "" {
+			a.trail.push(navEntry{page: originPage, customPageID: originCustom})
+		}
+		a.switchPage(dst)
+		if a.nestedPaneNavActive() {
+			a.tellShown(page.Command{Name: "nested_nav_focus"})
+		}
 	}
 }
 

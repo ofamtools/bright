@@ -188,7 +188,7 @@ func (a *App) settleDecisionNews(now time.Time) {
 			if end := a.borderRuns(rec.ID, now); end.After(until) {
 				until = end
 			}
-			if domain.IsNewDecision(rec) && !a.ui.hasOverlay() && a.queue.keyedWithin(now, lookTime) {
+			if domain.IsNewDecision(rec) && !a.ui.hasOverlay() && !a.navPreviewing() && a.queue.keyedWithin(now, lookTime) {
 				a.sawDecision(rec)
 			}
 		}

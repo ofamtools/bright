@@ -40,7 +40,7 @@ type Page struct {
 	det                                                          detail
 	stamp                                                        string
 	builtAt, wake, now                                           time.Time
-	loaded, nestedOn, mine                                       bool
+	loaded, nestedOn, hideRail, mine                             bool
 	reloadSeq, lastW, lastH, storyFrom                           int
 
 	paneID, rowKey, side, stop, badge, message, topic, chip, row, more, counted, prevSide string
@@ -392,6 +392,7 @@ func (p *Page) refresh(s page.Snapshot) {
 		return
 	}
 	p.nestedOn = s.Flag(domain.NestedPaneNavSetting, true)
+	p.hideRail = panestage.HideRail(s)
 	p.drawerAllowed = s.Flag(domain.ByPaneTerminalDrawerSetting, true)
 	if !p.drawerAllowed && p.drawerOpen {
 		p.closeDrawer()

@@ -39,13 +39,13 @@ func (p *Page) nestedList(s page.Snapshot, pal render.Palette) panenav.List {
 	return panenav.Build(s, panenav.Options{TaskFilter: p.task, IncludeClosed: p.includeClosed, IncludePages: true, StablePanes: s != nil && s.Flag("ui.by_pane_stable_panes", true), CurrentPageID: "agents"}, pal)
 }
 
-func (p *Page) nestedRailShown() bool {
-	return !p.zoomed && (p.lastW == 0 || panenav.RailWidth(p.lastW) > 0)
+func (p *Page) nestedRailShown(s page.Snapshot) bool {
+	return !p.zoomed && !panestage.HideRail(s) && (p.lastW == 0 || panenav.RailWidth(p.lastW) > 0)
 }
 
-func (p *Page) nestedFocus(list panenav.List, panes []page.Pane) string {
+func (p *Page) nestedFocus(s page.Snapshot, list panenav.List, panes []page.Pane) string {
 	f := cmp.Or(p.shell.Focus(), panestage.FocusNav)
-	if !p.nestedRailShown() && f != panestage.FocusTabBar || !p.shell.Initialized() && list.OpenCount == 0 && len(panes) == 0 {
+	if !p.nestedRailShown(s) && f != panestage.FocusTabBar || !p.shell.Initialized() && list.OpenCount == 0 && len(panes) == 0 {
 		return panestage.FocusStage
 	}
 	return f
@@ -88,7 +88,7 @@ func (p *Page) syncNavToPane(paneID string, s page.Snapshot) {
 
 func (p *Page) nestedFacts(s page.Snapshot) page.Facts {
 	panes, list := p.workspacePanes(s), p.nestedList(s, render.DefaultPalette())
-	focus, tab := p.nestedFocus(list, panes), p.shell.Tab()
+	focus, tab := p.nestedFocus(s, list, panes), p.shell.Tab()
 	rowIdx, paneIdx, sel, hasPane := p.resolveNested(list, panes)
 	if focus == panestage.FocusStage && tab == "grid" {
 		p.sidebar = false
@@ -162,11 +162,11 @@ func (p *Page) nestedFacts(s page.Snapshot) page.Facts {
 
 func (p *Page) nestedDo(in page.Intent, s page.Snapshot) []page.Effect {
 	panes, list := p.workspacePanes(s), p.nestedList(s, render.DefaultPalette())
-	focus, tab := p.nestedFocus(list, panes), p.shell.Tab()
+	focus, tab := p.nestedFocus(s, list, panes), p.shell.Tab()
 	rowIdx, _, sel, hasPane := p.resolveNested(list, panes)
 	setFocus := func(f string) { p.shell.SetFocus(f); p.shell.MarkInitialized() }
 	leave := func() []page.Effect {
-		if p.nestedRailShown() {
+		if p.nestedRailShown(s) {
 			setFocus(panestage.FocusNav)
 			return nil
 		}
@@ -192,6 +192,9 @@ func (p *Page) nestedDo(in page.Intent, s page.Snapshot) []page.Effect {
 		case focus == panestage.FocusNav && delta < 0:
 			return []page.Effect{page.FocusNav{}}
 		case focus == panestage.FocusNav:
+			if rowIdx >= 0 && rowIdx < len(list.Items) && list.Items[rowIdx].IsPage() {
+				return []page.Effect{page.GoTo{Page: list.Items[rowIdx].PageID}}
+			}
 			setFocus(panestage.FocusStage)
 		case focus == panestage.FocusTabBar:
 			if p.shell.StepTabBar(delta) {
@@ -213,6 +216,9 @@ func (p *Page) nestedDo(in page.Intent, s page.Snapshot) []page.Effect {
 	switch in := in.(type) {
 	case page.Command:
 		switch in.Name {
+		case "nested_nav_focus":
+			p.zoomed, p.sidebar, p.sideDockFocus = false, false, false
+			setFocus(panestage.FocusNav)
 		case "stage_tab_next", "stage_tab_prev":
 			p.shell.StepTab(map[bool]int{true: 1, false: -1}[in.Name == "stage_tab_next"])
 		case "nested_left", "nested_right":
@@ -369,7 +375,7 @@ func (p *Page) drawNested(c page.Canvas, s page.Snapshot) {
 	}
 	pal, panes := c.Palette, p.workspacePanes(s)
 	list := p.nestedList(s, pal)
-	focus := p.nestedFocus(list, panes)
+	focus := p.nestedFocus(s, list, panes)
 	p.shell.SetFocus(focus)
 	_, paneIdx, sel, hasPane := p.resolveNested(list, panes)
 	var arts []domain.Record
@@ -403,7 +409,7 @@ func (p *Page) drawNested(c page.Canvas, s page.Snapshot) {
 		{ID: "overview", Label: "Overview", Count: turns}, {ID: "artifacts", Label: "Artifacts", Count: len(arts)},
 		{ID: "grid", Label: "Grid", Count: map[bool]int{true: len(panes)}[len(panes) > 1]},
 	}
-	body, _ := p.shell.DrawChrome(c, s, list, "Live Panes", s != nil && s.Flag("ui.by_pane_stable_panes", true), hdr, p.zoomed)
+	body, _ := p.shell.DrawChrome(c, s, list, "Live Panes", s != nil && s.Flag("ui.by_pane_stable_panes", true), hdr, p.zoomed || panestage.HideRail(s))
 	if body.W < 4 || body.H < 2 {
 		return
 	}
@@ -441,7 +447,7 @@ func (p *Page) nestedPaneInnerRect(paneID string, w, h int, s page.Snapshot) (pa
 	if !hasPane || sel.Record.ID != paneID {
 		return page.Pane{}, render.Rect{}, false
 	}
-	_, stage, _ := panestage.Split(render.Rect{W: w, H: h}, p.zoomed)
+	_, stage, _ := panestage.Split(render.Rect{W: w, H: h}, p.zoomed || panestage.HideRail(s))
 	body := render.Rect{X: stage.X, Y: stage.Y + 3, W: stage.W, H: stage.H - 3}
 	return sel, body, body.W >= 4 && body.H >= 2
 }

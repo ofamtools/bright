@@ -61,7 +61,7 @@ func (p *Page) arrange() layout {
 	}
 	lay := columns(w)
 	if p.nestedOn {
-		lay = nestedColumns(w)
+		lay = nestedColumns(w, p.hideRail)
 	}
 	lay.ok, lay.listTop, lay.listRows, lay.workY, lay.footY, lay.most = true, 3, h-5, 3, h-1, roomy
 	p.placeDrawer(&lay)

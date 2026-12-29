@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strings"
 	"testing"
 
 	"bright/internal/domain"
@@ -97,45 +98,70 @@ func TestNestedPaneNavGeometryAndOverlay(t *testing.T) {
 		t.Fatalf("sideTabsOverWidth on Focus = %d, want 0", over)
 	}
 
-	// Default (ui.nested_pane_nav_collapse_main=false): By pane and Agents keep nested pane nav
-	// active while keeping the main left nav open side-by-side (no overlay).
+	// Default (single-rail nested nav, ui.nested_pane_nav_dual_rail=false):
+	// Level 1 pane rail owns column 0 when not focused in Level 0; focusing Level 0 swaps
+	// the single left rail to Level 0 and hides the Level 1 rail (never two rails side-by-side).
 	for _, tc := range []struct {
-		name string
-		key  string
-		want pageID
+		name      string
+		key       string
+		want      pageID
+		railTitle string
+		focusKey  string
+		focusVal  string
 	}{
-		{"By pane", "2", pageByPane},
-		{"Agents", "4", pageAgents},
+		{"By pane", "2", pageByPane, "By Pane", "side", "panes"},
+		{"Agents", "4", pageAgents, "Live Panes", "nestedFocus", "nav"},
 	} {
-		t.Run(tc.name+"/side_by_side_default", func(t *testing.T) {
+		t.Run(tc.name+"/single_rail_default", func(t *testing.T) {
+			u.mux.add("p-nav-1", "Builder", "", "running")
 			u.press("g", tc.key)
-			u.screen()
+			scr := u.screen()
 			if u.a.ui.currentPage() != tc.want {
 				t.Fatalf("g %s opened %q, want %q", tc.key, u.a.ui.currentPage(), tc.want)
 			}
-			if !u.a.nestedPaneNavActive() {
-				t.Fatalf("nestedPaneNavActive should be true on %s", tc.name)
+			if !u.a.nestedPaneNavActive() || !u.a.nestedPaneNavSingleRail() {
+				t.Fatalf("single-rail nested nav should be active on %s", tc.name)
 			}
-			if w := u.a.sideTabsWidth(180); w <= 0 {
-				t.Fatalf("default sideTabsWidth on %s = %d, want > 0", tc.name, w)
+			if w := u.a.sideTabsWidth(180); w != 0 {
+				t.Fatalf("single-rail Level 1 sideTabsWidth on %s = %d, want 0", tc.name, w)
 			}
-			if over := u.a.sideTabsOverWidth(180); over != 0 {
-				t.Fatalf("unfocused sideTabsOverWidth on %s = %d, want 0", tc.name, over)
+			if u.a.hideNestedPaneRail() {
+				t.Fatalf("Level 1 rail should be visible when sideTabs is not focused on %s", tc.name)
 			}
+			if !strings.Contains(scr, tc.railTitle) {
+				t.Fatalf("%s missing Level 1 rail title %q:\n%s", tc.name, tc.railTitle, scr)
+			}
+
+			// Focusing Level 0 swaps the single rail to main pages and hides Level 1 rail.
 			u.a.focusSideTabs()
-			if over := u.a.sideTabsOverWidth(180); over != 0 {
-				t.Fatalf("focused sideTabsOverWidth when open on %s = %d, want 0", tc.name, over)
+			scrL0 := u.screen()
+			if w := u.a.sideTabsWidth(180); w <= 0 {
+				t.Fatalf("Level 0 focused sideTabsWidth on %s = %d, want > 0", tc.name, w)
 			}
+			if !u.a.hideNestedPaneRail() {
+				t.Fatalf("Level 1 rail must be hidden while Level 0 owns the single rail on %s", tc.name)
+			}
+			if strings.Contains(scrL0, "‹ Pages") {
+				t.Fatalf("two rails drawn side-by-side on %s while Level 0 is focused:\n%s", tc.name, scrL0)
+			}
+
+			// l drills back into Level 1 pane list rail (not main content stage).
 			u.press("l")
+			u.screen()
 			if u.a.sideTabsFocused() {
-				t.Fatalf("l should move focus from main nav into nested rail on %s", tc.name)
+				t.Fatalf("l should leave Level 0 into Level 1 pane rail on %s", tc.name)
+			}
+			if w := u.a.sideTabsWidth(180); w != 0 {
+				t.Fatalf("after l into Level 1, sideTabsWidth on %s = %d, want 0", tc.name, w)
+			}
+			if f, _ := u.a.hostedFacts(); f.Extra[tc.focusKey] != tc.focusVal {
+				t.Fatalf("l on %s should land in Level 1 rail (%s=%q), got %+v", tc.name, tc.focusKey, tc.focusVal, f.Extra)
 			}
 		})
 	}
 
-	// Opt-in (ui.nested_pane_nav_collapse_main=true): hand column 0 to nested pane nav and
-	// overlay Level 0 on focus without resizing panes.
-	u.set("setting", domain.NestedPaneNavCollapseMainSetting, "value", true)
+	// Opt-in (ui.nested_pane_nav_dual_rail=true): keep main left nav open side-by-side.
+	u.set("setting", domain.NestedPaneNavDualRailSetting, "value", true)
 	u.a.refreshCacheIfNeeded()
 	for _, tc := range []struct {
 		name string
@@ -145,29 +171,17 @@ func TestNestedPaneNavGeometryAndOverlay(t *testing.T) {
 		{"By pane", "2", pageByPane},
 		{"Agents", "4", pageAgents},
 	} {
-		t.Run(tc.name+"/collapse_main_opt_in", func(t *testing.T) {
+		t.Run(tc.name+"/dual_rail_opt_in", func(t *testing.T) {
 			u.press("g", tc.key)
 			u.screen()
 			if !u.a.nestedPaneNavActive() {
 				t.Fatalf("nestedPaneNavActive should be true on %s", tc.name)
 			}
-			if w := u.a.sideTabsWidth(180); w != 0 {
-				t.Fatalf("collapsed sideTabsWidth on %s = %d, want 0", tc.name, w)
+			if w := u.a.sideTabsWidth(180); w <= 0 {
+				t.Fatalf("dual-rail sideTabsWidth on %s = %d, want > 0", tc.name, w)
 			}
-			if over := u.a.sideTabsOverWidth(180); over != 0 {
-				t.Fatalf("unfocused sideTabsOverWidth on %s = %d, want 0", tc.name, over)
-			}
-
-			u.a.focusSideTabs()
-			if w := u.a.sideTabsWidth(180); w != 0 {
-				t.Fatalf("focused sideTabsWidth on %s = %d, want 0 (zero PTY resize)", tc.name, w)
-			}
-			if over := u.a.sideTabsOverWidth(180); over < 28 {
-				t.Fatalf("focused sideTabsOverWidth on %s = %d, want >= 28", tc.name, over)
-			}
-			u.press("l")
-			if u.a.sideTabsFocused() {
-				t.Fatalf("l should dismiss Level 0 overlay on %s", tc.name)
+			if u.a.hideNestedPaneRail() {
+				t.Fatalf("dual-rail must not hide Level 1 rail on %s", tc.name)
 			}
 		})
 	}
@@ -182,6 +196,162 @@ func TestNestedPaneNavGeometryAndOverlay(t *testing.T) {
 	}
 	if w := u.a.sideTabsWidth(180); w <= 0 {
 		t.Fatalf("opt-out sideTabsWidth = %d, want > 0", w)
+	}
+}
+
+func TestSideTabsPreviewDoesNotClearUnreadUntilSelect(t *testing.T) {
+	u := newSideTabsUI(t, 180, 40)
+	u.make("Audit", "Plan")
+	u.add("decision", "dec-1", map[string]any{"title": "Pick one?", "status": "open", "choices": []any{"A", "B"}})
+	u.press("g", "5") // Tasks
+	u.screen()
+
+	if !u.get("page", "audit").BoolProp("unread") {
+		t.Fatal("Audit page should start unread")
+	}
+	if !domain.IsNewDecision(u.get("decision", "dec-1")) {
+		t.Fatal("dec-1 should start unseen/new")
+	}
+
+	// Traverse Level 0 nav onto Decisions and Audit -> previews show in main area, unread stays intact.
+	u.press("g", "\\")
+	targets := u.a.ui.sideTargets(u.a.sideRows())
+	moveTo := func(target string) {
+		t.Helper()
+		for range len(targets) + 2 {
+			if u.a.sideTabs.row() == target {
+				return
+			}
+			u.press("j")
+			u.screen()
+		}
+		t.Fatalf("could not move to %q in %v", target, targets)
+	}
+
+	moveTo(string(pageQuestions))
+	if u.a.ui.currentPage() != pageQuestions {
+		t.Fatalf("moving onto Decisions did not preview it, page=%q", u.a.ui.currentPage())
+	}
+	if !u.a.sideTabsFocused() {
+		t.Fatal("previewing Decisions should keep focus in sideTabs")
+	}
+	if !domain.IsNewDecision(u.get("decision", "dec-1")) {
+		t.Fatal("previewing Decisions in nav must NOT mark new decision as seen")
+	}
+
+	moveTo("page:audit")
+	if u.a.ui.currentPage() != pageCustom || u.a.openPageID() != "audit" {
+		t.Fatalf("moving onto Audit did not preview it, page=%q id=%q", u.a.ui.currentPage(), u.a.openPageID())
+	}
+	if !u.a.sideTabsFocused() {
+		t.Fatal("previewing Audit should keep focus in sideTabs")
+	}
+	if !u.get("page", "audit").BoolProp("unread") {
+		t.Fatal("previewing Audit in nav must NOT clear unread status")
+	}
+
+	// Esc cancels preview, restores Tasks, and leaves Audit unread.
+	u.press("esc")
+	u.screen()
+	if u.a.sideTabsFocused() || u.a.ui.currentPage() != pageTasks {
+		t.Fatalf("esc should cancel preview back to Tasks, focused=%v page=%q", u.a.sideTabsFocused(), u.a.ui.currentPage())
+	}
+	if !u.get("page", "audit").BoolProp("unread") {
+		t.Fatal("canceling preview with esc must keep Audit unread")
+	}
+
+	// Selecting Audit with l commits selection and switches unread -> read.
+	u.press("g", "\\")
+	moveTo("page:audit")
+	if !u.get("page", "audit").BoolProp("unread") {
+		t.Fatal("Audit must remain unread before pressing l")
+	}
+	u.press("l")
+	u.screen()
+	if u.a.sideTabsFocused() || u.a.ui.currentPage() != pageCustom || u.a.openPageID() != "audit" {
+		t.Fatalf("l should select Audit into main content, focused=%v page=%q id=%q", u.a.sideTabsFocused(), u.a.ui.currentPage(), u.a.openPageID())
+	}
+	if u.get("page", "audit").BoolProp("unread") {
+		t.Fatal("selecting Audit with l must switch unread status to read")
+	}
+	// Plan was never selected so it must remain unread.
+	if !u.get("page", "plan").BoolProp("unread") {
+		t.Fatal("unselected Plan page must stay unread")
+	}
+}
+
+func TestSingleRailNestedNavDrillsIntoPanesOnL(t *testing.T) {
+	u := newSideTabsUI(t, 180, 40)
+	u.mux.add("p-1", "Alpha", "", "running")
+	u.mux.add("p-2", "Beta", "", "idle")
+	u.press("g", "5") // Start on Tasks
+	u.screen()
+
+	for _, tc := range []struct {
+		name     string
+		target   string
+		wantPage pageID
+		railKey  string
+		railVal  string
+		stageVal string
+	}{
+		{"By pane", string(pageByPane), pageByPane, "side", "panes", "content"},
+		{"Agents", string(pageAgents), pageAgents, "nestedFocus", "nav", "stage"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			u.press("g", "5")
+			u.screen()
+			u.press("h") // Enter Level 0 rail from Tasks
+			if !u.a.sideTabsFocused() {
+				t.Fatal("h from Tasks should enter Level 0 rail")
+			}
+			// Navigate to By pane / Agents in Level 0 (preview only, single rail).
+			for range 20 {
+				if u.a.sideTabs.row() == tc.target {
+					break
+				}
+				u.press("k")
+				u.screen()
+			}
+			if u.a.sideTabs.row() != tc.target {
+				t.Fatalf("did not land on %q, got %q", tc.target, u.a.sideTabs.row())
+			}
+			if u.a.ui.currentPage() != tc.wantPage {
+				t.Fatalf("traversing onto %s did not preview it, got %q", tc.name, u.a.ui.currentPage())
+			}
+			if !u.a.hideNestedPaneRail() {
+				t.Fatalf("previewing %s in Level 0 must hide Level 1 rail (only one rail)", tc.name)
+			}
+
+			// l on By pane / Agents drills single rail into Level 1 pane list (NOT stage).
+			u.press("l")
+			u.screen()
+			if u.a.sideTabsFocused() {
+				t.Fatalf("l on %s should leave Level 0 into Level 1 rail", tc.name)
+			}
+			if f, _ := u.a.hostedFacts(); f.Extra[tc.railKey] != tc.railVal {
+				t.Fatalf("l on %s should focus Level 1 rail (%s=%q), got %+v", tc.name, tc.railKey, tc.railVal, f.Extra)
+			}
+
+			// Second l inside Level 1 enters main content stage.
+			u.press("l")
+			u.screen()
+			if f, _ := u.a.hostedFacts(); f.Extra[tc.railKey] != tc.stageVal {
+				t.Fatalf("l inside %s Level 1 rail should enter stage (%s=%q), got %+v", tc.name, tc.railKey, tc.stageVal, f.Extra)
+			}
+
+			// h returns stage -> Level 1 rail -> Level 0 rail.
+			u.press("h")
+			u.screen()
+			if f, _ := u.a.hostedFacts(); f.Extra[tc.railKey] != tc.railVal || u.a.sideTabsFocused() {
+				t.Fatalf("first h from %s stage should return to Level 1 rail, focusedL0=%v facts=%+v", tc.name, u.a.sideTabsFocused(), f.Extra)
+			}
+			u.press("h")
+			u.screen()
+			if !u.a.sideTabsFocused() {
+				t.Fatalf("second h from %s Level 1 rail should return to Level 0 rail", tc.name)
+			}
+		})
 	}
 }
 

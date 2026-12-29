@@ -327,6 +327,8 @@ func (d pageSnapshot) Flag(setting string, fallback bool) bool {
 	return d.ui.settingBool(setting, fallback)
 }
 
+func (d pageSnapshot) HideNestedRail() bool { return d.app.hideNestedPaneRail() }
+
 func (d pageSnapshot) StepRecords(pipe domain.Record) []domain.Record { return d.lib.stepRecords(pipe) }
 func (d pageSnapshot) Steps(pipe domain.Record) []page.Step           { return d.lib.pipelineSteps(pipe) }
 func (d pageSnapshot) Run(run domain.Record) page.RunInfo             { return d.app.runInfo(run) }

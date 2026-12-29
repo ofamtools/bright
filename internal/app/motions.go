@@ -361,7 +361,7 @@ func (a *App) applyMotion(args domain.Record) {
 	if a.sideTabsFocused() {
 		if a.ui.sideTabsOn() && unit == "column" {
 			if step > 0 && (a.ui.motionCrossBorders() || a.nestedPaneNavActive()) {
-				a.sideTabs.leave()
+				a.openSideTab(a.sideTabs.row())
 			}
 			return
 		}

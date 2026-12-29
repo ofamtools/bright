@@ -182,7 +182,7 @@ func (a *App) pagesForTabs() (pages []domain.Record, ends time.Time) {
 // notePageLook runs after each key and click of the owner: the page that is on the screen now
 // was looked at, and for the one that was left the time starts.
 func (a *App) notePageLook() {
-	if !a.queue.byUser() {
+	if !a.queue.byUser() || a.sideTabs.hasKeys() {
 		return
 	}
 	a.noteLaterPage()
