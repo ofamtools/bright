@@ -30,6 +30,8 @@ type fakeSnap struct {
 }
 
 func (f fakeSnap) Records(kind string) iter.Seq[domain.Record] { return slices.Values(f.records[kind]) }
+func (f fakeSnap) Find(kind, _ string) []domain.Record         { return f.records[kind] }
+func (f fakeSnap) Relations(string) []domain.Relation          { return nil }
 func (f fakeSnap) Record(ref domain.Ref) (domain.Record, bool) {
 	for _, r := range f.records[ref.Kind] {
 		if r.ID == ref.ID {

@@ -277,18 +277,23 @@ func paragraphs(text string, spans []span) []span {
 	return out
 }
 
-// Draw paints the line at x. The bar of a marked line stands immediately left of its text.
+// Draw paints the line at x on pal.Bg. The bar of a marked line stands immediately left of its text.
 func (l Line) Draw(scr *render.Screen, x, y, w int, mark vt.Color, pal render.Palette) {
+	l.DrawOn(scr, x, y, w, pal.Bg, mark, pal)
+}
+
+// DrawOn paints the line at x on an explicit background color (e.g. pal.Surface inside a modal).
+func (l Line) DrawOn(scr *render.Screen, x, y, w int, bg, mark vt.Color, pal render.Palette) {
 	drawX := x + l.indent
 	drawW := max(0, w-l.indent)
 	if l.marked {
-		scr.SetCell(drawX-1, y, vt.Cell{Rune: '▎', FG: mark, BG: pal.Bg, Width: 1})
+		scr.SetCell(drawX-1, y, vt.Cell{Rune: '▎', FG: mark, BG: bg, Width: 1})
 	}
 	switch {
 	case l.badge != "":
 		end := scr.DrawText(drawX, y, drawW, l.badge, pal.Bg, l.pillBG, vt.AttrBold)
 		if l.text != "" && end < drawX+drawW {
-			scr.DrawText(end, y, drawX+drawW-end, l.text, l.fg, pal.Bg, l.attr)
+			scr.DrawText(end, y, drawX+drawW-end, l.text, l.fg, bg, l.attr)
 		}
 	case l.chips != nil:
 		at := drawX
@@ -297,10 +302,10 @@ func (l Line) Draw(scr *render.Screen, x, y, w int, mark vt.Color, pal render.Pa
 			if c.bold {
 				attr = vt.AttrBold
 			}
-			at = scr.DrawText(at, y, drawX+drawW-at, c.text, c.fg, pal.Bg, attr) + 3
+			at = scr.DrawText(at, y, drawX+drawW-at, c.text, c.fg, bg, attr) + 3
 		}
 	case l.md != nil:
-		l.md.Draw(scr, drawX, y, drawW, pal.Bg, pal)
+		l.md.Draw(scr, drawX, y, drawW, bg, pal)
 		if l.dim {
 			for i := range drawW {
 				cell := scr.CellAt(drawX+i, y)
@@ -315,9 +320,9 @@ func (l Line) Draw(scr *render.Screen, x, y, w int, mark vt.Color, pal render.Pa
 			if l.bright[i] {
 				fg = l.fg
 			}
-			at = scr.DrawText(at, y, drawX+drawW-at, string(r), fg, pal.Bg, l.attr)
+			at = scr.DrawText(at, y, drawX+drawW-at, string(r), fg, bg, l.attr)
 		}
 	default:
-		scr.DrawText(drawX, y, drawW, l.text, l.fg, pal.Bg, l.attr)
+		scr.DrawText(drawX, y, drawW, l.text, l.fg, bg, l.attr)
 	}
 }

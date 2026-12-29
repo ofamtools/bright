@@ -71,3 +71,72 @@ func TestCardFrameStandsOnSurfaceAndStatusKeepsItsColour(t *testing.T) {
 		})
 	}
 }
+
+func TestCardModalSummaryRendersStyledYouAgentPillsMarkdownAndScrolls(t *testing.T) {
+	pal, area := render.DefaultPalette(), render.Rect{X: 2, Y: 1, W: 110, H: 24}
+	resp := "**Shipped in `v0.3.237`**\n\n### All 4 bugs fixed\n- **Dictation:** preserves text\n"
+	for i := 0; i < 20; i++ {
+		resp += "- Extra detail line to verify vertical scrolling inside 1 Answer\n"
+	}
+	rec := domain.Record{
+		ID: "tr-md", Kind: "turn", CreatedAt: time.Date(2026, 12, 29, 17, 0, 0, 0, time.UTC),
+		Props: map[string]any{
+			"prompt":   "looks good on by pane, looks like shit in modal",
+			"response": resp,
+			"status":   "done",
+		},
+	}
+	s := fakeSnap{records: map[string][]domain.Record{"turn": {rec}}, dotFocus: -1}
+	_, spec := Specs(composer.New())
+	m := spec.New()
+	m.Do(page.Show{Record: rec}, s)
+	m.Do(page.Settle{W: area.W, H: area.H}, s)
+	scr := render.NewScreen(area.W+4, area.H+2)
+	m.Draw(page.Canvas{Screen: scr, Area: area, Palette: pal, Live: true}, s)
+
+	// Extract full rendered text and verify You (Cyan pill) + Agent (Emerald pill) + styled Markdown (no raw `**` or `[You]`).
+	var lines []string
+	foundYouPill, foundAgentPill := false, false
+	for y := area.Y; y < area.Y+area.H; y++ {
+		var row []rune
+		for x := area.X; x < area.X+area.W; x++ {
+			c := scr.CellAt(x, y)
+			row = append(row, c.Rune)
+			if c.BG == pal.Cyan && c.Rune == 'Y' {
+				foundYouPill = true
+			}
+			if c.BG == pal.Emerald && c.Rune == 'A' {
+				foundAgentPill = true
+			}
+		}
+		lines = append(lines, string(row))
+	}
+	body := strings.Join(lines, "\n")
+	if !foundYouPill || !foundAgentPill {
+		t.Fatalf("expected colored You (cyan) and Agent (emerald) pills in 1 Answer modal:\n%s", body)
+	}
+	if strings.Contains(body, "[You]") || strings.Contains(body, "**Shipped") || strings.Contains(body, "### All 4") {
+		t.Fatalf("expected styled Markdown without raw [You]/markdown syntax:\n%s", body)
+	}
+	if !strings.Contains(body, "All 4 bugs fixed") {
+		t.Fatalf("expected heading text in 1 Answer modal:\n%s", body)
+	}
+
+	// Verify j / down scrolls 1 Answer view smoothly.
+	m.Do(page.Command{Name: "down"}, s)
+	m.Do(page.Command{Name: "down"}, s)
+	m.Do(page.Settle{W: area.W, H: area.H}, s)
+	scr2 := render.NewScreen(area.W+4, area.H+2)
+	m.Draw(page.Canvas{Screen: scr2, Area: area, Palette: pal, Live: true}, s)
+	var after []string
+	for y := area.Y; y < area.Y+area.H; y++ {
+		var row []rune
+		for x := area.X; x < area.X+area.W; x++ {
+			row = append(row, scr2.CellAt(x, y).Rune)
+		}
+		after = append(after, string(row))
+	}
+	if strings.Join(after, "\n") == body {
+		t.Fatal("expected j/down to scroll 1 Answer modal content")
+	}
+}

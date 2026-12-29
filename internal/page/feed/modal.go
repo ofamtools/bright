@@ -5,12 +5,15 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/mattn/go-runewidth"
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/page/refpill"
+	"ofam.dev/mabuchii/internal/page/talk"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/mabuchii/internal/view"
 	"ofam.dev/o-term/vt"
@@ -213,7 +216,7 @@ func (m *Card) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			}
 		}
 	case page.Wheel:
-		if m.view == viewTurns && in.Delta != 0 {
+		if (m.view == viewTurns || m.view == viewSummary) && in.Delta != 0 {
 			m.scroll = max(0, m.scroll+in.Delta)
 		}
 	}
@@ -228,8 +231,22 @@ func (m *Card) cycleView() int {
 	return next
 }
 
+func summaryTalkLines(rec domain.Record, width int, pal render.Palette, s page.Snapshot) []talk.Line {
+	if shown, ok := s.Record(rec.Ref()); ok && rec.Kind == "turn" {
+		rec = shown
+	}
+	ex := talk.LoadSenders(s).Exchange(s, rec)
+	look := talk.Look{
+		Topics: talk.LoadTopics(s),
+		Now:    time.Now(),
+		Pills:  refpill.For(s),
+		Style:  view.StyleOf(s),
+	}
+	return talk.Body(ex, look, max(width, 12), pal)
+}
+
 func (m *Card) settle(in page.Settle, rec domain.Record, s page.Snapshot) {
-	if m.view != viewTurns {
+	if m.view != viewTurns && m.view != viewSummary {
 		return
 	}
 	_, dotFocused := s.FocusedDot()
@@ -245,10 +262,22 @@ func (m *Card) settle(in page.Settle, rec domain.Record, s page.Snapshot) {
 	if bodyH > dotsH+3 {
 		mainH = (footerY - dotsH) - y - 1
 	}
-	turns := turnsForCard(rec, s)
-	lines := buildConversationLines(turns, iw, render.Palette{}, s)
+	var lineCount int
+	if m.view == viewSummary {
+		if len(rec.Tags()) > 0 {
+			mainH = max(1, mainH-2)
+		}
+		if rec.Kind == "turn" {
+			lineCount = len(summaryTalkLines(rec, iw, render.Palette{}, s))
+		} else {
+			lineCount = len(exchangeLines(rec, iw, s))
+		}
+	} else {
+		turns := turnsForCard(rec, s)
+		lineCount = len(buildConversationLines(turns, iw, render.Palette{}, s))
+	}
 	avail := max(1, mainH)
-	maxScroll := max(0, len(lines)-avail)
+	maxScroll := max(0, lineCount-avail)
 	m.scroll = max(0, min(m.scroll, maxScroll))
 	m.atEnd = m.scroll >= maxScroll
 }
@@ -337,7 +366,7 @@ func (m *Card) command(c page.Command, rec domain.Record, s page.Snapshot) []pag
 			}
 		}
 	case "down":
-		if m.view == viewTurns {
+		if m.view == viewTurns || m.view == viewSummary {
 			if m.atEnd && len(dots) > 0 && !dotFocused {
 				return []page.Effect{page.StepDots{Delta: 1}}
 			}
@@ -351,27 +380,27 @@ func (m *Card) command(c page.Command, rec domain.Record, s page.Snapshot) []pag
 		if dotFocused {
 			return []page.Effect{page.StepDots{}}
 		}
-		if m.view == viewTurns && m.scroll > 0 {
+		if (m.view == viewTurns || m.view == viewSummary) && m.scroll > 0 {
 			m.scroll--
 		}
 	case "page_down":
-		if m.view == viewTurns {
+		if m.view == viewTurns || m.view == viewSummary {
 			m.scroll += c.N
 		} else if m.view == viewPTY && paneID != "" {
 			return []page.Effect{page.ScrollPane{Pane: targetPane, Delta: -1, Full: c.N >= 16}}
 		}
 	case "page_up":
-		if m.view == viewTurns {
+		if m.view == viewTurns || m.view == viewSummary {
 			m.scroll = max(0, m.scroll-c.N)
 		} else if m.view == viewPTY && paneID != "" {
 			return []page.Effect{page.ScrollPane{Pane: targetPane, Delta: 1, Full: c.N >= 16}}
 		}
 	case "top":
-		if m.view == viewTurns {
+		if m.view == viewTurns || m.view == viewSummary {
 			m.scroll = 0
 		}
 	case "bottom":
-		if m.view == viewTurns {
+		if m.view == viewTurns || m.view == viewSummary {
 			m.scroll = 1 << 20
 		}
 	case "enter":
@@ -521,16 +550,28 @@ func (m *Card) paintModalBody(at declarative.Place) {
 			drawTagChips(c.Screen, tx, rowY, mainBody.X+mainBody.W, tags, pal, s)
 			rowY += 2
 		}
-		c.Screen.DrawTruncated(mainBody.X, rowY, mainBody.W, "LAST EXCHANGE", pal.Blue, pal.Surface, vt.AttrBold)
-		rowY++
-		for _, sl := range exchangeLines(rec, mainBody.W, s) {
-			if rowY >= mainBody.Y+mainBody.H {
-				break
+		avail := max(1, mainBody.Y+mainBody.H-rowY)
+		if rec.Kind == "turn" {
+			lines := summaryTalkLines(rec, mainBody.W, pal, s)
+			scroll := max(0, min(m.scroll, max(0, len(lines)-avail)))
+			shown := min(avail, len(lines)-scroll)
+			for row := 0; row < shown; row++ {
+				lines[scroll+row].DrawOn(c.Screen, mainBody.X, rowY+row, mainBody.W, pal.Surface, pal.Blue, pal)
 			}
-			c.Screen.DrawTruncated(mainBody.X, rowY, mainBody.W, sl, pal.Text, pal.Surface, 0)
+			c.Screen.DrawScrollBadge(mainBody.X+mainBody.W, rowY, scroll, shown, len(lines), pal, pal.Surface)
+			rowY += shown
+		} else {
+			c.Screen.DrawTruncated(mainBody.X, rowY, mainBody.W, "LAST EXCHANGE", pal.Blue, pal.Surface, vt.AttrBold)
 			rowY++
+			avail = max(1, mainBody.Y+mainBody.H-rowY)
+			raw := exchangeLines(rec, mainBody.W, s)
+			scroll := max(0, min(m.scroll, max(0, len(raw)-avail)))
+			for row := 0; row < avail && scroll+row < len(raw); row++ {
+				c.Screen.DrawTruncated(mainBody.X, rowY+row, mainBody.W, raw[scroll+row], pal.Text, pal.Surface, 0)
+			}
+			rowY += min(avail, len(raw)-scroll)
 		}
-		if primaryShell != nil && rowY+2 < mainBody.Y+mainBody.H {
+		if primaryShell != nil && primaryShell.StringProp("runStatus") != "exited" && rowY+2 < mainBody.Y+mainBody.H {
 			rowY++
 			c.Screen.DrawTruncated(mainBody.X, rowY, mainBody.W, "SIDE SHELL: ▸ "+primaryShell.Title()+" ("+cmp.Or(primaryShell.StringProp("runStatus"), "idle")+")", pal.Cyan, pal.Surface, vt.AttrBold)
 			if len(extraPanes) > 0 && rowY+1 < mainBody.Y+mainBody.H {
