@@ -373,31 +373,34 @@ func (e *Engine) executeStep(ctx context.Context, step StepSpec, pipeTitle, last
 	}
 	runID, pipelineID, taskID, cwd := m.RunID, m.PipelineID, m.TaskID, domain.ResolveCwd(m.Cwd)
 	stepOutTarget := filepath.Join(m.ArtifactsDir, fmt.Sprintf("%02d-%s.md", handoff.stepIndex+1, slugify(step.Name)))
-	baseEnv := []string{
-		"BRIGHT_PIPELINE_ID=" + pipelineID,
-		"BRIGHT_RUN_ID=" + runID,
-		"BRIGHT_STEP_ID=" + step.ID,
-		"BRIGHT_TASK_ID=" + taskID,
-		"BRIGHT_PROJECT_ID=" + m.ProjectID,
-		"BRIGHT_ARTIFACTS_DIR=" + m.ArtifactsDir,
-		"BRIGHT_MANIFEST=" + handoff.manifestPath,
-		"BRIGHT_STEP_OUTPUT=" + stepOutTarget,
+	baseEnv := []string{}
+	for _, pair := range [][2]string{
+		{"PIPELINE_ID", pipelineID},
+		{"RUN_ID", runID},
+		{"STEP_ID", step.ID},
+		{"TASK_ID", taskID},
+		{"PROJECT_ID", m.ProjectID},
+		{"ARTIFACTS_DIR", m.ArtifactsDir},
+		{"MANIFEST", handoff.manifestPath},
+		{"STEP_OUTPUT", stepOutTarget},
+	} {
+		baseEnv = append(baseEnv, domain.DualEnv(pair[0], pair[1])...)
 	}
 	if m.WorktreePath != "" {
-		baseEnv = append(baseEnv, "BRIGHT_WORKTREE_PATH="+m.WorktreePath)
+		baseEnv = append(baseEnv, domain.DualEnv("WORKTREE_PATH", m.WorktreePath)...)
 	}
 	if m.WorktreeID != "" {
-		baseEnv = append(baseEnv, "BRIGHT_WORKTREE_ID="+m.WorktreeID)
+		baseEnv = append(baseEnv, domain.DualEnv("WORKTREE_ID", m.WorktreeID)...)
 	}
 	if m.Branch != "" {
-		baseEnv = append(baseEnv, "BRIGHT_BRANCH="+m.Branch)
+		baseEnv = append(baseEnv, domain.DualEnv("BRANCH", m.Branch)...)
 	}
 	if m.RepoID != "" {
-		baseEnv = append(baseEnv, "BRIGHT_REPO_ID="+m.RepoID)
+		baseEnv = append(baseEnv, domain.DualEnv("REPO_ID", m.RepoID)...)
 	}
 	if e.store != nil {
 		if p := e.store.Path(); p != "" && p != ":memory:" {
-			baseEnv = append(baseEnv, "BRIGHT_DB="+p)
+			baseEnv = append(baseEnv, domain.DualEnv("DB", p)...)
 		}
 	}
 

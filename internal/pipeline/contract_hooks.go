@@ -52,7 +52,7 @@ var pipelineGit = gitkit.NewRunner(
 )
 
 func defaultGitRunner(ctx context.Context, cwd string, args ...string) (string, error) {
-	if os.Getenv("BRIGHT_NO_EXEC") == "1" {
+	if domain.Env("NO_EXEC") == "1" {
 		return "", nil
 	}
 	call := gitkit.Call{
@@ -198,7 +198,7 @@ func ResolveLoopBackTarget(steps []StepSpec, currentIdx int, target string) (int
 // When runner is nil and BRIGHT_NO_EXEC=1 is set, it skips shelling out and succeeds cleanly.
 func CheckCleanTree(ctx context.Context, cwd string, runner GitRunner) error {
 	if runner == nil {
-		if os.Getenv("BRIGHT_NO_EXEC") == "1" {
+		if domain.Env("NO_EXEC") == "1" {
 			return nil
 		}
 		runner = defaultGitRunner

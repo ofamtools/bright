@@ -3,7 +3,6 @@ package dispatch
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
@@ -40,7 +39,7 @@ func (d *Dispatcher) currentStorePaneID(ctx context.Context) string {
 	if d.store == nil {
 		return ""
 	}
-	pid := strings.TrimSpace(os.Getenv("BRIGHT_PANE_ID"))
+	pid := domain.Env("PANE_ID")
 	if pid == "" {
 		return ""
 	}

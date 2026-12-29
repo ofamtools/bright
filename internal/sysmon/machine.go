@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"ofam.dev/mabuchii/internal/domain"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -216,7 +217,7 @@ func (Host) Run(ctx context.Context, command []string) ([]byte, error) {
 }
 
 func run(ctx context.Context, env []string, name string, args ...string) ([]byte, error) {
-	if os.Getenv("BRIGHT_NO_EXEC") == "1" {
+	if domain.Env("NO_EXEC") == "1" {
 		return nil, errNoExec
 	}
 	cmd := exec.CommandContext(ctx, name, args...)

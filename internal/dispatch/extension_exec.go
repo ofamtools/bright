@@ -16,7 +16,7 @@ import (
 
 // defaultExtensionExecRunner really runs the program or the command of an extension.
 func defaultExtensionExecRunner(ctx context.Context, req ExtensionExecRequest) (ExtensionExecResult, error) {
-	if os.Getenv("BRIGHT_NO_EXEC") == "1" {
+	if domain.Env("NO_EXEC") == "1" {
 		target := cmp.Or(req.Command, strings.TrimSpace(req.Binary+" "+strings.Join(req.Args, " ")))
 		return ExtensionExecResult{
 			Stdout:   "[BRIGHT_NO_EXEC=1] skipped execution of: " + target,

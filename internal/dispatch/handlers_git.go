@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -26,9 +25,9 @@ func (d *Dispatcher) handleWorktreeRegister(ctx context.Context, actionID string
 		wtPath = abs
 	}
 	runID := d.runOfCaller(ctx, args)
-	taskID := cmp.Or(strArg(args, "taskId"), strings.TrimSpace(os.Getenv("BRIGHT_TASK_ID")))
+	taskID := cmp.Or(strArg(args, "taskId"), domain.Env("TASK_ID"))
 	synced, err := d.git.Sync(ctx, gittrack.Request{Dir: wtPath, Force: true, Touches: []gittrack.Touch{{
-		Pane: d.currentStorePaneID(ctx), Lane: strings.TrimSpace(os.Getenv("BRIGHT_LANE_ID")), Task: taskID, Run: runID, Dir: wtPath, Made: true,
+		Pane: d.currentStorePaneID(ctx), Lane: domain.Env("LANE_ID"), Task: taskID, Run: runID, Dir: wtPath, Made: true,
 	}}})
 	if err != nil {
 		return Result{}, fmt.Errorf("register %s: %w", wtPath, err)

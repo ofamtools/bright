@@ -19,6 +19,7 @@ import (
 	"ofam.dev/mabuchii/internal/cli"
 	"ofam.dev/mabuchii/internal/daemon"
 	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/entry/launch"
 	"ofam.dev/mabuchii/internal/entry/webcmd"
 	"ofam.dev/mabuchii/internal/mcp"
@@ -78,11 +79,11 @@ func run(args []string) error {
 	if dbPath == "" {
 		if demo {
 			dbPath = ":memory:"
-		} else if envDB := strings.TrimSpace(os.Getenv("BRIGHT_DB")); envDB != "" {
+		} else if envDB := domain.Env("DB"); envDB != "" {
 			dbPath = envDB
 		} else {
 			home, _ := os.UserHomeDir()
-			dbPath = filepath.Join(home, ".local", "share", "bright", "bright.db")
+			dbPath = domain.DefaultDBPath(home)
 		}
 	}
 	if sockPath == "" {
@@ -144,7 +145,7 @@ func run(args []string) error {
 	defer st.Close()
 
 	if len(rest) > 0 && rest[0] == "prime" {
-		fmt.Print(setup.FormatPrimeFor(ctx, st, os.Getenv("BRIGHT_PANE_ID"), os.Getenv("BRIGHT_TASK_ID"), os.Getenv("BRIGHT_PROJECT_ID")))
+		fmt.Print(setup.FormatPrimeFor(ctx, st, domain.Env("PANE_ID"), domain.Env("TASK_ID"), domain.Env("PROJECT_ID")))
 		return nil
 	}
 	if demo {
@@ -165,6 +166,7 @@ func run(args []string) error {
 		var ownPanes *mux.Multiplexer // set when no daemon holds the panes
 
 		if demo || local {
+			_ = os.Setenv(agenthook.MabSocketEnv, agenthook.SocketOff)
 			_ = os.Setenv(agenthook.SocketEnv, agenthook.SocketOff)
 			localMux := mux.New(nil)
 			localMux.SetPaneIDSource(st.NewPaneID)
@@ -282,6 +284,7 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 		sigCtx, cancel := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 		defer cancel()
 		if abs, err := filepath.Abs(sockPath); err == nil {
+			_ = os.Setenv(agenthook.MabSocketEnv, abs)
 			_ = os.Setenv(agenthook.SocketEnv, abs) // for the hooks of agents in its panes
 		}
 		return daemon.Serve(sigCtx, launch.NewDaemonData(dbPath), sockPath, (*daemon.Server).AllowGitHub)

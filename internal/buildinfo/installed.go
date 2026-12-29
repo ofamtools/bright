@@ -70,13 +70,15 @@ func ResolveExecutablePath() (string, error) {
 			}
 		}
 	}
-	if lp, err := exec.LookPath("bright"); err == nil && lp != "" {
-		if resolved, rerr := filepath.EvalSymlinks(lp); rerr == nil && resolved != "" {
-			return resolved, nil
+	for _, bin := range []string{"mab", "mabuchii", "bright"} {
+		if lp, err := exec.LookPath(bin); err == nil && lp != "" {
+			if resolved, rerr := filepath.EvalSymlinks(lp); rerr == nil && resolved != "" {
+				return resolved, nil
+			}
+			return lp, nil
 		}
-		return lp, nil
 	}
-	return "", fmt.Errorf("resolve bright executable: not found via os.Executable or PATH")
+	return "", fmt.Errorf("resolve mabuchii executable: not found via os.Executable or PATH")
 }
 
 func isGoTestBinary(path string) bool {

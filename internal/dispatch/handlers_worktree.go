@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -56,9 +55,9 @@ func (d *Dispatcher) handleReportArtifact(ctx context.Context, actionID string, 
 		return Result{}, errors.New("path is required")
 	}
 	runID := d.runOfCaller(ctx, args)
-	stepID := cmp.Or(strArg(args, "stepId"), strings.TrimSpace(os.Getenv("BRIGHT_STEP_ID")))
+	stepID := cmp.Or(strArg(args, "stepId"), domain.Env("STEP_ID"))
 	paneID := d.callerPaneID(ctx, args)
-	taskID := cmp.Or(strArg(args, "taskId"), strings.TrimSpace(os.Getenv("BRIGHT_TASK_ID")))
+	taskID := cmp.Or(strArg(args, "taskId"), domain.Env("TASK_ID"))
 	reg := pipeline.RegisterArtifacts(ctx, d.store, runID, taskID, paneID, stepID, []string{path})
 	if len(reg) == 0 {
 		return Result{}, fmt.Errorf("failed to register artifact %q", path)
@@ -75,7 +74,7 @@ func (d *Dispatcher) handleReportArtifact(ctx context.Context, actionID string, 
 
 func (d *Dispatcher) handlePRCreate(ctx context.Context, actionID string, args map[string]any) (Result, error) {
 	runID := d.runOfCaller(ctx, args)
-	taskID := cmp.Or(strArg(args, "taskId"), strings.TrimSpace(os.Getenv("BRIGHT_TASK_ID")))
+	taskID := cmp.Or(strArg(args, "taskId"), domain.Env("TASK_ID"))
 	cwd, worktreeID, repoID, branch := strArg(args, "cwd"), "", "", ""
 	if runID != "" {
 		if runRec, err := d.store.Get(ctx, domain.Ref{Kind: "run", ID: runID}); err == nil {
@@ -84,7 +83,7 @@ func (d *Dispatcher) handlePRCreate(ctx context.Context, actionID string, args m
 			worktreeID, repoID, branch = runRec.StringProp("worktreeId"), runRec.StringProp("repoId"), runRec.StringProp("branch")
 		}
 	}
-	cwd = cmp.Or(cwd, strings.TrimSpace(os.Getenv("BRIGHT_WORKTREE_PATH")))
+	cwd = cmp.Or(cwd, domain.Env("WORKTREE_PATH"))
 	if cwd == "" && taskID != "" {
 		if tk, err := d.store.Get(ctx, domain.Ref{Kind: "task", ID: taskID}); err == nil {
 			cwd = tk.StringProp("cwd")
@@ -110,7 +109,7 @@ func (d *Dispatcher) handlePRCreate(ctx context.Context, actionID string, args m
 
 	// Ensure branch is pushed before opening PR (skip in BRIGHT_NO_EXEC test mode).
 	prURL := ""
-	if os.Getenv("BRIGHT_NO_EXEC") == "1" {
+	if domain.Env("NO_EXEC") == "1" {
 		prURL = fmt.Sprintf("https://github.com/local/%s/pull/draft", branch)
 	} else {
 		if out, err := exec.CommandContext(ctx, "git", "-C", cwd, "push", "-u", "origin", "HEAD").CombinedOutput(); err != nil {
@@ -206,7 +205,7 @@ func (d *Dispatcher) handlePRBabysit(ctx context.Context, actionID string, args 
 		timeoutSec = 900
 	}
 
-	if os.Getenv("BRIGHT_NO_EXEC") == "1" {
+	if domain.Env("NO_EXEC") == "1" {
 		patch := map[string]any{"checks": "passing"}
 		if readyOnGreen && prRec.BoolProp("draft") {
 			patch["draft"] = false

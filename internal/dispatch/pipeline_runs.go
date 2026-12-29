@@ -5,9 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
-	"strings"
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/pipeline"
@@ -171,7 +169,7 @@ func (d *Dispatcher) dispatchPipelineRuns(ctx context.Context, actionID string, 
 }
 
 func (d *Dispatcher) runOfCaller(ctx context.Context, args map[string]any) string {
-	id := cmp.Or(strArg(args, "runId"), strings.TrimSpace(os.Getenv("BRIGHT_RUN_ID")))
+	id := cmp.Or(strArg(args, "runId"), domain.Env("RUN_ID"))
 	if id == "" {
 		return ""
 	}

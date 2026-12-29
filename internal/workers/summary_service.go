@@ -157,10 +157,10 @@ func LoadSummaryConfig(ctx context.Context, st *store.Store) SummaryConfig {
 // ExecSummaryAgent is the default production AgentRunner that runs the configured headless CLI
 // under a strict context timeout and captures structured stdout/stderr.
 func ExecSummaryAgent(ctx context.Context, req AgentSummaryRequest) (AgentSummaryResponse, error) {
-	if os.Getenv("BRIGHT_NO_EXEC") == "1" {
+	if domain.Env("NO_EXEC") == "1" {
 		return AgentSummaryResponse{Harness: req.Harness, Model: req.Model}, errors.New("headless summary agent disabled (BRIGHT_NO_EXEC=1)")
 	}
-	if os.Getenv("BRIGHT_TEST_EXEC_SUMMARY") != "1" && NoExec() {
+	if domain.Env("TEST_EXEC_SUMMARY") != "1" && NoExec() {
 		return AgentSummaryResponse{Harness: req.Harness, Model: req.Model}, errors.New("headless summary agent disabled during go test (set BRIGHT_TEST_EXEC_SUMMARY=1 to enable)")
 	}
 	req.Harness = strings.ToLower(strings.TrimSpace(req.Harness))

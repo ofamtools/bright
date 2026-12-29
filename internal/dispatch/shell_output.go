@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"strings"
 	"syscall"
@@ -78,7 +77,7 @@ func (d *Dispatcher) dispatchShellOutput(ctx context.Context, args map[string]an
 
 func runForOutput(ctx context.Context, cwd, command string) (ShellOutput, error) {
 	out := ShellOutput{Cwd: cwd}
-	if os.Getenv("BRIGHT_NO_EXEC") == "1" {
+	if domain.Env("NO_EXEC") == "1" {
 		out.Stdout = "[BRIGHT_NO_EXEC=1] skipped execution of: " + command
 		return out, nil
 	}

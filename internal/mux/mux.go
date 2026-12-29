@@ -212,13 +212,17 @@ func (m *Multiplexer) Spawn(opts SpawnOptions) (PaneInfo, error) {
 	env := append(os.Environ(),
 		"TERM=xterm-256color",
 		"COLORTERM=truecolor",
+		"MAB_PANE_ID="+opts.ID,
+		"MAB_TASK_ID="+opts.TaskID,
+		"MAB_LANE_ID="+opts.LaneID,
+		"MAB_PROJECT_ID="+opts.ProjectID,
 		"BRIGHT_PANE_ID="+opts.ID,
 		"BRIGHT_TASK_ID="+opts.TaskID,
 		"BRIGHT_LANE_ID="+opts.LaneID,
 		"BRIGHT_PROJECT_ID="+opts.ProjectID,
 	)
 	if exe, err := os.Executable(); err == nil && exe != "" {
-		env = append(env, "BRIGHT_BIN="+exe)
+		env = append(env, "MAB_BIN="+exe, "BRIGHT_BIN="+exe)
 	}
 	if len(opts.Env) > 0 {
 		env = append(env, opts.Env...)

@@ -9,14 +9,16 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
+
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 const (
-	// SocketEnv names the daemon that started the pane. SocketOff means there is none.
-	SocketEnv = "BRIGHT_HOOK_SOCKET"
-	SocketOff = "off"
+	// SocketEnv and MabSocketEnv name the daemon that started the pane. SocketOff means there is none.
+	SocketEnv    = "BRIGHT_HOOK_SOCKET"
+	MabSocketEnv = "MAB_HOOK_SOCKET"
+	SocketOff    = "off"
 
 	// Limit is the longest the command may take, whatever happens.
 	Limit = 400 * time.Millisecond
@@ -53,7 +55,7 @@ func Run(args []string, in io.Reader, getenv func(string) string) {
 }
 
 func send(tool string, in io.Reader, getenv func(string) string) {
-	pane := strings.TrimSpace(getenv("BRIGHT_PANE_ID"))
+	pane := domain.EnvFrom(getenv, "PANE_ID")
 	sock := socketPath(getenv)
 	if pane == "" || sock == "" {
 		return
@@ -75,8 +77,8 @@ func send(tool string, in io.Reader, getenv func(string) string) {
 			params[key] = v
 		}
 	}
-	for key, env := range map[string]string{"taskId": "BRIGHT_TASK_ID", "laneId": "BRIGHT_LANE_ID"} {
-		if v := strings.TrimSpace(getenv(env)); v != "" {
+	for key, env := range map[string]string{"taskId": "TASK_ID", "laneId": "LANE_ID"} {
+		if v := domain.EnvFrom(getenv, env); v != "" {
 			params[key] = v
 		}
 	}
@@ -97,22 +99,22 @@ func send(tool string, in io.Reader, getenv func(string) string) {
 // socketPath is the daemon of the pane. Panes that started before the daemon set
 // SocketEnv use the default place, by the same rule as daemon.DefaultSocketPath.
 func socketPath(getenv func(string) string) string {
-	switch sock := strings.TrimSpace(getenv(SocketEnv)); sock {
+	switch sock := domain.EnvFrom(getenv, "HOOK_SOCKET"); sock {
 	case "":
 	case SocketOff:
 		return ""
 	default:
 		return sock
 	}
-	if sock := strings.TrimSpace(getenv("BRIGHT_SOCKET")); sock != "" {
+	if sock := domain.EnvFrom(getenv, "SOCKET"); sock != "" {
 		return sock
 	}
-	if db := strings.TrimSpace(getenv("BRIGHT_DB")); db != "" && db != ":memory:" {
+	if db := domain.EnvFrom(getenv, "DB"); db != "" && db != ":memory:" {
 		return filepath.Join(filepath.Dir(db), "bright.sock")
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(home, ".local", "share", "bright", "bright.sock")
+	return filepath.Join(filepath.Dir(domain.DefaultDBPath(home)), "bright.sock")
 }

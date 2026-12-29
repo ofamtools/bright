@@ -196,8 +196,8 @@ func (s *Server) Start(ctx context.Context) error {
 	s.startQueues()
 	s.startCourier()
 	s.settler.Watch()
-	if os.Getenv("BRIGHT_NO_WEB") != "1" {
-		ws := web.NewServer(s.store, s.catalog, s.mux, s.dispatcher, os.Getenv("BRIGHT_WEB_ADDR"))
+	if domain.Env("NO_WEB") != "1" {
+		ws := web.NewServer(s.store, s.catalog, s.mux, s.dispatcher, domain.Env("WEB_ADDR"))
 		if _, werr := ws.Start(); werr == nil {
 			s.mu.Lock()
 			s.webSrv = ws

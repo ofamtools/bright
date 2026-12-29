@@ -89,7 +89,7 @@ func (s *Source) restBaseURL(ctx context.Context) string {
 // mayRun reports whether this Source may start gh or reach GitHub. BRIGHT_NO_EXEC=1 or 0 decides
 // it before AllowExec does.
 func (s *Source) mayRun() bool {
-	switch strings.TrimSpace(os.Getenv("BRIGHT_NO_EXEC")) {
+	switch domain.Env("NO_EXEC") {
 	case "1":
 		return false
 	case "0":

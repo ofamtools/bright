@@ -7,22 +7,23 @@ import (
 	"strings"
 	"time"
 
+	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/mux"
 	"ofam.dev/o-term/vt"
 )
 
 // DefaultSocketPath resolves the Unix domain socket path paired with dbPath.
-// Honors BRIGHT_SOCKET if explicitly set.
+// Honors MAB_SOCKET / BRIGHT_SOCKET if explicitly set.
 func DefaultSocketPath(dbPath string) string {
-	if env := strings.TrimSpace(os.Getenv("BRIGHT_SOCKET")); env != "" {
+	if env := domain.Env("SOCKET"); env != "" {
 		return env
 	}
 	if dbPath != "" && dbPath != ":memory:" {
 		return filepath.Join(filepath.Dir(dbPath), "bright.sock")
 	}
 	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".local", "share", "bright", "bright.sock")
+	return filepath.Join(filepath.Dir(domain.DefaultDBPath(home)), "bright.sock")
 }
 
 // PIDPath returns the PID file path adjacent to sockPath.

@@ -256,7 +256,7 @@ func prepareAutoWorktree(ctx context.Context, st *store.Store, pipeRec, runRec d
 	repoID := "repo-" + shortHash(info.RepoRoot)
 	var began gitwork.Begin
 	if creator == nil {
-		if os.Getenv("BRIGHT_NO_EXEC") == "1" {
+		if domain.Env("NO_EXEC") == "1" {
 			return AutoWorktreeOutcome{}
 		}
 		creator = func(ctx context.Context, repoRoot, wtPath, branch string) (err error) {

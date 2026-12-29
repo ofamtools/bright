@@ -241,7 +241,7 @@ func (t *trial) runIn(ctx context.Context, folder string) (string, error) {
 	cmd := exec.CommandContext(ctx, "sh", "-c", t.command)
 	cmd.Dir = folder
 	for _, kv := range os.Environ() {
-		if !strings.HasPrefix(kv, "BRIGHT_") && !strings.HasPrefix(kv, "GIT_") {
+		if !strings.HasPrefix(kv, "BRIGHT_") && !strings.HasPrefix(kv, "MAB_") && !strings.HasPrefix(kv, "GIT_") {
 			cmd.Env = append(cmd.Env, kv)
 		}
 	}

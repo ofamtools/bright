@@ -3,8 +3,6 @@ package workers
 import (
 	"context"
 	"errors"
-	"os"
-	"strings"
 	"sync/atomic"
 	"time"
 
@@ -25,7 +23,7 @@ func AllowExec() { execAllowed.Store(true) }
 // NoExec reports whether external OS commands must be suppressed:
 // BRIGHT_NO_EXEC decides with 1 or 0, and without it only a process that called AllowExec may.
 func NoExec() bool {
-	switch strings.TrimSpace(os.Getenv("BRIGHT_NO_EXEC")) {
+	switch domain.Env("NO_EXEC") {
 	case "1":
 		return true
 	case "0":

@@ -10,7 +10,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -190,7 +189,7 @@ func OpenBrowser(targetURL string) error {
 	if targetURL == "" {
 		return errors.New("web URL is empty")
 	}
-	if env := strings.TrimSpace(os.Getenv("BRIGHT_NO_EXEC")); env == "1" || (env != "0" && !execAllowed.Load()) {
+	if env := domain.Env("NO_EXEC"); env == "1" || (env != "0" && !execAllowed.Load()) {
 		return nil
 	}
 	var cmd *exec.Cmd

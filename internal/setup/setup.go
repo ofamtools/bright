@@ -316,7 +316,7 @@ func removeMarkerBlock(src string) (string, bool) {
 // FormatPrime renders live pane, current project, task tree, custom pages, and CLI/MCP context
 // for an agent running inside a bright pane (`bright prime`).
 func FormatPrime(ctx context.Context, st *store.Store, paneID, taskID string) string {
-	return FormatPrimeFor(ctx, st, paneID, taskID, os.Getenv("BRIGHT_PROJECT_ID"))
+	return FormatPrimeFor(ctx, st, paneID, taskID, domain.Env("PROJECT_ID"))
 }
 
 // FormatPrimeFor renders `bright prime` with an explicit projectID override.
@@ -336,7 +336,7 @@ func FormatPrimeFor(ctx context.Context, st *store.Store, paneID, taskID, projec
 	if taskID != "" {
 		fmt.Fprintf(&b, "- **Task:** `%s`\n", taskID)
 	}
-	laneID := strings.TrimSpace(os.Getenv("BRIGHT_LANE_ID"))
+	laneID := domain.Env("LANE_ID")
 	if laneID == "" && st != nil && paneID != "" {
 		if rec, err := st.Get(ctx, domain.Ref{Kind: "pane", ID: paneID}); err == nil {
 			laneID = strings.TrimSpace(rec.StringProp("laneId"))

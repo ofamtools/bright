@@ -85,7 +85,9 @@ func runCommandInto(ctx context.Context, gate startGate, step StepSpec, cwd stri
 func commandEnv(step StepSpec, env []string) []string {
 	all := append(os.Environ(), env...)
 	if step.CleanEnv {
-		all = slices.DeleteFunc(all, func(kv string) bool { return strings.HasPrefix(kv, "BRIGHT_") })
+		all = slices.DeleteFunc(all, func(kv string) bool {
+			return strings.HasPrefix(kv, "BRIGHT_") || strings.HasPrefix(kv, "MAB_")
+		})
 	}
 	return append(all, step.ValueEnv...)
 }

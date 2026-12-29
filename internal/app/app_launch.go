@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 
@@ -89,7 +88,7 @@ func (a *App) openWebUI() {
 	}
 	if url == "" {
 		if a.localWebSrv == nil {
-			ws := web.NewServer(a.store, a.catalog, a.mux, a.dispatcher, os.Getenv("BRIGHT_WEB_ADDR"))
+			ws := web.NewServer(a.store, a.catalog, a.mux, a.dispatcher, domain.Env("WEB_ADDR"))
 			u, err := ws.Start()
 			if err != nil {
 				a.ui.setStatus("Start Web UI failed: "+err.Error(), true)
