@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"bright/internal/domain"
+	"bright/internal/page/bypane"
 	"bright/internal/page/picker"
 )
 
@@ -171,5 +172,36 @@ func TestByPaneTurnCardExpandsWithSpace(t *testing.T) {
 	u.press("space")
 	if u.a.ui.overlay != overlayNone || u.a.ui.page != pageByPane {
 		t.Fatalf("expected space to collapse card modal back to By pane, got overlay=%q page=%q", u.a.ui.overlay, u.a.ui.page)
+	}
+}
+
+func TestByPaneStablePanesSectionAndOptOut(t *testing.T) {
+	u := newHub(t, 132, 40)
+	u.mux.add("pane-a", "Alpha", "", "running")
+	u.mux.add("pane-b", "Beta", "", "idle")
+	u.mux.add("pane-c", "Gamma", "", "idle")
+	u.add("question", "ques-1", map[string]any{"title": "Ship now?", "status": "open", "direction": "from_agent", "paneId": "pane-c"})
+	u.a.refreshCacheIfNeeded()
+
+	u.press("g", "2")
+	got := u.screen()
+	for _, want := range []string{"NEEDS YOU", "WORKING", "PANES", "3 open"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("expected %q on By pane:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "IDLE") {
+		t.Fatalf("default By pane should use PANES instead of IDLE:\n%s", got)
+	}
+
+	u2 := newHub(t, 132, 40)
+	u2.mux.add("pane-a", "Alpha", "", "running")
+	u2.mux.add("pane-b", "Beta", "", "idle")
+	u2.set("setting", bypane.StablePanesSetting, "value", false)
+	u2.a.refreshCacheIfNeeded()
+	u2.press("g", "2")
+	legacy := u2.screen()
+	if !strings.Contains(legacy, "IDLE") || strings.Contains(legacy, "PANES") {
+		t.Fatalf("opt-out should restore IDLE section:\n%s", legacy)
 	}
 }

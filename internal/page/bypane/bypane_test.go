@@ -156,8 +156,8 @@ func press(p *Page, d *data, names ...string) []page.Effect {
 	return out
 }
 
-// The panes that need the owner come first, then the working, the idle and the closed ones,
-// and the ages stand in one column at every width.
+// The panes that need the owner come first, then the working ones, then a stable PANES list
+// of every open pane, then the closed ones, and the ages stand in one column at every width.
 func TestPanesAreSortedByWhoNeedsTheOwner(t *testing.T) {
 	d := shop()
 	for _, w := range []int{180, 132, 80} {
@@ -165,12 +165,12 @@ func TestPanesAreSortedByWhoNeedsTheOwner(t *testing.T) {
 		text := strings.Join(lines, "\n")
 		at := -1
 		ages := map[int]bool{}
-		for _, want := range []string{"NEEDS YOU", "checkout builder", "WORKING", "slides", "IDLE", "scratch shell", "CLOSED", "old importer"} {
-			i := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(string([]rune(l)[:min(len([]rune(l)), 26)]), want) })
-			if i <= at {
-				t.Fatalf("width %d: %q is not below the line before it:\n%s", w, want, text)
+		for _, want := range []string{"NEEDS YOU", "checkout builder", "WORKING", "slides", "PANES", "checkout builder", "scratch shell", "slides", "CLOSED", "old importer"} {
+			rel := slices.IndexFunc(lines[at+1:], func(l string) bool { return strings.Contains(string([]rune(l)[:min(len([]rune(l)), 26)]), want) })
+			if rel < 0 {
+				t.Fatalf("width %d: %q is not below line %d:\n%s", w, want, at, text)
 			}
-			at = i
+			at += 1 + rel
 		}
 		lay := open(d, w, 30).layout()
 		for _, line := range lines[lay.listTop : lay.listTop+lay.listRows] {
@@ -182,9 +182,125 @@ func TestPanesAreSortedByWhoNeedsTheOwner(t *testing.T) {
 		if len(ages) != 1 {
 			t.Errorf("width %d: the ages end in columns %v:\n%s", w, ages, text)
 		}
+		if !strings.Contains(text, "3 open") {
+			t.Errorf("width %d: openCount should count unique open panes (3 open):\n%s", w, text)
+		}
 		if !strings.Contains(text, "1 decision") || !strings.Contains(text, "3 documents") {
 			t.Errorf("width %d: the badges of the first pane are missing:\n%s", w, text)
 		}
+	}
+}
+
+func TestStablePanesSectionCopiesCursorAndOptOut(t *testing.T) {
+	d := &data{recs: map[string][]domain.Record{}, reads: new(int)}
+	addPane := func(id, title, status string, created, updated time.Duration) {
+		d.live = append(d.live, domain.Record{
+			Kind: "pane", ID: id, CreatedAt: noon.Add(created), UpdatedAt: noon.Add(updated),
+			Props: map[string]any{"title": title, "runStatus": status, "taskId": "task-1"},
+		})
+		d.epoch++
+	}
+	addPane("pane-1", "First", "running", 1*time.Minute, 2*time.Minute)
+	addPane("pane-2", "Second", "idle", 2*time.Minute, 3*time.Minute)
+	addPane("pane-3", "Third", "running", 3*time.Minute, 5*time.Minute)
+
+	p := open(d, 132, 36)
+	keys := func() []string {
+		var out []string
+		for _, row := range p.data.panes() {
+			out = append(out, rowKey(row))
+		}
+		return out
+	}
+	// WORKING sorts by recency (pane-3 before pane-1); PANES sorts stably by CreatedAt (1, 2, 3).
+	wantKeys := []string{"working:pane-3", "working:pane-1", "panes:pane-1", "panes:pane-2", "panes:pane-3"}
+	if got := keys(); !slices.Equal(got, wantKeys) {
+		t.Fatalf("initial keys = %v, want %v", got, wantKeys)
+	}
+
+	// Select pane-1 inside PANES: keeps true working status, live Now line, and only one focus bar.
+	p.Do(page.Select{Index: 2}, d)
+	if p.rowKey != "panes:pane-1" || p.paneID != "pane-1" {
+		t.Fatalf("select PANES copy: rowKey=%q paneID=%q", p.rowKey, p.paneID)
+	}
+	if p.det.now != "Running the tests" {
+		t.Fatalf("working pane in PANES should keep live Now line, got %q", p.det.now)
+	}
+	lines := frame(p, d, 132, 36)
+	screen := strings.Join(lines, "\n")
+	if !strings.Contains(screen, "3 open") || !strings.Contains(screen, "working") {
+		t.Fatalf("expected 3 open and working header:\n%s", screen)
+	}
+	if bars := strings.Count(screen, "▌"); bars != 1 {
+		t.Fatalf("expected exactly 1 focus bar for PANES copy, got %d:\n%s", bars, screen)
+	}
+
+	// Updating UpdatedAt flips WORKING order, while PANES order stays fixed and cursor stays on panes:pane-1.
+	d.live[0].UpdatedAt = noon.Add(10 * time.Minute)
+	d.epoch++
+	p.builtAt = time.Time{}
+	p.Do(page.Settle{W: 132, H: 36}, d)
+	wantAfterTick := []string{"working:pane-1", "working:pane-3", "panes:pane-1", "panes:pane-2", "panes:pane-3"}
+	if got := keys(); !slices.Equal(got, wantAfterTick) {
+		t.Fatalf("after tick keys = %v, want %v", got, wantAfterTick)
+	}
+	if i, ok := p.host.Current(); !ok || p.rowKey != "panes:pane-1" || i != 2 {
+		t.Fatalf("cursor jumped after tick: ok=%v idx=%d rowKey=%q", ok, i, p.rowKey)
+	}
+
+	// Cursor on idle pane-2 in PANES stays in PANES when pane-2 starts running.
+	p.Do(page.Select{Index: 3}, d)
+	if p.rowKey != "panes:pane-2" {
+		t.Fatalf("expected panes:pane-2, got %q", p.rowKey)
+	}
+	d.live[1].Props["runStatus"] = "running"
+	d.live[1].UpdatedAt = noon.Add(12 * time.Minute)
+	d.epoch++
+	p.builtAt = time.Time{}
+	p.Do(page.Settle{W: 132, H: 36}, d)
+	if i, ok := p.host.Current(); !ok || p.rowKey != "panes:pane-2" || rowKey(p.data.panes()[i]) != "panes:pane-2" {
+		t.Fatalf("cursor should stay on panes:pane-2 when pane starts running: ok=%v idx=%d rowKey=%q", ok, i, p.rowKey)
+	}
+
+	// Click selects exact copy; when working:pane-2 disappears (goes idle), cursor falls back to panes:pane-2.
+	p.Do(page.Click{Kind: "pane", ID: "working:pane-2"}, d)
+	if p.rowKey != "working:pane-2" || p.paneID != "pane-2" {
+		t.Fatalf("click working:pane-2 got rowKey=%q paneID=%q", p.rowKey, p.paneID)
+	}
+	d.live[1].Props["runStatus"] = "idle"
+	d.epoch++
+	p.builtAt = time.Time{}
+	p.Do(page.Settle{W: 132, H: 36}, d)
+	if i, ok := p.host.Current(); !ok || p.rowKey != "panes:pane-2" || p.paneID != "pane-2" || rowKey(p.data.panes()[i]) != "panes:pane-2" {
+		t.Fatalf("cursor should fall back to panes:pane-2: ok=%v idx=%d rowKey=%q paneID=%q", ok, i, p.rowKey, p.paneID)
+	}
+
+	// Keep + Resume preserves the exact copy in PANES (does not snap to WORKING copy).
+	p.Do(page.Click{Kind: "pane", ID: "panes:pane-1"}, d)
+	if p.rowKey != "panes:pane-1" {
+		t.Fatalf("click panes:pane-1 got %q", p.rowKey)
+	}
+	raw, err := json.Marshal(p.Keep(d))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resumed := newPage()
+	resumed.Resume(raw, d)
+	frame(resumed, d, 132, 36)
+	if i, ok := resumed.host.Current(); !ok || resumed.rowKey != "panes:pane-1" || rowKey(resumed.data.panes()[i]) != "panes:pane-1" {
+		t.Fatalf("Resume snapped away from panes:pane-1: ok=%v idx=%d rowKey=%q", ok, i, resumed.rowKey)
+	}
+
+	// Opt-out setting restores legacy exclusive buckets with IDLE heading.
+	d.unset = StablePanesSetting
+	d.epoch++
+	legacy := open(d, 132, 36)
+	legacyText := strings.Join(frame(legacy, d, 132, 36), "\n")
+	if !strings.Contains(legacyText, "IDLE") || strings.Contains(legacyText, "PANES") {
+		t.Fatalf("opt-out should show IDLE instead of PANES:\n%s", legacyText)
+	}
+	if got := len(legacy.data.panes()); got != 3 {
+		t.Fatalf("opt-out should list each open pane once, got %d rows", got)
 	}
 }
 
