@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.205","since":"v0.3.204"},
 {"version":"v0.3.204","since":"v0.3.203",
 "settings":[
 {"what":"new","now":{"id":"ui.agents_collapse_dispatched_panes","title":"Collapse Dispatched Panes Into Stages","value":false}}

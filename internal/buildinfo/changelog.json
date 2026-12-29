@@ -1,5 +1,20 @@
 [
 {
+  "version": "v0.3.205",
+  "date": "2026-12-29",
+  "summary": "Extract shared TUI, terminal, edit, archtest, agent, and host packages into standalone ofam.dev/* libraries (-17k LOC)",
+  "changes": [
+    {
+      "text": "[[Shared ofam.dev Libraries]] moves 14 internal packages (TUI, terminal emulator, modal/text/struct edit, architecture checks, agent recovery/bisect, and host stats/RPC/shortcuts) into `ofam.dev/{o-archtest,o-edit,o-tui,o-term,o-agentkit,o-hostkit}` v0.1.0, removing ~17k lines from Bright",
+      "where": "No UI change — see `go.mod` and `internal/archtest/library_boundary_test.go`",
+      "look": "No user-facing behavior changes; Bright runs on the six `ofam.dev/*` v0.1.0 modules while `TestExtractedLibrariesAreNotDuplicatedLocally` and `internal/archtest/ratchets.json` block re-duplicating them locally.",
+      "expect": "Bright works the same as before, with ~17k fewer lines in the repo and standalone libraries ready for other tools to import.",
+      "feature": "Architecture"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.204",
   "date": "2026-12-29",
   "summary": "Nested pane nav on Agents and By pane, border-crossing motions, and uncollapsed child panes",
