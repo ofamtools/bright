@@ -1,4 +1,18 @@
 [
+{"version":"v0.3.193","since":"v0.3.192",
+"settings":[
+{"what":"new","now":{"id":"ui.by_pane_stable_panes","title":"Stable Panes Section in By Pane","value":true}}
+,{"what":"new","now":{"id":"ui.coordination_stages","title":"Coordination Stage Sections","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"coordination.log_issue","title":"Log a coordination issue"}}
+,{"what":"new","now":{"id":"coordination.resolve_issue","title":"Resolve a coordination issue"}}
+,{"what":"new","now":{"id":"coordination.stage","title":"Enter a process stage"}}
+,{"what":"new","now":{"id":"coordination.stages","title":"Show process stage board"}}
+],
+"nouns":[
+{"what":"new","now":{"id":"stage_log","title":"Stage Logs"}}
+]},
 {"version":"v0.3.192","since":"v0.3.191",
 "keys":[
 {"what":"new","now":{"id":"spec.history.pick","title":"recent actions","action":"history.pick","key":"alt+r","mode":"normal"}}
