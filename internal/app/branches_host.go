@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -17,6 +16,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/gittrack"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/flatbranches"
 	"ofam.dev/mabuchii/internal/page/picker"
 )
 
@@ -63,14 +63,7 @@ type branchesAsk struct {
 	Step      int
 }
 
-// branchesPlace is that repo, and the folder whose last commit it starts at.
-type branchesPlace struct {
-	Repo, Name, Path string
-	Number, Of       int
-	Folder           string
-	IDs, Folders     map[string]string // the worktree of a branch
-	Problem          string
-}
+type branchesPlace = flatbranches.Place
 
 type branchesWork struct {
 	Repo string
@@ -244,39 +237,31 @@ func (u *uiState) flatBranchesInNavigation() bool {
 	return u.settingBool(domain.FlatBranchesPageSetting, true)
 }
 
-// openBranches opens the Compare page on the repo of a parameter, or of what has the focus.
+// openBranches opens Compare; openFlatBranches opens the flat Branches page.
 func (a *App) openBranches(args map[string]any) dispatch.Result {
-	if !a.ui.branchesInNavigation() {
-		return dispatch.Result{Message: "The Compare page is off (setting " + domain.BranchesPageSetting + ")"}
-	}
-	ask := branchesAsk{Repo: domain.FormatValue(args["repoId"]), Dir: domain.FormatValue(args["path"])}
-	if ask == (branchesAsk{}) && !a.ui.onPage(pageBranches) {
-		if rec, ok := a.focusedRecord(); ok {
-			ask.About = rec.Ref()
-		}
-	}
-	a.branches.want(ask)
-	if br := strings.TrimSpace(domain.FormatValue(args["branch"])); br != "" {
-		a.branches.wantFocus(ask.Repo, br)
-	}
-	a.switchPage(pageBranches)
-	return dispatch.Result{Message: "Page -> Compare"}
+	return a.openBranchPage(pageBranches, a.ui.branchesInNavigation(), domain.BranchesPageSetting, "Compare", args)
 }
-
-// openFlatBranches opens the flat Branches page on the repo of a parameter, or of what has the focus.
 func (a *App) openFlatBranches(args map[string]any) dispatch.Result {
-	if !a.ui.flatBranchesInNavigation() {
-		return dispatch.Result{Message: "The Branches page is off (setting " + domain.FlatBranchesPageSetting + ")"}
+	return a.openBranchPage(pageFlatBranches, a.ui.flatBranchesInNavigation(), domain.FlatBranchesPageSetting, "Branches", args)
+}
+func (a *App) openBranchPage(target pageID, enabled bool, setting, label string, args map[string]any) dispatch.Result {
+	if !enabled {
+		return dispatch.Result{Message: "The " + label + " page is off (setting " + setting + ")"}
 	}
 	ask := branchesAsk{Repo: domain.FormatValue(args["repoId"]), Dir: domain.FormatValue(args["path"])}
-	if ask == (branchesAsk{}) && !a.ui.onPage(pageFlatBranches) {
+	if ask == (branchesAsk{}) && !a.ui.onPage(target) {
 		if rec, ok := a.focusedRecord(); ok {
 			ask.About = rec.Ref()
 		}
 	}
 	a.branches.want(ask)
-	a.switchPage(pageFlatBranches)
-	return dispatch.Result{Message: "Page -> Branches"}
+	if target == pageBranches {
+		if br := strings.TrimSpace(domain.FormatValue(args["branch"])); br != "" {
+			a.branches.wantFocus(ask.Repo, br)
+		}
+	}
+	a.switchPage(target)
+	return dispatch.Result{Message: "Page -> " + label}
 }
 
 // stepRepo shows the next repo on the Compare or Branches page.
@@ -297,20 +282,7 @@ func (a *App) branchesCopy(command string) dispatch.Result {
 }
 
 func (u *uiState) branchesPickerItems() []picker.Item {
-	var out []picker.Item
-	if u.branchesInNavigation() {
-		out = append(out, picker.Item{
-			ID: "page:" + string(pageBranches), Label: "⑃ Compare (Commits & Branch Graph)", Badge: "g G",
-			Detail: "Walk along the commits, compare branches, and see the files between two points", Color: "blue",
-		})
-	}
-	if u.flatBranchesInNavigation() {
-		out = append(out, picker.Item{
-			ID: "page:" + string(pageFlatBranches), Label: "⎇ Branches (Local & Remote Branch List)", Badge: "page",
-			Detail: "Inspect local and remote branches in a flat list with Local, Remote, and Both filters", Color: "cyan",
-		})
-	}
-	return out
+	return flatbranches.PickerItems(u.branchesInNavigation(), u.flatBranchesInNavigation())
 }
 
 // feedBranches runs before each frame of Compare or Branches: it hands over what was read and
@@ -430,7 +402,7 @@ func (a *App) inBackground(read func(context.Context)) {
 
 // findBranches finds the repo that somebody asked for. When nothing says which one, it is that of
 // the folder that Bright runs in, or else the one with the latest worktree.
-func (g *actionGuide) findBranches(ctx context.Context, ask branchesAsk) (out branchesPlace) {
+func (g *actionGuide) findBranches(ctx context.Context, ask branchesAsk) branchesPlace {
 	recs, err := coordination.Load(ctx, g.store, g.dispatcher.PaneOpen())
 	if err != nil {
 		return branchesPlace{Problem: err.Error()}
@@ -440,56 +412,7 @@ func (g *actionGuide) findBranches(ctx context.Context, ask branchesAsk) (out br
 	if err := cmp.Or(err1, err2); err != nil {
 		return branchesPlace{Problem: err.Error()}
 	}
-	if len(repos) == 0 {
-		return out
-	}
-	slices.SortFunc(repos, func(x, y domain.Record) int {
-		return cmp.Or(strings.Compare(strings.ToLower(x.Title()), strings.ToLower(y.Title())), strings.Compare(x.ID, y.ID))
-	})
-	slices.SortStableFunc(trees, func(x, y domain.Record) int { return y.UpdatedAt.Compare(x.UpdatedAt) })
-	number := func(id string) int {
-		return slices.IndexFunc(repos, func(r domain.Record) bool { return r.ID == id })
-	}
-	folder := func(dir string) int {
-		if dir == "" {
-			return -1
-		}
-		repo, tree, _ := recs.Find(dir)
-		if out.Folder = tree.StringProp("path"); out.Folder == "" {
-			out.Folder = repo.StringProp("path")
-		}
-		return number(repo.ID)
-	}
-	at := number(ask.Repo)
-	if at >= 0 {
-		if found := folder(ask.Dir); found != at {
-			out.Folder = ""
-		}
-	} else if at = folder(ask.Dir); at < 0 {
-		at = folder(g.lib.folderOf(ctx, recs, ask.About))
-	}
-	if at < 0 {
-		here, _ := os.Getwd()
-		at = folder(here)
-	}
-	if at < 0 && len(trees) > 0 {
-		at = number(trees[0].StringProp("repoId"))
-	}
-	at = max(0, at)
-	if ask.Step != 0 {
-		at, out.Folder = ((at+ask.Step)%len(repos)+len(repos))%len(repos), ""
-	}
-	repo := repos[at]
-	out.Repo, out.Name, out.Path, out.Number, out.Of = repo.ID, repo.Title(), repo.StringProp("path"), at+1, len(repos)
-	out.Folder = cmp.Or(out.Folder, out.Path)
-	out.IDs, out.Folders = map[string]string{}, map[string]string{}
-	for _, wt := range trees {
-		branch, status := wt.StringProp("branch"), wt.StringProp("status")
-		if wt.StringProp("repoId") == repo.ID && branch != "" && status != "removed" && status != "pruned" && out.IDs[branch] == "" {
-			out.IDs[branch], out.Folders[branch] = wt.ID, wt.StringProp("path")
-		}
-	}
-	return out
+	return flatbranches.ResolveRepo(repos, trees, ask.Repo, ask.Dir, g.lib.folderOf(ctx, recs, ask.About), ask.Step, recs.Find)
 }
 
 // folderOf is the folder that a record is about.
