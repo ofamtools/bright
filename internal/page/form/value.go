@@ -55,7 +55,7 @@ func drawExpandedTextField(sc *render.Screen, x, y, w, h int, valStr string, row
 }
 
 func drawFieldWidget(sc *render.Screen, s page.Snapshot, x, y, w int, fld Field, enumStyle string, focused bool, rowBG vt.Color, pal render.Palette, pills composer.Pills) {
-	if visual.DrawValue(sc, x, y, w, fld.Name, fld.Type, fld.Options, fld.Value, focused, rowBG, pal) {
+	if visual.DrawValue(sc, s, x, y, w, fld.Name, fld.Type, fld.Options, fld.Value, focused, rowBG, pal) {
 		return
 	}
 	switch fld.Type {

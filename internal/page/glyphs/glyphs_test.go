@@ -34,3 +34,14 @@ func TestGlyphPickerNavigationFilterAndDraw(t *testing.T) {
 		t.Fatalf("expected custom glyph Ω, got %#v", eff)
 	}
 }
+
+func TestConfirmWithoutAMatchKeepsThePickerOpen(t *testing.T) {
+	p := Spec(Ask{Title: "Icon"}).New()
+	p.Do(page.Settle{W: 84, H: 24}, nil)
+	p.Do(page.Command{Name: "filter"}, nil)
+	p.Do(page.ReplaceText{Text: "bracnh"}, nil)
+	p.Do(page.Command{Name: "normal"}, nil)
+	if eff := p.Do(page.Command{Name: "confirm"}, nil); len(eff) != 0 {
+		t.Fatalf("the filter text must not become the icon, got %#v", eff)
+	}
+}

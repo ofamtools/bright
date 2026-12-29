@@ -27,7 +27,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	footerY := box.Y + box.H - 2
 
 	items := p.filtered(s)
-	p.lastW, p.lastH = box.W, box.H
+	p = p.laidOut(box.W, box.H, len(items))
 	title := fmt.Sprintf("◐ %s  (%d / %d)", p.title, len(items), len(p.entries))
 	sc.DrawTruncated(x, y, max(4, iw-12), title, pal.Accent, pal.Surface, vt.AttrBold)
 	y++
@@ -36,7 +36,8 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	y += 2
 
 	bodyH := max(1, footerY-y)
-	if iw >= 56 {
+	listH := listHeight(box.W, bodyH, len(items))
+	if iw >= twoPaneWidth {
 		leftW := max(22, min(34, iw*38/100))
 		rightX := x + leftW + 3
 		rightW := max(12, iw-leftW-3)
@@ -44,7 +45,6 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		sc.DrawVLine(x+leftW+1, y, bodyH, pal.Border, pal.Surface)
 		p.drawPreviewPane(sc, render.Rect{X: rightX, Y: y, W: rightW, H: bodyH}, items, pal)
 	} else {
-		listH := max(3, min(bodyH/2, len(items)+1))
 		p.drawList(sc, render.Rect{X: x, Y: y, W: iw, H: listH}, items, pal)
 		if bodyH-listH >= 4 {
 			sc.DrawHLine(x, y+listH, iw, pal.Border, pal.Surface)
@@ -62,7 +62,6 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 func (p *Page) drawList(sc *render.Screen, area render.Rect, items []entry, pal render.Palette) {
 	sc.DrawTruncated(area.X, area.Y, area.W, "THEMES", pal.Cyan, pal.Surface, vt.AttrBold)
 	maxRows := max(1, area.H-1)
-	p.rows.Settle(len(items), maxRows)
 	cur := p.rows.At(len(items))
 	start := p.rows.Top()
 
@@ -121,8 +120,6 @@ func (p *Page) drawPreviewPane(sc *render.Screen, area render.Rect, items []entr
 	cx := sc.DrawTruncated(area.X, y, max(4, area.W-12), e.title, pal.Text, pal.Surface, vt.AttrBold)
 	if e.id == p.current {
 		sc.DrawBadge(cx+2, y, area.X+area.W, "ACTIVE", pal.Bg, pal.Emerald, true)
-	} else {
-		sc.DrawTruncated(cx+2, y, max(0, area.X+area.W-cx-2), e.id, pal.Muted, pal.Surface, 0)
 	}
 	y += 2
 

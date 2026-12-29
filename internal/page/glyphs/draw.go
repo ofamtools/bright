@@ -20,8 +20,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	footerY := box.Y + box.H - 2
 
 	items := p.filtered(s)
-	p.lastW, p.lastH = box.W, box.H
-	p.settle(len(items))
+	p = p.laidOut(box.W, box.H, len(items))
 
 	title := fmt.Sprintf("◈ %s  (%d / %d)", p.title, len(items), len(p.all))
 	sc.DrawTruncated(x, y, max(4, iw-14), title, pal.Accent, pal.Surface, vt.AttrBold)

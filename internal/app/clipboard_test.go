@@ -376,3 +376,20 @@ func TestClipboardPlainTextInInsertModeAndComposerSubmitPreservesAbsPath(t *test
 		t.Fatalf("expected 1 attachment record, got %d (err=%v)", len(atts), err)
 	}
 }
+
+func TestPasteGoesIntoTheFilterOfAVisualPicker(t *testing.T) {
+	h := newUI(t)
+	h.press("g", "T", "/")
+	restore := SetClipboardReader(func() (ClipboardPayload, error) {
+		return ClipboardPayload{Kind: ClipboardText, Text: "emerald", Source: "clipboard_text"}, nil
+	})
+	defer restore()
+	h.press("ctrl+v")
+	p, ok := h.a.hosted.modal(overlayPicker)
+	if !ok {
+		t.Fatal("the theme picker is not open")
+	}
+	if got := p.Facts(newPageSnapshot(h.a)).EditText; got != "emerald" {
+		t.Fatalf("filter after ctrl+v = %q, want emerald", got)
+	}
+}

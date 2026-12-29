@@ -31,3 +31,22 @@ func TestThemePickerFilterAndPreviewDraw(t *testing.T) {
 		t.Fatalf("expected emerald pick, got %#v", eff)
 	}
 }
+
+func TestStackedListKeepsTheCursorVisibleAndDrawChangesNothing(t *testing.T) {
+	var themes []domain.Record
+	for i := range 20 {
+		themes = append(themes, domain.Record{Kind: "theme", ID: string(rune('a' + i)), Props: map[string]any{"title": "Theme " + string(rune('A'+i))}})
+	}
+	p := Spec(Ask{Themes: themes}).New().(*Page)
+	p.Do(page.Settle{W: 44, H: 18}, nil)
+	p.Do(page.Command{Name: "last"}, nil)
+	f := p.Facts(nil).Cursor
+	if want := listHeight(44, 18-bodyChrome, 20) - 1; f.At != 19 || f.ViewBottom != 19 || f.ViewBottom-f.ViewTop+1 != want {
+		t.Fatalf("cursor %d in view %d..%d, want %d rows that end at the cursor", f.At, f.ViewTop, f.ViewBottom, want)
+	}
+	before := *p
+	p.Draw(page.Canvas{Screen: render.NewScreen(90, 24), Area: render.Rect{W: 90, H: 24}, Palette: render.DefaultPalette()}, nil)
+	if p.rows != before.rows || p.lastW != before.lastW || p.lastH != before.lastH {
+		t.Fatal("Draw changed the state of the page")
+	}
+}

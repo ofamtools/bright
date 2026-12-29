@@ -121,7 +121,6 @@ func (p *Page) filterMode(s page.Snapshot) domain.FilterModeSpec {
 }
 
 func (p *Page) filtered(s page.Snapshot) []entry {
-	p.ensureEntries(s)
 	q := strings.TrimSpace(p.buf.String())
 	if q == "" {
 		return p.entries
@@ -140,19 +139,38 @@ func (p *Page) filtered(s page.Snapshot) []entry {
 	return out
 }
 
-func (p *Page) visibleRows(h int) int {
-	if h <= 0 {
-		return 10
+// twoPaneWidth is the inner width from which the preview stands beside the list, not below it.
+const twoPaneWidth = 56
+
+// bodyChrome is every line of the box outside the body: border, title, filter bar, space, footer.
+const bodyChrome = 6
+
+// listHeight is how many of the body's lines the list of n themes takes, its heading included.
+func listHeight(w, bodyH, n int) int {
+	if w-4 >= twoPaneWidth {
+		return bodyH
 	}
-	return max(1, h-7)
+	return min(bodyH, max(3, min(bodyH/2, n+1)))
+}
+
+func (p *Page) visibleRows(n int) int {
+	return max(1, listHeight(p.lastW, max(1, p.lastH-bodyChrome), n)-1)
 }
 
 func (p *Page) settle(n int) {
 	if p.lastH > 0 {
-		p.rows.Settle(n, p.visibleRows(p.lastH))
+		p.rows.Settle(n, p.visibleRows(n))
 	} else {
 		p.rows.Select(p.rows.At(n), n)
 	}
+}
+
+// laidOut is a copy of the page settled for a box, so that drawing changes nothing.
+func (p *Page) laidOut(w, h, n int) *Page {
+	v := *p
+	v.lastW, v.lastH = w, h
+	v.settle(n)
+	return &v
 }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
@@ -167,7 +185,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		Cursor: page.Cursor{
 			At:          p.rows.At(len(items)),
 			Size:        len(items),
-			Chrome:      7,
+			Chrome:      max(bodyChrome+1, p.lastH-p.visibleRows(len(items))),
 			RowHeight:   1,
 			ViewTop:     vt,
 			ViewBottom:  vb,
@@ -177,6 +195,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 }
 
 func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
+	p.ensureEntries(s)
 	items := p.filtered(s)
 	switch in := in.(type) {
 	case page.Settle:
@@ -189,11 +208,9 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			p.settle(len(p.filtered(s)))
 		}
 	case page.ReplaceText:
-		if p.insert {
-			p.buf.ReplaceBeforeCaret(in.Back, in.Text)
-			p.rows.Reset()
-			p.settle(len(p.filtered(s)))
-		}
+		p.buf.ReplaceBeforeCaret(in.Back, in.Text)
+		p.rows.Reset()
+		p.settle(len(p.filtered(s)))
 	case page.Edit:
 		if !p.insert {
 			return nil

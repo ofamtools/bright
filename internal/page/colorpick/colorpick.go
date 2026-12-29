@@ -165,6 +165,14 @@ func (p *Page) settle(n int) {
 	p.topRow = max(0, min(p.topRow, max(0, totalRows-vis)))
 }
 
+// laidOut is a copy of the page settled for a box, so that drawing changes nothing.
+func (p *Page) laidOut(w, h, n int) *Page {
+	v := *p
+	v.lastW, v.lastH = w, h
+	v.settle(n)
+	return &v
+}
+
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	items := p.filtered(s)
 	extra := map[string]string{}
@@ -200,12 +208,11 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		p.cursor = 0
 		p.settle(len(p.filtered(s)))
 	case page.ReplaceText:
-		if p.editing {
-			p.activeBuf().ReplaceBeforeCaret(in.Back, in.Text)
-			if !p.hexInput {
-				p.cursor = 0
-				p.settle(len(p.filtered(s)))
-			}
+		p.hexErr = ""
+		p.activeBuf().ReplaceBeforeCaret(in.Back, in.Text)
+		if !p.hexInput {
+			p.cursor = 0
+			p.settle(len(p.filtered(s)))
 		}
 	case page.Edit:
 		if !p.editing {

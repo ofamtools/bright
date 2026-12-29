@@ -17,8 +17,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	footerY := box.Y + box.H - 2
 
 	items := p.filtered(s)
-	p.lastW, p.lastH = box.W, box.H
-	p.settle(len(items))
+	p = p.laidOut(box.W, box.H, len(items))
 
 	modeLbl := "SEMANTIC"
 	if p.hexMode {
@@ -45,7 +44,11 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	cellW := max(10, iw/cols)
 
 	if len(items) == 0 {
-		sc.DrawTruncated(x+1, y, iw-2, "No matching colors. Press # for custom #RRGGBB or esc to clear.", pal.Muted, pal.Surface, vt.AttrItalic)
+		msg := "No matching colors. Press / to change the filter."
+		if p.hexMode {
+			msg = "No matching colors. Press / to change the filter or # for custom #RRGGBB."
+		}
+		sc.DrawTruncated(x+1, y, iw-2, msg, pal.Muted, pal.Surface, vt.AttrItalic)
 	} else {
 		for r := 0; r < gridRows; r++ {
 			rowIdx := p.topRow + r

@@ -172,6 +172,14 @@ func (p *Page) settle(n int) {
 	p.topRow = max(0, min(p.topRow, max(0, totalRows-vis)))
 }
 
+// laidOut is a copy of the page settled for a box, so that drawing changes nothing.
+func (p *Page) laidOut(w, h, n int) *Page {
+	v := *p
+	v.lastW, v.lastH = w, h
+	v.settle(n)
+	return &v
+}
+
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	items := p.filtered(s)
 	extra := map[string]string{}
@@ -214,12 +222,10 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			p.settle(len(p.filtered(s)))
 		}
 	case page.ReplaceText:
-		if p.editing {
-			p.activeBuf().ReplaceBeforeCaret(in.Back, in.Text)
-			if !p.custom {
-				p.cursor = 0
-				p.settle(len(p.filtered(s)))
-			}
+		p.activeBuf().ReplaceBeforeCaret(in.Back, in.Text)
+		if !p.custom {
+			p.cursor = 0
+			p.settle(len(p.filtered(s)))
 		}
 	case page.Edit:
 		if !p.editing {
@@ -297,10 +303,7 @@ func (p *Page) command(name string, s page.Snapshot, items []Glyph) []page.Effec
 		p.settle(len(items))
 	case "confirm":
 		if len(items) == 0 {
-			if raw := strings.TrimSpace(p.buf.String()); raw != "" {
-				return []page.Effect{page.Close{}, page.Result{Value: Picked{Glyph: raw}}}
-			}
-			return nil
+			return nil // a symbol of one's own goes through "custom", never through the filter
 		}
 		g := items[max(0, min(p.cursor, len(items)-1))]
 		return []page.Effect{page.Close{}, page.Result{Value: Picked{Glyph: g.Symbol}}}

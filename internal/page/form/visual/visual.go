@@ -76,17 +76,24 @@ func IsIconField(name string, typ domain.PropertyType) bool {
 	if typ == domain.PropIcon {
 		return true
 	}
+	if typ != domain.PropString && typ != "" {
+		return false
+	}
 	lower := strings.ToLower(strings.TrimSpace(name))
 	return lower == "icon" || lower == "glyph" || strings.HasSuffix(name, "Icon") || strings.HasSuffix(name, "Glyph")
 }
 
 // ColorMode reports whether a field represents a color and whether it edits hex or semantic names.
 func ColorMode(name string, typ domain.PropertyType, opts []string, cur string) (string, bool) {
+	lower := strings.ToLower(strings.TrimSpace(name))
+	isColor := lower == "color" || strings.HasSuffix(name, "Color")
 	if typ == domain.PropColor {
+		if isColor && cur != "" && render.Hex(cur).IsDefault() {
+			return ModeSemantic, true // a palette name, such as a topic's, stays one
+		}
 		return ModeHex, true
 	}
-	lower := strings.ToLower(strings.TrimSpace(name))
-	isNamed := lower == "color" || strings.HasSuffix(name, "Color") || strings.HasSuffix(name, "Bg") || strings.HasSuffix(name, "Accent")
+	isNamed := isColor || strings.HasSuffix(name, "Bg") || strings.HasSuffix(name, "Accent")
 	if !isNamed {
 		return "", false
 	}
@@ -122,8 +129,12 @@ func PickFor(idx int, name, label string, typ domain.PropertyType, targetKind st
 }
 
 // DrawValue draws a visual swatch or glyph preview inline inside a form row.
-// Returns true when handled.
-func DrawValue(sc *render.Screen, x, y, w int, name string, typ domain.PropertyType, opts []string, val any, focused bool, rowBG vt.Color, pal render.Palette) bool {
+// Returns true when handled. With the pickers off, only a color field keeps its plain sample.
+func DrawValue(sc *render.Screen, s page.Snapshot, x, y, w int, name string, typ domain.PropertyType, opts []string, val any, focused bool, rowBG vt.Color, pal render.Palette) bool {
+	on := Enabled(s)
+	if !on && typ != domain.PropColor {
+		return false
+	}
 	cur := strings.TrimSpace(domain.FormatValue(val))
 	if _, isColor := ColorMode(name, typ, opts, cur); isColor {
 		swCol := SwatchColor(cur, pal)
@@ -134,12 +145,15 @@ func DrawValue(sc *render.Screen, x, y, w int, name string, typ domain.PropertyT
 			sc.SetCell(cx+2, y, vt.Cell{Rune: ' ', FG: pal.Text, BG: rowBG, Width: 1})
 			cx += 3
 		}
-		text := cmp.Or(cur, "(pick color)")
+		text := cur
+		if on {
+			text = cmp.Or(cur, "(pick color)") + " ▾"
+		}
 		fg := pal.Text
 		if cur == "" {
 			fg = pal.Muted
 		}
-		sc.DrawTruncated(cx, y, max(0, x+w-cx), text+" ▾", fg, rowBG, vt.AttrBold)
+		sc.DrawTruncated(cx, y, max(0, x+w-cx), text, fg, rowBG, vt.AttrBold)
 		return true
 	}
 	if IsIconField(name, typ) {
