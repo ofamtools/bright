@@ -348,7 +348,9 @@ func (a *App) sideTabsFacts() map[string]string {
 	if a.ui.ownPageOrder() {
 		facts["ownOrder"] = "true"
 	}
-	if target := a.sideTabs.Row(); target == pagesAccordionTarget || strings.HasPrefix(target, groupTarget) {
+	if target := a.sideTabs.Row(); target == pagesAccordionTarget {
+		facts["tabsRow"] = "accordion"
+	} else if strings.HasPrefix(target, groupTarget) {
 		facts["tabsRow"] = "head"
 	} else if strings.HasPrefix(target, sideNavItemPrefix) {
 		facts["tabsRow"] = "sidenav"
@@ -422,6 +424,10 @@ func (a *App) previewSideTab(target string) {
 			if cid := origin.place.customPageID; cid != "" && a.openPageID() != cid {
 				a.showPageAgain(cid)
 			}
+			if a.agentsFacts().Extra["workspace"] != origin.workspace {
+				a.tell(pageAgents, agents.Workspace(origin.workspace))
+			}
+			a.sideTabs.Preview(origin, a.shownPageKey())
 		}
 		a.activateSideNavItem(id, true)
 		return
@@ -488,10 +494,8 @@ func (a *App) sideTabsKey(k keymap.Key) {
 			if _, previews := a.sideTabs.Origin(); previews && row != pagesAccordionTarget && !strings.HasPrefix(row, sideNavItemPrefix) {
 				a.openSideTab(row)
 			} else {
-				a.sideTabs.Leave()
-				if a.unifiedSideNavActive() {
-					a.focusMainStage()
-				}
+				a.cancelSideTabs()
+				a.focusMainStage()
 			}
 		}
 	case k.Name == "esc":
@@ -649,7 +653,9 @@ func (a *App) openSideTab(target string) {
 	} else if target != "" {
 		a.switchPage(a.frontTab(pageID(target)))
 	}
-	if target != "" && a.nestedPaneNavActive() && !a.unifiedSideNavActive() {
+	if a.unifiedSideNavActive() {
+		a.focusMainStage()
+	} else if target != "" && a.nestedPaneNavActive() {
 		a.tellShown(page.Command{Name: "nested_nav_focus"})
 	}
 }

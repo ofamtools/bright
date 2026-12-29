@@ -362,7 +362,7 @@ func (a *App) drawSideNavItem(r render.Rect, item page.SideNavItem, on bool, pal
 		x++
 	}
 	icon := cmp.Or(item.Icon, "·")
-	a.screen.DrawTruncated(x, r.Y, 1, icon, iconFG, bg, attr)
+	a.screen.DrawTruncated(x, r.Y, 2, icon, iconFG, bg, attr)
 	x += 2
 	if item.Badge != "" {
 		bw := runewidth.StringWidth(item.Badge)

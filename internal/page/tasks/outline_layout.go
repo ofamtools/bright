@@ -23,6 +23,7 @@ type outline struct {
 	size     value.Size
 	modal    bool // it is in the modal
 	covered  bool // something lies over the page, so that no task is active
+	away     bool // the keys are not in the page, so that the task at the cursor is not lit
 	fv       taskFoldView
 	tasks    []domain.Record
 	cur      int

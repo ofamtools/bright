@@ -367,7 +367,7 @@ func (a *App) applyMotion(args domain.Record) {
 		if a.ui.sideTabsOn() && unit == "column" {
 			row := a.sideTabs.Row()
 			if a.unifiedSideNavActive() && row == pagesAccordionTarget {
-				if step > 0 || (step < 0 && a.pagesAccordionOpen()) {
+				if open := a.pagesAccordionOpen(); step > 0 && !open || step < 0 && open { // l only opens it, h only closes it
 					a.togglePagesAccordion()
 				}
 				return

@@ -835,7 +835,8 @@ func (a *App) drawHostedPage(r render.Rect, pal render.Palette) {
 		a.tellShown(page.Settle{W: r.W, H: r.H, Covered: a.ui.inlineModalOpen(), Scrolloff: a.ui.scrolloff()})
 		var terminals []render.Rect
 		p.Draw(page.Canvas{
-			Screen: a.screen, Area: r, Palette: pal, Live: !a.ui.inlineModalOpen(), Tabbed: tabbed,
+			Screen: a.screen, Area: r, Palette: pal, Tabbed: tabbed,
+			Live: !a.ui.inlineModalOpen() && !a.sideTabsFocused(), Covered: a.ui.inlineModalOpen(),
 			Terminal: leftOut(&terminals, func(t page.Terminal) { a.drawPageTerminal(t, pal) }),
 			Inset:    a.replyInset(string(a.ui.currentPage()), pal),
 		}, newPageSnapshot(a))

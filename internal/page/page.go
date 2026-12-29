@@ -434,7 +434,8 @@ type Canvas struct {
 	Screen  *render.Screen
 	Area    render.Rect
 	Palette render.Palette
-	Live    bool // false while a task modal covers the page
+	Live    bool // false while the keys are not in the page: in a modal over it, or in the list of pages
+	Covered bool // a modal lies over the page, as Settle says it too
 	Tabbed  bool // a tab line above the page names it already
 	// Terminal puts a live pane on the screen. The shell draws it, sizes it and sends it the
 	// keys.

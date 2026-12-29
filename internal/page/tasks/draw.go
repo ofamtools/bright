@@ -25,7 +25,7 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 	all := allTasks(s)
 	views := allTaskViews(all, idx, s, p.active.picker(s))
 	activeView := p.activeViewIndex(views)
-	modalOpen := !c.Live
+	modalOpen := c.Covered
 	base := p.baseTasks(s)
 	if modalOpen && !p.twoScreens(s) {
 		base = all
@@ -124,6 +124,7 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 			p.drawLanesHeader(c, r, fv, folding, s)
 		}
 		ol := p.layOut(value.Size{W: r.W, H: r.H}, fv, curIdx, modalOpen, pal, s)
+		ol.away = !c.Live
 		p.drawOutline(c, r, ol, s)
 		if fv.isOpened() && len(p.forest.of(s).under(fv.openedID(), base)) == 0 && len(tasks) == 1 {
 			p.drawEmptyList(c, r, r.Y+ol.total+1, views[activeView].label, s)

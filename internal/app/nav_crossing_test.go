@@ -383,6 +383,9 @@ func TestOpenSpawnDialogDoesNotPresetParentID(t *testing.T) {
 		return ""
 	}
 
+	// The pane itself is in focus on By pane while the page has its own list of panes.
+	u.set("setting", domain.SideNavPagesAccordionSetting, "value", false)
+	u.a.refreshCacheIfNeeded()
 	// Focused on pane-a on By pane: inherits taskId & projectId, NOT parentId.
 	u.press("g", "2")
 	u.screen()

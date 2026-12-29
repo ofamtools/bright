@@ -452,7 +452,9 @@ func (p *Page) drawNested(c page.Canvas, s page.Snapshot) {
 		return
 	}
 	hideRail := panestage.HideRail(s)
-	c.Live = c.Live && !hideRail // the focus is in the list of pages, so nothing here shows it
+	// Without the unified rail, a hidden rail means that the focus is in the list of pages, so
+	// nothing here shows it. The unified rail always hides it, and the shell says who has the focus.
+	c.Live = c.Live && (!hideRail || page.UnifiedSideNav(s))
 	pal, panes := c.Palette, p.workspacePanes(s)
 	list := p.nestedList(s, pal)
 	p.shell.SetFocus(p.nestedFocus(s, list, panes))
@@ -492,7 +494,7 @@ func (p *Page) drawNested(c page.Canvas, s page.Snapshot) {
 	if body.W < 4 || body.H < 2 {
 		return
 	}
-	stageFocused := p.shell.Focus() == panestage.FocusStage && !hideRail
+	stageFocused := p.shell.Focus() == panestage.FocusStage && c.Live
 	switch p.shell.Tab() {
 	case "live":
 		if !hasPane {

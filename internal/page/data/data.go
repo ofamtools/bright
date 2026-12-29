@@ -500,6 +500,9 @@ func (p *Page) settleColumns(s page.Snapshot, rows []domain.Record) {
 func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	switch c.Name {
 	case "nouns":
+		if page.UnifiedSideNav(s) {
+			return []page.Effect{page.FocusNav{}}
+		}
 		p.nounsFocus = true
 	case "table":
 		p.nounsFocus = false

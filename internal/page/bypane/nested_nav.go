@@ -48,10 +48,26 @@ func (p *Page) enterStage() {
 	}
 }
 
+// leaveHiddenRail keeps the focus out of the page's own list of panes while the unified left
+// rail shows them. A step to the left from the stage goes on into that rail, and everything
+// else that ends on the hidden list ends in the stage.
+func (p *Page) leaveHiddenRail(before string, in page.Intent) []page.Effect {
+	if p.side != sidePanes || !p.det.known() {
+		return nil
+	}
+	if col, ok := in.(page.Column); ok && col.Step < 0 && before != sidePanes {
+		p.side = before
+		return []page.Effect{page.FocusNav{}}
+	}
+	p.enterStage()
+	return nil
+}
+
 func (p *Page) navList(s page.Snapshot) panenav.List {
 	if s == nil {
 		return panenav.List{}
 	}
+	everywhere := !page.UnifiedSideNav(s) // the unified left rail has the pages itself, and nobody sees them here
 	key := p.stamp
 	if v := versionOf(s, "pane", "decision", "question", "turn", "setting", "scope"); v != "" {
 		_, livePart, _ := strings.Cut(p.stamp, "|")
@@ -61,10 +77,10 @@ func (p *Page) navList(s page.Snapshot) panenav.List {
 		}
 	}
 	if key != "" {
-		key = fmt.Sprintf("%s|%v", key, p.pal)
+		key = fmt.Sprintf("%s|%t|%v", key, everywhere, p.pal)
 	}
 	return kept(p.sorted, "panenav", key, func() panenav.List {
-		return panenav.Build(s, panenav.Options{IncludeClosed: true, IncludePages: true, StablePanes: p.data.stable(), CurrentPageID: "by_pane"}, p.pal)
+		return panenav.Build(s, panenav.Options{IncludeClosed: true, IncludePages: everywhere, StablePanes: p.data.stable(), CurrentPageID: "by_pane"}, p.pal)
 	})
 }
 
@@ -379,7 +395,11 @@ func (p *Page) drawNested(c page.Canvas, s page.Snapshot) {
 		return
 	}
 	c.Screen.FillRect(c.Area, ' ', c.Palette.Text, c.Palette.Bg, 0)
-	p.shell.SetFocus(cmp.Or(map[string]string{sidePanes: panestage.FocusNav, sideTabBar: panestage.FocusTabBar}[p.side], panestage.FocusStage))
+	rail := panestage.FocusNav
+	if page.UnifiedSideNav(s) {
+		rail = panestage.FocusStage
+	}
+	p.shell.SetFocus(cmp.Or(map[string]string{sidePanes: rail, sideTabBar: panestage.FocusTabBar}[p.side], panestage.FocusStage))
 	p.shell.SetPaneID(p.paneID)
 	arts := p.artifacts(s)
 	hdr := panenav.StageHeader{
