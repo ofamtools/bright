@@ -17,16 +17,18 @@ import (
 
 // Window is what the history needs of the window that it is shown in.
 type Window struct {
-	Open      func(title, hint string, items []picker.Item, onSelect func(picker.Item))
-	Status    func(msg string, isErr bool)
-	TitleOf   func(actionID string) string
-	Local     func(actionID string, args map[string]any) bool // does what only a window can do
-	Run       func(actionID string, args map[string]any, surface string) error
-	PaneID    func() string
-	ProjectID func() string
-	Focused   func() (domain.Record, bool)
-	Page      func() string
-	Mode      func() string
+	Open       func(title, hint string, items []picker.Item, onSelect func(picker.Item))
+	Status     func(msg string, isErr bool)
+	TitleOf    func(actionID string) string
+	Local      func(actionID string, args map[string]any) bool // does what only a window can do
+	Run        func(actionID string, args map[string]any, surface string) error
+	PaneID     func() string
+	ProjectID  func() string
+	Focused    func() (domain.Record, bool)
+	Page       func() string
+	Mode       func() string
+	Context    func() map[string]any
+	PromptMark func(title, body, hint string, onSubmit func(string))
 }
 
 // Actions is the action history of one window.
@@ -50,40 +52,71 @@ func (h Actions) Do(actionID string, args map[string]any) (string, error) {
 	}
 }
 
-// Mark drops a highlighted marker in action history capturing the live window context.
+// Mark drops a highlighted marker in action history capturing full live window context.
+// When interactive (no note supplied and PromptMark is wired), it opens a textarea dialog
+// displaying the captured Page, Section, Record, Major + Minor Modes, and preceding action
+// so the user can write what they wanted & expected.
 func (h Actions) Mark(args map[string]any, surface string) (string, error) {
 	merged := map[string]any{}
+	if h.window.Context != nil {
+		for k, v := range h.window.Context() {
+			merged[k] = v
+		}
+	}
 	for k, v := range args {
 		merged[k] = v
 	}
-	if h.window.Page != nil {
+	if h.window.Page != nil && merged["page"] == nil {
 		if pg := strings.TrimSpace(h.window.Page()); pg != "" {
 			merged["page"] = pg
 		}
 	}
-	if h.window.Mode != nil {
+	if h.window.Mode != nil && merged["majorMode"] == nil {
 		if m := strings.TrimSpace(h.window.Mode()); m != "" {
 			merged["majorMode"] = m
 		}
 	}
-	if h.window.PaneID != nil {
+	if h.window.PaneID != nil && merged["paneId"] == nil {
 		if pid := strings.TrimSpace(h.window.PaneID()); pid != "" {
 			merged["paneId"] = pid
 		}
 	}
-	if h.window.ProjectID != nil {
+	if h.window.ProjectID != nil && merged["projectId"] == nil {
 		if prj := strings.TrimSpace(h.window.ProjectID()); prj != "" {
 			merged["projectId"] = prj
 		}
 	}
-	if h.window.Focused != nil {
+	if h.window.Focused != nil && merged["focusedKind"] == nil {
 		if rec, ok := h.window.Focused(); ok {
 			merged["focusedKind"] = rec.Kind
 			merged["focusedId"] = rec.ID
+			merged["focusedTitle"] = rec.Title()
 			if rec.Kind == "task" {
 				merged["taskId"] = rec.ID
 			}
 		}
+	}
+	hasNote := strings.TrimSpace(domain.FormatValue(merged["note"])) != "" || strings.TrimSpace(domain.FormatValue(merged["expected"])) != ""
+	if !hasNote && h.window.PromptMark != nil {
+		body := h.formatMarkContext(merged)
+		h.window.PromptMark(
+			"⚑ Mark Moment — What did you want / expect?",
+			body,
+			"Describe what you wanted & expected · Enter saves (blank still saves context) · Esc cancels",
+			func(text string) {
+				if t := strings.TrimSpace(text); t != "" {
+					merged["note"] = t
+					merged["expected"] = t
+				}
+				msg, _, err := mark.Record(context.Background(), h.store, merged, surface)
+				if err != nil {
+					h.window.Status("Mark action failed: "+err.Error(), true)
+					return
+				}
+				h.window.Status(msg, false)
+			},
+		)
+		return "Opened mark moment dialog", nil
 	}
 	msg, _, err := mark.Record(context.Background(), h.store, merged, surface)
 	if err != nil {
@@ -92,6 +125,42 @@ func (h Actions) Mark(args map[string]any, surface string) (string, error) {
 	}
 	h.window.Status(msg, false)
 	return msg, nil
+}
+
+func (h Actions) formatMarkContext(m map[string]any) string {
+	str := func(k string) string { return strings.TrimSpace(domain.FormatValue(m[k])) }
+	pg, sec := cmp.Or(str("page"), "—"), cmp.Or(str("section"), "main")
+	recLine := "none"
+	if fk := str("focusedKind"); fk != "" {
+		recLine = fk
+		if fid := str("focusedId"); fid != "" {
+			recLine += ":" + fid
+		}
+		if ft := str("focusedTitle"); ft != "" {
+			recLine += " · " + render.Truncate(ft, 48)
+		}
+	}
+	modes := cmp.Or(str("majorMode"), "normal")
+	if mm := str("minorModes"); mm != "" {
+		modes += " · minors: " + mm
+	}
+	lines := []string{
+		"Page: " + pg + " · Section: " + sec,
+		"Record: " + recLine,
+		"Modes: " + modes,
+	}
+	if g := str("guards"); g != "" {
+		lines = append(lines, "Guards: "+render.Truncate(g, 72))
+	}
+	if recent, err := h.store.ListActionHistory(context.Background(), "", 5); err == nil {
+		for _, e := range recent {
+			if e.ActionID != "history.mark" {
+				lines = append(lines, "Last action: "+e.ActionID)
+				break
+			}
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 func (h Actions) pick() {

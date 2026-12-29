@@ -27,7 +27,7 @@ func Record(ctx context.Context, st actionhistory.Store, args map[string]any, su
 		return strings.TrimSpace(domain.FormatValue(args[k]))
 	}
 	meta := map[string]any{}
-	for _, k := range []string{"note", "page", "majorMode", "focusedKind", "focusedId", "lastKey"} {
+	for _, k := range []string{"note", "expected", "page", "section", "majorMode", "minorModes", "focusedKind", "focusedId", "focusedTitle", "guards", "lastKey"} {
 		if v := str(k); v != "" {
 			meta[k] = v
 		}
@@ -48,14 +48,25 @@ func Record(ctx context.Context, st actionhistory.Store, args map[string]any, su
 	_, argsJSON := actionhistory.SanitizeArgs(meta)
 
 	var parts []string
-	if note := str("note"); note != "" {
+	if note := cmp.Or(str("expected"), str("note")); note != "" {
 		parts = append(parts, note)
 	}
 	if pg := str("page"); pg != "" {
-		parts = append(parts, "page="+pg)
+		if sec := str("section"); sec != "" {
+			parts = append(parts, pg+"/"+sec)
+		} else {
+			parts = append(parts, "page="+pg)
+		}
 	}
 	if fk := str("focusedKind"); fk != "" {
-		parts = append(parts, "kind="+fk)
+		recLbl := fk
+		if fid := str("focusedId"); fid != "" {
+			recLbl += ":" + fid
+		}
+		parts = append(parts, recLbl)
+	}
+	if mm := str("minorModes"); mm != "" {
+		parts = append(parts, "modes="+cmp.Or(str("majorMode"), "normal")+"+"+mm)
 	}
 	if afterAction != "" {
 		parts = append(parts, "after "+afterAction)

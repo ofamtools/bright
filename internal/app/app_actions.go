@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -16,6 +18,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/agents"
 	"bright/internal/page/data"
+	"bright/internal/page/input"
 	"bright/internal/page/picker"
 	"bright/internal/page/pipelines"
 	"bright/internal/page/sandbox"
@@ -858,7 +861,57 @@ func (a *App) history() recent.Actions {
 		TitleOf: func(id string) string { sp, _ := a.actionSpec(id); return sp.Title },
 		PaneID:  a.ui.attachedPane, ProjectID: a.ui.activeProjectID, Focused: a.focusedRecord,
 		Page: func() string { return string(a.ui.currentPage()) }, Mode: a.inputMode,
+		Context: a.markContextSnapshot,
+		PromptMark: func(title, body, hint string, onSubmit func(string)) {
+			if a.ui.inTerminal() {
+				a.ui.detachTerminal()
+			}
+			a.openInput(input.Prompt{Title: title, Body: body, Hint: hint}, a.ui.hasOverlay(), onSubmit, nil)
+		},
 	})
+}
+
+func (a *App) markContextSnapshot() map[string]any {
+	f := a.currentFacts()
+	sec := "main"
+	switch {
+	case a.ui.inTerminal():
+		sec = "live_terminal"
+	case a.sideTabsFocused():
+		sec = "side_tabs"
+	case f.DotFocused:
+		sec = "dot:" + f.DotKind
+	case f.OverlayOpen:
+		sec = "overlay:" + f.OverlayKind
+	case f.Extra["hubFocus"] == "true":
+		sec = "hub_split"
+	case f.Extra["dockFocus"] == "true":
+		sec = "panes_dock"
+	case f.Extra["tasksList"] != "":
+		sec = "tasks:" + f.Extra["tasksList"]
+	}
+	var guardParts []string
+	for _, k := range slices.Sorted(maps.Keys(f.Extra)) {
+		if v := strings.TrimSpace(f.Extra[k]); v != "" {
+			guardParts = append(guardParts, k+"="+v)
+		}
+	}
+	out := map[string]any{
+		"page":       f.Page,
+		"section":    sec,
+		"majorMode":  f.MajorMode,
+		"minorModes": strings.Join(f.MinorModes, ", "),
+		"guards":     strings.Join(guardParts, ", "),
+	}
+	if rec, ok := a.focusedRecord(); ok {
+		out["focusedKind"] = rec.Kind
+		out["focusedId"] = rec.ID
+		out["focusedTitle"] = rec.Title()
+		if rec.Kind == "task" {
+			out["taskId"] = rec.ID
+		}
+	}
+	return out
 }
 
 func (a *App) doInWindow(actionID string, args map[string]any) bool {
