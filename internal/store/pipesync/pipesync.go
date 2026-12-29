@@ -250,19 +250,21 @@ func BuildPatch(ref domain.Ref, existingProps, fileProps map[string]any, fileHas
 	return patch
 }
 
-// Sync imports missing records and updates unmodified records whose definition changed.
-// When syncExisting is true, pre-existing records without a sourceHash are also updated
-// if their definition differs; hand-edited records (currentHash != sourceHash) are always kept.
+// Sync adds the records that are missing. Without syncExisting it does nothing else: what is there
+// stays as it is. With it, a record whose definition is still the one that was imported is updated
+// too. One that was edited by hand stays, and so does one that differs and has no sourceHash,
+// because nobody can tell whether it was edited.
 func Sync(ctx context.Context, ops StoreOps, f File, syncExisting bool) (Report, error) {
 	var rep Report
 	if err := checkSteps(ctx, ops, f); err != nil {
 		return rep, err
 	}
-	if syncExisting {
-		return syncAll(ctx, ops, f)
+	recs := slices.Concat(f.Nouns, f.Pipelines, f.Loose, f.Queues, f.Tags)
+	if syncExisting { // the steps come first, so that a pipeline links only to steps that are there
+		recs = slices.Concat(f.Nouns, collectDescribedSteps(f), f.Pipelines, f.Queues, f.Tags)
 	}
-	for _, rec := range slices.Concat(f.Nouns, f.Pipelines, f.Loose, f.Queues, f.Tags) {
-		if slices.Contains(rep.Added, rec.Ref) {
+	for _, rec := range recs {
+		if slices.Contains(rep.Added, rec.Ref) { // a pipeline brought this step
 			continue
 		}
 		existing, ok, err := getRecord(ctx, ops, rec.Ref)
@@ -277,51 +279,11 @@ func Sync(ctx context.Context, ops StoreOps, f File, syncExisting bool) (Report,
 			}
 			continue
 		}
-		if rec.Ref.Kind == "pipeline" {
-			for _, id := range rec.Steps {
-				stepRec, described := f.Described[id]
-				if !described {
-					continue
-				}
-				if stepExisting, stepOK, serr := getRecord(ctx, ops, stepRec.Ref); serr != nil {
-					return rep, serr
-				} else if stepOK {
-					updated, _, uerr := syncOneExisting(ctx, ops, stepRec, stepExisting, false)
-					if uerr != nil {
-						return rep, uerr
-					}
-					if updated {
-						rep.Updated = append(rep.Updated, stepRec.Ref)
-					}
-				}
-			}
-		}
-		updated, edited, err := syncOneExisting(ctx, ops, resolveRec(f, rec), existing, false)
-		if err != nil {
-			return rep, err
-		}
-		recordExisting(&rep, rec.Ref, updated, edited)
-	}
-	return rep, nil
-}
-
-func syncAll(ctx context.Context, ops StoreOps, f File) (Report, error) {
-	var rep Report
-	orderedSteps := collectDescribedSteps(f)
-	for _, rec := range slices.Concat(f.Nouns, orderedSteps, f.Pipelines, f.Queues, f.Tags) {
-		existing, ok, err := getRecord(ctx, ops, rec.Ref)
-		if err != nil {
-			return rep, err
-		}
-		if !ok {
-			more, err := AddRecord(ctx, ops, f, rec, nil)
-			rep.Added = append(rep.Added, more...)
-			if err != nil {
-				return rep, err
-			}
+		if !syncExisting {
+			rep.Kept = append(rep.Kept, rec.Ref)
 			continue
 		}
-		updated, edited, err := syncOneExisting(ctx, ops, resolveRec(f, rec), existing, true)
+		updated, edited, err := syncOneExisting(ctx, ops, rec, existing)
 		if err != nil {
 			return rep, err
 		}
@@ -341,15 +303,6 @@ func recordExisting(rep *Report, ref domain.Ref, updated, edited bool) {
 		rep.Unchanged = append(rep.Unchanged, ref)
 		rep.Kept = append(rep.Kept, ref)
 	}
-}
-
-func resolveRec(f File, rec Record) Record {
-	if rec.Ref.Kind == "step" {
-		if d, ok := f.Described[rec.Ref.ID]; ok {
-			return d
-		}
-	}
-	return rec
 }
 
 func collectDescribedSteps(f File) []Record {
@@ -378,7 +331,7 @@ func collectDescribedSteps(f File) []Record {
 	return out
 }
 
-func syncOneExisting(ctx context.Context, ops StoreOps, rec Record, existing domain.Record, allowUnhashed bool) (updated, edited bool, err error) {
+func syncOneExisting(ctx context.Context, ops StoreOps, rec Record, existing domain.Record) (updated, edited bool, err error) {
 	var existingSteps []string
 	if rec.Ref.Kind == "pipeline" {
 		existingSteps, err = linkedStepIDs(ctx, ops, rec.Ref)
@@ -391,18 +344,15 @@ func syncOneExisting(ctx context.Context, ops StoreOps, rec Record, existing dom
 	storedHash := existing.StringProp(SourceHashKey)
 
 	if currentHash == fileHash {
-		if storedHash != fileHash && allowUnhashed {
+		if storedHash != fileHash {
 			if _, err := ops.Patch(ctx, rec.Ref, map[string]any{SourceHashKey: fileHash}); err != nil {
 				return false, false, err
 			}
 		}
 		return false, false, nil
 	}
-	if storedHash != "" && currentHash != storedHash {
+	if currentHash != storedHash { // edited by hand, or from before there was a hash
 		return false, true, nil
-	}
-	if storedHash == "" && !allowUnhashed {
-		return false, false, nil
 	}
 	patch := BuildPatch(rec.Ref, existing.Props, rec.Props, fileHash)
 	if _, err := ops.Patch(ctx, rec.Ref, patch); err != nil {

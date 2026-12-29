@@ -23,15 +23,15 @@ func ParsePipelineFile(raw []byte) (PipelineFile, error) { return pipesync.Parse
 // StepsInFile are all steps that the file describes, by ID.
 func StepsInFile(f PipelineFile) []domain.Record { return pipesync.Steps(f) }
 
-// AddPipelineFile adds what is in the file and not in Bright, and updates unmodified
-// records that already carry a matching sourceHash.
+// AddPipelineFile adds what is in the file and not in Bright. What is there stays as it is: a
+// pipeline that exists gets no step from the file.
 func (s *Store) AddPipelineFile(ctx context.Context, f PipelineFile) (added, kept []domain.Ref, err error) {
 	rep, err := s.SyncPipelineFile(ctx, f, false)
 	return rep.Added, rep.Kept, err
 }
 
-// SyncPipelineFile imports missing records and updates unmodified records from f.
-// When sync is true, pre-existing unhashed records are also updated; hand-edited records are kept.
+// SyncPipelineFile adds what is missing. With sync it also updates the records that nobody changed
+// since they came from the file (pipesync.Sync).
 func (s *Store) SyncPipelineFile(ctx context.Context, f PipelineFile, sync bool) (pipesync.Report, error) {
 	return pipesync.Sync(ctx, s.syncOps(), f, sync)
 }

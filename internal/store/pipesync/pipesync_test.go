@@ -161,37 +161,70 @@ func TestSyncUpdatesUnmodifiedAndPreservesHandEdited(t *testing.T) {
 	}
 }
 
-func TestSyncUpdatesLegacyUnhashedRecordWhenSyncEnabled(t *testing.T) {
+// A record from before there was a sourceHash gets one when it is what the file says. If it differs,
+// it can have been edited by hand, so it stays.
+func TestSyncKeepsUnhashedRecordsThatDiffer(t *testing.T) {
 	ctx := context.Background()
 	ms := newMemStore()
-	// Pre-existing record with NO sourceHash.
-	ms.recs[domain.Ref{Kind: "step", ID: "soak"}] = domain.Record{
-		Kind:  "step",
-		ID:    "soak",
-		Props: map[string]any{"name": "Soak", "title": "Soak", "stepKind": "shell", "command": "echo old", "tags": []string{"step"}},
+	same, differs := domain.Ref{Kind: "step", ID: "soak"}, domain.Ref{Kind: "step", ID: "spin"}
+	for _, ref := range []domain.Ref{same, differs} {
+		ms.recs[ref] = domain.Record{Kind: "step", ID: ref.ID, Props: map[string]any{"name": ref.ID, "title": ref.ID, "command": "echo mine"}}
 	}
-	f, err := Parse([]byte(`{"steps": [{"id": "soak", "name": "Soak", "stepKind": "shell", "command": "echo new"}]}`))
+	f, err := Parse([]byte(`{"steps": [{"id": "soak", "name": "soak", "command": "echo mine"}, {"id": "spin", "name": "spin", "command": "echo new"}]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Without sync, legacy unhashed record stays untouched.
-	repNoSync, err := Sync(ctx, ms.ops(), f, false)
+	rep, err := Sync(ctx, ms.ops(), f, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(repNoSync.Updated) != 0 || ms.recs[domain.Ref{Kind: "step", ID: "soak"}].StringProp("command") != "echo old" {
-		t.Fatalf("without sync should keep legacy record: %+v", repNoSync)
+	if len(rep.Updated) != 0 || !slices.Equal(rep.Unchanged, []domain.Ref{same}) || !slices.Equal(rep.KeptEdited, []domain.Ref{differs}) {
+		t.Fatalf("report: %+v", rep)
 	}
-	// With sync, legacy unhashed record updates and gains sourceHash.
-	repSync, err := Sync(ctx, ms.ops(), f, true)
-	if err != nil {
-		t.Fatal(err)
+	if ms.recs[same].StringProp(SourceHashKey) == "" {
+		t.Error("the one that is the same got no hash")
 	}
-	if !slices.Equal(repSync.Updated, []domain.Ref{{Kind: "step", ID: "soak"}}) {
-		t.Fatalf("with sync expected soak updated, got %+v", repSync)
+	if got := ms.recs[differs]; got.StringProp("command") != "echo mine" || got.StringProp(SourceHashKey) != "" {
+		t.Errorf("the one that differs became %v", got.Props)
 	}
-	soak := ms.recs[domain.Ref{Kind: "step", ID: "soak"}]
-	if soak.StringProp("command") != "echo new" || soak.StringProp(SourceHashKey) == "" {
-		t.Fatalf("unexpected soak props: %+v", soak.Props)
+}
+
+// Without sync a pipeline that is there gets nothing from the file. With sync its new step is made
+// before it is linked.
+func TestANewStepOfAPipelineThatIsThere(t *testing.T) {
+	ctx := context.Background()
+	ms := newMemStore()
+	read := func(raw string, sync bool) Report {
+		t.Helper()
+		f, err := Parse([]byte(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		rep, err := Sync(ctx, ms.ops(), f, sync)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rep
+	}
+	pipe, soak, spin := domain.Ref{Kind: "pipeline", ID: "wash"}, domain.Ref{Kind: "step", ID: "soak"}, domain.Ref{Kind: "step", ID: "spin"}
+	read(`{"pipelines": [{"id": "wash", "title": "Wash", "steps": [{"id": "soak", "name": "Soak", "command": "echo v1"}]}]}`, false)
+	v2 := `{"steps": [{"id": "soak", "name": "Soak", "command": "echo v2"}],
+		"pipelines": [{"id": "wash", "title": "Wash", "steps": [{"id": "soak"}, {"id": "spin", "name": "Spin", "command": "echo spin"}]}]}`
+
+	rep := read(v2, false)
+	if len(rep.Added)+len(rep.Updated) != 0 || !slices.Equal(rep.Kept, []domain.Ref{pipe, soak}) {
+		t.Errorf("without sync: %+v", rep)
+	}
+	if ids, _ := linkedStepIDs(ctx, ms.ops(), pipe); !slices.Equal(ids, []string{"soak"}) || ms.recs[soak].StringProp("command") != "echo v1" {
+		t.Errorf("without sync: steps %v, soak %v", ids, ms.recs[soak].Props)
+	}
+
+	rep = read(v2, true)
+	if !slices.Equal(rep.Added, []domain.Ref{spin}) || !slices.Equal(rep.Updated, []domain.Ref{soak, pipe}) || len(rep.Kept) != 0 {
+		t.Errorf("with sync: %+v", rep)
+	}
+	_, there := ms.recs[spin]
+	if ids, _ := linkedStepIDs(ctx, ms.ops(), pipe); !slices.Equal(ids, []string{"soak", "spin"}) || !there {
+		t.Errorf("with sync: steps %v, spin is there: %v", ids, there)
 	}
 }

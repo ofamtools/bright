@@ -8,9 +8,11 @@ import (
 // AtWork are the IDs of the runs that have their turn. Those that wait for it are not among them.
 func (e *Engine) AtWork() []string { return e.turns.atWork() }
 
-// WaitsOnlyFor are the pipelines whose end the waiting run of a pipeline wants, if it waits for
-// nothing else (RunRequest.After).
-func (e *Engine) WaitsOnlyFor(pipelineID string) []string { return e.turns.waitsOnlyFor(pipelineID) }
+// WaitsFor reports whether a run of a pipeline waits for its turn, and after which pipelines it
+// comes, if it waits for nothing else (RunRequest.After).
+func (e *Engine) WaitsFor(pipelineID string) (after []string, waits bool) {
+	return e.turns.waitsOnlyFor(pipelineID)
+}
 
 func (t *turn) waitOnlyFor(pipelineIDs []string) { t.after = pipelineIDs }
 
@@ -28,13 +30,13 @@ func (k *turnKeeper) atWork() []string {
 	return slices.Sorted(maps.Keys(k.working))
 }
 
-func (k *turnKeeper) waitsOnlyFor(pipelineID string) []string {
+func (k *turnKeeper) waitsOnlyFor(pipelineID string) (after []string, waits bool) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if i := k.waitingOf(pipelineID); i >= 0 {
-		return k.waiting[i].only()
+		return k.waiting[i].only(), true
 	}
-	return nil
+	return nil, false
 }
 
 // waitOnlyFor lets a run that waits begin as soon as no run of these pipelines is at work.

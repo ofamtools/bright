@@ -275,7 +275,7 @@ func (e *Engine) prepare(ctx context.Context, req RunRequest, old *domain.Record
 	}
 	after := req.After
 	if len(after) == 0 {
-		after = e.turns.waitsOnlyFor(pipelineID) // of the one that it takes the place of
+		after, _ = e.turns.waitsOnlyFor(pipelineID) // of the one that it takes the place of
 	}
 	if len(after) > 0 {
 		runProps["after"] = after

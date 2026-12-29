@@ -51,7 +51,8 @@ func TestARunWaitsOnlyForSomePipelines(t *testing.T) {
 			t.Fatalf("the update that waits already became %s: %v", run.ID, run.Props)
 		}
 	}
-	if update().ID != first.ID || len(e.WaitsOnlyFor("Update")) != 1 {
+	asked := update()
+	if after, waits := e.WaitsFor("Update"); asked.ID != first.ID || len(after) != 1 || !waits {
 		t.Error("a later start took the wish back")
 	}
 	w.waits(first, `Waits until "Release" is done`)

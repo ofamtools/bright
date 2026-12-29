@@ -543,8 +543,12 @@ func (s *Server) handleUpgradeConn(conn net.Conn, enc *json.Encoder, req rpcReq)
 	}
 
 	if p.Wait {
-		if later, cur := s.waitForRelease(context.Background()), false; later != "" || func() bool { cur = s.alreadyRunning(bin); return cur }() {
-			data, _ := json.Marshal(UpgradeResponse{PID: os.Getpid(), ExePath: bin, Later: later, AlreadyCurrent: cur})
+		resp := UpgradeResponse{PID: os.Getpid(), ExePath: bin, AlreadyCurrent: s.alreadyRunning(bin)}
+		if !resp.AlreadyCurrent { // else there is nothing to wait for
+			resp.Later = s.waitForRelease(context.Background())
+		}
+		if resp.AlreadyCurrent || resp.Later != "" {
+			data, _ := json.Marshal(resp)
 			_ = enc.Encode(rpcResp{ID: req.ID, Data: data})
 			return
 		}
