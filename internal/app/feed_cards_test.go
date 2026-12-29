@@ -331,7 +331,7 @@ func TestMinorPaneAttachNonLiveDefaultAndSpawnParentId(t *testing.T) {
 			gotParent = domain.FormatValue(f.Value)
 		}
 	}
-	if gotParent != p.ID {
-		t.Fatalf("pane.spawn form parentId = %q, want %q", gotParent, p.ID)
+	if gotParent != "" {
+		t.Fatalf("pane.spawn form parentId = %q, want empty (manual spawn should not attach as child stage)", gotParent)
 	}
 }

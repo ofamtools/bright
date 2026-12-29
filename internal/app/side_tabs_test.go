@@ -262,6 +262,7 @@ func TestStepPageVisitsEveryRowOnce(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			u := newSideTabsUI(t, 180, 60)
+			u.set("setting", domain.NestedPaneNavSetting, "value", false)
 			u.make("Audit", "Roadmap")
 			u.set("page", "roadmap", "pinned", true)
 			u.set("setting", "ui.pinned_pages", "value", tc.pins)

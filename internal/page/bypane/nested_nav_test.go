@@ -155,17 +155,28 @@ func TestNestedFocusStageTabsLiveAndArtifacts(t *testing.T) {
 	if !strings.Contains(artScreen, "ARTIFACTS") || !strings.Contains(artScreen, "One-step checkout PR") || !strings.Contains(artScreen, "dev-server") {
 		t.Fatalf("Artifacts tab missing linked artifacts:\n%s", artScreen)
 	}
-	// First artifact is the open decision -> enter follows it; j moves to next artifact -> enter opens it.
-	if eff := p.Do(page.Command{Name: "open"}, d); len(eff) != 1 || eff[0].(page.Follow).Record.ID != "ques-1" {
-		t.Fatalf("enter on first artifact (decision) = %#v", eff)
-	}
-	p.Do(page.Command{Name: "move", N: 1}, d)
+	// First artifact is the document -> enter opens it; selecting the open decision follows it.
 	if eff := p.Do(page.Command{Name: "open"}, d); len(eff) != 1 || eff[0].(page.Open).Ref.ID != "doc-0" {
-		t.Fatalf("enter on second artifact (document) = %#v", eff)
+		t.Fatalf("enter on first artifact (document) = %#v", eff)
+	}
+	arts := p.artifacts(d)
+	askIdx := -1
+	for i, rec := range arts {
+		if rec.ID == "ques-1" {
+			askIdx = i
+			break
+		}
+	}
+	if askIdx < 0 {
+		t.Fatalf("open decision ques-1 missing from artifacts: %+v", arts)
+	}
+	p.Do(page.Select{Index: askIdx}, d)
+	if eff := p.Do(page.Command{Name: "open"}, d); len(eff) != 1 || eff[0].(page.Follow).Record.ID != "ques-1" {
+		t.Fatalf("enter on decision artifact = %#v", eff)
 	}
 
 	// k at top of artifacts enters sideTabBar; h/l moves tabs; h at overview returns to sidePanes.
-	p.Do(page.Command{Name: "move", N: -1}, d) // back to idx 0
+	p.Do(page.Select{Index: 0}, d)
 	p.Do(page.Command{Name: "move", N: -1}, d) // up into sideTabBar
 	if p.side != sideTabBar {
 		t.Fatalf("k at top of artifacts should enter sideTabBar, got side=%q", p.side)
@@ -208,8 +219,8 @@ func TestNestedFocusStageTabsLiveAndArtifacts(t *testing.T) {
 	}
 	resumed := newPage()
 	resumed.Resume(raw, d)
-	if resumed.stageTab != tabArtifacts || resumed.navKey != p.navKey {
-		t.Fatalf("Resume lost nested state: stageTab=%q navKey=%q (want %q %q)", resumed.stageTab, resumed.navKey, tabArtifacts, p.navKey)
+	if resumed.shell.Tab() != tabArtifacts || resumed.shell.NavKey() != p.shell.NavKey() {
+		t.Fatalf("Resume lost nested state: stageTab=%q navKey=%q (want %q %q)", resumed.shell.Tab(), resumed.shell.NavKey(), tabArtifacts, p.shell.NavKey())
 	}
 
 	// Closed pane on Live tab renders clean dim empty-state message with no terminal request.

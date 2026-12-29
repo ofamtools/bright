@@ -19,6 +19,7 @@ func (u *pageTabsUI) ask(id, pane string) {
 // twoPanes are side by side on Agents. The second one asked.
 func twoPanes(t *testing.T) (u *pageTabsUI, quiet, asks render.Rect) {
 	u = newSideTabsUI(t, 180, 40)
+	u.set("setting", domain.NestedPaneNavSetting, "value", false)
 	u.mux.add("p-1", "One", "", "running")
 	u.mux.add("p-2", "Two", "", "running")
 	u.press("g", "4")

@@ -30,7 +30,7 @@ func (p *Page) reveal(rec domain.Record, s page.Snapshot) {
 	p.topic = ""
 	if slices.ContainsFunc(p.shown(), func(ex talk.Exchange) bool { return ex.Turn().ID == turn }) {
 		if p.nestedOn {
-			p.stageTab = tabOverview
+			p.shell.SetTab(tabOverview)
 		}
 		p.toSide(true)
 		p.read.Stay(turn)

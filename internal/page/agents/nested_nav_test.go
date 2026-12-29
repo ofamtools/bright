@@ -197,7 +197,7 @@ func sampleNestedWorld() nestedWorld {
 		panes: []page.Pane{
 			{
 				Record: domain.Record{Kind: "pane", ID: "p1", CreatedAt: now.Add(-10 * time.Minute), UpdatedAt: now.Add(-1 * time.Minute), Props: map[string]any{
-					"title": "Builder", "harness": "claude", "runStatus": "running", "projectId": "bright",
+					"title": "Builder", "harness": "claude", "runStatus": "running", "projectId": "bright", "laneId": "ln1",
 				}},
 				Task: "t1",
 			},
@@ -380,7 +380,7 @@ func TestNestedNavStageTabSwitchingAndTabs(t *testing.T) {
 	}
 	scOv, _ := draw(p, s, 120, 30)
 	ovText := screenText(scOv)
-	for _, want := range []string{"PANE SUMMARY", "Agents Nested Nav", "Wire nested pane nav", "Implemented rail and stage."} {
+	for _, want := range []string{"WORKING ON", "Agents Nested Nav", "Wire nested pane nav", "Implemented rail and stage."} {
 		if !strings.Contains(ovText, want) {
 			t.Fatalf("overview tab missing %q:\n%s", want, ovText)
 		}
@@ -398,6 +398,11 @@ func TestNestedNavStageTabSwitchingAndTabs(t *testing.T) {
 	p.Do(page.Select{Index: 1}, s)
 	if f := p.Facts(s); f.Focused.ID != "pr1" || f.Extra["artifactsAtTop"] != "" {
 		t.Fatalf("artifacts tab Select(1) = %+v", f)
+	}
+	if effs := p.Do(page.Command{Name: "open_artifact"}, s); len(effs) != 1 {
+		t.Fatalf("open_artifact expected 1 Open effect, got %+v", effs)
+	} else if op, ok := effs[0].(page.Open); !ok || op.Ref.ID != "pr1" {
+		t.Fatalf("open_artifact got %+v, want Open{Ref:pr1}", effs[0])
 	}
 
 	// 5. Click stage_tab "grid" -> renders multi-pane tiled workspace inside stage body!

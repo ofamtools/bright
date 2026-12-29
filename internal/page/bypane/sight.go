@@ -22,8 +22,8 @@ type sight struct {
 // seen is a number that changes with the sight.
 func (p *Page) seen() int {
 	now := sight{
-		p.reloadSeq, p.lastW, p.lastH, p.artIdx, p.paneID, p.side, p.stop, p.badge, p.topic, p.chip, p.row, p.more, p.counted,
-		p.stageTab, p.mine, p.drawerOpen, p.drawerZoom, p.drawerAllowed, p.nestedOn, p.read.Keep(), p.story.Keep(), p.pal,
+		p.reloadSeq, p.lastW, p.lastH, p.shell.ArtIdx(), p.paneID, p.side, p.stop, p.badge, p.topic, p.chip, p.row, p.more, p.counted,
+		p.shell.Tab(), p.mine, p.drawerOpen, p.drawerZoom, p.drawerAllowed, p.nestedOn, p.read.Keep(), p.story.Keep(), p.pal,
 	}
 	if now != p.sight {
 		p.sight = now

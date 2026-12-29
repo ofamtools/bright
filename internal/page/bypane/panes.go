@@ -20,40 +20,20 @@ import (
 // panes in NEEDS YOU and WORKING above it.
 const StablePanesSetting = "ui.by_pane_stable_panes"
 
-// The sections of the pane list, in the order they are shown.
 const (
-	groupNeedsYou = iota
-	groupWorking
-	groupPanes // stable list of all open panes (or legacy IDLE when StablePanesSetting is off)
-	groupClosed
-)
-
-// The live status of a pane, shown by its glyph and header regardless of which section it sits in.
-const (
-	stateNeedsYou = iota
-	stateWorking
-	stateIdle
-	stateClosed
-)
-
-const (
-	closedShown = 12 // closed panes below the open ones
+	groupNeedsYou, groupWorking, groupPanes, groupClosed = 0, 1, 2, 3
+	stateNeedsYou, stateWorking, stateIdle, stateClosed  = 0, 1, 2, 3
+	closedShown                                          = 12 // closed panes below the open ones
 )
 
 // paneRow is one line of the pane list.
 type paneRow struct {
-	rec      domain.Record
-	title    string
-	group    int
-	state    int
-	open     bool
-	need     string // why it needs the owner, such as "2 questions"
-	color    vt.Color
-	project  string
-	assigned bool
-	at       time.Time // the last thing that happened in it
-	taskID   string
-	waiting  int
+	rec                          domain.Record
+	title, need, project, taskID string
+	group, state, waiting        int
+	open, assigned               bool
+	color                        vt.Color
+	at                           time.Time // the last thing that happened in it
 }
 
 func rowKey(r paneRow) string {
@@ -62,40 +42,32 @@ func rowKey(r paneRow) string {
 
 // badge is a count that opens the page for the things it counts.
 type badge struct {
-	kind   string
-	label  string
-	urgent bool
-	recs   []domain.Record
+	kind, label string
+	urgent      bool
+	recs        []domain.Record
 }
 
 // detail is what the right side shows about one pane.
 type detail struct {
-	row          paneRow
-	found        bool
-	tasks, lanes []worklinks.Item // the current one first
-	branch       string
-	note, now    string          // what the lane says it does, and the last line on its screen
-	all          []talk.Exchange // oldest first
-	badges       []badge
-	topics       talk.Topics
-	topicRows    bool
+	row               paneRow
+	found, topicRows  bool
+	tasks, lanes      []worklinks.Item // the current one first
+	branch, note, now string           // what the lane says it does, and the last line on its screen
+	all               []talk.Exchange  // oldest first
+	badges            []badge
+	topics            talk.Topics
 }
 
 // records is every list sorted by pane. It is built once after the data changed.
 type records struct {
-	rows        []paneRow
-	turns       map[string][]domain.Record // oldest first
-	questions   map[string][]domain.Record // the ones that count
-	documents   map[string][]domain.Record
-	prs         map[string][]domain.Record
-	services    map[string][]domain.Record
-	work        worklinks.Links
-	senders     talk.Senders
-	topics      talk.Topics
-	topicRows   bool
-	stablePanes bool
-	pills       refpill.Set
-	style       view.MarkdownStyle
+	rows                                       []paneRow
+	turns, questions, documents, prs, services map[string][]domain.Record
+	work                                       worklinks.Links
+	senders                                    talk.Senders
+	topics                                     talk.Topics
+	topicRows, stablePanes                     bool
+	pills                                      refpill.Set
+	style                                      view.MarkdownStyle
 }
 
 func byPane(recs func(yield func(domain.Record) bool), keep func(domain.Record) bool) map[string][]domain.Record {
@@ -182,26 +154,16 @@ func load(s page.Snapshot, k shelf) records {
 	return r
 }
 
-// names shows the references and files in what was said.
-func (r records) names() refpill.Set { return r.pills }
-
-// writtenIn is how what was said is laid out.
+func (r records) names() refpill.Set            { return r.pills }
 func (r records) writtenIn() view.MarkdownStyle { return r.style }
-
-// stable is true when the PANES section holds a stable copy of every open pane.
-func (r records) stable() bool { return r.stablePanes }
-
-// panes gives the rows of the left side, in the order they are shown.
-func (r records) panes() []paneRow { return r.rows }
-
+func (r records) stable() bool                  { return r.stablePanes }
+func (r records) panes() []paneRow              { return r.rows }
 func (r records) rowOf(paneID string) int {
 	return slices.IndexFunc(r.rows, func(row paneRow) bool { return row.rec.ID == paneID })
 }
-
 func (r records) rowOfKey(key string) int {
 	return slices.IndexFunc(r.rows, func(row paneRow) bool { return rowKey(row) == key })
 }
-
 func (r records) panesRowOf(paneID string) int {
 	return slices.IndexFunc(r.rows, func(row paneRow) bool { return row.group == groupPanes && row.rec.ID == paneID })
 }

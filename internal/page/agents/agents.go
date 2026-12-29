@@ -13,6 +13,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/declarative"
 	"bright/internal/page/list"
+	"bright/internal/page/panestage"
 )
 
 type Page struct {
@@ -42,14 +43,8 @@ type Page struct {
 	sideDockFocus    bool              // true while focus is inside the dock
 	sideDockIdx      int               // selected row inside the dock
 
-	// Nested pane navigation state (active when ui.nested_pane_nav is enabled).
-	nestedFocus    string // "", "nav", "tabbar", "stage"
-	stageTab       string // "", "live", "overview", "artifacts", "grid"
-	navKey         string // selected panenav.Item.Key in the left rail
-	navPaneID      string // selected pane ID shown in the Focus stage
-	navScroll      int    // left rail scroll offset
-	includeClosed  bool   // include closed panes in the left rail
-	overviewScroll int    // scroll offset in the Overview stage tab
+	shell         *panestage.Shell
+	includeClosed bool
 
 	// Per-frame declarative sub-host view state.
 	drawW, drawH      int
@@ -95,11 +90,12 @@ func Spec() page.Spec {
 				paneOrder:       map[string]int{},
 				noiseFree:       map[string]bool{},
 				noiseFreeScroll: map[string]int{},
+				shell:           panestage.New("live", "overview", "artifacts", "grid"),
 			}
 			p.initHosts()
 			return p
 		},
-		Keys: []page.Key{
+		Keys: appendNestedKeys([]page.Key{
 			{Name: "enter", Mode: "normal", When: "emptySlot==true", EndsCount: true, Intent: page.Command{Name: "spawn_terminal"}},
 			{Name: "<", Mode: "normal", When: "focus==terminals && pipelineSlot==true", EndsCount: true, Intent: page.Command{Name: "stage_prev"}},
 			{Name: ">", Mode: "normal", When: "focus==terminals && pipelineSlot==true", EndsCount: true, Intent: page.Command{Name: "stage_next"}},
@@ -114,36 +110,7 @@ func Spec() page.Spec {
 			{Name: "N", Mode: "normal", When: "focus==terminals && emptySlot!=true", EndsCount: true, Intent: page.Command{Name: "toggle_noise_free"}},
 			{Name: "J", Mode: "normal", When: "focus==terminals && noiseFree==true", EndsCount: true, Intent: page.Command{Name: "noise_free_scroll_down"}},
 			{Name: "K", Mode: "normal", When: "focus==terminals && noiseFree==true", EndsCount: true, Intent: page.Command{Name: "noise_free_scroll_up"}},
-			// Nested Live Panes rail + Focus Stage keys (active only when ui.nested_pane_nav == true).
-			{Name: "tab", Mode: "normal", When: "nestedNav==true", EndsCount: true, Intent: page.Command{Name: "stage_tab_next"}},
-			{Name: "backtab", Mode: "normal", When: "nestedNav==true", EndsCount: true, Intent: page.Command{Name: "stage_tab_prev"}},
-			{Name: "esc", Mode: "normal", When: "nestedNav==true", EndsCount: true, Intent: page.Command{Name: "esc"}},
-			{Name: "enter", Mode: "normal", When: "nestedNav==true && nestedFocus==nav", EndsCount: true, Intent: page.Command{Name: "nested_enter"}},
-			{Name: "h", Mode: "normal", When: "nestedNav==true && nestedFocus==nav", EndsCount: true, Intent: page.Command{Name: "nested_left"}},
-			{Name: "left", Mode: "normal", When: "nestedNav==true && nestedFocus==nav", EndsCount: true, Intent: page.Command{Name: "nested_left"}},
-			{Name: "l", Mode: "normal", When: "nestedNav==true && nestedFocus==nav", EndsCount: true, Intent: page.Command{Name: "nested_right"}},
-			{Name: "right", Mode: "normal", When: "nestedNav==true && nestedFocus==nav", EndsCount: true, Intent: page.Command{Name: "nested_right"}},
-			{Name: "h", Mode: "normal", When: "nestedNav==true && nestedFocus==tabbar", EndsCount: true, Intent: page.Command{Name: "nested_left"}},
-			{Name: "left", Mode: "normal", When: "nestedNav==true && nestedFocus==tabbar", EndsCount: true, Intent: page.Command{Name: "nested_left"}},
-			{Name: "l", Mode: "normal", When: "nestedNav==true && nestedFocus==tabbar", EndsCount: true, Intent: page.Command{Name: "nested_right"}},
-			{Name: "right", Mode: "normal", When: "nestedNav==true && nestedFocus==tabbar", EndsCount: true, Intent: page.Command{Name: "nested_right"}},
-			{Name: "j", Mode: "normal", When: "nestedNav==true && nestedFocus==tabbar", EndsCount: true, Intent: page.Command{Name: "nested_down"}},
-			{Name: "down", Mode: "normal", When: "nestedNav==true && nestedFocus==tabbar", EndsCount: true, Intent: page.Command{Name: "nested_down"}},
-			{Name: "enter", Mode: "normal", When: "nestedNav==true && nestedFocus==tabbar", EndsCount: true, Intent: page.Command{Name: "nested_down"}},
-			{Name: "h", Mode: "normal", When: "nestedNav==true && nestedFocus==stage && stageTab!=grid", EndsCount: true, Intent: page.Command{Name: "nested_left"}},
-			{Name: "left", Mode: "normal", When: "nestedNav==true && nestedFocus==stage && stageTab!=grid", EndsCount: true, Intent: page.Command{Name: "nested_left"}},
-			{Name: "h", Mode: "normal", When: "nestedNav==true && nestedFocus==stage && stageTab==grid && gridAtLeft==true", EndsCount: true, Intent: page.Command{Name: "nested_left"}},
-			{Name: "left", Mode: "normal", When: "nestedNav==true && nestedFocus==stage && stageTab==grid && gridAtLeft==true", EndsCount: true, Intent: page.Command{Name: "nested_left"}},
-			{Name: "k", Mode: "normal", When: "nestedNav==true && nestedFocus==stage && stageTab==live", EndsCount: true, Intent: page.Command{Name: "nested_up"}},
-			{Name: "up", Mode: "normal", When: "nestedNav==true && nestedFocus==stage && stageTab==live", EndsCount: true, Intent: page.Command{Name: "nested_up"}},
-			{Name: "k", Mode: "normal", When: "nestedNav==true && nestedFocus==stage && stageTab==overview && overviewAtTop==true", EndsCount: true, Intent: page.Command{Name: "nested_up"}},
-			{Name: "up", Mode: "normal", When: "nestedNav==true && nestedFocus==stage && stageTab==overview && overviewAtTop==true", EndsCount: true, Intent: page.Command{Name: "nested_up"}},
-			{Name: "k", Mode: "normal", When: "nestedNav==true && nestedFocus==stage && stageTab==artifacts && artifactsAtTop==true", EndsCount: true, Intent: page.Command{Name: "nested_up"}},
-			{Name: "up", Mode: "normal", When: "nestedNav==true && nestedFocus==stage && stageTab==artifacts && artifactsAtTop==true", EndsCount: true, Intent: page.Command{Name: "nested_up"}},
-			{Name: "k", Mode: "normal", When: "nestedNav==true && nestedFocus==stage && stageTab==grid && gridAtTop==true", EndsCount: true, Intent: page.Command{Name: "nested_up"}},
-			{Name: "up", Mode: "normal", When: "nestedNav==true && nestedFocus==stage && stageTab==grid && gridAtTop==true", EndsCount: true, Intent: page.Command{Name: "nested_up"}},
-			{Name: "enter", Mode: "normal", When: "nestedNav==true && nestedFocus==stage && stageTab==live && emptySlot!=true", EndsCount: true, Intent: page.Command{Name: "stage_attach"}},
-		},
+		}),
 	}
 }
 
@@ -153,7 +120,7 @@ func (p *Page) Keep(s page.Snapshot) any {
 		Task: p.task, Pane: p.back, At: p.pane, Sidebar: p.sidebar, Zoomed: p.zoomed,
 		Stages: p.pinnedStages, Order: p.paneOrder, NoiseFree: p.noiseFree, NoiseAt: p.noiseFreeScroll,
 		Dock: p.sideDockOverride, DockScope: p.sideDockScope, DockFocus: p.sideDockFocus, DockAt: p.sideDockIdx,
-		StageTab: p.stageTab, NavKey: p.navKey,
+		StageTab: p.shell.Tab(), NavKey: p.shell.NavKey(),
 		Artifact: list.Kept{At: p.artifact, Top: sf.Cursor.ViewTop},
 	}
 	if panes := p.workspacePanes(s); len(panes) > 0 && !p.onEmptySlot(len(panes), p.effectiveLayout(s)) {
@@ -163,8 +130,8 @@ func (p *Page) Keep(s page.Snapshot) any {
 			k.Artifact.ID = arts[clamp(p.artifact, len(arts))].Ref().String()
 		}
 	}
-	if nestedNavEnabled(s) && p.navPaneID != "" {
-		k.Pane = p.navPaneID
+	if nestedNavEnabled(s) && p.shell.PaneID() != "" {
+		k.Pane = p.shell.PaneID()
 	}
 	return k
 }
@@ -180,7 +147,9 @@ func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 	maps.Copy(p.noiseFree, k.NoiseFree)
 	maps.Copy(p.noiseFreeScroll, k.NoiseAt)
 	p.sideDockOverride, p.sideDockScope, p.sideDockFocus, p.sideDockIdx = max(-1, min(k.Dock, 1)), k.DockScope, k.DockFocus, max(0, k.DockAt)
-	p.stageTab, p.navKey, p.navPaneID = normalizeStageTab(k.StageTab), k.NavKey, k.Pane
+	p.shell.SetTab(k.StageTab)
+	p.shell.SetNavKey(k.NavKey)
+	p.shell.SetPaneID(k.Pane)
 	p.artifact = max(0, k.Artifact.At)
 	p.back, p.stay = k.Pane, k.Pane
 	p.goBack(s)
@@ -324,6 +293,10 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	if nestedNavEnabled(s) {
 		return p.nestedFacts(s)
 	}
+	return p.classicFacts(s)
+}
+
+func (p *Page) classicFacts(s page.Snapshot) page.Facts {
 	panes := p.workspacePanes(s)
 	n := len(panes)
 	layout := p.effectiveLayout(s)
@@ -437,6 +410,10 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	if nestedNavEnabled(s) {
 		return p.nestedDo(in, s)
 	}
+	return p.classicDo(in, s)
+}
+
+func (p *Page) classicDo(in page.Intent, s page.Snapshot) []page.Effect {
 	switch in := in.(type) {
 	case page.Command:
 		return p.command(in, s)
@@ -508,32 +485,26 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		p.sideDockScope = dockScopeAll
 		return []page.Effect{page.Status{Text: "Agents dock -> All active panes (alt+d switches · D hides)"}}
 	case "toggle_noise_free":
-		panes := p.workspacePanes(s)
-		if len(panes) == 0 || p.onEmptySlot(len(panes), p.effectiveLayout(s)) {
-			return nil
+		if panes := p.workspacePanes(s); len(panes) > 0 && !p.onEmptySlot(len(panes), p.effectiveLayout(s)) {
+			if p.toggleNoiseFree(panes[clamp(p.pane, len(panes))].Record.ID, s) {
+				return []page.Effect{page.Status{Text: "Noise-Free view on (enter attach · N terminal · J/K scroll · g , settings)"}}
+			}
+			return []page.Effect{page.Status{Text: "Live terminal view (N noise-free)"}}
 		}
-		cur := panes[clamp(p.pane, len(panes))]
-		if p.toggleNoiseFree(cur.Record.ID, s) {
-			return []page.Effect{page.Status{Text: "Noise-Free view on (enter attach · N terminal · J/K scroll · g , settings)"}}
-		}
-		return []page.Effect{page.Status{Text: "Live terminal view (N noise-free)"}}
 	case "noise_free_scroll_up", "noise_free_scroll_down":
-		panes := p.workspacePanes(s)
-		if len(panes) == 0 || p.onEmptySlot(len(panes), p.effectiveLayout(s)) {
-			return nil
+		if panes := p.workspacePanes(s); len(panes) > 0 && !p.onEmptySlot(len(panes), p.effectiveLayout(s)) {
+			cur := panes[clamp(p.pane, len(panes))]
+			if p.isNoiseFree(cur.Record.ID, s) {
+				step := max(defaultNoiseFreeScrollStep, c.N)
+				if c.N > 0 {
+					step = c.N
+				}
+				if c.Name == "noise_free_scroll_down" {
+					step = -step
+				}
+				p.scrollNoiseFree(cur.Record.ID, step, s)
+			}
 		}
-		cur := panes[clamp(p.pane, len(panes))]
-		if !p.isNoiseFree(cur.Record.ID, s) {
-			return nil
-		}
-		step := c.N
-		if step <= 0 {
-			step = defaultNoiseFreeScrollStep
-		}
-		if c.Name == "noise_free_scroll_down" {
-			step = -step
-		}
-		p.scrollNoiseFree(cur.Record.ID, step, s)
 	case "zoom":
 		p.zoomed = !p.zoomed
 	case "unzoom":
@@ -545,22 +516,15 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	case "pane_swap_next":
 		return p.swapPane(max(1, c.N), s)
 	case "stage_prev", "stage_next":
-		panes := p.workspacePanes(s)
-		if len(panes) == 0 {
-			return nil
-		}
-		cur := panes[clamp(p.pane, len(panes))]
-		if sl, ok := p.pipelineSlotFor(cur.Record.ID, s); ok {
-			delta := 1
-			if c.Name == "stage_prev" {
-				delta = -1
+		if panes := p.workspacePanes(s); len(panes) > 0 {
+			if sl, ok := p.pipelineSlotFor(panes[clamp(p.pane, len(panes))].Record.ID, s); ok {
+				next := sl.CycleStage(map[bool]int{true: -1, false: 1}[c.Name == "stage_prev"])
+				if p.pinnedStages == nil {
+					p.pinnedStages = map[string]string{}
+				}
+				p.pinnedStages[sl.RunID] = next.Primary().ID
+				return []page.Effect{page.Status{Text: "Pipeline stage " + next.StageLabel() + " · " + next.Primary().Title()}}
 			}
-			next := sl.CycleStage(delta)
-			if p.pinnedStages == nil {
-				p.pinnedStages = map[string]string{}
-			}
-			p.pinnedStages[sl.RunID] = next.Primary().ID
-			return []page.Effect{page.Status{Text: "Pipeline stage " + next.StageLabel() + " · " + next.Primary().Title()}}
 		}
 	}
 	return nil
@@ -568,8 +532,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 
 func (p *Page) window(step int) []page.Effect {
 	if step > 0 {
-		p.sidebar = true
-		p.sideDockFocus = false
+		p.sidebar, p.sideDockFocus = true, false
 		return []page.Effect{page.Status{Text: "Focus -> Pane Context & Artifacts"}}
 	}
 	if p.sidebar {
@@ -580,12 +543,9 @@ func (p *Page) window(step int) []page.Effect {
 }
 
 func (p *Page) windowVertical(step int, s page.Snapshot) []page.Effect {
-	if step > 0 {
-		if !p.sidebar && !p.sideDockFocus && p.sideDockVisible(s) && len(p.activeSideDockPanes(s)) > 0 {
-			p.sideDockFocus = true
-			return []page.Effect{page.Status{Text: "Focus -> Agents Dock"}}
-		}
-		return nil
+	if step > 0 && !p.sidebar && !p.sideDockFocus && p.sideDockVisible(s) && len(p.activeSideDockPanes(s)) > 0 {
+		p.sideDockFocus = true
+		return []page.Effect{page.Status{Text: "Focus -> Agents Dock"}}
 	}
 	if step < 0 && p.sideDockFocus {
 		p.sideDockFocus = false
@@ -597,77 +557,49 @@ func (p *Page) windowVertical(step int, s page.Snapshot) []page.Effect {
 func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 	switch in.Kind {
 	case "pane_slot", "noise_free":
-		panes := p.workspacePanes(s)
-		p.sidebar = false
-		p.sideDockFocus = false
-		if len(panes) > 0 {
+		p.sidebar, p.sideDockFocus = false, false
+		if panes := p.workspacePanes(s); len(panes) > 0 {
 			idx := in.Index
-			if in.ID != "" {
-				if found := slices.IndexFunc(panes, func(pane page.Pane) bool { return pane.Record.ID == in.ID }); found >= 0 {
-					idx = found
-				}
+			if found := slices.IndexFunc(panes, func(pane page.Pane) bool { return in.ID != "" && pane.Record.ID == in.ID }); found >= 0 {
+				idx = found
 			}
-			p.pane = clamp(idx, len(panes))
-			p.sideDockIdx = 0
+			p.pane, p.sideDockIdx = clamp(idx, len(panes)), 0
 		}
 	case "empty_slot":
-		panes := p.workspacePanes(s)
-		slots := p.slotCount(len(panes), p.effectiveLayout(s))
-		p.sidebar = false
-		p.sideDockFocus = false
-		if slots > 0 {
-			p.pane = clamp(in.Index, slots)
-		} else {
-			p.pane = 0
-		}
+		p.sidebar, p.sideDockFocus = false, false
+		slots := p.slotCount(len(p.workspacePanes(s)), p.effectiveLayout(s))
+		p.pane = map[bool]int{true: clamp(in.Index, slots)}[slots > 0]
 	case "region":
 		switch in.ID {
 		case "sidebar":
-			p.sidebar = true
-			p.sideDockFocus = false
+			p.sidebar, p.sideDockFocus = true, false
 		case "terminals":
-			p.sidebar = false
-			p.sideDockFocus = false
+			p.sidebar, p.sideDockFocus = false, false
 		case "side_dock":
 			if p.sideDockVisible(s) && len(p.activeSideDockPanes(s)) > 0 {
-				p.sidebar = false
-				p.sideDockFocus = true
+				p.sidebar, p.sideDockFocus = false, true
 			}
 		}
 	case "side_dock_pane":
-		kids := p.activeSideDockPanes(s)
-		if p.sideDockVisible(s) && len(kids) > 0 {
-			p.sidebar = false
-			p.sideDockFocus = true
+		if kids := p.activeSideDockPanes(s); p.sideDockVisible(s) && len(kids) > 0 {
+			p.sidebar, p.sideDockFocus = false, true
 			idx := in.Index
-			if in.ID != "" {
-				if found := slices.IndexFunc(kids, func(rec domain.Record) bool { return rec.ID == in.ID }); found >= 0 {
-					idx = found
-				}
+			if found := slices.IndexFunc(kids, func(rec domain.Record) bool { return in.ID != "" && rec.ID == in.ID }); found >= 0 {
+				idx = found
 			}
 			p.sideDockIdx = clamp(idx, len(kids))
 		}
 	case "artifact":
-		panes := p.workspacePanes(s)
-		p.sidebar = true
-		p.sideDockFocus = false
-		if len(panes) > 0 {
-			pane := panes[clamp(p.pane, len(panes))]
-			arts := p.paneArtifacts(pane, s)
-			if len(arts) > 0 {
+		p.sidebar, p.sideDockFocus = true, false
+		if panes := p.workspacePanes(s); len(panes) > 0 {
+			if arts := p.paneArtifacts(panes[clamp(p.pane, len(panes))], s); len(arts) > 0 {
 				p.artifact = clamp(in.Index, len(arts))
 				p.syncSidebar(s)
 			}
 		}
 	case "term":
-		if in.ID != "" {
-			panes := p.workspacePanesFor(p.task, s)
-			if idx := slices.IndexFunc(panes, func(pane page.Pane) bool { return pane.Record.ID == in.ID }); idx >= 0 {
-				p.sidebar = false
-				p.sideDockFocus = false
-				p.pane = idx
-				p.sideDockIdx = 0
-			}
+		if idx := slices.IndexFunc(p.workspacePanesFor(p.task, s), func(pane page.Pane) bool { return in.ID != "" && pane.Record.ID == in.ID }); idx >= 0 {
+			p.sidebar, p.sideDockFocus, p.pane, p.sideDockIdx = false, false, idx, 0
 		}
 	}
 	return nil
@@ -679,8 +611,7 @@ func (p *Page) wheel(in page.Wheel, s page.Snapshot) {
 	}
 	paneID := in.ID
 	if paneID == "" {
-		panes := p.workspacePanes(s)
-		if len(panes) > 0 && !p.onEmptySlot(len(panes), p.effectiveLayout(s)) {
+		if panes := p.workspacePanes(s); len(panes) > 0 && !p.onEmptySlot(len(panes), p.effectiveLayout(s)) {
 			paneID = panes[clamp(p.pane, len(panes))].Record.ID
 		}
 	}
@@ -691,13 +622,10 @@ func (p *Page) wheel(in page.Wheel, s page.Snapshot) {
 
 func (p *Page) show(rec domain.Record, s page.Snapshot) {
 	if rec.Kind == "task" {
-		p.task, p.pane = rec.ID, 0
-		p.sideDockFocus = false
-		p.sideDockIdx = 0
+		p.task, p.pane, p.sideDockFocus, p.sideDockIdx = rec.ID, 0, false, 0
 		return
 	}
-	p.sidebar = false
-	p.sideDockFocus = false
+	p.sidebar, p.sideDockFocus = false, false
 	if rec.Kind == "pane" {
 		p.stay = rec.ID
 		p.pinStage(rec.ID, s)
@@ -721,32 +649,20 @@ func (p *Page) settle(size page.Settle, s page.Snapshot) {
 	p.scrolloff = size.Scrolloff
 	p.settleNoiseFreeScroll(size.W, size.H, s)
 	p.goBack(s)
-	panes := p.workspacePanes(s)
-	layout := p.effectiveLayout(s)
-	slots := p.slotCount(len(panes), layout)
-	if slots > 0 && p.pane >= slots {
+	panes, layout := p.workspacePanes(s), p.effectiveLayout(s)
+	if slots := p.slotCount(len(panes), layout); slots > 0 && p.pane >= slots {
 		p.pane = slots - 1
 	}
-	if len(panes) == 0 || p.onEmptySlot(len(panes), layout) || !p.sideDockVisible(s) {
-		p.sideDockFocus = false
-		p.sideDockIdx = 0
-	} else {
-		kids := p.sideDockPanes(panes[clamp(p.pane, len(panes))].Record.ID, s)
-		if len(kids) == 0 {
-			p.sideDockFocus = false
-			p.sideDockIdx = 0
-		} else if p.sideDockIdx >= len(kids) {
-			p.sideDockIdx = len(kids) - 1
-		}
+	kids := p.activeSideDockPanes(s)
+	if len(kids) == 0 || !p.sideDockVisible(s) {
+		p.sideDockFocus, p.sideDockIdx = false, 0
+	} else if p.sideDockIdx >= len(kids) {
+		p.sideDockIdx = len(kids) - 1
 	}
 	p.syncSidebar(s)
 }
 
 func (p *Page) syncSidebar(s page.Snapshot) {
-	if nestedNavEnabled(s) {
-		p.syncNestedSidebar(s)
-		return
-	}
 	_, side, ok := p.split(p.lastW, p.lastH)
 	if !ok || side == 0 {
 		return

@@ -373,7 +373,7 @@ func (p *Page) readSidebar(s page.Snapshot) declarative.Reading {
 		Lines: lines,
 		Values: func() []value.Field {
 			out := []value.Field{
-				flagField("sidebarFocused", p.isSidebarFocused(s)),
+				flagField("sidebarFocused", p.sidebar),
 				flagField("hasTask", pane.Task != ""),
 				textField("artHeading", fmt.Sprintf("CAPTURED ARTIFACTS (%d)", len(arts))),
 			}
@@ -490,8 +490,11 @@ func (p *Page) tiled(n int, s page.Snapshot) (layout string, active, start, end 
 
 // InSight are the panes that have a place on the screen.
 func (p *Page) InSight(s page.Snapshot) []domain.Record {
-	if nestedNavEnabled(s) {
-		return p.nestedInSight(s)
+	if nestedNavEnabled(s) && p.shell.Tab() != "grid" {
+		if _, _, sel, ok := p.resolveNested(p.nestedList(s, render.DefaultPalette()), p.workspacePanes(s)); ok {
+			return []domain.Record{sel.Record}
+		}
+		return nil
 	}
 	panes := p.workspacePanes(s)
 	if len(panes) == 0 {

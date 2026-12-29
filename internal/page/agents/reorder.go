@@ -14,50 +14,29 @@ const (
 	paneOrderStep      = 10
 )
 
-// SwapPrev swaps the focused pane with the previous pane in linear reading order.
 func SwapPrev() page.Command { return page.Command{Name: "pane_swap_prev"} }
-
-// SwapNext swaps the focused pane with the next pane in linear reading order.
 func SwapNext() page.Command { return page.Command{Name: "pane_swap_next"} }
 
-func paneReorderEnabled(s page.Snapshot) bool {
-	if s == nil {
-		return true
-	}
-	return s.Flag(settingPaneReorder, true)
-}
+func paneReorderEnabled(s page.Snapshot) bool { return s == nil || s.Flag(settingPaneReorder, true) }
 
 func storedPaneOrder(rec domain.Record) int {
-	if ord := rec.IntProp("order"); ord > 0 {
-		return ord
-	}
-	if ord := rec.IntProp("paneOrder"); ord > 0 {
-		return ord
-	}
-	return 0
+	return cmp.Or(max(0, rec.IntProp("order")), max(0, rec.IntProp("paneOrder")))
 }
 
 func (p *Page) paneOrderValue(pane page.Pane) int {
-	if p.paneOrder != nil {
-		if ord, ok := p.paneOrder[pane.Record.ID]; ok && ord > 0 {
-			return ord
-		}
+	if ord := p.paneOrder[pane.Record.ID]; ord > 0 {
+		return ord
 	}
 	return storedPaneOrder(pane.Record)
 }
 
-// sortWorkspacePanes applies a stable ascending sort when any pane carries a positive
-// explicit order (from session state or its record's order/paneOrder property).
-// Panes without an explicit order keep their original relative order after ordered panes.
 func (p *Page) sortWorkspacePanes(panes []page.Pane, s page.Snapshot) []page.Pane {
 	if len(panes) <= 1 || !paneReorderEnabled(s) {
 		return panes
 	}
-	hasOrder := false
-	orders := make([]int, len(panes))
+	orders, hasOrder := make([]int, len(panes)), false
 	for i, pane := range panes {
-		if ord := p.paneOrderValue(pane); ord > 0 {
-			orders[i] = ord
+		if orders[i] = p.paneOrderValue(pane); orders[i] > 0 {
 			hasOrder = true
 		}
 	}
@@ -80,9 +59,8 @@ func (p *Page) sortWorkspacePanes(panes []page.Pane, s page.Snapshot) []page.Pan
 			return -1
 		case b.order > 0:
 			return 1
-		default:
-			return 0
 		}
+		return 0
 	})
 	out := make([]page.Pane, len(items))
 	for i, it := range items {
@@ -91,19 +69,8 @@ func (p *Page) sortWorkspacePanes(panes []page.Pane, s page.Snapshot) []page.Pan
 	return out
 }
 
-func paneLabel(pane page.Pane) string {
-	if t := title(pane); t != "" {
-		return t
-	}
-	if pane.Record.ID != "" {
-		return pane.Record.ID
-	}
-	return "pane"
-}
+func paneLabel(pane page.Pane) string { return cmp.Or(title(pane), pane.Record.ID, "pane") }
 
-// swapPane moves the focused pane by delta slots in linear reading order (across grid rows,
-// grid pages, and all layouts), moves focus with it, updates immediate session ordering,
-// and emits page.Patch effects to persist sequential order values (10, 20, 30, ...).
 func (p *Page) swapPane(delta int, s page.Snapshot) []page.Effect {
 	if delta == 0 || !paneReorderEnabled(s) {
 		return nil
@@ -126,18 +93,11 @@ func (p *Page) swapPane(delta int, s page.Snapshot) []page.Effect {
 	if target == idx {
 		return nil
 	}
-
-	reordered := make([]page.Pane, len(panes))
-	copy(reordered, panes)
-	stepDir := 1
-	if target < idx {
-		stepDir = -1
-	}
+	reordered := slices.Clone(panes)
+	stepDir := map[bool]int{true: -1, false: 1}[target < idx]
 	for cur := idx; cur != target; cur += stepDir {
-		next := cur + stepDir
-		reordered[cur], reordered[next] = reordered[next], reordered[cur]
+		reordered[cur], reordered[cur+stepDir] = reordered[cur+stepDir], reordered[cur]
 	}
-
 	if p.paneOrder == nil {
 		p.paneOrder = map[string]int{}
 	}
@@ -146,27 +106,15 @@ func (p *Page) swapPane(delta int, s page.Snapshot) []page.Effect {
 		ord := (i + 1) * paneOrderStep
 		p.paneOrder[pane.Record.ID] = ord
 		ref := pane.Record.Ref()
-		if ref.Kind == "" {
-			ref.Kind = "pane"
-		}
+		ref.Kind = cmp.Or(ref.Kind, "pane")
 		if ref.ID != "" && pane.Record.IntProp("order") != ord {
-			effects = append(effects, page.Patch{
-				Ref:   ref,
-				Props: map[string]any{"order": ord},
-			})
+			effects = append(effects, page.Patch{Ref: ref, Props: map[string]any{"order": ord}})
 		}
 	}
-
-	p.pane = target
-	p.sideDockIdx = 0
-
-	moved := reordered[target]
-	keysHint := "< / > · alt+h/l"
+	p.pane, p.sideDockIdx = target, 0
+	moved, keysHint := reordered[target], "< / > · alt+h/l"
 	if _, isPipe := p.pipelineSlotFor(moved.Record.ID, s); isPipe {
 		keysHint = "alt+h/alt+l"
 	}
-	effects = append(effects, page.Status{
-		Text: fmt.Sprintf("Moved %s to slot %d/%d (%s)", paneLabel(moved), target+1, len(reordered), keysHint),
-	})
-	return effects
+	return append(effects, page.Status{Text: fmt.Sprintf("Moved %s to slot %d/%d (%s)", paneLabel(moved), target+1, len(reordered), keysHint)})
 }

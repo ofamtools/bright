@@ -1,4 +1,4 @@
-// Package panenav provides the shared nested left-rail pane list and tabbed Focus stage
+// Package panenav provides the shared nested left-rail pane list and declarative Focus stage
 // chrome used by both the Agents and By Pane pages.
 package panenav
 
@@ -38,20 +38,14 @@ const (
 
 // Item is one selectable row in the nested left rail: either a pane or an EVERYWHERE page jump.
 type Item struct {
-	Key      string
-	Section  Section
-	PaneID   string
-	PageID   string
-	PageKey  string
-	Record   domain.Record
-	Title    string
-	Project  string
-	Color    vt.Color
-	Assigned bool
-	State    State
-	Open     bool
-	Need     string
-	At       time.Time
+	Key, PaneID, PageID, PageKey string
+	Record                       domain.Record
+	Title, Project, Need         string
+	Color                        vt.Color
+	Assigned, Open               bool
+	State                        State
+	Section                      Section
+	At                           time.Time
 }
 
 // IsPage reports whether this row jumps to another Bright page.
@@ -59,12 +53,10 @@ func (it Item) IsPage() bool { return it.PageID != "" }
 
 // Options configures which panes and sections are included in the nested rail.
 type Options struct {
-	TaskFilter    string
-	IncludeClosed bool
-	IncludePages  bool
-	StablePanes   bool
-	ClosedLimit   int
-	CurrentPageID string
+	TaskFilter, CurrentPageID   string
+	IncludeClosed, IncludePages bool
+	StablePanes                 bool
+	ClosedLimit                 int
 }
 
 // List is the built snapshot of nested rail rows and section totals.
@@ -124,16 +116,7 @@ func SectionName(sec Section, stablePanes bool) string {
 
 // StateLabel returns the human-readable status label for a pane state.
 func StateLabel(st State) string {
-	switch st {
-	case StateNeedsYou:
-		return "NEEDS YOU"
-	case StateWorking:
-		return "LIVE"
-	case StateIdle:
-		return "IDLE"
-	default:
-		return "CLOSED"
-	}
+	return [...]string{"NEEDS YOU", "LIVE", "IDLE", "CLOSED"}[max(0, min(int(st), 3))]
 }
 
 // StateMark returns the status glyph and palette color for a pane state.
@@ -145,9 +128,54 @@ func StateMark(st State, pal render.Palette) (string, vt.Color) {
 		return "●", pal.Emerald
 	case StateIdle:
 		return "○", pal.Slate
-	default:
-		return "·", pal.Zinc
 	}
+	return "·", pal.Zinc
+}
+
+// StateTone returns the status glyph and declarative tone token for a pane state.
+func StateTone(st State) (string, string) {
+	switch st {
+	case StateNeedsYou:
+		return "?", "orange"
+	case StateWorking:
+		return "●", "emerald"
+	case StateIdle:
+		return "○", "slate"
+	}
+	return "·", "zinc"
+}
+
+// ColorTone maps a palette color back to its declarative tone token.
+func ColorTone(c vt.Color, pal render.Palette) string {
+	for _, p := range []struct {
+		col  vt.Color
+		name string
+	}{
+		{pal.Amber, "amber"}, {pal.Orange, "orange"}, {pal.NoProject, "orange"}, {pal.Gold, "gold"},
+		{pal.Emerald, "emerald"}, {pal.Jade, "jade"}, {pal.Teal, "teal"}, {pal.Lime, "lime"},
+		{pal.Cyan, "cyan"}, {pal.Sky, "sky"}, {pal.Rose, "rose"}, {pal.Crimson, "crimson"},
+		{pal.Magenta, "magenta"}, {pal.Orchid, "orchid"}, {pal.Pink, "pink"}, {pal.Blue, "blue"},
+		{pal.Indigo, "indigo"}, {pal.Violet, "violet"}, {pal.Accent, "violet"}, {pal.Plum, "plum"},
+		{pal.Slate, "slate"}, {pal.Zinc, "zinc"}, {pal.Muted, "muted"}, {pal.Border, "border"}, {pal.Text, "text"},
+	} {
+		if c == p.col {
+			return p.name
+		}
+	}
+	return "dim"
+}
+
+// RailWidth returns the responsive width of the nested left rail, or 0 for narrow screens.
+func RailWidth(totalW int) int {
+	switch {
+	case totalW >= 150:
+		return 34
+	case totalW >= 110:
+		return 30
+	case totalW >= 80:
+		return 26
+	}
+	return 0
 }
 
 // Build constructs the grouped nested rail rows from the current Snapshot.
@@ -156,21 +184,15 @@ func Build(s page.Snapshot, opts Options, pal render.Palette) List {
 	if s == nil {
 		return out
 	}
-	closedLimit := opts.ClosedLimit
-	if closedLimit <= 0 {
-		closedLimit = 12
-	}
-
+	closedLimit := cmp.Or(opts.ClosedLimit, 12)
 	asksByPane := map[string]int{}
 	for rec := range page.Asks(s) {
-		if !domain.NeedsAnswer(rec) {
-			continue
-		}
-		if pid := strings.TrimSpace(rec.StringProp("paneId")); pid != "" {
-			asksByPane[pid]++
+		if domain.NeedsAnswer(rec) {
+			if pid := strings.TrimSpace(rec.StringProp("paneId")); pid != "" {
+				asksByPane[pid]++
+			}
 		}
 	}
-
 	activeOnly := page.NewActivePanes(s)
 	_, scoped := page.ActiveScope(s)
 	searchText := strings.TrimSpace(s.Search())
@@ -184,21 +206,26 @@ func Build(s page.Snapshot, opts Options, pal render.Palette) List {
 		out.Filters = append(out.Filters, "[active]")
 	}
 	if opts.TaskFilter != "" {
-		title := cmp.Or(s.TaskTitle(opts.TaskFilter), opts.TaskFilter)
-		out.Filters = append(out.Filters, "[task:"+title+"]")
+		out.Filters = append(out.Filters, "[task:"+cmp.Or(s.TaskTitle(opts.TaskFilter), opts.TaskFilter)+"]")
 	}
 	if searchText != "" {
 		out.Filters = append(out.Filters, "[/"+searchText+"]")
 	}
 
-	var openItems []Item
+	isHidden := func(rec domain.Record) bool {
+		if rec.ID == "" || rec.BoolProp("archived") || rec.BoolProp("pendingArchive") {
+			return true
+		}
+		if st, ok := s.Record(rec.Ref()); ok && (st.BoolProp("archived") || st.BoolProp("pendingArchive")) {
+			return true
+		}
+		return scoped && !page.ScopeMatches(s, rec)
+	}
+	var openItems, closedItems []Item
 	seen := map[string]bool{}
 	for _, wp := range s.Workspace(opts.TaskFilter) {
 		rec := wp.Record
-		if rec.ID == "" || rec.BoolProp("archived") || rec.BoolProp("pendingArchive") {
-			continue
-		}
-		if scoped && !page.ScopeMatches(s, rec) {
+		if isHidden(rec) {
 			continue
 		}
 		seen[rec.ID] = true
@@ -206,108 +233,68 @@ func Build(s page.Snapshot, opts Options, pal render.Palette) List {
 		if !open && !opts.IncludeClosed {
 			continue
 		}
-		item := makePaneItem(s, rec, wp, asksByPane[rec.ID], pal)
-		if activeOnly.Only() && item.State != StateNeedsYou && !activeOnly.Shows(rec) {
-			continue
-		}
-		if searchText != "" && !matchesSearch(item, searchText) {
-			continue
-		}
-		if open {
-			openItems = append(openItems, item)
+		if it := makePaneItem(s, rec, wp, asksByPane[rec.ID], pal); open && (!activeOnly.Only() || it.State == StateNeedsYou || activeOnly.Shows(rec)) && (searchText == "" || matchesSearch(it, searchText)) {
+			openItems = append(openItems, it)
 		}
 	}
-
-	var closedItems []Item
 	if opts.IncludeClosed {
 		for rec := range s.Records("pane") {
-			if seen[rec.ID] || rec.BoolProp("archived") || rec.BoolProp("pendingArchive") {
+			if seen[rec.ID] || isHidden(rec) {
 				continue
 			}
-			if scoped && !page.ScopeMatches(s, rec) {
-				continue
+			it := makePaneItem(s, rec, page.Pane{Record: rec}, asksByPane[rec.ID], pal)
+			it.Open, it.State = false, StateClosed
+			if searchText == "" || matchesSearch(it, searchText) {
+				closedItems = append(closedItems, it)
 			}
-			item := makePaneItem(s, rec, page.Pane{Record: rec}, asksByPane[rec.ID], pal)
-			item.Open = false
-			item.State = StateClosed
-			if searchText != "" && !matchesSearch(item, searchText) {
-				continue
-			}
-			closedItems = append(closedItems, item)
 		}
-		slices.SortStableFunc(closedItems, func(a, b Item) int {
-			return b.At.Compare(a.At)
-		})
-		if len(closedItems) > closedLimit {
-			closedItems = closedItems[:closedLimit]
-		}
+		slices.SortStableFunc(closedItems, func(a, b Item) int { return b.At.Compare(a.At) })
+		closedItems = closedItems[:min(len(closedItems), closedLimit)]
 	}
-
 	out.OpenCount = len(openItems)
 
 	var needs, working, stable, idle []Item
+	add := func(dst *[]Item, it Item, sec Section, prefix string) {
+		it.Section, it.Key = sec, prefix+it.PaneID
+		*dst = append(*dst, it)
+	}
 	for _, it := range openItems {
 		switch it.State {
 		case StateNeedsYou:
-			cp := it
-			cp.Section = SecNeedsYou
-			cp.Key = "needs:" + it.PaneID
-			needs = append(needs, cp)
+			add(&needs, it, SecNeedsYou, "needs:")
 		case StateWorking:
-			cp := it
-			cp.Section = SecWorking
-			cp.Key = "working:" + it.PaneID
-			working = append(working, cp)
+			add(&working, it, SecWorking, "working:")
 		default:
-			cp := it
-			cp.Section = SecPanes
-			cp.Key = "panes:" + it.PaneID
-			idle = append(idle, cp)
+			add(&idle, it, SecPanes, "panes:")
 		}
 		if opts.StablePanes {
-			cp := it
-			cp.Section = SecPanes
-			cp.Key = "panes:" + it.PaneID
-			stable = append(stable, cp)
+			add(&stable, it, SecPanes, "panes:")
 		}
 	}
-
-	newestFirst := func(a, b Item) int { return b.At.Compare(a.At) }
-	oldestFirst := func(a, b Item) int {
-		if !a.Record.CreatedAt.IsZero() && !b.Record.CreatedAt.IsZero() {
-			if d := a.Record.CreatedAt.Compare(b.Record.CreatedAt); d != 0 {
-				return d
+	newest := func(a, b Item) int { return b.At.Compare(a.At) }
+	slices.SortStableFunc(needs, newest)
+	slices.SortStableFunc(working, newest)
+	if opts.StablePanes {
+		slices.SortStableFunc(stable, func(a, b Item) int {
+			if !a.Record.CreatedAt.IsZero() && !b.Record.CreatedAt.IsZero() {
+				if d := a.Record.CreatedAt.Compare(b.Record.CreatedAt); d != 0 {
+					return d
+				}
 			}
-		}
-		return cmp.Compare(a.PaneID, b.PaneID)
-	}
-	slices.SortStableFunc(needs, newestFirst)
-	slices.SortStableFunc(working, newestFirst)
-	if opts.StablePanes {
-		slices.SortStableFunc(stable, oldestFirst)
+			return cmp.Compare(a.PaneID, b.PaneID)
+		})
 	} else {
-		slices.SortStableFunc(idle, newestFirst)
+		slices.SortStableFunc(idle, newest)
 	}
-
-	out.Items = append(out.Items, needs...)
-	out.Items = append(out.Items, working...)
+	panesSec := idle
 	if opts.StablePanes {
-		out.Items = append(out.Items, stable...)
-		out.SectionCounts[SecPanes] = len(stable)
-	} else {
-		out.Items = append(out.Items, idle...)
-		out.SectionCounts[SecPanes] = len(idle)
+		panesSec = stable
 	}
-	out.SectionCounts[SecNeedsYou] = len(needs)
-	out.SectionCounts[SecWorking] = len(working)
-
 	for i := range closedItems {
-		closedItems[i].Section = SecClosed
-		closedItems[i].Key = "closed:" + closedItems[i].PaneID
+		closedItems[i].Section, closedItems[i].Key = SecClosed, "closed:"+closedItems[i].PaneID
 	}
-	out.Items = append(out.Items, closedItems...)
-	out.SectionCounts[SecClosed] = len(closedItems)
-
+	out.Items = slices.Concat(needs, working, panesSec, closedItems)
+	out.SectionCounts[SecNeedsYou], out.SectionCounts[SecWorking], out.SectionCounts[SecPanes], out.SectionCounts[SecClosed] = len(needs), len(working), len(panesSec), len(closedItems)
 	if opts.IncludePages {
 		pages := buildPageItems(s, opts.CurrentPageID, pal)
 		out.Items = append(out.Items, pages...)
@@ -324,8 +311,7 @@ func makePaneItem(s page.Snapshot, rec domain.Record, wp page.Pane, askCount int
 	}
 	open := rec.StringProp("runStatus") != "exited"
 	waiting := max(wp.Waiting.Count, rec.IntProp("waitingMessages"))
-	st := StateIdle
-	need := ""
+	st, need := StateIdle, ""
 	switch {
 	case !open:
 		st = StateClosed
@@ -346,21 +332,9 @@ func makePaneItem(s page.Snapshot, rec domain.Record, wp page.Pane, askCount int
 	if at.IsZero() {
 		at = rec.CreatedAt
 	}
-	title := strings.TrimSpace(rec.Title())
-	if title == "" {
-		title = cmp.Or(strings.TrimSpace(rec.StringProp("harness")), rec.ID)
-	}
 	return Item{
-		PaneID:   rec.ID,
-		Record:   rec,
-		Title:    title,
-		Project:  mark.Title,
-		Color:    col,
-		Assigned: mark.Assigned,
-		State:    st,
-		Open:     open,
-		Need:     need,
-		At:       at,
+		PaneID: rec.ID, Record: rec, Title: cmp.Or(strings.TrimSpace(rec.Title()), strings.TrimSpace(rec.StringProp("harness")), rec.ID),
+		Project: mark.Title, Color: col, Assigned: mark.Assigned, State: st, Open: open, Need: need, At: at,
 	}
 }
 
@@ -373,9 +347,6 @@ func matchesSearch(it Item, q string) bool {
 }
 
 func buildPageItems(s page.Snapshot, currentPageID string, pal render.Palette) []Item {
-	type targetMeta struct {
-		id, label, key string
-	}
 	byLabel := map[string]string{}
 	if dir, ok := s.(page.PageDirectory); ok {
 		for _, pt := range dir.PageTargets() {
@@ -384,55 +355,20 @@ func buildPageItems(s page.Snapshot, currentPageID string, pal render.Palette) [
 			}
 		}
 	}
+	fallback := map[string]string{
+		"focus": "focus", "by pane": "by_pane", "agents": "agents", "tasks": "tasks", "today": "today",
+		"feed": "feed", "decisions": "questions", "data": "data", "work": "coordination",
+		"pipelines": "pipelines", "checklists": "checklists", "config": "config",
+	}
 	var out []Item
 	seen := map[string]bool{}
 	for key, title := range s.Pages() {
-		id := byLabel[strings.ToLower(title)]
-		if id == "" {
-			id = inferBuiltinPageID(title)
-		}
+		id := cmp.Or(byLabel[strings.ToLower(title)], fallback[strings.ToLower(strings.TrimSpace(title))])
 		if id == "" || id == currentPageID || seen[id] {
 			continue
 		}
 		seen[id] = true
-		out = append(out, Item{
-			Key:     "page:" + id,
-			Section: SecPages,
-			PageID:  id,
-			PageKey: key,
-			Title:   title,
-			Color:   pal.Muted,
-		})
+		out = append(out, Item{Key: "page:" + id, Section: SecPages, PageID: id, PageKey: key, Title: title, Color: pal.Muted})
 	}
 	return out
-}
-
-func inferBuiltinPageID(title string) string {
-	switch strings.ToLower(strings.TrimSpace(title)) {
-	case "focus":
-		return "focus"
-	case "by pane":
-		return "bypane"
-	case "agents":
-		return "agents"
-	case "tasks":
-		return "tasks"
-	case "today":
-		return "today"
-	case "feed":
-		return "feed"
-	case "decisions":
-		return "questions"
-	case "data":
-		return "data"
-	case "work":
-		return "coordination"
-	case "pipelines":
-		return "pipelines"
-	case "checklists":
-		return "checklists"
-	case "config":
-		return "config"
-	}
-	return ""
 }

@@ -8,13 +8,7 @@ import (
 	"bright/internal/page/talk"
 )
 
-const (
-	noTopic   = "+none" // the row of the exchanges without a topic
-	moreTasks = "+tasks"
-	moreLanes = "+lanes"
-
-	leastRead = 5 // lines that a long list leaves for reading
-)
+const noTopic, moreTasks, moreLanes, leastRead = "+none", "+tasks", "+lanes", 5
 
 // caps is how many rows each list shows at most.
 type caps struct{ tasks, lanes, topics, facts int }
@@ -82,11 +76,9 @@ func (p *Page) listed(ids []string, more string, most int, focus, must string) (
 func (p *Page) taskRows(most caps) ([]string, int) {
 	return p.listed(workIDs(p.det.onTasks()), moreTasks, most.tasks, p.row, "")
 }
-
 func (p *Page) laneRows(most caps) ([]string, int) {
 	return p.listed(workIDs(p.det.inLanes()), moreLanes, most.lanes, p.row, "")
 }
-
 func (p *Page) topicRows(most caps) ([]string, int) {
 	return p.listed(p.topicIDs(), chipMore, most.topics, p.chip, p.topic)
 }
@@ -331,10 +323,7 @@ func (p *Page) foldHint() string {
 }
 
 func (p *Page) focusedRow() string {
-	if p.stop == stopWork {
-		return p.row
-	}
-	return p.chip
+	return map[bool]string{true: p.row, false: p.chip}[p.stop == stopWork]
 }
 
 // showAll opens a list to all of its rows, on the first one that was not there, or closes it.

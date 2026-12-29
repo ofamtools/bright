@@ -10,12 +10,7 @@ import (
 	"github.com/mattn/go-runewidth"
 )
 
-const (
-	chipAll    = "+all"
-	chipMore   = "+more"
-	chipTitleW = 26
-	topicLabel = "TOPICS"
-)
+const chipAll, chipMore, chipTitleW, topicLabel = "+all", "+more", 26, "TOPICS"
 
 // topicChip is one badge in the row of topics.
 type topicChip struct {
