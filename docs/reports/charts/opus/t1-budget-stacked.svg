@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 556" width="900" height="556" role="img" aria-label="Opus 5.6 · LOC Budget by Layer (268,564 → 60,692 Bright)">
+<defs><style>
+text { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+</style></defs>
+<rect x="0" y="0" width="900" height="556" rx="12" fill="#0f172a" stroke="#1e293b" stroke-width="1.5"/>
+<text x="24" y="34" fill="#f1f5f9" font-size="16" font-weight="700">Opus 5.6 · LOC Budget by Layer (268,564 → 60,692 Bright)</text>
+<text x="24" y="54" fill="#94a3b8" font-size="12">Now = Stays in Bright (60.7k) + To library (147.9k) + Shared engine (51.0k) + Data (9.0k)</text>
+<rect x="24" y="67" width="11" height="11" rx="3" fill="#38bdf8"/>
+<text x="40" y="76" fill="#94a3b8" font-size="11.5" font-weight="500">Stays in Bright (60.7k)</text>
+<rect x="199" y="67" width="11" height="11" rx="3" fill="#a78bfa"/>
+<text x="215" y="76" fill="#94a3b8" font-size="11.5" font-weight="500">To a Library (147.9k)</text>
+<rect x="361" y="67" width="11" height="11" rx="3" fill="#34d399"/>
+<text x="377" y="76" fill="#94a3b8" font-size="11.5" font-weight="500">Shared Engine (51.0k)</text>
+<rect x="523" y="67" width="11" height="11" rx="3" fill="#fbbf24"/>
+<text x="539" y="76" fill="#94a3b8" font-size="11.5" font-weight="500">Go → Data (9.0k)</text>
+<line x1="251.0" y1="86" x2="251.0" y2="512" stroke="#1e293b" stroke-width="1"/>
+<text x="251.0" y="530" fill="#64748b" font-size="11" text-anchor="middle" class="mono">0</text>
+<line x1="364.0" y1="86" x2="364.0" y2="512" stroke="#1e293b" stroke-width="1"/>
+<text x="364.0" y="530" fill="#64748b" font-size="11" text-anchor="middle" class="mono">16.0k</text>
+<line x1="477.0" y1="86" x2="477.0" y2="512" stroke="#1e293b" stroke-width="1"/>
+<text x="477.0" y="530" fill="#64748b" font-size="11" text-anchor="middle" class="mono">32.0k</text>
+<line x1="590.0" y1="86" x2="590.0" y2="512" stroke="#1e293b" stroke-width="1"/>
+<text x="590.0" y="530" fill="#64748b" font-size="11" text-anchor="middle" class="mono">48.0k</text>
+<line x1="703.0" y1="86" x2="703.0" y2="512" stroke="#1e293b" stroke-width="1"/>
+<text x="703.0" y="530" fill="#64748b" font-size="11" text-anchor="middle" class="mono">64.0k</text>
+<line x1="816.0" y1="86" x2="816.0" y2="512" stroke="#1e293b" stroke-width="1"/>
+<text x="816.0" y="530" fill="#64748b" font-size="11" text-anchor="middle" class="mono">80.0k</text>
+<text x="241" y="106.0" fill="#f1f5f9" font-size="12" text-anchor="end">Pages and view</text>
+<rect x="251.0" y="94" width="134.3" height="20" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<rect x="385.3" y="94" width="146.0" height="20" rx="2" fill="#a78bfa" fill-opacity="0.92"/>
+<rect x="531.3" y="94" width="277.4" height="20" rx="2" fill="#34d399" fill-opacity="0.92"/>
+<text x="815.7" y="106.0" fill="#94a3b8" font-size="11.5" class="mono">78,966</text>
+<text x="241" y="136.0" fill="#f1f5f9" font-size="12" text-anchor="end">proto (prototype gallery)</text>
+<rect x="251.0" y="124" width="235.6" height="20" rx="2" fill="#a78bfa" fill-opacity="0.92"/>
+<text x="493.6" y="136.0" fill="#94a3b8" font-size="11.5" class="mono">33,357</text>
+<text x="241" y="166.0" fill="#f1f5f9" font-size="12" text-anchor="end">app</text>
+<rect x="251.0" y="154" width="70.6" height="20" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<rect x="321.6" y="154" width="115.0" height="20" rx="2" fill="#a78bfa" fill-opacity="0.92"/>
+<rect x="436.6" y="154" width="39.9" height="20" rx="2" fill="#34d399" fill-opacity="0.92"/>
+<text x="483.5" y="166.0" fill="#94a3b8" font-size="11.5" class="mono">31,935</text>
+<text x="241" y="196.0" fill="#f1f5f9" font-size="12" text-anchor="end">dispatch</text>
+<rect x="251.0" y="184" width="66.4" height="20" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<rect x="317.4" y="184" width="80.9" height="20" rx="2" fill="#a78bfa" fill-opacity="0.92"/>
+<rect x="398.3" y="184" width="22.6" height="20" rx="2" fill="#34d399" fill-opacity="0.92"/>
+<text x="427.9" y="196.0" fill="#94a3b8" font-size="11.5" class="mono">24,050</text>
+<text x="241" y="226.0" fill="#f1f5f9" font-size="12" text-anchor="end">domain</text>
+<rect x="251.0" y="214" width="38.8" height="20" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<rect x="289.8" y="214" width="86.9" height="20" rx="2" fill="#a78bfa" fill-opacity="0.92"/>
+<rect x="376.8" y="214" width="2.6" height="20" rx="2" fill="#34d399" fill-opacity="0.92"/>
+<text x="386.4" y="226.0" fill="#94a3b8" font-size="11.5" class="mono">18,175</text>
+<text x="241" y="256.0" fill="#f1f5f9" font-size="12" text-anchor="end">store</text>
+<rect x="251.0" y="244" width="19.1" height="20" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<rect x="270.1" y="244" width="48.0" height="20" rx="2" fill="#a78bfa" fill-opacity="0.92"/>
+<rect x="318.1" y="244" width="1.5" height="20" rx="2" fill="#34d399" fill-opacity="0.92"/>
+<rect x="318.2" y="244" width="33.0" height="20" rx="2" fill="#fbbf24" fill-opacity="0.92"/>
+<text x="358.2" y="256.0" fill="#94a3b8" font-size="11.5" class="mono">14,191</text>
+<text x="241" y="286.0" fill="#f1f5f9" font-size="12" text-anchor="end">Pipeline, queue, scheduler</text>
+<rect x="251.0" y="274" width="31.8" height="20" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<rect x="282.8" y="274" width="49.9" height="20" rx="2" fill="#a78bfa" fill-opacity="0.92"/>
+<rect x="332.7" y="274" width="7.5" height="20" rx="2" fill="#34d399" fill-opacity="0.92"/>
+<text x="347.2" y="286.0" fill="#94a3b8" font-size="11.5" class="mono">12,635</text>
+<text x="241" y="316.0" fill="#f1f5f9" font-size="12" text-anchor="end">Daemon, setup, cmd, misc</text>
+<rect x="251.0" y="304" width="40.6" height="20" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<rect x="291.6" y="304" width="27.1" height="20" rx="2" fill="#a78bfa" fill-opacity="0.92"/>
+<rect x="318.7" y="304" width="2.7" height="20" rx="2" fill="#34d399" fill-opacity="0.92"/>
+<rect x="321.4" y="304" width="4.2" height="20" rx="2" fill="#fbbf24" fill-opacity="0.92"/>
+<text x="332.6" y="316.0" fill="#94a3b8" font-size="11.5" class="mono">10,565</text>
+<text x="241" y="346.0" fill="#f1f5f9" font-size="12" text-anchor="end">Terminal: vt, render, mux, keym…</text>
+<rect x="251.0" y="334" width="3.0" height="20" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<rect x="254.0" y="334" width="67.5" height="20" rx="2" fill="#a78bfa" fill-opacity="0.92"/>
+<rect x="321.5" y="334" width="1.5" height="20" rx="2" fill="#34d399" fill-opacity="0.92"/>
+<text x="328.9" y="346.0" fill="#94a3b8" font-size="11.5" class="mono">10,035</text>
+<text x="241" y="376.0" fill="#f1f5f9" font-size="12" text-anchor="end">Git and GitHub</text>
+<rect x="251.0" y="364" width="9.6" height="20" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<rect x="260.6" y="364" width="54.2" height="20" rx="2" fill="#a78bfa" fill-opacity="0.92"/>
+<rect x="314.8" y="364" width="3.7" height="20" rx="2" fill="#34d399" fill-opacity="0.92"/>
+<text x="325.6" y="376.0" fill="#94a3b8" font-size="11.5" class="mono">9,565</text>
+<text x="241" y="406.0" fill="#f1f5f9" font-size="12" text-anchor="end">mdweb, web</text>
+<rect x="251.0" y="394" width="3.5" height="20" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<rect x="254.5" y="394" width="58.6" height="20" rx="2" fill="#a78bfa" fill-opacity="0.92"/>
+<rect x="313.1" y="394" width="1.5" height="20" rx="2" fill="#34d399" fill-opacity="0.92"/>
+<text x="321.1" y="406.0" fill="#94a3b8" font-size="11.5" class="mono">8,932</text>
+<text x="241" y="436.0" fill="#f1f5f9" font-size="12" text-anchor="end">Agent signals and transcripts</text>
+<rect x="251.0" y="424" width="8.8" height="20" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<rect x="259.8" y="424" width="40.8" height="20" rx="2" fill="#a78bfa" fill-opacity="0.92"/>
+<rect x="300.6" y="424" width="1.5" height="20" rx="2" fill="#34d399" fill-opacity="0.92"/>
+<text x="308.1" y="436.0" fill="#94a3b8" font-size="11.5" class="mono">7,096</text>
+<text x="241" y="466.0" fill="#f1f5f9" font-size="12" text-anchor="end">Catalog, CLI, MCP</text>
+<rect x="251.0" y="454" width="2.1" height="20" rx="2" fill="#38bdf8" fill-opacity="0.92"/>
+<rect x="253.1" y="454" width="12.2" height="20" rx="2" fill="#a78bfa" fill-opacity="0.92"/>
+<rect x="265.4" y="454" width="1.6" height="20" rx="2" fill="#34d399" fill-opacity="0.92"/>
+<rect x="266.9" y="454" width="26.4" height="20" rx="2" fill="#fbbf24" fill-opacity="0.92"/>
+<text x="300.3" y="466.0" fill="#94a3b8" font-size="11.5" class="mono">5,994</text>
+<text x="241" y="496.0" fill="#f1f5f9" font-size="12" text-anchor="end">System monitor</text>
+<rect x="251.0" y="484" width="21.7" height="20" rx="2" fill="#a78bfa" fill-opacity="0.92"/>
+<text x="279.7" y="496.0" fill="#94a3b8" font-size="11.5" class="mono">3,068</text>
+</svg>

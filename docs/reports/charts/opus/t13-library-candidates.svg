@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 416" width="900" height="416" role="img" aria-label="Opus 5.6 · Candidate Reusable Libraries (Total: 147,883 LOC From Bright)">
+<defs><style>
+text { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+</style></defs>
+<rect x="0" y="0" width="900" height="416" rx="12" fill="#0f172a" stroke="#1e293b" stroke-width="1.5"/>
+<text x="24" y="34" fill="#f1f5f9" font-size="16" font-weight="700">Opus 5.6 · Candidate Reusable Libraries (Total: 147,883 LOC From Bright)</text>
+<text x="24" y="54" fill="#94a3b8" font-size="12">Non-test Go LOC moving out of Bright into each proposed library</text>
+<line x1="186.0" y1="66" x2="186.0" y2="372" stroke="#1e293b" stroke-width="1"/>
+<text x="186.0" y="390" fill="#64748b" font-size="11" text-anchor="middle" class="mono">0</text>
+<line x1="308.8" y1="66" x2="308.8" y2="372" stroke="#1e293b" stroke-width="1"/>
+<text x="308.8" y="390" fill="#64748b" font-size="11" text-anchor="middle" class="mono">8,000</text>
+<line x1="431.6" y1="66" x2="431.6" y2="372" stroke="#1e293b" stroke-width="1"/>
+<text x="431.6" y="390" fill="#64748b" font-size="11" text-anchor="middle" class="mono">16.0k</text>
+<line x1="554.4" y1="66" x2="554.4" y2="372" stroke="#1e293b" stroke-width="1"/>
+<text x="554.4" y="390" fill="#64748b" font-size="11" text-anchor="middle" class="mono">24.0k</text>
+<line x1="677.2" y1="66" x2="677.2" y2="372" stroke="#1e293b" stroke-width="1"/>
+<text x="677.2" y="390" fill="#64748b" font-size="11" text-anchor="middle" class="mono">32.0k</text>
+<line x1="800.0" y1="66" x2="800.0" y2="372" stroke="#1e293b" stroke-width="1"/>
+<text x="800.0" y="390" fill="#64748b" font-size="11" text-anchor="middle" class="mono">40.0k</text>
+<text x="176" y="86.0" fill="#f1f5f9" font-size="12" text-anchor="end">gallery</text>
+<rect x="186" y="74" width="528.0" height="20" rx="4" fill="#a78bfa" fill-opacity="0.9"/>
+<text x="721.0" y="86.0" fill="#94a3b8" font-size="11.5" class="mono">34,397</text>
+<text x="176" y="116.0" fill="#f1f5f9" font-size="12" text-anchor="end">pagekit</text>
+<rect x="186" y="104" width="396.4" height="20" rx="4" fill="#a78bfa" fill-opacity="0.9"/>
+<text x="589.4" y="116.0" fill="#94a3b8" font-size="11.5" class="mono">25,823</text>
+<text x="176" y="146.0" fill="#f1f5f9" font-size="12" text-anchor="end">gitkit</text>
+<rect x="186" y="134" width="309.5" height="20" rx="4" fill="#a78bfa" fill-opacity="0.9"/>
+<text x="502.5" y="146.0" fill="#94a3b8" font-size="11.5" class="mono">20,162</text>
+<text x="176" y="176.0" fill="#f1f5f9" font-size="12" text-anchor="end">records</text>
+<rect x="186" y="164" width="266.1" height="20" rx="4" fill="#a78bfa" fill-opacity="0.9"/>
+<text x="459.1" y="176.0" fill="#94a3b8" font-size="11.5" class="mono">17,334</text>
+<text x="176" y="206.0" fill="#f1f5f9" font-size="12" text-anchor="end">agentkit</text>
+<rect x="186" y="194" width="225.9" height="20" rx="4" fill="#a78bfa" fill-opacity="0.9"/>
+<text x="418.9" y="206.0" fill="#94a3b8" font-size="11.5" class="mono">14,718</text>
+<text x="176" y="236.0" fill="#f1f5f9" font-size="12" text-anchor="end">tuikit</text>
+<rect x="186" y="224" width="209.6" height="20" rx="4" fill="#a78bfa" fill-opacity="0.9"/>
+<text x="402.6" y="236.0" fill="#94a3b8" font-size="11.5" class="mono">13,656</text>
+<text x="176" y="266.0" fill="#f1f5f9" font-size="12" text-anchor="end">mdweb</text>
+<rect x="186" y="254" width="127.4" height="20" rx="4" fill="#a78bfa" fill-opacity="0.9"/>
+<text x="320.4" y="266.0" fill="#94a3b8" font-size="11.5" class="mono">8,298</text>
+<text x="176" y="296.0" fill="#f1f5f9" font-size="12" text-anchor="end">flow</text>
+<rect x="186" y="284" width="94.7" height="20" rx="4" fill="#a78bfa" fill-opacity="0.9"/>
+<text x="287.7" y="296.0" fill="#94a3b8" font-size="11.5" class="mono">6,171</text>
+<text x="176" y="326.0" fill="#f1f5f9" font-size="12" text-anchor="end">sysmon</text>
+<rect x="186" y="314" width="66.4" height="20" rx="4" fill="#a78bfa" fill-opacity="0.9"/>
+<text x="259.4" y="326.0" fill="#94a3b8" font-size="11.5" class="mono">4,324</text>
+<text x="176" y="356.0" fill="#f1f5f9" font-size="12" text-anchor="end">replay, relnotes</text>
+<rect x="186" y="344" width="46.0" height="20" rx="4" fill="#a78bfa" fill-opacity="0.9"/>
+<text x="239.1" y="356.0" fill="#94a3b8" font-size="11.5" class="mono">3,000</text>
+</svg>

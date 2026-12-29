@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 410" width="900" height="410" role="img" aria-label="Astra 6.3 · Migration Phase Waterfall (268.6k → 52.1k LOC)">
+<defs><style>
+text { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+</style></defs>
+<rect x="0" y="0" width="900" height="410" rx="12" fill="#0f172a" stroke="#1e293b" stroke-width="1.5"/>
+<text x="24" y="34" fill="#f1f5f9" font-size="16" font-weight="700">Astra 6.3 · Migration Phase Waterfall (268.6k → 52.1k LOC)</text>
+<text x="24" y="54" fill="#94a3b8" font-size="12">Floating bars show each phase&#x27;s exact LOC reduction down into the 40k–60k target band</text>
+<rect x="24" y="67" width="11" height="11" rx="3" fill="#f472b6"/>
+<text x="40" y="76" fill="#94a3b8" font-size="11.5" font-weight="500">Start Baseline</text>
+<rect x="141" y="67" width="11" height="11" rx="3" fill="#34d399"/>
+<text x="157" y="76" fill="#94a3b8" font-size="11.5" font-weight="500">Phase Reduction</text>
+<rect x="264" y="67" width="11" height="11" rx="3" fill="#fbbf24"/>
+<text x="280" y="76" fill="#94a3b8" font-size="11.5" font-weight="500">Phase Addition</text>
+<rect x="381" y="67" width="11" height="11" rx="3" fill="#38bdf8"/>
+<text x="397" y="76" fill="#94a3b8" font-size="11.5" font-weight="500">Final Bright Core</text>
+<line x1="72" y1="332.0" x2="866" y2="332.0" stroke="#1e293b" stroke-width="1"/>
+<text x="62" y="336.0" fill="#64748b" font-size="11" text-anchor="end" class="mono">0</text>
+<line x1="72" y1="284.8" x2="866" y2="284.8" stroke="#1e293b" stroke-width="1"/>
+<text x="62" y="288.8" fill="#64748b" font-size="11" text-anchor="end" class="mono">60.0k</text>
+<line x1="72" y1="237.6" x2="866" y2="237.6" stroke="#1e293b" stroke-width="1"/>
+<text x="62" y="241.6" fill="#64748b" font-size="11" text-anchor="end" class="mono">120.0k</text>
+<line x1="72" y1="190.4" x2="866" y2="190.4" stroke="#1e293b" stroke-width="1"/>
+<text x="62" y="194.4" fill="#64748b" font-size="11" text-anchor="end" class="mono">180.0k</text>
+<line x1="72" y1="143.2" x2="866" y2="143.2" stroke="#1e293b" stroke-width="1"/>
+<text x="62" y="147.2" fill="#64748b" font-size="11" text-anchor="end" class="mono">240.0k</text>
+<line x1="72" y1="96.0" x2="866" y2="96.0" stroke="#1e293b" stroke-width="1"/>
+<text x="62" y="100.0" fill="#64748b" font-size="11" text-anchor="end" class="mono">300.0k</text>
+<rect x="72" y="284.8" width="794" height="15.7" fill="#34d399" fill-opacity="0.14"/>
+<line x1="72" y1="284.8" x2="866" y2="284.8" stroke="#34d399" stroke-dasharray="5 3" stroke-opacity="0.75"/>
+<line x1="72" y1="300.5" x2="866" y2="300.5" stroke="#34d399" stroke-dasharray="5 3" stroke-opacity="0.75"/>
+<text x="860" y="297.8" fill="#34d399" font-size="10.5" font-weight="600" text-anchor="end">Target 40k–60k LOC</text>
+<line x1="72" y1="332" x2="866" y2="332" stroke="#334155" stroke-width="1.2"/>
+<rect x="84.6" y="120.7" width="41.0" height="211.3" rx="4" fill="#f472b6" fill-opacity="0.9"/>
+<line x1="125.6" y1="120.7" x2="150.7" y2="120.7" stroke="#334155" stroke-dasharray="3 2" stroke-width="1"/>
+<text x="105.1" y="114.7" fill="#f1f5f9" font-size="10.5" font-weight="700" text-anchor="middle" class="mono">268.6k</text>
+<text x="105.1" y="352" fill="#f1f5f9" font-size="11" font-weight="600" text-anchor="middle">P0 Base</text>
+<rect x="150.7" y="120.7" width="41.0" height="7.5" rx="4" fill="#34d399" fill-opacity="0.9"/>
+<line x1="191.8" y1="128.2" x2="216.9" y2="128.2" stroke="#334155" stroke-dasharray="3 2" stroke-width="1"/>
+<text x="171.2" y="114.7" fill="#34d399" font-size="10.5" font-weight="700" text-anchor="middle" class="mono">-9,539</text>
+<text x="171.2" y="352" fill="#f1f5f9" font-size="11" font-weight="600" text-anchor="middle">P1</text>
+<rect x="216.9" y="128.2" width="41.0" height="5.1" rx="4" fill="#34d399" fill-opacity="0.9"/>
+<line x1="257.9" y1="133.3" x2="283.1" y2="133.3" stroke="#334155" stroke-dasharray="3 2" stroke-width="1"/>
+<text x="237.4" y="122.2" fill="#34d399" font-size="10.5" font-weight="700" text-anchor="middle" class="mono">-6,501</text>
+<text x="237.4" y="352" fill="#f1f5f9" font-size="11" font-weight="600" text-anchor="middle">P2</text>
+<rect x="283.1" y="133.3" width="41.0" height="26.0" rx="4" fill="#34d399" fill-opacity="0.9"/>
+<line x1="324.1" y1="159.3" x2="349.2" y2="159.3" stroke="#334155" stroke-dasharray="3 2" stroke-width="1"/>
+<text x="303.6" y="127.3" fill="#34d399" font-size="10.5" font-weight="700" text-anchor="middle" class="mono">-33.0k</text>
+<text x="303.6" y="352" fill="#f1f5f9" font-size="11" font-weight="600" text-anchor="middle">P3</text>
+<rect x="349.2" y="159.3" width="41.0" height="20.3" rx="4" fill="#34d399" fill-opacity="0.9"/>
+<line x1="390.3" y1="179.7" x2="415.4" y2="179.7" stroke="#334155" stroke-dasharray="3 2" stroke-width="1"/>
+<text x="369.8" y="153.3" fill="#34d399" font-size="10.5" font-weight="700" text-anchor="middle" class="mono">-25.9k</text>
+<text x="369.8" y="352" fill="#f1f5f9" font-size="11" font-weight="600" text-anchor="middle">P4</text>
+<rect x="415.4" y="179.7" width="41.0" height="18.2" rx="4" fill="#34d399" fill-opacity="0.9"/>
+<line x1="456.4" y1="197.8" x2="481.6" y2="197.8" stroke="#334155" stroke-dasharray="3 2" stroke-width="1"/>
+<text x="435.9" y="173.7" fill="#34d399" font-size="10.5" font-weight="700" text-anchor="middle" class="mono">-23.1k</text>
+<text x="435.9" y="352" fill="#f1f5f9" font-size="11" font-weight="600" text-anchor="middle">P5</text>
+<rect x="481.6" y="197.8" width="41.0" height="7.3" rx="4" fill="#34d399" fill-opacity="0.9"/>
+<line x1="522.6" y1="205.2" x2="547.7" y2="205.2" stroke="#334155" stroke-dasharray="3 2" stroke-width="1"/>
+<text x="502.1" y="191.8" fill="#34d399" font-size="10.5" font-weight="700" text-anchor="middle" class="mono">-9,294</text>
+<text x="502.1" y="352" fill="#f1f5f9" font-size="11" font-weight="600" text-anchor="middle">P6</text>
+<rect x="547.7" y="205.2" width="41.0" height="6.3" rx="4" fill="#34d399" fill-opacity="0.9"/>
+<line x1="588.8" y1="211.5" x2="613.9" y2="211.5" stroke="#334155" stroke-dasharray="3 2" stroke-width="1"/>
+<text x="568.2" y="199.2" fill="#34d399" font-size="10.5" font-weight="700" text-anchor="middle" class="mono">-8,065</text>
+<text x="568.2" y="352" fill="#f1f5f9" font-size="11" font-weight="600" text-anchor="middle">P7</text>
+<rect x="613.9" y="211.5" width="41.0" height="11.7" rx="4" fill="#34d399" fill-opacity="0.9"/>
+<line x1="654.9" y1="223.2" x2="680.1" y2="223.2" stroke="#334155" stroke-dasharray="3 2" stroke-width="1"/>
+<text x="634.4" y="205.5" fill="#34d399" font-size="10.5" font-weight="700" text-anchor="middle" class="mono">-14.9k</text>
+<text x="634.4" y="352" fill="#f1f5f9" font-size="11" font-weight="600" text-anchor="middle">P8</text>
+<rect x="680.1" y="223.2" width="41.0" height="48.3" rx="4" fill="#34d399" fill-opacity="0.9"/>
+<line x1="721.1" y1="271.5" x2="746.2" y2="271.5" stroke="#334155" stroke-dasharray="3 2" stroke-width="1"/>
+<text x="700.6" y="217.2" fill="#34d399" font-size="10.5" font-weight="700" text-anchor="middle" class="mono">-61.4k</text>
+<text x="700.6" y="352" fill="#f1f5f9" font-size="11" font-weight="600" text-anchor="middle">P9</text>
+<rect x="746.2" y="271.5" width="41.0" height="19.5" rx="4" fill="#34d399" fill-opacity="0.9"/>
+<line x1="787.3" y1="291.0" x2="812.4" y2="291.0" stroke="#334155" stroke-dasharray="3 2" stroke-width="1"/>
+<text x="766.8" y="265.5" fill="#34d399" font-size="10.5" font-weight="700" text-anchor="middle" class="mono">-24.8k</text>
+<text x="766.8" y="352" fill="#f1f5f9" font-size="11" font-weight="600" text-anchor="middle">P10</text>
+<rect x="812.4" y="291.0" width="41.0" height="41.0" rx="4" fill="#38bdf8" fill-opacity="0.9"/>
+<text x="832.9" y="285.0" fill="#38bdf8" font-size="10.5" font-weight="700" text-anchor="middle" class="mono">52.1k</text>
+<text x="832.9" y="352" fill="#f1f5f9" font-size="11" font-weight="600" text-anchor="middle">Final</text>
+</svg>

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 218" width="900" height="218" role="img" aria-label="Opus 5.6 · Structural Complexity Before vs. After">
+<defs><style>
+text { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+</style></defs>
+<rect x="0" y="0" width="900" height="218" rx="12" fill="#0f172a" stroke="#1e293b" stroke-width="1.5"/>
+<text x="24" y="34" fill="#f1f5f9" font-size="16" font-weight="700">Opus 5.6 · Structural Complexity Before vs. After</text>
+<text x="24" y="54" fill="#94a3b8" font-size="12">Largest struct methods (App: 887 → ≤100) and duplicated git invocation sites (9 → 1)</text>
+<rect x="24" y="67" width="11" height="11" rx="3" fill="#fb7185"/>
+<text x="40" y="76" fill="#94a3b8" font-size="11.5" font-weight="500">Before</text>
+<rect x="89" y="67" width="11" height="11" rx="3" fill="#34d399"/>
+<text x="105" y="76" fill="#94a3b8" font-size="11.5" font-weight="500">After</text>
+<line x1="236.0" y1="86" x2="236.0" y2="174" stroke="#1e293b" stroke-width="1"/>
+<text x="236.0" y="192" fill="#64748b" font-size="11" text-anchor="middle" class="mono">0</text>
+<line x1="351.6" y1="86" x2="351.6" y2="174" stroke="#1e293b" stroke-width="1"/>
+<text x="351.6" y="192" fill="#64748b" font-size="11" text-anchor="middle" class="mono">200</text>
+<line x1="467.2" y1="86" x2="467.2" y2="174" stroke="#1e293b" stroke-width="1"/>
+<text x="467.2" y="192" fill="#64748b" font-size="11" text-anchor="middle" class="mono">400</text>
+<line x1="582.8" y1="86" x2="582.8" y2="174" stroke="#1e293b" stroke-width="1"/>
+<text x="582.8" y="192" fill="#64748b" font-size="11" text-anchor="middle" class="mono">600</text>
+<line x1="698.4" y1="86" x2="698.4" y2="174" stroke="#1e293b" stroke-width="1"/>
+<text x="698.4" y="192" fill="#64748b" font-size="11" text-anchor="middle" class="mono">800</text>
+<line x1="814.0" y1="86" x2="814.0" y2="174" stroke="#1e293b" stroke-width="1"/>
+<text x="814.0" y="192" fill="#64748b" font-size="11" text-anchor="middle" class="mono">1,000</text>
+<text x="226" y="110.5" fill="#f1f5f9" font-size="12" text-anchor="end">Largest Struct Methods (App)</text>
+<rect x="236" y="92" width="512.7" height="13" rx="3" fill="#fb7185" fill-opacity="0.92"/>
+<text x="754.7" y="103.5" fill="#94a3b8" font-size="10.5" class="mono">887</text>
+<rect x="236" y="108" width="57.8" height="13" rx="3" fill="#34d399" fill-opacity="0.92"/>
+<text x="299.8" y="119.5" fill="#94a3b8" font-size="10.5" class="mono">100</text>
+<text x="226" y="151.5" fill="#f1f5f9" font-size="12" text-anchor="end">Places Starting git</text>
+<rect x="236" y="133" width="5.2" height="13" rx="3" fill="#fb7185" fill-opacity="0.92"/>
+<text x="247.2" y="144.5" fill="#94a3b8" font-size="10.5" class="mono">9</text>
+<rect x="236" y="149" width="2.0" height="13" rx="3" fill="#34d399" fill-opacity="0.92"/>
+<text x="244.0" y="160.5" fill="#94a3b8" font-size="10.5" class="mono">1</text>
+</svg>

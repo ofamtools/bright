@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 390" width="900" height="390" role="img" aria-label="Astra 6.3 · Bright Core LOC Burndown Curve (Phases 0–10)">
+<defs><style>
+text { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+</style></defs>
+<rect x="0" y="0" width="900" height="390" rx="12" fill="#0f172a" stroke="#1e293b" stroke-width="1.5"/>
+<text x="24" y="34" fill="#f1f5f9" font-size="16" font-weight="700">Astra 6.3 · Bright Core LOC Burndown Curve (Phases 0–10)</text>
+<text x="24" y="54" fill="#94a3b8" font-size="12">268,564 → 52,126 non-test Go LOC across 10 incremental migration phases</text>
+<rect x="24" y="67" width="11" height="11" rx="3" fill="#38bdf8"/>
+<text x="40" y="76" fill="#94a3b8" font-size="11.5" font-weight="500">Bright Core LOC</text>
+<line x1="74" y1="322.0" x2="848" y2="322.0" stroke="#1e293b" stroke-width="1"/>
+<text x="64" y="326.0" fill="#64748b" font-size="11" text-anchor="end" class="mono">0</text>
+<line x1="74" y1="276.8" x2="848" y2="276.8" stroke="#1e293b" stroke-width="1"/>
+<text x="64" y="280.8" fill="#64748b" font-size="11" text-anchor="end" class="mono">60.0k</text>
+<line x1="74" y1="231.6" x2="848" y2="231.6" stroke="#1e293b" stroke-width="1"/>
+<text x="64" y="235.6" fill="#64748b" font-size="11" text-anchor="end" class="mono">120.0k</text>
+<line x1="74" y1="186.4" x2="848" y2="186.4" stroke="#1e293b" stroke-width="1"/>
+<text x="64" y="190.4" fill="#64748b" font-size="11" text-anchor="end" class="mono">180.0k</text>
+<line x1="74" y1="141.2" x2="848" y2="141.2" stroke="#1e293b" stroke-width="1"/>
+<text x="64" y="145.2" fill="#64748b" font-size="11" text-anchor="end" class="mono">240.0k</text>
+<line x1="74" y1="96.0" x2="848" y2="96.0" stroke="#1e293b" stroke-width="1"/>
+<text x="64" y="100.0" fill="#64748b" font-size="11" text-anchor="end" class="mono">300.0k</text>
+<rect x="74" y="276.8" width="774" height="15.1" fill="#34d399" fill-opacity="0.14"/>
+<line x1="74" y1="276.8" x2="848" y2="276.8" stroke="#34d399" stroke-dasharray="5 3" stroke-opacity="0.75"/>
+<line x1="74" y1="291.9" x2="848" y2="291.9" stroke="#34d399" stroke-dasharray="5 3" stroke-opacity="0.75"/>
+<text x="842" y="290.8" fill="#34d399" font-size="11" font-weight="600" text-anchor="end">Target Band: 40k–60k LOC</text>
+<line x1="74" y1="322" x2="848" y2="322" stroke="#334155" stroke-width="1.2"/>
+<line x1="74.0" y1="322" x2="74.0" y2="327" stroke="#334155"/>
+<text x="74.0" y="343" fill="#f1f5f9" font-size="11.5" font-weight="600" text-anchor="middle">P0</text>
+<text x="74.0" y="358" fill="#64748b" font-size="10.5" text-anchor="middle">baseline</text>
+<line x1="151.4" y1="322" x2="151.4" y2="327" stroke="#334155"/>
+<text x="151.4" y="343" fill="#f1f5f9" font-size="11.5" font-weight="600" text-anchor="middle">P1</text>
+<text x="151.4" y="358" fill="#64748b" font-size="10.5" text-anchor="middle">documents</text>
+<line x1="228.8" y1="322" x2="228.8" y2="327" stroke="#334155"/>
+<text x="228.8" y="343" fill="#f1f5f9" font-size="11.5" font-weight="600" text-anchor="middle">P2</text>
+<text x="228.8" y="358" fill="#64748b" font-size="10.5" text-anchor="middle">canvas</text>
+<line x1="306.2" y1="322" x2="306.2" y2="327" stroke="#334155"/>
+<text x="306.2" y="343" fill="#f1f5f9" font-size="11.5" font-weight="600" text-anchor="middle">P3</text>
+<text x="306.2" y="358" fill="#64748b" font-size="10.5" text-anchor="middle">gallery</text>
+<line x1="383.6" y1="322" x2="383.6" y2="327" stroke="#334155"/>
+<text x="383.6" y="343" fill="#f1f5f9" font-size="11.5" font-weight="600" text-anchor="middle">P4</text>
+<text x="383.6" y="358" fill="#64748b" font-size="10.5" text-anchor="middle">records</text>
+<line x1="461.0" y1="322" x2="461.0" y2="327" stroke="#334155"/>
+<text x="461.0" y="343" fill="#f1f5f9" font-size="11.5" font-weight="600" text-anchor="middle">P5</text>
+<text x="461.0" y="358" fill="#64748b" font-size="10.5" text-anchor="middle">actions</text>
+<line x1="538.4" y1="322" x2="538.4" y2="327" stroke="#334155"/>
+<text x="538.4" y="343" fill="#f1f5f9" font-size="11.5" font-weight="600" text-anchor="middle">P6</text>
+<text x="538.4" y="358" fill="#64748b" font-size="10.5" text-anchor="middle">sessions</text>
+<line x1="615.8" y1="322" x2="615.8" y2="327" stroke="#334155"/>
+<text x="615.8" y="343" fill="#f1f5f9" font-size="11.5" font-weight="600" text-anchor="middle">P7</text>
+<text x="615.8" y="358" fill="#64748b" font-size="10.5" text-anchor="middle">Git</text>
+<line x1="693.2" y1="322" x2="693.2" y2="327" stroke="#334155"/>
+<text x="693.2" y="343" fill="#f1f5f9" font-size="11.5" font-weight="600" text-anchor="middle">P8</text>
+<text x="693.2" y="358" fill="#64748b" font-size="10.5" text-anchor="middle">automation</text>
+<line x1="770.6" y1="322" x2="770.6" y2="327" stroke="#334155"/>
+<text x="770.6" y="343" fill="#f1f5f9" font-size="11.5" font-weight="600" text-anchor="middle">P9</text>
+<text x="770.6" y="358" fill="#64748b" font-size="10.5" text-anchor="middle">pages</text>
+<line x1="848.0" y1="322" x2="848.0" y2="327" stroke="#334155"/>
+<text x="848.0" y="343" fill="#f1f5f9" font-size="11.5" font-weight="600" text-anchor="middle">P10</text>
+<text x="848.0" y="358" fill="#64748b" font-size="10.5" text-anchor="middle">shell</text>
+<polygon points="74.0,322.0 74.0,119.7 151.4,126.9 228.8,131.8 306.2,156.6 383.6,176.1 461.0,193.5 538.4,200.5 615.8,206.6 693.2,217.8 770.6,264.0 848.0,282.7 848.0,322.0" fill="#38bdf8" fill-opacity="0.12"/>
+<path d="M74.0,119.7 L151.4,126.9 L228.8,131.8 L306.2,156.6 L383.6,176.1 L461.0,193.5 L538.4,200.5 L615.8,206.6 L693.2,217.8 L770.6,264.0 L848.0,282.7" fill="none" stroke="#38bdf8" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="74.0" cy="119.7" r="4.2" fill="#0f172a" stroke="#38bdf8" stroke-width="2.3"/>
+<text x="74.0" y="109.7" fill="#f1f5f9" font-size="10.8" font-weight="600" text-anchor="middle" class="mono">268.6k</text>
+<circle cx="151.4" cy="126.9" r="4.2" fill="#0f172a" stroke="#38bdf8" stroke-width="2.3"/>
+<text x="151.4" y="116.9" fill="#f1f5f9" font-size="10.8" font-weight="600" text-anchor="middle" class="mono">259.0k</text>
+<text x="151.4" y="144.9" fill="#34d399" font-size="10" font-weight="600" text-anchor="middle" class="mono">-9,539</text>
+<circle cx="228.8" cy="131.8" r="4.2" fill="#0f172a" stroke="#38bdf8" stroke-width="2.3"/>
+<text x="228.8" y="121.8" fill="#f1f5f9" font-size="10.8" font-weight="600" text-anchor="middle" class="mono">252.5k</text>
+<text x="228.8" y="149.8" fill="#34d399" font-size="10" font-weight="600" text-anchor="middle" class="mono">-6,501</text>
+<circle cx="306.2" cy="156.6" r="4.2" fill="#0f172a" stroke="#38bdf8" stroke-width="2.3"/>
+<text x="306.2" y="146.6" fill="#f1f5f9" font-size="10.8" font-weight="600" text-anchor="middle" class="mono">219.5k</text>
+<text x="306.2" y="174.6" fill="#34d399" font-size="10" font-weight="600" text-anchor="middle" class="mono">-33.0k</text>
+<circle cx="383.6" cy="176.1" r="4.2" fill="#0f172a" stroke="#38bdf8" stroke-width="2.3"/>
+<text x="383.6" y="166.1" fill="#f1f5f9" font-size="10.8" font-weight="600" text-anchor="middle" class="mono">193.7k</text>
+<text x="383.6" y="194.1" fill="#34d399" font-size="10" font-weight="600" text-anchor="middle" class="mono">-25.9k</text>
+<circle cx="461.0" cy="193.5" r="4.2" fill="#0f172a" stroke="#38bdf8" stroke-width="2.3"/>
+<text x="461.0" y="183.5" fill="#f1f5f9" font-size="10.8" font-weight="600" text-anchor="middle" class="mono">170.5k</text>
+<text x="461.0" y="211.5" fill="#34d399" font-size="10" font-weight="600" text-anchor="middle" class="mono">-23.1k</text>
+<circle cx="538.4" cy="200.5" r="4.2" fill="#0f172a" stroke="#38bdf8" stroke-width="2.3"/>
+<text x="538.4" y="190.5" fill="#f1f5f9" font-size="10.8" font-weight="600" text-anchor="middle" class="mono">161.2k</text>
+<text x="538.4" y="218.5" fill="#34d399" font-size="10" font-weight="600" text-anchor="middle" class="mono">-9,294</text>
+<circle cx="615.8" cy="206.6" r="4.2" fill="#0f172a" stroke="#38bdf8" stroke-width="2.3"/>
+<text x="615.8" y="196.6" fill="#f1f5f9" font-size="10.8" font-weight="600" text-anchor="middle" class="mono">153.2k</text>
+<text x="615.8" y="224.6" fill="#34d399" font-size="10" font-weight="600" text-anchor="middle" class="mono">-8,065</text>
+<circle cx="693.2" cy="217.8" r="4.2" fill="#0f172a" stroke="#38bdf8" stroke-width="2.3"/>
+<text x="693.2" y="207.8" fill="#f1f5f9" font-size="10.8" font-weight="600" text-anchor="middle" class="mono">138.3k</text>
+<text x="693.2" y="235.8" fill="#34d399" font-size="10" font-weight="600" text-anchor="middle" class="mono">-14.9k</text>
+<circle cx="770.6" cy="264.0" r="4.2" fill="#0f172a" stroke="#38bdf8" stroke-width="2.3"/>
+<text x="770.6" y="254.0" fill="#f1f5f9" font-size="10.8" font-weight="600" text-anchor="middle" class="mono">76.9k</text>
+<text x="770.6" y="282.0" fill="#34d399" font-size="10" font-weight="600" text-anchor="middle" class="mono">-61.4k</text>
+<circle cx="848.0" cy="282.7" r="4.2" fill="#0f172a" stroke="#38bdf8" stroke-width="2.3"/>
+<text x="848.0" y="272.7" fill="#f1f5f9" font-size="10.8" font-weight="600" text-anchor="middle" class="mono">52.1k</text>
+<text x="848.0" y="300.7" fill="#34d399" font-size="10" font-weight="600" text-anchor="middle" class="mono">-24.8k</text>
+</svg>

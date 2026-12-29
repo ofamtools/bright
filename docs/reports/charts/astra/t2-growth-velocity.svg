@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 222" width="900" height="222" role="img" aria-label="Astra 6.3 · Wall-Clock Growth Velocity (LOC Added per Hour)">
+<defs><style>
+text { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+</style></defs>
+<rect x="0" y="0" width="900" height="222" rx="12" fill="#0f172a" stroke="#1e293b" stroke-width="1.5"/>
+<text x="24" y="34" fill="#f1f5f9" font-size="16" font-weight="700">Astra 6.3 · Wall-Clock Growth Velocity (LOC Added per Hour)</text>
+<text x="24" y="54" fill="#94a3b8" font-size="12">Average non-test Go LOC added per elapsed hour between sampled releases</text>
+<rect x="24" y="65" width="11" height="11" rx="3" fill="#fb7185"/>
+<text x="40" y="74" fill="#94a3b8" font-size="11.5" font-weight="500">Surge (≥3.5k/hr)</text>
+<rect x="154" y="65" width="11" height="11" rx="3" fill="#fbbf24"/>
+<text x="170" y="74" fill="#94a3b8" font-size="11.5" font-weight="500">Elevated (1.5k–3.5k/hr)</text>
+<rect x="329" y="65" width="11" height="11" rx="3" fill="#38bdf8"/>
+<text x="345" y="74" fill="#94a3b8" font-size="11.5" font-weight="500">Baseline (&lt;1.5k/hr)</text>
+<line x1="246.0" y1="82" x2="246.0" y2="178" stroke="#1e293b" stroke-width="1"/>
+<text x="246.0" y="196" fill="#64748b" font-size="11" text-anchor="middle" class="mono">0 /hr</text>
+<line x1="343.8" y1="82" x2="343.8" y2="178" stroke="#1e293b" stroke-width="1"/>
+<text x="343.8" y="196" fill="#64748b" font-size="11" text-anchor="middle" class="mono">1,200 /hr</text>
+<line x1="441.6" y1="82" x2="441.6" y2="178" stroke="#1e293b" stroke-width="1"/>
+<text x="441.6" y="196" fill="#64748b" font-size="11" text-anchor="middle" class="mono">2,400 /hr</text>
+<line x1="539.4" y1="82" x2="539.4" y2="178" stroke="#1e293b" stroke-width="1"/>
+<text x="539.4" y="196" fill="#64748b" font-size="11" text-anchor="middle" class="mono">3,600 /hr</text>
+<line x1="637.2" y1="82" x2="637.2" y2="178" stroke="#1e293b" stroke-width="1"/>
+<text x="637.2" y="196" fill="#64748b" font-size="11" text-anchor="middle" class="mono">4,800 /hr</text>
+<line x1="735.0" y1="82" x2="735.0" y2="178" stroke="#1e293b" stroke-width="1"/>
+<text x="735.0" y="196" fill="#64748b" font-size="11" text-anchor="middle" class="mono">6,000 /hr</text>
+<text x="236" y="102.0" fill="#f1f5f9" font-size="12" text-anchor="end">v0.3.0 → v0.3.45 (68.3h)</text>
+<rect x="246" y="90" width="72.4" height="20" rx="4" fill="#38bdf8" fill-opacity="0.9"/>
+<text x="325.4" y="102.0" fill="#94a3b8" font-size="11.5" class="mono">888 /hr (+60.6k LOC)</text>
+<text x="236" y="132.0" fill="#f1f5f9" font-size="12" text-anchor="end">v0.3.45 → v0.3.90 (45.5h)</text>
+<rect x="246" y="120" width="143.1" height="20" rx="4" fill="#fbbf24" fill-opacity="0.9"/>
+<text x="396.1" y="132.0" fill="#94a3b8" font-size="11.5" class="mono">1,756 /hr (+79.8k LOC)</text>
+<text x="236" y="162.0" fill="#f1f5f9" font-size="12" text-anchor="end">v0.3.90 → v0.3.135 (18.8h)</text>
+<rect x="246" y="150" width="442.1" height="20" rx="4" fill="#fb7185" fill-opacity="0.9"/>
+<text x="695.1" y="162.0" fill="#94a3b8" font-size="11.5" class="mono">5,425 /hr (+101.8k LOC)</text>
+</svg>

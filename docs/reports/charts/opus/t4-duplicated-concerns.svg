@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 296" width="900" height="296" role="img" aria-label="Opus 5.6 · UI Concerns Reinvented Across Page Packages">
+<defs><style>
+text { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+</style></defs>
+<rect x="0" y="0" width="900" height="296" rx="12" fill="#0f172a" stroke="#1e293b" stroke-width="1.5"/>
+<text x="24" y="34" fill="#f1f5f9" font-size="16" font-weight="700">Opus 5.6 · UI Concerns Reinvented Across Page Packages</text>
+<text x="24" y="54" fill="#94a3b8" font-size="12">Number of page packages implementing their own version of each shared concern</text>
+<line x1="206.0" y1="66" x2="206.0" y2="252" stroke="#1e293b" stroke-width="1"/>
+<text x="206.0" y="270" fill="#64748b" font-size="11" text-anchor="middle" class="mono">0 pkgs</text>
+<line x1="323.8" y1="66" x2="323.8" y2="252" stroke="#1e293b" stroke-width="1"/>
+<text x="323.8" y="270" fill="#64748b" font-size="11" text-anchor="middle" class="mono">4 pkgs</text>
+<line x1="441.6" y1="66" x2="441.6" y2="252" stroke="#1e293b" stroke-width="1"/>
+<text x="441.6" y="270" fill="#64748b" font-size="11" text-anchor="middle" class="mono">8 pkgs</text>
+<line x1="559.4" y1="66" x2="559.4" y2="252" stroke="#1e293b" stroke-width="1"/>
+<text x="559.4" y="270" fill="#64748b" font-size="11" text-anchor="middle" class="mono">12 pkgs</text>
+<line x1="677.2" y1="66" x2="677.2" y2="252" stroke="#1e293b" stroke-width="1"/>
+<text x="677.2" y="270" fill="#64748b" font-size="11" text-anchor="middle" class="mono">16 pkgs</text>
+<line x1="795.0" y1="66" x2="795.0" y2="252" stroke="#1e293b" stroke-width="1"/>
+<text x="795.0" y="270" fill="#64748b" font-size="11" text-anchor="middle" class="mono">20 pkgs</text>
+<text x="196" y="86.0" fill="#f1f5f9" font-size="12" text-anchor="end">Section headers</text>
+<rect x="206" y="74" width="324.0" height="20" rx="4" fill="#fbbf24" fill-opacity="0.9"/>
+<text x="537.0" y="86.0" fill="#94a3b8" font-size="11.5" class="mono">11 pkgs</text>
+<text x="196" y="116.0" fill="#f1f5f9" font-size="12" text-anchor="end">List and detail split</text>
+<rect x="206" y="104" width="530.1" height="20" rx="4" fill="#fbbf24" fill-opacity="0.9"/>
+<text x="743.1" y="116.0" fill="#94a3b8" font-size="11.5" class="mono">18 pkgs</text>
+<text x="196" y="146.0" fill="#f1f5f9" font-size="12" text-anchor="end">Tree and fold</text>
+<rect x="206" y="134" width="500.6" height="20" rx="4" fill="#fbbf24" fill-opacity="0.9"/>
+<text x="713.6" y="146.0" fill="#94a3b8" font-size="11.5" class="mono">17 pkgs</text>
+<text x="196" y="176.0" fill="#f1f5f9" font-size="12" text-anchor="end">Columns</text>
+<rect x="206" y="164" width="530.1" height="20" rx="4" fill="#fbbf24" fill-opacity="0.9"/>
+<text x="743.1" y="176.0" fill="#94a3b8" font-size="11.5" class="mono">18 pkgs</text>
+<text x="196" y="206.0" fill="#f1f5f9" font-size="12" text-anchor="end">Status colour</text>
+<rect x="206" y="194" width="530.1" height="20" rx="4" fill="#fbbf24" fill-opacity="0.9"/>
+<text x="743.1" y="206.0" fill="#94a3b8" font-size="11.5" class="mono">18 pkgs</text>
+<text x="196" y="236.0" fill="#f1f5f9" font-size="12" text-anchor="end">Search text</text>
+<rect x="206" y="224" width="441.8" height="20" rx="4" fill="#fbbf24" fill-opacity="0.9"/>
+<text x="654.8" y="236.0" fill="#94a3b8" font-size="11.5" class="mono">15 pkgs</text>
+</svg>
