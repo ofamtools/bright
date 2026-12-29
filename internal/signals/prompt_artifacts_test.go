@@ -482,6 +482,7 @@ Ignore emails user@example.com, jearsh+github@gmail.com, foo@README.md, and alic
 func TestUserPromptNeverCreatesDecisionQuestions(t *testing.T) {
 	ctx := context.Background()
 	st := openTestStore(t)
+	_, _ = st.Upsert(ctx, "setting", domain.CodeFileCaptureSetting, map[string]any{"value": true})
 
 	proj, _ := st.Create(ctx, "project", "proj-q", map[string]any{"title": "Q Project"})
 	tk, _ := st.Create(ctx, "task", "task-q", map[string]any{"title": "Q Task", "projectId": proj.ID})

@@ -59,6 +59,7 @@ func startTestDaemon(t *testing.T) (*Server, *Client, *store.Store) {
 func TestDaemonHookTakesPrecedenceOverNoisyVTSnapshot(t *testing.T) {
 	ctx := context.Background()
 	srv, cli, st := startTestDaemon(t)
+	_, _ = st.Upsert(ctx, "setting", domain.CodeFileCaptureSetting, map[string]any{"value": true})
 
 	_, _ = st.Create(ctx, "task", "task-hc", map[string]any{"title": "Hook Capture Task"})
 	_, _ = st.Create(ctx, "pane", "pane-hc", map[string]any{"title": "Hook Pane", "taskId": "task-hc", "harness": "claude"})

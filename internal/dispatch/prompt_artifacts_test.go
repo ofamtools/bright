@@ -56,6 +56,7 @@ func assertPromptArtifactCaptured(t *testing.T, f *promptFixture, kind, prop, va
 func TestDispatchPromptScanningAcrossAllPromptEntrypoints(t *testing.T) {
 	ctx := context.Background()
 	f := newPromptFixture(t, false)
+	_, _ = f.st.Upsert(ctx, "setting", domain.CodeFileCaptureSetting, map[string]any{"value": true})
 
 	proj, err := f.st.Create(ctx, "project", "proj-disp", map[string]any{"title": "Dispatch Project"})
 	if err != nil {
