@@ -1,5 +1,29 @@
 [
 {
+  "version": "v0.3.233",
+  "date": "2026-12-29",
+  "summary": "Key Boxes now lists every key (a–z and A–Z) in every box with top C/A/S/CMD modifier toggles and non-blocking dimmed taken keys",
+  "changes": [
+    {
+      "text": "[[Complete a–z / A–Z Key Boxes & Top Modifier Toggles (C / A / S / CMD)]] lists all 52 letters (`a–z` + `A–Z`) in fixed order inside Global and every Prefix box (no more hidden/empty boxes like `Prefix g`), dims taken keys visually without ever blocking clicking/inspecting/rebinding, and adds combinable clickable `Mod: C A S CMD` toggles at the top of Key Boxes (`super+` via Kitty CSI-u for macOS Command)",
+      "feature": "Bindings",
+      "where": "Binding Sandbox (`g ;`) -> Key Boxes tab",
+      "steps": [
+        {
+          "keys": "g ;",
+          "does": "opens Binding Sandbox; click Key Boxes to see every key (`a–z` + `A–Z`) in every card, with taken keys dimmed and open keys bright"
+        },
+        {
+          "keys": "click C / A / S / CMD",
+          "does": "toggles combinable Ctrl, Alt, Shift, and Command (`super+`) modifiers across every box; click or press enter/b on any key (open or taken) to inspect or rebind"
+        }
+      ],
+      "expect": "Every box shows the full alphabet in place with dimmed taken keys still 100% clickable/inspectable, and `CMD` shows `super+<key>` slots with amber notes on macOS/Rex-reserved shortcuts."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.232",
   "date": "2026-12-29",
   "summary": "Single 6-step serial release pipeline, data-driven queue limits (maxReady/maxBatch/maxRetries/clashLimit), and 3-bucket No-Magic-Policy-Numbers rule",
