@@ -361,7 +361,7 @@ func (a *App) applyMotion(args domain.Record) {
 	if a.sideTabsFocused() {
 		if a.ui.sideTabsOn() && unit == "column" {
 			if step > 0 && (a.ui.motionCrossBorders() || a.nestedPaneNavActive()) {
-				a.sideTabs.leave()
+				a.openSideTab(a.sideTabs.Row())
 			}
 			return
 		}
@@ -384,7 +384,7 @@ func (a *App) applyMotion(args domain.Record) {
 	}
 	// Detached pane scrollback on Agents page (pgup/pgdn, ctrl+u/ctrl+d, ctrl+b/ctrl+f;
 	// up == back into history, down == forward toward live bottom).
-	if !a.ui.hasOverlay() && a.ui.onPage(pageAgents) && !a.ui.inTerminal() && !a.sideTabs.hasKeys() && a.agentTerminalsFocused() {
+	if !a.ui.hasOverlay() && a.ui.onPage(pageAgents) && !a.ui.inTerminal() && !a.sideTabs.HasKeys() && a.agentTerminalsFocused() {
 		if paneID, paneRows, ok := a.focusedDetachedAgentPane(); ok {
 			switch unit {
 			case "half":

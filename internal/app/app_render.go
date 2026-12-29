@@ -33,7 +33,7 @@ func (a *App) renderAndFlush(w io.Writer) {
 	a.brand.begin()
 	a.ui.setOverlayRect(render.Rect{})
 
-	a.decisions.visit(a.ui.currentPage(), start)
+	a.decisions.visit(a.ui.currentPage(), a.navPreviewing(), start)
 	facts := a.currentFacts()
 
 	// 1. Top Navigation Bar (row 0)

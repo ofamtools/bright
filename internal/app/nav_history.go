@@ -12,7 +12,12 @@ import (
 
 // --- Deep-Link Navigation & Dedicated History Stack ---
 
+// currentNavEntry is the place of the owner. While the list only previews a page, that is still
+// the page before.
 func (a *App) currentNavEntry() navEntry {
+	if origin, previews := a.sideTabs.Origin(); previews {
+		return origin.place
+	}
 	rec, _ := a.pageRecord()
 	idx := 0
 	switch a.ui.currentPage() {

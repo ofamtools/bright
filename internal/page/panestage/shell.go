@@ -17,6 +17,16 @@ const (
 	FocusStage  = "stage"
 )
 
+// RailHider is an optional Snapshot capability: true while the shell is showing the Level 0
+// main pages rail in the single left rail slot, so Level 1 hides its own pane rail.
+type RailHider interface{ HideNestedRail() bool }
+
+// HideRail reports whether s asks the page to suppress its Level 1 pane rail.
+func HideRail(s page.Snapshot) bool {
+	h, ok := s.(RailHider)
+	return ok && h.HideNestedRail()
+}
+
 // Shell owns the shared nested left-rail and Focus Stage state machine for Agents and By Pane.
 type Shell struct {
 	chrome      *panenav.Chrome

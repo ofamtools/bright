@@ -140,7 +140,7 @@ func TestSideTabsKeys(t *testing.T) {
 	u.press("space", "j", "j")
 	u.wantSide(22, "4 Agents", "All panes", "▌  ? Ship it")
 	u.press("enter")
-	if got := u.a.agentsFacts().Extra["workspace"]; u.a.ui.page != pageAgents || got != "t-1" || u.a.sideTabs.hasKeys() {
+	if got := u.a.agentsFacts().Extra["workspace"]; u.a.ui.page != pageAgents || got != "t-1" || u.a.sideTabs.HasKeys() {
 		t.Fatalf("enter on a task opened %q with the panes of %q", u.a.ui.page, got)
 	}
 
@@ -155,7 +155,7 @@ func TestSideTabsKeys(t *testing.T) {
 	}
 
 	u.press("g", "5", "g", "\\", "i")
-	if u.a.ui.majorMode == "insert" && u.a.sideTabs.hasKeys() {
+	if u.a.ui.majorMode == "insert" && u.a.sideTabs.HasKeys() {
 		t.Fatal("the list has the keys while you write")
 	}
 }
@@ -175,19 +175,19 @@ func TestSideTabsKeysActOnTheirRow(t *testing.T) {
 	before := behind()
 	on := func(row string, keys ...string) string {
 		t.Helper()
-		if !u.a.sideTabs.hasKeys() {
+		if !u.a.sideTabs.HasKeys() {
 			u.press("g", "\\")
 		}
-		u.a.sideTabs.goTo(row)
+		u.a.sideTabs.GoTo(row)
 		u.press(keys...)
 		return u.screen()
 	}
 	u.press("g", "\\")
-	u.a.sideTabs.toggle(domain.PagesTask)
+	u.a.sideTabs.Toggle(domain.PagesTask)
 	for _, row := range []string{"focus", "tasks", allPanes} {
 		for _, keys := range []string{"d", "e", "*", "g *", "#", "@", "x", "p", "n", "y y", "g M", "g K", "g r", "g b", "s", "a"} {
 			got := on(row, strings.Fields(keys)...)
-			if u.a.ui.hasOverlay() || !u.a.sideTabs.hasKeys() || behind() != before {
+			if u.a.ui.hasOverlay() || !u.a.sideTabs.HasKeys() || behind() != before {
 				t.Fatalf("%s on %q did something:\n%s", keys, row, got)
 			}
 		}
@@ -340,7 +340,7 @@ func TestWindowLeftEntersTheListOnlyFromTheEdge(t *testing.T) {
 		for range 6 {
 			before := focus()
 			u.press("ctrl+w", "h")
-			if !u.a.sideTabs.hasKeys() {
+			if !u.a.sideTabs.HasKeys() {
 				continue
 			}
 			u.press("ctrl+w", "l")
@@ -350,7 +350,7 @@ func TestWindowLeftEntersTheListOnlyFromTheEdge(t *testing.T) {
 			u.press("ctrl+w", "h")
 			break
 		}
-		if !u.a.sideTabs.hasKeys() {
+		if !u.a.sideTabs.HasKeys() {
 			t.Errorf("%s: ctrl+w h never reached the list", p.id)
 		}
 		u.press("esc")
@@ -362,7 +362,7 @@ func TestSideTabsMouse(t *testing.T) {
 	u.make("Audit")
 	u.screen()
 	clickHitCenter(u.a, findHitZone(t, u.a, "shell", "tab", "data", -1))
-	if u.a.ui.page != pageData || u.a.sideTabs.hasKeys() {
+	if u.a.ui.page != pageData || u.a.sideTabs.HasKeys() {
 		t.Fatalf("a click opened %q", u.a.ui.page)
 	}
 	u.screen()

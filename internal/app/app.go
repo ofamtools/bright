@@ -22,6 +22,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/composer"
 	"bright/internal/page/reply"
+	"bright/internal/page/sidetabs"
 	"bright/internal/pipeline"
 	"bright/internal/proto"
 	"bright/internal/proto/gallery"
@@ -92,7 +93,7 @@ type App struct {
 	steps       *stepsStrip
 	pageTabs    *pageTabs
 	decisions   *decisionNews
-	sideTabs    *sideTabs
+	sideTabs    *sidetabs.List[sideOrigin]
 	tagUses     tagUses
 	moves       *pageMoves
 	runs        *runsHost
@@ -178,7 +179,7 @@ func New(opts Options) *App {
 		steps:       &stepsStrip{},
 		pageTabs:    &pageTabs{},
 		decisions:   &decisionNews{},
-		sideTabs:    &sideTabs{},
+		sideTabs:    &sidetabs.List[sideOrigin]{},
 		moves:       &pageMoves{},
 		runs:        &runsHost{},
 		helpers:     &helpersHost{},

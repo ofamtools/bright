@@ -16,16 +16,23 @@
     },
     "ui.nested_pane_nav": {
       "category": "display",
-      "description": "Nest the main page navigation rail into a Live Panes sidebar on Agents and By Pane, with a tabbed Focus stage on the right. In the nested nav, h goes back to main pages and l jumps focus to the stage. Off: restore the classic layout.",
+      "description": "Use a single left navigation rail that drills into a Live Panes rail on Agents and By Pane (l/Enter drills into panes, h returns to pages). Off: restore the classic layout.",
       "title": "Nested Pane Navigation",
       "value": true,
       "valueType": "bool"
     },
-    "ui.nested_pane_nav_collapse_main": {
+    "ui.nested_pane_nav_dual_rail": {
       "category": "display",
-      "description": "Collapse the main left page navigation into an overlay on Agents and By Pane while Nested Pane Navigation is on. Off (default): keep the main left nav open side-by-side next to the Live Panes rail.",
-      "title": "Collapse Main Nav In Nested Pane Nav",
+      "description": "Keep both the main left Pages nav and the Live Panes rail open side-by-side on Agents and By Pane. Off (default): single-rail nested nav.",
+      "title": "Dual Rail In Nested Pane Nav",
       "value": false,
+      "valueType": "bool"
+    },
+    "ui.side_tabs_preview": {
+      "category": "display",
+      "description": "Preview highlighted pages in the main content area while moving up and down the left nav without clearing unread status; select with l or Enter to open and mark read.",
+      "title": "Preview Pages While Traversing Left Nav",
+      "value": true,
       "valueType": "bool"
     }
   }

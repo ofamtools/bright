@@ -154,7 +154,7 @@ func TestTheBorderMovesForFiveSecondsOnly(t *testing.T) {
 	}
 	u.press("g", "5")
 	u.screen()
-	n.visit(pageTasks, rec.CreatedAt) // a frame without the list
+	n.visit(pageTasks, false, rec.CreatedAt) // a frame without the list
 	u.a.settleDecisionNews(rec.CreatedAt.Add(time.Second))
 	if n.due(rec.CreatedAt.Add(2 * time.Second)) {
 		t.Error("it draws for a pane that is not on the screen")

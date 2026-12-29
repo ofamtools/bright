@@ -74,10 +74,10 @@ func (n *decisionNews) lastAt() time.Time { return n.last }
 func (n *decisionNews) showRow()          { n.row = true }
 func (n *decisionNews) rowShown() bool    { return n.row }
 
-// visit begins a frame, and notes which page the owner is on.
-func (n *decisionNews) visit(id pageID, now time.Time) {
+// visit begins a frame, and notes which page the owner is on. A preview is no visit.
+func (n *decisionNews) visit(id pageID, preview bool, now time.Time) {
 	n.row = false
-	if n.page != id {
+	if !preview && n.page != id {
 		n.page, n.came = id, now
 	}
 }
@@ -188,7 +188,7 @@ func (a *App) settleDecisionNews(now time.Time) {
 			if end := a.borderRuns(rec.ID, now); end.After(until) {
 				until = end
 			}
-			if domain.IsNewDecision(rec) && !a.ui.hasOverlay() && a.queue.keyedWithin(now, lookTime) {
+			if domain.IsNewDecision(rec) && !a.ui.hasOverlay() && !a.navPreviewing() && a.queue.keyedWithin(now, lookTime) {
 				a.sawDecision(rec)
 			}
 		}

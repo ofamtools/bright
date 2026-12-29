@@ -92,7 +92,7 @@ func (a *App) pageLayout() domain.PageLayout {
 
 func (a *App) groupOpen(key string) bool {
 	if key == domain.PagesTask {
-		return a.sideTabs.isOpen(key)
+		return a.sideTabs.IsOpen(key)
 	}
 	return a.pageOrderView().Open(key)
 }
@@ -160,7 +160,7 @@ func (a *App) sideRowOf(target string) (sideRow, bool) {
 func (a *App) goToPage(name string) {
 	for _, row := range a.sideRows() {
 		if orderedName(row) == name {
-			a.sideTabs.goTo(row.target)
+			a.sideTabs.GoTo(row.target)
 		}
 	}
 }
@@ -205,7 +205,7 @@ func (a *App) moveSideTab(row sideRow, delta int) string {
 		return title + " is the first one"
 	}
 	a.moves.move(name, order.Text(), from, time.Now().Add(moveSettles))
-	a.sideTabs.goTo(row.target)
+	a.sideTabs.GoTo(row.target)
 	return a.whereItIs(name)
 }
 
@@ -265,7 +265,7 @@ func (a *App) newPageGroup(row sideRow) string {
 		res, err := a.changePages("page.group", map[string]any{"name": cmp.Or(title, "-"), "above": name})
 		rows := a.sideRows()
 		if i := slices.IndexFunc(rows, func(row sideRow) bool { return orderedName(row) == name }); err == nil && i > 0 {
-			a.sideTabs.goTo(rows[i-1].target)
+			a.sideTabs.GoTo(rows[i-1].target)
 		}
 		return res.Message, err
 	})

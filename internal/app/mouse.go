@@ -118,7 +118,7 @@ func (a *App) handleLeftClick(x, y int) {
 		return
 	}
 	if !a.ui.hasOverlay() {
-		a.sideTabs.leave()
+		a.sideTabs.Leave()
 	}
 	for _, z := range hits {
 		if z.Scope == "shell" && z.Kind == "tab" {
@@ -330,7 +330,7 @@ func (a *App) handleMouseWheel(x, y, delta int) {
 	}
 
 	if slices.ContainsFunc(hits, isSideZone) {
-		a.sideTabs.scroll(delta)
+		a.sideTabs.Scroll(delta)
 		return
 	}
 

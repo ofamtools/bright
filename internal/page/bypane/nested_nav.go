@@ -15,16 +15,18 @@ import (
 
 const sideTabBar, tabOverview, tabLive, tabArtifacts = "tabbar", "overview", "live", "artifacts"
 
-func nestedColumns(w int) layout {
-	if rw := panenav.RailWidth(w); rw > 0 {
-		return layout{listW: rw, x: rw + 2, w: max(1, w-rw-3)}
+func nestedColumns(w int, hideRail bool) layout {
+	if !hideRail {
+		if rw := panenav.RailWidth(w); rw > 0 {
+			return layout{listW: rw, x: rw + 2, w: max(1, w-rw-3)}
+		}
 	}
 	return layout{single: true, listW: w, x: 2, w: max(1, w-3)}
 }
 
 func (p *Page) contentW() int {
 	if p.nestedOn {
-		return nestedColumns(p.lastW).w
+		return nestedColumns(p.lastW, p.hideRail).w
 	}
 	return columns(p.lastW).w
 }
@@ -176,6 +178,9 @@ func (p *Page) nestedDo(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 		case p.side == sidePanes && in.Step < 0:
 			return []page.Effect{page.FocusNav{}}, true
 		case p.side == sidePanes && in.Step > 0:
+			if it, ok := p.shell.SelectedItem(p.navList(s)); ok && it.IsPage() {
+				return []page.Effect{page.GoTo{Page: it.PageID}}, true
+			}
 			p.enterStage()
 		case p.side == sideTabBar:
 			if p.shell.StepTabBar(in.Step) {
@@ -230,6 +235,10 @@ func (p *Page) nestedDo(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 		}
 	case page.Command:
 		switch in.Name {
+		case "nested_nav_focus":
+			p.side = sidePanes
+			p.shell.SetFocus(panestage.FocusNav)
+			return nil, true
 		case "focus_nav":
 			return []page.Effect{page.FocusNav{}}, true
 		case "stage_tab":
@@ -240,6 +249,11 @@ func (p *Page) nestedDo(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 		case "tabbar_col":
 			return p.nestedDo(page.Column{Step: in.N}, s)
 		case "enter_stage", "inside":
+			if p.side == sidePanes {
+				if it, ok := p.shell.SelectedItem(p.navList(s)); ok && it.IsPage() {
+					return []page.Effect{page.GoTo{Page: it.PageID}}, true
+				}
+			}
 			p.enterStage()
 			return nil, true
 		case "open":
@@ -291,7 +305,8 @@ func (p *Page) drawNested(c page.Canvas, s page.Snapshot) {
 		pane := p.det.pane()
 		hdr.PaneTitle, hdr.Project, hdr.ProjectColor, hdr.State, hdr.Subtitle = pane.title, pane.project, pane.color, panenav.State(pane.state), p.det.subtitle()
 	}
-	body, _ := p.shell.DrawChrome(c, s, p.navList(s), "By Pane", p.data.stable(), hdr, false)
+	p.hideRail = panestage.HideRail(s)
+	body, _ := p.shell.DrawChrome(c, s, p.navList(s), "By Pane", p.data.stable(), hdr, p.hideRail)
 	if body.H <= 0 {
 		return
 	}
