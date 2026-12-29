@@ -346,10 +346,13 @@ func TestSpecKeysAndFormattingHelpers(t *testing.T) {
 }
 
 func TestBoxesAndActionsTakeTheMouseWithoutCapturedKeys(t *testing.T) {
-	s := fakeSnap{bindings: []domain.Record{{
-		Kind: "binding", ID: "b.used",
-		Props: map[string]any{"key": "ctrl+w a", "mode": "normal", "action": "ui.help.open", "enabled": true},
-	}}}
+	s := fakeSnap{
+		bindings: []domain.Record{{
+			Kind: "binding", ID: "b.used",
+			Props: map[string]any{"key": "ctrl+w a", "mode": "normal", "action": "ui.help.open", "enabled": true},
+		}},
+		flags: map[string]bool{settingKeyboxGrid: false},
+	}
 	p := New()
 	p.Do(page.Settle{W: 110, H: 28, Scrolloff: 2}, s)
 	p.Do(StopCapture(), s)
@@ -382,6 +385,112 @@ func TestBoxesAndActionsTakeTheMouseWithoutCapturedKeys(t *testing.T) {
 	}
 	if !free || !used {
 		t.Errorf("free slot in emerald: %v, used slot muted: %v\n%s", free, used, screenText(sc))
+	}
+}
+
+func TestKeyBoxesCardGridTabsFilters2DNavClickSearchAndOptOut(t *testing.T) {
+	s := fakeSnap{
+		bindings: []domain.Record{
+			{Kind: "binding", ID: "b.j", Props: map[string]any{"key": "j", "mode": "normal", "action": "ui.motion", "enabled": true, "builtin": true}},
+			{Kind: "binding", ID: "b.minor.a", Props: map[string]any{"key": "a", "mode": "minor.task", "action": "task.add", "enabled": true, "builtin": true}},
+			{Kind: "binding", ID: "sandbox.normal.Fa", Props: map[string]any{"key": "F a", "mode": "normal", "action": "filter.all", "enabled": true, "builtin": false}},
+		},
+	}
+
+	p := New()
+	p.Do(page.Settle{W: 160, H: 36, Scrolloff: 2}, s)
+
+	// Draw in Capture mode -> clickable sandbox_tab HitZones exist.
+	sc := render.NewScreen(160, 36)
+	pal := render.DefaultPalette()
+	sc.BeginFrame(pal.Bg)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 160, H: 36}, Palette: pal, Live: true}, s)
+	boxesTab, ok := sc.FindHit("page", "sandbox_tab", "boxes", 1)
+	if !ok {
+		t.Fatalf("expected clickable sandbox_tab 'boxes' HitZone")
+	}
+
+	// Clicking Key Boxes tab exits Capture mode and enters Key Boxes Card Grid.
+	p.Do(page.Click{Kind: boxesTab.Kind, ID: boxesTab.ID, Index: boxesTab.Index}, s)
+	f := p.Facts(s)
+	if f.Extra["capturing"] != "" || f.Extra["keyboxGrid"] != "true" || f.Cursor.Size == 0 {
+		t.Fatalf("expected active Key Boxes grid after tab click, got %+v", f)
+	}
+
+	// Render Key Boxes Card Grid -> filter chips, card boxes, and keycap pills have HitZones.
+	sc.BeginFrame(pal.Bg)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 160, H: 36}, Palette: pal, Live: true}, s)
+	txt := screenText(sc)
+	for _, want := range []string{"Open Lowercase (Global)", "Minor-Only Lowercase", "Open Symbols", "All Open", "Minor-Only", "Prefixes"} {
+		if !strings.Contains(txt, want) {
+			t.Errorf("expected Key Boxes grid screen to contain %q", want)
+		}
+	}
+	if _, ok := sc.FindHit("page", "sandbox_filter", "prefixes", 2); !ok {
+		t.Errorf("expected clickable sandbox_filter 'prefixes' HitZone")
+	}
+
+	// 2D keyboard nav: horizontal l/h, vertical j/k, card jump JumpRoot.
+	firstKey := p.Facts(s).Extra["selectedKey"]
+	p.Do(page.Command{Name: "group_next"}, s)
+	secondKey := p.Facts(s).Extra["selectedKey"]
+	if secondKey == "" || secondKey == firstKey {
+		t.Fatalf("expected group_next to step to next pill: first=%q second=%q", firstKey, secondKey)
+	}
+	p.Do(page.Command{Name: "grid_down"}, s)
+	downKey := p.Facts(s).Extra["selectedKey"]
+	if downKey == secondKey {
+		t.Fatalf("expected grid_down to move vertically from %q", secondKey)
+	}
+	p.Do(page.JumpRoot{Delta: 1}, s)
+	if jumpedKey := p.Facts(s).Extra["selectedKey"]; jumpedKey == downKey {
+		t.Fatalf("expected JumpRoot to jump to next card from %q", downKey)
+	}
+
+	// Click "Prefixes" filter chip -> double-click pill "F b" emits Bound with exact chord "F b".
+	p.Do(page.Click{Kind: "sandbox_filter", ID: "prefixes", Index: 2}, s)
+	eff := p.Do(page.Click{Kind: "keybox_pill", ID: "F b", Double: true}, s)
+	if len(eff) != 1 {
+		t.Fatalf("expected 1 Bound effect on double-click of 'F b', got %+v", eff)
+	}
+	if b, ok := eff[0].(page.Bound); !ok || b.Action != BindAction || b.Args["key"] != "F b" {
+		t.Fatalf("unexpected double-click bind effect: %+v", eff[0])
+	}
+
+	// Enter on focused pill also emits Bound.
+	eff = p.Do(page.Command{Name: "bind"}, s)
+	if b, ok := eff[0].(page.Bound); !ok || b.Args["key"] != "F b" {
+		t.Fatalf("unexpected Enter bind effect: %+v", eff)
+	}
+
+	// Live / search filters cards & pills; Used filter allows u toggle / x unbind on custom "F a".
+	p.Do(page.Click{Kind: "sandbox_filter", ID: "used", Index: 3}, s)
+	sSearch := s
+	sSearch.search = "filter.all"
+	if got := p.Facts(sSearch).Extra["selectedKey"]; got != "F a" {
+		t.Fatalf("expected search 'filter.all' to focus 'F a', got %q", got)
+	}
+	eff = p.Do(page.Command{Name: "unset_toggle"}, sSearch)
+	if pt, ok := eff[0].(page.Patch); !ok || pt.Ref.ID != "sandbox.normal.Fa" {
+		t.Fatalf("expected toggle Patch for sandbox.normal.Fa, got %+v", eff)
+	}
+	eff = p.Do(page.Command{Name: "clear"}, sSearch)
+	if del, ok := eff[0].(page.Delete); !ok || del.Ref.ID != "sandbox.normal.Fa" {
+		t.Fatalf("expected Delete for custom binding sandbox.normal.Fa, got %+v", eff)
+	}
+
+	// Mouse wheel scrolls cleanly.
+	p.Do(page.Click{Kind: "sandbox_filter", ID: "all", Index: 5}, s)
+	p.Do(page.Wheel{Delta: 4}, s)
+	if vt := p.Facts(s).Cursor.ViewTop; vt == 0 {
+		t.Errorf("expected wheel scroll to advance ViewTop in All Keys grid")
+	}
+
+	// Opt-out ui.sandbox_keybox_grid=false falls back to classic list mode.
+	optOut := s
+	optOut.flags = map[string]bool{settingKeyboxGrid: false}
+	if optOutFacts := p.Facts(optOut); optOutFacts.Extra["keyboxGrid"] != "" {
+		t.Fatalf("expected ui.sandbox_keybox_grid=false to disable grid mode, got %+v", optOutFacts.Extra)
 	}
 }
 

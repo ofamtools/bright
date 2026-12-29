@@ -153,3 +153,27 @@ func TestSandboxBindDirectActionAndKeyEventConversion(t *testing.T) {
 		}
 	}
 }
+
+func TestSandboxTabsAreClickableInCaptureMode(t *testing.T) {
+	h := newUI(t)
+	h.a.openSandboxPage()
+	h.screen()
+	tab, ok := h.a.screen.FindHit("page", "sandbox_tab", "boxes", 1)
+	if !ok {
+		t.Fatal("no Key Boxes tab in Capture mode")
+	}
+
+	// A click elsewhere is captured like any key.
+	h.a.HandleKeyForTest(keymap.MouseClick(tab.Rect.X, tab.Rect.Y+6))
+	if f, _ := h.a.factsOf(pageSandbox); f.Extra["capturing"] != "true" {
+		t.Fatalf("a click outside the tabs left Capture mode: %+v", f.Extra)
+	}
+	if scr := h.screen(); !strings.Contains(scr, "mouse:left") {
+		t.Fatalf("a click outside the tabs was not recorded:\n%s", scr)
+	}
+
+	h.a.HandleKeyForTest(keymap.MouseClick(tab.Rect.X, tab.Rect.Y))
+	if f, _ := h.a.factsOf(pageSandbox); f.Extra["capturing"] == "true" || f.Extra["keyboxGrid"] != "true" {
+		t.Fatalf("a click on the Key Boxes tab did not open it: %+v", f.Extra)
+	}
+}

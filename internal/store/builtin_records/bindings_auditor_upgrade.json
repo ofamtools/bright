@@ -7,6 +7,14 @@
       "title": "Base Bindings & Minor Mode Overlaps in Sandbox",
       "value": true,
       "valueType": "bool"
+    },
+    "ui.sandbox_keybox_grid": {
+      "category": "input",
+      "pages": ["sandbox"],
+      "description": "Show Key Boxes in Binding Sandbox (g ;) as a responsive multi-column bordered card grid of interactive keycap pills with prefix budgets and open gaps. Turn it off to fall back to the classic flat-list Key Boxes view.",
+      "title": "Key Boxes Card Grid in Binding Sandbox",
+      "value": true,
+      "valueType": "bool"
     }
   }
 }

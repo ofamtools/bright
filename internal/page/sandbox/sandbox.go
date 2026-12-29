@@ -16,6 +16,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/declarative"
 	"ofam.dev/mabuchii/internal/page/sandbox/audit"
 	"ofam.dev/mabuchii/internal/page/sandbox/basekeys"
+	"ofam.dev/mabuchii/internal/page/sandbox/keyboxes"
 	"ofam.dev/mabuchii/internal/page/sandbox/keyfmt"
 	"ofam.dev/mabuchii/internal/page/sandbox/minormodes"
 	"ofam.dev/o-tui/presenter"
@@ -30,6 +31,7 @@ const (
 	BindAction = "ui.sandbox.bind"
 
 	settingBaseAndOverlaps = "ui.sandbox_base_and_overlaps"
+	settingKeyboxGrid      = "ui.sandbox_keybox_grid"
 	maxHistory             = 100
 )
 
@@ -66,6 +68,9 @@ type Page struct {
 	baseBucketIdx int
 	minorSecIdx   int
 	filter        int // 0=All, 1=Free/Safe, 2=Used/Bound, 3=Issues/Clashes
+	gridFilter    keyboxes.Filter
+	gridPillIdx   int
+	gridScrollY   int
 	simPageIdx    int
 	simNounIdx    int
 	simModeIdx    int
@@ -77,6 +82,9 @@ func New() *Page {
 	p.host = declarative.New(declarative.Spec{
 		View: viewRaw, Arrange: presenter.NewList, MinW: 32, MinH: 12, Chrome: 17, Margin: true,
 		Read: p.read, Do: p.do,
+		Painters: map[string]declarative.Painter{
+			"tabs": p.paintTabs, "filters": p.paintFilters, "keyboxGrid": p.paintKeyboxGrid,
+		},
 	})
 	return p
 }
@@ -92,13 +100,19 @@ func Spec() page.Spec {
 
 func keys() []page.Key {
 	var out []page.Key
-	for _, k := range []struct{ name, cmd string }{
-		{"i", "capture_start"}, {"c", "capture_start"}, {"enter", "bind"}, {"b", "rebind"},
-		{"x", "clear"}, {"C", "clear"}, {"R", "reset"},
-		{"tab", "view_next"}, {"backtab", "view_prev"}, {"l", "group_next"}, {"h", "group_prev"},
-		{"f", "filter_cycle"}, {"p", "sim_page"}, {"n", "sim_noun"}, {"m", "sim_mode"}, {"u", "unset_toggle"},
+	for _, k := range []struct{ name, cmd, when string }{
+		{"i", "capture_start", "!capturing"}, {"c", "capture_start", "!capturing"},
+		{"enter", "bind", "!capturing"}, {"b", "rebind", "!capturing"},
+		{"x", "clear", "!capturing"}, {"C", "clear", "!capturing"}, {"R", "reset", "!capturing"},
+		{"tab", "view_next", "!capturing"}, {"backtab", "view_prev", "!capturing"},
+		{"l", "group_next", "!capturing"}, {"h", "group_prev", "!capturing"},
+		{"f", "filter_cycle", "!capturing"}, {"p", "sim_page", "!capturing"},
+		{"n", "sim_noun", "!capturing"}, {"m", "sim_mode", "!capturing"}, {"u", "unset_toggle", "!capturing"},
+		{"left", "group_prev", "!capturing && keyboxGrid"}, {"right", "group_next", "!capturing && keyboxGrid"},
+		{"j", "grid_down", "!capturing && keyboxGrid"}, {"down", "grid_down", "!capturing && keyboxGrid"},
+		{"k", "grid_up", "!capturing && keyboxGrid"}, {"up", "grid_up", "!capturing && keyboxGrid"},
 	} {
-		out = append(out, page.Key{Name: k.name, Mode: "normal", When: "!capturing", EndsCount: true, Intent: page.Command{Name: k.cmd}})
+		out = append(out, page.Key{Name: k.name, Mode: "normal", When: k.when, EndsCount: true, Intent: page.Command{Name: k.cmd}})
 	}
 	return out
 }
@@ -173,6 +187,21 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		extra["escPending"] = "true"
 	}
 	extra["mode"] = mode
+	if p.inKeyboxGrid(s) {
+		extra["keyboxGrid"], extra["wheel"] = "true", "text"
+		lay := p.gridLayout(s)
+		_, vh := p.gridViewportSize()
+		at, top := lay.ClampFocus(p.gridPillIdx), lay.ClampScroll(p.gridScrollY, vh)
+		if pp, ok := lay.FocusedPill(at); ok {
+			extra["selectedKey"] = pp.Pill.Key
+		}
+		f := page.Facts{
+			Badge: badge, ModeFor: modeFor, Extra: extra,
+			Cursor: page.Cursor{At: at, Size: len(lay.Pills), Chrome: 11, RowHeight: 1, ViewTop: top, ViewBottom: min(max(0, lay.TotalH-1), top+vh-1), HasViewport: true},
+		}
+		f.SetAcross(at)
+		return f
+	}
 	if ev, ok := p.selectedEvent(); ok {
 		extra["selectedKey"] = ev.Name
 	}
@@ -187,16 +216,33 @@ func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 	case page.Command:
 		return p.handleCommand(in, s), true
 	case page.Click:
-		if in.Kind != "row" || p.noRows(s) {
+		return p.handleClick(in, s)
+	case page.Wheel:
+		if p.inKeyboxGrid(s) {
+			lay := p.gridLayout(s)
+			_, vh := p.gridViewportSize()
+			p.gridScrollY = lay.ClampScroll(p.gridScrollY+in.Delta, vh)
+			return nil, true
+		}
+		return nil, p.noRows(s)
+	case page.Select:
+		if p.inKeyboxGrid(s) {
+			lay := p.gridLayout(s)
+			_, vh := p.gridViewportSize()
+			p.gridPillIdx = lay.ClampFocus(in.Index)
+			p.gridScrollY = lay.EnsureVisible(p.gridScrollY, vh, p.gridPillIdx)
 			return nil, true
 		}
 		return nil, false
-	case page.Wheel:
-		if p.noRows(s) {
-			return nil, true
+	case page.Column:
+		if p.inKeyboxGrid(s) {
+			return p.moveGridPill(s, in.Step, 0), true
 		}
 		return nil, false
 	case page.JumpRoot:
+		if p.inKeyboxGrid(s) {
+			return p.jumpGridCard(s, in.Delta), true
+		}
 		return nil, true
 	}
 	return nil, false
@@ -237,12 +283,29 @@ func (p *Page) handleCommand(cmd page.Command, s page.Snapshot) []page.Effect {
 	case "view_next", "view_prev":
 		n := p.viewCount(s)
 		p.view = (view + stepDelta(cmd.Name, "view_prev") + n) % n
+		p.gridPillIdx, p.gridScrollY = 0, 0
 		p.host.Reset()
 		names := []string{"Capture / History", "Key Boxes", "Action View", "Base Bindings (0 Minor)", "Minor Modes & Overlaps"}
 		return []page.Effect{page.Status{Text: "Sandbox view -> " + names[p.view]}}
 	case "group_next", "group_prev":
+		if p.inKeyboxGrid(s) {
+			return p.moveGridPill(s, stepDelta(cmd.Name, "group_prev"), 0)
+		}
 		return p.stepSection(s, stepDelta(cmd.Name, "group_prev"))
+	case "grid_down":
+		if p.inKeyboxGrid(s) {
+			return p.moveGridPill(s, 0, 1)
+		}
+	case "grid_up":
+		if p.inKeyboxGrid(s) {
+			return p.moveGridPill(s, 0, -1)
+		}
 	case "filter_cycle":
+		if p.inKeyboxGrid(s) {
+			p.gridFilter = (p.gridFilter + 1) % keyboxes.FilterCount
+			p.gridPillIdx, p.gridScrollY = 0, 0
+			return []page.Effect{page.Status{Text: "Key Boxes filter -> " + keyboxes.FilterLabel(p.gridFilter)}}
+		}
 		p.filter = (p.filter + 1) % 4
 		p.host.Reset()
 		return []page.Effect{page.Status{Text: "Filter -> " + []string{"All", "Free / Safe", "Claimed / Bound", "Custom / Clashes"}[p.filter]}}
@@ -354,6 +417,12 @@ func (p *Page) simContext() audit.SimContext {
 func (p *Page) simLabel() string { return p.simContext().Label() }
 
 func (p *Page) bindSelected(s page.Snapshot, allowDrill bool) []page.Effect {
+	if p.inKeyboxGrid(s) {
+		if pp, ok := p.gridLayout(s).FocusedPill(p.gridPillIdx); ok {
+			return []page.Effect{page.Bound{Action: BindAction, Args: map[string]any{"key": pp.Pill.Key}}}
+		}
+		return []page.Effect{page.Status{Text: "No key pill selected", IsErr: true}}
+	}
 	switch p.activeView(s) {
 	case 1:
 		if sl, ok := p.selectedSlot(s); ok {
@@ -406,6 +475,19 @@ func (p *Page) bindSelected(s page.Snapshot, allowDrill bool) []page.Effect {
 
 func (p *Page) focusedBinding(s page.Snapshot) (audit.Binding, bool) {
 	all := audit.LoadBindings(s)
+	if p.inKeyboxGrid(s) {
+		if pp, ok := p.gridLayout(s).FocusedPill(p.gridPillIdx); ok {
+			if len(pp.Pill.Matches) > 0 {
+				return pp.Pill.Matches[0], true
+			}
+			for _, b := range all {
+				if b.Key == pp.Pill.Key {
+					return b, true
+				}
+			}
+		}
+		return audit.Binding{}, false
+	}
 	switch p.activeView(s) {
 	case 1:
 		if sl, ok := p.selectedSlot(s); ok {
@@ -499,6 +581,9 @@ func (p *Page) read(s page.Snapshot) declarative.Reading {
 	if !p.capturing {
 		switch p.activeView(s) {
 		case 1:
+			if p.inKeyboxGrid(s) {
+				return p.readKeyboxGrid(s)
+			}
 			return p.readBoxes(s)
 		case 2:
 			return p.readActions(s)
@@ -546,7 +631,7 @@ func (p *Page) readBoxes(s page.Snapshot) declarative.Reading {
 	return declarative.Reading{
 		Lines: lines,
 		Values: func() []value.Field {
-			out := audit.BoxHeaderValues(g, p.simLabel())
+			out := append([]value.Field{declarative.Flag("keyboxGrid", false)}, audit.BoxHeaderValues(g, p.simLabel())...)
 			sl, ok := p.selectedSlot(s)
 			if !ok {
 				return out
@@ -579,7 +664,7 @@ func (p *Page) readActions(s page.Snapshot) declarative.Reading {
 		Lines: lines,
 		Values: func() []value.Field {
 			act, ok := p.selectedAction(s)
-			return audit.ActionHeaderValues(len(rows), act, ok)
+			return append([]value.Field{declarative.Flag("keyboxGrid", false)}, audit.ActionHeaderValues(len(rows), act, ok)...)
 		},
 	}
 }
@@ -592,8 +677,11 @@ func (p *Page) readBase(s page.Snapshot) declarative.Reading {
 		lines[i] = declarative.Line{Key: "base:" + r.Bucket + ":" + r.Key, Values: func() []value.Field { return basekeys.LineValues(r) }}
 	}
 	return declarative.Reading{
-		Lines:  lines,
-		Values: func() []value.Field { row, ok := p.selectedBase(s); return basekeys.HeaderValues(bk, row, ok, q) },
+		Lines: lines,
+		Values: func() []value.Field {
+			row, ok := p.selectedBase(s)
+			return append([]value.Field{declarative.Flag("keyboxGrid", false)}, basekeys.HeaderValues(bk, row, ok, q)...)
+		},
 	}
 }
 
@@ -605,32 +693,17 @@ func (p *Page) readMinor(s page.Snapshot) declarative.Reading {
 		lines[i] = declarative.Line{Key: fmt.Sprintf("minor:%s:%s:%d", r.Kind, r.Key, i), Values: func() []value.Field { return minormodes.LineValues(r) }}
 	}
 	return declarative.Reading{
-		Lines:  lines,
-		Values: func() []value.Field { row, ok := p.selectedMinor(s); return minormodes.HeaderValues(sec, row, ok, q) },
+		Lines: lines,
+		Values: func() []value.Field {
+			row, ok := p.selectedMinor(s)
+			return append([]value.Field{declarative.Flag("keyboxGrid", false)}, minormodes.HeaderValues(sec, row, ok, q)...)
+		},
 	}
 }
 
 func (p *Page) values(s page.Snapshot, getMatches func(string) []keyfmt.Match) []value.Field {
 	w, h := p.host.Size()
 	contentW := max(20, w-6)
-	modeBadge := " ◆ BROWSE "
-	hint := "tab views (Boxes/Actions/Base/Minor) · enter/b bind · u unset · i capture"
-	if sim := p.simLabel(); sim != "" {
-		modeBadge = " ◆ BROWSE · " + sim + " "
-	}
-	if p.capturing {
-		hint = "Press ANY key to inspect · esc esc or ctrl+g to browse"
-		modeBadge = " ● CAPTURE "
-		if p.escPending {
-			modeBadge = " ● CAPTURE · press esc again or ctrl+g to browse "
-		}
-	}
-	countLabel := fmt.Sprintf("%d/%d keys", len(p.history), maxHistory)
-	if len([]rune(modeBadge))+2+len(countLabel)+2+len(hint) > contentW {
-		hint = ""
-	} else if pad := len(hint) - len([]rune(hint)); pad > 0 {
-		hint += strings.Repeat(" ", pad)
-	}
 	inspTitle := " Live Key Inspector "
 	if !p.capturing && len(p.history) > 0 {
 		inspTitle = " Live Key Inspector (selected history entry) "
@@ -640,9 +713,9 @@ func (p *Page) values(s page.Snapshot, getMatches func(string) []keyfmt.Match) [
 		bindColX = 42
 	}
 	out := []value.Field{
+		declarative.Flag("keyboxGrid", false),
 		declarative.Flag("capturing", p.capturing), declarative.Flag("escPending", p.escPending),
-		declarative.Text("modeBadge", modeBadge), declarative.Text("countLabel", countLabel),
-		declarative.Text("hint", hint), declarative.Text("inspTitle", inspTitle),
+		declarative.Text("inspTitle", inspTitle),
 		declarative.Text("col0", "TIME"), declarative.Text("col1", "KEY"),
 		declarative.Text("col2", "RAW HEX"), declarative.Text("col3", "CURRENT BINDING"),
 		declarative.Text("inspLbl0", "Key"), declarative.Text("inspLbl1", "Raw Bytes"),

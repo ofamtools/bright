@@ -240,6 +240,43 @@ func modeMatches(mode string, f domain.Facts) bool {
 	return false
 }
 
+// IsNormalMode reports whether a binding of mode belongs to the normal-mode keyspace.
+func IsNormalMode(mode string) bool { return mode == "" || mode == "normal" || mode == "global" }
+
+// majorOf names the major mode in which a binding of mode can fire; "" fires in all of them.
+func majorOf(mode string) string {
+	switch {
+	case mode == "global":
+		return ""
+	case mode == "minor.pane.live":
+		return "terminal"
+	case mode == "" || strings.HasPrefix(mode, "minor."):
+		return "normal"
+	}
+	return mode
+}
+
+// Occlusion returns the binding among exact (all on one key) that fires before the longer
+// chords can be typed, and how many chords it takes away: only those of a mode that can be
+// active together with its own.
+func Occlusion(exact, chords []Binding) (Binding, int) {
+	for _, m := range exact {
+		if m.Action == "input.submode" {
+			break
+		}
+		major, n := majorOf(m.Mode), 0
+		for _, sub := range chords {
+			if other := majorOf(sub.Mode); major == "" || other == "" || major == other {
+				n++
+			}
+		}
+		if n > 0 {
+			return m, n
+		}
+	}
+	return Binding{}, 0
+}
+
 // Simulate evaluates what WOULD happen if keySeq were pressed under ctx.
 func Simulate(all []Binding, keySeq string, ctx SimContext) EvalResult {
 	norm := NormalizeKey(keySeq)
