@@ -1,5 +1,68 @@
 [
 {
+  "version": "v0.3.231",
+  "date": "2026-12-29",
+  "summary": "Unified single left rail + PAGES accordion, branching Undo/Redo Tree + ctrl+r redo, dynamic live key hints + ctrl+m filter mode, and honest hand-in-to-out Release Timing wait",
+  "changes": [
+    {
+      "text": "[[Unified Left Rail & User-Controlled PAGES Accordion]] combines the left nav and page side-navs into one persistent rail with a user-controlled `▾ PAGES` accordion (never auto-collapsed) and active page sections (`By pane`, `Agents`, `Work`/`Pipelines`, `Config`, `Data`) underneath; `ctrl+w l` moves to the stage while keeping the rail visible (`ui.side_nav_pages_accordion`)",
+      "feature": "Navigation",
+      "where": "Left navigation rail across all pages",
+      "steps": [
+        {
+          "keys": "ctrl+w h / ctrl+w l",
+          "does": "moves focus between the unified left rail and main stage while keeping the rail visible"
+        },
+        {
+          "keys": "enter / space",
+          "does": "expands or collapses the PAGES accordion whenever you choose (never auto-collapsed)"
+        }
+      ],
+      "expect": "One unified left rail stays visible on `ctrl+w l`, keeps `PAGES` open until you toggle it, and renders page-specific side-navs underneath without duplicate second rails."
+    },
+    {
+      "text": "[[Branching Undo/Redo Tree & ctrl+r Redo]] turns undo/redo into a persistent branching tree (mutating off-tip forks a new branch instead of dropping redo), adds `ctrl+r` redo everywhere including nav, and adds a Compare-style **Undo Tree** page (`ui.undo_tree_page`)",
+      "feature": "Undo Tree",
+      "where": "Undo Tree page (`{page:undo_tree}`) and global `u` / `ctrl+r`",
+      "steps": [
+        {
+          "keys": "u / ctrl+r",
+          "does": "steps backward and forward along the active undo/redo branch (works in nav too)"
+        },
+        {
+          "keys": "enter",
+          "does": "walks the undo tree via LCA to any node across branches (Undo/Redo All)"
+        },
+        {
+          "keys": "x / a",
+          "does": "reverts or reapplies just the single focused node without touching siblings"
+        }
+      ],
+      "expect": "Undo/redo preserves alternate branches in SQLite and lets you inspect diffs, walk anywhere, or cherry-undo/redo a single node."
+    },
+    {
+      "text": "[[Dynamic Live Key Hints & ctrl+m Filter Mode]] changes filter-mode cycling default from `ctrl+r` to `ctrl+m` (freeing `ctrl+r` for redo), resolves filter & mux UI key hints live from the keymap, and adds a static `archtest` ratchet blocking new hardcoded UI key strings",
+      "feature": "Bindings",
+      "where": "Search bars, Config filter pill, Palette/Picker/Dropdown footers, and top bar",
+      "steps": [
+        {
+          "keys": "ctrl+m",
+          "does": "cycles filter mode (rebindable; UI pills and footers update live when rebound or disabled)"
+        }
+      ],
+      "expect": "Rebinding `ui.filter_mode.cycle` or `mux.leader` immediately updates every rendered hint in the UI instead of showing stale hardcoded keys."
+    },
+    {
+      "text": "[[Honest Release Timing Wait (Hand-In → Out)]] measures real wall-clock wait from earliest branch hand-in to going out (minus active work) and displays `Hand-in→Test` in the detail panel instead of only ~8ms lock overhead",
+      "feature": "Releases",
+      "where": "Release Timing page (`{page:release_timing}`)",
+      "look": "Open Release Timing — the `WAIT: HAND-IN→OUT` card and detail header now reflect real queue, review, repair, restart, and lock wait time.",
+      "expect": "No more misleading 8ms wait averages; every release shows true hand-in-to-out wait and hand-in-to-test time."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.230",
   "date": "2026-12-29",
   "summary": "Web-style Provider Usage dashboard & auto-cache, Key Boxes card grid, 48 page minor modes, shared answers in both turns, 125% TUI CPU fix, and faster release pipeline",

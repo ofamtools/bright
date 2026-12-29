@@ -1,4 +1,25 @@
 [
+{"version":"v0.3.231","since":"v0.3.230",
+"keys":[
+{"what":"new","now":{"id":"spec.record.redo","title":"redo","action":"record.redo","key":"ctrl+r","mode":"normal","when":"!filterByMode"}}
+,{"what":"changed","now":{"id":"bind.filter.mode.normal","title":"filter mode","action":"ui.filter_mode.cycle","key":"ctrl+m","mode":"normal","when":"filterByMode"},"was":{"id":"bind.filter.mode.normal","title":"filter mode","action":"ui.filter_mode.cycle","key":"ctrl+r","mode":"normal","when":"filterByMode"}}
+,{"what":"changed","now":{"id":"bind.modal.filter_mode.insert","title":"filter mode","action":"ui.filter_mode.cycle","key":"ctrl+m","mode":"insert","when":"filterByMode"},"was":{"id":"bind.modal.filter_mode.insert","title":"filter mode","action":"ui.filter_mode.cycle","key":"ctrl+r","mode":"insert","when":"filterByMode"}}
+,{"what":"changed","now":{"id":"bind.modal.filter_mode.picker","title":"filter mode","action":"ui.filter_mode.cycle","key":"ctrl+m","mode":"picker","when":"filterByMode"},"was":{"id":"bind.modal.filter_mode.picker","title":"filter mode","action":"ui.filter_mode.cycle","key":"ctrl+r","mode":"picker","when":"filterByMode"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.side_nav_pages_accordion","title":"Unified Left Rail with Collapsible Pages Accordion","value":true}}
+,{"what":"new","now":{"id":"ui.undo_tree_page","title":"Undo Tree Page","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"record.redo","title":"Redo undone change","key":"ctrl+r"}}
+,{"what":"new","now":{"id":"record.redo_node","title":"Redo single node"}}
+,{"what":"new","now":{"id":"record.undo_goto","title":"Walk undo tree to node"}}
+,{"what":"new","now":{"id":"record.undo_node","title":"Undo single node"}}
+,{"what":"new","now":{"id":"record.undo_tree","title":"Inspect undo tree"}}
+],
+"pages":[
+{"what":"new","now":{"id":"undo_tree","title":"Undo tree"}}
+]},
 {"version":"v0.3.230","since":"v0.3.229",
 "keys":[
 {"what":"changed","now":{"id":"bind.feed.empty.pick_cwd","title":"pick directory","action":"feed.pick_cwd","key":"t w","mode":"minor.page.feed","when":"page==feed && !hasFocus"},"was":{"id":"bind.feed.empty.pick_cwd","title":"pick directory","action":"feed.pick_cwd","key":"t w","mode":"normal","when":"page==feed && !hasFocus"}}
