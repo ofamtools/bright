@@ -111,11 +111,30 @@ func filterActionEntriesInPlace(entries []overlayActionItem, mode domain.FilterM
 	if matcher.IsEmpty() {
 		return entries
 	}
-	var out []overlayActionItem
+	type scored struct {
+		item  overlayActionItem
+		score int
+	}
+	var hits []scored
 	for _, e := range entries {
-		if _, ok := matcher.MatchFields(e.spec.Title, e.spec.ID, actionHaystack(e.spec, e.key)); ok {
-			out = append(out, e)
+		if sc, ok := matcher.MatchFields(e.spec.Title, e.spec.ID, actionHaystack(e.spec, e.key)); ok {
+			hits = append(hits, scored{item: e, score: sc})
 		}
+	}
+	// Preserve scope grouping order, but rank by match score within each contiguous scope run
+	// so Title/ID matches always appear above description-only matches.
+	for start := 0; start < len(hits); {
+		end := start + 1
+		for end < len(hits) && hits[end].item.scope == hits[start].item.scope {
+			end++
+		}
+		seg := hits[start:end]
+		sort.SliceStable(seg, func(i, j int) bool { return seg[i].score > seg[j].score })
+		start = end
+	}
+	out := make([]overlayActionItem, len(hits))
+	for i, h := range hits {
+		out[i] = h.item
 	}
 	return out
 }

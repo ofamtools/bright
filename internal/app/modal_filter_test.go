@@ -203,3 +203,77 @@ func TestDynamicFilterModeKeyRebindUpdatesRenderedUI(t *testing.T) {
 		t.Fatalf("disabled binding must be omitted cleanly from palette footer:\n%s", txt)
 	}
 }
+
+func TestFilterActionEntriesInPlaceRanksWithinScope(t *testing.T) {
+	entries := []overlayActionItem{
+		// ScopeNoun: description-only match listed BEFORE title match.
+		{scope: keymap.ScopeNoun, spec: catalog.ActionSpec{ID: "task.notes", Title: "Toggle notes", Description: "Show agent notes"}},
+		{scope: keymap.ScopeNoun, spec: catalog.ActionSpec{ID: "task.dispatch_agent", Title: "Dispatch agent", Description: "Send to worker"}},
+		// ScopeGlobal: description-only matches listed BEFORE Title and ID matches.
+		{scope: keymap.ScopeGlobal, spec: catalog.ActionSpec{ID: "app.about", Title: "About mabuchii", Description: "Shows installed agent CLIs"}},
+		{scope: keymap.ScopeGlobal, spec: catalog.ActionSpec{ID: "page.hide", Title: "Hide a page", Description: "Hides a new page of an agent"}},
+		{scope: keymap.ScopeGlobal, spec: catalog.ActionSpec{ID: "agent.event", Title: "Report lifecycle event", Description: "Record event"}},
+		{scope: keymap.ScopeGlobal, spec: catalog.ActionSpec{ID: "pane.pick", Title: "Pick live agent pane", Description: "Choose a pane"}},
+	}
+
+	got := filterActionEntriesInPlace(entries, domain.ResolveFilterMode(nil, "substring"), "agent")
+	if len(got) != 6 {
+		t.Fatalf("got %d matches, want 6", len(got))
+	}
+	// Scope grouping preserved: both ScopeNoun entries stay ahead of ScopeGlobal.
+	if got[0].scope != keymap.ScopeNoun || got[1].scope != keymap.ScopeNoun {
+		t.Fatalf("scope grouping broken: got scopes %v, %v", got[0].scope, got[1].scope)
+	}
+	// Within ScopeNoun: Title/ID match ranks above description-only match.
+	if got[0].spec.ID != "task.dispatch_agent" {
+		t.Fatalf("ScopeNoun top match = %q, want task.dispatch_agent", got[0].spec.ID)
+	}
+	// Within ScopeGlobal: ID-prefix (agent.event) & Title-word (pane.pick) rank ABOVE description-only (app.about & page.hide).
+	if got[2].spec.ID != "agent.event" || got[3].spec.ID != "pane.pick" {
+		t.Fatalf("ScopeGlobal top matches = [%q, %q], want [agent.event, pane.pick]", got[2].spec.ID, got[3].spec.ID)
+	}
+	if got[4].spec.ID != "app.about" || got[5].spec.ID != "page.hide" {
+		t.Fatalf("ScopeGlobal description-only tail = [%q, %q], want [app.about, page.hide]", got[4].spec.ID, got[5].spec.ID)
+	}
+}
+
+func TestInspectorTopActionsStayPopulatedWhileModalOpen(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+	if err := store.SeedDefaults(ctx, st); err != nil {
+		t.Fatalf("seed defaults: %v", err)
+	}
+	if _, err := st.Create(ctx, "task", "task-1", map[string]any{"title": "Ship release"}); err != nil {
+		t.Fatalf("create task: %v", err)
+	}
+	a := newTestAppWithStore(t, st)
+	a.SetSize(200, 42)
+	a.ui.inspectorOpen = true
+	a.switchPage(pageTasks)
+	a.reloadCache()
+
+	// Open Contextual Actions modal (`;`) — Inspector TOP ACTIONS must still list normal-mode actions!
+	a.HandleKeyForTest(keymap.Key{Name: ";", Rune: ';'})
+	var sink bytes.Buffer
+	a.RenderFrame(&sink)
+	txt := screenText(a)
+	if !strings.Contains(txt, "TOP ACTIONS") {
+		t.Fatalf("expected TOP ACTIONS section in Inspector:\n%s", txt)
+	}
+	// Also verify footer lists all 5 modes.
+	if !strings.Contains(txt, "fuzzy/substr/regex/exact/facet") {
+		t.Fatalf("expected modal footer to list all 5 filter modes:\n%s", txt)
+	}
+	// Verify inspectorTopActions with normalized facts returns non-empty bindings while overlay is open.
+	f := a.currentFacts()
+	f.MajorMode = "normal"
+	f.OverlayOpen = false
+	f.OverlayKind = ""
+	if acts := a.inspectorTopActions(f, "task"); len(acts) == 0 {
+		t.Fatal("expected non-empty inspectorTopActions for task while overlayActions is open")
+	}
+}

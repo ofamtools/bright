@@ -153,7 +153,11 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 	// TOP ACTIONS from ContextChain (this noun -> this page -> global record actions)
 	a.screen.DrawText(x, y, w, "TOP ACTIONS   ; all", pal.Blue, pal.Surface, vt.AttrBold)
 	y++
-	bindings := a.inspectorTopActions(inspFacts, rec.Kind)
+	topFacts := inspFacts
+	topFacts.MajorMode = "normal"
+	topFacts.OverlayOpen = false
+	topFacts.OverlayKind = ""
+	bindings := a.inspectorTopActions(topFacts, rec.Kind)
 	shown := 0
 	for _, b := range bindings {
 		if shown >= 6 || y >= r.Y+r.H-8 {
@@ -367,7 +371,7 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 		if a.ui.isOverlayInsert() {
 			frame.drawFooter(picker.StartLabel(startMode, true) + page.FormatKeyHint(snap, " · ",
 				page.KeyHint{Key: "↑↓/ctrl+n/p", Label: "move"},
-				page.KeyHint{Action: "ui.filter_mode.cycle", Mode: "insert", Label: "mode (fuzzy/substr/regex)"},
+				page.KeyHint{Action: "ui.filter_mode.cycle", Mode: "insert", Label: "mode (fuzzy/substr/regex/exact/facet)"},
 				page.KeyHint{Key: "enter/esc", Label: "normal, then enter run"},
 			))
 		} else {
