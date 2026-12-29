@@ -1,5 +1,32 @@
 [
 {
+  "version": "v0.3.234",
+  "date": "2026-12-29",
+  "summary": "Pickers now size path columns dynamically, keep attachment filenames visible, and make attachment/file/URL paths clickable OSC-8 links",
+  "changes": [
+    {
+      "text": "[[Dynamic Picker Detail Width & Clickable OSC-8 Path Links]] removes the 58-char truncation on `Insert from Context (ctrl+x c)` and the fixed 36-col cap in pickers so attachment/file paths use the dead middle space, preserve parent+filename when narrowed, and render as underlined clickable OSC-8 terminal links in both rows and the bottom preview",
+      "feature": "Pickers",
+      "where": "Insert from Context (`ctrl+x c`) and all record pickers",
+      "steps": [
+        {
+          "keys": "ctrl+x c",
+          "does": "opens Insert from Context — attachment paths now expand across the row, show the full path in the preview, and can be Cmd-clicked directly to open the image/file"
+        }
+      ],
+      "expect": "No more dead empty middle column or cut-off `@/Users/.../.local/share/…` paths; every file/attachment/URL detail is a live OSC-8 hyperlink."
+    },
+    {
+      "text": "[[Key Boxes Free/Total Count Accuracy]] counts all keys in the box denominator so `Global a–z A–Z` shows `/52 free` accurately",
+      "feature": "Bindings",
+      "where": "Binding Sandbox (`g ;`) -> Key Boxes",
+      "look": "Check the right-side counter on `Global a–z A–Z` — now shows `X/52 free`.",
+      "expect": "Free/total counts match all 52 keys in each alphabet box."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.233",
   "date": "2026-12-29",
   "summary": "Key Boxes now lists every key (a–z and A–Z) in every box with top C/A/S/CMD modifier toggles and non-blocking dimmed taken keys",
