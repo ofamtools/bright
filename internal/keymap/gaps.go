@@ -5,53 +5,19 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	okeymap "ofam.dev/o-tui/keymap"
 )
 
-// GapReport summarizes Bright's live normal-mode keyspace: what global bindings
-// reserve, what minor modes claim (including encroachments on global keys),
-// prefix occlusions, and the exact open available binding budget ("the gap").
-type GapReport struct {
-	GlobalReserved     []string            `json:"globalReserved"`
-	GlobalPrefixes     []string            `json:"globalPrefixes"`
-	OpenLower          []string            `json:"openLower"`
-	MinorOnlyLower     []string            `json:"minorOnlyLower"`
-	OpenUpper          []string            `json:"openUpper"`
-	MinorOnlyUpper     []string            `json:"minorOnlyUpper"`
-	OpenSymbols        []string            `json:"openSymbols"`
-	OpenCtrl           []string            `json:"openCtrl"`
-	OpenAlt            []string            `json:"openAlt"`
-	OpenFunction       []string            `json:"openFunction"`
-	PrefixBudgets      []PrefixBudget      `json:"prefixBudgets"`
-	MinorEncroachments []MinorEncroachment `json:"minorEncroachments"`
-	PrefixOcclusions   []PrefixOcclusion   `json:"prefixOcclusions"`
-}
-
-// PrefixBudget reports saturation and free 2nd-key slots under one chord prefix.
-type PrefixBudget struct {
-	Prefix     string   `json:"prefix"`
-	UsedCount  int      `json:"usedCount"`
-	FreeLower  []string `json:"freeLower"`
-	FreeUpper  []string `json:"freeUpper"`
-	FreeDigits []string `json:"freeDigits"`
-}
-
-// MinorEncroachment records a minor-mode binding that shadows a global key or prefix.
-type MinorEncroachment struct {
-	Mode      string `json:"mode"`
-	Key       string `json:"key"`
-	Action    string `json:"action"`
-	Conflicts string `json:"conflicts"`
-}
-
-// PrefixOcclusion records a shorter binding occluded by a longer chord in a co-occurring mode.
-type PrefixOcclusion struct {
-	ShortKey    string `json:"shortKey"`
-	ShortAction string `json:"shortAction"`
-	ShortMode   string `json:"shortMode"`
-	LongKey     string `json:"longKey"`
-	LongAction  string `json:"longAction"`
-	LongMode    string `json:"longMode"`
-}
+// The report types are shared with ofam.dev/o-tui/keymap. The analysis below stays
+// here: o-tui v0.3.1 does not know Bright's live-pane and terminal modes, VT control
+// aliases, f13..f20, or page-scoped normal bindings.
+type (
+	GapReport         = okeymap.GapReport
+	PrefixBudget      = okeymap.PrefixBudget
+	MinorEncroachment = okeymap.MinorEncroachment
+	PrefixOcclusion   = okeymap.PrefixOcclusion
+)
 
 // shellGlobalKeys are normal-mode keys handled directly by the app shell outside
 // the resolver (Vim counts, window prefix, history jumps, clipboard paste, esc).

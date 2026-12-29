@@ -11,7 +11,7 @@ import (
 func TestExtractedLibrariesAreNotDuplicatedLocally(t *testing.T) {
 	extracted := []string{
 		"modal", "structdoc", "textedit",
-		"tui/value", "tui/presenter", "tui/views", "tui/renderer",
+		"tui/value", "tui/presenter", "tui/views", "tui/renderer", "tui/fb",
 		"vt", "runlayer", "pipeline/recover", "gitwork/bisect",
 		"sysstats", "daemon/rpcpipe", "shortcuts",
 		"audio", "checker", "ghcli", "defs/harnesses",

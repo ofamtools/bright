@@ -16,7 +16,8 @@ func (s *Screen) MarkRecord(rec domain.Record, rect Rect) {
 	if s == nil || s.recordingPaused || rec.Ref().IsZero() || rect.W <= 0 || rect.H <= 0 {
 		return
 	}
-	if rect.X >= s.width || rect.Y >= s.height || rect.X+rect.W <= 0 || rect.Y+rect.H <= 0 {
+	w, h := s.Size()
+	if rect.X >= w || rect.Y >= h || rect.X+rect.W <= 0 || rect.Y+rect.H <= 0 {
 		return
 	}
 	s.recordSlots = append(s.recordSlots, RecordSlot{Record: rec, Rect: rect})

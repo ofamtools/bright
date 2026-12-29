@@ -4,37 +4,24 @@ import (
 	"strings"
 
 	"bright/internal/domain"
+
+	okeymap "ofam.dev/o-tui/keymap"
 )
 
 // Scope is one ring of the ContextChain, ordered from most specific outward:
 // this noun -> related -> this page -> global -> other.
-type Scope int
+type Scope = okeymap.Scope
 
 const (
-	ScopeNoun    Scope = 0
-	ScopeRelated Scope = 1
-	ScopePage    Scope = 2
-	ScopeGlobal  Scope = 3
-	ScopeOther   Scope = 4
+	ScopeNoun    = okeymap.ScopeNoun
+	ScopeRelated = okeymap.ScopeRelated
+	ScopePage    = okeymap.ScopePage
+	ScopeGlobal  = okeymap.ScopeGlobal
+	ScopeOther   = okeymap.ScopeOther
 )
 
 // ScopeLabel returns the human-readable name for a ContextChain ring.
-func ScopeLabel(s Scope) string {
-	switch s {
-	case ScopeNoun:
-		return "this noun"
-	case ScopeRelated:
-		return "related"
-	case ScopePage:
-		return "this page"
-	case ScopeGlobal:
-		return "global"
-	case ScopeOther:
-		return "other"
-	default:
-		return ""
-	}
-}
+func ScopeLabel(s Scope) string { return okeymap.ScopeLabel(s) }
 
 // IsPageScopedWhen reports whether a When expression constrains the active page or work tab.
 func IsPageScopedWhen(expr string) bool { return domain.IsPageScopedWhen(expr) }
