@@ -15,6 +15,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/mux"
+	"bright/internal/pipeline/recover"
 	"bright/internal/store"
 )
 
@@ -45,8 +46,9 @@ func (e *Engine) agentStep(ctx context.Context, step StepSpec, pipeTitle string,
 		}
 	}
 	var anew readAnew
+	budget := recover.NewBudget(step.AutoFreshRetries, step.SilentAutoRetrySec)
 	for {
-		data, out, err := e.askAgent(ctx, step, pipeTitle, handoff, anew.asked(), baseEnv, advanceCh, notes)
+		data, out, err := e.askAgent(ctx, step, pipeTitle, handoff, anew.asked(), budget, baseEnv, advanceCh, notes)
 		if errors.Is(err, errAgain) || errors.As(err, new(*freshAsked)) {
 			continue
 		}
@@ -69,7 +71,7 @@ func (e *Engine) agentStep(ctx context.Context, step StepSpec, pipeTitle string,
 
 // askAgent asks one agent: in the pane that the step names while it is open, else in a new one. anew is
 // why it is asked once more in the same step.
-func (e *Engine) askAgent(ctx context.Context, step StepSpec, pipeTitle string, handoff stepHandoff, anew string, baseEnv []string, advanceCh <-chan string, onProgress progressFunc) (any, string, error) {
+func (e *Engine) askAgent(ctx context.Context, step StepSpec, pipeTitle string, handoff stepHandoff, anew string, budget *recover.Budget, baseEnv []string, advanceCh <-chan string, onProgress progressFunc) (any, string, error) {
 	m := handoff.manifest
 	runID, pipelineID, taskID, cwd := m.RunID, m.PipelineID, m.TaskID, domain.ResolveCwd(m.Cwd)
 	harness, model := e.whoDoes(ctx, step)
@@ -78,7 +80,7 @@ func (e *Engine) askAgent(ctx context.Context, step StepSpec, pipeTitle string, 
 	if fresh != "" {
 		step.PaneID = "" // the agent in that pane is the one that it was taken from
 	}
-	wait := agentWait{step: step, runID: runID, token: stepToken, harness: harness, strict: usesAnswers([]StepSpec{step})}
+	wait := agentWait{step: step, runID: runID, token: stepToken, harness: harness, strict: usesAnswers([]StepSpec{step}), budget: budget}
 	openPane := ""
 	if e.store != nil {
 		var run domain.Record
@@ -399,11 +401,12 @@ func howToEnd(step StepSpec, m RunManifest, token, openPane string) string {
 type agentWait struct {
 	step                          StepSpec
 	runID, paneID, token, harness string
-	commit                        string // that the answer is about
-	strict                        bool   // it ends only when somebody says so, not when the pane closes
-	guest                         bool   // the pane was open before, and stays open
-	before                        bool   // the agent was at work already before this wait
-	kept                          string // why it still has the step, when somebody wanted it to go
+	commit                        string          // that the answer is about
+	strict                        bool            // it ends only when somebody says so, not when the pane closes
+	guest                         bool            // the pane was open before, and stays open
+	before                        bool            // the agent was at work already before this wait
+	kept                          string          // why it still has the step, when somebody wanted it to go
+	budget                        *recover.Budget // automatic fresh-agent retry budget
 }
 
 // signalled is what the agent said with complete_step, if that ends the step.
@@ -423,16 +426,14 @@ func signalled(w agentWait, sig domain.Record) (said stepSaid, ok bool) {
 // outputEvery is how often the output of a waiting step is saved while it changes.
 const outputEvery = 3 * time.Second
 
-// waitForAgentStep blocks serially until the spawned agent reports completion via
-// MCP/CLI `pipeline.complete_step` (persisted as a verified `step_signal` record in
-// SQLite WAL using BRIGHT_RUN_ID, BRIGHT_STEP_ID, BRIGHT_PANE_ID, BRIGHT_STEP_TOKEN),
-// exits cleanly, is manually advanced (`a`), or the pipeline run is cancelled (`x`).
+// waitForAgentStep waits for pipeline.complete_step, clean exit, manual advance, or cancellation.
 func (e *Engine) waitForAgentStep(ctx context.Context, w agentWait, advanceCh <-chan string, onProgress func(stepStatus, paneID, token, summary, output string)) (any, string, error) {
 	runID, stepID, paneID, stepToken, harness := w.runID, w.step.ID, w.paneID, w.token, w.harness
 	ticker := time.NewTicker(300 * time.Millisecond)
 	defer ticker.Stop()
 	lastReport, lastSummary, kept := time.Time{}, "", w.kept // kept is why "again" was not done
 	var silent silence
+	w.budget.ResetSilence()
 	sawWorking, gone := w.before, false
 	signalRef := domain.Ref{Kind: "step_signal", ID: StepSignalID(runID, stepID)}
 
@@ -573,6 +574,9 @@ func (e *Engine) waitForAgentStep(ctx context.Context, w agentWait, advanceCh <-
 
 			info, ok := e.mux.Get(paneID)
 			if w.strict && (!ok || !info.Alive) {
+				if note, retry := w.budget.OnPaneGone(w.harness, paneID); retry {
+					return e.triggerAutoFresh(onProgress, paneID, stepToken, note)
+				}
 				if !gone && onProgress != nil {
 					onProgress("needs_input", paneID, stepToken, goneSummary(w), "")
 				}
@@ -603,6 +607,11 @@ func (e *Engine) waitForAgentStep(ctx context.Context, w agentWait, advanceCh <-
 			} else if info.Status == "idle" && sawWorking {
 				silent.goesOn(time.Now())
 				silent.look(time.Now(), func() bool { return e.backgroundRuns(ctx, paneID) })
+			}
+			if w.strict {
+				if note, retry := w.budget.OnTick(time.Now(), info.Status == "running" || asks, silent.atWork(), info.Typed || w.guest, func() bool { return e.backgroundRuns(ctx, paneID) }, w.harness, paneID); retry {
+					return e.triggerAutoFresh(onProgress, paneID, stepToken, note)
+				}
 			}
 
 			if onProgress != nil {
@@ -664,31 +673,11 @@ func waitSummary(w agentWait, status string) string {
 	return fmt.Sprintf("%s (%s) stopped without an answer: v shows the pane · the note \"again\" asks once more · %s", w.harness, w.paneID, howPersonAnswers(w.step))
 }
 
-func hasStandaloneMarker(text, marker string) bool {
-	for _, line := range strings.Split(text, "\n") {
-		t := strings.TrimSpace(line)
-		if t == "" || strings.Contains(t, "When this stage is complete") || strings.Contains(t, "print "+marker) {
-			continue
-		}
-		cleaned := strings.TrimLeft(t, "•-*>` \t")
-		if cleaned == marker || strings.HasPrefix(cleaned, marker) {
-			return true
-		}
+func (e *Engine) triggerAutoFresh(onProgress func(stepStatus, paneID, token, summary, output string), paneID, token, note string) (any, string, error) {
+	if onProgress != nil {
+		onProgress("running", paneID, token, note, note)
 	}
-	return false
+	return nil, "", &freshAsked{note}
 }
 
-func lastNonEmptyLines(text string, maxLines int) string {
-	raw := strings.Split(text, "\n")
-	var kept []string
-	for _, l := range raw {
-		t := strings.TrimSpace(l)
-		if t != "" {
-			kept = append(kept, t)
-		}
-	}
-	if len(kept) > maxLines {
-		kept = kept[len(kept)-maxLines:]
-	}
-	return strings.Join(kept, "\n")
-}
+func lastNonEmptyLines(text string, maxLines int) string { return recover.LastLines(text, maxLines) }

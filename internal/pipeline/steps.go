@@ -179,12 +179,14 @@ func StepSpecs(recs []domain.Record) []StepSpec {
 			Action:  rec.StringProp("action"),
 			Args:    stepArgs,
 
-			LoopBackTo:       strings.TrimSpace(rec.StringProp("loopBackTo")),
-			MaxRetries:       rec.IntProp("maxRetries"),
-			RequireCleanTree: rec.BoolProp("requireCleanTree"),
-			CommitAfterStep:  rec.BoolProp("commitAfterStep"),
-			LockedFiles:      parseStringList(rec.Props["lockedFiles"]),
-			ContractSHA:      strings.TrimSpace(rec.StringProp("contractSHA")),
+			LoopBackTo:         strings.TrimSpace(rec.StringProp("loopBackTo")),
+			MaxRetries:         rec.IntProp("maxRetries"),
+			AutoFreshRetries:   rec.IntProp("autoFreshRetries"),
+			SilentAutoRetrySec: rec.IntProp("silentAutoRetrySec"),
+			RequireCleanTree:   rec.BoolProp("requireCleanTree"),
+			CommitAfterStep:    rec.BoolProp("commitAfterStep"),
+			LockedFiles:        parseStringList(rec.Props["lockedFiles"]),
+			ContractSHA:        strings.TrimSpace(rec.StringProp("contractSHA")),
 
 			StepFields: domain.ReadStepFields(rec),
 		})

@@ -228,11 +228,7 @@ func UpgradeIfNeeded(dbPath, sockPath, exePath, installedVersion, installedCommi
 		return false, st, err
 	}
 
-	newStatus, err := execUpgradeWithClient(dc, dbPath, sockPath, exePath, st, true)
-	if err != nil {
-		return false, st, err
-	}
-	return newStatus.Later == "", newStatus, nil
+	return execUpgradeWithClient(dc, dbPath, sockPath, exePath, st, true)
 }
 
 // ExecUpgrade unconditionally re-execs the running daemon in place using exePath
@@ -257,56 +253,58 @@ func ExecUpgrade(dbPath, sockPath, exePath string) (Status, error) {
 		_ = dc.Detach()
 		return Status{}, err
 	}
-	return execUpgradeWithClient(dc, dbPath, sockPath, exePath, st, false)
+	_, st, err = execUpgradeWithClient(dc, dbPath, sockPath, exePath, st, false)
+	return st, err
 }
 
-func execUpgradeWithClient(dc *Client, dbPath, sockPath, exePath string, st Status, wait bool) (Status, error) {
+func execUpgradeWithClient(dc *Client, dbPath, sockPath, exePath string, st Status, wait bool) (bool, Status, error) {
 	resp, uerr := dc.askUpgrade(exePath, wait)
 	if uerr == nil {
 		_ = dc.Detach()
-		if resp.Later != "" {
+		if resp.Later != "" || resp.AlreadyCurrent {
 			st.Later = resp.Later
-			return st, nil
+			return false, st, nil
 		}
 		now, err := waitDaemonGeneration(sockPath, resp.Generation, startWithin)
 		if err == nil && now.NotUpgraded != "" {
 			err = errors.New(now.NotUpgraded)
 		}
-		return now, err
+		return err == nil, now, err
 	}
 
 	if !isUnknownUpgradeMethod(uerr) {
 		_ = dc.Detach()
-		return Status{}, uerr
+		return false, Status{}, uerr
 	}
 
 	// Legacy daemon binary (predates `daemon.upgrade`): NEVER kill live panes!
 	// It is asked again, for a pane can have started since. No answer counts as a live pane.
 	if now, err := dc.Status(); err != nil {
 		_ = dc.Detach()
-		return Status{}, fmt.Errorf("%w (%s does not say which): %w", ErrLegacyDaemonHasLivePanes, st.Version, err)
+		return false, Status{}, fmt.Errorf("%w (%s does not say which): %w", ErrLegacyDaemonHasLivePanes, st.Version, err)
 	} else {
 		st = now
 	}
 	if live := countLivePanes(st); live > 0 {
 		_ = dc.Detach()
-		return Status{}, fmt.Errorf("%w (%s, %d live pane(s)); live panes left running", ErrLegacyDaemonHasLivePanes, st.Version, live)
+		return false, Status{}, fmt.Errorf("%w (%s, %d live pane(s)); live panes left running", ErrLegacyDaemonHasLivePanes, st.Version, live)
 	}
 
 	// Safe fallback when zero live panes exist on a legacy daemon.
 	if stopErr := dc.StopDaemon(); stopErr != nil {
 		_ = dc.Detach()
-		return Status{}, fmt.Errorf("stop outdated idle daemon: %w", stopErr)
+		return false, Status{}, fmt.Errorf("stop outdated idle daemon: %w", stopErr)
 	}
 	_ = dc.Detach()
 	waitSocketDown(sockPath, 3*time.Second)
 
 	nc, startErr := startDaemonForUpgrade(dbPath, sockPath, exePath)
 	if startErr != nil {
-		return Status{}, fmt.Errorf("start upgraded daemon: %w", startErr)
+		return false, Status{}, fmt.Errorf("start upgraded daemon: %w", startErr)
 	}
 	defer nc.Detach()
-	return nc.Status()
+	now, err := nc.Status()
+	return err == nil, now, err
 }
 
 func isUnknownUpgradeMethod(err error) bool {
@@ -545,8 +543,8 @@ func (s *Server) handleUpgradeConn(conn net.Conn, enc *json.Encoder, req rpcReq)
 	}
 
 	if p.Wait {
-		if later := s.waitForRelease(context.Background()); later != "" {
-			data, _ := json.Marshal(UpgradeResponse{PID: os.Getpid(), ExePath: bin, Later: later})
+		if later, cur := s.waitForRelease(context.Background()), false; later != "" || func() bool { cur = s.alreadyRunning(bin); return cur }() {
+			data, _ := json.Marshal(UpgradeResponse{PID: os.Getpid(), ExePath: bin, Later: later, AlreadyCurrent: cur})
 			_ = enc.Encode(rpcResp{ID: req.ID, Data: data})
 			return
 		}
@@ -583,6 +581,18 @@ func (s *Server) handleUpgradeConn(conn net.Conn, enc *json.Encoder, req rpcReq)
 	_ = conn.Close()
 
 	go s.execUpgrade(bin, handoffPath, keepFiles)
+}
+
+func (s *Server) alreadyRunning(bin string) bool {
+	s.mu.RLock()
+	mock := s.execFn != nil
+	s.mu.RUnlock()
+	cur := buildinfo.Current()
+	if mock || (cur.Release() == "" && (cur.Commit == "" || cur.Commit == "none")) {
+		return false
+	}
+	target, err := buildinfo.ProbeInstalledBinary(context.Background(), bin)
+	return err == nil && !buildinfo.IsOlderVersion(cur.Version, cur.Commit, target.Version, target.Commit)
 }
 
 // checkedHandoff shows that this daemon can hand over its panes and that binary can take them.

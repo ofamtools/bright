@@ -1,0 +1,29 @@
+{
+  "settings": {
+    "daemon.upgrade_waits_for_all_pipelines": {
+      "title": "Update: Wait for All Pipelines",
+      "value": false,
+      "valueType": "bool",
+      "category": "behavior",
+      "description": "Off (default): a deferred daemon update waits only for active release pipelines so unrelated runs never starve it. On: the deferred update waits until every running pipeline finishes."
+    }
+  },
+  "fields": {
+    "step": [
+      {
+        "name": "autoFreshRetries",
+        "label": "Auto-Fresh Retries",
+        "type": "int",
+        "default": 0,
+        "description": "How many times a strict agent step automatically hands off to a fresh agent when its pane exits or stays silent without completing the step."
+      },
+      {
+        "name": "silentAutoRetrySec",
+        "label": "Silent Auto-Retry Seconds",
+        "type": "int",
+        "default": 120,
+        "description": "Seconds of silence with zero background work and zero user input before an automatic fresh-agent handoff triggers when autoFreshRetries is above 0."
+      }
+    ]
+  }
+}

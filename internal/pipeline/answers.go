@@ -679,7 +679,7 @@ func (e *Engine) keyFor(ctx context.Context, step StepSpec, end stepEnd, said st
 // A field that a step gets later counts by itself.
 func (e *Engine) aboutStep(ctx context.Context, step StepSpec, m RunManifest, cwd string) string {
 	step.Name, step.PaneID, step.Answers, step.NotBy, step.OnlyWhenSent = "", "", nil, nil, false
-	step.LoopBackTo, step.MaxRetries, step.WhenDone = "", 0, ""
+	step.LoopBackTo, step.MaxRetries, step.WhenDone, step.AutoFreshRetries, step.SilentAutoRetrySec = "", 0, "", 0, 0
 	step.CheckInFields = domain.CheckInFields{}
 	text := fmt.Sprintf("%+v in %s", step, e.git(ctx, cwd, "rev-parse", "--show-prefix"))
 	for _, own := range []string{m.ArtifactsDir, m.RunID} {

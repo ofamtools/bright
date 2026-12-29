@@ -53,11 +53,15 @@ func (s *Server) waitForRelease(ctx context.Context) string {
 	if release == "" || !s.store.SettingOn(ctx, domain.WaitForReleaseSetting) {
 		return ""
 	}
-	all, err := s.dispatcher.Releases().Pipelines(ctx)
+	var after []string
+	var err error
+	if !s.store.SettingOn(ctx, "daemon.upgrade_waits_for_all_pipelines") {
+		var all []string
+		if all, err = s.dispatcher.Releases().Pipelines(ctx); err == nil {
+			after = slices.Compact(slices.Sorted(slices.Values(append(all, running...))))
+		}
+	}
 	if err == nil {
-		after := append(all, running...) // the steps of a pipeline can have changed since its run began
-		slices.Sort(after)
-		after = slices.Compact(after)
 		_, err = s.pipeline.Start(ctx, pipeline.RunRequest{PipelineID: s.updatePipeline(ctx), NoWait: true, After: after})
 	}
 	if err != nil {

@@ -62,11 +62,12 @@ type Status struct {
 // UpgradeResponse is returned by `daemon.upgrade` immediately before the daemon
 // replaces itself in place via syscall.Exec while keeping all live PTYs open.
 type UpgradeResponse struct {
-	PID        int    `json:"pid"`
-	Generation int    `json:"generation"`
-	PaneCount  int    `json:"paneCount"`
-	ExePath    string `json:"exePath"`
-	Later      string `json:"later,omitempty"` // why nothing is replaced yet, and when it will be
+	PID            int    `json:"pid"`
+	Generation     int    `json:"generation"`
+	PaneCount      int    `json:"paneCount"`
+	ExePath        string `json:"exePath"`
+	Later          string `json:"later,omitempty"` // why nothing is replaced yet, and when it will be
+	AlreadyCurrent bool   `json:"alreadyCurrent,omitempty"`
 }
 
 type rpcReq struct {

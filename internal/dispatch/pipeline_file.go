@@ -14,9 +14,9 @@ import (
 	"bright/internal/domain"
 	"bright/internal/pipeline"
 	"bright/internal/store"
+	"bright/internal/store/pipesync"
 )
 
-// readPipelineFile adds what a file describes and Bright does not have.
 func (d *Dispatcher) readPipelineFile(ctx context.Context, actionID string, args map[string]any) (Result, error) {
 	path := domain.ResolveCwd(strArg(args, "path"))
 	if path == "" {
@@ -37,21 +37,22 @@ func (d *Dispatcher) readPipelineFile(ctx context.Context, actionID string, args
 	if err := checkCommands(store.StepsInFile(file)); err != nil {
 		return Result{}, fmt.Errorf("%s: %w", domain.ShortCwd(path), err)
 	}
-	added, kept, err := d.store.AddPipelineFile(ctx, file)
+	rep, err := d.store.SyncPipelineFile(ctx, file, boolArg(args, "sync", false))
 	if err != nil {
 		return Result{}, fmt.Errorf("%s: %w", domain.ShortCwd(path), err)
 	}
 	return Result{
 		ActionID: actionID,
-		Message:  fmt.Sprintf("Added %s. Kept as they are: %s", d.titlesOf(ctx, added), d.titlesOf(ctx, kept)),
-		Done:     map[string]any{"added": refTexts(added), "kept": refTexts(kept)},
+		Message:  pipesync.FormatSummary(rep, func(refs []domain.Ref) string { return d.titlesOf(ctx, refs) }),
+		Done: map[string]any{
+			"added": refTexts(rep.Added), "updated": refTexts(rep.Updated),
+			"unchanged": refTexts(rep.Unchanged), "keptEdited": refTexts(rep.KeptEdited), "kept": refTexts(rep.Kept),
+		},
 	}, nil
 }
 
 var placeholder = regexp.MustCompile(`\{\{([A-Za-z_][A-Za-z0-9_.-]*)\}\}`)
 
-// checkCommands lets the pipelines themselves say whether each step could be filled in, with some
-// value for every {{name}} in it. So a command that no run would take is refused before it is saved.
 func checkCommands(steps []domain.Record) error {
 	for _, step := range pipeline.StepSpecs(steps) {
 		raw, err := json.Marshal(step)
@@ -80,11 +81,9 @@ func (d *Dispatcher) titlesOf(ctx context.Context, refs []domain.Ref) string {
 			out = append(out, rec.Title())
 		}
 	}
-	switch steps {
-	case 0:
-	case 1:
+	if steps == 1 {
 		out = append(out, "1 step")
-	default:
+	} else if steps > 1 {
 		out = append(out, fmt.Sprintf("%d steps", steps))
 	}
 	return cmp.Or(strings.Join(out, ", "), "nothing")

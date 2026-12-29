@@ -193,3 +193,48 @@ func readLaundry(t *testing.T, file string, madeUp func(name string) any) (do fu
 	do("pipeline.read_file", map[string]any{"path": path})
 	return do, st
 }
+
+// Re-reading a file with sync enabled updates unmodified definitions in place while preserving hand-edited ones.
+func TestPipelineReadFileSyncRespectsHandEdits(t *testing.T) {
+	ctx := t.Context()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := store.SeedDefaults(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	d := New(st, catalog.NewDefault(), nil, pipeline.NewEngine(st, nil, nil))
+	path := filepath.Join(t.TempDir(), "laundry.json")
+	if err := os.WriteFile(path, []byte(laundry), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Execute(ctx, "pipeline.read_file", map[string]any{"path": path, "sync": true}); err != nil {
+		t.Fatal(err)
+	}
+	// Hand-edit step:soak; leave step:spray and queue:basket unmodified.
+	if _, err := d.Execute(ctx, "record.set", map[string]any{"kind": "step", "id": "soak", "key": "command", "value": "echo custom"}); err != nil {
+		t.Fatal(err)
+	}
+	updatedFile := strings.ReplaceAll(strings.ReplaceAll(laundry, "echo wet", "echo v2"), "echo still wet", "echo mist")
+	if err := os.WriteFile(path, []byte(updatedFile), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res, err := d.Execute(ctx, "pipeline.read_file", map[string]any{"path": path, "sync": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := res.Data.(map[string]any)
+	if got := data["updated"].([]string); !slices.Equal(got, []string{"step:spray"}) {
+		t.Fatalf("updated = %v, want [step:spray]", got)
+	}
+	if got := data["keptEdited"].([]string); !slices.Equal(got, []string{"step:soak"}) {
+		t.Fatalf("keptEdited = %v, want [step:soak]", got)
+	}
+	spray, _ := st.Get(ctx, domain.Ref{Kind: "step", ID: "spray"})
+	soak, _ := st.Get(ctx, domain.Ref{Kind: "step", ID: "soak"})
+	if spray.StringProp("command") != "echo mist" || soak.StringProp("command") != "echo custom" {
+		t.Fatalf("spray=%q soak=%q", spray.StringProp("command"), soak.StringProp("command"))
+	}
+}
