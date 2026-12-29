@@ -1,11 +1,13 @@
 #!/bin/bash
 # put-news.sh NEWS TAG FOLDER COMMIT: put the news for TAG into the changelog of FOLDER, compare the
 # release with the one before, check both and commit. FOLDER is a checkout at COMMIT, which gets
-# nothing else. NEWS is a file with {"summary", "changes"}. It prints {"commit": ...}, or what is
-# wrong with the news. Doing it again starts from COMMIT.
+# nothing else, but Go files that are not formatted are formatted in it: that is no reason to send a
+# branch back, to write the news again or to test all again. NEWS is a file with {"summary",
+# "changes"}. It prints {"commit": ...}, or what is wrong with the news. Doing it again starts from
+# COMMIT.
 set -o pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
-[ $# = 4 ] || { sed -n '2,5s/^# //p' "$0"; exit 2; }
+[ $# = 4 ] || { sed -n '2,7s/^# //p' "$0"; exit 2; }
 news=$1 tag=$2 folder=$3 commit=$4
 say() { echo "$*"; exit 1; }
 [ -s "$news" ] || say "There is no news in $news"
@@ -29,6 +31,9 @@ own="internal/buildinfo/changelog.json internal/buildinfo/releases.json internal
 	{ [ "$(git rev-parse HEAD^)" = "$(git rev-parse "$commit")" ] && git log -1 --format=%s | grep -q '^docs(changelog): '; } ||
 	say "$folder is not at $commit"
 git reset --quiet --hard "$commit" || exit 1
+# One that gofmt cannot read stays as it is, and the full test says so.
+git ls-files -z '*.go' | xargs -0 gofmt -l 2>/dev/null | while IFS= read -r file; do gofmt -w "$file" 2>/dev/null; done
+formatted=$(git diff --name-only)
 
 log=$(mktemp) && kept=$(mktemp -d) && trap 'rm -rf "$log" "$kept"' EXIT
 put() {
@@ -110,7 +115,9 @@ ok)
 	fi
 	;;
 esac
-git add $own && git commit --quiet -m "docs(changelog): $tag" >"$log" 2>&1 || { cat "$log"; exit 1; }
+[ -z "$formatted" ] || git add --pathspec-from-file=- <<<"$formatted" || exit 1
+git add $own && git commit --quiet -m "docs(changelog): $tag" ${formatted:+-m "Formatted with gofmt:
+$formatted"} >"$log" 2>&1 || { cat "$log"; exit 1; }
 keep=${RELEASE_WORK:-$HOME/.cache/bright-release}/news
 mkdir -p "$keep" && cp "$news" "$keep/$(git rev-parse "$commit^{tree}").json" # for kept-news.sh
 jq -n --arg commit "$(git rev-parse HEAD)" '{commit: $commit}'
