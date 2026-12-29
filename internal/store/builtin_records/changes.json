@@ -9,7 +9,7 @@
     },
     "ui.whatsnew_here": {
       "category": "display",
-      "description": "On What's new, mark the release that you are running and draw a line below the releases that it gets only with its next update. Off: every release looks the same.",
+      "description": "On What's new and on the Releases tab, mark where you are: a line stands below what the app you are running gets only with its next update. Off: no line, and every release looks the same.",
       "title": "What's New: Where You Are",
       "value": true,
       "valueType": "bool"

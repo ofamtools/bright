@@ -70,6 +70,7 @@ type rows struct {
 	branches int       // not out
 	since    time.Time // the oldest release
 	search   bool
+	here     divider
 }
 
 // addRelease puts a release and its branches in the list. What did not go along shows while it is closed.

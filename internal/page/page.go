@@ -112,10 +112,12 @@ type PageDirectory interface {
 }
 
 // RunningWindow is an optional Snapshot capability: the release that this window runs, or ""
-// for a development build, and the key that an action has now, or "".
+// for a development build, the key that an action has now, or "", and whether a repo is the one that
+// it was built from.
 type RunningWindow interface {
 	RunningVersion() string
 	KeyFor(action string) string
+	OwnRepo(repo domain.Record) bool
 }
 
 // ReleaseChanges is an optional Snapshot capability: the change records, and those of releases

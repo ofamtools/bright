@@ -89,6 +89,10 @@ func (d pageSnapshot) RunningVersion() string { return buildinfo.Current().Relea
 
 func (d pageSnapshot) KeyFor(action string) string { return d.app.normalKeyOf(action) }
 
+func (d pageSnapshot) OwnRepo(repo domain.Record) bool {
+	return buildinfo.IsOwnRemote(repo.StringProp("remote"))
+}
+
 func (a *App) normalKeyOf(action string) string {
 	for _, b := range a.keymap.AllBindings() {
 		if b.Action == action && b.Mode == "normal" {
