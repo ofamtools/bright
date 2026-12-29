@@ -1,5 +1,37 @@
 [
 {
+  "version": "v0.3.235",
+  "date": "2026-12-29",
+  "summary": "Fix A key on Lanes (existing DB binding migration), stop Command Palette from archiving only 1 of N merged lanes, and make the merged-ready badge live & clickable",
+  "changes": [
+    {
+      "text": "[[Archive Merged Lanes Key on Existing Databases]] migrates legacy `spec.lane.archive_finished` bindings stuck on `when: page==pipelines` to `page==lanes || page==pipelines` on startup while preserving custom user edits",
+      "feature": "Lanes",
+      "where": "Lanes ({page:lanes}) and Pipelines ({page:pipelines})",
+      "steps": [
+        {
+          "keys": "A",
+          "does": "opens the Archive Merged Lane Trees confirmation showing all fully-merged trees and archives them all in one undoable batch"
+        }
+      ],
+      "expect": "Pressing `A` on Lanes immediately triggers bulk archive on upgraded databases instead of doing nothing."
+    },
+    {
+      "text": "[[Command Palette Bulk Archive & Clickable Merged-Ready Badge]] stops the Command Palette from auto-injecting the focused lane's `id` into bulk actions (`lane.archive_finished`, `pane.stop_idle`, `task.consolidate_whitespace`, `checklist.consolidate_whitespace`), renders the live configured key on the `N merged ready` badge, and makes clicking the badge open the same bulk archive confirmation",
+      "feature": "Lanes",
+      "where": "Command Palette (`:`) and the `N merged ready` badge on Lanes ({page:lanes}) / Pipelines ({page:pipelines})",
+      "steps": [
+        {
+          "keys": ":",
+          "does": "run `Archive merged lane trees` while focused on any lane — previews and archives all merged trees instead of only the 1 focused lane"
+        }
+      ],
+      "expect": "Both `A`, clicking the badge, and running `Archive merged lane trees` from `:` archive every fully-merged lane tree in one batch (undoable with `u`)."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.234",
   "date": "2026-12-29",
   "summary": "Pickers now size path columns dynamically, keep attachment filenames visible, and make attachment/file/URL paths clickable OSC-8 links",
