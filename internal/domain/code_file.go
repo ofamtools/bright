@@ -9,6 +9,10 @@ import (
 // prose documents and artifacts.
 const CodeFileKind = "code_file"
 
+// CodeFileCaptureSetting controls whether source code and build files mentioned in panes or
+// hooks are captured into the store. Default false (rely on Git instead).
+const CodeFileCaptureSetting = "signals.capture_code_files"
+
 // CodeFileSeparateNounSetting classifies captured source code files under the code_file
 // noun instead of document. Off: capture code files as documents.
 const CodeFileSeparateNounSetting = "signals.separate_code_files"

@@ -59,6 +59,7 @@ func startTestDaemon(t *testing.T) (*Server, *Client, *store.Store) {
 func TestDaemonHookTakesPrecedenceOverNoisyVTSnapshot(t *testing.T) {
 	ctx := context.Background()
 	srv, cli, st := startTestDaemon(t)
+	_, _ = st.Upsert(ctx, "setting", domain.CodeFileCaptureSetting, map[string]any{"value": true})
 
 	_, _ = st.Create(ctx, "task", "task-hc", map[string]any{"title": "Hook Capture Task"})
 	_, _ = st.Create(ctx, "pane", "pane-hc", map[string]any{"title": "Hook Pane", "taskId": "task-hc", "harness": "claude"})
@@ -159,7 +160,15 @@ func TestDaemonFallbackVTCaptureStripsANSIAndPromptChrome(t *testing.T) {
 		t.Fatalf("fallback VT capture dropped meaningful lines: %q", resp)
 	}
 
-	// Verify taskId was inherited from stored pane record onto extracted code_file!
+	// Verify taskId was inherited from stored pane record onto extracted code_file when capture is enabled.
+	_, _ = st.Upsert(ctx, "setting", domain.CodeFileCaptureSetting, map[string]any{"value": true})
+	srv.onPaneStateChange(mux.PaneInfo{
+		ID:      "pane-vt",
+		Title:   "VT Pane",
+		Harness: "claude",
+		Status:  "idle",
+		Alive:   true,
+	}, vtOut)
 	codeFiles, _ := st.List(ctx, domain.Query{Kind: domain.CodeFileKind})
 	found := false
 	for _, d := range codeFiles {

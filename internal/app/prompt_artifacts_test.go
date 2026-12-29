@@ -98,6 +98,7 @@ func findRecordByProp(t *testing.T, st *store.Store, kind, prop, val string) dom
 func TestAppSubmittedPromptAutoStarsPinsAndAttachesToProject(t *testing.T) {
 	ctx := context.Background()
 	a, st, proj, subTask, paneRec := newPromptArtifactTestApp(t, nil)
+	_, _ = st.Upsert(ctx, "setting", domain.CodeFileCaptureSetting, map[string]any{"value": true})
 
 	// 1. task.send_prompt via runAction (also verify repeating produces zero duplicates).
 	promptText := "Reference https://docs.example.com/ui-prompt and internal/signals/prompt_artifacts.go"
