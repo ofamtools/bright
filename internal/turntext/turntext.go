@@ -137,7 +137,7 @@ func (f *Finder) whole(turn domain.Record) (copied domain.Record, own bool) {
 	if err != nil {
 		copied.Props[NoteProp] = err.Error()
 		if turn.StringProp("response") != "" {
-			copied.Props[NoteProp] = err.Error() + " This is what Bright stored."
+			copied.Props[NoteProp] = err.Error() + " This is what Mabuchii stored."
 		}
 		return copied, false
 	}
@@ -147,7 +147,7 @@ func (f *Finder) whole(turn domain.Record) (copied domain.Record, own bool) {
 	case answer != "":
 		copied.Props["response"], copied.Props["captureSource"] = answer, domain.FromTranscript
 	case !domain.AnswerFromAgent(turn) && turn.StringProp("response") != "":
-		copied.Props[NoteProp] = "The agent saved no answer to this. This is what Bright stored."
+		copied.Props[NoteProp] = "The agent saved no answer to this. This is what Mabuchii stored."
 	}
 	return copied, x.With() == "" && x.Answer() != ""
 }

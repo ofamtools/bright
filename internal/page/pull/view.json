@@ -1,7 +1,7 @@
 {"ID": "pull", "Shape": "page", "Sources": [{"Name": "rows", "From": "rows"}],
  "Root": {"use": "box", "when": "!small", "children": [
    {"use": "box", "when": "missing", "args": {"pad": [0, 1, 0, 2]}, "children": [
-     {"use": "text", "args": {"text": "This pull request is not in Bright any more.", "tone": "muted"}}]},
+     {"use": "text", "args": {"text": "This pull request is not in Mabuchii any more.", "tone": "muted"}}]},
    {"use": "rows", "when": "!missing", "args": {"tracks": ["auto", "*"]}, "children": [
      {"use": "box", "args": {"pad": [0, 1, 0, 2]}, "children": [
        {"use": "stack", "children": [

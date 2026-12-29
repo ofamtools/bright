@@ -47,7 +47,7 @@ func who(kind, agent, expect string) string {
 	case kindCommand:
 		return "a command"
 	case kindBright:
-		return "Bright"
+		return "Mabuchii"
 	case kindGate:
 		if asksOwner(expect) {
 			return "you"

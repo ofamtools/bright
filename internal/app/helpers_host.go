@@ -86,8 +86,8 @@ func (u *uiState) helpersPickerItems() []picker.Item {
 		return nil
 	}
 	return []picker.Item{{
-		ID: "page:" + string(pageHelpers), Label: "● Helpers (Every AI Call That Bright Makes)", Badge: "page",
-		Detail: "What Bright asks a model by itself: summaries, topics and the message check", Color: "violet",
+		ID: "page:" + string(pageHelpers), Label: "● Helpers (Every AI Call That Mabuchii Makes)", Badge: "page",
+		Detail: "What Mabuchii asks a model by itself: summaries, topics and the message check", Color: "violet",
 	}}
 }
 
@@ -139,7 +139,7 @@ func (g *actionGuide) helperToStop(call string) (label, meta, body string) {
 	}
 	body = map[string]string{
 		domain.AITurnSummary:  "The turn stays without a summary. It is not tried again.",
-		domain.AISummary:      "The report is made without a model, from what Bright knows itself.",
+		domain.AISummary:      "The report is made without a model, from what Mabuchii knows itself.",
 		domain.AITopics:       "These turns stay without a topic, unless you ask for it.",
 		domain.AIMessageCheck: "The message is sent without the check, and marked for you.",
 	}[found.Kind]

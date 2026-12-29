@@ -92,7 +92,7 @@ func (p *Page) noText() string {
 	const setting = "setting “Helpers: Keep Texts for Days”"
 	switch {
 	case p.call.Kind == domain.AIMessageCheck:
-		return "Bright does not keep the text of a message that it checks, nor what the model said about it. It asks only whether the message is dangerous; the answer is hold, flag or fine."
+		return "Mabuchii does not keep the text of a message that it checks, nor what the model said about it. It asks only whether the message is dangerous; the answer is hold, flag or fine."
 	case p.call.TextState == domain.AITextRemoved:
 		return fmt.Sprintf("Removed. Texts are kept for %d days (%s).", p.view.TextDays, setting)
 	}
@@ -132,7 +132,7 @@ func (p *Page) answered(w, most int) []textLine {
 }
 
 func (p *Page) limits() []textLine {
-	lines := []textLine{{label: "Time", text: short(p.call.Deadline.Sub(p.call.StartedAt)) + ", then Bright stops it"}}
+	lines := []textLine{{label: "Time", text: short(p.call.Deadline.Sub(p.call.StartedAt)) + ", then Mabuchii stops it"}}
 	for _, use := range uses(p.call) {
 		lines = append(lines, textLine{label: use[0], text: use[1]})
 	}

@@ -96,13 +96,13 @@ func (g goings) lines(now time.Time) (out [][2]string) {
 			due := domain.CheckInTime(rec, "dueAt")
 			switch {
 			case due.IsZero():
-				out = append(out, [2]string{"Next", "Bright does not ask any more"})
+				out = append(out, [2]string{"Next", "Mabuchii does not ask any more"})
 			case due.After(now) && domain.CheckInTime(rec, "restUntil").Equal(due):
-				out = append(out, [2]string{"Next", fmt.Sprintf("You let it go on. Bright asks at %s: %s", due.Local().Format("15:04"), question)})
+				out = append(out, [2]string{"Next", fmt.Sprintf("You let it go on. Mabuchii asks at %s: %s", due.Local().Format("15:04"), question)})
 			case due.After(now):
-				out = append(out, [2]string{"Next", fmt.Sprintf("Bright asks at %s: %s", due.Local().Format("15:04"), question)})
+				out = append(out, [2]string{"Next", fmt.Sprintf("Mabuchii asks at %s: %s", due.Local().Format("15:04"), question)})
 			default:
-				out = append(out, [2]string{"Next", "Bright asks now: " + question})
+				out = append(out, [2]string{"Next", "Mabuchii asks now: " + question})
 			}
 		case domain.CheckInWaiting:
 			why := "until the agent is free: "
@@ -135,11 +135,11 @@ func (g goings) lines(now time.Time) (out [][2]string) {
 func howAsked(rec domain.Record) string {
 	if rec.BoolProp("askedAtWork") {
 		if rec.StringProp("state") == domain.CheckInAsked && rec.StringProp("freeAt") == "" {
-			return "Bright asked. It is busy, has not read it yet: "
+			return "Mabuchii asked. It is busy, has not read it yet: "
 		}
-		return "Bright asked while it worked: "
+		return "Mabuchii asked while it worked: "
 	}
-	return "Bright asked: "
+	return "Mabuchii asked: "
 }
 
 // howItGoes stands beside step i.

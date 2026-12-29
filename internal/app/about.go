@@ -25,7 +25,7 @@ func (a *App) openAboutModal() {
 	a.ui.setOverlayInsert(false)
 	a.about.notes().Restart()
 	a.refreshVersionStatusAsync()
-	a.ui.setStatus("About bright · enter opens an entry · u updates · r checks again · esc closes", false)
+	a.ui.setStatus("About mabuchii · enter opens an entry · u updates · r checks again · esc closes", false)
 }
 
 // leaveAbout closes About when something that was chosen there opens a page.
@@ -229,7 +229,7 @@ func (a *App) drawAboutModal(r render.Rect, pal render.Palette) {
 	x, w, right := box.X+3, max(16, box.W-5), box.X+box.W-2
 	y, foot := box.Y+1, box.Y+box.H-2
 
-	at := a.screen.DrawText(x, y, max(12, w-24), "About "+cmp.Or(st.Running.Name, "bright"), pal.Text, pal.Surface, vt.AttrBold) + 2
+	at := a.screen.DrawText(x, y, max(12, w-24), "About "+cmp.Or(st.Running.Name, "mabuchii"), pal.Text, pal.Surface, vt.AttrBold) + 2
 	badge, col := "✓ UP TO DATE", pal.Emerald
 	switch {
 	case outdated:

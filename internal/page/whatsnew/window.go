@@ -69,7 +69,7 @@ func (w window) updateFirst(version string, recs []domain.Record, see bool) []pa
 }
 
 func (w window) updateHint(key string) string {
-	return "You're running " + w.version() + ": enter or " + key + " updates Bright"
+	return "You're running " + w.version() + ": enter or " + key + " updates Mabuchii"
 }
 
 // sign is the version for the top line of the page.

@@ -209,7 +209,7 @@ func (p *Page) heard(out modal.Outcome) []page.Effect {
 		case modal.Reload:
 			effects = append(effects, p.reload(e.Force)...)
 		case modal.Unknown:
-			effects = append(effects, problem("Bright's editor has no command "+e.Text)...)
+			effects = append(effects, problem("Mabuchii's editor has no command "+e.Text)...)
 		}
 	}
 	if len(out.Unused) == 1 && out.Unused[0].Name == ":" && p.vim {

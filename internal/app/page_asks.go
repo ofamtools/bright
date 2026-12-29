@@ -60,7 +60,7 @@ func (a *App) makeChange(e page.Change) error {
 func (a *App) askFirst(e page.AskFirst) {
 	sp, ok := a.actionSpec(e.Action)
 	if !ok {
-		a.ui.setStatus(fmt.Sprintf("%s: this Bright has no action %s", plainText(e.Label), plainText(e.Action)), true)
+		a.ui.setStatus(fmt.Sprintf("%s: this Mabuchii has no action %s", plainText(e.Label), plainText(e.Action)), true)
 		return
 	}
 	body := a.whatItRuns(sp, e.Args)
@@ -87,7 +87,7 @@ func (a *App) askFirst(e page.AskFirst) {
 		}
 		sp, ok := a.actionSpec(e.Action) // as it is now
 		if !ok {
-			a.ui.setStatus("Nothing was run: this Bright has no action "+plainText(e.Action)+" any more", true)
+			a.ui.setStatus("Nothing was run: this Mabuchii has no action "+plainText(e.Action)+" any more", true)
 			return
 		}
 		if a.whatItRuns(sp, e.Args) != body {

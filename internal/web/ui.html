@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>bright · live studio</title>
+<title>mabuchii · live studio</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%232a1a12'/%3E%3Ccircle cx='64' cy='66' r='48' fill='%23ffb43a' opacity='.22'/%3E%3Cpath d='M64 12v12' stroke='%23d6a46a' stroke-width='5' stroke-linecap='round'/%3E%3Crect x='46' y='22' width='36' height='9' rx='3.5' fill='%234a3530'/%3E%3Cpath d='M44 32h40c14 10 18 22 18 33s-4 23-18 33H44C30 88 26 76 26 65s4-23 18-33z' fill='%23ffc24d'/%3E%3Cpath d='M54 32h20c7 10 9 22 9 33s-2 23-9 33H54c-7-10-9-22-9-33s2-23 9-33z' fill='%23ffe3a0'/%3E%3Cpath d='M33 45h62M27 58h74M27 72h74M33 85h62' stroke='%23e08a2c' stroke-width='2.6' stroke-linecap='round'/%3E%3Crect x='46' y='98' width='36' height='9' rx='3.5' fill='%234a3530'/%3E%3Cpath d='M58 109v8M70 109v8' stroke='%23ff6a4d' stroke-width='4.5' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
   :root {
     --bg: #0d1016;
@@ -26,7 +27,8 @@
   body { display: grid; grid-template-columns: 230px 1fr; height: 100vh; overflow: hidden; }
   aside { background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 14px 10px; gap: 10px; overflow-y: auto; }
   .brand { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px; }
-  .brand-title { font-weight: 700; letter-spacing: 0.04em; color: var(--accent); font-size: 16px; }
+  .brand-title { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; letter-spacing: 0.04em; color: var(--accent); font-size: 16px; }
+  .brand-icon { width: 22px; height: 22px; flex-shrink: 0; border-radius: 5px; }
   .live-wrap { display: inline-flex; align-items: center; gap: 6px; }
   .live-pill { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 11px; color: var(--emerald); background: rgba(52,211,153,0.12); padding: 2px 8px; border-radius: 999px; border: 1px solid transparent; cursor: pointer; }
   .live-pill:hover, .live-pill:focus-visible { border-color: currentColor; outline: none; }
@@ -170,7 +172,7 @@
 <body>
 <aside>
   <div class="brand">
-    <span class="brand-title">✦ bright</span>
+    <span class="brand-title"><svg class="brand-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="mabuchii"><rect width="128" height="128" rx="28" fill="#2a1a12"/><circle cx="64" cy="66" r="48" fill="#ffb43a" opacity=".22"/><path d="M64 12v12" stroke="#d6a46a" stroke-width="5" stroke-linecap="round"/><rect x="46" y="22" width="36" height="9" rx="3.5" fill="#4a3530"/><path d="M44 32h40c14 10 18 22 18 33s-4 23-18 33H44C30 88 26 76 26 65s4-23 18-33z" fill="#ffc24d"/><path d="M54 32h20c7 10 9 22 9 33s-2 23-9 33H54c-7-10-9-22-9-33s2-23 9-33z" fill="#ffe3a0"/><path d="M33 45h62M27 58h74M27 72h74M33 85h62" stroke="#e08a2c" stroke-width="2.6" stroke-linecap="round"/><rect x="46" y="98" width="36" height="9" rx="3.5" fill="#4a3530"/><path d="M58 109v8M70 109v8" stroke="#ff6a4d" stroke-width="4.5" stroke-linecap="round"/></svg>mabuchii</span>
     <span class="live-wrap">
       <button type="button" id="livePill" class="live-pill live" aria-pressed="true"><span class="live-dot"></span><span id="liveText">live</span></button>
       <button type="button" id="liveShow" class="live-show" title="Show the new data now" hidden>show</button>
@@ -186,7 +188,7 @@
     <button class="nav-btn" data-view="services"><span>Services</span><span class="count" id="c-services">0</span></button>
     <button class="nav-btn" data-view="data"><span>Data Browser</span><span class="count" id="c-data">·</span></button>
   </div>
-  <div class="sidebar-footer" id="verInfo">bright web</div>
+  <div class="sidebar-footer" id="verInfo">mabuchii web</div>
 </aside>
 
 <main>
@@ -955,7 +957,7 @@ async function renderBlocksHTML(blocks) {
 }
 
 async function renderPageBody(active) {
-  if (!active) return '<div class="muted">No custom page found. Agents can publish via <code>bright page create</code> or click <b>+ Page</b>.</div>';
+  if (!active) return '<div class="muted">No custom page found. Agents can publish via <code>mab page create</code> or click <b>+ Page</b>.</div>';
   const pk = prop(active, 'pageKind', 'markdown');
   const rendered = (pk === 'blocks' && prop(active, 'blocks'))
     ? await renderBlocksHTML(prop(active, 'blocks'))
@@ -1062,7 +1064,7 @@ async function renderPages(put) {
               <span class="badge">${esc(prop(p,'pageKind','markdown'))}</span>
             </div>
           </div>`;
-      }).join('') || '<div class="card muted">No custom pages yet. Agents can publish via <code>bright page create</code> or click <b>+ Page</b>.</div>'}
+      }).join('') || '<div class="card muted">No custom pages yet. Agents can publish via <code>mab page create</code> or click <b>+ Page</b>.</div>'}
     </div>`);
 }
 

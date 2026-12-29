@@ -532,7 +532,7 @@ func (p *Page) readTree(s page.Snapshot) declarative.Reading {
 
 func (p *Page) pageValues(s page.Snapshot) []value.Field {
 	about, rows := p.data.topics(), p.data.tree()
-	e0, e2, e3, e4 := "No topics yet.", "After your next exchange with an agent, Bright sorts what you said by topic.",
+	e0, e2, e3, e4 := "No topics yet.", "After your next exchange with an agent, Mabuchii sorts what you said by topic.",
 		"Older conversations: bright topic sort_older says how many calls that takes.", "n makes a topic by hand."
 	if !p.loaded {
 		e0, e2, e3, e4 = "Reading the topics…", "", "", ""

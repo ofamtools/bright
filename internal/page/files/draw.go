@@ -250,7 +250,7 @@ func (p *Page) footerWords() []declarative.Word {
 			hints = p.pick.hints()
 		}
 	} else {
-		hints = []hint{{"o", "bright"}, {"O", "OS"}, {"r", "reveal"}, {"space", "mark"}, {"Y/D/B", "path/dir/base"}, {"I", "inspector"}, {"tab/1-5", "view"}, {"j/k", "move"}, {"h/l", "dir"}, {"/", "filter"}, {"s", "sort"}, {".", "hidden"}, {"J/K", "scroll"}}
+		hints = []hint{{"o", "mabuchii"}, {"O", "OS"}, {"r", "reveal"}, {"space", "mark"}, {"Y/D/B", "path/dir/base"}, {"I", "inspector"}, {"tab/1-5", "view"}, {"j/k", "move"}, {"h/l", "dir"}, {"/", "filter"}, {"s", "sort"}, {".", "hidden"}, {"J/K", "scroll"}}
 	}
 	if len(p.st.scopeRootsList()) > 0 {
 		hints = append(hints, hint{"S", "scope root"})

@@ -204,7 +204,7 @@ func (p *Page) readRunSide(s page.Snapshot) declarative.Reading {
 			addLabel("Command", plan.Command, 3)
 			addLabel("Done when", "it ends without an error", 1)
 		case kind == kindBright:
-			addLabel("Bright", brightDoes(plan.Action, plan.Args, s), 2)
+			addLabel("Mabuchii", brightDoes(plan.Action, plan.Args, s), 2)
 		case asksOwner(plan.Expect):
 			if plan.Prompt != "" {
 				addLabel("You look at", readable(plan.Prompt, taskTitle), 5)
@@ -238,8 +238,8 @@ func whySection(r run) (string, []string) {
 		return "WHY IT STOPPED", r.why().full()
 	case lost:
 		return "WHY IT IS HERE", []string{
-			"Nothing has come from it for " + long(r.silence()) + ", and Bright does not follow it any more.",
-			"That happens when Bright is closed or started again during a run.",
+			"Nothing has come from it for " + long(r.silence()) + ", and Mabuchii does not follow it any more.",
+			"That happens when Mabuchii is closed or started again during a run.",
 		}
 	case stuck:
 		return "WHAT IT WAITS FOR", []string{r.sentence() + "."}
@@ -413,7 +413,7 @@ func (p *Page) readChangeSide(_ page.Snapshot) declarative.Reading {
 	}
 	at := e.stepAt()
 	if e.writtenInside() || at < 0 {
-		msg := "A step is something that an agent, a command, Bright or you do. They go one after the other, and each gets what the ones before it gave."
+		msg := "A step is something that an agent, a command, Mabuchii or you do. They go one after the other, and each gets what the ones before it gave."
 		if e.writtenInside() {
 			msg = "The steps of this pipeline are written inside it as text, so they can't be chosen here. They run as before. e opens the text."
 		}

@@ -37,7 +37,7 @@ func TestAStepShowsHowItGoes(t *testing.T) {
 	p.Do(page.Command{Name: "enter"}, s)
 	out := screenOf(p, s)
 	last := -1
-	for _, want := range []string{"HOW IT GOES  running for 34 minutes", "Bright asks at 15:06: So long?", "31 minutes", "folding", "30 minutes", "26 minutes", "Bright asked. It is busy, has not read it yet: Stuck?", "Not asked", "It worked without a break", "10 minutes", "Bright asked: Done?"} {
+	for _, want := range []string{"HOW IT GOES  running for 34 minutes", "Mabuchii asks at 15:06: So long?", "31 minutes", "folding", "30 minutes", "26 minutes", "Mabuchii asked. It is busy, has not read it yet: Stuck?", "Not asked", "It worked without a break", "10 minutes", "Mabuchii asked: Done?"} {
 		at := strings.Index(out, want)
 		if at <= last {
 			t.Errorf("%q is not there, or not in its place:\n%s", want, out)
@@ -49,7 +49,7 @@ func TestAStepShowsHowItGoes(t *testing.T) {
 	d.busy = []string{}
 	d.recs["run"][0].UpdatedAt = now.Add(-time.Hour)
 	p.Do(page.Settle{W: 140, H: 40}, s)
-	if out := screenOf(p, s); !strings.Contains(out, "no sign of life") || strings.Contains(out, "Bright asks at") || !strings.Contains(out, "folding") {
+	if out := screenOf(p, s); !strings.Contains(out, "no sign of life") || strings.Contains(out, "Mabuchii asks at") || !strings.Contains(out, "folding") {
 		t.Errorf("a run left behind:\n%s", out)
 	}
 

@@ -268,7 +268,7 @@ func (l *library) worktreeCleanupQuestion(id string, force bool) string {
 	}
 	u, err := gittrack.WhatIsUnsaved(ctx, path, wt.StringProp("branch"), cmp.Or(wt.StringProp("baseBranch"), "main"))
 	if err != nil {
-		return ask + "\n\nBright could not read what is unsaved in it: " + err.Error() + "\nWithout a copy nothing is removed."
+		return ask + "\n\nMabuchii could not read what is unsaved in it: " + err.Error() + "\nWithout a copy nothing is removed."
 	}
 	text := ask + "\n\nEverything in it is committed and merged."
 	if u.Any() {

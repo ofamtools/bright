@@ -190,7 +190,7 @@ func (a *App) openPageJumpPicker() {
 	if a.ui.noiseInNavigation() {
 		items = append(items, picker.Item{
 			ID: "page:" + string(pageNoise), Label: "◉ " + a.ui.noiseTitle() + " (What Others Want From You)", Badge: "g J",
-			Detail: "Noise, urusai, うるさい: reviews that others ask of you, what needs you first, and every read that Bright made", Color: "orange",
+			Detail: "Noise, urusai, うるさい: reviews that others ask of you, what needs you first, and every read that Mabuchii made", Color: "orange",
 		})
 	}
 	if a.ui.byPaneInNavigation() && !a.ui.byPaneStandardPage() {

@@ -206,14 +206,14 @@ func withText(turn, read domain.Record) domain.Record {
 	if note := read.StringProp(turntext.NoteProp); turn.StringProp(domain.AnsweredWithProp) != "" && note != "" {
 		out.Props[turntext.NoteProp] = note // where the answer is
 	} else if note != "" {
-		why := strings.TrimSpace(strings.TrimSuffix(note, "This is what Bright stored."))
+		why := strings.TrimSpace(strings.TrimSuffix(note, "This is what Mabuchii stored."))
 		switch stored := turn.StringProp("response"); {
 		case strings.TrimSpace(stored) == "":
-			why += " Bright has no answer saved for this turn."
+			why += " Mabuchii has no answer saved for this turn."
 		case turntext.CutShort(stored):
-			why += " This is the text that Bright had saved; it is cut short."
+			why += " This is the text that Mabuchii had saved; it is cut short."
 		default:
-			why += " This is the text that Bright had saved."
+			why += " This is the text that Mabuchii had saved."
 		}
 		out.Props[turntext.NoteProp] = why
 	}
@@ -238,7 +238,7 @@ func (t *turnTexts) keep(turn domain.Record, of time.Time) {
 	size := func(rec domain.Record) int { return len(rec.StringProp("prompt")) + len(rec.StringProp("response")) }
 	t.size -= size(t.texts[turn.ID].turn)
 	if t.size+size(turn) > t.limit {
-		turn = domain.Record{ID: turn.ID, Props: map[string]any{turntext.NoteProp: "Too many texts are open to read this one from the agent's file. This is what Bright stored."}}
+		turn = domain.Record{ID: turn.ID, Props: map[string]any{turntext.NoteProp: "Too many texts are open to read this one from the agent's file. This is what Mabuchii stored."}}
 	}
 	t.size += size(turn)
 	t.texts[turn.ID] = turnCopy{turn: turn, of: of}

@@ -222,7 +222,7 @@ func taskChoices(s page.Snapshot) []page.Choice {
 
 // finished puts what came of a request in plain words.
 func (p *Page) finished(in page.Finished) []page.Effect {
-	gone := "Bright no longer follows this run. r runs it again"
+	gone := "Mabuchii no longer follows this run. r runs it again"
 	switch in.Action {
 	case "pipeline.advance":
 		if in.Err != nil {

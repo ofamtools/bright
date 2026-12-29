@@ -62,7 +62,7 @@ func (from Senders) of(s page.Snapshot, turn domain.Record) string {
 		return who
 	}
 	if strings.HasPrefix(text, taskStartText) {
-		return "Bright, to start the task"
+		return "Mabuchii, to start the task"
 	}
 	return ""
 }

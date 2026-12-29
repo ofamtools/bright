@@ -28,7 +28,7 @@ type Info struct {
 // Current returns the immutable build metadata snapshot.
 func Current() Info {
 	return Info{
-		Name:      "bright",
+		Name:      "mabuchii",
 		Version:   Version,
 		Commit:    Commit,
 		BuildDate: BuildDate,

@@ -363,7 +363,7 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		if id, _ := p.home(s); id != "" {
 			return []page.Effect{page.GoTo{Page: id}}
 		}
-		return []page.Effect{page.Status{Text: "No page of Bright lists these"}}
+		return []page.Effect{page.Status{Text: "No page of Mabuchii lists these"}}
 	case "values":
 		return p.again()
 	case "text":

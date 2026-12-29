@@ -322,7 +322,7 @@ func (r run) sentence() string {
 		return "All steps are done" + with(", in ", took(r.took()))
 	case stopped:
 		if how := r.wentOn(); how != "" {
-			return "Bright restarted at " + step + ". " + how
+			return "Mabuchii restarted at " + step + ". " + how
 		}
 		if r.replaced() {
 			return "A newer run took its place" + with(": ", r.newer)
@@ -392,7 +392,7 @@ func (r run) choices() []choice {
 		add(output, choice{"change", "Change the pipeline", "It counts from the next run on."}, away)
 	case lost:
 		if r.open {
-			agent = agent.saying("It is still open, but Bright no longer follows it.")
+			agent = agent.saying("It is still open, but Mabuchii no longer follows it.")
 			add(agent)
 		}
 		add(again, away)

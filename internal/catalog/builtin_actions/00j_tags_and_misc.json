@@ -1008,7 +1008,7 @@
       "id": "app.about",
       "noun": "app",
       "verb": "about",
-      "title": "About bright",
+      "title": "About mabuchii",
       "description": "Show which version runs and which is installed, what an update brings, the What's new list, the daemon, the database and the installed agent CLIs.",
       "tier": "atomic",
       "mode": "normal",

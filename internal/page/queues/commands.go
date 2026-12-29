@@ -106,7 +106,7 @@ func (p *Page) onEntry(what string, e domain.Record, s page.Snapshot) []page.Eff
 		if r, ok := p.run(); ok {
 			return []page.Effect{page.Open{Ref: r.record().Ref()}}
 		}
-		return say("Bright finds no question for it. b gives it back")
+		return say("Mabuchii finds no question for it. b gives it back")
 	case "give_back":
 		if g := groupOf(e); g == groupBack || g == "" {
 			return say("It is not in the queue any more")
@@ -144,7 +144,7 @@ func (p *Page) onEntry(what string, e domain.Record, s page.Snapshot) []page.Eff
 			args = map[string]any{"path": path}
 		}
 		if len(args) == 0 {
-			return say("Bright does not know the repo of it")
+			return say("Mabuchii does not know the repo of it")
 		}
 		return []page.Effect{page.Run{Action: "ui.page.branches", Args: args}}
 	}

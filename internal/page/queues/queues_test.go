@@ -434,7 +434,7 @@ func TestEveryEntrySaysWhatItWaitsFor(t *testing.T) {
 		"newer":        {alone(map[string]any{"reason": "It has a newer commit"}), nil, "It has a newer commit"},
 		"left over":    {alone(map[string]any{"state": "ready", "goesAlong": true, "reason": "Laundry left it"}), nil, "ready, goes along with the next"},
 		"cannot look":  {alone(map[string]any{"state": "ready", "reason": "Its branch cannot be read"}), nil, "ready: Its branch cannot be read"},
-		"not told":     {alone(map[string]any{"state": "given_back", "told": "Not told yet: no door", "tellAgainAt": now.Format(time.RFC3339Nano)}), nil, "Not told yet: no door. Bright tries it again at"},
+		"not told":     {alone(map[string]any{"state": "given_back", "told": "Not told yet: no door", "tellAgainAt": now.Format(time.RFC3339Nano)}), nil, "Not told yet: no door. Mabuchii tries it again at"},
 		"why it is so": {alone(map[string]any{"state": "ready", "goesAlong": true, "reason": "Laundry left it"}), nil, "Why            Laundry left it"},
 	} {
 		for k, v := range c.queue {
