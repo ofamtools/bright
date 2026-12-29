@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"bright/internal/actionhistory"
+	"bright/internal/actionhistory/mark"
 	"bright/internal/audio"
 	"bright/internal/callerpane"
 	"bright/internal/catalog"
@@ -239,6 +240,10 @@ func (d *Dispatcher) execute(ctx context.Context, actionID string, args map[stri
 }
 
 func (d *Dispatcher) dispatchHistory(ctx context.Context, id string, args map[string]any) (Result, error) {
+	if id == "history.mark" {
+		msg, entry, err := mark.Record(ctx, d.store, args, cmp.Or(actionhistory.SurfaceFromContext(ctx), "cli"))
+		return Result{ActionID: id, Message: msg, Data: entry}, err
+	}
 	wrap := func(id, m string, v, x any) Result { return Result{ActionID: id, Message: m, Data: v, Done: x} }
 	return actionhistory.Handle(ctx, d.store, d.catalog, id, args, d.execute, wrap)
 }

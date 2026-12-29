@@ -315,3 +315,51 @@ func TestSpecKeysAndFormattingHelpers(t *testing.T) {
 		t.Errorf("FormatEscaped control bytes = %q", got)
 	}
 }
+
+func TestBoxesAndActionsTakeTheMouseWithoutCapturedKeys(t *testing.T) {
+	s := fakeSnap{bindings: []domain.Record{{
+		Kind: "binding", ID: "b.used",
+		Props: map[string]any{"key": "ctrl+w a", "mode": "normal", "action": "ui.help.open", "enabled": true},
+	}}}
+	p := New()
+	p.Do(page.Settle{W: 110, H: 28, Scrolloff: 2}, s)
+	p.Do(StopCapture(), s)
+	p.Do(page.Command{Name: "view_next"}, s)
+
+	p.Do(page.Wheel{Delta: 3}, s)
+	if at := p.Facts(s).Cursor.At; at != 3 {
+		t.Errorf("wheel in Key Boxes: cursor at %d, want 3", at)
+	}
+	p.Do(page.Click{Kind: "row", Index: 1}, s)
+	if at := p.Facts(s).Cursor.At; at != 1 {
+		t.Errorf("click in Key Boxes: cursor at %d, want 1", at)
+	}
+
+	// A free slot stands out, a used one steps back.
+	sc := render.NewScreen(110, 28)
+	pal := render.DefaultPalette()
+	sc.BeginFrame(pal.Bg)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 110, H: 28}, Palette: pal, Live: true}, s)
+	free, used := false, false
+	for y := range 28 {
+		for x := range 100 {
+			var word strings.Builder
+			for i := range 4 {
+				word.WriteRune(sc.CellAt(x+i, y).Rune)
+			}
+			free = free || word.String() == "FREE" && sc.CellAt(x, y).FG == pal.Emerald
+			used = used || word.String() == "USED" && sc.CellAt(x, y).FG == pal.Muted
+		}
+	}
+	if !free || !used {
+		t.Errorf("free slot in emerald: %v, used slot muted: %v\n%s", free, used, screenText(sc))
+	}
+}
+
+func TestBrowseLeavesPageSwitchingKeysAlone(t *testing.T) {
+	for _, k := range Spec().Keys {
+		if k.Name == "[" || k.Name == "]" {
+			t.Errorf("%q is taken by the page: it switches pages everywhere", k.Name)
+		}
+	}
+}

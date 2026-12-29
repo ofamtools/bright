@@ -149,7 +149,9 @@ func handleList(ctx context.Context, st Store, args map[string]any) (string, []E
 			RanAt: e.RanAt.UTC().Format(time.RFC3339Nano), DurationMs: e.DurationMs,
 		})
 		mark := "✓"
-		if e.Status != "ok" {
+		if e.Status == "mark" || e.ActionID == "history.mark" {
+			mark = "⚑"
+		} else if e.Status != "ok" {
 			mark = "✗"
 		}
 		line := fmt.Sprintf("  %s %s  %s", mark, e.ID, e.ActionID)

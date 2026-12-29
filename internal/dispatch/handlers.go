@@ -69,7 +69,7 @@ func init() {
 	}, "shell.output")
 	add((*Dispatcher).dispatchWorktreeAction, "pipeline.report_artifact", "worktree.register", "worktree.cleanup", "worktree.cleanup_merged", "worktree.link", "worktree.unlink", "repo.sync", "repo.move_on", "pr.create", "pr.babysit")
 	add((*Dispatcher).dispatchVerbAction, "verb.list", "verb.create", "verb.run", "verb.validate")
-	add((*Dispatcher).dispatchHistory, "history.list", "history.replay", "history.save_verb")
+	add((*Dispatcher).dispatchHistory, "history.list", "history.replay", "history.save_verb", "history.mark")
 	add((*Dispatcher).dispatchRuleAction, "rule.create_guided", "rule.test")
 	add((*Dispatcher).dispatchTagAction, "tag.create", "tag.add", "tag.remove", "tag.set", "tag.records", "tag.run_action")
 	add(func(d *Dispatcher, ctx context.Context, _ string, args map[string]any) (Result, error) {

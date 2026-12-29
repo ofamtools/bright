@@ -40,7 +40,10 @@ var (
 
 func ShouldRecord(actionID string, includeNavigation bool) bool {
 	id := strings.TrimSpace(actionID)
-	if id == "" || strings.HasPrefix(id, "history.") {
+	if id == "" {
+		return false
+	}
+	if strings.HasPrefix(id, "history.") {
 		return false
 	}
 	if includeNavigation {

@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -16,6 +18,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/agents"
 	"bright/internal/page/data"
+	"bright/internal/page/input"
 	"bright/internal/page/picker"
 	"bright/internal/page/pipelines"
 	"bright/internal/page/sandbox"
@@ -857,7 +860,65 @@ func (a *App) history() recent.Actions {
 		Open: a.openPicker, Status: a.ui.setStatus, Local: a.doInWindow, Run: a.runActionWithSurface,
 		TitleOf: func(id string) string { sp, _ := a.actionSpec(id); return sp.Title },
 		PaneID:  a.ui.attachedPane, ProjectID: a.ui.activeProjectID, Focused: a.focusedRecord,
+		Page: func() string { return string(a.ui.currentPage()) }, Mode: a.inputMode,
+		Context: a.markContextSnapshot,
+		PromptMark: func(title, body, hint string, onSubmit func(string)) {
+			if a.ui.inTerminal() {
+				a.ui.detachTerminal()
+			}
+			a.openInput(input.Prompt{Title: title, Body: body, Hint: hint}, a.ui.hasOverlay(), onSubmit, nil)
+		},
 	})
+}
+
+// focusSection names the part of the page that has the focus. An open overlay covers
+// it, unless the caller asks for what lies under it. The page is asked itself: f has nothing
+// of its lists while an overlay is open.
+func (a *App) focusSection(f domain.Facts, includeOverlay bool) string {
+	here := a.focusFacts()
+	switch {
+	case a.ui.inTerminal():
+		return "live_terminal"
+	case a.sideTabsFocused(), !includeOverlay && a.sideTabs.hasKeys():
+		return "side_tabs"
+	case f.DotFocused:
+		return "dot:" + f.DotKind
+	case includeOverlay && f.OverlayOpen:
+		return "overlay:" + f.OverlayKind
+	case here.Extra["hubFocus"] == "true":
+		return "hub_split"
+	case here.Extra["dockFocus"] == "true":
+		return "panes_dock"
+	case here.Guards["tasksList"] != "":
+		return "tasks:" + here.Guards["tasksList"]
+	}
+	return "main"
+}
+
+func (a *App) markContextSnapshot() map[string]any {
+	f := a.currentFacts()
+	var guardParts []string
+	for _, k := range slices.Sorted(maps.Keys(f.Extra)) {
+		if v := strings.TrimSpace(f.Extra[k]); v != "" {
+			guardParts = append(guardParts, k+"="+v)
+		}
+	}
+	out := map[string]any{
+		"page":       f.Page,
+		"section":    a.focusSection(f, true),
+		"majorMode":  f.MajorMode,
+		"minorModes": strings.Join(f.MinorModes, ", "),
+		"guards":     strings.Join(guardParts, ", "),
+	}
+	if rec, ok := a.focusedRecord(); ok {
+		out["focusedKind"] = rec.Kind
+		out["focusedId"] = rec.ID
+		out["focusedTitle"] = rec.Title()
+		if rec.Kind == "task" {
+			out["taskId"] = rec.ID
+		}
+	}
+	return out
 }
 
 func (a *App) doInWindow(actionID string, args map[string]any) bool {

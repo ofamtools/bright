@@ -278,7 +278,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return dispatch.Result{Message: "Opened " + list}, true, nil
 	case "picker.open", "picker.pick", "picker.cycle_start_mode", "picker.toggle_noun_view":
 		return a.pickerAction(actionID, args)
-	case "history.pick", "history.replay":
+	case "history.pick", "history.replay", "history.mark":
 		msg, err := a.history().Do(actionID, args)
 		return dispatch.Result{Message: msg}, true, err
 	case "ui.sandbox.open", sandbox.BindAction:

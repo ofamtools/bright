@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"time"
@@ -337,8 +338,15 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 
 	case overlayHelp:
 		facts.MajorMode = a.ui.currentMajorMode()
-		frame.drawTitle("Contextual Help — This Noun · This Page · Global (?)", 14)
-		frame.drawSubtitle(fmt.Sprintf("Page: %s · Major: %s · Minor: %s", facts.Page, facts.MajorMode, strings.Join(facts.MinorModes, ", ")), pal.Emerald)
+		frame.drawTitle("Contextual Help — This Noun · This Page · Global (?) · alt+k mark", 14)
+		recLbl := "none"
+		if rec, ok := a.focusedRecord(); ok {
+			recLbl = rec.Kind
+			if title := rec.Title(); title != rec.ID {
+				recLbl += " · " + render.Truncate(title, 24)
+			}
+		}
+		frame.drawSubtitle(fmt.Sprintf("Page: %s/%s · Record: %s · Major: %s · Minor: %s", facts.Page, a.focusSection(facts, false), recLbl, facts.MajorMode, cmp.Or(strings.Join(facts.MinorModes, ", "), "none")), pal.Emerald)
 		frame.advance(1)
 		entries := a.helpEntries(facts)
 		cur := clampIdx(a.ui.overlayIndex(), len(entries))
