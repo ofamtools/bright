@@ -19,7 +19,6 @@ import (
 	"bright/internal/cli"
 	"bright/internal/daemon"
 	"bright/internal/dispatch"
-	"bright/internal/domain"
 	"bright/internal/mcp"
 	"bright/internal/mux"
 	"bright/internal/pipeline"
@@ -176,7 +175,7 @@ func run(args []string) error {
 			sched = scheduler.NewEngine(st, nil)
 		} else {
 			if notice == "" || dc == nil { // what agents are told to use, the daemon has to know
-				_, _ = setup.AutoSync(setup.Options{SkipHooks: !hooksOn(ctx, st)})
+				_, _ = setup.AutoSync(setup.Saved(ctx, st))
 			}
 			if dc == nil {
 				// Graceful fallback if daemon socket cannot be bound (e.g. restricted sandbox).
@@ -389,7 +388,7 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 			sayCutOff(cut)
 		}
 		if st.Later == "" { // what agents are told to use, the daemon has to know
-			_, _ = setup.AutoSync(setup.Options{SkipHooks: !hooksOnIn(ctx, dbPath)})
+			_, _ = setup.AutoSync(savedOptions(ctx, dbPath))
 		}
 		if jsonOut {
 			b, _ := json.MarshalIndent(map[string]any{
@@ -417,22 +416,17 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 	}
 }
 
-// hooksOn reads the setting agent.hooks, which is on unless somebody turned it off.
-func hooksOn(ctx context.Context, st *store.Store) bool {
-	rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: setup.SettingHooks})
-	return err != nil || rec.Props["value"] == nil || rec.BoolProp("value")
-}
-
-func hooksOnIn(ctx context.Context, dbPath string) bool {
+// savedOptions is what setup takes from the data. Without a database: hooks on, no shortcuts.
+func savedOptions(ctx context.Context, dbPath string) setup.Options {
 	if _, err := os.Stat(dbPath); err != nil {
-		return true
+		return setup.Options{}
 	}
 	st, err := store.Open(dbPath)
 	if err != nil {
-		return true
+		return setup.Options{}
 	}
 	defer st.Close()
-	return hooksOn(ctx, st)
+	return setup.Saved(ctx, st)
 }
 
 func runSetupCommand(ctx context.Context, dbPath string, args []string) error {
@@ -459,7 +453,8 @@ func runSetupCommand(ctx context.Context, dbPath string, args []string) error {
 		rep setup.Report
 		err error
 	)
-	opts := setup.Options{Force: force, AgyHooks: agyHooks, SkipHooks: !hooksOnIn(ctx, dbPath)}
+	opts := savedOptions(ctx, dbPath)
+	opts.Force, opts.AgyHooks = force, agyHooks
 	switch sub {
 	case "sync":
 		rep, err = setup.Sync(opts)
@@ -496,6 +491,9 @@ func runSetupCommand(ctx context.Context, dbPath string, args []string) error {
 		if h.Backup != "" {
 			fmt.Printf("         backup: %s\n", h.Backup)
 		}
+	}
+	for _, line := range rep.Shortcuts.Lines() {
+		fmt.Printf("  %s\n", line)
 	}
 	fmt.Printf("  mcp:   %s\n", rep.MCPServeCommand)
 	return nil
