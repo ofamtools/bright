@@ -287,7 +287,7 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 			_ = os.Setenv(agenthook.MabSocketEnv, abs)
 			_ = os.Setenv(agenthook.SocketEnv, abs) // for the hooks of agents in its panes
 		}
-		return daemon.Serve(sigCtx, launch.NewDaemonData(dbPath), sockPath, (*daemon.Server).AllowGitHub)
+		return daemon.Serve(sigCtx, launch.NewDaemonData(dbPath), sockPath, (*daemon.Server).AllowGitHub, (*daemon.Server).AllowPostUpdateHooks)
 
 	case "start":
 		dc, err := daemon.EnsureRunning(dbPath, sockPath)
