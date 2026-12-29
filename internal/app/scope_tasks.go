@@ -11,6 +11,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/picker"
 	"bright/internal/page/tasks"
+	"bright/internal/store/projectnorm"
 )
 
 func (u *uiState) scopeIncludesSubtasks() bool {
@@ -97,7 +98,8 @@ func (l *library) bindTaskToScopeRecord(ctx context.Context, scopeID string, tas
 
 // applyActiveScopeToTaskRecord ensures a newly created or pasted task belongs to
 // the currently active workspace scope (mirroring Today mode's auto-assignment).
-func (a *App) applyActiveScopeToTaskRecord(ctx context.Context, rec domain.Record) {
+// With withoutProject the owner chose no project for it, so the scope does not add its own.
+func (a *App) applyActiveScopeToTaskRecord(ctx context.Context, rec domain.Record, withoutProject bool) {
 	if rec.Kind != "task" || rec.ID == "" || a.store == nil {
 		return
 	}
@@ -106,8 +108,9 @@ func (a *App) applyActiveScopeToTaskRecord(ctx context.Context, rec domain.Recor
 		return
 	}
 	patch, relateProj, bindScope := autofill.ScopePatch(spec, rec)
-	if relateProj != "" {
-		_, _ = a.store.Relate(ctx, rec.Ref(), "in_project", domain.Ref{Kind: "project", ID: relateProj}, nil)
+	delete(patch, "projectId") // the sync below writes it, together with the one in_project edge
+	if relateProj != "" && !withoutProject {
+		_, _ = projectnorm.SyncSingleProject(ctx, a.store, rec, relateProj)
 	}
 	if len(patch) > 0 {
 		_, _ = a.store.Patch(ctx, rec.Ref(), patch)

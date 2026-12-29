@@ -499,9 +499,7 @@ func (a *App) createFormWith(kind, lead string, preset map[string]any, onCreated
 			}
 		}
 		callArgs := map[string]any{"kind": kind, "props": values}
-		if af.ProjectID != "" && strings.TrimSpace(domain.FormatValue(values["projectId"])) == "" {
-			callArgs["projectId"] = af.ProjectID
-		}
+		withoutProject := af.ApplyProjectChoice(a.ui.schemaFor(kind), values, callArgs)
 		if onCreated == nil {
 			a.runAction("record.create", callArgs)
 			return
@@ -514,7 +512,7 @@ func (a *App) createFormWith(kind, lead string, preset map[string]any, onCreated
 		a.ui.setStatus(res.Message, false)
 		if rec, ok := res.Data.(domain.Record); ok && rec.ID != "" {
 			if rec.Kind == "task" {
-				a.applyActiveScopeToTaskRecord(context.Background(), rec)
+				a.applyActiveScopeToTaskRecord(context.Background(), rec, withoutProject)
 			}
 			onCreated(rec)
 		}

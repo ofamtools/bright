@@ -631,3 +631,39 @@ func TestContextAttachSyncPreservesLaneTracksTaskLinks(t *testing.T) {
 		t.Fatalf("task artifacts after clear sync = %+v, want none", artifacts)
 	}
 }
+
+// Taking a project away from a task or checklist item leaves nothing that still names it.
+func TestContextAttachDetachClearsTheMainProject(t *testing.T) {
+	ctx := context.Background()
+	disp, st := newProjectTestDispatcher(t)
+	proj, _ := st.Create(ctx, "project", "proj-gone", map[string]any{"title": "Gone"})
+
+	for _, kind := range []string{"task", "checklist_item"} {
+		ref := domain.Ref{Kind: kind, ID: kind + "-1"}
+		_, _ = st.Create(ctx, kind, ref.ID, map[string]any{"title": "Item"})
+		detach := map[string]map[string]any{
+			"from the record":  {"targetKind": kind, "targetId": ref.ID, "removeKind": "project", "removeId": proj.ID},
+			"from the project": {"targetKind": "project", "targetId": proj.ID, "removeKind": kind, "removeId": ref.ID},
+		}
+		if kind == "checklist_item" { // the list of a task holds no projects
+			detach["with an empty list"] = map[string]any{"targetKind": kind, "targetId": ref.ID, "items": []string{}}
+		}
+		for how, args := range detach {
+			if _, err := disp.Execute(ctx, "project.assign", map[string]any{"kind": kind, "id": ref.ID, "add": proj.ID}); err != nil {
+				t.Fatalf("assign: %v", err)
+			}
+			if _, err := disp.Execute(ctx, "context.attach", args); err != nil {
+				t.Fatalf("%s %s: %v", kind, how, err)
+			}
+			rec, _ := st.Get(ctx, ref)
+			if got := rec.StringProp("projectId"); got != "" {
+				t.Errorf("%s %s: projectId = %q, want none", kind, how, got)
+			}
+			for _, edge := range []string{EdgeInProject, "projectId"} {
+				if rels, _ := st.Related(ctx, ref, edge); len(rels) != 0 {
+					t.Errorf("%s %s: %s edges = %+v, want none", kind, how, edge, rels)
+				}
+			}
+		}
+	}
+}

@@ -102,8 +102,8 @@ func PickWinnerID(ctx context.Context, st Store, candidateIDs []string, preferre
 }
 
 // SyncSingleProject enforces at most one main project on rec:
-// updates props.projectId to targetID (or "" to unassign), removes all other in_project
-// and stale projectId edges, and ensures the single in_project edge when targetID != "".
+// updates props.projectId to targetID (or "" to unassign), removes the in_project and
+// projectId edges to any other project, and ensures the single in_project edge when targetID != "".
 func SyncSingleProject(ctx context.Context, st Store, rec domain.Record, targetID string) (domain.Record, error) {
 	targetID = strings.TrimSpace(targetID)
 	var targetRef domain.Ref
@@ -124,8 +124,9 @@ func SyncSingleProject(ctx context.Context, st Store, rec domain.Record, targetI
 			if other.Kind != "project" {
 				continue
 			}
-			if targetID != "" && rel.Edge == edgeInProject && rel.From == rec.Ref() && rel.To == targetRef {
-				hasExactEdge = true
+			if targetID != "" && rel.From == rec.Ref() && rel.To == targetRef {
+				// The projectId edge is the store's own mirror of props.projectId: it stays too.
+				hasExactEdge = hasExactEdge || rel.Edge == edgeInProject
 				continue
 			}
 			_ = st.Unrelate(ctx, rel.From, rel.Edge, rel.To)
@@ -209,10 +210,11 @@ func normalizeRecord(ctx context.Context, st Store, rec domain.Record, projByID 
 			continue
 		}
 		addCandidate(other.ID)
-		if rel.Edge == edgeInProject && rel.From == rec.Ref() && other.ID == existingPID {
-			exactInProj++
-		} else {
+		switch {
+		case rel.From != rec.Ref() || other.ID != existingPID:
 			otherProjEdges++
+		case rel.Edge == edgeInProject:
+			exactInProj++
 		}
 	}
 

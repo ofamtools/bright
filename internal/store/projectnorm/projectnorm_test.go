@@ -81,3 +81,43 @@ func TestNormalizeAllIdempotent(t *testing.T) {
 		t.Fatalf("second NormalizeAll = (%d, %v), want (0, nil)", again, err)
 	}
 }
+
+// A seeded store mirrors props.projectId as a projectId edge. That edge is no second project.
+func TestNormalizeAllKeepsTheMirroredEdgeOfASeededStore(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer st.Close()
+	if err := store.SeedDefaults(ctx, st); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	if _, err := projectnorm.NormalizeAll(ctx, st); err != nil { // whatever the seeds hold
+		t.Fatalf("NormalizeAll of the seeds: %v", err)
+	}
+	win, _ := st.Upsert(ctx, "project", "proj-bright", map[string]any{"title": "Bright"})
+	other, _ := st.Create(ctx, "project", "proj-other", map[string]any{"title": "Other"})
+
+	var recs []domain.Record
+	for _, kind := range []string{"task", "checklist_item"} {
+		good, _ := st.Create(ctx, kind, kind+"-good", map[string]any{"title": "Good", "projectId": win.ID})
+		_, _ = st.Relate(ctx, good.Ref(), "in_project", win.Ref(), nil)
+		both, _ := st.Create(ctx, kind, kind+"-both", map[string]any{"title": "Both", "projectId": other.ID})
+		_, _ = st.Relate(ctx, both.Ref(), "in_project", other.Ref(), nil)
+		_, _ = st.Relate(ctx, both.Ref(), "in_project", win.Ref(), nil)
+		recs = append(recs, good, both)
+	}
+	for run, want := range []int{2, 0} { // only those in two projects, and only once
+		if n, err := projectnorm.NormalizeAll(ctx, st); err != nil || n != want {
+			t.Fatalf("run %d changed %d (%v), want %d", run+1, n, err, want)
+		}
+	}
+	for _, rec := range recs {
+		for _, edge := range []string{"in_project", "projectId"} {
+			if rels, _ := st.Related(ctx, rec.Ref(), edge); len(rels) != 1 || rels[0].To != win.Ref() {
+				t.Errorf("%s %s edges = %+v, want only %s", rec.Ref(), edge, rels, win.Ref())
+			}
+		}
+	}
+}

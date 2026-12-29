@@ -57,8 +57,10 @@ func (d *Dispatcher) dispatchProjectAction(ctx context.Context, actionID string,
 			if err != nil {
 				return Result{}, err
 			}
-			if _, handled, serr := singleproj.SyncTargets(ctx, d.store, rec, []domain.Record{proj}); handled {
-				return Result{ActionID: actionID, Message: fmt.Sprintf("Assigned %s -> %s", rec.Title(), proj.Title()), Done: proj}, serr
+			if _, handled, serr := singleproj.SyncTargets(ctx, d.store, rec, []domain.Record{proj}); serr != nil {
+				return Result{}, serr
+			} else if handled {
+				return Result{ActionID: actionID, Message: fmt.Sprintf("Assigned %s -> %s", rec.Title(), proj.Title()), Done: proj}, nil
 			}
 			rel, err := d.store.Relate(ctx, rec.Ref(), EdgeInProject, proj.Ref(), nil)
 			if err != nil {
@@ -225,7 +227,11 @@ func (d *Dispatcher) attachPair(ctx context.Context, target, item domain.Ref) (d
 func (d *Dispatcher) detachPair(ctx context.Context, target, item domain.Ref) {
 	switch {
 	case target.Kind == "project" || item.Kind == "project":
-		d.unrelateBoth(ctx, target, item, EdgeInProject)
+		d.unrelateBoth(ctx, target, item, EdgeInProject, "projectId")
+		if target.Kind == "project" {
+			target, item = item, target
+		}
+		singleproj.ClearIfMatches(ctx, d.store, target, item.ID)
 	case target.Kind == "task" || item.Kind == "task":
 		d.unrelateBoth(ctx, target, item, taskContextEdges...)
 	default:
@@ -489,6 +495,9 @@ func (d *Dispatcher) syncContextAttachments(ctx context.Context, target domain.R
 			other := otherEnd(rel, target)
 			if ((other.Kind == "project" && rel.Edge == EdgeInProject) || (other.Kind == "task" && slices.Contains(taskContextEdges, rel.Edge))) && !wantSet[other] {
 				_ = d.store.Unrelate(ctx, rel.From, rel.Edge, rel.To)
+				if other.Kind == "project" {
+					singleproj.ClearIfMatches(ctx, d.store, target, other.ID)
+				}
 			}
 		}
 		for _, r := range want {

@@ -324,6 +324,11 @@
           "name": "props",
           "type": "json",
           "description": "Additional arbitrary JSON properties"
+        },
+        {
+          "name": "withoutProject",
+          "type": "bool",
+          "description": "Create it in no project, not even that of its parent or the active one"
         }
       ]
     },

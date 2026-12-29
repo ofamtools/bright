@@ -63,6 +63,7 @@ func TestProjectAssignSingleForTasksAndMultiSelectForLinks(t *testing.T) {
 		t.Fatalf("expected single-select project picker for task after '@', got overlay=%q multi=%v", a.ui.overlay, ok && dd.MultiSelect())
 	}
 	// Type a brand-new project name "Gamma" and confirm -> creates Gamma and assigns it as the single main project.
+	sendKeys(a, "/") // a short list opens in normal mode
 	typeKeys(a, "Gamma")
 	pickFocused(a)
 	a.refreshCacheIfNeeded()
@@ -77,6 +78,7 @@ func TestProjectAssignSingleForTasksAndMultiSelectForLinks(t *testing.T) {
 
 	// Reassigning task to Beta replaces Gamma (never keeps multiple projects on a task).
 	sendKeys(a, "@")
+	sendKeys(a, "/")
 	typeKeys(a, "Beta")
 	pickFocused(a)
 	a.refreshCacheIfNeeded()
@@ -94,7 +96,7 @@ func TestProjectAssignSingleForTasksAndMultiSelectForLinks(t *testing.T) {
 		t.Fatalf("expected multi-select project picker for link after '@'")
 	}
 	sendKeys(a, "tab", "down", "tab", "down", "tab")
-	sendKeys(a, "esc", "enter")
+	pickFocused(a)
 	a.refreshCacheIfNeeded()
 	linkProjs := a.lib.projectsForRecord(lnk.Ref())
 	if len(linkProjs) != 3 {

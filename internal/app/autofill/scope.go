@@ -90,6 +90,26 @@ func BuildCreateFields(sc domain.NounSchema, lead string, af Result) (label stri
 	return label, fields
 }
 
+// ApplyProjectChoice puts what the submitted create form says about the project into the arguments of
+// record.create. A form without a projectId field gets the project of the filter. When the owner
+// cleared a pre-set project, the record is created in none, and it reports true.
+func (r Result) ApplyProjectChoice(sc domain.NounSchema, values, args map[string]any) (withoutProject bool) {
+	if strings.TrimSpace(domain.FormatValue(values["projectId"])) != "" {
+		return false
+	}
+	if _, shown := sc.PropertySpec("projectId"); !shown {
+		if r.ProjectID != "" {
+			args["projectId"] = r.ProjectID
+		}
+		return false
+	}
+	if strings.TrimSpace(domain.FormatValue(r.Values["projectId"])) == "" {
+		return false
+	}
+	args["withoutProject"] = true
+	return true
+}
+
 // ProjectAssignAsk configures the single-select (task/checklist_item) or multi-select project picker.
 func ProjectAssignAsk(rec domain.Record, title string, single bool, items []picker.Item, assignedIDs []string, noticeMsg, noticeTone string) form.DropdownAsk {
 	sel := map[string]bool{}
