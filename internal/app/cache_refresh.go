@@ -27,9 +27,7 @@ func (a *App) refreshCacheIfNeeded() {
 	a.taskIndex.load(c.relations(""), changed)
 	c.takeSettings(changed)
 
-	text := a.ui.pageSearch()
-	replies := a.ui.settingBool(domain.AllRepliesSetting, false)
-	repliesHarnesses := a.ui.settingString(domain.AllRepliesHarnessesSetting, domain.DefaultAllRepliesHarnesses)
+	text, replies, repliesHarnesses := a.ui.pageSearch(), a.ui.settingBool(domain.AllRepliesSetting, false), a.ui.settingString(domain.AllRepliesHarnessesSetting, domain.DefaultAllRepliesHarnesses)
 	var mode domain.FilterModeSpec
 	if a.search.keepsRows() {
 		text = "" // a search marks its matches and hides no row
@@ -158,8 +156,7 @@ type listInputs struct {
 
 // sameLists compares all but what is only for turns.
 func (in listInputs) sameLists(other listInputs) bool {
-	in.replies = other.replies
-	in.repliesHarnesses = other.repliesHarnesses
+	in.replies, in.repliesHarnesses = other.replies, other.repliesHarnesses
 	return reflect.DeepEqual(in, other)
 }
 

@@ -123,8 +123,7 @@ func (t *turnTexts) shown(turns []domain.Record) []domain.Record {
 			out[i] = out[i].Clone()
 			out[i].Props["response"] = text
 		}
-		keepAll := t.all || domain.MatchesHarnessList(out[i].StringProp("harness"), t.allHarnesses)
-		if answered := t.answered(out[i]); len(answered.Props) != 0 && !keepAll {
+		if answered := t.answered(out[i]); len(answered.Props) != 0 && !t.all && !domain.MatchesHarnessList(out[i].StringProp("harness"), t.allHarnesses) {
 			if &out[0] == &turns[0] {
 				out = slices.Clone(turns)
 			}
@@ -153,9 +152,8 @@ func (t *turnTexts) answered(turn domain.Record) domain.Record {
 // joinAll follows the global and per-harness settings that show all replies joined.
 func (t *turnTexts) joinAll(on bool, harnesses string) {
 	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.all = on
-	t.allHarnesses = harnesses
+	t.all, t.allHarnesses = on, harnesses
+	t.mu.Unlock()
 }
 
 // toggleReplies opens or closes the earlier replies of a turn, and reports whether they are
