@@ -341,3 +341,26 @@ func TestAPipelineThatRunsOneAtATime(t *testing.T) {
 	instead(l.began("Dry"), "Dry", "Wash", "Wash", "Wash", "Dry")
 	l.take(l.began("Dry"), sock, shirt)
 }
+
+// The same work handed in again from the right branch closes the entry that was stopped, and nothing else.
+func TestAWrongBranchIsClosedWhenTheRightOneComes(t *testing.T) {
+	ctx := context.Background()
+	l := newLaundry(t, nil)
+	in := func(branch, lane, state string) string {
+		t.Helper()
+		rec, err := Add(ctx, l.st, Entry{QueueID: "basket", Title: "Clean socks", Branch: branch, Commit: branch + "1", LaneID: lane})
+		l.ok(err)
+		if state != "" {
+			l.patch(kind, rec.ID, map[string]any{"state": state})
+		}
+		return rec.ID
+	}
+	wrong := in("hamper", "lane-1", domain.EntryStopped)
+	other := in("shelf", "lane-2", domain.EntryStopped)
+	back := in("drawer", "lane-1", domain.EntryGivenBack)
+	right := in("sock", "lane-1", "")
+	l.is(wrong, domain.EntryClosed, "")
+	l.is(other, domain.EntryStopped, "")
+	l.is(back, domain.EntryGivenBack, "")
+	l.is(right, domain.EntryGettingReady, "")
+}

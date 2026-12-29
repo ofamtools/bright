@@ -78,6 +78,11 @@ func TestAQueueOfBranches(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if _, err := st.Patch(ctx, repos[0].Ref(), map[string]any{"defaultBranch": "main"}); err != nil {
+		t.Fatal(err)
+	}
+	refused("queue.add", map[string]any{"path": repo, "branch": "main"}, "cannot be handed in")
+
 	// Nothing has to be named: queue, branch and commit are those of the folder.
 	if err := os.WriteFile(filepath.Join(repo, "open.txt"), []byte("The heel is\nnot tested.\n"), 0o600); err != nil {
 		t.Fatal(err)
