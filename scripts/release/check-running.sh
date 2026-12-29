@@ -1,9 +1,11 @@
 #!/bin/bash
 # check-running.sh: does the daemon run the program that is installed, with its saved data ready?
 # It prints {"version": ...}.
-is=$(~/bin/bright version --json 2>/dev/null | jq -r '(.data.version // "") + " " + (.data.commit // "")')
-[ -n "${is// /}" ] || { echo "Failed to read installed bright version" >&2; exit 1; }
-status=$(~/bin/bright daemon status --json 2>/dev/null || true)
+bin=~/bin/mab
+[ -x "$bin" ] || bin=~/bin/bright
+is=$("$bin" version --json 2>/dev/null | jq -r '(.data.version // "") + " " + (.data.commit // "")')
+[ -n "${is// /}" ] || { echo "Failed to read installed mabuchii version" >&2; exit 1; }
+status=$("$bin" daemon status --json 2>/dev/null || true)
 runs=$(printf '%s\n' "$status" | jq -r '(.version // "") + " " + (.commit // "")' 2>/dev/null || true)
 [ -n "${runs// /}" ] && [ "$is" = "$runs" ] || { echo "Installed is $is, and the daemon runs ${runs:-nothing}" >&2; exit 1; }
 
@@ -13,7 +15,7 @@ last_err=
 while [ -n "$not_ready" ] && [ "$tries" -lt 30 ]; do
 	sleep 1
 	tries=$((tries + 1))
-	next_status=$(~/bin/bright daemon status --json 2>/dev/null || true)
+	next_status=$("$bin" daemon status --json 2>/dev/null || true)
 	if [ -z "$next_status" ]; then
 		last_err="Daemon stopped answering while dataNotReady: $not_ready"
 		continue
@@ -29,7 +31,7 @@ done
 
 # Re-check live daemon version before signaling upgrade failure.
 if [ -n "$last_err" ] || [ -n "$not_ready" ]; then
-	if fresh=$(~/bin/bright daemon status --json 2>/dev/null) && [ -n "$fresh" ]; then
+	if fresh=$("$bin" daemon status --json 2>/dev/null) && [ -n "$fresh" ]; then
 		status=$fresh
 		not_ready=$(printf '%s\n' "$status" | jq -r '.dataNotReady // ""' 2>/dev/null || true)
 		last_err=

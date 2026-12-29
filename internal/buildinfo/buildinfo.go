@@ -34,7 +34,7 @@ func Current() Info {
 		BuildDate: BuildDate,
 		GoVersion: runtime.Version(),
 		Platform:  runtime.GOOS + "/" + runtime.GOARCH,
-		RepoURL:   "https://github.com/ofamtools/bright",
+		RepoURL:   "https://github.com/ofamtools/mabuchii",
 		Summary:   "Zero-lag multi-agent TUI, terminal multiplexer, extensible schema-free admin dashboard & MCP server",
 	}
 }
@@ -47,10 +47,12 @@ func (i Info) Release() string {
 	return i.Version
 }
 
-// IsOwnRemote is true for a git remote of the repo of Bright itself: git@host:owner/name.git is the
-// same as https://host/owner/name.
+// IsOwnRemote is true for a git remote of the repo of Mabuchii (or legacy Bright) itself:
+// git@host:owner/name.git is the same as https://host/owner/name.
 func IsOwnRemote(remote string) bool {
-	a, b := remote, Current().RepoURL
+	if remote == "" {
+		return false
+	}
 	plain := func(url string) string {
 		if _, rest, ok := strings.Cut(url, "://"); ok {
 			url = rest
@@ -60,7 +62,8 @@ func IsOwnRemote(remote string) bool {
 		}
 		return strings.ToLower(strings.TrimSuffix(strings.Replace(url, ":", "/", 1), ".git"))
 	}
-	return a != "" && plain(a) == plain(b)
+	got := plain(remote)
+	return got == plain(Current().RepoURL) || got == plain("https://github.com/ofamtools/bright")
 }
 
 // NewerThanRunning is true for a release that came after this one. No release is newer than a
