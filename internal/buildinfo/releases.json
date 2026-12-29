@@ -1,4 +1,24 @@
 [
+{"version":"v0.3.200","since":"v0.3.199",
+"keys":[
+{"what":"new","now":{"id":"bind.feed.empty.pick_cwd","title":"pick directory","action":"feed.pick_cwd","key":"t w","mode":"normal","when":"page==feed && !hasFocus"}}
+,{"what":"new","now":{"id":"bind.feed.empty.pick_project","title":"pick project","action":"feed.pick_project","key":"t @","mode":"normal","when":"page==feed && !hasFocus"}}
+,{"what":"new","now":{"id":"spec.feed.pick_cwd","title":"pick directory","action":"feed.pick_cwd","key":"t w","mode":"normal","when":"page==feed && focusedKind==turn"}}
+,{"what":"new","now":{"id":"spec.feed.pick_project","title":"pick project","action":"feed.pick_project","key":"t @","mode":"normal","when":"page==feed && focusedKind==turn"}}
+,{"what":"new","now":{"id":"spec.pane.stop_idle","title":"stop idle","action":"pane.stop_idle","key":"alt+a","mode":"normal","when":"page==agents"}}
+,{"what":"removed","now":{"id":"spec.pane.archive_idle","title":"archive idle","action":"pane.archive_idle","key":"alt+a","mode":"normal","when":"page==agents"}}
+],
+"settings":[
+{"what":"new","now":{"id":"setup.links_folder","title":"Shortcuts: Folder","value":"~/hub/ai/cli"}}
+,{"what":"new","now":{"id":"setup.links_tag","title":"Shortcuts: Tag","value":"hub-ai"}}
+,{"what":"new","now":{"id":"ui.feed_prompt_launch_picker","title":"Feed Composer Prompt Launch Modal","value":false}}
+],
+"actions":[
+{"what":"new","now":{"id":"feed.pick_cwd","title":"Pick directory for prompt","key":"t w"}}
+,{"what":"new","now":{"id":"feed.pick_project","title":"Pick project for prompt","key":"t @"}}
+,{"what":"new","now":{"id":"pane.stop_idle","title":"Stop idle panes","key":"alt+a"}}
+,{"what":"removed","now":{"id":"pane.archive_idle","title":"Archive idle panes","key":"alt+a"}}
+]},
 {"version":"v0.3.199","since":"v0.3.198"},
 {"version":"v0.3.198","since":"v0.3.197"},
 {"version":"v0.3.197","since":"v0.3.196",

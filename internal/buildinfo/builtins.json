@@ -1,4 +1,4 @@
-{"version":"v0.3.199",
+{"version":"v0.3.200",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -14,7 +14,9 @@
 ,{"id":"bind.cycle.view_back","title":"previous view","action":"ui.view.cycle","key":"t V","mode":"normal"}
 ,{"id":"bind.cycle.view_next","title":"next view","action":"ui.view.cycle","key":"t v","mode":"normal"}
 ,{"id":"bind.dot.open.enter","title":"open dot","action":"dot.open","key":"enter","mode":"normal","when":"dotFocused"}
+,{"id":"bind.feed.empty.pick_cwd","title":"pick directory","action":"feed.pick_cwd","key":"t w","mode":"normal","when":"page==feed && !hasFocus"}
 ,{"id":"bind.feed.empty.pick_profile","title":"pick profile","action":"feed.pick_profile","key":"m","mode":"normal","when":"page==feed && !hasFocus"}
+,{"id":"bind.feed.empty.pick_project","title":"pick project","action":"feed.pick_project","key":"t @","mode":"normal","when":"page==feed && !hasFocus"}
 ,{"id":"bind.feed.empty.pick_target","title":"pick target","action":"feed.pick_target","key":"t p","mode":"normal","when":"page==feed && !hasFocus"}
 ,{"id":"bind.feed.empty.pick_task","title":"pick task","action":"feed.pick_task","key":"K","mode":"normal","when":"page==feed && !hasFocus"}
 ,{"id":"bind.filter.mode.normal","title":"filter mode","action":"ui.filter_mode.cycle","key":"ctrl+r","mode":"normal","when":"filterByMode"}
@@ -224,7 +226,9 @@
 ,{"id":"spec.feed.filter_starred","title":"filter starred","action":"feed.filter_starred","key":"F s","mode":"normal","when":"page==feed"}
 ,{"id":"spec.feed.filter_task","title":"filter task","action":"feed.filter_task","key":"F k","mode":"normal","when":"page==feed"}
 ,{"id":"spec.feed.filter_unread","title":"filter unread","action":"feed.filter_unread","key":"F u","mode":"normal","when":"page==feed"}
+,{"id":"spec.feed.pick_cwd","title":"pick directory","action":"feed.pick_cwd","key":"t w","mode":"normal","when":"page==feed && focusedKind==turn"}
 ,{"id":"spec.feed.pick_profile","title":"pick profile","action":"feed.pick_profile","key":"m","mode":"normal","when":"page==feed && focusedKind==turn"}
+,{"id":"spec.feed.pick_project","title":"pick project","action":"feed.pick_project","key":"t @","mode":"normal","when":"page==feed && focusedKind==turn"}
 ,{"id":"spec.feed.pick_target","title":"pick target","action":"feed.pick_target","key":"t p","mode":"normal","when":"page==feed && focusedKind==turn"}
 ,{"id":"spec.feed.pick_task","title":"pick task","action":"feed.pick_task","key":"K","mode":"normal","when":"page==feed && focusedKind==turn"}
 ,{"id":"spec.feed.toggle_signals","title":"signals/Q&A","action":"feed.toggle_signals","key":"Q","mode":"normal","when":"page==feed"}
@@ -250,7 +254,6 @@
 ,{"id":"spec.message.wait","title":"wait","action":"message.wait","key":"w","mode":"minor.message","when":"focusedKind==message"}
 ,{"id":"spec.noun.define","title":"new noun","action":"noun.define","key":"g N","mode":"normal"}
 ,{"id":"spec.page.open","title":"custom pages","action":"page.open","key":"g v","mode":"normal"}
-,{"id":"spec.pane.archive_idle","title":"archive idle","action":"pane.archive_idle","key":"alt+a","mode":"normal","when":"page==agents"}
 ,{"id":"spec.pane.assign_task","title":"assign task","action":"pane.assign_task","key":"A","mode":"minor.pane","when":"focusedKind==pane"}
 ,{"id":"spec.pane.attach","title":"attach","action":"pane.attach","key":"enter","mode":"minor.pane","when":"focusedKind==pane && !dotFocused"}
 ,{"id":"spec.pane.copy_mode","title":"copy mode","action":"pane.copy_mode","key":"ctrl+a [","mode":"normal"}
@@ -262,6 +265,7 @@
 ,{"id":"spec.pane.send","title":"prompt pane","action":"pane.send","key":"r","mode":"minor.pane","when":"focusedKind==pane"}
 ,{"id":"spec.pane.spawn","title":"spawn pane","action":"pane.spawn","key":"s","mode":"minor.pane"}
 ,{"id":"spec.pane.stop","title":"stop pane","action":"pane.stop","key":"x","mode":"minor.pane","when":"focusedKind==pane"}
+,{"id":"spec.pane.stop_idle","title":"stop idle","action":"pane.stop_idle","key":"alt+a","mode":"normal","when":"page==agents"}
 ,{"id":"spec.pane.switch_workspace","title":"task panes","action":"pane.switch_workspace","key":"W","mode":"normal","when":"page==agents"}
 ,{"id":"spec.pane.toggle_active_scope","title":"active panes","action":"pane.toggle_active_scope","key":"F a","mode":"normal"}
 ,{"id":"spec.pane.toggle_expand","title":"expand","action":"pane.toggle_expand","key":"space","mode":"minor.pane","when":"focusedKind==pane"}
@@ -502,6 +506,8 @@
 ,{"id":"rules.enabled","title":"Enable Property-Transition Rules","value":true}
 ,{"id":"runlayer.others_run_tools","title":"Runlayer: Agents May Run Tools","value":false}
 ,{"id":"scope.active","title":"Active Workspace Scope","value":""}
+,{"id":"setup.links_folder","title":"Shortcuts: Folder","value":"~/hub/ai/cli"}
+,{"id":"setup.links_tag","title":"Shortcuts: Tag","value":"hub-ai"}
 ,{"id":"shell.default_output_mode","title":"Default Shell Output Mode","value":"interactive"}
 ,{"id":"signals.coalesce_continuations","title":"Coalesce Rapid Signal Continuations","value":true}
 ,{"id":"signals.coalesce_seconds","title":"Seconds in Which an Edit Updates a Capture","value":15}
@@ -610,6 +616,7 @@
 ,{"id":"ui.expand_modal_height_pct","title":"Expanded Card Modal Height (%)","value":70}
 ,{"id":"ui.expand_modal_width_pct","title":"Expanded Card Modal Width (%)","value":70}
 ,{"id":"ui.feed_layout","title":"Feed Card Layout","value":"columns"}
+,{"id":"ui.feed_prompt_launch_picker","title":"Feed Composer Prompt Launch Modal","value":false}
 ,{"id":"ui.feed_side_focus","title":"Feed Interactive Side Terminals","value":true}
 ,{"id":"ui.file_reader","title":"How Files Are Read","value":"rich"}
 ,{"id":"ui.files_modal_default_view","title":"File Picker Modal Default View","value":"commander"}
@@ -865,7 +872,9 @@
 ,{"id":"feed.filter_starred","title":"Filter Feed: Starred only","key":"F s"}
 ,{"id":"feed.filter_task","title":"Filter Feed: This Task","key":"F k"}
 ,{"id":"feed.filter_unread","title":"Filter Feed: Unread only","key":"F u"}
+,{"id":"feed.pick_cwd","title":"Pick directory for prompt","key":"t w"}
 ,{"id":"feed.pick_profile","title":"Pick model profile","key":"m"}
+,{"id":"feed.pick_project","title":"Pick project for prompt","key":"t @"}
 ,{"id":"feed.pick_target","title":"Pick target pane","key":"t p"}
 ,{"id":"feed.pick_task","title":"Pick task for prompt","key":"K"}
 ,{"id":"feed.toggle_signals","title":"Toggle Signals & Q&A view","key":"Q"}
@@ -944,7 +953,6 @@
 ,{"id":"page.unhide","title":"Bring a hidden page back"}
 ,{"id":"page.update","title":"Update custom page"}
 ,{"id":"pane.archive_done","title":"Archive done panes & generate daily report"}
-,{"id":"pane.archive_idle","title":"Archive idle panes","key":"alt+a"}
 ,{"id":"pane.assign_task","title":"Assign pane to task","key":"A"}
 ,{"id":"pane.attach","title":"Attach live terminal","key":"enter"}
 ,{"id":"pane.copy_mode","title":"Enter terminal copy mode","key":"ctrl+a ["}
@@ -961,6 +969,7 @@
 ,{"id":"pane.spawn_editor","title":"Spawn companion editor pane"}
 ,{"id":"pane.spawn_shell","title":"Spawn companion shell pane"}
 ,{"id":"pane.stop","title":"Stop pane","key":"x"}
+,{"id":"pane.stop_idle","title":"Stop idle panes","key":"alt+a"}
 ,{"id":"pane.switch_workspace","title":"Show panes of a task","key":"W"}
 ,{"id":"pane.toggle_active_scope","title":"Show only active panes","key":"F a"}
 ,{"id":"pane.toggle_expand","title":"Expand / collapse pane modal","key":"space"}

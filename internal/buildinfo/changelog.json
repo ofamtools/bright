@@ -1,5 +1,91 @@
 [
 {
+  "version": "v0.3.200",
+  "date": "2026-12-28",
+  "summary": "Feed composer Project/Dir pills and direct submit, clearer Stop idle panes, Releases 'You are on' line, #hub-ai link shortcuts, and size audits in docs/",
+  "changes": [
+    {
+      "text": "[[Feed Project & Dir Pills]] adds inline Project (`t @`) and Dir (`t w`) pills to the Feed composer beside Task (`K`), Target (`t p`), and Profile (`m`)",
+      "where": "Feed ({page:feed})",
+      "open": "feed",
+      "steps": [
+        {
+          "key": "t @",
+          "does": "opens the project picker for the Feed composer (Auto, None, or any project)"
+        },
+        {
+          "key": "t w",
+          "does": "opens the directory picker for the Feed composer (Auto or any saved directory)"
+        }
+      ],
+      "expect": "The inline Project and Dir pills update next to Task, Target, and Profile, and inherit from the task or active project when set to Auto.",
+      "feature": "Feed Composer"
+    },
+    {
+      "text": "[[Direct Feed Submit]] submits Feed composer prompts directly using the inline pills instead of opening the Prompt Launch modal (`ui.feed_prompt_launch_picker`)",
+      "where": "Feed ({page:feed}) composer, or Config ({page:config}) for `ui.feed_prompt_launch_picker`",
+      "open": "feed",
+      "steps": [
+        {
+          "key": "i",
+          "does": "starts typing a prompt in the Feed composer"
+        },
+        {
+          "key": "enter",
+          "does": "launches the prompt directly with the inline pill choices (`ctrl+s` also submits)"
+        }
+      ],
+      "expect": "Submitting launches right away without opening the Prompt Launch modal; turning on `ui.feed_prompt_launch_picker` on Config ({page:config}) brings the modal back.",
+      "setting": "ui.feed_prompt_launch_picker",
+      "feature": "Feed Composer"
+    },
+    {
+      "text": "[[Stop Idle Panes]] renames `alt+a` on Agents ({page:agents}) to Stop idle panes, states how many programs stop and panes clear, names kept running panes with reasons, and migrates saved bindings",
+      "where": "Agents ({page:agents})",
+      "open": "agents",
+      "steps": [
+        {
+          "key": "alt+a",
+          "does": "opens the Stop Idle Panes confirmation with counts of programs to stop and panes to clear (or reports kept running panes if none are idle)"
+        },
+        {
+          "key": "enter",
+          "does": "stops the idle programs, clears those panes, and lists kept running panes with why each stayed"
+        }
+      ],
+      "expect": "The confirmation and status clearly report stopped programs, cleared panes, and kept running panes with reasons, `u` restores panes (not programs), and custom `pane.archive_idle` bindings migrate automatically.",
+      "feature": "Stop Idle Panes"
+    },
+    {
+      "text": "[[Releases Where You Are]] draws a `You are on` line on Releases ({page:releases}) between newer releases above and your window's version below (`ui.whatsnew_here`), and marks `daemon runs` in `THIS MAC` when the daemon is ahead",
+      "where": "Releases ({page:releases}) for Bright's repo, or Config ({page:config}) for `ui.whatsnew_here`",
+      "open": "releases",
+      "look": "Open Releases ({page:releases}) on Bright's repo and check the amber `You are on` line and the `THIS MAC` column.",
+      "expect": "Newer releases and coming branches appear above the line, your running version sits below it, `THIS MAC` says `daemon runs` when the daemon is on a different version, and turning off `ui.whatsnew_here` hides the line on both Releases and What's new.",
+      "setting": "ui.whatsnew_here",
+      "feature": "Releases"
+    },
+    {
+      "text": "[[Link Shortcuts in Setup]] creates missing symlinks in `~/hub/ai/cli` from Links tagged `#hub-ai` during `bright setup` and startup sync (`setup.links_folder`, `setup.links_tag`)",
+      "where": "Config ({page:config}) for `setup.links_folder` and `setup.links_tag`, or run `bright setup status` and `bright setup sync`",
+      "open": "config",
+      "look": "Tag a Link `#hub-ai` with its relative path as title and local target as URL, then run `bright setup status` or `bright setup sync` (or check `setup.links_folder` and `setup.links_tag` on Config {page:config}).",
+      "expect": "Missing symlinks are created under `~/hub/ai/cli` without replacing or removing anything already on disk; clearing either setting turns it off.",
+      "setting": "setup.links_tag",
+      "feature": "Setup"
+    },
+    {
+      "text": "[[Codebase Audits & Hub AI Designs]] adds three code-size audits with charts, the ViewNode and Composes reports, and both Hub AI design pages under `docs/`",
+      "where": "Files ({page:files}) under `docs/reports/` and `docs/designs/`",
+      "open": "files",
+      "look": "Browse `docs/reports/` (and `docs/reports/charts/`) and `docs/designs/` on Files ({page:files}).",
+      "expect": "The three codebase size audits, the ViewNode and Composes reports, and `hub-ai-design.html` and `hub-ai-design.v2.html` are readable in `docs/`.",
+      "feature": "Docs"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.199",
   "date": "2026-12-28",
   "summary": "Faster release tests that run side by side without waiting for other agents",
