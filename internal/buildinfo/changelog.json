@@ -1,5 +1,30 @@
 [
 {
+  "version": "v0.3.198",
+  "date": "2026-12-28",
+  "summary": "Sync release pipelines on re-setup and wait for all pipelines on late daemon updates",
+  "changes": [
+    {
+      "text": "[[Release Setup Sync]] updates unmodified pipelines, steps, and queues when you re-run `scripts/release/set-up.sh` while keeping your edited ones",
+      "where": "Pipelines ({page:pipelines}) and Queues ({page:queues}) after re-running `scripts/release/set-up.sh`",
+      "open": "pipelines",
+      "look": "Run `scripts/release/set-up.sh` again after `pipelines.json` changes, then check Pipelines ({page:pipelines}) and Queues ({page:queues}).",
+      "expect": "Pipelines, steps, and queues you did not edit follow `pipelines.json`; any you edited in Bright stay untouched and are named in the output.",
+      "feature": "Release Setup"
+    },
+    {
+      "text": "[[Late Update Wait]] waits for other running pipelines when you request a daemon update after a release finishes with `daemon.upgrade_waits_for_all_pipelines` on",
+      "where": "Config ({page:config}) and Pipelines ({page:pipelines}) during a daemon update",
+      "open": "config",
+      "look": "Turn on `daemon.upgrade_waits_for_all_pipelines` on Config ({page:config}), then run `bright daemon upgrade` while another pipeline is running and no release is active.",
+      "expect": "The daemon waits for all running pipelines instead of restarting right away and schedules the update on Pipelines ({page:pipelines}).",
+      "setting": "daemon.upgrade_waits_for_all_pipelines",
+      "feature": "Daemon Upgrade"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.197",
   "date": "2026-12-28",
   "summary": "Snappier UI without RPC stalls, cleaner queue hand-ins, pipeline sync and agent auto-recovery, and auto-formatted releases",

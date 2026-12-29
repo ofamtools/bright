@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.198","since":"v0.3.197"},
 {"version":"v0.3.197","since":"v0.3.196",
 "settings":[
 {"what":"new","now":{"id":"daemon.upgrade_waits_for_all_pipelines","title":"Update: Wait for All Pipelines","value":false}}
