@@ -26,7 +26,8 @@ type Page struct {
 	w, h   int
 	top    int
 	plain  bool
-	chosen bool // the user switched it here, so the setting no longer counts
+	style  view.MarkdownStyle // what the settings say of a file that is not plain
+	chosen bool               // the user switched it here, so the setting no longer counts
 }
 
 // Spec reads one file. The text is there already, so that drawing reads nothing.
@@ -62,8 +63,8 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		if !p.chosen {
 			p.setPlain(s)
 		}
-		if in.W != p.w {
-			p.w = in.W
+		if style := view.ReadingStyle(s, false); in.W != p.w || style != p.style {
+			p.w, p.style = in.W, style
 			p.lay()
 		}
 		p.h = in.H
@@ -101,9 +102,14 @@ func (p *Page) setPlain(s page.Snapshot) {
 }
 
 func (p *Page) lay() {
-	if p.w > 0 {
-		p.lines = view.Read(filepath.Base(p.file.Path), p.file.Text, p.w-4, p.plain)
+	if p.w <= 0 {
+		return
 	}
+	style := p.style
+	if p.plain {
+		style = view.AsWritten
+	}
+	p.lines = view.Read(filepath.Base(p.file.Path), p.file.Text, p.w-4, style)
 }
 
 func (p *Page) scrollTo(top int) { p.top = max(0, min(top, p.last())) }

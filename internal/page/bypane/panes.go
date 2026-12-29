@@ -95,7 +95,7 @@ type records struct {
 	topicRows   bool
 	stablePanes bool
 	pills       refpill.Set
-	plain       bool // Markdown is switched off
+	style       view.MarkdownStyle
 }
 
 func byPane(recs func(yield func(domain.Record) bool), keep func(domain.Record) bool) map[string][]domain.Record {
@@ -156,7 +156,7 @@ func load(s page.Snapshot, k shelf) records {
 			return cmp.Or(rec.StringProp("status"), "running") == "running"
 		}),
 		pills:       refpill.For(s).Names(),
-		plain:       !view.MarkdownOn(s),
+		style:       view.StyleOf(s),
 		senders:     talk.LoadSenders(s),
 		topicRows:   s.Flag(domain.ByPaneTopicRowsSetting, true),
 		stablePanes: s.Flag(StablePanesSetting, true),
@@ -185,8 +185,8 @@ func load(s page.Snapshot, k shelf) records {
 // names shows the references and files in what was said.
 func (r records) names() refpill.Set { return r.pills }
 
-// asWritten is true while Markdown is switched off.
-func (r records) asWritten() bool { return r.plain }
+// writtenIn is how what was said is laid out.
+func (r records) writtenIn() view.MarkdownStyle { return r.style }
 
 // stable is true when the PANES section holds a stable copy of every open pane.
 func (r records) stable() bool { return r.stablePanes }

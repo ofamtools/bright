@@ -66,11 +66,11 @@ type records struct {
 	linked map[string][]badge
 	panes  map[string]string
 	pills  refpill.Set
-	plain  bool
+	style  view.MarkdownStyle
 }
 
 func (r records) names() refpill.Set                       { return r.pills }
-func (r records) asWritten() bool                          { return r.plain }
+func (r records) writtenIn() view.MarkdownStyle            { return r.style }
 func (r records) topics() talk.Topics                      { return r.about }
 func (r records) tree() []row                              { return r.rows }
 func (r records) saidAbout(topicID string) []talk.Exchange { return r.said[topicID] }
@@ -91,7 +91,7 @@ func (r records) bestMatch() int {
 }
 
 func load(s page.Snapshot, match domain.FilterMatcher) records {
-	r := records{about: talk.LoadTopics(s), said: map[string][]talk.Exchange{}, linked: map[string][]badge{}, panes: map[string]string{}, pills: refpill.For(s).Names(), plain: !view.MarkdownOn(s)}
+	r := records{about: talk.LoadTopics(s), said: map[string][]talk.Exchange{}, linked: map[string][]badge{}, panes: map[string]string{}, pills: refpill.For(s).Names(), style: view.StyleOf(s)}
 	topics := r.about.All()
 	if len(topics) == 0 {
 		return r

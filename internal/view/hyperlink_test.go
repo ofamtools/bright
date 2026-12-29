@@ -14,7 +14,7 @@ func TestMarkdownDrawsOSC8Hyperlinks(t *testing.T) {
 	scr.BeginFrame(pal.Bg)
 
 	text := "Read [Bright Guide](https://bright.dev/guide) or https://example.com/a, and `https://code.example`."
-	lines := Markdown(text, 60, pal, pal.Text)
+	lines := Markdown(text, 60, pal, pal.Text, WithComponents)
 	if len(lines) == 0 {
 		t.Fatal("expected rendered markdown lines")
 	}
@@ -53,14 +53,14 @@ func TestMarkdownLinksStayClickableInEveryKindOfLine(t *testing.T) {
 	}{
 		{"quote", "> read " + link + " now", 60, []string{"the guide"}},
 		{"heading", "## Read " + link, 60, []string{"the guide"}},
-		{"table head", "| " + link + " | b |\n|---|---|\n| 1 | 2 |", 60, []string{"the guide", ""}},
-		{"table row", "| name | where |\n|---|---|\n| **a** | " + link + " |\n| long name | none |", 60, []string{"", "the guide", ""}},
+		{"table head", "| " + link + " | b |\n|---|---|\n| 1 | 2 |", 60, []string{"the guide", "", ""}},
+		{"table row", "| name | where |\n|---|---|\n| **a** | " + link + " |\n| long name | none |", 60, []string{"", "", "the guide", ""}},
 		{"wrapped table row", "| name | " + link + " |", 10, []string{"the", "guide"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			scr := render.NewScreen(80, 10)
 			scr.BeginFrame(pal.Bg)
-			lines := Markdown(c.text, c.w, pal, pal.Text)
+			lines := Markdown(c.text, c.w, pal, pal.Text, WithComponents)
 			if len(lines) != len(c.clickable) {
 				t.Fatalf("got %d lines, want %d: %+v", len(lines), len(c.clickable), lines)
 			}

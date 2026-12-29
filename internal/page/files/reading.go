@@ -20,7 +20,7 @@ type shownFile struct {
 	mod   time.Time
 	size  int64
 	w     int
-	plain bool
+	style view.MarkdownStyle
 	lines view.Reading
 }
 
@@ -28,16 +28,18 @@ func (f shownFile) shows(pv previewData) bool {
 	return pv.Path() != "" && !pv.IsDir() && !pv.IsBinary() && pv.matches(f.path, f.size, f.mod, false)
 }
 
-func (f shownFile) isLaidOut(w int, plain bool) bool { return f.w == w && f.plain == plain }
-func (f shownFile) text() view.Reading               { return f.lines }
+func (f shownFile) isLaidOut(w int, style view.MarkdownStyle) bool {
+	return f.w == w && f.style == style
+}
+func (f shownFile) text() view.Reading { return f.lines }
 
 // readPreview lays out the previewed file in w columns.
-func (s *pickerState) readPreview(w int, plain bool) view.Reading {
+func (s *pickerState) readPreview(w int, style view.MarkdownStyle) view.Reading {
 	pv := s.preview
-	if !s.reading.shows(pv) || !s.reading.isLaidOut(w, plain) {
+	if !s.reading.shows(pv) || !s.reading.isLaidOut(w, style) {
 		s.reading = shownFile{
-			path: pv.Path(), mod: pv.ModTime(), size: pv.Size(), w: w, plain: plain,
-			lines: view.Read(filepath.Base(pv.Path()), pv.Text(), w, plain),
+			path: pv.Path(), mod: pv.ModTime(), size: pv.Size(), w: w, style: style,
+			lines: view.Read(filepath.Base(pv.Path()), pv.Text(), w, style),
 		}
 	}
 	return s.reading.text()

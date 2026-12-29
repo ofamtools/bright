@@ -479,7 +479,7 @@ func (p *Page) paintPreview(at declarative.Place) {
 		}
 		return
 	}
-	text := p.st.readPreview(inner.W, p.plain)
+	text := p.st.readPreview(inner.W, p.reading)
 	for row := 0; row < avail && off+row < text.Len(); row++ {
 		text.Draw(s, off+row, inner.X, startY+row, inner.W, pal.TextDim, pal.Bg, pal)
 	}

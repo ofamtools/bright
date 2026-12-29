@@ -5,9 +5,9 @@ import (
 	"strings"
 
 	"bright/internal/domain"
+	"bright/internal/mdcomp"
 	"bright/internal/page"
 	"bright/internal/page/dotstrip"
-	"bright/internal/page/refpill"
 	"bright/internal/render"
 	"bright/internal/view/chip"
 	"bright/internal/vt"
@@ -272,6 +272,7 @@ type row struct {
 	kind    string
 	name    string
 	tight   bool
+	style   MarkdownStyle
 	cells   []cell
 	text    string
 	shown   string // text, with its references as pills
@@ -318,7 +319,7 @@ func (r row) below(root domain.Ref) domain.Ref {
 }
 
 func (r row) wrapped(w int) []textLine {
-	lines := markdownTop(r.shown, w, r.lines, r.tight)
+	lines := markdownWith(r.shown, w, r.lines, r.tight, r.style)
 	if r.lines > 0 && len(lines) > r.lines && r.tight {
 		lines = lines[:r.lines] // a tight text ends its last line with the mark
 		last := &lines[r.lines-1]
@@ -387,6 +388,9 @@ func (r row) draw(f Frame, x, y, right, bottom int, bg vt.Color) int {
 			}
 			if l.bold {
 				attrs |= vt.AttrBold
+			}
+			if l.italic {
+				attrs |= vt.AttrItalic
 			}
 			drawLine(l, scr, x, y+i, right-x, fg, bg, attrs, pal)
 		}
@@ -502,75 +506,33 @@ func paint(pal render.Palette, name string) vt.Color {
 
 // textLine is one wrapped line of a text.
 type textLine struct {
-	text, tone string
-	bold       bool
-	spans      []inlineSpan // of text, when part of it has a look of its own
+	text, tone     string
+	bold           bool
+	italic, raised bool
+	spans          []inlineSpan // of text, when part of it has a look of its own
 }
 
-// markdown wraps a text to w columns. It is plain reading text: headings are bold, code
-// and quotes are toned down, and **bold** and `code` inside a line lose their marks and keep
-// their look on every line they wrap to. Code blocks and tables keep their spaces.
-func markdown(text string, w int) []textLine { return markdownTop(text, w, 0, false) }
+// markdown lays out text in w columns as Markdown.
+func markdown(text string, w int, style MarkdownStyle) []textLine {
+	return markdownWith(text, w, 0, false, style)
+}
 
-// markdownTop is markdown that stops soon after limit lines (0: no limit), so that a card
-// does not lay out a whole long answer. tight leaves the blank lines out.
-func markdownTop(text string, w, limit int, tight bool) []textLine {
-	if lines, ok := readFileBlock(text, w); ok {
+// markdownWith lays out text stopping soon after limit lines (0: unlimited). tight omits blank
+// lines, and the style Minimal leaves the block components out.
+func markdownWith(text string, w, limit int, tight bool, style MarkdownStyle) []textLine {
+	if lines, ok := readFileBlock(text, w, style); ok {
 		return lines
 	}
-	var out []textLine
-	code := false
-	for _, row := range tables(strings.Split(strings.ReplaceAll(strings.TrimSpace(text), "\r\n", "\n"), "\n")) {
-		raw, marked, table := row.text, row.spans, row.spans != nil
-		trim := strings.TrimSpace(raw)
-		l := textLine{bold: row.bold}
-		switch {
-		case table:
-		case strings.HasPrefix(trim, "```"):
-			code = !code
-			continue
-		case code:
-			l.tone = "emerald"
-		case strings.HasPrefix(trim, "#"):
-			raw, l.bold, l.tone = strings.TrimSpace(strings.TrimLeft(trim, "#")), true, "cyan"
-		case strings.HasPrefix(trim, ">"):
-			l.tone = "muted"
-		}
-		var wrapped []string
-		var spans [][]inlineSpan
-		indent := min(len(raw)-len(strings.TrimLeft(raw, " ")), w/3)
-		if code || table {
-			wrapped, _, _ = render.WrapCells(strings.ReplaceAll(strings.TrimRight(raw, " \t"), "\t", "    "), 0, w)
-			indent = 0
-		} else {
-			marked = inlineSpans(raw)
-			wrapped = render.Wrap(plainText(marked), w-indent)
-		}
-		if slices.ContainsFunc(marked, func(sp inlineSpan) bool { return sp.look != "" }) {
-			spans = carryPills(spreadSpans(marked, wrapped))
-		}
-		// After the spans have got their letters: this adds marks that the spans do not know.
-		wrapped = refpill.Carry(wrapped)
-		if len(wrapped) == 0 {
-			wrapped = []string{""}
-		}
-		pad := strings.Repeat(" ", indent)
-		if limit > 0 && len(out) > limit {
-			break
-		}
-		for i, line := range wrapped {
-			if tight && strings.TrimSpace(line) == "" {
-				continue
-			}
-			tl := textLine{text: line, tone: l.tone, bold: l.bold}
-			if line != "" {
-				tl.text = pad + line
-				if i < len(spans) {
-					tl.spans = append([]inlineSpan{{text: pad}}, spans[i]...)
-				}
-			}
-			out = append(out, tl)
-		}
+	trimmed := strings.TrimSpace(text)
+	if trimmed == "" {
+		return nil
 	}
-	return out
+	return fromMDLines(mdcomp.Render(trimmed, mdcomp.Options{
+		Width:      w,
+		Limit:      limit,
+		Tight:      tight,
+		Simple:     style == Minimal,
+		Highlight:  highlightCode,
+		FileRender: fileBlocksIn(style),
+	}))
 }

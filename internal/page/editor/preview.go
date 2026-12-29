@@ -8,13 +8,15 @@ import (
 
 // previewLens shows Markdown as Bright shows it everywhere.
 type previewLens struct {
-	file *file
-	top  int
+	file  *file
+	top   int
+	style markdown.MarkdownStyle
 }
 
 func (t *previewLens) view() view                          { return viewPreview }
 func (t *previewLens) open(int) string                     { return "" }
 func (t *previewLens) place() int                          { return t.file.editor().Offset(t.file.editor().Cursor()) }
+func (t *previewLens) look(style markdown.MarkdownStyle)   { t.style = style }
 func (t *previewLens) settle(string)                       {}
 func (t *previewLens) size(int, int, int)                  {}
 func (t *previewLens) command(page.Command) []page.Effect  { return nil }
@@ -31,7 +33,7 @@ func (t *previewLens) facts(out *page.Facts) {
 }
 
 func (t *previewLens) draw(c page.Canvas, r render.Rect, _ string) {
-	lines := markdown.Markdown(t.file.text(), max(10, min(r.W-4, 110)), c.Palette, c.Palette.Text)
+	lines := markdown.Markdown(t.file.text(), max(10, min(r.W-4, 110)), c.Palette, c.Palette.Text, t.style)
 	top := min(t.top, max(0, len(lines)-r.H))
 	for i := top; i < len(lines) && i-top < r.H; i++ {
 		lines[i].Draw(c.Screen, r.X+2, r.Y+i-top, r.W-4, c.Palette.Bg, c.Palette)
