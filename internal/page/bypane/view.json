@@ -221,8 +221,8 @@
         {"use": "stack", "children": [
           {"use": "scroll", "args": {"of": "rows", "minH": 64}, "children": [
             {"use": "wrap", "args": {"gap": 2}, "children": [
-              {"use": "box", "each": "rows", "args": {"fill": {"sel && live": "focus", "urgent": "orange", "": "surfaceHi"}, "hit": "badge"}, "children": [
-                {"use": "text", "args": {"prop": "label", "tone": {"sel && live": "bg", "urgent": "bg", "": "text"}, "weight": {"sel && live": "bold", "urgent": "bold"}, "cut": true}}
+              {"use": "box", "each": "rows", "args": {"fill": {"sel && live": "focus", "chosen && urgent": "orange", "chosen": "cyan", "urgent": "orange", "": "surfaceHi"}, "hit": "badge"}, "children": [
+                {"use": "text", "args": {"prop": "label", "tone": {"sel && live": "bg", "chosen": "bg", "urgent": "bg", "": "text"}, "weight": {"sel && live": "bold", "chosen": "bold", "urgent": "bold"}, "cut": true}}
               ]}
             ]}
           ]}
@@ -240,7 +240,7 @@
       "children": [
         {"use": "box", "args": {"pad": [0, 0, 0, 2]}, "children": [
           {"use": "line", "args": {"gap": 3}, "children": [
-            {"use": "text", "args": {"text": "DOCUMENTS & LINKS", "tone": "cyan", "weight": "bold", "cut": true}},
+            {"use": "text", "args": {"prop": "sectionTitle", "tone": "cyan", "weight": "bold", "cut": true}},
             {"use": "text", "args": {"prop": "docCount", "tone": "muted"}}
           ]}
         ]},

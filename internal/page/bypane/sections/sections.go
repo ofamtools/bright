@@ -15,7 +15,10 @@ import (
 
 const (
 	AllDotBadgesSetting = "ui.by_pane_all_dot_badges"
+	BadgeSectionSetting = "ui.by_pane_badge_section"
+	DefaultBadgeSetting = "ui.by_pane_default_badge"
 	DocRowsSetting      = "ui.by_pane_doc_rows"
+	TopicsBadgeKind     = "topics"
 	MoreTasks           = "+tasks"
 	MoreLanes           = "+lanes"
 	MoreDocs            = "+docs"
@@ -52,14 +55,14 @@ func ByOwner(recs iter.Seq[domain.Record]) OwnerIndex {
 
 // PaneInput carries pane context and cached record maps used to build badges and doc rows.
 type PaneInput struct {
-	Pane                                domain.Record
-	TaskID                              string
-	Waiting                             int
-	Worktree                            domain.Record
-	Questions, Documents, PRs, Services []domain.Record
-	ExtraByPane, ExtraByTask            map[string]map[string][]domain.Record
-	Relations                           []domain.Relation
-	AllDotBadges, IncludeCode           bool
+	Pane                                    domain.Record
+	TaskID                                  string
+	Waiting, TopicCount                     int
+	Worktree                                domain.Record
+	Questions, Documents, PRs, Services     []domain.Record
+	ExtraByPane, ExtraByTask                map[string]map[string][]domain.Record
+	Relations                               []domain.Relation
+	AllDotBadges, BadgeSection, IncludeCode bool
 }
 
 // Listed returns visible row keys of a collapsible list plus the count of hidden items.
@@ -101,6 +104,9 @@ func MoreText(rest int) string {
 func Plural(n int, word string) string {
 	if n == 1 {
 		return "1 " + word
+	}
+	if strings.HasSuffix(word, "y") && len(word) >= 2 && !strings.ContainsRune("aeiou", rune(word[len(word)-2])) {
+		return fmt.Sprintf("%d %sies", n, word[:len(word)-1])
 	}
 	return fmt.Sprintf("%d %ss", n, word)
 }

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/mattn/go-runewidth"
@@ -23,6 +24,39 @@ func (b Badge) Kind() string             { return b.kind }
 func (b Badge) Label() string            { return b.label }
 func (b Badge) Urgent() bool             { return b.urgent }
 func (b Badge) Records() []domain.Record { return b.recs }
+
+// WithLabel returns a copy of b with an updated label (used when filtering topics by sender).
+func (b Badge) WithLabel(label string) Badge {
+	b.label = label
+	return b
+}
+
+// BadgeSectionHeading returns the uppercase section header for a selected badge.
+func BadgeSectionHeading(b Badge) string {
+	switch b.kind {
+	case TopicsBadgeKind:
+		return "TOPICS"
+	case "questions":
+		return "DECISIONS"
+	case "messages":
+		return "MESSAGES WAITING"
+	case "files":
+		return "CHANGED FILES"
+	case "documents":
+		return "DOCUMENTS"
+	case "prs":
+		return "PRS"
+	case "services":
+		return "RUNNING SERVICES"
+	default:
+		plural := PluralKind(2, b.kind)
+		_, rest, ok := strings.Cut(plural, " ")
+		if ok && rest != "" {
+			return strings.ToUpper(rest)
+		}
+		return strings.ToUpper(strings.ReplaceAll(b.kind, "_", " "))
+	}
+}
 
 // BadgeLineCount returns how many wrapped lines badges occupy inside width w.
 func BadgeLineCount(badges []Badge, w, gap int) int {
@@ -118,6 +152,9 @@ func BuildBadges(s page.Snapshot, in PaneInput) []Badge {
 	add("questions", qLabel, true, questions)
 	if in.Waiting > 0 {
 		add("messages", Plural(in.Waiting, "message")+" waiting", true, []domain.Record{in.Pane})
+	}
+	if in.BadgeSection && in.TopicCount > 0 {
+		badges = append(badges, Badge{kind: TopicsBadgeKind, label: Plural(in.TopicCount, "topic")})
 	}
 	if in.Worktree.BoolProp("dirty") {
 		add("files", "changed files", false, []domain.Record{in.Worktree})

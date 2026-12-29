@@ -161,12 +161,59 @@ func (p *Page) mineOnly() []talk.Exchange {
 	return p.det.said()
 }
 
+func (p *Page) badges() []sections.Badge {
+	all := p.det.chips()
+	if !p.det.badgeSectionOn() || p.counted == "" {
+		return all
+	}
+	idx := slices.IndexFunc(all, func(b sections.Badge) bool { return b.Kind() == sections.TopicsBadgeKind })
+	if idx < 0 {
+		return all
+	}
+	if len(p.uses) == 0 {
+		return slices.Delete(slices.Clone(all), idx, idx+1)
+	}
+	want := sections.Plural(len(p.uses), "topic")
+	if all[idx].Label() == want {
+		return all
+	}
+	out := slices.Clone(all)
+	out[idx] = out[idx].WithLabel(want)
+	return out
+}
+
 func (p *Page) focusedBadge() (sections.Badge, int) {
-	i := max(0, slices.IndexFunc(p.det.chips(), func(b sections.Badge) bool { return b.Kind() == p.badge }))
-	if i >= len(p.det.chips()) {
+	badges := p.badges()
+	if len(badges) == 0 {
 		return sections.Badge{}, -1
 	}
-	return p.det.chips()[i], i
+	if p.badge != "" {
+		if i := slices.IndexFunc(badges, func(b sections.Badge) bool { return b.Kind() == p.badge }); i >= 0 {
+			return badges[i], i
+		}
+	}
+	if p.det.badgeSectionOn() {
+		if def := p.det.defaultBadgeKind(); def != "" && def != "first" {
+			if i := slices.IndexFunc(badges, func(b sections.Badge) bool { return b.Kind() == def }); i >= 0 {
+				return badges[i], i
+			}
+		}
+	}
+	return badges[0], 0
+}
+
+func (p *Page) selectBadge(kind string) {
+	if p.badge == kind {
+		return
+	}
+	p.badge = kind
+	p.doc = ""
+	if p.more == moreDocs || p.more == chipMore {
+		p.more = ""
+	}
+	if p.det.badgeSectionOn() && kind != sections.TopicsBadgeKind && p.stacked() {
+		p.topic = ""
+	}
 }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
@@ -410,9 +457,10 @@ func (p *Page) refresh(s page.Snapshot) {
 		live.WriteString(rec.ID + rec.StringProp("runStatus") + " ")
 		names.WriteString(rec.StringProp("taskId") + rec.StringProp("title") + " ")
 	}
-	stamp := fmt.Sprintf("%d %d %t %t %t %t %t %q %s|%s",
+	stamp := fmt.Sprintf("%d %d %t %t %t %t %t %q %t %q %s|%s",
 		s.Epoch(), s.Version(), s.Flag(StablePanesSetting, true), s.Flag(FullPaneInfoSetting, true),
-		s.Flag(sections.AllDotBadgesSetting, true), s.Flag(sections.DocRowsSetting, true), p.nestedOn,
+		s.Flag(sections.AllDotBadgesSetting, true), s.Flag(sections.BadgeSectionSetting, true),
+		s.Flag(sections.DocRowsSetting, true), defaultBadgeSetting(s), p.nestedOn,
 		s.Search(), s.FilterMode("*").ID, live.String())
 	p.linked = stamp + names.String()
 	now := s.Now()
@@ -489,9 +537,10 @@ func (p *Page) column(step int) {
 	case p.stop == stopTopics || p.stop == stopWork || p.stop == stopDocs:
 		p.fold(step)
 	case p.stop == stopBadges:
+		badges := p.badges()
 		_, i := p.focusedBadge()
-		if next := i + step; next >= 0 && next < len(p.det.chips()) {
-			p.badge = p.det.chips()[next].Kind()
+		if next := i + step; next >= 0 && next < len(badges) {
+			p.selectBadge(badges[next].Kind())
 		} else if next < 0 {
 			p.side = sidePanes
 		}
@@ -512,7 +561,8 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 			p.toSide(true)
 		}
 	case "badge":
-		p.side, p.stop, p.badge = sideContent, stopBadges, in.ID
+		p.side, p.stop = sideContent, stopBadges
+		p.selectBadge(in.ID)
 		if in.Double {
 			return p.open(s)
 		}
@@ -655,6 +705,23 @@ func (p *Page) open(s page.Snapshot) []page.Effect {
 		return p.openTopic()
 	case stopBadges:
 		if b, i := p.focusedBadge(); i >= 0 {
+			if p.det.badgeSectionOn() {
+				most := p.layout().most
+				if b.Kind() == sections.TopicsBadgeKind && p.showTopicsSection() {
+					p.stop = stopTopics
+					if p.asRows() {
+						if rows := p.topicSteps(most); len(rows) > 0 {
+							p.chip = rows[0]
+						}
+					}
+					return nil
+				}
+				if rows := p.docSteps(most); len(rows) > 0 {
+					p.stop, p.doc = stopDocs, rows[0]
+					return nil
+				}
+				return nil
+			}
 			return sections.OpenBadge(b, p.det.pane().title, p.paneID, s.Now())
 		}
 	}
@@ -665,10 +732,10 @@ func (p *Page) settle() {
 	p.read.SetScroll(p.scrolloff, p.pastEnd)
 	p.story.SetScroll(p.scrolloff, p.pastEnd)
 	p.settleTopics()
-	p.settleFocus()
-	if _, i := p.focusedBadge(); i >= 0 {
-		p.badge = p.det.chips()[i].Kind()
+	if b, i := p.focusedBadge(); i >= 0 {
+		p.badge = b.Kind()
 	}
+	p.settleFocus()
 	if !p.det.known() {
 		p.side = sidePanes
 	}

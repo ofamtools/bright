@@ -49,6 +49,8 @@ func rowKey(r paneRow) string {
 type detail struct {
 	row                              paneRow
 	found, topicRows, docRowsOn      bool
+	badgeSection                     bool
+	defaultBadge                     string
 	tasks, lanes                     []worklinks.Item // the current one first
 	agent, folder, branch, note, now string           // pane metadata, lane summary, and last terminal line
 	all                              []talk.Exchange  // oldest first
@@ -59,17 +61,18 @@ type detail struct {
 
 // records is every list sorted by pane. It is built once after the data changed.
 type records struct {
-	rows                                       []paneRow
-	turns, questions, documents, prs, services map[string][]domain.Record
-	extraByPane, extraByTask                   map[string]map[string][]domain.Record
-	links                                      []domain.Relation
-	work                                       worklinks.Links
-	senders                                    talk.Senders
-	topics                                     talk.Topics
-	topicRows, stablePanes                     bool
-	allDotBadges, docRowsOn, includeCode       bool
-	pills                                      refpill.Set
-	style                                      view.MarkdownStyle
+	rows                                               []paneRow
+	turns, questions, documents, prs, services         map[string][]domain.Record
+	extraByPane, extraByTask                           map[string]map[string][]domain.Record
+	links                                              []domain.Relation
+	work                                               worklinks.Links
+	senders                                            talk.Senders
+	topics                                             talk.Topics
+	topicRows, stablePanes                             bool
+	allDotBadges, badgeSection, docRowsOn, includeCode bool
+	defaultBadge                                       string
+	pills                                              refpill.Set
+	style                                              view.MarkdownStyle
 }
 
 func byPane(recs func(yield func(domain.Record) bool), keep func(domain.Record) bool) map[string][]domain.Record {
@@ -137,6 +140,8 @@ func load(s page.Snapshot, k shelf) records {
 		topicRows:    s.Flag(domain.ByPaneTopicRowsSetting, true),
 		stablePanes:  s.Flag(StablePanesSetting, true),
 		allDotBadges: s.Flag(sections.AllDotBadgesSetting, true),
+		badgeSection: s.Flag(sections.BadgeSectionSetting, true),
+		defaultBadge: defaultBadgeSetting(s),
 		docRowsOn:    s.Flag(sections.DocRowsSetting, true),
 		includeCode:  s.Flag(domain.CodeFileInArtifactsSetting, false),
 	}
@@ -306,14 +311,15 @@ func (r records) detail(s page.Snapshot, row paneRow) detail {
 		}
 	}
 	in := sections.PaneInput{
-		Pane: row.rec, TaskID: cmp.Or(worklinks.FirstID(tasks), row.taskID), Waiting: row.waiting, Worktree: worktree,
+		Pane: row.rec, TaskID: cmp.Or(worklinks.FirstID(tasks), row.taskID), Waiting: row.waiting,
+		TopicCount: len(r.topics.Uses(all)), Worktree: worktree,
 		Questions: r.questions[id], Documents: r.documents[id], PRs: r.prs[id], Services: r.services[id],
 		ExtraByPane: r.extraByPane, ExtraByTask: r.extraByTask, Relations: r.links,
-		AllDotBadges: r.allDotBadges, IncludeCode: r.includeCode,
+		AllDotBadges: r.allDotBadges, BadgeSection: r.badgeSection, IncludeCode: r.includeCode,
 	}
 	badges := sections.BuildBadges(s, in)
 	var docs []sections.DocRow
-	if r.docRowsOn {
+	if !r.badgeSection && r.docRowsOn {
 		docs = sections.CollectDocs(s, in)
 	}
 	var agent, folder string
@@ -322,8 +328,20 @@ func (r records) detail(s page.Snapshot, row paneRow) detail {
 	}
 	return detail{
 		row: row, found: true, tasks: tasks, lanes: lanes, agent: agent, folder: folder, branch: branch,
-		note: note, now: now, all: all, badges: badges, docs: docs, topics: r.topics, topicRows: r.topicRows, docRowsOn: r.docRowsOn,
+		note: note, now: now, all: all, badges: badges, docs: docs, topics: r.topics,
+		topicRows: r.topicRows, docRowsOn: r.docRowsOn, badgeSection: r.badgeSection, defaultBadge: r.defaultBadge,
 	}
+}
+
+func defaultBadgeSetting(s page.Snapshot) string {
+	if s != nil {
+		if rec, ok := s.Record(domain.Ref{Kind: "setting", ID: sections.DefaultBadgeSetting}); ok {
+			if v := strings.TrimSpace(rec.StringProp("value")); v != "" {
+				return v
+			}
+		}
+	}
+	return sections.TopicsBadgeKind
 }
 
 // The right side reads a detail through these.
@@ -334,6 +352,8 @@ func (d detail) about() talk.Topics         { return d.topics }
 func (d detail) chips() []sections.Badge    { return d.badges }
 func (d detail) docRows() []sections.DocRow { return d.docs }
 func (d detail) showDocs() bool             { return d.docRowsOn }
+func (d detail) badgeSectionOn() bool       { return d.badgeSection }
+func (d detail) defaultBadgeKind() string   { return d.defaultBadge }
 func (d detail) asRows() bool               { return d.topicRows }
 func (d detail) onTasks() []worklinks.Item  { return d.tasks }
 func (d detail) inLanes() []worklinks.Item  { return d.lanes }

@@ -128,7 +128,17 @@ func TestOpenBadgeAndPluralKind(t *testing.T) {
 	if got := PluralKind(3, "attachment"); got != "3 attachments" {
 		t.Errorf("PluralKind = %q, want 3 attachments", got)
 	}
+	if got := PluralKind(36, "queue_entry"); got != "36 queue entries" {
+		t.Errorf("PluralKind = %q, want 36 queue entries", got)
+	}
 	if got := PluralKind(1, "code_file"); got != "1 code file" {
 		t.Errorf("PluralKind = %q, want 1 code file", got)
+	}
+	if got := BadgeSectionHeading(Badge{kind: "queue_entry"}); got != "QUEUE ENTRIES" {
+		t.Errorf("BadgeSectionHeading = %q, want QUEUE ENTRIES", got)
+	}
+	rows := RowsForBadge(Badge{kind: "link", label: "1 link", recs: []domain.Record{lnk}}, "pane-1")
+	if len(rows) != 1 || rows[0].Glyph() != "↗" || rows[0].Meta() != "go.dev" {
+		t.Fatalf("RowsForBadge(link) = %+v", rows)
 	}
 }
