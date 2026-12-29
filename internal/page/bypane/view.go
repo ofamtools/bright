@@ -12,25 +12,15 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/bypane/worklinks"
 	"bright/internal/page/declarative"
+	"bright/internal/page/panenav"
 	"bright/internal/page/talk"
 	"bright/internal/render"
-	"ofam.dev/o-term/vt"
 	"ofam.dev/o-tui/value"
 )
 
-const (
-	badgeGap = 2
-	ageW     = 4
-	turnsW   = 9
-	storyIn  = 2
-)
+const badgeGap, ageW, turnsW, storyIn = 2, 4, 9, 2
 
-var (
-	text  = declarative.Text
-	flag  = declarative.Flag
-	toned = declarative.Toned
-	words = declarative.Words
-)
+var text, flag, toned, words = declarative.Text, declarative.Flag, declarative.Toned, declarative.Words
 
 type layout struct {
 	ok, single                      bool
@@ -70,6 +60,9 @@ func (p *Page) arrange() layout {
 		return layout{most: roomy}
 	}
 	lay := columns(w)
+	if p.nestedOn {
+		lay = nestedColumns(w)
+	}
 	lay.ok, lay.listTop, lay.listRows, lay.workY, lay.footY, lay.most = true, 3, h-5, 3, h-1, roomy
 	p.placeDrawer(&lay)
 	if lay.termFull {
@@ -114,47 +107,7 @@ func moreText(rest int) string {
 	return fmt.Sprintf("+ %d more", rest)
 }
 
-func sectionName(group int, stablePanes bool) string {
-	if group == groupPanes && stablePanes {
-		return "PANES"
-	}
-	return [...]string{"NEEDS YOU", "WORKING", "IDLE", "CLOSED"}[group]
-}
-
-func stateName(state int) string {
-	return [...]string{"needs you", "working", "idle", "closed"}[state]
-}
-
-func stateMark(state int) (string, string) {
-	switch state {
-	case stateNeedsYou:
-		return "?", "orange"
-	case stateWorking:
-		return "●", "emerald"
-	case stateIdle:
-		return "○", "slate"
-	}
-	return "·", "zinc"
-}
-
-func colorToken(c vt.Color, pal render.Palette) string {
-	for _, pair := range []struct {
-		col  vt.Color
-		name string
-	}{
-		{pal.Amber, "amber"}, {pal.Orange, "orange"}, {pal.NoProject, "orange"}, {pal.Gold, "gold"},
-		{pal.Emerald, "emerald"}, {pal.Jade, "jade"}, {pal.Teal, "teal"}, {pal.Lime, "lime"},
-		{pal.Cyan, "cyan"}, {pal.Sky, "sky"}, {pal.Rose, "rose"}, {pal.Crimson, "crimson"},
-		{pal.Magenta, "magenta"}, {pal.Orchid, "orchid"}, {pal.Pink, "pink"}, {pal.Blue, "blue"},
-		{pal.Indigo, "indigo"}, {pal.Violet, "violet"}, {pal.Accent, "violet"}, {pal.Plum, "plum"},
-		{pal.Slate, "slate"}, {pal.Zinc, "zinc"}, {pal.Muted, "muted"}, {pal.Border, "border"}, {pal.Text, "text"},
-	} {
-		if c == pair.col {
-			return pair.name
-		}
-	}
-	return "dim"
-}
+func stateName(state int) string { return [...]string{"needs you", "working", "idle", "closed"}[state] }
 
 func (p *Page) hint() string {
 	if p.side == sideTerminal {
@@ -167,10 +120,7 @@ func (p *Page) hint() string {
 			drawer = " · v close terminal"
 		}
 	}
-	rest := drawer + " · a go to pane · t k task · L lane · f only my texts"
-	if p.mine {
-		rest = drawer + " · a go to pane · t k task · L lane · f every text"
-	}
+	rest := drawer + " · a go to pane · t k task · L lane · f " + map[bool]string{true: "every text", false: "only my texts"}[p.mine]
 	if len(p.chips()) > 0 {
 		rest = " · o topics" + rest
 	}
@@ -185,11 +135,7 @@ func (p *Page) hint() string {
 	}
 	switch p.stop {
 	case stopTalk:
-		fix := ""
-		if p.topicsOn() {
-			fix = " · c change topic"
-		}
-		return "h/l older, newer · j/k scroll · space expand" + fix + " · enter Feed" + esc + rest
+		return "h/l older, newer · j/k scroll · space expand" + map[bool]string{true: " · c change topic"}[p.topicsOn()] + " · enter Feed" + esc + rest
 	case stopBadges:
 		return "h/l badge · enter open it · j/k up, down" + esc + rest
 	case stopTopics:
@@ -211,7 +157,7 @@ func (p *Page) readPanes(s page.Snapshot) declarative.Reading {
 	for _, row := range rows {
 		row := row
 		out.Lines = append(out.Lines, declarative.Line{
-			Key: rowKey(row), Section: sectionName(row.group, stable), Heading: true, Record: row.rec,
+			Key: rowKey(row), Section: panenav.SectionName(panenav.Section(row.group), stable), Heading: true, Record: row.rec,
 			Values: func() []value.Field { return p.paneRowValues(s, row) },
 		})
 	}
@@ -238,10 +184,10 @@ func (p *Page) pageValues(s page.Snapshot, rows []paneRow) []value.Field {
 	}
 	if p.det.known() {
 		d := p.det
-		_, stateTone := stateMark(d.pane().state)
+		_, stateTone := panenav.StateTone(panenav.State(d.pane().state))
 		head := []declarative.Word{{Text: d.pane().title, Tone: "text", Bold: true}}
 		if d.pane().project != "" {
-			head = append(head, declarative.Word{Text: "   ◆ " + d.pane().project, Tone: colorToken(d.pane().color, p.pal)})
+			head = append(head, declarative.Word{Text: "   ◆ " + d.pane().project, Tone: panenav.ColorTone(d.pane().color, p.pal)})
 		}
 		toggle := " ▸ terminal "
 		if p.drawerOpen {
@@ -266,35 +212,42 @@ func (p *Page) paneRowValues(s page.Snapshot, row paneRow) []value.Field {
 	if lay.listW >= 40 {
 		titleW -= 14
 	}
-	mark, markTone := stateMark(row.state)
+	mark, markTone := panenav.StateTone(panenav.State(row.state))
 	titleTone, dimTone := "text", "dim"
 	if row.state == stateClosed {
 		titleTone, dimTone = "muted", "muted"
 	} else if row.assigned {
-		titleTone = colorToken(row.color, p.pal)
+		titleTone = panenav.ColorTone(row.color, p.pal)
 	}
 	return []value.Field{
-		text("groupName", sectionName(row.group, p.data.stable())), flag("isNeedsYou", row.group == groupNeedsYou),
-		toned("bar", "▎", colorToken(row.color, p.pal)), toned("mark", mark, markTone),
+		text("groupName", panenav.SectionName(panenav.Section(row.group), p.data.stable())), flag("isNeedsYou", row.group == groupNeedsYou),
+		toned("bar", "▎", panenav.ColorTone(row.color, p.pal)), toned("mark", mark, markTone),
 		toned("title", row.title, titleTone), {Name: "dotsW", Value: value.IntOf(p.dotRoom(row.rec, titleW, s))},
 		text("need", row.need), toned("age", fmt.Sprintf("%*s", ageW, domain.AgeSince(row.at, p.now)), dimTone),
 	}
 }
 
 func (p *Page) drawRight(at declarative.Place) {
+	p.drawOverview(at.Canvas, at.Snapshot, at.Rect.Y-2, at.Rect.X, at.Rect.W, at.Rect.Y)
+}
+
+func (p *Page) drawOverview(c page.Canvas, s page.Snapshot, baseY, rectX, rectW, minY int) {
 	lay := p.layout()
 	if !p.det.known() || !lay.ok {
 		return
 	}
-	baseY := at.Rect.Y - 2
 	drawSub := func(h *declarative.Host, y, height int) {
+		top := baseY + y
+		if top < minY {
+			height, top = height-(minY-top), minY
+		}
 		if height <= 0 {
 			return
 		}
-		sub := at.Canvas
-		sub.Area = render.Rect{X: at.Rect.X, Y: baseY + y, W: at.Rect.W, H: height}
-		h.Refresh(at.Snapshot)
-		h.Draw(sub, at.Snapshot)
+		sub := c
+		sub.Area = render.Rect{X: rectX, Y: top, W: rectW, H: height}
+		h.Refresh(s)
+		h.Draw(sub, s)
 	}
 	if lay.termFull {
 		drawSub(p.drawerHost, lay.termY, lay.termH)
@@ -415,7 +368,7 @@ func (p *Page) readTopics(page.Snapshot) declarative.Reading {
 	if !p.asRows() {
 		chips := p.chips()
 		focused, onTopics := p.chipAt(chips), p.side == sideContent && p.stop == stopTopics
-		bgTone := colorToken(about.Color(p.topic, p.pal), p.pal)
+		bgTone := panenav.ColorTone(about.Color(p.topic, p.pal), p.pal)
 		out := declarative.Reading{Values: func() []value.Field { return []value.Field{flag("asRows", false), flag("onTopics", onTopics)} }}
 		for i, c := range chips {
 			i, c := i, c
@@ -445,7 +398,7 @@ func (p *Page) readTopics(page.Snapshot) declarative.Reading {
 		}
 		title, tone := "· No topic", "muted"
 		if id != noTopic {
-			title, tone = about.Mark(id)+" "+about.Title(id), colorToken(about.Color(id, p.pal), p.pal)
+			title, tone = about.Mark(id)+" "+about.Title(id), panenav.ColorTone(about.Color(id, p.pal), p.pal)
 		}
 		use := uses[slices.Index(p.topicIDs(), id)]
 		tw := []declarative.Word{{Text: title, Tone: tone, Bold: open}}
@@ -502,7 +455,7 @@ func (p *Page) readTalk(page.Snapshot) declarative.Reading {
 		at := p.read.At(list)
 		if p.topic != "" {
 			about := p.det.about()
-			head = append(head, declarative.Word{Text: "   " + about.Mark(p.topic) + " " + about.Title(p.topic), Tone: colorToken(about.Color(p.topic, p.pal), p.pal), Bold: true})
+			head = append(head, declarative.Word{Text: "   " + about.Mark(p.topic) + " " + about.Title(p.topic), Tone: panenav.ColorTone(about.Color(p.topic, p.pal), p.pal), Bold: true})
 		}
 		head = append(head, declarative.Word{Text: fmt.Sprintf("   %d of %d", at+1, len(list)), Tone: "text"})
 		note := talk.StepNote(at, len(list))

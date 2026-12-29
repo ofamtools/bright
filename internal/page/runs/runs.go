@@ -207,6 +207,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		if step, ok := p.edit.step(); ok {
 			f.Focused, f.HasFocused, f.Extra["on"] = step, true, "step"
 		}
+		f.SetAcross(p.edit.marked())
 		at, n := p.edit.cursor()
 		f.Cursor = page.Cursor{At: at, Size: n, Chrome: 10, RowHeight: 1}
 		return f

@@ -236,6 +236,7 @@ func TestLetThroughEndsWhenTheUserIsBack(t *testing.T) {
 
 func TestQueueThemeSetting(t *testing.T) {
 	r := newQueueRig(t)
+	r.a.tell(pageAgents, agents.Jump("worker"))
 	r.sendAsAgent("hi")
 	r.screen()
 	pal := r.a.ui.currentPalette()

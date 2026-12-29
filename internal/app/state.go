@@ -10,6 +10,7 @@ import (
 	"bright/internal/cache"
 	"bright/internal/domain"
 	"bright/internal/keymap"
+	"bright/internal/motion"
 	"bright/internal/page"
 	"bright/internal/page/list"
 	"bright/internal/render"
@@ -540,18 +541,7 @@ func (a *App) baseFacts() domain.Facts {
 	return f
 }
 
-func clampIdx(idx, n int) int {
-	if n <= 0 {
-		return 0
-	}
-	if idx < 0 {
-		return 0
-	}
-	if idx >= n {
-		return n - 1
-	}
-	return idx
-}
+func clampIdx(idx, n int) int { return motion.Clamp(idx, n) }
 
 // minorModesOf returns the minor modes rec would have if it had the focus.
 func (a *App) minorModesOf(rec domain.Record) []string {

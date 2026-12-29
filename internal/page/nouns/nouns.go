@@ -137,6 +137,8 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	f.Cursor = page.Cursor{}
 	switch p.stop {
+	case stopPages:
+		f.SetAcross(p.pageIdx)
 	case stopProps:
 		if p.propIdx == propMode {
 			if m, ok := p.det.mode(); ok {

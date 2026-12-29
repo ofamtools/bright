@@ -39,7 +39,7 @@ func (a *App) drawSideTabs(w, sh int, pal render.Palette) {
 	a.chrome.sideHit(render.Rect{X: w - 4, W: 3, H: 1}, "fold")
 	bottom := h
 	if keys && !folded {
-		hints := []string{"enter open   p pin", "x close    esc back"}
+		hints := []string{"enter open  l page", "p pin  x close  esc back"}
 		if a.ui.ownPageOrder() {
 			hints = append([]string{"J K move   N group", "- hide     + hidden"}, hints...)
 			if h < 15+len(a.ui.standardMainPages()) { // the first new page stays in sight

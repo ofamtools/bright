@@ -29,6 +29,7 @@ type zoomUI struct {
 
 func newZoomUI(t *testing.T, w int) *zoomUI {
 	u := newSideTabsUI(t, w, 40)
+	u.set("setting", domain.NestedPaneNavSetting, "value", false)
 	sized := &sizedMux{hubMux: u.mux, cols: map[string]int{}}
 	u.a.mux = sized
 	u.task("t-1", "Tidy", "doing")

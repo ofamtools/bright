@@ -40,6 +40,9 @@ func TestActionBadgesKeyboardNavigationAndMouseClick(t *testing.T) {
 
 	// l steps to the second badge (project.assign), enter/activate runs it as page.Bound.
 	p.Do(page.Column{Step: 1}, w)
+	if at := p.Facts(w).Extra["across"]; at != "1" {
+		t.Fatalf("the shell must see the step to badge 1, got across=%q", at)
+	}
 	got := p.Do(page.Command{Name: "activate"}, w)
 	if len(got) != 1 {
 		t.Fatalf("activate action badge = %#v, want 1 Bound effect", got)

@@ -97,6 +97,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		f.Cursor.ViewTop, f.Cursor.ViewBottom = p.scroll.ViewRange(n)
 		p.navFacts(&f, lines)
 	}
+	if at := p.scroll.At(n); at < len(lines) && lines[at].act.kind == actTabs {
+		f.SetAcross(lines[at].act.tab)
+	}
 	if p.found.ID != "" {
 		f.Extra[p.found.Kind] = p.found.ID
 	}

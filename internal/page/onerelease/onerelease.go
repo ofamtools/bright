@@ -105,6 +105,7 @@ func (p *Page) shown() (releasebook.Release, bool) {
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f := p.host.Facts(s)
 	f.ModeFor, f.Extra = "*", map[string]string{"shown": p.id}
+	f.SetAcross(p.shelf.Marked())
 	rel, ok := p.shown()
 	if !ok {
 		return f

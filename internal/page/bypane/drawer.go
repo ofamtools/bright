@@ -7,11 +7,7 @@ import (
 	"ofam.dev/o-tui/value"
 )
 
-const (
-	sideTerminal   = "terminal"
-	minDrawerRows  = 5
-	minContentRows = 7
-)
+const sideTerminal, minDrawerRows, minContentRows = "terminal", 5, 7
 
 // ToggleDrawer toggles the live terminal drawer on the By pane page.
 func ToggleDrawer() page.Command { return page.Command{Name: "toggle_drawer"} }
@@ -19,19 +15,12 @@ func ToggleDrawer() page.Command { return page.Command{Name: "toggle_drawer"} }
 // Zoom toggles full-height zoom for the By pane terminal drawer.
 func Zoom() page.Command { return page.Command{Name: "drawer_zoom"} }
 
-func (p *Page) drawerVisible() bool {
-	return p.drawerOpen && p.drawerAllowed && p.det.known()
-}
+func (p *Page) drawerVisible() bool { return p.drawerOpen && p.drawerAllowed && p.det.known() }
 
 func (p *Page) closeDrawer() {
-	p.drawerOpen = false
-	p.drawerZoom = false
+	p.drawerOpen, p.drawerZoom = false, false
 	if p.side == sideTerminal {
-		if p.prevSide == sideContent && p.det.known() {
-			p.side = sideContent
-		} else {
-			p.side = sidePanes
-		}
+		p.side = map[bool]string{true: sideContent, false: sidePanes}[p.prevSide == sideContent && p.det.known()]
 	}
 }
 
@@ -89,9 +78,7 @@ func (p *Page) placeDrawer(lay *layout) {
 	}
 	lay.termOpen = true
 	if p.drawerZoom || avail < minDrawerRows+minContentRows {
-		lay.termFull = true
-		lay.termY = 2
-		lay.termH = lay.footY - 2
+		lay.termFull, lay.termY, lay.termH = true, 2, lay.footY-2
 		return
 	}
 	drawerH := max(minDrawerRows+2, avail*55/100)
@@ -114,13 +101,8 @@ func (p *Page) readDrawer(page.Snapshot) declarative.Reading {
 			zoom = "[▾]"
 		}
 		return []value.Field{
-			declarative.Text("paneID", p.paneID),
-			declarative.Flag("termFocused", p.side == sideTerminal),
-			declarative.Flag("paneOpen", p.det.pane().open),
-			declarative.Text("drawerLabel", label),
-			declarative.Text("zoomLabel", zoom),
-			declarative.Flag("showClose", lay.w > 15),
-			declarative.Flag("showZoom", lay.w > 22),
+			text("paneID", p.paneID), flag("termFocused", p.side == sideTerminal), flag("paneOpen", p.det.pane().open),
+			text("drawerLabel", label), text("zoomLabel", zoom), flag("showClose", lay.w > 15), flag("showZoom", lay.w > 22),
 		}
 	}}
 }

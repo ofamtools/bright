@@ -1,0 +1,253 @@
+// Package panestage provides the shared nested-rail focus controller and declarative
+// Focus Stage panels (Overview, Artifacts, empty Live notice) reused by Agents and By Pane.
+package panestage
+
+import (
+	"slices"
+
+	"bright/internal/page"
+	"bright/internal/page/declarative"
+	"bright/internal/page/panenav"
+	"bright/internal/render"
+)
+
+const (
+	FocusNav    = "nav"
+	FocusTabBar = "tabbar"
+	FocusStage  = "stage"
+)
+
+// Shell owns the shared nested left-rail and Focus Stage state machine for Agents and By Pane.
+type Shell struct {
+	chrome      *panenav.Chrome
+	overHost    *declarative.Host
+	artHost     *declarative.Host
+	msgHost     *declarative.Host
+	overRead    func() declarative.Reading
+	artRead     func() declarative.Reading
+	msgRead     func() declarative.Reading
+	seq         int
+	focus       string
+	navKey      string
+	paneID      string
+	stageTab    string
+	defaultTab  string
+	tabIDs      []string
+	overScroll  int
+	artIdx      int
+	initialized bool
+}
+
+// New constructs a Shell with the ordered stage tab IDs (the first is the default tab).
+func New(tabIDs ...string) *Shell {
+	def := ""
+	if len(tabIDs) > 0 {
+		def = tabIDs[0]
+	}
+	s := &Shell{
+		chrome:     panenav.NewChrome(),
+		focus:      FocusNav,
+		stageTab:   def,
+		defaultTab: def,
+		tabIDs:     slices.Clone(tabIDs),
+	}
+	s.initHosts()
+	return s
+}
+
+func (s *Shell) Focus() string       { return s.focus }
+func (s *Shell) SetFocus(f string)   { s.focus = f }
+func (s *Shell) NavKey() string      { return s.navKey }
+func (s *Shell) SetNavKey(k string)  { s.navKey = k }
+func (s *Shell) PaneID() string      { return s.paneID }
+func (s *Shell) SetPaneID(id string) { s.paneID = id }
+func (s *Shell) OverScroll() int     { return s.overScroll }
+func (s *Shell) ResetOverScroll()    { s.overScroll = 0 }
+func (s *Shell) ArtIdx() int         { return s.artIdx }
+func (s *Shell) SetArtIdx(i int)     { s.artIdx = max(0, i) }
+func (s *Shell) Initialized() bool   { return s.initialized }
+func (s *Shell) MarkInitialized()    { s.initialized = true }
+
+// Tab returns the active stage tab ID, falling back to the default tab.
+func (s *Shell) Tab() string {
+	if slices.Contains(s.tabIDs, s.stageTab) {
+		return s.stageTab
+	}
+	return s.defaultTab
+}
+
+// SetTab activates id if it is a known tab for this shell.
+func (s *Shell) SetTab(id string) bool {
+	if !slices.Contains(s.tabIDs, id) {
+		return false
+	}
+	s.stageTab = id
+	return true
+}
+
+// TabIndex returns the index of the active tab in tabIDs.
+func (s *Shell) TabIndex() int {
+	if i := slices.Index(s.tabIDs, s.Tab()); i >= 0 {
+		return i
+	}
+	return 0
+}
+
+// StepTab cycles the active tab by delta (wrapping around).
+func (s *Shell) StepTab(delta int) string {
+	if len(s.tabIDs) == 0 {
+		return ""
+	}
+	i := (s.TabIndex() + delta) % len(s.tabIDs)
+	if i < 0 {
+		i += len(s.tabIDs)
+	}
+	s.stageTab = s.tabIDs[i]
+	return s.stageTab
+}
+
+// StepTabBar moves across tabs while focus is in the tab bar; stepping left past tab 0
+// crosses focus back into the nested left rail and returns crossedLeft=true.
+func (s *Shell) StepTabBar(delta int) (crossedLeft bool) {
+	i := s.TabIndex()
+	if delta < 0 && i == 0 {
+		s.focus = FocusNav
+		return true
+	}
+	next := max(0, min(i+delta, len(s.tabIDs)-1))
+	if next < len(s.tabIDs) {
+		s.stageTab = s.tabIDs[next]
+	}
+	return false
+}
+
+// ScrollOver adjusts the overview scroll offset clamped at 0.
+func (s *Shell) ScrollOver(delta int) { s.overScroll = max(0, s.overScroll+delta) }
+
+// Sync reconciles navKey and paneID against list and returns the current row index (-1 if empty).
+func (s *Shell) Sync(list panenav.List) int {
+	if len(list.Items) == 0 {
+		s.navKey, s.paneID = "", ""
+		return -1
+	}
+	if i := list.RowOfKey(s.navKey); i >= 0 {
+		if it := list.Items[i]; !it.IsPage() {
+			s.paneID = it.PaneID
+		}
+		return i
+	}
+	if i := list.RowOfPane(s.paneID); i >= 0 {
+		s.navKey = list.Items[i].Key
+		return i
+	}
+	s.navKey = list.Items[0].Key
+	if !list.Items[0].IsPage() {
+		s.paneID = list.Items[0].PaneID
+	} else {
+		s.paneID = ""
+	}
+	return 0
+}
+
+// SelectIndex focuses rail row idx and updates navKey/paneID (resetting stage scroll when pane changes).
+func (s *Shell) SelectIndex(idx int, list panenav.List) (panenav.Item, bool) {
+	if len(list.Items) == 0 {
+		return panenav.Item{}, false
+	}
+	idx = max(0, min(idx, len(list.Items)-1))
+	it := list.Items[idx]
+	s.navKey = it.Key
+	if !it.IsPage() && it.PaneID != s.paneID {
+		s.paneID = it.PaneID
+		s.overScroll = 0
+		s.artIdx = 0
+	}
+	return it, true
+}
+
+// SelectPane selects the rail row for paneID if present.
+func (s *Shell) SelectPane(paneID string, list panenav.List) bool {
+	if i := list.RowOfPane(paneID); i >= 0 {
+		s.SelectIndex(i, list)
+		return true
+	}
+	return false
+}
+
+// SelectedItem returns the currently highlighted item in list.
+func (s *Shell) SelectedItem(list panenav.List) (panenav.Item, bool) {
+	if i := list.RowOfKey(s.navKey); i >= 0 {
+		return list.Items[i], true
+	}
+	return panenav.Item{}, false
+}
+
+// Split divides area into left rail and right stage rects.
+func Split(area render.Rect, zoomed bool) (rail, stage render.Rect, hasRail bool) {
+	rw := panenav.RailWidth(area.W)
+	if zoomed || rw == 0 {
+		return render.Rect{}, area, false
+	}
+	rail = render.Rect{X: area.X, Y: area.Y, W: rw, H: area.H}
+	stage = render.Rect{X: area.X + rw, Y: area.Y, W: area.W - rw, H: area.H}
+	return rail, stage, true
+}
+
+// HandleClick handles shared clicks on nav_back, nav_pane, nav_page, and stage_tab.
+func (s *Shell) HandleClick(in page.Click, list panenav.List) (effects []page.Effect, handled, enterStage bool) {
+	switch in.Kind {
+	case "nav_back":
+		return []page.Effect{page.FocusNav{}}, true, false
+	case "nav_page":
+		if in.ID != "" {
+			return []page.Effect{page.GoTo{Page: in.ID}}, true, false
+		}
+		return nil, true, false
+	case "nav_pane":
+		s.focus = FocusNav
+		if i := list.RowOfKey(in.ID); i >= 0 {
+			s.SelectIndex(i, list)
+		} else if in.Index >= 0 {
+			s.SelectIndex(in.Index, list)
+		}
+		if in.Double {
+			s.focus = FocusStage
+			return nil, true, true
+		}
+		return nil, true, false
+	case "stage_tab":
+		if s.SetTab(in.ID) {
+			s.focus = FocusStage
+			return nil, true, true
+		}
+		return nil, true, false
+	}
+	return nil, false, false
+}
+
+// DrawChrome draws the nested left rail (when visible) and Focus Stage header, returning the body rect.
+func (s *Shell) DrawChrome(c page.Canvas, snap page.Snapshot, list panenav.List, title string, stablePanes bool, hdr panenav.StageHeader, zoomed bool) (body render.Rect, hasRail bool) {
+	rail, stage, showRail := Split(c.Area, zoomed)
+	if showRail {
+		rc := c
+		rc.Area = rail
+		rc.Live = c.Live && s.focus == FocusNav
+		selTitle := ""
+		if it, ok := list.PaneItem(s.paneID); ok {
+			selTitle = it.Title
+		}
+		s.chrome.DrawRail(rc, snap, list, panenav.RailConfig{
+			Title: title, SelectedTitle: selTitle, SelectedKey: s.navKey, ActivePaneID: s.paneID,
+			StablePanes: stablePanes, Focused: s.focus == FocusNav, Live: c.Live, Now: snap.Now(),
+		})
+	}
+	sc := c
+	sc.Area = stage
+	sc.Live = c.Live && s.focus != FocusNav
+	hdr.ActiveTab = s.Tab()
+	hdr.FocusedTabIdx = s.TabIndex()
+	hdr.TabBarFocused = s.focus == FocusTabBar
+	hdr.StageFocused = s.focus == FocusStage
+	hdr.Live = c.Live
+	return s.chrome.DrawStageHeader(sc, snap, hdr), showRail
+}

@@ -1,5 +1,101 @@
 [
 {
+  "version": "v0.3.204",
+  "date": "2026-12-29",
+  "summary": "Nested pane nav on Agents and By pane, border-crossing motions, and uncollapsed child panes",
+  "changes": [
+    {
+      "text": "[[Nested Pane Nav: Agents]] replaces the main sidebar on Agents ({page:agents}) with a Live Panes rail on the left and a tabbed stage on the right (Live, Overview, Artifacts, Grid) (`ui.nested_pane_nav`)",
+      "where": "Agents ({page:agents}) with side tabs on",
+      "open": "agents",
+      "steps": [
+        {
+          "key": "j",
+          "does": "moves down through Live Panes (NEEDS YOU, WORKING, PANES, CLOSED, and EVERYWHERE page jumps)"
+        },
+        {
+          "key": "l",
+          "does": "focuses the right stage (`h` or `esc` returns to the rail)"
+        },
+        {
+          "key": "tab",
+          "does": "cycles stage tabs across Live, Overview, Artifacts, and Grid (`backtab` steps back)"
+        },
+        {
+          "key": "k",
+          "does": "from the top of the stage, focuses the tab bar (`h`/`l` step tabs, `j` or `enter` returns to the stage)"
+        },
+        {
+          "key": "h",
+          "does": "from the rail, slides open the main Pages sidebar overlay (`l` steps back into Agents)"
+        }
+      ],
+      "expect": "Agents shows the Live Panes rail beside a tabbed Focus stage, lets `enter` attach on Live, open an item on Artifacts, or jump to an EVERYWHERE page, and zooms the stage with `z`.",
+      "setting": "ui.nested_pane_nav",
+      "feature": "Nested Pane Nav"
+    },
+    {
+      "text": "[[Nested Pane Nav: By pane]] shares the same left pane rail and tabbed right stage (Overview, Live, Artifacts) on By pane ({page:by_pane}) and includes fresh zero-turn child panes (`ui.nested_pane_nav`)",
+      "where": "By pane ({page:by_pane}) with side tabs on",
+      "open": "by_pane",
+      "steps": [
+        {
+          "key": "j",
+          "does": "steps through panes and EVERYWHERE page rows in the left rail"
+        },
+        {
+          "key": "l",
+          "does": "enters the right stage (`h` or `esc` returns to the rail)"
+        },
+        {
+          "key": "tab",
+          "does": "switches between Overview, Live terminal, and Artifacts (`backtab` steps back)"
+        },
+        {
+          "key": "h",
+          "does": "from the rail, slides open the main Pages sidebar overlay (`l` steps back into By pane)"
+        }
+      ],
+      "expect": "By pane keeps Overview (`v` drawer), Live (`i` to attach, `[` for copy mode), and Artifacts (`enter` to open) in one tabbed stage beside the shared rail.",
+      "setting": "ui.nested_pane_nav",
+      "feature": "Nested Pane Nav"
+    },
+    {
+      "text": "[[Motions Cross Borders]] lets plain `h`/`j`/`k`/`l` and arrow keys cross at a region edge into side tabs or the next panel without `ctrl+w` (`ui.motion_cross_borders`)",
+      "where": "Any page with side tabs on (for example Tasks {page:tasks})",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "h",
+          "does": "at the left edge of the page, crosses into the Pages side tabs without `ctrl+w`"
+        },
+        {
+          "key": "l",
+          "does": "inside the Pages side tabs, crosses back into the open page"
+        }
+      ],
+      "expect": "Directional motions step inside rows, grids, and linked records first, and cross into the adjacent region or side tabs only at an actual edge.",
+      "setting": "ui.motion_cross_borders",
+      "feature": "Navigation"
+    },
+    {
+      "text": "[[Uncollapsed Child Panes]] keeps manually spawned and non-pipeline child panes visible as their own panes on Agents ({page:agents}) instead of collapsing them into a parent slot (`ui.agents_collapse_dispatched_panes`)",
+      "where": "Agents ({page:agents}) when spawning a pane with `s`",
+      "open": "agents",
+      "steps": [
+        {
+          "key": "s",
+          "does": "opens the spawn dialog with the current task and project prefilled, without linking a parent pane"
+        }
+      ],
+      "expect": "Spawned and child panes each show up as their own pane in the rail and grid by default; turn on `ui.agents_collapse_dispatched_panes` to collapse them into parent slots again.",
+      "setting": "ui.agents_collapse_dispatched_panes",
+      "feature": "Agents"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.203",
   "date": "2026-12-28",
   "summary": "Binding Sandbox Key Boxes, Action View & simulation (g ;), full-context alt+k action markers, richer ? help header, and interactive HTML auditor",

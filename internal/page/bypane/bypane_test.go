@@ -19,13 +19,23 @@ var noon = time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
 // data is a made-up shop: live panes, and the records that name them.
 type data struct {
 	page.Snapshot
-	live  []domain.Record
-	recs  map[string][]domain.Record
-	rels  []domain.Relation
-	off   bool   // the settings are off
-	unset string // one setting that is off
-	epoch int64
-	reads *int
+	live        []domain.Record
+	recs        map[string][]domain.Record
+	rels        []domain.Relation
+	pages       [][2]string
+	arts        []domain.Record
+	off         bool            // the settings are off
+	unset       string          // one setting that is off
+	offSettings map[string]bool // additional settings that are off
+	epoch       int64
+	reads       *int
+}
+
+func (d *data) disable(setting string) {
+	if d.offSettings == nil {
+		d.offSettings = map[string]bool{}
+	}
+	d.offSettings[setting] = true
 }
 
 func (data) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
@@ -55,10 +65,36 @@ func (d *data) Workspace(string) []page.Pane {
 	}
 	return out
 }
-func (d *data) Latest(string, int) []domain.Record   { return nil }
-func (d *data) Find(kind, _ string) []domain.Record  { return d.recs[kind] }
-func (d *data) Relations(string) []domain.Relation   { return d.rels }
-func (d *data) Flag(name string, fallback bool) bool { return fallback && !d.off && name != d.unset }
+func (d *data) Latest(string, int) []domain.Record  { return nil }
+func (d *data) Find(kind, _ string) []domain.Record { return d.recs[kind] }
+func (d *data) Relations(string) []domain.Relation  { return d.rels }
+func (d *data) Flag(name string, fallback bool) bool {
+	return fallback && !d.off && name != d.unset && !d.offSettings[name]
+}
+func (d *data) Pages() iter.Seq2[string, string] {
+	return func(yield func(string, string) bool) {
+		for _, kv := range d.pages {
+			if !yield(kv[0], kv[1]) {
+				return
+			}
+		}
+	}
+}
+func (d *data) Artifacts(string, string) []domain.Record { return d.arts }
+func (d *data) Style(kind string) (string, string) {
+	switch kind {
+	case "document":
+		return "▤", "cyan"
+	case "pr":
+		return "⎇", "violet"
+	case "service":
+		return "●", "emerald"
+	case "question", "decision":
+		return "?", "orange"
+	default:
+		return "·", "cyan"
+	}
+}
 
 // about links a turn to a topic, for the parts of its prompt with these words or for all of it.
 func (d *data) about(turn, topic string, words ...string) {
@@ -160,6 +196,7 @@ func press(p *Page, d *data, names ...string) []page.Effect {
 // of every open pane, then the closed ones, and the ages stand in one column at every width.
 func TestPanesAreSortedByWhoNeedsTheOwner(t *testing.T) {
 	d := shop()
+	d.disable(domain.NestedPaneNavSetting)
 	for _, w := range []int{180, 132, 80} {
 		lines := frame(open(d, w, 30), d, w, 30)
 		text := strings.Join(lines, "\n")
@@ -193,6 +230,7 @@ func TestPanesAreSortedByWhoNeedsTheOwner(t *testing.T) {
 
 func TestStablePanesSectionCopiesCursorAndOptOut(t *testing.T) {
 	d := &data{recs: map[string][]domain.Record{}, reads: new(int)}
+	d.disable(domain.NestedPaneNavSetting)
 	addPane := func(id, title, status string, created, updated time.Duration) {
 		d.live = append(d.live, domain.Record{
 			Kind: "pane", ID: id, CreatedAt: noon.Add(created), UpdatedAt: noon.Add(updated),

@@ -193,10 +193,18 @@ func (a *App) sideTabsState(sw int) string {
 	return cmp.Or(a.sideTabs.keptFor(a.ui.windowSize(sw)), domain.SideTabsOpen)
 }
 
+// nestedPaneNavActive is true on By pane and Agents when side tabs and nested pane nav are on,
+// handing column 0 to the page's own nested Live Panes rail while Level 0 overlays on focus.
+func (a *App) nestedPaneNavActive() bool {
+	return a.ui.sideTabsOn() &&
+		a.ui.settingBool(domain.NestedPaneNavSetting, true) &&
+		(a.ui.onPage(pageByPane) || a.ui.onPage(pageAgents))
+}
+
 // sideTabsWidth is the room that the list takes from the page. It is the same on every page and
 // while the list lies over the page, so that no pane changes its size for that.
 func (a *App) sideTabsWidth(sw int) int {
-	if !a.ui.sideTabsOn() {
+	if !a.ui.sideTabsOn() || a.nestedPaneNavActive() {
 		return 0
 	}
 	switch a.sideTabsState(sw) {
@@ -211,8 +219,14 @@ func (a *App) sideTabsWidth(sw int) int {
 // sideTabsOverWidth is the width of the list while it lies over the page: it is not open, but
 // has the keys. Otherwise it is 0.
 func (a *App) sideTabsOverWidth(sw int) int {
-	if a.ui.sideTabsOn() && a.sideTabsFocused() && a.sideTabsState(sw) != domain.SideTabsOpen {
-		return min(a.sideTabs.width(), sw-1)
+	if !a.ui.sideTabsOn() || !a.sideTabsFocused() {
+		return 0
+	}
+	if a.nestedPaneNavActive() {
+		return min(max(a.sideTabs.width(), 28), max(0, sw-1))
+	}
+	if a.sideTabsState(sw) != domain.SideTabsOpen {
+		return min(a.sideTabs.width(), max(0, sw-1))
 	}
 	return 0
 }
@@ -457,24 +471,9 @@ func (a *App) sideTabsKey(k keymap.Key) {
 // windowLeft is ctrl+w h: the page goes one part to the left, and from its left edge the keys
 // go into the list.
 func (a *App) windowLeft() {
-	before, _ := a.hostedFacts()
-	a.tellShown(page.Window{Step: -1})
-	if after, _ := a.hostedFacts(); a.ui.sideTabsOn() && !movedInPage(before, after) {
+	if !a.tellMoves(page.Window{Step: -1}) && a.ui.sideTabsOn() {
 		a.focusSideTabs()
 	}
-}
-
-// movedInPage is whether the page put its focus somewhere else.
-func movedInPage(before, after page.Facts) bool {
-	if before.Cursor != after.Cursor || before.Pane != after.Pane || before.Focused.Ref() != after.Focused.Ref() || before.Editing != after.Editing || len(before.Extra) != len(after.Extra) {
-		return true
-	}
-	for name, value := range before.Extra {
-		if after.Extra[name] != value {
-			return true
-		}
-	}
-	return false
 }
 
 // settleSideTabs runs after every key and click. A setting that was changed in this window

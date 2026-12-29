@@ -1,4 +1,4 @@
-{"version":"v0.3.203",
+{"version":"v0.3.204",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -553,6 +553,7 @@
 ,{"id":"ui.actions_show_global","title":"Contextual Actions Include Global","value":true}
 ,{"id":"ui.actions_show_related","title":"Contextual Actions Include Related Records","value":true}
 ,{"id":"ui.activity_page","title":"Enable Activity & Background History Page","value":true}
+,{"id":"ui.agents_collapse_dispatched_panes","title":"Collapse Dispatched Panes Into Stages","value":false}
 ,{"id":"ui.agents_dock_scope","title":"Agents Dock Scope","value":"all_active"}
 ,{"id":"ui.agents_focus_strip","title":"Agents Focus Strip","value":"dots"}
 ,{"id":"ui.agents_pipeline_single_slot","title":"Collapse Pipeline Panes to Single Slot","value":true}
@@ -637,8 +638,10 @@
 ,{"id":"ui.modal_filter_mode","title":"Modal Filter Mode","value":"fuzzy"}
 ,{"id":"ui.modal_height_pct","title":"Modal Height (%)","value":60}
 ,{"id":"ui.modal_width_pct","title":"Modal Width (%)","value":60}
+,{"id":"ui.motion_cross_borders","title":"Motions Cross Borders","value":true}
 ,{"id":"ui.mouse","title":"Mouse Support (Click & Scroll)","value":true}
 ,{"id":"ui.multiline_compact_fields","title":"Compact Multi-Line Text Fields","value":true}
+,{"id":"ui.nested_pane_nav","title":"Nested Pane Navigation","value":true}
 ,{"id":"ui.noise_page","title":"Noise Page","value":true}
 ,{"id":"ui.noise_title","title":"Title of the Noise Page","value":"うるさい"}
 ,{"id":"ui.noun_default_show_view","title":"Use Per-Noun Default Show View","value":true}

@@ -8,6 +8,7 @@ import (
 
 	"bright/internal/catalog"
 	"bright/internal/dispatch"
+	"bright/internal/domain"
 	"bright/internal/mux"
 	"bright/internal/page/data"
 	"bright/internal/page/tasks"
@@ -97,6 +98,9 @@ func TestPaneContextSidebarStarGutterAlignmentAndDistinctStyle(t *testing.T) {
 
 	pipe := pipeline.NewEngine(st, m, nil)
 	disp := dispatch.New(st, cat, m, pipe)
+	if _, err := st.SetProperty(context.Background(), domain.Ref{Kind: "setting", ID: domain.NestedPaneNavSetting}, "value", false); err != nil {
+		t.Fatal(err)
+	}
 	a := New(Options{Store: st, Catalog: cat, Mux: m, Pipeline: pipe, Dispatcher: disp})
 	a.SetSize(160, 36)
 	a.ui.page = pageAgents
@@ -156,6 +160,9 @@ func TestListStarGutterAlignsStarredAndUnstarredAcrossPages(t *testing.T) {
 	defer m.StopAll()
 	pipe := pipeline.NewEngine(st, m, nil)
 	disp := dispatch.New(st, cat, m, pipe)
+	if _, err := st.SetProperty(context.Background(), domain.Ref{Kind: "setting", ID: domain.NestedPaneNavSetting}, "value", false); err != nil {
+		t.Fatal(err)
+	}
 	a := New(Options{Store: st, Catalog: cat, Mux: m, Pipeline: pipe, Dispatcher: disp})
 	tabsAtTop(t, a)
 	a.SetSize(140, 34)

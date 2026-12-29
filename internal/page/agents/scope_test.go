@@ -65,6 +65,9 @@ func (w scopedAgentsWorld) Flag(name string, fallback bool) bool {
 	if v, ok := w.flags[name]; ok {
 		return v
 	}
+	if name == domain.NestedPaneNavSetting {
+		return false
+	}
 	return fallback
 }
 
