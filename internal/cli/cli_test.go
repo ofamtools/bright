@@ -64,7 +64,7 @@ func TestCLICatalogParity(t *testing.T) {
 	if err := runner.Execute(ctx, []string{"about"}, nil, &out); err != nil {
 		t.Fatalf("about: %v", err)
 	}
-	if !strings.Contains(out.String(), "Agent Harnesses:") || !strings.Contains(out.String(), "https://github.com/ofamtools/bright") {
+	if !strings.Contains(out.String(), "Agent Harnesses:") || !strings.Contains(out.String(), "https://github.com/ofamtools/mabuchii") {
 		t.Fatalf("about unexpected output: %q", out.String())
 	}
 

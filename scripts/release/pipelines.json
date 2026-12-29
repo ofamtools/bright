@@ -213,7 +213,7 @@
     },
     {
       "id": "release-what-is-ready",
-      "title": "Release Bright",
+      "title": "Release Mabuchii",
       "description": "All branches that are ready go out together, as one version: merge, news, one full test, build, sign, push. A branch with which the test fails goes back, and the others go out. When only the news make it fail, they are written again once, and then the owner is asked. One that a person gives back before the push stays out: the push refuses, and it begins again without it. Value, from the queue: queueId.",
       "needs": [
         "queueId"
@@ -555,8 +555,8 @@
     },
     {
       "id": "install-a-version",
-      "title": "Install Bright",
-      "description": "Puts the program of one version, named by its tag, in place. What runs goes on as it is until the next pipeline. Value: tag, such as v0.3.123.",
+      "title": "Install Mabuchii",
+      "description": "Puts the program of one version, named by its tag, in place at ~/bin/mab with mabuchii and bright symlinks. What runs goes on as it is until the next pipeline. Value: tag, such as v0.3.123.",
       "needs": [
         "tag"
       ],
@@ -583,9 +583,15 @@
           "stepKind": "record",
           "action": "file.replace",
           "args": {
-            "path": "~/bin/bright",
+            "path": "~/bin/mab",
             "with": "{{place-check.program}}"
           }
+        },
+        {
+          "id": "place-aliases",
+          "name": "Link mabuchii and bright aliases",
+          "stepKind": "shell",
+          "command": "\"{{place-scripts.folder}}\"/link-aliases.sh"
         },
         {
           "id": "place-start-update",
@@ -622,7 +628,7 @@
           "id": "load-daemon",
           "name": "Hand over the panes",
           "stepKind": "shell",
-          "command": "\"{{load-scripts.folder}}\"/check-running.sh || \"$HOME/bin/bright\" daemon upgrade --force || \"{{load-scripts.folder}}\"/check-running.sh"
+          "command": "\"{{load-scripts.folder}}\"/check-running.sh || { bin=\"$HOME/bin/mab\"; [ -x \"$bin\" ] || bin=\"$HOME/bin/bright\"; \"$bin\" daemon upgrade --force; } || \"{{load-scripts.folder}}\"/check-running.sh"
         },
         {
           "id": "load-check",
@@ -639,7 +645,7 @@
             "slug": "newest-version",
             "title": "{{load-check.version}} is installed: g U",
             "summary": "g U loads it into this window",
-            "body": "# {{load-check.version}} is installed\n\nThe daemon runs it already. Your windows still have the version they began with.\n\n- **g U** loads the new one into a window. Your panes keep running.\n- What is new stands on the What's new page.\n- The program from before is beside the new one: `~/bin/bright.old`."
+            "body": "# {{load-check.version}} is installed\n\nThe daemon runs it already. Your windows still have the version they began with.\n\n- **g U** loads the new one into a window. Your panes keep running.\n- What is new stands on the What's new page.\n- The program from before is beside the new one: `~/bin/mab.old`."
           }
         }
       ]
@@ -670,14 +676,14 @@
   "queues": [
     {
       "id": "bright-goes-out",
-      "title": "Release Bright",
+      "title": "Release Mabuchii",
       "description": "Branches that are done. They go out together, 2 minutes after the last one was handed in and at the latest 10 minutes after the first one was ready.",
       "starts": "after_pause",
       "pauseSec": 120,
       "longestSec": 600,
       "readyPipelineId": "ready-for-release",
       "runPipelineId": "release-what-is-ready",
-      "words": "Do not release by yourself. Commit your branch and hand it in: bright queue add --handoff FILE",
+      "words": "Do not release by yourself. Commit your branch and hand it in: mab queue add --handoff FILE",
       "page": {
         "run": "Release {{out-number.tag}}",
         "entry": "Branch",

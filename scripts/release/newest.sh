@@ -4,9 +4,12 @@
 set -eo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 "$HERE/limit.sh" 120 git fetch --quiet --tags origin >&2
+programs=${RELEASE_WORK:-$HOME/.cache/bright-release}/programs
+bin=~/bin/mab
+[ -x "$bin" ] || bin=~/bin/bright
 for tag in $(git tag --merged origin/main --sort=-v:refname --list 'v[0-9]*' | head -20); do
-	[ -x "${RELEASE_WORK:-$HOME/.cache/bright-release}/programs/bright-$tag" ] || continue
-	if [ -n "$1" ] && [ "$(~/bin/bright version --json | jq -r .data.version)" = "$tag" ] && "$HERE/check-running.sh" >/dev/null 2>&1; then
+	[ -x "$programs/mab-$tag" ] || [ -x "$programs/bright-$tag" ] || continue
+	if [ -n "$1" ] && [ "$("$bin" version --json | jq -r .data.version)" = "$tag" ] && "$HERE/check-running.sh" >/dev/null 2>&1; then
 		echo "$tag is installed and runs already"
 		exit 1
 	fi

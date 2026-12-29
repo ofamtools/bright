@@ -5,7 +5,7 @@ set -eo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 [ $# = 3 ] || { sed -n '2,3s/^# //p' "$0"; exit 2; }
 programs=${RELEASE_WORK:-$HOME/.cache/bright-release}/programs
-program=$programs/bright-$3
+program=$programs/mab-$3
 cd "$1"
 [ "$(git rev-parse HEAD)" = "$2" ] && [ -z "$(git status --porcelain)" ] || { echo "$1 is not at $2, or something in it is not committed"; exit 1; }
 mkdir -p "$programs"
@@ -16,9 +16,11 @@ fi
 log=$(mktemp) && trap 'rm -f "$log" "$program.new"' EXIT
 mod=$(awk '$1 == "module" { print $2; exit }' go.mod)
 at="${mod:-bright}/internal/buildinfo"
+pkg=./cmd/mab
+[ -d "$pkg" ] || pkg=./cmd/bright
 GOWORK=off GOFLAGS=-trimpath "$HERE/limit.sh" 1800 ~/bin/heavy go build -o "$program.new" \
 	-ldflags "-s -w -X $at.Version=$3 -X $at.Commit=$(git rev-parse --short HEAD) -X $at.BuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-	./cmd/bright >"$log" 2>&1 || { tail -40 "$log"; exit 1; }
+	"$pkg" >"$log" 2>&1 || { tail -40 "$log"; exit 1; }
 mv -f "$program.new" "$program"
-ls -t "$programs"/bright-v* | tail -n +11 | while read -r old; do rm -f "$old"; done
+{ ls -t "$programs"/mab-v* "$programs"/bright-v* 2>/dev/null || true; } | tail -n +11 | while read -r old; do rm -f "$old"; done
 jq -n --arg program "$program" '{program: $program}'
