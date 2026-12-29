@@ -99,6 +99,8 @@ func (b *browser) Hints() []proto.Hint {
 	}
 	var h []proto.Hint
 	switch {
+	case i < 0 && b.filter.Empty():
+		// Every pull request is closed: only u, below, does something here.
 	case i < 0:
 		h = kit.Hints("esc", "drop the filter", "/", "change the filter")
 	case b.panel == panelPRs:

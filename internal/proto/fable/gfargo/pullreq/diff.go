@@ -101,19 +101,31 @@ func rows(h hunk, split bool) []row {
 
 func hunkRows(i int, split bool) int { return len(rows(hunks[i], split)) }
 
+// top is the first diff row on the screen, and the last one it can be: a hunk
+// near the end cannot reach the top edge.
+func (v *view) top() (at, last int) {
+	total := 0
+	for i := range hunks {
+		n := hunkRows(i, v.split)
+		if i == v.hunk {
+			at = total + min(v.off, n-1)
+		}
+		total += n
+	}
+	last = max(total-v.page, 0)
+	return min(at, last), last
+}
+
 func (v *view) drawDiff(p kit.Pen) {
 	c := p.Pal()
 	// Side by side needs 55 columns for each side; below that the diff is unified.
 	v.split = p.W() >= 114
+	v.page = p.H()
 	var all []row
-	top := 0
-	for i, h := range hunks {
-		if i == v.hunk {
-			top = len(all) + min(v.off, hunkRows(i, v.split)-1)
-		}
+	for _, h := range hunks {
 		all = append(all, rows(h, v.split)...)
 	}
-	top = kit.Clamp(top, 0, len(all)-p.H())
+	top, _ := v.top()
 	for y := 0; y < p.H() && top+y < len(all); y++ {
 		r := all[top+y]
 		switch {

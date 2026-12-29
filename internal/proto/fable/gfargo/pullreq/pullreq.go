@@ -48,6 +48,7 @@ type view struct {
 	hunk    int
 	off     int
 	split   bool
+	page    int // diff rows on the screen at the last drawing
 	confirm bool
 	beat    kit.Beat
 	toast   kit.Toast
@@ -164,17 +165,20 @@ func (v *view) merge() {
 	v.toast.OK("merged #" + strconv.Itoa(v.pr.Num) + " into main")
 }
 
+// scroll moves the diff from the row that is really at the top, so a move back
+// from the end shows at once. A move that changes nothing keeps the hunk.
 func (v *view) scroll(d int) {
-	rows := hunkRows(v.hunk, v.split)
-	switch v.off += d; {
-	case v.off < 0 && v.hunk > 0:
-		v.hunk--
-		v.off = hunkRows(v.hunk, v.split) - 1
-	case v.off >= rows && v.hunk < len(hunks)-1:
-		v.hunk++
-		v.off = 0
+	at, last := v.top()
+	to := kit.Clamp(at+d, 0, last)
+	if to == at {
+		return
 	}
-	v.off = kit.Clamp(v.off, 0, hunkRows(v.hunk, v.split)-1)
+	v.hunk = 0
+	for v.hunk < len(hunks)-1 && to >= hunkRows(v.hunk, v.split) {
+		to -= hunkRows(v.hunk, v.split)
+		v.hunk++
+	}
+	v.off = to
 }
 
 func (v *view) jump(d int) {

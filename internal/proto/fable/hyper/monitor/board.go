@@ -139,6 +139,7 @@ func (b *board) Draw(p kit.Pen) {
 		return
 	}
 	// Too low for six tiles: one line each, and the focused one in full below.
+	b.cols = 1
 	for i, m := range b.ms {
 		b.drawLine(body, i, m)
 	}
@@ -208,7 +209,7 @@ func (b *board) drawLine(p kit.Pen, y int, m *metric) {
 	if loud {
 		wordCol = c.Warn
 	}
-	x := look.Mark(row, 0, 0, y == b.focus)
+	x := look.Mark(row, 0, 0, y == b.focus, true)
 	x = row.Cell(x, 0, 15, m.label(), c.Text)
 	x = row.Right(x, 0, 11, m.value(), c.Text)
 	x = row.Cell(x+1, 0, 8, word, wordCol)
@@ -238,7 +239,7 @@ func (b *board) drawDetails(p kit.Pen) {
 			row = list.Select(y, true)
 		}
 		v := m.samples()[n-1-i] // newest first
-		x := look.Mark(row, 0, 0, i == b.rows.At(n))
+		x := look.Mark(row, 0, 0, i == b.rows.At(n), true)
 		x = row.Cell(x, 0, 10, look.Secs(m.seconds()+i*2), c.Muted)
 		if v < 0 {
 			row.Cell(x, 0, 30, "no data", c.Muted)

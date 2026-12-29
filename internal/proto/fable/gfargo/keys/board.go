@@ -80,6 +80,9 @@ func (b *Board) Hints() []proto.Hint {
 // text entry, so it can always take one step back.
 func (b *Board) Handle(k keymap.Key) bool {
 	if b.help {
+		// The dialog may have grown since: start from the line that is really on top.
+		last := max(len(b.lines())-b.page, 0)
+		b.top = min(b.top, last)
 		switch k.Name {
 		case "esc", "?", "q":
 			b.help = false
@@ -90,7 +93,7 @@ func (b *Board) Handle(k keymap.Key) bool {
 		case "g", "home":
 			b.top = 0
 		}
-		b.top = kit.Clamp(b.top, 0, len(b.lines())-b.page)
+		b.top = kit.Clamp(b.top, 0, last)
 		return true
 	}
 	if k.Name == "?" && b.helps() {

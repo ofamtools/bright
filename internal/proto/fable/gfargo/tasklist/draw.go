@@ -45,13 +45,9 @@ func (v *view) cells(c render.Palette, t sample.Task) []sheet.Cell {
 	}
 	status := cell(word, nil)
 	status.FG = fg
-	owner := t.Owner
-	if owner == "" {
-		owner = "nobody"
-	}
 	return []sheet.Cell{
 		mark, cell(t.ID, nil), cell(t.Title, true), status, {Text: t.Prio, FG: c.TextDim},
-		cell(t.Project, nil), cell(owner, nil), {Text: strconv.Itoa(t.Lanes), FG: c.TextDim},
+		cell(t.Project, nil), cell(ownerWord(t), nil), {Text: strconv.Itoa(t.Lanes), FG: c.TextDim},
 	}
 }
 

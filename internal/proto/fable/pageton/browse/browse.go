@@ -159,7 +159,8 @@ func (v *view) keys() []ui.Group {
 }
 
 func (v *view) Handle(k keymap.Key) bool {
-	if v.help.Key(k) {
+	// While a term is typed or a delete asks, ? is theirs.
+	if (v.help.Open() || !v.confirm && !v.typing) && v.help.Key(k) {
 		return true
 	}
 	v.toast.Clear()

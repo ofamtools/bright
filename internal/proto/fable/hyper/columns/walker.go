@@ -31,6 +31,7 @@ type walker struct {
 func New() proto.Component {
 	root := tree()
 	w := &walker{root: root, trail: []*node{root, root.kids[0]}, rows: map[*node]*kit.Cursor{}}
+	w.cursor(root)
 	w.preview()
 	return look.New(proto.KindRecord, "Task in columns",
 		"One task and all that hangs on it: go in and out, and every column keeps the row you left.",
@@ -160,7 +161,11 @@ func (w *walker) drawColumn(p kit.Pen, n *node, active bool) {
 		rows.Put(2, 0, "nothing here yet", c.Muted)
 		return
 	}
-	cur := w.cursor(n)
+	// Read only: drawing must not make a column one that was opened.
+	cur := w.rows[n]
+	if cur == nil {
+		cur = &kit.Cursor{}
+	}
 	at := cur.At(len(n.kids))
 	from, to := cur.Window(len(n.kids), rows.H())
 	for i := from; i < to; i++ {
@@ -169,10 +174,7 @@ func (w *walker) drawColumn(p kit.Pen, n *node, active bool) {
 		if i == at {
 			row = rows.Select(y, active)
 		}
-		if i == at && !active {
-			row.Put(0, 0, "▸", c.Muted) // the way that was taken
-		}
-		look.Mark(row, 0, 0, i == at && active)
+		look.Mark(row, 0, 0, i == at, active) // in the parent column: the way that was taken
 		tail, tailCol := "", c.Muted
 		switch {
 		case kid.group:

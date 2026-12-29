@@ -89,9 +89,10 @@ func (v *viewer) Hints() []proto.Hint {
 		h = kit.Hints("space", "follow again", "j/k", "move")
 	}
 	h = append(h, kit.Hints("e", "errors ("+strconv.Itoa(len(v.log.failures()))+")")...)
-	if v.op.busy() {
+	switch {
+	case v.op.canCancel():
 		h = append(h, kit.Hints("c", "cancel the retry")...)
-	} else {
+	case !v.op.busy():
 		h = append(h, kit.Hints("r", "retry ci watch")...)
 	}
 	h = append(h, kit.Hints("enter", "details", "/", "search", "v", "level: "+levelNames[(v.level+1)%3])...)
@@ -204,7 +205,9 @@ func (v *viewer) Tick(now time.Time) bool {
 	}
 	if line, level := v.op.step(); line != "" {
 		v.log.add(level, "retry", line)
-		v.behind++
+		if !v.follow {
+			v.behind++
+		}
 	}
 	if !v.follow {
 		v.behind++

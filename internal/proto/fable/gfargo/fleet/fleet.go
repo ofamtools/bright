@@ -66,12 +66,16 @@ func newView() *view {
 
 func (v *view) free() bool { return !v.confirm }
 
+// prompts gives esc one meaning at a time: a refresh that runs is cancelled
+// first, and meanwhile the other back keys still go back.
 func (v *view) prompts() []keys.Bind {
+	back := func() { v.drilled = false }
 	return []keys.Bind{
 		{Keys: "y", Label: "stop it", Desc: "Stop the agent", Group: "Prompt", When: func() bool { return v.confirm }, Do: v.stop},
 		{Keys: "n/enter/esc", Label: "keep it running", Group: "Prompt", When: func() bool { return v.confirm }, Do: func() { v.confirm = false }},
 		{Keys: "esc", Label: "cancel refresh", Group: "Prompt", When: func() bool { return v.loading > 0 && v.free() }, Do: v.cancel},
-		{Keys: "esc/q/h/left", Hint: "esc/q", Label: "back", Desc: "Back to the table", Group: "Prompt", When: func() bool { return v.drilled && v.free() }, Do: func() { v.drilled = false }},
+		{Keys: "esc/q/h/left", Hint: "esc/q", Label: "back", Desc: "Back to the table", Group: "Prompt", When: func() bool { return v.drilled && v.loading == 0 && v.free() }, Do: back},
+		{Keys: "q/h/left", Hint: "q", Label: "back", Desc: "Back to the table while it loads", Group: "Prompt", When: func() bool { return v.drilled && v.loading > 0 && v.free() }, Do: back},
 	}
 }
 

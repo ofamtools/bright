@@ -30,18 +30,19 @@ func (v *viewer) Draw(p kit.Pen) {
 	x := p.Put(1, 1, "level ", c.Faint)
 	x = p.Put(x, 1, levelNames[v.level], c.Text) + 3
 	x = p.Put(x, 1, "search ", c.Faint)
+	sw := min(18, max(p.W()-x-1, 1))
 	if v.typing {
-		v.search.Draw(p, x, 1, 18, true, "")
+		v.search.Draw(p, x, 1, sw, true, "")
 	} else if v.search.Empty() {
-		p.Put(x, 1, "none", c.Muted)
+		p.Cell(x, 1, sw, "none", c.Muted)
 	} else {
-		p.Put(x, 1, "\""+v.search.Text()+"\"", c.Text)
+		p.Cell(x, 1, sw, "\""+v.search.Text()+"\"", c.Text)
 	}
 	count := strconv.Itoa(len(list)) + " shown"
 	if p.W() >= 72 {
 		count += ", " + strconv.Itoa(kept) + " kept, " + strconv.Itoa(dropped) + " let go"
 	}
-	p.Right(x+19, 1, p.W()-x-20, count, c.Faint)
+	p.Right(x+sw+1, 1, p.W()-x-sw-2, count, c.Faint)
 	p.Rule(2)
 
 	body := p.Sub(0, 3, p.W(), p.H()-6)
@@ -91,7 +92,7 @@ func (v *viewer) drawLines(p kit.Pen, list []event, at int) {
 		if i == at && (!v.follow || v.drawer == drawerDetails) {
 			row = p.Select(y, v.drawer != drawerErrors)
 		}
-		x := look.Mark(row, 0, 0, i == at)
+		x := look.Mark(row, 0, 0, i == at, v.drawer != drawerErrors)
 		x = row.Cell(x, 0, 9, clock(e), c.Faint)
 		x = row.Cell(x, 0, 6, levelWords[e.level], levelColor(row, e.level))
 		if wide {
@@ -137,7 +138,7 @@ func (v *viewer) drawErrors(p kit.Pen) {
 		if i == at {
 			row = in.Select(y, true)
 		}
-		x := look.Mark(row, 0, 0, i == at)
+		x := look.Mark(row, 0, 0, i == at, true)
 		x = row.Cell(x, 0, 9, clock(e), c.Faint)
 		x = row.Cell(x, 0, 10, e.src, c.Muted)
 		row.Cell(x, 0, row.W()-x, e.text, c.Err)

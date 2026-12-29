@@ -42,9 +42,14 @@ func State(p kit.Pen, word string) (string, vt.Color) {
 
 // Mark draws the cursor mark of a row in two cells and returns the next x.
 // The shape shows the cursor without colour; the colour shows who has the keys.
-func Mark(p kit.Pen, x, y int, here bool) int {
+// active says whether the panel of the row has them.
+func Mark(p kit.Pen, x, y int, here, active bool) int {
 	if here {
-		p.Bold(x, y, "▸", p.Focus())
+		ink := Of(p).Muted
+		if active {
+			ink = p.Focus()
+		}
+		p.Bold(x, y, "▸", ink)
 	}
 	return x + 2
 }

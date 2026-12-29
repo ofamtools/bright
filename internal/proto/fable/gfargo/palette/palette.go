@@ -31,14 +31,21 @@ const (
 	sortCount
 )
 
+// doc is a row of the list. The id stays when the title changes, and two docs
+// may have the same title.
+type doc struct {
+	id  int
+	rec sample.Doc
+}
+
 // placed is an archived doc and the row it came from.
 type placed struct {
 	at  int
-	doc sample.Doc
+	doc doc
 }
 
 type view struct {
-	docs   []sample.Doc
+	docs   []doc
 	cur    kit.Cursor
 	sort   int
 	dialog int
@@ -59,7 +66,10 @@ func New() proto.Component {
 }
 
 func newView() *view {
-	v := &view{docs: sample.Docs(), query: kit.NewInput(""), entry: kit.NewInput("")}
+	v := &view{query: kit.NewInput(""), entry: kit.NewInput("")}
+	for i, d := range sample.Docs() {
+		v.docs = append(v.docs, doc{i, d})
+	}
 	root := func() bool { return v.dialog == none }
 	v.board = keys.New(v.dialogKeys(), keys.Move("Move", "move", root, v.move), v.docKeys(root))
 	v.board.HelpWhen(root)
@@ -70,7 +80,7 @@ func (v *view) docKeys(root func() bool) []keys.Bind {
 	rows := func() bool { return root() && len(v.docs) > 0 }
 	return []keys.Bind{
 		{Keys: ":/ctrl+p", Hint: ":", Label: "commands", Desc: "Command palette", Group: "Palette", When: root, Do: func() { v.open(commands, "") }},
-		{Keys: "e", Label: "rename", Desc: "Rename", Group: "Doc", When: rows, Do: func() { v.open(renameAsk, v.doc().Title) }},
+		{Keys: "e", Label: "rename", Desc: "Rename", Group: "Doc", When: rows, Do: func() { v.open(renameAsk, v.doc().rec.Title) }},
 		{Keys: "a", Label: "archive", Desc: "Archive (asks first)", Group: "Doc", When: rows, Do: func() { v.open(archiveAsk, "") }},
 		{Keys: "D", Label: "delete", Desc: "Delete for good (asks for the name)", Group: "Doc", When: rows, Do: func() { v.open(deleteAsk, "") }},
 		{Keys: "u", Label: "undo", Desc: "Undo the last archive", Group: "Doc", When: func() bool { return root() && len(v.undo) > 0 }, Do: v.restore},
@@ -112,26 +122,31 @@ func (v *view) open(dialog int, text string) {
 }
 
 // ordered returns the docs in the chosen sort.
-func (v *view) ordered() []sample.Doc {
+func (v *view) ordered() []doc {
 	out := slices.Clone(v.docs)
 	switch v.sort {
 	case sortTitle:
-		slices.SortStableFunc(out, func(a, b sample.Doc) int { return strings.Compare(a.Title, b.Title) })
+		slices.SortStableFunc(out, func(a, b doc) int { return strings.Compare(a.rec.Title, b.rec.Title) })
 	case sortAge:
-		slices.SortStableFunc(out, func(a, b sample.Doc) int { return a.Mins - b.Mins })
+		slices.SortStableFunc(out, func(a, b doc) int { return a.rec.Mins - b.rec.Mins })
 	}
 	return out
 }
 
-func (v *view) doc() sample.Doc {
+func (v *view) doc() doc {
 	docs := v.ordered()
 	return docs[v.cur.At(len(docs))]
 }
 
 // index is the place of the selected doc in the unsorted list.
 func (v *view) index() int {
-	title := v.doc().Title
-	return slices.IndexFunc(v.docs, func(d sample.Doc) bool { return d.Title == title })
+	id := v.doc().id
+	return slices.IndexFunc(v.docs, func(d doc) bool { return d.id == id })
+}
+
+// choose puts the selection on the doc with this id, wherever the sort has it.
+func (v *view) choose(id int) {
+	v.cur.Set(slices.IndexFunc(v.ordered(), func(d doc) bool { return d.id == id }))
 }
 
 func (v *view) move(d int) {
@@ -139,9 +154,9 @@ func (v *view) move(d int) {
 }
 
 func (v *view) resort() {
-	title := v.doc().Title
+	id := v.doc().id
 	v.sort = (v.sort + 1) % sortCount
-	v.cur.Set(slices.IndexFunc(v.ordered(), func(d sample.Doc) bool { return d.Title == title }))
+	v.choose(id)
 	v.toast.OK("sorted " + [sortCount]string{"as listed", "by title", "by age, newest first"}[v.sort])
 }
 
@@ -177,10 +192,14 @@ func (v *view) run() {
 	cmd.Do()
 }
 
-// slug is the short name to type before a doc is deleted for good.
+// slug is the short name to type before a doc is deleted for good. It is never
+// empty: enter alone must not delete.
 func slug(d sample.Doc) string {
 	word, _, _ := strings.Cut(strings.ToLower(d.Title), " ")
-	return strings.Trim(word, ":")
+	if name := strings.Trim(word, ":"); name != "" {
+		return name
+	}
+	return word
 }
 
 const noTitle = "a doc needs a title"
@@ -202,27 +221,27 @@ func (v *view) archive() {
 	v.undo = append(v.undo, placed{i, d})
 	v.docs = slices.Delete(v.docs, i, i+1)
 	v.dialog = none
-	v.toast.OK("archived \"" + d.Title + "\"; u brings it back")
+	v.toast.OK("archived \"" + d.rec.Title + "\"; u brings it back")
 }
 
 func (v *view) restore() {
 	last := v.undo[len(v.undo)-1]
 	v.undo = v.undo[:len(v.undo)-1]
 	v.docs = slices.Insert(v.docs, min(last.at, len(v.docs)), last.doc)
-	v.cur.Set(slices.IndexFunc(v.ordered(), func(d sample.Doc) bool { return d.Title == last.doc.Title }))
-	v.toast.OK("restored \"" + last.doc.Title + "\"")
+	v.choose(last.doc.id)
+	v.toast.OK("restored \"" + last.doc.rec.Title + "\"")
 }
 
 func (v *view) remove() {
 	i := v.index()
 	d := v.docs[i]
-	if v.entry.Text() != slug(d) {
-		v.wrong = notNamed(d)
+	if v.entry.Text() != slug(d.rec) {
+		v.wrong = notNamed(d.rec)
 		return
 	}
 	v.docs = slices.Delete(v.docs, i, i+1)
 	v.dialog = none
-	v.toast.Warn("deleted \"" + d.Title + "\" for good")
+	v.toast.Warn("deleted \"" + d.rec.Title + "\" for good")
 }
 
 func (v *view) rename() {
@@ -231,7 +250,9 @@ func (v *view) rename() {
 		v.wrong = noTitle
 		return
 	}
-	v.docs[v.index()].Title = title
+	i := v.index()
+	v.docs[i].rec.Title = title
+	v.choose(v.docs[i].id)
 	v.dialog = none
 	v.toast.OK("renamed to \"" + title + "\"")
 }

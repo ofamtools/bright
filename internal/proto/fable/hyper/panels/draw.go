@@ -64,6 +64,11 @@ func (b *browser) drawPRs(p kit.Pen, list []sample.PR, at int) {
 		right = "filter \"" + b.filter.Text() + "\": " + strconv.Itoa(len(list)) + " of " + strconv.Itoa(len(b.prs))
 	}
 	in := p.Panel("Pull requests", right, b.panel == panelPRs)
+	if n := len(b.closed); len(b.prs) == 0 && n > 0 {
+		in.Put(2, 1, "All pull requests are closed.", c.Text)
+		in.Put(2, 2, "u reopens #"+strconv.Itoa(b.closed[n-1].Num)+".", c.Muted)
+		return
+	}
 	if len(list) == 0 {
 		in.Put(2, 1, "No pull request matches \""+b.filter.Text()+"\".", c.Text)
 		in.Put(2, 2, "esc drops the filter.", c.Muted)
@@ -81,7 +86,7 @@ func (b *browser) drawPRs(p kit.Pen, list []sample.PR, at int) {
 		if n == at {
 			row = rows.Select(y, b.panel == panelPRs)
 		}
-		x := look.Mark(row, 0, 0, n == at)
+		x := look.Mark(row, 0, 0, n == at, b.panel == panelPRs)
 		x = row.Cell(x, 0, 5, "#"+strconv.Itoa(pr.Num), c.Muted)
 		x = row.Cell(x, 0, titleW-1, pr.Title, c.Text) + 1
 		x = row.Cell(x, 0, 7, pr.State, c.Muted)
@@ -103,7 +108,7 @@ func (b *browser) drawChecks(p kit.Pen, pr sample.PR) {
 		if n == cur.At(len(cs)) {
 			row = in.Select(y, b.panel == panelChecks)
 		}
-		x := look.Mark(row, 0, 0, n == cur.At(len(cs)))
+		x := look.Mark(row, 0, 0, n == cur.At(len(cs)), b.panel == panelChecks)
 		state, took := ck.state, look.Secs(ck.secs)
 		if _, busy := b.pending[rerun{pr.Num, ck.name}]; busy {
 			state, took = "running", kit.Spinner(b.spin)+" again"

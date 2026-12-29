@@ -40,9 +40,12 @@ func (o *operation) start() (started bool) {
 	return true
 }
 
+// canCancel reports whether there is still a wait to stop.
+func (o *operation) canCancel() bool { return o.state == opWaiting }
+
 // cancel stops the waiting. It cannot undo what the server already has.
 func (o *operation) cancel() bool {
-	if o.state != opWaiting {
+	if !o.canCancel() {
 		return false
 	}
 	o.state, o.steps = opAsking, 0

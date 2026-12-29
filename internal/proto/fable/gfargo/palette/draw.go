@@ -43,7 +43,7 @@ func (v *view) Draw(p kit.Pen) {
 		rows := body.Sub(0, 1, body.W(), body.H()-1)
 		from, to := v.cur.Window(len(docs), rows.H())
 		for i := from; i < to; i++ {
-			d := docs[i]
+			d := docs[i].rec
 			// Behind a dialog the rows go quiet and the selection is a plain band.
 			ink := c.Text
 			if v.dialog != none {
@@ -67,12 +67,12 @@ func (v *view) Draw(p kit.Pen) {
 	case commands:
 		v.drawCommands(p, w)
 	case archiveAsk:
-		in, y := say(p, w, "Archive", 2, text{"Archive \"" + v.doc().Title + "\"?", c.Text}, text{"u brings it back.", c.TextDim})
+		in, y := say(p, w, "Archive", 2, text{"Archive \"" + v.doc().rec.Title + "\"?", c.Text}, text{"u brings it back.", c.TextDim})
 		in.Bold(0, y+1, "[y/N]", c.Text)
 	case deleteAsk:
-		in, y := say(p, w, "Delete for good", v.fieldRows(w, notNamed(v.doc())),
-			text{"\"" + v.doc().Title + "\" will be gone. This has no undo.", c.Text})
-		v.field(in, y+1, "Type "+slug(v.doc())+" to delete it:")
+		in, y := say(p, w, "Delete for good", v.fieldRows(w, notNamed(v.doc().rec)),
+			text{"\"" + v.doc().rec.Title + "\" will be gone. This has no undo.", c.Text})
+		v.field(in, y+1, "Type "+slug(v.doc().rec)+" to delete it:")
 	case renameAsk:
 		in, y := say(p, w, "Rename", v.fieldRows(w, noTitle))
 		v.field(in, y, "New title:")
@@ -126,12 +126,19 @@ func (v *view) drawCommands(p kit.Pen, w int) {
 	c := p.Pal()
 	found := v.found()
 	at := v.pick.At(len(found))
-	in := p.Modal(w, min(len(v.all())+4, p.H()-1), "Commands")
+	// Room for the two lines of the empty state, also when few commands work.
+	all := len(v.all())
+	in := p.Modal(w, min(max(all, 2)+4, p.H()-1), "Commands")
 	in.Bold(0, 0, ":", in.Focus())
 	tally := strconv.Itoa(len(found)) + " found"
 	v.query.Draw(in, 2, 0, in.W()-kit.Width(tally)-3, true, "type to find a command")
 	in.Right(0, 0, in.W(), tally, c.TextDim)
 	list := in.Sub(0, 2, in.W(), in.H()-2)
+	if all == 0 {
+		list.Put(0, 0, "No commands available here.", c.Text)
+		list.Put(0, 1, "esc  back to the list", c.TextDim)
+		return
+	}
 	if len(found) == 0 {
 		list.Put(0, 0, "No command matches \""+v.query.Text()+"\".", c.Text)
 		list.Put(0, 1, "backspace  widen the search", c.TextDim)

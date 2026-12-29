@@ -62,7 +62,7 @@ func (f *form) drawSections(p kit.Pen, problems []finding) {
 		if i == f.section {
 			row = in.Select(i, f.panel == panelSections)
 		}
-		look.Mark(row, 0, 0, i == f.section)
+		look.Mark(row, 0, 0, i == f.section, f.panel == panelSections)
 		row.Cell(2, 0, row.W()-5, name, c.Text)
 		wrong, changed := 0, 0
 		for _, pr := range problems {
@@ -96,7 +96,7 @@ func (f *form) drawFields(p kit.Pen) {
 		if here && !(f.editing && active) {
 			row = in.Select(y, active)
 		}
-		look.Mark(row, 0, 0, here)
+		look.Mark(row, 0, 0, here, active)
 		row.Cell(2, 0, 11, fl.Label(), c.Muted)
 		x, w := 13, row.W()-13-2
 		switch {
@@ -138,55 +138,78 @@ func (f *form) drawFields(p kit.Pen) {
 	}
 }
 
-func (f *form) drawResult(p kit.Pen, changes, problems []finding) {
-	c := look.Of(p)
-	active := f.panel == panelResult
-	in := p.Panel("Result", "", active)
-	all := append(append([]finding{}, changes...), problems...)
-	at := -1
-	if len(all) > 0 {
-		at = f.result.At(len(all))
-	}
-	y := 0
+// resultLine is one line of the result panel: a heading, a finding, or the
+// wrapped text under one. at is the finding it belongs to, or -1.
+type resultLine struct {
+	at    int
+	first bool // the row of the finding, which the cursor marks
+	draw  func(row kit.Pen)
+}
+
+// resultLines lays the whole panel out, w cells wide, however high it gets.
+func (f *form) resultLines(c look.Slots, w int, changes, problems []finding) []resultLine {
+	var out []resultLine
 	head := func(n int, one, many, none string) {
 		word := many
 		if n == 1 {
 			word = one
 		}
-		if n == 0 {
-			in.Put(0, y, none, c.Faint)
-		} else {
-			in.Bold(0, y, strconv.Itoa(n)+" "+word, c.Text)
-		}
-		y++
+		out = append(out, resultLine{at: -1, draw: func(row kit.Pen) {
+			if n == 0 {
+				row.Put(0, 0, none, c.Faint)
+			} else {
+				row.Bold(0, 0, strconv.Itoa(n)+" "+word, c.Text)
+			}
+		}})
 	}
 	head(len(changes), "change, live", "changes, live", "no changes yet")
-	for n, row := range all {
-		if n == len(changes) {
-			y++
-			head(len(problems), "problem", "problems", "no problems")
-		}
-		line := in.Sub(0, y, in.W(), 1)
-		if n == at {
-			line = in.Select(y, active)
-		}
-		look.Mark(line, 0, 0, n == at && active)
-		fl := f.fields[row.field]
-		if row.problem != "" {
-			line.Cell(2, 0, line.W()-2, "✗ "+fl.Label(), c.Err)
-			for _, l := range look.Wrap(row.problem, in.W()-4) {
-				y++
-				in.Put(4, y, l, c.Muted)
-			}
-		} else {
-			x := line.Cell(2, 0, 11, fl.Label(), c.Muted)
-			line.Cell(x, 0, line.W()-x, shown(fl.Saved())+" → "+shown(fl.Value()), c.Text)
-		}
-		y++
+	for n, one := range changes {
+		fl := f.fields[one.field]
+		out = append(out, resultLine{n, true, func(row kit.Pen) {
+			x := row.Cell(2, 0, 11, fl.Label(), c.Muted)
+			row.Cell(x, 0, row.W()-x, shown(fl.Saved())+" → "+shown(fl.Value()), c.Text)
+		}})
 	}
-	if len(problems) == 0 {
-		y++
-		head(0, "", "", "no problems")
+	out = append(out, resultLine{at: -1, draw: func(kit.Pen) {}})
+	head(len(problems), "problem", "problems", "no problems")
+	for i, one := range problems {
+		n, fl := len(changes)+i, f.fields[one.field]
+		out = append(out, resultLine{n, true, func(row kit.Pen) { row.Cell(2, 0, row.W()-2, "✗ "+fl.Label(), c.Err) }})
+		for _, l := range look.Wrap(one.problem, w-4) {
+			out = append(out, resultLine{n, false, func(row kit.Pen) { row.Put(4, 0, l, c.Muted) }})
+		}
+	}
+	return out
+}
+
+// drawResult scrolls the result so that the finding under the cursor stays in
+// view, with all of its text when that fits.
+func (f *form) drawResult(p kit.Pen, changes, problems []finding) {
+	active := f.panel == panelResult
+	in := p.Panel("Result", "", active)
+	at, n := -1, len(changes)+len(problems)
+	if n > 0 {
+		at = f.result.At(n)
+	}
+	lines := f.resultLines(look.Of(p), in.W(), changes, problems)
+	from, to := 0, 0
+	for y, l := range lines {
+		if at >= 0 && l.at == at {
+			if l.first {
+				from = y
+			}
+			to = y
+		}
+	}
+	top := min(max(to-in.H()+1, 0), from)
+	for y := 0; y < in.H() && top+y < len(lines); y++ {
+		l := lines[top+y]
+		row := in.Sub(0, y, in.W(), 1)
+		if l.first && l.at == at {
+			row = in.Select(y, active)
+			look.Mark(row, 0, 0, active, active)
+		}
+		l.draw(row)
 	}
 }
 

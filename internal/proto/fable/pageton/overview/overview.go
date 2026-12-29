@@ -46,7 +46,7 @@ type view struct {
 // New returns the page component.
 func New() proto.Component {
 	v := &view{agents: sample.Agents(), pipes: sample.Pipelines(), age: 4}
-	return kit.New(proto.KindPage, "Overview", "A dashboard: h/l picks a stat card, the table below follows; r reloads through a skeleton.", 44, 13, v)
+	return kit.New(proto.KindPage, "Overview", "A dashboard: h/l picks a stat card, the table below follows; r reloads through a skeleton.", 45, 13, v)
 }
 
 func (v *view) slice() []sample.Agent {

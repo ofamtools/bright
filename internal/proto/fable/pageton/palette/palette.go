@@ -180,6 +180,11 @@ func (v *view) confirmKey(k keymap.Key) {
 		fallthrough
 	case "y":
 		p := v.pipe()
+		if p.State != "running" {
+			// It went on while the question was open, and ended by itself.
+			v.toast.Warn("Nothing to cancel: " + p.Name + " is " + p.State)
+			break
+		}
 		_, at := current(*p)
 		p.State, p.Stages[at].State = "cancelled", "cancelled"
 		v.toast.Warn("Cancelled " + p.Name + " at " + p.Stages[at].Name)

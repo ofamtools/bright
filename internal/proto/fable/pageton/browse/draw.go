@@ -76,7 +76,7 @@ func (v *view) filterLine(p kit.Pen) {
 		x += w + 1
 	}
 	if v.typing {
-		v.input.Draw(p, x, 0, p.W()-x, true, "type a term")
+		v.input.Draw(p, x, 0, p.W()-x, !v.help.Open(), "type a term")
 	}
 }
 
@@ -194,6 +194,11 @@ func (v *view) confirmBox(p kit.Pen) {
 	shown := min(len(targets), 5)
 	m := p.Modal(min(58, p.W()-2), shown+7, "Confirm")
 	m.Bold(0, 1, title, c.Text)
+	// Two rows of title above, a blank one and the buttons below: what does not
+	// fit between them is counted in "and N more".
+	if room := m.H() - 4; shown+min(len(targets)-shown, 1) > room {
+		shown = max(room-1, 0)
+	}
 	for i := range shown {
 		x := m.Put(2, 3+i, targets[i].ID+"  ", c.TextDim)
 		m.Cell(x, 3+i, m.W()-x, targets[i].Title, c.Text)

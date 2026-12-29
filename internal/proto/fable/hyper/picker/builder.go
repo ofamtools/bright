@@ -30,7 +30,7 @@ type builder struct {
 func New() proto.Component {
 	return look.New(proto.KindOverlay, "Value picker",
 		"Pick the three values of a command from a list over the screen; esc leaves a value as it was, and f jumps straight to a target.",
-		34, 9, &builder{slots: slots(), focus: 1, filter: kit.NewInput("")})
+		34, 11, &builder{slots: slots(), focus: 1, filter: kit.NewInput("")})
 }
 
 func (b *builder) targets() int { return len(b.slots) + 1 }
@@ -190,7 +190,7 @@ func (b *builder) drawMark(row kit.Pen, i int) {
 		row.Bold(1, 0, labels[i:i+1], row.Focus())
 		return
 	}
-	look.Mark(row, 1, 0, i == b.focus)
+	look.Mark(row, 1, 0, i == b.focus, !b.open)
 }
 
 // drawPicker opens under the slot it belongs to, or in the middle when there
@@ -226,7 +226,7 @@ func (b *builder) drawPicker(p kit.Pen, slotY int) {
 		if i == at {
 			row = rows.Select(y, true)
 		}
-		look.Mark(row, 0, 0, i == at)
+		look.Mark(row, 0, 0, i == at, true)
 		now := "○"
 		if o.value == s.value() {
 			now = "◉" // the value the slot holds now

@@ -131,7 +131,8 @@ func (v *view) scroll(d int) {
 	if v.follow {
 		v.top = last
 	}
-	v.top = kit.Clamp(v.top+d, 0, last)
+	// The pane may have grown since: start from the line that is really on top.
+	v.top = kit.Clamp(min(v.top, last)+d, 0, last)
 	v.follow = v.top == last && d > 0 || v.follow && d > 0
 	if v.follow {
 		v.unseen = 0

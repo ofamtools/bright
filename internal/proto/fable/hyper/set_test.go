@@ -43,30 +43,34 @@ func drive(kind proto.Kind, tokens ...string) proto.Component {
 		if c.Kind() != kind {
 			continue
 		}
-		now := time.Date(2026, 1, 2, 15, 4, 5, 0, time.UTC)
-		c.Tick(now)
-		for _, tok := range tokens {
-			if n, err := strconv.Atoi(strings.TrimPrefix(tok, "t")); err == nil && strings.HasPrefix(tok, "t") && len(tok) > 1 {
-				for range n {
-					now = now.Add(100 * time.Millisecond)
-					c.Tick(now)
-				}
-				continue
-			}
-			raw, ok := rawKeys[tok]
-			if rest, isText := strings.CutPrefix(tok, "text:"); isText {
-				raw, ok = strings.ReplaceAll(rest, "_", " "), true
-			}
-			if !ok {
-				raw = tok
-			}
-			for _, k := range keymap.DecodeKeys([]byte(raw)) {
-				c.Handle(k)
-			}
-		}
+		sendKeys(c, tokens...)
 		return c
 	}
 	return nil
+}
+
+func sendKeys(c proto.Component, tokens ...string) {
+	now := time.Date(2026, 1, 2, 15, 4, 5, 0, time.UTC)
+	c.Tick(now)
+	for _, tok := range tokens {
+		if n, err := strconv.Atoi(strings.TrimPrefix(tok, "t")); err == nil && strings.HasPrefix(tok, "t") && len(tok) > 1 {
+			for range n {
+				now = now.Add(100 * time.Millisecond)
+				c.Tick(now)
+			}
+			continue
+		}
+		raw, ok := rawKeys[tok]
+		if rest, isText := strings.CutPrefix(tok, "text:"); isText {
+			raw, ok = strings.ReplaceAll(rest, "_", " "), true
+		}
+		if !ok {
+			raw = tok
+		}
+		for _, k := range keymap.DecodeKeys([]byte(raw)) {
+			c.Handle(k)
+		}
+	}
 }
 
 func text(c proto.Component, w, h int) string {

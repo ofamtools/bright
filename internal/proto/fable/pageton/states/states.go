@@ -129,7 +129,7 @@ func (v *view) Handle(k keymap.Key) bool {
 		v.gone, v.goneAt, v.undo = &d, at, 80
 		v.docs = append(v.docs[:at:at], v.docs[at+1:]...)
 	case "u":
-		if v.gone == nil {
+		if v.busy() || v.gone == nil {
 			return false
 		}
 		v.docs = append(v.docs[:v.goneAt:v.goneAt], append([]doc{*v.gone}, v.docs[v.goneAt:]...)...)
@@ -144,9 +144,10 @@ func (v *view) Handle(k keymap.Key) bool {
 
 func (v *view) start() {
 	v.toast.Clear()
-	v.stopped, v.at, v.step = false, 0, 0
+	// The rows are counted by position now, so nothing may come back between them.
+	v.stopped, v.at, v.step, v.gone = false, 0, 0, nil
 	if len(v.docs) == 0 {
-		v.phase, v.gone = loading, nil
+		v.phase = loading
 		return
 	}
 	v.phase = syncing

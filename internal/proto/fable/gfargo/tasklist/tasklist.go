@@ -13,6 +13,7 @@ import (
 	"bright/internal/proto/fable/gfargo/sheet"
 	"bright/internal/proto/kit"
 	"bright/internal/proto/sample"
+	"bright/internal/render"
 )
 
 const (
@@ -55,6 +56,7 @@ func newView() *view {
 	v := &view{rows: sample.Tasks(), marks: map[string]bool{}, filter: kit.NewInput("")}
 	v.total = len(v.rows)
 	v.board = keys.New(v.prompts(), keys.Move("Move", "move", v.browsing, v.move), v.actions(), v.entry())
+	v.board.HelpWhen(func() bool { return !v.confirm })
 	v.settle()
 	return v
 }
@@ -62,13 +64,17 @@ func newView() *view {
 // browsing is the plain list: no prompt and no text field has the keyboard.
 func (v *view) browsing() bool { return !v.confirm && !v.typing }
 
+// prompts are the layers esc takes off, one at a time: the prompt, the open
+// task, the filter, the marks. Only the top one shows its hint.
 func (v *view) prompts() []keys.Bind {
+	filtered := func() bool { return v.browsing() && !v.open && !v.filter.Empty() }
+	marked := func() bool { return v.browsing() && !v.open && v.filter.Empty() && len(v.marks) > 0 }
 	return []keys.Bind{
 		{Keys: "y", Label: "archive", Desc: "Archive them", Group: "Prompt", When: func() bool { return v.confirm }, Do: v.archive},
 		{Keys: "n/enter/esc", Label: "keep", Desc: "Keep them", Group: "Prompt", When: func() bool { return v.confirm }, Do: func() { v.confirm = false }},
 		{Keys: "esc/q/h/left", Hint: "esc/q", Label: "back", Desc: "Back to the list", Group: "Task", When: func() bool { return v.open && v.browsing() }, Do: func() { v.open = false }},
-		{Keys: "esc", Label: "clear filter", Group: "Filter", When: func() bool { return !v.filter.Empty() && v.browsing() }, Do: v.filter.Clear},
-		{Keys: "esc", Label: "unmark all", Group: "Marks", When: func() bool { return len(v.marks) > 0 && v.browsing() }, Do: func() { clear(v.marks) }},
+		{Keys: "esc", Label: "clear filter", Group: "Filter", When: filtered, Do: v.filter.Clear},
+		{Keys: "esc", Label: "unmark all", Group: "Marks", When: marked, Do: func() { clear(v.marks) }},
 	}
 }
 
@@ -108,8 +114,18 @@ func (v *view) Handle(k keymap.Key) bool {
 
 func (v *view) Tick(now time.Time) bool { return v.toast.Tick(now) }
 
+// ownerWord is how the list writes the owner of a task.
+func ownerWord(t sample.Task) string {
+	if t.Owner == "" {
+		return "nobody"
+	}
+	return t.Owner
+}
+
+// match looks at the words the list shows, not at the values behind them.
 func match(q string, t sample.Task) bool {
-	for _, s := range []string{t.ID, t.Title, t.Status, t.Project, t.Owner} {
+	status, _ := sheet.State(render.Palette{}, t.Status)
+	for _, s := range []string{t.ID, t.Title, status, t.Project, ownerWord(t)} {
 		if _, _, ok := sheet.Match(q, s); ok {
 			return true
 		}

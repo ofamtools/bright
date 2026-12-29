@@ -53,10 +53,11 @@ func checkBranch(s string) string {
 }
 
 func checkTime(s string) string {
-	h, m, ok := strings.Cut(s, ":")
-	hh, err1 := strconv.Atoi(h)
-	mm, err2 := strconv.Atoi(m)
-	if !ok || len(h) != 2 || len(m) != 2 || err1 != nil || err2 != nil || hh > 23 || mm > 59 || hh < 0 || mm < 0 {
+	ok := len(s) == 5 && s[2] == ':'
+	for i := range len(s) {
+		ok = ok && (i == 2 || s[i] >= '0' && s[i] <= '9')
+	}
+	if !ok || s[:2] > "23" || s[3:] > "59" {
 		return "use 24h time, for example 02:00"
 	}
 	return ""
@@ -112,10 +113,15 @@ func (v *view) shown() []*field {
 	return out
 }
 
+// values is what a run would start with. A time that is not shown is no part of it.
 func (v *view) values() []string {
 	var out []string
 	for _, f := range v.all() {
-		out = append(out, value(f))
+		s := value(f)
+		if f == v.at && v.trigger.pick == 0 {
+			s = ""
+		}
+		out = append(out, s)
 	}
 	return out
 }

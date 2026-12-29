@@ -129,6 +129,7 @@ func (v *view) drawPane(p kit.Pen) {
 	p.Put(p.W()-stateW-1, 0, state, ink)
 
 	list := p.Sub(1, 1, p.W()-2, p.H()-1)
+	v.page = list.H()
 	if v.inLog {
 		from := max(len(v.msgs)-list.H(), 0)
 		for y, m := range v.msgs[from:] {
@@ -137,7 +138,6 @@ func (v *view) drawPane(p kit.Pen) {
 		}
 		return
 	}
-	v.page = list.H()
 	top := max(len(v.out)-list.H(), 0)
 	if !v.follow {
 		top = min(v.top, top)
