@@ -18,6 +18,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/declarative"
 	"bright/internal/page/dotstrip"
+	"bright/internal/page/queues/entrydiag"
 	"bright/internal/tui/presenter"
 	"bright/internal/tui/value"
 )
@@ -120,11 +121,7 @@ func (p *Page) run() (run, bool) {
 		return p.data.run(p.now.on().ID)
 	}
 	if e := p.entry(); e.ID != "" {
-		names := []string{"readyRunId", "runId"}
-		if g := groupOf(e); g == groupTaken || g == groupBack {
-			names = []string{"runId", "readyRunId"}
-		}
-		for _, name := range names {
+		for _, name := range entrydiag.RunProps(e) {
 			if r, ok := p.data.run(e.StringProp(name)); ok {
 				return r, true
 			}
@@ -462,6 +459,8 @@ func (p *Page) hint() string {
 		switch groupOf(e) {
 		case groupBack, groupStopped:
 			out = append(out, "n hand in again", "x close")
+		case groupWaits:
+			out = append(out, "n retry", "b give back", "x close")
 		case "":
 		default:
 			out = append(out, "b give back", "x close")

@@ -103,7 +103,7 @@ func (p *Page) onEntry(what string, e domain.Record, s page.Snapshot) []page.Eff
 		if d, ok := (view{b: p.data, s: s}).decision(e); ok {
 			return []page.Effect{page.Open{Ref: d.Ref()}}
 		}
-		if r, ok := p.data.run(e.StringProp("readyRunId")); ok {
+		if r, ok := p.run(); ok {
 			return []page.Effect{page.Open{Ref: r.record().Ref()}}
 		}
 		return say("Bright finds no question for it. b gives it back")
@@ -121,7 +121,9 @@ func (p *Page) onEntry(what string, e domain.Record, s page.Snapshot) []page.Eff
 		}
 		return []page.Effect{page.Run{Action: "queue.close", Args: map[string]any{"id": e.ID}}}
 	case "hand_in_again":
-		if g := p.data.group(e); g != groupBack && g != groupStopped {
+		if g := p.data.group(e); g == groupWaits {
+			return []page.Effect{page.Run{Action: "queue.put_back", Args: map[string]any{"id": e.ID}}}
+		} else if g != groupBack && g != groupStopped {
 			return say("It is in the queue already")
 		}
 		return []page.Effect{page.Run{Action: "queue.add", Args: p.again(e, s)}}
@@ -196,7 +198,7 @@ func said(in page.Finished) []page.Effect {
 	if in.Err != nil {
 		return nil
 	}
-	if msg := map[string]string{"queue.start": "It starts with what is ready", "queue.add": "Handed in again", "queue.close": "Closed. Its branch stays"}[in.Action]; msg != "" {
+	if msg := map[string]string{"queue.start": "It starts with what is ready", "queue.add": "Handed in again", "queue.put_back": "Retried in the queue", "queue.close": "Closed. Its branch stays"}[in.Action]; msg != "" {
 		return say(msg)
 	}
 	return nil

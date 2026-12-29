@@ -8,11 +8,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
 	"bright/internal/coordination"
+	"bright/internal/dispatch/branchquiet"
 	"bright/internal/domain"
 	"bright/internal/gittrack"
 	"bright/internal/gitwork"
@@ -195,7 +195,8 @@ func (d *Dispatcher) mergeSet(ctx context.Context, actionID string, args map[str
 }
 
 func (d *Dispatcher) bringIn(ctx context.Context, actionID string, args map[string]any, w branchWork) (Result, error) {
-	if err := d.quietAt(ctx, w); err != nil {
+	warnings, err := d.quietAt(ctx, w)
+	if err != nil {
 		return Result{}, err
 	}
 	marked, message, why := []string{}, "Merged, nothing clashes", ""
@@ -220,12 +221,12 @@ func (d *Dispatcher) bringIn(ctx context.Context, actionID string, args map[stri
 	if why != "" {
 		answer = "marked"
 	}
-	return Result{ActionID: actionID, Message: message, Done: map[string]any{"marked": marked, "why": why, "commit": commit, "answer": answer}}, nil
+	return Result{ActionID: actionID, Message: message, Warnings: warnings, Done: map[string]any{"marked": marked, "why": why, "commit": commit, "answer": answer}}, nil
 }
 
-// quietAt refuses while a person has a shell open in the folder, or an agent is in the middle of a
-// turn there. The caller is none of those: it asked for it.
-func (d *Dispatcher) quietAt(ctx context.Context, w branchWork) error {
+// quietAt refuses while a person has a shell open in the folder (unless idle and allowed), or an
+// agent is in the middle of a turn there. The caller is none of those: it asked for it.
+func (d *Dispatcher) quietAt(ctx context.Context, w branchWork) ([]string, error) {
 	_, wt, _ := w.records().Find(w.folder())
 	path := w.folder()
 	if wt.ID != "" {
@@ -233,55 +234,33 @@ func (d *Dispatcher) quietAt(ctx context.Context, w branchWork) error {
 	}
 	here, err := d.panesAt(ctx, w.records(), path)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	for _, pane := range here {
-		if pane.ID == w.caller() {
-			continue
-		}
-		if h := pane.StringProp("harness"); h == "" || h == "shell" {
-			return fmt.Errorf("nothing is merged, because the shell %s is open in %s", pane.Title(), path)
-		}
-		if busy, err := d.midTurn(ctx, pane.ID); err != nil {
-			return err
-		} else if busy {
-			return fmt.Errorf("nothing is merged, because %s is in the middle of a turn in %s", pane.Title(), path)
-		}
-	}
-	if wt.ID == "" {
-		return nil
+	warnings, err := branchquiet.Check(ctx, d.store, d.mux, here, w.caller(), path)
+	if err != nil || wt.ID == "" {
+		return warnings, err
 	}
 	// One that belongs to another folder counts when its calls, or those of its helpers, were here
 	// a moment ago and its turn is not over.
 	atWork, err := w.records().AtWork(ctx, d.where, wt.ID)
 	if err != nil || atWork[wt.ID] == "" {
-		return err
+		return warnings, err
 	}
 	rels, err := d.store.Related(ctx, wt.Ref(), "")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for _, rel := range rels {
 		if rel.Edge != gittrack.EdgeUsesWorktree || rel.From.Kind != "pane" || rel.From.ID == w.caller() || !w.records().IsOpen(rel.From.ID) {
 			continue
 		}
-		if busy, err := d.midTurn(ctx, rel.From.ID); err != nil {
-			return err
+		if busy, err := branchquiet.MidTurn(ctx, d.store, rel.From.ID); err != nil {
+			return nil, err
 		} else if busy {
-			return fmt.Errorf("nothing is merged, because somebody is at work in %s: %s", path, atWork[wt.ID])
+			return nil, fmt.Errorf("nothing is merged, because somebody is at work in %s (pane %s): %s", path, rel.From.ID, atWork[wt.ID])
 		}
 	}
-	return nil
-}
-
-func (d *Dispatcher) midTurn(ctx context.Context, paneID string) (bool, error) {
-	turns, err := d.store.List(ctx, domain.Query{Kind: "turn", Filters: map[string]string{"paneId": paneID}})
-	if err != nil || len(turns) == 0 {
-		return false, err
-	}
-	last := slices.MaxFunc(turns, func(a, b domain.Record) int { return a.CreatedAt.Compare(b.CreatedAt) })
-	status := last.StringProp("status")
-	return status == "working" || status == "running", nil
+	return warnings, nil
 }
 
 // panesAt are the open panes that belong to a folder or are in it.

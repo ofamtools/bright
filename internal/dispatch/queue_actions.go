@@ -80,6 +80,7 @@ func (d *Dispatcher) queueLeave(ctx context.Context, actionID string, args map[s
 	var left []string
 	word := map[string]string{"queue.give_back": "Given back", "queue.done": "In", "queue.put_back": "Put back for the next run"}[actionID]
 	for _, id := range ids {
+		retried := false
 		switch actionID {
 		case "queue.give_back":
 			if e, gerr := d.store.Get(ctx, domain.Ref{Kind: "queue_entry", ID: id}); gerr == nil && e.StringProp("state") == domain.EntryTaken && e.StringProp("runId") != runID {
@@ -89,9 +90,14 @@ func (d *Dispatcher) queueLeave(ctx context.Context, actionID string, args map[s
 		case "queue.done":
 			err = queue.WentOut(ctx, d.store, runID, id)
 		default:
-			err = queue.PutBack(ctx, d.store, id, reason)
+			if e, gerr := d.store.Get(ctx, domain.Ref{Kind: "queue_entry", ID: id}); gerr == nil && e.StringProp("state") == domain.EntryWaitsForYou {
+				_, err = queue.RetryEntry(ctx, d.store, id, d.BranchHead)
+				word, retried = "Retried in the queue", true
+			} else {
+				err = queue.PutBack(ctx, d.store, id, reason)
+			}
 		}
-		if err == nil {
+		if err == nil && !retried {
 			left = append(left, id)
 		}
 		failed = append(failed, err) // one must not keep the others from it

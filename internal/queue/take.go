@@ -1,6 +1,7 @@
 package queue
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"bright/internal/domain"
+	"bright/internal/queue/diag"
 	"bright/internal/store"
 )
 
@@ -199,17 +201,41 @@ func Done(ctx context.Context, st *store.Store, entryID string) error {
 	return move(ctx, st, entryID, to(domain.EntryDone, "", time.Now()), domain.EntryTaken, domain.EntryReady, domain.EntryWaitsForYou)
 }
 
-// PutBack says that this run does not use the entry. It is made ready again, for the next one. One
-// that was given back meanwhile stays so.
+// PutBack says that this run does not use the entry. Batch-clash deferrals track clashTries
+// separately without charging timesAgain; a waiting entry is retried in place.
 func PutBack(ctx context.Context, st *store.Store, entryID, reason string) error {
 	rec, err := st.Get(ctx, domain.Ref{Kind: kind, ID: entryID})
 	if err != nil {
 		return err
 	}
+	if rec.StringProp("state") == domain.EntryWaitsForYou {
+		_, err = RetryEntry(ctx, st, entryID, nil)
+		return err
+	}
 	if isOneOf(rec, domain.EntryGettingReady, domain.EntryReady, domain.EntryGivenBack) == nil {
 		return nil
 	}
+	if diag.IsBatchClash(reason) {
+		return move(ctx, st, entryID, diag.ClashPatch(rec, rec.StringProp("readyCommit"), reason, time.Now()), domain.EntryTaken)
+	}
 	return move(ctx, st, entryID, again(rec, rec.StringProp("readyCommit"), reason, time.Now()), domain.EntryTaken)
+}
+
+// RetryEntry resets retry counters and stale failure state for a single waiting entry.
+func RetryEntry(ctx context.Context, st *store.Store, entryID string, head Head) (domain.Record, error) {
+	rec, err := st.Get(ctx, domain.Ref{Kind: kind, ID: entryID})
+	if err != nil {
+		return domain.Record{}, err
+	}
+	commit := ""
+	if head != nil && rec.StringProp("branch") != "" {
+		if c, herr := head(ctx, rec); ctx.Err() != nil || errors.Is(herr, ErrNoBranch) {
+			return domain.Record{}, cmp.Or(ctx.Err(), herr)
+		} else if herr == nil {
+			commit = c
+		}
+	}
+	return change(ctx, st, entryID, diag.RetryPatch(rec, commit, time.Now()), domain.EntryWaitsForYou)
 }
 
 // GiveBack gives an entry back to the one who handed it in. tries say how it was found out. It is
@@ -282,7 +308,7 @@ func StartNow(ctx context.Context, st *store.Store, queueID string) error {
 			props = to(domain.EntryGettingReady, "", now)
 			props["askedAt"], props["readyCommit"] = stamp(now), nil
 		}
-		props["goesAlong"], props["timesAgain"], props["offeredAt"] = nil, nil, nil
+		props["goesAlong"], props["timesAgain"], props["clashTries"], props["failClass"], props["offeredAt"] = nil, nil, nil, nil, nil
 		if err := move(ctx, st, e.ID, props, domain.EntryWaitsForYou); err != nil && !errors.As(err, new(*StateError)) {
 			return err
 		}
