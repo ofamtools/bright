@@ -160,7 +160,7 @@ func (p *Page) pageValues(s page.Snapshot) []value.Field {
 	filterBadge := ""
 	if filter != "" {
 		if s.Flag(domain.UnifiedFilterModesSetting, true) {
-			ml, _ := p.search.Matcher(s, kind).PillBadge()
+			ml, _ := p.search.Matcher(s, kind).PillBadge(page.FilterModeKey(s, "normal"))
 			filterBadge = fmt.Sprintf(" %s · /%s (%d/%d) · esc clear ", ml, filter, len(rows), s.Count(kind))
 		} else {
 			filterBadge = fmt.Sprintf(" FILTER: %s · esc clear ", filter)

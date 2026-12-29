@@ -242,6 +242,7 @@ type pageSnapshot struct {
 // The page packages ask for these by type, so a method that went missing would go unnoticed.
 var _ interface {
 	page.Snapshot
+	page.KeyLookup
 	agents.Tiling
 	page.PaneFamily
 	page.PaneTurns
@@ -292,6 +293,10 @@ func (d pageSnapshot) StepsWithPageKeys(version string, steps []domain.ChangeSte
 }
 
 func (d pageSnapshot) wayTo(id string) string { return d.app.wayToPage(pageID(id)) }
+
+func (d pageSnapshot) KeyForMode(action, mode string) string { return d.app.keyForMode(action, mode) }
+func (d pageSnapshot) PageKey(id string) string              { return d.app.wayToPage(pageID(id)) }
+func (d pageSnapshot) MuxLeader() string                     { return d.ui.muxLeader() }
 
 func namesFixedNumbers(version string) bool {
 	return !buildinfo.Newer(version, domain.FixedNumbersUntil)

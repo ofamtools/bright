@@ -428,7 +428,7 @@ func (c *chrome) drawTermViewportHeader(vp termViewport, isOwner bool, ownerReas
 		fg = pal.Muted
 		attrs = vt.AttrBold
 	} else if vp.live {
-		text = "LIVE PTY · ctrl+a d detach"
+		text = "LIVE PTY · " + c.ui.muxLeader() + " d detach"
 		fg = pal.Amber
 		attrs = vt.AttrBold
 	}

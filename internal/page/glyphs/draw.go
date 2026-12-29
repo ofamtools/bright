@@ -30,7 +30,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	if p.custom {
 		p.drawCustomBar(sc, x, y, iw, pal)
 	} else {
-		picker.DrawFilterBarRich(sc, x, y, iw, "FILTER", p.editing, p.buf, p.filterMode(s), len(items), len(p.all), s == nil || s.Flag(domain.UnifiedFilterModesSetting, true), pal)
+		picker.DrawFilterBarRich(sc, x, y, iw, "FILTER", p.editing, p.buf, p.filterMode(s), len(items), len(p.all), s == nil || s.Flag(domain.UnifiedFilterModesSetting, true), picker.FilterModeKey(s, p.editing), pal)
 	}
 	y++
 

@@ -659,13 +659,17 @@ func (m FilterMatcher) Badge() (label, colorToken string) {
 	return m.spec.EffectiveBadge(), m.spec.EffectiveColor()
 }
 
-// PillBadge returns the rich interactive pill label (glyph + mode + ^r affordance)
-// and non-Focus semantic color token.
-func (m FilterMatcher) PillBadge() (label, colorToken string) {
+// PillBadge returns the rich interactive pill label (glyph + mode + key that
+// changes it) and non-Focus semantic color token. An empty key is left out.
+func (m FilterMatcher) PillBadge(key string) (label, colorToken string) {
+	label, colorToken = m.spec.Glyph()+" "+m.spec.EffectiveBadge(), m.spec.EffectiveColor()
 	if m.regexErr {
-		return "! REGEX! · ^r", "rose"
+		label, colorToken = "! REGEX!", "rose"
 	}
-	return m.spec.Glyph() + " " + m.spec.EffectiveBadge() + " · ^r", m.spec.EffectiveColor()
+	if key != "" {
+		label += " · " + key
+	}
+	return label, colorToken
 }
 
 // LiteralSpans are the spans of text that is there as it was typed, or that a regex finds. It is

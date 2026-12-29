@@ -14,11 +14,14 @@ import (
 )
 
 const (
-	brandLabel   = "🏮 mabuchii"
-	ptyModeLabel = "LIVE PTY (ctrl+a d)"
-	ptyModeShort = "ctrl+a d"
-	shortTab     = 9 // the least a name is cut to, with its mark
+	brandLabel = "🏮 mabuchii"
+	shortTab   = 9 // the least a name is cut to, with its mark
 )
+
+func ptyModeLabels(leader string) (full, short string) {
+	short = leader + " d"
+	return "LIVE PTY (" + short + ")", short
+}
 
 // topBar is what the top bar shows. There is always room for the main pages, for the name of
 // the page you are on, and for what says that something waits.
@@ -84,7 +87,8 @@ func (a *App) planTopBar(sw int, open string, badges []topBadge, pal render.Pale
 	pages, ends := a.pagesForTabs()
 	room := sw - fixed - right
 	if len(badges) > 0 {
-		room -= max(0, runewidth.StringWidth(ptyModeLabel)-runewidth.StringWidth(badges[0].label)) // they stay when you go into a pane
+		fullPTY, _ := ptyModeLabels(a.ui.muxLeader())
+		room -= max(0, runewidth.StringWidth(fullPTY)-runewidth.StringWidth(badges[0].label)) // they stay when you go into a pane
 	}
 	if openPin >= 0 {
 		// Only one tab is open, and the open pin is not among those that are counted.
@@ -218,8 +222,8 @@ func squeeze(bar topBar, used, sw int) topBar {
 	if over() > 0 && !bar.noBrand {
 		used, bar.noBrand = used-badgesWidth(topBadge{label: brandLabel}), true
 	}
-	if over() > 0 && len(bar.badges) > 0 && bar.badges[0].label == ptyModeLabel {
-		bar.badges[0].label = ptyModeShort
+	if over() > 0 && len(bar.badges) > 0 && bar.badges[0].id == "mode" && bar.badges[0].short != "" {
+		bar.badges[0].label = bar.badges[0].short
 	}
 	for i := range bar.badges {
 		if bar.badges[i].id == "messages" {
@@ -287,7 +291,8 @@ func (a *App) topBadges(pal render.Palette, facts domain.Facts) []topBadge {
 	case a.ui.typing():
 		mode.fg, mode.bg = pal.Bg, pal.Emerald
 	case a.ui.inTerminal():
-		mode.label, mode.fg, mode.bg = ptyModeLabel, pal.Bg, pal.Amber
+		mode.label, mode.short = ptyModeLabels(a.ui.muxLeader())
+		mode.fg, mode.bg = pal.Bg, pal.Amber
 	case facts.MajorMode == "live":
 		mode.label, mode.fg, mode.bg = "LIVE (ctrl+g)", pal.Bg, pal.Focus
 	}

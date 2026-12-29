@@ -33,6 +33,7 @@ type Resolver struct {
 	bindings []Binding
 	custom   []bool
 	pending  []string
+	keyCache map[string]string
 }
 
 // NewResolver constructs a Resolver seeded directly from the data-driven Catalog
@@ -150,6 +151,7 @@ func (r *Resolver) Reload(cat *catalog.Catalog, customRecords []domain.Record) {
 	r.mu.Lock()
 	r.bindings = bindings
 	r.custom = custom
+	r.keyCache = nil
 	// Preserve r.pending across live store refreshes (e.g. background pane/pipeline
 	// status updates) so an in-progress chord never silently cancels mid-sequence.
 	r.mu.Unlock()

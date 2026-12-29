@@ -38,23 +38,23 @@ func TestConfigFiltersByTheModeItNames(t *testing.T) {
 		}
 	}
 	check("typing", "FUZZY", "", true)
-	u.press("ctrl+r")
-	check("ctrl+r while typing", "SUBSTR", "", false)
+	u.press("ctrl+m")
+	check("ctrl+m while typing", "SUBSTR", "", false)
 	if got := u.bottom(); !strings.Contains(got, "/ dcmnt") || !strings.Contains(got, "SUBSTR") {
 		t.Fatalf("the line of the search does not name the mode: %q", got)
 	}
 	u.press("enter")
 	check("enter", "SUBSTR", "substring", false)
-	u.press("ctrl+r")
-	check("ctrl+r after enter -> regex", "REGEX", "regex", false)
-	u.press("ctrl+r")
-	check("ctrl+r -> exact", "EXACT", "exact", false)
-	u.press("ctrl+r")
-	check("ctrl+r -> facet", "FACET", "facet", false)
-	u.press("ctrl+r")
-	check("ctrl+r wraps to fuzzy", "FUZZY", "fuzzy", true)
+	u.press("ctrl+m")
+	check("ctrl+m after enter -> regex", "REGEX", "regex", false)
+	u.press("ctrl+m")
+	check("ctrl+m -> exact", "EXACT", "exact", false)
+	u.press("ctrl+m")
+	check("ctrl+m -> facet", "FACET", "facet", false)
+	u.press("ctrl+m")
+	check("ctrl+m wraps to fuzzy", "FUZZY", "fuzzy", true)
 
-	u.press("ctrl+r", "g", ",")
+	u.press("ctrl+m", "g", ",")
 	if got := u.screen(); u.a.ui.overlay != overlayPicker || !strings.Contains(got, "INSERT  >") || strings.Count(got, "SUBSTR") != 2 {
 		t.Fatalf("a dialog opened next has another mode:\n%s", got)
 	}
@@ -66,8 +66,8 @@ func TestAFormDoesNotOfferAFilterMode(t *testing.T) {
 	u.press("g", "8", "l", "l", "l", "/")
 	u.typed("theme")
 	u.press("enter")
-	if !strings.Contains(u.bottom(), "ctrl+r filter mode") {
-		t.Fatalf("the filtered page does not offer ctrl+r: %q", u.bottom())
+	if !strings.Contains(u.bottom(), "ctrl+m filter mode") {
+		t.Fatalf("the filtered page does not offer ctrl+m: %q", u.bottom())
 	}
 	u.press("enter")
 	if u.a.ui.overlay != overlayForm || strings.Contains(u.bottom(), "filter mode") {
@@ -114,16 +114,16 @@ func TestEveryPageWithAFilterModeUsesIt(t *testing.T) {
 				t.Fatalf("names a mode: %v, want %v: %q", got, tc.modes, u.bottom())
 			}
 			if !tc.modes {
-				u.press("ctrl+r")
+				u.press("ctrl+m")
 				if u.a.search.activeModalFilterMode() != filterModeFuzzy {
-					t.Fatal("ctrl+r changed a mode that this page does not use")
+					t.Fatal("ctrl+m changed a mode that this page does not use")
 				}
 				return
 			}
 			if got := u.screen(); !strings.Contains(got, "Z1 Q2 X3 V4") {
 				t.Fatalf("fuzzy does not find it:\n%s", got)
 			}
-			u.press("ctrl+r")
+			u.press("ctrl+m")
 			if got := u.screen(); strings.Contains(got, "Z1 Q2 X3 V4") || !strings.Contains(u.bottom(), "SUBSTR") {
 				t.Fatalf("substring still finds it:\n%s", got)
 			}
@@ -133,7 +133,7 @@ func TestEveryPageWithAFilterModeUsesIt(t *testing.T) {
 
 func TestChangingTheFilterModeSettingWins(t *testing.T) {
 	u := newHub(t, 170, 40)
-	u.press("g", "8", "/", "ctrl+r", "esc")
+	u.press("g", "8", "/", "ctrl+m", "esc")
 	u.set("setting", "ui.modal_filter_mode", "value", "regex")
 	u.screen()
 	u.press("/")
@@ -151,7 +151,7 @@ func TestResultFollowsAModeChangedInADialog(t *testing.T) {
 	h.text(title[:1] + title[len(title)-4:])
 	h.press("enter")
 	h.line(title)
-	h.press(":", "ctrl+r", "esc", "esc")
+	h.press(":", "ctrl+m", "esc", "esc")
 	h.line("No row has that in it")
 }
 
@@ -166,9 +166,9 @@ func TestUnifiedFilterModesAcrossSurfacesAndMouseClick(t *testing.T) {
 	u.screen()
 	u.press("/")
 	// Cycle fuzzy -> substring -> regex -> exact -> facet.
-	u.press("ctrl+r", "ctrl+r", "ctrl+r", "ctrl+r")
+	u.press("ctrl+m", "ctrl+m", "ctrl+m", "ctrl+m")
 	if got := u.a.search.activeModalFilterMode(); got != filterModeFacet {
-		t.Fatalf("expected facet mode after 4 ctrl+r presses, got %q", got)
+		t.Fatalf("expected facet mode after 4 ctrl+m presses, got %q", got)
 	}
 	u.typed("status:todo #bug !done")
 	scr := u.screen()
@@ -220,7 +220,7 @@ func TestUnifiedFilterModesAcrossSurfacesAndMouseClick(t *testing.T) {
 	}
 	u.press("esc")
 
-	// 4. Picker modal: ctrl+r and mouse click on modal filter-mode pill both cycle without closing modal.
+	// 4. Picker modal: ctrl+m and mouse click on modal filter-mode pill both cycle without closing modal.
 	u.press("g", ",")
 	u.screen()
 	if u.a.ui.overlay != overlayPicker {
@@ -242,21 +242,21 @@ func TestUnifiedFilterModesAcrossSurfacesAndMouseClick(t *testing.T) {
 	}
 	u.press("esc", "esc")
 
-	// 5. Show page: ctrl+r cycles filter mode and shows pill in breadcrumb.
+	// 5. Show page: ctrl+m cycles filter mode and shows pill in breadcrumb.
 	u.a.openRecordShow(domain.Ref{Kind: "task", ID: "t-bug"})
 	u.screen()
 	u.press("/")
 	u.typed("login")
-	u.press("ctrl+r")
+	u.press("ctrl+m")
 	if got := u.a.search.activeModalFilterMode(); got != filterModeExact {
-		t.Fatalf("Show page ctrl+r must cycle regex -> exact, got %q", got)
+		t.Fatalf("Show page ctrl+m must cycle regex -> exact, got %q", got)
 	}
 	if scr := u.screen(); !strings.Contains(scr, "EXACT") {
 		t.Fatalf("Show page filter breadcrumb must show active mode badge:\n%s", scr)
 	}
 	u.press("esc")
 
-	// 6. Custom user-created filter_mode record appears live in ctrl+r cycle and pill badge!
+	// 6. Custom user-created filter_mode record appears live in ctrl+m cycle and pill badge!
 	u.add("filter_mode", "custom.strict", map[string]any{
 		"name":       "Strict Title",
 		"targetKind": "*",
@@ -279,7 +279,7 @@ func TestUnifiedFilterModesAcrossSurfacesAndMouseClick(t *testing.T) {
 	u.set("setting", domain.UnifiedFilterModesSetting, "value", false)
 	u.a.setModalFilterMode(filterModeRegex)
 	u.press("/")
-	u.press("ctrl+r")
+	u.press("ctrl+m")
 	if got := u.a.search.activeModalFilterMode(); got != filterMode("custom.strict") && got != filterModeFuzzy {
 		t.Fatalf("with ui.unified_filter_modes=false, regex must skip exact/facet and wrap, got %q", got)
 	}

@@ -32,7 +32,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	sc.DrawTruncated(x, y, max(4, iw-12), title, pal.Accent, pal.Surface, vt.AttrBold)
 	y++
 
-	picker.DrawFilterBarRich(sc, x, y, iw, "FILTER", p.insert, p.buf, p.filterMode(s), len(items), len(p.entries), s == nil || s.Flag(domain.UnifiedFilterModesSetting, true), pal)
+	picker.DrawFilterBarRich(sc, x, y, iw, "FILTER", p.insert, p.buf, p.filterMode(s), len(items), len(p.entries), s == nil || s.Flag(domain.UnifiedFilterModesSetting, true), picker.FilterModeKey(s, p.insert), pal)
 	y += 2
 
 	bodyH := max(1, footerY-y)

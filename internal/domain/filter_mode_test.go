@@ -292,8 +292,11 @@ func TestMatchFilterAndStructuredFacetMode(t *testing.T) {
 	if !slices.Equal(gotPills, wantPills) {
 		t.Fatalf("FacetPills() = %v, want %v", gotPills, wantPills)
 	}
-	if lbl, col := m.PillBadge(); lbl != "⌕ FACET · ^r" || col != "blue" {
-		t.Fatalf("PillBadge() = (%q, %q), want (%q, %q)", lbl, col, "⌕ FACET · ^r", "blue")
+	if lbl, col := m.PillBadge("^k"); lbl != "⌕ FACET · ^k" || col != "blue" {
+		t.Fatalf("PillBadge() = (%q, %q), want (%q, %q)", lbl, col, "⌕ FACET · ^k", "blue")
+	}
+	if lbl, _ := m.PillBadge(""); lbl != "⌕ FACET" {
+		t.Fatalf("PillBadge without a key = %q", lbl)
 	}
 
 	// Spans highlight positive terms and never highlight negated exclusions.

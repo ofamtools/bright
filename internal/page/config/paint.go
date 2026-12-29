@@ -3,6 +3,7 @@ package config
 import (
 	"cmp"
 	"fmt"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -39,7 +40,7 @@ func (p *Page) paintTabs(at declarative.Place) {
 	if filter != "" || p.matcher.Spec().ID != "fuzzy" {
 		bLabel, bCol := p.matcher.Badge()
 		if unified {
-			bLabel, bCol = p.matcher.PillBadge()
+			bLabel, bCol = p.matcher.PillBadge(page.FilterModeKey(at.Snapshot, "normal"))
 		}
 		tx = c.Screen.DrawBadgeHit(tx+1, y, right, bLabel, pal.Bg, pal.SemanticColor(bCol), true, render.HitZone{
 			Scope: "page", Kind: "filter_mode", ID: "cycle",
@@ -54,7 +55,12 @@ func (p *Page) paintTabs(at declarative.Place) {
 		}
 	}
 	if filter != "" {
-		tx = c.Screen.DrawBadge(tx, y, right, fmt.Sprintf("FILTER: %s · %d · esc clear", filter, len(p.rows)), pal.Bg, pal.Amber, true) + 1
+		hints := []page.KeyHint{{Label: "FILTER: " + filter}, {Label: strconv.Itoa(len(p.rows))}}
+		if !unified { // the mode pill names the key otherwise
+			hints = append(hints, page.KeyHint{Action: "ui.filter_mode.cycle", Mode: "normal", Label: "mode", Compact: true})
+		}
+		hints = append(hints, page.KeyHint{Key: "esc", Label: "clear"})
+		tx = c.Screen.DrawBadge(tx, y, right, page.FormatKeyHint(at.Snapshot, " · ", hints...), pal.Bg, pal.Amber, true) + 1
 	}
 	hint := "h/l tabs · </> cell · m mode · O edit · E expand · / filter"
 	if marksOffLimits(t.kind) {

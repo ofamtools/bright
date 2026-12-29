@@ -28,7 +28,7 @@ const (
 	filterModeFacet     filterMode = "facet"
 )
 
-// filterChoice is the mode chosen with ctrl+r. Changing the setting later wins over it.
+// filterChoice is the mode chosen with the filter-mode key. Changing the setting later wins over it.
 type filterChoice struct{ mode, setting filterMode }
 
 func (c *filterChoice) choose(mode, setting filterMode) { c.mode, c.setting = mode, setting }
@@ -186,7 +186,7 @@ func (q *searching) filterModeFor(kind string) domain.FilterModeSpec {
 	return mode
 }
 
-// activeModalFilterMode is the mode that the user chose last, with ctrl+r or in the settings.
+// activeModalFilterMode is the mode that the user chose last, with the filter-mode key or in settings.
 func (q *searching) activeModalFilterMode() filterMode {
 	return q.chosenMode.current(q.ui.filterModeSetting())
 }
@@ -235,8 +235,8 @@ func (a *App) filterModeMessageOf(kind string) string {
 	return "Filter mode -> " + strings.ToLower(a.search.filterModeFor(kind).Name)
 }
 
-func (c *chrome) drawModalFilterBar(x, y, iw int, insertTag string, insert bool, buf *textedit.Buffer, matched, total int, pal render.Palette) {
-	picker.DrawFilterBarRich(c.screen, x, y, iw, insertTag, insert, buf, c.search.filterModeFor("*"), matched, total, c.ui.unifiedFilterModesEnabled(), pal)
+func (c *chrome) drawModalFilterBar(x, y, iw int, insertTag string, insert bool, buf *textedit.Buffer, matched, total int, modeKey string, pal render.Palette) {
+	picker.DrawFilterBarRich(c.screen, x, y, iw, insertTag, insert, buf, c.search.filterModeFor("*"), matched, total, c.ui.unifiedFilterModesEnabled(), modeKey, pal)
 }
 
 func (a *App) filterMatchCounts(kind, query string) (matched, total int, ok bool) {
@@ -292,7 +292,7 @@ func (a *App) drawActiveFilterBar(x, y, sw int, pal render.Palette) int {
 	}
 	limit := max(x, sw-36)
 	matcher := domain.CompileFilterMode(a.search.filterModeFor(kind), query)
-	badge, color := matcher.PillBadge()
+	badge, color := matcher.PillBadge(page.FilterModeKey(newPageSnapshot(a), "normal"))
 	if x+runewidth.StringWidth(badge)+3 <= limit {
 		x = a.screen.DrawBadgeHit(x, y, limit, badge, pal.Bg, pal.SemanticColor(color), true, render.HitZone{
 			Scope: "shell", Kind: "filter_mode", ID: "cycle",
@@ -326,9 +326,10 @@ func (a *App) drawSearchLine(y, w int, pal render.Palette) {
 	var pills []domain.FacetPill
 	extraW := 0
 	if kind, on := a.filterKind(); on {
+		snap := newPageSnapshot(a)
 		matcher := domain.CompileFilterMode(a.search.filterModeFor(kind), box.Text)
 		if unified {
-			badge, color = matcher.PillBadge()
+			badge, color = matcher.PillBadge(page.FilterModeKey(snap, "insert"))
 			pills = matcher.FacetPills()
 			if matched, total, ok := a.filterMatchCounts(kind, box.Text); ok {
 				countLbl = formatFilterCount(matched, total)
@@ -337,10 +338,21 @@ func (a *App) drawSearchLine(y, w int, pal render.Palette) {
 			for _, p := range pills {
 				extraW += runewidth.StringWidth(p.Label) + 3
 			}
-			keys = "(enter apply · esc clear · ^r mode · alt+/ style)"
+			keys = "(" + page.FormatKeyHint(snap, " · ",
+				page.KeyHint{Key: "enter", Label: "apply"},
+				page.KeyHint{Key: "esc", Label: "clear"},
+				page.KeyHint{Action: "ui.filter_mode.cycle", Mode: "insert", Label: "mode", Compact: true},
+				page.KeyHint{Action: "ui.search_style.toggle", Mode: "insert", Label: "style"},
+			) + ")"
 		} else {
 			badge, color = matcher.Badge()
-			keys = "(enter apply · esc clear · ctrl+r mode · alt+/ search or filter · Readline)"
+			keys = "(" + page.FormatKeyHint(snap, " · ",
+				page.KeyHint{Key: "enter", Label: "apply"},
+				page.KeyHint{Key: "esc", Label: "clear"},
+				page.KeyHint{Action: "ui.filter_mode.cycle", Mode: "insert", Label: "mode"},
+				page.KeyHint{Action: "ui.search_style.toggle", Mode: "insert", Label: "search or filter"},
+				page.KeyHint{Label: "Readline"},
+			) + ")"
 		}
 		extraW += runewidth.StringWidth(badge) + 3
 	}
