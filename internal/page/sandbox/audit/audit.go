@@ -180,6 +180,9 @@ func (c SimContext) Facts() domain.Facts {
 		Page: strings.TrimSpace(c.Page), MajorMode: major,
 		FocusedKind: strings.TrimSpace(c.Noun), HasFocus: strings.TrimSpace(c.Noun) != "", LiveAttach: major == "terminal",
 	}
+	if f.Page != "" {
+		f.MinorModes = append(f.MinorModes, "minor.page."+f.Page)
+	}
 	if f.FocusedKind != "" {
 		f.MinorModes = append(f.MinorModes, "minor."+f.FocusedKind)
 	}
@@ -219,6 +222,12 @@ func ActiveFor(all []Binding, ctx SimContext) []Binding {
 func modeMatches(mode string, f domain.Facts) bool {
 	if mode == "" || mode == "global" || mode == f.MajorMode {
 		return true
+	}
+	if pageID, ok := strings.CutPrefix(mode, "minor.page."); ok {
+		if f.MajorMode != "normal" {
+			return false
+		}
+		return f.Page == "" || f.Page == pageID || f.HasMinorMode(mode)
 	}
 	if strings.HasPrefix(mode, "minor.") {
 		if f.MajorMode == "terminal" && mode == "minor.pane.live" {

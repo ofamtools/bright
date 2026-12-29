@@ -98,6 +98,7 @@ $R/check-program.sh $TAG && bright file replace --path ~/bin/bright --with ~/.ca
 - **List star gutter:** Every list surface reserves the fixed 2-cell left star gutter (`drawStarGutter`: `"★ "` vs `"  "`) so starred and unstarred rows stay column-aligned.
 - **Task `title` vs `body`:** Long/multi-line task text lives in `body` while `title` holds the ellipsized single-line label; unfocused/compact slots render `title`, focused/detail views and agent prompts use `TaskBody()`.
 - **Never change existing keybindings without approval:** Do not change, override, or repurpose any existing keybinding (in `internal/catalog/bindings.go`, `internal/catalog/builtins.go`, `internal/page/*` `Keys`, or seeded `binding` records) without explicit owner discussion and approval first.
+- **Motion keys never switch major mode:** Motion keys (`h`, `j`, `k`, `l`, `left`, `right`, `up`, `down`, `g g`, `G`, `ctrl+d`, `ctrl+u`, `pgup`, `pgdn`, `{`, `}`) in `normal` or any `minor.*` mode must NEVER bind to an action that switches major mode (e.g., `normal` -> `terminal` or `normal` -> `insert`). Enforced by `TestMotionKeysNeverSwitchMajorMode`.
 - **Keep insert mode & task-tree inline editing untouched by default:** Normal-mode features must stay strictly scoped to normal mode. Never modify insert-mode behavior or Tasks outliner inline editing (`enter`, `o`/`O`, `tab`/`backtab`, `esc`, `backspace`) unless the owner explicitly asks for an insert-mode change.
 
 ## Constitutional Laws & Single-System Model

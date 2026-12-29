@@ -35,6 +35,7 @@ const (
 	DataQueryBarSetting           = "ui.data_query_bar"
 	TableAutoExpandColSetting     = "ui.table_auto_expand_col"
 	ConfigCellFocusSetting        = "ui.config_cell_focus"
+	PageMinorModesSetting         = "ui.page_minor_modes"
 )
 
 // Nouns, settings, modes, themes, and extra fields that come with Bright, as data.

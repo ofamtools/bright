@@ -215,7 +215,7 @@
       "title": "Use view",
       "description": "Choose the view that draws a noun's records in one shape (show is the record page). On a record page it opens a picker of every view; record.show is the plain page for any noun.",
       "tier": "atomic",
-      "mode": "normal",
+      "mode": "minor.page.show",
       "defaultKey": "g V",
       "shortLabel": "view",
       "when": "page==show",

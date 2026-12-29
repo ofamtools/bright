@@ -9,6 +9,8 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/sandbox/audit"
+	"ofam.dev/mabuchii/internal/page/sandbox/minormodes"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 )
@@ -453,5 +455,44 @@ func TestBaseAndMinorViewsBindUnbindResetAndOptOut(t *testing.T) {
 	eff = p.Do(page.Command{Name: "clear"}, sBuiltin)
 	if pt, ok := eff[0].(page.Patch); !ok || pt.Ref.ID != "bind.motion.normal.down" || pt.Props["enabled"] != false {
 		t.Fatalf("expected Patch enabled=false for builtin binding, got %+v", eff)
+	}
+}
+
+func TestMinorModesViewShowsPageMinorModesSectionAndBadges(t *testing.T) {
+	s := fakeSnap{
+		modes: []domain.Record{
+			{Kind: "mode", ID: "minor.task", Props: map[string]any{"title": "Task Mode", "targetKind": "task", "enabled": true}},
+			{Kind: "mode", ID: "minor.page.tasks", Props: map[string]any{"title": "Tasks Page Mode", "when": "page==tasks", "enabled": true}},
+			{Kind: "mode", ID: "minor.page.feed", Props: map[string]any{"title": "Feed Page Mode", "when": "page==feed", "enabled": true}},
+		},
+		bindings: []domain.Record{
+			{Kind: "binding", ID: "b.tasks.fold", Props: map[string]any{"key": "h", "mode": "minor.page.tasks", "action": "task.fold", "when": "page==tasks && tasksList==one && taskUnfolded==true && !dotFocused", "enabled": true, "builtin": true}},
+			{Kind: "binding", ID: "b.tasks.back", Props: map[string]any{"key": "h", "mode": "minor.page.tasks", "action": "task.leave_list", "when": "page==tasks && tasksList==one && taskUnfolded!=true && !dotFocused", "enabled": true, "builtin": true}},
+			{Kind: "binding", ID: "b.tasks.m", Props: map[string]any{"key": "m", "mode": "minor.page.tasks", "action": "task.hub_compose", "when": "page==tasks", "enabled": true, "builtin": true}},
+			{Kind: "binding", ID: "b.feed.m", Props: map[string]any{"key": "m", "mode": "minor.page.feed", "action": "feed.pick_profile", "when": "page==feed && focusedKind==turn", "enabled": true, "builtin": true}},
+		},
+	}
+
+	secs := minormodes.BuildSections(s, audit.LoadBindings(s))
+	var pageSec *minormodes.Section
+	for i := range secs {
+		if secs[i].ID == "minor:pages" {
+			pageSec = &secs[i]
+			break
+		}
+	}
+	if pageSec == nil {
+		t.Fatalf("expected dedicated minor:pages section in Minor Modes view, got %+v", secs)
+	}
+	if pageSec.Clashes != 0 {
+		t.Fatalf("expected 0 clashes in minor:pages (disjoint taskUnfolded guards), got %d", pageSec.Clashes)
+	}
+	if len(pageSec.Rows) != 2 {
+		t.Fatalf("expected 2 minor.page.* rows in minor:pages, got %d", len(pageSec.Rows))
+	}
+	for _, r := range pageSec.Rows {
+		if !strings.HasPrefix(r.Mode, "minor.page.") || !strings.Contains(r.Composed, "page-scoped") {
+			t.Errorf("unexpected page minor mode row: %+v", r)
+		}
 	}
 }

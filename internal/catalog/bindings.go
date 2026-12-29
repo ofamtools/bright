@@ -57,7 +57,9 @@ func (s ActionSpec) Binding() (DefaultBinding, bool) {
 		return DefaultBinding{}, false
 	}
 	b := DefaultBinding{ID: "spec." + s.ID, Key: s.DefaultKey, Mode: cmp.Or(s.Mode, "normal"), Action: s.ID, Label: cmp.Or(s.ShortLabel, s.Title), When: s.When, Priority: 10}
-	if strings.HasPrefix(b.Mode, "minor.") {
+	if strings.HasPrefix(b.Mode, "minor.page.") {
+		b.Priority = 50
+	} else if strings.HasPrefix(b.Mode, "minor.") {
 		b.Priority = 60
 	}
 	return b, true
@@ -218,8 +220,8 @@ const bindingJSON = `[
   {"id":"bind.tabs.move_right","key":"L","mode":"minor.side_tabs","action":"ui.tabs.move","label":"move right","when":"tabsAt==top && ownOrder","args":{"delta":1}},
   {"id":"bind.tabs.move_left","key":"H","mode":"minor.side_tabs","action":"ui.tabs.move","label":"move left","when":"tabsAt==top && ownOrder","args":{"delta":-1}},
   {"id":"bind.page.topics","key":"g I","mode":"normal","action":"ui.page.topics","label":"topics","priority":10},
-  {"id":"bind.prototype.model_prev","key":"H","mode":"normal","action":"ui.motion","label":"prev model","when":"page==prototypes && !hasFocus","args":{"unit":"group","delta":-1},"priority":30},
-  {"id":"bind.prototype.model_next","key":"L","mode":"normal","action":"ui.motion","label":"next model","when":"page==prototypes && !hasFocus","args":{"unit":"group","delta":1},"priority":30},
+  {"id":"bind.prototype.model_prev","key":"H","mode":"minor.page.prototypes","action":"ui.motion","label":"prev model","when":"page==prototypes && !hasFocus","args":{"unit":"group","delta":-1},"priority":50},
+  {"id":"bind.prototype.model_next","key":"L","mode":"minor.page.prototypes","action":"ui.motion","label":"next model","when":"page==prototypes && !hasFocus","args":{"unit":"group","delta":1},"priority":50},
   {"id":"bind.prototype.leave","key":"ctrl+g","mode":"live","action":"ui.prototype.live","label":"back to browsing","args":{"live":false},"priority":10},
   {"id":"bind.pane.attach_i","key":"i","mode":"minor.pane","action":"pane.attach","label":"attach","when":"focusedKind==pane && !dotFocused","priority":60},
   {"id":"bind.pane.attach_a","key":"a","mode":"minor.pane","action":"pane.attach","label":"attach","when":"focusedKind==pane && !dotFocused","priority":60},
@@ -237,25 +239,25 @@ const bindingJSON = `[
   {"id":"bind.cycle.view_back","key":"t V","mode":"normal","action":"ui.view.cycle","label":"previous view","args":{"delta":-1},"priority":10},
   {"id":"bind.cycle.card_next","key":"t f","mode":"normal","action":"ui.card.flip","label":"flip card","priority":10},
   {"id":"bind.cycle.card_back","key":"t F","mode":"normal","action":"ui.card.flip","label":"flip card","priority":10},
-  {"id":"bind.feed.empty.pick_task","key":"K","mode":"normal","action":"feed.pick_task","label":"pick task","when":"page==feed && !hasFocus","priority":10},
-  {"id":"bind.feed.empty.pick_target","key":"t p","mode":"normal","action":"feed.pick_target","label":"pick target","when":"page==feed && !hasFocus","priority":10},
-  {"id":"bind.feed.empty.pick_profile","key":"m","mode":"normal","action":"feed.pick_profile","label":"pick profile","when":"page==feed && !hasFocus","priority":10},
-  {"id":"bind.feed.empty.pick_project","key":"t @","mode":"normal","action":"feed.pick_project","label":"pick project","when":"page==feed && !hasFocus","priority":10},
-  {"id":"bind.feed.empty.pick_cwd","key":"t w","mode":"normal","action":"feed.pick_cwd","label":"pick directory","when":"page==feed && !hasFocus","priority":10},
-  {"id":"bind.tasks.hub_overview","key":"g h o","mode":"normal","action":"task.hub_cycle_tab","label":"hub overview","when":"page==tasks","args":{"tab":"overview"},"priority":10},
-  {"id":"bind.tasks.hub_lanes","key":"g h l","mode":"normal","action":"task.hub_cycle_tab","label":"hub lanes","when":"page==tasks","args":{"tab":"lanes"},"priority":10},
-  {"id":"bind.tasks.hub_panes","key":"g h p","mode":"normal","action":"task.hub_cycle_tab","label":"hub panes","when":"page==tasks","args":{"tab":"panes"},"priority":10},
-  {"id":"bind.tasks.hub_artifacts","key":"g h a","mode":"normal","action":"task.hub_cycle_tab","label":"hub artifacts","when":"page==tasks","args":{"tab":"artifacts"},"priority":10},
-  {"id":"bind.tasks.hub_thread","key":"g h t","mode":"normal","action":"task.hub_cycle_tab","label":"hub thread","when":"page==tasks","args":{"tab":"thread"},"priority":10},
-  {"id":"bind.tasks.list_open","key":"l","mode":"normal","action":"task.fold","label":"open task","when":"page==tasks && tasksList==roots && !dotFocused","args":{"state":"expand"},"priority":10},
-  {"id":"bind.tasks.list_open_arrow","key":"right","mode":"normal","action":"task.fold","label":"open task","when":"page==tasks && tasksList==roots && !dotFocused","args":{"state":"expand"},"priority":10},
-  {"id":"bind.tasks.list_unfold","key":"l","mode":"normal","action":"task.fold","label":"unfold","when":"page==tasks && tasksList==one && !dotFocused","args":{"state":"expand"},"priority":10},
-  {"id":"bind.tasks.list_unfold_arrow","key":"right","mode":"normal","action":"task.fold","label":"unfold","when":"page==tasks && tasksList==one && !dotFocused","args":{"state":"expand"},"priority":10},
-  {"id":"bind.tasks.list_fold","key":"h","mode":"normal","action":"task.fold","label":"fold","when":"page==tasks && tasksList==one && taskUnfolded==true && !dotFocused","args":{"state":"collapse"},"priority":10},
-  {"id":"bind.tasks.list_fold_arrow","key":"left","mode":"normal","action":"task.fold","label":"fold","when":"page==tasks && tasksList==one && taskUnfolded==true && !dotFocused","args":{"state":"collapse"},"priority":10},
-  {"id":"bind.tasks.list_back","key":"h","mode":"normal","action":"task.leave_list","label":"all tasks","when":"page==tasks && tasksList==one && taskUnfolded!=true && !dotFocused","priority":10},
-  {"id":"bind.tasks.list_back_arrow","key":"left","mode":"normal","action":"task.leave_list","label":"all tasks","when":"page==tasks && tasksList==one && taskUnfolded!=true && !dotFocused","priority":10},
-  {"id":"bind.tasks.list_back_now","key":"backspace","mode":"normal","action":"task.leave_list","label":"all tasks","when":"page==tasks && tasksList==one","priority":10},
+  {"id":"bind.feed.empty.pick_task","key":"K","mode":"minor.page.feed","action":"feed.pick_task","label":"pick task","when":"page==feed && !hasFocus","priority":50},
+  {"id":"bind.feed.empty.pick_target","key":"t p","mode":"minor.page.feed","action":"feed.pick_target","label":"pick target","when":"page==feed && !hasFocus","priority":50},
+  {"id":"bind.feed.empty.pick_profile","key":"m","mode":"minor.page.feed","action":"feed.pick_profile","label":"pick profile","when":"page==feed && !hasFocus","priority":50},
+  {"id":"bind.feed.empty.pick_project","key":"t @","mode":"minor.page.feed","action":"feed.pick_project","label":"pick project","when":"page==feed && !hasFocus","priority":50},
+  {"id":"bind.feed.empty.pick_cwd","key":"t w","mode":"minor.page.feed","action":"feed.pick_cwd","label":"pick directory","when":"page==feed && !hasFocus","priority":50},
+  {"id":"bind.tasks.hub_overview","key":"g h o","mode":"minor.page.tasks","action":"task.hub_cycle_tab","label":"hub overview","when":"page==tasks","args":{"tab":"overview"},"priority":50},
+  {"id":"bind.tasks.hub_lanes","key":"g h l","mode":"minor.page.tasks","action":"task.hub_cycle_tab","label":"hub lanes","when":"page==tasks","args":{"tab":"lanes"},"priority":50},
+  {"id":"bind.tasks.hub_panes","key":"g h p","mode":"minor.page.tasks","action":"task.hub_cycle_tab","label":"hub panes","when":"page==tasks","args":{"tab":"panes"},"priority":50},
+  {"id":"bind.tasks.hub_artifacts","key":"g h a","mode":"minor.page.tasks","action":"task.hub_cycle_tab","label":"hub artifacts","when":"page==tasks","args":{"tab":"artifacts"},"priority":50},
+  {"id":"bind.tasks.hub_thread","key":"g h t","mode":"minor.page.tasks","action":"task.hub_cycle_tab","label":"hub thread","when":"page==tasks","args":{"tab":"thread"},"priority":50},
+  {"id":"bind.tasks.list_open","key":"l","mode":"minor.page.tasks","action":"task.fold","label":"open task","when":"page==tasks && tasksList==roots && !dotFocused","args":{"state":"expand"},"priority":50},
+  {"id":"bind.tasks.list_open_arrow","key":"right","mode":"minor.page.tasks","action":"task.fold","label":"open task","when":"page==tasks && tasksList==roots && !dotFocused","args":{"state":"expand"},"priority":50},
+  {"id":"bind.tasks.list_unfold","key":"l","mode":"minor.page.tasks","action":"task.fold","label":"unfold","when":"page==tasks && tasksList==one && !dotFocused","args":{"state":"expand"},"priority":50},
+  {"id":"bind.tasks.list_unfold_arrow","key":"right","mode":"minor.page.tasks","action":"task.fold","label":"unfold","when":"page==tasks && tasksList==one && !dotFocused","args":{"state":"expand"},"priority":50},
+  {"id":"bind.tasks.list_fold","key":"h","mode":"minor.page.tasks","action":"task.fold","label":"fold","when":"page==tasks && tasksList==one && taskUnfolded==true && !dotFocused","args":{"state":"collapse"},"priority":50},
+  {"id":"bind.tasks.list_fold_arrow","key":"left","mode":"minor.page.tasks","action":"task.fold","label":"fold","when":"page==tasks && tasksList==one && taskUnfolded==true && !dotFocused","args":{"state":"collapse"},"priority":50},
+  {"id":"bind.tasks.list_back","key":"h","mode":"minor.page.tasks","action":"task.leave_list","label":"all tasks","when":"page==tasks && tasksList==one && taskUnfolded!=true && !dotFocused","priority":50},
+  {"id":"bind.tasks.list_back_arrow","key":"left","mode":"minor.page.tasks","action":"task.leave_list","label":"all tasks","when":"page==tasks && tasksList==one && taskUnfolded!=true && !dotFocused","priority":50},
+  {"id":"bind.tasks.list_back_now","key":"backspace","mode":"minor.page.tasks","action":"task.leave_list","label":"all tasks","when":"page==tasks && tasksList==one","priority":50},
   {"id":"bind.task.fold_toggle","key":"z a","mode":"minor.task","action":"task.fold","label":"toggle fold","when":"focusedKind==task","args":{"state":"toggle"},"priority":10},
   {"id":"bind.task.fold_close","key":"z c","mode":"minor.task","action":"task.fold","label":"collapse tree","when":"focusedKind==task","args":{"state":"collapse"},"priority":10},
   {"id":"bind.task.fold_open","key":"z o","mode":"minor.task","action":"task.fold","label":"expand tree","when":"focusedKind==task","args":{"state":"expand"},"priority":10},

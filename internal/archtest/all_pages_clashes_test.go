@@ -204,13 +204,14 @@ func bindingClashes(bindings []keymap.Binding, pages, kinds []string) map[string
 	for _, pg := range pages {
 		for _, kind := range kinds {
 			for _, tab := range []string{"", "true"} { // a page can be a tab of Work
+				pageMode := "minor.page." + pg
 				facts := domain.Facts{
-					Page: pg, MajorMode: "normal", MinorModes: []string{"minor." + kind},
+					Page: pg, MajorMode: "normal", MinorModes: []string{"minor." + kind, pageMode},
 					FocusedKind: kind, HasFocus: kind != "", Extra: map[string]string{"workTab": tab},
 				}
 				seen := map[string]string{}
 				for _, b := range bindings {
-					if b.Mode != "normal" && b.Mode != "global" && b.Mode != "minor."+kind || !keymap.EvalWhen(b.When, facts) {
+					if b.Mode != "normal" && b.Mode != "global" && b.Mode != "minor."+kind && b.Mode != pageMode || !keymap.EvalWhen(b.When, facts) {
 						continue
 					}
 					if other, taken := seen[b.Key]; taken && other != b.Action {
