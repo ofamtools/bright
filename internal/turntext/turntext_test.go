@@ -130,9 +130,18 @@ func TestASharedAnswerIsShownOnce(t *testing.T) {
 	talk.Answer("m1", "It is drawn.")
 	w.turn("first", map[string]any{"prompt": "Please draw the map", "transcriptPath": talk.Path(), "promptId": "p1"})
 	second := w.turn("second", map[string]any{"prompt": "And quickly", "transcriptPath": talk.Path(), "promptId": "q1", "answeredWith": "first"})
+	// Default (turns.show_shared_answer=true): shows the shared answer on both turns.
 	got := Whole(context.Background(), w.st, second)
-	if got.StringProp("prompt") != "And quickly please" || got.StringProp("response") != "" || !strings.Contains(got.StringProp(NoteProp), "Please draw the map") {
-		t.Errorf("answered with another: %v", got.Props)
+	if got.StringProp("prompt") != "And quickly please" || got.StringProp("response") != "It is drawn." || !strings.Contains(got.StringProp(NoteProp), "Please draw the map") {
+		t.Errorf("answered with another (default show in both): %v", got.Props)
+	}
+	// Opt-out (turns.show_shared_answer=false): hides duplicate answer and points to primary turn.
+	if _, err := w.st.Upsert(context.Background(), "setting", domain.ShowSharedAnswerSetting, map[string]any{"value": false}); err != nil {
+		t.Fatal(err)
+	}
+	gotOff := Whole(context.Background(), w.st, second)
+	if gotOff.StringProp("prompt") != "And quickly please" || gotOff.StringProp("response") != "" || !strings.Contains(gotOff.StringProp(NoteProp), "Please draw the map") {
+		t.Errorf("answered with another (opt-out): %v", gotOff.Props)
 	}
 	// Without hooks only the file tells that the agent went on with the last message.
 	talk.Answer("m2", "And coloured.")
