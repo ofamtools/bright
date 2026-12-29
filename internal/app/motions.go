@@ -6,6 +6,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/keymap"
+	"bright/internal/motion"
 	"bright/internal/page"
 	"bright/internal/page/tasks"
 	"bright/internal/render"
@@ -265,6 +266,30 @@ func (u *uiState) motionCrossBorders() bool {
 	return u.settingBool(domain.MotionCrossBordersSetting, true)
 }
 
+// crossesBorders is whether a motion of the page goes on in the next region at an edge.
+func (a *App) crossesBorders() bool {
+	return !a.ui.hasOverlay() && !a.sideTabsFocused() && a.ui.motionCrossBorders()
+}
+
+// tellMoves tells the shown page and says whether the focus went somewhere else for it.
+func (a *App) tellMoves(in page.Intent) bool {
+	before, ok := a.hostedFacts()
+	a.tellShown(in)
+	if !ok || a.sideTabsFocused() {
+		return a.sideTabsFocused()
+	}
+	after, _ := a.hostedFacts()
+	return after.MovedFrom(before)
+}
+
+func (a *App) crossColumn(step int) {
+	if step < 0 {
+		a.windowLeft()
+	} else if step > 0 {
+		a.tellShown(page.Window{Step: 1})
+	}
+}
+
 func (a *App) moveColumn(step int) {
 	if a.over.dialogOpen() {
 		a.tellOpenModal(page.Column{Step: step})
@@ -277,23 +302,16 @@ func (a *App) moveColumn(step int) {
 	case pagePrototypes:
 		a.prototypes.stepSkill(step)
 	default:
-		if a.sideTabsFocused() || !a.ui.motionCrossBorders() {
+		if !a.crossesBorders() {
 			a.tellShown(page.Column{Step: step})
 			return
 		}
-		before, ok := a.hostedFacts()
+		_, hosted := a.hostedFacts()
 		dot := a.dots.FocusIndex()
-		a.tellShown(page.Column{Step: step})
-		if !ok || a.ui.hasOverlay() || a.sideTabsFocused() || a.dots.FocusIndex() != dot {
+		if a.tellMoves(page.Column{Step: step}) || !hosted || a.ui.hasOverlay() || a.dots.FocusIndex() != dot {
 			return
 		}
-		if after, _ := a.hostedFacts(); !movedInPage(before, after) {
-			if step < 0 {
-				a.windowLeft()
-			} else if step > 0 {
-				a.tellShown(page.Window{Step: 1})
-			}
-		}
+		a.crossColumn(step)
 	}
 }
 
@@ -335,22 +353,7 @@ func (a *App) applyMotion(args domain.Record) {
 	unit := args.StringProp("unit")
 	f, _ := a.dialogFacts()
 	if f.CaretMotions {
-		var key string
-		switch unit {
-		case "column":
-			key = "right"
-			if step < 0 {
-				key = "left"
-			}
-		case "start":
-			key = "0"
-			if args.BoolProp("firstNonBlank") {
-				key = "^"
-			}
-		case "end":
-			key = "$"
-		}
-		if key != "" {
+		if key := motion.CaretKey(unit, step, args.BoolProp("firstNonBlank")); key != "" {
 			a.tellOpenModal(page.Caret{Key: key, Count: max(step, -step)})
 			return
 		}
@@ -403,111 +406,43 @@ func (a *App) applyMotion(args domain.Record) {
 	}
 	t := a.motionTarget(a.baseFacts())
 	if !motionTargetHasCursor(t) {
-		if !a.ui.hasOverlay() && !a.sideTabsFocused() {
-			switch unit {
-			case "column":
-				a.moveColumn(step)
-			case "item", "row":
-				if a.ui.motionCrossBorders() {
-					a.tellShown(page.Window{Step: step, Vertical: true})
-				}
-			}
+		switch {
+		case unit == "column" && !a.ui.hasOverlay() && !a.sideTabsFocused():
+			a.moveColumn(step)
+		case (unit == "item" || unit == "row") && a.crossesBorders():
+			a.tellShown(page.Window{Step: step, Vertical: true})
 		}
 		return
 	}
-	pos := clampIdx(motionTargetPos(t), t.size)
-	rowStart := pos - pos%t.cols
-	rowEnd := min(t.size-1, rowStart+t.cols-1)
-	next := pos
-	switch unit {
-	case "item", "row":
-		if args.BoolProp("wrap") && a.ui.settingBool("ui.readline_wrap", true) && t.size > 0 {
-			next = cycle(pos, step, t.size)
-		} else {
-			if !args.BoolProp("wrap") && !a.ui.hasOverlay() && !a.sideTabsFocused() && a.ui.motionCrossBorders() {
-				atTop := step < 0 && (t.size == 0 || (t.cols <= 1 && pos == 0) || (t.cols > 1 && pos/t.cols == 0))
-				atBottom := step > 0 && (t.size == 0 || (t.cols <= 1 && pos >= t.size-1) || (t.cols > 1 && pos/t.cols >= (t.size-1)/t.cols))
-				if atTop || atBottom {
-					before, ok := a.hostedFacts()
-					a.tellShown(page.Window{Step: step, Vertical: true})
-					if a.sideTabsFocused() {
-						return
-					}
-					if ok {
-						if after, _ := a.hostedFacts(); movedInPage(before, after) {
-							return
-						}
-					}
-				}
-			}
-			next = pos + step
-			if t.cols > 1 && a.ui.paneLayout() == "grid" {
-				row := clampIdx(pos/t.cols+step, (t.size+t.cols-1)/t.cols)
-				next = row*t.cols + pos%t.cols
-			}
-		}
-	case "column":
-		if t.cols == 1 {
-			a.moveColumn(step)
-			return
-		}
-		if !a.ui.hasOverlay() && !a.sideTabsFocused() && a.ui.motionCrossBorders() {
-			if step < 0 && (t.size == 0 || pos == rowStart) {
-				a.windowLeft()
-				return
-			}
-			if step > 0 && (t.size == 0 || pos == rowEnd) {
-				a.tellShown(page.Window{Step: 1})
-				return
-			}
-		}
-		next = max(rowStart, min(rowEnd, pos+step))
-	case "first", "last":
-		next = 0
-		if args.BoolProp("hasCount") {
-			next = count - 1
-		} else if unit == "last" {
-			next = t.size - 1
-		}
-	case "start":
-		if t.cols > 1 {
-			next = rowStart
-		} else {
-			a.moveLineEdge(true, args.BoolProp("firstNonBlank"))
-			return
-		}
-	case "end":
-		if t.cols > 1 {
-			next = rowEnd
-		} else {
-			a.moveLineEdge(false, false)
-			return
-		}
-	case "half":
-		next += step * max(1, t.rows/2) * t.cols
-	case "screen":
-		next += step * t.rows * t.cols
-	case "viewport_top":
-		if t.hasViewport && t.size > 0 {
-			next = clampIdx(t.viewTop, t.size)
-		} else {
-			next = 0
-		}
-	case "viewport_mid":
-		if t.hasViewport && t.size > 0 {
-			vTop := clampIdx(t.viewTop, t.size)
-			vBot := max(vTop, clampIdx(t.viewBottom, t.size))
-			next = vTop + (vBot-vTop+1)/2
-		} else {
-			next = t.size / 2
-		}
-	case "viewport_bottom":
-		if t.hasViewport && t.size > 0 {
-			vTop := clampIdx(t.viewTop, t.size)
-			next = max(vTop, clampIdx(t.viewBottom, t.size))
-		} else {
-			next = t.size - 1
-		}
+	g := motion.NewGrid(motionTargetPos(t), t.size, t.rows, t.cols)
+	if t.hasViewport {
+		g = g.WithView(t.viewTop, t.viewBottom)
 	}
-	a.selectIndex(t, next)
+	switch {
+	case unit == "item" || unit == "row":
+		wrap := args.BoolProp("wrap")
+		switch {
+		case wrap && t.size > 0 && a.ui.settingBool("ui.readline_wrap", true):
+			a.selectIndex(t, cycle(g.At(), step, t.size))
+			return
+		case !wrap && a.crossesBorders() && g.AtRowEdge(step) && a.tellMoves(page.Window{Step: step, Vertical: true}):
+			return
+		case a.ui.paneLayout() == "grid":
+			a.selectIndex(t, g.Down(step))
+			return
+		}
+	case unit == "column" && t.cols == 1:
+		a.moveColumn(step)
+		return
+	case unit == "column" && a.crossesBorders() && g.AtColumnEdge(step):
+		a.crossColumn(step)
+		return
+	case (unit == "start" || unit == "end") && t.cols <= 1:
+		a.moveLineEdge(unit == "start", args.BoolProp("firstNonBlank"))
+		return
+	case (unit == "first" || unit == "last") && args.BoolProp("hasCount"):
+		a.selectIndex(t, count-1)
+		return
+	}
+	a.selectIndex(t, g.To(unit, step))
 }

@@ -471,27 +471,9 @@ func (a *App) sideTabsKey(k keymap.Key) {
 // windowLeft is ctrl+w h: the page goes one part to the left, and from its left edge the keys
 // go into the list.
 func (a *App) windowLeft() {
-	before, _ := a.hostedFacts()
-	a.tellShown(page.Window{Step: -1})
-	if a.sideTabsFocused() {
-		return
-	}
-	if after, _ := a.hostedFacts(); a.ui.sideTabsOn() && !movedInPage(before, after) {
+	if !a.tellMoves(page.Window{Step: -1}) && a.ui.sideTabsOn() {
 		a.focusSideTabs()
 	}
-}
-
-// movedInPage is whether the page put its focus somewhere else.
-func movedInPage(before, after page.Facts) bool {
-	if before.Cursor != after.Cursor || before.Pane != after.Pane || before.Focused.Ref() != after.Focused.Ref() || before.Editing != after.Editing || before.Caret != after.Caret || len(before.Extra) != len(after.Extra) {
-		return true
-	}
-	for name, value := range before.Extra {
-		if after.Extra[name] != value {
-			return true
-		}
-	}
-	return false
 }
 
 // settleSideTabs runs after every key and click. A setting that was changed in this window

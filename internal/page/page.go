@@ -6,6 +6,7 @@ package page
 import (
 	"cmp"
 	"iter"
+	"maps"
 	"strconv"
 	"strings"
 	"time"
@@ -348,6 +349,12 @@ func (f *Facts) SetAcross(at int) {
 		f.Extra = map[string]string{}
 	}
 	f.Extra["across"] = strconv.Itoa(at)
+}
+
+// MovedFrom is whether the page put its focus somewhere else since before.
+func (f Facts) MovedFrom(before Facts) bool {
+	return before.Cursor != f.Cursor || before.Pane != f.Pane || before.Focused.Ref() != f.Focused.Ref() ||
+		before.Editing != f.Editing || before.Caret != f.Caret || !maps.Equal(before.Extra, f.Extra)
 }
 
 // About is a thing that is no record, as the Inspector shows it: a line below its title, facts,
