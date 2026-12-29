@@ -93,6 +93,7 @@ func All(ctx context.Context, st *store.Store, turns []domain.Record) []domain.R
 	out := turns
 	var f *Finder
 	stored := false // nothing but what is stored
+	showShared := true
 	for i, turn := range turns {
 		if !Missing(turn) {
 			continue
@@ -100,6 +101,7 @@ func All(ctx context.Context, st *store.Store, turns []domain.Record) []domain.R
 		if f == nil {
 			f = NewFinder(ctx, st, 0)
 			stored = f.blind() || ScreenOnly(ctx, st)
+			showShared = ShowSharedAnswer(ctx, st)
 			out = append([]domain.Record(nil), turns...)
 		}
 		id, own := turn.StringProp(domain.AnsweredWithProp), false
@@ -109,17 +111,47 @@ func All(ctx context.Context, st *store.Store, turns []domain.Record) []domain.R
 		// own: the agent went on with this message later, and no hook told Bright.
 		if id != "" && !own {
 			if with, err := st.Get(ctx, domain.Ref{Kind: "turn", ID: id}); err == nil {
-				out[i] = shared(out[i], with)
+				if showShared && !stored && Missing(with) {
+					with, _ = f.whole(with)
+				}
+				out[i] = shared(out[i], with, showShared)
 			}
 		}
 	}
 	return out
 }
 
-// shared is the copy of a message that was answered together with another one. It says where the
-// answer is, so that no page shows the same answer twice.
-func shared(turn, with domain.Record) domain.Record {
+// ShowSharedAnswer reports whether turns answered together with another turn should display
+// the shared answer on both turns (default true; opt-out via turns.show_shared_answer=false).
+func ShowSharedAnswer(ctx context.Context, st *store.Store) bool {
+	if st == nil {
+		return true
+	}
+	rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: domain.ShowSharedAnswerSetting})
+	if err != nil {
+		return true
+	}
+	if b, ok := rec.Props["value"].(bool); ok {
+		return b
+	}
+	return domain.Truthy(rec.StringProp("value"))
+}
+
+// shared is the copy of a message that was answered together with another one. When showAnswer
+// is true (default), it copies the shared answer onto this turn so the reader sees the answer
+// in both places; when false, it leaves response empty with a pointer note.
+func shared(turn, with domain.Record, showAnswer bool) domain.Record {
 	copied := turn.Clone()
+	if showAnswer {
+		if ans := with.StringProp("response"); ans != "" {
+			copied.Props["response"] = ans
+			if src := with.StringProp("captureSource"); src != "" {
+				copied.Props["captureSource"] = src
+			}
+			copied.Props[NoteProp] = "Answered together with “" + title(domain.SaidText(with)) + "”."
+			return copied
+		}
+	}
 	copied.Props["response"] = ""
 	copied.Props[NoteProp] = "Answered together with “" + title(domain.SaidText(with)) + "”. The answer is there."
 	return copied
