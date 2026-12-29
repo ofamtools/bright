@@ -38,8 +38,9 @@ func (a *App) renderAndFlush(w io.Writer) {
 
 	// 1. Top Navigation Bar (row 0)
 	sideW := a.sideTabsWidth(sw)
+	over := a.sideTabsOverWidth(sw)
 	if a.ui.sideTabsOn() {
-		a.drawQuietBar(max(sideW, a.sideTabsOverWidth(sw)), sw, pal, facts)
+		a.drawQuietBar(max(sideW, over), sw, pal, facts)
 	} else {
 		a.drawTopBar(sw, pal, facts)
 	}
@@ -71,7 +72,6 @@ func (a *App) renderAndFlush(w io.Writer) {
 		a.drawInspector(render.Rect{X: leftX + availW, Y: bodyY, W: inspW, H: bodyH}, pal, facts)
 	}
 
-	over := a.sideTabsOverWidth(sw)
 	if sideW > 0 && over == 0 {
 		a.drawSideTabs(sideW, sh, pal)
 	}

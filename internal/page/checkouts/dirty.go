@@ -254,6 +254,7 @@ func (p *Dirty) Facts(s page.Snapshot) page.Facts {
 	f.ModeFor = "*"
 	f.Badge = page.Badge{Text: "~ Dirty", Color: "orange"}
 	f.Extra = map[string]string{}
+	f.SetAcross(p.view)
 	if p.loaded {
 		f.Extra["loaded"] = "true"
 	}

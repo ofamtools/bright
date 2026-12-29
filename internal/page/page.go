@@ -6,6 +6,8 @@ package page
 import (
 	"cmp"
 	"iter"
+	"maps"
+	"strconv"
 	"strings"
 	"time"
 
@@ -335,8 +337,24 @@ type Facts struct {
 	DetailView string
 	// About tells the Inspector of what has the focus when that is no record.
 	About *About
-	// Extra holds the page's own guard names for Key.When.
+	// Extra holds the page's own guard names for Key.When. A page whose h and l step along
+	// something that no other fact shows tells the place with SetAcross.
 	Extra map[string]string
+}
+
+// SetAcross tells the shell where h and l stand in the focused row. While it changes, the
+// motion stayed in the page and does not cross into the next region.
+func (f *Facts) SetAcross(at int) {
+	if f.Extra == nil {
+		f.Extra = map[string]string{}
+	}
+	f.Extra["across"] = strconv.Itoa(at)
+}
+
+// MovedFrom is whether the page put its focus somewhere else since before.
+func (f Facts) MovedFrom(before Facts) bool {
+	return before.Cursor != f.Cursor || before.Pane != f.Pane || before.Focused.Ref() != f.Focused.Ref() ||
+		before.Editing != f.Editing || before.Caret != f.Caret || !maps.Equal(before.Extra, f.Extra)
 }
 
 // About is a thing that is no record, as the Inspector shows it: a line below its title, facts,

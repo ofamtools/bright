@@ -59,7 +59,7 @@ func (w nfWorld) Flag(setting string, fallback bool) bool {
 			return v
 		}
 	}
-	return fallback
+	return w.world.Flag(setting, fallback)
 }
 
 func (w nfWorld) Now() time.Time {

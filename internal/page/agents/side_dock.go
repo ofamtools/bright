@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 
@@ -84,12 +85,10 @@ func (p *Page) sideDockVisible(s page.Snapshot) bool {
 }
 
 func normalizeDockScope(raw string) string {
-	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case dockScopeChildren, "children", "side":
+	if v := strings.ToLower(strings.TrimSpace(raw)); v == dockScopeChildren || v == "children" || v == "side" {
 		return dockScopeChildren
-	default:
-		return dockScopeAll
 	}
+	return dockScopeAll
 }
 
 func (p *Page) dockScope(s page.Snapshot) string {
@@ -114,7 +113,7 @@ func isActiveDockPane(rec domain.Record, s page.Snapshot) bool {
 		return false
 	}
 	status := strings.ToLower(strings.TrimSpace(rec.StringProp("runStatus")))
-	if status == "exited" || (status == "" && !rec.BoolProp("alive")) {
+	if status == "exited" || status == "" && !rec.BoolProp("alive") {
 		return false
 	}
 	v, hasAlive := rec.Prop("alive")
@@ -144,18 +143,14 @@ func (p *Page) sideDockPanes(parentPaneID string, s page.Snapshot) []domain.Reco
 }
 
 func (p *Page) activeSideDockPanes(s page.Snapshot) []domain.Record {
-	panes := p.workspacePanes(s)
-	if len(panes) == 0 || p.onEmptySlot(len(panes), p.effectiveLayout(s)) {
-		return nil
+	if panes := p.workspacePanes(s); len(panes) > 0 && !p.onEmptySlot(len(panes), p.effectiveLayout(s)) {
+		return p.sideDockPanes(panes[clamp(p.pane, len(panes))].Record.ID, s)
 	}
-	return p.sideDockPanes(panes[clamp(p.pane, len(panes))].Record.ID, s)
+	return nil
 }
 
 func sideDockHeight(kidCount, bodyH int) int {
-	if kidCount <= 0 || bodyH < minPaneBoxHeight+minSideDockH {
-		return 0
-	}
-	if rows := min(kidCount, maxSideDockRows, bodyH-minPaneBoxHeight-1); rows > 0 {
+	if rows := min(kidCount, maxSideDockRows, bodyH-minPaneBoxHeight-1); kidCount > 0 && bodyH >= minPaneBoxHeight+minSideDockH && rows > 0 {
 		return 1 + rows
 	}
 	return 0
@@ -173,13 +168,7 @@ func companionPaneTag(rec domain.Record) string {
 	if harness != "" && cmd != "" && !strings.EqualFold(harness, cmd) {
 		return harness + "·" + cmd
 	}
-	if cmd != "" {
-		return cmd
-	}
-	if harness != "" {
-		return harness
-	}
-	return "pane"
+	return cmp.Or(cmd, harness, "pane")
 }
 
 func buildSideDockItems(kids []domain.Record, s page.Snapshot, pal render.Palette) []sideDockItem {
@@ -196,18 +185,14 @@ func buildSideDockItems(kids []domain.Record, s page.Snapshot, pal render.Palett
 		if dotCol == pal.Focus || dotCol == pal.FocusBg {
 			tone = "cyan"
 		}
-		name := strings.TrimSpace(kid.StringProp("title"))
-		if name == "" {
-			name = kid.ID
-		}
 		preview := ""
 		if lines := safeRecentLines(s, kid.ID, 1); len(lines) > 0 {
 			preview = strings.TrimSpace(lines[len(lines)-1])
 		}
 		items[i] = sideDockItem{
-			rec: kid, title: domain.WaitingMark(kid) + name, glyph: glyph, glyphW: max(1, runewidth.StringWidth(glyph)),
-			tone: tone, spec: spec, hasSpec: hasSpec, tag: companionPaneTag(kid), preview: preview,
-			starred: s != nil && s.Starred(kid),
+			rec: kid, title: domain.WaitingMark(kid) + cmp.Or(strings.TrimSpace(kid.StringProp("title")), kid.ID),
+			glyph: glyph, glyphW: max(1, runewidth.StringWidth(glyph)), tone: tone, spec: spec, hasSpec: hasSpec,
+			tag: companionPaneTag(kid), preview: preview, starred: s != nil && s.Starred(kid),
 		}
 	}
 	return items

@@ -247,8 +247,12 @@ func TestTheCursorFollowsTheScreenInTwoColumns(t *testing.T) {
 	is(onStep, "s1/0")
 	down(1)
 	is(onStep, "s1/1")
+	right := d.p.Facts(d.s).Extra["across"]
 	d.do(page.Column{Step: -1})
 	is(onStep, "r0/1")
+	if left := d.p.Facts(d.s).Extra["across"]; left == right {
+		t.Fatalf("the shell must see the step to the other column, got across=%q for both", left)
+	}
 	down(1)
 	is(onStep, "r0/2")
 	down(1) // below the columns there is one side only

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/mux"
 	"bright/internal/page/agents"
@@ -57,6 +58,10 @@ func clickAt(a *App, x, y int) {
 func TestMouseTopBarTabSwitching(t *testing.T) {
 	h := newUI(t)
 	a := h.a
+	if _, err := a.store.SetProperty(context.Background(), domain.Ref{Kind: "setting", ID: domain.NestedPaneNavSetting}, "value", false); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshCacheIfNeeded()
 	a.SetSize(160, 40)
 	renderFrameForMouse(a)
 
@@ -85,6 +90,9 @@ func TestMouseTopBarTabDetachesLivePTYAndSwitchesPage(t *testing.T) {
 		t.Fatalf("spawn pane: %v", err)
 	}
 
+	if _, err := a.store.SetProperty(context.Background(), domain.Ref{Kind: "setting", ID: domain.NestedPaneNavSetting}, "value", false); err != nil {
+		t.Fatal(err)
+	}
 	a.SetSize(160, 40)
 	a.switchPage(pageAgents)
 	a.refreshCacheIfNeeded()

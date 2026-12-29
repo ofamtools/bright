@@ -366,6 +366,10 @@ func TestAgentsSidebarWrapsFullTaskBodyAndInlineEditRoundTripsBody(t *testing.T)
 	}); err != nil {
 		t.Fatalf("spawn pane: %v", err)
 	}
+	if _, err := a.store.SetProperty(ctx, domain.Ref{Kind: "setting", ID: domain.NestedPaneNavSetting}, "value", false); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshCacheIfNeeded()
 	a.ui.page = pageAgents
 	var sink bytes.Buffer
 	a.RenderFrame(&sink)

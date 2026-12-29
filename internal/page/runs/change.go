@@ -202,6 +202,9 @@ func (e editor) focused() (setting, bool) {
 	return list[at], true
 }
 
+// marked is the option that h and l are on, or -1.
+func (e *editor) marked() int { return e.at }
+
 // along goes to the next option. It is false when h or l should leave the row instead.
 func (e *editor) along(step int) bool {
 	s, ok := e.focused()

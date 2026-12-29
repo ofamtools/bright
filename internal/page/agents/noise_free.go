@@ -135,6 +135,9 @@ func (p *Page) noiseFreeMaxOffset(paneID string, w, h int, s page.Snapshot) int 
 }
 
 func (p *Page) paneInnerRect(paneID string, w, h int, s page.Snapshot) (page.Pane, render.Rect, bool) {
+	if nestedNavEnabled(s) && p.shell.Tab() == "live" {
+		return p.nestedPaneInnerRect(paneID, w, h, s)
+	}
 	termW, _, ok := p.split(w, h)
 	if !ok {
 		return page.Pane{}, render.Rect{}, false
@@ -240,7 +243,6 @@ func extractThinkingAndCleanResponse(tr domain.Record) (cleanResp, thinking stri
 			thoughts = append(thoughts, v)
 		}
 	}
-
 	if raw != "" {
 		for _, m := range reThinkingBlock.FindAllStringSubmatch(raw, -1) {
 			if len(m) >= 3 && strings.TrimSpace(m[2]) != "" {
@@ -248,26 +250,18 @@ func extractThinkingAndCleanResponse(tr domain.Record) (cleanResp, thinking stri
 			}
 		}
 		raw = reThinkingBlock.ReplaceAllString(raw, "\n")
-
 		for _, m := range reToolXMLBlock.FindAllStringSubmatch(raw, -1) {
-			if len(m) >= 3 {
-				if entry, ok := summarizeToolBlob(m[1], m[2]); ok {
-					inlineTools = append(inlineTools, entry)
-				}
+			if entry, ok := summarizeToolBlob(m[1], m[2]); len(m) >= 3 && ok {
+				inlineTools = append(inlineTools, entry)
 			}
 		}
 		raw = reToolXMLBlock.ReplaceAllString(raw, "\n")
-
 		for _, m := range reToolFence.FindAllStringSubmatch(raw, -1) {
-			if len(m) >= 2 {
-				if entry, ok := summarizeToolBlob("tool", m[1]); ok {
-					inlineTools = append(inlineTools, entry)
-				}
+			if entry, ok := summarizeToolBlob("tool", m[1]); len(m) >= 2 && ok {
+				inlineTools = append(inlineTools, entry)
 			}
 		}
 		raw = reToolFence.ReplaceAllString(raw, "\n")
-
-		// Strip standalone raw tool-call JSON lines while keeping real prose intact.
 		var kept []string
 		for _, line := range strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n") {
 			if entry, ok := parseRawToolJSONLine(line); ok {
@@ -278,7 +272,6 @@ func extractThinkingAndCleanResponse(tr domain.Record) (cleanResp, thinking stri
 		}
 		raw = collapseBlankLines(strings.Join(kept, "\n"))
 	}
-
 	return strings.TrimSpace(raw), strings.TrimSpace(strings.Join(thoughts, "\n\n")), inlineTools
 }
 
@@ -287,32 +280,25 @@ func collapseBlankLines(text string) string {
 	blanks := 0
 	for _, line := range strings.Split(text, "\n") {
 		if strings.TrimSpace(line) == "" {
-			blanks++
-			if blanks <= 1 {
+			if blanks++; blanks <= 1 {
 				out = append(out, "")
 			}
 			continue
 		}
-		blanks = 0
-		out = append(out, line)
+		blanks, out = 0, append(out, line)
 	}
 	return strings.TrimSpace(strings.Join(out, "\n"))
 }
 
 func summarizeToolBlob(kind, body string) (nfToolEntry, bool) {
-	body = strings.TrimSpace(body)
-	if body == "" {
+	if body = strings.TrimSpace(body); body == "" {
 		return nfToolEntry{}, false
 	}
 	if entry, ok := parseRawToolJSONLine(body); ok {
 		return entry, true
 	}
-	first := body
-	if idx := strings.IndexByte(first, '\n'); idx >= 0 {
-		first = strings.TrimSpace(first[:idx])
-	}
-	label := cmp.Or(first, kind)
-	return nfToolEntry{label: label}, true
+	first, _, _ := strings.Cut(body, "\n")
+	return nfToolEntry{label: cmp.Or(strings.TrimSpace(first), kind)}, true
 }
 
 func parseRawToolJSONLine(line string) (nfToolEntry, bool) {
@@ -324,29 +310,20 @@ func parseRawToolJSONLine(line string) (nfToolEntry, bool) {
 	if err := json.Unmarshal([]byte(trim), &m); err != nil {
 		return nfToolEntry{}, false
 	}
-	t := strings.ToLower(strings.TrimSpace(domain.FormatValue(m["type"])))
-	tool := strings.TrimSpace(domain.FormatValue(m["tool"]))
-	name := strings.TrimSpace(domain.FormatValue(m["name"]))
+	t, tool, name := strings.ToLower(strings.TrimSpace(domain.FormatValue(m["type"]))), strings.TrimSpace(domain.FormatValue(m["tool"])), strings.TrimSpace(domain.FormatValue(m["name"]))
 	_, hasArgs := m["arguments"]
 	_, hasInput := m["input"]
-	isToolJSON := tool != "" ||
-		t == "tool_use" || t == "tool_call" || t == "tool_result" ||
-		(name != "" && (hasArgs || hasInput))
-	if !isToolJSON {
+	if tool == "" && t != "tool_use" && t != "tool_call" && t != "tool_result" && !(name != "" && (hasArgs || hasInput)) {
 		return nfToolEntry{}, false
 	}
-	label := cmp.Or(tool, name, t, "tool_call")
-	out := strings.TrimSpace(domain.FormatValue(m["command"]))
-	if out == "" {
-		out = strings.TrimSpace(domain.FormatValue(m["summary"]))
-	}
-	return nfToolEntry{label: label, output: singleLinePreview(out, 72)}, true
+	out := strings.TrimSpace(cmp.Or(domain.FormatValue(m["command"]), domain.FormatValue(m["summary"])))
+	return nfToolEntry{label: cmp.Or(tool, name, t, "tool_call"), output: singleLinePreview(out, 72)}, true
 }
 
 func extractTurnTools(tr domain.Record, inline []nfToolEntry) ([]nfToolEntry, []string) {
 	var entries []nfToolEntry
-	parseList := func(raw any) {
-		switch v := raw.(type) {
+	for _, key := range []string{"commandResults", "toolCalls", "tools"} {
+		switch v := tr.Props[key].(type) {
 		case []any:
 			for _, item := range v {
 				if e, ok := toolEntryFromAny(item); ok {
@@ -367,16 +344,10 @@ func extractTurnTools(tr domain.Record, inline []nfToolEntry) ([]nfToolEntry, []
 			}
 		}
 	}
-	if tr.Props != nil {
-		parseList(tr.Props["commandResults"])
-		parseList(tr.Props["toolCalls"])
-		parseList(tr.Props["tools"])
-	}
-	if len(entries) == 0 && len(inline) > 0 {
+	if len(entries) == 0 {
 		entries = append(entries, inline...)
 	}
-	files := domain.RecordStringSlice(tr.Props["touchedFiles"])
-	return entries, files
+	return entries, domain.RecordStringSlice(tr.Props["touchedFiles"])
 }
 
 func toolEntryFromAny(item any) (nfToolEntry, bool) {
@@ -384,29 +355,20 @@ func toolEntryFromAny(item any) (nfToolEntry, bool) {
 	case map[string]any:
 		return toolEntryFromMap(m)
 	case string:
-		if trim := strings.TrimSpace(m); trim != "" {
-			return nfToolEntry{label: trim}, true
+		trim := strings.TrimSpace(m)
+		return nfToolEntry{label: trim}, trim != ""
+	default:
+		var mm map[string]any
+		if raw, err := json.Marshal(item); err == nil && json.Unmarshal(raw, &mm) == nil {
+			return toolEntryFromMap(mm)
 		}
 		return nfToolEntry{}, false
-	default:
-		raw, err := json.Marshal(item)
-		if err != nil {
-			return nfToolEntry{}, false
-		}
-		var mm map[string]any
-		if err := json.Unmarshal(raw, &mm); err != nil {
-			return nfToolEntry{}, false
-		}
-		return toolEntryFromMap(mm)
 	}
 }
 
 func toolEntryFromMap(m map[string]any) (nfToolEntry, bool) {
-	title := strings.TrimSpace(domain.FormatValue(m["title"]))
-	cmd := strings.TrimSpace(domain.FormatValue(m["command"]))
-	name := strings.TrimSpace(domain.FormatValue(m["name"]))
-	tool := strings.TrimSpace(domain.FormatValue(m["tool"]))
-	label := cmp.Or(cmd, title, name, tool)
+	title, cmd := strings.TrimSpace(domain.FormatValue(m["title"])), strings.TrimSpace(domain.FormatValue(m["command"]))
+	label := cmp.Or(cmd, title, strings.TrimSpace(domain.FormatValue(m["name"])), strings.TrimSpace(domain.FormatValue(m["tool"])))
 	if title != "" && cmd != "" && title != cmd {
 		label = title + ": " + cmd
 	}
@@ -414,23 +376,13 @@ func toolEntryFromMap(m map[string]any) (nfToolEntry, bool) {
 		return nfToolEntry{}, false
 	}
 	status := ""
-	if rawCode, ok := m["exitCode"]; ok && rawCode != nil {
-		switch c := rawCode.(type) {
-		case float64:
-			if int(c) == 0 {
-				status = "ok"
-			} else {
-				status = "fail"
-			}
-		case int:
-			if c == 0 {
-				status = "ok"
-			} else {
-				status = "fail"
-			}
-		}
+	switch c := m["exitCode"].(type) {
+	case float64:
+		status = map[bool]string{true: "ok", false: "fail"}[int(c) == 0]
+	case int:
+		status = map[bool]string{true: "ok", false: "fail"}[c == 0]
 	}
-	if st := strings.ToLower(strings.TrimSpace(domain.FormatValue(m["status"]))); status == "" && st != "" {
+	if st := strings.ToLower(strings.TrimSpace(domain.FormatValue(m["status"]))); status == "" {
 		switch st {
 		case "ok", "passed", "done", "success":
 			status = "ok"
@@ -443,10 +395,7 @@ func toolEntryFromMap(m map[string]any) (nfToolEntry, bool) {
 }
 
 func singleLinePreview(s string, maxChars int) string {
-	s = strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", " "), "\n", " "))
-	for strings.Contains(s, "  ") {
-		s = strings.ReplaceAll(s, "  ", " ")
-	}
+	s = strings.Join(strings.Fields(strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", " "), "\n", " ")), " ")
 	if maxChars <= 0 || len([]rune(s)) <= maxChars {
 		return s
 	}
@@ -454,16 +403,10 @@ func singleLinePreview(s string, maxChars int) string {
 }
 
 func relativeAge(now, ts time.Time) string {
-	if ts.IsZero() {
+	if ts.IsZero() || now.IsZero() {
 		return ""
 	}
-	if now.IsZero() {
-		return ""
-	}
-	d := now.Sub(ts)
-	if d < 0 {
-		d = 0
-	}
+	d := max(0, now.Sub(ts))
 	switch {
 	case d < time.Minute:
 		return "just now"
@@ -516,19 +459,14 @@ func buildNoiseFreeLines(pane page.Pane, width int, pal render.Palette, s page.S
 		}
 		lines = append(lines, nfLine{bg: pal.Bg})
 	}
+	addHead := func(bg vt.Color, gut string, fg vt.Color, gAttr vt.Attr, label string, pAttr vt.Attr) {
+		lines = append(lines, nfLine{bg: bg, gutter: gut, gutterFG: fg, gutterAttr: gAttr, prefix: label, prefixFG: fg, prefixAttr: pAttr})
+	}
 	appendArtifactsBlock := func(items []domain.Record) {
 		if !opts.artifacts || len(items) == 0 {
 			return
 		}
-		lines = append(lines, nfLine{
-			bg:         artBG,
-			gutter:     "│ ",
-			gutterFG:   pal.Violet,
-			gutterAttr: vt.AttrBold,
-			prefix:     fmt.Sprintf("ARTIFACTS (%d)", len(items)),
-			prefixFG:   pal.Violet,
-			prefixAttr: vt.AttrBold,
-		})
+		addHead(artBG, "│ ", pal.Violet, vt.AttrBold, fmt.Sprintf("ARTIFACTS (%d)", len(items)), vt.AttrBold)
 		for _, rec := range items {
 			icon, colName := "◆", "violet"
 			if s != nil {
@@ -538,26 +476,14 @@ func buildNoiseFreeLines(pane page.Pane, width int, pal render.Palette, s page.S
 			if col == pal.Focus || col == pal.FocusBg {
 				col = pal.Violet
 			}
-			label := strings.TrimSpace(rec.Title())
-			if label == "" {
-				label = rec.Kind
-			}
-			kindBadge := "[" + rec.Kind + "] "
-			wrapped, _, _ := render.WrapCells(kindBadge+label, 0, max(8, contentW-3))
+			label := cmp.Or(strings.TrimSpace(rec.Title()), rec.Kind)
+			wrapped, _, _ := render.WrapCells("["+rec.Kind+"] "+label, 0, max(8, contentW-3))
 			for i, wl := range wrapped {
 				pref, prefFG := "  ", pal.Muted
 				if i == 0 {
 					pref, prefFG = icon+" ", col
 				}
-				lines = append(lines, nfLine{
-					bg:       artBG,
-					gutter:   "│ ",
-					gutterFG: pal.Violet,
-					prefix:   pref,
-					prefixFG: prefFG,
-					text:     wl,
-					textFG:   pal.Text,
-				})
+				lines = append(lines, nfLine{bg: artBG, gutter: "│ ", gutterFG: pal.Violet, prefix: pref, prefixFG: prefFG, text: wl, textFG: pal.Text})
 			}
 		}
 		appendBlank()
@@ -572,7 +498,6 @@ func buildNoiseFreeLines(pane page.Pane, width int, pal render.Palette, s page.S
 		appendArtifactsBlock(unattachedArts)
 		return lines
 	}
-
 	if !opts.prompts && !opts.responses && !opts.artifacts && !opts.tools && !opts.thinking {
 		lines = append(lines, nfLine{bg: pal.Bg})
 		for _, wl := range render.Wrap("All Noise-Free content blocks are hidden — press g , to enable prompts, responses, artifacts, tools, or thinking.", contentW) {
@@ -582,14 +507,7 @@ func buildNoiseFreeLines(pane page.Pane, width int, pal render.Palette, s page.S
 	}
 
 	var now time.Time
-	hasAnyTS := false
-	for _, tr := range turns {
-		if !tr.CreatedAt.IsZero() {
-			hasAnyTS = true
-			break
-		}
-	}
-	if hasAnyTS && s != nil {
+	if s != nil && slices.ContainsFunc(turns, func(tr domain.Record) bool { return !tr.CreatedAt.IsZero() }) {
 		now = s.Now()
 	}
 
@@ -597,27 +515,13 @@ func buildNoiseFreeLines(pane page.Pane, width int, pal render.Palette, s page.S
 		if idx > 0 {
 			appendBlank()
 		}
-		meta := relativeAge(now, tr.CreatedAt)
-		lines = append(lines, nfLine{
-			bg:        pal.Bg,
-			rule:      true,
-			ruleTitle: fmt.Sprintf("Turn %d", idx+1),
-			ruleMeta:  meta,
-		})
+		lines = append(lines, nfLine{bg: pal.Bg, rule: true, ruleTitle: fmt.Sprintf("Turn %d", idx+1), ruleMeta: relativeAge(now, tr.CreatedAt)})
 		appendBlank()
 
 		// 1. User Prompt block (pal.Cyan accent)
 		if opts.prompts {
 			if prompt := strings.TrimSpace(tr.StringProp("prompt")); prompt != "" {
-				lines = append(lines, nfLine{
-					bg:         promptBG,
-					gutter:     "┃ ",
-					gutterFG:   pal.Cyan,
-					gutterAttr: vt.AttrBold,
-					prefix:     "YOU",
-					prefixFG:   pal.Cyan,
-					prefixAttr: vt.AttrBold,
-				})
+				addHead(promptBG, "┃ ", pal.Cyan, vt.AttrBold, "YOU", vt.AttrBold)
 				for _, para := range strings.Split(strings.ReplaceAll(prompt, "\r\n", "\n"), "\n") {
 					if strings.TrimSpace(para) == "" {
 						lines = append(lines, nfLine{bg: promptBG, gutter: "┃ ", gutterFG: pal.Cyan, gutterAttr: vt.AttrBold})
@@ -625,15 +529,7 @@ func buildNoiseFreeLines(pane page.Pane, width int, pal render.Palette, s page.S
 					}
 					wrapped, _, _ := render.WrapCells(para, 0, contentW)
 					for _, wl := range wrapped {
-						lines = append(lines, nfLine{
-							bg:         promptBG,
-							gutter:     "┃ ",
-							gutterFG:   pal.Cyan,
-							gutterAttr: vt.AttrBold,
-							text:       wl,
-							textFG:     pal.Text,
-							textAttr:   vt.AttrBold,
-						})
+						lines = append(lines, nfLine{bg: promptBG, gutter: "┃ ", gutterFG: pal.Cyan, gutterAttr: vt.AttrBold, text: wl, textFG: pal.Text, textAttr: vt.AttrBold})
 					}
 				}
 				appendBlank()
@@ -645,14 +541,7 @@ func buildNoiseFreeLines(pane page.Pane, width int, pal render.Palette, s page.S
 
 		// 2. Thinking block (muted italic, hidden by default)
 		if opts.thinking && thinking != "" {
-			lines = append(lines, nfLine{
-				bg:         thinkBG,
-				gutter:     "┆ ",
-				gutterFG:   pal.Muted,
-				prefix:     "THINKING",
-				prefixFG:   pal.Muted,
-				prefixAttr: vt.AttrBold | vt.AttrItalic,
-			})
+			addHead(thinkBG, "┆ ", pal.Muted, 0, "THINKING", vt.AttrBold|vt.AttrItalic)
 			for _, para := range strings.Split(strings.ReplaceAll(thinking, "\r\n", "\n"), "\n") {
 				if strings.TrimSpace(para) == "" {
 					lines = append(lines, nfLine{bg: thinkBG, gutter: "┆ ", gutterFG: pal.Muted})
@@ -660,14 +549,7 @@ func buildNoiseFreeLines(pane page.Pane, width int, pal render.Palette, s page.S
 				}
 				wrapped, _, _ := render.WrapCells(para, 0, contentW)
 				for _, wl := range wrapped {
-					lines = append(lines, nfLine{
-						bg:       thinkBG,
-						gutter:   "┆ ",
-						gutterFG: pal.Muted,
-						text:     wl,
-						textFG:   pal.TextDim,
-						textAttr: vt.AttrItalic,
-					})
+					lines = append(lines, nfLine{bg: thinkBG, gutter: "┆ ", gutterFG: pal.Muted, text: wl, textFG: pal.TextDim, textAttr: vt.AttrItalic})
 				}
 			}
 			appendBlank()
@@ -675,21 +557,12 @@ func buildNoiseFreeLines(pane page.Pane, width int, pal render.Palette, s page.S
 
 		// 3. Tools & Commands block (pal.Amber accent, hidden by default)
 		if opts.tools && (len(tools) > 0 || len(touchedFiles) > 0) {
-			lines = append(lines, nfLine{
-				bg:         toolBG,
-				gutter:     "│ ",
-				gutterFG:   pal.Amber,
-				gutterAttr: vt.AttrBold,
-				prefix:     "TOOLS",
-				prefixFG:   pal.Amber,
-				prefixAttr: vt.AttrBold,
-			})
+			addHead(toolBG, "│ ", pal.Amber, vt.AttrBold, "TOOLS", vt.AttrBold)
 			for _, tl := range tools {
 				mark, markFG := "⚙ ", pal.Amber
-				switch tl.status {
-				case "ok":
+				if tl.status == "ok" {
 					mark, markFG = "✓ ", pal.Emerald
-				case "fail":
+				} else if tl.status == "fail" {
 					mark, markFG = "✗ ", pal.Rose
 				}
 				wrapped, _, _ := render.WrapCells(tl.label, 0, max(8, contentW-3))
@@ -698,45 +571,18 @@ func buildNoiseFreeLines(pane page.Pane, width int, pal render.Palette, s page.S
 					if i == 0 {
 						pref, prefFG = mark, markFG
 					}
-					lines = append(lines, nfLine{
-						bg:       toolBG,
-						gutter:   "│ ",
-						gutterFG: pal.Amber,
-						prefix:   pref,
-						prefixFG: prefFG,
-						text:     wl,
-						textFG:   pal.TextDim,
-					})
+					lines = append(lines, nfLine{bg: toolBG, gutter: "│ ", gutterFG: pal.Amber, prefix: pref, prefixFG: prefFG, text: wl, textFG: pal.TextDim})
 				}
 				if tl.output != "" {
 					for _, wl := range render.Wrap(tl.output, max(8, contentW-4)) {
-						lines = append(lines, nfLine{
-							bg:       toolBG,
-							gutter:   "│ ",
-							gutterFG: pal.Amber,
-							prefix:   "  ",
-							text:     wl,
-							textFG:   pal.Muted,
-						})
+						lines = append(lines, nfLine{bg: toolBG, gutter: "│ ", gutterFG: pal.Amber, prefix: "  ", text: wl, textFG: pal.Muted})
 					}
 				}
 			}
 			if len(touchedFiles) > 0 {
-				fileLine := strings.Join(touchedFiles, ", ")
-				for i, wl := range render.Wrap(fileLine, max(8, contentW-8)) {
-					pref := "       "
-					if i == 0 {
-						pref = "files: "
-					}
-					lines = append(lines, nfLine{
-						bg:       toolBG,
-						gutter:   "│ ",
-						gutterFG: pal.Amber,
-						prefix:   pref,
-						prefixFG: pal.Muted,
-						text:     wl,
-						textFG:   pal.TextDim,
-					})
+				for i, wl := range render.Wrap(strings.Join(touchedFiles, ", "), max(8, contentW-8)) {
+					pref := map[bool]string{true: "files: ", false: "       "}[i == 0]
+					lines = append(lines, nfLine{bg: toolBG, gutter: "│ ", gutterFG: pal.Amber, prefix: pref, prefixFG: pal.Muted, text: wl, textFG: pal.TextDim})
 				}
 			}
 			appendBlank()
@@ -746,63 +592,29 @@ func buildNoiseFreeLines(pane page.Pane, width int, pal render.Palette, s page.S
 		if opts.responses {
 			resp := cleanResp
 			if resp == "" && len(inlineTools) == 0 {
-				// No answer of its own: what the turn's view says (turn.answer).
 				resp = strings.Join(view.Said(view.Shaped(s, tr, "answer", "turn.answer", view.Tail("agents", nil)).Lines(1<<12)), "\n")
 			}
-			harness := strings.TrimSpace(cmp.Or(tr.StringProp("harness"), pane.Record.StringProp("harness")))
 			agentLabel := "AGENT"
-			if harness != "" {
+			if harness := strings.TrimSpace(cmp.Or(tr.StringProp("harness"), pane.Record.StringProp("harness"))); harness != "" {
 				agentLabel = "AGENT · " + harness
 			}
 			status := strings.TrimSpace(tr.StringProp("status"))
 			if resp != "" {
-				lines = append(lines, nfLine{
-					bg:         respBG,
-					gutter:     "│ ",
-					gutterFG:   pal.Emerald,
-					gutterAttr: vt.AttrBold,
-					prefix:     agentLabel,
-					prefixFG:   pal.Emerald,
-					prefixAttr: vt.AttrBold,
-				})
+				addHead(respBG, "│ ", pal.Emerald, vt.AttrBold, agentLabel, vt.AttrBold)
 				for _, ml := range view.Written(view.StyleOf(s), refpill.For(s), resp, contentW, pal, pal.Text) {
 					if ml.FG == pal.Focus || ml.FG == pal.FocusBg {
 						ml.FG = pal.Text
 					}
-					fg := ml.FG
 					var attr vt.Attr
 					if ml.Bold {
 						attr = vt.AttrBold
 					}
-					lines = append(lines, nfLine{
-						bg:       respBG,
-						gutter:   "│ ",
-						gutterFG: pal.Emerald,
-						text:     ml.Text,
-						md:       &ml,
-						textFG:   fg,
-						textAttr: attr,
-					})
+					lines = append(lines, nfLine{bg: respBG, gutter: "│ ", gutterFG: pal.Emerald, text: ml.Text, md: &ml, textFG: ml.FG, textAttr: attr})
 				}
 				appendBlank()
 			} else if idx == len(turns)-1 && (status == "running" || status == "working" || status == "queued") {
-				lines = append(lines, nfLine{
-					bg:         respBG,
-					gutter:     "│ ",
-					gutterFG:   pal.Emerald,
-					gutterAttr: vt.AttrBold,
-					prefix:     agentLabel,
-					prefixFG:   pal.Emerald,
-					prefixAttr: vt.AttrBold,
-				})
-				lines = append(lines, nfLine{
-					bg:       respBG,
-					gutter:   "│ ",
-					gutterFG: pal.Emerald,
-					text:     "Working…",
-					textFG:   pal.Amber,
-					textAttr: vt.AttrItalic,
-				})
+				addHead(respBG, "│ ", pal.Emerald, vt.AttrBold, agentLabel, vt.AttrBold)
+				lines = append(lines, nfLine{bg: respBG, gutter: "│ ", gutterFG: pal.Emerald, text: "Working…", textFG: pal.Amber, textAttr: vt.AttrItalic})
 				appendBlank()
 			}
 		}

@@ -15,6 +15,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/declarative"
+	"bright/internal/page/panestage"
 	"bright/internal/page/talk"
 	"bright/internal/render"
 	"bright/internal/tui/presenter"
@@ -25,69 +26,43 @@ import (
 var viewRaw []byte
 
 const (
-	sidePanes   = "panes"
-	sideContent = "content"
-
-	stopWork   = "work"
-	stopBadges = "badges"
-	stopTopics = "topics"
-	stopTalk   = "talk"
-
-	scrollStep = 3
-	sortEvery  = 300 * time.Millisecond
+	sidePanes, sideContent                     = "panes", "content"
+	stopWork, stopBadges, stopTopics, stopTalk = "work", "badges", "topics", "talk"
+	scrollStep, sortEvery                      = 3, 300 * time.Millisecond
 )
 
 // Page keeps the sorted records, and where the owner reads.
 type Page struct {
 	host, workHost, badgesHost, topicsHost, talkHost, drawerHost *declarative.Host
+	shell                                                        *panestage.Shell
 	data                                                         records
 	sorted                                                       shelf
 	det                                                          detail
 	stamp                                                        string
-	builtAt                                                      time.Time
-	wake                                                         time.Time
-	loaded                                                       bool
-	reloadSeq                                                    int
+	builtAt, wake, now                                           time.Time
+	loaded, nestedOn, mine                                       bool
+	reloadSeq, lastW, lastH, storyFrom                           int
 
-	paneID  string
-	rowKey  string
-	side    string
-	stop    string
-	badge   string
-	message string
-	read    talk.Reader
-	topic   string
-	story   talk.Stack
-	chip    string
-	row     string
-	more    string
-	uses    []talk.Use
-	loose   talk.Use
-	counted string
-	fix     talk.Fix
-	mine    bool
+	paneID, rowKey, side, stop, badge, message, topic, chip, row, more, counted, prevSide string
+	read                                                                                  talk.Reader
+	story                                                                                 talk.Stack
+	uses                                                                                  []talk.Use
+	loose                                                                                 talk.Use
+	fix                                                                                   talk.Fix
 
-	drawerOpen    bool
-	drawerZoom    bool
-	drawerAllowed bool
-	prevSide      string
+	drawerOpen, drawerZoom, drawerAllowed bool
+	pal                                   render.Palette
+	ruler                                 *render.Screen
+	storyLines                            []talk.Placed
+	talkLines                             []talk.Line
 
-	lastW, lastH int
-	pal          render.Palette
-	ruler        *render.Screen
-	now          time.Time
-	storyLines   []talk.Placed
-	storyFrom    int // the row of the first of them
-	talkLines    []talk.Line
-
-	sight            sight
-	sights           int
-	placed           func() layout
-	placedAt, listAt int // the sight that placed and list are of
-	list             []talk.Exchange
-	laid             talk.Laid
-	dotRooms         map[dotPlace]int
-	linked, dotsOf   string // what dots are made of: as it is now, and for dotRooms
+	sight                    sight
+	sights, placedAt, listAt int
+	placed                   func() layout
+	list                     []talk.Exchange
+	laid                     talk.Laid
+	dotRooms                 map[dotPlace]int
+	linked, dotsOf           string // what dots are made of: as it is now, and for dotRooms
 }
 
 // Spec registers the page. Its keys go first so that esc can leave the right side.
@@ -95,23 +70,22 @@ func Spec() page.Spec {
 	key := func(name, when string, in page.Intent) page.Key {
 		return page.Key{Name: name, Mode: "normal", When: when, EndsCount: true, Intent: in}
 	}
-	inside := "side==content && !counting"
-	inTerm := "side==terminal && !counting"
+	inside, inTerm, inTabBar := "side==content && !counting", "side==terminal && !counting", "side==tabbar && !counting"
 	keys := []page.Key{
 		key("enter", "", page.Command{Name: "open"}),
 		key("esc", "side==terminal", page.Command{Name: "panes"}),
-		key("esc", "side==content && chosen==topic", page.Command{Name: "topic"}),
+		key("esc", "side==tabbar", page.Command{Name: "panes"}),
+		key("esc", "side==panes && nested==true", page.Command{Name: "focus_nav"}),
+		key("esc", "side==content && stageTab!=artifacts && chosen==topic", page.Command{Name: "topic"}),
 		key("esc", "side==content", page.Command{Name: "panes"}),
+		key("tab", "nested==true && !counting", page.Command{Name: "stage_tab", N: 1}),
+		key("backtab", "nested==true && !counting", page.Command{Name: "stage_tab", N: -1}),
 		key("v", "!counting", page.Command{Name: "toggle_drawer"}),
 		key("z", "drawer==open && !counting", page.Command{Name: "drawer_zoom"}),
 		key("i", "side==terminal", page.Command{Name: "drawer_attach"}),
 		key("[", "side==terminal", page.Command{Name: "drawer_copy"}),
 		key("o", "", page.Command{Name: "topics"}),
 		key("c", "", page.Command{Name: "fix"}),
-		key("l", "side==panes", page.Command{Name: "inside"}),
-		key("right", "side==panes", page.Command{Name: "inside"}),
-		key("h", inTerm, page.Command{Name: "panes"}),
-		key("left", inTerm, page.Command{Name: "panes"}),
 		key("a", "", page.Command{Name: "pane"}),
 		key("t k", "", page.Command{Name: "task"}),
 		key("L", "", page.Command{Name: "lane"}),
@@ -120,15 +94,24 @@ func Spec() page.Spec {
 	}
 	keys = append(keys, key("space", "side==content && opens==yes", page.Command{Name: "open"}))
 	for name, step := range map[string]int{"j": 1, "down": 1, "k": -1, "up": -1} {
-		keys = append(keys, page.Key{Name: name, Mode: "normal", When: inside, Intent: page.Command{Name: "move", N: step}})
-		keys = append(keys, page.Key{Name: name, Mode: "normal", When: inTerm, Intent: page.Command{Name: "drawer_scroll", N: step}})
+		keys = append(keys, page.Key{Name: name, Mode: "normal", When: inside, Intent: page.Command{Name: "move", N: step}},
+			page.Key{Name: name, Mode: "normal", When: inTerm, Intent: page.Command{Name: "drawer_scroll", N: step}})
+		if step > 0 {
+			keys = append(keys, key(name, inTabBar, page.Command{Name: "enter_stage"}))
+		}
 	}
 	for name, step := range map[string]int{"l": 1, "right": 1, "h": -1, "left": -1} {
-		keys = append(keys, page.Key{Name: name, Mode: "normal", When: inside, Intent: page.Column{Step: step}})
+		keys = append(keys, page.Key{Name: name, Mode: "normal", When: inside, Intent: page.Column{Step: step}},
+			page.Key{Name: name, Mode: "normal", When: inTabBar, Intent: page.Command{Name: "tabbar_col", N: step}})
+		if step < 0 {
+			keys = append(keys, key(name, "side==panes && nested==true && !counting", page.Command{Name: "focus_nav"}), key(name, inTerm, page.Command{Name: "panes"}))
+		} else {
+			keys = append(keys, key(name, "side==panes", page.Command{Name: "inside"}))
+		}
 	}
 	for name, step := range map[string]int{"ctrl+d": 1, "pgdn": 1, "ctrl+u": -1, "pgup": -1} {
-		keys = append(keys, page.Key{Name: name, Mode: "normal", When: "side==content && stop==talk", Intent: page.Command{Name: "scroll", N: step}})
-		keys = append(keys, page.Key{Name: name, Mode: "normal", When: "side==terminal", Intent: page.Command{Name: "drawer_scroll", N: step}})
+		keys = append(keys, page.Key{Name: name, Mode: "normal", When: "side==content && stop==talk", Intent: page.Command{Name: "scroll", N: step}},
+			page.Key{Name: name, Mode: "normal", When: "side==terminal", Intent: page.Command{Name: "drawer_scroll", N: step}})
 	}
 	return page.Spec{New: func() page.Page { return newPage() }, Keys: keys, KeysFirst: true}
 }
@@ -139,7 +122,7 @@ func newPage() *Page {
 		panic("bypane view.json: " + err.Error())
 	}
 	noop := func(page.Intent, page.Snapshot) ([]page.Effect, bool) { return nil, true }
-	p := &Page{side: sidePanes, stop: stopTalk, drawerAllowed: true, pal: render.DefaultPalette(), ruler: render.NewScreen(1, 1), sorted: shelf{}, dotRooms: map[dotPlace]int{}}
+	p := &Page{shell: panestage.New(tabOverview, tabLive, tabArtifacts), side: sidePanes, stop: stopTalk, drawerAllowed: true, pal: render.DefaultPalette(), ruler: render.NewScreen(1, 1), sorted: shelf{}, dotRooms: map[dotPlace]int{}}
 	p.host = declarative.New(declarative.Spec{
 		View: parts["page"], Arrange: presenter.NewList, HeadingLines: 1, Gap: 1, Sticky: true,
 		MinW: 30, MinH: 10, Chrome: 5, Margin: true,
@@ -157,9 +140,7 @@ func newPage() *Page {
 			Stamp: func(page.Snapshot) string { return strconv.Itoa(p.seen()) },
 		})
 	}
-	p.workHost = part("work", p.readWork, map[string]declarative.Painter{
-		"workDots": func(at declarative.Place) { p.drawDots(at, p.workHost.Record(at.Line)) },
-	})
+	p.workHost = part("work", p.readWork, map[string]declarative.Painter{"workDots": func(at declarative.Place) { p.drawDots(at, p.workHost.Record(at.Line)) }})
 	p.badgesHost = part("badges", p.readBadges, nil)
 	p.topicsHost = part("topics", p.readTopics, map[string]declarative.Painter{"storyLine": p.drawStoryLine})
 	p.talkHost = part("talk", p.readTalk, map[string]declarative.Painter{"talkScroll": p.drawTalkScroll, "talkBody": p.drawTalkBody})
@@ -188,7 +169,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f := p.host.Facts(s)
 	f.Badge = page.Badge{Text: "◫ By pane", Color: "cyan"}
 	f.ModeFor = "*"
-	f.Extra = map[string]string{"side": p.side, "stop": p.stop, "topic": p.topic}
+	f.Extra = map[string]string{"side": p.side, "stop": p.stop, "topic": p.topic, "stageTab": p.activeStageTab()}
 	if page.NewActivePanes(s).Only() {
 		f.Badge.Text += " · only active (F a)"
 	}
@@ -207,11 +188,16 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	if p.det.known() {
 		f.Focused, f.HasFocused = p.det.pane().rec, true
 	}
+	if p.nestedOn {
+		f = p.nestedFacts(s, f)
+		if p.side == sidePanes || p.side == sideTabBar || p.side == sideTerminal || p.activeStageTab() == tabArtifacts {
+			return f
+		}
+	}
 	if p.side == sideTerminal {
 		f.Cursor = page.Cursor{}
-		return f
 	}
-	if p.side == sidePanes {
+	if p.side == sideTerminal || p.side == sidePanes {
 		return f
 	}
 	f.Cursor = page.Cursor{}
@@ -239,6 +225,10 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 			clear(p.dotRooms)
 		}
 	}
+	if p.nestedOn {
+		p.drawNested(c, s)
+		return
+	}
 	p.host.Draw(c, s)
 }
 
@@ -255,6 +245,9 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 }
 
 func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
+	if out, done := p.nestedDo(in, s); done {
+		return out, true
+	}
 	switch in := in.(type) {
 	case page.Settle:
 		p.lastW, p.lastH = in.W, in.H
@@ -303,11 +296,7 @@ func (p *Page) window(in page.Window) {
 		if in.Step > 0 && p.drawerVisible() && p.side != sideTerminal {
 			p.prevSide, p.side = p.side, sideTerminal
 		} else if in.Step < 0 && p.side == sideTerminal {
-			if p.drawerZoom {
-				p.side = sidePanes
-			} else {
-				p.side = sideContent
-			}
+			p.side = map[bool]string{true: sidePanes, false: sideContent}[p.drawerZoom]
 		}
 		return
 	}
@@ -322,16 +311,13 @@ func (p *Page) window(in page.Window) {
 
 func (p *Page) Keep(s page.Snapshot) any {
 	own := []value.Field{
-		declarative.Text("pane", p.paneID), declarative.Text("rowKey", p.rowKey), declarative.Text("side", p.side),
-		declarative.Text("badge", p.badge), declarative.Text("topic", p.topic),
-		declarative.Text("chip", p.chip), declarative.Text("focus", p.row),
-		declarative.Text("more", p.more), declarative.Flag("mine", p.mine),
-		declarative.Flag("drawer", p.drawerOpen), declarative.Flag("drawerZoom", p.drawerZoom),
-		declarative.Text("before", p.prevSide),
-		keptField("read", p.read.Keep()), keptField("story", p.story.Keep()),
+		text("pane", p.paneID), text("rowKey", p.rowKey), text("navKey", p.shell.NavKey()), text("stageTab", p.activeStageTab()),
+		text("side", p.side), text("badge", p.badge), text("topic", p.topic), text("chip", p.chip), text("focus", p.row),
+		text("more", p.more), flag("mine", p.mine), flag("drawer", p.drawerOpen), flag("drawerZoom", p.drawerZoom),
+		text("before", p.prevSide), keptField("read", p.read.Keep()), keptField("story", p.story.Keep()),
 	}
 	if p.side == sideContent {
-		own = append(own, declarative.Text("stop", p.stop))
+		own = append(own, text("stop", p.stop))
 	}
 	return p.host.Keep(s, own...)
 }
@@ -346,31 +332,41 @@ func keptField(name string, v any) value.Field {
 
 func (p *Page) Resume(raw json.RawMessage, s page.Snapshot) {
 	var k struct {
-		Pane, RowKey, Side, Stop, Badge, Topic, Chip, Focus, More, Before string
-		Read, Story                                                       talk.Kept
-		Mine, Drawer, DrawerZoom                                          bool
+		Pane, RowKey, NavKey, StageTab, Side, Stop, Badge, Topic, Chip, Focus, More, Before string
+		Read, Story                                                                         talk.Kept
+		Mine, Drawer, DrawerZoom                                                            bool
 	}
 	if !page.ReadKept(raw, &k) {
 		return
 	}
 	p.mine, p.paneID, p.rowKey = k.Mine, k.Pane, k.RowKey
+	p.shell.SetNavKey(k.NavKey)
+	p.shell.SetPaneID(k.Pane)
+	p.shell.SetTab(k.StageTab)
 	p.refresh(s)
 	p.host.Resume(raw, s)
 	p.focusSaved(k.RowKey, k.Pane)
 	if i, ok := p.host.Current(); ok {
 		p.choose(i, s)
 	}
+	if p.nestedOn {
+		if nav := p.navList(s); nav.RowOfKey(k.NavKey) >= 0 {
+			p.selectNavIndex(nav.RowOfKey(k.NavKey), nav, s)
+		}
+	}
 	if p.paneID != k.Pane || !p.det.known() {
 		return // the pane is gone: its neighbour is chosen
 	}
-	if k.Side == sideContent {
-		p.side, p.stop = sideContent, k.Stop
+	if k.Side == sideContent || k.Side == sideTabBar && p.nestedOn {
+		p.side, p.stop = k.Side, k.Stop
 	}
 	if k.Drawer && p.drawerAllowed {
 		p.drawerOpen, p.drawerZoom, p.prevSide = true, k.DrawerZoom, k.Before
 		if k.Side == sideTerminal {
 			p.side = sideTerminal
 		}
+	} else if p.nestedOn && p.activeStageTab() == tabLive && k.Side == sideTerminal {
+		p.side = sideTerminal
 	}
 	p.badge, p.topic, p.chip, p.row, p.more = k.Badge, k.Topic, k.Chip, k.Focus, k.More
 	p.read.Return(k.Read)
@@ -382,15 +378,12 @@ func (p *Page) focusSaved(key, paneID string) {
 	rows := p.data.panes()
 	if key != "" && p.data.rowOfKey(key) >= 0 {
 		p.host.Focus(key)
-		return
-	}
-	if paneID == "" {
-		return
-	}
-	if i := p.data.panesRowOf(paneID); i >= 0 {
-		p.host.Focus(rowKey(rows[i]))
-	} else if i := p.data.rowOf(paneID); i >= 0 {
-		p.host.Focus(rowKey(rows[i]))
+	} else if paneID != "" {
+		if i := p.data.panesRowOf(paneID); i >= 0 {
+			p.host.Focus(rowKey(rows[i]))
+		} else if i := p.data.rowOf(paneID); i >= 0 {
+			p.host.Focus(rowKey(rows[i]))
+		}
 	}
 }
 
@@ -398,6 +391,7 @@ func (p *Page) refresh(s page.Snapshot) {
 	if s == nil {
 		return
 	}
+	p.nestedOn = s.Flag(domain.NestedPaneNavSetting, true)
 	p.drawerAllowed = s.Flag(domain.ByPaneTerminalDrawerSetting, true)
 	if !p.drawerAllowed && p.drawerOpen {
 		p.closeDrawer()
@@ -407,7 +401,7 @@ func (p *Page) refresh(s page.Snapshot) {
 		live.WriteString(rec.ID + rec.StringProp("runStatus") + " ")
 		names.WriteString(rec.StringProp("taskId") + rec.StringProp("title") + " ")
 	}
-	stamp := fmt.Sprintf("%d %d %t %q %s %s", s.Epoch(), s.Version(), s.Flag(StablePanesSetting, true), s.Search(), s.FilterMode("*").ID, live.String())
+	stamp := fmt.Sprintf("%d %d %t %t %q %s|%s", s.Epoch(), s.Version(), s.Flag(StablePanesSetting, true), p.nestedOn, s.Search(), s.FilterMode("*").ID, live.String())
 	p.linked = stamp + names.String()
 	now := s.Now()
 	if page.NewActivePanes(s).Only() {
@@ -435,6 +429,9 @@ func (p *Page) refresh(s page.Snapshot) {
 		}
 		p.det = p.data.detail(s, row)
 	}
+	if p.nestedOn {
+		p.syncNestedAfterRefresh(s)
+	}
 }
 
 func (p *Page) choose(i int, s page.Snapshot) {
@@ -445,6 +442,7 @@ func (p *Page) choose(i int, s page.Snapshot) {
 	idx := max(0, min(i, len(rows)-1))
 	row := rows[idx]
 	p.rowKey = rowKey(row)
+	p.shell.SetNavKey(p.rowKey)
 	p.host.Focus(p.rowKey)
 	if row.rec.ID == p.paneID && p.det.known() {
 		return
@@ -455,6 +453,8 @@ func (p *Page) choose(i int, s page.Snapshot) {
 
 func (p *Page) moveTo(paneID string) {
 	p.paneID, p.badge, p.topic, p.chip, p.row, p.more = paneID, "", "", "", "", ""
+	p.shell.SetPaneID(paneID)
+	p.shell.SetArtIdx(0)
 	p.read.Stay("")
 }
 
@@ -539,21 +539,14 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 	case "open":
 		return p.open(s)
 	case "toggle_drawer":
+		if p.nestedOn && p.activeStageTab() != tabOverview {
+			p.shell.SetTab(tabOverview)
+		}
 		return p.toggleDrawer()
 	case "drawer_zoom":
 		return p.toggleDrawerZoom()
 	case "drawer_attach":
 		return p.attachDrawer()
-	case "drawer_copy":
-		if p.det.known() && p.det.pane().open {
-			return []page.Effect{page.CopyMode{Pane: p.paneID}}
-		}
-		return nil
-	case "drawer_scroll":
-		if p.det.known() && p.det.pane().open {
-			return []page.Effect{page.ScrollPane{Pane: p.paneID, Delta: -in.N}}
-		}
-		return nil
 	case "inside":
 		if p.drawerVisible() && p.drawerZoom {
 			p.side = sideTerminal
@@ -592,6 +585,14 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		return nil
 	}
 	switch in.Name {
+	case "drawer_copy":
+		if p.det.pane().open {
+			return []page.Effect{page.CopyMode{Pane: p.paneID}}
+		}
+	case "drawer_scroll":
+		if p.det.pane().open {
+			return []page.Effect{page.ScrollPane{Pane: p.paneID, Delta: -in.N}}
+		}
 	case "pane":
 		if p.side == sideTerminal {
 			return p.attachDrawer()
@@ -622,12 +623,7 @@ func (p *Page) open(s page.Snapshot) []page.Effect {
 		return p.attachDrawer()
 	}
 	if p.side == sidePanes {
-		if p.drawerVisible() && p.drawerZoom {
-			p.side = sideTerminal
-		} else {
-			p.toSide(true)
-		}
-		return nil
+		return p.command(page.Command{Name: "inside"}, s)
 	}
 	switch p.stop {
 	case stopWork:

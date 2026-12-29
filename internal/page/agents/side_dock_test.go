@@ -62,6 +62,9 @@ func (w sideDockWorld) Flag(name string, fallback bool) bool {
 	if v, ok := w.flags[name]; ok {
 		return v
 	}
+	if name == domain.NestedPaneNavSetting {
+		return false
+	}
 	return fallback
 }
 func (w sideDockWorld) TaskTitle(id string) string    { return id }

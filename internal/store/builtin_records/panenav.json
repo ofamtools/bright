@@ -1,0 +1,25 @@
+{
+  "settings": {
+    "ui.agents_collapse_dispatched_panes": {
+      "category": "display",
+      "description": "Collapse non-pipeline child or subtask panes into their parent pane slot as STAGE x/y on Agents. Off (default): keep manually created and child panes visible as their own panes.",
+      "title": "Collapse Dispatched Panes Into Stages",
+      "value": false,
+      "valueType": "bool"
+    },
+    "ui.motion_cross_borders": {
+      "category": "display",
+      "description": "Allow plain directional motions (h/j/k/l and arrow keys) to cross borders at the edge of a pane or region into adjacent sidebars, docks, or the main page nav without needing ctrl+w.",
+      "title": "Motions Cross Borders",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.nested_pane_nav": {
+      "category": "display",
+      "description": "Nest the main page navigation rail into a Live Panes sidebar on Agents and By Pane, with a tabbed Focus stage on the right. In the nested nav, h goes back to main pages and l jumps focus to the stage. Off: restore the classic layout.",
+      "title": "Nested Pane Navigation",
+      "value": true,
+      "valueType": "bool"
+    }
+  }
+}

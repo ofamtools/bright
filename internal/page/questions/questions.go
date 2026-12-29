@@ -5,6 +5,7 @@ package questions
 import (
 	_ "embed"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -136,8 +137,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		for i := range choices(f.Focused) {
 			f.Extra["choice"+strconv.Itoa(i+1)] = "true"
 		}
-		if _, has := p.drafts[f.Focused.ID]; has {
+		if draft, has := p.drafts[f.Focused.ID]; has {
 			f.Extra["drafted"] = "true"
+			f.SetAcross(slices.Index(choices(f.Focused), draft))
 		}
 	}
 	if ok && !p.groupsFocus {

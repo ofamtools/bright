@@ -451,6 +451,8 @@ func (a *App) do(p page.Page, in page.Intent) {
 		case page.GoTo:
 			a.pushNavHistory()
 			a.ui.standOn(pageID(e.Page))
+		case page.FocusNav:
+			a.focusSideTabs()
 		case page.Close:
 			a.closeModal()
 		case page.Result:

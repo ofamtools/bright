@@ -36,6 +36,9 @@ func (w colorWorld) Flag(setting string, fallback bool) bool {
 	if setting == "ui.project_colors" {
 		return w.projectColors
 	}
+	if setting == domain.NestedPaneNavSetting {
+		return false
+	}
 	return fallback
 }
 func (w colorWorld) ProjectMark(rec domain.Record) page.ProjectMark {

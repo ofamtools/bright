@@ -8,13 +8,7 @@ import (
 	"bright/internal/page/talk"
 )
 
-const (
-	noTopic   = "+none" // the row of the exchanges without a topic
-	moreTasks = "+tasks"
-	moreLanes = "+lanes"
-
-	leastRead = 5 // lines that a long list leaves for reading
-)
+const noTopic, moreTasks, moreLanes, leastRead = "+none", "+tasks", "+lanes", 5
 
 // caps is how many rows each list shows at most.
 type caps struct{ tasks, lanes, topics, facts int }
@@ -82,11 +76,9 @@ func (p *Page) listed(ids []string, more string, most int, focus, must string) (
 func (p *Page) taskRows(most caps) ([]string, int) {
 	return p.listed(workIDs(p.det.onTasks()), moreTasks, most.tasks, p.row, "")
 }
-
 func (p *Page) laneRows(most caps) ([]string, int) {
 	return p.listed(workIDs(p.det.inLanes()), moreLanes, most.lanes, p.row, "")
 }
-
 func (p *Page) topicRows(most caps) ([]string, int) {
 	return p.listed(p.topicIDs(), chipMore, most.topics, p.chip, p.topic)
 }
@@ -237,7 +229,12 @@ func (p *Page) move(step int) {
 		return
 	}
 	places := p.places()
-	if next := slices.Index(places, p.here()) + step; next >= 0 && next < len(places) {
+	next := slices.Index(places, p.here()) + step
+	if next < 0 && p.nestedOn {
+		p.side = sideTabBar
+		return
+	}
+	if next >= 0 && next < len(places) {
 		p.goTo(places[next])
 	}
 }
@@ -286,18 +283,26 @@ func (p *Page) reading() (talk.Exchange, bool) {
 	return p.read.Current(p.shown())
 }
 
-// turn goes to a newer exchange, or to an older one.
 func (p *Page) turn(step int) {
+	shown := p.shown()
+	at := p.read.At(shown)
 	if p.stacked() {
-		p.story.Show(p.shown(), p.story.At(p.shown())+step)
+		at = p.story.At(shown)
+	}
+	if step < 0 && p.nestedOn && (len(shown) == 0 || at <= 0) {
+		p.side = sidePanes
 		return
 	}
-	p.read.Show(p.shown(), p.read.At(p.shown())+step)
+	if p.stacked() {
+		p.story.Show(shown, at+step)
+		return
+	}
+	p.read.Show(shown, at+step)
 }
 
 func (p *Page) scroll(lines int) bool {
 	if p.stacked() {
-		return p.story.Scroll(p.shown(), lines, p.bodyIn(columns(p.lastW).w-storyIn))
+		return p.story.Scroll(p.shown(), lines, p.bodyIn(p.contentW()-storyIn))
 	}
 	return p.read.Step(lines)
 }
@@ -318,10 +323,7 @@ func (p *Page) foldHint() string {
 }
 
 func (p *Page) focusedRow() string {
-	if p.stop == stopWork {
-		return p.row
-	}
-	return p.chip
+	return map[bool]string{true: p.row, false: p.chip}[p.stop == stopWork]
 }
 
 // showAll opens a list to all of its rows, on the first one that was not there, or closes it.
