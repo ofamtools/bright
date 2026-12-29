@@ -99,14 +99,15 @@ func TestTheNameFollowsItsSetting(t *testing.T) {
 	u := newPageTabsUI(t, 160)
 	u.outdated(true, false)
 	pal := u.a.ui.currentPalette()
+	brandW := render.StringWidth(brandLabel) + 2
 	for _, want := range []struct {
 		value  string
 		colors int
 		first  vt.Color
 		moves  bool
 	}{
-		{domain.UpdateBadgeAnimated, 8, vt.ColorDefault, true},
-		{domain.UpdateBadgeGradient, 8, pal.Amber, false},
+		{domain.UpdateBadgeAnimated, brandW, vt.ColorDefault, true},
+		{domain.UpdateBadgeGradient, brandW, pal.Amber, false},
 		{domain.UpdateBadgePlain, 1, pal.Amber, false},
 		{domain.UpdateBadgeOff, 1, pal.Accent, false},
 	} {

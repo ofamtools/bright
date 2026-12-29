@@ -55,7 +55,7 @@ func TestFocusedRecordExposesFullPathDirnameBasenameAcrossViews(t *testing.T) {
 		Live:    true,
 	}, nil)
 	frame := screenText(scr, 120, 32)
-	for _, want := range []string{"main.go", "dir", "path", "o bright", "O OS", "r reveal"} {
+	for _, want := range []string{"main.go", "dir", "path", "o mabuchii", "O OS", "r reveal"} {
 		if !strings.Contains(frame, want) {
 			t.Errorf("Tree Inspector frame missing %q:\n%s", want, frame)
 		}

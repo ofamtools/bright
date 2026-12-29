@@ -53,7 +53,7 @@ func (w window) border(recs []domain.Record) int {
 func (w window) updateFirst(version string, recs []domain.Record, see bool) []page.Effect {
 	newer := w.coming(recs)
 	choices := []page.Choice{
-		{ID: "update", Label: "Update Bright now", Badge: cmp.Or(w.key(), "update"), Detail: "Restarts this app, and the daemon if needed. Panes keep running.", Color: "emerald"},
+		{ID: "update", Label: "Update Mabuchii now", Badge: cmp.Or(w.key(), "update"), Detail: "Restarts this app, and the daemon if needed. Panes keep running.", Color: "emerald"},
 		{ID: "see", Label: "See what you get", Badge: "list", Detail: "All that is new, in About", Color: "sky"},
 		{ID: "stay", Label: "Stay on " + w.version(), Badge: "later", Detail: "Nothing changes", Color: "slate"},
 	}

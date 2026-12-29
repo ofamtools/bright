@@ -58,7 +58,7 @@ func TestKeysOfAnotherVersion(t *testing.T) {
 	if b, on := keys["bind.page.g2"]; on {
 		t.Errorf("%+v came back on a key that the owner uses", b)
 	}
-	if got := a.ui.statusMsg; !strings.Contains(got, "newer Bright") || !strings.Contains(got, "g 1") || !strings.Contains(got, "g &") {
+	if got := a.ui.statusMsg; !strings.Contains(got, "newer Mabuchii") || !strings.Contains(got, "g 1") || !strings.Contains(got, "g &") {
 		t.Errorf("it says %q", got)
 	}
 	if keys, _ := window(by); keys["bind.page.g1"].Action != "ui.page.later" {

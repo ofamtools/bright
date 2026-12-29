@@ -405,7 +405,7 @@ func (p *Page) paintInspector(at declarative.Place) {
 		s.DrawTruncated(inner.X, inner.Y+3, inner.W, meta, pal.Muted, pal.Surface, 0)
 	}
 	if inner.H >= 5 {
-		s.DrawTruncated(inner.X, inner.Y+4, inner.W, "o bright · O OS · r reveal · Y path · D dir · B base · space mark", pal.TextDim, pal.Surface, vt.AttrItalic)
+		s.DrawTruncated(inner.X, inner.Y+4, inner.W, "o mabuchii · O OS · r reveal · Y path · D dir · B base · space mark", pal.TextDim, pal.Surface, vt.AttrItalic)
 	}
 }
 
@@ -501,7 +501,7 @@ func (p *Page) paintBasket(at declarative.Place) {
 	if len(marked) == 0 {
 		s.DrawTruncated(inner.X, inner.Y, inner.W, "Press space to mark files", pal.Muted, pal.Bg, vt.AttrItalic)
 		if inner.H >= 2 {
-			s.DrawTruncated(inner.X, inner.Y+1, inner.W, "Marks are tracked in Bright!", pal.TextDim, pal.Bg, 0)
+			s.DrawTruncated(inner.X, inner.Y+1, inner.W, "Marks are tracked in Mabuchii!", pal.TextDim, pal.Bg, 0)
 		}
 		return
 	}
