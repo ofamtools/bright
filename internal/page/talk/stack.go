@@ -1,14 +1,26 @@
 package talk
 
-import "slices"
+import (
+	"slices"
+
+	pagelist "ofam.dev/mabuchii/internal/page/list"
+)
 
 // Stack is where the owner reads in exchanges that stand below each other, the newest on top.
 // It lays out only those on screen, so a long conversation costs no more than a short one.
 type Stack struct {
-	turnID string // the exchange at the top; empty follows the newest
-	down   int    // lines of it above the screen
-	rows   int
-	seek   bool // go down to the first marked line
+	turnID    string // the exchange at the top; empty follows the newest
+	down      int    // lines of it above the screen
+	rows      int
+	scrolloff int
+	pastEnd   bool
+	seek      bool // go down to the first marked line
+}
+
+// SetScroll configures the scrolloff margin and scroll-past-end behavior.
+func (st *Stack) SetScroll(scrolloff int, pastEnd bool) {
+	st.scrolloff = max(0, scrolloff)
+	st.pastEnd = pastEnd
 }
 
 // Placed is a line on screen, and the place in the list of the exchange it belongs to.
@@ -101,7 +113,11 @@ func (st *Stack) Scroll(list []Exchange, n int, body func(Exchange) []Line) bool
 	}
 	at, down := st.At(list), st.down
 	if n > 0 {
-		n = min(n, len(st.lines(list, st.rows+n, body))-st.rows)
+		keep := st.rows
+		if st.pastEnd {
+			keep = min(max(1, st.rows), 1+pagelist.EffectiveScrolloff(max(1, st.rows), st.scrolloff))
+		}
+		n = min(n, len(st.lines(list, keep+n, body))-keep)
 		if n <= 0 {
 			return false
 		}

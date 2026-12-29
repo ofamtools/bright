@@ -408,13 +408,15 @@ func (u *uiState) cachedProfiles() []domain.Record { return u.listOf("profile") 
 func (u *uiState) cachedTags() []domain.Record     { return u.listOf("tag") }
 func (u *uiState) resetOverlayScroll()             { u.scrollOverlay(0) }
 
+func (u *uiState) scrollPastEnd() bool { return u.settingBool(domain.ScrollPastEndSetting, true) }
+
 func (u *uiState) settleOverlayScroll(cur, n, visible, scrolloff int) (top, bottom int) {
 	if n <= 0 {
 		u.scrollOverlay(0)
 		return 0, 0
 	}
 	vis := max(1, visible)
-	top = list.ClampTop(u.overlayTop(), cur, n, vis, scrolloff)
+	top = list.ClampTopOpt(u.overlayTop(), cur, n, vis, scrolloff, u.scrollPastEnd())
 	u.scrollOverlay(top)
 	return top, min(n-1, top+vis-1)
 }

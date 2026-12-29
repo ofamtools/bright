@@ -504,3 +504,79 @@ func TestScrolloffVariableHeightsAndResetPreservesScrolloff(t *testing.T) {
 		t.Fatalf("after Reset: scrolloff=%d top=%d at=%d, want 3, 0, 0", l.Scrolloff(), l.Top(), l.At(n))
 	}
 }
+
+func TestScrollPastEndFixedAndVariableHeights(t *testing.T) {
+	// MaxTopPastEnd stops right before the last item crosses scrolloff from the top.
+	if got := MaxTopPastEnd(30, 10, 3); got != 26 {
+		t.Fatalf("MaxTopPastEnd(30, 10, 3) = %d, want 26", got)
+	}
+	if got := MaxTopPastEnd(30, 10, 0); got != 29 {
+		t.Fatalf("MaxTopPastEnd(30, 10, 0) = %d, want 29", got)
+	}
+	if got := MaxTopPastEnd(2, 10, 3); got != 0 {
+		t.Fatalf("MaxTopPastEnd(2, 10, 3) = %d, want 0", got)
+	}
+
+	// Fixed-height list with ScrollPastEnd=true advances top past total-visible as cursor reaches end.
+	var l List
+	l.SetScrolloff(3)
+	l.SetScrollPastEnd(true)
+	for cur, wantTop := range map[int]int{26: 20, 27: 21, 28: 22, 29: 23} {
+		l.Select(cur, 30)
+		l.Settle(30, 10)
+		if l.Top() != wantTop {
+			t.Fatalf("cur=%d: top=%d, want %d", cur, l.Top(), wantTop)
+		}
+	}
+	// Pushing top past 23 (e.g., wheel scroll) is kept up to maxTop=26 and clamped there.
+	if got := ClampTopPastEnd(26, 29, 30, 10, 3); got != 26 {
+		t.Fatalf("ClampTopPastEnd at maxTop = %d, want 26", got)
+	}
+	if got := ClampTopPastEnd(29, 29, 30, 10, 3); got != 26 {
+		t.Fatalf("ClampTopPastEnd past maxTop = %d, want 26", got)
+	}
+	// Reversing up from maxTop obeys scrolloff and reaches 0 cleanly.
+	if got := ClampTopPastEnd(26, 28, 30, 10, 3); got != 25 {
+		t.Fatalf("ClampTopPastEnd reverse k = %d, want 25", got)
+	}
+	for cur := 28; cur >= 0; cur-- {
+		l.Select(cur, 30)
+		l.Settle(30, 10)
+	}
+	if l.Top() != 0 {
+		t.Fatalf("after reversing to 0: top=%d, want 0", l.Top())
+	}
+
+	// ClampTopOpt respects pastEnd flag.
+	if got := ClampTopOpt(20, 29, 30, 10, 3, false); got != 20 {
+		t.Fatalf("ClampTopOpt(pastEnd=false) = %d, want 20", got)
+	}
+	if got := ClampTopOpt(20, 29, 30, 10, 3, true); got != 23 {
+		t.Fatalf("ClampTopOpt(pastEnd=true) = %d, want 23", got)
+	}
+
+	// Variable-height list with ScrollPastEnd=true keeps trailing space and never pushes last row out of view.
+	spacerH := func(_ int, first bool) int {
+		if first {
+			return 1
+		}
+		return 2
+	}
+	var vl List
+	vl.SetScrolloff(3)
+	vl.SetScrollPastEnd(true)
+	vl.Select(29, 30)
+	vl.ScrollHeights(30, 15, spacerH)
+	if vl.Top() <= 22 {
+		t.Fatalf("variable ScrollPastEnd at last row: top=%d, want > 22", vl.Top())
+	}
+	if got := ClampVariableTopPastEnd(29, 29, 30, 15, 3, spacerH); got != 26 {
+		t.Fatalf("ClampVariableTopPastEnd past maxTop = %d, want 26", got)
+	}
+
+	// Reset preserves both scrolloff and scrollPastEnd.
+	vl.Reset()
+	if !vl.ScrollPastEnd() || vl.Scrolloff() != 3 {
+		t.Fatalf("after Reset: pastEnd=%v scrolloff=%d, want true, 3", vl.ScrollPastEnd(), vl.Scrolloff())
+	}
+}

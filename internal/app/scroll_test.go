@@ -44,3 +44,28 @@ func TestScrolloffSettingAndOptOut(t *testing.T) {
 		}
 	}
 }
+
+func TestScrollPastEndSettingAndOverlayScroll(t *testing.T) {
+	a := newTasksModalTestApp(t, 120, 24, "One")
+	if !a.ui.scrollPastEnd() {
+		t.Fatalf("expected ui.scroll_past_end default true")
+	}
+	top, _ := a.ui.settleOverlayScroll(29, 30, 10, 3)
+	if top != 23 {
+		t.Fatalf("overlay scroll past end at last row = %d, want 23", top)
+	}
+
+	ctx := context.Background()
+	ref := domain.Ref{Kind: "setting", ID: domain.ScrollPastEndSetting}
+	if _, err := a.store.SetProperty(ctx, ref, "value", false); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshCacheIfNeeded()
+	if a.ui.scrollPastEnd() {
+		t.Fatalf("expected ui.scroll_past_end=false after opt-out")
+	}
+	top, _ = a.ui.settleOverlayScroll(29, 30, 10, 3)
+	if top != 20 {
+		t.Fatalf("overlay scroll with opt-out = %d, want 20", top)
+	}
+}

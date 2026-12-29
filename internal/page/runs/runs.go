@@ -573,22 +573,16 @@ func (p *Page) settle(s page.Snapshot) {
 	case viewOutput:
 		if r, ok := p.onRun(); ok {
 			p.out.read(r, p.out.step(), s)
-			p.out.wrap(p.lastW-8, p.outputRows())
-			p.outputHost.Do(area, s)
-			p.scrollOutput(s)
+			p.out.wrap(p.lastW-8, p.outputRows(), p.scrolloff, s != nil && s.Flag(domain.ScrollPastEndSetting, true))
+			p.outputHost.Do(page.Settle{W: p.lastW, H: p.areaH}, s)
+			p.scrollOutput()
 		}
 	}
 }
 
-// scrollOutput puts the first line in sight where p.out has it. The host scrolls only as far as its
-// cursor needs, so the cursor goes to that line and then to the last one in sight.
-func (p *Page) scrollOutput(s page.Snapshot) {
-	first := p.out.first()
-	if p.outputHost.Facts(s).Cursor.ViewTop == first {
-		return
-	}
-	p.outputHost.Do(page.Select{Index: first}, s)
-	p.outputHost.Do(page.Select{Index: first + p.outputRows() - 1}, s)
+// scrollOutput puts the first line in sight where p.out has it.
+func (p *Page) scrollOutput() {
+	p.outputHost.ScrollTop(p.out.first())
 }
 
 // outputRows is how many lines the list of the view "output" has.

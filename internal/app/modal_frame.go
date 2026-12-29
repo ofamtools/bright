@@ -21,6 +21,7 @@ type ModalFrame struct {
 	y       int
 	iw      int
 	footerY int
+	pastEnd bool
 }
 
 // centeredModalBox computes a centered modal rectangle clamped inside r.
@@ -46,11 +47,12 @@ func newModalFrame(scr *render.Screen, box render.Rect, pal render.Palette) *Mod
 	}
 }
 
-func (f *ModalFrame) rect() render.Rect { return f.box }
-func (f *ModalFrame) innerX() int       { return f.x }
-func (f *ModalFrame) innerW() int       { return f.iw }
-func (f *ModalFrame) cursorY() int      { return f.y }
-func (f *ModalFrame) advance(n int)     { f.y += n }
+func (f *ModalFrame) rect() render.Rect        { return f.box }
+func (f *ModalFrame) innerX() int              { return f.x }
+func (f *ModalFrame) innerW() int              { return f.iw }
+func (f *ModalFrame) cursorY() int             { return f.y }
+func (f *ModalFrame) advance(n int)            { f.y += n }
+func (f *ModalFrame) setScrollPastEnd(on bool) { f.pastEnd = on }
 
 // dimBackdrop dims cells inside bounds outside the modal box.
 func (f *ModalFrame) dimBackdrop(bounds render.Rect) {
@@ -106,7 +108,7 @@ func (f *ModalFrame) clampScroll(top, cur, n, visible, scrolloff int) (int, int)
 		return 0, 0
 	}
 	vis := max(1, visible)
-	start := list.ClampTop(top, cur, n, vis, scrolloff)
+	start := list.ClampTopOpt(top, cur, n, vis, scrolloff, f.pastEnd)
 	return start, min(n-1, start+vis-1)
 }
 
@@ -232,6 +234,7 @@ func (c *chrome) openModalFrame(r render.Rect, pal render.Palette) *ModalFrame {
 	box := c.ui.modalBox(r)
 	c.ui.setOverlayRect(box)
 	f := newModalFrame(c.screen, box, pal)
+	f.setScrollPastEnd(c.ui.scrollPastEnd())
 	if c.ui.settingBool("ui.modal_backdrop_dim", false) {
 		f.dimBackdrop(r)
 	}

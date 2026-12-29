@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/list"
 	"ofam.dev/mabuchii/internal/page/releasebook"
 	"ofam.dev/mabuchii/internal/render"
 )
@@ -48,14 +49,18 @@ func (o *output) read(r run, step int, s page.Snapshot) {
 
 func clean(text string) string { return releasebook.Clean(text) }
 
-func (o *output) wrap(width, rows int) {
+func (o *output) wrap(width, rows, scrolloff int, pastEnd bool) {
 	if o.width != width || o.lines == nil {
 		o.lines, o.width = nil, width
 		for _, line := range o.text {
 			o.lines = append(o.lines, breakLine(line, width)...)
 		}
 	}
-	o.top = max(0, min(o.top, len(o.lines)-rows))
+	limit := max(0, len(o.lines)-rows)
+	if pastEnd {
+		limit = list.MaxTopPastEnd(len(o.lines), rows, scrolloff)
+	}
+	o.top = max(0, min(o.top, limit))
 }
 
 func breakLine(line string, width int) []string {

@@ -146,6 +146,7 @@ func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 	switch in := in.(type) {
 	case page.Settle:
 		p.lastW, p.lastH = in.W, in.H
+		p.read.SetScroll(in.Scrolloff, s != nil && s.Flag(domain.ScrollPastEndSetting, true))
 		p.refresh(s, false)
 		return nil, false
 	case page.Search:

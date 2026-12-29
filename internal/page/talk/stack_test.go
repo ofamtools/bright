@@ -40,3 +40,49 @@ func TestAStackScrollsThroughItsExchanges(t *testing.T) {
 		t.Fatalf("it ends with the last line of the oldest at the bottom, got %v", st.Shown(list, body))
 	}
 }
+
+func TestStackAndReaderScrollPastEndUpToScrolloff(t *testing.T) {
+	var list []Exchange
+	for i := range 3 {
+		list = append(list, Exchange{turn: domain.Record{ID: fmt.Sprint("turn-", i)}})
+	}
+	body := func(ex Exchange) []Line {
+		return []Line{{text: ex.Turn().ID}, {text: "asked"}, {text: "answered"}}
+	}
+
+	// Stack with pastEnd=true and scrolloff=3 in 10 rows keeps 4 lines (last line at row 3).
+	st := NewStack()
+	st.SetScroll(3, true)
+	st.Show(list, 2)
+	st.Settle(list, 10, body)
+	if !st.Scroll(list, 50, body) || st.Scroll(list, 1, body) {
+		t.Fatalf("expected stack to scroll past end and stop at scrolloff")
+	}
+	if shown := st.Shown(list, body); len(shown) != 4 || shown[3].Line().text != "answered" {
+		t.Fatalf("past end with scrolloff=3: got %d lines (last=%v), want 4 ending in answered", len(shown), shown)
+	}
+
+	// With scrolloff=0, stack stops with only the last line visible.
+	st.SetScroll(0, true)
+	if !st.Scroll(list, 50, body) || st.Scroll(list, 1, body) {
+		t.Fatalf("expected stack with scrolloff=0 to stop at last line")
+	}
+	if shown := st.Shown(list, body); len(shown) != 1 || shown[0].Line().text != "answered" {
+		t.Fatalf("past end with scrolloff=0: got %v, want single line answered", shown)
+	}
+
+	// Reader with pastEnd=true obeys scrolloff=3 (max scroll = 20 - 1 - 3 = 16).
+	var r Reader
+	r.SetScroll(3, true)
+	lines := make([]Line, 20)
+	r.Settle(lines, 10)
+	r.ScrollBy(50)
+	if r.Scroll() != 16 || r.Step(1) {
+		t.Fatalf("reader past end with scrolloff=3: scroll=%d, want 16 and Step(1)=false", r.Scroll())
+	}
+	r.SetScroll(3, false)
+	r.Settle(lines, 10)
+	if r.Scroll() != 10 {
+		t.Fatalf("reader with pastEnd=false: scroll=%d, want 10", r.Scroll())
+	}
+}
