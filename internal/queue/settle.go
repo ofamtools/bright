@@ -11,6 +11,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/pipeline"
+	"bright/internal/queue/diag"
 	"bright/internal/store"
 )
 
@@ -36,8 +37,10 @@ func (k *Keeper) settle(ctx context.Context, e domain.Record, runs *runBook, now
 	case run.StringProp("status") == "passed":
 		return k.isReady(ctx, e, run.ID, now)
 	case domain.RunEnded(run):
-		props := to(domain.EntryStopped, runs.trouble(run), now)
+		why, class := runs.troubleInfo(run)
+		props := to(domain.EntryStopped, why, now)
 		props["readyRunId"] = run.ID
+		diag.SetClass(props, class)
 		return k.write(ctx, e, props)
 	}
 	props := to(domain.EntryGettingReady, "", now)
@@ -95,9 +98,11 @@ func (k *Keeper) settleTaken(ctx context.Context, e domain.Record, runs *runBook
 		props["goesAlong"] = true
 		return k.write(ctx, e, props)
 	}
-	props := to(domain.EntryWaitsForYou, runs.trouble(run), now)
-	if name, commit := failedOn(run); name != "" {
-		props = to(domain.EntryWaitsForYou, runs.trouble(run)+"\nIt is ready again by itself when "+name+" has another commit", now)
+	why, class := runs.troubleInfo(run)
+	props := to(domain.EntryWaitsForYou, why, now)
+	diag.SetClass(props, class)
+	if name, commit := diag.FailedOn(run); name != "" {
+		props["reason"] = why + "\nIt is ready again by itself when " + name + " has another commit"
 		props["failsOn"], props["failsOnCommit"] = name, commit
 	}
 	return k.write(ctx, e, props)
@@ -119,7 +124,7 @@ func (k *Keeper) repairedMeanwhile(ctx context.Context, e domain.Record, now tim
 		return e, nil // the next look asks again
 	}
 	props := to(domain.EntryReady, "Tried again: "+name+" has another commit", now)
-	props["readyAt"], props["goesAlong"], props["offeredAt"] = stamp(now), nil, nil
+	props["readyAt"], props["goesAlong"], props["offeredAt"], props["timesAgain"], props["clashTries"] = stamp(now), nil, nil, nil, nil
 	return k.write(ctx, e, props)
 }
 
@@ -130,7 +135,10 @@ func (k *Keeper) passedOver(ctx context.Context, e domain.Record, runs *runBook,
 		return e, nil
 	}
 	if domain.RunEnded(run) && run.StringProp("status") != "passed" {
-		return k.write(ctx, e, to(domain.EntryWaitsForYou, runs.trouble(run), now))
+		why, class := runs.troubleInfo(run)
+		props := to(domain.EntryWaitsForYou, why, now)
+		diag.SetClass(props, class)
+		return k.write(ctx, e, props)
 	}
 	if e.BoolProp("goesAlong") {
 		return e, nil

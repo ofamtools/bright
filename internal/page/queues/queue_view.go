@@ -8,6 +8,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/list"
+	"bright/internal/page/queues/entrydiag"
 	"bright/internal/render"
 )
 
@@ -332,7 +333,7 @@ func (v view) noteOn(q domain.Record, group string, in []domain.Record) string {
 	case groupNext:
 		return startsWhen(q)
 	case groupWaits:
-		return "the others go on without it"
+		return entrydiag.WaitNote(in, since, v.s.Now())
 	case groupBack:
 		if slices.ContainsFunc(in, func(e domain.Record) bool { return v.atWork(e.StringProp("paneId")) }) {
 			if len(in) == 1 {
@@ -375,7 +376,7 @@ func (v view) howOf(e domain.Record) (string, string) {
 		}
 		return how, "emerald"
 	case domain.EntryWaitsForYou:
-		return orElse(why, "waits for your word"), "orange"
+		return entrydiag.WaitHow(e, why, since(e), v.s.Now())
 	case domain.EntryGivenBack:
 		return orElse(why, "given back"), "rose"
 	case domain.EntryStopped:

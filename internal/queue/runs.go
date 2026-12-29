@@ -3,14 +3,13 @@ package queue
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"maps"
 	"slices"
-	"strings"
 	"time"
 
 	"bright/internal/domain"
 	"bright/internal/pipeline"
+	"bright/internal/queue/diag"
 	"bright/internal/store"
 )
 
@@ -158,39 +157,6 @@ func (b *runBook) goesOnIn(queue domain.Record) func(entry domain.Record) bool {
 	}
 }
 
-// failedOn is the branch on which a run failed without any entry too, and the commit that it had. The
-// step that found it out says so (branch.find_breaking).
-func failedOn(run domain.Record) (name, commit string) {
-	for _, step := range pipeline.ParseStepLogs(run) {
-		if step.Status != "failed" {
-			continue
-		}
-		// The run keeps only the start of what a step gave, so this can end in the middle.
-		dec := json.NewDecoder(strings.NewReader(step.Output))
-		if t, err := dec.Token(); err != nil || t != json.Delim('{') {
-			continue
-		}
-		for dec.More() {
-			field, err := dec.Token()
-			if err != nil {
-				break
-			}
-			if field != "failsOn" {
-				if dec.Decode(new(json.RawMessage)) != nil {
-					break
-				}
-				continue
-			}
-			var on struct{ Name, Commit string }
-			if dec.Decode(&on) == nil && on.Name != "" && on.Commit != "" {
-				return on.Name, on.Commit
-			}
-			break
-		}
-	}
-	return "", ""
-}
-
 // startOf is a start of a queue.
 type startOf struct{ first domain.Record }
 
@@ -238,9 +204,7 @@ func (b *runBook) unsure(run domain.Record) bool {
 func (b *runBook) live(run domain.Record) bool { return !domain.RunEnded(run) && !b.lost(run) }
 
 // trouble says why a run that is over did not pass.
-func (b *runBook) trouble(run domain.Record) string {
-	if b.lost(run) {
-		return "The daemon stopped during " + run.Title() + ", and nothing went on with it"
-	}
-	return cmp.Or(run.StringProp("summary"), run.Title()+" "+run.StringProp("status"))
+func (b *runBook) trouble(run domain.Record) string { why, _ := b.troubleInfo(run); return why }
+func (b *runBook) troubleInfo(run domain.Record) (string, string) {
+	return diag.Trouble(run, b.lost(run))
 }

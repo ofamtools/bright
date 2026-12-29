@@ -9,6 +9,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/queues/entrydiag"
 	"bright/internal/render"
 )
 
@@ -126,9 +127,9 @@ func waitsFor(why string, waited time.Duration) string {
 		if waited >= time.Minute {
 			after = long(waited) + " " + after
 		}
-		return "waits " + after
+		return entrydiag.MarkStale("waits "+after, waited)
 	}
-	return joined(": ", "waits", why)
+	return entrydiag.MarkStale(joined(": ", "waits", why), waited)
 }
 
 // span is from the start of the first step to the end of the last one.

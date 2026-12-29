@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"bright/internal/domain"
+	"bright/internal/page/queues/entrydiag"
 	"bright/internal/render"
 )
 
@@ -29,11 +30,16 @@ func (v view) choicesFor(e domain.Record) []choice {
 			return []choice{{"answer", "Answer it", "opens the decision"}, back}
 		}
 	case groupWaits:
-		answer := choice{"answer", "Answer it", "opens the step that asks you"}
+		name, what := entrydiag.WaitRunAction(e, asked)
+		out := []choice{{"answer", name, what}, back, {"back", "Leave it for later", "it stays here, and everything else goes on"}}
+		at := 0
 		if asked {
-			answer.what = "opens the decision"
+			at = 1 // the answer stays under the cursor
 		}
-		return []choice{answer, back, {"back", "Leave it for later", "it stays here, and everything else goes on"}}
+		if !v.answerFirst(e) {
+			out = slices.Insert(out, at, choice{"hand_in_again", "Retry this entry", "puts only this entry back in the queue"})
+		}
+		return out
 	case groupBack, groupStopped: // the first one is under the cursor, so it changes nothing
 		if pane, ok := v.agentOn(e); ok {
 			return []choice{{"its_agent", "Open the agent that repairs it", "in the pane “" + v.s.PaneTitle(pane) + "”"}, again, shut}
@@ -76,16 +82,14 @@ func (v view) isAgent(paneID string) bool {
 // decision is the open decision that an entry waits for: one of the run that makes it ready, or
 // of its pane.
 func (v view) decision(e domain.Record) (domain.Record, bool) {
-	if st := e.StringProp("state"); st != domain.EntryWaitsForYou && st != domain.EntryGettingReady {
-		return domain.Record{}, false
-	}
-	run := e.StringProp("readyRunId")
-	for d := range v.s.Records("decision") {
-		if domain.NeedsAnswer(d) && (d.StringProp("queueEntryId") == e.ID || run != "" && d.StringProp("runId") == run) {
-			return d, true
-		}
-	}
-	return domain.Record{}, false
+	return entrydiag.OpenDecision(e, v.s.Records("decision"))
+}
+
+// answerFirst is true while the run that makes an entry ready waits for an answer.
+func (v view) answerFirst(e domain.Record) bool {
+	r, known := v.b.run(e.StringProp("readyRunId"))
+	_, asked := v.decision(e)
+	return entrydiag.AnswerFirst(e, known, r.live(), asked)
 }
 
 // entryLines is the page of one entry.
@@ -157,10 +161,24 @@ func (v view) entryLines(e domain.Record) []line {
 		}
 		break
 	}
-	if r, ok := v.b.run(e.StringProp("readyRunId")); ok {
-		words, _ := runWords(r, now)
-		section(strings.ToUpper(r.pipeline()), "cyan", words)
+	var shown string
+	for _, name := range entrydiag.RunProps(e) {
+		r, ok := v.b.run(e.StringProp(name))
+		if !ok || r.id() == shown {
+			continue
+		}
+		words, rInk := runWords(r, now)
+		if shown != "" {
+			out = append(out, line{}, line{Cells: []cell{{x: x, w: iw, text: "Earlier run: " + r.name() + " · " + words, ink: "dim"}}}.on(margin-1, w+2, target{onRun, r.id()}))
+			continue
+		}
+		shown = r.id()
+		section(strings.ToUpper(r.pipeline()), rInk, words)
 		out = append(out, v.b.stepLines(r, x, iw, now)...)
+		if step, tail := entrydiag.FailedStep(r.parts(), r.at(), func() string { return r.whole(r.at(), v.s) }); tail != "" {
+			section("FAILED STEP OUTPUT", "rose", stepName(step))
+			out = append(out, wrapped(tail, x, iw, "dim")...)
+		}
 	}
 	section("EARLIER", "cyan")
 	return readable(append(out, v.history(e, x, iw, now)...), w)
@@ -196,15 +214,15 @@ func shortCommit(e domain.Record) string {
 
 // standing is the state of an entry with how long it has been so.
 func (v view) standing(e domain.Record, now time.Time) (string, string) {
-	since := long(now.Sub(since(e)))
+	at, dur := since(e), long(now.Sub(since(e)))
 	how, ink := v.howOf(e)
 	switch groupOf(e) {
 	case groupWaits:
-		return "has waited " + since + " for you", "orange"
+		return entrydiag.WaitStanding(e, dur, at, now)
 	case groupBack:
-		return "given back " + since + " ago", "rose"
+		return "given back " + dur + " ago", "rose"
 	case groupStopped:
-		return "stopped " + since + " ago", "slate"
+		return "stopped " + dur + " ago", "slate"
 	}
 	return how, ink
 }

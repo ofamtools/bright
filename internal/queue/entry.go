@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"bright/internal/domain"
+	"bright/internal/queue/diag"
 	"bright/internal/store"
 )
 
@@ -154,13 +155,22 @@ func (e Entry) fresh(replaces string) map[string]any {
 func (e Entry) update(rec domain.Record) map[string]any {
 	props := e.given()
 	atWork := rec.StringProp("state") == domain.EntryGettingReady || rec.StringProp("readyRunId") != "" && rec.StringProp("readyAt") == ""
-	if atWork || e.Commit == "" || e.Commit == cmp.Or(rec.StringProp("readyCommit"), rec.StringProp("commit")) {
+	if atWork {
+		return props
+	}
+	if rec.StringProp("state") == domain.EntryWaitsForYou {
+		for key, value := range diag.RetryPatch(rec, e.Commit, e.At) {
+			props[key] = value
+		}
+		return props
+	}
+	if e.Commit == "" || e.Commit == cmp.Or(rec.StringProp("readyCommit"), rec.StringProp("commit")) {
 		return props
 	}
 	for key, value := range again(rec, e.Commit, "", e.At) {
 		props[key] = value
 	}
-	props["state"], props["timesAgain"], props["reason"] = domain.EntryGettingReady, nil, nil // somebody asked for it
+	props["state"], props["timesAgain"], props["clashTries"], props["failClass"], props["reason"] = domain.EntryGettingReady, nil, nil, nil, nil // somebody asked for it
 	return props
 }
 
@@ -221,7 +231,7 @@ func stamp(at time.Time) string { return at.UTC().Format(time.RFC3339Nano) }
 
 // to is a patch that brings an entry into a state.
 func to(state, reason string, at time.Time) map[string]any {
-	props := map[string]any{"state": state, "stateSince": stamp(at), "reason": nil, "sendingAt": nil, "failsOn": nil, "failsOnCommit": nil}
+	props := map[string]any{"state": state, "stateSince": stamp(at), "reason": nil, "sendingAt": nil, "failsOn": nil, "failsOnCommit": nil, "failClass": nil}
 	if reason != "" {
 		props["reason"] = reason
 	}
