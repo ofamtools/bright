@@ -20,6 +20,10 @@ func (u *uiState) promptLaunchPickerEnabled() bool {
 	return u.settingBool(store.SettingPromptLaunchPicker, true)
 }
 
+func (u *uiState) feedPromptLaunchPickerEnabled() bool {
+	return u.promptLaunchPickerEnabled() && u.settingBool(store.SettingFeedPromptLaunchPicker, false)
+}
+
 func (o *overlays) activeLaunchPage() (*form.Launch, bool) {
 	p, ok := o.openModalPage(overlayForm)
 	lp, is := p.(*form.Launch)

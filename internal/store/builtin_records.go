@@ -19,6 +19,7 @@ const (
 	FilesTrackMarksSetting        = "files.track_marks"
 	SettingChecklistsSplit        = "ui.checklists_split"
 	SettingPromptLaunchPicker     = "ui.prompt_launch_picker"
+	SettingFeedPromptLaunchPicker = "ui.feed_prompt_launch_picker"
 	ActionsShowRelatedSetting     = "ui.actions_show_related"
 	GitTrackSetting               = "git.track_repos"
 	GitIgnoreSetting              = "git.ignore_paths"

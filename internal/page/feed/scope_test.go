@@ -176,3 +176,36 @@ func TestFeedActiveScopeFilteringOptOutAndNonFocusChip(t *testing.T) {
 		t.Fatalf("opt-out must hide scope chip, got row1=%q", renderFeedRow(scrOff, 1))
 	}
 }
+
+func TestComposerProjectLabelNamesTheProjectOfTheLaunch(t *testing.T) {
+	for _, tc := range []struct {
+		name, active, want string
+		scoped             []any
+	}{
+		{name: "nothing active", want: "auto"},
+		{name: "tag-only scope", scoped: []any{}, want: "auto"},
+		{name: "tag-only scope and active project", scoped: []any{}, active: "proj-a", want: "Alpha"},
+		{name: "scope of many projects", scoped: []any{"proj-a", "proj-b"}, want: "auto"},
+		{name: "scope of one project", scoped: []any{"proj-b"}, active: "proj-a", want: "Beta"},
+		{name: "active project without scope", active: "proj-a", want: "Alpha"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			settings := []domain.Record{{ID: "project.active", Kind: "setting", Props: map[string]any{"value": tc.active}}}
+			if tc.scoped != nil {
+				settings = append(settings, domain.Record{ID: "scope.active", Kind: "setting", Props: map[string]any{"value": "sc"}})
+			}
+			s := fakeSnap{records: map[string][]domain.Record{
+				"setting": settings,
+				"scope":   {{ID: "sc", Kind: "scope", Props: map[string]any{"title": "Security", "tags": []any{"security"}, "projectIds": tc.scoped}}},
+				"project": {
+					{ID: "proj-a", Kind: "project", Props: map[string]any{"title": "Alpha"}},
+					{ID: "proj-b", Kind: "project", Props: map[string]any{"title": "Beta"}},
+				},
+			}, flags: map[string]bool{"ui.scope_enabled": true}}
+			p := &Page{composer: composer.New()}
+			if got := p.composerProjectLabel(s); got != tc.want {
+				t.Errorf("label = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

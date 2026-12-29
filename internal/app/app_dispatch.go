@@ -515,6 +515,12 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "feed.pick_profile":
 		a.openProfilePickerForFeed()
 		return dispatch.Result{Message: "Opened model profile picker"}, true, nil
+	case "feed.pick_project":
+		a.openProjectPickerForFeed()
+		return dispatch.Result{Message: "Opened project picker"}, true, nil
+	case "feed.pick_cwd":
+		a.openCwdPickerForFeed()
+		return dispatch.Result{Message: "Opened directory picker"}, true, nil
 	case "feed.expand_all":
 		a.tell(pageFeed, feed.ExpandAll())
 		return dispatch.Result{Message: "Toggled expand all Feed cards"}, true, nil
