@@ -17,7 +17,7 @@ const ownTabName = 16 // the longest name of a page without a number in the line
 // ownTopBar is whether the line at the top is the list of pages lying down: when you have an
 // order of your own, and while the keys are in it.
 func (a *App) ownTopBar() bool {
-	return !a.ui.sideTabsOn() && a.ui.ownPageOrder() && (a.sideTabs.hasKeys() || a.pageOrderView().Text != "")
+	return !a.ui.sideTabsOn() && a.ui.ownPageOrder() && (a.sideTabs.HasKeys() || a.pageOrderView().Text != "")
 }
 
 // ownTab is a page or the start of a group in the line.
@@ -119,7 +119,7 @@ func (a *App) drawOwnTopBar(sw int, pal render.Palette, facts domain.Facts) {
 	l := a.pageLayout()
 	rows, current, keys, taken := a.sideRowsOf(l), a.currentSideRow(l.Rows()), a.sideTabsFocused(), a.takenNumbers()
 	if keys {
-		a.sideTabs.place(a.ui.sideTargets(rows))
+		a.sideTabs.Place(a.ui.sideTargets(rows))
 	}
 	var tabs []ownTab
 	for _, row := range rows {
@@ -129,7 +129,7 @@ func (a *App) drawOwnTopBar(sw int, pal render.Palette, facts domain.Facts) {
 		if taken[row.page.Key] {
 			row.page.Key = ""
 		}
-		tabs = append(tabs, ownTab{row: row, open: row.target == current, keys: keys && row.target == a.sideTabs.row()})
+		tabs = append(tabs, ownTab{row: row, open: row.target == current, keys: keys && row.target == a.sideTabs.Row()})
 	}
 	loose := topBadge{}
 	if current == "" {

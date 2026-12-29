@@ -438,7 +438,7 @@ func (u *uiState) modalCapturesFocus() bool {
 }
 
 func (a *App) focusedRecord() (domain.Record, bool) {
-	if a.sideTabs.hasKeys() && !a.ui.modalCapturesFocus() {
+	if a.sideTabs.HasKeys() && !a.ui.modalCapturesFocus() {
 		return a.sideTabRecord()
 	}
 	return a.pageRecord()
@@ -483,7 +483,7 @@ func (a *App) currentFacts() domain.Facts {
 func (a *App) baseFacts() domain.Facts {
 	here := a.focusFacts()
 	rec, hasFocus := here.Focused, here.HasFocused
-	if a.sideTabs.hasKeys() && !a.ui.modalCapturesFocus() {
+	if a.sideTabs.HasKeys() && !a.ui.modalCapturesFocus() {
 		rec, hasFocus = a.sideTabRecord()
 	}
 	dot, focused := a.dots.Focused()

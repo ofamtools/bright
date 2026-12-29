@@ -65,14 +65,6 @@ type keptMode struct {
 	Setting string `json:"setting,omitempty"`
 }
 
-type keptSide struct {
-	Kept   []string        `json:"kept"`
-	Opened map[string]bool `json:"opened,omitempty"`
-	Keys   bool            `json:"keys,omitempty"`
-	On     string          `json:"on,omitempty"`
-	Top    int             `json:"top,omitempty"`
-}
-
 type keptTabs struct {
 	IDs  []string `json:"ids,omitempty"`
 	News string   `json:"news,omitempty"`
@@ -109,18 +101,6 @@ func (u *uiState) keepDraft(title, text string) { u.overlayDrafts[title] = text 
 
 // standOn goes to a page without a new step in the history.
 func (u *uiState) standOn(id pageID) { u.page = id }
-
-func (t *sideTabs) keepAll() keptSide {
-	return keptSide{Kept: t.kept[:], Opened: t.opened, Keys: t.keys, On: t.on, Top: t.top}
-}
-
-func (t *sideTabs) resume(k keptSide) {
-	if len(k.Kept) == len(t.kept) {
-		copy(t.kept[:], k.Kept)
-		t.loaded = true
-	}
-	t.opened, t.keys, t.on, t.at, t.top = maps.Clone(k.Opened), k.Keys, k.On, -1, max(0, k.Top)
-}
 
 func (t *pageTabs) keep() keptTabs    { return keptTabs{IDs: t.ids, News: t.news} }
 func (t *pageTabs) resume(k keptTabs) { t.ids, t.news = k.IDs, k.News }
@@ -203,10 +183,10 @@ func (a *App) keepPlace(now time.Time) *Resume {
 }
 
 func (a *App) keepSide() any {
-	if !a.sideTabs.isLoaded() {
+	if !a.sideTabs.IsLoaded() {
 		return nil
 	}
-	return a.sideTabs.keepAll()
+	return a.sideTabs.KeepAll()
 }
 
 // comeBack goes to where the owner was before an update. After any other start there is nothing
@@ -224,7 +204,7 @@ func (a *App) comeBack(now time.Time) {
 		a.trail.resume(k.Back, k.BackAt)
 		a.reloadCache()
 	})
-	restore(r, keptSidePart, a.sideTabs.resume)
+	restore(r, keptSidePart, a.sideTabs.Resume)
 	restore(r, keptTabsPart, a.pageTabs.resume)
 	restore(r, keptModePart, a.chosenMode.resume)
 	restore(r, keptStylePart, a.chosenStyle.resume)

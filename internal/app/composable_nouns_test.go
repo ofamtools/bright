@@ -159,7 +159,7 @@ func TestPropertyModesStayOutOfTheSideTabs(t *testing.T) {
 	}
 	h.a.reloadCache()
 	h.press("g", "\\")
-	h.a.sideTabs.goTo("page:board")
+	h.a.sideTabs.GoTo("page:board")
 	f := h.a.currentFacts()
 	if !h.a.sideTabsFocused() || !slices.Contains(f.FocusedProps, "title") {
 		t.Fatalf("the keys are not on the row of the page: %+v", f)

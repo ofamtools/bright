@@ -17,7 +17,7 @@ const (
 
 // followMouse asks the terminal where the pointer is, but only while a row is held.
 func (a *App) followMouse(w io.Writer) {
-	switch want := a.mouse.isEnabled() && a.sideTabs.dragging(); {
+	switch want := a.mouse.isEnabled() && a.sideTabs.Dragging(); {
 	case want == a.mouse.isFollowed():
 	case want:
 		_, _ = io.WriteString(w, mouseFollowSeq)
@@ -48,18 +48,18 @@ func (a *App) grabSideRow(hits []render.HitZone, y int) bool {
 		return false
 	}
 	a.saveMove()
-	a.sideTabs.grab(hits[0], y)
+	a.sideTabs.Grab(hits[0], y)
 	return true
 }
 
 // pullSideRow moves the row that is held to the line under the pointer.
 func (a *App) pullSideRow(x, y int) {
-	target, ok := a.sideTabs.pull(y)
+	held, ok := a.sideTabs.Pull(y)
 	hits := a.screen.HitsAt(x, y)
 	if !ok || len(hits) == 0 {
 		return
 	}
-	row, found := a.sideRowOf(target)
+	row, found := a.sideRowOf(rowOfZone(held))
 	over, there := a.sideRowOf(rowOfZone(hits[0]))
 	name, to := orderedName(row), orderedName(over)
 	if !found || !there || name == "" || to == "" || name == to {
@@ -85,27 +85,27 @@ func (a *App) pullSideRow(x, y int) {
 
 // dropSideRow is the button that goes up: a row that was moved stays there, any other opens.
 func (a *App) dropSideRow() {
-	if !a.sideTabs.dragging() {
+	if !a.sideTabs.Dragging() {
 		return
 	}
-	z, pulled := a.sideTabs.letGo()
+	z, pulled := a.sideTabs.LetGo()
 	switch {
 	case pulled:
 		a.saveMove()
 	case isSideZone(z):
 		a.clickSideTab(z)
 	default:
-		a.sideTabs.leave()
+		a.cancelSideTabs()
 		a.clickTopBarTab(z)
 	}
 }
 
 // putSideRowBack is esc while a row is held.
 func (a *App) putSideRowBack() bool {
-	if !a.sideTabs.dragging() {
+	if !a.sideTabs.Dragging() {
 		return false
 	}
-	a.sideTabs.letGo()
+	a.sideTabs.LetGo()
 	a.moves.drop()
 	a.ui.setStatus("Nothing was moved", false)
 	return true

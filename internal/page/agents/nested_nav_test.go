@@ -548,3 +548,29 @@ func TestNestedGridDockKeepsUpInItsRows(t *testing.T) {
 		t.Fatalf("up from the first dock row must go back to the terminals: %v", f.Extra)
 	}
 }
+
+type previewedWorld struct{ nestedWorld }
+
+func (previewedWorld) HideNestedRail() bool { return true }
+
+// While the list of pages stands in the place of the rail, Agents draws nothing as focused and
+// forgets nothing.
+func TestPreviewedAgentsShowsNoFocusAndKeepsIt(t *testing.T) {
+	s := sampleNestedWorld()
+	for _, focus := range []string{panestage.FocusNav, panestage.FocusTabBar, panestage.FocusStage} {
+		p := Spec().New().(*Page)
+		p.shell.SetFocus(focus)
+		p.shell.MarkInitialized()
+		var asked []page.Terminal
+		p.Draw(page.Canvas{
+			Screen: render.NewScreen(160, 40), Area: render.Rect{W: 160, H: 40}, Palette: render.DefaultPalette(), Live: true,
+			Terminal: func(term page.Terminal) { asked = append(asked, term) },
+		}, previewedWorld{s})
+		if len(asked) != 1 || asked[0].Focused {
+			t.Errorf("%s: the preview asked for %+v, want one terminal without the focus", focus, asked)
+		}
+		if got := p.shell.Focus(); got != focus {
+			t.Errorf("the preview moved the focus from %s to %s", focus, got)
+		}
+	}
+}

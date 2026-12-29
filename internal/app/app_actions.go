@@ -879,7 +879,7 @@ func (a *App) focusSection(f domain.Facts, includeOverlay bool) string {
 	switch {
 	case a.ui.inTerminal():
 		return "live_terminal"
-	case a.sideTabsFocused(), !includeOverlay && a.sideTabs.hasKeys():
+	case a.sideTabsFocused(), !includeOverlay && a.sideTabs.HasKeys():
 		return "side_tabs"
 	case f.DotFocused:
 		return "dot:" + f.DotKind

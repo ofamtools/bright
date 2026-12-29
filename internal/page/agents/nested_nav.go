@@ -39,13 +39,14 @@ func (p *Page) nestedList(s page.Snapshot, pal render.Palette) panenav.List {
 	return panenav.Build(s, panenav.Options{TaskFilter: p.task, IncludeClosed: p.includeClosed, IncludePages: true, StablePanes: s != nil && s.Flag("ui.by_pane_stable_panes", true), CurrentPageID: "agents"}, pal)
 }
 
-func (p *Page) nestedRailShown(s page.Snapshot) bool {
-	return !p.zoomed && !panestage.HideRail(s) && (p.lastW == 0 || panenav.RailWidth(p.lastW) > 0)
+func (p *Page) nestedRailShown() bool {
+	return !p.zoomed && (p.lastW == 0 || panenav.RailWidth(p.lastW) > 0)
 }
 
+// nestedFocus is the part with the focus. It stays as it is while the list of pages hides the rail.
 func (p *Page) nestedFocus(s page.Snapshot, list panenav.List, panes []page.Pane) string {
 	f := cmp.Or(p.shell.Focus(), panestage.FocusNav)
-	if !p.nestedRailShown(s) && f != panestage.FocusTabBar || !p.shell.Initialized() && list.OpenCount == 0 && len(panes) == 0 {
+	if !panestage.HideRail(s) && (!p.nestedRailShown() && f != panestage.FocusTabBar || !p.shell.Initialized() && list.OpenCount == 0 && len(panes) == 0) {
 		return panestage.FocusStage
 	}
 	return f
@@ -166,7 +167,7 @@ func (p *Page) nestedDo(in page.Intent, s page.Snapshot) []page.Effect {
 	rowIdx, _, sel, hasPane := p.resolveNested(list, panes)
 	setFocus := func(f string) { p.shell.SetFocus(f); p.shell.MarkInitialized() }
 	leave := func() []page.Effect {
-		if p.nestedRailShown(s) {
+		if p.nestedRailShown() {
 			setFocus(panestage.FocusNav)
 			return nil
 		}
@@ -373,10 +374,11 @@ func (p *Page) drawNested(c page.Canvas, s page.Snapshot) {
 	if c.Area.W < 24 || c.Area.H < 6 {
 		return
 	}
+	hideRail := panestage.HideRail(s)
+	c.Live = c.Live && !hideRail // the focus is in the list of pages, so nothing here shows it
 	pal, panes := c.Palette, p.workspacePanes(s)
 	list := p.nestedList(s, pal)
-	focus := p.nestedFocus(s, list, panes)
-	p.shell.SetFocus(focus)
+	p.shell.SetFocus(p.nestedFocus(s, list, panes))
 	_, paneIdx, sel, hasPane := p.resolveNested(list, panes)
 	var arts []domain.Record
 	hdr, turns := panenav.StageHeader{ProjectColor: pal.NoProject, State: panenav.StateIdle}, 0
@@ -409,11 +411,11 @@ func (p *Page) drawNested(c page.Canvas, s page.Snapshot) {
 		{ID: "overview", Label: "Overview", Count: turns}, {ID: "artifacts", Label: "Artifacts", Count: len(arts)},
 		{ID: "grid", Label: "Grid", Count: map[bool]int{true: len(panes)}[len(panes) > 1]},
 	}
-	body, _ := p.shell.DrawChrome(c, s, list, "Live Panes", s != nil && s.Flag("ui.by_pane_stable_panes", true), hdr, p.zoomed || panestage.HideRail(s))
+	body, _ := p.shell.DrawChrome(c, s, list, "Live Panes", s != nil && s.Flag("ui.by_pane_stable_panes", true), hdr, p.zoomed || hideRail)
 	if body.W < 4 || body.H < 2 {
 		return
 	}
-	stageFocused := focus == panestage.FocusStage
+	stageFocused := p.shell.Focus() == panestage.FocusStage && !hideRail
 	switch p.shell.Tab() {
 	case "live":
 		if !hasPane {

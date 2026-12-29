@@ -110,8 +110,8 @@ func TestPageGroupsAndHiddenPages(t *testing.T) {
 	u.press("g", "1", "g", "\\", "j", "j", "N")
 	u.press("D", "a", "i", "l", "y", "enter")
 	u.wantTitles("1 Focus, 2 By pane, (Daily), 3 Feed, 4 Agents")
-	if u.a.sideTabs.row() != groupTarget+"=Daily" {
-		t.Fatalf("the keys are on %s", u.a.sideTabs.row())
+	if u.a.sideTabs.Row() != groupTarget+"=Daily" {
+		t.Fatalf("the keys are on %s", u.a.sideTabs.Row())
 	}
 	u.press("j", "k", "space")
 	u.wantTitles("1 Focus, 2 By pane, (Daily)")

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"bright/internal/domain"
+	"bright/internal/page/sidetabs"
 	"bright/internal/render"
 	"ofam.dev/o-term/vt"
 
@@ -67,7 +68,7 @@ func (a *App) drawSideRows(r render.Rect, folded bool, pal render.Palette) {
 	fixed, on := 0, -1
 	if a.sideTabsFocused() {
 		targets := a.ui.sideTargets(rows)
-		on = a.sideTabs.place(targets)
+		on = a.sideTabs.Place(targets)
 	}
 	for _, row := range rows {
 		if row.head {
@@ -83,12 +84,12 @@ func (a *App) drawSideRows(r render.Rect, folded bool, pal render.Palette) {
 		lines = append(lines, sideRow{}, row)
 	}
 	cursor := -1
-	if a.sideTabs.dragging() && a.moves.moving() != "" {
+	if a.sideTabs.Dragging() && a.moves.moving() != "" {
 		cursor = slices.IndexFunc(lines, func(row sideRow) bool { return row.target != "" && orderedName(row) == a.moves.moving() })
 	} else if on >= 0 {
-		cursor = slices.IndexFunc(lines, func(row sideRow) bool { return row.target != "" && row.target == a.sideTabs.row() })
+		cursor = slices.IndexFunc(lines, func(row sideRow) bool { return row.target != "" && row.target == a.sideTabs.Row() })
 	}
-	if a.sideTabs.isOpen(domain.PagesTask) || r.H < fixed+sideTabsFixed {
+	if a.sideTabs.IsOpen(domain.PagesTask) || r.H < fixed+sideTabsFixed {
 		fixed = 0
 	}
 	room, top := r.H-fixed, 0
@@ -98,7 +99,7 @@ func (a *App) drawSideRows(r render.Rect, folded bool, pal render.Palette) {
 		if at < 0 {
 			at = -1
 		}
-		top = a.sideTabs.settleScroll(at, len(lines)-fixed, room)
+		top = a.sideTabs.SettleScroll(at, len(lines)-fixed, room)
 	}
 	current, taken := a.currentSideRow(layout.Rows()), a.takenNumbers()
 	y := r.Y
@@ -344,11 +345,11 @@ func (a *App) clickSideTab(z render.HitZone) {
 		return
 	case "edge":
 		if !over {
-			a.sideTabs.drag(true)
+			a.sideTabs.Drag(true)
 		}
 		return
 	case "more":
-		a.sideTabs.scroll(3)
+		a.sideTabs.Scroll(3)
 		return
 	}
 	a.mouse.resetClickTracking()
@@ -361,7 +362,7 @@ func (a *App) clickSideTab(z render.HitZone) {
 	case z.ID == "show":
 		a.focusSideTabs()
 	case z.ID == "fold" && over:
-		a.sideTabs.leave()
+		a.sideTabs.Leave()
 	case z.ID == "fold":
 		a.foldSideTabs("")
 	default:
@@ -372,9 +373,9 @@ func (a *App) clickSideTab(z render.HitZone) {
 // dropSideEdge ends a drag of the edge: only now does the list change its width, so that the
 // panes get one new size.
 func (a *App) dropSideEdge(x int) {
-	if a.sideTabs.drag(false) {
-		if width := max(16, min(x+1, 40)); width != a.sideTabs.width() {
-			a.keepSideTabs(sideWidth, strconv.Itoa(width))
+	if a.sideTabs.Drag(false) {
+		if width := max(16, min(x+1, 40)); width != a.sideTabs.Width() {
+			a.keepSideTabs(sidetabs.Width, strconv.Itoa(width))
 		}
 	}
 }

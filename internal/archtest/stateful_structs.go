@@ -74,7 +74,7 @@ func StatefulStructs() map[string][]string {
 		"internal/app/page_tabs.go":              {"pageTabs"},
 		"internal/app/decision_news.go":          {"decisionNews"},
 		"internal/app/update_badge.go":           {"brandBadge", "updateWatch"},
-		"internal/app/side_tabs.go":              {"sideTabs"},
+		"internal/page/sidetabs/sidetabs.go":     {"List"},
 		"internal/app/page_order.go":             {"pageMoves"},
 		"internal/app/helpers_host.go":           {"helpersHost"},
 		"internal/app/runs_host.go":              {"runsHost"},

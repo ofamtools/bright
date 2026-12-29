@@ -6,6 +6,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/sidetabs"
 	"bright/internal/store"
 )
 
@@ -219,7 +220,7 @@ func TestSideTabsPreviewDoesNotClearUnreadUntilSelect(t *testing.T) {
 	moveTo := func(target string) {
 		t.Helper()
 		for range len(targets) + 2 {
-			if u.a.sideTabs.row() == target {
+			if u.a.sideTabs.Row() == target {
 				return
 			}
 			u.press("j")
@@ -307,14 +308,14 @@ func TestSingleRailNestedNavDrillsIntoPanesOnL(t *testing.T) {
 			}
 			// Navigate to By pane / Agents in Level 0 (preview only, single rail).
 			for range 20 {
-				if u.a.sideTabs.row() == tc.target {
+				if u.a.sideTabs.Row() == tc.target {
 					break
 				}
 				u.press("k")
 				u.screen()
 			}
-			if u.a.sideTabs.row() != tc.target {
-				t.Fatalf("did not land on %q, got %q", tc.target, u.a.sideTabs.row())
+			if u.a.sideTabs.Row() != tc.target {
+				t.Fatalf("did not land on %q, got %q", tc.target, u.a.sideTabs.Row())
 			}
 			if u.a.ui.currentPage() != tc.wantPage {
 				t.Fatalf("traversing onto %s did not preview it, got %q", tc.name, u.a.ui.currentPage())
@@ -457,4 +458,72 @@ func TestMotionInsideThePageDoesNotCross(t *testing.T) {
 			}
 		}
 	})
+}
+
+// The pages rail only borrows the place of the pane rail: whatever is previewed from it, Agents
+// keeps its focus, also in a window in which the pane rail has no room beside it.
+func TestAgentsKeepsItsFocusWhileThePagesRailIsOpen(t *testing.T) {
+	for _, width := range []int{180, 118} {
+		for name, keys := range map[string][]string{
+			"esc at once":           {"h", "esc"},
+			"focus key at once":     {"h", "g", "\\"},
+			"window key at once":    {"h", "ctrl+w", "l"},
+			"esc after a preview":   {"h", "j", "esc"},
+			"esc after a way about": {"h", "j", "k", "k", "esc"},
+		} {
+			t.Run(name, func(t *testing.T) {
+				u := newSideTabsUI(t, width, 40)
+				u.a.keepSideTabs(1, domain.SideTabsOpen)
+				u.a.keepSideTabs(sidetabs.Width, "40")
+				u.mux.add("p-1", "Alpha", "", "running")
+				u.mux.add("p-2", "Beta", "", "running")
+				u.press("g", "4")
+				u.screen()
+				u.a.tell(pageAgents, page.Command{Name: "nested_nav_focus"})
+				u.press("j")
+				u.screen()
+				before := u.a.agentsFacts()
+				if before.Extra["nestedFocus"] != "nav" {
+					t.Fatalf("w=%d: the pane rail has no focus at first: %+v", width, before.Extra)
+				}
+				for _, key := range keys {
+					u.press(key)
+					u.screen()
+				}
+				after := u.a.agentsFacts()
+				if u.a.sideTabsFocused() || u.a.ui.currentPage() != pageAgents || after.Extra["nestedFocus"] != "nav" || after.Extra["pane"] != before.Extra["pane"] {
+					t.Fatalf("w=%d: on %s with %+v, want the pane rail of Agents with pane %q", width, u.a.ui.currentPage(), after.Extra, before.Extra["pane"])
+				}
+			})
+		}
+	}
+}
+
+func TestAPreviewedPageNeverEntersTheHistory(t *testing.T) {
+	for name, open := range map[string]func(*pageTabsUI){
+		"the previewed row": func(u *pageTabsUI) { u.a.openSideTab(u.a.sideTabs.Row()) },
+		"another page":      func(u *pageTabsUI) { u.a.openSideTab("page:plan") },
+		"a built-in page":   func(u *pageTabsUI) { u.a.openSideTab(string(pageData)) },
+		"a task":            func(u *pageTabsUI) { u.a.openSideTab(taskTarget + "t-1") },
+		"a key of a page":   func(u *pageTabsUI) { u.a.switchPage(pageData) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			u := newSideTabsUI(t, 180, 40)
+			u.make("Audit", "Plan")
+			u.add("task", "t-1", map[string]any{"title": "Ship nav", "status": "todo"})
+			u.press("g", "5")
+			u.screen()
+			steps := u.a.trail.at
+			u.a.focusSideTabs()
+			u.a.sideTabs.GoTo("page:audit")
+			u.a.previewSideTab("page:audit")
+			if u.a.openPageID() != "audit" {
+				t.Fatal("Audit is not previewed")
+			}
+			open(u)
+			if got := u.a.trail.at - steps; got != 1 || u.a.trail.places[steps].page != pageTasks {
+				t.Fatalf("%d new steps in the history, want one, to Tasks: %+v", got, u.a.trail.places)
+			}
+		})
+	}
 }
