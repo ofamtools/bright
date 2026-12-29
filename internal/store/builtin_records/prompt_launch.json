@@ -30,7 +30,7 @@
     "profile": [
       {
         "name": "icon",
-        "type": "string"
+        "type": "icon"
       },
       {
         "name": "color",

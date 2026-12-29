@@ -458,6 +458,9 @@ func (p *Page) activate(key string, s page.Snapshot) []page.Effect {
 			return pick
 		}
 	}
+	if eff, ok := p.pickVisual(idx, fld, key, s); ok {
+		return eff
+	}
 	if p.draft {
 		switch fld.Type {
 		case domain.PropBool:

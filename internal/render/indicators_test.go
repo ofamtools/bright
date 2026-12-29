@@ -1,6 +1,7 @@
 package render
 
 import (
+	"fmt"
 	"testing"
 
 	"bright/internal/domain"
@@ -170,5 +171,16 @@ func TestHighlightIndicatorPaintsOwnerRectWithoutFocusColor(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestSemanticColorTakesHexButNeverTheFocus(t *testing.T) {
+	pal := DefaultPalette()
+	if got := pal.SemanticColor("#123456"); got != vt.RGB(0x12, 0x34, 0x56) {
+		t.Fatalf("hex color = %v", got)
+	}
+	r, g, b := pal.Focus.Components()
+	if got := pal.SemanticColor(fmt.Sprintf("#%02X%02X%02X", r, g, b)); got == pal.Focus {
+		t.Fatal("a hex value must not take the color of the focus")
 	}
 }

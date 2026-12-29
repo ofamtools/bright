@@ -200,6 +200,11 @@ func (p Palette) tokenColor(token string) vt.Color {
 	case "muted":
 		return p.Muted
 	default:
+		if strings.HasPrefix(strings.TrimSpace(token), "#") { // a record can have its own color
+			if c, ok := parseHex(token); ok {
+				return c
+			}
+		}
 		return p.TextDim
 	}
 }
@@ -216,7 +221,7 @@ func (p Palette) guardNonFocus(c vt.Color) vt.Color {
 	return vt.Indexed(8)
 }
 
-// SemanticColor resolves a noun/status color name into a Palette token.
+// SemanticColor resolves a noun/status color name, or a "#RRGGBB" value, into a color.
 // It NEVER returns Focus or FocusBg so keyboard focus always owns an exclusive hue.
 func (p Palette) SemanticColor(name string) vt.Color {
 	norm := strings.ToLower(strings.TrimSpace(name))

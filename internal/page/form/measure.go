@@ -230,7 +230,7 @@ func isTextField(fld Field) bool {
 		return false
 	}
 	switch fld.Type {
-	case domain.PropBool, domain.PropInt, domain.PropRef, domain.PropEnum, domain.PropMultiEnum, domain.PropTags, domain.PropColor, domain.PropJSON:
+	case domain.PropBool, domain.PropInt, domain.PropRef, domain.PropEnum, domain.PropMultiEnum, domain.PropTags, domain.PropColor, domain.PropIcon, domain.PropJSON:
 		return false
 	default:
 		return true

@@ -9,6 +9,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/composer"
+	"bright/internal/page/form/visual"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
@@ -54,6 +55,9 @@ func drawExpandedTextField(sc *render.Screen, x, y, w, h int, valStr string, row
 }
 
 func drawFieldWidget(sc *render.Screen, s page.Snapshot, x, y, w int, fld Field, enumStyle string, focused bool, rowBG vt.Color, pal render.Palette, pills composer.Pills) {
+	if visual.DrawValue(sc, s, x, y, w, fld.Name, fld.Type, fld.Options, fld.Value, focused, rowBG, pal) {
+		return
+	}
 	switch fld.Type {
 	case domain.PropBool:
 		if domain.Truthy(fld.Value) {
@@ -69,15 +73,6 @@ func drawFieldWidget(sc *render.Screen, s page.Snapshot, x, y, w int, fld Field,
 			fg = pal.Amber
 		}
 		sc.DrawTruncated(x, y, w, pill, fg, rowBG, vt.AttrBold)
-
-	case domain.PropColor:
-		hexStr := strings.TrimSpace(domain.FormatValue(fld.Value))
-		swCol := render.Hex(hexStr)
-		cx := x
-		if !swCol.IsDefault() {
-			cx = sc.DrawText(cx, y, 3, "██ ", swCol, rowBG, 0)
-		}
-		sc.DrawTruncated(cx, y, x+w-cx, hexStr, pal.Text, rowBG, vt.AttrBold)
 
 	case domain.PropRef:
 		lbl := refLabel(s, fld.TargetKind, domain.FormatValue(fld.Value))

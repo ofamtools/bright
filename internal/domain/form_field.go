@@ -15,7 +15,7 @@ const FormFieldKind = "form_field"
 func PropertyTypes() []PropertyType {
 	return []PropertyType{
 		PropString, PropText, PropMarkdown, PropBool, PropInt, PropEnum, PropMultiEnum, PropRef, PropTags, PropJSON,
-		PropDateTime, PropDate, PropColor, PropPath, PropFile, PropDir, PropURL, PropQuery, PropCommand,
+		PropDateTime, PropDate, PropColor, PropIcon, PropPath, PropFile, PropDir, PropURL, PropQuery, PropCommand,
 	}
 }
 
