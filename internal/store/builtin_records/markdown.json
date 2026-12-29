@@ -1,0 +1,11 @@
+{
+  "settings": {
+    "ui.markdown_components": {
+      "title": "Rich Markdown Components",
+      "value": true,
+      "valueType": "bool",
+      "category": "ui",
+      "description": "Render Markdown blocks with dedicated components: aligned tables, syntax-highlighted fenced code blocks, callouts, checklists, lists, dividers, and per-level headings. Off: minimal plain Markdown layout."
+    }
+  }
+}

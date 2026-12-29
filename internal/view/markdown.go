@@ -1,10 +1,9 @@
 package view
 
 import (
-	"regexp"
 	"strings"
-	"unicode"
 
+	"bright/internal/mdcomp"
 	"bright/internal/page/refpill"
 	"bright/internal/render"
 	"bright/internal/vt"
@@ -17,6 +16,15 @@ type MarkdownLine struct {
 	FG   vt.Color
 	Bold bool
 	line textLine
+}
+
+// MarkdownPageLine is one laid-out Markdown line with page metadata (headings, checklists,
+// links, rules, surface tinting) for custom pages.
+type MarkdownPageLine struct {
+	Text, Tone, Nav, CheckLabel, LinkURL      string
+	Bold, Italic, Raised, Rule, Checked, More bool
+	Depth, CheckAt                            int
+	Rich                                      RichLine
 }
 
 // Markdown lays out a text in w columns as the record pages do. Plain text is in fg.
@@ -38,6 +46,45 @@ func Written(asMarkdown bool, pills refpill.Set, text string, w int, pal render.
 	return markdownLines(lines, pal, fg)
 }
 
+// MarkdownPage lays out a Markdown document for a page surface using typed block components
+// while preserving 0-based checklist line indices, heading anchors, links, and ref pills.
+func MarkdownPage(s interface{ Flag(string, bool) bool }, pills refpill.Set, md string, w int) []MarkdownPageLine {
+	if !MarkdownOn(s) {
+		raw := strings.Split(strings.ReplaceAll(pills.Show(md), "\r\n", "\n"), "\n")
+		var out []MarkdownPageLine
+		for _, line := range raw {
+			if strings.TrimSpace(line) == "" {
+				out = append(out, MarkdownPageLine{CheckAt: -1})
+				continue
+			}
+			for i, wl := range refpill.Carry(render.Wrap(line, max(8, w))) {
+				tl := textLine{text: wl}
+				out = append(out, MarkdownPageLine{
+					Text: refpill.Unmarked(wl), LinkURL: mdcomp.FirstURL(line), CheckAt: -1, More: i > 0, Rich: RichLine{tl},
+				})
+			}
+		}
+		return out
+	}
+	lines := mdcomp.Render(md, mdcomp.Options{
+		Width:      w,
+		Simple:     !MarkdownComponentsOn(s),
+		Transform:  pills.Show,
+		Highlight:  highlightCode,
+		FileRender: renderFileBlockMD,
+	})
+	out := make([]MarkdownPageLine, len(lines))
+	for i, l := range lines {
+		tl := fromMDLine(l)
+		out[i] = MarkdownPageLine{
+			Text: refpill.Unmarked(l.Text), Tone: l.Tone, Nav: l.Nav, CheckLabel: l.CheckLabel, LinkURL: l.LinkURL,
+			Bold: l.Bold, Italic: l.Italic, Raised: l.Raised, Rule: l.Rule, Checked: l.Checked, More: l.More,
+			Depth: l.Depth, CheckAt: l.CheckAt, Rich: RichLine{tl},
+		}
+	}
+	return out
+}
+
 func markdownLines(lines []textLine, pal render.Palette, fg vt.Color) []MarkdownLine {
 	out := make([]MarkdownLine, len(lines))
 	for i, l := range lines {
@@ -54,7 +101,10 @@ func markdownLines(lines []textLine, pal render.Palette, fg vt.Color) []Markdown
 func (m MarkdownLine) Draw(scr *render.Screen, x, y, w int, bg vt.Color, pal render.Palette) int {
 	var attrs vt.Attr
 	if m.Bold {
-		attrs = vt.AttrBold
+		attrs |= vt.AttrBold
+	}
+	if m.line.italic {
+		attrs |= vt.AttrItalic
 	}
 	return drawPilled(m.line, scr, x, y, w, refpill.Set{}, refpill.Look{FG: m.FG, BG: bg, Attrs: attrs}, pal)
 }
@@ -64,56 +114,10 @@ type inlineSpan struct {
 	text, look, uri string
 }
 
-var inlineMark = regexp.MustCompile(
-	"\\*\\*([^*\n]+)\\*\\*" +
-		"|`([^`\n]+)`" +
-		"|\\[([^\\]\n]+)\\]\\(((?:https?|file)://[^\\s)]+)\\)" +
-		"|((?:https?|file)://[^\\s<>()\\[\\]\"'`|]+)" +
-		"|\\*([^\\s*](?:[^*\n]*[^\\s*])?)\\*",
-)
-
-func letterAt(s string, i int) bool {
-	return i >= 0 && i < len(s) && (s[i] == '_' || unicode.IsLetter(rune(s[i])) || unicode.IsDigit(rune(s[i])))
-}
-
-// inlineSpans splits a line at its **bold**, *italic*, `code`, [label](url), and bare URL parts.
-func inlineSpans(s string) []inlineSpan {
-	var out []inlineSpan
-	pos := 0
-	for _, m := range inlineMark.FindAllStringSubmatchIndex(s, -1) {
-		if m[12] >= 0 && (letterAt(s, m[0]-1) || letterAt(s, m[1])) {
-			continue // a sum like 2*3*4, not a mark
-		}
-		if m[0] > pos {
-			out = append(out, inlineSpan{text: s[pos:m[0]]})
-		}
-		switch {
-		case m[2] >= 0:
-			out = append(out, inlineSpan{text: s[m[2]:m[3]], look: "bold"})
-		case m[4] >= 0:
-			out = append(out, inlineSpan{text: s[m[4]:m[5]], look: "code"})
-		case m[6] >= 0:
-			out = append(out, inlineSpan{text: s[m[6]:m[7]], look: "link", uri: s[m[8]:m[9]]})
-		case m[10] >= 0:
-			raw := s[m[10]:m[11]]
-			url := strings.TrimRight(raw, ".,;:!?*_")
-			out = append(out, inlineSpan{text: url, look: "link", uri: url})
-			if tail := raw[len(url):]; tail != "" {
-				out = append(out, inlineSpan{text: tail})
-			}
-		case m[12] >= 0:
-			out = append(out, inlineSpan{text: s[m[12]:m[13]], look: "italic"})
-		}
-		pos = m[1]
-	}
-	if pos < len(s) {
-		out = append(out, inlineSpan{text: s[pos:]})
-	}
-	return out
-}
+func inlineSpans(s string) []inlineSpan { return fromMDSpans(mdcomp.ParseInline(s)) }
 
 // Unmarked is a Markdown text without the marks of bold, italic and code, for a preview.
-func Unmarked(text string) string { return plainText(inlineSpans(text)) }
+func Unmarked(text string) string { return mdcomp.Unmarked(text) }
 
 func plainText(spans []inlineSpan) string {
 	var b strings.Builder
@@ -123,64 +127,73 @@ func plainText(spans []inlineSpan) string {
 	return b.String()
 }
 
-// spreadSpans gives each wrapped line the spans of its own letters. Wrapping only drops or
-// adds spaces, so the letters of the lines follow those of the spans in order.
-func spreadSpans(spans []inlineSpan, lines []string) [][]inlineSpan {
-	type tag struct{ look, uri string }
-	var src []rune
-	var tags []tag
-	for _, sp := range spans {
-		for _, r := range sp.text {
-			src, tags = append(src, r), append(tags, tag{sp.look, sp.uri})
-		}
+func fromMDSpans(spans []mdcomp.Span) []inlineSpan {
+	if len(spans) == 0 {
+		return nil
 	}
-	out := make([][]inlineSpan, len(lines))
-	at := 0
-	for i, line := range lines {
-		for _, r := range line {
-			var t tag
-			if unicode.IsSpace(r) {
-				if at < len(src) && unicode.IsSpace(src[at]) {
-					t = tags[at] // a space inside a part keeps its look
-				}
-				for at < len(src) && unicode.IsSpace(src[at]) {
-					at++
-				}
-			} else {
-				for at < len(src) && src[at] != r {
-					at++
-				}
-				if at < len(src) {
-					t = tags[at]
-					at++
-				}
-			}
-			if n := len(out[i]); n > 0 && out[i][n-1].look == t.look && out[i][n-1].uri == t.uri {
-				out[i][n-1].text += string(r)
-			} else {
-				out[i] = append(out[i], inlineSpan{text: string(r), look: t.look, uri: t.uri})
-			}
+	out := make([]inlineSpan, len(spans))
+	for i, sp := range spans {
+		out[i] = inlineSpan{text: sp.Text, look: sp.Look, uri: sp.URI}
+	}
+	return out
+}
+
+func toMDSpans(spans []inlineSpan) []mdcomp.Span {
+	if len(spans) == 0 {
+		return nil
+	}
+	out := make([]mdcomp.Span, len(spans))
+	for i, sp := range spans {
+		out[i] = mdcomp.Span{Text: sp.text, Look: sp.look, URI: sp.uri}
+	}
+	return out
+}
+
+func fromMDLine(l mdcomp.Line) textLine {
+	return textLine{text: l.Text, tone: l.Tone, bold: l.Bold, italic: l.Italic, raised: l.Raised, spans: fromMDSpans(l.Spans)}
+}
+
+func fromMDLines(lines []mdcomp.Line) []textLine {
+	out := make([]textLine, len(lines))
+	for i, l := range lines {
+		out[i] = fromMDLine(l)
+	}
+	return out
+}
+
+// highlightCode reuses Bright's 23-language syntax highlighter for fenced Markdown code blocks.
+func highlightCode(langName, code string, w int) []mdcomp.Line {
+	name := strings.ToLower(strings.TrimSpace(langName))
+	if mapped, ok := formatNames[name]; ok {
+		name = mapped
+	}
+	lang, ok := languages[name]
+	if !ok {
+		return nil
+	}
+	var out []mdcomp.Line
+	until, look := "", ""
+	for _, raw := range strings.Split(strings.TrimRight(code, "\n"), "\n") {
+		clean := strings.ReplaceAll(strings.TrimRight(raw, " \t"), "\t", "    ")
+		var spans []inlineSpan
+		spans, until, look = lang.colour(clean, until, look)
+		for _, row := range wrapSpans(spans, max(8, w)) {
+			out = append(out, mdcomp.Line{Text: plainText(row), Spans: toMDSpans(row), CheckAt: -1})
 		}
 	}
 	return out
 }
 
-// carryPills goes on with a pill on the next line when it is wrapped, as refpill.Carry does for
-// lines without spans.
-func carryPills(lines [][]inlineSpan) [][]inlineSpan {
-	var texts []string
-	for _, spans := range lines {
-		for _, sp := range spans {
-			texts = append(texts, sp.text)
-		}
+func renderFileBlockMD(raw string, w int) ([]mdcomp.Line, bool) {
+	lines, ok := readFileBlock(raw, w)
+	if !ok {
+		return nil, false
 	}
-	texts = refpill.Carry(texts)
-	for _, spans := range lines {
-		for i := range spans {
-			spans[i].text, texts = texts[0], texts[1:]
-		}
+	out := make([]mdcomp.Line, len(lines))
+	for i, l := range lines {
+		out[i] = mdcomp.Line{Text: l.text, Tone: l.tone, Bold: l.bold, Italic: l.italic, Raised: l.raised, Spans: toMDSpans(l.spans), CheckAt: -1}
 	}
-	return lines
+	return out, true
 }
 
 // drawLine paints the line: bold parts bold, code parts in the colour of code blocks.
@@ -189,6 +202,10 @@ func drawLine(l textLine, scr *render.Screen, x, y, w int, fg, bg vt.Color, attr
 }
 
 func drawPilled(l textLine, scr *render.Screen, x, y, w int, pills refpill.Set, look refpill.Look, pal render.Palette) int {
+	if l.raised && look.BG == pal.Bg && pal.Surface != pal.Bg {
+		look.BG = pal.Surface
+		scr.FillRect(render.Rect{X: x, Y: y, W: w, H: 1}, ' ', look.FG, look.BG, 0)
+	}
 	fg, attrs := look.FG, look.Attrs
 	if len(l.spans) == 0 {
 		return pills.Draw(scr, x, y, w, l.text, look, pal)
@@ -210,7 +227,7 @@ func drawPilled(l textLine, scr *render.Screen, x, y, w int, pills refpill.Set, 
 			spFG = paint(pal, "cyan")
 			spAttrs |= vt.AttrUnderline
 		case "":
-		default: // the parts of a file have the name of their colour
+		default: // syntax tokens and component accents use semantic tone names
 			spFG = paint(pal, sp.look)
 		}
 		part := look
@@ -222,60 +239,4 @@ func drawPilled(l textLine, scr *render.Screen, x, y, w int, pills refpill.Set, 
 		x = end
 	}
 	return x
-}
-
-// tables lays out each Markdown table in lines as columns: no pipes, no rule under the
-// head, every column as wide as its widest value. Lines inside a code block are kept.
-// Only the rows of a table have spans, and of their looks only the links are kept.
-func tables(lines []string) []textLine {
-	out := make([]textLine, 0, len(lines))
-	code := false
-	for i := 0; i < len(lines); i++ {
-		trim := strings.TrimSpace(lines[i])
-		if strings.HasPrefix(trim, "```") {
-			code = !code
-		}
-		if code || !strings.HasPrefix(trim, "|") {
-			out = append(out, textLine{text: lines[i]})
-			continue
-		}
-		var rows [][][]inlineSpan
-		var widths []int
-		head := -1
-		for ; i < len(lines) && strings.HasPrefix(strings.TrimSpace(lines[i]), "|"); i++ {
-			body := strings.Trim(strings.TrimSpace(lines[i]), "|")
-			if strings.Trim(body, "-:| ") == "" {
-				head = len(rows) - 1 // the rule: what is above it is the head
-				continue
-			}
-			var cells [][]inlineSpan
-			for c, cell := range strings.Split(body, "|") {
-				cells = append(cells, inlineSpans(strings.TrimSpace(cell)))
-				if c == len(widths) {
-					widths = append(widths, 0)
-				}
-				widths[c] = max(widths[c], render.StringWidth(plainText(cells[c])))
-			}
-			rows = append(rows, cells)
-		}
-		i--
-		for r, cells := range rows {
-			row := textLine{bold: r == head}
-			for c, cell := range cells {
-				for _, sp := range cell {
-					if sp.uri == "" {
-						sp.look = ""
-					}
-					row.spans = append(row.spans, sp)
-				}
-				if c < len(cells)-1 {
-					gap := widths[c] - render.StringWidth(plainText(cell)) + 2
-					row.spans = append(row.spans, inlineSpan{text: strings.Repeat(" ", gap)})
-				}
-			}
-			row.text = plainText(row.spans)
-			out = append(out, row)
-		}
-	}
-	return out
 }
