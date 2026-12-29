@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.196","since":"v0.3.195"},
 {"version":"v0.3.195","since":"v0.3.194",
 "settings":[
 {"what":"new","now":{"id":"git.block_merge_on_idle_shell","title":"Block Merge on Idle Shell","value":false}}

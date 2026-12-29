@@ -1,5 +1,29 @@
 [
 {
+  "version": "v0.3.196",
+  "date": "2026-12-28",
+  "summary": "200-line package headroom and unlimited release news entries",
+  "changes": [
+    {
+      "text": "[[Package Headroom]] lets packages grow up to 200 lines over their limit instead of 25 so branches are not sent back for a few extra lines",
+      "where": "Queues ({page:queues}) when handed-in branches run release tests",
+      "open": "queues",
+      "look": "Watch handed-in branches on Queues ({page:queues}) that add up to 200 lines over a package's limit.",
+      "expect": "Branches within 200 lines over a package's limit pass release tests instead of being sent back.",
+      "feature": "Package Headroom"
+    },
+    {
+      "text": "[[Unlimited Release News]] removes the 3-entry limit per branch so each new change gets its own entry on What's new",
+      "where": "What's new ({page:whatsnew}) on future releases",
+      "open": "whatsnew",
+      "look": "Check multi-change branches on What's new ({page:whatsnew}) after upcoming releases.",
+      "expect": "Every distinct visible change from a branch gets its own entry instead of stopping at 3.",
+      "feature": "What's New"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.195",
   "date": "2026-12-28",
   "summary": "Component-based Markdown, empty-record flash, filter auto-fill, single main project, and hardened queue and release recovery",
