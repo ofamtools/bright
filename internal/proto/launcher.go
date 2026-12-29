@@ -5,8 +5,8 @@ import (
 	"slices"
 	"time"
 
-	"bright/internal/keymap"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 )
 

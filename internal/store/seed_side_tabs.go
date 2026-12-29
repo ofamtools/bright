@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // KeepChosen keeps what the owner chose with a key instead of the value of a setting.

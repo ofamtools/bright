@@ -3,7 +3,7 @@ package store
 import (
 	"context"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // seedFolderLists says once in the noun of an older database that the dirs of a project are

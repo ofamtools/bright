@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // use is what else uses a key in a mode: blocker has the same guard, so both would fire

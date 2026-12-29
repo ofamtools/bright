@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 var now = time.Date(2026, 5, 4, 12, 0, 0, 0, time.UTC)

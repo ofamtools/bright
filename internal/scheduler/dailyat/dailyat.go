@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // Next computes the next occurrence of local wall-clock HH:MM strictly after now, in UTC.

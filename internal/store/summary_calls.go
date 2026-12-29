@@ -7,7 +7,7 @@ import (
 	"errors"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // summaryCallSchema remembers each try to summarize a turn by itself.

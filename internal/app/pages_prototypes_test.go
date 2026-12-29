@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/catalog"
-	"bright/internal/keymap"
-	"bright/internal/proto"
-	"bright/internal/proto/gallery"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/proto"
+	"ofam.dev/mabuchii/internal/proto/gallery"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-edit/textedit"
 	"ofam.dev/o-term/vt"
 )

@@ -6,10 +6,10 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"bright/internal/buildinfo"
-	"bright/internal/dispatch"
-	"bright/internal/domain"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 
 	"github.com/mattn/go-runewidth"

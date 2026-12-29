@@ -3,8 +3,8 @@ package fable
 import (
 	"time"
 
-	"bright/internal/keymap"
-	"bright/internal/proto"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/proto"
 )
 
 // repoLine is one row of the Repos page: a repo, or one of its worktrees under it.

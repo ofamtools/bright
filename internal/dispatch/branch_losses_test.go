@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func (l *branchLab) put(path, text string) {

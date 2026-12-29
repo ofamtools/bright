@@ -10,8 +10,8 @@ import (
 	"slices"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // Source is where the records are read. The Snapshot of a page is one.

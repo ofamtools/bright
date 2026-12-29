@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/pipeline"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/pipeline"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // laundry is a queue with a clock of its own and an engine that only writes its runs down.

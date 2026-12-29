@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"math"
 
-	"bright/internal/proto"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/proto"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 )
 

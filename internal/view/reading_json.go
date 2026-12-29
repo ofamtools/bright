@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 // jsonNode is a JSON value with its fields in the order of the file.

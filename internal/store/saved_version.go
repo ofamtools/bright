@@ -9,8 +9,8 @@ import (
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 
-	"bright/internal/buildinfo"
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // The daemon moves the saved data on when it starts, and nobody else does while it runs. So a

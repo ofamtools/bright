@@ -1,4 +1,4 @@
-package main
+package launch
 
 import (
 	"context"
@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"bright/internal/app"
-	"bright/internal/buildinfo"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/app"
+	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 const releaseUsage = `Usage:
@@ -28,12 +28,12 @@ and more. bright actions release names them all.`
 
 // aboutThisBuild is true for what is asked of the build itself. All else about releases is in the
 // catalog, as for every noun.
-func aboutThisBuild(args []string) bool {
+func AboutThisBuild(args []string) bool {
 	return len(args) == 0 || args[0] == "compare" || args[0] == "changes" || args[0] == "--help" || args[0] == "-h"
 }
 
 // runReleaseCommand needs no database: it compares what is built in.
-func runReleaseCommand(ctx context.Context, args []string) error {
+func RunReleaseCommand(ctx context.Context, args []string) error {
 	version, dir := "", filepath.Join("internal", "buildinfo")
 	if entries := buildinfo.Changelog(); len(entries) > 0 {
 		version = entries[0].Version

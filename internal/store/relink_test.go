@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func TestRelinkRenameCascadesRelationsPropsAndHistory(t *testing.T) {

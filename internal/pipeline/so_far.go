@@ -14,8 +14,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // soFar is what a run has to know to go on in the middle. A run whose pipeline goes on after a

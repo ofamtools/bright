@@ -3,9 +3,9 @@ package app
 import (
 	"sync"
 
-	"bright/internal/dispatch"
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // actionRun is one action that runs on many records in the background, one after the other.

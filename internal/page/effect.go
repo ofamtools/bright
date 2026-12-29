@@ -1,6 +1,6 @@
 package page
 
-import "bright/internal/domain"
+import "ofam.dev/mabuchii/internal/domain"
 
 // Effect is a request to the shell, which carries them out in order.
 type Effect interface{ effect() }

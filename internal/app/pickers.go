@@ -6,16 +6,16 @@ import (
 	"fmt"
 	"strings"
 
-	"bright/internal/app/visualpick"
-	"bright/internal/catalog"
-	"bright/internal/dispatch"
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/agents"
-	"bright/internal/page/config"
-	"bright/internal/page/data"
-	"bright/internal/page/picker"
-	"bright/internal/pickerhub"
+	"ofam.dev/mabuchii/internal/app/visualpick"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/agents"
+	"ofam.dev/mabuchii/internal/page/config"
+	"ofam.dev/mabuchii/internal/page/data"
+	"ofam.dev/mabuchii/internal/page/picker"
+	"ofam.dev/mabuchii/internal/pickerhub"
 )
 
 // Universal pickers corresponding to every cycling action in bright:

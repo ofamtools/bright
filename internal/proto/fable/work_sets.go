@@ -1,6 +1,6 @@
 package fable
 
-import "bright/internal/proto"
+import "ofam.dev/mabuchii/internal/proto"
 
 // WorkSets are the Work pages: designs of new pages for Bright itself, one set per
 // tab of the section. Each Blurb names the owner design the page comes from.

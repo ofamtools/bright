@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func TestSeedCodeFileNounSettingsAndMigration(t *testing.T) {

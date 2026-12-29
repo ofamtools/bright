@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/transcript/faketalk"
-	"bright/internal/turntext"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/transcript/faketalk"
+	"ofam.dev/mabuchii/internal/turntext"
 )
 
 // agyTalk is a pane with Antigravity: its hooks, and the file that it writes.

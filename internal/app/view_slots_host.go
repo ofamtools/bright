@@ -7,12 +7,12 @@ import (
 	"os"
 	"slices"
 
-	"bright/internal/dispatch"
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/agents"
-	"bright/internal/page/picker"
-	"bright/internal/view"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/agents"
+	"ofam.dev/mabuchii/internal/page/picker"
+	"ofam.dev/mabuchii/internal/view"
 )
 
 // viewAction carries out the actions on a view that need this window.

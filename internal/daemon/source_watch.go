@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/watch"
-	"bright/internal/watch/github"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/watch"
+	"ofam.dev/mabuchii/internal/watch/github"
 	"ofam.dev/o-agentkit/ghcli"
 )
 

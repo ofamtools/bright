@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // rootsTasks opens Tasks with ui.tasks_list = roots, in the layout that the page has by default.

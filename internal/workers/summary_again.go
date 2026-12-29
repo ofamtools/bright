@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // askedTurn is a turn whose summary somebody asked to make again.

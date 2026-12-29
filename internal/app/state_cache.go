@@ -7,10 +7,10 @@ import (
 	"sort"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/keymap"
-	"bright/internal/mux"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 )
 

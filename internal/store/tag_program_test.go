@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func seededStore(t *testing.T) (context.Context, *Store) {

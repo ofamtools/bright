@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // ErrAlreadyExists is returned when a target record Ref already exists.

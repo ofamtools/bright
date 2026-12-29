@@ -4,7 +4,7 @@ import (
 	"cmp"
 	"context"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // toggleActivePanes writes the settings by which every list of panes shows all or the active ones.

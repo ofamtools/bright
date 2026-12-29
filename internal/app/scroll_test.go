@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/page/list"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/list"
 )
 
 func setScrolloffSetting(t *testing.T, a *App, val int) {

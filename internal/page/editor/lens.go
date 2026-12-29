@@ -3,9 +3,9 @@ package editor
 import (
 	"fmt"
 
-	"bright/internal/page"
-	"bright/internal/page/grid"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/grid"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 // view is a way to look at a file.

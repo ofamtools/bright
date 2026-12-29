@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func TestWhatIsMadeAfterTheEndIsNotKept(t *testing.T) {

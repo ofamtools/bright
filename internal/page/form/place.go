@@ -3,8 +3,8 @@ package form
 import (
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // The values of ui.path_picker: how a field for a file or a folder opens the file picker.

@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/mux"
-	"bright/internal/signals"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/signals"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 func startTestDaemon(t *testing.T) (*Server, *Client, *store.Store) {

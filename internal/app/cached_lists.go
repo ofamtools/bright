@@ -4,8 +4,8 @@ import (
 	"context"
 	"slices"
 
-	"bright/internal/cache"
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/cache"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // cachedList is one of the lists of the cache, which filters it follows, and how it is sorted.

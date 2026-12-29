@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/catalog"
-	"bright/internal/domain"
-	"bright/internal/store"
-	"bright/internal/topics"
-	"bright/internal/turntext"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
+	"ofam.dev/mabuchii/internal/topics"
+	"ofam.dev/mabuchii/internal/turntext"
 )
 
 const (

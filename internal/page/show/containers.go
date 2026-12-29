@@ -1,12 +1,12 @@
 package show
 
 import (
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/navstage"
-	"bright/internal/page/show/actionbar"
-	"bright/internal/render"
-	"bright/internal/view"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/navstage"
+	"ofam.dev/mabuchii/internal/page/show/actionbar"
+	"ofam.dev/mabuchii/internal/render"
+	"ofam.dev/mabuchii/internal/view"
 )
 
 // The page has head containers (the action bar and dots strip) and, with a view of the

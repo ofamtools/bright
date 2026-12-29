@@ -12,11 +12,11 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/declarative"
-	"bright/internal/page/list"
-	"bright/internal/page/searchbox"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/page/list"
+	"ofam.dev/mabuchii/internal/page/searchbox"
 	"ofam.dev/o-edit/textedit"
 	"ofam.dev/o-tui/presenter"
 )

@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	"bright/internal/page"
-	"bright/internal/page/releasebook"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/releasebook"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 type output struct {

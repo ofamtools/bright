@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/mux"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // At an upgrade the panes live on, so a run that waits for its agent is left as it is.

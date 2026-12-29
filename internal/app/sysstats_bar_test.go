@@ -5,11 +5,11 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/catalog"
-	"bright/internal/dispatch"
-	"bright/internal/mux"
-	"bright/internal/render"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/render"
+	"ofam.dev/mabuchii/internal/store"
 	"ofam.dev/o-hostkit/sysstats"
 	"ofam.dev/o-term/vt"
 )

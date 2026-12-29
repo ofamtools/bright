@@ -8,14 +8,14 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/cycles"
-	"bright/internal/page/declarative"
-	"bright/internal/page/filelist"
-	"bright/internal/page/list"
-	"bright/internal/page/searchbox"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/cycles"
+	"ofam.dev/mabuchii/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/page/filelist"
+	"ofam.dev/mabuchii/internal/page/list"
+	"ofam.dev/mabuchii/internal/page/searchbox"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 // The actions that this page asks the shell for.

@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/catalog"
-	"bright/internal/pipeline"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/pipeline"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // TestUnfinishedActionsSaySo has nothing to look at when all are built.

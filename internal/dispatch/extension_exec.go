@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // defaultExtensionExecRunner really runs the program or the command of an extension.

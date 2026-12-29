@@ -4,10 +4,10 @@ import (
 	"strconv"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/list"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/list"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 
 	"github.com/mattn/go-runewidth"

@@ -8,11 +8,11 @@ import (
 	"sync"
 	"time"
 
-	"bright/internal/buildinfo"
-	"bright/internal/daemon"
-	"bright/internal/domain"
-	"bright/internal/mux"
-	"bright/internal/page/whatsnew"
+	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/daemon"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/page/whatsnew"
 )
 
 // ErrReloadExec is returned by App.Run when a local instance upgrade requests

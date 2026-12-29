@@ -6,15 +6,15 @@ import (
 	"path/filepath"
 	"strings"
 
-	"bright/internal/app/filepick"
-	"bright/internal/dispatch"
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/files"
-	"bright/internal/page/form"
-	"bright/internal/page/picker"
-	"bright/internal/page/reader"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/app/filepick"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/files"
+	"ofam.dev/mabuchii/internal/page/form"
+	"ofam.dev/mabuchii/internal/page/picker"
+	"ofam.dev/mabuchii/internal/page/reader"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 const readFile, pickFile, readerBytes = "record.read_file", "file.pick", 4 << 20

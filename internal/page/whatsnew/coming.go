@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/page/here"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/here"
 )
 
 // Coming is what an update brings: the versions, oldest first, and how many changes they have.

@@ -4,12 +4,12 @@ import (
 	"maps"
 	"slices"
 
-	"bright/internal/domain"
-	"bright/internal/keymap"
-	"bright/internal/motion"
-	"bright/internal/page"
-	"bright/internal/page/tasks"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/motion"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/tasks"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-edit/textedit"
 )
 

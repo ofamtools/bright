@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // The keys after t go on and back on every page, each time for what that page has.

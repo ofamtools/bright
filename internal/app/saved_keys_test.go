@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/buildinfo"
-	"bright/internal/domain"
-	"bright/internal/keymap"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // TestKeysOfAnotherVersion has a window beside data that an older or a newer daemon saved.

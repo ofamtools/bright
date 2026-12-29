@@ -7,8 +7,8 @@ import (
 	"os"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // A yes counts only for what was read. A step that keeps its answer notes what it began with, and

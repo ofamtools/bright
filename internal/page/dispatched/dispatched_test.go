@@ -3,7 +3,7 @@ package dispatched
 import (
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func pane(id, parent, task string) domain.Record {

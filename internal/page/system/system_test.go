@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // The order changes with every measurement. The cursor stays on the program, not on the line, so

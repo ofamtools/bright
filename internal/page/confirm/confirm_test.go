@@ -3,8 +3,8 @@ package confirm
 import (
 	"testing"
 
-	"bright/internal/page"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 func TestDialogDefaultsToCancelAndToggles(t *testing.T) {

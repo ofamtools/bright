@@ -5,17 +5,17 @@ import (
 	"fmt"
 	"strings"
 
-	"bright/internal/dispatch"
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/agents"
-	"bright/internal/page/branches"
-	"bright/internal/page/checklists"
-	"bright/internal/page/feed"
-	"bright/internal/page/filelist"
-	"bright/internal/page/sandbox"
-	"bright/internal/page/tasks"
-	"bright/internal/page/today"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/agents"
+	"ofam.dev/mabuchii/internal/page/branches"
+	"ofam.dev/mabuchii/internal/page/checklists"
+	"ofam.dev/mabuchii/internal/page/feed"
+	"ofam.dev/mabuchii/internal/page/filelist"
+	"ofam.dev/mabuchii/internal/page/sandbox"
+	"ofam.dev/mabuchii/internal/page/tasks"
+	"ofam.dev/mabuchii/internal/page/today"
 )
 
 func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Result, bool, error) {

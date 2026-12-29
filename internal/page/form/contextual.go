@@ -6,11 +6,11 @@ import (
 	"maps"
 	"slices"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/declarative"
-	"bright/internal/page/form/fieldrule"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/page/form/fieldrule"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 // ContextualSetting turns on that a form shows a field only when its rules fit the other values.

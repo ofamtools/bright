@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"slices"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // recordVersions numbers the loaded records of each noun, so that a page can keep what it

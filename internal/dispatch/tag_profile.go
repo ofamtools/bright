@@ -5,8 +5,8 @@ import (
 	"context"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/mux"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/mux"
 )
 
 // tagProfile is the model profile that a tag brings along for a new agent: a tag in the prompt

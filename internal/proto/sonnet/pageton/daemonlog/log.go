@@ -7,11 +7,11 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/keymap"
-	"bright/internal/proto"
-	"bright/internal/proto/kit"
-	"bright/internal/proto/sonnet/pageton/logfeed"
-	"bright/internal/proto/sonnet/pageton/shell"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/proto"
+	"ofam.dev/mabuchii/internal/proto/kit"
+	"ofam.dev/mabuchii/internal/proto/sonnet/pageton/logfeed"
+	"ofam.dev/mabuchii/internal/proto/sonnet/pageton/shell"
 	"ofam.dev/o-term/vt"
 )
 

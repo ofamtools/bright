@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/declarative"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 	"ofam.dev/o-tui/value"
 )

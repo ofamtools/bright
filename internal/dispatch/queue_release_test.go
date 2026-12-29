@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/queue"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/queue"
 )
 
 // releaseLab is a queue with three branches that a run took.

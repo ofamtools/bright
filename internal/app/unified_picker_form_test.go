@@ -3,8 +3,8 @@ package app
 import (
 	"testing"
 
-	"bright/internal/page/picker"
-	"bright/internal/page/picker/flow"
+	"ofam.dev/mabuchii/internal/page/picker"
+	"ofam.dev/mabuchii/internal/page/picker/flow"
 )
 
 // A picker of records opens the form of a new one on top of itself, filled with the filter

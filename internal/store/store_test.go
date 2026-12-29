@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func TestStoreZeroMigrationAndRelations(t *testing.T) {

@@ -3,8 +3,8 @@ package app
 import (
 	"testing"
 
-	"bright/internal/catalog"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // Every list that a page can ask for is in memory after a load, and none can be dropped.

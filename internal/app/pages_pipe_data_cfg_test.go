@@ -3,8 +3,8 @@ package app
 import (
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // The text in the field steps is how a pipeline had its steps before there were records of them.

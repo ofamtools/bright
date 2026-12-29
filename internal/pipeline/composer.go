@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/catalog"
+	"ofam.dev/mabuchii/internal/catalog"
 )
 
 // ComposerChoice is a picker-ready option for building steps in pipelines or composed verbs.

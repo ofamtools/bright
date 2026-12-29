@@ -3,8 +3,8 @@ package app
 import (
 	"slices"
 
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // taskIndex is the tasks each record is linked to. Pages ask for it for every record of

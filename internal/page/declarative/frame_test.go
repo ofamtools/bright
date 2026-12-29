@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/onerelease"
-	"bright/internal/page/releases"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/onerelease"
+	"ofam.dev/mabuchii/internal/page/releases"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 var now = time.Date(2026, 12, 26, 15, 0, 0, 0, time.Local)

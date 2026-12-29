@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 func number(n int) string { return fmt.Sprint(n) }

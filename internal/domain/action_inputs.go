@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode"
 
-	"bright/internal/catalog"
+	"ofam.dev/mabuchii/internal/catalog"
 )
 
 // Prompt kinds returned by MissingRequiredInputs for declarative action auto-prompting.

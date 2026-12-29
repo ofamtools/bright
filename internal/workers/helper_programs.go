@@ -10,8 +10,8 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // HelperPrograms are the agent programs as Bright's own helpers use them: one question, one

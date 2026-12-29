@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/keymap"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
 )
 
 func (d *Dispatcher) dispatchBindingGaps(ctx context.Context, _ string, _ map[string]any) (Result, error) {

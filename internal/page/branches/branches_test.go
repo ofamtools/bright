@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 // repo makes a graph by hand: main with a long run, a branch that stands on another one, one that

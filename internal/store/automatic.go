@@ -3,9 +3,9 @@ package store
 import (
 	"context"
 
-	"bright/internal/callerpane"
-	"bright/internal/dispatched"
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/callerpane"
+	"ofam.dev/mabuchii/internal/dispatched"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 type automaticKey struct{}

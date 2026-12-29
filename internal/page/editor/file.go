@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/o-edit/modal"
 	"ofam.dev/o-edit/structdoc"
 )

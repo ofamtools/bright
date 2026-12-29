@@ -4,10 +4,10 @@ import (
 	"context"
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/keymap"
-	"bright/internal/page"
-	"bright/internal/page/tasks"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/tasks"
 )
 
 const keptText = "Remember every single word of this long note because the title only has room for a short part of it KEEPEND"

@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"maps"
 
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // sharedWith are the pages whose state a modal shows, so that they come back before it opens.

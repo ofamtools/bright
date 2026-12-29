@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func (d *Dispatcher) dispatchFileAction(ctx context.Context, actionID string, args map[string]any) (Result, bool, error) {

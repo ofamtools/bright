@@ -1,9 +1,9 @@
 package ui
 
 import (
-	"bright/internal/keymap"
-	"bright/internal/proto"
-	"bright/internal/proto/kit"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/proto"
+	"ofam.dev/mabuchii/internal/proto/kit"
 )
 
 // Group is one category of keys on the keys overlay.

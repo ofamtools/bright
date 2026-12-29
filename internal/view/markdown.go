@@ -3,10 +3,10 @@ package view
 import (
 	"strings"
 
-	"bright/internal/mdcomp"
-	"bright/internal/mdcomp/parse"
-	"bright/internal/page/refpill"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/mdcomp"
+	"ofam.dev/mabuchii/internal/mdcomp/parse"
+	"ofam.dev/mabuchii/internal/page/refpill"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 )
 

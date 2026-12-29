@@ -6,9 +6,9 @@ import (
 	"strconv"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/tasks"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/tasks"
 )
 
 func (a *App) mainSize() (w, h, fullW int) {

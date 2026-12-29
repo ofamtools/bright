@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // StoredOutput is how much of the output of a step stands in the run itself.

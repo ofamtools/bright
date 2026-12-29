@@ -7,9 +7,9 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/store"
-	"bright/internal/workers"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
+	"ofam.dev/mabuchii/internal/workers"
 )
 
 // WhitespaceOutcome is the structured result returned by task/checklist whitespace cleanup.

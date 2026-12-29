@@ -1,6 +1,6 @@
 package page
 
-import "bright/internal/domain"
+import "ofam.dev/mabuchii/internal/domain"
 
 // ShowGraph hands the Branches page a repo: its commits, whose HEAD is meant, and the settings.
 // Without a graph it is still being read, or Problem says why it cannot be.

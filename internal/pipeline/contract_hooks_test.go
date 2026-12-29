@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 func TestComputeAndVerifyContractSHA(t *testing.T) {

@@ -8,11 +8,11 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"bright/internal/catalog"
-	"bright/internal/dispatch"
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/confirm"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/confirm"
 )
 
 // FitsFor lists the actions that take any of these records: those of the noun first, then

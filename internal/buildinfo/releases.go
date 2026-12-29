@@ -12,7 +12,7 @@ import (
 	"slices"
 	"sync"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // releases.json says what each release added, changed and removed, newest first. builtins.json

@@ -3,7 +3,7 @@ package page
 import (
 	"slices"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // TodayTasks is the tasks of one day. It reads the whole tree, so a marked parent counts

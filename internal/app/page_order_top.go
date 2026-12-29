@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"slices"
 
-	"bright/internal/domain"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 
 	"github.com/mattn/go-runewidth"

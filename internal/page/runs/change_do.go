@@ -4,8 +4,8 @@ import (
 	"strconv"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // brightCan are the actions to choose from for a step that Bright does itself. Each comes with

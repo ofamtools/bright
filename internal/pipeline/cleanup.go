@@ -15,12 +15,12 @@ import (
 	"syscall"
 	"time"
 
-	"bright/internal/coordination"
-	"bright/internal/domain"
-	"bright/internal/gittrack"
-	"bright/internal/gitwork"
-	"bright/internal/setup"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/coordination"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/gittrack"
+	"ofam.dev/mabuchii/internal/gitwork"
+	"ofam.dev/mabuchii/internal/setup"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // removingProp holds a gittrack.Unfinished while a worktree is being removed.

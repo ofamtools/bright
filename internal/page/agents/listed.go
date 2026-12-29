@@ -3,9 +3,9 @@ package agents
 import (
 	"slices"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/dispatched"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/dispatched"
 )
 
 // runSlots are the slots of a workspace: a pane each, or one for all terminals of a pipeline

@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"reflect"
 
-	"bright/internal/catalog"
-	"bright/internal/domain"
-	"bright/internal/store"
-	"bright/internal/view"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
+	"ofam.dev/mabuchii/internal/view"
 )
 
 // viewLibrary is what the store and the catalog have for checking a view.

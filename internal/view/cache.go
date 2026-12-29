@@ -3,7 +3,7 @@ package view
 import (
 	"fmt"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 type parsedEntry struct {

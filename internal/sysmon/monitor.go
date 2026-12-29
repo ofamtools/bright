@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // openedFor is how long the answer about what leftovers have open is used again.

@@ -1,8 +1,8 @@
 package page
 
 import (
-	"bright/internal/domain"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 // Inset is something the shell shows inside a page's list, right below the row of one

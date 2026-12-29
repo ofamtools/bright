@@ -3,7 +3,7 @@ package mux
 import (
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func TestBeforeStartHearsWhatRuns(t *testing.T) {

@@ -3,7 +3,7 @@ package store
 import (
 	"context"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // WasUnlinked reports whether a relation between a and b, in either direction, was ever removed.

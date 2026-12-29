@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // TestAGoneIDIsNoOtherRecord looks up IDs that are not there next to records that look like them.

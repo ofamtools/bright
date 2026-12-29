@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // jsonPathForField returns a safely quoted SQLite JSON1 path for a property key.

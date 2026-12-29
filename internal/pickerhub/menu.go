@@ -9,10 +9,10 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/catalog"
-	"bright/internal/domain"
-	"bright/internal/page/form"
-	"bright/internal/page/picker"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/form"
+	"ofam.dev/mabuchii/internal/page/picker"
 )
 
 // menus.json holds every list of the hub: its title, its picker record, its fixed rows, and what

@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // option is one choice of a setting, and setting a row that can be changed: by its options,

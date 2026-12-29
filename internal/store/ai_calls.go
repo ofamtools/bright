@@ -7,7 +7,7 @@ import (
 	"errors"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // aiCallSchema is the list of every AI call that Bright makes itself. It is no kind of record:

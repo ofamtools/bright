@@ -7,9 +7,9 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/catalog"
-	"bright/internal/domain"
-	"bright/internal/page/picker"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/picker"
 )
 
 const rulePickerCustomID = "__rule_custom__"

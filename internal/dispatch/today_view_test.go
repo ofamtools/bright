@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // Called from the CLI or MCP, the action reports the effect the TUI would apply.

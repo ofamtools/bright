@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/page/refpill"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/page/refpill"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 func readText(r Reading) string {

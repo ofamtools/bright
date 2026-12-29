@@ -3,7 +3,7 @@ package sonnet
 import (
 	"testing"
 
-	"bright/internal/proto/prototest"
+	"ofam.dev/mabuchii/internal/proto/prototest"
 )
 
 func TestSets(t *testing.T) { prototest.Check(t, Sets()) }

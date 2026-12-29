@@ -3,8 +3,8 @@ package dispatch
 import (
 	"context"
 
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // TodayTasks is the tasks of one day, read from the store.

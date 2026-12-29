@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"bright/internal/dispatch"
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // slowActionLimit ends an action that waits for another machine. Most have a shorter limit of their own.

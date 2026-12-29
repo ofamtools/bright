@@ -3,10 +3,10 @@ package onerelease
 import (
 	"slices"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/releasebook"
-	"bright/internal/page/whatsnew"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/releasebook"
+	"ofam.dev/mabuchii/internal/page/whatsnew"
 )
 
 // on is what a row is about. The keys of the page ask for it.

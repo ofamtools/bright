@@ -3,10 +3,10 @@ package mdcomp
 import (
 	"strings"
 
-	"bright/internal/mdcomp/parse"
-	"bright/internal/page/grid"
-	"bright/internal/page/refpill"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/mdcomp/parse"
+	"ofam.dev/mabuchii/internal/page/grid"
+	"ofam.dev/mabuchii/internal/page/refpill"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 func visWidth(s string) int { return render.StringWidth(refpill.Unmarked(s)) }

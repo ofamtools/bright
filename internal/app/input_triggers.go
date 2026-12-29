@@ -6,11 +6,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/keymap"
-	"bright/internal/page"
-	"bright/internal/page/files"
-	"bright/internal/page/picker"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/files"
+	"ofam.dev/mabuchii/internal/page/picker"
 )
 
 // inputTriggerState holds strictly encapsulated state for the universal ctrl+x

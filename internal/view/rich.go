@@ -1,8 +1,8 @@
 package view
 
 import (
-	"bright/internal/page/refpill"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/page/refpill"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 )
 

@@ -10,10 +10,10 @@ import (
 	"strconv"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/page/form"
-	"bright/internal/page/form/fieldrule"
-	"bright/internal/page/picker"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/form"
+	"ofam.dev/mabuchii/internal/page/form/fieldrule"
+	"ofam.dev/mabuchii/internal/page/picker"
 )
 
 const (

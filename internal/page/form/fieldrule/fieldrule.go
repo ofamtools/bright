@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // Not is the key of a value that is any but the one it holds: {"harness": {"not": "shell"}}.

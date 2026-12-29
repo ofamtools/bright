@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/proto"
+	"ofam.dev/mabuchii/internal/proto"
 )
 
 func of(kind proto.Kind) *driver {

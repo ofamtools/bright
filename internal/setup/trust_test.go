@@ -10,9 +10,9 @@ import (
 	"sync"
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/gittrack"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/gittrack"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // trustPlace is a made-up home folder with the three files, and a repo with worktrees.

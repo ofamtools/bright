@@ -1,4 +1,4 @@
-module bright
+module ofam.dev/mabuchii
 
 go 1.27
 

@@ -7,12 +7,12 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/keymap"
-	"bright/internal/proto"
-	"bright/internal/proto/fable/gfargo/keys"
-	"bright/internal/proto/fable/gfargo/sheet"
-	"bright/internal/proto/kit"
-	"bright/internal/proto/sample"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/proto"
+	"ofam.dev/mabuchii/internal/proto/fable/gfargo/keys"
+	"ofam.dev/mabuchii/internal/proto/fable/gfargo/sheet"
+	"ofam.dev/mabuchii/internal/proto/kit"
+	"ofam.dev/mabuchii/internal/proto/sample"
 )
 
 // The dialogs. Only one is open at a time: opening one replaces the other.

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/dispatch"
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 const pageNoise pageID = domain.NoisePage

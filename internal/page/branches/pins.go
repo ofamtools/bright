@@ -3,7 +3,7 @@ package branches
 import (
 	"slices"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // Selection is what the two lists show.

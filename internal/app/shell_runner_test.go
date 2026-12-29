@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/dispatch"
-	"bright/internal/domain"
-	"bright/internal/keymap"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
 )
 
 func TestShellRunnerDialogPreviewsContextualCWDAndSubmitsModes(t *testing.T) {

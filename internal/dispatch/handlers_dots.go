@@ -8,8 +8,8 @@ import (
 	"strings"
 	"unicode"
 
-	"bright/internal/domain"
-	"bright/internal/dotorder"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/dotorder"
 )
 
 func filterExcludedDots(dots []domain.DotSpec, raw string) []domain.DotSpec {

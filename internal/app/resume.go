@@ -5,11 +5,11 @@ import (
 	"maps"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/form"
-	"bright/internal/page/input"
-	"bright/internal/page/reply"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/form"
+	"ofam.dev/mabuchii/internal/page/input"
+	"ofam.dev/mabuchii/internal/page/reply"
 )
 
 // The parts that the shell keeps beside those of the pages.

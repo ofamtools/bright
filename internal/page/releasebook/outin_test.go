@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 var noon = time.Date(2026, 12, 26, 12, 0, 0, 0, time.Local)

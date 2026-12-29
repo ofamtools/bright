@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/dispatch"
+	"ofam.dev/mabuchii/internal/dispatch"
 )
 
 // Whatever an action that the owner starts warns about reaches him, and nothing about the action

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // recordStep calls one action of Bright.

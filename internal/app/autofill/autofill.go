@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/page/notice"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/notice"
 )
 
 // Setting is the opt-out setting ID for filter-aware auto-fill on record creation.

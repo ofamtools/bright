@@ -1,6 +1,6 @@
 package page
 
-import "bright/internal/domain"
+import "ofam.dev/mabuchii/internal/domain"
 
 // ReadingBoards says that the shell started to read the boards or the repos.
 type ReadingBoards struct{}

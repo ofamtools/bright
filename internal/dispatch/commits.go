@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // dispatchCommit answers questions about ranges of commits. It only reads.

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/gittrack"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/gittrack"
 )
 
 func TestCommitRangesAndComparisons(t *testing.T) {

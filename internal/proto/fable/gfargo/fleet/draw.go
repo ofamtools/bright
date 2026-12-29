@@ -3,10 +3,10 @@ package fleet
 import (
 	"strconv"
 
-	"bright/internal/proto/fable/gfargo/sheet"
-	"bright/internal/proto/kit"
-	"bright/internal/proto/sample"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/proto/fable/gfargo/sheet"
+	"ofam.dev/mabuchii/internal/proto/kit"
+	"ofam.dev/mabuchii/internal/proto/sample"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 var columns = []sheet.Col{

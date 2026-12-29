@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/proto"
+	"ofam.dev/mabuchii/internal/proto"
 	"ofam.dev/o-edit/textedit"
 )
 

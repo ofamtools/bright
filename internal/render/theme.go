@@ -3,7 +3,7 @@ package render
 import (
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/o-term/vt"
 	oscreen "ofam.dev/o-tui/screen"
 )

@@ -6,7 +6,7 @@ package keys
 import (
 	"strings"
 
-	"bright/internal/keymap"
+	"ofam.dev/mabuchii/internal/keymap"
 )
 
 // Bind is one binding: its keys, what it does, and when it works.

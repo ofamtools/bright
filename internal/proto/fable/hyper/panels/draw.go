@@ -3,9 +3,9 @@ package panels
 import (
 	"strconv"
 
-	"bright/internal/proto/fable/hyper/look"
-	"bright/internal/proto/kit"
-	"bright/internal/proto/sample"
+	"ofam.dev/mabuchii/internal/proto/fable/hyper/look"
+	"ofam.dev/mabuchii/internal/proto/kit"
+	"ofam.dev/mabuchii/internal/proto/sample"
 	"ofam.dev/o-term/vt"
 )
 

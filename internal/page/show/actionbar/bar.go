@@ -3,9 +3,9 @@
 package actionbar
 
 import (
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/view"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/view"
 )
 
 // SettingActionBadges controls whether record Show pages render visible focusable and

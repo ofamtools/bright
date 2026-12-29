@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func TestOkayHoldsForOnePane(t *testing.T) {

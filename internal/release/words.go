@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"bright/internal/buildinfo"
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // words are what a release says of itself. Bright writes them more than once: from the tag, and later

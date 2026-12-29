@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/mux"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/mux"
 )
 
 // The panes end with the daemon. So one of them that is wrong, and a socket that is gone, must not

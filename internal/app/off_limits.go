@@ -3,9 +3,9 @@ package app
 import (
 	"slices"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/picker"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/picker"
 )
 
 func (a *App) offLimits() domain.OffLimits { return page.OffLimits(newPageSnapshot(a)) }

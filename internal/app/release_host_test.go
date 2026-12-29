@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/buildinfo"
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func (u *hubUI) line(text string) string {

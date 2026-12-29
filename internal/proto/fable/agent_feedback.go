@@ -3,8 +3,8 @@ package fable
 import (
 	"time"
 
-	"bright/internal/keymap"
-	"bright/internal/proto"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/proto"
 )
 
 const (

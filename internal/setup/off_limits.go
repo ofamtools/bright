@@ -3,7 +3,7 @@ package setup
 import (
 	"context"
 
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // offLimits tells an agent what must not be started on this machine. Nothing when the list is

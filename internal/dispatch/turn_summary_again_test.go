@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // says makes the model give a summary of these words with these tags.

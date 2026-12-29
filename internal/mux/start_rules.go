@@ -3,7 +3,7 @@ package mux
 import (
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // StartRules decide whether a program may be started, and what its agent is told about that.

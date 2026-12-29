@@ -6,8 +6,8 @@ import (
 	"slices"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // turnGroups is the turns that Feed lists, by pane. It is kept from frame to frame and

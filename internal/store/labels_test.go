@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/pipeline"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/pipeline"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // Contract for task-71471b0e (AC-1, AC-2 and the resolver half of AC-6).

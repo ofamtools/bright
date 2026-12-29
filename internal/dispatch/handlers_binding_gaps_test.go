@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/catalog"
-	"bright/internal/keymap"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 func TestDispatchBindingGaps(t *testing.T) {

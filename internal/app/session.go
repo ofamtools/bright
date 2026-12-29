@@ -4,8 +4,8 @@ import (
 	"context"
 	"slices"
 
-	"bright/internal/appstate"
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/appstate"
+	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/o-tui/value"
 )
 

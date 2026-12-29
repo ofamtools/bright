@@ -1,8 +1,8 @@
 package grid
 
 import (
-	"bright/internal/page"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 )
 

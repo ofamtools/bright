@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // nounHomes is where enter takes the records of the nouns that come with Bright.

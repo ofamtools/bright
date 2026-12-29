@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"bright/internal/shelltest"
+	"ofam.dev/mabuchii/internal/shelltest"
 )
 
 func TestMain(m *testing.M) { os.Exit(shelltest.Main(m)) }

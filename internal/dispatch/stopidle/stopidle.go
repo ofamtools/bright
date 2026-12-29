@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/mux"
-	"bright/internal/store"
-	"bright/internal/workers"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/store"
+	"ofam.dev/mabuchii/internal/workers"
 )
 
 // StopIdleOutcome is the structured result returned by pane.stop_idle. A stopped pane leaves

@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // NewPaneID returns a pane ID that nothing in the store uses or has used.

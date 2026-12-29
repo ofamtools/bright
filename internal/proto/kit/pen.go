@@ -7,7 +7,7 @@ package kit
 import (
 	"strings"
 
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 
 	"github.com/mattn/go-runewidth"

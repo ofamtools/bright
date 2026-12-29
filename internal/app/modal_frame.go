@@ -3,9 +3,9 @@ package app
 import (
 	"strings"
 
-	"bright/internal/keymap"
-	"bright/internal/page/list"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/page/list"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-edit/textedit"
 	"ofam.dev/o-term/vt"
 )

@@ -3,7 +3,7 @@ package store
 import (
 	"context"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // lateNounProps are all properties that newer versions add to nouns of an older database.

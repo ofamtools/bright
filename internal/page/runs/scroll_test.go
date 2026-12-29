@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 func failedRun(d *store, output string) {

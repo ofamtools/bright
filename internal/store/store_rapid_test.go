@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 	"pgregory.net/rapid"
 )
 

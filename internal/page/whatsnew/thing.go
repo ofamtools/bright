@@ -3,8 +3,8 @@ package whatsnew
 import (
 	"cmp"
 
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // Thing is a key, setting, action, page or noun that a release added, changed or removed. Other pages

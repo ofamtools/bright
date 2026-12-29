@@ -3,7 +3,7 @@ package pipeline
 import (
 	"context"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // Runner abstracts pipeline execution so the TUI, CLI, and MCP can drive either an

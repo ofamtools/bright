@@ -7,7 +7,7 @@ import (
 	"strings"
 	"sync"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 type scopeKey struct{}

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // readLocked also returns the properties exactly as they are stored.

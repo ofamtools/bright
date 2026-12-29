@@ -5,7 +5,7 @@ package cycles
 import (
 	"strings"
 
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // What a page can have that goes round, one after the other.

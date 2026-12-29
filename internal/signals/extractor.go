@@ -11,9 +11,9 @@ import (
 	"sync"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/review"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/review"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 const (

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode"
 
-	"bright/internal/catalog"
+	"ofam.dev/mabuchii/internal/catalog"
 )
 
 const (

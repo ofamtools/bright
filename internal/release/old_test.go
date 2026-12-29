@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/buildinfo"
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // oldRun makes a run that ended before anybody wrote releases down.

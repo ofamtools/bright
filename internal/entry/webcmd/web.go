@@ -1,4 +1,4 @@
-package main
+package webcmd
 
 import (
 	"bufio"
@@ -18,12 +18,13 @@ import (
 	"syscall"
 	"time"
 
-	"bright/internal/catalog"
-	"bright/internal/daemon"
-	"bright/internal/dispatch"
-	"bright/internal/mux"
-	"bright/internal/pipeline"
-	"bright/internal/web"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/daemon"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/entry/launch"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/pipeline"
+	"ofam.dev/mabuchii/internal/web"
 
 	mdweb "github.com/ofamtools/o-mdweb"
 )
@@ -291,7 +292,7 @@ func buildWebTargetURL(baseURL, absPath string, isDir bool) string {
 	return base + mdweb.PathURL("/md", absPath, isDir)
 }
 
-func runWebCommand(ctx context.Context, dbPath, sockPath string, args []string) error {
+func Run(ctx context.Context, dbPath, sockPath string, args []string) error {
 	spec, err := parseWebArgs(args)
 	if err != nil {
 		return err
@@ -446,7 +447,7 @@ func runWebServeDashboard(ctx context.Context, dbPath, sockPath string, spec web
 	if derr == nil {
 		defer dc.Detach()
 	}
-	st, err := openSaved(ctx, dbPath, dc)
+	st, err := launch.OpenSaved(ctx, dbPath, dc)
 	if err != nil {
 		return err
 	}

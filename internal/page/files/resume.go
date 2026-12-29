@@ -3,8 +3,8 @@ package files
 import (
 	"encoding/json"
 
-	"bright/internal/page"
-	"bright/internal/page/list"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/list"
 )
 
 type kept struct {

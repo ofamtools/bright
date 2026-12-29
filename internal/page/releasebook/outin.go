@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // farBehind puts the ways of what is not out in order: what is farthest from it is why the whole is not.

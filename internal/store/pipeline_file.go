@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"bright/internal/domain"
-	"bright/internal/store/pipesync"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store/pipesync"
 )
 
 // PipelineFile is pipelines with their steps, queues, nouns and tags, as they stand in a file.

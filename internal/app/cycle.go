@@ -4,10 +4,10 @@ import (
 	"cmp"
 	"maps"
 
-	"bright/internal/dispatch"
-	"bright/internal/domain"
-	"bright/internal/keymap"
-	"bright/internal/page/cycles"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/page/cycles"
 )
 
 // cycleAction runs the action behind a key of the t menu. For subtabs, the row of tabs that the

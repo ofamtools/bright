@@ -1,10 +1,10 @@
 package app
 
 import (
-	"bright/internal/catalog"
-	"bright/internal/dispatch"
-	"bright/internal/render"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/render"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // The parts of App that need only a few of its fields. Each has just those, so that what it can change is

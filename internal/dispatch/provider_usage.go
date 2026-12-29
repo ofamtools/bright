@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/providerusage"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/providerusage"
 )
 
 type usageCollectOptsKey struct{}

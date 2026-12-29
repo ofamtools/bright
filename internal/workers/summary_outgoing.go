@@ -6,9 +6,9 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/store"
-	"bright/internal/turns"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
+	"ofam.dev/mabuchii/internal/turns"
 )
 
 // OutgoingAutoTagResult reports the immediate heuristic summary and semantic tags applied

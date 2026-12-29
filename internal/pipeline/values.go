@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // StepGave is what a step of this run gave back, for {{stepId.field}} in a later one.

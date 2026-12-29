@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"strings"
 
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // why is the reason that a step stopped its run: in a few words, and in lines to read.

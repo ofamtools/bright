@@ -6,9 +6,9 @@ import (
 	"strconv"
 	"strings"
 
-	"bright/internal/keymap"
-	"bright/internal/proto"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/proto"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 // question is one field of a stepped form. A field with options is a choice.

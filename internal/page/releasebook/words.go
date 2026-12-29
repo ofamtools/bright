@@ -6,7 +6,7 @@ import (
 	"time"
 	"unicode"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func plural(n int, one, many string) string {

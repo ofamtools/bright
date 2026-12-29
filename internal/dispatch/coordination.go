@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/coordination"
-	"bright/internal/domain"
-	"bright/internal/gittrack"
-	"bright/internal/stagelog"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/coordination"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/gittrack"
+	"ofam.dev/mabuchii/internal/stagelog"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 const coordinationFilesShown = 20

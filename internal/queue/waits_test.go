@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/queue/diag"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/queue/diag"
 )
 
 // TestTheQueueWaitsForWhatIsGettingReady, so that both go out together.

@@ -3,7 +3,7 @@ package page
 import (
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // ShowReads hands over the last times that Bright read a source by itself, the newest first,

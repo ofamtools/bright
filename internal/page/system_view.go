@@ -1,6 +1,6 @@
 package page
 
-import "bright/internal/domain"
+import "ofam.dev/mabuchii/internal/domain"
 
 // ShowSystem hands over what uses the computer now, or why it could not be read.
 type ShowSystem struct {

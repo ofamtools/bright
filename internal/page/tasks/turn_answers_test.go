@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // A card of Tasks > Turns shows what the view of a turn says: by default the prompt and the

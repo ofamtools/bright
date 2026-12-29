@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/talk"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/talk"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 // talkShop is the shop with topics: the checkout form in turns 1 and 3, guests (a part of it)

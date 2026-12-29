@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode"
 
-	"bright/internal/page/refpill"
+	"ofam.dev/mabuchii/internal/page/refpill"
 )
 
 var (

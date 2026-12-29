@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/page/bypane"
-	"bright/internal/page/picker"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/bypane"
+	"ofam.dev/mabuchii/internal/page/picker"
 )
 
 // The setting takes the By pane page out of the page picker and the pins. Its command opens

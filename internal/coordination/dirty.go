@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/gittrack"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/gittrack"
 )
 
 // Dirty is everything on the disk that is dirty or not pushed, in all worktrees

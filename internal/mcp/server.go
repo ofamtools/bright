@@ -9,9 +9,9 @@ import (
 	"strings"
 	"sync"
 
-	"bright/internal/catalog"
-	"bright/internal/dispatch"
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // ToolDefinition is an MCP tool projected directly from a catalog.ActionSpec

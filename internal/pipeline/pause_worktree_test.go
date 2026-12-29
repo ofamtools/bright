@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 func TestPipelinePauseAndResumeBetweenSteps(t *testing.T) {
@@ -325,7 +325,7 @@ func TestPipelineAutoWorktreeCreatesAndRecordsIsolatedWorktree(t *testing.T) {
 	if gotRepo != repoDir {
 		t.Fatalf("creator repoRoot = %q, want %q", gotRepo, repoDir)
 	}
-	if !strings.HasPrefix(gotBranch, "bright/isolate-pipeline-run-") {
+	if !strings.HasPrefix(gotBranch, "ofam.dev/mabuchii/isolate-pipeline-run-") {
 		t.Fatalf("unexpected branch name %q", gotBranch)
 	}
 	if runRec.StringProp("worktreePath") != gotWT || runRec.StringProp("branch") != gotBranch || runRec.StringProp("worktreeId") == "" {

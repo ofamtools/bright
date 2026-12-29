@@ -18,7 +18,7 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/catalog"
+	"ofam.dev/mabuchii/internal/catalog"
 )
 
 // Which pipelines, steps and queues there are is data, and the owner can change all of it. So no

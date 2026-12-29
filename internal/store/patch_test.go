@@ -6,7 +6,7 @@ import (
 	"sync"
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // Several processes share one database file. Each store here stands for one process.

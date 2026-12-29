@@ -5,8 +5,8 @@ import (
 	"reflect"
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // A field that StepSpecs forgets is one that neither the page nor a run knows of.

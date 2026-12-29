@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/transcript/faketalk"
-	"bright/internal/workers"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/transcript/faketalk"
+	"ofam.dev/mabuchii/internal/workers"
 )
 
 // The record has the end of an answer, off the screen; the agent's file has all of it.

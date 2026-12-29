@@ -3,7 +3,7 @@ package page
 import (
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // ShowAudio delivers a fresh snapshot of Now Playing apps, audio devices, volumes, and dictation readiness.

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/keymap"
-	"bright/internal/mux"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/mux"
 	"ofam.dev/o-term/vt"
 )
 

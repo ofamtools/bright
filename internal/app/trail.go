@@ -3,7 +3,7 @@ package app
 import (
 	"slices"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 const trailLength = 64

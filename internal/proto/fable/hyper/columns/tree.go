@@ -5,8 +5,8 @@ package columns
 import (
 	"strconv"
 
-	"bright/internal/proto/fable/hyper/look"
-	"bright/internal/proto/sample"
+	"ofam.dev/mabuchii/internal/proto/fable/hyper/look"
+	"ofam.dev/mabuchii/internal/proto/sample"
 )
 
 // node is one place in the hierarchy. A node with kids opens as a column; a

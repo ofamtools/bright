@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/keymap"
-	"bright/internal/proto"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/proto"
 )
 
 // after sends keys to a fresh component, drawing after each one as the program does.

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // shownPaths is how many paths a question names one by one.

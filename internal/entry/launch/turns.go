@@ -1,20 +1,20 @@
-package main
+package launch
 
 import (
 	"context"
 	"errors"
 	"fmt"
 
-	"bright/internal/domain"
-	"bright/internal/store"
-	"bright/internal/turntext"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
+	"ofam.dev/mabuchii/internal/turntext"
 )
 
 const turnsUsage = `Usage:
   bright turns texts ID   the prompt and all that the agent wrote for a turn, read from the
                           file of the agent; nothing is stored`
 
-func runTurnsCommand(ctx context.Context, dbPath string, args []string) error {
+func RunTurnsCommand(ctx context.Context, dbPath string, args []string) error {
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h" || args[0] == "help") {
 		fmt.Println(turnsUsage)
 		return nil

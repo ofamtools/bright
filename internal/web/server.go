@@ -21,12 +21,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"bright/internal/buildinfo"
-	"bright/internal/catalog"
-	"bright/internal/dispatch"
-	"bright/internal/domain"
-	"bright/internal/mux"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/store"
 
 	mdweb "github.com/ofamtools/o-mdweb"
 )

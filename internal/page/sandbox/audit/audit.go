@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // SimContext names the simulated Page, Noun, and MajorMode for "what would have happened?".

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/page/data"
+	"ofam.dev/mabuchii/internal/page/data"
 )
 
 // bottom is the last line of the screen, where a search is typed.

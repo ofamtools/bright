@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"bright/internal/view/nearest"
+	"ofam.dev/mabuchii/internal/view/nearest"
 )
 
 // Whole is the address of the outermost node, unless a slot has that name.

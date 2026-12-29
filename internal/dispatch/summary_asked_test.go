@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // again asks for a new summary, and gives the answer or the reason against it.

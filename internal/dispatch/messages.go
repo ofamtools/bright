@@ -9,10 +9,10 @@ import (
 	"time"
 	"unicode"
 
-	"bright/internal/domain"
-	"bright/internal/store"
-	"bright/internal/turns"
-	"bright/internal/workers"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
+	"ofam.dev/mabuchii/internal/turns"
+	"ofam.dev/mabuchii/internal/workers"
 )
 
 // PaneText is a text for the program in a pane.

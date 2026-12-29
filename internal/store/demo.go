@@ -4,7 +4,7 @@ import (
 	"context"
 	"os"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // SeedDemo populates a rich, realistic workspace showcasing multi-agent sessions,

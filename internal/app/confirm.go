@@ -8,14 +8,14 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/catalog"
-	"bright/internal/dispatch/stopidle"
-	"bright/internal/domain"
-	"bright/internal/gittrack"
-	"bright/internal/page"
-	"bright/internal/page/confirm"
-	"bright/internal/page/picker"
-	"bright/internal/pipeline"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/dispatch/stopidle"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/gittrack"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/confirm"
+	"ofam.dev/mabuchii/internal/page/picker"
+	"ofam.dev/mabuchii/internal/pipeline"
 )
 
 // confirmOrRunAction gates every destructive catalog action behind the single

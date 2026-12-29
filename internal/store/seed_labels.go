@@ -3,7 +3,7 @@ package store
 import (
 	"context"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // renameLabels gives stored key bindings the new name of their action. A label that the owner

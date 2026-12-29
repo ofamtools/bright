@@ -3,9 +3,9 @@ package editor
 import (
 	"strconv"
 
-	"bright/internal/proto/fable/hyper/look"
-	"bright/internal/proto/fable/hyper/settings"
-	"bright/internal/proto/kit"
+	"ofam.dev/mabuchii/internal/proto/fable/hyper/look"
+	"ofam.dev/mabuchii/internal/proto/fable/hyper/settings"
+	"ofam.dev/mabuchii/internal/proto/kit"
 )
 
 func (f *form) Draw(p kit.Pen) {

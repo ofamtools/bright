@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/dedup"
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/dedup"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 func openReviewStore(t *testing.T) *store.Store {

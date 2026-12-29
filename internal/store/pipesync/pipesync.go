@@ -15,7 +15,7 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // SourceHashKey stores the canonical SHA-256 hash of the imported definition

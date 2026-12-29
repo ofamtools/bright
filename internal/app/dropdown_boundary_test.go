@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/page/picker"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/picker"
 )
 
 // Contract for task-3225cf4e (AC-5). Locked in step 2: do not edit.

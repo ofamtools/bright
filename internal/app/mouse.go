@@ -6,10 +6,10 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/keymap"
-	"bright/internal/page"
-	"bright/internal/page/refpill"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/refpill"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 const (

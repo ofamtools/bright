@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/gittrack"
-	"bright/internal/stagelog"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/gittrack"
+	"ofam.dev/mabuchii/internal/stagelog"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // Outcome is the dispatch result payload mapped into dispatch.Result.

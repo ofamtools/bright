@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/reply"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/reply"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // restarted hands a over to a new window on the same store, through the real variable and file.

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/workers"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/workers"
 	"ofam.dev/o-agentkit/checker"
 )
 

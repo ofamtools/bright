@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/page/queues"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/queues"
 )
 
 const pageQueues pageID = "queues"

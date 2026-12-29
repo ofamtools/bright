@@ -1,8 +1,8 @@
 package result
 
 import (
-	"bright/internal/page"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 // ask is the form that is open on this page: for an action from elsewhere, or for the

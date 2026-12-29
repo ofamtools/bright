@@ -14,8 +14,8 @@ import (
 	"time"
 	"unicode"
 
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // AttachmentFile is a file to keep, and what it belongs to. Without a MimeType its content says it.

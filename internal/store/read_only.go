@@ -9,7 +9,7 @@ import (
 	"os"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // OpenReadOnly opens an existing database for reading. SQLite refuses every write, and

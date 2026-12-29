@@ -13,8 +13,8 @@ import (
 	"sort"
 	"strings"
 
-	"bright/internal/actionhistory"
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/actionhistory"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // ErrWriteGated is returned to whoever changes a record of a VirtualNoun by hand. Reading is free.

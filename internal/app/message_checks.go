@@ -3,7 +3,7 @@ package app
 import (
 	"context"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // messageChecks is what the checker of messages between agents found, for the user.

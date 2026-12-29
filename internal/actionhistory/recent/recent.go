@@ -8,11 +8,11 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/actionhistory"
-	"bright/internal/actionhistory/mark"
-	"bright/internal/domain"
-	"bright/internal/page/picker"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/actionhistory"
+	"ofam.dev/mabuchii/internal/actionhistory/mark"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/picker"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 // Window is what the history needs of the window that it is shown in.

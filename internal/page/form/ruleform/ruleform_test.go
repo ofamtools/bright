@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func TestRulesAreBuiltFromChoices(t *testing.T) {

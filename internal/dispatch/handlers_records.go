@@ -9,11 +9,11 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/dedup"
-	"bright/internal/domain"
-	"bright/internal/review"
-	"bright/internal/store"
-	"bright/internal/store/projectnorm"
+	"ofam.dev/mabuchii/internal/dedup"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/review"
+	"ofam.dev/mabuchii/internal/store"
+	"ofam.dev/mabuchii/internal/store/projectnorm"
 )
 
 // linkCapture gives rec the pane and the projects of a capture: rec itself, or one with the same

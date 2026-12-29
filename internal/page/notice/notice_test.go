@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 func TestTextHeightAndDraw(t *testing.T) {

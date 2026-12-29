@@ -6,9 +6,9 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/gittrack"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/gittrack"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // Index is a read-only snapshot of active stage logs and open issues for building coordination boards.

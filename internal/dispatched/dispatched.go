@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // CollapseSubtasksSetting controls whether subtasks, child runs, and child panes

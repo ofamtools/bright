@@ -14,8 +14,8 @@ import (
 	"sync"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // ErrUntracked means the repo is not tracked: ignored, archived, deleted by the user, or nobody

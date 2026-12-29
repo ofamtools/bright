@@ -5,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // tree puts the lines of child lanes below their parent, when both are in the same group. A child

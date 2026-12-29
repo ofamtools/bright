@@ -7,9 +7,9 @@ import (
 	"sync"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/page/runs"
-	"bright/internal/pipeline"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/runs"
+	"ofam.dev/mabuchii/internal/pipeline"
 )
 
 const followedEvery = 5 * time.Second

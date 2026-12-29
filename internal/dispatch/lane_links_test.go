@@ -5,12 +5,12 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/catalog"
-	"bright/internal/dispatch"
-	"bright/internal/domain"
-	"bright/internal/mux"
-	"bright/internal/store"
-	"bright/internal/workers"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/store"
+	"ofam.dev/mabuchii/internal/workers"
 )
 
 func hasEdge(t *testing.T, st *store.Store, from domain.Ref, edge string, to domain.Ref) bool {

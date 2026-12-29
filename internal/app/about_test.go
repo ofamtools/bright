@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/buildinfo"
-	"bright/internal/domain"
-	"bright/internal/keymap"
-	"bright/internal/page/whatsnew"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/page/whatsnew"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 // runningRelease makes this test run as a release.

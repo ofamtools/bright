@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // behindLab is a repo that is released from another folder, while a file in the main one is not saved.

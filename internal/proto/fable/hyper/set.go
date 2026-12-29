@@ -2,13 +2,13 @@
 package hyper
 
 import (
-	"bright/internal/proto"
-	"bright/internal/proto/fable/hyper/columns"
-	"bright/internal/proto/fable/hyper/editor"
-	"bright/internal/proto/fable/hyper/monitor"
-	"bright/internal/proto/fable/hyper/panels"
-	"bright/internal/proto/fable/hyper/picker"
-	"bright/internal/proto/fable/hyper/stream"
+	"ofam.dev/mabuchii/internal/proto"
+	"ofam.dev/mabuchii/internal/proto/fable/hyper/columns"
+	"ofam.dev/mabuchii/internal/proto/fable/hyper/editor"
+	"ofam.dev/mabuchii/internal/proto/fable/hyper/monitor"
+	"ofam.dev/mabuchii/internal/proto/fable/hyper/panels"
+	"ofam.dev/mabuchii/internal/proto/fable/hyper/picker"
+	"ofam.dev/mabuchii/internal/proto/fable/hyper/stream"
 )
 
 // Set returns one component per kind. Each takes one row of the skill's

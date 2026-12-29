@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // ActivePanes answers for one frame which panes a list shows while the owner wants to see only

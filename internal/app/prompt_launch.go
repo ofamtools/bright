@@ -7,13 +7,13 @@ import (
 	"maps"
 	"strings"
 
-	"bright/internal/dispatch"
-	"bright/internal/domain"
-	"bright/internal/mux"
-	"bright/internal/page"
-	"bright/internal/page/feed"
-	"bright/internal/page/form"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/feed"
+	"ofam.dev/mabuchii/internal/page/form"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 func (u *uiState) promptLaunchPickerEnabled() bool {

@@ -4,8 +4,8 @@ import (
 	"strconv"
 	"strings"
 
-	"bright/internal/proto/kit"
-	"bright/internal/proto/sample"
+	"ofam.dev/mabuchii/internal/proto/kit"
+	"ofam.dev/mabuchii/internal/proto/sample"
 )
 
 func (b *board) Draw(p kit.Pen) {

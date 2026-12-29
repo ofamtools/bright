@@ -9,13 +9,13 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/keymap"
-	"bright/internal/mux"
-	"bright/internal/page"
-	"bright/internal/page/agents"
-	"bright/internal/page/bypane"
-	"bright/internal/page/feed"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/agents"
+	"ofam.dev/mabuchii/internal/page/bypane"
+	"ofam.dev/mabuchii/internal/page/feed"
 )
 
 func (a *App) handleKey(k keymap.Key) {

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // ArchiveBatch soft-archives all refs in the exact caller-supplied order (e.g. bottom-up

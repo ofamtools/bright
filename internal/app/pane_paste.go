@@ -3,7 +3,7 @@ package app
 import (
 	"strings"
 
-	"bright/internal/keymap"
+	"ofam.dev/mabuchii/internal/keymap"
 )
 
 // panePaste is the pane that a paste goes to. The whole paste goes there, whatever gets the

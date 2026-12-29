@@ -7,9 +7,9 @@ import (
 	"sync"
 	"time"
 
-	"bright/internal/domain"
-	turnowner "bright/internal/turns"
-	"bright/internal/turntext"
+	"ofam.dev/mabuchii/internal/domain"
+	turnowner "ofam.dev/mabuchii/internal/turns"
+	"ofam.dev/mabuchii/internal/turntext"
 	"ofam.dev/o-agentkit/transcript"
 )
 

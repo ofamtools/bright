@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/catalog"
-	"bright/internal/domain"
-	"bright/internal/store"
-	"bright/internal/view"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
+	"ofam.dev/mabuchii/internal/view"
 )
 
 func viewRig(t *testing.T) (*Dispatcher, *store.Store, func(action string, args map[string]any) (Result, error)) {

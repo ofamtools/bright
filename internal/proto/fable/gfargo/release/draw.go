@@ -4,8 +4,8 @@ import (
 	"strconv"
 	"strings"
 
-	"bright/internal/proto/fable/gfargo/sheet"
-	"bright/internal/proto/kit"
+	"ofam.dev/mabuchii/internal/proto/fable/gfargo/sheet"
+	"ofam.dev/mabuchii/internal/proto/kit"
 )
 
 const eighths = " ▏▎▍▌▋▊▉"

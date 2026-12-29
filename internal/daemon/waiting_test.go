@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/buildinfo"
-	"bright/internal/mux"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // slowData are data that open and move on when the test says so.

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"unicode"
 
-	"bright/internal/domain"
-	"bright/internal/store/projectnorm"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store/projectnorm"
 )
 
 // EnsureTailorRoot returns the active root task and root lane for "Tailor every noun",

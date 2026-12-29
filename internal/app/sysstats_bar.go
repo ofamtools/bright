@@ -4,7 +4,7 @@ import (
 	"os"
 	"sync"
 
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-hostkit/sysstats"
 	"ofam.dev/o-hostkit/sysstats/meters"
 	"ofam.dev/o-term/vt"

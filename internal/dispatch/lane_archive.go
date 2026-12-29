@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // LaneArchiveOutcome is the structured result returned by lane.archive_finished.

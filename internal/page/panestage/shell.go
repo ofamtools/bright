@@ -5,10 +5,10 @@ package panestage
 import (
 	"slices"
 
-	"bright/internal/page"
-	"bright/internal/page/declarative"
-	"bright/internal/page/panenav"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/declarative"
+	"ofam.dev/mabuchii/internal/page/panenav"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 const (

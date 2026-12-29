@@ -3,9 +3,9 @@ package bypane
 import (
 	"slices"
 
-	"bright/internal/page"
-	"bright/internal/page/bypane/worklinks"
-	"bright/internal/page/talk"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/bypane/worklinks"
+	"ofam.dev/mabuchii/internal/page/talk"
 )
 
 const noTopic, moreTasks, moreLanes, leastRead = "+none", "+tasks", "+lanes", 5

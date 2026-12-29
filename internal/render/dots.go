@@ -5,7 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 	"github.com/mattn/go-runewidth"
 	"ofam.dev/o-term/vt"
 )

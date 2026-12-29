@@ -3,9 +3,9 @@ package dispatch
 import (
 	"testing"
 
-	"bright/internal/catalog"
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 func TestWritingAPageAgainKeepsItsPinAndSummary(t *testing.T) {

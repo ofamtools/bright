@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/catalog"
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // actionNamingProps are the properties that name an action, at any depth: in bindings,

@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // placeTypes says which properties of the nouns that come with Bright hold a file, and which a

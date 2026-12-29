@@ -6,7 +6,7 @@ import (
 	"strings"
 	"sync"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // Guard says whether a record may become after. before is the record as it is, or empty for

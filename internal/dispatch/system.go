@@ -12,12 +12,12 @@ import (
 	"sync"
 	"time"
 
-	"bright/internal/coordination"
-	"bright/internal/domain"
-	"bright/internal/mux"
-	"bright/internal/pipeline"
-	"bright/internal/store"
-	"bright/internal/sysmon"
+	"ofam.dev/mabuchii/internal/coordination"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/pipeline"
+	"ofam.dev/mabuchii/internal/store"
+	"ofam.dev/mabuchii/internal/sysmon"
 	"ofam.dev/o-hostkit/sysstats"
 )
 

@@ -4,10 +4,10 @@ import (
 	"context"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/mux"
-	"bright/internal/signals"
-	"bright/internal/turns"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/signals"
+	"ofam.dev/mabuchii/internal/turns"
 	"ofam.dev/o-agentkit/transcript"
 )
 

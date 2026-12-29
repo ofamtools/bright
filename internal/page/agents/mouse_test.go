@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"testing"
 
-	"bright/internal/page"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 func findHit(sc *render.Screen, scope, kind, id string, index int) (render.HitZone, int, int, bool) {

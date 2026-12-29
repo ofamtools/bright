@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/releasebook"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/releasebook"
 )
 
 // The kinds of a step as they are stored. A gate asks the owner, or looks for a text.

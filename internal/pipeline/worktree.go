@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/gitwork"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/gitwork"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // GitDirInfo describes the git checkout status of a directory without shelling out.
@@ -181,9 +181,9 @@ func AutoWorktreeBranch(runID, taskID, taskTitle string) string {
 		suffix = suffix[len(suffix)-10:]
 	}
 	if suffix == "" {
-		return "bright/" + base
+		return "ofam.dev/mabuchii/" + base
 	}
-	return fmt.Sprintf("bright/%s-%s", base, suffix)
+	return fmt.Sprintf("ofam.dev/mabuchii/%s-%s", base, suffix)
 }
 
 // AutoWorktreePath computes an isolated directory outside the main git working tree.
@@ -193,7 +193,7 @@ func AutoWorktreePath(repoRoot, runID, branch string) string {
 	if repoName == "" {
 		repoName = "repo"
 	}
-	leaf := slugify(strings.TrimPrefix(branch, "bright/"))
+	leaf := slugify(strings.TrimPrefix(branch, "ofam.dev/mabuchii/"))
 	if leaf == "" {
 		leaf = slugify(runID)
 	}

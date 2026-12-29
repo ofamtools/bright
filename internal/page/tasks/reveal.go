@@ -1,8 +1,8 @@
 package tasks
 
 import (
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // reveal puts the cursor on a task, or on a record of a task in its hub, such as a lane. It

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"unicode"
 
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-edit/modal"
 )
 

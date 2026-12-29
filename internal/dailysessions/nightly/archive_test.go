@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/dailysessions"
-	"bright/internal/domain"
-	"bright/internal/mux"
-	"bright/internal/store"
-	"bright/internal/workers"
+	"ofam.dev/mabuchii/internal/dailysessions"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/store"
+	"ofam.dev/mabuchii/internal/workers"
 )
 
 func openTestStore(t *testing.T) *store.Store {

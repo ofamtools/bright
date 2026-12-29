@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 func (d *Dispatcher) dispatchTaskMoveAction(ctx context.Context, actionID string, args map[string]any) (Result, bool, error) {

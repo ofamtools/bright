@@ -3,10 +3,10 @@ package app
 import (
 	"testing"
 
-	"bright/internal/keymap"
-	"bright/internal/page/confirm"
-	"bright/internal/page/form"
-	"bright/internal/page/picker"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/page/confirm"
+	"ofam.dev/mabuchii/internal/page/form"
+	"ofam.dev/mabuchii/internal/page/picker"
 )
 
 // dialogTitle is the title of the open dialog.

@@ -1,8 +1,8 @@
 package filelist
 
 import (
-	"bright/internal/page"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 // Lines is how many lines the diff has, for a page that scrolls as a whole and gives the diff

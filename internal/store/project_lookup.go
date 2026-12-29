@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // ProjectLookup reads what domain.ResolveProjects needs to find the project of a record.

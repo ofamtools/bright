@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/mux"
-	"bright/internal/store"
-	"bright/internal/turns"
-	"bright/internal/workers"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/store"
+	"ofam.dev/mabuchii/internal/turns"
+	"ofam.dev/mabuchii/internal/workers"
 )
 
 func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, args map[string]any) (Result, bool, error) {

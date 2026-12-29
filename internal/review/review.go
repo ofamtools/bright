@@ -10,9 +10,9 @@ import (
 	"sort"
 	"strings"
 
-	"bright/internal/dedup"
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/dedup"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // CheckResult reports whether a candidate capture should be dropped (ignored),

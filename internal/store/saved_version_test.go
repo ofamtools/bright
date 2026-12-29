@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/buildinfo"
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // TestDefaultKnowsAllThatIsSeeded: what is missing in Default can not be told from a wrong name.

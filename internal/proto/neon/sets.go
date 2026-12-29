@@ -1,7 +1,7 @@
 // Package neon holds the Gemini 4 Neon template sets across all five TUI design skills.
 package neon
 
-import "bright/internal/proto"
+import "ofam.dev/mabuchii/internal/proto"
 
 const (
 	modelID    = "neon"

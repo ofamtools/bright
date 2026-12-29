@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"bright/internal/keymap"
+	"ofam.dev/mabuchii/internal/keymap"
 )
 
 // rawKeys are the bytes a terminal sends for each named key.

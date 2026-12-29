@@ -7,10 +7,10 @@ import (
 	"fmt"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/page/form"
-	"bright/internal/page/input"
-	"bright/internal/page/picker"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/form"
+	"ofam.dev/mabuchii/internal/page/input"
+	"ofam.dev/mabuchii/internal/page/picker"
 )
 
 // enablePickerCreate attaches create-and-assign support (ctrl+s / alt+n / Normal n)

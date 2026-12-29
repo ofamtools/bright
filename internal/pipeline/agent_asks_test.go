@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/mux"
+	"ofam.dev/mabuchii/internal/mux"
 )
 
 // asker is an agent whose program shows a question of its own before it begins.

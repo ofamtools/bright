@@ -4,8 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/mux"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/mux"
 )
 
 // keepsTyping reports whether the program of a pane keeps what is typed while it works. That

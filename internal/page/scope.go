@@ -3,7 +3,7 @@ package page
 import (
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // ActiveScope returns the active workspace ScopeSpec when ui.scope_enabled is true and

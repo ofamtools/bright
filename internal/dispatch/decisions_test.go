@@ -3,7 +3,7 @@ package dispatch_test
 import (
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // A decision is asked, answered with picks and notes under its old name, and opened again.

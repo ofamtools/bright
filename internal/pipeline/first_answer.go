@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // StepWord is with what an agent wants to end its step.

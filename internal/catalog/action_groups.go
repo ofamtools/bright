@@ -6,7 +6,7 @@ import (
 	"math"
 	"sync"
 
-	"bright/internal/defs"
+	"ofam.dev/mabuchii/internal/defs"
 )
 
 //go:embed builtin_actions/*.json

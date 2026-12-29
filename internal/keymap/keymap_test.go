@@ -3,8 +3,8 @@ package keymap
 import (
 	"testing"
 
-	"bright/internal/catalog"
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func TestEmacsMinorModeBindingSwitching(t *testing.T) {

@@ -1,6 +1,6 @@
 package store
 
-import "bright/internal/domain"
+import "ofam.dev/mabuchii/internal/domain"
 
 // keepOldTopicName makes the old title of a renamed topic one of its other names, however it
 // was renamed. Otherwise the next exchange about it would make the old topic again.

@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // Source is one place to read. Another source, such as a chat or a tracker, is another Source:

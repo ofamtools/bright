@@ -16,7 +16,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // stopGrace is how long the programs of a step have to end by themselves at a stop. An upgrade of

@@ -11,13 +11,13 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/keymap"
-	"bright/internal/page"
-	"bright/internal/page/confirm"
-	"bright/internal/page/picker"
-	"bright/internal/render"
-	"bright/internal/sysmon"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/confirm"
+	"ofam.dev/mabuchii/internal/page/picker"
+	"ofam.dev/mabuchii/internal/render"
+	"ofam.dev/mabuchii/internal/sysmon"
 	"ofam.dev/o-hostkit/sysstats"
 )
 

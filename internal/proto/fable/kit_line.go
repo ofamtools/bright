@@ -1,7 +1,7 @@
 package fable
 
 import (
-	"bright/internal/keymap"
+	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/o-edit/textedit"
 	"ofam.dev/o-term/vt"
 

@@ -3,7 +3,7 @@ package dispatch
 import (
 	"context"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // dispatchTurnOfOne lets one at a time have something.

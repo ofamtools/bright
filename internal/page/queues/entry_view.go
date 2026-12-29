@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/page/queues/entrydiag"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/queues/entrydiag"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 // choice is something that can be done with an entry now.

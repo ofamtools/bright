@@ -5,8 +5,8 @@ package proto
 import (
 	"time"
 
-	"bright/internal/keymap"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 // Kind is one of the six slots of a full template set.

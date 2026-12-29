@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func decisionNewsSettings() map[string]map[string]any {

@@ -18,8 +18,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // Contract for run-39cd14b6 (docs/spec-manifest-task-handoff.md, AC-1..AC-12). Locked in

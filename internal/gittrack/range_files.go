@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // emptyTree is git's name for a folder without files. The first commit is compared with it.

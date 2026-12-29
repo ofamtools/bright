@@ -8,13 +8,13 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/page/agents"
-	"bright/internal/page/data"
-	"bright/internal/page/feed"
-	"bright/internal/page/form"
-	"bright/internal/page/picker"
-	"bright/internal/web"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/agents"
+	"ofam.dev/mabuchii/internal/page/data"
+	"ofam.dev/mabuchii/internal/page/feed"
+	"ofam.dev/mabuchii/internal/page/form"
+	"ofam.dev/mabuchii/internal/page/picker"
+	"ofam.dev/mabuchii/internal/web"
 )
 
 func (a *App) openSpawnDialog() {

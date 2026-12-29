@@ -6,11 +6,11 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/buildinfo"
-	"bright/internal/dispatch"
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // The host side of the page of a release.

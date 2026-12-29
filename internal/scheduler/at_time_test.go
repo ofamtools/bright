@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/scheduler/dailyat"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/scheduler/dailyat"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 func TestNextDailyAtAndWallClockBootstrap(t *testing.T) {

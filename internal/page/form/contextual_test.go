@@ -5,8 +5,8 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 func profileAsk(harness string, start int) Ask {

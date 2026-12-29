@@ -8,9 +8,9 @@ import (
 	"regexp"
 	"strings"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/view"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/view"
 )
 
 // blockStep is one step on the way to a block: the list that it is in and its place there.

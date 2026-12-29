@@ -3,7 +3,7 @@
 package chip
 
 import (
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/render"
 	"github.com/mattn/go-runewidth"
 	"ofam.dev/o-term/vt"
 )

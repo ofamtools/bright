@@ -3,7 +3,7 @@ package gittrack
 import (
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // GitHub's patch of a file has no head, only the parts.

@@ -4,7 +4,7 @@ package notice
 import (
 	"strings"
 
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 )
 

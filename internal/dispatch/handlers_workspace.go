@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
-	"bright/internal/scheduler/dailyat"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/scheduler/dailyat"
 )
 
 func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID string, args map[string]any) (Result, bool, error) {

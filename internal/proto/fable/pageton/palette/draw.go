@@ -3,8 +3,8 @@ package palette
 import (
 	"strconv"
 
-	"bright/internal/proto/fable/pageton/ui"
-	"bright/internal/proto/kit"
+	"ofam.dev/mabuchii/internal/proto/fable/pageton/ui"
+	"ofam.dev/mabuchii/internal/proto/kit"
 	"ofam.dev/o-term/vt"
 )
 

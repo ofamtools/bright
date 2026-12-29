@@ -16,8 +16,8 @@ import (
 	"strings"
 	"syscall"
 
-	"bright/internal/domain"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // uncommitted are the files of a worktree that are changed and not committed, at one moment.

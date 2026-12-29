@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/coordination"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/coordination"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 const primeBoardRows = 8

@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"sync"
 
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 // filled is the database that a new Bright has, with the demo in it. Filling one takes 170 ms

@@ -3,7 +3,7 @@ package runs
 import (
 	"strings"
 
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 func say(text string) []page.Effect { return []page.Effect{page.Status{Text: text}} }

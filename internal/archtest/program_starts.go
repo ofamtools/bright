@@ -25,7 +25,7 @@ func KnownStarts() (ReviewedStarts, error) {
 func CheckProgramStarts(root string, known ReviewedStarts) ([]string, error) {
 	return oarch.CheckProgramStarts(root, known, oarch.ProgramStartsOptions{
 		GateNames:    []string{"mayStart", "MayStart"},
-		GuardedPairs: [][2]string{{"bright/internal/mux.New", "bright/internal/dispatch.New"}},
+		GuardedPairs: [][2]string{{"ofam.dev/mabuchii/internal/mux.New", "ofam.dev/mabuchii/internal/dispatch.New"}},
 		ConfigFile:   "program_starts.json",
 	})
 }

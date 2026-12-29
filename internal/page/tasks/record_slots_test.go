@@ -3,9 +3,9 @@ package tasks
 import (
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 // slotsOf draws the page and returns the record containers it marked.

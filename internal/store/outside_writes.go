@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // outsideWatch tells writes of other processes from our own. All fields except checkMu and noting are guarded by Store.mu.

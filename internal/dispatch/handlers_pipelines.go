@@ -6,9 +6,9 @@ import (
 	"errors"
 	"fmt"
 
-	"bright/internal/domain"
-	"bright/internal/pipeline"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/pipeline"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 func (d *Dispatcher) nextPipelineStepOrder(ctx context.Context, pipeRec domain.Record, explicit int) int {

@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/page/show"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/show"
 )
 
 func createTestShowView(t *testing.T, a *App, id, noun, marker string) {

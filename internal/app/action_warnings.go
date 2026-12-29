@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/dispatch"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/page"
 
 	"github.com/mattn/go-runewidth"
 )

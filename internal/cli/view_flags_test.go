@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // slot=value after the view changes its slots, - reads the JSON from standard input, and

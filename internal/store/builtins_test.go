@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // What Default says without a database is what a new database gets.

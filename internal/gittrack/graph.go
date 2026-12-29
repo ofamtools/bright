@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // What reading the commits of one repo may cost. A repo with more is read up to here, and the

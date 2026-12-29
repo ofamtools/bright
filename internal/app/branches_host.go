@@ -12,12 +12,12 @@ import (
 	"sync"
 	"time"
 
-	"bright/internal/coordination"
-	"bright/internal/dispatch"
-	"bright/internal/domain"
-	"bright/internal/gittrack"
-	"bright/internal/page"
-	"bright/internal/page/picker"
+	"ofam.dev/mabuchii/internal/coordination"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/gittrack"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/picker"
 )
 
 const (

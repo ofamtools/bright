@@ -4,9 +4,9 @@ import (
 	"iter"
 	"slices"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/releasebook"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/releasebook"
 )
 
 // outInHost keeps which releases the work for each record is in. It is read again only when something

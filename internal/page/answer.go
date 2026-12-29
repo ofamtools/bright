@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // Answer is what an action returned, as the shell hands it to the Result page.

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"maps"
 
-	"bright/internal/defs"
+	"ofam.dev/mabuchii/internal/defs"
 )
 
 // DefaultBinding describes a binding shared by the catalog, resolver and store.

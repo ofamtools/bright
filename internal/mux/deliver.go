@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 const (

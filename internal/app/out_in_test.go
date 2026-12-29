@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // outInHub has a task of which one branch is out and one is not, with a lane for each.

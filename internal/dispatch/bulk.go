@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // BulkError records a per-record error during a bulk operation without aborting sibling records.

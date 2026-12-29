@@ -1,6 +1,6 @@
 package fable
 
-import "bright/internal/proto"
+import "ofam.dev/mabuchii/internal/proto"
 
 func agentSet() proto.Set {
 	return set("create-agent-tui", "Agent TUI", "Scrollback",

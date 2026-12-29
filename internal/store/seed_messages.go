@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func messageSettings() map[string]map[string]any { return readBuiltinFile("messages.json").Settings }

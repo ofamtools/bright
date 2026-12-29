@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"bright/internal/view"
+	"ofam.dev/mabuchii/internal/view"
 )
 
 const (

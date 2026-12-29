@@ -1,8 +1,8 @@
 package view
 
 import (
-	"bright/internal/domain"
-	"bright/internal/page"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
 )
 
 // releaseShort is @release: in which release the work for a record went out, or how it goes on.

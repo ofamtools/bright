@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/page"
-	"bright/internal/page/list"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/list"
 	"ofam.dev/o-edit/structdoc"
 )
 

@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 const narrowestColumn = 8

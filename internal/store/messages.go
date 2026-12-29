@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // The okay for a message is kept apart from its record. Every record can be edited by every

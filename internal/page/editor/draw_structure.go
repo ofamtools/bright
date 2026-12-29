@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	"bright/internal/page"
-	"bright/internal/page/grid"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/grid"
+	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-edit/structdoc"
 	"ofam.dev/o-term/vt"
 )

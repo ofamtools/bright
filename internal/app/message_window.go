@@ -7,13 +7,13 @@ import (
 	"strings"
 	"time"
 
-	"bright/internal/dispatch"
-	"bright/internal/domain"
-	"bright/internal/mux"
-	"bright/internal/page"
-	"bright/internal/page/input"
-	"bright/internal/page/messages"
-	"bright/internal/page/picker"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/input"
+	"ofam.dev/mabuchii/internal/page/messages"
+	"ofam.dev/mabuchii/internal/page/picker"
 )
 
 // canReview is false for old messages of panes that ended, unless the user gave the okay: then

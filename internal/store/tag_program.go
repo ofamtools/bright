@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // taggedWrite is a write to one record together with what its tags do to it.

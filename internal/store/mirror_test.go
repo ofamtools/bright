@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func openMirrored(t *testing.T) (mine, other *Store, m *Mirror) {

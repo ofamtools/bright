@@ -3,10 +3,10 @@ package show
 import (
 	"path/filepath"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/filelist"
-	"bright/internal/view"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/filelist"
+	"ofam.dev/mabuchii/internal/view"
 )
 
 // dirtyIn is what is dirty in the worktrees of a record, where the shell knows it.

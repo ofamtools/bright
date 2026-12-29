@@ -1,0 +1,546 @@
+package entry
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"ofam.dev/mabuchii/internal/agenthook"
+	"ofam.dev/mabuchii/internal/app"
+	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/cli"
+	"ofam.dev/mabuchii/internal/daemon"
+	"ofam.dev/mabuchii/internal/dispatch"
+	"ofam.dev/mabuchii/internal/entry/launch"
+	"ofam.dev/mabuchii/internal/entry/webcmd"
+	"ofam.dev/mabuchii/internal/mcp"
+	"ofam.dev/mabuchii/internal/mux"
+	"ofam.dev/mabuchii/internal/pipeline"
+	"ofam.dev/mabuchii/internal/scheduler"
+	"ofam.dev/mabuchii/internal/setup"
+	"ofam.dev/mabuchii/internal/store"
+	"ofam.dev/mabuchii/internal/web"
+)
+
+func Main() {
+	// Agent tools run this on every prompt and answer, so it comes before everything else.
+	if len(os.Args) > 1 && os.Args[1] == "hook" {
+		agenthook.Run(os.Args[2:], os.Stdin, os.Getenv)
+		return
+	}
+	// Here and not in run, so that tests that call run never open anything on the real machine.
+	dispatch.AllowExec()
+	web.AllowExec()
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintf(os.Stderr, "bright: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string) error {
+	resume := app.TakeResume() // before anything starts a process that would inherit it
+	ctx := context.Background()
+	demo := false
+	local := false
+	dbPath := ""
+	sockPath := ""
+	var rest []string
+
+	for i := 0; i < len(args); i++ {
+		switch {
+		case args[i] == "--demo":
+			demo = true
+		case args[i] == "--local":
+			local = true
+		case args[i] == "--db" && i+1 < len(args):
+			dbPath = args[i+1]
+			i++
+		case strings.HasPrefix(args[i], "--db="):
+			dbPath = strings.TrimPrefix(args[i], "--db=")
+		case args[i] == "--socket" && i+1 < len(args):
+			sockPath = args[i+1]
+			i++
+		case strings.HasPrefix(args[i], "--socket="):
+			sockPath = strings.TrimPrefix(args[i], "--socket=")
+		default:
+			rest = append(rest, args[i])
+		}
+	}
+
+	if dbPath == "" {
+		if demo {
+			dbPath = ":memory:"
+		} else if envDB := strings.TrimSpace(os.Getenv("BRIGHT_DB")); envDB != "" {
+			dbPath = envDB
+		} else {
+			home, _ := os.UserHomeDir()
+			dbPath = filepath.Join(home, ".local", "share", "bright", "bright.db")
+		}
+	}
+	if sockPath == "" {
+		sockPath = daemon.DefaultSocketPath(dbPath)
+	}
+
+	// Daemon lifecycle subcommands (`bright daemon start|stop|status|restart|upgrade|serve`)
+	if len(rest) > 0 && rest[0] == "daemon" {
+		return runDaemonCommand(ctx, dbPath, sockPath, rest[1:])
+	}
+
+	// Local Web UI & Markdown viewer (`bright web [<PATH>|open|url|serve|actions]`)
+	if len(rest) > 0 && rest[0] == "web" {
+		return webcmd.Run(ctx, dbPath, sockPath, rest[1:])
+	}
+
+	// Agent skill & setup commands (`bright setup [sync|status|purge]`, `bright skill`)
+	if len(rest) > 0 && rest[0] == "skill" {
+		fmt.Print(setup.SkillFor(ctx, dbPath))
+		return nil
+	}
+	if len(rest) > 0 && rest[0] == "setup" {
+		return runSetupCommand(ctx, dbPath, rest[1:])
+	}
+	if len(rest) > 0 && rest[0] == "release" && launch.AboutThisBuild(rest[1:]) {
+		return launch.RunReleaseCommand(ctx, rest[1:])
+	}
+	if len(rest) > 0 && rest[0] == "turns" {
+		return launch.RunTurnsCommand(ctx, dbPath, rest[1:])
+	}
+
+	// The daemon comes first: it says who moves the saved data on.
+	open, saved := opener(rest)
+	var dc *daemon.Client
+	notice := ""
+	if saved && !demo {
+		if len(rest) == 0 && !local {
+			dc, notice = launch.DaemonForWindow(dbPath, sockPath)
+		} else if c, derr := daemon.Dial(sockPath); derr == nil {
+			dc = c
+		} else if errors.Is(derr, daemon.ErrNoAnswer) {
+			return derr // it can be at work on the data
+		}
+	}
+	if dc != nil && len(rest) > 0 {
+		defer dc.Detach()
+	}
+	if saved {
+		open = func(path string) (*store.Store, error) { return launch.OpenSaved(ctx, path, dc) }
+	}
+	st, err := open(dbPath)
+	if local && dc != nil { // it only had to say that it is there
+		_ = dc.Detach()
+		dc = nil
+	}
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+
+	if len(rest) > 0 && rest[0] == "prime" {
+		fmt.Print(setup.FormatPrimeFor(ctx, st, os.Getenv("BRIGHT_PANE_ID"), os.Getenv("BRIGHT_TASK_ID"), os.Getenv("BRIGHT_PROJECT_ID")))
+		return nil
+	}
+	if demo {
+		if err := store.SeedDemo(ctx, st); err != nil {
+			return err
+		}
+	}
+
+	cat := catalog.NewDefault()
+
+	// No subcommands -> launch interactive zero-lag TUI!
+	// In normal mode, attach to (or auto-start) the detached bright daemon so
+	// quitting/restarting the TUI NEVER kills active agent panes or running pipelines!
+	if len(rest) == 0 {
+		var m mux.Backend
+		var pipe pipeline.Runner
+		var sched *scheduler.Engine
+		var ownPanes *mux.Multiplexer // set when no daemon holds the panes
+
+		if demo || local {
+			_ = os.Setenv(agenthook.SocketEnv, agenthook.SocketOff)
+			localMux := mux.New(nil)
+			localMux.SetPaneIDSource(st.NewPaneID)
+			m, ownPanes = localMux, localMux
+			engine := pipeline.NewEngine(st, localMux, nil)
+			if !demo { // the demo has a database of its own
+				engine.WithoutDaemon()
+			}
+			pipe = engine
+			sched = scheduler.NewEngine(st, nil)
+		} else {
+			if notice == "" || dc == nil { // what agents are told to use, the daemon has to know
+				_, _ = setup.AutoSync(setup.Saved(ctx, st))
+			}
+			if dc == nil {
+				// Graceful fallback if daemon socket cannot be bound (e.g. restricted sandbox).
+				localMux := mux.New(nil)
+				localMux.SetPaneIDSource(st.NewPaneID)
+				m, ownPanes = localMux, localMux
+				pipe = pipeline.NewEngine(st, localMux, nil).WithoutDaemon()
+				sched = scheduler.NewEngine(st, nil)
+			} else {
+				m = dc
+				pipe = dc
+			}
+		}
+
+		disp := dispatch.New(st, cat, m, pipe)
+		if sched != nil {
+			disp.SetScheduler(sched)
+			sched.SetInvoker(func(ctx context.Context, actionID string, args map[string]any) (any, error) {
+				return disp.Execute(ctx, actionID, args)
+			})
+		}
+		if ownPanes != nil {
+			defer disp.StartCourier(ownPanes).Stop()
+		}
+		ui := app.New(app.Options{
+			Store:      st,
+			Catalog:    cat,
+			Mux:        m,
+			Pipeline:   pipe,
+			Scheduler:  sched,
+			Dispatcher: disp,
+			Demo:       demo,
+			Resume:     resume,
+			Notice:     notice,
+		})
+		err = ui.Run(ctx)
+		var re *app.ErrReloadExec
+		if errors.As(err, &re) && re.ExePath != "" {
+			_ = st.Close()
+			env, drop := re.Environ(os.Environ())
+			if execErr := syscall.Exec(re.ExePath, os.Args, env); execErr != nil {
+				drop()
+				return fmt.Errorf("reload exec %s: %w", re.ExePath, execErr)
+			}
+			return nil
+		}
+		return err
+	}
+
+	// Subcommands (CLI & MCP): attach to live daemon if running so `bright pane ...`
+	// and `bright pipeline ...` control live panes and runs across processes!
+	var m mux.Backend
+	var pipe pipeline.Runner
+	if dc != nil {
+		m = dc
+		pipe = dc
+	}
+	if pipe == nil {
+		pipe = pipeline.NewEngine(st, m, nil).WithoutDaemon()
+	}
+	sched := scheduler.NewEngine(st, nil)
+	disp := dispatch.New(st, cat, m, pipe)
+	disp.SetScheduler(sched)
+	mcpSrv := mcp.NewServer(cat, disp)
+
+	runner := cli.NewRunner(cat, disp, mcpSrv)
+	return runner.Execute(ctx, rest, os.Stdin, os.Stdout)
+}
+
+func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []string) error {
+	sub := "status"
+	jsonOut := false
+	force := false
+	hard := false
+	for _, a := range args {
+		switch a {
+		case "--json":
+			jsonOut = true
+		case "--force":
+			force = true
+		case "--hard", "--kill":
+			hard = true
+		default:
+			if !strings.HasPrefix(a, "-") && sub == "status" {
+				sub = a
+			}
+		}
+	}
+
+	switch sub {
+	case "check": // of a new binary, before an upgrade; it must not change the database
+		if len(args) != 3 || args[1] != "--handoff" {
+			return errors.New("usage: bright daemon check --handoff FILE")
+		}
+		return daemon.CheckHandoff(os.Stdout, args[2], dbPath)
+
+	case "serve":
+		// Detached daemon host: SIGHUP does nothing, so closing parent terminals never kills panes.
+		// It is caught, not ignored: programs in panes would inherit that, and what a shell runs
+		// would go on after its pane is closed.
+		signal.Notify(make(chan os.Signal, 1), syscall.SIGHUP)
+		sigCtx, cancel := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
+		defer cancel()
+		if abs, err := filepath.Abs(sockPath); err == nil {
+			_ = os.Setenv(agenthook.SocketEnv, abs) // for the hooks of agents in its panes
+		}
+		return daemon.Serve(sigCtx, launch.NewDaemonData(dbPath), sockPath, (*daemon.Server).AllowGitHub)
+
+	case "start":
+		dc, err := daemon.EnsureRunning(dbPath, sockPath)
+		if err != nil {
+			return err
+		}
+		defer dc.Detach()
+		st, err := dc.Status()
+		if err != nil {
+			return err
+		}
+		return printDaemonStatus(st, jsonOut)
+
+	case "status":
+		dc, err := daemon.Dial(sockPath)
+		if errors.Is(err, daemon.ErrNoAnswer) {
+			return err
+		}
+		if err != nil {
+			if jsonOut {
+				fmt.Println(`{"running":false}`)
+				return nil
+			}
+			fmt.Printf("bright daemon is not running (socket: %s)\n", sockPath)
+			return nil
+		}
+		defer dc.Detach()
+		st, err := dc.Status()
+		if err != nil {
+			return err
+		}
+		return printDaemonStatus(st, jsonOut)
+
+	case "stop":
+		dc, err := daemon.Dial(sockPath)
+		if errors.Is(err, daemon.ErrNoAnswer) {
+			return err
+		}
+		if err != nil {
+			fmt.Printf("bright daemon is not running (socket: %s)\n", sockPath)
+			return nil
+		}
+		defer dc.Detach()
+		if err := dc.StopDaemon(); err != nil {
+			return err
+		}
+		fmt.Println("bright daemon stopped")
+		return nil
+
+	case "restart":
+		cut := releaseAtWork(sockPath)
+		if hard {
+			if dc, err := daemon.Dial(sockPath); err == nil {
+				_ = dc.StopDaemon()
+				_ = dc.Detach()
+				time.Sleep(250 * time.Millisecond)
+			}
+			dc, err := daemon.EnsureRunning(dbPath, sockPath)
+			if err != nil {
+				return err
+			}
+			defer dc.Detach()
+			st, err := dc.Status()
+			if err != nil {
+				return err
+			}
+			sayCutOff(cut)
+			return printDaemonStatus(st, jsonOut)
+		}
+		exePath, err := buildinfo.ResolveExecutablePath()
+		if err != nil {
+			return err
+		}
+		st, err := daemon.ExecUpgrade(dbPath, sockPath, exePath)
+		if err != nil {
+			return err
+		}
+		sayCutOff(cut)
+		return printDaemonStatus(st, jsonOut)
+
+	case "upgrade":
+		exePath, err := buildinfo.ResolveExecutablePath()
+		if err != nil {
+			return err
+		}
+		installed, err := buildinfo.ProbeInstalledBinary(ctx, exePath)
+		if err != nil {
+			installed = buildinfo.Current()
+		}
+		cut := releaseAtWork(sockPath)
+		var restarted bool
+		var st daemon.Status
+		if force {
+			st, err = daemon.ExecUpgrade(dbPath, sockPath, exePath)
+			restarted = err == nil
+		} else {
+			restarted, st, err = daemon.UpgradeIfNeeded(dbPath, sockPath, exePath, installed.Version, installed.Commit)
+		}
+		if err != nil {
+			return err
+		}
+		if restarted {
+			sayCutOff(cut)
+		}
+		if st.Later == "" { // what agents are told to use, the daemon has to know
+			_, _ = setup.AutoSync(savedOptions(ctx, dbPath))
+		}
+		if jsonOut {
+			b, _ := json.MarshalIndent(map[string]any{
+				"restarted": restarted,
+				"exePath":   exePath,
+				"installed": installed,
+				"status":    st,
+			}, "", "  ")
+			fmt.Println(string(b))
+			return nil
+		}
+		if restarted {
+			fmt.Printf("bright daemon upgraded in-place to %s (%s) · %d pane(s) preserved\n", st.Version, st.Commit, st.PaneCount)
+		} else if st.Later != "" {
+			fmt.Printf("%s. At once: bright daemon upgrade --force\n", st.Later)
+		} else if st.DataNotReady != "" {
+			fmt.Printf("bright daemon is %s already (%s), but its data are not\n", st.Version, st.Commit)
+		} else {
+			fmt.Printf("bright daemon already up to date (%s %s)\n", st.Version, st.Commit)
+		}
+		return printDaemonStatus(st, false)
+
+	default:
+		return fmt.Errorf("unknown daemon subcommand %q (expected: start, stop, status, restart, upgrade, serve)", sub)
+	}
+}
+
+// savedOptions is what setup takes from the data. Without a database: hooks on, no shortcuts.
+func savedOptions(ctx context.Context, dbPath string) setup.Options {
+	if _, err := os.Stat(dbPath); err != nil {
+		return setup.Options{}
+	}
+	st, err := store.Open(dbPath)
+	if err != nil {
+		return setup.Options{}
+	}
+	defer st.Close()
+	return setup.Saved(ctx, st)
+}
+
+func runSetupCommand(ctx context.Context, dbPath string, args []string) error {
+	sub := "sync"
+	force := false
+	jsonOut := false
+	agyHooks := false
+	for _, a := range args {
+		switch a {
+		case "--json":
+			jsonOut = true
+		case "--force", "-f":
+			force = true
+		case "--agy-hooks":
+			agyHooks = true
+		case "sync", "status", "purge":
+			sub = a
+		case "--help", "-h", "help":
+			fmt.Println("Usage: bright setup [sync|status|purge] [--force] [--agy-hooks] [--json]")
+			return nil
+		}
+	}
+	var (
+		rep setup.Report
+		err error
+	)
+	opts := savedOptions(ctx, dbPath)
+	opts.Force, opts.AgyHooks = force, agyHooks
+	switch sub {
+	case "sync":
+		rep, err = setup.Sync(opts)
+	case "status":
+		rep = setup.Status(opts)
+	case "purge":
+		rep, err = setup.Purge(setup.Options{})
+	default:
+		return fmt.Errorf("unknown setup subcommand %q (expected: sync, status, purge)", sub)
+	}
+	if err != nil {
+		return err
+	}
+	if jsonOut {
+		b, _ := json.MarshalIndent(rep, "", "  ")
+		fmt.Println(string(b))
+		return nil
+	}
+	fmt.Printf("bright setup %s · synced=%v changed=%v hash=%s\n", sub, rep.Synced, rep.Changed, rep.Hash[:12])
+	for _, p := range rep.SkillFiles {
+		fmt.Printf("  skill: %s\n", p)
+	}
+	for _, p := range rep.InstructionFiles {
+		fmt.Printf("  rules: %s\n", p)
+	}
+	for _, p := range rep.SkippedSymlinks {
+		fmt.Printf("  skipped symlink: %s\n", p)
+	}
+	for _, h := range rep.Hooks {
+		fmt.Printf("  hooks: %-11s  %-11s  %s\n", h.Tool, h.State, h.File)
+		if h.Note != "" {
+			fmt.Printf("         %s\n", h.Note)
+		}
+		if h.Backup != "" {
+			fmt.Printf("         backup: %s\n", h.Backup)
+		}
+	}
+	for _, line := range rep.Shortcuts.Lines() {
+		fmt.Printf("  %s\n", line)
+	}
+	fmt.Printf("  mcp:   %s\n", rep.MCPServeCommand)
+	return nil
+}
+
+// releaseAtWork names the release that a restart would cut off now, or nothing.
+func releaseAtWork(sockPath string) string {
+	dc, err := daemon.Dial(sockPath)
+	if err != nil {
+		return ""
+	}
+	defer dc.Detach()
+	st, _ := dc.Status()
+	return st.ReleaseAtWork
+}
+
+// sayCutOff says it beside the answer, which can be JSON.
+func sayCutOff(release string) {
+	if release != "" {
+		fmt.Fprintf(os.Stderr, "The restart cut off a release: %s. Its pipeline says whether it begins again (afterRestart)\n", release)
+	}
+}
+
+func printDaemonStatus(st daemon.Status, jsonOut bool) error {
+	if jsonOut {
+		b, _ := json.MarshalIndent(st, "", "  ")
+		fmt.Println(string(b))
+		return nil
+	}
+	fmt.Printf("bright daemon running · pid=%d · %s (%s) · uptime=%ds\n", st.PID, st.Version, st.Commit, st.UptimeSec)
+	fmt.Printf("  socket: %s\n", st.SocketPath)
+	fmt.Printf("  db:     %s\n", st.DBPath)
+	if st.DataNotReady != "" {
+		fmt.Printf("  data:   %s\n", st.DataNotReady)
+	}
+	if st.Later != "" {
+		fmt.Printf("  update: %s\n", st.Later)
+	}
+	left := ""
+	if st.LeftBehind > 0 {
+		left = fmt.Sprintf(" · left behind: %d", st.LeftBehind)
+	}
+	fmt.Printf("  panes:  %d live · active runs: %d%s\n", st.PaneCount, st.ActiveRuns, left)
+	for _, p := range st.Panes {
+		fmt.Printf("    ▸ %-12s %-28s [%s] %s\n", p.ID, p.Title, p.Status, p.Harness)
+	}
+	return nil
+}

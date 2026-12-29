@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/buildinfo"
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/buildinfo"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // dispatchChange runs the actions of the What's new entries.

@@ -3,7 +3,7 @@ package runs
 import (
 	"strings"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // offLimits is why the step that a run is at may not start on this machine, or "".

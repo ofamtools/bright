@@ -6,11 +6,11 @@ import (
 	"slices"
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/show"
-	"bright/internal/render"
-	"bright/internal/store"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/show"
+	"ofam.dev/mabuchii/internal/render"
+	"ofam.dev/mabuchii/internal/store"
 )
 
 func TestPageReadsGraphCache(t *testing.T) {

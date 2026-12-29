@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 // sourceDetailSchema keeps what the reader read of single things of a source, such as one pull

@@ -3,7 +3,7 @@ package store
 import (
 	"testing"
 
-	"bright/internal/domain"
+	"ofam.dev/mabuchii/internal/domain"
 )
 
 func TestInsertFilterModeMigratesLegacyOverlayOpenGuard(t *testing.T) {

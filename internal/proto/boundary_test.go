@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/keymap"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/keymap"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 type stubComponent struct {
@@ -148,7 +148,7 @@ func TestProtoPackageHasZeroDisallowedImportsOrGoroutines(t *testing.T) {
 		owner, _, _ := strings.Cut(filepath.ToSlash(path), "/")
 		for _, imp := range file.Imports {
 			name, _ := strconv.Unquote(imp.Path.Value)
-			local, ours := strings.CutPrefix(name, "bright/internal/")
+			local, ours := strings.CutPrefix(name, "ofam.dev/mabuchii/internal/")
 			own := owner != "" && strings.HasPrefix(local+"/", "proto/"+owner+"/")
 			if slices.Contains(banned, name) || (ours && !own && !slices.Contains(allowedBright, local)) {
 				t.Errorf("%s must not import %s", path, name)

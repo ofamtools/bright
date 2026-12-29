@@ -6,12 +6,12 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/domain"
-	"bright/internal/page"
-	"bright/internal/page/files"
-	"bright/internal/page/picker"
-	"bright/internal/page/result"
-	"bright/internal/render"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/files"
+	"ofam.dev/mabuchii/internal/page/picker"
+	"ofam.dev/mabuchii/internal/page/result"
+	"ofam.dev/mabuchii/internal/render"
 )
 
 func (h *uiHarness) cursorRow() int { return motionTargetPos(h.a.motionTarget(h.a.baseFacts())) }

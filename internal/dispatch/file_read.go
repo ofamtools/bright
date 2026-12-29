@@ -7,8 +7,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"bright/internal/domain"
-	"bright/internal/view"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/view"
 )
 
 // readFile finds the file of a record or a path. The window that asked opens it to read.

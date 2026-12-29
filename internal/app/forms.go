@@ -8,16 +8,16 @@ import (
 	"strconv"
 	"strings"
 
-	"bright/internal/app/autofill"
-	"bright/internal/catalog"
-	"bright/internal/domain"
-	"bright/internal/page/data"
-	"bright/internal/page/form"
-	"bright/internal/page/form/entries"
-	"bright/internal/page/form/ruleform"
-	"bright/internal/page/picker"
-	"bright/internal/page/questions"
-	"bright/internal/page/tasks"
+	"ofam.dev/mabuchii/internal/app/autofill"
+	"ofam.dev/mabuchii/internal/catalog"
+	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/page/data"
+	"ofam.dev/mabuchii/internal/page/form"
+	"ofam.dev/mabuchii/internal/page/form/entries"
+	"ofam.dev/mabuchii/internal/page/form/ruleform"
+	"ofam.dev/mabuchii/internal/page/picker"
+	"ofam.dev/mabuchii/internal/page/questions"
+	"ofam.dev/mabuchii/internal/page/tasks"
 )
 
 func formFieldInt(v any) int { return form.IntValue(v) }
