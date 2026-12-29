@@ -1,4 +1,4 @@
-{"version":"v0.3.240",
+{"version":"v0.3.241",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -626,7 +626,6 @@
 ,{"id":"ui.dot_order","title":"Dot Strip Order","value":"qty_asc"}
 ,{"id":"ui.dot_pill_blocks","title":"Legacy Pill Blocks for Dots","value":false}
 ,{"id":"ui.dot_props","title":"Dot Reference Properties","value":"paneId,taskId,runId,pipelineId,worktreeId,repoId,prId,documentId,questionId,parentId"}
-,{"id":"ui.dot_scroll_margin","title":"Dot Stepper Scroll Margin","value":3}
 ,{"id":"ui.dot_style","title":"Dot Strip Style","value":"blocks"}
 ,{"id":"ui.dynamic_verbs","title":"Expose Live Composed Verbs","value":true}
 ,{"id":"ui.empty_record_notice","title":"Empty Record Edit Warning","value":true}
@@ -790,6 +789,7 @@
 ,{"id":"ui.terminal_links","title":"Terminal Links (OSC 8)","value":true}
 ,{"id":"ui.theme","title":"Active Theme","value":"obsidian"}
 ,{"id":"ui.thread_card_summary","title":"Tasks > Threads: What Happened in the Thread First","value":true}
+,{"id":"ui.timeline_fold","title":"Fold Long Timeline Runs","value":false}
 ,{"id":"ui.today_includes_subtasks","title":"Today Includes Subtasks","value":true}
 ,{"id":"ui.topbar_right_stats","title":"Top Bar Right Stats","value":"full"}
 ,{"id":"ui.topics_page","title":"Topics Page","value":true}

@@ -1,5 +1,37 @@
 [
 {
+  "version": "v0.3.241",
+  "date": "2026-12-29",
+  "summary": "Unified ui.scrolloff across lists, Replay dots, and horizontal timelines; removed forced [·N·] auto-fold",
+  "changes": [
+    {
+      "title": "No forced [·N·] fold pills on Compare and Undo tree",
+      "text": "Long linear runs on Compare and Undo tree now lay out every dot cleanly and flow naturally off the left edge of the screen instead of collapsing into [·N·] pills. Opt back into auto-folding anytime via ui.timeline_fold.",
+      "look": "Open Undo tree or Compare and walk left with h — dots flow smoothly off the left edge without [·164·] fold pills."
+    },
+    {
+      "title": "Horizontal timelines obey ui.scrolloff smoothly",
+      "text": "Compare and Undo tree now scroll horizontally using your ui.scrolloff margin (keeping scrolloff dots visible ahead of the cursor on both edges) instead of jumping 20% of the screen.",
+      "steps": [
+        {
+          "keys": "h / l",
+          "does": "Scroll smoothly 1 dot at a time once within ui.scrolloff dots of the edge"
+        },
+        {
+          "keys": "g ,",
+          "does": "Adjust ui.scrolloff or toggle ui.timeline_fold right from Compare or Undo tree"
+        }
+      ]
+    },
+    {
+      "title": "Retired duplicate ui.dot_scroll_margin setting",
+      "text": "Replay's dot stepper now reads ui.scrolloff directly and legacy ui.dot_scroll_margin is automatically removed on seed, leaving one unified Scrolloff Margin setting across the entire app.",
+      "look": "Open Settings (g ,) and search scroll — only one Scrolloff Margin (ui.scrolloff) remains."
+    }
+  ]
+}
+,
+{
   "version": "v0.3.240",
   "date": "2026-12-29",
   "summary": "Undo tree rebuilt on Compare's exact horizontal timeline branch graph",

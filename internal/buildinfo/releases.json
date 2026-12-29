@@ -1,4 +1,9 @@
 [
+{"version":"v0.3.241","since":"v0.3.240",
+"settings":[
+{"what":"new","now":{"id":"ui.timeline_fold","title":"Fold Long Timeline Runs","value":false}}
+,{"what":"removed","now":{"id":"ui.dot_scroll_margin","title":"Dot Stepper Scroll Margin","value":3}}
+]},
 {"version":"v0.3.240","since":"v0.3.239"},
 {"version":"v0.3.239","since":"v0.3.238"},
 {"version":"v0.3.238","since":"v0.3.237"},
