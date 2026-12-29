@@ -7,8 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
-	"os"
-	"strings"
 	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
@@ -27,7 +25,7 @@ const (
 // starts nothing a second time. The end of ctx ends the wait, not the run.
 func (c *Client) Start(ctx context.Context, req pipeline.RunRequest) (domain.Record, error) {
 	req.RunID = cmp.Or(req.RunID, domain.NewID("run"))
-	req.StartedByRunID = cmp.Or(req.StartedByRunID, strings.TrimSpace(os.Getenv("BRIGHT_RUN_ID")))
+	req.StartedByRunID = cmp.Or(req.StartedByRunID, domain.Env("RUN_ID"))
 	params, err := json.Marshal(req)
 	if err != nil {
 		return domain.Record{}, err

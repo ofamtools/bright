@@ -109,7 +109,7 @@ func inferContext(ctx context.Context, st *store.Store, callerPaneID string, arg
 		}
 	}
 	if own {
-		c.taskID = cmp.Or(c.taskID, strings.TrimSpace(os.Getenv("BRIGHT_TASK_ID")))
+		c.taskID = cmp.Or(c.taskID, domain.Env("TASK_ID"))
 	}
 	if c.projectID == "" && c.taskID != "" {
 		if task, err := st.Get(ctx, domain.Ref{Kind: "task", ID: c.taskID}); err == nil {
@@ -117,7 +117,7 @@ func inferContext(ctx context.Context, st *store.Store, callerPaneID string, arg
 		}
 	}
 	if own {
-		c.projectID = cmp.Or(c.projectID, strings.TrimSpace(os.Getenv("BRIGHT_PROJECT_ID")))
+		c.projectID = cmp.Or(c.projectID, domain.Env("PROJECT_ID"))
 	}
 	dir := domain.ResolveCwd(strArg(args, "path"))
 	if dir == "" {

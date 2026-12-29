@@ -126,7 +126,7 @@ func discoverPATHExtensionsWithTimeout(ctx context.Context, pathDirs []string, r
 	if activeRunner == nil {
 		activeRunner = currentExtensionExecRunner()
 	}
-	skipRealExec := activeRunner == nil && os.Getenv("BRIGHT_NO_EXEC") == "1"
+	skipRealExec := activeRunner == nil && domain.Env("NO_EXEC") == "1"
 	report.SkippedExec = skipRealExec
 
 	seenDirs, seenBins := map[string]bool{}, map[string]bool{}

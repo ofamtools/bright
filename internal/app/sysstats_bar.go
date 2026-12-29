@@ -1,7 +1,7 @@
 package app
 
 import (
-	"os"
+	"ofam.dev/mabuchii/internal/domain"
 	"sync"
 
 	"ofam.dev/mabuchii/internal/render"
@@ -92,7 +92,7 @@ func (a *App) sysStatsSnapshot() (sysstats.Snapshot, bool) {
 	if s := sysStatsSamplers.peek(a); s != nil {
 		return s.Snapshot(), true
 	}
-	if !sysStatsSamplers.autoStartEnabled() || os.Getenv("BRIGHT_NO_EXEC") == "1" {
+	if !sysStatsSamplers.autoStartEnabled() || domain.Env("NO_EXEC") == "1" {
 		return sysstats.Snapshot{}, false
 	}
 	s, created := sysStatsSamplers.getOrCreate(a, func() *sysstats.Sampler {

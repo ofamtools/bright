@@ -141,7 +141,7 @@ func gitTrouble(command, out string, err error) error {
 // CountUncommitted is how many files of a worktree are changed or new, and not committed. Without
 // git that is not known, which is not the same as none.
 func CountUncommitted(ctx context.Context, top string) (int, error) {
-	if os.Getenv("BRIGHT_NO_EXEC") == "1" {
+	if domain.Env("NO_EXEC") == "1" {
 		return 0, errors.New("BRIGHT_NO_EXEC=1 keeps Bright from running git")
 	}
 	u, err := readUncommitted(ctx, top, defaultGitRunner)
@@ -250,7 +250,7 @@ func newRunFiles(st *store.Store, run domain.Ref, steps []StepSpec, runner GitRu
 		return r, nil
 	}
 	if runner == nil {
-		if os.Getenv("BRIGHT_NO_EXEC") == "1" {
+		if domain.Env("NO_EXEC") == "1" {
 			return r, nil
 		}
 		runner = defaultGitRunner

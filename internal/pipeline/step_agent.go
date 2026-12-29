@@ -185,7 +185,7 @@ func (e *Engine) askAgent(ctx context.Context, step StepSpec, pipeTitle string, 
 		}
 		return e.untilItEnds(ctx, wait, advanceCh, onProgress)
 	}
-	env := append(append([]string(nil), baseEnv...), "BRIGHT_STEP_TOKEN="+stepToken)
+	env := append(append([]string(nil), baseEnv...), domain.DualEnv("STEP_TOKEN", stepToken)...)
 	var hSpec *mux.HarnessSpec
 	if e.store != nil {
 		if rec, herr := e.store.Get(ctx, domain.Ref{Kind: "harness", ID: harness}); herr == nil {

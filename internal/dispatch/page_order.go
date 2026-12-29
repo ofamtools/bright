@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -101,7 +100,7 @@ func (d *Dispatcher) whoOrders(ctx context.Context) string {
 	if d.ownersHand(ctx) {
 		return byTheOwner
 	}
-	pane := d.paneRecord(ctx, strings.TrimSpace(os.Getenv("BRIGHT_PANE_ID")))
+	pane := d.paneRecord(ctx, domain.Env("PANE_ID"))
 	return cmp.Or(domain.Origin(ctx), pane.StringProp("harness"), pane.Title(), "the command line")
 }
 

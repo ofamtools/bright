@@ -46,7 +46,7 @@ func (r *runFiles) remember(c stepCommit) (done func(), err error) {
 // owner puts back. It waits for a git that is still at work. StopCleanups ends it. The step says
 // what became of its commit.
 func (e *Engine) FinishCommits() {
-	if os.Getenv("BRIGHT_NO_EXEC") == "1" {
+	if domain.Env("NO_EXEC") == "1" {
 		return
 	}
 	places := openCommits(e.store)

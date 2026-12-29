@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 
@@ -104,7 +103,7 @@ func (d *Dispatcher) commentAdd(ctx context.Context, args map[string]any) (Resul
 	}
 	targetKind, targetID, taskID := strings.TrimSpace(strArg(args, "targetKind")), strings.TrimSpace(strArg(args, "targetId")), strings.TrimSpace(strArg(args, "taskId"))
 	if targetKind == "" && targetID == "" {
-		taskID = cmp.Or(taskID, strings.TrimSpace(os.Getenv("BRIGHT_TASK_ID")))
+		taskID = cmp.Or(taskID, domain.Env("TASK_ID"))
 		if taskID != "" {
 			targetKind, targetID = "task", taskID
 		}
@@ -125,7 +124,7 @@ func (d *Dispatcher) commentAdd(ctx context.Context, args map[string]any) (Resul
 	if targetKind != "task" {
 		scope = "threaded"
 	}
-	projID := cmp.Or(strings.TrimSpace(strArg(args, "projectId")), strings.TrimSpace(os.Getenv("BRIGHT_PROJECT_ID")))
+	projID := cmp.Or(strings.TrimSpace(strArg(args, "projectId")), domain.Env("PROJECT_ID"))
 	rec, err := d.createCommentRecord(ctx, args, body, strings.TrimSpace(strArg(args, "title")), targetKind, targetID, taskID, projID, "", scope)
 	if err != nil {
 		return Result{}, err

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"slices"
 	"strings"
 	"time"
@@ -384,9 +383,9 @@ func (d *Dispatcher) dispatchCheckIn(ctx context.Context, actionID string, args 
 
 // answerCheckIn keeps what an agent says about its step. It ends nothing.
 func (d *Dispatcher) answerCheckIn(ctx context.Context, args map[string]any) (Result, error) {
-	own := func(name, env string) string { return cmp.Or(strArg(args, name), strings.TrimSpace(os.Getenv(env))) }
-	runID, stepID := own("runId", "BRIGHT_RUN_ID"), own("stepId", "BRIGHT_STEP_ID")
-	paneID, token := own("paneId", "BRIGHT_PANE_ID"), own("token", "BRIGHT_STEP_TOKEN")
+	own := func(name, env string) string { return cmp.Or(strArg(args, name), domain.Env(env)) }
+	runID, stepID := own("runId", "RUN_ID"), own("stepId", "STEP_ID")
+	paneID, token := own("paneId", "PANE_ID"), own("token", "STEP_TOKEN")
 	said := map[string]any{"stuck": boolArg(args, "stuck", false)}
 	for _, name := range []string{"doing", "holdup", "left"} {
 		said[name] = strings.TrimSpace(strArg(args, name))

@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -133,7 +132,7 @@ func (d *Dispatcher) resolveInheritedProjects(ctx context.Context, explicit []st
 	if len(out) > 0 {
 		return out
 	}
-	if envProj := strings.TrimSpace(os.Getenv("BRIGHT_PROJECT_ID")); envProj != "" {
+	if envProj := domain.Env("PROJECT_ID"); envProj != "" {
 		if _, err := d.store.Get(ctx, domain.Ref{Kind: "project", ID: envProj}); err == nil {
 			add(envProj)
 		}
@@ -215,10 +214,10 @@ func (d *Dispatcher) resolveCurrentProject(ctx context.Context, explicit string)
 	if pid := d.callerPaneID(ctx, nil); pid != "" {
 		refs = append(refs, domain.Ref{Kind: "pane", ID: pid})
 	}
-	if tid := strings.TrimSpace(os.Getenv("BRIGHT_TASK_ID")); tid != "" {
+	if tid := domain.Env("TASK_ID"); tid != "" {
 		refs = append(refs, domain.Ref{Kind: "task", ID: tid})
 	}
-	if envProj := strings.TrimSpace(os.Getenv("BRIGHT_PROJECT_ID")); envProj != "" {
+	if envProj := domain.Env("PROJECT_ID"); envProj != "" {
 		if rec, err := d.store.Get(ctx, domain.Ref{Kind: "project", ID: envProj}); err == nil {
 			return rec, nil
 		}
@@ -462,7 +461,7 @@ func (d *Dispatcher) dispatchProjectAddContext(ctx context.Context, actionID str
 		"status":      "active",
 		"projectId":   proj.ID,
 	}
-	tid := cmp.Or(strings.TrimSpace(strArg(args, "taskId")), strings.TrimSpace(os.Getenv("BRIGHT_TASK_ID")))
+	tid := cmp.Or(strings.TrimSpace(strArg(args, "taskId")), domain.Env("TASK_ID"))
 	if tid != "" {
 		props["taskId"] = tid
 	}

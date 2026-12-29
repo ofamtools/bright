@@ -116,7 +116,7 @@ func (d *Dispatcher) workplaceOf(ctx context.Context, args map[string]any, track
 // that the caller asks about.
 func (d *Dispatcher) callerFolder(ctx context.Context, path, paneID string) (string, error) {
 	dir := domain.ResolveCwd(path)
-	if dir == "" && (paneID == "" || paneID == strings.TrimSpace(os.Getenv("BRIGHT_PANE_ID"))) {
+	if dir == "" && (paneID == "" || paneID == domain.Env("PANE_ID")) {
 		return os.Getwd()
 	}
 	if dir == "" {
@@ -292,7 +292,7 @@ func (d *Dispatcher) coordinationReport(ctx context.Context, actionID string, ar
 		made, err := d.execLaneCreate(ctx, actionID, map[string]any{
 			"title": title, "props": patch, "paneId": w.paneID(),
 			"orchestratorPaneId": cmp.Or(pane.StringProp("parentId"), w.paneID()),
-			"taskId":             cmp.Or(strArg(args, "taskId"), pane.StringProp("taskId"), strings.TrimSpace(os.Getenv("BRIGHT_TASK_ID"))),
+			"taskId":             cmp.Or(strArg(args, "taskId"), pane.StringProp("taskId"), domain.Env("TASK_ID")),
 		})
 		if err != nil {
 			return Result{}, err

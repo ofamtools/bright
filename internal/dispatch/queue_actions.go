@@ -54,7 +54,7 @@ func (d *Dispatcher) queueNote(ctx context.Context, id string) string {
 }
 
 func runArg(args map[string]any) string {
-	return cmp.Or(strArg(args, "runId"), strings.TrimSpace(os.Getenv("BRIGHT_RUN_ID")))
+	return cmp.Or(strArg(args, "runId"), domain.Env("RUN_ID"))
 }
 
 // queueLeave gives back, puts back or finishes one entry, or those with some branches.

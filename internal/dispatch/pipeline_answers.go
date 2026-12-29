@@ -46,19 +46,19 @@ func (d *Dispatcher) dispatchPipelineAnswers(ctx context.Context, actionID strin
 	case "pipeline.complete_step":
 		runID := strArg(args, "runId")
 		if runID == "" {
-			runID = strings.TrimSpace(os.Getenv("BRIGHT_RUN_ID"))
+			runID = domain.Env("RUN_ID")
 		}
 		stepID := strArg(args, "stepId")
 		if stepID == "" {
-			stepID = strings.TrimSpace(os.Getenv("BRIGHT_STEP_ID"))
+			stepID = domain.Env("STEP_ID")
 		}
 		paneID := strArg(args, "paneId")
 		if paneID == "" {
-			paneID = strings.TrimSpace(os.Getenv("BRIGHT_PANE_ID"))
+			paneID = domain.Env("PANE_ID")
 		}
 		token := strArg(args, "token")
 		if token == "" {
-			token = strings.TrimSpace(os.Getenv("BRIGHT_STEP_TOKEN"))
+			token = domain.Env("STEP_TOKEN")
 		}
 		status := strArg(args, "status")
 		if status == "" {

@@ -227,7 +227,7 @@ func resolveRunProject(ctx context.Context, st *store.Store, taskID, pipelineID 
 	if id, title := check(domain.Ref{Kind: "pipeline", ID: pipelineID}); id != "" {
 		return id, title
 	}
-	if envProj := strings.TrimSpace(os.Getenv("BRIGHT_PROJECT_ID")); envProj != "" {
+	if envProj := domain.Env("PROJECT_ID"); envProj != "" {
 		if p, err := st.Get(ctx, domain.Ref{Kind: "project", ID: envProj}); err == nil {
 			return p.ID, p.Title()
 		}

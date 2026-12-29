@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"time"
@@ -101,7 +100,7 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 		if rawBlocks := args["blocks"]; rawBlocks != nil {
 			props["blocks"] = parseBlocksArg(rawBlocks)
 		}
-		taskID := cmp.Or(strings.TrimSpace(strArg(args, "taskId")), strings.TrimSpace(os.Getenv("BRIGHT_TASK_ID")))
+		taskID := cmp.Or(strings.TrimSpace(strArg(args, "taskId")), domain.Env("TASK_ID"))
 		paneID, slug := d.callerPaneID(ctx, args), strings.TrimSpace(strArg(args, "slug"))
 		if taskID != "" {
 			props["taskId"] = taskID
