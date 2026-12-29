@@ -111,7 +111,7 @@ func (f findings) cause() Cause {
 // readCauses asks the runs of the tries that ended without bringing out what they had.
 func (b *Book) readCauses(s Source) {
 	for _, r := range b.releases {
-		if domain.ReleaseOpen(r.Record()) && r.State() != domain.ReleaseAtWork {
+		if domain.ReleaseOpen(r.Record()) && r.State() != domain.ReleaseAtWork || r.Tries() > 1 {
 			b.readCause(s, r.prop("runId"))
 		}
 		for _, p := range r.all() {
@@ -131,6 +131,9 @@ func (b *Book) readCause(s Source, runID string) {
 	at := slices.IndexFunc(steps, func(st page.StepResult) bool { return st.Status == "failed" || st.Status == "cancelled" })
 	for at > 0 && (steps[at].Kind == "gate" || steps[at].Status == "pending") {
 		at-- // somebody was asked, and the step before it knows about what
+	}
+	if at < 0 {
+		at = slices.IndexFunc(steps, func(st page.StepResult) bool { return readFindings(st.Output).known() })
 	}
 	if at < 0 {
 		return

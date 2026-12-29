@@ -123,9 +123,15 @@ type RunningWindow interface {
 }
 
 // ReleaseChanges is an optional Snapshot capability: the change records, and those of releases
-// that are installed but have no records yet.
+// that are installed or built into this binary but have no records yet.
 type ReleaseChanges interface {
 	Changes(search string) []domain.Record
+}
+
+// DaemonVersion is an optional Snapshot capability: the release that the background daemon runs
+// (or last wrote the database), or "" when unknown.
+type DaemonVersion interface {
+	DaemonVersion() string
 }
 
 // PageWords is an optional Snapshot capability: a note of a release with the keys that open its
@@ -268,6 +274,26 @@ type RunInfo struct {
 	Ticking      bool // a step is running, so its duration changes with time
 }
 
+// StepAttempt records one execution of a step as pages show it.
+type StepAttempt struct {
+	Attempt   int
+	StartedAt time.Time
+	EndedAt   time.Time
+	Status    string
+	WaitMs    int64
+	WorkMs    int64
+	Error     string
+	Summary   string
+}
+
+// Took is how long this attempt ran.
+func (a StepAttempt) Took() time.Duration {
+	if a.StartedAt.IsZero() || a.EndedAt.IsZero() {
+		return time.Duration(a.WaitMs+a.WorkMs) * time.Millisecond
+	}
+	return max(0, a.EndedAt.Sub(a.StartedAt))
+}
+
 // StepResult is one step of a run as the run has it. Pane is the terminal of its agent, and
 // Output the first part of what it printed.
 type StepResult struct {
@@ -276,6 +302,7 @@ type StepResult struct {
 	DurationMs           int64
 	Started              time.Time // zero in runs from before it was stored
 	Attempts             int
+	History              []StepAttempt
 }
 
 // RunFollower is an optional Snapshot capability: the runs that the engine is busy with, or

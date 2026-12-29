@@ -349,6 +349,12 @@ func (d *Dispatcher) resolveTargetRef(ctx context.Context, kind, query string, a
 			return query, nil
 		}
 	}
+	if kind == "change" {
+		id := strings.TrimPrefix(query, "change:")
+		if _, err := d.store.Get(ctx, domain.Ref{Kind: "change", ID: id}); errors.Is(err, store.ErrNotFound) && store.IsRunningChangeID(id) {
+			return id, nil
+		}
+	}
 	live := kind == "pane" && d.mux != nil
 	if !live && !allowNew {
 		rec, err := d.store.ResolveRef(ctx, kind, query)
@@ -480,11 +486,7 @@ func intArg(args map[string]any, key string) int {
 }
 
 func jsonMapArg(args map[string]any, key string) map[string]any {
-	v, ok := args[key]
-	if !ok || v == nil {
-		return map[string]any{}
-	}
-	switch t := v.(type) {
+	switch t := args[key].(type) {
 	case map[string]any:
 		return t
 	case string:
@@ -500,11 +502,6 @@ func jsonMapArg(args map[string]any, key string) map[string]any {
 // envArg is the env argument of an action as KEY=VALUE, sorted.
 func envArg(args map[string]any) []string {
 	vars := jsonMapArg(args, "env")
-	if typed, ok := args["env"].(map[string]string); ok {
-		for k, v := range typed {
-			vars[k] = v
-		}
-	}
 	var out []string
 	for _, k := range slices.Sorted(maps.Keys(vars)) {
 		if k != "" && !strings.ContainsAny(k, "=\x00") {

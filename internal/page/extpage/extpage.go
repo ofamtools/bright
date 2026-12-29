@@ -297,7 +297,7 @@ func (p *Page) startPTYPage(s page.Snapshot) []page.Effect {
 		p.ptyExited = true
 		return p.fail("pane page requires command or binary")
 	}
-	env := map[string]string{}
+	env := map[string]any{}
 	if p.sideband != nil {
 		sp := p.sideband.State().SocketPath
 		env["MAB_SIDEBAND"], env["BRIGHT_SIDEBAND"], p.sockets[p.pageID] = sp, sp, sp

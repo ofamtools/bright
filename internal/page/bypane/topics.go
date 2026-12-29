@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/bypane/sections"
 	"ofam.dev/mabuchii/internal/page/talk"
 
 	"github.com/mattn/go-runewidth"
@@ -130,10 +131,10 @@ func (p *Page) pickTopic() []page.Effect {
 		return []page.Effect{page.Status{Text: text, IsErr: true}}
 	}
 	pick := page.Pick{Title: "Topics of " + p.det.pane().title, Hint: "enter shows only that", Arg: "topic"}
-	pick.Choices = append(pick.Choices, page.Choice{ID: chipAll, Label: "Every topic", Badge: plural(len(p.mineOnly()), "exchange")})
+	pick.Choices = append(pick.Choices, page.Choice{ID: chipAll, Label: "Every topic", Badge: sections.Plural(len(p.mineOnly()), "exchange")})
 	for _, use := range p.uses {
 		rec, _ := about.Get(use.TopicID())
-		pick.Choices = append(pick.Choices, page.Choice{ID: rec.ID, Label: rec.Title(), Detail: rec.StringProp("description"), Badge: plural(use.Count(), "exchange"), Color: rec.StringProp("color")})
+		pick.Choices = append(pick.Choices, page.Choice{ID: rec.ID, Label: rec.Title(), Detail: rec.StringProp("description"), Badge: sections.Plural(use.Count(), "exchange"), Color: rec.StringProp("color")})
 	}
 	return []page.Effect{pick}
 }

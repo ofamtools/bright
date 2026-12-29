@@ -1,0 +1,24 @@
+{
+  "settings": {
+    "ui.by_pane_all_dot_badges": {
+      "category": "feed",
+      "description": "Show badge buttons in the By pane overview for every non-empty artifact and linked dot kind (links, snippets, pages, attachments, commands, contexts, videos, files, decisions, messages, documents, PRs, services). Off: only the 6 classic badges.",
+      "pages": [
+        "by_pane"
+      ],
+      "title": "All-Dots Badges in By Pane",
+      "value": true,
+      "valueType": "bool"
+    },
+    "ui.by_pane_doc_rows": {
+      "category": "feed",
+      "description": "Show a broken-out, collapsible, clickable Documents & Links section above Topics and Conversation in the By pane overview. Off: keep Documents & Links only in the top badges.",
+      "pages": [
+        "by_pane"
+      ],
+      "title": "Documents & Links Rows in By Pane",
+      "value": true,
+      "valueType": "bool"
+    }
+  }
+}

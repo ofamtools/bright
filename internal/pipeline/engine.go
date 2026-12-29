@@ -36,21 +36,34 @@ type StepSpec struct {
 	ValueEnv []string `json:"-"` // the values of the run that the command names
 }
 
+// StepAttempt records one execution of a step so retries keep every earlier try's timing and outcome.
+type StepAttempt struct {
+	Attempt   int       `json:"attempt"`
+	StartedAt time.Time `json:"startedAt,omitzero"`
+	EndedAt   time.Time `json:"endedAt,omitzero"`
+	Status    string    `json:"status"` // passed, failed, cancelled
+	WaitMs    int64     `json:"waitMs,omitempty"`
+	WorkMs    int64     `json:"workMs,omitempty"`
+	Error     string    `json:"error,omitempty"`
+	Summary   string    `json:"summary,omitempty"`
+}
+
 // StepResult captures the outcome of a single executed step.
 type StepResult struct {
-	ID           string    `json:"id"`
-	Name         string    `json:"name"`
-	Kind         string    `json:"kind"`
-	Status       string    `json:"status"` // pending, running, needs_input, passed, failed, cancelled
-	FailureClass string    `json:"failureClass,omitempty"`
-	Output       string    `json:"output"`
-	PaneID       string    `json:"paneId,omitempty"`
-	Token        string    `json:"token,omitempty"`
-	StartedAt    time.Time `json:"startedAt,omitzero"` // of the last attempt
-	EndedAt      time.Time `json:"endedAt,omitzero"`
-	DurationMs   int64     `json:"durationMs,omitempty"` // only in runs from before StartedAt was stored
-	Attempts     int       `json:"attempts,omitempty"`
-	AttemptLog   []string  `json:"attemptLog,omitempty"`
+	ID           string        `json:"id"`
+	Name         string        `json:"name"`
+	Kind         string        `json:"kind"`
+	Status       string        `json:"status"` // pending, running, needs_input, passed, failed, cancelled
+	FailureClass string        `json:"failureClass,omitempty"`
+	Output       string        `json:"output"`
+	PaneID       string        `json:"paneId,omitempty"`
+	Token        string        `json:"token,omitempty"`
+	StartedAt    time.Time     `json:"startedAt,omitzero"` // of the last attempt
+	EndedAt      time.Time     `json:"endedAt,omitzero"`
+	DurationMs   int64         `json:"durationMs,omitempty"` // only in runs from before StartedAt was stored
+	Attempts     int           `json:"attempts,omitempty"`
+	AttemptLog   []string      `json:"attemptLog,omitempty"`
+	History      []StepAttempt `json:"history,omitempty"`
 }
 
 // Took is how long the step ran, or has been running at now.

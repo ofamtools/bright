@@ -11,6 +11,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/bypane/sections"
 	"ofam.dev/mabuchii/internal/render"
 )
 
@@ -24,6 +25,7 @@ type data struct {
 	rels        []domain.Relation
 	pages       [][2]string
 	arts        []domain.Record
+	dots        map[string][]domain.DotSpec
 	off         bool            // the settings are off
 	unset       string          // one setting that is off
 	offSettings map[string]bool // additional settings that are off
@@ -38,7 +40,10 @@ func (d *data) disable(setting string) {
 	d.offSettings[setting] = true
 }
 
-func (data) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+func (d *data) Dots(rec domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	if len(d.dots) > 0 {
+		return d.dots[rec.ID], render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}
+	}
 	return nil, render.DotRenderOptions{Style: domain.DotStyleOff, FocusIdx: -1}
 }
 func (data) FocusedDot() (domain.DotSpec, bool) { return domain.DotSpec{}, false }
@@ -391,6 +396,7 @@ func TestConversationShowsOneExchangeAtATime(t *testing.T) {
 // Down and up go to the next thing on the right side. Inside a long answer they scroll first.
 func TestFocusMovesThroughTheRightSide(t *testing.T) {
 	d := shop()
+	d.disable(sections.DocRowsSetting)
 	p := open(d, 132, 30)
 	stop := func() string { return p.Facts(d).Extra["side"] + " " + p.Facts(d).Extra["stop"] }
 	press(p, d, "open")
@@ -424,6 +430,7 @@ func TestFocusMovesThroughTheRightSide(t *testing.T) {
 // its task and its lane.
 func TestBadgesAndKeysOpenTheRightPlace(t *testing.T) {
 	d := shop()
+	d.disable(sections.DocRowsSetting)
 	p := open(d, 132, 30)
 	press(p, d, "open", "k")
 	if got := press(p, d, "open"); len(got) != 1 || got[0].(page.Follow).Record.ID != "ques-1" {

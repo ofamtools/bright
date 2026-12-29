@@ -324,8 +324,8 @@ func TestPTYFallbackPageSpawnTerminalExitRestartAndSideband(t *testing.T) {
 	if !ok || runFx.Action != "pane.spawn" {
 		t.Fatalf("expected page.Run pane.spawn, got %#v", fx[0])
 	}
-	envMap, _ := runFx.Args["env"].(map[string]string)
-	sock := envMap["MAB_SIDEBAND"]
+	envMap, _ := runFx.Args["env"].(map[string]any)
+	sock, _ := envMap["MAB_SIDEBAND"].(string)
 	if sock == "" || envMap["BRIGHT_SIDEBAND"] != sock {
 		t.Fatalf("expected MAB_SIDEBAND and BRIGHT_SIDEBAND socket path, got %+v", envMap)
 	}

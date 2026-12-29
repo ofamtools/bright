@@ -1,4 +1,4 @@
-{"version":"v0.3.219",
+{"version":"v0.3.222",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -107,6 +107,8 @@
 ,{"id":"bind.pane.live.copy_mode","title":"copy mode","action":"pane.copy_mode","key":"ctrl+a [","mode":"minor.pane.live","when":"liveAttach"}
 ,{"id":"bind.pane.live.detach","title":"detach","action":"pane.detach","key":"ctrl+a d","mode":"minor.pane.live","when":"liveAttach"}
 ,{"id":"bind.pane.live.detach_f14","title":"detach","action":"pane.detach","key":"f14","mode":"minor.pane.live","when":"liveAttach"}
+,{"id":"bind.pane.live.dictate","title":"dictate","action":"dictation.open","key":"ctrl+a '","mode":"minor.pane.live","when":"liveAttach"}
+,{"id":"bind.pane.live.prompt_send","title":"send prompt/dictation","action":"prompt.send","key":"ctrl+a p","mode":"minor.pane.live","when":"liveAttach"}
 ,{"id":"bind.pane.live.zoom","title":"zoom/unzoom","action":"pane.zoom","key":"ctrl+a z","mode":"minor.pane.live","when":"liveAttach"}
 ,{"id":"bind.picker.noun_view","title":"by noun","action":"picker.toggle_noun_view","key":"tab","mode":"picker","when":"overlayKind==palette || overlayKind==actions || overlayKind==help"}
 ,{"id":"bind.picker.open","title":"universal picker","action":"picker.open","key":"g :","mode":"normal"}
@@ -295,6 +297,7 @@
 ,{"id":"spec.project.capture","title":"add to project","action":"project.capture","key":"g C","mode":"normal","when":"hasFocus"}
 ,{"id":"spec.project.context","title":"project context","action":"project.context","key":"C","mode":"minor.project","when":"focusedKind==project"}
 ,{"id":"spec.project.items","title":"project items","action":"project.items","key":"v","mode":"minor.project","when":"focusedKind==project"}
+,{"id":"spec.prompt.send","title":"send prompt","action":"prompt.send","key":"alt+'","mode":"normal"}
 ,{"id":"spec.query.open","title":"open in explorer","action":"query.open","key":"o","mode":"minor.query"}
 ,{"id":"spec.query.run","title":"run query","action":"query.run","key":"r","mode":"minor.query"}
 ,{"id":"spec.question.answer","title":"answer","action":"question.answer","key":"a","mode":"minor.question","when":"focusedKind==question"}
@@ -447,6 +450,7 @@
 ,{"id":"audio.dictation_model","title":"Dictation: STT Model","value":"base.en"}
 ,{"id":"audio.dictation_prompt","title":"Dictation: Vocabulary Hint","value":""}
 ,{"id":"audio.poll_seconds","title":"Audio: Refresh Every Seconds","value":2}
+,{"id":"audio.save_dictations_as_prompts","title":"Dictation: Save Dictations as Saved Prompts","value":true}
 ,{"id":"audio.volume_step","title":"Audio: Volume Step (%)","value":5}
 ,{"id":"branches.comparisons","title":"Branches: Comparisons","value":"fork point, main, main has more, origin/main, origin/main has more"}
 ,{"id":"branches.direction","title":"Branches: Direction","value":"oldest left"}
@@ -547,6 +551,7 @@
 ,{"id":"topics.model","title":"Model That Sorts by Topic","value":"haiku"}
 ,{"id":"topics.sort","title":"Sort Conversations by Topic","value":true}
 ,{"id":"turns.all_replies","title":"Show All Replies of a Turn","value":false}
+,{"id":"turns.all_replies_harnesses","title":"Show All Replies for Harnesses","value":"antigravity"}
 ,{"id":"ui.about_changelog","title":"What's New in About","value":true}
 ,{"id":"ui.action_badges","title":"Action Badges on Record Views","value":true}
 ,{"id":"ui.action_results","title":"Show What Actions Answer","value":true}
@@ -565,7 +570,9 @@
 ,{"id":"ui.branches_page","title":"Compare Page","value":true}
 ,{"id":"ui.brand_icon","title":"Brand Lantern Icon","value":"auto"}
 ,{"id":"ui.bulk_marks_enabled","title":"Enable Universal Bulk Marks","value":true}
+,{"id":"ui.by_pane_all_dot_badges","title":"All-Dots Badges in By Pane","value":true}
 ,{"id":"ui.by_pane_all_lanes","title":"All Lanes in By Pane","value":true}
+,{"id":"ui.by_pane_doc_rows","title":"Documents & Links Rows in By Pane","value":true}
 ,{"id":"ui.by_pane_full_info","title":"By Pane Full Pane Info","value":true}
 ,{"id":"ui.by_pane_page","title":"By Pane Page","value":true}
 ,{"id":"ui.by_pane_stable_panes","title":"Stable Panes Section in By Pane","value":true}
@@ -707,6 +714,7 @@
 ,{"id":"ui.releases_page","title":"Releases: Tab beside Pipelines","value":true}
 ,{"id":"ui.reply_slide","title":"Slide the Reply Box Out","value":true}
 ,{"id":"ui.resume_after_update","title":"Update: Come Back to the Same Place","value":true}
+,{"id":"ui.sandbox_base_and_overlaps","title":"Base Bindings & Minor Mode Overlaps in Sandbox","value":true}
 ,{"id":"ui.scope_enabled","title":"Enable Workspace Scopes","value":true}
 ,{"id":"ui.scope_includes_subtasks","title":"Scope Includes Subtasks","value":true}
 ,{"id":"ui.scrolloff","title":"Scrolloff Margin","value":3}
@@ -1033,6 +1041,7 @@
 ,{"id":"project.list","title":"List projects"}
 ,{"id":"project.open_review","title":"Open Project Show & Review"}
 ,{"id":"project.review_item","title":"Review project item"}
+,{"id":"prompt.send","title":"Send saved prompt or dictation","key":"alt+'"}
 ,{"id":"prs.open_link","title":"Open a link of a pull request"}
 ,{"id":"prs.read_now","title":"Read pull requests now"}
 ,{"id":"query.list","title":"List saved queries"}

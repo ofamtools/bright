@@ -49,6 +49,7 @@ type stepEnd struct {
 type stepNext struct {
 	to     int    // len(steps) when it is through, and -1 when it ends as failed
 	back   bool   // the step did not pass; say is what the run says about it
+	answer string // what the step answered (passed, failed, etc.)
 	say    string //
 	reason string // what the step that comes next has to know
 	why    error  // with to -1
@@ -90,9 +91,9 @@ func (e *Engine) nextStep(ctx context.Context, end stepEnd) stepNext {
 		}
 	}
 	if sentTo == "" {
-		return stepNext{to: onward(end, end.at+1)}
+		return stepNext{to: onward(end, end.at+1), answer: said.Answer}
 	}
-	next := stepNext{to: findStep(end.steps, sentTo), back: way.Go == domain.AnswerBack}
+	next := stepNext{to: findStep(end.steps, sentTo), back: way.Go == domain.AnswerBack, answer: said.Answer}
 	next.reason = fmt.Sprintf("%q said %s%s%s:\n\n%s", step.Name, said.Answer, aboutCommit(said.Commit), count, inOwnWords(joined(cmp.Or(said.Reason, outputEnd(end)), said.Handoff))) +
 		e.saidBefore(ctx, end.runID, record)
 	if next.back {

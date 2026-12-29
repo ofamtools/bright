@@ -45,15 +45,19 @@ func (k *savedKeys) news(text string) string {
 	return text
 }
 
-// keysForThisVersion is what the keymap gets of the saved keys, when the daemon that saved them
-// is of another version than this window. Then a key never means an action that this window does
-// not have, and what is new in this window has its key as long as that is free.
+func (a *App) savedBy(ctx context.Context) string {
+	if a.store == nil {
+		return ""
+	}
+	return a.about.savedKeys().version(a.ui.countRecords("change"), a.ui.countRecords("data_version") > 0, func() (string, error) { return a.store.SavedBy(ctx) })
+}
+
 func (a *App) keysForThisVersion(ctx context.Context, saved []domain.Record) []domain.Record {
 	here := buildinfo.Current().Release()
 	if here == "" {
 		return saved
 	}
-	by := a.about.savedKeys().version(a.ui.countRecords("change"), a.ui.countRecords("data_version") > 0, func() (string, error) { return a.store.SavedBy(ctx) })
+	by := a.savedBy(ctx)
 	older := by != "" && buildinfo.Newer(here, by)
 	a.about.savedKeys().setFixedPages(older && slices.ContainsFunc(saved, func(rec domain.Record) bool {
 		return rec.ID == "bind.page.g1" && bindingOf(rec).Action == "ui.page.goto"

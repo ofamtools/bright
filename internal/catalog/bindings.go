@@ -184,6 +184,8 @@ const bindingJSON = `[
   {"id":"bind.pane.live.detach","key":"ctrl+a d","mode":"minor.pane.live","action":"pane.detach","label":"detach","when":"liveAttach","priority":75},
   {"id":"bind.pane.live.detach_f14","key":"f14","mode":"minor.pane.live","action":"pane.detach","label":"detach","when":"liveAttach","priority":75},
   {"id":"bind.pane.live.copy_mode","key":"ctrl+a [","mode":"minor.pane.live","action":"pane.copy_mode","label":"copy mode","when":"liveAttach","priority":75},
+  {"id":"bind.pane.live.dictate","key":"ctrl+a '","mode":"minor.pane.live","action":"dictation.open","label":"dictate","when":"liveAttach","priority":75},
+  {"id":"bind.pane.live.prompt_send","key":"ctrl+a p","mode":"minor.pane.live","action":"prompt.send","label":"send prompt/dictation","when":"liveAttach","priority":75},
   {"id":"bind.cycle.page_next","key":"t t","mode":"normal","action":"ui.page.next","label":"next page","priority":10},
   {"id":"bind.cycle.page_back","key":"t T","mode":"normal","action":"ui.page.prev","label":"previous page","priority":10},
   {"id":"bind.cycle.subtab_next","key":"t s","mode":"normal","action":"ui.subtab.cycle","label":"next subtab","args":{"delta":1},"priority":10},

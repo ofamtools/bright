@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/steptime"
 	"ofam.dev/mabuchii/internal/store"
 	"ofam.dev/o-agentkit/recover"
 )
@@ -117,12 +119,14 @@ func (e *Engine) execute(ctx context.Context, p *preparedRun) (domain.Record, er
 		for startIdx := first.to; startIdx < len(steps); {
 			loopNextIdx := -1
 			loopLastOutput := ""
+			var stepWait time.Duration
 			var segRes SequenceResult
 			segRes, seqErr = RunSequence(runCtx, steps[startIdx:], SequenceOptions{
 				CallerID: "pipeline:" + pipelineID,
 				Scope:    seqScope,
 				BeforeStep: func(stepCtx context.Context, localIdx int, step StepSpec, sc *Scope) {
 					i := startIdx + localIdx
+					stepWait = 0
 					if p.goesOn == nil { // a step that is still at work does not wait
 						if err := e.waitIfPaused(stepCtx, runRec.Ref(), step.Name, logs); err != nil {
 							return
@@ -193,6 +197,7 @@ func (e *Engine) execute(ctx context.Context, p *preparedRun) (domain.Record, er
 						manifest:       manifest,
 						manifestPath:   manifestPath,
 						prevOutputPath: prevOutputPath,
+						waited:         &stepWait,
 					}
 					if i == reasonFor {
 						handoff.reason, handoff.sent = reason, sent
@@ -238,6 +243,7 @@ func (e *Engine) execute(ctx context.Context, p *preparedRun) (domain.Record, er
 					if runCtx.Err() != nil {
 						logs[i].Status = "cancelled"
 						logs[i].AttemptLog = append(logs[i].AttemptLog, fmt.Sprintf("attempt %d: cancelled", logs[i].Attempts))
+						recordAttempt(&logs[i], "cancelled", stepWait, runCtx.Err(), "cancelled")
 						manifest.Steps[i].Status = "cancelled"
 						WriteManifest(artifactsDir, manifest)
 						finalStatus = "cancelled"
@@ -253,9 +259,14 @@ func (e *Engine) execute(ctx context.Context, p *preparedRun) (domain.Record, er
 					e.saveMemory(ctx, p, memory)
 					reasonFor, reason, sent = next.to, next.reason, next.back
 					if next.back {
+						attStatus := "passed"
+						if stepErr != nil || next.answer == saidFailed {
+							attStatus = "failed"
+						}
 						if stepErr != nil {
 							logs[i].FailureClass = recover.Classify(outcome.Output, stepErr)
 						}
+						recordAttempt(&logs[i], attStatus, stepWait, stepErr, next.say)
 						WriteManifest(artifactsDir, manifest)
 						loopNextIdx = next.to
 						loopLastOutput = outcome.Output
@@ -271,6 +282,7 @@ func (e *Engine) execute(ctx context.Context, p *preparedRun) (domain.Record, er
 						}
 						finalStatus = "failed"
 						finalSummary = fmt.Sprintf("Failed at %s: %v", step.Name, next.why)
+						recordAttempt(&logs[i], "failed", stepWait, next.why, finalSummary)
 						ends(finalStatus, finalSummary)
 						e.persistRun(ctx, runRec.Ref(), finalStatus, step.Name, finalSummary, logs)
 						return
@@ -279,7 +291,17 @@ func (e *Engine) execute(ctx context.Context, p *preparedRun) (domain.Record, er
 						loopNextIdx = next.to
 					}
 					logs[i].Status, logs[i].FailureClass = "passed", ""
-					logs[i].AttemptLog = append(logs[i].AttemptLog, fmt.Sprintf("attempt %d: passed", logs[i].Attempts))
+					if stepErr != nil || next.answer == saidFailed {
+						summary := "failed"
+						if next.to < len(steps) && next.to != i+1 {
+							summary = "failed -> " + steps[next.to].ID
+						}
+						logs[i].AttemptLog = append(logs[i].AttemptLog, fmt.Sprintf("attempt %d: %s", logs[i].Attempts, summary))
+						recordAttempt(&logs[i], "failed", stepWait, stepErr, summary)
+					} else {
+						logs[i].AttemptLog = append(logs[i].AttemptLog, fmt.Sprintf("attempt %d: passed", logs[i].Attempts))
+						recordAttempt(&logs[i], "passed", stepWait, nil, cmp.Or(next.answer, "passed"))
+					}
 					manifest.Steps[i].Status = "passed"
 					WriteManifest(artifactsDir, manifest)
 					if next.to >= len(steps) {
@@ -360,8 +382,31 @@ type stepHandoff struct {
 	manifest       RunManifest
 	manifestPath   string
 	prevOutputPath string
-	reason         string // why the work came back to this step
-	sent           bool   // it came back, so an answer from before does not do
+	reason         string         // why the work came back to this step
+	sent           bool           // it came back, so an answer from before does not do
+	waited         *time.Duration // optional sink for lock/gate wait time
+}
+
+func recordAttempt(log *StepResult, status string, waited time.Duration, err error, summary string) {
+	var total time.Duration
+	if !log.StartedAt.IsZero() && !log.EndedAt.IsZero() {
+		total = max(0, log.EndedAt.Sub(log.StartedAt))
+	}
+	waitMs, workMs := steptime.Split(log.Output, total, waited)
+	errText := ""
+	if err != nil {
+		errText = truncate(strings.TrimSpace(err.Error()), 300)
+	}
+	log.History = append(log.History, StepAttempt{
+		Attempt:   max(1, log.Attempts),
+		StartedAt: log.StartedAt,
+		EndedAt:   log.EndedAt,
+		Status:    status,
+		WaitMs:    waitMs,
+		WorkMs:    workMs,
+		Error:     errText,
+		Summary:   truncate(strings.TrimSpace(summary), 200),
+	})
 }
 
 func (e *Engine) executeStep(ctx context.Context, step StepSpec, pipeTitle, lastOutput string, handoff stepHandoff, advanceCh <-chan string, onProgress func(stepStatus, paneID, token, summary, output string)) (any, string, error) {
@@ -406,7 +451,7 @@ func (e *Engine) executeStep(ctx context.Context, step StepSpec, pipeTitle, last
 
 	switch strings.ToLower(step.Kind) {
 	case "shell":
-		return e.shellStep(ctx, step, cwd, baseEnv, onProgress)
+		return e.shellStep(ctx, step, cwd, baseEnv, handoff.waited, onProgress)
 
 	case "gate":
 		return e.gateStep(ctx, step, lastOutput, advanceCh, onProgress)

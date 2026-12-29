@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
@@ -155,4 +156,80 @@ func CameWith(ref domain.Ref) (version string, listed bool) {
 		}
 	}
 	return "", false
+}
+
+// UnsavedChanges are this build's changelog records for releases newer than saved, up to the
+// running version, so What's new shows them before the background daemon updates the database.
+func (s *Store) UnsavedChanges(ctx context.Context, saved string, fresh int) []domain.Record {
+	here := buildinfo.Current().Release()
+	log := buildinfo.Changelog()
+	if len(log) == 0 || (saved != "" && here != "" && !buildinfo.Newer(here, saved)) || (saved != "" && here == "" && !buildinfo.Newer(log[0].Version, saved)) {
+		return nil
+	}
+	entries := buildinfo.ChangesAfter(saved)
+	if here != "" {
+		entries = slices.DeleteFunc(entries, func(e buildinfo.ChangelogEntry) bool { return buildinfo.Newer(e.Version, here) })
+	}
+	if len(entries) == 0 {
+		return nil
+	}
+	var out []domain.Record
+	for at, entry := range entries {
+		state := domain.ChangeSeen
+		if at < fresh {
+			state = domain.ChangeNew
+		}
+		for i, c := range entry.Details {
+			props := changeProps(ctx, s, entry, i, c)
+			props["state"] = state
+			out = append(out, domain.Record{Kind: "change", ID: domain.ChangeID(entry.Version, i), Props: props})
+		}
+	}
+	return out
+}
+
+// MergeChanges appends extra change records whose versions are not in storedAll, filtered by match.
+func MergeChanges(recs, storedAll, extra []domain.Record, match domain.FilterMatcher) []domain.Record {
+	if len(extra) == 0 {
+		return recs
+	}
+	seen, added := map[string]bool{}, map[string]bool{}
+	for _, rec := range storedAll {
+		seen[rec.StringProp("version")] = true
+	}
+	out := recs[:len(recs):len(recs)]
+	for _, rec := range extra {
+		ver := rec.StringProp("version")
+		if seen[ver] || added[rec.ID] {
+			continue
+		}
+		added[rec.ID] = true
+		if _, ok := match.MatchText(rec.Title() + " " + ver + " " + rec.StringProp("feature")); ok || match.IsEmpty() {
+			out = append(out, rec)
+		}
+	}
+	return out
+}
+
+// IsRunningChangeID reports whether id matches a changelog entry built into the running binary.
+func IsRunningChangeID(id string) bool {
+	ver, _, ok := strings.Cut(id, "-")
+	if !ok || ver == "" {
+		return false
+	}
+	cur := buildinfo.Current().Release()
+	if cur != "" && buildinfo.Newer(ver, cur) {
+		return false
+	}
+	for _, entry := range buildinfo.Changelog() {
+		if entry.Version != ver {
+			continue
+		}
+		for i := range entry.Details {
+			if domain.ChangeID(entry.Version, i) == id {
+				return true
+			}
+		}
+	}
+	return false
 }

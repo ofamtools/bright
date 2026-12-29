@@ -2,6 +2,8 @@ package archtest
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -86,5 +88,112 @@ func TestSeededNounMinorModesExist(t *testing.T) {
 		if mm != "" && !modeSet[mm] {
 			t.Errorf("noun %q declares minorMode %q, which is not seeded as a mode record", n.ID, mm)
 		}
+	}
+}
+
+type composedModeGroup struct {
+	name  string
+	modes []string
+	facts domain.Facts
+}
+
+// composedMinorModeClashes finds keys claimed by two different actions across minor modes
+// active simultaneously under group.facts (without mutually exclusive when/kind guards).
+func composedMinorModeClashes(bindings []keymap.Binding, groups []composedModeGroup) []string {
+	var clashes []string
+	for _, g := range groups {
+		seen := map[string]keymap.Binding{}
+		for _, b := range bindings {
+			if !slices.Contains(g.modes, b.Mode) || !keymap.EvalWhen(b.When, g.facts) {
+				continue
+			}
+			if prev, ok := seen[b.Key]; ok && prev.Mode != b.Mode && prev.Action != b.Action {
+				clashes = append(clashes, fmt.Sprintf("%s: key %q collides between %s (%s) and %s (%s)",
+					g.name, b.Key, prev.Mode, prev.Action, b.Mode, b.Action))
+				continue
+			}
+			seen[b.Key] = b
+		}
+	}
+	return clashes
+}
+
+// TestComposedMinorModeOverlapHygiene ensures minor modes that compose simultaneously on the
+// same surface or record (via NounSchema.Also or page/overlay minor modes) do not collide on
+// the same key without disjoint when/kind guards, while explicitly permitting ergonomic
+// overlaps across disjoint minor modes (such as r, o, a, x, space, s).
+func TestComposedMinorModeOverlapHygiene(t *testing.T) {
+	st := seededStore(t)
+	schemas := seededSchemas(t, st)
+	byKind := make(map[string]domain.NounSchema, len(schemas))
+	for _, sc := range schemas {
+		byKind[sc.Kind] = sc
+	}
+
+	var groups []composedModeGroup
+	for _, sc := range schemas {
+		if len(sc.Also) == 0 {
+			continue
+		}
+		seen := map[string]bool{sc.Kind: true}
+		kinds := []string{sc.Kind}
+		for i := 0; i < len(kinds); i++ {
+			for _, also := range byKind[kinds[i]].Also {
+				if also = strings.TrimSpace(also); also != "" && !seen[also] {
+					seen[also] = true
+					kinds = append(kinds, also)
+				}
+			}
+		}
+		if len(kinds) < 2 {
+			continue
+		}
+		modes := make([]string, 0, len(kinds))
+		for _, k := range kinds {
+			mm := strings.TrimSpace(byKind[k].MinorMode)
+			if mm == "" {
+				mm = "minor." + k
+			}
+			modes = append(modes, mm)
+		}
+		groups = append(groups, composedModeGroup{
+			name:  "composed noun " + sc.Kind,
+			modes: modes,
+			facts: domain.Facts{Page: "data", MajorMode: "normal", MinorModes: modes, FocusedKind: sc.Kind, HasFocus: true},
+		})
+	}
+	groups = append(groups,
+		composedModeGroup{
+			name:  "feed collapsed card",
+			modes: []string{"minor.turn", "minor.card.collapsed"},
+			facts: domain.Facts{Page: "feed", MajorMode: "normal", MinorModes: []string{"minor.turn", "minor.card.collapsed"}, FocusedKind: "turn", HasFocus: true},
+		},
+		composedModeGroup{
+			name:  "today page with task",
+			modes: []string{"minor.task", "minor.today"},
+			facts: domain.Facts{Page: "today", MajorMode: "normal", MinorModes: []string{"minor.task", "minor.today"}, FocusedKind: "task", HasFocus: true},
+		},
+	)
+
+	all := keymap.NewResolver(catalog.NewDefault(), nil).AllBindings()
+	for _, clash := range composedMinorModeClashes(all, groups) {
+		t.Errorf("COMPOSED MINOR MODE CLASH: %s", clash)
+	}
+
+	// Prove ergonomic overlaps across disjoint minor modes stay permitted while an unguarded
+	// simultaneous composed-mode collision is rejected.
+	synthetic := []keymap.Binding{
+		{Key: "r", Mode: "minor.task", Action: "task.run"},
+		{Key: "r", Mode: "minor.pr", Action: "pr.review"},
+		{Key: "o", Mode: "minor.file", Action: "file.open"},
+		{Key: "o", Mode: "minor.image", Action: "image.open"},
+	}
+	got := composedMinorModeClashes(synthetic, []composedModeGroup{{
+		name:  "composed noun image",
+		modes: []string{"minor.image", "minor.file"},
+		facts: domain.Facts{Page: "files", MajorMode: "normal", MinorModes: []string{"minor.image", "minor.file"}, FocusedKind: "image", HasFocus: true},
+	}})
+	if len(got) != 1 || !strings.Contains(got[0], `key "o"`) {
+		t.Fatalf("expected exactly 1 clash on key 'o' (and 0 on disjoint 'r'), got %v", got)
 	}
 }

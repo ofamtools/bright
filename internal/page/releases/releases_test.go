@@ -17,10 +17,11 @@ var now = time.Date(2026, 12, 26, 15, 0, 0, 0, time.Local)
 // store is the little of a snapshot that the page reads.
 type store struct {
 	page.Snapshot
-	recs    map[string][]domain.Record
-	search  string
-	runs    string // the version of the window
-	noLines bool   // the setting is off
+	recs     map[string][]domain.Record
+	runSteps map[string][]page.StepResult
+	search   string
+	runs     string // the version of the window
+	noLines  bool   // the setting is off
 }
 
 func (d *store) Now() time.Time         { return now }
@@ -39,7 +40,10 @@ func (d *store) FilterMode(kind string) domain.FilterModeSpec {
 func (d *store) Records(kind string) iter.Seq[domain.Record] {
 	return slices.Values(d.recs[kind])
 }
-func (d *store) Run(domain.Record) page.RunInfo {
+func (d *store) Run(run domain.Record) page.RunInfo {
+	if steps, ok := d.runSteps[run.ID]; ok {
+		return page.RunInfo{Results: steps}
+	}
 	return page.RunInfo{Results: []page.StepResult{
 		{ID: "a", Name: "1. Take what is ready", Status: "passed"},
 		{ID: "b", Name: "2. The full test", Status: "running", DurationMs: 120_000, Started: now.Add(-2 * time.Minute)},
@@ -218,5 +222,33 @@ func TestTheLineBelowGoesWithTheRowAboveIt(t *testing.T) {
 	}
 	if with == 0 || without == 0 {
 		t.Errorf("the line shows at %d heights and is cut off at %d, want some of both", with, without)
+	}
+}
+
+func TestReleasesCountsInRunRetriesHonestly(t *testing.T) {
+	d := newStore()
+	d.runSteps = map[string][]page.StepResult{
+		"run-v1.2.5": {{ID: "wash", Name: "The full test, once", Status: "passed", Attempts: 2}},
+	}
+	d.add("release", "v1.2.5", time.Hour, map[string]any{
+		"version": "v1.2.5", "summary": "Retried release", "state": "out", "tries": 1,
+		"repoId": "one", "madeBy": "queue", "runId": "run-v1.2.5", "releasedAt": now.Add(-time.Hour).Format(time.RFC3339),
+	})
+	d.add("run", "run-v1.2.5", time.Hour, map[string]any{"status": "passed", "releaseId": "v1.2.5", "steps": []any{
+		map[string]any{"id": "wash", "answers": map[string]any{"failed": map[string]any{"go": "on", "to": "look"}}},
+		map[string]any{"id": "look", "action": "branch.find_breaking"},
+	}})
+	d.add("release_part", "p-ok", time.Hour, map[string]any{"title": "Good branch", "branch": "good", "releaseId": "v1.2.5", "try": 1, "outcome": "went_out", "runId": "run-v1.2.5"})
+	d.add("release_part", "p-bad", time.Hour, map[string]any{"title": "Bad branch", "branch": "bad", "releaseId": "v1.2.5", "try": 1, "outcome": "went_back", "reason": "The test fails with it", "runId": "run-v1.2.5"})
+
+	_, do, screen := open(d)
+	do(page.Show{Record: domain.Record{Kind: "release", ID: "v1.2.5"}})
+	do(page.Command{Name: "fold"})
+	got := screen()
+	if !strings.Contains(got, "went out at the 2nd try") {
+		t.Fatalf("expected went-out branch to report 2nd try:\n%s", got)
+	}
+	if !strings.Contains(got, "1st try: The test fails with it") {
+		t.Fatalf("expected sent-back branch to report 1st try reason:\n%s", got)
 	}
 }

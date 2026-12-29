@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -396,9 +397,7 @@ func (d *Dispatcher) executeExtensionPlan(ctx context.Context, p extensionRunPla
 			if res.Meta == nil {
 				res.Meta = map[string]any{}
 			}
-			for k, v := range p.meta {
-				res.Meta[k] = v
-			}
+			maps.Copy(res.Meta, p.meta)
 			res.Meta["outputMode"] = domain.CLIActionOutputInteractive
 		}
 		return res, nil
@@ -696,23 +695,21 @@ func tryParseJSON(raw string) (any, bool) {
 	return out, true
 }
 
+// resolveExtraExtensionBinary finds a named program: a path as it stands, then pathDirs, then PATH.
 func resolveExtraExtensionBinary(raw string, pathDirs []string) (string, string) {
-	isExec := func(p string) bool { i, e := os.Stat(p); return e == nil && !i.IsDir() && i.Mode()&0o111 != 0 }
-	if raw = strings.TrimSpace(raw); raw == "" {
-		return "", ""
-	}
-	if strings.ContainsRune(raw, filepath.Separator) && isExec(raw) {
-		return raw, filepath.Base(raw)
-	}
-	for _, dir := range pathDirs {
-		if cand := filepath.Join(strings.TrimSpace(dir), raw); isExec(cand) {
-			return cand, raw
+	raw = strings.TrimSpace(raw)
+	found, err := exec.LookPath(raw)
+	if err != nil || !strings.ContainsRune(raw, filepath.Separator) {
+		for _, dir := range pathDirs {
+			if cand, err := exec.LookPath(filepath.Join(strings.TrimSpace(dir), raw)); err == nil {
+				return cand, raw
+			}
 		}
 	}
-	if lp, err := exec.LookPath(raw); err == nil {
-		return lp, filepath.Base(lp)
+	if err != nil {
+		return "", ""
 	}
-	return "", ""
+	return found, filepath.Base(found)
 }
 
 func (d *Dispatcher) syncExtensionCatalogArtifacts(ctx context.Context, ext domain.ExtensionSpec, extRef domain.Ref) {

@@ -83,9 +83,13 @@ func (s *stepsStrip) lines() (title string, marks []rune, steps []domain.ChangeS
 
 func (s *stepsStrip) finished() bool { return s.shown() && s.next() >= len(s.steps) }
 
-// RunningVersion is the release that this window runs, which is older than the entries on the
-// page once Bright was updated underneath it. KeyFor is the key that an action has now.
 func (d pageSnapshot) RunningVersion() string { return buildinfo.Current().Release() }
+func (d pageSnapshot) DaemonVersion() string {
+	if st, _ := d.app.versionStatusSnapshot(); st.DaemonRunning && st.DaemonVersion != "" {
+		return st.DaemonVersion
+	}
+	return d.app.savedBy(d.app.ctxBG())
+}
 
 func (d pageSnapshot) KeyFor(action string) string { return d.app.normalKeyOf(action) }
 
@@ -135,9 +139,15 @@ func (q *searching) whatsNewBadge() string {
 	return ""
 }
 
-// tryChange opens what a change is on and puts its steps into the strip.
 func (a *App) tryChange(id string) (dispatch.Result, error) {
 	rec, ok := a.lib.storedRecord(domain.Ref{Kind: "change", ID: id})
+	if !ok {
+		if all := a.changeRecords(""); len(all) > 0 {
+			if i := slices.IndexFunc(all, func(r domain.Record) bool { return r.ID == id }); i >= 0 {
+				rec, ok = all[i], true
+			}
+		}
+	}
 	if !ok {
 		return dispatch.Result{}, fmt.Errorf("no change %q", id)
 	}

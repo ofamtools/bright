@@ -46,6 +46,11 @@ func (d *Dispatcher) markChange(ctx context.Context, actionID string, args map[s
 	ref := domain.Ref{Kind: "change", ID: strArg(args, "id")}
 	rec, err := d.store.Get(ctx, ref)
 	if err != nil {
+		if ver := builtInChangeVersion(ref.ID); ver != "" {
+			if saved, serr := d.store.SavedBy(ctx); serr == nil && saved != "" && buildinfo.Newer(ver, saved) {
+				return Result{}, fmt.Errorf("the change %s needs %s; the saved data are of %s until the daemon moves them on; g U does it now, or right after a release that runs", ref.ID, ver, saved)
+			}
+		}
 		return Result{}, fmt.Errorf("no change %q: %w", ref.ID, err)
 	}
 	state, note := strArg(args, "state"), strings.TrimSpace(strArg(args, "note"))
@@ -78,4 +83,15 @@ func (d *Dispatcher) markChange(ctx context.Context, actionID string, args map[s
 		return Result{}, err
 	}
 	return Result{ActionID: actionID, Message: message, Done: out}, nil
+}
+
+func builtInChangeVersion(id string) string {
+	for _, entry := range buildinfo.Changelog() {
+		for i := range entry.Details {
+			if domain.ChangeID(entry.Version, i) == id {
+				return entry.Version
+			}
+		}
+	}
+	return ""
 }

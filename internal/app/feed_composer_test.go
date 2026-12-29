@@ -316,6 +316,9 @@ func TestTaskDispatchHonorsGlobalDefaultHarness(t *testing.T) {
 	}
 	a.refreshCacheIfNeeded()
 	a.HandleKeyForTest(keymap.Key{Name: "a", Rune: 'a'})
+	// Task already has an active pane from step 1 -> select "Spawn new agent & coordinate", then confirm launch modal.
+	a.HandleKeyForTest(keymap.Key{Name: "j", Rune: 'j'})
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
 	if len(m.spawned) != 2 || m.spawned[1].Harness != "codex" {
 		t.Fatalf("expected updated global harness codex on dispatch, got %+v", m.spawned)
@@ -328,6 +331,8 @@ func TestTaskDispatchHonorsGlobalDefaultHarness(t *testing.T) {
 	a.ui.page = pageTasks
 	a.refreshCacheIfNeeded()
 	a.HandleKeyForTest(keymap.Key{Name: "a", Rune: 'a'})
+	a.HandleKeyForTest(keymap.Key{Name: "j", Rune: 'j'})
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
 	if len(m.spawned) != 3 || m.spawned[2].Harness != "antigravity" {
 		t.Fatalf("expected explicit task harness override antigravity, got %+v", m.spawned)

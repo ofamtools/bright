@@ -456,11 +456,8 @@ func lookupField(cur any, seg string) (any, bool) {
 		return val, ok
 	case string:
 		trimmed := strings.TrimSpace(v)
-		if strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[") {
-			var decoded any
-			if err := json.Unmarshal([]byte(trimmed), &decoded); err == nil {
-				return lookupField(decoded, seg)
-			}
+		if decoded, ok := parseJSONOutput(trimmed); ok {
+			return lookupField(decoded, seg)
 		}
 		return nil, false
 	}

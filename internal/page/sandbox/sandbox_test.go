@@ -16,14 +16,41 @@ import (
 type fakeSnap struct {
 	page.Snapshot
 	bindings []domain.Record
+	modes    []domain.Record
+	schemas  []domain.NounSchema
+	defaults map[string]domain.Builtin
+	flags    map[string]bool
+	search   string
 	now      time.Time
 }
 
 func (f fakeSnap) Records(kind string) iter.Seq[domain.Record] {
-	if kind == "binding" {
+	switch kind {
+	case "binding":
 		return slices.Values(f.bindings)
+	case "mode":
+		return slices.Values(f.modes)
 	}
 	return slices.Values([]domain.Record(nil))
+}
+
+func (f fakeSnap) Schemas() []domain.NounSchema { return f.schemas }
+func (f fakeSnap) Search() string               { return f.search }
+func (f fakeSnap) Flag(name string, fallback bool) bool {
+	if v, ok := f.flags[name]; ok {
+		return v
+	}
+	return fallback
+}
+func (f fakeSnap) Release(string) (domain.Release, bool) { return domain.Release{}, false }
+func (f fakeSnap) Members(string) []page.Choice          { return nil }
+func (f fakeSnap) Default(ref domain.Ref) (domain.Builtin, bool) {
+	if ref.Kind == "binding" {
+		if d, ok := f.defaults[ref.ID]; ok {
+			return d, true
+		}
+	}
+	return domain.Builtin{}, false
 }
 
 func (f fakeSnap) Now() time.Time {
@@ -361,5 +388,70 @@ func TestBrowseLeavesPageSwitchingKeysAlone(t *testing.T) {
 		if k.Name == "[" || k.Name == "]" {
 			t.Errorf("%q is taken by the page: it switches pages everywhere", k.Name)
 		}
+	}
+}
+
+func TestBaseAndMinorViewsBindUnbindResetAndOptOut(t *testing.T) {
+	s := fakeSnap{
+		bindings: []domain.Record{
+			{Kind: "binding", ID: "bind.motion.normal.down", Props: map[string]any{"key": "j", "mode": "normal", "action": "ui.motion", "enabled": true, "builtin": true}},
+			{Kind: "binding", ID: "sandbox.normal.q", Props: map[string]any{"key": "q", "mode": "normal", "action": "ui.help.open", "enabled": true, "builtin": false}},
+			{Kind: "binding", ID: "bind.file.open", Props: map[string]any{"key": "o", "mode": "minor.file", "action": "file.open", "enabled": true, "builtin": true}},
+			{Kind: "binding", ID: "bind.image.open", Props: map[string]any{"key": "o", "mode": "minor.image", "action": "image.open", "enabled": true, "builtin": true}},
+			{Kind: "binding", ID: "bind.task.run", Props: map[string]any{"key": "r", "mode": "minor.task", "action": "task.run", "enabled": true, "builtin": true}},
+			{Kind: "binding", ID: "bind.pr.review", Props: map[string]any{"key": "r", "mode": "minor.pr", "action": "pr.review", "enabled": true, "builtin": true}},
+		},
+		schemas: []domain.NounSchema{
+			{Kind: "file", MinorMode: "minor.file"},
+			{Kind: "image", MinorMode: "minor.image", Also: []string{"file"}},
+		},
+		defaults: map[string]domain.Builtin{
+			"bind.motion.normal.down": {ID: "bind.motion.normal.down", Key: "j", Mode: "normal", Action: "ui.motion"},
+		},
+	}
+
+	p := New()
+	p.Do(page.Settle{W: 110, H: 28, Scrolloff: 2}, s)
+	p.Do(StopCapture(), s)
+
+	// Opt-out setting limits tab cycling to 3 views (Capture, Boxes, Actions).
+	optOut := s
+	optOut.flags = map[string]bool{settingBaseAndOverlaps: false}
+	if p.viewCount(optOut) != 3 || p.viewCount(s) != 5 {
+		t.Fatalf("unexpected viewCount: optOut=%d default=%d", p.viewCount(optOut), p.viewCount(s))
+	}
+
+	// Tab 3 times -> Base Bindings by Modifier (0 minor modes).
+	p.Do(page.Command{Name: "view_next"}, s)
+	p.Do(page.Command{Name: "view_next"}, s)
+	p.Do(page.Command{Name: "view_next"}, s)
+
+	// Filter with search "q" -> focuses custom binding sandbox.normal.q.
+	sSearch := s
+	sSearch.search = "ui.help.open"
+	p.Do(page.Settle{W: 110, H: 28, Scrolloff: 2}, sSearch)
+	// b launches ui.sandbox.bind for key q.
+	eff := p.Do(page.Command{Name: "rebind"}, sSearch)
+	if b, ok := eff[0].(page.Bound); !ok || b.Action != BindAction || b.Args["key"] != "q" {
+		t.Fatalf("expected Bound effect for key q, got %+v", eff)
+	}
+	// x deletes custom binding cleanly.
+	eff = p.Do(page.Command{Name: "clear"}, sSearch)
+	if del, ok := eff[0].(page.Delete); !ok || del.Ref.ID != "sandbox.normal.q" {
+		t.Fatalf("expected Delete effect for custom binding, got %+v", eff)
+	}
+	// R resets custom override cleanly.
+	eff = p.Do(page.Command{Name: "reset"}, sSearch)
+	if del, ok := eff[0].(page.Delete); !ok || del.Ref.ID != "sandbox.normal.q" {
+		t.Fatalf("expected Delete effect on reset of custom binding, got %+v", eff)
+	}
+
+	// Builtin binding disabled -> x disables via Patch, R resets to default via Patch.
+	sBuiltin := s
+	sBuiltin.search = "ui.motion"
+	p.Do(page.Settle{W: 110, H: 28, Scrolloff: 2}, sBuiltin)
+	eff = p.Do(page.Command{Name: "clear"}, sBuiltin)
+	if pt, ok := eff[0].(page.Patch); !ok || pt.Ref.ID != "bind.motion.normal.down" || pt.Props["enabled"] != false {
+		t.Fatalf("expected Patch enabled=false for builtin binding, got %+v", eff)
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"ofam.dev/mabuchii/internal/gitwork"
 	"ofam.dev/mabuchii/internal/pipeline"
 	"ofam.dev/mabuchii/internal/store"
+	"ofam.dev/mabuchii/internal/tries"
 )
 
 // triesRead is the mark that all runs of before were read. After that only those of entries without a
@@ -200,16 +201,17 @@ func (d did) clash(branch string) (why string, left bool) {
 	return "", false
 }
 
-func (b *Book) whatDid(ctx context.Context, run domain.Record) (d did, takes bool) {
+func (b *Book) whatDid(ctx context.Context, run domain.Record) (d did, tries int, takes bool) {
 	steps := pipeline.StepsOfRun(ctx, b.store, run)
 	if !makesReleases(steps) {
-		return d, false
+		return d, 0, false
 	}
 	action := map[string]string{}
 	for _, s := range steps {
 		action[s.ID] = s.Action
 	}
-	for i, log := range pipeline.ParseStepLogs(run) {
+	logs := pipeline.ParseStepLogs(run)
+	for i, log := range logs {
 		into := d.answerOf(action[log.ID], log.Status)
 		if into == nil {
 			continue
@@ -218,14 +220,96 @@ func (b *Book) whatDid(ctx context.Context, run domain.Record) (d did, takes boo
 			_ = json.Unmarshal([]byte(pipeline.ReadStepOutput(run.StringProp("artifactsDir"), i, log.ID, log.Name)), into)
 		}
 	}
-	return d, true
+	return d, triesIn(steps, logs), true
+}
+
+// triesIn counts how many tries ran inside one run.
+func triesIn(steps []pipeline.StepSpec, logs []pipeline.StepResult) int {
+	try := make([]tries.Step, len(steps))
+	for i, s := range steps {
+		try[i] = tries.Step{ID: s.ID, Action: s.Action, Answers: s.Answers}
+	}
+	attempts := map[string]int{}
+	for _, l := range logs {
+		attempts[l.ID] = max(l.Attempts, len(l.History))
+	}
+	n, _ := tries.InRun(try, func(id string) int { return attempts[id] })
+	return n
+}
+
+// chainNow is a run with those before and after a restart, the newest first. A run that was deleted has none.
+func (b *Book) chainNow(ctx context.Context, runID string) ([]domain.Record, string, error) {
+	run, err := b.store.RunNow(ctx, runID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, "", nil
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	return b.chain(ctx, run.ID)
+}
+
+// countRetries raises the tries of a release to what its runs made. A test that is run again takes
+// nothing from the queue, so nobody counted it when it began.
+func (b *Book) countRetries(ctx context.Context, rel domain.Record) error {
+	parts, err := b.partsOf(ctx, rel, 0)
+	if err != nil {
+		return err
+	}
+	runs, _, err := b.chainNow(ctx, rel.StringProp("runId"))
+	if err != nil || len(runs) == 0 {
+		return err
+	}
+	var tally tries.Tally
+	made := map[string]int{}
+	add := func(runID string, try int) error {
+		chain, first, err := b.chainNow(ctx, runID)
+		if err != nil {
+			return err
+		}
+		if _, counted := made[first]; !counted {
+			for _, run := range chain {
+				made[first] = max(made[first], triesIn(pipeline.StepsOfRun(ctx, b.store, run), pipeline.ParseStepLogs(run)))
+			}
+		}
+		if first == "" {
+			first = runID // it was deleted, and its parts still say that it was there
+		}
+		tally.Add(first, try)
+		return nil
+	}
+	if err := add(runs[0].ID, 0); err != nil {
+		return err
+	}
+	for _, p := range parts {
+		if err := add(p.StringProp("runId"), max(1, p.IntProp("try"))); err != nil {
+			return err
+		}
+	}
+	total := tally.Total(func(chain string) int { return made[chain] })
+	if total <= max(1, rel.IntProp("tries")) {
+		return nil
+	}
+	if _, err = b.patch(ctx, rel, map[string]any{"tries": total}); err != nil {
+		return err
+	}
+	// What this run brings out went along with its last try.
+	failed := []error{}
+	for _, p := range parts {
+		out := p.StringProp("outcome") == domain.PartWentOut || p.StringProp("outcome") == domain.PartTaken
+		if out && isIn(runs, p.StringProp("runId")) {
+			_, err := b.patch(ctx, p, map[string]any{"try": total})
+			failed = append(failed, err)
+		}
+	}
+	return errors.Join(failed...)
 }
 
 func (b *Book) oldTry(ctx context.Context, q domain.Record, t try, all []domain.Record, tags map[string]gitwork.Tag, readable bool) error {
 	if t.written() {
 		return nil
 	}
-	d, ok := b.whatDid(ctx, t.last())
+	d, runTries, ok := b.whatDid(ctx, t.last())
 	if !ok {
 		return nil
 	}
@@ -259,7 +343,7 @@ func (b *Book) oldTry(ctx context.Context, q domain.Record, t try, all []domain.
 		} else if rel, err = b.nextFor(ctx, q, t.first(), t.began()); err != nil {
 			return err
 		}
-		props["tries"] = rel.IntProp("tries") + 1
+		props["tries"] = rel.IntProp("tries") + max(1, runTries)
 	}
 	if d.version() != "" {
 		for name, value := range (words{version: d.version()}).over(rel) {
@@ -296,6 +380,9 @@ func (b *Book) oldTry(ctx context.Context, q domain.Record, t try, all []domain.
 			more["outcome"], more["reason"] = domain.PartWentBack, firstLine(e.StringProp("reason"))
 		default:
 			more["outcome"], more["reason"] = domain.PartStopped, why
+		}
+		if runTries > 1 && (more["outcome"] == domain.PartWentBack || more["outcome"] == domain.PartLeftOut) {
+			more["try"] = max(1, rel.IntProp("tries")-runTries+1)
 		}
 		if err := b.takePart(ctx, rel, t.first(), e, more); err != nil {
 			return err

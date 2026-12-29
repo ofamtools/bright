@@ -417,57 +417,8 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		return res, true, err
 
 	case "task.dispatch_agent":
-		id := strArg(args, "id")
-		tree, err := d.store.TaskTree(ctx, id)
-		if err != nil {
-			return Result{}, true, err
-		}
-		taskRec := tree[0]
-		harness, profileID := d.taskProgram(ctx, taskRec, args, strArg(args, "prompt"))
-		prompt := strArg(args, "prompt")
-		treeBlock := store.FormatTaskTreePrompt(tree)
-		if prompt == "" {
-			prompt = "Work through the current task and all of its subtasks and mark each subtask done via bright/MCP as you finish it. If this repo has a Bright release queue, do not run test suites or release yourself — commit when code is done and hand off via `bright queue add --handoff <file>` so Bright handles final code review, combined testing, and releasing:\n\n" + treeBlock
-		} else {
-			prompt = prompt + "\n\n" + treeBlock
-		}
-		cwd := strArg(args, "cwd")
-		if cwd == "" {
-			cwd = taskRec.StringProp("cwd")
-		}
-		var projIDs []string
-		if !boolArg(args, withoutProject, false) {
-			projIDs = d.resolveInheritedProjects(ctx, parseStringListArg(args["projectId"]), taskRec.Ref())
-		}
-		spawnArgs := map[string]any{
-			"harness": harness,
-			"title":   fmt.Sprintf("%s · %s", taskRec.Title(), harness),
-			"cwd":     cwd,
-			"taskId":  taskRec.ID, "profileId": profileID,
-		}
-		passLaunchChoice(spawnArgs, args)
-		if len(projIDs) > 0 {
-			spawnArgs["projectId"] = projIDs[0]
-			if projRec, perr := d.store.Get(ctx, domain.Ref{Kind: "project", ID: projIDs[0]}); perr == nil {
-				prompt = fmt.Sprintf("Project: %s (`%s`) — run `bright project context --id %s` (or MCP `project.context`) to fetch important saved project context.\n\n%s",
-					projRec.Title(), projRec.ID, projRec.ID, prompt)
-			}
-		}
-		spawnArgs["prompt"] = prompt
-		spawnRes, err := d.Execute(ctx, "pane.spawn", spawnArgs)
-		if err != nil {
-			return Result{}, true, err
-		}
-		_, _ = d.store.Patch(ctx, taskRec.Ref(), map[string]any{
-			"status":       "in_progress",
-			"dispatchedAt": time.Now().UTC().Format(time.RFC3339),
-		})
-		return Result{
-			ActionID: actionID,
-			Message:  fmt.Sprintf("Dispatched %s for %s (+%d subtasks)", harness, taskRec.ID, len(tree)-1),
-			Done:     spawnRes.Data,
-			UIEffect: "focus_agents",
-		}, true, nil
+		res, err := d.dispatchTaskAgent(ctx, actionID, args)
+		return res, true, err
 
 	case "task.run_pipeline":
 		id := strArg(args, "id")
