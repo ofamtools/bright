@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 492 112" width="492" height="112" role="img" aria-label="mabuchii">
+<title>mabuchii</title>
+<style>.g{transform-box:fill-box;transform-origin:50% 50%}.l{transform-box:fill-box;transform-origin:50% 0%}.d1,.d2{transform-box:fill-box;transform-origin:50% 50%}@media (prefers-reduced-motion:no-preference){.g{animation:g 3.6s ease-in-out infinite}.l{animation:s 4.8s ease-in-out infinite}.d1{animation:p 3.6s ease-in-out infinite}.d2{animation:p 3.6s ease-in-out infinite;animation-delay:.35s}@keyframes g{0%,100%{opacity:.22;transform:scale(1)}50%{opacity:.44;transform:scale(1.06)}}@keyframes s{0%,100%{transform:rotate(0deg)}25%{transform:rotate(2deg)}75%{transform:rotate(-2deg)}}@keyframes p{0%,100%{opacity:.78;transform:scale(1)}50%{opacity:1;transform:scale(1.16)}}}</style>
+<g transform="translate(4 6) scale(0.78)">
+<rect width="128" height="128" rx="28" fill="#2a1a12"/>
+<circle class="g" cx="64" cy="66" r="48" fill="#ffb43a" opacity=".24"/>
+<g class="l">
+<path d="M64 12v12" stroke="#d6a46a" stroke-width="5" stroke-linecap="round"/>
+<rect x="46" y="22" width="36" height="9" rx="3.5" fill="#4a3530"/>
+<path d="M44 32h40c14 10 18 22 18 33s-4 23-18 33H44C30 88 26 76 26 65s4-23 18-33z" fill="#ffc24d"/>
+<path d="M54 32h20c7 10 9 22 9 33s-2 23-9 33H54c-7-10-9-22-9-33s2-23 9-33z" fill="#ffe3a0"/>
+<path d="M33 45h62M27 58h74M27 72h74M33 85h62" stroke="#e08a2c" stroke-width="2.6" stroke-linecap="round"/>
+<rect x="46" y="98" width="36" height="9" rx="3.5" fill="#4a3530"/>
+<path d="M58 109v8M70 109v8" stroke="#ff6a4d" stroke-width="4.5" stroke-linecap="round"/>
+</g>
+</g>
+<path d="M122 44V84M122 57a13 13 0 0 1 26 0V84M148 57a13 13 0 0 1 26 0V84M209 44a20 20 0 1 0 0.01 0M229 44V84M244 18V84M264 44a20 20 0 1 0 0.01 0M299 44V66a18 18 0 0 0 36 0M335 44V84M384.1 49.9A20 20 0 1 0 384.1 78.1M399.1 18V84M399.1 62a18 18 0 0 1 36 0V84M450.1 44V84M471.1 44V84" fill="none" stroke="#fff1d6" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+<circle class="d1" cx="450.1" cy="24" r="6" fill="#ffc24d"/>
+<circle class="d2" cx="471.1" cy="24" r="6" fill="#ffc24d"/>
+</svg>

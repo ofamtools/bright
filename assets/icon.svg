@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="mabuchii"><title>mabuchii</title>
+<rect width="128" height="128" rx="28" fill="#2a1a12"/>
+<circle cx="64" cy="66" r="48" fill="#ffb43a" opacity=".22"/>
+<path d="M64 12v12" stroke="#d6a46a" stroke-width="5" stroke-linecap="round"/>
+<rect x="46" y="22" width="36" height="9" rx="3.5" fill="#4a3530"/>
+<path d="M44 32h40c14 10 18 22 18 33s-4 23-18 33H44C30 88 26 76 26 65s4-23 18-33z" fill="#ffc24d"/>
+<path d="M54 32h20c7 10 9 22 9 33s-2 23-9 33H54c-7-10-9-22-9-33s2-23 9-33z" fill="#ffe3a0"/>
+<path d="M33 45h62M27 58h74M27 72h74M33 85h62" stroke="#e08a2c" stroke-width="2.6" stroke-linecap="round"/>
+<rect x="46" y="98" width="36" height="9" rx="3.5" fill="#4a3530"/>
+<path d="M58 109v8M70 109v8" stroke="#ff6a4d" stroke-width="4.5" stroke-linecap="round"/></svg>
