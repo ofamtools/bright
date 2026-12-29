@@ -9,6 +9,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/bypane/sections"
 	"ofam.dev/mabuchii/internal/page/bypane/worklinks"
 	"ofam.dev/mabuchii/internal/page/refpill"
 	"ofam.dev/mabuchii/internal/page/talk"
@@ -44,21 +45,15 @@ func rowKey(r paneRow) string {
 	return [...]string{"needs:", "working:", "panes:", "closed:"}[r.group] + r.rec.ID
 }
 
-// badge is a count that opens the page for the things it counts.
-type badge struct {
-	kind, label string
-	urgent      bool
-	recs        []domain.Record
-}
-
 // detail is what the right side shows about one pane.
 type detail struct {
 	row                              paneRow
-	found, topicRows                 bool
+	found, topicRows, docRowsOn      bool
 	tasks, lanes                     []worklinks.Item // the current one first
 	agent, folder, branch, note, now string           // pane metadata, lane summary, and last terminal line
 	all                              []talk.Exchange  // oldest first
-	badges                           []badge
+	badges                           []sections.Badge
+	docs                             []sections.DocRow
 	topics                           talk.Topics
 }
 
@@ -66,10 +61,13 @@ type detail struct {
 type records struct {
 	rows                                       []paneRow
 	turns, questions, documents, prs, services map[string][]domain.Record
+	extraByPane, extraByTask                   map[string]map[string][]domain.Record
+	links                                      []domain.Relation
 	work                                       worklinks.Links
 	senders                                    talk.Senders
 	topics                                     talk.Topics
 	topicRows, stablePanes                     bool
+	allDotBadges, docRowsOn, includeCode       bool
 	pills                                      refpill.Set
 	style                                      view.MarkdownStyle
 }
@@ -131,13 +129,22 @@ func load(s page.Snapshot, k shelf) records {
 		services: sorted("service", func(rec domain.Record) bool {
 			return cmp.Or(rec.StringProp("status"), "running") == "running"
 		}),
-		pills:       refpill.For(s).Names(),
-		style:       view.StyleOf(s),
-		senders:     talk.LoadSenders(s),
-		topicRows:   s.Flag(domain.ByPaneTopicRowsSetting, true),
-		stablePanes: s.Flag(StablePanesSetting, true),
+		extraByPane:  map[string]lists{},
+		extraByTask:  map[string]lists{},
+		pills:        refpill.For(s).Names(),
+		style:        view.StyleOf(s),
+		senders:      talk.LoadSenders(s),
+		topicRows:    s.Flag(domain.ByPaneTopicRowsSetting, true),
+		stablePanes:  s.Flag(StablePanesSetting, true),
+		allDotBadges: s.Flag(sections.AllDotBadgesSetting, true),
+		docRowsOn:    s.Flag(sections.DocRowsSetting, true),
+		includeCode:  s.Flag(domain.CodeFileInArtifactsSetting, false),
 	}
-	if s.Flag(domain.CodeFileInArtifactsSetting, false) {
+	for _, kind := range sections.CachedExtraKinds {
+		idx := kept(k, "extra:"+kind, versionOf(s, kind), func() sections.OwnerIndex { return sections.ByOwner(s.Records(kind)) })
+		r.extraByPane[kind], r.extraByTask[kind] = idx.ByPane, idx.ByTask
+	}
+	if r.includeCode {
 		r.documents = kept(k, "files", versionOf(s, "document", domain.CodeFileKind), func() lists {
 			all := byPane(s.Records("document"), nil)
 			for paneID, recs := range byPane(s.Records(domain.CodeFileKind), nil) {
@@ -153,6 +160,7 @@ func load(s page.Snapshot, k shelf) records {
 	if version != "" { // the app makes a new slice when a link changes, and worklinks holds this one
 		version += fmt.Sprintf("%p %d", links, len(links))
 	}
+	r.links = links
 	r.work = kept(k, "work", version, func() worklinks.Links { return worklinks.Load(s, r.turns, links) })
 	r.rows = r.paneRows(s)
 	return r
@@ -209,9 +217,9 @@ func (r records) paneRows(s page.Snapshot) []paneRow {
 			row.state = stateWorking
 		}
 		if n := len(r.questions[rec.ID]); row.open && n > 0 {
-			row.state, row.need = stateNeedsYou, plural(n, "decision")
+			row.state, row.need = stateNeedsYou, sections.Plural(n, "decision")
 		} else if row.open && row.waiting > 0 {
-			row.state, row.need = stateNeedsYou, plural(row.waiting, "message")
+			row.state, row.need = stateNeedsYou, sections.Plural(row.waiting, "message")
 		}
 		if r.stablePanes && row.open {
 			inPanes := row
@@ -272,7 +280,6 @@ func (r records) detail(s page.Snapshot, row paneRow) detail {
 	id := row.rec.ID
 	var branch, note, now string
 	var all []talk.Exchange
-	var badges []badge
 	allWork := s.Flag(domain.ByPaneAllLanesSetting, true)
 	lanes := r.work.LanesOf(s, row.rec, allWork)
 	tasks := r.work.TasksOf(s, row.rec, row.taskID, lanes, allWork)
@@ -295,90 +302,40 @@ func (r records) detail(s page.Snapshot, row paneRow) detail {
 	}
 	if row.state == stateWorking {
 		if lines := s.RecentLines(id, 1); len(lines) > 0 {
-			now = oneLine(lines[len(lines)-1])
+			now = sections.OneLine(lines[len(lines)-1])
 		}
 	}
-	add := func(kind, label string, urgent bool, recs []domain.Record) {
-		if len(recs) > 0 {
-			badges = append(badges, badge{kind: kind, label: label, urgent: urgent, recs: recs})
-		}
+	in := sections.PaneInput{
+		Pane: row.rec, TaskID: cmp.Or(worklinks.FirstID(tasks), row.taskID), Waiting: row.waiting, Worktree: worktree,
+		Questions: r.questions[id], Documents: r.documents[id], PRs: r.prs[id], Services: r.services[id],
+		ExtraByPane: r.extraByPane, ExtraByTask: r.extraByTask, Relations: r.links,
+		AllDotBadges: r.allDotBadges, IncludeCode: r.includeCode,
 	}
-	questions := plural(len(r.questions[id]), "decision")
-	if n := len(questionGroups(r.questions[id])); n > 1 {
-		questions += fmt.Sprintf(" in %d groups", n)
+	badges := sections.BuildBadges(s, in)
+	var docs []sections.DocRow
+	if r.docRowsOn {
+		docs = sections.CollectDocs(s, in)
 	}
-	add("questions", questions, true, r.questions[id])
-	if row.waiting > 0 {
-		add("messages", plural(row.waiting, "message")+" waiting", true, []domain.Record{row.rec})
-	}
-	if worktree.BoolProp("dirty") {
-		add("files", "changed files", false, []domain.Record{worktree})
-	}
-	add("documents", plural(len(r.documents[id]), "document"), false, r.documents[id])
-	add("prs", plural(len(r.prs[id]), "PR"), false, r.prs[id])
-	add("services", plural(len(r.services[id]), "running service"), false, r.services[id])
 	var agent, folder string
 	if s.Flag(FullPaneInfoSetting, true) {
-		parts := slices.DeleteFunc([]string{
-			strings.TrimSpace(row.rec.StringProp("harness")),
-			strings.TrimSpace(row.rec.StringProp("model")),
-		}, func(v string) bool { return v == "" })
-		if n := len(r.turns[id]); n > 0 {
-			parts = append(parts, plural(n, "turn"))
-		}
-		if pid := strings.TrimSpace(row.rec.StringProp("parentId")); pid != "" {
-			if par, ok := s.Record(domain.Ref{Kind: "pane", ID: pid}); ok {
-				parts = append(parts, "parent: "+cmp.Or(strings.TrimSpace(par.StringProp("title")), par.StringProp("harness"), "pane"))
-			} else if title := strings.TrimSpace(s.PaneTitle(pid)); title != "" && title != pid { // open, but not saved yet
-				parts = append(parts, "parent: "+title)
-			}
-		}
-		agent = strings.Join(parts, " · ")
-		folder = domain.ShortCwd(cmp.Or(strings.TrimSpace(row.rec.StringProp("cwd")), strings.TrimSpace(worktree.StringProp("path"))))
+		agent, folder = sections.AgentFolder(s, row.rec, worktree, len(r.turns[id]))
 	}
 	return detail{
 		row: row, found: true, tasks: tasks, lanes: lanes, agent: agent, folder: folder, branch: branch,
-		note: note, now: now, all: all, badges: badges, topics: r.topics, topicRows: r.topicRows,
+		note: note, now: now, all: all, badges: badges, docs: docs, topics: r.topics, topicRows: r.topicRows, docRowsOn: r.docRowsOn,
 	}
 }
 
 // The right side reads a detail through these.
-func (d detail) known() bool               { return d.found }
-func (d detail) pane() paneRow             { return d.row }
-func (d detail) said() []talk.Exchange     { return d.all }
-func (d detail) about() talk.Topics        { return d.topics }
-func (d detail) chips() []badge            { return d.badges }
-func (d detail) asRows() bool              { return d.topicRows }
-func (d detail) onTasks() []worklinks.Item { return d.tasks }
-func (d detail) inLanes() []worklinks.Item { return d.lanes }
-func (d detail) taskKey() string           { return worklinks.FirstID(d.tasks) }
-func (d detail) laneKey() string           { return worklinks.FirstID(d.lanes) }
-
-func plural(n int, word string) string {
-	if n == 1 {
-		return "1 " + word
-	}
-	return fmt.Sprintf("%d %ss", n, word)
-}
-
-func oneLine(text string) string { return strings.Join(strings.Fields(text), " ") }
-
-// questionGroups splits questions the way the Questions page groups them, in their order.
-func questionGroups(qs []domain.Record) [][]domain.Record {
-	at := map[string]int{}
-	var out [][]domain.Record
-	for _, q := range qs {
-		key := cmp.Or(strings.TrimSpace(q.StringProp("batchId")), strings.TrimSpace(q.StringProp("groupId")), "task:"+q.StringProp("taskId"))
-		i, ok := at[key]
-		if !ok {
-			i, at[key] = len(out), len(out)
-			out = append(out, nil)
-		}
-		out[i] = append(out[i], q)
-	}
-	return out
-}
-
-func questionGroupTitle(q domain.Record) string {
-	return cmp.Or(strings.TrimSpace(q.StringProp("batchTitle")), strings.TrimSpace(q.StringProp("groupTitle")), "Other questions")
-}
+func (d detail) known() bool                { return d.found }
+func (d detail) pane() paneRow              { return d.row }
+func (d detail) said() []talk.Exchange      { return d.all }
+func (d detail) about() talk.Topics         { return d.topics }
+func (d detail) chips() []sections.Badge    { return d.badges }
+func (d detail) docRows() []sections.DocRow { return d.docs }
+func (d detail) showDocs() bool             { return d.docRowsOn }
+func (d detail) asRows() bool               { return d.topicRows }
+func (d detail) onTasks() []worklinks.Item  { return d.tasks }
+func (d detail) inLanes() []worklinks.Item  { return d.lanes }
+func (d detail) taskKey() string            { return worklinks.FirstID(d.tasks) }
+func (d detail) laneKey() string            { return worklinks.FirstID(d.lanes) }

@@ -4,20 +4,18 @@ import (
 	"slices"
 
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/bypane/sections"
 	"ofam.dev/mabuchii/internal/page/bypane/worklinks"
 	"ofam.dev/mabuchii/internal/page/talk"
 )
 
-const noTopic, moreTasks, moreLanes, leastRead = "+none", "+tasks", "+lanes", 5
-
-// caps is how many rows each list shows at most.
-type caps struct{ tasks, lanes, topics, facts int }
-
-// roomy is what they show while nothing else needs the room.
-var roomy = caps{2, 3, 5, 5}
+const noTopic, moreTasks, moreLanes, moreDocs, leastRead = "+none", sections.MoreTasks, sections.MoreLanes, sections.MoreDocs, 5
 
 // place is something on the right side that can have the focus.
 type place struct{ stop, id string }
+
+// docsOn says the broken-out Documents & Links section has rows to show.
+func (p *Page) docsOn() bool { return p.det.showDocs() && len(p.det.docRows()) > 0 }
 
 // asRows says that topics are rows that open, and not a line of badges.
 func (p *Page) asRows() bool { return p.det.asRows() && len(p.uses) > 0 }
@@ -50,46 +48,34 @@ func workIDs(items []worklinks.Item) []string {
 	return out
 }
 
-// listed is the rows of one list that are on screen: the first ones and a row with how many
-// more there are, or as much of the whole list as fits, around the one in focus. must is
-// always among the first ones.
-func (p *Page) listed(ids []string, more string, most int, focus, must string) (rows []string, rest int) {
-	n := len(ids)
-	if n <= most+1 && p.more != more { // the row with the rest is as long as one more
-		return ids, 0
-	}
-	if p.more == more {
-		at := max(0, slices.Index(ids, focus))
-		if focus == more {
-			at = n - 1
-		}
-		from := max(0, min(at-most/2, n-most))
-		return append(slices.Clone(ids[from:min(n, from+most)]), more), 0
-	}
-	rows = slices.Clone(ids[:most])
-	if must != "" && slices.Contains(ids, must) && !slices.Contains(rows, must) {
-		rows[most-1] = must
-	}
-	return append(rows, more), n - most
+func (p *Page) taskRows(most sections.Caps) ([]string, int) {
+	return sections.Listed(workIDs(p.det.onTasks()), moreTasks, p.more, most.Tasks, p.row, "")
+}
+func (p *Page) laneRows(most sections.Caps) ([]string, int) {
+	return sections.Listed(workIDs(p.det.inLanes()), moreLanes, p.more, most.Lanes, p.row, "")
+}
+func (p *Page) docRows(most sections.Caps) ([]string, int) {
+	return sections.Listed(sections.DocIDs(p.det.docRows()), moreDocs, p.more, most.Docs, p.doc, "")
+}
+func (p *Page) topicRows(most sections.Caps) ([]string, int) {
+	return sections.Listed(p.topicIDs(), chipMore, p.more, most.Topics, p.chip, p.topic)
 }
 
-func (p *Page) taskRows(most caps) ([]string, int) {
-	return p.listed(workIDs(p.det.onTasks()), moreTasks, most.tasks, p.row, "")
-}
-func (p *Page) laneRows(most caps) ([]string, int) {
-	return p.listed(workIDs(p.det.inLanes()), moreLanes, most.lanes, p.row, "")
-}
-func (p *Page) topicRows(most caps) ([]string, int) {
-	return p.listed(p.topicIDs(), chipMore, most.topics, p.chip, p.topic)
-}
-
-func (p *Page) workHeight(most caps) int {
+func (p *Page) workHeight(most sections.Caps) int {
 	tasks, _ := p.taskRows(most)
 	lanes, _ := p.laneRows(most)
-	return 1 + max(1, len(tasks)+len(lanes)+len(p.det.facts(most.facts))) + 1
+	return 1 + max(1, len(tasks)+len(lanes)+len(p.det.facts(most.Facts))) + 1
 }
 
-func (p *Page) topicsHeight(most caps) int {
+func (p *Page) docsHeight(most sections.Caps) int {
+	if !p.docsOn() {
+		return 0
+	}
+	rows, _ := p.docRows(most)
+	return 1 + len(rows) + 1
+}
+
+func (p *Page) topicsHeight(most sections.Caps) int {
 	switch {
 	case len(p.uses) == 0:
 		return 0
@@ -102,21 +88,21 @@ func (p *Page) topicsHeight(most caps) int {
 
 // share gives each list its rows, so that a good part of the page is left for reading. The
 // list that shows all of its rows takes what is left, but never all of it.
-func (p *Page) share(lay layout) (caps, int) {
+func (p *Page) share(lay layout) (sections.Caps, int) {
 	contentEnd := lay.footY - 1
 	if lay.termOpen && !lay.termFull {
 		contentEnd = lay.termY - 1
 	}
 	room := max(0, contentEnd-lay.workY)
 	badges := 0
-	if lines := badgeLineCount(p.det.chips(), lay.w); lines > 0 {
+	if lines := sections.BadgeLineCount(p.det.chips(), lay.w, badgeGap); lines > 0 {
 		badges = lines + 1
 	}
-	left := func(most caps) int {
-		return room - badges - p.workHeight(most) - p.topicsHeight(most) - 1 // the heading of the conversation
+	left := func(most sections.Caps) int {
+		return room - badges - p.workHeight(most) - p.docsHeight(most) - p.topicsHeight(most) - 1 // the heading of the conversation
 	}
-	most := roomy
-	for _, less := range []caps{{2, 3, 3, 3}, {2, 2, 3, 3}, {1, 2, 3, 3}, {1, 2, 2, 3}, {1, 1, 1, 2}, {1, 1, 1, 1}} {
+	most := sections.Roomy
+	for _, less := range sections.ShrinkLadder {
 		if left(most) >= min(12, room/2) {
 			break
 		}
@@ -125,11 +111,13 @@ func (p *Page) share(lay layout) (caps, int) {
 	if spare := left(most) - leastRead; p.more != "" && spare > 0 {
 		switch p.more {
 		case moreTasks:
-			most.tasks = min(most.tasks+spare, len(p.det.onTasks()))
+			most.Tasks = min(most.Tasks+spare, len(p.det.onTasks()))
 		case moreLanes:
-			most.lanes = min(most.lanes+spare, len(p.det.inLanes()))
+			most.Lanes = min(most.Lanes+spare, len(p.det.inLanes()))
+		case moreDocs:
+			most.Docs = min(most.Docs+spare, len(p.det.docRows()))
 		case chipMore:
-			most.topics = min(most.topics+spare, len(p.topicUses()))
+			most.Topics = min(most.Topics+spare, len(p.topicUses()))
 		}
 	}
 	if lay.termOpen {
@@ -138,25 +126,22 @@ func (p *Page) share(lay layout) (caps, int) {
 	return most, max(1, left(most))
 }
 
-// steps is every row of a list that the focus can go to, also those not on screen.
-func (p *Page) steps(ids, shown []string, more string) []string {
-	if p.more == more {
-		return append(slices.Clone(ids), more)
-	}
-	return shown
-}
-
-func (p *Page) workSteps(most caps) []string {
+func (p *Page) workSteps(most sections.Caps) []string {
 	tasks, _ := p.taskRows(most)
 	lanes, _ := p.laneRows(most)
 	return slices.Concat(
-		p.steps(workIDs(p.det.onTasks()), tasks, moreTasks),
-		p.steps(workIDs(p.det.inLanes()), lanes, moreLanes))
+		sections.Steps(workIDs(p.det.onTasks()), tasks, moreTasks, p.more),
+		sections.Steps(workIDs(p.det.inLanes()), lanes, moreLanes, p.more))
 }
 
-func (p *Page) topicSteps(most caps) []string {
+func (p *Page) docSteps(most sections.Caps) []string {
+	rows, _ := p.docRows(most)
+	return sections.Steps(sections.DocIDs(p.det.docRows()), rows, moreDocs, p.more)
+}
+
+func (p *Page) topicSteps(most sections.Caps) []string {
 	rows, _ := p.topicRows(most)
-	return p.steps(p.topicIDs(), rows, chipMore)
+	return sections.Steps(p.topicIDs(), rows, chipMore, p.more)
 }
 
 // places is everything on the right side that can have the focus, from the top.
@@ -171,6 +156,11 @@ func (p *Page) places() []place {
 	}
 	if len(p.det.chips()) > 0 {
 		out = append(out, place{stopBadges, ""})
+	}
+	if p.docsOn() {
+		for _, id := range p.docSteps(most) {
+			out = append(out, place{stopDocs, id})
+		}
 	}
 	if p.asRows() {
 		for _, id := range p.topicSteps(most) {
@@ -194,6 +184,8 @@ func (p *Page) here() place {
 	switch {
 	case p.stop == stopWork:
 		return place{p.stop, p.row}
+	case p.stop == stopDocs:
+		return place{p.stop, p.doc}
 	case p.stop == stopTopics && p.asRows():
 		return place{p.stop, p.chip}
 	}
@@ -204,6 +196,8 @@ func (p *Page) goTo(at place) {
 	switch p.stop = at.stop; {
 	case at.stop == stopWork:
 		p.row = at.id
+	case at.stop == stopDocs:
+		p.doc = at.id
 	case at.stop == stopTopics && p.asRows():
 		p.chip = at.id
 	}
@@ -250,6 +244,9 @@ func (p *Page) cursor() (at, n int) {
 	case p.stop == stopWork:
 		rows := p.workSteps(p.layout().most)
 		return max(0, slices.Index(rows, p.row)), len(rows)
+	case p.stop == stopDocs:
+		rows := p.docSteps(p.layout().most)
+		return max(0, slices.Index(rows, p.doc)), len(rows)
 	case p.stop == stopTopics && p.asRows() && p.chip != chipAll:
 		rows := p.topicSteps(p.layout().most)
 		return max(0, slices.Index(rows, p.chip)), len(rows)
@@ -257,21 +254,23 @@ func (p *Page) cursor() (at, n int) {
 	return 0, 0
 }
 
-// toRow goes to a row of the list in focus.
 func (p *Page) toRow(i int) {
+	pick := func(rows []string, dst *string) {
+		if len(rows) > 0 {
+			*dst = rows[max(0, min(i, len(rows)-1))]
+		}
+	}
 	switch {
 	case p.stop == stopTalk && p.stacked():
 		p.story.Show(p.shown(), len(p.shown())-1-i)
 	case p.stop == stopTalk:
 		p.read.Show(p.shown(), i)
 	case p.stop == stopWork:
-		if rows := p.workSteps(p.layout().most); len(rows) > 0 {
-			p.row = rows[max(0, min(i, len(rows)-1))]
-		}
+		pick(p.workSteps(p.layout().most), &p.row)
+	case p.stop == stopDocs:
+		pick(p.docSteps(p.layout().most), &p.doc)
 	case p.stop == stopTopics && p.asRows():
-		if rows := p.topicSteps(p.layout().most); len(rows) > 0 {
-			p.chip = rows[max(0, min(i, len(rows)-1))]
-		}
+		pick(p.topicSteps(p.layout().most), &p.chip)
 	}
 }
 
@@ -309,7 +308,9 @@ func (p *Page) scroll(lines int) bool {
 
 // opens says that enter opens or closes the row in focus on this page.
 func (p *Page) opens() bool {
-	return p.stop == stopTopics && p.asRows() || p.stop == stopWork && (p.row == moreTasks || p.row == moreLanes)
+	return p.stop == stopTopics && p.asRows() ||
+		p.stop == stopWork && (p.row == moreTasks || p.row == moreLanes) ||
+		p.stop == stopDocs && p.doc == moreDocs
 }
 
 func (p *Page) foldHint() string {
@@ -323,7 +324,7 @@ func (p *Page) foldHint() string {
 }
 
 func (p *Page) focusedRow() string {
-	return map[bool]string{true: p.row, false: p.chip}[p.stop == stopWork]
+	return map[string]string{stopWork: p.row, stopDocs: p.doc, stopTopics: p.chip}[p.stop]
 }
 
 // showAll opens a list to all of its rows, on the first one that was not there, or closes it.
@@ -336,20 +337,28 @@ func (p *Page) showAll(more string) {
 	ids, shown := p.topicIDs(), []string(nil)
 	switch more {
 	case moreTasks:
-		ids = workIDs(p.det.onTasks())
-		shown, _ = p.taskRows(most)
+		ids, shown = workIDs(p.det.onTasks()), firstOf(p.taskRows(most))
 	case moreLanes:
-		ids = workIDs(p.det.inLanes())
-		shown, _ = p.laneRows(most)
+		ids, shown = workIDs(p.det.inLanes()), firstOf(p.laneRows(most))
+	case moreDocs:
+		ids, shown = sections.DocIDs(p.det.docRows()), firstOf(p.docRows(most))
 	default:
-		shown, _ = p.topicRows(most)
-		p.topic = "" // a long list and an open topic do not fit together
+		shown, p.topic = firstOf(p.topicRows(most)), ""
 	}
 	p.more = more
 	next := ids[min(len(shown)-1, len(ids)-1)]
-	if more == chipMore {
+	p.setRowFor(more, next)
+}
+
+func firstOf(rows []string, _ int) []string { return rows }
+
+func (p *Page) setRowFor(more, next string) {
+	switch more {
+	case chipMore:
 		p.chip = next
-	} else {
+	case moreDocs:
+		p.doc = next
+	default:
 		p.row = next
 	}
 }
@@ -359,6 +368,8 @@ func (p *Page) listOf() string {
 	switch {
 	case p.stop == stopTopics:
 		return chipMore
+	case p.stop == stopDocs:
+		return moreDocs
 	case p.row == moreTasks || slices.Contains(workIDs(p.det.onTasks()), p.row):
 		return moreTasks
 	}
@@ -381,11 +392,7 @@ func (p *Page) fold(step int) {
 		p.topic = ""
 	case step < 0 && p.more == list:
 		p.more = ""
-		if p.stop == stopWork {
-			p.row = list
-		} else {
-			p.chip = list
-		}
+		p.setRowFor(list, list)
 	case step < 0:
 		p.side = sidePanes
 	}
@@ -435,6 +442,29 @@ func (p *Page) focusedWork() (worklinks.Item, bool) {
 		return worklinks.Item{}, false
 	}
 	return items[i], true
+}
+
+func (p *Page) focusedDoc() (sections.DocRow, bool) {
+	if p.stop != stopDocs {
+		return sections.DocRow{}, false
+	}
+	docs := p.det.docRows()
+	i := slices.IndexFunc(docs, func(d sections.DocRow) bool { return d.ID() == p.doc })
+	if i < 0 {
+		return sections.DocRow{}, false
+	}
+	return docs[i], true
+}
+
+func (p *Page) openDoc() []page.Effect {
+	if p.doc == moreDocs {
+		p.showAll(moreDocs)
+		return nil
+	}
+	if item, ok := p.focusedDoc(); ok {
+		return []page.Effect{page.Open{Ref: item.Record().Ref()}}
+	}
+	return nil
 }
 
 // openWork is enter on a task, on a lane, or on the row that has more of them.

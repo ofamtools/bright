@@ -9,6 +9,7 @@ import (
 
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/page/bypane/sections"
 	"ofam.dev/mabuchii/internal/page/bypane/worklinks"
 )
 
@@ -61,6 +62,7 @@ func TestEveryLaneAndTaskOfAPane(t *testing.T) {
 // room, every one can be reached and opened, and h closes the list.
 func TestManyLanesOpenInPlace(t *testing.T) {
 	d := shop()
+	d.disable(sections.DocRowsSetting)
 	for i := range 60 {
 		d.add("lane", fmt.Sprintf("lane-x%02d", i), time.Duration(-i)*time.Hour, map[string]any{"title": fmt.Sprintf("Older lane %02d", i), "paneId": "pane-ask", "laneStatus": "done"})
 	}
@@ -103,8 +105,8 @@ func frameAt(d *data, w, h int, row string) []string {
 func TestATopicOpensInPlace(t *testing.T) {
 	d := talkShop()
 	d.add("turn", "turn-6", 5*time.Minute, map[string]any{"paneId": "pane-ask", "prompt": "Thanks.", "response": "You are welcome.", "summary": "A made-up summary"})
-	p := open(d, 132, 44)
-	show := func() string { return strings.Join(frame(p, d, 132, 44), "\n") }
+	p := open(d, 132, 49) // room for the rows of the documents too
+	show := func() string { return strings.Join(frame(p, d, 132, 49), "\n") }
 	line := func(text string) int {
 		return slices.IndexFunc(strings.Split(show(), "\n"), func(l string) bool { return strings.Contains(l, text) })
 	}
