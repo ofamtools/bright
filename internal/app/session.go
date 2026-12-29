@@ -6,7 +6,7 @@ import (
 
 	"bright/internal/appstate"
 	"bright/internal/domain"
-	"bright/internal/tui/value"
+	"ofam.dev/o-tui/value"
 )
 
 func (a *App) sessionFrame() appstate.Frame {

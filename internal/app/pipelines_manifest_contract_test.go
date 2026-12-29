@@ -15,7 +15,7 @@ import (
 	"bright/internal/mux"
 	"bright/internal/pipeline"
 	"bright/internal/store"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // Contract for run-39cd14b6 (docs/spec-manifest-task-handoff.md, AC-11 and the page states

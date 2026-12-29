@@ -5,7 +5,7 @@ package look
 
 import (
 	"bright/internal/proto/kit"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // Slots names colours by meaning, so no screen picks a theme value itself.

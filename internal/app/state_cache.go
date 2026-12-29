@@ -11,7 +11,7 @@ import (
 	"bright/internal/keymap"
 	"bright/internal/mux"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 func sortBindings(rows []domain.Record) {

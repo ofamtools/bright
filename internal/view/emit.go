@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"bright/internal/domain"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // build collects what a Bind makes. Rows before the first section are the head, which

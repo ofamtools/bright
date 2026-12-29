@@ -4,7 +4,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/declarative"
 	"bright/internal/render"
-	"bright/internal/tui/value"
+	"ofam.dev/o-tui/value"
 )
 
 const (

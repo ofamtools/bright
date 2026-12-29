@@ -4,7 +4,7 @@ package strip
 
 import (
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // Glyph is one icon of a strip.

@@ -8,9 +8,9 @@ import (
 	"bright/internal/keymap"
 	"bright/internal/proto"
 	"bright/internal/render"
-	"bright/internal/textedit"
-	"bright/internal/vt"
 	"github.com/mattn/go-runewidth"
+	"ofam.dev/o-edit/textedit"
+	"ofam.dev/o-term/vt"
 )
 
 type build = func() proto.Component

@@ -7,7 +7,7 @@ import (
 
 	"bright/internal/proto"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 func TestPrototypeShowcaseModelSwitchingAndLiveFlow(t *testing.T) {

@@ -11,8 +11,8 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/declarative"
 	"bright/internal/render"
-	"bright/internal/tui/value"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
+	"ofam.dev/o-tui/value"
 )
 
 func (p *Page) winOf(s page.Snapshot) window {

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"bright/internal/tui/value"
+	"ofam.dev/o-tui/value"
 )
 
 type fakeRecords struct {

@@ -14,7 +14,7 @@ import (
 	"bright/internal/proto/kit"
 	"bright/internal/proto/sample"
 	"bright/internal/proto/sonnet/pageton/shell"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 const storeRows = 240

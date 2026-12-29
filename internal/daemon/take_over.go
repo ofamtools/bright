@@ -16,7 +16,7 @@ import (
 
 	"bright/internal/mux"
 	"bright/internal/store"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // takePanes takes the panes of the daemon before this one, which ran in the same process. They end

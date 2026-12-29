@@ -11,7 +11,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // Topics is every topic and which exchanges are about it.

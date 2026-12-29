@@ -5,7 +5,7 @@ import (
 	"math/rand"
 	"testing"
 
-	"bright/internal/textedit"
+	"ofam.dev/o-edit/textedit"
 )
 
 // The keys of the inline edit are those that every other text field has: whatever people do,

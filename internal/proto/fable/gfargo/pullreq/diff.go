@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"bright/internal/proto/kit"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // line is one line of a hunk. word is the part that changed inside it.

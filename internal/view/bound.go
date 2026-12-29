@@ -10,8 +10,8 @@ import (
 	"bright/internal/page/dotstrip"
 	"bright/internal/render"
 	"bright/internal/view/chip"
-	"bright/internal/vt"
 	"github.com/mattn/go-runewidth"
+	"ofam.dev/o-term/vt"
 )
 
 // Bound is a view filled in for one record: a head that stays put, and under it the spots,

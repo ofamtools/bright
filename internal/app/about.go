@@ -12,7 +12,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/whatsnew"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // About says which Bright runs and which is installed. Below that stands the What's new list,

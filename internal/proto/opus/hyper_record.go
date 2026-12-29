@@ -6,7 +6,7 @@ import (
 	"bright/internal/keymap"
 	"bright/internal/proto"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // spanRow is one timed piece of a run: a step, or something inside a step.

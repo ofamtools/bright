@@ -11,7 +11,7 @@ import (
 	"bright/internal/keymap"
 	"bright/internal/proto"
 	"bright/internal/proto/kit"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 const (

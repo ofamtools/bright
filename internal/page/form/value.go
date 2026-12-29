@@ -11,7 +11,7 @@ import (
 	"bright/internal/page/composer"
 	"bright/internal/page/form/visual"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 func (p *Page) displayField(field Field, s page.Snapshot) Field {

@@ -7,7 +7,7 @@ import (
 	"context"
 	"time"
 
-	"bright/internal/tui/value"
+	"ofam.dev/o-tui/value"
 )
 
 // AppState is all that a view may ask or change. Answers are copies.

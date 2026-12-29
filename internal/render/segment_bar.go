@@ -1,6 +1,6 @@
 package render
 
-import "bright/internal/vt"
+import "ofam.dev/o-term/vt"
 
 // Segment is one piece of a segmented progress bar.
 type Segment struct {

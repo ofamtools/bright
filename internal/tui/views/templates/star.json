@@ -1,5 +1,0 @@
-{"id": "star",
- "root": {"use": "line", "args": {"minW": 2}, "children": [
-   {"use": "text", "when": "starred", "args": {"text": "★", "tone": "amber", "weight": "bold"}},
-   {"use": "text", "when": "starred", "args": {"text": " "}},
-   {"use": "text", "when": "!starred", "args": {"text": "  ", "tone": "muted"}}]}}

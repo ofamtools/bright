@@ -13,7 +13,7 @@ import (
 	"bright/internal/page/declarative"
 	"bright/internal/page/list"
 	"bright/internal/render"
-	"bright/internal/tui/value"
+	"ofam.dev/o-tui/value"
 )
 
 type target struct{ Kind, ID string }

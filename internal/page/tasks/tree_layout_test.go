@@ -8,7 +8,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 func renderScreen(p page.Page, s *fakeSnap, w, h int, scrolloff ...int) *render.Screen {

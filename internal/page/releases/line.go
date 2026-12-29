@@ -7,7 +7,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/declarative"
 	"bright/internal/page/here"
-	"bright/internal/tui/value"
+	"ofam.dev/o-tui/value"
 )
 
 // divider is the line between what this window has, from the release that it runs down, and what it

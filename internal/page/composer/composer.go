@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/textedit"
+	"ofam.dev/o-edit/textedit"
 )
 
 const maxHistory = 50

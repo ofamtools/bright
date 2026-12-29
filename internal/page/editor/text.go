@@ -7,11 +7,11 @@ import (
 
 	"github.com/mattn/go-runewidth"
 
-	"bright/internal/modal"
 	"bright/internal/page"
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-edit/modal"
+	"ofam.dev/o-term/vt"
 )
 
 const tabWidth = 4

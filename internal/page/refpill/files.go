@@ -7,7 +7,7 @@ import (
 	"unicode/utf8"
 
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 const maxFileName = 24

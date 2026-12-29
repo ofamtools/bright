@@ -11,7 +11,7 @@ import (
 	"bright/internal/page/feed"
 	"bright/internal/render"
 	"bright/internal/signals"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 func (a *App) feedFacts() page.Facts {

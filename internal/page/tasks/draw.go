@@ -8,7 +8,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/dotstrip"
 	"bright/internal/render"
-	"bright/internal/tui/value"
+	"ofam.dev/o-tui/value"
 )
 
 func (p *Page) Draw(c page.Canvas, s page.Snapshot) {

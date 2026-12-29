@@ -4,10 +4,10 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/modal"
 	"bright/internal/page"
 	"bright/internal/page/list"
-	"bright/internal/structdoc"
+	"ofam.dev/o-edit/modal"
+	"ofam.dev/o-edit/structdoc"
 )
 
 // headLens shows the sections of a Markdown file.

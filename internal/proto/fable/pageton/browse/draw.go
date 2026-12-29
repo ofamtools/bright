@@ -7,7 +7,7 @@ import (
 	"bright/internal/proto/fable/pageton/ui"
 	"bright/internal/proto/kit"
 	"bright/internal/proto/sample"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 func (v *view) status(shown int) ui.Status {

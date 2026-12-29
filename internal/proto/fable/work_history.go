@@ -6,7 +6,7 @@ import (
 
 	"bright/internal/keymap"
 	"bright/internal/proto"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // History is one row per action that was performed, by the owner, an agent or Bright

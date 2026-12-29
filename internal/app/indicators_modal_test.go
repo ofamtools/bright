@@ -12,7 +12,7 @@ import (
 	"bright/internal/keymap"
 	"bright/internal/render"
 	"bright/internal/store"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 func newIndicatorsTestApp(t *testing.T) *App {

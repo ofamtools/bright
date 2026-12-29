@@ -18,8 +18,8 @@ import (
 	"bright/internal/page/here"
 	"bright/internal/page/list"
 	"bright/internal/render"
-	"bright/internal/tui/presenter"
-	"bright/internal/tui/value"
+	"ofam.dev/o-tui/presenter"
+	"ofam.dev/o-tui/value"
 )
 
 //go:embed view.json

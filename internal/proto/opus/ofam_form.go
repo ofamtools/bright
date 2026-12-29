@@ -10,7 +10,7 @@ import (
 	"bright/internal/keymap"
 	"bright/internal/proto"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // gap is one blank in the sentence. A gap with choices is filled by name.

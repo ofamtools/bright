@@ -8,7 +8,7 @@ import (
 
 	"bright/internal/page"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // desk is the editor with a file, and with what the shell does for it.

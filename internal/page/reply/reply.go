@@ -9,8 +9,8 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/render"
-	"bright/internal/textedit"
-	"bright/internal/vt"
+	"ofam.dev/o-edit/textedit"
+	"ofam.dev/o-term/vt"
 )
 
 const (

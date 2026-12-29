@@ -4,7 +4,7 @@ import (
 	"strings"
 
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // Line is one screen line of a bound view, for a place that lays the lines out itself,

@@ -21,8 +21,8 @@ import (
 	"bright/internal/page/dotstrip"
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
-	"bright/internal/tui/value"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
+	"ofam.dev/o-tui/value"
 )
 
 //go:embed view.json

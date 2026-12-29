@@ -11,7 +11,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/grid"
 	"bright/internal/page/list"
-	"bright/internal/structdoc"
+	"ofam.dev/o-edit/structdoc"
 )
 
 // sheet is something that can be shown as a table: a CSV file, or an array of objects in a JSON

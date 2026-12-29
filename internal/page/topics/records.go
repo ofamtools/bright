@@ -12,8 +12,8 @@ import (
 	"bright/internal/page/declarative"
 	"bright/internal/page/refpill"
 	"bright/internal/page/talk"
-	"bright/internal/tui/value"
 	"bright/internal/view"
+	"ofam.dev/o-tui/value"
 )
 
 type row struct {

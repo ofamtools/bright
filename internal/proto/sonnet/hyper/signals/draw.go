@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"bright/internal/proto/kit"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 type tone int

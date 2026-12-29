@@ -8,7 +8,7 @@ import (
 	"bright/internal/keymap"
 	"bright/internal/proto"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // fake is a counter that behaves, except for the one named fault.

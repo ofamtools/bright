@@ -6,7 +6,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/keymap"
-	"bright/internal/tui/value"
+	"ofam.dev/o-tui/value"
 )
 
 // The session knows what is open over the page, also under a command list, and what has the focus.

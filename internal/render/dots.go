@@ -6,8 +6,8 @@ import (
 	"unicode/utf8"
 
 	"bright/internal/domain"
-	"bright/internal/vt"
 	"github.com/mattn/go-runewidth"
+	"ofam.dev/o-term/vt"
 )
 
 type DotRenderOptions struct {

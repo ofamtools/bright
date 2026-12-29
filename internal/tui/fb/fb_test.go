@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"bright/internal/tui/value"
+	"ofam.dev/o-tui/value"
 )
 
 func filled(w, h int, r rune) value.CellGrid {

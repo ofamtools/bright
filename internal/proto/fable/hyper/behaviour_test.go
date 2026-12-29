@@ -6,7 +6,7 @@ import (
 
 	"bright/internal/proto"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 func hinted(c proto.Component, key string) bool {

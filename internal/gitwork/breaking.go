@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	"bright/internal/gitwork/bisect"
+	"ofam.dev/o-agentkit/bisect"
 )
 
 // outputKept is how much of the end of each failed try is kept.

@@ -13,7 +13,7 @@ import (
 	"bright/internal/page/picker"
 	"bright/internal/render"
 	"bright/internal/sysmon"
-	"bright/internal/sysstats/meters"
+	"ofam.dev/o-hostkit/sysstats/meters"
 )
 
 const (

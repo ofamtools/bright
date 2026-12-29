@@ -15,8 +15,8 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/mux"
-	"bright/internal/pipeline/recover"
 	"bright/internal/store"
+	"ofam.dev/o-agentkit/recover"
 )
 
 // StepSignalID returns the deterministic store record ID for a run+step completion signal.

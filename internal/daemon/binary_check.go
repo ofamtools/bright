@@ -16,7 +16,7 @@ import (
 
 	"bright/internal/buildinfo"
 	"bright/internal/store"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 const (

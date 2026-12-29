@@ -6,7 +6,7 @@ import (
 
 	"bright/internal/keymap"
 	"bright/internal/proto"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // The bindings panel of a show page: every key that works on the record, grouped by

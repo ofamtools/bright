@@ -13,8 +13,8 @@ import (
 	"bright/internal/proto"
 	"bright/internal/proto/gallery"
 	"bright/internal/render"
-	"bright/internal/textedit"
-	"bright/internal/vt"
+	"ofam.dev/o-edit/textedit"
+	"ofam.dev/o-term/vt"
 )
 
 // typingProto is a text field that shows its text, tick count and focus.

@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 func TestSnapshotWirePreservesOSC8HyperlinksAndBackwardCompat(t *testing.T) {

@@ -15,7 +15,7 @@ import (
 	"bright/internal/page/declarative"
 	"bright/internal/page/keybind"
 	"bright/internal/page/searchbox"
-	"bright/internal/tui/value"
+	"ofam.dev/o-tui/value"
 )
 
 const (

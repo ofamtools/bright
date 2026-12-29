@@ -12,10 +12,10 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/declarative"
 	"bright/internal/render"
-	"bright/internal/tui/presenter"
-	"bright/internal/tui/value"
 	"bright/internal/view"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
+	"ofam.dev/o-tui/presenter"
+	"ofam.dev/o-tui/value"
 )
 
 // Card is the 70%x70% expanded card/pane modal with its independent 3-view cycle

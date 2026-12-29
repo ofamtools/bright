@@ -4,7 +4,7 @@ package sheet
 
 import (
 	"bright/internal/proto/kit"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 const gutter = 2

@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strings"
 
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 
 	"github.com/mattn/go-runewidth"
 )

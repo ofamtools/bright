@@ -14,7 +14,7 @@ import (
 	"bright/internal/page/declarative"
 	"bright/internal/page/refpill"
 	"bright/internal/render"
-	"bright/internal/tui/value"
+	"ofam.dev/o-tui/value"
 )
 
 // row is one item in its tree, with the cells that its text has.

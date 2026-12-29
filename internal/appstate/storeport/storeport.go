@@ -10,7 +10,7 @@ import (
 	"bright/internal/appstate"
 	"bright/internal/domain"
 	"bright/internal/store"
-	"bright/internal/tui/value"
+	"ofam.dev/o-tui/value"
 )
 
 var _ appstate.Records = Records{}

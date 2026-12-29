@@ -4,7 +4,7 @@ import (
 	"fmt"
 
 	"bright/internal/domain"
-	"bright/internal/sysstats"
+	"ofam.dev/o-hostkit/sysstats"
 )
 
 // Meters turns a measurement into the three numbers of the page.

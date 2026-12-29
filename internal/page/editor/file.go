@@ -7,9 +7,9 @@ import (
 	"slices"
 	"strings"
 
-	"bright/internal/modal"
 	"bright/internal/page"
-	"bright/internal/structdoc"
+	"ofam.dev/o-edit/modal"
+	"ofam.dev/o-edit/structdoc"
 )
 
 // form is what is in a file.

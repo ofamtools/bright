@@ -10,7 +10,7 @@ import (
 	"bright/internal/page/declarative"
 	"bright/internal/page/here"
 	"bright/internal/page/releasebook"
-	"bright/internal/tui/value"
+	"ofam.dev/o-tui/value"
 )
 
 var (

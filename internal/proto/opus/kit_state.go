@@ -7,8 +7,8 @@ import (
 
 	"bright/internal/keymap"
 	"bright/internal/render"
-	"bright/internal/textedit"
-	"bright/internal/vt"
+	"ofam.dev/o-edit/textedit"
+	"ofam.dev/o-term/vt"
 )
 
 // cursor is a selected row plus the scroll offset that keeps it visible.

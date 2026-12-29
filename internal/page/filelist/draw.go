@@ -8,7 +8,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/list"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 
 	"github.com/mattn/go-runewidth"
 )

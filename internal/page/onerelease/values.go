@@ -14,7 +14,7 @@ import (
 	pagevalue "bright/internal/page/value"
 	"bright/internal/page/whatsnew"
 	"bright/internal/render"
-	"bright/internal/tui/value"
+	"ofam.dev/o-tui/value"
 )
 
 var (

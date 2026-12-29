@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"bright/internal/proto/kit"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // Margin is the space kept free at the left and right edge.

@@ -12,7 +12,7 @@ import (
 	"bright/internal/page/here"
 	pval "bright/internal/page/value"
 	"bright/internal/render"
-	"bright/internal/tui/value"
+	"ofam.dev/o-tui/value"
 )
 
 // The sections of a release, in their order.

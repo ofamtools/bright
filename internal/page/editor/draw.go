@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"strings"
 
-	"bright/internal/modal"
 	"bright/internal/page"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-edit/modal"
+	"ofam.dev/o-term/vt"
 )
 
 // chrome is the lines around the rows: the head above them, and the place and the keys below.

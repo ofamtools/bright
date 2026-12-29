@@ -6,8 +6,8 @@ import (
 	"bright/internal/keymap"
 	"bright/internal/page/list"
 	"bright/internal/render"
-	"bright/internal/textedit"
-	"bright/internal/vt"
+	"ofam.dev/o-edit/textedit"
+	"ofam.dev/o-term/vt"
 )
 
 // ModalFrame is the single reusable modal/overlay frame container for internal/app.

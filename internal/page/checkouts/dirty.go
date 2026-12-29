@@ -15,8 +15,8 @@ import (
 	"bright/internal/page/filelist"
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
-	"bright/internal/tui/presenter"
-	"bright/internal/tui/value"
+	"ofam.dev/o-tui/presenter"
+	"ofam.dev/o-tui/value"
 )
 
 // DirtySpec registers the Dirty page: the files of all worktrees that are in no commit, and

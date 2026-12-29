@@ -10,7 +10,7 @@ import (
 	"bright/internal/daemon"
 	"bright/internal/domain"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 const (

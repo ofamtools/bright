@@ -13,7 +13,7 @@ import (
 	"bright/internal/page/searchbox"
 	"bright/internal/page/value"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 func (p *Page) colX(bodyX int) [numCols]int {

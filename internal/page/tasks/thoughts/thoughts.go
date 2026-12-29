@@ -8,7 +8,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // Badge is a pure association count badge for task rows and modals.

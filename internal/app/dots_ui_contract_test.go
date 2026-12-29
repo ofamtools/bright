@@ -23,7 +23,7 @@ import (
 	"bright/internal/pipeline"
 	"bright/internal/render"
 	"bright/internal/store"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // Contract for task-9134db53 (AC-3, AC-6..AC-12). Locked in step 2: do not edit.

@@ -14,7 +14,7 @@ import (
 	"bright/internal/page/agents"
 	"bright/internal/render"
 	"bright/internal/view"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // dotViewCache keeps bound dot strips per record until the store epoch or live panes change.

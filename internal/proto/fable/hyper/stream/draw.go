@@ -5,7 +5,7 @@ import (
 
 	"bright/internal/proto/fable/hyper/look"
 	"bright/internal/proto/kit"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 func levelColor(p kit.Pen, level int) vt.Color {

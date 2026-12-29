@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"bright/internal/domain"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // Palette holds resolved 24-bit TrueColor semantic tokens for the active theme.

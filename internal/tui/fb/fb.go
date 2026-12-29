@@ -10,8 +10,8 @@ import (
 	"github.com/mattn/go-runewidth"
 
 	"bright/internal/render"
-	"bright/internal/tui/value"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
+	"ofam.dev/o-tui/value"
 )
 
 type Framebuffer interface {

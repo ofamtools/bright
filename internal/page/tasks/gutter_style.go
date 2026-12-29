@@ -6,7 +6,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // tasksGutterStylingEnabled reports whether status/priority left-gutter and row

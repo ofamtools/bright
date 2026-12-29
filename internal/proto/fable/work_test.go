@@ -13,7 +13,7 @@ import (
 	"bright/internal/proto"
 	"bright/internal/proto/prototest"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 func TestWorkSets(t *testing.T) { prototest.Check(t, WorkSets()) }

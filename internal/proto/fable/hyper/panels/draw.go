@@ -6,7 +6,7 @@ import (
 	"bright/internal/proto/fable/hyper/look"
 	"bright/internal/proto/kit"
 	"bright/internal/proto/sample"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // Draw gives each panel its fixed place. When the screen is narrow, only the

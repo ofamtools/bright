@@ -9,12 +9,12 @@ import (
 	"bright/internal/dispatch"
 	"bright/internal/domain"
 	"bright/internal/keymap"
-	"bright/internal/modal"
 	"bright/internal/mux"
 	"bright/internal/page"
 	"bright/internal/render"
-	"bright/internal/textedit"
-	"bright/internal/vt"
+	"ofam.dev/o-edit/modal"
+	"ofam.dev/o-edit/textedit"
+	"ofam.dev/o-term/vt"
 )
 
 // copyModeBindingTable reuses modal's Vim motions, visual selections, text objects, view

@@ -1,8 +1,8 @@
 package tasks
 
 import (
-	"bright/internal/tui/presenter"
-	"bright/internal/tui/value"
+	"ofam.dev/o-tui/presenter"
+	"ofam.dev/o-tui/value"
 )
 
 // outlineScroll is where the list of tasks is scrolled to, by lines and not by rows. The presenter of the

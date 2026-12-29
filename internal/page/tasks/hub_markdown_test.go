@@ -8,7 +8,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/render"
 	"bright/internal/view"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 func TestAPillInAHubLineIsDrawnWithATagAndWhileSearching(t *testing.T) {

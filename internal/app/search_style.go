@@ -11,7 +11,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // A text typed after / filters: it hides the rows that do not match. Or it searches: all rows

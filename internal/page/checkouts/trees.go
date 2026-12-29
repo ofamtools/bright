@@ -11,8 +11,8 @@ import (
 	"bright/internal/page/declarative"
 	"bright/internal/page/dotstrip"
 	"bright/internal/render"
-	"bright/internal/tui/presenter"
-	"bright/internal/tui/value"
+	"ofam.dev/o-tui/presenter"
+	"ofam.dev/o-tui/value"
 )
 
 var treeViews = []struct {

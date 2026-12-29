@@ -11,7 +11,7 @@ import (
 	"bright/internal/proto"
 	"bright/internal/proto/kit"
 	"bright/internal/proto/sample"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 type session struct{ name, task, state string }

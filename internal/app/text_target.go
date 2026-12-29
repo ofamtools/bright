@@ -7,7 +7,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/form"
 	"bright/internal/page/input"
-	"bright/internal/textedit"
+	"ofam.dev/o-edit/textedit"
 )
 
 // textTarget is a pure value-object adapter over any editable textbox in Bright

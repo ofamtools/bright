@@ -10,7 +10,7 @@ import (
 	"bright/internal/page/form"
 	"bright/internal/page/picker"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // tagColor resolves a tag name's declarative color token from cached `tag` records.

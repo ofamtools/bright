@@ -7,7 +7,7 @@ import (
 	"bright/internal/mdcomp/parse"
 	"bright/internal/page/refpill"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // MarkdownLine is one line of a Markdown text laid out for the screen. Text is without the

@@ -9,11 +9,11 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"bright/internal/modal"
 	"bright/internal/page"
 	"bright/internal/page/searchbox"
-	"bright/internal/structdoc"
 	markdown "bright/internal/view"
+	"ofam.dev/o-edit/modal"
+	"ofam.dev/o-edit/structdoc"
 )
 
 // Page holds the open files. It only leaves a file, and never drops what is not saved.

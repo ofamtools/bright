@@ -12,8 +12,8 @@ import (
 	"bright/internal/buildinfo"
 	"bright/internal/defs/harnesses"
 	"bright/internal/domain"
-	"bright/internal/shortcuts"
 	"bright/internal/store"
+	"ofam.dev/o-hostkit/shortcuts"
 )
 
 const (

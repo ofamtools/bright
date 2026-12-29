@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"bright/internal/domain"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 func TestDrawDotStripLoading(t *testing.T) {

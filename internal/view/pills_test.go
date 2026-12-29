@@ -6,7 +6,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page/refpill"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 type pillFinder struct{}

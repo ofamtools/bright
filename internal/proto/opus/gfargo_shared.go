@@ -6,7 +6,7 @@ import (
 
 	"bright/internal/proto"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // tooSmall draws the honest floor state and reports whether it was needed.

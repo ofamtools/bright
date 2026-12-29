@@ -9,7 +9,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page/picker"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // tabOfPage is the Sub of a click on the line of tabs, which means that very tab.

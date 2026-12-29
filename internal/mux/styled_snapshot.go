@@ -3,8 +3,8 @@ package mux
 import (
 	"strings"
 
-	"bright/internal/vt"
-	"bright/internal/vt/hyperlink"
+	"ofam.dev/o-term/vt"
+	"ofam.dev/o-term/vt/hyperlink"
 )
 
 // StyledPaneHistory holds an atomic copy-mode snapshot of a pane's full scrollback

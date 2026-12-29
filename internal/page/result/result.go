@@ -17,10 +17,10 @@ import (
 	"bright/internal/page/declarative"
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
-	"bright/internal/tui/presenter"
-	tuival "bright/internal/tui/value"
 	"bright/internal/view"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
+	"ofam.dev/o-tui/presenter"
+	tuival "ofam.dev/o-tui/value"
 )
 
 //go:embed view.json

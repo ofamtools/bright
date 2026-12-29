@@ -1,6 +1,6 @@
 package mux
 
-import "bright/internal/vt"
+import "ofam.dev/o-term/vt"
 
 // Backend abstracts the live PTY multiplexer so the TUI, CLI, MCP, and Pipeline Engine
 // work identically against either an in-process *Multiplexer (--demo/tests) or a

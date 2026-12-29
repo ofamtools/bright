@@ -7,8 +7,8 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/grid"
 	"bright/internal/render"
-	"bright/internal/structdoc"
-	"bright/internal/vt"
+	"ofam.dev/o-edit/structdoc"
+	"ofam.dev/o-term/vt"
 )
 
 func (t *treeLens) where() string {

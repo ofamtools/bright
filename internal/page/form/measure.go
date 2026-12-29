@@ -10,8 +10,8 @@ import (
 	"bright/internal/page/notice"
 	"bright/internal/page/refpill"
 	"bright/internal/render"
-	"bright/internal/textedit"
 	"bright/internal/view"
+	"ofam.dev/o-edit/textedit"
 )
 
 // LayoutSetting is how forms look. One renderer draws all of them.

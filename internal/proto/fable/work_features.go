@@ -6,7 +6,7 @@ import (
 
 	"bright/internal/keymap"
 	"bright/internal/proto"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // A feature is a tag with a parent: Task page > Task row > Bindings. Its path is the

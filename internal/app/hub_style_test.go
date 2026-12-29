@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"bright/internal/domain"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // column is the cell where text starts in the hub's first line that has row in it.

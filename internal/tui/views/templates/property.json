@@ -1,5 +1,0 @@
-{"id": "property", "params": [{"name": "label", "default": 18}],
- "root": {"use": "grid", "args": {"gap": 1, "tracks": ["$label", "*", "auto"], "hit": "property", "fill": {"focused": "focusBg"}}, "children": [
-   {"use": "text", "args": {"prop": "label", "tone": "muted"}},
-   {"use": "text", "args": {"prop": "value", "weight": {"touched": "bold"}}},
-   {"use": "text", "args": {"prop": "problem", "tone": "crimson"}}]}}

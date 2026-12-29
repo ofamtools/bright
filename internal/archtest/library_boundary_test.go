@@ -1,35 +1,23 @@
 package archtest
 
 import (
-	"go/parser"
-	"go/token"
+	"os"
 	"path/filepath"
-	"strconv"
-	"strings"
 	"testing"
 )
 
-// The modal input library is made to be used outside Bright, so it imports nothing of it. See
-// docs/reports/modal-input-lib-report.md.
-func TestModalLibraryStandsAlone(t *testing.T) {
-	for _, dir := range []string{"modal", "structdoc", "textedit"} {
-		files, _ := filepath.Glob(filepath.Join("..", dir, "*.go"))
-		if len(files) == 0 {
-			t.Errorf("there is no package %s", dir)
-		}
-		for _, path := range files {
-			if strings.HasSuffix(path, "_test.go") {
-				continue
-			}
-			f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ImportsOnly)
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, spec := range f.Imports {
-				if name, _ := strconv.Unquote(spec.Path.Value); strings.HasPrefix(name, "bright/") {
-					t.Errorf("%s imports %s, so other programs can not use the package", path, name)
-				}
-			}
+// Wave 1 extracted packages now live in ofam.dev/* modules; make sure they are not
+// accidentally re-duplicated under internal/.
+func TestExtractedLibrariesAreNotDuplicatedLocally(t *testing.T) {
+	extracted := []string{
+		"modal", "structdoc", "textedit",
+		"tui/value", "tui/presenter", "tui/views", "tui/renderer",
+		"vt", "runlayer", "pipeline/recover", "gitwork/bisect",
+		"sysstats", "daemon/rpcpipe", "shortcuts",
+	}
+	for _, dir := range extracted {
+		if _, err := os.Stat(filepath.Join("..", dir)); err == nil {
+			t.Errorf("internal/%s was extracted to an ofam.dev/* module and must not be duplicated in Bright", dir)
 		}
 	}
 }

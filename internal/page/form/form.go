@@ -14,7 +14,7 @@ import (
 	"bright/internal/page/form/fieldrule"
 	"bright/internal/page/notice"
 	"bright/internal/render"
-	"bright/internal/textedit"
+	"ofam.dev/o-edit/textedit"
 )
 
 // ExpandMode controls when a multi-line text field expands beyond 1 compact line.

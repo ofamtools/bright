@@ -14,7 +14,7 @@ import (
 	"bright/internal/page/list"
 	"bright/internal/render"
 	"bright/internal/store"
-	"bright/internal/textedit"
+	"ofam.dev/o-edit/textedit"
 )
 
 type pageID string

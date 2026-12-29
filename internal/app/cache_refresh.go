@@ -10,7 +10,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/render"
 	"bright/internal/store"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // refreshCacheIfNeeded brings what the pages show up to date with the store. It works out again

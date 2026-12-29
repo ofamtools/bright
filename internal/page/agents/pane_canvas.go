@@ -14,9 +14,9 @@ import (
 	"bright/internal/page/declarative"
 	"bright/internal/page/dotstrip"
 	"bright/internal/render"
-	"bright/internal/tui/presenter"
-	"bright/internal/tui/value"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
+	"ofam.dev/o-tui/presenter"
+	"ofam.dev/o-tui/value"
 )
 
 //go:embed view.json

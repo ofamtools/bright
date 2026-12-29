@@ -3,7 +3,7 @@ package opus
 import (
 	"bright/internal/proto"
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // screenFrame is the same on every screen of this set: a title line, two cells

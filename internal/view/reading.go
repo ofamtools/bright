@@ -10,7 +10,7 @@ import (
 	"sync"
 
 	"bright/internal/render"
-	"bright/internal/vt"
+	"ofam.dev/o-term/vt"
 )
 
 // Reading is the text of a file laid out for reading: Markdown as Markdown, JSON as an

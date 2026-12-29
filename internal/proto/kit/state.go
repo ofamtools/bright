@@ -4,8 +4,8 @@ import (
 	"time"
 
 	"bright/internal/keymap"
-	"bright/internal/textedit"
-	"bright/internal/vt"
+	"ofam.dev/o-edit/textedit"
+	"ofam.dev/o-term/vt"
 )
 
 // Cursor is a list position with a scroll offset.
