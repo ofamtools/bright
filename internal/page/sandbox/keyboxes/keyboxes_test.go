@@ -32,7 +32,7 @@ func sampleBindings() []audit.Binding {
 }
 
 func TestCardTaxonomyAndPrefixDiscovery(t *testing.T) {
-	cards := BuildCards(sampleBindings(), audit.SimContext{}, FilterOpen, "")
+	cards := BuildCards(sampleBindings(), audit.SimContext{}, FilterAll, "")
 	titles := make([]string, len(cards))
 	for i, c := range cards {
 		if c.Prefix != "" {
@@ -42,14 +42,9 @@ func TestCardTaxonomyAndPrefixDiscovery(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"Open Lowercase (Global)",
-		"Minor-Only Lowercase",
-		"Open Uppercase (Global)",
-		"Minor-Only Uppercase",
-		"Open Symbols",
-		"Open Ctrl+Keys",
-		"Open Alt+Keys",
-		"Open Function Keys",
+		"Global a–z A–Z",
+		"Symbols",
+		"Fn Keys",
 		"Prefix F",
 		"Prefix ctrl+a",
 		"Prefix ctrl+w",
@@ -64,33 +59,49 @@ func TestCardTaxonomyAndPrefixDiscovery(t *testing.T) {
 		}
 	}
 
-	// Verify Prefix g shows 0 a-z free cleanly.
+	// Verify Prefix g STILL lists all 52 keys (a-z + A-Z) in-place, with used keys dimmed (PillUsed) instead of hidden!
 	var gCard Card
 	for _, c := range cards {
 		if c.Prefix == "g" {
 			gCard = c
 		}
 	}
-	if gCard.FreeLowerCount != 0 || gCard.UsedCount != 26 || !strings.Contains(gCard.RightText, "26 used · 0 a-z free") {
-		t.Fatalf("unexpected Prefix g card: %+v", gCard)
+	if len(gCard.Pills) != 52 || gCard.UsedCount != 26 || gCard.FreeLowerCount != 26 {
+		t.Fatalf("unexpected Prefix g card: len=%d used=%d free=%d right=%q", len(gCard.Pills), gCard.UsedCount, gCard.FreeLowerCount, gCard.RightText)
+	}
+	if gCard.Pills[0].Key != "g a" || gCard.Pills[0].Status != PillUsed || gCard.Pills[26].Key != "g A" || gCard.Pills[26].Status != PillOpen {
+		t.Fatalf("Prefix g ordering/status mismatch: [0]=%+v [26]=%+v", gCard.Pills[0], gCard.Pills[26])
 	}
 
-	// Verify Minor-Only Lowercase contains 'a' and Open Lowercase does not.
-	var openLow, minorLow []string
+	// Verify Global card lists all 52 a-z + A-Z keys with accurate open/minor/used statuses.
+	var alpha Card
 	for _, c := range cards {
-		switch c.ID {
-		case "open:lower":
-			for _, pl := range c.Pills {
-				openLow = append(openLow, pl.Key)
-			}
-		case "minor:lower":
-			for _, pl := range c.Pills {
-				minorLow = append(minorLow, pl.Key)
-			}
+		if c.ID == "global:alpha" {
+			alpha = c
 		}
 	}
-	if !slices.Contains(minorLow, "a") || slices.Contains(openLow, "a") || slices.Contains(openLow, "j") {
-		t.Errorf("bad lower classification: open=%v minor=%v", openLow, minorLow)
+	if len(alpha.Pills) != 52 {
+		t.Fatalf("Global card len = %d, want 52 (a-z + A-Z)", len(alpha.Pills))
+	}
+	statusByKey := map[string]PillStatus{}
+	for _, pl := range alpha.Pills {
+		statusByKey[pl.Key] = pl.Status
+	}
+	if statusByKey["a"] != PillMinorOnly || statusByKey["j"] != PillUsed || statusByKey["q"] != PillOpen {
+		t.Errorf("bad global classification: a=%v j=%v q=%v", statusByKey["a"], statusByKey["j"], statusByKey["q"])
+	}
+
+	// Modifier toggles (C, A, S, CMD, and combos) transform all cards into canonical key sequences.
+	cmdCards := BuildCardsWithMods(sampleBindings(), audit.SimContext{}, FilterAll, ModCmd, "")
+	if cmdCards[0].ModTag != "CMD" || cmdCards[0].Pills[0].Key != "super+a" {
+		t.Fatalf("CMD toggle failed: modTag=%q first=%+v", cmdCards[0].ModTag, cmdCards[0].Pills[0])
+	}
+	if cmdCards[0].Pills[2].Key != "super+c" || cmdCards[0].Pills[2].Status != PillWarn {
+		t.Fatalf("expected macOS-reserved super+c to carry informational PillWarn, got %+v", cmdCards[0].Pills[2])
+	}
+	comboCards := BuildCardsWithMods(sampleBindings(), audit.SimContext{}, FilterAll, ModCtrl|ModCmd, "")
+	if comboCards[0].ModTag != "C+CMD" || comboCards[0].Pills[0].Key != "ctrl+super+a" {
+		t.Fatalf("C+CMD combo failed: modTag=%q first=%+v", comboCards[0].ModTag, comboCards[0].Pills[0])
 	}
 }
 
@@ -207,7 +218,19 @@ func TestRenderRegistersHitsAndExclusiveFocus(t *testing.T) {
 
 func pillFor(t *testing.T, bs []audit.Binding, ctx audit.SimContext, key string) Pill {
 	t.Helper()
-	for _, c := range BuildCards(bs, ctx, FilterAll, "") {
+	var mods Mods
+	if !strings.Contains(key, " ") {
+		if strings.HasPrefix(key, "ctrl+") {
+			mods |= ModCtrl
+		}
+		if strings.HasPrefix(key, "alt+") {
+			mods |= ModAlt
+		}
+		if strings.HasPrefix(key, "super+") {
+			mods |= ModCmd
+		}
+	}
+	for _, c := range BuildCardsWithMods(bs, ctx, FilterAll, mods, "") {
 		for _, pl := range c.Pills {
 			if pl.Key == key {
 				return pl

@@ -38,6 +38,9 @@ func (f fakeSnap) Records(kind string) iter.Seq[domain.Record] {
 
 func (f fakeSnap) Schemas() []domain.NounSchema { return f.schemas }
 func (f fakeSnap) Search() string               { return f.search }
+func (f fakeSnap) FilterMode(kind string) domain.FilterModeSpec {
+	return domain.ResolveFilterMode(domain.ApplicableFilterModes(nil, kind), "")
+}
 func (f fakeSnap) Flag(name string, fallback bool) bool {
 	if v, ok := f.flags[name]; ok {
 		return v
@@ -417,18 +420,30 @@ func TestKeyBoxesCardGridTabsFilters2DNavClickSearchAndOptOut(t *testing.T) {
 		t.Fatalf("expected active Key Boxes grid after tab click, got %+v", f)
 	}
 
-	// Render Key Boxes Card Grid -> filter chips, card boxes, and keycap pills have HitZones.
+	// Render Key Boxes Card Grid -> modifier toggles, filter chips, full-alphabet cards, and pills have HitZones.
 	sc.BeginFrame(pal.Bg)
 	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 160, H: 36}, Palette: pal, Live: true}, s)
 	txt := screenText(sc)
-	for _, want := range []string{"Open Lowercase (Global)", "Minor-Only Lowercase", "Open Symbols", "All Open", "Minor-Only", "Prefixes"} {
+	for _, want := range []string{"Mod:", "CMD", "All Keys", "Open", "Minor-Only", "Prefixes", "Global a–z A–Z", "Symbols", "Fn Keys"} {
 		if !strings.Contains(txt, want) {
 			t.Errorf("expected Key Boxes grid screen to contain %q", want)
 		}
 	}
-	if _, ok := sc.FindHit("page", "sandbox_filter", "prefixes", 2); !ok {
+	if _, ok := sc.FindHit("page", "sandbox_filter", "prefixes", 3); !ok {
 		t.Errorf("expected clickable sandbox_filter 'prefixes' HitZone")
 	}
+	for i, id := range []string{"ctrl", "alt", "shift", "cmd"} {
+		if _, ok := sc.FindHit("page", "sandbox_mod", id, i); !ok {
+			t.Errorf("expected clickable sandbox_mod %q HitZone", id)
+		}
+	}
+
+	// Clicking CMD modifier toggle switches keys to super+<k>; clicking again restores full a-z / A-Z.
+	p.Do(page.Click{Kind: "sandbox_mod", ID: "cmd", Index: 3}, s)
+	if got := p.Facts(s).Extra["selectedKey"]; !strings.HasPrefix(got, "super+") {
+		t.Fatalf("expected selectedKey with CMD toggle to start with super+, got %q", got)
+	}
+	p.Do(page.Click{Kind: "sandbox_mod", ID: "cmd", Index: 3}, s)
 
 	// 2D keyboard nav: horizontal l/h, vertical j/k, card jump JumpRoot.
 	firstKey := p.Facts(s).Extra["selectedKey"]
@@ -448,7 +463,7 @@ func TestKeyBoxesCardGridTabsFilters2DNavClickSearchAndOptOut(t *testing.T) {
 	}
 
 	// Click "Prefixes" filter chip -> double-click pill "F b" emits Bound with exact chord "F b".
-	p.Do(page.Click{Kind: "sandbox_filter", ID: "prefixes", Index: 2}, s)
+	p.Do(page.Click{Kind: "sandbox_filter", ID: "prefixes", Index: 3}, s)
 	eff := p.Do(page.Click{Kind: "keybox_pill", ID: "F b", Double: true}, s)
 	if len(eff) != 1 {
 		t.Fatalf("expected 1 Bound effect on double-click of 'F b', got %+v", eff)
@@ -464,7 +479,7 @@ func TestKeyBoxesCardGridTabsFilters2DNavClickSearchAndOptOut(t *testing.T) {
 	}
 
 	// Live / search filters cards & pills; Used filter allows u toggle / x unbind on custom "F a".
-	p.Do(page.Click{Kind: "sandbox_filter", ID: "used", Index: 3}, s)
+	p.Do(page.Click{Kind: "sandbox_filter", ID: "used", Index: 4}, s)
 	sSearch := s
 	sSearch.search = "filter.all"
 	if got := p.Facts(sSearch).Extra["selectedKey"]; got != "F a" {

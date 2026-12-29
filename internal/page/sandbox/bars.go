@@ -44,13 +44,24 @@ func (p *Page) gridViewportSize() (w, h int) {
 
 func (p *Page) gridLayout(s page.Snapshot) keyboxes.GridLayout {
 	w, _ := p.gridViewportSize()
-	return keyboxes.ComputeLayout(keyboxes.BuildCards(audit.LoadBindings(s), p.simContext(), p.gridFilter, queryOf(s)), w)
+	return keyboxes.ComputeLayout(keyboxes.BuildCardsWithMods(audit.LoadBindings(s), p.simContext(), p.gridFilter, p.gridMods, queryOf(s)), w)
 }
 
 func (p *Page) handleClick(in page.Click, s page.Snapshot) ([]page.Effect, bool) {
 	switch in.Kind {
 	case "sandbox_tab":
 		return p.selectTab(in.ID, in.Index, s), true
+	case "sandbox_mod":
+		if !p.inKeyboxGrid(s) {
+			return nil, true
+		}
+		if bit, ok := keyboxes.ModByID(in.ID); ok {
+			p.gridMods ^= bit
+			p.gridPillIdx, p.gridScrollY = 0, 0
+			lbl := cmp.Or(p.gridMods.Display(), "none (a-z / A-Z)")
+			return []page.Effect{page.Status{Text: "Modifiers -> " + lbl}}, true
+		}
+		return nil, true
 	case "sandbox_filter":
 		return p.selectFilterChip(in.ID, in.Index, s), true
 	case "keybox_pill":
@@ -260,6 +271,21 @@ func (p *Page) paintFilters(at declarative.Place) {
 		return
 	}
 	if p.inKeyboxGrid(s) {
+		x = sc.DrawTruncated(x, y, maxX-x, "Mod:", pal.Muted, pal.Bg, 0) + 1
+		for i, ms := range keyboxes.ModSpecs() {
+			if x >= maxX-2 {
+				break
+			}
+			active := p.gridMods&ms.Bit != 0
+			fg, bg, bold := pal.TextDim, pal.Surface, false
+			if active {
+				fg, bg, bold = pal.Bg, pal.Amber, true
+			}
+			x = sc.DrawBadgeHitZone(x, y, maxX, ms.Label, fg, bg, bold, "page", "sandbox_mod", ms.ID, i) + 1
+		}
+		if x < maxX-4 {
+			x = sc.DrawTruncated(x, y, maxX-x, "│", pal.Border, pal.Bg, 0) + 1
+		}
 		for i, sp := range keyboxes.Filters() {
 			if x >= maxX-2 {
 				break
@@ -300,7 +326,7 @@ func (p *Page) paintFilters(at declarative.Place) {
 
 func (p *Page) paintKeyboxGrid(at declarative.Place) {
 	s := at.Snapshot
-	lay := keyboxes.ComputeLayout(keyboxes.BuildCards(audit.LoadBindings(s), p.simContext(), p.gridFilter, queryOf(s)), at.Rect.W)
+	lay := keyboxes.ComputeLayout(keyboxes.BuildCardsWithMods(audit.LoadBindings(s), p.simContext(), p.gridFilter, p.gridMods, queryOf(s)), at.Rect.W)
 	keyboxes.Render(at.Canvas.Screen, at.Rect, at.Canvas.Palette, lay, p.gridPillIdx, p.gridScrollY, at.Canvas.Live, p.gridFilter, queryOf(s))
 }
 

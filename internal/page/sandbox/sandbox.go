@@ -69,6 +69,7 @@ type Page struct {
 	minorSecIdx   int
 	filter        int // 0=All, 1=Free/Safe, 2=Used/Bound, 3=Issues/Clashes
 	gridFilter    keyboxes.Filter
+	gridMods      keyboxes.Mods
 	gridPillIdx   int
 	gridScrollY   int
 	simPageIdx    int

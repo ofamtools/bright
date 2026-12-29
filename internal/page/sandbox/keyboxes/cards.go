@@ -17,12 +17,12 @@ import (
 type Filter int
 
 const (
-	FilterOpen Filter = iota
+	FilterAll Filter = iota
+	FilterOpen
 	FilterMinorOnly
 	FilterPrefixes
 	FilterUsed
 	FilterClashes
-	FilterAll
 	FilterCount
 )
 
@@ -33,9 +33,9 @@ type FilterSpec struct {
 }
 
 var filterSpecs = []FilterSpec{
-	{"open", "All Open", FilterOpen}, {"minor", "Minor-Only", FilterMinorOnly},
-	{"prefixes", "Prefixes", FilterPrefixes}, {"used", "Used", FilterUsed},
-	{"clashes", "Clashes", FilterClashes}, {"all", "All Keys", FilterAll},
+	{"all", "All Keys", FilterAll}, {"open", "Open", FilterOpen},
+	{"minor", "Minor-Only", FilterMinorOnly}, {"prefixes", "Prefixes", FilterPrefixes},
+	{"used", "Used", FilterUsed}, {"clashes", "Clashes", FilterClashes},
 }
 
 func Filters() []FilterSpec { return filterSpecs }
@@ -53,7 +53,91 @@ func FilterByID(id string) (Filter, bool) {
 			return sp.Filter, true
 		}
 	}
-	return FilterOpen, false
+	return FilterAll, false
+}
+
+// Mods is a combinable bitmask of modifier toggles (C, A, S, CMD) at the top of Key Boxes.
+type Mods uint8
+
+const (
+	ModCtrl Mods = 1 << iota
+	ModAlt
+	ModShift
+	ModCmd
+)
+
+// ModSpec describes one clickable modifier toggle pill at the top of Key Boxes.
+type ModSpec struct {
+	ID, Label string
+	Bit       Mods
+}
+
+var modSpecs = []ModSpec{
+	{"ctrl", "C", ModCtrl},
+	{"alt", "A", ModAlt},
+	{"shift", "S", ModShift},
+	{"cmd", "CMD", ModCmd},
+}
+
+func ModSpecs() []ModSpec { return modSpecs }
+
+func ModByID(id string) (Mods, bool) {
+	for _, sp := range modSpecs {
+		if sp.ID == id {
+			return sp.Bit, true
+		}
+	}
+	return 0, false
+}
+
+// Prefix returns the canonical o-tui/key modifier prefix (ctrl+alt+super+shift+).
+func (m Mods) Prefix() string {
+	var b strings.Builder
+	if m&ModCtrl != 0 {
+		b.WriteString("ctrl+")
+	}
+	if m&ModAlt != 0 {
+		b.WriteString("alt+")
+	}
+	if m&ModCmd != 0 {
+		b.WriteString("super+")
+	}
+	if m&ModShift != 0 && m&(ModCtrl|ModAlt|ModCmd) != 0 {
+		b.WriteString("shift+")
+	}
+	return b.String()
+}
+
+// Display returns a short badge label for the active modifier combination.
+func (m Mods) Display() string {
+	var parts []string
+	if m&ModCtrl != 0 {
+		parts = append(parts, "C")
+	}
+	if m&ModAlt != 0 {
+		parts = append(parts, "A")
+	}
+	if m&ModShift != 0 {
+		parts = append(parts, "S")
+	}
+	if m&ModCmd != 0 {
+		parts = append(parts, "CMD")
+	}
+	return strings.Join(parts, "+")
+}
+
+// Apply returns the canonical key token for base under modifier mask m.
+func (m Mods) Apply(base string) string {
+	if m == 0 {
+		return base
+	}
+	if m == ModShift {
+		if len(base) == 1 && base[0] >= 'a' && base[0] <= 'z' {
+			return strings.ToUpper(base)
+		}
+		return "shift+" + base
+	}
+	return m.Prefix() + base
 }
 
 // PillStatus classifies a single keycap pill inside a Key Box card.
@@ -78,9 +162,9 @@ type Pill struct {
 
 // Card is one bordered group card in the responsive Key Boxes grid.
 type Card struct {
-	ID, Title, Prefix, RightText string
-	UsedCount, FreeLowerCount    int
-	Pills                        []Pill
+	ID, Title, Prefix, ModTag, RightText string
+	UsedCount, FreeLowerCount            int
+	Pills                                []Pill
 }
 
 var (
@@ -93,8 +177,12 @@ var (
 	shellCtrlWSubs = []string{"h", "j", "k", "l", "w", "ctrl+w", "left", "down", "up", "right"}
 	shellCtrlASubs = []string{"d", "z", "[", "esc", "ctrl+a"}
 	vtAliases      = map[string]bool{"ctrl+c": true, "ctrl+h": true, "ctrl+j": true, "ctrl+m": true}
-	ctrlOpenPool   = slices.DeleteFunc(slices.Clone(audit.CtrlKeys), func(k string) bool { return vtAliases[k] })
-	altLowerPool   = func() []string {
+	macOSCmdKeys   = map[string]bool{
+		"c": true, "v": true, "x": true, "a": true, "z": true,
+		"q": true, "w": true, "t": true, "n": true, "h": true, "m": true,
+	}
+	ctrlOpenPool = slices.DeleteFunc(slices.Clone(audit.CtrlKeys), func(k string) bool { return vtAliases[k] })
+	altLowerPool = func() []string {
 		out := make([]string, len(audit.LowerKeys))
 		for i, k := range audit.LowerKeys {
 			out[i] = "alt+" + k
@@ -111,7 +199,7 @@ var (
 )
 
 type keyIndex struct {
-	otherMajor   bool // simulating insert, picker, terminal, ...: every active key is that mode's own
+	otherMajor   bool
 	globalTaken  map[string]bool
 	globalSingle map[string]string
 	minorByKey   map[string][]audit.Binding
@@ -122,8 +210,6 @@ type keyIndex struct {
 	shellSub     map[string]bool
 }
 
-// indexBindings indexes what is active in ctx. Without a simulated mode it covers normal mode
-// and the minor modes: keys of insert, picker, ... are another keyspace, seen by simulating it.
 func indexBindings(all []audit.Binding, ctx audit.SimContext) keyIndex {
 	ix := keyIndex{
 		otherMajor:  !audit.IsNormalMode(ctx.Mode),
@@ -167,7 +253,6 @@ func indexBindings(all []audit.Binding, ctx audit.SimContext) keyIndex {
 			ix.subChords[pre] = append(ix.subChords[pre], b)
 		}
 		first := toks[0]
-		// A page-scoped key is only taken globally once its page (or another major mode) is simulated.
 		isBase := ix.otherMajor || (!isMinor && (ctx.Page != "" || !domain.IsPageScopedWhen(b.When)))
 		if len(toks) >= 2 {
 			ensurePref(first)
@@ -187,10 +272,10 @@ func indexBindings(all []audit.Binding, ctx audit.SimContext) keyIndex {
 	return ix
 }
 
-func (ix keyIndex) classifyBase(key string, upper bool) Pill {
+func (ix keyIndex) classifyBase(key, label string, upper bool, mods Mods) Pill {
 	ms, subs := ix.byKey[key], len(ix.subChords[key])
 	occluder, lost := audit.Occlusion(ix.byKey[key], ix.subChords[key])
-	p := Pill{Key: key, Label: key, Upper: upper, Matches: ms}
+	p := Pill{Key: key, Label: label, Upper: upper, Matches: ms}
 	switch {
 	case hasClash(ms):
 		p.Status, p.Summary = PillClash, "CLASH: "+ms[0].Action+" | "+ms[1].Action
@@ -215,17 +300,21 @@ func (ix keyIndex) classifyBase(key string, upper bool) Pill {
 		if len(mbs) > 1 {
 			p.Summary += fmt.Sprintf(" (+%d minor)", len(mbs)-1)
 		}
+	case vtAliases[key]:
+		p.Status, p.Summary = PillWarn, "AVAILABLE (VT alias; Kitty CSI-u separates it)"
+	case mods == ModCmd && macOSCmdKeys[label]:
+		p.Status, p.Summary = PillWarn, fmt.Sprintf("AVAILABLE (macOS/Rex may intercept ⌘%s)", label)
 	default:
 		p.Status, p.Summary = PillOpen, "AVAILABLE (global)"
 	}
 	return p
 }
 
-func (ix keyIndex) classifyChord(prefix, sub string, upper bool) Pill {
+func (ix keyIndex) classifyChord(prefix, sub, label string, upper bool, mods Mods) Pill {
 	seq := prefix + " " + sub
 	ms, subs := ix.byKey[seq], len(ix.subChords[seq])
 	occluder, lost := audit.Occlusion(ix.byKey[seq], ix.subChords[seq])
-	p := Pill{Key: seq, Label: sub, Upper: upper, Matches: ms}
+	p := Pill{Key: seq, Label: label, Upper: upper, Matches: ms}
 	switch {
 	case hasClash(ms):
 		p.Status, p.Summary = PillClash, "CLASH: "+ms[0].Action+" | "+ms[1].Action
@@ -240,6 +329,8 @@ func (ix keyIndex) classifyChord(prefix, sub string, upper bool) Pill {
 		p.Status, p.Summary = PillUsed, fmt.Sprintf("sub-prefix (%d chords)", subs)
 	case ix.shellSub[seq] || ix.prefixes[prefix][sub]:
 		p.Status, p.Summary = PillUsed, "shell built-in"
+	case mods == ModCmd && macOSCmdKeys[label]:
+		p.Status, p.Summary = PillWarn, fmt.Sprintf("AVAILABLE (%s chord; macOS/Rex may intercept ⌘%s)", prefix, label)
 	default:
 		p.Status, p.Summary = PillOpen, fmt.Sprintf("AVAILABLE (%s chord)", prefix)
 	}
@@ -262,7 +353,7 @@ func OpenCount(all []audit.Binding, ctx audit.SimContext) int {
 	ix, n := indexBindings(all, ctx), 0
 	for _, ks := range [][]string{audit.LowerKeys, audit.UpperKeys, audit.SymbolKeys, ctrlOpenPool, altLowerPool, fnPool} {
 		for _, k := range ks {
-			if ix.classifyBase(k, false).Status == PillOpen {
+			if ix.classifyBase(k, k, false, 0).Status == PillOpen {
 				n++
 			}
 		}
@@ -272,8 +363,8 @@ func OpenCount(all []audit.Binding, ctx audit.SimContext) int {
 
 func keepByFilter(f Filter, st PillStatus) bool {
 	switch f {
-	case FilterOpen, FilterPrefixes:
-		return st == PillOpen
+	case FilterOpen:
+		return st == PillOpen || st == PillWarn
 	case FilterMinorOnly:
 		return st == PillMinorOnly
 	case FilterUsed:
@@ -285,105 +376,147 @@ func keepByFilter(f Filter, st PillStatus) bool {
 	}
 }
 
-// prefixCards builds one budget card per chord prefix, in alphabetical order.
-func (ix keyIndex) prefixCards(filter Filter) []Card {
+func alphabetKeys(mods Mods) (keys, labels []string, uppers []bool) {
+	if mods == 0 {
+		for _, k := range audit.LowerKeys {
+			keys, labels, uppers = append(keys, k), append(labels, k), append(uppers, false)
+		}
+		for _, k := range audit.UpperKeys {
+			keys, labels, uppers = append(keys, k), append(labels, k), append(uppers, true)
+		}
+		return keys, labels, uppers
+	}
+	if mods == ModShift {
+		for _, k := range audit.UpperKeys {
+			keys, labels, uppers = append(keys, k), append(labels, k), append(uppers, true)
+		}
+		return keys, labels, uppers
+	}
+	upper := mods&ModShift != 0
+	for _, k := range audit.LowerKeys {
+		lbl := k
+		if upper {
+			lbl = strings.ToUpper(k)
+		}
+		keys, labels, uppers = append(keys, mods.Apply(k)), append(labels, lbl), append(uppers, upper)
+	}
+	return keys, labels, uppers
+}
+
+// prefixCards builds one complete a–z / A–Z card per chord prefix, in alphabetical order.
+func (ix keyIndex) prefixCards(filter Filter, mods Mods) []Card {
 	var cards []Card
 	prefs := make([]string, 0, len(ix.prefixes))
 	for p := range ix.prefixes {
 		prefs = append(prefs, p)
 	}
 	sort.Strings(prefs)
+	keys, labels, uppers := alphabetKeys(mods)
+	modTag := mods.Display()
 	for _, pref := range prefs {
-		usedMap, freeLower := ix.prefixes[pref], 0
-		for _, k := range audit.LowerKeys {
-			if !usedMap[k] {
-				freeLower++
-			}
-		}
 		var pills []Pill
-		addSub := func(sub string, upper bool) {
-			if pl := ix.classifyChord(pref, sub, upper); keepByFilter(filter, pl.Status) {
+		usedN, freeN := 0, 0
+		for i, sub := range keys {
+			pl := ix.classifyChord(pref, sub, labels[i], uppers[i], mods)
+			if pl.Status == PillOpen || pl.Status == PillMinorOnly {
+				freeN++
+			} else if pl.Status == PillUsed || pl.Status == PillClash {
+				usedN++
+			}
+			if keepByFilter(filter, pl.Status) {
 				pills = append(pills, pl)
-			}
-		}
-		for _, k := range audit.LowerKeys {
-			addSub(k, false)
-		}
-		for _, k := range audit.UpperKeys {
-			addSub(k, true)
-		}
-		if filter != FilterOpen && filter != FilterPrefixes {
-			var extras []string
-			for sub := range usedMap {
-				if !slices.Contains(audit.LowerKeys, sub) && !slices.Contains(audit.UpperKeys, sub) {
-					extras = append(extras, sub)
-				}
-			}
-			sort.Strings(extras)
-			for _, sub := range extras {
-				addSub(sub, false)
 			}
 		}
 		if (filter == FilterClashes || filter == FilterMinorOnly) && len(pills) == 0 {
 			continue
 		}
-		usedN := max(len(usedMap), len(ix.prefixChords[pref]))
 		cards = append(cards, Card{
-			ID: "prefix:" + pref, Title: "Prefix", Prefix: pref,
-			RightText: fmt.Sprintf("%d used · %d a-z free", usedN, freeLower),
-			UsedCount: usedN, FreeLowerCount: freeLower, Pills: pills,
+			ID: "prefix:" + pref, Title: "Prefix", Prefix: pref, ModTag: modTag,
+			RightText: fmt.Sprintf("%d/%d free", freeN, freeN+usedN),
+			UsedCount: usedN, FreeLowerCount: freeN, Pills: pills,
 		})
 	}
 	return cards
 }
 
-// BuildCards constructs the ordered Key Box cards filtered by filter and live search query.
+// BuildCards constructs the ordered Key Box cards with no modifier toggles active.
 func BuildCards(all []audit.Binding, ctx audit.SimContext, filter Filter, query string) []Card {
+	return BuildCardsWithMods(all, ctx, filter, 0, query)
+}
+
+// BuildCardsWithMods constructs the complete Key Box cards with every key listed (a–z / A–Z,
+// symbols, F1–F20, and all prefixes) transformed by active modifier toggles (C, A, S, CMD).
+func BuildCardsWithMods(all []audit.Binding, ctx audit.SimContext, filter Filter, mods Mods, query string) []Card {
 	ix := indexBindings(all, ctx)
+	modTag := mods.Display()
 	var cards []Card
-	addBase := func(id, title string, keys []string, upper bool, keep func(PillStatus) bool) {
+	addCard := func(id, title string, keys, labels []string, uppers []bool) {
 		var pills []Pill
-		for _, k := range keys {
-			if pl := ix.classifyBase(k, upper); keep(pl.Status) {
+		freeN, usedN := 0, 0
+		for i, k := range keys {
+			pl := ix.classifyBase(k, labels[i], uppers[i], mods)
+			if pl.Status == PillOpen || pl.Status == PillMinorOnly {
+				freeN++
+			} else if pl.Status == PillUsed || pl.Status == PillClash {
+				usedN++
+			}
+			if keepByFilter(filter, pl.Status) {
 				pills = append(pills, pl)
 			}
 		}
 		if filter == FilterClashes && len(pills) == 0 {
 			return
 		}
-		cards = append(cards, Card{ID: id, Title: title, RightText: strconv.Itoa(len(pills)), Pills: pills})
+		cards = append(cards, Card{
+			ID: id, Title: title, ModTag: modTag,
+			RightText: fmt.Sprintf("%d/%d free", freeN, freeN+usedN),
+			UsedCount: usedN, FreeLowerCount: freeN, Pills: pills,
+		})
 	}
-	if filter == FilterOpen {
-		isOpen, isMinor := func(s PillStatus) bool { return s == PillOpen }, func(s PillStatus) bool { return s == PillMinorOnly }
-		addBase("open:lower", "Open Lowercase (Global)", audit.LowerKeys, false, isOpen)
-		addBase("minor:lower", "Minor-Only Lowercase", audit.LowerKeys, false, isMinor)
-		addBase("open:upper", "Open Uppercase (Global)", audit.UpperKeys, true, isOpen)
-		addBase("minor:upper", "Minor-Only Uppercase", audit.UpperKeys, true, isMinor)
-		addBase("open:symbols", "Open Symbols", audit.SymbolKeys, false, isOpen)
-		addBase("open:ctrl", "Open Ctrl+Keys", ctrlOpenPool, false, isOpen)
-		addBase("open:alt", "Open Alt+Keys", altLowerPool, false, isOpen)
-		addBase("open:fn", "Open Function Keys", fnPool, false, isOpen)
-	} else if filter != FilterPrefixes {
-		keep := func(s PillStatus) bool { return keepByFilter(filter, s) }
-		pref := map[Filter]string{FilterMinorOnly: "Minor-Only ", FilterUsed: "Used ", FilterClashes: "Issues: "}[filter]
-		ctrlPool := ctrlOpenPool
-		if filter == FilterUsed || filter == FilterClashes {
-			ctrlPool = audit.CtrlKeys
+	if filter != FilterPrefixes {
+		ak, al, au := alphabetKeys(mods)
+		title := "Global a–z A–Z"
+		if mods != 0 {
+			title = "Global"
 		}
-		for _, s := range []struct {
-			id, lbl string
-			keys    []string
-			upper   bool
-		}{
-			{"lower", "Lowercase", audit.LowerKeys, false}, {"upper", "Uppercase", audit.UpperKeys, true},
-			{"symbols", "Symbols", audit.SymbolKeys, false}, {"ctrl", "Ctrl+Keys", ctrlPool, false},
-			{"alt", "Alt+Keys", altLowerPool, false}, {"fn", "Function Keys", fnPool, false},
-		} {
-			addBase(s.id, pref+s.lbl, s.keys, s.upper, keep)
+		addCard("global:alpha", title, ak, al, au)
+
+		symK, symL, symU := make([]string, len(audit.SymbolKeys)), make([]string, len(audit.SymbolKeys)), make([]bool, len(audit.SymbolKeys))
+		for i, k := range audit.SymbolKeys {
+			symK[i], symL[i] = mods.Apply(k), k
+		}
+		addCard("global:symbols", "Symbols", symK, symL, symU)
+
+		fnK, fnL, fnU := make([]string, len(fnPool)), make([]string, len(fnPool)), make([]bool, len(fnPool))
+		for i, k := range fnPool {
+			fnK[i], fnL[i] = mods.Apply(k), k
+		}
+		addCard("global:fn", "Fn Keys", fnK, fnL, fnU)
+
+		if filter == FilterClashes && mods == 0 {
+			for _, m := range []struct {
+				id, title string
+				bit       Mods
+			}{
+				{"clashes:ctrl", "Ctrl+Keys", ModCtrl},
+				{"clashes:alt", "Alt+Keys", ModAlt},
+				{"clashes:cmd", "CMD+Keys", ModCmd},
+			} {
+				mk, ml, mu := alphabetKeys(m.bit)
+				var pills []Pill
+				for i, k := range mk {
+					if pl := ix.classifyBase(k, ml[i], mu[i], m.bit); keepByFilter(filter, pl.Status) {
+						pills = append(pills, pl)
+					}
+				}
+				if len(pills) > 0 {
+					cards = append(cards, Card{ID: m.id, Title: m.title, ModTag: m.bit.Display(), RightText: strconv.Itoa(len(pills)), Pills: pills})
+				}
+			}
 		}
 	}
 
-	cards = append(cards, ix.prefixCards(filter)...)
+	cards = append(cards, ix.prefixCards(filter, mods)...)
 	if q := strings.TrimSpace(query); q != "" {
 		cards = filterByQuery(cards, q)
 	}
@@ -400,7 +533,7 @@ func BuildCards(all []audit.Binding, ctx audit.SimContext, filter Filter, query 
 func filterByQuery(cards []Card, q string) []Card {
 	var out []Card
 	for _, c := range cards {
-		if audit.MatchesQuery(q, c.Title, c.Prefix, c.RightText) {
+		if audit.MatchesQuery(q, c.Title, c.Prefix, c.ModTag, c.RightText) {
 			out = append(out, c)
 			continue
 		}

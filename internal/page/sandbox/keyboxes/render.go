@@ -85,11 +85,17 @@ func drawCardHeader(sc *render.Screen, x, y, w int, card Card, pal render.Palett
 	if card.Prefix != "" {
 		cx := sc.DrawTruncated(x, y, leftMax, "Prefix", pal.Text, pal.Surface, vt.AttrBold)
 		if cx+1 < x+leftMax {
-			sc.DrawBadge(cx+1, y, x+leftMax, card.Prefix, pal.Amber, pal.Bg, true)
+			cx = sc.DrawBadge(cx+1, y, x+leftMax, card.Prefix, pal.Amber, pal.Bg, true)
+		}
+		if card.ModTag != "" && cx+1 < x+leftMax {
+			sc.DrawBadge(cx+1, y, x+leftMax, card.ModTag, pal.Bg, pal.Amber, true)
 		}
 		return
 	}
-	sc.DrawTruncated(x, y, leftMax, card.Title, pal.Text, pal.Surface, vt.AttrBold)
+	cx := sc.DrawTruncated(x, y, leftMax, card.Title, pal.Text, pal.Surface, vt.AttrBold)
+	if card.ModTag != "" && cx+1 < x+leftMax {
+		sc.DrawBadge(cx+1, y, x+leftMax, card.ModTag, pal.Bg, pal.Amber, true)
+	}
 }
 
 func pillColors(pl Pill, focused bool, pal render.Palette) (fg, bg vt.Color, bold bool) {
@@ -107,12 +113,13 @@ func pillColors(pl Pill, focused bool, pal render.Palette) (fg, bg vt.Color, bol
 		}
 		return pal.Sky, pal.Bg, false
 	case PillUsed:
-		return pal.TextDim, pal.Bg, false
+		// Visually dimmed to show the slot is taken, while staying 100% clickable & inspectable.
+		return pal.Muted, pal.Surface, false
 	default:
 		if pl.Upper {
 			return pal.Sky, pal.Bg, false
 		}
-		return pal.Cyan, pal.Bg, false
+		return pal.Cyan, pal.Bg, true
 	}
 }
 
