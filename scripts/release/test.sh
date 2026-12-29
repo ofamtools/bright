@@ -73,7 +73,8 @@ new=
 	if [ "$status" != 0 ]; then
 		new=$("$HERE/../new-failures.sh" "$logs"/rest.log "$logs"/app.?.log 2>/dev/null | sed '1,/^--- new failures/d')
 		# The package of a failed test is in the line after the tests of that package.
-		awk -v new="$new" 'BEGIN { split(new, n, "\n"); for (i in n) want[n[i]] = 1 }
+		# The awk of macOS takes no value of several lines with -v.
+		new=$new awk 'BEGIN { split(ENVIRON["new"], n, "\n"); for (i in n) want[n[i]] = 1 }
 			FNR == 1 { k = 0 }
 			/^--- FAIL: / && ($3 in want) { t[++k] = $3 }
 			/^(FAIL|ok  )\t/ { for (i = 1; i <= k; i++) print "test", $2, t[i]; k = 0 }' "$logs/rest.log"
@@ -85,9 +86,11 @@ new=
 [ "$status" = 0 ] || [ -s "$logs/failed" ] || echo all >"$logs/failed"
 
 # Targeted flake confirmation: if only 1..3 unit tests failed (no fmt/vet/build/panic), re-run
-# them once sequentially inside heavy --alone before triggering out-find.
-if [ -s "$logs/failed" ] && ! grep -qv '^test ' "$logs/failed" &&
-	! grep -qE '^(panic|fatal error): ' "$logs/rest.log" "$logs"/app.?.log 2>/dev/null; then
+# them once sequentially inside heavy --alone before triggering out-find. Only when every test ran
+# to its end: a part of internal/app that died or was ended by the limit says nothing about the rest.
+if [ "$status" = 1 ] && [ -s "$logs/failed" ] && grep -q '^app tests: .* ran$' "$logs/said" &&
+	! grep -qE '^app tests: (PART |DID NOT RUN|RAN ONCE TOO OFTEN)' "$logs/said" && ! grep -qv '^test ' "$logs/failed" &&
+	! grep -qE '^(panic|fatal error|signal): |^exit status ([2-9]|1[0-9])' "$logs/rest.log" "$logs"/app.?.log 2>/dev/null; then
 	targets=$(awk '$1 == "test" { t = $3; sub(/\/.*/, "", t); print $2, t }' "$logs/failed" | sort -u)
 	count=$(awk 'NF { c++ } END { print c + 0 }' <<<"$targets")
 	if [ "$count" -ge 1 ] && [ "$count" -le 3 ]; then
@@ -105,7 +108,7 @@ if [ -s "$logs/failed" ] && ! grep -qv '^test ' "$logs/failed" &&
 				esac
 				[ -d "$dir" ] || exit 1
 				esc=$(printf "%s" "$tname" | sed "s/[^A-Za-z0-9_]/\\\\&/g")
-				go test -count=1 -run "^${esc}\$" "$dir"
+				go test -count=1 -run "^${esc}\$" "$dir" </dev/null
 			done <<<"$2"
 		' _ "$1" "$targets" >"$logs/flake-recheck.log" 2>&1; then
 			ts=$(date -u '+%Y-%m-%dT%H:%M:%SZ')

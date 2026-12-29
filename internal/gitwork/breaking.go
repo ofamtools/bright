@@ -279,10 +279,10 @@ func (t *trial) prepareTry(ctx context.Context, commit string) (string, error) {
 		return folder, nil
 	}
 	wt := t.repo.at(folder)
-	if _, err := wt.git(ctx, "-c", noHooks, "checkout", "--quiet", "--detach", "--force", commit); err != nil {
+	if _, err := wt.git(ctx, "clean", "-ffdx", "-q"); err != nil {
 		return "", err
 	}
-	if _, err := wt.git(ctx, "clean", "-ffdx", "-q"); err != nil {
+	if _, err := wt.git(ctx, "-c", noHooks, "checkout", "--quiet", "--detach", "--force", commit); err != nil {
 		return "", err
 	}
 	return folder, nil
