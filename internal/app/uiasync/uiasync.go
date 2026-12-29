@@ -45,7 +45,7 @@ type State struct {
 func New() *State { return &State{} }
 
 // RecentLines returns the last n lines of paneID without blocking the UI thread on remote RPCs.
-// Closed/missing panes short-circuit with nil. In-process backends populate synchronously;
+// Closed/missing panes answer nil. In-process backends are read directly, from memory;
 // remote daemon backends serve cached lines immediately and refresh in the background.
 func (s *State) RecentLines(
 	backend mux.Backend,
@@ -179,12 +179,6 @@ func (c *tailCache) get(
 	if paneID == "" || backend == nil || n <= 0 {
 		return nil
 	}
-	info, ok := LivePane(backend, paneID)
-	if !ok {
-		c.drop(paneID)
-		return nil
-	}
-	key, epoch := tailKey{pane: paneID, n: n, clean: clean}, info.Epoch
 	fetch := func() ([]string, error) {
 		ask := n
 		if clean {
@@ -196,25 +190,26 @@ func (c *tailCache) get(
 		}
 		return lines, err
 	}
-	now := time.Now()
-	c.mu.Lock()
-	entry := c.entries[key]
-	if entry.at(epoch) {
-		c.mu.Unlock()
-		return entry.value()
-	}
 	if !backend.IsRemote() {
-		c.mu.Unlock()
 		lines, err := fetch()
 		if err != nil {
 			return nil
 		}
-		c.mu.Lock()
-		c.storeLocked(key, tailEntry{epoch: epoch, lines: lines, fetched: now})
-		c.mu.Unlock()
 		return lines
 	}
+	info, ok := LivePane(backend, paneID)
+	if !ok {
+		c.drop(paneID)
+		return nil
+	}
+	key, epoch := tailKey{pane: paneID, n: n, clean: clean}, info.Epoch
+	now := time.Now()
+	c.mu.Lock()
 	defer c.mu.Unlock()
+	entry := c.entries[key]
+	if entry.at(epoch) {
+		return entry.value()
+	}
 	switch wait := entry.wait(now); {
 	case c.inflight[key]:
 		c.wanted[key] = epoch
