@@ -1,0 +1,9 @@
+internal/app TestAppAllSevenPagesOverlaysAndZeroLagPerf
+internal/app TestDotsStayInsideTheFrameBudget
+internal/app TestSideTabsStayCheap
+internal/app TestTasksPageWithManyLanesStaysInsideTheFrameBudget
+internal/mux TestOutputLeftAtTheExitIsRead
+internal/page/tasks TestCmdStripSteadyFrameBudget
+internal/pipeline TestAStopEndsAllProgramsOfACommand
+internal/render TestScreenZeroLag220x60Budget
+internal/sysstats TestSamplerStartStopConcurrentReads
