@@ -75,8 +75,11 @@ func (w window) updateHint(key string) string {
 // sign is the version for the top line of the page.
 func (w window) sign(newer Coming, daemon string, long bool) string {
 	switch {
-	case len(newer.Versions) == 0 && long && w.aheadOf(daemon):
-		return fmt.Sprintf("you're running %s · daemon on %s", w.version(), daemon)
+	case len(newer.Versions) == 0 && w.aheadOf(daemon):
+		if long {
+			return fmt.Sprintf("you're running %s · daemon on %s", w.version(), daemon)
+		}
+		return fmt.Sprintf("%s · daemon on %s", w.version(), daemon)
 	case len(newer.Versions) == 0:
 		return "you're running " + w.version()
 	case long:

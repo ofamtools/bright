@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
@@ -208,4 +209,27 @@ func MergeChanges(recs, storedAll, extra []domain.Record, match domain.FilterMat
 		}
 	}
 	return out
+}
+
+// IsRunningChangeID reports whether id matches a changelog entry built into the running binary.
+func IsRunningChangeID(id string) bool {
+	ver, _, ok := strings.Cut(id, "-")
+	if !ok || ver == "" {
+		return false
+	}
+	cur := buildinfo.Current().Release()
+	if cur != "" && buildinfo.Newer(ver, cur) {
+		return false
+	}
+	for _, entry := range buildinfo.Changelog() {
+		if entry.Version != ver {
+			continue
+		}
+		for i := range entry.Details {
+			if domain.ChangeID(entry.Version, i) == id {
+				return true
+			}
+		}
+	}
+	return false
 }
