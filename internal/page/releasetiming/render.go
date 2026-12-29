@@ -33,7 +33,7 @@ func (p *Page) pageValues(allCount int, sum summaryMetrics, s page.Snapshot) []v
 			declarative.Word{Text: "━ ", Tone: "amber", Bold: true}, declarative.Word{Text: "Full Test   ", Tone: "dim"},
 			declarative.Word{Text: "━ ", Tone: "violet", Bold: true}, declarative.Word{Text: "News   ", Tone: "dim"},
 			declarative.Word{Text: "━ ", Tone: "emerald", Bold: true}, declarative.Word{Text: "Build & Sign   ", Tone: "dim"},
-			declarative.Word{Text: "─ ", Tone: "muted"}, declarative.Word{Text: "Wait (lock/queue)", Tone: "muted"},
+			declarative.Word{Text: "─ ", Tone: "muted"}, declarative.Word{Text: "Wait (hand-in → out)", Tone: "muted"},
 		),
 		text("activeFilter", filterIDs[p.filter]), text("activeSort", sortIDs[p.sortBy]), text("empty", empty),
 		text("hints", "j/k select · enter release · r run · o record · f filter · s sort · / search"+pickStr(len(p.book.Repos()) > 1, " · R repo", "")),
@@ -205,7 +205,7 @@ func (p *Page) drawDetail(at declarative.Place) {
 	x := scr.DrawBadge(scr.DrawTruncated(r.X, y, r.W, e.rel.Version(), pal.Cyan, bg, vt.AttrBold)+1, y, rightX, e.status, pal.Bg, pal.SemanticColor(cmp.Or(statusTones[e.status], "blue")), true) + 1
 	scr.DrawTruncated(x, y, rightX-x, fmt.Sprintf("%s total · %d %s", fmtMs(e.totalMs), e.tries, pickStr(e.tries == 1, "try", "tries")), pal.Text, bg, vt.AttrBold)
 	if y++; y < maxY {
-		line := fmt.Sprintf("Work %s · Wait %s", fmtMs(e.workMs), fmtMs(e.phaseMs[phaseWait])) + pickStr(e.repoName != "", " · "+e.repoName, "") + pickStr(!e.rel.At().IsZero(), " · "+e.rel.At().Local().Format("2 Jan 15:04"), "")
+		line := fmt.Sprintf("Work %s · Wait %s", fmtMs(e.workMs), fmtMs(e.phaseMs[phaseWait])) + pickStr(e.handInToTestMs > 0, " · Hand-in→Test "+fmtMs(e.handInToTestMs), "") + pickStr(e.repoName != "", " · "+e.repoName, "") + pickStr(!e.rel.At().IsZero(), " · "+e.rel.At().Local().Format("2 Jan 15:04"), "")
 		scr.DrawTruncated(r.X, y, r.W, line, pal.TextDim, bg, 0)
 	}
 	if y++; y < maxY {

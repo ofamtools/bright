@@ -64,6 +64,7 @@ type releaseEntry struct {
 	tries                                int
 	phaseMs                              [5]int64
 	workMs, totalMs, slowestStepMs       int64
+	handInToTestMs                       int64
 	steps                                []stepMetric
 	branches                             []string
 }
@@ -107,9 +108,26 @@ func buildReleaseEntry(s page.Snapshot, book *releasebook.Book, rel releasebook.
 	if len(parts) == 0 {
 		parts = rel.LeftOut()
 	}
+	var handedInAt, firstTestStart, finishedAt time.Time
+	early := func(dst *time.Time, t time.Time) {
+		if !t.IsZero() && (dst.IsZero() || t.Before(*dst)) {
+			*dst = t
+		}
+	}
+	late := func(dst *time.Time, t time.Time) {
+		if !t.IsZero() && (dst.IsZero() || t.After(*dst)) {
+			*dst = t
+		}
+	}
 	for _, p := range parts {
 		e.branches = append(e.branches, p.Title())
+		early(&handedInAt, p.Record().CreatedAt)
+		if entry, ok := s.Record(domain.Ref{Kind: "queue_entry", ID: p.Record().StringProp("entryId")}); ok {
+			early(&handedInAt, entry.CreatedAt)
+		}
 	}
+	early(&handedInAt, rel.Record().CreatedAt)
+	late(&finishedAt, map[bool]time.Time{true: s.Now(), false: rel.At()}[e.status == "running"])
 	attempts, seen, runs := book.Attempts(s, rel), map[string]bool{}, []domain.Record(nil)
 	addRun := func(rec domain.Record) {
 		if first := book.First(rec.ID); rec.ID != "" && !seen[first] { // a run that goes on for one that was cut off has its steps too
@@ -126,11 +144,24 @@ func buildReleaseEntry(s page.Snapshot, book *releasebook.Book, rel releasebook.
 	}
 	maxStepTries, stepNames := 0, []string(nil)
 	for _, run := range runs {
+		early(&handedInAt, run.CreatedAt)
+		if e.status != "running" {
+			late(&finishedAt, run.UpdatedAt)
+		}
 		e.hadFailure = e.hadFailure || run.StringProp("status") == "failed"
 		for _, st := range s.Run(run).Results {
 			sm := measureStep(st, s.Now())
 			if sm.totalMs == 0 && st.Status == "pending" && len(sm.attempts) == 0 {
 				continue
+			}
+			if sm.phase == phaseTest {
+				early(&firstTestStart, st.Started)
+			}
+			for _, att := range sm.attempts {
+				if sm.phase == phaseTest {
+					early(&firstTestStart, att.StartedAt)
+				}
+				late(&finishedAt, att.EndedAt)
 			}
 			e.steps, stepNames, maxStepTries = append(e.steps, sm), append(stepNames, sm.name, sm.id), max(maxStepTries, sm.tries)
 			e.hasRetry = e.hasRetry || sm.tries > 1
@@ -141,12 +172,21 @@ func buildReleaseEntry(s page.Snapshot, book *releasebook.Book, rel releasebook.
 			}
 		}
 	}
-	if e.totalMs = e.workMs + e.phaseMs[phaseWait]; e.totalMs == 0 {
+	if !handedInAt.IsZero() && firstTestStart.After(handedInAt) {
+		e.handInToTestMs = firstTestStart.Sub(handedInAt).Milliseconds()
+	}
+	if e.workMs+e.phaseMs[phaseWait] == 0 {
 		for _, a := range attempts {
 			e.phaseMs[phasePrep] += a.Took().Milliseconds()
 		}
-		e.workMs, e.totalMs = e.phaseMs[phasePrep], e.phaseMs[phasePrep]
+		e.workMs = e.phaseMs[phasePrep]
 	}
+	if !handedInAt.IsZero() && finishedAt.After(handedInAt) {
+		if wallMs := finishedAt.Sub(handedInAt).Milliseconds(); wallMs > e.workMs+e.phaseMs[phaseWait] {
+			e.phaseMs[phaseWait] = wallMs - e.workMs
+		}
+	}
+	e.totalMs = e.workMs + e.phaseMs[phaseWait]
 	e.tries = max(rel.Tries(), len(attempts), maxStepTries)
 	if e.tries == 0 && e.status != "planned" {
 		e.tries = 1

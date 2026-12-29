@@ -63,7 +63,7 @@
                     "args": {"border": "rounded", "tone": "border", "fill": "surface", "pad": [0, 1, 0, 1], "hit": "card", "hitID": "wait"},
                     "children": [
                       {"use": "rows", "args": {"tracks": [1, 1, 1]}, "children": [
-                        {"use": "text", "args": {"text": "AVG WAIT VS WORK", "tone": "muted", "cut": true}},
+                        {"use": "text", "args": {"text": "WAIT: HAND-IN→OUT", "tone": "muted", "cut": true}},
                         {"use": "text", "args": {"prop": "m2Val", "weight": "bold", "cut": true}},
                         {"use": "text", "args": {"prop": "m2Sub", "tone": "dim", "cut": true}}
                       ]}
