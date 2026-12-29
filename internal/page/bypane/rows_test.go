@@ -105,8 +105,8 @@ func frameAt(d *data, w, h int, row string) []string {
 func TestATopicOpensInPlace(t *testing.T) {
 	d := talkShop()
 	d.add("turn", "turn-6", 5*time.Minute, map[string]any{"paneId": "pane-ask", "prompt": "Thanks.", "response": "You are welcome.", "summary": "A made-up summary"})
-	p := open(d, 132, 44)
-	show := func() string { return strings.Join(frame(p, d, 132, 44), "\n") }
+	p := open(d, 132, 49) // room for the rows of the documents too
+	show := func() string { return strings.Join(frame(p, d, 132, 49), "\n") }
 	line := func(text string) int {
 		return slices.IndexFunc(strings.Split(show(), "\n"), func(l string) bool { return strings.Contains(l, text) })
 	}

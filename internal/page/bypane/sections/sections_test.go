@@ -105,6 +105,16 @@ func TestCollectDocsGlyphHostPathAndSort(t *testing.T) {
 	}
 }
 
+func TestCollectDocsNamesTitlelessRecordsBySlugOrPath(t *testing.T) {
+	t0 := time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
+	pg := domain.Record{Kind: "page", ID: "pg-1", UpdatedAt: t0.Add(time.Minute), Props: map[string]any{"slug": "dash"}}
+	doc := domain.Record{Kind: "document", ID: "doc-1", UpdatedAt: t0, Props: map[string]any{"path": "/srv/spec.md"}}
+	rows := CollectDocs(stubSnap{arts: []domain.Record{pg, doc}}, PaneInput{Pane: domain.Record{Kind: "pane", ID: "pane-1"}})
+	if len(rows) != 2 || rows[0].Title() != "dash" || rows[1].Title() != domain.ShortCwd("/srv/spec.md") {
+		t.Fatalf("titleless rows = %+v, want the slug and the path as titles", rows)
+	}
+}
+
 func TestOpenBadgeAndPluralKind(t *testing.T) {
 	now := time.Now()
 	lnk := domain.Record{Kind: "link", ID: "lnk-1", UpdatedAt: now, Props: map[string]any{"title": "Docs", "url": "https://go.dev/doc"}}

@@ -49,7 +49,8 @@ func TestByPanePageItsSettingAndTheQuestionsBadge(t *testing.T) {
 	if got := u.screen(); u.a.ui.page != pageByPane || !strings.Contains(got, "Page -> By pane") {
 		t.Errorf("the page picker opens the page and names it in the status line:\n%s", got)
 	}
-	u.press("enter", "k", "enter")
+	// Up from the talk: past the rows of the two documents, to the badges.
+	u.press("enter", "k", "k", "k", "enter")
 	if u.a.ui.page != pageQuestions {
 		t.Fatalf("enter on the questions badge opened %q:\n%s", u.a.ui.page, u.screen())
 	}

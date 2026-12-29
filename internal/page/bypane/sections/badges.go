@@ -31,7 +31,7 @@ func BadgeLineCount(badges []Badge, w, gap int) int {
 	}
 	x, lines := 0, 1
 	for _, b := range badges {
-		bw := runewidth.StringWidth(b.label) + 2
+		bw := runewidth.StringWidth(b.Label()) + 2
 		if x > 0 && x+bw > w {
 			x, lines = 0, lines+1
 		}

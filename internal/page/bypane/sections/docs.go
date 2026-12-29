@@ -80,7 +80,10 @@ func CollectDocs(s page.Snapshot, in PaneInput) []DocRow {
 		seen[rec.Ref()] = true
 		glyph, tone := DocGlyph(rec.Kind)
 		meta := HostOrPath(rec)
-		title := cmp.Or(strings.TrimSpace(rec.Title()), strings.TrimSpace(rec.StringProp("name")), strings.TrimSpace(rec.StringProp("slug")), meta, rec.ID)
+		title := strings.TrimSpace(rec.Title())
+		if title == rec.ID { // Title falls back to the ID: a slug, path or host says more
+			title = cmp.Or(strings.TrimSpace(rec.StringProp("slug")), meta, rec.ID)
+		}
 		at := rec.UpdatedAt
 		if at.IsZero() {
 			at = rec.CreatedAt
@@ -104,7 +107,7 @@ func CollectDocs(s page.Snapshot, in PaneInput) []DocRow {
 		add(rec)
 	}
 	slices.SortStableFunc(out, func(a, b DocRow) int {
-		return cmp.Or(b.at.Compare(a.at), cmp.Compare(a.rec.Kind, b.rec.Kind), cmp.Compare(a.rec.ID, b.rec.ID))
+		return cmp.Or(b.At().Compare(a.At()), cmp.Compare(a.Record().Kind, b.Record().Kind), cmp.Compare(a.Record().ID, b.Record().ID))
 	})
 	return out
 }
