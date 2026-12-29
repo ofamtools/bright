@@ -1,5 +1,62 @@
 [
 {
+  "version": "v0.3.197",
+  "date": "2026-12-28",
+  "summary": "Snappier UI without RPC stalls, cleaner queue hand-ins, pipeline sync and agent auto-recovery, and auto-formatted releases",
+  "changes": [
+    {
+      "text": "[[Smoother UI & Async Panes]] keeps scrolling and switching views responsive by caching live panes, splitting background daemon RPCs, using read locks for store polls, and moving render writes off the UI thread",
+      "where": "Agents ({page:agents}), Feed ({page:feed}), and Tasks ({page:tasks}) while panes and background jobs run",
+      "open": "agents",
+      "look": "Switch views, open closed panes, mark decisions seen, and copy text while several panes are active.",
+      "expect": "Navigation and pane tails stay responsive without UI freezes or per-frame rebuild stalls.",
+      "feature": "Performance"
+    },
+    {
+      "text": "[[Wrong-Branch Cleanup]] refuses handing in the default branch (`main`) and clears a stopped wrong-branch entry when the right branch for the same work arrives",
+      "where": "Queues ({page:queues}) under Needs you, or when handing in a branch",
+      "open": "queues",
+      "look": "Check Needs you on Queues ({page:queues}) after an agent hands in the right branch to replace a stopped wrong-branch hand-in.",
+      "expect": "Handing in `main` is refused, and the old stopped row closes and leaves Needs you on its own.",
+      "feature": "Queues"
+    },
+    {
+      "text": "[[Hash-Gated Pipeline Sync]] updates unmodified pipelines, steps, queues, nouns, and tags from a file with `pipeline.read_file --sync` while keeping your hand-edits",
+      "where": "Pipelines ({page:pipelines}) after running `bright pipeline read_file --path <file> --sync`",
+      "open": "pipelines",
+      "look": "Run `bright pipeline read_file --path <file> --sync` after changing a pipeline file while leaving one record hand-edited.",
+      "expect": "Unmodified records update in place, hand-edited records stay untouched, and the summary lists added, updated, unchanged, and kept-edited counts.",
+      "feature": "Pipeline Sync"
+    },
+    {
+      "text": "[[Auto-Fresh Agent Recovery]] hands off crashed or silent strict agent steps to a fresh agent via `autoFreshRetries` and `silentAutoRetrySec`, and saves `failureClass` before output is trimmed",
+      "where": "Pipelines ({page:pipelines}) when editing a step or inspecting a failed run",
+      "open": "pipelines",
+      "look": "Open a pipeline step to set `autoFreshRetries` and `silentAutoRetrySec` (default `120`), and check failed step logs for `failureClass`.",
+      "expect": "When `autoFreshRetries` is above `0`, a strict agent step whose pane exits or stays idle with no background work or user input retries in a fresh pane, and failures keep their class (`infra`, `flake`, `clash`, `agent_silent`, or `code`).",
+      "feature": "Agent Recovery"
+    },
+    {
+      "text": "[[Non-Starving Daemon Upgrade]] lets deferred daemon updates wait only for active release pipelines by default (`daemon.upgrade_waits_for_all_pipelines`) and skips redundant upgrades when already current",
+      "where": "Config ({page:config}) and Pipelines ({page:pipelines}) during an update",
+      "open": "config",
+      "look": "Find `daemon.upgrade_waits_for_all_pipelines` (Update: Wait for All Pipelines) on Config ({page:config}), off by default.",
+      "expect": "Unrelated running pipelines no longer block a daemon upgrade, turning the setting on restores waiting for all pipelines, and running an upgrade on an already-current daemon is a no-op.",
+      "setting": "daemon.upgrade_waits_for_all_pipelines",
+      "feature": "Daemon Upgrade"
+    },
+    {
+      "text": "[[Auto-Formatted Releases]] runs `gofmt` on merged Go files before release tests so formatting slips never fail a release or send a branch back",
+      "where": "Queues ({page:queues}) when a release runs",
+      "open": "queues",
+      "look": "Watch a release run on Queues ({page:queues}) when a handed-in branch has unformatted Go code.",
+      "expect": "The release formats the merged Go files in the changelog commit before testing instead of failing the release or returning the branch.",
+      "feature": "Releases"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.196",
   "date": "2026-12-28",
   "summary": "200-line package headroom and unlimited release news entries",
