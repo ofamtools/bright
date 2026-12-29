@@ -15,6 +15,11 @@
           "type": "file",
           "required": true,
           "description": "A JSON file with the parts pipelines, steps, queues, nouns and tags. Each field has the name that it has on the record, and a pipeline has its steps in order"
+        },
+        {
+          "name": "sync",
+          "type": "bool",
+          "description": "Update unmodified existing records when the file changed; hand-edited records are kept"
         }
       ]
     }

@@ -14,21 +14,23 @@ import (
 
 // StepSpec defines one step in a deterministic + AI pipeline.
 type StepSpec struct {
-	ID               string         `json:"id"`
-	Name             string         `json:"name"`
-	Kind             string         `json:"kind"` // shell, gate, record, agent
-	Command          string         `json:"command,omitempty"`
-	Expect           string         `json:"expect,omitempty"`
-	Harness          string         `json:"harness,omitempty"`
-	Prompt           string         `json:"prompt,omitempty"`
-	Action           string         `json:"action,omitempty"`
-	Args             map[string]any `json:"args,omitempty"`
-	LoopBackTo       string         `json:"loopBackTo,omitempty"`
-	MaxRetries       int            `json:"maxRetries,omitempty"`
-	RequireCleanTree bool           `json:"requireCleanTree,omitempty"`
-	CommitAfterStep  bool           `json:"commitAfterStep,omitempty"`
-	LockedFiles      []string       `json:"lockedFiles,omitempty"`
-	ContractSHA      string         `json:"contractSHA,omitempty"`
+	ID                 string         `json:"id"`
+	Name               string         `json:"name"`
+	Kind               string         `json:"kind"` // shell, gate, record, agent
+	Command            string         `json:"command,omitempty"`
+	Expect             string         `json:"expect,omitempty"`
+	Harness            string         `json:"harness,omitempty"`
+	Prompt             string         `json:"prompt,omitempty"`
+	Action             string         `json:"action,omitempty"`
+	Args               map[string]any `json:"args,omitempty"`
+	LoopBackTo         string         `json:"loopBackTo,omitempty"`
+	MaxRetries         int            `json:"maxRetries,omitempty"`
+	AutoFreshRetries   int            `json:"autoFreshRetries,omitempty"`
+	SilentAutoRetrySec int            `json:"silentAutoRetrySec,omitempty"`
+	RequireCleanTree   bool           `json:"requireCleanTree,omitempty"`
+	CommitAfterStep    bool           `json:"commitAfterStep,omitempty"`
+	LockedFiles        []string       `json:"lockedFiles,omitempty"`
+	ContractSHA        string         `json:"contractSHA,omitempty"`
 	domain.StepFields
 
 	ValueEnv []string `json:"-"` // the values of the run that the command names
@@ -36,18 +38,19 @@ type StepSpec struct {
 
 // StepResult captures the outcome of a single executed step.
 type StepResult struct {
-	ID         string    `json:"id"`
-	Name       string    `json:"name"`
-	Kind       string    `json:"kind"`
-	Status     string    `json:"status"` // pending, running, needs_input, passed, failed, cancelled
-	Output     string    `json:"output"`
-	PaneID     string    `json:"paneId,omitempty"`
-	Token      string    `json:"token,omitempty"`
-	StartedAt  time.Time `json:"startedAt,omitzero"` // of the last attempt
-	EndedAt    time.Time `json:"endedAt,omitzero"`
-	DurationMs int64     `json:"durationMs,omitempty"` // only in runs from before StartedAt was stored
-	Attempts   int       `json:"attempts,omitempty"`
-	AttemptLog []string  `json:"attemptLog,omitempty"`
+	ID           string    `json:"id"`
+	Name         string    `json:"name"`
+	Kind         string    `json:"kind"`
+	Status       string    `json:"status"` // pending, running, needs_input, passed, failed, cancelled
+	FailureClass string    `json:"failureClass,omitempty"`
+	Output       string    `json:"output"`
+	PaneID       string    `json:"paneId,omitempty"`
+	Token        string    `json:"token,omitempty"`
+	StartedAt    time.Time `json:"startedAt,omitzero"` // of the last attempt
+	EndedAt      time.Time `json:"endedAt,omitzero"`
+	DurationMs   int64     `json:"durationMs,omitempty"` // only in runs from before StartedAt was stored
+	Attempts     int       `json:"attempts,omitempty"`
+	AttemptLog   []string  `json:"attemptLog,omitempty"`
 }
 
 // Took is how long the step ran, or has been running at now.

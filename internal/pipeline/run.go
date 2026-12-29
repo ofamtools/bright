@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"bright/internal/domain"
+	"bright/internal/pipeline/recover"
 	"bright/internal/store"
 )
 
@@ -252,6 +253,9 @@ func (e *Engine) execute(ctx context.Context, p *preparedRun) (domain.Record, er
 					e.saveMemory(ctx, p, memory)
 					reasonFor, reason, sent = next.to, next.reason, next.back
 					if next.back {
+						if stepErr != nil {
+							logs[i].FailureClass = recover.Classify(outcome.Output, stepErr)
+						}
 						WriteManifest(artifactsDir, manifest)
 						loopNextIdx = next.to
 						loopLastOutput = outcome.Output
@@ -259,7 +263,7 @@ func (e *Engine) execute(ctx context.Context, p *preparedRun) (domain.Record, er
 						return
 					}
 					if next.to < 0 {
-						logs[i].Status = "failed"
+						logs[i].Status, logs[i].FailureClass = "failed", recover.Classify(outcome.Output, next.why)
 						manifest.Steps[i].Status = "failed"
 						WriteManifest(artifactsDir, manifest)
 						if logs[i].Output == "" {
@@ -274,7 +278,7 @@ func (e *Engine) execute(ctx context.Context, p *preparedRun) (domain.Record, er
 					if next.to != i+1 || stepErr != nil { // a step that failed goes on only like that
 						loopNextIdx = next.to
 					}
-					logs[i].Status = "passed"
+					logs[i].Status, logs[i].FailureClass = "passed", ""
 					logs[i].AttemptLog = append(logs[i].AttemptLog, fmt.Sprintf("attempt %d: passed", logs[i].Attempts))
 					manifest.Steps[i].Status = "passed"
 					WriteManifest(artifactsDir, manifest)
