@@ -63,6 +63,12 @@ type layoutMaker struct {
 // MakeLayout places everything. gap 0 takes the widest one with which all fits in room. If nothing
 // fits, the page scrolls, and long runs are folded unless one of their commits is in opened.
 func MakeLayout(graph *domain.CommitGraph, lines []Line, room, gap int, names Names, opened map[int]bool) *Layout {
+	return MakeLayoutOpt(graph, lines, room, gap, names, opened, false)
+}
+
+// MakeLayoutOpt is MakeLayout with an option to disable automatic run folding (noFold), letting
+// all dots flow cleanly off the left/right edges while scrolling with ui.scrolloff.
+func MakeLayoutOpt(graph *domain.CommitGraph, lines []Line, room, gap int, names Names, opened map[int]bool, noFold bool) *Layout {
 	m := &layoutMaker{graph: graph, lines: lines, names: names}
 	if gap == 0 {
 		for gap = wideGap; gap >= leastGap; gap-- {
@@ -72,7 +78,7 @@ func MakeLayout(graph *domain.CommitGraph, lines []Line, room, gap int, names Na
 		}
 		gap = leastGap
 	}
-	return m.make(gap, gap == leastGap, opened)
+	return m.make(gap, !noFold && gap == leastGap, opened)
 }
 
 // Runs are the parts of a line that can be folded: the first and the last dot of each.
@@ -252,16 +258,21 @@ func (l *Layout) Closest(line, x int) Stop {
 
 func apart(a, b int) int { return max(a-b, b-a) }
 
-// Scrolled is the first column in sight after a move to a stop. The picture stands still unless the
-// stop is out of sight or close to an edge. Then it moves just far enough to have some room around
-// the stop, so the cursor ends up on the side that it went to.
+// Scrolled is the first column in sight after a move to a stop using the default 3-dot scrolloff.
 func (l *Layout) Scrolled(from, room int, to Stop) int {
-	edge, around := min(8, room/8), room/5
+	return l.ScrolledWith(from, room, 3, to)
+}
+
+// ScrolledWith keeps scrolloff dots (scrolloff * gap columns) ahead of the cursor on both edges
+// so horizontal timelines follow the exact same ui.scrolloff margin as lists and dot steppers.
+func (l *Layout) ScrolledWith(from, room, scrolloff int, to Stop) int {
+	gap := max(leastGap, l.gap)
+	margin := min(max(0, scrolloff)*gap, max(0, (room-to.W)/2))
 	switch x := to.X - from; {
-	case x < edge:
-		from = to.X - around
-	case x+to.W > room-edge:
-		from = to.X + to.W - (room - around)
+	case x < margin:
+		from = to.X - margin
+	case x+to.W > room-margin:
+		from = to.X + to.W - (room - margin)
 	}
 	return max(0, min(from, l.width-room))
 }

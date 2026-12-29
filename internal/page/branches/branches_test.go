@@ -428,3 +428,26 @@ func TestFindJumpsToTheMatchInBothSearchStyles(t *testing.T) {
 		}
 	}
 }
+
+func TestNoFoldDisablesAutoFoldAndObeysScrolloff(t *testing.T) {
+	w := NewWalker(repo(t, 0), Options{
+		Folder: "/r", NoFold: true, Scrolloff: 3, HasScrolloff: true,
+		Comparisons: domain.ParseComparisons(""),
+	})
+	w.Resize(80, 14)
+	if slices.ContainsFunc(w.Layout().Line(0), Stop.Fold) {
+		t.Fatal("NoFold=true should not auto-collapse long runs into [·N·] fold pills")
+	}
+	// Walking left obeys ui.scrolloff=3: keeps 3*gap columns ahead of cursor smoothly.
+	l := w.Layout()
+	stops := l.Line(0)
+	mid := stops[len(stops)/2]
+	sx := l.ScrolledWith(mid.X, 60, 3, mid)
+	want := mid.X - 3*l.Gap()
+	if sx != want {
+		t.Fatalf("ScrolledWith(scrolloff=3) = %d, want %d (exact 3-dot margin)", sx, want)
+	}
+	if sx0 := l.ScrolledWith(mid.X, 60, 0, mid); sx0 != mid.X {
+		t.Fatalf("ScrolledWith(scrolloff=0) = %d, want %d", sx0, mid.X)
+	}
+}

@@ -68,7 +68,7 @@ func (s stubSnapshot) Now() time.Time {
 func snapWithMargin(margin any) stubSnapshot {
 	return stubSnapshot{
 		settings: []domain.Record{
-			{Kind: "setting", ID: "ui.dot_scroll_margin", Props: map[string]any{"value": margin}},
+			{Kind: "setting", ID: "ui.scrolloff", Props: map[string]any{"value": margin}},
 		},
 	}
 }

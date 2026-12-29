@@ -11,10 +11,13 @@ import (
 
 // Options are what the settings say, and whose HEAD it is.
 type Options struct {
-	Folder      string // a folder in the worktree that you are in
-	Lines       int
-	NewestLeft  bool
-	Comparisons []domain.Comparison
+	Folder       string // a folder in the worktree that you are in
+	Lines        int
+	NewestLeft   bool
+	NoFold       bool // disable auto-collapsing long runs into [·N·] pills
+	Scrolloff    int  // dots kept ahead of cursor before horizontal scrolling
+	HasScrolloff bool // distinguishes explicit 0 from unset default (3)
+	Comparisons  []domain.Comparison
 }
 
 // Point is a large dot with a name.
@@ -43,6 +46,7 @@ type Walker struct {
 	note   string
 
 	room, height int  // columns and rows for the dots
+	scrolloff    int  // horizontal scrolloff in dots (from ui.scrolloff)
 	x, y         int  // scrolled so far
 	fresh        bool // nothing has moved yet
 
@@ -59,7 +63,11 @@ type Walker struct {
 
 // NewWalker starts at HEAD.
 func NewWalker(graph *domain.CommitGraph, options Options) *Walker {
-	w := &Walker{graph: graph, options: options, mirrored: options.NewestLeft, column: none, chosen: none, from: none, foundIn: none, opened: map[int]bool{}, room: 120, height: 20, fresh: true}
+	so := 3
+	if options.HasScrolloff {
+		so = max(0, options.Scrolloff)
+	}
+	w := &Walker{graph: graph, options: options, mirrored: options.NewestLeft, column: none, chosen: none, from: none, foundIn: none, opened: map[int]bool{}, room: 120, height: 20, scrolloff: so, fresh: true}
 	w.makeLines()
 	w.mine = w.newest()
 	w.cursor = graph.MainAt()

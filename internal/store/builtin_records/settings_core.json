@@ -492,13 +492,6 @@
       "value": "paneId,taskId,runId,pipelineId,worktreeId,repoId,prId,documentId,questionId,parentId",
       "valueType": "string"
     },
-    "ui.dot_scroll_margin": {
-      "category": "appearance",
-      "description": "Visible dots remaining toward the edge before the stepper viewport shifts (default 3)",
-      "title": "Dot Stepper Scroll Margin",
-      "value": 3,
-      "valueType": "int"
-    },
     "ui.dot_style": {
       "category": "appearance",
       "description": "Display links as status blocks or labels, or turn off the strip.",
@@ -836,10 +829,17 @@
     },
     "ui.scrolloff": {
       "category": "navigation",
-      "description": "Minimum rows kept ahead of the cursor before scrolling lists (Vim scrolloff; 0 disables).",
+      "description": "Minimum rows or timeline dots kept ahead of the cursor before scrolling (Vim scrolloff; 0 disables).",
       "title": "Scrolloff Margin",
       "value": 3,
       "valueType": "int"
+    },
+    "ui.timeline_fold": {
+      "category": "navigation",
+      "description": "Auto-collapse long linear runs into [·N·] pills on Compare and Undo tree timelines; off lets dots flow smoothly off the edge using ui.scrolloff.",
+      "title": "Fold Long Timeline Runs",
+      "value": false,
+      "valueType": "bool"
     },
     "ui.search_style": {
       "category": "appearance",

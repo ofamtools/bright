@@ -251,9 +251,12 @@ func TestFormatReplayPayloadAndQuestionDetection(t *testing.T) {
 		t.Fatalf("did not expect false positive on clean idle output")
 	}
 
-	// Verify Replay page pin toggle through ui.page.pin action.
-	if _, ok := a.lib.storedRecord(domain.Ref{Kind: "setting", ID: "ui.dot_scroll_margin"}); !ok {
-		t.Fatalf("expected seeded setting ui.dot_scroll_margin")
+	// Verify unified scrolloff + Replay page pin settings are seeded.
+	if _, ok := a.lib.storedRecord(domain.Ref{Kind: "setting", ID: "ui.scrolloff"}); !ok {
+		t.Fatalf("expected seeded setting ui.scrolloff")
+	}
+	if _, ok := a.lib.storedRecord(domain.Ref{Kind: "setting", ID: "ui.dot_scroll_margin"}); ok {
+		t.Fatalf("legacy duplicate setting ui.dot_scroll_margin should be retired")
 	}
 	if _, ok := a.lib.storedRecord(domain.Ref{Kind: "setting", ID: "ui.pinned_pages"}); !ok {
 		t.Fatalf("expected seeded setting ui.pinned_pages")

@@ -177,7 +177,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	switch in := in.(type) {
 	case page.ShowGraph:
-		p.show(in)
+		p.show(in, s)
 		p.refresh()
 		p.goBack()
 		p.focusBranch(in)
@@ -186,6 +186,13 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		p.w, p.h, p.scrolloff = in.W, in.H, in.Scrolloff
 		p.commits.SetScrollPastEnd(page.ScrollsPastEnd(s))
 		p.fileRows.SetScrollPastEnd(page.ScrollsPastEnd(s))
+		if p.walk != nil {
+			noFold := s == nil || !s.Flag("ui.timeline_fold", false)
+			p.walk.SetOptions(Options{
+				Folder: p.in.Folder, Lines: p.in.Lines, NewestLeft: p.in.NewestLeft,
+				NoFold: noFold, Scrolloff: p.scrolloff, HasScrolloff: true, Comparisons: p.in.Comparisons,
+			})
+		}
 		if now := s.Now(); !now.Before(p.wake) {
 			p.wake = now.Add(wakeEvery)
 		}
@@ -255,12 +262,16 @@ func (p *Page) do(in page.Intent, s page.Snapshot) []page.Effect {
 }
 
 // show takes a newer graph, another repo or other settings.
-func (p *Page) show(in page.ShowGraph) {
+func (p *Page) show(in page.ShowGraph, s page.Snapshot) {
 	p.in, p.walk = in, p.walks[in.RepoID]
 	if in.Graph == nil {
 		return
 	}
-	options := Options{Folder: in.Folder, Lines: in.Lines, NewestLeft: in.NewestLeft, Comparisons: in.Comparisons}
+	noFold := s == nil || !s.Flag("ui.timeline_fold", false)
+	options := Options{
+		Folder: in.Folder, Lines: in.Lines, NewestLeft: in.NewestLeft,
+		NoFold: noFold, Scrolloff: p.scrolloff, HasScrolloff: true, Comparisons: in.Comparisons,
+	}
 	if p.walk == nil {
 		p.walk = NewWalker(in.Graph, options)
 		p.walks[in.RepoID] = p.walk

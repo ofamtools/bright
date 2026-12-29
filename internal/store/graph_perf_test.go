@@ -23,21 +23,24 @@ func TestSeedNewUISettings(t *testing.T) {
 		t.Fatalf("seed: %v", err)
 	}
 
-	margin, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: "ui.dot_scroll_margin"})
+	margin, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: "ui.scrolloff"})
 	if err != nil {
-		t.Fatalf("get ui.dot_scroll_margin: %v", err)
+		t.Fatalf("get ui.scrolloff: %v", err)
 	}
 	if margin.IntProp("value") != 3 {
-		t.Errorf("ui.dot_scroll_margin value = %v, want 3", margin.Props["value"])
+		t.Errorf("ui.scrolloff value = %v, want 3", margin.Props["value"])
 	}
 	if margin.StringProp("valueType") != "int" {
-		t.Errorf("ui.dot_scroll_margin valueType = %q, want int", margin.StringProp("valueType"))
+		t.Errorf("ui.scrolloff valueType = %q, want int", margin.StringProp("valueType"))
 	}
-	if margin.StringProp("category") != "appearance" {
-		t.Errorf("ui.dot_scroll_margin category = %q, want appearance", margin.StringProp("category"))
+	if margin.StringProp("category") != "navigation" {
+		t.Errorf("ui.scrolloff category = %q, want navigation", margin.StringProp("category"))
 	}
-	if margin.StringProp("title") != "Dot Stepper Scroll Margin" {
-		t.Errorf("ui.dot_scroll_margin title = %q", margin.StringProp("title"))
+	if margin.StringProp("title") != "Scrolloff Margin" {
+		t.Errorf("ui.scrolloff title = %q", margin.StringProp("title"))
+	}
+	if _, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: "ui.dot_scroll_margin"}); err == nil {
+		t.Errorf("legacy duplicate ui.dot_scroll_margin should not be seeded")
 	}
 
 	pinned, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: "ui.pinned_pages"})

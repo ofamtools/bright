@@ -85,6 +85,11 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 			return err
 		}
 	}
+	if _, err := s.Get(ctx, domain.Ref{Kind: "setting", ID: "ui.dot_scroll_margin"}); err == nil {
+		if err := lockedOut(s.Delete(ctx, domain.Ref{Kind: "setting", ID: "ui.dot_scroll_margin"})); err != nil {
+			return err
+		}
+	}
 	if err := errors.Join(renameActions(ctx, s), renameLabels(ctx, s)); err != nil {
 		return err
 	}

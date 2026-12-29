@@ -126,14 +126,14 @@ func maxVisibleDots(availW, n int) int {
 	return min(n, (inner+1)/2)
 }
 
-// dotScrollMargin reads the configurable scroll-off margin from setting
-// "ui.dot_scroll_margin" (default 3, clamped >= 0).
+// dotScrollMargin reads the unified scroll-off margin from setting
+// "ui.scrolloff" (default 3, clamped >= 0).
 func dotScrollMargin(s page.Snapshot) int {
 	if s == nil {
 		return defaultDotScrollMargin
 	}
 	for rec := range s.Records("setting") {
-		if rec.ID != "ui.dot_scroll_margin" {
+		if rec.ID != "ui.scrolloff" {
 			continue
 		}
 		raw, ok := rec.Prop("value")

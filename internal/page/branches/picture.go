@@ -53,9 +53,21 @@ func pointNames(points []Point, node int, moves bool) string {
 
 // arrange makes the layout. gap 0 lets it choose how wide.
 func (w *Walker) arrange(gap int) {
-	w.layout = MakeLayout(w.graph, w.lines.Shown, w.room, gap, w.names(), w.opened)
+	w.layout = MakeLayoutOpt(w.graph, w.lines.Shown, w.room, gap, w.names(), w.opened, w.options.NoFold)
 	if w.mirrored {
 		w.layout = w.layout.Mirrored()
+	}
+}
+
+// SetScrolloff updates the horizontal scrolloff margin (in dots, from ui.scrolloff).
+func (w *Walker) SetScrolloff(scrolloff int) {
+	scrolloff = max(0, scrolloff)
+	if w.scrolloff == scrolloff {
+		return
+	}
+	w.scrolloff = scrolloff
+	if w.layout != nil {
+		w.scroll()
 	}
 }
 
@@ -63,7 +75,7 @@ func (w *Walker) arrange(gap int) {
 func (w *Walker) scroll() {
 	w.fresh = false
 	at, _ := w.layout.Of(w.cursor)
-	w.x = w.layout.Scrolled(w.x, w.room, at)
+	w.x = w.layout.ScrolledWith(w.x, w.room, w.scrolloff, at)
 	w.y = ScrolledRows(w.y, w.height, len(w.lines.Shown), w.Rows(), at.Line)
 }
 
@@ -206,8 +218,11 @@ func (w *Walker) SetOptions(options Options) {
 	if !slices.Equal(was.Comparisons, options.Comparisons) {
 		w.chosen = none
 	}
-	if was.Lines != options.Lines || was.Folder != options.Folder {
+	if was.Lines != options.Lines || was.Folder != options.Folder || was.NoFold != options.NoFold {
 		w.renew(w.graph)
+	}
+	if options.HasScrolloff {
+		w.SetScrolloff(options.Scrolloff)
 	}
 	if was.Folder != options.Folder && len(w.pins) == 0 && w.shown(w.head()) {
 		w.GoTo(w.head())

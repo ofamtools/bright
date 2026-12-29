@@ -28,17 +28,19 @@ const (
 
 // Page holds the strictly encapsulated state for the horizontal Compare-style Undo tree page.
 type Page struct {
-	host     *declarative.Host
-	drawArea render.Rect
-	drawLive bool
-	filter   int
-	mirrored bool
-	tree     domain.UndoTreeSnapshot
-	idx      undoIndex
-	walk     *branches.Walker
-	builtKey string
-	lastW    int
-	lastH    int
+	host      *declarative.Host
+	drawArea  render.Rect
+	drawLive  bool
+	filter    int
+	mirrored  bool
+	tree      domain.UndoTreeSnapshot
+	idx       undoIndex
+	walk      *branches.Walker
+	builtKey  string
+	lastW     int
+	lastH     int
+	scrolloff int
+	noFold    bool
 }
 
 // Spec registers the Undo tree page with Compare-identical navigation keys plus undo/redo actions.
@@ -81,7 +83,7 @@ func Spec() page.Spec {
 }
 
 func newPage() *Page {
-	p := &Page{filter: filterAll}
+	p := &Page{filter: filterAll, scrolloff: 3, noFold: true}
 	p.host = declarative.New(declarative.Spec{
 		View: viewJSON, Arrange: presenter.NewList, MinW: minW, MinH: minH,
 		Read: p.read, Do: p.do,
@@ -132,6 +134,11 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 
 func (p *Page) syncGraph(s page.Snapshot) {
 	tree := page.UndoTreeOf(s)
+	noFold := s == nil || !s.Flag("ui.timeline_fold", false)
+	if noFold != p.noFold {
+		p.noFold = noFold
+		p.builtKey = ""
+	}
 	key := buildSyncKey(tree, p.filter)
 	if key == p.builtKey && (p.walk != nil || len(tree.Nodes) == 0) {
 		return
@@ -144,7 +151,10 @@ func (p *Page) syncGraph(s page.Snapshot) {
 		p.walk = nil
 		return
 	}
-	opts := branches.Options{Folder: "now", Lines: 12, NewestLeft: p.mirrored}
+	opts := branches.Options{
+		Folder: "now", Lines: 12, NewestLeft: p.mirrored,
+		NoFold: p.noFold, Scrolloff: p.scrolloff, HasScrolloff: true,
+	}
 	if p.walk == nil {
 		p.walk = branches.NewWalker(p.idx.graph, opts)
 	} else {
@@ -203,7 +213,10 @@ func (p *Page) focusedNode() (node domain.UndoNode, isRoot bool, ok bool) {
 func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 	switch in := in.(type) {
 	case page.Settle:
-		p.lastW, p.lastH = in.W, in.H
+		p.lastW, p.lastH, p.scrolloff = in.W, in.H, in.Scrolloff
+		if p.walk != nil {
+			p.walk.SetScrolloff(in.Scrolloff)
+		}
 		p.resizeWalker(render.Rect{W: in.W, H: in.H})
 		return nil, true
 	case page.Click:
