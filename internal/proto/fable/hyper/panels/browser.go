@@ -1,6 +1,9 @@
 package panels
 
 import (
+	"cmp"
+	"maps"
+	"slices"
 	"strconv"
 	"time"
 
@@ -212,8 +215,10 @@ func (b *browser) Tick(now time.Time) bool {
 		return false
 	}
 	b.spin++
-	for op, left := range b.pending {
-		if left > 1 {
+	// In a fixed order, so that of two that end together the same one is told last.
+	order := func(x, y rerun) int { return cmp.Or(cmp.Compare(x.pr, y.pr), cmp.Compare(x.name, y.name)) }
+	for _, op := range slices.SortedFunc(maps.Keys(b.pending), order) {
+		if left := b.pending[op]; left > 1 {
 			b.pending[op] = left - 1
 			continue
 		}
