@@ -104,7 +104,7 @@ news_failed)
 	exit 1
 	;;
 build_error|compare_not_news|not_news_fault)
-	echo "put-news: $outcome (not the fault of news; deferring to full test)" >&2
+	echo "put-news: $outcome (not the fault of news; deferring to full test)" >>"$log"
 	;;
 ok)
 	;;
