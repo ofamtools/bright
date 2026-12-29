@@ -82,27 +82,30 @@ const (
 )
 
 type dataCache struct {
-	lists          *cache.EpochCache // every list of records that pages show: see cachedLists
-	stored         *store.Mirror
-	from           listInputs       // what the lists were made with, besides the records
-	listed         map[string]int64 // the load that last made the list of a noun, "" for all
-	keys           []domain.Record  // what the keymap has
-	dotRecords     map[domain.Ref]domain.Record
-	marked         int // how many of dotRecords are marked
-	dotRels        []domain.Relation
-	dotLoadErr     string
-	epoch          int64
-	labels         map[domain.Ref]string
-	schemas        []domain.NounSchema
-	counts         map[string]int
-	projectSet     map[string]map[domain.Ref]bool
-	itemProjs      map[domain.Ref][]domain.Record
-	tracks         map[domain.Ref][]string
-	pipeSteps      pipeStepCache
-	mainSearch     listSearch
-	projectFilter  string
-	themeProjectID string
-	palette        render.Palette
+	lists              *cache.EpochCache // every list of records that pages show: see cachedLists
+	stored             *store.Mirror
+	from               listInputs       // what the lists were made with, besides the records
+	listed             map[string]int64 // the load that last made the list of a noun, "" for all
+	keys               []domain.Record  // what the keymap has
+	dotRecords         map[domain.Ref]domain.Record
+	marked             int // how many of dotRecords are marked
+	dotRels            []domain.Relation
+	dotLoadErr         string
+	epoch              int64
+	labels             map[domain.Ref]string
+	schemas            []domain.NounSchema
+	counts             map[string]int
+	projectSet         map[string]map[domain.Ref]bool
+	itemProjs          map[domain.Ref][]domain.Record
+	tracks             map[domain.Ref][]string
+	artifacts          map[string][]domain.Record
+	artifactsEpoch     int64
+	artifactsCodeFiles bool
+	pipeSteps          pipeStepCache
+	mainSearch         listSearch
+	projectFilter      string
+	themeProjectID     string
+	palette            render.Palette
 
 	// The lists of the same nouns. Only the locked tests read them here: everything else asks list.
 	tasks, pipelines []domain.Record
