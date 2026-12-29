@@ -78,10 +78,11 @@ func open(d *store) (*Page, func(page.Intent) []page.Effect, func() string) {
 	do := func(in page.Intent) []page.Effect { return p.Do(in, d) }
 	do(page.Settle{W: 140, H: 40})
 	return p, do, func() string {
-		scr := render.NewScreen(140, 40)
-		p.Draw(page.Canvas{Screen: scr, Area: render.Rect{W: 140, H: 40}, Palette: render.DefaultPalette(), Live: true}, d)
+		_, h := p.host.Size()
+		scr := render.NewScreen(140, h)
+		p.Draw(page.Canvas{Screen: scr, Area: render.Rect{W: 140, H: h}, Palette: render.DefaultPalette(), Live: true}, d)
 		var out strings.Builder
-		for y := range 40 {
+		for y := range h {
 			for x := range 140 {
 				if cell := scr.CellAt(x, y); cell.Rune != 0 {
 					out.WriteRune(cell.Rune)
@@ -197,5 +198,25 @@ func TestTheLineStandsBelowWhatTheWindowDoesNotHave(t *testing.T) {
 			continue
 		}
 		inOrder(t, got, c.want...)
+	}
+}
+
+func TestTheLineBelowGoesWithTheRowAboveIt(t *testing.T) {
+	d := newStore()
+	d.runs = "v1.0.0" // older than all that is listed, so the line follows the last row
+	_, do, screen := open(d)
+	with, without := 0, 0
+	for h := 40; h > 10; h-- {
+		do(page.Settle{W: 140, H: h})
+		got := screen()
+		if !strings.Contains(got, "You are on") {
+			without++
+			continue
+		}
+		with++
+		inOrder(t, got, "EARLIER", "You are on v1.0.0")
+	}
+	if with == 0 || without == 0 {
+		t.Errorf("the line shows at %d heights and is cut off at %d, want some of both", with, without)
 	}
 }
