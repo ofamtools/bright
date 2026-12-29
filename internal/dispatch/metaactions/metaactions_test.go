@@ -221,7 +221,7 @@ func TestNounMetaActions(t *testing.T) {
 	if _, err := st.Create(ctx, "task", "t-inspect", map[string]any{"title": "Inspect me"}); err != nil {
 		t.Fatal(err)
 	}
-	insOut, err := Run(ctx, st, cat, "noun.inspect", map[string]any{"kind": "task"})
+	insOut, err := Run(ctx, st, cat, "noun.inspect", map[string]any{"id": "task"})
 	if err != nil {
 		t.Fatalf("noun.inspect: %v", err)
 	}
@@ -318,7 +318,7 @@ func TestListingsPrintTheirRows(t *testing.T) {
 		{"mode.list", "minor.task", "modes", nil},
 		{"mode.inspect", "focusedKind==task", "bindings", map[string]any{"id": "minor.task"}},
 		{"mode.audit_overlaps", "disjoint guards", "safeOverlaps", nil},
-		{"noun.inspect", "parentId", "properties", map[string]any{"kind": "task"}},
+		{"noun.inspect", "parentId", "properties", map[string]any{"id": "task"}},
 	} {
 		out, err := Run(ctx, st, cat, c.id, c.args)
 		if err != nil {

@@ -411,7 +411,7 @@
       "shortLabel": "inspect noun",
       "params": [
         {
-          "name": "kind",
+          "name": "id",
           "type": "ref",
           "targetKind": "noun",
           "required": true,

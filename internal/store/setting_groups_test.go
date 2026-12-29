@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"ofam.dev/mabuchii/internal/domain"
+	"ofam.dev/mabuchii/internal/settings"
 )
 
 func TestOlderSettingsMoveToTheTenGroups(t *testing.T) {
@@ -54,7 +55,7 @@ func TestOlderSettingsMoveToTheTenGroups(t *testing.T) {
 		if domain.SettingCategoryOrder(props["category"].(string)) == len(domain.SettingCategories) {
 			t.Errorf("%s comes in %q, which is none of the ten groups", id, props["category"])
 		}
-		if got := domain.SettingDeclaredPages(rec); !slices.Equal(got, domain.Strings(props["pages"])) {
+		if got := settings.DeclaredPages(rec); !slices.Equal(got, domain.Strings(props["pages"])) {
 			t.Errorf("%s has the pages %q, want %q", id, got, props["pages"])
 		}
 	}

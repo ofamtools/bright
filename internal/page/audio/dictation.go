@@ -27,6 +27,7 @@ type (
 	DictationSubmit       struct {
 		Route, Transcript, TargetPaneID, Device, Backend, AudioPath, RecordID string
 		DurationSec                                                           int
+		FromBank                                                              bool // the text is as it was loaded from the bank
 	}
 	DictationCancel struct{}
 )
@@ -38,6 +39,7 @@ type DictationPage struct {
 	session domain.DictationSession
 	buf     *textedit.Buffer
 	editing bool
+	loaded  string // the text that came from the bank, until something new is recorded
 }
 
 // DictationSpec builds a page.Spec for the global Dictation dialog.
@@ -112,15 +114,17 @@ func (d *DictationPage) do(in page.Intent, _ page.Snapshot) ([]page.Effect, bool
 	case page.DictationTranscribed:
 		d.session.State, d.session.Error, d.session.Backend = domain.DictationReady, "", in.Backend
 		d.session.Device, d.session.AudioPath, d.session.DurationSec = cmp.Or(in.Device, d.session.Device), in.AudioPath, in.DurationSec
+		d.session.RecordID = cmp.Or(in.RecordID, d.session.RecordID)
 		if in.Transcript != "" {
 			d.buf.Set(in.Transcript)
-			d.session.Transcript = in.Transcript
+			d.session.Transcript, d.loaded = in.Transcript, ""
 		}
 	case page.DictationPaneChosen:
 		d.session.TargetPaneID, d.session.TargetPane = in.PaneID, in.Title
 		d.setRoute(domain.DictationRoutePane)
 	case page.DictationLoaded:
 		d.session.RecordID, d.session.Transcript, d.session.State, d.session.Error = in.RecordID, in.Transcript, domain.DictationReady, ""
+		d.loaded = strings.TrimSpace(in.Transcript)
 		d.buf.Set(in.Transcript)
 	case page.Type:
 		if d.editing {
@@ -207,6 +211,7 @@ func (d *DictationPage) command(name string) []page.Effect {
 				Route: d.session.Route, Transcript: txt, TargetPaneID: d.session.TargetPaneID,
 				Device: d.session.Device, Backend: cmp.Or(d.session.Backend, "manual"),
 				AudioPath: d.session.AudioPath, DurationSec: d.session.DurationSec, RecordID: d.session.RecordID,
+				FromBank: txt == d.loaded,
 			}},
 			page.Close{},
 		}

@@ -1,4 +1,21 @@
 [
+{"version":"v0.3.221","since":"v0.3.220",
+"keys":[
+{"what":"new","now":{"id":"bind.pane.live.dictate","title":"dictate","action":"dictation.open","key":"ctrl+a '","mode":"minor.pane.live","when":"liveAttach"}}
+,{"what":"new","now":{"id":"bind.pane.live.prompt_send","title":"send prompt/dictation","action":"prompt.send","key":"ctrl+a p","mode":"minor.pane.live","when":"liveAttach"}}
+,{"what":"new","now":{"id":"spec.prompt.send","title":"send prompt","action":"prompt.send","key":"alt+'","mode":"normal"}}
+],
+"settings":[
+{"what":"new","now":{"id":"audio.save_dictations_as_prompts","title":"Dictation: Save Dictations as Saved Prompts","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"prompt.send","title":"Send saved prompt or dictation","key":"alt+'"}}
+]},
+{"version":"v0.3.220","since":"v0.3.219",
+"settings":[
+{"what":"new","now":{"id":"turns.all_replies_harnesses","title":"Show All Replies for Harnesses","value":"antigravity"}}
+,{"what":"new","now":{"id":"ui.sandbox_base_and_overlaps","title":"Base Bindings & Minor Mode Overlaps in Sandbox","value":true}}
+]},
 {"version":"v0.3.219","since":"v0.3.218",
 "settings":[
 {"what":"new","now":{"id":"ui.flat_branches_page","title":"Branches Page","value":true}}

@@ -1,0 +1,40 @@
+{
+  "settings": {
+    "audio.save_dictations_as_prompts": {
+      "title": "Dictation: Save Dictations as Saved Prompts",
+      "value": true,
+      "valueType": "bool",
+      "category": "agents",
+      "pages": ["audio"],
+      "description": "Automatically mirror recorded and transcribed dictations into the Saved Prompts bank (source=dictation) so dictations and prompts appear together for reuse and sending anywhere. Turn off to store dictations only in the Dictation History Bank."
+    }
+  },
+  "fields": {
+    "prompt": [
+      {
+        "name": "source",
+        "label": "Source",
+        "type": "enum",
+        "options": ["manual", "dictation", "system"],
+        "default": "manual",
+        "description": "Origin of this saved prompt (manual, dictation, or system)"
+      },
+      {
+        "name": "dictationId",
+        "label": "Source Dictation",
+        "type": "ref",
+        "targetKind": "dictation",
+        "description": "Linked dictation record when this prompt was captured by voice dictation"
+      }
+    ],
+    "dictation": [
+      {
+        "name": "promptId",
+        "label": "Saved Prompt",
+        "type": "ref",
+        "targetKind": "prompt",
+        "description": "Linked saved prompt record mirrored in the Prompt Bank"
+      }
+    ]
+  }
+}

@@ -475,6 +475,63 @@
           "description": "Filesystem path (supports ~)"
         }
       ]
+    },
+    {
+      "id": "prompt.send",
+      "noun": "prompt",
+      "verb": "send",
+      "title": "Send saved prompt or dictation",
+      "description": "Pick a saved prompt or dictation from the unified bank (or pass --id / --dictation-id) and send it to the focused pane (live or non-live), focused textbox, clipboard, or register.",
+      "tier": "high",
+      "mode": "normal",
+      "defaultKey": "alt+'",
+      "shortLabel": "send prompt",
+      "sends": true,
+      "surface": "window_or_backend",
+      "params": [
+        {
+          "targetKind": "prompt",
+          "name": "id",
+          "type": "ref",
+          "description": "Saved prompt record to send"
+        },
+        {
+          "targetKind": "dictation",
+          "name": "dictationId",
+          "type": "ref",
+          "description": "Saved dictation record to send"
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "description": "Optional direct prompt text when no saved record is named"
+        },
+        {
+          "name": "target",
+          "type": "string",
+          "description": "Delivery target: auto (focused textbox or focused pane), focused, pane, clipboard, or register",
+          "enum": [
+            "auto",
+            "focused",
+            "pane",
+            "clipboard",
+            "register"
+          ],
+          "default": "auto"
+        },
+        {
+          "targetKind": "pane",
+          "name": "paneId",
+          "type": "ref",
+          "description": "Target agent pane when delivering to a pane"
+        },
+        {
+          "name": "submit",
+          "type": "bool",
+          "description": "Submit with Enter when sending to a pane",
+          "default": true
+        }
+      ]
     }
   ]
 }

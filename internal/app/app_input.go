@@ -16,6 +16,7 @@ import (
 	"ofam.dev/mabuchii/internal/page/agents"
 	"ofam.dev/mabuchii/internal/page/bypane"
 	"ofam.dev/mabuchii/internal/page/feed"
+	"ofam.dev/mabuchii/internal/promptbank"
 )
 
 func (a *App) handleKey(k keymap.Key) {
@@ -271,7 +272,7 @@ func (a *App) runLivePaneAction(pane mux.PaneInfo, leader string, b keymap.Bindi
 	default:
 		a.ui.detachTerminal()
 		a.resetPrefixes()
-		a.executeBoundAction(b.Action, b.Args)
+		a.executeBoundAction(b.Action, promptbank.LivePaneArgs(b.Action, b.Args, pane.ID))
 	}
 }
 

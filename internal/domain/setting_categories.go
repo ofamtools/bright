@@ -2,6 +2,7 @@ package domain
 
 import (
 	"cmp"
+	"slices"
 	"strings"
 )
 
@@ -27,50 +28,20 @@ var SettingCategories = []SettingCategory{
 	{ID: "system", Label: "Performance & System"},
 }
 
-// SettingCategoryID returns the ID of the group that a setting category belongs to.
-func SettingCategoryID(cat string) string {
-	c := strings.ToLower(strings.TrimSpace(cat))
-	for _, sc := range SettingCategories {
-		if sc.Also != "" && sc.Also == c {
-			return sc.ID
-		}
-	}
-	return c
-}
-
 // SettingCategoryOrder returns the canonical display rank of a setting category.
 func SettingCategoryOrder(cat string) int {
-	c := SettingCategoryID(cat)
-	for i, sc := range SettingCategories {
-		if sc.ID == c {
-			return i
-		}
+	c := strings.ToLower(strings.TrimSpace(cat))
+	i := slices.IndexFunc(SettingCategories, func(sc SettingCategory) bool { return c != "" && (sc.ID == c || sc.Also == c) })
+	if i < 0 {
+		return len(SettingCategories)
 	}
-	return len(SettingCategories)
+	return i
 }
 
 // SettingCategoryLabel returns the human display label for a setting category.
 func SettingCategoryLabel(cat string) string {
-	c := SettingCategoryID(cat)
-	for _, sc := range SettingCategories {
-		if sc.ID == c {
-			return sc.Label
-		}
+	if i := SettingCategoryOrder(cat); i < len(SettingCategories) {
+		return SettingCategories[i].Label
 	}
 	return cmp.Or(strings.TrimSpace(cat), "Other")
-}
-
-// SettingDeclaredPages returns normalized page IDs explicitly declared on a setting's `pages` prop.
-func SettingDeclaredPages(rec Record) []string {
-	raw, ok := rec.Props["pages"]
-	if !ok || raw == nil {
-		return nil
-	}
-	var out []string
-	for _, p := range Strings(raw) {
-		if p = strings.ToLower(strings.TrimSpace(p)); p != "" {
-			out = append(out, p)
-		}
-	}
-	return out
 }

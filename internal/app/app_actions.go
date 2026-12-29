@@ -497,8 +497,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		a.openSpawnDialog()
 		return
 	case "task.dispatch_agent":
-		if ok && rec.Kind == "task" && a.ui.promptLaunchPickerEnabled() && strings.TrimSpace(domain.FormatValue(args["profileId"])) == "" {
-			a.launchDialogForTaskDispatch(rec, args)
+		if ok && rec.Kind == "task" && a.handleTaskDispatchUI(rec, args) {
 			return
 		}
 	case "task.send_prompt":

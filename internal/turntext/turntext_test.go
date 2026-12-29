@@ -140,3 +140,26 @@ func TestASharedAnswerIsShownOnce(t *testing.T) {
 		t.Errorf("went on: %v", got.Props)
 	}
 }
+
+func TestPerHarnessAllRepliesKeepsIntermediateForAntigravity(t *testing.T) {
+	w := newWorld(t)
+	joined := domain.JoinAnswers("Quick progress update.", "Final answer.")
+	agy := w.turn("t-agy", map[string]any{"harness": "antigravity", "response": joined, "captureSource": "hook"})
+	claude := w.turn("t-claude", map[string]any{"harness": "claude", "response": joined, "captureSource": "hook"})
+
+	out := Answered(context.Background(), w.st, []domain.Record{agy, claude})
+	if !strings.Contains(out[0].StringProp("response"), "Quick progress update.") {
+		t.Fatalf("antigravity turn lost intermediate reply by default: %q", out[0].StringProp("response"))
+	}
+	if strings.Contains(out[1].StringProp("response"), "Quick progress update.") {
+		t.Fatalf("claude turn should collapse earlier reply by default: %q", out[1].StringProp("response"))
+	}
+	// Opt-out via turns.all_replies_harnesses="" collapses antigravity too.
+	if _, err := w.st.Upsert(context.Background(), "setting", domain.AllRepliesHarnessesSetting, map[string]any{"value": ""}); err != nil {
+		t.Fatal(err)
+	}
+	off := Answered(context.Background(), w.st, []domain.Record{agy})
+	if strings.Contains(off[0].StringProp("response"), "Quick progress update.") {
+		t.Fatalf("opt-out empty harness list should collapse antigravity: %q", off[0].StringProp("response"))
+	}
+}

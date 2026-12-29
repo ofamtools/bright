@@ -12,6 +12,7 @@ import (
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/keymap"
 	"ofam.dev/mabuchii/internal/page"
+	"ofam.dev/mabuchii/internal/promptbank"
 	"ofam.dev/mabuchii/internal/render"
 	"ofam.dev/o-term/vt"
 )
@@ -587,13 +588,13 @@ func (l *library) commandPrefixCandidates(query string) []prefixItem {
 		add("/"+title, cmdText, "cmd", cmdText, "amber", boost)
 	}
 
-	// 2. Saved `prompt` records from Bright store
-	for _, rec := range l.latestRecords("prompt", 80) {
-		if rec.BoolProp("archived") {
-			continue
+	// 2. Saved `prompt` & `dictation` records from Bright store
+	for _, rec := range promptbank.MergeRecords(l.latestRecords("prompt", 80), l.latestRecords(domain.DictationKind, 60)) {
+		body, badge, col := domain.PromptText(rec), "prompt", "violet"
+		if domain.IsDictationPrompt(rec) {
+			badge, col = "🎙 dict", "emerald"
 		}
-		body := cmp.Or(strings.TrimSpace(rec.StringProp("body")), strings.TrimSpace(rec.StringProp("prompt")), rec.Title())
-		add("/"+rec.Title(), body, "prompt", truncateTitle(strings.Join(strings.Fields(body), " "), 52), "violet", 220)
+		add("/"+rec.Title(), body, badge, truncateTitle(strings.Join(strings.Fields(body), " "), 52), col, 220)
 	}
 
 	// 3. Common AI CLI slash commands

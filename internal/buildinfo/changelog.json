@@ -1,5 +1,185 @@
 [
 {
+  "version": "v0.3.221",
+  "date": "2026-12-29",
+  "summary": "Unified dictations in Saved Prompts, quick prompt/dictation send to any pane, task re-dispatch picker, and trailing JSON step output",
+  "changes": [
+    {
+      "text": "[[Dictations in Saved Prompts]] automatically mirrors voice dictations into Prompts ({page:prompts}) with a `🎙 Dictations` folder and `🎙 dictation` badges (`audio.save_dictations_as_prompts`)",
+      "where": "Prompts ({page:prompts}), the Dictation modal (`g '`), and `/` autocomplete in textboxes",
+      "open": "prompts",
+      "steps": [
+        {
+          "key": "enter",
+          "does": "opens the `🎙 Dictations` folder or `All Prompts` to browse saved prompts and dictations together"
+        },
+        {
+          "key": "g '",
+          "does": "opens the Dictation modal where `b` pulls from the unified Prompts & Dictation Bank (`esc` closes)"
+        }
+      ],
+      "expect": "Recorded dictations mirror into Saved Prompts (`source=dictation`), appear under `🎙 Dictations`, `All Prompts`, and `/` autocomplete (`🎙 dict`), and pulling bank text never saves a duplicate; turn `audio.save_dictations_as_prompts` off in Config ({page:config}) to store dictations only in the Dictation History Bank.",
+      "setting": "audio.save_dictations_as_prompts",
+      "feature": "Prompts"
+    },
+    {
+      "text": "[[Send Prompt or Dictation]] opens `Saved Prompts & Dictations` with `alt+'` (or `ctrl+a p` / `ctrl+a '` in live panes, `ctrl+x p` in textboxes) to send or dictate straight to any focused pane or textbox",
+      "where": "Any page in normal mode (`alt+'`), a live pane on Agents ({page:agents}) (`ctrl+a p`, `ctrl+a '`), or any textbox (`ctrl+x p`)",
+      "open": "agents",
+      "steps": [
+        {
+          "key": "alt+'",
+          "does": "opens `Saved Prompts & Dictations` (with `🎙 Record new dictation…` at top) and sends the chosen item to the focused pane, textbox, or destination picker (`esc` closes)"
+        },
+        {
+          "key": "ctrl+a p",
+          "does": "while attached to a live pane, opens the picker targeted to that live pane (moves with `mux.leader`)"
+        },
+        {
+          "key": "ctrl+a '",
+          "does": "while attached to a live pane, opens the Dictation modal targeted to that live pane (moves with `mux.leader`)"
+        }
+      ],
+      "expect": "Saved prompts and voice dictations send directly to live or non-live focused panes, insert at the cursor via `ctrl+x p` in any textbox, or offer a live-pane/clipboard destination picker when nothing is focused; `prompt.send` also works via CLI and MCP.",
+      "feature": "Prompts"
+    },
+    {
+      "text": "[[Task Re-Dispatch Picker]] asks whether to notify the active agent or spawn a coordinating peer when pressing `a` on an already-dispatched task",
+      "where": "Tasks ({page:tasks}) with focus on a task that already has a live agent pane",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "a",
+          "does": "on a task with an active agent pane, opens `Task Already Dispatched` with `✉ Notify active agent` and `✦ Spawn new agent & coordinate` (`esc` closes)"
+        }
+      ],
+      "expect": "Choosing `notify` sends the active agent the new/pending subtasks and logs a linked turn; choosing `spawn` starts a new peer pane linked via `coordinates_with` and sends a heads-up to the existing pane so both coordinate (also via `task.dispatch_agent` `redispatchMode=notify|spawn`).",
+      "feature": "Tasks"
+    },
+    {
+      "text": "[[Trailing JSON Step Output]] lets pipeline `{{step.field}}` placeholders parse trailing JSON after stderr warnings so release bisect never fails on `put-news.sh` notes",
+      "where": "Pipelines ({page:pipelines}) and release bisect runs",
+      "open": "pipelines",
+      "look": "Check a release bisect run or any shell pipeline step that writes diagnostic lines ahead of a final JSON object.",
+      "expect": "`{{step.field}}` extracts fields cleanly from trailing JSON even when earlier stderr lines precede it, and `put-news.sh` writes non-news notes to its log file instead of stderr.",
+      "feature": "Pipelines"
+    }
+  ]
+}
+,
+{
+  "version": "v0.3.220",
+  "date": "2026-12-29",
+  "summary": "Per-harness intermediate turn replies and interactive Binding Sandbox Base, Minor Mode Overlaps, and 1-key rebind/unbind/reset",
+  "changes": [
+    {
+      "text": "[[Per-Harness Intermediate Replies]] keeps Antigravity/Neon progress updates visible while other harnesses stay collapsed behind `Z` (`turns.all_replies_harnesses`)",
+      "where": "Feed ({page:feed}), Topics ({page:topics}), By pane, or Tasks ({page:tasks})",
+      "open": "feed",
+      "steps": [
+        {
+          "key": "Z",
+          "does": "opens or closes earlier replies on a non-Antigravity turn (such as Claude or Codex)"
+        }
+      ],
+      "look": "Compare an Antigravity/Neon turn with multiple replies against a Claude or Codex turn in Feed.",
+      "expect": "Antigravity turns show intermediate progress updates inline automatically while other harnesses stay collapsed behind `Z`; edit `turns.all_replies_harnesses` in Config ({page:config}) to list any comma-separated harnesses (`agy` aliases `antigravity`, `*` or `all` matches all) or leave it empty to collapse every harness.",
+      "setting": "turns.all_replies_harnesses",
+      "feature": "Turn Replies"
+    },
+    {
+      "text": "[[Base Bindings by Modifier]] shows pure `normal`/`global` bindings (zero minor modes) and the free single-key budget in Binding Sandbox (`g ;`) (`ui.sandbox_base_and_overlaps`)",
+      "where": "Binding Sandbox (`g ;`) in Browse mode, `⌘ BASE` view",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "g ;",
+          "does": "opens Binding Sandbox in Capture mode"
+        },
+        {
+          "key": "ctrl+g",
+          "does": "switches to Browse mode (`esc esc` also works)"
+        },
+        {
+          "key": "tab",
+          "does": "cycles Capture, Key Boxes, Actions, and `⌘ BASE` (three presses; `backtab` steps back)"
+        },
+        {
+          "key": "l",
+          "does": "steps across modifier buckets: All Base, Unmodified, Shift / UPPER, `ctrl+`, `alt+`, and Chords (`h` steps back)"
+        },
+        {
+          "key": "f",
+          "does": "filters All, Free / Safe, Claimed / Bound, and Custom / Clashes (`/` searches live)"
+        }
+      ],
+      "expect": "Only pure `normal` and `global` bindings appear with zero minor modes, free single-key slots highlight in emerald (`✦ FREE`) with `Free pills` in the inspector, and turning `ui.sandbox_base_and_overlaps` off restores the 3-view sandbox.",
+      "setting": "ui.sandbox_base_and_overlaps",
+      "feature": "Binding Sandbox"
+    },
+    {
+      "text": "[[Minor Modes & Overlaps]] lists every `minor.*` mode and separates safe disjoint overlaps from real composed-surface clashes in Binding Sandbox (`g ;`) (`ui.sandbox_base_and_overlaps`)",
+      "where": "Binding Sandbox (`g ;`) in Browse mode, `λ MINOR` view",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "g ;",
+          "does": "opens Binding Sandbox"
+        },
+        {
+          "key": "ctrl+g",
+          "does": "switches to Browse mode"
+        },
+        {
+          "key": "backtab",
+          "does": "jumps straight to `λ MINOR · All Minor Modes` (or press `tab` four times)"
+        },
+        {
+          "key": "l",
+          "does": "steps to `Composed Overlaps` and per-mode sections (`h` steps back)"
+        },
+        {
+          "key": "enter",
+          "does": "on a mode row in `All Minor Modes`, drills into that mode's bindings (`h` returns; `f` filters Safe vs Clashes)"
+        }
+      ],
+      "expect": "Disjoint minor-mode overlaps show `✓ SAFE`, guarded multi-kind surfaces show `✓ GUARD`, and simultaneous clashes on composed surfaces show `⚠ CLASH` with the colliding modes in the inspector.",
+      "setting": "ui.sandbox_base_and_overlaps",
+      "feature": "Binding Sandbox"
+    },
+    {
+      "text": "[[1-Key Rebind, Unbind & Reset]] adds `b`, `x`, `R`, and `/` live search across Binding Sandbox (`g ;`) views",
+      "where": "Binding Sandbox (`g ;`) in Browse mode (Key Boxes, Action View, Base Bindings, or Minor Modes)",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "g ;",
+          "does": "opens Binding Sandbox (`ctrl+g` enters Browse mode; `tab` picks any audit view)"
+        },
+        {
+          "key": "/",
+          "does": "filters rows live by key, action, mode, or overlap (`esc` clears)"
+        },
+        {
+          "key": "b",
+          "does": "binds or rebinds the focused key, action, or minor-mode slot (`enter` also binds, or drills in `All Minor Modes`)"
+        },
+        {
+          "key": "x",
+          "does": "unbinds the focused binding (disables a builtin or deletes a custom binding; still clears history in Capture view)"
+        },
+        {
+          "key": "R",
+          "does": "resets a customized or disabled binding back to its builtin default"
+        }
+      ],
+      "expect": "Every audit view supports `/` live search plus 1-key `b`/`enter` bind, `x` unbind, and `R` reset, and binding a key whose mode is already known opens the Action picker directly.",
+      "feature": "Binding Sandbox"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.219",
   "date": "2026-12-29",
   "summary": "Compare page rename and new flat Branches page with Local/Remote/Both filters",

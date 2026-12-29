@@ -80,6 +80,17 @@ func TestMuxLeaderSettingDrivesLivePTYAndBindings(t *testing.T) {
 				t.Fatalf("%s d must detach, got mode=%q", tc.leader, a.ui.majorMode)
 			}
 
+			// The leader reaches the actions that send text to the pane, too.
+			for key, overlay := range map[string]overlayKind{"'": overlayDictation, "p": overlayPicker} {
+				a.ui.attachTerminal("pane-1")
+				a.HandleKeyForTest(keymap.Key{Name: tc.leader, Raw: tc.literal})
+				a.HandleKeyForTest(keymap.Key{Name: key, Rune: rune(key[0]), Raw: []byte(key)})
+				if a.ui.overlay != overlay {
+					t.Fatalf("%s %s opened %q, want %q", tc.leader, key, a.ui.overlay, overlay)
+				}
+				pressKeys(a, "esc", "esc")
+			}
+
 			// 5. <leader> ctrl+[ (decoded from Kitty CSI-u \x1b[91;5u) detaches cleanly!
 			a.ui.majorMode = "terminal"
 			a.ui.activeTermPaneID = "pane-1"

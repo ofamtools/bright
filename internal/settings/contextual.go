@@ -59,13 +59,36 @@ var pageExtras = map[string][]string{
 	"config":    {"ui.theme", "ui.enum_widget", "ui.form_layout", "ui.modal_filter_mode", "ui.search_style", "ui.filter_highlight", "ui.contextual_settings", "ui.table_auto_expand_col"},
 }
 
+// CategoryID returns the ID of the group that a setting category belongs to.
+func CategoryID(cat string) string {
+	if i := domain.SettingCategoryOrder(cat); i < len(domain.SettingCategories) {
+		return domain.SettingCategories[i].ID
+	}
+	return strings.ToLower(strings.TrimSpace(cat))
+}
+
+// DeclaredPages returns normalized page IDs explicitly declared on a setting's `pages` prop.
+func DeclaredPages(rec domain.Record) []string {
+	raw, ok := rec.Props["pages"]
+	if !ok || raw == nil {
+		return nil
+	}
+	var out []string
+	for _, p := range domain.Strings(raw) {
+		if p = strings.ToLower(strings.TrimSpace(p)); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 func hasPrefix(id string, prefixes []string) bool {
 	lower := strings.ToLower(id)
 	return slices.ContainsFunc(prefixes, func(p string) bool { return strings.HasPrefix(lower, p) })
 }
 
 func explicitScopeMatches(rec domain.Record, pageName, focusedKind string) bool {
-	for _, p := range domain.SettingDeclaredPages(rec) {
+	for _, p := range DeclaredPages(rec) {
 		if p == pageName || (focusedKind != "" && p == focusedKind) {
 			return true
 		}
@@ -83,7 +106,7 @@ func explicitScopeMatches(rec domain.Record, pageName, focusedKind string) bool 
 }
 
 func matchesPageRule(rec domain.Record, pageName, focusedKind string) bool {
-	if len(domain.SettingDeclaredPages(rec)) > 0 {
+	if len(DeclaredPages(rec)) > 0 {
 		return false
 	}
 	if hasPrefix(rec.ID, pagePrefixes[pageName]) || slices.Contains(pageExtras[pageName], rec.ID) {
@@ -97,7 +120,7 @@ func matchesPageRule(rec domain.Record, pageName, focusedKind string) bool {
 }
 
 func isOtherPageSpecific(rec domain.Record, currentPage string) bool {
-	if declared := domain.SettingDeclaredPages(rec); len(declared) > 0 {
+	if declared := DeclaredPages(rec); len(declared) > 0 {
 		return !slices.Contains(declared, currentPage)
 	}
 	for pg, prefixes := range pagePrefixes {

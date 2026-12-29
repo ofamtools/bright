@@ -53,7 +53,7 @@ func changedSettings(ctx context.Context, st *store.Store, catFilter string) ([]
 	var out []domain.Record
 	defs := map[string]domain.Builtin{}
 	for _, rec := range recs {
-		if catFilter != "" && domain.SettingCategoryID(rec.StringProp("category")) != domain.SettingCategoryID(catFilter) {
+		if catFilter != "" && settings.CategoryID(rec.StringProp("category")) != settings.CategoryID(catFilter) {
 			continue
 		}
 		if def, ok := store.Default(rec.Ref()); ok {
@@ -105,7 +105,7 @@ func runSettingForPage(ctx context.Context, st *store.Store, _ *catalog.Catalog,
 	scoped, total := settings.ForPage(recs, pageID, strArg(args, "focusedKind"), domain.Truthy(args["all"]))
 	rows := make([]map[string]any, len(scoped))
 	for i, cs := range scoped {
-		rows[i] = map[string]any{"id": cs.Record.ID, "title": cs.Record.Title(), "category": cs.Record.StringProp("category"), "scope": cs.Scope, "priority": cs.Priority, "value": cs.Record.Props["value"], "pages": slices.Clone(domain.SettingDeclaredPages(cs.Record))}
+		rows[i] = map[string]any{"id": cs.Record.ID, "title": cs.Record.Title(), "category": cs.Record.StringProp("category"), "scope": cs.Scope, "priority": cs.Priority, "value": cs.Record.Props["value"], "pages": slices.Clone(settings.DeclaredPages(cs.Record))}
 	}
 	return Outcome{Message: fmt.Sprintf("%d contextual setting(s) for page %s (%d total)", len(rows), pageID, total), Data: listing{map[string]any{"page": pageID, "count": len(rows), "total": total, "settings": rows}, cells(rows, "id", "scope", "category", "value", "title")}}, nil
 }

@@ -56,9 +56,9 @@ func runNounRemoveField(ctx context.Context, st *store.Store, _ *catalog.Catalog
 }
 
 func runNounInspect(ctx context.Context, st *store.Store, cat *catalog.Catalog, args map[string]any) (Outcome, error) {
-	kind := strArg(args, "kind")
-	if kind == "" {
-		return Outcome{}, fmt.Errorf("noun.inspect: kind is required")
+	kind, err := reqArg("noun.inspect", args, "id")
+	if err != nil {
+		return Outcome{}, err
 	}
 	rec, err := st.Get(ctx, domain.Ref{Kind: "noun", ID: kind})
 	if err != nil {

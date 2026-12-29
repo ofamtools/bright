@@ -13,6 +13,8 @@ import (
 	"ofam.dev/mabuchii/internal/page"
 	"ofam.dev/mabuchii/internal/page/feed"
 	"ofam.dev/mabuchii/internal/page/form"
+	"ofam.dev/mabuchii/internal/page/picker"
+	"ofam.dev/mabuchii/internal/promptbank"
 	"ofam.dev/mabuchii/internal/store"
 )
 
@@ -224,6 +226,33 @@ func (a *App) launchDialogForSpawn(preset map[string]any) {
 		callArgs["prompt"] = chosen.Prompt
 		a.confirmOrRunAction("pane.spawn", callArgs)
 	})
+}
+
+func (a *App) handleTaskDispatchUI(rec domain.Record, args map[string]any) bool {
+	if strings.TrimSpace(domain.FormatValue(args["redispatchMode"])) == "" && a.dispatcher != nil {
+		if existing, active := a.dispatcher.ActiveTaskPane(a.ctxBG(), rec.ID); active {
+			base := maps.Clone(args)
+			a.openPicker("Task Already Dispatched", "Choose how to handle the active agent on "+truncateTitle(rec.Title(), 38),
+				promptbank.RedispatchItems(cmp.Or(existing.Title, existing.Harness)), func(chosen picker.Item) {
+					callArgs := maps.Clone(base)
+					if callArgs == nil {
+						callArgs = map[string]any{}
+					}
+					callArgs["id"], callArgs["redispatchMode"] = rec.ID, chosen.ID
+					if chosen.ID == "spawn" && a.ui.promptLaunchPickerEnabled() && strings.TrimSpace(domain.FormatValue(callArgs["profileId"])) == "" {
+						a.launchDialogForTaskDispatch(rec, callArgs)
+						return
+					}
+					a.confirmOrRunAction("task.dispatch_agent", callArgs)
+				})
+			return true
+		}
+	}
+	if a.ui.promptLaunchPickerEnabled() && strings.TrimSpace(domain.FormatValue(args["profileId"])) == "" {
+		a.launchDialogForTaskDispatch(rec, args)
+		return true
+	}
+	return false
 }
 
 func (a *App) launchDialogForTaskDispatch(rec domain.Record, args map[string]any) {
