@@ -16,6 +16,10 @@ import (
 	"ofam.dev/o-term/vt"
 )
 
+// FullPaneInfoSetting shows full pane metadata (harness, model, folder, turn count, parent)
+// on the By pane overview so By pane works as a complete home for each pane.
+const FullPaneInfoSetting = "ui.by_pane_full_info"
+
 // StablePanesSetting shows every open pane in a stable PANES section, with copies of active
 // panes in NEEDS YOU and WORKING above it.
 const StablePanesSetting = "ui.by_pane_stable_panes"
@@ -49,13 +53,13 @@ type badge struct {
 
 // detail is what the right side shows about one pane.
 type detail struct {
-	row               paneRow
-	found, topicRows  bool
-	tasks, lanes      []worklinks.Item // the current one first
-	branch, note, now string           // what the lane says it does, and the last line on its screen
-	all               []talk.Exchange  // oldest first
-	badges            []badge
-	topics            talk.Topics
+	row                              paneRow
+	found, topicRows                 bool
+	tasks, lanes                     []worklinks.Item // the current one first
+	agent, folder, branch, note, now string           // pane metadata, lane summary, and last terminal line
+	all                              []talk.Exchange  // oldest first
+	badges                           []badge
+	topics                           talk.Topics
 }
 
 // records is every list sorted by pane. It is built once after the data changed.
@@ -313,8 +317,25 @@ func (r records) detail(s page.Snapshot, row paneRow) detail {
 	add("documents", plural(len(r.documents[id]), "document"), false, r.documents[id])
 	add("prs", plural(len(r.prs[id]), "PR"), false, r.prs[id])
 	add("services", plural(len(r.services[id]), "running service"), false, r.services[id])
+	var agent, folder string
+	if s.Flag(FullPaneInfoSetting, true) {
+		parts := slices.DeleteFunc([]string{
+			strings.TrimSpace(row.rec.StringProp("harness")),
+			strings.TrimSpace(row.rec.StringProp("model")),
+		}, func(v string) bool { return v == "" })
+		if n := len(r.turns[id]); n > 0 {
+			parts = append(parts, plural(n, "turn"))
+		}
+		if pid := strings.TrimSpace(row.rec.StringProp("parentId")); pid != "" {
+			if par, ok := s.Record(domain.Ref{Kind: "pane", ID: pid}); ok {
+				parts = append(parts, "parent: "+cmp.Or(strings.TrimSpace(par.StringProp("title")), par.StringProp("harness"), "pane"))
+			}
+		}
+		agent = strings.Join(parts, " · ")
+		folder = domain.ShortCwd(strings.TrimSpace(cmp.Or(row.rec.StringProp("cwd"), worktree.StringProp("path"))))
+	}
 	return detail{
-		row: row, found: true, tasks: tasks, lanes: lanes, branch: branch,
+		row: row, found: true, tasks: tasks, lanes: lanes, agent: agent, folder: folder, branch: branch,
 		note: note, now: now, all: all, badges: badges, topics: r.topics, topicRows: r.topicRows,
 	}
 }
