@@ -130,22 +130,53 @@ func (f *ModalFrame) drawRows(start, total, cur, maxRows int, drawRow func(i, x,
 	f.drawScrollBadge(start, rendered, total)
 }
 
-func (f *ModalFrame) drawScopeCell(rowX, rowW, y int, scope, prev keymap.Scope, first bool, bg vt.Color) (int, int) {
-	const scopeW = 10
-	if first || prev != scope {
+// recordScopeHeader describes the 2-line left-gutter label for the ScopeNoun ("This Record") group:
+// line 1 shows "<glyph> <human title>", line 2 shows "<noun name>".
+type recordScopeHeader struct {
+	line1 string
+	line2 string
+	fg    vt.Color
+}
+
+func (f *ModalFrame) drawScopeCell(rowX, rowW, y int, scope keymap.Scope, runIdx int, bg vt.Color, rec recordScopeHeader) (int, int) {
+	scopeW := 12
+	if rec.line1 != "" && rowW >= 72 {
+		scopeW = 18
+	}
+	if scope == keymap.ScopeNoun && rec.line1 != "" {
+		switch runIdx {
+		case 0:
+			fg := rec.fg
+			if fg == vt.ColorDefault {
+				fg = f.pal.Cyan
+			}
+			f.screen.DrawTruncated(rowX, y, scopeW-1, rec.line1, fg, bg, vt.AttrBold)
+		case 1:
+			if rec.line2 != "" {
+				f.screen.DrawTruncated(rowX, y, scopeW-1, rec.line2, f.pal.Muted, bg, 0)
+			}
+		}
+		return rowX + scopeW, rowW - scopeW
+	}
+	if runIdx == 0 {
 		f.screen.DrawTruncated(rowX, y, scopeW-1, strings.ToUpper(keymap.ScopeLabel(scope)), f.pal.Muted, bg, vt.AttrBold)
 	}
 	return rowX + scopeW, rowW - scopeW
 }
 
-func (f *ModalFrame) drawScopedRows(start, total, cur, maxRows int, showScopes bool, scopeOf func(int) keymap.Scope, drawRow func(i, x, w, y int, bg vt.Color)) {
+func (f *ModalFrame) drawScopedRows(start, total, cur, maxRows int, showScopes bool, rec recordScopeHeader, scopeOf func(int) keymap.Scope, drawRow func(i, x, w, y int, bg vt.Color)) {
+	runIdx := 0
+	var lastScope keymap.Scope
 	f.drawRows(start, total, cur, maxRows, func(i, rowX, rowW, y int, bg vt.Color) {
 		if showScopes {
-			var prev keymap.Scope
-			if i > start {
-				prev = scopeOf(i - 1)
+			sc := scopeOf(i)
+			if i == start || sc != lastScope {
+				runIdx = 0
+			} else {
+				runIdx++
 			}
-			rowX, rowW = f.drawScopeCell(rowX, rowW, y, scopeOf(i), prev, i == start, bg)
+			lastScope = sc
+			rowX, rowW = f.drawScopeCell(rowX, rowW, y, sc, runIdx, bg, rec)
 		}
 		drawRow(i, rowX, rowW, y, bg)
 	})

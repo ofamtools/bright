@@ -63,5 +63,6 @@ func ScopeMatches(s Snapshot, rec domain.Record) bool {
 		}
 	}
 	taskIDs := s.LinkedTasks(rec.Ref())
-	return domain.ScopeMatchesRecord(sc, rec, projIDs, taskIDs)
+	keepUnassigned := s.Flag("ui.project_filter_keep_unassigned", true)
+	return domain.ScopeMatchesWithUnassigned(sc, rec, projIDs, taskIDs, keepUnassigned)
 }

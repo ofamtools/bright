@@ -21,7 +21,12 @@ const (
 )
 
 // ScopeLabel returns the human-readable name for a ContextChain ring.
-func ScopeLabel(s Scope) string { return okeymap.ScopeLabel(s) }
+func ScopeLabel(s Scope) string {
+	if s == ScopeNoun {
+		return "this record"
+	}
+	return okeymap.ScopeLabel(s)
+}
 
 // IsPageScopedWhen reports whether a When expression constrains the active page or work tab.
 func IsPageScopedWhen(expr string) bool { return domain.IsPageScopedWhen(expr) }

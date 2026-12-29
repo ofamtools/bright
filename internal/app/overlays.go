@@ -248,6 +248,32 @@ func windowLine(text string, cursor, width int) (string, int) {
 	return render.WindowLine(text, cursor, width)
 }
 
+// focusedRecordScopeHeader builds the 2-line left-gutter label for the THIS RECORD group:
+// line 1 is "<glyph> <human title>" and line 2 is the noun name.
+func (a *App) focusedRecordScopeHeader(pal render.Palette) recordScopeHeader {
+	var rec domain.Record
+	ok := false
+	if a.ui.currentOverlay() == overlayActions && a.dots.HasFocus() {
+		rec, ok = a.dotActionTarget()
+	}
+	if !ok {
+		rec, ok = a.focusedRecord()
+	}
+	if !ok || rec.Kind == "" {
+		return recordScopeHeader{}
+	}
+	icon, col, _ := a.nounStyle(rec.Kind, pal)
+	title := strings.TrimSpace(rec.Title())
+	if title == "" {
+		title = rec.Kind
+	}
+	line1 := title
+	if icon != "" {
+		line1 = icon + " " + title
+	}
+	return recordScopeHeader{line1: line1, line2: rec.Kind, fg: col}
+}
+
 func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts) {
 	if a.drawHostedModal(r, pal) {
 		return
@@ -270,9 +296,9 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 		isActions := curOverlay == overlayActions
 		title := "Command Palette — All Actions (:)"
 		if isActions {
-			title = "Contextual Actions — This Noun · This Page · Global (;)"
+			title = "Contextual Actions — This Record · This Page · Global (;)"
 			if !a.ui.settingBool("ui.actions_show_global", true) {
-				title = "Contextual Actions — This Noun · This Page (;)"
+				title = "Contextual Actions — This Record · This Page (;)"
 			}
 			if dot, ok := a.dots.Focused(); ok {
 				title = "Contextual Actions · " + dot.Label + " (;)"
@@ -291,9 +317,10 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 		maxRows := frame.bodyRows(previewH)
 		keysFirst := a.ui.settingBool("ui.command_keys_first", true)
 		match := a.search.paletteMatcher()
-		showScopes := a.ui.settingBool("ui.actions_group_by_scope", true) && iw >= 56
+		showScopes := a.ui.settingBool("ui.actions_group_by_scope", true) && iw >= 56 && (isActions || a.ui.settingBool("ui.palette_contextual", false))
+		recHdr := a.focusedRecordScopeHeader(pal)
 		start, _ := a.ui.settleOverlayScroll(cur, len(entries), maxRows, a.ui.scrolloff())
-		frame.drawScopedRows(start, len(entries), cur, maxRows, showScopes, func(i int) keymap.Scope { return entries[i].scope }, func(i, rowX, rowW, y int, bg vt.Color) {
+		frame.drawScopedRows(start, len(entries), cur, maxRows, showScopes, recHdr, func(i int) keymap.Scope { return entries[i].scope }, func(i, rowX, rowW, y int, bg vt.Color) {
 			entry := entries[i]
 			sp := entry.spec
 			idW := min(26, max(16, rowW/4))
@@ -316,7 +343,7 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			entry := entries[cur]
 			sp := entry.spec
 			head := sp.ID
-			if lbl := keymap.ScopeLabel(entry.scope); lbl != "" {
+			if lbl := keymap.ScopeLabel(entry.scope); lbl != "" && (isActions || showScopes) {
 				head += " · " + lbl
 			} else if sp.Mode != "" {
 				head += " · " + sp.Mode
@@ -338,7 +365,7 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 
 	case overlayHelp:
 		facts.MajorMode = a.ui.currentMajorMode()
-		frame.drawTitle("Contextual Help — This Noun · This Page · Global (?) · alt+k mark", 14)
+		frame.drawTitle("Contextual Help — This Record · This Page · Global (?) · alt+k mark", 14)
 		recLbl := "none"
 		if rec, ok := a.focusedRecord(); ok {
 			recLbl = rec.Kind
@@ -353,8 +380,9 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 		previewH := frame.previewHeight(len(entries), 15, 3)
 		maxRows := frame.bodyRows(previewH)
 		showScopes := iw >= 56
+		recHdr := a.focusedRecordScopeHeader(pal)
 		start, _ := a.ui.settleOverlayScroll(cur, len(entries), maxRows, a.ui.scrolloff())
-		frame.drawScopedRows(start, len(entries), cur, maxRows, showScopes, func(i int) keymap.Scope { return entries[i].scope }, func(i, rowX, rowW, y int, bg vt.Color) {
+		frame.drawScopedRows(start, len(entries), cur, maxRows, showScopes, recHdr, func(i int) keymap.Scope { return entries[i].scope }, func(i, rowX, rowW, y int, bg vt.Color) {
 			b := entries[i].binding
 			keyW := 10
 			actW := min(24, max(16, rowW/3))

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"ofam.dev/mabuchii/internal/cache"
 	"ofam.dev/mabuchii/internal/catalog"
 	"ofam.dev/mabuchii/internal/dispatch"
 	"ofam.dev/mabuchii/internal/domain"
@@ -216,20 +217,38 @@ func TestProjectFilterAndThemeSwitching(t *testing.T) {
 	_, _ = st.Create(ctx, "task", "task-out", map[string]any{"title": "Outside Project"})
 	lIn, _ := st.Create(ctx, "link", "link-in", map[string]any{"title": "Inside Link", "url": "https://in.example"})
 	_, _ = st.Create(ctx, "link", "link-out", map[string]any{"title": "Outside Link", "url": "https://out.example"})
+	other, _ := st.Create(ctx, "project", "proj-other", map[string]any{"title": "Other Work"})
+	tOther, _ := st.Create(ctx, "task", "task-other", map[string]any{"title": "In Another Project", "projectId": other.ID})
+	_, _ = st.Create(ctx, "task", "task-other-child", map[string]any{"title": "Its Subtask", "parentId": tOther.ID})
 	_, _ = st.Relate(ctx, tIn.Ref(), "in_project", proj.Ref(), nil)
 	_, _ = st.Relate(ctx, lIn.Ref(), "in_project", proj.Ref(), nil)
 	a.refreshCacheIfNeeded()
 
-	// Initially global theme is obsidian and both tasks/links are visible.
+	// Initially global theme is obsidian and all tasks/links are visible.
 	if a.ui.cache.palette.Name != "obsidian" {
 		t.Fatalf("initial palette = %q, want obsidian", a.ui.cache.palette.Name)
 	}
-	if len(a.ui.cache.tasks) != 2 || len(a.ui.listOf("link")) != 2 {
-		t.Fatalf("expected 2 tasks & 2 links unfiltered, got %d/%d", len(a.ui.cache.tasks), len(a.ui.listOf("link")))
+	if len(a.ui.cache.tasks) != 4 || len(a.ui.listOf("link")) != 2 {
+		t.Fatalf("expected 4 tasks & 2 links unfiltered, got %d/%d", len(a.ui.cache.tasks), len(a.ui.listOf("link")))
 	}
 
 	// Scope views to `proj-em` via `ui.filter_project`: filters tasks/links AND applies project's emerald theme!
+	// What is in no project stays, what is in another one (also by its parent) goes.
 	a.runAction("ui.filter_project", map[string]any{"project": proj.ID})
+	a.refreshCacheIfNeeded()
+	shown := func(kind string) string {
+		var ids []string
+		for _, rec := range a.ui.listOf(cache.CacheKey(kind)) {
+			ids = append(ids, rec.ID)
+		}
+		slices.Sort(ids)
+		return strings.Join(ids, " ")
+	}
+	if tasks, links := shown("task"), shown("link"); tasks != "task-in task-out" || links != "link-in link-out" {
+		t.Fatalf("with unassigned kept: tasks %q links %q", tasks, links)
+	}
+	// Opt-out: the same filter hides them as soon as the setting changes.
+	_, _ = st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: "ui.project_filter_keep_unassigned"}, "value", false)
 	a.refreshCacheIfNeeded()
 	if len(a.ui.cache.tasks) != 1 || a.ui.cache.tasks[0].ID != tIn.ID {
 		t.Fatalf("filtered tasks = %+v, want only %s", a.ui.cache.tasks, tIn.ID)

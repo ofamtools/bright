@@ -65,6 +65,7 @@ func (a *App) workspacePanes(taskID string) []mux.PaneInfo {
 	if projFilter != "" {
 		members = a.ui.projectMembers(projFilter)
 	}
+	keepUnassigned := a.ui.settingBool("ui.project_filter_keep_unassigned", true)
 	hideExited := a.ui.settingString("ui.pane_on_exit", "remove") != "detach"
 	var out []mux.PaneInfo
 	for _, p := range a.mux.List() {
@@ -77,7 +78,7 @@ func (a *App) workspacePanes(taskID string) []mux.PaneInfo {
 			if !inProj && p.TaskID != "" {
 				inProj = members[domain.Ref{Kind: "task", ID: p.TaskID}]
 			}
-			if !inProj {
+			if !inProj && !(keepUnassigned && a.lib.paneHasNoProject(p)) {
 				continue
 			}
 		}
@@ -86,6 +87,12 @@ func (a *App) workspacePanes(taskID string) []mux.PaneInfo {
 		}
 	}
 	return out
+}
+
+// paneHasNoProject is whether a live pane is in no project, by itself or through its task.
+func (l *library) paneHasNoProject(p mux.PaneInfo) bool {
+	return p.ProjectID == "" && len(l.projectsForRecord(domain.Ref{Kind: "pane", ID: p.ID})) == 0 &&
+		(p.TaskID == "" || len(l.projectsForRecord(domain.Ref{Kind: "task", ID: p.TaskID})) == 0)
 }
 
 func (a *App) workspace(taskID string) []page.Pane {
