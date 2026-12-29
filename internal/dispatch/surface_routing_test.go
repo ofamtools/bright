@@ -13,7 +13,7 @@ import (
 
 // surfaceBefore is what the two long conditions of perform said before Surface replaced them.
 func surfaceBefore(id string) catalog.Surface {
-	if slices.Contains([]string{"app.about", "app.send", "scope.pick", "view.edit", "view.open", "task.toggle_notes", "dictation.open", "history.replay", "history.mark"}, id) {
+	if slices.Contains([]string{"app.about", "app.send", "scope.pick", "view.edit", "view.open", "task.toggle_notes", "dictation.open", "prompt.send", "history.replay", "history.mark"}, id) {
 		return catalog.WindowWithBackendFallback
 	}
 	for _, prefix := range []string{"ui.", "feed.", "input."} {
@@ -44,7 +44,7 @@ func TestEveryActionKeepsItsSurface(t *testing.T) {
 			t.Errorf("%s runs on %s, want %s", spec.ID, spec.Surface, want)
 		}
 	}
-	if seen[catalog.WindowWithBackendFallback] != 9 || seen[catalog.WindowOnly] < 24 || seen[catalog.BackendOnly] == 0 {
+	if seen[catalog.WindowWithBackendFallback] != 10 || seen[catalog.WindowOnly] < 24 || seen[catalog.BackendOnly] == 0 {
 		t.Errorf("surfaces in use: %v", seen)
 	}
 }

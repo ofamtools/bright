@@ -20,6 +20,7 @@ const (
 	DictationDefaultRouteSetting = "audio.dictation_default_route"
 	DictationPromptSetting       = "audio.dictation_prompt"
 	DictationMaxSecondsSetting   = "audio.dictation_max_seconds"
+	DictationSaveAsPromptSetting = "audio.save_dictations_as_prompts"
 )
 
 // DictationKind is the first-class noun for persisted dictation history/bank records.
@@ -161,4 +162,22 @@ func NormalizeDictationRoute(route string) string {
 	default:
 		return DictationRouteBank
 	}
+}
+
+// PromptText extracts the sendable text of a saved prompt or dictation record.
+func PromptText(rec Record) string {
+	if rec.Kind == DictationKind {
+		return cmp.Or(strings.TrimSpace(rec.StringProp("transcript")), strings.TrimSpace(rec.StringProp("body")), rec.Title())
+	}
+	return cmp.Or(strings.TrimSpace(rec.StringProp("body")), strings.TrimSpace(rec.StringProp("prompt")), strings.TrimSpace(rec.StringProp("transcript")), rec.Title())
+}
+
+// IsDictationPrompt reports whether a record is a dictation or a prompt sourced from a dictation.
+func IsDictationPrompt(rec Record) bool {
+	if rec.Kind == DictationKind {
+		return true
+	}
+	return strings.EqualFold(strings.TrimSpace(rec.StringProp("source")), "dictation") ||
+		strings.TrimSpace(rec.StringProp("dictationId")) != "" ||
+		rec.HasTag("dictation")
 }

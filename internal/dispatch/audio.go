@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"ofam.dev/mabuchii/internal/dispatch/redispatch"
 	"ofam.dev/mabuchii/internal/domain"
 	"ofam.dev/mabuchii/internal/store"
 	"ofam.dev/o-hostkit/audio"
@@ -239,6 +240,8 @@ func (d *Dispatcher) dispatchAudio(ctx context.Context, actionID string, args ma
 		return d.dispatchDictationRoute(ctx, actionID, args)
 	case "dictation.transcribe", "file.transcribe":
 		return d.dispatchDictationTranscribe(ctx, actionID, args)
+	case "prompt.send":
+		return d.dispatchPromptSend(ctx, actionID, args)
 	}
 	return Result{}, fmt.Errorf("unknown audio action %q", actionID)
 }
@@ -276,7 +279,49 @@ func (d *Dispatcher) dispatchDictationSave(ctx context.Context, actionID string,
 			_, _ = d.store.Relate(ctx, rec.Ref(), rel[1], domain.Ref{Kind: rel[2], ID: id}, nil)
 		}
 	}
+	if settingBool(ctx, d.store, domain.DictationSaveAsPromptSetting, true) {
+		rec = redispatch.MirrorDictation(ctx, d.store, rec, transcript, strArg(args, "projectId"))
+	}
 	return Result{ActionID: actionID, Message: "Saved dictation: " + rec.Title(), Data: rec, Done: rec}, nil
+}
+
+func (d *Dispatcher) dispatchPromptSend(ctx context.Context, actionID string, args map[string]any) (Result, error) {
+	src, text, label, err := redispatch.ResolvePromptSource(ctx, d.store, strArg(args, "id"), strArg(args, "dictationId"), strArg(args, "text"))
+	if err != nil {
+		return Result{}, err
+	}
+	d.Registers().Store(domain.RegUnnamed, domain.RegisterEntry{Kind: domain.RegisterText, Text: text, Label: label})
+	target := strings.ToLower(cmp.Or(strArg(args, "target"), "auto"))
+	paneID := strArg(args, "paneId")
+	if target == "auto" && paneID == "" {
+		paneID = d.currentStorePaneID(ctx)
+	}
+	if target == "pane" || (target == "auto" && paneID != "") {
+		if paneID = cmp.Or(paneID, d.currentStorePaneID(ctx)); paneID == "" {
+			return Result{}, errors.New("paneId is required when target is pane")
+		}
+		res, err := d.Execute(ctx, "pane.send", map[string]any{"id": paneID, "text": text, "submit": boolArg(args, "submit", true)})
+		if err != nil {
+			return Result{}, err
+		}
+		return Result{ActionID: actionID, Message: "Sent " + label + " to pane " + d.paneName(ctx, paneID), Done: map[string]any{"target": "pane", "paneId": paneID, "source": src.Ref().String(), "text": text, "send": res.Data}}, nil
+	}
+	if target == "focused" {
+		if res, handled, err := d.askWindow(ctx, "ui.dictation.insert_focused", map[string]any{"text": text, "id": src.ID}); handled || err != nil {
+			return res, err
+		}
+		return Result{ActionID: actionID, Message: "No textbox focused; stored in unnamed register: " + label, Done: map[string]any{"target": "register", "source": src.Ref().String(), "text": text}}, nil
+	}
+	if target == "clipboard" || target == "auto" {
+		copyClipboardAsync(text)
+	}
+	if target == "clipboard" {
+		return Result{ActionID: actionID, Message: "Copied to clipboard: " + label, Done: map[string]any{"target": "clipboard", "source": src.Ref().String(), "text": text}}, nil
+	}
+	if target == "auto" {
+		return Result{ActionID: actionID, Message: "No pane is active; copied to clipboard & register: " + label, Done: map[string]any{"target": "clipboard", "source": src.Ref().String(), "text": text}}, nil
+	}
+	return Result{ActionID: actionID, Message: "Stored in register: " + label, Done: map[string]any{"target": "register", "source": src.Ref().String(), "text": text}}, nil
 }
 
 func (d *Dispatcher) dispatchDictationRoute(ctx context.Context, actionID string, args map[string]any) (Result, error) {

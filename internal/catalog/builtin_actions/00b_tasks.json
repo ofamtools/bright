@@ -731,6 +731,15 @@
         {
           "name": "cwd",
           "type": "dir"
+        },
+        {
+          "name": "redispatchMode",
+          "type": "string",
+          "description": "When the task already has an active agent pane: notify tells the existing agent about new/updated tasks; spawn starts a new pane to orchestrate the new tasks and coordinates both active agents.",
+          "enum": [
+            "notify",
+            "spawn"
+          ]
         }
       ],
       "sends": true

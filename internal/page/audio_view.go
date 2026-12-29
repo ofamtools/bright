@@ -35,6 +35,7 @@ type DictationTranscribed struct {
 	Device      string
 	AudioPath   string
 	DurationSec int
+	RecordID    string
 }
 
 // DictationPaneChosen is the pane that the person picked to send the text to.

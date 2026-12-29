@@ -378,7 +378,7 @@ func (p *Page) do(in page.Intent, s page.Snapshot) ([]page.Effect, bool) {
 }
 
 func (p *Page) focusRecord(rec domain.Record, s page.Snapshot) {
-	if rec.Kind != "prompt" || rec.ID == "" {
+	if (rec.Kind != "prompt" && rec.Kind != domain.DictationKind) || rec.ID == "" {
 		return
 	}
 	find := func() bool {
@@ -625,7 +625,11 @@ func (p *Page) promptPreviewFields(rec domain.Record, pw int, s page.Snapshot) [
 	projByID, _ := projectIndex(s)
 	cat := promptCategory(rec)
 	catTone := "violet"
-	if isSummarizePrompt(rec) {
+	catBadge := " " + strings.ToUpper(cat) + " "
+	if isDictationPrompt(rec) {
+		catTone = "emerald"
+		catBadge = " 🎙 DICTATION "
+	} else if isSummarizePrompt(rec) {
 		catTone = "cyan"
 	} else if cat == "review" {
 		catTone = "amber"
@@ -655,7 +659,7 @@ func (p *Page) promptPreviewFields(rec domain.Record, pw int, s page.Snapshot) [
 		declarative.Text("rawTitle", rec.Title()),
 		declarative.Text("refStr", rec.Ref().String()),
 		declarative.Text("catTone", catTone),
-		declarative.Text("catBadge", " "+strings.ToUpper(cat)+" "),
+		declarative.Text("catBadge", catBadge),
 		declarative.Text("metaLine", strings.Join(metaParts, " · ")),
 		declarative.Text("bodyHeading", heading),
 		declarative.Flag("bodyEmpty", len(lines) == 0),
