@@ -1,5 +1,100 @@
 [
 {
+  "version": "v0.3.202",
+  "date": "2026-12-28",
+  "summary": "Prototypes: Fable 5.2 adds gfargo, Hyperskills, and Pageton sets (18 screens)",
+  "changes": [
+    {
+      "text": "[[Fable 5.2: gfargo]] adds six Quiet rows screens under Fable 5.2, gfargo on Prototypes ({page:prototypes}): Agent fleet, Task list, Pull request, Start a run, Command palette, and Release run",
+      "where": "Prototypes ({page:prototypes}), Fable 5.2 tab, gfargo",
+      "open": "prototypes",
+      "steps": [
+        {
+          "key": "H",
+          "does": "steps across model tabs to Fable 5.2"
+        },
+        {
+          "key": "l",
+          "does": "moves across skill tabs to gfargo (6)"
+        },
+        {
+          "key": "j",
+          "does": "picks among the 6 screens in the list"
+        },
+        {
+          "key": "enter",
+          "does": "gives the keyboard to the screen on stage (try `s` or `z` on Agent fleet, `/` on Task list, or `:` on Command palette)"
+        },
+        {
+          "key": "ctrl+g",
+          "does": "returns to browsing the prototype list"
+        }
+      ],
+      "expect": "Fable 5.2's gfargo tab opens 6 interactive drill-down screens without outer boxes, where quiet rows speak up only when they need you and one key list drives hints, help, and the palette.",
+      "feature": "Prototypes"
+    },
+    {
+      "text": "[[Fable 5.2: Hyperskills]] adds six Layout from the work screens under Fable 5.2, Hyperskills: Fleet monitor, Pull requests and checks, Task in columns, Pipeline settings, Value picker, and Event log",
+      "where": "Prototypes ({page:prototypes}), Fable 5.2 tab, Hyperskills",
+      "open": "prototypes",
+      "steps": [
+        {
+          "key": "H",
+          "does": "steps across model tabs to Fable 5.2"
+        },
+        {
+          "key": "l",
+          "does": "moves across skill tabs to Hyperskills (6)"
+        },
+        {
+          "key": "j",
+          "does": "picks among the 6 screens in the list"
+        },
+        {
+          "key": "enter",
+          "does": "gives the keyboard to the screen on stage (try `p` on Fleet monitor, `u` on Pipeline settings, or `e` on Event log)"
+        },
+        {
+          "key": "ctrl+g",
+          "does": "returns to browsing the prototype list"
+        }
+      ],
+      "expect": "Each screen uses the layout matched to its work (dashboard, fixed panels, Miller columns, editor with results, value picker, and following log) with focus, selection, age, and pending state written out.",
+      "feature": "Prototypes"
+    },
+    {
+      "text": "[[Fable 5.2: Pageton]] adds six Quiet console screens under Fable 5.2, Pageton: Overview, Tasks, Pull request, New task, Command palette, and Sync states",
+      "where": "Prototypes ({page:prototypes}), Fable 5.2 tab, Pageton",
+      "open": "prototypes",
+      "steps": [
+        {
+          "key": "H",
+          "does": "steps across model tabs to Fable 5.2"
+        },
+        {
+          "key": "l",
+          "does": "moves across skill tabs to Pageton (6)"
+        },
+        {
+          "key": "j",
+          "does": "picks among the 6 screens in the list"
+        },
+        {
+          "key": "enter",
+          "does": "gives the keyboard to the screen on stage (try `r` on Overview, `/` on Tasks, `ctrl+p` on Command palette, or `s` on Sync states)"
+        },
+        {
+          "key": "ctrl+g",
+          "does": "returns to browsing the prototype list"
+        }
+      ],
+      "expect": "All 6 Pageton screens render a monochrome console divided by whitespace, using colour only for states that need you, with dedicated empty, loading, and failure states and undoable removals.",
+      "feature": "Prototypes"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.201",
   "date": "2026-12-28",
   "summary": "Prototypes: Sonnet 5.6 tab with gfargo, Hyperskills, and Pageton sets (18 screens) plus compact model tabs",
