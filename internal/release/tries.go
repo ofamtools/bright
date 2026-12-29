@@ -219,73 +219,89 @@ func (b *Book) whatDid(ctx context.Context, run domain.Record) (d did, tries int
 			_ = json.Unmarshal([]byte(pipeline.ReadStepOutput(run.StringProp("artifactsDir"), i, log.ID, log.Name)), into)
 		}
 	}
-	return d, releaseAttemptsInRun(steps, logs), true
+	return d, triesIn(steps, logs), true
 }
 
-// releaseAttemptsInRun counts how many release tries ran inside one run (e.g. out-take/out-test retries).
-func releaseAttemptsInRun(steps []pipeline.StepSpec, logs []pipeline.StepResult) int {
-	findIDs, trySteps := map[string]bool{}, map[string]bool{}
-	for _, s := range steps {
-		if s.Action == "branch.find_breaking" {
-			findIDs[s.ID] = true
-		}
+// triesIn counts how many tries ran inside one run.
+func triesIn(steps []pipeline.StepSpec, logs []pipeline.StepResult) int {
+	try := make([]domain.TryStep, len(steps))
+	for i, s := range steps {
+		try[i] = domain.TryStep{ID: s.ID, Action: s.Action, Answers: s.Answers}
 	}
-	for _, s := range steps {
-		if s.Action == "queue.take" || s.Action == "branch.merge_set" || findIDs[s.Answers["failed"].To] {
-			trySteps[s.ID] = true
-		}
-	}
-	n := 1
+	attempts := map[string]int{}
 	for _, l := range logs {
-		att := max(l.Attempts, len(l.History))
-		if att <= n {
-			continue
-		}
-		id, name := strings.ToLower(l.ID), strings.ToLower(l.Name)
-		if trySteps[l.ID] || id == "out-take" || id == "out-merge" || id == "out-test" ||
-			strings.Contains(name, "full test") || strings.Contains(name, "take what is ready") {
-			n = att
-		}
+		attempts[l.ID] = max(l.Attempts, len(l.History))
 	}
+	n, _ := domain.TriesInRun(try, func(id string) int { return attempts[id] })
 	return n
 }
 
-// syncRunTries bumps rel.tries when a run retried internally (e.g. out-test looped back without calling queue.take).
-func (b *Book) syncRunTries(ctx context.Context, rel domain.Record, runID string) (domain.Record, error) {
-	runs, _, err := b.chain(ctx, runID)
-	if err != nil || len(runs) == 0 {
-		return rel, err
+// chainNow is a run with those before and after a restart, the newest first. A run that was deleted has none.
+func (b *Book) chainNow(ctx context.Context, runID string) ([]domain.Record, string, error) {
+	run, err := b.store.RunNow(ctx, runID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, "", nil
 	}
-	actual := releaseAttemptsInRun(pipeline.StepsOfRun(ctx, b.store, runs[0]), pipeline.ParseStepLogs(runs[0]))
-	if actual <= 1 {
-		return rel, nil
+	if err != nil {
+		return nil, "", err
 	}
+	return b.chain(ctx, run.ID)
+}
+
+// countRetries raises the tries of a release to what its runs made. A test that is run again takes
+// nothing from the queue, so nobody counted it when it began.
+func (b *Book) countRetries(ctx context.Context, rel domain.Record) error {
 	parts, err := b.partsOf(ctx, rel, 0)
 	if err != nil {
-		return rel, err
+		return err
 	}
-	seenTries := map[int]bool{}
+	runs, _, err := b.chainNow(ctx, rel.StringProp("runId"))
+	if err != nil || len(runs) == 0 {
+		return err
+	}
+	var tally domain.TryTally
+	made := map[string]int{}
+	add := func(runID string, try int) error {
+		chain, first, err := b.chainNow(ctx, runID)
+		if err != nil {
+			return err
+		}
+		if _, counted := made[first]; !counted {
+			for _, run := range chain {
+				made[first] = max(made[first], triesIn(pipeline.StepsOfRun(ctx, b.store, run), pipeline.ParseStepLogs(run)))
+			}
+		}
+		if first == "" {
+			first = runID // it was deleted, and its parts still say that it was there
+		}
+		tally.Add(first, try)
+		return nil
+	}
+	if err := add(runs[0].ID, 0); err != nil {
+		return err
+	}
 	for _, p := range parts {
-		if isIn(runs, p.StringProp("runId")) {
-			seenTries[max(1, p.IntProp("try"))] = true
+		if err := add(p.StringProp("runId"), max(1, p.IntProp("try"))); err != nil {
+			return err
 		}
 	}
-	recorded := max(1, len(seenTries))
-	if actual <= recorded {
-		return rel, nil
+	tries := tally.Total(func(chain string) int { return made[chain] })
+	if tries <= max(1, rel.IntProp("tries")) {
+		return nil
 	}
-	newTries := rel.IntProp("tries") + (actual - recorded)
-	rel, err = b.patch(ctx, rel, map[string]any{"tries": newTries})
-	if err != nil {
-		return rel, err
+	if _, err = b.patch(ctx, rel, map[string]any{"tries": tries}); err != nil {
+		return err
 	}
-	// If parts went out in this run without a second queue.take (e.g. out-test retried), move their try number up.
+	// What this run brings out went along with its last try.
+	failed := []error{}
 	for _, p := range parts {
-		if isIn(runs, p.StringProp("runId")) && p.StringProp("outcome") == domain.PartWentOut && p.IntProp("try") < newTries {
-			_, _ = b.patch(ctx, p, map[string]any{"try": newTries})
+		out := p.StringProp("outcome") == domain.PartWentOut || p.StringProp("outcome") == domain.PartTaken
+		if out && isIn(runs, p.StringProp("runId")) {
+			_, err := b.patch(ctx, p, map[string]any{"try": tries})
+			failed = append(failed, err)
 		}
 	}
-	return rel, nil
+	return errors.Join(failed...)
 }
 
 func (b *Book) oldTry(ctx context.Context, q domain.Record, t try, all []domain.Record, tags map[string]gitwork.Tag, readable bool) error {

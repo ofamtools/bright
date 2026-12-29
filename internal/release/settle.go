@@ -138,8 +138,7 @@ func (b *Book) tryOver(ctx context.Context, rel domain.Record, why string) error
 	if err := b.settleParts(ctx, rel, func(domain.Record) (string, string) { return domain.PartStopped, why }); err != nil {
 		return err
 	}
-	_, err = b.syncRunTries(ctx, rel, rel.StringProp("runId"))
-	return err
+	return b.countRetries(ctx, rel)
 }
 
 // endOf says how a run ended that brought nothing out. It names the step, and leaves out what the step

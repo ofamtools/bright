@@ -228,15 +228,18 @@ func TestTheLineBelowGoesWithTheRowAboveIt(t *testing.T) {
 func TestReleasesCountsInRunRetriesHonestly(t *testing.T) {
 	d := newStore()
 	d.runSteps = map[string][]page.StepResult{
-		"run-v1.2.5": {{ID: "out-test", Name: "The full test, once", Status: "passed", Attempts: 2}},
+		"run-v1.2.5": {{ID: "wash", Name: "The full test, once", Status: "passed", Attempts: 2}},
 	}
 	d.add("release", "v1.2.5", time.Hour, map[string]any{
 		"version": "v1.2.5", "summary": "Retried release", "state": "out", "tries": 1,
 		"repoId": "one", "madeBy": "queue", "runId": "run-v1.2.5", "releasedAt": now.Add(-time.Hour).Format(time.RFC3339),
 	})
-	d.add("run", "run-v1.2.5", time.Hour, map[string]any{"status": "passed", "releaseId": "v1.2.5"})
-	d.add("release_part", "p-ok", time.Hour, map[string]any{"title": "Good branch", "releaseId": "v1.2.5", "try": 1, "outcome": "went_out", "runId": "run-v1.2.5"})
-	d.add("release_part", "p-bad", time.Hour, map[string]any{"title": "Bad branch", "releaseId": "v1.2.5", "try": 1, "outcome": "went_back", "reason": "The test fails with it", "runId": "run-v1.2.5"})
+	d.add("run", "run-v1.2.5", time.Hour, map[string]any{"status": "passed", "releaseId": "v1.2.5", "steps": []any{
+		map[string]any{"id": "wash", "answers": map[string]any{"failed": map[string]any{"go": "on", "to": "look"}}},
+		map[string]any{"id": "look", "action": "branch.find_breaking"},
+	}})
+	d.add("release_part", "p-ok", time.Hour, map[string]any{"title": "Good branch", "branch": "good", "releaseId": "v1.2.5", "try": 1, "outcome": "went_out", "runId": "run-v1.2.5"})
+	d.add("release_part", "p-bad", time.Hour, map[string]any{"title": "Bad branch", "branch": "bad", "releaseId": "v1.2.5", "try": 1, "outcome": "went_back", "reason": "The test fails with it", "runId": "run-v1.2.5"})
 
 	_, do, screen := open(d)
 	do(page.Show{Record: domain.Record{Kind: "release", ID: "v1.2.5"}})

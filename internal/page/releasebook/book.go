@@ -103,47 +103,22 @@ func (b *Book) readReleases(s Source) {
 	}
 }
 
-// reconcileTries adds in-run retries (such as out-test/out-take looping back inside one run)
-// that older release records did not count, without double-counting tries already split on parts.
+// reconcileTries counts the tries inside one run that the record of an older release does not have.
+// A record that has them already stays as it is.
 func (b *Book) reconcileTries(s Source, rel *Release) {
-	baseTries := rel.Tries()
-	seenByRun := map[string]map[int]bool{}
-	var chains []string
-	addChain := func(runID string, try int) {
-		if runID == "" {
-			return
-		}
-		first := b.First(runID)
-		if seenByRun[first] == nil {
-			seenByRun[first] = map[int]bool{}
-			chains = append(chains, first)
-		}
-		if try > 0 {
-			seenByRun[first][try] = true
-		}
-	}
+	tries := rel.Tries()
+	var tally domain.TryTally
 	for _, p := range rel.all() {
-		baseTries = max(baseTries, p.Try())
-		addChain(p.runID(), p.Try())
+		tries = max(tries, p.Try())
+		tally.Add(b.First(p.runID()), p.Try())
 	}
-	addChain(rel.prop("runId"), 0)
-	extra := 0
-	for _, first := range chains {
-		run, ok := b.runs[b.Last(first)]
-		if !ok {
-			continue
-		}
-		actual := runReleaseTries(s.Run(run).Results)
-		recorded := max(1, len(seenByRun[first]))
-		if actual > recorded {
-			extra += actual - recorded
-		}
+	last := b.First(rel.prop("runId"))
+	tally.Add(last, 0)
+	if total := tally.Total(func(first string) int { return b.triesOf(s, first) }); total > max(1, tries) {
+		rel.setTries(total, last, b.First)
+		return
 	}
-	if extra > 0 {
-		rel.setTries(baseTries+extra, b.First(rel.prop("runId")), b.First)
-	} else {
-		rel.setTries(baseTries, "", nil)
-	}
+	rel.setTries(tries, "", nil)
 }
 
 // readRunsOfReleases finds the release of each run: the one it names, that of the run which started

@@ -350,16 +350,11 @@ func TestInRunRetryAfterSendBackCountsBothTries(t *testing.T) {
 	}
 }
 
-// TestInRunTestRetryWithoutSecondTakeCountsTries verifies that out-test retrying inside a run without
+// TestInRunTestRetryWithoutSecondTakeCountsTries verifies that a test retrying inside a run without
 // calling queue.take again (e.g. flake or news retry) still records tries: 2 when pushed.
 func TestInRunTestRetryWithoutSecondTakeCountsTries(t *testing.T) {
 	l, ctx := newLab(t), t.Context()
-	l.run("one", map[string]any{
-		"stepLogs": []map[string]any{
-			{"id": "out-take", "name": "Take what is ready", "status": "passed", "attempts": 1},
-			{"id": "out-test", "name": "The full test, once", "status": "passed", "attempts": 2},
-		},
-	})
+	l.run("one", map[string]any{"steps": testedSteps(), "stepLogs": ran(1, 1, 2)})
 	l.entry("a", "one", domain.EntryTaken)
 	l.b.Took(ctx, "basket", "one", []string{"a"})
 	commit := l.tag("v1.0.3", "Flake retried")
@@ -369,5 +364,72 @@ func TestInRunTestRetryWithoutSecondTakeCountsTries(t *testing.T) {
 	rel := l.one()
 	if rel.IntProp("tries") != 2 || l.parts(rel) != "a2 went_out" {
 		t.Fatalf("got tries=%d parts=%s", rel.IntProp("tries"), l.parts(rel))
+	}
+	// Counted again, and read again after a start, it stays the same.
+	for range 2 {
+		if err := l.b.countRetries(ctx, l.one()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if rel := l.one(); rel.IntProp("tries") != 2 || l.parts(rel) != "a2 went_out" {
+		t.Fatalf("counted twice: tries=%d parts=%s", rel.IntProp("tries"), l.parts(rel))
+	}
+}
+
+// testedSteps are those of steps, with a test and what looks for the branch to blame.
+func testedSteps() []any {
+	return append(steps(),
+		map[string]any{"id": "test", "name": "test", "kind": "shell", "answers": map[string]any{"failed": map[string]any{"go": "on", "to": "find"}}},
+		map[string]any{"id": "find", "name": "find", "kind": "record", "action": "branch.find_breaking"})
+}
+
+// ran is how often a run took, merged and tested.
+func ran(take, merge, test int) []any {
+	log := func(id string, n int) any {
+		return map[string]any{"id": id, "name": id, "status": "passed", "attempts": n}
+	}
+	return []any{log("take", take), log("merge", merge), log("test", test)}
+}
+
+// A restart cuts off a release, and the run that goes on tests twice. The release has the ID of the run
+// before it still. An earlier run with two tests keeps its two tries.
+func TestRetriesCountAcrossRunsAndRestarts(t *testing.T) {
+	l, ctx := newLab(t), t.Context()
+	l.run("early", map[string]any{"steps": testedSteps(), "stepLogs": ran(1, 1, 2)})
+	l.entry("a", "early", domain.EntryTaken)
+	l.b.Took(ctx, "basket", "early", []string{"a"})
+	l.set("run", "early", map[string]any{"status": "failed"})
+	l.settle()
+	if rel := l.one(); rel.IntProp("tries") != 2 {
+		t.Fatalf("the first run made %d tries, want 2", rel.IntProp("tries"))
+	}
+	l.run("cut", map[string]any{"steps": testedSteps(), "stepLogs": ran(1, 1, 0)})
+	l.b.Took(ctx, "basket", "cut", []string{"a"})
+	l.run("on", map[string]any{"steps": testedSteps(), "stepLogs": ran(1, 1, 2), "goesOnFrom": "cut"})
+	l.set("run", "cut", map[string]any{"status": "cancelled", "goesOnAs": "on"})
+	if rel := l.one(); rel.StringProp("runId") != "cut" {
+		t.Fatalf("it is of %s already, so this checks nothing", rel.StringProp("runId"))
+	}
+	for range 2 {
+		if err := l.b.countRetries(ctx, l.one()); err != nil {
+			t.Fatal(err)
+		}
+		if rel := l.one(); rel.IntProp("tries") != 4 || l.parts(rel) != "a1 stopped,a4 taken" {
+			t.Fatalf("tries=%d parts=%s", rel.IntProp("tries"), l.parts(rel))
+		}
+	}
+}
+
+// After the only branch went back the run takes again and finds nothing. That is no try.
+func TestATakeThatFindsNothingIsNoTry(t *testing.T) {
+	l, ctx := newLab(t), t.Context()
+	l.run("one", map[string]any{"steps": testedSteps(), "stepLogs": ran(2, 1, 1)})
+	l.entry("a", "one", domain.EntryTaken)
+	l.b.Took(ctx, "basket", "one", []string{"a"})
+	l.b.Left(ctx, "one", []string{"a"}, domain.PartWentBack, "The test fails with it")
+	l.set("run", "one", map[string]any{"status": "passed"})
+	l.settle()
+	if rel := l.one(); rel.IntProp("tries") != 1 || l.parts(rel) != "a1 went_back" {
+		t.Errorf("tries=%d parts=%s", rel.IntProp("tries"), l.parts(rel))
 	}
 }

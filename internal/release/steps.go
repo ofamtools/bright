@@ -380,8 +380,7 @@ func (b *Book) isOut(ctx context.Context, rel domain.Record, tag, commit, messag
 	}); err != nil {
 		return err
 	}
-	_, err = b.syncRunTries(ctx, rel, rel.StringProp("runId"))
-	return err
+	return b.countRetries(ctx, rel)
 }
 
 // Done says which entries are in. They went out only when the release did. Else main had them before.

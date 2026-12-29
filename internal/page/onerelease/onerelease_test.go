@@ -237,7 +237,7 @@ func TestTheOlderReleaseOpensAndComesBackAfterAnUpdate(t *testing.T) {
 	}
 }
 
-// Even when an older release record has tries: 1 from a single run, out-test having 2 attempts
+// Even when an older release record has tries: 1 from a single run, a test with 2 attempts
 // must display as 2 tries with per-try timing and sent-back branch details.
 func TestInRunRetryShowsHonestTryCountAndEarlierFailure(t *testing.T) {
 	d := newStore()
@@ -251,10 +251,13 @@ func TestInRunRetryShowsHonestTryCountAndEarlierFailure(t *testing.T) {
 	d.add("release_part", "ir-bad", 40*time.Minute, map[string]any{
 		"title": "Bad fix", "branch": "bad", "releaseId": "v1.4.0", "try": 1, "outcome": "went_back", "reason": "The test fails with it", "runId": "inrun",
 	})
-	d.add("run", "inrun", 45*time.Minute, map[string]any{"status": "passed"})
+	d.add("run", "inrun", 45*time.Minute, map[string]any{"status": "passed", "steps": []any{
+		map[string]any{"id": "wash", "answers": map[string]any{"failed": map[string]any{"go": "on", "to": "look"}}},
+		map[string]any{"id": "look", "action": "branch.find_breaking"},
+	}})
 	d.runs["inrun"] = []page.StepResult{
 		{
-			ID: "out-test", Name: "The full test, once", Status: "passed", Attempts: 2, DurationMs: 60_000,
+			ID: "wash", Name: "The full test, once", Status: "passed", Attempts: 2, DurationMs: 60_000,
 			History: []page.StepAttempt{
 				{Attempt: 1, StartedAt: now.Add(-45 * time.Minute), EndedAt: now.Add(-42 * time.Minute), Status: "failed", Error: "exit status 1"},
 				{Attempt: 2, StartedAt: now.Add(-32 * time.Minute), EndedAt: now.Add(-31 * time.Minute), Status: "passed"},
@@ -262,9 +265,9 @@ func TestInRunRetryShowsHonestTryCountAndEarlierFailure(t *testing.T) {
 		},
 	}
 
+	rec, _ := d.Record(domain.Ref{Kind: "release", ID: "v1.4.0"})
 	x := tester{t, d, Spec().New().(*Page)}
 	x.do(page.Settle{W: 140, H: 44})
-	rec, _ := x.d.Record(domain.Ref{Kind: "release", ID: "v1.4.0"})
 	x.do(page.Reveal{Record: rec})
 
 	if row := x.line("Good fix"); !strings.Contains(row, "with the 2nd try") {
